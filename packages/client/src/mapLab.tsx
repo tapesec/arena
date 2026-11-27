@@ -1,0 +1,1443 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { UniversalCamera } from "@babylonjs/core/Cameras/universalCamera";
+import { Engine } from "@babylonjs/core/Engines/engine";
+import { GizmoManager } from "@babylonjs/core/Gizmos/gizmoManager";
+import { PointerEventTypes, type PointerInfo } from "@babylonjs/core/Events/pointerEvents";
+import { SceneInstrumentation } from "@babylonjs/core/Instrumentation/sceneInstrumentation";
+import { LoadAssetContainerAsync } from "@babylonjs/core/Loading/sceneLoader";
+import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
+import { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTexture";
+import { RawTexture } from "@babylonjs/core/Materials/Textures/rawTexture";
+import { Texture } from "@babylonjs/core/Materials/Textures/texture";
+import { Color3 } from "@babylonjs/core/Maths/math.color";
+import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
+import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
+import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
+import { CreateGround } from "@babylonjs/core/Meshes/Builders/groundBuilder";
+import type { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { UtilityLayerRenderer } from "@babylonjs/core/Rendering/utilityLayerRenderer";
+import { Scene } from "@babylonjs/core/scene";
+import { GLTFLoaderAnimationStartMode } from "@babylonjs/loaders/glTF/glTFFileLoader";
+import { registerBuiltInLoaders } from "@babylonjs/loaders/dynamic";
+import { TerrainMaterial } from "@babylonjs/materials/terrain/terrainMaterial";
+import { decodeGrids, mapHeight, type GameMap, type MapCollision, type MapGrids, type MapObject } from "@arena/shared";
+import catalogJson from "./mapCatalog.json";
+import { createLights, createSky, GROUND_TEXTURES } from "./game/environment";
+import { centerOf, fingerprint, MapDocument, round, type Change, type MapDraft } from "./mapEditing";
+
+// Onglet « Carte » de animation-lab.html : l'arène (packages/shared/src/maps/arene.json) en 3D, avec une
+// caméra libre, l'aperçu du brouillard de guerre à rayon réglable, un compteur de charge, et l'édition des décors :
+// sélection (Maj + clic pour en ajouter), poignées de déplacement et de rotation, pose depuis le catalogue, copier-coller,
+// duplication, suppression, groupes, annuler et rétablir, collisions affichées, enregistrement.
+
+interface CatalogItem {
+  id: string;
+  pack: string;
+  name: string;
+  category: string;
+  min: number[];
+  max: number[];
+  collision: string;
+}
+interface DecorCatalog {
+  libraries: { pack: string; file: string }[];
+  items: CatalogItem[];
+}
+const CATALOG = catalogJson as DecorCatalog;
+const CATALOG_ITEMS = new Map(CATALOG.items.map((item) => [item.id, item]));
+
+// Noms des packs dans le menu des décors.
+const PACK_LABELS: Record<string, string> = {
+  village: "Village (Quaternius)",
+  nature: "Nature (Quaternius)",
+  props: "Accessoires (Quaternius)",
+  "hf-village": "Village (Hearthfold)",
+  "hf-market": "Marché (Hearthfold)",
+  "hf-building": "Bâtiments modulaires (Hearthfold)",
+  "hf-castle": "Château (Hearthfold)",
+  "hf-temple": "Temple et cimetière (Hearthfold)",
+  "hf-harbor": "Port (Hearthfold)",
+  "hf-nature": "Nature (Hearthfold)",
+  "hf-dungeon": "Donjon (Hearthfold)",
+};
+
+const COLLISION_LABELS: Record<MapCollision, string> = {
+  none: "Rien (on passe et on voit à travers)",
+  move: "Le passage (on voit par-dessus)",
+  sight: "La vue (on passe à travers)",
+  both: "Le passage et la vue",
+};
+// Couleurs des boîtes de collision affichées.
+const COLLISION_COLORS: Record<Exclude<MapCollision, "none">, Color3> = {
+  both: new Color3(1, 0.25, 0.2),
+  move: new Color3(1, 0.65, 0.1),
+  sight: new Color3(0.3, 0.6, 1),
+};
+
+// Taille d'une répétition des textures du sol (m), comme dans le jeu.
+const GRASS_TILE = 8;
+const PAVING_TILE = 4;
+// Bande d'herbe plate autour de la carte, jusqu'à l'horizon.
+const MARGIN = 700;
+// Brouillard de guerre : rayon par défaut (celui du jeu), bornes du réglage, et assombrissement hors de la vue.
+const FOG_DEFAULT = 35;
+const FOG_MIN = 10;
+const FOG_MAX = 150;
+const FOG_DARKNESS = 0.55;
+// Résolution de la carte du brouillard (pixels pour toute la carte).
+const FOG_RESOLUTION = 512;
+// Déplacement du point regardé (m) au-delà duquel le voile est redessiné.
+const FOG_REDRAW = 1;
+// Caméra libre : vitesse de base (m par image à 60 i/s environ) et multiplicateur avec Maj.
+const CAMERA_SPEED = 0.6;
+const CAMERA_BOOST = 4;
+// Un clic : le pointeur a bougé de moins de tant de pixels entre l'appui et le relâchement (au-delà : la caméra tourne).
+const CLICK_SLOP = 5;
+// Décalage des copies faites par « Dupliquer » (m).
+const DUPLICATE_OFFSET = 2;
+// Brouillon d'édition gardé dans le navigateur.
+const DRAFT_KEY = "arena.mapDraft";
+const MAP_FILE = "/__dev-file/arene";
+
+export interface MapStats {
+  fps: number;
+  drawCalls: number;
+  activeMeshes: number;
+  objects: number;
+  focus: { x: number; z: number; height: number } | null;
+}
+
+// Ce que l'interface affiche de l'édition en cours.
+export interface EditState {
+  selection: MapObject[];
+  dirty: boolean;
+  canUndo: boolean;
+  canRedo: boolean;
+  placing: string | null;
+  clipboard: number;
+}
+
+export type GizmoMode = "position" | "rotation";
+
+class MapStage {
+  readonly engine: Engine;
+  readonly scene: Scene;
+  readonly camera: UniversalCamera;
+  private grids: MapGrids | null = null;
+  private map: GameMap | null = null;
+  private fogTexture: DynamicTexture | null = null;
+  private fogMesh: Mesh | null = null;
+  private instrumentation: SceneInstrumentation;
+  private disposed = false;
+  fogRadius = FOG_DEFAULT;
+  fogEnabled = true;
+  private fogDrawn = { x: NaN, z: NaN, radius: NaN, enabled: true };
+  focus: { x: number; z: number } | null = null;
+
+  // Édition.
+  doc: MapDocument | null = null;
+  private templates = new Map<string, { node: TransformNode; root: TransformNode }>();
+  private holder: TransformNode;
+  private anchors = new Map<string, TransformNode>();
+  private selection = new Set<string>();
+  private pivot: TransformNode | null = null;
+  private pivotStart = { position: Vector3.Zero(), rotation: 0 };
+  private gizmos: GizmoManager;
+  private gizmoLayer: UtilityLayerRenderer;
+  private dragging = false;
+  gizmoMode: GizmoMode = "position";
+  gridStep = 0;
+  angleStep = 0;
+  stickToGround = true;
+  private showCollisions = false;
+  private boxSources = new Map<string, Mesh>();
+  private placing: { asset: string; ghost: TransformNode; ry: number } | null = null;
+  private clipboard: MapObject[] = [];
+  private pointerDown: { x: number; y: number } | null = null;
+  private pointerGround: { x: number; z: number } | null = null;
+  onEdit: () => void = () => {};
+
+  constructor(canvas: HTMLCanvasElement) {
+    registerBuiltInLoaders();
+    this.engine = new Engine(canvas, true, { preserveDrawingBuffer: false, stencil: true });
+    this.scene = new Scene(this.engine);
+    // Pas de recherche de l'objet sous la souris à chaque mouvement (des milliers de décors) : seulement au clic.
+    this.scene.skipPointerMovePicking = true;
+    createLights(this.scene);
+    createSky(this.scene);
+    // Brume de l'horizon du jeu : coupée par défaut dans l'éditeur, pour voir toute la carte.
+    this.setHaze(false);
+    this.camera = new UniversalCamera("map-camera", new Vector3(-110, 40, -140), this.scene);
+    this.camera.setTarget(new Vector3(-60, 0, -60));
+    this.camera.minZ = 0.3;
+    this.camera.maxZ = 2000;
+    this.camera.speed = CAMERA_SPEED;
+    this.camera.angularSensibility = 1500;
+    this.setCameraKeys(true);
+    this.camera.attachControl(true);
+    // Ctrl relâché hors de la page : les touches de la caméra reviennent quand la page reprend la main.
+    window.addEventListener("blur", this.onBlur);
+    this.instrumentation = new SceneInstrumentation(this.scene);
+    this.holder = new TransformNode("map-objects", this.scene);
+
+    // Poignées (comme l'onglet Placement), sur un pivot qui porte la sélection.
+    this.gizmoLayer = new UtilityLayerRenderer(this.scene);
+    const depthLayer = new UtilityLayerRenderer(this.scene);
+    depthLayer.utilityLayerScene.autoClearDepthAndStencil = false;
+    this.gizmos = new GizmoManager(this.scene, 1, this.gizmoLayer, depthLayer);
+    this.gizmos.usePointerToAttachGizmos = false;
+    this.gizmos.positionGizmoEnabled = true;
+    this.gizmos.rotationGizmoEnabled = true;
+    const position = this.gizmos.gizmos.positionGizmo!;
+    const rotation = this.gizmos.gizmos.rotationGizmo!;
+    position.planarGizmoEnabled = true;
+    // Les décors ne tournent qu'autour de la verticale.
+    rotation.xGizmo.isEnabled = false;
+    rotation.zGizmo.isEnabled = false;
+    for (const gizmo of [position, rotation]) {
+      gizmo.onDragStartObservable.add(() => {
+        this.dragging = true;
+        this.camera.detachControl();
+      });
+      gizmo.onDragEndObservable.add(() => {
+        this.camera.attachControl(true);
+        this.endDrag();
+        // Le relâchement de la poignée n'est pas un clic dans la scène.
+        window.setTimeout(() => (this.dragging = false), 0);
+      });
+    }
+    this.setGizmoMode("position");
+    this.gizmos.attachToNode(null);
+
+    this.scene.onPointerObservable.add((info) => this.onPointer(info));
+    canvas.addEventListener("contextmenu", this.onContextMenu);
+    canvas.addEventListener("pointerleave", this.onPointerLeave);
+    window.addEventListener("keydown", this.onKey);
+    window.addEventListener("keyup", this.onKey);
+    window.addEventListener("resize", this.resize);
+    this.scene.onBeforeRenderObservable.add(() => this.tick());
+    this.engine.runRenderLoop(() => this.scene.render());
+  }
+
+  private resize = () => this.engine.resize();
+  private onBlur = () => this.setCameraKeys(true);
+
+  setHaze(enabled: boolean) {
+    this.scene.fogMode = enabled ? Scene.FOGMODE_LINEAR : Scene.FOGMODE_NONE;
+  }
+
+  // Maj enfoncée : la caméra va plus vite. Ctrl enfoncé : la caméra ne bouge pas (Ctrl + Z, Ctrl + S, Ctrl + D… sont des
+  // raccourcis de l'éditeur, pas des déplacements).
+  private onKey = (event: KeyboardEvent) => {
+    if (event.key === "Shift") this.camera.speed = CAMERA_SPEED * (event.type === "keydown" ? CAMERA_BOOST : 1);
+    if (event.key === "Control") this.setCameraKeys(event.type !== "keydown");
+  };
+
+  private setCameraKeys(enabled: boolean) {
+    const camera = this.camera;
+    // Clavier AZERTY et QWERTY : Z/W avancer, S reculer, Q/A gauche, D droite ; E et Espace montent, C descend.
+    camera.keysUp = enabled ? [90, 87] : [];
+    camera.keysDown = enabled ? [83] : [];
+    camera.keysLeft = enabled ? [81, 65] : [];
+    camera.keysRight = enabled ? [68] : [];
+    camera.keysUpward = enabled ? [69, 32] : [];
+    camera.keysDownward = enabled ? [67] : [];
+  }
+
+  // Clic droit (sans glisser : un glissement fait tourner la caméra) : arrête la pose de décors.
+  private onContextMenu = (event: MouseEvent) => {
+    event.preventDefault();
+    const down = this.rightDown;
+    this.rightDown = null;
+    if (down && Math.hypot(event.clientX - down.x, event.clientY - down.y) > CLICK_SLOP) return;
+    if (this.placing) this.stopPlacing();
+  };
+  private rightDown: { x: number; y: number } | null = null;
+
+  // La souris a quitté la scène : coller et poser se font au point regardé.
+  private onPointerLeave = () => {
+    this.pointerGround = null;
+  };
+
+  async load(map: GameMap, draft: MapObject[] | null) {
+    const grids = decodeGrids(map);
+    this.grids = grids;
+    this.map = map;
+    this.buildGround(map, grids);
+    this.buildWater(map);
+    this.buildFog(map, grids);
+    await this.loadTemplates();
+    if (this.disposed) return;
+    // Brouillon repris : la carte en cours d'édition, marquée comme non enregistrée (l'historique d'annulation, lui, ne
+    // survit pas au rechargement).
+    const objects = draft ?? map.objects;
+    this.doc = new MapDocument(objects, !!draft);
+    for (const object of objects) this.createAnchor(object);
+    this.onEdit();
+  }
+
+  private buildGround(map: GameMap, grids: MapGrids) {
+    const size = map.size;
+    const ground = CreateGround("map-ground", { width: size, height: size, subdivisions: size }, this.scene);
+    const positions = ground.getVerticesData(VertexBuffer.PositionKind)!;
+    for (let i = 0; i < positions.length; i += 3) positions[i + 1] = mapHeight(grids, positions[i], positions[i + 2]);
+    ground.setVerticesData(VertexBuffer.PositionKind, positions);
+    const normals: number[] = [];
+    VertexData.ComputeNormals(positions, ground.getIndices(), normals);
+    ground.setVerticesData(VertexBuffer.NormalKind, normals);
+    ground.refreshBoundingInfo();
+    ground.isPickable = false;
+
+    // Peinture du sol : une couche par canal (herbe, terre, pavés), comme le sol du jeu.
+    const mix = new Uint8Array(grids.side * grids.side * 4);
+    for (let i = 0; i < grids.side * grids.side; i++) {
+      for (let c = 0; c < 3; c++) mix[i * 4 + c] = grids.ground[i * 3 + c];
+      mix[i * 4 + 3] = 255;
+    }
+    const material = new TerrainMaterial("map-ground-material", this.scene);
+    const mixTexture = RawTexture.CreateRGBATexture(mix, grids.side, grids.side, this.scene, false, false, Texture.BILINEAR_SAMPLINGMODE);
+    // Un texel par point de grille : les sommets tombent sur les centres des texels, sans reprendre le bord opposé.
+    mixTexture.wrapU = mixTexture.wrapV = Texture.CLAMP_ADDRESSMODE;
+    mixTexture.uScale = mixTexture.vScale = size / grids.side;
+    mixTexture.uOffset = mixTexture.vOffset = 0.5 / grids.side;
+    material.mixTexture = mixTexture;
+    material.diffuseTexture1 = this.tiled(GROUND_TEXTURES.grass, size / GRASS_TILE);
+    material.diffuseTexture2 = this.tiled(GROUND_TEXTURES.dirt, size / GRASS_TILE);
+    material.diffuseTexture3 = this.tiled(GROUND_TEXTURES.paving, size / PAVING_TILE);
+    material.specularColor = Color3.Black();
+    ground.material = material;
+
+    // Herbe plate autour de la carte (quatre bandes, sans recouvrir la carte), au niveau moyen de son bord.
+    const outsideMaterial = new StandardMaterial("map-outside-material", this.scene);
+    outsideMaterial.diffuseTexture = this.tiled(GROUND_TEXTURES.grass, (size + MARGIN * 2) / GRASS_TILE);
+    outsideMaterial.specularColor = Color3.Black();
+    const full = size + MARGIN * 2;
+    const bands: [number, number, number, number][] = [
+      [0, (size + MARGIN) / 2, full, MARGIN],
+      [0, -(size + MARGIN) / 2, full, MARGIN],
+      [(size + MARGIN) / 2, 0, MARGIN, size],
+      [-(size + MARGIN) / 2, 0, MARGIN, size],
+    ];
+    const half = size / 2;
+    let edge = 0;
+    for (let i = 0; i <= size; i++) {
+      const t = -half + i;
+      edge += mapHeight(grids, t, -half) + mapHeight(grids, t, half) + mapHeight(grids, -half, t) + mapHeight(grids, half, t);
+    }
+    edge /= 4 * (size + 1);
+    for (const [x, z, width, height] of bands) {
+      const band = CreateGround("map-outside", { width, height, subdivisions: 1 }, this.scene);
+      band.position.set(x, edge, z);
+      band.material = outsideMaterial;
+      band.isPickable = false;
+    }
+  }
+
+  private tiled(file: string, repeat: number): Texture {
+    const texture = new Texture(`/models/ground/${file}`, this.scene);
+    texture.uScale = texture.vScale = repeat;
+    return texture;
+  }
+
+  private buildWater(map: GameMap) {
+    const water = CreateGround("map-water", { width: map.size, height: map.size, subdivisions: 1 }, this.scene);
+    water.position.y = map.waterLevel;
+    const material = new StandardMaterial("map-water-material", this.scene);
+    // Eau peu profonde, bleu-vert, un peu lumineuse pour ne pas prendre la teinte chaude du soleil.
+    material.diffuseColor = new Color3(0.12, 0.3, 0.45);
+    material.emissiveColor = new Color3(0.06, 0.16, 0.26);
+    material.specularColor = new Color3(0.4, 0.45, 0.5);
+    material.specularPower = 64;
+    material.alpha = 0.78;
+    water.material = material;
+    water.isPickable = false;
+  }
+
+  // Brouillard de guerre : un voile sombre sur le sol (et sur l'eau), troué autour du point regardé (rayon réglable).
+  private buildFog(map: GameMap, grids: MapGrids) {
+    const fog = CreateGround("map-fog", { width: map.size, height: map.size, subdivisions: map.size }, this.scene);
+    const positions = fog.getVerticesData(VertexBuffer.PositionKind)!;
+    for (let i = 0; i < positions.length; i += 3) positions[i + 1] = Math.max(mapHeight(grids, positions[i], positions[i + 2]), map.waterLevel) + 0.08;
+    fog.setVerticesData(VertexBuffer.PositionKind, positions);
+    fog.isPickable = false;
+    const texture = new DynamicTexture("map-fog-texture", FOG_RESOLUTION, this.scene, false);
+    texture.hasAlpha = true;
+    const material = new StandardMaterial("map-fog-material", this.scene);
+    material.diffuseColor = Color3.Black();
+    material.specularColor = Color3.Black();
+    material.emissiveColor = new Color3(0.02, 0.03, 0.06);
+    material.disableLighting = true;
+    material.opacityTexture = texture;
+    material.backFaceCulling = false;
+    fog.material = material;
+    this.fogTexture = texture;
+    this.fogMesh = fog;
+  }
+
+  private drawFog() {
+    const texture = this.fogTexture;
+    const grids = this.grids;
+    if (!texture || !grids || !this.fogMesh) return;
+    const focus = this.focus;
+    const drawn = this.fogDrawn;
+    this.fogMesh.isVisible = this.fogEnabled;
+    if (!this.fogEnabled) return;
+    if (focus && Math.hypot(focus.x - drawn.x, focus.z - drawn.z) < FOG_REDRAW && drawn.radius === this.fogRadius && drawn.enabled) return;
+    const ctx = texture.getContext() as CanvasRenderingContext2D;
+    const scale = FOG_RESOLUTION / (grids.half * 2);
+    ctx.clearRect(0, 0, FOG_RESOLUTION, FOG_RESOLUTION);
+    ctx.fillStyle = `rgba(0, 0, 0, ${FOG_DARKNESS})`;
+    ctx.fillRect(0, 0, FOG_RESOLUTION, FOG_RESOLUTION);
+    if (focus) {
+      // Du monde au pixel : x vers la droite, z vers le haut de l'image (la texture est retournée à l'affichage).
+      const px = (focus.x + grids.half) * scale;
+      const py = (grids.half - focus.z) * scale;
+      const r = this.fogRadius * scale;
+      ctx.globalCompositeOperation = "destination-out";
+      const gradient = ctx.createRadialGradient(px, py, r * 0.85, px, py, r);
+      gradient.addColorStop(0, "rgba(0, 0, 0, 1)");
+      gradient.addColorStop(1, "rgba(0, 0, 0, 0)");
+      ctx.fillStyle = gradient;
+      ctx.beginPath();
+      ctx.arc(px, py, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalCompositeOperation = "source-over";
+    }
+    texture.update(true);
+    this.fogDrawn = { x: focus?.x ?? NaN, z: focus?.z ?? NaN, radius: this.fogRadius, enabled: this.fogEnabled };
+  }
+
+  // Bibliothèques de décors : chaque pièce est un enfant direct de la racine de sa bibliothèque (cachée), copiée en
+  // instances partagées pour chaque objet de la carte.
+  private async loadTemplates() {
+    const options = { pluginOptions: { gltf: { animationStartMode: GLTFLoaderAnimationStartMode.NONE } } };
+    await Promise.all(
+      CATALOG.libraries.map(async ({ pack, file }) => {
+        const container = await LoadAssetContainerAsync(`/dev-models/decor/${file}`, this.scene, options);
+        if (this.disposed) return;
+        container.addAllToScene();
+        for (const group of container.animationGroups) group.stop();
+        const root = container.rootNodes[0] as TransformNode;
+        root.setEnabled(false);
+        // Les pièces sont les enfants directs de la racine (un nœud intérieur peut porter le même nom).
+        for (const node of root.getChildren()) this.templates.set(`${pack}/${node.name}`, { node: node as TransformNode, root });
+      }),
+    );
+  }
+
+  // Un décor à sa place : une ancre (position, rotation, taille), puis la conversion de repère du chargeur glTF (comme
+  // le village du jeu), puis les instances de la pièce.
+  private createVisual(asset: string, name: string): TransformNode | null {
+    const template = this.templates.get(asset);
+    if (!template) return null;
+    const anchor = new TransformNode(name, this.scene);
+    const frame = new TransformNode("frame", this.scene);
+    frame.parent = anchor;
+    frame.rotationQuaternion = template.root.rotationQuaternion?.clone() ?? null;
+    frame.scaling.copyFrom(template.root.scaling);
+    template.node.instantiateHierarchy(frame);
+    for (const mesh of anchor.getChildMeshes(false)) mesh.setEnabled(true);
+    return anchor;
+  }
+
+  private createAnchor(object: MapObject) {
+    const anchor = this.createVisual(object.asset, object.id);
+    if (!anchor) return;
+    anchor.parent = this.holder;
+    anchor.metadata = { objectId: object.id };
+    placeAnchor(anchor, object);
+    for (const mesh of anchor.getChildMeshes(false)) {
+      mesh.isPickable = true;
+      mesh.metadata = { objectId: object.id };
+    }
+    if (this.showCollisions && object.collision !== "none") this.addBox(anchor, object, `collision-${object.collision}`);
+    this.anchors.set(object.id, anchor);
+    // Les décors ne bougent pas : matrices figées, moins de calculs à chaque image.
+    freeze(anchor, true);
+  }
+
+  private removeAnchor(id: string) {
+    this.anchors.get(id)?.dispose(false, false);
+    this.anchors.delete(id);
+  }
+
+  // Met la scène à jour après des modifications du document.
+  private sync(changes: Change[]) {
+    const touched = new Set(changes.map((c) => c.id));
+    const reselect = [...this.selection].filter((id) => !touched.has(id) || this.doc?.get(id));
+    this.releaseSelection();
+    for (const id of touched) {
+      this.removeAnchor(id);
+      const object = this.doc?.get(id);
+      if (object) this.createAnchor(object);
+    }
+    this.selectIds(reselect);
+  }
+
+  // Boîtes en fil de fer (collisions, sélection) : une pièce source cachée par sorte, copiée en instances (un appel de
+  // dessin par sorte), à la taille de la pièce du catalogue.
+  private boxSource(kind: string): Mesh {
+    let source = this.boxSources.get(kind);
+    if (source) return source;
+    source = CreateBox(`box-${kind}`, { size: 1 }, this.scene);
+    const material = new StandardMaterial(`box-${kind}-material`, this.scene);
+    const color = kind === "selection" ? new Color3(1, 0.9, 0.2) : COLLISION_COLORS[kind.replace("collision-", "") as keyof typeof COLLISION_COLORS];
+    material.emissiveColor = color;
+    material.diffuseColor = Color3.Black();
+    material.specularColor = Color3.Black();
+    material.disableLighting = true;
+    material.wireframe = true;
+    source.material = material;
+    source.isPickable = false;
+    source.isVisible = false;
+    this.boxSources.set(kind, source);
+    return source;
+  }
+
+  private addBox(anchor: TransformNode, object: MapObject, kind: string) {
+    const item = CATALOG_ITEMS.get(object.asset);
+    if (!item) return;
+    const box = this.boxSource(kind).createInstance(`${kind}-${object.id}`);
+    box.isPickable = false;
+    box.parent = anchor;
+    // Les dimensions du catalogue sont dans le repère où la pièce est affichée (celui de l'ancre).
+    box.position.set((item.min[0] + item.max[0]) / 2, (item.min[1] + item.max[1]) / 2, (item.min[2] + item.max[2]) / 2);
+    box.scaling.set(Math.max(0.05, item.max[0] - item.min[0]), Math.max(0.05, item.max[1] - item.min[1]), Math.max(0.05, item.max[2] - item.min[2]));
+  }
+
+  // Ajoute ou retire les boîtes de collision (choisi pendant le chargement : appliqué à la création des ancres).
+  setShowCollisions(show: boolean) {
+    if (show === this.showCollisions) return;
+    this.showCollisions = show;
+    const doc = this.doc;
+    if (!doc) return;
+    for (const [id, anchor] of this.anchors) {
+      if (!show) {
+        for (const child of anchor.getChildMeshes(true)) if (child.name.startsWith("collision-")) child.dispose();
+        continue;
+      }
+      const object = doc.get(id);
+      if (!object || object.collision === "none") continue;
+      const frozen = anchor.isWorldMatrixFrozen;
+      if (frozen) freeze(anchor, false);
+      this.addBox(anchor, object, `collision-${object.collision}`);
+      if (frozen) freeze(anchor, true);
+    }
+  }
+
+  // --- Sélection ---
+
+  private releaseSelection() {
+    for (const id of this.selection) {
+      const anchor = this.anchors.get(id);
+      if (!anchor) continue;
+      for (const child of anchor.getChildMeshes(true)) if (child.name.startsWith("selection-")) child.dispose();
+      anchor.setParent(this.holder);
+      const object = this.doc?.get(id);
+      if (object) placeAnchor(anchor, object);
+      freeze(anchor, true);
+    }
+    this.selection.clear();
+    this.gizmos.attachToNode(null);
+    this.pivot?.dispose();
+    this.pivot = null;
+  }
+
+  private selectIds(ids: string[]) {
+    this.releaseSelection();
+    const objects = ids.flatMap((id) => {
+      const object = this.doc?.get(id);
+      return object && this.anchors.has(id) ? [object] : [];
+    });
+    if (!objects.length) {
+      this.onEdit();
+      return;
+    }
+    // Pivot au centre de la sélection, au niveau du plus bas : les poignées le déplacent ou le tournent, la sélection suit.
+    const center = centerOf(objects);
+    const pivot = new TransformNode("map-selection", this.scene);
+    pivot.position.set(center.x, Math.min(...objects.map((o) => o.y)), center.z);
+    pivot.rotationQuaternion = Quaternion.Identity();
+    for (const object of objects) {
+      const anchor = this.anchors.get(object.id)!;
+      freeze(anchor, false);
+      anchor.setParent(pivot);
+      this.addBox(anchor, object, "selection");
+      this.selection.add(object.id);
+    }
+    this.pivot = pivot;
+    this.pivotStart = { position: pivot.position.clone(), rotation: 0 };
+    this.gizmos.attachToNode(pivot);
+    this.onEdit();
+  }
+
+  select(ids: string[]) {
+    this.selectIds(ids);
+  }
+
+  // Une poignée est tenue : les gestes du clavier attendent qu'elle soit relâchée.
+  get busy(): boolean {
+    return this.dragging;
+  }
+
+  selected(): MapObject[] {
+    return [...this.selection].flatMap((id) => this.doc?.get(id) ?? []);
+  }
+
+  setGizmoMode(mode: GizmoMode) {
+    this.gizmoMode = mode;
+    const position = this.gizmos.gizmos.positionGizmo!;
+    const rotation = this.gizmos.gizmos.rotationGizmo!;
+    // Les deux poignées restent créées (leurs réglages tiennent) ; seule celle du mode est accrochée.
+    position.attachedNode = mode === "position" ? this.pivot : null;
+    rotation.attachedNode = mode === "rotation" ? this.pivot : null;
+    this.gizmos.positionGizmoEnabled = mode === "position";
+    this.gizmos.rotationGizmoEnabled = mode === "rotation";
+    if (this.pivot) this.gizmos.attachToNode(this.pivot);
+  }
+
+  setSnaps(gridStep: number, angleStep: number) {
+    this.gridStep = gridStep;
+    this.angleStep = angleStep;
+    this.gizmos.gizmos.positionGizmo!.snapDistance = gridStep;
+    this.gizmos.gizmos.rotationGizmo!.snapDistance = (angleStep * Math.PI) / 180;
+  }
+
+  // Fin d'un geste sur une poignée : chaque objet sélectionné prend la place où le pivot l'a emmené.
+  private endDrag() {
+    const pivot = this.pivot;
+    const doc = this.doc;
+    if (!pivot || !doc) return;
+    const moved = pivot.position.subtract(this.pivotStart.position);
+    const turned = Math.abs(Quaternion.Dot(pivot.rotationQuaternion ?? Quaternion.Identity(), Quaternion.Identity())) < 1 - 1e-9;
+    // Un clic sur une poignée sans la bouger n'est pas un geste.
+    if (!turned && moved.length() < 1e-4) {
+      this.selectIds([...this.selection]);
+      return;
+    }
+    const climbed = Math.abs(moved.y) > 1e-4;
+    const next: MapObject[] = [];
+    for (const id of this.selection) {
+      const anchor = this.anchors.get(id);
+      const object = doc.get(id);
+      if (!anchor || !object) continue;
+      // Simple déplacement : l'orientation enregistrée ne change pas (pas de réécriture des angles).
+      if (!turned) next.push(this.grounded(moved.x, moved.z, !climbed)({ ...object, x: round(object.x + moved.x), y: round(object.y + moved.y), z: round(object.z + moved.z) }));
+      else next.push(this.withWorldTransform(object, anchor, !climbed));
+    }
+    this.sync(doc.commit(doc.updates(next)));
+  }
+
+  // État d'un objet d'après la place de son ancre ; posé au sol si demandé (même hauteur au-dessus du sol qu'avant).
+  private withWorldTransform(object: MapObject, anchor: TransformNode, toGround: boolean): MapObject {
+    const scaling = new Vector3();
+    const rotation = new Quaternion();
+    const position = new Vector3();
+    anchor.computeWorldMatrix(true).decompose(scaling, rotation, position);
+    const euler = rotation.toEulerAngles();
+    let y = position.y;
+    if (toGround && this.stickToGround && this.grids) y = mapHeight(this.grids, position.x, position.z) + (object.y - mapHeight(this.grids, object.x, object.z));
+    const next: MapObject = { ...object, x: round(position.x), y: round(y), z: round(position.z), ry: round(wrapAngle(euler.y)) };
+    if (Math.abs(euler.x) > 1e-4) next.rx = round(euler.x);
+    else delete next.rx;
+    if (Math.abs(euler.z) > 1e-4) next.rz = round(euler.z);
+    else delete next.rz;
+    return next;
+  }
+
+  // --- Clics dans la scène ---
+
+  private onPointer(info: PointerInfo) {
+    const event = info.event as PointerEvent;
+    if (info.type === PointerEventTypes.POINTERMOVE) {
+      this.pointerGround = this.groundAtPointer();
+      if (this.placing && this.pointerGround) this.moveGhost(this.pointerGround);
+      return;
+    }
+    if (info.type === PointerEventTypes.POINTERDOWN && event.button === 2) this.rightDown = { x: event.clientX, y: event.clientY };
+    if (info.type === PointerEventTypes.POINTERDOWN && event.button === 0) {
+      this.pointerDown = { x: event.clientX, y: event.clientY };
+      return;
+    }
+    if (info.type !== PointerEventTypes.POINTERUP || event.button !== 0 || !this.pointerDown) return;
+    const moved = Math.hypot(event.clientX - this.pointerDown.x, event.clientY - this.pointerDown.y);
+    this.pointerDown = null;
+    if (moved > CLICK_SLOP || this.dragging) return;
+    // Un clic sur une poignée n'est pas un clic dans la scène.
+    if (this.gizmoLayer.utilityLayerScene.pick(this.scene.pointerX, this.scene.pointerY)?.hit) return;
+    if (this.placing) {
+      this.placeHere(event.shiftKey);
+      return;
+    }
+    const pick = this.scene.pick(this.scene.pointerX, this.scene.pointerY, (mesh) => mesh.isPickable && !!objectIdOf(mesh));
+    const id = pick?.hit && pick.pickedMesh ? objectIdOf(pick.pickedMesh) : null;
+    if (!id || !this.doc) {
+      if (!event.shiftKey) this.selectIds([]);
+      return;
+    }
+    const ids = this.doc.pickSelection(id, event.altKey);
+    if (!event.shiftKey) {
+      this.selectIds(ids);
+      return;
+    }
+    // Maj : ajoute à la sélection, ou retire si tout y est déjà.
+    const all = ids.every((i) => this.selection.has(i));
+    const next = new Set(this.selection);
+    for (const i of ids) {
+      if (all) next.delete(i);
+      else next.add(i);
+    }
+    this.selectIds([...next]);
+  }
+
+  private groundAtPointer(): { x: number; z: number } | null {
+    if (!this.grids) return null;
+    const ray = this.scene.createPickingRay(this.scene.pointerX, this.scene.pointerY, Matrix.Identity(), this.camera);
+    return groundUnderRay(this.grids, ray.origin, ray.direction);
+  }
+
+  private snap(value: number): number {
+    return this.gridStep > 0 ? Math.round(value / this.gridStep) * this.gridStep : value;
+  }
+
+  // --- Pose de décors depuis le catalogue ---
+
+  startPlacing(asset: string) {
+    this.stopPlacing();
+    // Pendant la pose, rien n'est choisi : un clic pose, il ne déplace pas la sélection.
+    this.selectIds([]);
+    const ghost = this.createVisual(asset, "map-ghost");
+    if (!ghost) return;
+    for (const mesh of ghost.getChildMeshes(false)) mesh.isPickable = false;
+    this.placing = { asset, ghost, ry: 0 };
+    const at = this.pointerGround ?? this.focus;
+    if (at) this.moveGhost(at);
+    else ghost.setEnabled(false);
+    this.onEdit();
+  }
+
+  stopPlacing() {
+    if (!this.placing) return;
+    this.placing.ghost.dispose();
+    this.placing = null;
+    this.onEdit();
+  }
+
+  // Tourne le décor à poser (pas d'angle choisi, ou 15°).
+  turnGhost(direction: 1 | -1) {
+    if (!this.placing) return;
+    this.placing.ry = wrapAngle(this.placing.ry + direction * (((this.angleStep || 15) * Math.PI) / 180));
+    this.placing.ghost.rotation.y = this.placing.ry;
+  }
+
+  private moveGhost(at: { x: number; z: number }) {
+    const placing = this.placing;
+    if (!placing || !this.grids) return;
+    const x = this.snap(at.x);
+    const z = this.snap(at.z);
+    placing.ghost.setEnabled(true);
+    placing.ghost.position.set(x, mapHeight(this.grids, x, z), z);
+    placing.ghost.rotation.y = placing.ry;
+  }
+
+  // Pose le décor sous la souris ; Maj : une seule pose, puis retour à la sélection du décor posé.
+  private placeHere(once: boolean) {
+    const placing = this.placing;
+    const doc = this.doc;
+    if (!placing || !doc || !this.pointerGround || !this.grids) return;
+    const x = this.snap(this.pointerGround.x);
+    const z = this.snap(this.pointerGround.z);
+    const item = CATALOG_ITEMS.get(placing.asset);
+    const object: MapObject = {
+      id: doc.newId(),
+      asset: placing.asset,
+      x: round(x),
+      y: round(mapHeight(this.grids, x, z)),
+      z: round(z),
+      ry: round(placing.ry),
+      scale: 1,
+      collision: (item?.collision ?? "both") as MapCollision,
+    };
+    this.sync(doc.commit([{ id: object.id, before: null, after: object }]));
+    if (once) {
+      this.stopPlacing();
+      this.selectIds([object.id]);
+    }
+  }
+
+  // --- Gestes sur la sélection ---
+
+  private edit(next: MapObject[]) {
+    if (!this.doc) return;
+    this.sync(this.doc.commit(this.doc.updates(next)));
+  }
+
+  editSelected(change: (object: MapObject) => MapObject) {
+    this.edit(this.selected().map((o) => change({ ...o })));
+  }
+
+  // Remet les objets sélectionnés au sol (leur point d'origine sur le relief).
+  dropToGround() {
+    const grids = this.grids;
+    if (!grids) return;
+    this.editSelected((o) => ({ ...o, y: round(mapHeight(grids, o.x, o.z)) }));
+  }
+
+  deleteSelection() {
+    if (!this.doc || !this.selection.size) return;
+    const ids = [...this.selection];
+    this.releaseSelection();
+    this.sync(this.doc.commit(this.doc.removals(ids)));
+  }
+
+  // Lie les objets sélectionnés en un groupe (ils se choisiront ensemble), ou les délie.
+  link() {
+    if (!this.doc || this.selection.size < 2) return;
+    const group = this.doc.newGroup();
+    this.editSelected((o) => ({ ...o, group }));
+  }
+
+  unlink() {
+    this.editSelected((o) => {
+      delete o.group;
+      return o;
+    });
+  }
+
+  // Objets déplacés de (dx, dz) posés sur le sol (même hauteur au-dessus du sol qu'avant le déplacement).
+  private grounded(dx: number, dz: number, enabled = true) {
+    return (object: MapObject): MapObject => {
+      const grids = this.grids;
+      if (!grids || !this.stickToGround || !enabled) return object;
+      const above = object.y - mapHeight(grids, object.x - dx, object.z - dz);
+      return { ...object, y: round(mapHeight(grids, object.x, object.z) + above) };
+    };
+  }
+
+  duplicate() {
+    const doc = this.doc;
+    const sources = this.selected();
+    if (!doc || !sources.length) return;
+    const copies = doc.copies(sources, DUPLICATE_OFFSET, DUPLICATE_OFFSET, this.grounded(DUPLICATE_OFFSET, DUPLICATE_OFFSET));
+    this.releaseSelection();
+    this.sync(doc.commit(copies.map((c) => ({ id: c.id, before: null, after: c }))));
+    this.selectIds(copies.map((c) => c.id));
+  }
+
+  copy() {
+    this.clipboard = this.selected().map((o) => ({ ...o }));
+    this.onEdit();
+  }
+
+  // Colle sous la souris (ou au point regardé) : le centre de ce qui a été copié y vient.
+  paste() {
+    const doc = this.doc;
+    const at = this.pointerGround ?? this.focus;
+    if (!doc || !this.clipboard.length || !at) return;
+    const center = centerOf(this.clipboard);
+    const dx = this.snap(at.x) - center.x;
+    const dz = this.snap(at.z) - center.z;
+    const copies = doc.copies(this.clipboard, dx, dz, this.grounded(dx, dz));
+    this.releaseSelection();
+    this.sync(doc.commit(copies.map((c) => ({ id: c.id, before: null, after: c }))));
+    this.selectIds(copies.map((c) => c.id));
+  }
+
+  undo() {
+    if (!this.doc) return;
+    this.sync(this.doc.undo());
+  }
+
+  redo() {
+    if (!this.doc) return;
+    this.sync(this.doc.redo());
+  }
+
+  editState(): EditState {
+    const doc = this.doc;
+    return {
+      selection: this.selected(),
+      dirty: doc?.dirty ?? false,
+      canUndo: doc?.canUndo ?? false,
+      canRedo: doc?.canRedo ?? false,
+      placing: this.placing?.asset ?? null,
+      clipboard: this.clipboard.length,
+    };
+  }
+
+  // Carte à enregistrer : la carte chargée avec les objets édités.
+  mapToSave(): GameMap | null {
+    if (!this.map || !this.doc) return null;
+    return { ...this.map, objects: this.doc.list() };
+  }
+
+  // Point regardé : le sol au centre de l'écran, recalculé seulement quand la caméra bouge.
+  private tick() {
+    const camera = this.camera;
+    const moved = !camera.position.equalsWithEpsilon(this.lastCamera.position, 1e-3) || !camera.rotation.equalsWithEpsilon(this.lastCamera.rotation, 1e-4);
+    if (moved && this.grids) {
+      this.lastCamera.position.copyFrom(camera.position);
+      this.lastCamera.rotation.copyFrom(camera.rotation);
+      this.focus = groundUnderRay(this.grids, camera.position, camera.getDirection(Vector3.Forward())) ?? this.focus;
+    }
+    this.drawFog();
+  }
+  private lastCamera = { position: new Vector3(NaN, NaN, NaN), rotation: new Vector3(NaN, NaN, NaN) };
+
+  stats(): MapStats {
+    const focus = this.focus && this.grids ? { ...this.focus, height: mapHeight(this.grids, this.focus.x, this.focus.z) } : null;
+    return {
+      fps: this.engine.getFps(),
+      drawCalls: this.instrumentation.drawCallsCounter.current,
+      activeMeshes: this.scene.getActiveMeshes().length,
+      objects: this.doc?.size ?? 0,
+      focus,
+    };
+  }
+
+  dispose() {
+    this.disposed = true;
+    this.engine.getRenderingCanvas()?.removeEventListener("contextmenu", this.onContextMenu);
+    this.engine.getRenderingCanvas()?.removeEventListener("pointerleave", this.onPointerLeave);
+    window.removeEventListener("keydown", this.onKey);
+    window.removeEventListener("keyup", this.onKey);
+    window.removeEventListener("resize", this.resize);
+    window.removeEventListener("blur", this.onBlur);
+    // GizmoManager libère aussi les couches qu'on lui a données.
+    this.gizmos.dispose();
+    this.instrumentation.dispose();
+    this.engine.dispose();
+  }
+}
+
+function placeAnchor(anchor: TransformNode, object: MapObject) {
+  anchor.position.set(object.x, object.y, object.z);
+  anchor.rotationQuaternion = null;
+  anchor.rotation.set(object.rx ?? 0, object.ry, object.rz ?? 0);
+  anchor.scaling.setAll(object.scale);
+}
+
+// Fige (ou libère) les matrices d'une ancre et de tout ce qu'elle porte.
+function freeze(anchor: TransformNode, frozen: boolean) {
+  for (const node of [anchor, ...anchor.getDescendants(false)] as TransformNode[]) {
+    if (frozen) node.freezeWorldMatrix?.();
+    else node.unfreezeWorldMatrix?.();
+  }
+}
+
+function objectIdOf(mesh: AbstractMesh): string | null {
+  return (mesh.metadata as { objectId?: string } | null)?.objectId ?? null;
+}
+
+// Angle ramené entre -π et π.
+function wrapAngle(angle: number): number {
+  return Math.atan2(Math.sin(angle), Math.cos(angle));
+}
+
+// Premier point où un rayon passe sous le relief : pas de 1 m jusqu'à 1 km, puis affiné par dichotomie.
+function groundUnderRay(grids: MapGrids, origin: Vector3, direction: Vector3): { x: number; z: number } | null {
+  const above = (t: number) => origin.y + direction.y * t - mapHeight(grids, origin.x + direction.x * t, origin.z + direction.z * t);
+  if (above(0) < 0) return null;
+  let previous = 0;
+  for (let t = 1; t < 1000; t += 1) {
+    if (above(t) > 0) {
+      previous = t;
+      continue;
+    }
+    let low = previous;
+    let high = t;
+    for (let i = 0; i < 12; i++) {
+      const middle = (low + high) / 2;
+      if (above(middle) > 0) low = middle;
+      else high = middle;
+    }
+    return { x: origin.x + direction.x * high, z: origin.z + direction.z * high };
+  }
+  return null;
+}
+
+function readDraft(): MapDraft | null {
+  try {
+    const text = window.localStorage.getItem(DRAFT_KEY);
+    return text ? (JSON.parse(text) as MapDraft) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeDraft(draft: MapDraft | null) {
+  try {
+    if (draft) window.localStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
+    else window.localStorage.removeItem(DRAFT_KEY);
+  } catch {
+    // Stockage indisponible ou plein : le brouillon n'est pas gardé (l'enregistrement reste possible).
+  }
+}
+
+// Une saisie de texte ou de nombre a le clavier : les raccourcis de l'éditeur ne s'appliquent pas (les cases à cocher,
+// listes et boutons, si).
+function typing(event: KeyboardEvent): boolean {
+  const target = event.target as HTMLElement | null;
+  if (!target) return false;
+  if (target.isContentEditable || target.tagName === "TEXTAREA") return true;
+  return target.tagName === "INPUT" && ["text", "number", "search"].includes((target as HTMLInputElement).type);
+}
+
+function releaseFocus(target: HTMLElement) {
+  const input = target as HTMLInputElement;
+  if (target.tagName === "BUTTON" || target.tagName === "SELECT" || (target.tagName === "INPUT" && input.type === "checkbox")) target.blur();
+}
+
+const GRID_STEPS = [0, 0.25, 0.5, 1, 2];
+const ANGLE_STEPS = [0, 5, 15, 45, 90];
+const EMPTY_EDIT: EditState = { selection: [], dirty: false, canUndo: false, canRedo: false, placing: null, clipboard: 0 };
+
+export function MapEditor() {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const stageRef = useRef<MapStage | null>(null);
+  const baseRef = useRef<string | null>(null);
+  const [message, setMessage] = useState("Chargement de la carte…");
+  const [notice, setNotice] = useState("");
+  const [stats, setStats] = useState<MapStats | null>(null);
+  const [fogRadius, setFogRadius] = useState(FOG_DEFAULT);
+  const [fogEnabled, setFogEnabled] = useState(true);
+  const [mapName, setMapName] = useState("");
+  const [haze, setHaze] = useState(false);
+  const [edit, setEdit] = useState<EditState>(EMPTY_EDIT);
+  const [mode, setMode] = useState<GizmoMode>("position");
+  const [gridStep, setGridStep] = useState(0);
+  const [angleStep, setAngleStep] = useState(0);
+  const [stickToGround, setStickToGround] = useState(true);
+  const [collisions, setCollisions] = useState(false);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    const stage = new MapStage(canvasRef.current!);
+    stageRef.current = stage;
+    // Accès depuis la console du navigateur (essais) : window.mapStage.
+    (window as unknown as { mapStage?: MapStage }).mapStage = stage;
+    let draftTimer = 0;
+    stage.onEdit = () => {
+      const state = stage.editState();
+      setEdit(state);
+      // Brouillon gardé dans le navigateur tant que la carte n'est pas enregistrée.
+      window.clearTimeout(draftTimer);
+      draftTimer = window.setTimeout(() => {
+        const base = baseRef.current;
+        if (!base || !stage.doc) return;
+        writeDraft(stage.doc.dirty ? { base, objects: stage.doc.list() } : null);
+      }, 400);
+    };
+    let cancelled = false;
+    void (async () => {
+      try {
+        const response = await fetch(MAP_FILE);
+        const map = (await response.json()) as GameMap | null;
+        if (!map) throw new Error("carte introuvable (packages/shared/src/maps/arene.json)");
+        if (cancelled) return;
+        setMapName(map.name);
+        const base = fingerprint(map.objects);
+        baseRef.current = base;
+        const draft = readDraft();
+        const usable = draft && draft.base === base ? draft.objects : null;
+        if (draft && !usable) {
+          writeDraft(null);
+          setNotice("Un brouillon d'une version précédente de la carte a été écarté (la carte enregistrée a changé).");
+        }
+        await stage.load(map, usable);
+        if (cancelled) return;
+        setMessage("");
+        if (usable) setNotice("Modifications non enregistrées reprises (brouillon du navigateur).");
+      } catch (error) {
+        if (!cancelled) setMessage(`Impossible de charger la carte : ${String(error)}`);
+      }
+    })();
+    const timer = window.setInterval(() => setStats(stage.stats()), 500);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+      window.clearTimeout(draftTimer);
+      // Dernier état gardé en brouillon (changement d'onglet).
+      if (baseRef.current && stage.doc) writeDraft(stage.doc.dirty ? { base: baseRef.current, objects: stage.doc.list() } : null);
+      const global = window as unknown as { mapStage?: MapStage };
+      if (global.mapStage === stage) delete global.mapStage;
+      stage.dispose();
+      stageRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (stageRef.current) stageRef.current.fogRadius = fogRadius;
+  }, [fogRadius]);
+  useEffect(() => {
+    if (stageRef.current) stageRef.current.fogEnabled = fogEnabled;
+  }, [fogEnabled]);
+  useEffect(() => stageRef.current?.setHaze(haze), [haze]);
+  useEffect(() => stageRef.current?.setGizmoMode(mode), [mode]);
+  useEffect(() => stageRef.current?.setSnaps(gridStep, angleStep), [gridStep, angleStep]);
+  useEffect(() => {
+    if (stageRef.current) stageRef.current.stickToGround = stickToGround;
+  }, [stickToGround]);
+  useEffect(() => stageRef.current?.setShowCollisions(collisions), [collisions]);
+
+  const save = async () => {
+    const stage = stageRef.current;
+    const map = stage?.mapToSave();
+    if (!stage || !map || saving) return;
+    // État envoyé : un geste fait pendant l'envoi reste à enregistrer.
+    const revision = stage.doc?.revision;
+    setSaving(true);
+    try {
+      const response = await fetch(MAP_FILE, { method: "POST", body: JSON.stringify(map) });
+      if (!response.ok) throw new Error(await response.text());
+      stage.doc?.markSaved(revision);
+      baseRef.current = fingerprint(map.objects);
+      writeDraft(stage.doc?.dirty ? { base: baseRef.current, objects: stage.doc.list() } : null);
+      setNotice("Carte enregistrée.");
+      stage.onEdit();
+    } catch (error) {
+      setNotice(`Enregistrement impossible : ${String(error)}`);
+    } finally {
+      setSaving(false);
+    }
+  };
+  const saveRef = useRef(save);
+  saveRef.current = save;
+
+  // Raccourcis clavier de l'éditeur (pas pendant une saisie).
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const stage = stageRef.current;
+      if (!stage || typing(event) || stage.busy) return;
+      const command = event.ctrlKey || event.metaKey;
+      const key = event.key.toLowerCase();
+      if (command && key === "z") {
+        event.preventDefault();
+        if (event.shiftKey) stage.redo();
+        else stage.undo();
+      } else if (command && key === "y") {
+        event.preventDefault();
+        stage.redo();
+      } else if (command && key === "c") {
+        stage.copy();
+      } else if (command && key === "v") {
+        event.preventDefault();
+        stage.paste();
+      } else if (command && key === "d") {
+        event.preventDefault();
+        stage.duplicate();
+      } else if (command && key === "s") {
+        event.preventDefault();
+        void saveRef.current();
+      } else if (command && key === "g") {
+        event.preventDefault();
+        if (event.shiftKey) stage.unlink();
+        else stage.link();
+      } else if (command) {
+        return;
+      } else if (event.key === "Delete" || event.key === "Backspace") {
+        event.preventDefault();
+        stage.deleteSelection();
+      } else if (event.key === "Escape") {
+        if (stage.editState().placing) stage.stopPlacing();
+        else stage.select([]);
+      } else if (key === "r") {
+        if (stage.editState().placing) stage.turnGhost(event.shiftKey ? -1 : 1);
+        else setMode("rotation");
+      } else if (key === "g") {
+        setMode("position");
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  // Avertit avant de quitter la page avec des modifications non enregistrées (le brouillon les garde aussi).
+  useEffect(() => {
+    if (!edit.dirty) return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [edit.dirty]);
+
+  const stage = stageRef.current;
+  return (
+    <>
+      <div className="anim-stage">
+        <canvas ref={canvasRef} className="anim-canvas" />
+        {message && <div className="lab-loading">{message}</div>}
+      </div>
+      <div
+        className="fx-side map-side"
+        // Un bouton, une case ou une liste du panneau rend le clavier à la scène après usage (Espace ne le relance pas,
+        // les raccourcis de l'éditeur marchent tout de suite).
+        onClick={(e) => releaseFocus(e.target as HTMLElement)}
+        onChange={(e) => releaseFocus(e.target as HTMLElement)}
+      >
+        <div className="map-head">
+          <strong>{mapName || "Carte"}</strong>
+          <button className={edit.dirty ? "lab-save" : ""} disabled={!edit.dirty || saving} onClick={() => void save()} title="Ctrl + S">
+            {saving ? "Enregistrement…" : edit.dirty ? "Enregistrer" : "Tout est enregistré"}
+          </button>
+        </div>
+        {notice && <p className="lab-note">{notice}</p>}
+        <p className="lab-note">
+          Caméra libre : clic maintenu pour regarder, Z/Q/S/D (ou W/A/S/D) pour avancer, E ou Espace pour monter, C pour descendre, Maj pour aller plus vite.
+        </p>
+
+        <h4>Édition</h4>
+        <div className="map-buttons">
+          <button className={mode === "position" ? "lab-tab-active" : ""} onClick={() => setMode("position")} title="G">
+            Déplacer
+          </button>
+          <button className={mode === "rotation" ? "lab-tab-active" : ""} onClick={() => setMode("rotation")} title="R">
+            Tourner
+          </button>
+          <button disabled={!edit.canUndo} onClick={() => stage?.undo()} title="Ctrl + Z">
+            Annuler
+          </button>
+          <button disabled={!edit.canRedo} onClick={() => stage?.redo()} title="Ctrl + Maj + Z">
+            Rétablir
+          </button>
+        </div>
+        <label className="appearance-row">
+          Pas de grille
+          <select value={gridStep} onChange={(e) => setGridStep(Number(e.target.value))}>
+            {GRID_STEPS.map((step) => (
+              <option key={step} value={step}>
+                {step ? `${step.toLocaleString("fr-FR")} m` : "libre"}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="appearance-row">
+          Pas d'angle
+          <select value={angleStep} onChange={(e) => setAngleStep(Number(e.target.value))}>
+            {ANGLE_STEPS.map((step) => (
+              <option key={step} value={step}>
+                {step ? `${step}°` : "libre"}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="appearance-row">
+          <input type="checkbox" checked={stickToGround} onChange={(e) => setStickToGround(e.target.checked)} />
+          Suivre le relief en déplaçant
+        </label>
+        <label className="appearance-row">
+          <input type="checkbox" checked={collisions} onChange={(e) => setCollisions(e.target.checked)} />
+          Afficher les collisions
+        </label>
+        {collisions && (
+          <p className="lab-note">
+            <span style={{ color: "#ff4033" }}>■</span> passage et vue · <span style={{ color: "#ffa61a" }}>■</span> passage · <span style={{ color: "#4d99ff" }}>■</span> vue
+          </p>
+        )}
+        <p className="lab-note">
+          Clic : choisir un décor (et son groupe ; Alt + clic : la pièce seule). Maj + clic : en ajouter ou en retirer. Suppr : effacer. Ctrl + D : dupliquer.
+          Ctrl + C / Ctrl + V : copier, coller sous la souris. Ctrl + G : lier en groupe (Ctrl + Maj + G : délier). Échap : rien choisir.
+        </p>
+
+        <SelectionPanel stage={stage} edit={edit} />
+        <DecorMenu stage={stage} placing={edit.placing} />
+
+        <h4>Brouillard de guerre</h4>
+        <label className="appearance-row">
+          <input type="checkbox" checked={fogEnabled} onChange={(e) => setFogEnabled(e.target.checked)} />
+          Afficher
+        </label>
+        <label className="appearance-row">
+          Rayon
+          <input type="range" min={FOG_MIN} max={FOG_MAX} step={1} value={fogRadius} onChange={(e) => setFogRadius(Number(e.target.value))} />
+          <span>{fogRadius} m</span>
+        </label>
+        <p className="lab-note">Autour du point du sol au centre de l'écran (35 m dans le jeu aujourd'hui).</p>
+        <label className="appearance-row">
+          <input type="checkbox" checked={haze} onChange={(e) => setHaze(e.target.checked)} />
+          Brume de l'horizon (comme en jeu, à partir de 90 m)
+        </label>
+        <h4>Charge</h4>
+        {stats && (
+          <dl className="map-stats">
+            <dt>Images/s</dt>
+            <dd>{stats.fps.toFixed(0)}</dd>
+            <dt>Appels de dessin</dt>
+            <dd>{stats.drawCalls}</dd>
+            <dt>Maillages affichés</dt>
+            <dd>{stats.activeMeshes}</dd>
+            <dt>Objets de la carte</dt>
+            <dd>{stats.objects}</dd>
+            <dt>Point regardé</dt>
+            <dd>{stats.focus ? `${stats.focus.x.toFixed(0)}, ${stats.focus.z.toFixed(0)} · ${stats.focus.height.toFixed(1)} m` : "—"}</dd>
+          </dl>
+        )}
+      </div>
+    </>
+  );
+}
+
+// Réglages de la sélection : position, orientation, taille, collision, groupe ; plusieurs objets : ce qui leur est commun.
+function SelectionPanel({ stage, edit }: { stage: MapStage | null; edit: EditState }) {
+  const selection = edit.selection;
+  if (!stage) return null;
+  if (!selection.length) {
+    return (
+      <>
+        <h4>Sélection</h4>
+        <p className="lab-note">Aucun décor choisi.</p>
+      </>
+    );
+  }
+  const single = selection.length === 1 ? selection[0] : null;
+  const collisions = new Set(selection.map((o) => o.collision));
+  const groups = new Set(selection.map((o) => o.group ?? ""));
+  const item = single ? CATALOG_ITEMS.get(single.asset) : null;
+  const set = (change: Partial<MapObject>) => stage.editSelected((o) => ({ ...o, ...change }));
+  return (
+    <>
+      <h4>Sélection</h4>
+      <p className="lab-note">
+        {single ? (
+          <>
+            <b>{item?.name ?? single.asset}</b> · {PACK_LABELS[item?.pack ?? ""] ?? item?.pack} · {single.id}
+            {single.group ? ` · groupe ${single.group}` : ""}
+          </>
+        ) : (
+          <>
+            {selection.length} décors
+            {groups.size === 1 && [...groups][0] ? ` · groupe ${[...groups][0]}` : ""}
+          </>
+        )}
+      </p>
+      {single && (
+        <div className="map-fields">
+          <NumberField label="x" value={single.x} step={0.5} onChange={(x) => set({ x })} />
+          <NumberField label="y" value={single.y} step={0.1} onChange={(y) => set({ y })} />
+          <NumberField label="z" value={single.z} step={0.5} onChange={(z) => set({ z })} />
+          <NumberField label="Rotation (°)" value={Math.round((single.ry * 180) / Math.PI)} step={5} onChange={(deg) => set({ ry: round(wrapAngle((deg * Math.PI) / 180)) })} />
+          <NumberField label="Taille" value={single.scale} step={0.05} min={0.05} onChange={(scale) => set({ scale })} />
+        </div>
+      )}
+      {!single && (
+        <div className="map-buttons">
+          <button onClick={() => stage.editSelected((o) => ({ ...o, scale: round(o.scale * 0.9) }))}>Taille × 0,9</button>
+          <button onClick={() => stage.editSelected((o) => ({ ...o, scale: round(o.scale * 1.1) }))}>Taille × 1,1</button>
+        </div>
+      )}
+      <label className="appearance-row">
+        Bloque
+        <select value={collisions.size === 1 ? [...collisions][0] : ""} onChange={(e) => e.target.value && set({ collision: e.target.value as MapCollision })}>
+          {collisions.size > 1 && <option value="">(différents)</option>}
+          {(Object.keys(COLLISION_LABELS) as MapCollision[]).map((c) => (
+            <option key={c} value={c}>
+              {COLLISION_LABELS[c]}
+            </option>
+          ))}
+        </select>
+      </label>
+      <div className="map-buttons">
+        <button onClick={() => stage.dropToGround()}>Poser au sol</button>
+        <button onClick={() => stage.duplicate()}>Dupliquer</button>
+        <button onClick={() => stage.copy()}>Copier</button>
+        <button disabled={!edit.clipboard} onClick={() => stage.paste()} title="Colle sous la souris, ou au point regardé">
+          Coller{edit.clipboard ? ` (${edit.clipboard})` : ""}
+        </button>
+        {selection.length > 1 && <button onClick={() => stage.link()}>Lier</button>}
+        {selection.some((o) => o.group) && <button onClick={() => stage.unlink()}>Délier</button>}
+        <button onClick={() => stage.deleteSelection()}>Supprimer</button>
+      </div>
+    </>
+  );
+}
+
+// Champ numérique validé à la sortie du champ ou avec Entrée (pas un geste par touche tapée).
+function NumberField({ label, value, step, min, onChange }: { label: string; value: number; step: number; min?: number; onChange: (value: number) => void }) {
+  const [text, setText] = useState(String(value));
+  useEffect(() => setText(String(value)), [value]);
+  // Champ vide ou invalide : la valeur reste celle d'avant.
+  const commit = () => {
+    const clean = text.trim().replace(",", ".");
+    const next = Number(clean);
+    if (clean && Number.isFinite(next) && next !== value && (min === undefined || next >= min)) onChange(next);
+    else setText(String(value));
+  };
+  return (
+    <label className="fx-field">
+      {label}
+      <input
+        type="number"
+        step={step}
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
+      />
+    </label>
+  );
+}
+
+// Menu de tous les décors : recherche, pack, catégories ; un clic choisit le décor à poser (clic dans la scène : poser ;
+// Maj + clic : poser une fois et le choisir ; R / Maj + R : tourner ; clic droit ou Échap : arrêter).
+function DecorMenu({ stage, placing }: { stage: MapStage | null; placing: string | null }) {
+  const [search, setSearch] = useState("");
+  const [pack, setPack] = useState("");
+  const groups = useMemo(() => {
+    const words = search.toLowerCase().split(/\s+/).filter(Boolean);
+    const items = CATALOG.items.filter((item) => (!pack || item.pack === pack) && words.every((w) => `${item.name} ${item.category}`.toLowerCase().includes(w)));
+    const byCategory = new Map<string, CatalogItem[]>();
+    for (const item of items) {
+      const key = pack ? item.category : `${PACK_LABELS[item.pack] ?? item.pack} · ${item.category}`;
+      byCategory.set(key, [...(byCategory.get(key) ?? []), item]);
+    }
+    return [...byCategory.entries()];
+  }, [search, pack]);
+  const count = groups.reduce((n, [, items]) => n + items.length, 0);
+  return (
+    <>
+      <h4>Décors</h4>
+      {placing && (
+        <p className="lab-note">
+          Pose de <b>{CATALOG_ITEMS.get(placing)?.name ?? placing}</b> : clic pour poser (Maj + clic : une fois puis le choisir), R / Maj + R pour tourner,
+          clic droit ou Échap pour arrêter.
+        </p>
+      )}
+      <div className="map-buttons">
+        <input type="text" placeholder="Rechercher (maison, arbre, Fence…)" value={search} onChange={(e) => setSearch(e.target.value)} />
+        <select value={pack} onChange={(e) => setPack(e.target.value)}>
+          <option value="">Tous les packs</option>
+          {CATALOG.libraries.map(({ pack: p }) => (
+            <option key={p} value={p}>
+              {PACK_LABELS[p] ?? p}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div className="map-catalog">
+        {groups.map(([category, items]) => (
+          <details key={category} open={!!search}>
+            <summary>
+              {category} ({items.length})
+            </summary>
+            {items.map((item) => {
+              const size = item.max.map((v, i) => v - item.min[i]);
+              return (
+                <button
+                  key={item.id}
+                  className={placing === item.id ? "lab-tab-active" : ""}
+                  onClick={() => (placing === item.id ? stage?.stopPlacing() : stage?.startPlacing(item.id))}
+                  title={`${item.id} · ${size.map((v) => v.toFixed(1)).join(" × ")} m · bloque : ${COLLISION_LABELS[item.collision as MapCollision] ?? item.collision}`}
+                >
+                  {item.name}
+                </button>
+              );
+            })}
+          </details>
+        ))}
+        {!count && <p className="lab-note">Aucun décor.</p>}
+      </div>
+    </>
+  );
+}

@@ -106,6 +106,7 @@ import {
 } from "./appearanceLab";
 import { mountedItems, recolorsOf, sanitizedAppearance } from "./appearanceData";
 import { EMPTY_APPEARANCES, PLAY_SLOT, type Appearance, type AppearanceFile } from "./game/appearance";
+import { MapEditor } from "./mapLab";
 
 // L'éditeur a sa propre sourdine : celle du jeu (même adresse, donc même stockage) ne le coupe pas.
 audio.useMutedKey("arena.lab.muted");
@@ -149,7 +150,7 @@ const OVERLAYS_DRAFT_KEY = "arena.animationLab.overlaysDraft";
 const SOUNDS_DRAFT_KEY = "arena.animationLab.soundsDraft";
 const COMMON_DRAFT_KEY = "arena.animationLab.commonSoundsDraft";
 const SOUNDS = soundCatalog as CatalogSound[];
-type Tab = "animations" | "effets" | "sol" | "objets" | "2d" | "sons" | "communs" | "apparence" | "placement";
+type Tab = "animations" | "effets" | "sol" | "objets" | "2d" | "sons" | "communs" | "apparence" | "placement" | "carte";
 // Pause dans la pose normale entre deux lectures « comme en jeu ».
 const IDLE_PAUSE = 0.8;
 // Pas de la timeline : une image d'animation à 60 images/s.
@@ -339,6 +340,12 @@ class Stage {
     this.scene.onBeforeRenderObservable.add(() => this.tick(Math.min(this.engine.getDeltaTime() / 1000, 0.1)));
     this.engine.runRenderLoop(() => this.scene.render());
     window.addEventListener("resize", this.resize);
+  }
+
+  // Onglet Carte : la scène des personnages s'arrête (la carte a sa propre scène, et ses images/s doivent être justes).
+  setPaused(paused: boolean) {
+    this.engine.stopRenderLoop();
+    if (!paused) this.engine.runRenderLoop(() => this.scene.render());
   }
 
   private resize = () => this.engine.resize();
@@ -2023,6 +2030,8 @@ function AnimationLab() {
     setPlaying(false);
     setResting(true);
   };
+  // Onglet Carte : la scène des personnages est en pause.
+  useEffect(() => stageRef.current?.setPaused(tab === "carte"), [tab, stage]);
   const appearanceTab = tab === "apparence" || tab === "placement";
   useEffect(() => {
     if (appearanceTab) rest();
@@ -2299,6 +2308,9 @@ function AnimationLab() {
           <button className={tab === "placement" ? "lab-tab-active" : ""} onClick={goToPlacement}>
             Placement
           </button>
+          <button className={tab === "carte" ? "lab-tab-active" : ""} onClick={() => setTab("carte")}>
+            Carte
+          </button>
         </span>
         <button onClick={toggleMuted} title={muted ? "Rétablir le son de l'éditeur" : "Couper le son de l'éditeur (le jeu garde son propre réglage)"}>
           {muted ? "🔇 Son coupé" : "🔊 Son"}
@@ -2444,7 +2456,8 @@ function AnimationLab() {
           />
         )}
         {/* La scène reste montée (son moteur), cachée sur les onglets des sons. */}
-        <div className="anim-stage" style={tab === "sons" || tab === "communs" ? { display: "none" } : undefined}>
+        {tab === "carte" && <MapEditor />}
+        <div className="anim-stage" style={tab === "sons" || tab === "communs" || tab === "carte" ? { display: "none" } : undefined}>
           <canvas ref={canvasRef} className="anim-canvas" />
           <div ref={labelsRef} className="anim-labels">
             <span className="lab-fx-tag" style={{ display: "none" }} />

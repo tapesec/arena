@@ -1,0 +1,150 @@
+// Carte composée dans l'éditeur de carte (onglet « Carte » de animation-lab.html) : relief, peinture du sol, zones de jeu
+// et décors posés. Le même fichier sert au client (affichage) et, une fois branché, au serveur (collisions, ligne de vue,
+// zones). Repère du jeu : x vers l'est, z vers le nord, y vers le haut ; la carte est un carré centré sur l'origine.
+//
+// Les grilles (relief, sol, zones) ont un point par mètre, de -size/2 à +size/2 sur les deux axes : (size + 1)² points,
+// rangés ligne par ligne de z = -size/2 à +size/2, et dans chaque ligne de x = -size/2 à +size/2. Elles sont stockées en
+// base64 pour garder le fichier en JSON.
+
+// Ce qu'un décor bloque : rien, le passage, la vue, ou les deux.
+export type MapCollision = "none" | "move" | "sight" | "both";
+
+export interface MapObject {
+  // Identifiant unique dans la carte (sélection, groupes, annulation).
+  id: string;
+  // Pièce du catalogue des décors (« village/Wall_Plaster_Straight »).
+  asset: string;
+  x: number;
+  y: number;
+  z: number;
+  // Rotation autour de la verticale (radians), et inclinaisons éventuelles (x puis z).
+  ry: number;
+  rx?: number;
+  rz?: number;
+  scale: number;
+  collision: MapCollision;
+  // Objets liés : ils se sélectionnent et se déplacent ensemble (une maison faite de pièces).
+  group?: string;
+}
+
+// Zones de jeu, par drapeaux sur la grille : chaque point peut en cumuler plusieurs.
+export const MAP_ZONE = {
+  // Gué : l'eau ralentit (snare).
+  water: 1,
+  // Bord infranchissable (hors de l'aire de jeu).
+  blocked: 2,
+} as const;
+
+export interface MapStart {
+  x: number;
+  z: number;
+  radius: number;
+  // Nom du lieu (« Ville », « Camp de bûcherons »).
+  name: string;
+}
+
+export interface GameMap {
+  version: 1;
+  name: string;
+  // Côté du carré de jeu (m).
+  size: number;
+  // Hauteur de la surface de l'eau (m) : sous elle, le sol est noyé.
+  waterLevel: number;
+  // Relief : Int16 en centimètres.
+  heights: string;
+  // Peinture du sol : pour chaque point, un poids (0 à 255) par couche de groundLayers.
+  groundLayers: string[];
+  ground: string;
+  // Zones de jeu : Uint8 de drapeaux MAP_ZONE.
+  zones: string;
+  // Zones de départ ; les équipes en changent d'une partie à l'autre.
+  starts: MapStart[];
+  objects: MapObject[];
+}
+
+// Nombre de points par côté des grilles.
+export function gridSide(map: Pick<GameMap, "size">): number {
+  return map.size + 1;
+}
+
+// Indice du point de grille le plus proche de (x, z), ou -1 hors de la carte.
+export function gridIndex(map: Pick<GameMap, "size">, x: number, z: number): number {
+  const half = map.size / 2;
+  const ix = Math.round(x + half);
+  const iz = Math.round(z + half);
+  const side = gridSide(map);
+  if (ix < 0 || iz < 0 || ix >= side || iz >= side) return -1;
+  return iz * side + ix;
+}
+
+// Grilles décodées d'une carte, prêtes à interroger.
+export interface MapGrids {
+  side: number;
+  half: number;
+  heights: Float32Array;
+  ground: Uint8Array;
+  zones: Uint8Array;
+}
+
+export function decodeGrids(map: GameMap): MapGrids {
+  const side = gridSide(map);
+  const raw = decodeBase64(map.heights);
+  const cm = new Int16Array(raw.buffer, raw.byteOffset, raw.byteLength / 2);
+  const heights = new Float32Array(cm.length);
+  for (let i = 0; i < cm.length; i++) heights[i] = cm[i] / 100;
+  return { side, half: map.size / 2, heights, ground: decodeBase64(map.ground), zones: decodeBase64(map.zones) };
+}
+
+export function encodeHeights(heights: Float32Array): string {
+  const cm = new Int16Array(heights.length);
+  for (let i = 0; i < heights.length; i++) cm[i] = Math.max(-32768, Math.min(32767, Math.round(heights[i] * 100)));
+  return encodeBase64(new Uint8Array(cm.buffer));
+}
+
+// Hauteur du sol en (x, z), interpolée entre les points de la grille (bord le plus proche hors de la carte).
+export function mapHeight(grids: MapGrids, x: number, z: number): number {
+  const { side, half, heights } = grids;
+  const gx = Math.min(side - 1.001, Math.max(0, x + half));
+  const gz = Math.min(side - 1.001, Math.max(0, z + half));
+  const ix = Math.floor(gx);
+  const iz = Math.floor(gz);
+  const fx = gx - ix;
+  const fz = gz - iz;
+  const h00 = heights[iz * side + ix];
+  const h10 = heights[iz * side + ix + 1];
+  const h01 = heights[(iz + 1) * side + ix];
+  const h11 = heights[(iz + 1) * side + ix + 1];
+  return (h00 * (1 - fx) + h10 * fx) * (1 - fz) + (h01 * (1 - fx) + h11 * fx) * fz;
+}
+
+// Drapeaux de zone au point de grille le plus proche (0 hors de la carte).
+export function mapZone(grids: MapGrids, x: number, z: number): number {
+  const ix = Math.round(x + grids.half);
+  const iz = Math.round(z + grids.half);
+  if (ix < 0 || iz < 0 || ix >= grids.side || iz >= grids.side) return 0;
+  return grids.zones[iz * grids.side + ix];
+}
+
+// Texte du fichier de carte : JSON indenté, un objet par ligne (fichier lisible, différences claires dans git). Écrit par
+// le bouton Enregistrer de l'éditeur.
+export function formatGameMap(map: GameMap): string {
+  const { objects, ...rest } = map;
+  const head = JSON.stringify(rest, null, 2).replace(/\n}$/, "");
+  const body = objects.map((o) => `    ${JSON.stringify(o)}`).join(",\n");
+  return `${head},\n  "objects": [\n${body}${objects.length ? "\n" : ""}  ]\n}\n`;
+}
+
+// Base64 sans dépendance (navigateur et Node : atob et btoa existent dans les deux).
+export function encodeBase64(bytes: Uint8Array): string {
+  let binary = "";
+  const CHUNK = 0x8000;
+  for (let i = 0; i < bytes.length; i += CHUNK) binary += String.fromCharCode(...bytes.subarray(i, i + CHUNK));
+  return btoa(binary);
+}
+
+export function decodeBase64(text: string): Uint8Array {
+  const binary = atob(text);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}

@@ -68,7 +68,7 @@ extract "$ALL" "$OUT/ground" "$VILLAGE/Textures/T_UnevenBrick_BaseColor.png"
 # Hameau : pièces modulaires du village (murs, toits, portes, fenêtres…) avec leurs textures,
 # et accessoires du Fantasy Props (étals, caisses, tonneaux, bannières).
 extract "$ALL" "$OUT/village" "$VILLAGE/glTF/*"
-extract "$ALL" "$OUT/props" "$PROPS/*.gltf" "$PROPS/*.bin" "$PROPS/T_Trim_*"
+extract "$ALL" "$OUT/props" "$PROPS/*.gltf" "$PROPS/*.bin" "$PROPS/T_Trim_*" "$PROPS/T_Page_Noise.png"
 
 # Nature autour de l'arène : arbres, buissons, rochers, herbes et fleurs.
 extract "$ALL" "$OUT/nature" 'Nature/Stylized Nature MegaKit - July 2024/glTF/*'

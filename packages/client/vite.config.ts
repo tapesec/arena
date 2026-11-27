@@ -5,6 +5,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import { parseSoundKey } from "./src/audio/scramble";
+import { formatGameMap, type GameMap } from "../shared/src/gameMap";
 
 // Serveur de jeu Colyseus vers lequel Vite redirige les requêtes /colyseus.
 const GAME_SERVER_URL = process.env.GAME_SERVER_URL ?? "http://localhost:2567";
@@ -24,6 +25,8 @@ const DEV_FILES: Record<string, URL> = {
   // Onglet « Sons communs » : sons communs du jeu remplacés.
   commonSounds: new URL("./src/audio/commonSounds.json", import.meta.url),
   particleRequests: new URL("./particle-requests.json", import.meta.url),
+  // Éditeur de carte (onglet Carte) : l'arène.
+  arene: new URL("../shared/src/maps/arene.json", import.meta.url),
 };
 function devFilesEndpoint(): Plugin {
   return {
@@ -39,7 +42,9 @@ function devFilesEndpoint(): Plugin {
               for await (const chunk of req) body += chunk;
               const data = JSON.parse(body) as unknown;
               if (!data || typeof data !== "object") throw new Error("format invalide");
-              await writeFile(file, `${JSON.stringify(data, null, 2)}\n`);
+              const key = name(req.url ?? "");
+              // La carte garde son format (un objet par ligne) : un fichier lisible et des différences claires dans git.
+              await writeFile(file, key === "arene" ? formatGameMap(data as GameMap) : `${JSON.stringify(data, null, 2)}\n`);
               res.end("ok");
             } else {
               res.setHeader("Content-Type", "application/json");

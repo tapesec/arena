@@ -1,0 +1,207 @@
+// Prépare les décors de l'éditeur de carte (onglet « Carte » de animation-lab.html), en développement seulement : toutes
+// les pièces du village, de la nature et des accessoires, réunies en trois bibliothèques (chaque pièce sous un nœud à son
+// nom, textures partagées) dans packages/client/public/dev-models/decor/ (non versionné), plus leur catalogue dans
+// packages/client/src/mapCatalog.json (versionné : des noms, des catégories et des dimensions, pas de contenu sous
+// licence).
+// Usage : node scripts/prepare-map-lab.mjs   (après import-assets.sh)
+import { mkdir, readdir, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { NodeIO, getBounds } from "@gltf-transform/core";
+import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
+import { dedup, mergeDocuments, prune, textureCompress, unpartition } from "@gltf-transform/functions";
+import sharp from "sharp";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const SOURCE = path.join(ROOT, "assets-source");
+const OUT = path.join(ROOT, "packages/client/public/dev-models/decor");
+const CATALOG = path.join(ROOT, "packages/client/src/mapCatalog.json");
+// Comme les décors du jeu (build-assets.mjs) : textures réduites à 1024 px, en WebP.
+const TEXTURE_SIZE = 1024;
+
+const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ sharp });
+
+// Bibliothèques : dossier source (assets-source/) et fichier produit (dans dev-models/decor/). Quaternius : des .gltf à
+// plat ; Hearthfold (scripts/import-decor-assets.sh) : des .glb rangés par catégorie, préfixés « HF_Xxx_ ».
+const LIBRARIES = [
+  { pack: "village", dir: "village" },
+  { pack: "nature", dir: "nature" },
+  { pack: "props", dir: "props" },
+  ...["village", "market", "building", "castle", "temple", "harbor", "nature", "dungeon"].map((name) => ({
+    pack: `hf-${name}`,
+    dir: `hearthfold-decor/${name}`,
+    hearthfold: true,
+  })),
+];
+
+// Catégories des dossiers Hearthfold (menu de l'éditeur). Les plantes se rangent d'après leur nom (CATEGORIES).
+const HEARTHFOLD_CATEGORIES = {
+  Buildings: "bâtiments",
+  Landmarks: "bâtiments",
+  KeepBailey: "bâtiments",
+  BuildingParts: "pièces de bâtiment",
+  Extras: "pièces de bâtiment",
+  WallsPlasterLogBrick: "murs",
+  WallsStoneTimber: "murs",
+  Modular: "murs",
+  RoofsThatch: "toits",
+  RoofsTileSlate: "toits",
+  Doors: "portes et fenêtres",
+  WallsBody: "remparts",
+  WallsCore: "remparts",
+  WallsTop: "remparts",
+  TowersRound: "tours",
+  TowersSquare: "tours",
+  GatesMoat: "portes et douves",
+  DefenceFlags: "défense et drapeaux",
+  HallProps: "intérieur",
+  AltarInterior: "intérieur",
+  Yard: "cour et jardin",
+  Props: "accessoires",
+  Goods: "marchandises",
+  SignsDecor: "enseignes et décor",
+  Stalls: "étals",
+  Shrines: "sanctuaires",
+  StatuesTombs: "statues et tombeaux",
+  ChapelModular: "chapelle",
+  Graves: "tombes",
+  CryptFenceGates: "cimetière",
+  SpookySpirit: "lugubre",
+  Docks: "pontons et quais",
+  DockFittings: "pontons et quais",
+  QuaysSeaWall: "pontons et quais",
+  Boats: "bateaux",
+  AnchorsRopeCargo: "cargaison et pêche",
+  FishingGear: "cargaison et pêche",
+  CoastRocksShells: "rivage",
+  CoastPlants: "rivage",
+  Ground: "sol et bois mort",
+  Rocks: "rochers",
+  Trees: "arbres",
+};
+
+// Catégorie d'une pièce (menu de l'éditeur), d'après son nom ; la première qui correspond l'emporte.
+const CATEGORIES = [
+  ["arbres", /Tree|Pine/],
+  ["buissons", /Bush|Fern|Plant/],
+  ["rochers", /Rock_|RockPath/],
+  ["herbes et fleurs", /Grass|Flower|Clover|Petal|Mushroom|Pebble/],
+  ["murs", /^Wall|^Corner|^Overhang/],
+  ["toits", /^Roof|^Overhang_Roof/],
+  ["portes et fenêtres", /Door|Window|Shutters|Balcony/],
+  ["sols et escaliers", /^Floor|Stair|HoleCover/],
+  ["clôtures", /Fence|ExteriorBorder/],
+  ["marché", /Stall|Cart|Crate|Barrel|Bag|Banner|Torch|Lantern|Bench/],
+  ["accessoires", /./],
+];
+
+// Collision proposée par défaut à la pose : ce qui est bas ou fin ne bloque rien ; les arbres, rochers, murs et gros
+// objets bloquent le passage et la vue. Modifiable objet par objet dans l'éditeur.
+// Pièces suspendues ou plaquées contre un mur (plantes grimpantes, tentures, lustres, lanternes murales) : rien.
+const HANGING = /Vine|_Cloth|Chandelier|Lantern_Wall/;
+// Ce qui se marche dessus ou se traverse (taches de sol, chemins, tapis, plantes basses).
+const FLAT = /GroundPatch|Path_|PathDirt|Cobble_|Sand_Patch|Carpet|RugFlat|Floor_|Grass_|Reeds|Cattail|LilyPad|Seaweed|Twigs|Wisp|Hill_|Balcony/;
+// Pontons et passerelles : on marche dessus (leurs piliers descendent sous le pivot, dans l'eau).
+const WALKWAY = /^Dock_(Straight|Corner|End|TJunction|Wide|Broken|Ramp|Stairs)|Boardwalk|Floating_Dock|Gangplank/;
+function defaultCollision(name, category, size, min, max, hearthfold) {
+  if (category === "herbes et fleurs" || HANGING.test(name) || FLAT.test(name) || WALKWAY.test(name)) return "none";
+  // Ce qui pend sous son point d'origine ne touche pas le sol : pivot en haut pour Hearthfold (géométrie tout entière
+  // sous le pivot), géométrie loin sous le pivot pour Quaternius.
+  if (hearthfold ? max[1] < 0.5 : min[1] < -0.5) return "none";
+  // Pièces plates sur lesquelles on marche (sols, trappes, dalles, marches basses).
+  if (size[1] < 0.3 || category === "sols et escaliers" || /RockPath/.test(name)) return "none";
+  if (category === "portes et fenêtres" || category === "toits") return "none";
+  // Clôtures et portails : on ne passe pas, mais on voit à travers ou par-dessus.
+  if (/Fence|Gate_Wood|Gate_Iron|Railing/.test(name)) return "move";
+  // Objets bas (sous la taille d'un personnage) : on ne passe pas, mais on voit par-dessus.
+  if (size[1] < 1.2) return size[0] < 0.6 && size[2] < 0.6 ? "none" : "move";
+  return "both";
+}
+
+function categoryOf(name) {
+  return CATEGORIES.find(([, pattern]) => pattern.test(name))[0];
+}
+
+const round = (v) => Math.round(v * 1000) / 1000;
+
+// Regroupe le contenu d'une scène sous un nœud portant le nom de la pièce (comme build-assets.mjs).
+function wrapScene(doc, scene, name) {
+  const node = doc.createNode(name);
+  for (const child of scene.listChildren()) {
+    scene.removeChild(child);
+    node.addChild(child);
+  }
+  scene.addChild(node);
+  return node;
+}
+
+async function buildLibrary({ pack, dir, hearthfold }) {
+  const files = (await readdir(path.join(SOURCE, dir), { recursive: true }))
+    .filter((f) => f.endsWith(hearthfold ? ".glb" : ".gltf"))
+    .sort();
+  let doc = null;
+  const items = [];
+  for (const file of files) {
+    const name = path.basename(file, path.extname(file)).replace(/^HF_[A-Za-z]+_/, "");
+    let part;
+    try {
+      part = await io.read(path.join(SOURCE, dir, file));
+    } catch (error) {
+      // Fichier incomplet dans le pack (texture manquante) : la pièce est écartée.
+      console.warn(`${pack}/${name} écarté : ${error.message}`);
+      continue;
+    }
+    // Dimensions de la pièce (boîte englobante, avant fusion), dans le repère où Babylon l'affiche : son chargeur glTF
+    // retourne l'axe x (rotation de 180° autour de y puis z inversé).
+    const gltf = getBounds(part.getRoot().listScenes()[0]);
+    const bounds = { min: [-gltf.max[0], gltf.min[1], gltf.min[2]], max: [-gltf.min[0], gltf.max[1], gltf.max[2]] };
+    const size = bounds.max.map((v, i) => round(v - bounds.min[i]));
+    const folder = path.dirname(file);
+    let category = hearthfold && HEARTHFOLD_CATEGORIES[folder] ? HEARTHFOLD_CATEGORIES[folder] : categoryOf(name);
+    // Plantes Hearthfold : herbes et fleurs d'après le nom, buissons pour le reste (haies, roseaux, lierre…).
+    if (hearthfold && folder === "Plants" && category === "accessoires") category = "buissons";
+    // Clôtures et portails Hearthfold (rangés avec les accessoires) : dans « clôtures », comme ceux de Quaternius.
+    if (hearthfold && /Fence|^Gate_(Wood|Iron)/.test(name)) category = "clôtures";
+    items.push({
+      id: `${pack}/${name}`,
+      pack,
+      name,
+      category,
+      min: bounds.min.map(round),
+      max: bounds.max.map(round),
+      collision: defaultCollision(name, category, size, bounds.min, bounds.max, hearthfold),
+    });
+    if (!doc) {
+      doc = part;
+      wrapScene(doc, doc.getRoot().listScenes()[0], name);
+      continue;
+    }
+    const scene = doc.getRoot().listScenes()[0];
+    const partScene = part.getRoot().listScenes()[0];
+    const map = mergeDocuments(doc, part);
+    const merged = map.get(partScene);
+    wrapScene(doc, merged, name);
+    for (const child of merged.listChildren()) scene.addChild(child);
+    merged.dispose();
+  }
+  await doc.transform(
+    dedup(),
+    prune(),
+    textureCompress({ encoder: sharp, targetFormat: "webp", resize: [TEXTURE_SIZE, TEXTURE_SIZE], quality: 90 }),
+    unpartition(),
+  );
+  const file = `${pack}.glb`;
+  await io.write(path.join(OUT, file), doc);
+  console.log(`${file.padEnd(12)} ${items.length} pièces`);
+  return { pack, file, items };
+}
+
+await mkdir(OUT, { recursive: true });
+const libraries = [];
+for (const library of LIBRARIES) libraries.push(await buildLibrary(library));
+const catalog = {
+  libraries: libraries.map(({ pack, file }) => ({ pack, file })),
+  items: libraries.flatMap((library) => library.items),
+};
+await writeFile(CATALOG, `${JSON.stringify(catalog, null, 1)}\n`);
+console.log(`Catalogue : ${catalog.items.length} décors`);

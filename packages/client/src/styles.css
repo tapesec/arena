@@ -4252,3 +4252,87 @@ body,
 .themed-screen .loading-line {
   background: rgba(255, 255, 255, 0.06);
 }
+
+/* Onglet Carte de animation-lab.html */
+.map-side {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.map-stats {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 12px;
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.map-stats dt {
+  opacity: 0.7;
+}
+
+.map-stats dd {
+  margin: 0;
+  text-align: right;
+}
+
+/* Le panneau défile : ses blocs gardent leur hauteur (le menu des décors n'est pas écrasé). */
+.map-side > * {
+  flex-shrink: 0;
+}
+
+.map-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.map-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+/* Bouton actif (mode des poignées, décor en cours de pose). */
+.map-side button.lab-tab-active {
+  border-color: #ffd76a;
+  color: #ffd76a;
+}
+
+.map-buttons input[type="text"] {
+  flex: 1 1 100%;
+}
+
+.map-fields {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px 8px;
+}
+
+.map-fields input {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.map-catalog {
+  max-height: 360px;
+  overflow-y: auto;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 3px;
+  padding: 4px;
+}
+
+.map-catalog summary {
+  cursor: pointer;
+  padding: 2px 0;
+}
+
+.map-catalog details > button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  margin: 1px 0;
+  padding: 2px 6px;
+}
