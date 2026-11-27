@@ -221,6 +221,8 @@ export interface MapDraft {
   paint?: string;
   // Relief (GameMap.heights), s'il a changé.
   heights?: string;
+  // Niveau de l'eau, s'il a changé.
+  waterLevel?: number;
 }
 
 // Empreinte courte de la carte enregistrée (objets et peinture du sol ; FNV-1a sur leur JSON).

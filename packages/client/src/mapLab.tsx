@@ -21,7 +21,7 @@ import { UtilityLayerRenderer } from "@babylonjs/core/Rendering/utilityLayerRend
 import { Scene } from "@babylonjs/core/scene";
 import { GLTFLoaderAnimationStartMode } from "@babylonjs/loaders/glTF/glTFFileLoader";
 import { registerBuiltInLoaders } from "@babylonjs/loaders/dynamic";
-import { decodeGrids, encodeHeights, mapHeight, type GameMap, type MapCollision, type MapGrids, type MapObject } from "@arena/shared";
+import { decodeGrids, encodeHeights, mapHeight, NO_WATER, type GameMap, type MapCollision, type MapGrids, type MapObject } from "@arena/shared";
 import catalogJson from "./mapCatalog.json";
 import { assetUrl } from "./assets";
 import { createLights, createSky, GROUND_TEXTURES } from "./game/environment";
@@ -122,13 +122,18 @@ export interface EditState {
   canRedo: boolean;
   placing: string | null;
   clipboard: number;
+  // Niveau de l'eau (m ; NO_WATER ou moins : pas d'eau).
+  waterLevel: number;
 }
 
 export type GizmoMode = "position" | "rotation";
 // Outil de la souris : les décors (choisir, poser) ou la peinture du sol.
 export type MapTool = "decor" | "paint" | "relief";
 // Geste annulable sur le sol : peinture ou relief.
-type GroundPatch = { kind: "paint"; patch: PaintPatch } | { kind: "relief"; patch: HeightPatch };
+type GroundPatch =
+  | { kind: "paint"; patch: PaintPatch }
+  | { kind: "relief"; patch: HeightPatch }
+  | { kind: "water"; before: number; after: number };
 // Pinceau de relief par défaut.
 export const DEFAULT_SCULPT: SculptBrush = { mode: "raise", radius: 4, hardness: 0.3, strength: 0.5 };
 // Pinceau par défaut, et bornes de son rayon (m).
@@ -309,7 +314,13 @@ class MapStage {
     this.groundMaterial?.setBrush(0, 0, 0, 0);
   };
 
-  async load(map: GameMap, draft: { objects: MapObject[]; paint?: string; heights?: string } | null) {
+  async load(map: GameMap, draft: { objects: MapObject[]; paint?: string; heights?: string; waterLevel?: number } | null) {
+    // Copie : le niveau de l'eau se règle dans l'éditeur.
+    map = { ...map };
+    if (draft?.waterLevel !== undefined) {
+      map.waterLevel = draft.waterLevel;
+      this.waterEdited = true;
+    }
     // Relief repris d'un brouillon : il diffère du fichier, le brouillon suivant doit le garder.
     const grids = decodeGrids(draft?.heights ? { ...map, heights: draft.heights } : map);
     if (draft?.heights) this.reliefRevision = 1;
@@ -352,7 +363,7 @@ class MapStage {
     this.groundMaterial = new GroundPaintMaterial(this.scene, size, paint.side, paint.layers, paint.mix);
     ground.material = this.groundMaterial.material;
 
-    // Herbe plate autour de la carte (quatre bandes, sans recouvrir la carte), au niveau moyen de son bord.
+    // Sol plat autour de la carte (quatre bandes, sans recouvrir la carte), au niveau moyen de son bord.
     const outsideMaterial = new StandardMaterial("map-outside-material", this.scene);
     // Texture de fond de la carte (première couche de la peinture), comme le sol qui la borde.
     const background = GROUND_PAINT_TEXTURES[paint.layers[0]] ?? { file: GROUND_TEXTURES.grass, tile: GRASS_TILE };
@@ -472,9 +483,11 @@ class MapStage {
     if (ground.kind === "paint") {
       this.paint?.restore(ground.patch.rect, ground.patch[side]);
       this.markPainted();
-    } else {
+    } else if (ground.kind === "relief") {
       this.heightGrid?.restore(ground.patch.rect, ground.patch[side]);
       this.markRelief();
+    } else {
+      this.applyWater(ground[side]);
     }
   }
 
@@ -589,15 +602,47 @@ class MapStage {
   private buildWater(map: GameMap) {
     const water = CreateGround("map-water", { width: map.size, height: map.size, subdivisions: 1 }, this.scene);
     water.position.y = map.waterLevel;
+    water.isVisible = map.waterLevel > NO_WATER;
     const material = new StandardMaterial("map-water-material", this.scene);
-    // Eau peu profonde, bleu-vert, un peu lumineuse pour ne pas prendre la teinte chaude du soleil.
-    material.diffuseColor = new Color3(0.12, 0.3, 0.45);
-    material.emissiveColor = new Color3(0.06, 0.16, 0.26);
-    material.specularColor = new Color3(0.4, 0.45, 0.5);
-    material.specularPower = 64;
-    material.alpha = 0.78;
+    // Eau en aplat, sans éclairage (la lumière forte du jeu la saturerait), du bleu de l'eau peinte (palette KayKit), un
+    // peu transparente : le lit se devine au fond.
+    material.disableLighting = true;
+    material.emissiveColor = Color3.FromHexString("#5590c8");
+    material.alpha = 0.85;
     water.material = material;
     water.isPickable = false;
+    this.waterMesh = water;
+  }
+  private waterMesh: Mesh | null = null;
+  private waterEdited = false;
+
+  // Niveau de l'eau (NO_WATER : pas d'eau), annulable.
+  setWaterLevel(level: number) {
+    const map = this.map;
+    if (!map || !this.doc) return;
+    const before = map.waterLevel;
+    const after = level <= NO_WATER ? NO_WATER : round(level);
+    if (before === after) return;
+    this.applyWater(after);
+    this.doc.commitPaint({ kind: "water", before, after } satisfies GroundPatch);
+    this.onEdit();
+  }
+
+  private applyWater(level: number) {
+    if (!this.map) return;
+    this.map.waterLevel = level;
+    this.waterEdited = true;
+    if (this.waterMesh) {
+      this.waterMesh.position.y = level;
+      this.waterMesh.isVisible = level > NO_WATER;
+    }
+    // Le voile du brouillard se pose sur l'eau.
+    this.reliefChanged = true;
+  }
+
+  // Niveau de l'eau à garder dans le brouillon (s'il a changé), ou undefined.
+  get draftWaterLevel(): number | undefined {
+    return this.waterEdited && this.map ? this.map.waterLevel : undefined;
   }
 
   // Brouillard de guerre : un voile sombre sur le sol (et sur l'eau), troué autour du point regardé (rayon réglable).
@@ -1130,6 +1175,7 @@ class MapStage {
       canRedo: doc?.canRedo ?? false,
       placing: this.placing?.asset ?? null,
       clipboard: this.clipboard.length,
+      waterLevel: this.map?.waterLevel ?? NO_WATER,
     };
   }
 
@@ -1272,7 +1318,7 @@ async function saveDraft(base: string, stage: MapStage, notify: (text: string) =
   }
   const paint = stage.paintEdited ? ((await stage.paintData()) ?? undefined) : undefined;
   const heights = stage.reliefEdited ? (stage.heightsData() ?? undefined) : undefined;
-  if (!writeDraft({ base, objects: stage.doc.list(), paint, heights })) notify("Brouillon trop gros pour le navigateur : pensez à enregistrer.");
+  if (!writeDraft({ base, objects: stage.doc.list(), paint, heights, waterLevel: stage.draftWaterLevel })) notify("Brouillon trop gros pour le navigateur : pensez à enregistrer.");
 }
 
 function writeDraft(draft: MapDraft | null): boolean {
@@ -1307,7 +1353,7 @@ function releaseFocus(target: HTMLElement) {
 
 const GRID_STEPS = [0, 0.25, 0.5, 1, 2];
 const ANGLE_STEPS = [0, 5, 15, 45, 90];
-const EMPTY_EDIT: EditState = { selection: [], dirty: false, canUndo: false, canRedo: false, placing: null, clipboard: 0 };
+const EMPTY_EDIT: EditState = { selection: [], dirty: false, canUndo: false, canRedo: false, placing: null, clipboard: 0, waterLevel: NO_WATER };
 
 export function MapEditor() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -1358,10 +1404,12 @@ export function MapEditor() {
         if (!map) throw new Error("carte introuvable (packages/shared/src/maps/arene.json)");
         if (cancelled) return;
         setMapName(map.name);
-        const base = fingerprint(map.objects, map.paint.data + map.heights);
+        const base = fingerprint(map.objects, map.paint.data + map.heights + map.waterLevel);
         baseRef.current = base;
         const draft = readDraft();
-        const usable = draft && draft.base === base ? draft : null;
+        // Brouillon d'avant le réglage de l'eau : son empreinte ne comptait pas le niveau de l'eau.
+        const legacy = fingerprint(map.objects, map.paint.data + map.heights);
+        const usable = draft && (draft.base === base || (draft.waterLevel === undefined && draft.base === legacy)) ? draft : null;
         if (draft && !usable) {
           writeDraft(null);
           setNotice("Un brouillon d'une version précédente de la carte a été écarté (la carte enregistrée a changé).");
@@ -1425,7 +1473,7 @@ export function MapEditor() {
       const response = await fetch(MAP_FILE, { method: "POST", body: JSON.stringify(map) });
       if (!response.ok) throw new Error(await response.text());
       stage.doc?.markSaved(revision);
-      baseRef.current = fingerprint(map.objects, map.paint.data + map.heights);
+      baseRef.current = fingerprint(map.objects, map.paint.data + map.heights + map.waterLevel);
       void saveDraft(baseRef.current, stage, setNotice);
       setNotice("Carte enregistrée.");
       stage.onEdit();
@@ -1549,7 +1597,15 @@ export function MapEditor() {
         </div>
         {tool === "paint" && <PaintPanel layers={stage?.paintLayers() ?? []} brush={brush} setBrush={setBrush} erasing={erasing} setErasing={setErasing} />}
         {tool === "relief" && (
-          <ReliefPanel brush={sculpt} setBrush={setSculpt} flattenHeight={flattenHeight} setFlattenHeight={setFlattenHeight} focusHeight={stats?.focus?.height ?? 0} />
+          <ReliefPanel
+            brush={sculpt}
+            setBrush={setSculpt}
+            flattenHeight={flattenHeight}
+            setFlattenHeight={setFlattenHeight}
+            focusHeight={stats?.focus?.height ?? 0}
+            waterLevel={edit.waterLevel}
+            setWaterLevel={(level) => stage?.setWaterLevel(level)}
+          />
         )}
         {tool === "decor" && (
         <>
@@ -1654,13 +1710,18 @@ function ReliefPanel({
   flattenHeight,
   setFlattenHeight,
   focusHeight,
+  waterLevel,
+  setWaterLevel,
 }: {
   brush: SculptBrush;
   setBrush: (update: (brush: SculptBrush) => SculptBrush) => void;
   flattenHeight: number | null;
   setFlattenHeight: (height: number | null) => void;
   focusHeight: number;
+  waterLevel: number;
+  setWaterLevel: (level: number) => void;
 }) {
+  const water = waterLevel > NO_WATER;
   const change = (patch: Partial<SculptBrush>) => setBrush((b) => ({ ...b, ...patch }));
   return (
     <>
@@ -1699,6 +1760,16 @@ function ReliefPanel({
       <p className="lab-note">
         Clic gauche maintenu : modeler (Maj + clic : creuser au lieu de monter, et l'inverse). Clic droit maintenu : regarder. [ et ] : pinceau plus petit ou plus
         grand. Les décors posés sur la zone suivent le sol. Un point de relief par mètre : pour des marches ou un mur, posez des décors.
+      </p>
+      <h4>Eau</h4>
+      <label className="appearance-row">
+        <input type="checkbox" checked={water} onChange={(e) => setWaterLevel(e.target.checked ? round(focusHeight - 0.5) : NO_WATER)} />
+        Plan d'eau (remplit tout ce qui est plus bas)
+      </label>
+      {water && <NumberField label="Niveau de l'eau (m)" value={waterLevel} step={0.1} onChange={setWaterLevel} />}
+      <p className="lab-note">
+        Coché, l'eau se pose 50 cm sous le sol au centre de l'écran : creusez sous ce niveau pour faire une rivière ou un étang, peignez le fond en sable. L'eau
+        n'est qu'un aspect pour l'instant (elle ne ralentit pas).
       </p>
     </>
   );

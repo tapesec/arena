@@ -61,7 +61,7 @@ export interface GameMap {
   name: string;
   // Côté du carré de jeu (m).
   size: number;
-  // Hauteur de la surface de l'eau (m) : sous elle, le sol est noyé.
+  // Hauteur de la surface de l'eau (m) : sous elle, le sol est noyé. NO_WATER ou moins : pas d'eau.
   waterLevel: number;
   // Relief : Int16 en centimètres.
   heights: string;
@@ -73,6 +73,9 @@ export interface GameMap {
   starts: MapStart[];
   objects: MapObject[];
 }
+
+// Niveau de l'eau qui veut dire « pas d'eau » (et tout niveau plus bas).
+export const NO_WATER = -10;
 
 // Nombre de points par côté des grilles.
 export function gridSide(map: Pick<GameMap, "size">): number {
