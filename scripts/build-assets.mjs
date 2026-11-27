@@ -372,6 +372,12 @@ function wrapScene(doc, scene, name) {
 const GROUND_TEXTURES = {
   grass: "ground/Grass_01.png",
   dirt: "ground/Dirt_03.png",
+  // Couches de la peinture du sol de l'éditeur de carte (herbe sombre, terre battue, dalle, rocaille, eau).
+  "grass-dark": "ground/Grass_03.png",
+  earth: "ground/Dirt_04.png",
+  flagstone: "ground/Stone_01.png",
+  rock: "ground/Stone_03.png",
+  water: "ground/Water_03.png",
 };
 
 async function buildGround() {

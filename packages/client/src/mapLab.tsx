@@ -7,7 +7,6 @@ import { SceneInstrumentation } from "@babylonjs/core/Instrumentation/sceneInstr
 import { LoadAssetContainerAsync } from "@babylonjs/core/Loading/sceneLoader";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTexture";
-import { RawTexture } from "@babylonjs/core/Materials/Textures/rawTexture";
 import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
@@ -22,17 +21,19 @@ import { UtilityLayerRenderer } from "@babylonjs/core/Rendering/utilityLayerRend
 import { Scene } from "@babylonjs/core/scene";
 import { GLTFLoaderAnimationStartMode } from "@babylonjs/loaders/glTF/glTFFileLoader";
 import { registerBuiltInLoaders } from "@babylonjs/loaders/dynamic";
-import { TerrainMaterial } from "@babylonjs/materials/terrain/terrainMaterial";
 import { decodeGrids, mapHeight, type GameMap, type MapCollision, type MapGrids, type MapObject } from "@arena/shared";
 import catalogJson from "./mapCatalog.json";
 import { assetUrl } from "./assets";
 import { createLights, createSky, GROUND_TEXTURES } from "./game/environment";
+import { GROUND_PAINT_TEXTURES, GroundPaintMaterial } from "./game/groundPaintMaterial";
+import { GroundPaintGrid, unionRect, type Brush, type PaintPatch, type PaintRect } from "./groundPaint";
 import { centerOf, fingerprint, MapDocument, round, type Change, type MapDraft } from "./mapEditing";
 
 // Onglet « Carte » de animation-lab.html : l'arène (packages/shared/src/maps/arene.json) en 3D, avec une
 // caméra libre, l'aperçu du brouillard de guerre à rayon réglable, un compteur de charge, et l'édition des décors :
 // sélection (Maj + clic pour en ajouter), poignées de déplacement et de rotation, pose depuis le catalogue, copier-coller,
-// duplication, suppression, groupes, annuler et rétablir, collisions affichées, enregistrement.
+// duplication, suppression, groupes, annuler et rétablir, collisions affichées, enregistrement ; et la peinture du sol
+// (mode « Sol » : pinceau de textures).
 
 interface CatalogItem {
   id: string;
@@ -78,9 +79,8 @@ const COLLISION_COLORS: Record<Exclude<MapCollision, "none">, Color3> = {
   sight: new Color3(0.3, 0.6, 1),
 };
 
-// Taille d'une répétition des textures du sol (m), comme dans le jeu.
+// Herbe autour de la carte : taille d'une répétition de la texture (m), comme dans le jeu.
 const GRASS_TILE = 8;
-const PAVING_TILE = 4;
 // Bande d'herbe plate autour de la carte, jusqu'à l'horizon.
 const MARGIN = 700;
 // Brouillard de guerre : rayon par défaut (celui du jeu), bornes du réglage, et assombrissement hors de la vue.
@@ -122,6 +122,14 @@ export interface EditState {
 }
 
 export type GizmoMode = "position" | "rotation";
+// Outil de la souris : les décors (choisir, poser) ou la peinture du sol.
+export type MapTool = "decor" | "paint";
+// Pinceau par défaut, et bornes de son rayon (m).
+const DEFAULT_BRUSH: Brush = { layer: 2, radius: 2, hardness: 0.5, strength: 1 };
+export const BRUSH_MIN = 0.25;
+export const BRUSH_MAX = 20;
+// Écart entre deux touches du pinceau le long d'un trait (part du rayon).
+const BRUSH_SPACING = 0.25;
 
 class MapStage {
   readonly engine: Engine;
@@ -140,6 +148,15 @@ class MapStage {
 
   // Édition.
   doc: MapDocument | null = null;
+  // Peinture du sol : poids, matériau, pinceau, trait en cours (poids au départ, cases touchées, dernier point).
+  private paint: GroundPaintGrid | null = null;
+  private groundMaterial: GroundPaintMaterial | null = null;
+  private paintChanged = false;
+  tool: MapTool = "decor";
+  brush: Brush = { ...DEFAULT_BRUSH };
+  // Gomme : peint la couche de fond (la première).
+  erasing = false;
+  private stroke: { start: [Uint8Array, Uint8Array]; rect: PaintRect | null; last: { x: number; z: number } } | null = null;
   private templates = new Map<string, { node: TransformNode; root: TransformNode }>();
   private holder: TransformNode;
   private anchors = new Map<string, TransformNode>();
@@ -225,7 +242,10 @@ class MapStage {
   }
 
   private resize = () => this.engine.resize();
-  private onBlur = () => this.setCameraKeys(true);
+  private onBlur = () => {
+    this.setCameraKeys(true);
+    this.endStroke();
+  };
 
   setHaze(enabled: boolean) {
     this.scene.fogMode = enabled ? Scene.FOGMODE_LINEAR : Scene.FOGMODE_NONE;
@@ -262,12 +282,14 @@ class MapStage {
   // La souris a quitté la scène : coller et poser se font au point regardé.
   private onPointerLeave = () => {
     this.pointerGround = null;
+    this.groundMaterial?.setBrush(0, 0, 0);
   };
 
-  async load(map: GameMap, draft: MapObject[] | null) {
+  async load(map: GameMap, draft: { objects: MapObject[]; paint?: string } | null) {
     const grids = decodeGrids(map);
     this.grids = grids;
     this.map = map;
+    this.paint = GroundPaintGrid.fromMap(map.size, draft?.paint ? { ...map.paint, data: draft.paint } : map.paint);
     this.buildGround(map, grids);
     this.buildWater(map);
     this.buildFog(map, grids);
@@ -275,8 +297,8 @@ class MapStage {
     if (this.disposed) return;
     // Brouillon repris : la carte en cours d'édition, marquée comme non enregistrée (l'historique d'annulation, lui, ne
     // survit pas au rechargement).
-    const objects = draft ?? map.objects;
-    this.doc = new MapDocument(objects, !!draft);
+    const objects = draft?.objects ?? map.objects;
+    this.doc = new MapDocument(objects, !!draft, (patch, side) => this.applyPatch(patch as PaintPatch, side));
     for (const object of objects) this.createAnchor(object);
     this.onEdit();
   }
@@ -293,24 +315,10 @@ class MapStage {
     ground.refreshBoundingInfo();
     ground.isPickable = false;
 
-    // Peinture du sol : une couche par canal (herbe, terre, pavés), comme le sol du jeu.
-    const mix = new Uint8Array(grids.side * grids.side * 4);
-    for (let i = 0; i < grids.side * grids.side; i++) {
-      for (let c = 0; c < 3; c++) mix[i * 4 + c] = grids.ground[i * 3 + c];
-      mix[i * 4 + 3] = 255;
-    }
-    const material = new TerrainMaterial("map-ground-material", this.scene);
-    const mixTexture = RawTexture.CreateRGBATexture(mix, grids.side, grids.side, this.scene, false, false, Texture.BILINEAR_SAMPLINGMODE);
-    // Un texel par point de grille : les sommets tombent sur les centres des texels, sans reprendre le bord opposé.
-    mixTexture.wrapU = mixTexture.wrapV = Texture.CLAMP_ADDRESSMODE;
-    mixTexture.uScale = mixTexture.vScale = size / grids.side;
-    mixTexture.uOffset = mixTexture.vOffset = 0.5 / grids.side;
-    material.mixTexture = mixTexture;
-    material.diffuseTexture1 = this.tiled(GROUND_TEXTURES.grass, size / GRASS_TILE);
-    material.diffuseTexture2 = this.tiled(GROUND_TEXTURES.dirt, size / GRASS_TILE);
-    material.diffuseTexture3 = this.tiled(GROUND_TEXTURES.paving, size / PAVING_TILE);
-    material.specularColor = Color3.Black();
-    ground.material = material;
+    // Peinture du sol : jusqu'à 8 textures mêlées case par case.
+    const paint = this.paint!;
+    this.groundMaterial = new GroundPaintMaterial(this.scene, size, paint.side, paint.layers, paint.mix);
+    ground.material = this.groundMaterial.material;
 
     // Herbe plate autour de la carte (quatre bandes, sans recouvrir la carte), au niveau moyen de son bord.
     const outsideMaterial = new StandardMaterial("map-outside-material", this.scene);
@@ -336,6 +344,81 @@ class MapStage {
       band.material = outsideMaterial;
       band.isPickable = false;
     }
+  }
+
+  // --- Peinture du sol ---
+
+  setTool(tool: MapTool) {
+    this.tool = tool;
+    this.endStroke();
+    if (tool === "paint") {
+      this.stopPlacing();
+      this.selectIds([]);
+    }
+    // En peinture, le clic gauche peint : la caméra ne tourne qu'au clic droit.
+    const mouse = this.camera.inputs.attached.mouse as unknown as { buttons: number[] } | undefined;
+    if (mouse) mouse.buttons = tool === "paint" ? [2] : [0, 1, 2];
+    this.showBrush();
+  }
+
+  private showBrush() {
+    const at = this.pointerGround;
+    if (this.tool === "paint" && at) this.groundMaterial?.setBrush(at.x, at.z, this.brush.radius);
+    else this.groundMaterial?.setBrush(0, 0, 0);
+  }
+
+  private paintBrush(): Brush {
+    return this.erasing ? { ...this.brush, layer: 0 } : this.brush;
+  }
+
+  private startStroke(at: { x: number; z: number }) {
+    if (!this.paint) return;
+    this.stroke = { start: this.paint.copyMix(), rect: null, last: at };
+    this.stroke.rect = this.paint.dab(at.x, at.z, this.paintBrush());
+    this.paintChanged = true;
+  }
+
+  // Le trait suit la souris : touches espacées d'une part du rayon.
+  private continueStroke(at: { x: number; z: number }) {
+    const stroke = this.stroke;
+    if (!stroke || !this.paint) return;
+    const brush = this.paintBrush();
+    const step = Math.max(0.05, brush.radius * BRUSH_SPACING);
+    const distance = Math.hypot(at.x - stroke.last.x, at.z - stroke.last.z);
+    if (distance < step) return;
+    const count = Math.floor(distance / step);
+    for (let i = 1; i <= count; i++) {
+      const t = (i * step) / distance;
+      const x = stroke.last.x + (at.x - stroke.last.x) * t;
+      const z = stroke.last.z + (at.z - stroke.last.z) * t;
+      stroke.rect = unionRect(stroke.rect, this.paint.dab(x, z, brush));
+    }
+    const t = (count * step) / distance;
+    stroke.last = { x: stroke.last.x + (at.x - stroke.last.x) * t, z: stroke.last.z + (at.z - stroke.last.z) * t };
+    this.paintChanged = true;
+  }
+
+  private endStroke() {
+    const stroke = this.stroke;
+    this.stroke = null;
+    if (!stroke?.rect || !this.paint || !this.doc) return;
+    const patch: PaintPatch = { rect: stroke.rect, before: this.paint.snapshot(stroke.rect, stroke.start), after: this.paint.snapshot(stroke.rect) };
+    this.doc.commitPaint(patch);
+    this.onEdit();
+  }
+
+  private applyPatch(patch: PaintPatch, side: "before" | "after") {
+    this.paint?.restore(patch.rect, patch[side]);
+    this.paintChanged = true;
+  }
+
+  paintLayers(): string[] {
+    return this.paint?.layers ?? [];
+  }
+
+  // Peinture à enregistrer (GroundPaint.data).
+  paintData(): string | null {
+    return this.paint?.toMap().data ?? null;
   }
 
   private tiled(file: string, repeat: number): Texture {
@@ -657,6 +740,20 @@ class MapStage {
     if (info.type === PointerEventTypes.POINTERMOVE) {
       this.pointerGround = this.groundAtPointer();
       if (this.placing && this.pointerGround) this.moveGhost(this.pointerGround);
+      if (this.tool === "paint") {
+        if (this.stroke && this.pointerGround) this.continueStroke(this.pointerGround);
+        this.showBrush();
+      }
+      return;
+    }
+    if (this.tool === "paint") {
+      if (event.button !== 0) return;
+      if (info.type === PointerEventTypes.POINTERDOWN) {
+        const at = this.groundAtPointer();
+        if (at) this.startStroke(at);
+      } else if (info.type === PointerEventTypes.POINTERUP) {
+        this.endStroke();
+      }
       return;
     }
     if (info.type === PointerEventTypes.POINTERDOWN && event.button === 2) this.rightDown = { x: event.clientX, y: event.clientY };
@@ -872,8 +969,8 @@ class MapStage {
 
   // Carte à enregistrer : la carte chargée avec les objets édités.
   mapToSave(): GameMap | null {
-    if (!this.map || !this.doc) return null;
-    return { ...this.map, objects: this.doc.list() };
+    if (!this.map || !this.doc || !this.paint) return null;
+    return { ...this.map, paint: this.paint.toMap(), objects: this.doc.list() };
   }
 
   // Point regardé : le sol au centre de l'écran, recalculé seulement quand la caméra bouge.
@@ -886,6 +983,11 @@ class MapStage {
       this.focus = groundUnderRay(this.grids, camera.position, camera.getDirection(Vector3.Forward())) ?? this.focus;
     }
     this.drawFog();
+    // Poids peints depuis l'image précédente : renvoyés une fois à la carte graphique.
+    if (this.paintChanged && this.paint) {
+      this.paintChanged = false;
+      this.groundMaterial?.updateMix(this.paint.mix);
+    }
   }
   private lastCamera = { position: new Vector3(NaN, NaN, NaN), rotation: new Vector3(NaN, NaN, NaN) };
 
@@ -908,6 +1010,7 @@ class MapStage {
     window.removeEventListener("keyup", this.onKey);
     window.removeEventListener("resize", this.resize);
     window.removeEventListener("blur", this.onBlur);
+    this.groundMaterial?.dispose();
     // GizmoManager libère aussi les couches qu'on lui a données.
     this.gizmos.dispose();
     this.instrumentation.dispose();
@@ -970,6 +1073,11 @@ function readDraft(): MapDraft | null {
   }
 }
 
+// Brouillon de l'édition en cours : objets et peinture du sol.
+function draftOf(base: string, stage: MapStage): MapDraft {
+  return { base, objects: stage.doc?.list() ?? [], paint: stage.paintData() ?? undefined };
+}
+
 function writeDraft(draft: MapDraft | null) {
   try {
     if (draft) window.localStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
@@ -1010,6 +1118,9 @@ export function MapEditor() {
   const [haze, setHaze] = useState(false);
   const [edit, setEdit] = useState<EditState>(EMPTY_EDIT);
   const [mode, setMode] = useState<GizmoMode>("position");
+  const [tool, setTool] = useState<MapTool>("decor");
+  const [brush, setBrush] = useState<Brush>(DEFAULT_BRUSH);
+  const [erasing, setErasing] = useState(false);
   const [gridStep, setGridStep] = useState(0);
   const [angleStep, setAngleStep] = useState(0);
   const [stickToGround, setStickToGround] = useState(true);
@@ -1030,7 +1141,7 @@ export function MapEditor() {
       draftTimer = window.setTimeout(() => {
         const base = baseRef.current;
         if (!base || !stage.doc) return;
-        writeDraft(stage.doc.dirty ? { base, objects: stage.doc.list() } : null);
+        writeDraft(stage.doc.dirty ? draftOf(base, stage) : null);
       }, 400);
     };
     let cancelled = false;
@@ -1041,10 +1152,10 @@ export function MapEditor() {
         if (!map) throw new Error("carte introuvable (packages/shared/src/maps/arene.json)");
         if (cancelled) return;
         setMapName(map.name);
-        const base = fingerprint(map.objects);
+        const base = fingerprint(map.objects, map.paint.data);
         baseRef.current = base;
         const draft = readDraft();
-        const usable = draft && draft.base === base ? draft.objects : null;
+        const usable = draft && draft.base === base ? draft : null;
         if (draft && !usable) {
           writeDraft(null);
           setNotice("Un brouillon d'une version précédente de la carte a été écarté (la carte enregistrée a changé).");
@@ -1063,7 +1174,7 @@ export function MapEditor() {
       window.clearInterval(timer);
       window.clearTimeout(draftTimer);
       // Dernier état gardé en brouillon (changement d'onglet).
-      if (baseRef.current && stage.doc) writeDraft(stage.doc.dirty ? { base: baseRef.current, objects: stage.doc.list() } : null);
+      if (baseRef.current && stage.doc) writeDraft(stage.doc.dirty ? draftOf(baseRef.current, stage) : null);
       const global = window as unknown as { mapStage?: MapStage };
       if (global.mapStage === stage) delete global.mapStage;
       stage.dispose();
@@ -1084,6 +1195,12 @@ export function MapEditor() {
     if (stageRef.current) stageRef.current.stickToGround = stickToGround;
   }, [stickToGround]);
   useEffect(() => stageRef.current?.setShowCollisions(collisions), [collisions]);
+  useEffect(() => stageRef.current?.setTool(tool), [tool]);
+  useEffect(() => {
+    if (!stageRef.current) return;
+    stageRef.current.brush = { ...brush };
+    stageRef.current.erasing = erasing;
+  }, [brush, erasing]);
 
   const save = async () => {
     const stage = stageRef.current;
@@ -1096,8 +1213,8 @@ export function MapEditor() {
       const response = await fetch(MAP_FILE, { method: "POST", body: JSON.stringify(map) });
       if (!response.ok) throw new Error(await response.text());
       stage.doc?.markSaved(revision);
-      baseRef.current = fingerprint(map.objects);
-      writeDraft(stage.doc?.dirty ? { base: baseRef.current, objects: stage.doc.list() } : null);
+      baseRef.current = fingerprint(map.objects, map.paint.data);
+      writeDraft(stage.doc?.dirty ? draftOf(baseRef.current, stage) : null);
       setNotice("Carte enregistrée.");
       stage.onEdit();
     } catch (error) {
@@ -1146,6 +1263,12 @@ export function MapEditor() {
       } else if (event.key === "Escape") {
         if (stage.editState().placing) stage.stopPlacing();
         else stage.select([]);
+      } else if (stage.tool === "paint" && (event.key === "[" || event.key === "]")) {
+        // Taille du pinceau : [ plus petit, ] plus grand.
+        const factor = event.key === "]" ? 1.25 : 0.8;
+        setBrush((b) => ({ ...b, radius: Math.min(BRUSH_MAX, Math.max(BRUSH_MIN, round(b.radius * factor))) }));
+      } else if (stage.tool === "paint") {
+        return;
       } else if (key === "r") {
         if (stage.editState().placing) stage.turnGhost(event.shiftKey ? -1 : 1);
         else setMode("rotation");
@@ -1190,6 +1313,23 @@ export function MapEditor() {
           Caméra libre : clic maintenu pour regarder, Z/Q/S/D (ou W/A/S/D) pour avancer, E ou Espace pour monter, C pour descendre, Maj pour aller plus vite.
         </p>
 
+        <div className="map-buttons">
+          <button className={tool === "decor" ? "lab-tab-active" : ""} onClick={() => setTool("decor")}>
+            Décors
+          </button>
+          <button className={tool === "paint" ? "lab-tab-active" : ""} onClick={() => setTool("paint")}>
+            Sol
+          </button>
+          <button disabled={!edit.canUndo} onClick={() => stage?.undo()} title="Ctrl + Z">
+            Annuler
+          </button>
+          <button disabled={!edit.canRedo} onClick={() => stage?.redo()} title="Ctrl + Maj + Z">
+            Rétablir
+          </button>
+        </div>
+        {tool === "paint" && <PaintPanel layers={stage?.paintLayers() ?? []} brush={brush} setBrush={setBrush} erasing={erasing} setErasing={setErasing} />}
+        {tool === "decor" && (
+        <>
         <h4>Édition</h4>
         <div className="map-buttons">
           <button className={mode === "position" ? "lab-tab-active" : ""} onClick={() => setMode("position")} title="G">
@@ -1197,12 +1337,6 @@ export function MapEditor() {
           </button>
           <button className={mode === "rotation" ? "lab-tab-active" : ""} onClick={() => setMode("rotation")} title="R">
             Tourner
-          </button>
-          <button disabled={!edit.canUndo} onClick={() => stage?.undo()} title="Ctrl + Z">
-            Annuler
-          </button>
-          <button disabled={!edit.canRedo} onClick={() => stage?.redo()} title="Ctrl + Maj + Z">
-            Rétablir
           </button>
         </div>
         <label className="appearance-row">
@@ -1245,6 +1379,8 @@ export function MapEditor() {
 
         <SelectionPanel stage={stage} edit={edit} />
         <DecorMenu stage={stage} placing={edit.placing} />
+        </>
+        )}
 
         <h4>Brouillard de guerre</h4>
         <label className="appearance-row">
@@ -1277,6 +1413,71 @@ export function MapEditor() {
           </dl>
         )}
       </div>
+    </>
+  );
+}
+
+// Mode « Sol » : couche à peindre (vignettes des textures), gomme, taille, dureté et force du pinceau.
+function PaintPanel({
+  layers,
+  brush,
+  setBrush,
+  erasing,
+  setErasing,
+}: {
+  layers: string[];
+  brush: Brush;
+  setBrush: (update: (brush: Brush) => Brush) => void;
+  erasing: boolean;
+  setErasing: (erasing: boolean) => void;
+}) {
+  const change = (patch: Partial<Brush>) => setBrush((b) => ({ ...b, ...patch }));
+  return (
+    <>
+      <h4>Peinture du sol</h4>
+      <div className="map-paint-layers">
+        {layers.map((id, index) => {
+          const texture = GROUND_PAINT_TEXTURES[id];
+          const active = !erasing && brush.layer === index;
+          return (
+            <button
+              key={id}
+              className={active ? "map-paint-layer lab-tab-active" : "map-paint-layer"}
+              onClick={() => {
+                setErasing(false);
+                change({ layer: index });
+              }}
+              title={texture?.label ?? id}
+            >
+              <span className="map-paint-swatch" style={{ backgroundImage: texture ? `url(${assetUrl(`models/ground/${texture.file}`)})` : undefined }} />
+              {texture?.label ?? id}
+            </button>
+          );
+        })}
+      </div>
+      <label className="appearance-row">
+        <input type="checkbox" checked={erasing} onChange={(e) => setErasing(e.target.checked)} />
+        Gomme (remet {GROUND_PAINT_TEXTURES[layers[0]]?.label.toLowerCase() ?? "le fond"})
+      </label>
+      <label className="appearance-row">
+        Taille
+        <input type="range" min={BRUSH_MIN} max={BRUSH_MAX} step={0.25} value={brush.radius} onChange={(e) => change({ radius: Number(e.target.value) })} />
+        <span>{(brush.radius * 2).toLocaleString("fr-FR")} m</span>
+      </label>
+      <label className="appearance-row">
+        Dureté
+        <input type="range" min={0} max={1} step={0.05} value={brush.hardness} onChange={(e) => change({ hardness: Number(e.target.value) })} />
+        <span>{Math.round(brush.hardness * 100)} %</span>
+      </label>
+      <label className="appearance-row">
+        Force
+        <input type="range" min={0.05} max={1} step={0.05} value={brush.strength} onChange={(e) => change({ strength: Number(e.target.value) })} />
+        <span>{Math.round(brush.strength * 100)} %</span>
+      </label>
+      <p className="lab-note">
+        Clic gauche maintenu : peindre. Clic droit maintenu : regarder. [ et ] : pinceau plus petit ou plus grand. Dureté : bord net (100 %) ou fondu (0 %). Force
+        basse : mélanger doucement avec ce qui est déjà peint.
+      </p>
     </>
   );
 }

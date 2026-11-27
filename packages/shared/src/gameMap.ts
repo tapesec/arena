@@ -2,9 +2,10 @@
 // et décors posés. Le même fichier sert au client (affichage) et, une fois branché, au serveur (collisions, ligne de vue,
 // zones). Repère du jeu : x vers l'est, z vers le nord, y vers le haut ; la carte est un carré centré sur l'origine.
 //
-// Les grilles (relief, sol, zones) ont un point par mètre, de -size/2 à +size/2 sur les deux axes : (size + 1)² points,
-// rangés ligne par ligne de z = -size/2 à +size/2, et dans chaque ligne de x = -size/2 à +size/2. Elles sont stockées en
-// base64 pour garder le fichier en JSON.
+// Les grilles du relief et des zones ont un point par mètre, de -size/2 à +size/2 sur les deux axes : (size + 1)²
+// points, rangés ligne par ligne de z = -size/2 à +size/2, et dans chaque ligne de x = -size/2 à +size/2. La peinture du
+// sol est plus fine (GROUND_PAINT_RESOLUTION cases par mètre, voir GroundPaint). Tout est stocké en base64 pour garder
+// le fichier en JSON.
 
 // Ce qu'un décor bloque : rien, le passage, la vue, ou les deux.
 export type MapCollision = "none" | "move" | "sight" | "both";
@@ -43,8 +44,20 @@ export interface MapStart {
   name: string;
 }
 
+// Peinture du sol : des cases de 1 / GROUND_PAINT_RESOLUTION m (size × GROUND_PAINT_RESOLUTION par côté, rangées comme
+// les grilles, la première au coin -size/2, -size/2), chacune avec un poids de 0 à 255 par couche (leur somme fait 255).
+export const GROUND_PAINT_RESOLUTION = 4;
+// Nombre de couches de la peinture (deux textures RGBA à l'affichage).
+export const GROUND_PAINT_LAYERS = 8;
+export interface GroundPaint {
+  // Identifiants des couches, dans l'ordre des poids (la première est le fond, celle de la gomme).
+  layers: string[];
+  // Poids, couche par couche (un plan de side² octets par couche), compressés par plages (encodePaintWeights).
+  data: string;
+}
+
 export interface GameMap {
-  version: 1;
+  version: 2;
   name: string;
   // Côté du carré de jeu (m).
   size: number;
@@ -52,9 +65,8 @@ export interface GameMap {
   waterLevel: number;
   // Relief : Int16 en centimètres.
   heights: string;
-  // Peinture du sol : pour chaque point, un poids (0 à 255) par couche de groundLayers.
-  groundLayers: string[];
-  ground: string;
+  // Peinture du sol.
+  paint: GroundPaint;
   // Zones de jeu : Uint8 de drapeaux MAP_ZONE.
   zones: string;
   // Zones de départ ; les équipes en changent d'une partie à l'autre.
@@ -82,7 +94,6 @@ export interface MapGrids {
   side: number;
   half: number;
   heights: Float32Array;
-  ground: Uint8Array;
   zones: Uint8Array;
 }
 
@@ -92,7 +103,7 @@ export function decodeGrids(map: GameMap): MapGrids {
   const cm = new Int16Array(raw.buffer, raw.byteOffset, raw.byteLength / 2);
   const heights = new Float32Array(cm.length);
   for (let i = 0; i < cm.length; i++) heights[i] = cm[i] / 100;
-  return { side, half: map.size / 2, heights, ground: decodeBase64(map.ground), zones: decodeBase64(map.zones) };
+  return { side, half: map.size / 2, heights, zones: decodeBase64(map.zones) };
 }
 
 export function encodeHeights(heights: Float32Array): string {
@@ -132,6 +143,54 @@ export function formatGameMap(map: GameMap): string {
   const head = JSON.stringify(rest, null, 2).replace(/\n}$/, "");
   const body = objects.map((o) => `    ${JSON.stringify(o)}`).join(",\n");
   return `${head},\n  "objects": [\n${body}${objects.length ? "\n" : ""}  ]\n}\n`;
+}
+
+// Côté (en cases) de la peinture du sol.
+export function paintSide(map: Pick<GameMap, "size">): number {
+  return map.size * GROUND_PAINT_RESOLUTION;
+}
+
+// Poids de la peinture, couche par couche (plans de side² octets mis bout à bout), compressés par plages : pour chaque
+// plage, la valeur puis la longueur (entier variable, 7 bits par octet). Une carte peu peinte tient en quelques Ko.
+export function encodePaintWeights(planes: Uint8Array): string {
+  const out: number[] = [];
+  let i = 0;
+  while (i < planes.length) {
+    const value = planes[i];
+    let run = 1;
+    while (i + run < planes.length && planes[i + run] === value) run++;
+    out.push(value);
+    let rest = run;
+    while (rest >= 0x80) {
+      out.push((rest & 0x7f) | 0x80);
+      rest >>>= 7;
+    }
+    out.push(rest);
+    i += run;
+  }
+  return encodeBase64(Uint8Array.from(out));
+}
+
+export function decodePaintWeights(data: string, length: number): Uint8Array {
+  const bytes = decodeBase64(data);
+  const planes = new Uint8Array(length);
+  let at = 0;
+  let i = 0;
+  while (i < bytes.length && at < length) {
+    const value = bytes[i++];
+    let run = 0;
+    let shift = 0;
+    for (;;) {
+      const byte = bytes[i++];
+      run |= (byte & 0x7f) << shift;
+      if (!(byte & 0x80)) break;
+      shift += 7;
+    }
+    planes.fill(value, at, Math.min(length, at + run));
+    at += run;
+  }
+  if (at !== length) throw new Error(`peinture du sol : ${at} poids au lieu de ${length}`);
+  return planes;
 }
 
 // Base64 sans dépendance (navigateur et Node : atob et btoa existent dans les deux).

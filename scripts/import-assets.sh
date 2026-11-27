@@ -62,7 +62,8 @@ extract "$ALL" "$OUT/weapons" "$PROPS/Sword_Bronze.*" "$PROPS/Shield_Wooden.*" "
 
 # Sol : herbe et terre peintes à l'aquarelle (Voxel Core Lab), pavés tirés du village médiéval.
 VILLAGE='Medieval/Medieval Village MegaKit\[Standard\] - Jan 2025'
-extract "$WATERCOLOR" "$OUT/ground" '*/Grass_01.png' '*/Dirt_03.png' '*/LICENCE.txt'
+extract "$WATERCOLOR" "$OUT/ground" '*/Grass_01.png' '*/Grass_03.png' '*/Dirt_03.png' '*/Dirt_04.png' '*/Stone_01.png' \
+  '*/Stone_03.png' '*/Water_03.png' '*/LICENCE.txt'
 extract "$ALL" "$OUT/ground" "$VILLAGE/Textures/T_UnevenBrick_BaseColor.png"
 
 # Hameau : pièces modulaires du village (murs, toits, portes, fenêtres…) avec leurs textures,

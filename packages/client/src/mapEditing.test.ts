@@ -129,4 +129,22 @@ describe("Éditeur de carte", () => {
     assert.equal(fingerprint(a), fingerprint([object("o1", 0, 0)]));
     assert.notEqual(fingerprint(a), fingerprint([object("o1", 0, 1)]));
   });
+
+  it("annule et rétablit un coup de pinceau dans l'ordre des gestes", () => {
+    const calls: string[] = [];
+    const doc = new MapDocument([], false, (paint, side) => calls.push(`${String(paint)}:${side}`));
+    doc.commit([{ id: "o1", before: null, after: object("o1", 0, 0) }]);
+    doc.commitPaint("p1");
+    assert.ok(doc.dirty && doc.canUndo);
+    assert.deepEqual(doc.undo(), []);
+    assert.deepEqual(calls, ["p1:before"]);
+    assert.equal(doc.size, 1, "l'objet posé avant reste");
+    doc.redo();
+    assert.deepEqual(calls, ["p1:before", "p1:after"]);
+    doc.undo();
+    doc.undo();
+    assert.equal(doc.size, 0);
+    assert.ok(!doc.dirty);
+    assert.notEqual(fingerprint([], "a"), fingerprint([], "b"));
+  });
 });

@@ -9,15 +9,23 @@ export interface Change {
   after: MapObject | null;
 }
 
-// Objets de la carte, dans l'ordre du fichier, avec un historique d'annulation.
+// Entrée de l'historique : un lot de modifications d'objets, ou un coup de pinceau sur le sol (« paint », que le document
+// ne connaît pas : il le rend à onPaint, côté « before » pour l'annuler, « after » pour le rétablir).
+interface HistoryEntry {
+  serial: number;
+  changes: Change[];
+  paint?: unknown;
+}
+
+// Objets de la carte, dans l'ordre du fichier, avec un historique d'annulation (peinture du sol comprise).
 export class MapDocument {
   private objects = new Map<string, MapObject>();
   // Rang de chaque objet dans le fichier : un objet supprimé puis rendu (annulation) reprend sa place.
   private order = new Map<string, number>();
   private nextOrder = 0;
   // Chaque lot a un numéro unique : l'état de la carte est celui du dernier lot appliqué (0 : aucun).
-  private undoStack: { serial: number; changes: Change[] }[] = [];
-  private redoStack: { serial: number; changes: Change[] }[] = [];
+  private undoStack: HistoryEntry[] = [];
+  private redoStack: HistoryEntry[] = [];
   private nextObject = 1;
   private nextGroup = 1;
   private nextSerial = 1;
@@ -25,7 +33,11 @@ export class MapDocument {
 
   // « unsaved » : les objets ne sont pas ceux du fichier enregistré (brouillon repris) ; le document est modifié dès le
   // départ, sans rien à annuler.
-  constructor(objects: MapObject[], unsaved = false) {
+  constructor(
+    objects: MapObject[],
+    unsaved = false,
+    private onPaint: (paint: unknown, side: "before" | "after") => void = () => {},
+  ) {
     for (const object of objects) this.store(object);
     if (unsaved) this.savedRevision = -1;
   }
@@ -91,10 +103,17 @@ export class MapDocument {
     return real;
   }
 
+  // Coup de pinceau sur le sol, déjà appliqué : gardé pour l'annulation.
+  commitPaint(paint: unknown) {
+    this.undoStack.push({ serial: this.nextSerial++, changes: [], paint });
+    this.redoStack = [];
+  }
+
   // Annule le dernier lot : renvoie les modifications inverses appliquées (pour mettre la scène à jour).
   undo(): Change[] {
     const entry = this.undoStack.pop();
     if (!entry) return [];
+    if (entry.paint) this.onPaint(entry.paint, "before");
     this.apply(entry.changes, "before");
     this.redoStack.push(entry);
     return [...entry.changes].reverse().map((c) => ({ id: c.id, before: c.after, after: c.before }));
@@ -103,6 +122,7 @@ export class MapDocument {
   redo(): Change[] {
     const entry = this.redoStack.pop();
     if (!entry) return [];
+    if (entry.paint) this.onPaint(entry.paint, "after");
     this.apply(entry.changes, "after");
     this.undoStack.push(entry);
     return entry.changes;
@@ -183,11 +203,13 @@ export function centerOf(objects: MapObject[]): { x: number; z: number } {
 export interface MapDraft {
   base: string;
   objects: MapObject[];
+  // Peinture du sol (GroundPaint.data), si elle a changé.
+  paint?: string;
 }
 
-// Empreinte courte d'une liste d'objets (FNV-1a sur leur JSON).
-export function fingerprint(objects: MapObject[]): string {
-  const text = JSON.stringify(objects);
+// Empreinte courte de la carte enregistrée (objets et peinture du sol ; FNV-1a sur leur JSON).
+export function fingerprint(objects: MapObject[], paint = ""): string {
+  const text = JSON.stringify(objects) + paint;
   let hash = 0x811c9dc5;
   for (let i = 0; i < text.length; i++) {
     hash ^= text.charCodeAt(i);
