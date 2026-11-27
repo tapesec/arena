@@ -25,6 +25,7 @@ import { registerBuiltInLoaders } from "@babylonjs/loaders/dynamic";
 import { TerrainMaterial } from "@babylonjs/materials/terrain/terrainMaterial";
 import { decodeGrids, mapHeight, type GameMap, type MapCollision, type MapGrids, type MapObject } from "@arena/shared";
 import catalogJson from "./mapCatalog.json";
+import { assetUrl } from "./assets";
 import { createLights, createSky, GROUND_TEXTURES } from "./game/environment";
 import { centerOf, fingerprint, MapDocument, round, type Change, type MapDraft } from "./mapEditing";
 
@@ -170,8 +171,9 @@ class MapStage {
     createSky(this.scene);
     // Brume de l'horizon du jeu : coupée par défaut dans l'éditeur, pour voir toute la carte.
     this.setHaze(false);
-    this.camera = new UniversalCamera("map-camera", new Vector3(-110, 40, -140), this.scene);
-    this.camera.setTarget(new Vector3(-60, 0, -60));
+    this.camera = new UniversalCamera("map-camera", new Vector3(0, 70, -120), this.scene);
+    // Vue d'ensemble de l'arène (150 m), depuis le sud.
+    this.camera.setTarget(new Vector3(0, 0, -5));
     this.camera.minZ = 0.3;
     this.camera.maxZ = 2000;
     this.camera.speed = CAMERA_SPEED;
@@ -337,7 +339,7 @@ class MapStage {
   }
 
   private tiled(file: string, repeat: number): Texture {
-    const texture = new Texture(`/models/ground/${file}`, this.scene);
+    const texture = new Texture(assetUrl(`models/ground/${file}`), this.scene);
     texture.uScale = texture.vScale = repeat;
     return texture;
   }

@@ -2455,8 +2455,8 @@ function AnimationLab() {
             isSynthSound={isSynthSound}
           />
         )}
-        {/* La scène reste montée (son moteur), cachée sur les onglets des sons. */}
         {tab === "carte" && <MapEditor />}
+        {/* La scène reste montée (son moteur), cachée sur les onglets des sons et de la carte. */}
         <div className="anim-stage" style={tab === "sons" || tab === "communs" || tab === "carte" ? { display: "none" } : undefined}>
           <canvas ref={canvasRef} className="anim-canvas" />
           <div ref={labelsRef} className="anim-labels">
