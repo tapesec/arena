@@ -30,7 +30,7 @@ import { assetUrl } from "./assets";
 import { createLights, createSky, GROUND_TEXTURES } from "./game/environment";
 import { GROUND_PAINT_TEXTURES, GroundPaintMaterial } from "./game/groundPaintMaterial";
 import { GroundPaintGrid, unionRect, type Brush, type PaintPatch, type PaintRect } from "./groundPaint";
-import { scatter } from "./scatter";
+import { MAX_SCATTER, scatter } from "./scatter";
 import { HeightGrid, MAX_HEIGHT, unionHeightRect, type HeightPatch, type HeightRect, type SculptBrush } from "./terrainSculpt";
 import { centerOf, fingerprint, MapDocument, round, type Change, type MapDraft } from "./mapEditing";
 
@@ -680,6 +680,10 @@ class MapStage {
     return this.scatterRules;
   }
 
+  get mapSize(): number {
+    return this.map?.size ?? 150;
+  }
+
   // Règles de végétation dispersée, annulables.
   setScatter(rules: ScatterRule[]) {
     if (!this.doc || JSON.stringify(rules) === JSON.stringify(this.scatterRules)) return;
@@ -712,21 +716,23 @@ class MapStage {
     if (!grids || !map || !paint) return;
     const surface = waterSurface(map);
     for (const rule of this.scatterRules) {
-      const allowed = (x: number, z: number) => {
-        const weights = paint.weightsAt(x, z);
-        if (rule.layers.reduce((sum, layer) => sum + (weights[layer] ?? 0), 0) <= 127) return false;
-        return mapHeight(grids, x, z) > surface + 0.05;
-      };
-      const byAsset = new Map<string, Matrix[]>();
-      const rotation = new Quaternion();
+      const allowed = (x: number, z: number) => paint.weightSum(x, z, rule.layers) > 127 && mapHeight(grids, x, z) > surface + 0.05;
+      // Matrice de placement de chaque touffe, rangées par pièce (16 nombres par touffe).
+      const byAsset = new Map<string, number[]>();
+      const placement = new Matrix();
       for (const item of scatter(rule, map.size, allowed)) {
-        Quaternion.RotationYawPitchRollToRef(item.ry, 0, 0, rotation);
-        const placement = Matrix.Compose(new Vector3(item.scale, item.scale, item.scale), rotation, new Vector3(item.x, mapHeight(grids, item.x, item.z), item.z));
-        const list = byAsset.get(item.asset);
-        if (list) list.push(placement);
-        else byAsset.set(item.asset, [placement]);
+        // Rotation autour de la verticale, taille, position : écrites directement (pas d'objet par touffe).
+        const c = Math.cos(item.ry) * item.scale;
+        const sn = Math.sin(item.ry) * item.scale;
+        Matrix.FromValuesToRef(c, 0, -sn, 0, 0, item.scale, 0, 0, sn, 0, c, 0, item.x, mapHeight(grids, item.x, item.z), item.z, 1, placement);
+        const list = byAsset.get(item.asset) ?? [];
+        if (!list.length) byAsset.set(item.asset, list);
+        for (let k = 0; k < 16; k++) list.push(placement.m[k]);
       }
+      const placed = new Matrix();
+      const combined = new Matrix();
       for (const [asset, placements] of byAsset) {
+        const count = placements.length / 16;
         const visual = this.createVisual(asset, "scatter-source");
         if (!visual) continue;
         // Matrices de toute la hiérarchie, des parents vers les enfants (un nœud neuf n'a pas encore celle de son parent).
@@ -739,15 +745,21 @@ class MapStage {
           source.geometry.applyToMesh(mesh);
           mesh.material = source.material;
           mesh.isPickable = false;
-          const buffer = new Float32Array(placements.length * 16);
-          placements.forEach((placement, i) => local.multiply(placement).copyToArray(buffer, i * 16));
+          // Géométrie et orientation reprises telles quelles : ne pas copier source.sideOrientation (la racine glTF en
+          // miroir est déjà dans « local »).
+          const buffer = new Float32Array(placements.length);
+          for (let i = 0; i < count; i++) {
+            Matrix.FromArrayToRef(placements, i * 16, placed);
+            local.multiplyToRef(placed, combined);
+            combined.copyToArray(buffer, i * 16);
+          }
           mesh.thinInstanceSetBuffer("matrix", buffer, 16, true);
           // Les touffes couvrent la carte : le maillage n'est jamais écarté d'après sa boîte (celle d'une seule touffe).
           mesh.alwaysSelectAsActiveMesh = true;
           this.scatterMeshes.push(mesh);
         }
         visual.dispose();
-        this.scatterCount += placements.length;
+        this.scatterCount += count;
       }
     }
   }
@@ -1018,6 +1030,11 @@ class MapStage {
     const moved = pivot.position.subtract(this.pivotStart.position);
     const turned = Math.abs(Quaternion.Dot(pivot.rotationQuaternion ?? Quaternion.Identity(), Quaternion.Identity())) < 1 - 1e-9;
     const scaled = Math.abs(pivot.scaling.x - 1) > 1e-4;
+    // Poignée d'échelle tirée trop loin : la sélection s'est retournée (ou presque effacée) ; le geste est annulé.
+    if (pivot.computeWorldMatrix(true).determinant() <= 0 || pivot.scaling.x < 0.05) {
+      this.selectIds([...this.selection]);
+      return;
+    }
     // Un clic sur une poignée sans la bouger n'est pas un geste.
     if (!turned && !scaled && moved.length() < 1e-4) {
       this.selectIds([...this.selection]);
@@ -1031,20 +1048,23 @@ class MapStage {
       if (!anchor || !object) continue;
       // Simple déplacement : l'orientation enregistrée ne change pas (pas de réécriture des angles).
       if (!turned && !scaled) next.push(this.grounded(moved.x, moved.z, !climbed)({ ...object, x: round(object.x + moved.x), y: round(object.y + moved.y), z: round(object.z + moved.z) }));
-      else next.push(this.withWorldTransform(object, anchor, !climbed));
+      else next.push(this.withWorldTransform(object, anchor, !climbed, scaled ? pivot.scaling.x : 1));
     }
     this.sync(doc.commit(doc.updates(next)));
   }
 
   // État d'un objet d'après la place de son ancre ; posé au sol si demandé (même hauteur au-dessus du sol qu'avant).
-  private withWorldTransform(object: MapObject, anchor: TransformNode, toGround: boolean): MapObject {
+  // « heightFactor » : agrandissement de la sélection (la hauteur au-dessus du sol grandit avec elle : un toit reste
+  // sur ses murs).
+  private withWorldTransform(object: MapObject, anchor: TransformNode, toGround: boolean, heightFactor = 1): MapObject {
     const scaling = new Vector3();
     const rotation = new Quaternion();
     const position = new Vector3();
     anchor.computeWorldMatrix(true).decompose(scaling, rotation, position);
     const euler = rotation.toEulerAngles();
     let y = position.y;
-    if (toGround && this.stickToGround && this.grids) y = mapHeight(this.grids, position.x, position.z) + (object.y - mapHeight(this.grids, object.x, object.z));
+    if (toGround && this.stickToGround && this.grids)
+      y = mapHeight(this.grids, position.x, position.z) + (object.y - mapHeight(this.grids, object.x, object.z)) * heightFactor;
     const next: MapObject = {
       ...object,
       x: round(position.x),
@@ -1209,6 +1229,22 @@ class MapStage {
 
   editSelected(change: (object: MapObject) => MapObject) {
     this.edit(this.selected().map((o) => change({ ...o })));
+  }
+
+  // Agrandit la sélection autour de son centre (positions, hauteur au-dessus du sol et tailles), comme la poignée.
+  scaleSelection(factor: number) {
+    const grids = this.grids;
+    const objects = this.selected();
+    if (!grids || !objects.length) return;
+    const center = centerOf(objects);
+    this.edit(
+      objects.map((o) => {
+        const x = center.x + (o.x - center.x) * factor;
+        const z = center.z + (o.z - center.z) * factor;
+        const y = mapHeight(grids, x, z) + (o.y - mapHeight(grids, o.x, o.z)) * factor;
+        return { ...o, x: round(x), y: round(y), z: round(z), scale: Math.max(0.01, round(o.scale * factor)) };
+      }),
+    );
   }
 
   // Remet les objets sélectionnés au sol (leur point d'origine sur le relief).
@@ -1688,8 +1724,7 @@ export function MapEditor() {
         setMode("scale");
       } else if (stage.editState().selection.length && ["+", "=", "-"].includes(event.key)) {
         // + (ou =, sa touche sans Maj) et - : sélection agrandie ou réduite de 10 %.
-        const factor = event.key === "-" ? 1 / 1.1 : 1.1;
-        stage.editSelected((o) => ({ ...o, scale: Math.max(0.01, round(o.scale * factor)) }));
+        stage.scaleSelection(event.key === "-" ? 1 / 1.1 : 1.1);
       }
     };
     window.addEventListener("keydown", onKey);
@@ -1955,6 +1990,17 @@ function ScatterPanel({ stage, rules, layers, count }: { stage: MapStage; rules:
     const timer = window.setTimeout(() => stage.setScatter([draft]), 350);
     return () => window.clearTimeout(timer);
   }, [draft, rule, stage]);
+  // Réglage en attente quand le panneau disparaît (changement de mode) : appliqué tout de suite.
+  const pending = useRef<ScatterRule | null>(null);
+  pending.current = draft && rule && JSON.stringify(draft) !== JSON.stringify(rule) ? draft : null;
+  useEffect(
+    () => () => {
+      if (pending.current) stage.setScatter([pending.current]);
+    },
+    [stage],
+  );
+  // Au-delà, le plafond de touffes (MAX_SCATTER) est atteint : la densité ne changerait plus rien.
+  const maxDensity = Math.floor((Math.min(4, MAX_SCATTER / (stage.mapSize * stage.mapSize)) / 0.05)) * 0.05;
   const change = (patch: Partial<ScatterRule>) => setDraft((d) => (d ? { ...d, ...patch } : d));
   const toggle = <T,>(list: T[], value: T) => (list.includes(value) ? list.filter((v) => v !== value) : [...list, value]);
   return (
@@ -1968,7 +2014,7 @@ function ScatterPanel({ stage, rules, layers, count }: { stage: MapStage; rules:
         <>
           <label className="appearance-row">
             Densité
-            <input type="range" min={0.05} max={4} step={0.05} value={draft.density} onChange={(e) => change({ density: Number(e.target.value) })} />
+            <input type="range" min={0.05} max={maxDensity} step={0.05} value={Math.min(draft.density, maxDensity)} onChange={(e) => change({ density: Number(e.target.value) })} />
             <span>{draft.density.toLocaleString("fr-FR")} / m²</span>
           </label>
           <div className="map-fields">
@@ -2114,8 +2160,8 @@ function SelectionPanel({ stage, edit }: { stage: MapStage | null; edit: EditSta
       )}
       {!single && (
         <div className="map-buttons">
-          <button onClick={() => stage.editSelected((o) => ({ ...o, scale: round(o.scale * 0.9) }))}>Taille × 0,9</button>
-          <button onClick={() => stage.editSelected((o) => ({ ...o, scale: round(o.scale * 1.1) }))}>Taille × 1,1</button>
+          <button onClick={() => stage.scaleSelection(0.9)}>Taille × 0,9</button>
+          <button onClick={() => stage.scaleSelection(1.1)}>Taille × 1,1</button>
         </div>
       )}
       <label className="appearance-row">

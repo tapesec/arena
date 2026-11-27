@@ -85,6 +85,15 @@ export class GroundPaintGrid {
     return [...this.mix[0].subarray(cell * 4, cell * 4 + 4), ...this.mix[1].subarray(cell * 4, cell * 4 + 4)];
   }
 
+  // Somme des poids de quelques couches sous le point (x, z) (0 hors de la carte), sans allocation.
+  weightSum(x: number, z: number, layers: number[]): number {
+    const cell = this.cellAt(x, z);
+    if (cell < 0) return 0;
+    let sum = 0;
+    for (const layer of layers) sum += this.mix[layer >> 2]?.[cell * 4 + (layer & 3)] ?? 0;
+    return sum;
+  }
+
   // Case sous le point (x, z) de la carte, ou -1 hors de la carte.
   cellAt(x: number, z: number): number {
     const half = this.size / 2;
