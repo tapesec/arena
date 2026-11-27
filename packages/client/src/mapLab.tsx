@@ -21,12 +21,13 @@ import { UtilityLayerRenderer } from "@babylonjs/core/Rendering/utilityLayerRend
 import { Scene } from "@babylonjs/core/scene";
 import { GLTFLoaderAnimationStartMode } from "@babylonjs/loaders/glTF/glTFFileLoader";
 import { registerBuiltInLoaders } from "@babylonjs/loaders/dynamic";
-import { decodeGrids, mapHeight, type GameMap, type MapCollision, type MapGrids, type MapObject } from "@arena/shared";
+import { decodeGrids, encodeHeights, mapHeight, type GameMap, type MapCollision, type MapGrids, type MapObject } from "@arena/shared";
 import catalogJson from "./mapCatalog.json";
 import { assetUrl } from "./assets";
 import { createLights, createSky, GROUND_TEXTURES } from "./game/environment";
 import { GROUND_PAINT_TEXTURES, GroundPaintMaterial } from "./game/groundPaintMaterial";
 import { GroundPaintGrid, unionRect, type Brush, type PaintPatch, type PaintRect } from "./groundPaint";
+import { HeightGrid, unionHeightRect, type HeightPatch, type HeightRect, type SculptBrush } from "./terrainSculpt";
 import { centerOf, fingerprint, MapDocument, round, type Change, type MapDraft } from "./mapEditing";
 
 // Onglet « Carte » de animation-lab.html : l'arène (packages/shared/src/maps/arene.json) en 3D, avec une
@@ -123,7 +124,11 @@ export interface EditState {
 
 export type GizmoMode = "position" | "rotation";
 // Outil de la souris : les décors (choisir, poser) ou la peinture du sol.
-export type MapTool = "decor" | "paint";
+export type MapTool = "decor" | "paint" | "relief";
+// Geste annulable sur le sol : peinture ou relief.
+type GroundPatch = { kind: "paint"; patch: PaintPatch } | { kind: "relief"; patch: HeightPatch };
+// Pinceau de relief par défaut.
+export const DEFAULT_SCULPT: SculptBrush = { mode: "raise", radius: 4, hardness: 0.3, strength: 0.5 };
 // Pinceau par défaut, et bornes de son rayon (m).
 const DEFAULT_BRUSH: Brush = { layer: 2, radius: 2, hardness: 0.5, strength: 1 };
 export const BRUSH_MIN = 0.25;
@@ -160,6 +165,15 @@ class MapStage {
   // Gomme : peint la couche de fond (la première).
   erasing = false;
   private stroke: { start: [Uint8Array, Uint8Array]; rect: PaintRect | null; last: { x: number; z: number } } | null = null;
+  // Relief : grille des hauteurs (celle de this.grids), pinceau, hauteur fixe pour aplanir (null : celle du point
+  // cliqué), geste en cours (hauteurs au départ, points touchés, hauteur visée, Maj : monter et creuser inversés).
+  private heightGrid: HeightGrid | null = null;
+  sculptBrush: SculptBrush = { ...DEFAULT_SCULPT };
+  flattenHeight: number | null = null;
+  private sculpting: { start: Float32Array; rect: HeightRect | null; target: number; invert: boolean } | null = null;
+  private reliefChanged = false;
+  private reliefRevision = 0;
+  private groundMesh: Mesh | null = null;
   private templates = new Map<string, { node: TransformNode; root: TransformNode }>();
   private holder: TransformNode;
   private anchors = new Map<string, TransformNode>();
@@ -288,8 +302,11 @@ class MapStage {
     this.groundMaterial?.setBrush(0, 0, 0, 0);
   };
 
-  async load(map: GameMap, draft: { objects: MapObject[]; paint?: string } | null) {
-    const grids = decodeGrids(map);
+  async load(map: GameMap, draft: { objects: MapObject[]; paint?: string; heights?: string } | null) {
+    // Relief repris d'un brouillon : il diffère du fichier, le brouillon suivant doit le garder.
+    const grids = decodeGrids(draft?.heights ? { ...map, heights: draft.heights } : map);
+    if (draft?.heights) this.reliefRevision = 1;
+    this.heightGrid = new HeightGrid(map.size, grids.heights);
     this.grids = grids;
     this.map = map;
     this.paint = await GroundPaintGrid.fromMap(map.size, draft?.paint ? { ...map.paint, data: draft.paint } : map.paint);
@@ -304,7 +321,7 @@ class MapStage {
     // Brouillon repris : la carte en cours d'édition, marquée comme non enregistrée (l'historique d'annulation, lui, ne
     // survit pas au rechargement).
     const objects = draft?.objects ?? map.objects;
-    this.doc = new MapDocument(objects, !!draft, (patch, side) => this.applyPatch(patch as PaintPatch, side));
+    this.doc = new MapDocument(objects, !!draft, (patch, side) => this.applyPatch(patch as GroundPatch, side));
     for (const object of objects) this.createAnchor(object);
     this.onEdit();
   }
@@ -314,12 +331,14 @@ class MapStage {
     const ground = CreateGround("map-ground", { width: size, height: size, subdivisions: size }, this.scene);
     const positions = ground.getVerticesData(VertexBuffer.PositionKind)!;
     for (let i = 0; i < positions.length; i += 3) positions[i + 1] = mapHeight(grids, positions[i], positions[i + 2]);
-    ground.setVerticesData(VertexBuffer.PositionKind, positions);
+    // Modifiables : le relief se modèle dans l'éditeur.
+    ground.setVerticesData(VertexBuffer.PositionKind, positions, true);
     const normals: number[] = [];
     VertexData.ComputeNormals(positions, ground.getIndices(), normals);
-    ground.setVerticesData(VertexBuffer.NormalKind, normals);
+    ground.setVerticesData(VertexBuffer.NormalKind, normals, true);
     ground.refreshBoundingInfo();
     ground.isPickable = false;
+    this.groundMesh = ground;
 
     // Peinture du sol : jusqu'à 8 textures mêlées case par case.
     const paint = this.paint!;
@@ -357,26 +376,27 @@ class MapStage {
   setTool(tool: MapTool) {
     this.tool = tool;
     this.endStroke();
-    if (tool === "paint") {
+    if (tool !== "decor") {
       this.stopPlacing();
       this.selectIds([]);
     }
-    // En peinture, le clic gauche peint : la caméra ne tourne qu'au clic droit.
+    // En peinture et en relief, le clic gauche agit sur le sol : la caméra ne tourne qu'au clic droit.
     const mouse = this.camera.inputs.attached.mouse as unknown as { buttons: number[] } | undefined;
-    if (mouse) mouse.buttons = tool === "paint" ? [2] : [0, 1, 2];
+    if (mouse) mouse.buttons = tool === "decor" ? [0, 1, 2] : [2];
     this.showBrush();
   }
 
   private showBrush() {
     const at = this.pointerGround;
-    if (this.tool !== "paint" || !at || !this.grids) {
+    if (this.tool === "decor" || !at || !this.grids) {
       this.groundMaterial?.setBrush(0, 0, 0, 0);
       return;
     }
     // Trait d'environ 2 pixels à l'écran, quelle que soit la distance de la caméra.
     const distance = Vector3.Distance(this.camera.position, new Vector3(at.x, mapHeight(this.grids, at.x, at.z), at.z));
     const pixel = (2 * distance * Math.tan(this.camera.fov / 2)) / Math.max(1, this.engine.getRenderHeight());
-    this.groundMaterial?.setBrush(at.x, at.z, this.brush.radius, Math.max(0.05, 2 * pixel));
+    const radius = this.tool === "relief" ? this.sculptBrush.radius : this.brush.radius;
+    this.groundMaterial?.setBrush(at.x, at.z, radius, Math.max(0.05, 2 * pixel));
   }
 
   private paintBrush(): Brush {
@@ -387,13 +407,21 @@ class MapStage {
     this.endStroke();
     if (!this.paint) return;
     // Le relâchement arrive à la scène même hors du canevas (sinon le trait resterait ouvert).
-    this.engine.getRenderingCanvas()?.setPointerCapture(pointerId);
+    this.capturePointer(pointerId);
     this.strokePointer = pointerId;
     this.stroke = { start: this.paint.copyMix(), rect: null, last: at };
     this.stroke.rect = this.paint.dab(at.x, at.z, this.paintBrush());
     this.markPainted();
   }
   private strokePointer: number | null = null;
+
+  private capturePointer(pointerId: number) {
+    try {
+      this.engine.getRenderingCanvas()?.setPointerCapture(pointerId);
+    } catch {
+      // Pointeur déjà relâché : le geste se fermera au prochain mouvement.
+    }
+  }
 
   private markPainted() {
     this.paintChanged = true;
@@ -428,15 +456,104 @@ class MapStage {
       if (canvas?.hasPointerCapture(this.strokePointer)) canvas.releasePointerCapture(this.strokePointer);
       this.strokePointer = null;
     }
+    this.endSculpt();
     if (!stroke?.rect || !this.paint || !this.doc) return;
     const patch: PaintPatch = { rect: stroke.rect, before: this.paint.snapshot(stroke.rect, stroke.start), after: this.paint.snapshot(stroke.rect) };
-    this.doc.commitPaint(patch);
+    this.doc.commitPaint({ kind: "paint", patch } satisfies GroundPatch);
     this.onEdit();
   }
 
-  private applyPatch(patch: PaintPatch, side: "before" | "after") {
-    this.paint?.restore(patch.rect, patch[side]);
-    this.markPainted();
+  private applyPatch(ground: GroundPatch, side: "before" | "after") {
+    if (ground.kind === "paint") {
+      this.paint?.restore(ground.patch.rect, ground.patch[side]);
+      this.markPainted();
+    } else {
+      this.heightGrid?.restore(ground.patch.rect, ground.patch[side]);
+      this.markRelief();
+    }
+  }
+
+  // --- Relief ---
+
+  private startSculpt(at: { x: number; z: number }, pointerId: number, invert: boolean) {
+    this.endStroke();
+    if (!this.heightGrid || !this.grids) return;
+    this.capturePointer(pointerId);
+    this.strokePointer = pointerId;
+    const target = this.flattenHeight ?? mapHeight(this.grids, at.x, at.z);
+    this.sculpting = { start: this.heightGrid.heights.slice(), rect: null, target, invert };
+    this.lastSculpt = performance.now();
+  }
+  private lastSculpt = 0;
+
+  // À chaque image tant que le clic est maintenu : le relief se modèle sous le pinceau.
+  private sculptStep() {
+    const sculpting = this.sculpting;
+    const at = this.pointerGround;
+    const now = performance.now();
+    const dt = Math.min(0.1, (now - this.lastSculpt) / 1000);
+    this.lastSculpt = now;
+    if (!sculpting || !at || !this.heightGrid || dt <= 0) return;
+    let brush = this.sculptBrush;
+    if (sculpting.invert && (brush.mode === "raise" || brush.mode === "lower")) brush = { ...brush, mode: brush.mode === "raise" ? "lower" : "raise" };
+    sculpting.rect = unionHeightRect(sculpting.rect, this.heightGrid.sculpt(at.x, at.z, brush, dt, sculpting.target));
+    this.markRelief();
+  }
+
+  private endSculpt() {
+    const sculpting = this.sculpting;
+    this.sculpting = null;
+    if (!sculpting?.rect || !this.heightGrid || !this.grids || !this.doc) return;
+    const rect = sculpting.rect;
+    const patch: HeightPatch = { rect, before: this.heightGrid.snapshot(rect, sculpting.start), after: this.heightGrid.snapshot(rect) };
+    // Les décors posés sur la zone suivent le sol (même écart qu'avant).
+    const before: MapGrids = { ...this.grids, heights: sculpting.start };
+    const half = this.grids.half;
+    const moved = this.doc.list().flatMap((object) => {
+      const gx = object.x + half;
+      const gz = object.z + half;
+      if (gx < rect.x0 - 1 || gx > rect.x1 || gz < rect.z0 - 1 || gz > rect.z1) return [];
+      const delta = mapHeight(this.grids!, object.x, object.z) - mapHeight(before, object.x, object.z);
+      return Math.abs(delta) > 1e-4 ? [{ ...object, y: round(object.y + delta) }] : [];
+    });
+    this.sync(this.doc.commitPaint({ kind: "relief", patch } satisfies GroundPatch, this.doc.updates(moved)));
+  }
+
+  private markRelief() {
+    this.reliefChanged = true;
+    this.reliefRevision++;
+  }
+
+  // Le relief a changé : sol et voile du brouillard suivent.
+  private refreshRelief() {
+    const grids = this.grids;
+    const map = this.map;
+    if (!grids || !map) return;
+    for (const mesh of [this.groundMesh, this.fogMesh]) {
+      if (!mesh) continue;
+      const fog = mesh === this.fogMesh;
+      const positions = mesh.getVerticesData(VertexBuffer.PositionKind)!;
+      for (let i = 0; i < positions.length; i += 3) {
+        const h = mapHeight(grids, positions[i], positions[i + 2]);
+        positions[i + 1] = fog ? Math.max(h, map.waterLevel) + 0.08 : h;
+      }
+      mesh.updateVerticesData(VertexBuffer.PositionKind, positions);
+      if (!fog) {
+        const normals: number[] = [];
+        VertexData.ComputeNormals(positions, mesh.getIndices(), normals);
+        mesh.updateVerticesData(VertexBuffer.NormalKind, normals);
+      }
+      mesh.refreshBoundingInfo();
+    }
+  }
+
+  // Le relief diffère-t-il de celui du fichier chargé ?
+  get reliefEdited(): boolean {
+    return this.reliefRevision !== 0;
+  }
+
+  heightsData(): string | null {
+    return this.grids ? encodeHeights(this.grids.heights) : null;
   }
 
   paintLayers(): string[] {
@@ -481,7 +598,7 @@ class MapStage {
     const fog = CreateGround("map-fog", { width: map.size, height: map.size, subdivisions: map.size }, this.scene);
     const positions = fog.getVerticesData(VertexBuffer.PositionKind)!;
     for (let i = 0; i < positions.length; i += 3) positions[i + 1] = Math.max(mapHeight(grids, positions[i], positions[i + 2]), map.waterLevel) + 0.08;
-    fog.setVerticesData(VertexBuffer.PositionKind, positions);
+    fog.setVerticesData(VertexBuffer.PositionKind, positions, true);
     fog.isPickable = false;
     const texture = new DynamicTexture("map-fog-texture", FOG_RESOLUTION, this.scene, false);
     texture.hasAlpha = true;
@@ -775,19 +892,22 @@ class MapStage {
     if (info.type === PointerEventTypes.POINTERMOVE) {
       this.pointerGround = this.groundAtPointer();
       if (this.placing && this.pointerGround) this.moveGhost(this.pointerGround);
-      if (this.tool === "paint") {
-        // Bouton relâché sans que la scène l'ait su : le trait s'arrête.
-        if (this.stroke && !(event.buttons & 1)) this.endStroke();
+      if (this.tool !== "decor") {
+        // Bouton relâché sans que la scène l'ait su : le geste s'arrête.
+        if ((this.stroke || this.sculpting) && !(event.buttons & 1)) this.endStroke();
         if (this.stroke && this.pointerGround) this.continueStroke(this.pointerGround);
         this.showBrush();
       }
       return;
     }
-    if (this.tool === "paint") {
+    if (this.tool !== "decor") {
       if (event.button !== 0) return;
       if (info.type === PointerEventTypes.POINTERDOWN) {
+        // Un geste est déjà en cours (Babylon peut signaler deux fois le même appui) : il continue.
+        if (this.stroke || this.sculpting) return;
         const at = this.groundAtPointer();
-        if (at) this.startStroke(at, event.pointerId);
+        if (at && this.tool === "paint") this.startStroke(at, event.pointerId);
+        else if (at) this.startSculpt(at, event.pointerId, event.shiftKey);
       } else if (info.type === PointerEventTypes.POINTERUP) {
         this.endStroke();
       }
@@ -1012,7 +1132,9 @@ class MapStage {
     const objects = this.doc.list();
     const data = await this.paintData();
     if (data === null) return null;
-    return { ...this.map, paint: { layers: [...this.paint.layers], data }, objects };
+    const heights = this.reliefEdited ? this.heightsData() : this.map.heights;
+    if (heights === null) return null;
+    return { ...this.map, heights, paint: { layers: [...this.paint.layers], data }, objects };
   }
 
   // Point regardé : le sol au centre de l'écran, recalculé seulement quand la caméra bouge.
@@ -1023,6 +1145,14 @@ class MapStage {
       this.lastCamera.position.copyFrom(camera.position);
       this.lastCamera.rotation.copyFrom(camera.rotation);
       this.focus = groundUnderRay(this.grids, camera.position, camera.getDirection(Vector3.Forward())) ?? this.focus;
+    }
+    this.sculptStep();
+    if (this.reliefChanged) {
+      this.reliefChanged = false;
+      this.refreshRelief();
+      // Le point regardé et le cercle du pinceau suivent le nouveau sol.
+      this.lastCamera.position.set(NaN, NaN, NaN);
+      this.showBrush();
     }
     this.drawFog();
     // Poids peints depuis l'image précédente : renvoyés une fois à la carte graphique.
@@ -1122,7 +1252,8 @@ async function saveDraft(base: string, stage: MapStage, notify: (text: string) =
     return;
   }
   const paint = stage.paintEdited ? ((await stage.paintData()) ?? undefined) : undefined;
-  if (!writeDraft({ base, objects: stage.doc.list(), paint })) notify("Brouillon trop gros pour le navigateur : pensez à enregistrer.");
+  const heights = stage.reliefEdited ? (stage.heightsData() ?? undefined) : undefined;
+  if (!writeDraft({ base, objects: stage.doc.list(), paint, heights })) notify("Brouillon trop gros pour le navigateur : pensez à enregistrer.");
 }
 
 function writeDraft(draft: MapDraft | null): boolean {
@@ -1175,6 +1306,8 @@ export function MapEditor() {
   const [tool, setTool] = useState<MapTool>("decor");
   const [brush, setBrush] = useState<Brush>(DEFAULT_BRUSH);
   const [erasing, setErasing] = useState(false);
+  const [sculpt, setSculpt] = useState<SculptBrush>(DEFAULT_SCULPT);
+  const [flattenHeight, setFlattenHeight] = useState<number | null>(null);
   const [gridStep, setGridStep] = useState(0);
   const [angleStep, setAngleStep] = useState(0);
   const [stickToGround, setStickToGround] = useState(true);
@@ -1206,7 +1339,7 @@ export function MapEditor() {
         if (!map) throw new Error("carte introuvable (packages/shared/src/maps/arene.json)");
         if (cancelled) return;
         setMapName(map.name);
-        const base = fingerprint(map.objects, map.paint.data);
+        const base = fingerprint(map.objects, map.paint.data + map.heights);
         baseRef.current = base;
         const draft = readDraft();
         const usable = draft && draft.base === base ? draft : null;
@@ -1255,6 +1388,11 @@ export function MapEditor() {
     stageRef.current.brush = { ...brush };
     stageRef.current.erasing = erasing;
   }, [brush, erasing]);
+  useEffect(() => {
+    if (!stageRef.current) return;
+    stageRef.current.sculptBrush = { ...sculpt };
+    stageRef.current.flattenHeight = flattenHeight;
+  }, [sculpt, flattenHeight]);
 
   const save = async () => {
     const stage = stageRef.current;
@@ -1268,7 +1406,7 @@ export function MapEditor() {
       const response = await fetch(MAP_FILE, { method: "POST", body: JSON.stringify(map) });
       if (!response.ok) throw new Error(await response.text());
       stage.doc?.markSaved(revision);
-      baseRef.current = fingerprint(map.objects, map.paint.data);
+      baseRef.current = fingerprint(map.objects, map.paint.data + map.heights);
       void saveDraft(baseRef.current, stage, setNotice);
       setNotice("Carte enregistrée.");
       stage.onEdit();
@@ -1295,8 +1433,8 @@ export function MapEditor() {
       } else if (command && key === "y") {
         event.preventDefault();
         stage.redo();
-      } else if (command && stage.tool === "paint" && ["c", "v", "d", "g"].includes(key)) {
-        // Mode Sol : pas de copier-coller ni de groupes de décors.
+      } else if (command && stage.tool !== "decor" && ["c", "v", "d", "g"].includes(key)) {
+        // Modes Sol et Relief : pas de copier-coller ni de groupes de décors.
         event.preventDefault();
       } else if (command && key === "c") {
         stage.copy();
@@ -1321,11 +1459,13 @@ export function MapEditor() {
       } else if (event.key === "Escape") {
         if (stage.editState().placing) stage.stopPlacing();
         else stage.select([]);
-      } else if (stage.tool === "paint" && (event.key === "[" || event.key === "]")) {
+      } else if (stage.tool !== "decor" && (event.key === "[" || event.key === "]")) {
         // Taille du pinceau : [ plus petit, ] plus grand.
         const factor = event.key === "]" ? 1.25 : 0.8;
-        setBrush((b) => ({ ...b, radius: Math.min(BRUSH_MAX, Math.max(BRUSH_MIN, round(b.radius * factor))) }));
-      } else if (stage.tool === "paint") {
+        const resize = <T extends { radius: number }>(b: T): T => ({ ...b, radius: Math.min(BRUSH_MAX, Math.max(BRUSH_MIN, round(b.radius * factor))) });
+        if (stage.tool === "paint") setBrush(resize);
+        else setSculpt(resize);
+      } else if (stage.tool !== "decor") {
         return;
       } else if (key === "r") {
         if (stage.editState().placing) stage.turnGhost(event.shiftKey ? -1 : 1);
@@ -1378,6 +1518,9 @@ export function MapEditor() {
           <button className={tool === "paint" ? "lab-tab-active" : ""} onClick={() => setTool("paint")}>
             Sol
           </button>
+          <button className={tool === "relief" ? "lab-tab-active" : ""} onClick={() => setTool("relief")}>
+            Relief
+          </button>
           <button disabled={!edit.canUndo} onClick={() => stage?.undo()} title="Ctrl + Z">
             Annuler
           </button>
@@ -1386,6 +1529,9 @@ export function MapEditor() {
           </button>
         </div>
         {tool === "paint" && <PaintPanel layers={stage?.paintLayers() ?? []} brush={brush} setBrush={setBrush} erasing={erasing} setErasing={setErasing} />}
+        {tool === "relief" && (
+          <ReliefPanel brush={sculpt} setBrush={setSculpt} flattenHeight={flattenHeight} setFlattenHeight={setFlattenHeight} focusHeight={stats?.focus?.height ?? 0} />
+        )}
         {tool === "decor" && (
         <>
         <h4>Édition</h4>
@@ -1471,6 +1617,70 @@ export function MapEditor() {
           </dl>
         )}
       </div>
+    </>
+  );
+}
+
+const SCULPT_MODES: { mode: SculptBrush["mode"]; label: string; title: string }[] = [
+  { mode: "raise", label: "Monter", title: "Élève le sol tant que le clic est maintenu (Maj : creuser)" },
+  { mode: "lower", label: "Creuser", title: "Abaisse le sol tant que le clic est maintenu (Maj : monter)" },
+  { mode: "flatten", label: "Aplanir", title: "Ramène le sol à une hauteur : celle du point cliqué, ou une hauteur fixe" },
+  { mode: "smooth", label: "Adoucir", title: "Lisse les bosses et les marches" },
+];
+
+// Mode « Relief » : outil (monter, creuser, aplanir, adoucir), taille, dureté, force, hauteur pour aplanir.
+function ReliefPanel({
+  brush,
+  setBrush,
+  flattenHeight,
+  setFlattenHeight,
+  focusHeight,
+}: {
+  brush: SculptBrush;
+  setBrush: (update: (brush: SculptBrush) => SculptBrush) => void;
+  flattenHeight: number | null;
+  setFlattenHeight: (height: number | null) => void;
+  focusHeight: number;
+}) {
+  const change = (patch: Partial<SculptBrush>) => setBrush((b) => ({ ...b, ...patch }));
+  return (
+    <>
+      <h4>Relief</h4>
+      <div className="map-buttons">
+        {SCULPT_MODES.map(({ mode, label, title }) => (
+          <button key={mode} className={brush.mode === mode ? "lab-tab-active" : ""} onClick={() => change({ mode })} title={title}>
+            {label}
+          </button>
+        ))}
+      </div>
+      <label className="appearance-row">
+        Taille
+        <input type="range" min={BRUSH_MIN} max={BRUSH_MAX} step={0.25} value={brush.radius} onChange={(e) => change({ radius: Number(e.target.value) })} />
+        <span>{(brush.radius * 2).toLocaleString("fr-FR")} m</span>
+      </label>
+      <label className="appearance-row">
+        Dureté
+        <input type="range" min={0} max={1} step={0.05} value={brush.hardness} onChange={(e) => change({ hardness: Number(e.target.value) })} />
+        <span>{Math.round(brush.hardness * 100)} %</span>
+      </label>
+      <label className="appearance-row">
+        Force
+        <input type="range" min={0.05} max={1} step={0.05} value={brush.strength} onChange={(e) => change({ strength: Number(e.target.value) })} />
+        <span>{Math.round(brush.strength * 100)} %</span>
+      </label>
+      {brush.mode === "flatten" && (
+        <>
+          <label className="appearance-row">
+            <input type="checkbox" checked={flattenHeight !== null} onChange={(e) => setFlattenHeight(e.target.checked ? round(focusHeight) : null)} />
+            Hauteur fixe (sinon : celle du point cliqué)
+          </label>
+          {flattenHeight !== null && <NumberField label="Hauteur (m)" value={flattenHeight} step={0.25} onChange={setFlattenHeight} />}
+        </>
+      )}
+      <p className="lab-note">
+        Clic gauche maintenu : modeler (Maj + clic : creuser au lieu de monter, et l'inverse). Clic droit maintenu : regarder. [ et ] : pinceau plus petit ou plus
+        grand. Les décors posés sur la zone suivent le sol. Un point de relief par mètre : pour des marches ou un mur, posez des décors.
+      </p>
     </>
   );
 }

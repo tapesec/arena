@@ -106,9 +106,12 @@ export class MapDocument {
     return real;
   }
 
-  // Coup de pinceau sur le sol, déjà appliqué : gardé pour l'annulation.
-  commitPaint(paint: unknown) {
-    this.undoStack.push({ serial: this.nextSerial++, changes: [], paint });
+  // Coup de pinceau (peinture du sol ou relief), déjà appliqué : gardé pour l'annulation, avec les objets qu'il a
+  // déplacés (décors qui suivent le relief), appliqués ici. Renvoie ces modifications d'objets.
+  commitPaint(paint: unknown, changes: Change[] = []): Change[] {
+    const real = changes.filter((c) => JSON.stringify(c.before) !== JSON.stringify(c.after));
+    this.apply(real, "after");
+    this.undoStack.push({ serial: this.nextSerial++, changes: real, paint });
     this.redoStack = [];
     // Les coups de pinceau pèsent lourd (copies des cases) : seuls les derniers restent annulables.
     let painted = this.undoStack.filter((entry) => entry.paint).length;
@@ -117,6 +120,7 @@ export class MapDocument {
       this.undoStack.splice(0, oldest + 1);
       painted = this.undoStack.filter((entry) => entry.paint).length;
     }
+    return real;
   }
 
   // Annule le dernier lot : renvoie les modifications inverses appliquées (pour mettre la scène à jour).
@@ -215,6 +219,8 @@ export interface MapDraft {
   objects: MapObject[];
   // Peinture du sol (GroundPaint.data), si elle a changé.
   paint?: string;
+  // Relief (GameMap.heights), s'il a changé.
+  heights?: string;
 }
 
 // Empreinte courte de la carte enregistrée (objets et peinture du sol ; FNV-1a sur leur JSON).
