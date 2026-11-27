@@ -254,11 +254,16 @@ class MapStage {
     window.addEventListener("keydown", this.onKey);
     window.addEventListener("keyup", this.onKey);
     window.addEventListener("resize", this.resize);
+    // Relâchement du bouton où qu'il ait lieu : le geste sur le sol s'arrête (le relief, sinon, continuerait de monter).
+    window.addEventListener("pointerup", this.onWindowPointerUp);
     this.scene.onBeforeRenderObservable.add(() => this.tick());
     this.engine.runRenderLoop(() => this.scene.render());
   }
 
   private resize = () => this.engine.resize();
+  private onWindowPointerUp = (event: PointerEvent) => {
+    if (event.button === 0 && (this.stroke || this.sculpting)) this.endStroke();
+  };
   private onBlur = () => {
     this.setCameraKeys(true);
     this.endStroke();
@@ -356,20 +361,16 @@ class MapStage {
       [(size + MARGIN) / 2, 0, MARGIN, size],
       [-(size + MARGIN) / 2, 0, MARGIN, size],
     ];
-    const half = size / 2;
-    let edge = 0;
-    for (let i = 0; i <= size; i++) {
-      const t = -half + i;
-      edge += mapHeight(grids, t, -half) + mapHeight(grids, t, half) + mapHeight(grids, -half, t) + mapHeight(grids, half, t);
-    }
-    edge /= 4 * (size + 1);
+    const edge = edgeHeight(grids, size);
     for (const [x, z, width, height] of bands) {
       const band = CreateGround("map-outside", { width, height, subdivisions: 1 }, this.scene);
       band.position.set(x, edge, z);
       band.material = outsideMaterial;
       band.isPickable = false;
+      this.outsideBands.push(band);
     }
   }
+  private outsideBands: Mesh[] = [];
 
   // --- Peinture du sol ---
 
@@ -545,6 +546,8 @@ class MapStage {
       }
       mesh.refreshBoundingInfo();
     }
+    const edge = edgeHeight(grids, map.size);
+    for (const band of this.outsideBands) band.position.y = edge;
   }
 
   // Le relief diffère-t-il de celui du fichier chargé ?
@@ -1182,12 +1185,24 @@ class MapStage {
     window.removeEventListener("keyup", this.onKey);
     window.removeEventListener("resize", this.resize);
     window.removeEventListener("blur", this.onBlur);
+    window.removeEventListener("pointerup", this.onWindowPointerUp);
     this.groundMaterial?.dispose();
     // GizmoManager libère aussi les couches qu'on lui a données.
     this.gizmos.dispose();
     this.instrumentation.dispose();
     this.engine.dispose();
   }
+}
+
+// Hauteur moyenne du bord de la carte (l'herbe plate autour s'y pose).
+function edgeHeight(grids: MapGrids, size: number): number {
+  const half = size / 2;
+  let edge = 0;
+  for (let i = 0; i <= size; i++) {
+    const t = -half + i;
+    edge += mapHeight(grids, t, -half) + mapHeight(grids, t, half) + mapHeight(grids, -half, t) + mapHeight(grids, half, t);
+  }
+  return edge / (4 * (size + 1));
 }
 
 function placeAnchor(anchor: TransformNode, object: MapObject) {
@@ -1672,7 +1687,7 @@ function ReliefPanel({
         <>
           <label className="appearance-row">
             <input type="checkbox" checked={flattenHeight !== null} onChange={(e) => setFlattenHeight(e.target.checked ? round(focusHeight) : null)} />
-            Hauteur fixe (sinon : celle du point cliqué)
+            Hauteur fixe (prise au centre de l'écran ; sinon : celle du point cliqué)
           </label>
           {flattenHeight !== null && <NumberField label="Hauteur (m)" value={flattenHeight} step={0.25} onChange={setFlattenHeight} />}
         </>
