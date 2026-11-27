@@ -24,6 +24,7 @@ importées par `scripts/import-assets.sh`.
 
 ## Sans obligation de crédit
 
+- **Décors KayKit Medieval Hexagon Pack** (éditeur de carte) — Kay Lousberg ([kaylousberg.com](https://www.kaylousberg.com)), CC0.
 - **Personnages des deux camps** (les 10 modèles des classes) — générés avec [Tripo AI](https://www.tripo3d.ai) (images de
   concept et modèles 3D), abonnement payant : usage commercial autorisé, propriété de l'auteur du jeu, y compris après la
   fin de l'abonnement. La mention « AI-generated with Tripo AI » est gardée dans les métadonnées des fichiers, comme

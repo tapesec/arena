@@ -3,8 +3,9 @@
 // nom, textures partagées) dans packages/client/public/dev-models/decor/ (non versionné), plus leur catalogue dans
 // packages/client/src/mapCatalog.json (versionné : des noms, des catégories et des dimensions, pas de contenu sous
 // licence).
-// Usage : node scripts/prepare-map-lab.mjs   (après import-assets.sh)
-import { mkdir, readdir, writeFile } from "node:fs/promises";
+// Usage : node scripts/prepare-map-lab.mjs [--only pack1,pack2]   (après import-assets.sh, import-decor-assets.sh et
+// import-decor-kits.sh). --only : ne refait que ces bibliothèques, les autres restent au catalogue telles quelles.
+import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { NodeIO, getBounds } from "@gltf-transform/core";
@@ -22,7 +23,10 @@ const TEXTURE_SIZE = 1024;
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ sharp });
 
 // Bibliothèques : dossier source (assets-source/) et fichier produit (dans dev-models/decor/). Quaternius : des .gltf à
-// plat ; Hearthfold (scripts/import-decor-assets.sh) : des .glb rangés par catégorie, préfixés « HF_Xxx_ ».
+// plat ; Hearthfold (scripts/import-decor-assets.sh) : des .glb rangés par catégorie, préfixés « HF_Xxx_ ». KayKit et
+// LowPoly (scripts/import-decor-kits.sh) : « ext » (extension des fichiers), « scale » (échelle appliquée : KayKit est à
+// la taille de ses tuiles hexagonales, une maison y fait moins d'un mètre), « opaque » (opacité des matériaux remise à 1 :
+// les FBX convertis l'ont à 0), « kaykit » (catégories d'après le dossier).
 const LIBRARIES = [
   { pack: "village", dir: "village" },
   { pack: "nature", dir: "nature" },
@@ -32,6 +36,8 @@ const LIBRARIES = [
     dir: `hearthfold-decor/${name}`,
     hearthfold: true,
   })),
+  { pack: "kk-hex", dir: "kaykit-hex", ext: ".gltf", scale: 4, kaykit: true },
+  { pack: "lp-env", dir: "lowpoly-env", ext: ".glb", opaque: true },
 ];
 
 // Catégories des dossiers Hearthfold (menu de l'éditeur). Les plantes se rangent d'après leur nom (CATEGORIES).
@@ -122,6 +128,17 @@ function categoryOf(name) {
   return CATEGORIES.find(([, pattern]) => pattern.test(name))[0];
 }
 
+// Catégorie d'une pièce KayKit (noms en minuscules), d'après son dossier et son nom.
+function kaykitCategory(folder, name) {
+  const colors = { blue: "bleus", green: "verts", neutral: "neutres", red: "rouges", yellow: "jaunes" };
+  if (folder.startsWith("buildings/")) return `bâtiments ${colors[folder.slice("buildings/".length)] ?? folder.slice(10)}`;
+  if (folder === "decoration/props") return "accessoires";
+  if (/tree/i.test(name)) return "arbres";
+  if (/rock|stone|mountain|hill/i.test(name)) return "rochers et collines";
+  if (/bush|plant|grass|flower|mushroom/i.test(name)) return "buissons et herbes";
+  return "nature";
+}
+
 const round = (v) => Math.round(v * 1000) / 1000;
 
 // Regroupe le contenu d'une scène sous un nœud portant le nom de la pièce (comme build-assets.mjs).
@@ -135,9 +152,9 @@ function wrapScene(doc, scene, name) {
   return node;
 }
 
-async function buildLibrary({ pack, dir, hearthfold }) {
+async function buildLibrary({ pack, dir, hearthfold, ext, scale = 1, opaque, kaykit }) {
   const files = (await readdir(path.join(SOURCE, dir), { recursive: true }))
-    .filter((f) => f.endsWith(hearthfold ? ".glb" : ".gltf"))
+    .filter((f) => f.endsWith(ext ?? (hearthfold ? ".glb" : ".gltf")))
     .sort();
   let doc = null;
   const items = [];
@@ -153,11 +170,28 @@ async function buildLibrary({ pack, dir, hearthfold }) {
     }
     // Dimensions de la pièce (boîte englobante, avant fusion), dans le repère où Babylon l'affiche : son chargeur glTF
     // retourne l'axe x (rotation de 180° autour de y puis z inversé).
+    if (opaque) {
+      for (const material of part.getRoot().listMaterials()) {
+        const [r, g, b] = material.getBaseColorFactor();
+        material.setBaseColorFactor([r, g, b, 1]).setAlphaMode("OPAQUE");
+      }
+    }
     const gltf = getBounds(part.getRoot().listScenes()[0]);
-    const bounds = { min: [-gltf.max[0], gltf.min[1], gltf.min[2]], max: [-gltf.min[0], gltf.max[1], gltf.max[2]] };
+    const bounds = {
+      min: [-gltf.max[0] * scale, gltf.min[1] * scale, gltf.min[2] * scale],
+      max: [-gltf.min[0] * scale, gltf.max[1] * scale, gltf.max[2] * scale],
+    };
     const size = bounds.max.map((v, i) => round(v - bounds.min[i]));
     const folder = path.dirname(file);
-    let category = hearthfold && HEARTHFOLD_CATEGORIES[folder] ? HEARTHFOLD_CATEGORIES[folder] : categoryOf(name);
+    let category = kaykit
+      ? kaykitCategory(folder, name)
+      : hearthfold && HEARTHFOLD_CATEGORIES[folder]
+        ? HEARTHFOLD_CATEGORIES[folder]
+        : categoryOf(name);
+    // LowPoly Environment : bûches, montagnes et plaques de terrain, que les catégories par nom rangeraient en accessoires.
+    if (opaque && /^Log_/.test(name)) category = "sol et bois mort";
+    if (opaque && /^(Mounting|Terrain|Environment)_/.test(name)) category = "collines et terrains";
+    if (opaque && /^Stone_/.test(name)) category = "rochers";
     // Plantes Hearthfold : herbes et fleurs d'après le nom, buissons pour le reste (haies, roseaux, lierre…).
     if (hearthfold && folder === "Plants" && category === "accessoires") category = "buissons";
     // Clôtures et portails Hearthfold (rangés avec les accessoires) : dans « clôtures », comme ceux de Quaternius.
@@ -173,14 +207,14 @@ async function buildLibrary({ pack, dir, hearthfold }) {
     });
     if (!doc) {
       doc = part;
-      wrapScene(doc, doc.getRoot().listScenes()[0], name);
+      wrapScene(doc, doc.getRoot().listScenes()[0], name).setScale([scale, scale, scale]);
       continue;
     }
     const scene = doc.getRoot().listScenes()[0];
     const partScene = part.getRoot().listScenes()[0];
     const map = mergeDocuments(doc, part);
     const merged = map.get(partScene);
-    wrapScene(doc, merged, name);
+    wrapScene(doc, merged, name).setScale([scale, scale, scale]);
     for (const child of merged.listChildren()) scene.addChild(child);
     merged.dispose();
   }
@@ -197,8 +231,20 @@ async function buildLibrary({ pack, dir, hearthfold }) {
 }
 
 await mkdir(OUT, { recursive: true });
+const onlyFlag = process.argv.indexOf("--only");
+const only = onlyFlag >= 0 ? new Set((process.argv[onlyFlag + 1] ?? "").split(",").filter(Boolean)) : null;
+if (only) for (const pack of only) if (!LIBRARIES.some((l) => l.pack === pack)) throw new Error(`bibliothèque inconnue : ${pack}`);
+// Bibliothèques non refaites (--only) : reprises du catalogue actuel.
+const previous = only ? JSON.parse(await readFile(CATALOG, "utf8")) : { libraries: [], items: [] };
 const libraries = [];
-for (const library of LIBRARIES) libraries.push(await buildLibrary(library));
+for (const library of LIBRARIES) {
+  if (!only || only.has(library.pack)) {
+    libraries.push(await buildLibrary(library));
+    continue;
+  }
+  const kept = previous.libraries.find((l) => l.pack === library.pack);
+  if (kept) libraries.push({ ...kept, items: previous.items.filter((item) => item.pack === library.pack) });
+}
 const catalog = {
   libraries: libraries.map(({ pack, file }) => ({ pack, file })),
   items: libraries.flatMap((library) => library.items),

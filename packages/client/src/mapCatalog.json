@@ -43,6 +43,14 @@
   {
    "pack": "hf-dungeon",
    "file": "hf-dungeon.glb"
+  },
+  {
+   "pack": "kk-hex",
+   "file": "kk-hex.glb"
+  },
+  {
+   "pack": "lp-env",
+   "file": "lp-env.glb"
   }
  ],
  "items": [
@@ -17400,6 +17408,3270 @@
     0.865,
     1.716,
     1.049
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/building_archeryrange_blue",
+   "pack": "kk-hex",
+   "name": "building_archeryrange_blue",
+   "category": "bâtiments bleus",
+   "min": [
+    -3.483,
+    0,
+    -3.494
+   ],
+   "max": [
+    3.2,
+    7.167,
+    2.709
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/building_barracks_blue",
+   "pack": "kk-hex",
+   "name": "building_barracks_blue",
+   "category": "bâtiments bleus",
+   "min": [
+    -2.88,
+    0,
+    -2.88
+   ],
+   "max": [
+    2.88,
+    6.56,
+    3.384
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/building_blacksmith_blue",
+   "pack": "kk-hex",
+   "name": "building_blacksmith_blue",
+   "category": "bâtiments bleus",
+   "min": [
+    -2.63,
+    -0.02,
+    -2.24
+   ],
+   "max": [
+    2.52,
+    3.92,
+    2.741
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/building_castle_blue",
+   "pack": "kk-hex",
+   "name": "building_castle_blue",
+   "category": "bâtiments bleus",
+   "min": [
+    -3.951,
+    0,
+    -4.513
+   ],
+   "max": [
+    3.951,
+    15.917,
+    4.513
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/building_church_blue",
+   "pack": "kk-hex",
+   "name": "building_church_blue",
+   "category": "bâtiments bleus",
+   "min": [
+    -2.058,
+    0,
+    -2.24
+   ],
+   "max": [
+    2.058,
+    6.58,
+    2.38
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/building_home_A_blue",
+   "pack": "kk-hex",
+   "name": "building_home_A_blue",
+   "category": "bâtiments bleus",
+   "min": [
+    -1.584,
+    0,
+    -1.875
+   ],
+   "max": [
+    1.584,
+    3.72,
+    1.54
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/building_home_B_blue",
+   "pack": "kk-hex",
+   "name": "building_home_B_blue",
+   "category": "bâtiments bleus",
+   "min": [
+    -1.745,
+    0,
+    -2.155
+   ],
+   "max": [
+    1.755,
+    5.12,
+    2.24
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/building_lumbermill_blue",
+   "pack": "kk-hex",
+   "name": "building_lumbermill_blue",
+   "category": "bâtiments bleus",
+   "min": [
+    -2.723,
+    -0.014,
+    -1.837
+   ],
+   "max": [
+    2.745,
+    6.817,
+    2.92
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/building_market_blue",
+   "pack": "kk-hex",
+   "name": "building_market_blue",
+   "category": "bâtiments bleus",
+   "min": [
+    -3.592,
+    -0.023,
+    -2.86
+   ],
+   "max": [
+    3.606,
+    3.904,
+    2.402
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/building_mine_blue",
+   "pack": "kk-hex",
+   "name": "building_mine_blue",
+   "category": "bâtiments bleus",
+   "min": [
+    -3.155,
+    0,
+    -4.079
+   ],
+   "max": [
+    3.267,
+    4.546,
+    3.601
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/building_tavern_blue",
+   "pack": "kk-hex",
+   "name": "building_tavern_blue",
+   "category": "bâtiments bleus",
+   "min": [
+    -2.307,
+    0,
+    -2.809
+   ],
+   "max": [
+    2.38,
+    5.587,
+    2.52
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/building_tower_A_blue",
+   "pack": "kk-hex",
+   "name": "building_tower_A_blue",
+   "category": "bâtiments bleus",
+   "min": [
+    -1.987,
+    0,
+    -2.294
+   ],
+   "max": [
+    1.987,
+    8.767,
+    2.32
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/building_tower_B_blue",
+   "pack": "kk-hex",
+   "name": "building_tower_B_blue",
+   "category": "bâtiments bleus",
+   "min": [
+    -2.395,
+    0,
+    -2.765
+   ],
+   "max": [
+    2.395,
+    9.941,
+    2.765
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/building_tower_base_blue",
+   "pack": "kk-hex",
+   "name": "building_tower_base_blue",
+   "category": "bâtiments bleus",
+   "min": [
+    -1.86,
+    0,
+    -2.125
+   ],
+   "max": [
+    1.86,
+    6,
+    2.32
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/building_tower_catapult_blue",
+   "pack": "kk-hex",
+   "name": "building_tower_catapult_blue",
+   "category": "bâtiments bleus",
+   "min": [
+    -1.86,
+    0,
+    -2.893
+   ],
+   "max": [
+    1.86,
+    7.856,
+    2.32
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/building_watermill_blue",
+   "pack": "kk-hex",
+   "name": "building_watermill_blue",
+   "category": "bâtiments bleus",
+   "min": [
+    -2.1,
+    -1.4,
+    -1.48
+   ],
+   "max": [
+    2.1,
+    4.872,
+    3.464
+   ],
+   "collision": "none"
+  },
+  {
+   "id": "kk-hex/building_well_blue",
+   "pack": "kk-hex",
+   "name": "building_well_blue",
+   "category": "bâtiments bleus",
+   "min": [
+    -1.347,
+    0,
+    -1.501
+   ],
+   "max": [
+    1.26,
+    3.304,
+    1.501
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/building_windmill_blue",
+   "pack": "kk-hex",
+   "name": "building_windmill_blue",
+   "category": "bâtiments bleus",
+   "min": [
+    -2.271,
+    0,
+    -1.516
+   ],
+   "max": [
+    2.232,
+    5.831,
+    1.75
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/building_archeryrange_green",
+   "pack": "kk-hex",
+   "name": "building_archeryrange_green",
+   "category": "bâtiments verts",
+   "min": [
+    -3.483,
+    0,
+    -3.494
+   ],
+   "max": [
+    3.2,
+    7.167,
+    2.709
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/building_barracks_green",
+   "pack": "kk-hex",
+   "name": "building_barracks_green",
+   "category": "bâtiments verts",
+   "min": [
+    -2.88,
+    0,
+    -2.88
+   ],
+   "max": [
+    2.88,
+    6.56,
+    3.384
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/building_blacksmith_green",
+   "pack": "kk-hex",
+   "name": "building_blacksmith_green",
+   "category": "bâtiments verts",
+   "min": [
+    -2.63,
+    -0.02,
+    -2.24
+   ],
+   "max": [
+    2.52,
+    3.92,
+    2.741
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/building_castle_green",
+   "pack": "kk-hex",
+   "name": "building_castle_green",
+   "category": "bâtiments verts",
+   "min": [
+    -3.951,
+    0,
+    -4.513
+   ],
+   "max": [
+    3.951,
+    15.917,
+    4.513
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/building_church_green",
+   "pack": "kk-hex",
+   "name": "building_church_green",
+   "category": "bâtiments verts",
+   "min": [
+    -2.058,
+    0,
+    -2.24
+   ],
+   "max": [
+    2.058,
+    6.58,
+    2.38
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/building_home_A_green",
+   "pack": "kk-hex",
+   "name": "building_home_A_green",
+   "category": "bâtiments verts",
+   "min": [
+    -1.584,
+    0,
+    -1.875
+   ],
+   "max": [
+    1.584,
+    3.72,
+    1.54
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/building_home_B_green",
+   "pack": "kk-hex",
+   "name": "building_home_B_green",
+   "category": "bâtiments verts",
+   "min": [
+    -1.745,
+    0,
+    -2.155
+   ],
+   "max": [
+    1.755,
+    5.12,
+    2.24
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/building_lumbermill_green",
+   "pack": "kk-hex",
+   "name": "building_lumbermill_green",
+   "category": "bâtiments verts",
+   "min": [
+    -2.723,
+    -0.014,
+    -1.837
+   ],
+   "max": [
+    2.745,
+    6.817,
+    2.92
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/building_market_green",
+   "pack": "kk-hex",
+   "name": "building_market_green",
+   "category": "bâtiments verts",
+   "min": [
+    -3.592,
+    -0.023,
+    -2.86
+   ],
+   "max": [
+    3.606,
+    3.904,
+    2.402
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/building_mine_green",
+   "pack": "kk-hex",
+   "name": "building_mine_green",
+   "category": "bâtiments verts",
+   "min": [
+    -3.155,
+    0,
+    -4.079
+   ],
+   "max": [
+    3.267,
+    4.546,
+    3.601
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/building_tavern_green",
+   "pack": "kk-hex",
+   "name": "building_tavern_green",
+   "category": "bâtiments verts",
+   "min": [
+    -2.307,
+    0,
+    -2.809
+   ],
+   "max": [
+    2.38,
+    5.587,
+    2.52
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/building_tower_A_green",
+   "pack": "kk-hex",
+   "name": "building_tower_A_green",
+   "category": "bâtiments verts",
+   "min": [
+    -1.987,
+    0,
+    -2.294
+   ],
+   "max": [
+    1.987,
+    8.767,
+    2.32
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/building_tower_B_green",
+   "pack": "kk-hex",
+   "name": "building_tower_B_green",
+   "category": "bâtiments verts",
+   "min": [
+    -2.395,
+    0,
+    -2.765
+   ],
+   "max": [
+    2.395,
+    9.941,
+    2.765
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/building_tower_base_green",
+   "pack": "kk-hex",
+   "name": "building_tower_base_green",
+   "category": "bâtiments verts",
+   "min": [
+    -1.86,
+    0,
+    -2.125
+   ],
+   "max": [
+    1.86,
+    6,
+    2.32
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/building_tower_catapult_green",
+   "pack": "kk-hex",
+   "name": "building_tower_catapult_green",
+   "category": "bâtiments verts",
+   "min": [
+    -1.86,
+    0,
+    -2.893
+   ],
+   "max": [
+    1.86,
+    7.856,
+    2.32
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/building_watermill_green",
+   "pack": "kk-hex",
+   "name": "building_watermill_green",
+   "category": "bâtiments verts",
+   "min": [
+    -2.1,
+    -1.4,
+    -1.48
+   ],
+   "max": [
+    2.1,
+    4.872,
+    3.464
+   ],
+   "collision": "none"
+  },
+  {
+   "id": "kk-hex/building_well_green",
+   "pack": "kk-hex",
+   "name": "building_well_green",
+   "category": "bâtiments verts",
+   "min": [
+    -1.347,
+    0,
+    -1.501
+   ],
+   "max": [
+    1.26,
+    3.304,
+    1.501
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/building_windmill_green",
+   "pack": "kk-hex",
+   "name": "building_windmill_green",
+   "category": "bâtiments verts",
+   "min": [
+    -2.271,
+    0,
+    -1.516
+   ],
+   "max": [
+    2.232,
+    5.831,
+    1.75
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/building_bridge_A",
+   "pack": "kk-hex",
+   "name": "building_bridge_A",
+   "category": "bâtiments neutres",
+   "min": [
+    -2.667,
+    -4,
+    -3.849
+   ],
+   "max": [
+    2.667,
+    1,
+    3.849
+   ],
+   "collision": "none"
+  },
+  {
+   "id": "kk-hex/building_bridge_B",
+   "pack": "kk-hex",
+   "name": "building_bridge_B",
+   "category": "bâtiments neutres",
+   "min": [
+    -2.667,
+    -4,
+    -3.849
+   ],
+   "max": [
+    2.667,
+    1,
+    3.849
+   ],
+   "collision": "none"
+  },
+  {
+   "id": "kk-hex/building_destroyed",
+   "pack": "kk-hex",
+   "name": "building_destroyed",
+   "category": "bâtiments neutres",
+   "min": [
+    -3.282,
+    -0.056,
+    -2.854
+   ],
+   "max": [
+    2.875,
+    3.92,
+    2.37
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/building_dirt",
+   "pack": "kk-hex",
+   "name": "building_dirt",
+   "category": "bâtiments neutres",
+   "min": [
+    -3.59,
+    -0.08,
+    -4.014
+   ],
+   "max": [
+    3.59,
+    0.266,
+    4.014
+   ],
+   "collision": "move"
+  },
+  {
+   "id": "kk-hex/building_grain",
+   "pack": "kk-hex",
+   "name": "building_grain",
+   "category": "bâtiments neutres",
+   "min": [
+    -3.747,
+    0,
+    -4.187
+   ],
+   "max": [
+    3.748,
+    1.575,
+    4.187
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/building_scaffolding",
+   "pack": "kk-hex",
+   "name": "building_scaffolding",
+   "category": "bâtiments neutres",
+   "min": [
+    -3.888,
+    -0.011,
+    -4.347
+   ],
+   "max": [
+    3.714,
+    5.184,
+    4.09
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/building_stage_A",
+   "pack": "kk-hex",
+   "name": "building_stage_A",
+   "category": "bâtiments neutres",
+   "min": [
+    -2.264,
+    -0.024,
+    -1.369
+   ],
+   "max": [
+    1.923,
+    1.12,
+    2.131
+   ],
+   "collision": "move"
+  },
+  {
+   "id": "kk-hex/building_stage_B",
+   "pack": "kk-hex",
+   "name": "building_stage_B",
+   "category": "bâtiments neutres",
+   "min": [
+    -2.097,
+    -0.024,
+    -2.3
+   ],
+   "max": [
+    1.985,
+    2.52,
+    2.222
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/building_stage_C",
+   "pack": "kk-hex",
+   "name": "building_stage_C",
+   "category": "bâtiments neutres",
+   "min": [
+    -2.64,
+    -0.024,
+    -2.295
+   ],
+   "max": [
+    2,
+    3.92,
+    2.214
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/fence_stone_straight",
+   "pack": "kk-hex",
+   "name": "fence_stone_straight",
+   "category": "bâtiments neutres",
+   "min": [
+    3.6,
+    -0.2,
+    -2.309
+   ],
+   "max": [
+    4.4,
+    0.876,
+    2.309
+   ],
+   "collision": "move"
+  },
+  {
+   "id": "kk-hex/fence_stone_straight_gate",
+   "pack": "kk-hex",
+   "name": "fence_stone_straight_gate",
+   "category": "bâtiments neutres",
+   "min": [
+    3.6,
+    -0.2,
+    -2.309
+   ],
+   "max": [
+    4.4,
+    0.985,
+    2.309
+   ],
+   "collision": "move"
+  },
+  {
+   "id": "kk-hex/fence_wood_straight",
+   "pack": "kk-hex",
+   "name": "fence_wood_straight",
+   "category": "bâtiments neutres",
+   "min": [
+    3.8,
+    -0.2,
+    -2.309
+   ],
+   "max": [
+    4.2,
+    2,
+    2.309
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/fence_wood_straight_gate",
+   "pack": "kk-hex",
+   "name": "fence_wood_straight_gate",
+   "category": "bâtiments neutres",
+   "min": [
+    3.72,
+    -0.2,
+    -2.309
+   ],
+   "max": [
+    4.28,
+    2.4,
+    2.309
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/projectile_catapult",
+   "pack": "kk-hex",
+   "name": "projectile_catapult",
+   "category": "bâtiments neutres",
+   "min": [
+    -0.481,
+    -0.565,
+    -0.506
+   ],
+   "max": [
+    0.481,
+    0.565,
+    0.506
+   ],
+   "collision": "none"
+  },
+  {
+   "id": "kk-hex/wall_corner_A_gate",
+   "pack": "kk-hex",
+   "name": "wall_corner_A_gate",
+   "category": "bâtiments neutres",
+   "min": [
+    -3.039,
+    -0.2,
+    -4.264
+   ],
+   "max": [
+    4,
+    5.46,
+    1.866
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/wall_corner_A_inside",
+   "pack": "kk-hex",
+   "name": "wall_corner_A_inside",
+   "category": "bâtiments neutres",
+   "min": [
+    -3.386,
+    0,
+    -4.064
+   ],
+   "max": [
+    4,
+    4.4,
+    1.6
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/wall_corner_A_outside",
+   "pack": "kk-hex",
+   "name": "wall_corner_A_outside",
+   "category": "bâtiments neutres",
+   "min": [
+    -3.039,
+    0,
+    -4.264
+   ],
+   "max": [
+    4,
+    4.4,
+    1.463
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/wall_corner_B_inside",
+   "pack": "kk-hex",
+   "name": "wall_corner_B_inside",
+   "category": "bâtiments neutres",
+   "min": [
+    0.15,
+    0,
+    -4.264
+   ],
+   "max": [
+    4,
+    4.4,
+    1.6
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/wall_corner_B_outside",
+   "pack": "kk-hex",
+   "name": "wall_corner_B_outside",
+   "category": "bâtiments neutres",
+   "min": [
+    0.144,
+    0,
+    -4.064
+   ],
+   "max": [
+    4,
+    4.4,
+    1.335
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/wall_straight",
+   "pack": "kk-hex",
+   "name": "wall_straight",
+   "category": "bâtiments neutres",
+   "min": [
+    -4,
+    0,
+    -1.6
+   ],
+   "max": [
+    4,
+    4.4,
+    1.6
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/wall_straight_gate",
+   "pack": "kk-hex",
+   "name": "wall_straight_gate",
+   "category": "bâtiments neutres",
+   "min": [
+    -4,
+    -0.2,
+    -1.6
+   ],
+   "max": [
+    4,
+    5.456,
+    1.982
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/building_archeryrange_red",
+   "pack": "kk-hex",
+   "name": "building_archeryrange_red",
+   "category": "bâtiments rouges",
+   "min": [
+    -3.483,
+    0,
+    -3.494
+   ],
+   "max": [
+    3.2,
+    7.167,
+    2.709
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/building_barracks_red",
+   "pack": "kk-hex",
+   "name": "building_barracks_red",
+   "category": "bâtiments rouges",
+   "min": [
+    -2.88,
+    0,
+    -2.88
+   ],
+   "max": [
+    2.88,
+    6.56,
+    3.384
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/building_blacksmith_red",
+   "pack": "kk-hex",
+   "name": "building_blacksmith_red",
+   "category": "bâtiments rouges",
+   "min": [
+    -2.63,
+    -0.02,
+    -2.24
+   ],
+   "max": [
+    2.52,
+    3.92,
+    2.741
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/building_castle_red",
+   "pack": "kk-hex",
+   "name": "building_castle_red",
+   "category": "bâtiments rouges",
+   "min": [
+    -3.951,
+    0,
+    -4.513
+   ],
+   "max": [
+    3.951,
+    15.917,
+    4.513
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/building_church_red",
+   "pack": "kk-hex",
+   "name": "building_church_red",
+   "category": "bâtiments rouges",
+   "min": [
+    -2.058,
+    0,
+    -2.24
+   ],
+   "max": [
+    2.058,
+    6.58,
+    2.38
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/building_home_A_red",
+   "pack": "kk-hex",
+   "name": "building_home_A_red",
+   "category": "bâtiments rouges",
+   "min": [
+    -1.584,
+    0,
+    -1.875
+   ],
+   "max": [
+    1.584,
+    3.72,
+    1.54
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/building_home_B_red",
+   "pack": "kk-hex",
+   "name": "building_home_B_red",
+   "category": "bâtiments rouges",
+   "min": [
+    -1.745,
+    0,
+    -2.155
+   ],
+   "max": [
+    1.755,
+    5.12,
+    2.24
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/building_lumbermill_red",
+   "pack": "kk-hex",
+   "name": "building_lumbermill_red",
+   "category": "bâtiments rouges",
+   "min": [
+    -2.723,
+    -0.014,
+    -1.837
+   ],
+   "max": [
+    2.745,
+    6.817,
+    2.92
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/building_market_red",
+   "pack": "kk-hex",
+   "name": "building_market_red",
+   "category": "bâtiments rouges",
+   "min": [
+    -3.592,
+    -0.023,
+    -2.86
+   ],
+   "max": [
+    3.606,
+    3.904,
+    2.402
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/building_mine_red",
+   "pack": "kk-hex",
+   "name": "building_mine_red",
+   "category": "bâtiments rouges",
+   "min": [
+    -3.155,
+    0,
+    -4.079
+   ],
+   "max": [
+    3.267,
+    4.546,
+    3.601
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/building_tavern_red",
+   "pack": "kk-hex",
+   "name": "building_tavern_red",
+   "category": "bâtiments rouges",
+   "min": [
+    -2.307,
+    0,
+    -2.809
+   ],
+   "max": [
+    2.38,
+    5.587,
+    2.52
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/building_tower_A_red",
+   "pack": "kk-hex",
+   "name": "building_tower_A_red",
+   "category": "bâtiments rouges",
+   "min": [
+    -1.987,
+    0,
+    -2.294
+   ],
+   "max": [
+    1.987,
+    8.767,
+    2.32
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/building_tower_B_red",
+   "pack": "kk-hex",
+   "name": "building_tower_B_red",
+   "category": "bâtiments rouges",
+   "min": [
+    -2.395,
+    0,
+    -2.765
+   ],
+   "max": [
+    2.395,
+    9.941,
+    2.765
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/building_tower_base_red",
+   "pack": "kk-hex",
+   "name": "building_tower_base_red",
+   "category": "bâtiments rouges",
+   "min": [
+    -1.86,
+    0,
+    -2.125
+   ],
+   "max": [
+    1.86,
+    6,
+    2.32
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/building_tower_catapult_red",
+   "pack": "kk-hex",
+   "name": "building_tower_catapult_red",
+   "category": "bâtiments rouges",
+   "min": [
+    -1.86,
+    0,
+    -2.893
+   ],
+   "max": [
+    1.86,
+    7.856,
+    2.32
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/building_watermill_red",
+   "pack": "kk-hex",
+   "name": "building_watermill_red",
+   "category": "bâtiments rouges",
+   "min": [
+    -2.1,
+    -1.4,
+    -1.48
+   ],
+   "max": [
+    2.1,
+    4.872,
+    3.464
+   ],
+   "collision": "none"
+  },
+  {
+   "id": "kk-hex/building_well_red",
+   "pack": "kk-hex",
+   "name": "building_well_red",
+   "category": "bâtiments rouges",
+   "min": [
+    -1.347,
+    0,
+    -1.501
+   ],
+   "max": [
+    1.26,
+    3.304,
+    1.501
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/building_windmill_red",
+   "pack": "kk-hex",
+   "name": "building_windmill_red",
+   "category": "bâtiments rouges",
+   "min": [
+    -2.271,
+    0,
+    -1.516
+   ],
+   "max": [
+    2.232,
+    5.831,
+    1.75
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/building_archeryrange_yellow",
+   "pack": "kk-hex",
+   "name": "building_archeryrange_yellow",
+   "category": "bâtiments jaunes",
+   "min": [
+    -3.483,
+    0,
+    -3.494
+   ],
+   "max": [
+    3.2,
+    7.167,
+    2.709
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/building_barracks_yellow",
+   "pack": "kk-hex",
+   "name": "building_barracks_yellow",
+   "category": "bâtiments jaunes",
+   "min": [
+    -2.88,
+    0,
+    -2.88
+   ],
+   "max": [
+    2.88,
+    6.56,
+    3.384
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/building_blacksmith_yellow",
+   "pack": "kk-hex",
+   "name": "building_blacksmith_yellow",
+   "category": "bâtiments jaunes",
+   "min": [
+    -2.63,
+    -0.02,
+    -2.24
+   ],
+   "max": [
+    2.52,
+    3.92,
+    2.741
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/building_castle_yellow",
+   "pack": "kk-hex",
+   "name": "building_castle_yellow",
+   "category": "bâtiments jaunes",
+   "min": [
+    -3.951,
+    0,
+    -4.513
+   ],
+   "max": [
+    3.951,
+    15.917,
+    4.513
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/building_church_yellow",
+   "pack": "kk-hex",
+   "name": "building_church_yellow",
+   "category": "bâtiments jaunes",
+   "min": [
+    -2.058,
+    0,
+    -2.24
+   ],
+   "max": [
+    2.058,
+    6.58,
+    2.38
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/building_home_A_yellow",
+   "pack": "kk-hex",
+   "name": "building_home_A_yellow",
+   "category": "bâtiments jaunes",
+   "min": [
+    -1.584,
+    0,
+    -1.875
+   ],
+   "max": [
+    1.584,
+    3.72,
+    1.54
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/building_home_B_yellow",
+   "pack": "kk-hex",
+   "name": "building_home_B_yellow",
+   "category": "bâtiments jaunes",
+   "min": [
+    -1.745,
+    0,
+    -2.155
+   ],
+   "max": [
+    1.755,
+    5.12,
+    2.24
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/building_lumbermill_yellow",
+   "pack": "kk-hex",
+   "name": "building_lumbermill_yellow",
+   "category": "bâtiments jaunes",
+   "min": [
+    -2.723,
+    -0.014,
+    -1.837
+   ],
+   "max": [
+    2.745,
+    6.817,
+    2.92
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/building_market_yellow",
+   "pack": "kk-hex",
+   "name": "building_market_yellow",
+   "category": "bâtiments jaunes",
+   "min": [
+    -3.592,
+    -0.023,
+    -2.86
+   ],
+   "max": [
+    3.606,
+    3.904,
+    2.402
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/building_mine_yellow",
+   "pack": "kk-hex",
+   "name": "building_mine_yellow",
+   "category": "bâtiments jaunes",
+   "min": [
+    -3.155,
+    0,
+    -4.079
+   ],
+   "max": [
+    3.267,
+    4.546,
+    3.601
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/building_tavern_yellow",
+   "pack": "kk-hex",
+   "name": "building_tavern_yellow",
+   "category": "bâtiments jaunes",
+   "min": [
+    -2.307,
+    0,
+    -2.809
+   ],
+   "max": [
+    2.38,
+    5.587,
+    2.52
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/building_tower_A_yellow",
+   "pack": "kk-hex",
+   "name": "building_tower_A_yellow",
+   "category": "bâtiments jaunes",
+   "min": [
+    -1.987,
+    0,
+    -2.294
+   ],
+   "max": [
+    1.987,
+    8.767,
+    2.32
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/building_tower_B_yellow",
+   "pack": "kk-hex",
+   "name": "building_tower_B_yellow",
+   "category": "bâtiments jaunes",
+   "min": [
+    -2.395,
+    0,
+    -2.765
+   ],
+   "max": [
+    2.395,
+    9.941,
+    2.765
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/building_tower_base_yellow",
+   "pack": "kk-hex",
+   "name": "building_tower_base_yellow",
+   "category": "bâtiments jaunes",
+   "min": [
+    -1.86,
+    0,
+    -2.125
+   ],
+   "max": [
+    1.86,
+    6,
+    2.32
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/building_tower_catapult_yellow",
+   "pack": "kk-hex",
+   "name": "building_tower_catapult_yellow",
+   "category": "bâtiments jaunes",
+   "min": [
+    -1.86,
+    0,
+    -2.893
+   ],
+   "max": [
+    1.86,
+    7.856,
+    2.32
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/building_watermill_yellow",
+   "pack": "kk-hex",
+   "name": "building_watermill_yellow",
+   "category": "bâtiments jaunes",
+   "min": [
+    -2.1,
+    -1.4,
+    -1.48
+   ],
+   "max": [
+    2.1,
+    4.872,
+    3.464
+   ],
+   "collision": "none"
+  },
+  {
+   "id": "kk-hex/building_well_yellow",
+   "pack": "kk-hex",
+   "name": "building_well_yellow",
+   "category": "bâtiments jaunes",
+   "min": [
+    -1.347,
+    0,
+    -1.501
+   ],
+   "max": [
+    1.26,
+    3.304,
+    1.501
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/building_windmill_yellow",
+   "pack": "kk-hex",
+   "name": "building_windmill_yellow",
+   "category": "bâtiments jaunes",
+   "min": [
+    -2.271,
+    0,
+    -1.516
+   ],
+   "max": [
+    2.232,
+    5.831,
+    1.75
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/cloud_big",
+   "pack": "kk-hex",
+   "name": "cloud_big",
+   "category": "nature",
+   "min": [
+    -7.239,
+    -3.535,
+    -4.375
+   ],
+   "max": [
+    7.19,
+    4.248,
+    4.593
+   ],
+   "collision": "none"
+  },
+  {
+   "id": "kk-hex/cloud_small",
+   "pack": "kk-hex",
+   "name": "cloud_small",
+   "category": "nature",
+   "min": [
+    -4.7,
+    -3.632,
+    -3.852
+   ],
+   "max": [
+    4.652,
+    3.727,
+    3.315
+   ],
+   "collision": "none"
+  },
+  {
+   "id": "kk-hex/hill_single_A",
+   "pack": "kk-hex",
+   "name": "hill_single_A",
+   "category": "rochers et collines",
+   "min": [
+    -2.364,
+    0,
+    -1.607
+   ],
+   "max": [
+    2.075,
+    1.229,
+    1.63
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/hill_single_B",
+   "pack": "kk-hex",
+   "name": "hill_single_B",
+   "category": "rochers et collines",
+   "min": [
+    -1.832,
+    0,
+    -3.067
+   ],
+   "max": [
+    2.148,
+    1.675,
+    2.375
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/hill_single_C",
+   "pack": "kk-hex",
+   "name": "hill_single_C",
+   "category": "rochers et collines",
+   "min": [
+    -2.053,
+    0,
+    -2.823
+   ],
+   "max": [
+    2.045,
+    2.354,
+    2.476
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/hills_A",
+   "pack": "kk-hex",
+   "name": "hills_A",
+   "category": "rochers et collines",
+   "min": [
+    -3.736,
+    0,
+    -3.334
+   ],
+   "max": [
+    3.285,
+    3.177,
+    3.615
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/hills_A_trees",
+   "pack": "kk-hex",
+   "name": "hills_A_trees",
+   "category": "arbres",
+   "min": [
+    -3.736,
+    0,
+    -3.334
+   ],
+   "max": [
+    3.285,
+    5.329,
+    3.615
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/hills_B",
+   "pack": "kk-hex",
+   "name": "hills_B",
+   "category": "rochers et collines",
+   "min": [
+    -2.812,
+    0,
+    -3.541
+   ],
+   "max": [
+    3.082,
+    1.464,
+    2.953
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/hills_B_trees",
+   "pack": "kk-hex",
+   "name": "hills_B_trees",
+   "category": "arbres",
+   "min": [
+    -2.812,
+    0,
+    -3.541
+   ],
+   "max": [
+    3.082,
+    5.476,
+    2.953
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/hills_C",
+   "pack": "kk-hex",
+   "name": "hills_C",
+   "category": "rochers et collines",
+   "min": [
+    -3.4,
+    0,
+    -2.209
+   ],
+   "max": [
+    2.71,
+    2.218,
+    3.686
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/hills_C_trees",
+   "pack": "kk-hex",
+   "name": "hills_C_trees",
+   "category": "arbres",
+   "min": [
+    -3.4,
+    -0.082,
+    -3.911
+   ],
+   "max": [
+    3.386,
+    5.099,
+    3.686
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/mountain_A",
+   "pack": "kk-hex",
+   "name": "mountain_A",
+   "category": "rochers et collines",
+   "min": [
+    -3.629,
+    0,
+    -3.748
+   ],
+   "max": [
+    3.575,
+    5.702,
+    3.756
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/mountain_A_grass",
+   "pack": "kk-hex",
+   "name": "mountain_A_grass",
+   "category": "rochers et collines",
+   "min": [
+    -3.629,
+    0,
+    -3.748
+   ],
+   "max": [
+    3.575,
+    6.004,
+    3.756
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/mountain_A_grass_trees",
+   "pack": "kk-hex",
+   "name": "mountain_A_grass_trees",
+   "category": "arbres",
+   "min": [
+    -3.847,
+    0,
+    -3.748
+   ],
+   "max": [
+    3.575,
+    8.705,
+    3.756
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/mountain_B",
+   "pack": "kk-hex",
+   "name": "mountain_B",
+   "category": "rochers et collines",
+   "min": [
+    -3.653,
+    0,
+    -3.736
+   ],
+   "max": [
+    3.551,
+    7.078,
+    3.768
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/mountain_B_grass",
+   "pack": "kk-hex",
+   "name": "mountain_B_grass",
+   "category": "rochers et collines",
+   "min": [
+    -3.653,
+    0,
+    -3.736
+   ],
+   "max": [
+    3.551,
+    7.345,
+    3.768
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/mountain_B_grass_trees",
+   "pack": "kk-hex",
+   "name": "mountain_B_grass_trees",
+   "category": "arbres",
+   "min": [
+    -3.653,
+    0,
+    -3.736
+   ],
+   "max": [
+    3.551,
+    10.019,
+    3.768
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/mountain_C",
+   "pack": "kk-hex",
+   "name": "mountain_C",
+   "category": "rochers et collines",
+   "min": [
+    -3.629,
+    0,
+    -4.071
+   ],
+   "max": [
+    3.405,
+    6.032,
+    4.021
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/mountain_C_grass",
+   "pack": "kk-hex",
+   "name": "mountain_C_grass",
+   "category": "rochers et collines",
+   "min": [
+    -3.629,
+    0,
+    -4.071
+   ],
+   "max": [
+    3.405,
+    6.217,
+    4.021
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/mountain_C_grass_trees",
+   "pack": "kk-hex",
+   "name": "mountain_C_grass_trees",
+   "category": "arbres",
+   "min": [
+    -3.629,
+    0,
+    -4.071
+   ],
+   "max": [
+    3.405,
+    8.45,
+    4.021
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/rock_single_A",
+   "pack": "kk-hex",
+   "name": "rock_single_A",
+   "category": "rochers et collines",
+   "min": [
+    -0.596,
+    0,
+    -0.627
+   ],
+   "max": [
+    0.596,
+    0.277,
+    0.507
+   ],
+   "collision": "none"
+  },
+  {
+   "id": "kk-hex/rock_single_B",
+   "pack": "kk-hex",
+   "name": "rock_single_B",
+   "category": "rochers et collines",
+   "min": [
+    -0.579,
+    0,
+    -0.512
+   ],
+   "max": [
+    0.568,
+    0.538,
+    0.487
+   ],
+   "collision": "move"
+  },
+  {
+   "id": "kk-hex/rock_single_C",
+   "pack": "kk-hex",
+   "name": "rock_single_C",
+   "category": "rochers et collines",
+   "min": [
+    -0.635,
+    0,
+    -0.728
+   ],
+   "max": [
+    0.741,
+    0.779,
+    0.649
+   ],
+   "collision": "move"
+  },
+  {
+   "id": "kk-hex/rock_single_D",
+   "pack": "kk-hex",
+   "name": "rock_single_D",
+   "category": "rochers et collines",
+   "min": [
+    -0.579,
+    0,
+    -0.519
+   ],
+   "max": [
+    0.568,
+    0.652,
+    0.48
+   ],
+   "collision": "move"
+  },
+  {
+   "id": "kk-hex/rock_single_E",
+   "pack": "kk-hex",
+   "name": "rock_single_E",
+   "category": "rochers et collines",
+   "min": [
+    -0.931,
+    0,
+    -0.739
+   ],
+   "max": [
+    1.021,
+    0.779,
+    0.651
+   ],
+   "collision": "move"
+  },
+  {
+   "id": "kk-hex/tree_single_A",
+   "pack": "kk-hex",
+   "name": "tree_single_A",
+   "category": "arbres",
+   "min": [
+    -1.146,
+    -0.41,
+    -1.207
+   ],
+   "max": [
+    1.15,
+    4.375,
+    0.981
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/tree_single_A_cut",
+   "pack": "kk-hex",
+   "name": "tree_single_A_cut",
+   "category": "arbres",
+   "min": [
+    -0.339,
+    -0.41,
+    -0.356
+   ],
+   "max": [
+    0.34,
+    0.911,
+    0.29
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/tree_single_B",
+   "pack": "kk-hex",
+   "name": "tree_single_B",
+   "category": "arbres",
+   "min": [
+    -1.37,
+    -0.4,
+    -1.44
+   ],
+   "max": [
+    1.37,
+    4.451,
+    1.44
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/tree_single_B_cut",
+   "pack": "kk-hex",
+   "name": "tree_single_B_cut",
+   "category": "arbres",
+   "min": [
+    -0.361,
+    -0.4,
+    -0.38
+   ],
+   "max": [
+    0.361,
+    0.547,
+    0.38
+   ],
+   "collision": "move"
+  },
+  {
+   "id": "kk-hex/trees_A_cut",
+   "pack": "kk-hex",
+   "name": "trees_A_cut",
+   "category": "arbres",
+   "min": [
+    -3.283,
+    -0.053,
+    -3.409
+   ],
+   "max": [
+    3.372,
+    0.786,
+    3.33
+   ],
+   "collision": "move"
+  },
+  {
+   "id": "kk-hex/trees_A_large",
+   "pack": "kk-hex",
+   "name": "trees_A_large",
+   "category": "arbres",
+   "min": [
+    -3.907,
+    -0.053,
+    -3.966
+   ],
+   "max": [
+    3.874,
+    3.653,
+    3.901
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/trees_A_medium",
+   "pack": "kk-hex",
+   "name": "trees_A_medium",
+   "category": "arbres",
+   "min": [
+    -3.56,
+    -0.082,
+    -3.493
+   ],
+   "max": [
+    3.446,
+    5.099,
+    3.764
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/trees_A_small",
+   "pack": "kk-hex",
+   "name": "trees_A_small",
+   "category": "arbres",
+   "min": [
+    -2.663,
+    -0.082,
+    -2.922
+   ],
+   "max": [
+    3.042,
+    4.354,
+    2.818
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/trees_B_cut",
+   "pack": "kk-hex",
+   "name": "trees_B_cut",
+   "category": "arbres",
+   "min": [
+    -2.947,
+    -0.088,
+    -2.959
+   ],
+   "max": [
+    2.661,
+    0.605,
+    2.883
+   ],
+   "collision": "move"
+  },
+  {
+   "id": "kk-hex/trees_B_large",
+   "pack": "kk-hex",
+   "name": "trees_B_large",
+   "category": "arbres",
+   "min": [
+    -3.769,
+    -0.088,
+    -3.943
+   ],
+   "max": [
+    3.628,
+    4.61,
+    3.787
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/trees_B_medium",
+   "pack": "kk-hex",
+   "name": "trees_B_medium",
+   "category": "arbres",
+   "min": [
+    -3.889,
+    -0.086,
+    -3.894
+   ],
+   "max": [
+    3.566,
+    4.61,
+    3.439
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/trees_B_small",
+   "pack": "kk-hex",
+   "name": "trees_B_small",
+   "category": "arbres",
+   "min": [
+    -2.542,
+    -0.026,
+    -2.012
+   ],
+   "max": [
+    2.771,
+    3.661,
+    2.541
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/waterlily_A",
+   "pack": "kk-hex",
+   "name": "waterlily_A",
+   "category": "nature",
+   "min": [
+    -0.29,
+    0,
+    -0.29
+   ],
+   "max": [
+    0.29,
+    0.069,
+    0.288
+   ],
+   "collision": "none"
+  },
+  {
+   "id": "kk-hex/waterlily_B",
+   "pack": "kk-hex",
+   "name": "waterlily_B",
+   "category": "nature",
+   "min": [
+    -0.423,
+    0,
+    -0.423
+   ],
+   "max": [
+    0.423,
+    0.069,
+    0.42
+   ],
+   "collision": "none"
+  },
+  {
+   "id": "kk-hex/waterplant_A",
+   "pack": "kk-hex",
+   "name": "waterplant_A",
+   "category": "buissons et herbes",
+   "min": [
+    -0.305,
+    -0.078,
+    -0.492
+   ],
+   "max": [
+    0.488,
+    0.451,
+    0.371
+   ],
+   "collision": "move"
+  },
+  {
+   "id": "kk-hex/waterplant_B",
+   "pack": "kk-hex",
+   "name": "waterplant_B",
+   "category": "buissons et herbes",
+   "min": [
+    -0.294,
+    -0.076,
+    -0.257
+   ],
+   "max": [
+    0.338,
+    0.941,
+    0.156
+   ],
+   "collision": "move"
+  },
+  {
+   "id": "kk-hex/waterplant_C",
+   "pack": "kk-hex",
+   "name": "waterplant_C",
+   "category": "buissons et herbes",
+   "min": [
+    -0.305,
+    -0.078,
+    -0.492
+   ],
+   "max": [
+    0.488,
+    0.91,
+    0.371
+   ],
+   "collision": "move"
+  },
+  {
+   "id": "kk-hex/barrel",
+   "pack": "kk-hex",
+   "name": "barrel",
+   "category": "accessoires",
+   "min": [
+    -0.403,
+    0,
+    -0.403
+   ],
+   "max": [
+    0.403,
+    0.847,
+    0.403
+   ],
+   "collision": "move"
+  },
+  {
+   "id": "kk-hex/bucket_arrows",
+   "pack": "kk-hex",
+   "name": "bucket_arrows",
+   "category": "accessoires",
+   "min": [
+    -0.28,
+    0,
+    -0.28
+   ],
+   "max": [
+    0.28,
+    0.925,
+    0.289
+   ],
+   "collision": "none"
+  },
+  {
+   "id": "kk-hex/bucket_empty",
+   "pack": "kk-hex",
+   "name": "bucket_empty",
+   "category": "accessoires",
+   "min": [
+    -0.28,
+    0,
+    -0.28
+   ],
+   "max": [
+    0.28,
+    0.5,
+    0.28
+   ],
+   "collision": "none"
+  },
+  {
+   "id": "kk-hex/bucket_water",
+   "pack": "kk-hex",
+   "name": "bucket_water",
+   "category": "accessoires",
+   "min": [
+    -0.28,
+    0,
+    -0.28
+   ],
+   "max": [
+    0.28,
+    0.42,
+    0.28
+   ],
+   "collision": "none"
+  },
+  {
+   "id": "kk-hex/crate_A_big",
+   "pack": "kk-hex",
+   "name": "crate_A_big",
+   "category": "accessoires",
+   "min": [
+    -0.42,
+    0,
+    -0.42
+   ],
+   "max": [
+    0.42,
+    0.84,
+    0.42
+   ],
+   "collision": "move"
+  },
+  {
+   "id": "kk-hex/crate_A_small",
+   "pack": "kk-hex",
+   "name": "crate_A_small",
+   "category": "accessoires",
+   "min": [
+    -0.28,
+    0,
+    -0.28
+   ],
+   "max": [
+    0.28,
+    0.56,
+    0.28
+   ],
+   "collision": "none"
+  },
+  {
+   "id": "kk-hex/crate_B_big",
+   "pack": "kk-hex",
+   "name": "crate_B_big",
+   "category": "accessoires",
+   "min": [
+    -0.42,
+    0,
+    -0.42
+   ],
+   "max": [
+    0.42,
+    0.84,
+    0.42
+   ],
+   "collision": "move"
+  },
+  {
+   "id": "kk-hex/crate_B_small",
+   "pack": "kk-hex",
+   "name": "crate_B_small",
+   "category": "accessoires",
+   "min": [
+    -0.28,
+    0,
+    -0.28
+   ],
+   "max": [
+    0.28,
+    0.56,
+    0.28
+   ],
+   "collision": "none"
+  },
+  {
+   "id": "kk-hex/crate_long_A",
+   "pack": "kk-hex",
+   "name": "crate_long_A",
+   "category": "accessoires",
+   "min": [
+    -0.8,
+    0,
+    -0.4
+   ],
+   "max": [
+    0.8,
+    0.6,
+    0.4
+   ],
+   "collision": "move"
+  },
+  {
+   "id": "kk-hex/crate_long_B",
+   "pack": "kk-hex",
+   "name": "crate_long_B",
+   "category": "accessoires",
+   "min": [
+    -0.8,
+    0,
+    -0.4
+   ],
+   "max": [
+    0.8,
+    0.6,
+    0.4
+   ],
+   "collision": "move"
+  },
+  {
+   "id": "kk-hex/crate_long_C",
+   "pack": "kk-hex",
+   "name": "crate_long_C",
+   "category": "accessoires",
+   "min": [
+    -0.8,
+    0,
+    -0.4
+   ],
+   "max": [
+    0.8,
+    0.794,
+    0.4
+   ],
+   "collision": "move"
+  },
+  {
+   "id": "kk-hex/crate_long_empty",
+   "pack": "kk-hex",
+   "name": "crate_long_empty",
+   "category": "accessoires",
+   "min": [
+    -0.8,
+    0,
+    -0.4
+   ],
+   "max": [
+    0.8,
+    0.6,
+    0.4
+   ],
+   "collision": "move"
+  },
+  {
+   "id": "kk-hex/crate_open",
+   "pack": "kk-hex",
+   "name": "crate_open",
+   "category": "accessoires",
+   "min": [
+    -0.926,
+    -0.023,
+    -0.4
+   ],
+   "max": [
+    0.4,
+    0.8,
+    0.4
+   ],
+   "collision": "move"
+  },
+  {
+   "id": "kk-hex/flag_blue",
+   "pack": "kk-hex",
+   "name": "flag_blue",
+   "category": "accessoires",
+   "min": [
+    -0.112,
+    0,
+    -0.968
+   ],
+   "max": [
+    0.109,
+    1.11,
+    0.088
+   ],
+   "collision": "move"
+  },
+  {
+   "id": "kk-hex/flag_green",
+   "pack": "kk-hex",
+   "name": "flag_green",
+   "category": "accessoires",
+   "min": [
+    -0.112,
+    0,
+    -0.968
+   ],
+   "max": [
+    0.109,
+    1.11,
+    0.088
+   ],
+   "collision": "move"
+  },
+  {
+   "id": "kk-hex/flag_red",
+   "pack": "kk-hex",
+   "name": "flag_red",
+   "category": "accessoires",
+   "min": [
+    -0.112,
+    0,
+    -0.968
+   ],
+   "max": [
+    0.109,
+    1.11,
+    0.088
+   ],
+   "collision": "move"
+  },
+  {
+   "id": "kk-hex/flag_yellow",
+   "pack": "kk-hex",
+   "name": "flag_yellow",
+   "category": "accessoires",
+   "min": [
+    -0.112,
+    0,
+    -0.968
+   ],
+   "max": [
+    0.109,
+    1.11,
+    0.088
+   ],
+   "collision": "move"
+  },
+  {
+   "id": "kk-hex/ladder",
+   "pack": "kk-hex",
+   "name": "ladder",
+   "category": "accessoires",
+   "min": [
+    -0.506,
+    0,
+    -0.07
+   ],
+   "max": [
+    0.506,
+    3.08,
+    0.133
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/pallet",
+   "pack": "kk-hex",
+   "name": "pallet",
+   "category": "accessoires",
+   "min": [
+    -0.6,
+    0,
+    -0.6
+   ],
+   "max": [
+    0.6,
+    0.32,
+    0.6
+   ],
+   "collision": "move"
+  },
+  {
+   "id": "kk-hex/resource_lumber",
+   "pack": "kk-hex",
+   "name": "resource_lumber",
+   "category": "accessoires",
+   "min": [
+    -1.366,
+    0,
+    -0.655
+   ],
+   "max": [
+    1.378,
+    0.84,
+    0.667
+   ],
+   "collision": "move"
+  },
+  {
+   "id": "kk-hex/resource_stone",
+   "pack": "kk-hex",
+   "name": "resource_stone",
+   "category": "accessoires",
+   "min": [
+    -0.842,
+    0,
+    -0.708
+   ],
+   "max": [
+    0.842,
+    1.12,
+    0.723
+   ],
+   "collision": "move"
+  },
+  {
+   "id": "kk-hex/sack",
+   "pack": "kk-hex",
+   "name": "sack",
+   "category": "accessoires",
+   "min": [
+    -0.213,
+    -0.01,
+    -0.343
+   ],
+   "max": [
+    0.213,
+    0.249,
+    0.295
+   ],
+   "collision": "none"
+  },
+  {
+   "id": "kk-hex/target",
+   "pack": "kk-hex",
+   "name": "target",
+   "category": "accessoires",
+   "min": [
+    -0.479,
+    0,
+    -0.4
+   ],
+   "max": [
+    0.479,
+    1.207,
+    0.168
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/tent",
+   "pack": "kk-hex",
+   "name": "tent",
+   "category": "accessoires",
+   "min": [
+    -1.032,
+    0,
+    -1.032
+   ],
+   "max": [
+    1.032,
+    2.064,
+    1.032
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "kk-hex/weaponrack",
+   "pack": "kk-hex",
+   "name": "weaponrack",
+   "category": "accessoires",
+   "min": [
+    -0.4,
+    0,
+    -0.28
+   ],
+   "max": [
+    0.4,
+    0.96,
+    0.24
+   ],
+   "collision": "move"
+  },
+  {
+   "id": "kk-hex/wheelbarrow",
+   "pack": "kk-hex",
+   "name": "wheelbarrow",
+   "category": "accessoires",
+   "min": [
+    -0.476,
+    0,
+    -0.851
+   ],
+   "max": [
+    0.476,
+    0.754,
+    1.172
+   ],
+   "collision": "move"
+  },
+  {
+   "id": "lp-env/Bush_1",
+   "pack": "lp-env",
+   "name": "Bush_1",
+   "category": "buissons",
+   "min": [
+    -0.868,
+    0,
+    -0.926
+   ],
+   "max": [
+    1.059,
+    2.141,
+    0.856
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "lp-env/Bush_2",
+   "pack": "lp-env",
+   "name": "Bush_2",
+   "category": "buissons",
+   "min": [
+    -0.763,
+    -0.068,
+    -0.853
+   ],
+   "max": [
+    0.786,
+    2.476,
+    0.658
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "lp-env/Bush_3",
+   "pack": "lp-env",
+   "name": "Bush_3",
+   "category": "buissons",
+   "min": [
+    -0.746,
+    -0.049,
+    -0.852
+   ],
+   "max": [
+    1.018,
+    2.433,
+    0.761
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "lp-env/Environment_1",
+   "pack": "lp-env",
+   "name": "Environment_1",
+   "category": "collines et terrains",
+   "min": [
+    -10.994,
+    -0.871,
+    -10.98
+   ],
+   "max": [
+    10.429,
+    0.866,
+    10.567
+   ],
+   "collision": "none"
+  },
+  {
+   "id": "lp-env/Grass_1",
+   "pack": "lp-env",
+   "name": "Grass_1",
+   "category": "herbes et fleurs",
+   "min": [
+    -0.108,
+    -0.014,
+    -0.202
+   ],
+   "max": [
+    0.116,
+    0.546,
+    0.226
+   ],
+   "collision": "none"
+  },
+  {
+   "id": "lp-env/Grass_2",
+   "pack": "lp-env",
+   "name": "Grass_2",
+   "category": "herbes et fleurs",
+   "min": [
+    -0.108,
+    -0.013,
+    -0.163
+   ],
+   "max": [
+    0.147,
+    0.242,
+    0.146
+   ],
+   "collision": "none"
+  },
+  {
+   "id": "lp-env/Log_1",
+   "pack": "lp-env",
+   "name": "Log_1",
+   "category": "sol et bois mort",
+   "min": [
+    -0.381,
+    -0.02,
+    -2.169
+   ],
+   "max": [
+    0.149,
+    0.528,
+    2.418
+   ],
+   "collision": "move"
+  },
+  {
+   "id": "lp-env/Log_2",
+   "pack": "lp-env",
+   "name": "Log_2",
+   "category": "sol et bois mort",
+   "min": [
+    -0.324,
+    -0.042,
+    -1.547
+   ],
+   "max": [
+    0.567,
+    0.713,
+    2.298
+   ],
+   "collision": "move"
+  },
+  {
+   "id": "lp-env/Log_3",
+   "pack": "lp-env",
+   "name": "Log_3",
+   "category": "sol et bois mort",
+   "min": [
+    -1.027,
+    -0.132,
+    -0.749
+   ],
+   "max": [
+    0.688,
+    0.92,
+    1.262
+   ],
+   "collision": "move"
+  },
+  {
+   "id": "lp-env/Mounting_1",
+   "pack": "lp-env",
+   "name": "Mounting_1",
+   "category": "collines et terrains",
+   "min": [
+    -7.787,
+    -0.157,
+    -8.753
+   ],
+   "max": [
+    7.931,
+    7.647,
+    8.001
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "lp-env/Mounting_2",
+   "pack": "lp-env",
+   "name": "Mounting_2",
+   "category": "collines et terrains",
+   "min": [
+    -9.695,
+    -0.318,
+    -9.634
+   ],
+   "max": [
+    10.046,
+    9.476,
+    10.069
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "lp-env/Mounting_3",
+   "pack": "lp-env",
+   "name": "Mounting_3",
+   "category": "collines et terrains",
+   "min": [
+    -12.243,
+    -0.357,
+    -4.85
+   ],
+   "max": [
+    12.461,
+    14.448,
+    9.052
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "lp-env/Plant_1",
+   "pack": "lp-env",
+   "name": "Plant_1",
+   "category": "buissons",
+   "min": [
+    -0.684,
+    -0.034,
+    -0.684
+   ],
+   "max": [
+    0.684,
+    0.161,
+    0.684
+   ],
+   "collision": "none"
+  },
+  {
+   "id": "lp-env/Plant_2",
+   "pack": "lp-env",
+   "name": "Plant_2",
+   "category": "buissons",
+   "min": [
+    -0.684,
+    -0.035,
+    -0.684
+   ],
+   "max": [
+    0.684,
+    0.543,
+    0.684
+   ],
+   "collision": "move"
+  },
+  {
+   "id": "lp-env/Plant_3",
+   "pack": "lp-env",
+   "name": "Plant_3",
+   "category": "buissons",
+   "min": [
+    -0.684,
+    -0.09,
+    -0.737
+   ],
+   "max": [
+    0.71,
+    0.287,
+    0.684
+   ],
+   "collision": "move"
+  },
+  {
+   "id": "lp-env/Plant_4",
+   "pack": "lp-env",
+   "name": "Plant_4",
+   "category": "buissons",
+   "min": [
+    -1.171,
+    -0.001,
+    -1.169
+   ],
+   "max": [
+    1.169,
+    0.221,
+    1.169
+   ],
+   "collision": "none"
+  },
+  {
+   "id": "lp-env/Plant_5",
+   "pack": "lp-env",
+   "name": "Plant_5",
+   "category": "buissons",
+   "min": [
+    -0.539,
+    -0.045,
+    -0.559
+   ],
+   "max": [
+    0.545,
+    0.281,
+    0.529
+   ],
+   "collision": "move"
+  },
+  {
+   "id": "lp-env/Plant_6",
+   "pack": "lp-env",
+   "name": "Plant_6",
+   "category": "buissons",
+   "min": [
+    -0.42,
+    -0.015,
+    -0.42
+   ],
+   "max": [
+    0.42,
+    0.67,
+    0.42
+   ],
+   "collision": "move"
+  },
+  {
+   "id": "lp-env/Plant_7",
+   "pack": "lp-env",
+   "name": "Plant_7",
+   "category": "buissons",
+   "min": [
+    -0.598,
+    -0.019,
+    -0.598
+   ],
+   "max": [
+    0.598,
+    1.517,
+    0.598
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "lp-env/Rock_1",
+   "pack": "lp-env",
+   "name": "Rock_1",
+   "category": "rochers",
+   "min": [
+    -1.773,
+    0,
+    -0.958
+   ],
+   "max": [
+    1.689,
+    0.401,
+    1.095
+   ],
+   "collision": "move"
+  },
+  {
+   "id": "lp-env/Rock_2",
+   "pack": "lp-env",
+   "name": "Rock_2",
+   "category": "rochers",
+   "min": [
+    -2.197,
+    -1.373,
+    -1.925
+   ],
+   "max": [
+    1.967,
+    1.083,
+    1.607
+   ],
+   "collision": "none"
+  },
+  {
+   "id": "lp-env/Rock_3",
+   "pack": "lp-env",
+   "name": "Rock_3",
+   "category": "rochers",
+   "min": [
+    -1.894,
+    -1.23,
+    -1.945
+   ],
+   "max": [
+    2.586,
+    1.245,
+    1.962
+   ],
+   "collision": "none"
+  },
+  {
+   "id": "lp-env/Rock_4",
+   "pack": "lp-env",
+   "name": "Rock_4",
+   "category": "rochers",
+   "min": [
+    -1.148,
+    -0.428,
+    -1.116
+   ],
+   "max": [
+    0.897,
+    0.878,
+    0.879
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "lp-env/Rock_5",
+   "pack": "lp-env",
+   "name": "Rock_5",
+   "category": "rochers",
+   "min": [
+    -1.256,
+    -0.536,
+    -0.92
+   ],
+   "max": [
+    1.583,
+    0.633,
+    1.227
+   ],
+   "collision": "none"
+  },
+  {
+   "id": "lp-env/Rock_6",
+   "pack": "lp-env",
+   "name": "Rock_6",
+   "category": "rochers",
+   "min": [
+    -1.825,
+    -1.305,
+    -2.447
+   ],
+   "max": [
+    1.786,
+    2.225,
+    1.535
+   ],
+   "collision": "none"
+  },
+  {
+   "id": "lp-env/Stone_1",
+   "pack": "lp-env",
+   "name": "Stone_1",
+   "category": "rochers",
+   "min": [
+    -0.121,
+    -0.049,
+    -0.121
+   ],
+   "max": [
+    0.121,
+    0.139,
+    0.121
+   ],
+   "collision": "none"
+  },
+  {
+   "id": "lp-env/Terrain_1",
+   "pack": "lp-env",
+   "name": "Terrain_1",
+   "category": "collines et terrains",
+   "min": [
+    -10,
+    -0.243,
+    -10.001
+   ],
+   "max": [
+    10,
+    2.524,
+    10
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "lp-env/Terrain_2",
+   "pack": "lp-env",
+   "name": "Terrain_2",
+   "category": "collines et terrains",
+   "min": [
+    -10.003,
+    -0.054,
+    -10.001
+   ],
+   "max": [
+    10.005,
+    1.709,
+    10.001
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "lp-env/Tree_1",
+   "pack": "lp-env",
+   "name": "Tree_1",
+   "category": "arbres",
+   "min": [
+    -2.044,
+    -0.117,
+    -3.436
+   ],
+   "max": [
+    3.255,
+    12.199,
+    5.624
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "lp-env/Tree_2",
+   "pack": "lp-env",
+   "name": "Tree_2",
+   "category": "arbres",
+   "min": [
+    -3.557,
+    -0.039,
+    -2.816
+   ],
+   "max": [
+    3.26,
+    11.001,
+    3.157
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "lp-env/Tree_3",
+   "pack": "lp-env",
+   "name": "Tree_3",
+   "category": "arbres",
+   "min": [
+    -3.115,
+    -0.121,
+    -5.906
+   ],
+   "max": [
+    4.408,
+    11.042,
+    2.735
    ],
    "collision": "both"
   }

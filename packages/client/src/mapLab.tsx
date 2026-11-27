@@ -65,6 +65,8 @@ const PACK_LABELS: Record<string, string> = {
   "hf-harbor": "Port (Hearthfold)",
   "hf-nature": "Nature (Hearthfold)",
   "hf-dungeon": "Donjon (Hearthfold)",
+  "kk-hex": "Médiéval hexagonal (KayKit)",
+  "lp-env": "Nature low poly (LowPoly Environment)",
 };
 
 const COLLISION_LABELS: Record<MapCollision, string> = {
