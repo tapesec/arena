@@ -109,8 +109,17 @@ const HANGING = /Vine|_Cloth|Chandelier|Lantern_Wall/;
 const FLAT = /GroundPatch|Path_|PathDirt|Cobble_|Sand_Patch|Carpet|RugFlat|Floor_|Grass_|Reeds|Cattail|LilyPad|Seaweed|Twigs|Wisp|Hill_|Balcony/;
 // Pontons et passerelles : on marche dessus (leurs piliers descendent sous le pivot, dans l'eau).
 const WALKWAY = /^Dock_(Straight|Corner|End|TJunction|Wide|Broken|Ramp|Stairs)|Boardwalk|Floating_Dock|Gangplank/;
-function defaultCollision(name, category, size, min, max, hearthfold) {
+function defaultCollision(name, category, size, min, max, hearthfold, kit) {
   if (category === "herbes et fleurs" || HANGING.test(name) || FLAT.test(name) || WALKWAY.test(name)) return "none";
+  // KayKit et LowPoly : rien ne pend sous le pivot (ponts, moulins, rochers en partie enterrés descendent sous le sol).
+  if (kit) {
+    if (/fence/i.test(name)) return "move";
+    // Ponts : on marche dessus.
+    if (/bridge/i.test(name)) return "none";
+    if (size[1] < 0.3) return "none";
+    if (size[1] < 1.2) return size[0] < 0.6 && size[2] < 0.6 ? "none" : "move";
+    return "both";
+  }
   // Ce qui pend sous son point d'origine ne touche pas le sol : pivot en haut pour Hearthfold (géométrie tout entière
   // sous le pivot), géométrie loin sous le pivot pour Quaternius.
   if (hearthfold ? max[1] < 0.5 : min[1] < -0.5) return "none";
@@ -203,7 +212,7 @@ async function buildLibrary({ pack, dir, hearthfold, ext, scale = 1, opaque, kay
       category,
       min: bounds.min.map(round),
       max: bounds.max.map(round),
-      collision: defaultCollision(name, category, size, bounds.min, bounds.max, hearthfold),
+      collision: defaultCollision(name, category, size, bounds.min, bounds.max, hearthfold, kaykit || opaque),
     });
     if (!doc) {
       doc = part;
@@ -233,6 +242,7 @@ async function buildLibrary({ pack, dir, hearthfold, ext, scale = 1, opaque, kay
 await mkdir(OUT, { recursive: true });
 const onlyFlag = process.argv.indexOf("--only");
 const only = onlyFlag >= 0 ? new Set((process.argv[onlyFlag + 1] ?? "").split(",").filter(Boolean)) : null;
+if (only && !only.size) throw new Error("--only attend une liste de bibliothèques (ex. --only kk-hex,lp-env)");
 if (only) for (const pack of only) if (!LIBRARIES.some((l) => l.pack === pack)) throw new Error(`bibliothèque inconnue : ${pack}`);
 // Bibliothèques non refaites (--only) : reprises du catalogue actuel.
 const previous = only ? JSON.parse(await readFile(CATALOG, "utf8")) : { libraries: [], items: [] };
@@ -243,7 +253,8 @@ for (const library of LIBRARIES) {
     continue;
   }
   const kept = previous.libraries.find((l) => l.pack === library.pack);
-  if (kept) libraries.push({ ...kept, items: previous.items.filter((item) => item.pack === library.pack) });
+  if (!kept) throw new Error(`${library.pack} absente du catalogue : relancer sans --only, ou l'ajouter à --only`);
+  libraries.push({ ...kept, items: previous.items.filter((item) => item.pack === library.pack) });
 }
 const catalog = {
   libraries: libraries.map(({ pack, file }) => ({ pack, file })),

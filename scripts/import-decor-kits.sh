@@ -27,14 +27,21 @@ mkdir -p "$OUT/kaykit-hex"
 mv "$OUT/kaykit-hex.tmp"/*/Assets/gltf/* "$OUT/kaykit-hex/"
 mv "$OUT/kaykit-hex.tmp"/*/License.txt "$OUT/kaykit-hex/"
 texture="$(find "$OUT/kaykit-hex.tmp" -name hexagons_medieval.png | head -1)"
-find "$OUT/kaykit-hex" -name '*.gltf' -exec dirname {} \; | sort -u | while read -r dir; do cp "$texture" "$dir/"; done
+[[ -n "$texture" ]] || { echo "Texture hexagons_medieval.png introuvable dans l'archive KayKit" >&2; exit 1; }
+find "$OUT/kaykit-hex" -name '*.gltf' -exec dirname {} \; | sort -u | while IFS= read -r dir; do cp "$texture" "$dir/"; done
+# Nuages : décor flottant de la carte hexagonale, inutile ici.
+find "$OUT/kaykit-hex" -name 'cloud_*' -delete
 rm -rf "$OUT/kaykit-hex.tmp"
 echo "kaykit-hex : $(find "$OUT/kaykit-hex" -name '*.gltf' | wc -l | tr -d ' ') décors"
 
 # LowPoly Environment Pack : FBX convertis en GLB (un fichier par pièce).
 rm -rf "$OUT/lowpoly-env" "$OUT/lowpoly-env.tmp"
 mkdir -p "$OUT/lowpoly-env.tmp" "$OUT/lowpoly-env"
+# Archive RAR : lue par le tar de macOS (libarchive) ; ailleurs, utiliser unar ou 7z.
 tar -xf "$LOWPOLY" -C "$OUT/lowpoly-env.tmp"
-"$BLENDER" -b --factory-startup --python "$ROOT/scripts/fbx-to-glb.py" -- "$OUT/lowpoly-env.tmp" "$OUT/lowpoly-env" >/dev/null
+# Une erreur du script Python arrête Blender avec un code d'erreur (sinon il rendrait 0).
+"$BLENDER" -b --factory-startup --python-exit-code 1 --python "$ROOT/scripts/fbx-to-glb.py" -- "$OUT/lowpoly-env.tmp" "$OUT/lowpoly-env" >/dev/null
 rm -rf "$OUT/lowpoly-env.tmp"
-echo "lowpoly-env : $(find "$OUT/lowpoly-env" -name '*.glb' | wc -l | tr -d ' ') décors"
+count="$(find "$OUT/lowpoly-env" -name '*.glb' | wc -l | tr -d ' ')"
+[[ "$count" -gt 0 ]] || { echo "Aucun GLB produit pour LowPoly Environment" >&2; exit 1; }
+echo "lowpoly-env : $count décors"

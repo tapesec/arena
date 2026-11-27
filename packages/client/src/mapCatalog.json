@@ -17681,7 +17681,7 @@
     4.872,
     3.464
    ],
-   "collision": "none"
+   "collision": "both"
   },
   {
    "id": "kk-hex/building_well_blue",
@@ -17987,7 +17987,7 @@
     4.872,
     3.464
    ],
-   "collision": "none"
+   "collision": "both"
   },
   {
    "id": "kk-hex/building_well_green",
@@ -18225,7 +18225,7 @@
     2,
     2.309
    ],
-   "collision": "both"
+   "collision": "move"
   },
   {
    "id": "kk-hex/fence_wood_straight_gate",
@@ -18242,7 +18242,7 @@
     2.4,
     2.309
    ],
-   "collision": "both"
+   "collision": "move"
   },
   {
    "id": "kk-hex/projectile_catapult",
@@ -18259,7 +18259,7 @@
     0.565,
     0.506
    ],
-   "collision": "none"
+   "collision": "move"
   },
   {
    "id": "kk-hex/wall_corner_A_gate",
@@ -18650,7 +18650,7 @@
     4.872,
     3.464
    ],
-   "collision": "none"
+   "collision": "both"
   },
   {
    "id": "kk-hex/building_well_red",
@@ -18956,7 +18956,7 @@
     4.872,
     3.464
    ],
-   "collision": "none"
+   "collision": "both"
   },
   {
    "id": "kk-hex/building_well_yellow",
@@ -18991,40 +18991,6 @@
     1.75
    ],
    "collision": "both"
-  },
-  {
-   "id": "kk-hex/cloud_big",
-   "pack": "kk-hex",
-   "name": "cloud_big",
-   "category": "nature",
-   "min": [
-    -7.239,
-    -3.535,
-    -4.375
-   ],
-   "max": [
-    7.19,
-    4.248,
-    4.593
-   ],
-   "collision": "none"
-  },
-  {
-   "id": "kk-hex/cloud_small",
-   "pack": "kk-hex",
-   "name": "cloud_small",
-   "category": "nature",
-   "min": [
-    -4.7,
-    -3.632,
-    -3.852
-   ],
-   "max": [
-    4.652,
-    3.727,
-    3.315
-   ],
-   "collision": "none"
   },
   {
    "id": "kk-hex/hill_single_A",
@@ -20214,7 +20180,7 @@
     0.866,
     10.567
    ],
-   "collision": "none"
+   "collision": "both"
   },
   {
    "id": "lp-env/Grass_1",
@@ -20503,7 +20469,7 @@
     1.083,
     1.607
    ],
-   "collision": "none"
+   "collision": "both"
   },
   {
    "id": "lp-env/Rock_3",
@@ -20520,7 +20486,7 @@
     1.245,
     1.962
    ],
-   "collision": "none"
+   "collision": "both"
   },
   {
    "id": "lp-env/Rock_4",
@@ -20554,7 +20520,7 @@
     0.633,
     1.227
    ],
-   "collision": "none"
+   "collision": "move"
   },
   {
    "id": "lp-env/Rock_6",
@@ -20571,7 +20537,7 @@
     2.225,
     1.535
    ],
-   "collision": "none"
+   "collision": "both"
   },
   {
    "id": "lp-env/Stone_1",
