@@ -152,6 +152,9 @@ class MapStage {
   private paint: GroundPaintGrid | null = null;
   private groundMaterial: GroundPaintMaterial | null = null;
   private paintChanged = false;
+  // Numéro de la peinture (0 : celle du fichier) et dernière peinture encodée, pour ne l'encoder qu'une fois par état.
+  private paintRevision = 0;
+  private encoded: { revision: number; data: string } | null = null;
   tool: MapTool = "decor";
   brush: Brush = { ...DEFAULT_BRUSH };
   // Gomme : peint la couche de fond (la première).
@@ -282,14 +285,17 @@ class MapStage {
   // La souris a quitté la scène : coller et poser se font au point regardé.
   private onPointerLeave = () => {
     this.pointerGround = null;
-    this.groundMaterial?.setBrush(0, 0, 0);
+    this.groundMaterial?.setBrush(0, 0, 0, 0);
   };
 
   async load(map: GameMap, draft: { objects: MapObject[]; paint?: string } | null) {
     const grids = decodeGrids(map);
     this.grids = grids;
     this.map = map;
-    this.paint = GroundPaintGrid.fromMap(map.size, draft?.paint ? { ...map.paint, data: draft.paint } : map.paint);
+    this.paint = await GroundPaintGrid.fromMap(map.size, draft?.paint ? { ...map.paint, data: draft.paint } : map.paint);
+    if (this.disposed) return;
+    // Peinture reprise d'un brouillon : elle diffère du fichier, le brouillon suivant doit la garder.
+    if (draft?.paint) this.paintRevision = 1;
     this.buildGround(map, grids);
     this.buildWater(map);
     this.buildFog(map, grids);
@@ -363,19 +369,35 @@ class MapStage {
 
   private showBrush() {
     const at = this.pointerGround;
-    if (this.tool === "paint" && at) this.groundMaterial?.setBrush(at.x, at.z, this.brush.radius);
-    else this.groundMaterial?.setBrush(0, 0, 0);
+    if (this.tool !== "paint" || !at || !this.grids) {
+      this.groundMaterial?.setBrush(0, 0, 0, 0);
+      return;
+    }
+    // Trait d'environ 2 pixels à l'écran, quelle que soit la distance de la caméra.
+    const distance = Vector3.Distance(this.camera.position, new Vector3(at.x, mapHeight(this.grids, at.x, at.z), at.z));
+    const pixel = (2 * distance * Math.tan(this.camera.fov / 2)) / Math.max(1, this.engine.getRenderHeight());
+    this.groundMaterial?.setBrush(at.x, at.z, this.brush.radius, Math.max(0.05, 2 * pixel));
   }
 
   private paintBrush(): Brush {
     return this.erasing ? { ...this.brush, layer: 0 } : this.brush;
   }
 
-  private startStroke(at: { x: number; z: number }) {
+  private startStroke(at: { x: number; z: number }, pointerId: number) {
+    this.endStroke();
     if (!this.paint) return;
+    // Le relâchement arrive à la scène même hors du canevas (sinon le trait resterait ouvert).
+    this.engine.getRenderingCanvas()?.setPointerCapture(pointerId);
+    this.strokePointer = pointerId;
     this.stroke = { start: this.paint.copyMix(), rect: null, last: at };
     this.stroke.rect = this.paint.dab(at.x, at.z, this.paintBrush());
+    this.markPainted();
+  }
+  private strokePointer: number | null = null;
+
+  private markPainted() {
     this.paintChanged = true;
+    this.paintRevision++;
   }
 
   // Le trait suit la souris : touches espacées d'une part du rayon.
@@ -395,12 +417,17 @@ class MapStage {
     }
     const t = (count * step) / distance;
     stroke.last = { x: stroke.last.x + (at.x - stroke.last.x) * t, z: stroke.last.z + (at.z - stroke.last.z) * t };
-    this.paintChanged = true;
+    this.markPainted();
   }
 
   private endStroke() {
     const stroke = this.stroke;
     this.stroke = null;
+    if (this.strokePointer !== null) {
+      const canvas = this.engine.getRenderingCanvas();
+      if (canvas?.hasPointerCapture(this.strokePointer)) canvas.releasePointerCapture(this.strokePointer);
+      this.strokePointer = null;
+    }
     if (!stroke?.rect || !this.paint || !this.doc) return;
     const patch: PaintPatch = { rect: stroke.rect, before: this.paint.snapshot(stroke.rect, stroke.start), after: this.paint.snapshot(stroke.rect) };
     this.doc.commitPaint(patch);
@@ -409,16 +436,24 @@ class MapStage {
 
   private applyPatch(patch: PaintPatch, side: "before" | "after") {
     this.paint?.restore(patch.rect, patch[side]);
-    this.paintChanged = true;
+    this.markPainted();
   }
 
   paintLayers(): string[] {
     return this.paint?.layers ?? [];
   }
 
-  // Peinture à enregistrer (GroundPaint.data).
-  paintData(): string | null {
-    return this.paint?.toMap().data ?? null;
+  // Peinture encodée (GroundPaint.data), gardée tant qu'elle ne change pas.
+  async paintData(): Promise<string | null> {
+    if (!this.paint) return null;
+    const revision = this.paintRevision;
+    if (this.encoded?.revision !== revision) this.encoded = { revision, data: (await this.paint.toMap()).data };
+    return this.encoded.data;
+  }
+
+  // La peinture diffère-t-elle de celle du fichier chargé (à garder dans le brouillon) ?
+  get paintEdited(): boolean {
+    return this.paintRevision !== 0;
   }
 
   private tiled(file: string, repeat: number): Texture {
@@ -741,6 +776,8 @@ class MapStage {
       this.pointerGround = this.groundAtPointer();
       if (this.placing && this.pointerGround) this.moveGhost(this.pointerGround);
       if (this.tool === "paint") {
+        // Bouton relâché sans que la scène l'ait su : le trait s'arrête.
+        if (this.stroke && !(event.buttons & 1)) this.endStroke();
         if (this.stroke && this.pointerGround) this.continueStroke(this.pointerGround);
         this.showBrush();
       }
@@ -750,7 +787,7 @@ class MapStage {
       if (event.button !== 0) return;
       if (info.type === PointerEventTypes.POINTERDOWN) {
         const at = this.groundAtPointer();
-        if (at) this.startStroke(at);
+        if (at) this.startStroke(at, event.pointerId);
       } else if (info.type === PointerEventTypes.POINTERUP) {
         this.endStroke();
       }
@@ -946,11 +983,13 @@ class MapStage {
   }
 
   undo() {
+    this.endStroke();
     if (!this.doc) return;
     this.sync(this.doc.undo());
   }
 
   redo() {
+    this.endStroke();
     if (!this.doc) return;
     this.sync(this.doc.redo());
   }
@@ -968,9 +1007,12 @@ class MapStage {
   }
 
   // Carte à enregistrer : la carte chargée avec les objets édités.
-  mapToSave(): GameMap | null {
+  async mapToSave(): Promise<GameMap | null> {
     if (!this.map || !this.doc || !this.paint) return null;
-    return { ...this.map, paint: this.paint.toMap(), objects: this.doc.list() };
+    const objects = this.doc.list();
+    const data = await this.paintData();
+    if (data === null) return null;
+    return { ...this.map, paint: { layers: [...this.paint.layers], data }, objects };
   }
 
   // Point regardé : le sol au centre de l'écran, recalculé seulement quand la caméra bouge.
@@ -1073,17 +1115,29 @@ function readDraft(): MapDraft | null {
   }
 }
 
-// Brouillon de l'édition en cours : objets et peinture du sol.
-function draftOf(base: string, stage: MapStage): MapDraft {
-  return { base, objects: stage.doc?.list() ?? [], paint: stage.paintData() ?? undefined };
+// Brouillon de l'édition en cours (objets, et peinture du sol si elle a changé), ou rien si tout est enregistré.
+async function saveDraft(base: string, stage: MapStage, notify: (text: string) => void) {
+  if (!stage.doc?.dirty) {
+    writeDraft(null);
+    return;
+  }
+  const paint = stage.paintEdited ? ((await stage.paintData()) ?? undefined) : undefined;
+  if (!writeDraft({ base, objects: stage.doc.list(), paint })) notify("Brouillon trop gros pour le navigateur : pensez à enregistrer.");
 }
 
-function writeDraft(draft: MapDraft | null) {
+function writeDraft(draft: MapDraft | null): boolean {
   try {
     if (draft) window.localStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
     else window.localStorage.removeItem(DRAFT_KEY);
+    return true;
   } catch {
-    // Stockage indisponible ou plein : le brouillon n'est pas gardé (l'enregistrement reste possible).
+    // Stockage indisponible ou plein : l'ancien brouillon est retiré (il ne doit pas être repris à la place).
+    try {
+      window.localStorage.removeItem(DRAFT_KEY);
+    } catch {
+      // Stockage indisponible.
+    }
+    return false;
   }
 }
 
@@ -1141,7 +1195,7 @@ export function MapEditor() {
       draftTimer = window.setTimeout(() => {
         const base = baseRef.current;
         if (!base || !stage.doc) return;
-        writeDraft(stage.doc.dirty ? draftOf(base, stage) : null);
+        void saveDraft(base, stage, setNotice);
       }, 400);
     };
     let cancelled = false;
@@ -1174,7 +1228,7 @@ export function MapEditor() {
       window.clearInterval(timer);
       window.clearTimeout(draftTimer);
       // Dernier état gardé en brouillon (changement d'onglet).
-      if (baseRef.current && stage.doc) writeDraft(stage.doc.dirty ? draftOf(baseRef.current, stage) : null);
+      if (baseRef.current && stage.doc) void saveDraft(baseRef.current, stage, setNotice);
       const global = window as unknown as { mapStage?: MapStage };
       if (global.mapStage === stage) delete global.mapStage;
       stage.dispose();
@@ -1204,17 +1258,18 @@ export function MapEditor() {
 
   const save = async () => {
     const stage = stageRef.current;
-    const map = stage?.mapToSave();
-    if (!stage || !map || saving) return;
+    if (!stage || saving) return;
     // État envoyé : un geste fait pendant l'envoi reste à enregistrer.
     const revision = stage.doc?.revision;
     setSaving(true);
     try {
+      const map = await stage.mapToSave();
+      if (!map) throw new Error("carte non chargée");
       const response = await fetch(MAP_FILE, { method: "POST", body: JSON.stringify(map) });
       if (!response.ok) throw new Error(await response.text());
       stage.doc?.markSaved(revision);
       baseRef.current = fingerprint(map.objects, map.paint.data);
-      writeDraft(stage.doc?.dirty ? draftOf(baseRef.current, stage) : null);
+      void saveDraft(baseRef.current, stage, setNotice);
       setNotice("Carte enregistrée.");
       stage.onEdit();
     } catch (error) {
@@ -1240,6 +1295,9 @@ export function MapEditor() {
       } else if (command && key === "y") {
         event.preventDefault();
         stage.redo();
+      } else if (command && stage.tool === "paint" && ["c", "v", "d", "g"].includes(key)) {
+        // Mode Sol : pas de copier-coller ni de groupes de décors.
+        event.preventDefault();
       } else if (command && key === "c") {
         stage.copy();
       } else if (command && key === "v") {

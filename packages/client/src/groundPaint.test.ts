@@ -51,23 +51,28 @@ describe("Peinture du sol", () => {
     assert.deepEqual(grid.weightsAt(1.1, 1.1), [0, 0, 0, 0, 255, 0, 0, 0]);
   });
 
-  it("aller-retour par le fichier de carte", () => {
+  it("aller-retour par le fichier de carte", async () => {
     const grid = new GroundPaintGrid(12, LAYERS);
     grid.dab(-2, 3, { layer: 7, radius: 2.5, hardness: 0.2, strength: 0.8 });
     grid.dab(1, -1, { layer: 4, radius: 1, hardness: 1, strength: 1 });
-    const saved = grid.toMap();
+    const saved = await grid.toMap();
     assert.deepEqual(saved.layers, LAYERS);
-    assert.deepEqual(GroundPaintGrid.fromMap(12, saved).mix, grid.mix);
+    assert.deepEqual((await GroundPaintGrid.fromMap(12, saved)).mix, grid.mix);
   });
 
-  it("compression par plages : longues plages et valeurs isolées", () => {
+  it("compression : carte peu peinte légère, longueur vérifiée", async () => {
     const planes = new Uint8Array(100_000);
     planes.fill(255, 0, 40_000);
     planes[50_000] = 7;
-    planes[50_001] = 8;
-    const data = encodePaintWeights(planes);
-    assert.ok(data.length < 40, `${data.length} caractères`);
-    assert.deepEqual(decodePaintWeights(data, planes.length), planes);
-    assert.throws(() => decodePaintWeights(data, planes.length + 1));
+    const data = await encodePaintWeights(planes);
+    assert.ok(data.length < 400, `${data.length} caractères`);
+    assert.deepEqual(await decodePaintWeights(data, planes.length), planes);
+    await assert.rejects(decodePaintWeights(data, planes.length + 1));
+  });
+
+  it("une force basse répétée finit par effacer les autres couches", () => {
+    const grid = new GroundPaintGrid(10, LAYERS);
+    for (let i = 0; i < 200; i++) grid.dab(0, 0, { layer: 2, radius: 1, hardness: 1, strength: 0.1 });
+    assert.deepEqual(grid.weightsAt(0.1, 0.1), [0, 0, 255, 0, 0, 0, 0, 0]);
   });
 });

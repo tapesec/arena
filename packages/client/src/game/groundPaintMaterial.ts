@@ -48,9 +48,7 @@ vec3 gpColor = vec3(0.0);
 ${LAYER_SAMPLERS.map((name, i) => `gpColor += texture2D(${name}, vPositionW.xz / groundTiles${i >> 2}.${CHANNELS[i & 3]}).rgb * gpW${i >> 2}.${CHANNELS[i & 3]};`).join("\n")}
 baseColor.rgb = gpColor / max(dot(gpW0, vec4(1.0)) + dot(gpW1, vec4(1.0)), 0.001);
 if (groundBrush.z > 0.0) {
-  // Trait d'au moins 1,5 pixel, quelle que soit la distance de la caméra.
-  float gpDistance = distance(vPositionW.xz, groundBrush.xy);
-  float gpRing = 1.0 - smoothstep(0.0, max(groundBrush.w, 1.5 * fwidth(gpDistance)), abs(gpDistance - groundBrush.z));
+  float gpRing = 1.0 - smoothstep(0.0, groundBrush.w, abs(distance(vPositionW.xz, groundBrush.xy) - groundBrush.z));
   baseColor.rgb = mix(baseColor.rgb, vec3(1.0), gpRing * 0.85);
 }
 `;
@@ -161,12 +159,12 @@ export class GroundPaintMaterial {
     this.plugin.mix.forEach((texture, i) => texture.update(mix[i]));
   }
 
-  // Cercle du pinceau (rayon 0 : caché).
-  setBrush(x: number, z: number, radius: number) {
+  // Cercle du pinceau (rayon 0 : caché) et épaisseur de son trait (m).
+  setBrush(x: number, z: number, radius: number, width: number) {
     this.plugin.brush.x = x;
     this.plugin.brush.z = z;
     this.plugin.brush.radius = radius;
-    this.plugin.brush.width = 0.06 + radius * 0.015;
+    this.plugin.brush.width = width;
   }
 
   dispose() {

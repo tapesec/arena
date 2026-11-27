@@ -52,7 +52,7 @@ export const GROUND_PAINT_LAYERS = 8;
 export interface GroundPaint {
   // Identifiants des couches, dans l'ordre des poids (la première est le fond, celle de la gomme).
   layers: string[];
-  // Poids, couche par couche (un plan de side² octets par couche), compressés par plages (encodePaintWeights).
+  // Poids, couche par couche (un plan de side² octets par couche), compressés (encodePaintWeights).
   data: string;
 }
 
@@ -150,46 +150,18 @@ export function paintSide(map: Pick<GameMap, "size">): number {
   return map.size * GROUND_PAINT_RESOLUTION;
 }
 
-// Poids de la peinture, couche par couche (plans de side² octets mis bout à bout), compressés par plages : pour chaque
-// plage, la valeur puis la longueur (entier variable, 7 bits par octet). Une carte peu peinte tient en quelques Ko.
-export function encodePaintWeights(planes: Uint8Array): string {
-  const out: number[] = [];
-  let i = 0;
-  while (i < planes.length) {
-    const value = planes[i];
-    let run = 1;
-    while (i + run < planes.length && planes[i + run] === value) run++;
-    out.push(value);
-    let rest = run;
-    while (rest >= 0x80) {
-      out.push((rest & 0x7f) | 0x80);
-      rest >>>= 7;
-    }
-    out.push(rest);
-    i += run;
-  }
-  return encodeBase64(Uint8Array.from(out));
+// Poids de la peinture, couche par couche (plans de side² octets mis bout à bout), compressés (deflate) : une carte
+// peinte tient en quelques dizaines de Ko. Asynchrone : compression native du navigateur et de Node.
+export async function encodePaintWeights(planes: Uint8Array): Promise<string> {
+  const stream = new Blob([planes as Uint8Array<ArrayBuffer>]).stream().pipeThrough(new CompressionStream("deflate-raw"));
+  return encodeBase64(new Uint8Array(await new Response(stream).arrayBuffer()));
 }
 
-export function decodePaintWeights(data: string, length: number): Uint8Array {
+export async function decodePaintWeights(data: string, length: number): Promise<Uint8Array> {
   const bytes = decodeBase64(data);
-  const planes = new Uint8Array(length);
-  let at = 0;
-  let i = 0;
-  while (i < bytes.length && at < length) {
-    const value = bytes[i++];
-    let run = 0;
-    let shift = 0;
-    for (;;) {
-      const byte = bytes[i++];
-      run |= (byte & 0x7f) << shift;
-      if (!(byte & 0x80)) break;
-      shift += 7;
-    }
-    planes.fill(value, at, Math.min(length, at + run));
-    at += run;
-  }
-  if (at !== length) throw new Error(`peinture du sol : ${at} poids au lieu de ${length}`);
+  const stream = new Blob([bytes as Uint8Array<ArrayBuffer>]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+  const planes = new Uint8Array(await new Response(stream).arrayBuffer());
+  if (planes.length !== length) throw new Error(`peinture du sol : ${planes.length} poids au lieu de ${length}`);
   return planes;
 }
 

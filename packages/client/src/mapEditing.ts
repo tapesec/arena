@@ -11,6 +11,9 @@ export interface Change {
 
 // Entrée de l'historique : un lot de modifications d'objets, ou un coup de pinceau sur le sol (« paint », que le document
 // ne connaît pas : il le rend à onPaint, côté « before » pour l'annuler, « after » pour le rétablir).
+// Coups de pinceau gardés pour l'annulation.
+const MAX_PAINT_UNDO = 100;
+
 interface HistoryEntry {
   serial: number;
   changes: Change[];
@@ -107,6 +110,13 @@ export class MapDocument {
   commitPaint(paint: unknown) {
     this.undoStack.push({ serial: this.nextSerial++, changes: [], paint });
     this.redoStack = [];
+    // Les coups de pinceau pèsent lourd (copies des cases) : seuls les derniers restent annulables.
+    let painted = this.undoStack.filter((entry) => entry.paint).length;
+    while (painted > MAX_PAINT_UNDO) {
+      const oldest = this.undoStack.findIndex((entry) => entry.paint);
+      this.undoStack.splice(0, oldest + 1);
+      painted = this.undoStack.filter((entry) => entry.paint).length;
+    }
   }
 
   // Annule le dernier lot : renvoie les modifications inverses appliquées (pour mettre la scène à jour).

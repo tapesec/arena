@@ -53,10 +53,10 @@ export class GroundPaintGrid {
     if (!mix) for (let c = 0; c < cells; c++) this.mix[0][c * 4] = 255;
   }
 
-  static fromMap(size: number, paint: GroundPaint): GroundPaintGrid {
+  static async fromMap(size: number, paint: GroundPaint): Promise<GroundPaintGrid> {
     const grid = new GroundPaintGrid(size, paint.layers);
     const cells = grid.side * grid.side;
-    const planes = decodePaintWeights(paint.data, cells * GROUND_PAINT_LAYERS);
+    const planes = await decodePaintWeights(paint.data, cells * GROUND_PAINT_LAYERS);
     for (let layer = 0; layer < GROUND_PAINT_LAYERS; layer++) {
       const target = grid.mix[layer >> 2];
       const channel = layer & 3;
@@ -66,7 +66,7 @@ export class GroundPaintGrid {
     return grid;
   }
 
-  toMap(): GroundPaint {
+  async toMap(): Promise<GroundPaint> {
     const cells = this.side * this.side;
     const planes = new Uint8Array(cells * GROUND_PAINT_LAYERS);
     for (let layer = 0; layer < GROUND_PAINT_LAYERS; layer++) {
@@ -75,7 +75,7 @@ export class GroundPaintGrid {
       const plane = layer * cells;
       for (let c = 0; c < cells; c++) planes[plane + c] = source[c * 4 + channel];
     }
-    return { layers: [...this.layers], data: encodePaintWeights(planes) };
+    return { layers: [...this.layers], data: await encodePaintWeights(planes) };
   }
 
   // Poids des 8 couches d'une case (tests, aperçu).
@@ -111,24 +111,40 @@ export class GroundPaintGrid {
     const inner = Math.min(1, Math.max(0, brush.hardness));
     const strength = Math.min(1, Math.max(0, brush.strength));
     const layer = brush.layer;
-    const weights = new Float64Array(GROUND_PAINT_LAYERS);
+    const r2 = Math.max(r * r, 1e-12);
+    const target = this.mix[layer >> 2];
+    const channel = layer & 3;
     for (let iz = rect.z0; iz < rect.z1; iz++) {
-      for (let ix = rect.x0; ix < rect.x1; ix++) {
-        const d = Math.hypot(ix + 0.5 - cx, iz + 0.5 - cz) / Math.max(r, 1e-6);
-        if (d >= 1) continue;
+      const dz = iz + 0.5 - cz;
+      // Cases de la ligne dans le cercle.
+      const span = r2 - dz * dz;
+      if (span <= 0) continue;
+      const reach = Math.sqrt(span);
+      const from = Math.max(rect.x0, Math.ceil(cx - reach - 0.5));
+      const to = Math.min(rect.x1, Math.floor(cx + reach - 0.5) + 1);
+      for (let ix = from; ix < to; ix++) {
+        const dx = ix + 0.5 - cx;
+        const d2 = (dx * dx + dz * dz) / r2;
+        if (d2 >= 1) continue;
+        const cell = iz * this.side + ix;
+        // Déjà entièrement de cette couche : rien à faire.
+        if (target[cell * 4 + channel] === 255) continue;
+        const d = Math.sqrt(d2);
         const falloff = d <= inner ? 1 : smooth(1 - (d - inner) / (1 - inner));
         const amount = strength * falloff;
         if (amount <= 0) continue;
-        const cell = iz * this.side + ix;
+        // Les autres couches perdent leur part (arrondie vers le bas : une force basse finit par les effacer) ; la
+        // couche peinte prend le reste, la somme des poids reste 255.
         let others = 0;
         for (let k = 0; k < GROUND_PAINT_LAYERS; k++) {
-          const w = this.mix[k >> 2][cell * 4 + (k & 3)];
-          weights[k] = k === layer ? w + (255 - w) * amount : Math.round(w * (1 - amount));
-          if (k !== layer) others += weights[k];
+          if (k === layer) continue;
+          const at = cell * 4 + (k & 3);
+          const source = this.mix[k >> 2];
+          const w = Math.floor(source[at] * (1 - amount));
+          source[at] = w;
+          others += w;
         }
-        // La couche peinte prend le reste : la somme des poids reste 255.
-        weights[layer] = 255 - others;
-        for (let k = 0; k < GROUND_PAINT_LAYERS; k++) this.mix[k >> 2][cell * 4 + (k & 3)] = weights[k];
+        target[cell * 4 + channel] = Math.max(0, 255 - others);
       }
     }
     return rect;
