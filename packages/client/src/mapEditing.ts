@@ -1,6 +1,6 @@
 // Logique d'édition de la carte (onglet « Carte » de animation-lab.html), sans 3D : modifications annulables, ajout,
 // duplication, copier-coller, groupes. Testée par mapEditing.test.ts.
-import type { MapObject } from "@arena/shared";
+import type { MapObject, ScatterRule } from "@arena/shared";
 
 // Une modification d'un objet : son état avant et après (null : absent).
 export interface Change {
@@ -223,6 +223,8 @@ export interface MapDraft {
   heights?: string;
   // Niveau de l'eau, s'il a changé.
   waterLevel?: number;
+  // Végétation dispersée, si elle a changé.
+  scatter?: ScatterRule[];
 }
 
 // Empreinte courte de la carte enregistrée (objets et peinture du sol ; FNV-1a sur leur JSON).

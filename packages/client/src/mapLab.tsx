@@ -14,19 +14,23 @@ import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import { CreateGround } from "@babylonjs/core/Meshes/Builders/groundBuilder";
-import type { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
+// Instances légères (végétation dispersée) : ajoute thinInstanceSetBuffer aux maillages.
+import "@babylonjs/core/Meshes/thinInstanceMesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { UtilityLayerRenderer } from "@babylonjs/core/Rendering/utilityLayerRenderer";
 import { Scene } from "@babylonjs/core/scene";
 import { GLTFLoaderAnimationStartMode } from "@babylonjs/loaders/glTF/glTFFileLoader";
 import { registerBuiltInLoaders } from "@babylonjs/loaders/dynamic";
-import { decodeGrids, encodeHeights, mapHeight, NO_WATER, type GameMap, type MapCollision, type MapGrids, type MapObject } from "@arena/shared";
+import { decodeGrids, encodeHeights, mapHeight, NO_WATER, type ScatterRule, type GameMap, type MapCollision, type MapGrids, type MapObject } from "@arena/shared";
 import catalogJson from "./mapCatalog.json";
 import { assetUrl } from "./assets";
 import { createLights, createSky, GROUND_TEXTURES } from "./game/environment";
 import { GROUND_PAINT_TEXTURES, GroundPaintMaterial } from "./game/groundPaintMaterial";
 import { GroundPaintGrid, unionRect, type Brush, type PaintPatch, type PaintRect } from "./groundPaint";
+import { scatter } from "./scatter";
 import { HeightGrid, MAX_HEIGHT, unionHeightRect, type HeightPatch, type HeightRect, type SculptBrush } from "./terrainSculpt";
 import { centerOf, fingerprint, MapDocument, round, type Change, type MapDraft } from "./mapEditing";
 
@@ -111,6 +115,8 @@ export interface MapStats {
   drawCalls: number;
   activeMeshes: number;
   objects: number;
+  // Touffes de végétation dispersée affichées.
+  scattered: number;
   focus: { x: number; z: number; height: number } | null;
 }
 
@@ -124,16 +130,18 @@ export interface EditState {
   clipboard: number;
   // Niveau de l'eau (m ; NO_WATER ou moins : pas d'eau).
   waterLevel: number;
+  scatter: ScatterRule[];
 }
 
-export type GizmoMode = "position" | "rotation";
+export type GizmoMode = "position" | "rotation" | "scale";
 // Outil de la souris : les décors (choisir, poser) ou la peinture du sol.
 export type MapTool = "decor" | "paint" | "relief";
 // Geste annulable sur le sol : peinture ou relief.
 type GroundPatch =
   | { kind: "paint"; patch: PaintPatch }
   | { kind: "relief"; patch: HeightPatch }
-  | { kind: "water"; before: number; after: number };
+  | { kind: "water"; before: number; after: number }
+  | { kind: "scatter"; before: ScatterRule[]; after: ScatterRule[] };
 // Pinceau de relief par défaut.
 export const DEFAULT_SCULPT: SculptBrush = { mode: "raise", radius: 4, hardness: 0.3, strength: 0.5 };
 // Pinceau par défaut, et bornes de son rayon (m).
@@ -197,6 +205,8 @@ class MapStage {
   private showCollisions = false;
   private boxSources = new Map<string, Mesh>();
   private placing: { asset: string; ghost: TransformNode; ry: number } | null = null;
+  // Taille des décors posés depuis le menu.
+  placeScale = 1;
   private clipboard: MapObject[] = [];
   private pointerDown: { x: number; y: number } | null = null;
   private pointerGround: { x: number; z: number } | null = null;
@@ -234,13 +244,20 @@ class MapStage {
     this.gizmos.usePointerToAttachGizmos = false;
     this.gizmos.positionGizmoEnabled = true;
     this.gizmos.rotationGizmoEnabled = true;
+    this.gizmos.scaleGizmoEnabled = true;
     const position = this.gizmos.gizmos.positionGizmo!;
     const rotation = this.gizmos.gizmos.rotationGizmo!;
+    const scale = this.gizmos.gizmos.scaleGizmo!;
+    // Agrandir : seulement d'un bloc (le cube central), les décors gardent leurs proportions.
+    scale.xGizmo.isEnabled = false;
+    scale.yGizmo.isEnabled = false;
+    scale.zGizmo.isEnabled = false;
+    scale.sensitivity = 3;
     position.planarGizmoEnabled = true;
     // Les décors ne tournent qu'autour de la verticale.
     rotation.xGizmo.isEnabled = false;
     rotation.zGizmo.isEnabled = false;
-    for (const gizmo of [position, rotation]) {
+    for (const gizmo of [position, rotation, scale]) {
       gizmo.onDragStartObservable.add(() => {
         this.dragging = true;
         this.camera.detachControl();
@@ -314,9 +331,11 @@ class MapStage {
     this.groundMaterial?.setBrush(0, 0, 0, 0);
   };
 
-  async load(map: GameMap, draft: { objects: MapObject[]; paint?: string; heights?: string; waterLevel?: number } | null) {
+  async load(map: GameMap, draft: { objects: MapObject[]; paint?: string; heights?: string; waterLevel?: number; scatter?: ScatterRule[] } | null) {
     // Copie : le niveau de l'eau se règle dans l'éditeur.
     map = { ...map };
+    this.scatterRules = draft?.scatter ?? map.scatter ?? [];
+    if (draft?.scatter) this.scatterEdited = true;
     if (draft?.waterLevel !== undefined) {
       map.waterLevel = draft.waterLevel;
       this.waterEdited = true;
@@ -341,6 +360,7 @@ class MapStage {
     const objects = draft?.objects ?? map.objects;
     this.doc = new MapDocument(objects, !!draft, (patch, side) => this.applyPatch(patch as GroundPatch, side));
     for (const object of objects) this.createAnchor(object);
+    this.rebuildScatter();
     this.onEdit();
   }
 
@@ -442,6 +462,7 @@ class MapStage {
   private markPainted() {
     this.paintChanged = true;
     this.paintRevision++;
+    this.scatterStale = true;
   }
 
   // Le trait suit la souris : touches espacées d'une part du rayon.
@@ -476,6 +497,7 @@ class MapStage {
     if (!stroke?.rect || !this.paint || !this.doc) return;
     const patch: PaintPatch = { rect: stroke.rect, before: this.paint.snapshot(stroke.rect, stroke.start), after: this.paint.snapshot(stroke.rect) };
     this.doc.commitPaint({ kind: "paint", patch } satisfies GroundPatch);
+    if (this.scatterStale) this.rebuildScatter();
     this.onEdit();
   }
 
@@ -486,8 +508,10 @@ class MapStage {
     } else if (ground.kind === "relief") {
       this.heightGrid?.restore(ground.patch.rect, ground.patch[side]);
       this.markRelief();
-    } else {
+    } else if (ground.kind === "water") {
       this.applyWater(ground[side]);
+    } else {
+      this.applyScatter(ground[side]);
     }
   }
 
@@ -535,11 +559,13 @@ class MapStage {
       return Math.abs(delta) > 1e-4 ? [{ ...object, y: round(object.y + delta) }] : [];
     });
     this.sync(this.doc.commitPaint({ kind: "relief", patch } satisfies GroundPatch, this.doc.updates(moved)));
+    if (this.scatterStale) this.rebuildScatter();
   }
 
   private markRelief() {
     this.reliefChanged = true;
     this.reliefRevision++;
+    this.scatterStale = true;
   }
 
   // Le relief a changé : sol et voile du brouillard suivent.
@@ -636,8 +662,94 @@ class MapStage {
       this.waterMesh.position.y = level;
       this.waterMesh.isVisible = level > NO_WATER;
     }
-    // Le voile du brouillard se pose sur l'eau.
+    // Le voile du brouillard se pose sur l'eau ; la végétation ne pousse pas dessous.
     this.reliefChanged = true;
+    this.scatterStale = true;
+  }
+
+  // --- Végétation dispersée ---
+
+  private scatterRules: ScatterRule[] = [];
+  private scatterEdited = false;
+  private scatterMeshes: Mesh[] = [];
+  scatterCount = 0;
+  // Sol changé : la végétation sera retirée une fois le geste fini (pas à chaque image d'un trait).
+  private scatterStale = false;
+
+  get scatter(): ScatterRule[] {
+    return this.scatterRules;
+  }
+
+  // Règles de végétation dispersée, annulables.
+  setScatter(rules: ScatterRule[]) {
+    if (!this.doc || JSON.stringify(rules) === JSON.stringify(this.scatterRules)) return;
+    const before = this.scatterRules;
+    this.applyScatter(rules);
+    this.doc.commitPaint({ kind: "scatter", before, after: rules } satisfies GroundPatch);
+    this.onEdit();
+  }
+
+  private applyScatter(rules: ScatterRule[]) {
+    this.scatterRules = rules;
+    this.scatterEdited = true;
+    this.rebuildScatter();
+  }
+
+  // Règles à garder dans le brouillon (si elles ont changé), ou undefined.
+  get draftScatter(): ScatterRule[] | undefined {
+    return this.scatterEdited ? this.scatterRules : undefined;
+  }
+
+  // Touffes affichées en instances légères : un maillage par pièce du décor, avec la matrice de chaque touffe.
+  private rebuildScatter() {
+    this.scatterStale = false;
+    for (const mesh of this.scatterMeshes) mesh.dispose();
+    this.scatterMeshes = [];
+    this.scatterCount = 0;
+    const grids = this.grids;
+    const map = this.map;
+    const paint = this.paint;
+    if (!grids || !map || !paint) return;
+    const surface = waterSurface(map);
+    for (const rule of this.scatterRules) {
+      const allowed = (x: number, z: number) => {
+        const weights = paint.weightsAt(x, z);
+        if (rule.layers.reduce((sum, layer) => sum + (weights[layer] ?? 0), 0) <= 127) return false;
+        return mapHeight(grids, x, z) > surface + 0.05;
+      };
+      const byAsset = new Map<string, Matrix[]>();
+      const rotation = new Quaternion();
+      for (const item of scatter(rule, map.size, allowed)) {
+        Quaternion.RotationYawPitchRollToRef(item.ry, 0, 0, rotation);
+        const placement = Matrix.Compose(new Vector3(item.scale, item.scale, item.scale), rotation, new Vector3(item.x, mapHeight(grids, item.x, item.z), item.z));
+        const list = byAsset.get(item.asset);
+        if (list) list.push(placement);
+        else byAsset.set(item.asset, [placement]);
+      }
+      for (const [asset, placements] of byAsset) {
+        const visual = this.createVisual(asset, "scatter-source");
+        if (!visual) continue;
+        // Matrices de toute la hiérarchie, des parents vers les enfants (un nœud neuf n'a pas encore celle de son parent).
+        for (const node of [visual, ...visual.getDescendants(false)]) (node as TransformNode).computeWorldMatrix(true);
+        for (const part of visual.getChildMeshes(false)) {
+          const source = part instanceof InstancedMesh ? part.sourceMesh : (part as Mesh);
+          if (!source.geometry) continue;
+          const local = part.getWorldMatrix().clone();
+          const mesh = new Mesh(`scatter-${asset}`, this.scene);
+          source.geometry.applyToMesh(mesh);
+          mesh.material = source.material;
+          mesh.isPickable = false;
+          const buffer = new Float32Array(placements.length * 16);
+          placements.forEach((placement, i) => local.multiply(placement).copyToArray(buffer, i * 16));
+          mesh.thinInstanceSetBuffer("matrix", buffer, 16, true);
+          // Les touffes couvrent la carte : le maillage n'est jamais écarté d'après sa boîte (celle d'une seule touffe).
+          mesh.alwaysSelectAsActiveMesh = true;
+          this.scatterMeshes.push(mesh);
+        }
+        visual.dispose();
+        this.scatterCount += placements.length;
+      }
+    }
   }
 
   // Niveau de l'eau à garder dans le brouillon (s'il a changé), ou undefined.
@@ -880,11 +992,14 @@ class MapStage {
     this.gizmoMode = mode;
     const position = this.gizmos.gizmos.positionGizmo!;
     const rotation = this.gizmos.gizmos.rotationGizmo!;
-    // Les deux poignées restent créées (leurs réglages tiennent) ; seule celle du mode est accrochée.
+    const scale = this.gizmos.gizmos.scaleGizmo!;
+    // Les trois poignées restent créées (leurs réglages tiennent) ; seule celle du mode est accrochée.
     position.attachedNode = mode === "position" ? this.pivot : null;
     rotation.attachedNode = mode === "rotation" ? this.pivot : null;
+    scale.attachedNode = mode === "scale" ? this.pivot : null;
     this.gizmos.positionGizmoEnabled = mode === "position";
     this.gizmos.rotationGizmoEnabled = mode === "rotation";
+    this.gizmos.scaleGizmoEnabled = mode === "scale";
     if (this.pivot) this.gizmos.attachToNode(this.pivot);
   }
 
@@ -902,8 +1017,9 @@ class MapStage {
     if (!pivot || !doc) return;
     const moved = pivot.position.subtract(this.pivotStart.position);
     const turned = Math.abs(Quaternion.Dot(pivot.rotationQuaternion ?? Quaternion.Identity(), Quaternion.Identity())) < 1 - 1e-9;
+    const scaled = Math.abs(pivot.scaling.x - 1) > 1e-4;
     // Un clic sur une poignée sans la bouger n'est pas un geste.
-    if (!turned && moved.length() < 1e-4) {
+    if (!turned && !scaled && moved.length() < 1e-4) {
       this.selectIds([...this.selection]);
       return;
     }
@@ -914,7 +1030,7 @@ class MapStage {
       const object = doc.get(id);
       if (!anchor || !object) continue;
       // Simple déplacement : l'orientation enregistrée ne change pas (pas de réécriture des angles).
-      if (!turned) next.push(this.grounded(moved.x, moved.z, !climbed)({ ...object, x: round(object.x + moved.x), y: round(object.y + moved.y), z: round(object.z + moved.z) }));
+      if (!turned && !scaled) next.push(this.grounded(moved.x, moved.z, !climbed)({ ...object, x: round(object.x + moved.x), y: round(object.y + moved.y), z: round(object.z + moved.z) }));
       else next.push(this.withWorldTransform(object, anchor, !climbed));
     }
     this.sync(doc.commit(doc.updates(next)));
@@ -929,7 +1045,14 @@ class MapStage {
     const euler = rotation.toEulerAngles();
     let y = position.y;
     if (toGround && this.stickToGround && this.grids) y = mapHeight(this.grids, position.x, position.z) + (object.y - mapHeight(this.grids, object.x, object.z));
-    const next: MapObject = { ...object, x: round(position.x), y: round(y), z: round(position.z), ry: round(wrapAngle(euler.y)) };
+    const next: MapObject = {
+      ...object,
+      x: round(position.x),
+      y: round(y),
+      z: round(position.z),
+      ry: round(wrapAngle(euler.y)),
+      scale: Math.max(0.01, round(scaling.x)),
+    };
     if (Math.abs(euler.x) > 1e-4) next.rx = round(euler.x);
     else delete next.rx;
     if (Math.abs(euler.z) > 1e-4) next.rz = round(euler.z);
@@ -1049,6 +1172,7 @@ class MapStage {
     placing.ghost.setEnabled(true);
     placing.ghost.position.set(x, mapHeight(this.grids, x, z), z);
     placing.ghost.rotation.y = placing.ry;
+    placing.ghost.scaling.setAll(this.placeScale);
   }
 
   // Pose le décor sous la souris ; Maj : une seule pose, puis retour à la sélection du décor posé.
@@ -1066,7 +1190,7 @@ class MapStage {
       y: round(mapHeight(this.grids, x, z)),
       z: round(z),
       ry: round(placing.ry),
-      scale: 1,
+      scale: round(this.placeScale),
       collision: (item?.collision ?? "both") as MapCollision,
     };
     this.sync(doc.commit([{ id: object.id, before: null, after: object }]));
@@ -1176,6 +1300,7 @@ class MapStage {
       placing: this.placing?.asset ?? null,
       clipboard: this.clipboard.length,
       waterLevel: this.map?.waterLevel ?? NO_WATER,
+      scatter: this.scatterRules,
     };
   }
 
@@ -1187,7 +1312,10 @@ class MapStage {
     if (data === null) return null;
     const heights = this.reliefEdited ? this.heightsData() : this.map.heights;
     if (heights === null) return null;
-    return { ...this.map, heights, paint: { layers: [...this.paint.layers], data }, objects };
+    const saved: GameMap = { ...this.map, heights, paint: { layers: [...this.paint.layers], data }, objects };
+    if (this.scatterRules.length) saved.scatter = this.scatterRules;
+    else delete saved.scatter;
+    return saved;
   }
 
   // Point regardé : le sol au centre de l'écran, recalculé seulement quand la caméra bouge.
@@ -1200,6 +1328,7 @@ class MapStage {
       this.focus = groundUnderRay(this.grids, camera.position, camera.getDirection(Vector3.Forward())) ?? this.focus;
     }
     this.sculptStep();
+    if (this.scatterStale && !this.stroke && !this.sculpting) this.rebuildScatter();
     if (this.reliefChanged) {
       this.reliefChanged = false;
       this.refreshRelief();
@@ -1223,6 +1352,7 @@ class MapStage {
       drawCalls: this.instrumentation.drawCallsCounter.current,
       activeMeshes: this.scene.getActiveMeshes().length,
       objects: this.doc?.size ?? 0,
+      scattered: this.scatterCount,
       focus,
     };
   }
@@ -1242,6 +1372,12 @@ class MapStage {
     this.instrumentation.dispose();
     this.engine.dispose();
   }
+}
+
+// Part de l'empreinte de la carte due à la végétation dispersée (rien sans végétation : les brouillons d'avant restent
+// valables).
+function scatterKey(map: GameMap): string {
+  return map.scatter?.length ? JSON.stringify(map.scatter) : "";
 }
 
 // Surface de l'eau sur laquelle se pose le voile du brouillard (-∞ sans eau).
@@ -1323,7 +1459,7 @@ async function saveDraft(base: string, stage: MapStage, notify: (text: string) =
   }
   const paint = stage.paintEdited ? ((await stage.paintData()) ?? undefined) : undefined;
   const heights = stage.reliefEdited ? (stage.heightsData() ?? undefined) : undefined;
-  if (!writeDraft({ base, objects: stage.doc.list(), paint, heights, waterLevel: stage.draftWaterLevel })) notify("Brouillon trop gros pour le navigateur : pensez à enregistrer.");
+  if (!writeDraft({ base, objects: stage.doc.list(), paint, heights, waterLevel: stage.draftWaterLevel, scatter: stage.draftScatter })) notify("Brouillon trop gros pour le navigateur : pensez à enregistrer.");
 }
 
 function writeDraft(draft: MapDraft | null): boolean {
@@ -1358,7 +1494,7 @@ function releaseFocus(target: HTMLElement) {
 
 const GRID_STEPS = [0, 0.25, 0.5, 1, 2];
 const ANGLE_STEPS = [0, 5, 15, 45, 90];
-const EMPTY_EDIT: EditState = { selection: [], dirty: false, canUndo: false, canRedo: false, placing: null, clipboard: 0, waterLevel: NO_WATER };
+const EMPTY_EDIT: EditState = { selection: [], dirty: false, canUndo: false, canRedo: false, placing: null, clipboard: 0, waterLevel: NO_WATER, scatter: [] };
 
 export function MapEditor() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -1374,6 +1510,7 @@ export function MapEditor() {
   const [edit, setEdit] = useState<EditState>(EMPTY_EDIT);
   const [mode, setMode] = useState<GizmoMode>("position");
   const [tool, setTool] = useState<MapTool>("decor");
+  const [placeScale, setPlaceScale] = useState(1);
   const [brush, setBrush] = useState<Brush>(DEFAULT_BRUSH);
   const [erasing, setErasing] = useState(false);
   const [sculpt, setSculpt] = useState<SculptBrush>(DEFAULT_SCULPT);
@@ -1409,7 +1546,7 @@ export function MapEditor() {
         if (!map) throw new Error("carte introuvable (packages/shared/src/maps/arene.json)");
         if (cancelled) return;
         setMapName(map.name);
-        const base = fingerprint(map.objects, map.paint.data + map.heights + map.waterLevel);
+        const base = fingerprint(map.objects, map.paint.data + map.heights + map.waterLevel + scatterKey(map));
         baseRef.current = base;
         const draft = readDraft();
         // Brouillon d'avant le réglage de l'eau : son empreinte ne comptait pas le niveau de l'eau.
@@ -1456,6 +1593,9 @@ export function MapEditor() {
   useEffect(() => stageRef.current?.setShowCollisions(collisions), [collisions]);
   useEffect(() => stageRef.current?.setTool(tool), [tool]);
   useEffect(() => {
+    if (stageRef.current) stageRef.current.placeScale = placeScale;
+  }, [placeScale]);
+  useEffect(() => {
     if (!stageRef.current) return;
     stageRef.current.brush = { ...brush };
     stageRef.current.erasing = erasing;
@@ -1478,7 +1618,7 @@ export function MapEditor() {
       const response = await fetch(MAP_FILE, { method: "POST", body: JSON.stringify(map) });
       if (!response.ok) throw new Error(await response.text());
       stage.doc?.markSaved(revision);
-      baseRef.current = fingerprint(map.objects, map.paint.data + map.heights + map.waterLevel);
+      baseRef.current = fingerprint(map.objects, map.paint.data + map.heights + map.waterLevel + scatterKey(map));
       void saveDraft(baseRef.current, stage, setNotice);
       setNotice("Carte enregistrée.");
       stage.onEdit();
@@ -1544,6 +1684,12 @@ export function MapEditor() {
         else setMode("rotation");
       } else if (key === "g") {
         setMode("position");
+      } else if (key === "t") {
+        setMode("scale");
+      } else if (stage.editState().selection.length && ["+", "=", "-"].includes(event.key)) {
+        // + (ou =, sa touche sans Maj) et - : sélection agrandie ou réduite de 10 %.
+        const factor = event.key === "-" ? 1 / 1.1 : 1.1;
+        stage.editSelected((o) => ({ ...o, scale: Math.max(0.01, round(o.scale * factor)) }));
       }
     };
     window.addEventListener("keydown", onKey);
@@ -1601,6 +1747,7 @@ export function MapEditor() {
           </button>
         </div>
         {tool === "paint" && <PaintPanel layers={stage?.paintLayers() ?? []} brush={brush} setBrush={setBrush} erasing={erasing} setErasing={setErasing} />}
+        {tool === "paint" && stage && <ScatterPanel stage={stage} rules={edit.scatter} layers={stage.paintLayers()} count={stats?.scattered ?? 0} />}
         {tool === "relief" && (
           <ReliefPanel
             brush={sculpt}
@@ -1621,6 +1768,9 @@ export function MapEditor() {
           </button>
           <button className={mode === "rotation" ? "lab-tab-active" : ""} onClick={() => setMode("rotation")} title="R">
             Tourner
+          </button>
+          <button className={mode === "scale" ? "lab-tab-active" : ""} onClick={() => setMode("scale")} title="T (ou + et - sur la sélection)">
+            Agrandir
           </button>
         </div>
         <label className="appearance-row">
@@ -1658,11 +1808,12 @@ export function MapEditor() {
         )}
         <p className="lab-note">
           Clic : choisir un décor (et son groupe ; Alt + clic : la pièce seule). Maj + clic : en ajouter ou en retirer. Suppr : effacer. Ctrl + D : dupliquer.
+          Agrandir (T) : tirer le cube central ; + et - : 10 % de plus ou de moins.
           Ctrl + C / Ctrl + V : copier, coller sous la souris. Ctrl + G : lier en groupe (Ctrl + Maj + G : délier). Échap : rien choisir.
         </p>
 
         <SelectionPanel stage={stage} edit={edit} />
-        <DecorMenu stage={stage} placing={edit.placing} />
+        <DecorMenu stage={stage} placing={edit.placing} placeScale={placeScale} setPlaceScale={setPlaceScale} />
         </>
         )}
 
@@ -1690,6 +1841,8 @@ export function MapEditor() {
             <dd>{stats.drawCalls}</dd>
             <dt>Maillages affichés</dt>
             <dd>{stats.activeMeshes}</dd>
+            <dt>Touffes dispersées</dt>
+            <dd>{stats.scattered}</dd>
             <dt>Objets de la carte</dt>
             <dd>{stats.objects}</dd>
             <dt>Point regardé</dt>
@@ -1776,6 +1929,78 @@ function ReliefPanel({
         Coché, l'eau se pose 50 cm sous le sol au centre de l'écran : creusez sous ce niveau pour faire une rivière ou un étang, peignez le fond en sable. L'eau
         n'est qu'un aspect pour l'instant (elle ne ralentit pas).
       </p>
+    </>
+  );
+}
+
+// Petite végétation proposée pour la dispersion : herbes, plantes basses et cailloux des kits.
+const SCATTER_ASSETS = CATALOG.items.filter((item) => item.max[1] - item.min[1] < 0.8 && (item.category === "herbes et fleurs" || /^(Plant|Stone|Grass)_/.test(item.name)));
+const DEFAULT_SCATTER: ScatterRule = {
+  assets: SCATTER_ASSETS.filter((item) => item.pack === "lp-env" && /^Grass_/.test(item.name)).map((item) => item.id),
+  density: 0.5,
+  seed: 1,
+  minScale: 0.8,
+  maxScale: 1.4,
+  layers: [0, 1],
+};
+
+// Végétation dispersée au hasard sur toute la carte (une règle) : pièces, densité, tailles, couches du sol où elle pousse.
+function ScatterPanel({ stage, rules, layers, count }: { stage: MapStage; rules: ScatterRule[]; layers: string[]; count: number }) {
+  const rule = rules[0] ?? null;
+  // Réglage en cours (curseur), appliqué un instant après le dernier mouvement : une seule annulation par réglage.
+  const [draft, setDraft] = useState<ScatterRule | null>(rule);
+  useEffect(() => setDraft(rule), [rule]);
+  useEffect(() => {
+    if (!draft || !rule || JSON.stringify(draft) === JSON.stringify(rule)) return;
+    const timer = window.setTimeout(() => stage.setScatter([draft]), 350);
+    return () => window.clearTimeout(timer);
+  }, [draft, rule, stage]);
+  const change = (patch: Partial<ScatterRule>) => setDraft((d) => (d ? { ...d, ...patch } : d));
+  const toggle = <T,>(list: T[], value: T) => (list.includes(value) ? list.filter((v) => v !== value) : [...list, value]);
+  return (
+    <>
+      <h4>Végétation dispersée</h4>
+      <label className="appearance-row">
+        <input type="checkbox" checked={!!rule} onChange={(e) => stage.setScatter(e.target.checked ? [{ ...DEFAULT_SCATTER, seed: Math.floor(Math.random() * 1e9) }] : [])} />
+        Disperser au hasard sur la carte {rule ? `(${count} touffes)` : ""}
+      </label>
+      {draft && (
+        <>
+          <label className="appearance-row">
+            Densité
+            <input type="range" min={0.05} max={4} step={0.05} value={draft.density} onChange={(e) => change({ density: Number(e.target.value) })} />
+            <span>{draft.density.toLocaleString("fr-FR")} / m²</span>
+          </label>
+          <div className="map-fields">
+            <NumberField label="Taille min" value={draft.minScale} step={0.1} min={0.05} onChange={(minScale) => change({ minScale: round(minScale), maxScale: Math.max(draft.maxScale, round(minScale)) })} />
+            <NumberField label="Taille max" value={draft.maxScale} step={0.1} min={0.05} onChange={(maxScale) => change({ maxScale: round(maxScale), minScale: Math.min(draft.minScale, round(maxScale)) })} />
+          </div>
+          <p className="lab-note">Pièces :</p>
+          <div className="map-paint-layers">
+            {SCATTER_ASSETS.map((item) => (
+              <label key={item.id} className="appearance-row">
+                <input type="checkbox" checked={draft.assets.includes(item.id)} onChange={() => change({ assets: toggle(draft.assets, item.id) })} />
+                {item.name} ({PACK_LABELS[item.pack]?.split(" (")[0] ?? item.pack})
+              </label>
+            ))}
+          </div>
+          <p className="lab-note">Pousse sur :</p>
+          <div className="map-paint-layers">
+            {layers.map((id, index) => (
+              <label key={id} className="appearance-row">
+                <input type="checkbox" checked={draft.layers.includes(index)} onChange={() => change({ layers: toggle(draft.layers, index).sort() })} />
+                {GROUND_PAINT_TEXTURES[id]?.label ?? id}
+              </label>
+            ))}
+          </div>
+          <div className="map-buttons">
+            <button onClick={() => change({ seed: Math.floor(Math.random() * 1e9) })}>Nouveau tirage</button>
+          </div>
+          <p className="lab-note">
+            Rien ne pousse sous l'eau ni hors des couches cochées : peignez un chemin, les touffes s'en retirent. Les touffes ne bloquent rien.
+          </p>
+        </>
+      )}
     </>
   );
 }
@@ -1948,7 +2173,17 @@ function NumberField({ label, value, step, min, onChange }: { label: string; val
 
 // Menu de tous les décors : recherche, pack, catégories ; un clic choisit le décor à poser (clic dans la scène : poser ;
 // Maj + clic : poser une fois et le choisir ; R / Maj + R : tourner ; clic droit ou Échap : arrêter).
-function DecorMenu({ stage, placing }: { stage: MapStage | null; placing: string | null }) {
+function DecorMenu({
+  stage,
+  placing,
+  placeScale,
+  setPlaceScale,
+}: {
+  stage: MapStage | null;
+  placing: string | null;
+  placeScale: number;
+  setPlaceScale: (scale: number) => void;
+}) {
   const [search, setSearch] = useState("");
   const [pack, setPack] = useState("");
   const groups = useMemo(() => {
@@ -1971,6 +2206,7 @@ function DecorMenu({ stage, placing }: { stage: MapStage | null; placing: string
           clic droit ou Échap pour arrêter.
         </p>
       )}
+      <NumberField label="Taille des décors posés" value={placeScale} step={0.25} min={0.05} onChange={(v) => setPlaceScale(round(v))} />
       <div className="map-buttons">
         <input type="text" placeholder="Rechercher (maison, arbre, Fence…)" value={search} onChange={(e) => setSearch(e.target.value)} />
         <select value={pack} onChange={(e) => setPack(e.target.value)}>

@@ -56,6 +56,21 @@ export interface GroundPaint {
   data: string;
 }
 
+// Végétation dispersée au hasard sur la carte (herbes, petites plantes) : une règle plutôt que des milliers d'objets ;
+// le tirage, fixé par « seed », donne les mêmes touffes partout (éditeur, jeu).
+export interface ScatterRule {
+  // Pièces du catalogue des décors, tirées à égalité.
+  assets: string[];
+  // Touffes par mètre carré, avant les exclusions.
+  density: number;
+  seed: number;
+  // Tailles extrêmes (tirées au hasard entre les deux).
+  minScale: number;
+  maxScale: number;
+  // Couches de la peinture du sol où pousser (indices) : la case doit être à plus de moitié de ces couches.
+  layers: number[];
+}
+
 export interface GameMap {
   version: 2;
   name: string;
@@ -71,6 +86,8 @@ export interface GameMap {
   zones: string;
   // Zones de départ ; les équipes en changent d'une partie à l'autre.
   starts: MapStart[];
+  // Végétation dispersée (absente : aucune).
+  scatter?: ScatterRule[];
   objects: MapObject[];
 }
 
