@@ -27,7 +27,7 @@ import { assetUrl } from "./assets";
 import { createLights, createSky, GROUND_TEXTURES } from "./game/environment";
 import { GROUND_PAINT_TEXTURES, GroundPaintMaterial } from "./game/groundPaintMaterial";
 import { GroundPaintGrid, unionRect, type Brush, type PaintPatch, type PaintRect } from "./groundPaint";
-import { HeightGrid, unionHeightRect, type HeightPatch, type HeightRect, type SculptBrush } from "./terrainSculpt";
+import { HeightGrid, MAX_HEIGHT, unionHeightRect, type HeightPatch, type HeightRect, type SculptBrush } from "./terrainSculpt";
 import { centerOf, fingerprint, MapDocument, round, type Change, type MapDraft } from "./mapEditing";
 
 // Onglet « Carte » de animation-lab.html : l'arène (packages/shared/src/maps/arene.json) en 3D, avec une
@@ -553,7 +553,7 @@ class MapStage {
       const positions = mesh.getVerticesData(VertexBuffer.PositionKind)!;
       for (let i = 0; i < positions.length; i += 3) {
         const h = mapHeight(grids, positions[i], positions[i + 2]);
-        positions[i + 1] = fog ? Math.max(h, map.waterLevel) + 0.08 : h;
+        positions[i + 1] = fog ? Math.max(h, waterSurface(map)) + 0.08 : h;
       }
       mesh.updateVerticesData(VertexBuffer.PositionKind, positions);
       if (!fog) {
@@ -621,7 +621,7 @@ class MapStage {
     const map = this.map;
     if (!map || !this.doc) return;
     const before = map.waterLevel;
-    const after = level <= NO_WATER ? NO_WATER : round(level);
+    const after = level <= NO_WATER ? NO_WATER : Math.min(MAX_HEIGHT, round(level));
     if (before === after) return;
     this.applyWater(after);
     this.doc.commitPaint({ kind: "water", before, after } satisfies GroundPatch);
@@ -649,7 +649,7 @@ class MapStage {
   private buildFog(map: GameMap, grids: MapGrids) {
     const fog = CreateGround("map-fog", { width: map.size, height: map.size, subdivisions: map.size }, this.scene);
     const positions = fog.getVerticesData(VertexBuffer.PositionKind)!;
-    for (let i = 0; i < positions.length; i += 3) positions[i + 1] = Math.max(mapHeight(grids, positions[i], positions[i + 2]), map.waterLevel) + 0.08;
+    for (let i = 0; i < positions.length; i += 3) positions[i + 1] = Math.max(mapHeight(grids, positions[i], positions[i + 2]), waterSurface(map)) + 0.08;
     fog.setVerticesData(VertexBuffer.PositionKind, positions, true);
     fog.isPickable = false;
     const texture = new DynamicTexture("map-fog-texture", FOG_RESOLUTION, this.scene, false);
@@ -1244,6 +1244,11 @@ class MapStage {
   }
 }
 
+// Surface de l'eau sur laquelle se pose le voile du brouillard (-∞ sans eau).
+function waterSurface(map: GameMap): number {
+  return map.waterLevel > NO_WATER ? map.waterLevel : -Infinity;
+}
+
 // Hauteur moyenne du bord de la carte (l'herbe plate autour s'y pose).
 function edgeHeight(grids: MapGrids, size: number): number {
   const half = size / 2;
@@ -1763,7 +1768,7 @@ function ReliefPanel({
       </p>
       <h4>Eau</h4>
       <label className="appearance-row">
-        <input type="checkbox" checked={water} onChange={(e) => setWaterLevel(e.target.checked ? round(focusHeight - 0.5) : NO_WATER)} />
+        <input type="checkbox" checked={water} onChange={(e) => setWaterLevel(e.target.checked ? Math.max(NO_WATER + 0.5, round(focusHeight - 0.5)) : NO_WATER)} />
         Plan d'eau (remplit tout ce qui est plus bas)
       </label>
       {water && <NumberField label="Niveau de l'eau (m)" value={waterLevel} step={0.1} onChange={setWaterLevel} />}
@@ -1923,7 +1928,8 @@ function NumberField({ label, value, step, min, onChange }: { label: string; val
     const clean = text.trim().replace(",", ".");
     const next = Number(clean);
     if (clean && Number.isFinite(next) && next !== value && (min === undefined || next >= min)) onChange(next);
-    else setText(String(value));
+    // Valeur refusée, ou arrondie par l'éditeur à la même valeur : le champ reprend la valeur retenue.
+    setText(String(value));
   };
   return (
     <label className="fx-field">
