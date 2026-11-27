@@ -82,7 +82,7 @@ const COLLISION_COLORS: Record<Exclude<MapCollision, "none">, Color3> = {
   sight: new Color3(0.3, 0.6, 1),
 };
 
-// Herbe autour de la carte : taille d'une répétition de la texture (m), comme dans le jeu.
+// Herbe autour d'une carte sans texture de fond connue : taille d'une répétition (m), comme dans le jeu.
 const GRASS_TILE = 8;
 // Bande d'herbe plate autour de la carte, jusqu'à l'horizon.
 const MARGIN = 700;
@@ -354,7 +354,9 @@ class MapStage {
 
     // Herbe plate autour de la carte (quatre bandes, sans recouvrir la carte), au niveau moyen de son bord.
     const outsideMaterial = new StandardMaterial("map-outside-material", this.scene);
-    outsideMaterial.diffuseTexture = this.tiled(GROUND_TEXTURES.grass, (size + MARGIN * 2) / GRASS_TILE);
+    // Texture de fond de la carte (première couche de la peinture), comme le sol qui la borde.
+    const background = GROUND_PAINT_TEXTURES[paint.layers[0]] ?? { file: GROUND_TEXTURES.grass, tile: GRASS_TILE };
+    outsideMaterial.diffuseTexture = this.tiled(background.file, (size + MARGIN * 2) / background.tile);
     outsideMaterial.specularColor = Color3.Black();
     const full = size + MARGIN * 2;
     const bands: [number, number, number, number][] = [

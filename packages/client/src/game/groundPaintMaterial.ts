@@ -33,6 +33,15 @@ export const GROUND_PAINT_TEXTURES: Record<string, GroundPaintTexture> = {
   flagstone: { file: "flagstone.webp", tile: 6, label: "Dalle de pierre" },
   rock: { file: "rock.webp", tile: 6, label: "Rocaille" },
   water: { file: "water.webp", tile: 8, label: "Eau" },
+  // En aplats, couleurs de la palette KayKit (scripts/generate-flat-ground.mjs) : le style des décors KayKit et LowPoly.
+  "flat-grass": { file: "flat-grass.webp", tile: 12, label: "Herbe" },
+  "flat-grass-dark": { file: "flat-grass-dark.webp", tile: 12, label: "Herbe sombre" },
+  "flat-path": { file: "flat-path.webp", tile: 10, label: "Chemin" },
+  "flat-earth": { file: "flat-earth.webp", tile: 10, label: "Terre battue" },
+  "flat-paving": { file: "flat-paving.webp", tile: 5, label: "Pavés" },
+  "flat-stone": { file: "flat-stone.webp", tile: 10, label: "Pierre" },
+  "flat-sand": { file: "flat-sand.webp", tile: 6, label: "Sable (lit de rivière)" },
+  "flat-water": { file: "flat-water.webp", tile: 8, label: "Eau" },
 };
 
 // Noms des textures du shader (toujours 8 couches : le code ne dépend pas de l'instance, Babylon le demande dès la
