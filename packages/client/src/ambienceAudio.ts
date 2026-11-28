@@ -159,10 +159,16 @@ const BUFFERS = new Map<string, Promise<AudioBuffer | null>>();
 // Morceaux du jeu (menus et parties) : choix proposés dans l'éditeur.
 export const MUSIC_TRACKS = [...new Set(Object.values(MUSIC).flat())].sort();
 
-// Morceaux construits (public/music/index.json) et ceux du jeu.
+// Morceaux construits (public/music/index.json), ceux du jeu, et ceux essayés sur le poste sans être construits
+// (public/ambience/music/index.json : liste d'identifiants, hors du dépôt).
 export async function availableMusic(): Promise<string[]> {
-  const index = await musicIndex();
-  return [...new Set([...MUSIC_TRACKS, ...Object.keys(index)])].sort();
+  const [index, local] = await Promise.all([
+    musicIndex(),
+    fetch(assetUrl(`${URL}music/index.json`))
+      .then((r) => (r.ok ? (r.json() as Promise<string[]>) : []))
+      .catch(() => [] as string[]),
+  ]);
+  return [...new Set([...MUSIC_TRACKS, ...Object.keys(index), ...local])].sort();
 }
 
 let INDEX: Promise<Record<string, { duration: number }>> | null = null;
