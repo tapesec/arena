@@ -24,7 +24,7 @@ import { UtilityLayerRenderer } from "@babylonjs/core/Rendering/utilityLayerRend
 import { Scene } from "@babylonjs/core/scene";
 import { GLTFLoaderAnimationStartMode } from "@babylonjs/loaders/glTF/glTFFileLoader";
 import { registerBuiltInLoaders } from "@babylonjs/loaders/dynamic";
-import { decodeGrids, encodeHeights, mapHeight, NO_WATER, type ScatterRule, type GameMap, type MapCollision, type MapGrids, type MapObject } from "@arena/shared";
+import { CLASSES, decodeGrids, encodeHeights, mapHeight, NO_WATER, type ScatterRule, type GameMap, type MapCollision, type MapGrids, type MapObject } from "@arena/shared";
 import catalogJson from "./mapCatalog.json";
 import { assetUrl } from "./assets";
 import { createLights, createSky, GROUND_TEXTURES } from "./game/environment";
@@ -33,6 +33,9 @@ import { GroundPaintGrid, unionRect, type Brush, type PaintPatch, type PaintRect
 import { MAX_SCATTER, scatter } from "./scatter";
 import { HeightGrid, MAX_HEIGHT, unionHeightRect, type HeightPatch, type HeightRect, type SculptBrush } from "./terrainSculpt";
 import { centerOf, fingerprint, MapDocument, round, type Change, type MapDraft } from "./mapEditing";
+import { CharacterAssets } from "./game/characterAssets";
+import { MapPlayer } from "./mapPlay";
+import { walkObstacles } from "./mapWalk";
 
 // Onglet « Carte » de animation-lab.html : l'arène (packages/shared/src/maps/arene.json) en 3D, avec une
 // caméra libre, l'aperçu du brouillard de guerre à rayon réglable, un compteur de charge, et l'édition des décors :
@@ -54,6 +57,8 @@ interface DecorCatalog {
   items: CatalogItem[];
 }
 const CATALOG = catalogJson as DecorCatalog;
+// Personnages du mode jeu, dans l'ordre de l'écran de choix.
+const CLASS_LIST = Object.values(CLASSES);
 const CATALOG_ITEMS = new Map(CATALOG.items.map((item) => [item.id, item]));
 
 // Noms des packs dans le menu des décors.
@@ -211,6 +216,9 @@ class MapStage {
   private pointerDown: { x: number; y: number } | null = null;
   private pointerGround: { x: number; z: number } | null = null;
   onEdit: () => void = () => {};
+  // Mode jeu : personnage jouable (null : édition), et personnages du jeu chargés une fois.
+  private player: MapPlayer | null = null;
+  private characters: CharacterAssets | null = null;
 
   constructor(canvas: HTMLCanvasElement) {
     registerBuiltInLoaders();
@@ -1083,6 +1091,8 @@ class MapStage {
   // --- Clics dans la scène ---
 
   private onPointer(info: PointerInfo) {
+    // Mode jeu : la souris est à la caméra du jeu.
+    if (this.player) return;
     const event = info.event as PointerEvent;
     if (info.type === PointerEventTypes.POINTERMOVE) {
       this.pointerGround = this.groundAtPointer();
@@ -1356,6 +1366,13 @@ class MapStage {
 
   // Point regardé : le sol au centre de l'écran, recalculé seulement quand la caméra bouge.
   private tick() {
+    if (this.player) {
+      this.player.step(Math.min(this.engine.getDeltaTime() / 1000, 0.1));
+      // Le brouillard de vision et le point affiché suivent le personnage.
+      this.focus = { x: this.player.root.position.x, z: this.player.root.position.z };
+      this.drawFog();
+      return;
+    }
     const camera = this.camera;
     const moved = !camera.position.equalsWithEpsilon(this.lastCamera.position, 1e-3) || !camera.rotation.equalsWithEpsilon(this.lastCamera.rotation, 1e-4);
     if (moved && this.grids) {
@@ -1381,6 +1398,55 @@ class MapStage {
   }
   private lastCamera = { position: new Vector3(NaN, NaN, NaN), rotation: new Vector3(NaN, NaN, NaN) };
 
+  // --- Mode jeu ---
+
+  get playing(): boolean {
+    return !!this.player;
+  }
+
+  // Un personnage du jeu (classe et camp) apparaît au point regardé, tourné comme la caméra libre ; la caméra du jeu le
+  // suit. onExit : Échap ; onLoaded : personnage affiché (ou introuvable).
+  // Renvoie faux si la carte n'est pas prête.
+  startPlay(classId: string, camp: number, onExit: () => void, onLoaded: (ok: boolean) => void): boolean {
+    const grids = this.grids;
+    const map = this.map;
+    const canvas = this.engine.getRenderingCanvas();
+    if (this.player || !grids || !map || !this.doc || !canvas) return false;
+    this.endStroke();
+    this.stopPlacing();
+    this.selectIds([]);
+    this.groundMaterial?.setBrush(0, 0, 0, 0);
+    this.camera.detachControl();
+    this.characters ??= new CharacterAssets(this.scene);
+    const half = map.size / 2;
+    const at = this.focus ?? { x: 0, z: 0 };
+    const look = this.camera.getDirection(Vector3.Forward());
+    const start = { x: Math.max(-half, Math.min(half, at.x)), z: Math.max(-half, Math.min(half, at.z)), facing: Math.atan2(look.x, look.z) };
+    const world = {
+      height: (x: number, z: number) => mapHeight(grids, x, z),
+      obstacles: walkObstacles(this.doc.list(), (asset) => CATALOG_ITEMS.get(asset)),
+      half,
+    };
+    this.player = new MapPlayer(this.scene, canvas, this.characters, classId, camp, start, world, onExit, onLoaded);
+    this.scene.activeCamera = this.player.camera;
+    return true;
+  }
+
+  // Retour à l'édition : la caméra libre reprend là où était celle du jeu.
+  stopPlay() {
+    const player = this.player;
+    if (!player) return;
+    this.player = null;
+    const camera = player.camera;
+    this.camera.position.copyFrom(camera.globalPosition);
+    this.camera.setTarget(player.root.position.clone());
+    this.scene.activeCamera = this.camera;
+    player.dispose();
+    this.camera.attachControl(true);
+    this.setCameraKeys(true);
+    this.lastCamera.position.set(NaN, NaN, NaN);
+  }
+
   stats(): MapStats {
     const focus = this.focus && this.grids ? { ...this.focus, height: mapHeight(this.grids, this.focus.x, this.focus.z) } : null;
     return {
@@ -1395,6 +1461,7 @@ class MapStage {
 
   dispose() {
     this.disposed = true;
+    this.player?.dispose();
     this.engine.getRenderingCanvas()?.removeEventListener("contextmenu", this.onContextMenu);
     this.engine.getRenderingCanvas()?.removeEventListener("pointerleave", this.onPointerLeave);
     window.removeEventListener("keydown", this.onKey);
@@ -1556,6 +1623,11 @@ export function MapEditor() {
   const [stickToGround, setStickToGround] = useState(true);
   const [collisions, setCollisions] = useState(false);
   const [saving, setSaving] = useState(false);
+  // Mode jeu : classe et camp du personnage, partie en cours, chargement du personnage.
+  const [playClass, setPlayClass] = useState<string>(CLASS_LIST[0].id);
+  const [playCamp, setPlayCamp] = useState(0);
+  const [playing, setPlaying] = useState(false);
+  const [playLoading, setPlayLoading] = useState(false);
 
   useEffect(() => {
     const stage = new MapStage(canvasRef.current!);
@@ -1664,6 +1736,22 @@ export function MapEditor() {
       setSaving(false);
     }
   };
+  const startPlay = () => {
+    const stage = stageRef.current;
+    if (!stage) return;
+    const started = stage.startPlay(playClass, playCamp, stopPlay, (ok) => {
+      setPlayLoading(false);
+      if (!ok) setNotice("Personnage introuvable : la caméra du jeu suit un point invisible.");
+    });
+    setPlaying(started);
+    setPlayLoading(started);
+  };
+  const stopPlay = () => {
+    stageRef.current?.stopPlay();
+    setPlaying(false);
+    setPlayLoading(false);
+  };
+
   const saveRef = useRef(save);
   saveRef.current = save;
 
@@ -1671,7 +1759,8 @@ export function MapEditor() {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const stage = stageRef.current;
-      if (!stage || typing(event) || stage.busy) return;
+      // Mode jeu : le clavier est au personnage (Échap revient à l'édition, voir MapPlayer).
+      if (!stage || typing(event) || stage.busy || stage.playing) return;
       const command = event.ctrlKey || event.metaKey;
       const key = event.key.toLowerCase();
       if (command && key === "z") {
@@ -1764,6 +1853,34 @@ export function MapEditor() {
           Caméra libre : clic maintenu pour regarder, Z/Q/S/D (ou W/A/S/D) pour avancer, E ou Espace pour monter, C pour descendre, Maj pour aller plus vite.
         </p>
 
+        <h4>Mode jeu</h4>
+        <label className="appearance-row">
+          Personnage
+          <select value={playClass} disabled={playing} onChange={(e) => setPlayClass(e.target.value)}>
+            {CLASS_LIST.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+          <select value={playCamp} disabled={playing} onChange={(e) => setPlayCamp(Number(e.target.value))}>
+            <option value={0}>camp 1</option>
+            <option value={1}>camp 2</option>
+          </select>
+        </label>
+        <div className="map-buttons">
+          <button className={playing ? "lab-tab-active" : ""} disabled={!stage || !!message} onClick={() => (playing ? stopPlay() : startPlay())} title="Échap pour revenir à l'édition">
+            {playing ? "Revenir à l'édition" : "Jouer"}
+          </button>
+        </div>
+        {playing && (
+          <p className="lab-note">
+            {playLoading ? "Chargement du personnage… " : ""}
+            Z/Q/S/D (ou W/A/S/D) pour courir, clic droit maintenu pour tourner la caméra, molette pour zoomer, V pour la replacer, Échap pour revenir à l'édition. Les décors qui bloquent le passage arrêtent le personnage ; il ne monte pas encore dessus.
+          </p>
+        )}
+
+        {!playing && (
         <div className="map-buttons">
           <button className={tool === "decor" ? "lab-tab-active" : ""} onClick={() => setTool("decor")}>
             Décors
@@ -1781,9 +1898,10 @@ export function MapEditor() {
             Rétablir
           </button>
         </div>
-        {tool === "paint" && <PaintPanel layers={stage?.paintLayers() ?? []} brush={brush} setBrush={setBrush} erasing={erasing} setErasing={setErasing} />}
-        {tool === "paint" && stage && <ScatterPanel stage={stage} rules={edit.scatter} layers={stage.paintLayers()} count={stats?.scattered ?? 0} />}
-        {tool === "relief" && (
+        )}
+        {!playing && tool === "paint" && <PaintPanel layers={stage?.paintLayers() ?? []} brush={brush} setBrush={setBrush} erasing={erasing} setErasing={setErasing} />}
+        {!playing && tool === "paint" && stage && <ScatterPanel stage={stage} rules={edit.scatter} layers={stage.paintLayers()} count={stats?.scattered ?? 0} />}
+        {!playing && tool === "relief" && (
           <ReliefPanel
             brush={sculpt}
             setBrush={setSculpt}
@@ -1794,7 +1912,7 @@ export function MapEditor() {
             setWaterLevel={(level) => stage?.setWaterLevel(level)}
           />
         )}
-        {tool === "decor" && (
+        {!playing && tool === "decor" && (
         <>
         <h4>Édition</h4>
         <div className="map-buttons">
