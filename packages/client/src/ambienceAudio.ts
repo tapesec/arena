@@ -203,8 +203,8 @@ function loadMusic(context: AudioContext, id: string): Promise<{ buffer: AudioBu
   return loaded;
 }
 
-// Volume de la musique (celui des parties en combat, voir MUSIC_LEVELS).
-const MUSIC_LEVEL = MUSIC_LEVELS.normal;
+// Volume de la musique : celui de la préparation (voir MUSIC_LEVELS), sous l'ambiance ; plus fort, elle la couvrait.
+const MUSIC_LEVEL = MUSIC_LEVELS.soft;
 // Fondu d'une rive à l'autre (constante de temps, s) : quelques secondes en tout.
 const MUSIC_CROSSFADE = 1.5;
 
