@@ -93,10 +93,21 @@
       "fade": 3
     }
   ],
-  "music": {"aube":"shine","crepuscule":"hiddenPalace"},
+  "music": {
+    "aube": "shine",
+    "crepuscule": "hiddenPalace"
+  },
+  "soundMix": {
+    "fountain": 0.25,
+    "calls": 0.8,
+    "bed": 0.2,
+    "music": 0.95,
+    "river": 0.6,
+    "brazier": 0.75
+  },
   "objects": [
     {"id":"o11","asset":"lp-env/Log_2","x":9.908,"y":0.486,"z":-29.222,"ry":0,"scale":1,"collision":"move"},
-    {"id":"o115","asset":"kk-hex/building_castle_blue","x":-43.01,"y":0,"z":-26.769,"ry":0,"scale":2.785,"collision":"both"},
+    {"id":"o115","asset":"kk-hex/building_castle_blue","x":-43.01,"y":0,"z":-26.769,"ry":0,"scale":2.241,"collision":"both"},
     {"id":"o116","asset":"kk-hex/building_archeryrange_blue","x":-60.543,"y":2.483,"z":57.54,"ry":1.627,"scale":1.963,"collision":"both"},
     {"id":"o117","asset":"kk-hex/building_tavern_blue","x":-42.582,"y":1.143,"z":68.687,"ry":-3.089,"scale":2,"collision":"both"},
     {"id":"o118","asset":"village/Prop_WoodenFence_Single","x":-66.086,"y":0,"z":-6.362,"ry":0.303,"scale":2,"collision":"move"},
@@ -138,7 +149,7 @@
     {"id":"o227","asset":"hf-market/Table_Market_Trestle_01","x":-70.5,"y":0.598,"z":66.3,"ry":0,"scale":1.3,"collision":"move","group":"g8"},
     {"id":"o228","asset":"hf-market/Stool_ThreeLeg_01","x":-72.4,"y":0.606,"z":65.4,"ry":0,"scale":1.3,"collision":"none","group":"g8"},
     {"id":"o229","asset":"hf-market/Stool_ThreeLeg_01","x":-68.6,"y":0.985,"z":65.4,"ry":0,"scale":1.3,"collision":"none","group":"g8"},
-    {"id":"o230","asset":"hf-market/Fountain_Market_01","x":-69.8,"y":1.132,"z":48.8,"ry":0,"scale":1.3,"collision":"both","emitter":{"kind":"spray"}},
+    {"id":"o230","asset":"hf-market/Fountain_Market_01","x":-31.917,"y":2.945,"z":53.896,"ry":0,"scale":1.3,"collision":"both","emitter":{"kind":"spray"}},
     {"id":"o231","asset":"hf-market/Lantern_Post_Iron_01","x":-55.5,"y":1.983,"z":65.2,"ry":3.1416,"scale":1.3,"collision":"both"},
     {"id":"o232","asset":"hf-market/Lantern_Post_Iron_01","x":-59.6,"y":3.468,"z":49.8,"ry":1.0879,"scale":1.3,"collision":"both","light":{"color":"#ffd890","radius":5}},
     {"id":"o233","asset":"hf-market/HandCart_Push_01","x":-35.6,"y":0.83,"z":67,"ry":1.5708,"scale":1.3,"collision":"move"},
@@ -383,6 +394,16 @@
     {"id":"o472","asset":"hf-temple/Lantern_Grave_Post_01","x":32.729,"y":2.861,"z":-53.513,"ry":0.3191,"scale":1.3,"collision":"move","group":"g27","light":{"color":"#8fd0ff","radius":6,"x":-0.8,"height":2.023}},
     {"id":"o473","asset":"hf-temple/Lantern_Grave_Post_01","x":6.074,"y":0,"z":-58.69,"ry":2.83,"scale":1,"collision":"both","light":{"color":"#8fd0ff","radius":6,"x":-0.643,"height":1.605}},
     {"id":"o474","asset":"hf-temple/Lantern_Grave_Post_01","x":49.937,"y":4.412,"z":-36.565,"ry":-0.072,"scale":1,"collision":"both","light":{"color":"#8fd0ff","radius":6,"x":-0.629,"height":1.584}},
-    {"id":"o475","asset":"tripo/Pont_Aube_Crepuscule","x":-3.343,"y":-0.848,"z":-32.018,"ry":-0.5316,"scale":28,"collision":"none","walkable":true,"light":{"color":"#8fd0ff","radius":6,"x":3.132,"height":7.7,"z":-11.341}}
+    {"id":"o475","asset":"tripo/Pont_Aube_Crepuscule","x":-3.343,"y":-0.848,"z":-32.018,"ry":-0.5316,"scale":28,"collision":"none","walkable":true,"light":{"color":"#8fd0ff","radius":6,"x":3.132,"height":7.7,"z":-11.341}},
+    {"id":"o476","asset":"hf-nature/Tree_Birch_01","x":29.652,"y":7.783,"z":49.066,"ry":0.3,"scale":1,"collision":"both","group":"g28"},
+    {"id":"o477","asset":"hf-nature/Tree_Birch_03","x":32.852,"y":6.787,"z":43.866,"ry":1.2,"scale":1,"collision":"both","group":"g28"},
+    {"id":"o478","asset":"hf-nature/Tree_Poplar_01","x":29.052,"y":6.843,"z":56.066,"ry":2,"scale":1,"collision":"both","group":"g28"},
+    {"id":"o479","asset":"hf-nature/Bush_Round_01","x":31.452,"y":7.448,"z":52.466,"ry":0.5,"scale":1.3,"collision":"move","group":"g28"},
+    {"id":"o480","asset":"hf-nature/Bush_Berry_01","x":34.852,"y":6.863,"z":47.466,"ry":1,"scale":1.3,"collision":"move","group":"g28"},
+    {"id":"o481","asset":"hf-nature/Log_Mossy_03","x":35.652,"y":6.498,"z":51.466,"ry":0.4,"scale":1.1,"collision":"move","group":"g28"},
+    {"id":"o482","asset":"hf-nature/Fern_Arching_01","x":33.052,"y":7.207,"z":48.466,"ry":0,"scale":1.3,"collision":"none","group":"g28"},
+    {"id":"o483","asset":"hf-nature/Grass_Tall_01","x":28.452,"y":7.961,"z":52.666,"ry":0,"scale":1.3,"collision":"none","group":"g28"},
+    {"id":"o484","asset":"hf-nature/Grass_Tall_01","x":31.452,"y":7.121,"z":46.466,"ry":1,"scale":1.3,"collision":"none","group":"g28"},
+    {"id":"o485","asset":"hf-nature/Tree_Dead_01","x":55.199,"y":2.855,"z":-11.165,"ry":0.4,"scale":1,"collision":"both"}
   ]
 }
