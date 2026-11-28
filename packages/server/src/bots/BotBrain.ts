@@ -421,6 +421,8 @@ export class BotBrain {
     for (let attempt = 0; ; attempt++) {
       const point = { x: (Math.random() * 2 - 1) * range, z: (Math.random() * 2 - 1) * range };
       if (isInsideObstacle(point, PLAYER_RADIUS + 0.5)) continue;
+      // Ni dans l'eau, ni sur un îlot sans passage (les 200 premiers essais).
+      if (attempt < 200 && !this.pathfinder.reachable(point)) continue;
       if (attempt < 50 && this.distanceTo(point) < minDistance) continue;
       return point;
     }

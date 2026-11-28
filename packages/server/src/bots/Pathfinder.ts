@@ -91,14 +91,15 @@ export class Pathfinder {
 
   // Liste de points de passage jusqu'à la destination (sans le point de départ), ou null si impossible.
   findPath(from: Position, to: Position): Position[] | null {
-    if (hasClearPath(from, to, MARGIN)) return [to];
+    // Tout droit si rien ne bloque et qu'on ne traverse pas d'eau (sinon l'A* cherche le pont ou un gué).
+    if (hasClearPath(from, to, MARGIN) && waterLength(from, to) === 0) return [to];
 
     const start = this.nearestFreeCell(from);
     const goal = this.nearestFreeCell(to);
     if (start === null || goal === null) return null;
 
     const cells = this.aStar(start, goal);
-    if (!cells) return null;
+    if (!cells) return hasClearPath(from, to, MARGIN) ? [to] : null;
     const points = cells.map((cell) => this.cellCenter(cell % this.size, Math.floor(cell / this.size)));
     // On termine sur la destination exacte si elle est accessible depuis la dernière case.
     if (hasClearPath(points[points.length - 1], to, MARGIN)) points.push(to);
@@ -166,7 +167,8 @@ export class Pathfinder {
     return cells.reverse();
   }
 
-  // Lissage : depuis chaque point, on saute directement au point le plus lointain visible en ligne droite.
+  // Lissage : depuis chaque point, on saute directement au point le plus lointain visible en ligne droite, sans traverser
+  // plus d'eau que le chemin trouvé (le raccourci ne doit pas défaire le détour par le pont).
   private smooth(from: Position, points: Position[]): Position[] {
     const result: Position[] = [];
     let anchor = from;
@@ -174,7 +176,9 @@ export class Pathfinder {
     while (index < points.length) {
       let furthest = index;
       for (let j = points.length - 1; j > index; j--) {
-        if (hasClearPath(anchor, points[j], MARGIN)) {
+        let wet = waterLength(anchor, points[index]);
+        for (let k = index; k < j; k++) wet += waterLength(points[k], points[k + 1]);
+        if (hasClearPath(anchor, points[j], MARGIN) && waterLength(anchor, points[j]) <= wet + 0.5) {
           furthest = j;
           break;
         }
@@ -184,6 +188,13 @@ export class Pathfinder {
       index = furthest + 1;
     }
     return result;
+  }
+
+  // Vrai si un bot peut se rendre à ce point : case libre reliée à ses voisines, hors de l'eau (destinations au hasard).
+  reachable(pos: Position): boolean {
+    const [col, row] = this.cellOf(pos);
+    const cell = row * this.size + col;
+    return !this.blocked[cell] && this.links[cell] !== 0 && !this.water[cell];
   }
 
   private cellCenter(col: number, row: number): Position {
@@ -207,7 +218,8 @@ export class Pathfinder {
           const z = row + dz;
           if (x < 0 || z < 0 || x >= this.size || z >= this.size) continue;
           const cell = z * this.size + x;
-          if (this.blocked[cell]) continue;
+          // Une case libre sans aucun passage vers ses voisines (îlot, haut d'un parapet) est un piège.
+          if (this.blocked[cell] || !this.links[cell]) continue;
           const center = this.cellCenter(x, z);
           const dist = Math.hypot(center.x - pos.x, center.z - pos.z);
           if (dist < bestDist) {
@@ -220,6 +232,18 @@ export class Pathfinder {
     }
     return null;
   }
+}
+
+// Longueur (m) du segment a→b dans l'eau, mesurée tous les demi-mètres.
+function waterLength(a: Position, b: Position): number {
+  const length = Math.hypot(b.x - a.x, b.z - a.z);
+  const steps = Math.max(1, Math.ceil(length / 0.5));
+  let wet = 0;
+  for (let i = 1; i <= steps; i++) {
+    const t = (i - 0.5) / steps;
+    if (ARENA.water(a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t)) wet += length / steps;
+  }
+  return wet;
 }
 
 // File de priorité minimale (tas binaire) : donne toujours la case la plus prometteuse en premier.
