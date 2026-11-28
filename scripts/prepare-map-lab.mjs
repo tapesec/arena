@@ -47,6 +47,9 @@ const LIBRARIES = [
     dir: "tripo-decor",
     ext: ".glb",
     tripo: true,
+    // Une seule texture par pièce, étalée sur une grande pièce (le pont : 28 m) : gardée en 2048 px, peu compressée.
+    textureSize: 2048,
+    quality: 95,
     // Modèles Tripo retenus (dans tripo-out/, à côté du dépôt), copiés ici sous le nom de la pièce s'ils sont présents.
     sources: { Pont_Aube_Crepuscule: "../tripo-out/pont-aube-crepuscule/modele/model.glb" },
   },
@@ -173,7 +176,7 @@ function wrapScene(doc, scene, name) {
   return node;
 }
 
-async function buildLibrary({ pack, dir, hearthfold, ext, scale = 1, opaque, kaykit, tripo }) {
+async function buildLibrary({ pack, dir, hearthfold, ext, scale = 1, opaque, kaykit, tripo, textureSize = TEXTURE_SIZE, quality = 90 }) {
   const files = (await readdir(path.join(SOURCE, dir), { recursive: true }))
     .filter((f) => f.endsWith(ext ?? (hearthfold ? ".glb" : ".gltf")))
     .sort();
@@ -246,7 +249,7 @@ async function buildLibrary({ pack, dir, hearthfold, ext, scale = 1, opaque, kay
   await doc.transform(
     dedup(),
     prune(),
-    textureCompress({ encoder: sharp, targetFormat: "webp", resize: [TEXTURE_SIZE, TEXTURE_SIZE], quality: 90 }),
+    textureCompress({ encoder: sharp, targetFormat: "webp", resize: [textureSize, textureSize], quality }),
     unpartition(),
   );
   const file = `${pack}.glb`;
