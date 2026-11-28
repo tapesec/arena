@@ -87,6 +87,7 @@ const PACK_LABELS: Record<string, string> = {
   "hf-nature": "Nature (Hearthfold)",
   "hf-dungeon": "Donjon (Hearthfold)",
   "kk-hex": "Médiéval hexagonal (KayKit)",
+  tripo: "Créations (Tripo)",
   "lp-env": "Nature low poly (LowPoly Environment)",
 };
 

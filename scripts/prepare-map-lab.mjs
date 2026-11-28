@@ -38,6 +38,10 @@ const LIBRARIES = [
   })),
   { pack: "kk-hex", dir: "kaykit-hex", ext: ".gltf", scale: 4, kaykit: true },
   { pack: "lp-env", dir: "lowpoly-env", ext: ".glb", opaque: true },
+  // Décors générés avec Tripo AI (tripo-out/, copiés dans assets-source/tripo-decor/ sous le nom de la pièce) : modèles
+  // d'environ 1 m, centrés sur leur pivot. « tripo » : posés sur le sol (pivot ramené sous la pièce), taille réglée dans
+  // l'éditeur ; un pont se marche dessus.
+  { pack: "tripo", dir: "tripo-decor", ext: ".glb", tripo: true },
 ];
 
 // Catégories des dossiers Hearthfold (menu de l'éditeur). Les plantes se rangent d'après leur nom (CATEGORIES).
@@ -115,7 +119,7 @@ function defaultCollision(name, category, size, min, max, hearthfold, kit) {
   if (kit) {
     if (/fence/i.test(name)) return "move";
     // Ponts : on marche dessus.
-    if (/bridge/i.test(name)) return "none";
+    if (/bridge|^Pont/i.test(name)) return "none";
     if (size[1] < 0.3) return "none";
     if (size[1] < 1.2) return size[0] < 0.6 && size[2] < 0.6 ? "none" : "move";
     return "both";
@@ -161,7 +165,7 @@ function wrapScene(doc, scene, name) {
   return node;
 }
 
-async function buildLibrary({ pack, dir, hearthfold, ext, scale = 1, opaque, kaykit }) {
+async function buildLibrary({ pack, dir, hearthfold, ext, scale = 1, opaque, kaykit, tripo }) {
   const files = (await readdir(path.join(SOURCE, dir), { recursive: true }))
     .filter((f) => f.endsWith(ext ?? (hearthfold ? ".glb" : ".gltf")))
     .sort();
@@ -186,13 +190,17 @@ async function buildLibrary({ pack, dir, hearthfold, ext, scale = 1, opaque, kay
       }
     }
     const gltf = getBounds(part.getRoot().listScenes()[0]);
+    // Tripo : la pièce est centrée sur son pivot ; on la remonte pour que son pied soit au pivot (posée sur le sol).
+    const lift = tripo ? -gltf.min[1] * scale : 0;
     const bounds = {
-      min: [-gltf.max[0] * scale, gltf.min[1] * scale, gltf.min[2] * scale],
-      max: [-gltf.min[0] * scale, gltf.max[1] * scale, gltf.max[2] * scale],
+      min: [-gltf.max[0] * scale, gltf.min[1] * scale + lift, gltf.min[2] * scale],
+      max: [-gltf.min[0] * scale, gltf.max[1] * scale + lift, gltf.max[2] * scale],
     };
     const size = bounds.max.map((v, i) => round(v - bounds.min[i]));
     const folder = path.dirname(file);
-    let category = kaykit
+    let category = tripo
+      ? "créations Tripo"
+      : kaykit
       ? kaykitCategory(folder, name)
       : hearthfold && HEARTHFOLD_CATEGORIES[folder]
         ? HEARTHFOLD_CATEGORIES[folder]
@@ -212,18 +220,18 @@ async function buildLibrary({ pack, dir, hearthfold, ext, scale = 1, opaque, kay
       category,
       min: bounds.min.map(round),
       max: bounds.max.map(round),
-      collision: defaultCollision(name, category, size, bounds.min, bounds.max, hearthfold, kaykit || opaque),
+      collision: defaultCollision(name, category, size, bounds.min, bounds.max, hearthfold, kaykit || opaque || tripo),
     });
     if (!doc) {
       doc = part;
-      wrapScene(doc, doc.getRoot().listScenes()[0], name).setScale([scale, scale, scale]);
+      wrapScene(doc, doc.getRoot().listScenes()[0], name).setScale([scale, scale, scale]).setTranslation([0, lift, 0]);
       continue;
     }
     const scene = doc.getRoot().listScenes()[0];
     const partScene = part.getRoot().listScenes()[0];
     const map = mergeDocuments(doc, part);
     const merged = map.get(partScene);
-    wrapScene(doc, merged, name).setScale([scale, scale, scale]);
+    wrapScene(doc, merged, name).setScale([scale, scale, scale]).setTranslation([0, lift, 0]);
     for (const child of merged.listChildren()) scene.addChild(child);
     merged.dispose();
   }

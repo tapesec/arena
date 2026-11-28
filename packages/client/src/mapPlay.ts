@@ -21,6 +21,8 @@ const MAX_SUBSTEP = 0.25;
 export const STEP_UP = 0.6;
 const CHEST = 1.4;
 const GRAVITY = 25;
+// Portée du regard à hauteur de genou (m, en plus du pas).
+const KNEE_REACH = 0.3;
 
 export interface PlayWorld {
   // Hauteur du sol (m).
@@ -114,11 +116,18 @@ export class MapPlayer {
     const feet = p.y;
     const ux = dx / length;
     const uz = dz / length;
-    // Au-dessus d'une marche (au centre et sur les deux épaules : une barrière ajourée arrête aussi) et à hauteur de
-    // poitrine, plus le rayon du personnage.
+    // Au-dessus d'une marche (au centre et sur les deux épaules : une barrière ajourée arrête aussi), regardé de près
+    // (KNEE_REACH : une rampe raide, qui monte de moins d'une marche sur cette distance, ne compte pas comme un mur), et à
+    // hauteur de poitrine, plus le rayon du personnage.
     const side = WALK_RADIUS * 0.7;
-    for (const [h, offset] of [[STEP_UP + 0.1, 0], [STEP_UP + 0.1, side], [STEP_UP + 0.1, -side], [CHEST, 0]]) {
-      if (this.world.hits(p.x + uz * offset, feet + h, p.z - ux * offset, ux, uz, length + WALK_RADIUS)) return false;
+    const rays: [number, number, number][] = [
+      [STEP_UP + 0.1, 0, KNEE_REACH],
+      [STEP_UP + 0.1, side, KNEE_REACH],
+      [STEP_UP + 0.1, -side, KNEE_REACH],
+      [CHEST, 0, WALK_RADIUS],
+    ];
+    for (const [h, offset, reach] of rays) {
+      if (this.world.hits(p.x + uz * offset, feet + h, p.z - ux * offset, ux, uz, length + reach)) return false;
     }
     const pushed = pushOut({ x: p.x + dx, z: p.z + dz }, feet, this.world.obstacles);
     const limit = this.world.half - WALK_RADIUS;
