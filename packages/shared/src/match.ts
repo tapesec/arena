@@ -1,4 +1,5 @@
 import type { Position } from "./movement";
+import { ARENA_MAP } from "./arenaMap";
 
 // Déroulement d'une partie :
 // - classSelect : salle d'attente. Les équipes sont complétées par des bots, qui cèdent leur place aux joueurs qui
@@ -31,11 +32,8 @@ export interface StartZone {
   radius: number;
 }
 
-// Deux coins opposés de l'arène : l'équipe 1 part du bas de l'écran, l'équipe 2 du haut.
-export const START_ZONES: StartZone[] = [
-  { x: -36, z: -36, radius: 8 },
-  { x: 36, z: 36, radius: 8 },
-];
+// Zones de départ des deux équipes : celles de la carte (posées dans l'éditeur).
+export const START_ZONES: StartZone[] = ARENA_MAP.starts.slice(0, 2).map(({ x, z, radius }) => ({ x, z, radius }));
 
 // Garde une position à l'intérieur d'une zone de départ (pendant la préparation).
 export function confineToZone(pos: Position, zone: StartZone): Position {

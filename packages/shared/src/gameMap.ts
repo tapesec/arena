@@ -134,8 +134,49 @@ export interface GameMap {
   music?: MapMusic;
   // Volumes de la musique des rives et des sons d'ambiance, réglés dans l'éditeur (absents : 1).
   soundMix?: MapSoundMix;
+  // Géométrie de jeu des décors, calculée par l'éditeur à chaque enregistrement (voir MapPlay) ; absente : aucun décor
+  // ne bloque ni ne se marche dessus.
+  play?: MapPlay;
   objects: MapObject[];
 }
+
+// Ce que le jeu (serveur et client) sait des décors sans leurs modèles 3D ni le catalogue de l'éditeur : les boîtes de
+// ceux qui bloquent, et le dessus de ceux qui se marchent. Recalculé par l'éditeur à chaque enregistrement : un décor
+// retouché dans le catalogue (taille, collision par défaut) ne change en jeu qu'après avoir enregistré la carte.
+export interface MapPlay {
+  boxes: MapBox[];
+  walk: MapWalkTile[];
+}
+
+// Boîte d'un décor qui bloque : tournée de « ry » autour de la verticale (comme le décor), bornes dans son repère (déjà à
+// sa taille), bas et haut dans le monde. « move » : arrête le passage ; « sight » : coupe la ligne de vue.
+export interface MapBox {
+  x: number;
+  z: number;
+  ry: number;
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+  bottom: number;
+  top: number;
+  move: boolean;
+  sight: boolean;
+}
+
+// Dessus d'un décor praticable (pont, ponton…), relevé par l'éditeur en jetant des rayons vers le bas sur ses formes :
+// une grille de WALK_RESOLUTION cases par mètre, de (x, z) (coin de la première case) sur width × depth cases, rangées
+// ligne par ligne comme les autres grilles. Hauteurs Int16 en centimètres, en base64 ; WALK_NONE : rien à cet endroit.
+// Une paroi (parapet, poteau) n'est qu'un dessus trop haut pour être monté d'un pas (STEP_UP).
+export interface MapWalkTile {
+  x: number;
+  z: number;
+  width: number;
+  depth: number;
+  heights: string;
+}
+export const WALK_RESOLUTION = 4;
+export const WALK_NONE = -32768;
 
 // Volumes de l'ambiance sonore : multiplicateurs du volume prévu (1 : inchangé, 0 : muet, 2 : double).
 export const SOUND_MIX_KEYS = ["music", "bed", "river", "fountain", "brazier", "calls", "wade"] as const;

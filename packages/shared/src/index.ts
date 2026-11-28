@@ -12,3 +12,5 @@ export * from "./errors";
 export * from "./locomotion";
 export * from "./orders";
 export * from "./gameMap";
+export * from "./mapGeometry";
+export * from "./arenaMap";

@@ -28,7 +28,7 @@ import { UtilityLayerRenderer } from "@babylonjs/core/Rendering/utilityLayerRend
 import { Scene } from "@babylonjs/core/scene";
 import { GLTFLoaderAnimationStartMode } from "@babylonjs/loaders/glTF/glTFFileLoader";
 import { registerBuiltInLoaders } from "@babylonjs/loaders/dynamic";
-import { CLASSES, MAP_EMITTER_KINDS, SOUND_MIX_KEYS, type MapMusic, type MapSoundMix, type MapEmitterKind, decodeGrids, encodeHeights, type MapStart, mapHeight, NO_WATER, type ScatterRule, type GameMap, type MapCollision, type MapGrids, type MapObject } from "@arena/shared";
+import { CLASSES, MAP_EMITTER_KINDS, SOUND_MIX_KEYS, MAP_ZONE, WALK_NONE, WALK_RESOLUTION, decodeBase64, encodeBase64, type MapPlay, type MapMusic, type MapSoundMix, type MapEmitterKind, decodeGrids, encodeHeights, type MapStart, mapHeight, NO_WATER, type ScatterRule, type GameMap, type MapCollision, type MapGrids, type MapObject } from "@arena/shared";
 import catalogJson from "./mapCatalog.json";
 import { assetUrl } from "./assets";
 import { createLights, createSky, GROUND_TEXTURES } from "./game/environment";
@@ -2862,7 +2862,82 @@ class MapStage {
     else delete saved.music;
     if (Object.keys(this.soundMix).length) saved.soundMix = this.soundMix;
     else delete saved.soundMix;
+    // Géométrie de jeu (serveur et client) : boîtes des décors, dessus des décors praticables, eau.
+    saved.play = this.playData(objects);
+    saved.zones = this.zonesWithWater(saved);
     return saved;
+  }
+
+  // Ce que le jeu sait des décors (voir MapPlay) : la boîte de ceux qui bloquent, à la taille du catalogue, et le dessus de
+  // ceux qui se marchent, relevé par des rayons jetés vers le bas sur leurs formes (une case de 1 / WALK_RESOLUTION m).
+  private playData(objects: MapObject[]): MapPlay {
+    const play: MapPlay = { boxes: [], walk: [] };
+    for (const o of objects) {
+      const box = CATALOG_ITEMS.get(o.asset);
+      if (!box) continue;
+      const s = o.scale;
+      if (o.walkable) {
+        const meshes = (this.anchors.get(o.id)?.getChildMeshes(false) ?? []).filter((m) => m.metadata?.objectId);
+        if (!meshes.length) continue;
+        // Emprise au sol : coins de la boîte tournée.
+        const cos = Math.cos(o.ry);
+        const sin = Math.sin(o.ry);
+        const corners = [
+          [box.min[0], box.min[2]],
+          [box.max[0], box.min[2]],
+          [box.min[0], box.max[2]],
+          [box.max[0], box.max[2]],
+        ].map(([lx, lz]) => [o.x + lx * s * cos + lz * s * sin, o.z - lx * s * sin + lz * s * cos]);
+        const cell = 1 / WALK_RESOLUTION;
+        const x0 = Math.floor(Math.min(...corners.map((c) => c[0])) / cell) * cell;
+        const z0 = Math.floor(Math.min(...corners.map((c) => c[1])) / cell) * cell;
+        const width = Math.ceil((Math.max(...corners.map((c) => c[0])) - x0) / cell);
+        const depth = Math.ceil((Math.max(...corners.map((c) => c[1])) - z0) / cell);
+        const top = o.y + box.max[1] * s + 1;
+        const heights = new Int16Array(width * depth).fill(WALK_NONE);
+        const ray = new Ray(Vector3.Zero(), Vector3.Down(), 400);
+        for (let j = 0; j < depth; j++)
+          for (let i = 0; i < width; i++) {
+            ray.origin.set(x0 + (i + 0.5) * cell, top, z0 + (j + 0.5) * cell);
+            const hit = ray.intersectsMeshes(meshes)[0];
+            if (hit) heights[j * width + i] = Math.round((top - hit.distance) * 100);
+          }
+        play.walk.push({ x: x0, z: z0, width, depth, heights: encodeBase64(new Uint8Array(heights.buffer)) });
+        continue;
+      }
+      if (o.collision === "none") continue;
+      play.boxes.push({
+        x: o.x,
+        z: o.z,
+        ry: o.ry,
+        minX: box.min[0] * s,
+        maxX: box.max[0] * s,
+        minZ: box.min[2] * s,
+        maxZ: box.max[2] * s,
+        bottom: o.y + box.min[1] * s,
+        top: o.y + box.max[1] * s,
+        move: o.collision === "move" || o.collision === "both",
+        sight: o.collision === "sight" || o.collision === "both",
+      });
+    }
+    return play;
+  }
+
+  // Zones de la carte avec l'eau peinte (drapeau MAP_ZONE.water au point de grille dont la case est à plus de moitié en
+  // « Eau ») ; les autres drapeaux restent.
+  private zonesWithWater(map: GameMap): string {
+    const zones = decodeBase64(map.zones);
+    const paint = this.paint;
+    const layer = paint?.layers.indexOf("flat-water") ?? -1;
+    const side = map.size + 1;
+    const half = map.size / 2;
+    for (let iz = 0; iz < side; iz++)
+      for (let ix = 0; ix < side; ix++) {
+        const i = iz * side + ix;
+        const wet = !!paint && layer >= 0 && paint.weightSum(Math.min(half - 0.01, ix - half), Math.min(half - 0.01, iz - half), [layer]) > 127;
+        zones[i] = wet ? zones[i] | MAP_ZONE.water : zones[i] & ~MAP_ZONE.water;
+      }
+    return encodeBase64(zones);
   }
 
   // Point regardé : le sol au centre de l'écran, recalculé seulement quand la caméra bouge.
