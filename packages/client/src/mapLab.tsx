@@ -1889,6 +1889,7 @@ class MapStage {
   // instances partagées pour chaque objet de la carte.
   // Toutes les pièces du catalogue chargées (la couronne attend).
   private templatesReady = false;
+  private detachedTemplates: AbstractMesh[] = [];
   private async loadTemplates() {
     const options = { pluginOptions: { gltf: { animationStartMode: GLTFLoaderAnimationStartMode.NONE } } };
     // Une bibliothèque en échec n'empêche pas les autres (ni la couronne).
@@ -1900,6 +1901,12 @@ class MapStage {
         for (const group of container.animationGroups) group.stop();
         const root = container.rootNodes[0] as TransformNode;
         root.setEnabled(false);
+        // Pièces sources retirées de la liste des maillages de la scène : cachées, elles y étaient quand même passées en revue
+        // à chaque image (1 500 environ, 2 ms) ; leurs copies (instances) s'affichent sans elles. Libérées avec la scène.
+        for (const mesh of [...(root instanceof Mesh ? [root] : []), ...root.getChildMeshes(false)]) {
+          this.scene.removeMesh(mesh);
+          this.detachedTemplates.push(mesh);
+        }
         // Les pièces sont les enfants directs de la racine (un nœud intérieur peut porter le même nom).
         for (const node of root.getChildren()) this.templates.set(`${pack}/${node.name}`, { node: node as TransformNode, root });
       }),
@@ -2874,6 +2881,8 @@ class MapStage {
     if (this.rimStale && this.banks && !this.banksStale && !this.riverStale && this.templatesReady && !this.stroke && !this.sculpting) this.rebuildRim();
     if (this.startsStale && !this.sculpting) this.drawStarts();
     this.updateBanks(Math.min(this.engine.getDeltaTime() / 1000, 0.1));
+    // Ombres refaites seulement quand elles changent, sauf en mode jeu (personnages animés).
+    this.shadows.setOnDemand(!this.player);
     if (this.player) {
       // La zone ombrée suit le personnage.
       this.shadows.update(this.shadowFocus.copyFrom(this.player.root.position));
@@ -3028,6 +3037,8 @@ class MapStage {
     window.removeEventListener("pointerup", this.onWindowPointerUp);
     this.groundMaterial?.dispose();
     this.shadows.dispose();
+    for (const mesh of this.detachedTemplates) mesh.dispose(false, true);
+    this.detachedTemplates = [];
     // GizmoManager libère aussi les couches qu'on lui a données.
     this.gizmos.dispose();
     this.instrumentation.dispose();
