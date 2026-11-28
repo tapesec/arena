@@ -119,7 +119,9 @@ export function paintPath(grid: GroundPaintGrid, points: PathPoint[], style: Pat
   if (Object.values(L).some((i) => i < 0)) return null;
   const soft = SOFT.map(index).filter((i) => i >= 0);
   const half = width / 2;
-  const reach = half + 3.5;
+  // Jusqu'où une case peut changer : bord le plus large (3 m, herbe sombre du Crépuscule), plus l'amplitude du bruit
+  // (1,25 m) et une demi-case de marge.
+  const reach = half + 3 + 1.25 + 0.5;
   const size = grid.size;
   const toCell = (v: number) => Math.floor((v + size / 2) * GROUND_PAINT_RESOLUTION);
   const rect = {
@@ -220,7 +222,8 @@ export function pathProps(points: PathPoint[], style: PathStyle, width: number, 
       const z = a.z + uz * d - ux * offset * side;
       // Alignée : le long du chemin (axe x local de la pièce sur la direction) ; sinon au hasard.
       const ry = def.aligned ? Math.atan2(-uz, ux) : next() * Math.PI * 2;
-      props.push({ asset, x, z, ry, scale: PROP_SCALE, collision: def.collision, above: def.above });
+      // Pas sur le chemin lui-même (côté intérieur d'un virage, ou tracé qui se recoupe).
+      if (polylineDistance(points, x, z) >= width / 2 + 0.8) props.push({ asset, x, z, ry, scale: PROP_SCALE, collision: def.collision, above: def.above });
       d += spacing * spread * (0.6 + next() * 0.8);
     }
     // Ce qui dépasse le segment se reporte sur le suivant (pas de décor de plus à chaque coude).

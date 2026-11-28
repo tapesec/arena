@@ -450,8 +450,9 @@ class MapStage {
 
   setTool(tool: MapTool) {
     this.tool = tool;
-    // Le tracé en cours reste affiché seulement en mode Chemin.
-    this.pathLine?.setEnabled(tool === "path");
+    // Le tracé en cours reste affiché seulement en mode Chemin (redessiné : le relief a pu changer entre-temps).
+    if (tool === "path") this.drawPathLine();
+    else this.pathLine?.setEnabled(false);
     this.endStroke();
     if (tool !== "decor") {
       this.stopPlacing();
@@ -634,8 +635,10 @@ class MapStage {
     }
     const edge = edgeHeight(grids, map.size);
     for (const band of this.outsideBands) band.position.y = edge;
-    // Anneaux des zones : redessinés une fois le geste fini (pas à chaque image d'un modelage).
+    // Anneaux des zones : redessinés une fois le geste fini (pas à chaque image d'un modelage). Le tracé de chemin en cours
+    // suit le relief lui aussi.
     this.startsStale = true;
+    if (this.tool === "path") this.drawPathLine();
   }
 
   // Le relief diffère-t-il de celui du fichier chargé ?
@@ -763,6 +766,9 @@ class MapStage {
     this.pathLine.isPickable = false;
   }
 
+  // Prévenu après chaque tracé (nombre de décors posés, -1 : rien), quel que soit le moyen (bouton ou Entrée).
+  onPathApplied: (count: number) => void = () => {};
+
   // Trace le chemin (un seul geste annulable : la peinture et les décors semés, liés en un groupe). Renvoie le nombre de
   // décors posés (-1 : rien n'a été tracé).
   applyPath(): number {
@@ -803,7 +809,10 @@ class MapStage {
         changes.push({ id: object.id, before: null, after: object });
       }
     }
-    if (!rect && !changes.length) return -1;
+    if (!rect && !changes.length) {
+      this.onPathApplied(-1);
+      return -1;
+    }
     if (rect) {
       const patch: PaintPatch = { rect, before: paint.snapshot(rect, start), after: paint.snapshot(rect) };
       this.sync(doc.commitPaint({ kind: "paint", patch } satisfies GroundPatch, changes));
@@ -813,6 +822,7 @@ class MapStage {
     this.pathPoints = [];
     this.drawPathLine();
     this.onEdit();
+    this.onPathApplied(changes.length);
     return changes.length;
   }
 
@@ -1724,8 +1734,9 @@ class MapStage {
     };
     this.player = new MapPlayer(this.scene, canvas, this.characters, classId, camp, start, world, onExit, onLoaded);
     this.scene.activeCamera = this.player.camera;
-    // Les zones de préparation sont invisibles en jeu.
+    // Les zones de préparation et le tracé de chemin en cours sont invisibles en jeu.
     for (const ring of this.startRings) ring.setEnabled(false);
+    this.pathLine?.setEnabled(false);
     return true;
   }
 
@@ -1740,6 +1751,7 @@ class MapStage {
     this.scene.activeCamera = this.camera;
     player.dispose();
     for (const ring of this.startRings) ring.setEnabled(true);
+    this.pathLine?.setEnabled(this.tool === "path");
     this.camera.attachControl(true);
     this.setCameraKeys(true);
     this.lastCamera.position.set(NaN, NaN, NaN);
@@ -2674,10 +2686,13 @@ function PathPanel({ stage, points }: { stage: MapStage; points: number }) {
     stage.pathDecor = decor;
     stage.pathSpread = spread;
   }, [stage, style, width, decor, spread]);
-  const apply = () => {
-    const count = stage.applyPath();
-    setDone(count < 0 ? "Rien à tracer ici (eau ou sable)." : `Chemin tracé${count ? `, ${count} décors semés (liés en un groupe)` : ""}.`);
-  };
+  useEffect(() => {
+    stage.onPathApplied = (count) => setDone(count < 0 ? "Rien à tracer ici (eau ou sable)." : `Chemin tracé${count ? `, ${count} décors semés (liés en un groupe)` : ""}.`);
+    return () => {
+      stage.onPathApplied = () => {};
+    };
+  }, [stage]);
+  const apply = () => stage.applyPath();
   return (
     <>
       <h4>Tracer un chemin</h4>

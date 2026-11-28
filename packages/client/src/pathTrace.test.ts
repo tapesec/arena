@@ -43,6 +43,9 @@ describe("Tracé de chemin", () => {
     assert.ok(props.length >= 3 && props.length <= 9, `${props.length} décors`);
     for (const p of props) assert.ok(Math.abs(p.z) >= 2.9 && Math.abs(p.z) <= 4.2, `${p.asset} à ${p.z}`);
     assert.ok(props.some((p) => p.z > 0) && props.some((p) => p.z < 0));
+    // Coude serré : aucun décor sur le chemin.
+    const bend = [{ x: -10, z: 0 }, { x: 10, z: 0 }, { x: 10, z: 20 }, { x: -8, z: 2 }];
+    for (const p of pathProps(bend, "crepuscule", 4, 3, 0.5)) assert.ok(polylineDistance(bend, p.x, p.z) >= 2.8, `${p.asset} sur le chemin`);
     // Plus d'espace, moins de décors.
     assert.ok(pathProps(line, "crepuscule", 4, 7, 2.5).length < pathProps(line, "crepuscule", 4, 7, 1).length);
   });
