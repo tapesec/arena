@@ -29,6 +29,9 @@ export interface MapObject {
   walkable?: boolean;
   // Luminosité (0 à 1, absente : 1) : couleurs de la pièce assombries d'autant (une même pièce plus sombre ici).
   shade?: number;
+  // Lumière (lanterne, brasero) : couleur « #rrggbb » et rayon du halo au sol (m) ; plus visible de nuit (rive du
+  // Crépuscule). Hauteur de la lueur au-dessus du pied du décor (m ; absente : près de son sommet).
+  light?: MapLight;
   // Objets liés : ils se sélectionnent et se déplacent ensemble (une maison faite de pièces).
   group?: string;
 }
@@ -36,6 +39,12 @@ export interface MapObject {
 // Rivière : part de la vitesse perdue les pieds dans l'eau (peinte en « Eau ») ; sans cumul avec un snare, le plus fort
 // compte ; pas sur le pont (décidé le 2026-11-28, voir gdd.md).
 export const WATER_SLOW = 0.4;
+
+export interface MapLight {
+  color: string;
+  radius: number;
+  height?: number;
+}
 
 // Zones de jeu, par drapeaux sur la grille : chaque point peut en cumuler plusieurs.
 export const MAP_ZONE = {

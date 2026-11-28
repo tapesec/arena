@@ -37,6 +37,9 @@ import { MAX_SCATTER, scatter } from "./scatter";
 import { HeightGrid, MAX_HEIGHT, unionHeightRect, type HeightPatch, type HeightRect, type SculptBrush } from "./terrainSculpt";
 import { centerOf, fingerprint, MapDocument, round, type Change, type MapDraft } from "./mapEditing";
 import { CharacterAssets } from "./game/characterAssets";
+import { applyBankLight, BANK, bankAt, computeBanks } from "./bankLighting";
+import type { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
+import { CreatePlane } from "@babylonjs/core/Meshes/Builders/planeBuilder";
 import { Shadows } from "./game/shadows";
 import { MapPlayer } from "./mapPlay";
 import { walkObstacles } from "./mapWalk";
@@ -241,7 +244,19 @@ class MapStage {
   private player: MapPlayer | null = null;
   private characters: CharacterAssets | null = null;
   private sun: DirectionalLight;
+  private skyLight: HemisphericLight;
   private shadows: Shadows;
+  // Lumière des rives (voir bankLighting.ts) : rive de chaque case du sol, part de nuit actuelle (0 : l'Aube, 1 : le
+  // Crépuscule), à recalculer quand la peinture change.
+  private banks: Uint8Array | null = null;
+  private banksStale = true;
+  night = 0;
+  bankLighting = true;
+  private lightApplied = false;
+  // Lueurs des lampes (un panneau tourné vers la caméra par décor allumé), et leurs matériaux par couleur.
+  private glows = new Map<string, Mesh>();
+  private glowMaterials = new Map<string, StandardMaterial>();
+  private glowTexture: DynamicTexture | null = null;
   // Centre de la zone ombrée (vecteur réutilisé à chaque image).
   private shadowFocus = new Vector3();
 
@@ -253,6 +268,7 @@ class MapStage {
     this.scene.skipPointerMovePicking = true;
     // Ombres portées du jeu (soleil) : décors et personnage les projettent, le sol et les décors les reçoivent.
     this.sun = createLights(this.scene);
+    this.skyLight = this.scene.lights.find((light) => light.getClassName() === "HemisphericLight") as HemisphericLight;
     this.shadows = new Shadows(this.sun);
     createSky(this.scene);
     // Brume de l'horizon du jeu : coupée par défaut dans l'éditeur, pour voir toute la carte.
@@ -509,6 +525,7 @@ class MapStage {
     this.paintChanged = true;
     this.paintRevision++;
     this.scatterStale = true;
+    this.banksStale = true;
   }
 
   // Le trait suit la souris : touches espacées d'une part du rayon.
@@ -1158,6 +1175,7 @@ class MapStage {
     }
     if (this.showCollisions && object.collision !== "none") this.addBox(anchor, object, `collision-${object.collision}`);
     this.anchors.set(object.id, anchor);
+    this.createGlow(object);
     // Les décors ne bougent pas : matrices figées, moins de calculs à chaque image.
     freeze(anchor, true);
   }
@@ -1165,6 +1183,82 @@ class MapStage {
   private removeAnchor(id: string) {
     this.anchors.get(id)?.dispose(false, false);
     this.anchors.delete(id);
+    this.glows.get(id)?.dispose();
+    this.glows.delete(id);
+  }
+
+  // --- Lumière des rives et lampes ---
+
+  // Lueur d'un décor allumé : un panneau tourné vers la caméra, dégradé radial additif, à la hauteur de la lampe.
+  private createGlow(object: MapObject) {
+    const light = object.light;
+    if (!light || !this.grids) return;
+    if (!this.glowTexture) {
+      const texture = new DynamicTexture("map-glow", 64, this.scene, false);
+      const ctx = texture.getContext() as CanvasRenderingContext2D;
+      const gradient = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+      gradient.addColorStop(0, "rgba(255,255,255,1)");
+      gradient.addColorStop(0.35, "rgba(255,255,255,0.45)");
+      gradient.addColorStop(1, "rgba(255,255,255,0)");
+      ctx.fillStyle = gradient;
+      ctx.fillRect(0, 0, 64, 64);
+      texture.update();
+      texture.hasAlpha = true;
+      this.glowTexture = texture;
+    }
+    let material = this.glowMaterials.get(light.color);
+    if (!material) {
+      material = new StandardMaterial(`map-glow-${light.color}`, this.scene);
+      material.disableLighting = true;
+      material.emissiveColor = Color3.FromHexString(light.color);
+      material.opacityTexture = this.glowTexture;
+      material.alphaMode = 1; // ALPHA_ADD
+      material.disableDepthWrite = true;
+      this.glowMaterials.set(light.color, material);
+    }
+    const item = CATALOG_ITEMS.get(object.asset);
+    const height = light.height ?? (item ? item.max[1] * object.scale * 0.88 : 1.5);
+    const glow = CreatePlane(`glow-${object.id}`, { size: 1.4 }, this.scene);
+    glow.billboardMode = Mesh.BILLBOARDMODE_ALL;
+    glow.material = material;
+    glow.isPickable = false;
+    glow.position.set(object.x, object.y + height, object.z);
+    this.glows.set(object.id, glow);
+  }
+
+  // Rive du point regardé (ou du personnage) : la lumière glisse vers le jour ou la nuit ; lampes et lueurs suivent.
+  private updateBanks(dt: number) {
+    if (!this.paint || !this.map || !this.groundMaterial) return;
+    if (this.banksStale && !this.stroke) {
+      this.banksStale = false;
+      this.banks = computeBanks(this.paint, this.starts[0] ?? { x: 0, z: 0 });
+    }
+    const at = this.player ? { x: this.player.root.position.x, z: this.player.root.position.z } : this.focus;
+    let target = this.night;
+    if (!this.bankLighting) target = 0;
+    else if (this.banks && at) {
+      const bank = bankAt(this.banks, this.map.size, at.x, at.z);
+      if (bank !== BANK.water) target = bank === BANK.crepuscule ? 1 : 0;
+    }
+    if (!this.lightApplied || Math.abs(target - this.night) > 1e-3) {
+      this.lightApplied = true;
+      this.night += (target - this.night) * (1 - Math.exp(-1.8 * dt));
+      applyBankLight(this.scene, this.skyLight, this.sun, this.night);
+    }
+    // Lampes les plus proches du point regardé : leur halo au sol, plus fort de nuit.
+    const lit = this.doc?.list().filter((o) => o.light) ?? [];
+    const strength = 0.25 + 0.75 * this.night;
+    if (at) lit.sort((a, b) => Math.hypot(a.x - at.x, a.z - at.z) - Math.hypot(b.x - at.x, b.z - at.z));
+    this.groundMaterial.setLamps(lit.map((o) => ({ x: o.x, z: o.z, radius: o.light!.radius, intensity: 0.55 * strength, color: Color3.FromHexString(o.light!.color) })));
+    for (const material of this.glowMaterials.values()) material.alpha = strength;
+  }
+
+  setBankLighting(enabled: boolean) {
+    this.bankLighting = enabled;
+    if (!enabled) {
+      this.night = 0;
+      applyBankLight(this.scene, this.skyLight, this.sun, 0);
+    }
   }
 
   // Met la scène à jour après des modifications du document.
@@ -1684,6 +1778,7 @@ class MapStage {
     }
     if (this.scatterStale && !this.stroke && !this.sculpting) this.rebuildScatter();
     if (this.startsStale && !this.sculpting) this.drawStarts();
+    this.updateBanks(Math.min(this.engine.getDeltaTime() / 1000, 0.1));
     if (this.player) {
       // La zone ombrée suit le personnage.
       this.shadows.update(this.shadowFocus.copyFrom(this.player.root.position));
@@ -1957,6 +2052,7 @@ export function MapEditor() {
   const [mapName, setMapName] = useState("");
   const [haze, setHaze] = useState(false);
   const [shadows, setShadows] = useState(true);
+  const [bankLight, setBankLight] = useState(true);
   const [edit, setEdit] = useState<EditState>(EMPTY_EDIT);
   const [mode, setMode] = useState<GizmoMode>("position");
   const [tool, setTool] = useState<MapTool>("decor");
@@ -2041,6 +2137,7 @@ export function MapEditor() {
   }, [fogEnabled]);
   useEffect(() => stageRef.current?.setHaze(haze), [haze]);
   useEffect(() => stageRef.current?.setShadows(shadows), [shadows]);
+  useEffect(() => stageRef.current?.setBankLighting(bankLight), [bankLight]);
   useEffect(() => stageRef.current?.setGizmoMode(mode), [mode]);
   useEffect(() => stageRef.current?.setSnaps(gridStep, angleStep), [gridStep, angleStep]);
   useEffect(() => {
@@ -2351,6 +2448,10 @@ export function MapEditor() {
         <label className="appearance-row">
           <input type="checkbox" checked={haze} onChange={(e) => setHaze(e.target.checked)} />
           Brume de l'horizon (comme en jeu, à partir de 90 m)
+        </label>
+        <label className="appearance-row" title="Soleil du matin sur la rive de l'Aube, clair de lune sur celle du Crépuscule, selon la rive du point regardé">
+          <input type="checkbox" checked={bankLight} onChange={(e) => setBankLight(e.target.checked)} />
+          Lumière des rives (jour à l'Aube, nuit au Crépuscule)
         </label>
         <label className="appearance-row">
           <input type="checkbox" checked={shadows} onChange={(e) => setShadows(e.target.checked)} />
@@ -2720,6 +2821,21 @@ function SelectionPanel({ stage, edit }: { stage: MapStage | null; edit: EditSta
           onChange={(v) => set({ shade: v >= 1 ? undefined : round(Math.max(0.1, v)) })}
         />
       </div>
+      <label className="appearance-row" title="Lanterne, brasero… : une lueur et un halo au sol, plus visibles de nuit (rive du Crépuscule)">
+        <input
+          type="checkbox"
+          checked={selection.every((o) => o.light)}
+          onChange={(e) => set({ light: e.target.checked ? (selection.find((o) => o.light)?.light ?? { color: "#8fd0ff", radius: 6 }) : undefined })}
+        />
+        Lumière
+        {single?.light && <input type="color" value={single.light.color} onChange={(e) => set({ light: { ...single.light!, color: e.target.value } })} />}
+      </label>
+      {single?.light && (
+        <div className="map-fields">
+          <NumberField label="Halo (m)" value={single.light.radius} step={0.5} min={1} onChange={(radius) => set({ light: { ...single.light!, radius } })} />
+          <NumberField label="Hauteur (m)" value={single.light.height ?? 0} step={0.1} min={0} onChange={(height) => set({ light: { ...single.light!, height: height || undefined } })} />
+        </div>
+      )}
       <label className="appearance-row" title="Mode jeu : on marche dessus et on monte ses marches (60 cm au plus) ; ses formes, et non sa boîte, arrêtent le passage">
         <input
           type="checkbox"

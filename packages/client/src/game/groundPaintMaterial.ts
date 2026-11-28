@@ -62,6 +62,18 @@ if (groundBrush.z > 0.0) {
 }
 `;
 
+// Lampes dont le sol reçoit la lumière (les plus proches du point regardé, au-delà elles sont ignorées).
+export const GROUND_LAMPS = 16;
+
+// Une lampe vue du sol : centre (x, z), rayon de son halo (m), force, couleur.
+export interface GroundLamp {
+  x: number;
+  z: number;
+  radius: number;
+  intensity: number;
+  color: Color3;
+}
+
 // Ombres portées sur le sol : la lumière du jeu (ciel + soleil) sature le sol en plein jour, et l'ombre du soleil n'y
 // changerait rien (la somme reste au-dessus du maximum). Le sol est donc assombri à part, d'après l'ombre du soleil (la
 // seule lumière qui en projette). SHADOW_FLOOR : couleur gardée si l'ombre était totale ; avec l'obscurité des ombres du
@@ -72,7 +84,15 @@ const SHADOW_CODE = `
 float gpSun = clamp(aggShadow * numLights - (numLights - 1.0), 0.0, 1.0);
 color.rgb *= mix(${SHADOW_FLOOR.toFixed(2)}, 1.0, gpSun);
 #endif
-`;
+${"" /* Halos des lampes (lanternes, braseros) : de la lumière ajoutée au sol, en fondu jusqu'au rayon. */}
+for (int gpI = 0; gpI < ${"GROUND_LAMPS"}; gpI++) {
+  vec4 gpLamp = groundLamps[gpI];
+  if (gpLamp.z <= 0.0) continue;
+  float gpD = distance(vPositionW.xz, gpLamp.xy) / gpLamp.z;
+  float gpGlow = max(0.0, 1.0 - gpD);
+  color.rgb += groundLampColors[gpI].rgb * gpGlow * gpGlow * gpLamp.w;
+}
+`.replace("GROUND_LAMPS", String(GROUND_LAMPS));
 
 class GroundPaintPlugin extends MaterialPluginBase {
   // Moitié et côté de la carte (m) ; cercle du pinceau : centre (x, z), rayon (0 : caché), épaisseur du trait.
@@ -83,6 +103,9 @@ class GroundPaintPlugin extends MaterialPluginBase {
   layers: Texture[] = [];
   // Taille d'une répétition de chaque couche (m).
   tiles: number[] = [];
+  // Lampes : (x, z, rayon, force) et couleurs, GROUND_LAMPS de chaque (rayon 0 : éteinte).
+  lamps = new Float32Array(GROUND_LAMPS * 4);
+  lampColors = new Float32Array(GROUND_LAMPS * 4);
 
   constructor(material: StandardMaterial) {
     super(material, "GroundPaint", 250, undefined, true, true);
@@ -104,8 +127,10 @@ class GroundPaintPlugin extends MaterialPluginBase {
         { name: "groundBrush", size: 4, type: "vec4" },
         { name: "groundTiles0", size: 4, type: "vec4" },
         { name: "groundTiles1", size: 4, type: "vec4" },
+        { name: "groundLamps", size: 4, type: "vec4", arraySize: GROUND_LAMPS },
+        { name: "groundLampColors", size: 4, type: "vec4", arraySize: GROUND_LAMPS },
       ],
-      fragment: "uniform vec4 groundPaintInfo;\nuniform vec4 groundBrush;\nuniform vec4 groundTiles0;\nuniform vec4 groundTiles1;",
+      fragment: `uniform vec4 groundPaintInfo;\nuniform vec4 groundBrush;\nuniform vec4 groundTiles0;\nuniform vec4 groundTiles1;\nuniform vec4 groundLamps[${GROUND_LAMPS}];\nuniform vec4 groundLampColors[${GROUND_LAMPS}];`,
     };
   }
 
@@ -123,6 +148,8 @@ class GroundPaintPlugin extends MaterialPluginBase {
     const tile = (i: number) => this.tiles[i] ?? 8;
     uniformBuffer.updateFloat4("groundTiles0", tile(0), tile(1), tile(2), tile(3));
     uniformBuffer.updateFloat4("groundTiles1", tile(4), tile(5), tile(6), tile(7));
+    uniformBuffer.updateFloatArray("groundLamps", this.lamps);
+    uniformBuffer.updateFloatArray("groundLampColors", this.lampColors);
     this.mix.forEach((texture, i) => uniformBuffer.setTexture(`groundMix${i}`, texture));
     this.layers.forEach((texture, i) => uniformBuffer.setTexture(`groundLayer${i}`, texture));
   }
@@ -187,6 +214,16 @@ export class GroundPaintMaterial {
     this.plugin.brush.z = z;
     this.plugin.brush.radius = radius;
     this.plugin.brush.width = width;
+  }
+
+  // Lampes qui éclairent le sol (au plus GROUND_LAMPS : les premières de la liste).
+  setLamps(lamps: GroundLamp[]) {
+    this.plugin.lamps.fill(0);
+    this.plugin.lampColors.fill(0);
+    lamps.slice(0, GROUND_LAMPS).forEach((lamp, i) => {
+      this.plugin.lamps.set([lamp.x, lamp.z, lamp.radius, lamp.intensity], i * 4);
+      this.plugin.lampColors.set([lamp.color.r, lamp.color.g, lamp.color.b, 1], i * 4);
+    });
   }
 
   dispose() {
