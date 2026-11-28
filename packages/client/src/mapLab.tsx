@@ -41,6 +41,7 @@ import { CharacterAssets } from "./game/characterAssets";
 import { applyBankLight, BANK, bankAt, computeBanks } from "./bankLighting";
 import { Ambience, type AmbienceSource } from "./ambience";
 import { digRiverBed, MAX_DEPTH, riverField, type RiverField } from "./riverWater";
+import { bankProps, paintBanks, shoreDistance, waterCells } from "./riverBanks";
 import { AmbienceAudio, availableMusic, BankMusic, MUSIC_TRACKS } from "./ambienceAudio";
 import { audio } from "./audio/AudioManager";
 import type { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
@@ -640,6 +641,83 @@ class MapStage {
     const s = river.surface;
     return (s[i] * (1 - tx) + s[i + 1] * tx) * (1 - tz) + (s[i + side] * (1 - tx) + s[i + side + 1] * tx) * tz;
   };
+
+  // Rives à jour (elles servent aux berges) : recalculées tout de suite si la peinture a changé.
+  private freshBanks(): Uint8Array | null {
+    if (!this.paint) return null;
+    if (this.banksStale || !this.banks) {
+      this.banksStale = false;
+      this.banks = computeBanks(this.paint, this.starts[0] ?? { x: 0, z: 0 });
+    }
+    return this.banks;
+  }
+
+  // Peint la bande de berge (sable à l'Aube, terre au Crépuscule) sur « width » m depuis l'eau ; geste annulable.
+  // Renvoie vrai si quelque chose a changé.
+  paintRiverBanks(width: number): boolean {
+    const paint = this.paint;
+    const doc = this.doc;
+    const banks = this.freshBanks();
+    if (!paint || !doc || !banks) return false;
+    const start = paint.copyMix();
+    const rect = paintBanks(paint, banks, shoreDistance(waterCells(paint), paint.side, Math.ceil((width + 1.5) * 4)), width, Math.floor(Math.random() * 1e9));
+    if (!rect) return false;
+    const patch: PaintPatch = { rect, before: paint.snapshot(rect, start), after: paint.snapshot(rect) };
+    this.sync(doc.commitPaint({ kind: "paint", patch } satisfies GroundPatch, []));
+    this.markPainted();
+    return true;
+  }
+
+  // Pose les décors des deux berges (un groupe par rive, sans collision : ils ne gênent ni le passage ni la vue) ;
+  // geste annulable. Renvoie le nombre de décors posés.
+  dressRiverBanks(): number {
+    const paint = this.paint;
+    const doc = this.doc;
+    const grids = this.grids;
+    const map = this.map;
+    const banks = this.freshBanks();
+    if (!paint || !doc || !grids || !map || !banks) return 0;
+    const keep = ["flat-path", "flat-paving", "flat-stone"].map((id) => paint.layers.indexOf(id)).filter((i) => i >= 0);
+    const objects = doc.list();
+    // Loin du pont et des décors praticables (selon leur taille), des décors qui bloquent, des zones de préparation.
+    const clear = objects.flatMap((o) => {
+      const item = CATALOG_ITEMS.get(o.asset);
+      if (!o.walkable && o.collision === "none") return [];
+      const extent = item ? (Math.max(item.max[0] - item.min[0], item.max[2] - item.min[2]) * o.scale) / 2 : 1;
+      return [{ x: o.x, z: o.z, r: extent + (o.walkable ? 1.5 : 0.8) }];
+    });
+    const half = map.size / 2 - 1;
+    const allowed = (x: number, z: number) =>
+      Math.abs(x) < half &&
+      Math.abs(z) < half &&
+      !(keep.length && paint.weightSum(x, z, keep) > 127) &&
+      !clear.some((c) => Math.hypot(c.x - x, c.z - z) < c.r) &&
+      !this.starts.some((zone) => Math.hypot(zone.x - x, zone.z - z) < zone.radius + 1);
+    const props = bankProps(banks, shoreDistance(waterCells(paint), paint.side, 16), paint.side, map.size, Math.floor(Math.random() * 1e9), allowed);
+    if (!props.length) return 0;
+    const groups = new Map<number, string>();
+    const changes: Change[] = props.map((prop) => {
+      let group = groups.get(prop.bank);
+      if (!group) groups.set(prop.bank, (group = doc.newGroup()));
+      const ground = mapHeight(grids, prop.x, prop.z);
+      const surface = this.waterSurface(prop.x, prop.z);
+      const object: MapObject = {
+        id: doc.newId(),
+        asset: prop.asset,
+        x: round(prop.x),
+        y: round(prop.floats && Number.isFinite(surface) ? surface + 0.01 : ground),
+        z: round(prop.z),
+        ry: round(wrapAngle(prop.ry)),
+        scale: round(prop.scale),
+        collision: "none",
+        group,
+      };
+      if (prop.shade) object.shade = prop.shade;
+      return { id: object.id, before: null, after: object };
+    });
+    this.sync(doc.commit(changes));
+    return changes.length;
+  }
 
   // Creuse le lit sous l'eau peinte (geste annulable) ; renvoie le nombre de points abaissés.
   digRiver(): number {
@@ -3050,6 +3128,8 @@ export function MapEditor() {
             waterLevel={edit.waterLevel}
             setWaterLevel={(level) => stage?.setWaterLevel(level)}
             digRiver={() => stage?.digRiver() ?? 0}
+            paintRiverBanks={(width) => stage?.paintRiverBanks(width) ?? false}
+            dressRiverBanks={() => stage?.dressRiverBanks() ?? 0}
           />
         )}
         {!playing && tool === "decor" && (
@@ -3178,6 +3258,8 @@ function ReliefPanel({
   waterLevel,
   setWaterLevel,
   digRiver,
+  paintRiverBanks,
+  dressRiverBanks,
 }: {
   brush: SculptBrush;
   setBrush: (update: (brush: SculptBrush) => SculptBrush) => void;
@@ -3187,7 +3269,11 @@ function ReliefPanel({
   waterLevel: number;
   setWaterLevel: (level: number) => void;
   digRiver: () => number;
+  paintRiverBanks: (width: number) => boolean;
+  dressRiverBanks: () => number;
 }) {
+  const [bankWidth, setBankWidth] = useState(1.5);
+  const [banksDone, setBanksDone] = useState<string | null>(null);
   const water = waterLevel > NO_WATER;
   const [dug, setDug] = useState<number | null>(null);
   const change = (patch: Partial<SculptBrush>) => setBrush((b) => ({ ...b, ...patch }));
@@ -3238,6 +3324,29 @@ function ReliefPanel({
       <div className="map-buttons">
         <button onClick={() => setDug(digRiver())}>Creuser le lit de la rivière</button>
         {dug !== null && <span className="lab-note">{dug ? `${dug} points abaissés` : "Rien à creuser"}</span>}
+      </div>
+      <h4>Berges</h4>
+      <p className="lab-note">
+        Une berge par rive : sable clair, roseaux, nénuphars et galets à l'Aube ; terre sombre, roseaux fanés, souches, bois flotté, ossements et champignons
+        lumineux au Crépuscule. Les chemins et le pont sont épargnés. Les décors n'ont pas de collision et forment un groupe par rive (à retoucher ou à effacer
+        d'un clic). Chaque bouton s'annule ; le relancer tire un autre hasard.
+      </p>
+      <label className="appearance-row">
+        Largeur
+        <input type="range" min={0.5} max={3} step={0.25} value={bankWidth} onChange={(e) => setBankWidth(Number(e.target.value))} />
+        <span>{bankWidth.toLocaleString("fr-FR")} m</span>
+      </label>
+      <div className="map-buttons">
+        <button onClick={() => setBanksDone(paintRiverBanks(bankWidth) ? "Berges peintes" : "Pas d'eau peinte")}>Peindre les berges</button>
+        <button
+          onClick={() => {
+            const n = dressRiverBanks();
+            setBanksDone(n ? `${n} décors posés` : "Aucun décor posé");
+          }}
+        >
+          Habiller les berges
+        </button>
+        {banksDone && <span className="lab-note">{banksDone}</span>}
       </div>
       <h4>Plan d'eau</h4>
       <label className="appearance-row">
