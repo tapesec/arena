@@ -63,6 +63,8 @@ interface DecorCatalog {
   items: CatalogItem[];
 }
 const CATALOG = catalogJson as DecorCatalog;
+// Mode jeu : une surface de décor praticable est un mur si sa normale monte de moins que ça (pente de plus de 60°).
+const WALL_NORMAL_Y = 0.5;
 // Images à attendre avant de préparer de nouveau le matériau d'une pièce qui vient d'être assombrie (voir tick).
 const SHADE_REFRESH_FRAMES = 5;
 // Couleurs des zones de préparation dans l'éditeur (première, deuxième).
@@ -1733,7 +1735,9 @@ class MapStage {
         const hit = cast(x, top, z, 0, -1, 0, 200)[0];
         return hit ? top - hit.distance : null;
       },
-      hits: (x: number, y: number, z: number, dx: number, dz: number, length: number) => walkable.length > 0 && cast(x, y, z, dx, 0, dz, length).length > 0,
+      // Un mur : une paroi presque verticale (une rampe ou le dessus d'une marche, qui regarde vers le haut, se monte).
+      hits: (x: number, y: number, z: number, dx: number, dz: number, length: number) =>
+        walkable.length > 0 && cast(x, y, z, dx, 0, dz, length).some((hit) => Math.abs(hit.getNormal(true)?.y ?? 0) < WALL_NORMAL_Y),
       water: (x: number, z: number) => waterLayer >= 0 && paint.weightSum(x, z, [waterLayer]) > 127,
     };
     this.player = new MapPlayer(this.scene, canvas, this.characters, classId, camp, start, world, onExit, onLoaded);
