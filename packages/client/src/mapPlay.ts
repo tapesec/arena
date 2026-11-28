@@ -15,6 +15,8 @@ import { pushOut, WALK_RADIUS, type WalkObstacle } from "./mapWalk";
 
 // Lissage de la vitesse mesurée (choix de l'animation de déplacement), comme PlayerVisual.
 const VELOCITY_SMOOTHING = 12;
+// Plus grand pas de déplacement d'un coup (m), sous le rayon du personnage.
+const MAX_SUBSTEP = 0.25;
 
 export interface PlayWorld {
   // Hauteur du sol (m).
@@ -94,11 +96,15 @@ export class MapPlayer {
     const dir = inputToDirection({ ...this.keys, yaw: this.controller.yaw });
     if (dir.x !== 0 || dir.z !== 0) {
       root.rotation.y = Math.atan2(dir.x, dir.z);
-      const step = MOVE_SPEED * dt;
-      const pushed = pushOut({ x: x0 + dir.x * step, z: z0 + dir.z * step }, root.position.y, this.world.obstacles);
+      // Par petits pas : quand l'image ralentit, un grand pas traverserait une palissade fine.
+      const steps = Math.ceil((MOVE_SPEED * dt) / MAX_SUBSTEP);
+      const step = (MOVE_SPEED * dt) / steps;
       const limit = this.world.half - WALK_RADIUS;
-      root.position.x = Math.min(limit, Math.max(-limit, pushed.x));
-      root.position.z = Math.min(limit, Math.max(-limit, pushed.z));
+      for (let i = 0; i < steps; i++) {
+        const pushed = pushOut({ x: root.position.x + dir.x * step, z: root.position.z + dir.z * step }, root.position.y, this.world.obstacles);
+        root.position.x = Math.min(limit, Math.max(-limit, pushed.x));
+        root.position.z = Math.min(limit, Math.max(-limit, pushed.z));
+      }
     }
     root.position.y = this.world.height(root.position.x, root.position.z);
 

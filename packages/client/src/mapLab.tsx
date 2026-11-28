@@ -1366,6 +1366,12 @@ class MapStage {
 
   // Point regardé : le sol au centre de l'écran, recalculé seulement quand la caméra bouge.
   private tick() {
+    // Poids peints depuis l'image précédente : renvoyés une fois à la carte graphique.
+    if (this.paintChanged && this.paint) {
+      this.paintChanged = false;
+      this.groundMaterial?.updateMix(this.paint.mix);
+    }
+    if (this.scatterStale && !this.stroke && !this.sculpting) this.rebuildScatter();
     if (this.player) {
       this.player.step(Math.min(this.engine.getDeltaTime() / 1000, 0.1));
       // Le brouillard de vision et le point affiché suivent le personnage.
@@ -1381,7 +1387,6 @@ class MapStage {
       this.focus = groundUnderRay(this.grids, camera.position, camera.getDirection(Vector3.Forward())) ?? this.focus;
     }
     this.sculptStep();
-    if (this.scatterStale && !this.stroke && !this.sculpting) this.rebuildScatter();
     if (this.reliefChanged) {
       this.reliefChanged = false;
       this.refreshRelief();
@@ -1390,11 +1395,6 @@ class MapStage {
       this.showBrush();
     }
     this.drawFog();
-    // Poids peints depuis l'image précédente : renvoyés une fois à la carte graphique.
-    if (this.paintChanged && this.paint) {
-      this.paintChanged = false;
-      this.groundMaterial?.updateMix(this.paint.mix);
-    }
   }
   private lastCamera = { position: new Vector3(NaN, NaN, NaN), rotation: new Vector3(NaN, NaN, NaN) };
 
@@ -1759,10 +1759,18 @@ export function MapEditor() {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const stage = stageRef.current;
-      // Mode jeu : le clavier est au personnage (Échap revient à l'édition, voir MapPlayer).
-      if (!stage || typing(event) || stage.busy || stage.playing) return;
+      if (!stage || typing(event) || stage.busy) return;
       const command = event.ctrlKey || event.metaKey;
       const key = event.key.toLowerCase();
+      // Mode jeu : le clavier est au personnage (Échap revient à l'édition, voir MapPlayer) ; seul Ctrl + S enregistre
+      // encore (sans ouvrir l'enregistrement de la page du navigateur).
+      if (stage.playing) {
+        if (command && key === "s") {
+          event.preventDefault();
+          void saveRef.current();
+        }
+        return;
+      }
       if (command && key === "z") {
         event.preventDefault();
         if (event.shiftKey) stage.redo();

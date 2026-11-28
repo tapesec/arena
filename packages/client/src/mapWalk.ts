@@ -1,6 +1,6 @@
 // Mode jeu de l'éditeur de carte : les décors qui bloquent le passage (collision « move » ou « both ») vus comme des
 // boîtes tournées autour de la verticale, à la taille de la pièce du catalogue, et le personnage (un disque) repoussé
-// hors de ces boîtes. Sans 3D : testé par mapWalk.test.ts.
+// hors de ces boîtes (les inclinaisons rx et rz, que rien ne règle aujourd'hui, ne sont pas prises en compte). Sans 3D : testé par mapWalk.test.ts.
 import type { MapObject, Position } from "@arena/shared";
 
 // Rayon du personnage (m), celui du jeu, et hauteur au-dessus des pieds en deçà de laquelle un décor le gêne.
