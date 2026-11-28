@@ -231,6 +231,8 @@ class MapStage {
   private characters: CharacterAssets | null = null;
   private sun: DirectionalLight;
   private shadows: Shadows;
+  // Centre de la zone ombrée (vecteur réutilisé à chaque image).
+  private shadowFocus = new Vector3();
 
   constructor(canvas: HTMLCanvasElement) {
     registerBuiltInLoaders();
@@ -971,7 +973,11 @@ class MapStage {
       mesh.metadata = { objectId: object.id };
     }
     this.shadows.cast(meshes);
-    this.shadows.receive(meshes);
+    // Ombres reçues : réglées sur la pièce source (une copie légère ne peut pas les recevoir à part).
+    for (const mesh of meshes) {
+      const source = mesh instanceof InstancedMesh ? mesh.sourceMesh : mesh;
+      if (!source.receiveShadows) source.receiveShadows = true;
+    }
     if (this.showCollisions && object.collision !== "none") this.addBox(anchor, object, `collision-${object.collision}`);
     this.anchors.set(object.id, anchor);
     // Les décors ne bougent pas : matrices figées, moins de calculs à chaque image.
@@ -1478,7 +1484,7 @@ class MapStage {
     if (this.startsStale && !this.sculpting) this.drawStarts();
     if (this.player) {
       // La zone ombrée suit le personnage.
-      this.shadows.update(this.player.root.position.clone());
+      this.shadows.update(this.shadowFocus.copyFrom(this.player.root.position));
       this.player.step(Math.min(this.engine.getDeltaTime() / 1000, 0.1));
       // Le brouillard de vision et le point affiché suivent le personnage.
       this.focus = { x: this.player.root.position.x, z: this.player.root.position.z };
@@ -1501,7 +1507,7 @@ class MapStage {
       this.showBrush();
     }
     // La zone ombrée (86 m de côté, comme en jeu) suit le point regardé.
-    if (this.focus && this.grids) this.shadows.update(new Vector3(this.focus.x, mapHeight(this.grids, this.focus.x, this.focus.z), this.focus.z));
+    if (this.focus && this.grids) this.shadows.update(this.shadowFocus.set(this.focus.x, mapHeight(this.grids, this.focus.x, this.focus.z), this.focus.z));
     this.drawFog();
   }
   private lastCamera = { position: new Vector3(NaN, NaN, NaN), rotation: new Vector3(NaN, NaN, NaN) };

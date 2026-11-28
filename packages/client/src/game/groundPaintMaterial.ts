@@ -64,7 +64,8 @@ if (groundBrush.z > 0.0) {
 
 // Ombres portées sur le sol : la lumière du jeu (ciel + soleil) sature le sol en plein jour, et l'ombre du soleil n'y
 // changerait rien (la somme reste au-dessus du maximum). Le sol est donc assombri à part, d'après l'ombre du soleil (la
-// seule lumière qui en projette) : couleur gardée dans l'ombre la plus dense.
+// seule lumière qui en projette). SHADOW_FLOOR : couleur gardée si l'ombre était totale ; avec l'obscurité des ombres du
+// jeu (0,35, voir Shadows), le sol garde environ 71 % de sa couleur dans l'ombre.
 const SHADOW_FLOOR = 0.55;
 const SHADOW_CODE = `
 #ifdef SHADOWS
