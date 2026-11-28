@@ -1203,6 +1203,7 @@ class MapStage {
     this.createGlow(object);
     this.lampsStale = true;
     this.lampsDirty = true;
+    this.litCache = null;
     // Les décors ne bougent pas : matrices figées, moins de calculs à chaque image.
     freeze(anchor, true);
   }
@@ -1214,6 +1215,7 @@ class MapStage {
     this.glows.delete(id);
     this.lampsStale = true;
     this.lampsDirty = true;
+    this.litCache = null;
   }
 
   // --- Lumière des rives et lampes ---
@@ -1261,17 +1263,21 @@ class MapStage {
   private updateCharacterLights(strength: number) {
     const player = this.player;
     if (!player) return;
+    // Pas de personnage chargé (en cours, ou introuvable) : pas de lumière. Une liste vide de maillages éclairés voudrait
+    // dire « tous » pour Babylon : les lumières ne sont créées qu'avec le personnage.
+    const meshes = player.meshes;
+    if (!meshes.length) return;
     if (!this.characterLights.length) {
       for (let i = 0; i < CHARACTER_LAMPS; i++) {
         const light = new PointLight(`lamp-light-${i}`, Vector3.Zero(), this.scene);
         light.intensity = 0;
         light.specular = Color3.Black();
-        light.includedOnlyMeshes = [];
+        light.includedOnlyMeshes = [...meshes];
         this.characterLights.push(light);
       }
+      this.litMeshes = -1;
     }
     // Personnage chargé (ou changé) : les lumières ne visent que lui ; ses matériaux en acceptent assez.
-    const meshes = player.meshes;
     if (meshes.length !== this.litMeshes) {
       this.litMeshes = meshes.length;
       for (const light of this.characterLights) light.includedOnlyMeshes = [...meshes];
@@ -1281,10 +1287,9 @@ class MapStage {
       }
     }
     const p = player.root.position;
-    const near = (this.doc?.list().filter((o) => o.light) ?? [])
-      .map((o) => ({ o, at: lampPosition(o) }))
+    const near = this.litObjects()
       .map((l) => ({ ...l, d: Math.hypot(l.at.x - p.x, l.at.z - p.z) }))
-      .filter((l) => l.d < l.o.light!.radius * 1.6)
+      .filter((l) => l.d < l.radius * 1.6)
       .sort((a, b) => a.d - b.d);
     this.characterLights.forEach((light, i) => {
       const lamp = near[i];
@@ -1293,10 +1298,17 @@ class MapStage {
         return;
       }
       light.position.set(lamp.at.x, lamp.at.y, lamp.at.z);
-      light.diffuse = Color3.FromHexString(lamp.o.light!.color);
-      light.range = lamp.o.light!.radius * 1.6;
+      light.diffuse = lamp.color;
+      light.range = lamp.radius * 1.6;
       light.intensity = 1.4 * strength;
     });
+  }
+
+  // Décors allumés (position de la lumière, rayon, couleur), gardés tant que les décors ne changent pas.
+  private litCache: { at: { x: number; y: number; z: number }; radius: number; color: Color3 }[] | null = null;
+  private litObjects() {
+    this.litCache ??= (this.doc?.list().filter((o) => o.light) ?? []).map((o) => ({ at: lampPosition(o), radius: o.light!.radius, color: Color3.FromHexString(o.light!.color) }));
+    return this.litCache;
   }
 
   private disposeCharacterLights() {
@@ -2930,7 +2942,7 @@ function SelectionPanel({ stage, edit }: { stage: MapStage | null; edit: EditSta
         <div className="map-fields">
           <NumberField label="Halo (m)" value={single.light.radius} step={0.5} min={1} onChange={(radius) => set({ light: { ...single.light!, radius } })} />
           <NumberField label="Lumière x (m)" value={single.light.x ?? 0} step={0.1} onChange={(x) => set({ light: { ...single.light!, x: x || undefined } })} />
-          <NumberField label="Hauteur (m)" value={single.light.height ?? 0} step={0.1} onChange={(height) => set({ light: { ...single.light!, height: height || undefined } })} />
+          <NumberField label="Hauteur (m)" value={single.light.height ?? round(lampPosition(single).y - single.y)} step={0.1} onChange={(height) => set({ light: { ...single.light!, height } })} />
           <NumberField label="Lumière z (m)" value={single.light.z ?? 0} step={0.1} onChange={(z) => set({ light: { ...single.light!, z: z || undefined } })} />
         </div>
       )}
