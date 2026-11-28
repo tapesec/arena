@@ -27,7 +27,7 @@ import { UtilityLayerRenderer } from "@babylonjs/core/Rendering/utilityLayerRend
 import { Scene } from "@babylonjs/core/scene";
 import { GLTFLoaderAnimationStartMode } from "@babylonjs/loaders/glTF/glTFFileLoader";
 import { registerBuiltInLoaders } from "@babylonjs/loaders/dynamic";
-import { CLASSES, MAP_EMITTER_KINDS, type MapMusic, type MapSoundMix, type MapEmitterKind, decodeGrids, encodeHeights, type MapStart, mapHeight, NO_WATER, type ScatterRule, type GameMap, type MapCollision, type MapGrids, type MapObject } from "@arena/shared";
+import { CLASSES, MAP_EMITTER_KINDS, SOUND_MIX_KEYS, type MapMusic, type MapSoundMix, type MapEmitterKind, decodeGrids, encodeHeights, type MapStart, mapHeight, NO_WATER, type ScatterRule, type GameMap, type MapCollision, type MapGrids, type MapObject } from "@arena/shared";
 import catalogJson from "./mapCatalog.json";
 import { assetUrl } from "./assets";
 import { createLights, createSky, GROUND_TEXTURES } from "./game/environment";
@@ -952,26 +952,37 @@ class MapStage {
 
   private soundMix: MapSoundMix = {};
   private soundMixEdited = false;
+  // Volumes au début du geste de réglette en cours (null : aucun geste).
+  private soundMixStart: MapSoundMix | null = null;
 
   // Réglette en mouvement : le son change tout de suite, sans entrée dans l'historique (voir commitSoundMix).
   previewSoundMix(mix: MapSoundMix) {
+    this.soundMixStart ??= this.soundMix;
+    this.setSoundMixNow(mix);
+  }
+
+  private setSoundMixNow(mix: MapSoundMix) {
     this.soundMix = mix;
     this.ambienceAudio?.setMix(mix);
     this.bankMusic?.setMix(mix);
     this.onEdit();
   }
 
-  // Réglette relâchée : un seul geste annulable, depuis les volumes d'avant (« before »).
-  commitSoundMix(before: MapSoundMix) {
-    if (!this.doc || JSON.stringify(before) === JSON.stringify(this.soundMix)) return;
+  // Réglette relâchée : un seul geste annulable, depuis les volumes du début du geste.
+  commitSoundMix() {
+    const before = this.soundMixStart;
+    this.soundMixStart = null;
+    if (!this.doc || !before || SOUND_MIX_KEYS.every((key) => (before[key] ?? 1) === (this.soundMix[key] ?? 1))) return;
     this.soundMixEdited = true;
     this.doc.commitPaint({ kind: "soundMix", before, after: this.soundMix } satisfies GroundPatch);
     this.onEdit();
   }
 
+  // Annuler, rétablir : un geste de réglette en cours s'arrête là (il repartira des volumes rétablis).
   private applySoundMix(mix: MapSoundMix) {
     this.soundMixEdited = true;
-    this.previewSoundMix(mix);
+    this.soundMixStart = null;
+    this.setSoundMixNow(mix);
   }
 
   get draftSoundMix(): MapSoundMix | undefined {
@@ -3388,17 +3399,17 @@ const SOUND_MIX_LABELS: Record<keyof MapSoundMix, string> = {
   calls: "Cris (chouette, corbeau, cloche)",
 };
 function SoundMixPanel({ stage, mix, playing }: { stage: MapStage; mix: MapSoundMix; playing: boolean }) {
-  const start = useRef<MapSoundMix | null>(null);
   const set = (key: keyof MapSoundMix, percent: number) => {
-    start.current ??= mix;
     const next = { ...mix };
     if (percent === 100) delete next[key];
     else next[key] = percent / 100;
     stage.previewSoundMix(next);
   };
-  const release = () => {
-    if (start.current) stage.commitSoundMix(start.current);
-    start.current = null;
+  const release = () => stage.commitSoundMix();
+  // Relâchée à la souris : la réglette rend le clavier (sinon les flèches du mode jeu la bougeraient aussi).
+  const releasePointer = (e: React.PointerEvent<HTMLInputElement>) => {
+    release();
+    e.currentTarget.blur();
   };
   return (
     <>
@@ -3416,7 +3427,8 @@ function SoundMixPanel({ stage, mix, playing }: { stage: MapStage; mix: MapSound
               step={5}
               value={percent}
               onChange={(e) => set(key, Number(e.target.value))}
-              onPointerUp={release}
+              onPointerUp={releasePointer}
+              onPointerCancel={releasePointer}
               onKeyUp={release}
               onBlur={release}
             />
