@@ -92,6 +92,8 @@ interface Mote {
   color: Color3;
   // Vivante (sinon cachée, en attente d'une place sur sa rive).
   alive: boolean;
+  // Émetteurs : posée au sol (feuille, goutte), elle ne bouge plus.
+  landed: boolean;
 }
 
 const KINDS: Kind[] = [
@@ -325,7 +327,7 @@ export class Ambience {
     // Sans brume de l'horizon : les particules restent dans la bulle proche.
     material.fogEnabled = false;
     mesh.material = material;
-    const motes: Mote[] = sps.particles.map(() => ({ x: 0, z: 0, y: 0, vx: 0, vy: 0, vz: 0, above: 0, heading: 0, age: 0, life: 0, size: 0, phase: 0, color: kind.colors[0], alive: false }));
+    const motes: Mote[] = sps.particles.map(() => ({ x: 0, z: 0, y: 0, vx: 0, vy: 0, vz: 0, above: 0, heading: 0, age: 0, life: 0, size: 0, phase: 0, color: kind.colors[0], alive: false, landed: false }));
     for (const particle of sps.particles) {
       particle.color = new Color4(1, 1, 1, 0);
       particle.position.set(0, -1000, 0);
@@ -377,6 +379,7 @@ export class Ambience {
         mote.age = 0;
         const source = sources.length ? sources[Math.floor(Math.random() * sources.length)] : null;
         mote.alive = !!source;
+        mote.landed = false;
         mote.life = lerp(kind.life[0], kind.life[1], Math.random());
         if (source) {
           const spread = kind.spread ?? 0;
@@ -399,20 +402,23 @@ export class Ambience {
         particle.position.y = -1000;
         continue;
       }
-      mote.vy -= (kind.gravity ?? 0) * dt;
-      const sway = kind.sway ? Math.sin(t * 2 + mote.phase) * kind.sway : 0;
       const life = mote.age / mote.life;
-      const wind = (kind.wind ?? 0) * life;
-      mote.x += (mote.vx + sway + wind) * dt;
-      mote.z += (mote.vz + sway * 0.5 + wind * 0.4) * dt;
-      mote.y += mote.vy * dt;
-      // Feuilles et gouttes : arrêtées au sol (ou à la surface de l'eau).
-      const floor = Math.max(world.height(mote.x, mote.z), world.waterLevel) + 0.02;
-      const landed = mote.y <= floor;
-      if (landed) {
-        mote.y = floor;
-        mote.vx = mote.vz = mote.vy = 0;
+      if (!mote.landed) {
+        mote.vy -= (kind.gravity ?? 0) * dt;
+        const sway = kind.sway ? Math.sin(t * 2 + mote.phase) * kind.sway : 0;
+        const wind = (kind.wind ?? 0) * life;
+        mote.x += (mote.vx + sway + wind) * dt;
+        mote.z += (mote.vz + sway * 0.5 + wind * 0.4) * dt;
+        mote.y += mote.vy * dt;
+        // Ce qui tombe (feuilles, gouttes) s'arrête au sol ou sur l'eau ; ce qui monte (fumée, braises) n'est pas retenu,
+        // même né au ras du sol.
+        const floor = Math.max(world.height(mote.x, mote.z), world.waterLevel) + 0.02;
+        if (mote.vy <= 0 && mote.y <= floor) {
+          mote.y = floor;
+          mote.landed = true;
+        }
       }
+      const landed = mote.landed;
       particle.position.set(mote.x, mote.y, mote.z);
       let alpha = kind.alpha * Math.min(1, life / kind.fade, (1 - life) / kind.fade);
       if (kind.blink) alpha *= 0.55 + 0.45 * Math.sin(t * Math.PI * 2 * kind.blink + mote.phase);
