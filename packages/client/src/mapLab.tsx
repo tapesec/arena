@@ -39,6 +39,9 @@ import { CharacterAssets } from "./game/characterAssets";
 import { Shadows } from "./game/shadows";
 import { MapPlayer } from "./mapPlay";
 import { walkObstacles } from "./mapWalk";
+import { PATH_STYLES, paintPath, pathProps, type PathPoint, type PathStyle } from "./pathTrace";
+import { CreateLines } from "@babylonjs/core/Meshes/Builders/linesBuilder";
+import type { LinesMesh } from "@babylonjs/core/Meshes/linesMesh";
 
 // Onglet « Carte » de animation-lab.html : l'arène (packages/shared/src/maps/arene.json) en 3D, avec une
 // caméra libre, l'aperçu du brouillard de guerre à rayon réglable, un compteur de charge, et l'édition des décors :
@@ -147,11 +150,13 @@ export interface EditState {
   scatter: ScatterRule[];
   // Zones de préparation des deux équipes.
   starts: MapStart[];
+  // Mode Chemin : points du tracé en cours.
+  pathPoints: number;
 }
 
 export type GizmoMode = "position" | "rotation" | "scale";
 // Outil de la souris : les décors (choisir, poser) ou la peinture du sol.
-export type MapTool = "decor" | "paint" | "relief";
+export type MapTool = "decor" | "paint" | "relief" | "path";
 // Geste annulable sur le sol : peinture ou relief.
 type GroundPatch =
   | { kind: "paint"; patch: PaintPatch }
@@ -445,6 +450,8 @@ class MapStage {
 
   setTool(tool: MapTool) {
     this.tool = tool;
+    // Le tracé en cours reste affiché seulement en mode Chemin.
+    this.pathLine?.setEnabled(tool === "path");
     this.endStroke();
     if (tool !== "decor") {
       this.stopPlacing();
@@ -458,7 +465,7 @@ class MapStage {
 
   private showBrush() {
     const at = this.pointerGround;
-    if (this.tool === "decor" || !at || !this.grids) {
+    if (this.tool === "decor" || this.tool === "path" || !at || !this.grids) {
       this.groundMaterial?.setBrush(0, 0, 0, 0);
       return;
     }
@@ -703,6 +710,110 @@ class MapStage {
     // Le voile du brouillard se pose sur l'eau ; la végétation ne pousse pas dessous.
     this.reliefChanged = true;
     this.scatterStale = true;
+  }
+
+  // --- Tracé de chemin ---
+
+  private pathPoints: PathPoint[] = [];
+  private pathLine: LinesMesh | null = null;
+  pathStyle: PathStyle = "aube";
+  pathWidth = 3;
+  // Décors semés le long du chemin, et leur espacement (× celui du style).
+  pathDecor = true;
+  pathSpread = 1;
+
+  private addPathPoint(at: { x: number; z: number }) {
+    this.pathPoints.push({ x: round(at.x), z: round(at.z) });
+    this.drawPathLine();
+    this.onEdit();
+  }
+
+  removeLastPathPoint() {
+    this.pathPoints.pop();
+    this.drawPathLine();
+    this.onEdit();
+  }
+
+  clearPath() {
+    this.pathPoints = [];
+    this.drawPathLine();
+    this.onEdit();
+  }
+
+  // Ligne du tracé en cours, posée sur le sol (un point tous les 50 cm, pour suivre le relief).
+  private drawPathLine() {
+    this.pathLine?.dispose();
+    this.pathLine = null;
+    const grids = this.grids;
+    if (!grids || this.pathPoints.length === 0) return;
+    const line: Vector3[] = [];
+    const points = this.pathPoints.length === 1 ? [this.pathPoints[0], { x: this.pathPoints[0].x + 0.01, z: this.pathPoints[0].z }] : this.pathPoints;
+    for (let i = 0; i < points.length - 1; i++) {
+      const a = points[i];
+      const b = points[i + 1];
+      const steps = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 0.5));
+      for (let k = 0; k <= steps; k++) {
+        const x = a.x + ((b.x - a.x) * k) / steps;
+        const z = a.z + ((b.z - a.z) * k) / steps;
+        line.push(new Vector3(x, mapHeight(grids, x, z) + 0.2, z));
+      }
+    }
+    this.pathLine = CreateLines("map-path-line", { points: line }, this.scene);
+    this.pathLine.color = new Color3(1, 0.85, 0.2);
+    this.pathLine.isPickable = false;
+  }
+
+  // Trace le chemin (un seul geste annulable : la peinture et les décors semés, liés en un groupe). Renvoie le nombre de
+  // décors posés (-1 : rien n'a été tracé).
+  applyPath(): number {
+    const doc = this.doc;
+    const paint = this.paint;
+    const grids = this.grids;
+    const map = this.map;
+    if (!doc || !paint || !grids || !map || this.pathPoints.length < 2) return -1;
+    const seed = Math.floor(Math.random() * 1e9);
+    const start = paint.copyMix();
+    const rect = paintPath(paint, this.pathPoints, this.pathStyle, this.pathWidth, seed);
+    // Décors : ni sur l'eau ou le sable, ni contre un décor qui bloque, ni dans une zone de préparation.
+    const wet = ["flat-sand", "flat-water"].map((id) => paint.layers.indexOf(id)).filter((i) => i >= 0);
+    const surface = waterSurface(map);
+    const blockers = doc.list().filter((o) => o.collision !== "none");
+    const half = map.size / 2 - 1;
+    const group = doc.newGroup();
+    const changes: Change[] = [];
+    if (this.pathDecor) {
+      for (const prop of pathProps(this.pathPoints, this.pathStyle, this.pathWidth, seed, this.pathSpread)) {
+        const item = CATALOG_ITEMS.get(prop.asset);
+        if (!item || Math.abs(prop.x) > half || Math.abs(prop.z) > half) continue;
+        const ground = mapHeight(grids, prop.x, prop.z);
+        if (ground <= surface + 0.05 || (wet.length && paint.weightSum(prop.x, prop.z, wet) > 127)) continue;
+        if (blockers.some((o) => Math.hypot(o.x - prop.x, o.z - prop.z) < 1.5 + 1.5 * o.scale)) continue;
+        if (this.starts.some((zone) => Math.hypot(zone.x - prop.x, zone.z - prop.z) < zone.radius + 1.5)) continue;
+        const object: MapObject = {
+          id: doc.newId(),
+          asset: prop.asset,
+          x: round(prop.x),
+          y: round(ground + (prop.above ?? 0)),
+          z: round(prop.z),
+          ry: round(wrapAngle(prop.ry)),
+          scale: prop.scale,
+          collision: prop.collision ?? (item.collision as MapCollision),
+          group,
+        };
+        changes.push({ id: object.id, before: null, after: object });
+      }
+    }
+    if (!rect && !changes.length) return -1;
+    if (rect) {
+      const patch: PaintPatch = { rect, before: paint.snapshot(rect, start), after: paint.snapshot(rect) };
+      this.sync(doc.commitPaint({ kind: "paint", patch } satisfies GroundPatch, changes));
+      this.markPainted();
+      this.scatterStale = true;
+    } else this.sync(doc.commit(changes));
+    this.pathPoints = [];
+    this.drawPathLine();
+    this.onEdit();
+    return changes.length;
   }
 
   // --- Zones de préparation ---
@@ -1237,6 +1348,18 @@ class MapStage {
       }
       return;
     }
+    if (this.tool === "path") {
+      // Un clic (sans glisser) ajoute un point au tracé ; l'appui seul ne compte pas (Babylon peut le signaler deux fois).
+      if (event.button !== 0) return;
+      if (info.type === PointerEventTypes.POINTERDOWN) this.pointerDown = { x: event.clientX, y: event.clientY };
+      else if (info.type === PointerEventTypes.POINTERUP && this.pointerDown) {
+        const moved = Math.hypot(event.clientX - this.pointerDown.x, event.clientY - this.pointerDown.y);
+        this.pointerDown = null;
+        const at = this.groundAtPointer();
+        if (moved <= CLICK_SLOP && at) this.addPathPoint(at);
+      }
+      return;
+    }
     if (this.tool !== "decor") {
       if (event.button !== 0) return;
       if (info.type === PointerEventTypes.POINTERDOWN) {
@@ -1483,6 +1606,7 @@ class MapStage {
       waterLevel: this.map?.waterLevel ?? NO_WATER,
       scatter: this.scatterRules,
       starts: this.starts,
+      pathPoints: this.pathPoints.length,
     };
   }
 
@@ -1773,7 +1897,7 @@ function releaseFocus(target: HTMLElement) {
 
 const GRID_STEPS = [0, 0.25, 0.5, 1, 2];
 const ANGLE_STEPS = [0, 5, 15, 45, 90];
-const EMPTY_EDIT: EditState = { selection: [], dirty: false, canUndo: false, canRedo: false, placing: null, clipboard: 0, waterLevel: NO_WATER, scatter: [], starts: [] };
+const EMPTY_EDIT: EditState = { selection: [], dirty: false, canUndo: false, canRedo: false, placing: null, clipboard: 0, waterLevel: NO_WATER, scatter: [], starts: [], pathPoints: 0 };
 
 export function MapEditor() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -1976,6 +2100,12 @@ export function MapEditor() {
         else stage.link();
       } else if (command) {
         return;
+      } else if (stage.tool === "path" && ["Delete", "Backspace", "Escape", "Enter"].includes(event.key)) {
+        // Mode Chemin : retirer le dernier point, effacer le tracé, tracer.
+        event.preventDefault();
+        if (event.key === "Escape") stage.clearPath();
+        else if (event.key === "Enter") stage.applyPath();
+        else stage.removeLastPathPoint();
       } else if (event.key === "Delete" || event.key === "Backspace") {
         event.preventDefault();
         stage.deleteSelection();
@@ -2077,6 +2207,9 @@ export function MapEditor() {
           <button className={tool === "relief" ? "lab-tab-active" : ""} onClick={() => setTool("relief")}>
             Relief
           </button>
+          <button className={tool === "path" ? "lab-tab-active" : ""} onClick={() => setTool("path")}>
+            Chemin
+          </button>
           <button disabled={!edit.canUndo} onClick={() => stage?.undo()} title="Ctrl + Z">
             Annuler
           </button>
@@ -2085,6 +2218,7 @@ export function MapEditor() {
           </button>
         </div>
         )}
+        {!playing && tool === "path" && stage && <PathPanel stage={stage} points={edit.pathPoints} />}
         {!playing && tool === "paint" && <PaintPanel layers={stage?.paintLayers() ?? []} brush={brush} setBrush={setBrush} erasing={erasing} setErasing={setErasing} />}
         {!playing && tool === "paint" && stage && <ScatterPanel stage={stage} rules={edit.scatter} layers={stage.paintLayers()} count={stats?.scattered ?? 0} />}
         {!playing && tool === "relief" && (
@@ -2523,6 +2657,72 @@ function SelectionPanel({ stage, edit }: { stage: MapStage | null; edit: EditSta
         {selection.some((o) => o.group) && <button onClick={() => stage.unlink()}>Délier</button>}
         <button onClick={() => stage.deleteSelection()}>Supprimer</button>
       </div>
+    </>
+  );
+}
+
+// Mode « Chemin » : style, largeur et décors du chemin à tracer ; le tracé se clique sur la carte.
+function PathPanel({ stage, points }: { stage: MapStage; points: number }) {
+  const [style, setStyle] = useState<PathStyle>(stage.pathStyle);
+  const [width, setWidth] = useState(stage.pathWidth);
+  const [decor, setDecor] = useState(stage.pathDecor);
+  const [spread, setSpread] = useState(stage.pathSpread);
+  const [done, setDone] = useState("");
+  useEffect(() => {
+    stage.pathStyle = style;
+    stage.pathWidth = width;
+    stage.pathDecor = decor;
+    stage.pathSpread = spread;
+  }, [stage, style, width, decor, spread]);
+  const apply = () => {
+    const count = stage.applyPath();
+    setDone(count < 0 ? "Rien à tracer ici (eau ou sable)." : `Chemin tracé${count ? `, ${count} décors semés (liés en un groupe)` : ""}.`);
+  };
+  return (
+    <>
+      <h4>Tracer un chemin</h4>
+      <p className="lab-note">
+        Clic gauche : ajouter un point ; Retour arrière : retirer le dernier ; Entrée : tracer ; Échap : effacer le tracé. Le chemin s'arrête au bord de
+        l'eau et du sable (le pont fait le passage). Un tracé s'annule d'un Ctrl + Z.
+      </p>
+      <label className="appearance-row">
+        Style
+        <select value={style} onChange={(e) => setStyle(e.target.value as PathStyle)}>
+          {(Object.keys(PATH_STYLES) as PathStyle[]).map((id) => (
+            <option key={id} value={id}>
+              {PATH_STYLES[id]}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="appearance-row">
+        Largeur
+        <input type="range" min={1.5} max={8} step={0.5} value={width} onChange={(e) => setWidth(Number(e.target.value))} />
+        <span>{width.toLocaleString("fr-FR")} m</span>
+      </label>
+      <label className="appearance-row">
+        <input type="checkbox" checked={decor} onChange={(e) => setDecor(e.target.checked)} />
+        Semer des décors le long (traversables ou bas : rien ne coupe la vue)
+      </label>
+      {decor && (
+        <label className="appearance-row">
+          Espacement
+          <input type="range" min={0.5} max={3} step={0.25} value={spread} onChange={(e) => setSpread(Number(e.target.value))} />
+          <span>× {spread.toLocaleString("fr-FR")}</span>
+        </label>
+      )}
+      <div className="map-buttons">
+        <button disabled={points < 2} onClick={apply} title="Entrée">
+          Tracer le chemin ({points} points)
+        </button>
+        <button disabled={!points} onClick={() => stage.removeLastPathPoint()} title="Retour arrière">
+          Retirer le dernier point
+        </button>
+        <button disabled={!points} onClick={() => stage.clearPath()} title="Échap">
+          Effacer
+        </button>
+      </div>
+      {done && <p className="lab-note">{done}</p>}
     </>
   );
 }
