@@ -38,6 +38,8 @@ interface Kind {
   bank: number;
   // Émetteurs de cette sorte (voir MapEmitter) : les particules naissent sur l'un d'eux, proche du point regardé.
   source?: MapEmitterKind;
+  // Lancées seulement par emit (pas, éclaboussures du personnage), jamais d'elles-mêmes.
+  emitOnly?: boolean;
   // Émetteurs : écart au point de départ (m), vitesse verticale (m/s, négative : chute), vitesse de côté au hasard
   // (m/s), pesanteur (m/s²), grossissement sur la vie (1 : double), balancement de côté (m/s ; feuilles).
   spread?: number;
@@ -148,7 +150,7 @@ const KINDS: Kind[] = [
   {
     // Ronds dans l'eau : de petits cercles qui s'élargissent et s'effacent, ici et là (gouttes, poissons…).
     name: "ripple",
-    count: 24,
+    count: 12,
     bank: BANK.water,
     shape: ring,
     additive: false,
@@ -274,6 +276,44 @@ const KINDS: Kind[] = [
     scatter: 0.6,
     gravity: 4,
   },
+  {
+    // Personnage dans l'eau : un rond autour des jambes qui s'élargit (à la suite en marchant : un sillage).
+    name: "wade-ring",
+    count: 24,
+    bank: -1,
+    emitOnly: true,
+    shape: ring,
+    additive: false,
+    flat: true,
+    colors: [new Color3(0.88, 0.94, 0.97)],
+    alpha: 0.6,
+    size: [0.7, 0.8],
+    life: [1.1, 1.4],
+    above: [0, 0],
+    speed: 0,
+    fade: 0.1,
+    grow: 2.2,
+  },
+  {
+    // Éclaboussures d'un pas dans l'eau en courant.
+    name: "wade-splash",
+    count: 60,
+    bank: -1,
+    emitOnly: true,
+    shape: dot,
+    additive: true,
+    colors: [new Color3(0.85, 0.93, 1)],
+    alpha: 0.75,
+    size: [0.05, 0.09],
+    life: [0.45, 0.7],
+    above: [0, 0],
+    speed: 0,
+    fade: 0.2,
+    spread: 0.25,
+    rise: 1.9,
+    scatter: 0.9,
+    gravity: 9,
+  },
 ];
 
 // Un émetteur posé sur un décor : sa sorte et sa position dans le monde.
@@ -356,6 +396,19 @@ export class Ambience {
     return { kind, sps, mesh, motes };
   }
 
+  // Lance « count » particules de la sorte « name » en (x, y, z) (pas du personnage dans l'eau…), si elles sont libres.
+  emit(name: string, x: number, y: number, z: number, count = 1) {
+    if (!this.enabled) return;
+    const layer = this.layers.find((l) => l.kind.name === name);
+    if (!layer) return;
+    for (const mote of layer.motes) {
+      if (count <= 0) break;
+      if (mote.alive) continue;
+      launch(layer.kind, mote, x, y, z);
+      count--;
+    }
+  }
+
   setEnabled(enabled: boolean) {
     this.enabled = enabled;
     for (const layer of this.layers) layer.mesh.setEnabled(enabled);
@@ -377,7 +430,7 @@ export class Ambience {
       }
     }
     for (const layer of this.layers) {
-      if (layer.kind.source) this.updateSourceLayer(layer, dt, world);
+      if (layer.kind.source || layer.kind.emitOnly) this.updateSourceLayer(layer, dt, world);
       else this.updateLayer(layer, at, dt, night, world);
     }
   }
@@ -386,33 +439,26 @@ export class Ambience {
   // s'effacent ; sans émetteur proche, elles restent cachées.
   private updateSourceLayer(layer: Layer, dt: number, world: AmbienceWorld) {
     const { kind, sps, motes } = layer;
-    const sources = this.near.get(kind.source!) ?? [];
+    const sources = kind.source ? (this.near.get(kind.source) ?? []) : [];
     const t = this.time;
     for (let i = 0; i < sps.particles.length; i++) {
       const mote = motes[i];
       const particle = sps.particles[i];
       mote.age += dt;
       if (mote.age >= mote.life) {
-        mote.age = 0;
-        const source = sources.length ? sources[Math.floor(Math.random() * sources.length)] : null;
-        mote.alive = !!source;
-        mote.landed = false;
-        mote.life = lerp(kind.life[0], kind.life[1], Math.random());
-        if (source) {
-          const spread = kind.spread ?? 0;
-          const a = Math.random() * Math.PI * 2;
-          const r = spread * Math.sqrt(Math.random());
-          mote.x = source.x + Math.cos(a) * r;
-          mote.z = source.z + Math.sin(a) * r;
-          mote.y = source.y + (Math.random() - 0.5) * spread * 0.5;
-          const scatter = kind.scatter ?? 0;
-          mote.vx = (Math.random() - 0.5) * 2 * scatter;
-          mote.vz = (Math.random() - 0.5) * 2 * scatter;
-          mote.vy = (kind.rise ?? 0) * lerp(0.7, 1.3, Math.random());
-          mote.size = lerp(kind.size[0], kind.size[1], Math.random());
-          mote.phase = Math.random() * Math.PI * 2;
-          mote.color = kind.colors[Math.floor(Math.random() * kind.colors.length)];
-        } else mote.life = 0.3 + Math.random() * 0.5;
+        if (kind.emitOnly) {
+          // Lancée par emit seulement : elle attend le prochain pas.
+          mote.alive = false;
+          mote.life = Infinity;
+        } else {
+          const source = sources.length ? sources[Math.floor(Math.random() * sources.length)] : null;
+          if (source) launch(kind, mote, source.x, source.y, source.z);
+          else {
+            mote.alive = false;
+            mote.age = 0;
+            mote.life = 0.3 + Math.random() * 0.5;
+          }
+        }
       }
       if (!mote.alive) {
         particle.color!.a = 0;
@@ -544,6 +590,27 @@ export class Ambience {
 }
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+
+// Une particule d'émetteur part de (x, y, z) : écart, vitesses, taille et couleur au hasard de sa sorte.
+function launch(kind: Kind, mote: Mote, x: number, y: number, z: number) {
+  mote.age = 0;
+  mote.alive = true;
+  mote.landed = false;
+  mote.life = lerp(kind.life[0], kind.life[1], Math.random());
+  const spread = kind.spread ?? 0;
+  const a = Math.random() * Math.PI * 2;
+  const r = spread * Math.sqrt(Math.random());
+  mote.x = x + Math.cos(a) * r;
+  mote.z = z + Math.sin(a) * r;
+  mote.y = y + (Math.random() - 0.5) * spread * 0.5;
+  const scatter = kind.scatter ?? 0;
+  mote.vx = (Math.random() - 0.5) * 2 * scatter;
+  mote.vz = (Math.random() - 0.5) * 2 * scatter;
+  mote.vy = (kind.rise ?? 0) * lerp(0.7, 1.3, Math.random());
+  mote.size = lerp(kind.size[0], kind.size[1], Math.random());
+  mote.phase = Math.random() * Math.PI * 2;
+  mote.color = kind.colors[Math.floor(Math.random() * kind.colors.length)];
+}
 
 // Formes en blanc (la couleur de chaque particule les teinte).
 function dot(ctx: CanvasRenderingContext2D, size: number) {

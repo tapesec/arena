@@ -1714,6 +1714,43 @@ class MapStage {
     return this.emitterCache;
   }
 
+  // Personnage dans l'eau : un rond autour des jambes de temps en temps à l'arrêt, à la suite en marchant (le sillage),
+  // et des éclaboussures à chaque pas en courant.
+  private wadeLast: { x: number; z: number } | null = null;
+  private wadeRing = 0;
+  private wadeStep = 0;
+  // Vitesse lissée (m/s) : une image sans mouvement ne coupe pas le sillage.
+  private wadeSpeed = 0;
+  private updateWading(dt: number) {
+    const player = this.player;
+    const ambience = this.ambience;
+    if (!player || !ambience || dt <= 0) return;
+    const p = player.root.position;
+    const last = this.wadeLast;
+    this.wadeLast = { x: p.x, z: p.z };
+    const surface = this.waterSurface(p.x, p.z);
+    // Les pieds sous l'eau (pas sur le pont, pas sur la berge).
+    if (!(p.y < surface - 0.05)) {
+      this.wadeRing = this.wadeStep = 0;
+      return;
+    }
+    const speed = last ? Math.hypot(p.x - last.x, p.z - last.z) / dt : 0;
+    this.wadeSpeed += (Math.min(speed, 20) - this.wadeSpeed) * (1 - Math.exp(-6 * dt));
+    const moving = this.wadeSpeed > 0.5;
+    // En se mettant à marcher : le prochain rond ne se fait pas attendre.
+    if (moving) this.wadeRing = Math.min(this.wadeRing, 0.28);
+    this.wadeRing -= dt;
+    if (this.wadeRing <= 0) {
+      this.wadeRing = moving ? 0.28 : 1.1;
+      ambience.emit("wade-ring", p.x, surface + 0.02, p.z);
+    }
+    this.wadeStep -= dt;
+    if (moving && this.wadeStep <= 0) {
+      this.wadeStep = 0.32;
+      ambience.emit("wade-splash", p.x, surface + 0.05, p.z, 7);
+    }
+  }
+
   // Ce que le personnage entend : nuit, distance à l'eau (refaite 3 fois par seconde), fontaine et brasero les plus
   // proches et leur côté vu de la caméra.
   private updateAmbienceAudio(dt: number) {
@@ -2389,6 +2426,7 @@ class MapStage {
       this.shadows.update(this.shadowFocus.copyFrom(this.player.root.position));
       this.player.step(Math.min(this.engine.getDeltaTime() / 1000, 0.1));
       this.updateAmbienceAudio(Math.min(this.engine.getDeltaTime() / 1000, 0.1));
+      this.updateWading(Math.min(this.engine.getDeltaTime() / 1000, 0.1));
       // Le brouillard de vision et le point affiché suivent le personnage.
       this.focus = { x: this.player.root.position.x, z: this.player.root.position.z };
       this.drawFog();
