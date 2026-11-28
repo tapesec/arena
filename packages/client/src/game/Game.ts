@@ -48,6 +48,7 @@ import {
   type OrderSituation,
   type OrderId,
 } from "@arena/shared";
+import { ARENA_MAP } from "@arena/shared";
 import { useHudStore } from "../store";
 import { CameraController } from "./CameraController";
 import { WorldOverlay, type StatusIndicator, type TargetMark } from "./WorldOverlay";
@@ -62,11 +63,11 @@ import {
   buildTargetFrame,
   buildTeammates,
 } from "./hudFrames";
-import { createGround, createLights, createSky } from "./environment";
+import { createLights, createSky } from "./environment";
 import { COMMON_SOUND_CHOICES, audio, choiceRecipes } from "../audio/AudioManager";
-import { Nature } from "./nature";
 import { Shadows } from "./shadows";
-import { Village } from "./village";
+import { MapStage } from "../mapStage";
+import type { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
 import { FogOfWar, type FogWatcher } from "./FogOfWar";
 import { SpellEffects } from "./SpellEffects";
 import { GameAudio } from "./GameAudio";
@@ -173,7 +174,6 @@ const AUTO_ATTACK_ID = "auto";
 // Issues possibles d'un coup d'auto-attaque (le coup est porté, qu'il touche ou non).
 const SWING_EVENTS = new Set<CombatEvent["kind"]>(["damage", "blocked", "evaded", "absorbed", "intercepted"]);
 // Point visé pour savoir si une maison cache le joueur : le milieu de son corps.
-const VILLAGE_FOCUS_HEIGHT = new Vector3(0, 1.2, 0);
 // Au-delà de ces dégâts (ou sur un critique), la réaction est plus marquée.
 const HEAVY_HIT = 200;
 
@@ -184,7 +184,8 @@ export class Game {
   private overlay: WorldOverlay;
   private projector: ScreenProjector;
   private spellEffects: SpellEffects;
-  private village: Village;
+  // La carte de l'éditeur (arene.json), affichée comme dans l'éditeur, en lecture seule.
+  private mapStage: MapStage | null = null;
   private shadows: Shadows | null = null;
   private fog: FogOfWar;
   private gameAudio: GameAudio;
@@ -270,8 +271,8 @@ export class Game {
     this.overlay = new WorldOverlay(overlayElement, this.projector);
     this.targetPointer = new TargetPointer(overlayElement);
     this.hitGlow = new HitGlow(overlayElement);
-    this.spellEffects = new SpellEffects(this.scene);
-    this.village = new Village(this.scene);
+    // Marques des sorts posées sur le sol, ou sur l'eau qui le recouvre.
+    this.spellEffects = new SpellEffects(this.scene, (x, z) => this.mapStage?.surfaceAt(x, z) ?? terrainHeight(x, z));
     // Le chargement attend que l'écran de choix ait affiché ses personnages (voir lobbyPriority) : préchargement, mais
     // aussi les personnages des joueurs déjà connus (bots, coéquipiers), qui passent par les mêmes fichiers. L'attente
     // compte dans le chargement : la barre n'atteint pas 100 % avant que le reste soit lancé (le serveur croirait sinon
@@ -289,9 +290,8 @@ export class Game {
           () => this.characterAssets.preload(track),
           // Avec les sons communs remplacés (annonce d'élimination…), pour qu'ils partent à l'heure dès la première fois.
           () => audio.preloadGame(new Set([...soundRecipes(TUNING), ...Object.values(COMMON_SOUND_CHOICES).flatMap(choiceRecipes)]), MUSIC.match, track),
-          // Les obstacles (même définition que celle du serveur) sont habillés en hameau.
-          () => void track(this.village.load(), 10),
-          () => void track(new Nature(this.scene).load(), 10),
+          // La carte : sol peint, décors (même géométrie que celle du serveur), rivière, couronne.
+          () => void track(this.loadMap(), 30),
         ];
         for (const launch of launches) {
           try {
@@ -347,7 +347,7 @@ export class Game {
 
     // En développement : scène et joueurs accessibles depuis la console du navigateur.
     if (import.meta.env.DEV) {
-      Object.assign(window, { scene: this.scene, players: this.players, characterAssets: this.characterAssets, village: this.village, audio, spellEffects: this.spellEffects });
+      Object.assign(window, { scene: this.scene, players: this.players, characterAssets: this.characterAssets, mapStage: () => this.mapStage, audio, spellEffects: this.spellEffects });
     }
 
     this.measurePing();
@@ -377,6 +377,7 @@ export class Game {
     this.projector.dispose();
     this.spellEffects.dispose();
     this.fog.dispose();
+    this.mapStage?.dispose();
     this.shadows?.dispose();
     this.gameAudio.dispose();
     this.sendPerf();
@@ -544,11 +545,24 @@ export class Game {
   }
 
   private createEnvironment() {
-    this.shadows = new Shadows(createLights(this.scene));
+    const sun = createLights(this.scene);
+    this.shadows = new Shadows(sun);
     this.characterAssets.shadows = this.shadows;
-    this.village.shadows = this.shadows;
     createSky(this.scene);
-    this.shadows.receive([createGround(this.scene)]);
+    const skyLight = this.scene.lights.find((light) => light.getClassName() === "HemisphericLight") as HemisphericLight;
+    this.mapStage = new MapStage({ scene: this.scene, sun, skyLight, shadows: this.shadows });
+  }
+
+  // Décor de la carte : chargé avec le reste ; le voile du brouillard passe ensuite au-dessus de l'eau.
+  private async loadMap() {
+    const stage = this.mapStage;
+    if (!stage) return;
+    await stage.load(ARENA_MAP, null);
+    if (this.disposed) return;
+    // La rivière (sa surface) se calcule aux images suivantes : le voile attend qu'elle soit là.
+    for (let i = 0; i < 120 && !stage.riverReady; i++) await new Promise((resolve) => setTimeout(resolve, 50));
+    this.fog.setSurface((x, z) => stage.surfaceAt(x, z));
+    this.gameAudio.groundAt = (x, z) => stage.groundKind(x, z);
 
   }
 
@@ -1130,9 +1144,14 @@ export class Game {
     this.spellEffects.updateScenery(dt);
     // Indicateurs au-dessus des têtes, après les effets réglés (un état réglé a son propre affichage).
     for (const player of this.players.values()) this.overlay.setIndicator(player.sessionId, player.root, this.indicatorOf(player));
-    if (this.self) this.village.camps.setLocalTeam(this.self.state.team);
     this.shadows?.update(this.camera.camera.target);
-    this.village.update(dt, this.camera.camera, this.self ? this.self.root.position.add(VILLAGE_FOCUS_HEIGHT) : null);
+    if (this.mapStage) {
+      // Lumière des rives et particules d'ambiance autour du point regardé ; lampes proches sur son personnage.
+      const target = this.camera.camera.target;
+      this.mapStage.focus = { x: target.x, z: target.z };
+      this.mapStage.litCharacter = this.self ? { position: this.self.root.position, meshes: this.self.meshes } : null;
+      this.mapStage.viewTick(dt);
+    }
     const match = this.matchState;
     // Arrivée après le choix de classe (pas d'écran de choix) : le préchargement n'a rien à attendre.
     if (match.phase && match.phase !== "classSelect") lobbyReady();

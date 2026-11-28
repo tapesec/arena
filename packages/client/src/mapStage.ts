@@ -1,3 +1,4 @@
+import { mapDecorLibraries } from "./mapAssets";
 import { UniversalCamera } from "@babylonjs/core/Cameras/universalCamera";
 import { Ray } from "@babylonjs/core/Culling/ray";
 import type { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
@@ -27,7 +28,7 @@ import { UtilityLayerRenderer } from "@babylonjs/core/Rendering/utilityLayerRend
 import { Scene } from "@babylonjs/core/scene";
 import { GLTFLoaderAnimationStartMode } from "@babylonjs/loaders/glTF/glTFFileLoader";
 import { registerBuiltInLoaders } from "@babylonjs/loaders/dynamic";
-import { CLASSES, SOUND_MIX_KEYS, MAP_ZONE, WALK_NONE, WALK_RESOLUTION, decodeBase64, encodeBase64, type MapPlay, type MapMusic, type MapSoundMix, type MapEmitterKind, decodeGrids, encodeHeights, type MapStart, mapHeight, NO_WATER, type ScatterRule, type GameMap, type MapCollision, type MapGrids, type MapObject } from "@arena/shared";
+import { ARENA, CLASSES, terrainHeight, SOUND_MIX_KEYS, MAP_ZONE, WALK_NONE, WALK_RESOLUTION, decodeBase64, encodeBase64, type MapPlay, type MapMusic, type MapSoundMix, type MapEmitterKind, decodeGrids, encodeHeights, type MapStart, mapHeight, NO_WATER, type ScatterRule, type GameMap, type MapCollision, type MapGrids, type MapObject } from "@arena/shared";
 import catalogJson from "./mapCatalog.json";
 import { assetUrl } from "./assets";
 import { createLights, createSky, GROUND_TEXTURES } from "./game/environment";
@@ -229,7 +230,27 @@ export const BRUSH_MAX = 20;
 // Écart entre deux touches du pinceau le long d'un trait (part du rayon).
 const BRUSH_SPACING = 0.25;
 
+// Scène hôte (le jeu) : la carte s'y affiche en lecture seule (voir MapStage, mode « viewer »), avec ses lumières et
+// ses ombres.
+export interface MapStageHost {
+  scene: Scene;
+  sun: DirectionalLight;
+  skyLight: HemisphericLight;
+  shadows: Shadows;
+}
+
+// Personnage éclairé par les lampes proches (le joueur, en jeu) : position et maillages.
+export interface LitCharacter {
+  position: { x: number; y: number; z: number };
+  meshes: AbstractMesh[];
+}
+
 export class MapStage {
+  // Lecture seule (dans le jeu) : ni caméra libre, ni poignées, ni écouteurs ; le jeu donne le point regardé (focus) et
+  // appelle viewTick à chaque image.
+  readonly viewer: boolean;
+  // En jeu : personnage que les lampes proches éclairent.
+  litCharacter: LitCharacter | null = null;
   readonly engine: Engine;
   readonly scene: Scene;
   readonly camera: UniversalCamera;
@@ -237,7 +258,7 @@ export class MapStage {
   private map: GameMap | null = null;
   private fogTexture: DynamicTexture | null = null;
   private fogMesh: Mesh | null = null;
-  private instrumentation: SceneInstrumentation;
+  private instrumentation: SceneInstrumentation | null;
   private disposed = false;
   fogRadius = FOG_DEFAULT;
   fogEnabled = true;
@@ -273,8 +294,8 @@ export class MapStage {
   private selection = new Set<string>();
   private pivot: TransformNode | null = null;
   private pivotStart = { position: Vector3.Zero(), rotation: 0 };
-  private gizmos: GizmoManager;
-  private gizmoLayer: UtilityLayerRenderer;
+  private gizmos!: GizmoManager;
+  private gizmoLayer!: UtilityLayerRenderer;
   private dragging = false;
   gizmoMode: GizmoMode = "position";
   gridStep = 0;
@@ -328,8 +349,24 @@ export class MapStage {
   // Centre de la zone ombrée (vecteur réutilisé à chaque image).
   private shadowFocus = new Vector3();
 
-  constructor(canvas: HTMLCanvasElement) {
+  constructor(target: HTMLCanvasElement | MapStageHost) {
     registerBuiltInLoaders();
+    this.viewer = !(target instanceof HTMLCanvasElement);
+    if (!(target instanceof HTMLCanvasElement)) {
+      this.scene = target.scene;
+      this.engine = target.scene.getEngine() as Engine;
+      this.sun = target.sun;
+      this.skyLight = target.skyLight;
+      this.shadows = target.shadows;
+      this.holder = new TransformNode("map-objects", this.scene);
+      // Caméra jamais active (le jeu a la sienne) : le code d'édition la lit sans test.
+      const active = this.scene.activeCamera;
+      this.camera = new UniversalCamera("map-camera", Vector3.Zero(), this.scene);
+      this.scene.activeCamera = active;
+      this.instrumentation = null;
+      return;
+    }
+    const canvas = target;
     this.engine = new Engine(canvas, true, { preserveDrawingBuffer: false, stencil: true });
     this.scene = new Scene(this.engine);
     // Pas de recherche de l'objet sous la souris à chaque mouvement (des milliers de décors) : seulement au clic.
@@ -497,7 +534,7 @@ export class MapStage {
     if (draft?.paint) this.paintRevision = 1;
     this.buildGround(map, grids);
     this.buildWater(map);
-    this.buildFog(map, grids);
+    if (!this.viewer) this.buildFog(map, grids);
     await this.loadTemplates();
     if (this.disposed) return;
     // Brouillon repris : la carte en cours d'édition, marquée comme non enregistrée (l'historique d'annulation, lui, ne
@@ -506,8 +543,58 @@ export class MapStage {
     this.doc = new MapDocument(objects, !!draft, (patch, side) => this.applyPatch(patch as GroundPatch, side));
     for (const object of objects) this.createAnchor(object);
     this.rebuildScatter();
-    this.drawStarts();
+    if (!this.viewer) this.drawStarts();
     this.onEdit();
+  }
+
+  // En jeu, à chaque image : décors refaits si besoin (rivière, couronne, touffes), lumière des rives, lampes, particules
+  // d'ambiance autour du point regardé (focus, donné par le jeu).
+  // Sol sous les pieds pour les bruits de pas : pavés et dalles, terre (chemins, sable, terre battue, pont), eau, ou
+  // herbe (le reste), d'après la couche de peinture la plus présente.
+  groundKind(x: number, z: number): "stone" | "dirt" | "water" | "grass" {
+    const paint = this.paint;
+    if (!paint) return "grass";
+    if (this.viewer && ARENA.walkTop(x, z) !== null && ARENA.walkTop(x, z)! > terrainHeight(x, z) - 0.05) return "dirt";
+    let best = "";
+    let weight = 0;
+    paint.layers.forEach((id, i) => {
+      const w = paint.weightSum(x, z, [i]);
+      if (w > weight) {
+        weight = w;
+        best = id;
+      }
+    });
+    if (/water/.test(best)) return "water";
+    if (/paving|stone|flagstone/.test(best)) return "stone";
+    if (/path|earth|dirt|sand/.test(best)) return "dirt";
+    return "grass";
+  }
+
+  get riverReady(): boolean {
+    return !this.riverStale && !!this.banks;
+  }
+
+  viewTick(dt: number) {
+    for (const [source, frames] of this.shadedSources) {
+      if (frames > 0) {
+        this.shadedSources.set(source, frames - 1);
+        continue;
+      }
+      (source as unknown as { _markSubMeshesAsAttributesDirty(): void })._markSubMeshesAsAttributesDirty();
+      this.shadedSources.delete(source);
+    }
+    if (this.scatterStale) this.rebuildScatter();
+    if (this.riverStale && this.banks && !this.banksStale) this.rebuildRiver();
+    if (this.rimStale && this.banks && !this.banksStale && !this.riverStale && this.templatesReady) this.rebuildRim();
+    this.updateBanks(Math.min(dt, 0.1));
+  }
+
+  // Surface où poser ce qui flotte au-dessus du sol (marques des sorts, brouillard de guerre) : le sol, ou l'eau qui le
+  // recouvre.
+  surfaceAt(x: number, z: number): number {
+    // En jeu, le sol des règles (tablier du pont compris) ; dans l'éditeur, le relief en cours d'édition.
+    const ground = this.viewer ? terrainHeight(x, z) : this.grids ? mapHeight(this.grids, x, z) : 0;
+    return Math.max(ground, this.waterSurface(x, z));
   }
 
   private buildGround(map: GameMap, grids: MapGrids) {
@@ -1904,8 +1991,12 @@ export class MapStage {
     const options = { pluginOptions: { gltf: { animationStartMode: GLTFLoaderAnimationStartMode.NONE } } };
     // Une bibliothèque en échec n'empêche pas les autres (ni la couronne).
     await Promise.allSettled(
-      CATALOG.libraries.map(async ({ pack, file }) => {
-        const container = await LoadAssetContainerAsync(`/dev-models/decor/${file}`, this.scene, options);
+      // En jeu : seulement les bibliothèques des pièces de la carte.
+      (this.viewer && this.map ? mapDecorLibraries(this.map) : CATALOG.libraries).map(async ({ pack, file }) => {
+        // En jeu publié : les bibliothèques réduites aux pièces de la carte (models/decor, voir build-map-decor) ; sinon
+        // celles de l'éditeur.
+        const url = this.viewer && import.meta.env.PROD ? assetUrl(`models/decor/${file}`) : `/dev-models/decor/${file}`;
+        const container = await LoadAssetContainerAsync(url, this.scene, options);
         if (this.disposed) return;
         container.addAllToScene();
         for (const group of container.animationGroups) group.stop();
@@ -2043,7 +2134,7 @@ export class MapStage {
   private characterLights: PointLight[] = [];
   private litMeshes = 0;
   private updateCharacterLights(strength: number) {
-    const player = this.player;
+    const player: LitCharacter | null = this.player ? { position: this.player.root.position, meshes: this.player.meshes } : this.litCharacter;
     if (!player) return;
     // Pas de personnage chargé (en cours, ou introuvable) : pas de lumière. Une liste vide de maillages éclairés voudrait
     // dire « tous » pour Babylon : les lumières ne sont créées qu'avec le personnage.
@@ -2071,7 +2162,7 @@ export class MapStage {
         if (material && (material.maxSimultaneousLights ?? 4) < 2 + CHARACTER_LAMPS) material.maxSimultaneousLights = 2 + CHARACTER_LAMPS;
       }
     }
-    const p = player.root.position;
+    const p = player.position;
     const near = this.litObjects()
       .map((l) => ({ ...l, d: Math.hypot(l.at.x - p.x, l.at.z - p.z) }))
       .filter((l) => l.d < l.radius * 1.6)
@@ -3100,7 +3191,7 @@ export class MapStage {
     const focus = this.focus && this.grids ? { ...this.focus, height: mapHeight(this.grids, this.focus.x, this.focus.z) } : null;
     return {
       fps: this.engine.getFps(),
-      drawCalls: this.instrumentation.drawCallsCounter.current,
+      drawCalls: this.instrumentation?.drawCallsCounter.current ?? 0,
       activeMeshes: this.scene.getActiveMeshes().length,
       objects: this.doc?.size ?? 0,
       scattered: this.scatterCount,
@@ -3110,6 +3201,15 @@ export class MapStage {
 
   dispose() {
     this.disposed = true;
+    if (this.viewer) {
+      this.ambience?.dispose();
+      this.disposeCharacterLights();
+      this.groundMaterial?.dispose();
+      for (const mesh of this.detachedTemplates) mesh.dispose(false, true);
+      this.detachedTemplates = [];
+      this.camera.dispose();
+      return;
+    }
     this.player?.dispose();
     this.ambienceAudio?.dispose();
     this.bankMusic?.dispose();
@@ -3127,7 +3227,7 @@ export class MapStage {
     this.detachedTemplates = [];
     // GizmoManager libère aussi les couches qu'on lui a données.
     this.gizmos.dispose();
-    this.instrumentation.dispose();
+    this.instrumentation?.dispose();
     this.engine.dispose();
   }
 }

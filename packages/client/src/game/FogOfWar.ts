@@ -74,6 +74,18 @@ export class FogOfWar {
     this.setEnabled(false);
   }
 
+  // Surface du voile changée (l'eau de la carte, connue une fois le décor chargé) : maillage refait, même matériau.
+  setSurface(heightAt: (x: number, z: number) => number) {
+    const scene = this.mesh.getScene();
+    const enabled = this.mesh.isEnabled();
+    const material = this.mesh.material;
+    this.mesh.dispose();
+    this.mesh = createTerrainMesh("fog", scene, FOG_HEIGHT, ARENA_SIZE, heightAt);
+    this.mesh.isPickable = false;
+    this.mesh.material = material;
+    this.mesh.setEnabled(enabled);
+  }
+
   dispose() {
     this.texture.dispose();
     this.mesh.dispose();

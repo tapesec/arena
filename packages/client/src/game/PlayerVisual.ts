@@ -103,6 +103,10 @@ export class PlayerVisual {
   private hovered: Color3 | null = null;
   // Personnage animé (chargé en arrière-plan) ; la capsule reste affichée en attendant.
   private model: CharacterInstance | null = null;
+  // Maillages du personnage (vide tant qu'il charge) : les lampes du décor proches l'éclairent.
+  get meshes() {
+    return this.model?.meshes ?? [];
+  }
   private animator: CharacterAnimator | null = null;
   private modelClass = "";
   // Camp du personnage chargé (voir campOf).
