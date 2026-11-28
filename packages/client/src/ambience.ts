@@ -40,6 +40,8 @@ interface Kind {
   source?: MapEmitterKind;
   // Lancées seulement par emit (pas, éclaboussures du personnage), jamais d'elles-mêmes.
   emitOnly?: boolean;
+  // Pluie (voir updateRain) : gouttes qui tombent dans la bulle, selon l'averse en cours et la rive.
+  rain?: boolean;
   // Émetteurs : écart au point de départ (m), vitesse verticale (m/s, négative : chute), vitesse de côté au hasard
   // (m/s), pesanteur (m/s²), grossissement sur la vie (1 : double), balancement de côté (m/s ; feuilles).
   spread?: number;
@@ -314,7 +316,72 @@ const KINDS: Kind[] = [
     scatter: 0.9,
     gravity: 9,
   },
+  {
+    // Averses du Crépuscule : des traits fins qui tombent vite, un peu penchés par le vent.
+    name: "rain",
+    count: 900,
+    bank: BANK.crepuscule,
+    rain: true,
+    shape: streak,
+    additive: false,
+    colors: [new Color3(0.75, 0.8, 0.92)],
+    alpha: 0.5,
+    size: [0.8, 1.1],
+    life: [1, 1],
+    above: [7, 13],
+    speed: 0,
+    fade: 0.1,
+  },
+  {
+    // Impact d'une goutte sur l'eau : un petit rond vite effacé.
+    name: "rain-ring",
+    count: 140,
+    bank: -1,
+    emitOnly: true,
+    shape: ring,
+    additive: false,
+    flat: true,
+    colors: [new Color3(0.85, 0.9, 0.97)],
+    alpha: 0.5,
+    size: [0.12, 0.18],
+    life: [0.45, 0.65],
+    above: [0, 0],
+    speed: 0,
+    fade: 0.1,
+    grow: 2.5,
+  },
+  {
+    // Impact d'une goutte au sol : deux ou trois gouttelettes qui rebondissent.
+    name: "rain-splash",
+    count: 180,
+    bank: -1,
+    emitOnly: true,
+    shape: dot,
+    additive: true,
+    colors: [new Color3(0.8, 0.86, 0.95)],
+    alpha: 0.45,
+    size: [0.03, 0.05],
+    life: [0.25, 0.4],
+    above: [0, 0],
+    speed: 0,
+    fade: 0.2,
+    spread: 0.05,
+    rise: 1.2,
+    scatter: 0.6,
+    gravity: 9,
+  },
 ];
+
+// Averses : temps sec puis averse, en boucle (s), et montée ou descente de l'averse (constante de temps, s).
+const RAIN_DRY: [number, number] = [40, 90];
+const RAIN_SHOWER: [number, number] = [30, 60];
+const RAIN_RAMP = 4;
+// Force d'une averse (part des gouttes au plus) : tirée au hasard pour chacune, puis ondulant pendant l'averse ; jamais
+// toutes les gouttes, pour ne pas masquer les effets des sorts.
+const RAIN_PEAK: [number, number] = [0.45, 0.85];
+// Vitesse de chute (m/s) et vent (m/s, vers +x et un peu +z).
+const RAIN_FALL = 15;
+const RAIN_WIND = 2.2;
 
 // Un émetteur posé sur un décor : sa sorte et sa position dans le monde.
 export interface AmbienceSource {
@@ -336,6 +403,10 @@ export class Ambience {
   private time = 0;
   private enabled = true;
   private sources: AmbienceSource[] = [];
+  // Averse en cours : force (0 à 1), force visée, et temps avant le prochain changement (s).
+  private rainLevel = 0;
+  private rainTarget = 0;
+  private rainTimer = 20 + Math.random() * 30;
   // Émetteurs de chaque sorte proches du point regardé (refaits quand il bouge de plus de 2 m ou quand la liste change).
   private near = new Map<MapEmitterKind, AmbienceSource[]>();
   private nearAt: { x: number; z: number } | null = null;
@@ -429,10 +500,81 @@ export class Ambience {
         this.near.set(source.kind, list);
       }
     }
+    // Averses : sec puis pluie, en boucle ; la force monte et retombe en quelques secondes.
+    this.rainTimer -= dt;
+    if (this.rainTimer <= 0) {
+      this.rainTarget = this.rainTarget ? 0 : lerp(RAIN_PEAK[0], RAIN_PEAK[1], Math.random());
+      const [a, b] = this.rainTarget ? RAIN_SHOWER : RAIN_DRY;
+      this.rainTimer = lerp(a, b, Math.random());
+    }
+    this.rainLevel += (this.rainTarget - this.rainLevel) * (1 - Math.exp(-dt / RAIN_RAMP));
     for (const layer of this.layers) {
-      if (layer.kind.source || layer.kind.emitOnly) this.updateSourceLayer(layer, dt, world);
+      if (layer.kind.rain) this.updateRain(layer, at, dt, world);
+      else if (layer.kind.source || layer.kind.emitOnly) this.updateSourceLayer(layer, dt, world);
       else this.updateLayer(layer, at, dt, night, world);
     }
+  }
+
+  // Force de l'averse (0 à 1), pour la lumière ou le son.
+  get rain(): number {
+    return this.rainLevel;
+  }
+
+  // Pluie : chaque goutte part haut au-dessus d'un point de la bulle et tombe ; arrivée au sol (ou sur l'eau), elle fait
+  // un rond ou des gouttelettes, puis repart. Il en tombe selon la force de l'averse et la rive du point : partout au
+  // Crépuscule, un peu au-dessus de la rivière, jamais à l'Aube.
+  private updateRain(layer: Layer, at: { x: number; z: number }, dt: number, world: AmbienceWorld) {
+    const { kind, sps, motes } = layer;
+    // La densité ondule pendant l'averse (rafales), de ±20 %, sans dépasser le plafond.
+    const gust = 1 + 0.12 * Math.sin(this.time * 0.37) + 0.08 * Math.sin(this.time * 0.91 + 1.3);
+    const active = Math.round(kind.count * Math.min(RAIN_PEAK[1], this.rainLevel * gust));
+    for (let i = 0; i < sps.particles.length; i++) {
+      const mote = motes[i];
+      const particle = sps.particles[i];
+      if (mote.alive) {
+        mote.x += RAIN_WIND * dt;
+        mote.z += RAIN_WIND * 0.4 * dt;
+        mote.y -= RAIN_FALL * dt;
+        const surface = world.waterSurface(mote.x, mote.z);
+        const floor = Math.max(world.height(mote.x, mote.z), surface);
+        if (mote.y <= floor || Math.hypot(mote.x - at.x, mote.z - at.z) > AMBIENCE_RADIUS * 1.15) {
+          mote.alive = false;
+          // Une goutte sur trois fait un impact visible.
+          if (mote.y <= floor && Math.random() < 0.33) {
+            if (surface >= floor - 1e-3 && Number.isFinite(surface)) this.emit("rain-ring", mote.x, surface + 0.02, mote.z);
+            else this.emit("rain-splash", mote.x, floor + 0.02, mote.z, 2);
+          }
+        }
+      }
+      if (!mote.alive && i < active) {
+        // Nouvelle goutte, si la rive du point en veut.
+        const r = AMBIENCE_RADIUS * Math.sqrt(Math.random());
+        const a = Math.random() * Math.PI * 2;
+        const x = at.x + Math.cos(a) * r;
+        const z = at.z + Math.sin(a) * r;
+        const bank = world.bank(x, z);
+        const share = bank === BANK.crepuscule ? 1 : bank === BANK.water ? 0.35 : 0;
+        if (Math.random() < share) {
+          mote.alive = true;
+          mote.x = x;
+          mote.z = z;
+          // Hauteur de départ au hasard : les gouttes ne tombent pas toutes ensemble.
+          mote.y = world.height(x, z) + lerp(kind.above[0], kind.above[1], Math.random());
+          mote.size = lerp(kind.size[0], kind.size[1], Math.random());
+        }
+      }
+      if (!mote.alive) {
+        particle.color!.a = 0;
+        particle.position.y = -1000;
+        continue;
+      }
+      particle.position.set(mote.x, mote.y, mote.z);
+      particle.color!.set(kind.colors[0].r, kind.colors[0].g, kind.colors[0].b, kind.alpha);
+      // Trait fin et long (le dessin est vertical) ; un peu penché par le vent.
+      particle.scaling.set(0.07, mote.size, 1);
+      particle.rotation.z = -0.14;
+    }
+    sps.setParticles();
   }
 
   // Particules d'émetteurs : nées sur un émetteur proche (au hasard), elles montent, tombent ou retombent, puis
@@ -663,6 +805,16 @@ function butterfly(ctx: CanvasRenderingContext2D, size: number) {
   ctx.beginPath();
   ctx.ellipse(c, c, size * 0.035, size * 0.25, 0, 0, Math.PI * 2);
   ctx.fill();
+}
+
+// Goutte de pluie : un trait vertical, plus dense au milieu.
+function streak(ctx: CanvasRenderingContext2D, size: number) {
+  const gradient = ctx.createLinearGradient(0, 0, 0, size);
+  gradient.addColorStop(0, "rgba(255,255,255,0)");
+  gradient.addColorStop(0.5, "rgba(255,255,255,1)");
+  gradient.addColorStop(1, "rgba(255,255,255,0.2)");
+  ctx.fillStyle = gradient;
+  ctx.fillRect(size * 0.2, 0, size * 0.6, size);
 }
 
 // Rond dans l'eau : deux cercles concentriques fins, le second plus pâle.
