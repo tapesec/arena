@@ -643,6 +643,13 @@
     {"id":"o1326","asset":"hf-nature/Rock_Tall_01","x":74.456,"y":0.068,"z":17.641,"ry":0,"scale":1,"collision":"both"},
     {"id":"o1327","asset":"hf-nature/Rock_Tall_02","x":70.03,"y":0,"z":21.309,"ry":0,"scale":1,"collision":"both"},
     {"id":"o1328","asset":"hf-nature/Rock_Flat_03","x":31.565,"y":0.491,"z":0.648,"ry":0,"scale":1,"collision":"none"},
-    {"id":"o1329","asset":"hf-nature/Rock_Tall_01","x":24.209,"y":0.457,"z":-4.81,"ry":0,"scale":1,"collision":"both"}
+    {"id":"o1329","asset":"hf-nature/Rock_Tall_01","x":24.209,"y":0.457,"z":-4.81,"ry":0,"scale":1,"collision":"both"},
+    {"id":"o1330","asset":"hf-harbor/Dock_Straight_4m_01","x":-60,"y":-0.66,"z":-52.75,"ry":-1.5708,"scale":1,"collision":"none","walkable":true,"group":"g74"},
+    {"id":"o1331","asset":"hf-harbor/Dock_End_01","x":-60,"y":-0.66,"z":-56.75,"ry":-1.5708,"scale":1,"collision":"none","walkable":true,"group":"g74"},
+    {"id":"o1332","asset":"hf-harbor/Rowboat_01","x":-57.4,"y":0.02,"z":-57.95,"ry":0.15,"scale":1,"collision":"none","group":"g74"},
+    {"id":"o1333","asset":"hf-harbor/Dock_Straight_2m_01","x":-46.25,"y":-0.74,"z":-64,"ry":0,"scale":1,"collision":"none","walkable":true,"group":"g75","shade":0.6},
+    {"id":"o1334","asset":"hf-harbor/Dock_Broken_2m_01","x":-48.25,"y":-0.74,"z":-64,"ry":0,"scale":1,"collision":"none","walkable":true,"group":"g75","shade":0.6},
+    {"id":"o1335","asset":"hf-harbor/Rowboat_Wreck_Beached_01","x":-44.5,"y":0.05,"z":-69,"ry":1.9,"scale":1,"collision":"none","group":"g75","shade":0.7},
+    {"id":"o1336","asset":"hf-harbor/Rowboat_Upturned_01","x":-43,"y":0.05,"z":-58.5,"ry":-0.6,"scale":1,"collision":"none","group":"g75","shade":0.7}
   ]
 }
