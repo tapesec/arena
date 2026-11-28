@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
-import { MAX_SCATTER, scatter } from "./scatter";
+import { describe, it, test } from "node:test";
+import { MAX_SCATTER, rimScatterItems, scatter } from "./scatter";
 
 const RULE = { assets: ["lp-env/Grass_1", "lp-env/Grass_2"], density: 0.5, seed: 42, minScale: 0.8, maxScale: 1.2, layers: [0] };
 
@@ -42,4 +42,12 @@ describe("Végétation dispersée", () => {
     assert.deepEqual(scatter({ ...RULE, density: 0 }, 40, () => true), []);
     assert.equal(scatter({ ...RULE, density: 100 }, 150, () => true).length, MAX_SCATTER);
   });
+});
+
+test("couronne : touffes tirées seulement autour de la carte, à la densité de la règle", () => {
+  const rule = { assets: ["a"], layers: [0], density: 0.5, minScale: 1, maxScale: 1, seed: 7 };
+  const items = rimScatterItems(rule as Parameters<typeof rimScatterItems>[0], 50, 10, () => true);
+  assert.ok(items.every((i) => (Math.abs(i.x) >= 50 || Math.abs(i.z) >= 50) && Math.abs(i.x) <= 60 && Math.abs(i.z) <= 60));
+  // Bandes : 4 × 10 × 110 m (coins compris) = 4400 m², soit 2200 touffes.
+  assert.equal(items.length, 2200);
 });

@@ -14,6 +14,42 @@ export interface ScatterItem {
 export const MAX_SCATTER = 60000;
 
 // Générateur pseudo-aléatoire (mulberry32) : rapide, reproductible.
+// Touffes d'une règle sur la couronne : tirées seulement dans les quatre bandes autour de la carte (jusqu'à « reach » m
+// du bord), à la densité de la règle sur la surface de ces bandes (le plafond porte sur elles seules).
+export function rimScatterItems(rule: ScatterRule, half: number, reach: number, allowed: (x: number, z: number) => boolean | number): ScatterItem[] {
+  if (!rule.assets.length || rule.density <= 0) return [];
+  const next = random((rule.seed ^ 0x2f6b) >>> 0);
+  const luck = random((rule.seed ^ 0x6c8e9cf5) >>> 0);
+  const outer = half + reach;
+  // Nord et sud sur toute la largeur, est et ouest entre les deux.
+  const bands = [
+    [-outer, half, 2 * outer, reach],
+    [-outer, -outer, 2 * outer, reach],
+    [half, -half, reach, 2 * half],
+    [-outer, -half, reach, 2 * half],
+  ];
+  const area = bands.reduce((sum, [, , w, h]) => sum + w * h, 0);
+  const count = Math.min(MAX_SCATTER, Math.round(rule.density * area));
+  const items: ScatterItem[] = [];
+  for (let i = 0; i < count; i++) {
+    let pick = next() * area;
+    let band = bands[0];
+    for (const b of bands) {
+      band = b;
+      if (pick < b[2] * b[3]) break;
+      pick -= b[2] * b[3];
+    }
+    const x = band[0] + next() * band[2];
+    const z = band[1] + next() * band[3];
+    const asset = rule.assets[Math.floor(next() * rule.assets.length)];
+    const ry = next() * Math.PI * 2;
+    const scale = rule.minScale + next() * (rule.maxScale - rule.minScale);
+    const chance = Number(allowed(x, z));
+    if (chance >= 1 || luck() < chance) items.push({ asset, x, z, ry, scale });
+  }
+  return items;
+}
+
 export function random(seed: number): () => number {
   let a = seed >>> 0;
   return () => {

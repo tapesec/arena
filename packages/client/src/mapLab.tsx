@@ -34,7 +34,7 @@ import { assetUrl } from "./assets";
 import { createLights, createSky, GROUND_TEXTURES } from "./game/environment";
 import { GROUND_PAINT_TEXTURES, GroundPaintMaterial, type GroundLamp } from "./game/groundPaintMaterial";
 import { GroundPaintGrid, unionRect, type Brush, type PaintPatch, type PaintRect } from "./groundPaint";
-import { MAX_SCATTER, scatter } from "./scatter";
+import { MAX_SCATTER, rimScatterItems, scatter } from "./scatter";
 import { HeightGrid, MAX_HEIGHT, unionHeightRect, type HeightPatch, type HeightRect, type SculptBrush } from "./terrainSculpt";
 import { centerOf, fingerprint, MapDocument, round, type Change, type MapDraft } from "./mapEditing";
 import { CharacterAssets } from "./game/characterAssets";
@@ -662,6 +662,8 @@ class MapStage {
     this.rimWater?.dispose();
     this.rimWater = null;
     this.rimContext = null;
+    for (const mesh of this.rimScatter) mesh.dispose();
+    this.rimScatter = [];
     for (const tree of this.rimTrees) tree.dispose(false, false);
     this.rimMeshes = [];
     this.rimTrees = [];
@@ -706,7 +708,10 @@ class MapStage {
       this.rimMeshes.push(mesh);
     }
     let n = 0;
+    const waterLayer = paint?.layers.indexOf("flat-water") ?? -1;
     for (const prop of rimProps(half, edge, seed)) {
+      // Pas sous une eau peinte prolongée (un plan d'eau qui touche le bord sans que la rivière sorte).
+      if (this.rimPaint && waterLayer >= 0 && rimPaintWeight(this.rimPaint, prop.x, prop.z, [waterLayer]) > 4) continue;
       const anchor = this.createVisual(prop.asset, `rim-${n++}`);
       if (!anchor) continue;
       anchor.position.set(prop.x, rimHeight(prop.x, prop.z, half, edge, seed) - 0.05, prop.z);
@@ -1741,8 +1746,9 @@ class MapStage {
       }
       this.scatterCount += this.instanceScatter(byAsset, rule.tint, this.scatterMeshes);
     }
-    // La couronne reprend les mêmes règles (ses touffes dépendent aussi de la peinture).
-    this.buildRimScatter();
+    // La couronne reprend les mêmes règles (ses touffes dépendent aussi de la peinture) ; si elle est à refaire, elle les
+    // refera elle-même (sa peinture prolongée serait périmée).
+    if (!this.rimStale) this.buildRimScatter();
   }
 
   // Touffes d'une règle en instances légères, ajoutées à « out » ; rend le nombre de touffes posées.
@@ -1796,6 +1802,7 @@ class MapStage {
     if (!context || !rimPaint || !map) return;
     const { edge, half, seed } = context;
     const reach = 24;
+    const waterLayer = this.paint?.layers.indexOf("flat-water") ?? -1;
     for (const rule of this.scatterRules) {
       const byAsset = new Map<string, number[]>();
       const placement = new Matrix();
@@ -1803,9 +1810,10 @@ class MapStage {
         if (Math.abs(x) < half && Math.abs(z) < half) return 0;
         const { d } = nearestEdge(x, z, half);
         if (d > reach || rimPaintWeight(rimPaint, x, z, rule.layers) <= 127 || rimWet(x, z, half, edge) > 0.05) return 0;
+        if (waterLayer >= 0 && rimPaintWeight(rimPaint, x, z, [waterLayer]) > 4) return 0;
         return 1 - Math.min(1, Math.max(0, (d - 10) / (reach - 10)));
       };
-      for (const item of scatter({ ...rule, seed: (rule.seed ^ 0x2f6b) >>> 0 }, map.size + 2 * reach, allowed)) {
+      for (const item of rimScatterItems(rule, half, reach, allowed)) {
         const c = Math.cos(item.ry) * item.scale;
         const sn = Math.sin(item.ry) * item.scale;
         Matrix.FromValuesToRef(c, 0, -sn, 0, 0, item.scale, 0, 0, sn, 0, c, 0, item.x, rimHeight(item.x, item.z, half, edge, seed), item.z, 1, placement);
@@ -2136,6 +2144,7 @@ class MapStage {
       this.lampsDirty = false;
       for (const lamp of this.lamps) lamp.intensity = 0.55 * strength;
       this.groundMaterial.setLamps(this.lamps);
+      this.rimGround?.setLamps(this.lamps);
       for (const material of this.glowMaterials.values()) material.alpha = strength;
     }
   }
