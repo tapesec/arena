@@ -554,6 +554,7 @@ class MapStage {
   private rimMeshes: Mesh[] = [];
   private rimTrees: TransformNode[] = [];
   private rimWater: Mesh | null = null;
+  private rimWaterMaterial: StandardMaterial | null = null;
 
   setRim(enabled: boolean) {
     this.rimEnabled = enabled;
@@ -574,11 +575,16 @@ class MapStage {
     const water = [paint.layers.indexOf("flat-water")].filter((i) => i >= 0);
     const inside = (v: number) => Math.max(-half + 0.3, Math.min(half - 0.3, v));
     const onEdge = (v: number) => Math.max(-half, Math.min(half, v));
+    const wetCache = new Map<number, number>();
     return {
       // Hauteur exactement au bord (celle des sommets du bord de la carte : pas de marche au raccord).
       height: (cx, cz) => mapHeight(grids, onEdge(cx), onEdge(cz)),
       wet: (cx, cz) => {
         if (!water.length) return 0;
+        // Gardée par point du bord (au quart de mètre) : la couronne la redemande des dizaines de milliers de fois.
+        const key = Math.round(cx * 4) * 100000 + Math.round(cz * 4);
+        const known = wetCache.get(key);
+        if (known !== undefined) return known;
         // Part d'eau peinte le long du bord (dans le sens du bord), moyenne pondérée sur ±4 m : elle passe en douceur de 0
         // à 1 au bord de la rivière (berges en pente, pas en marches).
         const alongX = Math.abs(Math.abs(cz) - half) < 1e-3;
@@ -591,7 +597,9 @@ class MapStage {
           wet += weight * Math.min(1, paint.weightSum(x, z, water) / 200);
           total += weight;
         }
-        return Math.min(1, Math.max(0, (wet / total - 0.15) / 0.6));
+        const value = Math.min(1, Math.max(0, (wet / total - 0.15) / 0.6));
+        wetCache.set(key, value);
+        return value;
       },
       bank: (cx, cz) => {
         // Au bord même, la rive de la terre la plus proche en rentrant un peu dans la carte.
@@ -608,7 +616,7 @@ class MapStage {
   private rebuildRim() {
     this.rimStale = false;
     for (const mesh of this.rimMeshes) mesh.dispose(false, true);
-    this.rimWater?.dispose(false, true);
+    this.rimWater?.dispose();
     this.rimWater = null;
     for (const tree of this.rimTrees) tree.dispose(false, false);
     this.rimMeshes = [];
@@ -700,7 +708,15 @@ class MapStage {
       const surface = this.waterSurface(inside(cx), inside(cz));
       const y = Number.isFinite(surface) ? surface : edge.height(cx, cz) + 0.05;
       positions.push(x, y, z);
-      const c = edge.bank(cx, cz) === BANK.crepuscule ? crepuscule : aube;
+      // Couleur de la rivière au point du bord (même dégradé Aube → Crépuscule que dans la carte : pas de marche au raccord).
+      const grid = this.river?.side ?? 0;
+      const night =
+        this.riverNight && grid
+          ? this.riverNight[Math.round(Math.max(0, Math.min(grid - 1, cz + half))) * grid + Math.round(Math.max(0, Math.min(grid - 1, cx + half)))]
+          : edge.bank(cx, cz) === BANK.crepuscule
+            ? 1
+            : 0;
+      const c = Color3.Lerp(aube, crepuscule, night);
       // Bord de l'eau : transparence progressive ; au loin dans la couronne, l'eau s'assombrit un peu.
       const far = Math.min(1, Math.hypot(x - cx, z - cz) / W);
       colors.push(c.r * (1 - 0.3 * far), c.g * (1 - 0.3 * far), c.b * (1 - 0.3 * far), 0.9 * Math.min(1, Math.max(0, (wet - 0.1) / 0.4)));
@@ -731,10 +747,17 @@ class MapStage {
     mesh.isPickable = false;
     mesh.alphaIndex = 0;
     mesh.receiveShadows = true;
-    // Même matière que la rivière, sans son masque de bord (la transparence vient des sommets).
-    const material = this.riverSurfaceMaterial().clone("map-rim-water");
-    material.opacityTexture = null;
-    mesh.material = material;
+    // Même aspect que la rivière, sans son masque de bord (la transparence vient des sommets) ; un matériau gardé.
+    if (!this.rimWaterMaterial) {
+      const material = new StandardMaterial("map-rim-water", this.scene);
+      material.diffuseColor = Color3.White();
+      material.specularColor = new Color3(0.25, 0.25, 0.25);
+      material.specularPower = 64;
+      material.backFaceCulling = false;
+      material.zOffset = -6;
+      this.rimWaterMaterial = material;
+    }
+    mesh.material = this.rimWaterMaterial;
     this.rimWater = mesh;
   }
 
@@ -805,6 +828,8 @@ class MapStage {
   // --- Rivière en profondeur (voir riverWater.ts) ---
 
   private river: RiverField | null = null;
+  // Part de nuit lissée de chaque point de la rivière (couleur Aube → Crépuscule), reprise par l'eau de la couronne.
+  private riverNight: Float32Array | null = null;
   private riverStale = true;
   private riverMesh: Mesh | null = null;
   private riverMaterial: StandardMaterial | null = null;
@@ -988,6 +1013,7 @@ class MapStage {
           nightAt[i] = (blurred[i] * 2 + blurred[i - 1] + blurred[i + 1] + blurred[i - side] + blurred[i + side]) / 6;
         }
     }
+    this.riverNight = nightAt;
     const vertex = (i: number) => {
       if (index[i] >= 0) return index[i];
       const ix = i % side;
