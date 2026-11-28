@@ -1,7 +1,7 @@
 // Sons d'ambiance de la carte (mode jeu de l'éditeur pour l'instant) : un fond par rive (l'Aube : prairie et oiseaux ;
 // le Crépuscule : vent froid et grillons) qui passe de l'un à l'autre avec la nuit, des boucles proches (rivière,
 // fontaine, braseros) dont le volume suit la distance, et des cris isolés de temps en temps (chouette et corbeau au
-// Crépuscule ; cloche lointaine et moineaux à l'Aube). Sons générés avec ElevenLabs (voir gdd.md, « Sons d'ambiance »),
+// Crépuscule ; cloche lointaine à l'Aube). Sons générés avec ElevenLabs (voir gdd.md, « Sons d'ambiance »),
 // servis depuis public/ambience (hors du dépôt, comme les autres sons).
 import { assetUrl } from "./assets";
 
@@ -23,7 +23,6 @@ const CALLS: { files: string[]; night: 0 | 1; every: [number, number]; volume: n
   { files: ["chouette_1", "chouette_2", "chouette_3"], night: 1, every: [14, 30], volume: CALL },
   { files: ["corbeau_1", "corbeau_2", "corbeau_3"], night: 1, every: [12, 26], volume: CALL * 0.8 },
   { files: ["cloche_1", "cloche_2"], night: 0, every: [45, 90], volume: CALL * 0.7 },
-  { files: ["moineaux"], night: 0, every: [18, 36], volume: CALL * 0.6 },
 ];
 
 export interface AmbienceHearing {
