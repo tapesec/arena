@@ -63,8 +63,8 @@ export class MapPlayer {
   ) {
     this.root = new TransformNode("map-player", scene);
     this.root.position.set(start.x, world.height(start.x, start.z), start.z);
-    // Apparition sur un décor praticable (pont, tour) : sur son dessus.
-    this.root.position.y = this.groundAt(start.x, start.z, this.root.position.y + 50);
+    // Apparition au sol, ou sur une marche praticable qui le dépasse à peine (pas sur un tablier ou un toit au-dessus).
+    this.root.position.y = this.groundAt(start.x, start.z, this.root.position.y);
     this.root.rotation.y = start.facing;
     this.controller = new CameraController(scene, canvas);
     this.controller.camera.minZ = 0.3;
@@ -112,8 +112,12 @@ export class MapPlayer {
     const feet = p.y;
     const ux = dx / length;
     const uz = dz / length;
-    // Au-dessus d'une marche et à hauteur de poitrine, plus le rayon du personnage.
-    for (const h of [STEP_UP + 0.1, CHEST]) if (this.world.hits(p.x, feet + h, p.z, ux, uz, length + WALK_RADIUS)) return false;
+    // Au-dessus d'une marche (au centre et sur les deux épaules : une barrière ajourée arrête aussi) et à hauteur de
+    // poitrine, plus le rayon du personnage.
+    const side = WALK_RADIUS * 0.7;
+    for (const [h, offset] of [[STEP_UP + 0.1, 0], [STEP_UP + 0.1, side], [STEP_UP + 0.1, -side], [CHEST, 0]]) {
+      if (this.world.hits(p.x + uz * offset, feet + h, p.z - ux * offset, ux, uz, length + WALK_RADIUS)) return false;
+    }
     const pushed = pushOut({ x: p.x + dx, z: p.z + dz }, feet, this.world.obstacles);
     const limit = this.world.half - WALK_RADIUS;
     p.x = Math.min(limit, Math.max(-limit, pushed.x));
@@ -140,14 +144,15 @@ export class MapPlayer {
         if (!this.move(dir.x * step, dir.z * step) && !this.move(dir.x * step, 0)) this.move(0, dir.z * step);
       }
     }
-    // Sol : on monte d'un coup une marche, on tombe d'un rebord.
+    // Sol : on monte d'un coup une marche, on suit une pente ou un escalier qui descend, on tombe d'un rebord.
     const ground = this.groundAt(root.position.x, root.position.z, root.position.y);
-    if (ground >= root.position.y) {
+    if (ground >= root.position.y || (this.fall === 0 && ground >= root.position.y - STEP_UP)) {
       root.position.y = ground;
       this.fall = 0;
     } else {
       this.fall += GRAVITY * dt;
       root.position.y = Math.max(ground, root.position.y - this.fall * dt);
+      if (root.position.y === ground) this.fall = 0;
     }
 
     // Vitesse dans le repère du personnage, lissée : course, pas de côté ou arrêt.

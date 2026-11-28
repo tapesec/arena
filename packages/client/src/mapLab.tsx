@@ -612,7 +612,8 @@ class MapStage {
     }
     const edge = edgeHeight(grids, map.size);
     for (const band of this.outsideBands) band.position.y = edge;
-    this.drawStarts();
+    // Anneaux des zones : redessinés une fois le geste fini (pas à chaque image d'un modelage).
+    this.startsStale = true;
   }
 
   // Le relief diffère-t-il de celui du fichier chargé ?
@@ -694,6 +695,7 @@ class MapStage {
   private starts: MapStart[] = [];
   private startsEdited = false;
   private startRings: Mesh[] = [];
+  private startsStale = false;
 
   // Zones de préparation des deux équipes (cercles), annulables.
   setStarts(starts: MapStart[]) {
@@ -717,6 +719,7 @@ class MapStage {
 
   // Chaque zone : un anneau coloré posé sur le sol (seulement dans l'éditeur, caché en mode jeu).
   private drawStarts() {
+    this.startsStale = false;
     for (const ring of this.startRings) ring.dispose(false, true);
     this.startRings = [];
     const grids = this.grids;
@@ -1453,6 +1456,7 @@ class MapStage {
       this.groundMaterial?.updateMix(this.paint.mix);
     }
     if (this.scatterStale && !this.stroke && !this.sculpting) this.rebuildScatter();
+    if (this.startsStale && !this.sculpting) this.drawStarts();
     if (this.player) {
       this.player.step(Math.min(this.engine.getDeltaTime() / 1000, 0.1));
       // Le brouillard de vision et le point affiché suivent le personnage.
@@ -2436,7 +2440,7 @@ function StartsPanel({ stage, starts }: { stage: MapStage; starts: MapStart[] })
     if (!at) return;
     const next = [...starts];
     const radius = next[team]?.radius ?? START_RADIUS;
-    next[team] = { x: round(at.x), z: round(at.z), radius, name: `Zone ${team + 1}` };
+    next[team] = { x: round(at.x), z: round(at.z), radius, name: next[team]?.name ?? `Zone ${team + 1}` };
     stage.setStarts(next);
   };
   const change = (team: number, values: Partial<MapStart>) => stage.setStarts(starts.map((s, i) => (i === team ? { ...s, ...values } : s)));
