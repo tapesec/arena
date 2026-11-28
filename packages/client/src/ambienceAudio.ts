@@ -1,4 +1,4 @@
-// Sons d'ambiance de la carte (mode jeu de l'éditeur pour l'instant) : un fond par rive (l'Aube : prairie et oiseaux ;
+// Sons d'ambiance de la carte (en jeu et dans le mode jeu de l'éditeur) : un fond par rive (l'Aube : prairie et oiseaux ;
 // le Crépuscule : vent froid et grillons) qui passe de l'un à l'autre avec la nuit, des boucles proches (rivière,
 // fontaine, braseros) dont le volume suit la distance, et des cris isolés de temps en temps (chouette et corbeau au
 // Crépuscule ; cloche lointaine à l'Aube). Sons générés avec ElevenLabs (voir gdd.md, « Sons d'ambiance »),
@@ -8,7 +8,7 @@ import { assetUrl } from "./assets";
 import { MUSIC_LEVELS } from "./audio/AudioManager";
 import { MUSIC } from "./game/commonSounds";
 
-const URL = "ambience/";
+import { AMBIENCE_URL as URL, CALL_FILES } from "./ambienceFiles";
 
 // Volumes (sous le volume général du jeu).
 const BED = 0.35;
@@ -23,9 +23,9 @@ type Loop = "fond_aube" | "fond_crepuscule" | "riviere" | "fontaine" | "brasero"
 
 // Cris isolés : fichiers, rive (0 : l'Aube, 1 : le Crépuscule), intervalle au hasard (s), volume.
 const CALLS: { files: string[]; night: 0 | 1; every: [number, number]; volume: number }[] = [
-  { files: ["chouette_1", "chouette_2", "chouette_3"], night: 1, every: [14, 30], volume: CALL },
-  { files: ["corbeau_1", "corbeau_2", "corbeau_3"], night: 1, every: [12, 26], volume: CALL * 0.8 },
-  { files: ["cloche_1", "cloche_2"], night: 0, every: [45, 90], volume: CALL * 0.7 },
+  { files: CALL_FILES.chouette, night: 1, every: [14, 30], volume: CALL },
+  { files: CALL_FILES.corbeau, night: 1, every: [12, 26], volume: CALL * 0.8 },
+  { files: CALL_FILES.cloche, night: 0, every: [45, 90], volume: CALL * 0.7 },
 ];
 
 export interface AmbienceHearing {

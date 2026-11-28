@@ -445,6 +445,12 @@ export class AudioManager {
     return variants;
   }
 
+  // Arrête la musique en cours, en fondu (en partie, la musique des rives de la carte prend le relais).
+  stopMusic() {
+    if (this.music) this.fadeOut(this.music);
+    this.music = null;
+  }
+
   // Joue un morceau en boucle, au niveau demandé, en fondu enchaîné avec le précédent (sans effet s'il joue déjà).
   async playMusic(id: string, level: MusicLevel = this.musicLevel) {
     if (this.music?.id === id) {

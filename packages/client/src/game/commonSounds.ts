@@ -96,9 +96,5 @@ export const ALERTS = {
 
 // Interface (App) et musiques selon la phase.
 export const UI_SOUNDS = { click: "click", classSelect: "classSelect" } satisfies Record<string, SoundName>;
-// Musique de partie selon le camp du joueur (voir campOf) : 0, l'Aube ; 1, le Crépuscule.
-export const MUSIC = { menu: "woodlandFantasy", match: ["lastEncounter", "hiddenPalace"] };
-
-export function matchMusic(camp: number | undefined): string {
-  return MUSIC.match[camp ?? 0] ?? MUSIC.match[0];
-}
+// Musique des menus ; en partie, la musique des rives de la carte (voir MapStage.startAudio).
+export const MUSIC = { menu: "woodlandFantasy" };

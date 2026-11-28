@@ -185,8 +185,9 @@ export class GameAudio {
     if (tracked.stride < stride) return;
     tracked.stride = 0;
     if (!isSelf && this.distanceToListener(player.root.position) > STEP_RANGE) return;
-    // Dans l'eau, la terre (en attendant les sons de pas dans l'eau en jeu).
+    // Dans l'eau : son propre pas est un clapotis joué par la carte (MapStage.updateWading) ; ceux des autres, la terre.
     const kind = this.groundAt(x, z);
+    if (kind === "water" && isSelf) return;
     const sound: SoundName = kind === "stone" ? STEP_SOUNDS.stone : kind === "grass" ? STEP_SOUNDS.grass : STEP_SOUNDS.dirt;
     this.playAt(sound, player.root.position, isSelf ? STEP_VOLUME_SELF : STEP_VOLUME_OTHERS);
   }

@@ -1,3 +1,4 @@
+import type { Camera } from "@babylonjs/core/Cameras/camera";
 import { mapDecorLibraries } from "./mapAssets";
 import { UniversalCamera } from "@babylonjs/core/Cameras/universalCamera";
 import { Ray } from "@babylonjs/core/Culling/ray";
@@ -577,6 +578,28 @@ export class MapStage {
     return "grass";
   }
 
+  // --- Son en jeu ---
+
+  // Caméra du jeu (côté gauche ou droit des sources entendues) ; le personnage entendu est litCharacter.
+  listenerCamera: Camera | null = null;
+
+  // Sons d'ambiance, pas dans l'eau et musique des rives autour de son personnage (le jeu les lance à la préparation).
+  startAudio() {
+    if (this.ambienceAudio || !this.paint) return;
+    const paint = this.paint;
+    const layer = paint.layers.indexOf("flat-water");
+    this.hearWater = (x, z) => layer >= 0 && paint.weightSum(x, z, [layer]) > 127;
+    this.riverDistance = Infinity;
+    this.riverCheck = 0;
+    this.heardNight = this.night;
+    this.wadeLast = null;
+    this.wadeSpeed = 0;
+    this.ambienceAudio = new AmbienceAudio(audio.output);
+    this.bankMusic = new BankMusic(audio.output, this.music);
+    this.ambienceAudio.setMix(this.soundMix);
+    this.bankMusic.setMix(this.soundMix);
+  }
+
   // --- Bâtiments qui cachent le personnage (en jeu) ---
 
   // Décors hauts qui coupent la vue (maisons, châteaux, murs) : quand l'un d'eux se trouve entre la caméra et le
@@ -672,6 +695,10 @@ export class MapStage {
     if (this.riverStale && this.banks && !this.banksStale) this.rebuildRiver();
     if (this.rimStale && this.banks && !this.banksStale && !this.riverStale && this.templatesReady) this.rebuildRim();
     this.updateBanks(Math.min(dt, 0.1));
+    if (this.ambienceAudio) {
+      this.updateAmbienceAudio(Math.min(dt, 0.1));
+      this.updateWading(Math.min(dt, 0.1));
+    }
   }
 
   // Surface où poser ce qui flotte au-dessus du sol (marques des sorts, brouillard de guerre) : le sol, ou l'eau qui le
@@ -2360,10 +2387,9 @@ export class MapStage {
   // Vitesse lissée (m/s) : une image sans mouvement ne coupe pas le sillage.
   private wadeSpeed = 0;
   private updateWading(dt: number) {
-    const player = this.player;
     const ambience = this.ambience;
-    if (!player || !ambience || dt <= 0) return;
-    const p = player.root.position;
+    const p = this.player?.root.position ?? this.litCharacter?.position;
+    if (!p || !ambience || dt <= 0) return;
     const last = this.wadeLast;
     this.wadeLast = { x: p.x, z: p.z };
     // Rivière peinte, ou plan d'eau de la carte.
@@ -2397,10 +2423,10 @@ export class MapStage {
   // Ce que le personnage entend : nuit, distance à l'eau (refaite 3 fois par seconde), fontaine et brasero les plus
   // proches et leur côté vu de la caméra.
   private updateAmbienceAudio(dt: number) {
-    const player = this.player;
     const sound = this.ambienceAudio;
-    if (!player || !sound) return;
-    const p = player.root.position;
+    const p = this.player?.root.position ?? this.litCharacter?.position;
+    const camera = this.player?.camera ?? this.listenerCamera;
+    if (!p || !camera || !sound) return;
     this.riverCheck -= dt;
     const water = this.hearWater;
     if (this.riverCheck <= 0 && water) {
@@ -2413,7 +2439,7 @@ export class MapStage {
         }
       this.riverDistance = best;
     }
-    const right = player.camera.getDirection(Vector3.Right());
+    const right = camera.getDirection(Vector3.Right());
     const nearest = (kind: string) => {
       let found = { distance: Infinity, pan: 0 };
       for (const source of this.emitterSources()) {
@@ -3292,6 +3318,8 @@ export class MapStage {
     this.disposed = true;
     if (this.viewer) {
       this.ambience?.dispose();
+      this.ambienceAudio?.dispose();
+      this.bankMusic?.dispose();
       this.disposeCharacterLights();
       this.groundMaterial?.dispose();
       for (const mesh of this.detachedTemplates) mesh.dispose(false, true);

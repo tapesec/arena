@@ -5,6 +5,7 @@ import { GROUND_TEXTURES } from "./game/environment";
 import { MIXAMO_ANIMATIONS } from "./game/mixamo";
 import { ARENA_MAP } from "@arena/shared";
 import { mapDecorLibraries, mapGroundTextures } from "./mapAssets";
+import { AMBIENCE_FILES } from "./ambienceFiles";
 
 // Chargé sous Node par le script de déploiement, avec tout ce qu'il importe (Babylon compris) : aucun de ces modules ne
 // doit lire import.meta.env à son chargement sans « ?. » (import.meta.env n'existe que sous Vite).
@@ -39,6 +40,13 @@ export function productionModels(): string[] {
 }
 
 // Musiques jouées par le jeu (public/music/<id>.m4a).
+// Sons d'ambiance de la carte (fond des rives, rivière, fontaine, braseros, cris), servis depuis public/ambience.
+export function productionAmbience(): string[] {
+  return [...AMBIENCE_FILES];
+}
+
 export function productionMusic(): string[] {
-  return [...new Set(Object.values(MUSIC).flat())].sort();
+  // Musique des menus, et celles des rives de la carte.
+  const music = [...Object.values(MUSIC), ARENA_MAP.music?.aube, ARENA_MAP.music?.crepuscule].filter((id): id is string => !!id);
+  return [...new Set(music)].sort();
 }

@@ -92,7 +92,6 @@ import { LoadingTracker } from "./loading";
 import { lobbyReady, waitForLobby } from "./lobbyPriority";
 import { MovementPredictor, VelocityTracker } from "./prediction";
 import { TUNING } from "./tuning";
-import { MUSIC } from "./commonSounds";
 import { PlayerVisual, type PlayerView } from "./PlayerVisual";
 import { RenderScale } from "./renderScale";
 import { decodeImagesOffThread } from "./imageDecoding";
@@ -192,6 +191,7 @@ export class Game {
   private mapStage: MapStage | null = null;
   // Repères des zones de départ (anneau, bannières) jusqu'au début du combat.
   private startMarkers: StartMarkers | null = null;
+  private mapAudioStarted = false;
   private shadows: Shadows | null = null;
   private fog: FogOfWar;
   private gameAudio: GameAudio;
@@ -295,7 +295,7 @@ export class Game {
         const launches = [
           () => this.characterAssets.preload(track),
           // Avec les sons communs remplacés (annonce d'élimination…), pour qu'ils partent à l'heure dès la première fois.
-          () => audio.preloadGame(new Set([...soundRecipes(TUNING), ...Object.values(COMMON_SOUND_CHOICES).flatMap(choiceRecipes)]), MUSIC.match, track),
+          () => audio.preloadGame(new Set([...soundRecipes(TUNING), ...Object.values(COMMON_SOUND_CHOICES).flatMap(choiceRecipes)]), [], track),
           // La carte : sol peint, décors (même géométrie que celle du serveur), rivière, couronne.
           () => void track(this.loadMap(), 30),
         ];
@@ -1171,6 +1171,12 @@ export class Game {
     }
     // Zone de son camp en bleu, l'autre en rouge ; plus rien une fois le combat commencé.
     const phase = this.matchState.phase;
+    // Sons de la carte (ambiance des rives, musique de la rive, pas dans l'eau) dès la préparation.
+    if (this.mapStage && !this.mapAudioStarted && (phase === "preparation" || phase === "fighting")) {
+      this.mapAudioStarted = true;
+      this.mapStage.listenerCamera = this.camera.camera;
+      this.mapStage.startAudio();
+    }
     this.startMarkers?.update(this.self ? campOfTeam(this.self.state.team, this.matchState.campSwap) : -1, phase !== "fighting" && phase !== "ended");
     const match = this.matchState;
     // Arrivée après le choix de classe (pas d'écran de choix) : le préchargement n'a rien à attendre.

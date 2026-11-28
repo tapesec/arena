@@ -59,6 +59,8 @@ const commonSounds = JSON.parse(readFileSync(path.join(ROOT, "packages/client/sr
 for (const choice of Object.values(commonSounds)) {
   for (const recipe of [choice.recipe, ...(choice.variants ?? [])]) if (recipe && !recipe.startsWith("jeu:")) used.add(recipe);
 }
+// Et les pas dans l'eau de la carte (MapStage.updateWading : Footstep_Water_00 à 07, tirés au hasard).
+for (let i = 0; i < 8; i++) used.add(`Footstep_Water_0${i}`);
 // Vérifiés avant de toucher à quoi que ce soit (un nom inconnu arrêterait sinon le script à mi-chemin).
 for (const name of used) {
   if (!soundCatalog.some((s) => s.name === name)) throw new Error(`Son de compétence introuvable dans le catalogue : ${name}`);
