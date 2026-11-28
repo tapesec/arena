@@ -65,6 +65,7 @@ export class AmbienceAudio {
       buffer = fetch(assetUrl(`${URL}${name}.mp3`))
         .then((response) => (response.ok ? response.arrayBuffer() : Promise.reject(new Error(String(response.status)))))
         .then((data) => this.context.decodeAudioData(data))
+        .then(normalize)
         .catch((error: unknown) => {
           console.warn(`Son d'ambiance ${name} : chargement impossible`, error);
           return null;
@@ -150,6 +151,36 @@ export class AmbienceAudio {
 }
 
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
+
+// Niveau moyen visé pour les sons d'ambiance (RMS, -20 dB), celui des musiques à peu près : les prises ElevenLabs
+// sortent vers -46 dB (fond, brasero, fontaine) à -34 dB (cris), et la musique les couvrait.
+const AMBIENCE_RMS = 0.1;
+// Gain de normalisation au plus (×40, 32 dB).
+const MAX_BOOST = 40;
+
+// Monte un son d'ambiance au niveau visé, une fois au chargement (les crêtes restent sous 1).
+function normalize(buffer: AudioBuffer): AudioBuffer {
+  let sum = 0;
+  let count = 0;
+  let peak = 0;
+  for (let c = 0; c < buffer.numberOfChannels; c++) {
+    const data = buffer.getChannelData(c);
+    for (let i = 0; i < data.length; i++) {
+      sum += data[i] * data[i];
+      peak = Math.max(peak, Math.abs(data[i]));
+    }
+    count += data.length;
+  }
+  const rms = Math.sqrt(sum / Math.max(1, count));
+  if (rms <= 0 || peak <= 0) return buffer;
+  const gain = Math.min(MAX_BOOST, AMBIENCE_RMS / rms, 0.95 / peak);
+  if (gain <= 1) return buffer;
+  for (let c = 0; c < buffer.numberOfChannels; c++) {
+    const data = buffer.getChannelData(c);
+    for (let i = 0; i < data.length; i++) data[i] *= gain;
+  }
+  return buffer;
+}
 
 // Sons décodés, gardés d'une partie à l'autre (le contexte audio est celui du jeu, unique).
 const BUFFERS = new Map<string, Promise<AudioBuffer | null>>();
