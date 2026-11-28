@@ -624,6 +624,25 @@
     {"id":"o1307","asset":"hf-nature/Cattail_Pond_01","x":11.625,"y":0.095,"z":-11.375,"ry":0.875,"scale":1.173,"collision":"none","group":"g72"},
     {"id":"o1308","asset":"hf-nature/Rock_Pebble_01","x":-42.625,"y":0.315,"z":-46.125,"ry":1.849,"scale":0.747,"collision":"none","group":"g72"},
     {"id":"o1309","asset":"hf-nature/Rock_Pebble_01","x":-43.118,"y":0.359,"z":-46.224,"ry":-0.381,"scale":1.121,"collision":"none","group":"g72"},
-    {"id":"o1310","asset":"hf-nature/Rock_Pebble_02","x":-48.125,"y":0.298,"z":-49.125,"ry":-1.94,"scale":0.976,"collision":"none","group":"g72"}
+    {"id":"o1310","asset":"hf-nature/Rock_Pebble_02","x":-48.125,"y":0.298,"z":-49.125,"ry":-1.94,"scale":0.976,"collision":"none","group":"g72"},
+    {"id":"o1311","asset":"hf-nature/Rock_Boulder_03","x":74.24,"y":0,"z":23.192,"ry":0,"scale":1,"collision":"move"},
+    {"id":"o1312","asset":"hf-nature/Rock_Boulder_04","x":74.653,"y":0,"z":22.455,"ry":0,"scale":1,"collision":"none"},
+    {"id":"o1313","asset":"hf-nature/Rock_Boulder_02","x":74.304,"y":0,"z":20.958,"ry":0,"scale":1,"collision":"both"},
+    {"id":"o1314","asset":"hf-nature/Rock_Boulder_01","x":72.362,"y":0,"z":19.099,"ry":0,"scale":1,"collision":"move"},
+    {"id":"o1315","asset":"hf-nature/Rock_Cluster_01","x":73.341,"y":0.142,"z":13.333,"ry":0,"scale":1,"collision":"move"},
+    {"id":"o1316","asset":"hf-nature/Rock_Flat_01","x":73.589,"y":0.178,"z":15.045,"ry":0,"scale":1,"collision":"none"},
+    {"id":"o1317","asset":"hf-nature/Rock_Flat_02","x":73.339,"y":0.077,"z":16.695,"ry":0.491,"scale":1,"collision":"none"},
+    {"id":"o1318","asset":"hf-nature/Rock_Flat_03","x":74.167,"y":0,"z":19.312,"ry":0,"scale":1,"collision":"none"},
+    {"id":"o1319","asset":"hf-nature/Rock_Pebble_01","x":72.556,"y":0,"z":21.444,"ry":0,"scale":1,"collision":"none"},
+    {"id":"o1320","asset":"hf-nature/Rock_Pebble_01","x":71.115,"y":0,"z":19.183,"ry":0,"scale":1,"collision":"none"},
+    {"id":"o1321","asset":"hf-nature/Rock_Pebble_01","x":71.969,"y":0.111,"z":12.386,"ry":0,"scale":1,"collision":"none"},
+    {"id":"o1322","asset":"hf-nature/Rock_Pebble_01","x":72.6,"y":0.137,"z":14.682,"ry":0,"scale":1,"collision":"none"},
+    {"id":"o1323","asset":"hf-nature/Rock_Pebble_02","x":71.893,"y":0.02,"z":16.771,"ry":0,"scale":1,"collision":"none"},
+    {"id":"o1324","asset":"hf-nature/Rock_Pebble_02","x":72.854,"y":0.113,"z":15.624,"ry":0,"scale":1,"collision":"none"},
+    {"id":"o1325","asset":"hf-nature/Rock_Stepping_01","x":70.856,"y":0.135,"z":16.079,"ry":0.918,"scale":1,"collision":"none"},
+    {"id":"o1326","asset":"hf-nature/Rock_Tall_01","x":74.456,"y":0.068,"z":17.641,"ry":0,"scale":1,"collision":"both"},
+    {"id":"o1327","asset":"hf-nature/Rock_Tall_02","x":70.03,"y":0,"z":21.309,"ry":0,"scale":1,"collision":"both"},
+    {"id":"o1328","asset":"hf-nature/Rock_Flat_03","x":31.565,"y":0.491,"z":0.648,"ry":0,"scale":1,"collision":"none"},
+    {"id":"o1329","asset":"hf-nature/Rock_Tall_01","x":24.209,"y":0.457,"z":-4.81,"ry":0,"scale":1,"collision":"both"}
   ]
 }
