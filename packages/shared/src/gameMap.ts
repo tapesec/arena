@@ -24,6 +24,9 @@ export interface MapObject {
   rz?: number;
   scale: number;
   collision: MapCollision;
+  // Praticable : on marche dessus (pont, marches, rempart), en montant les marches assez basses ; ses formes, et non sa
+  // boîte de collision, arrêtent le passage.
+  walkable?: boolean;
   // Objets liés : ils se sélectionnent et se déplacent ensemble (une maison faite de pièces).
   group?: string;
 }

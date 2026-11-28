@@ -31,7 +31,8 @@ export type Bounds = (asset: string) => { min: number[]; max: number[] } | undef
 export function walkObstacles(objects: Iterable<MapObject>, bounds: Bounds): WalkObstacle[] {
   const obstacles: WalkObstacle[] = [];
   for (const object of objects) {
-    if (object.collision !== "move" && object.collision !== "both") continue;
+    // Un décor praticable arrête le passage par ses formes (voir MapPlayer), pas par sa boîte.
+    if (object.walkable || (object.collision !== "move" && object.collision !== "both")) continue;
     const box = bounds(object.asset);
     if (!box) continue;
     const s = object.scale;

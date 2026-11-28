@@ -24,8 +24,13 @@ describe("Mode jeu : collisions des décors", () => {
     assert.deepEqual(pushOut({ x: 10, z: 5 }, 0, obstacles), { x: 10, z: 5 });
   });
 
-  it("seuls les décors qui bloquent le passage comptent", () => {
-    const objects = [wall({ id: "a", collision: "none" }), wall({ id: "b", collision: "sight" }), wall({ id: "c", collision: "both", x: 20 })];
+  it("seuls les décors qui bloquent le passage comptent, sauf les praticables", () => {
+    const objects = [
+      wall({ id: "a", collision: "none" }),
+      wall({ id: "b", collision: "sight" }),
+      wall({ id: "c", collision: "both", x: 20 }),
+      wall({ id: "d", collision: "move", walkable: true }),
+    ];
     const obstacles = walkObstacles(objects, () => WALL);
     assert.equal(obstacles.length, 1);
     assert.equal(obstacles[0].x, 20);

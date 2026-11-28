@@ -17,6 +17,10 @@ import { pushOut, WALK_RADIUS, type WalkObstacle } from "./mapWalk";
 const VELOCITY_SMOOTHING = 12;
 // Plus grand pas de déplacement d'un coup (m), sous le rayon du personnage.
 const MAX_SUBSTEP = 0.25;
+// Plus haute marche qu'on monte sans sauter (m), hauteur de la poitrine (m), pesanteur d'une chute (m/s²).
+export const STEP_UP = 0.6;
+const CHEST = 1.4;
+const GRAVITY = 25;
 
 export interface PlayWorld {
   // Hauteur du sol (m).
@@ -25,6 +29,10 @@ export interface PlayWorld {
   obstacles: readonly WalkObstacle[];
   // Moitié du côté de la carte (m).
   half: number;
+  // Décors praticables : le dessus le plus haut sous « top » en (x, z) (null : aucun), et vrai si un décor coupe le
+  // segment horizontal de (x, y, z) dans la direction (dx, dz), sur « length » m.
+  surface(x: number, z: number, top: number): number | null;
+  hits(x: number, y: number, z: number, dx: number, dz: number, length: number): boolean;
 }
 
 export class MapPlayer {
@@ -36,6 +44,8 @@ export class MapPlayer {
   private animator: CharacterAnimator | null = null;
   private disposed = false;
   private forward = 0;
+  // Vitesse de chute (m/s, vers le bas).
+  private fall = 0;
   private right = 0;
 
   constructor(
@@ -53,6 +63,8 @@ export class MapPlayer {
   ) {
     this.root = new TransformNode("map-player", scene);
     this.root.position.set(start.x, world.height(start.x, start.z), start.z);
+    // Apparition sur un décor praticable (pont, tour) : sur son dessus.
+    this.root.position.y = this.groundAt(start.x, start.z, this.root.position.y + 50);
     this.root.rotation.y = start.facing;
     this.controller = new CameraController(scene, canvas);
     this.controller.camera.minZ = 0.3;
@@ -85,6 +97,30 @@ export class MapPlayer {
       });
   }
 
+  // Sol sous (x, z) pour des pieds à « feet » : le relief, ou le dessus d'un décor praticable à portée de marche.
+  private groundAt(x: number, z: number, feet: number): number {
+    const terrain = this.world.height(x, z);
+    const surface = this.world.surface(x, z, feet + STEP_UP);
+    return surface === null ? terrain : Math.max(terrain, surface);
+  }
+
+  // Un petit pas de (dx, dz) ; faux s'il est arrêté par un décor praticable trop haut pour être monté.
+  private move(dx: number, dz: number): boolean {
+    const length = Math.hypot(dx, dz);
+    if (length < 1e-9) return false;
+    const p = this.root.position;
+    const feet = p.y;
+    const ux = dx / length;
+    const uz = dz / length;
+    // Au-dessus d'une marche et à hauteur de poitrine, plus le rayon du personnage.
+    for (const h of [STEP_UP + 0.1, CHEST]) if (this.world.hits(p.x, feet + h, p.z, ux, uz, length + WALK_RADIUS)) return false;
+    const pushed = pushOut({ x: p.x + dx, z: p.z + dz }, feet, this.world.obstacles);
+    const limit = this.world.half - WALK_RADIUS;
+    p.x = Math.min(limit, Math.max(-limit, pushed.x));
+    p.z = Math.min(limit, Math.max(-limit, pushed.z));
+    return true;
+  }
+
   get camera(): Camera {
     return this.controller.camera;
   }
@@ -99,14 +135,20 @@ export class MapPlayer {
       // Par petits pas : quand l'image ralentit, un grand pas traverserait une palissade fine.
       const steps = Math.ceil((MOVE_SPEED * dt) / MAX_SUBSTEP);
       const step = (MOVE_SPEED * dt) / steps;
-      const limit = this.world.half - WALK_RADIUS;
       for (let i = 0; i < steps; i++) {
-        const pushed = pushOut({ x: root.position.x + dir.x * step, z: root.position.z + dir.z * step }, root.position.y, this.world.obstacles);
-        root.position.x = Math.min(limit, Math.max(-limit, pushed.x));
-        root.position.z = Math.min(limit, Math.max(-limit, pushed.z));
+        // Contre un mur praticable (tour, rempart) : on glisse le long, sur l'axe qui reste libre.
+        if (!this.move(dir.x * step, dir.z * step) && !this.move(dir.x * step, 0)) this.move(0, dir.z * step);
       }
     }
-    root.position.y = this.world.height(root.position.x, root.position.z);
+    // Sol : on monte d'un coup une marche, on tombe d'un rebord.
+    const ground = this.groundAt(root.position.x, root.position.z, root.position.y);
+    if (ground >= root.position.y) {
+      root.position.y = ground;
+      this.fall = 0;
+    } else {
+      this.fall += GRAVITY * dt;
+      root.position.y = Math.max(ground, root.position.y - this.fall * dt);
+    }
 
     // Vitesse dans le repère du personnage, lissée : course, pas de côté ou arrêt.
     const vx = (root.position.x - x0) / dt;

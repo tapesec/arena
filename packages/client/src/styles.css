@@ -4359,3 +4359,10 @@ body,
   background-size: cover;
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.25);
 }
+
+/* Éditeur de carte : nom d'une zone de préparation, à sa couleur. */
+.map-start-label {
+  align-self: center;
+  font-weight: 600;
+  min-width: 4.5em;
+}

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { UniversalCamera } from "@babylonjs/core/Cameras/universalCamera";
+import { Ray } from "@babylonjs/core/Culling/ray";
 import { Engine } from "@babylonjs/core/Engines/engine";
 import { GizmoManager } from "@babylonjs/core/Gizmos/gizmoManager";
 import { PointerEventTypes, type PointerInfo } from "@babylonjs/core/Events/pointerEvents";
@@ -24,7 +25,7 @@ import { UtilityLayerRenderer } from "@babylonjs/core/Rendering/utilityLayerRend
 import { Scene } from "@babylonjs/core/scene";
 import { GLTFLoaderAnimationStartMode } from "@babylonjs/loaders/glTF/glTFFileLoader";
 import { registerBuiltInLoaders } from "@babylonjs/loaders/dynamic";
-import { CLASSES, decodeGrids, encodeHeights, mapHeight, NO_WATER, type ScatterRule, type GameMap, type MapCollision, type MapGrids, type MapObject } from "@arena/shared";
+import { CLASSES, decodeGrids, encodeHeights, type MapStart, mapHeight, NO_WATER, type ScatterRule, type GameMap, type MapCollision, type MapGrids, type MapObject } from "@arena/shared";
 import catalogJson from "./mapCatalog.json";
 import { assetUrl } from "./assets";
 import { createLights, createSky, GROUND_TEXTURES } from "./game/environment";
@@ -57,6 +58,10 @@ interface DecorCatalog {
   items: CatalogItem[];
 }
 const CATALOG = catalogJson as DecorCatalog;
+// Couleurs des zones de préparation dans l'éditeur (première, deuxième).
+const START_COLORS = [Color3.FromHexString("#3b7bff"), Color3.FromHexString("#ff4a3b")];
+// Zone de préparation par défaut : rayon des zones du jeu aujourd'hui (START_ZONES).
+const START_RADIUS = 8;
 // Personnages du mode jeu, dans l'ordre de l'écran de choix.
 const CLASS_LIST = Object.values(CLASSES);
 const CATALOG_ITEMS = new Map(CATALOG.items.map((item) => [item.id, item]));
@@ -136,6 +141,8 @@ export interface EditState {
   // Niveau de l'eau (m ; NO_WATER ou moins : pas d'eau).
   waterLevel: number;
   scatter: ScatterRule[];
+  // Zones de préparation des deux équipes.
+  starts: MapStart[];
 }
 
 export type GizmoMode = "position" | "rotation" | "scale";
@@ -146,7 +153,8 @@ type GroundPatch =
   | { kind: "paint"; patch: PaintPatch }
   | { kind: "relief"; patch: HeightPatch }
   | { kind: "water"; before: number; after: number }
-  | { kind: "scatter"; before: ScatterRule[]; after: ScatterRule[] };
+  | { kind: "scatter"; before: ScatterRule[]; after: ScatterRule[] }
+  | { kind: "starts"; before: MapStart[]; after: MapStart[] };
 // Pinceau de relief par défaut.
 export const DEFAULT_SCULPT: SculptBrush = { mode: "raise", radius: 4, hardness: 0.3, strength: 0.5 };
 // Pinceau par défaut, et bornes de son rayon (m).
@@ -339,9 +347,11 @@ class MapStage {
     this.groundMaterial?.setBrush(0, 0, 0, 0);
   };
 
-  async load(map: GameMap, draft: { objects: MapObject[]; paint?: string; heights?: string; waterLevel?: number; scatter?: ScatterRule[] } | null) {
+  async load(map: GameMap, draft: MapDraft | null) {
     // Copie : le niveau de l'eau se règle dans l'éditeur.
     map = { ...map };
+    this.starts = draft?.starts ?? map.starts ?? [];
+    if (draft?.starts) this.startsEdited = true;
     this.scatterRules = draft?.scatter ?? map.scatter ?? [];
     if (draft?.scatter) this.scatterEdited = true;
     if (draft?.waterLevel !== undefined) {
@@ -369,6 +379,7 @@ class MapStage {
     this.doc = new MapDocument(objects, !!draft, (patch, side) => this.applyPatch(patch as GroundPatch, side));
     for (const object of objects) this.createAnchor(object);
     this.rebuildScatter();
+    this.drawStarts();
     this.onEdit();
   }
 
@@ -518,6 +529,8 @@ class MapStage {
       this.markRelief();
     } else if (ground.kind === "water") {
       this.applyWater(ground[side]);
+    } else if (ground.kind === "starts") {
+      this.applyStarts(ground[side]);
     } else {
       this.applyScatter(ground[side]);
     }
@@ -599,6 +612,7 @@ class MapStage {
     }
     const edge = edgeHeight(grids, map.size);
     for (const band of this.outsideBands) band.position.y = edge;
+    this.drawStarts();
   }
 
   // Le relief diffère-t-il de celui du fichier chargé ?
@@ -673,6 +687,71 @@ class MapStage {
     // Le voile du brouillard se pose sur l'eau ; la végétation ne pousse pas dessous.
     this.reliefChanged = true;
     this.scatterStale = true;
+  }
+
+  // --- Zones de préparation ---
+
+  private starts: MapStart[] = [];
+  private startsEdited = false;
+  private startRings: Mesh[] = [];
+
+  // Zones de préparation des deux équipes (cercles), annulables.
+  setStarts(starts: MapStart[]) {
+    if (!this.doc || JSON.stringify(starts) === JSON.stringify(this.starts)) return;
+    const before = this.starts;
+    this.applyStarts(starts);
+    this.doc.commitPaint({ kind: "starts", before, after: starts } satisfies GroundPatch);
+    this.onEdit();
+  }
+
+  private applyStarts(starts: MapStart[]) {
+    this.starts = starts;
+    this.startsEdited = true;
+    this.drawStarts();
+  }
+
+  // Zones à garder dans le brouillon (si elles ont changé), ou undefined.
+  get draftStarts(): MapStart[] | undefined {
+    return this.startsEdited ? this.starts : undefined;
+  }
+
+  // Chaque zone : un anneau coloré posé sur le sol (seulement dans l'éditeur, caché en mode jeu).
+  private drawStarts() {
+    for (const ring of this.startRings) ring.dispose(false, true);
+    this.startRings = [];
+    const grids = this.grids;
+    if (!grids) return;
+    this.starts.forEach((start, team) => {
+      const segments = Math.max(48, Math.ceil(start.radius * 8));
+      const width = 0.35;
+      const positions: number[] = [];
+      const indices: number[] = [];
+      for (let i = 0; i <= segments; i++) {
+        const a = (i / segments) * Math.PI * 2;
+        for (const r of [start.radius - width, start.radius]) {
+          const x = start.x + Math.cos(a) * r;
+          const z = start.z + Math.sin(a) * r;
+          positions.push(x, mapHeight(grids, x, z) + 0.12, z);
+        }
+        if (i < segments) {
+          const k = i * 2;
+          indices.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
+        }
+      }
+      const ring = new Mesh(`start-zone-${team}`, this.scene);
+      const data = new VertexData();
+      data.positions = positions;
+      data.indices = indices;
+      data.applyToMesh(ring);
+      const material = new StandardMaterial(`start-zone-${team}-material`, this.scene);
+      material.disableLighting = true;
+      material.emissiveColor = START_COLORS[team % START_COLORS.length];
+      material.backFaceCulling = false;
+      ring.material = material;
+      ring.isPickable = false;
+      ring.setEnabled(!this.player);
+      this.startRings.push(ring);
+    });
   }
 
   // --- Végétation dispersée ---
@@ -1347,6 +1426,7 @@ class MapStage {
       clipboard: this.clipboard.length,
       waterLevel: this.map?.waterLevel ?? NO_WATER,
       scatter: this.scatterRules,
+      starts: this.starts,
     };
   }
 
@@ -1361,6 +1441,7 @@ class MapStage {
     const saved: GameMap = { ...this.map, heights, paint: { layers: [...this.paint.layers], data }, objects };
     if (this.scatterRules.length) saved.scatter = this.scatterRules;
     else delete saved.scatter;
+    saved.starts = this.starts;
     return saved;
   }
 
@@ -1422,13 +1503,30 @@ class MapStage {
     const at = this.focus ?? { x: 0, z: 0 };
     const look = this.camera.getDirection(Vector3.Forward());
     const start = { x: Math.max(-half, Math.min(half, at.x)), z: Math.max(-half, Math.min(half, at.z)), facing: Math.atan2(look.x, look.z) };
+    // Décors praticables : leurs formes, touchées par des rayons (le dessous des pieds, devant soi).
+    const walkable = this.doc.list().flatMap((o) => (o.walkable ? (this.anchors.get(o.id)?.getChildMeshes(false) ?? []) : [])).filter((m) => m.metadata?.objectId);
+    const ray = new Ray(Vector3.Zero(), Vector3.Down(), 1);
+    const cast = (x: number, y: number, z: number, dx: number, dy: number, dz: number, length: number) => {
+      ray.origin.set(x, y, z);
+      ray.direction.set(dx, dy, dz);
+      ray.length = length;
+      return ray.intersectsMeshes(walkable);
+    };
     const world = {
       height: (x: number, z: number) => mapHeight(grids, x, z),
       obstacles: walkObstacles(this.doc.list(), (asset) => CATALOG_ITEMS.get(asset)),
       half,
+      surface: (x: number, z: number, top: number) => {
+        if (!walkable.length) return null;
+        const hit = cast(x, top, z, 0, -1, 0, 200)[0];
+        return hit ? top - hit.distance : null;
+      },
+      hits: (x: number, y: number, z: number, dx: number, dz: number, length: number) => walkable.length > 0 && cast(x, y, z, dx, 0, dz, length).length > 0,
     };
     this.player = new MapPlayer(this.scene, canvas, this.characters, classId, camp, start, world, onExit, onLoaded);
     this.scene.activeCamera = this.player.camera;
+    // Les zones de préparation sont invisibles en jeu.
+    for (const ring of this.startRings) ring.setEnabled(false);
     return true;
   }
 
@@ -1442,6 +1540,7 @@ class MapStage {
     this.camera.setTarget(player.root.position.clone());
     this.scene.activeCamera = this.camera;
     player.dispose();
+    for (const ring of this.startRings) ring.setEnabled(true);
     this.camera.attachControl(true);
     this.setCameraKeys(true);
     this.lastCamera.position.set(NaN, NaN, NaN);
@@ -1477,10 +1576,11 @@ class MapStage {
   }
 }
 
-// Part de l'empreinte de la carte due à la végétation dispersée (rien sans végétation : les brouillons d'avant restent
-// valables).
+// Part de l'empreinte de la carte due à la végétation dispersée et aux zones de préparation (rien sans elles : les
+// brouillons d'avant restent valables).
 function scatterKey(map: GameMap): string {
-  return map.scatter?.length ? JSON.stringify(map.scatter) : "";
+  // Zones de préparation : rien sans zones, pour la même raison.
+  return (map.scatter?.length ? JSON.stringify(map.scatter) : "") + (map.starts?.length ? JSON.stringify(map.starts) : "");
 }
 
 // Surface de l'eau sur laquelle se pose le voile du brouillard (-∞ sans eau).
@@ -1562,7 +1662,7 @@ async function saveDraft(base: string, stage: MapStage, notify: (text: string) =
   }
   const paint = stage.paintEdited ? ((await stage.paintData()) ?? undefined) : undefined;
   const heights = stage.reliefEdited ? (stage.heightsData() ?? undefined) : undefined;
-  if (!writeDraft({ base, objects: stage.doc.list(), paint, heights, waterLevel: stage.draftWaterLevel, scatter: stage.draftScatter })) notify("Brouillon trop gros pour le navigateur : pensez à enregistrer.");
+  if (!writeDraft({ base, objects: stage.doc.list(), paint, heights, waterLevel: stage.draftWaterLevel, scatter: stage.draftScatter, starts: stage.draftStarts })) notify("Brouillon trop gros pour le navigateur : pensez à enregistrer.");
 }
 
 function writeDraft(draft: MapDraft | null): boolean {
@@ -1597,7 +1697,7 @@ function releaseFocus(target: HTMLElement) {
 
 const GRID_STEPS = [0, 0.25, 0.5, 1, 2];
 const ANGLE_STEPS = [0, 5, 15, 45, 90];
-const EMPTY_EDIT: EditState = { selection: [], dirty: false, canUndo: false, canRedo: false, placing: null, clipboard: 0, waterLevel: NO_WATER, scatter: [] };
+const EMPTY_EDIT: EditState = { selection: [], dirty: false, canUndo: false, canRedo: false, placing: null, clipboard: 0, waterLevel: NO_WATER, scatter: [], starts: [] };
 
 export function MapEditor() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -1884,7 +1984,7 @@ export function MapEditor() {
         {playing && (
           <p className="lab-note">
             {playLoading ? "Chargement du personnage… " : ""}
-            Z/Q/S/D (ou W/A/S/D) pour courir, clic droit maintenu pour tourner la caméra, molette pour zoomer, V pour la replacer, Échap pour revenir à l'édition. Les décors qui bloquent le passage arrêtent le personnage ; il ne monte pas encore dessus.
+            Z/Q/S/D (ou W/A/S/D) pour courir, clic droit maintenu pour tourner la caméra, molette pour zoomer, V pour la replacer, Échap pour revenir à l'édition. Les décors qui bloquent le passage arrêtent le personnage ; il monte sur ceux marqués praticables.
           </p>
         )}
 
@@ -1973,6 +2073,7 @@ export function MapEditor() {
           Ctrl + C / Ctrl + V : copier, coller sous la souris. Ctrl + G : lier en groupe (Ctrl + Maj + G : délier). Échap : rien choisir.
         </p>
 
+        {stage && <StartsPanel stage={stage} starts={edit.starts} />}
         <SelectionPanel stage={stage} edit={edit} />
         <DecorMenu stage={stage} placing={edit.placing} placeScale={placeScale} setPlaceScale={setPlaceScale} />
         </>
@@ -2257,6 +2358,7 @@ function SelectionPanel({ stage, edit }: { stage: MapStage | null; edit: EditSta
   const single = selection.length === 1 ? selection[0] : null;
   const collisions = new Set(selection.map((o) => o.collision));
   const groups = new Set(selection.map((o) => o.group ?? ""));
+  const walkables = new Set(selection.map((o) => !!o.walkable));
   const item = single ? CATALOG_ITEMS.get(single.asset) : null;
   const set = (change: Partial<MapObject>) => stage.editSelected((o) => ({ ...o, ...change }));
   return (
@@ -2301,6 +2403,17 @@ function SelectionPanel({ stage, edit }: { stage: MapStage | null; edit: EditSta
           ))}
         </select>
       </label>
+      <label className="appearance-row" title="Mode jeu : on marche dessus et on monte ses marches (60 cm au plus) ; ses formes, et non sa boîte, arrêtent le passage">
+        <input
+          type="checkbox"
+          checked={selection.every((o) => o.walkable)}
+          ref={(input) => {
+            if (input) input.indeterminate = walkables.size > 1;
+          }}
+          onChange={(e) => set({ walkable: e.target.checked || undefined })}
+        />
+        Praticable (on marche dessus)
+      </label>
       <div className="map-buttons">
         <button onClick={() => stage.dropToGround()}>Poser au sol</button>
         <button onClick={() => stage.duplicate()}>Dupliquer</button>
@@ -2312,6 +2425,49 @@ function SelectionPanel({ stage, edit }: { stage: MapStage | null; edit: EditSta
         {selection.some((o) => o.group) && <button onClick={() => stage.unlink()}>Délier</button>}
         <button onClick={() => stage.deleteSelection()}>Supprimer</button>
       </div>
+    </>
+  );
+}
+
+// Zones de préparation des deux équipes : un cercle chacune, placé au point regardé puis réglé au mètre près.
+function StartsPanel({ stage, starts }: { stage: MapStage; starts: MapStart[] }) {
+  const place = (team: number) => {
+    const at = stage.focus;
+    if (!at) return;
+    const next = [...starts];
+    const radius = next[team]?.radius ?? START_RADIUS;
+    next[team] = { x: round(at.x), z: round(at.z), radius, name: `Zone ${team + 1}` };
+    stage.setStarts(next);
+  };
+  const change = (team: number, values: Partial<MapStart>) => stage.setStarts(starts.map((s, i) => (i === team ? { ...s, ...values } : s)));
+  return (
+    <>
+      <h4>Zones de préparation</h4>
+      <p className="lab-note">Une par équipe : les joueurs y attendent le début du combat. Les cercles ne se voient que dans l'éditeur.</p>
+      {[0, 1].map((team) => {
+        const start = starts[team];
+        // La deuxième zone vient après la première (l'ordre des zones est celui du fichier).
+        const disabled = team > starts.length;
+        return (
+          <div key={team}>
+            <div className="map-buttons">
+              <span className="map-start-label" style={{ color: START_COLORS[team].toHexString() }}>
+                Zone {team + 1}
+              </span>
+              <button disabled={disabled || !stage.focus} onClick={() => place(team)} title="Centre de la zone au point du sol au centre de l'écran">
+                {start ? "Déplacer au point regardé" : "Placer au point regardé"}
+              </button>
+            </div>
+            {start && (
+              <div className="map-fields">
+                <NumberField label="x" value={start.x} step={1} onChange={(x) => change(team, { x })} />
+                <NumberField label="z" value={start.z} step={1} onChange={(z) => change(team, { z })} />
+                <NumberField label="Rayon (m)" value={start.radius} step={1} min={2} onChange={(radius) => change(team, { radius })} />
+              </div>
+            )}
+          </div>
+        );
+      })}
     </>
   );
 }
