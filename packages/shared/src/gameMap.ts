@@ -81,6 +81,8 @@ export interface ScatterRule {
   // Lisière (m) : près d'un sol où rien ne pousse (pavés, chemin…), la végétation se raréfie, de rien au bord à toute sa
   // densité à cette distance. Absente ou 0 : densité égale partout.
   fade?: number;
+  // Teinte (couleur « #rrggbb » multipliée à celles des pièces ; absente : couleurs d'origine) : herbes sèches, ternes…
+  tint?: string;
 }
 
 export interface GameMap {

@@ -8,6 +8,7 @@ import { PointerEventTypes, type PointerInfo } from "@babylonjs/core/Events/poin
 import { SceneInstrumentation } from "@babylonjs/core/Instrumentation/sceneInstrumentation";
 import { LoadAssetContainerAsync } from "@babylonjs/core/Loading/sceneLoader";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
+import type { Material } from "@babylonjs/core/Materials/material";
 import { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTexture";
 import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import { Color3, Color4 } from "@babylonjs/core/Maths/math.color";
@@ -933,6 +934,24 @@ class MapStage {
     return this.scatterEdited ? this.scatterRules : undefined;
   }
 
+  // Matériaux teintés de la végétation (copie du matériau de la pièce, couleur multipliée), par matériau et teinte.
+  private tinted = new Map<string, Material>();
+  private tintedMaterial(material: Material | null, tint: string): Material | null {
+    if (!material) return null;
+    const key = `${material.uniqueId}:${tint}`;
+    let copy = this.tinted.get(key);
+    if (!copy) {
+      copy = material.clone(`${material.name}-${tint}`) ?? material;
+      const color = Color3.FromHexString(tint);
+      const pbr = copy as unknown as { albedoColor?: Color3 };
+      const standard = copy as unknown as { diffuseColor?: Color3 };
+      if (pbr.albedoColor) pbr.albedoColor = pbr.albedoColor.multiply(color);
+      else if (standard.diffuseColor) standard.diffuseColor = standard.diffuseColor.multiply(color);
+      this.tinted.set(key, copy);
+    }
+    return copy;
+  }
+
   // Touffes affichées en instances légères : un maillage par pièce du décor, avec la matrice de chaque touffe.
   private rebuildScatter() {
     this.scatterStale = false;
@@ -978,7 +997,7 @@ class MapStage {
           const local = part.getWorldMatrix().clone();
           const mesh = new Mesh(`scatter-${asset}`, this.scene);
           source.geometry.applyToMesh(mesh);
-          mesh.material = source.material;
+          mesh.material = rule.tint ? this.tintedMaterial(source.material, rule.tint) : source.material;
           mesh.isPickable = false;
           // Les touffes reçoivent les ombres sans en projeter (des milliers : trop cher).
           mesh.receiveShadows = true;
@@ -2444,21 +2463,25 @@ const DEFAULT_SCATTER: ScatterRule = {
 
 // Végétation dispersée au hasard sur toute la carte (une règle) : pièces, densité, tailles, couches du sol où elle pousse.
 function ScatterPanel({ stage, rules, layers, count }: { stage: MapStage; rules: ScatterRule[]; layers: string[]; count: number }) {
-  const rule = rules[0] ?? null;
+  // Règle affichée (plusieurs règles : une par rive, par exemple).
+  const [index, setIndex] = useState(0);
+  const current = Math.min(index, Math.max(0, rules.length - 1));
+  const rule = rules[current] ?? null;
+  const withRule = (next: ScatterRule) => rules.map((r, i) => (i === current ? next : r));
   // Réglage en cours (curseur), appliqué un instant après le dernier mouvement : une seule annulation par réglage.
   const [draft, setDraft] = useState<ScatterRule | null>(rule);
   useEffect(() => setDraft(rule), [rule]);
   useEffect(() => {
     if (!draft || !rule || JSON.stringify(draft) === JSON.stringify(rule)) return;
-    const timer = window.setTimeout(() => stage.setScatter([draft]), 350);
+    const timer = window.setTimeout(() => stage.setScatter(withRule(draft)), 350);
     return () => window.clearTimeout(timer);
-  }, [draft, rule, stage]);
+  });
   // Réglage en attente quand le panneau disparaît (changement de mode) : appliqué tout de suite.
-  const pending = useRef<ScatterRule | null>(null);
-  pending.current = draft && rule && JSON.stringify(draft) !== JSON.stringify(rule) ? draft : null;
+  const pending = useRef<ScatterRule[] | null>(null);
+  pending.current = draft && rule && JSON.stringify(draft) !== JSON.stringify(rule) ? withRule(draft) : null;
   useEffect(
     () => () => {
-      if (pending.current) stage.setScatter([pending.current]);
+      if (pending.current) stage.setScatter(pending.current);
     },
     [stage],
   );
@@ -2469,10 +2492,32 @@ function ScatterPanel({ stage, rules, layers, count }: { stage: MapStage; rules:
   return (
     <>
       <h4>Végétation dispersée</h4>
-      <label className="appearance-row">
-        <input type="checkbox" checked={!!rule} onChange={(e) => stage.setScatter(e.target.checked ? [{ ...DEFAULT_SCATTER, seed: Math.floor(Math.random() * 1e9) }] : [])} />
-        Disperser au hasard sur la carte {rule ? `(${count} touffes)` : ""}
-      </label>
+      <p className="lab-note">{rules.length ? `${count} touffes, ${rules.length} règle${rules.length > 1 ? "s" : ""}.` : "Aucune végétation dispersée."}</p>
+      <div className="map-buttons">
+        {rules.map((_, i) => (
+          <button key={i} className={i === current ? "lab-tab-active" : ""} onClick={() => setIndex(i)}>
+            Règle {i + 1}
+          </button>
+        ))}
+        <button
+          onClick={() => {
+            stage.setScatter([...rules, { ...DEFAULT_SCATTER, seed: Math.floor(Math.random() * 1e9) }]);
+            setIndex(rules.length);
+          }}
+        >
+          Ajouter une règle
+        </button>
+        {rule && (
+          <button
+            onClick={() => {
+              stage.setScatter(rules.filter((_, i) => i !== current));
+              setIndex(Math.max(0, current - 1));
+            }}
+          >
+            Retirer cette règle
+          </button>
+        )}
+      </div>
       {draft && (
         <>
           <label className="appearance-row">
@@ -2488,6 +2533,11 @@ function ScatterPanel({ stage, rules, layers, count }: { stage: MapStage; rules:
             Lisière
             <input type="range" min={0} max={15} step={0.5} value={draft.fade ?? 0} onChange={(e) => change({ fade: Number(e.target.value) || undefined })} />
             <span>{draft.fade ? `${draft.fade.toLocaleString("fr-FR")} m` : "aucune"}</span>
+          </label>
+          <label className="appearance-row" title="Couleur multipliée à celles des pièces (herbes sèches, ternes…)">
+            <input type="checkbox" checked={!!draft.tint} onChange={(e) => change({ tint: e.target.checked ? "#b8a878" : undefined })} />
+            Teinte
+            {draft.tint && <input type="color" value={draft.tint} onChange={(e) => change({ tint: e.target.value })} />}
           </label>
           <p className="lab-note">Pièces :</p>
           <div className="map-paint-layers">
