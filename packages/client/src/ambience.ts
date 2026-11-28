@@ -317,7 +317,7 @@ const KINDS: Kind[] = [
     gravity: 9,
   },
   {
-    // Averses du Crépuscule : des traits fins qui tombent vite, un peu penchés par le vent.
+    // Averses du Crépuscule : des traits fins qui tombent droit.
     name: "rain",
     count: 900,
     bank: BANK.crepuscule,
@@ -325,8 +325,8 @@ const KINDS: Kind[] = [
     shape: streak,
     additive: false,
     colors: [new Color3(0.75, 0.8, 0.92)],
-    alpha: 0.5,
-    size: [0.8, 1.1],
+    alpha: 0.38,
+    size: [0.55, 0.8],
     life: [1, 1],
     above: [7, 13],
     speed: 0,
@@ -378,10 +378,11 @@ const RAIN_SHOWER: [number, number] = [30, 60];
 const RAIN_RAMP = 4;
 // Force d'une averse (part des gouttes au plus) : tirée au hasard pour chacune, puis ondulant pendant l'averse ; jamais
 // toutes les gouttes, pour ne pas masquer les effets des sorts.
-const RAIN_PEAK: [number, number] = [0.45, 0.85];
+const RAIN_PEAK: [number, number] = [0.35, 0.65];
 // Vitesse de chute (m/s) et vent (m/s, vers +x et un peu +z).
-const RAIN_FALL = 15;
-const RAIN_WIND = 2.2;
+// Pluie qui tombe droit, sans rafales de vent (la pluie battante, penchée et serrée, ne rendait pas bien).
+const RAIN_FALL = 9;
+const RAIN_WIND = 0.3;
 
 // Un émetteur posé sur un décor : sa sorte et sa position dans le monde.
 export interface AmbienceSource {
@@ -573,9 +574,9 @@ export class Ambience {
       particle.position.set(mote.x, mote.y, mote.z);
       // Apparition en fondu sur les deux premiers mètres de chute : pas de goutte qui surgit d'un coup.
       particle.color!.set(kind.colors[0].r, kind.colors[0].g, kind.colors[0].b, kind.alpha * Math.min(1, (mote.above - mote.y) / 2));
-      // Trait fin et long (le dessin est vertical) ; un peu penché par le vent.
+      // Trait fin et long, vertical (le dessin est vertical).
       particle.scaling.set(0.07, mote.size, 1);
-      particle.rotation.z = -0.14;
+      particle.rotation.z = 0;
     }
     sps.setParticles();
   }
