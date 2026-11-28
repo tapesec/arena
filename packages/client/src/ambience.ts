@@ -146,6 +146,23 @@ const KINDS: Kind[] = [
     daylight: true,
   },
   {
+    // Ronds dans l'eau : de petits cercles qui s'élargissent et s'effacent, ici et là (gouttes, poissons…).
+    name: "ripple",
+    count: 24,
+    bank: BANK.water,
+    shape: ring,
+    additive: false,
+    flat: true,
+    colors: [new Color3(0.85, 0.92, 0.96)],
+    alpha: 0.45,
+    size: [0.25, 0.4],
+    life: [1.6, 2.6],
+    above: [0.02, 0.02],
+    speed: 0,
+    fade: 0.15,
+    grow: 3,
+  },
+  {
     name: "firefly",
     count: 60,
     bank: BANK.crepuscule,
@@ -507,7 +524,9 @@ export class Ambience {
     const color = particle.color!;
     color.set(mote.color.r, mote.color.g, mote.color.b, Math.max(0, alpha));
     const flap = kind.flap ? 0.15 + 0.85 * Math.abs(Math.cos(t * Math.PI * kind.flap + mote.phase)) : 1;
-    particle.scaling.set(mote.size * flap, mote.size, mote.size);
+    // Grossissement sur la vie (ronds dans l'eau).
+    const size = mote.size * (1 + (kind.grow ?? 0) * life);
+    particle.scaling.set(size * flap, size, size);
     if (kind.spin) particle.rotation.y = mote.phase + t * kind.spin;
     // Papillon : penché selon son cap (vu de dessus par la caméra du jeu, il garde son allure de face).
     if (kind.flap) particle.rotation.z = Math.sin(mote.heading) * 0.4;
@@ -577,6 +596,20 @@ function butterfly(ctx: CanvasRenderingContext2D, size: number) {
   ctx.beginPath();
   ctx.ellipse(c, c, size * 0.035, size * 0.25, 0, 0, Math.PI * 2);
   ctx.fill();
+}
+
+// Rond dans l'eau : deux cercles concentriques fins, le second plus pâle.
+function ring(ctx: CanvasRenderingContext2D, size: number) {
+  const c = size / 2;
+  ctx.lineWidth = size * 0.05;
+  ctx.strokeStyle = "rgba(255,255,255,0.95)";
+  ctx.beginPath();
+  ctx.arc(c, c, size * 0.44, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.strokeStyle = "rgba(255,255,255,0.45)";
+  ctx.beginPath();
+  ctx.arc(c, c, size * 0.28, 0, Math.PI * 2);
+  ctx.stroke();
 }
 
 // Feuille : une amande pointue avec sa nervure.

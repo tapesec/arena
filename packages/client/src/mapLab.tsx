@@ -609,7 +609,6 @@ class MapStage {
   private riverStale = true;
   private riverMesh: Mesh | null = null;
   private riverMaterial: StandardMaterial | null = null;
-  private riverWaves: DynamicTexture | null = null;
 
   // Surface et profondeur de l'eau peinte, sur la grille du relief (null : pas d'eau peinte).
   private computeRiver(): RiverField | null {
@@ -682,7 +681,6 @@ class MapStage {
     const index = new Int32Array(side * side).fill(-1);
     const positions: number[] = [];
     const colors: number[] = [];
-    const uvs: number[] = [];
     const uv2: number[] = [];
     const indices: number[] = [];
     const aube = new Color3(0.2, 0.42, 0.55);
@@ -720,7 +718,6 @@ class MapStage {
       // Une couleur par rive, sans variation selon la profondeur (sur la grille d'un mètre, elle dessinait des dents de
       // scie) ; le bord vient de la peinture.
       colors.push(base.r, base.g, base.b, 0.9);
-      uvs.push(x / 4, z / 4);
       uv2.push(ix / (side - 1), iz / (side - 1));
       index[i] = positions.length / 3 - 1;
       return index[i];
@@ -754,7 +751,8 @@ class MapStage {
     data.positions = positions;
     data.indices = indices;
     data.colors = colors;
-    data.uvs = uvs;
+    // Une seule coordonnée de texture : le bord peint (voir riverMask), en seconde place comme le veut le masque.
+    data.uvs = uv2;
     data.uvs2 = uv2;
     // Normales vers le haut : éclairée comme un plan d'eau (les petites pentes du bord, sur la grille d'un mètre,
     // dessinaient sinon des dents de scie de lumière).
@@ -796,65 +794,14 @@ class MapStage {
 
   private riverSurfaceMaterial(): StandardMaterial {
     if (this.riverMaterial) return this.riverMaterial;
-    // Vaguelettes : une carte de normales tirée d'un bruit doux qui se raccorde sur les bords (plusieurs échelles,
-    // sans direction ni répétition visibles), qui glisse avec le courant. Des ondes régulières faisaient des lignes
-    // droites parallèles.
-    const size = 256;
-    const texture = new DynamicTexture("river-waves", size, this.scene, true);
-    const ctx = texture.getContext() as CanvasRenderingContext2D;
-    const image = ctx.createImageData(size, size);
-    const height = new Float32Array(size * size);
-    let seed = 7;
-    const random = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-    for (const [cells, amp] of [
-      [8, 1],
-      [16, 0.55],
-      [32, 0.3],
-      [64, 0.15],
-    ] as const) {
-      const lattice = Array.from({ length: cells * cells }, random);
-      const at = (gx: number, gz: number) => lattice[((gz + cells) % cells) * cells + ((gx + cells) % cells)];
-      const step = size / cells;
-      for (let y = 0; y < size; y++)
-        for (let x = 0; x < size; x++) {
-          const fx = x / step;
-          const fy = y / step;
-          const gx = Math.floor(fx);
-          const gy = Math.floor(fy);
-          const tx = fx - gx;
-          const ty = fy - gy;
-          const sx = tx * tx * (3 - 2 * tx);
-          const sy = ty * ty * (3 - 2 * ty);
-          const top = at(gx, gy) * (1 - sx) + at(gx + 1, gy) * sx;
-          const bottom = at(gx, gy + 1) * (1 - sx) + at(gx + 1, gy + 1) * sx;
-          height[y * size + x] += amp * (top * (1 - sy) + bottom * sy);
-        }
-    }
-    const h = (x: number, y: number) => height[((y + size) % size) * size + ((x + size) % size)];
-    for (let y = 0; y < size; y++)
-      for (let x = 0; x < size; x++) {
-        const dx = (h(x + 1, y) - h(x - 1, y)) * 6;
-        const dy = (h(x, y + 1) - h(x, y - 1)) * 6;
-        const len = Math.hypot(dx, dy, 1);
-        const o = (y * size + x) * 4;
-        image.data[o] = ((-dx / len) * 0.5 + 0.5) * 255;
-        image.data[o + 1] = ((-dy / len) * 0.5 + 0.5) * 255;
-        image.data[o + 2] = ((1 / len) * 0.5 + 0.5) * 255;
-        image.data[o + 3] = 255;
-      }
-    ctx.putImageData(image, 0, 0);
-    texture.update();
-    texture.level = 0.55;
     const material = new StandardMaterial("river-water", this.scene);
     material.diffuseColor = Color3.White();
-    material.specularColor = new Color3(0.55, 0.55, 0.55);
-    material.specularPower = 96;
-    material.bumpTexture = texture;
+    material.specularColor = new Color3(0.25, 0.25, 0.25);
+    material.specularPower = 64;
     material.backFaceCulling = false;
     // Dessinée devant le sol de la berge (décalage de profondeur) : c'est la peinture de l'eau qui borne la surface ; sans
     // cela, la berge la coupait en dents de scie (grille d'un mètre).
     material.zOffset = -6;
-    this.riverWaves = texture;
     this.riverMaterial = material;
     return material;
   }
@@ -2432,15 +2379,9 @@ class MapStage {
       this.groundMaterial?.updateMix(this.paint.mix);
     }
     if (this.scatterStale && !this.stroke && !this.sculpting) this.rebuildScatter();
-    // Rivière : refaite quand la peinture ou le relief changent (pas pendant un geste) ; le courant fait glisser les
-    // vaguelettes.
+    // Rivière : refaite quand la peinture ou le relief changent (pas pendant un geste).
     // Après les rives (sa couleur en dépend) : pas tant qu'elles restent à recalculer.
     if (this.riverStale && !this.stroke && !this.sculpting && this.banks && !this.banksStale) this.rebuildRiver();
-    if (this.riverWaves) {
-      const t = performance.now() / 1000;
-      this.riverWaves.uOffset = (t * 0.012) % 1;
-      this.riverWaves.vOffset = (t * 0.035) % 1;
-    }
     if (this.startsStale && !this.sculpting) this.drawStarts();
     this.updateBanks(Math.min(this.engine.getDeltaTime() / 1000, 0.1));
     if (this.player) {
