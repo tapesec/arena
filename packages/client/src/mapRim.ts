@@ -32,12 +32,23 @@ export interface RimEdge {
   bank(cx: number, cz: number): number;
 }
 
+// La rivière qui sort ne va pas jusqu'au fond de la couronne : elle se perd entre les collines entre RIVER_FADE m du
+// bord (où elle commence à se resserrer) et RIVER_END m (où il n'en reste rien).
+export const RIVER_FADE = 10;
+export const RIVER_END = 22;
+
+// Part d'eau en (x, z) hors de la carte : celle du bord le plus proche, qui s'efface en s'éloignant.
+export function rimWet(x: number, z: number, half: number, edge: RimEdge): number {
+  const { cx, cz, d } = nearestEdge(x, z, half);
+  return edge.wet(cx, cz) * (1 - smooth(RIVER_FADE, RIVER_END, d));
+}
+
 // Hauteur du sol de la couronne en (x, z) (hors de la carte).
 export function rimHeight(x: number, z: number, half: number, edge: RimEdge, seed: number): number {
   const { cx, cz, d } = nearestEdge(x, z, half);
   const base = edge.height(cx, cz);
   const rise = RIM_RISE * smooth(3, RIM_WIDTH, d) * (0.55 + 0.45 * noise(x, z, 14, seed)) + 1.4 * noise(x, z, 5, seed + 1) * smooth(2, 10, d);
-  return base + Math.max(0, rise) * (1 - edge.wet(cx, cz));
+  return base + Math.max(0, rise) * (1 - rimWet(x, z, half, edge));
 }
 
 export interface RimProp {
@@ -57,6 +68,9 @@ const CREPUSCULE = {
   low: ["hf-temple/Bush_Thorn_Dead_01", "hf-nature/Rock_Boulder_Mossy_02", "hf-nature/Rock_Tall_01", "hf-nature/Rock_Boulder_03"],
 };
 
+// Rochers qui referment le lit là où la rivière se perd.
+const RIVER_END_ROCKS = ["hf-nature/Rock_Boulder_Mossy_01", "hf-nature/Rock_Boulder_Mossy_02", "hf-nature/Rock_Cliff_02", "hf-nature/Rock_Boulder_03"];
+
 // Forêt de la couronne : un point tous les 4,6 m environ (décalé au hasard ; 600 pièces environ, plus serait coûteux à
 // l'affichage), plus serré en s'éloignant du bord ; des buissons et rochers près du bord, des arbres au-delà.
 export function rimProps(half: number, edge: RimEdge, seed: number): RimProp[] {
@@ -74,8 +88,13 @@ export function rimProps(half: number, edge: RimEdge, seed: number): RimProp[] {
       const z = gz + (random() - 0.5) * step * 0.9;
       const { cx, cz, d } = nearestEdge(x, z, half);
       if (d < 4 || d > RIM_WIDTH - 2) continue;
-      // La rivière qui sort : pas d'arbre dans son lit ni sur ses bords.
-      if (edge.wet(cx, cz) > 0.05) continue;
+      // La rivière qui sort : pas d'arbre dans son lit ni sur ses bords ; là où elle se perd, des rochers la referment.
+      const wet = rimWet(x, z, half, edge);
+      if (wet > 0.05) continue;
+      if (edge.wet(cx, cz) > 0.3 && d > RIVER_FADE + 2 && d < RIVER_END + 6) {
+        out.push({ asset: RIVER_END_ROCKS[Math.floor(random() * RIVER_END_ROCKS.length)], x, z, ry: random() * Math.PI * 2, scale: 1.2 + random() * 0.8 });
+        continue;
+      }
       if (random() > 0.3 + 0.55 * smooth(4, 22, d)) continue;
       const set = edge.bank(cx, cz) === BANK.crepuscule ? CREPUSCULE : AUBE;
       const tree = d > 9 || random() < 0.35;

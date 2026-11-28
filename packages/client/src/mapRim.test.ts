@@ -17,11 +17,12 @@ test("la couronne prolonge le bord puis remonte en collines", () => {
   assert.ok(rimHeight(HALF + RIM_WIDTH - 2, 30, HALF, edge, 1) > 4, "au fond : des collines");
 });
 
-test("là où la rivière sort, la couronne reste basse et sans arbres", () => {
-  assert.equal(rimHeight(0, -HALF - 20, HALF, edge, 1), 1);
+test("là où la rivière sort, la couronne reste basse et sans arbres, puis la rivière se perd entre les collines", () => {
+  assert.equal(rimHeight(0, -HALF - 6, HALF, edge, 1), 1);
+  assert.ok(rimHeight(0, -HALF - 36, HALF, edge, 1) > 3, "au fond, la colline referme le lit");
   const props = rimProps(HALF, edge, 3);
   assert.ok(props.length > 100);
-  assert.ok(!props.some((p) => p.z < -HALF && Math.abs(p.x) < 4), "rien dans le lit de la rivière");
+  assert.ok(!props.some((p) => p.z < -HALF && p.z > -HALF - 10 && Math.abs(p.x) < 4), "rien dans le lit de la rivière");
 });
 
 test("la forêt suit la rive du bord le plus proche", () => {

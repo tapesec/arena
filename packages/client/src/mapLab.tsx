@@ -42,7 +42,7 @@ import { applyBankLight, BANK, bankAt, computeBanks } from "./bankLighting";
 import { Ambience, type AmbienceSource } from "./ambience";
 import { digRiverBed, MAX_DEPTH, riverField, type RiverField } from "./riverWater";
 import { BANK_ASSETS, bankProps, paintBanks, shoreDistance, waterCells } from "./riverBanks";
-import { RIM_WIDTH, rimHeight, rimProps, type RimEdge } from "./mapRim";
+import { RIM_WIDTH, rimHeight, rimProps, rimWet, type RimEdge } from "./mapRim";
 import { AmbienceAudio, availableMusic, BankMusic, MUSIC_TRACKS } from "./ambienceAudio";
 import { audio } from "./audio/AudioManager";
 import type { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
@@ -553,11 +553,13 @@ class MapStage {
   private rimStale = true;
   private rimMeshes: Mesh[] = [];
   private rimTrees: TransformNode[] = [];
+  private rimWater: Mesh | null = null;
 
   setRim(enabled: boolean) {
     this.rimEnabled = enabled;
     for (const mesh of this.rimMeshes) mesh.setEnabled(enabled);
     for (const tree of this.rimTrees) tree.setEnabled(enabled);
+    this.rimWater?.setEnabled(enabled);
     for (const band of this.outsideBands) band.setEnabled(!enabled || !this.rimMeshes.length);
   }
 
@@ -577,15 +579,19 @@ class MapStage {
       height: (cx, cz) => mapHeight(grids, onEdge(cx), onEdge(cz)),
       wet: (cx, cz) => {
         if (!water.length) return 0;
-        // Le long du bord (dans le sens du bord), sur ±4 m.
+        // Part d'eau peinte le long du bord (dans le sens du bord), moyenne pondérée sur ±4 m : elle passe en douceur de 0
+        // à 1 au bord de la rivière (berges en pente, pas en marches).
         const alongX = Math.abs(Math.abs(cz) - half) < 1e-3;
         let wet = 0;
-        for (let k = -4; k <= 4; k += 2) {
+        let total = 0;
+        for (let k = -4; k <= 4; k += 0.5) {
           const x = inside(alongX ? cx + k : cx);
           const z = inside(alongX ? cz : cz + k);
-          if (paint.weightSum(x, z, water) > 127) wet++;
+          const weight = 1 - Math.abs(k) / 4.5;
+          wet += weight * Math.min(1, paint.weightSum(x, z, water) / 200);
+          total += weight;
         }
-        return wet / 5;
+        return Math.min(1, Math.max(0, (wet / total - 0.15) / 0.6));
       },
       bank: (cx, cz) => {
         // Au bord même, la rive de la terre la plus proche en rentrant un peu dans la carte.
@@ -602,6 +608,8 @@ class MapStage {
   private rebuildRim() {
     this.rimStale = false;
     for (const mesh of this.rimMeshes) mesh.dispose(false, true);
+    this.rimWater?.dispose(false, true);
+    this.rimWater = null;
     for (const tree of this.rimTrees) tree.dispose(false, false);
     this.rimMeshes = [];
     this.rimTrees = [];
@@ -667,7 +675,67 @@ class MapStage {
       freeze(anchor, true);
       this.rimTrees.push(anchor);
     }
+    this.buildRimWater(edge, half);
     this.setRim(this.rimEnabled);
+  }
+
+  // La rivière continue hors de la carte : une surface d'eau sur le lit de la couronne, à la hauteur de l'eau au bord,
+  // de la couleur de la rive, qui s'efface en douceur sur les berges.
+  private buildRimWater(edge: RimEdge, half: number) {
+    const W = RIM_WIDTH;
+    const positions: number[] = [];
+    const colors: number[] = [];
+    const indices: number[] = [];
+    const index = new Map<string, number>();
+    const aube = new Color3(0.2, 0.42, 0.55);
+    const crepuscule = new Color3(0.07, 0.16, 0.2);
+    const inside = (v: number) => Math.max(-half + 0.5, Math.min(half - 0.5, v));
+    const at = (x: number, z: number) => {
+      const key = `${x},${z}`;
+      let i = index.get(key);
+      if (i !== undefined) return i;
+      const cx = Math.max(-half, Math.min(half, x));
+      const cz = Math.max(-half, Math.min(half, z));
+      const wet = rimWet(x, z, half, edge);
+      const surface = this.waterSurface(inside(cx), inside(cz));
+      const y = Number.isFinite(surface) ? surface : edge.height(cx, cz) + 0.05;
+      positions.push(x, y, z);
+      const c = edge.bank(cx, cz) === BANK.crepuscule ? crepuscule : aube;
+      // Bord de l'eau : transparence progressive ; au loin dans la couronne, l'eau s'assombrit un peu.
+      const far = Math.min(1, Math.hypot(x - cx, z - cz) / W);
+      colors.push(c.r * (1 - 0.3 * far), c.g * (1 - 0.3 * far), c.b * (1 - 0.3 * far), 0.9 * Math.min(1, Math.max(0, (wet - 0.1) / 0.4)));
+      i = positions.length / 3 - 1;
+      index.set(key, i);
+      return i;
+    };
+    // Cases d'un mètre de la couronne où l'eau sort (part d'eau au bord le plus proche).
+    for (let z = -half - W; z < half + W; z++)
+      for (let x = -half - W; x < half + W; x++) {
+        if (Math.abs(x + 0.5) < half && Math.abs(z + 0.5) < half) continue;
+        if (rimWet(x + 0.5, z + 0.5, half, edge) <= 0.05) continue;
+        const a = at(x, z);
+        const b = at(x + 1, z);
+        const c = at(x, z + 1);
+        const d = at(x + 1, z + 1);
+        indices.push(a, c, b, b, c, d);
+      }
+    if (!indices.length) return;
+    const data = new VertexData();
+    data.positions = positions;
+    data.indices = indices;
+    data.colors = colors;
+    data.normals = positions.map((_, k) => (k % 3 === 1 ? 1 : 0));
+    const mesh = new Mesh("map-rim-water", this.scene);
+    data.applyToMesh(mesh);
+    mesh.hasVertexAlpha = true;
+    mesh.isPickable = false;
+    mesh.alphaIndex = 0;
+    mesh.receiveShadows = true;
+    // Même matière que la rivière, sans son masque de bord (la transparence vient des sommets).
+    const material = this.riverSurfaceMaterial().clone("map-rim-water");
+    material.opacityTexture = null;
+    mesh.material = material;
+    this.rimWater = mesh;
   }
 
   // --- Peinture du sol ---
@@ -2681,7 +2749,8 @@ class MapStage {
     // Après les rives (sa couleur en dépend) : pas tant qu'elles restent à recalculer.
     if (this.riverStale && !this.stroke && !this.sculpting && this.banks && !this.banksStale) this.rebuildRiver();
     // Couronne : refaite après une retouche (pas pendant un geste : elle recrée quelque 700 décors).
-    if (this.rimStale && this.banks && !this.banksStale && this.templatesReady && !this.stroke && !this.sculpting) this.rebuildRim();
+    // Après la rivière (l'eau qui sort de la carte prend sa surface).
+    if (this.rimStale && this.banks && !this.banksStale && !this.riverStale && this.templatesReady && !this.stroke && !this.sculpting) this.rebuildRim();
     if (this.startsStale && !this.sculpting) this.drawStarts();
     this.updateBanks(Math.min(this.engine.getDeltaTime() / 1000, 0.1));
     if (this.player) {
