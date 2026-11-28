@@ -3031,9 +3031,6 @@ function SelectionPanel({ stage, edit }: { stage: MapStage | null; edit: EditSta
       {single?.light && (
         <div className="map-fields">
           <NumberField label="Halo (m)" value={single.light.radius} step={0.5} min={1} onChange={(radius) => set({ light: { ...single.light!, radius } })} />
-          <NumberField label="Lumière x (m)" value={single.light.x ?? 0} step={0.1} onChange={(x) => set({ light: { ...single.light!, x: x || undefined } })} />
-          <NumberField label="Hauteur (m)" value={single.light.height ?? round(lampPosition(single).y - single.y)} step={0.1} onChange={(height) => set({ light: { ...single.light!, height } })} />
-          <NumberField label="Lumière z (m)" value={single.light.z ?? 0} step={0.1} onChange={(z) => set({ light: { ...single.light!, z: z || undefined } })} />
           <button type="button" className={edit.movingLight ? "active" : undefined} title="Les flèches déplacent la lumière dans les axes du décor (aussi : double-clic sur le décor ; Échap pour finir)" onClick={() => stage.moveLight(!edit.movingLight)}>
             {edit.movingLight ? "Finir" : "Déplacer la lumière"}
           </button>
