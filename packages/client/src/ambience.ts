@@ -335,7 +335,7 @@ const KINDS: Kind[] = [
   {
     // Impact d'une goutte sur l'eau : un petit rond vite effacé.
     name: "rain-ring",
-    count: 140,
+    count: 220,
     bank: -1,
     emitOnly: true,
     shape: ring,
@@ -353,7 +353,7 @@ const KINDS: Kind[] = [
   {
     // Impact d'une goutte au sol : deux ou trois gouttelettes qui rebondissent.
     name: "rain-splash",
-    count: 180,
+    count: 270,
     bank: -1,
     emitOnly: true,
     shape: dot,
@@ -560,6 +560,8 @@ export class Ambience {
           mote.z = z;
           // Hauteur de départ au hasard : les gouttes ne tombent pas toutes ensemble.
           mote.y = world.height(x, z) + lerp(kind.above[0], kind.above[1], Math.random());
+          // Hauteur de départ, pour l'apparition en fondu.
+          mote.above = mote.y;
           mote.size = lerp(kind.size[0], kind.size[1], Math.random());
         }
       }
@@ -569,7 +571,8 @@ export class Ambience {
         continue;
       }
       particle.position.set(mote.x, mote.y, mote.z);
-      particle.color!.set(kind.colors[0].r, kind.colors[0].g, kind.colors[0].b, kind.alpha);
+      // Apparition en fondu sur les deux premiers mètres de chute : pas de goutte qui surgit d'un coup.
+      particle.color!.set(kind.colors[0].r, kind.colors[0].g, kind.colors[0].b, kind.alpha * Math.min(1, (mote.above - mote.y) / 2));
       // Trait fin et long (le dessin est vertical) ; un peu penché par le vent.
       particle.scaling.set(0.07, mote.size, 1);
       particle.rotation.z = -0.14;
