@@ -571,8 +571,10 @@ class MapStage {
     const half = map.size / 2;
     const water = [paint.layers.indexOf("flat-water")].filter((i) => i >= 0);
     const inside = (v: number) => Math.max(-half + 0.3, Math.min(half - 0.3, v));
+    const onEdge = (v: number) => Math.max(-half, Math.min(half, v));
     return {
-      height: (cx, cz) => mapHeight(grids, inside(cx), inside(cz)),
+      // Hauteur exactement au bord (celle des sommets du bord de la carte : pas de marche au raccord).
+      height: (cx, cz) => mapHeight(grids, onEdge(cx), onEdge(cz)),
       wet: (cx, cz) => {
         if (!water.length) return 0;
         // Le long du bord (dans le sens du bord), sur ±4 m.
@@ -599,7 +601,7 @@ class MapStage {
   // Sol et forêt de la couronne (refaits à la demande ; pas enregistrés dans la carte).
   private rebuildRim() {
     this.rimStale = false;
-    for (const mesh of this.rimMeshes) mesh.dispose();
+    for (const mesh of this.rimMeshes) mesh.dispose(false, true);
     for (const tree of this.rimTrees) tree.dispose(false, false);
     this.rimMeshes = [];
     this.rimTrees = [];
@@ -609,7 +611,7 @@ class MapStage {
     const half = map.size / 2;
     const seed = 4242;
     const W = RIM_WIDTH;
-    const material = this.outsideMaterial;
+    const background = this.paint ? (GROUND_PAINT_TEXTURES[this.paint.layers[0]] ?? { file: GROUND_TEXTURES.grass, tile: GRASS_TILE }) : null;
     // Quatre bandes (nord, sud, est, ouest), un sommet tous les 2 m, teintées selon la rive.
     const bands: [number, number, number, number][] = [
       [0, half + W / 2, map.size + 2 * W, W],
@@ -619,7 +621,8 @@ class MapStage {
     ];
     const dark = new Color3(0.42, 0.5, 0.46);
     for (const [bx, bz, width, height] of bands) {
-      const mesh = CreateGround("map-rim", { width, height, subdivisions: Math.max(width, height) / 2, updatable: true }, this.scene);
+      // Un sommet par mètre sur les deux axes : alignés sur ceux de la carte et d'une bande à l'autre (pas de fente).
+      const mesh = CreateGround("map-rim", { width, height, subdivisionsX: width, subdivisionsY: height, updatable: true }, this.scene);
       mesh.position.set(bx, 0, bz);
       const positions = mesh.getVerticesData(VertexBuffer.PositionKind)!;
       const colors: number[] = [];
@@ -638,7 +641,17 @@ class MapStage {
       VertexData.ComputeNormals(positions, mesh.getIndices(), normals);
       mesh.setVerticesData(VertexBuffer.NormalKind, normals);
       mesh.refreshBoundingInfo();
-      if (material) mesh.material = material;
+      // Texture du fond de la carte, répétée à la taille de la bande (celle des bandes plates, faite pour 700 m, serait
+      // écrasée).
+      if (background) {
+        const material = new StandardMaterial("map-rim-material", this.scene);
+        const texture = new Texture(assetUrl(`models/ground/${background.file}`), this.scene);
+        texture.uScale = width / background.tile;
+        texture.vScale = height / background.tile;
+        material.diffuseTexture = texture;
+        material.specularColor = Color3.Black();
+        mesh.material = material;
+      }
       mesh.isPickable = false;
       mesh.receiveShadows = true;
       this.rimMeshes.push(mesh);
@@ -718,6 +731,7 @@ class MapStage {
     this.scatterStale = true;
     this.banksStale = true;
     this.riverStale = true;
+    this.rimStale = true;
   }
 
   // --- Rivière en profondeur (voir riverWater.ts) ---
@@ -1144,6 +1158,7 @@ class MapStage {
 
   private markRelief() {
     this.riverStale = true;
+    this.rimStale = true;
     this.reliefChanged = true;
     this.reliefRevision++;
     this.scatterStale = true;
@@ -1693,7 +1708,8 @@ class MapStage {
   private templatesReady = false;
   private async loadTemplates() {
     const options = { pluginOptions: { gltf: { animationStartMode: GLTFLoaderAnimationStartMode.NONE } } };
-    await Promise.all(
+    // Une bibliothèque en échec n'empêche pas les autres (ni la couronne).
+    await Promise.allSettled(
       CATALOG.libraries.map(async ({ pack, file }) => {
         const container = await LoadAssetContainerAsync(`/dev-models/decor/${file}`, this.scene, options);
         if (this.disposed) return;
@@ -2664,7 +2680,8 @@ class MapStage {
     // Rivière : refaite quand la peinture ou le relief changent (pas pendant un geste).
     // Après les rives (sa couleur en dépend) : pas tant qu'elles restent à recalculer.
     if (this.riverStale && !this.stroke && !this.sculpting && this.banks && !this.banksStale) this.rebuildRiver();
-    if (this.rimStale && this.banks && !this.banksStale && this.templatesReady) this.rebuildRim();
+    // Couronne : refaite après une retouche (pas pendant un geste : elle recrée quelque 700 décors).
+    if (this.rimStale && this.banks && !this.banksStale && this.templatesReady && !this.stroke && !this.sculpting) this.rebuildRim();
     if (this.startsStale && !this.sculpting) this.drawStarts();
     this.updateBanks(Math.min(this.engine.getDeltaTime() / 1000, 0.1));
     if (this.player) {
