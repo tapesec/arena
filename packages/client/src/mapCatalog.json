@@ -20646,6 +20646,40 @@
    "collision": "both"
   },
   {
+   "id": "tripo/Chateau_Aube",
+   "pack": "tripo",
+   "name": "Chateau_Aube",
+   "category": "créations Tripo",
+   "min": [
+    -0.444,
+    0,
+    -0.499
+   ],
+   "max": [
+    0.444,
+    0.889,
+    0.499
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "tripo/Forteresse_Crepuscule",
+   "pack": "tripo",
+   "name": "Forteresse_Crepuscule",
+   "category": "créations Tripo",
+   "min": [
+    -0.499,
+    0,
+    -0.499
+   ],
+   "max": [
+    0.499,
+    0.873,
+    0.499
+   ],
+   "collision": "both"
+  },
+  {
    "id": "tripo/Pont_Aube_Crepuscule",
    "pack": "tripo",
    "name": "Pont_Aube_Crepuscule",

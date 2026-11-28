@@ -51,7 +51,12 @@ const LIBRARIES = [
     textureSize: 2048,
     quality: 95,
     // Modèles Tripo retenus (dans tripo-out/, à côté du dépôt), copiés ici sous le nom de la pièce s'ils sont présents.
-    sources: { Pont_Aube_Crepuscule: "../tripo-out/pont-aube-crepuscule/modele/model.glb" },
+    sources: {
+      Pont_Aube_Crepuscule: "../tripo-out/pont-aube-crepuscule/modele/model.glb",
+      // Châteaux de l'illustration d'accueil : l'Aube (intact) et le Crépuscule (en ruine).
+      Chateau_Aube: "../tripo-out/chateau-aube/modele/model.glb",
+      Forteresse_Crepuscule: "../tripo-out/forteresse-crepuscule/modele/model.glb",
+    },
   },
 ];
 
@@ -131,6 +136,8 @@ function defaultCollision(name, category, size, min, max, hearthfold, kit) {
     if (/fence/i.test(name)) return "move";
     // Ponts : on marche dessus.
     if (/bridge|^Pont/i.test(name)) return "none";
+    // Châteaux Tripo : faits à 1 m, agrandis dans l'éditeur ; des bâtiments, qui bloquent passage et vue.
+    if (/^(Chateau|Forteresse)_/.test(name)) return "both";
     if (size[1] < 0.3) return "none";
     if (size[1] < 1.2) return size[0] < 0.6 && size[2] < 0.6 ? "none" : "move";
     return "both";
