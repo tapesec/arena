@@ -27,7 +27,7 @@ import { UtilityLayerRenderer } from "@babylonjs/core/Rendering/utilityLayerRend
 import { Scene } from "@babylonjs/core/scene";
 import { GLTFLoaderAnimationStartMode } from "@babylonjs/loaders/glTF/glTFFileLoader";
 import { registerBuiltInLoaders } from "@babylonjs/loaders/dynamic";
-import { CLASSES, MAP_EMITTER_KINDS, type MapEmitterKind, decodeGrids, encodeHeights, type MapStart, mapHeight, NO_WATER, type ScatterRule, type GameMap, type MapCollision, type MapGrids, type MapObject } from "@arena/shared";
+import { CLASSES, MAP_EMITTER_KINDS, type MapMusic, type MapEmitterKind, decodeGrids, encodeHeights, type MapStart, mapHeight, NO_WATER, type ScatterRule, type GameMap, type MapCollision, type MapGrids, type MapObject } from "@arena/shared";
 import catalogJson from "./mapCatalog.json";
 import { assetUrl } from "./assets";
 import { createLights, createSky, GROUND_TEXTURES } from "./game/environment";
@@ -39,7 +39,7 @@ import { centerOf, fingerprint, MapDocument, round, type Change, type MapDraft }
 import { CharacterAssets } from "./game/characterAssets";
 import { applyBankLight, BANK, bankAt, computeBanks } from "./bankLighting";
 import { Ambience, type AmbienceSource } from "./ambience";
-import { AmbienceAudio } from "./ambienceAudio";
+import { AmbienceAudio, availableMusic, BankMusic, MUSIC_TRACKS } from "./ambienceAudio";
 import { audio } from "./audio/AudioManager";
 import type { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
 import { CreatePlane } from "@babylonjs/core/Meshes/Builders/planeBuilder";
@@ -193,6 +193,8 @@ export interface EditState {
   scatter: ScatterRule[];
   // Zones de préparation des deux équipes.
   starts: MapStart[];
+  // Musiques des rives.
+  music: MapMusic;
   // Mode Chemin : points du tracé en cours.
   pathPoints: number;
   // Lumière ou émetteur du décor choisi déplacé aux poignées (double-clic sur un décor allumé), ou null.
@@ -208,7 +210,8 @@ type GroundPatch =
   | { kind: "relief"; patch: HeightPatch }
   | { kind: "water"; before: number; after: number }
   | { kind: "scatter"; before: ScatterRule[]; after: ScatterRule[] }
-  | { kind: "starts"; before: MapStart[]; after: MapStart[] };
+  | { kind: "starts"; before: MapStart[]; after: MapStart[] }
+  | { kind: "music"; before: MapMusic; after: MapMusic };
 // Pinceau de relief par défaut.
 export const DEFAULT_SCULPT: SculptBrush = { mode: "raise", radius: 4, hardness: 0.3, strength: 0.5 };
 // Pinceau par défaut, et bornes de son rayon (m).
@@ -309,6 +312,7 @@ class MapStage {
   private emitterCache: AmbienceSource[] | null = null;
   // Sons d'ambiance du mode jeu, et l'eau peinte qu'il entend (rivière).
   private ambienceAudio: AmbienceAudio | null = null;
+  private bankMusic: BankMusic | null = null;
   private hearWater: ((x: number, z: number) => boolean) | null = null;
   private riverDistance = Infinity;
   private riverCheck = 0;
@@ -452,6 +456,8 @@ class MapStage {
     map = { ...map };
     this.starts = draft?.starts ?? map.starts ?? [];
     if (draft?.starts) this.startsEdited = true;
+    this.music = draft?.music ?? map.music ?? {};
+    if (draft?.music) this.musicEdited = true;
     this.scatterRules = draft?.scatter ?? map.scatter ?? [];
     if (draft?.scatter) this.scatterEdited = true;
     if (draft?.waterLevel !== undefined) {
@@ -636,6 +642,8 @@ class MapStage {
       this.applyWater(ground[side]);
     } else if (ground.kind === "starts") {
       this.applyStarts(ground[side]);
+    } else if (ground.kind === "music") {
+      this.applyMusic(ground[side]);
     } else {
       this.applyScatter(ground[side]);
     }
@@ -908,6 +916,29 @@ class MapStage {
     this.onEdit();
     this.onPathApplied(changes.length);
     return changes.length;
+  }
+
+  // --- Musiques des rives ---
+
+  private music: MapMusic = {};
+  private musicEdited = false;
+
+  // Musique de l'Aube et du Crépuscule (identifiants des morceaux du jeu), annulable.
+  setMusic(music: MapMusic) {
+    if (!this.doc || JSON.stringify(music) === JSON.stringify(this.music)) return;
+    const before = this.music;
+    this.applyMusic(music);
+    this.doc.commitPaint({ kind: "music", before, after: music } satisfies GroundPatch);
+    this.onEdit();
+  }
+
+  private applyMusic(music: MapMusic) {
+    this.music = music;
+    this.musicEdited = true;
+  }
+
+  get draftMusic(): MapMusic | undefined {
+    return this.musicEdited ? this.music : undefined;
   }
 
   // --- Zones de préparation ---
@@ -1461,7 +1492,8 @@ class MapStage {
     // Rive entendue : celle du personnage, même quand la lumière des rives est coupée (fondu d'environ une seconde).
     const bank = this.banks && this.map ? bankAt(this.banks, this.map.size, p.x, p.z) : BANK.aube;
     if (bank !== BANK.water) this.heardNight += ((bank === BANK.crepuscule ? 1 : 0) - this.heardNight) * (1 - Math.exp(-1.8 * dt));
-    // Case « Ambiance des rives » décochée : silence.
+    this.bankMusic?.update(this.heardNight);
+    // Case « Ambiance des rives » décochée : silence (la musique, elle, suit le bouton « Son »).
     const mute = this.ambienceEnabled ? 1 : 0;
     const far = { distance: Infinity, pan: 0 };
     sound.update(dt, {
@@ -2046,6 +2078,7 @@ class MapStage {
       waterLevel: this.map?.waterLevel ?? NO_WATER,
       scatter: this.scatterRules,
       starts: this.starts,
+      music: this.music,
       pathPoints: this.pathPoints.length,
       moving: this.lightHandle?.part ?? null,
     };
@@ -2063,6 +2096,8 @@ class MapStage {
     if (this.scatterRules.length) saved.scatter = this.scatterRules;
     else delete saved.scatter;
     saved.starts = this.starts;
+    if (this.music.aube || this.music.crepuscule) saved.music = this.music;
+    else delete saved.music;
     return saved;
   }
 
@@ -2178,6 +2213,7 @@ class MapStage {
     this.riverCheck = 0;
     this.heardNight = this.night;
     this.ambienceAudio = new AmbienceAudio(audio.output);
+    this.bankMusic = new BankMusic(audio.output, this.music);
     this.scene.activeCamera = this.player.camera;
     // Les zones de préparation et le tracé de chemin en cours sont invisibles en jeu.
     for (const ring of this.startRings) ring.setEnabled(false);
@@ -2197,6 +2233,8 @@ class MapStage {
     this.disposeCharacterLights();
     this.ambienceAudio?.dispose();
     this.ambienceAudio = null;
+    this.bankMusic?.dispose();
+    this.bankMusic = null;
     this.hearWater = null;
     player.dispose();
     for (const ring of this.startRings) ring.setEnabled(true);
@@ -2222,6 +2260,7 @@ class MapStage {
     this.disposed = true;
     this.player?.dispose();
     this.ambienceAudio?.dispose();
+    this.bankMusic?.dispose();
     this.ambience?.dispose();
     this.engine.getRenderingCanvas()?.removeEventListener("contextmenu", this.onContextMenu);
     this.engine.getRenderingCanvas()?.removeEventListener("pointerleave", this.onPointerLeave);
@@ -2243,7 +2282,11 @@ class MapStage {
 // brouillons d'avant restent valables).
 function scatterKey(map: GameMap): string {
   // Zones de préparation : rien sans zones, pour la même raison.
-  return (map.scatter?.length ? JSON.stringify(map.scatter) : "") + (map.starts?.length ? JSON.stringify(map.starts) : "");
+  return (
+    (map.scatter?.length ? JSON.stringify(map.scatter) : "") +
+    (map.starts?.length ? JSON.stringify(map.starts) : "") +
+    (map.music?.aube || map.music?.crepuscule ? JSON.stringify(map.music) : "")
+  );
 }
 
 // Surface de l'eau sur laquelle se pose le voile du brouillard (-∞ sans eau).
@@ -2325,7 +2368,7 @@ async function saveDraft(base: string, stage: MapStage, notify: (text: string) =
   }
   const paint = stage.paintEdited ? ((await stage.paintData()) ?? undefined) : undefined;
   const heights = stage.reliefEdited ? (stage.heightsData() ?? undefined) : undefined;
-  if (!writeDraft({ base, objects: stage.doc.list(), paint, heights, waterLevel: stage.draftWaterLevel, scatter: stage.draftScatter, starts: stage.draftStarts })) notify("Brouillon trop gros pour le navigateur : pensez à enregistrer.");
+  if (!writeDraft({ base, objects: stage.doc.list(), paint, heights, waterLevel: stage.draftWaterLevel, scatter: stage.draftScatter, starts: stage.draftStarts, music: stage.draftMusic })) notify("Brouillon trop gros pour le navigateur : pensez à enregistrer.");
 }
 
 function writeDraft(draft: MapDraft | null): boolean {
@@ -2360,7 +2403,7 @@ function releaseFocus(target: HTMLElement) {
 
 const GRID_STEPS = [0, 0.25, 0.5, 1, 2];
 const ANGLE_STEPS = [0, 5, 15, 45, 90];
-const EMPTY_EDIT: EditState = { selection: [], dirty: false, canUndo: false, canRedo: false, placing: null, clipboard: 0, waterLevel: NO_WATER, scatter: [], starts: [], pathPoints: 0, moving: null };
+const EMPTY_EDIT: EditState = { selection: [], dirty: false, canUndo: false, canRedo: false, placing: null, clipboard: 0, waterLevel: NO_WATER, scatter: [], starts: [], music: {}, pathPoints: 0, moving: null };
 
 export function MapEditor() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -2754,6 +2797,7 @@ export function MapEditor() {
         </p>
 
         {stage && <StartsPanel stage={stage} starts={edit.starts} />}
+        {stage && <MusicPanel stage={stage} music={edit.music} />}
         <SelectionPanel stage={stage} edit={edit} />
         <DecorMenu stage={stage} placing={edit.placing} placeScale={placeScale} setPlaceScale={setPlaceScale} />
         </>
@@ -3285,6 +3329,37 @@ function PathPanel({ stage, points }: { stage: MapStage; points: number }) {
         </button>
       </div>
       {done && <p className="lab-note">{done}</p>}
+    </>
+  );
+}
+
+// Musiques des rives : un morceau du jeu pour chacune ; en mode jeu, on passe de l'une à l'autre en fondu en traversant
+// la rivière.
+function MusicPanel({ stage, music }: { stage: MapStage; music: MapMusic }) {
+  const [tracks, setTracks] = useState<string[]>(MUSIC_TRACKS);
+  useEffect(() => {
+    void availableMusic().then(setTracks);
+  }, []);
+  const choose = (bank: keyof MapMusic, id: string) => stage.setMusic({ ...music, [bank]: id || undefined });
+  return (
+    <>
+      <h4>Musiques des rives</h4>
+      <p className="lab-note">En mode jeu, la musique suit la rive du personnage, avec un fondu de quelques secondes en traversant la rivière.</p>
+      <div className="map-fields">
+        {(["aube", "crepuscule"] as const).map((bank) => (
+          <label key={bank}>
+            {bank === "aube" ? "Aube" : "Crépuscule"}
+            <select value={music[bank] ?? ""} onChange={(e) => choose(bank, e.target.value)}>
+              <option value="">aucune</option>
+              {[...new Set([...tracks, ...(music[bank] ? [music[bank]!] : [])])].map((id) => (
+                <option key={id} value={id}>
+                  {id}
+                </option>
+              ))}
+            </select>
+          </label>
+        ))}
+      </div>
     </>
   );
 }

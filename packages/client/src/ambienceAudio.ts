@@ -3,7 +3,10 @@
 // fontaine, braseros) dont le volume suit la distance, et des cris isolés de temps en temps (chouette et corbeau au
 // Crépuscule ; cloche lointaine à l'Aube). Sons générés avec ElevenLabs (voir gdd.md, « Sons d'ambiance »),
 // servis depuis public/ambience (hors du dépôt, comme les autres sons).
+import type { MapMusic } from "@arena/shared";
 import { assetUrl } from "./assets";
+import { MUSIC_LEVELS } from "./audio/AudioManager";
+import { MUSIC } from "./game/commonSounds";
 
 const URL = "ambience/";
 
@@ -150,3 +153,101 @@ const rand = (a: number, b: number) => a + Math.random() * (b - a);
 
 // Sons décodés, gardés d'une partie à l'autre (le contexte audio est celui du jeu, unique).
 const BUFFERS = new Map<string, Promise<AudioBuffer | null>>();
+
+// --- Musiques des rives (GameMap.music) ---
+
+// Morceaux du jeu (menus et parties) : choix proposés dans l'éditeur.
+export const MUSIC_TRACKS = [...new Set(Object.values(MUSIC).flat())].sort();
+
+// Morceaux construits (public/music/index.json) et ceux du jeu.
+export async function availableMusic(): Promise<string[]> {
+  const index = await musicIndex();
+  return [...new Set([...MUSIC_TRACKS, ...Object.keys(index)])].sort();
+}
+
+let INDEX: Promise<Record<string, { duration: number }>> | null = null;
+function musicIndex(): Promise<Record<string, { duration: number }>> {
+  INDEX ??= fetch(assetUrl("music/index.json"))
+    .then((r) => (r.ok ? (r.json() as Promise<Record<string, { duration: number }>>) : {}))
+    .catch(() => ({}));
+  return INDEX;
+}
+
+// Un morceau : construit (music/<id>.m4a), sinon sa version de travail pas encore construite (ambience/music/<id>.mp3,
+// hors du dépôt, sur le poste seulement).
+function loadMusic(context: AudioContext, id: string): Promise<AudioBuffer | null> {
+  let buffer = BUFFERS.get(`music:${id}`);
+  if (!buffer) {
+    const decode = (path: string) =>
+      fetch(assetUrl(path)).then((r) => (r.ok ? r.arrayBuffer().then((data) => context.decodeAudioData(data)) : Promise.reject(new Error(`${r.status}`))));
+    buffer = decode(`music/${id}.m4a`)
+      .catch(() => decode(`${URL}music/${id}.mp3`))
+      .catch((error: unknown) => {
+        console.warn(`Musique ${id} : introuvable`, error);
+        return null;
+      });
+    BUFFERS.set(`music:${id}`, buffer);
+  }
+  return buffer;
+}
+
+// Volume de la musique (celui des parties en combat, voir MUSIC_LEVELS).
+const MUSIC_LEVEL = MUSIC_LEVELS.normal;
+// Fondu d'une rive à l'autre (constante de temps, s) : quelques secondes en tout.
+const MUSIC_CROSSFADE = 1.5;
+
+// Les deux musiques jouent ensemble, chacune au volume de sa rive : traverser la rivière fait passer de l'une à
+// l'autre en fondu. Une même musique pour les deux rives ne joue qu'une fois.
+export class BankMusic {
+  private readonly context: AudioContext;
+  private readonly out: GainNode;
+  private tracks: { bank: "aube" | "crepuscule" | "both"; source: AudioBufferSourceNode; gain: GainNode }[] = [];
+  private stopped = false;
+
+  constructor(output: { context: AudioContext; node: AudioNode }, music: MapMusic) {
+    this.context = output.context;
+    this.out = this.context.createGain();
+    this.out.connect(output.node);
+    if (music.aube && music.aube === music.crepuscule) void this.start(music.aube, "both");
+    else {
+      if (music.aube) void this.start(music.aube, "aube");
+      if (music.crepuscule) void this.start(music.crepuscule, "crepuscule");
+    }
+  }
+
+  private async start(id: string, bank: "aube" | "crepuscule" | "both") {
+    const [buffer, index] = await Promise.all([loadMusic(this.context, id), musicIndex()]);
+    if (!buffer || this.stopped) return;
+    const source = this.context.createBufferSource();
+    source.buffer = buffer;
+    source.loop = true;
+    source.loopEnd = Math.min(index[id]?.duration ?? buffer.duration, buffer.duration);
+    const gain = this.context.createGain();
+    gain.gain.value = 0;
+    source.connect(gain).connect(this.out);
+    source.start();
+    this.tracks.push({ bank, source, gain });
+  }
+
+  // « night » : part de nuit entendue (0 : l'Aube, 1 : le Crépuscule).
+  update(night: number) {
+    if (this.stopped) return;
+    const now = this.context.currentTime;
+    const n = Math.min(1, Math.max(0, night));
+    for (const track of this.tracks) {
+      const share = track.bank === "both" ? 1 : track.bank === "aube" ? 1 - n : n;
+      track.gain.gain.setTargetAtTime(MUSIC_LEVEL * share, now, MUSIC_CROSSFADE);
+    }
+  }
+
+  dispose() {
+    if (this.stopped) return;
+    this.stopped = true;
+    const now = this.context.currentTime;
+    this.out.gain.setTargetAtTime(0, now, 0.4);
+    window.setTimeout(() => {
+      for (const track of this.tracks) track.source.stop();
+      this.out.disconnect();
+    }, 2000);
+  }
+}

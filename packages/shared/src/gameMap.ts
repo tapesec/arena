@@ -130,7 +130,15 @@ export interface GameMap {
   starts: MapStart[];
   // Végétation dispersée (absente : aucune).
   scatter?: ScatterRule[];
+  // Musique de chaque rive (absente : aucune) : on passe de l'une à l'autre en fondu en traversant la rivière.
+  music?: MapMusic;
   objects: MapObject[];
+}
+
+// Musiques des rives : identifiants des morceaux du jeu (public/music, voir scripts/build-sounds.mjs).
+export interface MapMusic {
+  aube?: string;
+  crepuscule?: string;
 }
 
 // Niveau de l'eau qui veut dire « pas d'eau » (et tout niveau plus bas).
