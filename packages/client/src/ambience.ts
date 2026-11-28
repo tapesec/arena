@@ -20,8 +20,8 @@ export interface AmbienceWorld {
   height(x: number, z: number): number;
   // Rive en (x, z) (BANK).
   bank(x: number, z: number): number;
-  // Niveau de l'eau (m).
-  waterLevel: number;
+  // Surface de l'eau en (x, z) (m ; -Infinity : pas d'eau).
+  waterSurface(x: number, z: number): number;
   // Moitié du côté de la carte (m) : rien ne naît ni ne dérive au-delà.
   half: number;
 }
@@ -412,7 +412,7 @@ export class Ambience {
         mote.y += mote.vy * dt;
         // Ce qui tombe (feuilles, gouttes) s'arrête au sol ou sur l'eau ; ce qui monte (fumée, braises) n'est pas retenu,
         // même né au ras du sol.
-        const floor = Math.max(world.height(mote.x, mote.z), world.waterLevel) + 0.02;
+        const floor = Math.max(world.height(mote.x, mote.z), world.waterSurface(mote.x, mote.z)) + 0.02;
         if (mote.vy <= 0 && mote.y <= floor) {
           mote.y = floor;
           mote.landed = true;
@@ -462,7 +462,7 @@ export class Ambience {
       const z = at.z + Math.sin(a) * r;
       if (Math.abs(x) > world.half || Math.abs(z) > world.half || world.bank(x, z) !== kind.bank) continue;
       // Reflets : seulement sur une eau qui recouvre le sol (pas sans eau, ni sur une berge peinte qui la dépasse).
-      if (kind.bank === BANK.water && world.height(x, z) > world.waterLevel - 0.02) continue;
+      if (kind.bank === BANK.water && !(world.height(x, z) < world.waterSurface(x, z) - 0.02)) continue;
       mote.x = x;
       mote.z = z;
       mote.alive = true;
@@ -490,7 +490,7 @@ export class Ambience {
         mote.z = z;
       } else mote.heading += Math.PI;
     }
-    const base = kind.bank === BANK.water ? world.waterLevel : world.height(mote.x, mote.z);
+    const base = kind.bank === BANK.water ? world.waterSurface(mote.x, mote.z) : world.height(mote.x, mote.z);
     const bob = kind.bob ? Math.sin(t * 1.3 + mote.phase) * kind.bob : 0;
     particle.position.set(mote.x, base + mote.above + bob, mote.z);
     // Apparition et effacement en douceur, clignotement, jour ou nuit.

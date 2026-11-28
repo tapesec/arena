@@ -11,6 +11,7 @@ import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import type { Material } from "@babylonjs/core/Materials/material";
 import { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTexture";
 import { Texture } from "@babylonjs/core/Materials/Textures/texture";
+import { RawTexture } from "@babylonjs/core/Materials/Textures/rawTexture";
 import { Color3, Color4 } from "@babylonjs/core/Maths/math.color";
 import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
@@ -39,6 +40,7 @@ import { centerOf, fingerprint, MapDocument, round, type Change, type MapDraft }
 import { CharacterAssets } from "./game/characterAssets";
 import { applyBankLight, BANK, bankAt, computeBanks } from "./bankLighting";
 import { Ambience, type AmbienceSource } from "./ambience";
+import { digRiverBed, MAX_DEPTH, riverField, type RiverField } from "./riverWater";
 import { AmbienceAudio, availableMusic, BankMusic, MUSIC_TRACKS } from "./ambienceAudio";
 import { audio } from "./audio/AudioManager";
 import type { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
@@ -598,6 +600,245 @@ class MapStage {
     this.paintRevision++;
     this.scatterStale = true;
     this.banksStale = true;
+    this.riverStale = true;
+  }
+
+  // --- Rivière en profondeur (voir riverWater.ts) ---
+
+  private river: RiverField | null = null;
+  private riverStale = true;
+  private riverMesh: Mesh | null = null;
+  private riverMaterial: StandardMaterial | null = null;
+  private riverWaves: DynamicTexture | null = null;
+
+  // Surface et profondeur de l'eau peinte, sur la grille du relief (null : pas d'eau peinte).
+  private computeRiver(): RiverField | null {
+    const paint = this.paint;
+    const grids = this.grids;
+    if (!paint || !grids) return null;
+    const layer = paint.layers.indexOf("flat-water");
+    if (layer < 0) return null;
+    const side = this.heightGrid?.side ?? 0;
+    const half = grids.half;
+    return riverField(grids.heights, side, (ix, iz) => paint.weightSum(ix - half, iz - half, [layer]) > 127);
+  }
+
+  // Surface de l'eau en (x, z) (-Infinity : pas d'eau ici), interpolée entre les points de la grille.
+  waterSurface = (x: number, z: number): number => {
+    const river = this.river;
+    const grids = this.grids;
+    if (!river || !grids) return -Infinity;
+    const fx = x + grids.half;
+    const fz = z + grids.half;
+    const ix = Math.floor(fx);
+    const iz = Math.floor(fz);
+    const side = river.side;
+    if (ix < 0 || iz < 0 || ix >= side - 1 || iz >= side - 1) return -Infinity;
+    const i = iz * side + ix;
+    if (!river.water[i] && !river.water[i + 1] && !river.water[i + side] && !river.water[i + side + 1]) return -Infinity;
+    const tx = fx - ix;
+    const tz = fz - iz;
+    const s = river.surface;
+    return (s[i] * (1 - tx) + s[i + 1] * tx) * (1 - tz) + (s[i + side] * (1 - tx) + s[i + side + 1] * tx) * tz;
+  };
+
+  // Creuse le lit sous l'eau peinte (geste annulable) ; renvoie le nombre de points abaissés.
+  digRiver(): number {
+    const grids = this.grids;
+    const heightGrid = this.heightGrid;
+    const doc = this.doc;
+    const field = this.computeRiver();
+    if (!grids || !heightGrid || !doc || !field) return 0;
+    const start = new Float32Array(grids.heights);
+    const changed = digRiverBed(grids.heights, field);
+    if (!changed) return 0;
+    const rect = { x0: 0, z0: 0, x1: heightGrid.side, z1: heightGrid.side };
+    const patch: HeightPatch = { rect, before: heightGrid.snapshot(rect, start), after: heightGrid.snapshot(rect) };
+    // Les décors posés au fond suivent le sol ; ceux qui ne touchent pas le sol (pont, décors praticables) restent.
+    const before: MapGrids = { ...grids, heights: start };
+    const moved = doc.list().flatMap((object) => {
+      if (object.walkable) return [];
+      const was = mapHeight(before, object.x, object.z);
+      if (Math.abs(object.y - was) > 0.15) return [];
+      const delta = mapHeight(grids, object.x, object.z) - was;
+      return Math.abs(delta) > 1e-4 ? [{ ...object, y: round(object.y + delta) }] : [];
+    });
+    this.markRelief();
+    this.sync(doc.commitPaint({ kind: "relief", patch } satisfies GroundPatch, doc.updates(moved)));
+    return changed;
+  }
+
+  // Surface de l'eau : un maillage sur les cases d'eau, à la hauteur de la surface (sous le sol sur la terre voisine :
+  // la berge le coupe). Couleur de la rive la plus proche (claire à l'Aube, sombre au Crépuscule), écume au bord.
+  private rebuildRiver() {
+    this.riverStale = false;
+    this.riverMesh?.dispose();
+    this.riverMesh = null;
+    const river = (this.river = this.computeRiver());
+    const grids = this.grids;
+    const map = this.map;
+    if (!river || !grids || !map) return;
+    const side = river.side;
+    const index = new Int32Array(side * side).fill(-1);
+    const positions: number[] = [];
+    const colors: number[] = [];
+    const uvs: number[] = [];
+    const uv2: number[] = [];
+    const indices: number[] = [];
+    const aube = new Color3(0.2, 0.42, 0.55);
+    const crepuscule = new Color3(0.07, 0.16, 0.2);
+    // Part de nuit de chaque point (0 : Aube, 1 : Crépuscule) d'après la terre la plus proche, puis lissée : la couleur
+    // passe en dégradé d'une rive à l'autre (sans lissage, la frontière au milieu de l'eau faisait un escalier).
+    const nightAt = new Float32Array(side * side);
+    for (let i = 0; i < side * side; i++) {
+      const land = river.nearestLand[i];
+      const lx = (land >= 0 ? land % side : i % side) - grids.half;
+      const lz = (land >= 0 ? (land / side) | 0 : (i / side) | 0) - grids.half;
+      nightAt[i] = this.banks && bankAt(this.banks, map.size, lx, lz) === BANK.crepuscule ? 1 : 0;
+    }
+    const blurred = new Float32Array(side * side);
+    for (let pass = 0; pass < 12; pass++) {
+      blurred.set(nightAt);
+      for (let iz = 1; iz < side - 1; iz++)
+        for (let ix = 1; ix < side - 1; ix++) {
+          const i = iz * side + ix;
+          if (!river.water[i]) continue;
+          nightAt[i] = (blurred[i] * 2 + blurred[i - 1] + blurred[i + 1] + blurred[i - side] + blurred[i + side]) / 6;
+        }
+    }
+    const vertex = (i: number) => {
+      if (index[i] >= 0) return index[i];
+      const ix = i % side;
+      const iz = (i / side) | 0;
+      const x = ix - grids.half;
+      const z = iz - grids.half;
+      const water = river.water[i] === 1;
+      // Sur la terre voisine, l'eau passe juste au-dessus du sol : c'est la peinture de l'eau (cases de 25 cm, voir
+      // riverMask) qui dessine le bord, pas la grille d'un mètre (elle ferait des dents de scie le long des berges).
+      positions.push(x, water ? river.surface[i] : grids.heights[i] + 0.05, z);
+      const base = Color3.Lerp(aube, crepuscule, nightAt[i]);
+      // Une couleur par rive, sans variation selon la profondeur (sur la grille d'un mètre, elle dessinait des dents de
+      // scie) ; le bord vient de la peinture.
+      colors.push(base.r, base.g, base.b, 0.9);
+      uvs.push(x / 5, z / 5);
+      uv2.push(ix / (side - 1), iz / (side - 1));
+      index[i] = positions.length / 3 - 1;
+      return index[i];
+    };
+    // Cases couvertes : l'eau et deux mètres autour (l'eau peinte déborde des points classés « eau » ; la peinture, plus
+    // fine que la grille, dessine le vrai bord).
+    const near = new Uint8Array(side * side);
+    for (let i = 0; i < side * side; i++) {
+      if (!river.water[i]) continue;
+      const ix = i % side;
+      const iz = (i / side) | 0;
+      for (let dz = -2; dz <= 2; dz++)
+        for (let dx = -2; dx <= 2; dx++) {
+          const nx = ix + dx;
+          const nz = iz + dz;
+          if (nx >= 0 && nz >= 0 && nx < side && nz < side) near[nz * side + nx] = 1;
+        }
+    }
+    for (let iz = 0; iz < side - 1; iz++)
+      for (let ix = 0; ix < side - 1; ix++) {
+        const i = iz * side + ix;
+        if (!near[i] || !near[i + 1] || !near[i + side] || !near[i + side + 1]) continue;
+        const a = vertex(i);
+        const b = vertex(i + 1);
+        const c = vertex(i + side);
+        const d = vertex(i + side + 1);
+        indices.push(a, c, b, b, c, d);
+      }
+    if (!indices.length) return;
+    const data = new VertexData();
+    data.positions = positions;
+    data.indices = indices;
+    data.colors = colors;
+    data.uvs = uvs;
+    data.uvs2 = uv2;
+    // Normales vers le haut : éclairée comme un plan d'eau (les petites pentes du bord, sur la grille d'un mètre,
+    // dessinaient sinon des dents de scie de lumière).
+    data.normals = positions.map((_, k) => (k % 3 === 1 ? 1 : 0));
+    const mesh = new Mesh("river-water", this.scene);
+    data.applyToMesh(mesh);
+    mesh.hasVertexAlpha = true;
+    mesh.isPickable = false;
+    mesh.alphaIndex = 0;
+    mesh.receiveShadows = true;
+    const material = this.riverSurfaceMaterial();
+    material.opacityTexture = this.riverMask();
+    mesh.material = material;
+    this.riverMesh = mesh;
+  }
+
+  // Bord de l'eau : la couche d'eau peinte (une case de 25 cm par texel), en transparence de la surface.
+  private riverMaskTexture: RawTexture | null = null;
+  private riverMask(): RawTexture | null {
+    const paint = this.paint;
+    if (!paint) return null;
+    const layer = paint.layers.indexOf("flat-water");
+    const side = paint.side;
+    const data = new Uint8Array(side * side * 4);
+    const plane = paint.mix[layer >> 2];
+    const channel = layer & 3;
+    for (let c = 0; c < side * side; c++) {
+      data[c * 4] = data[c * 4 + 1] = data[c * 4 + 2] = 255;
+      data[c * 4 + 3] = plane[c * 4 + channel];
+    }
+    if (this.riverMaskTexture) this.riverMaskTexture.update(data);
+    else {
+      this.riverMaskTexture = RawTexture.CreateRGBATexture(data, side, side, this.scene, false, false, Texture.BILINEAR_SAMPLINGMODE);
+      this.riverMaskTexture.wrapU = this.riverMaskTexture.wrapV = Texture.CLAMP_ADDRESSMODE;
+      this.riverMaskTexture.coordinatesIndex = 1;
+    }
+    return this.riverMaskTexture;
+  }
+
+  private riverSurfaceMaterial(): StandardMaterial {
+    if (this.riverMaterial) return this.riverMaterial;
+    // Vaguelettes : une carte de normales dessinée (somme de sinus qui se raccordent), qui glisse avec le courant.
+    const size = 256;
+    const texture = new DynamicTexture("river-waves", size, this.scene, true);
+    const ctx = texture.getContext() as CanvasRenderingContext2D;
+    const image = ctx.createImageData(size, size);
+    const waves: [number, number, number][] = [
+      [3, 1, 1],
+      [-2, 5, 0.6],
+      [7, -4, 0.4],
+      [11, 9, 0.25],
+    ];
+    for (let y = 0; y < size; y++)
+      for (let x = 0; x < size; x++) {
+        let dx = 0;
+        let dy = 0;
+        for (const [fx, fy, amp] of waves) {
+          const phase = (2 * Math.PI * (fx * x + fy * y)) / size;
+          const k = amp * Math.cos(phase) * 0.35;
+          dx += k * fx;
+          dy += k * fy;
+        }
+        const len = Math.hypot(dx, dy, 1);
+        const o = (y * size + x) * 4;
+        image.data[o] = ((-dx / len) * 0.5 + 0.5) * 255;
+        image.data[o + 1] = ((-dy / len) * 0.5 + 0.5) * 255;
+        image.data[o + 2] = ((1 / len) * 0.5 + 0.5) * 255;
+        image.data[o + 3] = 255;
+      }
+    ctx.putImageData(image, 0, 0);
+    texture.update();
+    texture.level = 0.5;
+    const material = new StandardMaterial("river-water", this.scene);
+    material.diffuseColor = Color3.White();
+    material.specularColor = new Color3(0.55, 0.55, 0.55);
+    material.specularPower = 96;
+    material.bumpTexture = texture;
+    material.backFaceCulling = false;
+    // Dessinée devant le sol de la berge (décalage de profondeur) : c'est la peinture de l'eau qui borne la surface ; sans
+    // cela, la berge la coupait en dents de scie (grille d'un mètre).
+    material.zOffset = -6;
+    this.riverWaves = texture;
+    this.riverMaterial = material;
+    return material;
   }
 
   // Le trait suit la souris : touches espacées d'une part du rayon.
@@ -704,6 +945,7 @@ class MapStage {
   }
 
   private markRelief() {
+    this.riverStale = true;
     this.reliefChanged = true;
     this.reliefRevision++;
     this.scatterStale = true;
@@ -1487,7 +1729,7 @@ class MapStage {
       this.ambience.update(at, dt, this.night, {
         height: (x, z) => mapHeight(grids, x, z),
         bank: (x, z) => (banks ? bankAt(banks, map.size, x, z) : BANK.aube),
-        waterLevel: map.waterLevel ?? NO_WATER,
+        waterSurface: this.waterSurface,
         half: map.size / 2,
       });
     }
@@ -2171,6 +2413,14 @@ class MapStage {
       this.groundMaterial?.updateMix(this.paint.mix);
     }
     if (this.scatterStale && !this.stroke && !this.sculpting) this.rebuildScatter();
+    // Rivière : refaite quand la peinture ou le relief changent (pas pendant un geste) ; le courant fait glisser les
+    // vaguelettes.
+    if (this.riverStale && !this.stroke && !this.sculpting && this.banks) this.rebuildRiver();
+    if (this.riverWaves) {
+      const t = performance.now() / 1000;
+      this.riverWaves.uOffset = (t * 0.012) % 1;
+      this.riverWaves.vOffset = (t * 0.035) % 1;
+    }
     if (this.startsStale && !this.sculpting) this.drawStarts();
     this.updateBanks(Math.min(this.engine.getDeltaTime() / 1000, 0.1));
     if (this.player) {
@@ -2796,6 +3046,7 @@ export function MapEditor() {
             focusHeight={stats?.focus?.height ?? 0}
             waterLevel={edit.waterLevel}
             setWaterLevel={(level) => stage?.setWaterLevel(level)}
+            digRiver={() => stage?.digRiver() ?? 0}
           />
         )}
         {!playing && tool === "decor" && (
@@ -2923,6 +3174,7 @@ function ReliefPanel({
   focusHeight,
   waterLevel,
   setWaterLevel,
+  digRiver,
 }: {
   brush: SculptBrush;
   setBrush: (update: (brush: SculptBrush) => SculptBrush) => void;
@@ -2931,8 +3183,10 @@ function ReliefPanel({
   focusHeight: number;
   waterLevel: number;
   setWaterLevel: (level: number) => void;
+  digRiver: () => number;
 }) {
   const water = waterLevel > NO_WATER;
+  const [dug, setDug] = useState<number | null>(null);
   const change = (patch: Partial<SculptBrush>) => setBrush((b) => ({ ...b, ...patch }));
   return (
     <>
@@ -2972,7 +3226,17 @@ function ReliefPanel({
         Clic gauche maintenu : modeler (Maj + clic : creuser au lieu de monter, et l'inverse). Clic droit maintenu : regarder. [ et ] : pinceau plus petit ou plus
         grand. Les décors posés sur la zone suivent le sol. Un point de relief par mètre : pour des marches ou un mur, posez des décors.
       </p>
-      <h4>Eau</h4>
+      <h4>Rivière</h4>
+      <p className="lab-note">
+        L'eau peinte (outil Sol, couche d'eau) a une vraie surface, posée à la hauteur des berges. Creuser le lit abaisse le sol sous l'eau : 12 cm au bord
+        (chevilles), {MAX_DEPTH * 100} cm à partir de 3,5 m du bord (genoux). Sans effet sur ce qui est déjà assez creux ; à refaire après avoir peint de
+        l'eau. Annulable. Les décors posés au fond suivent le sol ; le pont et les décors praticables restent.
+      </p>
+      <div className="map-buttons">
+        <button onClick={() => setDug(digRiver())}>Creuser le lit de la rivière</button>
+        {dug !== null && <span className="lab-note">{dug ? `${dug} points abaissés` : "Rien à creuser"}</span>}
+      </div>
+      <h4>Plan d'eau</h4>
       <label className="appearance-row">
         <input type="checkbox" checked={water} onChange={(e) => setWaterLevel(e.target.checked ? Math.max(NO_WATER + 0.5, round(focusHeight - 0.5)) : NO_WATER)} />
         Plan d'eau (remplit tout ce qui est plus bas)
