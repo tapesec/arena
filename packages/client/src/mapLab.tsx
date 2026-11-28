@@ -963,6 +963,13 @@ class MapStage {
     const paint = this.paint;
     if (!grids || !map || !paint) return;
     const surface = waterSurface(map);
+    // Teintes encore utilisées : les matériaux teintés des autres sont libérés.
+    const tints = new Set(this.scatterRules.map((rule) => rule.tint).filter(Boolean));
+    for (const [key, material] of this.tinted) {
+      if (tints.has(key.slice(key.indexOf(":") + 1))) continue;
+      material.dispose(false, false);
+      this.tinted.delete(key);
+    }
     for (const rule of this.scatterRules) {
       // Lisière : la chance de pousser croît avec la distance aux sols nus.
       const fade = rule.fade ?? 0;
@@ -2495,13 +2502,21 @@ function ScatterPanel({ stage, rules, layers, count }: { stage: MapStage; rules:
       <p className="lab-note">{rules.length ? `${count} touffes, ${rules.length} règle${rules.length > 1 ? "s" : ""}.` : "Aucune végétation dispersée."}</p>
       <div className="map-buttons">
         {rules.map((_, i) => (
-          <button key={i} className={i === current ? "lab-tab-active" : ""} onClick={() => setIndex(i)}>
+          <button
+            key={i}
+            className={i === current ? "lab-tab-active" : ""}
+            onClick={() => {
+              // Réglage de la règle affichée encore en attente : appliqué avant de changer de règle.
+              if (pending.current) stage.setScatter(pending.current);
+              setIndex(i);
+            }}
+          >
             Règle {i + 1}
           </button>
         ))}
         <button
           onClick={() => {
-            stage.setScatter([...rules, { ...DEFAULT_SCATTER, seed: Math.floor(Math.random() * 1e9) }]);
+            stage.setScatter([...(pending.current ?? rules), { ...DEFAULT_SCATTER, seed: Math.floor(Math.random() * 1e9) }]);
             setIndex(rules.length);
           }}
         >
