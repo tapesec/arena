@@ -559,10 +559,16 @@ export class Game {
     if (!stage) return;
     await stage.load(ARENA_MAP, null);
     if (this.disposed) return;
-    // La rivière (sa surface) se calcule aux images suivantes : le voile attend qu'elle soit là.
-    for (let i = 0; i < 120 && !stage.riverReady; i++) await new Promise((resolve) => setTimeout(resolve, 50));
-    this.fog.setSurface((x, z) => stage.surfaceAt(x, z));
     this.gameAudio.groundAt = (x, z) => stage.groundKind(x, z);
+    // La rivière (sa surface) se calcule aux images suivantes : le voile passera au-dessus de l'eau quand elle sera là,
+    // sans retenir le chargement (onglet en arrière-plan : plus d'images).
+    void (async () => {
+      while (!stage.riverReady) {
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        if (this.disposed) return;
+      }
+      this.fog.setSurface((x, z) => stage.surfaceAt(x, z));
+    })();
 
   }
 

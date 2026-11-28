@@ -2058,7 +2058,8 @@ export class MapStage {
     placeAnchor(anchor, object);
     const meshes = anchor.getChildMeshes(false);
     for (const mesh of meshes) {
-      mesh.isPickable = true;
+      // En jeu, les décors ne se choisissent pas à la souris (pas de recherche inutile à chaque clic).
+      mesh.isPickable = !this.viewer;
       mesh.metadata = { objectId: object.id };
     }
     this.shadows.cast(meshes);
@@ -2132,7 +2133,7 @@ export class MapStage {
   // Lumières qui éclairent le personnage du mode jeu : posées chaque image sur les lampes les plus proches de lui ; elles
   // n'éclairent que lui (rien d'autre ne change de calcul, leur nombre est fixe : pas de recompilation).
   private characterLights: PointLight[] = [];
-  private litMeshes = 0;
+  private litMeshes: AbstractMesh[] | null = null;
   private updateCharacterLights(strength: number) {
     const player: LitCharacter | null = this.player ? { position: this.player.root.position, meshes: this.player.meshes } : this.litCharacter;
     if (!player) return;
@@ -2151,11 +2152,12 @@ export class MapStage {
         light.includedOnlyMeshes = [...meshes];
         this.characterLights.push(light);
       }
-      this.litMeshes = -1;
+      this.litMeshes = null;
     }
     // Personnage chargé (ou changé) : les lumières ne visent que lui ; ses matériaux en acceptent assez.
-    if (meshes.length !== this.litMeshes) {
-      this.litMeshes = meshes.length;
+    // Comparé par identité : un autre modèle (changement de classe) peut avoir autant de maillages.
+    if (meshes !== this.litMeshes) {
+      this.litMeshes = meshes;
       for (const light of this.characterLights) light.includedOnlyMeshes = [...meshes];
       for (const mesh of meshes) {
         const material = mesh.material as unknown as { maxSimultaneousLights?: number } | null;
@@ -2190,7 +2192,7 @@ export class MapStage {
   private disposeCharacterLights() {
     for (const light of this.characterLights) light.dispose();
     this.characterLights = [];
-    this.litMeshes = 0;
+    this.litMeshes = null;
   }
 
   // Rive du point regardé (ou du personnage) : la lumière glisse vers le jour ou la nuit ; lampes et lueurs suivent.
@@ -2221,6 +2223,8 @@ export class MapStage {
       if (at) this.lampsAt = { ...at };
       const lit = this.doc?.list().filter((o) => o.light) ?? [];
       if (at) lit.sort((a, b) => Math.hypot(lampPosition(a).x - at.x, lampPosition(a).z - at.z) - Math.hypot(lampPosition(b).x - at.x, lampPosition(b).z - at.z));
+      // Nouvelles lampes : leurs halos sont renvoyés au sol ci-dessous (avec leur intensité).
+      this.lampsDirty = true;
       this.lamps = lit.slice(0, 16).map((o) => {
         const p = lampPosition(o);
         return { x: p.x, z: p.z, radius: o.light!.radius, intensity: 0, color: Color3.FromHexString(o.light!.color) };
