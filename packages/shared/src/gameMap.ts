@@ -138,7 +138,7 @@ export interface GameMap {
 }
 
 // Volumes de l'ambiance sonore : multiplicateurs du volume prévu (1 : inchangé, 0 : muet, 2 : double).
-export const SOUND_MIX_KEYS = ["music", "bed", "river", "fountain", "brazier", "calls"] as const;
+export const SOUND_MIX_KEYS = ["music", "bed", "river", "fountain", "brazier", "calls", "wade"] as const;
 export type MapSoundMix = Partial<Record<(typeof SOUND_MIX_KEYS)[number], number>>;
 
 // Musiques des rives : identifiants des morceaux du jeu (public/music, voir scripts/build-sounds.mjs).

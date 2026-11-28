@@ -79,6 +79,8 @@ const CATALOG = catalogJson as DecorCatalog;
 const WALL_NORMAL_Y = 0.5;
 // Lampes qui éclairent le personnage du mode jeu (les plus proches de lui).
 const CHARACTER_LAMPS = 4;
+// Volume d'un pas dans l'eau (réglette « Pas dans l'eau » : multiplicateur).
+const WADE_VOLUME = 0.5;
 const EMITTER_LABELS: Record<MapEmitterKind, string> = { smoke: "fumée", embers: "braises", leaves: "feuilles mortes", spray: "bruine" };
 // Force des lampes sur le personnage (au plus fort, la nuit), contre la lune et le ciel.
 const LAMP_ON_CHARACTER = 2.4;
@@ -1867,6 +1869,9 @@ class MapStage {
     if (moving && this.wadeStep <= 0) {
       this.wadeStep = 0.32;
       ambience.emit("wade-splash", p.x, surface + 0.05, p.z, 7);
+      // Bruit du pas dans l'eau : une des 8 prises du catalogue (Fantasy Sound Library), au hasard, un peu variée.
+      const volume = WADE_VOLUME * Math.max(0, this.soundMix.wade ?? 1);
+      void audio.playTrack(`Footstep_Water_0${Math.floor(Math.random() * 8)}`, { volume, rate: 0.94 + Math.random() * 0.12 });
     }
   }
 
@@ -3845,6 +3850,7 @@ const SOUND_MIX_LABELS: Record<keyof MapSoundMix, string> = {
   fountain: "Fontaine",
   brazier: "Brasero",
   calls: "Cris (chouette, corbeau, cloche)",
+  wade: "Pas dans l'eau",
 };
 function SoundMixPanel({ stage, mix, playing }: { stage: MapStage; mix: MapSoundMix; playing: boolean }) {
   const set = (key: keyof MapSoundMix, percent: number) => {
