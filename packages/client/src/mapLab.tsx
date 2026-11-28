@@ -31,7 +31,7 @@ import { CLASSES, decodeGrids, encodeHeights, type MapStart, mapHeight, NO_WATER
 import catalogJson from "./mapCatalog.json";
 import { assetUrl } from "./assets";
 import { createLights, createSky, GROUND_TEXTURES } from "./game/environment";
-import { GROUND_PAINT_TEXTURES, GroundPaintMaterial } from "./game/groundPaintMaterial";
+import { GROUND_PAINT_TEXTURES, GroundPaintMaterial, type GroundLamp } from "./game/groundPaintMaterial";
 import { GroundPaintGrid, unionRect, type Brush, type PaintPatch, type PaintRect } from "./groundPaint";
 import { MAX_SCATTER, scatter } from "./scatter";
 import { HeightGrid, MAX_HEIGHT, unionHeightRect, type HeightPatch, type HeightRect, type SculptBrush } from "./terrainSculpt";
@@ -253,6 +253,12 @@ class MapStage {
   night = 0;
   bankLighting = true;
   private lightApplied = false;
+  // Lampes qui éclairent le sol (les plus proches du point regardé), recalculées si les décors changent ou si l'on bouge.
+  private lamps: GroundLamp[] = [];
+  private lampsAt: { x: number; z: number } | null = null;
+  private lampsStale = true;
+  private lampsDirty = true;
+  private lampStrength = -1;
   // Lueurs des lampes (un panneau tourné vers la caméra par décor allumé), et leurs matériaux par couleur.
   private glows = new Map<string, Mesh>();
   private glowMaterials = new Map<string, StandardMaterial>();
@@ -865,6 +871,8 @@ class MapStage {
 
   private applyStarts(starts: MapStart[]) {
     this.starts = starts;
+    // Les rives se comptent depuis la zone de l'Aube.
+    this.banksStale = true;
     this.startsEdited = true;
     this.drawStarts();
   }
@@ -1176,6 +1184,8 @@ class MapStage {
     if (this.showCollisions && object.collision !== "none") this.addBox(anchor, object, `collision-${object.collision}`);
     this.anchors.set(object.id, anchor);
     this.createGlow(object);
+    this.lampsStale = true;
+    this.lampsDirty = true;
     // Les décors ne bougent pas : matrices figées, moins de calculs à chaque image.
     freeze(anchor, true);
   }
@@ -1185,6 +1195,8 @@ class MapStage {
     this.anchors.delete(id);
     this.glows.get(id)?.dispose();
     this.glows.delete(id);
+    this.lampsStale = true;
+    this.lampsDirty = true;
   }
 
   // --- Lumière des rives et lampes ---
@@ -1245,12 +1257,24 @@ class MapStage {
       this.night += (target - this.night) * (1 - Math.exp(-1.8 * dt));
       applyBankLight(this.scene, this.skyLight, this.sun, this.night);
     }
-    // Lampes les plus proches du point regardé : leur halo au sol, plus fort de nuit.
-    const lit = this.doc?.list().filter((o) => o.light) ?? [];
+    // Lampes les plus proches du point regardé : leur halo au sol, plus fort de nuit. La liste n'est refaite que si les
+    // décors ont changé ou si le point regardé a bougé de plus de 2 m.
     const strength = 0.25 + 0.75 * this.night;
-    if (at) lit.sort((a, b) => Math.hypot(a.x - at.x, a.z - at.z) - Math.hypot(b.x - at.x, b.z - at.z));
-    this.groundMaterial.setLamps(lit.map((o) => ({ x: o.x, z: o.z, radius: o.light!.radius, intensity: 0.55 * strength, color: Color3.FromHexString(o.light!.color) })));
-    for (const material of this.glowMaterials.values()) material.alpha = strength;
+    const moved = at && (!this.lampsAt || Math.hypot(at.x - this.lampsAt.x, at.z - this.lampsAt.z) > 2);
+    if (this.lampsStale || moved) {
+      this.lampsStale = false;
+      if (at) this.lampsAt = { ...at };
+      const lit = this.doc?.list().filter((o) => o.light) ?? [];
+      if (at) lit.sort((a, b) => Math.hypot(a.x - at.x, a.z - at.z) - Math.hypot(b.x - at.x, b.z - at.z));
+      this.lamps = lit.slice(0, 16).map((o) => ({ x: o.x, z: o.z, radius: o.light!.radius, intensity: 0, color: Color3.FromHexString(o.light!.color) }));
+    }
+    if (Math.abs(strength - this.lampStrength) > 1e-3 || this.lampsDirty) {
+      this.lampStrength = strength;
+      this.lampsDirty = false;
+      for (const lamp of this.lamps) lamp.intensity = 0.55 * strength;
+      this.groundMaterial.setLamps(this.lamps);
+      for (const material of this.glowMaterials.values()) material.alpha = strength;
+    }
   }
 
   setBankLighting(enabled: boolean) {
@@ -2828,7 +2852,7 @@ function SelectionPanel({ stage, edit }: { stage: MapStage | null; edit: EditSta
           onChange={(e) => set({ light: e.target.checked ? (selection.find((o) => o.light)?.light ?? { color: "#8fd0ff", radius: 6 }) : undefined })}
         />
         Lumière
-        {single?.light && <input type="color" value={single.light.color} onChange={(e) => set({ light: { ...single.light!, color: e.target.value } })} />}
+        {single?.light && <ColorField value={single.light.color} onChange={(color) => set({ light: { ...single.light!, color } })} />}
       </label>
       {single?.light && (
         <div className="map-fields">
@@ -2972,6 +2996,16 @@ function StartsPanel({ stage, starts }: { stage: MapStage; starts: MapStart[] })
       })}
     </>
   );
+}
+
+// Couleur validée à la fermeture du sélecteur (pas un geste à chaque mouvement de la souris dans la palette).
+function ColorField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  const [color, setColor] = useState(value);
+  useEffect(() => setColor(value), [value]);
+  const commit = () => {
+    if (color !== value) onChange(color);
+  };
+  return <input type="color" value={color} onChange={(e) => setColor(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === "Enter" && commit()} />;
 }
 
 // Champ numérique validé à la sortie du champ ou avec Entrée (pas un geste par touche tapée).

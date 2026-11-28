@@ -8,6 +8,7 @@ import { Color3, Color4 } from "@babylonjs/core/Maths/math.color";
 import type { Scene } from "@babylonjs/core/scene";
 import { GROUND_PAINT_RESOLUTION } from "@arena/shared";
 import type { GroundPaintGrid } from "./groundPaint";
+import { GAME_LIGHTING } from "./game/gameLighting";
 
 export const BANK = { water: 0, aube: 1, crepuscule: 2 } as const;
 
@@ -52,11 +53,11 @@ interface BankLight {
   skyLuminance: number;
   starHeight: number;
 }
-// L'Aube : soleil du matin, un peu doré (sur la base de GAME_LIGHTING). Le Crépuscule : clair de lune froid.
+// L'Aube : l'éclairage du jeu tel quel (GAME_LIGHTING, horizon de environment.ts). Le Crépuscule : clair de lune froid.
 const AUBE: BankLight = {
-  sky: { intensity: 0.95, diffuse: new Color3(0.82, 0.88, 1), ground: new Color3(0.36, 0.42, 0.28) },
-  star: { intensity: 1.55, diffuse: new Color3(1, 0.9, 0.74) },
-  horizon: new Color3(0.78, 0.82, 0.86),
+  sky: { intensity: GAME_LIGHTING.sky.intensity, diffuse: GAME_LIGHTING.sky.diffuse, ground: GAME_LIGHTING.sky.groundColor },
+  star: { intensity: GAME_LIGHTING.sun.intensity, diffuse: GAME_LIGHTING.sun.diffuse },
+  horizon: new Color3(0.72, 0.82, 0.9),
   skyLuminance: 1,
   starHeight: 1,
 };
