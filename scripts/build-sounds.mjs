@@ -4,6 +4,7 @@
 // Usage : node scripts/build-sounds.mjs (outil requis : afconvert, fourni avec macOS)
 //         node scripts/build-sounds.mjs --tuned : seulement les sons des pistes de compétences réglées (public/sounds/tuned),
 //         sans réencoder le reste (l'encodeur ne donne pas deux fois exactement le même fichier).
+//         node scripts/build-sounds.mjs --music : seulement les musiques (public/music).
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -27,10 +28,13 @@ const TRIM_FADE = 0.2;
 // la durée d'origine pour une boucle faite pour s'enchaîner, ou la fin du son pour un morceau complet
 // (trim : le silence final est coupé, le morceau reprend aussitôt).
 const MUSIC = {
-  lastEncounter: { source: "music/The Last Encounter Long Loop.wav" },
+  // Menus.
   woodlandFantasy: { source: "music/Woodland Fantasy.mp3", trim: true },
-  // Camp du Crépuscule (ElevenLabs Music Marketplace, licence à vérifier avant toute publication commerciale).
+  // Rives de la carte (GameMap.music). Le Crépuscule : ElevenLabs Music Marketplace, licence à vérifier avant toute
+  // publication commerciale. L'Aube : MusicScreen.be (Hicham Chahidi), gratuit seulement pour étudiants, humanitaire et
+  // vidéos familiales, autre usage payant sur autorisation ; publié sur décision de l'utilisateur (2026-11-29).
   hiddenPalace: { source: "music/The_Desert_Queens_Hidden_Palace_-_Arabian_Royal_Mystery_Background.mp3", trim: true },
+  shine: { source: "music/Shine.mp3", trim: true },
 };
 // Seuil sous lequel la fin d'un morceau est considérée comme du silence.
 const SILENCE = 0.002;
@@ -67,14 +71,15 @@ for (const name of used) {
 }
 
 const TUNED_ONLY = process.argv.includes("--tuned");
-if (!TUNED_ONLY) rmSync(OUT, { recursive: true, force: true });
+const MUSIC_ONLY = process.argv.includes("--music");
+if (!TUNED_ONLY && !MUSIC_ONLY) rmSync(OUT, { recursive: true, force: true });
 mkdirSync(OUT, { recursive: true });
 
 let total = 0;
 let count = 0;
 // Nombre de variantes de chaque groupe, lu par le jeu (public/sounds/index.json).
 const index = {};
-for (const [id, group] of TUNED_ONLY ? [] : Object.entries(groups)) {
+for (const [id, group] of TUNED_ONLY || MUSIC_ONLY ? [] : Object.entries(groups)) {
   const files = group.files.flatMap(expand);
   if (!files.length) throw new Error(`${id} : aucun fichier pour ${group.files.join(", ")}`);
   files.forEach((file, i) => {
@@ -91,12 +96,14 @@ for (const [id, group] of TUNED_ONLY ? [] : Object.entries(groups)) {
   console.log(`${id.padEnd(20)} ${files.length} variante(s)`);
 }
 const TUNED_OUT = path.join(OUT, "tuned");
-rmSync(TUNED_OUT, { recursive: true, force: true });
-mkdirSync(TUNED_OUT, { recursive: true });
+if (!MUSIC_ONLY) {
+  rmSync(TUNED_OUT, { recursive: true, force: true });
+  mkdirSync(TUNED_OUT, { recursive: true });
+}
 // Sons dont la licence demande d'empêcher leur extraction : réunis dans un seul conteneur brouillé
 // (tuned/protected.bin), décodé en mémoire par AudioManager, au lieu de fichiers séparés.
 const protectedParts = [];
-for (const name of used) {
+for (const name of MUSIC_ONLY ? [] : used) {
   const sound = soundCatalog.find((s) => s.name === name);
   const input = path.join(SOURCE, sound.file);
   const target = sound.protected ? path.join(work, "protected.m4a") : path.join(TUNED_OUT, `${name}.m4a`);
@@ -133,7 +140,7 @@ if (protectedParts.length) {
 }
 
 rmSync(work, { recursive: true, force: true });
-if (!TUNED_ONLY) writeFileSync(path.join(OUT, "index.json"), JSON.stringify(index, null, 2) + "\n");
+if (!TUNED_ONLY && !MUSIC_ONLY) writeFileSync(path.join(OUT, "index.json"), JSON.stringify(index, null, 2) + "\n");
 if (TUNED_ONLY) {
   console.log(`${count} son(s) de compétence, ${(total / 1024).toFixed(0)} Ko`);
   process.exit(0);

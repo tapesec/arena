@@ -20,7 +20,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { productionModels, productionMusic } from "../packages/client/src/productionAssets";
+import { productionAmbience, productionModels, productionMusic } from "../packages/client/src/productionAssets";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const CLIENT = path.join(ROOT, "packages/client");
@@ -41,6 +41,7 @@ const CONTENT_TYPES: Record<string, string> = {
   ".fbx": "application/octet-stream",
   ".webp": "image/webp",
   ".m4a": "audio/mp4",
+  ".mp3": "audio/mpeg",
   ".json": "application/json",
   ".bin": "application/octet-stream",
 };
@@ -108,6 +109,8 @@ function collect(): { assets: Asset[]; unusedSounds: string[]; unusedModels: str
 
   for (const id of productionMusic()) assets.push(readPublic(`music/${id}.m4a`));
   assets.push(readPublic("music/index.json"));
+  // Sons d'ambiance de la carte (fond des rives, rivière, fontaine, braseros, cris).
+  for (const file of productionAmbience()) assets.push(readPublic(file));
 
   // Variantes des groupes de sons utilisés, et leur index réduit à ces groupes (le jeu télécharge tout ce qu'il liste).
   const variantCounts = JSON.parse(readFileSync(path.join(PUBLIC, "sounds/index.json"), "utf8")) as Record<string, number>;
