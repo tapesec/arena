@@ -41,7 +41,7 @@ import { CharacterAssets } from "./game/characterAssets";
 import { applyBankLight, BANK, bankAt, computeBanks } from "./bankLighting";
 import { Ambience, type AmbienceSource } from "./ambience";
 import { digRiverBed, MAX_DEPTH, riverField, type RiverField } from "./riverWater";
-import { bankProps, paintBanks, shoreDistance, waterCells } from "./riverBanks";
+import { BANK_ASSETS, bankProps, paintBanks, shoreDistance, waterCells } from "./riverBanks";
 import { AmbienceAudio, availableMusic, BankMusic, MUSIC_TRACKS } from "./ambienceAudio";
 import { audio } from "./audio/AudioManager";
 import type { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
@@ -660,11 +660,12 @@ class MapStage {
     const banks = this.freshBanks();
     if (!paint || !doc || !banks) return false;
     const start = paint.copyMix();
-    const rect = paintBanks(paint, banks, shoreDistance(waterCells(paint), paint.side, Math.ceil((width + 1.5) * 4)), width, Math.floor(Math.random() * 1e9));
+    const rect = paintBanks(paint, banks, shoreDistance(waterCells(paint), paint.side, Math.ceil((width + 1.8) * 4)), width, Math.floor(Math.random() * 1e9));
     if (!rect) return false;
     const patch: PaintPatch = { rect, before: paint.snapshot(rect, start), after: paint.snapshot(rect) };
     this.sync(doc.commitPaint({ kind: "paint", patch } satisfies GroundPatch, []));
     this.markPainted();
+    this.onEdit();
     return true;
   }
 
@@ -682,6 +683,8 @@ class MapStage {
     // Loin du pont et des décors praticables (selon leur taille), des décors qui bloquent, des zones de préparation.
     const clear = objects.flatMap((o) => {
       const item = CATALOG_ITEMS.get(o.asset);
+      // Décors de berge déjà posés : relancer l'habillage n'en empile pas d'autres dessus.
+      if (BANK_ASSETS.has(o.asset)) return [{ x: o.x, z: o.z, r: 1.2 }];
       if (!o.walkable && o.collision === "none") return [];
       const extent = item ? (Math.max(item.max[0] - item.min[0], item.max[2] - item.min[2]) * o.scale) / 2 : 1;
       return [{ x: o.x, z: o.z, r: extent + (o.walkable ? 1.5 : 0.8) }];
@@ -695,12 +698,15 @@ class MapStage {
       !this.starts.some((zone) => Math.hypot(zone.x - x, zone.z - z) < zone.radius + 1);
     const props = bankProps(banks, shoreDistance(waterCells(paint), paint.side, 16), paint.side, map.size, Math.floor(Math.random() * 1e9), allowed);
     if (!props.length) return 0;
+    // Surface de l'eau à jour (nénuphars), plan d'eau de la carte compris.
+    if (this.riverStale) this.river = this.computeRiver();
+    const level = map.waterLevel > NO_WATER ? map.waterLevel : -Infinity;
     const groups = new Map<number, string>();
     const changes: Change[] = props.map((prop) => {
       let group = groups.get(prop.bank);
       if (!group) groups.set(prop.bank, (group = doc.newGroup()));
       const ground = mapHeight(grids, prop.x, prop.z);
-      const surface = this.waterSurface(prop.x, prop.z);
+      const surface = Math.max(this.waterSurface(prop.x, prop.z), level);
       const object: MapObject = {
         id: doc.newId(),
         asset: prop.asset,
@@ -716,6 +722,7 @@ class MapStage {
       return { id: object.id, before: null, after: object };
     });
     this.sync(doc.commit(changes));
+    this.onEdit();
     return changes.length;
   }
 
@@ -742,6 +749,7 @@ class MapStage {
     });
     this.markRelief();
     this.sync(doc.commitPaint({ kind: "relief", patch } satisfies GroundPatch, doc.updates(moved)));
+    this.onEdit();
     return changed;
   }
 

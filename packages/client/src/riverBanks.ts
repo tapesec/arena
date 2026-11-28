@@ -70,13 +70,14 @@ export function paintBanks(grid: GroundPaintGrid, banks: Uint8Array, distance: F
   const earth = grid.layers.indexOf("flat-earth");
   if (sand < 0 || earth < 0) return null;
   const keep = KEEP.map((id) => grid.layers.indexOf(id)).filter((i) => i >= 0);
+  const water = grid.layers.indexOf("flat-water");
   const side = grid.side;
   const size = grid.size;
   let rect: PaintRect | null = null;
   const weights = new Array<number>(grid.layers.length);
   for (let c = 0; c < side * side; c++) {
     const d = distance[c];
-    if (!(d > 0) || d > width + 1.2) continue;
+    if (!(d > 0) || d > width + 1.5) continue;
     const ix = c % side;
     const iz = (c / side) | 0;
     const x = (ix + 0.5) / GROUND_PAINT_RESOLUTION - size / 2;
@@ -88,13 +89,24 @@ export function paintBanks(grid: GroundPaintGrid, banks: Uint8Array, distance: F
     const share = e <= 0 ? 1 : Math.max(0, 1 - e / 0.75);
     if (share <= 0) continue;
     const target = banks[c] === BANK.crepuscule ? earth : sand;
+    // Le bord flou de l'eau garde sa part ; la berge remplace le reste.
+    const wet = water >= 0 ? weights[water] : 0;
+    const rest = 255 - wet;
     let total = 0;
     for (let l = 0; l < weights.length; l++) {
-      weights[l] = weights[l] * (1 - share) + (l === target ? 255 * share : 0);
+      if (l === water) continue;
+      weights[l] = weights[l] * (1 - share) + (l === target ? rest * share : 0);
       total += weights[l];
     }
-    // Les parts restent à 255 en tout (arrondi).
-    for (let l = 0; l < weights.length; l++) grid.mix[l >> 2][c * 4 + (l & 3)] = Math.round((weights[l] * 255) / Math.max(1, total));
+    // Les parts font 255 en tout : le reste de l'arrondi va à la berge.
+    let others = wet;
+    for (let l = 0; l < weights.length; l++) {
+      if (l === water || l === target) continue;
+      const w = Math.round((weights[l] * rest) / Math.max(1, total));
+      grid.mix[l >> 2][c * 4 + (l & 3)] = w;
+      others += w;
+    }
+    grid.mix[target >> 2][c * 4 + (target & 3)] = Math.max(0, 255 - others);
     rect = rect
       ? { x0: Math.min(rect.x0, ix), z0: Math.min(rect.z0, iz), x1: Math.max(rect.x1, ix + 1), z1: Math.max(rect.z1, iz + 1) }
       : { x0: ix, z0: iz, x1: ix + 1, z1: iz + 1 };
@@ -130,6 +142,9 @@ interface PropKind {
   shade?: number;
 }
 
+// Toutes les pièces posées sur les berges (pour ne pas en empiler en relançant l'habillage).
+export const BANK_ASSETS = new Set<string>();
+
 const AUBE: PropKind[] = [
   { assets: ["hf-nature/Cattail_Pond_01", "hf-nature/Reeds_Marsh_01"], from: -0.6, to: 0.3, chance: 0.06, spacing: 1.6, scale: [0.8, 1.2] },
   { assets: ["hf-nature/LilyPad_Pond_01", "kk-hex/waterlily_A", "kk-hex/waterlily_B"], from: -2.5, to: -0.8, chance: 0.012, spacing: 2.5, scale: [0.9, 1.3], floats: true },
@@ -141,6 +156,8 @@ const CREPUSCULE: PropKind[] = [
   { assets: ["hf-dungeon/Bones_Pile_01", "hf-dungeon/Skull_Single_01"], from: 0.2, to: 1.4, chance: 0.002, spacing: 10, scale: [0.9, 1.2] },
   { assets: ["hf-dungeon/Mushroom_Glow_01"], from: 0.4, to: 1.8, chance: 0.003, spacing: 7, scale: [0.8, 1.2] },
 ];
+
+for (const kind of [...AUBE, ...CREPUSCULE]) for (const asset of kind.assets) BANK_ASSETS.add(asset);
 
 // Décors des deux berges, reproductibles pour une graine donnée. « allowed(x, z) » : faux sur un chemin, près du pont,
 // dans une zone de préparation…
