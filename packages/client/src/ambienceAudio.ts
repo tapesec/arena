@@ -152,9 +152,10 @@ export class AmbienceAudio {
 
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
 
-// Niveau moyen visé pour les sons d'ambiance (RMS, -20 dB), celui des musiques à peu près : les prises ElevenLabs
-// sortent vers -46 dB (fond, brasero, fontaine) à -34 dB (cris), et la musique les couvrait.
-const AMBIENCE_RMS = 0.1;
+// Niveau moyen visé pour les sons d'ambiance (RMS, -23 dB), un peu sous celui des musiques : les prises ElevenLabs
+// sortent vers -46 dB (fond, brasero, fontaine) à -34 dB (cris), et la musique les couvrait ; à -20 dB, un peu trop
+// fort à l'essai.
+const AMBIENCE_RMS = 0.07;
 // Gain de normalisation au plus (×40, 32 dB).
 const MAX_BOOST = 40;
 
