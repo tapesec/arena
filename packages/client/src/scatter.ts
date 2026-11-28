@@ -25,12 +25,14 @@ export function random(seed: number): () => number {
   };
 }
 
-// Touffes d'une règle sur une carte carrée de « size » m centrée sur l'origine ; « allowed » écarte les points où rien ne
-// pousse (couches du sol, eau…). Les tirages se font toujours dans le même ordre : changer le sol ne déplace pas les
-// touffes qui restent.
-export function scatter(rule: ScatterRule, size: number, allowed: (x: number, z: number) => boolean): ScatterItem[] {
+// Touffes d'une règle sur une carte carrée de « size » m centrée sur l'origine ; « allowed » donne la chance qu'une touffe
+// pousse en un point (faux ou 0 : rien, sous l'eau ou hors des couches ; vrai ou 1 : toujours ; entre les deux : la
+// lisière). Les tirages se font toujours dans le même ordre, et la chance a sa propre suite de tirages : changer le sol
+// ne déplace pas les touffes qui restent, et une règle sans lisière garde ses touffes.
+export function scatter(rule: ScatterRule, size: number, allowed: (x: number, z: number) => boolean | number): ScatterItem[] {
   if (!rule.assets.length || rule.density <= 0) return [];
   const next = random(rule.seed);
+  const luck = random(rule.seed ^ 0x5bd1e995);
   const count = Math.min(MAX_SCATTER, Math.round(rule.density * size * size));
   const half = size / 2;
   const items: ScatterItem[] = [];
@@ -40,7 +42,9 @@ export function scatter(rule: ScatterRule, size: number, allowed: (x: number, z:
     const asset = rule.assets[Math.floor(next() * rule.assets.length)];
     const ry = next() * Math.PI * 2;
     const scale = rule.minScale + next() * (rule.maxScale - rule.minScale);
-    if (allowed(x, z)) items.push({ asset, x, z, ry, scale });
+    const chance = Number(allowed(x, z));
+    const draw = luck();
+    if (chance >= 1 || draw < chance) items.push({ asset, x, z, ry, scale });
   }
   return items;
 }

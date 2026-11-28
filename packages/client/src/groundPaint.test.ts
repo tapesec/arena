@@ -70,6 +70,17 @@ describe("Peinture du sol", () => {
     await assert.rejects(decodePaintWeights(data, planes.length + 1));
   });
 
+  it("distance aux sols nus : 0 dessus, en mètres autour", () => {
+    const grid = new GroundPaintGrid(10, LAYERS);
+    // Une bande de pavés (couche 4) de x = -1 à 1 : rien n'y pousse pour une végétation de la couche 0.
+    grid.dab(0, 0, { layer: 4, radius: 1, hardness: 1, strength: 1 });
+    const dist = grid.bareDistance([0]);
+    assert.equal(dist[grid.cellAt(0.1, 0.1)], 0);
+    const at3 = dist[grid.cellAt(3.1, 0.1)];
+    assert.ok(Math.abs(at3 - 2) < 0.3, `${at3}`);
+    assert.ok(dist[grid.cellAt(4.5, 4.5)] > dist[grid.cellAt(2, 0)]);
+  });
+
   it("une force basse répétée finit par effacer les autres couches", () => {
     const grid = new GroundPaintGrid(10, LAYERS);
     for (let i = 0; i < 200; i++) grid.dab(0, 0, { layer: 2, radius: 1, hardness: 1, strength: 0.1 });

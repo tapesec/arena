@@ -72,6 +72,9 @@ export interface ScatterRule {
   maxScale: number;
   // Couches de la peinture du sol où pousser (indices) : la case doit être à plus de moitié de ces couches.
   layers: number[];
+  // Lisière (m) : près d'un sol où rien ne pousse (pavés, chemin…), la végétation se raréfie, de rien au bord à toute sa
+  // densité à cette distance. Absente ou 0 : densité égale partout.
+  fade?: number;
 }
 
 export interface GameMap {

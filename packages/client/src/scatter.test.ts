@@ -27,6 +27,16 @@ describe("Végétation dispersée", () => {
     assert.deepEqual(east, all.filter((i) => i.x > 0));
   });
 
+  it("lisière : une chance partielle garde une part des touffes, sans déplacer les autres", () => {
+    const all = scatter(RULE, 40, () => true);
+    const half = scatter(RULE, 40, () => 0.5);
+    assert.ok(half.length > all.length * 0.4 && half.length < all.length * 0.6, `${half.length} sur ${all.length}`);
+    // Les touffes gardées sont celles du tirage complet (mêmes places, mêmes tailles).
+    const keys = new Set(all.map((i) => `${i.x},${i.z},${i.scale}`));
+    assert.ok(half.every((i) => keys.has(`${i.x},${i.z},${i.scale}`)));
+    assert.deepEqual(scatter(RULE, 40, () => 1), all);
+  });
+
   it("aucune touffe sans pièce ni densité, et un plafond", () => {
     assert.deepEqual(scatter({ ...RULE, assets: [] }, 40, () => true), []);
     assert.deepEqual(scatter({ ...RULE, density: 0 }, 40, () => true), []);

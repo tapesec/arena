@@ -94,6 +94,47 @@ export class GroundPaintGrid {
     return sum;
   }
 
+  // Distance (m) de chaque case à la plus proche case « nue », où ces couches font la moitié ou moins (rien n'y pousse) :
+  // 0 sur une case nue. Deux passes (distance de chanfrein, voisins droits et diagonaux) : rapide sur toute la carte.
+  bareDistance(layers: number[]): Float32Array {
+    const side = this.side;
+    const far = side * 2;
+    const dist = new Float32Array(side * side);
+    for (let cell = 0; cell < dist.length; cell++) {
+      let sum = 0;
+      for (const layer of layers) sum += this.mix[layer >> 2]?.[cell * 4 + (layer & 3)] ?? 0;
+      dist[cell] = sum > 127 ? far : 0;
+    }
+    const D = Math.SQRT2;
+    const relax = (cell: number, other: number, step: number) => {
+      if (dist[other] + step < dist[cell]) dist[cell] = dist[other] + step;
+    };
+    for (let z = 0; z < side; z++) {
+      for (let x = 0; x < side; x++) {
+        const c = z * side + x;
+        if (x > 0) relax(c, c - 1, 1);
+        if (z > 0) {
+          relax(c, c - side, 1);
+          if (x > 0) relax(c, c - side - 1, D);
+          if (x < side - 1) relax(c, c - side + 1, D);
+        }
+      }
+    }
+    for (let z = side - 1; z >= 0; z--) {
+      for (let x = side - 1; x >= 0; x--) {
+        const c = z * side + x;
+        if (x < side - 1) relax(c, c + 1, 1);
+        if (z < side - 1) {
+          relax(c, c + side, 1);
+          if (x < side - 1) relax(c, c + side + 1, D);
+          if (x > 0) relax(c, c + side - 1, D);
+        }
+      }
+    }
+    for (let cell = 0; cell < dist.length; cell++) dist[cell] /= GROUND_PAINT_RESOLUTION;
+    return dist;
+  }
+
   // Case sous le point (x, z) de la carte, ou -1 hors de la carte.
   cellAt(x: number, z: number): number {
     const half = this.size / 2;

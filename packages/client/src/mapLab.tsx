@@ -819,7 +819,13 @@ class MapStage {
     if (!grids || !map || !paint) return;
     const surface = waterSurface(map);
     for (const rule of this.scatterRules) {
-      const allowed = (x: number, z: number) => paint.weightSum(x, z, rule.layers) > 127 && mapHeight(grids, x, z) > surface + 0.05;
+      // Lisière : la chance de pousser croît avec la distance aux sols nus.
+      const fade = rule.fade ?? 0;
+      const bare = fade > 0 ? paint.bareDistance(rule.layers) : null;
+      const allowed = (x: number, z: number) => {
+        if (paint.weightSum(x, z, rule.layers) <= 127 || mapHeight(grids, x, z) <= surface + 0.05) return 0;
+        return bare ? Math.min(1, bare[paint.cellAt(x, z)] / fade) : 1;
+      };
       // Matrice de placement de chaque touffe, rangées par pièce (16 nombres par touffe).
       const byAsset = new Map<string, number[]>();
       const placement = new Matrix();
@@ -2291,6 +2297,11 @@ function ScatterPanel({ stage, rules, layers, count }: { stage: MapStage; rules:
             <NumberField label="Taille min" value={draft.minScale} step={0.1} min={0.05} onChange={(minScale) => change({ minScale: round(minScale), maxScale: Math.max(draft.maxScale, round(minScale)) })} />
             <NumberField label="Taille max" value={draft.maxScale} step={0.1} min={0.05} onChange={(maxScale) => change({ maxScale: round(maxScale), minScale: Math.min(draft.minScale, round(maxScale)) })} />
           </div>
+          <label className="appearance-row" title="Près d'un sol où rien ne pousse (pavés, chemin, terre…), la végétation se raréfie : rien au bord, toute la densité à cette distance">
+            Lisière
+            <input type="range" min={0} max={15} step={0.5} value={draft.fade ?? 0} onChange={(e) => change({ fade: Number(e.target.value) || undefined })} />
+            <span>{draft.fade ? `${draft.fade.toLocaleString("fr-FR")} m` : "aucune"}</span>
+          </label>
           <p className="lab-note">Pièces :</p>
           <div className="map-paint-layers">
             {SCATTER_ASSETS.map((item) => (
