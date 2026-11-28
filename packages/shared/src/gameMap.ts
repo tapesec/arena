@@ -32,6 +32,9 @@ export interface MapObject {
   // Lumière (lanterne, brasero) : couleur « #rrggbb » et rayon du halo au sol (m) ; plus visible de nuit (rive du
   // Crépuscule). Position de la lueur par rapport au décor (voir MapLight).
   light?: MapLight;
+  // Émetteur de particules posé sur le décor (fumée d'une cheminée, braises d'un brasero…), visible près du point
+  // regardé. Position comme celle de la lumière.
+  emitter?: MapEmitter;
   // Objets liés : ils se sélectionnent et se déplacent ensemble (une maison faite de pièces).
   group?: string;
 }
@@ -45,6 +48,18 @@ export interface MapLight {
   radius: number;
   // Position de la lumière par rapport au pied du décor, dans ses axes (elle tourne avec lui), en mètres : x de côté,
   // height en hauteur (absente : près du sommet du décor), z vers l'avant.
+  x?: number;
+  height?: number;
+  z?: number;
+}
+
+// Sortes d'émetteurs : fumée qui monte, braises qui s'envolent, feuilles mortes qui tombent, bruine d'une fontaine.
+export const MAP_EMITTER_KINDS = ["smoke", "embers", "leaves", "spray"] as const;
+export type MapEmitterKind = (typeof MAP_EMITTER_KINDS)[number];
+
+export interface MapEmitter {
+  kind: MapEmitterKind;
+  // Position par rapport au pied du décor, dans ses axes, en mètres (comme MapLight ; height absente : son sommet).
   x?: number;
   height?: number;
   z?: number;

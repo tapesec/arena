@@ -27,7 +27,7 @@ import { UtilityLayerRenderer } from "@babylonjs/core/Rendering/utilityLayerRend
 import { Scene } from "@babylonjs/core/scene";
 import { GLTFLoaderAnimationStartMode } from "@babylonjs/loaders/glTF/glTFFileLoader";
 import { registerBuiltInLoaders } from "@babylonjs/loaders/dynamic";
-import { CLASSES, decodeGrids, encodeHeights, type MapStart, mapHeight, NO_WATER, type ScatterRule, type GameMap, type MapCollision, type MapGrids, type MapObject } from "@arena/shared";
+import { CLASSES, MAP_EMITTER_KINDS, type MapEmitterKind, decodeGrids, encodeHeights, type MapStart, mapHeight, NO_WATER, type ScatterRule, type GameMap, type MapCollision, type MapGrids, type MapObject } from "@arena/shared";
 import catalogJson from "./mapCatalog.json";
 import { assetUrl } from "./assets";
 import { createLights, createSky, GROUND_TEXTURES } from "./game/environment";
@@ -74,18 +74,29 @@ const CATALOG = catalogJson as DecorCatalog;
 const WALL_NORMAL_Y = 0.5;
 // Lampes qui éclairent le personnage du mode jeu (les plus proches de lui).
 const CHARACTER_LAMPS = 4;
+const EMITTER_LABELS: Record<MapEmitterKind, string> = { smoke: "fumée", embers: "braises", leaves: "feuilles mortes", spray: "bruine" };
 // Force des lampes sur le personnage (au plus fort, la nuit), contre la lune et le ciel.
 const LAMP_ON_CHARACTER = 2.4;
 // Deux clics plus rapprochés (ms) : un double-clic.
 const DOUBLE_CLICK_MS = 400;
 
+// Partie d'un décor placée par rapport à lui (lumière, émetteur de particules).
+type HandlePart = "light" | "emitter";
+
 // Position de la lumière d'un décor allumé : décalage (x, hauteur, z) dans les axes du décor (il tourne avec lui).
 function lampPosition(object: MapObject): { x: number; y: number; z: number } {
-  const light = object.light!;
+  return partPosition(object, "light");
+}
+
+// Position de la lumière ou de l'émetteur d'un décor. Hauteur absente : près du sommet pour une lumière, au sommet pour
+// un émetteur (aux trois quarts pour des feuilles qui tombent du feuillage).
+function partPosition(object: MapObject, part: HandlePart): { x: number; y: number; z: number } {
+  const spot = part === "light" ? object.light! : object.emitter!;
   const item = CATALOG_ITEMS.get(object.asset);
-  const height = light.height ?? (item ? item.max[1] * object.scale * 0.88 : 1.5);
-  const dx = light.x ?? 0;
-  const dz = light.z ?? 0;
+  const top = item ? item.max[1] * object.scale : 1.5;
+  const height = spot.height ?? (part === "light" ? top * 0.88 : object.emitter!.kind === "leaves" ? top * 0.75 : top);
+  const dx = spot.x ?? 0;
+  const dz = spot.z ?? 0;
   const c = Math.cos(object.ry);
   const s = Math.sin(object.ry);
   // Rotation de Babylon autour de y : x local vers (cos, -sin), z local vers (sin, cos).
@@ -182,8 +193,8 @@ export interface EditState {
   starts: MapStart[];
   // Mode Chemin : points du tracé en cours.
   pathPoints: number;
-  // Lumière du décor choisi déplacée aux poignées (double-clic sur un décor allumé).
-  movingLight: boolean;
+  // Lumière ou émetteur du décor choisi déplacé aux poignées (double-clic sur un décor allumé), ou null.
+  moving: HandlePart | null;
 }
 
 export type GizmoMode = "position" | "rotation" | "scale";
@@ -291,6 +302,8 @@ class MapStage {
   // Particules d'ambiance des rives (pollen, papillons, lucioles, brume…), autour du point regardé.
   private ambience: Ambience | null = null;
   ambienceEnabled = true;
+  // Émetteurs des décors à renvoyer à l'ambiance (décors changés).
+  private emittersStale = true;
   // Centre de la zone ombrée (vecteur réutilisé à chaque image).
   private shadowFocus = new Vector3();
 
@@ -357,7 +370,7 @@ class MapStage {
     // Lumière déplacée : sa lueur suit la poignée pendant le geste.
     position.onDragObservable.add(() => {
       const handle = this.lightHandle;
-      if (handle) this.glows.get(handle.id)?.position.copyFrom(handle.node.position);
+      if (handle?.part === "light") this.glows.get(handle.id)?.position.copyFrom(handle.node.position);
     });
     this.setGizmoMode("position");
     this.gizmos.attachToNode(null);
@@ -1222,6 +1235,7 @@ class MapStage {
     this.lampsStale = true;
     this.lampsDirty = true;
     this.litCache = null;
+    this.emittersStale = true;
     // Les décors ne bougent pas : matrices figées, moins de calculs à chaque image.
     freeze(anchor, true);
   }
@@ -1234,6 +1248,7 @@ class MapStage {
     this.lampsStale = true;
     this.lampsDirty = true;
     this.litCache = null;
+    this.emittersStale = true;
   }
 
   // --- Lumière des rives et lampes ---
@@ -1374,6 +1389,10 @@ class MapStage {
     this.updateCharacterLights(strength);
     if (this.ambienceEnabled && this.grids) {
       this.ambience ??= new Ambience(this.scene);
+      if (this.emittersStale) {
+        this.emittersStale = false;
+        this.ambience.setSources((this.doc?.list() ?? []).filter((o) => o.emitter).map((o) => ({ kind: o.emitter!.kind, ...partPosition(o, "emitter") })));
+      }
       const { grids, map, banks } = this;
       this.ambience.update(at, dt, this.night, {
         height: (x, z) => mapHeight(grids, x, z),
@@ -1408,7 +1427,7 @@ class MapStage {
   private sync(changes: Change[]) {
     const touched = new Set(changes.map((c) => c.id));
     const reselect = [...this.selection].filter((id) => !touched.has(id) || this.doc?.get(id));
-    const movingLight = this.lightHandle?.id;
+    const moving = this.lightHandle;
     this.releaseSelection();
     for (const id of touched) {
       this.removeAnchor(id);
@@ -1417,7 +1436,7 @@ class MapStage {
     }
     this.selectIds(reselect);
     // Lumière en cours de déplacement (geste, annuler, rétablir) : la poignée revient sur elle.
-    if (movingLight && this.selection.has(movingLight)) this.moveLight(true);
+    if (moving && this.selection.has(moving.id)) this.moveLight(true, moving.part);
   }
 
   // Boîtes en fil de fer (collisions, sélection) : une pièce source cachée par sorte, copiée en instances (un appel de
@@ -1477,17 +1496,18 @@ class MapStage {
 
   // Poignée posée sur la lumière du décor « id », tournée comme lui : les flèches suivent ses axes (x de côté, y en haut,
   // z vers l'avant), ceux des champs « Lumière x / Hauteur / Lumière z ».
-  private lightHandle: { id: string; node: TransformNode; start: Vector3 } | null = null;
+  private lightHandle: { id: string; part: HandlePart; node: TransformNode; start: Vector3 } | null = null;
 
-  moveLight(on: boolean) {
+  // Poignées sur la lumière (ou l'émetteur, « part ») du décor choisi ; on = false : retour au décor.
+  moveLight(on: boolean, part: HandlePart = "light") {
     this.stopMovingLight();
     const object = on && this.selection.size === 1 ? this.doc?.get([...this.selection][0]) : null;
-    if (object?.light) {
+    if (object?.[part]) {
       const node = new TransformNode("map-light-handle", this.scene);
-      const at = lampPosition(object);
+      const at = partPosition(object, part);
       node.position.set(at.x, at.y, at.z);
       node.rotationQuaternion = Quaternion.RotationAxis(Vector3.Up(), object.ry);
-      this.lightHandle = { id: object.id, node, start: node.position.clone() };
+      this.lightHandle = { id: object.id, part, node, start: node.position.clone() };
       // Seules les flèches de déplacement, sur la poignée (le pivot de la sélection ne bouge pas).
       const gizmos = this.gizmos.gizmos;
       gizmos.rotationGizmo!.attachedNode = null;
@@ -1508,11 +1528,12 @@ class MapStage {
   }
 
   // Fin d'un geste sur la poignée de la lumière : son décalage dans les axes du décor.
-  private endLightDrag(handle: { id: string; node: TransformNode; start: Vector3 }) {
+  private endLightDrag(handle: { id: string; part: HandlePart; node: TransformNode; start: Vector3 }) {
     const doc = this.doc;
     const object = doc?.get(handle.id);
+    const spot = object?.[handle.part];
     // Un clic sur une flèche sans la bouger n'est pas un geste (la hauteur par défaut, qui suit la taille, reste).
-    if (!doc || !object?.light || Vector3.Distance(handle.node.position, handle.start) < 1e-4) return;
+    if (!doc || !object || !spot || Vector3.Distance(handle.node.position, handle.start) < 1e-4) return;
     const dx = handle.node.position.x - object.x;
     const dz = handle.node.position.z - object.z;
     const c = Math.cos(object.ry);
@@ -1521,8 +1542,8 @@ class MapStage {
     const x = round(dx * c - dz * s);
     const z = round(dx * s + dz * c);
     const height = round(handle.node.position.y - object.y);
-    const light = { ...object.light, x: x || undefined, height, z: z || undefined };
-    this.sync(doc.commit(doc.updates([{ ...object, light }])));
+    const moved = { ...spot, x: x || undefined, height, z: z || undefined };
+    this.sync(doc.commit(doc.updates([{ ...object, [handle.part]: moved }])));
   }
 
   private releaseSelection() {
@@ -1741,10 +1762,11 @@ class MapStage {
     // Double-clic sur un décor allumé : sa lumière se déplace aux poignées (deux clics simples, sans Maj).
     const last = this.lastClick;
     this.lastClick = event.shiftKey ? null : { id, time: performance.now() };
-    if (!event.shiftKey && last?.id === id && performance.now() - last.time < DOUBLE_CLICK_MS && this.doc.get(id)?.light) {
+    const target = this.doc.get(id);
+    if (!event.shiftKey && last?.id === id && performance.now() - last.time < DOUBLE_CLICK_MS && (target?.light || target?.emitter)) {
       this.lastClick = null;
       this.selectIds([id]);
-      this.moveLight(true);
+      this.moveLight(true, target.light ? "light" : "emitter");
       return;
     }
     const ids = this.doc.pickSelection(id, event.altKey);
@@ -1962,7 +1984,7 @@ class MapStage {
       scatter: this.scatterRules,
       starts: this.starts,
       pathPoints: this.pathPoints.length,
-      movingLight: !!this.lightHandle,
+      moving: this.lightHandle?.part ?? null,
     };
   }
 
@@ -2263,7 +2285,7 @@ function releaseFocus(target: HTMLElement) {
 
 const GRID_STEPS = [0, 0.25, 0.5, 1, 2];
 const ANGLE_STEPS = [0, 5, 15, 45, 90];
-const EMPTY_EDIT: EditState = { selection: [], dirty: false, canUndo: false, canRedo: false, placing: null, clipboard: 0, waterLevel: NO_WATER, scatter: [], starts: [], pathPoints: 0, movingLight: false };
+const EMPTY_EDIT: EditState = { selection: [], dirty: false, canUndo: false, canRedo: false, placing: null, clipboard: 0, waterLevel: NO_WATER, scatter: [], starts: [], pathPoints: 0, moving: null };
 
 export function MapEditor() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -2481,7 +2503,7 @@ export function MapEditor() {
         stage.deleteSelection();
       } else if (event.key === "Escape") {
         if (stage.editState().placing) stage.stopPlacing();
-        else if (stage.editState().movingLight) stage.moveLight(false);
+        else if (stage.editState().moving) stage.moveLight(false);
         else stage.select([]);
       } else if (stage.tool !== "decor" && (event.key === "[" || event.key === "]")) {
         // Taille du pinceau : [ plus petit, ] plus grand.
@@ -3002,6 +3024,7 @@ function SelectionPanel({ stage, edit }: { stage: MapStage | null; edit: EditSta
   const shades = new Set(selection.map((o) => o.shade ?? 1));
   const item = single ? CATALOG_ITEMS.get(single.asset) : null;
   const set = (change: Partial<MapObject>) => stage.editSelected((o) => ({ ...o, ...change }));
+  const emitterKinds = new Set(selection.map((o) => o.emitter?.kind ?? "none"));
   return (
     <>
       <h4>Sélection</h4>
@@ -3065,8 +3088,34 @@ function SelectionPanel({ stage, edit }: { stage: MapStage | null; edit: EditSta
       {single?.light && (
         <div className="map-fields">
           <NumberField label="Halo (m)" value={single.light.radius} step={0.5} min={1} onChange={(radius) => set({ light: { ...single.light!, radius } })} />
-          <button type="button" className={edit.movingLight ? "active" : undefined} title="Les flèches déplacent la lumière dans les axes du décor (aussi : double-clic sur le décor ; Échap pour finir)" onClick={() => stage.moveLight(!edit.movingLight)}>
-            {edit.movingLight ? "Finir" : "Déplacer la lumière"}
+          <button type="button" className={edit.moving === "light" ? "active" : undefined} title="Les flèches déplacent la lumière dans les axes du décor (aussi : double-clic sur le décor ; Échap pour finir)" onClick={() => stage.moveLight(edit.moving !== "light", "light")}>
+            {edit.moving === "light" ? "Finir" : "Déplacer la lumière"}
+          </button>
+        </div>
+      )}
+      <label className="appearance-row" title="Particules qui sortent du décor, visibles près du point regardé (cheminée, brasero, arbre, fontaine)">
+        Émetteur
+        <select
+          value={emitterKinds.size === 1 ? [...emitterKinds][0] : ""}
+          onChange={(e) => {
+            const kind = e.target.value as MapEmitterKind | "none";
+            // Chaque décor garde la position de son émetteur.
+            stage.editSelected((o) => ({ ...o, emitter: kind === "none" ? undefined : { ...o.emitter, kind } }));
+          }}
+        >
+          {emitterKinds.size > 1 && <option value="">(plusieurs)</option>}
+          <option value="none">aucun</option>
+          {MAP_EMITTER_KINDS.map((kind) => (
+            <option key={kind} value={kind}>
+              {EMITTER_LABELS[kind]}
+            </option>
+          ))}
+        </select>
+      </label>
+      {single?.emitter && (
+        <div className="map-fields">
+          <button type="button" className={edit.moving === "emitter" ? "active" : undefined} title="Les flèches déplacent l'émetteur dans les axes du décor (Échap pour finir)" onClick={() => stage.moveLight(edit.moving !== "emitter", "emitter")}>
+            {edit.moving === "emitter" ? "Finir" : "Déplacer l'émetteur"}
           </button>
         </div>
       )}

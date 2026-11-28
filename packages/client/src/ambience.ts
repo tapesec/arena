@@ -12,6 +12,7 @@ import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { SolidParticle } from "@babylonjs/core/Particles/solidParticle";
 import { SolidParticleSystem } from "@babylonjs/core/Particles/solidParticleSystem";
 import type { Scene } from "@babylonjs/core/scene";
+import type { MapEmitterKind } from "@arena/shared";
 import { BANK } from "./bankLighting";
 
 export interface AmbienceWorld {
@@ -33,7 +34,20 @@ type Shape = (ctx: CanvasRenderingContext2D, size: number) => void;
 interface Kind {
   name: string;
   count: number;
+  // Rive où naissent les particules (sortes des rives), ou -1 pour celles des émetteurs posés sur les décors.
   bank: number;
+  // Émetteurs de cette sorte (voir MapEmitter) : les particules naissent sur l'un d'eux, proche du point regardé.
+  source?: MapEmitterKind;
+  // Émetteurs : écart au point de départ (m), vitesse verticale (m/s, négative : chute), vitesse de côté au hasard
+  // (m/s), pesanteur (m/s²), grossissement sur la vie (1 : double), balancement de côté (m/s ; feuilles).
+  spread?: number;
+  rise?: number;
+  scatter?: number;
+  gravity?: number;
+  grow?: number;
+  sway?: number;
+  // Vent (m/s, vers +x et un peu +z) : la fumée penche.
+  wind?: number;
   shape: Shape;
   additive: boolean;
   // Couché sur le sol (brume) plutôt que tourné vers la caméra.
@@ -64,6 +78,11 @@ interface Kind {
 interface Mote {
   x: number;
   z: number;
+  // Émetteurs : hauteur et vitesse.
+  y: number;
+  vx: number;
+  vy: number;
+  vz: number;
   above: number;
   heading: number;
   age: number;
@@ -157,7 +176,94 @@ const KINDS: Kind[] = [
     fade: 0.35,
     spin: 0.05,
   },
+  {
+    name: "smoke",
+    count: 90,
+    bank: -1,
+    source: "smoke",
+    shape: puff,
+    additive: false,
+    colors: [new Color3(0.4, 0.4, 0.43), new Color3(0.52, 0.52, 0.55)],
+    alpha: 0.2,
+    size: [0.4, 0.7],
+    life: [4, 6],
+    above: [0, 0],
+    speed: 0,
+    fade: 0.3,
+    spread: 0.15,
+    rise: 0.8,
+    scatter: 0.1,
+    grow: 3,
+    wind: 0.35,
+    spin: 0.4,
+  },
+  {
+    name: "embers",
+    count: 70,
+    bank: -1,
+    source: "embers",
+    shape: dot,
+    additive: true,
+    colors: [new Color3(1, 0.55, 0.15), new Color3(1, 0.8, 0.3)],
+    alpha: 1,
+    size: [0.05, 0.09],
+    life: [1, 2.2],
+    above: [0, 0],
+    speed: 0,
+    fade: 0.2,
+    spread: 0.25,
+    rise: 1.4,
+    scatter: 0.35,
+    blink: 2.5,
+  },
+  {
+    name: "leaves",
+    count: 40,
+    bank: -1,
+    source: "leaves",
+    shape: leaf,
+    additive: false,
+    colors: [new Color3(0.62, 0.38, 0.16), new Color3(0.8, 0.5, 0.18), new Color3(0.55, 0.45, 0.22)],
+    alpha: 1,
+    size: [0.14, 0.2],
+    life: [5, 8],
+    above: [0, 0],
+    speed: 0,
+    fade: 0.12,
+    spread: 1.6,
+    rise: -0.55,
+    scatter: 0.1,
+    sway: 0.6,
+    spin: 2,
+  },
+  {
+    name: "spray",
+    count: 80,
+    bank: -1,
+    source: "spray",
+    shape: dot,
+    additive: true,
+    colors: [new Color3(0.8, 0.9, 1)],
+    alpha: 0.5,
+    size: [0.05, 0.1],
+    life: [0.8, 1.3],
+    above: [0, 0],
+    speed: 0,
+    fade: 0.2,
+    spread: 0.2,
+    rise: 2.2,
+    scatter: 0.6,
+    gravity: 4,
+  },
 ];
+
+// Un émetteur posé sur un décor : sa sorte et sa position dans le monde.
+export interface AmbienceSource {
+  kind: MapEmitterKind;
+  x: number;
+  y: number;
+  z: number;
+}
 
 interface Layer {
   kind: Kind;
@@ -170,6 +276,16 @@ export class Ambience {
   private layers: Layer[] = [];
   private time = 0;
   private enabled = true;
+  private sources: AmbienceSource[] = [];
+  // Émetteurs de chaque sorte proches du point regardé (refaits quand il bouge de plus de 2 m ou quand la liste change).
+  private near = new Map<MapEmitterKind, AmbienceSource[]>();
+  private nearAt: { x: number; z: number } | null = null;
+
+  // Émetteurs posés sur les décors (toute la carte).
+  setSources(sources: AmbienceSource[]) {
+    this.sources = sources;
+    this.nearAt = null;
+  }
 
   constructor(private readonly scene: Scene) {
     for (const kind of KINDS) this.layers.push(this.createLayer(kind));
@@ -209,7 +325,7 @@ export class Ambience {
     // Sans brume de l'horizon : les particules restent dans la bulle proche.
     material.fogEnabled = false;
     mesh.material = material;
-    const motes: Mote[] = sps.particles.map(() => ({ x: 0, z: 0, above: 0, heading: 0, age: 0, life: 0, size: 0, phase: 0, color: kind.colors[0], alive: false }));
+    const motes: Mote[] = sps.particles.map(() => ({ x: 0, z: 0, y: 0, vx: 0, vy: 0, vz: 0, above: 0, heading: 0, age: 0, life: 0, size: 0, phase: 0, color: kind.colors[0], alive: false }));
     for (const particle of sps.particles) {
       particle.color = new Color4(1, 1, 1, 0);
       particle.position.set(0, -1000, 0);
@@ -230,7 +346,82 @@ export class Ambience {
   update(at: { x: number; z: number } | null, dt: number, night: number, world: AmbienceWorld) {
     if (!this.enabled || !at) return;
     this.time += dt;
-    for (const layer of this.layers) this.updateLayer(layer, at, dt, night, world);
+    if (!this.nearAt || Math.hypot(at.x - this.nearAt.x, at.z - this.nearAt.z) > 2) {
+      this.nearAt = { ...at };
+      this.near.clear();
+      const reach = AMBIENCE_RADIUS + 10;
+      for (const source of this.sources) {
+        if (Math.hypot(source.x - at.x, source.z - at.z) > reach) continue;
+        const list = this.near.get(source.kind) ?? [];
+        list.push(source);
+        this.near.set(source.kind, list);
+      }
+    }
+    for (const layer of this.layers) {
+      if (layer.kind.source) this.updateSourceLayer(layer, dt, world);
+      else this.updateLayer(layer, at, dt, night, world);
+    }
+  }
+
+  // Particules d'émetteurs : nées sur un émetteur proche (au hasard), elles montent, tombent ou retombent, puis
+  // s'effacent ; sans émetteur proche, elles restent cachées.
+  private updateSourceLayer(layer: Layer, dt: number, world: AmbienceWorld) {
+    const { kind, sps, motes } = layer;
+    const sources = this.near.get(kind.source!) ?? [];
+    const t = this.time;
+    for (let i = 0; i < sps.particles.length; i++) {
+      const mote = motes[i];
+      const particle = sps.particles[i];
+      mote.age += dt;
+      if (mote.age >= mote.life) {
+        mote.age = 0;
+        const source = sources.length ? sources[Math.floor(Math.random() * sources.length)] : null;
+        mote.alive = !!source;
+        mote.life = lerp(kind.life[0], kind.life[1], Math.random());
+        if (source) {
+          const spread = kind.spread ?? 0;
+          const a = Math.random() * Math.PI * 2;
+          const r = spread * Math.sqrt(Math.random());
+          mote.x = source.x + Math.cos(a) * r;
+          mote.z = source.z + Math.sin(a) * r;
+          mote.y = source.y + (Math.random() - 0.5) * spread * 0.5;
+          const scatter = kind.scatter ?? 0;
+          mote.vx = (Math.random() - 0.5) * 2 * scatter;
+          mote.vz = (Math.random() - 0.5) * 2 * scatter;
+          mote.vy = (kind.rise ?? 0) * lerp(0.7, 1.3, Math.random());
+          mote.size = lerp(kind.size[0], kind.size[1], Math.random());
+          mote.phase = Math.random() * Math.PI * 2;
+          mote.color = kind.colors[Math.floor(Math.random() * kind.colors.length)];
+        } else mote.life = 0.3 + Math.random() * 0.5;
+      }
+      if (!mote.alive) {
+        particle.color!.a = 0;
+        particle.position.y = -1000;
+        continue;
+      }
+      mote.vy -= (kind.gravity ?? 0) * dt;
+      const sway = kind.sway ? Math.sin(t * 2 + mote.phase) * kind.sway : 0;
+      const life = mote.age / mote.life;
+      const wind = (kind.wind ?? 0) * life;
+      mote.x += (mote.vx + sway + wind) * dt;
+      mote.z += (mote.vz + sway * 0.5 + wind * 0.4) * dt;
+      mote.y += mote.vy * dt;
+      // Feuilles et gouttes : arrêtées au sol (ou à la surface de l'eau).
+      const floor = Math.max(world.height(mote.x, mote.z), world.waterLevel) + 0.02;
+      const landed = mote.y <= floor;
+      if (landed) {
+        mote.y = floor;
+        mote.vx = mote.vz = mote.vy = 0;
+      }
+      particle.position.set(mote.x, mote.y, mote.z);
+      let alpha = kind.alpha * Math.min(1, life / kind.fade, (1 - life) / kind.fade);
+      if (kind.blink) alpha *= 0.55 + 0.45 * Math.sin(t * Math.PI * 2 * kind.blink + mote.phase);
+      particle.color!.set(mote.color.r, mote.color.g, mote.color.b, Math.max(0, alpha));
+      const size = mote.size * (1 + (kind.grow ?? 0) * life);
+      particle.scaling.set(size, size, size);
+      if (kind.spin && !landed) particle.rotation.z = mote.phase + t * kind.spin * (mote.phase > Math.PI ? 1 : -1);
+    }
+    sps.setParticles();
   }
 
   private updateLayer(layer: Layer, at: { x: number; z: number }, dt: number, night: number, world: AmbienceWorld) {
@@ -374,6 +565,23 @@ function butterfly(ctx: CanvasRenderingContext2D, size: number) {
   ctx.beginPath();
   ctx.ellipse(c, c, size * 0.035, size * 0.25, 0, 0, Math.PI * 2);
   ctx.fill();
+}
+
+// Feuille : une amande pointue avec sa nervure.
+function leaf(ctx: CanvasRenderingContext2D, size: number) {
+  const c = size / 2;
+  ctx.fillStyle = "rgba(255,255,255,1)";
+  ctx.beginPath();
+  ctx.moveTo(c, size * 0.08);
+  ctx.quadraticCurveTo(size * 0.88, c, c, size * 0.92);
+  ctx.quadraticCurveTo(size * 0.12, c, c, size * 0.08);
+  ctx.fill();
+  ctx.strokeStyle = "rgba(90,60,30,0.7)";
+  ctx.lineWidth = size * 0.04;
+  ctx.beginPath();
+  ctx.moveTo(c, size * 0.12);
+  ctx.lineTo(c, size * 0.9);
+  ctx.stroke();
 }
 
 // Nappe de brume : une tache très douce aux bords irréguliers.
