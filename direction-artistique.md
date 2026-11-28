@@ -53,6 +53,8 @@ Casting actuel :
 
 Un nouveau personnage du camp 1 doit pouvoir figurer dans l'illustration d'accueil ; un nouveau du camp 2 doit avoir l'air d'en être l'adversaire.
 
+Sur la carte, le camp 1 est l'**Aube** (soleil, ordre et lumière) et le camp 2 le **Crépuscule** (lune, ruine et obscurité), séparés par la rivière : voir « Le lore de la nouvelle arène » dans `gdd.md`. Les décors de chaque rive suivent ces identités (Aube : pavés, bâtiments bleus, fermes et chemins entretenus ; Crépuscule : chapelle en ruine, cimetière, dalles d'ardoise, arbres morts, bannières rouges).
+
 ## Contraintes techniques des modèles
 
 - Pose A : bras tendus vers le bas, écartés d'environ 30°, jambes un peu écartées, vue de face à hauteur des yeux, fond blanc, sans ombre.

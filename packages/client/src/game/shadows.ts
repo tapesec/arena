@@ -2,7 +2,10 @@ import type { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
 import { ShadowGenerator } from "@babylonjs/core/Lights/Shadows/shadowGenerator";
 import "@babylonjs/core/Lights/Shadows/shadowGeneratorSceneComponent";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { RenderTargetTexture } from "@babylonjs/core/Materials/Textures/renderTargetTexture";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
+import type { Observer } from "@babylonjs/core/Misc/observable";
+import type { Scene } from "@babylonjs/core/scene";
 
 // Résolution de la carte d'ombres, et côté (en mètres) de la zone ombrée, centrée sur ce que regarde la caméra :
 // limiter la zone garde des ombres nettes sur une carte de 100 m.
@@ -38,7 +41,13 @@ export class Shadows {
     this.generator.bias = 0.002;
     this.generator.normalBias = 0.02;
     this.generator.setDarkness(DARKNESS);
+    // Empreinte prise après le calcul des matrices de l'image (un décor tiré au gizmo n'a sa nouvelle matrice qu'à ce
+    // moment), avant le rendu de la carte d'ombres.
+    this.observer = sun.getScene().onAfterActiveMeshesEvaluationObservable.add(() => {
+      if (this.onDemand) this.refreshIfChanged();
+    });
   }
+  private observer: Observer<Scene> | null;
 
   // Ces maillages projettent une ombre (retirés d'eux-mêmes quand ils sont détruits).
   cast(meshes: Iterable<AbstractMesh>) {
@@ -55,7 +64,46 @@ export class Shadows {
     focus.addToRef(this.toSun, this.sun.position);
   }
 
+  // À la demande (éditeur, rien d'animé) : la carte d'ombres n'est refaite que si quelque chose a changé (zone ombrée,
+  // soleil, ou un maillage qui projette une ombre : déplacé, montré, caché, ajouté, retiré) ; sinon l'image d'avant
+  // reste, identique. Désactivé : refaite à chaque image (jeu : personnages animés, dont les os ne changent pas la
+  // matrice du maillage).
+  private onDemand = false;
+  private signature = NaN;
+  setOnDemand(enabled: boolean) {
+    if (enabled === this.onDemand) return;
+    this.onDemand = enabled;
+    const map = this.generator.getShadowMap();
+    if (!map) return;
+    map.refreshRate = enabled ? RenderTargetTexture.REFRESHRATE_RENDER_ONCE : RenderTargetTexture.REFRESHRATE_RENDER_ONEVERYFRAME;
+    this.signature = NaN;
+  }
+
+  private refreshIfChanged() {
+    const map = this.generator.getShadowMap();
+    if (!map) return;
+    const p = this.sun.position;
+    const d = this.sun.direction;
+    // Empreinte de tout ce qui change la carte d'ombres (updateFlag change à chaque modification d'une matrice).
+    let hash = 17;
+    const mix = (v: number) => (hash = (Math.imul(hash, 31) + (v | 0)) | 0);
+    for (const v of [p.x, p.y, p.z, d.x, d.y, d.z]) mix(Math.round(v * 1e4));
+    const list = map.renderList ?? [];
+    mix(list.length);
+    for (const mesh of list) {
+      mix(mesh.getWorldMatrix().updateFlag);
+      mix(mesh.isEnabled() && mesh.isVisible ? 1 : 0);
+      mix(mesh.uniqueId);
+    }
+    if (hash !== this.signature) {
+      this.signature = hash;
+      map.resetRefreshCounter();
+    }
+  }
+
   dispose() {
+    this.observer?.remove();
+    this.observer = null;
     this.generator.dispose();
   }
 }

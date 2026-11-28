@@ -107,7 +107,7 @@ function sections(): Section[] {
       ],
       rules: [
         `Musique des menus : « ${C.MUSIC.menu} » (volume ${percent(MUSIC_LEVELS.normal)}).`,
-        `Musique de partie : « ${C.MUSIC.match} », douce pendant la préparation et à la fin (${percent(MUSIC_LEVELS.soft)}), normale en combat (${percent(MUSIC_LEVELS.normal)}).`,
+        `Musique de partie : « ${C.MUSIC.match[0]} » pour le camp de l'Aube, « ${C.MUSIC.match[1]} » pour celui du Crépuscule, douce pendant la préparation et à la fin (${percent(MUSIC_LEVELS.soft)}), normale en combat (${percent(MUSIC_LEVELS.normal)}).`,
       ],
     },
     {

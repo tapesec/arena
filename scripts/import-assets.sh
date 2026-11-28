@@ -62,13 +62,14 @@ extract "$ALL" "$OUT/weapons" "$PROPS/Sword_Bronze.*" "$PROPS/Shield_Wooden.*" "
 
 # Sol : herbe et terre peintes à l'aquarelle (Voxel Core Lab), pavés tirés du village médiéval.
 VILLAGE='Medieval/Medieval Village MegaKit\[Standard\] - Jan 2025'
-extract "$WATERCOLOR" "$OUT/ground" '*/Grass_01.png' '*/Dirt_03.png' '*/LICENCE.txt'
+extract "$WATERCOLOR" "$OUT/ground" '*/Grass_01.png' '*/Grass_03.png' '*/Dirt_03.png' '*/Dirt_04.png' '*/Stone_01.png' \
+  '*/Stone_03.png' '*/Water_03.png' '*/LICENCE.txt'
 extract "$ALL" "$OUT/ground" "$VILLAGE/Textures/T_UnevenBrick_BaseColor.png"
 
 # Hameau : pièces modulaires du village (murs, toits, portes, fenêtres…) avec leurs textures,
 # et accessoires du Fantasy Props (étals, caisses, tonneaux, bannières).
 extract "$ALL" "$OUT/village" "$VILLAGE/glTF/*"
-extract "$ALL" "$OUT/props" "$PROPS/*.gltf" "$PROPS/*.bin" "$PROPS/T_Trim_*"
+extract "$ALL" "$OUT/props" "$PROPS/*.gltf" "$PROPS/*.bin" "$PROPS/T_Trim_*" "$PROPS/T_Page_Noise.png"
 
 # Nature autour de l'arène : arbres, buissons, rochers, herbes et fleurs.
 extract "$ALL" "$OUT/nature" 'Nature/Stylized Nature MegaKit - July 2024/glTF/*'

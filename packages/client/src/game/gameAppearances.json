@@ -142,7 +142,8 @@
           }
         ],
         "accessories": [],
-        "brightness": 1.75
+        "brightness": 1.75,
+        "armSpread": 10
       },
       "body": "appearances/gardien-1.glb",
       "items": [
