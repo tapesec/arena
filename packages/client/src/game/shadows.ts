@@ -4,6 +4,8 @@ import "@babylonjs/core/Lights/Shadows/shadowGeneratorSceneComponent";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { RenderTargetTexture } from "@babylonjs/core/Materials/Textures/renderTargetTexture";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
+import type { Observer } from "@babylonjs/core/Misc/observable";
+import type { Scene } from "@babylonjs/core/scene";
 
 // Résolution de la carte d'ombres, et côté (en mètres) de la zone ombrée, centrée sur ce que regarde la caméra :
 // limiter la zone garde des ombres nettes sur une carte de 100 m.
@@ -39,7 +41,13 @@ export class Shadows {
     this.generator.bias = 0.002;
     this.generator.normalBias = 0.02;
     this.generator.setDarkness(DARKNESS);
+    // Empreinte prise après le calcul des matrices de l'image (un décor tiré au gizmo n'a sa nouvelle matrice qu'à ce
+    // moment), avant le rendu de la carte d'ombres.
+    this.observer = sun.getScene().onAfterActiveMeshesEvaluationObservable.add(() => {
+      if (this.onDemand) this.refreshIfChanged();
+    });
   }
+  private observer: Observer<Scene> | null;
 
   // Ces maillages projettent une ombre (retirés d'eux-mêmes quand ils sont détruits).
   cast(meshes: Iterable<AbstractMesh>) {
@@ -54,7 +62,6 @@ export class Shadows {
   // La zone ombrée suit ce que regarde la caméra.
   update(focus: Vector3) {
     focus.addToRef(this.toSun, this.sun.position);
-    if (this.onDemand) this.refreshIfChanged();
   }
 
   // À la demande (éditeur, rien d'animé) : la carte d'ombres n'est refaite que si quelque chose a changé (zone ombrée,
@@ -95,6 +102,8 @@ export class Shadows {
   }
 
   dispose() {
+    this.observer?.remove();
+    this.observer = null;
     this.generator.dispose();
   }
 }

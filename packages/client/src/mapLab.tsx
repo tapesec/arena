@@ -420,10 +420,21 @@ class MapStage {
 
   setShadows(enabled: boolean) {
     this.sun.shadowEnabled = enabled;
+    this.refreshTemplates();
   }
 
   setHaze(enabled: boolean) {
     this.scene.fogMode = enabled ? Scene.FOGMODE_LINEAR : Scene.FOGMODE_NONE;
+    this.refreshTemplates();
+  }
+
+  // Pièces sources sorties de la scène (voir loadTemplates) : un réglage global (brume, ombres, lumières…) ne marque que
+  // les maillages de la scène à recompiler ; leurs copies s'affichent avec les réglages de la source, à marquer ici.
+  private refreshTemplates() {
+    for (const mesh of this.detachedTemplates) {
+      mesh._markSubMeshesAsMiscDirty();
+      mesh._markSubMeshesAsLightDirty();
+    }
   }
 
   // Maj enfoncée : la caméra va plus vite. Ctrl enfoncé : la caméra ne bouge pas (Ctrl + Z, Ctrl + S, Ctrl + D… sont des
