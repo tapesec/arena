@@ -742,6 +742,8 @@ class MapStage {
     material.alpha = 0.85;
     water.material = material;
     water.isPickable = false;
+    // Premier des objets transparents dessinés (reflets, brume, lueurs passent par-dessus), quelle que soit la caméra.
+    water.alphaIndex = 0;
     this.waterMesh = water;
   }
   private waterMesh: Mesh | null = null;
@@ -1371,6 +1373,7 @@ class MapStage {
         height: (x, z) => mapHeight(grids, x, z),
         bank: (x, z) => (banks ? bankAt(banks, map.size, x, z) : BANK.aube),
         waterLevel: map.waterLevel ?? NO_WATER,
+        half: map.size / 2,
       });
     }
     if (Math.abs(strength - this.lampStrength) > 1e-3 || this.lampsDirty) {
@@ -2116,6 +2119,7 @@ class MapStage {
   dispose() {
     this.disposed = true;
     this.player?.dispose();
+    this.ambience?.dispose();
     this.engine.getRenderingCanvas()?.removeEventListener("contextmenu", this.onContextMenu);
     this.engine.getRenderingCanvas()?.removeEventListener("pointerleave", this.onPointerLeave);
     window.removeEventListener("keydown", this.onKey);

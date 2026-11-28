@@ -21,6 +21,8 @@ export interface AmbienceWorld {
   bank(x: number, z: number): number;
   // Niveau de l'eau (m).
   waterLevel: number;
+  // Moitié du côté de la carte (m) : rien ne naît ni ne dérive au-delà.
+  half: number;
 }
 
 // Rayon de la bulle animée autour du point regardé (m).
@@ -182,6 +184,9 @@ export class Ambience {
     mesh.isPickable = false;
     mesh.alwaysSelectAsActiveMesh = true;
     mesh.hasVertexAlpha = true;
+    // Ordre des transparents : la boîte du SPS reste celle d'une particule à l'origine, le tri par distance serait faux.
+    // La brume juste après l'eau (sous le reste), les autres après.
+    if (kind.flat) mesh.alphaIndex = 1;
     sps.billboard = !kind.flat;
     sps.computeParticleTexture = false;
     sps.computeParticleVertex = false;
@@ -258,7 +263,9 @@ export class Ambience {
       const a = Math.random() * Math.PI * 2;
       const x = at.x + Math.cos(a) * r;
       const z = at.z + Math.sin(a) * r;
-      if (world.bank(x, z) !== kind.bank) continue;
+      if (Math.abs(x) > world.half || Math.abs(z) > world.half || world.bank(x, z) !== kind.bank) continue;
+      // Reflets : seulement sur une eau qui recouvre le sol (pas sans eau, ni sur une berge peinte qui la dépasse).
+      if (kind.bank === BANK.water && world.height(x, z) > world.waterLevel - 0.02) continue;
       mote.x = x;
       mote.z = z;
       mote.alive = true;
@@ -281,7 +288,7 @@ export class Ambience {
       const x = mote.x + Math.sin(mote.heading) * kind.speed * dt;
       const z = mote.z + Math.cos(mote.heading) * kind.speed * dt;
       // Pas de traversée de la rivière : la particule fait demi-tour au bord de sa rive.
-      if (world.bank(x, z) === kind.bank) {
+      if (Math.abs(x) < world.half && Math.abs(z) < world.half && world.bank(x, z) === kind.bank) {
         mote.x = x;
         mote.z = z;
       } else mote.heading += Math.PI;
