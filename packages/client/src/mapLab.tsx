@@ -970,19 +970,20 @@ class MapStage {
     template.node.instantiateHierarchy(frame);
     for (const mesh of anchor.getChildMeshes(false)) {
       mesh.setEnabled(true);
-      // Luminosité de la pièce : une couleur par copie. La pièce source ne reçoit ce tampon de couleur qu'à la première
+      // Luminosité de la pièce : une couleur par copie (tampon « instanceColor », multipliée aux couleurs de sommets des
+      // pièces qui en ont ; le tampon « color » les remplacerait). La pièce source ne reçoit ce tampon de couleur qu'à la première
       // copie assombrie (ses autres copies passent en blanc) ; son matériau est recompilé dès que le moteur a créé le
       // tampon (voir tick), sinon il l'ignore.
       if (mesh instanceof InstancedMesh) {
         const source = mesh.sourceMesh;
-        const registered = !!source.instancedBuffers?.[VertexBuffer.ColorKind];
+        const registered = !!source.instancedBuffers?.[VertexBuffer.ColorInstanceKind];
         if (shade < 1 && !registered) {
-          source.registerInstancedBuffer(VertexBuffer.ColorKind, 4);
-          source.instancedBuffers[VertexBuffer.ColorKind] = new Color4(1, 1, 1, 1);
-          for (const other of source.instances) other.instancedBuffers[VertexBuffer.ColorKind] = new Color4(1, 1, 1, 1);
+          source.registerInstancedBuffer(VertexBuffer.ColorInstanceKind, 4);
+          source.instancedBuffers[VertexBuffer.ColorInstanceKind] = new Color4(1, 1, 1, 1);
+          for (const other of source.instances) other.instancedBuffers[VertexBuffer.ColorInstanceKind] = new Color4(1, 1, 1, 1);
           this.shadedSources.set(source, SHADE_REFRESH_FRAMES);
         }
-        if (shade < 1 || registered) mesh.instancedBuffers[VertexBuffer.ColorKind] = new Color4(shade, shade, shade, 1);
+        if (shade < 1 || registered) mesh.instancedBuffers[VertexBuffer.ColorInstanceKind] = new Color4(shade, shade, shade, 1);
       }
     }
     return anchor;
@@ -2445,7 +2446,7 @@ function SelectionPanel({ stage, edit }: { stage: MapStage | null; edit: EditSta
   const collisions = new Set(selection.map((o) => o.collision));
   const groups = new Set(selection.map((o) => o.group ?? ""));
   const walkables = new Set(selection.map((o) => !!o.walkable));
-  // Luminosité commune (1 si elles diffèrent : le champ applique sa valeur à toutes).
+  // Luminosité affichée : la plus sombre de la sélection (taper une autre valeur l'applique à toutes).
   const shades = new Set(selection.map((o) => o.shade ?? 1));
   const item = single ? CATALOG_ITEMS.get(single.asset) : null;
   const set = (change: Partial<MapObject>) => stage.editSelected((o) => ({ ...o, ...change }));
@@ -2494,7 +2495,7 @@ function SelectionPanel({ stage, edit }: { stage: MapStage | null; edit: EditSta
       <div className="map-fields">
         <NumberField
           label="Luminosité"
-          value={shades.size === 1 ? [...shades][0] : 1}
+          value={Math.min(...shades)}
           step={0.05}
           min={0.1}
           onChange={(v) => set({ shade: v >= 1 ? undefined : round(Math.max(0.1, v)) })}
