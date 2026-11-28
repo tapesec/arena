@@ -930,6 +930,7 @@ class MapStage {
       if (Math.hypot(object.x - at.x, object.z - at.z) > this.eraseRadius) continue;
       removed.set(object.id, object);
       this.anchors.get(object.id)?.setEnabled(false);
+      this.glows.get(object.id)?.setEnabled(false);
     }
   }
 
