@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { UniversalCamera } from "@babylonjs/core/Cameras/universalCamera";
 import { Ray } from "@babylonjs/core/Culling/ray";
+import type { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
 import { Engine } from "@babylonjs/core/Engines/engine";
 import { GizmoManager } from "@babylonjs/core/Gizmos/gizmoManager";
 import { PointerEventTypes, type PointerInfo } from "@babylonjs/core/Events/pointerEvents";
@@ -35,6 +36,7 @@ import { MAX_SCATTER, scatter } from "./scatter";
 import { HeightGrid, MAX_HEIGHT, unionHeightRect, type HeightPatch, type HeightRect, type SculptBrush } from "./terrainSculpt";
 import { centerOf, fingerprint, MapDocument, round, type Change, type MapDraft } from "./mapEditing";
 import { CharacterAssets } from "./game/characterAssets";
+import { Shadows } from "./game/shadows";
 import { MapPlayer } from "./mapPlay";
 import { walkObstacles } from "./mapWalk";
 
@@ -227,6 +229,8 @@ class MapStage {
   // Mode jeu : personnage jouable (null : édition), et personnages du jeu chargés une fois.
   private player: MapPlayer | null = null;
   private characters: CharacterAssets | null = null;
+  private sun: DirectionalLight;
+  private shadows: Shadows;
 
   constructor(canvas: HTMLCanvasElement) {
     registerBuiltInLoaders();
@@ -234,7 +238,9 @@ class MapStage {
     this.scene = new Scene(this.engine);
     // Pas de recherche de l'objet sous la souris à chaque mouvement (des milliers de décors) : seulement au clic.
     this.scene.skipPointerMovePicking = true;
-    createLights(this.scene);
+    // Ombres portées du jeu (soleil) : décors et personnage les projettent, le sol et les décors les reçoivent.
+    this.sun = createLights(this.scene);
+    this.shadows = new Shadows(this.sun);
     createSky(this.scene);
     // Brume de l'horizon du jeu : coupée par défaut dans l'éditeur, pour voir toute la carte.
     this.setHaze(false);
@@ -308,6 +314,10 @@ class MapStage {
     this.setCameraKeys(true);
     this.endStroke();
   };
+
+  setShadows(enabled: boolean) {
+    this.sun.shadowEnabled = enabled;
+  }
 
   setHaze(enabled: boolean) {
     this.scene.fogMode = enabled ? Scene.FOGMODE_LINEAR : Scene.FOGMODE_NONE;
@@ -395,6 +405,7 @@ class MapStage {
     ground.setVerticesData(VertexBuffer.NormalKind, normals, true);
     ground.refreshBoundingInfo();
     ground.isPickable = false;
+    ground.receiveShadows = true;
     this.groundMesh = ground;
 
     // Peinture du sol : jusqu'à 8 textures mêlées case par case.
@@ -835,6 +846,8 @@ class MapStage {
           source.geometry.applyToMesh(mesh);
           mesh.material = source.material;
           mesh.isPickable = false;
+          // Les touffes reçoivent les ombres sans en projeter (des milliers : trop cher).
+          mesh.receiveShadows = true;
           // Géométrie et orientation reprises telles quelles : ne pas copier source.sideOrientation (la racine glTF en
           // miroir est déjà dans « local »).
           const buffer = new Float32Array(placements.length);
@@ -952,10 +965,13 @@ class MapStage {
     anchor.parent = this.holder;
     anchor.metadata = { objectId: object.id };
     placeAnchor(anchor, object);
-    for (const mesh of anchor.getChildMeshes(false)) {
+    const meshes = anchor.getChildMeshes(false);
+    for (const mesh of meshes) {
       mesh.isPickable = true;
       mesh.metadata = { objectId: object.id };
     }
+    this.shadows.cast(meshes);
+    this.shadows.receive(meshes);
     if (this.showCollisions && object.collision !== "none") this.addBox(anchor, object, `collision-${object.collision}`);
     this.anchors.set(object.id, anchor);
     // Les décors ne bougent pas : matrices figées, moins de calculs à chaque image.
@@ -1254,7 +1270,10 @@ class MapStage {
     this.selectIds([]);
     const ghost = this.createVisual(asset, "map-ghost");
     if (!ghost) return;
-    for (const mesh of ghost.getChildMeshes(false)) mesh.isPickable = false;
+    const ghostMeshes = ghost.getChildMeshes(false);
+    for (const mesh of ghostMeshes) mesh.isPickable = false;
+    // Son ombre montre où il touchera le sol.
+    this.shadows.cast(ghostMeshes);
     this.placing = { asset, ghost, ry: 0 };
     const at = this.pointerGround ?? this.focus;
     if (at) this.moveGhost(at);
@@ -1458,6 +1477,8 @@ class MapStage {
     if (this.scatterStale && !this.stroke && !this.sculpting) this.rebuildScatter();
     if (this.startsStale && !this.sculpting) this.drawStarts();
     if (this.player) {
+      // La zone ombrée suit le personnage.
+      this.shadows.update(this.player.root.position.clone());
       this.player.step(Math.min(this.engine.getDeltaTime() / 1000, 0.1));
       // Le brouillard de vision et le point affiché suivent le personnage.
       this.focus = { x: this.player.root.position.x, z: this.player.root.position.z };
@@ -1479,6 +1500,8 @@ class MapStage {
       this.lastCamera.position.set(NaN, NaN, NaN);
       this.showBrush();
     }
+    // La zone ombrée (86 m de côté, comme en jeu) suit le point regardé.
+    if (this.focus && this.grids) this.shadows.update(new Vector3(this.focus.x, mapHeight(this.grids, this.focus.x, this.focus.z), this.focus.z));
     this.drawFog();
   }
   private lastCamera = { position: new Vector3(NaN, NaN, NaN), rotation: new Vector3(NaN, NaN, NaN) };
@@ -1502,7 +1525,10 @@ class MapStage {
     this.selectIds([]);
     this.groundMaterial?.setBrush(0, 0, 0, 0);
     this.camera.detachControl();
-    this.characters ??= new CharacterAssets(this.scene);
+    if (!this.characters) {
+      this.characters = new CharacterAssets(this.scene);
+      this.characters.shadows = this.shadows;
+    }
     const half = map.size / 2;
     const at = this.focus ?? { x: 0, z: 0 };
     const look = this.camera.getDirection(Vector3.Forward());
@@ -1573,6 +1599,7 @@ class MapStage {
     window.removeEventListener("blur", this.onBlur);
     window.removeEventListener("pointerup", this.onWindowPointerUp);
     this.groundMaterial?.dispose();
+    this.shadows.dispose();
     // GizmoManager libère aussi les couches qu'on lui a données.
     this.gizmos.dispose();
     this.instrumentation.dispose();
@@ -1714,6 +1741,7 @@ export function MapEditor() {
   const [fogEnabled, setFogEnabled] = useState(true);
   const [mapName, setMapName] = useState("");
   const [haze, setHaze] = useState(false);
+  const [shadows, setShadows] = useState(true);
   const [edit, setEdit] = useState<EditState>(EMPTY_EDIT);
   const [mode, setMode] = useState<GizmoMode>("position");
   const [tool, setTool] = useState<MapTool>("decor");
@@ -1797,6 +1825,7 @@ export function MapEditor() {
     if (stageRef.current) stageRef.current.fogEnabled = fogEnabled;
   }, [fogEnabled]);
   useEffect(() => stageRef.current?.setHaze(haze), [haze]);
+  useEffect(() => stageRef.current?.setShadows(shadows), [shadows]);
   useEffect(() => stageRef.current?.setGizmoMode(mode), [mode]);
   useEffect(() => stageRef.current?.setSnaps(gridStep, angleStep), [gridStep, angleStep]);
   useEffect(() => {
@@ -2097,6 +2126,10 @@ export function MapEditor() {
         <label className="appearance-row">
           <input type="checkbox" checked={haze} onChange={(e) => setHaze(e.target.checked)} />
           Brume de l'horizon (comme en jeu, à partir de 90 m)
+        </label>
+        <label className="appearance-row">
+          <input type="checkbox" checked={shadows} onChange={(e) => setShadows(e.target.checked)} />
+          Ombres (comme en jeu, sur 86 m autour du point regardé)
         </label>
         <h4>Charge</h4>
         {stats && (

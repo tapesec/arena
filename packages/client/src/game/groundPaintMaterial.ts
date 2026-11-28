@@ -62,6 +62,17 @@ if (groundBrush.z > 0.0) {
 }
 `;
 
+// Ombres portées sur le sol : la lumière du jeu (ciel + soleil) sature le sol en plein jour, et l'ombre du soleil n'y
+// changerait rien (la somme reste au-dessus du maximum). Le sol est donc assombri à part, d'après l'ombre du soleil (la
+// seule lumière qui en projette) : couleur gardée dans l'ombre la plus dense.
+const SHADOW_FLOOR = 0.55;
+const SHADOW_CODE = `
+#ifdef SHADOWS
+float gpSun = clamp(aggShadow * numLights - (numLights - 1.0), 0.0, 1.0);
+color.rgb *= mix(${SHADOW_FLOOR.toFixed(2)}, 1.0, gpSun);
+#endif
+`;
+
 class GroundPaintPlugin extends MaterialPluginBase {
   // Moitié et côté de la carte (m) ; cercle du pinceau : centre (x, z), rayon (0 : caché), épaisseur du trait.
   half = 0;
@@ -128,6 +139,7 @@ class GroundPaintPlugin extends MaterialPluginBase {
     return {
       CUSTOM_FRAGMENT_DEFINITIONS: SAMPLERS.map((name) => `uniform sampler2D ${name};`).join("\n"),
       CUSTOM_FRAGMENT_UPDATE_DIFFUSE: FRAGMENT_CODE,
+      CUSTOM_FRAGMENT_BEFORE_FOG: SHADOW_CODE,
     };
   }
 
