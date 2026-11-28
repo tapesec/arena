@@ -28,7 +28,7 @@ import {
   MELEE_RANGE,
   inputToDirection,
   NO_INPUT,
-  campOfTeam, startZoneOf, START_ZONES,
+  campOfTeam, startZoneOf,
   confineToZone,
   isIncapacitated,
   type ClassId,
@@ -1163,7 +1163,8 @@ export class Game {
       // Lumière des rives et particules d'ambiance autour du point regardé ; lampes proches sur son personnage.
       const target = this.camera.camera.target;
       this.mapStage.focus = { x: target.x, z: target.z };
-      this.mapStage.litCharacter = this.self ? { position: this.self.root.position, meshes: this.self.meshes } : null;
+      // Son personnage vivant (mort : ni lampes ni ronds dans l'eau sur son corps).
+      this.mapStage.litCharacter = this.self?.isAlive ? { position: this.self.root.position, meshes: this.self.meshes } : null;
       this.mapStage.viewTick(dt);
       // Un bâtiment entre la caméra et son personnage s'estompe.
       const chest = this.self?.isAlive ? this.self.root.position.add(OCCLUDER_FOCUS_HEIGHT) : null;
@@ -1173,9 +1174,9 @@ export class Game {
     const phase = this.matchState.phase;
     // Sons de la carte (ambiance des rives, musique de la rive, pas dans l'eau) dès la préparation.
     if (this.mapStage && !this.mapAudioStarted && (phase === "preparation" || phase === "fighting")) {
-      this.mapAudioStarted = true;
       this.mapStage.listenerCamera = this.camera.camera;
-      this.mapStage.startAudio();
+      // Carte pas encore chargée (joueur lent) : on réessaie à l'image suivante.
+      this.mapAudioStarted = this.mapStage.startAudio();
     }
     this.startMarkers?.update(this.self ? campOfTeam(this.self.state.team, this.matchState.campSwap) : -1, phase !== "fighting" && phase !== "ended");
     const match = this.matchState;

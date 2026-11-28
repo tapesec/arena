@@ -9,7 +9,7 @@ import { PointerEventTypes, type PointerInfo } from "@babylonjs/core/Events/poin
 import { SceneInstrumentation } from "@babylonjs/core/Instrumentation/sceneInstrumentation";
 import { LoadAssetContainerAsync } from "@babylonjs/core/Loading/sceneLoader";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
-import type { Material } from "@babylonjs/core/Materials/material";
+import { Material } from "@babylonjs/core/Materials/material";
 import { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTexture";
 import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import { RawTexture } from "@babylonjs/core/Materials/Textures/rawTexture";
@@ -572,7 +572,8 @@ export class MapStage {
         best = id;
       }
     });
-    if (/water/.test(best)) return "water";
+    // L'eau : seulement les pieds dedans (sur la berge peinte qui la dépasse, la terre).
+    if (/water/.test(best)) return this.waterSurface(x, z) > terrainHeight(x, z) + 0.05 ? "water" : "dirt";
     if (/paving|stone|flagstone/.test(best)) return "stone";
     if (/path|earth|dirt|sand/.test(best)) return "dirt";
     return "grass";
@@ -584,8 +585,10 @@ export class MapStage {
   listenerCamera: Camera | null = null;
 
   // Sons d'ambiance, pas dans l'eau et musique des rives autour de son personnage (le jeu les lance à la préparation).
-  startAudio() {
-    if (this.ambienceAudio || !this.paint) return;
+  // Vrai une fois lancés (faux tant que la carte n'est pas chargée : à redemander).
+  startAudio(): boolean {
+    if (this.ambienceAudio) return true;
+    if (!this.paint) return false;
     const paint = this.paint;
     const layer = paint.layers.indexOf("flat-water");
     this.hearWater = (x, z) => layer >= 0 && paint.weightSum(x, z, [layer]) > 127;
@@ -598,6 +601,7 @@ export class MapStage {
     this.bankMusic = new BankMusic(audio.output, this.music);
     this.ambienceAudio.setMix(this.soundMix);
     this.bankMusic.setMix(this.soundMix);
+    return true;
   }
 
   // --- Bâtiments qui cachent le personnage (en jeu) ---
@@ -670,8 +674,26 @@ export class MapStage {
     ghost.scaling.copyFrom(scaling);
     ghost.isPickable = false;
     ghost.receiveShadows = true;
+    // Matériau transparent (ceux du chargeur glTF sont réglés opaques : visibility n'y ferait rien), et l'ombre gardée
+    // pendant le fondu (l'instance, cachée, n'en projette plus).
+    ghost.material = this.fadeMaterial(mesh.sourceMesh.material);
+    this.shadows.cast([ghost]);
     ghost.setEnabled(false);
     return ghost;
+  }
+
+  private fadeMaterials = new Map<Material, Material>();
+  private fadeMaterial(material: Material | null): Material | null {
+    if (!material) return null;
+    let faded = this.fadeMaterials.get(material);
+    if (!faded) {
+      faded = material.clone(`${material.name}-fade`) ?? material;
+      (faded as Material & { transparencyMode: number | null }).transparencyMode = Material.MATERIAL_ALPHABLEND;
+      // Profondeur d'abord : on ne voit pas les faces intérieures du bâtiment à travers lui.
+      faded.needDepthPrePass = true;
+      this.fadeMaterials.set(material, faded);
+    }
+    return faded;
   }
 
   get riverReady(): boolean {

@@ -39,12 +39,12 @@ export function productionModels(): string[] {
   return [...paths].sort();
 }
 
-// Musiques jouées par le jeu (public/music/<id>.m4a).
 // Sons d'ambiance de la carte (fond des rives, rivière, fontaine, braseros, cris), servis depuis public/ambience.
 export function productionAmbience(): string[] {
   return [...AMBIENCE_FILES];
 }
 
+// Musiques jouées par le jeu (public/music/<id>.m4a).
 export function productionMusic(): string[] {
   // Musique des menus, et celles des rives de la carte.
   const music = [...Object.values(MUSIC), ARENA_MAP.music?.aube, ARENA_MAP.music?.crepuscule].filter((id): id is string => !!id);

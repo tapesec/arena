@@ -7,7 +7,7 @@ import {
   LOBBY_DURATION,
   MATCH_SIZE,
   PREPARATION_DURATION,
-  startZoneOf, START_ZONES,
+  startZoneOf,
   TICK_RATE,
   cleanName,
   confineToZone,
