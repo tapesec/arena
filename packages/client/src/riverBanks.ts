@@ -140,18 +140,65 @@ interface PropKind {
   scale: [number, number];
   floats?: boolean;
   shade?: number;
+  // Touffes : nombre de pièces autour de chaque point choisi (au hasard entre les deux), dans ce rayon (m).
+  clump?: [number, number];
+  clumpRadius?: number;
+  // Tronçons nus : un bruit à grande échelle laisse des bouts de berge sans cette sorte (seuil de -1, partout, à 1,
+  // nulle part).
+  gate?: number;
 }
 
 // Toutes les pièces posées sur les berges (pour ne pas en empiler en relançant l'habillage).
 export const BANK_ASSETS = new Set<string>();
 
 const AUBE: PropKind[] = [
-  { assets: ["hf-nature/Cattail_Pond_01", "hf-nature/Reeds_Marsh_01"], from: -0.6, to: 0.3, chance: 0.06, spacing: 1.6, scale: [0.8, 1.2] },
-  { assets: ["hf-nature/LilyPad_Pond_01", "kk-hex/waterlily_A", "kk-hex/waterlily_B"], from: -2.5, to: -0.8, chance: 0.012, spacing: 2.5, scale: [0.9, 1.3], floats: true },
-  { assets: ["hf-nature/Rock_Pebble_01", "hf-nature/Rock_Pebble_02", "hf-nature/Rock_Pebble_03"], from: 0.2, to: 1.4, chance: 0.01, spacing: 2, scale: [0.8, 1.4] },
+  {
+    assets: ["hf-nature/Cattail_Pond_01", "hf-nature/Reeds_Marsh_01"],
+    from: -0.6,
+    to: 0.3,
+    chance: 0.025,
+    spacing: 4,
+    scale: [0.7, 1.25],
+    clump: [2, 6],
+    clumpRadius: 0.9,
+    gate: -0.15,
+  },
+  {
+    assets: ["hf-nature/LilyPad_Pond_01", "kk-hex/waterlily_A", "kk-hex/waterlily_B"],
+    from: -2.5,
+    to: -0.8,
+    chance: 0.008,
+    spacing: 5,
+    scale: [0.8, 1.3],
+    floats: true,
+    clump: [1, 4],
+    clumpRadius: 1.1,
+    gate: 0,
+  },
+  {
+    assets: ["hf-nature/Rock_Pebble_01", "hf-nature/Rock_Pebble_02", "hf-nature/Rock_Pebble_03"],
+    from: 0.2,
+    to: 1.4,
+    chance: 0.006,
+    spacing: 5,
+    scale: [0.7, 1.4],
+    clump: [1, 3],
+    clumpRadius: 0.6,
+  },
 ];
 const CREPUSCULE: PropKind[] = [
-  { assets: ["hf-nature/Reeds_Marsh_01"], from: -0.6, to: 0.3, chance: 0.05, spacing: 1.8, scale: [0.7, 1.1], shade: 0.45 },
+  {
+    assets: ["hf-nature/Reeds_Marsh_01"],
+    from: -0.6,
+    to: 0.3,
+    chance: 0.025,
+    spacing: 4.5,
+    scale: [0.6, 1.1],
+    shade: 0.45,
+    clump: [2, 5],
+    clumpRadius: 0.9,
+    gate: -0.15,
+  },
   { assets: ["hf-nature/Stump_Mossy_03", "hf-nature/Log_Mossy_03", "hf-harbor/Driftwood_Log_01"], from: 0.3, to: 1.6, chance: 0.0025, spacing: 9, scale: [0.8, 1.1] },
   { assets: ["hf-dungeon/Bones_Pile_01", "hf-dungeon/Skull_Single_01"], from: 0.2, to: 1.4, chance: 0.002, spacing: 10, scale: [0.9, 1.2] },
   { assets: ["hf-dungeon/Mushroom_Glow_01"], from: 0.4, to: 1.8, chance: 0.003, spacing: 7, scale: [0.8, 1.2] },
@@ -183,6 +230,11 @@ export function bankProps(
   }
   const placed = new Map<PropKind, { x: number; z: number }[]>();
   const out: BankProp[] = [];
+  const cellAt = (x: number, z: number) => {
+    const ix = Math.floor((x + size / 2) * GROUND_PAINT_RESOLUTION);
+    const iz = Math.floor((z + size / 2) * GROUND_PAINT_RESOLUTION);
+    return ix < 0 || iz < 0 || ix >= side || iz >= side ? -1 : iz * side + ix;
+  };
   for (const c of order) {
     const d = distance[c];
     const ix = c % side;
@@ -193,23 +245,42 @@ export function bankProps(
     let bank = banks[c];
     if (bank === BANK.water) bank = nearestBank(banks, side, ix, iz);
     const kinds = bank === BANK.crepuscule ? CREPUSCULE : bank === BANK.aube ? AUBE : [];
-    for (const kind of kinds) {
+    for (const [k, kind] of kinds.entries()) {
       if (d < kind.from || d > kind.to || random() >= kind.chance) continue;
+      if (kind.gate !== undefined && noise(x, z, 9, seed + 31 * (k + 1) + bank) < kind.gate) continue;
       const list = placed.get(kind) ?? [];
       if (list.some((p) => Math.hypot(p.x - x, p.z - z) < kind.spacing)) continue;
       if (!allowed(x, z)) continue;
       list.push({ x, z });
       placed.set(kind, list);
-      out.push({
-        asset: kind.assets[Math.floor(random() * kind.assets.length)],
-        x,
-        z,
-        ry: random() * Math.PI * 2,
-        scale: kind.scale[0] + random() * (kind.scale[1] - kind.scale[0]),
-        floats: kind.floats,
-        shade: kind.shade,
-        bank,
-      });
+      // Une touffe : la première pièce au point choisi, les autres serrées autour (toujours dans la bonne bande).
+      const [low, high] = kind.clump ?? [1, 1];
+      const count = low + Math.floor(random() * (high - low + 1));
+      for (let m = 0; m < count; m++) {
+        let px = x;
+        let pz = z;
+        if (m > 0) {
+          const a = random() * Math.PI * 2;
+          const r = (kind.clumpRadius ?? 0.8) * Math.sqrt(random());
+          px = x + Math.cos(a) * r;
+          pz = z + Math.sin(a) * r;
+          const cell = cellAt(px, pz);
+          if (cell < 0) continue;
+          const pd = distance[cell];
+          if (!(pd >= kind.from - 0.3 && pd <= kind.to + 0.3) || !allowed(px, pz)) continue;
+        }
+        out.push({
+          asset: kind.assets[Math.floor(random() * kind.assets.length)],
+          x: px,
+          z: pz,
+          ry: random() * Math.PI * 2,
+          // Pièces du bord de la touffe un peu plus petites.
+          scale: (kind.scale[0] + random() * (kind.scale[1] - kind.scale[0])) * (m === 0 ? 1 : 0.8 + 0.2 * random()),
+          floats: kind.floats,
+          shade: kind.shade,
+          bank,
+        });
+      }
       break;
     }
   }
