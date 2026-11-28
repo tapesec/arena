@@ -1728,10 +1728,12 @@ class MapStage {
     const p = player.root.position;
     const last = this.wadeLast;
     this.wadeLast = { x: p.x, z: p.z };
-    const surface = this.waterSurface(p.x, p.z);
+    // Rivière peinte, ou plan d'eau de la carte.
+    const level = this.map && this.map.waterLevel > NO_WATER ? this.map.waterLevel : -Infinity;
+    const surface = Math.max(this.waterSurface(p.x, p.z), level);
     // Les pieds sous l'eau (pas sur le pont, pas sur la berge).
     if (!(p.y < surface - 0.05)) {
-      this.wadeRing = this.wadeStep = 0;
+      this.wadeRing = this.wadeStep = this.wadeSpeed = 0;
       return;
     }
     const speed = last ? Math.hypot(p.x - last.x, p.z - last.z) / dt : 0;
@@ -2512,6 +2514,8 @@ class MapStage {
     this.riverDistance = Infinity;
     this.riverCheck = 0;
     this.heardNight = this.night;
+    this.wadeLast = null;
+    this.wadeSpeed = 0;
     this.ambienceAudio = new AmbienceAudio(audio.output);
     this.bankMusic = new BankMusic(audio.output, this.music);
     this.ambienceAudio.setMix(this.soundMix);
