@@ -38,6 +38,7 @@ import { HeightGrid, MAX_HEIGHT, unionHeightRect, type HeightPatch, type HeightR
 import { centerOf, fingerprint, MapDocument, round, type Change, type MapDraft } from "./mapEditing";
 import { CharacterAssets } from "./game/characterAssets";
 import { applyBankLight, BANK, bankAt, computeBanks } from "./bankLighting";
+import { Ambience } from "./ambience";
 import type { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
 import { CreatePlane } from "@babylonjs/core/Meshes/Builders/planeBuilder";
 import { PointLight } from "@babylonjs/core/Lights/pointLight";
@@ -284,6 +285,9 @@ class MapStage {
   private glows = new Map<string, Mesh>();
   private glowMaterials = new Map<string, StandardMaterial>();
   private glowTexture: DynamicTexture | null = null;
+  // Particules d'ambiance des rives (pollen, papillons, lucioles, brume…), autour du point regardé.
+  private ambience: Ambience | null = null;
+  ambienceEnabled = true;
   // Centre de la zone ombrée (vecteur réutilisé à chaque image).
   private shadowFocus = new Vector3();
 
@@ -1360,6 +1364,15 @@ class MapStage {
       });
     }
     this.updateCharacterLights(strength);
+    if (this.ambienceEnabled && this.grids) {
+      this.ambience ??= new Ambience(this.scene);
+      const { grids, map, banks } = this;
+      this.ambience.update(at, dt, this.night, {
+        height: (x, z) => mapHeight(grids, x, z),
+        bank: (x, z) => (banks ? bankAt(banks, map.size, x, z) : BANK.aube),
+        waterLevel: map.waterLevel ?? NO_WATER,
+      });
+    }
     if (Math.abs(strength - this.lampStrength) > 1e-3 || this.lampsDirty) {
       this.lampStrength = strength;
       this.lampsDirty = false;
@@ -1367,6 +1380,11 @@ class MapStage {
       this.groundMaterial.setLamps(this.lamps);
       for (const material of this.glowMaterials.values()) material.alpha = strength;
     }
+  }
+
+  setAmbience(enabled: boolean) {
+    this.ambienceEnabled = enabled;
+    this.ambience?.setEnabled(enabled);
   }
 
   setBankLighting(enabled: boolean) {
@@ -2250,6 +2268,7 @@ export function MapEditor() {
   const [haze, setHaze] = useState(false);
   const [shadows, setShadows] = useState(true);
   const [bankLight, setBankLight] = useState(true);
+  const [ambience, setAmbience] = useState(true);
   const [edit, setEdit] = useState<EditState>(EMPTY_EDIT);
   const [mode, setMode] = useState<GizmoMode>("position");
   const [tool, setTool] = useState<MapTool>("decor");
@@ -2335,6 +2354,7 @@ export function MapEditor() {
   useEffect(() => stageRef.current?.setHaze(haze), [haze]);
   useEffect(() => stageRef.current?.setShadows(shadows), [shadows]);
   useEffect(() => stageRef.current?.setBankLighting(bankLight), [bankLight]);
+  useEffect(() => stageRef.current?.setAmbience(ambience), [ambience]);
   useEffect(() => stageRef.current?.setGizmoMode(mode), [mode]);
   useEffect(() => stageRef.current?.setSnaps(gridStep, angleStep), [gridStep, angleStep]);
   useEffect(() => {
@@ -2650,6 +2670,10 @@ export function MapEditor() {
         <label className="appearance-row" title="Soleil du matin sur la rive de l'Aube, clair de lune sur celle du Crépuscule, selon la rive du point regardé">
           <input type="checkbox" checked={bankLight} onChange={(e) => setBankLight(e.target.checked)} />
           Lumière des rives (jour à l'Aube, nuit au Crépuscule)
+        </label>
+        <label className="appearance-row" title="Pollen, papillons et reflets sur l'eau à l'Aube ; lucioles et brume basse au Crépuscule">
+          <input type="checkbox" checked={ambience} onChange={(e) => setAmbience(e.target.checked)} />
+          Ambiance des rives (particules)
         </label>
         <label className="appearance-row">
           <input type="checkbox" checked={shadows} onChange={(e) => setShadows(e.target.checked)} />

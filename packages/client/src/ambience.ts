@@ -1,0 +1,385 @@
+// Ambiance des deux rives (voir « Le lore de la nouvelle arène » dans gdd.md) : de petites particules qui vivent autour
+// du point regardé, selon la rive où elles naissent. L'Aube : pollen doré, papillons, reflets sur l'eau. Le Crépuscule :
+// lucioles froides, brume basse (discrète, à hauteur de chevilles : elle ne cache ni les marques au sol ni les lignes
+// de vue). Seule une bulle autour du point regardé est animée : le coût ne dépend pas de la taille de la carte.
+// Chaque sorte est un SolidParticleSystem (un appel de dessin), animé ici chaque image.
+import { Constants } from "@babylonjs/core/Engines/constants";
+import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
+import { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTexture";
+import { Color3, Color4 } from "@babylonjs/core/Maths/math.color";
+import { CreatePlane } from "@babylonjs/core/Meshes/Builders/planeBuilder";
+import type { Mesh } from "@babylonjs/core/Meshes/mesh";
+import type { SolidParticle } from "@babylonjs/core/Particles/solidParticle";
+import { SolidParticleSystem } from "@babylonjs/core/Particles/solidParticleSystem";
+import type { Scene } from "@babylonjs/core/scene";
+import { BANK } from "./bankLighting";
+
+export interface AmbienceWorld {
+  // Hauteur du sol (m).
+  height(x: number, z: number): number;
+  // Rive en (x, z) (BANK).
+  bank(x: number, z: number): number;
+  // Niveau de l'eau (m).
+  waterLevel: number;
+}
+
+// Rayon de la bulle animée autour du point regardé (m).
+export const AMBIENCE_RADIUS = 30;
+
+type Shape = (ctx: CanvasRenderingContext2D, size: number) => void;
+
+interface Kind {
+  name: string;
+  count: number;
+  bank: number;
+  shape: Shape;
+  additive: boolean;
+  // Couché sur le sol (brume) plutôt que tourné vers la caméra.
+  flat?: boolean;
+  colors: Color3[];
+  // Opacité au plus fort.
+  alpha: number;
+  size: [number, number];
+  life: [number, number];
+  // Hauteur au-dessus du sol (ou de l'eau pour BANK.water).
+  above: [number, number];
+  // Vitesse de dérive (m/s).
+  speed: number;
+  // Part de la vie pour apparaître et pour s'effacer.
+  fade: number;
+  // Comportements : battement d'ailes (Hz), virages en zigzag (rad/s), clignotement (Hz), balancement vertical (m).
+  flap?: number;
+  zigzag?: number;
+  blink?: number;
+  bob?: number;
+  // Rotation lente (rad/s ; brume).
+  spin?: number;
+  // Visible surtout le jour (reflets) : s'efface avec la nuit.
+  daylight?: boolean;
+}
+
+// État d'une particule, à côté de celle du SPS.
+interface Mote {
+  x: number;
+  z: number;
+  above: number;
+  heading: number;
+  age: number;
+  life: number;
+  size: number;
+  phase: number;
+  color: Color3;
+  // Vivante (sinon cachée, en attente d'une place sur sa rive).
+  alive: boolean;
+}
+
+const KINDS: Kind[] = [
+  {
+    name: "pollen",
+    count: 160,
+    bank: BANK.aube,
+    shape: dot,
+    additive: true,
+    colors: [new Color3(1, 0.86, 0.5), new Color3(1, 0.95, 0.7)],
+    alpha: 0.7,
+    size: [0.07, 0.14],
+    life: [6, 12],
+    above: [0.3, 2.6],
+    speed: 0.18,
+    fade: 0.25,
+    zigzag: 0.6,
+    bob: 0.15,
+  },
+  {
+    name: "butterfly",
+    count: 18,
+    bank: BANK.aube,
+    shape: butterfly,
+    additive: false,
+    colors: [new Color3(1, 0.88, 0.3), new Color3(1, 1, 0.94), new Color3(1, 0.6, 0.22), new Color3(0.62, 0.8, 1)],
+    alpha: 1,
+    size: [0.3, 0.4],
+    life: [10, 18],
+    above: [0.3, 1.5],
+    speed: 1.1,
+    fade: 0.08,
+    flap: 9,
+    zigzag: 3,
+    bob: 0.25,
+  },
+  {
+    name: "glint",
+    count: 60,
+    bank: BANK.water,
+    shape: star,
+    additive: true,
+    colors: [new Color3(1, 1, 0.9)],
+    alpha: 0.8,
+    size: [0.08, 0.18],
+    life: [0.3, 0.8],
+    above: [0.03, 0.05],
+    speed: 0,
+    fade: 0.45,
+    daylight: true,
+  },
+  {
+    name: "firefly",
+    count: 60,
+    bank: BANK.crepuscule,
+    shape: dot,
+    additive: true,
+    colors: [new Color3(0.6, 1, 0.75), new Color3(0.55, 0.9, 1)],
+    alpha: 1,
+    size: [0.2, 0.3],
+    life: [6, 11],
+    above: [0.3, 2.2],
+    speed: 0.4,
+    fade: 0.2,
+    zigzag: 1.2,
+    blink: 0.45,
+    bob: 0.3,
+  },
+  {
+    name: "mist",
+    count: 36,
+    bank: BANK.crepuscule,
+    shape: puff,
+    additive: false,
+    flat: true,
+    colors: [new Color3(0.75, 0.8, 0.95)],
+    alpha: 0.28,
+    size: [5, 9],
+    life: [14, 22],
+    above: [0.25, 0.35],
+    speed: 0.2,
+    fade: 0.35,
+    spin: 0.05,
+  },
+];
+
+interface Layer {
+  kind: Kind;
+  sps: SolidParticleSystem;
+  mesh: Mesh;
+  motes: Mote[];
+}
+
+export class Ambience {
+  private layers: Layer[] = [];
+  private time = 0;
+  private enabled = true;
+
+  constructor(private readonly scene: Scene) {
+    for (const kind of KINDS) this.layers.push(this.createLayer(kind));
+  }
+
+  private createLayer(kind: Kind): Layer {
+    const sps = new SolidParticleSystem(`ambience-${kind.name}`, this.scene, { updatable: true, isPickable: false });
+    const plane = CreatePlane("ambience-quad", { size: 1 }, this.scene);
+    sps.addShape(plane, kind.count);
+    plane.dispose();
+    const mesh = sps.buildMesh();
+    mesh.isPickable = false;
+    mesh.alwaysSelectAsActiveMesh = true;
+    mesh.hasVertexAlpha = true;
+    sps.billboard = !kind.flat;
+    sps.computeParticleTexture = false;
+    sps.computeParticleVertex = false;
+    const texture = new DynamicTexture(`ambience-${kind.name}`, 64, this.scene, true);
+    const ctx = texture.getContext() as CanvasRenderingContext2D;
+    ctx.clearRect(0, 0, 64, 64);
+    kind.shape(ctx, 64);
+    texture.hasAlpha = true;
+    texture.update();
+    const material = new StandardMaterial(`ambience-${kind.name}`, this.scene);
+    material.disableLighting = true;
+    material.diffuseTexture = texture;
+    material.useAlphaFromDiffuseTexture = true;
+    // Sans éclairage, seule la couleur « émise » passe : blanche, elle laisse voir la texture teintée par particule.
+    material.emissiveColor = Color3.White();
+    material.specularColor = Color3.Black();
+    material.backFaceCulling = false;
+    material.disableDepthWrite = true;
+    material.alphaMode = kind.additive ? Constants.ALPHA_ADD : Constants.ALPHA_COMBINE;
+    // Sans brume de l'horizon : les particules restent dans la bulle proche.
+    material.fogEnabled = false;
+    mesh.material = material;
+    const motes: Mote[] = sps.particles.map(() => ({ x: 0, z: 0, above: 0, heading: 0, age: 0, life: 0, size: 0, phase: 0, color: kind.colors[0], alive: false }));
+    for (const particle of sps.particles) {
+      particle.color = new Color4(1, 1, 1, 0);
+      particle.position.set(0, -1000, 0);
+      if (kind.flat) particle.rotation.x = Math.PI / 2;
+    }
+    sps.setParticles();
+    // Vie étalée : au premier passage, toutes ne renaissent pas ensemble.
+    for (const mote of motes) mote.age = -Math.random() * kind.life[1];
+    return { kind, sps, mesh, motes };
+  }
+
+  setEnabled(enabled: boolean) {
+    this.enabled = enabled;
+    for (const layer of this.layers) layer.mesh.setEnabled(enabled);
+  }
+
+  // Une image : « at » est le point regardé (null : rien), « night » la part de nuit (0 : l'Aube, 1 : le Crépuscule).
+  update(at: { x: number; z: number } | null, dt: number, night: number, world: AmbienceWorld) {
+    if (!this.enabled || !at) return;
+    this.time += dt;
+    for (const layer of this.layers) this.updateLayer(layer, at, dt, night, world);
+  }
+
+  private updateLayer(layer: Layer, at: { x: number; z: number }, dt: number, night: number, world: AmbienceWorld) {
+    const { kind, sps, motes } = layer;
+    const particles = sps.particles;
+    for (let i = 0; i < particles.length; i++) {
+      const mote = motes[i];
+      const particle = particles[i];
+      mote.age += dt;
+      const far = Math.hypot(mote.x - at.x, mote.z - at.z) > AMBIENCE_RADIUS * 1.15;
+      if (mote.age >= mote.life || (mote.alive && far)) {
+        if (mote.age < 0) continue;
+        this.spawn(kind, mote, at, world);
+      }
+      if (!mote.alive || mote.age < 0) {
+        particle.color!.a = 0;
+        particle.position.y = -1000;
+        continue;
+      }
+      this.move(kind, mote, particle, dt, night, world);
+    }
+    sps.setParticles();
+  }
+
+  // Nouvelle place dans la bulle, sur la rive de la sorte (quelques essais ; sinon la particule attend un peu).
+  private spawn(kind: Kind, mote: Mote, at: { x: number; z: number }, world: AmbienceWorld) {
+    mote.age = 0;
+    for (let attempt = 0; attempt < 6; attempt++) {
+      const r = AMBIENCE_RADIUS * Math.sqrt(Math.random());
+      const a = Math.random() * Math.PI * 2;
+      const x = at.x + Math.cos(a) * r;
+      const z = at.z + Math.sin(a) * r;
+      if (world.bank(x, z) !== kind.bank) continue;
+      mote.x = x;
+      mote.z = z;
+      mote.alive = true;
+      mote.life = lerp(kind.life[0], kind.life[1], Math.random());
+      mote.size = lerp(kind.size[0], kind.size[1], Math.random());
+      mote.above = lerp(kind.above[0], kind.above[1], Math.random());
+      mote.heading = Math.random() * Math.PI * 2;
+      mote.phase = Math.random() * Math.PI * 2;
+      mote.color = kind.colors[Math.floor(Math.random() * kind.colors.length)];
+      return;
+    }
+    mote.alive = false;
+    mote.life = 0.5 + Math.random();
+  }
+
+  private move(kind: Kind, mote: Mote, particle: SolidParticle, dt: number, night: number, world: AmbienceWorld) {
+    const t = this.time;
+    if (kind.zigzag) mote.heading += Math.sin(t * 1.7 + mote.phase) * kind.zigzag * dt + (Math.random() - 0.5) * kind.zigzag * 0.5 * dt;
+    if (kind.speed) {
+      const x = mote.x + Math.sin(mote.heading) * kind.speed * dt;
+      const z = mote.z + Math.cos(mote.heading) * kind.speed * dt;
+      // Pas de traversée de la rivière : la particule fait demi-tour au bord de sa rive.
+      if (world.bank(x, z) === kind.bank) {
+        mote.x = x;
+        mote.z = z;
+      } else mote.heading += Math.PI;
+    }
+    const base = kind.bank === BANK.water ? world.waterLevel : world.height(mote.x, mote.z);
+    const bob = kind.bob ? Math.sin(t * 1.3 + mote.phase) * kind.bob : 0;
+    particle.position.set(mote.x, base + mote.above + bob, mote.z);
+    // Apparition et effacement en douceur, clignotement, jour ou nuit.
+    const life = mote.age / mote.life;
+    let alpha = kind.alpha * Math.min(1, life / kind.fade, (1 - life) / kind.fade);
+    if (kind.blink) alpha *= Math.max(0, Math.sin(t * Math.PI * 2 * kind.blink + mote.phase)) ** 2;
+    if (kind.daylight) alpha *= 1 - 0.8 * night;
+    const color = particle.color!;
+    color.set(mote.color.r, mote.color.g, mote.color.b, Math.max(0, alpha));
+    const flap = kind.flap ? 0.15 + 0.85 * Math.abs(Math.cos(t * Math.PI * kind.flap + mote.phase)) : 1;
+    particle.scaling.set(mote.size * flap, mote.size, mote.size);
+    if (kind.spin) particle.rotation.y = mote.phase + t * kind.spin;
+    // Papillon : penché selon son cap (vu de dessus par la caméra du jeu, il garde son allure de face).
+    if (kind.flap) particle.rotation.z = Math.sin(mote.heading) * 0.4;
+  }
+
+  dispose() {
+    for (const layer of this.layers) {
+      const material = layer.mesh.material as StandardMaterial | null;
+      material?.diffuseTexture?.dispose();
+      material?.dispose();
+      layer.sps.dispose();
+    }
+    this.layers = [];
+  }
+}
+
+const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+
+// Formes en blanc (la couleur de chaque particule les teinte).
+function dot(ctx: CanvasRenderingContext2D, size: number) {
+  const gradient = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+  gradient.addColorStop(0, "rgba(255,255,255,1)");
+  gradient.addColorStop(0.3, "rgba(255,255,255,0.7)");
+  gradient.addColorStop(1, "rgba(255,255,255,0)");
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, size, size);
+}
+
+function star(ctx: CanvasRenderingContext2D, size: number) {
+  const c = size / 2;
+  const gradient = ctx.createRadialGradient(c, c, 0, c, c, c);
+  gradient.addColorStop(0, "rgba(255,255,255,1)");
+  gradient.addColorStop(1, "rgba(255,255,255,0)");
+  ctx.fillStyle = gradient;
+  ctx.beginPath();
+  for (let i = 0; i < 8; i++) {
+    const a = (i * Math.PI) / 4;
+    const r = i % 2 ? size * 0.09 : size * 0.5;
+    ctx.lineTo(c + Math.cos(a) * r, c + Math.sin(a) * r);
+  }
+  ctx.closePath();
+  ctx.fill();
+}
+
+// Papillon vu de face : deux paires d'ailes (bord plus sombre) et un corps fin.
+function butterfly(ctx: CanvasRenderingContext2D, size: number) {
+  const c = size / 2;
+  ctx.lineWidth = size * 0.035;
+  ctx.strokeStyle = "rgba(60,45,35,0.9)";
+  for (const side of [-1, 1]) {
+    ctx.fillStyle = "rgba(255,255,255,1)";
+    ctx.beginPath();
+    ctx.ellipse(c + side * size * 0.2, c - size * 0.1, size * 0.2, size * 0.24, side * -0.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.ellipse(c + side * size * 0.15, c + size * 0.17, size * 0.13, size * 0.15, side * 0.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    // Tache sur l'aile.
+    ctx.fillStyle = "rgba(70,50,40,0.55)";
+    ctx.beginPath();
+    ctx.arc(c + side * size * 0.24, c - size * 0.14, size * 0.05, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.fillStyle = "rgba(50,38,30,1)";
+  ctx.beginPath();
+  ctx.ellipse(c, c, size * 0.035, size * 0.25, 0, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+// Nappe de brume : une tache très douce aux bords irréguliers.
+function puff(ctx: CanvasRenderingContext2D, size: number) {
+  const c = size / 2;
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    const x = c + Math.cos(a) * size * 0.14;
+    const y = c + Math.sin(a) * size * 0.14;
+    const gradient = ctx.createRadialGradient(x, y, 0, x, y, size * 0.34);
+    gradient.addColorStop(0, "rgba(255,255,255,0.35)");
+    gradient.addColorStop(1, "rgba(255,255,255,0)");
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, size, size);
+  }
+}
