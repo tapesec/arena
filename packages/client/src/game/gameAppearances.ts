@@ -1,3 +1,4 @@
+import { campOfTeam } from "@arena/shared";
 import data from "./gameAppearances.json";
 import { isCustom, isMonster, type GameAppearance } from "./appearance";
 import type { CustomCharacter } from "./characterAssets";
@@ -8,7 +9,7 @@ export const GAME_APPEARANCES = data as unknown as Record<string, (GameAppearanc
 // Camp (jeu de personnages, 0 ou 1) d'une équipe : tiré au sort à chaque partie par le serveur (campSwap), le même
 // pour tous les joueurs. Les deux équipes ont toujours des camps différents.
 export function campOf(team: number, campSwap: boolean): number {
-  return campSwap ? 1 - team : team;
+  return campOfTeam(team, campSwap);
 }
 
 // Personnage d'un joueur : l'apparence de son camp (voir campOf) ; undefined sans apparence pour ce camp (le modèle de

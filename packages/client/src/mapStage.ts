@@ -111,6 +111,12 @@ function partPosition(object: MapObject, part: HandlePart): { x: number; y: numb
   return { x: object.x + dx * c + dz * s, y: object.y + height, z: object.z - dx * s + dz * c };
 }
 
+// En jeu, un décor qui coupe la vue et dépasse cette hauteur (m) s'estompe quand il cache le personnage, jusqu'à cette
+// opacité, à cette vitesse.
+const FADE_MIN_HEIGHT = 2.5;
+const FADED = 0.2;
+const FADE_SPEED = 8;
+
 // Images à attendre avant de préparer de nouveau le matériau d'une pièce qui vient d'être assombrie (voir tick).
 const SHADE_REFRESH_FRAMES = 5;
 // Couleurs des zones de préparation dans l'éditeur (première, deuxième).
@@ -251,6 +257,7 @@ export class MapStage {
   readonly viewer: boolean;
   // En jeu : personnage que les lampes proches éclairent.
   litCharacter: LitCharacter | null = null;
+  private fadersBuilt = false;
   readonly engine: Engine;
   readonly scene: Scene;
   readonly camera: UniversalCamera;
@@ -570,6 +577,80 @@ export class MapStage {
     return "grass";
   }
 
+  // --- Bâtiments qui cachent le personnage (en jeu) ---
+
+  // Décors hauts qui coupent la vue (maisons, châteaux, murs) : quand l'un d'eux se trouve entre la caméra et le
+  // personnage, il devient transparent. Les décors sont des instances (une transparence commune à toutes les copies) :
+  // le décor caché est remplacé, le temps du fondu, par des copies ordinaires de ses pièces.
+  private faders: { meshes: InstancedMesh[]; ghosts: Mesh[] | null; opacity: number }[] = [];
+  private occluderRay = new Ray(Vector3.Zero(), Vector3.Forward(), 1);
+
+  private buildFaders() {
+    this.faders = [];
+    const groups = new Map<string, InstancedMesh[]>();
+    for (const object of this.doc?.list() ?? []) {
+      if (object.collision !== "sight" && object.collision !== "both") continue;
+      const item = CATALOG_ITEMS.get(object.asset);
+      if (!item || (item.max[1] - item.min[1]) * object.scale < FADE_MIN_HEIGHT) continue;
+      const meshes = (this.anchors.get(object.id)?.getChildMeshes(false) ?? []).filter((m): m is InstancedMesh => m instanceof InstancedMesh);
+      if (!meshes.length) continue;
+      const key = object.group ?? object.id;
+      groups.set(key, [...(groups.get(key) ?? []), ...meshes]);
+    }
+    for (const meshes of groups.values()) this.faders.push({ meshes, ghosts: null, opacity: 1 });
+  }
+
+  // eye : position de la caméra ; focus : le personnage (à hauteur de poitrine), ou null (rien n'est estompé).
+  updateOccluders(eye: Vector3, focus: Vector3 | null, dt: number) {
+    const ray = this.occluderRay;
+    if (focus) {
+      ray.origin.copyFrom(eye);
+      focus.subtractToRef(eye, ray.direction);
+      ray.length = ray.direction.length();
+      ray.direction.normalize();
+    }
+    const step = Math.min(1, dt * FADE_SPEED);
+    for (const fader of this.faders) {
+      // Boîte en coordonnées du monde (intersectsBox lit la boîte dans le repère de la pièce).
+      const hides =
+        !!focus &&
+        fader.meshes.some((mesh) => {
+          const box = mesh.getBoundingInfo().boundingBox;
+          // Seulement entre la caméra et le personnage (pas derrière lui) : le centre de la boîte avant lui sur le rayon.
+          const c = box.centerWorld;
+          const along = (c.x - ray.origin.x) * ray.direction.x + (c.y - ray.origin.y) * ray.direction.y + (c.z - ray.origin.z) * ray.direction.z;
+          return along < ray.length && ray.intersectsBoxMinMax(box.minimumWorld, box.maximumWorld);
+        });
+      const target = hides ? FADED : 1;
+      if (Math.abs(target - fader.opacity) < 1e-3 && (target === 1 ? !fader.ghosts?.[0]?.isEnabled() : true)) continue;
+      fader.opacity += (target - fader.opacity) * step;
+      const faded = fader.opacity < 0.99;
+      if (faded && !fader.ghosts) fader.ghosts = fader.meshes.map((mesh) => this.ghostOf(mesh));
+      for (const mesh of fader.meshes) mesh.setEnabled(!faded);
+      for (const ghost of fader.ghosts ?? []) {
+        ghost.setEnabled(faded);
+        ghost.visibility = fader.opacity;
+      }
+    }
+  }
+
+  // Copie ordinaire d'une pièce instanciée, à sa place (pour la rendre transparente seule).
+  private ghostOf(mesh: InstancedMesh): Mesh {
+    const ghost = mesh.sourceMesh.clone(`${mesh.name}-fade`, null, true, false);
+    const scaling = new Vector3();
+    const rotation = new Quaternion();
+    const position = new Vector3();
+    mesh.computeWorldMatrix(true).decompose(scaling, rotation, position);
+    ghost.parent = null;
+    ghost.position.copyFrom(position);
+    ghost.rotationQuaternion = rotation;
+    ghost.scaling.copyFrom(scaling);
+    ghost.isPickable = false;
+    ghost.receiveShadows = true;
+    ghost.setEnabled(false);
+    return ghost;
+  }
+
   get riverReady(): boolean {
     return !this.riverStale && !!this.banks;
   }
@@ -584,6 +665,10 @@ export class MapStage {
       this.shadedSources.delete(source);
     }
     if (this.scatterStale) this.rebuildScatter();
+    if (!this.fadersBuilt && this.doc && this.templatesReady) {
+      this.fadersBuilt = true;
+      this.buildFaders();
+    }
     if (this.riverStale && this.banks && !this.banksStale) this.rebuildRiver();
     if (this.rimStale && this.banks && !this.banksStale && !this.riverStale && this.templatesReady) this.rebuildRim();
     this.updateBanks(Math.min(dt, 0.1));

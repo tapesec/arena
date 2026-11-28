@@ -7,7 +7,7 @@ import {
   LOBBY_DURATION,
   MATCH_SIZE,
   PREPARATION_DURATION,
-  START_ZONES,
+  startZoneOf, START_ZONES,
   TICK_RATE,
   cleanName,
   confineToZone,
@@ -453,7 +453,8 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       const classDef = getClass(player.classId)!;
       initVitals(player, classDef);
 
-      const zone = START_ZONES[player.team];
+      // Chaque camp part de sa rive (héros à l'Aube, monstres au Crépuscule).
+      const zone = startZoneOf(player.team, this.state.campSwap);
       const spawn = spawnPosition(zone, indexInTeam[player.team]++, teamSizes[player.team]);
       player.x = spawn.x;
       player.z = spawn.z;
@@ -462,11 +463,18 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
 
       const runtime = new PlayerRuntime(id, player, classDef);
       this.combat.add(runtime);
-      if (player.isBot) this.bots.push(createBotBrain(runtime, this.combat, this.pathfinder));
+      if (player.isBot) this.bots.push(this.botBrain(runtime));
     });
 
     // Pendant la préparation, chacun reste dans la zone de départ de son équipe.
-    this.combat.confine = (runtime, pos) => confineToZone(pos, START_ZONES[runtime.state.team]);
+    this.combat.confine = (runtime, pos) => confineToZone(pos, startZoneOf(runtime.state.team, this.state.campSwap));
+  }
+
+  // Bot : il connaît la zone de départ de chaque équipe (celle de la rive de son camp).
+  private botBrain(runtime: PlayerRuntime) {
+    const brain = createBotBrain(runtime, this.combat, this.pathfinder);
+    brain.startZones = [startZoneOf(0, this.state.campSwap), startZoneOf(1, this.state.campSwap)];
+    return brain;
   }
 
   private startFight() {
@@ -496,7 +504,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       this.arrivals = this.arrivals.filter((arrival) => arrival !== id);
       player.name = this.freshName();
       this.combat.setInput(id, NO_INPUT);
-      this.bots.push(createBotBrain(runtime, this.combat, this.pathfinder));
+      this.bots.push(this.botBrain(runtime));
       this.replacedByBot.add(id);
       client.send("replacedByBot");
       // Départ voulu : le client ne tente pas de se reconnecter.

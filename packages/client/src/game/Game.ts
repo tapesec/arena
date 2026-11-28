@@ -28,7 +28,7 @@ import {
   MELEE_RANGE,
   inputToDirection,
   NO_INPUT,
-  START_ZONES,
+  campOfTeam, startZoneOf, START_ZONES,
   confineToZone,
   isIncapacitated,
   type ClassId,
@@ -67,6 +67,7 @@ import { createLights, createSky } from "./environment";
 import { COMMON_SOUND_CHOICES, audio, choiceRecipes } from "../audio/AudioManager";
 import { Shadows } from "./shadows";
 import { MapStage } from "../mapStage";
+import { StartMarkers } from "./startMarkers";
 import type { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
 import { FogOfWar, type FogWatcher } from "./FogOfWar";
 import { SpellEffects } from "./SpellEffects";
@@ -177,6 +178,9 @@ const SWING_EVENTS = new Set<CombatEvent["kind"]>(["damage", "blocked", "evaded"
 // Au-delà de ces dégâts (ou sur un critique), la réaction est plus marquée.
 const HEAVY_HIT = 200;
 
+// Hauteur du point visé sur le personnage pour savoir si un bâtiment le cache.
+const OCCLUDER_FOCUS_HEIGHT = new Vector3(0, 1.2, 0);
+
 export class Game {
   private engine: Engine;
   private scene: Scene;
@@ -186,6 +190,8 @@ export class Game {
   private spellEffects: SpellEffects;
   // La carte de l'éditeur (arene.json), affichée comme dans l'éditeur, en lecture seule.
   private mapStage: MapStage | null = null;
+  // Repères des zones de départ (anneau, bannières) jusqu'au début du combat.
+  private startMarkers: StartMarkers | null = null;
   private shadows: Shadows | null = null;
   private fog: FogOfWar;
   private gameAudio: GameAudio;
@@ -378,6 +384,7 @@ export class Game {
     this.spellEffects.dispose();
     this.fog.dispose();
     this.mapStage?.dispose();
+    this.startMarkers?.dispose();
     this.shadows?.dispose();
     this.gameAudio.dispose();
     this.sendPerf();
@@ -551,6 +558,7 @@ export class Game {
     createSky(this.scene);
     const skyLight = this.scene.lights.find((light) => light.getClassName() === "HemisphericLight") as HemisphericLight;
     this.mapStage = new MapStage({ scene: this.scene, sun, skyLight, shadows: this.shadows });
+    this.startMarkers = new StartMarkers(this.scene);
   }
 
   // Décor de la carte : chargé avec le reste ; le voile du brouillard passe ensuite au-dessus de l'eau.
@@ -1157,7 +1165,13 @@ export class Game {
       this.mapStage.focus = { x: target.x, z: target.z };
       this.mapStage.litCharacter = this.self ? { position: this.self.root.position, meshes: this.self.meshes } : null;
       this.mapStage.viewTick(dt);
+      // Un bâtiment entre la caméra et son personnage s'estompe.
+      const chest = this.self?.isAlive ? this.self.root.position.add(OCCLUDER_FOCUS_HEIGHT) : null;
+      this.mapStage.updateOccluders(this.camera.camera.globalPosition, chest, dt);
     }
+    // Zone de son camp en bleu, l'autre en rouge ; plus rien une fois le combat commencé.
+    const phase = this.matchState.phase;
+    this.startMarkers?.update(this.self ? campOfTeam(this.self.state.team, this.matchState.campSwap) : -1, phase !== "fighting" && phase !== "ended");
     const match = this.matchState;
     // Arrivée après le choix de classe (pas d'écran de choix) : le préchargement n'a rien à attendre.
     if (match.phase && match.phase !== "classSelect") lobbyReady();
@@ -1270,7 +1284,7 @@ export class Game {
       !this.isSpectating &&
       this.loading.progress >= 1;
     const target = this.targetId && this.targetId !== this.room.sessionId ? this.players.get(this.targetId) : undefined;
-    const zone = START_ZONES[self.state.team];
+    const zone = startZoneOf(self.state.team, this.matchState.campSwap);
     const root = self.root;
     self.predicted = this.predictor.update(
       dt,

@@ -37,6 +37,16 @@ export interface StartZone {
 export const START_ZONES: StartZone[] = ARENA_MAP.starts.slice(0, 2).map(({ x, z, radius }) => ({ x, z, radius }));
 if (START_ZONES.length < 2) throw new Error("carte du jeu : il faut deux zones de départ");
 
+// Camp (0 : l'Aube, les héros ; 1 : le Crépuscule, les monstres) d'une équipe : tiré au sort à chaque partie (campSwap).
+export function campOfTeam(team: number, campSwap: boolean): number {
+  return campSwap ? 1 - team : team;
+}
+
+// Zone de départ d'une équipe : celle de la rive de son camp (la première zone de la carte est sur la rive de l'Aube).
+export function startZoneOf(team: number, campSwap: boolean): StartZone {
+  return START_ZONES[campOfTeam(team, campSwap)];
+}
+
 // Garde une position à l'intérieur d'une zone de départ (pendant la préparation).
 export function confineToZone(pos: Position, zone: StartZone): Position {
   const dx = pos.x - zone.x;
