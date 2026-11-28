@@ -18,13 +18,14 @@ const FLAT = {
   "flat-grass-dark": { color: "#5e9038", variation: 0.06 },
   "flat-path": { color: "#daae7d", variation: 0.05 },
   "flat-earth": { color: "#a07a5a", variation: 0.06 },
-  // Dalles du camp 2 (camp sombre) : gris ardoise (#8f9a9f avant le 2026-11-28, trop clair).
-  "flat-stone": { color: "#666d70", variation: 0.06 },
   "flat-sand": { color: "#cdb99a", variation: 0.05, ripples: true },
   "flat-water": { color: "#62a0d0", variation: 0.05, ripples: true },
 };
 // Pavés : pierres de couleurs voisines, joints plus sombres.
 const PAVING = { name: "flat-paving", stone: "#a69f9a", mortar: "#736762", cells: 7 };
+// Dalles du camp du Crépuscule (couche « Pierre », tuile de 10 m) : grandes dalles d'ardoise (environ 1,4 m), teintes plus
+// inégales, joints sombres envahis de mousse. (Avant le 2026-11-28 : un aplat gris, #8f9a9f puis #666d70.)
+const FLAGSTONE = { name: "flat-stone", stone: "#6a7073", mortar: "#3f4a3a", cells: 7, shadeRange: 0.3, jointWidth: 0.05 };
 
 const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 
@@ -70,12 +71,12 @@ async function flat(name, { color, variation, ripples }, seed) {
 }
 
 // Pavés : cellules de Voronoï sur la tuile (distances prises en tenant compte de la répétition).
-async function paving({ name, stone, mortar, cells }) {
+async function paving({ name, stone, mortar, cells, shadeRange = 0.16, jointWidth = 0.06 }) {
   let s = 7;
   const random = () => ((s = (s * 16807) % 2147483647) / 2147483647);
   const points = [];
   for (let gy = 0; gy < cells; gy++) {
-    for (let gx = 0; gx < cells; gx++) points.push({ x: (gx + 0.2 + random() * 0.6) / cells, y: (gy + 0.2 + random() * 0.6) / cells, shade: 0.92 + random() * 0.16 });
+    for (let gx = 0; gx < cells; gx++) points.push({ x: (gx + 0.2 + random() * 0.6) / cells, y: (gy + 0.2 + random() * 0.6) / cells, shade: 1 - shadeRange / 2 + random() * shadeRange });
   }
   const base = rgb(stone);
   const joint = rgb(mortar);
@@ -99,7 +100,7 @@ async function paving({ name, stone, mortar, cells }) {
       // Joint : près de la frontière entre deux pierres.
       const edge = (second - first) * cells;
       const i = (y * SIZE + x) * 3;
-      const t = Math.min(1, Math.max(0, (edge - 0.06) / 0.05));
+      const t = Math.min(1, Math.max(0, (edge - jointWidth) / 0.05));
       for (let c = 0; c < 3; c++) pixels[i + c] = Math.round(joint[c] * (1 - t) + base[c] * nearest.shade * t);
     }
   }
@@ -110,3 +111,4 @@ await mkdir(OUT, { recursive: true });
 let seed = 11;
 for (const [name, def] of Object.entries(FLAT)) await flat(name, def, (seed += 7919));
 await paving(PAVING);
+await paving(FLAGSTONE);
