@@ -72,6 +72,8 @@ const CATALOG = catalogJson as DecorCatalog;
 const WALL_NORMAL_Y = 0.5;
 // Lampes qui éclairent le personnage du mode jeu (les plus proches de lui).
 const CHARACTER_LAMPS = 4;
+// Deux clics plus rapprochés (ms) : un double-clic.
+const DOUBLE_CLICK_MS = 400;
 
 // Position de la lumière d'un décor allumé : décalage (x, hauteur, z) dans les axes du décor (il tourne avec lui).
 function lampPosition(object: MapObject): { x: number; y: number; z: number } {
@@ -176,6 +178,8 @@ export interface EditState {
   starts: MapStart[];
   // Mode Chemin : points du tracé en cours.
   pathPoints: number;
+  // Lumière du décor choisi déplacée aux poignées (double-clic sur un décor allumé).
+  movingLight: boolean;
 }
 
 export type GizmoMode = "position" | "rotation" | "scale";
@@ -343,6 +347,11 @@ class MapStage {
         window.setTimeout(() => (this.dragging = false), 0);
       });
     }
+    // Lumière déplacée : sa lueur suit la poignée pendant le geste.
+    position.onDragObservable.add(() => {
+      const handle = this.lightHandle;
+      if (handle) this.glows.get(handle.id)?.position.copyFrom(handle.node.position);
+    });
     this.setGizmoMode("position");
     this.gizmos.attachToNode(null);
 
@@ -1372,6 +1381,7 @@ class MapStage {
   private sync(changes: Change[]) {
     const touched = new Set(changes.map((c) => c.id));
     const reselect = [...this.selection].filter((id) => !touched.has(id) || this.doc?.get(id));
+    const movingLight = this.lightHandle?.id;
     this.releaseSelection();
     for (const id of touched) {
       this.removeAnchor(id);
@@ -1379,6 +1389,8 @@ class MapStage {
       if (object) this.createAnchor(object);
     }
     this.selectIds(reselect);
+    // Lumière en cours de déplacement (geste, annuler, rétablir) : la poignée revient sur elle.
+    if (movingLight && this.selection.has(movingLight)) this.moveLight(true);
   }
 
   // Boîtes en fil de fer (collisions, sélection) : une pièce source cachée par sorte, copiée en instances (un appel de
@@ -1434,7 +1446,59 @@ class MapStage {
 
   // --- Sélection ---
 
+  // --- Lumière d'un décor déplacée aux poignées ---
+
+  // Poignée posée sur la lumière du décor « id », tournée comme lui : les flèches suivent ses axes (x de côté, y en haut,
+  // z vers l'avant), ceux des champs « Lumière x / Hauteur / Lumière z ».
+  private lightHandle: { id: string; node: TransformNode } | null = null;
+
+  moveLight(on: boolean) {
+    this.stopMovingLight();
+    const object = on && this.selection.size === 1 ? this.doc?.get([...this.selection][0]) : null;
+    if (object?.light) {
+      const node = new TransformNode("map-light-handle", this.scene);
+      const at = lampPosition(object);
+      node.position.set(at.x, at.y, at.z);
+      node.rotationQuaternion = Quaternion.RotationAxis(Vector3.Up(), object.ry);
+      this.lightHandle = { id: object.id, node };
+      // Seules les flèches de déplacement, sur la poignée (le pivot de la sélection ne bouge pas).
+      const gizmos = this.gizmos.gizmos;
+      gizmos.rotationGizmo!.attachedNode = null;
+      gizmos.scaleGizmo!.attachedNode = null;
+      this.gizmos.positionGizmoEnabled = true;
+      this.gizmos.rotationGizmoEnabled = false;
+      this.gizmos.scaleGizmoEnabled = false;
+      this.gizmos.attachToNode(node);
+    }
+    this.onEdit();
+  }
+
+  private stopMovingLight() {
+    if (!this.lightHandle) return;
+    this.lightHandle.node.dispose();
+    this.lightHandle = null;
+    this.setGizmoMode(this.gizmoMode);
+  }
+
+  // Fin d'un geste sur la poignée de la lumière : son décalage dans les axes du décor.
+  private endLightDrag(handle: { id: string; node: TransformNode }) {
+    const doc = this.doc;
+    const object = doc?.get(handle.id);
+    if (!doc || !object?.light) return;
+    const dx = handle.node.position.x - object.x;
+    const dz = handle.node.position.z - object.z;
+    const c = Math.cos(object.ry);
+    const s = Math.sin(object.ry);
+    // Inverse de lampPosition : monde → axes du décor.
+    const x = round(dx * c - dz * s);
+    const z = round(dx * s + dz * c);
+    const height = round(handle.node.position.y - object.y);
+    const light = { ...object.light, x: x || undefined, height, z: z || undefined };
+    this.sync(doc.commit(doc.updates([{ ...object, light }])));
+  }
+
   private releaseSelection() {
+    this.stopMovingLight();
     for (const id of this.selection) {
       const anchor = this.anchors.get(id);
       if (!anchor) continue;
@@ -1493,6 +1557,8 @@ class MapStage {
 
   setGizmoMode(mode: GizmoMode) {
     this.gizmoMode = mode;
+    // Poignée de la lumière : les flèches y restent (le mode reprend à sa sortie).
+    if (this.lightHandle) return;
     const position = this.gizmos.gizmos.positionGizmo!;
     const rotation = this.gizmos.gizmos.rotationGizmo!;
     const scale = this.gizmos.gizmos.scaleGizmo!;
@@ -1515,6 +1581,10 @@ class MapStage {
 
   // Fin d'un geste sur une poignée : chaque objet sélectionné prend la place où le pivot l'a emmené.
   private endDrag() {
+    if (this.lightHandle) {
+      this.endLightDrag(this.lightHandle);
+      return;
+    }
     const pivot = this.pivot;
     const doc = this.doc;
     if (!pivot || !doc) return;
@@ -1634,6 +1704,15 @@ class MapStage {
       if (!event.shiftKey) this.selectIds([]);
       return;
     }
+    // Double-clic sur un décor allumé : sa lumière se déplace aux poignées.
+    const last = this.lastClick;
+    this.lastClick = { id, time: performance.now() };
+    if (!event.shiftKey && last?.id === id && this.lastClick.time - last.time < DOUBLE_CLICK_MS && this.doc.get(id)?.light) {
+      this.lastClick = null;
+      this.selectIds([id]);
+      this.moveLight(true);
+      return;
+    }
     const ids = this.doc.pickSelection(id, event.altKey);
     if (!event.shiftKey) {
       this.selectIds(ids);
@@ -1648,6 +1727,8 @@ class MapStage {
     }
     this.selectIds([...next]);
   }
+
+  private lastClick: { id: string; time: number } | null = null;
 
   private groundAtPointer(): { x: number; z: number } | null {
     if (!this.grids) return null;
@@ -1847,6 +1928,7 @@ class MapStage {
       scatter: this.scatterRules,
       starts: this.starts,
       pathPoints: this.pathPoints.length,
+      movingLight: !!this.lightHandle,
     };
   }
 
@@ -2146,7 +2228,7 @@ function releaseFocus(target: HTMLElement) {
 
 const GRID_STEPS = [0, 0.25, 0.5, 1, 2];
 const ANGLE_STEPS = [0, 5, 15, 45, 90];
-const EMPTY_EDIT: EditState = { selection: [], dirty: false, canUndo: false, canRedo: false, placing: null, clipboard: 0, waterLevel: NO_WATER, scatter: [], starts: [], pathPoints: 0 };
+const EMPTY_EDIT: EditState = { selection: [], dirty: false, canUndo: false, canRedo: false, placing: null, clipboard: 0, waterLevel: NO_WATER, scatter: [], starts: [], pathPoints: 0, movingLight: false };
 
 export function MapEditor() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -2362,6 +2444,7 @@ export function MapEditor() {
         stage.deleteSelection();
       } else if (event.key === "Escape") {
         if (stage.editState().placing) stage.stopPlacing();
+        else if (stage.editState().movingLight) stage.moveLight(false);
         else stage.select([]);
       } else if (stage.tool !== "decor" && (event.key === "[" || event.key === "]")) {
         // Taille du pinceau : [ plus petit, ] plus grand.
@@ -2944,6 +3027,9 @@ function SelectionPanel({ stage, edit }: { stage: MapStage | null; edit: EditSta
           <NumberField label="Lumière x (m)" value={single.light.x ?? 0} step={0.1} onChange={(x) => set({ light: { ...single.light!, x: x || undefined } })} />
           <NumberField label="Hauteur (m)" value={single.light.height ?? round(lampPosition(single).y - single.y)} step={0.1} onChange={(height) => set({ light: { ...single.light!, height } })} />
           <NumberField label="Lumière z (m)" value={single.light.z ?? 0} step={0.1} onChange={(z) => set({ light: { ...single.light!, z: z || undefined } })} />
+          <button type="button" className={edit.movingLight ? "active" : undefined} title="Les flèches déplacent la lumière dans les axes du décor (aussi : double-clic sur le décor ; Échap pour finir)" onClick={() => stage.moveLight(!edit.movingLight)}>
+            {edit.movingLight ? "Finir" : "Déplacer la lumière"}
+          </button>
         </div>
       )}
       <label className="appearance-row" title="Mode jeu : on marche dessus et on monte ses marches (60 cm au plus) ; ses formes, et non sa boîte, arrêtent le passage">
