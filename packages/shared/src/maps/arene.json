@@ -93,6 +93,7 @@
       "fade": 3
     }
   ],
+  "music": {"aube":"shine","crepuscule":"hiddenPalace"},
   "objects": [
     {"id":"o11","asset":"lp-env/Log_2","x":9.908,"y":0.486,"z":-29.222,"ry":0,"scale":1,"collision":"move"},
     {"id":"o115","asset":"kk-hex/building_castle_blue","x":-43.01,"y":0,"z":-26.769,"ry":0,"scale":2.785,"collision":"both"},
