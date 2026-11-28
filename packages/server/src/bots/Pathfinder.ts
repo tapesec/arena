@@ -1,4 +1,28 @@
-import { ARENA_SIZE, PLAYER_RADIUS, hasClearPath, isInsideObstacle, type Position } from "@arena/shared";
+import { ARENA, ARENA_SIZE, PLAYER_RADIUS, WATER_SLOW, hasClearPath, isInsideObstacle, type MapGeometry, type Position } from "@arena/shared";
+
+// Grille de navigation de la carte (cases bloquées, passages entre cases voisines) : la même pour toutes les salles,
+// calculée une fois.
+interface NavGrid {
+  blocked: Uint8Array;
+  // Par case, un bit par direction voisine (voir DIRECTIONS) : on y passe en ligne droite (ni décor, ni marche trop
+  // haute comme un parapet de pont).
+  links: Uint8Array;
+  // Cases dans l'eau : plus chères à traverser (on y va moins vite), les bots préfèrent le pont et les gués.
+  water: Uint8Array;
+}
+const WATER_COST = 1 / (1 - WATER_SLOW);
+const DIRECTIONS: [number, number][] = [
+  [-1, -1],
+  [0, -1],
+  [1, -1],
+  [-1, 0],
+  [1, 0],
+  [-1, 1],
+  [0, 1],
+  [1, 1],
+];
+// Une grille par géométrie de carte (les tests en changent).
+const navGrids = new WeakMap<MapGeometry, NavGrid>();
 
 // Taille d'une case de la grille de navigation, en mètres.
 const CELL_SIZE = 1;
@@ -13,6 +37,8 @@ const SQRT2 = Math.SQRT2;
 export class Pathfinder {
   private readonly size = Math.round(ARENA_SIZE / CELL_SIZE);
   private readonly blocked: Uint8Array;
+  private readonly links: Uint8Array;
+  private readonly water: Uint8Array;
   // Tableaux de travail de l'A*, gardés d'une recherche à l'autre (un bot en relance plusieurs par seconde) : une case
   // n'est valable que si son tampon vaut la recherche en cours, ce qui évite de tout remettre à zéro.
   private readonly cost: Float32Array;
@@ -23,19 +49,44 @@ export class Pathfinder {
   private readonly open = new MinHeap();
 
   constructor() {
-    this.blocked = new Uint8Array(this.size * this.size);
+    let grid = navGrids.get(ARENA);
+    if (!grid) navGrids.set(ARENA, (grid = this.buildGrid()));
+    this.blocked = grid.blocked;
+    this.links = grid.links;
+    this.water = grid.water;
     this.cost = new Float32Array(this.size * this.size);
     this.cameFrom = new Int32Array(this.size * this.size);
     this.stamp = new Uint32Array(this.size * this.size);
     this.closedStamp = new Uint32Array(this.size * this.size);
+  }
+
+  private buildGrid(): NavGrid {
+    const n = this.size;
+    const blocked = new Uint8Array(n * n);
+    const links = new Uint8Array(n * n);
+    const water = new Uint8Array(n * n);
     const limit = ARENA_SIZE / 2 - MARGIN;
-    for (let row = 0; row < this.size; row++) {
-      for (let col = 0; col < this.size; col++) {
+    for (let row = 0; row < n; row++) {
+      for (let col = 0; col < n; col++) {
         const center = this.cellCenter(col, row);
         const outside = Math.abs(center.x) > limit || Math.abs(center.z) > limit;
-        if (outside || isInsideObstacle(center, MARGIN)) this.blocked[row * this.size + col] = 1;
+        if (outside || isInsideObstacle(center, MARGIN)) blocked[row * n + col] = 1;
+        if (ARENA.water(center.x, center.z)) water[row * n + col] = 1;
       }
     }
+    for (let row = 0; row < n; row++)
+      for (let col = 0; col < n; col++) {
+        const cell = row * n + col;
+        if (blocked[cell]) continue;
+        const from = this.cellCenter(col, row);
+        DIRECTIONS.forEach(([dx, dz], bit) => {
+          const x = col + dx;
+          const z = row + dz;
+          if (x < 0 || z < 0 || x >= n || z >= n || blocked[z * n + x]) return;
+          if (hasClearPath(from, this.cellCenter(x, z), MARGIN)) links[cell] |= 1 << bit;
+        });
+      }
+    return { blocked, links, water };
   }
 
   // Liste de points de passage jusqu'à la destination (sans le point de départ), ou null si impossible.
@@ -83,6 +134,8 @@ export class Pathfinder {
       for (let dz = -1; dz <= 1; dz++) {
         for (let dx = -1; dx <= 1; dx++) {
           if (dx === 0 && dz === 0) continue;
+          // Passage vers cette voisine (décors, marches : voir buildGrid).
+          if (!(this.links[current] & (1 << ((dz + 1) * 3 + (dx + 1) - ((dz + 1) * 3 + (dx + 1) > 4 ? 1 : 0))))) continue;
           const x = cx + dx;
           const z = cz + dz;
           if (x < 0 || z < 0 || x >= n || z >= n) continue;
@@ -91,7 +144,7 @@ export class Pathfinder {
           // En diagonale, on ne coupe pas le coin d'un obstacle.
           if (dx !== 0 && dz !== 0 && (this.blocked[cz * n + x] || this.blocked[z * n + cx])) continue;
 
-          const newCost = cost[current] + (dx !== 0 && dz !== 0 ? SQRT2 : 1);
+          const newCost = cost[current] + (dx !== 0 && dz !== 0 ? SQRT2 : 1) * (this.water[next] ? WATER_COST : 1);
           if (stamp[next] === search && newCost >= cost[next]) continue;
           stamp[next] = search;
           cost[next] = newCost;

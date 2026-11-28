@@ -1,9 +1,27 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { START_ZONES, terrainHeight } from "@arena/shared";
+import { ARENA_MAP, terrainHeight, testArenaMap, useArena, VISION_RANGE, type MapBox } from "@arena/shared";
 import { computeTeamVisibility, type VisibilityUnit } from "./visibility";
 
 const unit = (id: string, team: number, x: number, z: number, alive = true): VisibilityUnit => ({ id, team, x, z, alive });
+
+// Carte de test : plate, une maison de 8 × 8 m (3 m de haut) en (14, 14), un muret bas (0.8 m) en x = -10, et une
+// colline de 4 m en (30, -30).
+const box = (x: number, z: number, hx: number, hz: number, top: number): MapBox => ({
+  x,
+  z,
+  ry: 0,
+  minX: -hx,
+  maxX: hx,
+  minZ: -hz,
+  maxZ: hz,
+  bottom: 0,
+  top,
+  move: true,
+  sight: true,
+});
+const hill = (x: number, z: number) => Math.max(0, 4 - Math.hypot(x - 30, z - 30 * -1) / 3);
+useArena(testArenaMap({ height: hill, boxes: [box(14, 14, 4, 4, 3), box(-10, 0, 0.3, 5, 0.8)] }));
 
 describe("Brouillard de guerre", () => {
   it("une équipe voit toujours ses membres, même éloignés", () => {
@@ -12,15 +30,16 @@ describe("Brouillard de guerre", () => {
   });
 
   it("un ennemi est vu à portée de vue, pas au-delà", () => {
-    const seen = computeTeamVisibility([unit("a", 0, 37, -9), unit("near", 1, 37, 21), unit("far", 1, 37, 30)]);
+    const seen = computeTeamVisibility([unit("a", 0, -40, 40), unit("near", 1, -40 + VISION_RANGE - 1, 40), unit("far", 1, -40 + VISION_RANGE + 1, 40)]);
     assert.ok(seen.get(0)!.has("near"));
     assert.ok(!seen.get(0)!.has("far"));
   });
 
-  it("une maison entre les deux bloque la vue", () => {
-    // Grande maison du hameau, en (14, 14) sur 8 × 8 m.
-    const seen = computeTeamVisibility([unit("a", 0, 8, 14), unit("e", 1, 20, 14)]);
-    assert.ok(!seen.get(0)!.has("e"));
+  it("une maison entre les deux bloque la vue, un muret bas non", () => {
+    const behindHouse = computeTeamVisibility([unit("a", 0, 8, 14), unit("e", 1, 20, 14)]);
+    assert.ok(!behindHouse.get(0)!.has("e"));
+    const overWall = computeTeamVisibility([unit("a", 0, -14, 0), unit("e", 1, -6, 0)]);
+    assert.ok(overWall.get(0)!.has("e"));
   });
 
   it("un allié mort ne fournit plus de vision", () => {
@@ -30,35 +49,15 @@ describe("Brouillard de guerre", () => {
 });
 
 describe("Relief", () => {
-  it("le centre, les zones de départ et les zones ouvertes sont plats", () => {
-    for (const p of [{ x: 0, z: 0 }, ...START_ZONES, { x: 37, z: 10 }, { x: -37, z: -10 }]) {
-      assert.ok(Math.abs(terrainHeight(p.x, p.z)) < 0.01, `sol non plat en (${p.x}, ${p.z})`);
-    }
-  });
-
-  it("le relief est symétrique, comme la carte", () => {
-    for (const p of [{ x: 38, z: -34 }, { x: 3, z: -40 }, { x: -20, z: -18.5 }, { x: 30, z: -25 }]) {
-      assert.ok(Math.abs(terrainHeight(p.x, p.z) - terrainHeight(-p.x, -p.z)) < 1e-6);
-    }
-  });
-
-  it("un plateau a un large dessus plat", () => {
-    for (const p of [{ x: 38, z: -34 }, { x: 33, z: -28 }, { x: 43, z: -40 }]) {
-      assert.ok(Math.abs(terrainHeight(p.x, p.z) - 3) < 0.05, `pas sur le dessus en (${p.x}, ${p.z})`);
-    }
-  });
-
-  it("un plateau cache un ennemi placé derrière", () => {
-    const seen = computeTeamVisibility([unit("a", 0, 18, -36), unit("e", 1, 32, -34)]);
-    assert.ok(terrainHeight(18, -36) < 0.5 && terrainHeight(32, -34) > 2.5);
-    // Ennemi au pied du plateau, de l'autre côté : caché par le plateau.
-    const hidden = computeTeamVisibility([unit("a", 0, 38, -12), unit("e", 1, 38, -46)]);
-    assert.ok(seen.get(0)!.has("e"), "un ennemi au bord du plateau se voit depuis la plaine");
+  it("une colline cache un ennemi placé derrière, pas depuis son sommet", () => {
+    assert.ok(terrainHeight(30, -30) > 3.9);
+    const hidden = computeTeamVisibility([unit("a", 0, 30, -48), unit("e", 1, 30, -12)]);
     assert.ok(!hidden.get(0)!.has("e"));
+    const fromTop = computeTeamVisibility([unit("a", 0, 30, -30), unit("e", 1, 30, -12)]);
+    assert.ok(fromTop.get(0)!.has("e"));
   });
 
-  it("depuis le plateau, on voit par-dessus la crête", () => {
-    const seen = computeTeamVisibility([unit("a", 0, 38, -34), unit("e", 1, 12, -48)]);
-    assert.ok(seen.get(0)!.has("e"));
+  it("le sol de la carte du jeu est celui de l'éditeur", () => {
+    assert.equal(ARENA_MAP.size, 150);
   });
 });

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { PLAYER_RADIUS, START_ZONES, directionToInput, hasClearPath, inputToDirection, type Position } from "@arena/shared";
+import { ARENA_MAP, PLAYER_RADIUS, START_ZONES, directionToInput, hasClearPath, inputToDirection, isInsideObstacle, spawnPosition, type Position } from "@arena/shared";
 import { Pathfinder } from "./Pathfinder";
 
 const pathfinder = new Pathfinder();
@@ -15,25 +15,29 @@ function assertWalkable(from: Position, path: Position[]) {
 }
 
 describe("Recherche de chemin", () => {
+  // Sur la carte du jeu : le château de l'Aube, et les deux zones de départ (de part et d'autre de la rivière).
+  const castle = ARENA_MAP.objects.find((o) => o.asset === "tripo/Chateau_Aube")!;
+
   it("va tout droit quand rien ne bloque", () => {
-    // Zone ouverte de l'arène, autour de (37, 10).
-    const path = pathfinder.findPath({ x: 38, z: 5 }, { x: 38, z: -5 });
-    assert.deepEqual(path, [{ x: 38, z: -5 }]);
+    const from = spawnPosition(START_ZONES[0], 0, 8);
+    const to = spawnPosition(START_ZONES[0], 1, 8);
+    assert.ok(hasClearPath(from, to, PLAYER_RADIUS + 0.3));
+    assert.deepEqual(pathfinder.findPath(from, to), [to]);
   });
 
-  it("contourne une maison", () => {
-    // Grande maison du hameau, en (14, 14) sur 8 × 8 m : le trajet direct la traverse.
-    const from = { x: 8, z: 14 };
-    const to = { x: 20, z: 14 };
+  it("contourne le château", () => {
+    const from = { x: castle.x - 20, z: castle.z };
+    const to = { x: castle.x + 20, z: castle.z };
+    assert.ok(!isInsideObstacle(from, 0.5) && !isInsideObstacle(to, 0.5));
     const path = pathfinder.findPath(from, to)!;
-    assert.ok(path.length >= 2);
+    assert.ok(path && path.length >= 2);
     assertWalkable(from, path);
     assert.deepEqual(path.at(-1), to);
   });
 
   it("relie les deux zones de départ", () => {
-    const from = START_ZONES[0];
-    const to = START_ZONES[1];
+    const from = spawnPosition(START_ZONES[0], 0, 8);
+    const to = spawnPosition(START_ZONES[1], 0, 8);
     const path = pathfinder.findPath(from, to)!;
     assert.ok(path, "aucun chemin trouvé");
     assertWalkable(from, path);

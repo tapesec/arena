@@ -23,6 +23,10 @@ import { CombatSystem } from "./CombatSystem";
 import { PlayerRuntime, initVitals } from "./PlayerRuntime";
 import { EffectState, PlayerState } from "./state";
 import { addEffect } from "./combat/effectStore";
+import { testArenaMap, useArena } from "@arena/shared";
+
+// Règles de combat sur une carte plate et vide (pas de décor ni d'eau sur le chemin des personnages).
+useArena(testArenaMap());
 
 const DT = 0.05;
 
