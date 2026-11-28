@@ -382,6 +382,6 @@
     {"id":"o472","asset":"hf-temple/Lantern_Grave_Post_01","x":32.729,"y":2.861,"z":-53.513,"ry":0.3191,"scale":1.3,"collision":"move","group":"g27","light":{"color":"#8fd0ff","radius":6}},
     {"id":"o473","asset":"hf-temple/Lantern_Grave_Post_01","x":6.074,"y":0,"z":-58.69,"ry":2.83,"scale":1,"collision":"both","light":{"color":"#8fd0ff","radius":6}},
     {"id":"o474","asset":"hf-temple/Lantern_Grave_Post_01","x":49.937,"y":4.412,"z":-36.565,"ry":-0.072,"scale":1,"collision":"both","light":{"color":"#8fd0ff","radius":6}},
-    {"id":"o475","asset":"tripo/Pont_Aube_Crepuscule","x":-3.343,"y":-0.848,"z":-32.018,"ry":-0.5316,"scale":28,"collision":"none","walkable":true}
+    {"id":"o475","asset":"tripo/Pont_Aube_Crepuscule","x":-3.343,"y":-0.848,"z":-32.018,"ry":-0.5316,"scale":28,"collision":"none","walkable":true,"light":{"color":"#8fd0ff","radius":6,"x":3.5,"height":7.7,"z":-11.45}}
   ]
 }
