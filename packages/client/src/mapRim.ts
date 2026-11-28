@@ -30,6 +30,8 @@ export interface RimEdge {
   wet(cx: number, cz: number): number;
   // Rive du bord (BANK).
   bank(cx: number, cz: number): number;
+  // Chemin qui sort de la carte ici : part de chemin (0 à 1) et couche de la peinture la plus présente (-1 : aucune).
+  path(cx: number, cz: number): { share: number; layer: number };
 }
 
 // La rivière qui sort ne va pas jusqu'au fond de la couronne : elle se perd entre les collines entre RIVER_FADE m du
@@ -43,12 +45,24 @@ export function rimWet(x: number, z: number, half: number, edge: RimEdge): numbe
   return edge.wet(cx, cz) * (1 - smooth(RIVER_FADE, RIVER_END, d));
 }
 
+// Les chemins qui sortent de la carte continuent dans la couronne et se perdent dans la forêt entre PATH_FADE et
+// PATH_END m du bord.
+export const PATH_FADE = 14;
+export const PATH_END = 26;
+
+// Part de chemin en (x, z) hors de la carte.
+export function rimPath(x: number, z: number, half: number, edge: RimEdge): number {
+  const { cx, cz, d } = nearestEdge(x, z, half);
+  return edge.path(cx, cz).share * (1 - smooth(PATH_FADE, PATH_END, d));
+}
+
 // Hauteur du sol de la couronne en (x, z) (hors de la carte).
 export function rimHeight(x: number, z: number, half: number, edge: RimEdge, seed: number): number {
   const { cx, cz, d } = nearestEdge(x, z, half);
   const base = edge.height(cx, cz);
   const rise = RIM_RISE * smooth(3, RIM_WIDTH, d) * (0.55 + 0.45 * noise(x, z, 14, seed)) + 1.4 * noise(x, z, 5, seed + 1) * smooth(2, 10, d);
-  return base + Math.max(0, rise) * (1 - rimWet(x, z, half, edge));
+  // Un chemin passe au creux : les collines s'écartent pour lui.
+  return base + Math.max(0, rise) * (1 - rimWet(x, z, half, edge)) * (1 - 0.7 * rimPath(x, z, half, edge));
 }
 
 export interface RimProp {
@@ -90,7 +104,7 @@ export function rimProps(half: number, edge: RimEdge, seed: number): RimProp[] {
       if (d < 4 || d > RIM_WIDTH - 2) continue;
       // La rivière qui sort : pas d'arbre dans son lit ni sur ses bords ; là où elle se perd, des rochers la referment.
       const wet = rimWet(x, z, half, edge);
-      if (wet > 0.05) continue;
+      if (wet > 0.05 || rimPath(x, z, half, edge) > 0.05) continue;
       if (edge.wet(cx, cz) > 0.3 && d > RIVER_FADE + 2 && d < RIVER_END + 6) {
         out.push({ asset: RIVER_END_ROCKS[Math.floor(random() * RIVER_END_ROCKS.length)], x, z, ry: random() * Math.PI * 2, scale: 1.2 + random() * 0.8 });
         continue;
@@ -107,5 +121,24 @@ export function rimProps(half: number, edge: RimEdge, seed: number): RimProp[] {
         scale: tree ? 1.2 + random() * 0.8 : 1 + random() * 0.6,
       });
     }
+  // Limite dans l'eau : là où l'eau touche le bord, une ligne de rochers et de galets juste au-delà (on ne va pas plus
+  // loin), à moitié dans l'eau.
+  for (const side of [0, 1, 2, 3])
+    for (let t = -half; t <= half; t += 1.3) {
+      const [cx, cz, nx, nz] = side === 0 ? [t, half, 0, 1] : side === 1 ? [t, -half, 0, -1] : side === 2 ? [half, t, 1, 0] : [-half, t, -1, 0];
+      if (edge.wet(cx, cz) < 0.3 || random() < 0.15) continue;
+      const d = 0.8 + random() * 1.6;
+      const along = (random() - 0.5) * 0.8;
+      out.push({
+        asset: EDGE_ROCKS[Math.floor(random() * EDGE_ROCKS.length)],
+        x: cx + nx * d + nz * along,
+        z: cz + nz * d + nx * along,
+        ry: random() * Math.PI * 2,
+        scale: 0.8 + random() * 0.9,
+      });
+    }
   return out;
 }
+
+// Rochers et galets de la limite dans l'eau.
+const EDGE_ROCKS = ["hf-nature/Rock_Boulder_01", "hf-nature/Rock_Boulder_02", "hf-nature/Rock_Boulder_Mossy_01", "hf-nature/Rock_Pebble_03", "hf-nature/Rock_Pebble_01", "hf-nature/Rock_Boulder_04"];

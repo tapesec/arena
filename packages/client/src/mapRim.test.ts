@@ -9,6 +9,8 @@ const edge: RimEdge = {
   height: () => 1,
   wet: (cx, cz) => (cz <= -HALF + 0.01 && Math.abs(cx) < 5 ? 1 : 0),
   bank: (cx) => (cx > 0 ? BANK.crepuscule : BANK.aube),
+  // Un chemin sort au nord entre x = 20 et 24.
+  path: (cx, cz) => (cz >= HALF - 0.01 && cx > 20 && cx < 24 ? { share: 1, layer: 4 } : { share: 0, layer: -1 }),
 };
 
 test("la couronne prolonge le bord puis remonte en collines", () => {
@@ -22,7 +24,16 @@ test("là où la rivière sort, la couronne reste basse et sans arbres, puis la 
   assert.ok(rimHeight(0, -HALF - 36, HALF, edge, 1) > 3, "au fond, la colline referme le lit");
   const props = rimProps(HALF, edge, 3);
   assert.ok(props.length > 100);
-  assert.ok(!props.some((p) => p.z < -HALF && p.z > -HALF - 10 && Math.abs(p.x) < 4), "rien dans le lit de la rivière");
+  // Seuls les rochers de la limite, juste au-delà du bord ; aucun arbre dans le lit.
+  assert.ok(!props.some((p) => p.z < -HALF - 3 && p.z > -HALF - 10 && Math.abs(p.x) < 4), "rien dans le lit de la rivière");
+  assert.ok(!props.some((p) => p.z < -HALF && p.z > -HALF - 10 && Math.abs(p.x) < 4 && /Tree/.test(p.asset)), "aucun arbre dans le lit");
+});
+
+test("un chemin qui sort continue sans arbres, et des rochers marquent la limite dans l'eau", () => {
+  const props = rimProps(HALF, edge, 3);
+  assert.ok(!props.some((p) => p.z > HALF && p.z < HALF + 12 && p.x > 20.5 && p.x < 23.5), "le chemin reste dégagé");
+  const rocks = props.filter((p) => p.z < -HALF && p.z > -HALF - 3 && Math.abs(p.x) < 5);
+  assert.ok(rocks.length >= 3, `rochers au bord de l'eau : ${rocks.length}`);
 });
 
 test("la forêt suit la rive du bord le plus proche", () => {

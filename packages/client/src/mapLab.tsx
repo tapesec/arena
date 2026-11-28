@@ -42,7 +42,7 @@ import { applyBankLight, BANK, bankAt, computeBanks } from "./bankLighting";
 import { Ambience, type AmbienceSource } from "./ambience";
 import { digRiverBed, MAX_DEPTH, riverField, type RiverField } from "./riverWater";
 import { BANK_ASSETS, bankProps, paintBanks, shoreDistance, waterCells } from "./riverBanks";
-import { RIM_WIDTH, rimHeight, rimProps, rimWet, type RimEdge } from "./mapRim";
+import { RIM_WIDTH, rimHeight, rimPath, rimProps, rimWet, type RimEdge } from "./mapRim";
 import { AmbienceAudio, availableMusic, BankMusic, MUSIC_TRACKS } from "./ambienceAudio";
 import { audio } from "./audio/AudioManager";
 import type { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
@@ -561,6 +561,7 @@ class MapStage {
     for (const mesh of this.rimMeshes) mesh.setEnabled(enabled);
     for (const tree of this.rimTrees) tree.setEnabled(enabled);
     this.rimWater?.setEnabled(enabled);
+    for (const mesh of this.rimPaths) mesh.setEnabled(enabled);
     for (const band of this.outsideBands) band.setEnabled(!enabled || !this.rimMeshes.length);
   }
 
@@ -576,6 +577,9 @@ class MapStage {
     const inside = (v: number) => Math.max(-half + 0.3, Math.min(half - 0.3, v));
     const onEdge = (v: number) => Math.max(-half, Math.min(half, v));
     const wetCache = new Map<number, number>();
+    const pathCache = new Map<number, { share: number; layer: number }>();
+    // Couches des chemins (pas la terre battue des bordures : elle se fond dans le sol de la couronne).
+    const pathLayers = ["flat-paving", "flat-stone", "flat-path"].map((id) => paint.layers.indexOf(id)).filter((i) => i >= 0);
     return {
       // Hauteur exactement au bord (celle des sommets du bord de la carte : pas de marche au raccord).
       height: (cx, cz) => mapHeight(grids, onEdge(cx), onEdge(cz)),
@@ -601,6 +605,38 @@ class MapStage {
         wetCache.set(key, value);
         return value;
       },
+      path: (cx, cz) => {
+        const key = Math.round(cx * 4) * 100000 + Math.round(cz * 4);
+        const known = pathCache.get(key);
+        if (known) return known;
+        // Comme l'eau : moyenne pondérée le long du bord sur ±3 m, et couche la plus présente.
+        const alongX = Math.abs(Math.abs(cz) - half) < 1e-3;
+        const sums = pathLayers.map(() => 0);
+        let total = 0;
+        for (let k = -3; k <= 3; k += 0.5) {
+          const x = inside(alongX ? cx + k : cx);
+          const z = inside(alongX ? cz : cz + k);
+          const weight = 1 - Math.abs(k) / 3.5;
+          pathLayers.forEach((layer, i) => (sums[i] += weight * Math.min(1, paint.weightSum(x, z, [layer]) / 200)));
+          total += weight;
+        }
+        const best = sums.indexOf(Math.max(...sums, 0));
+        let share = best >= 0 ? Math.min(1, Math.max(0, (sums.reduce((a, b) => a + b, 0) / total - 0.15) / 0.5)) : 0;
+        // Seuls les passages étroits continuent : une place pavée qui touche le bord (le pavé encore là à 6 m de chaque
+        // côté) ne se prolonge pas dans la forêt.
+        if (share > 0) {
+          const covered = (k: number) => {
+            const x = inside(alongX ? cx + k : cx);
+            const z = inside(alongX ? cz : cz + k);
+            return paint.weightSum(x, z, pathLayers) > 127 ? 1 : 0;
+          };
+          const wide = covered(-6) + covered(6) + covered(-8) + covered(8);
+          share *= Math.max(0, 1 - wide / 2);
+        }
+        const value = { share, layer: best >= 0 && share > 0 ? pathLayers[best] : -1 };
+        pathCache.set(key, value);
+        return value;
+      },
       bank: (cx, cz) => {
         // Au bord même, la rive de la terre la plus proche en rentrant un peu dans la carte.
         for (const step of [0.5, 3, 6, 10]) {
@@ -618,6 +654,8 @@ class MapStage {
     for (const mesh of this.rimMeshes) mesh.dispose(false, true);
     this.rimWater?.dispose();
     this.rimWater = null;
+    for (const mesh of this.rimPaths) mesh.dispose();
+    this.rimPaths = [];
     for (const tree of this.rimTrees) tree.dispose(false, false);
     this.rimMeshes = [];
     this.rimTrees = [];
@@ -684,8 +722,82 @@ class MapStage {
       this.rimTrees.push(anchor);
     }
     this.buildRimWater(edge, half);
+    this.buildRimPaths(edge, half, seed);
     this.setRim(this.rimEnabled);
   }
+
+  // Les chemins qui sortent de la carte continuent dans la couronne : une bande de leur texture posée sur le sol, qui
+  // s'efface en se perdant dans la forêt (une par couche de chemin).
+  private rimPathMaterials = new Map<number, StandardMaterial>();
+  private buildRimPaths(edge: RimEdge, half: number, seed: number) {
+    const paint = this.paint;
+    if (!paint) return;
+    const W = RIM_WIDTH;
+    const byLayer = new Map<number, { positions: number[]; colors: number[]; uvs: number[]; indices: number[]; index: Map<string, number> }>();
+    for (let z = -half - W; z < half + W; z++)
+      for (let x = -half - W; x < half + W; x++) {
+        if (Math.abs(x + 0.5) < half && Math.abs(z + 0.5) < half) continue;
+        if (rimPath(x + 0.5, z + 0.5, half, edge) <= 0.05) continue;
+        const cx = Math.max(-half, Math.min(half, x + 0.5));
+        const cz = Math.max(-half, Math.min(half, z + 0.5));
+        const layer = edge.path(cx, cz).layer;
+        if (layer < 0) continue;
+        let part = byLayer.get(layer);
+        if (!part) byLayer.set(layer, (part = { positions: [], colors: [], uvs: [], indices: [], index: new Map() }));
+        const p = part;
+        const at = (vx: number, vz: number) => {
+          const key = `${vx},${vz}`;
+          let i = p.index.get(key);
+          if (i !== undefined) return i;
+          p.positions.push(vx, rimHeight(vx, vz, half, edge, seed) + 0.04, vz);
+          const share = rimPath(vx, vz, half, edge);
+          p.colors.push(1, 1, 1, Math.min(1, Math.max(0, (share - 0.05) / 0.45)));
+          p.uvs.push(vx, vz);
+          i = p.positions.length / 3 - 1;
+          p.index.set(key, i);
+          return i;
+        };
+        const a = at(x, z);
+        const b = at(x + 1, z);
+        const c = at(x, z + 1);
+        const d = at(x + 1, z + 1);
+        // Tournés vers le haut (normales calculées vers le ciel : la bande est éclairée comme le sol).
+        p.indices.push(a, b, c, b, d, c);
+      }
+    for (const [layer, part] of byLayer) {
+      const data = new VertexData();
+      data.positions = part.positions;
+      data.indices = part.indices;
+      data.colors = part.colors;
+      data.uvs = part.uvs;
+      const normals: number[] = [];
+      VertexData.ComputeNormals(part.positions, part.indices, normals);
+      data.normals = normals;
+      const mesh = new Mesh("map-rim-path", this.scene);
+      data.applyToMesh(mesh);
+      mesh.hasVertexAlpha = true;
+      mesh.isPickable = false;
+      mesh.receiveShadows = true;
+      let material = this.rimPathMaterials.get(layer);
+      if (!material) {
+        const texture = GROUND_PAINT_TEXTURES[paint.layers[layer]];
+        material = new StandardMaterial(`map-rim-path-${layer}`, this.scene);
+        if (texture) {
+          const map = new Texture(assetUrl(`models/ground/${texture.file}`), this.scene);
+          // Coordonnées en mètres : une répétition par « tile » m, comme sur la carte.
+          map.uScale = map.vScale = 1 / texture.tile;
+          material.diffuseTexture = map;
+        }
+        material.specularColor = Color3.Black();
+        material.zOffset = -2;
+        this.rimPathMaterials.set(layer, material);
+      }
+      mesh.material = material;
+      // À part des bandes : leur matériau est gardé d'une reconstruction à l'autre (pas libéré avec elles).
+      this.rimPaths.push(mesh);
+    }
+  }
+  private rimPaths: Mesh[] = [];
 
   // La rivière continue hors de la carte : une surface d'eau sur le lit de la couronne, à la hauteur de l'eau au bord,
   // de la couleur de la rive, qui s'efface en douceur sur les berges.
