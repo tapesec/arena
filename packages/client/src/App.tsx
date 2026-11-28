@@ -67,8 +67,11 @@ function useMusic(phase: string | undefined, camp: number | undefined) {
   }, [unlocked]);
   useEffect(() => {
     if (!unlocked) return;
-    if (phase === "preparation" || phase === "ended") void audio.playMusic(matchMusic(camp), "soft");
-    else if (phase === "fighting") void audio.playMusic(matchMusic(camp), "normal");
+    // Musique du camp introuvable (pas encore construite, voir scripts/build-sounds.mjs) : celle de l'Aube.
+    const match = (level: "soft" | "normal") =>
+      void audio.playMusic(matchMusic(camp), level).catch(() => audio.playMusic(MUSIC.match[0], level).catch(() => undefined));
+    if (phase === "preparation" || phase === "ended") match("soft");
+    else if (phase === "fighting") match("normal");
     else void audio.playMusic(MUSIC.menu, "normal");
   }, [phase, camp, unlocked]);
 }
