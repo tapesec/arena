@@ -3,7 +3,7 @@
 // fontaine, braseros) dont le volume suit la distance, et des cris isolés de temps en temps (chouette et corbeau au
 // Crépuscule ; cloche lointaine à l'Aube). Sons générés avec ElevenLabs (voir gdd.md, « Sons d'ambiance »),
 // servis depuis public/ambience (hors du dépôt, comme les autres sons).
-import type { MapMusic } from "@arena/shared";
+import type { MapMusic, MapSoundMix } from "@arena/shared";
 import { assetUrl } from "./assets";
 import { MUSIC_LEVELS } from "./audio/AudioManager";
 import { MUSIC } from "./game/commonSounds";
@@ -40,9 +40,19 @@ export interface AmbienceHearing {
   volume: number;
 }
 
+// Volume d'une catégorie de l'ambiance (réglette de l'éditeur, 1 : inchangé).
+const mixOf = (mix: MapSoundMix, key: keyof MapSoundMix) => Math.max(0, mix[key] ?? 1);
+// Changement d'une réglette : presque immédiat.
+const MIX_SMOOTH = 0.03;
+
+type MixGroup = "bed" | "river" | "fountain" | "brazier" | "calls";
+const LOOP_GROUP: Record<Loop, MixGroup> = { fond_aube: "bed", fond_crepuscule: "bed", riviere: "river", fontaine: "fountain", brasero: "brazier" };
+
 export class AmbienceAudio {
   private readonly context: AudioContext;
   private readonly out: GainNode;
+  // Un volume par catégorie (réglettes de l'éditeur), entre les sons et la sortie.
+  private readonly groups = new Map<MixGroup, GainNode>();
   private loops = new Map<Loop, { source: AudioBufferSourceNode; gain: GainNode; pan: StereoPannerNode }>();
   private next: number[] = [];
   private time = 0;
@@ -53,6 +63,11 @@ export class AmbienceAudio {
     this.out = this.context.createGain();
     this.out.gain.value = 0;
     this.out.connect(output.node);
+    for (const group of ["bed", "river", "fountain", "brazier", "calls"] as const) {
+      const gain = this.context.createGain();
+      gain.connect(this.out);
+      this.groups.set(group, gain);
+    }
     // Entrée en fondu.
     this.out.gain.setTargetAtTime(1, this.context.currentTime, 0.8);
     for (const loop of ["fond_aube", "fond_crepuscule", "riviere", "fontaine", "brasero"] as const) void this.startLoop(loop);
@@ -84,7 +99,7 @@ export class AmbienceAudio {
     const gain = this.context.createGain();
     gain.gain.value = 0;
     const pan = this.context.createStereoPanner();
-    source.connect(gain).connect(pan).connect(this.out);
+    source.connect(gain).connect(pan).connect(this.groups.get(LOOP_GROUP[name])!);
     // Départ à un endroit au hasard de la boucle : deux parties ne commencent pas pareil.
     source.start(0, Math.random() * buffer.duration);
     this.loops.set(name, { source, gain, pan });
@@ -132,8 +147,14 @@ export class AmbienceAudio {
     const pan = this.context.createStereoPanner();
     // Quelque part autour de soi.
     pan.pan.value = rand(-0.8, 0.8);
-    source.connect(gain).connect(pan).connect(this.out);
+    source.connect(gain).connect(pan).connect(this.groups.get("calls")!);
     source.start();
+  }
+
+  // Volumes des réglettes de l'éditeur, appliqués tout de suite.
+  setMix(mix: MapSoundMix) {
+    const now = this.context.currentTime;
+    for (const [group, gain] of this.groups) gain.gain.setTargetAtTime(mixOf(mix, group), now, MIX_SMOOTH);
   }
 
   // Arrêt en fondu, puis tout est libéré.
@@ -246,6 +267,8 @@ const MUSIC_CROSSFADE = 1.5;
 export class BankMusic {
   private readonly context: AudioContext;
   private readonly out: GainNode;
+  // Volume de la réglette « Musique des rives ».
+  private readonly mix: GainNode;
   private tracks: { bank: "aube" | "crepuscule" | "both"; source: AudioBufferSourceNode; gain: GainNode }[] = [];
   private stopped = false;
 
@@ -253,6 +276,8 @@ export class BankMusic {
     this.context = output.context;
     this.out = this.context.createGain();
     this.out.connect(output.node);
+    this.mix = this.context.createGain();
+    this.mix.connect(this.out);
     if (music.aube && music.aube === music.crepuscule) void this.start(music.aube, "both");
     else {
       if (music.aube) void this.start(music.aube, "aube");
@@ -270,9 +295,13 @@ export class BankMusic {
     source.loopEnd = Math.min((built ? index[id]?.duration : undefined) ?? buffer.duration, buffer.duration);
     const gain = this.context.createGain();
     gain.gain.value = 0;
-    source.connect(gain).connect(this.out);
+    source.connect(gain).connect(this.mix);
     source.start();
     this.tracks.push({ bank, source, gain });
+  }
+
+  setMix(mix: MapSoundMix) {
+    this.mix.gain.setTargetAtTime(mixOf(mix, "music"), this.context.currentTime, MIX_SMOOTH);
   }
 
   // « night » : part de nuit entendue (0 : l'Aube, 1 : le Crépuscule).

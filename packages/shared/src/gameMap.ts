@@ -132,8 +132,14 @@ export interface GameMap {
   scatter?: ScatterRule[];
   // Musique de chaque rive (absente : aucune) : on passe de l'une à l'autre en fondu en traversant la rivière.
   music?: MapMusic;
+  // Volumes de la musique des rives et des sons d'ambiance, réglés dans l'éditeur (absents : 1).
+  soundMix?: MapSoundMix;
   objects: MapObject[];
 }
+
+// Volumes de l'ambiance sonore : multiplicateurs du volume prévu (1 : inchangé, 0 : muet, 2 : double).
+export const SOUND_MIX_KEYS = ["music", "bed", "river", "fountain", "brazier", "calls"] as const;
+export type MapSoundMix = Partial<Record<(typeof SOUND_MIX_KEYS)[number], number>>;
 
 // Musiques des rives : identifiants des morceaux du jeu (public/music, voir scripts/build-sounds.mjs).
 export interface MapMusic {

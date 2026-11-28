@@ -27,7 +27,7 @@ import { UtilityLayerRenderer } from "@babylonjs/core/Rendering/utilityLayerRend
 import { Scene } from "@babylonjs/core/scene";
 import { GLTFLoaderAnimationStartMode } from "@babylonjs/loaders/glTF/glTFFileLoader";
 import { registerBuiltInLoaders } from "@babylonjs/loaders/dynamic";
-import { CLASSES, MAP_EMITTER_KINDS, type MapMusic, type MapEmitterKind, decodeGrids, encodeHeights, type MapStart, mapHeight, NO_WATER, type ScatterRule, type GameMap, type MapCollision, type MapGrids, type MapObject } from "@arena/shared";
+import { CLASSES, MAP_EMITTER_KINDS, type MapMusic, type MapSoundMix, type MapEmitterKind, decodeGrids, encodeHeights, type MapStart, mapHeight, NO_WATER, type ScatterRule, type GameMap, type MapCollision, type MapGrids, type MapObject } from "@arena/shared";
 import catalogJson from "./mapCatalog.json";
 import { assetUrl } from "./assets";
 import { createLights, createSky, GROUND_TEXTURES } from "./game/environment";
@@ -195,6 +195,8 @@ export interface EditState {
   starts: MapStart[];
   // Musiques des rives.
   music: MapMusic;
+  // Volumes de l'ambiance sonore.
+  soundMix: MapSoundMix;
   // Mode Chemin : points du tracé en cours.
   pathPoints: number;
   // Lumière ou émetteur du décor choisi déplacé aux poignées (double-clic sur un décor allumé), ou null.
@@ -211,7 +213,8 @@ type GroundPatch =
   | { kind: "water"; before: number; after: number }
   | { kind: "scatter"; before: ScatterRule[]; after: ScatterRule[] }
   | { kind: "starts"; before: MapStart[]; after: MapStart[] }
-  | { kind: "music"; before: MapMusic; after: MapMusic };
+  | { kind: "music"; before: MapMusic; after: MapMusic }
+  | { kind: "soundMix"; before: MapSoundMix; after: MapSoundMix };
 // Pinceau de relief par défaut.
 export const DEFAULT_SCULPT: SculptBrush = { mode: "raise", radius: 4, hardness: 0.3, strength: 0.5 };
 // Pinceau par défaut, et bornes de son rayon (m).
@@ -458,6 +461,8 @@ class MapStage {
     if (draft?.starts) this.startsEdited = true;
     this.music = draft?.music ?? map.music ?? {};
     if (draft?.music) this.musicEdited = true;
+    this.soundMix = draft?.soundMix ?? map.soundMix ?? {};
+    if (draft?.soundMix) this.soundMixEdited = true;
     this.scatterRules = draft?.scatter ?? map.scatter ?? [];
     if (draft?.scatter) this.scatterEdited = true;
     if (draft?.waterLevel !== undefined) {
@@ -644,6 +649,8 @@ class MapStage {
       this.applyStarts(ground[side]);
     } else if (ground.kind === "music") {
       this.applyMusic(ground[side]);
+    } else if (ground.kind === "soundMix") {
+      this.applySoundMix(ground[side]);
     } else {
       this.applyScatter(ground[side]);
     }
@@ -939,6 +946,36 @@ class MapStage {
 
   get draftMusic(): MapMusic | undefined {
     return this.musicEdited ? this.music : undefined;
+  }
+
+  // --- Volumes de l'ambiance sonore ---
+
+  private soundMix: MapSoundMix = {};
+  private soundMixEdited = false;
+
+  // Réglette en mouvement : le son change tout de suite, sans entrée dans l'historique (voir commitSoundMix).
+  previewSoundMix(mix: MapSoundMix) {
+    this.soundMix = mix;
+    this.ambienceAudio?.setMix(mix);
+    this.bankMusic?.setMix(mix);
+    this.onEdit();
+  }
+
+  // Réglette relâchée : un seul geste annulable, depuis les volumes d'avant (« before »).
+  commitSoundMix(before: MapSoundMix) {
+    if (!this.doc || JSON.stringify(before) === JSON.stringify(this.soundMix)) return;
+    this.soundMixEdited = true;
+    this.doc.commitPaint({ kind: "soundMix", before, after: this.soundMix } satisfies GroundPatch);
+    this.onEdit();
+  }
+
+  private applySoundMix(mix: MapSoundMix) {
+    this.soundMixEdited = true;
+    this.previewSoundMix(mix);
+  }
+
+  get draftSoundMix(): MapSoundMix | undefined {
+    return this.soundMixEdited ? this.soundMix : undefined;
   }
 
   // --- Zones de préparation ---
@@ -2079,6 +2116,7 @@ class MapStage {
       scatter: this.scatterRules,
       starts: this.starts,
       music: this.music,
+      soundMix: this.soundMix,
       pathPoints: this.pathPoints.length,
       moving: this.lightHandle?.part ?? null,
     };
@@ -2098,6 +2136,8 @@ class MapStage {
     saved.starts = this.starts;
     if (this.music.aube || this.music.crepuscule) saved.music = this.music;
     else delete saved.music;
+    if (Object.keys(this.soundMix).length) saved.soundMix = this.soundMix;
+    else delete saved.soundMix;
     return saved;
   }
 
@@ -2214,6 +2254,8 @@ class MapStage {
     this.heardNight = this.night;
     this.ambienceAudio = new AmbienceAudio(audio.output);
     this.bankMusic = new BankMusic(audio.output, this.music);
+    this.ambienceAudio.setMix(this.soundMix);
+    this.bankMusic.setMix(this.soundMix);
     this.scene.activeCamera = this.player.camera;
     // Les zones de préparation et le tracé de chemin en cours sont invisibles en jeu.
     for (const ring of this.startRings) ring.setEnabled(false);
@@ -2285,7 +2327,8 @@ function scatterKey(map: GameMap): string {
   return (
     (map.scatter?.length ? JSON.stringify(map.scatter) : "") +
     (map.starts?.length ? JSON.stringify(map.starts) : "") +
-    (map.music?.aube || map.music?.crepuscule ? JSON.stringify(map.music) : "")
+    (map.music?.aube || map.music?.crepuscule ? JSON.stringify(map.music) : "") +
+    (map.soundMix && Object.keys(map.soundMix).length ? JSON.stringify(map.soundMix) : "")
   );
 }
 
@@ -2368,7 +2411,7 @@ async function saveDraft(base: string, stage: MapStage, notify: (text: string) =
   }
   const paint = stage.paintEdited ? ((await stage.paintData()) ?? undefined) : undefined;
   const heights = stage.reliefEdited ? (stage.heightsData() ?? undefined) : undefined;
-  if (!writeDraft({ base, objects: stage.doc.list(), paint, heights, waterLevel: stage.draftWaterLevel, scatter: stage.draftScatter, starts: stage.draftStarts, music: stage.draftMusic })) notify("Brouillon trop gros pour le navigateur : pensez à enregistrer.");
+  if (!writeDraft({ base, objects: stage.doc.list(), paint, heights, waterLevel: stage.draftWaterLevel, scatter: stage.draftScatter, starts: stage.draftStarts, music: stage.draftMusic, soundMix: stage.draftSoundMix })) notify("Brouillon trop gros pour le navigateur : pensez à enregistrer.");
 }
 
 function writeDraft(draft: MapDraft | null): boolean {
@@ -2403,7 +2446,7 @@ function releaseFocus(target: HTMLElement) {
 
 const GRID_STEPS = [0, 0.25, 0.5, 1, 2];
 const ANGLE_STEPS = [0, 5, 15, 45, 90];
-const EMPTY_EDIT: EditState = { selection: [], dirty: false, canUndo: false, canRedo: false, placing: null, clipboard: 0, waterLevel: NO_WATER, scatter: [], starts: [], music: {}, pathPoints: 0, moving: null };
+const EMPTY_EDIT: EditState = { selection: [], dirty: false, canUndo: false, canRedo: false, placing: null, clipboard: 0, waterLevel: NO_WATER, scatter: [], starts: [], music: {}, soundMix: {}, pathPoints: 0, moving: null };
 
 export function MapEditor() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -2700,6 +2743,7 @@ export function MapEditor() {
             {playing ? "Revenir à l'édition" : "Jouer"}
           </button>
         </div>
+        {stage && <SoundMixPanel stage={stage} mix={edit.soundMix} playing={playing} />}
         {playing && (
           <p className="lab-note">
             {playLoading ? "Chargement du personnage… " : ""}
@@ -3329,6 +3373,57 @@ function PathPanel({ stage, points }: { stage: MapStage; points: number }) {
         </button>
       </div>
       {done && <p className="lab-note">{done}</p>}
+    </>
+  );
+}
+
+// Volumes de l'ambiance sonore : une réglette par catégorie (100 % : le volume prévu), entendue tout de suite en mode
+// jeu ; chaque réglette relâchée est un geste annulable, enregistré dans la carte.
+const SOUND_MIX_LABELS: Record<keyof MapSoundMix, string> = {
+  music: "Musique des rives",
+  bed: "Fond de rive",
+  river: "Rivière",
+  fountain: "Fontaine",
+  brazier: "Brasero",
+  calls: "Cris (chouette, corbeau, cloche)",
+};
+function SoundMixPanel({ stage, mix, playing }: { stage: MapStage; mix: MapSoundMix; playing: boolean }) {
+  const start = useRef<MapSoundMix | null>(null);
+  const set = (key: keyof MapSoundMix, percent: number) => {
+    start.current ??= mix;
+    const next = { ...mix };
+    if (percent === 100) delete next[key];
+    else next[key] = percent / 100;
+    stage.previewSoundMix(next);
+  };
+  const release = () => {
+    if (start.current) stage.commitSoundMix(start.current);
+    start.current = null;
+  };
+  return (
+    <>
+      <h4>Volumes de l'ambiance</h4>
+      <p className="lab-note">{playing ? "Le son change pendant que tu bouges la réglette." : "Lance le mode jeu pour entendre les réglages en direct."} 100 % : le volume prévu.</p>
+      {(Object.keys(SOUND_MIX_LABELS) as (keyof MapSoundMix)[]).map((key) => {
+        const percent = Math.round((mix[key] ?? 1) * 100);
+        return (
+          <label key={key} className="appearance-row">
+            <span style={{ minWidth: "11em" }}>{SOUND_MIX_LABELS[key]}</span>
+            <input
+              type="range"
+              min={0}
+              max={200}
+              step={5}
+              value={percent}
+              onChange={(e) => set(key, Number(e.target.value))}
+              onPointerUp={release}
+              onKeyUp={release}
+              onBlur={release}
+            />
+            <span style={{ minWidth: "3em", textAlign: "right" }}>{percent} %</span>
+          </label>
+        );
+      })}
     </>
   );
 }
