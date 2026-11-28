@@ -175,20 +175,25 @@ function musicIndex(): Promise<Record<string, { duration: number }>> {
 
 // Un morceau : construit (music/<id>.m4a), sinon sa version de travail pas encore construite (ambience/music/<id>.mp3,
 // hors du dépôt, sur le poste seulement).
-function loadMusic(context: AudioContext, id: string): Promise<AudioBuffer | null> {
-  let buffer = BUFFERS.get(`music:${id}`);
-  if (!buffer) {
+// « built » : version construite (sa durée utile est dans l'index), sinon version de travail (jouée en entier).
+const MUSIC_BUFFERS = new Map<string, Promise<{ buffer: AudioBuffer; built: boolean } | null>>();
+function loadMusic(context: AudioContext, id: string): Promise<{ buffer: AudioBuffer; built: boolean } | null> {
+  let loaded = MUSIC_BUFFERS.get(id);
+  if (!loaded) {
     const decode = (path: string) =>
       fetch(assetUrl(path)).then((r) => (r.ok ? r.arrayBuffer().then((data) => context.decodeAudioData(data)) : Promise.reject(new Error(`${r.status}`))));
-    buffer = decode(`music/${id}.m4a`)
-      .catch(() => decode(`${URL}music/${id}.mp3`))
+    loaded = decode(`music/${id}.m4a`)
+      .then((buffer) => ({ buffer, built: true }))
+      .catch(() => decode(`${URL}music/${id}.mp3`).then((buffer) => ({ buffer, built: false })))
       .catch((error: unknown) => {
         console.warn(`Musique ${id} : introuvable`, error);
+        // Pas gardé : un morceau construit entre-temps se chargera à la prochaine partie.
+        MUSIC_BUFFERS.delete(id);
         return null;
       });
-    BUFFERS.set(`music:${id}`, buffer);
+    MUSIC_BUFFERS.set(id, loaded);
   }
-  return buffer;
+  return loaded;
 }
 
 // Volume de la musique (celui des parties en combat, voir MUSIC_LEVELS).
@@ -216,12 +221,13 @@ export class BankMusic {
   }
 
   private async start(id: string, bank: "aube" | "crepuscule" | "both") {
-    const [buffer, index] = await Promise.all([loadMusic(this.context, id), musicIndex()]);
-    if (!buffer || this.stopped) return;
+    const [loaded, index] = await Promise.all([loadMusic(this.context, id), musicIndex()]);
+    if (!loaded || this.stopped) return;
+    const { buffer, built } = loaded;
     const source = this.context.createBufferSource();
     source.buffer = buffer;
     source.loop = true;
-    source.loopEnd = Math.min(index[id]?.duration ?? buffer.duration, buffer.duration);
+    source.loopEnd = Math.min((built ? index[id]?.duration : undefined) ?? buffer.duration, buffer.duration);
     const gain = this.context.createGain();
     gain.gain.value = 0;
     source.connect(gain).connect(this.out);
