@@ -5,7 +5,8 @@
 // licence).
 // Usage : node scripts/prepare-map-lab.mjs [--only pack1,pack2]   (après import-assets.sh, import-decor-assets.sh et
 // import-decor-kits.sh). --only : ne refait que ces bibliothèques, les autres restent au catalogue telles quelles.
-import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readFile, readdir, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { NodeIO, getBounds } from "@gltf-transform/core";
@@ -41,7 +42,14 @@ const LIBRARIES = [
   // Décors générés avec Tripo AI (tripo-out/, copiés dans assets-source/tripo-decor/ sous le nom de la pièce) : modèles
   // d'environ 1 m, centrés sur leur pivot. « tripo » : posés sur le sol (pivot ramené sous la pièce), taille réglée dans
   // l'éditeur ; un pont se marche dessus.
-  { pack: "tripo", dir: "tripo-decor", ext: ".glb", tripo: true },
+  {
+    pack: "tripo",
+    dir: "tripo-decor",
+    ext: ".glb",
+    tripo: true,
+    // Modèles Tripo retenus (dans tripo-out/, à côté du dépôt), copiés ici sous le nom de la pièce s'ils sont présents.
+    sources: { Pont_Aube_Crepuscule: "../tripo-out/pont-aube-crepuscule/modele/model.glb" },
+  },
 ];
 
 // Catégories des dossiers Hearthfold (menu de l'éditeur). Les plantes se rangent d'après leur nom (CATEGORIES).
@@ -257,6 +265,23 @@ const previous = only ? JSON.parse(await readFile(CATALOG, "utf8")) : { librarie
 const libraries = [];
 for (const library of LIBRARIES) {
   if (!only || only.has(library.pack)) {
+    // Modèles à recopier dans assets-source/ (Tripo) ; dossier source absent ou vide : la bibliothèque garde son entrée
+    // du catalogue (ou est laissée de côté), avec un avertissement, au lieu d'arrêter tout le script.
+    for (const [name, from] of Object.entries(library.sources ?? {})) {
+      const source = path.resolve(ROOT, from);
+      if (!existsSync(source)) continue;
+      await mkdir(path.join(SOURCE, library.dir), { recursive: true });
+      await copyFile(source, path.join(SOURCE, library.dir, `${name}${library.ext}`));
+    }
+    const dir = path.join(SOURCE, library.dir);
+    const empty = !existsSync(dir) || !(await readdir(dir, { recursive: true })).some((f) => f.endsWith(library.ext ?? (library.hearthfold ? ".glb" : ".gltf")));
+    if (empty) {
+      const catalog = JSON.parse(await readFile(CATALOG, "utf8"));
+      const kept = catalog.libraries.find((l) => l.pack === library.pack);
+      console.warn(`${library.pack} : aucun fichier dans assets-source/${library.dir}, ${kept ? "entrée du catalogue gardée" : "laissée de côté"}`);
+      if (kept) libraries.push({ ...kept, items: catalog.items.filter((item) => item.pack === library.pack) });
+      continue;
+    }
     libraries.push(await buildLibrary(library));
     continue;
   }
