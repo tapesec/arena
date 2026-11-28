@@ -34,12 +34,13 @@ export interface AmbienceHearing {
   river: number;
   fountain: { distance: number; pan: number };
   brazier: { distance: number; pan: number };
+  // Volume d'ensemble (0 : ambiance coupée dans l'éditeur).
+  volume: number;
 }
 
 export class AmbienceAudio {
   private readonly context: AudioContext;
   private readonly out: GainNode;
-  private buffers = new Map<string, Promise<AudioBuffer | null>>();
   private loops = new Map<Loop, { source: AudioBufferSourceNode; gain: GainNode; pan: StereoPannerNode }>();
   private next: number[] = [];
   private time = 0;
@@ -57,7 +58,7 @@ export class AmbienceAudio {
   }
 
   private load(name: string): Promise<AudioBuffer | null> {
-    let buffer = this.buffers.get(name);
+    let buffer = BUFFERS.get(name);
     if (!buffer) {
       buffer = fetch(assetUrl(`${URL}${name}.mp3`))
         .then((response) => (response.ok ? response.arrayBuffer() : Promise.reject(new Error(String(response.status)))))
@@ -66,7 +67,7 @@ export class AmbienceAudio {
           console.warn(`Son d'ambiance ${name} : chargement impossible`, error);
           return null;
         });
-      this.buffers.set(name, buffer);
+      BUFFERS.set(name, buffer);
     }
     return buffer;
   }
@@ -92,6 +93,7 @@ export class AmbienceAudio {
     this.time += dt;
     const now = this.context.currentTime;
     const n = Math.min(1, Math.max(0, hearing.night));
+    this.out.gain.setTargetAtTime(hearing.volume, now, 0.3);
     const near = (distance: number, range: number) => NEAR * Math.max(0, 1 - distance / range) ** 1.5;
     const levels: Record<Loop, number> = {
       fond_aube: BED * (1 - n),
@@ -110,7 +112,7 @@ export class AmbienceAudio {
       this.next[i] = this.time + rand(call.every[0], call.every[1]);
       // Sur sa rive seulement (au milieu de la rivière, les deux à moitié).
       const presence = call.night ? n : 1 - n;
-      if (presence < 0.5) return;
+      if (presence < 0.5 || !hearing.volume) return;
       void this.playCall(call.files[Math.floor(Math.random() * call.files.length)], call.volume * presence);
     });
   }
@@ -145,3 +147,6 @@ export class AmbienceAudio {
 }
 
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
+
+// Sons décodés, gardés d'une partie à l'autre (le contexte audio est celui du jeu, unique).
+const BUFFERS = new Map<string, Promise<AudioBuffer | null>>();

@@ -312,6 +312,7 @@ class MapStage {
   private hearWater: ((x: number, z: number) => boolean) | null = null;
   private riverDistance = Infinity;
   private riverCheck = 0;
+  private heardNight = 0;
   // Centre de la zone ombrée (vecteur réutilisé à chaque image).
   private shadowFocus = new Vector3();
 
@@ -1457,7 +1458,19 @@ class MapStage {
       }
       return found;
     };
-    sound.update(dt, { night: this.night, river: this.riverDistance, fountain: nearest("spray"), brazier: nearest("embers") });
+    // Rive entendue : celle du personnage, même quand la lumière des rives est coupée (fondu d'environ une seconde).
+    const bank = this.banks && this.map ? bankAt(this.banks, this.map.size, p.x, p.z) : BANK.aube;
+    if (bank !== BANK.water) this.heardNight += ((bank === BANK.crepuscule ? 1 : 0) - this.heardNight) * (1 - Math.exp(-1.8 * dt));
+    // Case « Ambiance des rives » décochée : silence.
+    const mute = this.ambienceEnabled ? 1 : 0;
+    const far = { distance: Infinity, pan: 0 };
+    sound.update(dt, {
+      night: this.heardNight,
+      river: mute ? this.riverDistance : Infinity,
+      fountain: mute ? nearest("spray") : far,
+      brazier: mute ? nearest("embers") : far,
+      volume: mute,
+    });
   }
 
   setAmbience(enabled: boolean) {
@@ -2163,6 +2176,7 @@ class MapStage {
     this.hearWater = world.water;
     this.riverDistance = Infinity;
     this.riverCheck = 0;
+    this.heardNight = this.night;
     this.ambienceAudio = new AmbienceAudio(audio.output);
     this.scene.activeCamera = this.player.camera;
     // Les zones de préparation et le tracé de chemin en cours sont invisibles en jeu.
