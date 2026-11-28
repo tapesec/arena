@@ -2878,7 +2878,8 @@ class MapStage {
       const s = o.scale;
       if (o.walkable) {
         const meshes = (this.anchors.get(o.id)?.getChildMeshes(false) ?? []).filter((m) => m.metadata?.objectId);
-        if (!meshes.length) continue;
+        // Sans ses formes (pièce pas encore chargée), le décor disparaîtrait des données de jeu : on n'enregistre pas.
+        if (!meshes.length) throw new Error(`décor praticable « ${o.asset} » pas encore chargé, réessayez dans un instant`);
         // Emprise au sol : coins de la boîte tournée.
         const cos = Math.cos(o.ry);
         const sin = Math.sin(o.ry);

@@ -37,6 +37,10 @@ export class MapGeometry {
   private walk: Float32Array;
   private walkSide: number;
   private moveBuckets = new Map<number, Box[]>();
+  // Numéro de requête : une boîte déjà vue par la requête en cours porte ce numéro (pas d'ensemble à allouer).
+  private visit = 0;
+  private visited = new Map<Box, number>();
+  private found: Box[] = [];
   private sightBuckets = new Map<number, Box[]>();
   private bucketSide: number;
 
@@ -177,10 +181,10 @@ export class MapGeometry {
     return { x, z };
   }
 
-  // Vrai si la position est dans une boîte « move » élargie de « margin » (à hauteur d'un personnage posé au sol), ou
-  // sur un dessus praticable inaccessible (parapet) — utile aux chemins des bots.
+  // Vrai si la position est dans une boîte « move » élargie de « margin », à hauteur d'un personnage posé à cet endroit
+  // (sur le tablier d'un pont, pas dans la rivière dessous). Les parapets, eux, arrêtent par clearPath (marches).
   blocked(pos: Point, margin: number): boolean {
-    const feet = this.height(pos.x, pos.z);
+    const feet = this.ground(pos.x, pos.z);
     for (const o of this.near(this.moveBuckets, pos.x, pos.z, margin)) {
       if (o.top <= feet + 0.05 || o.bottom >= feet + SIGHT_EYE + 0.2) continue;
       const ox = pos.x - o.x;
@@ -195,9 +199,11 @@ export class MapGeometry {
   // Vrai si un personnage de rayon « margin » va de a à b en ligne droite sans toucher de boîte « move » ni de marche
   // trop haute.
   clearPath(a: Point, b: Point, margin: number): boolean {
+    const feet = Math.min(this.ground(a.x, a.z), this.ground(b.x, b.z));
+    const head = Math.max(this.ground(a.x, a.z), this.ground(b.x, b.z)) + SIGHT_EYE + 0.2;
     for (const o of this.along(this.moveBuckets, a, b, margin)) {
-      const feet = Math.min(this.height(a.x, a.z), this.height(b.x, b.z));
-      if (o.top <= feet + 0.05) continue;
+      // Comme pushOut : seules les boîtes à hauteur du personnage gênent.
+      if (o.top <= feet + 0.05 || o.bottom >= head) continue;
       if (segmentHitsBox(a, b, o, margin) !== null) return false;
     }
     const length = Math.hypot(b.x - a.x, b.z - a.z);
@@ -230,7 +236,8 @@ export class MapGeometry {
     const steps = Math.floor(length / SIGHT_STEP);
     for (let i = 1; i < steps; i++) {
       const t = i / steps;
-      if (this.height(a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t) > fromEye + (toEye - fromEye) * t) return false;
+      // Le sol, dessus des décors praticables compris : le tablier d'un pont cache ce qui est de l'autre côté.
+      if (this.ground(a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t) > fromEye + (toEye - fromEye) * t) return false;
     }
     return true;
   }
@@ -248,8 +255,11 @@ export class MapGeometry {
   }
 
   private bucketOf(x: number, z: number): [number, number] {
-    const clampB = (v: number) => Math.max(0, Math.min(this.bucketSide - 1, Math.floor((v + this.half) / BUCKET)));
-    return [clampB(x), clampB(z)];
+    return [this.bucketIndex(x), this.bucketIndex(z)];
+  }
+
+  private bucketIndex(v: number): number {
+    return Math.max(0, Math.min(this.bucketSide - 1, Math.floor((v + this.half) / BUCKET)));
   }
 
   // Boîtes près de (x, z), à « margin » près.
@@ -262,23 +272,38 @@ export class MapGeometry {
     return [...out];
   }
 
-  // Boîtes des cases que traverse le segment (parcours de la grille des cases).
-  private along(buckets: Map<number, Box[]>, a: Point, b: Point, margin: number): Iterable<Box> {
-    if (!buckets.size) return [];
-    const out = new Set<Box>();
+  // Boîtes des cases que traverse le segment (parcours de la grille des cases). Le tableau rendu est réutilisé : à lire
+  // avant la requête suivante.
+  private along(buckets: Map<number, Box[]>, a: Point, b: Point, margin: number): readonly Box[] {
+    const out = this.found;
+    out.length = 0;
+    if (!buckets.size) return out;
+    const visit = ++this.visit;
     const length = Math.hypot(b.x - a.x, b.z - a.z);
     const steps = Math.max(1, Math.ceil(length / (BUCKET / 2)));
+    const pad = BUCKET / 2 + margin;
     let last = -1;
     for (let i = 0; i <= steps; i++) {
       const t = i / steps;
       const x = a.x + (b.x - a.x) * t;
       const z = a.z + (b.z - a.z) * t;
-      const [x0, z0] = this.bucketOf(x - BUCKET / 2 - margin, z - BUCKET / 2 - margin);
-      const [x1, z1] = this.bucketOf(x + BUCKET / 2 + margin, z + BUCKET / 2 + margin);
-      const key = z0 * this.bucketSide * this.bucketSide + x0 * this.bucketSide + z1 * 7 + x1;
+      const x0 = this.bucketIndex(x - pad);
+      const z0 = this.bucketIndex(z - pad);
+      const x1 = this.bucketIndex(x + pad);
+      const z1 = this.bucketIndex(z + pad);
+      const key = ((z0 * this.bucketSide + x0) * this.bucketSide + z1) * this.bucketSide + x1;
       if (key === last) continue;
       last = key;
-      for (let bz = z0; bz <= z1; bz++) for (let bx = x0; bx <= x1; bx++) for (const box of buckets.get(bz * this.bucketSide + bx) ?? []) out.add(box);
+      for (let bz = z0; bz <= z1; bz++)
+        for (let bx = x0; bx <= x1; bx++) {
+          const list = buckets.get(bz * this.bucketSide + bx);
+          if (!list) continue;
+          for (const box of list) {
+            if (this.visited.get(box) === visit) continue;
+            this.visited.set(box, visit);
+            out.push(box);
+          }
+        }
     }
     return out;
   }
@@ -291,24 +316,35 @@ function segmentHitsBox(a: Point, b: Point, o: Box, margin: number): [number, nu
   const az = a.z - o.z;
   const bx = b.x - o.x;
   const bz = b.z - o.z;
-  const la = [ax * o.cos - az * o.sin, ax * o.sin + az * o.cos];
-  const lb = [bx * o.cos - bz * o.sin, bx * o.sin + bz * o.cos];
+  // Rejet rapide : le segment passe loin de la boîte.
+  const dx = bx - ax;
+  const dz = bz - az;
+  const lengthSq = dx * dx + dz * dz;
+  const t = lengthSq > 1e-12 ? Math.max(0, Math.min(1, -(ax * dx + az * dz) / lengthSq)) : 0;
+  const px = ax + dx * t;
+  const pz = az + dz * t;
+  if (px * px + pz * pz > (o.reach + margin) ** 2) return null;
+  // Repère de la boîte, puis méthode des « slabs » axe par axe.
+  const lax = ax * o.cos - az * o.sin;
+  const laz = ax * o.sin + az * o.cos;
+  const ldx = bx * o.cos - bz * o.sin - lax;
+  const ldz = bx * o.sin + bz * o.cos - laz;
   let tMin = 0;
   let tMax = 1;
-  const bounds = [
-    [o.minX - margin, o.maxX + margin],
-    [o.minZ - margin, o.maxZ + margin],
-  ];
-  for (let axis = 0; axis < 2; axis++) {
-    const start = la[axis];
-    const delta = lb[axis] - la[axis];
-    const [min, max] = bounds[axis];
-    if (Math.abs(delta) < 1e-9) {
-      if (start < min || start > max) return null;
-      continue;
-    }
-    const t1 = (min - start) / delta;
-    const t2 = (max - start) / delta;
+  if (Math.abs(ldx) < 1e-9) {
+    if (lax < o.minX - margin || lax > o.maxX + margin) return null;
+  } else {
+    const t1 = (o.minX - margin - lax) / ldx;
+    const t2 = (o.maxX + margin - lax) / ldx;
+    tMin = Math.max(tMin, Math.min(t1, t2));
+    tMax = Math.min(tMax, Math.max(t1, t2));
+    if (tMin > tMax) return null;
+  }
+  if (Math.abs(ldz) < 1e-9) {
+    if (laz < o.minZ - margin || laz > o.maxZ + margin) return null;
+  } else {
+    const t1 = (o.minZ - margin - laz) / ldz;
+    const t2 = (o.maxZ + margin - laz) / ldz;
     tMin = Math.max(tMin, Math.min(t1, t2));
     tMax = Math.min(tMax, Math.max(t1, t2));
     if (tMin > tMax) return null;

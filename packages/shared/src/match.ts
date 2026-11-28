@@ -1,5 +1,6 @@
 import type { Position } from "./movement";
-import { ARENA_MAP } from "./arenaMap";
+import { ARENA, ARENA_MAP } from "./arenaMap";
+import { PLAYER_RADIUS } from "./constants";
 
 // Déroulement d'une partie :
 // - classSelect : salle d'attente. Les équipes sont complétées par des bots, qui cèdent leur place aux joueurs qui
@@ -34,6 +35,7 @@ export interface StartZone {
 
 // Zones de départ des deux équipes : celles de la carte (posées dans l'éditeur).
 export const START_ZONES: StartZone[] = ARENA_MAP.starts.slice(0, 2).map(({ x, z, radius }) => ({ x, z, radius }));
+if (START_ZONES.length < 2) throw new Error("carte du jeu : il faut deux zones de départ");
 
 // Garde une position à l'intérieur d'une zone de départ (pendant la préparation).
 export function confineToZone(pos: Position, zone: StartZone): Position {
@@ -45,8 +47,15 @@ export function confineToZone(pos: Position, zone: StartZone): Position {
 }
 
 // Positions de départ réparties en cercle dans la zone.
+// Un point dans un décor (une statue au centre de la zone) est décalé le long du cercle, puis vers l'extérieur.
 export function spawnPosition(zone: StartZone, index: number, count: number): Position {
   const angle = (index / Math.max(1, count)) * Math.PI * 2;
-  const radius = zone.radius * 0.5;
-  return { x: zone.x + Math.cos(angle) * radius, z: zone.z + Math.sin(angle) * radius };
+  for (const scale of [0.5, 0.65, 0.8, 0.35]) {
+    for (const shift of [0, 0.15, -0.15, 0.3, -0.3]) {
+      const radius = zone.radius * scale;
+      const p = { x: zone.x + Math.cos(angle + shift) * radius, z: zone.z + Math.sin(angle + shift) * radius };
+      if (!ARENA.blocked(p, PLAYER_RADIUS)) return p;
+    }
+  }
+  return { x: zone.x + Math.cos(angle) * zone.radius * 0.5, z: zone.z + Math.sin(angle) * zone.radius * 0.5 };
 }
