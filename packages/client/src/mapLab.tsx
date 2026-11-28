@@ -1729,7 +1729,8 @@ class MapStage {
       this.ambience.update(at, dt, this.night, {
         height: (x, z) => mapHeight(grids, x, z),
         bank: (x, z) => (banks ? bankAt(banks, map.size, x, z) : BANK.aube),
-        waterSurface: this.waterSurface,
+        // Rivière peinte, ou plan d'eau de la carte s'il y en a un.
+        waterSurface: (x, z) => Math.max(this.waterSurface(x, z), map.waterLevel > NO_WATER ? map.waterLevel : -Infinity),
         half: map.size / 2,
       });
     }
@@ -2415,7 +2416,8 @@ class MapStage {
     if (this.scatterStale && !this.stroke && !this.sculpting) this.rebuildScatter();
     // Rivière : refaite quand la peinture ou le relief changent (pas pendant un geste) ; le courant fait glisser les
     // vaguelettes.
-    if (this.riverStale && !this.stroke && !this.sculpting && this.banks) this.rebuildRiver();
+    // Après les rives (sa couleur en dépend) : pas tant qu'elles restent à recalculer.
+    if (this.riverStale && !this.stroke && !this.sculpting && this.banks && !this.banksStale) this.rebuildRiver();
     if (this.riverWaves) {
       const t = performance.now() / 1000;
       this.riverWaves.uOffset = (t * 0.012) % 1;

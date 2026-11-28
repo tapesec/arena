@@ -491,6 +491,12 @@ export class Ambience {
       } else mote.heading += Math.PI;
     }
     const base = kind.bank === BANK.water ? world.waterSurface(mote.x, mote.z) : world.height(mote.x, mote.z);
+    // Eau effacée sous un reflet : il disparaît.
+    if (!Number.isFinite(base)) {
+      mote.age = mote.life;
+      particle.color!.a = 0;
+      return;
+    }
     const bob = kind.bob ? Math.sin(t * 1.3 + mote.phase) * kind.bob : 0;
     particle.position.set(mote.x, base + mote.above + bob, mote.z);
     // Apparition et effacement en douceur, clignotement, jour ou nuit.
