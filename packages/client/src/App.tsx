@@ -3,7 +3,7 @@ import { audio } from "./audio/AudioManager";
 import { EndScreen } from "./EndScreen";
 import { GameCanvas } from "./GameCanvas";
 import { KillBoard, KillFeed } from "./KillBoard";
-import { MUSIC } from "./game/commonSounds";
+import { matchMusic, MUSIC } from "./game/commonSounds";
 import { t } from "./i18n";
 import { useHudStore } from "./store";
 import { HomeScreen } from "./hud/HomeScreen";
@@ -23,7 +23,8 @@ export function App() {
   useEffect(() => {
     document.title = `Win or Wipe — ${t("home.tagline")}`;
   }, [language]);
-  useMusic(inGame ? phase : undefined);
+  const camp = useHudStore((s) => s.match?.camp);
+  useMusic(inGame ? phase : undefined, camp);
   // Le bouton du son reste en bas à droite sur tous les écrans : accueil, attente, choix de classe et partie.
   if (!inGame) {
     return (
@@ -44,9 +45,10 @@ export function App() {
 }
 
 // Musique selon le moment : Woodland Fantasy dans les menus (accueil, file d'attente, choix de classe),
-// The Last Encounter à partir de la préparation, doucement, puis à volume normal en combat.
+// à partir de la préparation, la musique du camp du joueur (The Last Encounter pour l'Aube, The Desert Queen's Hidden
+// Palace pour le Crépuscule), doucement, puis à volume normal en combat.
 // Le navigateur interdit le son avant la première interaction : la musique attend le premier clic ou la première touche.
-function useMusic(phase: string | undefined) {
+function useMusic(phase: string | undefined, camp: number | undefined) {
   const [unlocked, setUnlocked] = useState(false);
   useEffect(() => {
     if (unlocked) return;
@@ -65,10 +67,10 @@ function useMusic(phase: string | undefined) {
   }, [unlocked]);
   useEffect(() => {
     if (!unlocked) return;
-    if (phase === "preparation" || phase === "ended") void audio.playMusic(MUSIC.match, "soft");
-    else if (phase === "fighting") void audio.playMusic(MUSIC.match, "normal");
+    if (phase === "preparation" || phase === "ended") void audio.playMusic(matchMusic(camp), "soft");
+    else if (phase === "fighting") void audio.playMusic(matchMusic(camp), "normal");
     else void audio.playMusic(MUSIC.menu, "normal");
-  }, [phase, unlocked]);
+  }, [phase, camp, unlocked]);
 }
 
 function Hud() {

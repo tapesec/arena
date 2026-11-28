@@ -29,6 +29,8 @@ const TRIM_FADE = 0.2;
 const MUSIC = {
   lastEncounter: { source: "music/The Last Encounter Long Loop.wav" },
   woodlandFantasy: { source: "music/Woodland Fantasy.mp3", trim: true },
+  // Camp du Crépuscule (ElevenLabs Music Marketplace, licence à vérifier avant toute publication commerciale).
+  hiddenPalace: { source: "music/The_Desert_Queens_Hidden_Palace_-_Arabian_Royal_Mystery_Background.mp3", trim: true },
 };
 // Seuil sous lequel la fin d'un morceau est considérée comme du silence.
 const SILENCE = 0.002;

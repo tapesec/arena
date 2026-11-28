@@ -36,5 +36,5 @@ export function productionModels(): string[] {
 
 // Musiques jouées par le jeu (public/music/<id>.m4a).
 export function productionMusic(): string[] {
-  return [...new Set(Object.values(MUSIC))].sort();
+  return [...new Set(Object.values(MUSIC).flat())].sort();
 }
