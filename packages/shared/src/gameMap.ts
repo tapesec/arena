@@ -27,6 +27,8 @@ export interface MapObject {
   // Praticable : on marche dessus (pont, marches, rempart), en montant les marches assez basses ; ses formes, et non sa
   // boîte de collision, arrêtent le passage.
   walkable?: boolean;
+  // Luminosité (0 à 1, absente : 1) : couleurs de la pièce assombries d'autant (une même pièce plus sombre ici).
+  shade?: number;
   // Objets liés : ils se sélectionnent et se déplacent ensemble (une maison faite de pièces).
   group?: string;
 }

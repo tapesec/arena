@@ -10,7 +10,7 @@ import { LoadAssetContainerAsync } from "@babylonjs/core/Loading/sceneLoader";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTexture";
 import { Texture } from "@babylonjs/core/Materials/Textures/texture";
-import { Color3 } from "@babylonjs/core/Maths/math.color";
+import { Color3, Color4 } from "@babylonjs/core/Maths/math.color";
 import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
@@ -60,6 +60,8 @@ interface DecorCatalog {
   items: CatalogItem[];
 }
 const CATALOG = catalogJson as DecorCatalog;
+// Images à attendre avant de préparer de nouveau le matériau d'une pièce qui vient d'être assombrie (voir tick).
+const SHADE_REFRESH_FRAMES = 5;
 // Couleurs des zones de préparation dans l'éditeur (première, deuxième).
 const START_COLORS = [Color3.FromHexString("#3b7bff"), Color3.FromHexString("#ff4a3b")];
 // Zone de préparation par défaut : rayon des zones du jeu aujourd'hui (START_ZONES).
@@ -954,7 +956,10 @@ class MapStage {
 
   // Un décor à sa place : une ancre (position, rotation, taille), puis la conversion de repère du chargeur glTF (comme
   // le village du jeu), puis les instances de la pièce.
-  private createVisual(asset: string, name: string): TransformNode | null {
+  // Pièces sources qui viennent de recevoir un tampon de couleur (luminosité) : matériau à recompiler.
+  private shadedSources = new Map<Mesh, number>();
+
+  private createVisual(asset: string, name: string, shade = 1): TransformNode | null {
     const template = this.templates.get(asset);
     if (!template) return null;
     const anchor = new TransformNode(name, this.scene);
@@ -963,12 +968,28 @@ class MapStage {
     frame.rotationQuaternion = template.root.rotationQuaternion?.clone() ?? null;
     frame.scaling.copyFrom(template.root.scaling);
     template.node.instantiateHierarchy(frame);
-    for (const mesh of anchor.getChildMeshes(false)) mesh.setEnabled(true);
+    for (const mesh of anchor.getChildMeshes(false)) {
+      mesh.setEnabled(true);
+      // Luminosité de la pièce : une couleur par copie. La pièce source ne reçoit ce tampon de couleur qu'à la première
+      // copie assombrie (ses autres copies passent en blanc) ; son matériau est recompilé dès que le moteur a créé le
+      // tampon (voir tick), sinon il l'ignore.
+      if (mesh instanceof InstancedMesh) {
+        const source = mesh.sourceMesh;
+        const registered = !!source.instancedBuffers?.[VertexBuffer.ColorKind];
+        if (shade < 1 && !registered) {
+          source.registerInstancedBuffer(VertexBuffer.ColorKind, 4);
+          source.instancedBuffers[VertexBuffer.ColorKind] = new Color4(1, 1, 1, 1);
+          for (const other of source.instances) other.instancedBuffers[VertexBuffer.ColorKind] = new Color4(1, 1, 1, 1);
+          this.shadedSources.set(source, SHADE_REFRESH_FRAMES);
+        }
+        if (shade < 1 || registered) mesh.instancedBuffers[VertexBuffer.ColorKind] = new Color4(shade, shade, shade, 1);
+      }
+    }
     return anchor;
   }
 
   private createAnchor(object: MapObject) {
-    const anchor = this.createVisual(object.asset, object.id);
+    const anchor = this.createVisual(object.asset, object.id, object.shade ?? 1);
     if (!anchor) return;
     anchor.parent = this.holder;
     anchor.metadata = { objectId: object.id };
@@ -1481,6 +1502,17 @@ class MapStage {
 
   // Point regardé : le sol au centre de l'écran, recalculé seulement quand la caméra bouge.
   private tick() {
+    // Luminosité des décors : quelques images après l'arrivée du tampon de couleur (le temps que le moteur ait dessiné la
+    // pièce avec lui), son matériau est préparé de nouveau ; plus tôt, l'affichage garderait l'ancienne préparation, sans
+    // la couleur.
+    for (const [source, frames] of this.shadedSources) {
+      if (frames > 0) {
+        this.shadedSources.set(source, frames - 1);
+        continue;
+      }
+      (source as unknown as { _markSubMeshesAsAttributesDirty(): void })._markSubMeshesAsAttributesDirty();
+      this.shadedSources.delete(source);
+    }
     // Poids peints depuis l'image précédente : renvoyés une fois à la carte graphique.
     if (this.paintChanged && this.paint) {
       this.paintChanged = false;
@@ -2413,6 +2445,8 @@ function SelectionPanel({ stage, edit }: { stage: MapStage | null; edit: EditSta
   const collisions = new Set(selection.map((o) => o.collision));
   const groups = new Set(selection.map((o) => o.group ?? ""));
   const walkables = new Set(selection.map((o) => !!o.walkable));
+  // Luminosité commune (1 si elles diffèrent : le champ applique sa valeur à toutes).
+  const shades = new Set(selection.map((o) => o.shade ?? 1));
   const item = single ? CATALOG_ITEMS.get(single.asset) : null;
   const set = (change: Partial<MapObject>) => stage.editSelected((o) => ({ ...o, ...change }));
   return (
@@ -2457,6 +2491,15 @@ function SelectionPanel({ stage, edit }: { stage: MapStage | null; edit: EditSta
           ))}
         </select>
       </label>
+      <div className="map-fields">
+        <NumberField
+          label="Luminosité"
+          value={shades.size === 1 ? [...shades][0] : 1}
+          step={0.05}
+          min={0.1}
+          onChange={(v) => set({ shade: v >= 1 ? undefined : round(Math.max(0.1, v)) })}
+        />
+      </div>
       <label className="appearance-row" title="Mode jeu : on marche dessus et on monte ses marches (60 cm au plus) ; ses formes, et non sa boîte, arrêtent le passage">
         <input
           type="checkbox"

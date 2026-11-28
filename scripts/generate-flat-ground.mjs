@@ -18,7 +18,8 @@ const FLAT = {
   "flat-grass-dark": { color: "#5e9038", variation: 0.06 },
   "flat-path": { color: "#daae7d", variation: 0.05 },
   "flat-earth": { color: "#a07a5a", variation: 0.06 },
-  "flat-stone": { color: "#8f9a9f", variation: 0.05 },
+  // Dalles du camp 2 (camp sombre) : gris ardoise (#8f9a9f avant le 2026-11-28, trop clair).
+  "flat-stone": { color: "#666d70", variation: 0.06 },
   "flat-sand": { color: "#cdb99a", variation: 0.05, ripples: true },
   "flat-water": { color: "#62a0d0", variation: 0.05, ripples: true },
 };
