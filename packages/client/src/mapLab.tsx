@@ -1450,7 +1450,7 @@ class MapStage {
 
   // Poignée posée sur la lumière du décor « id », tournée comme lui : les flèches suivent ses axes (x de côté, y en haut,
   // z vers l'avant), ceux des champs « Lumière x / Hauteur / Lumière z ».
-  private lightHandle: { id: string; node: TransformNode } | null = null;
+  private lightHandle: { id: string; node: TransformNode; start: Vector3 } | null = null;
 
   moveLight(on: boolean) {
     this.stopMovingLight();
@@ -1460,7 +1460,7 @@ class MapStage {
       const at = lampPosition(object);
       node.position.set(at.x, at.y, at.z);
       node.rotationQuaternion = Quaternion.RotationAxis(Vector3.Up(), object.ry);
-      this.lightHandle = { id: object.id, node };
+      this.lightHandle = { id: object.id, node, start: node.position.clone() };
       // Seules les flèches de déplacement, sur la poignée (le pivot de la sélection ne bouge pas).
       const gizmos = this.gizmos.gizmos;
       gizmos.rotationGizmo!.attachedNode = null;
@@ -1481,10 +1481,11 @@ class MapStage {
   }
 
   // Fin d'un geste sur la poignée de la lumière : son décalage dans les axes du décor.
-  private endLightDrag(handle: { id: string; node: TransformNode }) {
+  private endLightDrag(handle: { id: string; node: TransformNode; start: Vector3 }) {
     const doc = this.doc;
     const object = doc?.get(handle.id);
-    if (!doc || !object?.light) return;
+    // Un clic sur une flèche sans la bouger n'est pas un geste (la hauteur par défaut, qui suit la taille, reste).
+    if (!doc || !object?.light || Vector3.Distance(handle.node.position, handle.start) < 1e-4) return;
     const dx = handle.node.position.x - object.x;
     const dz = handle.node.position.z - object.z;
     const c = Math.cos(object.ry);
@@ -1557,8 +1558,12 @@ class MapStage {
 
   setGizmoMode(mode: GizmoMode) {
     this.gizmoMode = mode;
-    // Poignée de la lumière : les flèches y restent (le mode reprend à sa sortie).
-    if (this.lightHandle) return;
+    // Déplacer, tourner, agrandir : on quitte la lumière pour revenir au décor.
+    if (this.lightHandle) {
+      this.stopMovingLight();
+      this.onEdit();
+      return;
+    }
     const position = this.gizmos.gizmos.positionGizmo!;
     const rotation = this.gizmos.gizmos.rotationGizmo!;
     const scale = this.gizmos.gizmos.scaleGizmo!;
@@ -1704,10 +1709,12 @@ class MapStage {
       if (!event.shiftKey) this.selectIds([]);
       return;
     }
-    // Double-clic sur un décor allumé : sa lumière se déplace aux poignées.
+    // Lumière en cours de déplacement : un clic sur son décor (souvent autour de la lampe) ne la quitte pas.
+    if (!event.shiftKey && this.lightHandle?.id === id) return;
+    // Double-clic sur un décor allumé : sa lumière se déplace aux poignées (deux clics simples, sans Maj).
     const last = this.lastClick;
-    this.lastClick = { id, time: performance.now() };
-    if (!event.shiftKey && last?.id === id && this.lastClick.time - last.time < DOUBLE_CLICK_MS && this.doc.get(id)?.light) {
+    this.lastClick = event.shiftKey ? null : { id, time: performance.now() };
+    if (!event.shiftKey && last?.id === id && performance.now() - last.time < DOUBLE_CLICK_MS && this.doc.get(id)?.light) {
       this.lastClick = null;
       this.selectIds([id]);
       this.moveLight(true);
