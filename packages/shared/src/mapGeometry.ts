@@ -242,6 +242,22 @@ export class MapGeometry {
     return true;
   }
 
+  // Haut de ce qui arrête le regard en (x, z) : le sol, ou le sommet d'un décor qui coupe la vue posé là (pour le
+  // brouillard de guerre du client, qui lance des rayons case par case avec la même règle que hasLineOfSight).
+  sightTop(x: number, z: number): number {
+    const ground = this.ground(x, z);
+    let top = ground;
+    for (const o of this.near(this.sightBuckets, x, z, 0)) {
+      if (o.top <= top || o.bottom >= ground + SIGHT_EYE + 0.2) continue;
+      const ox = x - o.x;
+      const oz = z - o.z;
+      const lx = ox * o.cos - oz * o.sin;
+      const lz = ox * o.sin + oz * o.cos;
+      if (lx >= o.minX && lx <= o.maxX && lz >= o.minZ && lz <= o.maxZ) top = o.top;
+    }
+    return top;
+  }
+
   private addToBuckets(buckets: Map<number, Box[]>, box: Box) {
     const [x0, z0] = this.bucketOf(box.x - box.reach, box.z - box.reach);
     const [x1, z1] = this.bucketOf(box.x + box.reach, box.z + box.reach);
