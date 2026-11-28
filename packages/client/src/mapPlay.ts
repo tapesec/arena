@@ -4,7 +4,7 @@
 import type { Camera } from "@babylonjs/core/Cameras/camera";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
-import { inputToDirection, MOVE_SPEED, NO_INPUT, type MoveInput } from "@arena/shared";
+import { inputToDirection, MOVE_SPEED, NO_INPUT, WATER_SLOW, type MoveInput } from "@arena/shared";
 import { CameraController } from "./game/CameraController";
 import { CharacterAnimator } from "./game/CharacterAnimator";
 import type { CharacterAssets, CharacterInstance } from "./game/characterAssets";
@@ -33,6 +33,8 @@ export interface PlayWorld {
   // segment horizontal de (x, y, z) dans la direction (dx, dz), sur « length » m.
   surface(x: number, z: number, top: number): number | null;
   hits(x: number, y: number, z: number, dx: number, dz: number, length: number): boolean;
+  // Eau peinte en (x, z) (rivière : ralentit, voir WATER_SLOW).
+  water(x: number, z: number): boolean;
 }
 
 export class MapPlayer {
@@ -136,9 +138,12 @@ export class MapPlayer {
     const dir = inputToDirection({ ...this.keys, yaw: this.controller.yaw });
     if (dir.x !== 0 || dir.z !== 0) {
       root.rotation.y = Math.atan2(dir.x, dir.z);
+      // Les pieds dans l'eau (pas sur le pont) : plus lent.
+      const wading = this.world.water(root.position.x, root.position.z) && root.position.y < this.world.height(root.position.x, root.position.z) + 0.3;
+      const distance = MOVE_SPEED * (wading ? 1 - WATER_SLOW : 1) * dt;
       // Par petits pas : quand l'image ralentit, un grand pas traverserait une palissade fine.
-      const steps = Math.ceil((MOVE_SPEED * dt) / MAX_SUBSTEP);
-      const step = (MOVE_SPEED * dt) / steps;
+      const steps = Math.ceil(distance / MAX_SUBSTEP);
+      const step = distance / steps;
       for (let i = 0; i < steps; i++) {
         // Contre un mur praticable (tour, rempart) : on glisse le long, sur l'axe qui reste libre.
         if (!this.move(dir.x * step, dir.z * step) && !this.move(dir.x * step, 0)) this.move(0, dir.z * step);

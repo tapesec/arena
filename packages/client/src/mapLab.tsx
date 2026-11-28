@@ -1712,6 +1712,8 @@ class MapStage {
     const at = this.focus ?? { x: 0, z: 0 };
     const look = this.camera.getDirection(Vector3.Forward());
     const start = { x: Math.max(-half, Math.min(half, at.x)), z: Math.max(-half, Math.min(half, at.z)), facing: Math.atan2(look.x, look.z) };
+    const paint = this.paint!;
+    const waterLayer = paint.layers.indexOf("flat-water");
     // Décors praticables : leurs formes, touchées par des rayons (le dessous des pieds, devant soi).
     const walkable = this.doc.list().flatMap((o) => (o.walkable ? (this.anchors.get(o.id)?.getChildMeshes(false) ?? []) : [])).filter((m) => m.metadata?.objectId);
     const ray = new Ray(Vector3.Zero(), Vector3.Down(), 1);
@@ -1731,6 +1733,7 @@ class MapStage {
         return hit ? top - hit.distance : null;
       },
       hits: (x: number, y: number, z: number, dx: number, dz: number, length: number) => walkable.length > 0 && cast(x, y, z, dx, 0, dz, length).length > 0,
+      water: (x: number, z: number) => waterLayer >= 0 && paint.weightSum(x, z, [waterLayer]) > 127,
     };
     this.player = new MapPlayer(this.scene, canvas, this.characters, classId, camp, start, world, onExit, onLoaded);
     this.scene.activeCamera = this.player.camera;

@@ -33,6 +33,10 @@ export interface MapObject {
   group?: string;
 }
 
+// Rivière : part de la vitesse perdue les pieds dans l'eau (peinte en « Eau ») ; sans cumul avec un snare, le plus fort
+// compte ; pas sur le pont (décidé le 2026-11-28, voir gdd.md).
+export const WATER_SLOW = 0.4;
+
 // Zones de jeu, par drapeaux sur la grille : chaque point peut en cumuler plusieurs.
 export const MAP_ZONE = {
   // Gué : l'eau ralentit (snare).
