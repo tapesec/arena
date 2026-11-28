@@ -38,7 +38,9 @@ import { HeightGrid, MAX_HEIGHT, unionHeightRect, type HeightPatch, type HeightR
 import { centerOf, fingerprint, MapDocument, round, type Change, type MapDraft } from "./mapEditing";
 import { CharacterAssets } from "./game/characterAssets";
 import { applyBankLight, BANK, bankAt, computeBanks } from "./bankLighting";
-import { Ambience } from "./ambience";
+import { Ambience, type AmbienceSource } from "./ambience";
+import { AmbienceAudio } from "./ambienceAudio";
+import { audio } from "./audio/AudioManager";
 import type { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
 import { CreatePlane } from "@babylonjs/core/Meshes/Builders/planeBuilder";
 import { PointLight } from "@babylonjs/core/Lights/pointLight";
@@ -304,6 +306,12 @@ class MapStage {
   ambienceEnabled = true;
   // Émetteurs des décors à renvoyer à l'ambiance (décors changés).
   private emittersStale = true;
+  private emitterCache: AmbienceSource[] | null = null;
+  // Sons d'ambiance du mode jeu, et l'eau peinte qu'il entend (rivière).
+  private ambienceAudio: AmbienceAudio | null = null;
+  private hearWater: ((x: number, z: number) => boolean) | null = null;
+  private riverDistance = Infinity;
+  private riverCheck = 0;
   // Centre de la zone ombrée (vecteur réutilisé à chaque image).
   private shadowFocus = new Vector3();
 
@@ -1235,6 +1243,7 @@ class MapStage {
     this.lampsStale = true;
     this.lampsDirty = true;
     this.litCache = null;
+    this.emitterCache = null;
     this.emittersStale = true;
     // Les décors ne bougent pas : matrices figées, moins de calculs à chaque image.
     freeze(anchor, true);
@@ -1248,6 +1257,7 @@ class MapStage {
     this.lampsStale = true;
     this.lampsDirty = true;
     this.litCache = null;
+    this.emitterCache = null;
     this.emittersStale = true;
   }
 
@@ -1391,7 +1401,7 @@ class MapStage {
       this.ambience ??= new Ambience(this.scene);
       if (this.emittersStale) {
         this.emittersStale = false;
-        this.ambience.setSources((this.doc?.list() ?? []).filter((o) => o.emitter).map((o) => ({ kind: o.emitter!.kind, ...partPosition(o, "emitter") })));
+        this.ambience.setSources(this.emitterSources());
       }
       const { grids, map, banks } = this;
       this.ambience.update(at, dt, this.night, {
@@ -1408,6 +1418,46 @@ class MapStage {
       this.groundMaterial.setLamps(this.lamps);
       for (const material of this.glowMaterials.values()) material.alpha = strength;
     }
+  }
+
+  // Émetteurs posés sur les décors, dans le monde (gardés tant que les décors ne changent pas).
+  private emitterSources(): AmbienceSource[] {
+    this.emitterCache ??= (this.doc?.list() ?? []).filter((o) => o.emitter).map((o) => ({ kind: o.emitter!.kind, ...partPosition(o, "emitter") }));
+    return this.emitterCache;
+  }
+
+  // Ce que le personnage entend : nuit, distance à l'eau (refaite 3 fois par seconde), fontaine et brasero les plus
+  // proches et leur côté vu de la caméra.
+  private updateAmbienceAudio(dt: number) {
+    const player = this.player;
+    const sound = this.ambienceAudio;
+    if (!player || !sound) return;
+    const p = player.root.position;
+    this.riverCheck -= dt;
+    const water = this.hearWater;
+    if (this.riverCheck <= 0 && water) {
+      this.riverCheck = 0.33;
+      let best = Infinity;
+      for (let dz = -22; dz <= 22; dz += 1)
+        for (let dx = -22; dx <= 22; dx += 1) {
+          const d = Math.hypot(dx, dz);
+          if (d < best && d <= 22 && water(p.x + dx, p.z + dz)) best = d;
+        }
+      this.riverDistance = best;
+    }
+    const right = player.camera.getDirection(Vector3.Right());
+    const nearest = (kind: string) => {
+      let found = { distance: Infinity, pan: 0 };
+      for (const source of this.emitterSources()) {
+        if (source.kind !== kind) continue;
+        const dx = source.x - p.x;
+        const dz = source.z - p.z;
+        const distance = Math.hypot(dx, dz);
+        if (distance < found.distance) found = { distance, pan: distance > 0.5 ? (dx * right.x + dz * right.z) / distance : 0 };
+      }
+      return found;
+    };
+    sound.update(dt, { night: this.night, river: this.riverDistance, fountain: nearest("spray"), brazier: nearest("embers") });
   }
 
   setAmbience(enabled: boolean) {
@@ -2028,6 +2078,7 @@ class MapStage {
       // La zone ombrée suit le personnage.
       this.shadows.update(this.shadowFocus.copyFrom(this.player.root.position));
       this.player.step(Math.min(this.engine.getDeltaTime() / 1000, 0.1));
+      this.updateAmbienceAudio(Math.min(this.engine.getDeltaTime() / 1000, 0.1));
       // Le brouillard de vision et le point affiché suivent le personnage.
       this.focus = { x: this.player.root.position.x, z: this.player.root.position.z };
       this.drawFog();
@@ -2107,6 +2158,12 @@ class MapStage {
       water: (x: number, z: number) => waterLayer >= 0 && paint.weightSum(x, z, [waterLayer]) > 127,
     };
     this.player = new MapPlayer(this.scene, canvas, this.characters, classId, camp, start, world, onExit, onLoaded);
+    // Sons d'ambiance (le clic sur « Jouer » autorise le son).
+    audio.unlock();
+    this.hearWater = world.water;
+    this.riverDistance = Infinity;
+    this.riverCheck = 0;
+    this.ambienceAudio = new AmbienceAudio(audio.output);
     this.scene.activeCamera = this.player.camera;
     // Les zones de préparation et le tracé de chemin en cours sont invisibles en jeu.
     for (const ring of this.startRings) ring.setEnabled(false);
@@ -2124,6 +2181,9 @@ class MapStage {
     this.camera.setTarget(player.root.position.clone());
     this.scene.activeCamera = this.camera;
     this.disposeCharacterLights();
+    this.ambienceAudio?.dispose();
+    this.ambienceAudio = null;
+    this.hearWater = null;
     player.dispose();
     for (const ring of this.startRings) ring.setEnabled(true);
     this.pathLine?.setEnabled(this.tool === "path");
@@ -2147,6 +2207,7 @@ class MapStage {
   dispose() {
     this.disposed = true;
     this.player?.dispose();
+    this.ambienceAudio?.dispose();
     this.ambience?.dispose();
     this.engine.getRenderingCanvas()?.removeEventListener("contextmenu", this.onContextMenu);
     this.engine.getRenderingCanvas()?.removeEventListener("pointerleave", this.onPointerLeave);

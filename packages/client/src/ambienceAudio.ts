@@ -1,0 +1,147 @@
+// Sons d'ambiance de la carte (mode jeu de l'éditeur pour l'instant) : un fond par rive (l'Aube : prairie et oiseaux ;
+// le Crépuscule : vent froid et grillons) qui passe de l'un à l'autre avec la nuit, des boucles proches (rivière,
+// fontaine, braseros) dont le volume suit la distance, et des cris isolés de temps en temps (chouette et corbeau au
+// Crépuscule ; cloche lointaine et moineaux à l'Aube). Sons générés avec ElevenLabs (voir gdd.md, « Sons d'ambiance »),
+// servis depuis public/ambience (hors du dépôt, comme les autres sons).
+import { assetUrl } from "./assets";
+
+const URL = "ambience/";
+
+// Volumes (sous le volume général du jeu).
+const BED = 0.35;
+const NEAR = 0.55;
+const CALL = 0.4;
+// Portée des boucles proches (m) : pleine à côté, muette au-delà.
+const NEAR_RANGE = { river: 22, fountain: 16, brazier: 12 } as const;
+// Fondu des volumes (s).
+const SMOOTH = 0.6;
+
+type Loop = "fond_aube" | "fond_crepuscule" | "riviere" | "fontaine" | "brasero";
+
+// Cris isolés : fichiers, rive (0 : l'Aube, 1 : le Crépuscule), intervalle au hasard (s), volume.
+const CALLS: { files: string[]; night: 0 | 1; every: [number, number]; volume: number }[] = [
+  { files: ["chouette_1", "chouette_2", "chouette_3"], night: 1, every: [14, 30], volume: CALL },
+  { files: ["corbeau_1", "corbeau_2", "corbeau_3"], night: 1, every: [12, 26], volume: CALL * 0.8 },
+  { files: ["cloche_1", "cloche_2"], night: 0, every: [45, 90], volume: CALL * 0.7 },
+  { files: ["moineaux"], night: 0, every: [18, 36], volume: CALL * 0.6 },
+];
+
+export interface AmbienceHearing {
+  // Part de nuit (0 : l'Aube, 1 : le Crépuscule).
+  night: number;
+  // Distance (m) à l'eau, à la fontaine et au brasero les plus proches (Infinity : aucun), et leur direction vue de
+  // l'auditeur (-1 : à gauche, 1 : à droite).
+  river: number;
+  fountain: { distance: number; pan: number };
+  brazier: { distance: number; pan: number };
+}
+
+export class AmbienceAudio {
+  private readonly context: AudioContext;
+  private readonly out: GainNode;
+  private buffers = new Map<string, Promise<AudioBuffer | null>>();
+  private loops = new Map<Loop, { source: AudioBufferSourceNode; gain: GainNode; pan: StereoPannerNode }>();
+  private next: number[] = [];
+  private time = 0;
+  private stopped = false;
+
+  constructor(output: { context: AudioContext; node: AudioNode }) {
+    this.context = output.context;
+    this.out = this.context.createGain();
+    this.out.gain.value = 0;
+    this.out.connect(output.node);
+    // Entrée en fondu.
+    this.out.gain.setTargetAtTime(1, this.context.currentTime, 0.8);
+    for (const loop of ["fond_aube", "fond_crepuscule", "riviere", "fontaine", "brasero"] as const) void this.startLoop(loop);
+    this.next = CALLS.map((call) => rand(call.every[0] * 0.3, call.every[1]));
+  }
+
+  private load(name: string): Promise<AudioBuffer | null> {
+    let buffer = this.buffers.get(name);
+    if (!buffer) {
+      buffer = fetch(assetUrl(`${URL}${name}.mp3`))
+        .then((response) => (response.ok ? response.arrayBuffer() : Promise.reject(new Error(String(response.status)))))
+        .then((data) => this.context.decodeAudioData(data))
+        .catch((error: unknown) => {
+          console.warn(`Son d'ambiance ${name} : chargement impossible`, error);
+          return null;
+        });
+      this.buffers.set(name, buffer);
+    }
+    return buffer;
+  }
+
+  private async startLoop(name: Loop) {
+    const buffer = await this.load(name);
+    if (!buffer || this.stopped) return;
+    const source = this.context.createBufferSource();
+    source.buffer = buffer;
+    source.loop = true;
+    const gain = this.context.createGain();
+    gain.gain.value = 0;
+    const pan = this.context.createStereoPanner();
+    source.connect(gain).connect(pan).connect(this.out);
+    // Départ à un endroit au hasard de la boucle : deux parties ne commencent pas pareil.
+    source.start(0, Math.random() * buffer.duration);
+    this.loops.set(name, { source, gain, pan });
+  }
+
+  // Une image : volumes selon la nuit et les distances, cris de temps en temps.
+  update(dt: number, hearing: AmbienceHearing) {
+    if (this.stopped) return;
+    this.time += dt;
+    const now = this.context.currentTime;
+    const n = Math.min(1, Math.max(0, hearing.night));
+    const near = (distance: number, range: number) => NEAR * Math.max(0, 1 - distance / range) ** 1.5;
+    const levels: Record<Loop, number> = {
+      fond_aube: BED * (1 - n),
+      fond_crepuscule: BED * n,
+      riviere: near(hearing.river, NEAR_RANGE.river),
+      fontaine: near(hearing.fountain.distance, NEAR_RANGE.fountain),
+      brasero: near(hearing.brazier.distance, NEAR_RANGE.brazier),
+    };
+    for (const [name, loop] of this.loops) {
+      loop.gain.gain.setTargetAtTime(levels[name], now, SMOOTH);
+      const pan = name === "fontaine" ? hearing.fountain.pan : name === "brasero" ? hearing.brazier.pan : 0;
+      loop.pan.pan.setTargetAtTime(pan * 0.6, now, SMOOTH);
+    }
+    CALLS.forEach((call, i) => {
+      if (this.time < this.next[i]) return;
+      this.next[i] = this.time + rand(call.every[0], call.every[1]);
+      // Sur sa rive seulement (au milieu de la rivière, les deux à moitié).
+      const presence = call.night ? n : 1 - n;
+      if (presence < 0.5) return;
+      void this.playCall(call.files[Math.floor(Math.random() * call.files.length)], call.volume * presence);
+    });
+  }
+
+  private async playCall(name: string, volume: number) {
+    const buffer = await this.load(name);
+    if (!buffer || this.stopped) return;
+    const source = this.context.createBufferSource();
+    source.buffer = buffer;
+    source.playbackRate.value = rand(0.94, 1.06);
+    const gain = this.context.createGain();
+    gain.gain.value = volume;
+    const pan = this.context.createStereoPanner();
+    // Quelque part autour de soi.
+    pan.pan.value = rand(-0.8, 0.8);
+    source.connect(gain).connect(pan).connect(this.out);
+    source.start();
+  }
+
+  // Arrêt en fondu, puis tout est libéré.
+  dispose() {
+    if (this.stopped) return;
+    this.stopped = true;
+    const now = this.context.currentTime;
+    this.out.gain.cancelScheduledValues(now);
+    this.out.gain.setTargetAtTime(0, now, 0.25);
+    window.setTimeout(() => {
+      for (const loop of this.loops.values()) loop.source.stop();
+      this.out.disconnect();
+    }, 1200);
+  }
+}
+
+const rand = (a: number, b: number) => a + Math.random() * (b - a);

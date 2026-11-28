@@ -5,6 +5,7 @@ dist
 packages/client/public/models
 packages/client/public/sounds
 packages/client/public/music
+packages/client/public/ambience
 
 # Variables locales (clé des sons protégés VITE_SOUND_KEY…)
 .env.local

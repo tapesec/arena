@@ -117,6 +117,11 @@ export class AudioManager {
     this.applyVolume();
   }
 
+  // Sortie générale (sous le volume et la coupure du son) : pour les sons d'ambiance joués à part (voir ambienceAudio).
+  get output(): { context: AudioContext; node: AudioNode } {
+    return { context: this.context, node: this.master };
+  }
+
   // Les navigateurs bloquent le son tant que l'utilisateur n'a pas interagi avec la page :
   // à appeler lors d'un clic.
   unlock() {
