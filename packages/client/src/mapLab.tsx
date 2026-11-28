@@ -208,7 +208,7 @@ export interface EditState {
 
 export type GizmoMode = "position" | "rotation" | "scale";
 // Outil de la souris : les décors (choisir, poser) ou la peinture du sol.
-export type MapTool = "decor" | "paint" | "relief" | "path";
+export type MapTool = "decor" | "paint" | "relief" | "path" | "erase";
 // Geste annulable sur le sol : peinture ou relief.
 type GroundPatch =
   | { kind: "paint"; patch: PaintPatch }
@@ -408,7 +408,7 @@ class MapStage {
 
   private resize = () => this.engine.resize();
   private onWindowPointerUp = (event: PointerEvent) => {
-    if (event.button === 0 && (this.stroke || this.sculpting)) this.endStroke();
+    if (event.button === 0 && (this.stroke || this.sculpting || this.erasingDecor)) this.endStroke();
   };
   private onBlur = () => {
     this.setCameraKeys(true);
@@ -568,7 +568,7 @@ class MapStage {
     // Trait d'environ 2 pixels à l'écran, quelle que soit la distance de la caméra.
     const distance = Vector3.Distance(this.camera.position, new Vector3(at.x, mapHeight(this.grids, at.x, at.z), at.z));
     const pixel = (2 * distance * Math.tan(this.camera.fov / 2)) / Math.max(1, this.engine.getRenderHeight());
-    const radius = this.tool === "relief" ? this.sculptBrush.radius : this.brush.radius;
+    const radius = this.tool === "relief" ? this.sculptBrush.radius : this.tool === "erase" ? this.eraseRadius : this.brush.radius;
     this.groundMaterial?.setBrush(at.x, at.z, radius, Math.max(0.05, 2 * pixel));
   }
 
@@ -912,7 +912,37 @@ class MapStage {
     this.markPainted();
   }
 
+  // --- Gomme à décors : retire au pinceau l'habillage des berges (ou tous les décors) ---
+
+  eraseRadius = 1.5;
+  // Tous les décors (sinon : seulement ceux de l'habillage des berges ; le pont et les décors praticables restent).
+  eraseAll = false;
+  // Geste en cours : décors retirés (cachés jusqu'au relâchement, puis effacés en un seul geste annulable).
+  private erasingDecor: Map<string, MapObject> | null = null;
+
+  private eraseAt(at: { x: number; z: number }) {
+    const doc = this.doc;
+    const removed = this.erasingDecor;
+    if (!doc || !removed) return;
+    for (const object of doc.list()) {
+      if (removed.has(object.id) || object.walkable) continue;
+      if (!this.eraseAll && !BANK_ASSETS.has(object.asset)) continue;
+      if (Math.hypot(object.x - at.x, object.z - at.z) > this.eraseRadius) continue;
+      removed.set(object.id, object);
+      this.anchors.get(object.id)?.setEnabled(false);
+    }
+  }
+
+  private endErase() {
+    const removed = this.erasingDecor;
+    this.erasingDecor = null;
+    if (!removed?.size || !this.doc) return;
+    this.sync(this.doc.commit([...removed.values()].map((object) => ({ id: object.id, before: object, after: null }))));
+    this.onEdit();
+  }
+
   private endStroke() {
+    this.endErase();
     const stroke = this.stroke;
     this.stroke = null;
     if (this.strokePointer !== null) {
@@ -2181,8 +2211,9 @@ class MapStage {
       if (this.placing && this.pointerGround) this.moveGhost(this.pointerGround);
       if (this.tool !== "decor") {
         // Bouton relâché sans que la scène l'ait su : le geste s'arrête.
-        if ((this.stroke || this.sculpting) && !(event.buttons & 1)) this.endStroke();
+        if ((this.stroke || this.sculpting || this.erasingDecor) && !(event.buttons & 1)) this.endStroke();
         if (this.stroke && this.pointerGround) this.continueStroke(this.pointerGround);
+        if (this.erasingDecor && this.pointerGround) this.eraseAt(this.pointerGround);
         this.showBrush();
       }
       return;
@@ -2203,9 +2234,12 @@ class MapStage {
       if (event.button !== 0) return;
       if (info.type === PointerEventTypes.POINTERDOWN) {
         // Un geste est déjà en cours (Babylon peut signaler deux fois le même appui) : il continue.
-        if (this.stroke || this.sculpting) return;
+        if (this.stroke || this.sculpting || this.erasingDecor) return;
         const at = this.groundAtPointer();
-        if (at && this.tool === "paint") this.startStroke(at, event.pointerId);
+        if (at && this.tool === "erase") {
+          this.erasingDecor = new Map();
+          this.eraseAt(at);
+        } else if (at && this.tool === "paint") this.startStroke(at, event.pointerId);
         else if (at) this.startSculpt(at, event.pointerId, event.shiftKey);
       } else if (info.type === PointerEventTypes.POINTERUP) {
         this.endStroke();
@@ -2815,6 +2849,8 @@ export function MapEditor() {
   const [edit, setEdit] = useState<EditState>(EMPTY_EDIT);
   const [mode, setMode] = useState<GizmoMode>("position");
   const [tool, setTool] = useState<MapTool>("decor");
+  const [eraseRadius, setEraseRadius] = useState(1.5);
+  const [eraseAll, setEraseAll] = useState(false);
   const [placeScale, setPlaceScale] = useState(1);
   const [brush, setBrush] = useState<Brush>(DEFAULT_BRUSH);
   const [erasing, setErasing] = useState(false);
@@ -2905,6 +2941,11 @@ export function MapEditor() {
   }, [stickToGround]);
   useEffect(() => stageRef.current?.setShowCollisions(collisions), [collisions]);
   useEffect(() => stageRef.current?.setTool(tool), [tool]);
+  useEffect(() => {
+    if (!stageRef.current) return;
+    stageRef.current.eraseRadius = eraseRadius;
+    stageRef.current.eraseAll = eraseAll;
+  }, [eraseRadius, eraseAll]);
   useEffect(() => {
     if (stageRef.current) stageRef.current.placeScale = placeScale;
   }, [placeScale]);
@@ -3016,12 +3057,13 @@ export function MapEditor() {
         if (stage.editState().placing) stage.stopPlacing();
         else if (stage.editState().moving) stage.moveLight(false);
         else stage.select([]);
-      } else if (stage.tool !== "decor" && (event.key === "[" || event.key === "]")) {
+      } else if (stage.tool !== "decor" && stage.tool !== "path" && (event.key === "[" || event.key === "]")) {
         // Taille du pinceau : [ plus petit, ] plus grand.
         const factor = event.key === "]" ? 1.25 : 0.8;
         const resize = <T extends { radius: number }>(b: T): T => ({ ...b, radius: Math.min(BRUSH_MAX, Math.max(BRUSH_MIN, round(b.radius * factor))) });
         if (stage.tool === "paint") setBrush(resize);
-        else setSculpt(resize);
+        else if (stage.tool === "relief") setSculpt(resize);
+        else setEraseRadius((r) => Math.min(BRUSH_MAX, Math.max(BRUSH_MIN, round(r * factor))));
       } else if (stage.tool !== "decor") {
         return;
       } else if (key === "r") {
@@ -3115,6 +3157,9 @@ export function MapEditor() {
           <button className={tool === "path" ? "lab-tab-active" : ""} onClick={() => setTool("path")}>
             Chemin
           </button>
+          <button className={tool === "erase" ? "lab-tab-active" : ""} onClick={() => setTool("erase")} title="Retirer au pinceau des touffes de l'habillage des berges">
+            Gomme
+          </button>
           <button disabled={!edit.canUndo} onClick={() => stage?.undo()} title="Ctrl + Z">
             Annuler
           </button>
@@ -3124,6 +3169,24 @@ export function MapEditor() {
         </div>
         )}
         {!playing && tool === "path" && stage && <PathPanel stage={stage} points={edit.pathPoints} />}
+        {!playing && tool === "erase" && (
+          <>
+            <h4>Gomme à décors</h4>
+            <label className="appearance-row">
+              Taille
+              <input type="range" min={BRUSH_MIN} max={BRUSH_MAX} step={0.25} value={eraseRadius} onChange={(e) => setEraseRadius(Number(e.target.value))} />
+              <span>{(eraseRadius * 2).toLocaleString("fr-FR")} m</span>
+            </label>
+            <label className="appearance-row">
+              <input type="checkbox" checked={eraseAll} onChange={(e) => setEraseAll(e.target.checked)} />
+              Tous les décors (sinon : l'habillage des berges seulement)
+            </label>
+            <p className="lab-note">
+              Clic gauche maintenu : retire les décors sous le pinceau (un geste, annulable). [ et ] : pinceau plus petit ou plus grand. Le pont et les décors
+              praticables ne s'effacent pas.
+            </p>
+          </>
+        )}
         {!playing && tool === "paint" && <PaintPanel layers={stage?.paintLayers() ?? []} brush={brush} setBrush={setBrush} erasing={erasing} setErasing={setErasing} />}
         {!playing && tool === "paint" && stage && <ScatterPanel stage={stage} rules={edit.scatter} layers={stage.paintLayers()} count={stats?.scattered ?? 0} />}
         {!playing && tool === "relief" && (

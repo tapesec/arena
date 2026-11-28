@@ -267,7 +267,9 @@ export function bankProps(
           const cell = cellAt(px, pz);
           if (cell < 0) continue;
           const pd = distance[cell];
-          if (!(pd >= kind.from - 0.3 && pd <= kind.to + 0.3) || !allowed(px, pz)) continue;
+          // Pas plus loin dans l'eau que la pièce centrale (sauf ce qui flotte) : un roseau ne se noie pas.
+          const low = kind.floats ? kind.from - 0.3 : kind.from;
+          if (!(pd >= low && pd <= kind.to + 0.3) || !allowed(px, pz)) continue;
         }
         out.push({
           asset: kind.assets[Math.floor(random() * kind.assets.length)],
