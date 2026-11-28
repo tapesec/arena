@@ -720,7 +720,7 @@ class MapStage {
       // Une couleur par rive, sans variation selon la profondeur (sur la grille d'un mètre, elle dessinait des dents de
       // scie) ; le bord vient de la peinture.
       colors.push(base.r, base.g, base.b, 0.9);
-      uvs.push(x / 5, z / 5);
+      uvs.push(x / 4, z / 4);
       uv2.push(ix / (side - 1), iz / (side - 1));
       index[i] = positions.length / 3 - 1;
       return index[i];
@@ -796,27 +796,45 @@ class MapStage {
 
   private riverSurfaceMaterial(): StandardMaterial {
     if (this.riverMaterial) return this.riverMaterial;
-    // Vaguelettes : une carte de normales dessinée (somme de sinus qui se raccordent), qui glisse avec le courant.
+    // Vaguelettes : une carte de normales tirée d'un bruit doux qui se raccorde sur les bords (plusieurs échelles,
+    // sans direction ni répétition visibles), qui glisse avec le courant. Des ondes régulières faisaient des lignes
+    // droites parallèles.
     const size = 256;
     const texture = new DynamicTexture("river-waves", size, this.scene, true);
     const ctx = texture.getContext() as CanvasRenderingContext2D;
     const image = ctx.createImageData(size, size);
-    const waves: [number, number, number][] = [
-      [3, 1, 1],
-      [-2, 5, 0.6],
-      [7, -4, 0.4],
-      [11, 9, 0.25],
-    ];
+    const height = new Float32Array(size * size);
+    let seed = 7;
+    const random = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    for (const [cells, amp] of [
+      [8, 1],
+      [16, 0.55],
+      [32, 0.3],
+      [64, 0.15],
+    ] as const) {
+      const lattice = Array.from({ length: cells * cells }, random);
+      const at = (gx: number, gz: number) => lattice[((gz + cells) % cells) * cells + ((gx + cells) % cells)];
+      const step = size / cells;
+      for (let y = 0; y < size; y++)
+        for (let x = 0; x < size; x++) {
+          const fx = x / step;
+          const fy = y / step;
+          const gx = Math.floor(fx);
+          const gy = Math.floor(fy);
+          const tx = fx - gx;
+          const ty = fy - gy;
+          const sx = tx * tx * (3 - 2 * tx);
+          const sy = ty * ty * (3 - 2 * ty);
+          const top = at(gx, gy) * (1 - sx) + at(gx + 1, gy) * sx;
+          const bottom = at(gx, gy + 1) * (1 - sx) + at(gx + 1, gy + 1) * sx;
+          height[y * size + x] += amp * (top * (1 - sy) + bottom * sy);
+        }
+    }
+    const h = (x: number, y: number) => height[((y + size) % size) * size + ((x + size) % size)];
     for (let y = 0; y < size; y++)
       for (let x = 0; x < size; x++) {
-        let dx = 0;
-        let dy = 0;
-        for (const [fx, fy, amp] of waves) {
-          const phase = (2 * Math.PI * (fx * x + fy * y)) / size;
-          const k = amp * Math.cos(phase) * 0.35;
-          dx += k * fx;
-          dy += k * fy;
-        }
+        const dx = (h(x + 1, y) - h(x - 1, y)) * 6;
+        const dy = (h(x, y + 1) - h(x, y - 1)) * 6;
         const len = Math.hypot(dx, dy, 1);
         const o = (y * size + x) * 4;
         image.data[o] = ((-dx / len) * 0.5 + 0.5) * 255;
@@ -826,7 +844,7 @@ class MapStage {
       }
     ctx.putImageData(image, 0, 0);
     texture.update();
-    texture.level = 0.5;
+    texture.level = 0.55;
     const material = new StandardMaterial("river-water", this.scene);
     material.diffuseColor = Color3.White();
     material.specularColor = new Color3(0.55, 0.55, 0.55);
