@@ -97,7 +97,8 @@ export class AmbienceAudio {
     const levels: Record<Loop, number> = {
       fond_aube: BED * (1 - n),
       fond_crepuscule: BED * n,
-      riviere: near(hearing.river, NEAR_RANGE.river),
+      // Rivière : moitié moins forte que les autres sons proches (jugée trop forte à l'essai).
+      riviere: near(hearing.river, NEAR_RANGE.river) * 0.5,
       fontaine: near(hearing.fountain.distance, NEAR_RANGE.fountain),
       brasero: near(hearing.brazier.distance, NEAR_RANGE.brazier),
     };
