@@ -4,6 +4,7 @@
 // tordus, rochers). Là où l'eau sort de la carte, la couronne reste basse et sans arbres (la rivière y continue).
 // Rien n'est enregistré dans la carte : tout se déduit du bord, de façon reproductible. Sans 3D : testé par
 // mapRim.test.ts.
+import { GROUND_PAINT_RESOLUTION } from "@arena/shared";
 import { BANK } from "./bankLighting";
 import { noise } from "./pathTrace";
 
@@ -101,7 +102,7 @@ export function rimProps(half: number, edge: RimEdge, seed: number): RimProp[] {
       const x = gx + (random() - 0.5) * step * 0.9;
       const z = gz + (random() - 0.5) * step * 0.9;
       const { cx, cz, d } = nearestEdge(x, z, half);
-      if (d < 4 || d > RIM_WIDTH - 2) continue;
+      if (d < 1.5 || d > RIM_WIDTH - 2) continue;
       // La rivière qui sort : pas d'arbre dans son lit ni sur ses bords ; là où elle se perd, des rochers la referment.
       const wet = rimWet(x, z, half, edge);
       if (wet > 0.05 || rimPath(x, z, half, edge) > 0.05) continue;
@@ -109,9 +110,9 @@ export function rimProps(half: number, edge: RimEdge, seed: number): RimProp[] {
         out.push({ asset: RIVER_END_ROCKS[Math.floor(random() * RIVER_END_ROCKS.length)], x, z, ry: random() * Math.PI * 2, scale: 1.2 + random() * 0.8 });
         continue;
       }
-      if (random() > 0.3 + 0.55 * smooth(4, 22, d)) continue;
+      if (random() > 0.35 + 0.5 * smooth(2, 18, d)) continue;
       const set = edge.bank(cx, cz) === BANK.crepuscule ? CREPUSCULE : AUBE;
-      const tree = d > 9 || random() < 0.35;
+      const tree = d > 4 || random() < 0.35;
       const list = tree ? set.trees : set.low;
       out.push({
         asset: list[Math.floor(random() * list.length)],
@@ -138,6 +139,83 @@ export function rimProps(half: number, edge: RimEdge, seed: number): RimProp[] {
       });
     }
   return out;
+}
+
+// Peinture du sol prolongée sur la couronne : la couronne prend le même matériau que la carte (mêmes textures, même
+// mélange, mêmes coordonnées : pas de raccord visible). Chaque case hors de la carte reprend le mélange de la case du
+// bord la plus proche, puis s'efface vers le fond : l'eau et le sable du lit avec la rivière qui se perd, les chemins
+// étroits avec le chemin prolongé (les places pavées tout de suite), les autres couches (herbe sombre…) sur une
+// dizaine de mètres (étirées plus loin, elles feraient des traînées). Au Crépuscule, le fond tourne à l'herbe sombre en s'éloignant.
+const WET_LAYERS = new Set(["flat-water", "flat-sand", "water"]);
+const PATH_LAYERS = new Set(["flat-paving", "flat-stone", "flat-path", "flat-earth", "paving", "flagstone", "dirt", "earth"]);
+
+export interface RimPaint {
+  mix: [Uint8Array, Uint8Array];
+  side: number;
+  size: number;
+}
+
+export function extendPaint(mix: [Uint8Array, Uint8Array], size: number, layers: string[], width: number, edge: RimEdge, seed: number): RimPaint {
+  const R = GROUND_PAINT_RESOLUTION;
+  const side = size * R;
+  const outSize = size + 2 * width;
+  const outSide = outSize * R;
+  const out: [Uint8Array, Uint8Array] = [new Uint8Array(outSide * outSide * 4), new Uint8Array(outSide * outSide * 4)];
+  const half = size / 2;
+  const role = layers.map((id, i) => (i === 0 ? 0 : WET_LAYERS.has(id) ? 1 : PATH_LAYERS.has(id) ? 2 : 3));
+  const dark = layers.indexOf(layers[0] === "flat-grass" ? "flat-grass-dark" : "grass-dark");
+  const shift = width * R;
+  for (let oz = 0; oz < outSide; oz++)
+    for (let ox = 0; ox < outSide; ox++) {
+      const o = (oz * outSide + ox) * 4;
+      const ix = ox - shift;
+      const iz = oz - shift;
+      if (ix >= 0 && iz >= 0 && ix < side && iz < side) {
+        const s = (iz * side + ix) * 4;
+        out[0].set(mix[0].subarray(s, s + 4), o);
+        out[1].set(mix[1].subarray(s, s + 4), o);
+        continue;
+      }
+      const x = (ox + 0.5) / R - half - width;
+      const z = (oz + 0.5) / R - half - width;
+      const { cx, cz, d } = nearestEdge(x, z, half);
+      const s = (Math.min(side - 1, Math.max(0, iz)) * side + Math.min(side - 1, Math.max(0, ix))) * 4;
+      // Bord des fondus irrégulier (pas de lignes droites parallèles au bord).
+      const dd = d + 5 * (noise(x, z, 6, seed + 7) - 0.5);
+      // L'eau et le sable du lit ne montent pas sur les pentes : seulement là où le sol reste au niveau du bord.
+      const lift = rimHeight(x, z, half, edge, seed) - edge.height(cx, cz);
+      const fade = [
+        1,
+        (1 - smooth(RIVER_FADE, RIVER_END, dd)) * (1 - smooth(0.05, 0.3, lift)),
+        edge.path(cx, cz).share > 0 ? 1 - smooth(PATH_FADE, PATH_END, dd) : 1 - smooth(0, 2.5, dd),
+        1 - smooth(2, 10, dd),
+      ];
+      let kept = 0;
+      for (let l = 1; l < layers.length; l++) {
+        const v = Math.floor(mix[l >> 2][s + (l & 3)] * fade[role[l]]);
+        out[l >> 2][o + (l & 3)] = v;
+        kept += v;
+      }
+      let background = Math.max(0, 255 - kept);
+      if (dark > 0 && edge.bank(cx, cz) === BANK.crepuscule) {
+        const moved = Math.floor(background * smooth(6, 20, dd));
+        out[dark >> 2][o + (dark & 3)] += moved;
+        background -= moved;
+      }
+      out[0][o] = background;
+    }
+  return { mix: out, side: outSide, size: outSize };
+}
+
+// Poids (0 à 255) des couches « layers » de la peinture prolongée en (x, z).
+export function rimPaintWeight(paint: RimPaint, x: number, z: number, layers: number[]): number {
+  const half = paint.size / 2;
+  const ix = Math.min(paint.side - 1, Math.max(0, Math.floor((x + half) * GROUND_PAINT_RESOLUTION)));
+  const iz = Math.min(paint.side - 1, Math.max(0, Math.floor((z + half) * GROUND_PAINT_RESOLUTION)));
+  const c = (iz * paint.side + ix) * 4;
+  let sum = 0;
+  for (const l of layers) sum += paint.mix[l >> 2][c + (l & 3)];
+  return sum;
 }
 
 // Rochers de la limite dans l'eau.

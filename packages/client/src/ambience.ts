@@ -22,7 +22,7 @@ export interface AmbienceWorld {
   bank(x: number, z: number): number;
   // Surface de l'eau en (x, z) (m ; -Infinity : pas d'eau).
   waterSurface(x: number, z: number): number;
-  // Moitié du côté de la carte (m) : rien ne naît ni ne dérive au-delà.
+  // Moitié du côté de la zone animée (m) : rien ne naît ni ne dérive au-delà (la carte, plus le bord de la couronne).
   half: number;
 }
 

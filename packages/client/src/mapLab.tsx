@@ -42,7 +42,7 @@ import { applyBankLight, BANK, bankAt, computeBanks } from "./bankLighting";
 import { Ambience, type AmbienceSource } from "./ambience";
 import { digRiverBed, MAX_DEPTH, riverField, type RiverField } from "./riverWater";
 import { BANK_ASSETS, bankProps, paintBanks, shoreDistance, waterCells } from "./riverBanks";
-import { RIM_WIDTH, rimHeight, rimPath, rimProps, rimWet, type RimEdge } from "./mapRim";
+import { extendPaint, nearestEdge, RIM_WIDTH, rimHeight, rimPaintWeight, rimProps, rimWet, type RimEdge, type RimPaint } from "./mapRim";
 import { AmbienceAudio, availableMusic, BankMusic, MUSIC_TRACKS } from "./ambienceAudio";
 import { audio } from "./audio/AudioManager";
 import type { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
@@ -555,13 +555,19 @@ class MapStage {
   private rimTrees: TransformNode[] = [];
   private rimWater: Mesh | null = null;
   private rimWaterMaterial: StandardMaterial | null = null;
+  // Sol de la couronne : le matériau de la carte sur la peinture prolongée (voir extendPaint).
+  private rimGround: GroundPaintMaterial | null = null;
+  private rimGroundSide = 0;
+  private rimPaint: RimPaint | null = null;
+  private rimScatter: Mesh[] = [];
+  private rimContext: { edge: RimEdge; half: number; seed: number } | null = null;
 
   setRim(enabled: boolean) {
     this.rimEnabled = enabled;
     for (const mesh of this.rimMeshes) mesh.setEnabled(enabled);
     for (const tree of this.rimTrees) tree.setEnabled(enabled);
     this.rimWater?.setEnabled(enabled);
-    for (const mesh of this.rimPaths) mesh.setEnabled(enabled);
+    for (const mesh of this.rimScatter) mesh.setEnabled(enabled);
     for (const band of this.outsideBands) band.setEnabled(!enabled || !this.rimMeshes.length);
   }
 
@@ -651,11 +657,11 @@ class MapStage {
   // Sol et forêt de la couronne (refaits à la demande ; pas enregistrés dans la carte).
   private rebuildRim() {
     this.rimStale = false;
-    for (const mesh of this.rimMeshes) mesh.dispose(false, true);
+    // Bandes seules : leur matériau (la peinture prolongée) est gardé et mis à jour.
+    for (const mesh of this.rimMeshes) mesh.dispose();
     this.rimWater?.dispose();
     this.rimWater = null;
-    for (const mesh of this.rimPaths) mesh.dispose();
-    this.rimPaths = [];
+    this.rimContext = null;
     for (const tree of this.rimTrees) tree.dispose(false, false);
     this.rimMeshes = [];
     this.rimTrees = [];
@@ -665,47 +671,36 @@ class MapStage {
     const half = map.size / 2;
     const seed = 4242;
     const W = RIM_WIDTH;
-    const background = this.paint ? (GROUND_PAINT_TEXTURES[this.paint.layers[0]] ?? { file: GROUND_TEXTURES.grass, tile: GRASS_TILE }) : null;
-    // Quatre bandes (nord, sud, est, ouest), un sommet tous les 2 m, teintées selon la rive.
+    // Peinture de la carte prolongée sur toute la couronne, dans le même matériau que le sol de la carte.
+    const paint = this.paint;
+    if (paint) {
+      this.rimPaint = extendPaint(paint.mix, map.size, paint.layers, W, edge, seed);
+      if (this.rimGround && this.rimGroundSide === this.rimPaint.side) this.rimGround.updateMix(this.rimPaint.mix);
+      else {
+        this.rimGround?.dispose();
+        this.rimGround = new GroundPaintMaterial(this.scene, this.rimPaint.size, this.rimPaint.side, paint.layers, this.rimPaint.mix);
+        this.rimGroundSide = this.rimPaint.side;
+      }
+    }
+    // Quatre bandes (nord, sud, est, ouest).
     const bands: [number, number, number, number][] = [
       [0, half + W / 2, map.size + 2 * W, W],
       [0, -half - W / 2, map.size + 2 * W, W],
       [half + W / 2, 0, W, map.size],
       [-half - W / 2, 0, W, map.size],
     ];
-    const dark = new Color3(0.42, 0.5, 0.46);
     for (const [bx, bz, width, height] of bands) {
       // Un sommet par mètre sur les deux axes : alignés sur ceux de la carte et d'une bande à l'autre (pas de fente).
       const mesh = CreateGround("map-rim", { width, height, subdivisionsX: width, subdivisionsY: height, updatable: true }, this.scene);
       mesh.position.set(bx, 0, bz);
       const positions = mesh.getVerticesData(VertexBuffer.PositionKind)!;
-      const colors: number[] = [];
-      for (let i = 0; i < positions.length; i += 3) {
-        const x = positions[i] + bx;
-        const z = positions[i + 2] + bz;
-        positions[i + 1] = rimHeight(x, z, half, edge, seed);
-        const cx = Math.max(-half, Math.min(half, x));
-        const cz = Math.max(-half, Math.min(half, z));
-        const c = edge.bank(cx, cz) === BANK.crepuscule ? dark : Color3.White();
-        colors.push(c.r, c.g, c.b, 1);
-      }
+      for (let i = 0; i < positions.length; i += 3) positions[i + 1] = rimHeight(positions[i] + bx, positions[i + 2] + bz, half, edge, seed);
       mesh.setVerticesData(VertexBuffer.PositionKind, positions);
-      mesh.setVerticesData(VertexBuffer.ColorKind, colors);
       const normals: number[] = [];
       VertexData.ComputeNormals(positions, mesh.getIndices(), normals);
       mesh.setVerticesData(VertexBuffer.NormalKind, normals);
       mesh.refreshBoundingInfo();
-      // Texture du fond de la carte, répétée à la taille de la bande (celle des bandes plates, faite pour 700 m, serait
-      // écrasée).
-      if (background) {
-        const material = new StandardMaterial("map-rim-material", this.scene);
-        const texture = new Texture(assetUrl(`models/ground/${background.file}`), this.scene);
-        texture.uScale = width / background.tile;
-        texture.vScale = height / background.tile;
-        material.diffuseTexture = texture;
-        material.specularColor = Color3.Black();
-        mesh.material = material;
-      }
+      if (this.rimGround) mesh.material = this.rimGround.material;
       mesh.isPickable = false;
       mesh.receiveShadows = true;
       this.rimMeshes.push(mesh);
@@ -722,84 +717,11 @@ class MapStage {
       this.rimTrees.push(anchor);
     }
     this.buildRimWater(edge, half);
-    this.buildRimPaths(edge, half, seed);
+    this.rimContext = { edge, half, seed };
+    this.buildRimScatter();
     this.setRim(this.rimEnabled);
   }
 
-  // Les chemins qui sortent de la carte continuent dans la couronne : une bande de leur texture posée sur le sol, qui
-  // s'efface en se perdant dans la forêt (une par couche de chemin).
-  private rimPathMaterials = new Map<number, StandardMaterial>();
-  private buildRimPaths(edge: RimEdge, half: number, seed: number) {
-    const paint = this.paint;
-    if (!paint) return;
-    const W = RIM_WIDTH;
-    const byLayer = new Map<number, { positions: number[]; colors: number[]; uvs: number[]; indices: number[]; index: Map<string, number> }>();
-    for (let z = -half - W; z < half + W; z++)
-      for (let x = -half - W; x < half + W; x++) {
-        if (Math.abs(x + 0.5) < half && Math.abs(z + 0.5) < half) continue;
-        if (rimPath(x + 0.5, z + 0.5, half, edge) <= 0.05) continue;
-        const cx = Math.max(-half, Math.min(half, x + 0.5));
-        const cz = Math.max(-half, Math.min(half, z + 0.5));
-        const layer = edge.path(cx, cz).layer;
-        if (layer < 0) continue;
-        let part = byLayer.get(layer);
-        if (!part) byLayer.set(layer, (part = { positions: [], colors: [], uvs: [], indices: [], index: new Map() }));
-        const p = part;
-        const at = (vx: number, vz: number) => {
-          const key = `${vx},${vz}`;
-          let i = p.index.get(key);
-          if (i !== undefined) return i;
-          p.positions.push(vx, rimHeight(vx, vz, half, edge, seed) + 0.04, vz);
-          const share = rimPath(vx, vz, half, edge);
-          // Même teinte que le sol de la couronne (assombri au Crépuscule).
-          const tint = edge.bank(Math.max(-half, Math.min(half, vx)), Math.max(-half, Math.min(half, vz))) === BANK.crepuscule ? [0.42, 0.5, 0.46] : [1, 1, 1];
-          p.colors.push(tint[0], tint[1], tint[2], Math.min(1, Math.max(0, (share - 0.05) / 0.45)));
-          p.uvs.push(vx, vz);
-          i = p.positions.length / 3 - 1;
-          p.index.set(key, i);
-          return i;
-        };
-        const a = at(x, z);
-        const b = at(x + 1, z);
-        const c = at(x, z + 1);
-        const d = at(x + 1, z + 1);
-        // Tournés vers le haut (normales calculées vers le ciel : la bande est éclairée comme le sol).
-        p.indices.push(a, b, c, b, d, c);
-      }
-    for (const [layer, part] of byLayer) {
-      const data = new VertexData();
-      data.positions = part.positions;
-      data.indices = part.indices;
-      data.colors = part.colors;
-      data.uvs = part.uvs;
-      const normals: number[] = [];
-      VertexData.ComputeNormals(part.positions, part.indices, normals);
-      data.normals = normals;
-      const mesh = new Mesh("map-rim-path", this.scene);
-      data.applyToMesh(mesh);
-      mesh.hasVertexAlpha = true;
-      mesh.isPickable = false;
-      mesh.receiveShadows = true;
-      let material = this.rimPathMaterials.get(layer);
-      if (!material) {
-        const texture = GROUND_PAINT_TEXTURES[paint.layers[layer]];
-        material = new StandardMaterial(`map-rim-path-${layer}`, this.scene);
-        if (texture) {
-          const map = new Texture(assetUrl(`models/ground/${texture.file}`), this.scene);
-          // Coordonnées en mètres : une répétition par « tile » m, comme sur la carte.
-          map.uScale = map.vScale = 1 / texture.tile;
-          material.diffuseTexture = map;
-        }
-        material.specularColor = Color3.Black();
-        material.zOffset = -2;
-        this.rimPathMaterials.set(layer, material);
-      }
-      mesh.material = material;
-      // À part des bandes : leur matériau est gardé d'une reconstruction à l'autre (pas libéré avec elles).
-      this.rimPaths.push(mesh);
-    }
-  }
-  private rimPaths: Mesh[] = [];
 
   // La rivière continue hors de la carte : une surface d'eau sur le lit de la couronne, à la hauteur de l'eau au bord,
   // de la couleur de la rive, qui s'efface en douceur sur les berges.
@@ -812,6 +734,7 @@ class MapStage {
     const aube = new Color3(0.2, 0.42, 0.55);
     const crepuscule = new Color3(0.07, 0.16, 0.2);
     const inside = (v: number) => Math.max(-half + 0.5, Math.min(half - 0.5, v));
+    const waterLayer = this.paint?.layers.indexOf("flat-water") ?? -1;
     const at = (x: number, z: number) => {
       const key = `${x},${z}`;
       let i = index.get(key);
@@ -831,9 +754,9 @@ class MapStage {
             ? 1
             : 0;
       const c = Color3.Lerp(aube, crepuscule, night);
-      // Bord de l'eau : transparence progressive ; au loin dans la couronne, l'eau s'assombrit un peu.
-      const far = Math.min(1, Math.hypot(x - cx, z - cz) / W);
-      colors.push(c.r * (1 - 0.3 * far), c.g * (1 - 0.3 * far), c.b * (1 - 0.3 * far), 0.9 * Math.min(1, Math.max(0, (wet - 0.1) / 0.4)));
+      // Comme la rivière : 0.9, fois la part d'eau peinte (prolongée) ; le fond peint d'eau dessous, comme dans la carte.
+      const painted = this.rimPaint && waterLayer >= 0 ? rimPaintWeight(this.rimPaint, x, z, [waterLayer]) / 255 : Math.min(1, Math.max(0, (wet - 0.1) / 0.4));
+      colors.push(c.r, c.g, c.b, 0.9 * painted);
       i = positions.length / 3 - 1;
       index.set(key, i);
       return i;
@@ -842,7 +765,9 @@ class MapStage {
     for (let z = -half - W; z < half + W; z++)
       for (let x = -half - W; x < half + W; x++) {
         if (Math.abs(x + 0.5) < half && Math.abs(z + 0.5) < half) continue;
-        if (rimWet(x + 0.5, z + 0.5, half, edge) <= 0.05) continue;
+        // Là où l'eau est peinte (prolongée), ou à défaut là où elle sort.
+        const painted = this.rimPaint && waterLayer >= 0 ? rimPaintWeight(this.rimPaint, x + 0.5, z + 0.5, [waterLayer]) > 4 : false;
+        if (!painted && rimWet(x + 0.5, z + 0.5, half, edge) <= 0.05) continue;
         const a = at(x, z);
         const b = at(x + 1, z);
         const c = at(x, z + 1);
@@ -1814,41 +1739,83 @@ class MapStage {
         if (!list.length) byAsset.set(item.asset, list);
         for (let k = 0; k < 16; k++) list.push(placement.m[k]);
       }
-      const placed = new Matrix();
-      const combined = new Matrix();
-      for (const [asset, placements] of byAsset) {
-        const count = placements.length / 16;
-        const visual = this.createVisual(asset, "scatter-source");
-        if (!visual) continue;
-        // Matrices de toute la hiérarchie, des parents vers les enfants (un nœud neuf n'a pas encore celle de son parent).
-        for (const node of [visual, ...visual.getDescendants(false)]) (node as TransformNode).computeWorldMatrix(true);
-        for (const part of visual.getChildMeshes(false)) {
-          const source = part instanceof InstancedMesh ? part.sourceMesh : (part as Mesh);
-          if (!source.geometry) continue;
-          const local = part.getWorldMatrix().clone();
-          const mesh = new Mesh(`scatter-${asset}`, this.scene);
-          source.geometry.applyToMesh(mesh);
-          mesh.material = rule.tint ? this.tintedMaterial(source.material, rule.tint) : source.material;
-          mesh.isPickable = false;
-          // Les touffes reçoivent les ombres sans en projeter (des milliers : trop cher).
-          mesh.receiveShadows = true;
-          // Géométrie et orientation reprises telles quelles : ne pas copier source.sideOrientation (la racine glTF en
-          // miroir est déjà dans « local »).
-          const buffer = new Float32Array(placements.length);
-          for (let i = 0; i < count; i++) {
-            Matrix.FromArrayToRef(placements, i * 16, placed);
-            local.multiplyToRef(placed, combined);
-            combined.copyToArray(buffer, i * 16);
-          }
-          mesh.thinInstanceSetBuffer("matrix", buffer, 16, true);
-          // Les touffes couvrent la carte : le maillage n'est jamais écarté d'après sa boîte (celle d'une seule touffe).
-          mesh.alwaysSelectAsActiveMesh = true;
-          this.scatterMeshes.push(mesh);
-        }
-        visual.dispose();
-        this.scatterCount += count;
-      }
+      this.scatterCount += this.instanceScatter(byAsset, rule.tint, this.scatterMeshes);
     }
+    // La couronne reprend les mêmes règles (ses touffes dépendent aussi de la peinture).
+    this.buildRimScatter();
+  }
+
+  // Touffes d'une règle en instances légères, ajoutées à « out » ; rend le nombre de touffes posées.
+  private instanceScatter(byAsset: Map<string, number[]>, tint: string | undefined, out: Mesh[]): number {
+    let total = 0;
+    const placed = new Matrix();
+    const combined = new Matrix();
+    for (const [asset, placements] of byAsset) {
+      const count = placements.length / 16;
+      const visual = this.createVisual(asset, "scatter-source");
+      if (!visual) continue;
+      // Matrices de toute la hiérarchie, des parents vers les enfants (un nœud neuf n'a pas encore celle de son parent).
+      for (const node of [visual, ...visual.getDescendants(false)]) (node as TransformNode).computeWorldMatrix(true);
+      for (const part of visual.getChildMeshes(false)) {
+        const source = part instanceof InstancedMesh ? part.sourceMesh : (part as Mesh);
+        if (!source.geometry) continue;
+        const local = part.getWorldMatrix().clone();
+        const mesh = new Mesh(`scatter-${asset}`, this.scene);
+        source.geometry.applyToMesh(mesh);
+        mesh.material = tint ? this.tintedMaterial(source.material, tint) : source.material;
+        mesh.isPickable = false;
+        // Les touffes reçoivent les ombres sans en projeter (des milliers : trop cher).
+        mesh.receiveShadows = true;
+        // Géométrie et orientation reprises telles quelles : ne pas copier source.sideOrientation (la racine glTF en
+        // miroir est déjà dans « local »).
+        const buffer = new Float32Array(placements.length);
+        for (let i = 0; i < count; i++) {
+          Matrix.FromArrayToRef(placements, i * 16, placed);
+          local.multiplyToRef(placed, combined);
+          combined.copyToArray(buffer, i * 16);
+        }
+        mesh.thinInstanceSetBuffer("matrix", buffer, 16, true);
+        // Les touffes couvrent la carte : le maillage n'est jamais écarté d'après sa boîte (celle d'une seule touffe).
+        mesh.alwaysSelectAsActiveMesh = true;
+        out.push(mesh);
+      }
+      visual.dispose();
+      total += count;
+    }
+    return total;
+  }
+
+  // Touffes de la couronne : les règles de la carte sur la peinture prolongée, jusqu'à 24 m du bord, de plus en plus
+  // clairsemées (pas dans l'eau, ni sur les chemins si la règle ne les vise pas).
+  private buildRimScatter() {
+    for (const mesh of this.rimScatter) mesh.dispose();
+    this.rimScatter = [];
+    const context = this.rimContext;
+    const rimPaint = this.rimPaint;
+    const map = this.map;
+    if (!context || !rimPaint || !map) return;
+    const { edge, half, seed } = context;
+    const reach = 24;
+    for (const rule of this.scatterRules) {
+      const byAsset = new Map<string, number[]>();
+      const placement = new Matrix();
+      const allowed = (x: number, z: number) => {
+        if (Math.abs(x) < half && Math.abs(z) < half) return 0;
+        const { d } = nearestEdge(x, z, half);
+        if (d > reach || rimPaintWeight(rimPaint, x, z, rule.layers) <= 127 || rimWet(x, z, half, edge) > 0.05) return 0;
+        return 1 - Math.min(1, Math.max(0, (d - 10) / (reach - 10)));
+      };
+      for (const item of scatter({ ...rule, seed: (rule.seed ^ 0x2f6b) >>> 0 }, map.size + 2 * reach, allowed)) {
+        const c = Math.cos(item.ry) * item.scale;
+        const sn = Math.sin(item.ry) * item.scale;
+        Matrix.FromValuesToRef(c, 0, -sn, 0, 0, item.scale, 0, 0, sn, 0, c, 0, item.x, rimHeight(item.x, item.z, half, edge, seed), item.z, 1, placement);
+        const list = byAsset.get(item.asset) ?? [];
+        if (!list.length) byAsset.set(item.asset, list);
+        for (let k = 0; k < 16; k++) list.push(placement.m[k]);
+      }
+      this.instanceScatter(byAsset, rule.tint, this.rimScatter);
+    }
+    for (const mesh of this.rimScatter) mesh.setEnabled(this.rimEnabled);
   }
 
   // Niveau de l'eau à garder dans le brouillon (s'il a changé), ou undefined.
@@ -2151,12 +2118,17 @@ class MapStage {
         this.ambience.setSources(this.emitterSources());
       }
       const { grids, map, banks } = this;
+      const size = map.size / 2;
+      // Couronne affichée : pollen, papillons et lucioles continuent sur ses 18 premiers mètres (sol et rive du bord).
+      const rim = this.rimEnabled ? this.rimContext : null;
+      const outside = (x: number, z: number) => Math.abs(x) >= size || Math.abs(z) >= size;
+      const onEdge = (v: number) => Math.max(-size, Math.min(size, v));
       this.ambience.update(at, dt, this.night, {
-        height: (x, z) => mapHeight(grids, x, z),
-        bank: (x, z) => (banks ? bankAt(banks, map.size, x, z) : BANK.aube),
+        height: (x, z) => (rim && outside(x, z) ? rimHeight(x, z, rim.half, rim.edge, rim.seed) : mapHeight(grids, x, z)),
+        bank: (x, z) => (rim && outside(x, z) ? (rimWet(x, z, rim.half, rim.edge) > 0.05 ? BANK.water : rim.edge.bank(onEdge(x), onEdge(z))) : banks ? bankAt(banks, map.size, x, z) : BANK.aube),
         // Rivière peinte, ou plan d'eau de la carte s'il y en a un.
         waterSurface: (x, z) => Math.max(this.waterSurface(x, z), map.waterLevel > NO_WATER ? map.waterLevel : -Infinity),
-        half: map.size / 2,
+        half: rim ? size + 18 : size,
       });
     }
     if (Math.abs(strength - this.lampStrength) > 1e-3 || this.lampsDirty) {
