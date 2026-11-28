@@ -40,6 +40,7 @@ import { CharacterAssets } from "./game/characterAssets";
 import { applyBankLight, BANK, bankAt, computeBanks } from "./bankLighting";
 import type { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
 import { CreatePlane } from "@babylonjs/core/Meshes/Builders/planeBuilder";
+import { PointLight } from "@babylonjs/core/Lights/pointLight";
 import { Shadows } from "./game/shadows";
 import { MapPlayer } from "./mapPlay";
 import { walkObstacles } from "./mapWalk";
@@ -69,6 +70,22 @@ interface DecorCatalog {
 const CATALOG = catalogJson as DecorCatalog;
 // Mode jeu : une surface de décor praticable est un mur si sa normale monte de moins que ça (pente de plus de 60°).
 const WALL_NORMAL_Y = 0.5;
+// Lampes qui éclairent le personnage du mode jeu (les plus proches de lui).
+const CHARACTER_LAMPS = 4;
+
+// Position de la lumière d'un décor allumé : décalage (x, hauteur, z) dans les axes du décor (il tourne avec lui).
+function lampPosition(object: MapObject): { x: number; y: number; z: number } {
+  const light = object.light!;
+  const item = CATALOG_ITEMS.get(object.asset);
+  const height = light.height ?? (item ? item.max[1] * object.scale * 0.88 : 1.5);
+  const dx = light.x ?? 0;
+  const dz = light.z ?? 0;
+  const c = Math.cos(object.ry);
+  const s = Math.sin(object.ry);
+  // Rotation de Babylon autour de y : x local vers (cos, -sin), z local vers (sin, cos).
+  return { x: object.x + dx * c + dz * s, y: object.y + height, z: object.z - dx * s + dz * c };
+}
+
 // Images à attendre avant de préparer de nouveau le matériau d'une pièce qui vient d'être assombrie (voir tick).
 const SHADE_REFRESH_FRAMES = 5;
 // Couleurs des zones de préparation dans l'éditeur (première, deuxième).
@@ -1228,14 +1245,64 @@ class MapStage {
       material.disableDepthWrite = true;
       this.glowMaterials.set(light.color, material);
     }
-    const item = CATALOG_ITEMS.get(object.asset);
-    const height = light.height ?? (item ? item.max[1] * object.scale * 0.88 : 1.5);
     const glow = CreatePlane(`glow-${object.id}`, { size: 1.4 }, this.scene);
     glow.billboardMode = Mesh.BILLBOARDMODE_ALL;
     glow.material = material;
     glow.isPickable = false;
-    glow.position.set(object.x, object.y + height, object.z);
+    const at = lampPosition(object);
+    glow.position.set(at.x, at.y, at.z);
     this.glows.set(object.id, glow);
+  }
+
+  // Lumières qui éclairent le personnage du mode jeu : posées chaque image sur les lampes les plus proches de lui ; elles
+  // n'éclairent que lui (rien d'autre ne change de calcul, leur nombre est fixe : pas de recompilation).
+  private characterLights: PointLight[] = [];
+  private litMeshes = 0;
+  private updateCharacterLights(strength: number) {
+    const player = this.player;
+    if (!player) return;
+    if (!this.characterLights.length) {
+      for (let i = 0; i < CHARACTER_LAMPS; i++) {
+        const light = new PointLight(`lamp-light-${i}`, Vector3.Zero(), this.scene);
+        light.intensity = 0;
+        light.specular = Color3.Black();
+        light.includedOnlyMeshes = [];
+        this.characterLights.push(light);
+      }
+    }
+    // Personnage chargé (ou changé) : les lumières ne visent que lui ; ses matériaux en acceptent assez.
+    const meshes = player.meshes;
+    if (meshes.length !== this.litMeshes) {
+      this.litMeshes = meshes.length;
+      for (const light of this.characterLights) light.includedOnlyMeshes = [...meshes];
+      for (const mesh of meshes) {
+        const material = mesh.material as unknown as { maxSimultaneousLights?: number } | null;
+        if (material && (material.maxSimultaneousLights ?? 4) < 2 + CHARACTER_LAMPS) material.maxSimultaneousLights = 2 + CHARACTER_LAMPS;
+      }
+    }
+    const p = player.root.position;
+    const near = (this.doc?.list().filter((o) => o.light) ?? [])
+      .map((o) => ({ o, at: lampPosition(o) }))
+      .map((l) => ({ ...l, d: Math.hypot(l.at.x - p.x, l.at.z - p.z) }))
+      .filter((l) => l.d < l.o.light!.radius * 1.6)
+      .sort((a, b) => a.d - b.d);
+    this.characterLights.forEach((light, i) => {
+      const lamp = near[i];
+      if (!lamp) {
+        light.intensity = 0;
+        return;
+      }
+      light.position.set(lamp.at.x, lamp.at.y, lamp.at.z);
+      light.diffuse = Color3.FromHexString(lamp.o.light!.color);
+      light.range = lamp.o.light!.radius * 1.6;
+      light.intensity = 1.4 * strength;
+    });
+  }
+
+  private disposeCharacterLights() {
+    for (const light of this.characterLights) light.dispose();
+    this.characterLights = [];
+    this.litMeshes = 0;
   }
 
   // Rive du point regardé (ou du personnage) : la lumière glisse vers le jour ou la nuit ; lampes et lueurs suivent.
@@ -1265,9 +1332,13 @@ class MapStage {
       this.lampsStale = false;
       if (at) this.lampsAt = { ...at };
       const lit = this.doc?.list().filter((o) => o.light) ?? [];
-      if (at) lit.sort((a, b) => Math.hypot(a.x - at.x, a.z - at.z) - Math.hypot(b.x - at.x, b.z - at.z));
-      this.lamps = lit.slice(0, 16).map((o) => ({ x: o.x, z: o.z, radius: o.light!.radius, intensity: 0, color: Color3.FromHexString(o.light!.color) }));
+      if (at) lit.sort((a, b) => Math.hypot(lampPosition(a).x - at.x, lampPosition(a).z - at.z) - Math.hypot(lampPosition(b).x - at.x, lampPosition(b).z - at.z));
+      this.lamps = lit.slice(0, 16).map((o) => {
+        const p = lampPosition(o);
+        return { x: p.x, z: p.z, radius: o.light!.radius, intensity: 0, color: Color3.FromHexString(o.light!.color) };
+      });
     }
+    this.updateCharacterLights(strength);
     if (Math.abs(strength - this.lampStrength) > 1e-3 || this.lampsDirty) {
       this.lampStrength = strength;
       this.lampsDirty = false;
@@ -1902,6 +1973,7 @@ class MapStage {
     this.camera.position.copyFrom(camera.globalPosition);
     this.camera.setTarget(player.root.position.clone());
     this.scene.activeCamera = this.camera;
+    this.disposeCharacterLights();
     player.dispose();
     for (const ring of this.startRings) ring.setEnabled(true);
     this.pathLine?.setEnabled(this.tool === "path");
@@ -2857,7 +2929,9 @@ function SelectionPanel({ stage, edit }: { stage: MapStage | null; edit: EditSta
       {single?.light && (
         <div className="map-fields">
           <NumberField label="Halo (m)" value={single.light.radius} step={0.5} min={1} onChange={(radius) => set({ light: { ...single.light!, radius } })} />
-          <NumberField label="Hauteur (m)" value={single.light.height ?? 0} step={0.1} min={0} onChange={(height) => set({ light: { ...single.light!, height: height || undefined } })} />
+          <NumberField label="Lumière x (m)" value={single.light.x ?? 0} step={0.1} onChange={(x) => set({ light: { ...single.light!, x: x || undefined } })} />
+          <NumberField label="Hauteur (m)" value={single.light.height ?? 0} step={0.1} onChange={(height) => set({ light: { ...single.light!, height: height || undefined } })} />
+          <NumberField label="Lumière z (m)" value={single.light.z ?? 0} step={0.1} onChange={(z) => set({ light: { ...single.light!, z: z || undefined } })} />
         </div>
       )}
       <label className="appearance-row" title="Mode jeu : on marche dessus et on monte ses marches (60 cm au plus) ; ses formes, et non sa boîte, arrêtent le passage">

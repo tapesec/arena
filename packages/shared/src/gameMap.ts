@@ -30,7 +30,7 @@ export interface MapObject {
   // Luminosité (0 à 1, absente : 1) : couleurs de la pièce assombries d'autant (une même pièce plus sombre ici).
   shade?: number;
   // Lumière (lanterne, brasero) : couleur « #rrggbb » et rayon du halo au sol (m) ; plus visible de nuit (rive du
-  // Crépuscule). Hauteur de la lueur au-dessus du pied du décor (m ; absente : près de son sommet).
+  // Crépuscule). Position de la lueur par rapport au décor (voir MapLight).
   light?: MapLight;
   // Objets liés : ils se sélectionnent et se déplacent ensemble (une maison faite de pièces).
   group?: string;
@@ -43,7 +43,11 @@ export const WATER_SLOW = 0.4;
 export interface MapLight {
   color: string;
   radius: number;
+  // Position de la lumière par rapport au pied du décor, dans ses axes (elle tourne avec lui), en mètres : x de côté,
+  // height en hauteur (absente : près du sommet du décor), z vers l'avant.
+  x?: number;
   height?: number;
+  z?: number;
 }
 
 // Zones de jeu, par drapeaux sur la grille : chaque point peut en cumuler plusieurs.

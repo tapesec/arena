@@ -128,6 +128,11 @@ export class MapPlayer {
     return true;
   }
 
+  // Maillages du personnage (vide tant qu'il charge) : les lampes proches l'éclairent.
+  get meshes() {
+    return this.model?.meshes ?? [];
+  }
+
   get camera(): Camera {
     return this.controller.camera;
   }
