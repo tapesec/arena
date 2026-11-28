@@ -42,6 +42,7 @@ import { applyBankLight, BANK, bankAt, computeBanks } from "./bankLighting";
 import { Ambience, type AmbienceSource } from "./ambience";
 import { digRiverBed, MAX_DEPTH, riverField, type RiverField } from "./riverWater";
 import { BANK_ASSETS, bankProps, paintBanks, shoreDistance, waterCells } from "./riverBanks";
+import { RIM_WIDTH, rimHeight, rimProps, type RimEdge } from "./mapRim";
 import { AmbienceAudio, availableMusic, BankMusic, MUSIC_TRACKS } from "./ambienceAudio";
 import { audio } from "./audio/AudioManager";
 import type { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
@@ -519,8 +520,10 @@ class MapStage {
     this.groundMaterial = new GroundPaintMaterial(this.scene, size, paint.side, paint.layers, paint.mix);
     ground.material = this.groundMaterial.material;
 
-    // Sol plat autour de la carte (quatre bandes, sans recouvrir la carte), au niveau moyen de son bord.
+    // Sol plat autour de la carte (quatre bandes, sans recouvrir la carte), au niveau moyen de son bord ; remplacé par la
+    // couronne hors-jeu quand elle est construite.
     const outsideMaterial = new StandardMaterial("map-outside-material", this.scene);
+    this.outsideMaterial = outsideMaterial;
     // Texture de fond de la carte (première couche de la peinture), comme le sol qui la borde.
     const background = GROUND_PAINT_TEXTURES[paint.layers[0]] ?? { file: GROUND_TEXTURES.grass, tile: GRASS_TILE };
     outsideMaterial.diffuseTexture = this.tiled(background.file, (size + MARGIN * 2) / background.tile);
@@ -542,6 +545,117 @@ class MapStage {
     }
   }
   private outsideBands: Mesh[] = [];
+  private outsideMaterial: StandardMaterial | null = null;
+
+  // --- Couronne hors-jeu (voir mapRim.ts) ---
+
+  rimEnabled = true;
+  private rimStale = true;
+  private rimMeshes: Mesh[] = [];
+  private rimTrees: TransformNode[] = [];
+
+  setRim(enabled: boolean) {
+    this.rimEnabled = enabled;
+    for (const mesh of this.rimMeshes) mesh.setEnabled(enabled);
+    for (const tree of this.rimTrees) tree.setEnabled(enabled);
+    for (const band of this.outsideBands) band.setEnabled(!enabled || !this.rimMeshes.length);
+  }
+
+  // Bord de la carte vu de la couronne : hauteur, part d'eau (sur 8 m de bord), rive.
+  private rimEdge(): RimEdge | null {
+    const grids = this.grids;
+    const paint = this.paint;
+    const map = this.map;
+    const banks = this.banks;
+    if (!grids || !paint || !map || !banks) return null;
+    const half = map.size / 2;
+    const water = [paint.layers.indexOf("flat-water")].filter((i) => i >= 0);
+    const inside = (v: number) => Math.max(-half + 0.3, Math.min(half - 0.3, v));
+    return {
+      height: (cx, cz) => mapHeight(grids, inside(cx), inside(cz)),
+      wet: (cx, cz) => {
+        if (!water.length) return 0;
+        // Le long du bord (dans le sens du bord), sur ±4 m.
+        const alongX = Math.abs(Math.abs(cz) - half) < 1e-3;
+        let wet = 0;
+        for (let k = -4; k <= 4; k += 2) {
+          const x = inside(alongX ? cx + k : cx);
+          const z = inside(alongX ? cz : cz + k);
+          if (paint.weightSum(x, z, water) > 127) wet++;
+        }
+        return wet / 5;
+      },
+      bank: (cx, cz) => {
+        // Au bord même, la rive de la terre la plus proche en rentrant un peu dans la carte.
+        for (const step of [0.5, 3, 6, 10]) {
+          const b = bankAt(banks, map.size, inside(cx - Math.sign(cx) * step * (Math.abs(cx) >= half - 1e-3 ? 1 : 0)), inside(cz - Math.sign(cz) * step * (Math.abs(cz) >= half - 1e-3 ? 1 : 0)));
+          if (b !== BANK.water) return b;
+        }
+        return BANK.aube;
+      },
+    };
+  }
+
+  // Sol et forêt de la couronne (refaits à la demande ; pas enregistrés dans la carte).
+  private rebuildRim() {
+    this.rimStale = false;
+    for (const mesh of this.rimMeshes) mesh.dispose();
+    for (const tree of this.rimTrees) tree.dispose(false, false);
+    this.rimMeshes = [];
+    this.rimTrees = [];
+    const edge = this.rimEdge();
+    const map = this.map;
+    if (!edge || !map) return;
+    const half = map.size / 2;
+    const seed = 4242;
+    const W = RIM_WIDTH;
+    const material = this.outsideMaterial;
+    // Quatre bandes (nord, sud, est, ouest), un sommet tous les 2 m, teintées selon la rive.
+    const bands: [number, number, number, number][] = [
+      [0, half + W / 2, map.size + 2 * W, W],
+      [0, -half - W / 2, map.size + 2 * W, W],
+      [half + W / 2, 0, W, map.size],
+      [-half - W / 2, 0, W, map.size],
+    ];
+    const dark = new Color3(0.42, 0.5, 0.46);
+    for (const [bx, bz, width, height] of bands) {
+      const mesh = CreateGround("map-rim", { width, height, subdivisions: Math.max(width, height) / 2, updatable: true }, this.scene);
+      mesh.position.set(bx, 0, bz);
+      const positions = mesh.getVerticesData(VertexBuffer.PositionKind)!;
+      const colors: number[] = [];
+      for (let i = 0; i < positions.length; i += 3) {
+        const x = positions[i] + bx;
+        const z = positions[i + 2] + bz;
+        positions[i + 1] = rimHeight(x, z, half, edge, seed);
+        const cx = Math.max(-half, Math.min(half, x));
+        const cz = Math.max(-half, Math.min(half, z));
+        const c = edge.bank(cx, cz) === BANK.crepuscule ? dark : Color3.White();
+        colors.push(c.r, c.g, c.b, 1);
+      }
+      mesh.setVerticesData(VertexBuffer.PositionKind, positions);
+      mesh.setVerticesData(VertexBuffer.ColorKind, colors);
+      const normals: number[] = [];
+      VertexData.ComputeNormals(positions, mesh.getIndices(), normals);
+      mesh.setVerticesData(VertexBuffer.NormalKind, normals);
+      mesh.refreshBoundingInfo();
+      if (material) mesh.material = material;
+      mesh.isPickable = false;
+      mesh.receiveShadows = true;
+      this.rimMeshes.push(mesh);
+    }
+    let n = 0;
+    for (const prop of rimProps(half, edge, seed)) {
+      const anchor = this.createVisual(prop.asset, `rim-${n++}`);
+      if (!anchor) continue;
+      anchor.position.set(prop.x, rimHeight(prop.x, prop.z, half, edge, seed) - 0.05, prop.z);
+      anchor.rotation.y = prop.ry;
+      anchor.scaling.setAll(prop.scale);
+      for (const mesh of anchor.getChildMeshes(false)) mesh.isPickable = false;
+      freeze(anchor, true);
+      this.rimTrees.push(anchor);
+    }
+    this.setRim(this.rimEnabled);
+  }
 
   // --- Peinture du sol ---
 
@@ -1575,6 +1689,8 @@ class MapStage {
 
   // Bibliothèques de décors : chaque pièce est un enfant direct de la racine de sa bibliothèque (cachée), copiée en
   // instances partagées pour chaque objet de la carte.
+  // Toutes les pièces du catalogue chargées (la couronne attend).
+  private templatesReady = false;
   private async loadTemplates() {
     const options = { pluginOptions: { gltf: { animationStartMode: GLTFLoaderAnimationStartMode.NONE } } };
     await Promise.all(
@@ -1589,6 +1705,7 @@ class MapStage {
         for (const node of root.getChildren()) this.templates.set(`${pack}/${node.name}`, { node: node as TransformNode, root });
       }),
     );
+    this.templatesReady = true;
   }
 
   // Un décor à sa place : une ancre (position, rotation, taille), puis la conversion de repère du chargeur glTF (comme
@@ -2547,6 +2664,7 @@ class MapStage {
     // Rivière : refaite quand la peinture ou le relief changent (pas pendant un geste).
     // Après les rives (sa couleur en dépend) : pas tant qu'elles restent à recalculer.
     if (this.riverStale && !this.stroke && !this.sculpting && this.banks && !this.banksStale) this.rebuildRiver();
+    if (this.rimStale && this.banks && !this.banksStale && this.templatesReady) this.rebuildRim();
     if (this.startsStale && !this.sculpting) this.drawStarts();
     this.updateBanks(Math.min(this.engine.getDeltaTime() / 1000, 0.1));
     if (this.player) {
@@ -2852,6 +2970,7 @@ export function MapEditor() {
   const [shadows, setShadows] = useState(true);
   const [bankLight, setBankLight] = useState(true);
   const [ambience, setAmbience] = useState(true);
+  const [rim, setRim] = useState(true);
   const [edit, setEdit] = useState<EditState>(EMPTY_EDIT);
   const [mode, setMode] = useState<GizmoMode>("position");
   const [tool, setTool] = useState<MapTool>("decor");
@@ -2940,6 +3059,7 @@ export function MapEditor() {
   useEffect(() => stageRef.current?.setShadows(shadows), [shadows]);
   useEffect(() => stageRef.current?.setBankLighting(bankLight), [bankLight]);
   useEffect(() => stageRef.current?.setAmbience(ambience), [ambience]);
+  useEffect(() => stageRef.current?.setRim(rim), [rim]);
   useEffect(() => stageRef.current?.setGizmoMode(mode), [mode]);
   useEffect(() => stageRef.current?.setSnaps(gridStep, angleStep), [gridStep, angleStep]);
   useEffect(() => {
@@ -3291,6 +3411,10 @@ export function MapEditor() {
         <label className="appearance-row" title="Pollen, papillons et reflets sur l'eau à l'Aube ; lucioles et brume basse au Crépuscule">
           <input type="checkbox" checked={ambience} onChange={(e) => setAmbience(e.target.checked)} />
           Ambiance des rives (particules)
+        </label>
+        <label className="appearance-row" title="Au-delà du bord : sol qui remonte en collines et forêt selon la rive (hors-jeu, calculés, pas enregistrés dans la carte)">
+          <input type="checkbox" checked={rim} onChange={(e) => setRim(e.target.checked)} />
+          Couronne hors-jeu (collines et forêt autour de la carte)
         </label>
         <label className="appearance-row">
           <input type="checkbox" checked={shadows} onChange={(e) => setShadows(e.target.checked)} />
