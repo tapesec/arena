@@ -751,7 +751,9 @@ class MapStage {
           if (i !== undefined) return i;
           p.positions.push(vx, rimHeight(vx, vz, half, edge, seed) + 0.04, vz);
           const share = rimPath(vx, vz, half, edge);
-          p.colors.push(1, 1, 1, Math.min(1, Math.max(0, (share - 0.05) / 0.45)));
+          // Même teinte que le sol de la couronne (assombri au Crépuscule).
+          const tint = edge.bank(Math.max(-half, Math.min(half, vx)), Math.max(-half, Math.min(half, vz))) === BANK.crepuscule ? [0.42, 0.5, 0.46] : [1, 1, 1];
+          p.colors.push(tint[0], tint[1], tint[2], Math.min(1, Math.max(0, (share - 0.05) / 0.45)));
           p.uvs.push(vx, vz);
           i = p.positions.length / 3 - 1;
           p.index.set(key, i);

@@ -140,5 +140,6 @@ export function rimProps(half: number, edge: RimEdge, seed: number): RimProp[] {
   return out;
 }
 
-// Rochers et galets de la limite dans l'eau.
-const EDGE_ROCKS = ["hf-nature/Rock_Boulder_01", "hf-nature/Rock_Boulder_02", "hf-nature/Rock_Boulder_Mossy_01", "hf-nature/Rock_Pebble_03", "hf-nature/Rock_Pebble_01", "hf-nature/Rock_Boulder_04"];
+// Rochers de la limite dans l'eau.
+// Pas de galets : posés au fond du lit (jusqu'à 0,55 m sous l'eau), ils disparaîtraient ; les rochers dépassent.
+const EDGE_ROCKS = ["hf-nature/Rock_Boulder_01", "hf-nature/Rock_Boulder_02", "hf-nature/Rock_Boulder_Mossy_01", "hf-nature/Rock_Boulder_04"];
