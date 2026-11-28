@@ -42,6 +42,7 @@ import { Ambience } from "./ambience";
 import type { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
 import { CreatePlane } from "@babylonjs/core/Meshes/Builders/planeBuilder";
 import { PointLight } from "@babylonjs/core/Lights/pointLight";
+import { Light } from "@babylonjs/core/Lights/light";
 import { Shadows } from "./game/shadows";
 import { MapPlayer } from "./mapPlay";
 import { walkObstacles } from "./mapWalk";
@@ -73,6 +74,8 @@ const CATALOG = catalogJson as DecorCatalog;
 const WALL_NORMAL_Y = 0.5;
 // Lampes qui éclairent le personnage du mode jeu (les plus proches de lui).
 const CHARACTER_LAMPS = 4;
+// Force des lampes sur le personnage (au plus fort, la nuit), contre la lune et le ciel.
+const LAMP_ON_CHARACTER = 2.4;
 // Deux clics plus rapprochés (ms) : un double-clic.
 const DOUBLE_CLICK_MS = 400;
 
@@ -1287,6 +1290,9 @@ class MapStage {
         const light = new PointLight(`lamp-light-${i}`, Vector3.Zero(), this.scene);
         light.intensity = 0;
         light.specular = Color3.Black();
+        // Baisse linéaire jusqu'à la portée, comme les halos au sol : les matériaux PBR des personnages diviseraient
+        // sinon par le carré de la distance (à 2 ou 3 m d'une lampe, il ne resterait presque rien).
+        light.falloffType = Light.FALLOFF_STANDARD;
         light.includedOnlyMeshes = [...meshes];
         this.characterLights.push(light);
       }
@@ -1315,7 +1321,7 @@ class MapStage {
       light.position.set(lamp.at.x, lamp.at.y, lamp.at.z);
       light.diffuse = lamp.color;
       light.range = lamp.radius * 1.6;
-      light.intensity = 1.4 * strength;
+      light.intensity = LAMP_ON_CHARACTER * strength;
     });
   }
 
