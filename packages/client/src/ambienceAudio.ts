@@ -165,7 +165,8 @@ export async function availableMusic(): Promise<string[]> {
   const [index, local] = await Promise.all([
     musicIndex(),
     fetch(assetUrl(`${URL}music/index.json`))
-      .then((r) => (r.ok ? (r.json() as Promise<string[]>) : []))
+      .then((r) => (r.ok ? (r.json() as Promise<unknown>) : []))
+      .then((list) => (Array.isArray(list) ? list.filter((id): id is string => typeof id === "string") : []))
       .catch(() => [] as string[]),
   ]);
   return [...new Set([...MUSIC_TRACKS, ...Object.keys(index), ...local])].sort();
