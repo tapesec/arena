@@ -68,13 +68,22 @@ export const CONTROL_RULE_LIMITS: Record<keyof ControlRules, { min: number; max:
   matchMinutes: { min: 1, max: 60, step: 1 },
 };
 
+// Valeur ramenée dans les bornes d'un réglage et arrondie à son pas (un nombre de joueurs reste entier).
+export function clampRule(key: keyof ControlRules, value: number): number {
+  const { min, max, step } = CONTROL_RULE_LIMITS[key];
+  const stepped = Math.round(value / step) * step;
+  // Arrondi du pas en virgule flottante (0,1 × 3 = 0,30000000000000004).
+  const clean = Number(stepped.toFixed(6));
+  return Math.min(max, Math.max(min, clean));
+}
+
 // Règles sûres : chaque valeur absente ou invalide reprend la valeur par défaut, les autres sont ramenées dans leurs bornes.
 export function normalizeControlRules(value: unknown): ControlRules {
   const source = (value && typeof value === "object" ? value : {}) as Record<string, unknown>;
   const rules = { ...DEFAULT_CONTROL_RULES };
   for (const key of Object.keys(DEFAULT_CONTROL_RULES) as (keyof ControlRules)[]) {
     const v = source[key];
-    if (typeof v === "number" && Number.isFinite(v)) rules[key] = Math.min(CONTROL_RULE_LIMITS[key].max, Math.max(CONTROL_RULE_LIMITS[key].min, v));
+    if (typeof v === "number" && Number.isFinite(v)) rules[key] = clampRule(key, v);
   }
   return rules;
 }

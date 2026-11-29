@@ -22,3 +22,10 @@ test("la prise va plus vite à plusieurs, jusqu'au plafond", () => {
   assert.equal(captureSpeed(3, rules), 2);
   assert.equal(captureSpeed(8, rules), 2);
 });
+
+test("une valeur est arrondie au pas de son réglage", () => {
+  const rules = normalizeControlRules({ crowdFull: 2.5, crowdSpeed: 1.73, victoryThreshold: 1234 });
+  assert.equal(rules.crowdFull, 3);
+  assert.equal(rules.crowdSpeed, 1.7);
+  assert.equal(rules.victoryThreshold, 1250);
+});

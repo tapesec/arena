@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
-import { CONTROL_RULE_LIMITS, normalizeControlRules, type ControlRules } from "@arena/shared";
+import { clampRule, CONTROL_RULE_LIMITS, normalizeControlRules, type ControlRules } from "@arena/shared";
 
 // Onglet « Mode de jeu » de animation-lab.html : les règles du contrôle de zones (shared/src/controlRules.json), lues
-// par le serveur et le client. Un changement enregistré vaut pour les parties suivantes (le serveur de développement
-// redémarre de lui-même).
+// par le serveur et le client. Le brouillon (réglages non enregistrés) survit au changement d'onglet.
 
 const FILE = "/__dev-file/controlRules";
+const DRAFT_KEY = "arena.gameModeLab.draft";
 
 interface Field {
   key: keyof ControlRules;
@@ -47,10 +47,50 @@ const SECTIONS: { title: string; note?: string; fields: Field[] }[] = [
   },
 ];
 
+function readDraft(): ControlRules | null {
+  try {
+    const text = window.localStorage.getItem(DRAFT_KEY);
+    return text ? normalizeControlRules(JSON.parse(text)) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeDraft(draft: ControlRules | null) {
+  try {
+    if (draft) window.localStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
+    else window.localStorage.removeItem(DRAFT_KEY);
+  } catch {
+    // Stockage indisponible : le brouillon ne vit que le temps de l'onglet.
+  }
+}
+
+// Champ numérique validé à la sortie du champ ou avec Entrée : on peut l'effacer et taper librement (virgule
+// acceptée) ; la valeur retenue est ramenée dans les bornes et arrondie au pas du réglage.
+function RuleInput({ rule, value, onChange }: { rule: keyof ControlRules; value: number; onChange: (value: number) => void }) {
+  const [text, setText] = useState(String(value));
+  useEffect(() => setText(String(value)), [value]);
+  const commit = () => {
+    const clean = text.trim().replace(",", ".");
+    const next = Number(clean);
+    if (clean && Number.isFinite(next)) {
+      const kept = clampRule(rule, next);
+      if (kept !== value) onChange(kept);
+      setText(String(kept));
+    } else setText(String(value));
+  };
+  return <input type="text" inputMode="decimal" value={text} onChange={(e) => setText(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === "Enter" && commit()} />;
+}
+
 export function GameModeLab() {
   const [saved, setSaved] = useState<ControlRules | null>(null);
-  const [draft, setDraft] = useState<ControlRules | null>(null);
+  const [draft, setDraftState] = useState<ControlRules | null>(null);
   const [status, setStatus] = useState("");
+
+  const setDraft = (next: ControlRules, from: ControlRules | null = saved) => {
+    setDraftState(next);
+    writeDraft(from && JSON.stringify(next) !== JSON.stringify(from) ? next : null);
+  };
 
   useEffect(() => {
     void fetch(FILE)
@@ -58,34 +98,37 @@ export function GameModeLab() {
       .then((data: unknown) => {
         const rules = normalizeControlRules(data);
         setSaved(rules);
-        setDraft(rules);
+        setDraft(readDraft() ?? rules, rules);
       })
-      .catch(() => setStatus("Lecture des règles impossible."));
+      .catch(() => setStatus("Lecture des règles impossible (serveur de développement arrêté ?)."));
+    // Lecture une seule fois, à l'ouverture de l'onglet.
   }, []);
 
   if (!saved || !draft) return <div className="sound-pane game-mode">{status || "Chargement des règles…"}</div>;
   const dirty = JSON.stringify(saved) !== JSON.stringify(draft);
   const save = async () => {
     const rules = normalizeControlRules(draft);
-    const response = await fetch(FILE, { method: "POST", body: JSON.stringify(rules) });
-    if (!response.ok) {
-      setStatus(`Échec de l'enregistrement : ${await response.text()}`);
+    try {
+      const response = await fetch(FILE, { method: "POST", body: JSON.stringify(rules) });
+      if (!response.ok) {
+        setStatus(`Échec de l'enregistrement : ${await response.text()}`);
+        return;
+      }
+    } catch {
+      setStatus("Échec de l'enregistrement : serveur de développement injoignable.");
       return;
     }
     setSaved(rules);
-    setDraft(rules);
+    setDraft(rules, rules);
     setStatus("Règles enregistrées.");
-  };
-  const change = (key: keyof ControlRules, text: string) => {
-    const value = Number(text.replace(",", "."));
-    if (!Number.isFinite(value)) return;
-    setDraft({ ...draft, [key]: value });
-    setStatus("");
   };
 
   return (
     <div className="sound-pane game-mode">
-      <p className="lab-note">Règles du mode « contrôle de zones » (shared/src/controlRules.json), pour le serveur et le client. Valables à la partie suivante.</p>
+      <p className="lab-note">
+        Règles du mode « contrôle de zones » (shared/src/controlRules.json), pour le serveur et le client. Le mode n'est pas encore branché en jeu : ces
+        réglages serviront dès qu'il le sera. Enregistrer redémarre le serveur de développement (une partie en cours est coupée).
+      </p>
       {SECTIONS.map((section) => (
         <section key={section.title}>
           <h3>{section.title}</h3>
@@ -94,9 +137,9 @@ export function GameModeLab() {
             const limits = CONTROL_RULE_LIMITS[key];
             const changed = draft[key] !== saved[key];
             return (
-              <label key={key} className="game-mode-row">
+              <label key={key} className="game-mode-row" title={`De ${limits.min} à ${limits.max}, par pas de ${limits.step}`}>
                 <span>{label}</span>
-                <input type="number" min={limits.min} max={limits.max} step={limits.step} value={draft[key]} onChange={(e) => change(key, e.target.value)} />
+                <RuleInput rule={key} value={draft[key]} onChange={(value) => (setDraft({ ...draft, [key]: value }), setStatus(""))} />
                 <span className="game-mode-unit">{unit}</span>
                 {changed && <span className="game-mode-was">avant : {saved[key]}</span>}
               </label>
@@ -108,7 +151,13 @@ export function GameModeLab() {
         <button disabled={!dirty} onClick={() => void save()}>
           Enregistrer
         </button>
-        <button disabled={!dirty} onClick={() => setDraft(saved)}>
+        <button
+          disabled={!dirty}
+          onClick={() => {
+            setDraft(saved);
+            setStatus("");
+          }}
+        >
           Annuler les changements
         </button>
         {status && <span>{status}</span>}
