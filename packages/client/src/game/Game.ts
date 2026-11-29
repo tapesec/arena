@@ -1178,6 +1178,7 @@ export class Game {
       // Carte pas encore chargée (joueur lent) : on réessaie à l'image suivante.
       this.mapAudioStarted = this.mapStage.startAudio();
     }
+    this.mapStage?.setMusicCombat(phase === "fighting");
     this.startMarkers?.update(this.self ? campOfTeam(this.self.state.team, this.matchState.campSwap) : -1, phase !== "fighting" && phase !== "ended");
     const match = this.matchState;
     // Arrivée après le choix de classe (pas d'écran de choix) : le préchargement n'a rien à attendre.

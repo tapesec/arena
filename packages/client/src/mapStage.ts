@@ -604,6 +604,11 @@ export class MapStage {
     return true;
   }
 
+  // Combat en cours : la musique des rives monte (les coups et les sorts la couvriraient).
+  setMusicCombat(combat: boolean) {
+    this.bankMusic?.setCombat(combat);
+  }
+
   // --- Bâtiments qui cachent le personnage (en jeu) ---
 
   // Décors hauts qui coupent la vue (maisons, châteaux, murs) : quand l'un d'eux se trouve entre la caméra et le
