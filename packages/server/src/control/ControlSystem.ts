@@ -46,8 +46,9 @@ export function stepZone(zone: ControlZone, present: readonly [number, number], 
   if (zone.contested) return false;
   const camp: Camp = present[0] > 0 ? 0 : present[1] > 0 ? 1 : -1;
   if (camp === -1) {
-    // Personne : une prise entamée retombe peu à peu.
-    zone.progress = Math.max(0, zone.progress - dt / rules.decaySeconds);
+    // Personne : une prise entamée retombe au rythme où un joueur seul la fait avancer.
+    const seconds = zone.owner === -1 ? rules.captureSeconds : rules.neutralizeSeconds;
+    zone.progress = Math.max(0, zone.progress - dt / seconds);
     if (zone.progress === 0) zone.capturer = -1;
     return false;
   }

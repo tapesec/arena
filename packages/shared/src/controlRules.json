@@ -4,7 +4,6 @@
   "neutralizeSeconds": 30,
   "crowdFull": 3,
   "crowdSpeed": 2,
-  "decaySeconds": 60,
   "zoneIncomePerMinute": 100,
   "killReward": 25,
   "pickupInterval": 20,

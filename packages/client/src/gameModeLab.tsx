@@ -16,14 +16,13 @@ interface Field {
 const SECTIONS: { title: string; note?: string; fields: Field[] }[] = [
   {
     title: "Prise des zones",
-    note: "On prend une zone en restant près de sa stèle sans ennemi dans le cercle. Une zone adverse se ramène d'abord à neutre, puis se prend.",
+    note: "On prend une zone en restant près de sa stèle sans ennemi dans le cercle. Une zone adverse se ramène d'abord à neutre, puis se prend. Une prise abandonnée retombe au rythme où un joueur seul la fait avancer.",
     fields: [
       { key: "captureRadius", label: "Rayon de prise autour de la stèle", unit: "m" },
       { key: "captureSeconds", label: "Prendre une zone neutre, seul", unit: "s" },
       { key: "neutralizeSeconds", label: "Ramener à neutre une zone adverse, seul", unit: "s" },
       { key: "crowdFull", label: "Joueurs pour la prise la plus rapide" },
       { key: "crowdSpeed", label: "Vitesse de prise à ce nombre de joueurs", unit: "×" },
-      { key: "decaySeconds", label: "Retour à zéro d'une prise abandonnée", unit: "s" },
     ],
   },
   {

@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { controlFrame, DEFAULT_CONTROL_RULES, type ControlRules, type MapControl } from "@arena/shared";
 import { ControlSystem, newZone, stepZone, type ControlPlayer } from "./ControlSystem";
 
-const RULES: ControlRules = { ...DEFAULT_CONTROL_RULES, captureSeconds: 30, neutralizeSeconds: 30, crowdFull: 3, crowdSpeed: 2, decaySeconds: 60 };
+const RULES: ControlRules = { ...DEFAULT_CONTROL_RULES, captureSeconds: 30, neutralizeSeconds: 30, crowdFull: 3, crowdSpeed: 2 };
 
 function run(zone: ReturnType<typeof newZone>, present: [number, number], seconds: number, rules = RULES) {
   let changed = 0;
@@ -47,10 +47,12 @@ test("un ennemi dans le cercle fige la prise", () => {
   assert.equal(zone.progress, progress);
 });
 
-test("une prise abandonnée retombe à zéro", () => {
+test("une prise abandonnée retombe à la vitesse d'un joueur seul", () => {
   const zone = newZone();
   run(zone, [1, 0], 15);
-  run(zone, [0, 0], 30.1);
+  run(zone, [0, 0], 14.9);
+  assert.ok(zone.progress > 0);
+  run(zone, [0, 0], 0.2);
   assert.equal(zone.progress, 0);
   assert.equal(zone.capturer, -1);
 });

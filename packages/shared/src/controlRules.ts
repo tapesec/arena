@@ -13,8 +13,6 @@ export interface ControlRules {
   crowdFull: number;
   // Vitesse de prise à crowdFull joueurs (×1 seul, en ligne droite entre les deux).
   crowdSpeed: number;
-  // Durée (s) pour qu'une prise entamée puis abandonnée retombe à zéro.
-  decaySeconds: number;
   // Ressources gagnées par minute pour chaque zone tenue.
   zoneIncomePerMinute: number;
   // Ressources gagnées par élimination.
@@ -39,7 +37,6 @@ export const DEFAULT_CONTROL_RULES: ControlRules = {
   neutralizeSeconds: 30,
   crowdFull: 3,
   crowdSpeed: 2,
-  decaySeconds: 60,
   zoneIncomePerMinute: 100,
   killReward: 25,
   pickupInterval: 20,
@@ -57,7 +54,6 @@ export const CONTROL_RULE_LIMITS: Record<keyof ControlRules, { min: number; max:
   neutralizeSeconds: { min: 1, max: 300, step: 1 },
   crowdFull: { min: 1, max: 8, step: 1 },
   crowdSpeed: { min: 1, max: 5, step: 0.1 },
-  decaySeconds: { min: 1, max: 600, step: 1 },
   zoneIncomePerMinute: { min: 0, max: 1000, step: 5 },
   killReward: { min: 0, max: 500, step: 5 },
   pickupInterval: { min: 1, max: 300, step: 1 },
