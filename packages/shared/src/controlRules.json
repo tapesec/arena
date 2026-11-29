@@ -1,0 +1,16 @@
+{
+  "captureRadius": 8,
+  "captureSeconds": 30,
+  "neutralizeSeconds": 30,
+  "crowdFull": 3,
+  "crowdSpeed": 2,
+  "decaySeconds": 60,
+  "zoneIncomePerMinute": 100,
+  "killReward": 25,
+  "pickupInterval": 20,
+  "pickupValue": 10,
+  "pickupMaxPerZone": 3,
+  "victoryThreshold": 1000,
+  "respawnInterval": 60,
+  "matchMinutes": 15
+}
