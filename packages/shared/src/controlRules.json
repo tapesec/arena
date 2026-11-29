@@ -18,5 +18,7 @@
   "shrinkDamagePercent": 10,
   "botWeightGroups": 40,
   "botWeightBloc": 30,
-  "botWeightRoles": 30
+  "botWeightRoles": 30,
+  "botPickupDetour": 25,
+  "botRoamRange": 40
 }

@@ -59,6 +59,7 @@ import type { MatchStateView } from "./matchState";
 import {
   buildGroup,
   buildLoading,
+  buildControlFrame,
   buildMatchFrame,
   buildSelfFrame,
   buildTargetFrame,
@@ -871,6 +872,7 @@ export class Game {
           song: p.state.song,
           incapacitated: isIncapacitated(p.state.effects),
         })),
+      zones: buildControlFrame(this.matchState, campOfTeam(state.team, this.matchState.campSwap)).zones.map((zone) => zone.owner),
     };
     return ORDERS.map((id) => ({ id, label: this.orderLabel(id), enabled: orderAvailable(id, situation) }));
   }

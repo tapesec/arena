@@ -56,11 +56,13 @@ const SECTIONS: { title: string; note?: string; fields: Field[] }[] = [
   },
   {
     title: "Stratégie des bots",
-    note: "Tirée au sort pour chaque équipe au début du combat, puis à chaque zone prise, selon ces poids. En finale, toute l'équipe se regroupe.",
+    note: "Tirée au sort pour chaque équipe au début du combat, puis à chaque zone prise, selon ces poids, avec un parcours à pile ou face (sa zone proche, puis la zone adverse puis le centre, ou le centre puis la zone adverse). En finale, toute l'équipe se regroupe.",
     fields: [
       { key: "botWeightGroups", label: "Deux groupes (5 visent la zone prioritaire, 3 tiennent la zone proche)" },
       { key: "botWeightBloc", label: "Bloc (toute l'équipe ensemble)" },
       { key: "botWeightRoles", label: "Rôles par classe (tanks et soigneurs ensemble, une Lame libre, le reste tient)" },
+      { key: "botPickupDetour", label: "Détour pour ramasser un soleil ou une lune en chemin", unit: "m" },
+      { key: "botRoamRange", label: "Balade pour ramasser quand sa zone est calme", unit: "m" },
     ],
   },
 ];

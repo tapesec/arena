@@ -70,6 +70,8 @@ export interface OrderSituation {
   hasEnemyTarget: boolean;
   // Bots vivants de son équipe.
   bots: readonly { classId: ClassId; mana: number; song: string; incapacitated: boolean }[];
+  // Contrôle de zones : à qui sont les zones A, B, C, vues par son camp (absent : pas de zones).
+  zones?: readonly ("ally" | "enemy" | null)[];
 }
 
 // Buffs que chaque classe de bot lance sur demande (Buff please).
@@ -88,11 +90,14 @@ export function orderAvailable(order: OrderId, situation: OrderSituation): boole
   const withMana = (abilityId: string) => able.some((bot) => bot.mana >= (getAbility(abilityId)?.cost ?? 0));
   switch (order) {
     case "follow":
+      return able.length > 0;
+    // Prendre une zone que son camp tient déjà n'a pas de sens ; défendre, il faut en tenir une.
     case "takeA":
     case "takeB":
     case "takeC":
+      return able.length > 0 && !!situation.zones && situation.zones[ZONE_ORDERS[order]] !== "ally";
     case "defend":
-      return able.length > 0;
+      return able.length > 0 && !!situation.zones?.includes("ally");
     case "assist":
       return situation.hasEnemyTarget && able.length > 0;
     case "protect":

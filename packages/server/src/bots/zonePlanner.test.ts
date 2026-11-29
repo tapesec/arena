@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { assignRoles, drawStrategy, pickObjective, type PlannerBot, type PlannerZone } from "./zonePlanner";
+import { assignRoles, drawRoute, drawStrategy, pickObjective, type PlannerBot, type PlannerZone } from "./zonePlanner";
 
-const zone = (values: Partial<PlannerZone>, x: number): PlannerZone => ({ owner: -1, capturer: -1, progress: 0, contested: false, stele: { x, z: 0 }, enemiesNear: 0, ...values });
+const zone = (values: Partial<PlannerZone>, x: number): PlannerZone => ({ owner: -1, capturer: -1, progress: 0, contested: false, stele: { x, z: 0 }, ...values });
 
 test("le tirage suit les poids", () => {
   const weights = { botWeightGroups: 0, botWeightBloc: 10, botWeightRoles: 0 };
@@ -11,16 +11,24 @@ test("le tirage suit les poids", () => {
   assert.equal(drawStrategy({ botWeightGroups: 0, botWeightBloc: 0, botWeightRoles: 0 }), "groups");
 });
 
-test("on défend d'abord une zone qu'on est en train de perdre", () => {
-  const zones = [zone({ owner: 0, capturer: 1, progress: 0.3 }, 0), zone({}, 50), zone({ owner: 1 }, 100)];
-  assert.equal(pickObjective(zones, 0, { x: 60, z: 0 }), 0);
+test("parcours : sa zone proche d'abord, puis la zone adverse ou le centre selon le tirage", () => {
+  const neutral = [zone({}, 0), zone({}, 50), zone({}, 100)];
+  assert.equal(pickObjective(neutral, 0, "flank"), 0);
+  assert.equal(pickObjective(neutral, 1, "center"), 2);
+  const homeTaken = [zone({ owner: 0 }, 0), zone({}, 50), zone({}, 100)];
+  assert.equal(pickObjective(homeTaken, 0, "flank"), 2);
+  assert.equal(pickObjective(homeTaken, 0, "center"), 1);
+  // Tout est à soi : le centre.
+  assert.equal(pickObjective([zone({ owner: 0 }, 0), zone({ owner: 0 }, 50), zone({ owner: 0 }, 100)], 0, "flank"), 1);
+  assert.equal(drawRoute(() => 0.2), "flank");
+  assert.equal(drawRoute(() => 0.8), "center");
 });
 
-test("sinon une zone neutre plutôt qu'une zone adverse défendue, et une zone à soi tranquille jamais", () => {
-  const zones = [zone({ owner: 0 }, 0), zone({}, 50), zone({ owner: 1, enemiesNear: 3 }, 100)];
-  assert.equal(pickObjective(zones, 0, { x: 0, z: 0 }), 1);
-  // Tout est à soi : le centre.
-  assert.equal(pickObjective([zone({ owner: 0 }, 0), zone({ owner: 0 }, 50), zone({ owner: 0 }, 100)], 0, { x: 0, z: 0 }), 1);
+test("une zone à soi qu'on est en train de perdre passe avant le parcours", () => {
+  const zones = [zone({ owner: 0 }, 0), zone({ owner: 0, capturer: 1, progress: 0.3 }, 50), zone({}, 100)];
+  assert.equal(pickObjective(zones, 0, "flank"), 1);
+  const disputed = [zone({ owner: 0, contested: true }, 0), zone({}, 50), zone({}, 100)];
+  assert.equal(pickObjective(disputed, 0, "center"), 0);
 });
 
 const bots: PlannerBot[] = (["gardien", "pretre", "barde", "lame", "lame", "arcaniste", "arcaniste", "gardien"] as const).map((classId, i) => ({

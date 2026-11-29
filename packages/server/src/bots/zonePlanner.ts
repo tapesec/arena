@@ -15,8 +15,6 @@ export interface PlannerZone {
   progress: number;
   contested: boolean;
   stele: Position;
-  // Ennemis visibles près de la stèle.
-  enemiesNear: number;
 }
 
 export interface PlannerBot {
@@ -42,30 +40,27 @@ export function drawStrategy(rules: Pick<ControlRules, "botWeightGroups" | "botW
   return weights[weights.length - 1][0];
 }
 
-// Intérêt de viser une zone pour ce camp, depuis ce point (plus haut : plus urgent). Selon la situation : d'abord une
-// zone qu'on est en train de perdre, puis une zone neutre que l'adversaire prend, puis une zone neutre, puis une zone
-// adverse (moins si elle est défendue) ; une zone à soi, tranquille, n'a pas d'intérêt. Plus loin, moins d'intérêt.
-export function zoneScore(zone: PlannerZone, camp: number, from: Position): number {
-  const enemy = 1 - camp;
-  let score: number;
-  if (zone.owner === camp) score = zone.capturer === enemy || zone.contested ? 100 : -Infinity;
-  else if (zone.owner === -1) score = zone.capturer === enemy && zone.progress > 0 ? 85 : zone.capturer === camp ? 75 : 60;
-  else score = 45 - 8 * zone.enemiesNear;
-  return score - Math.hypot(zone.stele.x - from.x, zone.stele.z - from.z) / 4;
+// Parcours de l'équipe, tiré au sort avec la stratégie : sa zone proche, puis la zone proche de l'adversaire, puis le
+// centre (« flank »), ou sa zone proche, puis le centre, puis la zone de l'adversaire (« center »).
+export type BotRoute = "flank" | "center";
+
+export function drawRoute(random: () => number = Math.random): BotRoute {
+  return random() < 0.5 ? "flank" : "center";
 }
 
-// Zone visée par le groupe principal : la plus intéressante ; si toutes sont à soi et tranquilles, celle du centre.
-export function pickObjective(zones: readonly PlannerZone[], camp: number, from: Position): number {
-  let best = -1;
-  let bestScore = -Infinity;
-  zones.forEach((zone, index) => {
-    const score = zoneScore(zone, camp, from);
-    if (score > bestScore) {
-      bestScore = score;
-      best = index;
-    }
-  });
-  return best >= 0 ? best : Math.floor(zones.length / 2);
+// Zone visée par le groupe principal : une zone à soi qu'on est en train de perdre (prise adverse entamée, ou disputée)
+// d'abord ; sinon la première zone du parcours que son camp ne tient pas ; tout est à soi : le centre. Zones dans
+// l'ordre de l'axe des départs : la première est proche du départ de l'Aube (camp 0), la dernière de celui du
+// Crépuscule.
+export function pickObjective(zones: readonly PlannerZone[], camp: number, route: BotRoute): number {
+  const last = zones.length - 1;
+  const middle = Math.floor(zones.length / 2);
+  const threatened = zones.findIndex((zone) => zone.owner === camp && (zone.capturer === 1 - camp || zone.contested));
+  if (threatened >= 0) return threatened;
+  const home = camp === 0 ? 0 : last;
+  const far = camp === 0 ? last : 0;
+  const order = route === "flank" ? [home, far, middle] : [home, middle, far];
+  return order.find((index) => zones[index] && zones[index].owner !== camp) ?? middle;
 }
 
 // Classes du groupe principal dans la stratégie « rôles par classe » (tanks et soigneurs).

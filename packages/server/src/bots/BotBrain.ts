@@ -90,7 +90,17 @@ export interface BotPlan {
   // Distance au point à tenir au-delà de laquelle un ennemi n'est pas poursuivi (sauf s'il vient au bot) ; Infinity :
   // chasse partout (finale).
   leash: number;
+  // Bots qui tiennent le même point (son groupe) : un Gardien protège un lanceur de son groupe.
+  group?: ReadonlySet<string>;
 }
+
+// Un ennemi qui vise ce bot d'aussi loin que ceci (m, un peu plus que la portée des sorts) est combattu, même loin du
+// point à tenir : un bot riposte à qui le bombarde.
+const RETALIATE_RANGE = 34;
+// Un bot ne part pas ramasser avec un ennemi à moins de ceci (m).
+const PICKUP_SAFE_RANGE = 15;
+// Plan d'équipe : un soigneur ne traverse pas la carte pour un allié plus loin que ceci (m).
+const PLAN_SUPPORT_RANGE = 40;
 
 // Un ennemi plus près que ceci (m) est toujours combattu, même loin du point à tenir.
 const SELF_DEFENSE_RANGE = 10;
@@ -221,8 +231,11 @@ export class BotBrain {
   receiveOrder(kind: OrderId, issuer: PlayerRuntime, target: PlayerRuntime | null, automatic = false): OrderReply {
     const refusal = this.refuseOrder(kind, issuer);
     if (refusal) return refusal;
-    // Un ordre du joueur qui n'est pas Suivez-moi interrompt le suivi d'office sans l'annuler.
-    this.resumeFollow = kind !== "follow" && this.order?.automatic ? this.order : null;
+    // Un ordre du joueur qui n'est pas Suivez-moi interrompt le suivi d'office sans l'annuler ; un ordre ponctuel (soin,
+    // vitesse…) met de même de côté un ordre de zone, repris ensuite.
+    const current = this.order;
+    const aside = current && (current.automatic || (isZoneOrder(current.kind) && !isZoneOrder(kind)));
+    this.resumeFollow = kind !== "follow" && aside ? current : null;
     const duration = isZoneOrder(kind) ? ZONE_ORDER_DURATION : this.orderDuration(kind);
     this.order = { kind, issuer, target, until: this.combat.now + duration, automatic };
     if (automatic) this.guideMark = { x: issuer.state.x, z: issuer.state.z, at: this.combat.now };
@@ -317,12 +330,32 @@ export class BotBrain {
         p.state.team !== this.player.state.team &&
         // Zone de départ protégée (contrôle de zones) : un ennemi qu'on ne peut pas toucher n'est pas une cible.
         !spawnShielded(this.player, p) &&
-        // Plan d'équipe : on ne poursuit pas un ennemi loin du point à tenir, sauf s'il vient à soi.
-        (!this.plan ||
-          Math.hypot(p.state.x - this.plan.goal.x, p.state.z - this.plan.goal.z) <= this.plan.leash ||
-          this.distanceTo(p) <= SELF_DEFENSE_RANGE) &&
+        // Plan d'équipe : on ne poursuit pas un ennemi loin du point à tenir, sauf s'il vient à soi ou s'il nous vise.
+        // Pas de laisse en suivant un chef humain ou en obéissant à un autre ordre que de zone : on se bat là où il est.
+        (!this.leashed ||
+          Math.hypot(p.state.x - this.plan!.goal.x, p.state.z - this.plan!.goal.z) <= this.plan!.leash ||
+          this.distanceTo(p) <= SELF_DEFENSE_RANGE ||
+          (p.targetId === this.player.id && this.distanceTo(p) <= RETALIATE_RANGE)) &&
         (this.noticedAt.get(p.id) ?? Infinity) <= this.combat.now,
     );
+  }
+
+  // La laisse du plan s'applique : un plan, et aucun ordre autre que de zone (un suivi, une assistance… mènent ailleurs).
+  private get leashed(): boolean {
+    return !!this.plan && (!this.order || isZoneOrder(this.order.kind));
+  }
+
+  // Alliés que ce bot soutient (soins) : avec un plan d'équipe, ceux qui ne sont pas à l'autre bout de la carte.
+  protected supportedAllies(): PlayerRuntime[] {
+    const allies = this.allies();
+    return this.leashed ? allies.filter((a) => a === this.player || this.distanceTo(a) <= PLAN_SUPPORT_RANGE) : allies;
+  }
+
+  // Alliés de son groupe (même point à tenir), et les joueurs humains ; sans plan, tous les autres alliés.
+  protected groupAllies(): PlayerRuntime[] {
+    const group = this.plan?.group;
+    const others = this.otherAllies();
+    return group && this.leashed ? others.filter((a) => group.has(a.id) || !a.state.isBot) : others;
   }
 
   // Alliés vivants, soi-même compris.
@@ -458,10 +491,10 @@ export class BotBrain {
     this.moveTo(this.exploreTarget, 2);
   }
 
-  // Contrôle de zones : sans ennemi en vue, un soleil ou une lune à portée de détour, sinon sa place près du point à
-  // tenir.
+  // Contrôle de zones : sans ennemi tout proche, un soleil ou une lune à portée de détour, sinon sa place près du point
+  // à tenir.
   private followPlan(plan: BotPlan) {
-    if (this.enemies().length === 0) {
+    if (!this.enemies().some((e) => this.distanceTo(e) <= PICKUP_SAFE_RANGE)) {
       let pickup: Position | null = null;
       let best = plan.pickupRange;
       for (const p of plan.pickups) {

@@ -42,6 +42,10 @@ export interface ControlRules {
   botWeightGroups: number;
   botWeightBloc: number;
   botWeightRoles: number;
+  // Bots : détour accepté (m) pour ramasser un soleil ou une lune en chemin, et rayon (m) où ils vont en chercher quand
+  // la zone qu'ils tiennent est calme (dans les zones voisines, neutres ou adverses : rien à ramasser dans la sienne).
+  botPickupDetour: number;
+  botRoamRange: number;
 }
 
 export const DEFAULT_CONTROL_RULES: ControlRules = {
@@ -65,6 +69,8 @@ export const DEFAULT_CONTROL_RULES: ControlRules = {
   botWeightGroups: 40,
   botWeightBloc: 30,
   botWeightRoles: 30,
+  botPickupDetour: 25,
+  botRoamRange: 40,
 };
 
 // Bornes de chaque réglage (l'éditeur s'y tient ; un fichier modifié à la main y est ramené).
@@ -89,6 +95,8 @@ export const CONTROL_RULE_LIMITS: Record<keyof ControlRules, { min: number; max:
   botWeightGroups: { min: 0, max: 100, step: 5 },
   botWeightBloc: { min: 0, max: 100, step: 5 },
   botWeightRoles: { min: 0, max: 100, step: 5 },
+  botPickupDetour: { min: 0, max: 80, step: 1 },
+  botRoamRange: { min: 0, max: 120, step: 1 },
 };
 
 // Valeur ramenée dans les bornes d'un réglage et arrondie à son pas (un nombre de joueurs reste entier).
