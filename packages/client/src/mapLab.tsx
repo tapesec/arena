@@ -1236,6 +1236,7 @@ function StartsPanel({ stage, starts }: { stage: MapStage; starts: MapStart[] })
 
 // Zones de contrôle : deux limites perpendiculaires à l'axe entre les zones de préparation, une stèle par zone.
 function ControlPanel({ stage, control }: { stage: MapStage; control: MapControl }) {
+  const misplaced = (zone: number) => stage.controlZoneOf(control.steles[zone]) !== zone;
   const names = ["A (Aube)", "B (centre)", "C (Crépuscule)"];
   const place = (zone: number) => {
     const at = stage.focus;
@@ -1274,6 +1275,7 @@ function ControlPanel({ stage, control }: { stage: MapStage; control: MapControl
             <NumberField label="x" value={stele.x} step={1} onChange={(x) => moveStele(zone, { x })} />
             <NumberField label="z" value={stele.z} step={1} onChange={(z) => moveStele(zone, { z })} />
           </div>
+          {misplaced(zone) && <p className="lab-note">Attention : cette stèle n'est pas dans sa zone (ou hors de la carte).</p>}
         </div>
       ))}
     </>

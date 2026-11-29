@@ -15,6 +15,20 @@ export const DEFAULT_CONTROL: MapControl = {
 // Nombre de zones de contrôle.
 export const CONTROL_ZONE_COUNT = 3;
 
+// Donnée de la carte rendue sûre (fichier ou brouillon modifié à la main) : limites dans 0..1 et dans l'ordre, trois
+// stèles (celles qui manquent reprennent la position par défaut) ; sinon le découpage par défaut.
+export function normalizeControl(control: MapControl | undefined): MapControl {
+  if (!control) return DEFAULT_CONTROL;
+  const [a, b] = control.cuts ?? [];
+  const valid = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v > 0 && v < 1;
+  const cuts: [number, number] = valid(a) && valid(b) && a < b ? [a, b] : DEFAULT_CONTROL.cuts;
+  const steles = DEFAULT_CONTROL.steles.map((fallback, i) => {
+    const s = control.steles?.[i];
+    return s && Number.isFinite(s.x) && Number.isFinite(s.z) ? { x: s.x, z: s.z } : fallback;
+  });
+  return { cuts, steles };
+}
+
 // Repère des zones : origine au premier départ, direction vers le second, limites en mètres le long de cet axe.
 export interface ControlFrame {
   ax: number;

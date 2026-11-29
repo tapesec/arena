@@ -29,7 +29,7 @@ import { UtilityLayerRenderer } from "@babylonjs/core/Rendering/utilityLayerRend
 import { Scene } from "@babylonjs/core/scene";
 import { GLTFLoaderAnimationStartMode } from "@babylonjs/loaders/glTF/glTFFileLoader";
 import { registerBuiltInLoaders } from "@babylonjs/loaders/dynamic";
-import { ARENA, CLASSES, terrainHeight, SOUND_MIX_KEYS, MAP_ZONE, WALK_NONE, WALK_RESOLUTION, decodeBase64, encodeBase64, type MapPlay, type MapMusic, type MapSoundMix, type MapEmitterKind, decodeGrids, encodeHeights, type MapStart, type MapControl, DEFAULT_CONTROL, controlFrame, controlZoneAt, mapHeight, NO_WATER, type ScatterRule, type GameMap, type MapCollision, type MapGrids, type MapObject } from "@arena/shared";
+import { ARENA, CLASSES, terrainHeight, SOUND_MIX_KEYS, MAP_ZONE, WALK_NONE, WALK_RESOLUTION, decodeBase64, encodeBase64, type MapPlay, type MapMusic, type MapSoundMix, type MapEmitterKind, decodeGrids, encodeHeights, type MapStart, type MapControl, normalizeControl, controlFrame, controlZoneAt, mapHeight, NO_WATER, type ScatterRule, type GameMap, type MapCollision, type MapGrids, type MapObject } from "@arena/shared";
 import catalogJson from "./mapCatalog.json";
 import { assetUrl } from "./assets";
 import { createLights, createSky, GROUND_TEXTURES } from "./game/environment";
@@ -556,7 +556,7 @@ export class MapStage {
     map = { ...map };
     this.starts = draft?.starts ?? map.starts ?? [];
     if (draft?.starts) this.startsEdited = true;
-    this.control = draft?.control ?? map.control ?? DEFAULT_CONTROL;
+    this.control = normalizeControl(draft?.control ?? map.control);
     if (draft?.control) this.controlEdited = true;
     this.music = draft?.music ?? map.music ?? {};
     if (draft?.music) this.musicEdited = true;
@@ -661,6 +661,13 @@ export class MapStage {
 
   zoneAt(x: number, z: number): number {
     return controlZoneAt(this.zoneFrame(), x, z);
+  }
+
+  // Zone de contrôle d'un point de la carte, ou -1 hors de la carte.
+  controlZoneOf(point: { x: number; z: number }): number {
+    const half = (this.map?.size ?? 0) / 2;
+    if (Math.abs(point.x) > half || Math.abs(point.z) > half) return -1;
+    return this.zoneAt(point.x, point.z);
   }
 
   // Aperçu : la végétation de chaque zone suit le camp qui la tient (sol teinté, herbes et fleurs teintées, plantes
@@ -1946,6 +1953,8 @@ export class MapStage {
     this.banksStale = true;
     this.startsEdited = true;
     this.drawStarts();
+    // Les zones de contrôle se mesurent le long de l'axe entre les départs : l'aperçu des zones prises suit.
+    if (this.zoneOwners.some((owner) => owner !== null)) this.previewZones(this.zoneOwners);
   }
 
   // Zones à garder dans le brouillon (si elles ont changé), ou undefined.
@@ -1953,7 +1962,7 @@ export class MapStage {
     return this.startsEdited ? this.starts : undefined;
   }
 
-  private control: MapControl = DEFAULT_CONTROL;
+  private control: MapControl = normalizeControl(undefined);
   private controlEdited = false;
 
   // Zones de contrôle (limites, stèles), annulables.

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ARENA_MAP } from "./arenaMap";
-import { controlFrame, controlZoneAt, DEFAULT_CONTROL } from "./controlZones";
+import { controlFrame, controlZoneAt, DEFAULT_CONTROL, normalizeControl } from "./controlZones";
 
 test("les zones de contrôle se suivent le long de l'axe entre les départs", () => {
   const frame = controlFrame([
@@ -27,4 +27,12 @@ test("chaque stèle de la carte est dans sa zone", () => {
   const control = ARENA_MAP.control ?? DEFAULT_CONTROL;
   const frame = controlFrame(ARENA_MAP.starts, control);
   control.steles.forEach((stele, zone) => assert.equal(controlZoneAt(frame, stele.x, stele.z), zone));
+});
+
+test("une donnée de contrôle invalide reprend le découpage par défaut", () => {
+  assert.equal(normalizeControl(undefined), DEFAULT_CONTROL);
+  const fixed = normalizeControl({ cuts: [0.7, 0.3], steles: [{ x: 1, z: 2 }] });
+  assert.deepEqual(fixed.cuts, DEFAULT_CONTROL.cuts);
+  assert.deepEqual(fixed.steles, [{ x: 1, z: 2 }, DEFAULT_CONTROL.steles[1], DEFAULT_CONTROL.steles[2]]);
+  assert.deepEqual(normalizeControl({ cuts: [0.2, 0.8], steles: DEFAULT_CONTROL.steles }).cuts, [0.2, 0.8]);
 });
