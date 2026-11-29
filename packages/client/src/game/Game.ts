@@ -177,6 +177,8 @@ const SWING_EVENTS = new Set<CombatEvent["kind"]>(["damage", "blocked", "evaded"
 // Au-delà de ces dégâts (ou sur un critique), la réaction est plus marquée.
 const HEAVY_HIT = 200;
 
+// Distance au point regardé (m) au-delà de laquelle le sillage des autres personnages n'est plus dessiné.
+const WADE_RANGE = 45;
 // Hauteur du point visé sur le personnage pour savoir si un bâtiment le cache.
 const OCCLUDER_FOCUS_HEIGHT = new Vector3(0, 1.2, 0);
 
@@ -1165,6 +1167,14 @@ export class Game {
       this.mapStage.focus = { x: target.x, z: target.z };
       // Son personnage vivant (mort : ni lampes ni ronds dans l'eau sur son corps).
       this.mapStage.litCharacter = this.self?.isAlive ? { position: this.self.root.position, meshes: this.self.meshes } : null;
+      // Les autres personnages vivants et visibles, à portée de la caméra : leur sillage dans l'eau.
+      const waders: { id: string; position: Vector3 }[] = [];
+      for (const player of this.players.values()) {
+        if (player === this.self || !player.isAlive || !player.root.isEnabled()) continue;
+        if (Math.hypot(player.root.position.x - target.x, player.root.position.z - target.z) > WADE_RANGE) continue;
+        waders.push({ id: player.sessionId, position: player.root.position });
+      }
+      this.mapStage.waders = waders;
       this.mapStage.viewTick(dt);
       // Un bâtiment entre la caméra et son personnage s'estompe.
       const chest = this.self?.isAlive ? this.self.root.position.add(OCCLUDER_FOCUS_HEIGHT) : null;
