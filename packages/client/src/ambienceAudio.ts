@@ -260,8 +260,8 @@ function loadMusic(context: AudioContext, id: string): Promise<{ buffer: AudioBu
 // plus fort, elle la couvrait (essais du 2026-11-28 : 0,5 puis 0,18 encore trop forts) ; 0,5 × soft trop faible en
 // partie (2026-11-29), relevé de 30 %.
 const MUSIC_LEVEL = MUSIC_LEVELS.soft * 0.65;
-// En combat, les coups et les sorts couvrent la musique : elle monte d'autant (2026-11-29), en fondu.
-const COMBAT_BOOST = 2.5;
+// En combat, les coups et les sorts couvrent la musique : elle monte d'autant (2026-11-29 : 2,5 encore un peu faible), en fondu.
+const COMBAT_BOOST = 3.2;
 const COMBAT_FADE = 0.7;
 // Fondu d'une rive à l'autre (constante de temps, s) : quelques secondes en tout.
 const MUSIC_CROSSFADE = 1.5;
