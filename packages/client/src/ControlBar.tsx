@@ -1,0 +1,70 @@
+import { useEffect, useState } from "react";
+import { t } from "./i18n";
+import { useHudStore, type ControlZoneFrame } from "./store";
+
+// Bandeau du contrôle de zones, sous le décompte : les ressources de chaque camp face au seuil de la finale (soleils de
+// l'Aube, lunes du Crépuscule) et les trois zones A, B, C (à qui elles sont, la prise en cours, la contestation) ;
+// dessous, l'annonce d'une zone prise ou neutralisée.
+
+const ZONE_NAMES = ["A", "B", "C"];
+// Durée de l'annonce d'une zone (ms).
+const NOTICE_MS = 3500;
+const SUN = "☀";
+const MOON = "☾";
+
+export function ControlBar() {
+  const control = useHudStore((s) => s.match?.control);
+  const phase = useHudStore((s) => s.match?.phase);
+  if (!control || (phase !== "fighting" && phase !== "ended")) return null;
+  const myIcon = control.myCamp === 1 ? MOON : SUN;
+  const theirIcon = control.myCamp === 1 ? SUN : MOON;
+  const bar = (value: number, side: "ally" | "enemy", icon: string) => (
+    <div className={`control-res control-${side}`} title={t(side === "ally" ? "control.mine" : "control.theirs", { value, threshold: control.threshold })}>
+      <span className="control-res-icon">{icon}</span>
+      <span className="control-res-value">{value}</span>
+      <span className="control-res-bar">
+        <i style={{ width: `${Math.min(100, (value / control.threshold) * 100)}%` }} />
+      </span>
+    </div>
+  );
+  return (
+    <div className="control-bar">
+      {bar(control.mine, "ally", myIcon)}
+      <div className="control-zones">
+        {control.zones.map((zone, index) => (
+          <ZonePip key={index} zone={zone} name={ZONE_NAMES[index] ?? String(index + 1)} />
+        ))}
+      </div>
+      {bar(control.theirs, "enemy", theirIcon)}
+      <ZoneNoticeLine />
+    </div>
+  );
+}
+
+// Pastille d'une zone : bordure du camp qui la tient, remplie en arc par la prise en cours, qui clignote si contestée.
+function ZonePip({ zone, name }: { zone: ControlZoneFrame; name: string }) {
+  const fill = zone.capturer === "ally" ? "var(--control-ally)" : "var(--control-enemy)";
+  const degrees = Math.round(zone.progress * 360);
+  const style = zone.capturer && degrees > 0 ? { background: `conic-gradient(${fill} ${degrees}deg, transparent ${degrees}deg)` } : undefined;
+  const owner = zone.owner ?? "neutral";
+  return (
+    <span className={`control-zone control-owner-${owner}${zone.contested ? " control-contested" : ""}`} style={style} title={t(`control.zone.${owner}`, { zone: name })}>
+      {name}
+    </span>
+  );
+}
+
+function ZoneNoticeLine() {
+  const notice = useHudStore((s) => s.zoneNotice);
+  const [now, setNow] = useState(() => performance.now());
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => setNow(performance.now()), NOTICE_MS);
+    setNow(performance.now());
+    return () => clearTimeout(timer);
+  }, [notice]);
+  if (!notice || now - notice.at >= NOTICE_MS) return null;
+  const zone = ZONE_NAMES[notice.zone] ?? String(notice.zone + 1);
+  const key = notice.taken ? (notice.ally ? "control.taken.ally" : "control.taken.enemy") : notice.ally ? "control.neutral.ally" : "control.neutral.enemy";
+  return <div className={`control-notice control-${notice.ally ? "ally" : "enemy"}`}>{t(key, { zone })}</div>;
+}

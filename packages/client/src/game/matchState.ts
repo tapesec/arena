@@ -15,6 +15,12 @@ export interface MatchStateView {
   teamSize: number;
   // Horloge du serveur (ms), avancée à chaque tick.
   time: number;
+  // Contrôle de zones (server/src/state.ts) : zones A, B, C, ressources de chaque camp (0 : l'Aube, 1 : le Crépuscule),
+  // soleils et lunes au sol.
+  zones?: ArrayLike<{ owner: number; capturer: number; progress: number; contested: boolean }>;
+  resources0?: number;
+  resources1?: number;
+  pickups?: Map<string, { x: number; z: number; zone: number }>;
   // Écran de chargement : progression de chaque joueur de la partie.
   loading?: Map<string, { name: string; team: number; isBot: boolean; progress: number }>;
 }

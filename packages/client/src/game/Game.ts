@@ -48,7 +48,8 @@ import {
   type OrderSituation,
   type OrderId,
 } from "@arena/shared";
-import { ARENA_MAP } from "@arena/shared";
+import { ARENA_MAP, normalizeControl } from "@arena/shared";
+import { ControlVisuals } from "./controlVisuals";
 import { useHudStore } from "../store";
 import { CameraController } from "./CameraController";
 import { WorldOverlay, type StatusIndicator, type TargetMark } from "./WorldOverlay";
@@ -191,6 +192,8 @@ export class Game {
   private mapStage: MapStage | null = null;
   // Repères des zones de départ (anneau, bannières) jusqu'au début du combat.
   private startMarkers: StartMarkers | null = null;
+  // Contrôle de zones : stèles, drapeaux, cercles de prise, soleils et lunes au sol.
+  private controlVisuals: ControlVisuals | null = null;
   private mapAudioStarted = false;
   private shadows: Shadows | null = null;
   private fog: FogOfWar;
@@ -298,6 +301,7 @@ export class Game {
           () => audio.preloadGame(new Set([...soundRecipes(TUNING), ...Object.values(COMMON_SOUND_CHOICES).flatMap(choiceRecipes)]), [], track),
           // La carte : sol peint, décors (même géométrie que celle du serveur), rivière, couronne.
           () => void track(this.loadMap(), 30),
+          () => void track(this.controlVisuals?.load() ?? Promise.resolve(), 3),
         ];
         for (const launch of launches) {
           try {
@@ -353,7 +357,7 @@ export class Game {
 
     // En développement : scène et joueurs accessibles depuis la console du navigateur.
     if (import.meta.env.DEV) {
-      Object.assign(window, { scene: this.scene, players: this.players, characterAssets: this.characterAssets, mapStage: () => this.mapStage, audio, spellEffects: this.spellEffects });
+      Object.assign(window, { scene: this.scene, players: this.players, characterAssets: this.characterAssets, mapStage: () => this.mapStage, controlVisuals: () => this.controlVisuals, audio, spellEffects: this.spellEffects });
     }
 
     this.measurePing();
@@ -385,6 +389,7 @@ export class Game {
     this.fog.dispose();
     this.mapStage?.dispose();
     this.startMarkers?.dispose();
+    this.controlVisuals?.dispose();
     this.shadows?.dispose();
     this.gameAudio.dispose();
     this.sendPerf();
@@ -559,6 +564,7 @@ export class Game {
     const skyLight = this.scene.lights.find((light) => light.getClassName() === "HemisphericLight") as HemisphericLight;
     this.mapStage = new MapStage({ scene: this.scene, sun, skyLight, shadows: this.shadows });
     this.startMarkers = new StartMarkers(this.scene);
+    this.controlVisuals = new ControlVisuals(this.scene, normalizeControl(ARENA_MAP.control), (x, z) => terrainHeight(x, z), (meshes) => this.shadows?.cast(meshes));
   }
 
   // Décor de la carte : chargé avec le reste ; le voile du brouillard passe ensuite au-dessus de l'eau.
@@ -676,6 +682,13 @@ export class Game {
         abilityId: event.abilityId,
         ...(event.lastStanding && { lastStanding: { name: event.lastStanding, ally: event.victimTeam === myTeam } }),
       });
+    });
+    // Zone prise ou ramenée à neutre : annonce sous le bandeau des zones.
+    this.room.onMessage("zone", (event: { zone: number; owner: number; by: number }) => {
+      const self = this.self;
+      if (!self) return;
+      const myCamp = campOfTeam(self.state.team, this.matchState.campSwap);
+      hud.setZoneNotice({ zone: event.zone, taken: event.owner !== -1, ally: event.by === myCamp });
     });
     this.room.onMessage("summary", (summary: MatchSummary) => hud.setSummary({ ...summary, selfId: this.room.sessionId }));
     this.room.onMessage("interrupt", (event: InterruptEvent) => {
@@ -1179,6 +1192,8 @@ export class Game {
       this.mapAudioStarted = this.mapStage.startAudio();
     }
     this.mapStage?.setMusicCombat(phase === "fighting");
+    const myCamp = this.self ? campOfTeam(this.self.state.team, this.matchState.campSwap) : -1;
+    this.controlVisuals?.update(dt, this.matchState.zones, this.matchState.pickups, myCamp);
     this.startMarkers?.update(this.self ? campOfTeam(this.self.state.team, this.matchState.campSwap) : -1, phase !== "fighting" && phase !== "ended");
     const match = this.matchState;
     // Arrivée après le choix de classe (pas d'écran de choix) : le préchargement n'a rien à attendre.

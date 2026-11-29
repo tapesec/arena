@@ -3,6 +3,7 @@ import { audio } from "./audio/AudioManager";
 import { EndScreen } from "./EndScreen";
 import { GameCanvas } from "./GameCanvas";
 import { KillBoard, KillFeed } from "./KillBoard";
+import { ControlBar } from "./ControlBar";
 import { MUSIC } from "./game/commonSounds";
 import { t } from "./i18n";
 import { useHudStore } from "./store";
@@ -93,6 +94,7 @@ function Hud() {
       </div>
       <PhaseBanner />
       <KillBoard />
+      <ControlBar />
       <SpectatorBanner />
       <FlashMessage />
       <HintMessage />

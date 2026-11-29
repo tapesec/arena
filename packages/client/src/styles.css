@@ -4391,3 +4391,68 @@ body,
 .game-mode-was {
   color: #e3c27f;
 }
+
+/* Bandeau du contrôle de zones, sous le décompte (voir ControlBar.tsx). */
+.control-bar {
+  --control-ally: #6fa3ff;
+  --control-enemy: #ff6f6f;
+  position: absolute;
+  top: 86px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  column-gap: 14px;
+  padding: 5px 14px;
+  border-radius: 10px;
+  background: rgba(10, 9, 8, 0.55);
+  pointer-events: none;
+}
+.control-res {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 150px;
+  font: 700 15px/1 "Cinzel", Georgia, serif;
+}
+.control-res.control-enemy { flex-direction: row-reverse; }
+.control-ally { color: var(--control-ally); }
+.control-enemy { color: var(--control-enemy); }
+.control-res-icon { font-size: 18px; }
+.control-res-value { min-width: 38px; text-align: center; text-shadow: 0 2px 4px rgba(0, 0, 0, 0.8); }
+.control-res-bar {
+  flex: 1;
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+  display: flex;
+}
+.control-res.control-enemy .control-res-bar { justify-content: flex-end; }
+.control-res-bar i { display: block; height: 100%; background: currentColor; transition: width 0.4s; }
+.control-zones { display: flex; gap: 8px; }
+.control-zone {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font: 900 14px/1 "Cinzel", Georgia, serif;
+  color: #f2ede4;
+  border: 3px solid rgba(220, 220, 220, 0.75);
+  background-color: rgba(255, 255, 255, 0.08);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
+}
+.control-zone.control-owner-ally { border-color: var(--control-ally); background-color: rgba(111, 163, 255, 0.35); }
+.control-zone.control-owner-enemy { border-color: var(--control-enemy); background-color: rgba(255, 111, 111, 0.35); }
+.control-zone.control-contested { animation: control-contested 0.5s steps(2) infinite; }
+@keyframes control-contested { 50% { border-color: #ffffff; } }
+.control-notice {
+  grid-column: 1 / -1;
+  justify-self: center;
+  margin-top: 4px;
+  font: 700 14px/1.2 "Cinzel", Georgia, serif;
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.9);
+  animation: kill-stand-in 0.25s ease-out;
+}

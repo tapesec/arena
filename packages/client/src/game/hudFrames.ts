@@ -10,7 +10,8 @@ import {
   type EffectKind,
 } from "@arena/shared";
 import { abilityName, className } from "../i18n";
-import type { CastFrame, EffectFrame, GroupMemberFrame, LoadingFrame, MatchFrame, SelfFrame, TargetFrame, TeammateFrame } from "../store";
+import type { CastFrame, ControlFrame, EffectFrame, GroupMemberFrame, LoadingFrame, MatchFrame, SelfFrame, TargetFrame, TeammateFrame } from "../store";
+import { CONTROL_RULES } from "@arena/shared";
 import { campOf } from "./gameAppearances";
 import type { MatchStateView } from "./matchState";
 import type { PlayerView, PlayerVisual } from "./PlayerVisual";
@@ -89,7 +90,22 @@ export function buildMatchFrame(state: MatchStateView, myTeam: number): MatchFra
     teamSize: state.teamSize,
     camp: campOf(myTeam, state.campSwap),
     winner: state.winner,
+    ...(state.zones && { control: buildControlFrame(state, campOf(myTeam, state.campSwap)) }),
   };
+}
+
+// Zones et ressources vues par son camp. La progression est arrondie au vingtième : le HUD ne se redessine pas à chaque
+// mise à jour du serveur.
+export function buildControlFrame(state: MatchStateView, myCamp: number): ControlFrame {
+  const side = (camp: number) => (camp === -1 ? null : camp === myCamp ? ("ally" as const) : ("enemy" as const));
+  const zones = Array.from(state.zones ?? [], (zone) => ({
+    owner: side(zone.owner),
+    capturer: side(zone.capturer),
+    progress: Math.round(zone.progress * 20) / 20,
+    contested: zone.contested,
+  }));
+  const resources = [state.resources0 ?? 0, state.resources1 ?? 0];
+  return { zones, mine: resources[myCamp] ?? 0, theirs: resources[1 - myCamp] ?? 0, threshold: CONTROL_RULES.victoryThreshold, myCamp };
 }
 
 // Le serveur ne nous envoie que nos coéquipiers pendant le choix des classes.
