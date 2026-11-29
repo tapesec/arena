@@ -29,6 +29,33 @@ export const LoadingState = schema(
 );
 export type LoadingState = SchemaType<typeof LoadingState>;
 
+// Zone de contrôle (mode « contrôle de zones », voir control/ControlSystem.ts) : camps 0 (l'Aube) et 1 (le
+// Crépuscule), -1 : personne. Connue de tous, malgré le brouillard de guerre.
+export const ControlZoneState = schema(
+  {
+    owner: t.int8().default(-1),
+    // Camp qui la prend (ou la ramène à neutre si elle est à l'autre camp), -1 si aucune prise n'est entamée.
+    capturer: t.int8().default(-1),
+    // Avancement de cette prise, de 0 à 1 (arrondi au demi-centième : moins de mises à jour).
+    progress: t.float32().default(0),
+    // Les deux camps sont dans le cercle : prise figée.
+    contested: t.boolean().default(false),
+  },
+  "ControlZoneState",
+);
+export type ControlZoneState = SchemaType<typeof ControlZoneState>;
+
+// Soleil ou lune posé au sol, à ramasser (zone : celle où il est posé).
+export const PickupState = schema(
+  {
+    x: t.float32().default(0),
+    z: t.float32().default(0),
+    zone: t.uint8().default(0),
+  },
+  "PickupState",
+);
+export type PickupState = SchemaType<typeof PickupState>;
+
 // L'état synchronisé automatiquement vers tous les clients.
 // Colyseus n'envoie que les champs modifiés à chaque patch.
 export const PlayerState = schema(
@@ -107,6 +134,12 @@ export const ArenaState = schema(
     matchSize: t.uint8().default(0),
     // Filtrée par client (StateView) : chacun ne reçoit que les joueurs que son équipe voit.
     players: t.map(PlayerState).view(),
+    // Contrôle de zones : les trois zones (A, B, C), les ressources de chaque camp (0 : soleils de l'Aube, 1 : lunes du
+    // Crépuscule) et les soleils et lunes posés au sol.
+    zones: t.array(ControlZoneState),
+    resources0: t.uint16().default(0),
+    resources1: t.uint16().default(0),
+    pickups: t.map(PickupState),
     // Écran de chargement : tous les joueurs de la partie, sans filtre (rempli au lancement du chargement).
     loading: t.map(LoadingState),
   },

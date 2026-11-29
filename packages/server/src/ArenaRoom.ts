@@ -20,6 +20,18 @@ import {
   type MoveInput,
   NO_INPUT,
   isOrderId,
+  ARENA_MAP,
+  ARENA_SIZE,
+  CONTROL_RULES,
+  CONTROL_ZONE_COUNT,
+  PLAYER_RADIUS,
+  START_ZONES,
+  campOfTeam,
+  controlFrame,
+  isInsideObstacle,
+  normalizeControl,
+  type KillEvent,
+  type Position,
 } from "@arena/shared";
 import { BotBrain } from "./bots/BotBrain";
 import { createBotBrain } from "./bots/classBots";
@@ -28,13 +40,18 @@ import { botToReplace, initialBotClasses, pickBotClass } from "./bots/compositio
 import { Pathfinder } from "./bots/Pathfinder";
 import { CombatSystem } from "./CombatSystem";
 import { PlayerRuntime, initVitals } from "./PlayerRuntime";
-import { ArenaState, LoadingState, PlayerState } from "./state";
+import { ArenaState, ControlZoneState, LoadingState, PickupState, PlayerState } from "./state";
+import { ControlSystem } from "./control/ControlSystem";
 import { claimName, nameKey, randomName } from "./names";
 import { computeTeamVisibility } from "./visibility";
 import { envNumber } from "./settings";
 import { ACTIVE_PLAYER_ACTIONS, ActionCounter, type RenderPerf, browserFamily, sanitizePerf, telemetry, trackRoom, untrackRoom } from "./telemetry";
 
 const IS_DEV = process.env.NODE_ENV !== "production";
+
+// Contrôle de zones : marge (m) des soleils et lunes posés au bord de la carte, et autour des zones de départ.
+const CONTROL_EDGE_MARGIN = 4;
+const PICKUP_START_MARGIN = 6;
 
 // Nombre de joueurs d'une partie (humains et bots), réductible pour tester (MATCH_SIZE=4).
 const MATCH_PLAYERS = envNumber("MATCH_SIZE", MATCH_SIZE);
@@ -61,8 +78,14 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
   private combat = new CombatSystem({
     broadcast: (type, message, involved) => this.broadcastToWitnesses(type, message, involved),
     sendTo: (playerId, type, message) => this.clients.getById(playerId)?.send(type, message),
-    announce: (type, message) => this.broadcast(type, message),
+    announce: (type, message) => {
+      if (type === "kill") this.rewardKill(message as KillEvent);
+      this.broadcast(type, message);
+    },
   });
+
+  // Contrôle de zones : créé au début du combat.
+  private control: ControlSystem | null = null;
 
   // Joueurs visibles par chaque équipe, recalculés à chaque tick.
   private teamVisibility = new Map<number, Set<string>>();
@@ -283,6 +306,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     this.state.matchSize = MATCH_PLAYERS;
     this.state.phaseTimeLeft = LOBBY_SECONDS;
     this.state.campSwap = Math.random() < 0.5;
+    for (let i = 0; i < CONTROL_ZONE_COUNT; i++) this.state.zones.push(new ControlZoneState());
     for (const team of [0, 1]) for (const classId of initialBotClasses(TEAM_SIZE)) this.addBot(team, classId);
     this.setSimulationInterval((deltaMs) => this.update(deltaMs / 1000), 1000 / TICK_RATE);
     this.setPatchRate(1000 / TICK_RATE);
@@ -390,6 +414,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       case "fighting":
         this.updateBots(dt);
         this.combat.tick(dt);
+        this.updateControl(dt);
         this.checkForWinner();
         break;
     }
@@ -484,6 +509,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     this.combat.confine = null;
     this.replaceUnloadedPlayers();
     followHumansAtStart(this.bots, this.combat.players);
+    this.startControl();
     // L'écran de chargement ne sert plus : sans filtre, il montrerait encore les pseudos adverses.
     this.state.loading.clear();
   }
@@ -512,6 +538,67 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     }
     this.state.playerCount = this.humans();
     this.updateLeaders();
+  }
+
+  // --- Contrôle de zones ---
+
+  private startControl() {
+    const control = normalizeControl(ARENA_MAP.control);
+    const range = ARENA_SIZE / 2 - CONTROL_EDGE_MARGIN;
+    this.control = new ControlSystem({
+      rules: CONTROL_RULES,
+      control,
+      frame: controlFrame(ARENA_MAP.starts, control),
+      // Ni dans un décor, ni dans l'eau ou sur un îlot, ni dans une zone de départ (on n'y ramasse jamais rien).
+      validSpot: (pos: Position) =>
+        !isInsideObstacle(pos, PLAYER_RADIUS + 0.5) &&
+        this.pathfinder.reachable(pos) &&
+        START_ZONES.every((zone) => Math.hypot(pos.x - zone.x, pos.z - zone.z) > zone.radius + PICKUP_START_MARGIN),
+      randomPoint: () => ({ x: (Math.random() * 2 - 1) * range, z: (Math.random() * 2 - 1) * range }),
+      events: {
+        zoneChanged: (zone, owner, by) => {
+          this.broadcast("zone", { zone, owner, by });
+          console.log(`[arena ${this.roomId}] zone ${"ABC"[zone]} : ${owner === -1 ? "neutre" : `camp ${owner}`} (par le camp ${by})`);
+        },
+        pickupAdded: (pickup) => {
+          const state = new PickupState();
+          state.x = pickup.x;
+          state.z = pickup.z;
+          state.zone = pickup.zone;
+          this.state.pickups.set(String(pickup.id), state);
+        },
+        pickupRemoved: (pickup) => this.state.pickups.delete(String(pickup.id)),
+      },
+    });
+  }
+
+  private updateControl(dt: number) {
+    const control = this.control;
+    if (!control) return;
+    const campSwap = this.state.campSwap;
+    const players = [...this.combat.players.values()].map((runtime) => ({
+      x: runtime.state.x,
+      z: runtime.state.z,
+      camp: campOfTeam(runtime.state.team, campSwap) as 0 | 1,
+      alive: runtime.alive,
+    }));
+    control.tick(dt, players);
+    control.zones.forEach((zone, index) => {
+      const state = this.state.zones[index];
+      if (!state) return;
+      state.owner = zone.owner;
+      state.capturer = zone.capturer;
+      state.progress = Math.round(zone.progress * 200) / 200;
+      state.contested = zone.contested;
+    });
+    this.state.resources0 = Math.min(0xffff, Math.floor(control.resources[0]));
+    this.state.resources1 = Math.min(0xffff, Math.floor(control.resources[1]));
+  }
+
+  // Élimination d'un ennemi : le camp du tueur gagne des ressources.
+  private rewardKill(kill: KillEvent) {
+    if (!this.control || kill.killerTeam === kill.victimTeam) return;
+    this.control.rewardKill(campOfTeam(kill.killerTeam, this.state.campSwap) as 0 | 1);
   }
 
   // La partie se termine quand une équipe n'a plus aucun joueur vivant (ou plus aucun joueur).
