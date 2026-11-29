@@ -237,6 +237,36 @@ export const BRUSH_MAX = 20;
 // Écart entre deux touches du pinceau le long d'un trait (part du rayon).
 const BRUSH_SPACING = 0.25;
 
+// Essai des zones de contrôle : limites (part de l'axe entre les départs), teinte du sol et des herbes selon le camp qui
+// tient la zone (l'Aube, le Crépuscule, neutre), plantes de chaque camp.
+const ZONE_CUTS = [0.323, 0.61];
+const ZONE_TINTS: [number, number, number][] = [
+  [1.1, 1.03, 0.82],
+  [0.68, 0.66, 0.86],
+  [1, 1, 1],
+];
+const LIVE_TREE = /\/(Tree_(Birch|Poplar|Oak|Maple|Pine|Spruce)|Palm_Tree)/;
+const LIVE_LOW = /\/(Bush_(Round|Berry|Flowering)|Flower_(Daisy|Poppy|Tulip|Bluebell|Lavender)|Fern_|Grass_Tall)/;
+const DEAD_TREE = /\/(Tree_Dead|Tree_Gnarled)/;
+const DEAD_LOW = /\/(Bush_Thorn_Dead|Mushroom_Glow|Mushroom_Cluster)/;
+const LIVE_TREES = ["hf-nature/Tree_Birch_01", "hf-nature/Tree_Poplar_01", "hf-nature/Tree_Oak_01", "hf-nature/Tree_Maple_01"];
+const LIVE_LOWS = ["hf-nature/Bush_Flowering_01", "hf-nature/Flower_Daisy_01", "hf-nature/Flower_Poppy_01", "hf-nature/Bush_Round_01"];
+const DEAD_TREES = ["hf-nature/Tree_Dead_01", "hf-nature/Tree_Dead_02", "hf-temple/Tree_Gnarled_Crooked_01", "hf-temple/Tree_Gnarled_Weeping_01"];
+const DEAD_LOWS = ["hf-temple/Bush_Thorn_Dead_01", "hf-dungeon/Mushroom_Glow_01", "hf-nature/Mushroom_Cluster_01"];
+
+// Plante de l'autre camp à mettre à la place de « asset » dans une zone tenue par « owner » (null : on garde la sienne).
+// Le choix dans la liste dépend de l'objet (toujours le même pour un objet donné).
+function zoneCounterpart(asset: string, owner: 0 | 1, id: string): string | null {
+  let hash = 0;
+  for (let i = 0; i < id.length; i++) hash = (Math.imul(hash, 31) + id.charCodeAt(i)) | 0;
+  const pick = (list: string[]) => list[Math.abs(hash) % list.length];
+  if (owner === 1 && LIVE_TREE.test(asset)) return pick(DEAD_TREES);
+  if (owner === 1 && LIVE_LOW.test(asset)) return pick(DEAD_LOWS);
+  if (owner === 0 && DEAD_TREE.test(asset)) return pick(LIVE_TREES);
+  if (owner === 0 && DEAD_LOW.test(asset)) return pick(LIVE_LOWS);
+  return null;
+}
+
 // Scène hôte (le jeu) : la carte s'y affiche en lecture seule (voir MapStage, mode « viewer »), avec ses lumières et
 // ses ombres.
 export interface MapStageHost {
@@ -607,6 +637,79 @@ export class MapStage {
   // Combat en cours : la musique des rives monte (les coups et les sorts la couvriraient).
   setMusicCombat(combat: boolean) {
     this.bankMusic?.setCombat(combat);
+  }
+
+  // --- Essai : zones de contrôle (2026-11-29) ---
+
+  // Camp qui tient chaque zone (0 : l'Aube, 1 : le Crépuscule, null : neutre). Trois zones séparées par deux droites
+  // perpendiculaires à l'axe qui relie les deux départs, à 32 % et 61 % de sa longueur (croquis du 2026-11-29).
+  private zoneOwners: (0 | 1 | null)[] = [null, null, null];
+  private scatterSpots = new Map<Mesh, Float32Array>();
+  private zoneSwaps = new Map<string, { asset: string; node: TransformNode }>();
+
+  private zoneFrame(): { ax: number; az: number; ux: number; uz: number; cuts: [number, number] } | null {
+    const [a, b] = this.starts;
+    if (!a || !b) return null;
+    const length = Math.hypot(b.x - a.x, b.z - a.z);
+    if (length < 1) return null;
+    return { ax: a.x, az: a.z, ux: (b.x - a.x) / length, uz: (b.z - a.z) / length, cuts: [length * ZONE_CUTS[0], length * ZONE_CUTS[1]] };
+  }
+
+  zoneAt(x: number, z: number): number {
+    const f = this.zoneFrame();
+    if (!f) return 1;
+    const s = (x - f.ax) * f.ux + (z - f.az) * f.uz;
+    return s < f.cuts[0] ? 0 : s < f.cuts[1] ? 1 : 2;
+  }
+
+  // Aperçu : la végétation de chaque zone suit le camp qui la tient (sol teinté, herbes et fleurs teintées, plantes
+  // posées remplacées par celles de l'autre camp).
+  previewZones(owners: (0 | 1 | null)[]) {
+    this.zoneOwners = [...owners];
+    const f = this.zoneFrame();
+    if (!f) return;
+    const tints = this.zoneOwners.map((owner) => ZONE_TINTS[owner === null ? 2 : owner]);
+    const zones = { axis: [f.ax, f.az, f.ux, f.uz] as [number, number, number, number], cuts: f.cuts, blend: 4, tints };
+    this.groundMaterial?.setZones(zones);
+    this.rimGround?.setZones(zones);
+    // Herbes et fleurs dispersées : une couleur par touffe, celle de sa zone.
+    for (const [mesh, spots] of this.scatterSpots) {
+      if (mesh.isDisposed()) {
+        this.scatterSpots.delete(mesh);
+        continue;
+      }
+      const count = spots.length / 2;
+      const colors = new Float32Array(count * 4);
+      for (let i = 0; i < count; i++) {
+        const t = tints[this.zoneAt(spots[i * 2], spots[i * 2 + 1])];
+        colors.set([t[0], t[1], t[2], 1], i * 4);
+      }
+      mesh.thinInstanceSetBuffer("color", colors, 4);
+    }
+    // Plantes posées : leur équivalent dans le camp qui tient la zone.
+    for (const object of this.doc?.list() ?? []) {
+      const owner = this.zoneOwners[this.zoneAt(object.x, object.z)];
+      const target = owner === null ? null : zoneCounterpart(object.asset, owner, object.id);
+      const anchor = this.anchors.get(object.id);
+      const swap = this.zoneSwaps.get(object.id);
+      if (!target) {
+        anchor?.setEnabled(true);
+        swap?.node.setEnabled(false);
+        continue;
+      }
+      if (!swap || swap.asset !== target) {
+        swap?.node.dispose();
+        const node = this.createVisual(target, `${object.id}-zone`, object.shade ?? 1);
+        if (!node) continue;
+        node.parent = this.holder;
+        placeAnchor(node, object);
+        for (const mesh of node.getChildMeshes(false)) mesh.isPickable = false;
+        freeze(node, true);
+        this.zoneSwaps.set(object.id, { asset: target, node });
+      }
+      anchor?.setEnabled(false);
+      this.zoneSwaps.get(object.id)!.node.setEnabled(true);
+    }
   }
 
   // --- Bâtiments qui cachent le personnage (en jeu) ---
@@ -2017,6 +2120,13 @@ export class MapStage {
           combined.copyToArray(buffer, i * 16);
         }
         mesh.thinInstanceSetBuffer("matrix", buffer, 16, true);
+        // Position de chaque touffe (teinte de la zone où elle pousse, voir previewZones).
+        const spots = new Float32Array(count * 2);
+        for (let i = 0; i < count; i++) {
+          spots[i * 2] = placements[i * 16 + 12];
+          spots[i * 2 + 1] = placements[i * 16 + 14];
+        }
+        this.scatterSpots.set(mesh, spots);
         // Les touffes couvrent la carte : le maillage n'est jamais écarté d'après sa boîte (celle d'une seule touffe).
         mesh.alwaysSelectAsActiveMesh = true;
         out.push(mesh);

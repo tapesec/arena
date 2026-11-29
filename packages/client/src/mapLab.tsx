@@ -374,6 +374,7 @@ export function MapEditor() {
           </button>
         </div>
         {stage && <SoundMixPanel stage={stage} mix={edit.soundMix} playing={playing} />}
+        {stage && <ZoneTrialPanel stage={stage} />}
         {playing && (
           <p className="lab-note">
             {playLoading ? "Chargement du personnage… " : ""}
@@ -1088,6 +1089,34 @@ const SOUND_MIX_LABELS: Record<keyof MapSoundMix, string> = {
   calls: "Cris (chouette, corbeau, cloche)",
   wade: "Pas dans l'eau",
 };
+// Essai des zones de contrôle : qui tient chaque zone (aperçu de la végétation, rien n'est enregistré).
+const ZONE_NAMES = ["Zone A (côté Aube)", "Zone B (centre)", "Zone C (côté Crépuscule)"];
+function ZoneTrialPanel({ stage }: { stage: MapStage }) {
+  const [owners, setOwners] = useState<(0 | 1 | null)[]>([null, null, null]);
+  const change = (index: number, value: string) => {
+    const next = [...owners];
+    next[index] = value === "" ? null : (Number(value) as 0 | 1);
+    setOwners(next);
+    stage.previewZones(next);
+  };
+  return (
+    <>
+      <h4>Essai : zones prises</h4>
+      <p className="lab-note">Aperçu de la végétation selon le camp qui tient chaque zone (rien n'est enregistré).</p>
+      {ZONE_NAMES.map((name, index) => (
+        <label key={name} className="appearance-row">
+          {name}
+          <select id={`zone-owner-${index}`} value={owners[index] === null ? "" : String(owners[index])} onChange={(e) => change(index, e.target.value)}>
+            <option value="">Neutre</option>
+            <option value="0">Aube</option>
+            <option value="1">Crépuscule</option>
+          </select>
+        </label>
+      ))}
+    </>
+  );
+}
+
 function SoundMixPanel({ stage, mix, playing }: { stage: MapStage; mix: MapSoundMix; playing: boolean }) {
   const set = (key: keyof MapSoundMix, percent: number) => {
     const next = { ...mix };
