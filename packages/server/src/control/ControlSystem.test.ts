@@ -23,7 +23,9 @@ test("seul, on prend une zone neutre en captureSeconds", () => {
 
 test("à trois, la prise va deux fois plus vite", () => {
   const zone = newZone();
-  run(zone, [3, 0], 15.1);
+  run(zone, [3, 0], 14.9);
+  assert.equal(zone.owner, -1);
+  run(zone, [3, 0], 0.2);
   assert.equal(zone.owner, 0);
 });
 
@@ -140,4 +142,24 @@ test("une élimination rapporte au camp du tueur", () => {
   const { control } = system();
   control.rewardKill(1);
   assert.equal(control.resources[1], RULES.killReward);
+});
+
+test("la contestation se joue dans le rayon de prise", () => {
+  const { control } = system({ ...RULES, pickupMaxPerZone: 0, captureRadius: 8 });
+  // Un ennemi à 9 m de la stèle A ne conteste pas ; à 7 m, si.
+  tickFor(control, [{ x: 15, z: 0, camp: 0, alive: true }, { x: 15, z: 9, camp: 1, alive: true }], 1);
+  assert.equal(control.zones[0].contested, false);
+  tickFor(control, [{ x: 15, z: 0, camp: 0, alive: true }, { x: 15, z: 7, camp: 1, alive: true }], 1);
+  assert.equal(control.zones[0].contested, true);
+});
+
+test("dans une zone neutre, les deux camps ramassent", () => {
+  const rules = { ...RULES, pickupInterval: 1, pickupMaxPerZone: 1, pickupValue: 10 };
+  const { control } = system(rules, [{ x: 50, z: 5 }]);
+  tickFor(control, [], 1.05);
+  tickFor(control, [{ x: 50, z: 5, camp: 0, alive: true }], 0.05);
+  assert.equal(control.resources[0], 10);
+  tickFor(control, [], 1);
+  tickFor(control, [{ x: 50, z: 5, camp: 1, alive: true }], 0.05);
+  assert.equal(control.resources[1], 10);
 });

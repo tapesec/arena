@@ -549,11 +549,13 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       rules: CONTROL_RULES,
       control,
       frame: controlFrame(ARENA_MAP.starts, control),
-      // Ni dans un décor, ni dans l'eau ou sur un îlot, ni dans une zone de départ (on n'y ramasse jamais rien).
+      // Ni dans un décor, ni dans l'eau, ni dans une zone de départ (on n'y ramasse jamais rien), et relié au reste de
+      // la carte (pas dans une cour murée) : un chemin doit mener de la stèle du centre jusqu'à lui.
       validSpot: (pos: Position) =>
         !isInsideObstacle(pos, PLAYER_RADIUS + 0.5) &&
         this.pathfinder.reachable(pos) &&
-        START_ZONES.every((zone) => Math.hypot(pos.x - zone.x, pos.z - zone.z) > zone.radius + PICKUP_START_MARGIN),
+        START_ZONES.every((zone) => Math.hypot(pos.x - zone.x, pos.z - zone.z) > zone.radius + PICKUP_START_MARGIN) &&
+        this.pathfinder.findPath(control.steles[1], pos) !== null,
       randomPoint: () => ({ x: (Math.random() * 2 - 1) * range, z: (Math.random() * 2 - 1) * range }),
       events: {
         zoneChanged: (zone, owner, by) => {
