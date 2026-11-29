@@ -4477,9 +4477,12 @@ body,
   box-shadow: 0 3px 10px rgba(0, 0, 0, 0.6);
   background: #1b1a18;
   touch-action: none;
+  box-sizing: border-box;
+  /* Verrouillée, elle laisse passer les clics au jeu (sauf sur le cadenas). */
+  pointer-events: none;
 }
-.minimap canvas { display: block; }
-.minimap.minimap-unlocked { border-style: dashed; border-color: #ffd36a; cursor: move; }
+.minimap canvas { display: block; width: 100%; height: 100%; }
+.minimap.minimap-unlocked { border-style: dashed; border-color: #ffd36a; cursor: move; pointer-events: auto; }
 .minimap-lock {
   position: absolute;
   top: 3px;

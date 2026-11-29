@@ -30,6 +30,11 @@ interface Position {
   bottom: number;
 }
 
+// Place gardée dans la fenêtre (une place retenue sur un grand écran peut dépasser d'un plus petit).
+function clampPosition(p: Position): Position {
+  return { left: Math.max(0, Math.min(window.innerWidth - SIZE, p.left)), bottom: Math.max(0, Math.min(window.innerHeight - SIZE, p.bottom)) };
+}
+
 function savedPosition(): Position | null {
   try {
     const value = JSON.parse(readItem(POSITION_KEY) ?? "null") as Position | null;
@@ -46,8 +51,15 @@ export function Minimap() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [background, setBackground] = useState<HTMLCanvasElement | null>(null);
   const [locked, setLocked] = useState(true);
-  const [position, setPosition] = useState<Position>(() => savedPosition() ?? { left: 12, bottom: 12 });
+  const [position, setPosition] = useState<Position>(() => clampPosition(savedPosition() ?? { left: 12, bottom: 12 }));
+  const positionRef = useRef(position);
+  positionRef.current = position;
   const drag = useRef<{ x: number; y: number; start: Position } | null>(null);
+  useEffect(() => {
+    const onResize = () => setPosition((p) => clampPosition(p));
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
   const [blink, setBlink] = useState(false);
 
   useEffect(() => {
@@ -75,14 +87,12 @@ export function Minimap() {
   const onPointerMove = (event: React.PointerEvent) => {
     const d = drag.current;
     if (!d) return;
-    const left = Math.max(0, Math.min(window.innerWidth - SIZE, d.start.left + event.clientX - d.x));
-    const bottom = Math.max(0, Math.min(window.innerHeight - SIZE, d.start.bottom - (event.clientY - d.y)));
-    setPosition({ left, bottom });
+    setPosition(clampPosition({ left: d.start.left + event.clientX - d.x, bottom: d.start.bottom - (event.clientY - d.y) }));
   };
   const onPointerUp = () => {
     if (!drag.current) return;
     drag.current = null;
-    writeItem(POSITION_KEY, JSON.stringify(position));
+    writeItem(POSITION_KEY, JSON.stringify(positionRef.current));
   };
 
   return (

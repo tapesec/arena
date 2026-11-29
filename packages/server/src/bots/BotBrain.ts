@@ -106,6 +106,11 @@ export interface BotPlan {
 // Un ennemi qui vise ce bot d'aussi loin que ceci (m, un peu plus que la portée des sorts) est combattu, même loin du
 // point à tenir : un bot riposte à qui le bombarde.
 const RETALIATE_RANGE = 34;
+// Cercle de prise : en deçà (m), le rappel au cercle ne laisse aucun déplacement ; portée (m) au-delà du cercle d'un
+// bot de mêlée qui y est retenu ; portée (m) de ses soins au-delà du cercle.
+const ANCHOR_STUCK = 1.5;
+const MELEE_ANCHOR_REACH = 3;
+const ANCHOR_SUPPORT_RANGE = 24;
 // Marge (m) pour sortir d'une zone dangereuse (zone protégée adverse, extérieur de la zone de jeu).
 const ESCAPE_MARGIN = 3;
 // Un bot ne part pas ramasser avec un ennemi à moins de ceci (m).
@@ -350,11 +355,18 @@ export class BotBrain {
         // Plan d'équipe : on ne poursuit pas un ennemi loin du point à tenir, sauf s'il vient à soi ou s'il nous vise.
         // Pas de laisse en suivant un chef humain ou en obéissant à un autre ordre que de zone : on se bat là où il est.
         (!this.leashed ||
-          Math.hypot(p.state.x - this.plan!.goal.x, p.state.z - this.plan!.goal.z) <= this.plan!.leash ||
+          Math.hypot(p.state.x - this.plan!.goal.x, p.state.z - this.plan!.goal.z) <= this.reach ||
           this.distanceTo(p) <= SELF_DEFENSE_RANGE ||
-          (p.targetId === this.player.id && this.distanceTo(p) <= RETALIATE_RANGE)) &&
+          (p.targetId === this.player.id && this.distanceTo(p) <= RETALIATE_RANGE && !(this.plan!.anchor && isMelee(this.player)))) &&
         (this.noticedAt.get(p.id) ?? Infinity) <= this.combat.now,
     );
+  }
+
+  // Portée d'action autour du point à tenir : la laisse ; retenu dans un cercle de prise, un bot de mêlée ne vise que ce
+  // qu'il peut atteindre sans en sortir.
+  private get reach(): number {
+    const plan = this.plan!;
+    return plan.anchor && isMelee(this.player) ? plan.anchor.radius + MELEE_ANCHOR_REACH : plan.leash;
   }
 
   // La laisse du plan s'applique : un plan, et aucun ordre autre que de zone (un suivi, une assistance… mènent ailleurs).
@@ -365,7 +377,11 @@ export class BotBrain {
   // Alliés que ce bot soutient (soins) : avec un plan d'équipe, ceux qui ne sont pas à l'autre bout de la carte.
   protected supportedAllies(): PlayerRuntime[] {
     const allies = this.allies();
-    return this.leashed ? allies.filter((a) => a === this.player || this.distanceTo(a) <= PLAN_SUPPORT_RANGE) : allies;
+    if (!this.leashed) return allies;
+    // Retenu dans un cercle de prise : les alliés qu'un sort atteint depuis le cercle.
+    const anchor = this.plan!.anchor;
+    if (anchor) return allies.filter((a) => a === this.player || Math.hypot(a.state.x - anchor.x, a.state.z - anchor.z) <= anchor.radius + ANCHOR_SUPPORT_RANGE);
+    return allies.filter((a) => a === this.player || this.distanceTo(a) <= PLAN_SUPPORT_RANGE);
   }
 
   // Alliés de son groupe (même point à tenir), et les joueurs humains ; sans plan, tous les autres alliés.
@@ -520,6 +536,8 @@ export class BotBrain {
       let best = plan.pickupRange;
       for (const p of plan.pickups) {
         // Balade : la distance se compte depuis le point à tenir (le bot ne s'en éloigne pas de proche en proche).
+        // Pendant une prise ou une défense : seulement ce qui est dans le cercle (on ne le quitte pas).
+        if (plan.anchor && Math.hypot(p.x - plan.anchor.x, p.z - plan.anchor.z) > plan.anchor.radius) continue;
         const d = plan.roam ? Math.hypot(p.x - plan.goal.x, p.z - plan.goal.z) : this.distanceTo(p);
         if (d < best) {
           best = d;
@@ -637,7 +655,8 @@ export class BotBrain {
         const point = { x: pos.x + rx * FLEE_DISTANCE, z: pos.z + rz * FLEE_DISTANCE };
         if (Math.abs(point.x) > limit || Math.abs(point.z) > limit) continue;
         if (isInsideObstacle(point, PLAYER_RADIUS + 0.3)) continue;
-        this.moveTo(point, 0.5);
+        // Retenu au bord du cercle de prise dans cette direction : on en essaie une autre.
+        if (!this.moveTo(point, 0.5)) continue;
         return true;
       }
     }
@@ -664,8 +683,20 @@ export class BotBrain {
         const dz = d > 0.5 ? (z - avoid.z) / d : plan.goal.z - avoid.z;
         const n = Math.hypot(dx, dz) || 1;
         const out = avoid.radius + ESCAPE_MARGIN * 2;
+        const base = Math.atan2(dz / n, dx / n);
+        // Tout droit vers l'extérieur si possible, sinon le point de sortie atteignable le plus proche de cet axe (un
+        // décor ou le bord de la carte peuvent fermer la sortie directe).
+        let exit = { x: avoid.x + (dx / n) * out, z: avoid.z + (dz / n) * out };
+        for (const degrees of FLEE_ANGLES) {
+          const angle = base + (degrees * Math.PI) / 180;
+          const point = { x: avoid.x + Math.cos(angle) * out, z: avoid.z + Math.sin(angle) * out };
+          const limit = ARENA_SIZE / 2 - 2;
+          if (Math.abs(point.x) > limit || Math.abs(point.z) > limit || !this.pathfinder.reachable(point)) continue;
+          exit = point;
+          break;
+        }
         this.escaping = true;
-        this.goTo({ x: avoid.x + (dx / n) * out, z: avoid.z + (dz / n) * out }, 1);
+        this.goTo(exit, 1);
         return true;
       }
     }
@@ -680,16 +711,19 @@ export class BotBrain {
 
   // Destination ramenée dans le cercle de prise (plan.anchor) : on y combat et on y lance ses sorts ; un ramassage
   // (followPlan) ou une sortie de zone dangereuse passent par goTo, sans ce rappel.
-  protected moveTo(destination: Position, stopDistance: number) {
+  // Retourne faux si le rappel au cercle ne laisse aucun déplacement (déjà au bord) : le bot reste et agit d'ici.
+  protected moveTo(destination: Position, stopDistance: number): boolean {
     const anchor = this.plan?.anchor;
     if (anchor && this.leashed) {
       const d = Math.hypot(destination.x - anchor.x, destination.z - anchor.z);
       if (d > anchor.radius) {
         destination = { x: anchor.x + ((destination.x - anchor.x) / d) * anchor.radius, z: anchor.z + ((destination.z - anchor.z) / d) * anchor.radius };
         stopDistance = Math.min(stopDistance, 1);
+        if (this.distanceTo(destination) < ANCHOR_STUCK) return false;
       }
     }
     this.goTo(destination, stopDistance);
+    return true;
   }
 
   private goTo(destination: Position, stopDistance: number) {
