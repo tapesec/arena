@@ -92,6 +92,8 @@ export interface BotPlan {
   leash: number;
   // Bots qui tiennent le même point (son groupe) : un Gardien protège un lanceur de son groupe.
   group?: ReadonlySet<string>;
+  // Balade (zone tenue calme) : pickupRange se compte depuis le point à tenir, et non depuis le bot.
+  roam?: boolean;
 }
 
 // Un ennemi qui vise ce bot d'aussi loin que ceci (m, un peu plus que la portée des sorts) est combattu, même loin du
@@ -235,7 +237,9 @@ export class BotBrain {
     // vitesse…) met de même de côté un ordre de zone, repris ensuite.
     const current = this.order;
     const aside = current && (current.automatic || (isZoneOrder(current.kind) && !isZoneOrder(kind)));
-    this.resumeFollow = kind !== "follow" && aside ? current : null;
+    // Deux ordres ponctuels de suite : l'ordre mis de côté par le premier le reste.
+    const ponctual = kind !== "follow" && !isZoneOrder(kind);
+    this.resumeFollow = kind !== "follow" && aside ? current : ponctual ? this.resumeFollow : null;
     const duration = isZoneOrder(kind) ? ZONE_ORDER_DURATION : this.orderDuration(kind);
     this.order = { kind, issuer, target, until: this.combat.now + duration, automatic };
     if (automatic) this.guideMark = { x: issuer.state.x, z: issuer.state.z, at: this.combat.now };
@@ -269,7 +273,9 @@ export class BotBrain {
   // Suivez-moi : tant qu'aucun ennemi n'est en vue, le bot suit le joueur ; au premier ennemi aperçu, l'ordre cesse
   // et le bot engage le combat comme d'habitude.
   private follow() {
-    if (this.enemies().length > 0) this.resumeFollow = null;
+    // Le suivi d'office cesse au premier ennemi aperçu ; un ordre de zone mis de côté, lui, reprend après l'ordre
+    // ponctuel.
+    if (this.enemies().length > 0 && this.resumeFollow?.automatic) this.resumeFollow = null;
     // Ordre ponctuel terminé : le suivi d'office reprend, si le joueur suivi est toujours là.
     const resume = this.resumeFollow;
     if (!this.order && resume) {
@@ -342,7 +348,7 @@ export class BotBrain {
 
   // La laisse du plan s'applique : un plan, et aucun ordre autre que de zone (un suivi, une assistance… mènent ailleurs).
   private get leashed(): boolean {
-    return !!this.plan && (!this.order || isZoneOrder(this.order.kind));
+    return !!this.plan && (!!this.plan.urgent || !this.order || isZoneOrder(this.order.kind));
   }
 
   // Alliés que ce bot soutient (soins) : avec un plan d'équipe, ceux qui ne sont pas à l'autre bout de la carte.
@@ -494,11 +500,16 @@ export class BotBrain {
   // Contrôle de zones : sans ennemi tout proche, un soleil ou une lune à portée de détour, sinon sa place près du point
   // à tenir.
   private followPlan(plan: BotPlan) {
-    if (!this.enemies().some((e) => this.distanceTo(e) <= PICKUP_SAFE_RANGE)) {
+    // Tout ennemi visible compte ici, même loin du point à tenir (pas de ramassage sous son nez).
+    const threat = [...this.world.players.values()].some(
+      (p) => p.alive && p.state.team !== this.player.state.team && this.world.visible.has(p.id) && this.distanceTo(p) <= PICKUP_SAFE_RANGE,
+    );
+    if (!threat) {
       let pickup: Position | null = null;
       let best = plan.pickupRange;
       for (const p of plan.pickups) {
-        const d = this.distanceTo(p);
+        // Balade : la distance se compte depuis le point à tenir (le bot ne s'en éloigne pas de proche en proche).
+        const d = plan.roam ? Math.hypot(p.x - plan.goal.x, p.z - plan.goal.z) : this.distanceTo(p);
         if (d < best) {
           best = d;
           pickup = p;

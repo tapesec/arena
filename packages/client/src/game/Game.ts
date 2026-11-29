@@ -872,7 +872,7 @@ export class Game {
           song: p.state.song,
           incapacitated: isIncapacitated(p.state.effects),
         })),
-      zones: buildControlFrame(this.matchState, campOfTeam(state.team, this.matchState.campSwap)).zones.map((zone) => zone.owner),
+      zones: this.matchState.zones?.length ? buildControlFrame(this.matchState, campOfTeam(state.team, this.matchState.campSwap)).zones.map((zone) => zone.owner) : undefined,
     };
     return ORDERS.map((id) => ({ id, label: this.orderLabel(id), enabled: orderAvailable(id, situation) }));
   }

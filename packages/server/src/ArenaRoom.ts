@@ -731,7 +731,8 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
         const id = bot.player.id;
         if (this.state.final) {
           const leash = hunting ? this.state.shrinkRadius || Infinity : BOT_LEASH;
-          plans.set(bot, { target: -1, plan: { goal: { x: 0, z: 0 }, spread: rules.shrinkMinRadius * 0.5, pickups, pickupRange: rules.botPickupDetour, leash } });
+          // Plus de ramassage en finale : il n'a plus d'intérêt, et ferait sortir de la zone de jeu.
+          plans.set(bot, { target: -1, plan: { goal: { x: 0, z: 0 }, spread: rules.shrinkMinRadius * 0.5, pickups: [], pickupRange: 0, leash } });
           continue;
         }
         // Ordre de zone du chef (roue d'ordres) : prendre une zone (fini une fois prise), ou défendre celle de son camp
@@ -754,7 +755,10 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
         const target = role === "hold" ? home : objective;
         // Le rôle libre (ramasseur) ramasse et harcèle partout ; les autres se battent autour de leur stèle.
         const free = role === "free";
-        plans.set(bot, { target, plan: { goal: steles[target], spread, pickups, pickupRange: free ? Infinity : pickupRange(target), leash: free ? Infinity : BOT_LEASH } });
+        plans.set(bot, {
+          target,
+          plan: { goal: steles[target], spread, pickups, pickupRange: free ? Infinity : pickupRange(target), roam: !free && calm(target), leash: free ? Infinity : BOT_LEASH },
+        });
       }
       for (const [bot, { target }] of plans) groups.set(target, (groups.get(target) ?? new Set()).add(bot.player.id));
       for (const [bot, { target, plan }] of plans) bot.plan = { ...plan, group: groups.get(target) };
