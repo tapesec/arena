@@ -1,5 +1,6 @@
 import type { Camera } from "@babylonjs/core/Cameras/camera";
 import { mapDecorLibraries } from "./mapAssets";
+import { zoneCounterpart } from "./zonePlants";
 import { UniversalCamera } from "@babylonjs/core/Cameras/universalCamera";
 import { Ray } from "@babylonjs/core/Culling/ray";
 import type { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
@@ -251,28 +252,6 @@ const ZONE_TINTS: [number, number, number][] = [
   [0.68, 0.66, 0.86],
   [1, 1, 1],
 ];
-const LIVE_TREE = /\/(Tree_(Birch|Poplar|Oak|Maple|Pine|Spruce)|Palm_Tree)/;
-const LIVE_LOW = /\/(Bush_(Round|Berry|Flowering)|Flower_(Daisy|Poppy|Tulip|Bluebell|Lavender)|Fern_|Grass_Tall)/;
-const DEAD_TREE = /\/(Tree_Dead|Tree_Gnarled)/;
-const DEAD_LOW = /\/(Bush_Thorn_Dead|Mushroom_Glow|Mushroom_Cluster)/;
-const LIVE_TREES = ["hf-nature/Tree_Birch_01", "hf-nature/Tree_Poplar_01", "hf-nature/Tree_Oak_01", "hf-nature/Tree_Maple_01"];
-const LIVE_LOWS = ["hf-nature/Bush_Flowering_01", "hf-nature/Flower_Daisy_01", "hf-nature/Flower_Poppy_01", "hf-nature/Bush_Round_01"];
-const DEAD_TREES = ["hf-nature/Tree_Dead_01", "hf-nature/Tree_Dead_02", "hf-temple/Tree_Gnarled_Crooked_01", "hf-temple/Tree_Gnarled_Weeping_01"];
-const DEAD_LOWS = ["hf-temple/Bush_Thorn_Dead_01", "hf-dungeon/Mushroom_Glow_01", "hf-nature/Mushroom_Cluster_01"];
-
-// Plante de l'autre camp à mettre à la place de « asset » dans une zone tenue par « owner » (null : on garde la sienne).
-// Le choix dans la liste dépend de l'objet (toujours le même pour un objet donné).
-function zoneCounterpart(asset: string, owner: 0 | 1, id: string): string | null {
-  let hash = 0;
-  for (let i = 0; i < id.length; i++) hash = (Math.imul(hash, 31) + id.charCodeAt(i)) | 0;
-  const pick = (list: string[]) => list[Math.abs(hash) % list.length];
-  if (owner === 1 && LIVE_TREE.test(asset)) return pick(DEAD_TREES);
-  if (owner === 1 && LIVE_LOW.test(asset)) return pick(DEAD_LOWS);
-  if (owner === 0 && DEAD_TREE.test(asset)) return pick(LIVE_TREES);
-  if (owner === 0 && DEAD_LOW.test(asset)) return pick(LIVE_LOWS);
-  return null;
-}
-
 // Scène hôte (le jeu) : la carte s'y affiche en lecture seule (voir MapStage, mode « viewer »), avec ses lumières et
 // ses ombres.
 export interface MapStageHost {
@@ -647,10 +626,10 @@ export class MapStage {
     this.bankMusic?.setCombat(combat);
   }
 
-  // --- Essai : zones de contrôle (2026-11-29) ---
+  // --- Zones de contrôle : végétation et lumière selon le camp qui tient chaque zone ---
 
   // Camp qui tient chaque zone (0 : l'Aube, 1 : le Crépuscule, null : neutre). Trois zones séparées par deux droites
-  // perpendiculaires à l'axe qui relie les deux départs, à 32 % et 61 % de sa longueur (croquis du 2026-11-29).
+  // perpendiculaires à l'axe qui relie les deux départs (limites : MapControl.cuts).
   private zoneOwners: (0 | 1 | null)[] = [null, null, null];
   private scatterSpots = new Map<Mesh, Float32Array>();
   private zoneSwaps = new Map<string, { asset: string; node: TransformNode }>();
@@ -670,8 +649,9 @@ export class MapStage {
     return this.zoneAt(point.x, point.z);
   }
 
-  // Aperçu : la végétation de chaque zone suit le camp qui la tient (sol teinté, herbes et fleurs teintées, plantes
-  // posées remplacées par celles de l'autre camp).
+  // La végétation de chaque zone suit le camp qui la tient (sol teinté, herbes et fleurs teintées, plantes posées
+  // remplacées par celles de l'autre camp), et la lumière aussi (voir updateBanks). En jeu : à chaque changement de camp
+  // d'une zone ; dans l'éditeur : l'aperçu « Essai : zones prises ».
   previewZones(owners: (0 | 1 | null)[]) {
     this.zoneOwners = [...owners];
     const f = this.zoneFrame();
@@ -2563,8 +2543,12 @@ export class MapStage {
     let target = this.night;
     if (!this.bankLighting) target = 0;
     else if (this.banks && at) {
+      // Contrôle de zones : une zone tenue prend la lumière de son camp (jour de l'Aube, nuit du Crépuscule) ; une zone
+      // neutre garde celle de sa rive.
+      const owner = this.zoneOwners[this.zoneAt(at.x, at.z)];
       const bank = bankAt(this.banks, this.map.size, at.x, at.z);
-      if (bank !== BANK.water) target = bank === BANK.crepuscule ? 1 : 0;
+      if (owner !== null && owner !== undefined) target = owner;
+      else if (bank !== BANK.water) target = bank === BANK.crepuscule ? 1 : 0;
     }
     if (!this.lightApplied || Math.abs(target - this.night) > 1e-3) {
       this.lightApplied = true;

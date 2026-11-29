@@ -6,6 +6,7 @@ import type { GameMap } from "@arena/shared";
 import catalogJson from "./mapCatalog.json";
 import { GROUND_PAINT_TEXTURES } from "./game/groundPaintMaterial";
 import { rimAssets } from "./mapRim";
+import { zoneCounterparts } from "./zonePlants";
 
 const CATALOG = catalogJson as { libraries: { pack: string; file: string }[] };
 
@@ -15,6 +16,8 @@ export function mapDecorAssets(map: GameMap): Set<string> {
   for (const object of map.objects) assets.add(object.asset);
   for (const rule of map.scatter ?? []) for (const asset of rule.assets) assets.add(asset);
   for (const asset of rimAssets()) assets.add(asset);
+  // Contrôle de zones : les plantes de l'autre camp, qui remplacent celles d'une zone prise.
+  for (const asset of zoneCounterparts(map)) assets.add(asset);
   return assets;
 }
 
