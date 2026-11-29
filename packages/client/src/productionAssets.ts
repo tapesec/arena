@@ -3,8 +3,9 @@ import { MUSIC } from "./game/commonSounds";
 import { gameCharacterFiles, hasBothCamps } from "./game/gameAppearances";
 import { GROUND_TEXTURES } from "./game/environment";
 import { MIXAMO_ANIMATIONS } from "./game/mixamo";
-import { NATURE_MODEL } from "./game/nature";
-import { VILLAGE_MODEL } from "./game/village";
+import { ARENA_MAP } from "@arena/shared";
+import { mapDecorLibraries, mapGroundTextures } from "./mapAssets";
+import { AMBIENCE_FILES } from "./ambienceFiles";
 
 // Chargé sous Node par le script de déploiement, avec tout ce qu'il importe (Babylon compris) : aucun de ces modules ne
 // doit lire import.meta.env à son chargement sans « ?. » (import.meta.env n'existe que sous Vite).
@@ -14,7 +15,11 @@ import { VILLAGE_MODEL } from "./game/village";
 // classe, les modèles des pages de développement… restent sur le poste).
 export function productionModels(): string[] {
   const animations = usedAnimations();
-  const paths = new Set<string>([VILLAGE_MODEL, NATURE_MODEL]);
+  const paths = new Set<string>();
+  // La carte : ses bibliothèques de décor (réduites aux pièces qu'elle utilise, voir scripts/build-map-decor.ts) et les
+  // textures de sa peinture du sol.
+  for (const { file } of mapDecorLibraries(ARENA_MAP)) paths.add(`models/decor/${file}`);
+  for (const file of mapGroundTextures(ARENA_MAP)) paths.add(`models/ground/${file}`);
   for (const file of Object.values(GROUND_TEXTURES)) paths.add(`models/ground/${file}`);
   for (const library of ANIMATION_LIBRARIES) paths.add(`models/${library}`);
   for (const [name, file] of Object.entries(MIXAMO_ANIMATIONS)) if (animations.has(name)) paths.add(`models/${file}`);
@@ -34,7 +39,14 @@ export function productionModels(): string[] {
   return [...paths].sort();
 }
 
+// Sons d'ambiance de la carte (fond des rives, rivière, fontaine, braseros, cris), servis depuis public/ambience.
+export function productionAmbience(): string[] {
+  return [...AMBIENCE_FILES];
+}
+
 // Musiques jouées par le jeu (public/music/<id>.m4a).
 export function productionMusic(): string[] {
-  return [...new Set(Object.values(MUSIC).flat())].sort();
+  // Musique des menus, et celles des rives de la carte.
+  const music = [...Object.values(MUSIC), ARENA_MAP.music?.aube, ARENA_MAP.music?.crepuscule].filter((id): id is string => !!id);
+  return [...new Set(music)].sort();
 }

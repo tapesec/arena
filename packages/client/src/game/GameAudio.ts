@@ -1,8 +1,7 @@
 import type { Vector3 } from "@babylonjs/core/Maths/math.vector";
-import { PLAZA, getAbility, revivesInArea, type CombatEvent, type MatchPhase } from "@arena/shared";
+import { getAbility, revivesInArea, type CombatEvent, type MatchPhase } from "@arena/shared";
 import { audio, type SoundName } from "../audio/AudioManager";
 import type { CameraController } from "./CameraController";
-import { isGrass } from "./environment";
 import type { PlayerVisual } from "./PlayerVisual";
 import { PROJECTILE_TRAVEL_TIME, isProjectile } from "./spellFx";
 import { ABILITY_SOUNDS, type Cue } from "./codeSounds";
@@ -168,7 +167,10 @@ export class GameAudio {
     this.updatePhase(self, phase, timeLeft, winner);
   }
 
-  // Un bruit de pas à chaque foulée parcourue, selon le sol : pavés de la place, herbe, ou terre des chemins.
+  // Sol sous les pieds (peinture de la carte, voir MapStage.groundKind), donné par le jeu une fois la carte chargée.
+  groundAt: (x: number, z: number) => "stone" | "dirt" | "water" | "grass" = () => "grass";
+
+  // Un bruit de pas à chaque foulée parcourue, selon le sol : pavés, herbe, ou terre des chemins.
   private footsteps(player: PlayerVisual, isSelf: boolean, dt: number) {
     const tracked = this.track(player);
     const { x, z } = player.root.position;
@@ -183,8 +185,10 @@ export class GameAudio {
     if (tracked.stride < stride) return;
     tracked.stride = 0;
     if (!isSelf && this.distanceToListener(player.root.position) > STEP_RANGE) return;
-    const onPlaza = Math.hypot(x - PLAZA.x, z - PLAZA.z) < PLAZA.radius;
-    const sound: SoundName = onPlaza ? STEP_SOUNDS.stone : isGrass(x, z, 0) ? STEP_SOUNDS.grass : STEP_SOUNDS.dirt;
+    // Dans l'eau : son propre pas est un clapotis joué par la carte (MapStage.updateWading) ; ceux des autres, la terre.
+    const kind = this.groundAt(x, z);
+    if (kind === "water" && isSelf) return;
+    const sound: SoundName = kind === "stone" ? STEP_SOUNDS.stone : kind === "grass" ? STEP_SOUNDS.grass : STEP_SOUNDS.dirt;
     this.playAt(sound, player.root.position, isSelf ? STEP_VOLUME_SELF : STEP_VOLUME_OTHERS);
   }
 

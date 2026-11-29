@@ -1,4 +1,28 @@
-import { ARENA_SIZE, PLAYER_RADIUS, hasClearPath, isInsideObstacle, type Position } from "@arena/shared";
+import { ARENA, ARENA_SIZE, PLAYER_RADIUS, WATER_SLOW, hasClearPath, isInsideObstacle, type MapGeometry, type Position } from "@arena/shared";
+
+// Grille de navigation de la carte (cases bloquées, passages entre cases voisines) : la même pour toutes les salles,
+// calculée une fois.
+interface NavGrid {
+  blocked: Uint8Array;
+  // Par case, un bit par direction voisine (voir DIRECTIONS) : on y passe en ligne droite (ni décor, ni marche trop
+  // haute comme un parapet de pont).
+  links: Uint8Array;
+  // Cases dans l'eau : plus chères à traverser (on y va moins vite), les bots préfèrent le pont et les gués.
+  water: Uint8Array;
+}
+const WATER_COST = 1 / (1 - WATER_SLOW);
+const DIRECTIONS: [number, number][] = [
+  [-1, -1],
+  [0, -1],
+  [1, -1],
+  [-1, 0],
+  [1, 0],
+  [-1, 1],
+  [0, 1],
+  [1, 1],
+];
+// Une grille par géométrie de carte (les tests en changent).
+const navGrids = new WeakMap<MapGeometry, NavGrid>();
 
 // Taille d'une case de la grille de navigation, en mètres.
 const CELL_SIZE = 1;
@@ -13,6 +37,8 @@ const SQRT2 = Math.SQRT2;
 export class Pathfinder {
   private readonly size = Math.round(ARENA_SIZE / CELL_SIZE);
   private readonly blocked: Uint8Array;
+  private readonly links: Uint8Array;
+  private readonly water: Uint8Array;
   // Tableaux de travail de l'A*, gardés d'une recherche à l'autre (un bot en relance plusieurs par seconde) : une case
   // n'est valable que si son tampon vaut la recherche en cours, ce qui évite de tout remettre à zéro.
   private readonly cost: Float32Array;
@@ -23,31 +49,57 @@ export class Pathfinder {
   private readonly open = new MinHeap();
 
   constructor() {
-    this.blocked = new Uint8Array(this.size * this.size);
+    let grid = navGrids.get(ARENA);
+    if (!grid) navGrids.set(ARENA, (grid = this.buildGrid()));
+    this.blocked = grid.blocked;
+    this.links = grid.links;
+    this.water = grid.water;
     this.cost = new Float32Array(this.size * this.size);
     this.cameFrom = new Int32Array(this.size * this.size);
     this.stamp = new Uint32Array(this.size * this.size);
     this.closedStamp = new Uint32Array(this.size * this.size);
+  }
+
+  private buildGrid(): NavGrid {
+    const n = this.size;
+    const blocked = new Uint8Array(n * n);
+    const links = new Uint8Array(n * n);
+    const water = new Uint8Array(n * n);
     const limit = ARENA_SIZE / 2 - MARGIN;
-    for (let row = 0; row < this.size; row++) {
-      for (let col = 0; col < this.size; col++) {
+    for (let row = 0; row < n; row++) {
+      for (let col = 0; col < n; col++) {
         const center = this.cellCenter(col, row);
         const outside = Math.abs(center.x) > limit || Math.abs(center.z) > limit;
-        if (outside || isInsideObstacle(center, MARGIN)) this.blocked[row * this.size + col] = 1;
+        if (outside || isInsideObstacle(center, MARGIN)) blocked[row * n + col] = 1;
+        if (ARENA.water(center.x, center.z)) water[row * n + col] = 1;
       }
     }
+    for (let row = 0; row < n; row++)
+      for (let col = 0; col < n; col++) {
+        const cell = row * n + col;
+        if (blocked[cell]) continue;
+        const from = this.cellCenter(col, row);
+        DIRECTIONS.forEach(([dx, dz], bit) => {
+          const x = col + dx;
+          const z = row + dz;
+          if (x < 0 || z < 0 || x >= n || z >= n || blocked[z * n + x]) return;
+          if (hasClearPath(from, this.cellCenter(x, z), MARGIN)) links[cell] |= 1 << bit;
+        });
+      }
+    return { blocked, links, water };
   }
 
   // Liste de points de passage jusqu'à la destination (sans le point de départ), ou null si impossible.
   findPath(from: Position, to: Position): Position[] | null {
-    if (hasClearPath(from, to, MARGIN)) return [to];
+    // Tout droit si rien ne bloque et qu'on ne traverse pas d'eau (sinon l'A* cherche le pont ou un gué).
+    if (hasClearPath(from, to, MARGIN) && waterLength(from, to) === 0) return [to];
 
     const start = this.nearestFreeCell(from);
     const goal = this.nearestFreeCell(to);
     if (start === null || goal === null) return null;
 
     const cells = this.aStar(start, goal);
-    if (!cells) return null;
+    if (!cells) return hasClearPath(from, to, MARGIN) ? [to] : null;
     const points = cells.map((cell) => this.cellCenter(cell % this.size, Math.floor(cell / this.size)));
     // On termine sur la destination exacte si elle est accessible depuis la dernière case.
     if (hasClearPath(points[points.length - 1], to, MARGIN)) points.push(to);
@@ -83,6 +135,8 @@ export class Pathfinder {
       for (let dz = -1; dz <= 1; dz++) {
         for (let dx = -1; dx <= 1; dx++) {
           if (dx === 0 && dz === 0) continue;
+          // Passage vers cette voisine (décors, marches : voir buildGrid).
+          if (!(this.links[current] & (1 << ((dz + 1) * 3 + (dx + 1) - ((dz + 1) * 3 + (dx + 1) > 4 ? 1 : 0))))) continue;
           const x = cx + dx;
           const z = cz + dz;
           if (x < 0 || z < 0 || x >= n || z >= n) continue;
@@ -91,7 +145,7 @@ export class Pathfinder {
           // En diagonale, on ne coupe pas le coin d'un obstacle.
           if (dx !== 0 && dz !== 0 && (this.blocked[cz * n + x] || this.blocked[z * n + cx])) continue;
 
-          const newCost = cost[current] + (dx !== 0 && dz !== 0 ? SQRT2 : 1);
+          const newCost = cost[current] + (dx !== 0 && dz !== 0 ? SQRT2 : 1) * (this.water[next] ? WATER_COST : 1);
           if (stamp[next] === search && newCost >= cost[next]) continue;
           stamp[next] = search;
           cost[next] = newCost;
@@ -113,7 +167,8 @@ export class Pathfinder {
     return cells.reverse();
   }
 
-  // Lissage : depuis chaque point, on saute directement au point le plus lointain visible en ligne droite.
+  // Lissage : depuis chaque point, on saute directement au point le plus lointain visible en ligne droite, sans traverser
+  // plus d'eau que le chemin trouvé (le raccourci ne doit pas défaire le détour par le pont).
   private smooth(from: Position, points: Position[]): Position[] {
     const result: Position[] = [];
     let anchor = from;
@@ -121,7 +176,9 @@ export class Pathfinder {
     while (index < points.length) {
       let furthest = index;
       for (let j = points.length - 1; j > index; j--) {
-        if (hasClearPath(anchor, points[j], MARGIN)) {
+        let wet = waterLength(anchor, points[index]);
+        for (let k = index; k < j; k++) wet += waterLength(points[k], points[k + 1]);
+        if (hasClearPath(anchor, points[j], MARGIN) && waterLength(anchor, points[j]) <= wet + 0.5) {
           furthest = j;
           break;
         }
@@ -131,6 +188,13 @@ export class Pathfinder {
       index = furthest + 1;
     }
     return result;
+  }
+
+  // Vrai si un bot peut se rendre à ce point : case libre reliée à ses voisines, hors de l'eau (destinations au hasard).
+  reachable(pos: Position): boolean {
+    const [col, row] = this.cellOf(pos);
+    const cell = row * this.size + col;
+    return !this.blocked[cell] && this.links[cell] !== 0 && !this.water[cell];
   }
 
   private cellCenter(col: number, row: number): Position {
@@ -154,7 +218,8 @@ export class Pathfinder {
           const z = row + dz;
           if (x < 0 || z < 0 || x >= this.size || z >= this.size) continue;
           const cell = z * this.size + x;
-          if (this.blocked[cell]) continue;
+          // Une case libre sans aucun passage vers ses voisines (îlot, haut d'un parapet) est un piège.
+          if (this.blocked[cell] || !this.links[cell]) continue;
           const center = this.cellCenter(x, z);
           const dist = Math.hypot(center.x - pos.x, center.z - pos.z);
           if (dist < bestDist) {
@@ -167,6 +232,18 @@ export class Pathfinder {
     }
     return null;
   }
+}
+
+// Longueur (m) du segment a→b dans l'eau, mesurée tous les demi-mètres.
+function waterLength(a: Position, b: Position): number {
+  const length = Math.hypot(b.x - a.x, b.z - a.z);
+  const steps = Math.max(1, Math.ceil(length / 0.5));
+  let wet = 0;
+  for (let i = 1; i <= steps; i++) {
+    const t = (i - 0.5) / steps;
+    if (ARENA.water(a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t)) wet += length / steps;
+  }
+  return wet;
 }
 
 // File de priorité minimale (tas binaire) : donne toujours la case la plus prometteuse en premier.

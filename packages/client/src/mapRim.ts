@@ -218,6 +218,11 @@ export function rimPaintWeight(paint: RimPaint, x: number, z: number, layers: nu
   return sum;
 }
 
+// Toutes les pièces que la couronne peut poser (bibliothèques de décors à publier pour le jeu).
+export function rimAssets(): string[] {
+  return [...AUBE.trees, ...AUBE.low, ...CREPUSCULE.trees, ...CREPUSCULE.low, ...RIVER_END_ROCKS, ...EDGE_ROCKS];
+}
+
 // Rochers de la limite dans l'eau.
 // Pas de galets : posés au fond du lit (jusqu'à 0,55 m sous l'eau), ils disparaîtraient ; les rochers dépassent.
 const EDGE_ROCKS = ["hf-nature/Rock_Boulder_01", "hf-nature/Rock_Boulder_02", "hf-nature/Rock_Boulder_Mossy_01", "hf-nature/Rock_Boulder_04"];

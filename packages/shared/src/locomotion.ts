@@ -6,7 +6,9 @@ import {
   distance,
   facingTowards,
 } from "./combat";
+import { ARENA } from "./arenaMap";
 import { MOVE_SPEED } from "./constants";
+import { WATER_SLOW } from "./gameMap";
 import {
   forwardOf,
   inputSpeedFactor,
@@ -115,7 +117,8 @@ export function simulateMovement(body: MovementBody, input: MoveInput, dt: numbe
       findEffect(effects, "ballad") ? BALLAD_SPEED_MULTIPLIER : 1,
       findEffect(effects, "sprint") ? SPRINT_SPEED_MULTIPLIER : 1,
     ) *
-    (snare ? 1 - snare.value : 1) *
+    // Eau (rivière, étang) : ralentit comme un snare, sans cumul avec lui, le plus fort compte ; pas sur le pont.
+    (1 - Math.max(snare ? snare.value : 0, ARENA.water(body.x, body.z) ? WATER_SLOW : 0)) *
     rootFactor *
     inputSpeedFactor(input);
   let next = stepMovement(body, direction, dt, Math.min(speed, stickLimit));

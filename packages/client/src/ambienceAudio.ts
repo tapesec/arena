@@ -1,4 +1,4 @@
-// Sons d'ambiance de la carte (mode jeu de l'éditeur pour l'instant) : un fond par rive (l'Aube : prairie et oiseaux ;
+// Sons d'ambiance de la carte (en jeu et dans le mode jeu de l'éditeur) : un fond par rive (l'Aube : prairie et oiseaux ;
 // le Crépuscule : vent froid et grillons) qui passe de l'un à l'autre avec la nuit, des boucles proches (rivière,
 // fontaine, braseros) dont le volume suit la distance, et des cris isolés de temps en temps (chouette et corbeau au
 // Crépuscule ; cloche lointaine à l'Aube). Sons générés avec ElevenLabs (voir gdd.md, « Sons d'ambiance »),
@@ -8,7 +8,7 @@ import { assetUrl } from "./assets";
 import { MUSIC_LEVELS } from "./audio/AudioManager";
 import { MUSIC } from "./game/commonSounds";
 
-const URL = "ambience/";
+import { AMBIENCE_URL as URL, CALL_FILES } from "./ambienceFiles";
 
 // Volumes (sous le volume général du jeu).
 const BED = 0.35;
@@ -23,9 +23,9 @@ type Loop = "fond_aube" | "fond_crepuscule" | "riviere" | "fontaine" | "brasero"
 
 // Cris isolés : fichiers, rive (0 : l'Aube, 1 : le Crépuscule), intervalle au hasard (s), volume.
 const CALLS: { files: string[]; night: 0 | 1; every: [number, number]; volume: number }[] = [
-  { files: ["chouette_1", "chouette_2", "chouette_3"], night: 1, every: [14, 30], volume: CALL },
-  { files: ["corbeau_1", "corbeau_2", "corbeau_3"], night: 1, every: [12, 26], volume: CALL * 0.8 },
-  { files: ["cloche_1", "cloche_2"], night: 0, every: [45, 90], volume: CALL * 0.7 },
+  { files: CALL_FILES.chouette, night: 1, every: [14, 30], volume: CALL },
+  { files: CALL_FILES.corbeau, night: 1, every: [12, 26], volume: CALL * 0.8 },
+  { files: CALL_FILES.cloche, night: 0, every: [45, 90], volume: CALL * 0.7 },
 ];
 
 export interface AmbienceHearing {
@@ -256,9 +256,13 @@ function loadMusic(context: AudioContext, id: string): Promise<{ buffer: AudioBu
   return loaded;
 }
 
-// Volume de la musique : la moitié de celui de la préparation (voir MUSIC_LEVELS), bien sous l'ambiance ; plus fort,
-// elle la couvrait (essais du 2026-11-28 : 0,5 puis 0,18 encore trop forts).
-const MUSIC_LEVEL = MUSIC_LEVELS.soft * 0.5;
+// Volume de la musique : un peu moins des deux tiers de celui de la préparation (voir MUSIC_LEVELS), sous l'ambiance ;
+// plus fort, elle la couvrait (essais du 2026-11-28 : 0,5 puis 0,18 encore trop forts) ; 0,5 × soft trop faible en
+// partie (2026-11-29), relevé de 30 %.
+const MUSIC_LEVEL = MUSIC_LEVELS.soft * 0.65;
+// En combat, les coups et les sorts couvrent la musique : elle monte d'autant (2026-11-29 : 2,5 encore un peu faible), en fondu.
+const COMBAT_BOOST = 3.2;
+const COMBAT_FADE = 0.7;
 // Fondu d'une rive à l'autre (constante de temps, s) : quelques secondes en tout.
 const MUSIC_CROSSFADE = 1.5;
 
@@ -303,6 +307,14 @@ export class BankMusic {
   setMix(mix: MapSoundMix) {
     this.mix.gain.setTargetAtTime(mixOf(mix, "music"), this.context.currentTime, MIX_SMOOTH);
   }
+
+  // Combat en cours : la musique monte (voir COMBAT_BOOST) ; hors combat (préparation, fin), son niveau calme.
+  setCombat(combat: boolean) {
+    if (this.stopped || combat === this.combat) return;
+    this.combat = combat;
+    this.out.gain.setTargetAtTime(combat ? COMBAT_BOOST : 1, this.context.currentTime, COMBAT_FADE);
+  }
+  private combat = false;
 
   // « night » : part de nuit entendue (0 : l'Aube, 1 : le Crépuscule).
   update(night: number) {

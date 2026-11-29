@@ -3,7 +3,7 @@ import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { Scene } from "@babylonjs/core/scene";
-import { ARENA_SIZE, EYE_HEIGHT, OBSTACLES, VISION_RANGE, terrainHeight, type Obstacle, type Position } from "@arena/shared";
+import { ARENA, ARENA_SIZE, EYE_HEIGHT, VISION_RANGE, terrainHeight, type Position } from "@arena/shared";
 import { createTerrainMesh } from "./terrainMesh";
 
 // Une case par mètre : la texture est étirée sur l'arène, le filtrage adoucit les bords.
@@ -45,9 +45,10 @@ export class FogOfWar {
   private viewsheds = new Map<string, Viewshed>();
   private targetDirty = true;
 
-  constructor(scene: Scene) {
+  // heightAt : surface sur laquelle poser le voile (le sol, ou l'eau là où elle le recouvre).
+  constructor(scene: Scene, heightAt: (x: number, z: number) => number = terrainHeight) {
     // Le brouillard épouse le relief, juste au-dessus du sol.
-    this.mesh = createTerrainMesh("fog", scene, FOG_HEIGHT);
+    this.mesh = createTerrainMesh("fog", scene, FOG_HEIGHT, ARENA_SIZE, heightAt);
     this.mesh.isPickable = false;
 
     this.texture = new DynamicTexture("fogTexture", { width: CELLS, height: CELLS }, scene, false);
@@ -71,6 +72,18 @@ export class FogOfWar {
     material.specularColor = Color3.Black();
     this.mesh.material = material;
     this.setEnabled(false);
+  }
+
+  // Surface du voile changée (l'eau de la carte, connue une fois le décor chargé) : maillage refait, même matériau.
+  setSurface(heightAt: (x: number, z: number) => number) {
+    const scene = this.mesh.getScene();
+    const enabled = this.mesh.isEnabled();
+    const material = this.mesh.material;
+    this.mesh.dispose();
+    this.mesh = createTerrainMesh("fog", scene, FOG_HEIGHT, ARENA_SIZE, heightAt);
+    this.mesh.isPickable = false;
+    this.mesh.material = material;
+    this.mesh.setEnabled(enabled);
   }
 
   dispose() {
@@ -152,14 +165,12 @@ const RAY_STEP = 0.5;
 
 // Cases visibles depuis une position, par lancer de rayons : le long de chaque rayon, une case est visible
 // si un personnage qui s'y tiendrait dépasse la pente la plus haute rencontrée avant lui (même règle que
-// la ligne de vue du serveur, à hauteur des yeux). Un obstacle arrête le rayon.
+// la ligne de vue du serveur, à hauteur des yeux). Un décor qui coupe la vue compte comme un relief à sa hauteur : il
+// cache ce qui est derrière lui, sauf à le regarder de plus haut.
 function computeViewshed(from: Position): Viewshed {
   const cells = new Uint8Array(CELLS * CELLS);
   const half = ARENA_SIZE / 2;
   const range = VISION_RANGE;
-  const nearbyObstacles = OBSTACLES.filter(
-    (o) => Math.abs(o.x - from.x) <= range + o.halfWidth && Math.abs(o.z - from.z) <= range + o.halfDepth,
-  );
   const eye = terrainHeight(from.x, from.z) + EYE_HEIGHT;
   markCell(cells, from.x, from.z);
 
@@ -172,22 +183,12 @@ function computeViewshed(from: Position): Viewshed {
       const x = from.x + dirX * d;
       const z = from.z + dirZ * d;
       if (x < -half || x > half || z < -half || z > half) break;
-      if (insideAny(nearbyObstacles, x, z)) break;
       const ground = terrainHeight(x, z);
       if ((ground + EYE_HEIGHT - eye) / d >= horizon) markCell(cells, x, z);
-      horizon = Math.max(horizon, (ground - eye) / d);
+      horizon = Math.max(horizon, (ARENA.sightTop(x, z) - eye) / d);
     }
   }
   return { x: from.x, z: from.z, cells };
-}
-
-// Boucle simple : appelée à chaque pas de chaque rayon (des dizaines de milliers de fois par champ de vision).
-function insideAny(obstacles: readonly Obstacle[], x: number, z: number): boolean {
-  for (let i = 0; i < obstacles.length; i++) {
-    const o = obstacles[i];
-    if (Math.abs(x - o.x) <= o.halfWidth && Math.abs(z - o.z) <= o.halfDepth) return true;
-  }
-  return false;
 }
 
 function markCell(cells: Uint8Array, x: number, z: number) {

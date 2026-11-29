@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { CLASSES, MELEE_RANGE, START_ZONES, distance, spawnPosition, type ClassId, type OrderId } from "@arena/shared";
+import { CLASSES, MELEE_RANGE, START_ZONES, distance, spawnPosition, testArenaMap, useArena, type ClassId, type OrderId } from "@arena/shared";
 import { CombatSystem } from "../CombatSystem";
 import { PlayerRuntime, initVitals } from "../PlayerRuntime";
 import { PlayerState } from "../state";
@@ -14,8 +14,9 @@ import { addEffect } from "../combat/effectStore";
 
 const DT = 0.05;
 
-// Les tests de comportement se déroulent dans la zone ouverte de l'arène (sans obstacle ni relief),
-// autour de (37, 10) : leurs positions sont décalées d'autant.
+// Les comportements des bots se testent sur une carte plate et vide (sans décor, relief ni eau) ; leurs positions
+// restent décalées vers une zone dégagée, loin des zones de départ.
+useArena(testArenaMap());
 const LANE = { x: 33, z: 25 };
 const pathfinder = new Pathfinder();
 

@@ -1,5 +1,5 @@
-import { resolveObstacleCollisions } from "./arena";
-import { ARENA_SIZE, MOVE_SPEED, PLAYER_RADIUS } from "./constants";
+import { ARENA } from "./arenaMap";
+import { MOVE_SPEED, PLAYER_RADIUS } from "./constants";
 
 // État des touches de déplacement envoyé par le client (contrôles "à la DAoC") :
 // Z/S avancent et reculent dans la direction du personnage, Q/D le font pivoter.
@@ -102,7 +102,7 @@ export interface Position {
   z: number;
 }
 
-// Avance d'un pas de simulation dans une direction, contourne les obstacles et reste dans l'arène.
+// Avance d'un pas de simulation dans une direction, contourne les obstacles et reste dans l'arène (voir MapGeometry.move).
 // speedMultiplier applique les bonus et malus de vitesse (chant du Barde, ralentissement).
 export function stepMovement(
   pos: Position,
@@ -114,16 +114,11 @@ export function stepMovement(
   if (length < 1e-6 || speedMultiplier <= 0) return pos;
 
   const step = (MOVE_SPEED * speedMultiplier * dt) / length;
-  const moved = resolveObstacleCollisions({ x: pos.x + direction.x * step, z: pos.z + direction.z * step }, PLAYER_RADIUS);
-  const limit = ARENA_SIZE / 2 - PLAYER_RADIUS;
-  return { x: clamp(moved.x, -limit, limit), z: clamp(moved.z, -limit, limit) };
+  // Par petits pas : décors qui arrêtent le passage, marches trop hautes (parapets), bord de la carte.
+  return ARENA.move(pos, { x: pos.x + direction.x * step, z: pos.z + direction.z * step }, PLAYER_RADIUS);
 }
 
 // Ramène un angle dans ]-π, π].
 export function normalizeAngle(angle: number): number {
   return Math.atan2(Math.sin(angle), Math.cos(angle));
-}
-
-function clamp(value: number, min: number, max: number): number {
-  return Math.min(max, Math.max(min, value));
 }

@@ -3,7 +3,7 @@ import { audio } from "./audio/AudioManager";
 import { EndScreen } from "./EndScreen";
 import { GameCanvas } from "./GameCanvas";
 import { KillBoard, KillFeed } from "./KillBoard";
-import { matchMusic, MUSIC } from "./game/commonSounds";
+import { MUSIC } from "./game/commonSounds";
 import { t } from "./i18n";
 import { useHudStore } from "./store";
 import { HomeScreen } from "./hud/HomeScreen";
@@ -23,8 +23,7 @@ export function App() {
   useEffect(() => {
     document.title = `Win or Wipe — ${t("home.tagline")}`;
   }, [language]);
-  const camp = useHudStore((s) => s.match?.camp);
-  useMusic(inGame ? phase : undefined, camp);
+  useMusic(inGame ? phase : undefined);
   // Le bouton du son reste en bas à droite sur tous les écrans : accueil, attente, choix de classe et partie.
   if (!inGame) {
     return (
@@ -45,10 +44,10 @@ export function App() {
 }
 
 // Musique selon le moment : Woodland Fantasy dans les menus (accueil, file d'attente, choix de classe),
-// à partir de la préparation, la musique du camp du joueur (The Last Encounter pour l'Aube, The Desert Queen's Hidden
-// Palace pour le Crépuscule), doucement, puis à volume normal en combat.
+// à partir de la préparation, plus de musique de menu : la musique de la rive où l'on se trouve (réglée dans l'éditeur
+// de carte, voir MapStage.startAudio), avec les sons d'ambiance.
 // Le navigateur interdit le son avant la première interaction : la musique attend le premier clic ou la première touche.
-function useMusic(phase: string | undefined, camp: number | undefined) {
+function useMusic(phase: string | undefined) {
   const [unlocked, setUnlocked] = useState(false);
   useEffect(() => {
     if (unlocked) return;
@@ -67,13 +66,10 @@ function useMusic(phase: string | undefined, camp: number | undefined) {
   }, [unlocked]);
   useEffect(() => {
     if (!unlocked) return;
-    // Musique du camp introuvable (pas encore construite, voir scripts/build-sounds.mjs) : celle de l'Aube.
-    const match = (level: "soft" | "normal") =>
-      void audio.playMusic(matchMusic(camp), level).catch(() => audio.playMusic(MUSIC.match[0], level).catch(() => undefined));
-    if (phase === "preparation" || phase === "ended") match("soft");
-    else if (phase === "fighting") match("normal");
+    // En partie, la musique des rives de la carte (voir MapStage.startAudio) ; ailleurs, celle des menus.
+    if (phase === "preparation" || phase === "fighting" || phase === "ended") audio.stopMusic();
     else void audio.playMusic(MUSIC.menu, "normal");
-  }, [phase, camp, unlocked]);
+  }, [phase, unlocked]);
 }
 
 function Hud() {

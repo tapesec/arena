@@ -1,0 +1,30 @@
+// Ce que le jeu charge pour afficher une carte : les pièces de décor qu'elle utilise (objets posés, végétation dispersée,
+// forêt de la couronne), les bibliothèques qui les contiennent, et les textures de sa peinture du sol. Sert au jeu
+// (bibliothèques réduites à publier, voir scripts/build-map-decor.ts) et à la liste des fichiers publiés
+// (productionAssets.ts).
+import type { GameMap } from "@arena/shared";
+import catalogJson from "./mapCatalog.json";
+import { GROUND_PAINT_TEXTURES } from "./game/groundPaintMaterial";
+import { rimAssets } from "./mapRim";
+
+const CATALOG = catalogJson as { libraries: { pack: string; file: string }[] };
+
+// Pièces (« pack/Nom ») affichées pour cette carte.
+export function mapDecorAssets(map: GameMap): Set<string> {
+  const assets = new Set<string>();
+  for (const object of map.objects) assets.add(object.asset);
+  for (const rule of map.scatter ?? []) for (const asset of rule.assets) assets.add(asset);
+  for (const asset of rimAssets()) assets.add(asset);
+  return assets;
+}
+
+// Bibliothèques de décor (fichiers .glb du catalogue) qui contiennent ces pièces.
+export function mapDecorLibraries(map: GameMap): { pack: string; file: string }[] {
+  const packs = new Set([...mapDecorAssets(map)].map((asset) => asset.split("/")[0]));
+  return CATALOG.libraries.filter((library) => packs.has(library.pack));
+}
+
+// Textures de la peinture du sol (dans public/models/ground/).
+export function mapGroundTextures(map: GameMap): string[] {
+  return map.paint.layers.map((layer) => GROUND_PAINT_TEXTURES[layer]?.file).filter((file): file is string => !!file);
+}

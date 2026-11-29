@@ -4,6 +4,7 @@ import {
   NO_INPUT,
   PLAYER_RADIUS,
   START_ZONES,
+  type StartZone,
   directionToInput,
   distance,
   getAbility,
@@ -119,6 +120,9 @@ export class BotBrain {
   private guideMark: { x: number; z: number; at: number } | null = null;
   // Suivi d'office mis de côté par un ordre ponctuel (buff, soin, vitesse…) : il reprend quand cet ordre est fini.
   private resumeFollow: BotOrder | null = null;
+
+  // Zone de départ de chaque équipe (la salle la règle d'après les camps tirés au sort).
+  startZones: StartZone[] = START_ZONES;
 
   constructor(
     readonly player: PlayerRuntime,
@@ -409,7 +413,7 @@ export class BotBrain {
     }
     this.lastSeenEnemy = null;
     if (!this.exploreTarget || this.distanceTo(this.exploreTarget) < 3) {
-      this.exploreTarget = this.visitedEnemyZone ? this.randomPoint() : START_ZONES[1 - this.player.state.team];
+      this.exploreTarget = this.visitedEnemyZone ? this.randomPoint() : this.startZones[1 - this.player.state.team];
       this.visitedEnemyZone = true;
     }
     this.moveTo(this.exploreTarget, 2);
@@ -421,6 +425,8 @@ export class BotBrain {
     for (let attempt = 0; ; attempt++) {
       const point = { x: (Math.random() * 2 - 1) * range, z: (Math.random() * 2 - 1) * range };
       if (isInsideObstacle(point, PLAYER_RADIUS + 0.5)) continue;
+      // Ni dans l'eau, ni sur un îlot sans passage (les 200 premiers essais).
+      if (attempt < 200 && !this.pathfinder.reachable(point)) continue;
       if (attempt < 50 && this.distanceTo(point) < minDistance) continue;
       return point;
     }

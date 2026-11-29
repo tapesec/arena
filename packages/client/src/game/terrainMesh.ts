@@ -20,11 +20,15 @@ export function extendedHeight(x: number, z: number): number {
 // Sol épousant le relief partagé avec le serveur (un sommet par mètre).
 // offset : hauteur ajoutée, pour poser une couche au-dessus du sol (brouillard de guerre).
 // size : côté du carré couvert, l'arène par défaut ; au-delà, le relief est prolongé (voir extendedHeight).
-export function createTerrainMesh(name: string, scene: Scene, offset = 0, size = ARENA_SIZE): Mesh {
+// heightAt : hauteur de la couche dans l'arène (par défaut le sol ; le brouillard passe au-dessus de l'eau).
+export function createTerrainMesh(name: string, scene: Scene, offset = 0, size = ARENA_SIZE, heightAt: (x: number, z: number) => number = terrainHeight): Mesh {
   const mesh = CreateGround(name, { width: size, height: size, subdivisions: size }, scene);
   const positions = mesh.getVerticesData(VertexBuffer.PositionKind)!;
   for (let i = 0; i < positions.length; i += 3) {
-    positions[i + 1] = extendedHeight(positions[i], positions[i + 2]) + offset;
+    const x = positions[i];
+    const z = positions[i + 2];
+    const inside = Math.abs(x) <= ARENA_SIZE / 2 && Math.abs(z) <= ARENA_SIZE / 2;
+    positions[i + 1] = (inside ? heightAt(x, z) : extendedHeight(x, z)) + offset;
   }
   mesh.setVerticesData(VertexBuffer.PositionKind, positions);
   // Normales recalculées pour que la lumière dessine les pentes.
