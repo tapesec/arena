@@ -192,8 +192,10 @@ export class Game {
   private mapStage: MapStage | null = null;
   // Repères des zones de départ (anneau, bannières) jusqu'au début du combat.
   private startMarkers: StartMarkers | null = null;
-  // Contrôle de zones : stèles, drapeaux, cercles de prise, soleils et lunes au sol.
+  // Contrôle de zones : stèles, drapeaux, cercles de prise, soleils et lunes au sol ; camps des zones déjà appliqués à
+  // la végétation et à la lumière de la carte.
   private controlVisuals: ControlVisuals | null = null;
+  private zoneSceneryKey = ",,";
   private mapAudioStarted = false;
   private shadows: Shadows | null = null;
   private fog: FogOfWar;
@@ -488,6 +490,19 @@ export class Game {
   }
 
   // Mort pendant le combat : la caméra devient libre et le brouillard de guerre disparaît (côté serveur).
+  // Contrôle de zones : la végétation et la lumière de chaque zone suivent le camp qui la tient (voir
+  // MapStage.previewZones), mises à jour seulement quand une zone change de camp.
+  private updateZoneScenery() {
+    const zones = this.matchState.zones;
+    const stage = this.mapStage;
+    if (!zones || !stage) return;
+    const owners = Array.from(zones, (zone) => (zone.owner === 0 || zone.owner === 1 ? zone.owner : null));
+    const key = owners.join(",");
+    if (key === this.zoneSceneryKey) return;
+    this.zoneSceneryKey = key;
+    stage.previewZones(owners);
+  }
+
   // Mort, son camp réapparaît encore à la prochaine vague (contrôle de zones).
   private get awaitingRespawn(): boolean {
     const self = this.self;
@@ -1206,6 +1221,7 @@ export class Game {
     this.mapStage?.setMusicCombat(phase === "fighting");
     const myCamp = this.self ? campOfTeam(this.self.state.team, this.matchState.campSwap) : -1;
     this.controlVisuals?.update(dt, this.matchState.zones, this.matchState.pickups, myCamp);
+    this.updateZoneScenery();
     this.controlVisuals?.updateArena(phase === "fighting", this.matchState.shrinkRadius ?? 0, myCamp);
     this.startMarkers?.update(this.self ? campOfTeam(this.self.state.team, this.matchState.campSwap) : -1, phase !== "fighting" && phase !== "ended");
     const match = this.matchState;
