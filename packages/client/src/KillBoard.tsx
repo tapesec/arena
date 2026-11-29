@@ -5,7 +5,7 @@ import { abilityIcon } from "./abilityBar";
 import { SWORDS, classIcon } from "./classIcons";
 import { ALERTS } from "./game/commonSounds";
 import { abilityName, t } from "./i18n";
-import { useHudStore, type KillFrame } from "./store";
+import { useHudStore, type ControlFrame, type KillFrame } from "./store";
 
 // Annonces d'élimination (décidées le 2026-11-21, décompte en chiffres) : en haut, les survivants de chaque équipe ; au
 // centre, l'annonce de l'élimination (« Sceau brisé », choisi le 2026-11-22), avec le son du choc (une lame, réglée dans
@@ -58,13 +58,21 @@ function useAnnounced(): KillFrame | null {
 
 export function KillBoard() {
   const phase = useHudStore((s) => s.match?.phase);
+  const final = useHudStore((s) => isFinal(s.match?.control));
   if (!inFight(phase)) return null;
   return (
     <>
-      <KillScore />
+      {final && <KillScore />}
       <KillAnnouncements />
     </>
   );
+}
+
+// Finale du contrôle de zones : un camp a atteint le seuil, les morts redeviennent définitives (pour l'autre camp, ou
+// pour les deux) et le décompte des survivants compte de nouveau. Avant, on réapparaît : il est caché. Sans contrôle de
+// zones (état pas encore reçu), il reste affiché.
+export function isFinal(control: ControlFrame | undefined): boolean {
+  return !control || Math.max(control.mine, control.theirs) >= control.threshold;
 }
 
 // Compteur qui augmente chaque fois que value baisse : l'animation de choc repart à chaque mort, pas quand le chiffre

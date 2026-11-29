@@ -4456,3 +4456,10 @@ body,
   text-shadow: 0 2px 4px rgba(0, 0, 0, 0.9);
   animation: kill-stand-in 0.25s ease-out;
 }
+/* Sans le décompte des survivants (avant la finale), le bandeau des zones prend sa place en haut de l'écran. */
+.control-bar.control-bar-top {
+  top: 0;
+  padding: 8px 18px 10px;
+  border-radius: 0 0 12px 12px;
+  background: linear-gradient(180deg, rgba(10, 9, 8, 0.78), rgba(10, 9, 8, 0.45));
+}

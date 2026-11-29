@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { t } from "./i18n";
+import { isFinal } from "./KillBoard";
 import { useHudStore, type ControlZoneFrame } from "./store";
 
 // Bandeau du contrôle de zones, sous le décompte : les ressources de chaque camp face au seuil de la finale (soleils de
@@ -28,7 +29,7 @@ export function ControlBar() {
     </div>
   );
   return (
-    <div className="control-bar">
+    <div className={`control-bar${isFinal(control) ? "" : " control-bar-top"}`}>
       {bar(control.mine, "ally", myIcon)}
       <div className="control-zones">
         {control.zones.map((zone, index) => (
