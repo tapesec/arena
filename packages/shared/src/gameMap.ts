@@ -73,6 +73,16 @@ export const MAP_ZONE = {
   blocked: 2,
 } as const;
 
+// Contrôle de zones : la carte se partage en trois zones (A côté du premier départ, celui de l'Aube ; B au centre ; C
+// côté du second), séparées par deux droites perpendiculaires à l'axe qui relie les deux départs. Chaque zone a sa
+// stèle, à prendre.
+export interface MapControl {
+  // Limites entre les zones A et B, puis B et C : parts de la longueur de l'axe, depuis le premier départ.
+  cuts: [number, number];
+  // Stèles des zones A, B et C (pied de la stèle).
+  steles: { x: number; z: number }[];
+}
+
 export interface MapStart {
   x: number;
   z: number;
@@ -128,6 +138,8 @@ export interface GameMap {
   zones: string;
   // Zones de départ ; les équipes en changent d'une partie à l'autre.
   starts: MapStart[];
+  // Zones de contrôle et leurs stèles (absentes : DEFAULT_CONTROL).
+  control?: MapControl;
   // Végétation dispersée (absente : aucune).
   scatter?: ScatterRule[];
   // Musique de chaque rive (absente : aucune) : on passe de l'une à l'autre en fondu en traversant la rivière.

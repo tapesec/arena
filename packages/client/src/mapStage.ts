@@ -29,7 +29,7 @@ import { UtilityLayerRenderer } from "@babylonjs/core/Rendering/utilityLayerRend
 import { Scene } from "@babylonjs/core/scene";
 import { GLTFLoaderAnimationStartMode } from "@babylonjs/loaders/glTF/glTFFileLoader";
 import { registerBuiltInLoaders } from "@babylonjs/loaders/dynamic";
-import { ARENA, CLASSES, terrainHeight, SOUND_MIX_KEYS, MAP_ZONE, WALK_NONE, WALK_RESOLUTION, decodeBase64, encodeBase64, type MapPlay, type MapMusic, type MapSoundMix, type MapEmitterKind, decodeGrids, encodeHeights, type MapStart, mapHeight, NO_WATER, type ScatterRule, type GameMap, type MapCollision, type MapGrids, type MapObject } from "@arena/shared";
+import { ARENA, CLASSES, terrainHeight, SOUND_MIX_KEYS, MAP_ZONE, WALK_NONE, WALK_RESOLUTION, decodeBase64, encodeBase64, type MapPlay, type MapMusic, type MapSoundMix, type MapEmitterKind, decodeGrids, encodeHeights, type MapStart, type MapControl, DEFAULT_CONTROL, controlFrame, controlZoneAt, mapHeight, NO_WATER, type ScatterRule, type GameMap, type MapCollision, type MapGrids, type MapObject } from "@arena/shared";
 import catalogJson from "./mapCatalog.json";
 import { assetUrl } from "./assets";
 import { createLights, createSky, GROUND_TEXTURES } from "./game/environment";
@@ -124,6 +124,10 @@ const SHADE_REFRESH_FRAMES = 5;
 export const START_COLORS = [Color3.FromHexString("#3b7bff"), Color3.FromHexString("#ff4a3b")];
 // Zone de préparation par défaut : rayon des zones du jeu aujourd'hui (START_ZONES).
 export const START_RADIUS = 8;
+// Repères des zones de contrôle dans l'éditeur : A (côté de l'Aube), B (centre), C (côté du Crépuscule).
+export const CONTROL_COLORS = [Color3.FromHexString("#ffc845"), Color3.FromHexString("#e8e8e8"), Color3.FromHexString("#a874ff")];
+// Rayon du cercle de prise montré autour de chaque stèle (proposition du croquis, à régler en jeu).
+const CONTROL_CAPTURE_PREVIEW = 8;
 // Personnages du mode jeu, dans l'ordre de l'écran de choix.
 export const CLASS_LIST = Object.values(CLASSES);
 export const CATALOG_ITEMS = new Map(CATALOG.items.map((item) => [item.id, item]));
@@ -206,6 +210,8 @@ export interface EditState {
   scatter: ScatterRule[];
   // Zones de préparation des deux équipes.
   starts: MapStart[];
+  // Zones de contrôle et leurs stèles.
+  control: MapControl;
   // Musiques des rives.
   music: MapMusic;
   // Volumes de l'ambiance sonore.
@@ -226,6 +232,7 @@ type GroundPatch =
   | { kind: "water"; before: number; after: number }
   | { kind: "scatter"; before: ScatterRule[]; after: ScatterRule[] }
   | { kind: "starts"; before: MapStart[]; after: MapStart[] }
+  | { kind: "control"; before: MapControl; after: MapControl }
   | { kind: "music"; before: MapMusic; after: MapMusic }
   | { kind: "soundMix"; before: MapSoundMix; after: MapSoundMix };
 // Pinceau de relief par défaut.
@@ -237,9 +244,8 @@ export const BRUSH_MAX = 20;
 // Écart entre deux touches du pinceau le long d'un trait (part du rayon).
 const BRUSH_SPACING = 0.25;
 
-// Essai des zones de contrôle : limites (part de l'axe entre les départs), teinte du sol et des herbes selon le camp qui
-// tient la zone (l'Aube, le Crépuscule, neutre), plantes de chaque camp.
-const ZONE_CUTS = [0.323, 0.61];
+// Essai des zones de contrôle : teinte du sol et des herbes selon le camp qui tient la zone (l'Aube, le Crépuscule,
+// neutre), plantes de chaque camp.
 const ZONE_TINTS: [number, number, number][] = [
   [1.1, 1.03, 0.82],
   [0.68, 0.66, 0.86],
@@ -550,6 +556,8 @@ export class MapStage {
     map = { ...map };
     this.starts = draft?.starts ?? map.starts ?? [];
     if (draft?.starts) this.startsEdited = true;
+    this.control = draft?.control ?? map.control ?? DEFAULT_CONTROL;
+    if (draft?.control) this.controlEdited = true;
     this.music = draft?.music ?? map.music ?? {};
     if (draft?.music) this.musicEdited = true;
     this.soundMix = draft?.soundMix ?? map.soundMix ?? {};
@@ -647,19 +655,12 @@ export class MapStage {
   private scatterSpots = new Map<Mesh, Float32Array>();
   private zoneSwaps = new Map<string, { asset: string; node: TransformNode }>();
 
-  private zoneFrame(): { ax: number; az: number; ux: number; uz: number; cuts: [number, number] } | null {
-    const [a, b] = this.starts;
-    if (!a || !b) return null;
-    const length = Math.hypot(b.x - a.x, b.z - a.z);
-    if (length < 1) return null;
-    return { ax: a.x, az: a.z, ux: (b.x - a.x) / length, uz: (b.z - a.z) / length, cuts: [length * ZONE_CUTS[0], length * ZONE_CUTS[1]] };
+  private zoneFrame() {
+    return controlFrame(this.starts, this.control);
   }
 
   zoneAt(x: number, z: number): number {
-    const f = this.zoneFrame();
-    if (!f) return 1;
-    const s = (x - f.ax) * f.ux + (z - f.az) * f.uz;
-    return s < f.cuts[0] ? 0 : s < f.cuts[1] ? 1 : 2;
+    return controlZoneAt(this.zoneFrame(), x, z);
   }
 
   // Aperçu : la végétation de chaque zone suit le camp qui la tient (sol teinté, herbes et fleurs teintées, plantes
@@ -1577,6 +1578,8 @@ export class MapStage {
       this.applyWater(ground[side]);
     } else if (ground.kind === "starts") {
       this.applyStarts(ground[side]);
+    } else if (ground.kind === "control") {
+      this.applyControl(ground[side]);
     } else if (ground.kind === "music") {
       this.applyMusic(ground[side]);
     } else if (ground.kind === "soundMix") {
@@ -1950,6 +1953,30 @@ export class MapStage {
     return this.startsEdited ? this.starts : undefined;
   }
 
+  private control: MapControl = DEFAULT_CONTROL;
+  private controlEdited = false;
+
+  // Zones de contrôle (limites, stèles), annulables.
+  setControl(control: MapControl) {
+    if (!this.doc || JSON.stringify(control) === JSON.stringify(this.control)) return;
+    const before = this.control;
+    this.applyControl(control);
+    this.doc.commitPaint({ kind: "control", before, after: control } satisfies GroundPatch);
+    this.onEdit();
+  }
+
+  private applyControl(control: MapControl) {
+    this.control = control;
+    this.controlEdited = true;
+    this.drawStarts();
+    if (this.zoneOwners.some((owner) => owner !== null)) this.previewZones(this.zoneOwners);
+  }
+
+  // Zones de contrôle à garder dans le brouillon (si elles ont changé), ou undefined.
+  get draftControl(): MapControl | undefined {
+    return this.controlEdited ? this.control : undefined;
+  }
+
   // Chaque zone : un anneau coloré posé sur le sol (seulement dans l'éditeur, caché en mode jeu).
   private drawStarts() {
     this.startsStale = false;
@@ -1987,6 +2014,78 @@ export class MapStage {
       ring.isPickable = false;
       ring.setEnabled(!this.player);
       this.startRings.push(ring);
+    });
+    this.drawControl(grids);
+  }
+
+  // Zones de contrôle (seulement dans l'éditeur, comme les zones de préparation) : les deux limites, tracées d'un bord à
+  // l'autre de la carte, et chaque stèle (un poteau et le cercle de prise), aux couleurs de sa zone.
+  private drawControl(grids: MapGrids) {
+    const frame = this.zoneFrame();
+    const size = this.map?.size ?? 0;
+    if (!frame || !size) return;
+    const half = size / 2;
+    const add = (name: string, positions: number[], indices: number[], color: Color3) => {
+      const mesh = new Mesh(name, this.scene);
+      const data = new VertexData();
+      data.positions = positions;
+      data.indices = indices;
+      data.applyToMesh(mesh);
+      const material = new StandardMaterial(`${name}-material`, this.scene);
+      material.disableLighting = true;
+      material.emissiveColor = color;
+      material.backFaceCulling = false;
+      mesh.material = material;
+      mesh.isPickable = false;
+      mesh.setEnabled(!this.player);
+      this.startRings.push(mesh);
+    };
+    // Limites : un ruban posé sur le sol, en tirets, le long de la perpendiculaire à l'axe.
+    frame.cuts.forEach((cut, index) => {
+      const cx = frame.ax + frame.ux * cut;
+      const cz = frame.az + frame.uz * cut;
+      const positions: number[] = [];
+      const indices: number[] = [];
+      const width = 0.3;
+      for (let t = -size; t < size; t += 3) {
+        const points: [number, number][] = [];
+        for (const along of [t, t + 1.8]) points.push([cx - frame.uz * along, cz + frame.ux * along]);
+        if (points.some(([x, z]) => Math.abs(x) > half || Math.abs(z) > half)) continue;
+        const k = positions.length / 3;
+        for (const [x, z] of points) {
+          const y = mapHeight(grids, x, z) + 0.15;
+          positions.push(x - frame.ux * width, y, z - frame.uz * width, x + frame.ux * width, y, z + frame.uz * width);
+        }
+        indices.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
+      }
+      if (indices.length) add(`control-cut-${index}`, positions, indices, CONTROL_COLORS[1]);
+    });
+    // Stèles : un poteau et le cercle de prise.
+    this.control.steles.forEach((stele, zone) => {
+      const color = CONTROL_COLORS[zone] ?? CONTROL_COLORS[1];
+      const ground = mapHeight(grids, stele.x, stele.z);
+      const positions: number[] = [];
+      const indices: number[] = [];
+      const segments = 64;
+      for (let i = 0; i <= segments; i++) {
+        const a = (i / segments) * Math.PI * 2;
+        for (const r of [CONTROL_CAPTURE_PREVIEW - 0.25, CONTROL_CAPTURE_PREVIEW]) {
+          const x = stele.x + Math.cos(a) * r;
+          const z = stele.z + Math.sin(a) * r;
+          positions.push(x, mapHeight(grids, x, z) + 0.12, z);
+        }
+        if (i < segments) indices.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+      }
+      add(`control-ring-${zone}`, positions, indices, color);
+      const post = CreateBox(`control-stele-${zone}`, { width: 0.8, depth: 0.8, height: 3 }, this.scene);
+      post.position.set(stele.x, ground + 1.5, stele.z);
+      const material = new StandardMaterial(`control-stele-${zone}-material`, this.scene);
+      material.disableLighting = true;
+      material.emissiveColor = color;
+      post.material = material;
+      post.isPickable = false;
+      post.setEnabled(!this.player);
+      this.startRings.push(post);
     });
   }
 
@@ -3181,6 +3280,7 @@ export class MapStage {
       waterLevel: this.map?.waterLevel ?? NO_WATER,
       scatter: this.scatterRules,
       starts: this.starts,
+      control: this.control,
       music: this.music,
       soundMix: this.soundMix,
       pathPoints: this.pathPoints.length,
@@ -3200,6 +3300,7 @@ export class MapStage {
     if (this.scatterRules.length) saved.scatter = this.scatterRules;
     else delete saved.scatter;
     saved.starts = this.starts;
+    saved.control = this.control;
     if (this.music.aube || this.music.crepuscule) saved.music = this.music;
     else delete saved.music;
     if (Object.keys(this.soundMix).length) saved.soundMix = this.soundMix;
