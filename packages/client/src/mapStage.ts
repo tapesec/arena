@@ -569,6 +569,8 @@ export class MapStage {
     for (const object of objects) this.createAnchor(object);
     this.rebuildScatter();
     if (!this.viewer) this.drawStarts();
+    // Camps des zones reçus pendant le chargement (contrôle de zones) : appliqués maintenant que tout est là.
+    if (this.zoneOwners.some((owner) => owner !== null)) this.previewZones(this.zoneOwners);
     this.onEdit();
   }
 
@@ -691,7 +693,14 @@ export class MapStage {
         if (!node) continue;
         node.parent = this.holder;
         placeAnchor(node, object);
-        for (const mesh of node.getChildMeshes(false)) mesh.isPickable = false;
+        const meshes = node.getChildMeshes(false);
+        for (const mesh of meshes) mesh.isPickable = false;
+        // Ombres portées et reçues, comme la plante qu'elle remplace (voir createAnchor).
+        this.shadows.cast(meshes);
+        for (const mesh of meshes) {
+          const source = mesh instanceof InstancedMesh ? mesh.sourceMesh : mesh;
+          if (!source.receiveShadows) source.receiveShadows = true;
+        }
         freeze(node, true);
         this.zoneSwaps.set(object.id, { asset: target, node });
       }
@@ -734,6 +743,14 @@ export class MapStage {
     }
     const step = Math.min(1, dt * FADE_SPEED);
     for (const fader of this.faders) {
+      // Décor caché (plante remplacée par celle du camp qui tient la zone) : rien à estomper, ses copies de fondu
+      // disparaissent avec lui.
+      if (fader.meshes.every((mesh) => mesh.parent && !mesh.parent.isEnabled())) {
+        if (fader.ghosts) for (const ghost of fader.ghosts) ghost.setEnabled(false);
+        if (fader.opacity !== 1) for (const mesh of fader.meshes) mesh.setEnabled(true);
+        fader.opacity = 1;
+        continue;
+      }
       // Boîte en coordonnées du monde (intersectsBox lit la boîte dans le repère de la pièce).
       const hides =
         !!focus &&
@@ -811,7 +828,11 @@ export class MapStage {
       this.buildFaders();
     }
     if (this.riverStale && this.banks && !this.banksStale) this.rebuildRiver();
-    if (this.rimStale && this.banks && !this.banksStale && !this.riverStale && this.templatesReady) this.rebuildRim();
+    if (this.rimStale && this.banks && !this.banksStale && !this.riverStale && this.templatesReady) {
+      this.rebuildRim();
+      // Sol de la couronne recréé : il reprend la teinte des zones prises.
+      if (this.zoneOwners.some((owner) => owner !== null)) this.previewZones(this.zoneOwners);
+    }
     this.updateBanks(Math.min(dt, 0.1));
     if (this.ambienceAudio) {
       this.updateAmbienceAudio(Math.min(dt, 0.1));
