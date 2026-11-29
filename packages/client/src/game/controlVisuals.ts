@@ -2,6 +2,8 @@ import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTexture";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
+import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { SubMesh } from "@babylonjs/core/Meshes/subMesh";
 import { LoadAssetContainerAsync } from "@babylonjs/core/Loading/sceneLoader";
 import type { AssetContainer } from "@babylonjs/core/assetContainer";
 import { CreateCylinder } from "@babylonjs/core/Meshes/Builders/cylinderBuilder";
@@ -75,6 +77,7 @@ interface ZoneVisual {
   ringMaterial: StandardMaterial;
   fill: Mesh;
   fillMaterial: StandardMaterial;
+  // Segments de l'arc dessinés (-1 : pas encore).
   fillProgress: number;
   fillCamp: number;
 }
@@ -118,15 +121,19 @@ export class ControlVisuals {
         flag.parent = root;
         flag.material = material;
         flag.setEnabled(false);
+        // Il flotte autour de son bord accroché au mât.
+        flag.setPivotPoint(new Vector3(-FLAG_WIDTH / 2 - 0.07, 0, 0));
         return flag;
       });
       const ringMaterial = this.glowMaterial(`control-ring-${index}`, NEUTRAL_COLOR, 0.55);
       const ring = this.ringMesh(`control-ring-${index}`, stele, 1, CONTROL_RULES.captureRadius - RING_WIDTH * 0.3, CONTROL_RULES.captureRadius);
       ring.material = ringMaterial;
       const fillMaterial = this.glowMaterial(`control-fill-${index}`, ALLY_COLOR, 0.9);
-      const fill = new Mesh(`control-fill-${index}`, scene);
+      // Arc de prise : le tour complet, construit une fois, un peu au-dessus du cercle ; la prise n'en dessine qu'une part.
+      const outer = CONTROL_RULES.captureRadius;
+      const fill = this.ringMesh(`control-fill-${index}`, stele, 1, outer - RING_WIDTH * 1.6, outer, 0.13);
       fill.material = fillMaterial;
-      fill.isPickable = false;
+      fill.setEnabled(false);
       for (const mesh of [mast, ...flags, ring]) mesh.isPickable = false;
       castShadows([mast]);
       this.zones.push({ root, steles: [null, null, null], flags, flagLevel: 0, flagCamp: -1, ring, ringMaterial, fill, fillMaterial, fillProgress: -1, fillCamp: -1 });
@@ -225,15 +232,17 @@ export class ControlVisuals {
     // Arc de la prise en cours, à la couleur du camp qui prend.
     const fillCamp = zone.capturer;
     const progress = fillCamp === -1 ? 0 : zone.progress;
-    if (fillCamp !== visual.fillCamp || Math.abs(progress - visual.fillProgress) > 0.004) {
+    // Nombre de segments de l'arc : on ne redessine qu'au segment près.
+    const segments = Math.round(RING_SEGMENTS * progress);
+    if (fillCamp !== visual.fillCamp || segments !== visual.fillProgress) {
       visual.fillCamp = fillCamp;
-      visual.fillProgress = progress;
-      const stele = this.control.steles[this.zones.indexOf(visual)];
-      if (progress > 0 && fillCamp !== -1 && stele) {
-        const outer = CONTROL_RULES.captureRadius;
-        this.fillRing(visual.fill, stele, progress, outer - RING_WIDTH * 1.6, outer);
-        visual.fill.setEnabled(true);
-      } else visual.fill.setEnabled(false);
+      visual.fillProgress = segments;
+      const fill = visual.fill;
+      if (segments > 0) {
+        fill.subMeshes = [];
+        new SubMesh(0, 0, fill.getTotalVertices(), 0, segments * 6, fill);
+        fill.setEnabled(true);
+      } else fill.setEnabled(false);
     }
     if (fillCamp !== -1) visual.fillMaterial.emissiveColor = campColor(fillCamp, myCamp);
   }
@@ -274,14 +283,9 @@ export class ControlVisuals {
     return material;
   }
 
-  // Couronne posée sur le sol autour de la stèle, sur une part (0 à 1) du tour, en partant du nord.
-  private ringMesh(name: string, center: { x: number; z: number }, part: number, inner: number, outer: number): Mesh {
+  // Couronne posée sur le sol autour de la stèle (à lift m au-dessus), sur une part (0 à 1) du tour, en partant du nord.
+  private ringMesh(name: string, center: { x: number; z: number }, part: number, inner: number, outer: number, lift = 0.1): Mesh {
     const mesh = new Mesh(name, this.scene);
-    this.fillRing(mesh, center, part, inner, outer);
-    return mesh;
-  }
-
-  private fillRing(mesh: Mesh, center: { x: number; z: number }, part: number, inner: number, outer: number) {
     const segments = Math.max(2, Math.ceil(RING_SEGMENTS * part));
     const positions: number[] = [];
     const indices: number[] = [];
@@ -290,15 +294,16 @@ export class ControlVisuals {
       for (const r of [inner, outer]) {
         const x = center.x + Math.sin(a) * r;
         const z = center.z + Math.cos(a) * r;
-        positions.push(x, this.heightAt(x, z) + 0.1, z);
+        positions.push(x, this.heightAt(x, z) + lift, z);
       }
       if (i < segments) indices.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
     }
     const data = new VertexData();
     data.positions = positions;
     data.indices = indices;
-    data.applyToMesh(mesh, true);
+    data.applyToMesh(mesh);
     mesh.isPickable = false;
+    return mesh;
   }
 
   // Soleil (rayons dorés) ou lune (croissant argenté), dessiné une fois sur une texture ; grisé : terne.
