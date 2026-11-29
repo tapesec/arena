@@ -11,5 +11,9 @@
   "pickupMaxPerZone": 3,
   "victoryThreshold": 1000,
   "respawnInterval": 60,
-  "matchMinutes": 15
+  "matchMinutes": 15,
+  "spawnProtectionRadius": 15,
+  "shrinkMinRadius": 25,
+  "shrinkSeconds": 120,
+  "shrinkDamagePercent": 10
 }

@@ -31,6 +31,8 @@ export type GameErrorCode =
   | "notFacing"
   | "needBack"
   | "needSide"
+  // Zone de départ protégée : on ne vise pas un ennemi dans la sienne, ni un ennemi resté dehors depuis la sienne.
+  | "spawnProtected"
   // Combo : ne part que juste après une autre technique (son identifiant est envoyé avec le code).
   | "combo";
 

@@ -42,6 +42,16 @@ const SECTIONS: { title: string; note?: string; fields: Field[] }[] = [
       { key: "victoryThreshold", label: "Seuil de la finale (le camp d'en face ne réapparaît plus)" },
       { key: "respawnInterval", label: "Vague de réapparition toutes les", unit: "s" },
       { key: "matchMinutes", label: "Durée de la partie (puis mort définitive pour tous)", unit: "min" },
+      { key: "spawnProtectionRadius", label: "Zone protégée autour des départs (rien à travers sa limite)", unit: "m" },
+    ],
+  },
+  {
+    title: "Resserrement",
+    note: "Commence quand un camp atteint le seuil, ou à la fin du temps : la zone de jeu se resserre vers le centre de la carte.",
+    fields: [
+      { key: "shrinkMinRadius", label: "Rayon final autour du centre", unit: "m" },
+      { key: "shrinkSeconds", label: "Durée du resserrement", unit: "s" },
+      { key: "shrinkDamagePercent", label: "Points de vie perdus par seconde hors de la zone", unit: "%" },
     ],
   },
 ];

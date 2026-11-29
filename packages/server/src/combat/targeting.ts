@@ -21,6 +21,20 @@ export function areEnemies(a: PlayerRuntime, b: PlayerRuntime): boolean {
   return a.state.team !== b.state.team;
 }
 
+// Dans une zone protégée (par défaut, celle de son équipe).
+export function insideHome(player: PlayerRuntime, home = player.homeZone): boolean {
+  return !!home && Math.hypot(player.state.x - home.x, player.state.z - home.z) <= home.radius;
+}
+
+// Zones de départ protégées (contrôle de zones) : rien d'hostile ne passe leur limite, dans un sens comme dans l'autre.
+// Un ennemi ne touche pas un joueur dans sa zone ; un joueur dans sa zone ne touche pas un ennemi resté dehors (mais
+// bien un ennemi entré chez lui).
+export function spawnShielded(source: PlayerRuntime, target: PlayerRuntime): boolean {
+  if (!areEnemies(source, target)) return false;
+  if (insideHome(target)) return true;
+  return insideHome(source) && !insideHome(target, source.homeZone);
+}
+
 // Détermine la cible de la compétence selon son type.
 export function pickTarget(players: ReadonlyMap<string, PlayerRuntime>, caster: PlayerRuntime, ability: AbilityDef): string | null {
   if (ability.target === "self" || ability.target === "enemiesAround") return caster.id;
@@ -45,6 +59,7 @@ export function validateTarget(players: ReadonlyMap<string, PlayerRuntime>, cast
   const enemy = areEnemies(caster, target);
   if (ability.target === "enemy" && !enemy) return "notHostile";
   if (ability.target !== "enemy" && enemy) return "hostile";
+  if (enemy && spawnShielded(caster, target)) return "spawnProtected";
   if (ability.target === "otherAlly" && target === caster) return "needOtherAlly";
   if (ability.target === "deadAlly") {
     if (target.alive) return "targetNotDead";
@@ -89,6 +104,7 @@ export function affectedBy(players: ReadonlyMap<string, PlayerRuntime>, caster: 
     (p) =>
       p.alive !== revives &&
       areEnemies(caster, p) === offensive &&
+      !(offensive && spawnShielded(caster, p)) &&
       distance(center.state, p.state) <= ability.radius! &&
       (throughWalls || hasLineOfSight(center.state, p.state)),
   );

@@ -140,6 +140,15 @@ export const ArenaState = schema(
     resources0: t.uint16().default(0),
     resources1: t.uint16().default(0),
     pickups: t.map(PickupState),
+    // Finale : un camp a atteint le seuil, ou le temps est écoulé (des morts sont de nouveau définitives).
+    final: t.boolean().default(false),
+    // Secondes avant la fin du temps de la partie, et avant la prochaine vague de réapparition.
+    matchTimeLeft: t.float32().default(0),
+    respawnIn: t.float32().default(0),
+    // Camps qui réapparaissent encore (bit 0 : l'Aube, bit 1 : le Crépuscule).
+    respawning: t.uint8().default(3),
+    // Rayon de la zone de jeu qui se resserre vers le centre de la carte (0 : pas de resserrement).
+    shrinkRadius: t.float32().default(0),
     // Écran de chargement : tous les joueurs de la partie, sans filtre (rempli au lancement du chargement).
     loading: t.map(LoadingState),
   },

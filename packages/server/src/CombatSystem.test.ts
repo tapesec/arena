@@ -1722,3 +1722,48 @@ describe("Gardien : nouvelles compétences", () => {
     assert.equal(pretre.state.hp, pretre.state.maxHp - 270);
   });
 });
+
+describe("Zones de départ protégées (contrôle de zones)", () => {
+  // Zone de départ de l'équipe 0 autour de (0, 0) (positions de test décalées de OFFSET_X), rayon 10 m.
+  const home = () => ({ x: OFFSET_X, z: 0, radius: 10 });
+
+  it("un ennemi ne touche pas un joueur dans sa zone de départ", () => {
+    const inside = world.spawn("a", "gardien", 0, 0, 0, 0);
+    inside.homeZone = home();
+    const enemy = world.spawn("e", "lame", 1, 0, 2, Math.PI);
+    world.combat.setTarget(enemy.id, inside.id);
+    world.combat.toggleAttack(enemy.id);
+    world.run(3);
+    assert.equal(inside.state.hp, inside.state.maxHp);
+  });
+
+  it("depuis sa zone, on ne touche pas un ennemi resté dehors, mais bien un ennemi entré", () => {
+    const inside = world.spawn("a", "lame", 0, 0, 9, 0);
+    inside.homeZone = home();
+    const outside = world.spawn("e", "gardien", 1, 0, 11, Math.PI);
+    world.combat.setTarget(inside.id, outside.id);
+    world.combat.toggleAttack(inside.id);
+    world.run(3);
+    assert.equal(outside.state.hp, outside.state.maxHp);
+    // L'ennemi entre dans la zone : il est touché.
+    outside.state.z = 9.8;
+    inside.state.z = 8;
+    world.run(4);
+    assert.ok(outside.state.hp < outside.state.maxHp);
+  });
+
+  it("la réapparition rend toute la vie à sa position", () => {
+    const player = world.spawn("a", "gardien", 0, 0, 0, 0);
+    player.state.hp = 0;
+    world.combat.respawn(player.id, { x: OFFSET_X + 5, z: 5 }, 1);
+    assert.equal(player.state.hp, player.state.maxHp);
+    assert.equal(player.state.x, OFFSET_X + 5);
+  });
+
+  it("les dégâts de la zone de jeu tuent sans tueur", () => {
+    const player = world.spawn("a", "gardien", 0, 0, 0, 0);
+    world.combat.zoneDamage(player.id, player.state.maxHp + 10);
+    assert.equal(player.state.hp, 0);
+    assert.equal(world.kills[0]?.killerTeam, -1);
+  });
+});

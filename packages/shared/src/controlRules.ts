@@ -29,6 +29,14 @@ export interface ControlRules {
   respawnInterval: number;
   // Durée (min) de la partie avant la mort définitive pour les deux camps.
   matchMinutes: number;
+  // Rayon (m) de la zone protégée autour de chaque zone de départ : aucun sort ni coup à travers sa limite, dans un
+  // sens comme dans l'autre, et rien à y ramasser.
+  spawnProtectionRadius: number;
+  // Resserrement (à la finale ou à la fin du temps) : rayon final (m) autour du centre de la carte, durée (s), et part
+  // des points de vie perdue chaque seconde hors de la zone (%).
+  shrinkMinRadius: number;
+  shrinkSeconds: number;
+  shrinkDamagePercent: number;
 }
 
 export const DEFAULT_CONTROL_RULES: ControlRules = {
@@ -45,6 +53,10 @@ export const DEFAULT_CONTROL_RULES: ControlRules = {
   victoryThreshold: 1000,
   respawnInterval: 60,
   matchMinutes: 15,
+  spawnProtectionRadius: 15,
+  shrinkMinRadius: 25,
+  shrinkSeconds: 120,
+  shrinkDamagePercent: 10,
 };
 
 // Bornes de chaque réglage (l'éditeur s'y tient ; un fichier modifié à la main y est ramené).
@@ -62,6 +74,10 @@ export const CONTROL_RULE_LIMITS: Record<keyof ControlRules, { min: number; max:
   victoryThreshold: { min: 50, max: 10000, step: 50 },
   respawnInterval: { min: 5, max: 300, step: 5 },
   matchMinutes: { min: 1, max: 60, step: 1 },
+  spawnProtectionRadius: { min: 0, max: 60, step: 1 },
+  shrinkMinRadius: { min: 5, max: 150, step: 1 },
+  shrinkSeconds: { min: 10, max: 600, step: 5 },
+  shrinkDamagePercent: { min: 0, max: 100, step: 1 },
 };
 
 // Valeur ramenée dans les bornes d'un réglage et arrondie à son pas (un nombre de joueurs reste entier).

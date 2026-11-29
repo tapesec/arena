@@ -208,6 +208,7 @@ export const fr: Record<TextKey, string> = {
   "error.outOfRangeNearSight": "Cible hors de portée (vision réduite)",
   "error.tooClose": "Cible trop proche",
   "error.noLineOfSight": "Cible hors de vue",
+  "error.spawnProtected": "Zone de départ protégée : rien ne passe sa limite",
   "error.notFacing": "Vous devez faire face à la cible",
   "error.needBack": "Placez-vous dans le dos de la cible",
   "error.needSide": "Placez-vous sur le flanc de la cible",

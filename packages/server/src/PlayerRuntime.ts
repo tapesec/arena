@@ -63,6 +63,8 @@ export class PlayerRuntime {
   roll: { x: number; z: number; elapsed: number; facing: number; blocked?: boolean } | null = null;
   // Bilan de la partie (récap de l'écran de fin).
   stats = emptyStats();
+  // Zone protégée autour de la zone de départ de son équipe (contrôle de zones), null : aucune protection.
+  homeZone: { x: number; z: number; radius: number } | null = null;
 
   constructor(
     readonly id: string,

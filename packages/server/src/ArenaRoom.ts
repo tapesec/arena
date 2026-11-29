@@ -86,6 +86,12 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
 
   // Contrôle de zones : créé au début du combat.
   private control: ControlSystem | null = null;
+  // Camps qui réapparaissent encore (0 : l'Aube, 1 : le Crépuscule), prochaine vague (secondes de combat), début du
+  // resserrement (idem, null avant la finale), dégâts du resserrement pas encore appliqués (fractions de point).
+  private respawnOpen = [true, true];
+  private nextWave = Infinity;
+  private shrinkStartedAt: number | null = null;
+  private zoneDamageOwed = new Map<string, number>();
 
   // Joueurs visibles par chaque équipe, recalculés à chaque tick.
   private teamVisibility = new Map<number, Set<string>>();
@@ -415,6 +421,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
         this.updateBots(dt);
         this.combat.tick(dt);
         this.updateControl(dt);
+        this.updateMatchFlow(dt);
         this.checkForWinner();
         break;
     }
@@ -543,6 +550,12 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
   // --- Contrôle de zones ---
 
   private startControl() {
+    // Zones de départ protégées : chacun est à l'abri dans celle de son équipe (voir spawnShielded).
+    for (const runtime of this.combat.players.values()) {
+      const zone = startZoneOf(runtime.state.team, this.state.campSwap);
+      runtime.homeZone = { x: zone.x, z: zone.z, radius: Math.max(zone.radius, CONTROL_RULES.spawnProtectionRadius) };
+    }
+    this.nextWave = CONTROL_RULES.respawnInterval;
     const control = normalizeControl(ARENA_MAP.control);
     const range = ARENA_SIZE / 2 - CONTROL_EDGE_MARGIN;
     this.control = new ControlSystem({
@@ -554,7 +567,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       validSpot: (pos: Position) =>
         !isInsideObstacle(pos, PLAYER_RADIUS + 0.5) &&
         this.pathfinder.reachable(pos) &&
-        START_ZONES.every((zone) => Math.hypot(pos.x - zone.x, pos.z - zone.z) > zone.radius + PICKUP_START_MARGIN) &&
+        START_ZONES.every((zone) => Math.hypot(pos.x - zone.x, pos.z - zone.z) > Math.max(zone.radius, CONTROL_RULES.spawnProtectionRadius) + PICKUP_START_MARGIN) &&
         this.pathfinder.findPath(control.steles[1], pos) !== null,
       randomPoint: () => ({ x: (Math.random() * 2 - 1) * range, z: (Math.random() * 2 - 1) * range }),
       events: {
@@ -597,9 +610,63 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     this.state.resources1 = Math.min(0xffff, Math.floor(control.resources[1]));
   }
 
-  // Élimination d'un ennemi : le camp du tueur gagne des ressources.
+  // Déroulement : finale (un camp au seuil, ou fin du temps), vagues de réapparition dans les zones de départ,
+  // resserrement de la zone de jeu vers le centre de la carte.
+  private updateMatchFlow(dt: number) {
+    const control = this.control;
+    if (!control || this.fightStartedAt === null) return;
+    const rules = CONTROL_RULES;
+    const elapsed = (this.elapsedMs - this.fightStartedAt) / 1000;
+    const timeUp = elapsed >= rules.matchMinutes * 60;
+    const reached = [control.resources[0] >= rules.victoryThreshold, control.resources[1] >= rules.victoryThreshold];
+    // Un camp ne réapparaît plus quand l'autre a atteint le seuil, ni personne une fois le temps écoulé.
+    this.respawnOpen = [!timeUp && !reached[1], !timeUp && !reached[0]];
+    this.state.respawning = (this.respawnOpen[0] ? 1 : 0) | (this.respawnOpen[1] ? 2 : 0);
+    this.state.final = timeUp || reached[0] || reached[1];
+    this.state.matchTimeLeft = Math.max(0, rules.matchMinutes * 60 - elapsed);
+    if (elapsed >= this.nextWave) {
+      this.nextWave += rules.respawnInterval;
+      this.respawnWave();
+    }
+    this.state.respawnIn = Math.max(0, this.nextWave - elapsed);
+    // Resserrement : du coin de la carte jusqu'au rayon final, en shrinkSeconds, à partir de la finale.
+    if (this.state.final && this.shrinkStartedAt === null) this.shrinkStartedAt = elapsed;
+    if (this.shrinkStartedAt === null) return;
+    const progress = Math.min(1, (elapsed - this.shrinkStartedAt) / rules.shrinkSeconds);
+    const start = (ARENA_SIZE / 2) * Math.SQRT2;
+    const radius = start + (rules.shrinkMinRadius - start) * progress;
+    this.state.shrinkRadius = radius;
+    for (const runtime of this.combat.players.values()) {
+      if (!runtime.alive || Math.hypot(runtime.state.x, runtime.state.z) <= radius) continue;
+      // Dégâts en fractions, appliqués par point entier.
+      const owed = (this.zoneDamageOwed.get(runtime.id) ?? 0) + ((runtime.state.maxHp * rules.shrinkDamagePercent) / 100) * dt;
+      const whole = Math.floor(owed);
+      this.zoneDamageOwed.set(runtime.id, owed - whole);
+      if (whole > 0) this.combat.zoneDamage(runtime.id, whole);
+    }
+  }
+
+  // Vague de réapparition : les morts des camps qui réapparaissent encore reviennent dans leur zone de départ.
+  private respawnWave() {
+    const campSwap = this.state.campSwap;
+    const dead = [...this.combat.players.values()].filter((runtime) => !runtime.alive && this.respawnOpen[campOfTeam(runtime.state.team, campSwap)]);
+    if (!dead.length) return;
+    const index = [0, 0];
+    const counts = [0, 0];
+    for (const runtime of dead) counts[runtime.state.team]++;
+    for (const runtime of dead) {
+      const team = runtime.state.team;
+      const zone = startZoneOf(team, campSwap);
+      const spawn = spawnPosition(zone, index[team]++, counts[team]);
+      this.combat.respawn(runtime.id, spawn, Math.atan2(-zone.x, -zone.z));
+      this.zoneDamageOwed.delete(runtime.id);
+    }
+    this.broadcast("respawn", { ids: dead.map((runtime) => runtime.id) });
+  }
+
+  // Élimination d'un ennemi : le camp du tueur gagne des ressources (rien pour une mort hors de la zone de jeu).
   private rewardKill(kill: KillEvent) {
-    if (!this.control || kill.killerTeam === kill.victimTeam) return;
+    if (!this.control || kill.killerTeam < 0 || kill.killerTeam === kill.victimTeam) return;
     this.control.rewardKill(campOfTeam(kill.killerTeam, this.state.campSwap) as 0 | 1);
   }
 
@@ -612,8 +679,10 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     });
     this.state.alive0 = alive[0];
     this.state.alive1 = alive[1];
-    if (alive[0] > 0 && alive[1] > 0) return;
-    this.endMatch(alive[0] > 0 ? 0 : alive[1] > 0 ? 1 : -1);
+    // Contrôle de zones : une équipe sans survivant n'a perdu que si elle ne réapparaît plus.
+    const out = [0, 1].map((team) => alive[team] === 0 && (!this.control || !this.respawnOpen[campOfTeam(team, this.state.campSwap)]));
+    if (!out[0] && !out[1]) return;
+    this.endMatch(out[0] && out[1] ? -1 : out[0] ? 1 : 0);
   }
 
   private endMatch(winner: number) {
@@ -703,9 +772,11 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     }
   }
 
-  // Un joueur mort pendant le combat devient spectateur : il voit toute l'arène, sans brouillard de guerre.
+  // Un joueur mort pendant le combat devient spectateur : il voit toute l'arène, sans brouillard de guerre. Pas s'il
+  // attend la prochaine vague de réapparition (contrôle de zones) : il ne voit que ce que voit son équipe.
   private isSpectator(player: PlayerState): boolean {
-    return this.phase === "fighting" && player.hp <= 0;
+    if (this.phase !== "fighting" || player.hp > 0) return false;
+    return !this.control || !this.respawnOpen[campOfTeam(player.team, this.state.campSwap)];
   }
 
   private nextColorIndex(): number {
