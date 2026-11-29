@@ -115,6 +115,7 @@ export function buildControlFrame(state: MatchStateView, myCamp: number): Contro
     timeLeft: Math.ceil(state.matchTimeLeft ?? 0),
     respawnIn: Math.ceil(state.respawnIn ?? 0),
     canRespawn: ((state.respawning ?? 3) & (1 << myCamp)) !== 0,
+    shrinkRadius: Math.round(state.shrinkRadius ?? 0),
   };
 }
 

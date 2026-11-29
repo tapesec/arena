@@ -117,6 +117,15 @@ export interface ControlFrame {
   timeLeft: number;
   respawnIn: number;
   canRespawn: boolean;
+  // Rayon de la zone de jeu qui se resserre (0 : pas de resserrement).
+  shrinkRadius: number;
+}
+
+// Minicarte : sa position et son orientation, ses coéquipiers et les ennemis visibles (positions arrondies).
+export interface MinimapFrame {
+  self: { x: number; z: number; facing: number } | null;
+  allies: { x: number; z: number }[];
+  enemies: { x: number; z: number }[];
 }
 
 // Annonce d'une zone prise ou ramenée à neutre.
@@ -264,6 +273,8 @@ interface HudState {
   // Éliminations de la partie, la plus récente en premier (annonce au centre et fil à droite).
   kills: KillFrame[];
   addKill: (kill: Omit<KillFrame, "id" | "at">) => void;
+  minimap: MinimapFrame | null;
+  setMinimap: (minimap: MinimapFrame | null) => void;
   // Dernière zone prise ou neutralisée (annonce sous le bandeau des zones).
   zoneNotice: ZoneNotice | null;
   setZoneNotice: (notice: Omit<ZoneNotice, "at">) => void;
@@ -301,6 +312,7 @@ const freshGame = {
   orderWheel: null,
   kills: [],
   zoneNotice: null,
+  minimap: null,
   summary: null,
 };
 
@@ -347,6 +359,7 @@ export const useHudStore = create<HudState>((set) => ({
   setStatus: (status, error) => set(status === "replaced" ? { status, error: null, match: null } : { status, error: error ?? null }),
   setMatch: (match, teammates) => set({ match, teammates }),
   setSummary: (summary) => set({ summary }),
+  setMinimap: (minimap) => set({ minimap }),
   setZoneNotice: (notice) => set({ zoneNotice: { ...notice, at: performance.now() } }),
   addKill: (kill) => set((s) => ({ kills: [{ ...kill, id: (s.kills[0]?.id ?? 0) + 1, at: performance.now() }, ...s.kills].slice(0, KILLS_KEPT) })),
   setLoading: (loading, loaded) => set({ loading, loaded }),

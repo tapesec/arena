@@ -197,6 +197,7 @@ export class Game {
   // la végétation et à la lumière de la carte.
   private controlVisuals: ControlVisuals | null = null;
   private zoneSceneryKey = ",,";
+  private minimapKey = "";
   private mapAudioStarted = false;
   private shadows: Shadows | null = null;
   private fog: FogOfWar;
@@ -1379,6 +1380,7 @@ export class Game {
     const now = performance.now();
     if (now - this.lastHudRefresh < HUD_REFRESH_MS) return;
     this.lastHudRefresh = now;
+    this.refreshMinimap(self);
     const nameOf = (id: string) => this.players.get(id)?.state.name ?? "";
 
     const selfFrame = self ? buildSelfFrame(self, target, nameOf) : null;
@@ -1398,6 +1400,23 @@ export class Game {
     hud.setFrames(selfFrame, targetFrame, group);
     hud.setMatch(matchFrame, teammates);
     hud.setLoading(loading, loaded);
+  }
+
+  // Minicarte : positions arrondies au demi-mètre, l'orientation au degré près ; le store n'est prévenu que si elles
+  // ont changé.
+  private refreshMinimap(self: PlayerVisual | undefined) {
+    const round = (v: number) => Math.round(v * 2) / 2;
+    const team = self?.state.team;
+    const others = [...this.players.values()].filter((p) => p !== self && p.isAlive && p.root.isEnabled());
+    const frame = {
+      self: self?.isAlive ? { x: round(self.root.position.x), z: round(self.root.position.z), facing: Math.round(self.root.rotation.y * 57.3) / 57.3 } : null,
+      allies: others.filter((p) => p.state.team === team).map((p) => ({ x: round(p.root.position.x), z: round(p.root.position.z) })),
+      enemies: others.filter((p) => p.state.team !== team).map((p) => ({ x: round(p.root.position.x), z: round(p.root.position.z) })),
+    };
+    const key = JSON.stringify(frame);
+    if (key === this.minimapKey) return;
+    this.minimapKey = key;
+    useHudStore.getState().setMinimap(frame);
   }
 }
 

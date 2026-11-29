@@ -4,6 +4,7 @@ import { EndScreen } from "./EndScreen";
 import { GameCanvas } from "./GameCanvas";
 import { KillBoard, KillFeed } from "./KillBoard";
 import { ControlBar } from "./ControlBar";
+import { Minimap } from "./hud/Minimap";
 import { MUSIC } from "./game/commonSounds";
 import { t } from "./i18n";
 import { useHudStore } from "./store";
@@ -95,6 +96,7 @@ function Hud() {
       <PhaseBanner />
       <KillBoard />
       <ControlBar />
+      <Minimap />
       <SpectatorBanner />
       <FlashMessage />
       <HintMessage />

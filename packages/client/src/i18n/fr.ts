@@ -122,6 +122,8 @@ export const fr: Record<TextKey, string> = {
   "match.dead": "Vous êtes mort",
   "kill.auto": "Attaque",
   "kill.zone": "hors de la zone",
+  "minimap.unlock": "Déverrouiller la minicarte (pour la déplacer)",
+  "minimap.lock": "Verrouiller la minicarte",
   "control.time": "Temps restant",
   "control.final": "Finale : les morts sont définitives",
   "match.respawnIn": "Retour dans votre zone de départ dans",

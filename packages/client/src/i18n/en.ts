@@ -131,6 +131,8 @@ export const en = {
   "match.dead": "You are dead",
   "kill.auto": "Attack",
   "kill.zone": "outside the zone",
+  "minimap.unlock": "Unlock the minimap (to move it)",
+  "minimap.lock": "Lock the minimap",
   "control.time": "Time left",
   "control.final": "Final: deaths are permanent",
   "match.respawnIn": "Back in your start zone in",
