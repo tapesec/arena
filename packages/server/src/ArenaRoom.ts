@@ -761,7 +761,14 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
         });
       }
       for (const [bot, { target }] of plans) groups.set(target, (groups.get(target) ?? new Set()).add(bot.player.id));
-      for (const [bot, { target, plan }] of plans) bot.plan = { ...plan, group: groups.get(target) };
+      // Zone protégée adverse à éviter, zone de jeu qui se resserre ; cercle de prise d'une zone à prendre ou à défendre
+      // (pas d'une zone tenue et calme : on peut en sortir).
+      const enemyStart = startZoneOf(1 - team, campSwap);
+      const avoid = { x: enemyStart.x, z: enemyStart.z, radius: Math.max(enemyStart.radius, rules.spawnProtectionRadius) };
+      const arena = this.state.shrinkRadius > 0 ? { x: 0, z: 0, radius: this.state.shrinkRadius } : undefined;
+      const anchorOf = (target: number) =>
+        target >= 0 && !calm(target) ? { x: steles[target].x, z: steles[target].z, radius: rules.captureRadius * 0.85 } : undefined;
+      for (const [bot, { target, plan }] of plans) bot.plan = { ...plan, group: groups.get(target), avoid, arena, anchor: plan.leash === Infinity ? undefined : anchorOf(target) };
     }
   }
 

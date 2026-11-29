@@ -94,11 +94,20 @@ export interface BotPlan {
   group?: ReadonlySet<string>;
   // Balade (zone tenue calme) : pickupRange se compte depuis le point à tenir, et non depuis le bot.
   roam?: boolean;
+  // Cercle de prise d'une zone à prendre ou à défendre : le bot y reste, même pour combattre ou lancer ses sorts (sa
+  // présence compte pour la prise).
+  anchor?: { x: number; z: number; radius: number };
+  // Zones à quitter au plus vite, avant tout combat : la zone de départ protégée de l'adversaire (on y prend des coups
+  // sans pouvoir les rendre), et l'extérieur de la zone de jeu qui se resserre (centre et rayon).
+  avoid?: { x: number; z: number; radius: number };
+  arena?: { x: number; z: number; radius: number };
 }
 
 // Un ennemi qui vise ce bot d'aussi loin que ceci (m, un peu plus que la portée des sorts) est combattu, même loin du
 // point à tenir : un bot riposte à qui le bombarde.
 const RETALIATE_RANGE = 34;
+// Marge (m) pour sortir d'une zone dangereuse (zone protégée adverse, extérieur de la zone de jeu).
+const ESCAPE_MARGIN = 3;
 // Un bot ne part pas ramasser avec un ennemi à moins de ceci (m).
 const PICKUP_SAFE_RANGE = 15;
 // Plan d'équipe : un soigneur ne traverse pas la carte pour un allié plus loin que ceci (m).
@@ -197,8 +206,10 @@ export class BotBrain {
         }
         if (this.scouting) this.scout();
         // Hésitation : le bot continue ce qu'il faisait au lieu de réagir.
-        else if (!(HUMAN_ERRORS.enabled && Math.random() < HUMAN_ERRORS.hesitation)) this.think();
-        this.follow();
+        else if (this.escape()) {
+          // Sortie d'une zone dangereuse : rien d'autre ne compte.
+        } else if (!(HUMAN_ERRORS.enabled && Math.random() < HUMAN_ERRORS.hesitation)) this.think();
+        if (!this.escaping) this.follow();
       } else this.stop();
     }
     this.steer(dt);
@@ -516,7 +527,7 @@ export class BotBrain {
         }
       }
       if (pickup) {
-        this.moveTo(pickup, 0.3);
+        this.goTo(pickup, 0.3);
         return;
       }
     }
@@ -636,7 +647,52 @@ export class BotBrain {
   // --- Déplacement ---
 
   // Se rend à moins de stopDistance de la destination, en contournant les obstacles.
+  // Contrôle de zones : dans la zone protégée adverse ou hors de la zone de jeu, le bot en sort tout droit (au plus
+  // court) avant de faire quoi que ce soit d'autre. Retourne vrai s'il s'en occupe.
+  private escaping = false;
+  private escape(): boolean {
+    this.escaping = false;
+    const plan = this.plan;
+    if (!plan) return false;
+    const { x, z } = this.player.state;
+    const avoid = plan.avoid;
+    if (avoid) {
+      const d = Math.hypot(x - avoid.x, z - avoid.z);
+      if (d < avoid.radius + ESCAPE_MARGIN) {
+        // Vers l'extérieur, dans l'axe qui l'éloigne du centre (vers le point à tenir s'il est pile au centre).
+        const dx = d > 0.5 ? (x - avoid.x) / d : plan.goal.x - avoid.x;
+        const dz = d > 0.5 ? (z - avoid.z) / d : plan.goal.z - avoid.z;
+        const n = Math.hypot(dx, dz) || 1;
+        const out = avoid.radius + ESCAPE_MARGIN * 2;
+        this.escaping = true;
+        this.goTo({ x: avoid.x + (dx / n) * out, z: avoid.z + (dz / n) * out }, 1);
+        return true;
+      }
+    }
+    const arena = plan.arena;
+    if (arena && Math.hypot(x - arena.x, z - arena.z) > arena.radius - ESCAPE_MARGIN) {
+      this.escaping = true;
+      this.goTo({ x: arena.x, z: arena.z }, Math.max(1, arena.radius * 0.5));
+      return true;
+    }
+    return false;
+  }
+
+  // Destination ramenée dans le cercle de prise (plan.anchor) : on y combat et on y lance ses sorts ; un ramassage
+  // (followPlan) ou une sortie de zone dangereuse passent par goTo, sans ce rappel.
   protected moveTo(destination: Position, stopDistance: number) {
+    const anchor = this.plan?.anchor;
+    if (anchor && this.leashed) {
+      const d = Math.hypot(destination.x - anchor.x, destination.z - anchor.z);
+      if (d > anchor.radius) {
+        destination = { x: anchor.x + ((destination.x - anchor.x) / d) * anchor.radius, z: anchor.z + ((destination.z - anchor.z) / d) * anchor.radius };
+        stopDistance = Math.min(stopDistance, 1);
+      }
+    }
+    this.goTo(destination, stopDistance);
+  }
+
+  private goTo(destination: Position, stopDistance: number) {
     const moved = !this.destination || distance(this.destination, destination) > 1.5;
     this.destination = { x: destination.x, z: destination.z };
     this.stopDistance = stopDistance;
