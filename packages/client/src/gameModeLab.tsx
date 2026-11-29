@@ -54,6 +54,15 @@ const SECTIONS: { title: string; note?: string; fields: Field[] }[] = [
       { key: "shrinkDamagePercent", label: "Points de vie perdus par seconde hors de la zone", unit: "%" },
     ],
   },
+  {
+    title: "Stratégie des bots",
+    note: "Tirée au sort pour chaque équipe au début du combat, puis à chaque zone prise, selon ces poids. En finale, toute l'équipe se regroupe.",
+    fields: [
+      { key: "botWeightGroups", label: "Deux groupes (5 visent la zone prioritaire, 3 tiennent la zone proche)" },
+      { key: "botWeightBloc", label: "Bloc (toute l'équipe ensemble)" },
+      { key: "botWeightRoles", label: "Rôles par classe (tanks et soigneurs ensemble, une Lame libre, le reste tient)" },
+    ],
+  },
 ];
 
 function readDraft(): ControlRules | null {

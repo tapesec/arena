@@ -15,5 +15,8 @@
   "spawnProtectionRadius": 15,
   "shrinkMinRadius": 25,
   "shrinkSeconds": 120,
-  "shrinkDamagePercent": 10
+  "shrinkDamagePercent": 10,
+  "botWeightGroups": 40,
+  "botWeightBloc": 30,
+  "botWeightRoles": 30
 }

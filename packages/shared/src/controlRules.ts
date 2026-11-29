@@ -37,6 +37,11 @@ export interface ControlRules {
   shrinkMinRadius: number;
   shrinkSeconds: number;
   shrinkDamagePercent: number;
+  // Bots : poids du tirage de la stratégie de chaque équipe (au début du combat et à chaque zone prise) entre deux
+  // groupes, bloc et rôles par classe (voir server/src/bots/zonePlanner.ts).
+  botWeightGroups: number;
+  botWeightBloc: number;
+  botWeightRoles: number;
 }
 
 export const DEFAULT_CONTROL_RULES: ControlRules = {
@@ -57,6 +62,9 @@ export const DEFAULT_CONTROL_RULES: ControlRules = {
   shrinkMinRadius: 25,
   shrinkSeconds: 120,
   shrinkDamagePercent: 10,
+  botWeightGroups: 40,
+  botWeightBloc: 30,
+  botWeightRoles: 30,
 };
 
 // Bornes de chaque réglage (l'éditeur s'y tient ; un fichier modifié à la main y est ramené).
@@ -78,6 +86,9 @@ export const CONTROL_RULE_LIMITS: Record<keyof ControlRules, { min: number; max:
   shrinkMinRadius: { min: 5, max: 150, step: 1 },
   shrinkSeconds: { min: 10, max: 600, step: 5 },
   shrinkDamagePercent: { min: 0, max: 100, step: 1 },
+  botWeightGroups: { min: 0, max: 100, step: 5 },
+  botWeightBloc: { min: 0, max: 100, step: 5 },
+  botWeightRoles: { min: 0, max: 100, step: 5 },
 };
 
 // Valeur ramenée dans les bornes d'un réglage et arrondie à son pas (un nombre de joueurs reste entier).

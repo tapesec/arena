@@ -74,6 +74,25 @@ export interface BotOrder {
   automatic?: boolean;
 }
 
+// Plan d'équipe en contrôle de zones (voir zonePlanner.ts, ArenaRoom.updateBotPlans) : où se tenir quand aucun ennemi
+// n'est en vue, et les soleils ou lunes que son camp peut ramasser.
+export interface BotPlan {
+  // Point à tenir (pied d'une stèle, centre de la carte en finale) et rayon où se placer autour.
+  goal: Position;
+  spread: number;
+  pickups: readonly Position[];
+  // Détour accepté pour ramasser (mètres) ; Infinity : le bot ramasse partout (rôle libre).
+  pickupRange: number;
+  // Défense d'une zone attaquée : passe avant le suivi d'office du chef humain.
+  urgent?: boolean;
+  // Distance au point à tenir au-delà de laquelle un ennemi n'est pas poursuivi (sauf s'il vient au bot) ; Infinity :
+  // chasse partout (finale).
+  leash: number;
+}
+
+// Un ennemi plus près que ceci (m) est toujours combattu, même loin du point à tenir.
+const SELF_DEFENSE_RANGE = 10;
+
 // Erreur humaine : les bots ne sont pas des machines parfaites. Modifiable (les tests la coupent).
 export const HUMAN_ERRORS = {
   enabled: true,
@@ -124,6 +143,10 @@ export class BotBrain {
 
   // Zone de départ de chaque équipe (la salle la règle d'après les camps tirés au sort).
   startZones: StartZone[] = START_ZONES;
+  // Contrôle de zones : plan donné par la salle (null : comportement d'avant, vers le camp adverse) ; place de ce bot
+  // autour du point à tenir (angle et part du rayon, tirés une fois : les bots ne s'empilent pas).
+  plan: BotPlan | null = null;
+  private planSpot = { angle: Math.random() * Math.PI * 2, reach: Math.sqrt(Math.random()) };
 
   constructor(
     readonly player: PlayerRuntime,
@@ -238,6 +261,8 @@ export class BotBrain {
       if (resume.issuer.alive && this.world.players.get(resume.issuer.id) === resume.issuer) this.order = resume;
     }
     if (this.order?.kind !== "follow") return;
+    // Défense d'une zone attaquée (contrôle de zones) : le suivi d'office attend.
+    if (this.plan?.urgent && this.order.automatic) return;
     if (this.enemies().length > 0 || this.guideIdle()) {
       this.order = null;
       return;
@@ -289,6 +314,10 @@ export class BotBrain {
         p.state.team !== this.player.state.team &&
         // Zone de départ protégée (contrôle de zones) : un ennemi qu'on ne peut pas toucher n'est pas une cible.
         !spawnShielded(this.player, p) &&
+        // Plan d'équipe : on ne poursuit pas un ennemi loin du point à tenir, sauf s'il vient à soi.
+        (!this.plan ||
+          Math.hypot(p.state.x - this.plan.goal.x, p.state.z - this.plan.goal.z) <= this.plan.leash ||
+          this.distanceTo(p) <= SELF_DEFENSE_RANGE) &&
         (this.noticedAt.get(p.id) ?? Infinity) <= this.combat.now,
     );
   }
@@ -400,6 +429,10 @@ export class BotBrain {
   // Sans ennemi en vue : les lanceurs suivent un allié de mêlée (à défaut, un joueur humain de leur équipe) ;
   // les autres vont là où un ennemi a été vu pour la dernière fois, puis vers le camp adverse, puis explorent.
   protected advance() {
+    if (this.plan) {
+      this.followPlan(this.plan);
+      return;
+    }
     if (CASTER_CLASSES.includes(this.classId)) {
       const others = this.otherAllies();
       const escort =
@@ -420,6 +453,31 @@ export class BotBrain {
       this.visitedEnemyZone = true;
     }
     this.moveTo(this.exploreTarget, 2);
+  }
+
+  // Contrôle de zones : sans ennemi en vue, un soleil ou une lune à portée de détour, sinon sa place près du point à
+  // tenir.
+  private followPlan(plan: BotPlan) {
+    if (this.enemies().length === 0) {
+      let pickup: Position | null = null;
+      let best = plan.pickupRange;
+      for (const p of plan.pickups) {
+        const d = this.distanceTo(p);
+        if (d < best) {
+          best = d;
+          pickup = p;
+        }
+      }
+      if (pickup) {
+        this.moveTo(pickup, 0.3);
+        return;
+      }
+    }
+    const spot = {
+      x: plan.goal.x + Math.cos(this.planSpot.angle) * plan.spread * this.planSpot.reach,
+      z: plan.goal.z + Math.sin(this.planSpot.angle) * plan.spread * this.planSpot.reach,
+    };
+    this.moveTo(this.pathfinder.reachable(spot) ? spot : plan.goal, 1.5);
   }
 
   // Point libre au hasard dans l'arène, à l'écart des bords, et si possible à au moins minDistance mètres du bot.
