@@ -2225,9 +2225,9 @@ body,
   position: absolute;
   left: 0;
   top: 0;
-  width: 92px;
+  width: 84px;
   color: #eef1f6;
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 700;
   line-height: 1.15;
   text-align: center;
@@ -4122,7 +4122,7 @@ body,
   margin-top: 16px;
 }
 
-/* La roue du jeu (360 px de diamètre), réduite d'un bloc. Son dessin est centré sur un point de taille nulle : ici, le
+/* La roue du jeu (480 px de diamètre), réduite d'un bloc. Son dessin est centré sur un point de taille nulle : ici, le
    milieu de ce bloc. */
 .tutorial-wheel {
   position: relative;
@@ -4135,7 +4135,7 @@ body,
   left: 50%;
   top: 50%;
   z-index: auto;
-  transform: scale(0.75);
+  transform: scale(0.56);
 }
 
 .tutorial-nav {

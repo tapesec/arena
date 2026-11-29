@@ -38,6 +38,10 @@ export function dispatchOrder(
       return executors.filter((bot) => !bot.player.incapacitated).map((bot) => answer(bot, target));
     }
     case "follow":
+    case "takeA":
+    case "takeB":
+    case "takeC":
+    case "defend":
       return executors.map((bot) => answer(bot));
     case "buff": {
       const givers = executors.filter((bot) => !bot.player.incapacitated && bot.missingBuffs(issuer).length > 0);

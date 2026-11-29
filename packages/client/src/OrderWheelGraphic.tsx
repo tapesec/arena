@@ -7,8 +7,10 @@ import { WHEEL_INNER } from "./game/OrderWheel";
 
 // Rayon extérieur du disque (pixels ; l'intérieur, WHEEL_INNER, sert aussi à choisir l'ordre), et rayon où sont écrits
 // les ordres.
-const WHEEL_OUTER = 180;
-const WHEEL_LABEL = (WHEEL_OUTER + WHEEL_INNER) / 2;
+// Douze ordres depuis le contrôle de zones : roue plus grande, ordres écrits un peu vers l'extérieur (plus de place entre
+// voisins).
+const WHEEL_OUTER = 240;
+const WHEEL_LABEL = WHEEL_INNER + (WHEEL_OUTER - WHEEL_INNER) * 0.58;
 
 export interface OrderWheelItem {
   id: OrderId;

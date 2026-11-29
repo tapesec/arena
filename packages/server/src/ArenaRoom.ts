@@ -20,6 +20,8 @@ import {
   type MoveInput,
   NO_INPUT,
   isOrderId,
+  isZoneOrder,
+  ZONE_ORDERS,
   ARENA_MAP,
   ARENA_SIZE,
   CONTROL_RULES,
@@ -728,6 +730,18 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       );
       for (const bot of bots) {
         const id = bot.player.id;
+        // Ordre de zone du chef (roue d'ordres) : prendre une zone (fini une fois prise), ou défendre celle de son camp
+        // la plus menacée (à défaut, sa zone proche).
+        const order = bot.order;
+        if (order && isZoneOrder(order.kind) && !this.state.final) {
+          const target = order.kind === "defend" ? (lost >= 0 ? lost : home) : ZONE_ORDERS[order.kind as keyof typeof ZONE_ORDERS];
+          const zone = zones[target];
+          if (order.kind !== "defend" && zone && zone.owner === camp && zone.capturer === -1) bot.order = null;
+          else if (zone) {
+            bot.plan = { goal: steles[target], spread, pickups, pickupRange: BOT_PICKUP_DETOUR, urgent: true, leash: BOT_LEASH };
+            continue;
+          }
+        }
         if (this.state.final) {
           // Finale : regroupement au centre de la carte (là où la zone de jeu se resserre).
           bot.plan = { goal: { x: 0, z: 0 }, spread: rules.shrinkMinRadius * 0.5, pickups, pickupRange: BOT_PICKUP_DETOUR, leash: Infinity };

@@ -17,6 +17,8 @@ import {
   type OrderId,
   type OrderReply,
   type Position,
+  isZoneOrder,
+  ZONE_ORDER_DURATION,
 } from "@arena/shared";
 import type { CombatSystem } from "../CombatSystem";
 import type { PlayerRuntime } from "../PlayerRuntime";
@@ -221,7 +223,8 @@ export class BotBrain {
     if (refusal) return refusal;
     // Un ordre du joueur qui n'est pas Suivez-moi interrompt le suivi d'office sans l'annuler.
     this.resumeFollow = kind !== "follow" && this.order?.automatic ? this.order : null;
-    this.order = { kind, issuer, target, until: this.combat.now + this.orderDuration(kind), automatic };
+    const duration = isZoneOrder(kind) ? ZONE_ORDER_DURATION : this.orderDuration(kind);
+    this.order = { kind, issuer, target, until: this.combat.now + duration, automatic };
     if (automatic) this.guideMark = { x: issuer.state.x, z: issuer.state.z, at: this.combat.now };
     return kind;
   }
