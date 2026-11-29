@@ -21,6 +21,7 @@ import {
 import type { CombatSystem } from "../CombatSystem";
 import type { PlayerRuntime } from "../PlayerRuntime";
 import type { Pathfinder } from "./Pathfinder";
+import { spawnShielded } from "../combat/targeting";
 
 // Ce qu'un bot sait de la partie : uniquement ce que son équipe voit (brouillard de guerre).
 export interface BotWorld {
@@ -286,6 +287,8 @@ export class BotBrain {
       (p) =>
         p.alive &&
         p.state.team !== this.player.state.team &&
+        // Zone de départ protégée (contrôle de zones) : un ennemi qu'on ne peut pas toucher n'est pas une cible.
+        !spawnShielded(this.player, p) &&
         (this.noticedAt.get(p.id) ?? Infinity) <= this.combat.now,
     );
   }

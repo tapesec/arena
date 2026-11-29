@@ -91,7 +91,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
   private respawnOpen = [true, true];
   private nextWave = Infinity;
   private shrinkStartedAt: number | null = null;
-  private zoneDamageOwed = new Map<string, number>();
+  private zoneDamageOwed = new Map<string, { amount: number; timer: number }>();
 
   // Joueurs visibles par chaque équipe, recalculés à chaque tick.
   private teamVisibility = new Map<number, Set<string>>();
@@ -637,12 +637,21 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     const radius = start + (rules.shrinkMinRadius - start) * progress;
     this.state.shrinkRadius = radius;
     for (const runtime of this.combat.players.values()) {
-      if (!runtime.alive || Math.hypot(runtime.state.x, runtime.state.z) <= radius) continue;
-      // Dégâts en fractions, appliqués par point entier.
-      const owed = (this.zoneDamageOwed.get(runtime.id) ?? 0) + ((runtime.state.maxHp * rules.shrinkDamagePercent) / 100) * dt;
-      const whole = Math.floor(owed);
-      this.zoneDamageOwed.set(runtime.id, owed - whole);
-      if (whole > 0) this.combat.zoneDamage(runtime.id, whole);
+      if (!runtime.alive || Math.hypot(runtime.state.x, runtime.state.z) <= radius) {
+        this.zoneDamageOwed.delete(runtime.id);
+        continue;
+      }
+      // Dégâts cumulés, appliqués une fois par seconde (comme un tic d'effet sur la durée : un coup lisible, pas vingt).
+      const owed = this.zoneDamageOwed.get(runtime.id) ?? { amount: 0, timer: 0 };
+      owed.amount += ((runtime.state.maxHp * rules.shrinkDamagePercent) / 100) * dt;
+      owed.timer += dt;
+      if (owed.timer >= 1) {
+        const whole = Math.floor(owed.amount);
+        owed.amount -= whole;
+        owed.timer -= 1;
+        this.combat.zoneDamage(runtime.id, whole);
+      }
+      this.zoneDamageOwed.set(runtime.id, owed);
     }
   }
 

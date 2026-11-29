@@ -43,7 +43,8 @@ export function SpectatorBanner() {
   }
   return (
     <div className="phase-banner spectator-banner">
-      {t("match.dead")} · <strong>{t("match.spectator")}</strong>
+      {t("match.dead")} · {control ? `${t("match.noRespawn")} · ` : ""}
+      <strong>{t("match.spectator")}</strong>
       {t("punct.colon")}
       {t("match.spectatorHint", moveKeys())}
     </div>

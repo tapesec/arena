@@ -691,6 +691,10 @@ export class Game {
         ...(event.lastStanding && { lastStanding: { name: event.lastStanding, ally: event.victimTeam === myTeam } }),
       });
     });
+    // Réapparition à la vague (contrôle de zones) : en déplacement moderne, la caméra se replace dans son dos.
+    this.room.onMessage("respawn", (message: { ids: string[] }) => {
+      if (message.ids.includes(this.room.sessionId)) this.cameraPlaced = false;
+    });
     // Zone prise ou ramenée à neutre : annonce sous le bandeau des zones.
     this.room.onMessage("zone", (event: { zone: number; owner: number; by: number }) => {
       const self = this.self;

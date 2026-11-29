@@ -142,7 +142,11 @@ function KillAnnouncements() {
   // Texte lu, et son du choc (compté depuis l'arrivée de l'élimination, pas depuis ce rendu).
   useEffect(() => {
     if (!latest) return;
-    setSpoken(t("kill.spoken", { killer: latest.killerName, victim: latest.victimName, move: killMove(latest.abilityId) }));
+    setSpoken(
+      latest.killerName
+        ? t("kill.spoken", { killer: latest.killerName, victim: latest.victimName, move: killMove(latest.abilityId) })
+        : `${latest.victimName} ${t("kill.falls")} (${killMove(latest.abilityId)})`,
+    );
     const wait = latest.at + IMPACT_MS - performance.now();
     if (wait < -BELL_LATE_MS) return;
     const bell = setTimeout(() => audio.play(latest.victimAlly ? ALERTS.killAlly : ALERTS.killEnemy, { priority: true }), Math.max(0, wait));
@@ -239,7 +243,7 @@ export function KillFeed() {
     <ul className="kill-feed" aria-hidden="true">
       {feed.map((kill) => (
         <li key={kill.id} className={kill.victimAlly ? "ally-fell" : ""}>
-          <span className={side(kill.killerAlly)}>{kill.killerName}</span>
+          {kill.killerName && <span className={side(kill.killerAlly)}>{kill.killerName}</span>}
           <span className="kill-feed-icon" title={killMove(kill.abilityId)} dangerouslySetInnerHTML={{ __html: killIcon(kill.abilityId) }} />
           <span className={`kill-feed-victim ${side(kill.victimAlly)}`}>{kill.victimName}</span>
         </li>

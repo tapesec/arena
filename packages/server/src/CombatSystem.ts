@@ -363,6 +363,12 @@ export class CombatSystem {
     if (attacker.swingTimer > 0) return;
     if (!isInMeleeRange(attacker.state, target.state) || !hasLineOfSight(attacker.state, target.state)) return;
     if (!isFacing(attacker.state, target.state)) return;
+    // Zone de départ protégée : le coup ne partirait pas ; le joueur est prévenu une fois par coup.
+    if (spawnShielded(attacker, target)) {
+      attacker.swingTimer = attacker.classDef.autoAttack.interval;
+      this.sendError(attacker, "spawnProtected");
+      return;
+    }
 
     // Buff dextérité : coups d'arme plus rapprochés.
     const interval = attacker.classDef.autoAttack.interval * dexterityFactor(attacker);
@@ -466,6 +472,7 @@ export class CombatSystem {
         const struck = this.redirectToInterceptor(caster, target, ability.id);
         const intercepted = struck !== target;
         target = struck;
+        if (spawnShielded(caster, target)) continue;
         if (this.meleeAvoidance(caster, target, ability.id)) continue;
         // Un coup intercepté n'ouvre pas de combo : il n'a pas porté sur sa cible.
         if (!intercepted) landed = true;
@@ -698,6 +705,8 @@ export class CombatSystem {
 
     // Interception : le Gardien prend le coup s'il est assez proche (une attaque spéciale l'a déjà tranchée).
     if (!dot && !avoidanceDone) target = this.redirectToInterceptor(source, target, abilityId);
+    // Le Gardien qui intercepte peut être, lui, protégé (ou hors d'atteinte depuis une zone protégée).
+    if (spawnShielded(source, target)) return;
 
     // Buff de puissance : plus de dégâts, en mêlée comme avec les sorts (tics compris).
     amount *= powerFactor(source);
@@ -858,8 +867,8 @@ export class CombatSystem {
     state.x = pos.x;
     state.z = pos.z;
     state.facing = facing;
+    // La cible est gardée : le client ne la renvoie que quand elle change.
     player.input = NO_INPUT;
-    player.targetId = null;
     player.swingTimer = 0;
     this.tickStart.set(id, { x: pos.x, z: pos.z });
   }
@@ -1103,7 +1112,7 @@ export class CombatSystem {
       return;
     }
     this.dealDamage(player, target, charge.damage, "charge", { melee: true, avoidanceDone: true });
-    if (target.alive) this.applyControl(player, target, "stun", charge.stun, "charge", { ignoreImmunity: true });
+    if (target.alive && !spawnShielded(player, target)) this.applyControl(player, target, "stun", charge.stun, "charge", { ignoreImmunity: true });
   }
 
   // Provocation : la cible s'arrête net, son incantation est interrompue, son attaque s'arrête et elle se tourne vers
