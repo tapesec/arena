@@ -281,7 +281,8 @@ const KINDS: Kind[] = [
   {
     // Personnage dans l'eau : un rond autour des jambes qui s'élargit (à la suite en marchant : un sillage).
     name: "wade-ring",
-    count: 24,
+    // Assez pour une mêlée dans l'eau (chaque personnage qui y marche laisse son sillage).
+    count: 96,
     bank: -1,
     emitOnly: true,
     shape: ring,
@@ -299,7 +300,7 @@ const KINDS: Kind[] = [
   {
     // Éclaboussures d'un pas dans l'eau en courant.
     name: "wade-splash",
-    count: 60,
+    count: 240,
     bank: -1,
     emitOnly: true,
     shape: dot,

@@ -595,8 +595,7 @@ export class MapStage {
     this.riverDistance = Infinity;
     this.riverCheck = 0;
     this.heardNight = this.night;
-    this.wadeLast = null;
-    this.wadeSpeed = 0;
+    this.wading.clear();
     this.ambienceAudio = new AmbienceAudio(audio.output);
     this.bankMusic = new BankMusic(audio.output, this.music);
     this.ambienceAudio.setMix(this.soundMix);
@@ -2406,41 +2405,50 @@ export class MapStage {
     return this.emitterCache;
   }
 
-  // Personnage dans l'eau : un rond autour des jambes de temps en temps à l'arrêt, à la suite en marchant (le sillage),
-  // et des éclaboussures à chaque pas en courant.
-  private wadeLast: { x: number; z: number } | null = null;
-  private wadeRing = 0;
-  private wadeStep = 0;
-  // Vitesse lissée (m/s) : une image sans mouvement ne coupe pas le sillage.
-  private wadeSpeed = 0;
+  // Personnages dans l'eau : un rond autour des jambes de temps en temps à l'arrêt, à la suite en marchant (le sillage),
+  // et des éclaboussures à chaque pas en courant ; le bruit du pas dans l'eau pour son propre personnage seulement (les
+  // autres ont leurs pas, voir GameAudio). En jeu, les autres personnages vivants sont donnés par le jeu (waders).
+  waders: { id: string; position: { x: number; y: number; z: number } }[] = [];
+  private wading = new Map<string, { last: { x: number; z: number } | null; ring: number; step: number; speed: number }>();
   private updateWading(dt: number) {
     const ambience = this.ambience;
-    const p = this.player?.root.position ?? this.litCharacter?.position;
-    if (!p || !ambience || dt <= 0) return;
-    const last = this.wadeLast;
-    this.wadeLast = { x: p.x, z: p.z };
+    if (!ambience || dt <= 0) return;
+    const self = this.player?.root.position ?? this.litCharacter?.position;
+    const seen = new Set<string>();
+    if (self) this.wade("self", self, true, dt, ambience, seen);
+    for (const wader of this.waders) this.wade(wader.id, wader.position, false, dt, ambience, seen);
+    for (const id of this.wading.keys()) if (!seen.has(id)) this.wading.delete(id);
+  }
+
+  private wade(id: string, p: { x: number; y: number; z: number }, own: boolean, dt: number, ambience: Ambience, seen: Set<string>) {
+    seen.add(id);
+    let state = this.wading.get(id);
+    if (!state) this.wading.set(id, (state = { last: null, ring: 0, step: 0, speed: 0 }));
+    const last = state.last;
+    state.last = { x: p.x, z: p.z };
     // Rivière peinte, ou plan d'eau de la carte.
     const level = this.map && this.map.waterLevel > NO_WATER ? this.map.waterLevel : -Infinity;
     const surface = Math.max(this.waterSurface(p.x, p.z), level);
     // Les pieds sous l'eau (pas sur le pont, pas sur la berge).
     if (!(p.y < surface - 0.05)) {
-      this.wadeRing = this.wadeStep = this.wadeSpeed = 0;
+      state.ring = state.step = state.speed = 0;
       return;
     }
     const speed = last ? Math.hypot(p.x - last.x, p.z - last.z) / dt : 0;
-    this.wadeSpeed += (Math.min(speed, 20) - this.wadeSpeed) * (1 - Math.exp(-6 * dt));
-    const moving = this.wadeSpeed > 0.5;
+    state.speed += (Math.min(speed, 20) - state.speed) * (1 - Math.exp(-6 * dt));
+    const moving = state.speed > 0.5;
     // En se mettant à marcher : le prochain rond ne se fait pas attendre.
-    if (moving) this.wadeRing = Math.min(this.wadeRing, 0.28);
-    this.wadeRing -= dt;
-    if (this.wadeRing <= 0) {
-      this.wadeRing = moving ? 0.28 : 1.1;
+    if (moving) state.ring = Math.min(state.ring, 0.28);
+    state.ring -= dt;
+    if (state.ring <= 0) {
+      state.ring = moving ? 0.28 : 1.1;
       ambience.emit("wade-ring", p.x, surface + 0.02, p.z);
     }
-    this.wadeStep -= dt;
-    if (moving && this.wadeStep <= 0) {
-      this.wadeStep = 0.32;
+    state.step -= dt;
+    if (moving && state.step <= 0) {
+      state.step = 0.32;
       ambience.emit("wade-splash", p.x, surface + 0.05, p.z, 7);
+      if (!own) return;
       // Bruit du pas dans l'eau : une des 8 prises du catalogue (Fantasy Sound Library), au hasard, un peu variée.
       const volume = WADE_VOLUME * Math.max(0, this.soundMix.wade ?? 1);
       void audio.playTrack(`Footstep_Water_0${Math.floor(Math.random() * 8)}`, { volume, rate: 0.94 + Math.random() * 0.12 });
@@ -3293,8 +3301,7 @@ export class MapStage {
     this.riverDistance = Infinity;
     this.riverCheck = 0;
     this.heardNight = this.night;
-    this.wadeLast = null;
-    this.wadeSpeed = 0;
+    this.wading.clear();
     this.ambienceAudio = new AmbienceAudio(audio.output);
     this.bankMusic = new BankMusic(audio.output, this.music);
     this.ambienceAudio.setMix(this.soundMix);
