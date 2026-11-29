@@ -4463,3 +4463,6 @@ body,
   border-radius: 0 0 12px 12px;
   background: linear-gradient(180deg, rgba(10, 9, 8, 0.78), rgba(10, 9, 8, 0.45));
 }
+.control-center { display: flex; flex-direction: column; align-items: center; gap: 3px; }
+.control-time { font: 700 12px/1 "Cinzel", Georgia, serif; color: #e8e2d6; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9); }
+.control-time.control-final { color: #ffb347; }

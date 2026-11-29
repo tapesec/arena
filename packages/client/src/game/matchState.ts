@@ -21,6 +21,13 @@ export interface MatchStateView {
   resources0?: number;
   resources1?: number;
   pickups?: Map<string, { x: number; z: number; zone: number }>;
+  // Finale (des morts sont définitives), temps restant de la partie et avant la prochaine vague, camps qui réapparaissent
+  // encore (bit 0 : l'Aube, bit 1 : le Crépuscule), rayon de la zone de jeu qui se resserre (0 : aucun).
+  final?: boolean;
+  matchTimeLeft?: number;
+  respawnIn?: number;
+  respawning?: number;
+  shrinkRadius?: number;
   // Écran de chargement : progression de chaque joueur de la partie.
   loading?: Map<string, { name: string; team: number; isBot: boolean; progress: number }>;
 }

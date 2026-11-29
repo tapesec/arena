@@ -83,6 +83,9 @@ const VELOCITY_SMOOTHING = 12;
 
 // Représentation 3D d'un joueur : un personnage animé quand sa classe a un modèle, sinon une capsule
 // avec un "nez" pour l'orientation ; un anneau au sol pour son propre personnage.
+// Au-delà de cet écart (m) avec la position du serveur, un personnage est replacé d'un coup (réapparition).
+const TELEPORT_DISTANCE = 12;
+
 export class PlayerVisual {
   private static frame = 0;
   private effectFrame = -1;
@@ -203,6 +206,11 @@ export class PlayerVisual {
       this.root.position.z = this.predicted.z;
       this.root.rotation.y = this.predicted.facing;
     } else {
+      // Réapparition (ou autre saut) : le personnage est replacé net, sans glisser à travers la carte.
+      if (Math.hypot(this.state.x - this.root.position.x, this.state.z - this.root.position.z) > TELEPORT_DISTANCE) {
+        this.root.position.x = this.lastX = this.state.x;
+        this.root.position.z = this.lastZ = this.state.z;
+      }
       this.root.position.x += (this.state.x - this.root.position.x) * smoothing;
       this.root.position.z += (this.state.z - this.root.position.z) * smoothing;
       // Rotation lissée par le chemin le plus court (l'orientation arrive par paliers à 20 Hz).

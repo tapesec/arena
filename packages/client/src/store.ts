@@ -112,6 +112,11 @@ export interface ControlFrame {
   theirs: number;
   threshold: number;
   myCamp: number;
+  // Finale ; secondes restantes de la partie et avant la prochaine vague (arrondies) ; son camp réapparaît encore.
+  final: boolean;
+  timeLeft: number;
+  respawnIn: number;
+  canRespawn: boolean;
 }
 
 // Annonce d'une zone prise ou ramenée à neutre.

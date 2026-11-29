@@ -488,6 +488,14 @@ export class Game {
   }
 
   // Mort pendant le combat : la caméra devient libre et le brouillard de guerre disparaît (côté serveur).
+  // Mort, son camp réapparaît encore à la prochaine vague (contrôle de zones).
+  private get awaitingRespawn(): boolean {
+    const self = this.self;
+    const state = this.matchState;
+    if (!self || self.isAlive || !state.zones) return false;
+    return ((state.respawning ?? 0) & (1 << campOfTeam(self.state.team, state.campSwap))) !== 0;
+  }
+
   private get isSpectating(): boolean {
     const self = this.self;
     return !!self && !self.isAlive && this.matchState.phase === "fighting";
@@ -1194,6 +1202,7 @@ export class Game {
     this.mapStage?.setMusicCombat(phase === "fighting");
     const myCamp = this.self ? campOfTeam(this.self.state.team, this.matchState.campSwap) : -1;
     this.controlVisuals?.update(dt, this.matchState.zones, this.matchState.pickups, myCamp);
+    this.controlVisuals?.updateArena(phase === "fighting", this.matchState.shrinkRadius ?? 0, myCamp);
     this.startMarkers?.update(this.self ? campOfTeam(this.self.state.team, this.matchState.campSwap) : -1, phase !== "fighting" && phase !== "ended");
     const match = this.matchState;
     // Arrivée après le choix de classe (pas d'écran de choix) : le préchargement n'a rien à attendre.
@@ -1331,7 +1340,8 @@ export class Game {
 
   // Le brouillard s'affiche quand le serveur l'applique : en préparation et en combat, sauf en spectateur.
   private updateFog(dt: number, self: PlayerVisual | undefined, phase: MatchPhase) {
-    const active = !!self && (phase === "preparation" || phase === "fighting") && !this.isSpectating;
+    // Mort en attendant la prochaine vague (contrôle de zones) : on garde la vue de son équipe.
+    const active = !!self && (phase === "preparation" || phase === "fighting") && (!this.isSpectating || this.awaitingRespawn);
     this.fog.setEnabled(active);
     if (!active) return;
     const watchers: FogWatcher[] = [];

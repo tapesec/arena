@@ -35,8 +35,11 @@ export function killIcon(abilityId: string): string {
 }
 
 export function killMove(abilityId: string): string {
-  return abilityId === AUTO_ATTACK_ID ? t("kill.auto") : abilityName(abilityId);
+  return abilityId === AUTO_ATTACK_ID ? t("kill.auto") : abilityId === ZONE_DAMAGE_ID ? t("kill.zone") : abilityName(abilityId);
 }
+
+// Mort hors de la zone de jeu qui se resserre : pas de tueur (voir server CombatSystem.zoneDamage).
+const ZONE_DAMAGE_ID = "zone";
 
 const side = (ally: boolean) => (ally ? "kill-ally" : "kill-enemy");
 
@@ -72,7 +75,7 @@ export function KillBoard() {
 // pour les deux) et le décompte des survivants compte de nouveau. Avant, on réapparaît : il est caché. Sans contrôle de
 // zones (état pas encore reçu), il reste affiché.
 export function isFinal(control: ControlFrame | undefined): boolean {
-  return !control || Math.max(control.mine, control.theirs) >= control.threshold;
+  return !control || control.final;
 }
 
 // Compteur qui augmente chaque fois que value baisse : l'animation de choc repart à chaque mort, pas quand le chiffre
@@ -211,7 +214,11 @@ function KillAnnouncement({ kill }: { kill: KillFrame }) {
         <span className={side(kill.victimAlly)}>{kill.victimName}</span> {t("kill.falls")}
       </div>
       <div className="kill-by kill-seal-by">
-        {t("kill.by")} <span className={side(kill.killerAlly)}>{kill.killerName}</span>
+        {kill.killerName && (
+          <>
+            {t("kill.by")} <span className={side(kill.killerAlly)}>{kill.killerName}</span>
+          </>
+        )}
         {move}
         {killMove(kill.abilityId)}
       </div>

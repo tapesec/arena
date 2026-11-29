@@ -11,6 +11,12 @@ const ZONE_NAMES = ["A", "B", "C"];
 // Durée de l'annonce d'une zone (ms).
 const NOTICE_MS = 3500;
 const SUN = "☀";
+
+// Temps restant, en minutes et secondes.
+function clock(seconds: number): string {
+  const s = Math.max(0, seconds);
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
 const MOON = "☾";
 
 export function ControlBar() {
@@ -31,10 +37,16 @@ export function ControlBar() {
   return (
     <div className={`control-bar${isFinal(control) ? "" : " control-bar-top"}`}>
       {bar(control.mine, "ally", myIcon)}
-      <div className="control-zones">
-        {control.zones.map((zone, index) => (
-          <ZonePip key={index} zone={zone} name={ZONE_NAMES[index] ?? String(index + 1)} />
-        ))}
+      <div className="control-center">
+        <div className="control-zones">
+          {control.zones.map((zone, index) => (
+            <ZonePip key={index} zone={zone} name={ZONE_NAMES[index] ?? String(index + 1)} />
+          ))}
+        </div>
+        <div className={`control-time${control.final ? " control-final" : ""}`} title={control.final ? t("control.final") : t("control.time")}>
+          {control.final ? `${t("control.final")} · ` : ""}
+          {clock(control.timeLeft)}
+        </div>
       </div>
       {bar(control.theirs, "enemy", theirIcon)}
       <ZoneNoticeLine />

@@ -13,7 +13,7 @@ import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
-import { CONTROL_RULES, type MapControl } from "@arena/shared";
+import { ARENA_SIZE, CONTROL_RULES, START_ZONES, type MapControl } from "@arena/shared";
 import { assetUrl } from "../assets";
 import { INSIGNIA_FILES, STELE_FILES } from "./controlFiles";
 
@@ -61,6 +61,8 @@ const FLAG_SPEED = 1.5;
 // Cercle de prise : largeur (m) et nombre de segments.
 const RING_WIDTH = 0.35;
 const RING_SEGMENTS = 96;
+// Hauteur (m) du mur de la zone de jeu qui se resserre.
+const SHRINK_WALL_HEIGHT = 40;
 // Soleils et lunes : hauteur (m) au-dessus du sol, taille.
 const PICKUP_HEIGHT = 1;
 const PICKUP_SIZE = 0.9;
@@ -90,6 +92,11 @@ export class ControlVisuals {
   private time = 0;
   private disposed = false;
   private containers: AssetContainer[] = [];
+  // Limite des zones de départ protégées (une par camp, dans l'ordre de START_ZONES : l'Aube puis le Crépuscule) et mur
+  // de la zone de jeu qui se resserre.
+  private homeRings: { mesh: Mesh; material: StandardMaterial }[] = [];
+  private shrinkWall: Mesh;
+  private shrinkMaterial: StandardMaterial;
 
   constructor(
     private scene: Scene,
@@ -139,6 +146,36 @@ export class ControlVisuals {
       this.zones.push({ root, steles: [null, null, null], flags, flagLevel: 0, flagCamp: -1, ring, ringMaterial, fill, fillMaterial, fillProgress: -1, fillCamp: -1 });
     });
     this.pickupMaterials = [0, 1].map((camp) => [this.pickupMaterial(camp, false), this.pickupMaterial(camp, true)]);
+    START_ZONES.forEach((zone, camp) => {
+      const radius = Math.max(zone.radius, CONTROL_RULES.spawnProtectionRadius);
+      const material = this.glowMaterial(`control-home-${camp}`, NEUTRAL_COLOR, 0.6);
+      const mesh = this.ringMesh(`control-home-${camp}`, zone, 1, radius - 0.25, radius);
+      mesh.material = material;
+      mesh.setEnabled(false);
+      this.homeRings.push({ mesh, material });
+    });
+    // Mur du resserrement : un cylindre ouvert, rayon 1 m, mis à l'échelle du rayon de la zone de jeu.
+    this.shrinkWall = CreateCylinder("control-shrink", { height: SHRINK_WALL_HEIGHT, diameter: 2, tessellation: 128, cap: Mesh.NO_CAP, sideOrientation: Mesh.DOUBLESIDE }, scene);
+    this.shrinkWall.position.y = SHRINK_WALL_HEIGHT / 2 - 4;
+    this.shrinkMaterial = this.glowMaterial("control-shrink", Color3.FromHexString("#ff5a3c"), 0.22);
+    this.shrinkWall.material = this.shrinkMaterial;
+    this.shrinkWall.isPickable = false;
+    this.shrinkWall.setEnabled(false);
+  }
+
+  // Pendant le combat : limite des zones de départ protégées (bleue chez soi, rouge chez l'adversaire) et mur de la zone
+  // de jeu qui se resserre (rayon 0 : pas de resserrement).
+  updateArena(fighting: boolean, shrinkRadius: number, myCamp: number) {
+    this.homeRings.forEach(({ mesh, material }, camp) => {
+      mesh.setEnabled(fighting);
+      material.emissiveColor = campColor(camp, myCamp);
+    });
+    const shrinking = fighting && shrinkRadius > 0 && shrinkRadius < ARENA_SIZE;
+    this.shrinkWall.setEnabled(shrinking);
+    if (shrinking) {
+      this.shrinkWall.scaling.set(shrinkRadius, 1, shrinkRadius);
+      this.shrinkMaterial.alpha = 0.18 + Math.sin(this.time * 2) * 0.05;
+    }
   }
 
   // Charge les trois stèles et les place dans chaque zone (en parallèle du reste du chargement).
@@ -361,5 +398,7 @@ export class ControlVisuals {
     for (const mesh of this.pickups.values()) mesh.dispose();
     for (const materials of this.pickupMaterials) for (const material of materials) material.dispose(true, true);
     for (const container of this.containers) container.dispose();
+    for (const { mesh } of this.homeRings) mesh.dispose(false, true);
+    this.shrinkWall.dispose(false, true);
   }
 }

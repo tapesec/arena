@@ -105,7 +105,17 @@ export function buildControlFrame(state: MatchStateView, myCamp: number): Contro
     contested: zone.contested,
   }));
   const resources = [state.resources0 ?? 0, state.resources1 ?? 0];
-  return { zones, mine: resources[myCamp] ?? 0, theirs: resources[1 - myCamp] ?? 0, threshold: CONTROL_RULES.victoryThreshold, myCamp };
+  return {
+    zones,
+    mine: resources[myCamp] ?? 0,
+    theirs: resources[1 - myCamp] ?? 0,
+    threshold: CONTROL_RULES.victoryThreshold,
+    myCamp,
+    final: !!state.final,
+    timeLeft: Math.ceil(state.matchTimeLeft ?? 0),
+    respawnIn: Math.ceil(state.respawnIn ?? 0),
+    canRespawn: ((state.respawning ?? 3) & (1 << myCamp)) !== 0,
+  };
 }
 
 // Le serveur ne nous envoie que nos coéquipiers pendant le choix des classes.
