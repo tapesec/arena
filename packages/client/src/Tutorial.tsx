@@ -91,8 +91,8 @@ export function Tutorial({ classId, onClose, inMatch = false }: { classId: Class
   );
 }
 
-// 1. Le but du jeu : deux équipes de 8, la sienne en bleu et celle d'en face en rouge (comme les pseudos), et trois
-// règles.
+// 1. Le but du jeu : deux équipes de 8, la sienne en bleu et celle d'en face en rouge (comme les pseudos), les
+// règles du contrôle de zones, plus le suivi du chef au départ.
 function GoalSlide() {
   const ours = "#6fa3ff";
   const theirs = "#ff6f6f";
@@ -112,8 +112,10 @@ function GoalSlide() {
         </text>
       </svg>
       <ul className="tutorial-points">
-        <li>{t("tutorial.goal.wipe")}</li>
-        <li>{t("tutorial.goal.noRespawn")}</li>
+        <li>{t("tutorial.goal.zones")}</li>
+        <li>{t("tutorial.goal.resources")}</li>
+        <li>{t("tutorial.goal.respawn")}</li>
+        <li>{t("tutorial.goal.final")}</li>
         <li>{t("tutorial.goal.group")}</li>
       </ul>
     </>

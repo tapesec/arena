@@ -12,5 +12,7 @@ export * from "./errors";
 export * from "./locomotion";
 export * from "./orders";
 export * from "./gameMap";
+export * from "./controlZones";
+export * from "./controlRules";
 export * from "./mapGeometry";
 export * from "./arenaMap";

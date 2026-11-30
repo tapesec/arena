@@ -4,8 +4,16 @@ import type { EffectKind } from "./effects";
 
 // Ordres qu'un joueur donne aux bots de son équipe (roue de la molette), dans l'ordre de la roue en partant du haut,
 // dans le sens des aiguilles d'une montre.
-export const ORDERS = ["follow", "assist", "protect", "heal", "awaken", "resource", "speed", "buff"] as const;
+export const ORDERS = ["follow", "assist", "protect", "heal", "awaken", "resource", "speed", "buff", "takeA", "takeB", "takeC", "defend"] as const;
 export type OrderId = (typeof ORDERS)[number];
+
+// Ordres de zone (contrôle de zones) : prendre la zone A, B ou C, défendre une zone de son camp. Tous les bots de
+// l'équipe obéissent, au plus ZONE_ORDER_DURATION secondes (une zone à prendre : jusqu'à ce qu'elle soit prise).
+export const ZONE_ORDERS = { takeA: 0, takeB: 1, takeC: 2 } as const;
+export const ZONE_ORDER_DURATION = 90;
+export function isZoneOrder(order: OrderId): boolean {
+  return order === "defend" || order in ZONE_ORDERS;
+}
 
 // Classes de bot capables d'exécuter chaque ordre.
 export const ORDER_EXECUTORS: Record<OrderId, readonly ClassId[]> = {
@@ -17,6 +25,10 @@ export const ORDER_EXECUTORS: Record<OrderId, readonly ClassId[]> = {
   resource: ["barde"],
   speed: ["barde"],
   buff: ["pretre", "barde"],
+  takeA: ["gardien", "arcaniste", "pretre", "barde", "lame"],
+  takeB: ["gardien", "arcaniste", "pretre", "barde", "lame"],
+  takeC: ["gardien", "arcaniste", "pretre", "barde", "lame"],
+  defend: ["gardien", "arcaniste", "pretre", "barde", "lame"],
 };
 
 // Soigne-moi : priorité de soin au plus ce temps (secondes). Assistez-moi : un Gardien n'obéit que ce temps.
@@ -58,6 +70,8 @@ export interface OrderSituation {
   hasEnemyTarget: boolean;
   // Bots vivants de son équipe.
   bots: readonly { classId: ClassId; mana: number; song: string; incapacitated: boolean }[];
+  // Contrôle de zones : à qui sont les zones A, B, C, vues par son camp (absent : pas de zones).
+  zones?: readonly ("ally" | "enemy" | null)[];
 }
 
 // Buffs que chaque classe de bot lance sur demande (Buff please).
@@ -77,6 +91,13 @@ export function orderAvailable(order: OrderId, situation: OrderSituation): boole
   switch (order) {
     case "follow":
       return able.length > 0;
+    // Prendre une zone que son camp tient déjà n'a pas de sens ; défendre, il faut en tenir une.
+    case "takeA":
+    case "takeB":
+    case "takeC":
+      return able.length > 0 && !!situation.zones && situation.zones[ZONE_ORDERS[order]] !== "ally";
+    case "defend":
+      return able.length > 0 && !!situation.zones?.includes("ally");
     case "assist":
       return situation.hasEnemyTarget && able.length > 0;
     case "protect":

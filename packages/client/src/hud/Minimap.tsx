@@ -1,0 +1,238 @@
+import { useEffect, useRef, useState } from "react";
+import { ARENA_MAP, CONTROL_RULES, START_ZONES, controlFrame, normalizeControl } from "@arena/shared";
+import { t } from "../i18n";
+import { readItem, writeItem } from "../storage";
+import { useHudStore, type ControlFrame, type MinimapFrame } from "../store";
+import { minimapBackground } from "./minimapBackground";
+
+// Minicarte (contrôle de zones), en bas à gauche : la carte vue du dessus, nord en haut, avec les trois zones teintées
+// selon le camp qui les tient (bleu : son camp, rouge : l'adversaire), la prise en cours autour de chaque stèle (qui
+// clignote si elle est disputée), les zones de départ protégées, sa position, celles de son équipe et des ennemis
+// visibles, et le cercle de la zone de jeu qui se resserre. Le cadenas la déverrouille : on la déplace alors en la
+// tirant ; sa place est retenue dans le navigateur.
+
+const SIZE = 190;
+const POSITION_KEY = "arena.minimap.position";
+const ALLY = "#6fa3ff";
+const ENEMY = "#ff6f6f";
+const ZONE_NAMES = ["A", "B", "C"];
+
+const MAP_SIZE = ARENA_MAP.size;
+const CONTROL = normalizeControl(ARENA_MAP.control);
+const FRAME = controlFrame(ARENA_MAP.starts, CONTROL);
+// Pixels de la minicarte par mètre ; point du monde → point de la minicarte (z vers le haut).
+const K = SIZE / MAP_SIZE;
+const toX = (x: number) => (x + MAP_SIZE / 2) * K;
+const toY = (z: number) => (MAP_SIZE / 2 - z) * K;
+
+interface Position {
+  left: number;
+  bottom: number;
+}
+
+// Place gardée dans la fenêtre (une place retenue sur un grand écran peut dépasser d'un plus petit).
+function clampPosition(p: Position): Position {
+  return { left: Math.max(0, Math.min(window.innerWidth - SIZE, p.left)), bottom: Math.max(0, Math.min(window.innerHeight - SIZE, p.bottom)) };
+}
+
+function savedPosition(): Position | null {
+  try {
+    const value = JSON.parse(readItem(POSITION_KEY) ?? "null") as Position | null;
+    return value && Number.isFinite(value.left) && Number.isFinite(value.bottom) ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+export function Minimap() {
+  const phase = useHudStore((s) => s.match?.phase);
+  const control = useHudStore((s) => s.match?.control);
+  const frame = useHudStore((s) => s.minimap);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [background, setBackground] = useState<HTMLCanvasElement | null>(null);
+  const [locked, setLocked] = useState(true);
+  const [position, setPosition] = useState<Position>(() => clampPosition(savedPosition() ?? { left: 12, bottom: 12 }));
+  const positionRef = useRef(position);
+  positionRef.current = position;
+  const drag = useRef<{ x: number; y: number; start: Position } | null>(null);
+  useEffect(() => {
+    const onResize = () => setPosition((p) => clampPosition(p));
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
+  const [blink, setBlink] = useState(false);
+
+  useEffect(() => {
+    void minimapBackground().then(setBackground);
+  }, []);
+  // Clignotement d'une prise disputée.
+  useEffect(() => {
+    if (!control?.zones.some((zone) => zone.contested)) return;
+    const timer = setInterval(() => setBlink((b) => !b), 300);
+    return () => clearInterval(timer);
+  }, [control?.zones.some((zone) => zone.contested)]);
+
+  useEffect(() => {
+    const ctx = canvasRef.current?.getContext("2d");
+    if (ctx && control) draw(ctx, background, control, frame, blink);
+  });
+
+  if (!control || (phase !== "preparation" && phase !== "fighting")) return null;
+
+  const onPointerDown = (event: React.PointerEvent) => {
+    if (locked) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    drag.current = { x: event.clientX, y: event.clientY, start: position };
+  };
+  const onPointerMove = (event: React.PointerEvent) => {
+    const d = drag.current;
+    if (!d) return;
+    setPosition(clampPosition({ left: d.start.left + event.clientX - d.x, bottom: d.start.bottom - (event.clientY - d.y) }));
+  };
+  const onPointerUp = () => {
+    if (!drag.current) return;
+    drag.current = null;
+    writeItem(POSITION_KEY, JSON.stringify(positionRef.current));
+  };
+
+  return (
+    <div
+      className={`minimap${locked ? "" : " minimap-unlocked"}`}
+      style={{ left: position.left, bottom: position.bottom, width: SIZE, height: SIZE }}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerUp}
+      onPointerCancel={onPointerUp}
+    >
+      <canvas ref={canvasRef} width={SIZE} height={SIZE} />
+      <button
+        className="minimap-lock"
+        onPointerDown={(e) => e.stopPropagation()}
+        onClick={() => setLocked((l) => !l)}
+        title={t(locked ? "minimap.unlock" : "minimap.lock")}
+        aria-label={t(locked ? "minimap.unlock" : "minimap.lock")}
+      >
+        {locked ? "🔒" : "🔓"}
+      </button>
+    </div>
+  );
+}
+
+function sideColor(side: "ally" | "enemy" | null, alpha: number): string {
+  if (side === "ally") return `rgba(111, 163, 255, ${alpha})`;
+  if (side === "enemy") return `rgba(255, 111, 111, ${alpha})`;
+  return `rgba(255, 255, 255, ${alpha})`;
+}
+
+function draw(ctx: CanvasRenderingContext2D, background: HTMLCanvasElement | null, control: ControlFrame, frame: MinimapFrame | null, blink: boolean) {
+  ctx.clearRect(0, 0, SIZE, SIZE);
+  if (background) ctx.drawImage(background, 0, 0, SIZE, SIZE);
+  else {
+    ctx.fillStyle = "#5d8a46";
+    ctx.fillRect(0, 0, SIZE, SIZE);
+  }
+  // Zones : bande entre deux limites, perpendiculaires à l'axe des départs, teintée selon le camp qui la tient.
+  if (FRAME) {
+    const bounds = [-MAP_SIZE * 2, FRAME.cuts[0], FRAME.cuts[1], MAP_SIZE * 2];
+    const across = MAP_SIZE * 2;
+    const point = (s: number, t: number) => [toX(FRAME.ax + FRAME.ux * s - FRAME.uz * t), toY(FRAME.az + FRAME.uz * s + FRAME.ux * t)] as const;
+    control.zones.forEach((zone, index) => {
+      if (!zone.owner) return;
+      ctx.fillStyle = sideColor(zone.owner, 0.22);
+      ctx.beginPath();
+      for (const [s, t] of [[bounds[index], -across], [bounds[index + 1], -across], [bounds[index + 1], across], [bounds[index], across]]) {
+        const [x, y] = point(s, t);
+        ctx.lineTo(x, y);
+      }
+      ctx.closePath();
+      ctx.fill();
+    });
+    // Limites entre zones, en tirets.
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.55)";
+    ctx.setLineDash([4, 4]);
+    ctx.lineWidth = 1;
+    for (const cut of FRAME.cuts) {
+      const [x1, y1] = point(cut, -across);
+      const [x2, y2] = point(cut, across);
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+  }
+  // Zones de départ protégées : son camp en bleu, l'adversaire en rouge (dans l'ordre de START_ZONES : l'Aube puis le
+  // Crépuscule).
+  START_ZONES.forEach((zone, camp) => {
+    const radius = Math.max(zone.radius, CONTROL_RULES.spawnProtectionRadius) * K;
+    ctx.strokeStyle = camp === control.myCamp ? ALLY : ENEMY;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(toX(zone.x), toY(zone.z), radius, 0, Math.PI * 2);
+    ctx.stroke();
+  });
+  // Zone de jeu qui se resserre (finale).
+  if (control.shrinkRadius > 0 && control.shrinkRadius < MAP_SIZE) {
+    ctx.strokeStyle = "rgba(255, 90, 60, 0.95)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(toX(0), toY(0), control.shrinkRadius * K, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  // Stèles : pastille à la couleur du camp qui tient la zone, arc de la prise en cours, lettre de la zone.
+  CONTROL.steles.forEach((stele, index) => {
+    const zone = control.zones[index];
+    if (!zone) return;
+    const x = toX(stele.x);
+    const y = toY(stele.z);
+    const r = 8;
+    ctx.fillStyle = zone.contested && blink ? "rgba(255, 255, 255, 0.95)" : zone.owner ? sideColor(zone.owner, 0.95) : "rgba(40, 40, 40, 0.8)";
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = "rgba(240, 240, 240, 0.9)";
+    ctx.stroke();
+    if (zone.capturer && zone.progress > 0) {
+      ctx.strokeStyle = zone.capturer === "ally" ? ALLY : ENEMY;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(x, y, r + 3, -Math.PI / 2, -Math.PI / 2 + zone.progress * Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.fillStyle = "#fff";
+    ctx.font = "bold 10px Georgia, serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(ZONE_NAMES[index] ?? String(index + 1), x, y + 0.5);
+  });
+  if (!frame) return;
+  // Ennemis visibles, coéquipiers, puis soi (flèche dans le sens où l'on regarde).
+  const dot = (p: { x: number; z: number }, color: string, radius: number) => {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(toX(p.x), toY(p.z), radius, 0, Math.PI * 2);
+    ctx.fill();
+  };
+  for (const enemy of frame.enemies) dot(enemy, ENEMY, 2.5);
+  for (const ally of frame.allies) dot(ally, ALLY, 2.5);
+  if (frame.self) {
+    const { x, z, facing } = frame.self;
+    ctx.save();
+    ctx.translate(toX(x), toY(z));
+    // facing : 0 vers +z (le haut de la minicarte), croissant vers la droite.
+    ctx.rotate(facing);
+    ctx.fillStyle = "#ffd36a";
+    ctx.strokeStyle = "#000";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(0, -6);
+    ctx.lineTo(4, 4);
+    ctx.lineTo(0, 2);
+    ctx.lineTo(-4, 4);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+}

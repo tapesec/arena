@@ -6,6 +6,7 @@ import { MIXAMO_ANIMATIONS } from "./game/mixamo";
 import { ARENA_MAP } from "@arena/shared";
 import { mapDecorLibraries, mapGroundTextures } from "./mapAssets";
 import { AMBIENCE_FILES } from "./ambienceFiles";
+import { CONTROL_ASSET_FILES } from "./game/controlFiles";
 
 // Chargé sous Node par le script de déploiement, avec tout ce qu'il importe (Babylon compris) : aucun de ces modules ne
 // doit lire import.meta.env à son chargement sans « ?. » (import.meta.env n'existe que sous Vite).
@@ -27,6 +28,8 @@ export function productionModels(): string[] {
   // Mixamo.
   for (const file of gameCharacterFiles()) paths.add(`models/${file}`);
   paths.add(`models/${mixamoTemplate()}`);
+  // Contrôle de zones : les stèles et les insignes des drapeaux (scripts/build-control-assets.mjs).
+  for (const file of CONTROL_ASSET_FILES) paths.add(file);
   for (const [classId, def] of Object.entries(CHARACTERS)) {
     // Modèle de la classe : seulement si un camp n'a pas d'apparence (il le remplace).
     if (hasBothCamps(classId)) continue;

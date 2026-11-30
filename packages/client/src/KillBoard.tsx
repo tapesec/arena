@@ -5,7 +5,7 @@ import { abilityIcon } from "./abilityBar";
 import { SWORDS, classIcon } from "./classIcons";
 import { ALERTS } from "./game/commonSounds";
 import { abilityName, t } from "./i18n";
-import { useHudStore, type KillFrame } from "./store";
+import { useHudStore, type ControlFrame, type KillFrame } from "./store";
 
 // Annonces d'élimination (décidées le 2026-11-21, décompte en chiffres) : en haut, les survivants de chaque équipe ; au
 // centre, l'annonce de l'élimination (« Sceau brisé », choisi le 2026-11-22), avec le son du choc (une lame, réglée dans
@@ -35,8 +35,11 @@ export function killIcon(abilityId: string): string {
 }
 
 export function killMove(abilityId: string): string {
-  return abilityId === AUTO_ATTACK_ID ? t("kill.auto") : abilityName(abilityId);
+  return abilityId === AUTO_ATTACK_ID ? t("kill.auto") : abilityId === ZONE_DAMAGE_ID ? t("kill.zone") : abilityName(abilityId);
 }
+
+// Mort hors de la zone de jeu qui se resserre : pas de tueur (voir server CombatSystem.zoneDamage).
+const ZONE_DAMAGE_ID = "zone";
 
 const side = (ally: boolean) => (ally ? "kill-ally" : "kill-enemy");
 
@@ -58,13 +61,21 @@ function useAnnounced(): KillFrame | null {
 
 export function KillBoard() {
   const phase = useHudStore((s) => s.match?.phase);
+  const final = useHudStore((s) => isFinal(s.match?.control));
   if (!inFight(phase)) return null;
   return (
     <>
-      <KillScore />
+      {final && <KillScore />}
       <KillAnnouncements />
     </>
   );
+}
+
+// Finale du contrôle de zones : un camp a atteint le seuil, les morts redeviennent définitives (pour l'autre camp, ou
+// pour les deux) et le décompte des survivants compte de nouveau. Avant, on réapparaît : il est caché. Sans contrôle de
+// zones (état pas encore reçu), il reste affiché.
+export function isFinal(control: ControlFrame | undefined): boolean {
+  return !control || control.final;
 }
 
 // Compteur qui augmente chaque fois que value baisse : l'animation de choc repart à chaque mort, pas quand le chiffre
@@ -131,7 +142,11 @@ function KillAnnouncements() {
   // Texte lu, et son du choc (compté depuis l'arrivée de l'élimination, pas depuis ce rendu).
   useEffect(() => {
     if (!latest) return;
-    setSpoken(t("kill.spoken", { killer: latest.killerName, victim: latest.victimName, move: killMove(latest.abilityId) }));
+    setSpoken(
+      latest.killerName
+        ? t("kill.spoken", { killer: latest.killerName, victim: latest.victimName, move: killMove(latest.abilityId) })
+        : `${latest.victimName} ${t("kill.falls")} (${killMove(latest.abilityId)})`,
+    );
     const wait = latest.at + IMPACT_MS - performance.now();
     if (wait < -BELL_LATE_MS) return;
     const bell = setTimeout(() => audio.play(latest.victimAlly ? ALERTS.killAlly : ALERTS.killEnemy, { priority: true }), Math.max(0, wait));
@@ -203,7 +218,11 @@ function KillAnnouncement({ kill }: { kill: KillFrame }) {
         <span className={side(kill.victimAlly)}>{kill.victimName}</span> {t("kill.falls")}
       </div>
       <div className="kill-by kill-seal-by">
-        {t("kill.by")} <span className={side(kill.killerAlly)}>{kill.killerName}</span>
+        {kill.killerName && (
+          <>
+            {t("kill.by")} <span className={side(kill.killerAlly)}>{kill.killerName}</span>
+          </>
+        )}
         {move}
         {killMove(kill.abilityId)}
       </div>
@@ -224,7 +243,7 @@ export function KillFeed() {
     <ul className="kill-feed" aria-hidden="true">
       {feed.map((kill) => (
         <li key={kill.id} className={kill.victimAlly ? "ally-fell" : ""}>
-          <span className={side(kill.killerAlly)}>{kill.killerName}</span>
+          {kill.killerName && <span className={side(kill.killerAlly)}>{kill.killerName}</span>}
           <span className="kill-feed-icon" title={killMove(kill.abilityId)} dangerouslySetInnerHTML={{ __html: killIcon(kill.abilityId) }} />
           <span className={`kill-feed-victim ${side(kill.victimAlly)}`}>{kill.victimName}</span>
         </li>

@@ -38,6 +38,10 @@ export function dispatchOrder(
       return executors.filter((bot) => !bot.player.incapacitated).map((bot) => answer(bot, target));
     }
     case "follow":
+    case "takeA":
+    case "takeB":
+    case "takeC":
+    case "defend":
       return executors.map((bot) => answer(bot));
     case "buff": {
       const givers = executors.filter((bot) => !bot.player.incapacitated && bot.missingBuffs(issuer).length > 0);
@@ -63,7 +67,8 @@ export function dispatchOrder(
 // si ce joueur reste sur place trop longtemps (voir BotBrain.guideIdle). Une équipe sans humain attend
 // BOT_TEAM_START_DELAY secondes, puis suit un bot désigné chef (un Gardien, à défaut une Lame) qui explore la carte au
 // hasard jusqu'au premier ennemi aperçu, au lieu de foncer droit sur le camp adverse.
-export function followHumansAtStart(bots: readonly BotBrain[], players: ReadonlyMap<string, PlayerRuntime>) {
+// exploreWithoutHumans : faux en contrôle de zones, où les bots d'une équipe sans humain suivent le plan de leur équipe.
+export function followHumansAtStart(bots: readonly BotBrain[], players: ReadonlyMap<string, PlayerRuntime>, exploreWithoutHumans = true) {
   for (const team of [0, 1]) {
     const teamBots = bots.filter((bot) => bot.player.alive && bot.player.state.team === team);
     const humans = [...players.values()].filter((p) => p.alive && !p.state.isBot && p.state.team === team);
@@ -72,6 +77,7 @@ export function followHumansAtStart(bots: readonly BotBrain[], players: Readonly
       for (const bot of teamBots) bot.receiveOrder("follow", guide, null, true);
       continue;
     }
+    if (!exploreWithoutHumans) continue;
     // Équipe sans humain : attente, puis exploration derrière un chef désigné (décidé le 2026-11-21).
     const leader =
       teamBots.find((bot) => bot.player.classDef.id === "gardien") ??

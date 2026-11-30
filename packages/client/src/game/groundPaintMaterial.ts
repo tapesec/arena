@@ -56,6 +56,11 @@ vec4 gpW1 = texture2D(groundMix1, gpUV);
 vec3 gpColor = vec3(0.0);
 ${LAYER_SAMPLERS.map((name, i) => `gpColor += texture2D(${name}, vPositionW.xz / groundTiles${i >> 2}.${CHANNELS[i & 3]}).rgb * gpW${i >> 2}.${CHANNELS[i & 3]};`).join("\n")}
 baseColor.rgb = gpColor / max(dot(gpW0, vec4(1.0)) + dot(gpW1, vec4(1.0)), 0.001);
+// Zones de contrôle : teinte du camp qui tient chaque zone (fondue sur la largeur zoneCuts.z autour des limites).
+float gpS = dot(vPositionW.xz - zoneAxis.xy, zoneAxis.zw);
+float gpZ0 = 1.0 - smoothstep(zoneCuts.x - zoneCuts.z, zoneCuts.x + zoneCuts.z, gpS);
+float gpZ2 = smoothstep(zoneCuts.y - zoneCuts.z, zoneCuts.y + zoneCuts.z, gpS);
+baseColor.rgb *= zoneTint0.rgb * gpZ0 + zoneTint1.rgb * (1.0 - gpZ0 - gpZ2) + zoneTint2.rgb * gpZ2;
 if (groundBrush.z > 0.0) {
   float gpRing = 1.0 - smoothstep(0.0, groundBrush.w, abs(distance(vPositionW.xz, groundBrush.xy) - groundBrush.z));
   baseColor.rgb = mix(baseColor.rgb, vec3(1.0), gpRing * 0.85);
@@ -64,6 +69,15 @@ if (groundBrush.z > 0.0) {
 
 // Lampes dont le sol reçoit la lumière (les plus proches du point regardé, au-delà elles sont ignorées).
 export const GROUND_LAMPS = 16;
+
+// Trois zones de contrôle séparées par deux droites perpendiculaires à un axe (origine x, z et direction unitaire),
+// aux distances « cuts » le long de l'axe, fondues sur « blend » m ; teinte (r, g, b) multipliée au sol de chaque zone.
+export interface GroundZones {
+  axis: [number, number, number, number];
+  cuts: [number, number];
+  blend: number;
+  tints: [number, number, number][];
+}
 
 // Une lampe vue du sol : centre (x, z), rayon de son halo (m), force, couleur.
 export interface GroundLamp {
@@ -106,6 +120,8 @@ class GroundPaintPlugin extends MaterialPluginBase {
   // Lampes : (x, z, rayon, force) et couleurs, GROUND_LAMPS de chaque (rayon 0 : éteinte).
   lamps = new Float32Array(GROUND_LAMPS * 4);
   lampColors = new Float32Array(GROUND_LAMPS * 4);
+  // Zones de contrôle (voir GroundZones) ; par défaut, aucune teinte.
+  zones: GroundZones = { axis: [0, 0, 1, 0], cuts: [-1e6, 1e6], blend: 1, tints: [[1, 1, 1], [1, 1, 1], [1, 1, 1]] };
 
   constructor(material: StandardMaterial) {
     super(material, "GroundPaint", 250, undefined, true, true);
@@ -129,8 +145,13 @@ class GroundPaintPlugin extends MaterialPluginBase {
         { name: "groundTiles1", size: 4, type: "vec4" },
         { name: "groundLamps", size: 4, type: "vec4", arraySize: GROUND_LAMPS },
         { name: "groundLampColors", size: 4, type: "vec4", arraySize: GROUND_LAMPS },
+        { name: "zoneAxis", size: 4, type: "vec4" },
+        { name: "zoneCuts", size: 4, type: "vec4" },
+        { name: "zoneTint0", size: 4, type: "vec4" },
+        { name: "zoneTint1", size: 4, type: "vec4" },
+        { name: "zoneTint2", size: 4, type: "vec4" },
       ],
-      fragment: `uniform vec4 groundPaintInfo;\nuniform vec4 groundBrush;\nuniform vec4 groundTiles0;\nuniform vec4 groundTiles1;\nuniform vec4 groundLamps[${GROUND_LAMPS}];\nuniform vec4 groundLampColors[${GROUND_LAMPS}];`,
+      fragment: `uniform vec4 groundPaintInfo;\nuniform vec4 groundBrush;\nuniform vec4 groundTiles0;\nuniform vec4 groundTiles1;\nuniform vec4 groundLamps[${GROUND_LAMPS}];\nuniform vec4 groundLampColors[${GROUND_LAMPS}];\nuniform vec4 zoneAxis;\nuniform vec4 zoneCuts;\nuniform vec4 zoneTint0;\nuniform vec4 zoneTint1;\nuniform vec4 zoneTint2;`,
     };
   }
 
@@ -150,6 +171,10 @@ class GroundPaintPlugin extends MaterialPluginBase {
     uniformBuffer.updateFloat4("groundTiles1", tile(4), tile(5), tile(6), tile(7));
     uniformBuffer.updateFloatArray("groundLamps", this.lamps);
     uniformBuffer.updateFloatArray("groundLampColors", this.lampColors);
+    const z = this.zones;
+    uniformBuffer.updateFloat4("zoneAxis", z.axis[0], z.axis[1], z.axis[2], z.axis[3]);
+    uniformBuffer.updateFloat4("zoneCuts", z.cuts[0], z.cuts[1], z.blend, 0);
+    z.tints.forEach((t, i) => uniformBuffer.updateFloat4(`zoneTint${i}`, t[0], t[1], t[2], 1));
     this.mix.forEach((texture, i) => uniformBuffer.setTexture(`groundMix${i}`, texture));
     this.layers.forEach((texture, i) => uniformBuffer.setTexture(`groundLayer${i}`, texture));
   }
@@ -214,6 +239,11 @@ export class GroundPaintMaterial {
     this.plugin.brush.z = z;
     this.plugin.brush.radius = radius;
     this.plugin.brush.width = width;
+  }
+
+  // Zones de contrôle et teinte de chacune (camp qui la tient).
+  setZones(zones: GroundZones) {
+    this.plugin.zones = zones;
   }
 
   // Lampes qui éclairent le sol (au plus GROUND_LAMPS : les premières de la liste).

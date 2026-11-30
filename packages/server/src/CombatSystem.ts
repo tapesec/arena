@@ -55,9 +55,9 @@ import {
   type MoveInput,
   type Position,
 } from "@arena/shared";
-import type { ActiveEffect, PlayerRuntime } from "./PlayerRuntime";
+import { initVitals, type ActiveEffect, type PlayerRuntime } from "./PlayerRuntime";
 import { addEffect, removeEffect } from "./combat/effectStore";
-import { affectedBy, areEnemies, areaCenter, pickTarget, validateTarget } from "./combat/targeting";
+import { affectedBy, areEnemies, areaCenter, pickTarget, spawnShielded, validateTarget } from "./combat/targeting";
 import { comboError, costOf, dexterityFactor, isSong, powerFactor, splitHealShares, stopsSong, updateRegen, withFalloff } from "./combat/rules";
 
 // Ce dont le système de combat a besoin pour communiquer avec les clients.
@@ -87,6 +87,9 @@ const MAGIC_CONTROLS: EffectKind[] = ["mez", "stun", "root", "snare", "oblivion"
 
 // Effets de mobilité dont la Ballade rythmée protège (et qu'elle retire).
 const MOBILITY_EFFECTS: EffectKind[] = ["root", "snare"];
+
+// Identifiant des dégâts du resserrement (hors de la zone de jeu) dans les événements de combat et les éliminations.
+export const ZONE_DAMAGE_ID = "zone";
 
 // Toutes les règles de combat. La salle Colyseus ne fait que lui transmettre les commandes.
 // Comment une attaque de mêlée a été évitée (null : elle porte).
@@ -360,6 +363,12 @@ export class CombatSystem {
     if (attacker.swingTimer > 0) return;
     if (!isInMeleeRange(attacker.state, target.state) || !hasLineOfSight(attacker.state, target.state)) return;
     if (!isFacing(attacker.state, target.state)) return;
+    // Zone de départ protégée : le coup ne partirait pas ; le joueur est prévenu une fois par coup.
+    if (spawnShielded(attacker, target)) {
+      attacker.swingTimer = attacker.classDef.autoAttack.interval;
+      this.sendError(attacker, "spawnProtected");
+      return;
+    }
 
     // Buff dextérité : coups d'arme plus rapprochés.
     const interval = attacker.classDef.autoAttack.interval * dexterityFactor(attacker);
@@ -463,6 +472,7 @@ export class CombatSystem {
         const struck = this.redirectToInterceptor(caster, target, ability.id);
         const intercepted = struck !== target;
         target = struck;
+        if (spawnShielded(caster, target)) continue;
         if (this.meleeAvoidance(caster, target, ability.id)) continue;
         // Un coup intercepté n'ouvre pas de combo : il n'a pas porté sur sa cible.
         if (!intercepted) landed = true;
@@ -686,6 +696,8 @@ export class CombatSystem {
     { melee = false, avoidanceDone = false, dot = false }: { melee?: boolean; avoidanceDone?: boolean; dot?: boolean } = {},
   ) {
     if (!target.alive) return;
+    // Zone de départ protégée : un coup, une flèche ou un tic qui passe sa limite ne porte pas.
+    if (spawnShielded(source, target)) return;
     // En pleine roulade : ni coup ni tic ne porte (un tic évité ne s'affiche pas, il en tombe un par seconde).
     if (this.rollDodges(source, target, abilityId, dot)) return;
     // Touché (coup, tic, même évité) : le Chant de vitesse attend le calme.
@@ -693,6 +705,8 @@ export class CombatSystem {
 
     // Interception : le Gardien prend le coup s'il est assez proche (une attaque spéciale l'a déjà tranchée).
     if (!dot && !avoidanceDone) target = this.redirectToInterceptor(source, target, abilityId);
+    // Le Gardien qui intercepte peut être, lui, protégé (ou hors d'atteinte depuis une zone protégée).
+    if (spawnShielded(source, target)) return;
 
     // Buff de puissance : plus de dégâts, en mêlée comme avec les sorts (tics compris).
     amount *= powerFactor(source);
@@ -842,6 +856,37 @@ export class CombatSystem {
     // Mez et stun interrompent toujours ; un root aussi (décidé le 2026-11-21), sauf sous Concentration.
     if (target.state.castAbility && (cc !== "root" || !target.castProtected)) this.interrupt(target, "cc");
     this.emit({ kind: "cc", sourceId: source.id, targetId: target.id, abilityId, detail: cc });
+  }
+
+  // Contrôle de zones : un mort réapparaît à cette position, avec toute sa vie et toutes ses ressources.
+  respawn(id: string, pos: Position, facing: number) {
+    const player = this.players.get(id);
+    if (!player || player.alive) return;
+    const state = player.state;
+    initVitals(state, player.classDef);
+    state.x = pos.x;
+    state.z = pos.z;
+    state.facing = facing;
+    // La cible est gardée : le client ne la renvoie que quand elle change.
+    player.input = NO_INPUT;
+    player.swingTimer = 0;
+    this.tickStart.set(id, { x: pos.x, z: pos.z });
+  }
+
+  // Dégâts du resserrement (hors de la zone de jeu) : ni tueur, ni évitement ; une mort est annoncée comme les autres.
+  zoneDamage(id: string, amount: number) {
+    const player = this.players.get(id);
+    if (!player?.alive || amount <= 0) return;
+    const state = player.state;
+    state.hp = Math.max(0, state.hp - Math.round(amount));
+    this.emit({ kind: "damage", sourceId: id, targetId: id, abilityId: ZONE_DAMAGE_ID, amount: Math.round(amount), crit: false, killed: state.hp === 0, dot: true });
+    if (state.hp > 0) return;
+    this.handleDeath(player);
+    const kill: KillEvent = { victimName: state.name, victimTeam: state.team, victimClass: state.classId, killerName: "", killerTeam: -1, abilityId: ZONE_DAMAGE_ID };
+    const standing = [...this.players.values()].filter((p) => p.alive && p.state.team === state.team);
+    if (standing.length === 1) kill.lastStanding = standing[0].state.name;
+    this.lastKill = { event: kill, time: this.time };
+    this.out.announce?.("kill", kill);
   }
 
   private handleDeath(player: PlayerRuntime) {
@@ -1067,7 +1112,7 @@ export class CombatSystem {
       return;
     }
     this.dealDamage(player, target, charge.damage, "charge", { melee: true, avoidanceDone: true });
-    if (target.alive) this.applyControl(player, target, "stun", charge.stun, "charge", { ignoreImmunity: true });
+    if (target.alive && !spawnShielded(player, target)) this.applyControl(player, target, "stun", charge.stun, "charge", { ignoreImmunity: true });
   }
 
   // Provocation : la cible s'arrête net, son incantation est interrompue, son attaque s'arrête et elle se tourne vers

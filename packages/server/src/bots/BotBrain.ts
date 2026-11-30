@@ -17,10 +17,13 @@ import {
   type OrderId,
   type OrderReply,
   type Position,
+  isZoneOrder,
+  ZONE_ORDER_DURATION,
 } from "@arena/shared";
 import type { CombatSystem } from "../CombatSystem";
 import type { PlayerRuntime } from "../PlayerRuntime";
 import type { Pathfinder } from "./Pathfinder";
+import { spawnShielded } from "../combat/targeting";
 
 // Ce qu'un bot sait de la partie : uniquement ce que son équipe voit (brouillard de guerre).
 export interface BotWorld {
@@ -73,6 +76,51 @@ export interface BotOrder {
   automatic?: boolean;
 }
 
+// Plan d'équipe en contrôle de zones (voir zonePlanner.ts, ArenaRoom.updateBotPlans) : où se tenir quand aucun ennemi
+// n'est en vue, et les soleils ou lunes que son camp peut ramasser.
+export interface BotPlan {
+  // Point à tenir (pied d'une stèle, centre de la carte en finale) et rayon où se placer autour.
+  goal: Position;
+  spread: number;
+  pickups: readonly Position[];
+  // Détour accepté pour ramasser (mètres) ; Infinity : le bot ramasse partout (rôle libre).
+  pickupRange: number;
+  // Défense d'une zone attaquée : passe avant le suivi d'office du chef humain.
+  urgent?: boolean;
+  // Distance au point à tenir au-delà de laquelle un ennemi n'est pas poursuivi (sauf s'il vient au bot) ; Infinity :
+  // chasse partout (finale).
+  leash: number;
+  // Bots qui tiennent le même point (son groupe) : un Gardien protège un lanceur de son groupe.
+  group?: ReadonlySet<string>;
+  // Balade (zone tenue calme) : pickupRange se compte depuis le point à tenir, et non depuis le bot.
+  roam?: boolean;
+  // Cercle de prise d'une zone à prendre ou à défendre : le bot y reste, même pour combattre ou lancer ses sorts (sa
+  // présence compte pour la prise).
+  anchor?: { x: number; z: number; radius: number };
+  // Zones à quitter au plus vite, avant tout combat : la zone de départ protégée de l'adversaire (on y prend des coups
+  // sans pouvoir les rendre), et l'extérieur de la zone de jeu qui se resserre (centre et rayon).
+  avoid?: { x: number; z: number; radius: number };
+  arena?: { x: number; z: number; radius: number };
+}
+
+// Un ennemi qui vise ce bot d'aussi loin que ceci (m, un peu plus que la portée des sorts) est combattu, même loin du
+// point à tenir : un bot riposte à qui le bombarde.
+const RETALIATE_RANGE = 34;
+// Cercle de prise : en deçà (m), le rappel au cercle ne laisse aucun déplacement ; portée (m) au-delà du cercle d'un
+// bot de mêlée qui y est retenu ; portée (m) de ses soins au-delà du cercle.
+const ANCHOR_STUCK = 1.5;
+const MELEE_ANCHOR_REACH = 3;
+const ANCHOR_SUPPORT_RANGE = 24;
+// Marge (m) pour sortir d'une zone dangereuse (zone protégée adverse, extérieur de la zone de jeu).
+const ESCAPE_MARGIN = 3;
+// Un bot ne part pas ramasser avec un ennemi à moins de ceci (m).
+const PICKUP_SAFE_RANGE = 15;
+// Plan d'équipe : un soigneur ne traverse pas la carte pour un allié plus loin que ceci (m).
+const PLAN_SUPPORT_RANGE = 40;
+
+// Un ennemi plus près que ceci (m) est toujours combattu, même loin du point à tenir.
+const SELF_DEFENSE_RANGE = 10;
+
 // Erreur humaine : les bots ne sont pas des machines parfaites. Modifiable (les tests la coupent).
 export const HUMAN_ERRORS = {
   enabled: true,
@@ -123,6 +171,10 @@ export class BotBrain {
 
   // Zone de départ de chaque équipe (la salle la règle d'après les camps tirés au sort).
   startZones: StartZone[] = START_ZONES;
+  // Contrôle de zones : plan donné par la salle (null : comportement d'avant, vers le camp adverse) ; place de ce bot
+  // autour du point à tenir (angle et part du rayon, tirés une fois : les bots ne s'empilent pas).
+  plan: BotPlan | null = null;
+  private planSpot = { angle: Math.random() * Math.PI * 2, reach: Math.sqrt(Math.random()) };
 
   constructor(
     readonly player: PlayerRuntime,
@@ -159,8 +211,10 @@ export class BotBrain {
         }
         if (this.scouting) this.scout();
         // Hésitation : le bot continue ce qu'il faisait au lieu de réagir.
-        else if (!(HUMAN_ERRORS.enabled && Math.random() < HUMAN_ERRORS.hesitation)) this.think();
-        this.follow();
+        else if (this.escape()) {
+          // Sortie d'une zone dangereuse : rien d'autre ne compte.
+        } else if (!(HUMAN_ERRORS.enabled && Math.random() < HUMAN_ERRORS.hesitation)) this.think();
+        if (!this.escaping) this.follow();
       } else this.stop();
     }
     this.steer(dt);
@@ -195,9 +249,15 @@ export class BotBrain {
   receiveOrder(kind: OrderId, issuer: PlayerRuntime, target: PlayerRuntime | null, automatic = false): OrderReply {
     const refusal = this.refuseOrder(kind, issuer);
     if (refusal) return refusal;
-    // Un ordre du joueur qui n'est pas Suivez-moi interrompt le suivi d'office sans l'annuler.
-    this.resumeFollow = kind !== "follow" && this.order?.automatic ? this.order : null;
-    this.order = { kind, issuer, target, until: this.combat.now + this.orderDuration(kind), automatic };
+    // Un ordre du joueur qui n'est pas Suivez-moi interrompt le suivi d'office sans l'annuler ; un ordre ponctuel (soin,
+    // vitesse…) met de même de côté un ordre de zone, repris ensuite.
+    const current = this.order;
+    const aside = current && (current.automatic || (isZoneOrder(current.kind) && !isZoneOrder(kind)));
+    // Deux ordres ponctuels de suite : l'ordre mis de côté par le premier le reste.
+    const ponctual = kind !== "follow" && !isZoneOrder(kind);
+    this.resumeFollow = kind !== "follow" && aside ? current : ponctual ? this.resumeFollow : null;
+    const duration = isZoneOrder(kind) ? ZONE_ORDER_DURATION : this.orderDuration(kind);
+    this.order = { kind, issuer, target, until: this.combat.now + duration, automatic };
     if (automatic) this.guideMark = { x: issuer.state.x, z: issuer.state.z, at: this.combat.now };
     return kind;
   }
@@ -229,7 +289,9 @@ export class BotBrain {
   // Suivez-moi : tant qu'aucun ennemi n'est en vue, le bot suit le joueur ; au premier ennemi aperçu, l'ordre cesse
   // et le bot engage le combat comme d'habitude.
   private follow() {
-    if (this.enemies().length > 0) this.resumeFollow = null;
+    // Le suivi d'office cesse au premier ennemi aperçu ; un ordre de zone mis de côté, lui, reprend après l'ordre
+    // ponctuel.
+    if (this.enemies().length > 0 && this.resumeFollow?.automatic) this.resumeFollow = null;
     // Ordre ponctuel terminé : le suivi d'office reprend, si le joueur suivi est toujours là.
     const resume = this.resumeFollow;
     if (!this.order && resume) {
@@ -237,6 +299,8 @@ export class BotBrain {
       if (resume.issuer.alive && this.world.players.get(resume.issuer.id) === resume.issuer) this.order = resume;
     }
     if (this.order?.kind !== "follow") return;
+    // Défense d'une zone attaquée (contrôle de zones) : le suivi d'office attend.
+    if (this.plan?.urgent && this.order.automatic) return;
     if (this.enemies().length > 0 || this.guideIdle()) {
       this.order = null;
       return;
@@ -286,8 +350,45 @@ export class BotBrain {
       (p) =>
         p.alive &&
         p.state.team !== this.player.state.team &&
+        // Zone de départ protégée (contrôle de zones) : un ennemi qu'on ne peut pas toucher n'est pas une cible.
+        !spawnShielded(this.player, p) &&
+        // Plan d'équipe : on ne poursuit pas un ennemi loin du point à tenir, sauf s'il vient à soi ou s'il nous vise.
+        // Pas de laisse en suivant un chef humain ou en obéissant à un autre ordre que de zone : on se bat là où il est.
+        (!this.leashed ||
+          Math.hypot(p.state.x - this.plan!.goal.x, p.state.z - this.plan!.goal.z) <= this.reach ||
+          this.distanceTo(p) <= SELF_DEFENSE_RANGE ||
+          (p.targetId === this.player.id && this.distanceTo(p) <= RETALIATE_RANGE && !(this.plan!.anchor && isMelee(this.player)))) &&
         (this.noticedAt.get(p.id) ?? Infinity) <= this.combat.now,
     );
+  }
+
+  // Portée d'action autour du point à tenir : la laisse ; retenu dans un cercle de prise, un bot de mêlée ne vise que ce
+  // qu'il peut atteindre sans en sortir.
+  private get reach(): number {
+    const plan = this.plan!;
+    return plan.anchor && isMelee(this.player) ? plan.anchor.radius + MELEE_ANCHOR_REACH : plan.leash;
+  }
+
+  // La laisse du plan s'applique : un plan, et aucun ordre autre que de zone (un suivi, une assistance… mènent ailleurs).
+  private get leashed(): boolean {
+    return !!this.plan && (!!this.plan.urgent || !this.order || isZoneOrder(this.order.kind));
+  }
+
+  // Alliés que ce bot soutient (soins) : avec un plan d'équipe, ceux qui ne sont pas à l'autre bout de la carte.
+  protected supportedAllies(): PlayerRuntime[] {
+    const allies = this.allies();
+    if (!this.leashed) return allies;
+    // Retenu dans un cercle de prise : les alliés qu'un sort atteint depuis le cercle.
+    const anchor = this.plan!.anchor;
+    if (anchor) return allies.filter((a) => a === this.player || Math.hypot(a.state.x - anchor.x, a.state.z - anchor.z) <= anchor.radius + ANCHOR_SUPPORT_RANGE);
+    return allies.filter((a) => a === this.player || this.distanceTo(a) <= PLAN_SUPPORT_RANGE);
+  }
+
+  // Alliés de son groupe (même point à tenir), et les joueurs humains ; sans plan, tous les autres alliés.
+  protected groupAllies(): PlayerRuntime[] {
+    const group = this.plan?.group;
+    const others = this.otherAllies();
+    return group && this.leashed ? others.filter((a) => group.has(a.id) || !a.state.isBot) : others;
   }
 
   // Alliés vivants, soi-même compris.
@@ -397,6 +498,10 @@ export class BotBrain {
   // Sans ennemi en vue : les lanceurs suivent un allié de mêlée (à défaut, un joueur humain de leur équipe) ;
   // les autres vont là où un ennemi a été vu pour la dernière fois, puis vers le camp adverse, puis explorent.
   protected advance() {
+    if (this.plan) {
+      this.followPlan(this.plan);
+      return;
+    }
     if (CASTER_CLASSES.includes(this.classId)) {
       const others = this.otherAllies();
       const escort =
@@ -417,6 +522,38 @@ export class BotBrain {
       this.visitedEnemyZone = true;
     }
     this.moveTo(this.exploreTarget, 2);
+  }
+
+  // Contrôle de zones : sans ennemi tout proche, un soleil ou une lune à portée de détour, sinon sa place près du point
+  // à tenir.
+  private followPlan(plan: BotPlan) {
+    // Tout ennemi visible compte ici, même loin du point à tenir (pas de ramassage sous son nez).
+    const threat = [...this.world.players.values()].some(
+      (p) => p.alive && p.state.team !== this.player.state.team && this.world.visible.has(p.id) && this.distanceTo(p) <= PICKUP_SAFE_RANGE,
+    );
+    if (!threat) {
+      let pickup: Position | null = null;
+      let best = plan.pickupRange;
+      for (const p of plan.pickups) {
+        // Balade : la distance se compte depuis le point à tenir (le bot ne s'en éloigne pas de proche en proche).
+        // Pendant une prise ou une défense : seulement ce qui est dans le cercle (on ne le quitte pas).
+        if (plan.anchor && Math.hypot(p.x - plan.anchor.x, p.z - plan.anchor.z) > plan.anchor.radius) continue;
+        const d = plan.roam ? Math.hypot(p.x - plan.goal.x, p.z - plan.goal.z) : this.distanceTo(p);
+        if (d < best) {
+          best = d;
+          pickup = p;
+        }
+      }
+      if (pickup) {
+        this.goTo(pickup, 0.3);
+        return;
+      }
+    }
+    const spot = {
+      x: plan.goal.x + Math.cos(this.planSpot.angle) * plan.spread * this.planSpot.reach,
+      z: plan.goal.z + Math.sin(this.planSpot.angle) * plan.spread * this.planSpot.reach,
+    };
+    this.moveTo(this.pathfinder.reachable(spot) ? spot : plan.goal, 1.5);
   }
 
   // Point libre au hasard dans l'arène, à l'écart des bords, et si possible à au moins minDistance mètres du bot.
@@ -518,7 +655,8 @@ export class BotBrain {
         const point = { x: pos.x + rx * FLEE_DISTANCE, z: pos.z + rz * FLEE_DISTANCE };
         if (Math.abs(point.x) > limit || Math.abs(point.z) > limit) continue;
         if (isInsideObstacle(point, PLAYER_RADIUS + 0.3)) continue;
-        this.moveTo(point, 0.5);
+        // Retenu au bord du cercle de prise dans cette direction : on en essaie une autre.
+        if (!this.moveTo(point, 0.5)) continue;
         return true;
       }
     }
@@ -528,7 +666,67 @@ export class BotBrain {
   // --- Déplacement ---
 
   // Se rend à moins de stopDistance de la destination, en contournant les obstacles.
-  protected moveTo(destination: Position, stopDistance: number) {
+  // Contrôle de zones : dans la zone protégée adverse ou hors de la zone de jeu, le bot en sort tout droit (au plus
+  // court) avant de faire quoi que ce soit d'autre. Retourne vrai s'il s'en occupe.
+  private escaping = false;
+  private escape(): boolean {
+    this.escaping = false;
+    const plan = this.plan;
+    if (!plan) return false;
+    const { x, z } = this.player.state;
+    const avoid = plan.avoid;
+    if (avoid) {
+      const d = Math.hypot(x - avoid.x, z - avoid.z);
+      if (d < avoid.radius + ESCAPE_MARGIN) {
+        // Vers l'extérieur, dans l'axe qui l'éloigne du centre (vers le point à tenir s'il est pile au centre).
+        const dx = d > 0.5 ? (x - avoid.x) / d : plan.goal.x - avoid.x;
+        const dz = d > 0.5 ? (z - avoid.z) / d : plan.goal.z - avoid.z;
+        const n = Math.hypot(dx, dz) || 1;
+        const out = avoid.radius + ESCAPE_MARGIN * 2;
+        const base = Math.atan2(dz / n, dx / n);
+        // Tout droit vers l'extérieur si possible, sinon le point de sortie atteignable le plus proche de cet axe (un
+        // décor ou le bord de la carte peuvent fermer la sortie directe).
+        let exit = { x: avoid.x + (dx / n) * out, z: avoid.z + (dz / n) * out };
+        for (const degrees of FLEE_ANGLES) {
+          const angle = base + (degrees * Math.PI) / 180;
+          const point = { x: avoid.x + Math.cos(angle) * out, z: avoid.z + Math.sin(angle) * out };
+          const limit = ARENA_SIZE / 2 - 2;
+          if (Math.abs(point.x) > limit || Math.abs(point.z) > limit || !this.pathfinder.reachable(point)) continue;
+          exit = point;
+          break;
+        }
+        this.escaping = true;
+        this.goTo(exit, 1);
+        return true;
+      }
+    }
+    const arena = plan.arena;
+    if (arena && Math.hypot(x - arena.x, z - arena.z) > arena.radius - ESCAPE_MARGIN) {
+      this.escaping = true;
+      this.goTo({ x: arena.x, z: arena.z }, Math.max(1, arena.radius * 0.5));
+      return true;
+    }
+    return false;
+  }
+
+  // Destination ramenée dans le cercle de prise (plan.anchor) : on y combat et on y lance ses sorts ; un ramassage
+  // (followPlan) ou une sortie de zone dangereuse passent par goTo, sans ce rappel.
+  // Retourne faux si le rappel au cercle ne laisse aucun déplacement (déjà au bord) : le bot reste et agit d'ici.
+  protected moveTo(destination: Position, stopDistance: number): boolean {
+    const anchor = this.plan?.anchor;
+    if (anchor && this.leashed) {
+      const d = Math.hypot(destination.x - anchor.x, destination.z - anchor.z);
+      if (d > anchor.radius) {
+        destination = { x: anchor.x + ((destination.x - anchor.x) / d) * anchor.radius, z: anchor.z + ((destination.z - anchor.z) / d) * anchor.radius };
+        stopDistance = Math.min(stopDistance, 1);
+        if (this.distanceTo(destination) < ANCHOR_STUCK) return false;
+      }
+    }
+    this.goTo(destination, stopDistance);
+    return true;
+  }
+
+  private goTo(destination: Position, stopDistance: number) {
     const moved = !this.destination || distance(this.destination, destination) > 1.5;
     this.destination = { x: destination.x, z: destination.z };
     this.stopDistance = stopDistance;

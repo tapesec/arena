@@ -93,6 +93,53 @@ export interface MatchFrame {
   // Jeu de personnages de son équipe pour cette partie (voir campOf).
   camp: number;
   winner: number;
+  // Contrôle de zones, vu par son camp (absent avant le premier état reçu).
+  control?: ControlFrame;
+}
+
+// Zone de contrôle vue par son camp : à qui elle est, qui la prend et où en est la prise (arrondie au vingtième).
+export interface ControlZoneFrame {
+  owner: "ally" | "enemy" | null;
+  capturer: "ally" | "enemy" | null;
+  progress: number;
+  contested: boolean;
+}
+
+export type FinalPhase = "daybreak" | "nightfall" | "eclipse";
+
+export interface ControlFrame {
+  zones: ControlZoneFrame[];
+  // Ressources de son camp et du camp d'en face, et le seuil de la finale ; son camp (0 : l'Aube, 1 : le Crépuscule).
+  mine: number;
+  theirs: number;
+  threshold: number;
+  myCamp: number;
+  // Finale, et son nom : Daybreak (l'Aube au seuil, le Crépuscule ne réapparaît plus), Nightfall (l'inverse), Eclipse
+  // (plus personne ne réapparaît : les deux camps au seuil, ou fin du temps) ; secondes restantes de la partie et avant
+  // la prochaine vague (arrondies) ; son camp réapparaît encore.
+  final: boolean;
+  finalPhase: FinalPhase | null;
+  timeLeft: number;
+  respawnIn: number;
+  canRespawn: boolean;
+  // Rayon de la zone de jeu qui se resserre (0 : pas de resserrement).
+  shrinkRadius: number;
+}
+
+// Minicarte : sa position et son orientation, ses coéquipiers et les ennemis visibles (positions arrondies).
+export interface MinimapFrame {
+  self: { x: number; z: number; facing: number } | null;
+  allies: { x: number; z: number }[];
+  enemies: { x: number; z: number }[];
+}
+
+// Annonce d'une zone prise ou ramenée à neutre.
+export interface ZoneNotice {
+  zone: number;
+  // Prise (le camp « by » la tient désormais) ou neutralisée.
+  taken: boolean;
+  ally: boolean;
+  at: number;
 }
 
 // Membre de la fenêtre de groupe : soi (en premier, F1), puis ses coéquipiers (F2 à F8).
@@ -231,6 +278,11 @@ interface HudState {
   // Éliminations de la partie, la plus récente en premier (annonce au centre et fil à droite).
   kills: KillFrame[];
   addKill: (kill: Omit<KillFrame, "id" | "at">) => void;
+  minimap: MinimapFrame | null;
+  setMinimap: (minimap: MinimapFrame | null) => void;
+  // Dernière zone prise ou neutralisée (annonce sous le bandeau des zones).
+  zoneNotice: ZoneNotice | null;
+  setZoneNotice: (notice: Omit<ZoneNotice, "at">) => void;
   // Récap envoyé par le serveur à la fin de la partie (null avant).
   summary: SummaryFrame | null;
   setSummary: (summary: SummaryFrame) => void;
@@ -264,6 +316,8 @@ const freshGame = {
   hint: null,
   orderWheel: null,
   kills: [],
+  zoneNotice: null,
+  minimap: null,
   summary: null,
 };
 
@@ -310,6 +364,8 @@ export const useHudStore = create<HudState>((set) => ({
   setStatus: (status, error) => set(status === "replaced" ? { status, error: null, match: null } : { status, error: error ?? null }),
   setMatch: (match, teammates) => set({ match, teammates }),
   setSummary: (summary) => set({ summary }),
+  setMinimap: (minimap) => set({ minimap }),
+  setZoneNotice: (notice) => set({ zoneNotice: { ...notice, at: performance.now() } }),
   addKill: (kill) => set((s) => ({ kills: [{ ...kill, id: (s.kills[0]?.id ?? 0) + 1, at: performance.now() }, ...s.kills].slice(0, KILLS_KEPT) })),
   setLoading: (loading, loaded) => set({ loading, loaded }),
   setPing: (ping) => set({ ping }),

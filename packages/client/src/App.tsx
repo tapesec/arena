@@ -3,6 +3,8 @@ import { audio } from "./audio/AudioManager";
 import { EndScreen } from "./EndScreen";
 import { GameCanvas } from "./GameCanvas";
 import { KillBoard, KillFeed } from "./KillBoard";
+import { ControlBar } from "./ControlBar";
+import { Minimap } from "./hud/Minimap";
 import { MUSIC } from "./game/commonSounds";
 import { t } from "./i18n";
 import { useHudStore } from "./store";
@@ -21,7 +23,7 @@ export function App() {
   const language = useHudStore((s) => s.language);
   // Titre de l'onglet dans la langue choisie (index.html le donne en anglais, pour les liens partagés).
   useEffect(() => {
-    document.title = `Win or Wipe — ${t("home.tagline")}`;
+    document.title = `Twilight Rift — ${t("home.tagline")}`;
   }, [language]);
   useMusic(inGame ? phase : undefined);
   // Le bouton du son reste en bas à droite sur tous les écrans : accueil, attente, choix de classe et partie.
@@ -93,6 +95,8 @@ function Hud() {
       </div>
       <PhaseBanner />
       <KillBoard />
+      <ControlBar />
+      <Minimap />
       <SpectatorBanner />
       <FlashMessage />
       <HintMessage />

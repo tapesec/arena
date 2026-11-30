@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 // Instances légères (végétation dispersée) : ajoute thinInstanceSetBuffer aux maillages.
 import "@babylonjs/core/Meshes/thinInstanceMesh";
-import { MAP_EMITTER_KINDS, type MapMusic, type MapSoundMix, type MapEmitterKind, type MapStart, NO_WATER, type ScatterRule, type GameMap, type MapCollision, type MapObject } from "@arena/shared";
+import { MAP_EMITTER_KINDS, type MapMusic, type MapSoundMix, type MapEmitterKind, type MapStart, type MapControl, DEFAULT_CONTROL, NO_WATER, type ScatterRule, type GameMap, type MapCollision, type MapObject } from "@arena/shared";
 import { assetUrl } from "./assets";
 import { GROUND_PAINT_TEXTURES } from "./game/groundPaintMaterial";
 import { type Brush } from "./groundPaint";
@@ -12,7 +12,7 @@ import { MAX_DEPTH } from "./riverWater";
 import { availableMusic, MUSIC_TRACKS } from "./ambienceAudio";
 import { MapPlayer } from "./mapPlay";
 import { PATH_STYLES, type PathStyle } from "./pathTrace";
-import { MapStage, BRUSH_MIN, BRUSH_MAX, PACK_LABELS, DRAFT_KEY, type EditState, COLLISION_LABELS, CATALOG, scatterKey, MAP_FILE, CLASS_LIST, CATALOG_ITEMS, type MapStats, wrapAngle, START_RADIUS, START_COLORS, type MapTool, type GizmoMode, FOG_MIN, FOG_MAX, FOG_DEFAULT, EMITTER_LABELS, DEFAULT_SCULPT, DEFAULT_BRUSH, type CatalogItem } from "./mapStage";
+import { MapStage, BRUSH_MIN, BRUSH_MAX, PACK_LABELS, DRAFT_KEY, type EditState, COLLISION_LABELS, CATALOG, scatterKey, MAP_FILE, CLASS_LIST, CATALOG_ITEMS, type MapStats, wrapAngle, START_RADIUS, START_COLORS, CONTROL_COLORS, type MapTool, type GizmoMode, FOG_MIN, FOG_MAX, FOG_DEFAULT, EMITTER_LABELS, DEFAULT_SCULPT, DEFAULT_BRUSH, type CatalogItem } from "./mapStage";
 
 function readDraft(): MapDraft | null {
   try {
@@ -31,7 +31,7 @@ async function saveDraft(base: string, stage: MapStage, notify: (text: string) =
   }
   const paint = stage.paintEdited ? ((await stage.paintData()) ?? undefined) : undefined;
   const heights = stage.reliefEdited ? (stage.heightsData() ?? undefined) : undefined;
-  if (!writeDraft({ base, objects: stage.doc.list(), paint, heights, waterLevel: stage.draftWaterLevel, scatter: stage.draftScatter, starts: stage.draftStarts, music: stage.draftMusic, soundMix: stage.draftSoundMix })) notify("Brouillon trop gros pour le navigateur : pensez à enregistrer.");
+  if (!writeDraft({ base, objects: stage.doc.list(), paint, heights, waterLevel: stage.draftWaterLevel, scatter: stage.draftScatter, starts: stage.draftStarts, control: stage.draftControl, music: stage.draftMusic, soundMix: stage.draftSoundMix })) notify("Brouillon trop gros pour le navigateur : pensez à enregistrer.");
 }
 
 function writeDraft(draft: MapDraft | null): boolean {
@@ -66,7 +66,7 @@ function releaseFocus(target: HTMLElement) {
 
 const GRID_STEPS = [0, 0.25, 0.5, 1, 2];
 const ANGLE_STEPS = [0, 5, 15, 45, 90];
-const EMPTY_EDIT: EditState = { selection: [], dirty: false, canUndo: false, canRedo: false, placing: null, clipboard: 0, waterLevel: NO_WATER, scatter: [], starts: [], music: {}, soundMix: {}, pathPoints: 0, moving: null };
+const EMPTY_EDIT: EditState = { selection: [], dirty: false, canUndo: false, canRedo: false, placing: null, clipboard: 0, waterLevel: NO_WATER, scatter: [], starts: [], control: DEFAULT_CONTROL, music: {}, soundMix: {}, pathPoints: 0, moving: null };
 
 export function MapEditor() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -374,6 +374,7 @@ export function MapEditor() {
           </button>
         </div>
         {stage && <SoundMixPanel stage={stage} mix={edit.soundMix} playing={playing} />}
+        {stage && <ZoneTrialPanel stage={stage} />}
         {playing && (
           <p className="lab-note">
             {playLoading ? "Chargement du personnage… " : ""}
@@ -495,6 +496,7 @@ export function MapEditor() {
         </p>
 
         {stage && <StartsPanel stage={stage} starts={edit.starts} />}
+        {stage && <ControlPanel stage={stage} control={edit.control} />}
         {stage && <MusicPanel stage={stage} music={edit.music} />}
         <SelectionPanel stage={stage} edit={edit} />
         <DecorMenu stage={stage} placing={edit.placing} placeScale={placeScale} setPlaceScale={setPlaceScale} />
@@ -1088,6 +1090,34 @@ const SOUND_MIX_LABELS: Record<keyof MapSoundMix, string> = {
   calls: "Cris (chouette, corbeau, cloche)",
   wade: "Pas dans l'eau",
 };
+// Essai des zones de contrôle : qui tient chaque zone (aperçu de la végétation, rien n'est enregistré).
+const ZONE_NAMES = ["Zone A (côté Aube)", "Zone B (centre)", "Zone C (côté Crépuscule)"];
+function ZoneTrialPanel({ stage }: { stage: MapStage }) {
+  const [owners, setOwners] = useState<(0 | 1 | null)[]>([null, null, null]);
+  const change = (index: number, value: string) => {
+    const next = [...owners];
+    next[index] = value === "" ? null : (Number(value) as 0 | 1);
+    setOwners(next);
+    stage.previewZones(next);
+  };
+  return (
+    <>
+      <h4>Essai : zones prises</h4>
+      <p className="lab-note">Aperçu de la végétation selon le camp qui tient chaque zone (rien n'est enregistré).</p>
+      {ZONE_NAMES.map((name, index) => (
+        <label key={name} className="appearance-row">
+          {name}
+          <select id={`zone-owner-${index}`} value={owners[index] === null ? "" : String(owners[index])} onChange={(e) => change(index, e.target.value)}>
+            <option value="">Neutre</option>
+            <option value="0">Aube</option>
+            <option value="1">Crépuscule</option>
+          </select>
+        </label>
+      ))}
+    </>
+  );
+}
+
 function SoundMixPanel({ stage, mix, playing }: { stage: MapStage; mix: MapSoundMix; playing: boolean }) {
   const set = (key: keyof MapSoundMix, percent: number) => {
     const next = { ...mix };
@@ -1200,6 +1230,54 @@ function StartsPanel({ stage, starts }: { stage: MapStage; starts: MapStart[] })
           </div>
         );
       })}
+    </>
+  );
+}
+
+// Zones de contrôle : deux limites perpendiculaires à l'axe entre les zones de préparation, une stèle par zone.
+function ControlPanel({ stage, control }: { stage: MapStage; control: MapControl }) {
+  const misplaced = (zone: number) => stage.controlZoneOf(control.steles[zone]) !== zone;
+  const names = ["A (Aube)", "B (centre)", "C (Crépuscule)"];
+  const place = (zone: number) => {
+    const at = stage.focus;
+    if (!at) return;
+    stage.setControl({ ...control, steles: control.steles.map((s, i) => (i === zone ? { x: round(at.x), z: round(at.z) } : s)) });
+  };
+  const moveStele = (zone: number, values: Partial<{ x: number; z: number }>) =>
+    stage.setControl({ ...control, steles: control.steles.map((s, i) => (i === zone ? { ...s, ...values } : s)) });
+  const setCut = (index: number, percent: number) => {
+    const cuts: [number, number] = [...control.cuts];
+    cuts[index] = Math.min(1, Math.max(0, percent / 100));
+    if (cuts[0] < cuts[1]) stage.setControl({ ...control, cuts });
+  };
+  return (
+    <>
+      <h4>Zones de contrôle</h4>
+      <p className="lab-note">
+        Trois zones le long de l'axe entre les zones de préparation (A du côté de la zone 1, celle de l'Aube), une stèle à prendre dans chacune. Limites et
+        stèles ne se voient que dans l'éditeur.
+      </p>
+      <div className="map-fields">
+        <NumberField label="Limite A | B (%)" value={Math.round(control.cuts[0] * 1000) / 10} step={0.5} min={0} onChange={(v) => setCut(0, v)} />
+        <NumberField label="Limite B | C (%)" value={Math.round(control.cuts[1] * 1000) / 10} step={0.5} min={0} onChange={(v) => setCut(1, v)} />
+      </div>
+      {control.steles.map((stele, zone) => (
+        <div key={zone}>
+          <div className="map-buttons">
+            <span className="map-start-label" style={{ color: CONTROL_COLORS[zone].toHexString() }}>
+              Stèle {names[zone]}
+            </span>
+            <button disabled={!stage.focus} onClick={() => place(zone)} title="Stèle au point du sol au centre de l'écran">
+              Déplacer au point regardé
+            </button>
+          </div>
+          <div className="map-fields">
+            <NumberField label="x" value={stele.x} step={1} onChange={(x) => moveStele(zone, { x })} />
+            <NumberField label="z" value={stele.z} step={1} onChange={(z) => moveStele(zone, { z })} />
+          </div>
+          {misplaced(zone) && <p className="lab-note">Attention : cette stèle n'est pas dans sa zone (ou hors de la carte).</p>}
+        </div>
+      ))}
     </>
   );
 }

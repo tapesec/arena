@@ -14,10 +14,17 @@ export function wheelSlot(dx: number, dy: number, count: number): number | null 
   return ((slot % count) + count) % count;
 }
 
-// Roue des ordres aux bots : molette enfoncée, elle s'ouvre là où est la souris ; on pointe un ordre et on relâche
-// pour le donner. L'interface (App.tsx) l'affiche d'après le store.
+// Touche qui ouvre aussi la roue, tant qu'elle est tenue (sans souris : pavé tactile d'un portable).
+const WHEEL_KEY = "KeyT";
+
+// Roue des ordres aux bots : molette enfoncée (ou touche T tenue), elle s'ouvre là où est la souris ; on pointe un
+// ordre et on relâche pour le donner. L'interface (App.tsx) l'affiche d'après le store.
 export class OrderWheel {
   private pointerId: number | null = null;
+  // Roue ouverte au clavier (T tenue) : le pointeur la parcourt sans bouton enfoncé.
+  private keyHeld = false;
+  // Dernière position connue du pointeur sur le canvas (là où s'ouvre la roue au clavier).
+  private lastPointer: { x: number; y: number } | null = null;
   // Position de la souris par rapport au centre de la roue.
   private lastOffset = { dx: 0, dy: 0 };
 
@@ -34,6 +41,8 @@ export class OrderWheel {
     // Clic molette : pas de défilement automatique du navigateur.
     canvas.addEventListener("mousedown", this.preventMiddle);
     window.addEventListener("blur", this.close);
+    window.addEventListener("keydown", this.handleKeyDown);
+    window.addEventListener("keyup", this.handleKeyUp);
   }
 
   dispose() {
@@ -43,8 +52,32 @@ export class OrderWheel {
     this.canvas.removeEventListener("pointercancel", this.close);
     this.canvas.removeEventListener("mousedown", this.preventMiddle);
     window.removeEventListener("blur", this.close);
+    window.removeEventListener("keydown", this.handleKeyDown);
+    window.removeEventListener("keyup", this.handleKeyUp);
     this.close();
   }
+
+  // T tenue : la roue s'ouvre au pointeur (au centre de l'écran s'il n'est pas encore passé sur le jeu).
+  private handleKeyDown = (event: KeyboardEvent) => {
+    if (event.code !== WHEEL_KEY || event.repeat || this.keyHeld || this.pointerId !== null) return;
+    // Pas pendant la saisie d'un texte, ni quand le didacticiel est ouvert.
+    if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement || useHudStore.getState().tutorialOpen) return;
+    const items = this.items();
+    if (!items) return;
+    const rect = this.canvas.getBoundingClientRect();
+    const at = this.lastPointer ?? { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+    this.keyHeld = true;
+    this.lastOffset = { dx: 0, dy: 0 };
+    useHudStore.getState().setOrderWheel({ x: at.x, y: at.y, items, selected: null });
+  };
+
+  private handleKeyUp = (event: KeyboardEvent) => {
+    if (event.code !== WHEEL_KEY || !this.keyHeld) return;
+    const wheel = useHudStore.getState().orderWheel;
+    const order = wheel && wheel.selected !== null ? wheel.items[wheel.selected].id : null;
+    this.close();
+    if (order) this.send(order);
+  };
 
   private handleDown = (event: PointerEvent) => {
     if (event.button !== 1) return;
@@ -58,6 +91,13 @@ export class OrderWheel {
   };
 
   private handleMove = (event: PointerEvent) => {
+    this.lastPointer = { x: event.clientX, y: event.clientY };
+    // Roue ouverte au clavier : le pointeur la parcourt sans bouton.
+    if (this.keyHeld) {
+      const wheel = useHudStore.getState().orderWheel;
+      if (wheel) this.refresh(event.clientX - wheel.x, event.clientY - wheel.y);
+      return;
+    }
     // Molette enfoncée ou relâchée pendant qu'un autre bouton est tenu (clic droit pour s'orienter) : le navigateur
     // ne signale qu'un déplacement, avec le bouton qui a changé.
     if (event.button === 1) {
@@ -86,7 +126,7 @@ export class OrderWheel {
 
   // Appelé à chaque image par le jeu : la roue suit la situation même si la souris ne bouge pas.
   update() {
-    if (this.pointerId !== null) this.refresh(this.lastOffset.dx, this.lastOffset.dy);
+    if (this.pointerId !== null || this.keyHeld) this.refresh(this.lastOffset.dx, this.lastOffset.dy);
   };
 
   private handleUp = (event: PointerEvent) => {
@@ -101,6 +141,7 @@ export class OrderWheel {
   // encore besoin).
   private close = () => {
     this.pointerId = null;
+    this.keyHeld = false;
     if (useHudStore.getState().orderWheel) useHudStore.getState().setOrderWheel(null);
   };
 

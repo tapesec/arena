@@ -31,10 +31,20 @@ export function PhaseBanner() {
 export function SpectatorBanner() {
   const phase = useHudStore((s) => s.match?.phase);
   const dead = useHudStore((s) => (s.self ? s.self.hp <= 0 : false));
+  const control = useHudStore((s) => s.match?.control);
   if (phase !== "fighting" || !dead) return null;
+  // Contrôle de zones : on attend la prochaine vague, avec la vue de son équipe (brouillard de guerre gardé).
+  if (control?.canRespawn) {
+    return (
+      <div className="phase-banner spectator-banner">
+        {t("match.dead")} · {t("match.respawnIn")} <strong>{control.respawnIn} s</strong>
+      </div>
+    );
+  }
   return (
     <div className="phase-banner spectator-banner">
-      {t("match.dead")} · <strong>{t("match.spectator")}</strong>
+      {t("match.dead")} · {control ? `${t("match.noRespawn")} · ` : ""}
+      <strong>{t("match.spectator")}</strong>
       {t("punct.colon")}
       {t("match.spectatorHint", moveKeys())}
     </div>

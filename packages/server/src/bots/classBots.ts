@@ -237,7 +237,8 @@ class PretreBot extends CasterBot {
     if (this.isCasting) return;
     if (this.obeyOrder()) return;
 
-    const allies = this.allies();
+    // Contrôle de zones : les alliés à portée raisonnable (pas de traversée de la carte pour un soin).
+    const allies = this.supportedAllies();
     const byHealth = [...allies].sort((a, b) => this.hpRatio(a) - this.hpRatio(b));
 
     // 1. Urgence : soin instantané.
@@ -632,7 +633,8 @@ class GardienBot extends BotBrain {
   // (décidé le 2026-11-21).
   private chooseWard(): PlayerRuntime | undefined {
     if (this.order?.kind === "protect") return this.order.issuer;
-    const casters = this.otherAllies().filter((a) => isCaster(a));
+    // Un lanceur de son groupe (contrôle de zones : même point à tenir).
+    const casters = this.groupAllies().filter((a) => isCaster(a));
     const isAttacked = (c: PlayerRuntime) => this.combat.now - c.lastMeleeHitAt < 3;
     const attacked = casters.filter(isAttacked).sort((a, b) => b.lastMeleeHitAt - a.lastMeleeHitAt);
     const current = casters.find((c) => c.getEffect("guarded")?.sourceId === this.self.id);

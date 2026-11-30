@@ -25,6 +25,8 @@ const DEV_FILES: Record<string, URL> = {
   // Onglet « Sons communs » : sons communs du jeu remplacés.
   commonSounds: new URL("./src/audio/commonSounds.json", import.meta.url),
   particleRequests: new URL("./particle-requests.json", import.meta.url),
+  // Onglet « Mode de jeu » : règles du contrôle de zones (lues par le serveur et le client).
+  controlRules: new URL("../shared/src/controlRules.json", import.meta.url),
   // Éditeur de carte (onglet Carte) : l'arène.
   arene: new URL("../shared/src/maps/arene.json", import.meta.url),
 };

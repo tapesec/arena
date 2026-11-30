@@ -48,7 +48,8 @@ import {
   type OrderSituation,
   type OrderId,
 } from "@arena/shared";
-import { ARENA_MAP } from "@arena/shared";
+import { ARENA_MAP, normalizeControl } from "@arena/shared";
+import { ControlVisuals } from "./controlVisuals";
 import { useHudStore } from "../store";
 import { CameraController } from "./CameraController";
 import { WorldOverlay, type StatusIndicator, type TargetMark } from "./WorldOverlay";
@@ -58,6 +59,7 @@ import type { MatchStateView } from "./matchState";
 import {
   buildGroup,
   buildLoading,
+  buildControlFrame,
   buildMatchFrame,
   buildSelfFrame,
   buildTargetFrame,
@@ -193,6 +195,11 @@ export class Game {
   private mapStage: MapStage | null = null;
   // Repères des zones de départ (anneau, bannières) jusqu'au début du combat.
   private startMarkers: StartMarkers | null = null;
+  // Contrôle de zones : stèles, drapeaux, cercles de prise, soleils et lunes au sol ; camps des zones déjà appliqués à
+  // la végétation et à la lumière de la carte.
+  private controlVisuals: ControlVisuals | null = null;
+  private zoneSceneryKey = ",,";
+  private minimapKey = "";
   private mapAudioStarted = false;
   private shadows: Shadows | null = null;
   private fog: FogOfWar;
@@ -300,6 +307,7 @@ export class Game {
           () => audio.preloadGame(new Set([...soundRecipes(TUNING), ...Object.values(COMMON_SOUND_CHOICES).flatMap(choiceRecipes)]), [], track),
           // La carte : sol peint, décors (même géométrie que celle du serveur), rivière, couronne.
           () => void track(this.loadMap(), 30),
+          () => void track(this.controlVisuals?.load() ?? Promise.resolve(), 3),
         ];
         for (const launch of launches) {
           try {
@@ -355,7 +363,7 @@ export class Game {
 
     // En développement : scène et joueurs accessibles depuis la console du navigateur.
     if (import.meta.env.DEV) {
-      Object.assign(window, { scene: this.scene, players: this.players, characterAssets: this.characterAssets, mapStage: () => this.mapStage, audio, spellEffects: this.spellEffects });
+      Object.assign(window, { scene: this.scene, players: this.players, characterAssets: this.characterAssets, mapStage: () => this.mapStage, controlVisuals: () => this.controlVisuals, audio, spellEffects: this.spellEffects });
     }
 
     this.measurePing();
@@ -387,6 +395,7 @@ export class Game {
     this.fog.dispose();
     this.mapStage?.dispose();
     this.startMarkers?.dispose();
+    this.controlVisuals?.dispose();
     this.shadows?.dispose();
     this.gameAudio.dispose();
     this.sendPerf();
@@ -485,6 +494,27 @@ export class Game {
   }
 
   // Mort pendant le combat : la caméra devient libre et le brouillard de guerre disparaît (côté serveur).
+  // Contrôle de zones : la végétation et la lumière de chaque zone suivent le camp qui la tient (voir
+  // MapStage.previewZones), mises à jour seulement quand une zone change de camp.
+  private updateZoneScenery() {
+    const zones = this.matchState.zones;
+    const stage = this.mapStage;
+    if (!zones || !stage) return;
+    const owners = Array.from(zones, (zone) => (zone.owner === 0 || zone.owner === 1 ? zone.owner : null));
+    const key = owners.join(",");
+    if (key === this.zoneSceneryKey) return;
+    this.zoneSceneryKey = key;
+    stage.previewZones(owners);
+  }
+
+  // Mort, son camp réapparaît encore à la prochaine vague (contrôle de zones).
+  private get awaitingRespawn(): boolean {
+    const self = this.self;
+    const state = this.matchState;
+    if (!self || self.isAlive || !state.zones) return false;
+    return ((state.respawning ?? 0) & (1 << campOfTeam(self.state.team, state.campSwap))) !== 0;
+  }
+
   private get isSpectating(): boolean {
     const self = this.self;
     return !!self && !self.isAlive && this.matchState.phase === "fighting";
@@ -561,6 +591,7 @@ export class Game {
     const skyLight = this.scene.lights.find((light) => light.getClassName() === "HemisphericLight") as HemisphericLight;
     this.mapStage = new MapStage({ scene: this.scene, sun, skyLight, shadows: this.shadows });
     this.startMarkers = new StartMarkers(this.scene);
+    this.controlVisuals = new ControlVisuals(this.scene, normalizeControl(ARENA_MAP.control), (x, z) => terrainHeight(x, z), (meshes) => this.shadows?.cast(meshes));
   }
 
   // Décor de la carte : chargé avec le reste ; le voile du brouillard passe ensuite au-dessus de l'eau.
@@ -678,6 +709,17 @@ export class Game {
         abilityId: event.abilityId,
         ...(event.lastStanding && { lastStanding: { name: event.lastStanding, ally: event.victimTeam === myTeam } }),
       });
+    });
+    // Réapparition à la vague (contrôle de zones) : en déplacement moderne, la caméra se replace dans son dos.
+    this.room.onMessage("respawn", (message: { ids: string[] }) => {
+      if (message.ids.includes(this.room.sessionId)) this.cameraPlaced = false;
+    });
+    // Zone prise ou ramenée à neutre : annonce sous le bandeau des zones.
+    this.room.onMessage("zone", (event: { zone: number; owner: number; by: number }) => {
+      const self = this.self;
+      if (!self) return;
+      const myCamp = campOfTeam(self.state.team, this.matchState.campSwap);
+      hud.setZoneNotice({ zone: event.zone, taken: event.owner !== -1, ally: event.by === myCamp });
     });
     this.room.onMessage("summary", (summary: MatchSummary) => hud.setSummary({ ...summary, selfId: this.room.sessionId }));
     this.room.onMessage("interrupt", (event: InterruptEvent) => {
@@ -833,6 +875,7 @@ export class Game {
           song: p.state.song,
           incapacitated: isIncapacitated(p.state.effects),
         })),
+      zones: this.matchState.zones?.length ? buildControlFrame(this.matchState, campOfTeam(state.team, this.matchState.campSwap)).zones.map((zone) => zone.owner) : undefined,
     };
     return ORDERS.map((id) => ({ id, label: this.orderLabel(id), enabled: orderAvailable(id, situation) }));
   }
@@ -1189,6 +1232,10 @@ export class Game {
       this.mapAudioStarted = this.mapStage.startAudio();
     }
     this.mapStage?.setMusicCombat(phase === "fighting");
+    const myCamp = this.self ? campOfTeam(this.self.state.team, this.matchState.campSwap) : -1;
+    this.controlVisuals?.update(dt, this.matchState.zones, this.matchState.pickups, myCamp);
+    this.updateZoneScenery();
+    this.controlVisuals?.updateArena(phase === "fighting", this.matchState.shrinkRadius ?? 0, myCamp);
     this.startMarkers?.update(this.self ? campOfTeam(this.self.state.team, this.matchState.campSwap) : -1, phase !== "fighting" && phase !== "ended");
     const match = this.matchState;
     // Arrivée après le choix de classe (pas d'écran de choix) : le préchargement n'a rien à attendre.
@@ -1326,7 +1373,8 @@ export class Game {
 
   // Le brouillard s'affiche quand le serveur l'applique : en préparation et en combat, sauf en spectateur.
   private updateFog(dt: number, self: PlayerVisual | undefined, phase: MatchPhase) {
-    const active = !!self && (phase === "preparation" || phase === "fighting") && !this.isSpectating;
+    // Mort en attendant la prochaine vague (contrôle de zones) : on garde la vue de son équipe.
+    const active = !!self && (phase === "preparation" || phase === "fighting") && (!this.isSpectating || this.awaitingRespawn);
     this.fog.setEnabled(active);
     if (!active) return;
     const watchers: FogWatcher[] = [];
@@ -1342,6 +1390,7 @@ export class Game {
     const now = performance.now();
     if (now - this.lastHudRefresh < HUD_REFRESH_MS) return;
     this.lastHudRefresh = now;
+    this.refreshMinimap(self);
     const nameOf = (id: string) => this.players.get(id)?.state.name ?? "";
 
     const selfFrame = self ? buildSelfFrame(self, target, nameOf) : null;
@@ -1361,6 +1410,23 @@ export class Game {
     hud.setFrames(selfFrame, targetFrame, group);
     hud.setMatch(matchFrame, teammates);
     hud.setLoading(loading, loaded);
+  }
+
+  // Minicarte : positions arrondies au demi-mètre, l'orientation au degré près ; le store n'est prévenu que si elles
+  // ont changé.
+  private refreshMinimap(self: PlayerVisual | undefined) {
+    const round = (v: number) => Math.round(v * 2) / 2;
+    const team = self?.state.team;
+    const others = [...this.players.values()].filter((p) => p !== self && p.isAlive && p.root.isEnabled());
+    const frame = {
+      self: self?.isAlive ? { x: round(self.root.position.x), z: round(self.root.position.z), facing: Math.round(self.root.rotation.y * 57.3) / 57.3 } : null,
+      allies: others.filter((p) => p.state.team === team).map((p) => ({ x: round(p.root.position.x), z: round(p.root.position.z) })),
+      enemies: others.filter((p) => p.state.team !== team).map((p) => ({ x: round(p.root.position.x), z: round(p.root.position.z) })),
+    };
+    const key = JSON.stringify(frame);
+    if (key === this.minimapKey) return;
+    this.minimapKey = key;
+    useHudStore.getState().setMinimap(frame);
   }
 }
 

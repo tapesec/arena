@@ -1,5 +1,6 @@
 import type { Camera } from "@babylonjs/core/Cameras/camera";
 import { mapDecorLibraries } from "./mapAssets";
+import { zoneCounterpart } from "./zonePlants";
 import { UniversalCamera } from "@babylonjs/core/Cameras/universalCamera";
 import { Ray } from "@babylonjs/core/Culling/ray";
 import type { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
@@ -29,7 +30,7 @@ import { UtilityLayerRenderer } from "@babylonjs/core/Rendering/utilityLayerRend
 import { Scene } from "@babylonjs/core/scene";
 import { GLTFLoaderAnimationStartMode } from "@babylonjs/loaders/glTF/glTFFileLoader";
 import { registerBuiltInLoaders } from "@babylonjs/loaders/dynamic";
-import { ARENA, CLASSES, terrainHeight, SOUND_MIX_KEYS, MAP_ZONE, WALK_NONE, WALK_RESOLUTION, decodeBase64, encodeBase64, type MapPlay, type MapMusic, type MapSoundMix, type MapEmitterKind, decodeGrids, encodeHeights, type MapStart, mapHeight, NO_WATER, type ScatterRule, type GameMap, type MapCollision, type MapGrids, type MapObject } from "@arena/shared";
+import { ARENA, CLASSES, terrainHeight, SOUND_MIX_KEYS, MAP_ZONE, WALK_NONE, WALK_RESOLUTION, decodeBase64, encodeBase64, type MapPlay, type MapMusic, type MapSoundMix, type MapEmitterKind, decodeGrids, encodeHeights, type MapStart, type MapControl, normalizeControl, controlFrame, controlZoneAt, mapHeight, NO_WATER, type ScatterRule, type GameMap, type MapCollision, type MapGrids, type MapObject } from "@arena/shared";
 import catalogJson from "./mapCatalog.json";
 import { assetUrl } from "./assets";
 import { createLights, createSky, GROUND_TEXTURES } from "./game/environment";
@@ -124,6 +125,10 @@ const SHADE_REFRESH_FRAMES = 5;
 export const START_COLORS = [Color3.FromHexString("#3b7bff"), Color3.FromHexString("#ff4a3b")];
 // Zone de préparation par défaut : rayon des zones du jeu aujourd'hui (START_ZONES).
 export const START_RADIUS = 8;
+// Repères des zones de contrôle dans l'éditeur : A (côté de l'Aube), B (centre), C (côté du Crépuscule).
+export const CONTROL_COLORS = [Color3.FromHexString("#ffc845"), Color3.FromHexString("#e8e8e8"), Color3.FromHexString("#a874ff")];
+// Rayon du cercle de prise montré autour de chaque stèle (proposition du croquis, à régler en jeu).
+const CONTROL_CAPTURE_PREVIEW = 8;
 // Personnages du mode jeu, dans l'ordre de l'écran de choix.
 export const CLASS_LIST = Object.values(CLASSES);
 export const CATALOG_ITEMS = new Map(CATALOG.items.map((item) => [item.id, item]));
@@ -206,6 +211,8 @@ export interface EditState {
   scatter: ScatterRule[];
   // Zones de préparation des deux équipes.
   starts: MapStart[];
+  // Zones de contrôle et leurs stèles.
+  control: MapControl;
   // Musiques des rives.
   music: MapMusic;
   // Volumes de l'ambiance sonore.
@@ -226,6 +233,7 @@ type GroundPatch =
   | { kind: "water"; before: number; after: number }
   | { kind: "scatter"; before: ScatterRule[]; after: ScatterRule[] }
   | { kind: "starts"; before: MapStart[]; after: MapStart[] }
+  | { kind: "control"; before: MapControl; after: MapControl }
   | { kind: "music"; before: MapMusic; after: MapMusic }
   | { kind: "soundMix"; before: MapSoundMix; after: MapSoundMix };
 // Pinceau de relief par défaut.
@@ -237,6 +245,13 @@ export const BRUSH_MAX = 20;
 // Écart entre deux touches du pinceau le long d'un trait (part du rayon).
 const BRUSH_SPACING = 0.25;
 
+// Essai des zones de contrôle : teinte du sol et des herbes selon le camp qui tient la zone (l'Aube, le Crépuscule,
+// neutre), plantes de chaque camp.
+const ZONE_TINTS: [number, number, number][] = [
+  [1.1, 1.03, 0.82],
+  [0.68, 0.66, 0.86],
+  [1, 1, 1],
+];
 // Scène hôte (le jeu) : la carte s'y affiche en lecture seule (voir MapStage, mode « viewer »), avec ses lumières et
 // ses ombres.
 export interface MapStageHost {
@@ -520,6 +535,8 @@ export class MapStage {
     map = { ...map };
     this.starts = draft?.starts ?? map.starts ?? [];
     if (draft?.starts) this.startsEdited = true;
+    this.control = normalizeControl(draft?.control ?? map.control);
+    if (draft?.control) this.controlEdited = true;
     this.music = draft?.music ?? map.music ?? {};
     if (draft?.music) this.musicEdited = true;
     this.soundMix = draft?.soundMix ?? map.soundMix ?? {};
@@ -552,6 +569,8 @@ export class MapStage {
     for (const object of objects) this.createAnchor(object);
     this.rebuildScatter();
     if (!this.viewer) this.drawStarts();
+    // Camps des zones reçus pendant le chargement (contrôle de zones) : appliqués maintenant que tout est là.
+    if (this.zoneOwners.some((owner) => owner !== null)) this.previewZones(this.zoneOwners);
     this.onEdit();
   }
 
@@ -608,6 +627,87 @@ export class MapStage {
     this.bankMusic?.setCombat(combat);
   }
 
+  // --- Zones de contrôle : végétation et lumière selon le camp qui tient chaque zone ---
+
+  // Camp qui tient chaque zone (0 : l'Aube, 1 : le Crépuscule, null : neutre). Trois zones séparées par deux droites
+  // perpendiculaires à l'axe qui relie les deux départs (limites : MapControl.cuts).
+  private zoneOwners: (0 | 1 | null)[] = [null, null, null];
+  private scatterSpots = new Map<Mesh, Float32Array>();
+  private zoneSwaps = new Map<string, { asset: string; node: TransformNode }>();
+
+  private zoneFrame() {
+    return controlFrame(this.starts, this.control);
+  }
+
+  zoneAt(x: number, z: number): number {
+    return controlZoneAt(this.zoneFrame(), x, z);
+  }
+
+  // Zone de contrôle d'un point de la carte, ou -1 hors de la carte.
+  controlZoneOf(point: { x: number; z: number }): number {
+    const half = (this.map?.size ?? 0) / 2;
+    if (Math.abs(point.x) > half || Math.abs(point.z) > half) return -1;
+    return this.zoneAt(point.x, point.z);
+  }
+
+  // La végétation de chaque zone suit le camp qui la tient (sol teinté, herbes et fleurs teintées, plantes posées
+  // remplacées par celles de l'autre camp), et la lumière aussi (voir updateBanks). En jeu : à chaque changement de camp
+  // d'une zone ; dans l'éditeur : l'aperçu « Essai : zones prises ».
+  previewZones(owners: (0 | 1 | null)[]) {
+    this.zoneOwners = [...owners];
+    const f = this.zoneFrame();
+    if (!f) return;
+    const tints = this.zoneOwners.map((owner) => ZONE_TINTS[owner === null ? 2 : owner]);
+    const zones = { axis: [f.ax, f.az, f.ux, f.uz] as [number, number, number, number], cuts: f.cuts, blend: 4, tints };
+    this.groundMaterial?.setZones(zones);
+    this.rimGround?.setZones(zones);
+    // Herbes et fleurs dispersées : une couleur par touffe, celle de sa zone.
+    for (const [mesh, spots] of this.scatterSpots) {
+      if (mesh.isDisposed()) {
+        this.scatterSpots.delete(mesh);
+        continue;
+      }
+      const count = spots.length / 2;
+      const colors = new Float32Array(count * 4);
+      for (let i = 0; i < count; i++) {
+        const t = tints[this.zoneAt(spots[i * 2], spots[i * 2 + 1])];
+        colors.set([t[0], t[1], t[2], 1], i * 4);
+      }
+      mesh.thinInstanceSetBuffer("color", colors, 4);
+    }
+    // Plantes posées : leur équivalent dans le camp qui tient la zone.
+    for (const object of this.doc?.list() ?? []) {
+      const owner = this.zoneOwners[this.zoneAt(object.x, object.z)];
+      const target = owner === null ? null : zoneCounterpart(object.asset, owner, object.id);
+      const anchor = this.anchors.get(object.id);
+      const swap = this.zoneSwaps.get(object.id);
+      if (!target) {
+        anchor?.setEnabled(true);
+        swap?.node.setEnabled(false);
+        continue;
+      }
+      if (!swap || swap.asset !== target) {
+        swap?.node.dispose();
+        const node = this.createVisual(target, `${object.id}-zone`, object.shade ?? 1);
+        if (!node) continue;
+        node.parent = this.holder;
+        placeAnchor(node, object);
+        const meshes = node.getChildMeshes(false);
+        for (const mesh of meshes) mesh.isPickable = false;
+        // Ombres portées et reçues, comme la plante qu'elle remplace (voir createAnchor).
+        this.shadows.cast(meshes);
+        for (const mesh of meshes) {
+          const source = mesh instanceof InstancedMesh ? mesh.sourceMesh : mesh;
+          if (!source.receiveShadows) source.receiveShadows = true;
+        }
+        freeze(node, true);
+        this.zoneSwaps.set(object.id, { asset: target, node });
+      }
+      anchor?.setEnabled(false);
+      this.zoneSwaps.get(object.id)!.node.setEnabled(true);
+    }
+  }
+
   // --- Bâtiments qui cachent le personnage (en jeu) ---
 
   // Décors hauts qui coupent la vue (maisons, châteaux, murs) : quand l'un d'eux se trouve entre la caméra et le
@@ -642,6 +742,14 @@ export class MapStage {
     }
     const step = Math.min(1, dt * FADE_SPEED);
     for (const fader of this.faders) {
+      // Décor caché (plante remplacée par celle du camp qui tient la zone) : rien à estomper, ses copies de fondu
+      // disparaissent avec lui.
+      if (fader.meshes.every((mesh) => mesh.parent && !mesh.parent.isEnabled())) {
+        if (fader.ghosts) for (const ghost of fader.ghosts) ghost.setEnabled(false);
+        if (fader.opacity !== 1) for (const mesh of fader.meshes) mesh.setEnabled(true);
+        fader.opacity = 1;
+        continue;
+      }
       // Boîte en coordonnées du monde (intersectsBox lit la boîte dans le repère de la pièce).
       const hides =
         !!focus &&
@@ -719,7 +827,11 @@ export class MapStage {
       this.buildFaders();
     }
     if (this.riverStale && this.banks && !this.banksStale) this.rebuildRiver();
-    if (this.rimStale && this.banks && !this.banksStale && !this.riverStale && this.templatesReady) this.rebuildRim();
+    if (this.rimStale && this.banks && !this.banksStale && !this.riverStale && this.templatesReady) {
+      this.rebuildRim();
+      // Sol de la couronne recréé : il reprend la teinte des zones prises.
+      if (this.zoneOwners.some((owner) => owner !== null)) this.previewZones(this.zoneOwners);
+    }
     this.updateBanks(Math.min(dt, 0.1));
     if (this.ambienceAudio) {
       this.updateAmbienceAudio(Math.min(dt, 0.1));
@@ -1473,6 +1585,8 @@ export class MapStage {
       this.applyWater(ground[side]);
     } else if (ground.kind === "starts") {
       this.applyStarts(ground[side]);
+    } else if (ground.kind === "control") {
+      this.applyControl(ground[side]);
     } else if (ground.kind === "music") {
       this.applyMusic(ground[side]);
     } else if (ground.kind === "soundMix") {
@@ -1839,11 +1953,37 @@ export class MapStage {
     this.banksStale = true;
     this.startsEdited = true;
     this.drawStarts();
+    // Les zones de contrôle se mesurent le long de l'axe entre les départs : l'aperçu des zones prises suit.
+    if (this.zoneOwners.some((owner) => owner !== null)) this.previewZones(this.zoneOwners);
   }
 
   // Zones à garder dans le brouillon (si elles ont changé), ou undefined.
   get draftStarts(): MapStart[] | undefined {
     return this.startsEdited ? this.starts : undefined;
+  }
+
+  private control: MapControl = normalizeControl(undefined);
+  private controlEdited = false;
+
+  // Zones de contrôle (limites, stèles), annulables.
+  setControl(control: MapControl) {
+    if (!this.doc || JSON.stringify(control) === JSON.stringify(this.control)) return;
+    const before = this.control;
+    this.applyControl(control);
+    this.doc.commitPaint({ kind: "control", before, after: control } satisfies GroundPatch);
+    this.onEdit();
+  }
+
+  private applyControl(control: MapControl) {
+    this.control = control;
+    this.controlEdited = true;
+    this.drawStarts();
+    if (this.zoneOwners.some((owner) => owner !== null)) this.previewZones(this.zoneOwners);
+  }
+
+  // Zones de contrôle à garder dans le brouillon (si elles ont changé), ou undefined.
+  get draftControl(): MapControl | undefined {
+    return this.controlEdited ? this.control : undefined;
   }
 
   // Chaque zone : un anneau coloré posé sur le sol (seulement dans l'éditeur, caché en mode jeu).
@@ -1883,6 +2023,78 @@ export class MapStage {
       ring.isPickable = false;
       ring.setEnabled(!this.player);
       this.startRings.push(ring);
+    });
+    this.drawControl(grids);
+  }
+
+  // Zones de contrôle (seulement dans l'éditeur, comme les zones de préparation) : les deux limites, tracées d'un bord à
+  // l'autre de la carte, et chaque stèle (un poteau et le cercle de prise), aux couleurs de sa zone.
+  private drawControl(grids: MapGrids) {
+    const frame = this.zoneFrame();
+    const size = this.map?.size ?? 0;
+    if (!frame || !size) return;
+    const half = size / 2;
+    const add = (name: string, positions: number[], indices: number[], color: Color3) => {
+      const mesh = new Mesh(name, this.scene);
+      const data = new VertexData();
+      data.positions = positions;
+      data.indices = indices;
+      data.applyToMesh(mesh);
+      const material = new StandardMaterial(`${name}-material`, this.scene);
+      material.disableLighting = true;
+      material.emissiveColor = color;
+      material.backFaceCulling = false;
+      mesh.material = material;
+      mesh.isPickable = false;
+      mesh.setEnabled(!this.player);
+      this.startRings.push(mesh);
+    };
+    // Limites : un ruban posé sur le sol, en tirets, le long de la perpendiculaire à l'axe.
+    frame.cuts.forEach((cut, index) => {
+      const cx = frame.ax + frame.ux * cut;
+      const cz = frame.az + frame.uz * cut;
+      const positions: number[] = [];
+      const indices: number[] = [];
+      const width = 0.3;
+      for (let t = -size; t < size; t += 3) {
+        const points: [number, number][] = [];
+        for (const along of [t, t + 1.8]) points.push([cx - frame.uz * along, cz + frame.ux * along]);
+        if (points.some(([x, z]) => Math.abs(x) > half || Math.abs(z) > half)) continue;
+        const k = positions.length / 3;
+        for (const [x, z] of points) {
+          const y = mapHeight(grids, x, z) + 0.15;
+          positions.push(x - frame.ux * width, y, z - frame.uz * width, x + frame.ux * width, y, z + frame.uz * width);
+        }
+        indices.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
+      }
+      if (indices.length) add(`control-cut-${index}`, positions, indices, CONTROL_COLORS[1]);
+    });
+    // Stèles : un poteau et le cercle de prise.
+    this.control.steles.forEach((stele, zone) => {
+      const color = CONTROL_COLORS[zone] ?? CONTROL_COLORS[1];
+      const ground = mapHeight(grids, stele.x, stele.z);
+      const positions: number[] = [];
+      const indices: number[] = [];
+      const segments = 64;
+      for (let i = 0; i <= segments; i++) {
+        const a = (i / segments) * Math.PI * 2;
+        for (const r of [CONTROL_CAPTURE_PREVIEW - 0.25, CONTROL_CAPTURE_PREVIEW]) {
+          const x = stele.x + Math.cos(a) * r;
+          const z = stele.z + Math.sin(a) * r;
+          positions.push(x, mapHeight(grids, x, z) + 0.12, z);
+        }
+        if (i < segments) indices.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+      }
+      add(`control-ring-${zone}`, positions, indices, color);
+      const post = CreateBox(`control-stele-${zone}`, { width: 0.8, depth: 0.8, height: 3 }, this.scene);
+      post.position.set(stele.x, ground + 1.5, stele.z);
+      const material = new StandardMaterial(`control-stele-${zone}-material`, this.scene);
+      material.disableLighting = true;
+      material.emissiveColor = color;
+      post.material = material;
+      post.isPickable = false;
+      post.setEnabled(!this.player);
+      this.startRings.push(post);
     });
   }
 
@@ -2016,6 +2228,13 @@ export class MapStage {
           combined.copyToArray(buffer, i * 16);
         }
         mesh.thinInstanceSetBuffer("matrix", buffer, 16, true);
+        // Position de chaque touffe (teinte de la zone où elle pousse, voir previewZones).
+        const spots = new Float32Array(count * 2);
+        for (let i = 0; i < count; i++) {
+          spots[i * 2] = placements[i * 16 + 12];
+          spots[i * 2 + 1] = placements[i * 16 + 14];
+        }
+        this.scatterSpots.set(mesh, spots);
         // Les touffes couvrent la carte : le maillage n'est jamais écarté d'après sa boîte (celle d'une seule touffe).
         mesh.alwaysSelectAsActiveMesh = true;
         out.push(mesh);
@@ -2344,8 +2563,12 @@ export class MapStage {
     let target = this.night;
     if (!this.bankLighting) target = 0;
     else if (this.banks && at) {
+      // Contrôle de zones : une zone tenue prend la lumière de son camp (jour de l'Aube, nuit du Crépuscule) ; une zone
+      // neutre garde celle de sa rive.
+      const owner = this.zoneOwners[this.zoneAt(at.x, at.z)];
       const bank = bankAt(this.banks, this.map.size, at.x, at.z);
-      if (bank !== BANK.water) target = bank === BANK.crepuscule ? 1 : 0;
+      if (owner !== null && owner !== undefined) target = owner;
+      else if (bank !== BANK.water) target = bank === BANK.crepuscule ? 1 : 0;
     }
     if (!this.lightApplied || Math.abs(target - this.night) > 1e-3) {
       this.lightApplied = true;
@@ -3079,6 +3302,7 @@ export class MapStage {
       waterLevel: this.map?.waterLevel ?? NO_WATER,
       scatter: this.scatterRules,
       starts: this.starts,
+      control: this.control,
       music: this.music,
       soundMix: this.soundMix,
       pathPoints: this.pathPoints.length,
@@ -3098,6 +3322,7 @@ export class MapStage {
     if (this.scatterRules.length) saved.scatter = this.scatterRules;
     else delete saved.scatter;
     saved.starts = this.starts;
+    saved.control = this.control;
     if (this.music.aube || this.music.crepuscule) saved.music = this.music;
     else delete saved.music;
     if (Object.keys(this.soundMix).length) saved.soundMix = this.soundMix;

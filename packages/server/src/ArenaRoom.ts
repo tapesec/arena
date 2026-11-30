@@ -20,21 +20,45 @@ import {
   type MoveInput,
   NO_INPUT,
   isOrderId,
+  isZoneOrder,
+  ZONE_ORDERS,
+  ARENA_MAP,
+  ARENA_SIZE,
+  CONTROL_RULES,
+  CONTROL_ZONE_COUNT,
+  PLAYER_RADIUS,
+  START_ZONES,
+  campOfTeam,
+  controlFrame,
+  isInsideObstacle,
+  normalizeControl,
+  type KillEvent,
+  type Position,
 } from "@arena/shared";
-import { BotBrain } from "./bots/BotBrain";
+import { BotBrain, type BotPlan } from "./bots/BotBrain";
 import { createBotBrain } from "./bots/classBots";
 import { dispatchOrder, followHumansAtStart } from "./bots/orders";
 import { botToReplace, initialBotClasses, pickBotClass } from "./bots/composition";
 import { Pathfinder } from "./bots/Pathfinder";
 import { CombatSystem } from "./CombatSystem";
 import { PlayerRuntime, initVitals } from "./PlayerRuntime";
-import { ArenaState, LoadingState, PlayerState } from "./state";
+import { ArenaState, ControlZoneState, LoadingState, PickupState, PlayerState } from "./state";
+import { ControlSystem } from "./control/ControlSystem";
+import { assignRoles, drawRoute, drawStrategy, pickObjective, type BotRole, type BotRoute, type BotStrategy, type PlannerZone } from "./bots/zonePlanner";
 import { claimName, nameKey, randomName } from "./names";
 import { computeTeamVisibility } from "./visibility";
 import { envNumber } from "./settings";
 import { ACTIVE_PLAYER_ACTIONS, ActionCounter, type RenderPerf, browserFamily, sanitizePerf, telemetry, trackRoom, untrackRoom } from "./telemetry";
 
 const IS_DEV = process.env.NODE_ENV !== "production";
+
+// Contrôle de zones : marge (m) des soleils et lunes posés au bord de la carte, et autour des zones de départ.
+const CONTROL_EDGE_MARGIN = 4;
+const PICKUP_START_MARGIN = 6;
+// Bots : plans refaits toutes les BOT_PLAN_INTERVAL secondes.
+const BOT_PLAN_INTERVAL = 1;
+// Bots : distance (m) à leur stèle au-delà de laquelle ils ne poursuivent pas un ennemi.
+const BOT_LEASH = 28;
 
 // Nombre de joueurs d'une partie (humains et bots), réductible pour tester (MATCH_SIZE=4).
 const MATCH_PLAYERS = envNumber("MATCH_SIZE", MATCH_SIZE);
@@ -61,8 +85,23 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
   private combat = new CombatSystem({
     broadcast: (type, message, involved) => this.broadcastToWitnesses(type, message, involved),
     sendTo: (playerId, type, message) => this.clients.getById(playerId)?.send(type, message),
-    announce: (type, message) => this.broadcast(type, message),
+    announce: (type, message) => {
+      if (type === "kill") this.rewardKill(message as KillEvent);
+      this.broadcast(type, message);
+    },
   });
+
+  // Contrôle de zones : créé au début du combat.
+  private control: ControlSystem | null = null;
+  // Camps qui réapparaissent encore (0 : l'Aube, 1 : le Crépuscule), prochaine vague (secondes de combat), début du
+  // resserrement (idem, null avant la finale), dégâts du resserrement pas encore appliqués (fractions de point).
+  private respawnOpen = [true, true];
+  private nextWave = Infinity;
+  private shrinkStartedAt: number | null = null;
+  private zoneDamageOwed = new Map<string, { amount: number; timer: number }>();
+  // Stratégie des bots de chaque équipe (null : à tirer au prochain plan) et attente avant le prochain plan.
+  private botDraws: ({ strategy: BotStrategy; route: BotRoute; roles: Map<string, BotRole> } | null)[] = [null, null];
+  private botPlanTimer = 0;
 
   // Joueurs visibles par chaque équipe, recalculés à chaque tick.
   private teamVisibility = new Map<number, Set<string>>();
@@ -283,6 +322,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     this.state.matchSize = MATCH_PLAYERS;
     this.state.phaseTimeLeft = LOBBY_SECONDS;
     this.state.campSwap = Math.random() < 0.5;
+    for (let i = 0; i < CONTROL_ZONE_COUNT; i++) this.state.zones.push(new ControlZoneState());
     for (const team of [0, 1]) for (const classId of initialBotClasses(TEAM_SIZE)) this.addBot(team, classId);
     this.setSimulationInterval((deltaMs) => this.update(deltaMs / 1000), 1000 / TICK_RATE);
     this.setPatchRate(1000 / TICK_RATE);
@@ -390,6 +430,9 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       case "fighting":
         this.updateBots(dt);
         this.combat.tick(dt);
+        this.updateControl(dt);
+        this.updateMatchFlow(dt);
+        this.updateBotPlans(dt);
         this.checkForWinner();
         break;
     }
@@ -483,7 +526,9 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     this.fightStartedAt = this.elapsedMs;
     this.combat.confine = null;
     this.replaceUnloadedPlayers();
-    followHumansAtStart(this.bots, this.combat.players);
+    // Contrôle de zones : une équipe de bots sans humain suit le plan de son équipe au lieu d'explorer au hasard.
+    followHumansAtStart(this.bots, this.combat.players, false);
+    this.startControl();
     // L'écran de chargement ne sert plus : sans filtre, il montrerait encore les pseudos adverses.
     this.state.loading.clear();
   }
@@ -514,6 +559,259 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     this.updateLeaders();
   }
 
+  // --- Contrôle de zones ---
+
+  private startControl() {
+    // Zones de départ protégées : chacun est à l'abri dans celle de son équipe (voir spawnShielded).
+    for (const runtime of this.combat.players.values()) {
+      const zone = startZoneOf(runtime.state.team, this.state.campSwap);
+      runtime.homeZone = { x: zone.x, z: zone.z, radius: Math.max(zone.radius, CONTROL_RULES.spawnProtectionRadius) };
+    }
+    this.nextWave = CONTROL_RULES.respawnInterval;
+    const control = normalizeControl(ARENA_MAP.control);
+    const range = ARENA_SIZE / 2 - CONTROL_EDGE_MARGIN;
+    this.control = new ControlSystem({
+      rules: CONTROL_RULES,
+      control,
+      frame: controlFrame(ARENA_MAP.starts, control),
+      // Ni dans un décor, ni dans l'eau, ni dans une zone de départ (on n'y ramasse jamais rien), et relié au reste de
+      // la carte (pas dans une cour murée) : un chemin doit mener de la stèle du centre jusqu'à lui.
+      validSpot: (pos: Position) =>
+        !isInsideObstacle(pos, PLAYER_RADIUS + 0.5) &&
+        this.pathfinder.reachable(pos) &&
+        START_ZONES.every((zone) => Math.hypot(pos.x - zone.x, pos.z - zone.z) > Math.max(zone.radius, CONTROL_RULES.spawnProtectionRadius) + PICKUP_START_MARGIN) &&
+        this.pathfinder.findPath(control.steles[1], pos) !== null,
+      randomPoint: () => ({ x: (Math.random() * 2 - 1) * range, z: (Math.random() * 2 - 1) * range }),
+      events: {
+        zoneChanged: (zone, owner, by) => {
+          this.broadcast("zone", { zone, owner, by });
+          // Zone prise : chaque équipe de bots retire sa stratégie au sort.
+          if (owner !== -1) this.botDraws = [null, null];
+          console.log(`[arena ${this.roomId}] zone ${"ABC"[zone]} : ${owner === -1 ? "neutre" : `camp ${owner}`} (par le camp ${by})`);
+        },
+        pickupAdded: (pickup) => {
+          const state = new PickupState();
+          state.x = pickup.x;
+          state.z = pickup.z;
+          state.zone = pickup.zone;
+          this.state.pickups.set(String(pickup.id), state);
+        },
+        pickupRemoved: (pickup) => this.state.pickups.delete(String(pickup.id)),
+      },
+    });
+  }
+
+  private updateControl(dt: number) {
+    const control = this.control;
+    if (!control) return;
+    const campSwap = this.state.campSwap;
+    const players = [...this.combat.players.values()].map((runtime) => ({
+      x: runtime.state.x,
+      z: runtime.state.z,
+      camp: campOfTeam(runtime.state.team, campSwap) as 0 | 1,
+      alive: runtime.alive,
+    }));
+    control.tick(dt, players);
+    control.zones.forEach((zone, index) => {
+      const state = this.state.zones[index];
+      if (!state) return;
+      state.owner = zone.owner;
+      state.capturer = zone.capturer;
+      state.progress = Math.round(zone.progress * 200) / 200;
+      state.contested = zone.contested;
+    });
+    this.state.resources0 = Math.min(0xffff, Math.floor(control.resources[0]));
+    this.state.resources1 = Math.min(0xffff, Math.floor(control.resources[1]));
+  }
+
+  // Déroulement : finale (un camp au seuil, ou fin du temps), vagues de réapparition dans les zones de départ,
+  // resserrement de la zone de jeu vers le centre de la carte.
+  private updateMatchFlow(dt: number) {
+    const control = this.control;
+    if (!control || this.fightStartedAt === null) return;
+    const rules = CONTROL_RULES;
+    const elapsed = (this.elapsedMs - this.fightStartedAt) / 1000;
+    const timeUp = elapsed >= rules.matchMinutes * 60;
+    const reached = [control.resources[0] >= rules.victoryThreshold, control.resources[1] >= rules.victoryThreshold];
+    // Un camp ne réapparaît plus quand l'autre a atteint le seuil, ni personne une fois le temps écoulé.
+    this.respawnOpen = [!timeUp && !reached[1], !timeUp && !reached[0]];
+    this.state.respawning = (this.respawnOpen[0] ? 1 : 0) | (this.respawnOpen[1] ? 2 : 0);
+    this.state.final = timeUp || reached[0] || reached[1];
+    this.state.matchTimeLeft = Math.max(0, rules.matchMinutes * 60 - elapsed);
+    if (elapsed >= this.nextWave) {
+      this.nextWave += rules.respawnInterval;
+      this.respawnWave();
+    }
+    this.state.respawnIn = Math.max(0, this.nextWave - elapsed);
+    // Resserrement : du coin de la carte jusqu'au rayon final, en shrinkSeconds, à partir de la finale.
+    if (this.state.final && this.shrinkStartedAt === null) this.shrinkStartedAt = elapsed;
+    if (this.shrinkStartedAt === null) return;
+    const progress = Math.min(1, (elapsed - this.shrinkStartedAt) / rules.shrinkSeconds);
+    const start = (ARENA_SIZE / 2) * Math.SQRT2;
+    const radius = start + (rules.shrinkMinRadius - start) * progress;
+    this.state.shrinkRadius = radius;
+    for (const runtime of this.combat.players.values()) {
+      if (!runtime.alive || Math.hypot(runtime.state.x, runtime.state.z) <= radius) {
+        this.zoneDamageOwed.delete(runtime.id);
+        continue;
+      }
+      // Dégâts cumulés, appliqués une fois par seconde (comme un tic d'effet sur la durée : un coup lisible, pas vingt).
+      const owed = this.zoneDamageOwed.get(runtime.id) ?? { amount: 0, timer: 0 };
+      owed.amount += ((runtime.state.maxHp * rules.shrinkDamagePercent) / 100) * dt;
+      owed.timer += dt;
+      if (owed.timer >= 1) {
+        const whole = Math.floor(owed.amount);
+        owed.amount -= whole;
+        owed.timer -= 1;
+        this.combat.zoneDamage(runtime.id, whole);
+      }
+      this.zoneDamageOwed.set(runtime.id, owed);
+    }
+  }
+
+  // Plans des bots (voir bots/zonePlanner.ts), refaits chaque seconde : zone visée selon le parcours tiré (une zone à
+  // soi menacée d'abord), rôle de chacun selon la stratégie tirée, soleils et lunes à ramasser ; en finale, toute
+  // l'équipe se regroupe vers le centre.
+  private updateBotPlans(dt: number) {
+    const control = this.control;
+    if (!control) return;
+    this.botPlanTimer -= dt;
+    if (this.botPlanTimer > 0) return;
+    this.botPlanTimer = BOT_PLAN_INTERVAL;
+    const rules = CONTROL_RULES;
+    const steles = normalizeControl(ARENA_MAP.control).steles;
+    const campSwap = this.state.campSwap;
+    for (const team of [0, 1]) {
+      const teamBots = this.bots.filter((bot) => bot.player.state.team === team);
+      const bots = teamBots.filter((bot) => bot.player.alive);
+      if (!bots.length) continue;
+      const camp = campOfTeam(team, campSwap);
+      let draw = this.botDraws[team];
+      if (!draw) {
+        // Rôles répartis sur toute l'équipe, morts compris (ils les reprennent en revenant), gardés jusqu'au tirage
+        // suivant.
+        const strategy = drawStrategy(rules);
+        const home = camp === 0 ? 0 : steles.length - 1;
+        const roles = assignRoles(
+          strategy,
+          teamBots.map((bot) => ({ id: bot.player.id, classId: bot.player.classDef.id, position: bot.player.state })),
+          steles[home],
+        );
+        draw = this.botDraws[team] = { strategy, route: drawRoute(), roles };
+        console.log(`[arena ${this.roomId}] bots de l'équipe ${team + 1} : stratégie « ${strategy} », parcours « ${draw.route} »`);
+      }
+      const zones: PlannerZone[] = control.zones.map((zone, index) => ({ ...zone, stele: steles[index] }));
+      const home = camp === 0 ? 0 : zones.length - 1;
+      const objective = pickObjective(zones, camp, draw.route);
+      const pickups = [...control.pickups.values()].filter((pickup) => control.canCollect(camp as 0 | 1, pickup.zone));
+      const spread = rules.captureRadius * 0.6;
+      // Une zone tenue par son camp, ni entamée ni disputée : ses gardiens ont le temps d'aller ramasser alentour.
+      const calm = (index: number) => zones[index]?.owner === camp && zones[index].capturer === -1 && !zones[index].contested;
+      const pickupRange = (goal: number) => (calm(goal) ? rules.botRoamRange : rules.botPickupDetour);
+      // Groupes : les bots qui visent le même point (le Gardien protège un lanceur de son groupe).
+      const groups = new Map<number, Set<string>>();
+      // Équipe avec un humain : les bots le suivent, sauf les deux plus proches d'une zone à soi qu'on est en train de
+      // perdre (ou disputée), qui vont la défendre.
+      const human = [...this.combat.players.values()].some((p) => p.alive && !p.state.isBot && p.state.team === team);
+      const lost = zones.findIndex((zone) => zone.owner === camp && (zone.capturer === 1 - camp || zone.contested));
+      const defenders = new Set(
+        human && lost >= 0
+          ? [...bots]
+              .filter((bot) => !(bot.order && isZoneOrder(bot.order.kind)))
+              .sort((a, b) => Math.hypot(a.player.state.x - steles[lost].x, a.player.state.z - steles[lost].z) - Math.hypot(b.player.state.x - steles[lost].x, b.player.state.z - steles[lost].z))
+              .slice(0, 2)
+              .map((bot) => bot.player.id)
+          : [],
+      );
+      // Finale : son camp a atteint le seuil (l'adversaire ne réapparaît plus) : chasse dans la zone de jeu ; sinon,
+      // groupe serré qui évite les morts inutiles.
+      const hunting = control.resources[camp] >= rules.victoryThreshold;
+      const plans = new Map<BotBrain, { target: number; plan: BotPlan }>();
+      for (const bot of bots) {
+        const id = bot.player.id;
+        if (this.state.final) {
+          const leash = hunting ? this.state.shrinkRadius || Infinity : BOT_LEASH;
+          // Plus de ramassage en finale : il n'a plus d'intérêt, et ferait sortir de la zone de jeu.
+          plans.set(bot, { target: -1, plan: { goal: { x: 0, z: 0 }, spread: rules.shrinkMinRadius * 0.5, pickups: [], pickupRange: 0, leash } });
+          continue;
+        }
+        // Ordre de zone du chef (roue d'ordres) : prendre une zone (fini une fois prise), ou défendre celle de son camp
+        // la plus menacée (à défaut, la zone à soi la plus proche du chef).
+        const order = bot.order;
+        if (order && isZoneOrder(order.kind)) {
+          const target = order.kind === "defend" ? this.defendedZone(zones, camp, lost, order.issuer) : ZONE_ORDERS[order.kind as keyof typeof ZONE_ORDERS];
+          const zone = target >= 0 ? zones[target] : undefined;
+          if (!zone || (order.kind !== "defend" && zone.owner === camp && zone.capturer === -1)) bot.order = null;
+          else {
+            plans.set(bot, { target, plan: { goal: steles[target], spread, pickups, pickupRange: rules.botPickupDetour, urgent: true, leash: BOT_LEASH } });
+            continue;
+          }
+        }
+        if (defenders.has(id)) {
+          plans.set(bot, { target: lost, plan: { goal: steles[lost], spread, pickups, pickupRange: rules.botPickupDetour, urgent: true, leash: BOT_LEASH } });
+          continue;
+        }
+        const role = draw.roles.get(id) ?? "main";
+        const target = role === "hold" ? home : objective;
+        // Le rôle libre (ramasseur) ramasse et harcèle partout ; les autres se battent autour de leur stèle.
+        const free = role === "free";
+        plans.set(bot, {
+          target,
+          plan: { goal: steles[target], spread, pickups, pickupRange: free ? Infinity : pickupRange(target), roam: !free && calm(target), leash: free ? Infinity : BOT_LEASH },
+        });
+      }
+      for (const [bot, { target }] of plans) groups.set(target, (groups.get(target) ?? new Set()).add(bot.player.id));
+      // Zone protégée adverse à éviter, zone de jeu qui se resserre ; cercle de prise d'une zone à prendre ou à défendre
+      // (pas d'une zone tenue et calme : on peut en sortir).
+      const enemyStart = startZoneOf(1 - team, campSwap);
+      const avoid = { x: enemyStart.x, z: enemyStart.z, radius: Math.max(enemyStart.radius, rules.spawnProtectionRadius) };
+      const arena = this.state.shrinkRadius > 0 ? { x: 0, z: 0, radius: this.state.shrinkRadius } : undefined;
+      const anchorOf = (target: number) =>
+        target >= 0 && !calm(target) ? { x: steles[target].x, z: steles[target].z, radius: rules.captureRadius * 0.85 } : undefined;
+      for (const [bot, { target, plan }] of plans) bot.plan = { ...plan, group: groups.get(target), avoid, arena, anchor: plan.leash === Infinity ? undefined : anchorOf(target) };
+    }
+  }
+
+  // Zone à défendre sur l'ordre « Défendez notre zone » : celle qu'on est en train de perdre, sinon la zone à soi la plus
+  // proche du chef ; -1 si son camp n'en tient aucune.
+  private defendedZone(zones: PlannerZone[], camp: number, lost: number, issuer: PlayerRuntime): number {
+    if (lost >= 0) return lost;
+    let best = -1;
+    let bestDistance = Infinity;
+    zones.forEach((zone, index) => {
+      const d = Math.hypot(zone.stele.x - issuer.state.x, zone.stele.z - issuer.state.z);
+      if (zone.owner === camp && d < bestDistance) {
+        best = index;
+        bestDistance = d;
+      }
+    });
+    return best;
+  }
+
+  // Vague de réapparition : les morts des camps qui réapparaissent encore reviennent dans leur zone de départ.
+  private respawnWave() {
+    const campSwap = this.state.campSwap;
+    const dead = [...this.combat.players.values()].filter((runtime) => !runtime.alive && this.respawnOpen[campOfTeam(runtime.state.team, campSwap)]);
+    if (!dead.length) return;
+    const index = [0, 0];
+    const counts = [0, 0];
+    for (const runtime of dead) counts[runtime.state.team]++;
+    for (const runtime of dead) {
+      const team = runtime.state.team;
+      const zone = startZoneOf(team, campSwap);
+      const spawn = spawnPosition(zone, index[team]++, counts[team]);
+      this.combat.respawn(runtime.id, spawn, Math.atan2(-zone.x, -zone.z));
+      this.zoneDamageOwed.delete(runtime.id);
+    }
+    this.broadcast("respawn", { ids: dead.map((runtime) => runtime.id) });
+  }
+
+  // Élimination d'un ennemi : le camp du tueur gagne des ressources (rien pour une mort hors de la zone de jeu).
+  private rewardKill(kill: KillEvent) {
+    if (!this.control || kill.killerTeam < 0 || kill.killerTeam === kill.victimTeam) return;
+    this.control.rewardKill(campOfTeam(kill.killerTeam, this.state.campSwap) as 0 | 1);
+  }
+
   // La partie se termine quand une équipe n'a plus aucun joueur vivant (ou plus aucun joueur).
   private checkForWinner() {
     const alive = [0, 0];
@@ -523,8 +821,10 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     });
     this.state.alive0 = alive[0];
     this.state.alive1 = alive[1];
-    if (alive[0] > 0 && alive[1] > 0) return;
-    this.endMatch(alive[0] > 0 ? 0 : alive[1] > 0 ? 1 : -1);
+    // Contrôle de zones : une équipe sans survivant n'a perdu que si elle ne réapparaît plus.
+    const out = [0, 1].map((team) => alive[team] === 0 && (!this.control || !this.respawnOpen[campOfTeam(team, this.state.campSwap)]));
+    if (!out[0] && !out[1]) return;
+    this.endMatch(out[0] && out[1] ? -1 : out[0] ? 1 : 0);
   }
 
   private endMatch(winner: number) {
@@ -614,9 +914,11 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     }
   }
 
-  // Un joueur mort pendant le combat devient spectateur : il voit toute l'arène, sans brouillard de guerre.
+  // Un joueur mort pendant le combat devient spectateur : il voit toute l'arène, sans brouillard de guerre. Pas s'il
+  // attend la prochaine vague de réapparition (contrôle de zones) : il ne voit que ce que voit son équipe.
   private isSpectator(player: PlayerState): boolean {
-    return this.phase === "fighting" && player.hp <= 0;
+    if (this.phase !== "fighting" || player.hp > 0) return false;
+    return !this.control || !this.respawnOpen[campOfTeam(player.team, this.state.campSwap)];
   }
 
   private nextColorIndex(): number {

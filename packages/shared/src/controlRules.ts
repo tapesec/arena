@@ -1,0 +1,130 @@
+// Règles du mode « contrôle de zones », réglées dans l'éditeur (onglet Mode de jeu, fichier controlRules.json) et lues
+// par le serveur et le client.
+import file from "./controlRules.json";
+
+export interface ControlRules {
+  // Rayon (m) autour de la stèle où l'on prend la zone.
+  captureRadius: number;
+  // Durée (s) pour prendre une zone neutre, seul.
+  captureSeconds: number;
+  // Durée (s) pour ramener à neutre une zone tenue par l'adversaire, seul (ensuite, il faut la prendre).
+  neutralizeSeconds: number;
+  // Nombre de joueurs sur la stèle à partir duquel la prise va le plus vite.
+  crowdFull: number;
+  // Vitesse de prise à crowdFull joueurs (×1 seul, en ligne droite entre les deux).
+  crowdSpeed: number;
+  // Ressources gagnées par minute pour chaque zone tenue.
+  zoneIncomePerMinute: number;
+  // Ressources gagnées par élimination.
+  killReward: number;
+  // Intervalle (s) entre deux soleils ou lunes posés au sol dans une zone (neutre ou adverse pour celui qui ramasse).
+  pickupInterval: number;
+  // Valeur d'un soleil ou d'une lune ramassé.
+  pickupValue: number;
+  // Soleils et lunes au sol au plus, par zone.
+  pickupMaxPerZone: number;
+  // Seuil de ressources qui déclenche la finale (le camp d'en face ne réapparaît plus).
+  victoryThreshold: number;
+  // Intervalle (s) entre deux vagues de réapparition.
+  respawnInterval: number;
+  // Durée (min) de la partie avant la mort définitive pour les deux camps.
+  matchMinutes: number;
+  // Rayon (m) de la zone protégée autour de chaque zone de départ : aucun sort ni coup à travers sa limite, dans un
+  // sens comme dans l'autre, et rien à y ramasser.
+  spawnProtectionRadius: number;
+  // Resserrement (à la finale ou à la fin du temps) : rayon final (m) autour du centre de la carte, durée (s), et part
+  // des points de vie perdue chaque seconde hors de la zone (%).
+  shrinkMinRadius: number;
+  shrinkSeconds: number;
+  shrinkDamagePercent: number;
+  // Bots : poids du tirage de la stratégie de chaque équipe (au début du combat et à chaque zone prise) entre deux
+  // groupes, bloc et rôles par classe (voir server/src/bots/zonePlanner.ts).
+  botWeightGroups: number;
+  botWeightBloc: number;
+  botWeightRoles: number;
+  // Bots : détour accepté (m) pour ramasser un soleil ou une lune en chemin, et rayon (m) où ils vont en chercher quand
+  // la zone qu'ils tiennent est calme (dans les zones voisines, neutres ou adverses : rien à ramasser dans la sienne).
+  botPickupDetour: number;
+  botRoamRange: number;
+}
+
+export const DEFAULT_CONTROL_RULES: ControlRules = {
+  captureRadius: 8,
+  captureSeconds: 30,
+  neutralizeSeconds: 30,
+  crowdFull: 3,
+  crowdSpeed: 2,
+  zoneIncomePerMinute: 100,
+  killReward: 25,
+  pickupInterval: 20,
+  pickupValue: 10,
+  pickupMaxPerZone: 3,
+  victoryThreshold: 1000,
+  respawnInterval: 60,
+  matchMinutes: 15,
+  spawnProtectionRadius: 15,
+  shrinkMinRadius: 25,
+  shrinkSeconds: 120,
+  shrinkDamagePercent: 10,
+  botWeightGroups: 40,
+  botWeightBloc: 30,
+  botWeightRoles: 30,
+  botPickupDetour: 25,
+  botRoamRange: 40,
+};
+
+// Bornes de chaque réglage (l'éditeur s'y tient ; un fichier modifié à la main y est ramené).
+export const CONTROL_RULE_LIMITS: Record<keyof ControlRules, { min: number; max: number; step: number }> = {
+  captureRadius: { min: 2, max: 30, step: 0.5 },
+  captureSeconds: { min: 1, max: 300, step: 1 },
+  neutralizeSeconds: { min: 1, max: 300, step: 1 },
+  crowdFull: { min: 1, max: 8, step: 1 },
+  crowdSpeed: { min: 1, max: 5, step: 0.1 },
+  zoneIncomePerMinute: { min: 0, max: 1000, step: 5 },
+  killReward: { min: 0, max: 500, step: 5 },
+  pickupInterval: { min: 1, max: 300, step: 1 },
+  pickupValue: { min: 0, max: 500, step: 1 },
+  pickupMaxPerZone: { min: 0, max: 20, step: 1 },
+  victoryThreshold: { min: 50, max: 10000, step: 50 },
+  respawnInterval: { min: 5, max: 300, step: 5 },
+  matchMinutes: { min: 1, max: 60, step: 1 },
+  spawnProtectionRadius: { min: 0, max: 60, step: 1 },
+  shrinkMinRadius: { min: 5, max: 150, step: 1 },
+  shrinkSeconds: { min: 10, max: 600, step: 5 },
+  shrinkDamagePercent: { min: 0, max: 100, step: 1 },
+  botWeightGroups: { min: 0, max: 100, step: 5 },
+  botWeightBloc: { min: 0, max: 100, step: 5 },
+  botWeightRoles: { min: 0, max: 100, step: 5 },
+  botPickupDetour: { min: 0, max: 80, step: 1 },
+  botRoamRange: { min: 0, max: 120, step: 1 },
+};
+
+// Valeur ramenée dans les bornes d'un réglage et arrondie à son pas (un nombre de joueurs reste entier).
+export function clampRule(key: keyof ControlRules, value: number): number {
+  const { min, max, step } = CONTROL_RULE_LIMITS[key];
+  const stepped = Math.round(value / step) * step;
+  // Arrondi du pas en virgule flottante (0,1 × 3 = 0,30000000000000004).
+  const clean = Number(stepped.toFixed(6));
+  return Math.min(max, Math.max(min, clean));
+}
+
+// Règles sûres : chaque valeur absente ou invalide reprend la valeur par défaut, les autres sont ramenées dans leurs bornes.
+export function normalizeControlRules(value: unknown): ControlRules {
+  const source = (value && typeof value === "object" ? value : {}) as Record<string, unknown>;
+  const rules = { ...DEFAULT_CONTROL_RULES };
+  for (const key of Object.keys(DEFAULT_CONTROL_RULES) as (keyof ControlRules)[]) {
+    const v = source[key];
+    if (typeof v === "number" && Number.isFinite(v)) rules[key] = clampRule(key, v);
+  }
+  return rules;
+}
+
+export const CONTROL_RULES: ControlRules = normalizeControlRules(file);
+
+// Vitesse de prise selon le nombre de joueurs du camp sur la stèle (0 : aucune).
+export function captureSpeed(players: number, rules: ControlRules = CONTROL_RULES): number {
+  if (players <= 0) return 0;
+  if (rules.crowdFull <= 1) return rules.crowdSpeed;
+  const t = Math.min(1, (players - 1) / (rules.crowdFull - 1));
+  return 1 + (rules.crowdSpeed - 1) * t;
+}
