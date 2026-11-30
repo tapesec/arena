@@ -3,13 +3,20 @@
 // roulade plus loin), et au-dessus l'ennemi suivant (Tab), suivre la cible (C) et lâcher la cible (Échap).
 // Maquette : https://claude.ai/artifact/MLwJ2GwWV3SpFkjqspp95k
 // Remplace la barre d'action sur écran tactile. Hors du calque réduit de l'interface : des boutons à la taille du doigt
-// quelle que soit la taille de l'écran. Les boutons réagissent à l'appui (pointerdown), pas au relâché : un pouce
-// peut rester sur le joystick pendant que l'autre lance.
-import type { PointerEvent as ReactPointerEvent } from "react";
-import { getClass } from "@arena/shared";
+// quelle que soit la taille de l'écran. Chaque bouton suit son propre doigt (événements pointer) : un pouce peut rester
+// sur le joystick pendant que l'autre lance.
+// Compétences : un toucher la lance (au relâché) ; un appui long (LONG_PRESS_MS) montre son infobulle sans la lancer.
+// Attaque, roulade et boutons de cible partent dès l'appui.
+import { type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from "react";
+import { getAbility, getClass } from "@arena/shared";
+import { abilityStatus } from "../abilityStatus";
 import { t } from "../i18n";
 import { useHudStore } from "../store";
+import { AbilityTooltip } from "./AbilityTooltip";
 import { AbilitySlot, RollSlot, useCooldownClock } from "./Hotbar";
+
+// Durée d'appui au-delà de laquelle une compétence montre son infobulle au lieu de partir.
+const LONG_PRESS_MS = 400;
 
 // Distances au centre de l'attaque (px) et angles (degrés, 180 = à gauche, 270 = au-dessus).
 const INNER_RADIUS = 98;
@@ -34,17 +41,65 @@ function press(action: () => void) {
   };
 }
 
+// Appui sur une compétence : toucher = lancer, appui long = infobulle (affichée tant que le doigt reste posé).
+function useAbilityPress(cast: (abilityId: string) => void) {
+  const [tooltip, setTooltip] = useState<string | null>(null);
+  const press = useRef<{ abilityId: string; pointerId: number; timer: ReturnType<typeof setTimeout>; long: boolean } | null>(null);
+  useEffect(() => () => clearTimeout(press.current?.timer), []);
+  const handlers = (abilityId: string) => ({
+    onPointerDown: (event: ReactPointerEvent) => {
+      event.preventDefault();
+      event.stopPropagation();
+      if (press.current) return;
+      const current = {
+        abilityId,
+        pointerId: event.pointerId,
+        long: false,
+        timer: setTimeout(() => {
+          current.long = true;
+          setTooltip(abilityId);
+        }, LONG_PRESS_MS),
+      };
+      press.current = current;
+    },
+    onPointerUp: (event: ReactPointerEvent) => {
+      const current = press.current;
+      if (!current || current.pointerId !== event.pointerId) return;
+      clearTimeout(current.timer);
+      press.current = null;
+      setTooltip(null);
+      if (!current.long) cast(current.abilityId);
+    },
+    onPointerCancel: (event: ReactPointerEvent) => {
+      const current = press.current;
+      if (!current || current.pointerId !== event.pointerId) return;
+      clearTimeout(current.timer);
+      press.current = null;
+      setTooltip(null);
+    },
+  });
+  return { tooltip, handlers };
+}
+
 export function TouchActionPad() {
   const self = useHudStore((s) => s.self);
-  const hasTarget = useHudStore((s) => !!s.target);
+  const target = useHudStore((s) => s.target);
+  const hasTarget = !!target;
   const actions = useHudStore((s) => s.actions);
   const now = useCooldownClock();
+  const { tooltip, handlers } = useAbilityPress((abilityId) => actions?.castAbility(abilityId));
   const classDef = self ? getClass(self.classId) : undefined;
   if (!self || !classDef) return null;
   const abilities = classDef.abilities;
+  const tooltipAbility = tooltip ? getAbility(tooltip) : undefined;
 
   return (
     <div className="touch-pad">
+      {tooltipAbility && (
+        <div className="touch-tooltip">
+          <AbilityTooltip ability={tooltipAbility} self={self} reason={abilityStatus(tooltipAbility, self, target).reason} />
+        </div>
+      )}
       <button
         type="button"
         aria-label={t("touch.attack")}
@@ -68,7 +123,7 @@ export function TouchActionPad() {
             now={now}
             className={`slot-touch${inner ? "" : " slot-touch-outer"}`}
             style={position}
-            onPointerDown={press(() => actions?.castAbility(abilityId))}
+            {...handlers(abilityId)}
           />
         );
       })}
@@ -115,5 +170,28 @@ export function TouchActionPad() {
         </>
       )}
     </div>
+  );
+}
+
+// Bouton des ordres aux bots (sous la minicarte), en combat et vivant : l'appui ouvre la roue des ordres (voir
+// OrderWheel.openTouch).
+export function TouchOrderButton() {
+  const fighting = useHudStore((s) => s.match?.phase === "fighting" && !!s.self && s.self.hp > 0);
+  const actions = useHudStore((s) => s.actions);
+  if (!fighting) return null;
+  return (
+    <button
+      type="button"
+      aria-label={t("touch.orders")}
+      className="touch-orders"
+      onPointerDown={(event) => {
+        event.preventDefault();
+        actions?.openOrderWheel(event.pointerId, event.clientX, event.clientY);
+      }}
+    >
+      <svg aria-hidden="true" viewBox="0 0 24 24">
+        <path d="M5 21 V4 M5 4 H17 L14.5 8 L17 12 H5" />
+      </svg>
+    </button>
   );
 }

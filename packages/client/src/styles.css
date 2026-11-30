@@ -4682,3 +4682,37 @@ html.touch:has(.touch-pad) .sound-control {
   bottom: auto;
   right: calc(env(safe-area-inset-right) + 48px);
 }
+
+/* Infobulle d'une compétence tenue au doigt : à gauche de l'arc, au-dessus du bas de l'écran. */
+.touch-tooltip {
+  position: fixed;
+  right: calc(env(safe-area-inset-right) + 300px);
+  bottom: calc(env(safe-area-inset-bottom) + 70px);
+  z-index: 21;
+  pointer-events: none;
+}
+.touch-tooltip .slot-tooltip { position: static; transform: none; }
+
+/* Bouton des ordres aux bots : sous la minicarte (voir TouchOrderButton). */
+.touch-orders {
+  position: fixed;
+  left: calc(env(safe-area-inset-left) + 12px);
+  top: 152px;
+  z-index: 20;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid #8a7a52;
+  background: rgba(10, 12, 16, 0.82);
+  color: #e8dcc0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.touch-orders svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }

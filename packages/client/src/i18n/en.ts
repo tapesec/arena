@@ -216,6 +216,7 @@ export const en = {
   "touch.nextTarget": "Next enemy",
   "touch.clearTarget": "Drop target",
   "touch.follow": "Follow target",
+  "touch.orders": "Orders to bots",
   "roll.description": "Roll {distance} m in the direction of your movement keys (forward if none) in {duration} s: nothing hostile can touch you during the roll. Interrupts casting. Not possible while mezzed, stunned, rooted, in Rampart, halted by a Taunt, or charging. An obstacle stops it. Cooldown: {cooldown} s.",
 
   // Raisons d'un refus (serveur et infobulle de la barre d'action), voir GameErrorCode

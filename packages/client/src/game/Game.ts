@@ -376,6 +376,7 @@ export class Game {
       nextTarget: () => this.handleAction("nextTarget"),
       clearTarget: () => this.handleAction("clearTarget"),
       stick: () => this.handleAction("stick"),
+      openOrderWheel: (pointerId, x, y) => this.orderWheel.openTouch(pointerId, x, y),
     });
 
     // En développement : scène et joueurs accessibles depuis la console du navigateur.

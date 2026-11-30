@@ -14,7 +14,7 @@ import { ErrorScreen, LoadingScreen, ReplacedScreen } from "./hud/StatusScreens"
 import { ClassSelectScreen } from "./hud/ClassSelectScreen";
 import { CombatFrames, GroupPanel } from "./hud/UnitFrames";
 import { Hotbar } from "./hud/Hotbar";
-import { TouchActionPad } from "./hud/TouchActionPad";
+import { TouchActionPad, TouchOrderButton } from "./hud/TouchActionPad";
 import { IS_TOUCH } from "./touch";
 
 export function App() {
@@ -135,6 +135,7 @@ function Hud() {
         </div>
       </div>
       {IS_TOUCH && <TouchActionPad />}
+      {IS_TOUCH && <TouchOrderButton />}
       <Minimap />
       <OrderWheelView />
       {phase === "ended" && <EndScreen />}

@@ -15,6 +15,8 @@ export interface OrderWheelFrame {
   y: number;
   items: { id: OrderId; label: string; enabled: boolean }[];
   selected: number | null;
+  // Réduction de la roue (au doigt, pour tenir dans un écran de téléphone) ; absente : taille normale.
+  scale?: number;
 }
 
 export interface CastFrame {
@@ -204,6 +206,8 @@ export interface GameActions {
   nextTarget: () => void;
   clearTarget: () => void;
   stick: () => void;
+  // Appui sur le bouton des ordres (tactile) : ouvre la roue des ordres, voir OrderWheel.openTouch.
+  openOrderWheel: (pointerId: number, x: number, y: number) => void;
 }
 
 const ERROR_DISPLAY_MS = 2000;
