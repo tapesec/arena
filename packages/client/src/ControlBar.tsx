@@ -1,15 +1,17 @@
 import { useEffect, useState } from "react";
 import { t } from "./i18n";
 import { isFinal } from "./KillBoard";
-import { useHudStore, type ControlZoneFrame } from "./store";
+import { useHudStore, type ControlZoneFrame, type FinalPhase } from "./store";
 
 // Bandeau du contrôle de zones, sous le décompte : les ressources de chaque camp face au seuil de la finale (soleils de
 // l'Aube, lunes du Crépuscule) et les trois zones A, B, C (à qui elles sont, la prise en cours, la contestation) ;
-// dessous, l'annonce d'une zone prise ou neutralisée.
+// dessous, l'annonce d'une zone prise ou neutralisée, et celle de la finale (Daybreak, Nightfall ou Eclipse).
 
 const ZONE_NAMES = ["A", "B", "C"];
 // Durée de l'annonce d'une zone (ms).
 const NOTICE_MS = 3500;
+// Durée de l'annonce de la finale (ms).
+const PHASE_NOTICE_MS = 5000;
 const SUN = "☀";
 
 // Temps restant, en minutes et secondes.
@@ -26,7 +28,7 @@ export function ControlBar() {
   const myIcon = control.myCamp === 1 ? MOON : SUN;
   const theirIcon = control.myCamp === 1 ? SUN : MOON;
   // En finale, seul le camp d'en face du premier à atteindre le seuil cesse de réapparaître (les deux à la fin du temps).
-  const finalNote = t(control.canRespawn ? "control.finalRespawn" : "control.final");
+  const finalNote = control.finalPhase ? `${t(`control.phase.${control.finalPhase}`)} · ${t(control.canRespawn ? "control.finalRespawn" : "control.final")}` : "";
   const bar = (value: number, side: "ally" | "enemy", icon: string) => (
     <div className={`control-res control-${side}`} title={t(side === "ally" ? "control.mine" : "control.theirs", { value, threshold: control.threshold })}>
       <span className="control-res-icon">{icon}</span>
@@ -52,6 +54,7 @@ export function ControlBar() {
       </div>
       {bar(control.theirs, "enemy", theirIcon)}
       <ZoneNoticeLine />
+      <PhaseNotice phase={control.finalPhase} canRespawn={control.canRespawn} threshold={control.threshold} />
     </div>
   );
 }
@@ -82,4 +85,24 @@ function ZoneNoticeLine() {
   const zone = ZONE_NAMES[notice.zone] ?? String(notice.zone + 1);
   const key = notice.taken ? (notice.ally ? "control.taken.ally" : "control.taken.enemy") : notice.ally ? "control.neutral.ally" : "control.neutral.enemy";
   return <div className={`control-notice control-${notice.ally ? "ally" : "enemy"}`}>{t(key, { zone })}</div>;
+}
+
+// Annonce de la finale, quand elle commence ou change (Daybreak ou Nightfall, puis Eclipse à la fin du temps) : son nom,
+// et qui ne réapparaît plus. À la couleur de son camp s'il réapparaît encore, de l'adversaire sinon ; Eclipse en or.
+function PhaseNotice({ phase, canRespawn, threshold }: { phase: FinalPhase | null; canRespawn: boolean; threshold: number }) {
+  const [shown, setShown] = useState<FinalPhase | null>(null);
+  useEffect(() => {
+    if (!phase) return;
+    setShown(phase);
+    const timer = setTimeout(() => setShown(null), PHASE_NOTICE_MS);
+    return () => clearTimeout(timer);
+  }, [phase]);
+  if (!shown || shown !== phase) return null;
+  const side = phase === "eclipse" ? "eclipse" : canRespawn ? "ally" : "enemy";
+  return (
+    <div className={`control-phase control-${side}`} role="status">
+      <div className="control-phase-name">{t(`control.phase.${phase}`)}</div>
+      <div className="control-phase-note">{t(`control.phaseNote.${phase}`, { threshold })}</div>
+    </div>
+  );
 }

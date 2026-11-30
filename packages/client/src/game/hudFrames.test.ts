@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { PERMANENT } from "@arena/shared";
-import { buildLoading, buildMatchFrame, buildTeammates, effectFrames, roundRemaining } from "./hudFrames";
+import { buildLoading, buildMatchFrame, buildTeammates, effectFrames, finalPhase, roundRemaining } from "./hudFrames";
 import type { MatchStateView } from "./matchState";
 import type { PlayerView, PlayerVisual } from "./PlayerVisual";
 
@@ -48,4 +48,10 @@ test("chargement : sa propre progression vient du suivi local", () => {
   ]);
   assert.deepEqual(buildLoading(loading, "me", 55).map((l) => [l.id, l.progress, l.isSelf]), [["me", 55, true], ["bot", 100, false]]);
   assert.deepEqual(buildLoading(undefined, "me", 55), []);
+});
+
+test("nom de la finale : le camp qui réapparaît encore est celui qui a atteint le seuil ; plus personne, Eclipse", () => {
+  assert.equal(finalPhase(0b01), "daybreak");
+  assert.equal(finalPhase(0b10), "nightfall");
+  assert.equal(finalPhase(0), "eclipse");
 });

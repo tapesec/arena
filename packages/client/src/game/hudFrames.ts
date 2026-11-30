@@ -10,7 +10,7 @@ import {
   type EffectKind,
 } from "@arena/shared";
 import { abilityName, className } from "../i18n";
-import type { CastFrame, ControlFrame, EffectFrame, GroupMemberFrame, LoadingFrame, MatchFrame, SelfFrame, TargetFrame, TeammateFrame } from "../store";
+import type { CastFrame, ControlFrame, EffectFrame, FinalPhase, GroupMemberFrame, LoadingFrame, MatchFrame, SelfFrame, TargetFrame, TeammateFrame } from "../store";
 import { CONTROL_RULES } from "@arena/shared";
 import { campOf } from "./gameAppearances";
 import type { MatchStateView } from "./matchState";
@@ -94,6 +94,14 @@ export function buildMatchFrame(state: MatchStateView, myTeam: number): MatchFra
   };
 }
 
+// Nom de la finale d'après les camps qui réapparaissent encore (un bit par camp, 0 : l'Aube) : celui qui a atteint le
+// seuil continue de réapparaître (Daybreak pour l'Aube, Nightfall pour le Crépuscule) ; plus personne : Eclipse.
+export function finalPhase(respawning: number): FinalPhase {
+  if (respawning & 1) return "daybreak";
+  if (respawning & 2) return "nightfall";
+  return "eclipse";
+}
+
 // Zones et ressources vues par son camp. La progression est arrondie au vingtième : le HUD ne se redessine pas à chaque
 // mise à jour du serveur.
 export function buildControlFrame(state: MatchStateView, myCamp: number): ControlFrame {
@@ -105,6 +113,7 @@ export function buildControlFrame(state: MatchStateView, myCamp: number): Contro
     contested: zone.contested,
   }));
   const resources = [state.resources0 ?? 0, state.resources1 ?? 0];
+  const respawning = state.respawning ?? 3;
   return {
     zones,
     mine: resources[myCamp] ?? 0,
@@ -112,9 +121,10 @@ export function buildControlFrame(state: MatchStateView, myCamp: number): Contro
     threshold: CONTROL_RULES.victoryThreshold,
     myCamp,
     final: !!state.final,
+    finalPhase: state.final ? finalPhase(respawning) : null,
     timeLeft: Math.ceil(state.matchTimeLeft ?? 0),
     respawnIn: Math.ceil(state.respawnIn ?? 0),
-    canRespawn: ((state.respawning ?? 3) & (1 << myCamp)) !== 0,
+    canRespawn: (respawning & (1 << myCamp)) !== 0,
     shrinkRadius: Math.round(state.shrinkRadius ?? 0),
   };
 }

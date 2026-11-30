@@ -105,6 +105,8 @@ export interface ControlZoneFrame {
   contested: boolean;
 }
 
+export type FinalPhase = "daybreak" | "nightfall" | "eclipse";
+
 export interface ControlFrame {
   zones: ControlZoneFrame[];
   // Ressources de son camp et du camp d'en face, et le seuil de la finale ; son camp (0 : l'Aube, 1 : le Crépuscule).
@@ -112,8 +114,11 @@ export interface ControlFrame {
   theirs: number;
   threshold: number;
   myCamp: number;
-  // Finale ; secondes restantes de la partie et avant la prochaine vague (arrondies) ; son camp réapparaît encore.
+  // Finale, et son nom : Daybreak (l'Aube au seuil, le Crépuscule ne réapparaît plus), Nightfall (l'inverse), Eclipse
+  // (plus personne ne réapparaît : les deux camps au seuil, ou fin du temps) ; secondes restantes de la partie et avant
+  // la prochaine vague (arrondies) ; son camp réapparaît encore.
   final: boolean;
+  finalPhase: FinalPhase | null;
   timeLeft: number;
   respawnIn: number;
   canRespawn: boolean;

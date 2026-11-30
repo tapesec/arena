@@ -4466,6 +4466,20 @@ body,
 .control-center { display: flex; flex-direction: column; align-items: center; gap: 3px; }
 .control-time { font: 700 12px/1 "Cinzel", Georgia, serif; color: #e8e2d6; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9); }
 .control-time.control-final { color: #ffb347; }
+/* Annonce de la finale : Daybreak, Nightfall ou Eclipse. */
+.control-phase {
+  grid-column: 1 / -1;
+  justify-self: center;
+  margin-top: 10px;
+  text-align: center;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.95);
+  animation: kill-stand-in 0.4s ease-out;
+}
+.control-phase-name { font: 700 34px/1.1 "Cinzel", Georgia, serif; letter-spacing: 0.06em; }
+.control-phase-note { margin-top: 4px; font: 600 14px/1.2 "Cinzel", Georgia, serif; color: #e8e2d6; }
+.control-phase.control-ally .control-phase-name { color: var(--control-ally); }
+.control-phase.control-enemy .control-phase-name { color: var(--control-enemy); }
+.control-phase.control-eclipse .control-phase-name { color: #ffd76a; }
 
 /* Minicarte (voir hud/Minimap.tsx). */
 .minimap {
