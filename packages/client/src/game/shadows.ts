@@ -6,10 +6,15 @@ import { RenderTargetTexture } from "@babylonjs/core/Materials/Textures/renderTa
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { Observer } from "@babylonjs/core/Misc/observable";
 import type { Scene } from "@babylonjs/core/scene";
+import { IS_TOUCH } from "../touch";
 
 // Résolution de la carte d'ombres, et côté (en mètres) de la zone ombrée, centrée sur ce que regarde la caméra :
 // limiter la zone garde des ombres nettes sur une carte de 100 m.
-const MAP_SIZE = 2048;
+// Téléphone et tablette : 1024, quatre fois moins de pixels à dessiner et à lire (ombres un peu plus floues).
+const MAP_SIZE = IS_TOUCH ? 1024 : 2048;
+// Téléphone et tablette : carte d'ombres refaite une image sur deux (une ombre qui suit avec une image de retard ne se
+// voit pas, la carte graphique y gagne autant que le dessin de la scène sans ombres).
+const GAME_REFRESH_RATE = IS_TOUCH ? 2 : RenderTargetTexture.REFRESHRATE_RENDER_ONEVERYFRAME;
 // 86 m (60 m avant le 2026-11-21) : suit le recul de la caméra (+25 %, puis +15 %).
 const AREA = 86;
 // Distance à laquelle on place le soleil, en arrière du point regardé, et profondeur de la zone ombrée.
@@ -36,11 +41,13 @@ export class Shadows {
     this.generator = new ShadowGenerator(MAP_SIZE, sun);
     // Bords adoucis par filtrage matériel (WebGL 2), peu coûteux.
     this.generator.usePercentageCloserFiltering = true;
-    this.generator.filteringQuality = ShadowGenerator.QUALITY_MEDIUM;
+    this.generator.filteringQuality = IS_TOUCH ? ShadowGenerator.QUALITY_LOW : ShadowGenerator.QUALITY_MEDIUM;
     // Décalages qui évitent les taches parasites (une surface qui s'ombre elle-même).
     this.generator.bias = 0.002;
     this.generator.normalBias = 0.02;
     this.generator.setDarkness(DARKNESS);
+    const map = this.generator.getShadowMap();
+    if (map) map.refreshRate = GAME_REFRESH_RATE;
     // Empreinte prise après le calcul des matrices de l'image (un décor tiré au gizmo n'a sa nouvelle matrice qu'à ce
     // moment), avant le rendu de la carte d'ombres.
     this.observer = sun.getScene().onAfterActiveMeshesEvaluationObservable.add(() => {
@@ -75,7 +82,7 @@ export class Shadows {
     this.onDemand = enabled;
     const map = this.generator.getShadowMap();
     if (!map) return;
-    map.refreshRate = enabled ? RenderTargetTexture.REFRESHRATE_RENDER_ONCE : RenderTargetTexture.REFRESHRATE_RENDER_ONEVERYFRAME;
+    map.refreshRate = enabled ? RenderTargetTexture.REFRESHRATE_RENDER_ONCE : GAME_REFRESH_RATE;
     this.signature = NaN;
   }
 

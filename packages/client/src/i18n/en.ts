@@ -202,6 +202,8 @@ export const en = {
   "sound.unmute": "Unmute",
   "sound.mute": "Mute",
   "sound.volume": "Volume",
+  "rotate.title": "Turn your phone",
+  "rotate.text": "Twilight Rift is played in landscape.",
 
   // Aide des commandes
   "help.show": "How to play?",

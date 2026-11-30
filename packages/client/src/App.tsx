@@ -32,11 +32,13 @@ export function App() {
       <>
         <HomeScreen />
         <SoundControl />
+        <RotateHint />
       </>
     );
   }
   return (
     <>
+      <RotateHint />
       {/* La clé change à chaque nouvelle partie : le canvas est recréé et le jeu se reconnecte. */}
       <GameCanvas key={gameKey} />
       <Hud />
@@ -78,6 +80,20 @@ function useMusic(phase: string | undefined) {
   }, [phase, unlocked]);
 }
 
+// Téléphone tenu en portrait : le jeu se joue en paysage (affiché seulement en portrait sur écran tactile, voir CSS).
+// Utile là où le navigateur ne sait pas verrouiller l'orientation (iPhone, iPad).
+function RotateHint() {
+  return (
+    <div className="rotate-hint" aria-live="polite">
+      <div className="rotate-hint-icon" aria-hidden="true">
+        📱
+      </div>
+      <p className="rotate-hint-title">{t("rotate.title")}</p>
+      <p>{t("rotate.text")}</p>
+    </div>
+  );
+}
+
 function Hud() {
   const status = useHudStore((s) => s.status);
   const error = useHudStore((s) => s.error);
@@ -94,25 +110,29 @@ function Hud() {
 
   return (
     <>
-      <div className="hud-frames">
-        <GroupPanel />
+      {/* Calque de l'interface en partie : réduit à la taille de l'écran sur téléphone et tablette (--hud-scale, voir
+          touch.ts). La minicarte, la roue des ordres et l'écran de fin restent hors du calque. */}
+      <div className="hud-layer">
+        <div className="hud-frames">
+          <GroupPanel />
+        </div>
+        <PhaseBanner />
+        <KillBoard />
+        <ControlBar />
+        <SpectatorBanner />
+        <FlashMessage />
+        <HintMessage />
+        <div className="hud-bottom">
+          <CombatFrames />
+          <Hotbar />
+        </div>
+        {/* En haut à droite : le fil des éliminations, puis l'aide dessous (l'un ne cache pas l'autre). */}
+        <div className="hud-right">
+          <KillFeed />
+          <HelpPanel />
+        </div>
       </div>
-      <PhaseBanner />
-      <KillBoard />
-      <ControlBar />
       <Minimap />
-      <SpectatorBanner />
-      <FlashMessage />
-      <HintMessage />
-      <div className="hud-bottom">
-        <CombatFrames />
-        <Hotbar />
-      </div>
-      {/* En haut à droite : le fil des éliminations, puis l'aide dessous (l'un ne cache pas l'autre). */}
-      <div className="hud-right">
-        <KillFeed />
-        <HelpPanel />
-      </div>
       <OrderWheelView />
       {phase === "ended" && <EndScreen />}
     </>

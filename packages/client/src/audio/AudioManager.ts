@@ -109,6 +109,11 @@ export class AudioManager {
   private commonSounds: CommonSoundChoices = COMMON_SOUND_CHOICES;
 
   constructor() {
+    // iPhone et iPad : par défaut, le bouton silencieux du téléphone coupe le son des pages (Web Audio compris). Un jeu
+    // doit sonner comme une vidéo, même en mode silencieux : session audio « lecture » (Safari 16.4 et plus, et tous
+    // les navigateurs de l'iPhone, qui reposent sur WebKit).
+    const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
+    if (session) session.type = "playback";
     this.master = this.context.createGain();
     this.master.connect(this.context.destination);
 

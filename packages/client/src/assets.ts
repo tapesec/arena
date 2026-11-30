@@ -9,7 +9,9 @@ const ASSETS_BASE: string = (import.meta.env?.VITE_ASSETS_URL ?? "https://assets
 const FILES: Readonly<Record<string, string>> = manifest;
 
 export function assetUrl(path: string): string {
-  const published = import.meta.env?.DEV ? undefined : FILES[path];
+  // Version compilée essayée en local (npm run preview:mobile) : assets servis par Vite, le CDN n'acceptant que le site.
+  const local = import.meta.env?.DEV || import.meta.env?.VITE_LOCAL_PREVIEW === "1";
+  const published = local ? undefined : FILES[path];
   return published ? ASSETS_BASE + encodePath(published) : `/${encodePath(path)}`;
 }
 

@@ -26,7 +26,9 @@ import {
   spellRange,
   type AbilityDef,
   MELEE_RANGE,
+  forwardOf,
   inputToDirection,
+  rightOf,
   NO_INPUT,
   campOfTeam, startZoneOf,
   confineToZone,
@@ -78,6 +80,9 @@ import { PROJECTILE_TRAVEL_TIME, isProjectile } from "./spellFx";
 import { errorText } from "../abilityStatus";
 import { className, effectLabel, t, type TextKey } from "../i18n";
 import { KeyboardInput, type KeyAction } from "./KeyboardInput";
+import { installStaticCulling } from "./staticCulling";
+import { TouchJoystick, type StickVector } from "./TouchJoystick";
+import { IS_TOUCH } from "../touch";
 import { OrderWheel } from "./OrderWheel";
 import { DOT_STRENGTH, HitGlow, hitDirection, hitStrength } from "./HitGlow";
 import { TargetPointer, edgePoint } from "./TargetPointer";
@@ -187,6 +192,7 @@ const OCCLUDER_FOCUS_HEIGHT = new Vector3(0, 1.2, 0);
 export class Game {
   private engine: Engine;
   private scene: Scene;
+  private removeStaticCulling: () => void;
   private camera: CameraController;
   private overlay: WorldOverlay;
   private projector: ScreenProjector;
@@ -205,6 +211,9 @@ export class Game {
   private fog: FogOfWar;
   private gameAudio: GameAudio;
   private keyboard: KeyboardInput;
+  // Écrans tactiles : joystick flottant à gauche (voir TouchJoystick) ; sa direction, dans le repère de l'écran.
+  private joystick: TouchJoystick | null = null;
+  private stick: StickVector | null = null;
   private orderWheel: OrderWheel;
   // Dernières touches de déplacement et orientation de caméra envoyées au serveur.
   private moveKeys: MoveInput = NO_INPUT;
@@ -271,6 +280,8 @@ export class Game {
       return (phase === "preparation" && this.loading.progress >= 1) || phase === "fighting";
     });
     this.scene = new Scene(this.engine);
+    this.renderScale.attachScene(this.scene);
+    this.removeStaticCulling = installStaticCulling(this.scene);
     if (toonStyleRequested()) enableToonStyle(this.scene);
     // Le chargement commence dès la salle d'attente ; le serveur attend que chacun ait fini avant la préparation.
     this.loading = new LoadingTracker(() => this.sendLoadProgress());
@@ -331,6 +342,13 @@ export class Game {
       },
       (action) => this.handleAction(action),
     );
+    if (IS_TOUCH) {
+      this.joystick = new TouchJoystick(canvas.parentElement!, (vector) => {
+        this.stick = vector;
+        // Le pouce bouge sans cesse : resendMoveIfChanged limite les envois (YAW_RESEND_*), sauf départ et arrêt.
+        if (!this.isSpectating) this.resendMoveIfChanged();
+      });
+    }
     this.scene.onPointerObservable.add((info) => this.handlePointer(info));
     // Survol et clic sont calculés par le jeu (zones de clic seulement, voir playerUnderPointer) : pas de lancer de
     // rayon automatique, et le jeu gère lui-même le curseur.
@@ -380,6 +398,8 @@ export class Game {
     this.canvas.removeEventListener("pointerenter", this.handlePointerEnter);
     this.canvas.removeEventListener("pointerleave", this.handlePointerLeave);
     this.keyboard.dispose();
+    this.joystick?.dispose();
+    this.removeStaticCulling();
     this.orderWheel.dispose();
     this.camera.dispose();
     this.overlay.dispose();
@@ -452,7 +472,7 @@ export class Game {
   // ou une attaque, il fait face à sa cible ennemie. Le serveur reçoit « avancer, orienté dans telle direction »
   // (commande « steer »).
   private moveInput(): MoveInput {
-    const dir = inputToDirection({ ...this.moveKeys, yaw: this.camera.yaw });
+    const dir = this.moveDirection();
     if (dir.x !== 0 || dir.z !== 0) return { ...NO_INPUT, up: true, steer: true, yaw: Math.atan2(dir.x, dir.z) };
     const self = this.self;
     if (!self) return NO_INPUT;
@@ -464,6 +484,16 @@ export class Game {
       return { ...NO_INPUT, steer: true, yaw: facingTowards(self.state, target.state) };
     }
     return NO_INPUT;
+  }
+
+  // Direction voulue dans le monde : le joystick s'il est tenu (toutes les directions), sinon les touches. Les deux sont
+  // dans le repère de l'écran : haut de l'écran = direction où regarde la caméra.
+  private moveDirection(): { x: number; z: number } {
+    const stick = this.stick;
+    if (!stick) return inputToDirection({ ...this.moveKeys, yaw: this.camera.yaw });
+    const f = forwardOf(this.camera.yaw);
+    const r = rightOf(this.camera.yaw);
+    return { x: f.x * stick.y + r.x * stick.x, z: f.z * stick.y + r.z * stick.x };
   }
 
   // La commande change sans que le joueur touche au clavier (cible qui se déplace, attaque lancée, incantation) : on
@@ -529,7 +559,7 @@ export class Game {
       this.spectatorFocus = this.camera.camera.target.clone();
       this.framingOffset.setAll(0);
     }
-    const dir = inputToDirection({ ...this.moveKeys, yaw: this.camera.yaw });
+    const dir = this.moveDirection();
     const limit = ARENA_SIZE / 2;
     this.spectatorFocus.x = Math.max(-limit, Math.min(limit, this.spectatorFocus.x + dir.x * SPECTATOR_SPEED * dt));
     this.spectatorFocus.z = Math.max(-limit, Math.min(limit, this.spectatorFocus.z + dir.z * SPECTATOR_SPEED * dt));
@@ -739,6 +769,7 @@ export class Game {
       hud.setPing(null);
       this.engine.stopRenderLoop();
       this.keyboard.dispose();
+      this.joystick?.dispose();
       this.orderWheel.dispose();
       hud.setStatus("replaced");
     });
@@ -1128,6 +1159,9 @@ export class Game {
   private renderFrame() {
     const dt = this.engine.getDeltaTime() / 1000;
     PlayerVisual.nextFrame();
+    // Mesure du temps de chaque partie de l'image (encadré ?fps, voir RenderScale.time).
+    const perf = this.renderScale;
+    let t = performance.now();
     // Lissage exponentiel : on rattrape la position reçue du serveur sans à-coups,
     // le serveur n'envoyant que 20 mises à jour par seconde.
     const smoothing = 1 - Math.exp(-SMOOTHING * dt);
@@ -1148,9 +1182,11 @@ export class Game {
       this.overlay.setCast(player.sessionId, player.root, casting, player.state.castElapsed, player.state.castDuration);
     }
     this.retargetAfterDeath();
+    t = perf.time("persos", t);
     this.overlay.update(dt);
     this.orderWheel.update();
     this.updateHover();
+    t = perf.time("étiquettes", t);
     this.spellEffects.update(dt);
     // Les effets d'état réglés d'abord : ils décident si les particules d'état du code sont jouées.
     this.spellEffects.targets.update(dt, this.players, this.self?.state.team ?? null);
@@ -1159,7 +1195,9 @@ export class Game {
     this.spellEffects.updateScenery(dt);
     // Indicateurs au-dessus des têtes, après les effets réglés (un état réglé a son propre affichage).
     for (const player of this.players.values()) this.overlay.setIndicator(player.sessionId, player.root, this.indicatorOf(player));
+    t = perf.time("effets", t);
     this.shadows?.update(this.camera.camera.target);
+    t = perf.time("ombres", t);
     if (this.mapStage) {
       // Lumière des rives et particules d'ambiance autour du point regardé ; lampes proches sur son personnage.
       const target = this.camera.camera.target;
@@ -1174,11 +1212,16 @@ export class Game {
         waders.push({ id: player.sessionId, position: player.root.position });
       }
       this.mapStage.waders = waders;
+      // Détaillé par viewTick lui-même (rives·…, voir MapStage.profile).
+      t = perf.time("carte·autres", t);
+      this.mapStage.profile ??= (name, since) => perf.time(name, since);
       this.mapStage.viewTick(dt);
+      t = performance.now();
       // Un bâtiment entre la caméra et son personnage s'estompe.
       const chest = this.self?.isAlive ? this.self.root.position.add(OCCLUDER_FOCUS_HEIGHT) : null;
       this.mapStage.updateOccluders(this.camera.camera.globalPosition, chest, dt);
     }
+    t = perf.time("bâtiments", t);
     // Zone de son camp en bleu, l'autre en rouge ; plus rien une fois le combat commencé.
     const phase = this.matchState.phase;
     // Sons de la carte (ambiance des rives, musique de la rive, pas dans l'eau) dès la préparation.
@@ -1199,9 +1242,13 @@ export class Game {
     this.gameAudio.update(dt, this.players.values(), this.self, match.phase, match.phaseTimeLeft, match.winner);
     this.spellEffects.updateGuardLinks(this.guardLinks());
 
+    t = perf.time("zones", t);
     const self = this.self;
     this.updateCamera(dt);
+    t = perf.time("caméra", t);
+    this.fog.profile ??= (name, since) => perf.time(name, since);
     this.updateFog(dt, self, match.phase);
+    t = perf.time("brouillard", t);
 
     const target = this.targetId ? this.players.get(this.targetId) : undefined;
     this.selfMarker.setEnabled(!!self && self.isAlive);
@@ -1211,6 +1258,8 @@ export class Game {
     this.updateTargetPointer(self, target);
 
     this.refreshHud(self, target);
+    perf.time("hud", t);
+    perf.frameDone();
     if (this.arenaHidden(match.phase)) {
       const now = performance.now();
       if (now - this.lastHiddenRender < HIDDEN_RENDER_MS) return;

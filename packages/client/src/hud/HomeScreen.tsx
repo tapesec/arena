@@ -1,5 +1,6 @@
 // Écran d'accueil : pseudo, langue, bouton Jouer, crédits (et liens des outils en développement).
 import { useState } from "react";
+import { enterMobileFullscreen } from "../touch";
 import { NAME_MAX_LENGTH, cleanName } from "@arena/shared";
 import { audio } from "../audio/AudioManager";
 import { LanguageMenu } from "../LanguageMenu";
@@ -42,6 +43,8 @@ export function HomeScreen() {
         className="name-form home-card"
         onSubmit={(event) => {
           event.preventDefault();
+          // Téléphone, tablette : plein écran et paysage, demandés pendant l'appui sur Jouer (le navigateur l'exige).
+          enterMobileFullscreen();
           play();
         }}
       >

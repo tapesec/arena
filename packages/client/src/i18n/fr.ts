@@ -191,6 +191,8 @@ export const fr: Record<TextKey, string> = {
   "sound.unmute": "Réactiver le son",
   "sound.mute": "Couper le son",
   "sound.volume": "Volume",
+  "rotate.title": "Tourne ton téléphone",
+  "rotate.text": "Twilight Rift se joue en mode paysage.",
 
   "help.show": "Comment jouer ?",
   "help.label": "Commandes du jeu",

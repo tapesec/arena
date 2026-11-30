@@ -5,6 +5,9 @@ import { App } from "./App";
 import "@fontsource/cinzel/latin-700.css";
 import "@fontsource/cinzel/latin-900.css";
 import "./styles.css";
+import { setupTouchDevice } from "./touch";
+
+setupTouchDevice();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

@@ -1,0 +1,10 @@
+{
+  "name": "Twilight Rift",
+  "short_name": "Twilight Rift",
+  "start_url": "/",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#111418",
+  "theme_color": "#111418",
+  "icons": [{ "src": "/apple-touch-icon.png", "sizes": "180x180", "type": "image/png" }]
+}

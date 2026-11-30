@@ -1,5 +1,6 @@
 node_modules
 dist
+dist-local
 # Assets sous licence (non redistribuables dans un dépôt public) : sur le poste seulement, publiés sur le CDN par
 # npm run deploy-assets (voir scripts/import-assets.sh et scripts/build-sounds.mjs pour les régénérer)
 packages/client/public/models

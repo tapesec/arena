@@ -14,6 +14,7 @@ import { SolidParticleSystem } from "@babylonjs/core/Particles/solidParticleSyst
 import type { Scene } from "@babylonjs/core/scene";
 import type { MapEmitterKind } from "@arena/shared";
 import { BANK } from "./bankLighting";
+import { IS_TOUCH } from "./touch";
 
 export interface AmbienceWorld {
   // Hauteur du sol (m).
@@ -398,6 +399,19 @@ interface Layer {
   sps: SolidParticleSystem;
   mesh: Mesh;
   motes: Mote[];
+  // Au moins une particule affichée à la dernière mise à jour : sinon, tant qu'aucune ne vit, la couche n'est ni
+  // recalculée ni renvoyée à la carte graphique (la pluie par temps sec : 900 gouttes).
+  shown: boolean;
+}
+
+// Téléphones et tablettes : un tiers des particules (mesuré le 2026-11-30 : plus de 30 ms par image sur iPhone pour
+// les 2 300 particules, contre 0,6 ms sur un Mac).
+const AMBIENCE_DENSITY = IS_TOUCH ? 0.35 : 1;
+
+// Recalcule les particules d'une couche, s'il y a quelque chose à montrer ou à effacer.
+function commit(layer: Layer, alive: boolean) {
+  if (alive || layer.shown) layer.sps.setParticles();
+  layer.shown = alive;
 }
 
 export class Ambience {
@@ -426,7 +440,7 @@ export class Ambience {
   private createLayer(kind: Kind): Layer {
     const sps = new SolidParticleSystem(`ambience-${kind.name}`, this.scene, { updatable: true, isPickable: false });
     const plane = CreatePlane("ambience-quad", { size: 1 }, this.scene);
-    sps.addShape(plane, kind.count);
+    sps.addShape(plane, Math.max(1, Math.round(kind.count * AMBIENCE_DENSITY)));
     plane.dispose();
     const mesh = sps.buildMesh();
     mesh.isPickable = false;
@@ -466,7 +480,7 @@ export class Ambience {
     sps.setParticles();
     // Vie étalée : au premier passage, toutes ne renaissent pas ensemble.
     for (const mote of motes) mote.age = -Math.random() * kind.life[1];
-    return { kind, sps, mesh, motes };
+    return { kind, sps, mesh, motes, shown: false };
   }
 
   // Lance « count » particules de la sorte « name » en (x, y, z) (pas du personnage dans l'eau…), si elles sont libres.
@@ -529,7 +543,10 @@ export class Ambience {
     const { kind, sps, motes } = layer;
     // La densité ondule pendant l'averse (rafales), de ±20 %, sans dépasser le plafond.
     const gust = 1 + 0.12 * Math.sin(this.time * 0.37) + 0.08 * Math.sin(this.time * 0.91 + 1.3);
-    const active = Math.round(kind.count * Math.min(RAIN_PEAK[1], this.rainLevel * gust));
+    const active = Math.round(sps.nbParticles * Math.min(RAIN_PEAK[1], this.rainLevel * gust));
+    // Temps sec et plus une goutte en l'air : rien à faire.
+    if (active === 0 && !layer.shown) return;
+    let alive = false;
     for (let i = 0; i < sps.particles.length; i++) {
       const mote = motes[i];
       const particle = sps.particles[i];
@@ -572,6 +589,7 @@ export class Ambience {
         particle.position.y = -1000;
         continue;
       }
+      alive = true;
       particle.position.set(mote.x, mote.y, mote.z);
       // Apparition en fondu sur les deux premiers mètres de chute : pas de goutte qui surgit d'un coup.
       particle.color!.set(kind.colors[0].r, kind.colors[0].g, kind.colors[0].b, kind.alpha * Math.min(1, (mote.above - mote.y) / 2));
@@ -579,7 +597,7 @@ export class Ambience {
       particle.scaling.set(0.07, mote.size, 1);
       particle.rotation.z = 0;
     }
-    sps.setParticles();
+    commit(layer, alive);
   }
 
   // Particules d'émetteurs : nées sur un émetteur proche (au hasard), elles montent, tombent ou retombent, puis
@@ -588,6 +606,7 @@ export class Ambience {
     const { kind, sps, motes } = layer;
     const sources = kind.source ? (this.near.get(kind.source) ?? []) : [];
     const t = this.time;
+    let alive = false;
     for (let i = 0; i < sps.particles.length; i++) {
       const mote = motes[i];
       const particle = sps.particles[i];
@@ -612,6 +631,7 @@ export class Ambience {
         particle.position.y = -1000;
         continue;
       }
+      alive = true;
       const life = mote.age / mote.life;
       if (!mote.landed) {
         mote.vy -= (kind.gravity ?? 0) * dt;
@@ -637,12 +657,13 @@ export class Ambience {
       particle.scaling.set(size, size, size);
       if (kind.spin && !landed) particle.rotation.z = mote.phase + t * kind.spin * (mote.phase > Math.PI ? 1 : -1);
     }
-    sps.setParticles();
+    commit(layer, alive);
   }
 
   private updateLayer(layer: Layer, at: { x: number; z: number }, dt: number, night: number, world: AmbienceWorld) {
     const { kind, sps, motes } = layer;
     const particles = sps.particles;
+    let alive = false;
     for (let i = 0; i < particles.length; i++) {
       const mote = motes[i];
       const particle = particles[i];
@@ -657,9 +678,10 @@ export class Ambience {
         particle.position.y = -1000;
         continue;
       }
+      alive = true;
       this.move(kind, mote, particle, dt, night, world);
     }
-    sps.setParticles();
+    commit(layer, alive);
   }
 
   // Nouvelle place dans la bulle, sur la rive de la sorte (quelques essais ; sinon la particule attend un peu).
