@@ -211,14 +211,10 @@ export class Game {
   private sentYaw = 0;
   // Dernière commande de déplacement envoyée.
   private sentInput: MoveInput = NO_INPUT;
-  // Ennemi visé au lancement de l'incantation en cours (mode moderne : le personnage lui fait face).
+  // Ennemi visé au lancement de l'incantation en cours (le personnage lui fait face).
   private castTargetId: string | null = null;
-  // Mode moderne : caméra placée une fois dans le dos du personnage (voir updateCamera).
+  // Caméra fixe, placée une fois dans le dos du personnage (voir updateCamera).
   private cameraPlaced = false;
-  // Changement de mode de déplacement en pleine partie : la commande est renvoyée aussitôt.
-  private unsubscribeMovementMode = useHudStore.subscribe((state, previous) => {
-    if (state.movementMode !== previous.movementMode && !this.isSpectating) this.sendMove();
-  });
   private lastMoveSent = 0;
   // Point suivi par la caméra en mode spectateur (null quand on suit son personnage).
   private spectatorFocus: Vector3 | null = null;
@@ -279,9 +275,7 @@ export class Game {
     // Le chargement commence dès la salle d'attente ; le serveur attend que chacun ait fini avant la préparation.
     this.loading = new LoadingTracker(() => this.sendLoadProgress());
 
-    this.camera = new CameraController(this.scene, canvas, () => {
-      if (!this.isSpectating) this.sendMove();
-    });
+    this.camera = new CameraController(this.scene, canvas);
     this.projector = new ScreenProjector(this.scene, canvas);
     this.overlay = new WorldOverlay(overlayElement, this.projector);
     this.targetPointer = new TargetPointer(overlayElement);
@@ -377,7 +371,6 @@ export class Game {
 
   dispose() {
     this.disposed = true;
-    this.unsubscribeMovementMode();
     this.targetPointer.dispose();
     this.hitGlow.dispose();
     clearInterval(this.pingTimer);
@@ -454,19 +447,11 @@ export class Game {
     else this.room.send("input", message);
   }
 
-  private get modernMovement(): boolean {
-    return useHudStore.getState().movementMode === "modern";
-  }
-
-  // Commande de déplacement.
-  // - Mode classique (DAoC) : touches de déplacement, plus l'état du clic droit : maintenu, le personnage s'oriente
-  //   comme la caméra.
-  // - Mode moderne : les touches font courir dans les directions de l'écran (haut, bas, gauche, droite et diagonales,
-  //   à pleine vitesse), le personnage tourné dans le sens de sa course ; la caméra ne le suit plus dans son dos (clic
-  //   droit pour la tourner). À l'arrêt, pendant une incantation ou une attaque, il fait face à sa cible ennemie.
-  //   Le serveur ne connaît que le mode classique : on lui envoie « avancer, orienté dans telle direction ».
+  // Commande de déplacement : les touches font courir dans les directions de l'écran (haut, bas, gauche, droite et
+  // diagonales, à pleine vitesse), le personnage tourné dans le sens de sa course. À l'arrêt, pendant une incantation
+  // ou une attaque, il fait face à sa cible ennemie. Le serveur reçoit « avancer, orienté dans telle direction »
+  // (commande « steer »).
   private moveInput(): MoveInput {
-    if (!this.modernMovement) return { ...this.moveKeys, steer: this.camera.steering, yaw: this.camera.yaw };
     const dir = inputToDirection({ ...this.moveKeys, yaw: this.camera.yaw });
     if (dir.x !== 0 || dir.z !== 0) return { ...NO_INPUT, up: true, steer: true, yaw: Math.atan2(dir.x, dir.z) };
     const self = this.self;
@@ -481,8 +466,8 @@ export class Game {
     return NO_INPUT;
   }
 
-  // Mode moderne : la commande change sans que le joueur touche au clavier (caméra tournée pendant la course, cible
-  // qui se déplace, attaque lancée) : on la renvoie, sans dépasser une commande toutes les YAW_RESEND_MS.
+  // La commande change sans que le joueur touche au clavier (cible qui se déplace, attaque lancée, incantation) : on
+  // la renvoie, sans dépasser une commande toutes les YAW_RESEND_MS.
   private resendMoveIfChanged() {
     const next = this.moveInput();
     const sent = this.sentInput;
@@ -493,7 +478,6 @@ export class Game {
     if (next.steer && turned > YAW_RESEND_THRESHOLD && performance.now() - this.lastMoveSent > YAW_RESEND_MS) this.sendMove();
   }
 
-  // Mort pendant le combat : la caméra devient libre et le brouillard de guerre disparaît (côté serveur).
   // Contrôle de zones : la végétation et la lumière de chaque zone suivent le camp qui la tient (voir
   // MapStage.previewZones), mises à jour seulement quand une zone change de camp.
   private updateZoneScenery() {
@@ -515,6 +499,7 @@ export class Game {
     return ((state.respawning ?? 0) & (1 << campOfTeam(self.state.team, state.campSwap))) !== 0;
   }
 
+  // Mort pendant le combat : la caméra devient libre et le brouillard de guerre disparaît (côté serveur).
   private get isSpectating(): boolean {
     const self = this.self;
     return !!self && !self.isAlive && this.matchState.phase === "fighting";
@@ -531,17 +516,11 @@ export class Game {
         this.sendMove();
       }
       this.camera.follow(self.root.position.add(this.updateFraming(self, dt)));
-      if (this.modernMovement) {
-        // La caméra ne suit pas l'orientation : on la place une fois dans le dos du personnage à son apparition
-        // (tourné vers le centre de l'arène, pour les deux équipes).
-        if (!this.cameraPlaced) this.camera.faceTowards(self.root.rotation.y);
-        this.cameraPlaced = true;
-        this.resendMoveIfChanged();
-        return;
-      }
-      // Clic droit : la souris oriente la caméra et le personnage suit. Sinon, la caméra se place dans son dos.
-      if (this.camera.steering) this.resendMoveIfCameraTurned();
-      else this.camera.followFacing(self.root.rotation.y, dt);
+      // Caméra fixe : placée une fois dans le dos du personnage à son apparition (tourné vers le centre de l'arène,
+      // pour les deux équipes), elle ne tourne plus ensuite.
+      if (!this.cameraPlaced) this.camera.faceTowards(self.root.rotation.y);
+      this.cameraPlaced = true;
+      this.resendMoveIfChanged();
       return;
     }
     // Le cadrage de combat ne sert plus : le point libre part de là où regardait la caméra (pas de saut), et le
@@ -575,12 +554,6 @@ export class Game {
     }
     this.framingOffset.addInPlace(goal.subtract(this.framingOffset).scale(1 - Math.exp(-FRAMING_RATE * dt)));
     return this.framingOffset;
-  }
-
-  // Clic droit maintenu : quand la souris tourne la caméra, le personnage doit tourner aussi.
-  private resendMoveIfCameraTurned() {
-    const turned = Math.abs(Math.atan2(Math.sin(this.camera.yaw - this.sentYaw), Math.cos(this.camera.yaw - this.sentYaw)));
-    if (turned > YAW_RESEND_THRESHOLD && performance.now() - this.lastMoveSent > YAW_RESEND_MS) this.sendMove();
   }
 
   private createEnvironment() {
@@ -928,18 +901,14 @@ export class Game {
         this.room.send("roll");
         break;
       case "toggleAttack":
-        this.steerTowardsTarget();
         this.room.send("toggleAttack");
-        this.restoreModernMove();
-        break;
-      case "faceLock":
-        this.room.send("faceLock");
+        this.restoreMove();
         break;
       case "stick":
         this.room.send("stick");
         break;
       case "resetCamera":
-        this.camera.reset(this.isSpectating ? undefined : this.self?.root.rotation.y);
+        this.camera.resetZoom();
         // En mode spectateur, V ramène aussi la caméra sur son corps.
         if (this.spectatorFocus && this.self) this.spectatorFocus.copyFrom(this.self.root.position);
         break;
@@ -990,9 +959,9 @@ export class Game {
   }
 
   // Contour léger sur le personnage que la souris vise (celui qu'un clic ciblerait), et curseur en main. Pas pendant
-  // qu'on oriente la caméra (clic droit) ni pendant la roue des ordres.
+  // la roue des ordres.
   private updateHover() {
-    const active = this.pointerInside && !this.camera.steering && !useHudStore.getState().orderWheel;
+    const active = this.pointerInside && !useHudStore.getState().orderWheel;
     // Lancer de rayon et projection des joueurs : refaits à chaque mouvement de souris, sinon quelques fois par seconde.
     const now = performance.now();
     const check = this.hoverCheck;
@@ -1029,31 +998,18 @@ export class Game {
     PlayerVisual.nextFrame();
     this.autoTarget(abilityId);
     const ability = getAbility(abilityId);
-    if (ability?.target === "enemy") this.steerTowardsTarget();
-    // Mode moderne : le personnage fera face à cette cible pendant toute l'incantation, même après un Tab (le serveur
+    // Le personnage fera face à cette cible pendant toute l'incantation, même après un Tab (le serveur
     // vérifie à la fin qu'il fait face à la cible du début). Pas pour un sort sur un allié.
     if (ability && ability.castTime > 0) this.castTargetId = ability.target === "enemy" ? this.targetId : null;
     this.room.send("cast", { abilityId });
-    this.restoreModernMove();
+    this.restoreMove();
   }
 
-  // Mode moderne : le serveur vient de tourner le personnage vers l'ennemi visé, et avec lui la direction de course
+  // Le serveur vient de tourner le personnage vers l'ennemi visé, et avec lui la direction de course
   // (une commande « steer » impose l'orientation). On renvoie aussitôt la commande : la compétence instantanée est
   // déjà partie face à l'ennemi, et le personnage reprend sa course (on peut ainsi tirer en fuyant).
-  private restoreModernMove() {
-    if (this.modernMovement && !this.isSpectating) this.sendMove();
-  }
-
-  // Le serveur tourne le personnage vers l'ennemi visé (compétence ou attaque). Clic droit tenu, c'est la caméra qui
-  // oriente le personnage : on la tourne d'abord vers la cible, sinon elle le ramènerait aussitôt dans l'autre sens.
-  private steerTowardsTarget() {
-    const self = this.self;
-    const target = this.targetId ? this.players.get(this.targetId) : undefined;
-    // Mode moderne : moveInput tourne déjà le personnage vers sa cible pendant l'incantation ou l'attaque.
-    if (this.modernMovement || !this.camera.steering || !self || !target?.isAlive || target.state.team === self.state.team) return;
-    if (isFacing(self.state, target.state)) return;
-    this.camera.faceTowards(facingTowards(self.state, target.state));
-    this.sendMove();
+  private restoreMove() {
+    if (!this.isSpectating) this.sendMove();
   }
 
   // Ennemis vivants que l'équipe voit (le serveur n'envoie pas les autres), à moins de TAB_TARGET_RANGE. range et

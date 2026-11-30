@@ -531,7 +531,7 @@ describe("Roulade", () => {
 
   it("verrou sur la cible et touche de déplacement : roule dans la direction voulue, pas vers la cible", () => {
     const lame = world.spawn("l", "lame", 0, 0, 0, 0);
-    lame.state.lock = "face";
+    lame.state.lock = "stick";
     const start = { x: lame.state.x, z: lame.state.z };
     lame.input = { ...NO_INPUT, up: true, steer: true, yaw: Math.PI / 2 };
     world.combat.roll("l");
@@ -1465,28 +1465,11 @@ describe("Contrôles", () => {
     assert.equal(world.interrupts.at(-1)?.reason, "move");
   });
 
-  it("F fait face à la cible en permanence, jusqu'à ce qu'on pivote", () => {
-    const arcaniste = world.spawn("a", "arcaniste", 0, 0, 0, Math.PI);
-    const enemy = world.spawn("e", "lame", 1, 0, 10, Math.PI);
-    world.combat.setTarget(arcaniste.id, enemy.id);
-    world.combat.lockOnTarget(arcaniste.id, "face");
-    world.run(0.1);
-    assert.ok(Math.abs(arcaniste.state.facing) < 1e-3);
-    // La cible se déplace sur le côté : on continue de lui faire face, sans bouger.
-    enemy.state.x = OFFSET_X + 10;
-    world.run(0.1);
-    assert.ok(Math.abs(arcaniste.state.facing - Math.atan2(10, 10)) < 1e-3);
-    assert.equal(arcaniste.state.x, OFFSET_X);
-    world.combat.setInput(arcaniste.id, keys({ left: true }));
-    world.run(0.1);
-    assert.equal(arcaniste.state.lock, "");
-  });
-
   it("C suit la cible ; le pas de côté le garde, avancer le lâche", () => {
     const lame = world.spawn("l", "lame", 0, 0, 0, Math.PI);
     const enemy = world.spawn("e", "arcaniste", 1, 0, 10, Math.PI);
     world.combat.setTarget(lame.id, enemy.id);
-    world.combat.lockOnTarget(lame.id, "stick");
+    world.combat.stickToTarget(lame.id);
     world.run(2);
     const gap = Math.hypot(enemy.state.x - lame.state.x, enemy.state.z - lame.state.z);
     assert.ok(gap <= STICK_DISTANCE + 0.01, `encore à ${gap} m`);
@@ -1506,7 +1489,7 @@ describe("Contrôles", () => {
     world.run(1.6);
     assert.ok(lame.has("root"));
     // Posé en étant rooté : accepté.
-    world.combat.lockOnTarget(lame.id, "stick");
+    world.combat.stickToTarget(lame.id);
     assert.equal(lame.state.lock, "stick");
     // L'arcaniste passe sur le côté : la Lame pivote pour lui faire face, sans encore avancer (root tout frais).
     arcaniste.state.x += 10;
@@ -1553,7 +1536,7 @@ describe("Suivi de cible, root et incantation", () => {
     const pretre = world.spawn("p", "pretre", 0, 0, 0, 0);
     const allie = world.spawn("x", "lame", 0, 0, 12, 0);
     world.combat.setTarget(pretre.id, allie.id);
-    world.combat.lockOnTarget(pretre.id, "stick");
+    world.combat.stickToTarget(pretre.id);
     world.run(0.2);
     assert.ok(pretre.isMoving, "le suivi fait avancer");
     world.combat.useAbility(pretre.id, "heal");
@@ -1569,7 +1552,7 @@ describe("Suivi de cible, root et incantation", () => {
     const mage = world.spawn("m", "arcaniste", 0, 0, 0, 0);
     const enemy = world.spawn("e", "lame", 1, 0, 40, Math.PI);
     world.combat.setTarget(mage.id, enemy.id);
-    world.combat.lockOnTarget(mage.id, "stick");
+    world.combat.stickToTarget(mage.id);
     world.run(0.2);
     world.combat.useAbility(mage.id, "firebolt");
     assert.equal(world.errors.at(-1)?.code, "outOfRange");

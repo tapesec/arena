@@ -113,34 +113,6 @@ body,
   white-space: nowrap;
 }
 
-/* Réglage du déplacement, sur la slide des commandes du didacticiel. */
-.tutorial-mode {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  margin: -4px 0 14px;
-  color: #c9ced8;
-  font-size: 13px;
-}
-
-.help-mode-button {
-  padding: 1px 8px;
-  border: 1px solid rgba(255, 255, 255, 0.3);
-  border-radius: 10px;
-  background: transparent;
-  color: #b8b8b8;
-  font: inherit;
-  cursor: pointer;
-  pointer-events: auto;
-}
-
-.help-mode-button.active {
-  border-color: #e0c060;
-  color: #ffe08a;
-}
-
 .help-toggle {
   position: fixed;
   top: 12px;
