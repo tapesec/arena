@@ -34,7 +34,7 @@ export function HomeScreen() {
         </nav>
       )}
       <header className="home-title">
-        <h1 className="home-logo">Win or Wipe</h1>
+        <h1 className="home-logo">Twilight Rift</h1>
         <p className="home-tagline">{t("home.tagline")}</p>
         <p className="home-punchline">{t("home.punchline")}</p>
       </header>

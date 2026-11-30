@@ -23,7 +23,7 @@ export function App() {
   const language = useHudStore((s) => s.language);
   // Titre de l'onglet dans la langue choisie (index.html le donne en anglais, pour les liens partagés).
   useEffect(() => {
-    document.title = `Win or Wipe — ${t("home.tagline")}`;
+    document.title = `Twilight Rift — ${t("home.tagline")}`;
   }, [language]);
   useMusic(inGame ? phase : undefined);
   // Le bouton du son reste en bas à droite sur tous les écrans : accueil, attente, choix de classe et partie.
