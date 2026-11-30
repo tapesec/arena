@@ -125,7 +125,21 @@ export class AudioManager {
   // Les navigateurs bloquent le son tant que l'utilisateur n'a pas interagi avec la page :
   // à appeler lors d'un clic.
   unlock() {
-    if (this.context.state === "suspended") void this.context.resume();
+    if (this.context.state !== "running") void this.context.resume().catch(() => {});
+  }
+
+  get unlocked(): boolean {
+    return this.context.state === "running";
+  }
+
+  // Prévient quand le son est réellement débloqué (une demande refusée par le navigateur laisse le contexte suspendu,
+  // sans erreur). Retourne de quoi se désabonner.
+  onUnlocked(callback: () => void): () => void {
+    const check = () => {
+      if (this.unlocked) callback();
+    };
+    this.context.addEventListener("statechange", check);
+    return () => this.context.removeEventListener("statechange", check);
   }
 
   get settings(): { volume: number; muted: boolean } {

@@ -48,23 +48,27 @@ export function App() {
 // Musique selon le moment : Woodland Fantasy dans les menus (accueil, file d'attente, choix de classe),
 // à partir de la préparation, plus de musique de menu : la musique de la rive où l'on se trouve (réglée dans l'éditeur
 // de carte, voir MapStage.startAudio), avec les sons d'ambiance.
-// Le navigateur interdit le son avant la première interaction : la musique attend le premier clic ou la première touche.
+// Le navigateur interdit le son avant la première interaction : la musique attend que le son soit débloqué.
+// Toutes les interactions ne débloquent pas le son : sur écran tactile, le pointerdown ne compte pas (il faut le
+// relâcher du doigt), et un navigateur peut refuser sans erreur. On redemande donc à chaque interaction, jusqu'à ce
+// que le son soit vraiment débloqué.
+const UNLOCK_EVENTS = ["pointerdown", "pointerup", "touchend", "click", "keydown"] as const;
+
 function useMusic(phase: string | undefined) {
-  const [unlocked, setUnlocked] = useState(false);
+  const [unlocked, setUnlocked] = useState(audio.unlocked);
   useEffect(() => {
     if (unlocked) return;
-    const unlock = () => {
-      audio.unlock();
-      // Sons protégés des compétences : prêts avant le premier sort.
-      audio.preloadProtected();
-      setUnlocked(true);
-    };
-    window.addEventListener("pointerdown", unlock, { once: true });
-    window.addEventListener("keydown", unlock, { once: true });
+    const unlock = () => audio.unlock();
+    for (const name of UNLOCK_EVENTS) window.addEventListener(name, unlock, true);
+    const unsubscribe = audio.onUnlocked(() => setUnlocked(true));
     return () => {
-      window.removeEventListener("pointerdown", unlock);
-      window.removeEventListener("keydown", unlock);
+      for (const name of UNLOCK_EVENTS) window.removeEventListener(name, unlock, true);
+      unsubscribe();
     };
+  }, [unlocked]);
+  // Sons protégés des compétences : prêts avant le premier sort.
+  useEffect(() => {
+    if (unlocked) audio.preloadProtected();
   }, [unlocked]);
   useEffect(() => {
     if (!unlocked) return;
