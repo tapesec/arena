@@ -3,7 +3,7 @@
 export const en = {
   // Accueil
   "home.tagline": "8v8 PvP arena",
-  "home.punchline": "No respawn. Win… or wipe.",
+  "home.punchline": "The sun and the moon cannot share Evenmark.",
   "home.credits": "Credits",
   "home.language": "Language",
   "home.name": "Player name",

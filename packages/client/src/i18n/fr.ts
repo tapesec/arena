@@ -3,7 +3,7 @@ import type { TextKey } from "./en";
 // Textes du jeu en français : mêmes clés que en.ts (TypeScript signale une clé manquante ou en trop).
 export const fr: Record<TextKey, string> = {
   "home.tagline": "Arène PvP en 8 contre 8",
-  "home.punchline": "Pas de réapparition. Gagne… ou meurs.",
+  "home.punchline": "Le soleil et la lune ne peuvent pas se partager Evenmark.",
   "home.credits": "Crédits",
   "home.language": "Langue",
   "home.name": "Pseudo",
