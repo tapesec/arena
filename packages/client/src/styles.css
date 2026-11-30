@@ -599,58 +599,83 @@ body,
   width: 100%;
 }
 
-.lobby-classes {
+/* Cartes des classes (voir ClassCards) : portrait peint, emblème, nom et rôle, puis résumé et compétences. */
+.lobby-cards {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 14px;
   width: 100%;
-  min-width: 0;
   max-width: 1100px;
 }
 
-/* Personnages en 3D : une colonne par classe, de la même largeur que la colonne de texte en dessous. */
-.lobby-stage {
-  display: block;
-  width: 100%;
-  height: clamp(220px, 34vh, 380px);
-  cursor: pointer;
-  outline: none;
-}
-
-/* minmax(0, 1fr) : colonnes toujours égales (alignées sur les personnages), même si un nom est long. */
-.lobby-columns {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-}
-
-.lobby-column {
+.lobby-card {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 8px;
-  padding: 0 6px;
+  min-width: 0;
 }
 
-.lobby-class-name {
+.lobby-card-pick {
+  position: relative;
+  display: block;
+  width: 100%;
+  padding: 0;
+  overflow: hidden;
+  border: 2px solid rgba(255, 255, 255, 0.14);
+  border-radius: 12px;
+  background: #1a1d26;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  transition: transform 0.12s, border-color 0.12s, box-shadow 0.12s;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.lobby-card-pick:hover {
+  border-color: rgba(255, 255, 255, 0.4);
+  transform: translateY(-2px);
+}
+
+.lobby-card-selected .lobby-card-pick {
+  border-color: #ffd76a;
+  box-shadow: 0 0 16px rgba(255, 215, 106, 0.55);
+}
+
+.lobby-card-portrait {
+  display: block;
+  width: 100%;
+  aspect-ratio: 432 / 592;
+  object-fit: cover;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* Bandeau du bas de la carte, sur le portrait : emblème, nom, rôle. */
+.lobby-card-title {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 2px;
-  padding: 6px 14px;
-  background: none;
-  color: inherit;
-  border: 1px solid transparent;
-  border-radius: 8px;
-  font: inherit;
+  gap: 1px;
+  padding: 22px 6px 8px;
+  background: linear-gradient(to top, rgba(8, 10, 16, 0.92) 0%, rgba(8, 10, 16, 0.7) 60%, transparent 100%);
   overflow-wrap: anywhere;
-  cursor: pointer;
 }
 
-.lobby-column-hover .lobby-class-name {
-  border-color: rgba(255, 255, 255, 0.25);
+.lobby-card-emblem {
+  display: flex;
+  width: 22px;
+  height: 22px;
+  color: #ffe08a;
 }
 
-.lobby-column-selected .lobby-class-name {
-  border-color: #ffd76a;
-  background: rgba(255, 215, 106, 0.1);
-  box-shadow: 0 0 12px rgba(255, 215, 106, 0.45);
+.lobby-card-emblem svg {
+  width: 100%;
+  height: 100%;
 }
 
 /* Huit compétences sur deux lignes de quatre. */
@@ -731,30 +756,15 @@ body,
 }
 
 /* Infobulles des colonnes du bord : calées vers l'intérieur pour ne pas sortir de l'écran. */
-.lobby-column:first-child .slot-tooltip {
+.lobby-card:first-child .slot-tooltip {
   left: 0;
   transform: none;
 }
 
-.lobby-column:last-child .slot-tooltip {
+.lobby-card:last-child .slot-tooltip {
   left: auto;
   right: 0;
   transform: none;
-}
-
-.lobby-stage-wrap {
-  position: relative;
-}
-
-.lobby-loading {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: #8a93a3;
-  font-size: 14px;
-  pointer-events: none;
 }
 
 /* Liste de son équipe, sous le choix de classe : deux colonnes de 4, pour rester courte (tout tient sur un écran de
@@ -4716,3 +4726,59 @@ html.touch:has(.touch-pad) .sound-control {
   -webkit-tap-highlight-color: transparent;
 }
 .touch-orders svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+
+/* Écran de choix au doigt, en paysage : en-tête sur une ligne, les cinq cartes (portraits en buste) côte à côte, la
+   liste de l'équipe à droite. Tout tient dans la hauteur d'un téléphone sans défiler. */
+html.touch .lobby-screen {
+  gap: 8px;
+  padding: calc(env(safe-area-inset-top) + 8px) calc(env(safe-area-inset-right) + 12px) 8px calc(env(safe-area-inset-left) + 12px);
+}
+html.touch .lobby-header {
+  flex-direction: row;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 14px;
+}
+html.touch .lobby-header h1 { margin: 0; font-size: 20px; }
+html.touch .lobby-timer { padding: 2px 12px; gap: 8px; }
+html.touch .lobby-timer .lobby-countdown { font-size: 24px; }
+html.touch .lobby-timer-label { font-size: 13px; }
+html.touch .lobby-header .screen-hint { margin: 0; font-size: 12px; }
+html.touch .lobby-header .tutorial-open { padding: 4px 12px; font-size: 13px; }
+html.touch .lobby-body {
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 12px;
+}
+html.touch .lobby-cards { gap: 8px; flex: 1 1 auto; }
+html.touch .lobby-card { gap: 5px; }
+html.touch .lobby-card-portrait {
+  aspect-ratio: 300 / 354;
+  max-height: 38vh;
+}
+html.touch .lobby-card-title { padding: 14px 4px 4px; }
+html.touch .lobby-card-emblem { width: 16px; height: 16px; }
+html.touch .lobby-card-title .class-name { font-size: 13px; }
+html.touch .lobby-card-title .class-role { font-size: 10px; }
+html.touch .lobby-abilities { grid-template-columns: repeat(4, minmax(0, 30px)); gap: 3px; }
+html.touch .lobby-ability .slot-key { display: none; }
+html.touch .lobby-body .roster {
+  flex: 0 0 170px;
+  max-height: calc(100vh - 80px);
+  overflow-y: auto;
+  padding: 6px 8px;
+  font-size: 12px;
+}
+html.touch .lobby-body .roster h2 { font-size: 13px; margin: 0 0 4px; }
+html.touch .lobby-body .roster-lines { grid-template-columns: minmax(0, auto); }
+html.touch .lobby-body .roster .screen-hint { display: none; }
+/* Quitter la file (et, en développement, lancer tout de suite) : en bas à gauche, sous les cartes, sans faire défiler. */
+html.touch .lobby-screen > .link-button,
+html.touch .lobby-screen > .secondary-button {
+  position: fixed;
+  bottom: calc(env(safe-area-inset-bottom) + 4px);
+  left: calc(env(safe-area-inset-left) + 12px);
+  margin: 0;
+  font-size: 12px;
+}
+html.touch .lobby-screen > .secondary-button { left: calc(env(safe-area-inset-left) + 140px); padding: 2px 10px; }

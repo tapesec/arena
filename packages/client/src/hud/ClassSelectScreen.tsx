@@ -1,16 +1,17 @@
-// Écran de choix de classe : personnages en 3D (ClassLineup), compétences de chaque classe, équipe et compte à rebours.
-import { useCallback, useEffect, useRef, useState } from "react";
+// Écran de choix de classe : cartes des classes (portraits), compétences de chaque classe, équipe et compte à rebours.
+import { useCallback, useEffect, useState } from "react";
 import { CLASS_LIST, getAbility, type ClassId } from "@arena/shared";
 import { audio } from "../audio/AudioManager";
 import { abilityColor, abilityIcon } from "../abilityBar";
 import { UI_SOUNDS } from "../game/commonSounds";
 import { Tutorial, tutorialSeen } from "../Tutorial";
-import { ClassLineup } from "../game/ClassLineup";
 import { lobbyReady } from "../game/lobbyPriority";
 import { abilityName, className, classRole, classSummary, t } from "../i18n";
 import { useHudStore } from "../store";
 import { AbilityTooltip } from "./AbilityTooltip";
 import { PositionBadge } from "./Hotbar";
+import { classIcon } from "../classIcons";
+import { IS_TOUCH } from "../touch";
 
 // Salle d'attente : chacun choisit sa classe pendant que les joueurs arrivent (ils remplacent des bots). Le chef
 // d'équipe choisit la classe des bots de son équipe. La composition adverse reste cachée.
@@ -53,7 +54,7 @@ export function ClassSelectScreen() {
       </header>
       {tutorial && <Tutorial classId={myClass as ClassId | ""} onClose={closeTutorial} />}
       <div className="lobby-body">
-        <ClassLineupView camp={camp} selected={myClass} onSelect={choose} />
+        <ClassCards camp={camp} selected={myClass} onSelect={choose} />
         <aside className="roster">
           <h2>{t("lobby.yourTeam")}</h2>
           <div className="roster-lines">
@@ -102,100 +103,40 @@ export function ClassSelectScreen() {
   );
 }
 
-// Les classes alignées : en haut leurs personnages en 3D (apparence du camp du joueur, voir ClassLineup), en dessous,
-// dans la même colonne, le nom et les compétences (infobulle au survol, la même qu'en jeu). Un clic sur le personnage
-// ou sur son nom choisit la classe.
-function ClassLineupView({ camp, selected, onSelect }: { camp: number; selected: string; onSelect: (classId: ClassId) => void }) {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const lineupRef = useRef<ClassLineup | null>(null);
-  const [hovered, setHovered] = useState(-1);
-  const [ready, setReady] = useState(false);
-
-  // Valeurs courantes, pour la scène créée après coup (voir le délai ci-dessous).
-  const current = useRef({ selected, hovered });
-  current.current = { selected, hovered };
-
-  useEffect(() => {
-    setReady(false);
-    let lineup: ClassLineup | null = null;
-    // Création reportée d'un instant, comme pour le jeu (GameCanvas) : en développement, StrictMode monte, démonte et
-    // remonte aussitôt ; le premier montage lancerait sinon des téléchargements pour rien.
-    const start = setTimeout(() => {
-      try {
-        lineup = new ClassLineup(
-          canvasRef.current!,
-          CLASS_LIST.map((c) => c.id),
-          camp,
-          () => setReady(true),
-        );
-      } catch {
-        // Pas de WebGL : on choisit sa classe par les noms, sans les personnages (et le jeu n'attend pas).
-        setReady(true);
-        lobbyReady();
-        return;
-      }
-      lineupRef.current = lineup;
-      lineup.setSelected(current.current.selected);
-      lineup.setHovered(current.current.hovered);
-    }, 0);
-    return () => {
-      clearTimeout(start);
-      lineup?.dispose();
-      lineupRef.current = null;
-    };
-  }, [camp]);
-
-  useEffect(() => lineupRef.current?.setSelected(selected), [selected]);
-  useEffect(() => lineupRef.current?.setHovered(hovered), [hovered]);
-
-  // Colonne sous le pointeur, d'après sa position dans le canvas (toutes les colonnes ont la même largeur).
-  const columnAt = (event: React.MouseEvent<HTMLCanvasElement>) => {
-    const rect = event.currentTarget.getBoundingClientRect();
-    const index = Math.floor(((event.clientX - rect.left) / rect.width) * CLASS_LIST.length);
-    return index >= 0 && index < CLASS_LIST.length ? index : -1;
-  };
-
+// Les classes en cartes (portrait peint d'après l'illustration d'accueil, dans l'apparence du camp du joueur), avec le
+// nom, le rôle, le résumé et les compétences (infobulle au survol, la même qu'en jeu). Un clic sur la carte choisit la
+// classe. Portraits : public/cards/<classe>-<camp>.webp (en pied) et <classe>-<camp>-buste.webp (tête et épaules, sur
+// téléphone et tablette). Remplace les personnages en 3D (2026-11-30) : plus léger, et le jeu charge ses modèles
+// pendant le choix au lieu d'attendre l'écran.
+function ClassCards({ camp, selected, onSelect }: { camp: number; selected: string; onSelect: (classId: ClassId) => void }) {
+  // Rien à afficher en 3D : le jeu peut précharger ses modèles tout de suite (voir lobbyPriority).
+  useEffect(() => lobbyReady(), []);
+  const side = camp === 1 ? 1 : 0;
   return (
-    <div className="lobby-classes">
-      <div className="lobby-stage-wrap">
-        <canvas
-          ref={canvasRef}
-          className="lobby-stage"
-          aria-hidden="true"
-          onMouseMove={(e) => setHovered(columnAt(e))}
-          onMouseLeave={() => setHovered(-1)}
-          onClick={(e) => {
-            const index = columnAt(e);
-            if (index >= 0) onSelect(CLASS_LIST[index].id);
-          }}
-        />
-        {!ready && <div className="lobby-loading">{t("lobby.loadingCharacters")}</div>}
-      </div>
-      <div className="lobby-columns">
-        {CLASS_LIST.map((c, index) => (
-          <div
-            key={c.id}
-            className={`lobby-column ${selected === c.id ? "lobby-column-selected" : ""} ${hovered === index ? "lobby-column-hover" : ""}`}
-          >
-            <button
-              className="lobby-class-name"
-              aria-pressed={selected === c.id}
-              onClick={() => onSelect(c.id)}
-              onMouseEnter={() => setHovered(index)}
-              onMouseLeave={() => setHovered(-1)}
-            >
+    <div className={`lobby-cards lobby-cards-camp-${side}`}>
+      {CLASS_LIST.map((c) => (
+        <div key={c.id} className={`lobby-card ${selected === c.id ? "lobby-card-selected" : ""}`}>
+          <button type="button" className="lobby-card-pick" aria-pressed={selected === c.id} onClick={() => onSelect(c.id)}>
+            <img
+              className="lobby-card-portrait"
+              src={`/cards/${c.id}-${side}${IS_TOUCH ? "-buste" : ""}.webp`}
+              alt=""
+              draggable={false}
+            />
+            <span className="lobby-card-title">
+              <span className="lobby-card-emblem" aria-hidden="true" dangerouslySetInnerHTML={{ __html: classIcon(c.id) }} />
               <span className="class-name">{className(c.id)}</span>
               <span className="class-role">{classRole(c.id)}</span>
-            </button>
-            <p className="lobby-class-summary">{classSummary(c.id)}</p>
-            <div className="lobby-abilities">
-              {c.abilities.map((abilityId, slot) => (
-                <LobbyAbility key={abilityId} abilityId={abilityId} slot={slot} />
-              ))}
-            </div>
+            </span>
+          </button>
+          {!IS_TOUCH && <p className="lobby-class-summary">{classSummary(c.id)}</p>}
+          <div className="lobby-abilities">
+            {c.abilities.map((abilityId, slot) => (
+              <LobbyAbility key={abilityId} abilityId={abilityId} slot={slot} />
+            ))}
           </div>
-        ))}
-      </div>
+        </div>
+      ))}
     </div>
   );
 }
