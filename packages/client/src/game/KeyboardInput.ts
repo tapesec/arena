@@ -3,7 +3,7 @@ import { useHudStore } from "../store";
 
 // event.code désigne la touche physique, indépendamment de la disposition :
 // "KeyW" est la touche Z sur un clavier AZERTY, W sur un QWERTY.
-// Z/S avancent et reculent, Q/D pivotent (ou font un pas de côté avec le clic droit maintenu).
+// Z/Q/S/D font courir vers le haut, la gauche, le bas et la droite de l'écran.
 const MOVE_BINDINGS: Record<string, keyof MoveInput> = {
   KeyW: "up",
   KeyS: "down",
@@ -20,7 +20,6 @@ export type KeyAction =
   | "clearTarget"
   | "targetSelf"
   | "toggleAttack"
-  | "faceLock"
   | "stick"
   | "resetCamera"
   | "roll"
@@ -31,7 +30,6 @@ const ACTION_BINDINGS: Record<string, KeyAction> = {
   Tab: "nextTarget",
   Escape: "clearTarget",
   KeyR: "toggleAttack",
-  KeyF: "faceLock",
   KeyC: "stick",
   KeyV: "resetCamera",
   Space: "roll",

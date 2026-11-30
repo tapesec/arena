@@ -109,6 +109,11 @@ export class AudioManager {
   private commonSounds: CommonSoundChoices = COMMON_SOUND_CHOICES;
 
   constructor() {
+    // iPhone et iPad : par défaut, le bouton silencieux du téléphone coupe le son des pages (Web Audio compris). Un jeu
+    // doit sonner comme une vidéo, même en mode silencieux : session audio « lecture » (Safari 16.4 et plus, et tous
+    // les navigateurs de l'iPhone, qui reposent sur WebKit).
+    const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
+    if (session) session.type = "playback";
     this.master = this.context.createGain();
     this.master.connect(this.context.destination);
 
@@ -125,7 +130,21 @@ export class AudioManager {
   // Les navigateurs bloquent le son tant que l'utilisateur n'a pas interagi avec la page :
   // à appeler lors d'un clic.
   unlock() {
-    if (this.context.state === "suspended") void this.context.resume();
+    if (this.context.state !== "running") void this.context.resume().catch(() => {});
+  }
+
+  get unlocked(): boolean {
+    return this.context.state === "running";
+  }
+
+  // Prévient quand le son est réellement débloqué (une demande refusée par le navigateur laisse le contexte suspendu,
+  // sans erreur). Retourne de quoi se désabonner.
+  onUnlocked(callback: () => void): () => void {
+    const check = () => {
+      if (this.unlocked) callback();
+    };
+    this.context.addEventListener("statechange", check);
+    return () => this.context.removeEventListener("statechange", check);
   }
 
   get settings(): { volume: number; muted: boolean } {

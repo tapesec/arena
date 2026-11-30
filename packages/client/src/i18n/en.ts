@@ -32,7 +32,6 @@ export const en = {
   "tutorial.done": "Let's go!",
   "tutorial.step": "Step {n} of {total}",
   "tutorial.timeLeft": "The match starts in {s} s",
-  "tutorial.controls.rightClickClassic": "Hold right click: the mouse steers the camera and your character, {left}/{right} strafe",
   "tutorial.goal.title": "The goal",
   "tutorial.goal.zones": "Two teams of 8 fight over three zones: stay near a zone's stele, with no enemy in its circle, to take it (30 s alone for a neutral zone, twice that for an enemy zone; faster with more people).",
   "tutorial.goal.resources": "Each zone you hold earns suns (the Dawn) or moons (the Dusk), as does each enemy killed and each one picked up off the ground in neutral or enemy zones.",
@@ -41,20 +40,18 @@ export const en = {
   "tutorial.goal.group": "Stay together: at the start, your team's bots follow the team leader until the first enemy is spotted.",
   "tutorial.controls.title": "Controls",
   "tutorial.controls.abilities": "Your 8 abilities",
-  "tutorial.controls.moveModern": "Run up, left, down or right on screen",
-  "tutorial.controls.moveClassic": "Move forward, back, turn",
+  "tutorial.controls.move": "Run up, left, down or right on screen",
   "tutorial.controls.tab": "Next enemy",
   "tutorial.controls.attack": "Auto-attack",
   "tutorial.controls.roll": "Roll (dodges everything, {s}\u00a0s cooldown)",
-  "tutorial.controls.lock": "Face your target · follow it",
+  "tutorial.controls.lock": "Follow your target",
   "tutorial.controls.self": "Target yourself (F2 to F8: your group)",
   "tutorial.controls.leftClick": "Left click: target a character",
-  "tutorial.controls.rightClick": "Hold right click: turn the camera",
   "tutorial.controls.wheel": "Hold the mouse wheel: give your bots an order",
   "tutorial.controls.zoom": "Mouse wheel: zoom",
   "tutorial.controls.escapeKey": "Esc",
   "tutorial.controls.escape": "Clear your target",
-  "tutorial.controls.recenter": "Recenter the camera",
+  "tutorial.controls.recenter": "Default zoom",
   "tutorial.controls.auto": "With no target, an offensive ability picks an enemy in sight, and your character turns to face it.",
   "tutorial.class.title": "Your class and your bots",
   "tutorial.class.bar": "Hover over an ability on the class screen to read what it does. The ultimate (8) is the strongest, with a long cooldown.",
@@ -129,6 +126,7 @@ export const en = {
 
   // Combat
   "hint.autoTarget": "Target picked for you · Tab: next enemy · click: target anyone you like",
+  "hint.autoTargetTouch": "Target picked for you · round target button: next enemy · tap a character to target them",
   "match.preparation": "Preparation: the fight starts in",
   "match.dead": "You are dead",
   "kill.auto": "Attack",
@@ -192,7 +190,6 @@ export const en = {
 
   // Cadres et cible
   "frame.attack": "Attack",
-  "frame.face": "Face",
   "frame.stick": "Stick",
   "frame.dead": "Dead",
   "frame.you": "You",
@@ -206,15 +203,20 @@ export const en = {
   "sound.unmute": "Unmute",
   "sound.mute": "Mute",
   "sound.volume": "Volume",
+  "rotate.title": "Turn your phone",
+  "rotate.text": "Twilight Rift is played in landscape.",
 
   // Aide des commandes
   "help.show": "How to play?",
   "help.label": "Game controls",
-  "help.movementMode": "Movement:",
-  "help.modeModern": "modern",
-  "help.modeClassic": "classic (DAoC)",
   "roll.name": "Roll",
   "roll.key": "Space",
+  // Boutons du tactile (voir TouchActionPad)
+  "touch.attack": "Auto attack",
+  "touch.nextTarget": "Next enemy",
+  "touch.clearTarget": "Drop target",
+  "touch.follow": "Follow target",
+  "touch.orders": "Orders to bots",
   "roll.description": "Roll {distance} m in the direction of your movement keys (forward if none) in {duration} s: nothing hostile can touch you during the roll. Interrupts casting. Not possible while mezzed, stunned, rooted, in Rampart, halted by a Taunt, or charging. An obstacle stops it. Cooldown: {cooldown} s.",
 
   // Raisons d'un refus (serveur et infobulle de la barre d'action), voir GameErrorCode

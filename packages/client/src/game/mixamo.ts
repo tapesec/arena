@@ -71,6 +71,13 @@ function buildBoneMap(): Map<string, string> {
 export function retargetMixamo(name: string, source: AssetContainer, template: TransformNode): AnimationGroup | null {
   const group = source.animationGroups[0];
   if (!group) return null;
+  // Pistes sans os correspondant chez nous (bouts de doigts, yeux, nœuds « __fbx_inheritScale » ajoutés par l'import
+  // FBX) : retirées avant le reciblage, qui les jetterait de toute façon avec un avertissement par piste (environ 64 par
+  // animation, un millier par chargement, renvoyés un par un au terminal de Vite en développement).
+  for (const track of [...group.targetedAnimations]) {
+    const target = track.target as { name?: string } | null;
+    if (!target?.name || !BONE_MAP.has(target.name)) group.removeTargetedAnimation(track.animation);
+  }
   const avatar = new AnimatorAvatar(`mixamo-${name}`, template, false, false);
   const retargeted = avatar.retargetAnimationGroup(group, { mapNodeNames: BONE_MAP, animationGroupName: name, fixRootPosition: false });
   fixPelvis(retargeted, source, avatar);

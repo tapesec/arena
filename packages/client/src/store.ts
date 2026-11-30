@@ -15,6 +15,8 @@ export interface OrderWheelFrame {
   y: number;
   items: { id: OrderId; label: string; enabled: boolean }[];
   selected: number | null;
+  // Réduction de la roue (au doigt, pour tenir dans un écran de téléphone) ; absente : taille normale.
+  scale?: number;
 }
 
 export interface CastFrame {
@@ -49,7 +51,7 @@ export interface SelfFrame extends UnitFrame {
   endurance: number;
   maxEndurance: number;
   attacking: boolean;
-  // Verrou sur la cible : "face" (F), "stick" (C) ou "".
+  // Verrou sur la cible : "stick" (C) ou "".
   lock: string;
   // Chant du Barde en cours (id de la compétence, "" si aucun).
   song: string;
@@ -198,6 +200,14 @@ export interface GameActions {
   castAbility: (abilityId: string) => void;
   // Roulade (clic sur sa case, comme Espace).
   roll: () => void;
+  // Boutons du tactile (voir TouchActionPad) : attaque automatique (R), ennemi suivant (Tab), lâcher la cible (Échap),
+  // suivre la cible (C).
+  toggleAttack: () => void;
+  nextTarget: () => void;
+  clearTarget: () => void;
+  stick: () => void;
+  // Appui sur le bouton des ordres (tactile) : ouvre la roue des ordres, voir OrderWheel.openTouch.
+  openOrderWheel: (pointerId: number, x: number, y: number) => void;
 }
 
 const ERROR_DISPLAY_MS = 2000;
@@ -260,10 +270,6 @@ interface HudState {
   setOrderWheel: (wheel: OrderWheelFrame | null) => void;
   // Message bref affiché au centre de l'écran ("Cible hors de portée"...).
   flashMessage: string | null;
-  // Déplacement : « modern » (touches dans les directions de l'écran) ou « classic » (comme DAoC). Retenu par le
-  // navigateur.
-  movementMode: MovementMode;
-  setMovementMode: (mode: MovementMode) => void;
   // Didacticiel « Comment jouer ? » ouvert : le clavier sert au didacticiel, plus au personnage.
   tutorialOpen: boolean;
   setTutorialOpen: (open: boolean) => void;
@@ -321,14 +327,6 @@ const freshGame = {
   summary: null,
 };
 
-export type MovementMode = "modern" | "classic";
-const MOVEMENT_STORAGE_KEY = "arena.movementMode";
-
-// Mode moderne par défaut (décidé le 2026-11-19 : plus simple pour un nouveau venu) ; le mode DAoC reste au choix.
-function initialMovementMode(): MovementMode {
-  return readItem(MOVEMENT_STORAGE_KEY) === "classic" ? "classic" : "modern";
-}
-
 // Le dernier pseudo saisi est retenu par le navigateur ; à la première visite, un pseudo par défaut est proposé.
 const NAME_STORAGE_KEY = "arena.playerName";
 
@@ -340,13 +338,8 @@ export const useHudStore = create<HudState>((set) => ({
   inGame: false,
   gameKey: 0,
   playerName: initialPlayerName(),
-  movementMode: initialMovementMode(),
   tutorialOpen: false,
   setTutorialOpen: (tutorialOpen) => set({ tutorialOpen }),
-  setMovementMode: (mode) => {
-    writeItem(MOVEMENT_STORAGE_KEY, mode);
-    set({ movementMode: mode });
-  },
   language: currentLanguage(),
   setLanguage: (language) => {
     applyLanguage(language);

@@ -11,7 +11,7 @@ export function OrderWheelView() {
   const wheel = useHudStore((s) => s.orderWheel);
   if (!wheel) return null;
   return (
-    <div className="order-wheel" style={{ left: wheel.x, top: wheel.y }}>
+    <div className="order-wheel" style={{ left: wheel.x, top: wheel.y, transform: wheel.scale ? `scale(${wheel.scale})` : undefined }}>
       <OrderWheelGraphic items={wheel.items} selected={wheel.selected} />
     </div>
   );

@@ -17,6 +17,11 @@ export function wheelSlot(dx: number, dy: number, count: number): number | null 
 // Touche qui ouvre aussi la roue, tant qu'elle est tenue (sans souris : pavé tactile d'un portable).
 const WHEEL_KEY = "KeyT";
 
+// Au doigt (voir openTouch) : rayon de la roue avec ses textes (px, avant réduction), pour la faire tenir dans l'écran.
+const WHEEL_EXTENT = 250;
+// Déplacement du doigt (px à l'écran) en dessous duquel un appui sur le bouton est un simple toucher.
+const TAP_SLOP = 12;
+
 // Roue des ordres aux bots : molette enfoncée (ou touche T tenue), elle s'ouvre là où est la souris ; on pointe un
 // ordre et on relâche pour le donner. L'interface (App.tsx) l'affiche d'après le store.
 export class OrderWheel {
@@ -27,6 +32,9 @@ export class OrderWheel {
   private lastPointer: { x: number; y: number } | null = null;
   // Position de la souris par rapport au centre de la roue.
   private lastOffset = { dx: 0, dy: 0 };
+  // Roue ouverte au doigt (bouton des ordres) : doigt qui la tient, point de départ, réduction de la roue, et
+  // « released » une fois le doigt levé sans avoir glissé (la roue reste ouverte, on touche l'ordre voulu).
+  private touch: { pointerId: number; x: number; y: number; scale: number; released: boolean } | null = null;
 
   constructor(
     private canvas: HTMLCanvasElement,
@@ -56,6 +64,57 @@ export class OrderWheel {
     window.removeEventListener("keyup", this.handleKeyUp);
     this.close();
   }
+
+  // Écran tactile : appui sur le bouton des ordres. La roue s'ouvre au milieu de l'écran, réduite pour y tenir ; on glisse
+  // le doigt dans la direction de l'ordre et on le lève pour le donner. Levé sans glisser : la roue reste ouverte, un
+  // toucher sur un ordre le donne, ailleurs la ferme.
+  openTouch(pointerId: number, x: number, y: number) {
+    if (this.touch || this.pointerId !== null || this.keyHeld) return;
+    const items = this.items();
+    if (!items) return;
+    const scale = Math.min(1, (window.innerHeight - 24) / 2 / WHEEL_EXTENT);
+    this.touch = { pointerId, x, y, scale, released: false };
+    this.lastOffset = { dx: 0, dy: 0 };
+    window.addEventListener("pointermove", this.handleTouchMove);
+    window.addEventListener("pointerup", this.handleTouchUp);
+    window.addEventListener("pointercancel", this.close);
+    useHudStore.getState().setOrderWheel({ x: window.innerWidth / 2, y: window.innerHeight / 2, items, selected: null, scale });
+  }
+
+  private handleTouchMove = (event: PointerEvent) => {
+    const touch = this.touch;
+    if (!touch || touch.released || event.pointerId !== touch.pointerId) return;
+    this.refresh((event.clientX - touch.x) / touch.scale, (event.clientY - touch.y) / touch.scale);
+  };
+
+  private handleTouchUp = (event: PointerEvent) => {
+    const touch = this.touch;
+    if (!touch || touch.released || event.pointerId !== touch.pointerId) return;
+    const wheel = useHudStore.getState().orderWheel;
+    if (wheel && wheel.selected !== null) {
+      const order = wheel.items[wheel.selected].id;
+      this.close();
+      this.send(order);
+    } else if (Math.hypot(event.clientX - touch.x, event.clientY - touch.y) < TAP_SLOP) {
+      touch.released = true;
+      // Le toucher suivant, où qu'il soit, est pour la roue (pas pour le jeu ni l'interface dessous).
+      window.addEventListener("pointerdown", this.handleTouchPick, true);
+    } else {
+      this.close();
+    }
+  };
+
+  private handleTouchPick = (event: PointerEvent) => {
+    event.preventDefault();
+    event.stopPropagation();
+    const wheel = useHudStore.getState().orderWheel;
+    const scale = this.touch?.scale ?? 1;
+    const items = this.items();
+    const slot = wheel && items ? wheelSlot((event.clientX - wheel.x) / scale, (event.clientY - wheel.y) / scale, items.length) : null;
+    const order = slot !== null && items![slot].enabled ? items![slot].id : null;
+    this.close();
+    if (order) this.send(order);
+  };
 
   // T tenue : la roue s'ouvre au pointeur (au centre de l'écran s'il n'est pas encore passé sur le jeu).
   private handleKeyDown = (event: KeyboardEvent) => {
@@ -126,7 +185,7 @@ export class OrderWheel {
 
   // Appelé à chaque image par le jeu : la roue suit la situation même si la souris ne bouge pas.
   update() {
-    if (this.pointerId !== null || this.keyHeld) this.refresh(this.lastOffset.dx, this.lastOffset.dy);
+    if (this.pointerId !== null || this.keyHeld || this.touch) this.refresh(this.lastOffset.dx, this.lastOffset.dy);
   };
 
   private handleUp = (event: PointerEvent) => {
@@ -142,6 +201,13 @@ export class OrderWheel {
   private close = () => {
     this.pointerId = null;
     this.keyHeld = false;
+    if (this.touch) {
+      this.touch = null;
+      window.removeEventListener("pointermove", this.handleTouchMove);
+      window.removeEventListener("pointerup", this.handleTouchUp);
+      window.removeEventListener("pointercancel", this.close);
+      window.removeEventListener("pointerdown", this.handleTouchPick, true);
+    }
     if (useHudStore.getState().orderWheel) useHudStore.getState().setOrderWheel(null);
   };
 

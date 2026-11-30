@@ -1,6 +1,6 @@
 // Mode jeu de l'éditeur de carte : un personnage du jeu qu'on promène sur la carte en cours d'édition, avec la caméra et
-// le déplacement « moderne » du jeu (les touches font courir dans les directions de l'écran, clic droit pour tourner la
-// caméra, molette pour zoomer). Les décors qui bloquent le passage l'arrêtent (voir mapWalk.ts) ; il suit le relief.
+// le déplacement du jeu (les touches font courir dans les directions de l'écran, caméra fixe, molette pour zoomer). Les
+// décors qui bloquent le passage l'arrêtent (voir mapWalk.ts) ; il suit le relief.
 import type { Camera } from "@babylonjs/core/Cameras/camera";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
@@ -78,7 +78,7 @@ export class MapPlayer {
       (input) => (this.keys = input),
       (action) => {
         if (action === "clearTarget") onExit();
-        else if (action === "resetCamera") this.controller.reset(this.root.rotation.y);
+        else if (action === "resetCamera") this.controller.resetZoom();
       },
     );
     void assets

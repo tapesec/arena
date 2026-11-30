@@ -149,17 +149,17 @@ export class CombatSystem {
     player.targetId = next;
   }
 
-  // F : faire face à la cible en permanence. C : la suivre (stick), en lui faisant face.
-  // Rappuyer ne les annule pas : ils s'arrêtent quand on avance, recule ou pivote,
-  // quand on meurt, quand on est contrôlé ou quand la cible disparaît (voir updateLock).
-  lockOnTarget(id: string, lock: "face" | "stick") {
+  // C : suivre la cible (stick), en lui faisant face. Rappuyer ne l'annule pas : il s'arrête quand on avance, recule
+  // ou pivote, quand on meurt, quand on est contrôlé ou quand la cible disparaît (voir updateLock). Le verrou F (lui
+  // faire face en permanence) a été retiré le 2026-11-30 : on se tourne tout seul vers l'ennemi visé (turnTowardsEnemy).
+  stickToTarget(id: string) {
     const player = this.players.get(id);
     if (!player?.alive) return;
     const target = player.targetId ? this.players.get(player.targetId) : undefined;
     if (!target?.alive) return this.sendError(player, "noTarget");
     // Rooté, on peut quand même suivre : le personnage fait face à la cible et avance dès que le root le permet.
     if (player.incapacitated) return;
-    player.state.lock = lock;
+    player.state.lock = "stick";
   }
 
   toggleAttack(id: string) {

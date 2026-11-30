@@ -41,7 +41,7 @@ export interface MovementBody extends Position {
 
 export interface MovementContext {
   effects: Iterable<MovementEffect>;
-  // Verrou sur la cible ("face", "stick" ou "") et position de la cible verrouillée (null si aucune).
+  // Verrou sur la cible ("stick" ou "") et position de la cible verrouillée (null si aucune).
   lock: string;
   target: Position | null;
   // Pendant la préparation : chacun reste dans la zone de départ de son équipe.
@@ -65,7 +65,7 @@ export function isIncapacitated(effects: Iterable<{ kind: string }>): boolean {
   return false;
 }
 
-// Le verrou F/C se lâche quand il n'a plus lieu d'être : cible morte ou absente, contrôlé (mez, stun, Rempart), ou touche
+// Le verrou C (stick) se lâche quand il n'a plus lieu d'être : cible morte ou absente, contrôlé (mez, stun, Rempart), ou touche
 // d'avance, de recul ou de rotation. Un root ou un snare ne le lâche pas (décidé le 2026-11-21) : le personnage fait
 // toujours face à sa cible et tente d'avancer vers elle, à la vitesse que l'effet lui laisse.
 export function lockReleased(input: MoveInput, targetAlive: boolean, effects: Iterable<MovementEffect>): boolean {

@@ -1,4 +1,6 @@
 import type { Camera } from "@babylonjs/core/Cameras/camera";
+import { IS_TOUCH } from "./touch";
+import { mergeStaticDecor, type MergeItem } from "./decorMerge";
 import { mapDecorLibraries } from "./mapAssets";
 import { zoneCounterpart } from "./zonePlants";
 import { UniversalCamera } from "@babylonjs/core/Cameras/universalCamera";
@@ -571,7 +573,24 @@ export class MapStage {
     if (!this.viewer) this.drawStarts();
     // Camps des zones reçus pendant le chargement (contrôle de zones) : appliqués maintenant que tout est là.
     if (this.zoneOwners.some((owner) => owner !== null)) this.previewZones(this.zoneOwners);
+    if (this.viewer && MERGE_DECOR) this.mergeDecor();
     this.onEdit();
+  }
+
+  // En jeu : le décor qui ne bouge ni ne change jamais est fusionné (voir decorMerge). Restent à part : les décors
+  // praticables (ponts), ceux qui s'estompent devant le personnage (voir buildFaders) et les plantes qui changent avec
+  // le camp qui tient leur zone (voir previewZones).
+  private mergeDecor() {
+    const items: MergeItem[] = [];
+    for (const object of this.doc?.list() ?? []) {
+      if (object.walkable || fades(object)) continue;
+      if (zoneCounterpart(object.asset, 0, object.id) || zoneCounterpart(object.asset, 1, object.id)) continue;
+      const anchor = this.anchors.get(object.id);
+      if (!anchor?.isEnabled()) continue;
+      items.push({ meshes: anchor.getChildMeshes(false), x: object.x, z: object.z, shade: object.shade ?? 1, castsShadow: castsShadow(anchor) });
+    }
+    const { casters } = mergeStaticDecor(this.scene, items);
+    this.shadows.cast(casters);
   }
 
   // En jeu, à chaque image : décors refaits si besoin (rivière, couronne, touffes), lumière des rives, lampes, particules
@@ -720,9 +739,7 @@ export class MapStage {
     this.faders = [];
     const groups = new Map<string, InstancedMesh[]>();
     for (const object of this.doc?.list() ?? []) {
-      if (object.collision !== "sight" && object.collision !== "both") continue;
-      const item = CATALOG_ITEMS.get(object.asset);
-      if (!item || (item.max[1] - item.min[1]) * object.scale < FADE_MIN_HEIGHT) continue;
+      if (!fades(object)) continue;
       const meshes = (this.anchors.get(object.id)?.getChildMeshes(false) ?? []).filter((m): m is InstancedMesh => m instanceof InstancedMesh);
       if (!meshes.length) continue;
       const key = object.group ?? object.id;
@@ -812,7 +829,15 @@ export class MapStage {
     return !this.riverStale && !!this.banks;
   }
 
+  // Mesure du temps de chaque partie de viewTick (encadré ?fps du jeu, voir RenderScale.time) : null hors mesure.
+  profile: ((name: string, since: number) => number) | null = null;
+  private profileAt = 0;
+  private mark(name: string) {
+    if (this.profile) this.profileAt = this.profile(name, this.profileAt);
+  }
+
   viewTick(dt: number) {
+    this.profileAt = performance.now();
     for (const [source, frames] of this.shadedSources) {
       if (frames > 0) {
         this.shadedSources.set(source, frames - 1);
@@ -832,10 +857,13 @@ export class MapStage {
       // Sol de la couronne recréé : il reprend la teinte des zones prises.
       if (this.zoneOwners.some((owner) => owner !== null)) this.previewZones(this.zoneOwners);
     }
+    this.mark("rives·préparation");
     this.updateBanks(Math.min(dt, 0.1));
     if (this.ambienceAudio) {
       this.updateAmbienceAudio(Math.min(dt, 0.1));
+      this.mark("rives·sons");
       this.updateWading(Math.min(dt, 0.1));
+      this.mark("rives·eau");
     }
   }
 
@@ -2419,7 +2447,7 @@ export class MapStage {
       mesh.isPickable = !this.viewer;
       mesh.metadata = { objectId: object.id };
     }
-    this.shadows.cast(meshes);
+    if (castsShadow(anchor)) this.shadows.cast(meshes);
     // Ombres reçues : réglées sur la pièce source (une copie légère ne peut pas les recevoir à part).
     for (const mesh of meshes) {
       const source = mesh instanceof InstancedMesh ? mesh.sourceMesh : mesh;
@@ -2591,7 +2619,9 @@ export class MapStage {
         return { x: p.x, z: p.z, radius: o.light!.radius, intensity: 0, color: Color3.FromHexString(o.light!.color) };
       });
     }
+    this.mark("rives·lumière");
     this.updateCharacterLights(strength);
+    this.mark("rives·lampes");
     if (this.ambienceEnabled && this.grids) {
       this.ambience ??= new Ambience(this.scene);
       if (this.emittersStale) {
@@ -2612,6 +2642,7 @@ export class MapStage {
         half: rim ? size + 18 : size,
       });
     }
+    this.mark("rives·particules");
     if (Math.abs(strength - this.lampStrength) > 1e-3 || this.lampsDirty) {
       this.lampStrength = strength;
       this.lampsDirty = false;
@@ -3641,6 +3672,28 @@ function placeAnchor(anchor: TransformNode, object: MapObject) {
   anchor.rotationQuaternion = null;
   anchor.rotation.set(object.rx ?? 0, object.ry, object.rz ?? 0);
   anchor.scaling.setAll(object.scale);
+}
+
+// Décor haut qui coupe la vue : estompé quand il cache le personnage (voir buildFaders).
+function fades(object: MapObject): boolean {
+  if (object.collision !== "sight" && object.collision !== "both") return false;
+  const item = CATALOG_ITEMS.get(object.asset);
+  return !!item && (item.max[1] - item.min[1]) * object.scale >= FADE_MIN_HEIGHT;
+}
+
+// Fusion du décor en jeu (voir decorMerge) ; ?nomerge dans l'adresse la désactive, pour comparer.
+const MERGE_DECOR = typeof window === "undefined" || !new URLSearchParams(window.location.search).has("nomerge");
+
+// Téléphone et tablette : les petits décors (cailloux, touffes d'herbe, fleurs, nénuphars…) ne projettent pas d'ombre.
+// Leur ombre ne se voit presque pas, mais chacun redessinait la carte d'ombres : près de la moitié des dessins de chaque
+// image sur iPhone (mesuré le 2026-11-30 : 195 dessins pour les ombres, 185 pour la scène).
+const MIN_CASTER_HEIGHT = IS_TOUCH ? 0.8 : 0;
+
+function castsShadow(anchor: TransformNode): boolean {
+  if (MIN_CASTER_HEIGHT <= 0) return true;
+  anchor.computeWorldMatrix(true);
+  const { min, max } = anchor.getHierarchyBoundingVectors(true);
+  return max.y - min.y >= MIN_CASTER_HEIGHT;
 }
 
 // Fige (ou libère) les matrices d'une ancre et de tout ce qu'elle porte.

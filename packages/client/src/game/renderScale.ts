@@ -1,4 +1,7 @@
+import { SceneInstrumentation } from "@babylonjs/core/Instrumentation/sceneInstrumentation";
+import type { Scene } from "@babylonjs/core/scene";
 import type { Engine } from "@babylonjs/core/Engines/engine";
+import { IS_TOUCH } from "../touch";
 
 // Résolution du rendu : sur un écran haute densité (Retina, mise à l'échelle Windows), le jeu calcule l'image à la
 // densité de l'écran, plafonnée à 2, pour une image nette. Si l'appareil ne suit pas (moins de MIN_FPS images/s
@@ -10,9 +13,12 @@ import type { Engine } from "@babylonjs/core/Engines/engine";
 // Les images/s mesurées pendant la partie (préparation et combat) sont envoyées au serveur pour la télémétrie
 // (stats()).
 //
-// En développement, ?dpr=1 | 1.5 | 2 fixe la densité (sans adaptation) et un encadré affiche la résolution et les i/s.
+// En développement (et en production avec ?fps), ?dpr=1 | 1.5 | 2 fixe la densité (sans adaptation) et un encadré
+// affiche la résolution et les i/s.
 
-const MAX_SCALE = 2;
+// Téléphone et tablette : 1,5 au plus (petit écran tenu près des yeux, une densité 2 ou 3 coûte cher à la carte
+// graphique pour un gain peu visible).
+const MAX_SCALE = IS_TOUCH ? 1.5 : 2;
 const LOWER_STEPS = [1.5, 1];
 const MIN_FPS = 50;
 const LOW_SECONDS = 4;
@@ -53,19 +59,30 @@ export class RenderScale {
   private timer: ReturnType<typeof setInterval>;
   private densityQuery: MediaQueryList | null = null;
   private devBox: HTMLDivElement | null = null;
+  // Encadré de mesure (?fps) : détail d'une image (voir attachScene).
+  private instrumentation: SceneInstrumentation | null = null;
+  private scene: Scene | null = null;
+  // Temps du jeu par partie d'une image (voir time), cumulés sur la seconde en cours.
+  private sections = new Map<string, number>();
+  private frames = 0;
+  // Vitesse de calcul de l'appareil (voir cpuBenchmark), mesurée une fois.
+  private cpuMs: number | null = null;
 
   // isMeasuring : préparation et combat (ailleurs, chargement ou fin de partie, rien n'est mesuré).
   constructor(
     private engine: Engine,
     private isMeasuring: () => boolean,
   ) {
-    const forced = import.meta.env.DEV ? Number(new URLSearchParams(location.search).get("dpr")) : NaN;
+    // En production, ?fps active les mêmes outils qu'en développement (mesure sur téléphone de la version publiée).
+    const params = new URLSearchParams(location.search);
+    const debug = import.meta.env.DEV || params.has("fps");
+    const forced = debug ? Number(params.get("dpr")) : NaN;
     this.forced = forced > 0 && forced <= 3 ? forced : null;
     this.updateLevels();
-    if (import.meta.env.DEV) {
+    if (debug) {
       this.devBox = document.createElement("div");
       this.devBox.style.cssText =
-        "position:fixed;top:8px;right:8px;z-index:9999;padding:6px 10px;background:rgba(0,0,0,.75);color:#fff;font:12px/1.4 monospace;border-radius:4px;pointer-events:none";
+        "position:fixed;top:8px;right:8px;z-index:9999;padding:6px 10px;background:rgba(0,0,0,.75);color:#fff;font:11px/1.35 monospace;border-radius:4px;pointer-events:none;white-space:pre-wrap;max-width:calc(100vw - 16px);box-sizing:border-box";
       document.body.append(this.devBox);
     }
     this.timer = setInterval(() => this.tick(), 1000);
@@ -88,8 +105,38 @@ export class RenderScale {
     };
   }
 
+  // Détail d'une image dans l'encadré de mesure : durée d'une image, part de Babylon (préparation du rendu, objets,
+  // animations), part du jeu (voir time), reste (interface React, navigateur, attente de la carte graphique), appels de
+  // dessin et objets dessinés.
+  attachScene(scene: Scene) {
+    if (!this.devBox) return;
+    this.scene = scene;
+    // Pour l'analyse depuis la console (?fps seulement) : window.arenaScene.
+    (window as unknown as { arenaScene?: Scene }).arenaScene = scene;
+    this.cpuMs = cpuBenchmark();
+    this.instrumentation = new SceneInstrumentation(scene);
+    this.instrumentation.captureFrameTime = true;
+    this.instrumentation.captureRenderTime = true;
+    this.instrumentation.captureInterFrameTime = true;
+    this.instrumentation.captureActiveMeshesEvaluationTime = true;
+    this.instrumentation.captureAnimationsTime = true;
+  }
+
+  // Mesure d'une partie du travail d'une image (encadré ?fps seulement) : ajoute le temps écoulé depuis since sous ce
+  // nom et retourne l'instant présent (point de départ de la partie suivante).
+  time(name: string, since: number): number {
+    const now = performance.now();
+    if (this.devBox) this.sections.set(name, (this.sections.get(name) ?? 0) + now - since);
+    return now;
+  }
+
+  frameDone() {
+    if (this.devBox) this.frames++;
+  }
+
   dispose() {
     clearInterval(this.timer);
+    this.instrumentation?.dispose();
     this.densityQuery?.removeEventListener("change", this.handleDensityChange);
     this.devBox?.remove();
   }
@@ -128,7 +175,39 @@ export class RenderScale {
   private tick() {
     const fps = this.engine.getFps();
     if (this.devBox) {
-      this.devBox.textContent = `densité ${this.scale} (écran ${this.dpr}${this.forced ? ", fixée" : ""}) · rendu ${this.engine.getRenderWidth()}×${this.engine.getRenderHeight()} · ${fps.toFixed(0)} i/s`;
+      let text = (this.cpuMs !== null ? `calcul ${this.cpuMs.toFixed(1)} ms · ` : "") + `densité ${this.scale} (écran ${this.dpr}${this.forced ? ", fixée" : ""}) · rendu ${this.engine.getRenderWidth()}×${this.engine.getRenderHeight()} · ${fps.toFixed(0)} i/s`;
+      const i = this.instrumentation;
+      if (i && this.scene) {
+        const ms = (counter: { lastSecAverage: number }) => counter.lastSecAverage.toFixed(1);
+        text +=
+          `\nimage ${(i.interFrameTimeCounter.lastSecAverage + i.frameTimeCounter.lastSecAverage).toFixed(1)} ms · ` +
+          `babylon ${ms(i.frameTimeCounter)} ms (rendu ${ms(i.renderTimeCounter)}, ` +
+          `objets ${ms(i.activeMeshesEvaluationTimeCounter)}, animations ${ms(i.animationsTimeCounter)})` +
+          `\ndessins ${i.drawCallsCounter.current} · objets ${this.scene.getActiveMeshes().length}/${this.scene.getActiveMeshCandidates().length}/${this.scene.meshes.length}` +
+          ` · os ${this.scene.skeletons.length}`;
+      }
+      if (this.frames > 0) {
+        let total = 0;
+        const parts: string[] = [];
+        for (const [name, ms] of this.sections) {
+          // « brouillard·envoi » détaille « brouillard », déjà compté.
+          const parent = name.split("·")[0];
+          if (parent === name || !this.sections.has(parent)) total += ms;
+          parts.push(`${name} ${(ms / this.frames).toFixed(1)}`);
+        }
+        const game = total / this.frames;
+        text += `\njeu ${game.toFixed(1)} ms (${parts.join(", ")})`;
+        // Le reste du temps d'une image : interface (React), textes flottants, navigateur, attente de la carte graphique.
+        const i = this.instrumentation;
+        if (i) {
+          // Entre deux rendus de Babylon (interFrameTime) : le jeu, puis tout le reste.
+          const rest = i.interFrameTimeCounter.lastSecAverage - game;
+          text += `\nreste ${rest.toFixed(1)} ms (interface, navigateur, carte graphique)`;
+        }
+        this.sections.clear();
+        this.frames = 0;
+      }
+      this.devBox.textContent = text;
     }
     // Onglet caché : le navigateur ralentit l'affichage, la mesure n'aurait pas de sens. Au retour (ou au début de la
     // partie), les i/s de Babylon sont encore faussés par la pause : on attend avant de mesurer.
@@ -169,4 +248,40 @@ function currentDpr(): number {
 
 function average(values: number[]): number {
   return values.reduce((sum, v) => sum + v, 0) / values.length;
+}
+
+// Petit calcul fixe (boucles, racines, tableaux : le genre du brouillard de guerre), chronométré : compare la vitesse de
+// calcul de deux appareils. Environ 2 ms sur un Mac récent ; beaucoup plus quand le navigateur n'a pas de compilateur
+// à la volée (JIT), par exemple en mode Isolement sur iPhone.
+function cpuBenchmark(): number {
+  const grid = new Float32Array(300 * 300);
+  for (let i = 0; i < grid.length; i++) grid[i] = Math.sin(i * 0.01);
+  // 150 ms d'échauffement (Safari optimise le code plus tard que Chrome), puis la moyenne sur 150 ms (Safari arrondit
+  // l'horloge à la milliseconde : un passage seul serait mal mesuré).
+  const warm = performance.now() + 150;
+  while (performance.now() < warm) benchmarkRun(grid);
+  const start = performance.now();
+  let runs = 0;
+  while (performance.now() - start < 150 || runs < 3) {
+    benchmarkRun(grid);
+    runs++;
+  }
+  return (performance.now() - start) / runs;
+}
+
+function benchmarkRun(grid: Float32Array): number {
+  const start = performance.now();
+  let sum = 0;
+  for (let ray = 0; ray < 720; ray++) {
+    const dx = Math.sin(ray), dz = Math.cos(ray);
+    let horizon = -Infinity;
+    for (let d = 0.5; d <= 70; d += 0.5) {
+      const index = Math.round(150 + dz * d) * 300 + Math.round(150 + dx * d);
+      const slope = grid[index] / d;
+      if (slope >= horizon) sum++;
+      horizon = Math.max(horizon, slope);
+    }
+  }
+  const ms = performance.now() - start;
+  return sum < 0 ? -1 : ms;
 }

@@ -71,7 +71,7 @@ export const PlayerState = schema(
     z: t.float32().default(0),
     // Orientation en radians (0 = vers +z, angle croissant en tournant à droite).
     facing: t.float32().default(0),
-    // Verrou sur la cible : "face" (F, lui faire face en permanence), "stick" (C, la suivre), "" sinon.
+    // Verrou sur la cible : "stick" (C, la suivre), "" sinon.
     lock: t.string().default(""),
     // Prédiction du déplacement par le client : numéro de la dernière commande reçue, et temps de simulation passé
     // depuis sous cette commande.

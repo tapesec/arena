@@ -70,7 +70,9 @@ function devFilesEndpoint(): Plugin {
 // modèles, sons et musiques en sont retirés aussi : un asset oublié par scripts/deploy-assets.ts se voit (404) au lieu
 // d'être servi en douce par le serveur du jeu.
 const PUBLISHED = Object.keys(JSON.parse(readFileSync(new URL("./src/assets-manifest.json", import.meta.url), "utf8")) as object).length > 0;
-const DEV_ONLY_PUBLIC = ["dev-models", "dev-sounds", ...(PUBLISHED ? ["models", "sounds", "music"] : [])];
+// Essai local de la version compilée (npm run preview:mobile) : les assets restent servis par Vite.
+const LOCAL_PREVIEW = process.env.VITE_LOCAL_PREVIEW === "1";
+const DEV_ONLY_PUBLIC = ["dev-models", "dev-sounds", ...(PUBLISHED && !LOCAL_PREVIEW ? ["models", "sounds", "music"] : [])];
 function excludeDevAssets(): Plugin {
   let outDir = "";
   return {

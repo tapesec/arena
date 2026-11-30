@@ -103,7 +103,6 @@ function SelfCard({ self }: { self: SelfFrame }) {
           <b className="unit-title">{self.name}</b>
           <span className="unit-tags">
             {self.attacking && <span className="tag tag-attack">{t("frame.attack")}</span>}
-            {self.lock === "face" && <span className="tag tag-lock">{t("frame.face")}</span>}
             {self.lock === "stick" && <span className="tag tag-lock">{t("frame.stick")}</span>}
             <span className="unit-class">{self.className}</span>
           </span>

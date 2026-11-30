@@ -123,8 +123,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       this.countAction(client.sessionId);
       this.combat.toggleAttack(client.sessionId);
     },
-    faceLock: (client: Client) => this.combat.lockOnTarget(client.sessionId, "face"),
-    stick: (client: Client) => this.combat.lockOnTarget(client.sessionId, "stick"),
+    stick: (client: Client) => this.combat.stickToTarget(client.sessionId),
     // Ordre aux bots de son équipe (roue de la molette) : pendant le combat, même sous contrôle, pas mort.
     order: (client: Client, message: unknown) => {
       const order = (message as { order?: unknown } | null)?.order;

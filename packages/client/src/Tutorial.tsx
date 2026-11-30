@@ -129,21 +129,9 @@ function Key({ label, wide, accent }: { label: string; wide?: boolean; accent?: 
 // 2. Les commandes : touches de déplacement (celles du clavier du joueur), Tab, 1 à 8, R, et la souris.
 function ControlsSlide() {
   const keys = moveKeys();
-  const mode = useHudStore((s) => s.movementMode);
-  const setMode = useHudStore((s) => s.setMovementMode);
-  const modern = mode === "modern";
   return (
     <>
       <h2>{t("tutorial.controls.title")}</h2>
-      {/* Le réglage du déplacement (avant dans l'aide du combat) : ici, avant comme pendant la partie. */}
-      <div className="tutorial-mode" role="group" aria-label={t("help.movementMode")}>
-        {t("help.movementMode")}
-        {(["modern", "classic"] as const).map((m) => (
-          <button key={m} type="button" className={`help-mode-button${mode === m ? " active" : ""}`} aria-pressed={mode === m} onClick={() => setMode(m)}>
-            {t(m === "modern" ? "help.modeModern" : "help.modeClassic")}
-          </button>
-        ))}
-      </div>
       <div className="tutorial-controls">
         <div className="tutorial-keyboard">
           <div className="tutorial-keygroup">
@@ -164,7 +152,7 @@ function ControlsSlide() {
                   <Key label={keys.right} accent />
                 </div>
               </div>
-              <span>{t(modern ? "tutorial.controls.moveModern" : "tutorial.controls.moveClassic")}</span>
+              <span>{t("tutorial.controls.move")}</span>
             </div>
             <div className="tutorial-keygroup">
               <Key label="Tab" wide />
@@ -181,10 +169,7 @@ function ControlsSlide() {
               <span>{t("tutorial.controls.roll", { s: ROLL_COOLDOWN })}</span>
             </div>
             <div className="tutorial-keygroup">
-              <div className="tutorial-keys">
-                <Key label="F" />
-                <Key label="C" />
-              </div>
+              <Key label="C" />
               <span>{t("tutorial.controls.lock")}</span>
             </div>
             <div className="tutorial-keygroup">
@@ -205,7 +190,6 @@ function ControlsSlide() {
           <MouseArt highlight={null} />
           <ul className="tutorial-points small">
             <li>{t("tutorial.controls.leftClick")}</li>
-            <li>{t(modern ? "tutorial.controls.rightClick" : "tutorial.controls.rightClickClassic", keys)}</li>
             <li>{t("tutorial.controls.zoom")}</li>
             <li>{t("tutorial.controls.wheel")}</li>
           </ul>

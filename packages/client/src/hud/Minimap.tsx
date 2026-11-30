@@ -4,6 +4,7 @@ import { t } from "../i18n";
 import { readItem, writeItem } from "../storage";
 import { useHudStore, type ControlFrame, type MinimapFrame } from "../store";
 import { minimapBackground } from "./minimapBackground";
+import { IS_TOUCH } from "../touch";
 
 // Minicarte (contrôle de zones), en bas à gauche : la carte vue du dessus, nord en haut, avec les trois zones teintées
 // selon le camp qui les tient (bleu : son camp, rouge : l'adversaire), la prise en cours autour de chaque stèle (qui
@@ -12,7 +13,13 @@ import { minimapBackground } from "./minimapBackground";
 // tirant ; sa place est retenue dans le navigateur.
 
 const SIZE = 190;
-const POSITION_KEY = "arena.minimap.position";
+// Écrans tactiles : plus petite (dessinée en SIZE, affichée en DISPLAY) et en haut à gauche, le bas à gauche étant au
+// joystick. Place retenue à part (celle du PC n'a pas de sens sur un téléphone).
+const DISPLAY = IS_TOUCH ? 130 : SIZE;
+const POSITION_KEY = IS_TOUCH ? "arena.minimap.position.touch" : "arena.minimap.position";
+const MARGIN = 12;
+// En haut à gauche : un « bottom » trop grand est ramené au haut de l'écran par clampPosition, même après rotation.
+const DEFAULT_POSITION: Position = IS_TOUCH ? { left: MARGIN, bottom: 100000 } : { left: MARGIN, bottom: MARGIN };
 const ALLY = "#6fa3ff";
 const ENEMY = "#ff6f6f";
 const ZONE_NAMES = ["A", "B", "C"];
@@ -32,7 +39,11 @@ interface Position {
 
 // Place gardée dans la fenêtre (une place retenue sur un grand écran peut dépasser d'un plus petit).
 function clampPosition(p: Position): Position {
-  return { left: Math.max(0, Math.min(window.innerWidth - SIZE, p.left)), bottom: Math.max(0, Math.min(window.innerHeight - SIZE, p.bottom)) };
+  const top = IS_TOUCH ? MARGIN : 0;
+  return {
+    left: Math.max(0, Math.min(window.innerWidth - DISPLAY, p.left)),
+    bottom: Math.max(0, Math.min(window.innerHeight - DISPLAY - top, p.bottom)),
+  };
 }
 
 function savedPosition(): Position | null {
@@ -51,12 +62,13 @@ export function Minimap() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [background, setBackground] = useState<HTMLCanvasElement | null>(null);
   const [locked, setLocked] = useState(true);
-  const [position, setPosition] = useState<Position>(() => clampPosition(savedPosition() ?? { left: 12, bottom: 12 }));
+  const [position, setPosition] = useState<Position>(() => savedPosition() ?? DEFAULT_POSITION);
   const positionRef = useRef(position);
   positionRef.current = position;
   const drag = useRef<{ x: number; y: number; start: Position } | null>(null);
   useEffect(() => {
-    const onResize = () => setPosition((p) => clampPosition(p));
+    // Redessine à la nouvelle taille de fenêtre (la place affichée est recalculée par clampPosition).
+    const onResize = () => setPosition((p) => ({ ...p }));
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
   }, []);
@@ -82,7 +94,7 @@ export function Minimap() {
   const onPointerDown = (event: React.PointerEvent) => {
     if (locked) return;
     event.currentTarget.setPointerCapture(event.pointerId);
-    drag.current = { x: event.clientX, y: event.clientY, start: position };
+    drag.current = { x: event.clientX, y: event.clientY, start: clampPosition(position) };
   };
   const onPointerMove = (event: React.PointerEvent) => {
     const d = drag.current;
@@ -98,7 +110,7 @@ export function Minimap() {
   return (
     <div
       className={`minimap${locked ? "" : " minimap-unlocked"}`}
-      style={{ left: position.left, bottom: position.bottom, width: SIZE, height: SIZE }}
+      style={{ ...clampPosition(position), width: DISPLAY, height: DISPLAY }}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
