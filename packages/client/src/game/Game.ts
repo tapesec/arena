@@ -88,6 +88,7 @@ import { DOT_STRENGTH, HitGlow, hitDirection, hitStrength } from "./HitGlow";
 import { TargetPointer, edgePoint } from "./TargetPointer";
 import {
   MAGNET_RADIUS,
+  TOUCH_MAGNET_RADIUS,
   bestCandidate,
   rankEnemies,
   type EnemyCandidate,
@@ -371,6 +372,10 @@ export class Game {
       selectSelf: () => this.setTarget(this.room.sessionId),
       castAbility: (abilityId) => this.castAbility(abilityId),
       roll: () => this.handleAction("roll"),
+      toggleAttack: () => this.handleAction("toggleAttack"),
+      nextTarget: () => this.handleAction("nextTarget"),
+      clearTarget: () => this.handleAction("clearTarget"),
+      stick: () => this.handleAction("stick"),
     });
 
     // En développement : scène et joueurs accessibles depuis la console du navigateur.
@@ -984,7 +989,7 @@ export class Game {
       const screen = this.projector.project(position.x + BODY_CENTER.x, position.y + BODY_CENTER.y, position.z + BODY_CENTER.z);
       if (!screen.visible) continue;
       const distance = Math.hypot(screen.x - x, screen.y - y);
-      if (distance <= MAGNET_RADIUS) near.push(describe(player, distance));
+      if (distance <= (IS_TOUCH ? TOUCH_MAGNET_RADIUS : MAGNET_RADIUS)) near.push(describe(player, distance));
     }
     return bestCandidate(near);
   }
@@ -1086,7 +1091,7 @@ export class Game {
     if (!best) return;
     this.setTarget(best);
     // La première fois, en combat : comment choisir soi-même sa cible.
-    if (this.matchState.phase === "fighting") useHudStore.getState().showHint("autoTarget", t("hint.autoTarget"));
+    if (this.matchState.phase === "fighting") useHudStore.getState().showHint("autoTarget", t(IS_TOUCH ? "hint.autoTargetTouch" : "hint.autoTarget"));
   }
 
   // Vrai si rien chez le joueur n'empêche la compétence de partir (la cible mise à part).

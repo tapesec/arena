@@ -1,5 +1,5 @@
 // Barre d'action : compétences, roulade, jauge du coup d'arme, recharges.
-import { useEffect, useRef, useState } from "react";
+import { type CSSProperties, type HTMLAttributes, useEffect, useRef, useState } from "react";
 import {
   ROLL_COOLDOWN,
   ROLL_DISTANCE,
@@ -19,53 +19,77 @@ import { AbilityTooltip } from "./AbilityTooltip";
 // et son état (utilisable, ressource manquante, hors de portée, mauvaise position…). Survol : infobulle ; clic : lancer.
 export function Hotbar() {
   const self = useHudStore((s) => s.self);
-  const target = useHudStore((s) => s.target);
-  const cooldownEnds = useHudStore((s) => s.cooldownEnds);
   const actions = useHudStore((s) => s.actions);
-  const now = useNow(Object.values(cooldownEnds).some((end) => end > performance.now()));
+  const now = useCooldownClock();
   const [hovered, setHovered] = useState<string | null>(null);
   const classDef = self ? getClass(self.classId) : undefined;
   if (!self || !classDef) return null;
 
   return (
     <div className="hotbar">
-      {classDef.abilities.map((abilityId, index) => {
-        const ability = getAbility(abilityId);
-        if (!ability) return null;
-        const remaining = Math.max(0, ((cooldownEnds[abilityId] ?? 0) - now) / 1000);
-        const status = abilityStatus(ability, self, target);
-        const active = abilityId === self.song;
-        // Technique de mêlée en attente du prochain coup d'arme.
-        const queued = abilityId === self.queuedAbility;
-        // Part du cadran déjà découverte (recharge écoulée), en degrés : elle grandit dans le sens des aiguilles
-        // d'une montre à partir de midi, le reste est dans l'ombre.
-        const elapsed = remaining > 0 && ability.cooldown > 0 ? (1 - remaining / ability.cooldown) * 360 : 0;
-        // Combo possible : son ouverture vient de porter, il peut partir au prochain coup d'arme.
-        const comboReady = !!ability.after && ability.after === self.comboAbility && !queued;
-        const classes = ["slot", `slot-${status.state}`, active && "slot-active", queued && "slot-queued", comboReady && "slot-combo-ready"];
-        return (
-          <div
-            key={abilityId}
-            className={classes.filter(Boolean).join(" ")}
-            style={{ color: abilityColor(abilityId) }}
-            onClick={() => actions?.castAbility(abilityId)}
-            onMouseEnter={() => setHovered(abilityId)}
-            onMouseLeave={() => setHovered((h) => (h === abilityId ? null : h))}
-          >
-            <span className="slot-icon" dangerouslySetInnerHTML={{ __html: abilityIcon(abilityId) ?? "" }} />
-            <span className="slot-key">{(index + 1) % 10}</span>
-            {ability.cost > 0 && self.song !== abilityId && <span className="slot-cost">{ability.cost}</span>}
-            {ability.position && <PositionBadge position={ability.position} wrong={status.state === "position"} />}
-            {remaining > 0 && (
-              <span className="slot-cooldown" style={{ background: `conic-gradient(transparent ${elapsed}deg, rgba(0, 0, 0, 0.72) 0)` }}>
-                {formatCooldown(remaining)}
-              </span>
-            )}
-            {hovered === abilityId && <AbilityTooltip ability={ability} self={self} reason={status.reason} />}
-          </div>
-        );
-      })}
+      {classDef.abilities.map((abilityId, index) => (
+        <AbilitySlot
+          key={abilityId}
+          abilityId={abilityId}
+          index={index}
+          now={now}
+          tooltip={hovered === abilityId}
+          onMouseEnter={() => setHovered(abilityId)}
+          onMouseLeave={() => setHovered((h) => (h === abilityId ? null : h))}
+          onClick={() => actions?.castAbility(abilityId)}
+        />
+      ))}
       <RollSlot now={now} />
+    </div>
+  );
+}
+
+// Case d'une compétence : icône (couleur de son école), touche, coût, recharge en cadran, état. Reprise par les boutons
+// ronds du tactile (voir TouchActionPad), avec className et style en plus.
+export function AbilitySlot({
+  abilityId,
+  index,
+  now,
+  tooltip = false,
+  className,
+  style,
+  ...handlers
+}: {
+  abilityId: string;
+  index: number;
+  now: number;
+  tooltip?: boolean;
+  className?: string;
+  style?: CSSProperties;
+} & Pick<HTMLAttributes<HTMLDivElement>, "onClick" | "onPointerDown" | "onMouseEnter" | "onMouseLeave">) {
+  const self = useHudStore((s) => s.self);
+  const target = useHudStore((s) => s.target);
+  const cooldownEnds = useHudStore((s) => s.cooldownEnds);
+  const ability = getAbility(abilityId);
+  if (!self || !ability) return null;
+  const remaining = Math.max(0, ((cooldownEnds[abilityId] ?? 0) - now) / 1000);
+  const status = abilityStatus(ability, self, target);
+  const active = abilityId === self.song;
+  // Technique de mêlée en attente du prochain coup d'arme.
+  const queued = abilityId === self.queuedAbility;
+  // Part du cadran déjà découverte (recharge écoulée), en degrés : elle grandit dans le sens des aiguilles
+  // d'une montre à partir de midi, le reste est dans l'ombre.
+  const elapsed = remaining > 0 && ability.cooldown > 0 ? (1 - remaining / ability.cooldown) * 360 : 0;
+  // Combo possible : son ouverture vient de porter, il peut partir au prochain coup d'arme.
+  const comboReady = !!ability.after && ability.after === self.comboAbility && !queued;
+  const classes = ["slot", `slot-${status.state}`, active && "slot-active", queued && "slot-queued", comboReady && "slot-combo-ready", className];
+  return (
+    <div className={classes.filter(Boolean).join(" ")} style={{ color: abilityColor(abilityId), ...style }} {...handlers}>
+      <span className="slot-icon" dangerouslySetInnerHTML={{ __html: abilityIcon(abilityId) ?? "" }} />
+      <span className="slot-key">{(index + 1) % 10}</span>
+      {ability.cost > 0 && self.song !== abilityId && <span className="slot-cost">{ability.cost}</span>}
+      {ability.position && <PositionBadge position={ability.position} wrong={status.state === "position"} />}
+      {remaining > 0 && (
+        <span className="slot-cooldown" style={{ background: `conic-gradient(transparent ${elapsed}deg, rgba(0, 0, 0, 0.72) 0)` }}>
+          {formatCooldown(remaining)}
+        </span>
+      )}
+      {tooltip && <AbilityTooltip ability={ability} self={self} reason={status.reason} />}
     </div>
   );
 }
@@ -75,7 +99,7 @@ const ROLL_ICON =
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><path fill="currentColor" d="M256 64a192 192 0 0 1 187 148l37-14-22 102-82-64 32-12A144 144 0 1 0 400 320h50A192 192 0 1 1 256 64zm-32 128a32 32 0 1 1 0 64 32 32 0 0 1 0-64zm-24 88h80l40 80h-48l-24-40-32 40h-56z"/></svg>';
 
 // Case de la roulade (Espace), à part au bout de la barre : grisée quand elle est impossible, cadran de recharge.
-function RollSlot({ now }: { now: number }) {
+export function RollSlot({ now, className, touch = false }: { now: number; className?: string; touch?: boolean }) {
   const self = useHudStore((s) => s.self);
   const end = useHudStore((s) => s.cooldownEnds[ROLL_ID] ?? 0);
   const actions = useHudStore((s) => s.actions);
@@ -95,8 +119,8 @@ function RollSlot({ now }: { now: number }) {
   const elapsed = remaining > 0 ? (1 - remaining / ROLL_COOLDOWN) * 360 : 0;
   return (
     <div
-      className={`slot slot-roll ${reason ? "slot-disabled" : "slot-ready"}${self.rolling ? " slot-active" : ""}`}
-      onClick={() => actions?.roll()}
+      className={`slot slot-roll ${reason ? "slot-disabled" : "slot-ready"}${self.rolling ? " slot-active" : ""}${className ? ` ${className}` : ""}`}
+      {...(touch ? { onPointerDown: () => actions?.roll() } : { onClick: () => actions?.roll() })}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
     >
@@ -179,6 +203,12 @@ export function PositionBadge({ position, wrong }: { position: "back" | "side"; 
 function formatCooldown(seconds: number): string {
   if (seconds >= 60) return `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
   return formatDecimal(seconds, 1);
+}
+
+// Heure courante pour les cadrans de recharge : rafraîchie tant qu'une recharge court.
+export function useCooldownClock(): number {
+  const cooldownEnds = useHudStore((s) => s.cooldownEnds);
+  return useNow(Object.values(cooldownEnds).some((end) => end > performance.now()));
 }
 
 // Rafraîchit l'heure courante 10 fois par seconde, uniquement quand c'est utile.

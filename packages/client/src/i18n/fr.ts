@@ -117,6 +117,7 @@ export const fr: Record<TextKey, string> = {
   "reply.alreadyBuffed": "Tu as déjà tout.",
   "reply.alreadySinging": "Je la chante déjà\u00a0!",
   "hint.autoTarget": "Cible choisie pour vous · Tab\u00a0: ennemi suivant · clic\u00a0: cibler qui vous voulez",
+  "hint.autoTargetTouch": "Cible choisie pour vous · bouton cible ronde\u00a0: ennemi suivant · touchez un personnage pour le cibler",
   "match.preparation": "Préparation\u00a0: le combat commence dans",
   "match.dead": "Vous êtes mort",
   "kill.auto": "Attaque",
@@ -198,6 +199,10 @@ export const fr: Record<TextKey, string> = {
   "help.label": "Commandes du jeu",
   "roll.name": "Roulade",
   "roll.key": "Espace",
+  "touch.attack": "Attaque automatique",
+  "touch.nextTarget": "Ennemi suivant",
+  "touch.clearTarget": "Lâcher la cible",
+  "touch.follow": "Suivre la cible",
   "roll.description": "Roule de {distance}\u00a0m dans la direction de vos touches (devant si aucune), en {duration}\u00a0s\u00a0: rien d'hostile ne vous atteint pendant la roulade. Interrompt l'incantation. Impossible sous mez, stun, root, Rempart, arrêt net de la Provocation, ou pendant une Charge. Un obstacle l'arrête. Recharge\u00a0: {cooldown}\u00a0s.",
 
   "error.noTarget": "Aucune cible",

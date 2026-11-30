@@ -3,6 +3,8 @@
 
 // Rayon de l'aimant, en pixels CSS.
 export const MAGNET_RADIUS = 40;
+// Au doigt (téléphone, tablette) : un doigt couvre plus qu'une pointe de souris.
+export const TOUCH_MAGNET_RADIUS = 60;
 
 export interface TargetCandidate {
   id: string;

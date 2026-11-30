@@ -4592,3 +4592,93 @@ html.touch .hud-frames { left: calc((12px + 130px + 12px) / var(--hud-scale, 1))
   0%, 30% { transform: rotate(0deg); }
   60%, 100% { transform: rotate(-90deg); }
 }
+
+/* Boutons de combat au doigt (voir hud/TouchActionPad.tsx) : le calque est posé au centre de l'attaque automatique,
+   chaque bouton est centré sur sa position (left/top autour de ce centre). */
+.touch-pad {
+  position: fixed;
+  right: calc(env(safe-area-inset-right) + 54px);
+  bottom: calc(env(safe-area-inset-bottom) + 50px);
+  width: 0;
+  height: 0;
+  z-index: 20;
+  pointer-events: none;
+}
+.touch-pad > *,
+.touch-pad-roll > .slot {
+  pointer-events: auto;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.touch-pad > *,
+.touch-pad-roll {
+  position: absolute;
+  transform: translate(-50%, -50%);
+}
+.touch-pad-roll { pointer-events: none; }
+.touch-pad-roll > .slot { position: relative; }
+
+.slot.slot-touch {
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  background: rgba(10, 12, 16, 0.82);
+}
+.slot.slot-touch.slot-touch-outer { width: 46px; height: 46px; }
+.slot-touch .slot-icon { inset: 11px; }
+.slot-touch .slot-key { display: none; }
+.slot-touch .slot-cost { right: 50%; bottom: -2px; transform: translateX(50%); font-size: 9px; }
+.slot-touch .slot-cooldown,
+.slot-touch.slot-range::after { border-radius: 50%; }
+.touch-pad > .slot-touch:not(.touch-pad-roll) { position: absolute; }
+
+.touch-attack {
+  left: 0;
+  top: 0;
+  width: 76px;
+  height: 76px;
+  padding: 0;
+  border-radius: 50%;
+  border: 3px solid #9a8a5e;
+  background: rgba(40, 30, 18, 0.9);
+  color: #d8c48a;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.touch-attack svg { width: 38px; height: 38px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
+.touch-attack.touch-attack-on {
+  border-color: #ffd76a;
+  color: #ffd76a;
+  box-shadow: 0 0 12px rgba(255, 215, 106, 0.55);
+}
+
+.touch-utility {
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid #555;
+  background: rgba(10, 12, 16, 0.82);
+  color: #ddd;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.touch-utility svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; }
+.touch-utility circle:only-of-type { fill: none; }
+.touch-small { width: 42px; height: 42px; }
+.touch-small svg { width: 18px; height: 18px; }
+.touch-next { border-color: #ff7a6a; color: #ff9a8a; }
+.touch-utility:active,
+.slot-touch:active,
+.touch-attack:active { filter: brightness(1.4); }
+/* En partie au doigt, le coin en bas à droite est aux boutons de combat : son et ping montent en haut à droite. */
+html.touch:has(.touch-pad) .sound-control {
+  top: 8px;
+  bottom: auto;
+  right: calc(env(safe-area-inset-right) + 48px);
+}

@@ -126,6 +126,7 @@ export const en = {
 
   // Combat
   "hint.autoTarget": "Target picked for you · Tab: next enemy · click: target anyone you like",
+  "hint.autoTargetTouch": "Target picked for you · round target button: next enemy · tap a character to target them",
   "match.preparation": "Preparation: the fight starts in",
   "match.dead": "You are dead",
   "kill.auto": "Attack",
@@ -210,6 +211,11 @@ export const en = {
   "help.label": "Game controls",
   "roll.name": "Roll",
   "roll.key": "Space",
+  // Boutons du tactile (voir TouchActionPad)
+  "touch.attack": "Auto attack",
+  "touch.nextTarget": "Next enemy",
+  "touch.clearTarget": "Drop target",
+  "touch.follow": "Follow target",
   "roll.description": "Roll {distance} m in the direction of your movement keys (forward if none) in {duration} s: nothing hostile can touch you during the roll. Interrupts casting. Not possible while mezzed, stunned, rooted, in Rampart, halted by a Taunt, or charging. An obstacle stops it. Cooldown: {cooldown} s.",
 
   // Raisons d'un refus (serveur et infobulle de la barre d'action), voir GameErrorCode

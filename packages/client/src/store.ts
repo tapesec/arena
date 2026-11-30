@@ -198,6 +198,12 @@ export interface GameActions {
   castAbility: (abilityId: string) => void;
   // Roulade (clic sur sa case, comme Espace).
   roll: () => void;
+  // Boutons du tactile (voir TouchActionPad) : attaque automatique (R), ennemi suivant (Tab), lâcher la cible (Échap),
+  // suivre la cible (C).
+  toggleAttack: () => void;
+  nextTarget: () => void;
+  clearTarget: () => void;
+  stick: () => void;
 }
 
 const ERROR_DISPLAY_MS = 2000;

@@ -14,6 +14,8 @@ import { ErrorScreen, LoadingScreen, ReplacedScreen } from "./hud/StatusScreens"
 import { ClassSelectScreen } from "./hud/ClassSelectScreen";
 import { CombatFrames, GroupPanel } from "./hud/UnitFrames";
 import { Hotbar } from "./hud/Hotbar";
+import { TouchActionPad } from "./hud/TouchActionPad";
+import { IS_TOUCH } from "./touch";
 
 export function App() {
   const inGame = useHudStore((s) => s.inGame);
@@ -124,7 +126,7 @@ function Hud() {
         <HintMessage />
         <div className="hud-bottom">
           <CombatFrames />
-          <Hotbar />
+          {!IS_TOUCH && <Hotbar />}
         </div>
         {/* En haut à droite : le fil des éliminations, puis l'aide dessous (l'un ne cache pas l'autre). */}
         <div className="hud-right">
@@ -132,6 +134,7 @@ function Hud() {
           <HelpPanel />
         </div>
       </div>
+      {IS_TOUCH && <TouchActionPad />}
       <Minimap />
       <OrderWheelView />
       {phase === "ended" && <EndScreen />}
