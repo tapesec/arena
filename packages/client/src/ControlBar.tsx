@@ -25,6 +25,8 @@ export function ControlBar() {
   if (!control || (phase !== "fighting" && phase !== "ended")) return null;
   const myIcon = control.myCamp === 1 ? MOON : SUN;
   const theirIcon = control.myCamp === 1 ? SUN : MOON;
+  // En finale, seul le camp d'en face du premier à atteindre le seuil cesse de réapparaître (les deux à la fin du temps).
+  const finalNote = t(control.canRespawn ? "control.finalRespawn" : "control.final");
   const bar = (value: number, side: "ally" | "enemy", icon: string) => (
     <div className={`control-res control-${side}`} title={t(side === "ally" ? "control.mine" : "control.theirs", { value, threshold: control.threshold })}>
       <span className="control-res-icon">{icon}</span>
@@ -43,8 +45,8 @@ export function ControlBar() {
             <ZonePip key={index} zone={zone} name={ZONE_NAMES[index] ?? String(index + 1)} />
           ))}
         </div>
-        <div className={`control-time${control.final ? " control-final" : ""}`} title={control.final ? t("control.final") : t("control.time")}>
-          {control.final ? `${t("control.final")} · ` : ""}
+        <div className={`control-time${control.final ? " control-final" : ""}`} title={control.final ? finalNote : t("control.time")}>
+          {control.final ? `${finalNote} · ` : ""}
           {clock(control.timeLeft)}
         </div>
       </div>
