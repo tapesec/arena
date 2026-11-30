@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { t } from "./i18n";
+import { useEffect, useRef, useState } from "react";
+import { currentLanguage, t } from "./i18n";
 import { isFinal } from "./KillBoard";
 import { useHudStore, type ControlZoneFrame, type FinalPhase } from "./store";
 
@@ -54,7 +54,7 @@ export function ControlBar() {
       </div>
       {bar(control.theirs, "enemy", theirIcon)}
       <ZoneNoticeLine />
-      <PhaseNotice phase={control.finalPhase} canRespawn={control.canRespawn} threshold={control.threshold} />
+      <PhaseNotice phase={phase === "ended" ? null : control.finalPhase} canRespawn={control.canRespawn} threshold={control.threshold} />
     </div>
   );
 }
@@ -87,12 +87,19 @@ function ZoneNoticeLine() {
   return <div className={`control-notice control-${notice.ally ? "ally" : "enemy"}`}>{t(key, { zone })}</div>;
 }
 
-// Annonce de la finale, quand elle commence ou change (Daybreak ou Nightfall, puis Eclipse à la fin du temps) : son nom,
-// et qui ne réapparaît plus. À la couleur de son camp s'il réapparaît encore, de l'adversaire sinon ; Eclipse en or.
+// Annonce de la finale, quand elle commence ou change (Daybreak ou Nightfall, puis Eclipse quand l'autre camp atteint
+// aussi le seuil ou à la fin du temps) : son nom, et qui ne réapparaît plus. Pas d'annonce pour la phase déjà en cours à
+// l'arrivée (reconnexion en pleine finale), ni après la fin de la partie. À la couleur de son camp s'il réapparaît
+// encore, de l'adversaire sinon ; Eclipse en or.
 function PhaseNotice({ phase, canRespawn, threshold }: { phase: FinalPhase | null; canRespawn: boolean; threshold: number }) {
   const [shown, setShown] = useState<FinalPhase | null>(null);
+  const initial = useRef(phase);
   useEffect(() => {
-    if (!phase) return;
+    if (!phase || phase === initial.current) {
+      setShown(null);
+      return;
+    }
+    initial.current = null;
     setShown(phase);
     const timer = setTimeout(() => setShown(null), PHASE_NOTICE_MS);
     return () => clearTimeout(timer);
@@ -102,7 +109,7 @@ function PhaseNotice({ phase, canRespawn, threshold }: { phase: FinalPhase | nul
   return (
     <div className={`control-phase control-${side}`} role="status">
       <div className="control-phase-name">{t(`control.phase.${phase}`)}</div>
-      <div className="control-phase-note">{t(`control.phaseNote.${phase}`, { threshold })}</div>
+      <div className="control-phase-note">{t(`control.phaseNote.${phase}`, { threshold: threshold.toLocaleString(currentLanguage()) })}</div>
     </div>
   );
 }
