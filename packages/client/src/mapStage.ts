@@ -1,5 +1,6 @@
 import type { Camera } from "@babylonjs/core/Cameras/camera";
 import { IS_TOUCH } from "./touch";
+import { mergeStaticDecor, type MergeItem } from "./decorMerge";
 import { mapDecorLibraries } from "./mapAssets";
 import { zoneCounterpart } from "./zonePlants";
 import { UniversalCamera } from "@babylonjs/core/Cameras/universalCamera";
@@ -572,7 +573,24 @@ export class MapStage {
     if (!this.viewer) this.drawStarts();
     // Camps des zones reçus pendant le chargement (contrôle de zones) : appliqués maintenant que tout est là.
     if (this.zoneOwners.some((owner) => owner !== null)) this.previewZones(this.zoneOwners);
+    if (this.viewer && MERGE_DECOR) this.mergeDecor();
     this.onEdit();
+  }
+
+  // En jeu : le décor qui ne bouge ni ne change jamais est fusionné (voir decorMerge). Restent à part : les décors
+  // praticables (ponts), ceux qui s'estompent devant le personnage (voir buildFaders) et les plantes qui changent avec
+  // le camp qui tient leur zone (voir previewZones).
+  private mergeDecor() {
+    const items: MergeItem[] = [];
+    for (const object of this.doc?.list() ?? []) {
+      if (object.walkable || fades(object)) continue;
+      if (zoneCounterpart(object.asset, 0, object.id) || zoneCounterpart(object.asset, 1, object.id)) continue;
+      const anchor = this.anchors.get(object.id);
+      if (!anchor?.isEnabled()) continue;
+      items.push({ meshes: anchor.getChildMeshes(false), x: object.x, z: object.z, shade: object.shade ?? 1, castsShadow: castsShadow(anchor) });
+    }
+    const { casters } = mergeStaticDecor(this.scene, items);
+    this.shadows.cast(casters);
   }
 
   // En jeu, à chaque image : décors refaits si besoin (rivière, couronne, touffes), lumière des rives, lampes, particules
@@ -721,9 +739,7 @@ export class MapStage {
     this.faders = [];
     const groups = new Map<string, InstancedMesh[]>();
     for (const object of this.doc?.list() ?? []) {
-      if (object.collision !== "sight" && object.collision !== "both") continue;
-      const item = CATALOG_ITEMS.get(object.asset);
-      if (!item || (item.max[1] - item.min[1]) * object.scale < FADE_MIN_HEIGHT) continue;
+      if (!fades(object)) continue;
       const meshes = (this.anchors.get(object.id)?.getChildMeshes(false) ?? []).filter((m): m is InstancedMesh => m instanceof InstancedMesh);
       if (!meshes.length) continue;
       const key = object.group ?? object.id;
@@ -3657,6 +3673,16 @@ function placeAnchor(anchor: TransformNode, object: MapObject) {
   anchor.rotation.set(object.rx ?? 0, object.ry, object.rz ?? 0);
   anchor.scaling.setAll(object.scale);
 }
+
+// Décor haut qui coupe la vue : estompé quand il cache le personnage (voir buildFaders).
+function fades(object: MapObject): boolean {
+  if (object.collision !== "sight" && object.collision !== "both") return false;
+  const item = CATALOG_ITEMS.get(object.asset);
+  return !!item && (item.max[1] - item.min[1]) * object.scale >= FADE_MIN_HEIGHT;
+}
+
+// Fusion du décor en jeu (voir decorMerge) ; ?nomerge dans l'adresse la désactive, pour comparer.
+const MERGE_DECOR = typeof window === "undefined" || !new URLSearchParams(window.location.search).has("nomerge");
 
 // Téléphone et tablette : les petits décors (cailloux, touffes d'herbe, fleurs, nénuphars…) ne projettent pas d'ombre.
 // Leur ombre ne se voit presque pas, mais chacun redessinait la carte d'ombres : près de la moitié des dessins de chaque
