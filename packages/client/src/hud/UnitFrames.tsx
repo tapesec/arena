@@ -170,6 +170,49 @@ export function GroupPanel() {
   );
 }
 
+// Groupe au doigt (téléphone et tablette, proposition « D » choisie le 2026-11-30) : une rangée de 8 petites cases sous
+// son cadre et celui de sa cible, en bas au centre. Chaque case : emblème de classe, vie qui la remplit par le bas
+// (verte, orange, rouge), bord doré pour soi, bleu pour sa cible, pastille si le coéquipier subit un contrôle ou un
+// affaiblissement, grisée hors de portée, croix si mort. Un toucher le cible (soi : se cibler).
+export function TouchGroupStrip() {
+  const group = useHudStore((s) => s.group);
+  const actions = useHudStore((s) => s.actions);
+  if (group.length === 0) return null;
+  return (
+    <div className="touch-group-strip">
+      {group.map((member) => {
+        const dead = member.hp <= 0;
+        const ratio = member.maxHp > 0 ? Math.max(0, Math.min(1, member.hp / member.maxHp)) : 0;
+        const afflicted = !dead && member.effects.some(isAffliction);
+        const classes = [
+          "strip-cell",
+          member.isSelf && "strip-self",
+          member.isTarget && "strip-target",
+          dead && "strip-dead",
+          !dead && !member.inRange && "strip-far",
+        ];
+        return (
+          <button
+            key={member.id}
+            type="button"
+            aria-label={member.isSelf ? t("frame.you") : member.name}
+            className={classes.filter(Boolean).join(" ")}
+            onPointerDown={(event) => {
+              event.preventDefault();
+              if (member.isSelf) actions?.selectSelf();
+              else actions?.selectTarget(member.id);
+            }}
+          >
+            <span className={`strip-fill${hpTone(ratio)}`} style={{ height: `${ratio * 100}%` }} />
+            <span className="strip-icon" aria-hidden="true" dangerouslySetInnerHTML={{ __html: classIcon(member.classId) }} />
+            {afflicted && <span className="strip-afflicted" aria-hidden="true" />}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 function GroupTile({ member, hotkey, onSelect }: { member: GroupMemberFrame; hotkey: string; onSelect: () => void }) {
   const dead = member.hp <= 0;
   const ratio = member.maxHp > 0 ? Math.max(0, Math.min(1, member.hp / member.maxHp)) : 0;

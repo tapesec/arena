@@ -104,6 +104,9 @@ import { PlayerVisual, type PlayerView } from "./PlayerVisual";
 import { RenderScale } from "./renderScale";
 import { decodeImagesOffThread } from "./imageDecoding";
 
+// Distance au bord de l'écran de la flèche vers une cible hors champ, au doigt (48 px à la souris, voir TargetPointer).
+const TOUCH_EDGE_MARGIN = 80;
+
 // Textes flottants des événements de combat : contrôles et affaiblissements affichés (nom de l'effet), et
 // issues d'un coup. Pas de texte pour l'Oubli : la cible ne doit pas le voir venir.
 const FLOATING_EFFECTS = new Set(["mez", "stun", "root", "nearSight", "silenced", "poisoned", "gangrene", "armorBroken"]);
@@ -1342,7 +1345,8 @@ export class Game {
     this.scene.updateTransformMatrix(true);
     const position = target.root.position;
     const screen = this.projector.project(position.x + BODY_CENTER.x, position.y + BODY_CENTER.y, position.z + BODY_CENTER.z);
-    const point = edgePoint(screen.x, screen.y, !screen.visible, this.projector.width, this.projector.height);
+    // Au doigt, plus loin du bord : les boutons (ordres, joystick, arc de compétences) bordent l'écran.
+    const point = edgePoint(screen.x, screen.y, !screen.visible, this.projector.width, this.projector.height, IS_TOUCH ? TOUCH_EDGE_MARGIN : undefined);
     this.targetPointer.update(point, target.state.team !== self.state.team, distance(self.state, target.state));
   }
 

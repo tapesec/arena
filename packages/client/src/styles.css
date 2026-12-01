@@ -4782,3 +4782,73 @@ html.touch .lobby-screen > .secondary-button {
   font-size: 12px;
 }
 html.touch .lobby-screen > .secondary-button { left: calc(env(safe-area-inset-left) + 140px); padding: 2px 10px; }
+
+/* Groupe au doigt (voir TouchGroupStrip) : rangée de 8 cases centrée tout en bas, sous ses cadres de combat (remontés
+   d'autant, en pixels du calque réduit). */
+html.touch .hud-bottom { bottom: calc(46px / var(--hud-scale, 1)); }
+.touch-group-strip {
+  position: fixed;
+  left: 50%;
+  bottom: calc(env(safe-area-inset-bottom) + 6px);
+  transform: translateX(-50%);
+  z-index: 15;
+  display: flex;
+  gap: 4px;
+}
+.strip-cell {
+  position: relative;
+  width: 34px;
+  height: 32px;
+  padding: 0;
+  overflow: hidden;
+  border: 2px solid rgba(255, 255, 255, 0.15);
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.65);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+.strip-self { border-color: #ffd76a; }
+.strip-target { border-color: #6fa3ff; box-shadow: 0 0 6px rgba(111, 163, 255, 0.7); }
+.strip-far { opacity: 0.5; }
+.strip-fill {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: #3fae4f;
+  opacity: 0.6;
+  transition: height 0.1s linear;
+}
+.strip-fill.hp-low { background: #d9a13a; }
+.strip-fill.hp-critical { background: #d9453a; }
+.strip-icon { position: relative; display: flex; width: 17px; height: 17px; color: #f0e8d4; }
+.strip-icon svg { width: 100%; height: 100%; }
+.strip-dead .strip-icon { opacity: 0.35; }
+.strip-dead::after {
+  content: "";
+  position: absolute;
+  inset: 6px;
+  background:
+    linear-gradient(45deg, transparent 44%, #d9453a 44%, #d9453a 56%, transparent 56%),
+    linear-gradient(-45deg, transparent 44%, #d9453a 44%, #d9453a 56%, transparent 56%);
+}
+.strip-afflicted {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #b06ae0;
+  box-shadow: 0 0 0 1px #000;
+}
+
+/* Sans cible, au doigt : pas de cadre vide « Aucune cible » (place gagnée en bas de l'écran). */
+html.touch .unit-card-empty { visibility: hidden; }
+/* Fil des éliminations au doigt : sous le ping et le son (montés en haut à droite), en pixels du calque réduit. */
+html.touch .hud-right { top: calc(44px / var(--hud-scale, 1)); }
