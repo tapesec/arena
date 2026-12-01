@@ -6,6 +6,7 @@ import { abilityName, className, moveKeys, t, type TextKey } from "./i18n";
 import { OrderWheelGraphic } from "./OrderWheelGraphic";
 import { useHudStore } from "./store";
 import { readItem, writeItem } from "./storage";
+import { IS_TOUCH } from "./touch";
 
 // Didacticiel « Comment jouer ? » (décidé le 2026-11-19) : 3 slides illustrées, ouvertes d'office pendant le choix de
 // classe de la première partie (le joueur a alors une minute), puis par le bouton « Comment jouer ? » ; en partie, par
@@ -60,7 +61,7 @@ export function Tutorial({ classId, onClose, inMatch = false }: { classId: Class
         </button>
         <div className="tutorial-slide">
           {slide === 0 && <GoalSlide />}
-          {slide === 1 && <ControlsSlide />}
+          {slide === 1 && (IS_TOUCH ? <TouchControlsSlide /> : <ControlsSlide />)}
           {slide === 2 && <ClassSlide classId={classId} />}
         </div>
         <div className="tutorial-nav">
@@ -200,6 +201,48 @@ function ControlsSlide() {
   );
 }
 
+// 2 bis. Les commandes au doigt (téléphone, tablette) : chaque bouton de l'écran de jeu, dessiné comme en jeu, avec ce
+// qu'il fait (voir TouchActionPad et TouchJoystick).
+const TOUCH_ICONS = {
+  joystick: '<circle cx="12" cy="12" r="9" fill="none"/><circle cx="12" cy="12" r="4" fill="currentColor"/>',
+  tap: '<path d="M9 11 V5 a1.6 1.6 0 0 1 3.2 0 V10 M12.2 9 a1.6 1.6 0 0 1 3.2 0 V11 M15.4 10 a1.6 1.6 0 0 1 3.2 0 V15 c0 4-2.5 6-6 6 c-3 0-4.5-1.5-6-4 l-2-3.5 a1.6 1.6 0 0 1 2.7-1.6 L9 14" fill="none"/>',
+  next: '<circle cx="12" cy="12" r="5" fill="none"/><path d="M12 2 V6 M12 18 V22 M2 12 H6 M18 12 H22"/>',
+  attack: '<path d="M6 18 L18 6 M18 6 L19 3 L16 4 M5 16 L8 19 M18 18 L6 6 M6 6 L5 3 L8 4 M19 16 L16 19" fill="none"/>',
+  skill: '<path d="M12 3 L14.2 9.3 L21 9.5 L15.6 13.6 L17.6 20 L12 16.2 L6.4 20 L8.4 13.6 L3 9.5 L9.8 9.3 Z" fill="none"/>',
+  roll: '<path d="M20 12 a8 8 0 1 1 -3-6.2 M17 2 V6 H13" fill="none"/>',
+  follow: '<path d="M3 12 H13 M9 7 L14 12 L9 17" fill="none"/><circle cx="18" cy="12" r="2.5" fill="currentColor"/>',
+  clear: '<path d="M6 6 L18 18 M18 6 L6 18"/>',
+} as const;
+
+function TouchControlsSlide() {
+  const rows: [keyof typeof TOUCH_ICONS, string][] = [
+    ["joystick", t("tutorial.touch.move")],
+    ["tap", t("tutorial.touch.target")],
+    ["next", t("tutorial.touch.next")],
+    ["attack", t("tutorial.touch.attack")],
+    ["skill", t("tutorial.touch.skills")],
+    ["roll", t("tutorial.touch.roll", { s: ROLL_COOLDOWN })],
+    ["follow", t("tutorial.touch.follow")],
+    ["clear", t("tutorial.touch.clear")],
+  ];
+  return (
+    <>
+      <h2>{t("tutorial.controls.title")}</h2>
+      <ul className="tutorial-touch-list">
+        {rows.map(([icon, text]) => (
+          <li key={icon}>
+            <span className={`tutorial-touch-button tutorial-touch-${icon}`} aria-hidden="true">
+              <svg viewBox="0 0 24 24" dangerouslySetInnerHTML={{ __html: TOUCH_ICONS[icon] }} />
+            </span>
+            <span>{text}</span>
+          </li>
+        ))}
+      </ul>
+      <p className="tutorial-note">{t("tutorial.controls.auto")}</p>
+    </>
+  );
+}
+
 // Souris dessinée : boutons gauche et droit, molette ; highlight : la partie mise en avant.
 function MouseArt({ highlight }: { highlight: "wheel" | null }) {
   return (
@@ -241,11 +284,11 @@ function ClassSlide({ classId }: { classId: ClassId | "" }) {
             {classDef.abilities.map((abilityId, i) => (
               <div key={abilityId} className={`tutorial-ability${getAbility(abilityId)?.ultimate ? " ultimate" : ""}`} title={abilityName(abilityId)}>
                 <span className="tutorial-icon" style={{ color: abilityColor(abilityId) }} dangerouslySetInnerHTML={{ __html: abilityIcon(abilityId) ?? "" }} />
-                <Key label={String(i + 1)} accent />
+                {!IS_TOUCH && <Key label={String(i + 1)} accent />}
               </div>
             ))}
           </div>
-          <p className="tutorial-note">{t("tutorial.class.bar")}</p>
+          <p className="tutorial-note">{t(IS_TOUCH ? "tutorial.class.barTouch" : "tutorial.class.bar")}</p>
         </div>
       )}
       <div className="tutorial-orders">
@@ -255,11 +298,17 @@ function ClassSlide({ classId }: { classId: ClassId | "" }) {
           </div>
         </div>
         <div className="tutorial-mouse-block">
-          <MouseArt highlight="wheel" />
+          {IS_TOUCH ? (
+            <span className="tutorial-touch-button" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M5 21 V4 M5 4 H17 L14.5 8 L17 12 H5" /></svg>
+            </span>
+          ) : (
+            <MouseArt highlight="wheel" />
+          )}
           <ul className="tutorial-points small">
-            <li>{t("tutorial.class.wheel1")}</li>
-            <li>{t("tutorial.class.wheel2")}</li>
-            <li>{t("tutorial.class.wheel3")}</li>
+            <li>{t(IS_TOUCH ? "tutorial.class.wheel1Touch" : "tutorial.class.wheel1")}</li>
+            <li>{t(IS_TOUCH ? "tutorial.class.wheel2Touch" : "tutorial.class.wheel2")}</li>
+            <li>{t(IS_TOUCH ? "tutorial.class.wheel3Touch" : "tutorial.class.wheel3")}</li>
           </ul>
         </div>
       </div>
