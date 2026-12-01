@@ -13,8 +13,11 @@ import { IS_TOUCH } from "../touch";
 // Téléphone et tablette : 1024, quatre fois moins de pixels à dessiner et à lire (ombres un peu plus floues).
 const MAP_SIZE = IS_TOUCH ? 1024 : 2048;
 // Téléphone et tablette : carte d'ombres refaite une image sur deux (une ombre qui suit avec une image de retard ne se
-// voit pas, la carte graphique y gagne autant que le dessin de la scène sans ombres).
-const GAME_REFRESH_RATE = IS_TOUCH ? 2 : RenderTargetTexture.REFRESHRATE_RENDER_ONEVERYFRAME;
+// voit pas, la carte graphique y gagne autant que le dessin de la scène sans ombres). La zone ombrée ne bouge qu'aux
+// mêmes images (voir update) : déplacée entre deux rendus de la carte, elle aurait appliqué l'ancienne carte à la
+// nouvelle position, et les ombres clignotaient quand le personnage courait (2026-12-01).
+const GAME_EVERY = IS_TOUCH ? 2 : 1;
+const GAME_REFRESH_RATE = GAME_EVERY > 1 ? RenderTargetTexture.REFRESHRATE_RENDER_ONCE : RenderTargetTexture.REFRESHRATE_RENDER_ONEVERYFRAME;
 // 86 m (60 m avant le 2026-11-21) : suit le recul de la caméra (+25 %, puis +15 %).
 const AREA = 86;
 // Distance à laquelle on place le soleil, en arrière du point regardé, et profondeur de la zone ombrée.
@@ -66,8 +69,16 @@ export class Shadows {
     for (const mesh of meshes) mesh.receiveShadows = true;
   }
 
-  // La zone ombrée suit ce que regarde la caméra.
+  // La zone ombrée suit ce que regarde la caméra (à appeler à chaque image). Carte refaite une image sur GAME_EVERY : la
+  // zone et la carte changent ensemble, à la même image.
+  private frame = 0;
   update(focus: Vector3) {
+    if (!this.onDemand && GAME_EVERY > 1) {
+      if (++this.frame % GAME_EVERY !== 0) return;
+      focus.addToRef(this.toSun, this.sun.position);
+      this.generator.getShadowMap()?.resetRefreshCounter();
+      return;
+    }
     focus.addToRef(this.toSun, this.sun.position);
   }
 
