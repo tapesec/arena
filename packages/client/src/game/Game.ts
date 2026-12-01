@@ -107,6 +107,18 @@ import { decodeImagesOffThread } from "./imageDecoding";
 // Distance au bord de l'écran de la flèche vers une cible hors champ, au doigt (48 px à la souris, voir TargetPointer).
 const TOUCH_EDGE_MARGIN = 80;
 
+// Mémoire sur téléphone et tablette (2026-12-01) : iOS fermait l'onglet (écran blanc puis rechargement), parfois dès la
+// première partie. Les textures pesaient environ 550 Mo dans la carte graphique (des dizaines en 1024 et 2048 pixels),
+// en plus d'environ 500 Mo de JavaScript. Au doigt, elles sont réduites à TOUCH_MAX_TEXTURE à leur envoi (Babylon les
+// redimensionne quand elles dépassent la taille maximale annoncée) : sur un petit écran, la différence ne se voit pas.
+// La carte d'ombres n'est pas concernée (cible de rendu, voir shadows.ts).
+const TOUCH_MAX_TEXTURE = 512;
+function limitTextureSize(engine: Engine) {
+  if (!IS_TOUCH) return;
+  const caps = engine.getCaps();
+  caps.maxTextureSize = Math.min(caps.maxTextureSize, TOUCH_MAX_TEXTURE);
+}
+
 // Textes flottants des événements de combat : contrôles et affaiblissements affichés (nom de l'effet), et
 // issues d'un coup. Pas de texte pour l'Oubli : la cible ne doit pas le voir venir.
 const FLOATING_EFFECTS = new Set(["mez", "stun", "root", "nearSight", "silenced", "poisoned", "gangrene", "armorBroken"]);
@@ -278,6 +290,7 @@ export class Game {
   ) {
     this.engine = new Engine(canvas, true);
     decodeImagesOffThread(this.engine);
+    limitTextureSize(this.engine);
     this.renderScale = new RenderScale(this.engine, () => {
       const phase = this.matchState.phase;
       // Pas derrière l'écran de chargement : l'arène n'y est presque pas dessinée, les images/s n'y voudraient rien dire.
