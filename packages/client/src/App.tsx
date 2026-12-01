@@ -12,7 +12,7 @@ import { HomeScreen } from "./hud/HomeScreen";
 import { FlashMessage, HelpPanel, HintMessage, OrderWheelView, PhaseBanner, SoundControl, SpectatorBanner } from "./hud/HudWidgets";
 import { ErrorScreen, LoadingScreen, ReplacedScreen } from "./hud/StatusScreens";
 import { ClassSelectScreen } from "./hud/ClassSelectScreen";
-import { CombatFrames, GroupPanel } from "./hud/UnitFrames";
+import { CombatFrames, GroupPanel, TouchGroupStrip } from "./hud/UnitFrames";
 import { Hotbar } from "./hud/Hotbar";
 import { TouchActionPad, TouchOrderButton } from "./hud/TouchActionPad";
 import { IS_TOUCH } from "./touch";
@@ -115,9 +115,11 @@ function Hud() {
       {/* Calque de l'interface en partie : réduit à la taille de l'écran sur téléphone et tablette (--hud-scale, voir
           touch.ts). La minicarte, la roue des ordres et l'écran de fin restent hors du calque. */}
       <div className="hud-layer">
-        <div className="hud-frames">
-          <GroupPanel />
-        </div>
+        {!IS_TOUCH && (
+          <div className="hud-frames">
+            <GroupPanel />
+          </div>
+        )}
         <PhaseBanner />
         <KillBoard />
         <ControlBar />
@@ -134,6 +136,8 @@ function Hud() {
           <HelpPanel />
         </div>
       </div>
+      {/* Tactile : le groupe en rangée de cases sous ses cadres, hors du calque réduit (cases à la taille du doigt). */}
+      {IS_TOUCH && <TouchGroupStrip />}
       {IS_TOUCH && <TouchActionPad />}
       {IS_TOUCH && <TouchOrderButton />}
       <Minimap />
