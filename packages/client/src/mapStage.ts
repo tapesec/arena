@@ -24,6 +24,7 @@ import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import { CreateGround } from "@babylonjs/core/Meshes/Builders/groundBuilder";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
+import type { Geometry } from "@babylonjs/core/Meshes/geometry";
 // Instances légères (végétation dispersée) : ajoute thinInstanceSetBuffer aux maillages.
 import "@babylonjs/core/Meshes/thinInstanceMesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
@@ -589,8 +590,25 @@ export class MapStage {
       if (!anchor?.isEnabled()) continue;
       items.push({ meshes: anchor.getChildMeshes(false), x: object.x, z: object.z, shade: object.shade ?? 1, castsShadow: castsShadow(anchor) });
     }
-    const { casters } = mergeStaticDecor(this.scene, items);
+    const { merged, casters } = mergeStaticDecor(this.scene, items);
     this.shadows.cast(casters);
+    this.releaseDecorData(merged);
+  }
+
+  // Mémoire (2026-12-01) : en jeu, le décor ne change plus une fois chargé. La copie JavaScript de ses maillages (environ
+  // 90 Mo, la carte graphique a la sienne) est libérée : seul l'éditeur en a besoin (relief, déplacements). Les plantes
+  // échangées au changement de camp d'une zone se créent en copies légères, sans relire ces données.
+  private releaseDecorData(merged: Mesh[]) {
+    const released = new Set<Geometry>();
+    const release = (mesh: AbstractMesh) => {
+      const source = mesh instanceof InstancedMesh ? mesh.sourceMesh : mesh;
+      const geometry = (source as Mesh).geometry;
+      if (!geometry || source.skeleton || released.has(geometry)) return;
+      released.add(geometry);
+      geometry.clearCachedData();
+    };
+    for (const anchor of this.anchors.values()) for (const mesh of anchor.getChildMeshes(false)) release(mesh);
+    for (const mesh of merged) release(mesh);
   }
 
   // En jeu, à chaque image : décors refaits si besoin (rivière, couronne, touffes), lumière des rives, lampes, particules
