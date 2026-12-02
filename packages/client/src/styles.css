@@ -4785,11 +4785,11 @@ html.touch .lobby-screen > .secondary-button { left: calc(env(safe-area-inset-le
 
 /* Groupe au doigt (voir TouchGroupStrip) : rangée de 8 cases centrée tout en bas, sous ses cadres de combat (remontés
    d'autant, en pixels du calque réduit). */
-html.touch .hud-bottom { bottom: calc(46px / var(--hud-scale, 1)); }
+html.touch .hud-bottom { bottom: calc(54px / var(--hud-scale, 1)); }
 .touch-group-strip {
   position: fixed;
   left: 50%;
-  bottom: calc(env(safe-area-inset-bottom) + 6px);
+  bottom: calc(env(safe-area-inset-bottom) + 2px);
   transform: translateX(-50%);
   z-index: 15;
   display: flex;
@@ -4852,6 +4852,57 @@ html.touch .hud-bottom { bottom: calc(46px / var(--hud-scale, 1)); }
 html.touch .unit-card-empty { visibility: hidden; }
 /* Fil des éliminations au doigt : sous le ping et le son (montés en haut à droite), en pixels du calque réduit. */
 html.touch .hud-right { top: calc(44px / var(--hud-scale, 1)); }
+
+/* Commandes au doigt dans le didacticiel (voir TouchControlsSlide) : un bouton dessiné comme en jeu, puis ce qu'il fait. */
+.tutorial-touch-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 18px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  line-height: 1.35;
+}
+.tutorial-touch-list li { display: flex; align-items: center; gap: 10px; }
+.tutorial-touch-button {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: 1px solid #555;
+  background: rgba(10, 12, 16, 0.82);
+  color: #e8dcc0;
+}
+.tutorial-touch-button svg { width: 20px; height: 20px; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; fill: none; }
+.tutorial-touch-joystick { border-color: rgba(232, 220, 192, 0.5); }
+.tutorial-touch-next { border-color: #ff7a6a; color: #ff9a8a; }
+.tutorial-touch-attack { border: 2px solid #ffd76a; color: #ffd76a; background: rgba(40, 30, 18, 0.9); }
+
+/* Didacticiel sur téléphone en paysage : la fenêtre tient dans l'écran (contenu qui défile), textes et marges réduits. */
+html.touch .tutorial-backdrop { padding: 6px calc(env(safe-area-inset-right) + 6px) 6px calc(env(safe-area-inset-left) + 6px); }
+html.touch .tutorial {
+  width: min(760px, 100%);
+  max-height: calc(100vh - 12px);
+  padding: 10px 14px 8px;
+}
+html.touch .tutorial h2 { margin-bottom: 8px; font-size: 17px; }
+html.touch .tutorial-close { top: 4px; right: 6px; width: 36px; height: 36px; font-size: 18px; }
+html.touch .tutorial-slide { min-height: 0; flex: 1 1 auto; overflow-y: auto; }
+html.touch .tutorial-art { width: min(220px, 100%); margin-bottom: 6px; }
+html.touch .tutorial-points { font-size: 13px; line-height: 1.4; }
+html.touch .tutorial-points li + li { margin-top: 3px; }
+html.touch .tutorial-points.small { font-size: 12px; }
+html.touch .tutorial-note { margin-top: 8px; font-size: 12px; }
+html.touch .tutorial-orders { margin-top: 8px; gap: 10px; flex-wrap: nowrap; }
+html.touch .tutorial-wheel { width: 160px; height: 160px; flex-shrink: 0; }
+html.touch .order-wheel.tutorial-wheel-inner { transform: scale(0.33); }
+html.touch .tutorial-nav { margin-top: 8px; }
+html.touch .tutorial-nav .primary-button,
+html.touch .tutorial-nav .secondary-button { padding: 6px 14px; font-size: 13px; }
 
 /* Ressource ramassée qui file vers son compteur (voir hud/resourceFlight.ts), et le compteur qui la reçoit. */
 .resource-flight {
