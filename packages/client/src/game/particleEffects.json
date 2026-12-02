@@ -946,19 +946,19 @@
     ],
     "colors": [
       {
-        "at": 1,
+        "at": 0,
         "color": "#ffffff",
-        "alpha": 0.98
+        "alpha": 1
       },
       {
-        "at": 1,
+        "at": 0.6,
         "color": "#c4d0ff",
-        "alpha": 1
+        "alpha": 0.85
       },
       {
         "at": 1,
         "color": "#8a7cff",
-        "alpha": 1
+        "alpha": 0
       }
     ],
     "optional": false
