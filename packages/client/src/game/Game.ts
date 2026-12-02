@@ -617,7 +617,7 @@ export class Game {
     const skyLight = this.scene.lights.find((light) => light.getClassName() === "HemisphericLight") as HemisphericLight;
     this.mapStage = new MapStage({ scene: this.scene, sun, skyLight, shadows: this.shadows });
     this.startMarkers = new StartMarkers(this.scene);
-    this.controlVisuals = new ControlVisuals(this.scene, normalizeControl(ARENA_MAP.control), (x, z) => terrainHeight(x, z), (meshes) => this.shadows?.cast(meshes));
+    this.controlVisuals = new ControlVisuals(this.scene, normalizeControl(ARENA_MAP.control), this.spellEffects.particleFactory, (x, z) => terrainHeight(x, z), (meshes) => this.shadows?.cast(meshes));
   }
 
   // Décor de la carte : chargé avec le reste ; le voile du brouillard passe ensuite au-dessus de l'eau.
@@ -740,7 +740,6 @@ export class Game {
     this.room.onMessage("respawn", (message: { ids: string[] }) => {
       if (message.ids.includes(this.room.sessionId)) this.cameraPlaced = false;
     });
-    // Zone prise ou ramenée à neutre : annonce sous le bandeau des zones.
     // Ressource ramassée par son camp : elle file vers son compteur (voir resourceFlight.ts).
     this.room.onMessage("pickup", (event: { x: number; z: number; camp: number }) => {
       const self = this.self;
@@ -750,6 +749,7 @@ export class Game {
       const rect = this.canvas.getBoundingClientRect();
       flyToScore(rect.left + screen.x, rect.top + screen.y, event.camp);
     });
+    // Zone prise ou ramenée à neutre : annonce sous le bandeau des zones.
     this.room.onMessage("zone", (event: { zone: number; owner: number; by: number }) => {
       const self = this.self;
       if (!self) return;

@@ -19,7 +19,7 @@ import { ARENA_SIZE, CONTROL_RULES, START_ZONES, type MapControl } from "@arena/
 import type { ParticleSystem } from "@babylonjs/core/Particles/particleSystem";
 import { assetUrl } from "../assets";
 import { particleRecipe } from "./particleDefs";
-import { ParticleFactory } from "./particles";
+import type { ParticleFactory } from "./particles";
 import { INSIGNIA_FILES, STELE_FILES } from "./controlFiles";
 
 // Affichage du mode « contrôle de zones » (voir server/src/control/ControlSystem.ts) : la stèle de chaque zone (neutre,
@@ -102,7 +102,6 @@ export class ControlVisuals {
   private zones: ZoneVisual[] = [];
   // Effets en cours par ressource posée au sol (point d'accroche, systèmes, camp affiché).
   private pickups = new Map<string, { at: Vector3; systems: ParticleSystem[]; beam: InstancedMesh | null; camp: number }>();
-  private fx: ParticleFactory;
   // Faisceau de chaque camp : un modèle caché, copié (instances) sous chaque ressource ; ses traînées défilent.
   private beams: Mesh[] = [];
   private beamTextures: Texture[] = [];
@@ -119,6 +118,8 @@ export class ControlVisuals {
   constructor(
     private scene: Scene,
     private control: MapControl,
+    // Usine à particules du jeu (celle des sorts : textures et programmes déjà prêts), mise à jour par son propriétaire.
+    private fx: ParticleFactory,
     private heightAt: (x: number, z: number) => number,
     private castShadows: (meshes: Iterable<AbstractMesh>) => void = () => {},
   ) {
@@ -163,7 +164,6 @@ export class ControlVisuals {
       castShadows([mast]);
       this.zones.push({ root, steles: [null, null, null], flags, flagLevel: 0, flagCamp: -1, ring, ringMaterial, fill, fillMaterial, fillProgress: -1, fillCamp: -1 });
     });
-    this.fx = new ParticleFactory(scene);
     [0, 1].forEach((camp) => this.createBeam(camp));
     START_ZONES.forEach((zone, camp) => {
       const radius = Math.max(zone.radius, CONTROL_RULES.spawnProtectionRadius);
@@ -326,7 +326,6 @@ export class ControlVisuals {
       this.pickups.set(id, { at, systems: system ? [system] : [], beam, camp });
     });
     for (const id of [...this.pickups.keys()]) if (!seen.has(id)) this.stopPickup(id);
-    this.fx.update();
     // Traînées du faisceau qui montent.
     for (const texture of this.beamTextures) texture.vOffset = (texture.vOffset - BEAM_SCROLL * this.lastDt) % 1;
   }
@@ -378,11 +377,13 @@ export class ControlVisuals {
     const fade = new DynamicTexture(`control-beam-fade-${camp}`, { width: 4, height: 64 }, scene, true);
     const fctx = fade.getContext() as CanvasRenderingContext2D;
     const gradient = fctx.createLinearGradient(0, 0, 0, 64);
-    // Texture du cylindre : v = 0 en bas. Le canvas a son origine en haut, la texture est retournée (invertY).
-    gradient.addColorStop(0, "rgba(0,0,0,1)");
-    gradient.addColorStop(0.15, "rgba(255,255,255,1)");
-    gradient.addColorStop(0.55, "rgba(255,255,255,0.45)");
-    gradient.addColorStop(1, "rgba(255,255,255,0)");
+    // Le haut du canvas va en haut du faisceau (le cylindre a v = 0 au sol, la texture est retournée au chargement) :
+    // nul en haut, plein près du sol, un peu adouci au contact du sol. Opacité lue dans la luminosité (getAlphaFromRGB) :
+    // des gris opaques, pas de transparence dans le canvas.
+    gradient.addColorStop(0, "rgb(0,0,0)");
+    gradient.addColorStop(0.45, "rgb(115,115,115)");
+    gradient.addColorStop(0.85, "rgb(255,255,255)");
+    gradient.addColorStop(1, "rgb(153,153,153)");
     fctx.fillStyle = gradient;
     fctx.fillRect(0, 0, 4, 64);
     fade.update();
@@ -439,8 +440,7 @@ export class ControlVisuals {
     this.disposed = true;
     for (const zone of this.zones) zone.root.dispose(false, true);
     for (const zone of this.zones) for (const mesh of [zone.ring, zone.fill]) mesh.dispose(false, true);
-    this.pickups.clear();
-    this.fx.dispose();
+    for (const id of [...this.pickups.keys()]) this.stopPickup(id);
     for (const beam of this.beams) beam.dispose(false, true);
     for (const container of this.containers) container.dispose();
     for (const { mesh } of this.homeRings) mesh.dispose(false, true);
