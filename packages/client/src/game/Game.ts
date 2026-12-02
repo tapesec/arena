@@ -83,6 +83,7 @@ import { KeyboardInput, type KeyAction } from "./KeyboardInput";
 import { installStaticCulling } from "./staticCulling";
 import { TouchJoystick, type StickVector } from "./TouchJoystick";
 import { IS_TOUCH } from "../touch";
+import { flyToScore } from "../hud/resourceFlight";
 import { OrderWheel } from "./OrderWheel";
 import { DOT_STRENGTH, HitGlow, hitDirection, hitStrength } from "./HitGlow";
 import { TargetPointer, edgePoint } from "./TargetPointer";
@@ -740,6 +741,15 @@ export class Game {
       if (message.ids.includes(this.room.sessionId)) this.cameraPlaced = false;
     });
     // Zone prise ou ramenée à neutre : annonce sous le bandeau des zones.
+    // Ressource ramassée par son camp : elle file vers son compteur (voir resourceFlight.ts).
+    this.room.onMessage("pickup", (event: { x: number; z: number; camp: number }) => {
+      const self = this.self;
+      if (!self || event.camp !== campOfTeam(self.state.team, this.matchState.campSwap)) return;
+      const screen = this.projector.project(event.x, terrainHeight(event.x, event.z) + 1, event.z);
+      if (!screen.visible) return;
+      const rect = this.canvas.getBoundingClientRect();
+      flyToScore(rect.left + screen.x, rect.top + screen.y, event.camp);
+    });
     this.room.onMessage("zone", (event: { zone: number; owner: number; by: number }) => {
       const self = this.self;
       if (!self) return;

@@ -595,7 +595,12 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
           state.zone = pickup.zone;
           this.state.pickups.set(String(pickup.id), state);
         },
-        pickupRemoved: (pickup) => this.state.pickups.delete(String(pickup.id)),
+        // Ramassée : retirée de l'état, et annoncée (endroit, camp qui l'a ramassée) pour que les joueurs de ce camp
+        // la voient filer vers leur compteur (voir resourceFlight.ts côté client).
+        pickupRemoved: (pickup, by) => {
+          this.state.pickups.delete(String(pickup.id));
+          if (by !== undefined) this.broadcast("pickup", { x: pickup.x, z: pickup.z, camp: by });
+        },
       },
     });
   }

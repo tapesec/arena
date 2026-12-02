@@ -11,7 +11,7 @@ import type { Scene } from "@babylonjs/core/scene";
 // Au-delà de ce nombre de systèmes actifs, les nouveaux effets secondaires (fumée…) sont ignorés.
 const MAX_ACTIVE = 40;
 
-export type ParticleTexture = "glow" | "spark" | "note" | "smoke" | "star" | "flake" | "ring" | "feather" | "heart" | "moon" | "cross";
+export type ParticleTexture = "glow" | "spark" | "note" | "smoke" | "star" | "flake" | "ring" | "feather" | "heart" | "moon" | "sun" | "cross";
 
 // Une recette : à partir d'un point (déplaçable, pour suivre un projectile ou un personnage), crée et démarre
 // un système de particules. Un système "continu" émet tant qu'on ne l'arrête pas ; une "gerbe" émet tout d'un
@@ -36,6 +36,7 @@ export class ParticleFactory {
       feather: featherTexture(scene),
       heart: heartTexture(scene),
       moon: moonTexture(scene),
+      sun: sunTexture(scene),
       cross: crossTexture(scene),
     };
   }
@@ -295,11 +296,36 @@ function moonTexture(scene: Scene): DynamicTexture {
     ctx.beginPath();
     ctx.arc(c, c, size * 0.42, 0, Math.PI * 2);
     ctx.fill();
+    // Effacé en plein (pas avec le dégradé du disque, qui laissait jusqu'à 20 % du disque visible dans le creux).
     ctx.globalCompositeOperation = "destination-out";
+    ctx.fillStyle = "#fff";
     ctx.beginPath();
     ctx.arc(c + size * 0.2, c - size * 0.1, size * 0.36, 0, Math.PI * 2);
     ctx.fill();
     ctx.globalCompositeOperation = "source-over";
+  });
+}
+
+// Soleil : un disque plein entouré de douze rayons pointus (les soleils de l'Aube ramassés au sol).
+function sunTexture(scene: Scene): DynamicTexture {
+  return drawnTexture(scene, "sun", (ctx, size) => {
+    const c = size / 2;
+    ctx.fillStyle = "rgba(255,255,255,0.85)";
+    ctx.beginPath();
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      ctx.moveTo(c + Math.cos(a - 0.13) * size * 0.24, c + Math.sin(a - 0.13) * size * 0.24);
+      ctx.lineTo(c + Math.cos(a) * size * 0.47, c + Math.sin(a) * size * 0.47);
+      ctx.lineTo(c + Math.cos(a + 0.13) * size * 0.24, c + Math.sin(a + 0.13) * size * 0.24);
+    }
+    ctx.fill();
+    const g = ctx.createRadialGradient(c, c, 0, c, c, size * 0.25);
+    g.addColorStop(0, "rgba(255,255,255,1)");
+    g.addColorStop(1, "rgba(255,255,255,0.9)");
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(c, c, size * 0.24, 0, Math.PI * 2);
+    ctx.fill();
   });
 }
 

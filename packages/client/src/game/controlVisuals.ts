@@ -1,6 +1,8 @@
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTexture";
+import { Constants } from "@babylonjs/core/Engines/constants";
+import type { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { SubMesh } from "@babylonjs/core/Meshes/subMesh";
@@ -14,7 +16,10 @@ import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import { ARENA_SIZE, CONTROL_RULES, START_ZONES, type MapControl } from "@arena/shared";
+import type { ParticleSystem } from "@babylonjs/core/Particles/particleSystem";
 import { assetUrl } from "../assets";
+import { particleRecipe } from "./particleDefs";
+import { ParticleFactory } from "./particles";
 import { INSIGNIA_FILES, STELE_FILES } from "./controlFiles";
 
 // Affichage du mode « contrôle de zones » (voir server/src/control/ControlSystem.ts) : la stèle de chaque zone (neutre,
@@ -63,9 +68,18 @@ const RING_WIDTH = 0.35;
 const RING_SEGMENTS = 96;
 // Hauteur (m) du mur de la zone de jeu qui se resserre.
 const SHRINK_WALL_HEIGHT = 40;
-// Soleils et lunes : hauteur (m) au-dessus du sol, taille.
-const PICKUP_HEIGHT = 1;
-const PICKUP_SIZE = 0.9;
+// Soleils et lunes (2026-12-02) : un faisceau de lumière qui monte du sol (cylindre ouvert, traînées qui défilent vers
+// le haut, effacé en montant), et autour une vague de particules qui monte en spirale, réglable dans l'éditeur
+// d'effets (animation-lab.html, enregistrée dans particleEffects.json). Doré et vif pour l'Aube (étoiles), argenté et
+// plus pâle pour le Crépuscule (croissants). Index : le camp.
+const PICKUP_EFFECTS = ["pickupSunRise", "pickupMoonRise"];
+const BEAM_COLORS = [new Color3(1, 0.82, 0.35), new Color3(0.62, 0.68, 1)];
+// Intensité du faisceau (la lune, plus pâle que le soleil).
+const BEAM_STRENGTH = [1, 0.55];
+const BEAM_HEIGHT = 5;
+const BEAM_DIAMETER = [0.32, 0.5];
+// Vitesse de défilement des traînées vers le haut (tours de texture par seconde).
+const BEAM_SCROLL = 0.6;
 
 interface ZoneVisual {
   root: TransformNode;
@@ -86,10 +100,14 @@ interface ZoneVisual {
 
 export class ControlVisuals {
   private zones: ZoneVisual[] = [];
-  private pickups = new Map<string, Mesh>();
-  // Soleils (index 0) et lunes (1), et leur version grisée (ramassage impossible : zone de son propre camp).
-  private pickupMaterials: StandardMaterial[][] = [];
+  // Effets en cours par ressource posée au sol (point d'accroche, systèmes, camp affiché).
+  private pickups = new Map<string, { at: Vector3; systems: ParticleSystem[]; beam: InstancedMesh | null; camp: number }>();
+  private fx: ParticleFactory;
+  // Faisceau de chaque camp : un modèle caché, copié (instances) sous chaque ressource ; ses traînées défilent.
+  private beams: Mesh[] = [];
+  private beamTextures: Texture[] = [];
   private time = 0;
+  private lastDt = 0;
   private disposed = false;
   private containers: AssetContainer[] = [];
   // Limite des zones de départ protégées (une par camp, dans l'ordre de START_ZONES : l'Aube puis le Crépuscule) et mur
@@ -145,7 +163,8 @@ export class ControlVisuals {
       castShadows([mast]);
       this.zones.push({ root, steles: [null, null, null], flags, flagLevel: 0, flagCamp: -1, ring, ringMaterial, fill, fillMaterial, fillProgress: -1, fillCamp: -1 });
     });
-    this.pickupMaterials = [0, 1].map((camp) => [this.pickupMaterial(camp, false), this.pickupMaterial(camp, true)]);
+    this.fx = new ParticleFactory(scene);
+    [0, 1].forEach((camp) => this.createBeam(camp));
     START_ZONES.forEach((zone, camp) => {
       const radius = Math.max(zone.radius, CONTROL_RULES.spawnProtectionRadius);
       const material = this.glowMaterial(`control-home-${camp}`, NEUTRAL_COLOR, 0.6);
@@ -223,6 +242,7 @@ export class ControlVisuals {
   // joueur de ce camp (-1 : spectateur, tous ramassables).
   update(dt: number, zones: ArrayLike<ControlZoneView> | undefined, pickups: Map<string, PickupView> | undefined, myCamp: number) {
     this.time += dt;
+    this.lastDt = dt;
     this.zones.forEach((visual, index) => {
       const zone = zones?.[index];
       if (zone) this.updateZone(visual, zone, dt, myCamp);
@@ -284,31 +304,103 @@ export class ControlVisuals {
     if (fillCamp !== -1) visual.fillMaterial.emissiveColor = campColor(fillCamp, myCamp);
   }
 
+  // Ressource dans une zone que son camp tient : rien à ramasser, elle est retirée (ses particules s'éteignent) et
+  // revient si la zone change de camp.
   private updatePickups(pickups: Map<string, PickupView> | undefined, zones: ArrayLike<ControlZoneView> | undefined, myCamp: number) {
     const seen = new Set<string>();
+    // Ce que son camp ramasse (soleil de l'Aube, lune du Crépuscule) ; spectateur : les soleils.
+    const camp = myCamp === 1 ? 1 : 0;
     pickups?.forEach((pickup, id) => {
+      if (myCamp !== -1 && zones?.[pickup.zone]?.owner === myCamp) return;
       seen.add(id);
-      let mesh = this.pickups.get(id);
-      if (!mesh) {
-        mesh = CreatePlane(`control-pickup-${id}`, { size: PICKUP_SIZE }, this.scene);
-        mesh.billboardMode = Mesh.BILLBOARDMODE_ALL;
-        mesh.isPickable = false;
-        mesh.position.set(pickup.x, this.heightAt(pickup.x, pickup.z) + PICKUP_HEIGHT, pickup.z);
-        mesh.metadata = { base: mesh.position.y, phase: Math.random() * Math.PI * 2 };
-        this.pickups.set(id, mesh);
+      const live = this.pickups.get(id);
+      if (live && live.camp === camp) return;
+      if (live) this.stopPickup(id);
+      const at = new Vector3(pickup.x, this.heightAt(pickup.x, pickup.z), pickup.z);
+      const system = particleRecipe(PICKUP_EFFECTS[camp])?.(this.fx, at);
+      const beam = this.beams[camp]?.createInstance(`control-beam-${id}`) ?? null;
+      if (beam) {
+        beam.position.set(at.x, at.y + BEAM_HEIGHT / 2, at.z);
+        beam.isPickable = false;
       }
-      // Ce que son camp ramasse (soleil de l'Aube, lune du Crépuscule), grisé dans une zone qu'il tient (rien à ramasser).
-      const camp = myCamp === 1 ? 1 : 0;
-      const blocked = myCamp !== -1 && zones?.[pickup.zone]?.owner === myCamp;
-      mesh.material = this.pickupMaterials[camp][blocked ? 1 : 0];
-      const { base, phase } = mesh.metadata as { base: number; phase: number };
-      mesh.position.y = base + Math.sin(this.time * 2 + phase) * 0.12;
+      this.pickups.set(id, { at, systems: system ? [system] : [], beam, camp });
     });
-    for (const [id, mesh] of this.pickups) {
-      if (seen.has(id)) continue;
-      mesh.dispose();
-      this.pickups.delete(id);
+    for (const id of [...this.pickups.keys()]) if (!seen.has(id)) this.stopPickup(id);
+    this.fx.update();
+    // Traînées du faisceau qui montent.
+    for (const texture of this.beamTextures) texture.vOffset = (texture.vOffset - BEAM_SCROLL * this.lastDt) % 1;
+  }
+
+  private stopPickup(id: string) {
+    const live = this.pickups.get(id);
+    for (const system of live?.systems ?? []) system.stop();
+    live?.beam?.dispose();
+    this.pickups.delete(id);
+  }
+
+  // Faisceau d'un camp : cylindre ouvert, éclairé de lui-même et additif (il éclaircit ce qu'il y a derrière). Deux
+  // textures dessinées une fois : les traînées verticales (qui défilent) et le fondu, plein au sol, nul en haut.
+  private createBeam(camp: number) {
+    const scene = this.scene;
+    const mesh = CreateCylinder(`control-beam-${camp}`, {
+      height: BEAM_HEIGHT,
+      diameterBottom: BEAM_DIAMETER[0],
+      diameterTop: BEAM_DIAMETER[1],
+      tessellation: 16,
+      cap: Mesh.NO_CAP,
+    }, scene);
+    mesh.isPickable = false;
+    mesh.isVisible = false;
+    const streaks = new DynamicTexture(`control-beam-streaks-${camp}`, { width: 64, height: 128 }, scene, true);
+    const ctx = streaks.getContext() as CanvasRenderingContext2D;
+    // Dessiné dans la couleur du camp (Babylon ajoute la texture lumineuse à emissiveColor, laissée noire).
+    const color = BEAM_COLORS[camp].scale(BEAM_STRENGTH[camp]);
+    const rgb = (k: number) => `${Math.round(color.r * k * 255)},${Math.round(color.g * k * 255)},${Math.round(color.b * k * 255)}`;
+    ctx.fillStyle = `rgb(${rgb(0.35)})`;
+    ctx.fillRect(0, 0, 64, 128);
+    // Traînées : des bandes claires de longueurs et d'éclat variés, réparties autour du faisceau.
+    let seed = 7 + camp * 13;
+    const random = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    for (let i = 0; i < 14; i++) {
+      const x = random() * 64;
+      const y = random() * 128;
+      const length = 20 + random() * 50;
+      const gradient = ctx.createLinearGradient(0, y, 0, y + length);
+      const light = 0.7 + random() * 0.3;
+      gradient.addColorStop(0, `rgba(${rgb(light)},0)`);
+      gradient.addColorStop(0.5, `rgba(${rgb(light)},1)`);
+      gradient.addColorStop(1, `rgba(${rgb(light)},0)`);
+      ctx.fillStyle = gradient;
+      for (const dy of [0, -128, 128]) ctx.fillRect(x, y + dy, 3 + random() * 5, length);
     }
+    streaks.update();
+    streaks.wrapV = Texture.WRAP_ADDRESSMODE;
+    const fade = new DynamicTexture(`control-beam-fade-${camp}`, { width: 4, height: 64 }, scene, true);
+    const fctx = fade.getContext() as CanvasRenderingContext2D;
+    const gradient = fctx.createLinearGradient(0, 0, 0, 64);
+    // Texture du cylindre : v = 0 en bas. Le canvas a son origine en haut, la texture est retournée (invertY).
+    gradient.addColorStop(0, "rgba(0,0,0,1)");
+    gradient.addColorStop(0.15, "rgba(255,255,255,1)");
+    gradient.addColorStop(0.55, "rgba(255,255,255,0.45)");
+    gradient.addColorStop(1, "rgba(255,255,255,0)");
+    fctx.fillStyle = gradient;
+    fctx.fillRect(0, 0, 4, 64);
+    fade.update();
+    fade.getAlphaFromRGB = true;
+    const material = new StandardMaterial(`control-beam-${camp}`, scene);
+    material.disableLighting = true;
+    // Sans éclairage, la couleur de base s'ajoute telle quelle : noire, seule la lumière propre (emissive) compte.
+    material.diffuseColor = Color3.Black();
+    material.specularColor = Color3.Black();
+    material.emissiveTexture = streaks;
+    material.emissiveColor = Color3.Black();
+    material.opacityTexture = fade;
+    material.alphaMode = Constants.ALPHA_ADD;
+    material.backFaceCulling = false;
+    material.disableDepthWrite = true;
+    mesh.material = material;
+    this.beams[camp] = mesh;
+    this.beamTextures.push(streaks);
   }
 
   private glowMaterial(name: string, color: Color3, alpha: number): StandardMaterial {
@@ -343,60 +435,13 @@ export class ControlVisuals {
     return mesh;
   }
 
-  // Soleil (rayons dorés) ou lune (croissant argenté), dessiné une fois sur une texture ; grisé : terne.
-  private pickupMaterial(camp: number, greyed: boolean): StandardMaterial {
-    const size = 128;
-    const texture = new DynamicTexture(`control-pickup-${camp}-${greyed}`, { width: size, height: size }, this.scene, true);
-    texture.hasAlpha = true;
-    const ctx = texture.getContext() as CanvasRenderingContext2D;
-    ctx.clearRect(0, 0, size, size);
-    const c = size / 2;
-    const main = greyed ? "#8a8a8a" : camp === 0 ? "#ffd24a" : "#e4ecff";
-    const glow = greyed ? "rgba(120,120,120,0.25)" : camp === 0 ? "rgba(255,190,60,0.45)" : "rgba(170,140,255,0.45)";
-    const halo = ctx.createRadialGradient(c, c, 8, c, c, c);
-    halo.addColorStop(0, glow);
-    halo.addColorStop(1, "rgba(0,0,0,0)");
-    ctx.fillStyle = halo;
-    ctx.fillRect(0, 0, size, size);
-    ctx.fillStyle = main;
-    if (camp === 0) {
-      for (let i = 0; i < 12; i++) {
-        const a = (i / 12) * Math.PI * 2;
-        ctx.beginPath();
-        ctx.moveTo(c + Math.cos(a - 0.12) * 26, c + Math.sin(a - 0.12) * 26);
-        ctx.lineTo(c + Math.cos(a) * 52, c + Math.sin(a) * 52);
-        ctx.lineTo(c + Math.cos(a + 0.12) * 26, c + Math.sin(a + 0.12) * 26);
-        ctx.fill();
-      }
-      ctx.beginPath();
-      ctx.arc(c, c, 26, 0, Math.PI * 2);
-      ctx.fill();
-    } else {
-      ctx.beginPath();
-      ctx.arc(c, c, 40, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.globalCompositeOperation = "destination-out";
-      ctx.beginPath();
-      ctx.arc(c - 18, c - 10, 36, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.globalCompositeOperation = "source-over";
-    }
-    texture.update();
-    const material = new StandardMaterial(`control-pickup-${camp}-${greyed}`, this.scene);
-    material.diffuseTexture = texture;
-    material.opacityTexture = texture;
-    material.emissiveColor = greyed ? new Color3(0.5, 0.5, 0.5) : Color3.White();
-    material.disableLighting = true;
-    material.backFaceCulling = false;
-    return material;
-  }
-
   dispose() {
     this.disposed = true;
     for (const zone of this.zones) zone.root.dispose(false, true);
     for (const zone of this.zones) for (const mesh of [zone.ring, zone.fill]) mesh.dispose(false, true);
-    for (const mesh of this.pickups.values()) mesh.dispose();
-    for (const materials of this.pickupMaterials) for (const material of materials) material.dispose(true, true);
+    this.pickups.clear();
+    this.fx.dispose();
+    for (const beam of this.beams) beam.dispose(false, true);
     for (const container of this.containers) container.dispose();
     for (const { mesh } of this.homeRings) mesh.dispose(false, true);
     this.shrinkWall.dispose(false, true);
