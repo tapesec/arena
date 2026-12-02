@@ -844,5 +844,123 @@
       }
     ],
     "optional": false
+  },
+  "pickupSunRise": {
+    "label": "Soleil au sol · vague de soleils",
+    "texture": "sun",
+    "blend": "add",
+    "emission": "continuous",
+    "rate": 3,
+    "count": 40,
+    "duration": 0,
+    "shape": "cylinder",
+    "trail": false,
+    "radius": 0.6,
+    "innerRadius": 0.5,
+    "y": 0,
+    "height": 0.1,
+    "arms": 4,
+    "spin": 2.5,
+    "closeTime": 0.8,
+    "closeAmount": 1,
+    "fingerWidth": 0.06,
+    "core": 0,
+    "direction": "up",
+    "spread": 0,
+    "speed": [
+      1.2,
+      1.4
+    ],
+    "gravity": 0,
+    "life": [
+      1.5,
+      1.8
+    ],
+    "size": [
+      0.93,
+      0.93
+    ],
+    "growth": 0.05,
+    "rotation": [
+      -1.2,
+      1.2
+    ],
+    "colors": [
+      {
+        "at": 0,
+        "color": "#ffffff",
+        "alpha": 1
+      },
+      {
+        "at": 0.6,
+        "color": "#ffd84a",
+        "alpha": 0.85
+      },
+      {
+        "at": 1,
+        "color": "#ff9a10",
+        "alpha": 0
+      }
+    ],
+    "optional": false
+  },
+  "pickupMoonRise": {
+    "label": "Lune au sol · vague de croissants",
+    "texture": "moon",
+    "blend": "add",
+    "emission": "continuous",
+    "rate": 3,
+    "count": 40,
+    "duration": 0,
+    "shape": "cylinder",
+    "trail": false,
+    "radius": 0.6,
+    "innerRadius": 0.5,
+    "y": 0,
+    "height": 0.1,
+    "arms": 4,
+    "spin": 2,
+    "closeTime": 0.8,
+    "closeAmount": 1,
+    "fingerWidth": 0.06,
+    "core": 0,
+    "direction": "up",
+    "spread": 0,
+    "speed": [
+      1,
+      1.2
+    ],
+    "gravity": 0,
+    "life": [
+      1.5,
+      1.8
+    ],
+    "size": [
+      0.64,
+      0.64
+    ],
+    "growth": 0.45,
+    "rotation": [
+      0,
+      0
+    ],
+    "colors": [
+      {
+        "at": 0,
+        "color": "#ffffff",
+        "alpha": 1
+      },
+      {
+        "at": 0.6,
+        "color": "#c4d0ff",
+        "alpha": 0.85
+      },
+      {
+        "at": 1,
+        "color": "#8a7cff",
+        "alpha": 0
+      }
+    ],
+    "optional": false
   }
 }

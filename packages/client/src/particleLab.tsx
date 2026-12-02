@@ -38,6 +38,7 @@ const TEXTURES: Record<ParticleTexture, string> = {
   feather: "Plume",
   heart: "Cœur",
   moon: "Lune",
+  sun: "Soleil",
   cross: "Croix de santé",
 };
 

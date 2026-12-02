@@ -83,6 +83,7 @@ import { KeyboardInput, type KeyAction } from "./KeyboardInput";
 import { installStaticCulling } from "./staticCulling";
 import { TouchJoystick, type StickVector } from "./TouchJoystick";
 import { IS_TOUCH } from "../touch";
+import { flyToScore } from "../hud/resourceFlight";
 import { OrderWheel } from "./OrderWheel";
 import { DOT_STRENGTH, HitGlow, hitDirection, hitStrength } from "./HitGlow";
 import { TargetPointer, edgePoint } from "./TargetPointer";
@@ -616,7 +617,7 @@ export class Game {
     const skyLight = this.scene.lights.find((light) => light.getClassName() === "HemisphericLight") as HemisphericLight;
     this.mapStage = new MapStage({ scene: this.scene, sun, skyLight, shadows: this.shadows });
     this.startMarkers = new StartMarkers(this.scene);
-    this.controlVisuals = new ControlVisuals(this.scene, normalizeControl(ARENA_MAP.control), (x, z) => terrainHeight(x, z), (meshes) => this.shadows?.cast(meshes));
+    this.controlVisuals = new ControlVisuals(this.scene, normalizeControl(ARENA_MAP.control), this.spellEffects.particleFactory, (x, z) => terrainHeight(x, z), (meshes) => this.shadows?.cast(meshes));
   }
 
   // Décor de la carte : chargé avec le reste ; le voile du brouillard passe ensuite au-dessus de l'eau.
@@ -738,6 +739,15 @@ export class Game {
     // Réapparition à la vague (contrôle de zones) : en déplacement moderne, la caméra se replace dans son dos.
     this.room.onMessage("respawn", (message: { ids: string[] }) => {
       if (message.ids.includes(this.room.sessionId)) this.cameraPlaced = false;
+    });
+    // Ressource ramassée par son camp : elle file vers son compteur (voir resourceFlight.ts).
+    this.room.onMessage("pickup", (event: { x: number; z: number; camp: number }) => {
+      const self = this.self;
+      if (!self || event.camp !== campOfTeam(self.state.team, this.matchState.campSwap)) return;
+      const screen = this.projector.project(event.x, terrainHeight(event.x, event.z) + 1, event.z);
+      if (!screen.visible) return;
+      const rect = this.canvas.getBoundingClientRect();
+      flyToScore(rect.left + screen.x, rect.top + screen.y, event.camp);
     });
     // Zone prise ou ramenée à neutre : annonce sous le bandeau des zones.
     this.room.onMessage("zone", (event: { zone: number; owner: number; by: number }) => {

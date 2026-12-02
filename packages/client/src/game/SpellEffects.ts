@@ -107,6 +107,10 @@ export class SpellEffects {
   private pools = new Map<PooledShape, PooledMesh[]>();
   private guardLinks = new Map<string, LinesMesh>();
   private particles: ParticleFactory;
+  // Partagée avec les soleils et lunes au sol (voir ControlVisuals) : mêmes textures, programmes déjà préparés.
+  get particleFactory(): ParticleFactory {
+    return this.particles;
+  }
   // Effets qui suivent un personnage un moment (brûlure…) : leur point d'attache est recopié à chaque image.
   private attached: { system: ParticleSystem; at: Vector3; anchor: TransformNode; left: number }[] = [];
   // États qui durent (mez, stun, root, bulle), mis à jour à chaque image par le jeu.
