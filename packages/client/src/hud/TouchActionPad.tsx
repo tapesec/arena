@@ -82,6 +82,12 @@ function useAbilityPress(cast: (abilityId: string) => void) {
 }
 
 export function TouchActionPad() {
+  // Classe posée sur <html> tant que les boutons sont là (styles.css : le son monte en haut à droite). Pas de
+  // sélecteur :has, absent avant iOS 15.4.
+  useEffect(() => {
+    document.documentElement.classList.add("touch-pad-shown");
+    return () => document.documentElement.classList.remove("touch-pad-shown");
+  }, []);
   const self = useHudStore((s) => s.self);
   const target = useHudStore((s) => s.target);
   const hasTarget = !!target;
