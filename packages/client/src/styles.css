@@ -4687,7 +4687,7 @@ html.touch .hud-frames { left: calc((12px + 130px + 12px) / var(--hud-scale, 1))
 .slot-touch:active,
 .touch-attack:active { filter: brightness(1.4); }
 /* En partie au doigt, le coin en bas à droite est aux boutons de combat : son et ping montent en haut à droite. */
-html.touch:has(.touch-pad) .sound-control {
+html.touch.touch-pad-shown .sound-control {
   top: 8px;
   bottom: auto;
   right: calc(env(safe-area-inset-right) + 48px);

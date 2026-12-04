@@ -95,7 +95,7 @@ export const CLASSES: Record<ClassId, ClassDef> = Object.fromEntries(list.map((c
 export const CLASS_LIST = list;
 
 export function getClass(id: string): ClassDef | undefined {
-  return Object.hasOwn(CLASSES, id) ? CLASSES[id as ClassId] : undefined;
+  return Object.prototype.hasOwnProperty.call(CLASSES, id) ? CLASSES[id as ClassId] : undefined;
 }
 
 export function maxResource(resource: ResourceType): number {

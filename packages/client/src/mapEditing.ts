@@ -67,7 +67,7 @@ export class MapDocument {
 
   // État de la carte : numéro du dernier lot appliqué (0 : aucun).
   get revision(): number {
-    return this.undoStack.at(-1)?.serial ?? 0;
+    return this.undoStack[this.undoStack.length - 1]?.serial ?? 0;
   }
 
   get dirty(): boolean {

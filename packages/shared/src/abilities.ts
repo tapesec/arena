@@ -696,7 +696,7 @@ const list: AbilityDef[] = [
 export const ABILITIES: Record<string, AbilityDef> = Object.fromEntries(list.map((a) => [a.id, a]));
 
 export function getAbility(id: string): AbilityDef | undefined {
-  return Object.hasOwn(ABILITIES, id) ? ABILITIES[id] : undefined;
+  return Object.prototype.hasOwnProperty.call(ABILITIES, id) ? ABILITIES[id] : undefined;
 }
 
 // Sort magique (lancé avec du mana, hors technique de mêlée) : ses contrôles sont « magiques » et le Cri de

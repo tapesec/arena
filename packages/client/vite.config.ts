@@ -93,6 +93,9 @@ function excludeDevAssets(): Plugin {
 
 export default defineConfig({
   plugins: [react(), devFilesEndpoint(), excludeDevAssets()],
+  // Navigateurs visés (2026-12-04) : iOS 15 et plus, au lieu de la cible par défaut de Vite (iOS 16.4) : une syntaxe
+  // plus récente empêcherait le jeu de démarrer sur ces téléphones et tablettes (le code est réécrit pour eux).
+  build: { target: ["es2020", "safari15", "ios15", "chrome90", "firefox90", "edge90"] },
   server: {
     port: 5173,
     // Tout passe par Vite (page et serveur de jeu) : une seule adresse à exposer, par exemple avec ngrok.

@@ -342,10 +342,22 @@ function crossTexture(scene: Scene): DynamicTexture {
     ctx.fillStyle = g;
     // Les deux barres dans un même tracé, remplies une seule fois : le centre n'est pas plus opaque.
     ctx.beginPath();
-    ctx.roundRect(c - half, c - arm, half * 2, arm * 2, r);
-    ctx.roundRect(c - arm, c - half, arm * 2, half * 2, r);
+    roundedRect(ctx, c - half, c - arm, half * 2, arm * 2, r);
+    roundedRect(ctx, c - arm, c - half, arm * 2, half * 2, r);
     ctx.fill("nonzero");
   });
+}
+
+// Rectangle aux coins arrondis ajouté au tracé en cours, dans le sens des aiguilles d'une montre (comme roundRect). Pas
+// de ctx.roundRect : absent avant iOS 16, il faisait échouer le lancement de la partie sur ces appareils (2026-12-04).
+function roundedRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, radius: number) {
+  const r = Math.min(radius, w / 2, h / 2);
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
 }
 
 const rgba = (hex: string, alpha = 1) => {

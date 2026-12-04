@@ -89,6 +89,14 @@ export function TouchActionPad() {
   const now = useCooldownClock();
   const { tooltip, handlers } = useAbilityPress((abilityId) => actions?.castAbility(abilityId));
   const classDef = self ? getClass(self.classId) : undefined;
+  // Classe posée sur <html> tant que les boutons sont affichés (styles.css : le son monte en haut à droite). Pas de
+  // sélecteur :has, absent avant iOS 15.4.
+  const shown = !!self && !!classDef;
+  useEffect(() => {
+    if (!shown) return;
+    document.documentElement.classList.add("touch-pad-shown");
+    return () => document.documentElement.classList.remove("touch-pad-shown");
+  }, [shown]);
   if (!self || !classDef) return null;
   const abilities = classDef.abilities;
   const tooltipAbility = tooltip ? getAbility(tooltip) : undefined;
