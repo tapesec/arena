@@ -564,11 +564,22 @@ export class CharacterAssets {
       // bibliothèques complètes, les prend toutes.
       const all = this.libraries !== ANIMATION_LIBRARIES;
       const used = usedAnimations();
-      for (const [name, url] of Object.entries(MIXAMO_ANIMATIONS)) {
-        if (this.mixamoOnly ? !this.mixamoOnly.has(name) : !all && !used.has(name)) continue;
-        const group = retargetMixamo(name, await this.load(url), root);
+      const wanted = Object.entries(MIXAMO_ANIMATIONS).filter(([name]) => (this.mixamoOnly ? this.mixamoOnly.has(name) : all || used.has(name)));
+      // Chargées ensemble ; un fichier absent ou illisible (les animations téléchargées ne sont pas versionnées : un autre
+      // poste peut ne pas les avoir) est ignoré au lieu de priver tous les personnages de leurs animations.
+      const sources = await Promise.all(
+        wanted.map(([name, url]) =>
+          this.load(url).catch((error: unknown) => {
+            console.warn(`Animation ${name} (${url}) introuvable :`, error);
+            return null;
+          }),
+        ),
+      );
+      wanted.forEach(([name], i) => {
+        const source = sources[i];
+        const group = source && retargetMixamo(name, source, root);
         if (group) groups.push(group);
-      }
+      });
       return groups;
     })();
     return this.mixamo;

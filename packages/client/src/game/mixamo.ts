@@ -187,26 +187,23 @@ export function retargetMixamo(name: string, source: AssetContainer, template: T
 // on le recalcule, en ne gardant que le mouvement vertical (accroupi, redressé). L'animation se joue sur place.
 function fixPelvis(retargeted: AnimationGroup, source: AssetContainer, avatar: AnimatorAvatar) {
   const hips = source.transformNodes.find((node) => RETARGET_MAP.get(node.name) === "pelvis");
-  // Packs de Kevin Iglesias : des déplacements sur d'autres os que le bassin (autres proportions que les nôtres), retirés.
-  if (hips?.name.startsWith("B-")) {
-    for (const t of [...retargeted.targetedAnimations]) {
-      if (t.animation.targetProperty === "position" && (t.target as { name?: string }).name !== "pelvis") retargeted.removeTargetedAnimation(t.animation);
-    }
-  }
   const isPelvis = (t: { target: unknown }) => (t.target as { name?: string } | null)?.name === "pelvis";
-  const target = retargeted.targetedAnimations.find((t) => t.animation.targetProperty === "position" && (isPelvis(t) || !hips?.name.startsWith("B-")));
-  const sourceTrack = source.animationGroups[0].targetedAnimations.find(
-    (t) => t.animation.targetProperty === "position" && (!hips?.name.startsWith("B-") || t.target === hips),
-  );
+  // Seul le bassin se déplace : les déplacements des autres os (autres proportions que les nôtres) sont retirés.
+  for (const t of [...retargeted.targetedAnimations]) {
+    if (t.animation.targetProperty === "position" && !isPelvis(t)) retargeted.removeTargetedAnimation(t.animation);
+  }
+  const target = retargeted.targetedAnimations.find((t) => t.animation.targetProperty === "position" && isPelvis(t));
+  const sourceTrack = hips && source.animationGroups[0].targetedAnimations.find((t) => t.animation.targetProperty === "position" && t.target === hips);
   const rest = avatar.findBoneByName("pelvis")?.getRestMatrix().getTranslation();
   if (!target || !sourceTrack || !hips || !rest) {
     if (target) retargeted.removeTargetedAnimation(target.animation);
     return;
   }
-  const sourceKeys = sourceTrack.animation.getKeys();
   const scale = rest.z / hips.position.y;
-  const keys = target.animation.getKeys().map((key, i) => {
-    const lift = ((sourceKeys[i]?.value as Vector3 | undefined)?.y ?? hips.position.y) - hips.position.y;
+  const keys = target.animation.getKeys().map((key) => {
+    // Lu au même instant dans l'animation d'origine (les deux pistes n'ont pas forcément les mêmes images clés).
+    const source = sourceTrack.animation.evaluate(key.frame) as Vector3 | undefined;
+    const lift = (source?.y ?? hips.position.y) - hips.position.y;
     return { ...key, value: rest.add(new Vector3(0, 0, lift * scale)) };
   });
   target.animation.setKeys(keys);
