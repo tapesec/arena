@@ -350,7 +350,8 @@ function crossTexture(scene: Scene): DynamicTexture {
 
 // Rectangle aux coins arrondis ajouté au tracé en cours, dans le sens des aiguilles d'une montre (comme roundRect). Pas
 // de ctx.roundRect : absent avant iOS 16, il faisait échouer le lancement de la partie sur ces appareils (2026-12-04).
-function roundedRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+function roundedRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, radius: number) {
+  const r = Math.min(radius, w / 2, h / 2);
   ctx.moveTo(x + r, y);
   ctx.arcTo(x + w, y, x + w, y + h, r);
   ctx.arcTo(x + w, y + h, x, y + h, r);
