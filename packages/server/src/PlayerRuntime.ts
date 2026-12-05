@@ -37,8 +37,10 @@ export class PlayerRuntime {
   castTargetId: string | null = null;
   // Incantation protégée par Concentration : ni les dégâts ni le Silence ne l'interrompent.
   castProtected = false;
-  // Le combo se perd si le coup d'arme suivant ne part pas à temps (un round d'attaque manqué).
+  // Le combo se perd si la technique suivante ne part pas avant cet instant (temps de la partie, voir COMBO_WINDOW).
   comboExpiresAt = 0;
+  // Fin de la recharge commune des techniques de mêlée (voir TECHNIQUE_GCD).
+  techniqueReadyAt = 0;
   // Dernière fois (temps de la partie) où il a été touché ou a agi : le Chant de vitesse ne l'accélère qu'après
   // SONG_SPEED_CALM secondes de calme.
   lastEngagedAt = -Infinity;

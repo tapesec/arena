@@ -39,7 +39,7 @@ export const en = {
   "tutorial.goal.final": "When a camp reaches 1,000, the other camp stops respawning and the play area shrinks toward the center: wipe out the whole enemy team. After 15 minutes, nobody respawns.",
   "tutorial.goal.group": "Stay together: at the start, your team's bots follow the team leader until the first enemy is spotted.",
   "tutorial.controls.title": "Controls",
-  "tutorial.controls.abilities": "Your 8 abilities",
+  "tutorial.controls.abilities": "Your abilities",
   "tutorial.controls.move": "Run up, left, down or right on screen",
   "tutorial.controls.tab": "Next enemy",
   "tutorial.controls.attack": "Auto-attack",
@@ -276,6 +276,7 @@ export const en = {
   "ability.melee": "Melee range",
   "ability.range": "Range {range}\u00a0m",
   "ability.comboAfter": "Combo after {ability}",
+  "ability.chain": "Chain on this button: {steps} (next step within {s} s).",
   "ability.cooldownMin": "Cooldown {minutes}\u00a0min",
   "ability.cooldownSec": "Cooldown {seconds}\u00a0s",
 

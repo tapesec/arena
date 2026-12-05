@@ -13,7 +13,13 @@ export const ENDURANCE_REGEN = 2.5;
 
 // Distance maximale entre les centres de deux personnages pour frapper au corps à corps.
 export const MELEE_RANGE = 3;
-// Distance à laquelle le stick (touche C) suit sa cible : bien à portée de mêlée.
+// Techniques de mêlée immédiates (décidé le 2026-12-05) : elles partent à l'appui, en plus des coups d'arme, et une
+// recharge commune de TECHNIQUE_GCD secondes les espace.
+export const TECHNIQUE_GCD = 1.5;
+// Combo : la technique suivante d'un enchaînement doit partir dans les COMBO_WINDOW secondes qui suivent la précédente.
+export const COMBO_WINDOW = 3;
+
+// Distance à laquelle le suivi automatique garde sa cible : bien à portée de mêlée.
 export const STICK_DISTANCE = 2;
 
 export const SPELL_RANGE = 30;

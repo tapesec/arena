@@ -214,6 +214,19 @@ body,
   text-shadow: 0 0 2px #000, 0 0 3px #000;
 }
 
+/* Étape de l'enchaînement sur la case (chaîne sur un bouton), coin bas gauche. */
+.slot-chain {
+  position: absolute;
+  bottom: 1px;
+  left: 4px;
+  font-size: 9px;
+  color: #7cf0ff;
+  text-shadow: 0 0 2px #000, 0 0 3px #000;
+}
+.slot-touch .slot-chain { left: 50%; top: -4px; bottom: auto; transform: translateX(-50%); }
+
+.tooltip-chain { margin-top: 4px; color: #7cf0ff; font-size: 12px; }
+
 /* Recharge en cadran : l'ombre se retire comme une aiguille d'horloge, secondes au centre. */
 .slot-cooldown {
   position: absolute;
@@ -1842,7 +1855,7 @@ body,
   box-shadow: 0 0 10px #7cf0ff;
 }
 
-/* Technique de mêlée en attente du prochain coup d'arme : elle pulse jusqu'à ce qu'elle parte. */
+/* Technique de mêlée en attente (cible pas encore au contact, ou recharge commune) : elle pulse jusqu'à ce qu'elle parte. */
 .slot-queued {
   border-color: #ff9a3c;
   box-shadow: 0 0 8px #ff9a3c;
@@ -2612,21 +2625,6 @@ body,
 }
 
 /* Icône de la technique en attente, au bout de la jauge. */
-.swing-queued {
-  position: absolute;
-  right: -26px;
-  top: 50%;
-  width: 20px;
-  height: 20px;
-  transform: translateY(-50%);
-}
-
-.swing-queued svg {
-  width: 100%;
-  height: 100%;
-  fill: currentColor;
-}
-
 /* Pictogramme de la position qu'exige une technique (dos, flanc), coin haut droit de la case. */
 .slot-position-badge {
   position: absolute;

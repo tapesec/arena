@@ -36,7 +36,7 @@ export const fr: Record<TextKey, string> = {
   "tutorial.goal.final": "Quand un camp atteint 1\u00a0000, le camp d'en face ne réapparaît plus et la zone de jeu se resserre vers le centre\u00a0: il faut éliminer toute l'équipe adverse. Au bout de 15\u00a0minutes, plus personne ne réapparaît.",
   "tutorial.goal.group": "Restez groupés\u00a0: au départ, les bots de votre équipe suivent le chef d'équipe jusqu'au premier ennemi aperçu.",
   "tutorial.controls.title": "Les commandes",
-  "tutorial.controls.abilities": "Vos 8 compétences",
+  "tutorial.controls.abilities": "Vos compétences",
   "tutorial.controls.move": "Courir vers le haut, la gauche, le bas ou la droite de l'écran",
   "tutorial.controls.tab": "Ennemi suivant",
   "tutorial.controls.attack": "Attaque automatique",
@@ -261,6 +261,7 @@ export const fr: Record<TextKey, string> = {
   "ability.melee": "Au contact",
   "ability.range": "Portée {range}\u00a0m",
   "ability.comboAfter": "Combo après {ability}",
+  "ability.chain": "Enchaînement sur cette case\u00a0: {steps} (la suite dans les {s}\u00a0s).",
   "ability.cooldownMin": "Recharge {minutes}\u00a0min",
   "ability.cooldownSec": "Recharge {seconds}\u00a0s",
 

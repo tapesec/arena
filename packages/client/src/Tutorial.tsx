@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { getAbility, getClass, ORDERS, ROLL_COOLDOWN, type ClassId } from "@arena/shared";
+import { barAbilities, getAbility, getClass, ORDERS, ROLL_COOLDOWN, type ClassId } from "@arena/shared";
 import { abilityColor, abilityIcon } from "./abilityBar";
 import { abilityName, className, moveKeys, t, type TextKey } from "./i18n";
 import { OrderWheelGraphic } from "./OrderWheelGraphic";
@@ -275,7 +275,7 @@ function ClassSlide({ classId }: { classId: ClassId | "" }) {
         <div className="tutorial-class">
           <div className="tutorial-class-name">{className(classDef.id)}</div>
           <div className="tutorial-bar">
-            {classDef.abilities.map((abilityId, i) => (
+            {barAbilities(classDef).map((abilityId, i) => (
               <div key={abilityId} className={`tutorial-ability${getAbility(abilityId)?.ultimate ? " ultimate" : ""}`} title={abilityName(abilityId)}>
                 <span className="tutorial-icon" style={{ color: abilityColor(abilityId) }} dangerouslySetInnerHTML={{ __html: abilityIcon(abilityId) ?? "" }} />
                 {!IS_TOUCH && <Key label={String(i + 1)} accent />}

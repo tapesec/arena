@@ -9,7 +9,7 @@
 // Compétences : un toucher la lance (au relâché) ; un appui long (LONG_PRESS_MS) montre son infobulle sans la lancer.
 // Attaque, roulade et boutons de cible partent dès l'appui.
 import { type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from "react";
-import { getAbility, getClass } from "@arena/shared";
+import { barAbilities, getAbility, getClass } from "@arena/shared";
 import { abilityStatus } from "../abilityStatus";
 import { t } from "../i18n";
 import { useHudStore } from "../store";
@@ -99,7 +99,7 @@ export function TouchActionPad() {
     return () => document.documentElement.classList.remove("touch-pad-shown");
   }, [shown]);
   if (!self || !classDef) return null;
-  const abilities = classDef.abilities;
+  const abilities = barAbilities(classDef);
   const tooltipAbility = tooltip ? getAbility(tooltip) : undefined;
 
   return (

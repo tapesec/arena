@@ -18,6 +18,7 @@ import {
   distance,
   getAbility,
   getClass,
+  barAbilities,
   hasLineOfSight,
   isFacing,
   facingTowards,
@@ -950,7 +951,8 @@ export class Game {
     }
     if (action.startsWith("slot")) {
       const slot = Number(action.slice(4)) - 1;
-      const abilityId = this.self && getClass(this.self.state.classId)?.abilities[slot];
+      const classDef = this.self && getClass(this.self.state.classId);
+      const abilityId = classDef ? barAbilities(classDef)[slot] : undefined;
       if (abilityId) this.castAbility(abilityId);
       return;
     }

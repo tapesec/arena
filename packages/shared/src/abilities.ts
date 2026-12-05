@@ -70,13 +70,15 @@ export interface AbilityDef {
   target: AbilityTarget;
   // Compétence ultime (une par classe, longue recharge), signalée sur l'écran de choix.
   ultimate?: boolean;
-  // Technique de mêlée (comme les styles de DAoC) : elle part au prochain coup d'arme, à la place du coup normal
-  // (aussitôt si l'arme est prête). Peut être esquivée, bloquée, et profite du buff de force et des critiques.
+  // Technique de mêlée : elle part à l'appui (dès le contact si la cible est loin), en plus des coups d'arme ; une
+  // recharge commune (TECHNIQUE_GCD) espace les techniques. Peut être esquivée, bloquée, et profite du buff de force
+  // et des critiques.
   melee?: boolean;
   // Position exigée par rapport à la cible.
   position?: "back" | "side";
-  // Combo : technique qui ne part que si le coup d'arme précédent du lanceur, sur la même cible, était cette
-  // technique et a porté (pas de coup normal entre les deux, ni esquive ni blocage).
+  // Combo : technique qui ne part que si la technique précédente du lanceur, sur la même cible, était celle-ci et a
+  // porté (ni esquive ni blocage) il y a moins de COMBO_WINDOW secondes. Pas de case à elle : elle s'enchaîne sur le
+  // bouton de la première technique de la chaîne (voir chainStep).
   after?: string;
   // Attaque de mêlée instantanée qui n'est pas une technique (Coup de pied) : elle part aussitôt, peut être esquivée,
   // bloquée ou absorbée comme un coup d'arme.
@@ -121,7 +123,7 @@ const list: AbilityDef[] = [
   {
     id: "shieldBash",
     name: "Coup de bouclier",
-    description: "Stun 2 s. Technique de mêlée : part au prochain coup d'arme.",
+    description: "Stun 2 s. Technique de mêlée : part aussitôt.",
     castTime: 0,
     resource: "endurance",
     cost: 40,
@@ -148,7 +150,7 @@ const list: AbilityDef[] = [
   {
     id: "powerStrike",
     name: "Coup puissant",
-    description: "100 dégâts, à la place du coup normal, quelle que soit la position. Technique de mêlée : part au prochain coup d'arme.",
+    description: "100 dégâts, en plus du coup d'arme, quelle que soit la position. Technique de mêlée : part aussitôt.",
     castTime: 0,
     resource: "endurance",
     cost: 20,
@@ -187,7 +189,7 @@ const list: AbilityDef[] = [
   {
     id: "cripplingStrike",
     name: "Frappe handicapante",
-    description: "100 dégâts, à la place du coup normal, et snare pendant 8 s. Dans le dos de la cible. Technique de mêlée : part au prochain coup d'arme.",
+    description: "100 dégâts, en plus du coup d'arme, et snare pendant 8 s. Dans le dos de la cible. Technique de mêlée : part aussitôt.",
     castTime: 0,
     resource: "endurance",
     cost: 15,
@@ -557,7 +559,7 @@ const list: AbilityDef[] = [
   {
     id: "backstab",
     name: "Attaque dans le dos",
-    description: "270 dégâts, à la place du coup normal. Dans le dos de la cible. Technique de mêlée : part au prochain coup d'arme.",
+    description: "270 dégâts, en plus du coup d'arme. Dans le dos de la cible. Technique de mêlée : part aussitôt.",
     castTime: 0,
     resource: "endurance",
     cost: 25,
@@ -571,7 +573,7 @@ const list: AbilityDef[] = [
   {
     id: "flankStrike",
     name: "Attaque de flanc",
-    description: "190 dégâts, à la place du coup normal, et ralentit de 40 % pendant 8 s. Sur le flanc de la cible. Technique de mêlée : part au prochain coup d'arme.",
+    description: "190 dégâts, en plus du coup d'arme, et ralentit de 40 % pendant 8 s. Sur le flanc de la cible. Technique de mêlée : part aussitôt.",
     castTime: 0,
     resource: "endurance",
     cost: 20,
@@ -631,7 +633,7 @@ const list: AbilityDef[] = [
     id: "poisonBlade",
     name: "Lame empoisonnée",
     description:
-      "Combo, juste après une Attaque dans le dos qui a porté : 300 dégâts de poison en 10 s. Technique de mêlée : part au prochain coup d'arme.",
+      "Combo, dans les 3 s après une Attaque dans le dos qui a porté (même case) : 300 dégâts de poison en 10 s. Technique de mêlée : part aussitôt.",
     castTime: 0,
     resource: "endurance",
     cost: 20,
@@ -646,7 +648,7 @@ const list: AbilityDef[] = [
     id: "gangrene",
     name: "Gangrène",
     description:
-      "Combo, juste après une Lame empoisonnée qui a porté : 350 dégâts, et la cible reçoit 50 % de soins en moins pendant 10 s. Technique de mêlée : part au prochain coup d'arme.",
+      "Combo, dans les 3 s après une Lame empoisonnée qui a porté (même case) : 350 dégâts, et la cible reçoit 50 % de soins en moins pendant 10 s. Technique de mêlée : part aussitôt.",
     castTime: 0,
     resource: "endurance",
     cost: 10,
@@ -664,7 +666,7 @@ const list: AbilityDef[] = [
     id: "armorBreak",
     name: "Brise armure",
     description:
-      "Combo, juste après une Attaque de flanc qui a porté : 250 dégâts, et la cible subit 25 % de dégâts de mêlée en plus pendant 10 s. Technique de mêlée : part au prochain coup d'arme.",
+      "Combo, dans les 3 s après une Attaque de flanc qui a porté (même case) : 250 dégâts, et la cible subit 25 % de dégâts de mêlée en plus pendant 10 s. Technique de mêlée : part aussitôt.",
     castTime: 0,
     resource: "endurance",
     cost: 10,
@@ -697,6 +699,32 @@ export const ABILITIES: Record<string, AbilityDef> = Object.fromEntries(list.map
 
 export function getAbility(id: string): AbilityDef | undefined {
   return Object.prototype.hasOwnProperty.call(ABILITIES, id) ? ABILITIES[id] : undefined;
+}
+
+// Première technique d'un enchaînement (elle-même si ce n'est pas un combo) : celle qui a une case sur la barre.
+export function chainRoot(abilityId: string): string {
+  let id = abilityId;
+  for (let ability = getAbility(id); ability?.after; ability = getAbility(id)) id = ability.after;
+  return id;
+}
+
+// Chaînes sur un bouton (décidé le 2026-12-05) : appuyer sur la case d'une technique lance l'étape suivante de son
+// enchaînement quand la précédente vient de porter (combo : technique du lanceur sur cette cible), sinon la technique
+// elle-même. classAbilities : compétences de la classe (une suite absente, à débloquer plus tard, n'est pas proposée).
+export function chainStep(classAbilities: readonly string[], pressedId: string, combo: string): string {
+  if (!combo) return pressedId;
+  const next = classAbilities.find((id) => getAbility(id)?.after === combo && chainRoot(id) === pressedId);
+  return next ?? pressedId;
+}
+
+// Étapes d'un enchaînement, dans l'ordre, à partir de sa première technique (pour l'infobulle).
+export function chainSteps(classAbilities: readonly string[], rootId: string): string[] {
+  const steps = [rootId];
+  for (;;) {
+    const next = classAbilities.find((id) => getAbility(id)?.after === steps[steps.length - 1]);
+    if (!next) return steps;
+    steps.push(next);
+  }
 }
 
 // Sort magique (lancé avec du mana, hors technique de mêlée) : ses contrôles sont « magiques » et le Cri de

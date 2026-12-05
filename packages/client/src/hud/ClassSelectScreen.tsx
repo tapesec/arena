@@ -1,6 +1,6 @@
 // Écran de choix de classe : cartes des classes (portraits), compétences de chaque classe, équipe et compte à rebours.
 import { useCallback, useEffect, useState } from "react";
-import { CLASS_LIST, getAbility, type ClassId } from "@arena/shared";
+import { CLASS_LIST, barAbilities, chainSteps, getAbility, type ClassId } from "@arena/shared";
 import { audio } from "../audio/AudioManager";
 import { abilityColor, abilityIcon } from "../abilityBar";
 import { UI_SOUNDS } from "../game/commonSounds";
@@ -131,8 +131,8 @@ function ClassCards({ camp, selected, onSelect }: { camp: number; selected: stri
           </button>
           {!IS_TOUCH && <p className="lobby-class-summary">{classSummary(c.id)}</p>}
           <div className="lobby-abilities">
-            {c.abilities.map((abilityId, slot) => (
-              <LobbyAbility key={abilityId} abilityId={abilityId} slot={slot} />
+            {barAbilities(c).map((abilityId, slot) => (
+              <LobbyAbility key={abilityId} abilityId={abilityId} slot={slot} chain={chainSteps(c.abilities, abilityId)} />
             ))}
           </div>
         </div>
@@ -143,7 +143,7 @@ function ClassCards({ camp, selected, onSelect }: { camp: number; selected: stri
 
 // Icône d'une compétence dans le choix de classe, avec sa touche (comme sur la barre de jeu), un liseré doré pour
 // l'ultime, et l'infobulle de la barre de jeu au survol (ou au focus clavier). slot : sa place dans la barre (0 = touche 1).
-function LobbyAbility({ abilityId, slot }: { abilityId: string; slot: number }) {
+function LobbyAbility({ abilityId, slot, chain }: { abilityId: string; slot: number; chain: string[] }) {
   const [shown, setShown] = useState(false);
   const ability = getAbility(abilityId);
   if (!ability) return null;
@@ -162,7 +162,7 @@ function LobbyAbility({ abilityId, slot }: { abilityId: string; slot: number }) 
       <span className="slot-key">{(slot + 1) % 10}</span>
       {ability.ultimate && <span className="lobby-ultimate-star" aria-hidden="true">★</span>}
       {ability.position && <PositionBadge position={ability.position} wrong={false} />}
-      {shown && <AbilityTooltip ability={ability} tag={ability.ultimate ? t("lobby.ultimate") : undefined} />}
+      {shown && <AbilityTooltip ability={ability} tag={ability.ultimate ? t("lobby.ultimate") : undefined} chain={chain} />}
     </div>
   );
 }
