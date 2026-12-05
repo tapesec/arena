@@ -59,8 +59,6 @@ function devFilesEndpoint(): Plugin {
         })();
       };
       server.middlewares.use("/__dev-file", handle((url) => url.replace(/^\//, "").split("?")[0]));
-      // Ancienne adresse du calage des animations (pages ouvertes avant la mise à jour).
-      server.middlewares.use("/__animation-tuning", handle(() => "animationTuning"));
     },
   };
 }

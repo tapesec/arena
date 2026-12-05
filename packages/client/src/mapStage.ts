@@ -916,7 +916,6 @@ export class MapStage {
     // Sol plat autour de la carte (quatre bandes, sans recouvrir la carte), au niveau moyen de son bord ; remplacé par la
     // couronne hors-jeu quand elle est construite.
     const outsideMaterial = new StandardMaterial("map-outside-material", this.scene);
-    this.outsideMaterial = outsideMaterial;
     // Texture de fond de la carte (première couche de la peinture), comme le sol qui la borde.
     const background = GROUND_PAINT_TEXTURES[paint.layers[0]] ?? { file: GROUND_TEXTURES.grass, tile: GRASS_TILE };
     outsideMaterial.diffuseTexture = this.tiled(background.file, (size + MARGIN * 2) / background.tile);
@@ -938,7 +937,6 @@ export class MapStage {
     }
   }
   private outsideBands: Mesh[] = [];
-  private outsideMaterial: StandardMaterial | null = null;
 
   // --- Couronne hors-jeu (voir mapRim.ts) ---
 
