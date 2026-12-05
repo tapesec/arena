@@ -51,7 +51,7 @@ export interface SelfFrame extends UnitFrame {
   endurance: number;
   maxEndurance: number;
   attacking: boolean;
-  // Verrou sur la cible : "stick" (C) ou "".
+  // Verrou sur la cible : "stick" (suivi automatique en attaquant au corps à corps) ou "".
   lock: string;
   // Chant du Barde en cours (id de la compétence, "" si aucun).
   song: string;
@@ -200,12 +200,11 @@ export interface GameActions {
   castAbility: (abilityId: string) => void;
   // Roulade (clic sur sa case, comme Espace).
   roll: () => void;
-  // Boutons du tactile (voir TouchActionPad) : attaque automatique (R), ennemi suivant (Tab), lâcher la cible (Échap),
-  // suivre la cible (C).
+  // Boutons du tactile (voir TouchActionPad) : attaque automatique (R), ennemi suivant (Tab), lâcher la cible
+  // (Échap).
   toggleAttack: () => void;
   nextTarget: () => void;
   clearTarget: () => void;
-  stick: () => void;
   // Appui sur le bouton des ordres (tactile) : ouvre la roue des ordres, voir OrderWheel.openTouch.
   openOrderWheel: (pointerId: number, x: number, y: number) => void;
 }

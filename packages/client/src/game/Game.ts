@@ -392,7 +392,6 @@ export class Game {
       toggleAttack: () => this.handleAction("toggleAttack"),
       nextTarget: () => this.handleAction("nextTarget"),
       clearTarget: () => this.handleAction("clearTarget"),
-      stick: () => this.handleAction("stick"),
       openOrderWheel: (pointerId, x, y) => this.orderWheel.openTouch(pointerId, x, y),
     });
 
@@ -966,9 +965,6 @@ export class Game {
       case "toggleAttack":
         this.room.send("toggleAttack");
         this.restoreMove();
-        break;
-      case "stick":
-        this.room.send("stick");
         break;
       case "resetCamera":
         this.camera.resetZoom();

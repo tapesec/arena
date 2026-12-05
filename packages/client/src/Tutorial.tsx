@@ -170,10 +170,6 @@ function ControlsSlide() {
               <span>{t("tutorial.controls.roll", { s: ROLL_COOLDOWN })}</span>
             </div>
             <div className="tutorial-keygroup">
-              <Key label="C" />
-              <span>{t("tutorial.controls.lock")}</span>
-            </div>
-            <div className="tutorial-keygroup">
               <Key label="F1" wide />
               <span>{t("tutorial.controls.self")}</span>
             </div>
@@ -210,7 +206,6 @@ const TOUCH_ICONS = {
   attack: '<path d="M6 18 L18 6 M18 6 L19 3 L16 4 M5 16 L8 19 M18 18 L6 6 M6 6 L5 3 L8 4 M19 16 L16 19" fill="none"/>',
   skill: '<path d="M12 3 L14.2 9.3 L21 9.5 L15.6 13.6 L17.6 20 L12 16.2 L6.4 20 L8.4 13.6 L3 9.5 L9.8 9.3 Z" fill="none"/>',
   roll: '<path d="M20 12 a8 8 0 1 1 -3-6.2 M17 2 V6 H13" fill="none"/>',
-  follow: '<path d="M3 12 H13 M9 7 L14 12 L9 17" fill="none"/><circle cx="18" cy="12" r="2.5" fill="currentColor"/>',
   clear: '<path d="M6 6 L18 18 M18 6 L6 18"/>',
 } as const;
 
@@ -222,7 +217,6 @@ function TouchControlsSlide() {
     ["attack", t("tutorial.touch.attack")],
     ["skill", t("tutorial.touch.skills")],
     ["roll", t("tutorial.touch.roll", { s: ROLL_COOLDOWN })],
-    ["follow", t("tutorial.touch.follow")],
     ["clear", t("tutorial.touch.clear")],
   ];
   return (
