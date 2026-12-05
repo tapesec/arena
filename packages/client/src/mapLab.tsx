@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import "@babylonjs/core/Meshes/thinInstanceMesh";
 import { MAP_EMITTER_KINDS, type MapMusic, type MapSoundMix, type MapEmitterKind, type MapStart, type MapControl, DEFAULT_CONTROL, NO_WATER, type ScatterRule, type GameMap, type MapCollision, type MapObject } from "@arena/shared";
 import { assetUrl } from "./assets";
+import { IS_TOUCH } from "./touch";
 import { GROUND_PAINT_TEXTURES } from "./game/groundPaintMaterial";
 import { type Brush } from "./groundPaint";
 import { MAX_SCATTER } from "./scatter";
@@ -349,7 +350,9 @@ export function MapEditor() {
         </div>
         {notice && <p className="lab-note">{notice}</p>}
         <p className="lab-note">
-          Caméra libre : clic maintenu pour regarder, Z/Q/S/D (ou W/A/S/D) pour avancer, E ou Espace pour monter, C pour descendre, Maj pour aller plus vite.
+          {IS_TOUCH
+            ? "Caméra : deux doigts pour la déplacer, pincer pour avancer ou reculer, tourner les doigts pour pivoter ; en mode Décors, un doigt pour regarder autour."
+            : "Caméra libre : clic maintenu pour regarder, Z/Q/S/D (ou W/A/S/D) pour avancer, E ou Espace pour monter, C pour descendre, Maj pour aller plus vite."}
         </p>
 
         <h4>Mode jeu</h4>
@@ -368,10 +371,11 @@ export function MapEditor() {
           </select>
         </label>
         <div className="map-buttons">
-          <button className={playing ? "lab-tab-active" : ""} disabled={!stage || !!message} onClick={() => (playing ? stopPlay() : startPlay())} title="Échap pour revenir à l'édition">
+          <button className={playing ? "lab-tab-active" : ""} disabled={!stage || !!message || (IS_TOUCH && !playing)} onClick={() => (playing ? stopPlay() : startPlay())} title="Échap pour revenir à l'édition">
             {playing ? "Revenir à l'édition" : "Jouer"}
           </button>
         </div>
+        {IS_TOUCH && <p className="lab-note">Le mode jeu se commande au clavier : il n'est pas disponible au doigt.</p>}
         {stage && <SoundMixPanel stage={stage} mix={edit.soundMix} playing={playing} />}
         {stage && <ZoneTrialPanel stage={stage} />}
         {playing && (
@@ -483,16 +487,21 @@ export function MapEditor() {
           <input type="checkbox" checked={collisions} onChange={(e) => setCollisions(e.target.checked)} />
           Afficher les collisions
         </label>
+        {IS_TOUCH && <TouchEditButtons stage={stage} edit={edit} />}
         {collisions && (
           <p className="lab-note">
             <span style={{ color: "#ff4033" }}>■</span> passage et vue · <span style={{ color: "#ffa61a" }}>■</span> passage · <span style={{ color: "#4d99ff" }}>■</span> vue
           </p>
         )}
+        {IS_TOUCH ? (
+          <p className="lab-note">Toucher : choisir un décor (et son groupe). Agrandir : tirer le cube central. Deux touchers sur un décor allumé : déplacer sa lumière.</p>
+        ) : (
         <p className="lab-note">
           Clic : choisir un décor (et son groupe ; Alt + clic : la pièce seule). Maj + clic : en ajouter ou en retirer. Suppr : effacer. Ctrl + D : dupliquer.
           Agrandir (T) : tirer le cube central ; + et - : 10 % de plus ou de moins.
           Ctrl + C / Ctrl + V : copier, coller sous la souris. Ctrl + G : lier en groupe (Ctrl + Maj + G : délier). Échap : rien choisir.
         </p>
+        )}
 
         {stage && <StartsPanel stage={stage} starts={edit.starts} />}
         {stage && <ControlPanel stage={stage} control={edit.control} />}
@@ -1318,6 +1327,53 @@ function NumberField({ label, value, step, min, onChange }: { label: string; val
   );
 }
 
+// Écran tactile : boutons des raccourcis clavier du mode Décors.
+function TouchEditButtons({ stage, edit }: { stage: MapStage | null; edit: EditState }) {
+  const [additive, setAdditive] = useState(false);
+  useEffect(() => {
+    if (stage) stage.addToSelection = additive;
+  }, [stage, additive]);
+  const none = !stage || !edit.selection.length;
+  return (
+    <>
+      {edit.placing && (
+        <div className="map-buttons">
+          <button onClick={() => stage?.turnGhost(-1)}>↺ Tourner</button>
+          <button onClick={() => stage?.turnGhost(1)}>↻ Tourner</button>
+          <button onClick={() => stage?.stopPlacing()}>Arrêter la pose</button>
+        </div>
+      )}
+      <div className="map-buttons">
+        <button disabled={none} onClick={() => stage?.duplicate()}>
+          Dupliquer
+        </button>
+        <button disabled={none} onClick={() => stage?.copy()}>
+          Copier
+        </button>
+        <button disabled={!stage || !edit.clipboard} onClick={() => stage?.paste()}>
+          Coller
+        </button>
+        <button disabled={!stage || edit.selection.length < 2} onClick={() => stage?.link()}>
+          Grouper
+        </button>
+        <button disabled={none} onClick={() => stage?.unlink()}>
+          Dégrouper
+        </button>
+        <button disabled={none} onClick={() => stage?.deleteSelection()}>
+          Supprimer
+        </button>
+        <button disabled={none} onClick={() => stage?.select([])}>
+          Rien choisir
+        </button>
+      </div>
+      <label className="appearance-row">
+        <input type="checkbox" checked={additive} onChange={(e) => setAdditive(e.target.checked)} />
+        Ajouter à la sélection (comme Maj + clic)
+      </label>
+    </>
+  );
+}
+
 // Menu de tous les décors : recherche, pack, catégories ; un clic choisit le décor à poser (clic dans la scène : poser ;
 // Maj + clic : poser une fois et le choisir ; R / Maj + R : tourner ; clic droit ou Échap : arrêter).
 function DecorMenu({
@@ -1349,8 +1405,10 @@ function DecorMenu({
       <h4>Décors</h4>
       {placing && (
         <p className="lab-note">
-          Pose de <b>{CATALOG_ITEMS.get(placing)?.name ?? placing}</b> : clic pour poser (Maj + clic : une fois puis le choisir), R / Maj + R pour tourner,
-          clic droit ou Échap pour arrêter.
+          Pose de <b>{CATALOG_ITEMS.get(placing)?.name ?? placing}</b> :{" "}
+          {IS_TOUCH
+            ? "toucher le sol pour poser ; boutons Tourner et Arrêter la pose plus haut."
+            : "clic pour poser (Maj + clic : une fois puis le choisir), R / Maj + R pour tourner, clic droit ou Échap pour arrêter."}
         </p>
       )}
       <NumberField label="Taille des décors posés" value={placeScale} step={0.25} min={0.05} onChange={(v) => setPlaceScale(round(v))} />

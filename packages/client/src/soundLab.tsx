@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { IS_TOUCH } from "./touch";
 import { MIN_PART, gameGroupsUsing, isPartOf, partName, pendingEdits, sameEdits, segmentsOf, type CatalogSound, type SoundEdits } from "./audio/soundEdits";
 
 // Onglet « Sons » de animation-lab.html : parcourir et écouter le catalogue des sons, en retirer, et découper les
@@ -219,6 +220,10 @@ export function SoundEditor(props: {
   const [failed, setFailed] = useState(false);
   const [threshold, setThreshold] = useState(DEFAULT_THRESHOLD);
   const [gap, setGap] = useState(DEFAULT_GAP);
+  // Écran tactile (ni Maj ni double-clic) : un toucher sur l'onde ajoute une coupe, un toucher sur une coupe la retire.
+  const [cutMode, setCutMode] = useState(false);
+  // La coupe vient d'être glissée : le clic qui suit ne la retire pas.
+  const cutMoved = useRef(false);
   const cuts = edits.cuts[source] ?? [];
   const duration = buffer?.duration ?? sound.duration;
   const segments = segmentsOf(duration, cuts);
@@ -306,9 +311,12 @@ export function SoundEditor(props: {
     event.stopPropagation();
     event.preventDefault();
     const x0 = event.clientX;
+    cutMoved.current = false;
     // Un double-clic (pour retirer la coupe) ne doit pas compter comme un glissement.
     const move = (e: PointerEvent) => {
-      if (Math.abs(e.clientX - x0) > 3) setCuts(cuts.map((t, i) => (i === index ? timeAt(e) : t)));
+      if (Math.abs(e.clientX - x0) <= 3) return;
+      cutMoved.current = true;
+      setCuts(cuts.map((t, i) => (i === index ? timeAt(e) : t)));
     };
     const up = () => {
       window.removeEventListener("pointermove", move);
@@ -349,7 +357,7 @@ export function SoundEditor(props: {
           ref={canvasRef}
           onClick={(e) => {
             // Un clic écoute à partir de là ; avec Maj, ajoute une coupe.
-            if (e.shiftKey && !intact && !splitDone) setCuts([...cuts, timeAt(e)]);
+            if ((e.shiftKey || cutMode) && !intact && !splitDone) setCuts([...cuts, timeAt(e)]);
             else void soundPlayer.play(source, timeAt(e));
           }}
         />
@@ -360,13 +368,29 @@ export function SoundEditor(props: {
               className="sound-cut"
               style={{ left: `${(t / duration) * 100}%` }}
               onPointerDown={(e) => dragCut(i, e)}
+              // Au clic de la coupe (et pas au relâché : le clic tomberait sur l'onde et remettrait une coupe).
+              onClick={() => cutMode && !cutMoved.current && setCuts(cuts.filter((_, j) => j !== i))}
               onDoubleClick={() => setCuts(cuts.filter((_, j) => j !== i))}
               title={`Coupe à ${seconds(t)} : glisser pour déplacer, double-clic pour retirer`}
             />
           ))}
         <div ref={headRef} className="sound-head-mark" />
       </div>
-      <small className="lab-hint">Clic : écouter à partir de là · Maj + clic : ajouter une coupe · glisser une coupe : la déplacer · double-clic : la retirer</small>
+      {IS_TOUCH ? (
+        <div className="lab-controls">
+          {!intact && !splitDone && (
+            <label className="lab-check">
+              <input type="checkbox" checked={cutMode} onChange={(e) => setCutMode(e.target.checked)} />
+              Couper au toucher
+            </label>
+          )}
+          <small className="lab-hint">
+            {cutMode ? "Toucher l'onde : ajouter une coupe · toucher une coupe : la retirer · glisser une coupe : la déplacer" : "Toucher l'onde : écouter à partir de là · glisser une coupe : la déplacer"}
+          </small>
+        </div>
+      ) : (
+        <small className="lab-hint">Clic : écouter à partir de là · Maj + clic : ajouter une coupe · glisser une coupe : la déplacer · double-clic : la retirer</small>
+      )}
 
       {intact ? (
         <p className="lab-note">Licence CC BY-ND : ce son ne peut pas être découpé ni modifié.</p>

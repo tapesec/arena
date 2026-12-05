@@ -135,6 +135,7 @@ import catalog from "./animationCatalog.json";
 import "./styles.css";
 import { rebaseDraft, readStorage, useDevFileDraft, writeStorage, type DevFileDraft, type StoredDraft } from "./labDrafts";
 import { enableToonStyle, toonStyleRequested } from "./game/toonStyle";
+import { IS_TOUCH } from "./touch";
 
 // Page de réglage des animations de compétence (http://localhost:5173/animation-lab.html), en développement
 // seulement. Pour chaque compétence d'une classe : l'animation, la portion jouée et la vitesse, sur une timeline.
@@ -2340,7 +2341,7 @@ function AnimationLab() {
             ← Retour à {abilityName(abilityId)}
           </button>
         )}
-        <span className="lab-hint">Souris : tourner autour · molette : zoom · espace : lecture</span>
+        {!["sons", "communs", "carte", "mode"].includes(tab) && <span className="lab-hint">{IS_TOUCH ? "Un doigt : tourner autour · deux doigts : zoom" : "Souris : tourner autour · molette : zoom · espace : lecture"}</span>}
         <span className="anim-pages">
           {message && <span className="lab-message">{message}</span>}
           <button

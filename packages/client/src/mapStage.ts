@@ -92,6 +92,7 @@ export const EMITTER_LABELS: Record<MapEmitterKind, string> = { smoke: "fumée",
 const LAMP_ON_CHARACTER = 2.4;
 // Deux clics plus rapprochés (ms) : un double-clic.
 const DOUBLE_CLICK_MS = 400;
+const TOUCH_EVENTS = ["pointerdown", "pointermove", "pointerup", "pointercancel"] as const;
 
 // Partie d'un décor placée par rapport à lui (lumière, émetteur de particules).
 type HandlePart = "light" | "emitter";
@@ -185,6 +186,13 @@ const CAMERA_SPEED = 0.6;
 const CAMERA_BOOST = 4;
 // Un clic : le pointeur a bougé de moins de tant de pixels entre l'appui et le relâchement (au-delà : la caméra tourne).
 const CLICK_SLOP = 5;
+// Écran tactile : un doigt bouge davantage qu'une souris pendant un appui.
+const TOUCH_SLOP = 12;
+// Doigt posé en peinture, relief ou gomme : le geste attend ce délai (ms), le temps qu'un deuxième doigt se pose pour
+// déplacer la caméra sans marquer le sol.
+const TOUCH_DELAY = 120;
+// Gestes tactiles de la caméra : radians par pixel pour regarder autour.
+const TOUCH_LOOK = 0.004;
 // Décalage des copies faites par « Dupliquer » (m).
 const DUPLICATE_OFFSET = 2;
 // Brouillon d'édition gardé dans le navigateur.
@@ -335,6 +343,13 @@ export class MapStage {
   private clipboard: MapObject[] = [];
   private pointerDown: { x: number; y: number } | null = null;
   private pointerGround: { x: number; z: number } | null = null;
+  // Clic sur un décor : l'ajoute à la sélection (ou l'en retire) comme Maj + clic (écran tactile, sans clavier).
+  addToSelection = false;
+  // Doigts posés sur la scène ; deux doigts déplacent la caméra, et plus rien d'autre jusqu'au dernier doigt levé.
+  private touches = new Map<number, { x: number; y: number }>();
+  private touchCamera = false;
+  // Geste sur le sol en attente (voir TOUCH_DELAY).
+  private pendingTouch: number | null = null;
   onEdit: () => void = () => {};
   // Mode jeu : personnage jouable (null : édition), et personnages du jeu chargés une fois.
   private player: MapPlayer | null = null;
@@ -412,6 +427,9 @@ export class MapStage {
     this.camera.speed = CAMERA_SPEED;
     this.camera.angularSensibility = 1500;
     this.setCameraKeys(true);
+    // Écran tactile : les gestes de onTouch remplacent ceux de Babylon (glisser fait avancer, le doigt fait la souris).
+    this.camera.inputs.removeByType("FreeCameraTouchInput");
+    (this.camera.inputs.attached.mouse as unknown as { touchEnabled: boolean }).touchEnabled = false;
     this.camera.attachControl(true);
     // Ctrl relâché hors de la page : les touches de la caméra reviennent quand la page reprend la main.
     window.addEventListener("blur", this.onBlur);
@@ -424,6 +442,8 @@ export class MapStage {
     depthLayer.utilityLayerScene.autoClearDepthAndStencil = false;
     this.gizmos = new GizmoManager(this.scene, 1, this.gizmoLayer, depthLayer);
     this.gizmos.usePointerToAttachGizmos = false;
+    // Poignées plus grandes sous le doigt.
+    if (IS_TOUCH) this.gizmos.scaleRatio = 1.6;
     this.gizmos.positionGizmoEnabled = true;
     this.gizmos.rotationGizmoEnabled = true;
     this.gizmos.scaleGizmoEnabled = true;
@@ -462,6 +482,8 @@ export class MapStage {
     this.scene.onPointerObservable.add((info) => this.onPointer(info));
     canvas.addEventListener("contextmenu", this.onContextMenu);
     canvas.addEventListener("pointerleave", this.onPointerLeave);
+    // En capture : un deuxième doigt est compté avant que onPointer (Babylon) ne voie son appui.
+    for (const type of TOUCH_EVENTS) canvas.addEventListener(type, this.onTouch, true);
     window.addEventListener("keydown", this.onKey);
     window.addEventListener("keyup", this.onKey);
     window.addEventListener("resize", this.resize);
@@ -1602,6 +1624,7 @@ export class MapStage {
   }
 
   private endStroke() {
+    this.cancelPendingTouch();
     this.endErase();
     const stroke = this.stroke;
     this.stroke = null;
@@ -3062,6 +3085,15 @@ export class MapStage {
     // Mode jeu : la souris est à la caméra du jeu.
     if (this.player) return;
     const event = info.event as PointerEvent;
+    const touch = event.pointerType === "touch";
+    // Deux doigts : la caméra seulement (voir onTouch).
+    if (touch && this.touchCamera) return;
+    // Un doigt n'a pas survolé la scène avant de se poser : le point du sol sous lui est pris à l'appui.
+    if (touch && info.type === PointerEventTypes.POINTERDOWN) {
+      this.pointerGround = this.groundAtPointer();
+      if (this.placing && this.pointerGround) this.moveGhost(this.pointerGround);
+    }
+    const slop = touch ? TOUCH_SLOP : CLICK_SLOP;
     if (info.type === PointerEventTypes.POINTERMOVE) {
       this.pointerGround = this.groundAtPointer();
       if (this.placing && this.pointerGround) this.moveGhost(this.pointerGround);
@@ -3082,7 +3114,7 @@ export class MapStage {
         const moved = Math.hypot(event.clientX - this.pointerDown.x, event.clientY - this.pointerDown.y);
         this.pointerDown = null;
         const at = this.groundAtPointer();
-        if (moved <= CLICK_SLOP && at) this.addPathPoint(at);
+        if (moved <= slop && at) this.addPathPoint(at);
       }
       return;
     }
@@ -3090,14 +3122,21 @@ export class MapStage {
       if (event.button !== 0) return;
       if (info.type === PointerEventTypes.POINTERDOWN) {
         // Un geste est déjà en cours (Babylon peut signaler deux fois le même appui) : il continue.
-        if (this.stroke || this.sculpting || this.erasingDecor) return;
-        const at = this.groundAtPointer();
-        if (at && this.tool === "erase") {
-          this.erasingDecor = new Map();
-          this.eraseAt(at);
-        } else if (at && this.tool === "paint") this.startStroke(at, event.pointerId);
-        else if (at) this.startSculpt(at, event.pointerId, event.shiftKey);
+        if (this.stroke || this.sculpting || this.erasingDecor || this.pendingTouch !== null) return;
+        const pointerId = event.pointerId;
+        const invert = event.shiftKey;
+        if (!touch) this.startGroundGesture(pointerId, invert);
+        else
+          this.pendingTouch = window.setTimeout(() => {
+            this.pendingTouch = null;
+            this.startGroundGesture(pointerId, invert);
+          }, TOUCH_DELAY);
       } else if (info.type === PointerEventTypes.POINTERUP) {
+        // Toucher bref : le geste part quand même (une touche de peinture).
+        if (this.pendingTouch !== null) {
+          this.cancelPendingTouch();
+          this.startGroundGesture(event.pointerId, event.shiftKey);
+        }
         this.endStroke();
       }
       return;
@@ -3110,33 +3149,35 @@ export class MapStage {
     if (info.type !== PointerEventTypes.POINTERUP || event.button !== 0 || !this.pointerDown) return;
     const moved = Math.hypot(event.clientX - this.pointerDown.x, event.clientY - this.pointerDown.y);
     this.pointerDown = null;
-    if (moved > CLICK_SLOP || this.dragging) return;
+    if (moved > slop || this.dragging) return;
     // Un clic sur une poignée n'est pas un clic dans la scène.
     if (this.gizmoLayer.utilityLayerScene.pick(this.scene.pointerX, this.scene.pointerY)?.hit) return;
     if (this.placing) {
       this.placeHere(event.shiftKey);
       return;
     }
+    // Maj + clic, ou la case « ajouter à la sélection ».
+    const additive = event.shiftKey || this.addToSelection;
     const pick = this.scene.pick(this.scene.pointerX, this.scene.pointerY, (mesh) => mesh.isPickable && !!objectIdOf(mesh));
     const id = pick?.hit && pick.pickedMesh ? objectIdOf(pick.pickedMesh) : null;
     if (!id || !this.doc) {
-      if (!event.shiftKey) this.selectIds([]);
+      if (!additive) this.selectIds([]);
       return;
     }
     // Lumière en cours de déplacement : un clic sur son décor (souvent autour de la lampe) ne la quitte pas.
-    if (!event.shiftKey && this.lightHandle?.id === id) return;
+    if (!additive && this.lightHandle?.id === id) return;
     // Double-clic sur un décor allumé : sa lumière se déplace aux poignées (deux clics simples, sans Maj).
     const last = this.lastClick;
-    this.lastClick = event.shiftKey ? null : { id, time: performance.now() };
+    this.lastClick = additive ? null : { id, time: performance.now() };
     const target = this.doc.get(id);
-    if (!event.shiftKey && last?.id === id && performance.now() - last.time < DOUBLE_CLICK_MS && (target?.light || target?.emitter)) {
+    if (!additive && last?.id === id && performance.now() - last.time < DOUBLE_CLICK_MS && (target?.light || target?.emitter)) {
       this.lastClick = null;
       this.selectIds([id]);
       this.moveLight(true, target.light ? "light" : "emitter");
       return;
     }
     const ids = this.doc.pickSelection(id, event.altKey);
-    if (!event.shiftKey) {
+    if (!additive) {
       this.selectIds(ids);
       return;
     }
@@ -3151,6 +3192,85 @@ export class MapStage {
   }
 
   private lastClick: { id: string; time: number } | null = null;
+
+  private startGroundGesture(pointerId: number, invert: boolean) {
+    const at = this.groundAtPointer();
+    if (at && this.tool === "erase") {
+      this.erasingDecor = new Map();
+      this.eraseAt(at);
+    } else if (at && this.tool === "paint") this.startStroke(at, pointerId);
+    else if (at) this.startSculpt(at, pointerId, invert);
+  }
+
+  private cancelPendingTouch() {
+    if (this.pendingTouch === null) return;
+    window.clearTimeout(this.pendingTouch);
+    this.pendingTouch = null;
+  }
+
+  // --- Écran tactile ---
+  // Un doigt : l'outil (peindre, modeler, choisir ou poser un décor), et en mode Décors, glisser fait regarder autour.
+  // Deux doigts : glisser déplace la caméra au-dessus du sol, pincer avance ou recule, tourner fait pivoter la vue.
+  private onTouch = (event: PointerEvent) => {
+    if (event.pointerType !== "touch" || this.player) return;
+    const point = { x: event.clientX, y: event.clientY };
+    if (event.type === "pointerdown") {
+      this.touches.set(event.pointerId, point);
+      if (this.touches.size === 2) {
+        // Le premier doigt ne peint pas et ne choisit rien : le geste devient celui de la caméra.
+        this.touchCamera = true;
+        this.endStroke();
+        this.pointerDown = null;
+        this.lastClick = null;
+      }
+      return;
+    }
+    const last = this.touches.get(event.pointerId);
+    if (!last) return;
+    if (event.type === "pointermove") {
+      if (this.touches.size >= 2) this.moveTouchCamera(event.pointerId, point);
+      else if (!this.touchCamera && this.tool === "decor" && !this.dragging) this.lookBy(point.x - last.x, point.y - last.y);
+      this.touches.set(event.pointerId, point);
+      return;
+    }
+    this.touches.delete(event.pointerId);
+    if (!this.touches.size) this.touchCamera = false;
+  };
+
+  // Regarder autour : on tire la vue (le monde suit le doigt).
+  private lookBy(dx: number, dy: number) {
+    const rotation = this.camera.rotation;
+    rotation.y -= dx * TOUCH_LOOK;
+    rotation.x = Math.max(-1.5, Math.min(1.5, rotation.x - dy * TOUCH_LOOK));
+  }
+
+  private moveTouchCamera(id: number, point: { x: number; y: number }) {
+    const [a, b] = [...this.touches.entries()];
+    const before = [a[1], b[1]];
+    const after = [a[0] === id ? point : a[1], b[0] === id ? point : b[1]];
+    const mid = (p: { x: number; y: number }[]) => ({ x: (p[0].x + p[1].x) / 2, y: (p[0].y + p[1].y) / 2 });
+    const spread = (p: { x: number; y: number }[]) => Math.hypot(p[1].x - p[0].x, p[1].y - p[0].y);
+    const angle = (p: { x: number; y: number }[]) => Math.atan2(p[1].y - p[0].y, p[1].x - p[0].x);
+    const camera = this.camera;
+    // Mètres par pixel au niveau du sol sous la caméra : le geste suit le doigt, de près comme de haut.
+    const ground = this.grids ? mapHeight(this.grids, camera.position.x, camera.position.z) : 0;
+    const height = Math.max(3, camera.position.y - ground);
+    const canvas = this.engine.getRenderingCanvas();
+    const meters = (2 * height * Math.tan(camera.fov / 2)) / Math.max(1, canvas?.clientHeight ?? 1);
+    const m0 = mid(before);
+    const m1 = mid(after);
+    const yaw = camera.rotation.y;
+    const right = new Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
+    const forward = new Vector3(Math.sin(yaw), 0, Math.cos(yaw));
+    camera.position.addInPlace(right.scaleInPlace(-(m1.x - m0.x) * meters)).addInPlace(forward.scaleInPlace((m1.y - m0.y) * meters));
+    camera.position.addInPlace(camera.getDirection(Vector3.Forward()).scaleInPlace((spread(after) - spread(before)) * meters * 2));
+    let turn = angle(after) - angle(before);
+    if (turn > Math.PI) turn -= 2 * Math.PI;
+    if (turn < -Math.PI) turn += 2 * Math.PI;
+    camera.rotation.y -= turn;
+    const floor = this.grids ? mapHeight(this.grids, camera.position.x, camera.position.z) + 1 : -Infinity;
+    if (camera.position.y < floor) camera.position.y = floor;
+  }
 
   private groundAtPointer(): { x: number; z: number } | null {
     if (!this.grids) return null;
@@ -3639,6 +3759,8 @@ export class MapStage {
     this.ambience?.dispose();
     this.engine.getRenderingCanvas()?.removeEventListener("contextmenu", this.onContextMenu);
     this.engine.getRenderingCanvas()?.removeEventListener("pointerleave", this.onPointerLeave);
+    for (const type of TOUCH_EVENTS) this.engine.getRenderingCanvas()?.removeEventListener(type, this.onTouch, true);
+    this.cancelPendingTouch();
     window.removeEventListener("keydown", this.onKey);
     window.removeEventListener("keyup", this.onKey);
     window.removeEventListener("resize", this.resize);
