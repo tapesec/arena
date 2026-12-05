@@ -53,3 +53,15 @@ test("roue des ordres : les ordres impossibles sur le moment sont grisés", () =
   assert.equal(orderAvailable("protect", situation({ classId: "gardien" }, [{ ...gardien, incapacitated: false }])), false);
   assert.equal(orderAvailable("follow", situation({}, [gardien])), true);
 });
+
+test("roue des ordres : avec un bot en cible, Suivez-moi et les ordres de zone ne dépendent que de lui", () => {
+  const zones = ["ally", "enemy", null] as const;
+  const withTarget = (targetBot: OrderSituation["bots"][number]): OrderSituation => ({ ...situation({}, [pretre, { ...barde, song: "" }]), zones, targetBot });
+  // Le Prêtre en cible peut prendre B, pas A (déjà à son camp).
+  assert.equal(orderAvailable("takeB", withTarget(pretre)), true);
+  assert.equal(orderAvailable("takeA", withTarget(pretre)), false);
+  // Le Prêtre en cible ne chante pas, mais Vitesse n'est pas un ordre à un seul bot : le Barde de l'équipe le donne.
+  assert.equal(orderAvailable("speed", withTarget(pretre)), true);
+  // Un Gardien mezzé en cible suit quand même (comme pour tous les bots).
+  assert.equal(orderAvailable("follow", withTarget({ classId: "gardien", mana: 0, song: "", incapacitated: true })), true);
+});

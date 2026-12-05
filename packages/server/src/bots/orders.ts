@@ -1,4 +1,4 @@
-import { ORDER_EXECUTORS, distance, type BotReplyMessage, type OrderId } from "@arena/shared";
+import { ORDER_EXECUTORS, distance, isSingleBotOrder, type BotReplyMessage, type OrderId } from "@arena/shared";
 import type { PlayerRuntime } from "../PlayerRuntime";
 import type { BotBrain } from "./BotBrain";
 
@@ -7,12 +7,14 @@ import type { BotBrain } from "./BotBrain";
 // Les ordres qui ne concernent qu'un bot vont au plus proche qui accepte ; si aucun n'accepte, le plus proche dit
 // pourquoi. Assistez-moi et Suivez-moi vont à tous ; Buff please à chaque bot qui a un buff que le joueur n'a pas.
 // visible : joueurs que l'équipe voit (la cible d'Assistez-moi doit en faire partie).
+// botId : bot de son équipe que le joueur a en cible ; un ordre à un seul bot (SINGLE_BOT_ORDERS) ne va qu'à lui.
 export function dispatchOrder(
   kind: OrderId,
   issuer: PlayerRuntime,
   bots: readonly BotBrain[],
   players: ReadonlyMap<string, PlayerRuntime>,
   visible: ReadonlySet<string>,
+  botId?: string,
 ): BotReplyMessage[] {
   if (kind === "protect" && issuer.classDef.id === "gardien") return [];
   const executors = bots
@@ -29,6 +31,11 @@ export function dispatchOrder(
     botId: bot.player.id,
     reply: bot.receiveOrder(kind, issuer, target),
   });
+  if (botId !== undefined && isSingleBotOrder(kind)) {
+    // Le bot visé n'est plus là (mort, pas de son équipe) : personne d'autre ne reçoit l'ordre à sa place.
+    const chosen = executors.find((bot) => bot.player.id === botId);
+    return chosen ? [answer(chosen)] : [];
+  }
 
   switch (kind) {
     case "assist": {

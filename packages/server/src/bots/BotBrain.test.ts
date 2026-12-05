@@ -57,9 +57,9 @@ class Sim {
   }
 
   // Ordre donné par un joueur : réponses des bots.
-  order(kind: OrderId, issuer: PlayerRuntime) {
+  order(kind: OrderId, issuer: PlayerRuntime, botId?: string) {
     const visible = this.visibility().get(issuer.state.team) ?? new Set<string>();
-    return dispatchOrder(kind, issuer, this.bots, this.combat.players, visible);
+    return dispatchOrder(kind, issuer, this.bots, this.combat.players, visible, botId);
   }
 
   // Avance la simulation ; s'arrête plus tôt si until() devient vrai.
@@ -401,6 +401,23 @@ describe("Bots : ordres", () => {
     assert.deepEqual(sim.order("assist", joueur), [{ botId: "l", reply: "assist" }]);
     sim.run(2);
     assert.equal(lame.targetId, gardien.id);
+  });
+
+  it("bot en cible : Suivez-moi et les ordres de zone ne vont qu'à lui, les autres ordres vont comme d'habitude", () => {
+    const sim = new Sim();
+    const lame = sim.spawn("l", "lame", 0, 0, 0, 0, true);
+    sim.spawn("p", "pretre", 0, 1, 0, 0, true);
+    const joueur = sim.spawn("j", "barde", 0, 0, 2);
+    joueur.state.hp = 100;
+    assert.deepEqual(sim.order("follow", joueur, lame.id), [{ botId: "l", reply: "follow" }]);
+    assert.equal(sim.bots[1].order, null);
+    assert.deepEqual(sim.order("takeB", joueur, "p"), [{ botId: "p", reply: "takeB" }]);
+    assert.equal(sim.bots[0].order?.kind, "follow");
+    // Soigne-moi n'est pas un ordre à un seul bot : il va au Prêtre, quel que soit le bot en cible.
+    assert.deepEqual(sim.order("heal", joueur, lame.id), [{ botId: "p", reply: "heal" }]);
+    // Bot en cible mort : personne ne reçoit l'ordre à sa place.
+    lame.state.hp = 0;
+    assert.deepEqual(sim.order("follow", joueur, lame.id), []);
   });
 
   it("Suivez-moi : les bots suivent le joueur, et l'ordre cesse au premier ennemi aperçu", () => {

@@ -13,7 +13,8 @@ type ConnectionStatus = "connecting" | "connected" | "error" | "replaced";
 export interface OrderWheelFrame {
   x: number;
   y: number;
-  items: { id: OrderId; label: string; enabled: boolean }[];
+  // recipient : nom du bot en cible, seul destinataire de l'ordre (voir SINGLE_BOT_ORDERS).
+  items: { id: OrderId; label: string; enabled: boolean; recipient?: string }[];
   selected: number | null;
   // Réduction de la roue (au doigt, pour tenir dans un écran de téléphone) ; absente : taille normale.
   scale?: number;

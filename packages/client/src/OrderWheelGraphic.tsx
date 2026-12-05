@@ -1,5 +1,6 @@
 import type { OrderId } from "@arena/shared";
 import { WHEEL_INNER } from "./game/OrderWheel";
+import { t } from "./i18n";
 
 // Dessin de la roue des ordres aux bots : un disque semi-transparent découpé en parts, une par ordre, le premier en
 // haut puis dans le sens des aiguilles d'une montre. Centré sur le point où il est placé (son conteneur, de taille
@@ -16,6 +17,8 @@ export interface OrderWheelItem {
   id: OrderId;
   label: string;
   enabled: boolean;
+  // Ordre donné au seul bot en cible : son nom, écrit sous l'ordre.
+  recipient?: string;
 }
 
 // Point à la distance radius du centre, dans la direction angle (0 en haut, sens horaire), dans le repère du SVG.
@@ -61,6 +64,7 @@ export function OrderWheelGraphic({ items, selected }: { items: OrderWheelItem[]
         return (
           <div key={item.id} className={classes.join(" ")} style={{ transform: `translate(${x}px, ${y}px) translate(-50%, -50%)` }}>
             {item.label}
+            {item.recipient && <span className="order-wheel-recipient">{t("order.recipient", { name: item.recipient })}</span>}
           </div>
         );
       })}
