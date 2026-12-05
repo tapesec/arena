@@ -5,12 +5,11 @@ import { MAP_EMITTER_KINDS, type MapMusic, type MapSoundMix, type MapEmitterKind
 import { assetUrl } from "./assets";
 import { GROUND_PAINT_TEXTURES } from "./game/groundPaintMaterial";
 import { type Brush } from "./groundPaint";
-import { MAX_SCATTER, scatter } from "./scatter";
+import { MAX_SCATTER } from "./scatter";
 import { type SculptBrush } from "./terrainSculpt";
 import { fingerprint, round, type MapDraft } from "./mapEditing";
 import { MAX_DEPTH } from "./riverWater";
 import { availableMusic, MUSIC_TRACKS } from "./ambienceAudio";
-import { MapPlayer } from "./mapPlay";
 import { PATH_STYLES, type PathStyle } from "./pathTrace";
 import { MapStage, BRUSH_MIN, BRUSH_MAX, PACK_LABELS, DRAFT_KEY, type EditState, COLLISION_LABELS, CATALOG, scatterKey, MAP_FILE, CLASS_LIST, CATALOG_ITEMS, type MapStats, wrapAngle, START_RADIUS, START_COLORS, CONTROL_COLORS, type MapTool, type GizmoMode, FOG_MIN, FOG_MAX, FOG_DEFAULT, EMITTER_LABELS, DEFAULT_SCULPT, DEFAULT_BRUSH, type CatalogItem } from "./mapStage";
 

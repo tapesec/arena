@@ -117,7 +117,7 @@ export class ControlVisuals {
 
   constructor(
     private scene: Scene,
-    private control: MapControl,
+    control: MapControl,
     // Usine à particules du jeu (celle des sorts : textures et programmes déjà prêts), mise à jour par son propriétaire.
     private fx: ParticleFactory,
     private heightAt: (x: number, z: number) => number,
