@@ -8,6 +8,7 @@ import {
   MATCH_SIZE,
   PREPARATION_DURATION,
   startZoneOf,
+  startFacingOf,
   TICK_RATE,
   cleanName,
   confineToZone,
@@ -499,8 +500,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       const spawn = spawnPosition(zone, indexInTeam[player.team]++, teamSizes[player.team]);
       player.x = spawn.x;
       player.z = spawn.z;
-      // Tourné vers le centre de l'arène.
-      player.facing = Math.atan2(-zone.x, -zone.z);
+      player.facing = startFacingOf(player.team, this.state.campSwap);
 
       const runtime = new PlayerRuntime(id, player, classDef);
       this.combat.add(runtime);
@@ -803,7 +803,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       const team = runtime.state.team;
       const zone = startZoneOf(team, campSwap);
       const spawn = spawnPosition(zone, index[team]++, counts[team]);
-      this.combat.respawn(runtime.id, spawn, Math.atan2(-zone.x, -zone.z));
+      this.combat.respawn(runtime.id, spawn, startFacingOf(team, campSwap));
       this.zoneDamageOwed.delete(runtime.id);
     }
     this.broadcast("respawn", { ids: dead.map((runtime) => runtime.id) });
