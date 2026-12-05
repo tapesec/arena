@@ -421,6 +421,9 @@ describe("Dernier carré", () => {
     assert.ok(Math.abs(lastStand(1) - 0.15) < 1e-9);
     lame.state.x = second.state.x;
     lame.state.z = -2;
+    // La technique de mêlée a posé le suivi de la première cible : couper l'attaque le lâche.
+    world.combat.toggleAttack(lame.id);
+    assert.equal(lame.state.lock, "");
     world.events.length = 0;
     world.run(20);
     world.cast(lame, "backstab", second);
@@ -1465,11 +1468,11 @@ describe("Contrôles", () => {
     assert.equal(world.interrupts.at(-1)?.reason, "move");
   });
 
-  it("C suit la cible ; le pas de côté le garde, avancer le lâche", () => {
+  it("activer l'attaque suit l'ennemi ciblé ; le pas de côté garde le suivi, avancer le lâche", () => {
     const lame = world.spawn("l", "lame", 0, 0, 0, Math.PI);
     const enemy = world.spawn("e", "arcaniste", 1, 0, 10, Math.PI);
     world.combat.setTarget(lame.id, enemy.id);
-    world.combat.stickToTarget(lame.id);
+    world.combat.toggleAttack(lame.id);
     world.run(2);
     const gap = Math.hypot(enemy.state.x - lame.state.x, enemy.state.z - lame.state.z);
     assert.ok(gap <= STICK_DISTANCE + 0.01, `encore à ${gap} m`);
@@ -1481,6 +1484,46 @@ describe("Contrôles", () => {
     assert.equal(lame.state.lock, "");
   });
 
+  it("une technique de mêlée suit l'ennemi ; viser un allié ou couper l'attaque ne suit pas", () => {
+    const gardien = world.spawn("g", "gardien", 0, 0, 0, 0);
+    const enemy = world.spawn("e", "arcaniste", 1, 0, 10, Math.PI);
+    world.combat.setTarget(gardien.id, enemy.id);
+    world.combat.useAbility(gardien.id, "powerStrike");
+    assert.equal(gardien.state.lock, "stick");
+    world.run(2);
+    const gap = Math.hypot(enemy.state.x - gardien.state.x, enemy.state.z - gardien.state.z);
+    assert.ok(gap <= STICK_DISTANCE + 0.01, `encore à ${gap} m`);
+
+    const pretre = world.spawn("p", "pretre", 0, 4, 0, 0);
+    const allie = world.spawn("a", "lame", 0, 4, 10, 0);
+    world.combat.setTarget(pretre.id, allie.id);
+    world.combat.toggleAttack(pretre.id);
+    assert.equal(pretre.state.lock, "", "pas de suivi sur un allié");
+    world.combat.toggleAttack(pretre.id);
+    assert.equal(pretre.state.lock, "", "couper l'attaque ne suit pas");
+
+    // Couper l'attaque arrête le suivi.
+    world.combat.toggleAttack(gardien.id);
+    assert.equal(gardien.state.attacking, false);
+    assert.equal(gardien.state.lock, "", "couper l'attaque arrête le suivi");
+
+    // Activer l'attaque pendant une incantation ne suit pas : le suivi la couperait.
+    const mage = world.spawn("m", "arcaniste", 0, -4, 0, 0);
+    world.combat.setTarget(mage.id, enemy.id);
+    world.combat.useAbility(mage.id, "firebolt");
+    assert.equal(mage.state.castAbility, "firebolt");
+    world.combat.toggleAttack(mage.id);
+    assert.equal(mage.state.lock, "");
+    world.run(0.3);
+    assert.equal(mage.state.castAbility, "firebolt", "incantation intacte");
+
+    const bot = world.spawn("b", "lame", 0, 8, 0, 0);
+    bot.state.isBot = true;
+    world.combat.setTarget(bot.id, enemy.id);
+    world.combat.toggleAttack(bot.id);
+    assert.equal(bot.state.lock, "", "pas de suivi automatique pour un bot");
+  });
+
   it("le stick tient sous root : face à la cible, il avance dès que le root le permet ; il se lâche à la mort de la cible", () => {
     const lame = world.spawn("l", "lame", 0, 0, 0, 0);
     const arcaniste = world.spawn("a", "arcaniste", 1, 0, 14, Math.PI);
@@ -1489,7 +1532,7 @@ describe("Contrôles", () => {
     world.run(1.6);
     assert.ok(lame.has("root"));
     // Posé en étant rooté : accepté.
-    world.combat.stickToTarget(lame.id);
+    world.combat.toggleAttack(lame.id);
     assert.equal(lame.state.lock, "stick");
     // L'arcaniste passe sur le côté : la Lame pivote pour lui faire face, sans encore avancer (root tout frais).
     arcaniste.state.x += 10;
@@ -1534,9 +1577,9 @@ describe("Suivi de cible, root et incantation", () => {
 
   it("suivre sa cible empêche d'incanter, mais lancer un sort à incantation lâche le suivi et l'incantation démarre", () => {
     const pretre = world.spawn("p", "pretre", 0, 0, 0, 0);
-    const allie = world.spawn("x", "lame", 0, 0, 12, 0);
-    world.combat.setTarget(pretre.id, allie.id);
-    world.combat.stickToTarget(pretre.id);
+    const enemy = world.spawn("x", "lame", 1, 0, 12, 0);
+    world.combat.setTarget(pretre.id, enemy.id);
+    world.combat.toggleAttack(pretre.id);
     world.run(0.2);
     assert.ok(pretre.isMoving, "le suivi fait avancer");
     world.combat.useAbility(pretre.id, "heal");
@@ -1552,7 +1595,7 @@ describe("Suivi de cible, root et incantation", () => {
     const mage = world.spawn("m", "arcaniste", 0, 0, 0, 0);
     const enemy = world.spawn("e", "lame", 1, 0, 40, Math.PI);
     world.combat.setTarget(mage.id, enemy.id);
-    world.combat.stickToTarget(mage.id);
+    world.combat.toggleAttack(mage.id);
     world.run(0.2);
     world.combat.useAbility(mage.id, "firebolt");
     assert.equal(world.errors.at(-1)?.code, "outOfRange");

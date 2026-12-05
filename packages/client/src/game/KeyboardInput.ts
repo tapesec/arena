@@ -20,7 +20,6 @@ export type KeyAction =
   | "clearTarget"
   | "targetSelf"
   | "toggleAttack"
-  | "stick"
   | "resetCamera"
   | "roll"
   | `group${number}`
@@ -30,7 +29,6 @@ const ACTION_BINDINGS: Record<string, KeyAction> = {
   Tab: "nextTarget",
   Escape: "clearTarget",
   KeyR: "toggleAttack",
-  KeyC: "stick",
   KeyV: "resetCamera",
   Space: "roll",
   F1: "targetSelf",

@@ -1,6 +1,7 @@
 // Boutons de combat au doigt (portage mobile, lot 4, 2026-11-30), à la manière des MOBA sur téléphone : en bas à
 // droite, une grosse attaque automatique, les compétences en deux arcs autour d'elle (1 à 4 près du pouce, 5 à 8 et la
-// roulade plus loin), et au-dessus l'ennemi suivant (Tab), suivre la cible (C) et lâcher la cible (Échap).
+// roulade plus loin), et au-dessus l'ennemi suivant (Tab) et lâcher la cible (Échap). Pas de bouton « suivre » : attaquer
+// ou lancer une technique de mêlée suit l'ennemi tout seul (voir CombatSystem.stickToEnemy).
 // Maquette : https://claude.ai/artifact/MLwJ2GwWV3SpFkjqspp95k
 // Remplace la barre d'action sur écran tactile. Hors du calque réduit de l'interface : des boutons à la taille du doigt
 // quelle que soit la taille de l'écran. Chaque bouton suit son propre doigt (événements pointer) : un pouce peut rester
@@ -25,7 +26,7 @@ const OUTER_RADIUS = 158;
 // Compétences 5 à 8, puis la roulade.
 const OUTER_ANGLES = [196, 216, 236, 256, 276];
 const UTILITY_RADIUS = 218;
-const UTILITY_ANGLES = { next: 240, follow: 258, clear: 276 };
+const UTILITY_ANGLES = { next: 240, clear: 258 };
 
 function at(radius: number, degrees: number) {
   const a = (degrees * Math.PI) / 180;
@@ -151,31 +152,17 @@ export function TouchActionPad() {
         </svg>
       </button>
       {hasTarget && (
-        <>
-          <button
-            type="button"
-            aria-label={t("touch.follow")}
-            className="touch-utility touch-small"
-            style={at(UTILITY_RADIUS, UTILITY_ANGLES.follow)}
-            onPointerDown={press(() => actions?.stick())}
-          >
-            <svg aria-hidden="true" viewBox="0 0 22 22">
-              <path d="M3 11 H13 M9 6 L14 11 L9 16" />
-              <circle cx="18" cy="11" r="2.5" />
-            </svg>
-          </button>
-          <button
-            type="button"
-            aria-label={t("touch.clearTarget")}
-            className="touch-utility touch-small"
-            style={at(UTILITY_RADIUS, UTILITY_ANGLES.clear)}
-            onPointerDown={press(() => actions?.clearTarget())}
-          >
-            <svg aria-hidden="true" viewBox="0 0 14 14">
-              <path d="M3 3 L11 11 M11 3 L3 11" />
-            </svg>
-          </button>
-        </>
+        <button
+          type="button"
+          aria-label={t("touch.clearTarget")}
+          className="touch-utility touch-small"
+          style={at(UTILITY_RADIUS, UTILITY_ANGLES.clear)}
+          onPointerDown={press(() => actions?.clearTarget())}
+        >
+          <svg aria-hidden="true" viewBox="0 0 14 14">
+            <path d="M3 3 L11 11 M11 3 L3 11" />
+          </svg>
+        </button>
       )}
     </div>
   );
