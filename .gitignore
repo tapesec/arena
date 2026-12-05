@@ -40,3 +40,6 @@ override.tf.json
 *_override.tf.json
 .terraformrc
 terraform.rc
+
+# Fichiers du Finder (macOS)
+.DS_Store
