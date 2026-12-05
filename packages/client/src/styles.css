@@ -3503,6 +3503,13 @@ body,
   cursor: pointer;
 }
 
+/* Message d'erreur dans le fil de l'éditeur de son (pas en surimpression sur ses boutons). */
+.sound-editor .anim-error {
+  position: static;
+  transform: none;
+  margin: 8px 0;
+}
+
 .sound-cut {
   position: absolute;
   top: 0;
@@ -4416,6 +4423,152 @@ body,
 
 .game-mode-was {
   color: #e3c27f;
+}
+
+/* Éditeur (animation-lab.html) sur téléphone en portrait : onglets sur une ligne qui défile au doigt, vue 3D en haut
+   (elle reste visible pendant qu'on fait défiler les réglages), puis la liste et les réglages. */
+@media (max-width: 760px) {
+  .anim-toolbar {
+    gap: 6px 8px;
+    padding: 6px 8px;
+  }
+
+  .anim-toolbar > strong {
+    display: none;
+  }
+
+  .anim-toolbar .lab-tabs {
+    order: -1;
+    flex: 1 0 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .anim-toolbar .lab-tabs button {
+    flex: none;
+    white-space: nowrap;
+  }
+
+  .anim-toolbar .lab-hint {
+    order: 1;
+    flex-basis: 100%;
+    font-size: 11px;
+  }
+
+  .lab-body {
+    flex-direction: column;
+    overflow-y: auto;
+  }
+
+  .lab-body > .anim-stage {
+    order: -1;
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    flex: none;
+    height: 42vh;
+    height: 42dvh;
+  }
+
+  .lab-body > .lab-abilities {
+    flex: none;
+    width: auto;
+    max-height: 30vh;
+    border-right: none;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.15);
+  }
+
+  .lab-body > .fx-side,
+  .lab-body > .sound-pane {
+    flex: none;
+    width: auto;
+    overflow: visible;
+    border-left: none;
+  }
+
+  .lab-panel {
+    max-height: 45vh;
+    overflow-y: auto;
+  }
+
+  /* Sons communs : une ligne du tableau devient un bloc (moment, sons, détail l'un sous l'autre). */
+  .common-sounds table,
+  .common-sounds tbody,
+  .common-sounds tr,
+  .common-sounds td {
+    display: block;
+  }
+
+  .common-sounds tr {
+    padding: 4px 0;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  }
+
+  .common-sounds td:first-child {
+    font-weight: 600;
+  }
+
+  .common-sound-cell {
+    display: flex;
+  }
+
+  .common-sound {
+    flex-wrap: wrap;
+    margin-right: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .common-sound code {
+    min-width: 0;
+  }
+
+  .common-sound-editor {
+    align-self: stretch;
+    max-width: 100%;
+  }
+
+  .common-sound-editor label {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  /* Les noms de sons les plus longs de la liste ne l'élargissent pas au-delà de l'écran. */
+  .common-sound-editor select {
+    flex: 1;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .game-mode-row {
+    grid-template-columns: 1fr 80px auto;
+  }
+
+  .game-mode-was {
+    grid-column: 1 / -1;
+  }
+}
+
+/* Éditeur au doigt : champs à 16 px (sinon Safari zoome la page à chaque saisie) et boutons assez grands. */
+@media (pointer: coarse) {
+  .anim-viewer input,
+  .anim-viewer select,
+  .anim-viewer textarea {
+    font-size: 16px;
+  }
+
+  .anim-toolbar button,
+  .fx-side button,
+  .lab-panel button,
+  .sound-pane button {
+    min-height: 34px;
+  }
+
+  .sound-cut {
+    width: 21px;
+    margin-left: -10px;
+    background: linear-gradient(to right, transparent 10px, #ffd76a 10px, #ffd76a 11px, transparent 11px);
+    touch-action: none;
+  }
 }
 
 /* Bandeau du contrôle de zones, sous le décompte (voir ControlBar.tsx). */
