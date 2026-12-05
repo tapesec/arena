@@ -42,7 +42,7 @@ function wheelSector(center: number, span: number): string {
 
 export function OrderWheelGraphic({ items, selected }: { items: OrderWheelItem[]; selected: number | null }) {
   const span = (2 * Math.PI) / items.length;
-  // Bot en cible, seul destinataire de Suivez-moi et des ordres de zone : son nom au centre de la roue.
+  // Bot en cible, seul destinataire des ordres : son nom au centre de la roue.
   const recipient = items.find((item) => item.recipient)?.recipient;
   const size = WHEEL_OUTER * 2;
   return (

@@ -1,4 +1,4 @@
-import { ORDER_EXECUTORS, distance, isSingleBotOrder, type BotReplyMessage, type OrderId } from "@arena/shared";
+import { ORDER_EXECUTORS, distance, type BotReplyMessage, type OrderId } from "@arena/shared";
 import type { PlayerRuntime } from "../PlayerRuntime";
 import type { BotBrain } from "./BotBrain";
 
@@ -7,7 +7,8 @@ import type { BotBrain } from "./BotBrain";
 // Les ordres qui ne concernent qu'un bot vont au plus proche qui accepte ; si aucun n'accepte, le plus proche dit
 // pourquoi. Assistez-moi et Suivez-moi vont à tous ; Buff please à chaque bot qui a un buff que le joueur n'a pas.
 // visible : joueurs que l'équipe voit (la cible d'Assistez-moi doit en faire partie).
-// botId : bot de son équipe que le joueur a en cible ; un ordre à un seul bot (SINGLE_BOT_ORDERS) ne va qu'à lui.
+// botId : bot de son équipe que le joueur a en cible : l'ordre ne va qu'à lui (voir ordersFor) ; s'il n'est plus là
+// (mort, pas de son équipe, classe qui ne sait pas l'exécuter), personne ne le reçoit à sa place.
 export function dispatchOrder(
   kind: OrderId,
   issuer: PlayerRuntime,
@@ -22,7 +23,8 @@ export function dispatchOrder(
       (bot) =>
         bot.player.alive &&
         bot.player.state.team === issuer.state.team &&
-        ORDER_EXECUTORS[kind].includes(bot.player.classDef.id),
+        ORDER_EXECUTORS[kind].includes(bot.player.classDef.id) &&
+        (botId === undefined || bot.player.id === botId),
     )
     .sort((a, b) => distance(a.player.state, issuer.state) - distance(b.player.state, issuer.state));
   const nearest = executors[0];
@@ -31,12 +33,6 @@ export function dispatchOrder(
     botId: bot.player.id,
     reply: bot.receiveOrder(kind, issuer, target),
   });
-  if (botId !== undefined && isSingleBotOrder(kind)) {
-    // Le bot visé n'est plus là (mort, pas de son équipe) : personne d'autre ne reçoit l'ordre à sa place.
-    const chosen = executors.find((bot) => bot.player.id === botId);
-    return chosen ? [answer(chosen)] : [];
-  }
-
   switch (kind) {
     case "assist": {
       const target = issuer.targetId ? players.get(issuer.targetId) : undefined;

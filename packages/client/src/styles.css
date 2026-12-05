@@ -2254,7 +2254,7 @@ body,
     0 1px 2px #000;
 }
 
-/* Bot en cible, seul destinataire de Suivez-moi et des ordres de zone : son nom au centre de la roue. */
+/* Bot en cible, seul destinataire des ordres : son nom au centre de la roue. */
 .order-wheel-recipient {
   position: absolute;
   left: 0;

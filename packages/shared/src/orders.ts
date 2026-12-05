@@ -15,14 +15,6 @@ export function isZoneOrder(order: OrderId): boolean {
   return order === "defend" || order in ZONE_ORDERS;
 }
 
-// Ordres qu'on peut donner à un seul bot (décidé le 2026-12-05) : quand la cible du joueur est un bot de son équipe,
-// ces ordres ne vont qu'à lui (envoyer un bot prendre une zone, n'être suivi que par lui). Les autres ordres gardent
-// leurs destinataires habituels.
-export const SINGLE_BOT_ORDERS: readonly OrderId[] = ["follow", "takeA", "takeB", "takeC", "defend"];
-export function isSingleBotOrder(order: OrderId): boolean {
-  return SINGLE_BOT_ORDERS.includes(order);
-}
-
 // Classes de bot capables d'exécuter chaque ordre.
 export const ORDER_EXECUTORS: Record<OrderId, readonly ClassId[]> = {
   follow: ["gardien", "arcaniste", "pretre", "barde", "lame"],
@@ -59,6 +51,13 @@ export interface BotReplyMessage {
   reply: OrderReply;
 }
 
+// Ordres d'un bot en particulier (décidé le 2026-12-05) : quand la cible du joueur est un bot de son équipe, la roue ne
+// montre que les ordres que sa classe sait exécuter, et ils ne vont qu'à lui. Sauf Assistez-moi : il vise la cible du
+// joueur, qui est alors ce bot.
+export function ordersFor(classId: ClassId): OrderId[] {
+  return ORDERS.filter((order) => order !== "assist" && ORDER_EXECUTORS[order].includes(classId));
+}
+
 export function isOrderId(value: unknown): value is OrderId {
   return typeof value === "string" && (ORDERS as readonly string[]).includes(value);
 }
@@ -85,7 +84,7 @@ export interface OrderSituation {
   hasEnemyTarget: boolean;
   // Bots vivants de son équipe.
   bots: readonly OrderBot[];
-  // Bot de son équipe en cible : les ordres à un seul bot (SINGLE_BOT_ORDERS) ne dépendent que de lui.
+  // Bot de son équipe en cible : les ordres ne vont qu'à lui (voir ordersFor), ils ne dépendent que de lui.
   targetBot?: OrderBot;
   // Contrôle de zones : à qui sont les zones A, B, C, vues par son camp (absent : pas de zones).
   zones?: readonly ("ally" | "enemy" | null)[];
@@ -101,7 +100,7 @@ export const ORDER_BUFFS: Partial<Record<ClassId, readonly EffectKind[]>> = {
 // n'est pas connue du client : un bot dont le Réveil recharge répond qu'il n'est pas prêt.)
 export function orderAvailable(order: OrderId, situation: OrderSituation): boolean {
   const { issuer } = situation;
-  const bots = situation.targetBot && isSingleBotOrder(order) ? [situation.targetBot] : situation.bots;
+  const bots = situation.targetBot ? [situation.targetBot] : situation.bots;
   // Bots qui peuvent exécuter l'ordre et agir (ni mezzés ni stunnés ; pour Suivez-moi, ils suivront après) ; ceux qui
   // ont le mana de la compétence demandée.
   const able = bots.filter((bot) => ORDER_EXECUTORS[order].includes(bot.classId) && (order === "follow" || !bot.incapacitated));

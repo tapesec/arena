@@ -403,19 +403,21 @@ describe("Bots : ordres", () => {
     assert.equal(lame.targetId, gardien.id);
   });
 
-  it("bot en cible : Suivez-moi et les ordres de zone ne vont qu'à lui, les autres ordres vont comme d'habitude", () => {
+  it("bot en cible : l'ordre ne va qu'à lui", () => {
     const sim = new Sim();
     const lame = sim.spawn("l", "lame", 0, 0, 0, 0, true);
     sim.spawn("p", "pretre", 0, 1, 0, 0, true);
+    sim.spawn("p2", "pretre", 0, 0.5, 0, 0, true);
     const joueur = sim.spawn("j", "barde", 0, 0, 2);
     joueur.state.hp = 100;
     assert.deepEqual(sim.order("follow", joueur, lame.id), [{ botId: "l", reply: "follow" }]);
     assert.equal(sim.bots[1].order, null);
     assert.deepEqual(sim.order("takeB", joueur, "p"), [{ botId: "p", reply: "takeB" }]);
     assert.equal(sim.bots[0].order?.kind, "follow");
-    // Soigne-moi n'est pas un ordre à un seul bot : il va au Prêtre, quel que soit le bot en cible.
-    assert.deepEqual(sim.order("heal", joueur, lame.id), [{ botId: "p", reply: "heal" }]);
-    // Bot en cible mort : personne ne reçoit l'ordre à sa place.
+    // Soigne-moi au Prêtre en cible, pas au plus proche.
+    assert.deepEqual(sim.order("heal", joueur, "p"), [{ botId: "p", reply: "heal" }]);
+    // Classe qui ne sait pas l'exécuter, ou bot mort : personne ne reçoit l'ordre à sa place.
+    assert.deepEqual(sim.order("heal", joueur, lame.id), []);
     lame.state.hp = 0;
     assert.deepEqual(sim.order("follow", joueur, lame.id), []);
   });

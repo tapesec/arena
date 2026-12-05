@@ -49,7 +49,7 @@ import {
   type MoveInput,
   ORDERS,
   orderAvailable,
-  isSingleBotOrder,
+  ordersFor,
   type BotReplyMessage,
   type OrderSituation,
   type OrderId,
@@ -922,16 +922,17 @@ export class Game {
       targetBot: targetBot && orderBot(targetBot),
       zones: this.matchState.zones?.length ? buildControlFrame(this.matchState, campOfTeam(state.team, this.matchState.campSwap)).zones.map((zone) => zone.owner) : undefined,
     };
-    return ORDERS.map((id) => ({
+    // Bot de son équipe en cible : seulement les ordres que sa classe sait exécuter, pour lui seul (son nom au centre).
+    const orders = targetBot ? ordersFor(targetBot.state.classId as ClassId) : ORDERS;
+    return orders.map((id) => ({
       id,
       label: this.orderLabel(id),
       enabled: orderAvailable(id, situation),
-      // Ordre donné au seul bot en cible : son nom s'affiche sous l'ordre.
-      ...(targetBot && isSingleBotOrder(id) && { recipient: targetBot.state.name }),
+      ...(targetBot && { recipient: targetBot.state.name }),
     }));
   }
 
-  // Bot de son équipe, vivant, en cible : destinataire des ordres à un seul bot (voir SINGLE_BOT_ORDERS).
+  // Bot de son équipe, vivant, en cible : seul destinataire des ordres (voir ordersFor).
   private targetBot(): PlayerVisual | undefined {
     const self = this.self;
     const target = this.targetId ? this.players.get(this.targetId) : undefined;
@@ -949,7 +950,7 @@ export class Game {
   // pendant que la situation changeait (mort, fin du combat, bot tombé) : on revérifie.
   private giveOrder(order: OrderId) {
     if (!this.orderWheelItems()?.find((item) => item.id === order)?.enabled) return;
-    const bot = isSingleBotOrder(order) ? this.targetBot() : undefined;
+    const bot = this.targetBot();
     this.room.send("order", bot ? { order, botId: bot.sessionId } : { order });
     const self = this.self;
     if (self) this.overlay.say(self.sessionId, self.root, this.orderLabel(order));
