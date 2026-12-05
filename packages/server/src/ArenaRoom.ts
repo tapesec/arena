@@ -808,7 +808,6 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       this.combat.respawn(runtime.id, spawn, startFacingOf(team, campSwap));
       this.zoneDamageOwed.delete(runtime.id);
     }
-    this.broadcast("respawn", { ids: dead.map((runtime) => runtime.id) });
   }
 
   // Élimination d'un ennemi : le camp du tueur gagne des ressources (rien pour une mort hors de la zone de jeu).

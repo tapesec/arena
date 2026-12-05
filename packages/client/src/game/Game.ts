@@ -243,8 +243,6 @@ export class Game {
   private sentInput: MoveInput = NO_INPUT;
   // Ennemi visé au lancement de l'incantation en cours (le personnage lui fait face).
   private castTargetId: string | null = null;
-  // Caméra fixe, placée une fois dans le dos du personnage (voir updateCamera).
-  private cameraPlaced = false;
   private lastMoveSent = 0;
   // Point suivi par la caméra en mode spectateur (null quand on suit son personnage).
   private spectatorFocus: Vector3 | null = null;
@@ -570,6 +568,11 @@ export class Game {
   private updateCamera(dt: number) {
     const self = this.self;
     if (!self) return;
+    // Caméra fixe : toujours dans le dos d'un personnage qui apparaît (tourné vers le centre de l'arène depuis la zone
+    // de départ de son équipe), en vie comme en spectateur. Recalculée à chaque image : avant, elle était posée une
+    // fois d'après l'orientation du personnage affiché, et à la réapparition elle prenait celle du personnage mort
+    // (le message de réapparition arrive avant sa nouvelle position).
+    this.camera.faceTowards(startFacingOf(self.state.team, this.matchState.campSwap));
     if (!this.isSpectating) {
       // Retour à la vie (Résurrection) : la caméra revient sur le personnage et les touches lui sont rendues.
       if (this.spectatorFocus) {
@@ -577,12 +580,6 @@ export class Game {
         this.sendMove();
       }
       this.camera.follow(self.root.position.add(this.updateFraming(self, dt)));
-      // Caméra fixe : placée une fois dans le dos du personnage à son apparition (tourné vers le centre de l'arène,
-      // pour les deux équipes), elle ne tourne plus ensuite. L'orientation est celle de l'apparition, pas celle du
-      // personnage affiché : à la réapparition, le message arrive avant la nouvelle position, et la caméra prenait
-      // l'orientation du personnage au moment de sa mort.
-      if (!this.cameraPlaced) this.camera.faceTowards(startFacingOf(self.state.team, this.matchState.campSwap));
-      this.cameraPlaced = true;
       this.resendMoveIfChanged();
       return;
     }
@@ -745,10 +742,6 @@ export class Game {
         abilityId: event.abilityId,
         ...(event.lastStanding && { lastStanding: { name: event.lastStanding, ally: event.victimTeam === myTeam } }),
       });
-    });
-    // Réapparition à la vague (contrôle de zones) : en déplacement moderne, la caméra se replace dans son dos.
-    this.room.onMessage("respawn", (message: { ids: string[] }) => {
-      if (message.ids.includes(this.room.sessionId)) this.cameraPlaced = false;
     });
     // Ressource ramassée par son camp : elle file vers son compteur (voir resourceFlight.ts).
     this.room.onMessage("pickup", (event: { x: number; z: number; camp: number }) => {
