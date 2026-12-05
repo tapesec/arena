@@ -5,6 +5,10 @@ import {
   ROLL_DISTANCE,
   ROLL_DURATION,
   ROLL_ID,
+  COMBO_WINDOW,
+  barAbilities,
+  chainStep,
+  chainSteps,
   getAbility,
   getClass,
   isIncapacitated,
@@ -27,7 +31,7 @@ export function Hotbar() {
 
   return (
     <div className="hotbar">
-      {classDef.abilities.map((abilityId, index) => (
+      {barAbilities(classDef).map((abilityId, index) => (
         <AbilitySlot
           key={abilityId}
           abilityId={abilityId}
@@ -44,7 +48,7 @@ export function Hotbar() {
   );
 }
 
-// Case d'une compétence : icône (couleur de son école), touche, coût, recharge en cadran, état. Reprise par les boutons
+// Case d'une compétence : icône (couleur de son école), touche, recharge en cadran, état. Reprise par les boutons
 // ronds du tactile (voir TouchActionPad), avec className et style en plus.
 export function AbilitySlot({
   abilityId,
@@ -65,31 +69,41 @@ export function AbilitySlot({
   const self = useHudStore((s) => s.self);
   const target = useHudStore((s) => s.target);
   const cooldownEnds = useHudStore((s) => s.cooldownEnds);
-  const ability = getAbility(abilityId);
-  if (!self || !ability) return null;
+  const cooldownDurations = useHudStore((s) => s.cooldownDurations);
+  if (!self) return null;
+  // Chaîne sur un bouton : la case montre l'étape suivante de l'enchaînement quand la précédente vient de porter sur
+  // la cible (voir chainStep) ; l'appui envoie toujours la case, le serveur choisit l'étape.
+  const classAbilities = getClass(self.classId)?.abilities ?? [];
+  const shownId = chainStep(classAbilities, abilityId, self.comboAbility);
+  const ability = getAbility(shownId);
+  if (!ability) return null;
+  const chain = chainSteps(classAbilities, abilityId);
   const remaining = Math.max(0, ((cooldownEnds[abilityId] ?? 0) - now) / 1000);
+  const total = cooldownDurations[abilityId] ?? ability.cooldown;
   const status = abilityStatus(ability, self, target);
   const active = abilityId === self.song;
-  // Technique de mêlée en attente du prochain coup d'arme.
-  const queued = abilityId === self.queuedAbility;
+  // Technique de mêlée en attente (cible pas encore au contact, ou recharge commune).
+  const queued = self.queuedAbility !== "" && (self.queuedAbility === shownId || self.queuedAbility === abilityId);
   // Part du cadran déjà découverte (recharge écoulée), en degrés : elle grandit dans le sens des aiguilles
   // d'une montre à partir de midi, le reste est dans l'ombre.
-  const elapsed = remaining > 0 && ability.cooldown > 0 ? (1 - remaining / ability.cooldown) * 360 : 0;
-  // Combo possible : son ouverture vient de porter, il peut partir au prochain coup d'arme.
-  const comboReady = !!ability.after && ability.after === self.comboAbility && !queued;
+  const elapsed = remaining > 0 && total > 0 ? (1 - remaining / total) * 360 : 0;
+  // Combo possible : la case montre la suite de l'enchaînement.
+  const comboReady = shownId !== abilityId && !queued;
   const classes = ["slot", `slot-${status.state}`, active && "slot-active", queued && "slot-queued", comboReady && "slot-combo-ready", className];
   return (
-    <div className={classes.filter(Boolean).join(" ")} style={{ color: abilityColor(abilityId), ...style }} {...handlers}>
-      <span className="slot-icon" dangerouslySetInnerHTML={{ __html: abilityIcon(abilityId) ?? "" }} />
+    <div className={classes.filter(Boolean).join(" ")} style={{ color: abilityColor(shownId), ...style }} {...handlers}>
+      {/* Remontée à chaque étape de l'enchaînement pour rejouer son apparition. */}
+      <span key={shownId} className="slot-icon" dangerouslySetInnerHTML={{ __html: abilityIcon(shownId) ?? "" }} />
+      {comboReady && <span key={`timer-${shownId}`} className="slot-combo-timer" style={{ animationDuration: `${COMBO_WINDOW}s` }} />}
       <span className="slot-key">{(index + 1) % 10}</span>
-      {ability.cost > 0 && self.song !== abilityId && <span className="slot-cost">{ability.cost}</span>}
+      {chain.length > 1 && <span className="slot-chain">{chain.indexOf(shownId) + 1}/{chain.length}</span>}
       {ability.position && <PositionBadge position={ability.position} wrong={status.state === "position"} />}
       {remaining > 0 && (
         <span className="slot-cooldown" style={{ background: `conic-gradient(transparent ${elapsed}deg, rgba(0, 0, 0, 0.72) 0)` }}>
           {formatCooldown(remaining)}
         </span>
       )}
-      {tooltip && <AbilityTooltip ability={ability} self={self} reason={status.reason} />}
+      {tooltip && <AbilityTooltip ability={ability} self={self} reason={status.reason} chain={chain} />}
     </div>
   );
 }
@@ -145,11 +159,10 @@ export function RollSlot({ now, className, touch = false }: { now: number; class
 }
 
 // Jauge de coup d'arme, au-dessus de la barre, tant que l'attaque automatique est active : elle se remplit jusqu'au
-// prochain coup, prend la couleur de la technique en attente (dont l'icône s'affiche au bout), éclate quand l'arme
-// frappe, et clignote en rouge, pleine, quand le coup est prêt mais ne peut pas partir (hors de portée, pas de face...).
+// prochain coup, éclate quand l'arme frappe, et clignote en rouge, pleine, quand le coup est prêt mais ne peut pas
+// partir (hors de portée, pas de face...). Les techniques n'attendent plus l'arme (décidé le 2026-12-05).
 export function SwingBar() {
   const attacking = useHudStore((s) => s.self?.attacking ?? false);
-  const queuedAbility = useHudStore((s) => s.self?.queuedAbility ?? "");
   const swing = useHudStore((s) => s.swing);
   const barRef = useRef<HTMLDivElement>(null);
   const fillRef = useRef<HTMLDivElement>(null);
@@ -171,14 +184,10 @@ export function SwingBar() {
   }, [attacking, swing]);
 
   if (!attacking || !swing) return null;
-  const color = queuedAbility ? abilityColor(queuedAbility) : "#e8e2d0";
   return (
     <div className="swing-bar" ref={barRef}>
       {/* Remonté à chaque coup pour rejouer l'éclat. */}
-      <div key={swing.start} className={`swing-fill ${swing.struck ? "swing-struck" : ""}`} ref={fillRef} style={{ background: color }} />
-      {queuedAbility && (
-        <span className="swing-queued" style={{ color }} dangerouslySetInnerHTML={{ __html: abilityIcon(queuedAbility) ?? "" }} />
-      )}
+      <div key={swing.start} className={`swing-fill ${swing.struck ? "swing-struck" : ""}`} ref={fillRef} style={{ background: "#e8e2d0" }} />
     </div>
   );
 }

@@ -26,6 +26,10 @@ import {
   SONG_SPEED_CALM,
   TAUNT_DAMAGE_FACTOR,
   TAUNT_HALT_DURATION,
+  TECHNIQUE_GCD,
+  COMBO_WINDOW,
+  barAbilities,
+  chainStep,
   distance,
   facingTowards,
   getAbility,
@@ -74,10 +78,6 @@ const IMMUNITY_EFFECTS: Record<CrowdControl, EffectKind> = { mez: "immuneMez", s
 
 // Effets posés par un joueur sur d'autres, qui disparaissent à sa mort ou à son départ.
 const LINKED_EFFECTS: EffectKind[] = ["buffHp", "buffStrength", "buffDexterity", "guarded", "intercept", "taunted"];
-
-// Un combo se perd si le coup d'arme suivant part plus de COMBO_GRACE secondes après l'heure prévue (cible hors de
-// portée, de face…) : c'est un round d'attaque manqué.
-const COMBO_GRACE = 0.5;
 
 // Distance à laquelle la Charge s'arrête devant sa cible (bien à portée de mêlée).
 const CHARGE_STOP_DISTANCE = 1.5;
@@ -211,15 +211,19 @@ export class CombatSystem {
     const caster = this.players.get(casterId);
     const ability = getAbility(abilityId);
     if (!caster?.alive || !ability || !caster.classDef.abilities.includes(abilityId)) return false;
-    if (this.checkCanUse(caster, ability, ignoreMovement)) return false;
-    const targetId = pickTarget(this.players, caster, ability);
-    return !!targetId && !validateTarget(this.players, caster, ability, targetId) && !comboError(ability, caster.state.comboAbility, caster.state.comboTarget, targetId);
+    // Ce que l'appui lancerait vraiment (étape suivante d'un enchaînement, voir chainedAbility).
+    const used = this.chainedAbility(caster, ability);
+    if (used.melee && this.time < caster.techniqueReadyAt) return false;
+    if (this.checkCanUse(caster, used, ignoreMovement)) return false;
+    const targetId = pickTarget(this.players, caster, used);
+    return !!targetId && !validateTarget(this.players, caster, used, targetId) && !comboError(used, caster.state.comboAbility, caster.state.comboTarget, targetId);
   }
 
   useAbility(casterId: string, abilityId: string) {
     const caster = this.players.get(casterId);
-    const ability = getAbility(abilityId);
-    if (!caster?.alive || !ability || !caster.classDef.abilities.includes(abilityId)) return;
+    const pressed = getAbility(abilityId);
+    if (!caster?.alive || !pressed || !caster.classDef.abilities.includes(abilityId)) return;
+    const ability = this.chainedAbility(caster, pressed);
 
     // Suivre sa cible (voir stickToEnemy), c'est bouger : pas d'incantation tant que le suivi fait avancer. Mais lancer
     // un sort à incantation lâche le suivi (décidé le 2026-11-21) : si seul le suivi le faisait bouger, ce mouvement ne
@@ -233,8 +237,9 @@ export class CombatSystem {
     if (!targetId) return this.sendError(caster, "noTarget");
     if (ability.target === "enemy") this.turnTowardsEnemy(caster, targetId);
 
-    // Technique de mêlée : mise en attente du prochain coup d'arme, qui part aussitôt si l'arme est prête.
-    // Ses conditions (portée, position, endurance) sont vérifiées au moment du coup.
+    // Technique de mêlée : elle part aussitôt (voir fireQueuedTechnique) ; sinon elle attend le contact (le suivi
+    // automatique y mène) ou la fin de la recharge commune. Ses conditions (position, endurance) sont vérifiées au
+    // moment où elle part. L'attaque automatique s'active avec elle.
     if (ability.melee) {
       const target = this.players.get(targetId);
       if (!target?.alive) return this.sendError(caster, "targetDead");
@@ -242,9 +247,13 @@ export class CombatSystem {
       const combo = comboError(ability, caster.state.comboAbility, caster.state.comboTarget, targetId);
       if (combo) return this.sendError(caster, combo, ability.after);
       this.noteAction(caster);
-      caster.state.queuedAbility = ability.id;
+      // La case appuyée est gardée : l'étape de l'enchaînement est choisie au moment où la technique part (si le
+      // combo expire entre-temps, c'est la première technique qui part).
+      caster.state.queuedAbility = pressed.id;
+      caster.queuedTargetId = targetId;
       caster.state.attacking = true;
       this.stickToEnemy(caster);
+      this.fireQueuedTechnique(caster);
       this.updateAutoAttack(caster, 0);
       return;
     }
@@ -366,7 +375,9 @@ export class CombatSystem {
       attacker.state.attacking = false;
       return;
     }
-    if (attacker.swingTimer > 0) return;
+    this.fireQueuedTechnique(attacker);
+    // La technique a pu achever la cible.
+    if (!target.alive || attacker.swingTimer > 0) return;
     if (!isInMeleeRange(attacker.state, target.state) || !hasLineOfSight(attacker.state, target.state)) return;
     if (!isFacing(attacker.state, target.state)) return;
     // Zone de départ protégée : le coup ne partirait pas ; le joueur est prévenu une fois par coup.
@@ -381,29 +392,57 @@ export class CombatSystem {
     attacker.swingTimer = interval;
     this.noteAction(attacker);
     this.sendSwing(attacker, true);
-    // Une technique en attente remplace le coup normal ; si ses conditions ne sont pas remplies, le coup reste normal.
-    const queued = attacker.state.queuedAbility ? getAbility(attacker.state.queuedAbility) : undefined;
-    attacker.state.queuedAbility = "";
-    // Un combo ne suit que la technique qui a porté au coup d'arme précédent : chaque coup remet l'enchaînement à zéro.
-    const opener = attacker.state.comboAbility;
-    const openerTargetId = attacker.state.comboTarget;
-    this.clearCombo(attacker);
-    if (queued) {
-      const error =
-        this.checkCanUse(attacker, queued, true) ??
-        validateTarget(this.players, attacker, queued, target.id) ??
-        comboError(queued, opener, openerTargetId, target.id);
-      if (!error) {
-        if (this.resolveAbility(attacker, queued, target.id)) {
-          attacker.state.comboAbility = queued.id;
-          attacker.state.comboTarget = target.id;
-          attacker.comboExpiresAt = this.time + interval + COMBO_GRACE;
-        }
-        return;
-      }
-      this.sendError(attacker, error, error === "combo" ? queued.after : undefined);
-    }
     this.dealDamage(attacker, target, attacker.classDef.autoAttack.damage, "auto", { melee: true });
+  }
+
+  // Chaînes sur un bouton : la case d'une technique lance l'étape suivante de son enchaînement quand la précédente
+  // vient de porter sur la cible actuelle (voir chainStep), sinon la technique elle-même.
+  private chainedAbility(caster: PlayerRuntime, pressed: AbilityDef): AbilityDef {
+    const combo = caster.state.comboTarget === caster.targetId && this.time <= caster.comboExpiresAt ? caster.state.comboAbility : "";
+    return getAbility(chainStep(caster.classDef.abilities, pressed.id, combo)) ?? pressed;
+  }
+
+  // Technique en attente : elle part dès que la recharge commune est finie et que la cible est à portée, en vue et
+  // en face (le suivi automatique y conduit), en plus des coups d'arme. Si ses conditions ne sont pas remplies à ce
+  // moment-là (position, endurance, combo), elle est abandonnée et le joueur prévenu.
+  private fireQueuedTechnique(caster: PlayerRuntime) {
+    const pressed = caster.state.queuedAbility ? getAbility(caster.state.queuedAbility) : undefined;
+    if (!pressed) return;
+    const target = caster.targetId ? this.players.get(caster.targetId) : undefined;
+    // Changer de cible abandonne la technique : elle visait la cible de l'appui.
+    if (!target?.alive || !this.areEnemies(caster, target) || caster.targetId !== caster.queuedTargetId) {
+      caster.state.queuedAbility = "";
+      return;
+    }
+    if (this.time < caster.techniqueReadyAt || caster.incapacitated || caster.roll || caster.charge) return;
+    if (!isInMeleeRange(caster.state, target.state) || !hasLineOfSight(caster.state, target.state) || !isFacing(caster.state, target.state)) return;
+    caster.state.queuedAbility = "";
+    const queued = this.chainedAbility(caster, pressed);
+    // Zone de départ protégée : aucun coup n'y porte.
+    if (spawnShielded(caster, target)) return this.sendError(caster, "spawnProtected");
+    const error =
+      this.checkCanUse(caster, queued, true) ??
+      validateTarget(this.players, caster, queued, target.id) ??
+      comboError(queued, caster.state.comboAbility, caster.state.comboTarget, target.id);
+    if (error) return this.sendError(caster, error, error === "combo" ? queued.after : undefined);
+    this.noteAction(caster);
+    this.clearCombo(caster);
+    caster.techniqueReadyAt = this.time + TECHNIQUE_GCD;
+    this.sendTechniqueCooldown(caster);
+    if (this.resolveAbility(caster, queued, target.id)) {
+      caster.state.comboAbility = queued.id;
+      caster.state.comboTarget = target.id;
+      caster.comboExpiresAt = this.time + COMBO_WINDOW;
+    }
+  }
+
+  // Recharge commune des techniques, affichée sur leurs cases (sans toucher aux recharges propres, plus longues).
+  private sendTechniqueCooldown(player: PlayerRuntime) {
+    for (const id of barAbilities(player.classDef)) {
+      if (!getAbility(id)?.melee || (player.cooldowns.get(id) ?? 0) > this.time + TECHNIQUE_GCD) continue;
+      const event: CooldownEvent = { abilityId: id, duration: TECHNIQUE_GCD };
+      this.out.sendTo(player.id, "cooldown", event);
+    }
   }
 
   // --- Compétences ---

@@ -10,6 +10,8 @@ import {
   MOVE_SPEED,
   NO_INPUT,
   STICK_DISTANCE,
+  TECHNIQUE_GCD,
+  COMBO_WINDOW,
   pickHero,
   emptyStats,
   type ClassId,
@@ -41,6 +43,7 @@ class World {
   interrupts: InterruptEvent[] = [];
   kills: KillEvent[] = [];
   errors: { id: string; code: string; abilityId?: string }[] = [];
+  cooldowns: { id: string; abilityId: string; duration: number }[] = [];
   // Valeurs renvoyées par le générateur aléatoire ; 0.99 par défaut = aucun blocage, esquive ou critique.
   rolls: number[] = [];
 
@@ -53,6 +56,7 @@ class World {
         },
         sendTo: (id, type, message) => {
           if (type === "error") this.errors.push({ id, ...(message as { code: string; abilityId?: string }) });
+          if (type === "cooldown") this.cooldowns.push({ id, ...(message as { abilityId: string; duration: number }) });
         },
         announce: (type, message) => {
           if (type === "kill") this.kills.push(message as KillEvent);
@@ -88,6 +92,13 @@ class World {
   cast(caster: PlayerRuntime, abilityId: string, target?: PlayerRuntime) {
     if (target) this.combat.setTarget(caster.id, target.id);
     this.combat.useAbility(caster.id, abilityId);
+  }
+
+  // Technique de mêlée seule : l'arme du lanceur est mise au repos, pour que son coup d'arme (qui part aussi à
+  // l'activation de l'attaque) ne s'ajoute pas aux dégâts ou aux effets mesurés.
+  strike(caster: PlayerRuntime, abilityId: string, target?: PlayerRuntime) {
+    caster.swingTimer = 1e9;
+    this.cast(caster, abilityId, target);
   }
 
   eventsOf(kind: CombatEvent["kind"]) {
@@ -129,7 +140,7 @@ describe("Gardien", () => {
     const gardien = world.spawn("g", "gardien", 0, 0, 0, 0);
     const lame = world.spawn("l", "lame", 1, 1.5, 0, -Math.PI / 2);
     world.rolls = [0];
-    world.cast(lame, "flankStrike", gardien);
+    world.strike(lame, "flankStrike", gardien);
     assert.equal(world.eventsOf("blocked").length, 1);
     assert.equal(gardien.state.hp, gardien.state.maxHp);
     assert.ok(!gardien.has("snare"));
@@ -151,7 +162,7 @@ describe("Gardien", () => {
     const lameB = world.spawn("b", "lame", 1, 1.5, 0, -Math.PI / 2);
     world.cast(lameA, "evasion");
     world.rolls = [0];
-    world.cast(lameB, "flankStrike", lameA);
+    world.strike(lameB, "flankStrike", lameA);
     assert.equal(world.eventsOf("evaded").length, 1);
     assert.equal(lameA.state.hp, lameA.state.maxHp);
     assert.ok(!lameA.has("snare"));
@@ -189,7 +200,7 @@ describe("Gardien", () => {
     world.cast(gardien, "guard", pretre);
     assert.ok(pretre.has("guarded"));
     world.rolls = [0.1]; // jet de garde réussi
-    world.cast(lame, "backstab", pretre);
+    world.strike(lame, "backstab", pretre);
     assert.equal(world.eventsOf("blocked")[0]?.detail, "g");
     assert.equal(pretre.state.hp, pretre.state.maxHp);
   });
@@ -232,7 +243,7 @@ describe("Arcaniste", () => {
     world.cast(arcaniste, "bubble");
     world.run(2.1);
     assert.ok(arcaniste.has("bubble"));
-    world.cast(lame, "backstab", arcaniste);
+    world.strike(lame, "backstab", arcaniste);
     assert.equal(world.eventsOf("absorbed").length, 1);
     assert.equal(arcaniste.state.hp, arcaniste.state.maxHp);
     world.run(12);
@@ -258,7 +269,7 @@ describe("Arcaniste", () => {
     world.run(2.1);
     world.cast(arcaniste, "firebolt", enemy);
     world.run(0.5);
-    world.cast(lame, "backstab", arcaniste);
+    world.strike(lame, "backstab", arcaniste);
     // La technique a activé l'attaque de la Lame : on la coupe, ses coups suivants interrompraient le sort.
     world.combat.toggleAttack(lame.id);
     assert.equal(world.eventsOf("absorbed").length, 1);
@@ -285,7 +296,7 @@ describe("Arcaniste", () => {
     const lame = world.spawn("l", "lame", 1, 1.5, 0, -Math.PI / 2);
     world.cast(arcaniste, "bubble");
     world.run(2.1);
-    world.cast(lame, "flankStrike", arcaniste);
+    world.strike(lame, "flankStrike", arcaniste);
     assert.equal(world.eventsOf("absorbed").length, 1);
     assert.equal(arcaniste.state.hp, arcaniste.state.maxHp);
     assert.ok(!arcaniste.has("snare"));
@@ -996,7 +1007,7 @@ describe("Lame", () => {
   it("l'Attaque de flanc exige d'être sur le côté et ralentit", () => {
     const lame = world.spawn("l", "lame", 0, 2, 0, -Math.PI / 2); // à droite de la cible, tournée vers elle
     const enemy = world.spawn("e", "barde", 1, 0, 0, 0);
-    world.cast(lame, "flankStrike", enemy);
+    world.strike(lame, "flankStrike", enemy);
     assert.equal(enemy.state.hp, enemy.state.maxHp - 190);
     assert.ok(enemy.has("snare"));
   });
@@ -1005,6 +1016,8 @@ describe("Lame", () => {
     const lame = world.spawn("l", "lame", 0, 2, 0, -Math.PI / 2);
     // Un Barde : il ne bloque pas au bouclier, la technique porte à coup sûr.
     const enemy = world.spawn("e", "barde", 1, 0, 0, 0);
+    // Assez de vie pour tenir jusqu'au bout (coups d'arme et techniques s'additionnent).
+    enemy.state.hp = enemy.state.maxHp = 5000;
     world.cast(lame, "flankStrike", enemy);
     const snare = enemy.getEffect("snare")!;
     // Un snare plus fort est déjà en place (60 %) : celui de l'Attaque de flanc (40 %) ne le remplace pas.
@@ -1018,50 +1031,70 @@ describe("Lame", () => {
     world.run(6.5);
     assert.ok(!enemy.has("snare"));
     world.cast(lame, "flankStrike", enemy);
-    world.run(2.1); // la technique part au prochain coup d'arme
+    world.run(DT);
     assert.equal(enemy.getEffect("snare")?.value, 0.4);
   });
 
-  it("une technique part aussitôt si l'arme est prête, à la place du coup normal", () => {
+  it("une technique part aussitôt, en plus du coup d'arme, et active l'attaque", () => {
     const lame = world.spawn("l", "lame", 0, 0, -2, 0);
     const enemy = world.spawn("e", "barde", 1, 0, 0, 0);
     world.cast(lame, "backstab", enemy);
-    assert.equal(enemy.state.hp, enemy.state.maxHp - 270);
-    assert.equal(world.eventsOf("damage").filter((e) => e.abilityId === "auto").length, 0);
+    assert.equal(world.eventsOf("damage").filter((e) => e.abilityId === "backstab")[0]?.amount, 270);
+    assert.equal(world.eventsOf("damage").filter((e) => e.abilityId === "auto").length, 1);
+    assert.equal(enemy.state.hp, enemy.state.maxHp - 270 - 70);
     assert.ok(lame.state.attacking, "la technique active l'attaque");
+    assert.equal(world.cooldowns.filter((c) => c.id === "l" && c.abilityId === "flankStrike").at(-1)?.duration, TECHNIQUE_GCD, "recharge commune affichée");
   });
 
-  it("deux techniques ne s'enchaînent pas : la seconde attend le prochain coup d'arme", () => {
+  it("recharge commune : la seconde technique attend 1,5 s, puis part sans attendre l'arme", () => {
     const lame = world.spawn("l", "lame", 0, 0, -2, 0);
     const enemy = world.spawn("e", "barde", 1, 0, 0, 0);
+    lame.state.comboAbility = "";
+    world.cast(lame, "flankStrike", enemy); // pas sur le flanc : refusée au moment de partir, sans recharge
     world.cast(lame, "backstab", enemy);
+    const backstabs = () => world.eventsOf("damage").filter((e) => e.abilityId === "backstab").length;
+    assert.equal(backstabs(), 1);
+    world.combat.useAbility(lame.id, "kick"); // pas une technique : la recharge commune ne la retient pas
+    assert.equal(world.eventsOf("damage").filter((e) => e.abilityId === "kick").length, 1);
+    lame.state.comboAbility = "";
     world.cast(lame, "backstab", enemy);
-    assert.equal(world.eventsOf("damage").length, 1);
     assert.equal(lame.state.queuedAbility, "backstab");
-    world.run(1.9);
-    assert.equal(world.eventsOf("damage").length, 1);
-    world.run(0.2);
-    assert.equal(world.eventsOf("damage").filter((e) => e.abilityId === "backstab").length, 2);
+    world.run(TECHNIQUE_GCD - 0.1);
+    assert.equal(backstabs(), 1);
+    world.run(0.15);
+    assert.equal(backstabs(), 2, "partie à la fin de la recharge commune, avant le coup d'arme suivant (2 s)");
     assert.equal(lame.state.queuedAbility, "");
   });
 
-  it("une technique dont les conditions manquent au moment du coup laisse partir un coup normal", () => {
+  it("une technique dont les conditions manquent quand elle part est abandonnée, et le joueur prévenu", () => {
     const lame = world.spawn("l", "lame", 0, 0, -2, 0);
     const enemy = world.spawn("e", "barde", 1, 0, 0, 0);
     world.cast(lame, "backstab", enemy);
-    // La cible se retourne : la Lame n'est plus dans son dos au coup suivant.
+    lame.state.comboAbility = "";
     world.cast(lame, "backstab", enemy);
+    // La cible se retourne : la Lame n'est plus dans son dos à la fin de la recharge commune.
     enemy.state.facing = Math.PI;
-    world.run(2.1);
-    assert.equal(world.eventsOf("damage").filter((e) => e.abilityId === "auto").length, 1);
+    world.run(TECHNIQUE_GCD + 0.1);
+    assert.equal(world.eventsOf("damage").filter((e) => e.abilityId === "backstab").length, 1);
     assert.ok(world.errors.some((e) => e.id === "l" && e.code === "needBack"));
+    assert.equal(lame.state.queuedAbility, "");
+  });
+
+  it("hors de portée, la technique attend le contact (le suivi y mène) et part aussitôt", () => {
+    const lame = world.spawn("l", "lame", 0, 0, -10, 0);
+    const enemy = world.spawn("e", "barde", 1, 0, 0, 0);
+    world.cast(lame, "backstab", enemy);
+    assert.equal(lame.state.queuedAbility, "backstab");
+    assert.equal(lame.state.lock, "stick");
+    world.run(2);
+    assert.equal(world.eventsOf("damage").filter((e) => e.abilityId === "backstab").length, 1);
   });
 
   it("la Rage rend tous les coups critiques", () => {
     const lame = world.spawn("l", "lame", 0, 0, -2, 0);
     const enemy = world.spawn("e", "barde", 1, 0, 0, 0);
     world.cast(lame, "rage");
-    world.cast(lame, "backstab", enemy);
+    world.strike(lame, "backstab", enemy);
     assert.equal(enemy.state.hp, enemy.state.maxHp - 405);
     assert.equal(world.eventsOf("damage")[0]?.crit, true);
   });
@@ -1071,7 +1104,7 @@ describe("Lame", () => {
     const enemy = world.spawn("e", "lame", 1, 0, -2, 0);
     world.cast(lame, "evasion");
     world.rolls = [0.5]; // < 75 % : esquive
-    world.cast(enemy, "backstab", lame);
+    world.strike(enemy, "backstab", lame);
     assert.equal(world.eventsOf("evaded").length, 1);
     assert.equal(lame.state.hp, lame.state.maxHp);
   });
@@ -1153,15 +1186,32 @@ describe("Lame", () => {
     assert.equal(poison.reduce((sum, e) => sum + (e.amount ?? 0), 0), 300);
   });
 
-  it("combo : un coup normal entre les deux casse l'enchaînement", () => {
+  it("combo sur un bouton : la case de l'Attaque dans le dos enchaîne Lame empoisonnée puis Gangrène", () => {
     const lame = world.spawn("l", "lame", 0, 0, -2, 0);
     const enemy = world.spawn("e", "barde", 1, 0, 0, 0);
+    enemy.state.hp = enemy.state.maxHp = 5000;
     world.cast(lame, "backstab", enemy);
-    world.run(2.05); // coup normal
-    assert.equal(lame.state.comboAbility, "");
-    world.cast(lame, "poisonBlade", enemy);
-    assert.ok(world.errors.some((e) => e.code === "combo"));
-    assert.equal(lame.state.queuedAbility, "");
+    world.run(2.05); // un coup d'arme entre les deux ne casse plus l'enchaînement
+    assert.equal(lame.state.comboAbility, "backstab");
+    world.cast(lame, "backstab", enemy);
+    assert.ok(enemy.has("poisoned"), "Lame empoisonnée");
+    world.run(TECHNIQUE_GCD + 0.05);
+    world.cast(lame, "backstab", enemy);
+    assert.ok(enemy.has("gangrene"), "Gangrène");
+    world.run(TECHNIQUE_GCD + 0.05);
+    world.cast(lame, "backstab", enemy);
+    assert.equal(world.eventsOf("damage").filter((e) => e.abilityId === "backstab").length, 2, "fin de la chaîne : on recommence");
+  });
+
+  it("combo sur un bouton : la suite ne vaut que pour la cible du combo", () => {
+    const lame = world.spawn("l", "lame", 0, 0, -2, 0);
+    const enemy = world.spawn("e", "barde", 1, 0, 0, 0);
+    const other = world.spawn("o", "barde", 1, 0.5, 0, 0);
+    world.cast(lame, "backstab", enemy);
+    world.run(TECHNIQUE_GCD + 0.05);
+    world.cast(lame, "backstab", other);
+    assert.ok(!other.has("poisoned"));
+    assert.equal(world.eventsOf("damage").filter((e) => e.abilityId === "backstab" && e.targetId === "o").length, 1);
   });
 
   it("combo : une ouverture esquivée n'ouvre pas le combo", () => {
@@ -1174,13 +1224,56 @@ describe("Lame", () => {
     assert.equal(lame.state.comboAbility, "");
   });
 
-  it("combo : perdu si le coup suivant ne part pas à temps (round manqué)", () => {
+  it("combo sur un bouton : si le combo expire avant que la technique parte, c'est la première qui part", () => {
+    const lame = world.spawn("l", "lame", 0, 0, -2, 0);
+    const enemy = world.spawn("e", "barde", 1, 0, 0, 0);
+    enemy.state.hp = enemy.state.maxHp = 5000;
+    world.cast(lame, "backstab", enemy);
+    enemy.state.z += 20; // la cible s'éloigne
+    world.cast(lame, "backstab", enemy); // en attente du contact, combo encore actif
+    assert.equal(lame.state.queuedAbility, "backstab");
+    world.run(COMBO_WINDOW + 0.2);
+    enemy.state.z = lame.state.z + 2; // de nouveau au contact, dos tourné
+    enemy.state.x = lame.state.x;
+    world.run(0.1);
+    assert.ok(!enemy.has("poisoned"));
+    assert.equal(world.eventsOf("damage").filter((e) => e.abilityId === "backstab").length, 2);
+    assert.ok(!world.errors.some((e) => e.code === "combo"));
+  });
+
+  it("changer de cible abandonne la technique en attente", () => {
+    const gardien = world.spawn("g", "gardien", 0, 0, 0, 0);
+    const far = world.spawn("a", "barde", 1, 0, 20, Math.PI);
+    const near = world.spawn("b", "barde", 1, 0, 2, Math.PI);
+    world.cast(gardien, "shieldBash", far);
+    assert.equal(gardien.state.queuedAbility, "shieldBash");
+    world.combat.setTarget(gardien.id, near.id);
+    world.run(0.5);
+    assert.ok(!near.has("stun"), "pas de stun sur l'autre cible");
+    assert.equal(gardien.state.queuedAbility, "");
+  });
+
+  it("bots : canUse vérifie l'étape que l'appui lancerait vraiment", () => {
     const lame = world.spawn("l", "lame", 0, 0, -2, 0);
     const enemy = world.spawn("e", "barde", 1, 0, 0, 0);
     world.cast(lame, "backstab", enemy);
-    enemy.state.z += 10; // hors de portée
-    world.run(3);
+    world.run(TECHNIQUE_GCD + 0.05);
+    lame.state.endurance = 22; // trop peu pour une Attaque dans le dos (25), assez pour la suite (20)
+    assert.equal(world.combat.canUse(lame.id, "backstab"), true, "la case lancerait Lame empoisonnée (20)");
+    lame.state.endurance = 15;
+    assert.equal(world.combat.canUse(lame.id, "backstab"), false);
+  });
+
+  it("combo : perdu si la suite ne part pas dans les 3 s", () => {
+    const lame = world.spawn("l", "lame", 0, 0, -2, 0);
+    const enemy = world.spawn("e", "barde", 1, 0, 0, 0);
+    world.cast(lame, "backstab", enemy);
+    world.run(COMBO_WINDOW - 0.1);
+    assert.equal(lame.state.comboAbility, "backstab");
+    world.run(0.2);
     assert.equal(lame.state.comboAbility, "");
+    world.cast(lame, "backstab", enemy);
+    assert.ok(!enemy.has("poisoned"), "la case relance l'Attaque dans le dos");
   });
 
   it("Brise armure : après une Attaque de flanc, +25 % de dégâts de mêlée reçus", () => {
@@ -1653,14 +1746,14 @@ describe("Gardien : nouvelles compétences", () => {
   it("Coup puissant : 100 dégâts quelle que soit la position", () => {
     const gardien = world.spawn("g", "gardien", 0, 0, 0, 0);
     const enemy = world.spawn("e", "barde", 1, 0, 2, Math.PI); // face au Gardien
-    world.cast(gardien, "powerStrike", enemy);
+    world.strike(gardien, "powerStrike", enemy);
     assert.equal(enemy.state.hp, enemy.state.maxHp - 100);
   });
 
   it("Frappe handicapante : dans le dos, 100 dégâts et snare de 40 %", () => {
     const gardien = world.spawn("g", "gardien", 0, 0, 0, 0);
     const enemy = world.spawn("e", "barde", 1, 0, 2, 0); // dos tourné au Gardien
-    world.cast(gardien, "cripplingStrike", enemy);
+    world.strike(gardien, "cripplingStrike", enemy);
     assert.equal(enemy.state.hp, enemy.state.maxHp - 100);
     assert.equal(enemy.getEffect("snare")?.value, 0.4);
   });
@@ -1743,7 +1836,7 @@ describe("Gardien : nouvelles compétences", () => {
     world.cast(gardien, "guard", pretre);
     gardien.input = { ...NO_INPUT, left: true, steer: true };
     world.rolls = [0.99, 0.1]; // le blocage aurait réussi
-    world.cast(lame, "backstab", pretre);
+    world.strike(lame, "backstab", pretre);
     assert.equal(world.eventsOf("blocked").length, 0);
     assert.equal(pretre.state.hp, pretre.state.maxHp - 270);
   });

@@ -205,14 +205,18 @@ body,
   text-shadow: 0 0 2px #000, 0 0 3px #000;
 }
 
-.slot-cost {
+/* Étape de l'enchaînement sur la case (chaîne sur un bouton), coin bas gauche. */
+.slot-chain {
   position: absolute;
   bottom: 1px;
-  right: 4px;
-  font-size: 10px;
-  color: #ddd;
+  left: 4px;
+  font-size: 9px;
+  color: #7cf0ff;
   text-shadow: 0 0 2px #000, 0 0 3px #000;
 }
+.slot-touch .slot-chain { left: 50%; top: -4px; bottom: auto; transform: translateX(-50%); }
+
+.tooltip-chain { margin-top: 4px; color: #7cf0ff; font-size: 12px; }
 
 /* Recharge en cadran : l'ombre se retire comme une aiguille d'horloge, secondes au centre. */
 .slot-cooldown {
@@ -232,10 +236,6 @@ body,
    pas de cible ou neutralisé (grisée). */
 .slot-unaffordable .slot-icon {
   opacity: 0.35;
-}
-
-.slot-unaffordable .slot-cost {
-  color: #ff7a7a;
 }
 
 .slot-range::after {
@@ -1837,12 +1837,48 @@ body,
   box-shadow: 0 0 6px #ffd76a;
 }
 
+/* Case qui enchaîne un combo (chaîne sur un bouton) : elle pulse en cyan, son icône apparaît d'un saut, et une barre
+   se vide pendant la fenêtre du combo (COMBO_WINDOW). */
 .slot-combo-ready {
   border-color: #7cf0ff;
   box-shadow: 0 0 10px #7cf0ff;
+  animation: slot-combo-pulse 0.5s ease-in-out infinite alternate;
+}
+.slot-combo-ready .slot-icon { animation: slot-combo-pop 0.35s ease-out; }
+.slot-combo-ready .slot-chain { font-size: 11px; font-weight: 700; }
+.slot-combo-timer {
+  position: absolute;
+  left: 3px;
+  right: 3px;
+  bottom: 2px;
+  height: 3px;
+  border-radius: 2px;
+  background: #7cf0ff;
+  transform-origin: left center;
+  animation-name: slot-combo-drain;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+  pointer-events: none;
+}
+.slot-touch .slot-combo-timer { left: 18%; right: 18%; bottom: 6px; }
+@keyframes slot-combo-pulse {
+  from { box-shadow: 0 0 6px #7cf0ff; }
+  to { box-shadow: 0 0 18px #7cf0ff, 0 0 4px #fff; }
+}
+@keyframes slot-combo-pop {
+  0% { transform: scale(0.6); }
+  60% { transform: scale(1.18); }
+  100% { transform: scale(1); }
+}
+@keyframes slot-combo-drain {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .slot-combo-ready, .slot-combo-ready .slot-icon { animation: none; }
 }
 
-/* Technique de mêlée en attente du prochain coup d'arme : elle pulse jusqu'à ce qu'elle parte. */
+/* Technique de mêlée en attente (cible pas encore au contact, ou recharge commune) : elle pulse jusqu'à ce qu'elle parte. */
 .slot-queued {
   border-color: #ff9a3c;
   box-shadow: 0 0 8px #ff9a3c;
@@ -2612,21 +2648,6 @@ body,
 }
 
 /* Icône de la technique en attente, au bout de la jauge. */
-.swing-queued {
-  position: absolute;
-  right: -26px;
-  top: 50%;
-  width: 20px;
-  height: 20px;
-  transform: translateY(-50%);
-}
-
-.swing-queued svg {
-  width: 100%;
-  height: 100%;
-  fill: currentColor;
-}
-
 /* Pictogramme de la position qu'exige une technique (dos, flanc), coin haut droit de la case. */
 .slot-position-badge {
   position: absolute;
@@ -4640,7 +4661,6 @@ html.touch .hud-frames { left: calc((12px + 130px + 12px) / var(--hud-scale, 1))
 .slot.slot-touch.slot-touch-outer { width: 46px; height: 46px; }
 .slot-touch .slot-icon { inset: 11px; }
 .slot-touch .slot-key { display: none; }
-.slot-touch .slot-cost { right: 50%; bottom: -2px; transform: translateX(50%); font-size: 9px; }
 .slot-touch .slot-cooldown,
 .slot-touch.slot-range::after { border-radius: 50%; }
 .touch-pad > .slot-touch:not(.touch-pad-roll) { position: absolute; }

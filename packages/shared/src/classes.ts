@@ -1,4 +1,5 @@
 import { MAX_ENDURANCE, MAX_MANA, type ResourceType } from "./combat";
+import { getAbility } from "./abilities";
 
 export type ClassId = "gardien" | "arcaniste" | "pretre" | "barde" | "lame";
 
@@ -96,6 +97,12 @@ export const CLASS_LIST = list;
 
 export function getClass(id: string): ClassDef | undefined {
   return Object.prototype.hasOwnProperty.call(CLASSES, id) ? CLASSES[id as ClassId] : undefined;
+}
+
+// Compétences qui ont une case sur la barre : toutes, sauf les suites de combo (elles s'enchaînent sur la case de la
+// première technique, voir chainStep).
+export function barAbilities(classDef: ClassDef): string[] {
+  return classDef.abilities.filter((id) => !getAbility(id)?.after);
 }
 
 export function maxResource(resource: ResourceType): number {

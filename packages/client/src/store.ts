@@ -259,8 +259,10 @@ interface HudState {
   self: SelfFrame | null;
   target: TargetFrame | null;
   group: GroupMemberFrame[];
-  // Instant (performance.now()) de fin de recharge, par compétence.
+  // Instant (performance.now()) de fin de recharge, par compétence, et durée de cette recharge en secondes (la
+  // recharge commune des techniques est plus courte que leur recharge propre, voir TECHNIQUE_GCD).
   cooldownEnds: Record<string, number>;
+  cooldownDurations: Record<string, number>;
   // Prochain coup d'arme : instants (performance.now()) de début et de fin de l'attente, null avant le premier ;
   // struck : l'attente a commencé par un coup (la jauge le signale d'un éclat).
   swing: { start: number; end: number; struck: boolean } | null;
@@ -316,6 +318,7 @@ const freshGame = {
   target: null,
   group: [],
   cooldownEnds: {},
+  cooldownDurations: {},
   swing: null,
   flashMessage: null,
   hint: null,
@@ -364,8 +367,13 @@ export const useHudStore = create<HudState>((set) => ({
   setFrames: (self, target, group) => set({ self, target, group }),
   setActions: (actions) => set({ actions }),
   setOrderWheel: (orderWheel) => set({ orderWheel }),
+  // Une recharge plus courte (commune) ne raccourcit pas une recharge propre déjà en cours.
   startCooldown: (abilityId, durationSeconds) =>
-    set((s) => ({ cooldownEnds: { ...s.cooldownEnds, [abilityId]: performance.now() + durationSeconds * 1000 } })),
+    set((s) => {
+      const end = performance.now() + durationSeconds * 1000;
+      if ((s.cooldownEnds[abilityId] ?? 0) > end) return {};
+      return { cooldownEnds: { ...s.cooldownEnds, [abilityId]: end }, cooldownDurations: { ...s.cooldownDurations, [abilityId]: durationSeconds } };
+    }),
   startSwing: (remainingSeconds, struck) => {
     const now = performance.now();
     set({ swing: { start: now, end: now + remainingSeconds * 1000, struck } });

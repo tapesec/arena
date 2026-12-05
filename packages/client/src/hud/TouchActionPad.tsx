@@ -9,7 +9,7 @@
 // Compétences : un toucher la lance (au relâché) ; un appui long (LONG_PRESS_MS) montre son infobulle sans la lancer.
 // Attaque, roulade et boutons de cible partent dès l'appui.
 import { type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from "react";
-import { getAbility, getClass } from "@arena/shared";
+import { barAbilities, chainStep, chainSteps, getAbility, getClass } from "@arena/shared";
 import { abilityStatus } from "../abilityStatus";
 import { t } from "../i18n";
 import { useHudStore } from "../store";
@@ -99,14 +99,16 @@ export function TouchActionPad() {
     return () => document.documentElement.classList.remove("touch-pad-shown");
   }, [shown]);
   if (!self || !classDef) return null;
-  const abilities = classDef.abilities;
-  const tooltipAbility = tooltip ? getAbility(tooltip) : undefined;
+  const abilities = barAbilities(classDef);
+  // Comme sur la barre : l'étape de l'enchaînement que montre la case, et la chaîne entière.
+  const tooltipAbility = tooltip ? getAbility(chainStep(classDef.abilities, tooltip, self.comboAbility)) : undefined;
+  const tooltipChain = tooltip ? chainSteps(classDef.abilities, tooltip) : undefined;
 
   return (
     <div className="touch-pad">
       {tooltipAbility && (
         <div className="touch-tooltip">
-          <AbilityTooltip ability={tooltipAbility} self={self} reason={abilityStatus(tooltipAbility, self, target).reason} />
+          <AbilityTooltip ability={tooltipAbility} self={self} reason={abilityStatus(tooltipAbility, self, target).reason} chain={tooltipChain} />
         </div>
       )}
       <button

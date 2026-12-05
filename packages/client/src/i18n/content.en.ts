@@ -60,7 +60,7 @@ export const ABILITIES_EN: Record<string, { name: string; description: string }>
     name: "Intercept",
     description: "Takes the next hit aimed at an ally in their place (10 s, within 4 m).",
   },
-  shieldBash: { name: "Shield Bash", description: "Stun 2 s. Melee style: fires on your next weapon swing." },
+  shieldBash: { name: "Shield Bash", description: "Stun 2 s. Melee style: fires at once." },
   charge: {
     name: "Charge",
     description:
@@ -68,7 +68,7 @@ export const ABILITIES_EN: Record<string, { name: string; description: string }>
   },
   powerStrike: {
     name: "Power Strike",
-    description: "100 damage instead of the normal hit, from any position. Melee style: fires on your next weapon swing.",
+    description: "100 damage on top of the weapon hit, from any position. Melee style: fires at once.",
   },
   taunt: {
     name: "Taunt",
@@ -82,7 +82,7 @@ export const ABILITIES_EN: Record<string, { name: string; description: string }>
   cripplingStrike: {
     name: "Crippling Strike",
     description:
-      "100 damage instead of the normal hit, and a snare for 8 s. From behind the target. Melee style: fires on your next weapon swing.",
+      "100 damage on top of the weapon hit, and a snare for 8 s. From behind the target. Melee style: fires at once.",
   },
   rampart: {
     name: "Rampart",
@@ -163,12 +163,12 @@ export const ABILITIES_EN: Record<string, { name: string; description: string }>
   // --- Lame ---
   backstab: {
     name: "Backstab",
-    description: "270 damage instead of the normal hit. From behind the target. Melee style: fires on your next weapon swing.",
+    description: "270 damage on top of the weapon hit. From behind the target. Melee style: fires at once.",
   },
   flankStrike: {
     name: "Flank Strike",
     description:
-      "190 damage instead of the normal hit, and slows by 40% for 8 s. From the target's side. Melee style: fires on your next weapon swing.",
+      "190 damage on top of the weapon hit, and slows by 40% for 8 s. From the target's side. Melee style: fires at once.",
   },
   evasion: { name: "Evasion", description: "75% chance to evade melee attacks for 8 s." },
   kick: {
@@ -179,17 +179,17 @@ export const ABILITIES_EN: Record<string, { name: string; description: string }>
   sprint: { name: "Sprint", description: "Doubles run speed for 10 s (doesn't stack with Song of Speed)." },
   poisonBlade: {
     name: "Poisoned Blade",
-    description: "Combo, right after a Backstab that landed: 300 poison damage over 10 s. Melee style: fires on your next weapon swing.",
+    description: "Combo, within 3 s of a Backstab that landed (same button): 300 poison damage over 10 s. Melee style: fires at once.",
   },
   gangrene: {
     name: "Gangrene",
     description:
-      "Combo, right after a Poisoned Blade that landed: 350 damage, and the target receives 50% less healing for 10 s. Melee style: fires on your next weapon swing.",
+      "Combo, within 3 s of a Poisoned Blade that landed (same button): 350 damage, and the target receives 50% less healing for 10 s. Melee style: fires at once.",
   },
   armorBreak: {
     name: "Armor Break",
     description:
-      "Combo, right after a Flank Strike that landed: 250 damage, and the target takes 25% more melee damage for 10 s. Melee style: fires on your next weapon swing.",
+      "Combo, within 3 s of a Flank Strike that landed (same button): 250 damage, and the target takes 25% more melee damage for 10 s. Melee style: fires at once.",
   },
   rage: { name: "Rage", description: "Every hit is a critical hit for 10 s." },
 };
