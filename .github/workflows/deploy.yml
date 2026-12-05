@@ -1,6 +1,6 @@
 # Déploiement à chaque push sur main :
 #   test   : typage et tests (ci.yml) ;
-#   plan   : plan Terraform de infra/main (rôle en lecture seule), à relire dans le résumé du run, enregistré ;
+#   plan   : plan Terraform de infra/main (rôle en lecture seule), affiché dans le résumé du run, enregistré ;
 #   build  : build du client et archive du serveur, SANS aucun accès AWS (les scripts d'installation des dépendances
 #            ne voient jamais d'identifiants) ;
 #   deploy : sans validation manuelle (environnement « production »), applique exactement le plan enregistré,
@@ -161,7 +161,7 @@ jobs:
         working-directory: infra/main
         env:
           TF_STATE_BUCKET: ${{ secrets.TF_STATE_BUCKET }}
-          # Jeton d'écriture : secret de l'environnement production, disponible seulement après validation.
+          # Jeton d'écriture : secret de l'environnement production, donné seulement au job de déploiement, sur main.
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           TFPLAN_KEY: ${{ secrets.TFPLAN_KEY }}
         run: |
