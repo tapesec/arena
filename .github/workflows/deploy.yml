@@ -3,8 +3,8 @@
 #   plan   : plan Terraform de infra/main (rôle en lecture seule), à relire dans le résumé du run, enregistré ;
 #   build  : build du client et archive du serveur, SANS aucun accès AWS (les scripts d'installation des dépendances
 #            ne voient jamais d'identifiants) ;
-#   deploy : après validation manuelle (environnement « production »), applique exactement le plan relu, envoie
-#            l'archive et installe le serveur sur l'EC2 par Session Manager (deploy/install.sh).
+#   deploy : sans validation manuelle (environnement « production »), applique exactement le plan enregistré,
+#            envoie l'archive et installe le serveur sur l'EC2 par Session Manager (deploy/install.sh).
 # Ne jamais déclencher ce workflow par pull_request_target, issue_comment ni workflow_run.
 name: Deploy
 
@@ -65,7 +65,7 @@ jobs:
       - run: terraform plan -input=false -lock=false -no-color -out=tfplan | tee plan.txt
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_READ }}
-      - name: Résumé (à relire avant de valider le déploiement)
+      - name: Résumé du plan
         if: always()
         run: |
           { echo '```'; tail -n 200 plan.txt 2>/dev/null || echo "(aucun plan : voir l'étape en échec)"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
