@@ -49,6 +49,7 @@ import {
   type MoveInput,
   ORDERS,
   orderAvailable,
+  ordersFor,
   type BotReplyMessage,
   type OrderSituation,
   type OrderId,
@@ -902,6 +903,13 @@ export class Game {
     const state = self.state;
     const selfEffects = kinds(self);
     const target = this.targetId ? this.players.get(this.targetId) : undefined;
+    const orderBot = (p: PlayerVisual) => ({
+      classId: p.state.classId as ClassId,
+      mana: p.state.mana,
+      song: p.state.song,
+      incapacitated: isIncapacitated(p.state.effects),
+    });
+    const targetBot = this.targetBot();
     const situation: OrderSituation = {
       issuer: {
         // En combat, chacun a sa classe (attribuée d'office au plus tard au chargement).
@@ -912,17 +920,26 @@ export class Game {
         effects: selfEffects,
       },
       hasEnemyTarget: !!target && target.isAlive && target.state.team !== state.team,
-      bots: [...this.players.values()]
-        .filter((p) => p.state.isBot && p.isAlive && p.state.team === state.team)
-        .map((p) => ({
-          classId: p.state.classId as ClassId,
-          mana: p.state.mana,
-          song: p.state.song,
-          incapacitated: isIncapacitated(p.state.effects),
-        })),
+      bots: [...this.players.values()].filter((p) => p.state.isBot && p.isAlive && p.state.team === state.team).map(orderBot),
+      targetBot: targetBot && orderBot(targetBot),
       zones: this.matchState.zones?.length ? buildControlFrame(this.matchState, campOfTeam(state.team, this.matchState.campSwap)).zones.map((zone) => zone.owner) : undefined,
     };
-    return ORDERS.map((id) => ({ id, label: this.orderLabel(id), enabled: orderAvailable(id, situation) }));
+    // Bot de son équipe en cible : seulement les ordres que sa classe sait exécuter, pour lui seul (son nom au centre).
+    const orders = targetBot ? ordersFor(targetBot.state.classId as ClassId) : ORDERS;
+    return orders.map((id) => ({
+      id,
+      label: this.orderLabel(id),
+      enabled: orderAvailable(id, situation),
+      ...(targetBot && { recipient: targetBot.state.name }),
+    }));
+  }
+
+  // Bot de son équipe, vivant, en cible : seul destinataire des ordres (voir ordersFor).
+  private targetBot(): PlayerVisual | undefined {
+    const self = this.self;
+    const target = this.targetId ? this.players.get(this.targetId) : undefined;
+    if (!self || !target || target === self || !target.state.isBot || !target.isAlive || target.state.team !== self.state.team) return undefined;
+    return target;
   }
 
   // « J'ai besoin de mana » ou « d'endurance », selon la ressource de sa classe.
@@ -935,7 +952,8 @@ export class Game {
   // pendant que la situation changeait (mort, fin du combat, bot tombé) : on revérifie.
   private giveOrder(order: OrderId) {
     if (!this.orderWheelItems()?.find((item) => item.id === order)?.enabled) return;
-    this.room.send("order", { order });
+    const bot = this.targetBot();
+    this.room.send("order", bot ? { order, botId: bot.sessionId } : { order });
     const self = this.self;
     if (self) this.overlay.say(self.sessionId, self.root, this.orderLabel(order));
   }

@@ -178,7 +178,7 @@ export class OrderWheel {
     if (!items) return this.close();
     const slot = wheelSlot(dx, dy, items.length);
     const selected = slot !== null && items[slot].enabled ? slot : null;
-    const changed = selected !== wheel.selected || items.some((item, i) => item.enabled !== wheel.items[i]?.enabled || item.label !== wheel.items[i]?.label);
+    const changed = selected !== wheel.selected || items.length !== wheel.items.length || items.some((item, i) => item.id !== wheel.items[i]?.id || item.enabled !== wheel.items[i]?.enabled || item.label !== wheel.items[i]?.label || item.recipient !== wheel.items[i]?.recipient);
     if (changed) useHudStore.getState().setOrderWheel({ ...wheel, items, selected });
     this.lastOffset = { dx, dy };
   }

@@ -2254,6 +2254,29 @@ body,
     0 1px 2px #000;
 }
 
+/* Bot en cible, seul destinataire des ordres : son nom au centre de la roue. */
+.order-wheel-recipient {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 92px;
+  transform: translate(-50%, -50%);
+  color: #cfd6e2;
+  font-size: 10px;
+  line-height: 1.2;
+  text-align: center;
+  text-shadow: 0 0 3px #000;
+}
+
+.order-wheel-recipient strong {
+  display: block;
+  overflow: hidden;
+  color: #9fd8ff;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .order-wheel-label.order-wheel-disabled {
   opacity: 0.35;
 }

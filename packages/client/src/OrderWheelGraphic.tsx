@@ -1,5 +1,6 @@
 import type { OrderId } from "@arena/shared";
 import { WHEEL_INNER } from "./game/OrderWheel";
+import { t } from "./i18n";
 
 // Dessin de la roue des ordres aux bots : un disque semi-transparent découpé en parts, une par ordre, le premier en
 // haut puis dans le sens des aiguilles d'une montre. Centré sur le point où il est placé (son conteneur, de taille
@@ -16,6 +17,8 @@ export interface OrderWheelItem {
   id: OrderId;
   label: string;
   enabled: boolean;
+  // Ordre donné au seul bot en cible : son nom (écrit au centre de la roue).
+  recipient?: string;
 }
 
 // Point à la distance radius du centre, dans la direction angle (0 en haut, sens horaire), dans le repère du SVG.
@@ -39,6 +42,8 @@ function wheelSector(center: number, span: number): string {
 
 export function OrderWheelGraphic({ items, selected }: { items: OrderWheelItem[]; selected: number | null }) {
   const span = (2 * Math.PI) / items.length;
+  // Bot en cible, seul destinataire des ordres : son nom au centre de la roue.
+  const recipient = items.find((item) => item.recipient)?.recipient;
   const size = WHEEL_OUTER * 2;
   return (
     <>
@@ -51,6 +56,12 @@ export function OrderWheelGraphic({ items, selected }: { items: OrderWheelItem[]
         {/* La part pointée en dernier : son contour doré passe par-dessus ceux de ses voisines. */}
         {selected !== null && <path className="order-wheel-sector order-wheel-selected" d={wheelSector(selected * span, span)} />}
       </svg>
+      {recipient && (
+        <div className="order-wheel-recipient">
+          {t("order.recipient")}
+          <strong>{recipient}</strong>
+        </div>
+      )}
       {items.map((item, index) => {
         const angle = index * span;
         const classes = ["order-wheel-label"];

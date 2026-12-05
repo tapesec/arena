@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { orderAvailable, type OrderSituation } from "@arena/shared";
+import { orderAvailable, ordersFor, type OrderSituation } from "@arena/shared";
 import { wheelSlot } from "./OrderWheel";
 
 test("roue des ordres : la case pointée suit la souris, la première en haut, dans le sens horaire", () => {
@@ -52,4 +52,20 @@ test("roue des ordres : les ordres impossibles sur le moment sont grisés", () =
   const gardien = { classId: "gardien" as const, mana: 0, song: "", incapacitated: true };
   assert.equal(orderAvailable("protect", situation({ classId: "gardien" }, [{ ...gardien, incapacitated: false }])), false);
   assert.equal(orderAvailable("follow", situation({}, [gardien])), true);
+});
+
+test("roue des ordres : avec un bot en cible, seulement ses ordres, selon lui seul", () => {
+  assert.deepEqual(ordersFor("pretre"), ["follow", "heal", "buff", "takeA", "takeB", "takeC", "defend"]);
+  // Assistez-moi viserait la cible du joueur, c'est-à-dire ce bot : pas proposé.
+  assert.deepEqual(ordersFor("lame"), ["follow", "takeA", "takeB", "takeC", "defend"]);
+  assert.deepEqual(ordersFor("gardien"), ["follow", "protect", "takeA", "takeB", "takeC", "defend"]);
+  const zones = ["ally", "enemy", null] as const;
+  const withTarget = (targetBot: OrderSituation["bots"][number]): OrderSituation => ({ ...situation({ hurt: true }, [pretre, { ...barde, song: "" }]), zones, targetBot });
+  // Le Prêtre en cible peut prendre B, pas A (déjà à son camp).
+  assert.equal(orderAvailable("takeB", withTarget(pretre)), true);
+  assert.equal(orderAvailable("takeA", withTarget(pretre)), false);
+  // Soigne-moi dépend du mana du Prêtre en cible, pas de celui d'un autre.
+  assert.equal(orderAvailable("heal", withTarget({ ...pretre, mana: 10 })), false);
+  // Un Gardien mezzé en cible suit quand même (comme pour tous les bots).
+  assert.equal(orderAvailable("follow", withTarget({ classId: "gardien", mana: 0, song: "", incapacitated: true })), true);
 });

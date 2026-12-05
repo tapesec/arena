@@ -126,12 +126,14 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     },
     // Ordre aux bots de son équipe (roue de la molette) : pendant le combat, même sous contrôle, pas mort.
     order: (client: Client, message: unknown) => {
-      const order = (message as { order?: unknown } | null)?.order;
+      const { order, botId } = (message as { order?: unknown; botId?: unknown } | null) ?? {};
       const issuer = this.combat.players.get(client.sessionId);
       if (!isOrderId(order) || this.phase !== "fighting" || !issuer?.alive) return;
       this.countAction(client.sessionId);
       const visible = this.teamVisibility.get(issuer.state.team) ?? new Set<string>();
-      for (const reply of dispatchOrder(order, issuer, this.bots, this.combat.players, visible)) client.send("botReply", reply);
+      // botId : bot de son équipe en cible, seul destinataire d'un ordre à un seul bot.
+      const chosen = typeof botId === "string" ? botId : undefined;
+      for (const reply of dispatchOrder(order, issuer, this.bots, this.combat.players, visible, chosen)) client.send("botReply", reply);
     },
     cast: (client: Client, message: unknown) => {
       const abilityId = (message as { abilityId?: unknown } | null)?.abilityId;

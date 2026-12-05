@@ -51,8 +51,22 @@ export interface BotReplyMessage {
   reply: OrderReply;
 }
 
+// Ordres d'un bot en particulier (décidé le 2026-12-05) : quand la cible du joueur est un bot de son équipe, la roue ne
+// montre que les ordres que sa classe sait exécuter, et ils ne vont qu'à lui. Sauf Assistez-moi : il vise la cible du
+// joueur, qui est alors ce bot.
+export function ordersFor(classId: ClassId): OrderId[] {
+  return ORDERS.filter((order) => order !== "assist" && ORDER_EXECUTORS[order].includes(classId));
+}
+
 export function isOrderId(value: unknown): value is OrderId {
   return typeof value === "string" && (ORDERS as readonly string[]).includes(value);
+}
+
+export interface OrderBot {
+  classId: ClassId;
+  mana: number;
+  song: string;
+  incapacitated: boolean;
 }
 
 // Ce que la roue sait de la situation pour griser les ordres impossibles sur le moment.
@@ -69,7 +83,9 @@ export interface OrderSituation {
   // Le joueur a un ennemi vivant en cible.
   hasEnemyTarget: boolean;
   // Bots vivants de son équipe.
-  bots: readonly { classId: ClassId; mana: number; song: string; incapacitated: boolean }[];
+  bots: readonly OrderBot[];
+  // Bot de son équipe en cible : les ordres ne vont qu'à lui (voir ordersFor), ils ne dépendent que de lui.
+  targetBot?: OrderBot;
   // Contrôle de zones : à qui sont les zones A, B, C, vues par son camp (absent : pas de zones).
   zones?: readonly ("ally" | "enemy" | null)[];
 }
@@ -83,7 +99,8 @@ export const ORDER_BUFFS: Partial<Record<ClassId, readonly EffectKind[]>> = {
 // L'ordre peut-il être exécuté maintenant ? Sinon il est grisé dans la roue. (La recharge des compétences des bots
 // n'est pas connue du client : un bot dont le Réveil recharge répond qu'il n'est pas prêt.)
 export function orderAvailable(order: OrderId, situation: OrderSituation): boolean {
-  const { issuer, bots } = situation;
+  const { issuer } = situation;
+  const bots = situation.targetBot ? [situation.targetBot] : situation.bots;
   // Bots qui peuvent exécuter l'ordre et agir (ni mezzés ni stunnés ; pour Suivez-moi, ils suivront après) ; ceux qui
   // ont le mana de la compétence demandée.
   const able = bots.filter((bot) => ORDER_EXECUTORS[order].includes(bot.classId) && (order === "follow" || !bot.incapacitated));
