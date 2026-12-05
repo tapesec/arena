@@ -205,15 +205,6 @@ body,
   text-shadow: 0 0 2px #000, 0 0 3px #000;
 }
 
-.slot-cost {
-  position: absolute;
-  bottom: 1px;
-  right: 4px;
-  font-size: 10px;
-  color: #ddd;
-  text-shadow: 0 0 2px #000, 0 0 3px #000;
-}
-
 /* Étape de l'enchaînement sur la case (chaîne sur un bouton), coin bas gauche. */
 .slot-chain {
   position: absolute;
@@ -245,10 +236,6 @@ body,
    pas de cible ou neutralisé (grisée). */
 .slot-unaffordable .slot-icon {
   opacity: 0.35;
-}
-
-.slot-unaffordable .slot-cost {
-  color: #ff7a7a;
 }
 
 .slot-range::after {
@@ -4674,7 +4661,6 @@ html.touch .hud-frames { left: calc((12px + 130px + 12px) / var(--hud-scale, 1))
 .slot.slot-touch.slot-touch-outer { width: 46px; height: 46px; }
 .slot-touch .slot-icon { inset: 11px; }
 .slot-touch .slot-key { display: none; }
-.slot-touch .slot-cost { right: 50%; bottom: -2px; transform: translateX(50%); font-size: 9px; }
 .slot-touch .slot-cooldown,
 .slot-touch.slot-range::after { border-radius: 50%; }
 .touch-pad > .slot-touch:not(.touch-pad-roll) { position: absolute; }

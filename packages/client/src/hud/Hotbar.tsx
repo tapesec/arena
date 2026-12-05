@@ -48,7 +48,7 @@ export function Hotbar() {
   );
 }
 
-// Case d'une compétence : icône (couleur de son école), touche, coût, recharge en cadran, état. Reprise par les boutons
+// Case d'une compétence : icône (couleur de son école), touche, recharge en cadran, état. Reprise par les boutons
 // ronds du tactile (voir TouchActionPad), avec className et style en plus.
 export function AbilitySlot({
   abilityId,
@@ -96,7 +96,6 @@ export function AbilitySlot({
       <span key={shownId} className="slot-icon" dangerouslySetInnerHTML={{ __html: abilityIcon(shownId) ?? "" }} />
       {comboReady && <span key={`timer-${shownId}`} className="slot-combo-timer" style={{ animationDuration: `${COMBO_WINDOW}s` }} />}
       <span className="slot-key">{(index + 1) % 10}</span>
-      {ability.cost > 0 && self.song !== abilityId && <span className="slot-cost">{ability.cost}</span>}
       {chain.length > 1 && <span className="slot-chain">{chain.indexOf(shownId) + 1}/{chain.length}</span>}
       {ability.position && <PositionBadge position={ability.position} wrong={status.state === "position"} />}
       {remaining > 0 && (
