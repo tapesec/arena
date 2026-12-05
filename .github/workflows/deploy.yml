@@ -155,7 +155,7 @@ jobs:
           terraform_version: ${{ env.TF_VERSION }}
           terraform_wrapper: false
 
-      # Le plan relu est appliqué tel quel ; si l'état a changé depuis, Terraform refuse (relancer le workflow).
+      # Le plan enregistré est appliqué tel quel ; si l'état a changé depuis, Terraform refuse (relancer le workflow).
       - name: Terraform apply
         id: infra
         working-directory: infra/main
