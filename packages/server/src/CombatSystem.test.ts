@@ -421,8 +421,9 @@ describe("Dernier carré", () => {
     assert.ok(Math.abs(lastStand(1) - 0.15) < 1e-9);
     lame.state.x = second.state.x;
     lame.state.z = -2;
-    // La technique de mêlée a posé le suivi de la première cible : sans le lâcher, la Lame y retournerait.
-    lame.state.lock = "";
+    // La technique de mêlée a posé le suivi de la première cible : couper l'attaque le lâche.
+    world.combat.toggleAttack(lame.id);
+    assert.equal(lame.state.lock, "");
     world.events.length = 0;
     world.run(20);
     world.cast(lame, "backstab", second);
@@ -1500,6 +1501,21 @@ describe("Contrôles", () => {
     assert.equal(pretre.state.lock, "", "pas de suivi sur un allié");
     world.combat.toggleAttack(pretre.id);
     assert.equal(pretre.state.lock, "", "couper l'attaque ne suit pas");
+
+    // Couper l'attaque arrête le suivi.
+    world.combat.toggleAttack(gardien.id);
+    assert.equal(gardien.state.attacking, false);
+    assert.equal(gardien.state.lock, "", "couper l'attaque arrête le suivi");
+
+    // Activer l'attaque pendant une incantation ne suit pas : le suivi la couperait.
+    const mage = world.spawn("m", "arcaniste", 0, -4, 0, 0);
+    world.combat.setTarget(mage.id, enemy.id);
+    world.combat.useAbility(mage.id, "firebolt");
+    assert.equal(mage.state.castAbility, "firebolt");
+    world.combat.toggleAttack(mage.id);
+    assert.equal(mage.state.lock, "");
+    world.run(0.3);
+    assert.equal(mage.state.castAbility, "firebolt", "incantation intacte");
 
     const bot = world.spawn("b", "lame", 0, 8, 0, 0);
     bot.state.isBot = true;

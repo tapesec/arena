@@ -144,7 +144,7 @@ export class CombatSystem {
     const player = this.players.get(id);
     if (!player) return;
     const next = targetId && targetId !== id && this.players.has(targetId) ? targetId : null;
-    // Changer de cible lâche le verrou (F ou C).
+    // Changer de cible lâche le suivi (voir stickToEnemy).
     if (next !== player.targetId) player.state.lock = "";
     player.targetId = next;
   }
@@ -156,10 +156,12 @@ export class CombatSystem {
   // pas tout seul : il faut relancer une technique de mêlée ou réactiver l'attaque. Rooté, on suit quand même : le
   // personnage fait face à la cible et avance dès que le root le permet. Pas pour les bots : ils se placent eux-mêmes
   // (voir BotBrain), et le suivi les tirerait vers leur cible chaque fois qu'ils s'arrêtent.
-  private stickToEnemy(player: PlayerRuntime, targetId: string | null) {
-    if (player.state.isBot) return;
-    const target = targetId ? this.players.get(targetId) : undefined;
-    if (!target?.alive || !this.areEnemies(player, target) || player.incapacitated) return;
+  // Pas pendant une incantation (le suivi la couperait), ni vers un ennemi dans sa zone de départ protégée (aucun coup
+  // n'y porte, voir spawnShielded).
+  private stickToEnemy(player: PlayerRuntime) {
+    if (player.state.isBot || player.state.castAbility) return;
+    const target = player.targetId ? this.players.get(player.targetId) : undefined;
+    if (!target?.alive || !this.areEnemies(player, target) || player.incapacitated || spawnShielded(player, target)) return;
     player.state.lock = "stick";
   }
 
@@ -170,10 +172,11 @@ export class CombatSystem {
     if (player.state.attacking) {
       this.noteAction(player);
       if (player.targetId) this.turnTowardsEnemy(player, player.targetId);
-      this.stickToEnemy(player, player.targetId);
+      this.stickToEnemy(player);
     }
-    // Couper l'attaque annule la technique en attente et l'enchaînement d'un combo.
+    // Couper l'attaque annule la technique en attente et l'enchaînement d'un combo, et arrête le suivi.
     if (!player.state.attacking) {
+      player.state.lock = "";
       player.state.queuedAbility = "";
       this.clearCombo(player);
     }
@@ -218,10 +221,10 @@ export class CombatSystem {
     const ability = getAbility(abilityId);
     if (!caster?.alive || !ability || !caster.classDef.abilities.includes(abilityId)) return;
 
-    // Suivre sa cible (suivi automatique, voir stickToEnemy), c'est bouger : pas d'incantation tant que le suivi fait avancer. Mais lancer un sort à
-    // incantation lâche le suivi (décidé le 2026-11-21) : si seul le suivi le faisait bouger, ce mouvement ne bloque pas
-    // le sort ; le suivi n'est lâché qu'au démarrage réel de l'incantation (un sort refusé, hors de portée par exemple,
-    // le laisse en place).
+    // Suivre sa cible (voir stickToEnemy), c'est bouger : pas d'incantation tant que le suivi fait avancer. Mais lancer
+    // un sort à incantation lâche le suivi (décidé le 2026-11-21) : si seul le suivi le faisait bouger, ce mouvement ne
+    // bloque pas le sort ; le suivi n'est lâché qu'au démarrage réel de l'incantation (un sort refusé, hors de portée
+    // par exemple, le laisse en place).
     const onlyStickMoves = caster.state.lock === "stick" && !movesBody(caster.input);
     const error = this.checkCanUse(caster, ability, onlyStickMoves);
     if (error) return this.sendError(caster, error);
@@ -241,7 +244,7 @@ export class CombatSystem {
       this.noteAction(caster);
       caster.state.queuedAbility = ability.id;
       caster.state.attacking = true;
-      this.stickToEnemy(caster, targetId);
+      this.stickToEnemy(caster);
       this.updateAutoAttack(caster, 0);
       return;
     }
@@ -278,7 +281,7 @@ export class CombatSystem {
     const alive = [...this.players.values()].filter((p) => p.alive);
     for (const p of alive) this.updateEffectTimers(p, dt);
     for (const p of alive) this.updateDerivedEffects(p);
-    // Le verrou F/C vise la cible là où elle était au début du tic, quel que soit l'ordre des déplacements : le client
+    // Le suivi vise la cible là où elle était au début du tic, quel que soit l'ordre des déplacements : le client
     // prédit son propre déplacement de la même façon.
     this.tickStart = new Map(alive.map((p) => [p.id, { x: p.state.x, z: p.state.z }]));
     for (const p of alive) {
@@ -323,7 +326,7 @@ export class CombatSystem {
     if (state.castAbility) this.interrupt(player, "move");
   }
 
-  // Lâche le verrou F/C quand il n'a plus lieu d'être.
+  // Lâche le suivi quand il n'a plus lieu d'être.
   private updateLock(player: PlayerRuntime) {
     const state = player.state;
     if (!state.lock) return;
