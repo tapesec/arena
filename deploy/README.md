@@ -12,8 +12,8 @@ bucket S3 `assets.winorwipe.com`, servis par Cloudflare. L'infrastructure est d�
 
 - `ci.yml` : typage et tests sur chaque pull request.
 - `terraform-plan.yml` : plan de `infra/main` en lecture seule sur les pull requests qui le touchent.
-- `deploy.yml` : à chaque push sur `main`, tests puis plan (à relire dans le résumé du run), puis, après validation
-  dans l'environnement `production`, apply de `infra/main`, build du client et installation du serveur
+- `deploy.yml` : à chaque push sur `main`, tests puis plan (affiché dans le résumé du run), puis, sans validation
+  manuelle, apply de `infra/main` dans l'environnement `production`, build du client et installation du serveur
   (`deploy/install.sh`, lancé par Session Manager : Node 22, nginx en HTTPS, service systemd `arena`, mises à jour
   automatiques).
 
@@ -59,8 +59,9 @@ versionné) ; l'abonnement se confirme une fois par le lien de l'e-mail d'AWS. E
 ### GitHub (Settings du dépôt)
 
 1. **Branches** : protéger `main` (pull request obligatoire, pas de contournement par les administrateurs).
-2. **Environments** : créer `production`, avec validation obligatoire (« Required reviewers », en interdisant
-   l'auto-validation si d'autres personnes peuvent valider) et déploiement limité à la branche `main`.
+2. **Environments** : créer `production`, avec déploiement limité à la branche `main`, sans « Required reviewers » :
+   tout push sur `main` est déployé aussitôt (le garde-fou est la protection de `main`). Pour relire le plan avant
+   chaque déploiement, cocher « Required reviewers » : le job `deploy` attend alors une validation.
 3. **Secrets and variables → Actions** :
    secrets du dépôt (masqués dans les journaux, qui sont publics) :
    - `AWS_PLAN_ROLE_ARN`, `AWS_DEPLOY_ROLE_ARN` et `TF_STATE_BUCKET` (sorties de `terraform output` dans
@@ -70,7 +71,7 @@ versionné) ; l'abonnement se confirme une fois par le lien de l'e-mail d'AWS. E
    - `TFPLAN_KEY` (phrase de chiffrement du plan enregistré, aléatoire : les artefacts d'un dépôt public sont
      téléchargeables par tous).
 
-   Secret de l'**environnement** `production` (donné seulement après validation du déploiement) :
+   Secret de l'**environnement** `production` (donné seulement au job de déploiement, sur `main`) :
    - `CLOUDFLARE_API_TOKEN` (jeton Cloudflare d'écriture, pour l'apply).
 4. **Actions → General** : « Require approval for all external contributors » (les pull requests venues de forks
    n'exécutent rien sans accord).
@@ -134,7 +135,7 @@ effacée au prochain apply : passer par `cloudflare.tf`. L'IP du serveur est mas
 ## Ordre du premier déploiement
 
 1. Environnement `production`, secrets, jetons et certificat ci-dessus **avant le premier push** (sinon GitHub
-   crée l'environnement à la volée, sans validation obligatoire), puis protection de `main` une fois la branche
+   crée l'environnement à la volée, sans limite à la branche `main`), puis protection de `main` une fois la branche
    poussée.
 2. Push sur `main` : la pipeline crée l'infrastructure et règle Cloudflare (le serveur n'est pas encore installé :
    manifeste des assets vide).
