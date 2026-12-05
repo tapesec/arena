@@ -41,6 +41,8 @@ export class PlayerRuntime {
   comboExpiresAt = 0;
   // Fin de la recharge commune des techniques de mêlée (voir TECHNIQUE_GCD).
   techniqueReadyAt = 0;
+  // Cible visée à l'appui de la technique en attente (state.queuedAbility) : en changer l'abandonne.
+  queuedTargetId: string | null = null;
   // Dernière fois (temps de la partie) où il a été touché ou a agi : le Chant de vitesse ne l'accélère qu'après
   // SONG_SPEED_CALM secondes de calme.
   lastEngagedAt = -Infinity;

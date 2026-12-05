@@ -211,10 +211,12 @@ export class CombatSystem {
     const caster = this.players.get(casterId);
     const ability = getAbility(abilityId);
     if (!caster?.alive || !ability || !caster.classDef.abilities.includes(abilityId)) return false;
-    if (ability.melee && this.time < caster.techniqueReadyAt) return false;
-    if (this.checkCanUse(caster, ability, ignoreMovement)) return false;
-    const targetId = pickTarget(this.players, caster, ability);
-    return !!targetId && !validateTarget(this.players, caster, ability, targetId) && !comboError(ability, caster.state.comboAbility, caster.state.comboTarget, targetId);
+    // Ce que l'appui lancerait vraiment (étape suivante d'un enchaînement, voir chainedAbility).
+    const used = this.chainedAbility(caster, ability);
+    if (used.melee && this.time < caster.techniqueReadyAt) return false;
+    if (this.checkCanUse(caster, used, ignoreMovement)) return false;
+    const targetId = pickTarget(this.players, caster, used);
+    return !!targetId && !validateTarget(this.players, caster, used, targetId) && !comboError(used, caster.state.comboAbility, caster.state.comboTarget, targetId);
   }
 
   useAbility(casterId: string, abilityId: string) {
@@ -245,7 +247,10 @@ export class CombatSystem {
       const combo = comboError(ability, caster.state.comboAbility, caster.state.comboTarget, targetId);
       if (combo) return this.sendError(caster, combo, ability.after);
       this.noteAction(caster);
-      caster.state.queuedAbility = ability.id;
+      // La case appuyée est gardée : l'étape de l'enchaînement est choisie au moment où la technique part (si le
+      // combo expire entre-temps, c'est la première technique qui part).
+      caster.state.queuedAbility = pressed.id;
+      caster.queuedTargetId = targetId;
       caster.state.attacking = true;
       this.stickToEnemy(caster);
       this.fireQueuedTechnique(caster);
@@ -371,7 +376,8 @@ export class CombatSystem {
       return;
     }
     this.fireQueuedTechnique(attacker);
-    if (attacker.swingTimer > 0) return;
+    // La technique a pu achever la cible.
+    if (!target.alive || attacker.swingTimer > 0) return;
     if (!isInMeleeRange(attacker.state, target.state) || !hasLineOfSight(attacker.state, target.state)) return;
     if (!isFacing(attacker.state, target.state)) return;
     // Zone de départ protégée : le coup ne partirait pas ; le joueur est prévenu une fois par coup.
@@ -400,16 +406,18 @@ export class CombatSystem {
   // en face (le suivi automatique y conduit), en plus des coups d'arme. Si ses conditions ne sont pas remplies à ce
   // moment-là (position, endurance, combo), elle est abandonnée et le joueur prévenu.
   private fireQueuedTechnique(caster: PlayerRuntime) {
-    const queued = caster.state.queuedAbility ? getAbility(caster.state.queuedAbility) : undefined;
-    if (!queued) return;
+    const pressed = caster.state.queuedAbility ? getAbility(caster.state.queuedAbility) : undefined;
+    if (!pressed) return;
     const target = caster.targetId ? this.players.get(caster.targetId) : undefined;
-    if (!target?.alive || !this.areEnemies(caster, target)) {
+    // Changer de cible abandonne la technique : elle visait la cible de l'appui.
+    if (!target?.alive || !this.areEnemies(caster, target) || caster.targetId !== caster.queuedTargetId) {
       caster.state.queuedAbility = "";
       return;
     }
     if (this.time < caster.techniqueReadyAt || caster.incapacitated || caster.roll || caster.charge) return;
     if (!isInMeleeRange(caster.state, target.state) || !hasLineOfSight(caster.state, target.state) || !isFacing(caster.state, target.state)) return;
     caster.state.queuedAbility = "";
+    const queued = this.chainedAbility(caster, pressed);
     // Zone de départ protégée : aucun coup n'y porte.
     if (spawnShielded(caster, target)) return this.sendError(caster, "spawnProtected");
     const error =

@@ -1224,6 +1224,46 @@ describe("Lame", () => {
     assert.equal(lame.state.comboAbility, "");
   });
 
+  it("combo sur un bouton : si le combo expire avant que la technique parte, c'est la première qui part", () => {
+    const lame = world.spawn("l", "lame", 0, 0, -2, 0);
+    const enemy = world.spawn("e", "barde", 1, 0, 0, 0);
+    enemy.state.hp = enemy.state.maxHp = 5000;
+    world.cast(lame, "backstab", enemy);
+    enemy.state.z += 20; // la cible s'éloigne
+    world.cast(lame, "backstab", enemy); // en attente du contact, combo encore actif
+    assert.equal(lame.state.queuedAbility, "backstab");
+    world.run(COMBO_WINDOW + 0.2);
+    enemy.state.z = lame.state.z + 2; // de nouveau au contact, dos tourné
+    enemy.state.x = lame.state.x;
+    world.run(0.1);
+    assert.ok(!enemy.has("poisoned"));
+    assert.equal(world.eventsOf("damage").filter((e) => e.abilityId === "backstab").length, 2);
+    assert.ok(!world.errors.some((e) => e.code === "combo"));
+  });
+
+  it("changer de cible abandonne la technique en attente", () => {
+    const gardien = world.spawn("g", "gardien", 0, 0, 0, 0);
+    const far = world.spawn("a", "barde", 1, 0, 20, Math.PI);
+    const near = world.spawn("b", "barde", 1, 0, 2, Math.PI);
+    world.cast(gardien, "shieldBash", far);
+    assert.equal(gardien.state.queuedAbility, "shieldBash");
+    world.combat.setTarget(gardien.id, near.id);
+    world.run(0.5);
+    assert.ok(!near.has("stun"), "pas de stun sur l'autre cible");
+    assert.equal(gardien.state.queuedAbility, "");
+  });
+
+  it("bots : canUse vérifie l'étape que l'appui lancerait vraiment", () => {
+    const lame = world.spawn("l", "lame", 0, 0, -2, 0);
+    const enemy = world.spawn("e", "barde", 1, 0, 0, 0);
+    world.cast(lame, "backstab", enemy);
+    world.run(TECHNIQUE_GCD + 0.05);
+    lame.state.endurance = 22; // trop peu pour une Attaque dans le dos (25), assez pour la suite (20)
+    assert.equal(world.combat.canUse(lame.id, "backstab"), true, "la case lancerait Lame empoisonnée (20)");
+    lame.state.endurance = 15;
+    assert.equal(world.combat.canUse(lame.id, "backstab"), false);
+  });
+
   it("combo : perdu si la suite ne part pas dans les 3 s", () => {
     const lame = world.spawn("l", "lame", 0, 0, -2, 0);
     const enemy = world.spawn("e", "barde", 1, 0, 0, 0);
