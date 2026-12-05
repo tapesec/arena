@@ -114,7 +114,7 @@ export const en = {
   "order.takeB": "Take B",
   "order.takeC": "Take C",
   "order.defend": "Defend our zone",
-  "order.recipient": "→ {name}",
+  "order.recipient": "Order for",
   "reply.follow": "Right behind you!",
   "reply.assist": "On your target!",
   "reply.protect": "I've got you!",

@@ -107,7 +107,7 @@ export const fr: Record<TextKey, string> = {
   "order.takeB": "Prenez B",
   "order.takeC": "Prenez C",
   "order.defend": "Défendez notre zone",
-  "order.recipient": "→ {name}",
+  "order.recipient": "Ordre pour",
   "reply.follow": "Je te suis\u00a0!",
   "reply.assist": "Sur ta cible\u00a0!",
   "reply.protect": "Je te couvre\u00a0!",
