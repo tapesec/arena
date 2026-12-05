@@ -136,6 +136,8 @@ export const en = {
 
   // Combat
   "hint.autoTarget": "Target picked for you · Tab: next enemy · click: target anyone you like",
+  "hint.combo": "Combo! Press {ability} again within {s} s to chain (the slot glows).",
+  "hint.comboTouch": "Combo! Tap {ability} again within {s} s to chain (the button glows).",
   "hint.autoTargetTouch": "Target picked for you · round target button: next enemy · tap a character to target them",
   "match.preparation": "Preparation: the fight starts in",
   "match.dead": "You are dead",

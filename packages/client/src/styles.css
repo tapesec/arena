@@ -1850,9 +1850,45 @@ body,
   box-shadow: 0 0 6px #ffd76a;
 }
 
+/* Case qui enchaîne un combo (chaîne sur un bouton) : elle pulse en cyan, son icône apparaît d'un saut, et une barre
+   se vide pendant la fenêtre du combo (COMBO_WINDOW). */
 .slot-combo-ready {
   border-color: #7cf0ff;
   box-shadow: 0 0 10px #7cf0ff;
+  animation: slot-combo-pulse 0.5s ease-in-out infinite alternate;
+}
+.slot-combo-ready .slot-icon { animation: slot-combo-pop 0.35s ease-out; }
+.slot-combo-ready .slot-chain { font-size: 11px; font-weight: 700; }
+.slot-combo-timer {
+  position: absolute;
+  left: 3px;
+  right: 3px;
+  bottom: 2px;
+  height: 3px;
+  border-radius: 2px;
+  background: #7cf0ff;
+  transform-origin: left center;
+  animation-name: slot-combo-drain;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+  pointer-events: none;
+}
+.slot-touch .slot-combo-timer { left: 18%; right: 18%; bottom: 6px; }
+@keyframes slot-combo-pulse {
+  from { box-shadow: 0 0 6px #7cf0ff; }
+  to { box-shadow: 0 0 18px #7cf0ff, 0 0 4px #fff; }
+}
+@keyframes slot-combo-pop {
+  0% { transform: scale(0.6); }
+  60% { transform: scale(1.18); }
+  100% { transform: scale(1); }
+}
+@keyframes slot-combo-drain {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .slot-combo-ready, .slot-combo-ready .slot-icon { animation: none; }
 }
 
 /* Technique de mêlée en attente (cible pas encore au contact, ou recharge commune) : elle pulse jusqu'à ce qu'elle parte. */

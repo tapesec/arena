@@ -127,6 +127,8 @@ export const fr: Record<TextKey, string> = {
   "reply.alreadyBuffed": "Tu as déjà tout.",
   "reply.alreadySinging": "Je la chante déjà\u00a0!",
   "hint.autoTarget": "Cible choisie pour vous · Tab\u00a0: ennemi suivant · clic\u00a0: cibler qui vous voulez",
+  "hint.combo": "Combo\u00a0! Appuyez de nouveau sur {ability} dans les {s}\u00a0s pour enchaîner (la case brille).",
+  "hint.comboTouch": "Combo\u00a0! Touchez de nouveau {ability} dans les {s}\u00a0s pour enchaîner (le bouton brille).",
   "hint.autoTargetTouch": "Cible choisie pour vous · bouton cible ronde\u00a0: ennemi suivant · touchez un personnage pour le cibler",
   "match.preparation": "Préparation\u00a0: le combat commence dans",
   "match.dead": "Vous êtes mort",

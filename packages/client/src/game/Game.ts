@@ -19,6 +19,8 @@ import {
   getAbility,
   getClass,
   barAbilities,
+  chainRoot,
+  COMBO_WINDOW,
   hasLineOfSight,
   isFacing,
   facingTowards,
@@ -79,7 +81,7 @@ import { SpellEffects } from "./SpellEffects";
 import { GameAudio } from "./GameAudio";
 import { PROJECTILE_TRAVEL_TIME, isProjectile } from "./spellFx";
 import { errorText } from "../abilityStatus";
-import { className, effectLabel, t, type TextKey } from "../i18n";
+import { abilityName, className, effectLabel, t, type TextKey } from "../i18n";
 import { KeyboardInput, type KeyAction } from "./KeyboardInput";
 import { installStaticCulling } from "./staticCulling";
 import { TouchJoystick, type StickVector } from "./TouchJoystick";
@@ -1448,6 +1450,11 @@ export class Game {
     this.lastHudSnapshot = snapshot;
     const hud = useHudStore.getState();
     hud.setFrames(selfFrame, targetFrame, group);
+    // Premier combo ouvert : quelle case appuyer pour enchaîner (une seule fois, voir showHint).
+    const combo = selfFrame?.comboAbility;
+    if (combo && self && getClass(self.state.classId)?.abilities.some((id) => getAbility(id)?.after === combo)) {
+      hud.showHint("combo", t(IS_TOUCH ? "hint.comboTouch" : "hint.combo", { ability: abilityName(chainRoot(combo)), s: COMBO_WINDOW }));
+    }
     hud.setMatch(matchFrame, teammates);
     hud.setLoading(loading, loaded);
   }

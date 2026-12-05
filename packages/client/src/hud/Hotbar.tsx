@@ -5,6 +5,7 @@ import {
   ROLL_DISTANCE,
   ROLL_DURATION,
   ROLL_ID,
+  COMBO_WINDOW,
   barAbilities,
   chainStep,
   chainSteps,
@@ -91,7 +92,9 @@ export function AbilitySlot({
   const classes = ["slot", `slot-${status.state}`, active && "slot-active", queued && "slot-queued", comboReady && "slot-combo-ready", className];
   return (
     <div className={classes.filter(Boolean).join(" ")} style={{ color: abilityColor(shownId), ...style }} {...handlers}>
-      <span className="slot-icon" dangerouslySetInnerHTML={{ __html: abilityIcon(shownId) ?? "" }} />
+      {/* Remontée à chaque étape de l'enchaînement pour rejouer son apparition. */}
+      <span key={shownId} className="slot-icon" dangerouslySetInnerHTML={{ __html: abilityIcon(shownId) ?? "" }} />
+      {comboReady && <span key={`timer-${shownId}`} className="slot-combo-timer" style={{ animationDuration: `${COMBO_WINDOW}s` }} />}
       <span className="slot-key">{(index + 1) % 10}</span>
       {ability.cost > 0 && self.song !== abilityId && <span className="slot-cost">{ability.cost}</span>}
       {chain.length > 1 && <span className="slot-chain">{chain.indexOf(shownId) + 1}/{chain.length}</span>}
