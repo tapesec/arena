@@ -365,6 +365,11 @@ export class Game {
         this.stick = vector;
         // Le pouce bouge sans cesse : resendMoveIfChanged limite les envois (YAW_RESEND_*), sauf départ et arrêt.
         if (!this.isSpectating) this.resendMoveIfChanged();
+      }, (clientX, clientY) => {
+        // Toucher bref sur la moitié gauche (zone du joystick) : ciblage, comme ailleurs à l'écran.
+        const rect = canvas.getBoundingClientRect();
+        const sessionId = this.playerUnderPointer(clientX - rect.left, clientY - rect.top);
+        if (sessionId) this.setTarget(sessionId);
       });
     }
     this.scene.onPointerObservable.add((info) => this.handlePointer(info));
@@ -979,7 +984,7 @@ export class Game {
     // Tout événement de souris refait le survol à l'image suivante.
     this.hoverCheck.at = 0;
     if (info.type !== PointerEventTypes.POINTERDOWN || info.event.button !== 0) return;
-    const sessionId = this.playerUnderPointer();
+    const sessionId = this.playerUnderPointer(this.scene.pointerX, this.scene.pointerY);
     if (sessionId) this.setTarget(sessionId);
   }
 
@@ -987,10 +992,9 @@ export class Game {
   // dont le milieu du corps est à moins de MAGNET_RADIUS pixels du curseur. Jamais soi-même (F1 le fait) : son
   // personnage est toujours au milieu de l'écran et masquerait ce qui est derrière lui, un corps à ressusciter par
   // exemple. Priorité : vivant, puis ennemi, puis le plus proche.
-  private playerUnderPointer(): string | null {
+  // Coordonnées en pixels CSS dans le canvas.
+  private playerUnderPointer(x: number, y: number): string | null {
     const self = this.self;
-    const x = this.scene.pointerX;
-    const y = this.scene.pointerY;
     const describe = (player: PlayerVisual, distance: number): TargetCandidate => ({
       id: player.sessionId,
       alive: player.isAlive,
@@ -1028,7 +1032,7 @@ export class Game {
     const y = this.scene.pointerY;
     if (active === check.active && x === check.x && y === check.y && now - check.at < HOVER_REFRESH_MS) return;
     Object.assign(check, { x, y, at: now, active });
-    const id = active ? this.playerUnderPointer() : null;
+    const id = active ? this.playerUnderPointer(this.scene.pointerX, this.scene.pointerY) : null;
     const player = id ? this.players.get(id) : undefined;
     const enemy = !!player && !!this.self && player.state.team !== this.self.state.team;
     const color = player ? (enemy ? HOVER_ENEMY : HOVER_ALLY) : null;
