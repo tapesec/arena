@@ -53,7 +53,7 @@ import {
   type OrderSituation,
   type OrderId,
 } from "@arena/shared";
-import { ARENA_MAP, normalizeControl } from "@arena/shared";
+import { ARENA_MAP, normalizeControl, startFacingOf } from "@arena/shared";
 import { ControlVisuals } from "./controlVisuals";
 import { useHudStore } from "../store";
 import { CameraController } from "./CameraController";
@@ -577,8 +577,10 @@ export class Game {
       }
       this.camera.follow(self.root.position.add(this.updateFraming(self, dt)));
       // Caméra fixe : placée une fois dans le dos du personnage à son apparition (tourné vers le centre de l'arène,
-      // pour les deux équipes), elle ne tourne plus ensuite.
-      if (!this.cameraPlaced) this.camera.faceTowards(self.root.rotation.y);
+      // pour les deux équipes), elle ne tourne plus ensuite. L'orientation est celle de l'apparition, pas celle du
+      // personnage affiché : à la réapparition, le message arrive avant la nouvelle position, et la caméra prenait
+      // l'orientation du personnage au moment de sa mort.
+      if (!this.cameraPlaced) this.camera.faceTowards(startFacingOf(self.state.team, this.matchState.campSwap));
       this.cameraPlaced = true;
       this.resendMoveIfChanged();
       return;
