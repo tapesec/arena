@@ -78,6 +78,8 @@ export class RenderScale {
     const debug = import.meta.env.DEV || params.has("fps");
     const forced = debug ? Number(params.get("dpr")) : NaN;
     this.forced = forced > 0 && forced <= 3 ? forced : null;
+    // Banc de mesure (?bench, voir perfBench.ts) : pas d'adaptation, qui changerait la résolution entre deux étapes.
+    if (params.has("bench")) this.adapting = false;
     this.updateLevels();
     if (debug) {
       this.devBox = document.createElement("div");
