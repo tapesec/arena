@@ -38,7 +38,12 @@ export function startErrorReporting() {
         ],
         beforeSend(event, hint) {
           const error = hint.originalException;
-          const key = error instanceof Error ? `${error.name}: ${error.message}` : String(event.message ?? event.event_id);
+          // Clé stable d'une même erreur (le nom et le message, ou le type et la valeur relevés par Sentry).
+          const exception = event.exception?.values?.[0];
+          const key =
+            error instanceof Error
+              ? `${error.name}: ${error.message}`
+              : String(event.message ?? (exception ? `${exception.type}: ${exception.value}` : String(error)));
           if (seen.has(key)) return null;
           const now = Date.now();
           if (now - windowStart > 60_000) {
