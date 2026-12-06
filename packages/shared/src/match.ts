@@ -24,6 +24,9 @@ export const PREPARATION_DURATION = 15;
 // toujours pas fini quand le combat commence, un bot prend sa place.
 export const LOADING_DURATION = 60;
 
+// Lien d'invitation (voir ArenaRoom.onAuth) : l'équipe de celui qui invite n'a plus de bot à remplacer.
+export const TEAM_FULL_ERROR = "team-full";
+
 // Distance à laquelle un personnage voit les ennemis (si rien ne bloque la vue).
 export const VISION_RANGE = 35;
 

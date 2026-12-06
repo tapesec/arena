@@ -12,6 +12,7 @@ import { AbilityTooltip } from "./AbilityTooltip";
 import { PositionBadge } from "./Hotbar";
 import { classIcon } from "../classIcons";
 import { IS_TOUCH } from "../touch";
+import { inviteLink } from "../invite";
 
 // Salle d'attente : chacun choisit sa classe pendant que les joueurs arrivent (ils remplacent des bots). Le chef
 // d'équipe choisit la classe des bots de son équipe. La composition adverse reste cachée.
@@ -48,9 +49,12 @@ export function ClassSelectScreen() {
         <p className="screen-hint">
           {full ? t("lobby.full") : t("lobby.players", { humans, total: teammates.length })}
         </p>
-        <button type="button" className="primary-button tutorial-open" onClick={() => setTutorial(true)}>
-          {t("tutorial.open")}
-        </button>
+        <div className="lobby-header-actions">
+          <button type="button" className="primary-button tutorial-open" onClick={() => setTutorial(true)}>
+            {t("tutorial.open")}
+          </button>
+          <InviteButton team={match?.team} />
+        </div>
       </header>
       {tutorial && <Tutorial classId={myClass as ClassId | ""} onClose={closeTutorial} />}
       <div className="lobby-body">
@@ -100,6 +104,36 @@ export function ClassSelectScreen() {
         {t("lobby.leave")}
       </button>
     </div>
+  );
+}
+
+// Lien d'invitation vers cette partie, dans son équipe : partagé par le menu du téléphone (WhatsApp…) quand le
+// navigateur le permet, sinon copié.
+function InviteButton({ team }: { team: number | undefined }) {
+  const roomId = useHudStore((s) => s.roomId);
+  const [copied, setCopied] = useState(false);
+  if (!roomId || (team !== 0 && team !== 1)) return null;
+  const invite = async () => {
+    audio.play(UI_SOUNDS.click);
+    const url = inviteLink({ roomId, team });
+    if (IS_TOUCH && navigator.share) {
+      // Partage annulé par le joueur : rien à faire.
+      await navigator.share({ title: "Twilight Rift", text: t("invite.shareText"), url }).catch(() => undefined);
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+    } catch {
+      window.prompt(t("invite.copyPrompt"), url);
+      return;
+    }
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2500);
+  };
+  return (
+    <button type="button" className="secondary-button" onClick={() => void invite()}>
+      {copied ? t("invite.copied") : t("invite.button")}
+    </button>
   );
 }
 

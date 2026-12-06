@@ -12,6 +12,8 @@ export function HomeScreen() {
   const joinGame = useHudStore((s) => s.joinGame);
   const playerName = useHudStore((s) => s.playerName);
   const setPlayerName = useHudStore((s) => s.setPlayerName);
+  const invited = useHudStore((s) => !!s.invite);
+  const notice = useHudStore((s) => s.homeNotice);
   const play = () => {
     if (!playerName) return;
     // Retenu par le navigateur, même s'il s'agit du pseudo proposé par défaut.
@@ -61,6 +63,8 @@ export function HomeScreen() {
           onChange={(event) => setPlayerName(cleanName(event.target.value))}
         />
         <p className="name-hint">{t("home.nameHint", { max: NAME_MAX_LENGTH })}</p>
+        {notice && <p className="hud-error home-notice">{notice}</p>}
+        {invited && <p className="home-invited">{t("invite.received")}</p>}
         <button type="submit" className="primary-button" disabled={!playerName}>
           {t("home.play")}
         </button>

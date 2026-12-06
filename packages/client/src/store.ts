@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { currentLanguage, setLanguage as applyLanguage, type Language } from "./i18n";
 import { cleanName, defaultPlayerName, type ClassId, type EffectKind, type MatchPhase, type MatchSummary, type OrderId, type RelativePosition } from "@arena/shared";
 import { readItem, writeItem } from "./storage";
+import { takeInviteFromUrl, type Invite } from "./invite";
 
 // Pont entre le jeu et React : seules les infos utiles à l'interface passent ici,
 // et uniquement quand elles changent, jamais à chaque frame.
@@ -243,6 +244,15 @@ interface HudState {
   gameKey: number;
   // Pseudo saisi à l'accueil, envoyé au serveur en rejoignant une partie.
   playerName: string;
+  // Lien d'invitation ouvert, utilisé par la prochaine partie rejointe (null : partie ordinaire).
+  invite: Invite | null;
+  // Partie en cours (identifiant de la salle), pour le lien d'invitation du lobby.
+  roomId: string | null;
+  setRoomId: (roomId: string | null) => void;
+  // Message de l'accueil après un retour forcé (invitation refusée), null sinon.
+  homeNotice: string | null;
+  // Invitation refusée par le serveur : retour à l'accueil avec ce message.
+  inviteFailed: (message: string) => void;
   setPlayerName: (name: string) => void;
   // Langue de l'interface, choisie sur l'accueil (voir i18n).
   language: Language;
@@ -328,6 +338,7 @@ const freshGame = {
   zoneNotice: null,
   minimap: null,
   summary: null,
+  roomId: null,
 };
 
 // Le dernier pseudo saisi est retenu par le navigateur ; à la première visite, un pseudo par défaut est proposé.
@@ -354,8 +365,14 @@ export const useHudStore = create<HudState>((set) => ({
   },
   actions: null,
   ...freshGame,
-  joinGame: () => set((s) => ({ ...freshGame, inGame: true, gameKey: s.gameKey + 1 })),
-  leaveGame: () => set({ ...freshGame, inGame: false }),
+  invite: takeInviteFromUrl(),
+  roomId: null,
+  setRoomId: (roomId) => set({ roomId }),
+  homeNotice: null,
+  inviteFailed: (message) => set({ ...freshGame, inGame: false, invite: null, homeNotice: message }),
+  joinGame: () => set((s) => ({ ...freshGame, inGame: true, homeNotice: null, gameKey: s.gameKey + 1 })),
+  // L'invitation ne sert qu'à la première partie : ensuite, partie ordinaire.
+  leaveGame: () => set({ ...freshGame, inGame: false, invite: null }),
   // Remplacé par un bot : plus de partie (la musique revient à celle des menus).
   setStatus: (status, error) => set(status === "replaced" ? { status, error: null, match: null } : { status, error: error ?? null }),
   setMatch: (match, teammates) => set({ match, teammates }),
