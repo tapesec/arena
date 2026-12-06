@@ -41,6 +41,9 @@ export class ParticleFactory {
     };
   }
 
+  // Hauteur du sol en (x, z), si elle est connue : les vagues d'une zone (shape « wave ») suivent alors le relief.
+  ground: ((x: number, z: number) => number) | null = null;
+
   // Crée un système à l'emplacement "at" (le vecteur est partagé : le déplacer déplace l'émetteur).
   // optional : effet secondaire, sacrifié quand trop de systèmes sont actifs.
   create(name: string, capacity: number, at: Vector3, texture: ParticleTexture, optional = false): ParticleSystem | null {
@@ -629,6 +632,16 @@ function wave(fx: ParticleFactory, name: string, at: Vector3, radius: number, co
     direction.set(Math.cos(angle), 0, Math.sin(angle));
   };
   gradient(s, ...colors);
+  // La vague suit le relief (voir createFromDef, particleDefs.ts).
+  const ground = fx.ground;
+  if (ground) {
+    const baseUpdate = s.updateFunction;
+    const base = ground(at.x, at.z);
+    s.updateFunction = (particles) => {
+      baseUpdate(particles);
+      for (const particle of particles) particle.position.y = at.y + 0.15 + ground(particle.position.x, particle.position.z) - base;
+    };
+  }
   s.start();
   s.targetStopDuration = 0.05;
   return s;

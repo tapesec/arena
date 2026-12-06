@@ -6,6 +6,19 @@ export const IS_TOUCH =
   typeof window !== "undefined" &&
   (window.matchMedia("(pointer: coarse)").matches || (import.meta.env.DEV && new URLSearchParams(window.location.search).has("touch")));
 
+// Moteur WebKit (Safari sur Mac, et tous les navigateurs de l'iPhone et de l'iPad) : son JavaScript et son WebGL sont
+// deux à trois fois plus lents que ceux de Chrome sur le même travail (mesuré le 2026-12-06 avec ?bench et ?fps).
+// En développement, ?webkit le simule ailleurs.
+export const IS_WEBKIT =
+  typeof navigator !== "undefined" &&
+  ((/AppleWebKit/.test(navigator.userAgent) && !/Chrome|Chromium|Edg|OPR|Firefox/.test(navigator.userAgent)) ||
+    /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+    (import.meta.env.DEV && new URLSearchParams(window.location.search).has("webkit")));
+
+// Appareil à ménager : téléphone, tablette ou moteur WebKit. Les réglages coûteux en calcul (particules d'ambiance…)
+// y sont réduits.
+export const LOW_POWER = IS_TOUCH || IS_WEBKIT;
+
 const HUD_REFERENCE_HEIGHT = 720;
 const HUD_MIN_SCALE = 0.55;
 
