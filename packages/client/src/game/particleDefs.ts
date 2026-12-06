@@ -810,6 +810,18 @@ export function createFromDef(
       direction.z += (Math.random() * 2 - 1) * d.spread;
     }
   };
+  // Une vague file à l'horizontale depuis le pied du lanceur : sur un terrain en pente, elle s'enfonçait dans le sol
+  // côté montée et flottait côté descente (la Déflagration ne s'affichait qu'à moitié, 2026-12-06). Chaque particule
+  // garde sa hauteur au-dessus du sol sous elle.
+  const ground = fx.ground;
+  if (d.shape === "wave" && ground) {
+    const baseUpdate = s.updateFunction;
+    const base = ground(at.x, at.z);
+    s.updateFunction = (particles) => {
+      baseUpdate(particles);
+      for (const particle of particles) particle.position.y = at.y + d.y + ground(particle.position.x, particle.position.z) - base;
+    };
+  }
   if (burst) s.manualEmitCount = d.count;
   else s.emitRate = d.rate;
   s.minLifeTime = d.life[0];

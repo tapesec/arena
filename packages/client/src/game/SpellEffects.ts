@@ -130,6 +130,7 @@ export class SpellEffects {
     heightAt: (x: number, z: number) => number = terrainHeight,
   ) {
     this.particles = new ParticleFactory(scene);
+    this.particles.ground = heightAt;
     this.particles.prewarm(P.RECIPES);
     this.marks = new GroundMarks(scene, heightAt);
     this.objects = new Objects3D(scene);
