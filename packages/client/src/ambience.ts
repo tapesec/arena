@@ -14,7 +14,7 @@ import { SolidParticleSystem } from "@babylonjs/core/Particles/solidParticleSyst
 import type { Scene } from "@babylonjs/core/scene";
 import type { MapEmitterKind } from "@arena/shared";
 import { BANK } from "./bankLighting";
-import { IS_TOUCH } from "./touch";
+import { LOW_POWER } from "./touch";
 
 export interface AmbienceWorld {
   // Hauteur du sol (m).
@@ -404,9 +404,12 @@ interface Layer {
   shown: boolean;
 }
 
-// Téléphones et tablettes : un tiers des particules (mesuré le 2026-11-30 : plus de 30 ms par image sur iPhone pour
-// les 2 300 particules, contre 0,6 ms sur un Mac).
-const AMBIENCE_DENSITY = IS_TOUCH ? 0.35 : 1;
+// Téléphones, tablettes et Safari : un tiers des particules (mesuré le 2026-11-30 : plus de 30 ms par image sur iPhone
+// pour les 2 300 particules, contre 0,6 ms sur un Mac ; le 2026-12-06 : 8,6 ms dans Safari sur Mac, sous la pluie).
+const AMBIENCE_DENSITY = LOW_POWER ? 0.35 : 1;
+// Sur ces appareils, les particules ne sont recalculées qu'une image sur deux (avec le temps des deux images) : elles
+// dérivent lentement, l'œil ne voit pas la différence.
+const AMBIENCE_EVERY = LOW_POWER ? 2 : 1;
 
 // Recalcule les particules d'une couche, s'il y a quelque chose à montrer ou à effacer.
 function commit(layer: Layer, alive: boolean) {
@@ -417,6 +420,8 @@ function commit(layer: Layer, alive: boolean) {
 export class Ambience {
   private layers: Layer[] = [];
   private time = 0;
+  private frame = 0;
+  private skippedDt = 0;
   private enabled = true;
   private sources: AmbienceSource[] = [];
   // Averse en cours : force (0 à 1), force visée, et temps avant le prochain changement (s).
@@ -502,8 +507,13 @@ export class Ambience {
   }
 
   // Une image : « at » est le point regardé (null : rien), « night » la part de nuit (0 : l'Aube, 1 : le Crépuscule).
-  update(at: { x: number; z: number } | null, dt: number, night: number, world: AmbienceWorld) {
+  update(at: { x: number; z: number } | null, frameDt: number, night: number, world: AmbienceWorld) {
     if (!this.enabled || !at) return;
+    // Une image sur AMBIENCE_EVERY : le temps des images sautées est rattrapé à la suivante.
+    this.skippedDt += frameDt;
+    if (++this.frame % AMBIENCE_EVERY !== 0) return;
+    const dt = this.skippedDt;
+    this.skippedDt = 0;
     this.time += dt;
     if (!this.nearAt || Math.hypot(at.x - this.nearAt.x, at.z - this.nearAt.z) > 2) {
       this.nearAt = { ...at };
