@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
+import { sentryVitePlugin } from "@sentry/vite-plugin";
 import { parseSoundKey } from "./src/audio/scramble";
 import { formatGameMap, type GameMap } from "../shared/src/gameMap";
 
@@ -30,6 +31,23 @@ const DEV_FILES: Record<string, URL> = {
   // Éditeur de carte (onglet Carte) : l'arène.
   arene: new URL("../shared/src/maps/arene.json", import.meta.url),
 };
+// Envoi des source maps du jeu publié à Sentry (voir src/errorReporting.ts), lors de la construction en CI : seulement
+// avec SENTRY_AUTH_TOKEN (secret du dépôt) ; VITE_RELEASE (empreinte du commit) relie les erreurs à cette version.
+const SENTRY_AUTH_TOKEN = process.env.SENTRY_AUTH_TOKEN;
+function sentrySourceMaps(): Plugin[] {
+  if (!SENTRY_AUTH_TOKEN) return [];
+  return [
+    sentryVitePlugin({
+      org: "lionnel-dupouy",
+      project: "arena",
+      authToken: SENTRY_AUTH_TOKEN,
+      release: { name: process.env.VITE_RELEASE },
+      sourcemaps: { filesToDeleteAfterUpload: ["./dist/**/*.map"] },
+      telemetry: false,
+    }),
+  ].flat() as Plugin[];
+}
+
 function devFilesEndpoint(): Plugin {
   return {
     name: "dev-files",
@@ -90,10 +108,14 @@ function excludeDevAssets(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), devFilesEndpoint(), excludeDevAssets()],
+  plugins: [react(), devFilesEndpoint(), excludeDevAssets(), ...sentrySourceMaps()],
   // Navigateurs visés (2026-12-04) : iOS 15 et plus, au lieu de la cible par défaut de Vite (iOS 16.4) : une syntaxe
   // plus récente empêcherait le jeu de démarrer sur ces téléphones et tablettes (le code est réécrit pour eux).
-  build: { target: ["es2020", "safari15", "ios15", "chrome90", "firefox90", "edge90"] },
+  build: {
+    target: ["es2020", "safari15", "ios15", "chrome90", "firefox90", "edge90"],
+    // Source maps pour Sentry seulement (« hidden » : pas de lien dans les fichiers servis), supprimées après l'envoi.
+    sourcemap: SENTRY_AUTH_TOKEN ? "hidden" : false,
+  },
   server: {
     port: 5173,
     // Tout passe par Vite (page et serveur de jeu) : une seule adresse à exposer, par exemple avec ngrok.

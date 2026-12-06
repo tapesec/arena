@@ -43,3 +43,6 @@ terraform.rc
 
 # Fichiers du Finder (macOS)
 .DS_Store
+
+# Version déployée du serveur (écrite par la CI, voir errorReporting.ts)
+packages/server/release.txt

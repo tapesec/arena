@@ -114,9 +114,15 @@ jobs:
         if: steps.assets.outputs.ready == 'true'
         env:
           VITE_SOUND_KEY: ${{ secrets.VITE_SOUND_KEY }}
+          # Remontée des erreurs (Sentry) : version du jeu (empreinte du commit), et clé d'envoi des source maps du jeu
+          # (supprimées de dist après l'envoi). Sans la clé, le jeu est construit sans source maps.
+          VITE_RELEASE: ${{ github.sha }}
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
         run: |
           npm ci --no-audit --no-fund
           npm run build
+          # Version du serveur, lue par packages/server/src/errorReporting.ts.
+          echo "$VITE_RELEASE" > packages/server/release.txt
           tar -czf release.tar.gz package.json package-lock.json packages/shared packages/server \
             packages/client/package.json packages/client/dist deploy
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

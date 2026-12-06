@@ -1,4 +1,5 @@
-import { CloseCode, Room, ServerError, type AuthContext, type Client } from "colyseus";
+import { CloseCode, Room, ServerError, type AuthContext, type Client, type RoomException, type RoomMethodName } from "colyseus";
+import { reportError } from "./errorReporting";
 import { StateView } from "@colyseus/schema";
 import {
   CLASS_LIST,
@@ -907,6 +908,15 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
   onBeforeShutdown() {
     this.shuttingDown = true;
     super.onBeforeShutdown();
+  }
+
+  // Erreur dans un gestionnaire de message, un minuteur ou la boucle de simulation : envoyée à Sentry (voir
+  // errorReporting.ts). La salle continue (sans ce crochet, une erreur de minuteur arrêtait tout le serveur).
+  onUncaughtException(error: RoomException, methodName: RoomMethodName) {
+    const cause = error.cause ?? error;
+    // Refus voulu (invitation dans une équipe complète, partie fermée) : ce n'est pas un bug.
+    if (cause instanceof ServerError) return;
+    reportError(cause, `salle:${methodName}`);
   }
 
   onDispose() {

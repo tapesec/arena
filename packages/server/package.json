@@ -12,6 +12,7 @@
   "dependencies": {
     "@arena/shared": "*",
     "@colyseus/schema": "^5.0.45",
+    "@sentry/node": "11.16.0",
     "colyseus": "^0.18.12",
     "tsx": "^4.23.15"
   },

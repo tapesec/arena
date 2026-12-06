@@ -6,6 +6,7 @@ import "@fontsource/cinzel/latin-700.css";
 import "@fontsource/cinzel/latin-900.css";
 import "./styles.css";
 import { setupTouchDevice } from "./touch";
+import { startErrorReporting } from "./errorReporting";
 
 setupTouchDevice();
 
@@ -14,3 +15,6 @@ createRoot(document.getElementById("root")!).render(
     <App />
   </StrictMode>,
 );
+
+// Remontée des erreurs (production) : après le premier affichage.
+setTimeout(startErrorReporting, 0);
