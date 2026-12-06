@@ -147,6 +147,8 @@ export const ArenaState = schema(
     respawnIn: t.float32().default(0),
     // Camps qui réapparaissent encore (bit 0 : l'Aube, bit 1 : le Crépuscule).
     respawning: t.uint8().default(3),
+    // Annonce de la finale : secondes de pause qui restent (0 : le combat tourne). Voir FINAL_PAUSE.
+    pauseLeft: t.float32().default(0),
     // Rayon de la zone de jeu qui se resserre vers le centre de la carte (0 : pas de resserrement).
     shrinkRadius: t.float32().default(0),
     // Écran de chargement : tous les joueurs de la partie, sans filtre (rempli au lancement du chargement).

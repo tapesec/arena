@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react";
+import { FINAL_PAUSE } from "@arena/shared";
 import { currentLanguage, t } from "./i18n";
 import { isFinal } from "./KillBoard";
-import { useHudStore, type ControlZoneFrame, type FinalPhase } from "./store";
+import { useHudStore, type ControlFrame, type ControlZoneFrame, type FinalPhase } from "./store";
 
 // Bandeau du contrôle de zones, sous le décompte : les ressources de chaque camp face au seuil de la finale (soleils de
 // l'Aube, lunes du Crépuscule) et les trois zones A, B, C (à qui elles sont, la prise en cours, la contestation) ;
-// dessous, l'annonce d'une zone prise ou neutralisée, et celle de la finale (Daybreak, Nightfall ou Eclipse).
+// dessous, l'annonce d'une zone prise ou neutralisée. L'annonce de la finale, en plein écran : FinalAnnouncement.
 
 const ZONE_NAMES = ["A", "B", "C"];
 // Durée de l'annonce d'une zone (ms).
@@ -28,7 +29,8 @@ export function ControlBar() {
   const myIcon = control.myCamp === 1 ? MOON : SUN;
   const theirIcon = control.myCamp === 1 ? SUN : MOON;
   // En finale, seul le camp d'en face du premier à atteindre le seuil cesse de réapparaître (les deux à la fin du temps).
-  const finalNote = control.finalPhase ? `${t(`control.phase.${control.finalPhase}`)} · ${t(control.canRespawn ? "control.finalRespawn" : "control.final")}` : "";
+  const side = finalSide(control);
+  const finalNote = control.finalPhase && side ? `${t(`control.phase.${control.finalPhase}`)} · ${t(`control.final.${side}`)}` : "";
   const bar = (value: number, side: "ally" | "enemy", icon: string) => (
     <div className={`control-res control-${side}`} title={t(side === "ally" ? "control.mine" : "control.theirs", { value, threshold: control.threshold })}>
       <span className="control-res-icon">{icon}</span>
@@ -54,7 +56,6 @@ export function ControlBar() {
       </div>
       {bar(control.theirs, "enemy", theirIcon)}
       <ZoneNoticeLine />
-      <PhaseNotice phase={phase === "ended" ? null : control.finalPhase} canRespawn={control.canRespawn} threshold={control.threshold} />
     </div>
   );
 }
@@ -87,29 +88,64 @@ function ZoneNoticeLine() {
   return <div className={`control-notice control-${notice.ally ? "ally" : "enemy"}`}>{t(key, { zone })}</div>;
 }
 
-// Annonce de la finale, quand elle commence ou change (Daybreak ou Nightfall, puis Eclipse quand l'autre camp atteint
-// aussi le seuil ou à la fin du temps) : son nom, et qui ne réapparaît plus. Pas d'annonce pour la phase déjà en cours à
-// l'arrivée (reconnexion en pleine finale), ni après la fin de la partie. À la couleur de son camp s'il réapparaît
-// encore, de l'adversaire sinon ; Eclipse en or.
-function PhaseNotice({ phase, canRespawn, threshold }: { phase: FinalPhase | null; canRespawn: boolean; threshold: number }) {
+// Finale vue par le joueur : son camp a atteint le seuil (les ennemis ne réapparaissent plus), le camp adverse l'a
+// atteint (lui ne réapparaît plus), ou plus personne ne réapparaît (Éclipse).
+type FinalSide = "mine" | "theirs" | "eclipse";
+function finalSide(control: ControlFrame): FinalSide | null {
+  if (!control.finalPhase) return null;
+  if (control.finalPhase === "eclipse") return "eclipse";
+  return control.canRespawn ? "mine" : "theirs";
+}
+
+// Annonce de la finale en plein écran (proposition « l'astre se lève », choisie le 2026-12-06), pendant la pause du
+// combat (FINAL_PAUSE) : un bandeau sombre, l'astre du camp qui atteint le seuil monte derrière le nom de la finale, et
+// deux lignes disent ce qui change pour le joueur et quoi faire. Quand la finale commence ou change (Lever du jour ou
+// Tombée de la nuit, puis Éclipse) ; pas pour la phase déjà en cours à l'arrivée (reconnexion en pleine finale), ni
+// après la fin de la partie.
+export function FinalAnnouncement() {
+  const control = useHudStore((s) => s.match?.control);
+  const phase = useHudStore((s) => s.match?.phase);
+  const finalPhase = phase === "fighting" ? (control?.finalPhase ?? null) : null;
   const [shown, setShown] = useState<FinalPhase | null>(null);
-  const initial = useRef(phase);
+  const initial = useRef<FinalPhase | null | undefined>(undefined);
   useEffect(() => {
-    if (!phase || phase === initial.current) {
+    // Première valeur vue : déjà en finale à l'arrivée, pas d'annonce.
+    if (initial.current === undefined && phase === "fighting") {
+      initial.current = finalPhase;
+      return;
+    }
+    if (!finalPhase || finalPhase === initial.current) {
       setShown(null);
       return;
     }
     initial.current = null;
-    setShown(phase);
-    const timer = setTimeout(() => setShown(null), PHASE_NOTICE_MS);
+    setShown(finalPhase);
+    const timer = setTimeout(() => setShown(null), FINAL_PAUSE * 1000);
     return () => clearTimeout(timer);
-  }, [phase]);
-  if (!shown || shown !== phase) return null;
-  const side = phase === "eclipse" ? "eclipse" : canRespawn ? "ally" : "enemy";
+  }, [finalPhase, phase]);
+  if (!control || !shown || shown !== finalPhase) return null;
+  const side = finalSide(control)!;
+  const threshold = control.threshold.toLocaleString(currentLanguage());
+  // L'astre du camp qui a atteint le seuil : le soleil pour l'Aube, la lune pour le Crépuscule, le soleil noir pour
+  // l'Éclipse.
+  const orb = shown === "daybreak" ? "sun" : shown === "nightfall" ? "moon" : "eclipse";
+  const icon = shown === "daybreak" ? SUN : MOON;
+  const headline =
+    side === "eclipse"
+      ? t(control.timeLeft <= 0 ? "control.announce.timeUp" : "control.announce.eclipse", { threshold })
+      : t(`control.announce.${side}`, { threshold, icon });
   return (
-    <div className={`control-phase control-${side}`} role="status">
-      <div className="control-phase-name">{t(`control.phase.${phase}`)}</div>
-      <div className="control-phase-note">{t(`control.phaseNote.${phase}`, { threshold: threshold.toLocaleString(currentLanguage()) })}</div>
+    <div className={`final-announce final-${orb}`} role="status">
+      <div className="final-tint" />
+      <div className="final-band">
+        <div className="final-rays" />
+        <div className="final-orb" />
+        <div className="final-title">{t(`control.phase.${shown}`)}</div>
+        <div className="final-headline">{headline}</div>
+        <div className="final-goal">
+          {t(`control.final.${side}`)}. <span className={`final-call final-call-${side}`}>{t(`control.call.${side}`, { threshold })}</span>
+        </div>
+      </div>
     </div>
   );
 }

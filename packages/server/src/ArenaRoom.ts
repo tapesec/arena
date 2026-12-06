@@ -4,6 +4,7 @@ import {
   CLASS_LIST,
   FULL_LOBBY_COUNTDOWN,
   LOADING_DURATION,
+  FINAL_PAUSE,
   TEAM_FULL_ERROR,
   LOBBY_DURATION,
   MATCH_SIZE,
@@ -100,6 +101,9 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
   private respawnOpen = [true, true];
   private nextWave = Infinity;
   private shrinkStartedAt: number | null = null;
+  // Finale annoncée en dernier (camps qui réapparaissent encore, -1 : pas de finale) : une nouvelle annonce met le combat
+  // en pause (voir FINAL_PAUSE).
+  private announcedFinal = -1;
   private zoneDamageOwed = new Map<string, { amount: number; timer: number }>();
   // Stratégie des bots de chaque équipe (null : à tirer au prochain plan) et attente avant le prochain plan.
   private botDraws: ({ strategy: BotStrategy; route: BotRoute; roles: Map<string, BotRole> } | null)[] = [null, null];
@@ -122,6 +126,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       this.combat.setTarget(client.sessionId, typeof targetId === "string" ? targetId : null);
     },
     toggleAttack: (client: Client) => {
+      if (this.paused) return;
       this.countAction(client.sessionId);
       this.combat.toggleAttack(client.sessionId);
     },
@@ -129,7 +134,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     order: (client: Client, message: unknown) => {
       const { order, botId } = (message as { order?: unknown; botId?: unknown } | null) ?? {};
       const issuer = this.combat.players.get(client.sessionId);
-      if (!isOrderId(order) || this.phase !== "fighting" || !issuer?.alive) return;
+      if (!isOrderId(order) || this.phase !== "fighting" || this.paused || !issuer?.alive) return;
       this.countAction(client.sessionId);
       const visible = this.teamVisibility.get(issuer.state.team) ?? new Set<string>();
       // botId : bot de son équipe en cible, seul destinataire d'un ordre à un seul bot.
@@ -138,12 +143,12 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     },
     cast: (client: Client, message: unknown) => {
       const abilityId = (message as { abilityId?: unknown } | null)?.abilityId;
-      if (typeof abilityId !== "string") return;
+      if (typeof abilityId !== "string" || this.paused) return;
       this.countAction(client.sessionId);
       this.combat.useAbility(client.sessionId, abilityId);
     },
     roll: (client: Client) => {
-      if (!this.inMatch) return;
+      if (!this.inMatch || this.paused) return;
       this.countAction(client.sessionId);
       this.combat.roll(client.sessionId);
     },
@@ -275,6 +280,11 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       const visible = this.teamVisibility.get(bot.player.state.team) ?? new Set<string>();
       bot.update(dt, { phase: this.phase, players: this.combat.players, visible });
     }
+  }
+
+  // Combat en pause, le temps de l'annonce de la finale.
+  private get paused(): boolean {
+    return this.phase === "fighting" && this.state.pauseLeft > 0;
   }
 
   private get phase(): MatchPhase {
@@ -426,6 +436,13 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
   }
 
   private update(dt: number) {
+    // Annonce de la finale : tout s'arrête (combat, bots, zones, horloges de la partie), puis reprend là où il en était.
+    // Les commandes de déplacement et de cible sont gardées pour la reprise ; les actions sont refusées.
+    if (this.paused) {
+      this.state.pauseLeft = Math.max(0, this.state.pauseLeft - dt);
+      this.updateViews();
+      return;
+    }
     this.elapsedMs += dt * 1000;
     this.state.time = Math.round(this.elapsedMs);
     switch (this.phase) {
@@ -656,6 +673,12 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     this.respawnOpen = [!timeUp && !reached[1], !timeUp && !reached[0]];
     this.state.respawning = (this.respawnOpen[0] ? 1 : 0) | (this.respawnOpen[1] ? 2 : 0);
     this.state.final = timeUp || reached[0] || reached[1];
+    // Nouvelle finale (Lever du jour ou Tombée de la nuit, puis Éclipse) : pause le temps de l'annoncer.
+    const final = this.state.final ? this.state.respawning : -1;
+    if (final !== this.announcedFinal) {
+      this.announcedFinal = final;
+      if (final !== -1) this.state.pauseLeft = FINAL_PAUSE;
+    }
     this.state.matchTimeLeft = Math.max(0, rules.matchMinutes * 60 - elapsed);
     if (elapsed >= this.nextWave) {
       this.nextWave += rules.respawnInterval;
@@ -847,6 +870,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
 
   private endMatch(winner: number) {
     this.state.phase = "ended";
+    this.state.pauseLeft = 0;
     this.state.winner = winner;
     this.state.phaseTimeLeft = 0;
     // Fin de partie : tout le monde voit tout le monde.

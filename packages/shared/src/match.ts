@@ -23,6 +23,9 @@ export const PREPARATION_DURATION = 15;
 // Attente maximale du chargement. Un joueur qui n'a pas fini continue de charger pendant la préparation ; s'il n'a
 // toujours pas fini quand le combat commence, un bot prend sa place.
 export const LOADING_DURATION = 60;
+// Annonce de la finale (Lever du jour, Tombée de la nuit, Éclipse ; décidé le 2026-12-06) : le combat s'arrête pour
+// tout le monde pendant ce temps (secondes), le temps de lire l'annonce en plein écran.
+export const FINAL_PAUSE = 4;
 
 // Lien d'invitation (voir ArenaRoom.onAuth) : l'équipe de celui qui invite n'a plus de bot à remplacer.
 export const TEAM_FULL_ERROR = "team-full";
