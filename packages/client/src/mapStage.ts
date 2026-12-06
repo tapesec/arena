@@ -33,7 +33,7 @@ import { UtilityLayerRenderer } from "@babylonjs/core/Rendering/utilityLayerRend
 import { Scene } from "@babylonjs/core/scene";
 import { GLTFLoaderAnimationStartMode } from "@babylonjs/loaders/glTF/glTFFileLoader";
 import { registerBuiltInLoaders } from "@babylonjs/loaders/dynamic";
-import { ARENA, CLASSES, terrainHeight, SOUND_MIX_KEYS, MAP_ZONE, WALK_NONE, WALK_RESOLUTION, decodeBase64, encodeBase64, type MapPlay, type MapMusic, type MapSoundMix, type MapEmitterKind, decodeGrids, encodeHeights, type MapStart, type MapControl, normalizeControl, controlFrame, controlZoneAt, mapHeight, NO_WATER, type ScatterRule, type GameMap, type MapCollision, type MapGrids, type MapObject } from "@arena/shared";
+import { ARENA, CLASSES, CONTROL_RULES, DEFAULT_CONTROL, terrainHeight, SOUND_MIX_KEYS, MAP_ZONE, WALK_NONE, WALK_RESOLUTION, decodeBase64, encodeBase64, type MapPlay, type MapMusic, type MapSoundMix, type MapEmitterKind, decodeGrids, encodeHeights, type MapStart, type MapControl, normalizeControl, controlFrame, controlZoneAt, mapHeight, NO_WATER, type ScatterRule, type GameMap, type MapCollision, type MapGrids, type MapObject } from "@arena/shared";
 import catalogJson from "./mapCatalog.json";
 import { assetUrl } from "./assets";
 import { createLights, createSky, GROUND_TEXTURES } from "./game/environment";
@@ -2174,6 +2174,31 @@ export class MapStage {
       post.setEnabled(!this.player);
       this.startRings.push(post);
     });
+    // Le Kraken : son point d'apparition et le cercle qu'il ne quitte pas (bossLeash).
+    const boss = this.control.boss ?? DEFAULT_CONTROL.boss!;
+    const bossColor = new Color3(0.55, 1, 0.25);
+    const ring: number[] = [];
+    const ringIndices: number[] = [];
+    const ringSegments = 96;
+    for (let i = 0; i <= ringSegments; i++) {
+      const a = (i / ringSegments) * Math.PI * 2;
+      for (const r of [CONTROL_RULES.bossLeash - 0.3, CONTROL_RULES.bossLeash]) {
+        const x = boss.x + Math.cos(a) * r;
+        const z = boss.z + Math.sin(a) * r;
+        ring.push(x, mapHeight(grids, x, z) + 0.12, z);
+      }
+      if (i < ringSegments) ringIndices.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+    }
+    add("control-boss-ring", ring, ringIndices, bossColor);
+    const bossPost = CreateBox("control-boss", { width: 1.2, depth: 1.2, height: 5 }, this.scene);
+    bossPost.position.set(boss.x, mapHeight(grids, boss.x, boss.z) + 2.5, boss.z);
+    const bossMaterial = new StandardMaterial("control-boss-material", this.scene);
+    bossMaterial.disableLighting = true;
+    bossMaterial.emissiveColor = bossColor;
+    bossPost.material = bossMaterial;
+    bossPost.isPickable = false;
+    bossPost.setEnabled(!this.player);
+    this.startRings.push(bossPost);
   }
 
   // --- Végétation dispersée ---

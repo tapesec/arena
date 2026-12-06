@@ -55,6 +55,26 @@ const SECTIONS: { title: string; note?: string; fields: Field[] }[] = [
     ],
   },
   {
+    title: "Kraken (boss neutre)",
+    note: "Il tombe du ciel en comète (annoncée 20 s avant) dans l'étang, au point choisi dans l'éditeur de carte. Il frappe celui qui a le plus de menace (dégâts infligés, et la moitié des soins donnés près de lui). Le camp qui l'achève frappe plus fort pendant un moment.",
+    fields: [
+      { key: "bossSpawnMinutes", label: "Apparition après", unit: "min de combat" },
+      { key: "bossHp", label: "Points de vie" },
+      { key: "bossSlamDamage", label: "Fracas des abysses : dégâts" },
+      { key: "bossSlamRadius", label: "Fracas des abysses : rayon", unit: "m" },
+      { key: "bossSlamInterval", label: "Fracas des abysses : toutes les", unit: "s" },
+      { key: "bossSlamWarning", label: "Fracas des abysses : préavis (cercle rouge)", unit: "s" },
+      { key: "bossBoltDamage", label: "Bolt de poison : dégâts à l'impact" },
+      { key: "bossBoltDot", label: "Bolt de poison : dégâts du poison" },
+      { key: "bossBoltDotSeconds", label: "Bolt de poison : durée du poison", unit: "s" },
+      { key: "bossBoltInterval", label: "Salve de 3 bolts toutes les", unit: "s" },
+      { key: "bossLeash", label: "Rayon qu'il ne quitte pas", unit: "m" },
+      { key: "bossRegen", label: "Régénération en retournant chez lui", unit: "PV/s" },
+      { key: "bossBuffPercent", label: "Bonus de dégâts du camp qui l'achève", unit: "%" },
+      { key: "bossBuffSeconds", label: "Durée du bonus", unit: "s" },
+    ],
+  },
+  {
     title: "Stratégie des bots",
     note: "Tirée au sort pour chaque équipe au début du combat, puis à chaque zone prise, selon ces poids, avec un parcours à pile ou face (sa zone proche, puis la zone adverse puis le centre, ou le centre puis la zone adverse). En finale, toute l'équipe se regroupe.",
     fields: [

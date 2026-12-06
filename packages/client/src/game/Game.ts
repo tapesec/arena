@@ -54,7 +54,7 @@ import {
   type OrderSituation,
   type OrderId,
 } from "@arena/shared";
-import { ARENA_MAP, normalizeControl, startFacingOf } from "@arena/shared";
+import { ARENA_MAP, CONTROL_RULES, normalizeControl, startFacingOf } from "@arena/shared";
 import { ControlVisuals } from "./controlVisuals";
 import { useHudStore } from "../store";
 import { CameraController } from "./CameraController";
@@ -73,6 +73,7 @@ import {
   finalPhase,
 } from "./hudFrames";
 import { PerfBench } from "./perfBench";
+import { Comet } from "./comet";
 import { FINAL_STINGER_VOLUMES, FINAL_STINGERS, MUSIC } from "./commonSounds";
 import { createLights, createSky } from "./environment";
 import { COMMON_SOUND_CHOICES, audio, choiceRecipes } from "../audio/AudioManager";
@@ -282,6 +283,8 @@ export class Game {
   // Instant d'envoi de la mesure en cours (null si elle a répondu) ; jeu arrêté (réponses ignorées).
   private pingSentAt: number | null = null;
   private disposed = false;
+  // Comète du Kraken en cours (voir comet.ts).
+  private comet: Comet | null = null;
   private perfBench: PerfBench | null = null;
   // Finale dont la musique a été lancée (camps qui réapparaissent encore, -1 : pas de finale ; undefined : pas encore vu
   // le combat), et musique de la finale déjà lancée.
@@ -756,6 +759,18 @@ export class Game {
         abilityId: event.abilityId,
         ...(event.lastStanding && { lastStanding: { name: event.lastStanding, ally: event.victimTeam === myTeam } }),
       });
+    });
+    // Le Kraken (boss neutre) : sa comète, son apparition, sa défaite (faveur du camp qui l'a achevé).
+    this.room.onMessage("bossComet", (event: { x: number; z: number; seconds: number }) => {
+      this.comet?.dispose();
+      this.comet = new Comet(this.scene, this.spellEffects.particleFactory, event.x, event.z, event.seconds);
+      hud.setBossNotice({ text: t("boss.comet", { seconds: Math.round(event.seconds) }), tone: "boss" });
+    });
+    this.room.onMessage("bossSpawned", () => hud.setBossNotice({ text: t("boss.spawned"), tone: "boss" }));
+    this.room.onMessage("bossSlain", (event: { team: number }) => {
+      const ally = event.team === this.self?.state.team;
+      const values = { percent: CONTROL_RULES.bossBuffPercent, minutes: Math.round((CONTROL_RULES.bossBuffSeconds / 60) * 10) / 10 };
+      hud.setBossNotice({ text: t(ally ? "boss.slain.ally" : "boss.slain.enemy", values), tone: ally ? "ally" : "enemy" });
     });
     // Ressource ramassée par son camp : elle file vers son compteur (voir resourceFlight.ts).
     this.room.onMessage("pickup", (event: { x: number; z: number; camp: number }) => {
@@ -1344,6 +1359,7 @@ export class Game {
     if (match.phase && match.phase !== "classSelect") lobbyReady();
     this.gameAudio.update(dt, this.players.values(), this.self, match.phase, match.phaseTimeLeft, match.winner);
     this.perfBench?.update(dt, match.phase === "fighting" && !this.paused);
+    this.comet?.update(dt);
     this.spellEffects.updateGuardLinks(this.guardLinks());
 
     t = perf.time("zones", t);

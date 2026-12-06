@@ -8,7 +8,8 @@ import type { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
-import { terrainHeight, type ClassId, type EffectKind } from "@arena/shared";
+import { isBoss, terrainHeight, type ClassId, type EffectKind } from "@arena/shared";
+import { BossModel } from "./bossModel";
 import type { PredictedBody } from "./prediction";
 import type { TargetReaction } from "./abilityAnimations";
 import type { PlayingAbility } from "./abilityEffects";
@@ -67,6 +68,9 @@ const BODY_HEIGHT = 1.8;
 // 2,2 m), pour le cibler sans viser pile sa silhouette.
 const HITBOX_DIAMETER = 1.4;
 const HITBOX_HEIGHT = 2.4;
+// Zone de clic du Kraken : 4 fois plus large, 3 fois plus haute.
+const BOSS_HITBOX_SCALE = 4;
+const BOSS_HITBOX_HEIGHT_SCALE = 3;
 // Épaisseur du contour au survol : en mètres sur un personnage chargé (voir outline), en unités du maillage sur la capsule.
 const HOVER_OUTLINE_WIDTH = 0.03;
 const DEAD_COLOR = new Color3(0.3, 0.3, 0.3);
@@ -125,8 +129,11 @@ export class PlayerVisual {
   private forwardSpeed = 0;
   private rightSpeed = 0;
 
+  // Boss neutre (le Kraken) : son modèle à lui, animé par le code (voir bossModel.ts).
+  private boss: BossModel | null = null;
+
   constructor(
-    scene: Scene,
+    private readonly scene: Scene,
     readonly state: PlayerView,
     readonly sessionId: string,
     private assets: CharacterAssets,
@@ -296,6 +303,14 @@ export class PlayerVisual {
     this.showCapsule(true);
     // Le contour de survol passe du modèle retiré à la capsule.
     if (this.hovered) this.setHovered(this.hovered);
+    if (isBoss(this.modelClass)) {
+      this.boss?.dispose();
+      this.boss = new BossModel(this.scene, this.root);
+      this.showCapsule(false);
+      // Zone de clic à sa taille.
+      this.hitbox.scaling.set(BOSS_HITBOX_SCALE, BOSS_HITBOX_HEIGHT_SCALE, BOSS_HITBOX_SCALE);
+      return;
+    }
     if (!hasCharacterModel(this.modelClass)) return;
     const token = ++this.loadToken;
     void this.assets.create(this.modelClass, this.root, undefined, gameCharacter(this.modelClass, camp)).then((model) => {
@@ -347,6 +362,17 @@ export class PlayerVisual {
   }
 
   private updateAnimation() {
+    if (this.boss) {
+      const now = performance.now();
+      const dt = Math.max((now - this.lastTime) / 1000, 1e-3);
+      this.lastTime = now;
+      const slamming = this.state.castAbility === "krakenSlam" && this.state.castDuration > 0 ? this.state.castElapsed / this.state.castDuration : 0;
+      // Direction du haut de l'écran (caméra en orbite : voir CameraController.yaw).
+      const camera = this.scene.activeCamera as { alpha?: number } | null;
+      const cameraYaw = camera?.alpha !== undefined ? Math.atan2(-Math.cos(camera.alpha), -Math.sin(camera.alpha)) : 0;
+      this.boss.update(dt, this.isAlive, slamming, cameraYaw, this.root.rotation.y);
+      return;
+    }
     if (this.state.rolling && !this.wasRolling) this.animator?.roll();
     this.wasRolling = this.state.rolling;
     const now = performance.now();
@@ -386,6 +412,7 @@ export class PlayerVisual {
 
   dispose() {
     this.disposed = true;
+    this.boss?.dispose();
     this.animator?.dispose();
     this.model?.dispose();
     this.root.dispose(false, true);
@@ -393,7 +420,7 @@ export class PlayerVisual {
 
   // Un mort est couché au sol et grisé (le personnage animé joue sa propre animation de mort).
   private applyLifeState() {
-    if (this.model) return;
+    if (this.model || this.boss) return;
     const alive = this.isAlive;
     this.body.rotation.x = alive ? 0 : Math.PI / 2;
     this.body.position.y = alive ? BODY_HEIGHT / 2 : 0.5;

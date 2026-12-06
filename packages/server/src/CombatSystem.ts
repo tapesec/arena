@@ -58,6 +58,8 @@ import {
   lastStandBonus,
   type MoveInput,
   type Position,
+  BOSS_TEAM,
+  CONTROL_RULES,
 } from "@arena/shared";
 import { initVitals, type ActiveEffect, type PlayerRuntime } from "./PlayerRuntime";
 import { addEffect, removeEffect } from "./combat/effectStore";
@@ -101,6 +103,9 @@ export class CombatSystem {
   private tickStart = new Map<string, Position>();
   // Limite de déplacement optionnelle (zone de départ pendant la préparation).
   confine: ((player: PlayerRuntime, pos: Position) => Position) | null = null;
+  // Boss neutre (voir bots/BossBrain.ts) : dégâts infligés et soins donnés, pour sa table de menace.
+  onDamage: ((source: PlayerRuntime, target: PlayerRuntime, amount: number) => void) | null = null;
+  onHeal: ((source: PlayerRuntime, target: PlayerRuntime, amount: number) => void) | null = null;
   // Temps écoulé depuis le début de la partie, en secondes.
   private time = 0;
 
@@ -540,7 +545,8 @@ export class CombatSystem {
     let own = 0;
     let other = 0;
     for (const p of this.players.values()) {
-      if (!p.alive) continue;
+      // Le boss neutre ne compte dans aucune équipe.
+      if (!p.alive || p.state.team === BOSS_TEAM) continue;
       if (p.state.team === team) own++;
       else other++;
     }
@@ -745,6 +751,11 @@ export class CombatSystem {
     if (spawnShielded(source, target)) return;
     // En pleine roulade : ni coup ni tic ne porte (un tic évité ne s'affiche pas, il en tombe un par seconde).
     if (this.rollDodges(source, target, abilityId, dot)) return;
+    // Kraken replongé (retour à son point d'apparition) : rien ne porte.
+    if (target.has("submerged")) {
+      if (!dot) this.emit({ kind: "immune", sourceId: source.id, targetId: target.id, abilityId, detail: "melee" });
+      return;
+    }
     // Touché (coup, tic, même évité) : le Chant de vitesse attend le calme.
     target.lastEngagedAt = this.time;
 
@@ -755,6 +766,8 @@ export class CombatSystem {
 
     // Buff de puissance : plus de dégâts, en mêlée comme avec les sorts (tics compris).
     amount *= powerFactor(source);
+    // Faveur du Kraken : le camp qui l'a achevé frappe plus fort (dégâts physiques et magiques).
+    if (source.has("krakenBlessing")) amount *= 1 + CONTROL_RULES.bossBuffPercent / 100;
     // Dernier carré : l'équipe en infériorité, réduite à quelques survivants, frappe plus fort.
     amount *= 1 + this.lastStand(source.state.team);
     // Brise armure : la cible subit plus de dégâts de mêlée (attaques automatiques et techniques).
@@ -784,6 +797,7 @@ export class CombatSystem {
     const killed = state.hp === 0;
     const enemy = source.state.team !== state.team;
     if (enemy) source.stats.damage += hpBefore - state.hp;
+    this.onDamage?.(source, target, hpBefore - state.hp);
     if (killed && enemy) source.stats.kills++;
     this.emit({ kind: "damage", sourceId: source.id, targetId: target.id, abilityId, amount, crit, killed, ...(dot && { dot }), ...(melee && { melee }) });
 
@@ -867,6 +881,7 @@ export class CombatSystem {
     const healed = Math.min(Math.round(amount), target.state.maxHp - target.state.hp);
     target.state.hp += healed;
     source.stats.healing += healed;
+    this.onHeal?.(source, target, healed);
     this.emit({ kind: "heal", sourceId: source.id, targetId: target.id, abilityId, amount: healed });
   }
 
@@ -884,6 +899,11 @@ export class CombatSystem {
     if (target.roll && this.areEnemies(source, target)) return;
     if (options.magic && this.resistsMagic(source, target, abilityId)) return;
     if (cc === "root" && this.resistsMobility(source, target, abilityId)) return;
+    // Les boss ne se contrôlent pas (ni mez, ni stun, ni root).
+    if (target.state.team === BOSS_TEAM) {
+      this.emit({ kind: "immune", sourceId: source.id, targetId: target.id, abilityId, detail: cc });
+      return;
+    }
     const immunity = IMMUNITY_EFFECTS[cc];
     if (target.has(immunity) && !options.ignoreImmunity) {
       this.emit({ kind: "immune", sourceId: source.id, targetId: target.id, abilityId, detail: cc });

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 // Instances légères (végétation dispersée) : ajoute thinInstanceSetBuffer aux maillages.
 import "@babylonjs/core/Meshes/thinInstanceMesh";
-import { MAP_EMITTER_KINDS, type MapMusic, type MapSoundMix, type MapEmitterKind, type MapStart, type MapControl, DEFAULT_CONTROL, NO_WATER, type ScatterRule, type GameMap, type MapCollision, type MapObject } from "@arena/shared";
+import { CONTROL_RULES, MAP_EMITTER_KINDS, type MapMusic, type MapSoundMix, type MapEmitterKind, type MapStart, type MapControl, DEFAULT_CONTROL, NO_WATER, type ScatterRule, type GameMap, type MapCollision, type MapObject } from "@arena/shared";
 import { assetUrl } from "./assets";
 import { IS_TOUCH } from "./touch";
 import { GROUND_PAINT_TEXTURES } from "./game/groundPaintMaterial";
@@ -1269,6 +1269,7 @@ function ControlPanel({ stage, control }: { stage: MapStage; control: MapControl
         <NumberField label="Limite A | B (%)" value={Math.round(control.cuts[0] * 1000) / 10} step={0.5} min={0} onChange={(v) => setCut(0, v)} />
         <NumberField label="Limite B | C (%)" value={Math.round(control.cuts[1] * 1000) / 10} step={0.5} min={0} onChange={(v) => setCut(1, v)} />
       </div>
+      <BossSpawnFields stage={stage} control={control} />
       {control.steles.map((stele, zone) => (
         <div key={zone}>
           <div className="map-buttons">
@@ -1287,6 +1288,33 @@ function ControlPanel({ stage, control }: { stage: MapStage; control: MapControl
         </div>
       ))}
     </>
+  );
+}
+
+// Point d'apparition du Kraken (boss neutre) : il ne s'éloigne pas de plus de bossLeash mètres de ce point.
+function BossSpawnFields({ stage, control }: { stage: MapStage; control: MapControl }) {
+  const boss = control.boss ?? DEFAULT_CONTROL.boss!;
+  const move = (values: Partial<{ x: number; z: number }>) => stage.setControl({ ...control, boss: { ...boss, ...values } });
+  const place = () => {
+    const at = stage.focus;
+    if (at) move({ x: round(at.x), z: round(at.z) });
+  };
+  return (
+    <div>
+      <div className="map-buttons">
+        <span className="map-start-label" style={{ color: "#8cff40" }}>
+          Kraken (boss)
+        </span>
+        <button disabled={!stage.focus} onClick={place} title="Point d'apparition du Kraken au point du sol au centre de l'écran">
+          Déplacer au point regardé
+        </button>
+      </div>
+      <div className="map-fields">
+        <NumberField label="x" value={boss.x} step={1} onChange={(x) => move({ x })} />
+        <NumberField label="z" value={boss.z} step={1} onChange={(z) => move({ z })} />
+      </div>
+      <p className="lab-note">Il tombe du ciel au bout de {CONTROL_RULES.bossSpawnMinutes} min de combat et ne quitte pas le cercle vert de {CONTROL_RULES.bossLeash} m.</p>
+    </div>
   );
 }
 

@@ -5,6 +5,11 @@ import {
   CLASS_LIST,
   FULL_LOBBY_COUNTDOWN,
   LOADING_DURATION,
+  BOSS_COMET_LEAD,
+  BOSS_ID,
+  BOSS_TEAM,
+  BOSSES,
+  type ClassDef,
   FINAL_PAUSE,
   TEAM_FULL_ERROR,
   LOBBY_DURATION,
@@ -40,6 +45,8 @@ import {
   type Position,
 } from "@arena/shared";
 import { BotBrain, type BotPlan } from "./bots/BotBrain";
+import { BossBrain } from "./bots/BossBrain";
+import { addEffect } from "./combat/effectStore";
 import { createBotBrain } from "./bots/classBots";
 import { dispatchOrder, followHumansAtStart } from "./bots/orders";
 import { botToReplace, initialBotClasses, pickBotClass } from "./bots/composition";
@@ -105,6 +112,10 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
   // Finale annoncée en dernier (camps qui réapparaissent encore, -1 : pas de finale) : une nouvelle annonce met le combat
   // en pause (voir FINAL_PAUSE).
   private announcedFinal = -1;
+  // Le Kraken : comète annoncée, boss en jeu (null avant son apparition et après sa mort), faveur du camp qui l'a achevé.
+  private bossAnnounced = false;
+  private boss: BossBrain | null = null;
+  private blessing: { team: number; until: number } | null = null;
   // Joueurs dont le banc de mesure a été reçu (un seul par joueur et par partie).
   private benched = new Set<string>();
   private zoneDamageOwed = new Map<string, { amount: number; timer: number }>();
@@ -241,7 +252,9 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       ...(left && { left }),
       ...p.stats,
     });
-    const players = [...[...this.combat.players.values()].map((p) => row(p, false)), ...this.departed.map((p) => row(p, true))];
+    // Le Kraken n'a pas sa ligne dans le bilan.
+    const units = [...this.combat.players.values()].filter((p) => p.state.team !== BOSS_TEAM);
+    const players = [...units.map((p) => row(p, false)), ...this.departed.map((p) => row(p, true))];
     const lastKill = this.combat.lastKill;
     return {
       seconds: this.fightStartedAt === null ? null : Math.round((this.elapsedMs - this.fightStartedAt) / 1000),
@@ -600,6 +613,63 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     this.updateLeaders();
   }
 
+  // --- Le Kraken (boss neutre, voir bots/BossBrain.ts) ---
+
+  // Sa comète est annoncée BOSS_COMET_LEAD secondes avant qu'il ne s'écrase (bossSpawnMinutes après le début du combat).
+  private updateBoss(dt: number, elapsed: number) {
+    const spawnAt = CONTROL_RULES.bossSpawnMinutes * 60;
+    if (!this.bossAnnounced && elapsed >= spawnAt - BOSS_COMET_LEAD) {
+      this.bossAnnounced = true;
+      const home = normalizeControl(ARENA_MAP.control).boss ?? { x: 0, z: 0 };
+      this.broadcast("bossComet", { x: home.x, z: home.z, seconds: Math.max(0, spawnAt - elapsed) });
+    }
+    if (this.bossAnnounced && !this.boss && elapsed >= spawnAt) this.spawnBoss();
+    this.boss?.update(dt);
+  }
+
+  private spawnBoss() {
+    const home = normalizeControl(ARENA_MAP.control).boss ?? { x: 0, z: 0 };
+    // Un boss n'est pas une classe jouable : ses valeurs ont la forme d'une classe pour le système de combat.
+    const def = BOSSES.kraken as unknown as ClassDef;
+    const state = new PlayerState();
+    state.name = def.name;
+    state.classId = BOSS_ID;
+    state.team = BOSS_TEAM;
+    state.isBot = true;
+    initVitals(state, def);
+    state.maxHp = state.hp = CONTROL_RULES.bossHp;
+    state.x = home.x;
+    state.z = home.z;
+    this.state.players.set(BOSS_ID, state);
+    const runtime = new PlayerRuntime(BOSS_ID, state, def);
+    this.combat.add(runtime);
+    const boss = new BossBrain(this.combat, runtime, home);
+    this.boss = boss;
+    this.combat.onDamage = (source, target, amount) => {
+      if (target === runtime) boss.onDamaged(source, amount);
+    };
+    this.combat.onHeal = (source, target, amount) => boss.onHealed(source, target, amount);
+    this.broadcast("bossSpawned", { x: home.x, z: home.z });
+    console.log(`[arena ${this.roomId}] le Kraken apparaît en (${home.x}, ${home.z})`);
+  }
+
+  // Faveur du Kraken : tous les joueurs du camp qui l'a achevé (vivants maintenant, et ceux qui réapparaissent avant la
+  // fin) frappent plus fort pendant bossBuffSeconds. Son corps disparaît peu après.
+  private blessTeam(team: number) {
+    const seconds = CONTROL_RULES.bossBuffSeconds;
+    this.blessing = { team, until: this.combat.now + seconds };
+    for (const runtime of this.combat.players.values()) {
+      if (runtime.alive && runtime.state.team === team) addEffect(runtime, "krakenBlessing", seconds, BOSS_ID);
+    }
+    this.broadcast("bossSlain", { team });
+    console.log(`[arena ${this.roomId}] le Kraken est vaincu par l'équipe ${team}`);
+    this.clock.setTimeout(() => {
+      this.combat.remove(BOSS_ID);
+      this.state.players.delete(BOSS_ID);
+      this.boss = null;
+    }, 6000);
+  }
+
   // --- Contrôle de zones ---
 
   private startControl() {
@@ -651,7 +721,8 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     const control = this.control;
     if (!control) return;
     const campSwap = this.state.campSwap;
-    const players = [...this.combat.players.values()].map((runtime) => ({
+    // Le Kraken ne prend pas de zone et ne ramasse rien.
+    const players = [...this.combat.players.values()].filter((runtime) => runtime.state.team !== BOSS_TEAM).map((runtime) => ({
       x: runtime.state.x,
       z: runtime.state.z,
       camp: campOfTeam(runtime.state.team, campSwap) as 0 | 1,
@@ -695,6 +766,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       this.respawnWave();
     }
     this.state.respawnIn = Math.max(0, this.nextWave - elapsed);
+    this.updateBoss(dt, elapsed);
     // Resserrement : du coin de la carte jusqu'au rayon final, en shrinkSeconds, à partir de la finale.
     if (this.state.final && this.shrinkStartedAt === null) this.shrinkStartedAt = elapsed;
     if (this.shrinkStartedAt === null) return;
@@ -703,7 +775,8 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     const radius = start + (rules.shrinkMinRadius - start) * progress;
     this.state.shrinkRadius = radius;
     for (const runtime of this.combat.players.values()) {
-      if (!runtime.alive || Math.hypot(runtime.state.x, runtime.state.z) <= radius) {
+      // Le Kraken ne quitte pas son étang : le resserrement ne le blesse pas.
+      if (!runtime.alive || runtime.state.team === BOSS_TEAM || Math.hypot(runtime.state.x, runtime.state.z) <= radius) {
         this.zoneDamageOwed.delete(runtime.id);
         continue;
       }
@@ -853,6 +926,10 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       const zone = startZoneOf(team, campSwap);
       const spawn = spawnPosition(zone, index[team]++, counts[team]);
       this.combat.respawn(runtime.id, spawn, startFacingOf(team, campSwap));
+      // Faveur du Kraken encore en cours pour son camp : il la retrouve en réapparaissant.
+      if (this.blessing?.team === team && this.combat.now < this.blessing.until) {
+        addEffect(runtime, "krakenBlessing", this.blessing.until - this.combat.now, BOSS_ID);
+      }
       this.zoneDamageOwed.delete(runtime.id);
     }
   }
@@ -860,6 +937,9 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
   // Élimination d'un ennemi : le camp du tueur gagne des ressources (rien pour une mort hors de la zone de jeu).
   private rewardKill(kill: KillEvent) {
     if (!this.control || kill.killerTeam < 0 || kill.killerTeam === kill.victimTeam) return;
+    // Le Kraken achevé : sa faveur pour le camp du dernier coup ; un joueur tué par lui ne rapporte rien.
+    if (kill.victimTeam === BOSS_TEAM) return this.blessTeam(kill.killerTeam);
+    if (kill.killerTeam === BOSS_TEAM) return;
     this.control.rewardKill(campOfTeam(kill.killerTeam, this.state.campSwap) as 0 | 1);
   }
 
@@ -957,7 +1037,8 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       const spectator = this.isSpectator(self);
       const seen = this.teamVisibility.get(self.team);
       this.state.players.forEach((p, id) => {
-        const shouldSee = spectator || (seen?.has(id) ?? false);
+        // Le Kraken se voit de partout (sa silhouette dépasse) ; les bots, eux, ne le voient qu'à portée de vue.
+        const shouldSee = spectator || id === BOSS_ID || (seen?.has(id) ?? false);
         if (shouldSee && !view.has(p)) view.add(p);
         else if (!shouldSee && view.has(p)) view.remove(p);
       });

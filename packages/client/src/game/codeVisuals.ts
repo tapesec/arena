@@ -38,6 +38,9 @@ export const VISUALS: Record<string, CodeVisual> = {
   silence: { trail: ["silenceTrail"], impact: ["silencePuff"], core: 0 },
   aoeMez: { trail: ["arcaneTrail"], impact: ["arcaneBurst"], area: ["arcaneMist"], core: 0.25 },
   blast: { area: ["fireWave", "fireField"] },
+  // Kraken : bolt de poison (cœur vert), Fracas des abysses (onde autour de lui).
+  krakenBolt: { core: 0.45 },
+  krakenSlam: { area: ["frostWave"] },
   heal: { ground: ["healColumn"] },
   instantHeal: { impact: ["healFlash"] },
   groupHeal: { area: ["healField"] },

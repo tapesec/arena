@@ -46,6 +46,8 @@ export const EFFECTS_EN: Record<EffectKind, string> = {
   poisoned: "Poison",
   gangrene: "Gangrene",
   armorBroken: "Armor Broken",
+  krakenBlessing: "Kraken's Favor",
+  submerged: "Submerged",
 };
 
 // Une entrée par compétence de @arena/shared (un test vérifie qu'il n'en manque aucune).
@@ -185,6 +187,14 @@ export const ABILITIES_EN: Record<string, { name: string; description: string }>
     name: "Gangrene",
     description:
       "Combo, within 3 s of a Poisoned Blade that landed (same button): 350 damage, and the target receives 50% less healing for 10 s. Melee style: fires at once.",
+  },
+  krakenSlam: {
+    name: "Abyssal Crash",
+    description: "The Kraken slams the water with its tentacles: heavy damage to every enemy around it. Announced by a circle on the ground during the cast: get out of it.",
+  },
+  krakenBolt: {
+    name: "Venom Spit",
+    description: "A poison bolt on the Kraken's target: damage on impact, then poison over time. In volleys of three.",
   },
   armorBreak: {
     name: "Armor Break",

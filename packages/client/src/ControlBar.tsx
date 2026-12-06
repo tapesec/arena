@@ -56,6 +56,7 @@ export function ControlBar() {
       </div>
       {bar(control.theirs, "enemy", theirIcon)}
       <ZoneNoticeLine />
+      <BossNoticeLine />
     </div>
   );
 }
@@ -71,6 +72,21 @@ function ZonePip({ zone, name }: { zone: ControlZoneFrame; name: string }) {
       {name}
     </span>
   );
+}
+
+// Annonce du Kraken, sous celle des zones, plus longue (BOSS_NOTICE_MS).
+const BOSS_NOTICE_MS = 7000;
+function BossNoticeLine() {
+  const notice = useHudStore((s) => s.bossNotice);
+  const [now, setNow] = useState(() => performance.now());
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => setNow(performance.now()), BOSS_NOTICE_MS);
+    setNow(performance.now());
+    return () => clearTimeout(timer);
+  }, [notice]);
+  if (!notice || now - notice.at >= BOSS_NOTICE_MS) return null;
+  return <div className={`control-notice control-boss-notice control-${notice.tone}`}>{notice.text}</div>;
 }
 
 function ZoneNoticeLine() {

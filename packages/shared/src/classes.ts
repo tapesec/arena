@@ -2,6 +2,9 @@ import { MAX_ENDURANCE, MAX_MANA, type ResourceType } from "./combat";
 import { getAbility } from "./abilities";
 
 export type ClassId = "gardien" | "arcaniste" | "pretre" | "barde" | "lame";
+// Boss neutres (troisième camp, voir BOSS_TEAM) : pas jouables, absents de l'écran de choix.
+export type BossId = "kraken";
+export type UnitClassId = ClassId | BossId;
 
 export type Passive = "shieldBlock";
 
@@ -95,8 +98,35 @@ export const CLASSES: Record<ClassId, ClassDef> = Object.fromEntries(list.map((c
 
 export const CLASS_LIST = list;
 
+// Le Kraken (décidé le 2026-12-06) : boss neutre qui tombe du ciel en comète au milieu de la partie. Ses points de vie
+// sont ceux des règles (CONTROL_RULES.bossHp, appliqués à son apparition) ; ses attaques : un coup de tentacule au
+// contact, une attaque de zone annoncée et des salves de bolts de poison sur sa cible (voir server/src/bots/BossBrain.ts).
+export type BossDef = Omit<ClassDef, "id"> & { id: BossId };
+export const BOSSES: Record<BossId, BossDef> = {
+  kraken: {
+    id: "kraken",
+    name: "Kraken",
+    role: "Boss",
+    summary: "Monstre des profondeurs : le camp qui l'achève frappe plus fort pendant deux minutes.",
+    maxHp: 15000,
+    resource: "mana",
+    autoAttack: { damage: 120, interval: 2.5 },
+    abilities: ["krakenSlam", "krakenBolt"],
+    passives: [],
+  },
+};
+
 export function getClass(id: string): ClassDef | undefined {
   return Object.prototype.hasOwnProperty.call(CLASSES, id) ? CLASSES[id as ClassId] : undefined;
+}
+
+export function isBoss(id: string): id is BossId {
+  return Object.prototype.hasOwnProperty.call(BOSSES, id);
+}
+
+// Classe ou boss (affichage : nom, points de vie, compétences d'un personnage quel qu'il soit).
+export function getUnitClass(id: string): ClassDef | BossDef | undefined {
+  return getClass(id) ?? (isBoss(id) ? BOSSES[id] : undefined);
 }
 
 // Compétences qui ont une case sur la barre : toutes, sauf les suites de combo (elles s'enchaînent sur la case de la

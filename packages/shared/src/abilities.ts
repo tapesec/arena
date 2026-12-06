@@ -1,3 +1,4 @@
+import { CONTROL_RULES } from "./controlRules";
 import { MELEE_RANGE, NEAR_SIGHT_FACTOR, SNARE_SLOW, SPELL_RANGE, type ResourceType } from "./combat";
 
 // À qui s'applique la compétence :
@@ -692,6 +693,35 @@ const list: AbilityDef[] = [
     cooldown: 180,
     target: "self",
     effects: [{ type: "status", status: "rage", duration: 10 }],
+  },
+  // --- Kraken (boss neutre, voir server/src/bots/BossBrain.ts) : valeurs des règles (CONTROL_RULES, onglet Mode de jeu) ---
+  {
+    id: "krakenSlam",
+    name: "Fracas des abysses",
+    description: "Le Kraken frappe l'eau de ses tentacules : gros dégâts à tous les ennemis autour de lui. Annoncée par un cercle au sol pendant l'incantation : sortez-en.",
+    castTime: CONTROL_RULES.bossSlamWarning,
+    resource: "mana",
+    cost: 0,
+    range: 0,
+    cooldown: 0,
+    target: "enemiesAround",
+    radius: CONTROL_RULES.bossSlamRadius,
+    effects: [{ type: "damage", amount: CONTROL_RULES.bossSlamDamage }],
+  },
+  {
+    id: "krakenBolt",
+    name: "Crachat venimeux",
+    description: "Un bolt de poison sur la cible du Kraken : dégâts à l'impact, puis poison sur la durée. Par salves de trois.",
+    castTime: 0,
+    resource: "mana",
+    cost: 0,
+    range: 35,
+    cooldown: 0,
+    target: "enemy",
+    effects: [
+      { type: "damage", amount: CONTROL_RULES.bossBoltDamage },
+      { type: "dot", amount: CONTROL_RULES.bossBoltDot, duration: CONTROL_RULES.bossBoltDotSeconds, effect: "poisoned" },
+    ],
   },
 ];
 

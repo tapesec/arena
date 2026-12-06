@@ -26,6 +26,11 @@ export const LOADING_DURATION = 60;
 // Annonce de la finale (Lever du jour, Tombée de la nuit, Éclipse ; décidé le 2026-12-06) : le combat s'arrête pour
 // tout le monde pendant ce temps (secondes), le temps de lire l'annonce en plein écran.
 export const FINAL_PAUSE = 4;
+// Équipe des boss neutres (le Kraken) : ennemis des deux camps, hors des comptes des équipes 0 et 1.
+export const BOSS_TEAM = 2;
+// Identifiant du Kraken dans l'état de la partie, et préavis (s) de sa comète avant qu'il ne s'écrase.
+export const BOSS_ID = "kraken";
+export const BOSS_COMET_LEAD = 20;
 
 // Lien d'invitation (voir ArenaRoom.onAuth) : l'équipe de celui qui invite n'a plus de bot à remplacer.
 export const TEAM_FULL_ERROR = "team-full";

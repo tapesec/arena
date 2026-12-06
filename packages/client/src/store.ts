@@ -138,6 +138,13 @@ export interface MinimapFrame {
 }
 
 // Annonce d'une zone prise ou ramenée à neutre.
+// Annonce du Kraken (comète, apparition, défaite) : texte, et couleur (ally : bonne nouvelle pour son camp).
+export interface BossNotice {
+  text: string;
+  tone: "ally" | "enemy" | "boss";
+  at: number;
+}
+
 export interface ZoneNotice {
   zone: number;
   // Prise (le camp « by » la tient désormais) ou neutralisée.
@@ -301,6 +308,8 @@ interface HudState {
   // Dernière zone prise ou neutralisée (annonce sous le bandeau des zones).
   zoneNotice: ZoneNotice | null;
   setZoneNotice: (notice: Omit<ZoneNotice, "at">) => void;
+  bossNotice: BossNotice | null;
+  setBossNotice: (notice: Omit<BossNotice, "at">) => void;
   // Récap envoyé par le serveur à la fin de la partie (null avant).
   summary: SummaryFrame | null;
   setSummary: (summary: SummaryFrame) => void;
@@ -336,6 +345,7 @@ const freshGame = {
   orderWheel: null,
   kills: [],
   zoneNotice: null,
+  bossNotice: null,
   minimap: null,
   summary: null,
   roomId: null,
@@ -379,6 +389,7 @@ export const useHudStore = create<HudState>((set) => ({
   setSummary: (summary) => set({ summary }),
   setMinimap: (minimap) => set({ minimap }),
   setZoneNotice: (notice) => set({ zoneNotice: { ...notice, at: performance.now() } }),
+  setBossNotice: (notice) => set({ bossNotice: { ...notice, at: performance.now() } }),
   addKill: (kill) => set((s) => ({ kills: [{ ...kill, id: (s.kills[0]?.id ?? 0) + 1, at: performance.now() }, ...s.kills].slice(0, KILLS_KEPT) })),
   setLoading: (loading, loaded) => set({ loading, loaded }),
   setPing: (ping) => set({ ping }),

@@ -10,6 +10,8 @@ export const DEFAULT_CONTROL: MapControl = {
     { x: -2, z: -4.5 },
     { x: -24, z: -66 },
   ],
+  // Le Kraken : dans l'étang, entre les deux pontons (décidé le 2026-12-06).
+  boss: { x: -52, z: -57 },
 };
 
 // Nombre de zones de contrôle.
@@ -26,7 +28,8 @@ export function normalizeControl(control: MapControl | undefined): MapControl {
     const s = control.steles?.[i];
     return s && Number.isFinite(s.x) && Number.isFinite(s.z) ? { x: s.x, z: s.z } : fallback;
   });
-  return { cuts, steles };
+  const boss = control.boss && Number.isFinite(control.boss.x) && Number.isFinite(control.boss.z) ? { x: control.boss.x, z: control.boss.z } : DEFAULT_CONTROL.boss;
+  return { cuts, steles, boss };
 }
 
 // Repère des zones : origine au premier départ, direction vers le second, limites en mètres le long de cet axe.

@@ -4635,6 +4635,9 @@ body,
   text-shadow: 0 2px 4px rgba(0, 0, 0, 0.9);
   animation: kill-stand-in 0.25s ease-out;
 }
+/* Annonce du Kraken (comète, apparition, défaite) : un peu plus grande, verte (poison) quand elle ne concerne aucun camp. */
+.control-boss-notice { font-size: 16px; }
+.control-boss-notice.control-boss { color: #9fe36a; }
 /* Sans le décompte des survivants (avant la finale), le bandeau des zones prend sa place en haut de l'écran. */
 .control-bar.control-bar-top {
   top: 0;

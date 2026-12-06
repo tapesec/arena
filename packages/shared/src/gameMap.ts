@@ -81,6 +81,8 @@ export interface MapControl {
   cuts: [number, number];
   // Stèles des zones A, B et C (pied de la stèle).
   steles: { x: number; z: number }[];
+  // Point d'apparition du boss neutre (le Kraken) : il ne s'en éloigne pas de plus de bossLeash mètres.
+  boss?: { x: number; z: number };
 }
 
 export interface MapStart {
