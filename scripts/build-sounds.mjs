@@ -35,6 +35,9 @@ const MUSIC = {
   // vidéos familiales, autre usage payant sur autorisation ; publié sur décision de l'utilisateur (2026-11-29).
   hiddenPalace: { source: "music/The_Desert_Queens_Hidden_Palace_-_Arabian_Royal_Mystery_Background.mp3", trim: true },
   shine: { source: "music/Shine.mp3", trim: true },
+  // Finale du contrôle de zones (MUSIC.final), boucle faite pour s'enchaîner : converti en WAV 44,1 kHz depuis
+  // Move-it-Out.ogg (96 kHz).
+  moveItOut: { source: "music/Move-it-Out.wav" },
 };
 // Seuil sous lequel la fin d'un morceau est considérée comme du silence.
 const SILENCE = 0.002;
@@ -63,6 +66,8 @@ const commonSounds = JSON.parse(readFileSync(path.join(ROOT, "packages/client/sr
 for (const choice of Object.values(commonSounds)) {
   for (const recipe of [choice.recipe, ...(choice.variants ?? [])]) if (recipe && !recipe.startsWith("jeu:")) used.add(recipe);
 }
+// Et les sons de l'annonce de la finale (FINAL_STINGERS, game/commonSounds.ts).
+for (const name of ["Activate_Shrine_01", "Dark_Activation_Distorted"]) used.add(name);
 // Et les pas dans l'eau de la carte (MapStage.updateWading : Footstep_Water_00 à 07, tirés au hasard).
 for (let i = 0; i < 8; i++) used.add(`Footstep_Water_0${i}`);
 // Vérifiés avant de toucher à quoi que ce soit (un nom inconnu arrêterait sinon le script à mi-chemin).

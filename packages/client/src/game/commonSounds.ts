@@ -97,4 +97,10 @@ export const ALERTS = {
 // Interface (App) et musiques selon la phase.
 export const UI_SOUNDS = { click: "click", classSelect: "classSelect" } satisfies Record<string, SoundName>;
 // Musique des menus ; en partie, la musique des rives de la carte (voir MapStage.startAudio).
-export const MUSIC = { menu: "woodlandFantasy" };
+// final : la finale du contrôle de zones, après l'annonce, en boucle jusqu'à la fin de la partie (décidé le 2026-12-06).
+export const MUSIC = { menu: "woodlandFantasy", final: "moveItOut" };
+
+// Sons de l'annonce de la finale (sons du catalogue) : la musique de la finale part quand ils sont finis.
+export const FINAL_STINGERS = { daybreak: "Activate_Shrine_01", nightfall: "Dark_Activation_Distorted", eclipse: "Dark_Activation_Distorted" } as const;
+// Volume de ces sons (trouvés trop bas à 1 le 2026-12-06) : Activate_Shrine_01 est plus doux que Dark_Activation_Distorted.
+export const FINAL_STINGER_VOLUMES: Record<string, number> = { Activate_Shrine_01: 2.8, Dark_Activation_Distorted: 1.8 };

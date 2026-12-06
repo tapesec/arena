@@ -70,7 +70,9 @@ import {
   buildSelfFrame,
   buildTargetFrame,
   buildTeammates,
+  finalPhase,
 } from "./hudFrames";
+import { FINAL_STINGER_VOLUMES, FINAL_STINGERS, MUSIC } from "./commonSounds";
 import { createLights, createSky } from "./environment";
 import { COMMON_SOUND_CHOICES, audio, choiceRecipes } from "../audio/AudioManager";
 import { Shadows } from "./shadows";
@@ -279,6 +281,10 @@ export class Game {
   // Instant d'envoi de la mesure en cours (null si elle a répondu) ; jeu arrêté (réponses ignorées).
   private pingSentAt: number | null = null;
   private disposed = false;
+  // Finale dont la musique a été lancée (camps qui réapparaissent encore, -1 : pas de finale ; undefined : pas encore vu
+  // le combat), et musique de la finale déjà lancée.
+  private finalAudioKey: number | undefined;
+  private finalMusicStarted = false;
   // Personnage survolé par la souris (contour), et souris au-dessus du canvas.
   private hoveredId: string | null = null;
   private hoveredColor: Color3 | null = null;
@@ -418,6 +424,7 @@ export class Game {
 
   dispose() {
     this.disposed = true;
+    document.documentElement.classList.remove("final-pause");
     this.targetPointer.dispose();
     this.hitGlow.dispose();
     clearInterval(this.pingTimer);
@@ -951,6 +958,40 @@ export class Game {
     if (self) this.overlay.say(self.sessionId, self.root, this.orderLabel(order));
   }
 
+  // Combat en pause pour l'annonce de la finale (voir FINAL_PAUSE).
+  private get paused(): boolean {
+    return this.matchState.phase === "fighting" && (this.matchState.pauseLeft ?? 0) > 0;
+  }
+
+  // Annonce de la finale : la musique des rives s'arrête, le son de l'annonce (Lever du jour, Tombée de la nuit ou
+  // Éclipse) est joué jusqu'au bout, puis la musique de la finale, la même pour les deux camps, tourne jusqu'à la fin de
+  // la partie. Arrivé en pleine finale (reconnexion) : directement la musique. Une seconde annonce (Éclipse après un
+  // Lever du jour) joue son son par-dessus la musique de la finale.
+  private updateFinalAudio() {
+    const match = this.matchState;
+    if (match.phase !== "fighting") return;
+    const key = match.final ? (match.respawning ?? 0) : -1;
+    const first = this.finalAudioKey === undefined;
+    if (key === this.finalAudioKey) return;
+    this.finalAudioKey = key;
+    if (key === -1) return;
+    this.mapStage?.stopMusic();
+    const startMusic = () => {
+      if (this.disposed || this.matchState.phase !== "fighting") return;
+      void audio.playMusic(MUSIC.final, "final");
+    };
+    const stinger = FINAL_STINGERS[finalPhase(key)];
+    if (first) {
+      this.finalMusicStarted = true;
+      startMusic();
+    } else if (this.finalMusicStarted) {
+      void audio.playToEnd(stinger, FINAL_STINGER_VOLUMES[stinger]);
+    } else {
+      this.finalMusicStarted = true;
+      void audio.playToEnd(stinger, FINAL_STINGER_VOLUMES[stinger]).then(startMusic);
+    }
+  }
+
   private get self(): PlayerVisual | undefined {
     return this.players.get(this.room.sessionId);
   }
@@ -1214,6 +1255,11 @@ export class Game {
     // Lissage exponentiel : on rattrape la position reçue du serveur sans à-coups,
     // le serveur n'envoyant que 20 mises à jour par seconde.
     const smoothing = 1 - Math.exp(-SMOOTHING * dt);
+    // Annonce de la finale : le combat est en pause sur le serveur ; les animations s'arrêtent et l'image se décolore
+    // (styles.css, .final-pause).
+    const paused = this.paused;
+    this.scene.animationTimeScale = paused ? 0 : 1;
+    document.documentElement.classList.toggle("final-pause", paused);
     this.predictSelf(dt);
     const currentTarget = this.targetId ? this.players.get(this.targetId) : undefined;
     const targetBlocked = this.targetBlocked(this.self, currentTarget);
@@ -1280,6 +1326,7 @@ export class Game {
       this.mapAudioStarted = this.mapStage.startAudio();
     }
     this.mapStage?.setMusicCombat(phase === "fighting");
+    this.updateFinalAudio();
     const myCamp = this.self ? campOfTeam(this.self.state.team, this.matchState.campSwap) : -1;
     this.controlVisuals?.update(dt, this.matchState.zones, this.matchState.pickups, myCamp);
     this.updateZoneScenery();
@@ -1402,6 +1449,7 @@ export class Game {
       !self.state.charging &&
       !self.state.rolling &&
       !this.isSpectating &&
+      !this.paused &&
       this.loading.progress >= 1;
     const target = this.targetId && this.targetId !== this.room.sessionId ? this.players.get(this.targetId) : undefined;
     const zone = startZoneOf(self.state.team, this.matchState.campSwap);

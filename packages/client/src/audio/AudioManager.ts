@@ -55,8 +55,10 @@ const SILENCE = 0.002;
 // Musiques (voir scripts/build-sounds.mjs) : boucles jouées sur leur durée d'origine.
 const MUSIC_URL = "music/";
 // Volume de la musique : doux pendant la préparation, normal en combat et dans les menus (sous les bruitages).
-export type MusicLevel = "soft" | "normal";
-export const MUSIC_LEVELS: Record<MusicLevel, number> = { soft: 0.18, normal: 0.5 };
+// final : la musique de la finale, au-dessus des coups et des sorts (trouvée trop basse à « normal », puis à 1, le
+// 2026-12-06) ; au-dessus de 1, le limiteur des musiques évite la saturation.
+export type MusicLevel = "soft" | "normal" | "final";
+export const MUSIC_LEVELS: Record<MusicLevel, number> = { soft: 0.18, normal: 0.5, final: 1.8 };
 // Durée des fondus (changement de volume, ou d'un morceau à l'autre).
 const MUSIC_FADE = 2;
 
@@ -89,6 +91,8 @@ export interface PlayOptions {
 export class AudioManager {
   private context: AudioContext = ZZFX.audioContext;
   private master: GainNode;
+  // Limiteur des musiques : la musique de la finale passe au-dessus de 1 (MUSIC_LEVELS.final) sans saturer.
+  private musicLimiter: DynamicsCompressorNode;
   private activeSounds = 0;
   // Clé : identifiant d'un son généré ou d'un groupe de sons enregistrés.
   private lastPlayed = new Map<string, number>();
@@ -116,6 +120,8 @@ export class AudioManager {
     if (session) session.type = "playback";
     this.master = this.context.createGain();
     this.master.connect(this.context.destination);
+    this.musicLimiter = new DynamicsCompressorNode(this.context, { threshold: -3, knee: 0, ratio: 20, attack: 0.002, release: 0.15 });
+    this.musicLimiter.connect(this.master);
 
     this.volume = readNumber(VOLUME_KEY, 0.8);
     this.muted = readNumber(MUTED_KEY, 0) === 1;
@@ -321,6 +327,32 @@ export class AudioManager {
     return buffer ? this.startBuffer(recipe, buffer, soundStart(buffer) + offset, volume, pan, rate, loop, options.priority) : null;
   }
 
+  // Son du catalogue joué en entier, toujours (comme une alerte) : la promesse se résout quand il est fini (tout de suite
+  // s'il n'a pas pu être chargé). Sert à enchaîner une musique après lui (annonce de la finale). volume peut dépasser 1 :
+  // un limiteur évite alors la saturation (ces sons atteignent déjà presque le maximum).
+  async playToEnd(recipe: string, volume = 1): Promise<void> {
+    const buffer = await this.loadCatalogSound(recipe);
+    if (!buffer) return;
+    const start = soundStart(buffer);
+    const source = this.context.createBufferSource();
+    source.buffer = buffer;
+    const gain = this.context.createGain();
+    gain.gain.value = volume;
+    const limiter = new DynamicsCompressorNode(this.context, { threshold: -3, knee: 0, ratio: 20, attack: 0.002, release: 0.15 });
+    source.connect(gain).connect(limiter).connect(this.master);
+    // Fin du son, ou au plus sa durée en temps réel : un contexte audio suspendu (onglet en arrière-plan, son pas encore
+    // débloqué) ne signale jamais la fin, et la musique qui suit doit partir quand même.
+    await new Promise<void>((resolve) => {
+      const timer = setTimeout(resolve, (buffer.duration - start) * 1000 + 250);
+      source.onended = () => {
+        clearTimeout(timer);
+        limiter.disconnect();
+        resolve();
+      };
+      source.start(this.context.currentTime, start);
+    });
+  }
+
   // Mêmes limites que les autres sons : nombre de sons simultanés, et pas deux fois le même son au même instant (un
   // sort de zone qui touche huit joueurs ne joue son impact qu'une fois).
   // Une alerte (priority) passe toujours, comme les autres sons.
@@ -480,7 +512,7 @@ export class AudioManager {
     if (this.music) this.fadeOut(this.music);
     const track: MusicTrack = { id, source: null, gain: this.context.createGain() };
     track.gain.gain.value = 0;
-    track.gain.connect(this.master);
+    track.gain.connect(this.musicLimiter);
     this.music = track;
 
     this.musicIndex ??= fetch(assetUrl(`${MUSIC_URL}index.json`)).then((r) => r.json() as Promise<Record<string, { duration: number }>>);

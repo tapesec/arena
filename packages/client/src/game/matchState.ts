@@ -28,6 +28,8 @@ export interface MatchStateView {
   respawnIn?: number;
   respawning?: number;
   shrinkRadius?: number;
+  // Annonce de la finale : secondes de pause qui restent (0 : le combat tourne).
+  pauseLeft?: number;
   // Écran de chargement : progression de chaque joueur de la partie.
   loading?: Map<string, { name: string; team: number; isBot: boolean; progress: number }>;
 }

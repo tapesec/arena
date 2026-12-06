@@ -681,6 +681,12 @@ export class MapStage {
     return true;
   }
 
+  // Finale annoncée : la musique des rives s'arrête (la musique de la finale la remplace jusqu'à la fin de la partie).
+  stopMusic() {
+    this.bankMusic?.dispose();
+    this.bankMusic = null;
+  }
+
   // Combat en cours : la musique des rives monte (les coups et les sorts la couvriraient).
   setMusicCombat(combat: boolean) {
     this.bankMusic?.setCombat(combat);
