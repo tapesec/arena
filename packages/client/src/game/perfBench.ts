@@ -48,6 +48,8 @@ export class PerfBench {
       { name: "sans décor", apply: () => this.hideDecor() },
       { name: "sans herbe", apply: () => this.hideMeshes(/^scatter-/) },
       { name: "résolution 1", apply: () => this.lowResolution() },
+      { name: "résolution minuscule", apply: () => this.tinyResolution() },
+      { name: "rendu arrêté", apply: () => this.stopRendering() },
       { name: "complet (fin)", apply: () => () => {} },
     ];
     this.box = document.createElement("div");
@@ -147,6 +149,22 @@ export class PerfBench {
     const before = this.engine.getHardwareScalingLevel();
     this.engine.setHardwareScalingLevel(1);
     return () => this.engine.setHardwareScalingLevel(before);
+  }
+
+  // Un pixel calculé pour 8 pixels CSS de côté : la carte graphique n'a presque plus de pixels à remplir. Si l'image ne
+  // s'accélère pas, ce n'est pas le remplissage des pixels qui freine.
+  private tinyResolution(): () => void {
+    const before = this.engine.getHardwareScalingLevel();
+    this.engine.setHardwareScalingLevel(8);
+    return () => this.engine.setHardwareScalingLevel(before);
+  }
+
+  // Plus rien n'est dessiné (l'image reste figée), mais le jeu, l'interface et le réseau continuent : si les images ne
+  // s'accélèrent pas, le temps ne va pas au dessin mais au navigateur ou à une limite de l'appareil.
+  private stopRendering(): () => void {
+    const render = this.scene.render;
+    this.scene.render = () => {};
+    return () => (this.scene.render = render);
   }
 
   dispose() {

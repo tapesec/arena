@@ -199,6 +199,8 @@ const BENCH_STEPS: Record<string, string> = {
   "sans décor": "no_decor",
   "sans herbe": "no_grass",
   "résolution 1": "res1",
+  "résolution minuscule": "res_tiny",
+  "rendu arrêté": "no_render",
   "complet (fin)": "full_end",
 };
 export function sanitizeBench(message: unknown): Record<string, number> | null {
