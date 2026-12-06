@@ -146,7 +146,14 @@ export interface RenderPerf {
   fps_low: number;
   drops: number;
   reverted: number;
+  // Détail moyen d'une image (voir client renderScale.ts, breakdown) : « ms_<partie> » en millisecondes, « draws ».
+  [part: `ms_${string}`]: number;
+  draws?: number;
 }
+
+// Détail d'une image : 40 clés au plus, « ms_ » suivi de lettres, chiffres et soulignés (30 caractères au plus).
+const BREAKDOWN_KEY = /^ms_[a-z0-9_]{1,30}$/;
+const MAX_BREAKDOWN_KEYS = 40;
 
 export function sanitizePerf(message: unknown): RenderPerf | null {
   const m = (message ?? {}) as Record<string, unknown>;
@@ -160,7 +167,25 @@ export function sanitizePerf(message: unknown): RenderPerf | null {
     drops: num(m.drops, 0, 10),
     reverted: num(m.reverted, 0, 1),
   };
-  return Object.values(perf).every((v) => v !== null) ? (perf as RenderPerf) : null;
+  if (!Object.values(perf).every((v) => v !== null)) return null;
+  const result = perf as RenderPerf;
+  const breakdown = m.breakdown;
+  if (breakdown && typeof breakdown === "object" && !Array.isArray(breakdown)) {
+    let kept = 0;
+    for (const [key, value] of Object.entries(breakdown as Record<string, unknown>)) {
+      if (kept >= MAX_BREAKDOWN_KEYS) break;
+      if (key === "draws") {
+        const draws = num(value, 0, 100000);
+        if (draws !== null) result.draws = draws;
+        continue;
+      }
+      const ms = num(value, 0, 10000, 1);
+      if (!BREAKDOWN_KEY.test(key) || ms === null) continue;
+      result[key as `ms_${string}`] = ms;
+      kept++;
+    }
+  }
+  return result;
 }
 
 // Banc de mesure des performances du client (?bench, voir client game/perfBench.ts) : images/s et durée des images à

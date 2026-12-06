@@ -84,3 +84,13 @@ describe("banc de mesure", () => {
     assert.equal(sanitizeBench({ results: [{ step: "inconnue", fps: 1 }] }), null);
   });
 });
+
+describe("détail des images", () => {
+  it("garde les parties bien nommées, bornées et arrondies", () => {
+    const perf = sanitizePerf({
+      dpr: 3, scale: 1, fps: 21, fpsLow: 18, drops: 1, reverted: 0,
+      breakdown: { ms_babylon: 12.34, ms_rives_particules: 1.26, draws: 412.4, "ms_<script>": 1, ms_rest: -2, autre: 5 },
+    });
+    assert.deepEqual(perf, { dpr: 3, scale: 1, fps: 21, fps_low: 18, drops: 1, reverted: 0, ms_babylon: 12.3, ms_rives_particules: 1.3, draws: 412 });
+  });
+});

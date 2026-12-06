@@ -38,6 +38,9 @@ export interface RenderStats {
   // Baisses de résolution tentées, et 1 si la dernière a été annulée faute d'effet (le processeur freine).
   drops: number;
   reverted: number;
+  // Détail moyen d'une image pendant la partie (ms, et appels de dessin) : Babylon, notre code par partie, le reste
+  // (interface, navigateur, attente de la carte graphique). Clés « ms_<partie> » et « draws » ; voir breakdown.
+  breakdown?: Record<string, number>;
 }
 
 export class RenderScale {
@@ -67,6 +70,10 @@ export class RenderScale {
   private frames = 0;
   // Vitesse de calcul de l'appareil (voir cpuBenchmark), mesurée une fois.
   private cpuMs: number | null = null;
+  // Détail des images pendant la partie (décidé le 2026-12-06 : savoir ce qui coûte sur iPhone sans capture d'écran),
+  // cumulé seconde par seconde pendant la mesure, envoyé avec les images/s (stats).
+  private breakdownSums = new Map<string, number>();
+  private breakdownSeconds = 0;
 
   // isMeasuring : préparation et combat (ailleurs, chargement ou fin de partie, rien n'est mesuré).
   constructor(
@@ -97,6 +104,10 @@ export class RenderScale {
   stats(): RenderStats | null {
     if (this.samples.length === 0) return null;
     const sorted = [...this.samples].sort((a, b) => a - b);
+    const breakdown: Record<string, number> = {};
+    if (this.breakdownSeconds > 0) {
+      for (const [key, sum] of this.breakdownSums) breakdown[key] = Math.round((sum / this.breakdownSeconds) * 10) / 10;
+    }
     return {
       dpr: this.dpr,
       scale: this.scale,
@@ -104,18 +115,21 @@ export class RenderScale {
       fpsLow: Math.round(sorted[Math.floor(sorted.length * 0.1)]),
       drops: this.drops,
       reverted: this.reverted,
+      ...(this.breakdownSeconds > 0 && { breakdown }),
     };
   }
 
   // Détail d'une image dans l'encadré de mesure : durée d'une image, part de Babylon (préparation du rendu, objets,
   // animations), part du jeu (voir time), reste (interface React, navigateur, attente de la carte graphique), appels de
   // dessin et objets dessinés.
+  // Toujours actif (détail envoyé en télémétrie) ; le test de vitesse de calcul, qui bloque 300 ms, seulement avec ?fps.
   attachScene(scene: Scene) {
-    if (!this.devBox) return;
     this.scene = scene;
-    // Pour l'analyse depuis la console (?fps seulement) : window.arenaScene.
-    (window as unknown as { arenaScene?: Scene }).arenaScene = scene;
-    this.cpuMs = cpuBenchmark();
+    if (this.devBox) {
+      // Pour l'analyse depuis la console (?fps seulement) : window.arenaScene.
+      (window as unknown as { arenaScene?: Scene }).arenaScene = scene;
+      this.cpuMs = cpuBenchmark();
+    }
     this.instrumentation = new SceneInstrumentation(scene);
     this.instrumentation.captureFrameTime = true;
     this.instrumentation.captureRenderTime = true;
@@ -124,16 +138,16 @@ export class RenderScale {
     this.instrumentation.captureAnimationsTime = true;
   }
 
-  // Mesure d'une partie du travail d'une image (encadré ?fps seulement) : ajoute le temps écoulé depuis since sous ce
+  // Mesure d'une partie du travail d'une image : ajoute le temps écoulé depuis since sous ce
   // nom et retourne l'instant présent (point de départ de la partie suivante).
   time(name: string, since: number): number {
     const now = performance.now();
-    if (this.devBox) this.sections.set(name, (this.sections.get(name) ?? 0) + now - since);
+    this.sections.set(name, (this.sections.get(name) ?? 0) + now - since);
     return now;
   }
 
   frameDone() {
-    if (this.devBox) this.frames++;
+    this.frames++;
   }
 
   dispose() {
@@ -176,9 +190,33 @@ export class RenderScale {
 
   private tick() {
     const fps = this.engine.getFps();
+    // Détail de la dernière seconde : Babylon, notre code par partie, le reste.
+    const snapshot = new Map<string, number>();
+    const i = this.instrumentation;
+    if (i) {
+      snapshot.set("ms_babylon", i.frameTimeCounter.lastSecAverage);
+      snapshot.set("ms_render", i.renderTimeCounter.lastSecAverage);
+      snapshot.set("ms_meshes", i.activeMeshesEvaluationTimeCounter.lastSecAverage);
+      snapshot.set("ms_anims", i.animationsTimeCounter.lastSecAverage);
+    }
+    let game = 0;
+    const parts: string[] = [];
+    if (this.frames > 0) {
+      for (const [name, ms] of this.sections) {
+        // « brouillard·envoi » détaille « brouillard », déjà compté.
+        const parent = name.split("·")[0];
+        if (parent === name || !this.sections.has(parent)) game += ms;
+        parts.push(`${name} ${(ms / this.frames).toFixed(1)}`);
+        snapshot.set(sectionKey(name), ms / this.frames);
+      }
+      game /= this.frames;
+      snapshot.set("ms_game", game);
+    }
+    // Le reste du temps d'une image : interface (React), textes flottants, navigateur, attente de la carte graphique.
+    const rest = i ? i.interFrameTimeCounter.lastSecAverage - game : 0;
+    if (i) snapshot.set("ms_rest", rest);
     if (this.devBox) {
       let text = (this.cpuMs !== null ? `calcul ${this.cpuMs.toFixed(1)} ms · ` : "") + `densité ${this.scale} (écran ${this.dpr}${this.forced ? ", fixée" : ""}) · rendu ${this.engine.getRenderWidth()}×${this.engine.getRenderHeight()} · ${fps.toFixed(0)} i/s`;
-      const i = this.instrumentation;
       if (i && this.scene) {
         const ms = (counter: { lastSecAverage: number }) => counter.lastSecAverage.toFixed(1);
         text +=
@@ -189,28 +227,13 @@ export class RenderScale {
           ` · os ${this.scene.skeletons.length}`;
       }
       if (this.frames > 0) {
-        let total = 0;
-        const parts: string[] = [];
-        for (const [name, ms] of this.sections) {
-          // « brouillard·envoi » détaille « brouillard », déjà compté.
-          const parent = name.split("·")[0];
-          if (parent === name || !this.sections.has(parent)) total += ms;
-          parts.push(`${name} ${(ms / this.frames).toFixed(1)}`);
-        }
-        const game = total / this.frames;
         text += `\njeu ${game.toFixed(1)} ms (${parts.join(", ")})`;
-        // Le reste du temps d'une image : interface (React), textes flottants, navigateur, attente de la carte graphique.
-        const i = this.instrumentation;
-        if (i) {
-          // Entre deux rendus de Babylon (interFrameTime) : le jeu, puis tout le reste.
-          const rest = i.interFrameTimeCounter.lastSecAverage - game;
-          text += `\nreste ${rest.toFixed(1)} ms (interface, navigateur, carte graphique)`;
-        }
-        this.sections.clear();
-        this.frames = 0;
+        if (i) text += `\nreste ${rest.toFixed(1)} ms (interface, navigateur, carte graphique)`;
       }
       this.devBox.textContent = text;
     }
+    this.sections.clear();
+    this.frames = 0;
     // Onglet caché : le navigateur ralentit l'affichage, la mesure n'aurait pas de sens. Au retour (ou au début de la
     // partie), les i/s de Babylon sont encore faussés par la pause : on attend avant de mesurer.
     const active = this.isMeasuring() && document.visibilityState === "visible";
@@ -222,6 +245,11 @@ export class RenderScale {
       return;
     }
     this.samples.push(fps);
+    if (i) {
+      snapshot.set("draws", i.drawCallsCounter.current);
+      for (const [key, value] of snapshot) this.breakdownSums.set(key, (this.breakdownSums.get(key) ?? 0) + value);
+      this.breakdownSeconds++;
+    }
     if (this.forced !== null || !this.adapting) return;
     if (this.check) {
       this.check.after.push(fps);
@@ -241,6 +269,11 @@ export class RenderScale {
       this.setLevel(this.level + 1);
     }
   }
+}
+
+// Nom d'une partie de l'image (« rives·particules ») en clé de télémétrie (« ms_rives_particules »).
+function sectionKey(name: string): string {
+  return `ms_${name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "_")}`;
 }
 
 function currentDpr(): number {
