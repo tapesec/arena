@@ -72,6 +72,7 @@ import {
   buildTeammates,
   finalPhase,
 } from "./hudFrames";
+import { PerfBench } from "./perfBench";
 import { FINAL_STINGER_VOLUMES, FINAL_STINGERS, MUSIC } from "./commonSounds";
 import { createLights, createSky } from "./environment";
 import { COMMON_SOUND_CHOICES, audio, choiceRecipes } from "../audio/AudioManager";
@@ -281,6 +282,7 @@ export class Game {
   // Instant d'envoi de la mesure en cours (null si elle a répondu) ; jeu arrêté (réponses ignorées).
   private pingSentAt: number | null = null;
   private disposed = false;
+  private perfBench: PerfBench | null = null;
   // Finale dont la musique a été lancée (camps qui réapparaissent encore, -1 : pas de finale ; undefined : pas encore vu
   // le combat), et musique de la finale déjà lancée.
   private finalAudioKey: number | undefined;
@@ -307,6 +309,10 @@ export class Game {
     });
     this.scene = new Scene(this.engine);
     this.renderScale.attachScene(this.scene);
+    // Banc de mesure des performances (?bench) : résultats envoyés au serveur pour la télémétrie.
+    if (new URLSearchParams(location.search).has("bench")) {
+      this.perfBench = new PerfBench(this.engine, this.scene, canvas, (results) => this.room.send("bench", { results }));
+    }
     this.removeStaticCulling = installStaticCulling(this.scene);
     if (toonStyleRequested()) enableToonStyle(this.scene);
     // Le chargement commence dès la salle d'attente ; le serveur attend que chacun ait fini avant la préparation.
@@ -425,6 +431,7 @@ export class Game {
   dispose() {
     this.disposed = true;
     document.documentElement.classList.remove("final-pause");
+    this.perfBench?.dispose();
     this.targetPointer.dispose();
     this.hitGlow.dispose();
     clearInterval(this.pingTimer);
@@ -1336,6 +1343,7 @@ export class Game {
     // Arrivée après le choix de classe (pas d'écran de choix) : le préchargement n'a rien à attendre.
     if (match.phase && match.phase !== "classSelect") lobbyReady();
     this.gameAudio.update(dt, this.players.values(), this.self, match.phase, match.phaseTimeLeft, match.winner);
+    this.perfBench?.update(dt, match.phase === "fighting" && !this.paused);
     this.spellEffects.updateGuardLinks(this.guardLinks());
 
     t = perf.time("zones", t);

@@ -51,7 +51,7 @@ import { assignRoles, drawRoute, drawStrategy, pickObjective, type BotRole, type
 import { claimName, nameKey, randomName } from "./names";
 import { computeTeamVisibility } from "./visibility";
 import { envNumber } from "./settings";
-import { ACTIVE_PLAYER_ACTIONS, ActionCounter, type RenderPerf, browserFamily, sanitizePerf, telemetry, trackRoom, untrackRoom } from "./telemetry";
+import { ACTIVE_PLAYER_ACTIONS, ActionCounter, type RenderPerf, browserFamily, sanitizeBench, sanitizePerf, telemetry, trackRoom, untrackRoom } from "./telemetry";
 
 const IS_DEV = process.env.NODE_ENV !== "production";
 
@@ -104,6 +104,8 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
   // Finale annoncée en dernier (camps qui réapparaissent encore, -1 : pas de finale) : une nouvelle annonce met le combat
   // en pause (voir FINAL_PAUSE).
   private announcedFinal = -1;
+  // Joueurs dont le banc de mesure a été reçu (un seul par joueur et par partie).
+  private benched = new Set<string>();
   private zoneDamageOwed = new Map<string, { amount: number; timer: number }>();
   // Stratégie des bots de chaque équipe (null : à tirer au prochain plan) et attente avant le prochain plan.
   private botDraws: ({ strategy: BotStrategy; route: BotRoute; roles: Map<string, BotRole> } | null)[] = [null, null];
@@ -182,6 +184,13 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     perf: (client: Client, message: unknown) => {
       const perf = sanitizePerf(message);
       if (perf && this.inMatch) this.perf.set(client.sessionId, perf);
+    },
+    // Banc de mesure des performances du client (?bench) : une ligne de télémétrie par banc terminé.
+    bench: (client: Client, message: unknown) => {
+      const fields = sanitizeBench(message);
+      if (!fields || this.benched.has(client.sessionId)) return;
+      this.benched.add(client.sessionId);
+      telemetry("bench", { room: this.roomId, ...(this.browsers.get(client.sessionId) ?? browserFamily(undefined)), ...this.perf.get(client.sessionId), ...fields });
     },
     // En développement : lancer la partie sans attendre la fin du compte à rebours.
     forceStart: (client: Client) => {

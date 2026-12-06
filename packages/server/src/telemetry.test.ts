@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { NO_INPUT } from "@arena/shared";
-import { ActionCounter, browserFamily, sanitizePerf, snapshot, trackRoom, untrackRoom } from "./telemetry";
+import { ActionCounter, browserFamily, sanitizeBench, sanitizePerf, snapshot, trackRoom, untrackRoom } from "./telemetry";
 
 describe("télémétrie", () => {
   it("reconnaît la famille de navigateur, sans garder le User-Agent", () => {
@@ -63,5 +63,24 @@ describe("télémétrie", () => {
     assert.equal(sanitizePerf({ dpr: 2, scale: 1.5, fps: 1e9, fpsLow: 40, drops: 0, reverted: 0 }), null);
     assert.equal(sanitizePerf({ dpr: "2", scale: 1.5, fps: 60, fpsLow: 40, drops: 0, reverted: 0 }), null);
     assert.equal(sanitizePerf(null), null);
+  });
+});
+
+describe("banc de mesure", () => {
+  it("garde les étapes connues, aplaties et bornées", () => {
+    const fields = sanitizeBench({
+      results: [
+        { step: "complet", fps: 18, ms: 55.4, msHigh: 80.2 },
+        { step: "sans interface", fps: 41, ms: 24.1, msHigh: 30 },
+        { step: "inconnue", fps: 99, ms: 1, msHigh: 1 },
+        { step: "sans ombres", fps: -1, ms: "x", msHigh: 20 },
+      ],
+    });
+    assert.deepEqual(fields, { full_fps: 18, full_ms: 55.4, full_ms_high: 80.2, no_hud_fps: 41, no_hud_ms: 24.1, no_hud_ms_high: 30, no_shadows_ms_high: 20 });
+  });
+
+  it("refuse un message sans résultats", () => {
+    assert.equal(sanitizeBench({}), null);
+    assert.equal(sanitizeBench({ results: [{ step: "inconnue", fps: 1 }] }), null);
   });
 });

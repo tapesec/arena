@@ -162,3 +162,31 @@ export function sanitizePerf(message: unknown): RenderPerf | null {
   };
   return Object.values(perf).every((v) => v !== null) ? (perf as RenderPerf) : null;
 }
+
+// Banc de mesure des performances du client (?bench, voir client game/perfBench.ts) : images/s et durée des images à
+// chaque étape. Étapes connues seulement, valeurs bornées ; aplati en champs « <étape>_fps », « <étape>_ms »…
+const BENCH_STEPS: Record<string, string> = {
+  complet: "full",
+  "sans interface": "no_hud",
+  "sans ombres": "no_shadows",
+  "sans particules": "no_particles",
+  "sans squelettes": "no_skeletons",
+  "sans décor": "no_decor",
+  "sans herbe": "no_grass",
+  "résolution 1": "res1",
+  "complet (fin)": "full_end",
+};
+export function sanitizeBench(message: unknown): Record<string, number> | null {
+  const results = (message as { results?: unknown } | null)?.results;
+  if (!Array.isArray(results) || results.length > 20) return null;
+  const fields: Record<string, number> = {};
+  for (const result of results) {
+    const r = (result ?? {}) as Record<string, unknown>;
+    const key = typeof r.step === "string" ? BENCH_STEPS[r.step] : undefined;
+    if (!key) continue;
+    for (const [name, value] of [["fps", r.fps], ["ms", r.ms], ["ms_high", r.msHigh]] as const) {
+      if (typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 10000) fields[`${key}_${name}`] = Number(value.toFixed(1));
+    }
+  }
+  return Object.keys(fields).length ? fields : null;
+}
