@@ -1,5 +1,5 @@
 import type { Camera } from "@babylonjs/core/Cameras/camera";
-import { IS_TOUCH } from "./touch";
+import { IS_TOUCH, LOW_POWER } from "./touch";
 import { mergeStaticDecor, type MergeItem } from "./decorMerge";
 import { mapDecorLibraries } from "./mapAssets";
 import { zoneCounterpart } from "./zonePlants";
@@ -1128,7 +1128,12 @@ export class MapStage {
     }
     let n = 0;
     const waterLayer = paint?.layers.indexOf("flat-water") ?? -1;
+    // En jeu, sur téléphone et dans Safari : un arbre de la couronne sur deux (chaque copie est recalculée et renvoyée à la
+    // carte graphique à chaque image ; mesuré le 2026-12-06 : 183 copies examinées par image, la moitié du tri des objets).
+    const thin = this.viewer && LOW_POWER;
+    let index = 0;
     for (const prop of rimProps(half, edge, seed)) {
+      if (thin && index++ % 2 === 1) continue;
       // Pas sous une eau peinte prolongée (un plan d'eau qui touche le bord sans que la rivière sorte).
       if (this.rimPaint && waterLayer >= 0 && rimPaintWeight(this.rimPaint, prop.x, prop.z, [waterLayer]) > 4) continue;
       const anchor = this.createVisual(prop.asset, `rim-${n++}`);
@@ -2272,11 +2277,19 @@ export class MapStage {
   }
 
   // Touffes d'une règle en instances légères, ajoutées à « out » ; rend le nombre de touffes posées.
+  // En jeu, sur téléphone et dans Safari : une touffe sur deux (mesuré le 2026-12-06 sur iPhone : sans l'herbe, 12 ms de
+  // moins par image ; toutes les touffes de la carte sont dessinées à chaque image).
   private instanceScatter(byAsset: Map<string, number[]>, tint: string | undefined, out: Mesh[]): number {
     let total = 0;
     const placed = new Matrix();
     const combined = new Matrix();
-    for (const [asset, placements] of byAsset) {
+    const thin = this.viewer && LOW_POWER;
+    for (const [asset, all] of byAsset) {
+      let placements = all;
+      if (thin) {
+        placements = [];
+        for (let i = 0; i < all.length / 16; i += 2) for (let k = 0; k < 16; k++) placements.push(all[i * 16 + k]);
+      }
       const count = placements.length / 16;
       const visual = this.createVisual(asset, "scatter-source");
       if (!visual) continue;
