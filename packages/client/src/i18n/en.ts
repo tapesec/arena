@@ -82,6 +82,13 @@ export const en = {
   "lobby.hidden": "The enemy lineup stays hidden until you meet.",
   "lobby.forceStart": "Start now (test)",
   "lobby.leave": "Leave the queue",
+  "invite.button": "Invite a friend",
+  "invite.copied": "Link copied!",
+  "invite.copyPrompt": "Copy this link and send it to your friends:",
+  "invite.shareText": "Join my team in Twilight Rift!",
+  "invite.received": "You've been invited: Play to join your friend's team.",
+  "invite.teamFull": "Your friend's team is full.",
+  "invite.gone": "This match has already started or is over.",
 
   // Ressources
 

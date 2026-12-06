@@ -1,6 +1,8 @@
 import { useEffect, useRef } from "react";
 import { Game } from "./game/Game";
+import { TEAM_FULL_ERROR } from "@arena/shared";
 import { joinArena } from "./network";
+import { t } from "./i18n";
 import { useHudStore } from "./store";
 
 // Monte le canvas et démarre le jeu. React ne touche plus à la scène ensuite :
@@ -12,7 +14,7 @@ export function GameCanvas() {
   useEffect(() => {
     let disposed = false;
     let game: Game | null = null;
-    const { setStatus, playerName } = useHudStore.getState();
+    const { setStatus, setRoomId, inviteFailed, playerName, invite } = useHudStore.getState();
 
     setStatus("connecting");
     // Connexion reportée d'un instant : en développement, StrictMode monte le composant, le démonte et le remonte
@@ -20,18 +22,23 @@ export function GameCanvas() {
     // y prenait la place d'un bot, remplacé à son départ par un autre bot (classe et pseudo différents). Le démontage
     // simulé annule le délai avant que la connexion parte.
     const start = setTimeout(() => {
-      joinArena(playerName)
+      joinArena(playerName, invite)
         .then((room) => {
           // Le composant a pu être démonté pendant la connexion.
           if (disposed) {
             room.leave();
             return;
           }
+          setRoomId(room.roomId);
           game = new Game(canvasRef.current!, overlayRef.current!, room);
           setStatus("connected");
         })
         .catch((error: unknown) => {
-          if (!disposed) setStatus("error", error instanceof Error ? error.message : String(error));
+          if (disposed) return;
+          const message = error instanceof Error ? error.message : String(error);
+          // Invitation refusée : équipe complète, ou partie commencée ou terminée (salle verrouillée ou fermée).
+          if (invite) inviteFailed(t(message === TEAM_FULL_ERROR ? "invite.teamFull" : "invite.gone"));
+          else setStatus("error", message);
         });
     }, 0);
 

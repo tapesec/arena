@@ -5128,3 +5128,21 @@ html.touch .tutorial-nav .secondary-button { padding: 6px 14px; font-size: 13px;
 @media (prefers-reduced-motion: reduce) {
   .control-res.control-res-gain .control-res-icon { animation: none; }
 }
+
+/* Lien d'invitation : boutons du haut du lobby côte à côte ; messages de l'accueil. */
+.lobby-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+.home-notice,
+.home-invited {
+  margin: 8px 0 0;
+  max-width: 280px;
+  font-size: 14px;
+  text-align: center;
+}
+.home-invited {
+  color: #ffd76a;
+}

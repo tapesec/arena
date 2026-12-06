@@ -79,6 +79,13 @@ export const fr: Record<TextKey, string> = {
   "lobby.hidden": "La composition adverse reste cachée jusqu'à la rencontre.",
   "lobby.forceStart": "Lancer maintenant (test)",
   "lobby.leave": "Quitter la file",
+  "invite.button": "Inviter un ami",
+  "invite.copied": "Lien copié\u00a0!",
+  "invite.copyPrompt": "Copiez ce lien et envoyez-le à vos amis\u00a0:",
+  "invite.shareText": "Rejoins mon équipe dans Twilight Rift\u00a0!",
+  "invite.received": "Vous êtes invité\u00a0: Jouer vous met dans l'équipe de votre ami.",
+  "invite.teamFull": "L'équipe de votre ami est complète.",
+  "invite.gone": "Cette partie a déjà commencé ou est terminée.",
 
 
   "punct.colon": "\u00a0: ",

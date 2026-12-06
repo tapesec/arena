@@ -1,9 +1,10 @@
-import { CloseCode, Room, type AuthContext, type Client } from "colyseus";
+import { CloseCode, Room, ServerError, type AuthContext, type Client } from "colyseus";
 import { StateView } from "@colyseus/schema";
 import {
   CLASS_LIST,
   FULL_LOBBY_COUNTDOWN,
   LOADING_DURATION,
+  TEAM_FULL_ERROR,
   LOBBY_DURATION,
   MATCH_SIZE,
   PREPARATION_DURATION,
@@ -77,7 +78,7 @@ const LOADING_MIN_SECONDS = 2;
 const ENDED_ROOM_LIFETIME_MS = 2 * 60 * 1000;
 
 // Une salle = une partie. Elle s'ouvre avec deux équipes de bots ; chaque joueur qui arrive prend la place d'un bot de
-// l'équipe qui a le moins de joueurs, et choisit sa classe. La salle se verrouille au lancement : les suivants
+// l'équipe qui a le moins de joueurs (ou de celui qui l'a invité), et choisit sa classe. La salle se verrouille au lancement : les suivants
 // ouvrent une nouvelle partie. C'est la file d'attente.
 export class ArenaRoom extends Room<{ state: ArenaState }> {
   maxClients = TEAM_SIZE * 2;
@@ -313,9 +314,21 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
   }
 
   // Aucune authentification : seule la famille de navigateur est retenue, pour l'observabilité.
-  onAuth(client: Client, _options: unknown, context: AuthContext) {
+  onAuth(client: Client, options: unknown, context: AuthContext) {
+    this.checkInvitedTeam(options);
     this.browsers.set(client.sessionId, browserFamily(context.headers?.get?.("user-agent")));
     return true;
+  }
+
+  // Lien d'invitation : l'équipe de celui qui a invité (sinon undefined). Le joueur y prend la place d'un bot, sans
+  // souci de l'équilibre entre les équipes ; s'il n'en reste aucun, l'équipe est complète et il est refusé.
+  private checkInvitedTeam(options: unknown): number | undefined {
+    const team = (options as { team?: unknown } | null)?.team;
+    if (team !== 0 && team !== 1) return undefined;
+    let bots = 0;
+    this.state.players.forEach((p) => (bots += p.isBot && p.team === team ? 1 : 0));
+    if (!bots) throw new ServerError(4000, TEAM_FULL_ERROR);
+    return team;
   }
 
   onCreate() {
@@ -329,9 +342,10 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     this.setPatchRate(1000 / TICK_RATE);
   }
 
-  onJoin(client: Client, options?: { name?: unknown }) {
-    // L'équipe qui a le moins de joueurs ; le nouveau venu prend la place d'un de ses bots.
-    const team = this.humans(0) <= this.humans(1) ? 0 : 1;
+  onJoin(client: Client, options?: { name?: unknown; team?: unknown }) {
+    // L'équipe de celui qui l'a invité (revérifiée : un autre invité a pu prendre le dernier bot entre-temps), sinon
+    // celle qui a le moins de joueurs ; le nouveau venu prend la place d'un de ses bots.
+    const team = this.checkInvitedTeam(options) ?? (this.humans(0) <= this.humans(1) ? 0 : 1);
     const bots = [...this.state.players.entries()].filter(([, p]) => p.isBot && p.team === team);
     const replaced = bots[botToReplace(bots.map(([, p]) => p.classId as ClassId))];
     const player = new PlayerState();
