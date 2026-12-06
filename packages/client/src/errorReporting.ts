@@ -1,0 +1,70 @@
+// Remontée des erreurs du jeu publié vers Sentry (décidé le 2026-12-06) : erreurs seulement, ni suivi des performances
+// (la télémétrie du serveur s'en charge, voir renderScale.ts) ni rejeu de session. Organisation Sentry hébergée aux
+// États-Unis (choix de l'utilisateur) : aucune donnée personnelle (ni pseudo, ni adresse IP : option « Prevent Storing
+// of IP Addresses » de l'organisation).
+//
+// Chargé après le démarrage du jeu (import dynamique) : le kit ne pèse pas sur le premier affichage. Il ne travaille
+// que quand une erreur survient ; pas de fil d'Ariane des clics ni de la console. Garde-fou : un même message n'est
+// envoyé qu'une fois par visite, et MAX_PER_MINUTE rapports par minute au plus (une erreur à chaque image ne doit ni
+// ralentir le jeu ni épuiser le quota).
+//
+// Seulement en production (pas en développement ni sur localhost). La version du jeu (VITE_RELEASE, l'empreinte du
+// commit) relie chaque erreur au déploiement et à ses source maps (envoyées par @sentry/vite-plugin, voir
+// vite.config.ts).
+
+// Adresse d'envoi du projet « arena » : publique par nature (elle figure dans le code de toute page qui l'utilise).
+const DSN = "https://81bc8a831d9b36741c140991aed4c4ae@o235698.ingest.us.sentry.io/4512555967840256";
+const MAX_PER_MINUTE = 5;
+
+export function startErrorReporting() {
+  if (!import.meta.env.PROD || location.hostname === "localhost" || location.hostname === "127.0.0.1") return;
+  void import("./sentryClient")
+    .then((Sentry) => {
+      const seen = new Set<string>();
+      let windowStart = 0;
+      let sent = 0;
+      Sentry.init({
+        dsn: DSN,
+        release: import.meta.env.VITE_RELEASE || undefined,
+        environment: "production",
+        // Aucune donnée personnelle : ni utilisateur, ni cookies, ni en-têtes, ni corps de requêtes, ni paramètres d'adresse
+        // (l'invitation y met l'identifiant de la partie).
+        dataCollection: { userInfo: false, cookies: false, httpHeaders: false, httpBodies: [], urlQueryParams: false },
+        // Pas de suivi des performances (pas de tracesSampleRate : le suivi n'est pas chargé) ni de rejeu.
+        integrations: (defaults) => [
+          // Ni fil d'Ariane de la console, ni celui des clics : le reste (requêtes, changements de page) suffit.
+          ...defaults.filter((integration) => integration.name !== "Breadcrumbs" && integration.name !== "Console"),
+          Sentry.breadcrumbsIntegration({ dom: false }),
+        ],
+        beforeSend(event, hint) {
+          const error = hint.originalException;
+          const key = error instanceof Error ? `${error.name}: ${error.message}` : String(event.message ?? event.event_id);
+          if (seen.has(key)) return null;
+          const now = Date.now();
+          if (now - windowStart > 60_000) {
+            windowStart = now;
+            sent = 0;
+          }
+          if (sent >= MAX_PER_MINUTE) return null;
+          seen.add(key);
+          sent++;
+          return event;
+        },
+      });
+      Sentry.setTags(deviceTags());
+    })
+    .catch(() => {
+      // Kit introuvable (bloqueur de publicités, réseau) : le jeu continue sans remontée d'erreurs.
+    });
+}
+
+// Indices sur l'appareil, sans identifier personne : taille d'écran arrondie à 50 px, densité, tactile, cœurs.
+function deviceTags(): Record<string, string> {
+  const round = (value: number) => String(Math.round(value / 50) * 50);
+  return {
+    screen: `${round(screen.width)}x${round(screen.height)}`,
+    dpr: String(Math.round(devicePixelRatio * 100) / 100),
+    touch: String(matchMedia("(pointer: coarse)").matches),
+    cores: String(navigator.hardwareConcurrency ?? "?"),
+  };
+}
