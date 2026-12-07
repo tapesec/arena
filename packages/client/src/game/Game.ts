@@ -602,7 +602,10 @@ export class Game {
         this.spectatorFocus = null;
         this.sendMove();
       }
-      this.camera.follow(self.root.position.add(this.updateFraming(self, dt)));
+      // La caméra suit le sol sous le personnage : projeté en l'air, on le voit s'envoler.
+      const followed = self.root.position.clone();
+      followed.y = self.groundY;
+      this.camera.follow(followed.addInPlace(this.updateFraming(self, dt)));
       this.resendMoveIfChanged();
       return;
     }
@@ -1407,7 +1410,7 @@ export class Game {
     const target = this.targetId ? this.players.get(this.targetId) : undefined;
     this.selfMarker.setEnabled(!!self && self.isAlive);
     // Assez haut pour ne pas s'enfoncer dans le sol (épaisseur 0,16 m).
-    if (self) this.selfMarker.position.set(self.root.position.x, self.root.position.y + 0.08, self.root.position.z);
+    if (self) this.selfMarker.position.set(self.root.position.x, self.groundY + 0.08, self.root.position.z);
     this.updateTargetMarker(self, target, targetBlocked);
     this.updateTargetPointer(self, target);
 
@@ -1453,7 +1456,7 @@ export class Game {
   // la relie au joueur : il voit pourquoi ses sorts refusent et qu'il doit contourner (décidé le 2026-11-19).
   private updateTargetMarker(self: PlayerVisual | undefined, target: PlayerVisual | undefined, blocked: boolean) {
     this.targetMarker.setEnabled(!!target);
-    if (target) this.targetMarker.position.set(target.root.position.x, target.root.position.y + 0.06, target.root.position.z);
+    if (target) this.targetMarker.position.set(target.root.position.x, target.groundY + 0.06, target.root.position.z);
     const enemy = !!self && !!target && target.state.team !== self.state.team;
     this.targetMarkerMaterial.emissiveColor = blocked ? TARGET_MARKER_BLOCKED : enemy ? TARGET_MARKER_COLOR : TARGET_MARKER_ALLY;
     if (!blocked) {

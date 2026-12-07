@@ -33,7 +33,7 @@ const HEAL_THREAT = 0.5;
 // Temps (s) sans personne à portée avant qu'il oublie sa table et se régénère.
 const RESET_DELAY = 4;
 
-// Colonnes d'eau annoncées (phase « warn », avec le préavis) puis jaillies (phase « erupt », avec les joueurs touchés).
+// Colonnes d'eau annoncées (phase « warn », avec le préavis) puis jaillies (phase « erupt », avec les joueurs projetés).
 export interface SpoutEvent {
   phase: "warn" | "erupt";
   spots: { x: number; z: number }[];
@@ -171,8 +171,8 @@ export class BossBrain {
       if (player === this.runtime || !player.alive || player.state.team === this.runtime.state.team) continue;
       // Une seule colonne compte par joueur, même s'il est dans plusieurs.
       if (!spots.some((spot) => distance(spot, player.state) <= this.rules.bossSlamRadius)) continue;
-      this.combat.spoutHit(this.runtime, player, this.rules.bossSlamDamage, "krakenSlam", this.rules.bossSlamLift);
-      hit.add(player.id);
+      // Seuls ceux vraiment projetés (pas morts, ni en roulade, ni insensibles à l'étourdissement) s'envolent chez les joueurs.
+      if (this.combat.spoutHit(this.runtime, player, this.rules.bossSlamDamage, "krakenSlam", this.rules.bossSlamLift)) hit.add(player.id);
     }
     this.onSpout?.({ phase: "erupt", spots, hit: [...hit] });
   }

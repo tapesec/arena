@@ -1,4 +1,5 @@
 import { CONTROL_RULES } from "@arena/shared";
+import { LOW_POWER } from "../touch";
 
 // Fracas des abysses du Kraken (revu le 2026-12-07) : vu des joueurs. Pendant le préavis, des ronds concentriques
 // naissent au pied des cibles (aux points annoncés par le serveur) ; puis une colonne d'eau jaillit à chaque point,
@@ -14,6 +15,8 @@ export interface SpoutWorld {
 // Un rond de préavis toutes les RING_EVERY secondes par point ; colonne : particules montantes, gerbes autour.
 const RING_EVERY = 0.22;
 const COLUMN_PARTICLES = 140;
+// Réserve de la sorte « kraken-column » (ambience.ts), un peu moins sur téléphone (voir AMBIENCE_DENSITY).
+const COLUMN_POOL = LOW_POWER ? 190 : 540;
 // Rayon final (m) des ronds « kraken-touch » et « kraken-ring » à l'échelle 1 (environ 0,44 × taille × (1 + grow)) :
 // mis à l'échelle du rayon d'une colonne.
 const TOUCH_RING_RADIUS = 1.27;
@@ -40,9 +43,11 @@ export class KrakenSpouts {
   erupt(spots: { x: number; z: number }[]) {
     this.warnings = this.warnings.filter((w) => !spots.some((s) => Math.hypot(s.x - w.x, s.z - w.z) < 0.5));
     const radius = CONTROL_RULES.bossSlamRadius;
+    // Toutes les colonnes jaillissent ensemble : la réserve de particules est partagée entre elles.
+    const perColumn = Math.min(COLUMN_PARTICLES, Math.floor(COLUMN_POOL / Math.max(1, spots.length)));
     for (const spot of spots) {
       const y = this.world.surface(spot.x, spot.z) + 0.05;
-      this.world.emit("kraken-column", spot.x, y, spot.z, COLUMN_PARTICLES);
+      this.world.emit("kraken-column", spot.x, y, spot.z, perColumn);
       this.world.emit("kraken-ring", spot.x, y, spot.z, 1, (radius * 1.3) / KRAKEN_RING_RADIUS);
       for (let i = 0; i < 8; i++) {
         const angle = (i / 8) * Math.PI * 2 + Math.random() * 0.5;

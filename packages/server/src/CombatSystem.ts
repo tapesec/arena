@@ -1203,11 +1203,14 @@ export class CombatSystem {
   }
 
   // Colonne d'eau du Kraken (Fracas des abysses, voir BossBrain) : dégâts, puis la cible part en l'air (étourdie
-  // « lift » secondes ; une immunité aux étourdissements ou une roulade l'en préservent).
-  spoutHit(source: PlayerRuntime, target: PlayerRuntime, amount: number, abilityId: string, lift: number) {
-    if (!target.alive) return;
+  // « lift » secondes ; une immunité aux étourdissements ou une roulade l'en préservent). Retourne vrai si elle est
+  // projetée (vivante et étourdie).
+  spoutHit(source: PlayerRuntime, target: PlayerRuntime, amount: number, abilityId: string, lift: number): boolean {
+    if (!target.alive) return false;
     this.dealDamage(source, target, amount, abilityId);
-    if (target.alive && lift > 0) this.applyControl(source, target, "stun", lift, abilityId);
+    if (!target.alive || lift <= 0) return false;
+    this.applyControl(source, target, "stun", lift, abilityId);
+    return target.has("stun");
   }
 
   // Les boss ne se laissent ni faire taire, ni faire oublier, ni aveugler (Near sight) : sinon on les priverait de

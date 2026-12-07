@@ -340,7 +340,7 @@ const KINDS: Kind[] = [
   {
     // Ronds là où ses tentacules frôlent l'eau (à part de ceux des joueurs, qu'ils ne doivent pas épuiser).
     name: "kraken-touch",
-    count: 60,
+    count: 140,
     bank: -1,
     emitOnly: true,
     shape: ring,
@@ -395,7 +395,7 @@ const KINDS: Kind[] = [
   {
     // Colonne d'eau du Fracas des abysses : de l'eau qui jaillit d'un coup vers le haut et retombe.
     name: "kraken-column",
-    count: 480,
+    count: 560,
     bank: -1,
     emitOnly: true,
     shape: puff,

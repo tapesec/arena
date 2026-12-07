@@ -142,6 +142,8 @@ export class PlayerVisual {
   water: BossWater | null = null;
   // Projection en l'air : durée (s, 0 : au sol) et fin (performance.now, ms).
   private liftLeft = 0;
+  // Hauteur de la projection en cours (m) : la caméra et les repères au sol la retranchent (voir groundY).
+  private liftHeight = 0;
   private liftEnd = 0;
 
   constructor(
@@ -240,11 +242,13 @@ export class PlayerVisual {
     if (this.boss && this.surfaceAt) this.root.position.y = this.surfaceAt(this.root.position.x, this.root.position.z) + BOSS_DEPTH;
     else this.root.position.y = terrainHeight(this.root.position.x, this.root.position.z);
     // Projeté en l'air (colonne d'eau du Kraken) : une parabole de LIFT_HEIGHT mètres sur la durée de l'étourdissement.
+    this.liftHeight = 0;
     if (this.liftLeft > 0) {
       const now = performance.now();
       const t = Math.min(1, 1 - (this.liftEnd - now) / (this.liftLeft * 1000));
       if (t >= 1) this.liftLeft = 0;
-      else this.root.position.y += 4 * LIFT_HEIGHT * t * (1 - t);
+      else this.liftHeight = 4 * LIFT_HEIGHT * t * (1 - t);
+      this.root.position.y += this.liftHeight;
     }
 
     // L'équipe est attribuée au lancement de la partie, après l'arrivée du joueur ; celle du joueur local arrive
@@ -270,7 +274,11 @@ export class PlayerVisual {
     this.updateAnimation();
   }
 
-  // Coup d'auto-attaque porté par ce joueur.
+  // Hauteur du sol sous le personnage (sans sa projection en l'air) : caméra et repères au sol.
+  get groundY(): number {
+    return this.root.position.y - this.liftHeight;
+  }
+
   // Colonne d'eau du Kraken : le personnage part en l'air pendant « seconds » et retombe.
   lift(seconds: number) {
     if (seconds <= 0) return;
@@ -278,6 +286,7 @@ export class PlayerVisual {
     this.liftEnd = performance.now() + seconds * 1000;
   }
 
+  // Coup d'auto-attaque porté par ce joueur.
   playAttack() {
     this.animator?.attack();
   }

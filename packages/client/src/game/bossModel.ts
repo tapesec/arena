@@ -92,7 +92,7 @@ interface Chain {
 export type BossPose = "idle" | "shot" | "slam" | "death";
 
 // L'eau de la carte, vue du Kraken : sa surface en (x, z) (-Infinity : pas d'eau) et les particules d'eau (voir
-// ambience.ts : kraken-ring, kraken-foam, kraken-splash, kraken-wave, kraken-touch).
+// ambience.ts : kraken-ring, kraken-foam, kraken-splash, kraken-touch).
 export interface BossWater {
   surface(x: number, z: number): number;
   emit(name: string, x: number, y: number, z: number, count?: number, scale?: number): void;
@@ -100,7 +100,7 @@ export interface BossWater {
 
 // Remous : grands ronds autour du corps (toutes les RING_EVERY secondes, au hasard autour), écume en couronne (rayon en
 // m, une bouffée toutes les FOAM_EVERY s), ronds là où un os de tentacule frôle la surface (au plus un toutes les
-// TOUCH_EVERY s par os ; gerbe au-delà de SPLASH_SPEED m/s), vague et gerbes du Fracas, tourbillon à la mort.
+// TOUCH_EVERY s par os ; gerbe au-delà de SPLASH_SPEED m/s), tourbillon à la mort.
 const RING_EVERY = [1.1, 1.8];
 const FOAM_EVERY = 0.09;
 const FOAM_RADIUS = [1.4, 2.7];
@@ -108,10 +108,8 @@ const TOUCH_EVERY = [0.5, 1.1];
 const TOUCH_BAND = 0.35;
 const SPLASH_SPEED = 1.8;
 const MODEL_TOP = 7;
-// Au plus tant de ronds de tentacules par image (ils ne doivent pas tous partir ensemble) ; rayon final de la vague
-// « kraken-wave » à l'échelle 1 (m), pour la mettre au rayon du Fracas.
+// Au plus tant de ronds de tentacules par image (ils ne doivent pas tous partir ensemble).
 const TOUCHES_PER_FRAME = 3;
-const WAVE_RADIUS = 4.9;
 
 export class BossModel {
   private holder: TransformNode;
