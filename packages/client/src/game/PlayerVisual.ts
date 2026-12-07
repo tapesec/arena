@@ -9,7 +9,7 @@ import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import { ARENA_MAP, BOSS_HEIGHT_DEFAULT, isBoss, normalizeControl, terrainHeight, type ClassId, type EffectKind } from "@arena/shared";
-import { BossModel } from "./bossModel";
+import { BossModel, type BossWater } from "./bossModel";
 import type { PredictedBody } from "./prediction";
 import type { TargetReaction } from "./abilityAnimations";
 import type { PlayingAbility } from "./abilityEffects";
@@ -136,6 +136,8 @@ export class PlayerVisual {
   private boss: BossModel | null = null;
   // Surface (sol, ou eau qui le recouvre) en (x, z) : donnée par le jeu, pour placer le Kraken par rapport à l'eau.
   surfaceAt: ((x: number, z: number) => number) | null = null;
+  // Eau de la carte (surface, particules) : donnée par le jeu, pour les remous du Kraken.
+  water: BossWater | null = null;
 
   constructor(
     private readonly scene: Scene,
@@ -320,6 +322,7 @@ export class PlayerVisual {
     if (isBoss(this.modelClass)) {
       this.boss?.dispose();
       this.boss = new BossModel(this.scene, this.root);
+      this.boss.water = this.water;
       // Déjà tourné comme le serveur le place (sinon il pivoterait sur lui-même en apparaissant).
       this.root.rotation.y = this.state.facing;
       this.boss.setDepth(BOSS_DEPTH);

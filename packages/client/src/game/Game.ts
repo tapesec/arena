@@ -690,6 +690,10 @@ export class Game {
       const key = sessionId as string;
       const visual = new PlayerVisual(this.scene, player as PlayerView, key, this.characterAssets);
       visual.surfaceAt = (x, z) => this.mapStage?.surfaceAt(x, z) ?? terrainHeight(x, z);
+      visual.water = {
+        surface: (x, z) => this.mapStage?.waterAt(x, z) ?? -Infinity,
+        emit: (name, x, y, z, count) => this.mapStage?.emitWater(name, x, y, z, count),
+      };
       this.players.set(key, visual);
     });
 
@@ -762,7 +766,19 @@ export class Game {
     // Le Kraken (boss neutre) : sa comète, son apparition, sa défaite (faveur du camp qui l'a achevé).
     this.room.onMessage("bossComet", (event: { x: number; z: number; seconds: number }) => {
       this.comet?.dispose();
-      this.comet = new Comet(this.scene, this.spellEffects.particleFactory, event.x, event.z, event.seconds);
+      this.comet = new Comet(this.scene, this.spellEffects.particleFactory, event.x, event.z, event.seconds, (x, z) => {
+        // Elle tombe dans l'étang : gerbes, vague et ronds.
+        const stage = this.mapStage;
+        const surface = stage?.waterAt(x, z) ?? -Infinity;
+        if (!stage || !Number.isFinite(surface)) return;
+        stage.emitWater("kraken-wave", x, surface + 0.03, z);
+        stage.emitWater("kraken-ring", x, surface + 0.03, z, 2);
+        for (let i = 0; i < 12; i++) {
+          const angle = Math.random() * Math.PI * 2;
+          const radius = 1 + Math.random() * 4;
+          stage.emitWater("kraken-splash", x + Math.cos(angle) * radius, surface + 0.05, z + Math.sin(angle) * radius, 8);
+        }
+      });
       hud.setBossNotice({ text: t("boss.comet", { seconds: Math.round(event.seconds) }), tone: "boss" });
     });
     this.room.onMessage("bossSpawned", () => hud.setBossNotice({ text: t("boss.spawned"), tone: "boss" }));

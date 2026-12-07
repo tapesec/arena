@@ -917,6 +917,17 @@ export class MapStage {
     }
   }
 
+  // Surface de l'eau en (x, z) : rivière peinte ou plan d'eau de la carte (-Infinity : pas d'eau).
+  waterAt(x: number, z: number): number {
+    const level = this.map && this.map.waterLevel > NO_WATER ? this.map.waterLevel : -Infinity;
+    return Math.max(this.waterSurface(x, z), level);
+  }
+
+  // Particules d'eau lancées par le jeu (le Kraken) : ronds, écume, gerbes (voir ambience.ts), si l'ambiance est active.
+  emitWater(name: string, x: number, y: number, z: number, count = 1) {
+    this.ambience?.emit(name, x, y, z, count);
+  }
+
   // Surface où poser ce qui flotte au-dessus du sol (marques des sorts, brouillard de guerre) : le sol, ou l'eau qui le
   // recouvre.
   surfaceAt(x: number, z: number): number {
@@ -2205,7 +2216,9 @@ export class MapStage {
       pick.position.y = 3;
       pick.visibility = 0;
       pick.isPickable = true;
-      this.bossPreview = { anchor, model: new BossModel(this.scene, anchor) };
+      const model = new BossModel(this.scene, anchor);
+      model.water = { surface: (x, z) => this.waterAt(x, z), emit: (name, x, y, z, count) => this.emitWater(name, x, y, z, count) };
+      this.bossPreview = { anchor, model };
     }
     this.bossPreview.anchor.position.set(boss.x, this.surfaceAt(boss.x, boss.z) + boss.y, boss.z);
     this.bossPreview.anchor.rotationQuaternion = null;

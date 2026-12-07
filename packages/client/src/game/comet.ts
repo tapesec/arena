@@ -31,6 +31,8 @@ export class Comet {
     x: number,
     z: number,
     seconds: number,
+    // À l'impact (l'eau qui gicle : voir Game).
+    private readonly onImpact?: (x: number, z: number) => void,
   ) {
     this.impact = new Vector3(x, terrainHeight(x, z), z);
     this.remaining = seconds;
@@ -69,6 +71,7 @@ export class Comet {
     const at = this.impact.clone();
     fireBurst(this.particles, at.clone());
     fireWave(this.particles, at.clone(), 9);
+    this.onImpact?.(at.x, at.z);
   }
 
   dispose() {

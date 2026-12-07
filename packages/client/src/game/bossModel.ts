@@ -96,6 +96,24 @@ interface Chain {
 
 export type BossPose = "idle" | "shot" | "slam" | "death";
 
+// L'eau de la carte, vue du Kraken : sa surface en (x, z) (-Infinity : pas d'eau) et les particules d'eau (voir
+// ambience.ts : kraken-ring, kraken-foam, kraken-splash, kraken-wave, wade-ring).
+export interface BossWater {
+  surface(x: number, z: number): number;
+  emit(name: string, x: number, y: number, z: number, count?: number): void;
+}
+
+// Remous : grands ronds autour du corps (toutes les RING_EVERY secondes, au hasard autour), écume en couronne (rayon en
+// m, une bouffée toutes les FOAM_EVERY s), ronds là où un os de tentacule frôle la surface (au plus un toutes les
+// TOUCH_EVERY s par os ; gerbe au-delà de SPLASH_SPEED m/s), vague et gerbes du Fracas, tourbillon à la mort.
+const RING_EVERY = [1.1, 1.8];
+const FOAM_EVERY = 0.09;
+const FOAM_RADIUS = [1.4, 2.7];
+const TOUCH_EVERY = [0.5, 1.1];
+const TOUCH_BAND = 0.35;
+const SPLASH_SPEED = 1.8;
+const MODEL_TOP = 7;
+
 export class BossModel {
   private holder: TransformNode;
   private meshes: AbstractMesh[] = [];
@@ -114,6 +132,12 @@ export class BossModel {
   // Cercle d'alerte du Fracas des abysses : contour fixe et remplissage qui grandit pendant l'incantation.
   private warning: Mesh;
   private warningFill: Mesh;
+  // Eau de la carte (null : pas de remous) et minuteries des remous.
+  water: BossWater | null = null;
+  private ringTimer = 0;
+  private foamTimer = 0;
+  private lastSlamming = 0;
+  private touches = new Map<TransformNode, { timer: number; last: Vector3 | null }>();
   private readonly delta = new Quaternion();
   private readonly turn = new Quaternion();
 
@@ -239,6 +263,10 @@ export class BossModel {
     const chain = this.chains.get(name);
     if (!chain) return null;
     chain.whip = 0;
+    // Le pied de la tentacule fend l'eau : une gerbe.
+    const foot = chain.joints[0].node.getAbsolutePosition();
+    const surface = this.water?.surface(foot.x, foot.z) ?? -Infinity;
+    if (Number.isFinite(surface)) this.water!.emit("kraken-splash", foot.x, surface + 0.05, foot.z, 14);
     this.tip = chain.joints[chain.joints.length - 1].node;
     return this.tip;
   }
@@ -283,6 +311,7 @@ export class BossModel {
       this.head.rest.multiplyToRef(this.delta, this.head.node.rotationQuaternion!);
     }
     this.swingChains(dt);
+    this.stirWater(dt, alive, slamming);
     if (this.wheel) {
       const angle = Math.sin((t * Math.PI * 2) / WHEEL_PERIOD) * WHEEL_TURN * (1 - dying);
       Quaternion.RotationAxisToRef(this.wheel.bend, angle, this.turn);
@@ -366,6 +395,80 @@ export class BossModel {
       const wanted = Vector3.TransformNormal(link.tip.subtract(head), inverse).normalize();
       link.rest.multiplyToRef(rotationBetween(link.along, wanted), link.node.rotationQuaternion!);
       link.node.computeWorldMatrix(true);
+    }
+  }
+
+  // Remous dans l'eau autour de lui (s'il est dans l'eau, et son modèle chargé).
+  private stirWater(dt: number, alive: boolean, slamming: number) {
+    const water = this.water;
+    const wasSlamming = this.lastSlamming;
+    this.lastSlamming = slamming;
+    if (!water || !this.loaded) return;
+    const body = this.holder.getAbsolutePosition();
+    const surface = water.surface(body.x, body.z);
+    // Pas d'eau, ou le Kraken entièrement dessous ou dessus.
+    if (!Number.isFinite(surface) || body.y > surface || body.y + MODEL_TOP < surface) return;
+    const y = surface + 0.03;
+    const around = (min: number, max: number) => {
+      const angle = Math.random() * Math.PI * 2;
+      const radius = min + Math.random() * (max - min);
+      return { x: body.x + Math.cos(angle) * radius, z: body.z + Math.sin(angle) * radius };
+    };
+    // Mort : il sombre dans un tourbillon (écume qui tourne en se resserrant, ronds rapprochés).
+    if (this.deathTime !== null) {
+      if (this.deathTime > SINK_SECONDS + 1.5) return;
+      const sinking = Math.min(1, this.deathTime / SINK_SECONDS);
+      this.foamTimer -= dt;
+      while (this.foamTimer <= 0) {
+        this.foamTimer += FOAM_EVERY * 0.5;
+        const angle = this.time * 4 + Math.random() * 0.6;
+        const radius = 0.6 + (1 - sinking) * 3 + Math.random() * 0.5;
+        water.emit("kraken-foam", body.x + Math.cos(angle) * radius, y, body.z + Math.sin(angle) * radius);
+      }
+      this.ringTimer -= dt;
+      if (this.ringTimer <= 0) {
+        this.ringTimer = 0.45;
+        water.emit("kraken-ring", body.x, y, body.z);
+      }
+      return;
+    }
+    if (!alive) return;
+    // Fracas des abysses : au coup (fin de l'incantation), une vague jusqu'au bord du cercle rouge et des gerbes.
+    if (wasSlamming > 0.75 && slamming === 0) {
+      water.emit("kraken-wave", body.x, y, body.z);
+      for (let i = 0; i < 10; i++) {
+        const at = around(1.2, CONTROL_RULES.bossSlamRadius * 0.8);
+        water.emit("kraken-splash", at.x, y, at.z, 6);
+      }
+    }
+    // Grands ronds autour du corps.
+    this.ringTimer -= dt;
+    if (this.ringTimer <= 0) {
+      this.ringTimer = RING_EVERY[0] + Math.random() * (RING_EVERY[1] - RING_EVERY[0]);
+      const at = around(0, 0.8);
+      water.emit("kraken-ring", at.x, y, at.z);
+    }
+    // Couronne d'écume.
+    this.foamTimer -= dt;
+    while (this.foamTimer <= 0) {
+      this.foamTimer += FOAM_EVERY;
+      const at = around(FOAM_RADIUS[0], FOAM_RADIUS[1]);
+      water.emit("kraken-foam", at.x, y, at.z);
+    }
+    // Tentacules qui frôlent ou fendent la surface.
+    const nodes: TransformNode[] = [...this.limbs.map((l) => l.node)];
+    for (const chain of this.chains.values()) for (const joint of chain.joints) nodes.push(joint.node);
+    for (const node of nodes) {
+      let touch = this.touches.get(node);
+      if (!touch) this.touches.set(node, (touch = { timer: Math.random() * TOUCH_EVERY[1], last: null }));
+      const at = node.getAbsolutePosition();
+      const speed = touch.last && dt > 0 ? Vector3.Distance(at, touch.last) / dt : 0;
+      (touch.last ??= new Vector3()).copyFrom(at);
+      touch.timer -= dt;
+      if (touch.timer > 0 || Math.abs(at.y - surface) > TOUCH_BAND) continue;
+      touch.timer = TOUCH_EVERY[0] + Math.random() * (TOUCH_EVERY[1] - TOUCH_EVERY[0]);
+      water.emit("wade-ring", at.x, y, at.z);
+      if (speed > SPLASH_SPEED) water.emit("kraken-splash", at.x, y, at.z, 5);
     }
   }
 
