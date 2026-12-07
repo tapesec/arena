@@ -25,10 +25,8 @@ const HEIGHT = 7;
 const BOB = 0.25;
 const BOB_PERIOD = 3.2;
 const SWAY = 0.05;
-// FRONT_YAW tourne le modèle de Tripo face à la direction de son personnage (sa cible, ou son orientation de la carte),
-// TILT le penche un peu en avant.
+// FRONT_YAW tourne le modèle de Tripo face à la direction de son personnage (sa cible, ou son orientation de la carte).
 const FRONT_YAW = Math.PI / 2;
-const TILT = -0.2;
 // Hauteur du cercle d'alerte au-dessus de la surface de l'eau (m).
 const WARNING_HEIGHT = 0.1;
 // Mort : il sombre de SINK_DEAD mètres en SINK_SECONDS.
@@ -211,7 +209,8 @@ export class BossModel {
     const head = byName.get("head");
     if (head) {
       head.rotationQuaternion ??= Quaternion.FromEulerVector(head.rotation);
-      this.head = { node: head, rest: head.rotationQuaternion.clone(), bend: Vector3.Up(), twist: Vector3.Right() };
+      // Axe y : vertical (pivoter) ; axe z : de côté (hocher, l'axe x du modèle pointe vers l'avant).
+      this.head = { node: head, rest: head.rotationQuaternion.clone(), bend: Vector3.Up(), twist: Vector3.Forward() };
     }
     // Chaînes pendantes : deux maillons par chaîne, du haut vers le bas.
     for (let c = 0; byName.has(`chain${c}_0`); c++) {
@@ -272,7 +271,7 @@ export class BossModel {
     if (warned) this.warningFill.scaling.setAll(Math.max(0.05, Math.min(1, slamming)) * CONTROL_RULES.bossSlamRadius);
     this.holder.rotation.y = FRONT_YAW;
     this.holder.rotation.z = Math.sin(t * 0.9) * SWAY;
-    this.holder.rotation.x = TILT + Math.sin(t * 0.7 + 1) * SWAY;
+    this.holder.rotation.x = Math.sin(t * 0.7 + 1) * SWAY;
     this.animateTentacles(dt, rise, dying);
     this.animateLimbs(rise, dying);
     if (this.head) {
@@ -283,7 +282,7 @@ export class BossModel {
       this.delta.multiplyInPlace(this.turn);
       this.head.rest.multiplyToRef(this.delta, this.head.node.rotationQuaternion!);
     }
-    this.swingChains(Math.min(dt, 0.05));
+    this.swingChains(dt);
     if (this.wheel) {
       const angle = Math.sin((t * Math.PI * 2) / WHEEL_PERIOD) * WHEEL_TURN * (1 - dying);
       Quaternion.RotationAxisToRef(this.wheel.bend, angle, this.turn);
@@ -331,8 +330,9 @@ export class BossModel {
 
   // Chaînes pendantes : chaque maillon est un pendule pesant accroché à ce qui le porte. Son bout tombe sous la gravité,
   // retenu à la longueur du maillon ; quand le Kraken flotte, se dresse ou agite la tentacule qui le porte, il balance.
-  private swingChains(dt: number) {
+  private swingChains(frameDt: number) {
     if (!this.links.length) return;
+    const dt = Math.min(frameDt, 0.05);
     // Repères du monde à jour (les os viennent d'être tournés).
     this.holder.computeWorldMatrix(true);
     for (const link of this.links) {
@@ -345,7 +345,12 @@ export class BossModel {
       const restTip = link.child.getAbsolutePosition();
       const length = Vector3.Distance(head, restTip);
       if (length < 1e-4) continue;
-      if (!link.tip) link.tip = restTip.clone();
+      // Premier passage, image très en retard (onglet en arrière-plan) ou attache qui a sauté (Kraken déplacé dans
+      // l'éditeur) : le maillon repart au repos, sans élan.
+      if (!link.tip || frameDt > 0.1 || Vector3.Distance(link.tip, head) > length * 1.5) {
+        link.tip = restTip.clone();
+        link.velocity.setAll(0);
+      }
       // Gravité, amortissement, puis bout ramené à la longueur du maillon (la vitesse suit le déplacement réel).
       const before = link.tip.clone();
       link.velocity.y -= GRAVITY * dt;

@@ -1309,7 +1309,9 @@ function NpcPanel({ stage, control }: { stage: MapStage; control: MapControl }) 
       stage.onBossSelected = null;
     };
   }, [stage]);
-  const change = (values: Partial<{ x: number; z: number; range: number; y: number; ry: number }>) => stage.setControl({ ...control, boss: { ...boss, ...values } });
+  // L'orientation n'est écrite que si on la règle : absente, il regarde le centre de la carte, où qu'on le place.
+  const change = (values: Partial<{ x: number; z: number; range: number; y: number; ry: number }>) =>
+    stage.setControl({ ...control, boss: { ...boss, ry: control.boss?.ry, ...values } });
   return (
     <>
       <h4>PNJ</h4>

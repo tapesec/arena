@@ -320,6 +320,8 @@ export class PlayerVisual {
     if (isBoss(this.modelClass)) {
       this.boss?.dispose();
       this.boss = new BossModel(this.scene, this.root);
+      // Déjà tourné comme le serveur le place (sinon il pivoterait sur lui-même en apparaissant).
+      this.root.rotation.y = this.state.facing;
       this.boss.setDepth(BOSS_DEPTH);
       this.showCapsule(false);
       // Zone de clic à sa taille.

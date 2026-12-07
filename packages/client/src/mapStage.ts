@@ -2281,7 +2281,9 @@ export class MapStage {
     const ry = wrapAngle(anchor.rotationQuaternion ? anchor.rotationQuaternion.toEulerAngles().y : anchor.rotation.y);
     if (Vector3.Distance(at, handle.start) > 1e-4 || Math.abs(wrapAngle(ry - handle.ry)) > 1e-4) {
       const y = Math.min(BOSS_HEIGHT_MAX, Math.max(BOSS_HEIGHT_MIN, at.y - this.surfaceAt(at.x, at.z)));
-      this.setControl({ ...this.control, boss: { ...this.bossSpot, x: round(at.x), z: round(at.z), y: Math.round(y * 10) / 10, ry: round(ry) } });
+      // Orientation écrite seulement si elle a été tournée (absente : face au centre de la carte, où qu'il soit).
+      const turned = Math.abs(wrapAngle(ry - handle.ry)) > 1e-4;
+      this.setControl({ ...this.control, boss: { ...this.bossSpot, x: round(at.x), z: round(at.z), y: Math.round(y * 10) / 10, ry: turned ? round(ry) : this.control.boss?.ry } });
     }
     // Recalé (hauteur bornée), et le cercle redessiné à sa place.
     this.drawStarts();
