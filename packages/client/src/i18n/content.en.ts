@@ -47,7 +47,6 @@ export const EFFECTS_EN: Record<EffectKind, string> = {
   gangrene: "Gangrene",
   armorBroken: "Armor Broken",
   krakenBlessing: "Kraken's Favor",
-  submerged: "Submerged",
 };
 
 // Une entrée par compétence de @arena/shared (un test vérifie qu'il n'en manque aucune).
@@ -191,6 +190,10 @@ export const ABILITIES_EN: Record<string, { name: string; description: string }>
   krakenSlam: {
     name: "Abyssal Crash",
     description: "The Kraken slams the water with its tentacles: heavy damage to every enemy around it. Announced by a circle on the ground during the cast: get out of it.",
+  },
+  krakenShot: {
+    name: "Abyssal Jet",
+    description: "The Kraken hurls a magic projectile from a tentacle at its target, up to 30 m away: its basic attack.",
   },
   krakenBolt: {
     name: "Venom Spit",

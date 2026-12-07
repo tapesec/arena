@@ -110,8 +110,9 @@ export const BOSSES: Record<BossId, BossDef> = {
     summary: "Monstre des profondeurs : le camp qui l'achève frappe plus fort pendant deux minutes.",
     maxHp: 15000,
     resource: "mana",
-    autoAttack: { damage: 120, interval: 2.5 },
-    abilities: ["krakenSlam", "krakenBolt"],
+    // Pas d'attaque de mêlée : il ne bouge pas et tire son Jet des abysses (BossBrain).
+    autoAttack: { damage: 0, interval: 2.5 },
+    abilities: ["krakenShot", "krakenSlam", "krakenBolt"],
     passives: [],
   },
 };

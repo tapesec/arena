@@ -48,8 +48,8 @@ export interface ControlRules {
   botRoamRange: number;
   // Boss neutre (le Kraken, décidé le 2026-12-06) : apparition (minutes de combat), points de vie, attaque de zone
   // (dégâts, rayon, intervalle, préavis du cercle au sol), bolts de poison sur sa cible (dégâts à l'impact, dégâts du
-  // poison sur bossBoltDotSeconds, intervalle entre deux salves de 3), laisse (m autour de son point d'apparition) et
-  // régénération (PV/s) quand il y retourne, bonus de dégâts (%) du camp qui l'achève et sa durée (s).
+  // poison sur bossBoltDotSeconds, intervalle entre deux salves de 3), portée (m : il ne bouge pas), tir de base
+  // (Jet des abysses : dégâts, intervalle), régénération (PV/s) quand personne n'est à portée, bonus de dégâts (%) du camp qui l'achève et sa durée (s).
   bossSpawnMinutes: number;
   bossHp: number;
   bossSlamDamage: number;
@@ -60,7 +60,9 @@ export interface ControlRules {
   bossBoltDot: number;
   bossBoltDotSeconds: number;
   bossBoltInterval: number;
-  bossLeash: number;
+  bossRange: number;
+  bossShotDamage: number;
+  bossShotInterval: number;
   bossRegen: number;
   bossBuffPercent: number;
   bossBuffSeconds: number;
@@ -99,7 +101,9 @@ export const DEFAULT_CONTROL_RULES: ControlRules = {
   bossBoltDot: 300,
   bossBoltDotSeconds: 10,
   bossBoltInterval: 8,
-  bossLeash: 15,
+  bossRange: 30,
+  bossShotDamage: 120,
+  bossShotInterval: 2.5,
   bossRegen: 1000,
   bossBuffPercent: 20,
   bossBuffSeconds: 120,
@@ -139,7 +143,9 @@ export const CONTROL_RULE_LIMITS: Record<keyof ControlRules, { min: number; max:
   bossBoltDot: { min: 0, max: 3000, step: 10 },
   bossBoltDotSeconds: { min: 1, max: 30, step: 1 },
   bossBoltInterval: { min: 2, max: 60, step: 0.5 },
-  bossLeash: { min: 5, max: 60, step: 1 },
+  bossRange: { min: 5, max: 60, step: 1 },
+  bossShotDamage: { min: 0, max: 2000, step: 10 },
+  bossShotInterval: { min: 0.5, max: 10, step: 0.1 },
   bossRegen: { min: 0, max: 10000, step: 50 },
   bossBuffPercent: { min: 0, max: 100, step: 1 },
   bossBuffSeconds: { min: 10, max: 600, step: 5 },

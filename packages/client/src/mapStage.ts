@@ -29,6 +29,7 @@ import type { Geometry } from "@babylonjs/core/Meshes/geometry";
 import "@babylonjs/core/Meshes/thinInstanceMesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { BossModel, type BossPose } from "./game/bossModel";
 import { UtilityLayerRenderer } from "@babylonjs/core/Rendering/utilityLayerRenderer";
 import { Scene } from "@babylonjs/core/scene";
 import { GLTFLoaderAnimationStartMode } from "@babylonjs/loaders/glTF/glTFFileLoader";
@@ -2174,7 +2175,7 @@ export class MapStage {
       post.setEnabled(!this.player);
       this.startRings.push(post);
     });
-    // Le Kraken : son point d'apparition et le cercle qu'il ne quitte pas (bossLeash).
+    // Le Kraken : son modèle à son point d'apparition (il ne bouge pas) et le cercle de sa portée (bossRange).
     const boss = this.control.boss ?? DEFAULT_CONTROL.boss!;
     const bossColor = new Color3(0.55, 1, 0.25);
     const ring: number[] = [];
@@ -2182,7 +2183,7 @@ export class MapStage {
     const ringSegments = 96;
     for (let i = 0; i <= ringSegments; i++) {
       const a = (i / ringSegments) * Math.PI * 2;
-      for (const r of [CONTROL_RULES.bossLeash - 0.3, CONTROL_RULES.bossLeash]) {
+      for (const r of [CONTROL_RULES.bossRange - 0.3, CONTROL_RULES.bossRange]) {
         const x = boss.x + Math.cos(a) * r;
         const z = boss.z + Math.sin(a) * r;
         ring.push(x, mapHeight(grids, x, z) + 0.12, z);
@@ -2190,15 +2191,52 @@ export class MapStage {
       if (i < ringSegments) ringIndices.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
     }
     add("control-boss-ring", ring, ringIndices, bossColor);
-    const bossPost = CreateBox("control-boss", { width: 1.2, depth: 1.2, height: 5 }, this.scene);
-    bossPost.position.set(boss.x, mapHeight(grids, boss.x, boss.z) + 2.5, boss.z);
-    const bossMaterial = new StandardMaterial("control-boss-material", this.scene);
-    bossMaterial.disableLighting = true;
-    bossMaterial.emissiveColor = bossColor;
-    bossPost.material = bossMaterial;
-    bossPost.isPickable = false;
-    bossPost.setEnabled(!this.player);
-    this.startRings.push(bossPost);
+    if (!this.bossPreview) {
+      const anchor = new TransformNode("map-kraken", this.scene);
+      this.bossPreview = { anchor, model: new BossModel(this.scene, anchor) };
+    }
+    this.bossPreview.anchor.position.set(boss.x, mapHeight(grids, boss.x, boss.z), boss.z);
+    this.bossPreview.anchor.setEnabled(!this.player);
+  }
+
+  // --- Kraken (aperçu dans l'éditeur et dans l'onglet NPC) ---
+
+  private bossPreview: { anchor: TransformNode; model: BossModel } | null = null;
+  // Geste montré (onglet NPC) et temps écoulé dans ce geste.
+  private bossPose: BossPose = "idle";
+  private bossPoseTime = 0;
+
+  setBossPose(pose: BossPose) {
+    this.bossPose = pose;
+    this.bossPoseTime = 0;
+  }
+
+  // Caméra placée face au Kraken, à quelques dizaines de mètres, un peu au-dessus de l'eau.
+  focusBoss() {
+    const boss = this.control.boss ?? DEFAULT_CONTROL.boss!;
+    const ground = this.grids ? mapHeight(this.grids, boss.x, boss.z) : 0;
+    const target = new Vector3(boss.x, ground + 3, boss.z);
+    this.camera.position.set(boss.x, ground + 9, boss.z - 20);
+    this.camera.setTarget(target);
+  }
+
+  private updateBoss(dt: number) {
+    const preview = this.bossPreview;
+    if (!preview || this.player) return;
+    const pose = this.bossPose;
+    this.bossPoseTime += dt;
+    const time = this.bossPoseTime;
+    let slamming = 0;
+    // Tir : une tentacule fouette toutes les 1,2 s, à tour de rôle.
+    if (pose === "shot" && Math.floor(time / 1.2) !== Math.floor((time - dt) / 1.2)) preview.model.shoot();
+    // Fracas : l'incantation (préavis), puis 1,5 s de repos, en boucle.
+    if (pose === "slam") {
+      const cycle = CONTROL_RULES.bossSlamWarning + 1.5;
+      const at = time % cycle;
+      slamming = at < CONTROL_RULES.bossSlamWarning ? at / CONTROL_RULES.bossSlamWarning : 0;
+    }
+    const forward = this.scene.activeCamera?.getDirection(Vector3.Forward()) ?? Vector3.Forward();
+    preview.model.update(dt, pose !== "death", slamming, Math.atan2(forward.x, forward.z), 0);
   }
 
   // --- Végétation dispersée ---
@@ -3619,6 +3657,7 @@ export class MapStage {
 
   // Point regardé : le sol au centre de l'écran, recalculé seulement quand la caméra bouge.
   private tick() {
+    this.updateBoss(Math.min(0.1, this.engine.getDeltaTime() / 1000));
     // Luminosité des décors : quelques images après l'arrivée du tampon de couleur (le temps que le moteur ait dessiné la
     // pièce avec lui), son matériau est préparé de nouveau ; plus tôt, l'affichage garderait l'ancienne préparation, sans
     // la couleur.
@@ -3745,6 +3784,7 @@ export class MapStage {
     this.scene.activeCamera = this.player.camera;
     // Les zones de préparation et le tracé de chemin en cours sont invisibles en jeu.
     for (const ring of this.startRings) ring.setEnabled(false);
+    this.bossPreview?.anchor.setEnabled(false);
     this.pathLine?.setEnabled(false);
     return true;
   }
@@ -3766,6 +3806,7 @@ export class MapStage {
     this.hearWater = null;
     player.dispose();
     for (const ring of this.startRings) ring.setEnabled(true);
+    this.bossPreview?.anchor.setEnabled(true);
     this.pathLine?.setEnabled(this.tool === "path");
     this.camera.attachControl(true);
     this.setCameraKeys(true);
@@ -3786,6 +3827,8 @@ export class MapStage {
 
   dispose() {
     this.disposed = true;
+    this.bossPreview?.model.dispose();
+    this.bossPreview = null;
     if (this.viewer) {
       this.ambience?.dispose();
       this.ambienceAudio?.dispose();

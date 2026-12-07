@@ -108,6 +108,7 @@ import { mountedItems, recolorsOf, sanitizedAppearance } from "./appearanceData"
 import { EMPTY_APPEARANCES, PLAY_SLOT, type Appearance, type AppearanceFile } from "./game/appearance";
 import { GameModeLab } from "./gameModeLab";
 import { MapEditor } from "./mapLab";
+import { NpcLab } from "./npcLab";
 
 // L'éditeur a sa propre sourdine : celle du jeu (même adresse, donc même stockage) ne le coupe pas.
 audio.useMutedKey("arena.lab.muted");
@@ -152,7 +153,7 @@ const OVERLAYS_DRAFT_KEY = "arena.animationLab.overlaysDraft";
 const SOUNDS_DRAFT_KEY = "arena.animationLab.soundsDraft";
 const COMMON_DRAFT_KEY = "arena.animationLab.commonSoundsDraft";
 const SOUNDS = soundCatalog as CatalogSound[];
-type Tab = "animations" | "effets" | "sol" | "objets" | "2d" | "sons" | "communs" | "apparence" | "placement" | "carte" | "mode";
+type Tab = "animations" | "effets" | "sol" | "objets" | "2d" | "sons" | "communs" | "apparence" | "placement" | "carte" | "mode" | "npc";
 // Pause dans la pose normale entre deux lectures « comme en jeu ».
 const IDLE_PAUSE = 0.8;
 // Pas de la timeline : une image d'animation à 60 images/s.
@@ -2033,7 +2034,7 @@ function AnimationLab() {
     setResting(true);
   };
   // Onglet Carte : la scène des personnages est en pause.
-  useEffect(() => stageRef.current?.setPaused(tab === "carte" || tab === "mode"), [tab, stage]);
+  useEffect(() => stageRef.current?.setPaused(tab === "carte" || tab === "mode" || tab === "npc"), [tab, stage]);
   const appearanceTab = tab === "apparence" || tab === "placement";
   useEffect(() => {
     if (appearanceTab) rest();
@@ -2316,6 +2317,9 @@ function AnimationLab() {
           <button className={tab === "mode" ? "lab-tab-active" : ""} onClick={() => setTab("mode")}>
             Mode de jeu
           </button>
+          <button className={tab === "npc" ? "lab-tab-active" : ""} onClick={() => setTab("npc")}>
+            NPC
+          </button>
         </span>
         <button onClick={toggleMuted} title={muted ? "Rétablir le son de l'éditeur" : "Couper le son de l'éditeur (le jeu garde son propre réglage)"}>
           {muted ? "🔇 Son coupé" : "🔊 Son"}
@@ -2341,7 +2345,7 @@ function AnimationLab() {
             ← Retour à {abilityName(abilityId)}
           </button>
         )}
-        {!["sons", "communs", "carte", "mode"].includes(tab) && <span className="lab-hint">{IS_TOUCH ? "Un doigt : tourner autour · deux doigts : zoom" : "Souris : tourner autour · molette : zoom · espace : lecture"}</span>}
+        {!["sons", "communs", "carte", "mode", "npc"].includes(tab) && <span className="lab-hint">{IS_TOUCH ? "Un doigt : tourner autour · deux doigts : zoom" : "Souris : tourner autour · molette : zoom · espace : lecture"}</span>}
         <span className="anim-pages">
           {message && <span className="lab-message">{message}</span>}
           <button
@@ -2462,8 +2466,9 @@ function AnimationLab() {
         )}
         {tab === "carte" && <MapEditor />}
         {tab === "mode" && <GameModeLab />}
+        {tab === "npc" && <NpcLab />}
         {/* La scène reste montée (son moteur), cachée sur les onglets des sons et de la carte. */}
-        <div className="anim-stage" style={tab === "sons" || tab === "communs" || tab === "carte" || tab === "mode" ? { display: "none" } : undefined}>
+        <div className="anim-stage" style={tab === "sons" || tab === "communs" || tab === "carte" || tab === "mode" || tab === "npc" ? { display: "none" } : undefined}>
           <canvas ref={canvasRef} className="anim-canvas" />
           <div ref={labelsRef} className="anim-labels">
             <span className="lab-fx-tag" style={{ display: "none" }} />

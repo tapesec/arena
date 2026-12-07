@@ -23,7 +23,8 @@ export interface AbilityFx {
 }
 
 export const ABILITY_FX: Record<string, AbilityFx> = {
-  // Kraken (boss neutre) : bolt de poison, Fracas des abysses autour de lui.
+  // Kraken (boss neutre) : Jet des abysses (son tir de base), bolt de poison, Fracas des abysses autour de lui.
+  krakenShot: { color: new Color3(0.35, 0.85, 1), shape: "projectile" },
   krakenBolt: { color: new Color3(0.55, 1, 0.25), shape: "projectile" },
   krakenSlam: { color: new Color3(0.55, 1, 0.25), shape: "pulse", area: true },
   // Gardien

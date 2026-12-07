@@ -256,7 +256,15 @@ export class PlayerVisual {
   }
 
   playAbility(abilityId: string) {
+    // Le Kraken tire d'une tentacule (elle fouette) : son projectile part de sa pointe (voir launchAnchor).
+    if (this.boss && (abilityId === "krakenShot" || abilityId === "krakenBolt")) this.boss.shoot();
     this.animator?.ability(abilityId);
+  }
+
+  // Départ des projectiles de ce personnage : la pointe de la tentacule qui vient de tirer pour le Kraken, sinon son
+  // ancre.
+  get launchAnchor(): TransformNode {
+    return this.boss?.launchPoint ?? this.root;
   }
 
   // Personnage animé (null tant qu'il n'est pas chargé ou si la classe n'en a pas).

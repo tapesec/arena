@@ -752,11 +752,6 @@ export class CombatSystem {
     if (spawnShielded(source, target)) return;
     // En pleine roulade : ni coup ni tic ne porte (un tic évité ne s'affiche pas, il en tombe un par seconde).
     if (this.rollDodges(source, target, abilityId, dot)) return;
-    // Kraken replongé (retour à son point d'apparition) : rien ne porte.
-    if (target.has("submerged")) {
-      if (!dot) this.emit({ kind: "immune", sourceId: source.id, targetId: target.id, abilityId, detail: "melee" });
-      return;
-    }
     // Touché (coup, tic, même évité) : le Chant de vitesse attend le calme.
     target.lastEngagedAt = this.time;
 
@@ -1208,12 +1203,6 @@ export class CombatSystem {
     const event: InterruptEvent = { casterId: caster.id, abilityId: caster.state.castAbility, reason };
     this.endCast(caster);
     this.out.broadcast("interrupt", event, [caster.id]);
-  }
-
-  // Incantation abandonnée sans interruption annoncée (le Kraken qui replonge).
-  cancelCast(playerId: string) {
-    const player = this.players.get(playerId);
-    if (player?.state.castAbility) this.endCast(player);
   }
 
   private endCast(caster: PlayerRuntime) {

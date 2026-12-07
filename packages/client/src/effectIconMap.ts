@@ -32,7 +32,6 @@ export const EFFECT_ABILITIES: Partial<Record<EffectKind, string>> = {
   gangrene: "gangrene",
   armorBroken: "armorBreak",
   krakenBlessing: "buffStrength",
-  submerged: "bubble",
 };
 
 // Effets à icône propre (et couleur), sans compétence unique.

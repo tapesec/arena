@@ -14,13 +14,20 @@ import { availableMusic, MUSIC_TRACKS } from "./ambienceAudio";
 import { PATH_STYLES, type PathStyle } from "./pathTrace";
 import { MapStage, BRUSH_MIN, BRUSH_MAX, PACK_LABELS, DRAFT_KEY, type EditState, COLLISION_LABELS, CATALOG, scatterKey, MAP_FILE, CLASS_LIST, CATALOG_ITEMS, type MapStats, wrapAngle, START_RADIUS, START_COLORS, CONTROL_COLORS, type MapTool, type GizmoMode, FOG_MIN, FOG_MAX, FOG_DEFAULT, EMITTER_LABELS, DEFAULT_SCULPT, DEFAULT_BRUSH, type CatalogItem } from "./mapStage";
 
-function readDraft(): MapDraft | null {
+export function readDraft(): MapDraft | null {
   try {
     const text = window.localStorage.getItem(DRAFT_KEY);
     return text ? (JSON.parse(text) as MapDraft) : null;
   } catch {
     return null;
   }
+}
+
+// Brouillon du navigateur encore valable pour cette carte (fait pour elle, telle qu'enregistrée), ou null.
+export function draftFor(map: GameMap): MapDraft | null {
+  const base = fingerprint(map.objects, map.paint.data + map.heights + map.waterLevel + scatterKey(map));
+  const draft = readDraft();
+  return draft?.base === base ? draft : null;
 }
 
 // Brouillon de l'édition en cours (objets, et peinture du sol si elle a changé), ou rien si tout est enregistré.
@@ -504,6 +511,7 @@ export function MapEditor() {
         )}
 
         {stage && <StartsPanel stage={stage} starts={edit.starts} />}
+        {stage && <NpcPanel stage={stage} control={edit.control} />}
         {stage && <ControlPanel stage={stage} control={edit.control} />}
         {stage && <MusicPanel stage={stage} music={edit.music} />}
         <SelectionPanel stage={stage} edit={edit} />
@@ -1269,7 +1277,6 @@ function ControlPanel({ stage, control }: { stage: MapStage; control: MapControl
         <NumberField label="Limite A | B (%)" value={Math.round(control.cuts[0] * 1000) / 10} step={0.5} min={0} onChange={(v) => setCut(0, v)} />
         <NumberField label="Limite B | C (%)" value={Math.round(control.cuts[1] * 1000) / 10} step={0.5} min={0} onChange={(v) => setCut(1, v)} />
       </div>
-      <BossSpawnFields stage={stage} control={control} />
       {control.steles.map((stele, zone) => (
         <div key={zone}>
           <div className="map-buttons">
@@ -1291,8 +1298,8 @@ function ControlPanel({ stage, control }: { stage: MapStage; control: MapControl
   );
 }
 
-// Point d'apparition du Kraken (boss neutre) : il ne s'éloigne pas de plus de bossLeash mètres de ce point.
-function BossSpawnFields({ stage, control }: { stage: MapStage; control: MapControl }) {
+// PNJ : le Kraken (boss neutre). Il ne bouge pas de son point et tire jusqu'à bossRange mètres (cercle vert).
+function NpcPanel({ stage, control }: { stage: MapStage; control: MapControl }) {
   const boss = control.boss ?? DEFAULT_CONTROL.boss!;
   const move = (values: Partial<{ x: number; z: number }>) => stage.setControl({ ...control, boss: { ...boss, ...values } });
   const place = () => {
@@ -1300,21 +1307,28 @@ function BossSpawnFields({ stage, control }: { stage: MapStage; control: MapCont
     if (at) move({ x: round(at.x), z: round(at.z) });
   };
   return (
-    <div>
+    <>
+      <h4>PNJ</h4>
       <div className="map-buttons">
         <span className="map-start-label" style={{ color: "#8cff40" }}>
           Kraken (boss)
         </span>
-        <button disabled={!stage.focus} onClick={place} title="Point d'apparition du Kraken au point du sol au centre de l'écran">
+        <button disabled={!stage.focus} onClick={place} title="Le Kraken au point du sol au centre de l'écran">
           Déplacer au point regardé
+        </button>
+        <button onClick={() => stage.focusBoss()} title="Caméra face au Kraken">
+          Voir
         </button>
       </div>
       <div className="map-fields">
         <NumberField label="x" value={boss.x} step={1} onChange={(x) => move({ x })} />
         <NumberField label="z" value={boss.z} step={1} onChange={(z) => move({ z })} />
       </div>
-      <p className="lab-note">Il tombe du ciel au bout de {CONTROL_RULES.bossSpawnMinutes} min de combat et ne quitte pas le cercle vert de {CONTROL_RULES.bossLeash} m.</p>
-    </div>
+      <p className="lab-note">
+        Il tombe du ciel au bout de {CONTROL_RULES.bossSpawnMinutes} min de combat, à cet endroit, et n'en bouge plus. Le cercle vert : sa portée ({CONTROL_RULES.bossRange} m). Ses gestes se
+        regardent dans l'onglet NPC.
+      </p>
+    </>
   );
 }
 

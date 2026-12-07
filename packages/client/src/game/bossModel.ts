@@ -1,18 +1,20 @@
-import "@babylonjs/loaders/glTF/2.0/Extensions/EXT_meshopt_compression";
 import { LoadAssetContainerAsync } from "@babylonjs/core/Loading/sceneLoader";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
+import { Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { CreateDisc } from "@babylonjs/core/Meshes/Builders/discBuilder";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { CONTROL_RULES } from "@arena/shared";
 import type { Scene } from "@babylonjs/core/scene";
 import { assetUrl } from "../assets";
 
-// Le Kraken (boss neutre, décidé le 2026-12-06) : modèle généré avec Tripo Studio (public/models/boss/kraken.glb), sans
-// squelette. Il est animé par le code : il flotte en ondulant, se dresse pendant son Fracas des abysses, et sombre
-// à sa mort. Un peu plongé dans l'eau (SINK).
+// Le Kraken (boss neutre, décidé le 2026-12-06) : modèle généré avec Tripo Studio, avec des os ajoutés dans Blender
+// (2026-12-07, script ~/devProject/tripo-out/boss-kraken/rig/rig.py) : trois tentacules levées (tentL, tentR à
+// l'arrière, tentF devant à droite, 4 ou 5 os chacune) et la barre du bateau (wheel). Animé par le code : les tentacules
+// ondulent, l'une d'elles fouette à chaque tir (le projectile part de sa pointe), la barre tourne un peu d'un bord sur
+// l'autre, il se dresse pendant son Fracas des abysses et sombre à sa mort. Un peu plongé dans l'eau (SINK).
 
 export const KRAKEN_FILE = "models/boss/kraken.glb";
 // Hauteur du modèle (m) et part plongée sous son point d'ancrage (m).
@@ -31,6 +33,36 @@ const WARNING_HEIGHT = 0.6;
 // Mort : il sombre de SINK_DEAD mètres en SINK_SECONDS.
 const SINK_DEAD = 6;
 const SINK_SECONDS = 4;
+// Tentacules : ondulation (radians par os, période en secondes, décalage entre deux os) et coup de fouet d'un tir
+// (durée en secondes, amplitude en radians).
+const WAVE = 0.18;
+const WAVE_PERIOD = 2.6;
+const WAVE_LAG = 0.7;
+const WHIP_SECONDS = 0.7;
+const WHIP = 0.8;
+// Barre : elle tourne d'un bord sur l'autre (radians, période en secondes).
+const WHEEL_TURN = 0.35;
+const WHEEL_PERIOD = 5;
+// Tentacules qui tirent, à tour de rôle.
+const CHAINS = ["tentR", "tentL", "tentF"] as const;
+type ChainName = (typeof CHAINS)[number];
+
+interface Joint {
+  node: TransformNode;
+  rest: Quaternion;
+  // Axes de flexion (repère de l'os), perpendiculaires à la direction de l'os.
+  bend: Vector3;
+  twist: Vector3;
+}
+
+interface Chain {
+  joints: Joint[];
+  phase: number;
+  // Temps écoulé depuis le dernier coup de fouet (Infinity : aucun).
+  whip: number;
+}
+
+export type BossPose = "idle" | "shot" | "slam" | "death";
 
 export class BossModel {
   private holder: TransformNode;
@@ -38,9 +70,16 @@ export class BossModel {
   private time = Math.random() * 10;
   private deathTime: number | null = null;
   private disposed = false;
+  private chains = new Map<ChainName, Chain>();
+  private wheel: Joint | null = null;
+  private nextShooter = 0;
+  // Pointe de la dernière tentacule qui a tiré : départ du projectile.
+  private tip: TransformNode | null = null;
   // Cercle d'alerte du Fracas des abysses : contour fixe et remplissage qui grandit pendant l'incantation.
   private warning: Mesh;
   private warningFill: Mesh;
+  private readonly delta = new Quaternion();
+  private readonly turn = new Quaternion();
 
   constructor(scene: Scene, parent: TransformNode) {
     this.holder = new TransformNode("kraken", scene);
@@ -81,7 +120,12 @@ export class BossModel {
         root.scaling.scaleInPlace(scale);
         root.position.y -= min.y * scale + SINK;
         this.meshes = container.meshes;
-        for (const mesh of this.meshes) mesh.isPickable = false;
+        for (const mesh of this.meshes) {
+          mesh.isPickable = false;
+          // Le modèle bouge (os) : sa boîte englobante ne doit pas le faire disparaître au bord de l'écran.
+          mesh.alwaysSelectAsActiveMesh = true;
+        }
+        this.rig(container.transformNodes);
       })
       .catch((error: unknown) => console.error("Kraken : chargement impossible", error));
   }
@@ -90,8 +134,48 @@ export class BossModel {
     return this.meshes.length > 0;
   }
 
+  // Os du modèle : les chaînes des tentacules (tentL0, tentL1… dans l'ordre) et la barre.
+  private rig(nodes: TransformNode[]) {
+    const byName = new Map(nodes.map((node) => [node.name, node]));
+    const joint = (node: TransformNode, child: TransformNode | undefined): Joint => {
+      node.rotationQuaternion ??= Quaternion.FromEulerVector(node.rotation);
+      // Direction de l'os : vers l'os suivant (son propre axe y pour le dernier).
+      const along = child && child.position.lengthSquared() > 1e-8 ? child.position.normalizeToNew() : Vector3.Up();
+      const reference = Math.abs(along.y) > 0.9 ? Vector3.Right() : Vector3.Up();
+      const bend = Vector3.Cross(along, reference).normalize();
+      const twist = Vector3.Cross(along, bend).normalize();
+      return { node, rest: node.rotationQuaternion.clone(), bend, twist };
+    };
+    CHAINS.forEach((name, index) => {
+      const bones: TransformNode[] = [];
+      for (let i = 0; byName.has(`${name}${i}`); i++) bones.push(byName.get(`${name}${i}`)!);
+      if (!bones.length) return;
+      this.chains.set(name, { joints: bones.map((bone, i) => joint(bone, bones[i + 1])), phase: index * 2.1, whip: Infinity });
+    });
+    const wheel = byName.get("wheel");
+    if (wheel) {
+      wheel.rotationQuaternion ??= Quaternion.FromEulerVector(wheel.rotation);
+      // La barre tourne autour de son axe : celui de l'os (y), qui sort de la barre vers l'avant.
+      this.wheel = { node: wheel, rest: wheel.rotationQuaternion.clone(), bend: Vector3.Up(), twist: Vector3.Up() };
+    }
+  }
+
+  // Un tir (Jet des abysses, bolt) : une tentacule fouette, à tour de rôle. Retourne sa pointe (départ du projectile).
+  shoot(): TransformNode | null {
+    const name = CHAINS[this.nextShooter++ % CHAINS.length];
+    const chain = this.chains.get(name);
+    if (!chain) return null;
+    chain.whip = 0;
+    this.tip = chain.joints[chain.joints.length - 1].node;
+    return this.tip;
+  }
+
+  get launchPoint(): TransformNode | null {
+    return this.tip;
+  }
+
   // À chaque image : face à la caméra (cameraYaw : direction du haut de l'écran, parentYaw : orientation de son
-  // personnage), flottement, Fracas (il se dresse), mort (il sombre).
+  // personnage), flottement, tentacules, barre, Fracas (il se dresse), mort (il sombre).
   update(dt: number, alive: boolean, slamming: number, cameraYaw: number, parentYaw: number) {
     this.time += dt;
     if (!alive && this.deathTime === null) this.deathTime = 0;
@@ -99,10 +183,13 @@ export class BossModel {
     const t = this.time;
     let y = Math.sin((t * Math.PI * 2) / BOB_PERIOD) * BOB;
     // Fracas des abysses : il se dresse pendant l'incantation (slamming de 0 à 1), puis retombe.
-    y += Math.sin(Math.min(1, slamming) * Math.PI * 0.5) * 1.2;
+    const rise = Math.sin(Math.min(1, slamming) * Math.PI * 0.5);
+    y += rise * 1.2;
+    let dying = 0;
     if (this.deathTime !== null) {
       this.deathTime += dt;
-      y -= Math.min(1, this.deathTime / SINK_SECONDS) * SINK_DEAD;
+      dying = Math.min(1, this.deathTime / SINK_SECONDS);
+      y -= dying * SINK_DEAD;
     }
     this.holder.position.y = y;
     // Cercle d'alerte pendant l'incantation du Fracas : son remplissage atteint le bord quand le coup part.
@@ -113,6 +200,33 @@ export class BossModel {
     this.holder.rotation.y = cameraYaw + FRONT_YAW - parentYaw;
     this.holder.rotation.z = Math.sin(t * 0.9) * SWAY;
     this.holder.rotation.x = TILT + Math.sin(t * 0.7 + 1) * SWAY;
+    this.animateTentacles(dt, rise, dying);
+    if (this.wheel) {
+      const angle = Math.sin((t * Math.PI * 2) / WHEEL_PERIOD) * WHEEL_TURN * (1 - dying);
+      Quaternion.RotationAxisToRef(this.wheel.bend, angle, this.turn);
+      this.wheel.rest.multiplyToRef(this.turn, this.wheel.node.rotationQuaternion!);
+    }
+  }
+
+  // Ondulation de chaque tentacule (une vague qui monte de la base à la pointe), coup de fouet d'un tir, tentacules
+  // levées pendant le Fracas, retombantes à la mort.
+  private animateTentacles(dt: number, rise: number, dying: number) {
+    const t = this.time;
+    for (const chain of this.chains.values()) {
+      chain.whip += dt;
+      const whip = chain.whip < WHIP_SECONDS ? whipCurve(chain.whip / WHIP_SECONDS) : 0;
+      chain.joints.forEach((joint, i) => {
+        const along = (i + 1) / chain.joints.length;
+        const wave = Math.sin((t * Math.PI * 2) / WAVE_PERIOD + chain.phase - i * WAVE_LAG);
+        const side = Math.cos((t * Math.PI * 2) / (WAVE_PERIOD * 1.7) + chain.phase - i * WAVE_LAG);
+        const bend = (wave * WAVE * (0.5 + along) + whip * WHIP * along - rise * 0.35 + dying * 0.5) * (i === 0 ? 0.4 : 1);
+        const twist = side * WAVE * 0.6 * along;
+        Quaternion.RotationAxisToRef(joint.bend, bend, this.delta);
+        Quaternion.RotationAxisToRef(joint.twist, twist, this.turn);
+        this.delta.multiplyInPlace(this.turn);
+        joint.rest.multiplyToRef(this.delta, joint.node.rotationQuaternion!);
+      });
+    }
   }
 
   dispose() {
@@ -124,4 +238,11 @@ export class BossModel {
     }
     this.holder.dispose();
   }
+}
+
+// Coup de fouet (progress de 0 à 1) : la tentacule se ramène en arrière, fouette loin en avant, puis revient.
+function whipCurve(progress: number): number {
+  if (progress < 0.3) return -Math.sin((progress / 0.3) * Math.PI * 0.5) * 0.6;
+  if (progress < 0.55) return -0.6 + ((progress - 0.3) / 0.25) * 1.6;
+  return Math.cos(((progress - 0.55) / 0.45) * Math.PI * 0.5);
 }

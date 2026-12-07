@@ -96,26 +96,46 @@ describe("Kraken", () => {
     assert.equal(brain.threat.get("h"), 200);
   });
 
-  it("si sa cible reste hors de son cercle, il replonge (insensible), rentre, oublie sa table et se régénère", () => {
-    // Le Kraken est à 10 m de chez lui, sa cible à côté de lui ; puis sa cible s'éloigne hors de son cercle.
-    kraken.state.z = 10;
-    const a = spawn("a", "lame", 0, 0, 11.5);
+  it("ne bouge pas de son point, même quand sa cible est loin", () => {
+    const a = spawn("a", "arcaniste", 0, 0, 20);
+    brain.onDamaged(a, 100);
+    run(2);
+    assert.equal(kraken.state.x, OX);
+    assert.equal(kraken.state.z, 0);
+    assert.equal(kraken.targetId, "a");
+  });
+
+  it("tire son Jet des abysses sur sa cible jusqu'à sa portée", () => {
+    const a = spawn("a", "arcaniste", 0, 0, 25);
+    brain.onDamaged(a, 100);
+    run(0.2);
+    assert.ok(a.state.hp < a.state.maxHp, `Arcaniste à ${a.state.hp}`);
+  });
+
+  it("sa cible hors de portée : il passe au suivant de la table, et y revient quand elle revient", () => {
+    const far = spawn("f", "arcaniste", 0, 0, DEFAULT_CONTROL_RULES.bossRange + 5);
+    const near = spawn("n", "lame", 1, 0, 10);
+    brain.onDamaged(far, 2000);
+    brain.onDamaged(near, 1000);
+    run(0.1);
+    assert.equal(kraken.targetId, "n");
+    far.state.z = 20;
+    run(0.1);
+    assert.equal(kraken.targetId, "f");
+  });
+
+  it("personne à portée : il oublie sa table et se régénère", () => {
+    const a = spawn("a", "lame", 0, 0, 5);
     brain.onDamaged(a, 3000);
     kraken.state.hp = 10000;
     run(0.1);
-    a.state.z = 30;
+    a.state.z = DEFAULT_CONTROL_RULES.bossRange + 10;
     run(2);
-    // Pas tout de suite : il la poursuit jusqu'au bord de son cercle.
-    assert.ok(!kraken.has("submerged"));
-    run(2.5);
-    assert.ok(kraken.has("submerged"));
+    assert.equal(brain.threat.size, 1);
+    assert.equal(kraken.targetId, null);
+    run(3);
     assert.equal(brain.threat.size, 0);
-    const hp = kraken.state.hp;
-    run(1);
-    assert.ok(kraken.state.hp > hp + 500, `PV ${kraken.state.hp}`);
-    // Revenu chez lui : plus replongé.
-    run(8);
-    assert.ok(!kraken.has("submerged"));
+    assert.ok(kraken.state.hp > 10500, `PV ${kraken.state.hp}`);
   });
 
   it("le Fracas des abysses blesse les ennemis autour de lui à la fin de l'incantation", () => {
@@ -140,17 +160,6 @@ describe("Kraken", () => {
     // Coup direct (pas un dot), comme une attaque automatique.
     (combat as unknown as { dealDamage(s: PlayerRuntime, t: PlayerRuntime, n: number, id: string, o: object): void }).dealDamage(a, kraken, 50, "auto", { melee: true });
     assert.equal(kraken.state.castAbility, "krakenSlam");
-  });
-
-  it("de loin, hors de son cercle, on ne lui prend pas sa cible", () => {
-    const tank = spawn("t", "gardien", 0, 0, 1.5);
-    const mage = spawn("m", "arcaniste", 1, 0, 25);
-    brain.onDamaged(tank, 1000);
-    run(0.1);
-    brain.onDamaged(mage, 5000);
-    run(0.1);
-    assert.equal(kraken.targetId, "t");
-    assert.ok(!kraken.has("submerged"));
   });
 
   it("sans cible, il prend celui qui a le plus de menace", () => {

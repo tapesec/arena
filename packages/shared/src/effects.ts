@@ -43,9 +43,8 @@ export type EffectKind =
   | "poisoned"
   | "gangrene"
   | "armorBroken"
-  // Kraken : bonus de dégâts du camp qui l'a achevé ; replongé (retour à son point d'apparition), insensible à tout.
-  | "krakenBlessing"
-  | "submerged";
+  // Kraken : bonus de dégâts du camp qui l'a achevé.
+  | "krakenBlessing";
 
 export type EffectCategory = "control" | "debuff" | "immunity" | "buff";
 
@@ -84,7 +83,6 @@ export const EFFECTS: Record<EffectKind, { label: string; category: EffectCatego
   poisoned: { label: "Poison", category: "debuff" },
   gangrene: { label: "Gangrène", category: "debuff" },
   krakenBlessing: { label: "Faveur du Kraken", category: "buff" },
-  submerged: { label: "Replongé", category: "immunity" },
   armorBroken: { label: "Armure brisée", category: "debuff" },
 };
 

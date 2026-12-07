@@ -39,6 +39,7 @@ export const VISUALS: Record<string, CodeVisual> = {
   aoeMez: { trail: ["arcaneTrail"], impact: ["arcaneBurst"], area: ["arcaneMist"], core: 0.25 },
   blast: { area: ["fireWave", "fireField"] },
   // Kraken : bolt de poison (cœur vert), Fracas des abysses (onde autour de lui).
+  krakenShot: { core: 0.4 },
   krakenBolt: { core: 0.45 },
   krakenSlam: { area: ["frostWave"] },
   heal: { ground: ["healColumn"] },
