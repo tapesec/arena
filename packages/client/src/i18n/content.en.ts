@@ -1,4 +1,4 @@
-import { NEAR_SIGHT_FACTOR, type ClassId, type EffectKind } from "@arena/shared";
+import { CONTROL_RULES, NEAR_SIGHT_FACTOR, type ClassId, type EffectKind } from "@arena/shared";
 
 // Noms et descriptions du contenu du jeu en anglais. En français, ils viennent directement de @arena/shared
 // (la référence du GDD et du tableur) : voir content.ts.
@@ -193,7 +193,7 @@ export const ABILITIES_EN: Record<string, { name: string; description: string }>
   },
   krakenShot: {
     name: "Abyssal Jet",
-    description: "The Kraken hurls a magic projectile from a tentacle at its target, up to 30 m away: its basic attack.",
+    description: `The Kraken hurls a magic projectile from a tentacle at its target, up to ${CONTROL_RULES.bossRange} m away: its basic attack.`,
   },
   krakenBolt: {
     name: "Venom Spit",

@@ -711,7 +711,7 @@ const list: AbilityDef[] = [
   {
     id: "krakenShot",
     name: "Jet des abysses",
-    description: "Le Kraken lance d'une tentacule un projectile magique sur sa cible, jusqu'à 30 m : son attaque de base.",
+    description: `Le Kraken lance d'une tentacule un projectile magique sur sa cible, jusqu'à ${CONTROL_RULES.bossRange} m : son attaque de base.`,
     castTime: 0,
     resource: "mana",
     cost: 0,

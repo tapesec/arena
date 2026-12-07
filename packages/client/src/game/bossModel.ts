@@ -8,6 +8,7 @@ import { CreateDisc } from "@babylonjs/core/Meshes/Builders/discBuilder";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { CONTROL_RULES } from "@arena/shared";
 import type { Scene } from "@babylonjs/core/scene";
+import type { Skeleton } from "@babylonjs/core/Bones/skeleton";
 import { assetUrl } from "../assets";
 
 // Le Kraken (boss neutre, décidé le 2026-12-06) : modèle généré avec Tripo Studio, avec des os ajoutés dans Blender
@@ -67,6 +68,7 @@ export type BossPose = "idle" | "shot" | "slam" | "death";
 export class BossModel {
   private holder: TransformNode;
   private meshes: AbstractMesh[] = [];
+  private skeletons: Skeleton[] = [];
   private time = Math.random() * 10;
   private deathTime: number | null = null;
   private disposed = false;
@@ -120,6 +122,7 @@ export class BossModel {
         root.scaling.scaleInPlace(scale);
         root.position.y -= min.y * scale + SINK;
         this.meshes = container.meshes;
+        this.skeletons = container.skeletons;
         for (const mesh of this.meshes) {
           mesh.isPickable = false;
           // Le modèle bouge (os) : sa boîte englobante ne doit pas le faire disparaître au bord de l'écran.
@@ -232,6 +235,7 @@ export class BossModel {
   dispose() {
     this.disposed = true;
     for (const mesh of this.meshes) mesh.dispose(false, true);
+    for (const skeleton of this.skeletons) skeleton.dispose();
     for (const disc of [this.warning, this.warningFill]) {
       disc.material?.dispose();
       disc.dispose();

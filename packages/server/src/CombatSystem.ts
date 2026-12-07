@@ -608,6 +608,7 @@ export class CombatSystem {
         // Contrôle physique quand il vient d'une compétence d'endurance (Coup de pied) : le Cri de ralliement n'en
         // protège pas. Ni immunité ensuite, ni cassé par les dégâts ; relancé, il repart de sa durée.
         if (magic && this.resistsMagic(caster, target, ability.id)) break;
+        if (this.bossShrugs(caster, target, ability.id)) break;
         addEffect(target, "silenced", effect.duration, caster.id, { magic });
         // Le chant du Barde se tait : il ne peut pas le relancer tant que dure le silence (c'est une compétence à mana),
         // et devra repayer son activation ensuite.
@@ -623,6 +624,7 @@ export class CombatSystem {
         // Contrôle magique (le Cri de ralliement en protège et le retire). Il n'interrompt pas : une incantation en
         // cours qui se termine pendant l'effet est le sort oublié. Relancé, il repart de sa durée.
         if (magic && this.resistsMagic(caster, target, ability.id)) break;
+        if (this.bossShrugs(caster, target, ability.id)) break;
         addEffect(target, "oblivion", effect.duration, caster.id, { magic });
         this.emit({ kind: "cc", sourceId: caster.id, targetId: target.id, abilityId: ability.id, detail: "oblivion" });
         break;
@@ -639,6 +641,7 @@ export class CombatSystem {
         break;
       case "nearSight":
         // Pas un contrôle magique : le Cri de ralliement ne l'empêche ni ne le retire.
+        if (this.bossShrugs(caster, target, ability.id)) break;
         addEffect(target, "nearSight", effect.duration, caster.id);
         this.emit({ kind: "debuff", sourceId: caster.id, targetId: target.id, abilityId: ability.id, detail: "nearSight" });
         break;
@@ -1197,6 +1200,14 @@ export class CombatSystem {
     player.cooldowns.set(abilityId, this.time + duration);
     const event: CooldownEvent = { abilityId, duration };
     this.out.sendTo(player.id, "cooldown", event);
+  }
+
+  // Les boss ne se laissent ni faire taire, ni faire oublier, ni aveugler (Near sight) : sinon on les priverait de
+  // leurs attaques (le Kraken ne fait que tirer et incanter).
+  private bossShrugs(caster: PlayerRuntime, target: PlayerRuntime, abilityId: string): boolean {
+    if (target.state.team !== BOSS_TEAM) return false;
+    this.emit({ kind: "immune", sourceId: caster.id, targetId: target.id, abilityId, detail: "magic" });
+    return true;
   }
 
   private interrupt(caster: PlayerRuntime, reason: InterruptReason) {

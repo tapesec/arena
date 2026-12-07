@@ -809,7 +809,10 @@ export class Game {
         enemyZone: enemyCaster && !!ability && isOffensive(ability),
         enemyHit: enemyCaster && !!ability && isMagic(ability) && targetPlayer?.state.team === myTeam,
       };
-      this.spellEffects.play(event.abilityId, casterPlayer?.launchAnchor, targetPlayer?.root, undefined, mark);
+      // Un projectile part du point de tir du lanceur (la pointe de la tentacule du Kraken) ; une zone autour de lui reste
+      // centrée sur lui.
+      const from = isProjectile(event.abilityId) ? casterPlayer?.launchAnchor : casterPlayer?.root;
+      this.spellEffects.play(event.abilityId, from, targetPlayer?.root, undefined, mark);
       this.spellEffects.targets.onAbility(event.casterId, event.abilityId, event.targetId, this.players);
       this.gameAudio.onAbility(event.abilityId, this.players.get(event.casterId), this.players.get(event.targetId));
     });

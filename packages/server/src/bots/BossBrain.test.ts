@@ -186,6 +186,22 @@ describe("Kraken", () => {
     assert.ok((brain.threat.get("g2") ?? 0) > (brain.threat.get("g1") ?? 0));
   });
 
+  it("ni Near sight ni silence ne le privent de ses tirs", () => {
+    const mage = spawn("m", "arcaniste", 0, 0, 20);
+    const bard = spawn("b", "barde", 0, 0, 8);
+    combat.setTarget("m", "kraken");
+    combat.useAbility("m", "nearSight");
+    combat.setTarget("b", "kraken");
+    combat.useAbility("b", "silence");
+    run(1);
+    assert.ok(!kraken.has("nearSight"));
+    assert.ok(!kraken.has("silenced"));
+    brain.onDamaged(mage, 5000);
+    const hp = mage.state.hp;
+    run(0.2);
+    assert.ok(mage.state.hp < hp, `Arcaniste à ${mage.state.hp}`);
+  });
+
   it("ne se contrôle pas", () => {
     const bard = spawn("b", "barde", 0, 0, 5);
     combat.setTarget("b", "kraken");
