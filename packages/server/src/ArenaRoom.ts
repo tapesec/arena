@@ -1,7 +1,8 @@
 import { CloseCode, Room, ServerError, type AuthContext, type Client, type RoomException, type RoomMethodName } from "colyseus";
 import { reportError } from "./errorReporting";
 import { StateView } from "@colyseus/schema";
-import { bossFacing,
+import {
+  bossFacing,
   CLASS_LIST,
   FULL_LOBBY_COUNTDOWN,
   LOADING_DURATION,
