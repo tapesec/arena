@@ -1309,7 +1309,7 @@ function NpcPanel({ stage, control }: { stage: MapStage; control: MapControl }) 
       stage.onBossSelected = null;
     };
   }, [stage]);
-  const change = (values: Partial<{ x: number; z: number; range: number; y: number }>) => stage.setControl({ ...control, boss: { ...boss, ...values } });
+  const change = (values: Partial<{ x: number; z: number; range: number; y: number; ry: number }>) => stage.setControl({ ...control, boss: { ...boss, ...values } });
   return (
     <>
       <h4>PNJ</h4>
@@ -1327,11 +1327,12 @@ function NpcPanel({ stage, control }: { stage: MapStage; control: MapControl }) 
       <div className="map-fields">
         <NumberField label="x" value={boss.x} step={1} onChange={(x) => change({ x })} />
         <NumberField label="z" value={boss.z} step={1} onChange={(z) => change({ z })} />
+        <NumberField label="Orientation (°)" value={Math.round((boss.ry * 180) / Math.PI)} step={5} onChange={(deg) => change({ ry: wrapAngle((deg * Math.PI) / 180) })} />
         <NumberField label="Hauteur / eau (m)" value={boss.y} step={0.1} min={BOSS_HEIGHT_MIN} onChange={(y) => change({ y: Math.min(BOSS_HEIGHT_MAX, Math.max(BOSS_HEIGHT_MIN, y)) })} />
         <NumberField label="Portée d'aggro (m)" value={boss.range} step={1} min={BOSS_RANGE_MIN} onChange={(range) => change({ range: Math.min(BOSS_RANGE_MAX, Math.max(BOSS_RANGE_MIN, range)) })} />
       </div>
       <p className="lab-note">
-        Clic sur le Kraken (outil Décors) ou « Choisir » : ses flèches le déplacent comme un décor ; un clic ailleurs ou Échap le quitte. Hauteur : celle du bas du Kraken par rapport à la surface de l'eau (négative : plongé), aussi à la flèche verte. Il tombe du ciel au bout de {CONTROL_RULES.bossSpawnMinutes} min de combat, à cet endroit, et n'en bouge plus. Il ne vise et ne tire que dans le cercle vert (sa portée d'aggro, de {BOSS_RANGE_MIN} à {BOSS_RANGE_MAX} m).
+        Clic sur le Kraken (outil Décors) ou « Choisir » : ses flèches le déplacent comme un décor ; un clic ailleurs ou Échap le quitte. Orientation : là où il regarde sans cible (mode Tourner des poignées) ; en combat, il se tourne vers sa cible. Hauteur : celle du bas du Kraken par rapport à la surface de l'eau (négative : plongé), aussi à la flèche verte. Il tombe du ciel au bout de {CONTROL_RULES.bossSpawnMinutes} min de combat, à cet endroit, et n'en bouge plus. Il ne vise et ne tire que dans le cercle vert (sa portée d'aggro, de {BOSS_RANGE_MIN} à {BOSS_RANGE_MAX} m).
         Ses gestes se regardent dans l'onglet NPC.
       </p>
     </>

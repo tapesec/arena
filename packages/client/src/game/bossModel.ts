@@ -25,9 +25,9 @@ const HEIGHT = 7;
 const BOB = 0.25;
 const BOB_PERIOD = 3.2;
 const SWAY = 0.05;
-// Il fait toujours face à la caméra du joueur (la caméra est haute : de dos ou de profil, on ne verrait que son
-// chapeau) : FRONT_YAW tourne le modèle de Tripo face à elle, TILT le penche un peu vers elle.
-const FRONT_YAW = -Math.PI / 2;
+// FRONT_YAW tourne le modèle de Tripo face à la direction de son personnage (sa cible, ou son orientation de la carte),
+// TILT le penche un peu en avant.
+const FRONT_YAW = Math.PI / 2;
 const TILT = -0.2;
 // Hauteur du cercle d'alerte au-dessus de la surface de l'eau (m).
 const WARNING_HEIGHT = 0.1;
@@ -183,9 +183,8 @@ export class BossModel {
     return this.tip;
   }
 
-  // À chaque image : face à la caméra (cameraYaw : direction du haut de l'écran, parentYaw : orientation de son
-  // personnage), flottement, tentacules, barre, Fracas (il se dresse), mort (il sombre).
-  update(dt: number, alive: boolean, slamming: number, cameraYaw: number, parentYaw: number) {
+  // À chaque image : flottement, tentacules, barre, Fracas (il se dresse), mort (il sombre).
+  update(dt: number, alive: boolean, slamming: number) {
     this.time += dt;
     if (!alive && this.deathTime === null) this.deathTime = 0;
     if (alive) this.deathTime = null;
@@ -206,7 +205,7 @@ export class BossModel {
     this.warning.setEnabled(warned);
     this.warningFill.setEnabled(warned);
     if (warned) this.warningFill.scaling.setAll(Math.max(0.05, Math.min(1, slamming)) * CONTROL_RULES.bossSlamRadius);
-    this.holder.rotation.y = cameraYaw + FRONT_YAW - parentYaw;
+    this.holder.rotation.y = FRONT_YAW;
     this.holder.rotation.z = Math.sin(t * 0.9) * SWAY;
     this.holder.rotation.x = TILT + Math.sin(t * 0.7 + 1) * SWAY;
     this.animateTentacles(dt, rise, dying);

@@ -2206,6 +2206,8 @@ export class MapStage {
       this.bossPreview = { anchor, model: new BossModel(this.scene, anchor) };
     }
     this.bossPreview.anchor.position.set(boss.x, this.surfaceAt(boss.x, boss.z) + boss.y, boss.z);
+    this.bossPreview.anchor.rotationQuaternion = null;
+    this.bossPreview.anchor.rotation.set(0, boss.ry, 0);
     this.bossPreview.model.setDepth(boss.y);
     this.bossPreview.anchor.setEnabled(!this.player);
   }
@@ -2218,14 +2220,14 @@ export class MapStage {
   private bossPoseTime = 0;
 
   // Point d'apparition et portée d'aggro du Kraken sur cette carte.
-  get bossSpot(): { x: number; z: number; range: number; y: number } {
+  get bossSpot(): { x: number; z: number; range: number; y: number; ry: number } {
     const boss = normalizeControl(this.control).boss ?? DEFAULT_CONTROL.boss!;
-    return { x: boss.x, z: boss.z, range: boss.range ?? BOSS_RANGE_DEFAULT, y: boss.y ?? BOSS_HEIGHT_DEFAULT };
+    return { x: boss.x, z: boss.z, range: boss.range ?? BOSS_RANGE_DEFAULT, y: boss.y ?? BOSS_HEIGHT_DEFAULT, ry: boss.ry ?? 0 };
   }
 
   // Kraken choisi : les flèches de déplacement (comme un décor) sont sur lui ; à la fin du geste, son point d'apparition
   // est enregistré (au sol sous lui). Un clic sur lui le choisit (outil Décors), un clic ailleurs ou Échap le quitte.
-  private bossHandle: { start: Vector3 } | null = null;
+  private bossHandle: { start: Vector3; ry: number } | null = null;
   // Cercle de sa portée : il suit le Kraken pendant le geste.
   private bossRing: Mesh | null = null;
   onBossSelected: ((selected: boolean) => void) | null = null;
@@ -2239,12 +2241,15 @@ export class MapStage {
     if (!preview || this.player || this.disposed) return;
     this.stopPlacing();
     this.selectIds([]);
-    this.bossHandle = { start: preview.anchor.position.clone() };
+    this.bossHandle = { start: preview.anchor.position.clone(), ry: this.bossSpot.ry };
+    // Flèches (déplacer) ou anneau (tourner, autour de la verticale), selon le mode des poignées.
+    const turning = this.gizmoMode === "rotation";
     const gizmos = this.gizmos.gizmos;
     gizmos.rotationGizmo!.attachedNode = null;
     gizmos.scaleGizmo!.attachedNode = null;
-    this.gizmos.positionGizmoEnabled = true;
-    this.gizmos.rotationGizmoEnabled = false;
+    gizmos.positionGizmo!.attachedNode = null;
+    this.gizmos.positionGizmoEnabled = !turning;
+    this.gizmos.rotationGizmoEnabled = turning;
     this.gizmos.scaleGizmoEnabled = false;
     this.gizmos.attachToNode(preview.anchor);
     this.onBossSelected?.(true);
@@ -2267,16 +2272,19 @@ export class MapStage {
   }
 
   // Fin du geste : le point d'apparition va où il a été posé, sa hauteur comptée depuis la surface de l'eau.
-  private endBossDrag(handle: { start: Vector3 }) {
-    const at = this.bossPreview?.anchor.position;
-    if (!at) return;
-    if (Vector3.Distance(at, handle.start) > 1e-4) {
+  private endBossDrag(handle: { start: Vector3; ry: number }) {
+    const anchor = this.bossPreview?.anchor;
+    if (!anchor) return;
+    const at = anchor.position;
+    const ry = wrapAngle(anchor.rotationQuaternion ? anchor.rotationQuaternion.toEulerAngles().y : anchor.rotation.y);
+    if (Vector3.Distance(at, handle.start) > 1e-4 || Math.abs(wrapAngle(ry - handle.ry)) > 1e-4) {
       const y = Math.min(BOSS_HEIGHT_MAX, Math.max(BOSS_HEIGHT_MIN, at.y - this.surfaceAt(at.x, at.z)));
-      this.setControl({ ...this.control, boss: { ...this.bossSpot, x: round(at.x), z: round(at.z), y: Math.round(y * 10) / 10 } });
+      this.setControl({ ...this.control, boss: { ...this.bossSpot, x: round(at.x), z: round(at.z), y: Math.round(y * 10) / 10, ry: round(ry) } });
     }
     // Recalé (hauteur bornée), et le cercle redessiné à sa place.
     this.drawStarts();
     handle.start.copyFrom(this.bossPreview!.anchor.position);
+    handle.ry = this.bossSpot.ry;
   }
 
   // Un clic sur le Kraken (sa boîte de sélection invisible) ?
@@ -2314,8 +2322,7 @@ export class MapStage {
       const at = time % cycle;
       slamming = at < CONTROL_RULES.bossSlamWarning ? at / CONTROL_RULES.bossSlamWarning : 0;
     }
-    const forward = this.scene.activeCamera?.getDirection(Vector3.Forward()) ?? Vector3.Forward();
-    preview.model.update(dt, pose !== "death", slamming, Math.atan2(forward.x, forward.z), 0);
+    preview.model.update(dt, pose !== "death", slamming);
   }
 
   // --- Végétation dispersée ---
@@ -3153,8 +3160,14 @@ export class MapStage {
 
   setGizmoMode(mode: GizmoMode) {
     this.gizmoMode = mode;
-    // Le Kraken ne se tourne ni ne s'agrandit : on le quitte.
-    if (this.bossHandle && mode !== "position") this.releaseBoss();
+    // Le Kraken se déplace ou se tourne, il ne s'agrandit pas.
+    if (this.bossHandle) {
+      if (mode === "scale") this.releaseBoss();
+      else {
+        this.selectBoss();
+        return;
+      }
+    }
     // Déplacer, tourner, agrandir : on quitte la lumière pour revenir au décor.
     if (this.lightHandle) {
       this.stopMovingLight();

@@ -20,7 +20,7 @@ export const DEFAULT_CONTROL: MapControl = {
     { x: -24, z: -66 },
   ],
   // Le Kraken : dans l'étang, entre les deux pontons (décidé le 2026-12-06).
-  boss: { x: -52, z: -57, range: BOSS_RANGE_DEFAULT, y: BOSS_HEIGHT_DEFAULT },
+  boss: { x: -52, z: -57, range: BOSS_RANGE_DEFAULT, y: BOSS_HEIGHT_DEFAULT, ry: Math.atan2(52, 57) },
 };
 
 // Nombre de zones de contrôle.
@@ -39,7 +39,10 @@ export function normalizeControl(control: MapControl | undefined): MapControl {
   });
   const range = Number.isFinite(control.boss?.range) ? Math.min(BOSS_RANGE_MAX, Math.max(BOSS_RANGE_MIN, control.boss!.range!)) : BOSS_RANGE_DEFAULT;
   const y = Number.isFinite(control.boss?.y) ? Math.min(BOSS_HEIGHT_MAX, Math.max(BOSS_HEIGHT_MIN, control.boss!.y!)) : BOSS_HEIGHT_DEFAULT;
-  const boss = control.boss && Number.isFinite(control.boss.x) && Number.isFinite(control.boss.z) ? { x: control.boss.x, z: control.boss.z, range, y } : DEFAULT_CONTROL.boss;
+  const spot = control.boss && Number.isFinite(control.boss.x) && Number.isFinite(control.boss.z) ? control.boss : DEFAULT_CONTROL.boss!;
+  // Sans orientation réglée : face au centre de la carte.
+  const ry = Number.isFinite(control.boss?.ry) ? control.boss!.ry! : Math.atan2(-spot.x, -spot.z);
+  const boss = { x: spot.x, z: spot.z, range, y, ry };
   return { cuts, steles, boss };
 }
 

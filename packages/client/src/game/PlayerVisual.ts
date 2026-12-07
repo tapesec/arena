@@ -382,10 +382,7 @@ export class PlayerVisual {
       const dt = Math.max((now - this.lastTime) / 1000, 1e-3);
       this.lastTime = now;
       const slamming = this.state.castAbility === "krakenSlam" && this.state.castDuration > 0 ? this.state.castElapsed / this.state.castDuration : 0;
-      // Direction du haut de l'écran (caméra en orbite : voir CameraController.yaw).
-      const camera = this.scene.activeCamera as { alpha?: number } | null;
-      const cameraYaw = camera?.alpha !== undefined ? Math.atan2(-Math.cos(camera.alpha), -Math.sin(camera.alpha)) : 0;
-      this.boss.update(dt, this.isAlive, slamming, cameraYaw, this.root.rotation.y);
+      this.boss.update(dt, this.isAlive, slamming);
       return;
     }
     if (this.state.rolling && !this.wasRolling) this.animator?.roll();

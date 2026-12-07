@@ -641,6 +641,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     state.isBot = true;
     initVitals(state, def);
     state.maxHp = state.hp = CONTROL_RULES.bossHp;
+    state.facing = home.ry ?? 0;
     state.x = home.x;
     state.z = home.z;
     this.state.players.set(BOSS_ID, state);

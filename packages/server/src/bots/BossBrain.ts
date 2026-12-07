@@ -48,7 +48,7 @@ export class BossBrain {
     private readonly combat: CombatSystem,
     readonly runtime: PlayerRuntime,
     // Point d'apparition et portée d'aggro (m ; BOSS_RANGE_DEFAULT si la carte n'en donne pas).
-    readonly home: Position & { range?: number },
+    readonly home: Position & { range?: number; ry?: number },
     private readonly rules: ControlRules = CONTROL_RULES,
   ) {
     this.range = home.range ?? BOSS_RANGE_DEFAULT;
@@ -81,6 +81,8 @@ export class BossBrain {
     const target = this.pickTarget();
     if (!target) {
       this.combat.setTarget(boss.id, null);
+      // Sans cible : il revient à son orientation de la carte.
+      if (this.home.ry !== undefined) boss.state.facing = this.home.ry;
       this.boltsLeft = 0;
       this.idleTime += dt;
       if (this.idleTime >= RESET_DELAY) {
