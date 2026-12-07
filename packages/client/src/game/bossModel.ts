@@ -44,6 +44,21 @@ const WHIP = 0.8;
 // Barre : elle tourne d'un bord sur l'autre (radians, période en secondes).
 const WHEEL_TURN = 0.35;
 const WHEEL_PERIOD = 5;
+// Autres tentacules (armN_…, trouvées par le script) et moustaches (beardN_…) : ondulation plus discrète (radians par os),
+// période (s) et décalage par tranche de l'os le long du membre.
+const ARM_WAVE = 0.045;
+const ARM_PERIOD = 3.4;
+const ARM_LAG = 0.5;
+const BEARD_WAVE = 0.1;
+const BEARD_PERIOD = 1.9;
+const BEARD_LAG = 0.8;
+// Tête : elle pivote de gauche à droite (radians, période en secondes) et hoche un peu.
+const HEAD_TURN = 0.22;
+const HEAD_PERIOD = 7;
+const HEAD_NOD = 0.05;
+// Chaînes pendantes (chainN_0, chainN_1, chainN_end) : pendules pesants (gravité en m/s², amortissement par seconde).
+const GRAVITY = 9.8;
+const CHAIN_DAMPING = 2.4;
 // Tentacules qui tirent, à tour de rôle.
 const CHAINS = ["tentR", "tentL", "tentF"] as const;
 type ChainName = (typeof CHAINS)[number];
@@ -54,6 +69,24 @@ interface Joint {
   // Axes de flexion (repère de l'os), perpendiculaires à la direction de l'os.
   bend: Vector3;
   twist: Vector3;
+}
+
+// Membre secondaire (autre tentacule, moustache) : un os, sa tranche le long du membre et la phase de son membre.
+interface Limb extends Joint {
+  depth: number;
+  phase: number;
+  beard: boolean;
+}
+
+// Maillon de chaîne pendante : l'os, son repos, sa direction locale (vers l'os suivant), sa longueur dans le monde et le
+// point pesant au bout (position et vitesse, dans le monde).
+interface Link {
+  node: TransformNode;
+  rest: Quaternion;
+  along: Vector3;
+  child: TransformNode;
+  tip: Vector3 | null;
+  velocity: Vector3;
 }
 
 interface Chain {
@@ -74,6 +107,9 @@ export class BossModel {
   private disposed = false;
   private chains = new Map<ChainName, Chain>();
   private wheel: Joint | null = null;
+  private head: Joint | null = null;
+  private limbs: Limb[] = [];
+  private links: Link[] = [];
   private nextShooter = 0;
   // Pointe de la dernière tentacule qui a tiré : départ du projectile.
   private tip: TransformNode | null = null;
@@ -161,6 +197,35 @@ export class BossModel {
       if (!bones.length) return;
       this.chains.set(name, { joints: bones.map((bone, i) => joint(bone, bones[i + 1])), phase: index * 2.1, whip: Infinity });
     });
+    // Autres tentacules et moustaches : chaque os fléchit autour d'un axe perpendiculaire à lui.
+    const phases = new Map<string, number>();
+    for (const node of nodes) {
+      const match = /^(arm|beard)(\d+)_(\d+)_/.exec(node.name);
+      if (!match) continue;
+      const limb = `${match[1]}${match[2]}`;
+      if (!phases.has(limb)) phases.set(limb, phases.size * 1.7);
+      const child = node.getChildTransformNodes(true).find((c) => /^(arm|beard)/.test(c.name));
+      this.limbs.push({ ...joint(node, child), depth: Number(match[3]), phase: phases.get(limb)!, beard: match[1] === "beard" });
+    }
+    // Tête : elle tourne autour de son os (vertical).
+    const head = byName.get("head");
+    if (head) {
+      head.rotationQuaternion ??= Quaternion.FromEulerVector(head.rotation);
+      this.head = { node: head, rest: head.rotationQuaternion.clone(), bend: Vector3.Up(), twist: Vector3.Right() };
+    }
+    // Chaînes pendantes : deux maillons par chaîne, du haut vers le bas.
+    for (let c = 0; byName.has(`chain${c}_0`); c++) {
+      for (const [from, to] of [
+        [`chain${c}_0`, `chain${c}_1`],
+        [`chain${c}_1`, `chain${c}_end`],
+      ]) {
+        const node = byName.get(from);
+        const child = byName.get(to);
+        if (!node || !child) continue;
+        node.rotationQuaternion ??= Quaternion.FromEulerVector(node.rotation);
+        this.links.push({ node, rest: node.rotationQuaternion.clone(), along: child.position.normalizeToNew(), child, tip: null, velocity: Vector3.Zero() });
+      }
+    }
     const wheel = byName.get("wheel");
     if (wheel) {
       wheel.rotationQuaternion ??= Quaternion.FromEulerVector(wheel.rotation);
@@ -209,6 +274,16 @@ export class BossModel {
     this.holder.rotation.z = Math.sin(t * 0.9) * SWAY;
     this.holder.rotation.x = TILT + Math.sin(t * 0.7 + 1) * SWAY;
     this.animateTentacles(dt, rise, dying);
+    this.animateLimbs(rise, dying);
+    if (this.head) {
+      const turn = Math.sin((t * Math.PI * 2) / HEAD_PERIOD) * HEAD_TURN * (1 - dying);
+      const nod = Math.sin((t * Math.PI * 2) / (HEAD_PERIOD * 0.45)) * HEAD_NOD + dying * 0.3;
+      Quaternion.RotationAxisToRef(this.head.bend, turn, this.delta);
+      Quaternion.RotationAxisToRef(this.head.twist, nod, this.turn);
+      this.delta.multiplyInPlace(this.turn);
+      this.head.rest.multiplyToRef(this.delta, this.head.node.rotationQuaternion!);
+    }
+    this.swingChains(Math.min(dt, 0.05));
     if (this.wheel) {
       const angle = Math.sin((t * Math.PI * 2) / WHEEL_PERIOD) * WHEEL_TURN * (1 - dying);
       Quaternion.RotationAxisToRef(this.wheel.bend, angle, this.turn);
@@ -237,6 +312,58 @@ export class BossModel {
     }
   }
 
+  // Autres tentacules (lentes, amples ensemble) et moustaches (plus vives) ; levées au Fracas, retombantes à la mort.
+  private animateLimbs(rise: number, dying: number) {
+    const t = this.time;
+    for (const limb of this.limbs) {
+      const wave = limb.beard ? BEARD_WAVE : ARM_WAVE;
+      const period = limb.beard ? BEARD_PERIOD : ARM_PERIOD;
+      const lag = limb.beard ? BEARD_LAG : ARM_LAG;
+      const phase = (t * Math.PI * 2) / period + limb.phase - limb.depth * lag;
+      const bend = Math.sin(phase) * wave - rise * (limb.beard ? 0 : 0.06) + dying * 0.08;
+      const twist = Math.cos(phase * 0.8) * wave * 0.5;
+      Quaternion.RotationAxisToRef(limb.bend, bend, this.delta);
+      Quaternion.RotationAxisToRef(limb.twist, twist, this.turn);
+      this.delta.multiplyInPlace(this.turn);
+      limb.rest.multiplyToRef(this.delta, limb.node.rotationQuaternion!);
+    }
+  }
+
+  // Chaînes pendantes : chaque maillon est un pendule pesant accroché à ce qui le porte. Son bout tombe sous la gravité,
+  // retenu à la longueur du maillon ; quand le Kraken flotte, se dresse ou agite la tentacule qui le porte, il balance.
+  private swingChains(dt: number) {
+    if (!this.links.length) return;
+    // Repères du monde à jour (les os viennent d'être tournés).
+    this.holder.computeWorldMatrix(true);
+    for (const link of this.links) {
+      link.node.rotationQuaternion!.copyFrom(link.rest);
+      const ancestors: TransformNode[] = [];
+      for (let node: TransformNode | null = link.node; node && node !== this.holder; node = node.parent as TransformNode | null) ancestors.unshift(node);
+      for (const node of ancestors) node.computeWorldMatrix(true);
+      link.child.computeWorldMatrix(true);
+      const head = link.node.getAbsolutePosition();
+      const restTip = link.child.getAbsolutePosition();
+      const length = Vector3.Distance(head, restTip);
+      if (length < 1e-4) continue;
+      if (!link.tip) link.tip = restTip.clone();
+      // Gravité, amortissement, puis bout ramené à la longueur du maillon (la vitesse suit le déplacement réel).
+      const before = link.tip.clone();
+      link.velocity.y -= GRAVITY * dt;
+      link.velocity.scaleInPlace(Math.exp(-CHAIN_DAMPING * dt));
+      link.tip.addInPlace(link.velocity.scale(dt));
+      const offset = link.tip.subtract(head);
+      if (offset.lengthSquared() < 1e-8) offset.copyFromFloats(0, -1, 0);
+      link.tip.copyFrom(head.add(offset.normalize().scale(length)));
+      link.velocity.copyFrom(link.tip.subtract(before).scaleInPlace(1 / Math.max(dt, 1e-3)));
+      // Direction du bout pesant ramenée dans le repère de l'os (au repos) : la rotation qui y amène sa direction de
+      // repos. Par les matrices, pas par les rotations du monde (le modèle glTF est retourné en z, une symétrie).
+      const inverse = link.node.getWorldMatrix().clone().invert();
+      const wanted = Vector3.TransformNormal(link.tip.subtract(head), inverse).normalize();
+      link.rest.multiplyToRef(rotationBetween(link.along, wanted), link.node.rotationQuaternion!);
+      link.node.computeWorldMatrix(true);
+    }
+  }
+
   dispose() {
     this.disposed = true;
     for (const mesh of this.meshes) mesh.dispose(false, true);
@@ -254,4 +381,16 @@ function whipCurve(progress: number): number {
   if (progress < 0.3) return -Math.sin((progress / 0.3) * Math.PI * 0.5) * 0.6;
   if (progress < 0.55) return -0.6 + ((progress - 0.3) / 0.25) * 1.6;
   return Math.cos(((progress - 0.55) / 0.45) * Math.PI * 0.5);
+}
+
+// Rotation la plus courte qui amène la direction « from » sur « to » (vecteurs unitaires).
+function rotationBetween(from: Vector3, to: Vector3): Quaternion {
+  const dot = Vector3.Dot(from, to);
+  if (dot > 0.99999) return Quaternion.Identity();
+  if (dot < -0.99999) {
+    const axis = Math.abs(from.x) < 0.9 ? Vector3.Cross(from, Vector3.Right()) : Vector3.Cross(from, Vector3.Up());
+    return Quaternion.RotationAxis(axis.normalize(), Math.PI);
+  }
+  const axis = Vector3.Cross(from, to);
+  return new Quaternion(axis.x, axis.y, axis.z, 1 + dot).normalize();
 }
