@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 // Instances légères (végétation dispersée) : ajoute thinInstanceSetBuffer aux maillages.
 import "@babylonjs/core/Meshes/thinInstanceMesh";
-import { CONTROL_RULES, MAP_EMITTER_KINDS, type MapMusic, type MapSoundMix, type MapEmitterKind, type MapStart, type MapControl, DEFAULT_CONTROL, NO_WATER, type ScatterRule, type GameMap, type MapCollision, type MapObject } from "@arena/shared";
+import { BOSS_RANGE_MAX, BOSS_RANGE_MIN, CONTROL_RULES, MAP_EMITTER_KINDS, type MapMusic, type MapSoundMix, type MapEmitterKind, type MapStart, type MapControl, DEFAULT_CONTROL, NO_WATER, type ScatterRule, type GameMap, type MapCollision, type MapObject } from "@arena/shared";
 import { assetUrl } from "./assets";
 import { IS_TOUCH } from "./touch";
 import { GROUND_PAINT_TEXTURES } from "./game/groundPaintMaterial";
@@ -1298,14 +1298,19 @@ function ControlPanel({ stage, control }: { stage: MapStage; control: MapControl
   );
 }
 
-// PNJ : le Kraken (boss neutre). Il ne bouge pas de son point et tire jusqu'à bossRange mètres (cercle vert).
+// PNJ : le Kraken (boss neutre). Il ne bouge pas de son point et ne vise que dans le cercle de sa portée d'aggro
+// (cercle vert) ; les deux sont propres à la carte (MapControl.boss).
 function NpcPanel({ stage, control }: { stage: MapStage; control: MapControl }) {
-  const boss = control.boss ?? DEFAULT_CONTROL.boss!;
-  const move = (values: Partial<{ x: number; z: number }>) => stage.setControl({ ...control, boss: { ...boss, ...values } });
-  const place = () => {
-    const at = stage.focus;
-    if (at) move({ x: round(at.x), z: round(at.z) });
-  };
+  const boss = stage.bossSpot;
+  const [moving, setMoving] = useState(false);
+  useEffect(() => {
+    stage.onBossMoving = setMoving;
+    return () => {
+      stage.onBossMoving = null;
+      stage.stopBossMove();
+    };
+  }, [stage]);
+  const change = (values: Partial<{ x: number; z: number; range: number }>) => stage.setControl({ ...control, boss: { ...boss, ...values } });
   return (
     <>
       <h4>PNJ</h4>
@@ -1313,20 +1318,21 @@ function NpcPanel({ stage, control }: { stage: MapStage; control: MapControl }) 
         <span className="map-start-label" style={{ color: "#8cff40" }}>
           Kraken (boss)
         </span>
-        <button disabled={!stage.focus} onClick={place} title="Le Kraken au point du sol au centre de l'écran">
-          Déplacer au point regardé
+        <button className={moving ? "lab-tab-active" : ""} onClick={() => (moving ? stage.stopBossMove() : stage.startBossMove())} title="Le Kraken suit la souris ; un clic le pose, Échap annule">
+          {moving ? "Clic pour le poser (Échap : annuler)" : "Déplacer à la souris"}
         </button>
         <button onClick={() => stage.focusBoss()} title="Caméra face au Kraken">
           Voir
         </button>
       </div>
       <div className="map-fields">
-        <NumberField label="x" value={boss.x} step={1} onChange={(x) => move({ x })} />
-        <NumberField label="z" value={boss.z} step={1} onChange={(z) => move({ z })} />
+        <NumberField label="x" value={boss.x} step={1} onChange={(x) => change({ x })} />
+        <NumberField label="z" value={boss.z} step={1} onChange={(z) => change({ z })} />
+        <NumberField label="Portée d'aggro (m)" value={boss.range} step={1} min={BOSS_RANGE_MIN} onChange={(range) => change({ range: Math.min(BOSS_RANGE_MAX, Math.max(BOSS_RANGE_MIN, range)) })} />
       </div>
       <p className="lab-note">
-        Il tombe du ciel au bout de {CONTROL_RULES.bossSpawnMinutes} min de combat, à cet endroit, et n'en bouge plus. Le cercle vert : sa portée ({CONTROL_RULES.bossRange} m). Ses gestes se
-        regardent dans l'onglet NPC.
+        Il tombe du ciel au bout de {CONTROL_RULES.bossSpawnMinutes} min de combat, à cet endroit, et n'en bouge plus. Il ne vise et ne tire que dans le cercle vert (sa portée d'aggro, de {BOSS_RANGE_MIN} à {BOSS_RANGE_MAX} m).
+        Ses gestes se regardent dans l'onglet NPC.
       </p>
     </>
   );

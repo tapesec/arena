@@ -1,5 +1,10 @@
 import type { MapControl, MapStart } from "./gameMap";
 
+// Portée d'aggro du Kraken (m) : réglée par carte (MapControl.boss.range), entre ces bornes.
+export const BOSS_RANGE_DEFAULT = 30;
+export const BOSS_RANGE_MIN = 5;
+export const BOSS_RANGE_MAX = 60;
+
 // Découpage par défaut (croquis du 2026-11-29) : limites à 32,3 % et 61 % de l'axe entre les départs (zones A et C de
 // même surface sur la carte « arène »), stèles A en haut à droite de sa zone, C en bas à gauche vers l'étang, B à égale
 // distance des deux.
@@ -11,7 +16,7 @@ export const DEFAULT_CONTROL: MapControl = {
     { x: -24, z: -66 },
   ],
   // Le Kraken : dans l'étang, entre les deux pontons (décidé le 2026-12-06).
-  boss: { x: -52, z: -57 },
+  boss: { x: -52, z: -57, range: BOSS_RANGE_DEFAULT },
 };
 
 // Nombre de zones de contrôle.
@@ -28,7 +33,8 @@ export function normalizeControl(control: MapControl | undefined): MapControl {
     const s = control.steles?.[i];
     return s && Number.isFinite(s.x) && Number.isFinite(s.z) ? { x: s.x, z: s.z } : fallback;
   });
-  const boss = control.boss && Number.isFinite(control.boss.x) && Number.isFinite(control.boss.z) ? { x: control.boss.x, z: control.boss.z } : DEFAULT_CONTROL.boss;
+  const range = Number.isFinite(control.boss?.range) ? Math.min(BOSS_RANGE_MAX, Math.max(BOSS_RANGE_MIN, control.boss!.range!)) : BOSS_RANGE_DEFAULT;
+  const boss = control.boss && Number.isFinite(control.boss.x) && Number.isFinite(control.boss.z) ? { x: control.boss.x, z: control.boss.z, range } : DEFAULT_CONTROL.boss;
   return { cuts, steles, boss };
 }
 

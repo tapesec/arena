@@ -1,4 +1,5 @@
 import { CONTROL_RULES } from "./controlRules";
+import { BOSS_RANGE_MAX } from "./controlZones";
 import { MELEE_RANGE, NEAR_SIGHT_FACTOR, SNARE_SLOW, SPELL_RANGE, type ResourceType } from "./combat";
 
 // À qui s'applique la compétence :
@@ -711,11 +712,11 @@ const list: AbilityDef[] = [
   {
     id: "krakenShot",
     name: "Jet des abysses",
-    description: `Le Kraken lance d'une tentacule un projectile magique sur sa cible, jusqu'à ${CONTROL_RULES.bossRange} m : son attaque de base.`,
+    description: "Le Kraken lance d'une tentacule un projectile magique sur sa cible, dans le cercle de sa portée d'aggro (réglée sur la carte) : son attaque de base.",
     castTime: 0,
     resource: "mana",
     cost: 0,
-    range: CONTROL_RULES.bossRange,
+    range: BOSS_RANGE_MAX,
     cooldown: 0,
     target: "enemy",
     effects: [{ type: "damage", amount: CONTROL_RULES.bossShotDamage }],
@@ -727,7 +728,7 @@ const list: AbilityDef[] = [
     castTime: 0,
     resource: "mana",
     cost: 0,
-    range: CONTROL_RULES.bossRange,
+    range: BOSS_RANGE_MAX,
     cooldown: 0,
     target: "enemy",
     effects: [

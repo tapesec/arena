@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 // Instances légères (végétation dispersée) : ajoute thinInstanceSetBuffer aux maillages.
 import "@babylonjs/core/Meshes/thinInstanceMesh";
-import { BOSSES, CONTROL_RULES, getAbility, type GameMap } from "@arena/shared";
+import { BOSS_RANGE_DEFAULT, BOSSES, CONTROL_RULES, getAbility, type GameMap } from "@arena/shared";
 import type { BossPose } from "./game/bossModel";
 import { draftFor } from "./mapLab";
 import { MAP_FILE, MapStage } from "./mapStage";
@@ -58,6 +58,7 @@ export function NpcLab() {
 
   useEffect(() => stageRef.current?.setBossPose(pose), [pose]);
 
+  const range = stageRef.current?.bossSpot.range ?? BOSS_RANGE_DEFAULT;
   const abilities = BOSSES.kraken.abilities.map((id) => getAbility(id)).filter((a) => !!a);
   return (
     <>
@@ -93,7 +94,7 @@ export function NpcLab() {
 
         <h4>Fiche</h4>
         <p className="lab-note">
-          {CONTROL_RULES.bossHp} points de vie. Apparaît au bout de {CONTROL_RULES.bossSpawnMinutes} min de combat et ne bouge pas ; portée {CONTROL_RULES.bossRange} m. Le
+          {CONTROL_RULES.bossHp} points de vie. Apparaît au bout de {CONTROL_RULES.bossSpawnMinutes} min de combat et ne bouge pas ; portée d'aggro {range} m. Le
           camp qui l'achève gagne {CONTROL_RULES.bossBuffPercent} % de dégâts pendant {Math.round(CONTROL_RULES.bossBuffSeconds / 60)} min.
         </p>
         {abilities.map((ability) => (
@@ -101,7 +102,7 @@ export function NpcLab() {
             <strong>{ability.name}</strong> : {ability.description}
           </p>
         ))}
-        <p className="lab-note">Sa place : onglet Carte, section PNJ. Ses chiffres : onglet Mode de jeu.</p>
+        <p className="lab-note">Sa place et sa portée d'aggro : onglet Carte, section PNJ. Ses chiffres : onglet Mode de jeu.</p>
       </div>
     </>
   );

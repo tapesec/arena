@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { beforeEach, describe, it } from "node:test";
-import { BOSS_TEAM, BOSSES, CLASSES, DEFAULT_CONTROL_RULES, testArenaMap, useArena, type ClassDef, type ClassId } from "@arena/shared";
+import { BOSS_RANGE_DEFAULT, BOSS_TEAM, BOSSES, CLASSES, DEFAULT_CONTROL_RULES, testArenaMap, useArena, type ClassDef, type ClassId } from "@arena/shared";
 import { CombatSystem } from "../CombatSystem";
 import { PlayerRuntime, initVitals } from "../PlayerRuntime";
 import { PlayerState } from "../state";
@@ -113,7 +113,7 @@ describe("Kraken", () => {
   });
 
   it("sa cible hors de portée : il passe au suivant de la table, et y revient quand elle revient", () => {
-    const far = spawn("f", "arcaniste", 0, 0, DEFAULT_CONTROL_RULES.bossRange + 5);
+    const far = spawn("f", "arcaniste", 0, 0, BOSS_RANGE_DEFAULT + 5);
     const near = spawn("n", "lame", 1, 0, 10);
     brain.onDamaged(far, 2000);
     brain.onDamaged(near, 1000);
@@ -129,7 +129,7 @@ describe("Kraken", () => {
     brain.onDamaged(a, 3000);
     kraken.state.hp = 10000;
     run(0.1);
-    a.state.z = DEFAULT_CONTROL_RULES.bossRange + 10;
+    a.state.z = BOSS_RANGE_DEFAULT + 10;
     run(2);
     assert.equal(brain.threat.size, 1);
     assert.equal(kraken.targetId, null);

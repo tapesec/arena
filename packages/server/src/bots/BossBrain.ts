@@ -1,9 +1,10 @@
-import { CONTROL_RULES, MELEE_RANGE, NO_INPUT, distance, hasLineOfSight, type ControlRules, type Position } from "@arena/shared";
+import { BOSS_RANGE_DEFAULT, CONTROL_RULES, MELEE_RANGE, NO_INPUT, distance, hasLineOfSight, type ControlRules, type Position } from "@arena/shared";
 import type { CombatSystem } from "../CombatSystem";
 import type { PlayerRuntime } from "../PlayerRuntime";
 
 // Le Kraken (boss neutre, décidé le 2026-12-06, revu le 2026-12-07), piloté par le serveur. Il ne bouge pas de son
-// point d'apparition (dans l'étang) et tire jusqu'à bossRange mètres.
+// point d'apparition (dans l'étang) et ne vise et ne tire que dans le cercle de sa portée d'aggro (réglée sur la carte,
+// MapControl.boss.range).
 //
 // Menace (à la manière de WoW classique) : chaque point de dégâts qu'on lui inflige donne un point de menace ; un soin
 // donné à quelqu'un qu'il a déjà en table en donne la moitié au soigneur. Il vise celui qui a le plus de menace parmi
@@ -32,6 +33,7 @@ const RESET_DELAY = 4;
 
 export class BossBrain {
   readonly threat = new Map<string, number>();
+  private readonly range: number;
   private slamTimer: number;
   private boltTimer: number;
   private shotTimer = 0;
@@ -45,9 +47,11 @@ export class BossBrain {
   constructor(
     private readonly combat: CombatSystem,
     readonly runtime: PlayerRuntime,
-    readonly home: Position,
+    // Point d'apparition et portée d'aggro (m ; BOSS_RANGE_DEFAULT si la carte n'en donne pas).
+    readonly home: Position & { range?: number },
     private readonly rules: ControlRules = CONTROL_RULES,
   ) {
+    this.range = home.range ?? BOSS_RANGE_DEFAULT;
     this.slamTimer = rules.bossSlamInterval;
     this.boltTimer = rules.bossBoltInterval / 2;
   }
@@ -125,13 +129,13 @@ export class BossBrain {
   private forgetGone() {
     for (const id of this.threat.keys()) {
       const player = this.combat.players.get(id);
-      if (!player?.alive || distance(player.state, this.home) > this.rules.bossRange + 40) this.threat.delete(id);
+      if (!player?.alive || distance(player.state, this.home) > this.range + 40) this.threat.delete(id);
     }
   }
 
   // À portée de ses tirs : assez près et en vue.
   private reachable(player: PlayerRuntime): boolean {
-    return distance(player.state, this.runtime.state) <= this.rules.bossRange && hasLineOfSight(this.runtime.state, player.state);
+    return distance(player.state, this.runtime.state) <= this.range && hasLineOfSight(this.runtime.state, player.state);
   }
 
   private pickTarget(): PlayerRuntime | null {

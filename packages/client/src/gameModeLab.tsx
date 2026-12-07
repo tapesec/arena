@@ -70,7 +70,6 @@ const SECTIONS: { title: string; note?: string; fields: Field[] }[] = [
       { key: "bossBoltInterval", label: "Salve de 3 bolts toutes les", unit: "s" },
       { key: "bossShotDamage", label: "Jet des abysses (tir de base) : dégâts" },
       { key: "bossShotInterval", label: "Jet des abysses : toutes les", unit: "s" },
-      { key: "bossRange", label: "Portée (il ne bouge pas)", unit: "m" },
       { key: "bossRegen", label: "Régénération quand personne n'est à portée", unit: "PV/s" },
       { key: "bossBuffPercent", label: "Bonus de dégâts du camp qui l'achève", unit: "%" },
       { key: "bossBuffSeconds", label: "Durée du bonus", unit: "s" },

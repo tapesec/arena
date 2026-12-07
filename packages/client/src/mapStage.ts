@@ -34,7 +34,7 @@ import { UtilityLayerRenderer } from "@babylonjs/core/Rendering/utilityLayerRend
 import { Scene } from "@babylonjs/core/scene";
 import { GLTFLoaderAnimationStartMode } from "@babylonjs/loaders/glTF/glTFFileLoader";
 import { registerBuiltInLoaders } from "@babylonjs/loaders/dynamic";
-import { ARENA, CLASSES, CONTROL_RULES, DEFAULT_CONTROL, terrainHeight, SOUND_MIX_KEYS, MAP_ZONE, WALK_NONE, WALK_RESOLUTION, decodeBase64, encodeBase64, type MapPlay, type MapMusic, type MapSoundMix, type MapEmitterKind, decodeGrids, encodeHeights, type MapStart, type MapControl, normalizeControl, controlFrame, controlZoneAt, mapHeight, NO_WATER, type ScatterRule, type GameMap, type MapCollision, type MapGrids, type MapObject } from "@arena/shared";
+import { ARENA, BOSS_RANGE_DEFAULT, CLASSES, CONTROL_RULES, DEFAULT_CONTROL, terrainHeight, SOUND_MIX_KEYS, MAP_ZONE, WALK_NONE, WALK_RESOLUTION, decodeBase64, encodeBase64, type MapPlay, type MapMusic, type MapSoundMix, type MapEmitterKind, decodeGrids, encodeHeights, type MapStart, type MapControl, normalizeControl, controlFrame, controlZoneAt, mapHeight, NO_WATER, type ScatterRule, type GameMap, type MapCollision, type MapGrids, type MapObject } from "@arena/shared";
 import catalogJson from "./mapCatalog.json";
 import { assetUrl } from "./assets";
 import { createLights, createSky, GROUND_TEXTURES } from "./game/environment";
@@ -525,6 +525,7 @@ export class MapStage {
   // Maj enfoncée : la caméra va plus vite. Ctrl enfoncé : la caméra ne bouge pas (Ctrl + Z, Ctrl + S, Ctrl + D… sont des
   // raccourcis de l'éditeur, pas des déplacements).
   private onKey = (event: KeyboardEvent) => {
+    if (event.key === "Escape" && event.type === "keydown") this.stopBossMove();
     if (event.key === "Shift") this.camera.speed = CAMERA_SPEED * (event.type === "keydown" ? CAMERA_BOOST : 1);
     if (event.key === "Control") this.setCameraKeys(event.type !== "keydown");
   };
@@ -2175,15 +2176,15 @@ export class MapStage {
       post.setEnabled(!this.player);
       this.startRings.push(post);
     });
-    // Le Kraken : son modèle à son point d'apparition (il ne bouge pas) et le cercle de sa portée (bossRange).
-    const boss = this.control.boss ?? DEFAULT_CONTROL.boss!;
+    // Le Kraken : son modèle à son point d'apparition (il ne bouge pas) et le cercle de sa portée d'aggro.
+    const boss = this.bossSpot;
     const bossColor = new Color3(0.55, 1, 0.25);
     const ring: number[] = [];
     const ringIndices: number[] = [];
     const ringSegments = 96;
     for (let i = 0; i <= ringSegments; i++) {
       const a = (i / ringSegments) * Math.PI * 2;
-      for (const r of [CONTROL_RULES.bossRange - 0.3, CONTROL_RULES.bossRange]) {
+      for (const r of [boss.range - 0.3, boss.range]) {
         const x = boss.x + Math.cos(a) * r;
         const z = boss.z + Math.sin(a) * r;
         ring.push(x, mapHeight(grids, x, z) + 0.12, z);
@@ -2206,6 +2207,42 @@ export class MapStage {
   private bossPose: BossPose = "idle";
   private bossPoseTime = 0;
 
+  // Point d'apparition et portée d'aggro du Kraken sur cette carte.
+  get bossSpot(): { x: number; z: number; range: number } {
+    const boss = normalizeControl(this.control).boss ?? DEFAULT_CONTROL.boss!;
+    return { x: boss.x, z: boss.z, range: boss.range ?? BOSS_RANGE_DEFAULT };
+  }
+
+  // Déplacement du Kraken à la souris : il suit le pointeur, un clic le pose (Échap annule).
+  private bossMoving = false;
+  onBossMoving: ((moving: boolean) => void) | null = null;
+
+  startBossMove() {
+    if (!this.bossPreview || this.player) return;
+    this.bossMoving = true;
+    this.onBossMoving?.(true);
+  }
+
+  stopBossMove() {
+    if (!this.bossMoving) return;
+    this.bossMoving = false;
+    // Remis à sa place enregistrée.
+    this.drawStarts();
+    this.onBossMoving?.(false);
+  }
+
+  private followBoss(at: { x: number; z: number }) {
+    if (!this.bossPreview || !this.grids) return;
+    this.bossPreview.anchor.position.set(at.x, mapHeight(this.grids, at.x, at.z), at.z);
+  }
+
+  private dropBoss(at: { x: number; z: number }) {
+    this.bossMoving = false;
+    this.onBossMoving?.(false);
+    this.setControl({ ...this.control, boss: { ...this.bossSpot, x: round(at.x), z: round(at.z) } });
+    this.drawStarts();
+  }
+
   setBossPose(pose: BossPose) {
     this.bossPose = pose;
     this.bossPoseTime = 0;
@@ -2213,7 +2250,7 @@ export class MapStage {
 
   // Caméra placée face au Kraken, à quelques dizaines de mètres, un peu au-dessus de l'eau.
   focusBoss() {
-    const boss = this.control.boss ?? DEFAULT_CONTROL.boss!;
+    const boss = this.bossSpot;
     const ground = this.grids ? mapHeight(this.grids, boss.x, boss.z) : 0;
     const target = new Vector3(boss.x, ground + 3, boss.z);
     this.camera.position.set(boss.x, ground + 9, boss.z - 20);
@@ -3178,6 +3215,7 @@ export class MapStage {
     const slop = touch ? TOUCH_SLOP : CLICK_SLOP;
     if (info.type === PointerEventTypes.POINTERMOVE) {
       this.pointerGround = this.groundAtPointer();
+      if (this.bossMoving && this.pointerGround) this.followBoss(this.pointerGround);
       if (this.placing && this.pointerGround) this.moveGhost(this.pointerGround);
       if (this.tool !== "decor") {
         // Bouton relâché sans que la scène l'ait su : le geste s'arrête.
@@ -3185,6 +3223,18 @@ export class MapStage {
         if (this.stroke && this.pointerGround) this.continueStroke(this.pointerGround);
         if (this.erasingDecor && this.pointerGround) this.eraseAt(this.pointerGround);
         this.showBrush();
+      }
+      return;
+    }
+    // Kraken à déplacer : un clic (sans glisser, qui tourne la caméra) le pose au sol sous la souris.
+    if (this.bossMoving) {
+      if (event.button !== 0) return;
+      if (info.type === PointerEventTypes.POINTERDOWN) this.pointerDown = { x: event.clientX, y: event.clientY };
+      else if (info.type === PointerEventTypes.POINTERUP && this.pointerDown) {
+        const moved = Math.hypot(event.clientX - this.pointerDown.x, event.clientY - this.pointerDown.y);
+        this.pointerDown = null;
+        const at = this.groundAtPointer();
+        if (moved <= slop && at) this.dropBoss(at);
       }
       return;
     }
