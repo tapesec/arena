@@ -1359,7 +1359,8 @@ export class Game {
     if (match.phase && match.phase !== "classSelect") lobbyReady();
     this.gameAudio.update(dt, this.players.values(), this.self, match.phase, match.phaseTimeLeft, match.winner);
     this.perfBench?.update(dt, match.phase === "fighting" && !this.paused);
-    this.comet?.update(dt);
+    // La comète s'arrête pendant la pause d'une finale, comme le compte à rebours du serveur.
+    this.comet?.update(this.paused ? 0 : dt);
     this.spellEffects.updateGuardLinks(this.guardLinks());
 
     t = perf.time("zones", t);

@@ -278,7 +278,8 @@ export class CombatSystem {
     if (caster.state.lock === "stick") caster.state.lock = "";
     // Concentration protège la prochaine incantation, puis disparaît.
     const concentration = caster.getEffect("concentration");
-    caster.castProtected = !!concentration;
+    // Les incantations du Kraken (Fracas des abysses) ne s'interrompent pas : sinon, frappé sans cesse, il ne le lancerait jamais.
+    caster.castProtected = !!concentration || caster.state.team === BOSS_TEAM;
     if (concentration) removeEffect(caster, concentration);
 
     caster.state.castAbility = ability.id;
@@ -795,7 +796,8 @@ export class CombatSystem {
     const hpBefore = state.hp;
     state.hp = Math.max(0, state.hp - amount);
     const killed = state.hp === 0;
-    const enemy = source.state.team !== state.team;
+    // Le Kraken ne compte pas dans les statistiques (dégâts, éliminations) : le combat entre joueurs seul.
+    const enemy = source.state.team !== state.team && source.state.team !== BOSS_TEAM && state.team !== BOSS_TEAM;
     if (enemy) source.stats.damage += hpBefore - state.hp;
     this.onDamage?.(source, target, hpBefore - state.hp);
     if (killed && enemy) source.stats.kills++;
@@ -1206,6 +1208,12 @@ export class CombatSystem {
     const event: InterruptEvent = { casterId: caster.id, abilityId: caster.state.castAbility, reason };
     this.endCast(caster);
     this.out.broadcast("interrupt", event, [caster.id]);
+  }
+
+  // Incantation abandonnée sans interruption annoncée (le Kraken qui replonge).
+  cancelCast(playerId: string) {
+    const player = this.players.get(playerId);
+    if (player?.state.castAbility) this.endCast(player);
   }
 
   private endCast(caster: PlayerRuntime) {

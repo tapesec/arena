@@ -114,6 +114,8 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
   private announcedFinal = -1;
   // Le Kraken : comète annoncée, boss en jeu (null avant son apparition et après sa mort), faveur du camp qui l'a achevé.
   private bossAnnounced = false;
+  // Il n'apparaît qu'une fois par partie (sinon il reviendrait après sa mort).
+  private bossSpawned = false;
   private boss: BossBrain | null = null;
   private blessing: { team: number; until: number } | null = null;
   // Joueurs dont le banc de mesure a été reçu (un seul par joueur et par partie).
@@ -623,11 +625,12 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       const home = normalizeControl(ARENA_MAP.control).boss ?? { x: 0, z: 0 };
       this.broadcast("bossComet", { x: home.x, z: home.z, seconds: Math.max(0, spawnAt - elapsed) });
     }
-    if (this.bossAnnounced && !this.boss && elapsed >= spawnAt) this.spawnBoss();
+    if (this.bossAnnounced && !this.bossSpawned && elapsed >= spawnAt) this.spawnBoss();
     this.boss?.update(dt);
   }
 
   private spawnBoss() {
+    this.bossSpawned = true;
     const home = normalizeControl(ARENA_MAP.control).boss ?? { x: 0, z: 0 };
     // Un boss n'est pas une classe jouable : ses valeurs ont la forme d'une classe pour le système de combat.
     const def = BOSSES.kraken as unknown as ClassDef;

@@ -14,9 +14,10 @@ import { addEffect, removeEffect } from "../combat/effectStore";
 // par l'incantation) toutes les bossSlamInterval secondes quand un ennemi est assez près, salves de 3 bolts de poison
 // sur sa cible toutes les bossBoltInterval secondes.
 //
-// Laisse : il ne s'éloigne pas de plus de bossLeash mètres de son point d'apparition. Si sa cible sort de ce cercle, il
-// replonge (insensible à tout), retourne à son point, oublie sa table de menace et se régénère (bossRegen PV par
-// seconde, aussi tant que personne ne l'occupe).
+// Laisse : il ne s'éloigne pas de plus de bossLeash mètres de son point d'apparition. Il préfère les cibles dans ce
+// cercle (on ne lui retire pas sa cible en tapant de loin). Si plus personne de sa table n'y est pendant EVADE_DELAY
+// secondes (il les bombarde de bolts depuis le bord), il replonge (insensible à tout), retourne à son point, oublie sa
+// table de menace et se régénère (bossRegen PV par seconde, aussi tant que personne ne l'occupe).
 
 // Écart entre les bolts d'une salve (s), et nombre de bolts.
 const BOLT_GAP = 0.6;
@@ -28,6 +29,8 @@ const SWITCH_RANGED = 1.3;
 const HEAL_THREAT = 0.5;
 // Distance (m) à son point d'apparition à partir de laquelle il est arrivé en replongeant.
 const HOME_DISTANCE = 1;
+// Temps (s) que sa cible peut passer hors de son cercle avant qu'il replonge.
+const EVADE_DELAY = 4;
 
 export class BossBrain {
   readonly threat = new Map<string, number>();
@@ -36,8 +39,10 @@ export class BossBrain {
   private boltTimer: number;
   private boltsLeft = 0;
   private boltGap = 0;
-  // Provocation déjà comptée (un même effet ne relève la menace qu'une fois).
-  private tauntSeen: object | null = null;
+  // Dernière Provocation comptée (lanceur et temps restant) : une nouvelle, même rafraîchie, relève la menace.
+  private tauntSeen: { sourceId: string; remaining: number } | null = null;
+  // Temps passé par sa cible hors de son cercle.
+  private outsideTime = 0;
 
   constructor(
     private readonly combat: CombatSystem,
@@ -76,8 +81,9 @@ export class BossBrain {
       this.walkTo(this.home, HOME_DISTANCE);
       return;
     }
-    // Sa cible est sortie de son cercle (ou lui-même l'a quitté) : il replonge.
-    if (distance(target.state, this.home) > this.rules.bossLeash || distance(boss.state, this.home) > this.rules.bossLeash + 1) {
+    // Sa cible (personne de sa table dans son cercle) est dehors depuis trop longtemps, ou lui-même l'a quitté : il replonge.
+    this.outsideTime = this.inside(target) ? 0 : this.outsideTime + dt;
+    if (this.outsideTime > EVADE_DELAY || distance(boss.state, this.home) > this.rules.bossLeash + 1) {
       return this.startEvade();
     }
     this.combat.setTarget(boss.id, target.id);
@@ -130,29 +136,38 @@ export class BossBrain {
 
   private pickTarget(): PlayerRuntime | null {
     const boss = this.runtime;
-    // Provocation : sur le Gardien, qui passe en tête de la table.
+    // Provocation : sur le Gardien, qui passe en tête de la table (une fois par Provocation, rafraîchie comprise).
     const taunt = boss.getEffect("taunted");
     const taunter = taunt ? this.combat.players.get(taunt.sourceId) : undefined;
+    if (!taunt) this.tauntSeen = null;
     if (taunt && taunter?.alive) {
-      if (this.tauntSeen !== taunt) {
-        this.tauntSeen = taunt;
+      const seen = this.tauntSeen;
+      if (!seen || seen.sourceId !== taunt.sourceId || taunt.remaining > seen.remaining + 1e-6) {
         const top = Math.max(0, ...this.threat.values());
         this.threat.set(taunter.id, top * SWITCH_MELEE + 1);
       }
+      this.tauntSeen = { sourceId: taunt.sourceId, remaining: taunt.remaining };
       return taunter;
     }
-    if (this.threat.size === 0) return null;
-    const current = boss.targetId ? this.combat.players.get(boss.targetId) : undefined;
-    const currentThreat = current?.alive ? (this.threat.get(current.id) ?? 0) : -1;
-    let best: PlayerRuntime | null = current?.alive && currentThreat >= 0 ? current : null;
-    let bestThreat = currentThreat;
-    for (const [id, value] of this.threat) {
-      if (id === current?.id) continue;
-      const player = this.combat.players.get(id);
-      if (!player?.alive) continue;
-      // Pour prendre la cible, dépasser la cible actuelle de 10 % au contact, de 30 % à distance.
-      const factor = !best ? 1 : distance(player.state, boss.state) <= MELEE_RANGE ? SWITCH_MELEE : SWITCH_RANGED;
-      if (value > bestThreat * factor) {
+    // Candidats : ceux de sa table dans son cercle ; s'il n'y en a aucun, tous (il les bombarde depuis le bord).
+    const known = [...this.threat.keys()]
+      .map((id) => this.combat.players.get(id))
+      .filter((p): p is PlayerRuntime => !!p?.alive);
+    const insiders = known.filter((p) => this.inside(p));
+    const candidates = insiders.length > 0 ? insiders : known;
+    if (candidates.length === 0) return null;
+    const current = candidates.find((p) => p.id === boss.targetId);
+    // Pas de cible actuelle valable : celui qui a le plus de menace.
+    if (!current) return candidates.reduce((a, b) => ((this.threat.get(b.id) ?? 0) > (this.threat.get(a.id) ?? 0) ? b : a));
+    // Pour lui prendre la cible, dépasser sa menace de 10 % au contact, de 30 % à distance.
+    let best = current;
+    let bestThreat = this.threat.get(current.id) ?? 0;
+    const currentThreat = bestThreat;
+    for (const player of candidates) {
+      if (player === current) continue;
+      const value = this.threat.get(player.id) ?? 0;
+      const factor = distance(player.state, boss.state) <= MELEE_RANGE ? SWITCH_MELEE : SWITCH_RANGED;
+      if (value > currentThreat * factor && value > bestThreat) {
         best = player;
         bestThreat = value;
       }
@@ -160,17 +175,22 @@ export class BossBrain {
     return best;
   }
 
+  private inside(player: PlayerRuntime): boolean {
+    return distance(player.state, this.home) <= this.rules.bossLeash;
+  }
+
   // --- Laisse ---
 
   private startEvade() {
     const boss = this.runtime;
     this.evading = true;
+    this.outsideTime = 0;
     this.threat.clear();
     this.boltsLeft = 0;
     boss.state.attacking = false;
     this.combat.setTarget(boss.id, null);
     // Incantation abandonnée, et plus rien ne porte jusqu'à son retour.
-    boss.state.castAbility = "";
+    this.combat.cancelCast(boss.id);
     addEffect(boss, "submerged", 600, boss.id);
   }
 

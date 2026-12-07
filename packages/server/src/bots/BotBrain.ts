@@ -1,5 +1,6 @@
 import {
   ARENA_SIZE,
+  BOSS_TEAM,
   MELEE_RANGE,
   NO_INPUT,
   PLAYER_RADIUS,
@@ -350,6 +351,8 @@ export class BotBrain {
       (p) =>
         p.alive &&
         p.state.team !== this.player.state.team &&
+        // Le Kraken (boss neutre) : les bots le laissent aux joueurs pour l'instant.
+        p.state.team !== BOSS_TEAM &&
         // Zone de départ protégée (contrôle de zones) : un ennemi qu'on ne peut pas toucher n'est pas une cible.
         !spawnShielded(this.player, p) &&
         // Plan d'équipe : on ne poursuit pas un ennemi loin du point à tenir, sauf s'il vient à soi ou s'il nous vise.

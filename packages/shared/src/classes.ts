@@ -124,11 +124,6 @@ export function isBoss(id: string): id is BossId {
   return Object.prototype.hasOwnProperty.call(BOSSES, id);
 }
 
-// Classe ou boss (affichage : nom, points de vie, compétences d'un personnage quel qu'il soit).
-export function getUnitClass(id: string): ClassDef | BossDef | undefined {
-  return getClass(id) ?? (isBoss(id) ? BOSSES[id] : undefined);
-}
-
 // Compétences qui ont une case sur la barre : toutes, sauf les suites de combo (elles s'enchaînent sur la case de la
 // première technique, voir chainStep).
 export function barAbilities(classDef: ClassDef): string[] {
