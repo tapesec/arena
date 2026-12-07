@@ -1302,12 +1302,11 @@ function ControlPanel({ stage, control }: { stage: MapStage; control: MapControl
 // (cercle vert) ; les deux sont propres à la carte (MapControl.boss).
 function NpcPanel({ stage, control }: { stage: MapStage; control: MapControl }) {
   const boss = stage.bossSpot;
-  const [moving, setMoving] = useState(false);
+  const [selected, setSelected] = useState(stage.bossSelected);
   useEffect(() => {
-    stage.onBossMoving = setMoving;
+    stage.onBossSelected = setSelected;
     return () => {
-      stage.onBossMoving = null;
-      stage.stopBossMove();
+      stage.onBossSelected = null;
     };
   }, [stage]);
   const change = (values: Partial<{ x: number; z: number; range: number }>) => stage.setControl({ ...control, boss: { ...boss, ...values } });
@@ -1318,8 +1317,8 @@ function NpcPanel({ stage, control }: { stage: MapStage; control: MapControl }) 
         <span className="map-start-label" style={{ color: "#8cff40" }}>
           Kraken (boss)
         </span>
-        <button className={moving ? "lab-tab-active" : ""} onClick={() => (moving ? stage.stopBossMove() : stage.startBossMove())} title="Le Kraken suit la souris ; un clic le pose, Échap annule">
-          {moving ? "Clic pour le poser (Échap : annuler)" : "Déplacer à la souris"}
+        <button className={selected ? "lab-tab-active" : ""} onClick={() => (selected ? stage.releaseBoss() : stage.selectBoss())} title="Flèches de déplacement sur le Kraken, comme un décor (ou un clic sur lui avec l'outil Décors)">
+          {selected ? "Choisi : tirer les flèches" : "Choisir (flèches)"}
         </button>
         <button onClick={() => stage.focusBoss()} title="Caméra face au Kraken">
           Voir
@@ -1331,7 +1330,7 @@ function NpcPanel({ stage, control }: { stage: MapStage; control: MapControl }) 
         <NumberField label="Portée d'aggro (m)" value={boss.range} step={1} min={BOSS_RANGE_MIN} onChange={(range) => change({ range: Math.min(BOSS_RANGE_MAX, Math.max(BOSS_RANGE_MIN, range)) })} />
       </div>
       <p className="lab-note">
-        Il tombe du ciel au bout de {CONTROL_RULES.bossSpawnMinutes} min de combat, à cet endroit, et n'en bouge plus. Il ne vise et ne tire que dans le cercle vert (sa portée d'aggro, de {BOSS_RANGE_MIN} à {BOSS_RANGE_MAX} m).
+        Clic sur le Kraken (outil Décors) ou « Choisir » : ses flèches le déplacent comme un décor ; un clic ailleurs ou Échap le quitte. Il tombe du ciel au bout de {CONTROL_RULES.bossSpawnMinutes} min de combat, à cet endroit, et n'en bouge plus. Il ne vise et ne tire que dans le cercle vert (sa portée d'aggro, de {BOSS_RANGE_MIN} à {BOSS_RANGE_MAX} m).
         Ses gestes se regardent dans l'onglet NPC.
       </p>
     </>

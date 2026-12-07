@@ -21,6 +21,7 @@ import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
+import { CreateCylinder } from "@babylonjs/core/Meshes/Builders/cylinderBuilder";
 import { CreateGround } from "@babylonjs/core/Meshes/Builders/groundBuilder";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
@@ -474,6 +475,7 @@ export class MapStage {
     }
     // Lumière déplacée : sa lueur suit la poignée pendant le geste.
     position.onDragObservable.add(() => {
+      if (this.bossHandle) this.followBoss();
       const handle = this.lightHandle;
       if (handle?.part === "light") this.glows.get(handle.id)?.position.copyFrom(handle.node.position);
     });
@@ -525,7 +527,7 @@ export class MapStage {
   // Maj enfoncée : la caméra va plus vite. Ctrl enfoncé : la caméra ne bouge pas (Ctrl + Z, Ctrl + S, Ctrl + D… sont des
   // raccourcis de l'éditeur, pas des déplacements).
   private onKey = (event: KeyboardEvent) => {
-    if (event.key === "Escape" && event.type === "keydown") this.stopBossMove();
+    if (event.key === "Escape" && event.type === "keydown") this.releaseBoss();
     if (event.key === "Shift") this.camera.speed = CAMERA_SPEED * (event.type === "keydown" ? CAMERA_BOOST : 1);
     if (event.key === "Control") this.setCameraKeys(event.type !== "keydown");
   };
@@ -2195,6 +2197,12 @@ export class MapStage {
     this.bossRing = this.startRings[this.startRings.length - 1];
     if (!this.bossPreview) {
       const anchor = new TransformNode("map-kraken", this.scene);
+      // Boîte invisible pour le choisir d'un clic (le modèle, lui, n'est pas cliquable).
+      const pick = CreateCylinder("map-kraken-pick", { diameter: 7, height: 8 }, this.scene);
+      pick.parent = anchor;
+      pick.position.y = 3;
+      pick.visibility = 0;
+      pick.isPickable = true;
       this.bossPreview = { anchor, model: new BossModel(this.scene, anchor) };
     }
     this.bossPreview.anchor.position.set(boss.x, mapHeight(grids, boss.x, boss.z), boss.z);
@@ -2214,41 +2222,65 @@ export class MapStage {
     return { x: boss.x, z: boss.z, range: boss.range ?? BOSS_RANGE_DEFAULT };
   }
 
-  // Déplacement du Kraken à la souris : il suit le pointeur, un clic le pose (Échap annule).
-  private bossMoving = false;
-  // Cercle de sa portée : il suit le Kraken pendant le déplacement.
+  // Kraken choisi : les flèches de déplacement (comme un décor) sont sur lui ; à la fin du geste, son point d'apparition
+  // est enregistré (au sol sous lui). Un clic sur lui le choisit (outil Décors), un clic ailleurs ou Échap le quitte.
+  private bossHandle: { start: Vector3 } | null = null;
+  // Cercle de sa portée : il suit le Kraken pendant le geste.
   private bossRing: Mesh | null = null;
-  onBossMoving: ((moving: boolean) => void) | null = null;
+  onBossSelected: ((selected: boolean) => void) | null = null;
 
-  startBossMove() {
-    if (!this.bossPreview || this.player || this.disposed) return;
-    // Ni décor en cours de pose, ni sélection (ses poignées prendraient le clic) : le clic pose le Kraken.
+  get bossSelected(): boolean {
+    return this.bossHandle !== null;
+  }
+
+  selectBoss() {
+    const preview = this.bossPreview;
+    if (!preview || this.player || this.disposed) return;
     this.stopPlacing();
     this.selectIds([]);
-    this.bossMoving = true;
-    this.onBossMoving?.(true);
+    this.bossHandle = { start: preview.anchor.position.clone() };
+    const gizmos = this.gizmos.gizmos;
+    gizmos.rotationGizmo!.attachedNode = null;
+    gizmos.scaleGizmo!.attachedNode = null;
+    this.gizmos.positionGizmoEnabled = true;
+    this.gizmos.rotationGizmoEnabled = false;
+    this.gizmos.scaleGizmoEnabled = false;
+    this.gizmos.attachToNode(preview.anchor);
+    this.onBossSelected?.(true);
   }
 
-  stopBossMove() {
-    if (!this.bossMoving || this.disposed) return;
-    this.bossMoving = false;
-    // Remis à sa place enregistrée.
-    this.drawStarts();
-    this.onBossMoving?.(false);
+  releaseBoss() {
+    if (!this.bossHandle || this.disposed) return;
+    this.bossHandle = null;
+    this.gizmos.attachToNode(null);
+    this.setGizmoMode(this.gizmoMode);
+    this.onBossSelected?.(false);
   }
 
-  private followBoss(at: { x: number; z: number }) {
-    if (!this.bossPreview || !this.grids) return;
-    this.bossPreview.anchor.position.set(at.x, mapHeight(this.grids, at.x, at.z), at.z);
+  // Pendant le geste : le cercle de portée suit.
+  private followBoss() {
+    const preview = this.bossPreview;
+    if (!preview) return;
     const spot = this.bossSpot;
-    this.bossRing?.position.set(at.x - spot.x, 0, at.z - spot.z);
+    this.bossRing?.position.set(preview.anchor.position.x - spot.x, 0, preview.anchor.position.z - spot.z);
   }
 
-  private dropBoss(at: { x: number; z: number }) {
-    this.bossMoving = false;
-    this.onBossMoving?.(false);
-    this.setControl({ ...this.control, boss: { ...this.bossSpot, x: round(at.x), z: round(at.z) } });
+  // Fin du geste : le point d'apparition va où il a été posé (au sol : la hauteur n'est pas gardée).
+  private endBossDrag(handle: { start: Vector3 }) {
+    const at = this.bossPreview?.anchor.position;
+    if (!at) return;
+    if (Math.hypot(at.x - handle.start.x, at.z - handle.start.z) > 1e-4) {
+      this.setControl({ ...this.control, boss: { ...this.bossSpot, x: round(at.x), z: round(at.z) } });
+    }
+    // Recalé au sol, et le cercle redessiné à sa place.
     this.drawStarts();
+    handle.start.copyFrom(this.bossPreview!.anchor.position);
+  }
+
+  // Un clic sur le Kraken (sa boîte de sélection invisible) ?
+  private pickBoss(): boolean {
+    const pick = this.scene.pick(this.scene.pointerX, this.scene.pointerY, (mesh) => mesh.name === "map-kraken-pick");
+    return !!pick?.hit;
   }
 
   setBossPose(pose: BossPose) {
@@ -3077,6 +3109,7 @@ export class MapStage {
 
   private selectIds(ids: string[]) {
     this.releaseSelection();
+    if (ids.length) this.releaseBoss();
     const objects = ids.flatMap((id) => {
       const object = this.doc?.get(id);
       return object && this.anchors.has(id) ? [object] : [];
@@ -3118,6 +3151,8 @@ export class MapStage {
 
   setGizmoMode(mode: GizmoMode) {
     this.gizmoMode = mode;
+    // Le Kraken ne se tourne ni ne s'agrandit : on le quitte.
+    if (this.bossHandle && mode !== "position") this.releaseBoss();
     // Déplacer, tourner, agrandir : on quitte la lumière pour revenir au décor.
     if (this.lightHandle) {
       this.stopMovingLight();
@@ -3146,6 +3181,10 @@ export class MapStage {
 
   // Fin d'un geste sur une poignée : chaque objet sélectionné prend la place où le pivot l'a emmené.
   private endDrag() {
+    if (this.bossHandle) {
+      this.endBossDrag(this.bossHandle);
+      return;
+    }
     if (this.lightHandle) {
       this.endLightDrag(this.lightHandle);
       return;
@@ -3223,7 +3262,6 @@ export class MapStage {
     const slop = touch ? TOUCH_SLOP : CLICK_SLOP;
     if (info.type === PointerEventTypes.POINTERMOVE) {
       this.pointerGround = this.groundAtPointer();
-      if (this.bossMoving && this.pointerGround) this.followBoss(this.pointerGround);
       if (this.placing && this.pointerGround) this.moveGhost(this.pointerGround);
       if (this.tool !== "decor") {
         // Bouton relâché sans que la scène l'ait su : le geste s'arrête.
@@ -3231,18 +3269,6 @@ export class MapStage {
         if (this.stroke && this.pointerGround) this.continueStroke(this.pointerGround);
         if (this.erasingDecor && this.pointerGround) this.eraseAt(this.pointerGround);
         this.showBrush();
-      }
-      return;
-    }
-    // Kraken à déplacer : un clic (sans glisser, qui tourne la caméra) le pose au sol sous la souris.
-    if (this.bossMoving) {
-      if (event.button !== 0) return;
-      if (info.type === PointerEventTypes.POINTERDOWN) this.pointerDown = { x: event.clientX, y: event.clientY };
-      else if (info.type === PointerEventTypes.POINTERUP && this.pointerDown) {
-        const moved = Math.hypot(event.clientX - this.pointerDown.x, event.clientY - this.pointerDown.y);
-        this.pointerDown = null;
-        const at = this.groundAtPointer();
-        if (moved <= slop && at) this.dropBoss(at);
       }
       return;
     }
@@ -3296,6 +3322,12 @@ export class MapStage {
       this.placeHere(event.shiftKey);
       return;
     }
+    // Le Kraken : ses flèches de déplacement ; un clic ailleurs le quitte.
+    if (this.pickBoss()) {
+      this.selectBoss();
+      return;
+    }
+    this.releaseBoss();
     // Maj + clic, ou la case « ajouter à la sélection ».
     const additive = event.shiftKey || this.addToSelection;
     const pick = this.scene.pick(this.scene.pointerX, this.scene.pointerY, (mesh) => mesh.isPickable && !!objectIdOf(mesh));
@@ -3425,7 +3457,7 @@ export class MapStage {
   // --- Pose de décors depuis le catalogue ---
 
   startPlacing(asset: string) {
-    this.stopBossMove();
+    this.releaseBoss();
     this.stopPlacing();
     // Pendant la pose, rien n'est choisi : un clic pose, il ne déplace pas la sélection.
     this.selectIds([]);
@@ -3885,7 +3917,7 @@ export class MapStage {
   }
 
   dispose() {
-    this.bossMoving = false;
+    this.bossHandle = null;
     this.disposed = true;
     this.bossPreview?.model.dispose();
     this.bossPreview = null;
