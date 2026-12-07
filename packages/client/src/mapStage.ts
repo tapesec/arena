@@ -2192,6 +2192,7 @@ export class MapStage {
       if (i < ringSegments) ringIndices.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
     }
     add("control-boss-ring", ring, ringIndices, bossColor);
+    this.bossRing = this.startRings[this.startRings.length - 1];
     if (!this.bossPreview) {
       const anchor = new TransformNode("map-kraken", this.scene);
       this.bossPreview = { anchor, model: new BossModel(this.scene, anchor) };
@@ -2215,16 +2216,21 @@ export class MapStage {
 
   // Déplacement du Kraken à la souris : il suit le pointeur, un clic le pose (Échap annule).
   private bossMoving = false;
+  // Cercle de sa portée : il suit le Kraken pendant le déplacement.
+  private bossRing: Mesh | null = null;
   onBossMoving: ((moving: boolean) => void) | null = null;
 
   startBossMove() {
-    if (!this.bossPreview || this.player) return;
+    if (!this.bossPreview || this.player || this.disposed) return;
+    // Ni décor en cours de pose, ni sélection (ses poignées prendraient le clic) : le clic pose le Kraken.
+    this.stopPlacing();
+    this.selectIds([]);
     this.bossMoving = true;
     this.onBossMoving?.(true);
   }
 
   stopBossMove() {
-    if (!this.bossMoving) return;
+    if (!this.bossMoving || this.disposed) return;
     this.bossMoving = false;
     // Remis à sa place enregistrée.
     this.drawStarts();
@@ -2234,6 +2240,8 @@ export class MapStage {
   private followBoss(at: { x: number; z: number }) {
     if (!this.bossPreview || !this.grids) return;
     this.bossPreview.anchor.position.set(at.x, mapHeight(this.grids, at.x, at.z), at.z);
+    const spot = this.bossSpot;
+    this.bossRing?.position.set(at.x - spot.x, 0, at.z - spot.z);
   }
 
   private dropBoss(at: { x: number; z: number }) {
@@ -3417,6 +3425,7 @@ export class MapStage {
   // --- Pose de décors depuis le catalogue ---
 
   startPlacing(asset: string) {
+    this.stopBossMove();
     this.stopPlacing();
     // Pendant la pose, rien n'est choisi : un clic pose, il ne déplace pas la sélection.
     this.selectIds([]);
@@ -3876,6 +3885,7 @@ export class MapStage {
   }
 
   dispose() {
+    this.bossMoving = false;
     this.disposed = true;
     this.bossPreview?.model.dispose();
     this.bossPreview = null;
