@@ -650,6 +650,8 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     this.combat.add(runtime);
     const boss = new BossBrain(this.combat, runtime, home);
     this.boss = boss;
+    // Fracas des abysses : ses colonnes d'eau, annoncées puis jaillies (le client les montre, voir krakenSpout.ts).
+    boss.onSpout = (event) => this.broadcast("krakenSpout", event);
     this.combat.onDamage = (source, target, amount) => {
       if (target === runtime) boss.onDamaged(source, amount);
     };

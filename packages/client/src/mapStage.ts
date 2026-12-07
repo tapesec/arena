@@ -31,6 +31,7 @@ import "@babylonjs/core/Meshes/thinInstanceMesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { BossModel, type BossPose } from "./game/bossModel";
+import { KrakenSpouts } from "./game/krakenSpout";
 import { UtilityLayerRenderer } from "@babylonjs/core/Rendering/utilityLayerRenderer";
 import { Scene } from "@babylonjs/core/scene";
 import { GLTFLoaderAnimationStartMode } from "@babylonjs/loaders/glTF/glTFFileLoader";
@@ -2228,7 +2229,6 @@ export class MapStage {
     this.bossPreview.anchor.position.set(boss.x, this.surfaceAt(boss.x, boss.z) + boss.y, boss.z);
     this.bossPreview.anchor.rotationQuaternion = null;
     this.bossPreview.anchor.rotation.set(0, boss.ry, 0);
-    this.bossPreview.model.setDepth(boss.y);
     this.bossPreview.anchor.setEnabled(!this.player);
   }
 
@@ -2315,6 +2315,7 @@ export class MapStage {
   setBossPose(pose: BossPose) {
     this.bossPose = pose;
     this.bossPoseTime = 0;
+    this.previewSpouts.clear();
   }
 
   // Caméra placée face au Kraken, à quelques dizaines de mètres, un peu au-dessus de l'eau.
@@ -2326,12 +2327,20 @@ export class MapStage {
     this.camera.setTarget(target);
   }
 
+  // Colonnes d'eau du Fracas montrées dans l'onglet NPC.
+  private previewSpouts = new KrakenSpouts({
+    surface: (x, z) => this.surfaceAt(x, z),
+    emit: (name, x, y, z, count, scale) => this.emitWater(name, x, y, z, count, scale),
+  });
+
   private updateBoss(dt: number) {
     const preview = this.bossPreview;
     if (!preview || this.player) return;
     const pose = this.bossPose;
+    const before = this.bossPoseTime;
     this.bossPoseTime += dt;
     const time = this.bossPoseTime;
+    this.previewSpouts.update(dt);
     let slamming = 0;
     // Tir : une tentacule fouette toutes les 1,2 s, à tour de rôle.
     if (pose === "shot" && Math.floor(time / 1.2) !== Math.floor((time - dt) / 1.2)) preview.model.shoot();
@@ -2340,6 +2349,18 @@ export class MapStage {
       const cycle = CONTROL_RULES.bossSlamWarning + 1.5;
       const at = time % cycle;
       slamming = at < CONTROL_RULES.bossSlamWarning ? at / CONTROL_RULES.bossSlamWarning : 0;
+      // Trois points devant lui, à 8, 12 et 16 m : ronds pendant le préavis, puis les colonnes jaillissent.
+      const boss = this.bossSpot;
+      const spots = [-0.5, 0, 0.5].map((side, i) => {
+        const angle = boss.ry + side;
+        const distance = 8 + i * 4;
+        return { x: boss.x + Math.sin(angle) * distance, z: boss.z + Math.cos(angle) * distance };
+      });
+      const cycleBefore = Math.floor(before / cycle);
+      const cycleNow = Math.floor(time / cycle);
+      if (cycleNow !== cycleBefore || before === 0) this.previewSpouts.warn(spots, CONTROL_RULES.bossSlamWarning);
+      const atBefore = before % cycle;
+      if (atBefore < CONTROL_RULES.bossSlamWarning && at >= CONTROL_RULES.bossSlamWarning && cycleNow === cycleBefore) this.previewSpouts.erupt(spots);
     }
     preview.model.update(dt, pose !== "death", slamming);
   }

@@ -699,15 +699,16 @@ const list: AbilityDef[] = [
   {
     id: "krakenSlam",
     name: "Fracas des abysses",
-    description: "Le Kraken frappe l'eau de ses tentacules : gros dégâts à tous les ennemis autour de lui. Annoncée par un cercle au sol pendant l'incantation : sortez-en.",
+    // Résolu par le Kraken lui-même (BossBrain : colonnes d'eau) ; l'incantation ne sert qu'à le montrer dressé.
+    description:
+      "Le Kraken se dresse : des ronds se forment dans l'eau au pied de quelques ennemis à sa portée, puis une colonne d'eau jaillit sous chacun, les projette en l'air (étourdis) et les blesse. Quittez les ronds.",
     castTime: CONTROL_RULES.bossSlamWarning,
     resource: "mana",
     cost: 0,
     range: 0,
     cooldown: 0,
-    target: "enemiesAround",
-    radius: CONTROL_RULES.bossSlamRadius,
-    effects: [{ type: "damage", amount: CONTROL_RULES.bossSlamDamage }],
+    target: "self",
+    effects: [],
   },
   {
     id: "krakenShot",

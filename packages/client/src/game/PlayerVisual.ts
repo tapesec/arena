@@ -28,6 +28,8 @@ export interface EffectView {
   value: number;
 }
 
+// Hauteur (m) d'un personnage projeté par une colonne d'eau du Kraken.
+const LIFT_HEIGHT = 2.6;
 // Hauteur du Kraken par rapport à l'eau sur la carte du jeu (réglée dans l'éditeur, section PNJ).
 const BOSS_DEPTH = normalizeControl(ARENA_MAP.control).boss?.y ?? BOSS_HEIGHT_DEFAULT;
 
@@ -138,6 +140,9 @@ export class PlayerVisual {
   surfaceAt: ((x: number, z: number) => number) | null = null;
   // Eau de la carte (surface, particules) : donnée par le jeu, pour les remous du Kraken.
   water: BossWater | null = null;
+  // Projection en l'air : durée (s, 0 : au sol) et fin (performance.now, ms).
+  private liftLeft = 0;
+  private liftEnd = 0;
 
   constructor(
     private readonly scene: Scene,
@@ -234,6 +239,13 @@ export class PlayerVisual {
     // Le personnage suit le relief ; le Kraken se place par rapport à la surface de l'eau (MapControl.boss.y).
     if (this.boss && this.surfaceAt) this.root.position.y = this.surfaceAt(this.root.position.x, this.root.position.z) + BOSS_DEPTH;
     else this.root.position.y = terrainHeight(this.root.position.x, this.root.position.z);
+    // Projeté en l'air (colonne d'eau du Kraken) : une parabole de LIFT_HEIGHT mètres sur la durée de l'étourdissement.
+    if (this.liftLeft > 0) {
+      const now = performance.now();
+      const t = Math.min(1, 1 - (this.liftEnd - now) / (this.liftLeft * 1000));
+      if (t >= 1) this.liftLeft = 0;
+      else this.root.position.y += 4 * LIFT_HEIGHT * t * (1 - t);
+    }
 
     // L'équipe est attribuée au lancement de la partie, après l'arrivée du joueur ; celle du joueur local arrive
     // avec son propre état.
@@ -259,6 +271,13 @@ export class PlayerVisual {
   }
 
   // Coup d'auto-attaque porté par ce joueur.
+  // Colonne d'eau du Kraken : le personnage part en l'air pendant « seconds » et retombe.
+  lift(seconds: number) {
+    if (seconds <= 0) return;
+    this.liftLeft = seconds;
+    this.liftEnd = performance.now() + seconds * 1000;
+  }
+
   playAttack() {
     this.animator?.attack();
   }
@@ -325,7 +344,6 @@ export class PlayerVisual {
       this.boss.water = this.water;
       // Déjà tourné comme le serveur le place (sinon il pivoterait sur lui-même en apparaissant).
       this.root.rotation.y = this.state.facing;
-      this.boss.setDepth(BOSS_DEPTH);
       this.showCapsule(false);
       // Zone de clic à sa taille.
       this.hitbox.scaling.set(BOSS_HITBOX_SCALE, BOSS_HITBOX_HEIGHT_SCALE, BOSS_HITBOX_SCALE);

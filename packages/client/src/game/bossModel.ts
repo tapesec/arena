@@ -1,11 +1,7 @@
 import { LoadAssetContainerAsync } from "@babylonjs/core/Loading/sceneLoader";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
-import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
-import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
-import { CreateDisc } from "@babylonjs/core/Meshes/Builders/discBuilder";
-import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { CONTROL_RULES } from "@arena/shared";
 import type { Scene } from "@babylonjs/core/scene";
 import type { Skeleton } from "@babylonjs/core/Bones/skeleton";
@@ -19,7 +15,7 @@ import { assetUrl } from "../assets";
 
 export const KRAKEN_FILE = "models/boss/kraken.glb";
 // Hauteur du modèle (m). Le bas du modèle est à son point d'ancrage, placé par rapport à l'eau (MapControl.boss.y,
-// voir setDepth).
+// placé par le jeu).
 const HEIGHT = 7;
 // Ondulation : amplitude (m) et période (s) du flottement, balancement (radians).
 const BOB = 0.25;
@@ -27,8 +23,6 @@ const BOB_PERIOD = 3.2;
 const SWAY = 0.05;
 // FRONT_YAW tourne le modèle de Tripo face à la direction de son personnage (sa cible, ou son orientation de la carte).
 const FRONT_YAW = Math.PI / 2;
-// Hauteur du cercle d'alerte au-dessus de la surface de l'eau (m).
-const WARNING_HEIGHT = 0.1;
 // Mort : il sombre de SINK_DEAD mètres en SINK_SECONDS.
 const SINK_DEAD = 6;
 const SINK_SECONDS = 4;
@@ -37,8 +31,9 @@ const SINK_SECONDS = 4;
 const WAVE = 0.18;
 const WAVE_PERIOD = 2.6;
 const WAVE_LAG = 0.7;
-const WHIP_SECONDS = 0.7;
-const WHIP = 0.8;
+const WHIP_SECONDS = 0.8;
+const WHIP = 0.5;
+const WHIP_LAG = 0.05;
 // Barre : elle tourne d'un bord sur l'autre (radians, période en secondes).
 const WHEEL_TURN = 0.35;
 const WHEEL_PERIOD = 5;
@@ -133,14 +128,10 @@ export class BossModel {
   private nextShooter = 0;
   // Pointe de la dernière tentacule qui a tiré : départ du projectile.
   private tip: TransformNode | null = null;
-  // Cercle d'alerte du Fracas des abysses : contour fixe et remplissage qui grandit pendant l'incantation.
-  private warning: Mesh;
-  private warningFill: Mesh;
   // Eau de la carte (null : pas de remous) et minuteries des remous.
   water: BossWater | null = null;
   private ringTimer = 0;
   private foamTimer = 0;
-  private lastSlamming = 0;
   private touches = new Map<TransformNode, { timer: number; last: Vector3 | null }>();
   private readonly delta = new Quaternion();
   private readonly turn = new Quaternion();
@@ -148,27 +139,6 @@ export class BossModel {
   constructor(scene: Scene, parent: TransformNode) {
     this.holder = new TransformNode("kraken", scene);
     this.holder.parent = parent;
-    const makeDisc = (name: string, alpha: number) => {
-      const disc = CreateDisc(name, { radius: 1, tessellation: 48 }, scene);
-      const material = new StandardMaterial(name, scene);
-      material.diffuseColor = Color3.Black();
-      material.emissiveColor = new Color3(1, 0.15, 0.1);
-      material.disableLighting = true;
-      material.alpha = alpha;
-      material.disableDepthWrite = true;
-      disc.material = material;
-      disc.isPickable = false;
-      disc.rotation.x = Math.PI / 2;
-      // Dessiné par-dessus le décor : visible sur les berges comme sur l'eau.
-      disc.renderingGroupId = 1;
-      disc.parent = parent;
-      disc.position.y = WARNING_HEIGHT;
-      disc.setEnabled(false);
-      return disc;
-    };
-    this.warning = makeDisc("kraken-warning", 0.22);
-    this.warningFill = makeDisc("kraken-warning-fill", 0.35);
-    this.warning.scaling.setAll(CONTROL_RULES.bossSlamRadius);
     void LoadAssetContainerAsync(assetUrl(KRAKEN_FILE), scene)
       .then((container) => {
         if (this.disposed) {
@@ -194,11 +164,6 @@ export class BossModel {
         this.rig(container.transformNodes);
       })
       .catch((error: unknown) => console.error("Kraken : chargement impossible", error));
-  }
-
-  // Point d'ancrage à « depth » mètres de la surface de l'eau (négatif : dessous) : le cercle d'alerte reste à la surface.
-  setDepth(depth: number) {
-    for (const disc of [this.warning, this.warningFill]) disc.position.y = -depth + WARNING_HEIGHT;
   }
 
   get loaded(): boolean {
@@ -296,11 +261,6 @@ export class BossModel {
       y -= dying * SINK_DEAD;
     }
     this.holder.position.y = y;
-    // Cercle d'alerte pendant l'incantation du Fracas : son remplissage atteint le bord quand le coup part.
-    const warned = alive && slamming > 0;
-    this.warning.setEnabled(warned);
-    this.warningFill.setEnabled(warned);
-    if (warned) this.warningFill.scaling.setAll(Math.max(0.05, Math.min(1, slamming)) * CONTROL_RULES.bossSlamRadius);
     this.holder.rotation.y = FRONT_YAW;
     this.holder.rotation.z = Math.sin(t * 0.9) * SWAY;
     this.holder.rotation.x = Math.sin(t * 0.7 + 1) * SWAY;
@@ -315,7 +275,7 @@ export class BossModel {
       this.head.rest.multiplyToRef(this.delta, this.head.node.rotationQuaternion!);
     }
     this.swingChains(dt);
-    this.stirWater(dt, alive, slamming);
+    this.stirWater(dt, alive);
     if (this.wheel) {
       const angle = Math.sin((t * Math.PI * 2) / WHEEL_PERIOD) * WHEEL_TURN * (1 - dying);
       Quaternion.RotationAxisToRef(this.wheel.bend, angle, this.turn);
@@ -329,13 +289,17 @@ export class BossModel {
     const t = this.time;
     for (const chain of this.chains.values()) {
       chain.whip += dt;
-      const whip = chain.whip < WHIP_SECONDS ? whipCurve(chain.whip / WHIP_SECONDS) : 0;
       chain.joints.forEach((joint, i) => {
         const along = (i + 1) / chain.joints.length;
         const wave = Math.sin((t * Math.PI * 2) / WAVE_PERIOD + chain.phase - i * WAVE_LAG);
         const side = Math.cos((t * Math.PI * 2) / (WAVE_PERIOD * 1.7) + chain.phase - i * WAVE_LAG);
-        const bend = (wave * WAVE * (0.5 + along) + whip * WHIP * along - rise * 0.35 + dying * 0.5) * (i === 0 ? 0.4 : 1);
-        const twist = side * WAVE * 0.6 * along;
+        // Coup de fouet : toute la tentacule s'y met, de la base à la pointe (la vague part de la base, WHIP_LAG plus
+        // tard à chaque os), plus fort vers la pointe.
+        const progress = (chain.whip - i * WHIP_LAG) / WHIP_SECONDS;
+        const whip = progress > 0 && progress < 1 ? whipCurve(progress) * WHIP * (0.55 + 0.45 * along) : 0;
+        const idle = (wave * WAVE * (0.5 + along) - rise * 0.35 + dying * 0.5) * (i === 0 ? 0.4 : 1);
+        const bend = idle + whip;
+        const twist = side * WAVE * 0.6 * along + whip * 0.25;
         Quaternion.RotationAxisToRef(joint.bend, bend, this.delta);
         Quaternion.RotationAxisToRef(joint.twist, twist, this.turn);
         this.delta.multiplyInPlace(this.turn);
@@ -403,12 +367,10 @@ export class BossModel {
   }
 
   // Remous dans l'eau autour de lui (s'il est dans l'eau, et son modèle chargé).
-  private stirWater(frameDt: number, alive: boolean, slamming: number) {
+  private stirWater(frameDt: number, alive: boolean) {
     // Image très en retard (onglet en arrière-plan) : pas de rattrapage de toute l'écume perdue.
     const dt = Math.min(frameDt, 0.1);
     const water = this.water;
-    const wasSlamming = this.lastSlamming;
-    this.lastSlamming = slamming;
     if (!water || !this.loaded) return;
     const body = this.holder.getAbsolutePosition();
     const surface = water.surface(body.x, body.z);
@@ -440,14 +402,6 @@ export class BossModel {
       return;
     }
     if (!alive) return;
-    // Fracas des abysses : au coup (fin de l'incantation), une vague jusqu'au bord du cercle rouge et des gerbes.
-    if (wasSlamming > 0.75 && slamming === 0) {
-      water.emit("kraken-wave", body.x, y, body.z, 1, CONTROL_RULES.bossSlamRadius / WAVE_RADIUS);
-      for (let i = 0; i < 10; i++) {
-        const at = around(1.2, CONTROL_RULES.bossSlamRadius * 0.8);
-        water.emit("kraken-splash", at.x, y, at.z, 6);
-      }
-    }
     // Grands ronds autour du corps.
     this.ringTimer -= dt;
     if (this.ringTimer <= 0) {
@@ -486,10 +440,6 @@ export class BossModel {
     this.disposed = true;
     for (const mesh of this.meshes) mesh.dispose(false, true);
     for (const skeleton of this.skeletons) skeleton.dispose();
-    for (const disc of [this.warning, this.warningFill]) {
-      disc.material?.dispose();
-      disc.dispose();
-    }
     this.holder.dispose();
   }
 }

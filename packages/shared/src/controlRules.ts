@@ -46,8 +46,9 @@ export interface ControlRules {
   // la zone qu'ils tiennent est calme (dans les zones voisines, neutres ou adverses : rien à ramasser dans la sienne).
   botPickupDetour: number;
   botRoamRange: number;
-  // Boss neutre (le Kraken, décidé le 2026-12-06) : apparition (minutes de combat), points de vie, attaque de zone
-  // (dégâts, rayon, intervalle, préavis du cercle au sol), bolts de poison sur sa cible (dégâts à l'impact, dégâts du
+  // Boss neutre (le Kraken, décidé le 2026-12-06) : apparition (minutes de combat), points de vie, Fracas des abysses
+  // (colonnes d'eau sous ses cibles, revu le 2026-12-07 : dégâts, rayon d'une colonne, intervalle, préavis des ronds au
+  // sol, nombre de cibles, temps en l'air), bolts de poison sur sa cible (dégâts à l'impact, dégâts du
   // poison sur bossBoltDotSeconds, intervalle entre deux salves de 3), tir de base
   // (Jet des abysses : dégâts, intervalle), régénération (PV/s) quand personne n'est à portée, bonus de dégâts (%) du camp qui l'achève et sa durée (s).
   bossSpawnMinutes: number;
@@ -56,6 +57,8 @@ export interface ControlRules {
   bossSlamRadius: number;
   bossSlamInterval: number;
   bossSlamWarning: number;
+  bossSlamTargets: number;
+  bossSlamLift: number;
   bossBoltDamage: number;
   bossBoltDot: number;
   bossBoltDotSeconds: number;
@@ -93,9 +96,11 @@ export const DEFAULT_CONTROL_RULES: ControlRules = {
   bossSpawnMinutes: 3,
   bossHp: 15000,
   bossSlamDamage: 900,
-  bossSlamRadius: 5,
+  bossSlamRadius: 2.5,
   bossSlamInterval: 6.5,
-  bossSlamWarning: 1.5,
+  bossSlamWarning: 2,
+  bossSlamTargets: 3,
+  bossSlamLift: 1,
   bossBoltDamage: 150,
   bossBoltDot: 300,
   bossBoltDotSeconds: 10,
@@ -137,6 +142,8 @@ export const CONTROL_RULE_LIMITS: Record<keyof ControlRules, { min: number; max:
   bossSlamRadius: { min: 1, max: 20, step: 0.5 },
   bossSlamInterval: { min: 2, max: 60, step: 0.5 },
   bossSlamWarning: { min: 0.5, max: 5, step: 0.1 },
+  bossSlamTargets: { min: 1, max: 8, step: 1 },
+  bossSlamLift: { min: 0, max: 3, step: 0.1 },
   bossBoltDamage: { min: 0, max: 2000, step: 10 },
   bossBoltDot: { min: 0, max: 3000, step: 10 },
   bossBoltDotSeconds: { min: 1, max: 30, step: 1 },

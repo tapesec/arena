@@ -13,9 +13,11 @@ import type { PlayerRuntime } from "../PlayerRuntime";
 // La Provocation du Gardien (à portée) le force sur lui et le place en tête de la table.
 //
 // Attaques : « Jet des abysses » (projectile magique lancé d'une tentacule, son attaque de base) toutes les
-// bossShotInterval secondes, « Fracas des abysses » (zone autour de lui, annoncée par l'incantation) toutes les
-// bossSlamInterval secondes quand un ennemi est assez près, salves de 3 bolts de poison sur sa cible toutes les
-// bossBoltInterval secondes.
+// bossShotInterval secondes, salves de 3 bolts de poison sur sa cible toutes les bossBoltInterval secondes, et toutes
+// les bossSlamInterval secondes le « Fracas des abysses » (revu le 2026-12-07) : il se dresse (incantation), des ronds
+// se forment au pied de bossSlamTargets ennemis à sa portée (pris au hasard) pendant bossSlamWarning secondes, puis une
+// colonne d'eau jaillit à chacun de ces endroits : ceux qui y sont encore (rayon bossSlamRadius) sont blessés et
+// projetés en l'air (étourdis bossSlamLift secondes). On l'évite en quittant les ronds.
 //
 // Personne de sa table à portée pendant RESET_DELAY secondes : il oublie sa table et se régénère (bossRegen PV par
 // seconde) tant que personne ne l'occupe.
@@ -31,6 +33,14 @@ const HEAL_THREAT = 0.5;
 // Temps (s) sans personne à portée avant qu'il oublie sa table et se régénère.
 const RESET_DELAY = 4;
 
+// Colonnes d'eau annoncées (phase « warn », avec le préavis) puis jaillies (phase « erupt », avec les joueurs touchés).
+export interface SpoutEvent {
+  phase: "warn" | "erupt";
+  spots: { x: number; z: number }[];
+  seconds?: number;
+  hit?: string[];
+}
+
 export class BossBrain {
   readonly threat = new Map<string, number>();
   private readonly range: number;
@@ -43,6 +53,11 @@ export class BossBrain {
   private idleTime = 0;
   // Dernière Provocation comptée (lanceur et temps restant) : une nouvelle, même rafraîchie, relève la menace.
   private tauntSeen: { sourceId: string; remaining: number } | null = null;
+  // Colonnes d'eau en préavis : leurs points, et le temps avant qu'elles jaillissent.
+  private spouts: { x: number; z: number }[] = [];
+  private spoutTimer = 0;
+  // Annonce des colonnes aux joueurs (ArenaRoom : message « krakenSpout »).
+  onSpout: ((event: SpoutEvent) => void) | null = null;
 
   constructor(
     private readonly combat: CombatSystem,
@@ -77,6 +92,7 @@ export class BossBrain {
     boss.state.z = this.home.z;
     boss.state.attacking = false;
 
+    this.updateSpouts(dt);
     this.forgetGone();
     const target = this.pickTarget();
     if (!target) {
@@ -100,9 +116,9 @@ export class BossBrain {
     this.slamTimer -= dt;
     this.boltTimer -= dt;
     this.shotTimer -= dt;
-    if (this.slamTimer <= 0 && this.enemyWithin(this.rules.bossSlamRadius)) {
+    if (this.slamTimer <= 0 && this.spouts.length === 0) {
       this.slamTimer = this.rules.bossSlamInterval;
-      this.combat.useAbility(boss.id, "krakenSlam");
+      this.startSpouts();
       return;
     }
     if (this.boltsLeft === 0 && this.boltTimer <= 0) {
@@ -123,6 +139,42 @@ export class BossBrain {
       this.shotTimer = this.rules.bossShotInterval;
       this.combat.useAbility(boss.id, "krakenShot");
     }
+  }
+
+  // --- Fracas des abysses : colonnes d'eau ---
+
+  private startSpouts() {
+    const victims = [...this.combat.players.values()].filter(
+      (p) => p !== this.runtime && p.alive && p.state.team !== this.runtime.state.team && this.reachable(p),
+    );
+    if (!victims.length) return;
+    // Au hasard parmi ceux à portée.
+    for (let i = victims.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [victims[i], victims[j]] = [victims[j], victims[i]];
+    }
+    this.spouts = victims.slice(0, Math.max(1, Math.round(this.rules.bossSlamTargets))).map((p) => ({ x: p.state.x, z: p.state.z }));
+    this.spoutTimer = this.rules.bossSlamWarning;
+    // Il se dresse pendant le préavis (l'incantation ne fait rien d'autre : voir krakenSlam).
+    this.combat.useAbility(this.runtime.id, "krakenSlam");
+    this.onSpout?.({ phase: "warn", spots: this.spouts, seconds: this.spoutTimer });
+  }
+
+  private updateSpouts(dt: number) {
+    if (!this.spouts.length) return;
+    this.spoutTimer -= dt;
+    if (this.spoutTimer > 0) return;
+    const spots = this.spouts;
+    this.spouts = [];
+    const hit = new Set<string>();
+    for (const player of this.combat.players.values()) {
+      if (player === this.runtime || !player.alive || player.state.team === this.runtime.state.team) continue;
+      // Une seule colonne compte par joueur, même s'il est dans plusieurs.
+      if (!spots.some((spot) => distance(spot, player.state) <= this.rules.bossSlamRadius)) continue;
+      this.combat.spoutHit(this.runtime, player, this.rules.bossSlamDamage, "krakenSlam", this.rules.bossSlamLift);
+      hit.add(player.id);
+    }
+    this.onSpout?.({ phase: "erupt", spots, hit: [...hit] });
   }
 
   // --- Menace ---
@@ -185,11 +237,4 @@ export class BossBrain {
     state.hp = Math.min(state.maxHp, state.hp + this.rules.bossRegen * dt);
   }
 
-  private enemyWithin(radius: number): boolean {
-    for (const player of this.combat.players.values()) {
-      if (player === this.runtime || !player.alive || player.state.team === this.runtime.state.team) continue;
-      if (distance(player.state, this.runtime.state) <= radius) return true;
-    }
-    return false;
-  }
 }

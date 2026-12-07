@@ -74,6 +74,7 @@ import {
 } from "./hudFrames";
 import { PerfBench } from "./perfBench";
 import { Comet } from "./comet";
+import { KrakenSpouts } from "./krakenSpout";
 import { FINAL_STINGER_VOLUMES, FINAL_STINGERS, MUSIC } from "./commonSounds";
 import { createLights, createSky } from "./environment";
 import { COMMON_SOUND_CHOICES, audio, choiceRecipes } from "../audio/AudioManager";
@@ -285,6 +286,11 @@ export class Game {
   private disposed = false;
   // Comète du Kraken en cours (voir comet.ts).
   private comet: Comet | null = null;
+  // Colonnes d'eau du Fracas des abysses (voir krakenSpout.ts).
+  private spouts = new KrakenSpouts({
+    surface: (x, z) => this.mapStage?.surfaceAt(x, z) ?? terrainHeight(x, z),
+    emit: (name, x, y, z, count, scale) => this.mapStage?.emitWater(name, x, y, z, count, scale),
+  });
   private perfBench: PerfBench | null = null;
   // Finale dont la musique a été lancée (camps qui réapparaissent encore, -1 : pas de finale ; undefined : pas encore vu
   // le combat), et musique de la finale déjà lancée.
@@ -780,6 +786,14 @@ export class Game {
         }
       });
       hud.setBossNotice({ text: t("boss.comet", { seconds: Math.round(event.seconds) }), tone: "boss" });
+    });
+    // Fracas des abysses : ronds au pied des cibles, puis colonnes d'eau (et les joueurs touchés partent en l'air).
+    this.room.onMessage("krakenSpout", (event: { phase: "warn" | "erupt"; spots: { x: number; z: number }[]; seconds?: number; hit?: string[] }) => {
+      if (event.phase === "warn") this.spouts.warn(event.spots, event.seconds ?? CONTROL_RULES.bossSlamWarning);
+      else {
+        this.spouts.erupt(event.spots);
+        for (const id of event.hit ?? []) this.players.get(id)?.lift(CONTROL_RULES.bossSlamLift);
+      }
     });
     this.room.onMessage("bossSpawned", () => hud.setBossNotice({ text: t("boss.spawned"), tone: "boss" }));
     this.room.onMessage("bossSlain", (event: { team: number }) => {
@@ -1379,6 +1393,7 @@ export class Game {
     this.perfBench?.update(dt, match.phase === "fighting" && !this.paused);
     // La comète s'arrête pendant la pause d'une finale, comme le compte à rebours du serveur.
     this.comet?.update(this.paused ? 0 : dt);
+    this.spouts.update(this.paused ? 0 : dt);
     this.spellEffects.updateGuardLinks(this.guardLinks());
 
     t = perf.time("zones", t);

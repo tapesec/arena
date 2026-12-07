@@ -138,17 +138,24 @@ describe("Kraken", () => {
     assert.ok(kraken.state.hp > 10500, `PV ${kraken.state.hp}`);
   });
 
-  it("le Fracas des abysses blesse les ennemis autour de lui à la fin de l'incantation", () => {
-    brain = new BossBrain(combat, kraken, { x: OX, z: 0 }, { ...DEFAULT_CONTROL_RULES, bossSlamInterval: 0.1, bossBoltInterval: 60 });
-    const a = spawn("a", "lame", 0, 0, 1.5);
-    const far = spawn("f", "arcaniste", 1, 0, 12);
-    brain.onDamaged(a, 100);
+  it("Fracas des abysses : des colonnes d'eau sous ses cibles, qui blessent et projettent en l'air ceux restés dedans", () => {
+    brain = new BossBrain(combat, kraken, { x: OX, z: 0 }, { ...DEFAULT_CONTROL_RULES, bossSlamInterval: 0.1, bossBoltInterval: 60, bossShotInterval: 60, bossSlamTargets: 2 });
+    const events: string[] = [];
+    brain.onSpout = (event) => events.push(event.phase);
+    const stay = spawn("s", "lame", 0, 0, 10);
+    const leave = spawn("l", "arcaniste", 1, 0, -10);
+    brain.onDamaged(stay, 100);
     run(0.2);
+    assert.deepEqual(events, ["warn"]);
     assert.equal(kraken.state.castAbility, "krakenSlam");
-    const hpA = a.state.hp;
+    // L'un quitte son rond, l'autre reste.
+    leave.state.z = -20;
+    const hpStay = stay.state.hp;
     run(DEFAULT_CONTROL_RULES.bossSlamWarning + 0.1);
-    assert.ok(a.state.hp < hpA - 500, `Lame à ${a.state.hp}`);
-    assert.equal(far.state.hp, far.state.maxHp);
+    assert.deepEqual(events.slice(0, 2), ["warn", "erupt"]);
+    assert.ok(stay.state.hp < hpStay - 500, `Lame à ${stay.state.hp}`);
+    assert.ok(stay.has("stun"));
+    assert.equal(leave.state.hp, leave.state.maxHp);
   });
 
   it("frappé pendant son Fracas, il ne s'interrompt pas", () => {

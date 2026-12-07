@@ -41,7 +41,6 @@ export const VISUALS: Record<string, CodeVisual> = {
   // Kraken : bolt de poison (cœur vert), Fracas des abysses (onde autour de lui).
   krakenShot: { core: 0.4 },
   krakenBolt: { core: 0.45 },
-  krakenSlam: { area: ["frostWave"] },
   heal: { ground: ["healColumn"] },
   instantHeal: { impact: ["healFlash"] },
   groupHeal: { area: ["healField"] },
