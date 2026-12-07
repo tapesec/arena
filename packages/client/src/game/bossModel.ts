@@ -97,10 +97,10 @@ interface Chain {
 export type BossPose = "idle" | "shot" | "slam" | "death";
 
 // L'eau de la carte, vue du Kraken : sa surface en (x, z) (-Infinity : pas d'eau) et les particules d'eau (voir
-// ambience.ts : kraken-ring, kraken-foam, kraken-splash, kraken-wave, wade-ring).
+// ambience.ts : kraken-ring, kraken-foam, kraken-splash, kraken-wave, kraken-touch).
 export interface BossWater {
   surface(x: number, z: number): number;
-  emit(name: string, x: number, y: number, z: number, count?: number): void;
+  emit(name: string, x: number, y: number, z: number, count?: number, scale?: number): void;
 }
 
 // Remous : grands ronds autour du corps (toutes les RING_EVERY secondes, au hasard autour), écume en couronne (rayon en
@@ -113,6 +113,10 @@ const TOUCH_EVERY = [0.5, 1.1];
 const TOUCH_BAND = 0.35;
 const SPLASH_SPEED = 1.8;
 const MODEL_TOP = 7;
+// Au plus tant de ronds de tentacules par image (ils ne doivent pas tous partir ensemble) ; rayon final de la vague
+// « kraken-wave » à l'échelle 1 (m), pour la mettre au rayon du Fracas.
+const TOUCHES_PER_FRAME = 3;
+const WAVE_RADIUS = 4.9;
 
 export class BossModel {
   private holder: TransformNode;
@@ -399,15 +403,18 @@ export class BossModel {
   }
 
   // Remous dans l'eau autour de lui (s'il est dans l'eau, et son modèle chargé).
-  private stirWater(dt: number, alive: boolean, slamming: number) {
+  private stirWater(frameDt: number, alive: boolean, slamming: number) {
+    // Image très en retard (onglet en arrière-plan) : pas de rattrapage de toute l'écume perdue.
+    const dt = Math.min(frameDt, 0.1);
     const water = this.water;
     const wasSlamming = this.lastSlamming;
     this.lastSlamming = slamming;
     if (!water || !this.loaded) return;
     const body = this.holder.getAbsolutePosition();
     const surface = water.surface(body.x, body.z);
-    // Pas d'eau, ou le Kraken entièrement dessous ou dessus.
-    if (!Number.isFinite(surface) || body.y > surface || body.y + MODEL_TOP < surface) return;
+    // Pas d'eau, ou le Kraken posé hors de l'eau (sa mort, elle, se joue jusqu'au bout, même une fois englouti).
+    if (!Number.isFinite(surface) || body.y > surface) return;
+    if (this.deathTime === null && body.y + MODEL_TOP < surface) return;
     const y = surface + 0.03;
     const around = (min: number, max: number) => {
       const angle = Math.random() * Math.PI * 2;
@@ -435,7 +442,7 @@ export class BossModel {
     if (!alive) return;
     // Fracas des abysses : au coup (fin de l'incantation), une vague jusqu'au bord du cercle rouge et des gerbes.
     if (wasSlamming > 0.75 && slamming === 0) {
-      water.emit("kraken-wave", body.x, y, body.z);
+      water.emit("kraken-wave", body.x, y, body.z, 1, CONTROL_RULES.bossSlamRadius / WAVE_RADIUS);
       for (let i = 0; i < 10; i++) {
         const at = around(1.2, CONTROL_RULES.bossSlamRadius * 0.8);
         water.emit("kraken-splash", at.x, y, at.z, 6);
@@ -458,6 +465,7 @@ export class BossModel {
     // Tentacules qui frôlent ou fendent la surface.
     const nodes: TransformNode[] = [...this.limbs.map((l) => l.node)];
     for (const chain of this.chains.values()) for (const joint of chain.joints) nodes.push(joint.node);
+    let touches = 0;
     for (const node of nodes) {
       let touch = this.touches.get(node);
       if (!touch) this.touches.set(node, (touch = { timer: Math.random() * TOUCH_EVERY[1], last: null }));
@@ -465,9 +473,10 @@ export class BossModel {
       const speed = touch.last && dt > 0 ? Vector3.Distance(at, touch.last) / dt : 0;
       (touch.last ??= new Vector3()).copyFrom(at);
       touch.timer -= dt;
-      if (touch.timer > 0 || Math.abs(at.y - surface) > TOUCH_BAND) continue;
+      if (touch.timer > 0 || Math.abs(at.y - surface) > TOUCH_BAND || touches >= TOUCHES_PER_FRAME) continue;
+      touches++;
       touch.timer = TOUCH_EVERY[0] + Math.random() * (TOUCH_EVERY[1] - TOUCH_EVERY[0]);
-      water.emit("wade-ring", at.x, y, at.z);
+      water.emit("kraken-touch", at.x, y, at.z);
       if (speed > SPLASH_SPEED) water.emit("kraken-splash", at.x, y, at.z, 5);
     }
   }

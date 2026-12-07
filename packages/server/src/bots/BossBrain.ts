@@ -1,4 +1,4 @@
-import { BOSS_RANGE_DEFAULT, CONTROL_RULES, MELEE_RANGE, NO_INPUT, distance, hasLineOfSight, type ControlRules, type Position } from "@arena/shared";
+import { BOSS_RANGE_DEFAULT, bossFacing, CONTROL_RULES, MELEE_RANGE, NO_INPUT, distance, hasLineOfSight, type ControlRules, type Position } from "@arena/shared";
 import type { CombatSystem } from "../CombatSystem";
 import type { PlayerRuntime } from "../PlayerRuntime";
 
@@ -82,7 +82,7 @@ export class BossBrain {
     if (!target) {
       this.combat.setTarget(boss.id, null);
       // Sans cible : il revient à son orientation de la carte.
-      if (this.home.ry !== undefined) boss.state.facing = this.home.ry;
+      boss.state.facing = bossFacing(this.home);
       this.boltsLeft = 0;
       this.idleTime += dt;
       if (this.idleTime >= RESET_DELAY) {

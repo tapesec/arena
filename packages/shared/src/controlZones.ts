@@ -20,7 +20,7 @@ export const DEFAULT_CONTROL: MapControl = {
     { x: -24, z: -66 },
   ],
   // Le Kraken : dans l'étang, entre les deux pontons (décidé le 2026-12-06).
-  boss: { x: -52, z: -57, range: BOSS_RANGE_DEFAULT, y: BOSS_HEIGHT_DEFAULT, ry: Math.atan2(52, 57) },
+  boss: { x: -52, z: -57, range: BOSS_RANGE_DEFAULT, y: BOSS_HEIGHT_DEFAULT },
 };
 
 // Nombre de zones de contrôle.
@@ -40,9 +40,8 @@ export function normalizeControl(control: MapControl | undefined): MapControl {
   const range = Number.isFinite(control.boss?.range) ? Math.min(BOSS_RANGE_MAX, Math.max(BOSS_RANGE_MIN, control.boss!.range!)) : BOSS_RANGE_DEFAULT;
   const y = Number.isFinite(control.boss?.y) ? Math.min(BOSS_HEIGHT_MAX, Math.max(BOSS_HEIGHT_MIN, control.boss!.y!)) : BOSS_HEIGHT_DEFAULT;
   const spot = control.boss && Number.isFinite(control.boss.x) && Number.isFinite(control.boss.z) ? control.boss : DEFAULT_CONTROL.boss!;
-  // Sans orientation réglée : face au centre de la carte.
-  const ry = Number.isFinite(control.boss?.ry) ? control.boss!.ry! : Math.atan2(-spot.x, -spot.z);
-  const boss = { x: spot.x, z: spot.z, range, y, ry };
+  // Orientation gardée seulement si elle a été réglée (sinon : face au centre, voir bossFacing).
+  const boss = { x: spot.x, z: spot.z, range, y, ...(Number.isFinite(control.boss?.ry) && { ry: control.boss!.ry! }) };
   return { cuts, steles, boss };
 }
 
@@ -69,4 +68,9 @@ export function controlZoneAt(frame: ControlFrame | null, x: number, z: number):
   if (!frame) return 1;
   const s = (x - frame.ax) * frame.ux + (z - frame.az) * frame.uz;
   return s < frame.cuts[0] ? 0 : s < frame.cuts[1] ? 1 : 2;
+}
+
+// Orientation du Kraken sans cible : celle réglée sur la carte, sinon face au centre de la carte (où qu'il soit placé).
+export function bossFacing(boss: { x: number; z: number; ry?: number }): number {
+  return boss.ry ?? Math.atan2(-boss.x, -boss.z);
 }

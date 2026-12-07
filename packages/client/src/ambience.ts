@@ -338,6 +338,24 @@ const KINDS: Kind[] = [
     grow: 2.6,
   },
   {
+    // Ronds là où ses tentacules frôlent l'eau (à part de ceux des joueurs, qu'ils ne doivent pas épuiser).
+    name: "kraken-touch",
+    count: 60,
+    bank: -1,
+    emitOnly: true,
+    shape: ring,
+    additive: false,
+    flat: true,
+    colors: [new Color3(0.88, 0.94, 0.97)],
+    alpha: 0.55,
+    size: [0.8, 1],
+    life: [1.1, 1.4],
+    above: [0, 0],
+    speed: 0,
+    fade: 0.1,
+    grow: 2.2,
+  },
+  {
     name: "kraken-foam",
     count: 90,
     bank: -1,
@@ -562,7 +580,8 @@ export class Ambience {
   }
 
   // Lance « count » particules de la sorte « name » en (x, y, z) (pas du personnage dans l'eau…), si elles sont libres.
-  emit(name: string, x: number, y: number, z: number, count = 1) {
+  // scale : taille des particules (1 : celle de la sorte ; la vague du Fracas suit son rayon).
+  emit(name: string, x: number, y: number, z: number, count = 1, scale = 1) {
     if (!this.enabled) return;
     const layer = this.layers.find((l) => l.kind.name === name);
     if (!layer) return;
@@ -570,6 +589,7 @@ export class Ambience {
       if (count <= 0) break;
       if (mote.alive) continue;
       launch(layer.kind, mote, x, y, z);
+      mote.size *= scale;
       count--;
     }
   }

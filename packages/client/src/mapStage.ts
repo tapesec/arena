@@ -35,7 +35,7 @@ import { UtilityLayerRenderer } from "@babylonjs/core/Rendering/utilityLayerRend
 import { Scene } from "@babylonjs/core/scene";
 import { GLTFLoaderAnimationStartMode } from "@babylonjs/loaders/glTF/glTFFileLoader";
 import { registerBuiltInLoaders } from "@babylonjs/loaders/dynamic";
-import { ARENA, BOSS_HEIGHT_DEFAULT, BOSS_HEIGHT_MAX, BOSS_HEIGHT_MIN, BOSS_RANGE_DEFAULT, CLASSES, CONTROL_RULES, DEFAULT_CONTROL, terrainHeight, SOUND_MIX_KEYS, MAP_ZONE, WALK_NONE, WALK_RESOLUTION, decodeBase64, encodeBase64, type MapPlay, type MapMusic, type MapSoundMix, type MapEmitterKind, decodeGrids, encodeHeights, type MapStart, type MapControl, normalizeControl, controlFrame, controlZoneAt, mapHeight, NO_WATER, type ScatterRule, type GameMap, type MapCollision, type MapGrids, type MapObject } from "@arena/shared";
+import { ARENA, bossFacing, BOSS_HEIGHT_DEFAULT, BOSS_HEIGHT_MAX, BOSS_HEIGHT_MIN, BOSS_RANGE_DEFAULT, CLASSES, CONTROL_RULES, DEFAULT_CONTROL, terrainHeight, SOUND_MIX_KEYS, MAP_ZONE, WALK_NONE, WALK_RESOLUTION, decodeBase64, encodeBase64, type MapPlay, type MapMusic, type MapSoundMix, type MapEmitterKind, decodeGrids, encodeHeights, type MapStart, type MapControl, normalizeControl, controlFrame, controlZoneAt, mapHeight, NO_WATER, type ScatterRule, type GameMap, type MapCollision, type MapGrids, type MapObject } from "@arena/shared";
 import catalogJson from "./mapCatalog.json";
 import { assetUrl } from "./assets";
 import { createLights, createSky, GROUND_TEXTURES } from "./game/environment";
@@ -924,8 +924,8 @@ export class MapStage {
   }
 
   // Particules d'eau lancées par le jeu (le Kraken) : ronds, écume, gerbes (voir ambience.ts), si l'ambiance est active.
-  emitWater(name: string, x: number, y: number, z: number, count = 1) {
-    this.ambience?.emit(name, x, y, z, count);
+  emitWater(name: string, x: number, y: number, z: number, count = 1, scale = 1) {
+    this.ambience?.emit(name, x, y, z, count, scale);
   }
 
   // Surface où poser ce qui flotte au-dessus du sol (marques des sorts, brouillard de guerre) : le sol, ou l'eau qui le
@@ -2217,7 +2217,7 @@ export class MapStage {
       pick.visibility = 0;
       pick.isPickable = true;
       const model = new BossModel(this.scene, anchor);
-      model.water = { surface: (x, z) => this.waterAt(x, z), emit: (name, x, y, z, count) => this.emitWater(name, x, y, z, count) };
+      model.water = { surface: (x, z) => this.waterAt(x, z), emit: (name, x, y, z, count, scale) => this.emitWater(name, x, y, z, count, scale) };
       this.bossPreview = { anchor, model };
     }
     this.bossPreview.anchor.position.set(boss.x, this.surfaceAt(boss.x, boss.z) + boss.y, boss.z);
@@ -2237,7 +2237,7 @@ export class MapStage {
   // Point d'apparition et portée d'aggro du Kraken sur cette carte.
   get bossSpot(): { x: number; z: number; range: number; y: number; ry: number } {
     const boss = normalizeControl(this.control).boss ?? DEFAULT_CONTROL.boss!;
-    return { x: boss.x, z: boss.z, range: boss.range ?? BOSS_RANGE_DEFAULT, y: boss.y ?? BOSS_HEIGHT_DEFAULT, ry: boss.ry ?? 0 };
+    return { x: boss.x, z: boss.z, range: boss.range ?? BOSS_RANGE_DEFAULT, y: boss.y ?? BOSS_HEIGHT_DEFAULT, ry: bossFacing(boss) };
   }
 
   // Kraken choisi : les flèches de déplacement (comme un décor) sont sur lui ; à la fin du geste, son point d'apparition
