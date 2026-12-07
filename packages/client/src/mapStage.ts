@@ -1452,6 +1452,8 @@ export class MapStage {
   // la berge le coupe). Couleur de la rive la plus proche (claire à l'Aube, sombre au Crépuscule), écume au bord.
   private rebuildRiver() {
     this.riverStale = false;
+    // La surface de l'eau change : le Kraken (placé par rapport à elle) est replacé.
+    this.startsStale = true;
     this.riverMesh?.dispose();
     this.riverMesh = null;
     const river = (this.river = this.computeRiver());
@@ -2287,11 +2289,8 @@ export class MapStage {
     handle.ry = this.bossSpot.ry;
   }
 
-  // Un clic sur le Kraken (sa boîte de sélection invisible) ?
-  private pickBoss(): boolean {
-    const pick = this.scene.pick(this.scene.pointerX, this.scene.pointerY, (mesh) => mesh.name === "map-kraken-pick");
-    return !!pick?.hit;
-  }
+  // Le Kraken se choisit d'un clic (sa boîte invisible), sauf dans l'onglet NPC (rien ne s'y enregistre).
+  bossEditable = true;
 
   setBossPose(pose: BossPose) {
     this.bossPose = pose;
@@ -3100,6 +3099,7 @@ export class MapStage {
   }
 
   private releaseSelection() {
+    this.releaseBoss();
     this.stopMovingLight();
     for (const id of this.selection) {
       const anchor = this.anchors.get(id);
@@ -3118,7 +3118,6 @@ export class MapStage {
 
   private selectIds(ids: string[]) {
     this.releaseSelection();
-    if (ids.length) this.releaseBoss();
     const objects = ids.flatMap((id) => {
       const object = this.doc?.get(id);
       return object && this.anchors.has(id) ? [object] : [];
@@ -3337,15 +3336,15 @@ export class MapStage {
       this.placeHere(event.shiftKey);
       return;
     }
-    // Le Kraken : ses flèches de déplacement ; un clic ailleurs le quitte.
-    if (this.pickBoss()) {
+    // Maj + clic, ou la case « ajouter à la sélection ».
+    const additive = event.shiftKey || this.addToSelection;
+    // Le plus proche sous la souris : un décor, ou le Kraken (sa boîte invisible ; ses poignées, un clic ailleurs le quitte).
+    const pick = this.scene.pick(this.scene.pointerX, this.scene.pointerY, (mesh) => mesh.isPickable && (!!objectIdOf(mesh) || (this.bossEditable && mesh.name === "map-kraken-pick")));
+    if (pick?.hit && pick.pickedMesh?.name === "map-kraken-pick") {
       this.selectBoss();
       return;
     }
     this.releaseBoss();
-    // Maj + clic, ou la case « ajouter à la sélection ».
-    const additive = event.shiftKey || this.addToSelection;
-    const pick = this.scene.pick(this.scene.pointerX, this.scene.pointerY, (mesh) => mesh.isPickable && !!objectIdOf(mesh));
     const id = pick?.hit && pick.pickedMesh ? objectIdOf(pick.pickedMesh) : null;
     if (!id || !this.doc) {
       if (!additive) this.selectIds([]);

@@ -30,6 +30,8 @@ export function NpcLab() {
   useEffect(() => {
     const stage = new MapStage(canvasRef.current!);
     stageRef.current = stage;
+    // Rien ne s'enregistre ici : le Kraken se déplace dans l'onglet Carte.
+    stage.bossEditable = false;
     // Accès depuis la console du navigateur (essais) : window.npcStage.
     (window as unknown as { npcStage?: MapStage }).npcStage = stage;
     let cancelled = false;
