@@ -35,7 +35,7 @@ import { UtilityLayerRenderer } from "@babylonjs/core/Rendering/utilityLayerRend
 import { Scene } from "@babylonjs/core/scene";
 import { GLTFLoaderAnimationStartMode } from "@babylonjs/loaders/glTF/glTFFileLoader";
 import { registerBuiltInLoaders } from "@babylonjs/loaders/dynamic";
-import { ARENA, BOSS_RANGE_DEFAULT, CLASSES, CONTROL_RULES, DEFAULT_CONTROL, terrainHeight, SOUND_MIX_KEYS, MAP_ZONE, WALK_NONE, WALK_RESOLUTION, decodeBase64, encodeBase64, type MapPlay, type MapMusic, type MapSoundMix, type MapEmitterKind, decodeGrids, encodeHeights, type MapStart, type MapControl, normalizeControl, controlFrame, controlZoneAt, mapHeight, NO_WATER, type ScatterRule, type GameMap, type MapCollision, type MapGrids, type MapObject } from "@arena/shared";
+import { ARENA, BOSS_HEIGHT_DEFAULT, BOSS_HEIGHT_MAX, BOSS_HEIGHT_MIN, BOSS_RANGE_DEFAULT, CLASSES, CONTROL_RULES, DEFAULT_CONTROL, terrainHeight, SOUND_MIX_KEYS, MAP_ZONE, WALK_NONE, WALK_RESOLUTION, decodeBase64, encodeBase64, type MapPlay, type MapMusic, type MapSoundMix, type MapEmitterKind, decodeGrids, encodeHeights, type MapStart, type MapControl, normalizeControl, controlFrame, controlZoneAt, mapHeight, NO_WATER, type ScatterRule, type GameMap, type MapCollision, type MapGrids, type MapObject } from "@arena/shared";
 import catalogJson from "./mapCatalog.json";
 import { assetUrl } from "./assets";
 import { createLights, createSky, GROUND_TEXTURES } from "./game/environment";
@@ -2205,7 +2205,8 @@ export class MapStage {
       pick.isPickable = true;
       this.bossPreview = { anchor, model: new BossModel(this.scene, anchor) };
     }
-    this.bossPreview.anchor.position.set(boss.x, mapHeight(grids, boss.x, boss.z), boss.z);
+    this.bossPreview.anchor.position.set(boss.x, this.surfaceAt(boss.x, boss.z) + boss.y, boss.z);
+    this.bossPreview.model.setDepth(boss.y);
     this.bossPreview.anchor.setEnabled(!this.player);
   }
 
@@ -2217,9 +2218,9 @@ export class MapStage {
   private bossPoseTime = 0;
 
   // Point d'apparition et portée d'aggro du Kraken sur cette carte.
-  get bossSpot(): { x: number; z: number; range: number } {
+  get bossSpot(): { x: number; z: number; range: number; y: number } {
     const boss = normalizeControl(this.control).boss ?? DEFAULT_CONTROL.boss!;
-    return { x: boss.x, z: boss.z, range: boss.range ?? BOSS_RANGE_DEFAULT };
+    return { x: boss.x, z: boss.z, range: boss.range ?? BOSS_RANGE_DEFAULT, y: boss.y ?? BOSS_HEIGHT_DEFAULT };
   }
 
   // Kraken choisi : les flèches de déplacement (comme un décor) sont sur lui ; à la fin du geste, son point d'apparition
@@ -2265,14 +2266,15 @@ export class MapStage {
     this.bossRing?.position.set(preview.anchor.position.x - spot.x, 0, preview.anchor.position.z - spot.z);
   }
 
-  // Fin du geste : le point d'apparition va où il a été posé (au sol : la hauteur n'est pas gardée).
+  // Fin du geste : le point d'apparition va où il a été posé, sa hauteur comptée depuis la surface de l'eau.
   private endBossDrag(handle: { start: Vector3 }) {
     const at = this.bossPreview?.anchor.position;
     if (!at) return;
-    if (Math.hypot(at.x - handle.start.x, at.z - handle.start.z) > 1e-4) {
-      this.setControl({ ...this.control, boss: { ...this.bossSpot, x: round(at.x), z: round(at.z) } });
+    if (Vector3.Distance(at, handle.start) > 1e-4) {
+      const y = Math.min(BOSS_HEIGHT_MAX, Math.max(BOSS_HEIGHT_MIN, at.y - this.surfaceAt(at.x, at.z)));
+      this.setControl({ ...this.control, boss: { ...this.bossSpot, x: round(at.x), z: round(at.z), y: Math.round(y * 10) / 10 } });
     }
-    // Recalé au sol, et le cercle redessiné à sa place.
+    // Recalé (hauteur bornée), et le cercle redessiné à sa place.
     this.drawStarts();
     handle.start.copyFrom(this.bossPreview!.anchor.position);
   }

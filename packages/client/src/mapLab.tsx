@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 // Instances légères (végétation dispersée) : ajoute thinInstanceSetBuffer aux maillages.
 import "@babylonjs/core/Meshes/thinInstanceMesh";
-import { BOSS_RANGE_MAX, BOSS_RANGE_MIN, CONTROL_RULES, MAP_EMITTER_KINDS, type MapMusic, type MapSoundMix, type MapEmitterKind, type MapStart, type MapControl, DEFAULT_CONTROL, NO_WATER, type ScatterRule, type GameMap, type MapCollision, type MapObject } from "@arena/shared";
+import { BOSS_HEIGHT_MAX, BOSS_HEIGHT_MIN, BOSS_RANGE_MAX, BOSS_RANGE_MIN, CONTROL_RULES, MAP_EMITTER_KINDS, type MapMusic, type MapSoundMix, type MapEmitterKind, type MapStart, type MapControl, DEFAULT_CONTROL, NO_WATER, type ScatterRule, type GameMap, type MapCollision, type MapObject } from "@arena/shared";
 import { assetUrl } from "./assets";
 import { IS_TOUCH } from "./touch";
 import { GROUND_PAINT_TEXTURES } from "./game/groundPaintMaterial";
@@ -1309,7 +1309,7 @@ function NpcPanel({ stage, control }: { stage: MapStage; control: MapControl }) 
       stage.onBossSelected = null;
     };
   }, [stage]);
-  const change = (values: Partial<{ x: number; z: number; range: number }>) => stage.setControl({ ...control, boss: { ...boss, ...values } });
+  const change = (values: Partial<{ x: number; z: number; range: number; y: number }>) => stage.setControl({ ...control, boss: { ...boss, ...values } });
   return (
     <>
       <h4>PNJ</h4>
@@ -1327,10 +1327,11 @@ function NpcPanel({ stage, control }: { stage: MapStage; control: MapControl }) 
       <div className="map-fields">
         <NumberField label="x" value={boss.x} step={1} onChange={(x) => change({ x })} />
         <NumberField label="z" value={boss.z} step={1} onChange={(z) => change({ z })} />
+        <NumberField label="Hauteur / eau (m)" value={boss.y} step={0.1} min={BOSS_HEIGHT_MIN} onChange={(y) => change({ y: Math.min(BOSS_HEIGHT_MAX, Math.max(BOSS_HEIGHT_MIN, y)) })} />
         <NumberField label="Portée d'aggro (m)" value={boss.range} step={1} min={BOSS_RANGE_MIN} onChange={(range) => change({ range: Math.min(BOSS_RANGE_MAX, Math.max(BOSS_RANGE_MIN, range)) })} />
       </div>
       <p className="lab-note">
-        Clic sur le Kraken (outil Décors) ou « Choisir » : ses flèches le déplacent comme un décor ; un clic ailleurs ou Échap le quitte. Il tombe du ciel au bout de {CONTROL_RULES.bossSpawnMinutes} min de combat, à cet endroit, et n'en bouge plus. Il ne vise et ne tire que dans le cercle vert (sa portée d'aggro, de {BOSS_RANGE_MIN} à {BOSS_RANGE_MAX} m).
+        Clic sur le Kraken (outil Décors) ou « Choisir » : ses flèches le déplacent comme un décor ; un clic ailleurs ou Échap le quitte. Hauteur : celle du bas du Kraken par rapport à la surface de l'eau (négative : plongé), aussi à la flèche verte. Il tombe du ciel au bout de {CONTROL_RULES.bossSpawnMinutes} min de combat, à cet endroit, et n'en bouge plus. Il ne vise et ne tire que dans le cercle vert (sa portée d'aggro, de {BOSS_RANGE_MIN} à {BOSS_RANGE_MAX} m).
         Ses gestes se regardent dans l'onglet NPC.
       </p>
     </>

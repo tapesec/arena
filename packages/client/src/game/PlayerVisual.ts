@@ -8,7 +8,7 @@ import type { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
-import { isBoss, terrainHeight, type ClassId, type EffectKind } from "@arena/shared";
+import { ARENA_MAP, BOSS_HEIGHT_DEFAULT, isBoss, normalizeControl, terrainHeight, type ClassId, type EffectKind } from "@arena/shared";
 import { BossModel } from "./bossModel";
 import type { PredictedBody } from "./prediction";
 import type { TargetReaction } from "./abilityAnimations";
@@ -27,6 +27,9 @@ export interface EffectView {
   // Valeur propre à l'effet (part de vitesse perdue d'un snare).
   value: number;
 }
+
+// Hauteur du Kraken par rapport à l'eau sur la carte du jeu (réglée dans l'éditeur, section PNJ).
+const BOSS_DEPTH = normalizeControl(ARENA_MAP.control).boss?.y ?? BOSS_HEIGHT_DEFAULT;
 
 // Ce que le client lit dans l'état synchronisé par le serveur.
 export interface PlayerView {
@@ -131,6 +134,8 @@ export class PlayerVisual {
 
   // Boss neutre (le Kraken) : son modèle à lui, animé par le code (voir bossModel.ts).
   private boss: BossModel | null = null;
+  // Surface (sol, ou eau qui le recouvre) en (x, z) : donnée par le jeu, pour placer le Kraken par rapport à l'eau.
+  surfaceAt: ((x: number, z: number) => number) | null = null;
 
   constructor(
     private readonly scene: Scene,
@@ -224,8 +229,9 @@ export class PlayerVisual {
       const turn = this.state.facing - this.root.rotation.y;
       this.root.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * smoothing;
     }
-    // Le personnage suit le relief.
-    this.root.position.y = terrainHeight(this.root.position.x, this.root.position.z);
+    // Le personnage suit le relief ; le Kraken se place par rapport à la surface de l'eau (MapControl.boss.y).
+    if (this.boss && this.surfaceAt) this.root.position.y = this.surfaceAt(this.root.position.x, this.root.position.z) + BOSS_DEPTH;
+    else this.root.position.y = terrainHeight(this.root.position.x, this.root.position.z);
 
     // L'équipe est attribuée au lancement de la partie, après l'arrivée du joueur ; celle du joueur local arrive
     // avec son propre état.
@@ -314,6 +320,7 @@ export class PlayerVisual {
     if (isBoss(this.modelClass)) {
       this.boss?.dispose();
       this.boss = new BossModel(this.scene, this.root);
+      this.boss.setDepth(BOSS_DEPTH);
       this.showCapsule(false);
       // Zone de clic à sa taille.
       this.hitbox.scaling.set(BOSS_HITBOX_SCALE, BOSS_HITBOX_HEIGHT_SCALE, BOSS_HITBOX_SCALE);

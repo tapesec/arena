@@ -4,6 +4,10 @@ import type { MapControl, MapStart } from "./gameMap";
 export const BOSS_RANGE_DEFAULT = 30;
 export const BOSS_RANGE_MIN = 5;
 export const BOSS_RANGE_MAX = 60;
+// Hauteur du bas de son modèle par rapport à la surface de l'eau (m), entre ces bornes.
+export const BOSS_HEIGHT_DEFAULT = -1.7;
+export const BOSS_HEIGHT_MIN = -8;
+export const BOSS_HEIGHT_MAX = 4;
 
 // Découpage par défaut (croquis du 2026-11-29) : limites à 32,3 % et 61 % de l'axe entre les départs (zones A et C de
 // même surface sur la carte « arène »), stèles A en haut à droite de sa zone, C en bas à gauche vers l'étang, B à égale
@@ -16,7 +20,7 @@ export const DEFAULT_CONTROL: MapControl = {
     { x: -24, z: -66 },
   ],
   // Le Kraken : dans l'étang, entre les deux pontons (décidé le 2026-12-06).
-  boss: { x: -52, z: -57, range: BOSS_RANGE_DEFAULT },
+  boss: { x: -52, z: -57, range: BOSS_RANGE_DEFAULT, y: BOSS_HEIGHT_DEFAULT },
 };
 
 // Nombre de zones de contrôle.
@@ -34,7 +38,8 @@ export function normalizeControl(control: MapControl | undefined): MapControl {
     return s && Number.isFinite(s.x) && Number.isFinite(s.z) ? { x: s.x, z: s.z } : fallback;
   });
   const range = Number.isFinite(control.boss?.range) ? Math.min(BOSS_RANGE_MAX, Math.max(BOSS_RANGE_MIN, control.boss!.range!)) : BOSS_RANGE_DEFAULT;
-  const boss = control.boss && Number.isFinite(control.boss.x) && Number.isFinite(control.boss.z) ? { x: control.boss.x, z: control.boss.z, range } : DEFAULT_CONTROL.boss;
+  const y = Number.isFinite(control.boss?.y) ? Math.min(BOSS_HEIGHT_MAX, Math.max(BOSS_HEIGHT_MIN, control.boss!.y!)) : BOSS_HEIGHT_DEFAULT;
+  const boss = control.boss && Number.isFinite(control.boss.x) && Number.isFinite(control.boss.z) ? { x: control.boss.x, z: control.boss.z, range, y } : DEFAULT_CONTROL.boss;
   return { cuts, steles, boss };
 }
 

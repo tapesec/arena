@@ -688,10 +688,9 @@ export class Game {
 
     callbacks.onAdd("players", (player, sessionId) => {
       const key = sessionId as string;
-      this.players.set(
-        key,
-        new PlayerVisual(this.scene, player as PlayerView, key, this.characterAssets),
-      );
+      const visual = new PlayerVisual(this.scene, player as PlayerView, key, this.characterAssets);
+      visual.surfaceAt = (x, z) => this.mapStage?.surfaceAt(x, z) ?? terrainHeight(x, z);
+      this.players.set(key, visual);
     });
 
     callbacks.onRemove("players", (_player, sessionId) => {

@@ -82,8 +82,9 @@ export interface MapControl {
   // Stèles des zones A, B et C (pied de la stèle).
   steles: { x: number; z: number }[];
   // Boss neutre (le Kraken) : son point d'apparition (il n'en bouge pas) et le rayon de sa portée d'aggro (m) : il ne
-  // vise et ne tire que dans ce cercle (BOSS_RANGE_DEFAULT par défaut, au plus BOSS_RANGE_MAX).
-  boss?: { x: number; z: number; range?: number };
+  // vise et ne tire que dans ce cercle (BOSS_RANGE_DEFAULT par défaut, au plus BOSS_RANGE_MAX), et la hauteur du bas de
+  // son modèle par rapport à la surface de l'eau (m, négative : plongé ; sur la terre ferme, par rapport au sol).
+  boss?: { x: number; z: number; range?: number; y?: number };
 }
 
 export interface MapStart {

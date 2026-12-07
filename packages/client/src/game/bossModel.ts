@@ -15,12 +15,12 @@ import { assetUrl } from "../assets";
 // (2026-12-07, script ~/devProject/tripo-out/boss-kraken/rig/rig.py) : trois tentacules levées (tentL, tentR à
 // l'arrière, tentF devant à droite, 4 ou 5 os chacune) et la barre du bateau (wheel). Animé par le code : les tentacules
 // ondulent, l'une d'elles fouette à chaque tir (le projectile part de sa pointe), la barre tourne un peu d'un bord sur
-// l'autre, il se dresse pendant son Fracas des abysses et sombre à sa mort. Un peu plongé dans l'eau (SINK).
+// l'autre, il se dresse pendant son Fracas des abysses et sombre à sa mort. Un peu plongé dans l'eau (MapControl.boss.y).
 
 export const KRAKEN_FILE = "models/boss/kraken.glb";
-// Hauteur du modèle (m) et part plongée sous son point d'ancrage (m).
+// Hauteur du modèle (m). Le bas du modèle est à son point d'ancrage, placé par rapport à l'eau (MapControl.boss.y,
+// voir setDepth).
 const HEIGHT = 7;
-const SINK = 1.2;
 // Ondulation : amplitude (m) et période (s) du flottement, balancement (radians).
 const BOB = 0.25;
 const BOB_PERIOD = 3.2;
@@ -29,8 +29,8 @@ const SWAY = 0.05;
 // chapeau) : FRONT_YAW tourne le modèle de Tripo face à elle, TILT le penche un peu vers elle.
 const FRONT_YAW = -Math.PI / 2;
 const TILT = -0.2;
-// Hauteur du cercle d'alerte au-dessus du sol (m) : à la surface de l'étang.
-const WARNING_HEIGHT = 0.6;
+// Hauteur du cercle d'alerte au-dessus de la surface de l'eau (m).
+const WARNING_HEIGHT = 0.1;
 // Mort : il sombre de SINK_DEAD mètres en SINK_SECONDS.
 const SINK_DEAD = 6;
 const SINK_SECONDS = 4;
@@ -115,12 +115,13 @@ export class BossModel {
         }
         container.addAllToScene();
         const root = container.meshes[0];
-        root.parent = this.holder;
-        // Mis à l'échelle : HEIGHT mètres de haut, posé sur son point d'ancrage.
+        // Mis à l'échelle : HEIGHT mètres de haut, le bas posé sur son point d'ancrage. Mesuré seul, à l'origine (les
+        // mesures sont dans le repère du monde : accroché, la place de son ancre les fausserait).
         const { min, max } = root.getHierarchyBoundingVectors(true);
         const scale = HEIGHT / Math.max(max.y - min.y, 1e-3);
         root.scaling.scaleInPlace(scale);
-        root.position.y -= min.y * scale + SINK;
+        root.position.y -= min.y * scale;
+        root.parent = this.holder;
         this.meshes = container.meshes;
         this.skeletons = container.skeletons;
         for (const mesh of this.meshes) {
@@ -131,6 +132,11 @@ export class BossModel {
         this.rig(container.transformNodes);
       })
       .catch((error: unknown) => console.error("Kraken : chargement impossible", error));
+  }
+
+  // Point d'ancrage à « depth » mètres de la surface de l'eau (négatif : dessous) : le cercle d'alerte reste à la surface.
+  setDepth(depth: number) {
+    for (const disc of [this.warning, this.warningFill]) disc.position.y = -depth + WARNING_HEIGHT;
   }
 
   get loaded(): boolean {
