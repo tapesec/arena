@@ -1209,8 +1209,10 @@ export class CombatSystem {
     if (!target.alive) return false;
     this.dealDamage(source, target, amount, abilityId);
     if (!target.alive || lift <= 0) return false;
+    // Projeté seulement si cet étourdissement est bien posé (pas déjà étourdi et insensible au suivant).
+    const before = target.getEffect("stun")?.remaining ?? 0;
     this.applyControl(source, target, "stun", lift, abilityId);
-    return target.has("stun");
+    return (target.getEffect("stun")?.remaining ?? 0) > before;
   }
 
   // Les boss ne se laissent ni faire taire, ni faire oublier, ni aveugler (Near sight) : sinon on les priverait de

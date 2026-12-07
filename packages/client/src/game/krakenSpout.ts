@@ -66,7 +66,8 @@ export class KrakenSpouts {
       warning.left -= dt;
       warning.timer -= dt;
       if (warning.timer > 0) continue;
-      warning.timer = RING_EVERY;
+      // Beaucoup de points à la fois (réserve de ronds partagée, plus petite sur téléphone) : des ronds plus espacés.
+      warning.timer = RING_EVERY * Math.max(1, this.warnings.length / (LOW_POWER ? 3 : 8));
       // Des ronds serrés au début, qui s'élargissent jusqu'au rayon de la colonne à l'approche du jaillissement.
       const y = this.world.surface(warning.x, warning.z) + 0.04;
       this.world.emit("kraken-touch", warning.x, y, warning.z, 1, radius / TOUCH_RING_RADIUS);
