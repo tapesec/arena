@@ -470,7 +470,8 @@ export class BossModel {
       let touch = this.touches.get(node);
       if (!touch) this.touches.set(node, (touch = { timer: Math.random() * TOUCH_EVERY[1], last: null }));
       const at = node.getAbsolutePosition();
-      const speed = touch.last && dt > 0 ? Vector3.Distance(at, touch.last) / dt : 0;
+      // Vitesse sur l'image réelle (pas après une image très en retard : elle serait fausse).
+      const speed = touch.last && frameDt > 0 && frameDt <= 0.1 ? Vector3.Distance(at, touch.last) / frameDt : 0;
       (touch.last ??= new Vector3()).copyFrom(at);
       touch.timer -= dt;
       if (touch.timer > 0 || Math.abs(at.y - surface) > TOUCH_BAND || touches >= TOUCHES_PER_FRAME) continue;

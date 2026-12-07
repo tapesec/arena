@@ -1330,6 +1330,11 @@ function NpcPanel({ stage, control }: { stage: MapStage; control: MapControl }) 
         <NumberField label="x" value={boss.x} step={1} onChange={(x) => change({ x })} />
         <NumberField label="z" value={boss.z} step={1} onChange={(z) => change({ z })} />
         <NumberField label="Orientation (°)" value={Math.round((boss.ry * 180) / Math.PI)} step={5} onChange={(deg) => change({ ry: wrapAngle((deg * Math.PI) / 180) })} />
+        {control.boss?.ry !== undefined && (
+          <button onClick={() => stage.setControl({ ...control, boss: { ...boss, ry: undefined } })} title="Plus d'orientation réglée : il regarde le centre de la carte, où qu'il soit placé">
+            Face au centre
+          </button>
+        )}
         <NumberField label="Hauteur / eau (m)" value={boss.y} step={0.1} min={BOSS_HEIGHT_MIN} onChange={(y) => change({ y: Math.min(BOSS_HEIGHT_MAX, Math.max(BOSS_HEIGHT_MIN, y)) })} />
         <NumberField label="Portée d'aggro (m)" value={boss.range} step={1} min={BOSS_RANGE_MIN} onChange={(range) => change({ range: Math.min(BOSS_RANGE_MAX, Math.max(BOSS_RANGE_MIN, range)) })} />
       </div>

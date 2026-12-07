@@ -2073,6 +2073,11 @@ export class MapStage {
     this.control = control;
     this.controlEdited = true;
     this.drawStarts();
+    // Kraken choisi, déplacé par un champ ou une annulation : son point de départ du prochain geste suit.
+    if (this.bossHandle && this.bossPreview) {
+      this.bossHandle.start.copyFrom(this.bossPreview.anchor.position);
+      this.bossHandle.ry = this.bossSpot.ry;
+    }
     if (this.zoneOwners.some((owner) => owner !== null)) this.previewZones(this.zoneOwners);
   }
 
