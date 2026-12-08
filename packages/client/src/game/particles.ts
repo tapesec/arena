@@ -4,6 +4,7 @@ import { Color4 } from "@babylonjs/core/Maths/math.color";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { ParticleSystem } from "@babylonjs/core/Particles/particleSystem";
 import type { Scene } from "@babylonjs/core/scene";
+import { LOW_POWER } from "../touch";
 
 // Recettes d'effets à particules des sorts. Chaque particule est une petite image tournée vers la caméra ;
 // en mode "additif", les particules qui se superposent s'éclaircissent jusqu'au blanc : c'est ce qui fait briller.
@@ -556,12 +557,15 @@ export const arcaneTrail: Recipe = (fx, at) => {
   return s;
 };
 
-// Jet des abysses du Kraken (2026-12-08) : projectile de poison vert qui goutte, éclaboussure verte à l'impact.
+// Jet des abysses du Kraken (2026-12-08) : projectile de poison vert qui goutte, éclaboussure verte à l'impact. Ses
+// salves en lancent plusieurs à la fois : sur téléphone, tablette et Safari (LOW_POWER), POISON_SHARE des particules.
+const POISON_SHARE = LOW_POWER ? 0.4 : 1;
+
 export const poisonTrail: Recipe = (fx, at) => {
-  const s = fx.create("poisonTrail", 600, at, "glow");
+  const s = fx.create("poisonTrail", Math.round(600 * POISON_SHARE), at, "glow");
   if (!s) return null;
   trailEmitter(s, 0.2);
-  s.emitRate = 1000;
+  s.emitRate = 1000 * POISON_SHARE;
   s.minLifeTime = 0.25;
   s.maxLifeTime = 0.5;
   s.minSize = 0.15;
@@ -575,10 +579,10 @@ export const poisonTrail: Recipe = (fx, at) => {
 };
 
 export const poisonBurst: Recipe = (fx, at) => {
-  const s = fx.create("poisonBurst", 90, at, "glow");
+  const s = fx.create("poisonBurst", Math.round(90 * POISON_SHARE), at, "glow");
   if (!s) return null;
   sphereBurst(s, 0.4);
-  s.manualEmitCount = 70;
+  s.manualEmitCount = Math.round(70 * POISON_SHARE);
   s.minLifeTime = 0.5;
   s.maxLifeTime = 0.9;
   s.minSize = 0.2;

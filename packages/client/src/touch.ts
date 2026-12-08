@@ -8,12 +8,13 @@ export const IS_TOUCH =
 
 // Moteur WebKit (Safari sur Mac, et tous les navigateurs de l'iPhone et de l'iPad) : son JavaScript et son WebGL sont
 // deux à trois fois plus lents que ceux de Chrome sur le même travail (mesuré le 2026-12-06 avec ?bench et ?fps).
-// En développement, ?webkit le simule ailleurs.
+// En développement, ?webkit le simule ailleurs. Hors de Vite (tests sous Node, qui a un navigator), import.meta.env
+// n'existe pas.
 export const IS_WEBKIT =
   typeof navigator !== "undefined" &&
   ((/AppleWebKit/.test(navigator.userAgent) && !/Chrome|Chromium|Edg|OPR|Firefox/.test(navigator.userAgent)) ||
     /iPhone|iPad|iPod/.test(navigator.userAgent) ||
-    (import.meta.env.DEV && new URLSearchParams(window.location.search).has("webkit")));
+    (import.meta.env?.DEV && new URLSearchParams(window.location.search).has("webkit")));
 
 // Appareil à ménager : téléphone, tablette ou moteur WebKit. Les réglages coûteux en calcul (particules d'ambiance…)
 // y sont réduits.
