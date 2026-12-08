@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { CLASSES, MELEE_RANGE, START_ZONES, distance, spawnPosition, testArenaMap, useArena, type ClassId, type OrderId } from "@arena/shared";
+import { CLASSES, CONTROL_RULES, MELEE_RANGE, START_ZONES, distance, spawnPosition, testArenaMap, useArena, type ClassId, type OrderId } from "@arena/shared";
 import { CombatSystem } from "../CombatSystem";
 import { PlayerRuntime, initVitals } from "../PlayerRuntime";
 import { PlayerState } from "../state";
@@ -337,6 +337,70 @@ describe("Bots : erreur humaine", () => {
     } finally {
       HUMAN_ERRORS.enabled = false;
     }
+  });
+});
+
+describe("Bots : décisions par scores", () => {
+  it("Prêtre : le soin instantané d'un allié mourant part même avec une Lame qui le frappe, puis il fuit", () => {
+    const sim = new Sim();
+    const pretre = sim.spawn("p", "pretre", 0, 5, 0, 0, true);
+    const ally = sim.spawn("x", "gardien", 0, 9, 0);
+    ally.state.hp = Math.round(ally.state.maxHp * 0.2);
+    const hp = ally.state.hp;
+    const lame = sim.spawn("l", "lame", 1, 5, 2, Math.PI);
+    sim.combat.setTarget(lame.id, pretre.id);
+    sim.combat.toggleAttack(lame.id);
+    const start = { x: pretre.state.x, z: pretre.state.z };
+    sim.run(1);
+    assert.ok(ally.state.hp > hp, "pas de soin d'urgence sous les coups");
+    // La Lame, en mode attaque, le suit à la même vitesse : il ne la distance pas, mais il ne reste pas sous ses coups.
+    sim.run(2);
+    assert.ok(distance(pretre.state, start) > 5, `à ${distance(pretre.state, start).toFixed(1)} m de son point de départ`);
+  });
+
+  it("Prêtre : une hésitation ne retarde pas un soin vital, mais retarde un soin ordinaire", () => {
+    const rules = CONTROL_RULES as { botHesitation: number; botReactionMin: number; botReactionMax: number };
+    const saved = { ...rules };
+    HUMAN_ERRORS.enabled = true;
+    // Le bot hésite à chaque décision.
+    Object.assign(rules, { botHesitation: 100, botReactionMin: 0, botReactionMax: 0 });
+    try {
+      const sim = new Sim();
+      sim.spawn("p", "pretre", 0, 5, 0, 0, true);
+      const dying = sim.spawn("x", "gardien", 0, 9, 0);
+      const hurt = sim.spawn("y", "lame", 0, 1, 0);
+      dying.state.hp = Math.round(dying.state.maxHp * 0.2);
+      hurt.state.hp = Math.round(hurt.state.maxHp * 0.6);
+      const hp = { dying: dying.state.hp, hurt: hurt.state.hp };
+      sim.run(2);
+      assert.ok(dying.state.hp > hp.dying, "le soin vital a attendu");
+      assert.equal(hurt.state.hp, hp.hurt);
+    } finally {
+      Object.assign(rules, saved);
+      HUMAN_ERRORS.enabled = false;
+    }
+  });
+
+  it("Arcaniste : il achève un ennemi presque mort avant sa cible habituelle (un lanceur de sorts)", () => {
+    const sim = new Sim();
+    sim.spawn("a", "arcaniste", 0, 5, 0, 0, true);
+    const pretre = sim.spawn("p", "pretre", 1, 5, 20);
+    const gardien = sim.spawn("g", "gardien", 1, 12, 20);
+    gardien.state.hp = Math.round(gardien.state.maxHp * 0.1);
+    sim.run(6, () => !gardien.alive);
+    assert.ok(!gardien.alive, `Gardien à ${gardien.state.hp}`);
+    assert.equal(pretre.state.hp, pretre.state.maxHp);
+  });
+
+  it("Arcaniste : très blessé et visé, il se replie vers un Prêtre allié", () => {
+    const sim = new Sim();
+    const arcaniste = sim.spawn("a", "arcaniste", 0, 5, 0, 0, true);
+    const pretre = sim.spawn("p", "pretre", 0, 5, -30);
+    const enemy = sim.spawn("e", "arcaniste", 1, 5, 24);
+    arcaniste.state.hp = Math.round(arcaniste.state.maxHp * 0.3);
+    sim.combat.setTarget(enemy.id, arcaniste.id);
+    sim.run(4);
+    assert.ok(distance(arcaniste.state, pretre.state) < 15, `à ${distance(arcaniste.state, pretre.state).toFixed(1)} m du Prêtre`);
   });
 });
 

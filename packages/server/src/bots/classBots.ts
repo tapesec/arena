@@ -143,6 +143,13 @@ abstract class CasterBot extends BotBrain {
     return isMelee(enemy) ? CASTER_MIN_DISTANCE : CASTER_VS_CASTER_MIN_DISTANCE;
   }
 
+  // Soigneur allié (un Prêtre) vers qui se replier : à portée de course, et pas déjà tout près.
+  protected refuge(): PlayerRuntime | undefined {
+    const healers = this.otherAllies().filter((a) => a.classDef.id === "pretre" && this.distanceTo(a) <= REFUGE_RANGE);
+    const healer = this.nearest(healers);
+    return healer && this.distanceTo(healer) > REFUGE_DISTANCE + 2 ? healer : undefined;
+  }
+
   // Ennemi au centre du plus grand groupe d'ennemis satisfaisant le critère, avec sa taille.
   protected bestGroup(radius: number, eligible: (p: PlayerRuntime) => boolean): { center?: PlayerRuntime; size: number } {
     const enemies = this.enemies().filter(eligible);
@@ -154,6 +161,19 @@ abstract class CasterBot extends BotBrain {
     return best;
   }
 }
+
+// Décisions par scores. Arcaniste : il achève un ennemi sous cette part de sa vie ; sous cette part de la sienne et
+// visé par un ennemi, il se replie vers un Prêtre à moins de REFUGE_RANGE m, jusqu'à REFUGE_DISTANCE m de lui.
+// (Essayé le 2026-12-08 et retiré : fuir vers un Gardien allié plutôt qu'à l'opposé de la mêlée faisait perdre, 42 %
+// de victoires sur 600 duels.)
+const FINISH_HP = 0.25;
+const RETREAT_HP = 0.35;
+const REFUGE_RANGE = 45;
+const REFUGE_DISTANCE = 10;
+// Prêtre : besoin de soin en plus pour un allié que l'on frappe (part de vie) ; une mêlée qui le vise à moins de
+// RUSH_DISTANCE m le fait reculer avant le contact.
+const HEAL_UNDER_FIRE = 0.15;
+const RUSH_DISTANCE = 10;
 
 // Distance en deçà de laquelle un ennemi prend assez de dégâts de Déflagration pour qu'elle vaille le coup.
 const BLAST_REACH = 5;
@@ -168,6 +188,91 @@ const NOVA_REACH = 8;
 // Trait de feu. Puissance arcanique dès qu'il a une cible.
 class ArcanisteBot extends CasterBot {
   protected think() {
+    if (this.scored) this.decide(false);
+    else this.thinkLegacy();
+  }
+
+  protected thinkUrgent() {
+    if (this.scored) this.decide(true);
+  }
+
+  // Décision par scores (règle botScores) : les réflexes de l'ancienne liste gardent leur ordre (Déflagration, Nova de
+  // givre, fuite devant la mêlée, ralentir, attaquer), avec deux arbitrages de plus : achever un ennemi presque mort
+  // passe avant sa cible habituelle, et un Arcaniste très blessé que l'on vise se replie vers un soigneur.
+  private decide(urgentOnly: boolean) {
+    // Une incantation en cours va au bout (bouger l'interromprait).
+    if (this.isCasting) return;
+    const self = this.self;
+    const enemies = this.enemies();
+    const closeEnemies = enemies.filter((e) => this.distanceTo(e) <= BLAST_REACH);
+    const rootable = this.meleeThreats(NOVA_REACH).filter((e) => !e.has("immuneRoot") && !e.has("magicImmune"));
+    const threats = this.meleeThreats(CASTER_DANGER_RADIUS);
+    const approaching = enemies.find((e) => isMelee(e) && this.distanceTo(e) <= 15 && !e.has("snare") && !e.has("root"));
+    const reach = spellRange(getAbility("firebolt")!, self.has("nearSight"));
+    const finish = enemies
+      .filter((e) => this.hpRatio(e) < FINISH_HP && this.distanceTo(e) <= reach && hasLineOfSight(self.state, e.state))
+      .sort((a, b) => a.state.hp - b.state.hp)[0];
+    const healer = this.hpRatio(self) < RETREAT_HP && enemies.some((e) => e.targetId === self.id) ? this.refuge() : undefined;
+    const target = this.pickTarget(DAMAGE_PRIORITY);
+    this.choose(
+      [
+        closeEnemies.length >= 2 && { name: "Déflagration", score: 85, urgent: true, act: () => this.blast(closeEnemies) },
+        rootable.length > 0 && this.isReady("frostNova") && { name: "Nova de givre", score: 83, urgent: true, act: () => this.nova(rootable) },
+        threats.length > 0 && { name: "fuit la mêlée", score: 80, urgent: true, act: () => this.flee(threats) },
+        healer && { name: "se replie vers un soigneur", score: 72, urgent: true, act: () => this.moveTo(healer.state, REFUGE_DISTANCE) },
+        finish && { name: "achève un ennemi", score: 70, act: () => (this.stop(), this.tryUse("firebolt", finish)) },
+        approaching && { name: "ralentit la mêlée", score: 60, act: () => this.tryUse("frostbolt", approaching) },
+        target && { name: "attaque", score: 50, act: () => this.attack(target) },
+        { name: "suit le plan", score: 10, act: () => this.advance() },
+      ],
+      urgentOnly,
+    );
+  }
+
+  // Plusieurs ennemis tout près : Déflagration, seulement si la mêlée ne peut pas l'interrompre (voir thinkLegacy).
+  private blast(closeEnemies: PlayerRuntime[]): boolean {
+    const meleeContact = closeEnemies.some((e) => isMelee(e));
+    const protectedBlast =
+      this.self.has("concentration") ||
+      (closeEnemies.length >= BLAST_CONCENTRATION_MIN && this.isReady("concentration") && this.combat.canUse(this.self.id, "blast", true) && this.tryUse("concentration"));
+    return (!meleeContact || protectedBlast || this.self.has("root")) && this.tryUse("blast");
+  }
+
+  // La mêlée arrive : Nova de givre, protégée par Concentration au contact.
+  private nova(rootable: PlayerRuntime[]): boolean {
+    const contact = rootable.some((e) => this.distanceTo(e) <= MELEE_RANGE + 0.5);
+    if (contact && this.isReady("concentration") && this.tryUse("concentration") && this.tryUse("frostNova")) return true;
+    return this.tryUse("frostNova");
+  }
+
+  // Se place puis lance ses sorts sur sa cible (voir thinkLegacy).
+  private attack(target: PlayerRuntime): boolean {
+    const d = this.distanceTo(target);
+    if (!hasLineOfSight(this.self.state, target.state) && d >= this.minDistanceFrom(target)) {
+      this.moveTo(target.state, 1);
+      return true;
+    }
+    if (this.self.has("nearSight")) {
+      const reach = spellRange(getAbility("firebolt")!, true) - 1;
+      if (isMelee(target) && !target.has("root")) {
+        this.holdPosition();
+        return true;
+      }
+      if (d > reach) {
+        this.moveTo(target.state, reach - 1);
+        return true;
+      }
+    } else if (!this.keepDistance(target, this.minDistanceFrom(target), CASTER_MAX_DISTANCE)) return true;
+    this.stop();
+    this.tryUse("arcanePower");
+    if (isCaster(target) && !target.has("nearSight") && this.tryUse("nearSight", target)) return true;
+    if (!target.has("burning") && this.tryUse("burn", target)) return true;
+    this.tryUse("firebolt", target);
+    return true;
+  }
+
+  // Ancienne liste de priorités (règle botScores à 0).
+  private thinkLegacy() {
     // Plusieurs ennemis tout près : Déflagration. Avec la mêlée à portée de frappe, ses coups l'interrompraient : on ne
     // la lance que protégée par Concentration (déjà active, ou dépensée s'ils sont nombreux), ou rooté (fuir est inutile) ;
     // sinon on fuit d'abord (evadeMelee, plus bas, à la même distance).
@@ -231,6 +336,86 @@ class PretreBot extends CasterBot {
   }
 
   protected think() {
+    if (this.scored) this.decide(false);
+    else this.thinkLegacy();
+  }
+
+  protected thinkUrgent() {
+    if (this.scored) this.decide(true);
+  }
+
+  // Décision par scores (règle botScores) : les priorités de l'ancienne liste deviennent des notes, avec des arbitrages
+  // de plus : le soin instantané d'un allié mourant part même sous les coups (il n'arrête pas la fuite), le blessé
+  // que l'on frappe passe avant un blessé tranquille, une mêlée qui fonce sur lui le fait reculer avant le contact, et
+  // une hésitation ne retarde ni un soin vital ni une fuite.
+  private decide(urgentOnly: boolean) {
+    const self = this.self;
+    const threats = this.meleeThreats(CASTER_DANGER_RADIUS);
+    // Sous les coups et blessé : soin instantané sur soi (il n'empêche rien d'autre).
+    if (threats.length > 0 && this.hpRatio(self) < 0.5) this.tryUse("instantHeal", self);
+    // Une incantation en cours va au bout (bouger l'interromprait).
+    if (this.isCasting) return;
+    const now = this.combat.now;
+    const allies = this.supportedAllies();
+    // Besoin de soin : la vie qui manque, un peu plus pour celui que l'on frappe.
+    const need = (a: PlayerRuntime) => 1 - this.hpRatio(a) + (now - a.lastEngagedAt < 2 ? HEAL_UNDER_FIRE : 0);
+    const byNeed = allies.filter((a) => this.hpRatio(a) < 0.8).sort((a, b) => need(b) - need(a));
+    const critical = allies.filter((a) => this.hpRatio(a) < 0.35).sort((a, b) => this.hpRatio(a) - this.hpRatio(b))[0];
+    const enemies = this.enemies();
+    const safe = !enemies.some((e) => this.distanceTo(e) < CASTER_MIN_DISTANCE);
+    const deadNearby = this.deadAllies().filter((a) => this.distanceTo(a) <= DIVINE_INTERVENTION_RADIUS);
+    const hurtNearby = allies.filter((a) => this.hpRatio(a) < 0.75 && this.distanceTo(a) <= GROUP_HEAL_RADIUS);
+    const hurt = byNeed[0];
+    const dead = this.nearest(this.deadAllies());
+    const enemy = this.nearest(enemies);
+    const rusher = enemies.find((e) => isMelee(e) && e.targetId === self.id && this.distanceTo(e) <= RUSH_DISTANCE && !e.has("root") && !e.has("mez"));
+    const order = this.order?.kind === "heal" || this.order?.kind === "buff";
+    this.choose(
+      [
+        critical && this.isReady("instantHeal") && { name: "soin d'urgence", score: 90, urgent: true, act: () => this.tryUse("instantHeal", critical) },
+        threats.length > 0 && { name: "fuit la mêlée", score: 87, urgent: true, act: () => this.flee(threats) },
+        order && { name: "obéit à un ordre", score: 85, act: () => this.obeyOrder() },
+        safe && deadNearby.length >= 2 && { name: "Intervention divine", score: 75, act: () => this.tryUse("divineIntervention") },
+        hurtNearby.length >= 3 && { name: "soin de groupe", score: 70, act: () => this.tryUse("groupHeal") },
+        hurt && { name: "soigne", score: 45 + 35 * Math.min(1, need(hurt)), act: () => this.healAlly(hurt) },
+        rusher && { name: "recule devant la mêlée", score: 60, act: () => this.flee([rusher]) },
+        dead && safe && { name: "relève un mort", score: 50, act: () => this.raise(dead) },
+        self.state.mana > 500 && { name: "buffe", score: 30, act: () => this.buffAllies() },
+        enemy && this.distanceTo(enemy) < this.minDistanceFrom(enemy) && { name: "s'écarte", score: 25, act: () => this.flee([enemy]) },
+        { name: "suit le plan", score: 10, act: () => this.advance() },
+      ],
+      urgentOnly,
+    );
+  }
+
+  // Soigne un blessé, en s'approchant si besoin (hors de portée, ou caché par un obstacle).
+  private healAlly(hurt: PlayerRuntime): boolean {
+    const self = this.self;
+    if (this.distanceTo(hurt) > SUPPORT_REACH) {
+      this.moveTo(hurt.state, SUPPORT_APPROACH);
+      return true;
+    }
+    if (hurt !== self && !hasLineOfSight(self.state, hurt.state)) {
+      this.moveTo(hurt.state, 1);
+      return true;
+    }
+    this.stop();
+    // Un blessé léger sans Renouveau de ce Prêtre : un soin sur la durée.
+    const renewed = hurt.effects.some((e) => e.kind === "renew" && e.sourceId === self.id);
+    if (this.hpRatio(hurt) > 0.6 && !renewed && this.tryUse("renew", hurt)) return true;
+    return this.tryUse("heal", hurt);
+  }
+
+  private raise(dead: PlayerRuntime): boolean {
+    if (this.distanceTo(dead) > SUPPORT_REACH) {
+      this.moveTo(dead.state, SUPPORT_APPROACH);
+      return true;
+    }
+    return this.tryUse("resurrect", dead);
+  }
+
+  // Ancienne liste de priorités (règle botScores à 0).
+  private thinkLegacy() {
     const self = this.self;
     if (this.meleeThreats(CASTER_DANGER_RADIUS).length > 0 && this.hpRatio(self) < 0.5) this.tryUse("instantHeal", self);
     if (this.evadeMelee()) return;

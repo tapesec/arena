@@ -73,6 +73,9 @@ export interface ControlRules {
   // Cible désignée : 1, les bots d'un même groupe attaquent le même ennemi (le plus fragile à leur portée) ; 0, chacun
   // choisit sa cible.
   botFocus: number;
+  // Décisions par scores (Prêtre, Arcaniste) : 1, le bot note ses actions possibles et joue la meilleure (une urgence
+  // n'attend pas la fin d'une hésitation) ; 0, l'ancienne liste de priorités.
+  botScores: number;
   // Imperfections des bots : délai (s) pour remarquer un ennemi qui apparaît, entre ces deux valeurs ; décisions sautées
   // (hésitation, %) ; cibles prises au hasard (%).
   botReactionMin: number;
@@ -141,6 +144,7 @@ export const DEFAULT_CONTROL_RULES: ControlRules = {
   botGuards: 0,
   botRegroupRadius: 25,
   botFocus: 1,
+  botScores: 1,
   botReactionMin: 0.3,
   botReactionMax: 0.8,
   botHesitation: 15,
@@ -202,6 +206,7 @@ export const CONTROL_RULE_LIMITS: Record<keyof ControlRules, { min: number; max:
   botGuards: { min: 0, max: 4, step: 1 },
   botRegroupRadius: { min: 0, max: 60, step: 1 },
   botFocus: { min: 0, max: 1, step: 1 },
+  botScores: { min: 0, max: 1, step: 1 },
   botReactionMin: { min: 0, max: 3, step: 0.05 },
   botReactionMax: { min: 0, max: 3, step: 0.05 },
   botHesitation: { min: 0, max: 80, step: 1 },

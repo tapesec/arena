@@ -54,6 +54,8 @@ const FLEE_DISTANCE = 8;
 const EDGE_MARGIN = 10;
 // Distance à laquelle un lanceur de sorts suit son escorte quand aucun ennemi n'est en vue.
 const ESCORT_DISTANCE = 3;
+// Fuite : distance au reste du groupe (m) au-delà de laquelle le fuyard est attiré vers lui.
+const FLEE_REGROUP_DISTANCE = 12;
 // Angles essayés (en degrés) si la direction de fuite idéale est bloquée.
 const FLEE_ANGLES = [0, 30, -30, 60, -60, 90, -90, 120, -120];
 
@@ -148,6 +150,16 @@ export const HUMAN_ERRORS = {
   },
 };
 
+// Décision par scores (règle botScores, décidée le 2026-12-08, voir classBots.ts) : une action possible, sa note (0 à
+// 100) et ce qu'elle fait. act retourne faux si elle n'a rien pu faire (sort pas prêt, acculé…) : la suivante est
+// alors essayée. urgent : une hésitation ne la retarde pas (soin vital, fuite).
+export interface Choice {
+  name: string;
+  score: number;
+  urgent?: boolean;
+  act: () => boolean | void;
+}
+
 // Base commune des bots : perception, utilisation des compétences et déplacements.
 // Chaque classe définit son comportement dans think() (voir classBots.ts).
 // Un bot joue avec les mêmes commandes qu'un joueur : il ne fait que choisir quoi envoyer.
@@ -188,6 +200,10 @@ export class BotBrain {
   // Contrôle de zones : plan donné par la salle (null : comportement d'avant, vers le camp adverse) ; place de ce bot
   // autour du point à tenir (angle et part du rayon, tirés une fois : les bots ne s'empilent pas).
   plan: BotPlan | null = null;
+  // Décisions par scores pour les classes qui en ont (règle botScores ; la salle peut l'imposer par équipe pour mesurer
+  // une IA contre l'autre), et dernière action choisie (pour l'affichage des intentions).
+  scored = CONTROL_RULES.botScores >= 1;
+  intent = "";
   private planSpot = { angle: Math.random() * Math.PI * 2, reach: Math.sqrt(Math.random()) };
 
   constructor(
@@ -228,6 +244,8 @@ export class BotBrain {
         else if (this.escape()) {
           // Sortie d'une zone dangereuse : rien d'autre ne compte.
         } else if (!(HUMAN_ERRORS.enabled && Math.random() < HUMAN_ERRORS.hesitation)) this.think();
+        // Hésitation : seules les urgences passent (décisions par scores).
+        else this.thinkUrgent();
         if (!this.escaping) this.follow();
       } else this.stop();
     }
@@ -340,6 +358,20 @@ export class BotBrain {
   // Pendant la préparation, par défaut, on attend sans bouger.
   protected prepare() {
     this.stop();
+  }
+
+  // Pendant une hésitation : rien par défaut ; les classes à décisions par scores y jouent leurs urgences.
+  protected thinkUrgent() {}
+
+  // Décision par scores : la mieux notée des actions possibles (note > 0), la suivante si elle n'a rien pu faire.
+  // urgentOnly : pendant une hésitation, seulement les urgences.
+  protected choose(choices: readonly (Choice | null | undefined | false | 0)[], urgentOnly = false) {
+    const possible = choices.filter((c): c is Choice => !!c && c.score > 0 && (!urgentOnly || !!c.urgent)).sort((a, b) => b.score - a.score);
+    for (const choice of possible) {
+      if (choice.act() === false) continue;
+      this.intent = choice.name;
+      return;
+    }
   }
 
   // Comportement par défaut : rejoindre l'ennemi visible le plus proche et le frapper.
@@ -652,7 +684,9 @@ export class BotBrain {
       const cx = others.reduce((sum, p) => sum + p.state.x, 0) / others.length;
       const cz = others.reduce((sum, p) => sum + p.state.z, 0) / others.length;
       const toGroup = Math.hypot(cx - pos.x, cz - pos.z);
-      if (toGroup > 4) {
+      // Seulement une fois assez loin du groupe : attiré dès 4 m (ancien réglage, gardé sans les décisions par scores),
+      // un fuyard tournait autour d'un allié proche et revenait au contact de la mêlée.
+      if (toGroup > (this.scored ? FLEE_REGROUP_DISTANCE : 4)) {
         dx += ((cx - pos.x) / toGroup) * 0.8;
         dz += ((cz - pos.z) / toGroup) * 0.8;
         length = Math.hypot(dx, dz);

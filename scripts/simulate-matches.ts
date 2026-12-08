@@ -3,7 +3,8 @@
 // Résultats commentés : analyse-seuil-1000.md.
 // Troisième argument, l'IA des bots : « regle » (défaut : la règle botCommander), « commandant » ou « tirage » pour les
 // deux équipes, « duel » (une équipe avec le commandant contre une équipe avec l'ancien tirage au sort, à tour de rôle)
-// pour mesurer une IA contre l'autre. Arguments suivants : réglages à changer pour la mesure, « cle=valeur »
+// pour mesurer une IA contre l'autre, « duel-scores » (les décisions par scores contre les anciennes listes de
+// priorités, le commandant des deux côtés). Arguments suivants : réglages à changer pour la mesure, « cle=valeur »
 // (par exemple botGroupMin=4).
 import { writeFileSync } from "node:fs";
 import { CONTROL_RULES, campOfTeam } from "../packages/shared/src/index";
@@ -72,8 +73,10 @@ function runGame(seed: number) {
   room.clock = { setTimeout: () => {}, setInterval: () => {}, clear: () => {} };
   room.roomId = `sim${seed}`;
   // Duel : l'équipe du commandant change à chaque partie (les camps, eux, sont tirés au sort par la salle).
-  const commanderTeam = mode === "duel" ? seed % 2 : -1;
+  // (commanderTeam : l'équipe qui a l'IA mesurée, commandant ou décisions par scores.)
+  const commanderTeam = mode.startsWith("duel") ? seed % 2 : -1;
   if (mode === "duel") room.botCommanderByTeam = [commanderTeam === 0, commanderTeam === 1];
+  if (mode === "duel-scores") room.botScoresByTeam = [commanderTeam === 0, commanderTeam === 1];
   if (mode === "commandant") room.botCommanderByTeam = [true, true];
   if (mode === "tirage") room.botCommanderByTeam = [false, false];
   room.onCreate();
@@ -144,4 +147,4 @@ for (let i = 0; i < games; i++) {
   if (r.commanderTeam >= 0 && r.winnerTeam === r.commanderTeam) wins++;
   log(`partie ${i + 1}/${games} : seuil ${r.reachedAt.map((x) => (x === null ? "-" : Math.round(x))).join(" / ")} s, fin ${r.end} s, sources ${JSON.stringify(r.sources)} (${Math.round((Date.now() - t0) / 1000)} s réels)`);
 }
-if (mode === "duel") log(`commandant : ${wins} victoires sur ${games} (${Math.round((100 * wins) / games)} %)`);
+if (mode.startsWith("duel")) log(`IA mesurée : ${wins} victoires sur ${games} (${Math.round((100 * wins) / games)} %)`);
