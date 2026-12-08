@@ -207,6 +207,9 @@ const AUTO_ATTACK_ID = "auto";
 // Issues possibles d'un coup d'auto-attaque (le coup est porté, qu'il touche ou non).
 // Musique du Kraken : il attaque à moins de sa portée d'aggro + BOSS_MUSIC_MARGIN m de nous.
 const BOSS_MUSIC_MARGIN = 10;
+// Elle s'arrête quand on est mort, ou à plus de sa portée + BOSS_MUSIC_LEAVE m pendant BOSS_MUSIC_LEAVE_SECONDS s.
+const BOSS_MUSIC_LEAVE = 20;
+const BOSS_MUSIC_LEAVE_SECONDS = 3;
 const SWING_EVENTS = new Set<CombatEvent["kind"]>(["damage", "blocked", "evaded", "absorbed", "intercepted"]);
 // Point visé pour savoir si une maison cache le joueur : le milieu de son corps.
 // Au-delà de ces dégâts (ou sur un critique), la réaction est plus marquée.
@@ -300,6 +303,7 @@ export class Game {
   private finalMusicStarted = false;
   // Musique du combat contre le Kraken en cours (de l'engagement à sa mort ou son retour au fond).
   private bossMusic = false;
+  private bossAwayTime = 0;
   // Son d'annonce de la finale en cours : sa musique ne partira qu'après lui.
   private finalStingerPending = false;
   // Remous de son arrivée en train de jouer (coupés quand la caméra revient).
@@ -599,8 +603,9 @@ export class Game {
   }
 
   // Combat contre le Kraken (2026-12-08) : sa musique part quand on le frappe, ou qu'il attaque alors qu'on est à portée de
-  // ses tirs (nearby : vérifier la distance) ; elle remplace celle des rives (ou de la finale) jusqu'à sa mort ou son
-  // retour au fond, puis la musique d'avant revient en fondu (voir updateBossMusic).
+  // ses tirs (nearby : vérifier la distance) ; elle remplace celle des rives (ou de la finale) jusqu'à sa mort, son
+  // retour au fond, notre mort, ou qu'on s'éloigne (voir updateBossMusic), puis la musique d'avant revient en fondu ;
+  // elle repart si on y retourne.
   private engageBoss(nearby = false) {
     if (this.bossMusic) return;
     const self = this.self;
@@ -613,11 +618,19 @@ export class Game {
     void audio.playMusic(MUSIC.kraken, "normal");
   }
 
-  private updateBossMusic() {
+  private updateBossMusic(dt: number) {
     if (!this.bossMusic) return;
     const boss = this.players.get(BOSS_ID);
-    if (boss?.isAlive && this.matchState.phase === "fighting") return;
+    const self = this.self;
+    // Loin de lui (au-delà de sa portée + BOSS_MUSIC_LEAVE m) pendant BOSS_MUSIC_LEAVE_SECONDS : le combat est quitté (un
+    // aller-retour au bord ne coupe pas la musique).
+    const range = normalizeControl(ARENA_MAP.control).boss?.range ?? 30;
+    const far =
+      !!boss && !!self && Math.hypot(self.root.position.x - boss.root.position.x, self.root.position.z - boss.root.position.z) > range + BOSS_MUSIC_LEAVE;
+    this.bossAwayTime = far ? this.bossAwayTime + dt : 0;
+    if (boss?.isAlive && self?.isAlive && this.bossAwayTime < BOSS_MUSIC_LEAVE_SECONDS && this.matchState.phase === "fighting") return;
     this.bossMusic = false;
+    this.bossAwayTime = 0;
     // Partie finie : la musique de l'écran de fin s'en occupe.
     if (this.matchState.phase !== "fighting") return;
     // Annonce de la finale en cours : sa musique partira à la fin du son (voir updateFinalAudio).
@@ -1484,7 +1497,7 @@ export class Game {
     this.gameAudio.update(dt, this.players.values(), this.self, match.phase, match.phaseTimeLeft, match.winner);
     this.perfBench?.update(dt, match.phase === "fighting" && !this.paused);
     this.updateBossIntro(dt);
-    this.updateBossMusic();
+    this.updateBossMusic(dt);
     this.spouts.update(this.paused ? 0 : dt);
     this.spellEffects.updateGuardLinks(this.guardLinks());
 
