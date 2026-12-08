@@ -82,7 +82,8 @@ function runGame(seed: number) {
         atReach[camp] = { ...current!.sources[camp], other: Math.floor(control.resources[1 - camp]), kills: current!.kills[camp], otherKills: current!.kills[1 - camp], held: current!.heldSeconds[camp].map(Math.round), otherHeld: current!.heldSeconds[1 - camp].map(Math.round) } as never;
       }
     if (at.kraken === undefined && state.players.has("kraken")) at.kraken = t;
-    if (at.krakenDead === undefined && at.kraken !== undefined && !state.players.get("kraken")?.hp) at.krakenDead = t;
+    // Achevé par un camp (sa faveur est donnée) : son retour au fond quand la zone se resserre ne compte pas.
+    if (at.krakenSlain === undefined && room.blessing) at.krakenSlain = t;
     if (t >= nextSample) {
       nextSample += 15;
       timeline.push({ t: Math.round(t), r0: Math.floor(control.resources[0]), r1: Math.floor(control.resources[1]), zones: control.zones.map((z) => z.owner) });

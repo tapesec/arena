@@ -5,7 +5,7 @@ victoire (1 000), et d'où viennent ses points ?
 
 ## Méthode
 
-- **Simulation** : `scripts/simulate-matches.ts` fait jouer des parties de 10 bots en accéléré avec le vrai code du
+- **Simulation** : `scripts/simulate-matches.ts` fait jouer des parties de 16 bots (8 contre 8) en accéléré avec le vrai code du
   serveur (`ArenaRoom`, `ControlSystem`, cerveaux des bots, Kraken compris), sans client. Il relève, pour chaque partie,
   le moment où chaque camp atteint le seuil, l'origine de ses points à ce moment (revenu des zones, éliminations,
   soleils et lunes), la fin de la partie et le sort du Kraken. Environ 1 s réelle par partie.
@@ -34,7 +34,7 @@ Temps de combat, depuis la fin de la préparation.
 | Durée de la finale (médiane) | 41 s | 33 s |
 | Adversaire au moment du seuil | 665 | 623 |
 | Le premier camp au seuil perd quand même | 19 % | 25 % |
-| Kraken tué | 86 % | 76 % |
+| Kraken achevé par un camp | jamais | jamais |
 
 Répartition du moment du seuil :
 
@@ -65,6 +65,7 @@ suivent donc la simulation.
   n'est jamais atteinte.
 - **Les éliminations pèsent presque autant que les zones.** Tenir 2 zones sans interruption donnerait 1 000 en 5 min,
   les 3 zones en 3 min 20 ; ce sont les éliminations qui ramènent la partie à 4 minutes.
+- **Le Kraken n'est jamais achevé** : les bots ne l'attaquent pas ; il retourne au fond quand la zone se resserre.
 - **Les soleils et lunes comptent peu** (moins de 10 %), parce que les bots en ramassent peu : une zone en produit
   jusqu'à 125 par minute, plus qu'une zone tenue (100). Des humains qui les ramassent accéléreraient la partie.
 - **Réapparition individuelle** (décidée le 2026-12-08) : même durée moyenne, un peu plus de dispersion. Moins
