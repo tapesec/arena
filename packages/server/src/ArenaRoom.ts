@@ -971,7 +971,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
         continue;
       }
       if (elapsed < at) {
-        state.respawnIn = Math.min(255, Math.ceil(at - elapsed));
+        state.respawnIn = Math.ceil(at - elapsed);
         continue;
       }
       this.respawnAt.delete(runtime.id);

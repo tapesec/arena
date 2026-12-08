@@ -81,7 +81,7 @@ export const PlayerState = schema(
     hp: t.uint16().default(0),
     maxHp: t.uint16().default(0),
     // Mort en contrôle de zones : secondes (arrondies au-dessus) avant son retour dans sa zone de départ ; 0 sinon.
-    respawnIn: t.uint8().default(0),
+    respawnIn: t.uint16().default(0),
     // Les ressources se régénèrent par fractions : on les garde en flottant.
     // Une classe n'utilise qu'une des deux ; l'autre a un maximum à 0.
     mana: t.float32().default(0),
