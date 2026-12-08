@@ -28,9 +28,13 @@ export const LOADING_DURATION = 60;
 export const FINAL_PAUSE = 4;
 // Équipe des boss neutres (le Kraken) : ennemis des deux camps, hors des comptes des équipes 0 et 1.
 export const BOSS_TEAM = 2;
-// Identifiant du Kraken dans l'état de la partie, et préavis (s) de sa comète avant qu'il ne s'écrase.
+// Identifiant du Kraken dans l'état de la partie.
 export const BOSS_ID = "kraken";
-export const BOSS_COMET_LEAD = 20;
+// Son arrivée (décidée le 2026-12-08, remplace la comète) : le combat s'arrête pour tout le monde, le temps d'un encadré,
+// puis la caméra file vers l'étang, l'eau s'agite et verdit, une colonne d'eau jaillit, il sort de l'eau et la caméra
+// revient. Durée de chaque temps (s), dans l'ordre ; la pause dure leur somme (BOSS_INTRO_SECONDS).
+export const BOSS_INTRO = { banner: 2.2, toPond: 1.5, stir: 1.6, rise: 1.6, back: 1.2 } as const;
+export const BOSS_INTRO_SECONDS = BOSS_INTRO.banner + BOSS_INTRO.toPond + BOSS_INTRO.stir + BOSS_INTRO.rise + BOSS_INTRO.back;
 
 // Lien d'invitation (voir ArenaRoom.onAuth) : l'équipe de celui qui invite n'a plus de bot à remplacer.
 export const TEAM_FULL_ERROR = "team-full";

@@ -14,6 +14,7 @@ import { MAP_FILE, MapStage } from "./mapStage";
 const NPCS = [{ id: "kraken", name: BOSSES.kraken.name }] as const;
 
 const POSES: { pose: BossPose; label: string; note: string }[] = [
+  { pose: "intro", label: "Arrivée", note: "Son arrivée en jeu (combat en pause), sans l'encadré ni la caméra : l'eau s'agite et verdit autour de sa place, une colonne d'eau jaillit et il sort de l'eau. En boucle." },
   { pose: "idle", label: "Repos", note: "Il flotte, ses tentacules ondulent, la barre tourne d'un bord sur l'autre." },
   { pose: "shot", label: "Tir", note: "Jet des abysses : ses trois tentacules levées fouettent l'une après l'autre, et chacune lance un projectile de poison vert de sa pointe (un bolt : une seule tentacule). Ici, seuls les coups de fouet : les projectiles se voient en jeu." },
   { pose: "slam", label: "Fracas des abysses", note: "Il se dresse : des ronds se forment au pied de chaque ennemi proche de lui (ici, trois devant lui) pendant le préavis, puis une colonne d'eau jaillit sous chacun." },

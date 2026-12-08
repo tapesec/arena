@@ -98,7 +98,7 @@ export const CLASSES: Record<ClassId, ClassDef> = Object.fromEntries(list.map((c
 
 export const CLASS_LIST = list;
 
-// Le Kraken (décidé le 2026-12-06) : boss neutre qui tombe du ciel en comète au milieu de la partie. Ses points de vie
+// Le Kraken (décidé le 2026-12-06) : boss neutre qui surgit de l'étang au milieu de la partie (combat en pause le temps de son arrivée). Ses points de vie
 // sont ceux des règles (CONTROL_RULES.bossHp, appliqués à son apparition) ; ses attaques : un coup de tentacule au
 // contact, une attaque de zone annoncée et des salves de bolts de poison sur sa cible (voir server/src/bots/BossBrain.ts).
 export type BossDef = Omit<ClassDef, "id"> & { id: BossId };

@@ -3,7 +3,7 @@ import { audio } from "./audio/AudioManager";
 import { EndScreen } from "./EndScreen";
 import { GameCanvas } from "./GameCanvas";
 import { KillBoard, KillFeed } from "./KillBoard";
-import { ControlBar, FinalAnnouncement } from "./ControlBar";
+import { BossAnnouncement, ControlBar, FinalAnnouncement } from "./ControlBar";
 import { Minimap } from "./hud/Minimap";
 import { MUSIC } from "./game/commonSounds";
 import { t } from "./i18n";
@@ -138,6 +138,8 @@ function Hud() {
       </div>
       {/* Annonce de la finale, en plein écran (hors du calque réduit : elle se règle sur la taille de l'écran). */}
       <FinalAnnouncement />
+      {/* Arrivée du Kraken, en plein écran (voir game/bossIntro.ts). */}
+      <BossAnnouncement />
       {/* Tactile : le groupe en rangée de cases sous ses cadres, hors du calque réduit (cases à la taille du doigt). */}
       {IS_TOUCH && <TouchGroupStrip />}
       {IS_TOUCH && <TouchActionPad />}

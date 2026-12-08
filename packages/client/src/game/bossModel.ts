@@ -6,6 +6,11 @@ import { CONTROL_RULES } from "@arena/shared";
 import type { Scene } from "@babylonjs/core/scene";
 import type { Skeleton } from "@babylonjs/core/Bones/skeleton";
 import { assetUrl } from "../assets";
+import { CreateDisc } from "@babylonjs/core/Meshes/Builders/discBuilder";
+import type { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
+import { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTexture";
+import { Color3 } from "@babylonjs/core/Maths/math.color";
 
 // Le Kraken (boss neutre, décidé le 2026-12-06) : modèle généré avec Tripo Studio, avec des os ajoutés dans Blender
 // (2026-12-07, script ~/devProject/tripo-out/boss-kraken/rig/rig.py) : trois tentacules levées (tentL, tentR à
@@ -95,7 +100,7 @@ interface Chain {
   whip: number;
 }
 
-export type BossPose = "idle" | "shot" | "slam" | "hurt" | "death";
+export type BossPose = "idle" | "intro" | "shot" | "slam" | "hurt" | "death";
 
 // L'eau de la carte, vue du Kraken : sa surface en (x, z) (-Infinity : pas d'eau) et les particules d'eau (voir
 // ambience.ts : kraken-ring, kraken-foam, kraken-splash, kraken-touch).
@@ -134,6 +139,14 @@ const FLINCH_HEAD = 0.28;
 const FLINCH_SHAKE = 0.12;
 const FLINCH_CURL = 0.1;
 const FLASH_SECONDS = 0.18;
+// Sortie de l'eau (son arrivée, voir bossIntro.ts) : profondeur de départ (m) sous sa place.
+const EMERGE_DEPTH = 9;
+// Eau verdie autour de lui (2026-12-08) : rayon (m), opacité au plus fort, vitesse à laquelle elle suit sa consigne (par
+// seconde), lente rotation (rad/s) ; elle s'efface quand il meurt ou retourne au fond.
+const STAIN_RADIUS = 10;
+const STAIN_ALPHA = 0.55;
+const STAIN_RATE = 1.2;
+const STAIN_SPIN = 0.04;
 const FLASH_ALPHA = 0.45;
 
 export class BossModel {
@@ -163,8 +176,16 @@ export class BossModel {
   private drops: { x: number; z: number; left: number }[] = [];
   private readonly delta = new Quaternion();
   private readonly turn = new Quaternion();
+  // Sortie de l'eau : 0 au fond, 1 à sa place (réglé à chaque image pendant son arrivée, voir bossIntro.ts).
+  emergence = 1;
+  // Eau verte autour de lui : consigne (0 à 1 ; réglée pendant son arrivée), niveau actuel, disque posé sur l'eau.
+  stain = 1;
+  private stainLevel = 0;
+  private stainMesh: Mesh | null = null;
+  private readonly scene: Scene;
 
   constructor(scene: Scene, parent: TransformNode) {
+    this.scene = scene;
     this.holder = new TransformNode("kraken", scene);
     this.holder.parent = parent;
     void LoadAssetContainerAsync(assetUrl(KRAKEN_FILE), scene)
@@ -343,6 +364,10 @@ export class BossModel {
       dying = Math.min(1, this.deathTime / SINK_SECONDS);
       y -= dying * SINK_DEAD;
     }
+    // Sortie de l'eau : il remonte du fond, vite puis en ralentissant.
+    const up = Math.min(1, Math.max(0, this.emergence));
+    y -= (1 - (1 - (1 - up) ** 3)) * EMERGE_DEPTH;
+    this.updateStain(dt);
     this.flinchTime += dt;
     const flinch = this.flinchAmount;
     y -= flinch * FLINCH_SINK;
@@ -559,8 +584,64 @@ export class BossModel {
     this.drops = this.drops.filter((drop) => drop.left > 0);
   }
 
+  // Eau verdie autour de lui : un disque posé sur la surface, dont l'opacité suit la consigne (nulle à sa mort).
+  private updateStain(dt: number) {
+    const goal = this.deathTime !== null ? 0 : Math.min(1, Math.max(0, this.stain));
+    this.stainLevel += (goal - this.stainLevel) * Math.min(1, dt * STAIN_RATE);
+    const water = this.water;
+    const place = (this.holder.parent as TransformNode | null)?.getAbsolutePosition();
+    if (!water || !place) return;
+    const surface = water.surface(place.x, place.z);
+    if (!Number.isFinite(surface)) return;
+    const mesh = (this.stainMesh ??= this.createStain());
+    mesh.position.set(place.x, surface + 0.03, place.z);
+    mesh.rotation.y += STAIN_SPIN * dt;
+    mesh.material!.alpha = this.stainLevel * STAIN_ALPHA;
+    mesh.setEnabled(this.stainLevel > 0.005);
+  }
+
+  private createStain(): Mesh {
+    const mesh = CreateDisc("kraken-stain", { radius: STAIN_RADIUS, tessellation: 48 }, this.scene);
+    mesh.rotation.x = Math.PI / 2;
+    mesh.isPickable = false;
+    // Taches de vert plus ou moins sombres, fondues vers le bord (texture dessinée une fois).
+    const size = 256;
+    const texture = new DynamicTexture("kraken-stain", { width: size, height: size }, this.scene, false);
+    const ctx = texture.getContext() as CanvasRenderingContext2D;
+    ctx.clearRect(0, 0, size, size);
+    const blot = (x: number, y: number, r: number, color: string) => {
+      const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+      g.addColorStop(0, color);
+      g.addColorStop(1, "rgba(40, 110, 20, 0)");
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, size, size);
+    };
+    blot(size / 2, size / 2, size / 2, "rgba(70, 160, 30, 0.9)");
+    for (let i = 0; i < 9; i++) {
+      const angle = (i / 9) * Math.PI * 2 + Math.random() * 0.5;
+      const at = size * (0.12 + Math.random() * 0.2);
+      blot(size / 2 + Math.cos(angle) * at, size / 2 + Math.sin(angle) * at, size * (0.12 + Math.random() * 0.1), i % 2 ? "rgba(120, 220, 60, 0.6)" : "rgba(30, 80, 15, 0.6)");
+    }
+    texture.update();
+    texture.hasAlpha = true;
+    const material = new StandardMaterial("kraken-stain", this.scene);
+    material.diffuseTexture = texture;
+    material.opacityTexture = texture;
+    material.emissiveColor = new Color3(0.35, 0.6, 0.2);
+    material.disableLighting = true;
+    material.backFaceCulling = false;
+    material.disableDepthWrite = true;
+    material.zOffset = -2;
+    mesh.material = material;
+    return mesh;
+  }
+
   dispose() {
     this.disposed = true;
+    if (this.stainMesh) {
+      this.stainMesh.material?.dispose(true, true);
+      this.stainMesh.dispose();
+    }
     for (const mesh of this.meshes) mesh.dispose(false, true);
     for (const skeleton of this.skeletons) skeleton.dispose();
     this.holder.dispose();

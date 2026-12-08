@@ -54,7 +54,7 @@ import {
   type OrderSituation,
   type OrderId,
 } from "@arena/shared";
-import { ARENA_MAP, CONTROL_RULES, normalizeControl, startFacingOf } from "@arena/shared";
+import { ARENA_MAP, BOSS_ID, CONTROL_RULES, normalizeControl, startFacingOf } from "@arena/shared";
 import { ControlVisuals } from "./controlVisuals";
 import { useHudStore } from "../store";
 import { CameraController } from "./CameraController";
@@ -73,7 +73,7 @@ import {
   finalPhase,
 } from "./hudFrames";
 import { PerfBench } from "./perfBench";
-import { Comet } from "./comet";
+import { BossIntro } from "./bossIntro";
 import { KrakenSpouts } from "./krakenSpout";
 import { FINAL_STINGER_VOLUMES, FINAL_STINGERS, MUSIC } from "./commonSounds";
 import { createLights, createSky } from "./environment";
@@ -284,8 +284,8 @@ export class Game {
   // Instant d'envoi de la mesure en cours (null si elle a répondu) ; jeu arrêté (réponses ignorées).
   private pingSentAt: number | null = null;
   private disposed = false;
-  // Comète du Kraken en cours (voir comet.ts).
-  private comet: Comet | null = null;
+  // Arrivée du Kraken en cours (voir bossIntro.ts).
+  private bossIntro: BossIntro | null = null;
   // Colonnes d'eau du Fracas des abysses (voir krakenSpout.ts).
   private spouts = new KrakenSpouts({
     surface: (x, z) => this.mapStage?.surfaceAt(x, z) ?? terrainHeight(x, z),
@@ -587,7 +587,23 @@ export class Game {
     return !!self && !self.isAlive && this.matchState.phase === "fighting";
   }
 
-  // Suit son personnage, ou en mode spectateur un point que l'on déplace avec ZQSD.
+  // Arrivée du Kraken : remous, colonne d'eau, il sort de l'eau (en temps réel : le combat est en pause) ; à la fin, la
+  // pause levée, un ping rouge sur la minicarte à sa place.
+  private updateBossIntro(dt: number) {
+    const intro = this.bossIntro;
+    if (!intro) return;
+    intro.update(dt);
+    const boss = this.players.get(BOSS_ID);
+    boss?.setBossIntro(intro.emergence, intro.stain);
+    if (intro.banner !== useHudStore.getState().bossAnnounce) useHudStore.getState().setBossAnnounce(intro.banner);
+    if (!intro.done) return;
+    boss?.setBossIntro(1, 1);
+    useHudStore.getState().setMinimapPing({ x: intro.x, z: intro.z });
+    this.bossIntro = null;
+  }
+
+  // Suit son personnage, ou en mode spectateur un point que l'on déplace avec ZQSD (pendant l'arrivée du Kraken, la
+  // caméra file vers l'étang et revient).
   private updateCamera(dt: number) {
     const self = this.self;
     if (!self) return;
@@ -605,7 +621,8 @@ export class Game {
       // La caméra suit le sol sous le personnage : projeté en l'air, on le voit s'envoler.
       const followed = self.root.position.clone();
       followed.y = self.groundY;
-      this.camera.follow(followed.addInPlace(this.updateFraming(self, dt)));
+      followed.addInPlace(this.updateFraming(self, dt));
+      this.camera.follow(this.bossIntro ? this.bossIntro.camera(followed) : followed);
       this.resendMoveIfChanged();
       return;
     }
@@ -620,7 +637,7 @@ export class Game {
     this.spectatorFocus.x = Math.max(-limit, Math.min(limit, this.spectatorFocus.x + dir.x * SPECTATOR_SPEED * dt));
     this.spectatorFocus.z = Math.max(-limit, Math.min(limit, this.spectatorFocus.z + dir.z * SPECTATOR_SPEED * dt));
     this.spectatorFocus.y = terrainHeight(this.spectatorFocus.x, this.spectatorFocus.z);
-    this.camera.follow(this.spectatorFocus);
+    this.camera.follow(this.bossIntro ? this.bossIntro.camera(this.spectatorFocus) : this.spectatorFocus);
   }
 
   // Cadrage de combat : décalage vers l'ennemi visé proche (voir FRAMING_*), lissé.
@@ -772,24 +789,16 @@ export class Game {
         ...(event.lastStanding && { lastStanding: { name: event.lastStanding, ally: event.victimTeam === myTeam } }),
       });
     });
-    // Le Kraken (boss neutre) : sa comète, son apparition, sa défaite (faveur du camp qui l'a achevé).
-    this.room.onMessage("bossComet", (event: { x: number; z: number; seconds: number }) => {
-      this.comet?.dispose();
-      this.comet = new Comet(this.scene, this.spellEffects.particleFactory, event.x, event.z, event.seconds, (x, z) => {
-        // Elle tombe dans l'étang : gerbes, vague et ronds.
-        const stage = this.mapStage;
-        const surface = stage?.waterAt(x, z) ?? -Infinity;
-        if (!stage || !Number.isFinite(surface)) return;
-        stage.emitWater("kraken-wave", x, surface + 0.03, z);
-        stage.emitWater("kraken-ring", x, surface + 0.03, z, 2);
-        for (let i = 0; i < 12; i++) {
-          const angle = Math.random() * Math.PI * 2;
-          const radius = 1 + Math.random() * 4;
-          stage.emitWater("kraken-splash", x + Math.cos(angle) * radius, surface + 0.05, z + Math.sin(angle) * radius, 8);
-        }
+    // Le Kraken (boss neutre) : son arrivée (combat en pause, voir bossIntro.ts), son retour au fond quand la zone le
+    // rattrape, sa défaite (faveur du camp qui l'a achevé).
+    this.room.onMessage("bossIntro", (event: { x: number; z: number }) => {
+      this.bossIntro = new BossIntro(event.x, event.z, {
+        surface: (x, z) => this.mapStage?.waterAt(x, z) ?? -Infinity,
+        emit: (name, x, y, z, count, scale) => this.mapStage?.emitWater(name, x, y, z, count, scale),
       });
-      hud.setBossNotice({ text: t("boss.comet", { seconds: Math.round(event.seconds) }), tone: "boss" });
+      hud.setBossAnnounce(true);
     });
+    this.room.onMessage("bossRetreat", () => hud.setBossNotice({ text: t("boss.retreat"), tone: "boss" }));
     // Fracas des abysses : ronds au pied des cibles, puis colonnes d'eau (et les joueurs touchés partent en l'air).
     this.room.onMessage("krakenSpout", (event: { phase: "warn" | "erupt"; spots: { x: number; z: number }[]; seconds?: number; hit?: string[] }) => {
       if (event.phase === "warn") this.spouts.warn(event.spots, event.seconds ?? CONTROL_RULES.bossSlamWarning);
@@ -798,7 +807,6 @@ export class Game {
         for (const id of event.hit ?? []) this.players.get(id)?.lift(CONTROL_RULES.bossSlamLift);
       }
     });
-    this.room.onMessage("bossSpawned", () => hud.setBossNotice({ text: t("boss.spawned"), tone: "boss" }));
     this.room.onMessage("bossSlain", (event: { team: number }) => {
       const ally = event.team === this.self?.state.team;
       const values = { percent: CONTROL_RULES.bossBuffPercent, minutes: Math.round((CONTROL_RULES.bossBuffSeconds / 60) * 10) / 10 };
@@ -1316,7 +1324,8 @@ export class Game {
     // (styles.css, .final-pause).
     const paused = this.paused;
     this.scene.animationTimeScale = paused ? 0 : 1;
-    document.documentElement.classList.toggle("final-pause", paused);
+    // L'arrivée du Kraken est aussi une pause, mais en couleurs : c'est un spectacle.
+    document.documentElement.classList.toggle("final-pause", paused && !this.bossIntro);
     this.predictSelf(dt);
     const currentTarget = this.targetId ? this.players.get(this.targetId) : undefined;
     const targetBlocked = this.targetBlocked(this.self, currentTarget);
@@ -1394,8 +1403,7 @@ export class Game {
     if (match.phase && match.phase !== "classSelect") lobbyReady();
     this.gameAudio.update(dt, this.players.values(), this.self, match.phase, match.phaseTimeLeft, match.winner);
     this.perfBench?.update(dt, match.phase === "fighting" && !this.paused);
-    // La comète s'arrête pendant la pause d'une finale, comme le compte à rebours du serveur.
-    this.comet?.update(this.paused ? 0 : dt);
+    this.updateBossIntro(dt);
     this.spouts.update(this.paused ? 0 : dt);
     this.spellEffects.updateGuardLinks(this.guardLinks());
 

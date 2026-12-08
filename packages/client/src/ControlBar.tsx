@@ -165,3 +165,29 @@ export function FinalAnnouncement() {
     </div>
   );
 }
+
+// Arrivée du Kraken (décidée le 2026-12-08, proposition « portrait ») : son illustration en grand à gauche, le texte à
+// droite, halo et bulles vertes (la couleur de son poison), pendant les premières secondes de la pause (voir
+// game/bossIntro.ts). Image détourée : public/kraken-illu.webp.
+export function BossAnnouncement() {
+  const shown = useHudStore((s) => s.bossAnnounce);
+  if (!shown) return null;
+  return (
+    <div className="boss-announce" role="status">
+      <div className="boss-announce-tint" />
+      <div className="boss-announce-bubbles">
+        <i />
+        <i />
+        <i />
+        <i />
+      </div>
+      <img className="boss-announce-art" src="/kraken-illu.webp" alt="" />
+      <div className="boss-announce-band">
+        <div className="boss-announce-eyebrow">{t("boss.announce.eyebrow")}</div>
+        <div className="boss-announce-title">{t("boss.announce.title")}</div>
+        <div className="boss-announce-headline">{t("boss.announce.headline")}</div>
+        <div className="boss-announce-call">{t("boss.announce.call")}</div>
+      </div>
+    </div>
+  );
+}

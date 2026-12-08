@@ -2584,6 +2584,33 @@
       }
     ]
   },
+  "control": {
+    "cuts": [
+      0.323,
+      0.61
+    ],
+    "steles": [
+      {
+        "x": 20,
+        "z": 57
+      },
+      {
+        "x": -2,
+        "z": -4.5
+      },
+      {
+        "x": -24,
+        "z": -66
+      }
+    ],
+    "boss": {
+      "x": -57.299,
+      "z": -68.374,
+      "range": 30,
+      "y": -1.7,
+      "ry": 0.6787566432962021
+    }
+  },
   "objects": [
     {"id":"o11","asset":"lp-env/Log_2","x":9.908,"y":0.486,"z":-29.222,"ry":0,"scale":1,"collision":"move"},
     {"id":"o116","asset":"kk-hex/building_archeryrange_blue","x":-60.543,"y":2.483,"z":57.54,"ry":1.627,"scale":1.963,"collision":"both"},

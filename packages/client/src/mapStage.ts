@@ -31,12 +31,13 @@ import "@babylonjs/core/Meshes/thinInstanceMesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { BossModel, type BossPose } from "./game/bossModel";
+import { BossIntro } from "./game/bossIntro";
 import { KrakenSpouts } from "./game/krakenSpout";
 import { UtilityLayerRenderer } from "@babylonjs/core/Rendering/utilityLayerRenderer";
 import { Scene } from "@babylonjs/core/scene";
 import { GLTFLoaderAnimationStartMode } from "@babylonjs/loaders/glTF/glTFFileLoader";
 import { registerBuiltInLoaders } from "@babylonjs/loaders/dynamic";
-import { ARENA, bossFacing, BOSS_HEIGHT_DEFAULT, BOSS_HEIGHT_MAX, BOSS_HEIGHT_MIN, BOSS_RANGE_DEFAULT, CLASSES, CONTROL_RULES, DEFAULT_CONTROL, terrainHeight, SOUND_MIX_KEYS, MAP_ZONE, WALK_NONE, WALK_RESOLUTION, decodeBase64, encodeBase64, type MapPlay, type MapMusic, type MapSoundMix, type MapEmitterKind, decodeGrids, encodeHeights, type MapStart, type MapControl, normalizeControl, controlFrame, controlZoneAt, mapHeight, NO_WATER, type ScatterRule, type GameMap, type MapCollision, type MapGrids, type MapObject } from "@arena/shared";
+import { ARENA, BOSS_INTRO_SECONDS, bossFacing, BOSS_HEIGHT_DEFAULT, BOSS_HEIGHT_MAX, BOSS_HEIGHT_MIN, BOSS_RANGE_DEFAULT, CLASSES, CONTROL_RULES, DEFAULT_CONTROL, terrainHeight, SOUND_MIX_KEYS, MAP_ZONE, WALK_NONE, WALK_RESOLUTION, decodeBase64, encodeBase64, type MapPlay, type MapMusic, type MapSoundMix, type MapEmitterKind, decodeGrids, encodeHeights, type MapStart, type MapControl, normalizeControl, controlFrame, controlZoneAt, mapHeight, NO_WATER, type ScatterRule, type GameMap, type MapCollision, type MapGrids, type MapObject } from "@arena/shared";
 import catalogJson from "./mapCatalog.json";
 import { assetUrl } from "./assets";
 import { createLights, createSky, GROUND_TEXTURES } from "./game/environment";
@@ -2337,6 +2338,7 @@ export class MapStage {
 
   // Colonnes d'eau du Fracas montrées dans l'onglet NPC.
   private previewSpots: { x: number; z: number }[] = [];
+  private previewIntro: BossIntro | null = null;
   private previewSpouts = new KrakenSpouts({
     surface: (x, z) => this.surfaceAt(x, z),
     emit: (name, x, y, z, count, scale) => this.emitWater(name, x, y, z, count, scale),
@@ -2394,6 +2396,23 @@ export class MapStage {
       if (fresh) this.previewSpouts.warn(spots, CONTROL_RULES.bossSlamWarning);
       const atBefore = before % cycle;
       if (atBefore < CONTROL_RULES.bossSlamWarning && at >= CONTROL_RULES.bossSlamWarning && cycleNow === cycleBefore) this.previewSpouts.erupt(spots);
+    }
+    // Arrivée : celle du jeu (remous, eau verte, colonne, sortie de l'eau), rejouée toutes les BOSS_INTRO_SECONDS + 2 s.
+    if (pose === "intro") {
+      const cycle = BOSS_INTRO_SECONDS + 2;
+      if (before === 0 || Math.floor(time / cycle) !== Math.floor(before / cycle)) {
+        this.previewIntro = new BossIntro(this.bossSpot.x, this.bossSpot.z, {
+          surface: (x, z) => this.waterAt(x, z),
+          emit: (name, x, y, z, count, scale) => this.emitWater(name, x, y, z, count, scale),
+        });
+      }
+      this.previewIntro?.update(dt);
+      preview.model.emergence = this.previewIntro?.emergence ?? 1;
+      preview.model.stain = this.previewIntro?.stain ?? 1;
+    } else {
+      this.previewIntro = null;
+      preview.model.emergence = 1;
+      preview.model.stain = 1;
     }
     preview.model.update(dt, pose !== "death", slamming);
     // Coups reçus : un sursaut toutes les 3,5 s ; après update, qui le ramène à la vie en quittant la pose Mort (comme en jeu au plus), de l'encre une fois sur trois.

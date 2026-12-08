@@ -411,6 +411,13 @@ export class PlayerVisual {
     }
   }
 
+  // Arrivée du Kraken (voir bossIntro.ts) : sortie de l'eau (0 au fond, 1 à sa place) et eau verte autour de lui.
+  setBossIntro(emergence: number, stain: number) {
+    if (!this.boss) return;
+    this.boss.emergence = emergence;
+    this.boss.stain = stain;
+  }
+
   // Le Kraken accuse les coups (2026-12-08) : un sursaut au plus toutes les BOSS_FLINCH_EVERY secondes, s'il a perdu au
   // moins BOSS_FLINCH_SHARE de sa vie depuis le précédent (pas dressé pour son Fracas) ; de l'encre à chaque palier de vie
   // franchi (BOSS_INK_STEPS). Rien à son apparition ni quand il remonte (régénération).

@@ -56,7 +56,7 @@ const SECTIONS: { title: string; note?: string; fields: Field[] }[] = [
   },
   {
     title: "Kraken (boss neutre)",
-    note: "Il tombe du ciel en comète (annoncée 20 s avant) dans l'étang, au point choisi dans l'éditeur de carte. Il frappe celui qui a le plus de menace (dégâts infligés, et la moitié des soins donnés près de lui). Le camp qui l'achève frappe plus fort pendant un moment.",
+    note: "Il surgit de l'étang au point choisi dans l'éditeur de carte : le combat s'arrête le temps de son arrivée (encadré, caméra sur l'étang, il sort de l'eau). La zone qui se resserre le renvoie au fond s'il est encore là. Il frappe celui qui a le plus de menace (dégâts infligés, et la moitié des soins donnés près de lui). Le camp qui l'achève frappe plus fort pendant un moment.",
     fields: [
       { key: "bossSpawnMinutes", label: "Apparition après", unit: "min de combat" },
       { key: "bossHp", label: "Points de vie" },

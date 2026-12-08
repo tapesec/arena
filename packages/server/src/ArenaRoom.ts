@@ -6,7 +6,7 @@ import {
   CLASS_LIST,
   FULL_LOBBY_COUNTDOWN,
   LOADING_DURATION,
-  BOSS_COMET_LEAD,
+  BOSS_INTRO_SECONDS,
   BOSS_ID,
   BOSS_TEAM,
   BOSSES,
@@ -71,6 +71,8 @@ const PICKUP_START_MARGIN = 6;
 const BOT_PLAN_INTERVAL = 1;
 // Bots : distance (m) à leur stèle au-delà de laquelle ils ne poursuivent pas un ennemi.
 const BOT_LEASH = 28;
+// Rayon (m) du corps du Kraken autour de sa place : la zone qui se resserre le touche à cette distance.
+const BOSS_BODY_RADIUS = 4;
 
 // Nombre de joueurs d'une partie (humains et bots), réductible pour tester (MATCH_SIZE=4).
 const MATCH_PLAYERS = envNumber("MATCH_SIZE", MATCH_SIZE);
@@ -113,8 +115,8 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
   // Finale annoncée en dernier (camps qui réapparaissent encore, -1 : pas de finale) : une nouvelle annonce met le combat
   // en pause (voir FINAL_PAUSE).
   private announcedFinal = -1;
-  // Le Kraken : comète annoncée, boss en jeu (null avant son apparition et après sa mort), faveur du camp qui l'a achevé.
-  private bossAnnounced = false;
+  // Le Kraken : boss en jeu (null avant son apparition, après sa mort ou son retour au fond), faveur du camp qui l'a
+  // achevé.
   // Il n'apparaît qu'une fois par partie (sinon il reviendrait après sa mort).
   private bossSpawned = false;
   private boss: BossBrain | null = null;
@@ -618,16 +620,27 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
 
   // --- Le Kraken (boss neutre, voir bots/BossBrain.ts) ---
 
-  // Sa comète est annoncée BOSS_COMET_LEAD secondes avant qu'il ne s'écrase (bossSpawnMinutes après le début du combat).
+  // Il arrive bossSpawnMinutes après le début du combat : le combat s'arrête le temps de son arrivée (BOSS_INTRO_SECONDS ;
+  // encadré, caméra, il sort de l'eau, voir client bossIntro.ts), puis il entre en jeu.
   private updateBoss(dt: number, elapsed: number) {
-    const spawnAt = CONTROL_RULES.bossSpawnMinutes * 60;
-    if (!this.bossAnnounced && elapsed >= spawnAt - BOSS_COMET_LEAD) {
-      this.bossAnnounced = true;
-      const home = normalizeControl(ARENA_MAP.control).boss ?? { x: 0, z: 0 };
-      this.broadcast("bossComet", { x: home.x, z: home.z, seconds: Math.max(0, spawnAt - elapsed) });
+    if (!this.bossSpawned && elapsed >= CONTROL_RULES.bossSpawnMinutes * 60) {
+      this.spawnBoss();
+      this.state.pauseLeft = Math.max(this.state.pauseLeft, BOSS_INTRO_SECONDS);
     }
-    if (this.bossAnnounced && !this.bossSpawned && elapsed >= spawnAt) this.spawnBoss();
     this.boss?.update(dt);
+  }
+
+  // La zone de jeu qui se resserre arrive à son contact (son corps, BOSS_BODY_RADIUS autour de sa place) : il retourne
+  // au fond de l'étang (il sombre comme à sa mort), sans faveur pour personne.
+  private retreatBossIfReached(radius: number) {
+    const boss = this.combat.players.get(BOSS_ID);
+    if (!boss?.alive || Math.hypot(boss.state.x, boss.state.z) + BOSS_BODY_RADIUS < radius) return;
+    this.combat.remove(BOSS_ID);
+    boss.state.hp = 0;
+    this.boss = null;
+    this.broadcast("bossRetreat", {});
+    console.log(`[arena ${this.roomId}] le Kraken retourne au fond de l'étang (zone resserrée)`);
+    this.clock.setTimeout(() => this.state.players.delete(BOSS_ID), 6000);
   }
 
   private spawnBoss() {
@@ -656,7 +669,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       if (target === runtime) boss.onDamaged(source, amount);
     };
     this.combat.onHeal = (source, target, amount) => boss.onHealed(source, target, amount);
-    this.broadcast("bossSpawned", { x: home.x, z: home.z });
+    this.broadcast("bossIntro", { x: home.x, z: home.z });
     console.log(`[arena ${this.roomId}] le Kraken apparaît en (${home.x}, ${home.z})`);
   }
 
@@ -765,7 +778,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     const final = this.state.final ? this.state.respawning : -1;
     if (final !== this.announcedFinal) {
       this.announcedFinal = final;
-      if (final !== -1) this.state.pauseLeft = FINAL_PAUSE;
+      if (final !== -1) this.state.pauseLeft = Math.max(this.state.pauseLeft, FINAL_PAUSE);
     }
     this.state.matchTimeLeft = Math.max(0, rules.matchMinutes * 60 - elapsed);
     if (elapsed >= this.nextWave) {
@@ -781,6 +794,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     const start = (ARENA_SIZE / 2) * Math.SQRT2;
     const radius = start + (rules.shrinkMinRadius - start) * progress;
     this.state.shrinkRadius = radius;
+    this.retreatBossIfReached(radius);
     for (const runtime of this.combat.players.values()) {
       // Le Kraken ne quitte pas son étang : le resserrement ne le blesse pas.
       if (!runtime.alive || runtime.state.team === BOSS_TEAM || Math.hypot(runtime.state.x, runtime.state.z) <= radius) {
