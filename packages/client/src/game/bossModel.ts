@@ -396,12 +396,17 @@ export class BossModel {
     // Image très en retard (onglet en arrière-plan) : pas de rattrapage de toute l'écume perdue.
     const dt = Math.min(frameDt, 0.1);
     const water = this.water;
-    if (!water || !this.loaded) return;
+    if (!water || !this.loaded) {
+      this.drops = [];
+      return;
+    }
     const body = this.holder.getAbsolutePosition();
     const surface = water.surface(body.x, body.z);
     // Pas d'eau, ou le Kraken posé hors de l'eau (sa mort, elle, se joue jusqu'au bout, même une fois englouti).
-    if (!Number.isFinite(surface) || body.y > surface) return;
-    if (this.deathTime === null && body.y + MODEL_TOP < surface) return;
+    if (!Number.isFinite(surface) || body.y > surface || (this.deathTime === null && body.y + MODEL_TOP < surface)) {
+      this.drops = [];
+      return;
+    }
     const y = surface + 0.03;
     const around = (min: number, max: number) => {
       const angle = Math.random() * Math.PI * 2;
@@ -469,7 +474,8 @@ export class BossModel {
         const at = nodes[Math.floor(Math.random() * nodes.length)]?.getAbsolutePosition();
         if (!at) break;
         const fall = at.y - water.surface(at.x, at.z);
-        if (!(fall > DRIP_ABOVE)) continue;
+        // Pas d'eau sous l'os (berge, carte sans eau) : pas de goutte.
+        if (!Number.isFinite(fall) || fall <= DRIP_ABOVE) continue;
         water.emit("kraken-drip", at.x, at.y, at.z);
         this.drops.push({ x: at.x, z: at.z, left: Math.sqrt((2 * fall) / DRIP_GRAVITY) });
         break;

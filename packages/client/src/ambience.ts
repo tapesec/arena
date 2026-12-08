@@ -431,8 +431,7 @@ const KINDS: Kind[] = [
     above: [0, 0],
     speed: 0,
     fade: 0.02,
-    spread: 0.15,
-    scatter: 0.12,
+    // Pas d'écart de côté : elle tombe d'aplomb, là où son rond l'attend.
     gravity: 9.8,
   },
   {
