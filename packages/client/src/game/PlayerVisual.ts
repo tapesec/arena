@@ -8,7 +8,7 @@ import type { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
-import { ARENA_MAP, BOSS_HEIGHT_DEFAULT, isBoss, normalizeControl, terrainHeight, type ClassId, type EffectKind } from "@arena/shared";
+import { ARENA_BOSS, isBoss, terrainHeight, type ClassId, type EffectKind } from "@arena/shared";
 import { BossModel, type BossWater } from "./bossModel";
 import type { PredictedBody } from "./prediction";
 import type { TargetReaction } from "./abilityAnimations";
@@ -35,7 +35,7 @@ const LIFT_HEIGHT = 2.6;
 const BOSS_FLINCH_EVERY = 3.5;
 const BOSS_FLINCH_SHARE = 0.01;
 const BOSS_INK_STEPS = [0.75, 0.5, 0.25];
-const BOSS_DEPTH = normalizeControl(ARENA_MAP.control).boss?.y ?? BOSS_HEIGHT_DEFAULT;
+const BOSS_DEPTH = ARENA_BOSS.y;
 
 // Ce que le client lit dans l'état synchronisé par le serveur.
 export interface PlayerView {

@@ -37,7 +37,7 @@ import { UtilityLayerRenderer } from "@babylonjs/core/Rendering/utilityLayerRend
 import { Scene } from "@babylonjs/core/scene";
 import { GLTFLoaderAnimationStartMode } from "@babylonjs/loaders/glTF/glTFFileLoader";
 import { registerBuiltInLoaders } from "@babylonjs/loaders/dynamic";
-import { ARENA, BOSS_INTRO_SECONDS, bossFacing, BOSS_HEIGHT_DEFAULT, BOSS_HEIGHT_MAX, BOSS_HEIGHT_MIN, BOSS_RANGE_DEFAULT, CLASSES, CONTROL_RULES, DEFAULT_CONTROL, terrainHeight, SOUND_MIX_KEYS, MAP_ZONE, WALK_NONE, WALK_RESOLUTION, decodeBase64, encodeBase64, type MapPlay, type MapMusic, type MapSoundMix, type MapEmitterKind, decodeGrids, encodeHeights, type MapStart, type MapControl, normalizeControl, controlFrame, controlZoneAt, mapHeight, NO_WATER, type ScatterRule, type GameMap, type MapCollision, type MapGrids, type MapObject } from "@arena/shared";
+import { ARENA, BOSS_INTRO_SECONDS, bossFacing, BOSS_HEIGHT_MAX, BOSS_HEIGHT_MIN, CLASSES, CONTROL_RULES, terrainHeight, SOUND_MIX_KEYS, MAP_ZONE, WALK_NONE, WALK_RESOLUTION, decodeBase64, encodeBase64, type MapPlay, type MapMusic, type MapSoundMix, type MapEmitterKind, decodeGrids, encodeHeights, type MapStart, type MapControl, normalizeControl, controlFrame, controlZoneAt, mapHeight, NO_WATER, type ScatterRule, type GameMap, type MapCollision, type MapGrids, type MapObject } from "@arena/shared";
 import catalogJson from "./mapCatalog.json";
 import { assetUrl } from "./assets";
 import { createLights, createSky, GROUND_TEXTURES } from "./game/environment";
@@ -2293,8 +2293,8 @@ export class MapStage {
 
   // Point d'apparition et portée d'aggro du Kraken sur cette carte.
   get bossSpot(): { x: number; z: number; range: number; y: number; ry: number } {
-    const boss = normalizeControl(this.control).boss ?? DEFAULT_CONTROL.boss!;
-    return { x: boss.x, z: boss.z, range: boss.range ?? BOSS_RANGE_DEFAULT, y: boss.y ?? BOSS_HEIGHT_DEFAULT, ry: bossFacing(boss) };
+    const boss = normalizeControl(this.control).boss;
+    return { x: boss.x, z: boss.z, range: boss.range, y: boss.y, ry: bossFacing(boss) };
   }
 
   // Kraken choisi : les flèches de déplacement (comme un décor) sont sur lui ; à la fin du geste, son point d'apparition

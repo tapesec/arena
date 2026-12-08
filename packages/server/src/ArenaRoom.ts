@@ -32,6 +32,7 @@ import {
   isOrderId,
   isZoneOrder,
   ZONE_ORDERS,
+  ARENA_BOSS,
   ARENA_MAP,
   ARENA_SIZE,
   CONTROL_RULES,
@@ -624,7 +625,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
   // encadré, caméra, il sort de l'eau, voir client bossIntro.ts), puis il entre en jeu.
   private updateBoss(dt: number, elapsed: number) {
     if (!this.bossSpawned && elapsed >= CONTROL_RULES.bossSpawnMinutes * 60) {
-      const home = normalizeControl(ARENA_MAP.control).boss ?? { x: 0, z: 0 };
+      const home = ARENA_BOSS;
       // La zone qui se resserre a déjà atteint l'étang : il ne viendra pas (il repartirait aussitôt).
       if (this.state.shrinkRadius > 0 && Math.hypot(home.x, home.z) + BOSS_BODY_RADIUS >= this.state.shrinkRadius) {
         this.bossSpawned = true;
@@ -655,7 +656,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
 
   private spawnBoss() {
     this.bossSpawned = true;
-    const home = normalizeControl(ARENA_MAP.control).boss ?? { x: 0, z: 0 };
+    const home = ARENA_BOSS;
     // Un boss n'est pas une classe jouable : ses valeurs ont la forme d'une classe pour le système de combat.
     const def = BOSSES.kraken as unknown as ClassDef;
     const state = new PlayerState();

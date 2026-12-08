@@ -54,7 +54,7 @@ import {
   type OrderSituation,
   type OrderId,
 } from "@arena/shared";
-import { ARENA_MAP, BOSS_ID, CONTROL_RULES, normalizeControl, startFacingOf } from "@arena/shared";
+import { ARENA_BOSS, ARENA_MAP, BOSS_ID, CONTROL_RULES, normalizeControl, startFacingOf } from "@arena/shared";
 import { ControlVisuals } from "./controlVisuals";
 import { useHudStore } from "../store";
 import { CameraController } from "./CameraController";
@@ -208,7 +208,7 @@ const AUTO_ATTACK_ID = "auto";
 // Musique du Kraken : il attaque à moins de sa portée d'aggro + BOSS_MUSIC_MARGIN m de nous.
 const BOSS_MUSIC_MARGIN = 10;
 // Portée d'aggro du Kraken sur la carte (m).
-const BOSS_RANGE = normalizeControl(ARENA_MAP.control).boss?.range ?? 30;
+const BOSS_RANGE = ARENA_BOSS.range;
 // Elle s'arrête quand on est mort, ou à plus de sa portée + BOSS_MUSIC_LEAVE m pendant BOSS_MUSIC_LEAVE_SECONDS s.
 const BOSS_MUSIC_LEAVE = 20;
 const BOSS_MUSIC_LEAVE_SECONDS = 3;
