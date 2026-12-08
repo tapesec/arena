@@ -74,6 +74,8 @@ const BOT_PLAN_INTERVAL = 1;
 const BOT_LEASH = 28;
 // Rayon (m) du corps du Kraken autour de sa place : la zone qui se resserre le touche à cette distance.
 const BOSS_BODY_RADIUS = 4;
+// Délai (ms) avant que son corps disparaisse, après sa mort ou son retour au fond.
+const BOSS_CORPSE_MS = 6000;
 
 // Nombre de joueurs d'une partie (humains et bots), réductible pour tester (MATCH_SIZE=4).
 const MATCH_PLAYERS = envNumber("MATCH_SIZE", MATCH_SIZE);
@@ -651,7 +653,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     this.boss = null;
     this.broadcast("bossRetreat", {});
     console.log(`[arena ${this.roomId}] le Kraken retourne au fond de l'étang (zone resserrée)`);
-    this.clock.setTimeout(() => this.state.players.delete(BOSS_ID), 6000);
+    this.clock.setTimeout(() => this.state.players.delete(BOSS_ID), BOSS_CORPSE_MS);
   }
 
   private spawnBoss() {
@@ -698,7 +700,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       this.combat.remove(BOSS_ID);
       this.state.players.delete(BOSS_ID);
       this.boss = null;
-    }, 6000);
+    }, BOSS_CORPSE_MS);
   }
 
   // --- Contrôle de zones ---

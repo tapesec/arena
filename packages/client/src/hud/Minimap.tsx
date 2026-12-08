@@ -4,6 +4,7 @@ import { t } from "../i18n";
 import { readItem, writeItem } from "../storage";
 import { useHudStore, type ControlFrame, type MinimapFrame } from "../store";
 import { minimapBackground } from "./minimapBackground";
+import { PING_GAP } from "../game/commonSounds";
 import { IS_TOUCH } from "../touch";
 
 // Minicarte (contrôle de zones), en bas à gauche : la carte vue du dessus, nord en haut, avec les trois zones teintées
@@ -58,6 +59,9 @@ function savedPosition(): Position | null {
 // Ping rouge de l'arrivée du Kraken : durée (s) et nombre de cercles qui partent ensemble en décalé.
 const PING_SECONDS = 4;
 const PING_WAVES = 3;
+// Chaque cercle part PING_GAP s après le précédent (au rythme du son, voir commonSounds.ts), s'élargit en PING_CYCLE s
+// et repart.
+const PING_CYCLE = 1.35;
 
 export function Minimap() {
   const phase = useHudStore((s) => s.match?.phase);
@@ -247,12 +251,12 @@ function draw(
     const y = toY(ping.z);
     const fade = Math.min(1, (PING_SECONDS - age) / 0.6);
     for (let wave = 0; wave < PING_WAVES; wave++) {
-      const t = (age - wave * 0.45) % 1.35;
+      const t = (age - wave * PING_GAP) % PING_CYCLE;
       if (t < 0) continue;
-      ctx.strokeStyle = `rgba(255, 70, 55, ${(1 - t / 1.35) * 0.95 * fade})`;
+      ctx.strokeStyle = `rgba(255, 70, 55, ${(1 - t / PING_CYCLE) * 0.95 * fade})`;
       ctx.lineWidth = 2.5;
       ctx.beginPath();
-      ctx.arc(x, y, 4 + (t / 1.35) * 22, 0, Math.PI * 2);
+      ctx.arc(x, y, 4 + (t / PING_CYCLE) * 22, 0, Math.PI * 2);
       ctx.stroke();
     }
     ctx.fillStyle = `rgba(255, 70, 55, ${fade})`;

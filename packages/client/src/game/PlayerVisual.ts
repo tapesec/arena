@@ -9,7 +9,7 @@ import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import { ARENA_BOSS, isBoss, terrainHeight, type ClassId, type EffectKind } from "@arena/shared";
-import { BossModel, type BossWater } from "./bossModel";
+import { BOSS_FLINCH_EVERY, BossModel, type BossWater } from "./bossModel";
 import type { PredictedBody } from "./prediction";
 import type { TargetReaction } from "./abilityAnimations";
 import type { PlayingAbility } from "./abilityEffects";
@@ -30,8 +30,8 @@ export interface EffectView {
 
 // Hauteur (m) d'un personnage projeté par une colonne d'eau du Kraken.
 const LIFT_HEIGHT = 2.6;
-// Sursaut du Kraken (voir watchBossHits) : écart minimal (s), part de sa vie perdue pour le déclencher ; paliers d'encre.
-const BOSS_FLINCH_EVERY = 3.5;
+// Sursaut du Kraken (voir watchBossHits ; écart minimal : BOSS_FLINCH_EVERY) : part de sa vie perdue pour le
+// déclencher ; paliers d'encre.
 const BOSS_FLINCH_SHARE = 0.01;
 const BOSS_INK_STEPS = [0.75, 0.5, 0.25];
 // Hauteur du Kraken par rapport à l'eau sur la carte du jeu (réglée dans l'éditeur, section PNJ).

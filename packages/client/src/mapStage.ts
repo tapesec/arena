@@ -30,14 +30,14 @@ import type { Geometry } from "@babylonjs/core/Meshes/geometry";
 import "@babylonjs/core/Meshes/thinInstanceMesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
-import { BossModel, type BossPose } from "./game/bossModel";
+import { BOSS_FLINCH_EVERY, BossModel, type BossPose } from "./game/bossModel";
 import { BossIntro } from "./game/bossIntro";
 import { KrakenSpouts } from "./game/krakenSpout";
 import { UtilityLayerRenderer } from "@babylonjs/core/Rendering/utilityLayerRenderer";
 import { Scene } from "@babylonjs/core/scene";
 import { GLTFLoaderAnimationStartMode } from "@babylonjs/loaders/glTF/glTFFileLoader";
 import { registerBuiltInLoaders } from "@babylonjs/loaders/dynamic";
-import { ARENA, BOSS_INTRO_SECONDS, bossFacing, BOSS_HEIGHT_MAX, BOSS_HEIGHT_MIN, CLASSES, CONTROL_RULES, terrainHeight, SOUND_MIX_KEYS, MAP_ZONE, WALK_NONE, WALK_RESOLUTION, decodeBase64, encodeBase64, type MapPlay, type MapMusic, type MapSoundMix, type MapEmitterKind, decodeGrids, encodeHeights, type MapStart, type MapControl, normalizeControl, controlFrame, controlZoneAt, mapHeight, NO_WATER, type ScatterRule, type GameMap, type MapCollision, type MapGrids, type MapObject } from "@arena/shared";
+import { ARENA, BOSS_INTRO_SECONDS, SHOT_GAP, SHOTS_PER_VOLLEY, bossFacing, BOSS_HEIGHT_MAX, BOSS_HEIGHT_MIN, CLASSES, CONTROL_RULES, terrainHeight, SOUND_MIX_KEYS, MAP_ZONE, WALK_NONE, WALK_RESOLUTION, decodeBase64, encodeBase64, type MapPlay, type MapMusic, type MapSoundMix, type MapEmitterKind, decodeGrids, encodeHeights, type MapStart, type MapControl, normalizeControl, controlFrame, controlZoneAt, mapHeight, NO_WATER, type ScatterRule, type GameMap, type MapCollision, type MapGrids, type MapObject } from "@arena/shared";
 import catalogJson from "./mapCatalog.json";
 import { assetUrl } from "./assets";
 import { createLights, createSky, GROUND_TEXTURES } from "./game/environment";
@@ -2396,11 +2396,15 @@ export class MapStage {
     const time = this.bossPoseTime;
     this.previewSpouts.update(dt);
     let slamming = 0;
-    // Tir : une salve du Jet des abysses toutes les 2,5 s, ses trois tentacules à 0,12 s d'écart (comme BossBrain).
+    // Tir : une salve du Jet des abysses toutes les bossShotInterval s, ses tentacules à SHOT_GAP s d'écart (comme
+    // BossBrain).
     if (pose === "shot") {
-      for (const offset of [0, 0.12, 0.24]) {
-        // Décalé de 2,4 s : la première salve part tout de suite.
-        if (Math.floor((time - offset + 2.4) / 2.5) !== Math.floor((before - offset + 2.4) / 2.5)) preview.model.shoot();
+      const interval = CONTROL_RULES.bossShotInterval;
+      // Décalé de presque un intervalle : la première salve part tout de suite.
+      const lead = interval - 0.1;
+      for (let shot = 0; shot < SHOTS_PER_VOLLEY; shot++) {
+        const offset = shot * SHOT_GAP;
+        if (Math.floor((time - offset + lead) / interval) !== Math.floor((before - offset + lead) / interval)) preview.model.shoot();
       }
     }
     // Fracas : l'incantation (préavis), puis 1,5 s de repos, en boucle.
@@ -2458,11 +2462,11 @@ export class MapStage {
       preview.model.stain = 1;
     }
     preview.model.update(dt, pose !== "death", slamming);
-    // Coups reçus : un sursaut toutes les 3,5 s (au plus vite, comme en jeu), de l'encre une fois sur trois. Après update,
+    // Coups reçus : un sursaut toutes les BOSS_FLINCH_EVERY s (au plus vite, comme en jeu), de l'encre une fois sur trois. Après update,
     // qui ramène le modèle à la vie quand on quitte la pose Mort.
-    if (pose === "hurt" && (before === 0 || Math.floor(time / 3.5) !== Math.floor(before / 3.5))) {
+    if (pose === "hurt" && (before === 0 || Math.floor(time / BOSS_FLINCH_EVERY) !== Math.floor(before / BOSS_FLINCH_EVERY))) {
       preview.model.flinch();
-      if (Math.floor(time / 3.5) % 3 === 0) preview.model.ink();
+      if (Math.floor(time / BOSS_FLINCH_EVERY) % 3 === 0) preview.model.ink();
     }
   }
 

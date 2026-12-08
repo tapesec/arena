@@ -1,4 +1,4 @@
-import { BOSS_RANGE_DEFAULT, bossFacing, CONTROL_RULES, MELEE_RANGE, NO_INPUT, distance, hasLineOfSight, type ControlRules, type Position } from "@arena/shared";
+import { BOLT_GAP, BOLTS_PER_VOLLEY, BOSS_RANGE_DEFAULT, bossFacing, CONTROL_RULES, SHOT_GAP, SHOTS_PER_VOLLEY, MELEE_RANGE, NO_INPUT, distance, hasLineOfSight, type ControlRules, type Position } from "@arena/shared";
 import type { CombatSystem } from "../CombatSystem";
 import type { PlayerRuntime } from "../PlayerRuntime";
 
@@ -14,7 +14,7 @@ import type { PlayerRuntime } from "../PlayerRuntime";
 //
 // Attaques : « Jet des abysses » (son attaque de base, revue le 2026-12-08 : trois projectiles de poison, un par
 // tentacule levée, SHOT_GAP secondes d'écart, sur sa cible ; bossShotDamage pour la salve) toutes les bossShotInterval
-// secondes, salves de 3 bolts de poison sur sa cible toutes les bossBoltInterval secondes, et toutes
+// secondes, salves de BOLTS_PER_VOLLEY bolts de poison sur sa cible toutes les bossBoltInterval secondes, et toutes
 // les bossSlamInterval secondes le « Fracas des abysses » (revu le 2026-12-07) : il se dresse (incantation), des ronds
 // se forment au pied de chaque ennemi à moins de bossSlamReach mètres de lui (le corps à corps et ceux tout près ; revu le
 // 2026-12-08, personne d'assez près : pas de Fracas, il réessaie toutes les SLAM_RETRY secondes) pendant bossSlamWarning
@@ -24,12 +24,6 @@ import type { PlayerRuntime } from "../PlayerRuntime";
 // Personne de sa table à portée pendant RESET_DELAY secondes : il oublie sa table et se régénère (bossRegen PV par
 // seconde) tant que personne ne l'occupe.
 
-// Écart entre les bolts d'une salve (s), et nombre de bolts.
-const BOLT_GAP = 0.6;
-const BOLTS_PER_VOLLEY = 3;
-// Jet des abysses : projectiles par salve (un par tentacule levée) et écart entre eux (s).
-export const SHOTS_PER_VOLLEY = 3;
-const SHOT_GAP = 0.12;
 // Changement de cible : part de menace à dépasser au contact et à distance.
 const SWITCH_MELEE = 1.1;
 const SWITCH_RANGED = 1.3;
@@ -39,6 +33,8 @@ const HEAL_THREAT = 0.5;
 const RESET_DELAY = 4;
 // Fracas sans personne d'assez près : nouvel essai après ce délai (s).
 const SLAM_RETRY = 1;
+// Un joueur à plus de sa portée + FORGET_MARGIN m de sa place sort de sa table de menace.
+const FORGET_MARGIN = 40;
 
 // Colonnes d'eau annoncées (phase « warn », avec le préavis) puis jaillies (phase « erupt », avec les joueurs projetés).
 export interface SpoutEvent {
@@ -207,7 +203,7 @@ export class BossBrain {
   private forgetGone() {
     for (const id of this.threat.keys()) {
       const player = this.combat.players.get(id);
-      if (!player?.alive || distance(player.state, this.home) > this.range + 40) this.threat.delete(id);
+      if (!player?.alive || distance(player.state, this.home) > this.range + FORGET_MARGIN) this.threat.delete(id);
     }
   }
 

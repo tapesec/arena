@@ -136,6 +136,8 @@ const DRIP_GRAVITY = 9.8;
 // (m) et s'enfonce (m), penche en arrière (rad ; rotation.z négative : vers l'arrière), la tête part en arrière et secoue, ses tentacules se crispent (rad par
 // os) ; sa peau blanchit un instant (FLASH_SECONDS). Montée en FLINCH_RISE de la durée, puis retour.
 const FLINCH_SECONDS = 0.7;
+// Écart minimal entre deux sursauts (s), en jeu (PlayerVisual) comme dans l'aperçu de l'éditeur.
+export const BOSS_FLINCH_EVERY = 3.5;
 const FLINCH_RISE = 0.2;
 const FLINCH_BACK = 0.35;
 const FLINCH_SINK = 0.3;

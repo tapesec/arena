@@ -1,5 +1,6 @@
 import { CONTROL_RULES } from "./controlRules";
 import { BOSS_RANGE_MAX } from "./controlZones";
+import { SHOTS_PER_VOLLEY } from "./match";
 import { MELEE_RANGE, NEAR_SIGHT_FACTOR, SNARE_SLOW, SPELL_RANGE, type ResourceType } from "./combat";
 
 // À qui s'applique la compétence :
@@ -721,8 +722,8 @@ const list: AbilityDef[] = [
     range: BOSS_RANGE_MAX,
     cooldown: 0,
     target: "enemy",
-    // Un des trois projectiles d'une salve (BossBrain) : bossShotDamage est pour la salve entière.
-    effects: [{ type: "damage", amount: Math.round(CONTROL_RULES.bossShotDamage / 3) }],
+    // Un des SHOTS_PER_VOLLEY projectiles d'une salve (BossBrain) : bossShotDamage est pour la salve entière.
+    effects: [{ type: "damage", amount: Math.round(CONTROL_RULES.bossShotDamage / SHOTS_PER_VOLLEY) }],
   },
   {
     id: "krakenBolt",

@@ -36,6 +36,12 @@ export const BOSS_ID = "kraken";
 // (BOSS_INTRO_SECONDS).
 export const BOSS_INTRO = { banner: 2.2, toPond: 1.5, stir: 1.6, rise: 1.6, watch: 2, back: 1.2 } as const;
 export const BOSS_INTRO_SECONDS = BOSS_INTRO.banner + BOSS_INTRO.toPond + BOSS_INTRO.stir + BOSS_INTRO.rise + BOSS_INTRO.watch + BOSS_INTRO.back;
+// Ses salves (voir server/src/bots/BossBrain.ts ; l'éditeur les rejoue à l'identique) : Jet des abysses, projectiles par
+// salve (un par tentacule levée) et écart entre eux (s) ; bolts de poison par salve et écart entre eux (s).
+export const SHOTS_PER_VOLLEY = 3;
+export const SHOT_GAP = 0.12;
+export const BOLTS_PER_VOLLEY = 3;
+export const BOLT_GAP = 0.6;
 
 // Lien d'invitation (voir ArenaRoom.onAuth) : l'équipe de celui qui invite n'a plus de bot à remplacer.
 export const TEAM_FULL_ERROR = "team-full";
