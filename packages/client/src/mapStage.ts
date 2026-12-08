@@ -3194,6 +3194,8 @@ export class MapStage {
 
   // Ajoute ou retire les boîtes de collision (choisi pendant le chargement : appliqué à la création des ancres).
   setShowCollisions(show: boolean) {
+    // Les boîtes de collision comptent dans l'emprise des décors (openWater) : à remesurer.
+    this.footprints = new WeakMap();
     if (show === this.showCollisions) return;
     this.showCollisions = show;
     const doc = this.doc;
