@@ -15,8 +15,9 @@ import type { PlayerRuntime } from "../PlayerRuntime";
 // Attaques : « Jet des abysses » (projectile magique lancé d'une tentacule, son attaque de base) toutes les
 // bossShotInterval secondes, salves de 3 bolts de poison sur sa cible toutes les bossBoltInterval secondes, et toutes
 // les bossSlamInterval secondes le « Fracas des abysses » (revu le 2026-12-07) : il se dresse (incantation), des ronds
-// se forment au pied de bossSlamTargets ennemis à sa portée (pris au hasard) pendant bossSlamWarning secondes, puis une
-// colonne d'eau jaillit à chacun de ces endroits : ceux qui y sont encore (rayon bossSlamRadius) sont blessés et
+// se forment au pied de chaque ennemi à moins de bossSlamReach mètres de lui (le corps à corps et ceux tout près ; revu le
+// 2026-12-08, personne d'assez près : pas de Fracas, il réessaie toutes les SLAM_RETRY secondes) pendant bossSlamWarning
+// secondes, puis une colonne d'eau jaillit à chacun de ces endroits : ceux qui y sont encore (rayon bossSlamRadius) sont blessés et
 // projetés en l'air (étourdis bossSlamLift secondes). On l'évite en quittant les ronds.
 //
 // Personne de sa table à portée pendant RESET_DELAY secondes : il oublie sa table et se régénère (bossRegen PV par
@@ -32,6 +33,8 @@ const SWITCH_RANGED = 1.3;
 const HEAL_THREAT = 0.5;
 // Temps (s) sans personne à portée avant qu'il oublie sa table et se régénère.
 const RESET_DELAY = 4;
+// Fracas sans personne d'assez près : nouvel essai après ce délai (s).
+const SLAM_RETRY = 1;
 
 // Colonnes d'eau annoncées (phase « warn », avec le préavis) puis jaillies (phase « erupt », avec les joueurs projetés).
 export interface SpoutEvent {
@@ -117,9 +120,11 @@ export class BossBrain {
     this.boltTimer -= dt;
     this.shotTimer -= dt;
     if (this.slamTimer <= 0 && this.spouts.length === 0) {
-      this.slamTimer = this.rules.bossSlamInterval;
-      this.startSpouts();
-      return;
+      if (this.startSpouts()) {
+        this.slamTimer = this.rules.bossSlamInterval;
+        return;
+      }
+      this.slamTimer = SLAM_RETRY;
     }
     if (this.boltsLeft === 0 && this.boltTimer <= 0) {
       this.boltsLeft = BOLTS_PER_VOLLEY;
@@ -143,21 +148,23 @@ export class BossBrain {
 
   // --- Fracas des abysses : colonnes d'eau ---
 
-  private startSpouts() {
+  // Une colonne sous chaque ennemi assez proche ; false (rien de lancé) s'il n'y en a aucun.
+  private startSpouts(): boolean {
     const victims = [...this.combat.players.values()].filter(
-      (p) => p !== this.runtime && p.alive && p.state.team !== this.runtime.state.team && this.reachable(p),
+      (p) =>
+        p !== this.runtime &&
+        p.alive &&
+        p.state.team !== this.runtime.state.team &&
+        distance(p.state, this.runtime.state) <= this.rules.bossSlamReach &&
+        this.reachable(p),
     );
-    if (!victims.length) return;
-    // Au hasard parmi ceux à portée.
-    for (let i = victims.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [victims[i], victims[j]] = [victims[j], victims[i]];
-    }
-    this.spouts = victims.slice(0, Math.max(1, Math.round(this.rules.bossSlamTargets))).map((p) => ({ x: p.state.x, z: p.state.z }));
+    if (!victims.length) return false;
+    this.spouts = victims.map((p) => ({ x: p.state.x, z: p.state.z }));
     this.spoutTimer = this.rules.bossSlamWarning;
     // Il se dresse pendant le préavis (l'incantation ne fait rien d'autre : voir krakenSlam).
     this.combat.useAbility(this.runtime.id, "krakenSlam");
     this.onSpout?.({ phase: "warn", spots: this.spouts, seconds: this.spoutTimer });
+    return true;
   }
 
   private updateSpouts(dt: number) {

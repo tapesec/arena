@@ -62,7 +62,7 @@ const SECTIONS: { title: string; note?: string; fields: Field[] }[] = [
       { key: "bossHp", label: "Points de vie" },
       { key: "bossSlamDamage", label: "Fracas des abysses : dégâts" },
       { key: "bossSlamRadius", label: "Fracas des abysses : rayon d'une colonne d'eau", unit: "m" },
-      { key: "bossSlamTargets", label: "Fracas des abysses : nombre de cibles (une colonne chacune)" },
+      { key: "bossSlamReach", label: "Fracas des abysses : portée (une colonne sous chaque ennemi aussi proche)", unit: "m" },
       { key: "bossSlamLift", label: "Fracas des abysses : temps en l'air (étourdi)", unit: "s" },
       { key: "bossSlamInterval", label: "Fracas des abysses : toutes les", unit: "s" },
       { key: "bossSlamWarning", label: "Fracas des abysses : préavis (ronds au pied des cibles)", unit: "s" },

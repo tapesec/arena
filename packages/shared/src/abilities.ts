@@ -701,7 +701,7 @@ const list: AbilityDef[] = [
     name: "Fracas des abysses",
     // Résolu par le Kraken lui-même (BossBrain : colonnes d'eau) ; l'incantation ne sert qu'à le montrer dressé.
     description:
-      "Le Kraken se dresse : des ronds se forment dans l'eau au pied de quelques ennemis à sa portée, puis une colonne d'eau jaillit sous chacun, les projette en l'air (étourdis) et les blesse. Quittez les ronds.",
+      "Le Kraken se dresse : des ronds se forment dans l'eau au pied de chaque ennemi proche de lui (au corps à corps ou tout près), puis une colonne d'eau jaillit sous chacun, les projette en l'air (étourdis) et les blesse. Quittez les ronds.",
     castTime: CONTROL_RULES.bossSlamWarning,
     resource: "mana",
     cost: 0,

@@ -48,7 +48,8 @@ export interface ControlRules {
   botRoamRange: number;
   // Boss neutre (le Kraken, décidé le 2026-12-06) : apparition (minutes de combat), points de vie, Fracas des abysses
   // (colonnes d'eau sous ses cibles, revu le 2026-12-07 : dégâts, rayon d'une colonne, intervalle, préavis des ronds au
-  // sol, nombre de cibles, temps en l'air), bolts de poison sur sa cible (dégâts à l'impact, dégâts du
+  // sol, portée : une colonne sous chaque ennemi à moins de bossSlamReach m de lui, aucun Fracas sinon (2026-12-08),
+  // temps en l'air), bolts de poison sur sa cible (dégâts à l'impact, dégâts du
   // poison sur bossBoltDotSeconds, intervalle entre deux salves de 3), tir de base
   // (Jet des abysses : dégâts, intervalle), régénération (PV/s) quand personne n'est à portée, bonus de dégâts (%) du camp qui l'achève et sa durée (s).
   bossSpawnMinutes: number;
@@ -57,7 +58,7 @@ export interface ControlRules {
   bossSlamRadius: number;
   bossSlamInterval: number;
   bossSlamWarning: number;
-  bossSlamTargets: number;
+  bossSlamReach: number;
   bossSlamLift: number;
   bossBoltDamage: number;
   bossBoltDot: number;
@@ -96,10 +97,10 @@ export const DEFAULT_CONTROL_RULES: ControlRules = {
   bossSpawnMinutes: 3,
   bossHp: 15000,
   bossSlamDamage: 900,
-  bossSlamRadius: 2.5,
+  bossSlamRadius: 1.5,
   bossSlamInterval: 6.5,
   bossSlamWarning: 2,
-  bossSlamTargets: 3,
+  bossSlamReach: 10,
   bossSlamLift: 1,
   bossBoltDamage: 150,
   bossBoltDot: 300,
@@ -142,7 +143,7 @@ export const CONTROL_RULE_LIMITS: Record<keyof ControlRules, { min: number; max:
   bossSlamRadius: { min: 1, max: 20, step: 0.5 },
   bossSlamInterval: { min: 2, max: 60, step: 0.5 },
   bossSlamWarning: { min: 0.5, max: 5, step: 0.1 },
-  bossSlamTargets: { min: 1, max: 8, step: 1 },
+  bossSlamReach: { min: 3, max: 30, step: 0.5 },
   bossSlamLift: { min: 0, max: 3, step: 0.1 },
   bossBoltDamage: { min: 0, max: 2000, step: 10 },
   bossBoltDot: { min: 0, max: 3000, step: 10 },

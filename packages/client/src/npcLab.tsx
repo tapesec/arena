@@ -16,7 +16,7 @@ const NPCS = [{ id: "kraken", name: BOSSES.kraken.name }] as const;
 const POSES: { pose: BossPose; label: string; note: string }[] = [
   { pose: "idle", label: "Repos", note: "Il flotte, ses tentacules ondulent, la barre tourne d'un bord sur l'autre." },
   { pose: "shot", label: "Tir", note: "Une tentacule fouette de toute sa longueur à chaque tir (Jet des abysses, bolts) : le projectile part de sa pointe." },
-  { pose: "slam", label: "Fracas des abysses", note: "Il se dresse : des ronds se forment au pied de trois cibles (ici, devant lui) pendant le préavis, puis une colonne d'eau jaillit sous chacune." },
+  { pose: "slam", label: "Fracas des abysses", note: "Il se dresse : des ronds se forment au pied de chaque ennemi proche de lui (ici, trois devant lui) pendant le préavis, puis une colonne d'eau jaillit sous chacun." },
   { pose: "death", label: "Mort", note: "Il sombre dans l'étang." },
 ];
 

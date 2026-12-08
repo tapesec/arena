@@ -190,7 +190,7 @@ export const ABILITIES_EN: Record<string, { name: string; description: string }>
   krakenSlam: {
     name: "Abyssal Crash",
     description:
-      "The Kraken rears up: ripples form at the feet of a few enemies within its reach, then a water column bursts up under each one, throws them into the air (stunned) and hurts them. Step out of the ripples.",
+      "The Kraken rears up: ripples form at the feet of every enemy close to it (in melee or nearby), then a water column bursts up under each one, throws them into the air (stunned) and hurts them. Step out of the ripples.",
   },
   krakenShot: {
     name: "Abyssal Jet",

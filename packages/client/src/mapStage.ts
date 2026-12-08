@@ -2349,11 +2349,12 @@ export class MapStage {
       const cycle = CONTROL_RULES.bossSlamWarning + 1.5;
       const at = time % cycle;
       slamming = at < CONTROL_RULES.bossSlamWarning ? at / CONTROL_RULES.bossSlamWarning : 0;
-      // Trois points devant lui, à 8, 12 et 16 m : ronds pendant le préavis, puis les colonnes jaillissent.
+      // Trois points devant lui, à portée de son Fracas (40, 65 et 90 % de bossSlamReach) : ronds pendant le préavis, puis
+      // les colonnes jaillissent.
       const boss = this.bossSpot;
       const spots = [-0.5, 0, 0.5].map((side, i) => {
         const angle = boss.ry + side;
-        const distance = 8 + i * 4;
+        const distance = CONTROL_RULES.bossSlamReach * (0.4 + i * 0.25);
         return { x: boss.x + Math.sin(angle) * distance, z: boss.z + Math.cos(angle) * distance };
       });
       const cycleBefore = Math.floor(before / cycle);
