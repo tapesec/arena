@@ -12,8 +12,9 @@ import type { PlayerRuntime } from "../PlayerRuntime";
 // 30 % à distance (sinon la cible sauterait à chaque coup). Sa cible sort de portée : il passe au suivant de la table.
 // La Provocation du Gardien (à portée) le force sur lui et le place en tête de la table.
 //
-// Attaques : « Jet des abysses » (projectile magique lancé d'une tentacule, son attaque de base) toutes les
-// bossShotInterval secondes, salves de 3 bolts de poison sur sa cible toutes les bossBoltInterval secondes, et toutes
+// Attaques : « Jet des abysses » (son attaque de base, revue le 2026-12-08 : trois projectiles de poison, un par
+// tentacule levée, SHOT_GAP secondes d'écart, sur sa cible ; bossShotDamage pour la salve) toutes les bossShotInterval
+// secondes, salves de 3 bolts de poison sur sa cible toutes les bossBoltInterval secondes, et toutes
 // les bossSlamInterval secondes le « Fracas des abysses » (revu le 2026-12-07) : il se dresse (incantation), des ronds
 // se forment au pied de chaque ennemi à moins de bossSlamReach mètres de lui (le corps à corps et ceux tout près ; revu le
 // 2026-12-08, personne d'assez près : pas de Fracas, il réessaie toutes les SLAM_RETRY secondes) pendant bossSlamWarning
@@ -26,6 +27,9 @@ import type { PlayerRuntime } from "../PlayerRuntime";
 // Écart entre les bolts d'une salve (s), et nombre de bolts.
 const BOLT_GAP = 0.6;
 const BOLTS_PER_VOLLEY = 3;
+// Jet des abysses : projectiles par salve (un par tentacule levée) et écart entre eux (s).
+export const SHOTS_PER_VOLLEY = 3;
+const SHOT_GAP = 0.12;
 // Changement de cible : part de menace à dépasser au contact et à distance.
 const SWITCH_MELEE = 1.1;
 const SWITCH_RANGED = 1.3;
@@ -52,6 +56,8 @@ export class BossBrain {
   private shotTimer = 0;
   private boltsLeft = 0;
   private boltGap = 0;
+  private shotsLeft = 0;
+  private shotGap = 0;
   // Temps passé sans cible à portée.
   private idleTime = 0;
   // Dernière Provocation comptée (lanceur et temps restant) : une nouvelle, même rafraîchie, relève la menace.
@@ -119,14 +125,15 @@ export class BossBrain {
     this.slamTimer -= dt;
     this.boltTimer -= dt;
     this.shotTimer -= dt;
-    if (this.slamTimer <= 0 && this.spouts.length === 0) {
+    // Une salve du Jet des abysses part en entier (0,25 s) avant le Fracas ou les bolts.
+    if (this.slamTimer <= 0 && this.spouts.length === 0 && this.shotsLeft === 0) {
       if (this.startSpouts()) {
         this.slamTimer = this.rules.bossSlamInterval;
         return;
       }
       this.slamTimer = SLAM_RETRY;
     }
-    if (this.boltsLeft === 0 && this.boltTimer <= 0) {
+    if (this.boltsLeft === 0 && this.boltTimer <= 0 && this.shotsLeft === 0) {
       this.boltsLeft = BOLTS_PER_VOLLEY;
       this.boltGap = 0;
       this.boltTimer = this.rules.bossBoltInterval;
@@ -140,9 +147,18 @@ export class BossBrain {
       }
       return;
     }
-    if (this.shotTimer <= 0) {
+    if (this.shotsLeft === 0 && this.shotTimer <= 0) {
       this.shotTimer = this.rules.bossShotInterval;
-      this.combat.useAbility(boss.id, "krakenShot");
+      this.shotsLeft = SHOTS_PER_VOLLEY;
+      this.shotGap = 0;
+    }
+    if (this.shotsLeft > 0) {
+      this.shotGap -= dt;
+      if (this.shotGap <= 0) {
+        this.shotGap = SHOT_GAP;
+        this.shotsLeft--;
+        this.combat.useAbility(boss.id, "krakenShot");
+      }
     }
   }
 

@@ -70,7 +70,7 @@ const SECTIONS: { title: string; note?: string; fields: Field[] }[] = [
       { key: "bossBoltDot", label: "Bolt de poison : dégâts du poison" },
       { key: "bossBoltDotSeconds", label: "Bolt de poison : durée du poison", unit: "s" },
       { key: "bossBoltInterval", label: "Salve de 3 bolts toutes les", unit: "s" },
-      { key: "bossShotDamage", label: "Jet des abysses (tir de base) : dégâts" },
+      { key: "bossShotDamage", label: "Jet des abysses (tir de base) : dégâts d'une salve de 3 projectiles" },
       { key: "bossShotInterval", label: "Jet des abysses : toutes les", unit: "s" },
       { key: "bossRegen", label: "Régénération quand personne n'est à portée", unit: "PV/s" },
       { key: "bossBuffPercent", label: "Bonus de dégâts du camp qui l'achève", unit: "%" },

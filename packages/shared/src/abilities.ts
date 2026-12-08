@@ -713,14 +713,16 @@ const list: AbilityDef[] = [
   {
     id: "krakenShot",
     name: "Jet des abysses",
-    description: "Le Kraken lance d'une tentacule un projectile magique sur sa cible, dans le cercle de sa portée d'aggro (réglée sur la carte) : son attaque de base.",
+    description:
+      "Son attaque de base : chacune de ses trois tentacules levées lance un projectile de poison sur sa cible, dans le cercle de sa portée d'aggro (réglée sur la carte).",
     castTime: 0,
     resource: "mana",
     cost: 0,
     range: BOSS_RANGE_MAX,
     cooldown: 0,
     target: "enemy",
-    effects: [{ type: "damage", amount: CONTROL_RULES.bossShotDamage }],
+    // Un des trois projectiles d'une salve (BossBrain) : bossShotDamage est pour la salve entière.
+    effects: [{ type: "damage", amount: Math.round(CONTROL_RULES.bossShotDamage / 3) }],
   },
   {
     id: "krakenBolt",

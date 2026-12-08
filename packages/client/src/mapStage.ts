@@ -2351,8 +2351,13 @@ export class MapStage {
     const time = this.bossPoseTime;
     this.previewSpouts.update(dt);
     let slamming = 0;
-    // Tir : une tentacule fouette toutes les 1,2 s, à tour de rôle.
-    if (pose === "shot" && Math.floor(time / 1.2) !== Math.floor((time - dt) / 1.2)) preview.model.shoot();
+    // Tir : une salve du Jet des abysses toutes les 2,5 s, ses trois tentacules à 0,12 s d'écart (comme BossBrain).
+    if (pose === "shot") {
+      for (const offset of [0, 0.12, 0.24]) {
+        // Décalé de 2,4 s : la première salve part tout de suite.
+        if (Math.floor((time - offset + 2.4) / 2.5) !== Math.floor((before - offset + 2.4) / 2.5)) preview.model.shoot();
+      }
+    }
     // Fracas : l'incantation (préavis), puis 1,5 s de repos, en boucle.
     if (pose === "slam") {
       const cycle = CONTROL_RULES.bossSlamWarning + 1.5;

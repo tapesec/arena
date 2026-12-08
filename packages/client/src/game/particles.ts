@@ -556,6 +556,42 @@ export const arcaneTrail: Recipe = (fx, at) => {
   return s;
 };
 
+// Jet des abysses du Kraken (2026-12-08) : projectile de poison vert qui goutte, éclaboussure verte à l'impact.
+export const poisonTrail: Recipe = (fx, at) => {
+  const s = fx.create("poisonTrail", 600, at, "glow");
+  if (!s) return null;
+  trailEmitter(s, 0.2);
+  s.emitRate = 1000;
+  s.minLifeTime = 0.25;
+  s.maxLifeTime = 0.5;
+  s.minSize = 0.15;
+  s.maxSize = 0.45;
+  s.minEmitPower = 0.2;
+  s.maxEmitPower = 0.7;
+  s.gravity = new Vector3(0, -3, 0);
+  gradient(s, [0, rgba("#d0ff70", 0.45)], [0.4, rgba("#60d020", 0.35)], [1, rgba("#104000", 0)]);
+  s.start();
+  return s;
+};
+
+export const poisonBurst: Recipe = (fx, at) => {
+  const s = fx.create("poisonBurst", 90, at, "glow");
+  if (!s) return null;
+  sphereBurst(s, 0.4);
+  s.manualEmitCount = 70;
+  s.minLifeTime = 0.5;
+  s.maxLifeTime = 0.9;
+  s.minSize = 0.2;
+  s.maxSize = 0.5;
+  s.minEmitPower = 0.8;
+  s.maxEmitPower = 2.2;
+  s.gravity = new Vector3(0, -4, 0);
+  gradient(s, [0, rgba("#d8ff80", 0.6)], [0.4, rgba("#58c818", 0.5)], [1, rgba("#104000", 0)]);
+  s.start();
+  s.targetStopDuration = 0.05;
+  return s;
+};
+
 export const arcaneBurst: Recipe = (fx, at) => {
   const s = fx.create("arcaneBurst", 90, at, "glow");
   if (!s) return null;

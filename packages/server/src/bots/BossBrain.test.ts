@@ -105,11 +105,12 @@ describe("Kraken", () => {
     assert.equal(kraken.targetId, "a");
   });
 
-  it("tire son Jet des abysses sur sa cible jusqu'à sa portée", () => {
-    const a = spawn("a", "arcaniste", 0, 0, 25);
+  it("tire son Jet des abysses sur sa cible jusqu'à sa portée : trois projectiles, bossShotDamage pour la salve", () => {
+    const a = spawn("a", "gardien", 0, 0, 25);
     brain.onDamaged(a, 100);
-    run(0.2);
-    assert.ok(a.state.hp < a.state.maxHp, `Arcaniste à ${a.state.hp}`);
+    run(1.5);
+    const lost = a.state.maxHp - a.state.hp;
+    assert.ok(Math.abs(lost - DEFAULT_CONTROL_RULES.bossShotDamage) <= 3, `Gardien : ${lost} PV perdus`);
   });
 
   it("sa cible hors de portée : il passe au suivant de la table, et y revient quand elle revient", () => {
@@ -144,8 +145,10 @@ describe("Kraken", () => {
     brain.onSpout = (event) => events.push(event.phase);
     const stay = spawn("s", "lame", 0, 0, 4);
     const leave = spawn("l", "arcaniste", 1, 0, -4);
+    // Assez de PV pour encaisser la première salve du Jet des abysses puis la colonne.
+    stay.state.maxHp = stay.state.hp = 5000;
     brain.onDamaged(stay, 100);
-    run(0.2);
+    run(0.5);
     assert.deepEqual(events, ["warn"]);
     assert.equal(kraken.state.castAbility, "krakenSlam");
     // L'un quitte son rond, l'autre reste.
@@ -188,7 +191,7 @@ describe("Kraken", () => {
     brain = new BossBrain(combat, kraken, { x: OX, z: 0 }, { ...DEFAULT_CONTROL_RULES, bossSlamInterval: 0.1, bossBoltInterval: 60 });
     const a = spawn("a", "lame", 0, 0, 1.5);
     brain.onDamaged(a, 100);
-    run(0.2);
+    run(0.5);
     assert.equal(kraken.state.castAbility, "krakenSlam");
     // Coup direct (pas un dot), comme une attaque automatique.
     (combat as unknown as { dealDamage(s: PlayerRuntime, t: PlayerRuntime, n: number, id: string, o: object): void }).dealDamage(a, kraken, 50, "auto", { melee: true });

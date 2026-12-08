@@ -194,7 +194,7 @@ export const ABILITIES_EN: Record<string, { name: string; description: string }>
   },
   krakenShot: {
     name: "Abyssal Jet",
-    description: "The Kraken hurls a magic projectile from a tentacle at its target, within its aggro radius (set on the map): its basic attack.",
+    description: "Its basic attack: each of its three raised tentacles hurls a poison projectile at its target, within its aggro radius (set on the map).",
   },
   krakenBolt: {
     name: "Venom Spit",
