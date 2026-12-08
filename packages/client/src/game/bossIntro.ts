@@ -25,6 +25,9 @@ const smooth = (t: number) => {
   return c * c * (3 - 2 * c);
 };
 
+// Moments de l'arrivée, pour les sons (Game) : début des remous, jaillissement, retour de la caméra.
+export type BossIntroCue = "stir" | "rise" | "back";
+
 export class BossIntro {
   private time = 0;
   private stirTimer = 0;
@@ -57,8 +60,17 @@ export class BossIntro {
     return Math.min(1, Math.max(0, (this.time - AT.stir) / BOSS_INTRO.stir));
   }
 
-  update(dt: number) {
+  // Avance le déroulé ; rend les moments franchis pendant cette image.
+  update(dt: number): BossIntroCue[] {
+    const before = this.time;
     this.time += dt;
+    const cues = (["stir", "rise", "back"] as const).filter((cue) => before < AT[cue] && this.time >= AT[cue]);
+    this.play(dt);
+    return cues;
+  }
+
+  // Effets d'eau de cette image.
+  private play(dt: number) {
     const surface = this.world.surface(this.x, this.z);
     if (!Number.isFinite(surface)) return;
     const y = surface + 0.04;

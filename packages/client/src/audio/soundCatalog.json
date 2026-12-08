@@ -1967,6 +1967,24 @@
   "duration": 0.54
  },
  {
+  "name": "Kraken_Rise_Water_Impact",
+  "pack": "Pixabay",
+  "file": "Pixabay/Kraken_Rise_Water_Impact.mp3",
+  "duration": 5.71
+ },
+ {
+  "name": "Kraken_Stir_Water_Splashing",
+  "pack": "Pixabay",
+  "file": "Pixabay/Kraken_Stir_Water_Splashing.wav",
+  "duration": 6
+ },
+ {
+  "name": "Minimap_Ping",
+  "pack": "Pixabay",
+  "file": "Pixabay/Minimap_Ping.mp3",
+  "duration": 1.13
+ },
+ {
   "name": "Type_1_aqua",
   "pack": "RPG Voice Starter Pack female",
   "file": "RPG Voice Starter Pack female/Type 1/aqua.wav",

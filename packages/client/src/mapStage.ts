@@ -693,6 +693,13 @@ export class MapStage {
     this.bankMusic = null;
   }
 
+  // La musique des rives reprend (fin du combat contre le Kraken, hors finale), si les sons de la carte tournent.
+  resumeMusic() {
+    if (this.bankMusic || !this.ambienceAudio) return;
+    this.bankMusic = new BankMusic(audio.output, this.music);
+    this.bankMusic.setMix(this.soundMix);
+  }
+
   // Combat en cours : la musique des rives monte (les coups et les sorts la couvriraient).
   setMusicCombat(combat: boolean) {
     this.bankMusic?.setCombat(combat);
