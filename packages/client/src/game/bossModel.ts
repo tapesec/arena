@@ -212,7 +212,7 @@ export class BossModel {
     }
     for (const limb of this.limbs) {
       const name = /^arm\d+/.exec(limb.node.name)?.[0];
-      if (name && carriers.has(name)) limb.carry = CARRY_SWING / depths.get(name)!;
+      if (name && carriers.has(name)) limb.carry = Math.max(ARM_WAVE, CARRY_SWING / depths.get(name)!);
     }
     // Tête : elle tourne autour de son os (vertical).
     const head = byName.get("head");
