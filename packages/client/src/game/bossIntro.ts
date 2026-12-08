@@ -41,6 +41,11 @@ export class BossIntro {
     private readonly world: SpoutWorld,
   ) {}
 
+  // Moment déjà franchi.
+  past(cue: BossIntroCue): boolean {
+    return this.time >= AT[cue];
+  }
+
   get done(): boolean {
     return this.time >= BOSS_INTRO_SECONDS;
   }

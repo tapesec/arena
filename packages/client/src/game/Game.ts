@@ -300,6 +300,8 @@ export class Game {
   private finalMusicStarted = false;
   // Musique du combat contre le Kraken en cours (de l'engagement à sa mort ou son retour au fond).
   private bossMusic = false;
+  // Son d'annonce de la finale en cours : sa musique ne partira qu'après lui.
+  private finalStingerPending = false;
   // Remous de son arrivée en train de jouer (coupés quand la caméra revient).
   private stirSound: { stop(): void } | null = null;
   // Personnage survolé par la souris (contour), et souris au-dessus du canvas.
@@ -358,7 +360,7 @@ export class Game {
         const launches = [
           () => this.characterAssets.preload(track),
           // Avec les sons communs remplacés (annonce d'élimination…), pour qu'ils partent à l'heure dès la première fois.
-          () => audio.preloadGame(new Set([...soundRecipes(TUNING), ...Object.values(COMMON_SOUND_CHOICES).flatMap(choiceRecipes), ...Object.values(KRAKEN_SOUNDS)]), [], track),
+          () => audio.preloadGame(new Set([...soundRecipes(TUNING), ...Object.values(COMMON_SOUND_CHOICES).flatMap(choiceRecipes), ...Object.values(KRAKEN_SOUNDS)]), [MUSIC.kraken], track),
           // La carte : sol peint, décors (même géométrie que celle du serveur), rivière, couronne.
           () => void track(this.loadMap(), 30),
           () => void track(this.controlVisuals?.load() ?? Promise.resolve(), 3),
@@ -447,6 +449,7 @@ export class Game {
 
   dispose() {
     this.disposed = true;
+    this.stirSound?.stop();
     document.documentElement.classList.remove("final-pause");
     this.perfBench?.dispose();
     this.targetPointer.dispose();
@@ -613,9 +616,13 @@ export class Game {
   private updateBossMusic() {
     if (!this.bossMusic) return;
     const boss = this.players.get(BOSS_ID);
-    if (boss?.isAlive) return;
+    if (boss?.isAlive && this.matchState.phase === "fighting") return;
     this.bossMusic = false;
-    if (this.finalMusicStarted) void audio.playMusic(MUSIC.final, "final");
+    // Partie finie : la musique de l'écran de fin s'en occupe.
+    if (this.matchState.phase !== "fighting") return;
+    // Annonce de la finale en cours : sa musique partira à la fin du son (voir updateFinalAudio).
+    if (this.finalStingerPending) audio.stopMusic();
+    else if (this.finalMusicStarted) void audio.playMusic(MUSIC.final, "final");
     else {
       audio.stopMusic();
       this.mapStage?.resumeMusic();
@@ -628,8 +635,16 @@ export class Game {
     const intro = this.bossIntro;
     if (!intro) return;
     // Sons : les remous jusqu'au retour de la caméra (coupés en douceur), le jaillissement de la colonne d'eau.
-    for (const cue of intro.update(dt)) {
-      if (cue === "stir") void audio.playTrack(KRAKEN_SOUNDS.stir, { volume: KRAKEN_SOUND_VOLUMES.stir }).then((s) => (this.stirSound = s));
+    // Une image très en retard (onglet en arrière-plan) peut franchir tous les moments d'un coup : rien ne joue.
+    const cues = intro.update(dt);
+    for (const cue of cues.includes("back") ? ["back"] : cues) {
+      if (cue === "stir") {
+        // Le son peut finir de charger après le retour de la caméra : il est alors coupé aussitôt.
+        void audio.playTrack(KRAKEN_SOUNDS.stir, { volume: KRAKEN_SOUND_VOLUMES.stir }).then((sound) => {
+          if (this.bossIntro === intro && !intro.past("back")) this.stirSound = sound;
+          else sound?.stop();
+        });
+      }
       if (cue === "rise") void audio.playTrack(KRAKEN_SOUNDS.rise, { volume: KRAKEN_SOUND_VOLUMES.rise });
       if (cue === "back") {
         this.stirSound?.stop();
@@ -647,7 +662,7 @@ export class Game {
     // Le ping sonne à chaque cercle qui part sur la minicarte.
     for (let i = 0; i < PING_REPEAT; i++) {
       setTimeout(() => {
-        if (!this.disposed) void audio.playTrack(KRAKEN_SOUNDS.ping, { volume: KRAKEN_SOUND_VOLUMES.ping });
+        if (!this.disposed) void audio.playTrack(KRAKEN_SOUNDS.ping, { volume: KRAKEN_SOUND_VOLUMES.ping, priority: true });
       }, i * PING_GAP * 1000);
     }
     this.bossIntro = null;
@@ -1112,7 +1127,11 @@ export class Game {
       void audio.playToEnd(stinger, FINAL_STINGER_VOLUMES[stinger]);
     } else {
       this.finalMusicStarted = true;
-      void audio.playToEnd(stinger, FINAL_STINGER_VOLUMES[stinger]).then(startMusic);
+      this.finalStingerPending = true;
+      void audio.playToEnd(stinger, FINAL_STINGER_VOLUMES[stinger]).then(() => {
+        this.finalStingerPending = false;
+        startMusic();
+      });
     }
   }
 
