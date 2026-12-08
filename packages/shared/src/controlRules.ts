@@ -94,7 +94,7 @@ export const DEFAULT_CONTROL_RULES: ControlRules = {
   botWeightRoles: 30,
   botPickupDetour: 25,
   botRoamRange: 40,
-  bossSpawnMinutes: 3,
+  bossSpawnMinutes: 2,
   bossHp: 15000,
   bossSlamDamage: 900,
   bossSlamRadius: 1.5,
