@@ -959,12 +959,27 @@ export class MapStage {
       const p = anchor.position;
       // Décors loin du point : écartés sans mesurer (le plus grand fait une trentaine de mètres).
       if (Math.abs(p.x - x) > 40 || Math.abs(p.z - z) > 40) continue;
-      const { min, max } = anchor.getHierarchyBoundingVectors(true);
-      const dx = Math.max(min.x - x, 0, x - max.x);
-      const dz = Math.max(min.z - z, 0, z - max.z);
+      const box = this.footprint(anchor);
+      const dx = Math.max(box.minX - x, 0, x - box.maxX);
+      const dz = Math.max(box.minZ - z, 0, z - box.maxZ);
       if (Math.hypot(dx, dz) < radius) return false;
     }
     return true;
+  }
+
+  // Emprise au sol d'un décor (boîte de toute sa hiérarchie), gardée tant que sa matrice ne change pas (updateFlag : un
+  // décor déplacé dans l'éditeur la recalcule ; un décor remplacé a une nouvelle ancre).
+  private footprints = new WeakMap<TransformNode, { flag: number; minX: number; maxX: number; minZ: number; maxZ: number }>();
+
+  private footprint(anchor: TransformNode) {
+    const flag = anchor.computeWorldMatrix().updateFlag;
+    let box = this.footprints.get(anchor);
+    if (!box || box.flag !== flag) {
+      const { min, max } = anchor.getHierarchyBoundingVectors(true);
+      box = { flag, minX: min.x, maxX: max.x, minZ: min.z, maxZ: max.z };
+      this.footprints.set(anchor, box);
+    }
+    return box;
   }
 
   // Une pièce de décor posée par le jeu (les nénuphars du Kraken), hors de la carte : null si sa bibliothèque n'est pas
