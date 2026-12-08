@@ -225,6 +225,8 @@ export class BotBrain {
     if (this.thinkTimer <= 0) {
       this.thinkTimer += THINK_INTERVAL;
       this.world = world;
+      // L'action affichée est celle de cette réflexion (vide si aucune décision par scores n'est prise).
+      this.intent = "";
       this.updateNoticed();
       this.rememberEnemies();
       if (world.phase === "preparation") this.prepare();

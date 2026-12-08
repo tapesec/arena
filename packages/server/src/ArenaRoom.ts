@@ -335,7 +335,10 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       bot.update(dt, { phase: this.phase, players: this.combat.players, visible });
       // Intentions des bots, en développement seulement (affichées par le client avec ?bots).
       if (IS_DEV) {
-        const intent = bot.player.alive ? [bot.mission, bot.intent].filter(Boolean).join(" · ") : "";
+        // Occupé par un autre ordre qu'un ordre de zone (Suivez-moi, Assistez-moi…) : c'est lui qu'il exécute, pas le plan.
+        const order = bot.order && !isZoneOrder(bot.order.kind) ? bot.order.kind : null;
+        const mission = order === "follow" ? "suit le chef" : order ? `ordre : ${order}` : bot.mission;
+        const intent = bot.player.alive ? [mission, bot.intent].filter(Boolean).join(" · ") : "";
         if (bot.player.state.intent !== intent) bot.player.state.intent = intent;
       }
     }
