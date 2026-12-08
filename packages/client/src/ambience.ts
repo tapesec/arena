@@ -583,10 +583,13 @@ const AMBIENCE_DENSITY = LOW_POWER ? 0.35 : 1;
 // dérivent lentement, l'œil ne voit pas la différence.
 const AMBIENCE_EVERY = LOW_POWER ? 2 : 1;
 
-// Recalcule les particules d'une couche, s'il y a quelque chose à montrer ou à effacer.
+// Recalcule les particules d'une couche, s'il y a quelque chose à montrer ou à effacer. Les particules mortes sont
+// invisibles (isVisible) : le SPS les écrase une fois (taille nulle), puis les saute. Une couche sans particule vivante
+// n'est plus dessinée.
 function commit(layer: Layer, alive: boolean) {
   if (alive || layer.shown) layer.sps.setParticles();
   layer.shown = alive;
+  layer.mesh.isVisible = alive;
 }
 
 export class Ambience {
@@ -651,10 +654,12 @@ export class Ambience {
     const motes: Mote[] = sps.particles.map(() => ({ x: 0, z: 0, y: 0, vx: 0, vy: 0, vz: 0, above: 0, heading: 0, age: 0, life: 0, size: 0, phase: 0, color: kind.colors[0], alive: false, landed: false }));
     for (const particle of sps.particles) {
       particle.color = new Color4(1, 1, 1, 0);
-      particle.position.set(0, -1000, 0);
+      particle.isVisible = false;
       if (kind.flat) particle.rotation.x = Math.PI / 2;
     }
     sps.setParticles();
+    // Rien de vivant au départ : couche cachée (voir commit).
+    mesh.isVisible = false;
     // Vie étalée : au premier passage, toutes ne renaissent pas ensemble.
     for (const mote of motes) mote.age = -Math.random() * kind.life[1];
     return { kind, sps, mesh, motes, shown: false };
@@ -769,11 +774,11 @@ export class Ambience {
         }
       }
       if (!mote.alive) {
-        particle.color!.a = 0;
-        particle.position.y = -1000;
+        particle.isVisible = false;
         continue;
       }
       alive = true;
+      particle.isVisible = true;
       particle.position.set(mote.x, mote.y, mote.z);
       // Apparition en fondu sur les deux premiers mètres de chute : pas de goutte qui surgit d'un coup.
       particle.color!.set(kind.colors[0].r, kind.colors[0].g, kind.colors[0].b, kind.alpha * Math.min(1, (mote.above - mote.y) / 2));
@@ -811,11 +816,11 @@ export class Ambience {
         }
       }
       if (!mote.alive) {
-        particle.color!.a = 0;
-        particle.position.y = -1000;
+        particle.isVisible = false;
         continue;
       }
       alive = true;
+      particle.isVisible = true;
       const life = mote.age / mote.life;
       if (!mote.landed) {
         mote.vy -= (kind.gravity ?? 0) * dt;
@@ -860,11 +865,11 @@ export class Ambience {
         this.spawn(kind, mote, at, world);
       }
       if (!mote.alive || mote.age < 0) {
-        particle.color!.a = 0;
-        particle.position.y = -1000;
+        particle.isVisible = false;
         continue;
       }
       alive = true;
+      particle.isVisible = true;
       this.move(kind, mote, particle, dt, night, world);
     }
     commit(layer, alive);
