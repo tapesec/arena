@@ -54,7 +54,7 @@ import {
   type OrderSituation,
   type OrderId,
 } from "@arena/shared";
-import { ARENA_BOSS, ARENA_MAP, BOSS_ID, CONTROL_RULES, normalizeControl, startFacingOf } from "@arena/shared";
+import { ARENA_BOSS, ARENA_MAP, BOSS_ID, CONTROL_RULES, normalizeControl, startFacingOf, type BossIntroEvent, type BossSlainEvent, type SpoutEvent } from "@arena/shared";
 import { ControlVisuals } from "./controlVisuals";
 import { useHudStore } from "../store";
 import { CameraController } from "./CameraController";
@@ -879,7 +879,7 @@ export class Game {
     });
     // Le Kraken (boss neutre) : son arrivée (combat en pause, voir bossIntro.ts), son retour au fond quand la zone le
     // rattrape, sa défaite (faveur du camp qui l'a achevé).
-    this.room.onMessage("bossIntro", (event: { x: number; z: number }) => {
+    this.room.onMessage("bossIntro", (event: BossIntroEvent) => {
       this.bossIntro = new BossIntro(event.x, event.z, {
         surface: (x, z) => this.mapStage?.waterAt(x, z) ?? -Infinity,
         emit: (name, x, y, z, count, scale) => this.mapStage?.emitWater(name, x, y, z, count, scale),
@@ -888,14 +888,14 @@ export class Game {
     });
     this.room.onMessage("bossRetreat", () => hud.setBossNotice({ text: t("boss.retreat"), tone: "boss" }));
     // Fracas des abysses : ronds au pied des cibles, puis colonnes d'eau (et les joueurs touchés partent en l'air).
-    this.room.onMessage("krakenSpout", (event: { phase: "warn" | "erupt"; spots: { x: number; z: number }[]; seconds?: number; hit?: string[] }) => {
+    this.room.onMessage("krakenSpout", (event: SpoutEvent) => {
       if (event.phase === "warn") this.spouts.warn(event.spots, event.seconds ?? CONTROL_RULES.bossSlamWarning);
       else {
         this.spouts.erupt(event.spots);
         for (const id of event.hit ?? []) this.players.get(id)?.lift(CONTROL_RULES.bossSlamLift);
       }
     });
-    this.room.onMessage("bossSlain", (event: { team: number }) => {
+    this.room.onMessage("bossSlain", (event: BossSlainEvent) => {
       const ally = event.team === this.self?.state.team;
       const values = { percent: CONTROL_RULES.bossBuffPercent, minutes: Math.round((CONTROL_RULES.bossBuffSeconds / 60) * 10) / 10 };
       hud.setBossNotice({ text: t(ally ? "boss.slain.ally" : "boss.slain.enemy", values), tone: ally ? "ally" : "enemy" });

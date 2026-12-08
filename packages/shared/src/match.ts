@@ -43,6 +43,24 @@ export const SHOT_GAP = 0.12;
 export const BOLTS_PER_VOLLEY = 3;
 export const BOLT_GAP = 0.6;
 
+// Messages du serveur sur le Kraken. Son arrivée (« bossIntro ») : sa place.
+export interface BossIntroEvent {
+  x: number;
+  z: number;
+}
+// Sa défaite (« bossSlain ») : le camp qui l'a achevé, qui reçoit sa faveur.
+export interface BossSlainEvent {
+  team: number;
+}
+// Son Fracas des abysses (« krakenSpout ») : colonnes d'eau annoncées (phase « warn », avec le préavis en secondes) puis
+// jaillies (phase « erupt », avec les joueurs projetés).
+export interface SpoutEvent {
+  phase: "warn" | "erupt";
+  spots: { x: number; z: number }[];
+  seconds?: number;
+  hit?: string[];
+}
+
 // Lien d'invitation (voir ArenaRoom.onAuth) : l'équipe de celui qui invite n'a plus de bot à remplacer.
 export const TEAM_FULL_ERROR = "team-full";
 

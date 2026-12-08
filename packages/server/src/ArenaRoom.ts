@@ -43,6 +43,8 @@ import {
   controlFrame,
   isInsideObstacle,
   normalizeControl,
+  type BossIntroEvent,
+  type BossSlainEvent,
   type KillEvent,
   type Position,
 } from "@arena/shared";
@@ -682,7 +684,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       if (target === runtime) boss.onDamaged(source, amount);
     };
     this.combat.onHeal = (source, target, amount) => boss.onHealed(source, target, amount);
-    this.broadcast("bossIntro", { x: home.x, z: home.z });
+    this.broadcast("bossIntro", { x: home.x, z: home.z } satisfies BossIntroEvent);
     console.log(`[arena ${this.roomId}] le Kraken apparaît en (${home.x}, ${home.z})`);
   }
 
@@ -694,7 +696,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     for (const runtime of this.combat.players.values()) {
       if (runtime.alive && runtime.state.team === team) addEffect(runtime, "krakenBlessing", seconds, BOSS_ID);
     }
-    this.broadcast("bossSlain", { team });
+    this.broadcast("bossSlain", { team } satisfies BossSlainEvent);
     console.log(`[arena ${this.roomId}] le Kraken est vaincu par l'équipe ${team}`);
     this.clock.setTimeout(() => {
       this.combat.remove(BOSS_ID);

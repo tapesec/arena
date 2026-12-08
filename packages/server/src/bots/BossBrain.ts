@@ -1,4 +1,4 @@
-import { BOLT_GAP, BOLTS_PER_VOLLEY, BOSS_RANGE_DEFAULT, bossFacing, CONTROL_RULES, SHOT_GAP, SHOTS_PER_VOLLEY, MELEE_RANGE, NO_INPUT, distance, hasLineOfSight, type ControlRules, type Position } from "@arena/shared";
+import { BOLT_GAP, BOLTS_PER_VOLLEY, BOSS_RANGE_DEFAULT, bossFacing, CONTROL_RULES, SHOT_GAP, SHOTS_PER_VOLLEY, MELEE_RANGE, NO_INPUT, distance, hasLineOfSight, type ControlRules, type Position, type SpoutEvent } from "@arena/shared";
 import type { CombatSystem } from "../CombatSystem";
 import type { PlayerRuntime } from "../PlayerRuntime";
 
@@ -35,14 +35,6 @@ const RESET_DELAY = 4;
 const SLAM_RETRY = 1;
 // Un joueur à plus de sa portée + FORGET_MARGIN m de sa place sort de sa table de menace.
 const FORGET_MARGIN = 40;
-
-// Colonnes d'eau annoncées (phase « warn », avec le préavis) puis jaillies (phase « erupt », avec les joueurs projetés).
-export interface SpoutEvent {
-  phase: "warn" | "erupt";
-  spots: { x: number; z: number }[];
-  seconds?: number;
-  hit?: string[];
-}
 
 export class BossBrain {
   readonly threat = new Map<string, number>();
