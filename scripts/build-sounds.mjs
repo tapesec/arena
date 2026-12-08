@@ -70,8 +70,9 @@ for (const choice of Object.values(commonSounds)) {
 }
 // Et les sons de l'annonce de la finale (FINAL_STINGERS, game/commonSounds.ts).
 for (const name of ["Activate_Shrine_01", "Dark_Activation_Distorted"]) used.add(name);
-// Et ceux du Kraken (KRAKEN_SOUNDS, game/commonSounds.ts) : remous et jaillissement de son arrivée, ping de la minicarte.
-for (const name of ["Kraken_Stir_Water_Splashing", "Kraken_Rise_Water_Impact", "Minimap_Ping"]) used.add(name);
+// Et ceux du Kraken (KRAKEN_SOUNDS, game/commonSounds.ts) : son encadré, remous et jaillissement de son arrivée, ping de
+// la minicarte.
+for (const name of ["Distortion_Arc_03", "Kraken_Stir_Water_Splashing", "Kraken_Rise_Water_Impact", "Minimap_Ping"]) used.add(name);
 // Et les pas dans l'eau de la carte (MapStage.updateWading : Footstep_Water_00 à 07, tirés au hasard).
 for (let i = 0; i < 8; i++) used.add(`Footstep_Water_0${i}`);
 // Vérifiés avant de toucher à quoi que ce soit (un nom inconnu arrêterait sinon le script à mi-chemin).

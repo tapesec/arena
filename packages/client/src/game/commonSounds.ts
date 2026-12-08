@@ -100,10 +100,15 @@ export const UI_SOUNDS = { click: "click", classSelect: "classSelect" } satisfie
 // final : la finale du contrôle de zones, après l'annonce, en boucle jusqu'à la fin de la partie (décidé le 2026-12-06).
 export const MUSIC = { menu: "woodlandFantasy", final: "moveItOut", kraken: "valhallaAwaits" };
 
-// Le Kraken (2026-12-08, sons Pixabay) : remous de son arrivée (coupés à la sortie), jaillissement de la colonne d'eau,
-// ping de la minicarte (joué PING_REPEAT fois, au rythme des cercles), et leurs volumes.
-export const KRAKEN_SOUNDS = { stir: "Kraken_Stir_Water_Splashing", rise: "Kraken_Rise_Water_Impact", ping: "Minimap_Ping" } as const;
-export const KRAKEN_SOUND_VOLUMES = { stir: 0.9, rise: 1.2, ping: 0.8 } as const;
+// Le Kraken (2026-12-08) : son encadré (joué jusqu'au bout), remous de son arrivée (coupés à la sortie), jaillissement
+// de la colonne d'eau, ping de la minicarte (joué PING_REPEAT fois, au rythme des cercles), et leurs volumes.
+export const KRAKEN_SOUNDS = {
+  announce: "Distortion_Arc_03",
+  stir: "Kraken_Stir_Water_Splashing",
+  rise: "Kraken_Rise_Water_Impact",
+  ping: "Minimap_Ping",
+} as const;
+export const KRAKEN_SOUND_VOLUMES = { announce: 1.2, stir: 0.9, rise: 1.2, ping: 0.8 } as const;
 export const PING_REPEAT = 3;
 export const PING_GAP = 0.45;
 

@@ -893,6 +893,8 @@ export class Game {
         emit: (name, x, y, z, count, scale) => this.mapStage?.emitWater(name, x, y, z, count, scale),
       });
       hud.setBossAnnounce(true);
+      // Le son de l'encadré, jusqu'au bout (il déborde un peu sur le départ de la caméra).
+      void audio.playToEnd(KRAKEN_SOUNDS.announce, KRAKEN_SOUND_VOLUMES.announce);
     });
     this.room.onMessage("bossRetreat", () => hud.setBossNotice({ text: t("boss.retreat"), tone: "boss" }));
     // Fracas des abysses : ronds au pied des cibles, puis colonnes d'eau (et les joueurs touchés partent en l'air).
