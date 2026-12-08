@@ -333,6 +333,11 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     for (const bot of this.bots) {
       const visible = this.teamVisibility.get(bot.player.state.team) ?? new Set<string>();
       bot.update(dt, { phase: this.phase, players: this.combat.players, visible });
+      // Intentions des bots, en développement seulement (affichées par le client avec ?bots).
+      if (IS_DEV) {
+        const intent = bot.player.alive ? [bot.mission, bot.intent].filter(Boolean).join(" · ") : "";
+        if (bot.player.state.intent !== intent) bot.player.state.intent = intent;
+      }
     }
   }
 
@@ -942,6 +947,8 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
           const task = assignments.get(bot.player.id);
           if (!task) continue;
           const detour = rules.botPickupDetour;
+          const letter = "ABC"[task.zone] ?? "";
+          bot.mission = (task.ordered ? "ordre : " : "") + (task.kind === "collect" ? "ramasse" : task.waiting ? `attend son groupe (vers ${letter})` : `${{ capture: "prend", defend: "défend", hold: "garde" }[task.kind]} ${letter}`);
           if (task.kind === "collect") {
             // Ramasseur : il ramasse et harcèle partout.
             plans.set(bot, { target: -1, plan: { goal: steles[Math.floor(steles.length / 2)], spread, pickups, pickupRange: Infinity, leash: Infinity } });
@@ -958,6 +965,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       for (const bot of commanded ? [] : bots) {
         const id = bot.player.id;
         if (this.state.final) {
+          bot.mission = hunting ? "finale : chasse" : "finale : groupé";
           const leash = hunting ? this.state.shrinkRadius || Infinity : BOT_LEASH;
           // Plus de ramassage en finale : il n'a plus d'intérêt, et ferait sortir de la zone de jeu.
           plans.set(bot, { target: -1, plan: { goal: { x: 0, z: 0 }, spread: rules.shrinkMinRadius * 0.5, pickups: [], pickupRange: 0, leash } });
@@ -965,10 +973,12 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
         }
         const ordered = orderedZone(bot);
         if (ordered !== undefined) {
+          bot.mission = `ordre : zone ${"ABC"[ordered]}`;
           plans.set(bot, { target: ordered, plan: { goal: steles[ordered], spread, pickups, pickupRange: rules.botPickupDetour, urgent: true, leash: BOT_LEASH } });
           continue;
         }
         if (defenders.has(id)) {
+          bot.mission = `défend ${"ABC"[lost]}`;
           plans.set(bot, { target: lost, plan: { goal: steles[lost], spread, pickups, pickupRange: rules.botPickupDetour, urgent: true, leash: BOT_LEASH } });
           continue;
         }
@@ -976,6 +986,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
         const target = role === "hold" ? home : objective;
         // Le rôle libre (ramasseur) ramasse et harcèle partout ; les autres se battent autour de leur stèle.
         const free = role === "free";
+        bot.mission = free ? "ramasse et harcèle" : `${role === "hold" ? "tient" : "vise"} ${"ABC"[target]}`;
         plans.set(bot, {
           target,
           plan: { goal: steles[target], spread, pickups, pickupRange: free ? Infinity : pickupRange(target), roam: !free && calm(target), leash: free ? Infinity : BOT_LEASH },

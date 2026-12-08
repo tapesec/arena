@@ -53,6 +53,8 @@ export interface PlayerView {
   maxHp: number;
   // Mort en contrôle de zones : secondes avant son retour dans sa zone de départ.
   respawnIn?: number;
+  // Bot, en développement seulement : son objectif et l'action qu'il vient de choisir (affichés avec ?bots).
+  intent?: string;
   mana: number;
   maxMana: number;
   endurance: number;

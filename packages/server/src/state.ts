@@ -80,6 +80,9 @@ export const PlayerState = schema(
     colorIndex: t.uint8().default(0),
     hp: t.uint16().default(0),
     maxHp: t.uint16().default(0),
+    // Bot, en développement seulement (vide en production) : son objectif et l'action qu'il vient de choisir, affichés
+    // au-dessus de sa tête avec ?bots.
+    intent: t.string().default(""),
     // Mort en contrôle de zones : secondes (arrondies au-dessus) avant son retour dans sa zone de départ ; 0 sinon.
     respawnIn: t.uint16().default(0),
     // Les ressources se régénèrent par fractions : on les garde en flottant.

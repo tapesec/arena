@@ -175,6 +175,8 @@ const YAW_RESEND_THRESHOLD = 0.02;
 
 // En développement, ?lag=150 dans l'adresse retarde l'envoi des déplacements (en ms) : simule un joueur éloigné pour
 // essayer la prédiction.
+// ?bots : intentions des bots au-dessus de leur tête (le serveur ne les envoie qu'en développement).
+const SHOW_BOT_INTENTS = new URLSearchParams(location.search).has("bots");
 const DEV_INPUT_LAG = import.meta.env.DEV ? Number(new URLSearchParams(location.search).get("lag")) || 0 : 0;
 
 // Contour des personnages survolés à la souris : rouge pour un ennemi, bleu pour un allié (comme leurs pseudos).
@@ -1440,7 +1442,9 @@ export class Game {
       const enemy = !!this.self && player.state.team !== this.self.state.team;
       const classId = player.state.classId;
       // Un allié se reconnaît à son pseudo, un ennemi à sa classe.
-      const label = enemy ? (classId ? className(classId) : "") : player.state.name;
+      const name = enemy ? (classId ? className(classId) : "") : player.state.name;
+      // Avec ?bots (serveur de développement) : l'objectif de chaque bot et l'action qu'il vient de choisir.
+      const label = SHOW_BOT_INTENTS && player.state.intent ? `${name} ‹ ${player.state.intent} ›` : name;
       const side = enemy ? "enemy" : player === this.self ? "self" : "ally";
       // Le Kraken encore sous l'eau pendant son arrivée : pas de nom au-dessus de l'étang vide.
       if (player.sessionId === BOSS_ID && this.bossIntro && this.bossIntro.emergence < 0.6) continue;

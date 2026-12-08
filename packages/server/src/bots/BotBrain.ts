@@ -204,6 +204,8 @@ export class BotBrain {
   // une IA contre l'autre), et dernière action choisie (pour l'affichage des intentions).
   scored = CONTROL_RULES.botScores >= 1;
   intent = "";
+  // Objectif donné par le plan de son équipe, en clair (« prend B », « défend A »…), pour le même affichage.
+  mission = "";
   private planSpot = { angle: Math.random() * Math.PI * 2, reach: Math.sqrt(Math.random()) };
 
   constructor(
