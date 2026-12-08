@@ -16,7 +16,8 @@ const AT = {
   toPond: BOSS_INTRO.banner,
   stir: BOSS_INTRO.banner + BOSS_INTRO.toPond,
   rise: BOSS_INTRO.banner + BOSS_INTRO.toPond + BOSS_INTRO.stir,
-  back: BOSS_INTRO.banner + BOSS_INTRO.toPond + BOSS_INTRO.stir + BOSS_INTRO.rise,
+  // Il est sorti : la caméra reste sur lui BOSS_INTRO.watch secondes avant de revenir.
+  back: BOSS_INTRO.banner + BOSS_INTRO.toPond + BOSS_INTRO.stir + BOSS_INTRO.rise + BOSS_INTRO.watch,
 };
 
 const smooth = (t: number) => {
