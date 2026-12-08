@@ -2,7 +2,6 @@ import { LoadAssetContainerAsync } from "@babylonjs/core/Loading/sceneLoader";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
-import { CONTROL_RULES } from "@arena/shared";
 import type { Scene } from "@babylonjs/core/scene";
 import type { Skeleton } from "@babylonjs/core/Bones/skeleton";
 import { assetUrl } from "../assets";
@@ -59,6 +58,7 @@ const HEAD_TURN = 0.22;
 const HEAD_PERIOD = 7;
 const HEAD_NOD = 0.05;
 // Chaînes pendantes (chainN_0, chainN_1, chainN_end) : pendules pesants (gravité en m/s², amortissement par seconde).
+// La même gravité fait tomber les gouttes (DRIP_EVERY).
 const GRAVITY = 9.8;
 const CHAIN_DAMPING = 2.4;
 // Tentacules qui tirent, à tour de rôle.
@@ -123,15 +123,13 @@ const FOAM_RADIUS = [1.4, 2.7];
 const TOUCH_EVERY = [0.5, 1.1];
 const TOUCH_BAND = 0.35;
 const SPLASH_SPEED = 1.8;
-const MODEL_TOP = 7;
 // Au plus tant de ronds de tentacules par image (ils ne doivent pas tous partir ensemble).
 const TOUCHES_PER_FRAME = 3;
 // Gouttes qui tombent des tentacules et des chaînes hors de l'eau (2026-12-08) : une toutes les DRIP_EVERY s (au hasard
 // entre les deux), d'un os à plus de DRIP_ABOVE m au-dessus de l'eau ; un petit rond où elle tombe. Chute libre : même
-// pesanteur que la sorte « kraken-drip » (ambience.ts).
+// pesanteur (GRAVITY) que la sorte « kraken-drip » (ambience.ts).
 const DRIP_EVERY = [0.05, 0.15];
 const DRIP_ABOVE = 0.4;
-const DRIP_GRAVITY = 9.8;
 // Sursaut quand il prend des coups (2026-12-08, voir PlayerVisual : au plus toutes les quelques secondes) : il recule
 // (m) et s'enfonce (m), penche en arrière (rad ; rotation.z négative : vers l'arrière), la tête part en arrière et secoue, ses tentacules se crispent (rad par
 // os) ; sa peau blanchit un instant (FLASH_SECONDS). Montée en FLINCH_RISE de la durée, puis retour.
@@ -515,7 +513,7 @@ export class BossModel {
     const body = this.holder.getAbsolutePosition();
     const surface = water.surface(body.x, body.z);
     // Pas d'eau, ou le Kraken posé hors de l'eau (sa mort, elle, se joue jusqu'au bout, même une fois englouti).
-    if (!Number.isFinite(surface) || body.y > surface || (this.deathTime === null && body.y + MODEL_TOP < surface)) {
+    if (!Number.isFinite(surface) || body.y > surface || (this.deathTime === null && body.y + HEIGHT < surface)) {
       this.drops = [];
       return;
     }
@@ -589,7 +587,7 @@ export class BossModel {
         // Pas d'eau sous l'os (berge, carte sans eau) : pas de goutte.
         if (!Number.isFinite(fall) || fall <= DRIP_ABOVE) continue;
         water.emit("kraken-drip", at.x, at.y, at.z);
-        this.drops.push({ x: at.x, z: at.z, left: Math.sqrt((2 * fall) / DRIP_GRAVITY) });
+        this.drops.push({ x: at.x, z: at.z, left: Math.sqrt((2 * fall) / GRAVITY) });
         break;
       }
     }

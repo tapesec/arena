@@ -614,11 +614,16 @@ export class Game {
     const boss = this.players.get(BOSS_ID);
     if (!self?.isAlive || !boss?.isAlive) return;
     // Il attaque : à moins de sa portée + BOSS_MUSIC_MARGIN ; on le frappe : à moins de la distance où elle s'arrête.
-    const distance = Math.hypot(self.root.position.x - boss.root.position.x, self.root.position.z - boss.root.position.z);
+    const distance = this.bossDistance(self, boss);
     if (distance > BOSS_RANGE + (nearby ? BOSS_MUSIC_MARGIN : BOSS_MUSIC_LEAVE)) return;
     this.bossMusic = true;
     this.mapStage?.stopMusic();
     void audio.playMusic(MUSIC.kraken, "normal");
+  }
+
+  // Distance au sol (m) entre nous et le Kraken.
+  private bossDistance(self: PlayerVisual, boss: PlayerVisual): number {
+    return Math.hypot(self.root.position.x - boss.root.position.x, self.root.position.z - boss.root.position.z);
   }
 
   private updateBossMusic(dt: number) {
@@ -628,7 +633,7 @@ export class Game {
     // Loin de lui (au-delà de sa portée + BOSS_MUSIC_LEAVE m) pendant BOSS_MUSIC_LEAVE_SECONDS : le combat est quitté (un
     // aller-retour au bord ne coupe pas la musique).
     const far =
-      !!boss && !!self && Math.hypot(self.root.position.x - boss.root.position.x, self.root.position.z - boss.root.position.z) > BOSS_RANGE + BOSS_MUSIC_LEAVE;
+      !!boss && !!self && this.bossDistance(self, boss) > BOSS_RANGE + BOSS_MUSIC_LEAVE;
     // (Une image très en retard, onglet en arrière-plan, ne compte pas plus qu'une image normale.)
     this.bossAwayTime = far ? this.bossAwayTime + Math.min(dt, 0.1) : 0;
     if (boss?.isAlive && self?.isAlive && this.bossAwayTime < BOSS_MUSIC_LEAVE_SECONDS && this.matchState.phase === "fighting") return;

@@ -940,6 +940,11 @@ export class MapStage {
     return this.waterSurface(x, z) > ground + 0.3;
   }
 
+  // De l'eau (inWater) au point et à r mètres de lui dans les quatre directions.
+  private waterAround(x: number, z: number, r: number): boolean {
+    return [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]].every(([dx, dz]) => this.inWater(x + dx, z + dz));
+  }
+
   // Décors chargés (ou en échec) : une pièce absente ne viendra plus.
   get propsLoaded(): boolean {
     return this.templatesReady;
@@ -949,7 +954,7 @@ export class MapStage {
   // ponton), et l'emprise au sol d'aucun décor de la carte (barque, ponton…) à moins de radius. Mesuré sur les décors
   // affichés, seulement pour quelques essais (le parcours des décors proches coûte).
   openWater(x: number, z: number, radius: number): boolean {
-    if (![[0, 0], [radius, 0], [-radius, 0], [0, radius], [0, -radius]].every(([dx, dz]) => this.inWater(x + dx, z + dz))) return false;
+    if (!this.waterAround(x, z, radius)) return false;
     for (const anchor of this.anchors.values()) {
       const p = anchor.position;
       // Décors loin du point : écartés sans mesurer (le plus grand fait une trentaine de mètres).
@@ -2387,6 +2392,32 @@ export class MapStage {
     emit: (name, x, y, z, count, scale) => this.emitWater(name, x, y, z, count, scale),
   });
 
+  // Colonnes de l'aperçu du Fracas : trois points devant lui, à portée de son Fracas (40, 65 et 90 % de bossSlamReach),
+  // dans l'eau autant que possible (l'étang est petit).
+  private previewSlamSpots(): { x: number; z: number }[] {
+    const boss = this.bossSpot;
+    return [-0.5, 0, 0.5].map((side, i) => {
+      const reach = CONTROL_RULES.bossSlamReach * (0.4 + i * 0.25);
+      // D'abord à peu près devant lui (jusqu'à ±0,75 rad) en se rapprochant, puis plus sur les côtés.
+      for (const [from, to] of [
+        [0, 6],
+        [7, 12],
+      ]) {
+        for (let distance = reach; distance >= 2; distance -= 1) {
+          for (let k = from; k <= to; k++) {
+            const angle = boss.ry + side + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.25;
+            const x = boss.x + Math.sin(angle) * distance;
+            const z = boss.z + Math.cos(angle) * distance;
+            // Toute la colonne dans l'eau, pas seulement son centre.
+            if (this.waterAround(x, z, CONTROL_RULES.bossSlamRadius)) return { x, z };
+          }
+        }
+      }
+      const angle = boss.ry + side;
+      return { x: boss.x + Math.sin(angle) * reach, z: boss.z + Math.cos(angle) * reach };
+    });
+  }
+
   private updateBoss(dt: number) {
     const preview = this.bossPreview;
     if (!preview || this.player) return;
@@ -2412,33 +2443,11 @@ export class MapStage {
       const cycle = CONTROL_RULES.bossSlamWarning + 1.5;
       const at = time % cycle;
       slamming = at < CONTROL_RULES.bossSlamWarning ? at / CONTROL_RULES.bossSlamWarning : 0;
-      // Trois points devant lui, à portée de son Fracas (40, 65 et 90 % de bossSlamReach) : ronds pendant le préavis, puis
-      // les colonnes jaillissent. Calculés une fois par cycle, dans l'eau autant que possible (l'étang est petit).
+      // Ronds pendant le préavis, puis les colonnes jaillissent ; leurs points sont choisis une fois par cycle.
       const cycleBefore = Math.floor(before / cycle);
       const cycleNow = Math.floor(time / cycle);
       const fresh = cycleNow !== cycleBefore || before === 0;
-      const boss = this.bossSpot;
-      if (fresh) this.previewSpots = [-0.5, 0, 0.5].map((side, i) => {
-        const reach = CONTROL_RULES.bossSlamReach * (0.4 + i * 0.25);
-        // D'abord à peu près devant lui (jusqu'à ±0,75 rad) en se rapprochant, puis plus sur les côtés.
-        for (const [from, to] of [
-          [0, 6],
-          [7, 12],
-        ]) {
-          for (let distance = reach; distance >= 2; distance -= 1) {
-            for (let k = from; k <= to; k++) {
-              const angle = boss.ry + side + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.25;
-              const x = boss.x + Math.sin(angle) * distance;
-              const z = boss.z + Math.cos(angle) * distance;
-              // Toute la colonne dans l'eau, pas seulement son centre.
-              const r = CONTROL_RULES.bossSlamRadius;
-              if ([[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]].every(([dx, dz]) => this.inWater(x + dx, z + dz))) return { x, z };
-            }
-          }
-        }
-        const angle = boss.ry + side;
-        return { x: boss.x + Math.sin(angle) * reach, z: boss.z + Math.cos(angle) * reach };
-      });
+      if (fresh) this.previewSpots = this.previewSlamSpots();
       const spots = this.previewSpots;
       if (fresh) this.previewSpouts.warn(spots, CONTROL_RULES.bossSlamWarning);
       const atBefore = before % cycle;

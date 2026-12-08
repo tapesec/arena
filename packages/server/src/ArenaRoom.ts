@@ -76,6 +76,10 @@ const BOT_PLAN_INTERVAL = 1;
 const BOT_LEASH = 28;
 // Rayon (m) du corps du Kraken autour de sa place : la zone qui se resserre le touche à cette distance.
 const BOSS_BODY_RADIUS = 4;
+// La zone de jeu qui se resserre (rayon radius) atteint-elle le corps du Kraken placé en (x, z) ?
+function shrinkReachesBoss(x: number, z: number, radius: number): boolean {
+  return Math.hypot(x, z) + BOSS_BODY_RADIUS >= radius;
+}
 // Délai (ms) avant que son corps disparaisse, après sa mort ou son retour au fond.
 const BOSS_CORPSE_MS = 6000;
 
@@ -631,7 +635,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     if (!this.bossSpawned && elapsed >= CONTROL_RULES.bossSpawnMinutes * 60) {
       const home = ARENA_BOSS;
       // La zone qui se resserre a déjà atteint l'étang : il ne viendra pas (il repartirait aussitôt).
-      if (this.state.shrinkRadius > 0 && Math.hypot(home.x, home.z) + BOSS_BODY_RADIUS >= this.state.shrinkRadius) {
+      if (this.state.shrinkRadius > 0 && shrinkReachesBoss(home.x, home.z, this.state.shrinkRadius)) {
         this.bossSpawned = true;
         return;
       }
@@ -645,7 +649,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
   // au fond de l'étang (il sombre comme à sa mort), sans faveur pour personne.
   private retreatBossIfReached(radius: number) {
     const boss = this.combat.players.get(BOSS_ID);
-    if (!boss?.alive || Math.hypot(boss.state.x, boss.state.z) + BOSS_BODY_RADIUS < radius) return;
+    if (!boss?.alive || !shrinkReachesBoss(boss.state.x, boss.state.z, radius)) return;
     // Une incantation en cours (Fracas) s'arrête : il ne sombre pas dressé.
     boss.state.castAbility = "";
     boss.state.castElapsed = 0;
