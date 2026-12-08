@@ -80,7 +80,7 @@ export const DEFAULT_CONTROL_RULES: ControlRules = {
   zoneIncomePerMinute: 100,
   killReward: 25,
   pickupInterval: 12,
-  pickupValue: 10,
+  pickupValue: 25,
   pickupMaxPerZone: 5,
   victoryThreshold: 1000,
   respawnInterval: 60,
