@@ -880,7 +880,7 @@ export class MapStage {
     return !this.riverStale && !!this.banks;
   }
 
-  // Mesure du temps de chaque partie de viewTick (encadré ?fps du jeu, voir RenderScale.time) : null hors mesure.
+  // Mesure du temps de chaque partie de viewTick (encadré ?stats du jeu, voir RenderScale.time) : null hors mesure.
   profile: ((name: string, since: number) => number) | null = null;
   private profileAt = 0;
   private mark(name: string) {

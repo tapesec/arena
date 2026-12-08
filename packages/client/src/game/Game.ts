@@ -1306,7 +1306,7 @@ export class Game {
   private renderFrame() {
     const dt = this.engine.getDeltaTime() / 1000;
     PlayerVisual.nextFrame();
-    // Mesure du temps de chaque partie de l'image (encadré ?fps, voir RenderScale.time).
+    // Mesure du temps de chaque partie de l'image (encadré ?stats, voir RenderScale.time).
     const perf = this.renderScale;
     let t = performance.now();
     // Lissage exponentiel : on rattrape la position reçue du serveur sans à-coups,
