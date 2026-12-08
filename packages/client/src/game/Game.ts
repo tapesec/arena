@@ -723,6 +723,7 @@ export class Game {
       visual.water = {
         surface: (x, z) => this.mapStage?.waterAt(x, z) ?? -Infinity,
         emit: (name, x, y, z, count, scale) => this.mapStage?.emitWater(name, x, y, z, count, scale),
+        prop: (asset) => this.mapStage?.spawnProp(asset) ?? null,
       };
       this.players.set(key, visual);
     });

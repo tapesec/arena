@@ -933,6 +933,14 @@ export class MapStage {
     return this.waterSurface(x, z) > ground + 0.3;
   }
 
+  // Une pièce de décor posée par le jeu (les nénuphars du Kraken), hors de la carte : null si sa bibliothèque n'est pas
+  // chargée. À libérer par l'appelant (dispose).
+  spawnProp(asset: string): TransformNode | null {
+    const anchor = this.createVisual(asset, `prop-${asset}`);
+    for (const mesh of anchor?.getChildMeshes(false) ?? []) mesh.isPickable = false;
+    return anchor;
+  }
+
   // Particules d'eau lancées par le jeu (le Kraken) : ronds, écume, gerbes (voir ambience.ts), si l'ambiance est active.
   emitWater(name: string, x: number, y: number, z: number, count = 1, scale = 1) {
     this.ambience?.emit(name, x, y, z, count, scale);
@@ -2232,7 +2240,11 @@ export class MapStage {
       pick.visibility = 0;
       pick.isPickable = true;
       const model = new BossModel(this.scene, anchor);
-      model.water = { surface: (x, z) => this.waterAt(x, z), emit: (name, x, y, z, count, scale) => this.emitWater(name, x, y, z, count, scale) };
+      model.water = {
+        surface: (x, z) => this.waterAt(x, z),
+        emit: (name, x, y, z, count, scale) => this.emitWater(name, x, y, z, count, scale),
+        prop: (asset) => this.spawnProp(asset),
+      };
       this.bossPreview = { anchor, model };
     }
     this.bossPreview.anchor.position.set(boss.x, this.surfaceAt(boss.x, boss.z) + boss.y, boss.z);

@@ -107,6 +107,8 @@ export type BossPose = "idle" | "intro" | "shot" | "slam" | "hurt" | "death";
 export interface BossWater {
   surface(x: number, z: number): number;
   emit(name: string, x: number, y: number, z: number, count?: number, scale?: number): void;
+  // Pièce de décor de la carte posée à part (nénuphars sur l'eau verte), ou null.
+  prop?(asset: string): TransformNode | null;
 }
 
 // Remous : grands ronds autour du corps (toutes les RING_EVERY secondes, au hasard autour), écume en couronne (rayon en
@@ -147,6 +149,13 @@ const STAIN_RADIUS = 10;
 const STAIN_ALPHA = 0.55;
 const STAIN_RATE = 1.2;
 const STAIN_SPIN = 0.04;
+// Nénuphars sur l'eau verte (2026-12-08) : pièces du décor de la carte, nombre, distance à sa place (m), taille (posés
+// au-dessus du disque vert, qui les cacherait) ; ils
+// s'ouvrent avec l'eau verte et se referment quand elle s'efface, et flottent un peu.
+const LILY_ASSETS = ["kk-hex/waterlily_A", "kk-hex/waterlily_B", "hf-nature/LilyPad_Pond_01"];
+const LILY_COUNT = 3;
+const LILY_RING = [4.5, 8.5] as const;
+const LILY_SCALE = [1.7, 2.3] as const;
 const FLASH_ALPHA = 0.45;
 
 export class BossModel {
@@ -182,6 +191,7 @@ export class BossModel {
   stain = 1;
   private stainLevel = 0;
   private stainMesh: Mesh | null = null;
+  private lilies: { node: TransformNode; x: number; z: number; scale: number; phase: number }[] | null = null;
   private readonly scene: Scene;
 
   constructor(scene: Scene, parent: TransformNode) {
@@ -598,6 +608,45 @@ export class BossModel {
     mesh.rotation.y += STAIN_SPIN * dt;
     mesh.material!.alpha = this.stainLevel * STAIN_ALPHA;
     mesh.setEnabled(this.stainLevel > 0.005);
+    this.updateLilies(place, surface);
+  }
+
+  // Nénuphars posés une fois (quand l'eau verte apparaît et que les décors sont chargés), à des angles bien écartés autour
+  // de sa place.
+  private updateLilies(place: Vector3, surface: number) {
+    if (!this.lilies) {
+      if (this.stainLevel < 0.05 || !this.water?.prop) return;
+      // Décors pas encore chargés : on réessaie aux images suivantes.
+      const nodes = LILY_ASSETS.slice(0, LILY_COUNT).map((asset) => this.water!.prop!(asset));
+      if (nodes.some((node) => !node)) {
+        for (const node of nodes) node?.dispose();
+        return;
+      }
+      const start = Math.random() * Math.PI * 2;
+      this.lilies = [];
+      for (let i = 0; i < LILY_COUNT; i++) {
+        const node = nodes[i]!;
+        const angle = start + (i / LILY_COUNT) * Math.PI * 2 + (Math.random() - 0.5) * 0.8;
+        const radius = LILY_RING[0] + Math.random() * (LILY_RING[1] - LILY_RING[0]);
+        node.rotation.y = Math.random() * Math.PI * 2;
+        this.lilies.push({
+          node,
+          x: Math.cos(angle) * radius,
+          z: Math.sin(angle) * radius,
+          scale: LILY_SCALE[0] + Math.random() * (LILY_SCALE[1] - LILY_SCALE[0]),
+          phase: Math.random() * Math.PI * 2,
+        });
+      }
+    }
+    // Ouverture : ils ne paraissent qu'une fois l'eau bien verte.
+    const open = Math.min(1, Math.max(0, (this.stainLevel - 0.3) / 0.6));
+    for (const lily of this.lilies) {
+      const size = lily.scale * open * open * (3 - 2 * open);
+      lily.node.setEnabled(size > 0.01);
+      lily.node.scaling.setAll(Math.max(size, 0.001));
+      lily.node.position.set(place.x + lily.x, surface + 0.1 + Math.sin(this.time * 1.3 + lily.phase) * 0.03, place.z + lily.z);
+      lily.node.rotation.y += 0.02 * Math.sin(this.time * 0.5 + lily.phase) * 0.016;
+    }
   }
 
   private createStain(): Mesh {
@@ -642,6 +691,7 @@ export class BossModel {
       this.stainMesh.material?.dispose(true, true);
       this.stainMesh.dispose();
     }
+    for (const lily of this.lilies ?? []) lily.node.dispose();
     for (const mesh of this.meshes) mesh.dispose(false, true);
     for (const skeleton of this.skeletons) skeleton.dispose();
     this.holder.dispose();
