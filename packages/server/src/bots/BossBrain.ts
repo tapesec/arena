@@ -109,6 +109,7 @@ export class BossBrain {
       // Sans cible : il revient à son orientation de la carte.
       boss.state.facing = bossFacing(this.home);
       this.boltsLeft = 0;
+      this.shotsLeft = 0;
       this.idleTime += dt;
       if (this.idleTime >= RESET_DELAY) {
         this.threat.clear();
@@ -125,7 +126,7 @@ export class BossBrain {
     this.slamTimer -= dt;
     this.boltTimer -= dt;
     this.shotTimer -= dt;
-    // Une salve du Jet des abysses part en entier (0,25 s) avant le Fracas ou les bolts.
+    // Une salve du Jet des abysses part en entier (environ 0,3 s : 3 tics à 20 Hz) avant le Fracas ou les bolts.
     if (this.slamTimer <= 0 && this.spouts.length === 0 && this.shotsLeft === 0) {
       if (this.startSpouts()) {
         this.slamTimer = this.rules.bossSlamInterval;

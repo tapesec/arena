@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { beforeEach, describe, it } from "node:test";
-import { BOSS_RANGE_DEFAULT, BOSS_TEAM, BOSSES, CLASSES, DEFAULT_CONTROL_RULES, testArenaMap, useArena, type ClassDef, type ClassId } from "@arena/shared";
+import { BOSS_RANGE_DEFAULT, BOSS_TEAM, BOSSES, CLASSES, CONTROL_RULES, DEFAULT_CONTROL_RULES, testArenaMap, useArena, type ClassDef, type ClassId } from "@arena/shared";
 import { CombatSystem } from "../CombatSystem";
 import { PlayerRuntime, initVitals } from "../PlayerRuntime";
 import { PlayerState } from "../state";
@@ -110,7 +110,8 @@ describe("Kraken", () => {
     brain.onDamaged(a, 100);
     run(1.5);
     const lost = a.state.maxHp - a.state.hp;
-    assert.ok(Math.abs(lost - DEFAULT_CONTROL_RULES.bossShotDamage) <= 3, `Gardien : ${lost} PV perdus`);
+    // Dégâts lus dans les règles du jeu (CONTROL_RULES, au chargement), pas dans celles données au cerveau.
+    assert.equal(lost, 3 * Math.round(CONTROL_RULES.bossShotDamage / 3), `Gardien : ${lost} PV perdus`);
   });
 
   it("sa cible hors de portée : il passe au suivant de la table, et y revient quand elle revient", () => {

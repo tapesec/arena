@@ -149,7 +149,7 @@ export const CONTROL_RULE_LIMITS: Record<keyof ControlRules, { min: number; max:
   bossBoltDot: { min: 0, max: 3000, step: 10 },
   bossBoltDotSeconds: { min: 1, max: 30, step: 1 },
   bossBoltInterval: { min: 2, max: 60, step: 0.5 },
-  bossShotDamage: { min: 0, max: 5000, step: 30 },
+  bossShotDamage: { min: 0, max: 5000, step: 10 },
   bossShotInterval: { min: 0.5, max: 10, step: 0.1 },
   bossRegen: { min: 0, max: 10000, step: 50 },
   bossBuffPercent: { min: 0, max: 100, step: 1 },
