@@ -26,6 +26,40 @@ export const LOADING_DURATION = 60;
 // Annonce de la finale (Lever du jour, Tombée de la nuit, Éclipse ; décidé le 2026-12-06) : le combat s'arrête pour
 // tout le monde pendant ce temps (secondes), le temps de lire l'annonce en plein écran.
 export const FINAL_PAUSE = 4;
+// Équipe des boss neutres (le Kraken) : ennemis des deux camps, hors des comptes des équipes 0 et 1.
+export const BOSS_TEAM = 2;
+// Identifiant du Kraken dans l'état de la partie.
+export const BOSS_ID = "kraken";
+// Son arrivée (décidée le 2026-12-08, remplace la comète) : le combat s'arrête pour tout le monde, le temps d'un encadré,
+// puis la caméra file vers l'étang, l'eau s'agite et verdit, une colonne d'eau jaillit, il sort de l'eau, la caméra
+// reste un moment sur lui (watch) puis revient. Durée de chaque temps (s), dans l'ordre ; la pause dure leur somme
+// (BOSS_INTRO_SECONDS).
+export const BOSS_INTRO = { banner: 2.2, toPond: 1.5, stir: 1.6, rise: 1.6, watch: 2, back: 1.2 } as const;
+export const BOSS_INTRO_SECONDS = BOSS_INTRO.banner + BOSS_INTRO.toPond + BOSS_INTRO.stir + BOSS_INTRO.rise + BOSS_INTRO.watch + BOSS_INTRO.back;
+// Ses salves (voir server/src/bots/BossBrain.ts ; l'éditeur les rejoue à l'identique) : Jet des abysses, projectiles par
+// salve (un par tentacule levée) et écart entre eux (s) ; bolts de poison par salve et écart entre eux (s).
+export const SHOTS_PER_VOLLEY = 3;
+export const SHOT_GAP = 0.12;
+export const BOLTS_PER_VOLLEY = 3;
+export const BOLT_GAP = 0.6;
+
+// Messages du serveur sur le Kraken. Son arrivée (« bossIntro ») : sa place.
+export interface BossIntroEvent {
+  x: number;
+  z: number;
+}
+// Sa défaite (« bossSlain ») : le camp qui l'a achevé, qui reçoit sa faveur.
+export interface BossSlainEvent {
+  team: number;
+}
+// Son Fracas des abysses (« krakenSpout ») : colonnes d'eau annoncées (phase « warn », avec le préavis en secondes) puis
+// jaillies (phase « erupt », avec les joueurs projetés).
+export interface SpoutEvent {
+  phase: "warn" | "erupt";
+  spots: { x: number; z: number }[];
+  seconds?: number;
+  hit?: string[];
+}
 
 // Lien d'invitation (voir ArenaRoom.onAuth) : l'équipe de celui qui invite n'a plus de bot à remplacer.
 export const TEAM_FULL_ERROR = "team-full";

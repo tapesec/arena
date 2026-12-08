@@ -4,6 +4,7 @@ import { Color4 } from "@babylonjs/core/Maths/math.color";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { ParticleSystem } from "@babylonjs/core/Particles/particleSystem";
 import type { Scene } from "@babylonjs/core/scene";
+import { LOW_POWER } from "../touch";
 
 // Recettes d'effets à particules des sorts. Chaque particule est une petite image tournée vers la caméra ;
 // en mode "additif", les particules qui se superposent s'éclaircissent jusqu'au blanc : c'est ce qui fait briller.
@@ -553,6 +554,45 @@ export const arcaneTrail: Recipe = (fx, at) => {
   s.maxEmitPower = 0.9;
   gradient(s, [0, rgba("#e0a0ff", 0.35)], [0.4, rgba("#a050ff", 0.3)], [1, rgba("#4010a0", 0)]);
   s.start();
+  return s;
+};
+
+// Jet des abysses du Kraken (2026-12-08) : projectile de poison vert qui goutte, éclaboussure verte à l'impact. Ses
+// salves en lancent plusieurs à la fois : sur téléphone, tablette et Safari (LOW_POWER), POISON_SHARE des particules.
+const POISON_SHARE = LOW_POWER ? 0.4 : 1;
+
+export const poisonTrail: Recipe = (fx, at) => {
+  const s = fx.create("poisonTrail", Math.round(600 * POISON_SHARE), at, "glow");
+  if (!s) return null;
+  trailEmitter(s, 0.2);
+  s.emitRate = 1000 * POISON_SHARE;
+  s.minLifeTime = 0.25;
+  s.maxLifeTime = 0.5;
+  s.minSize = 0.15;
+  s.maxSize = 0.45;
+  s.minEmitPower = 0.2;
+  s.maxEmitPower = 0.7;
+  s.gravity = new Vector3(0, -3, 0);
+  gradient(s, [0, rgba("#d0ff70", 0.45)], [0.4, rgba("#60d020", 0.35)], [1, rgba("#104000", 0)]);
+  s.start();
+  return s;
+};
+
+export const poisonBurst: Recipe = (fx, at) => {
+  const s = fx.create("poisonBurst", Math.round(90 * POISON_SHARE), at, "glow");
+  if (!s) return null;
+  sphereBurst(s, 0.4);
+  s.manualEmitCount = Math.round(70 * POISON_SHARE);
+  s.minLifeTime = 0.5;
+  s.maxLifeTime = 0.9;
+  s.minSize = 0.2;
+  s.maxSize = 0.5;
+  s.minEmitPower = 0.8;
+  s.maxEmitPower = 2.2;
+  s.gravity = new Vector3(0, -4, 0);
+  gradient(s, [0, rgba("#d8ff80", 0.6)], [0.4, rgba("#58c818", 0.5)], [1, rgba("#104000", 0)]);
+  s.start();
+  s.targetStopDuration = 0.05;
   return s;
 };
 

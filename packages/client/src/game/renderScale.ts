@@ -13,8 +13,8 @@ import { IS_TOUCH } from "../touch";
 // Les images/s mesurées pendant la partie (préparation et combat) sont envoyées au serveur pour la télémétrie
 // (stats()).
 //
-// En développement (et en production avec ?fps), ?dpr=1 | 1.5 | 2 fixe la densité (sans adaptation) et un encadré
-// affiche la résolution et les i/s.
+// Avec ?stats (ou ?fps, son ancien nom ; en développement comme en production, plus affiché d'office en local depuis
+// le 2026-12-08), ?dpr=1 | 1.5 | 2 fixe la densité (sans adaptation) et un encadré affiche la résolution et les i/s.
 
 // Téléphone et tablette : 1,5 au plus (petit écran tenu près des yeux, une densité 2 ou 3 coûte cher à la carte
 // graphique pour un gain peu visible).
@@ -62,7 +62,7 @@ export class RenderScale {
   private timer: ReturnType<typeof setInterval>;
   private densityQuery: MediaQueryList | null = null;
   private devBox: HTMLDivElement | null = null;
-  // Encadré de mesure (?fps) : détail d'une image (voir attachScene).
+  // Encadré de mesure (?stats) : détail d'une image (voir attachScene).
   private instrumentation: SceneInstrumentation | null = null;
   private scene: Scene | null = null;
   // Temps du jeu par partie d'une image (voir time), cumulés sur la seconde en cours.
@@ -80,9 +80,9 @@ export class RenderScale {
     private engine: Engine,
     private isMeasuring: () => boolean,
   ) {
-    // En production, ?fps active les mêmes outils qu'en développement (mesure sur téléphone de la version publiée).
+    // Outils de mesure (encadré, ?dpr, test de vitesse) seulement sur demande, en local comme sur la version publiée.
     const params = new URLSearchParams(location.search);
-    const debug = import.meta.env.DEV || params.has("fps");
+    const debug = params.has("stats") || params.has("fps");
     const forced = debug ? Number(params.get("dpr")) : NaN;
     this.forced = forced > 0 && forced <= 3 ? forced : null;
     // Banc de mesure (?bench, voir perfBench.ts) : pas d'adaptation, qui changerait la résolution entre deux étapes.
@@ -122,11 +122,11 @@ export class RenderScale {
   // Détail d'une image dans l'encadré de mesure : durée d'une image, part de Babylon (préparation du rendu, objets,
   // animations), part du jeu (voir time), reste (interface React, navigateur, attente de la carte graphique), appels de
   // dessin et objets dessinés.
-  // Toujours actif (détail envoyé en télémétrie) ; le test de vitesse de calcul, qui bloque 300 ms, seulement avec ?fps.
+  // Toujours actif (détail envoyé en télémétrie) ; le test de vitesse de calcul, qui bloque 300 ms, seulement avec ?stats.
   attachScene(scene: Scene) {
     this.scene = scene;
     if (this.devBox) {
-      // Pour l'analyse depuis la console (?fps seulement) : window.arenaScene.
+      // Pour l'analyse depuis la console (?stats seulement) : window.arenaScene.
       (window as unknown as { arenaScene?: Scene }).arenaScene = scene;
       this.cpuMs = cpuBenchmark();
     }

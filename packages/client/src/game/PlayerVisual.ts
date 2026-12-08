@@ -8,7 +8,8 @@ import type { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
-import { terrainHeight, type ClassId, type EffectKind } from "@arena/shared";
+import { ARENA_BOSS, isBoss, terrainHeight, type ClassId, type EffectKind } from "@arena/shared";
+import { BOSS_FLINCH_EVERY, BossModel, type BossWater } from "./bossModel";
 import type { PredictedBody } from "./prediction";
 import type { TargetReaction } from "./abilityAnimations";
 import type { PlayingAbility } from "./abilityEffects";
@@ -26,6 +27,15 @@ export interface EffectView {
   // Valeur propre à l'effet (part de vitesse perdue d'un snare).
   value: number;
 }
+
+// Hauteur (m) d'un personnage projeté par une colonne d'eau du Kraken.
+const LIFT_HEIGHT = 2.6;
+// Sursaut du Kraken (voir watchBossHits ; écart minimal : BOSS_FLINCH_EVERY) : part de sa vie perdue pour le
+// déclencher ; paliers d'encre.
+const BOSS_FLINCH_SHARE = 0.01;
+const BOSS_INK_STEPS = [0.75, 0.5, 0.25];
+// Hauteur du Kraken par rapport à l'eau sur la carte du jeu (réglée dans l'éditeur, section PNJ).
+const BOSS_DEPTH = ARENA_BOSS.y;
 
 // Ce que le client lit dans l'état synchronisé par le serveur.
 export interface PlayerView {
@@ -67,6 +77,9 @@ const BODY_HEIGHT = 1.8;
 // 2,2 m), pour le cibler sans viser pile sa silhouette.
 const HITBOX_DIAMETER = 1.4;
 const HITBOX_HEIGHT = 2.4;
+// Zone de clic du Kraken : 4 fois plus large, 3 fois plus haute.
+const BOSS_HITBOX_SCALE = 4;
+const BOSS_HITBOX_HEIGHT_SCALE = 3;
 // Épaisseur du contour au survol : en mètres sur un personnage chargé (voir outline), en unités du maillage sur la capsule.
 const HOVER_OUTLINE_WIDTH = 0.03;
 const DEAD_COLOR = new Color3(0.3, 0.3, 0.3);
@@ -125,8 +138,26 @@ export class PlayerVisual {
   private forwardSpeed = 0;
   private rightSpeed = 0;
 
+  // Boss neutre (le Kraken) : son modèle à lui, animé par le code (voir bossModel.ts).
+  private boss: BossModel | null = null;
+  // Coups reçus par le Kraken : dégâts depuis son dernier sursaut, temps depuis, ses PV à l'image d'avant.
+  private bossHurt = 0;
+  private bossFlinchAgo = Infinity;
+  private bossLastHp = -1;
+  // Paliers d'encre déjà passés (une seule encre par palier, même s'il se régénère au-dessus puis repasse dessous).
+  private bossInked = 0;
+  // Surface (sol, ou eau qui le recouvre) en (x, z) : donnée par le jeu, pour placer le Kraken par rapport à l'eau.
+  surfaceAt: ((x: number, z: number) => number) | null = null;
+  // Eau de la carte (surface, particules) : donnée par le jeu, pour les remous du Kraken.
+  water: BossWater | null = null;
+  // Projection en l'air : durée (s, 0 : au sol) et fin (performance.now, ms).
+  private liftLeft = 0;
+  // Hauteur de la projection en cours (m) : la caméra et les repères au sol la retranchent (voir groundY).
+  private liftHeight = 0;
+  private liftEnd = 0;
+
   constructor(
-    scene: Scene,
+    private readonly scene: Scene,
     readonly state: PlayerView,
     readonly sessionId: string,
     private assets: CharacterAssets,
@@ -217,8 +248,18 @@ export class PlayerVisual {
       const turn = this.state.facing - this.root.rotation.y;
       this.root.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * smoothing;
     }
-    // Le personnage suit le relief.
-    this.root.position.y = terrainHeight(this.root.position.x, this.root.position.z);
+    // Le personnage suit le relief ; le Kraken se place par rapport à la surface de l'eau (MapControl.boss.y).
+    if (this.boss && this.surfaceAt) this.root.position.y = this.surfaceAt(this.root.position.x, this.root.position.z) + BOSS_DEPTH;
+    else this.root.position.y = terrainHeight(this.root.position.x, this.root.position.z);
+    // Projeté en l'air (colonne d'eau du Kraken) : une parabole de LIFT_HEIGHT mètres sur la durée de l'étourdissement.
+    this.liftHeight = 0;
+    if (this.liftLeft > 0) {
+      const now = performance.now();
+      const t = Math.min(1, 1 - (this.liftEnd - now) / (this.liftLeft * 1000));
+      if (t >= 1) this.liftLeft = 0;
+      else this.liftHeight = 4 * LIFT_HEIGHT * t * (1 - t);
+      this.root.position.y += this.liftHeight;
+    }
 
     // L'équipe est attribuée au lancement de la partie, après l'arrivée du joueur ; celle du joueur local arrive
     // avec son propre état.
@@ -243,13 +284,33 @@ export class PlayerVisual {
     this.updateAnimation();
   }
 
+  // Hauteur du sol sous le personnage (sans sa projection en l'air) : caméra et repères au sol.
+  get groundY(): number {
+    return this.root.position.y - this.liftHeight;
+  }
+
+  // Colonne d'eau du Kraken : le personnage part en l'air pendant « seconds » et retombe.
+  lift(seconds: number) {
+    if (seconds <= 0) return;
+    this.liftLeft = seconds;
+    this.liftEnd = performance.now() + seconds * 1000;
+  }
+
   // Coup d'auto-attaque porté par ce joueur.
   playAttack() {
     this.animator?.attack();
   }
 
   playAbility(abilityId: string) {
+    // Le Kraken tire d'une tentacule (elle fouette) : son projectile part de sa pointe (voir launchAnchor).
+    if (this.boss && (abilityId === "krakenShot" || abilityId === "krakenBolt")) this.boss.shoot();
     this.animator?.ability(abilityId);
+  }
+
+  // Départ des projectiles de ce personnage : la pointe de la tentacule qui vient de tirer pour le Kraken, sinon son
+  // ancre.
+  get launchAnchor(): TransformNode {
+    return this.boss?.launchPoint ?? this.root;
   }
 
   // Personnage animé (null tant qu'il n'est pas chargé ou si la classe n'en a pas).
@@ -296,6 +357,17 @@ export class PlayerVisual {
     this.showCapsule(true);
     // Le contour de survol passe du modèle retiré à la capsule.
     if (this.hovered) this.setHovered(this.hovered);
+    if (isBoss(this.modelClass)) {
+      this.boss?.dispose();
+      this.boss = new BossModel(this.scene, this.root);
+      this.boss.water = this.water;
+      // Déjà tourné comme le serveur le place (sinon il pivoterait sur lui-même en apparaissant).
+      this.root.rotation.y = this.state.facing;
+      this.showCapsule(false);
+      // Zone de clic à sa taille.
+      this.hitbox.scaling.set(BOSS_HITBOX_SCALE, BOSS_HITBOX_HEIGHT_SCALE, BOSS_HITBOX_SCALE);
+      return;
+    }
     if (!hasCharacterModel(this.modelClass)) return;
     const token = ++this.loadToken;
     void this.assets.create(this.modelClass, this.root, undefined, gameCharacter(this.modelClass, camp)).then((model) => {
@@ -339,6 +411,39 @@ export class PlayerVisual {
     }
   }
 
+  // Arrivée du Kraken (voir bossIntro.ts) : sortie de l'eau (0 au fond, 1 à sa place) et eau verte autour de lui.
+  setBossIntro(emergence: number, stain: number) {
+    if (!this.boss) return;
+    this.boss.emergence = emergence;
+    this.boss.stain = stain;
+  }
+
+  // Le Kraken accuse les coups (2026-12-08) : un sursaut au plus toutes les BOSS_FLINCH_EVERY secondes, s'il a perdu au
+  // moins BOSS_FLINCH_SHARE de sa vie depuis le précédent (pas dressé pour son Fracas) ; de l'encre à chaque palier de vie
+  // franchi (BOSS_INK_STEPS). Rien à son apparition ni quand il remonte (régénération).
+  private watchBossHits(dt: number, slamming: boolean) {
+    const { hp, maxHp } = this.state;
+    const last = this.bossLastHp;
+    this.bossLastHp = hp;
+    this.bossFlinchAgo += dt;
+    // Première image (arrivée en cours de combat) : les paliers déjà passés ne donnent pas d'encre.
+    if (last < 0) this.bossInked = BOSS_INK_STEPS.filter((step) => hp <= maxHp * step).length;
+    if (hp >= maxHp) this.bossInked = 0;
+    // Il remonte (régénération) : les coups d'avant ne comptent plus pour le prochain sursaut.
+    if (hp > last) this.bossHurt = 0;
+    if (last < 0 || maxHp <= 0 || !this.isAlive || hp >= last) return;
+    this.bossHurt += last - hp;
+    const passed = BOSS_INK_STEPS.filter((step) => hp <= maxHp * step).length;
+    if (passed > this.bossInked) {
+      this.bossInked = passed;
+      this.boss?.ink();
+    }
+    if (slamming || this.bossFlinchAgo < BOSS_FLINCH_EVERY || this.bossHurt < maxHp * BOSS_FLINCH_SHARE) return;
+    this.bossHurt = 0;
+    this.bossFlinchAgo = 0;
+    this.boss?.flinch();
+  }
+
   // La capsule devient invisible quand le personnage animé est là.
   private showCapsule(visible: boolean) {
     this.body.visibility = visible ? 1 : 0;
@@ -347,6 +452,15 @@ export class PlayerVisual {
   }
 
   private updateAnimation() {
+    if (this.boss) {
+      const now = performance.now();
+      const dt = Math.max((now - this.lastTime) / 1000, 1e-3);
+      this.lastTime = now;
+      const slamming = this.state.castAbility === "krakenSlam" && this.state.castDuration > 0 ? this.state.castElapsed / this.state.castDuration : 0;
+      this.watchBossHits(dt, slamming > 0);
+      this.boss.update(dt, this.isAlive, slamming);
+      return;
+    }
     if (this.state.rolling && !this.wasRolling) this.animator?.roll();
     this.wasRolling = this.state.rolling;
     const now = performance.now();
@@ -386,6 +500,7 @@ export class PlayerVisual {
 
   dispose() {
     this.disposed = true;
+    this.boss?.dispose();
     this.animator?.dispose();
     this.model?.dispose();
     this.root.dispose(false, true);
@@ -393,7 +508,7 @@ export class PlayerVisual {
 
   // Un mort est couché au sol et grisé (le personnage animé joue sa propre animation de mort).
   private applyLifeState() {
-    if (this.model) return;
+    if (this.model || this.boss) return;
     const alive = this.isAlive;
     this.body.rotation.x = alive ? 0 : Math.PI / 2;
     this.body.position.y = alive ? BODY_HEIGHT / 2 : 0.5;

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 // Instances légères (végétation dispersée) : ajoute thinInstanceSetBuffer aux maillages.
 import "@babylonjs/core/Meshes/thinInstanceMesh";
-import { MAP_EMITTER_KINDS, type MapMusic, type MapSoundMix, type MapEmitterKind, type MapStart, type MapControl, DEFAULT_CONTROL, NO_WATER, type ScatterRule, type GameMap, type MapCollision, type MapObject } from "@arena/shared";
+import { BOSS_HEIGHT_MAX, BOSS_HEIGHT_MIN, BOSS_RANGE_MAX, BOSS_RANGE_MIN, CONTROL_RULES, MAP_EMITTER_KINDS, type MapMusic, type MapSoundMix, type MapEmitterKind, type MapStart, type MapControl, DEFAULT_CONTROL, NO_WATER, type ScatterRule, type GameMap, type MapCollision, type MapObject } from "@arena/shared";
 import { assetUrl } from "./assets";
 import { IS_TOUCH } from "./touch";
 import { GROUND_PAINT_TEXTURES } from "./game/groundPaintMaterial";
@@ -14,13 +14,20 @@ import { availableMusic, MUSIC_TRACKS } from "./ambienceAudio";
 import { PATH_STYLES, type PathStyle } from "./pathTrace";
 import { MapStage, BRUSH_MIN, BRUSH_MAX, PACK_LABELS, DRAFT_KEY, type EditState, COLLISION_LABELS, CATALOG, scatterKey, MAP_FILE, CLASS_LIST, CATALOG_ITEMS, type MapStats, wrapAngle, START_RADIUS, START_COLORS, CONTROL_COLORS, type MapTool, type GizmoMode, FOG_MIN, FOG_MAX, FOG_DEFAULT, EMITTER_LABELS, DEFAULT_SCULPT, DEFAULT_BRUSH, type CatalogItem } from "./mapStage";
 
-function readDraft(): MapDraft | null {
+export function readDraft(): MapDraft | null {
   try {
     const text = window.localStorage.getItem(DRAFT_KEY);
     return text ? (JSON.parse(text) as MapDraft) : null;
   } catch {
     return null;
   }
+}
+
+// Brouillon du navigateur encore valable pour cette carte (fait pour elle, telle qu'enregistrée), ou null.
+export function draftFor(map: GameMap): MapDraft | null {
+  const base = fingerprint(map.objects, map.paint.data + map.heights + map.waterLevel + scatterKey(map));
+  const draft = readDraft();
+  return draft?.base === base ? draft : null;
 }
 
 // Brouillon de l'édition en cours (objets, et peinture du sol si elle a changé), ou rien si tout est enregistré.
@@ -504,6 +511,7 @@ export function MapEditor() {
         )}
 
         {stage && <StartsPanel stage={stage} starts={edit.starts} />}
+        {stage && <NpcPanel stage={stage} control={edit.control} />}
         {stage && <ControlPanel stage={stage} control={edit.control} />}
         {stage && <MusicPanel stage={stage} music={edit.music} />}
         <SelectionPanel stage={stage} edit={edit} />
@@ -1286,6 +1294,54 @@ function ControlPanel({ stage, control }: { stage: MapStage; control: MapControl
           {misplaced(zone) && <p className="lab-note">Attention : cette stèle n'est pas dans sa zone (ou hors de la carte).</p>}
         </div>
       ))}
+    </>
+  );
+}
+
+// PNJ : le Kraken (boss neutre). Il ne bouge pas de son point et ne vise que dans le cercle de sa portée d'aggro
+// (cercle vert) ; les deux sont propres à la carte (MapControl.boss).
+function NpcPanel({ stage, control }: { stage: MapStage; control: MapControl }) {
+  const boss = stage.bossSpot;
+  const [selected, setSelected] = useState(stage.bossSelected);
+  useEffect(() => {
+    stage.onBossSelected = setSelected;
+    return () => {
+      stage.onBossSelected = null;
+    };
+  }, [stage]);
+  // L'orientation n'est écrite que si on la règle : absente, il regarde le centre de la carte, où qu'on le place.
+  const change = (values: Partial<{ x: number; z: number; range: number; y: number; ry: number }>) =>
+    stage.setControl({ ...control, boss: { ...boss, ry: control.boss?.ry, ...values } });
+  return (
+    <>
+      <h4>PNJ</h4>
+      <div className="map-buttons">
+        <span className="map-start-label" style={{ color: "#8cff40" }}>
+          Kraken (boss)
+        </span>
+        <button className={selected ? "lab-tab-active" : ""} onClick={() => (selected ? stage.releaseBoss() : stage.selectBoss())} title="Flèches de déplacement sur le Kraken, comme un décor (ou un clic sur lui avec l'outil Décors)">
+          {selected ? "Choisi : tirer les flèches" : "Choisir (flèches)"}
+        </button>
+        <button onClick={() => stage.focusBoss()} title="Caméra face au Kraken">
+          Voir
+        </button>
+      </div>
+      <div className="map-fields">
+        <NumberField label="x" value={boss.x} step={1} onChange={(x) => change({ x })} />
+        <NumberField label="z" value={boss.z} step={1} onChange={(z) => change({ z })} />
+        <NumberField label="Orientation (°)" value={Math.round((boss.ry * 180) / Math.PI)} step={5} onChange={(deg) => change({ ry: wrapAngle((deg * Math.PI) / 180) })} />
+        {control.boss?.ry !== undefined && (
+          <button onClick={() => stage.setControl({ ...control, boss: { ...boss, ry: undefined } })} title="Plus d'orientation réglée : il regarde le centre de la carte, où qu'il soit placé">
+            Face au centre
+          </button>
+        )}
+        <NumberField label="Hauteur / eau (m)" value={boss.y} step={0.1} min={BOSS_HEIGHT_MIN} onChange={(y) => change({ y: Math.min(BOSS_HEIGHT_MAX, Math.max(BOSS_HEIGHT_MIN, y)) })} />
+        <NumberField label="Portée d'aggro (m)" value={boss.range} step={1} min={BOSS_RANGE_MIN} onChange={(range) => change({ range: Math.min(BOSS_RANGE_MAX, Math.max(BOSS_RANGE_MIN, range)) })} />
+      </div>
+      <p className="lab-note">
+        Clic sur le Kraken (outil Décors) ou « Choisir » : ses flèches le déplacent comme un décor ; un clic ailleurs ou Échap le quitte. Orientation : là où il regarde sans cible (mode Tourner des poignées) ; en combat, il se tourne vers sa cible. Hauteur : celle du bas du Kraken par rapport à la surface de l'eau (négative : plongé), aussi à la flèche verte. Il sort de l'étang au bout de {CONTROL_RULES.bossSpawnMinutes} min de combat (le combat est en pause le temps de son arrivée), à cet endroit, et n'en bouge plus. Il ne vise et ne tire que dans le cercle vert (sa portée d'aggro, de {BOSS_RANGE_MIN} à {BOSS_RANGE_MAX} m).
+        Ses gestes se regardent dans l'onglet NPC.
+      </p>
     </>
   );
 }

@@ -46,6 +46,29 @@ export interface ControlRules {
   // la zone qu'ils tiennent est calme (dans les zones voisines, neutres ou adverses : rien à ramasser dans la sienne).
   botPickupDetour: number;
   botRoamRange: number;
+  // Boss neutre (le Kraken, décidé le 2026-12-06) : apparition (minutes de combat), points de vie, Fracas des abysses
+  // (colonnes d'eau sous ses cibles, revu le 2026-12-07 : dégâts, rayon d'une colonne, intervalle, préavis des ronds au
+  // sol, portée : une colonne sous chaque ennemi à moins de bossSlamReach m de lui, aucun Fracas sinon (2026-12-08),
+  // temps en l'air), bolts de poison sur sa cible (dégâts à l'impact, dégâts du
+  // poison sur bossBoltDotSeconds, intervalle entre deux salves de 3), tir de base
+  // (Jet des abysses : dégâts, intervalle), régénération (PV/s) quand personne n'est à portée, bonus de dégâts (%) du camp qui l'achève et sa durée (s).
+  bossSpawnMinutes: number;
+  bossHp: number;
+  bossSlamDamage: number;
+  bossSlamRadius: number;
+  bossSlamInterval: number;
+  bossSlamWarning: number;
+  bossSlamReach: number;
+  bossSlamLift: number;
+  bossBoltDamage: number;
+  bossBoltDot: number;
+  bossBoltDotSeconds: number;
+  bossBoltInterval: number;
+  bossShotDamage: number;
+  bossShotInterval: number;
+  bossRegen: number;
+  bossBuffPercent: number;
+  bossBuffSeconds: number;
 }
 
 export const DEFAULT_CONTROL_RULES: ControlRules = {
@@ -57,7 +80,7 @@ export const DEFAULT_CONTROL_RULES: ControlRules = {
   zoneIncomePerMinute: 100,
   killReward: 25,
   pickupInterval: 12,
-  pickupValue: 10,
+  pickupValue: 25,
   pickupMaxPerZone: 5,
   victoryThreshold: 1000,
   respawnInterval: 60,
@@ -71,6 +94,23 @@ export const DEFAULT_CONTROL_RULES: ControlRules = {
   botWeightRoles: 30,
   botPickupDetour: 25,
   botRoamRange: 40,
+  bossSpawnMinutes: 2,
+  bossHp: 15000,
+  bossSlamDamage: 900,
+  bossSlamRadius: 1.5,
+  bossSlamInterval: 6.5,
+  bossSlamWarning: 2,
+  bossSlamReach: 10,
+  bossSlamLift: 1,
+  bossBoltDamage: 150,
+  bossBoltDot: 300,
+  bossBoltDotSeconds: 10,
+  bossBoltInterval: 8,
+  bossShotDamage: 800,
+  bossShotInterval: 2.5,
+  bossRegen: 1000,
+  bossBuffPercent: 20,
+  bossBuffSeconds: 120,
 };
 
 // Bornes de chaque réglage (l'éditeur s'y tient ; un fichier modifié à la main y est ramené).
@@ -97,6 +137,23 @@ export const CONTROL_RULE_LIMITS: Record<keyof ControlRules, { min: number; max:
   botWeightRoles: { min: 0, max: 100, step: 5 },
   botPickupDetour: { min: 0, max: 80, step: 1 },
   botRoamRange: { min: 0, max: 120, step: 1 },
+  bossSpawnMinutes: { min: 0, max: 60, step: 0.5 },
+  bossHp: { min: 1000, max: 100000, step: 500 },
+  bossSlamDamage: { min: 0, max: 5000, step: 50 },
+  bossSlamRadius: { min: 1, max: 20, step: 0.5 },
+  bossSlamInterval: { min: 2, max: 60, step: 0.5 },
+  bossSlamWarning: { min: 0.5, max: 5, step: 0.1 },
+  bossSlamReach: { min: 3, max: 30, step: 0.5 },
+  bossSlamLift: { min: 0, max: 3, step: 0.1 },
+  bossBoltDamage: { min: 0, max: 2000, step: 10 },
+  bossBoltDot: { min: 0, max: 3000, step: 10 },
+  bossBoltDotSeconds: { min: 1, max: 30, step: 1 },
+  bossBoltInterval: { min: 2, max: 60, step: 0.5 },
+  bossShotDamage: { min: 0, max: 5000, step: 10 },
+  bossShotInterval: { min: 0.5, max: 10, step: 0.1 },
+  bossRegen: { min: 0, max: 10000, step: 50 },
+  bossBuffPercent: { min: 0, max: 100, step: 1 },
+  bossBuffSeconds: { min: 10, max: 600, step: 5 },
 };
 
 // Valeur ramenée dans les bornes d'un réglage et arrondie à son pas (un nombre de joueurs reste entier).

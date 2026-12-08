@@ -77,6 +77,8 @@ interface Kind {
   spin?: number;
   // Visible surtout le jour (reflets) : s'efface avec la nuit.
   daylight?: boolean;
+  // Disparaît en touchant le sol ou l'eau (gouttes qui tombent du Kraken) au lieu d'y rester posée.
+  vanish?: boolean;
 }
 
 // État d'une particule, à côté de celle du SPS.
@@ -318,6 +320,176 @@ const KINDS: Kind[] = [
     scatter: 0.9,
     gravity: 9,
   },
+  // Le Kraken dans l'étang (voir game/bossModel.ts) : grands ronds autour de son corps, couronne d'écume, gerbes (coups
+  // de fouet, tentacules qui fendent l'eau), vague de son arrivée.
+  {
+    name: "kraken-ring",
+    count: 24,
+    bank: -1,
+    emitOnly: true,
+    shape: ring,
+    additive: false,
+    flat: true,
+    colors: [new Color3(0.86, 0.93, 0.97)],
+    alpha: 0.5,
+    size: [2.2, 2.6],
+    life: [2.4, 3],
+    above: [0, 0],
+    speed: 0,
+    fade: 0.15,
+    grow: 2.6,
+  },
+  {
+    // Ronds là où ses tentacules frôlent l'eau (à part de ceux des joueurs, qu'ils ne doivent pas épuiser).
+    name: "kraken-touch",
+    count: 140,
+    bank: -1,
+    emitOnly: true,
+    shape: ring,
+    additive: false,
+    flat: true,
+    colors: [new Color3(0.88, 0.94, 0.97)],
+    alpha: 0.55,
+    size: [0.8, 1],
+    life: [1.1, 1.4],
+    above: [0, 0],
+    speed: 0,
+    fade: 0.1,
+    grow: 2.2,
+  },
+  {
+    name: "kraken-foam",
+    count: 90,
+    bank: -1,
+    emitOnly: true,
+    shape: puff,
+    additive: false,
+    flat: true,
+    colors: [new Color3(0.93, 0.97, 1), new Color3(0.82, 0.9, 0.95)],
+    alpha: 0.42,
+    size: [0.7, 1.2],
+    life: [1.6, 2.6],
+    above: [0, 0],
+    speed: 0,
+    fade: 0.35,
+    spread: 0.3,
+    grow: 0.6,
+  },
+  {
+    name: "kraken-splash",
+    count: 260,
+    bank: -1,
+    emitOnly: true,
+    shape: dot,
+    additive: true,
+    colors: [new Color3(0.85, 0.93, 1)],
+    alpha: 0.8,
+    size: [0.1, 0.2],
+    life: [0.6, 1],
+    above: [0, 0],
+    speed: 0,
+    fade: 0.2,
+    spread: 0.6,
+    rise: 3.6,
+    scatter: 2,
+    gravity: 9,
+  },
+  {
+    // Colonne d'eau du Fracas des abysses : de l'eau qui jaillit d'un coup vers le haut et retombe.
+    name: "kraken-column",
+    count: 560,
+    bank: -1,
+    emitOnly: true,
+    shape: puff,
+    additive: false,
+    colors: [new Color3(0.9, 0.96, 1), new Color3(0.7, 0.85, 0.95)],
+    alpha: 0.8,
+    size: [0.8, 1.4],
+    life: [1.3, 1.7],
+    above: [0, 0],
+    speed: 0,
+    fade: 0.3,
+    spread: 1.5,
+    rise: 11,
+    scatter: 0.8,
+    gravity: 12,
+    grow: 0.4,
+  },
+  {
+    // Gouttes qui tombent de ses tentacules et de ses chaînes hors de l'eau (vie plus longue que la plus haute chute).
+    name: "kraken-drip",
+    count: 80,
+    bank: -1,
+    emitOnly: true,
+    vanish: true,
+    shape: dot,
+    additive: true,
+    colors: [new Color3(0.85, 0.93, 1), new Color3(0.75, 0.88, 0.96)],
+    alpha: 0.9,
+    size: [0.1, 0.15],
+    life: [2.2, 2.4],
+    above: [0, 0],
+    speed: 0,
+    fade: 0.02,
+    // Pas d'écart de côté : elle tombe d'aplomb, là où son rond l'attend.
+    gravity: 9.8,
+  },
+  {
+    // Petit rond où une goutte tombe.
+    name: "kraken-drop",
+    count: 40,
+    bank: -1,
+    emitOnly: true,
+    shape: ring,
+    additive: false,
+    flat: true,
+    colors: [new Color3(0.88, 0.94, 0.97)],
+    alpha: 0.5,
+    size: [0.22, 0.3],
+    life: [0.7, 0.9],
+    above: [0, 0],
+    speed: 0,
+    fade: 0.1,
+    grow: 2,
+  },
+  {
+    // Encre qu'il perd à chaque palier de vie (75, 50, 25 %) : des nuages noirs qui s'étalent sur l'eau.
+    name: "kraken-ink",
+    count: 42,
+    bank: -1,
+    emitOnly: true,
+    shape: puff,
+    additive: false,
+    flat: true,
+    colors: [new Color3(0.01, 0.01, 0.02), new Color3(0.05, 0.02, 0.08)],
+    alpha: 0.9,
+    size: [3, 4.5],
+    life: [4, 5.5],
+    above: [0, 0],
+    speed: 0,
+    fade: 0.2,
+    spread: 0.6,
+    grow: 1.3,
+    spin: 0.15,
+  },
+  {
+    // Vague qui s'étale quand il sort de l'eau, à son arrivée (voir game/bossIntro.ts).
+    name: "kraken-wave",
+    count: 4,
+    bank: -1,
+    emitOnly: true,
+    shape: ring,
+    additive: false,
+    flat: true,
+    colors: [new Color3(0.9, 0.96, 1)],
+    alpha: 0.75,
+    size: [1.6, 1.6],
+    life: [0.9, 0.9],
+    above: [0, 0],
+    speed: 0,
+    fade: 0.3,
+    grow: 6,
+  },
   {
     // Averses du Crépuscule : des traits fins qui tombent droit.
     name: "rain",
@@ -411,10 +583,13 @@ const AMBIENCE_DENSITY = LOW_POWER ? 0.35 : 1;
 // dérivent lentement, l'œil ne voit pas la différence.
 const AMBIENCE_EVERY = LOW_POWER ? 2 : 1;
 
-// Recalcule les particules d'une couche, s'il y a quelque chose à montrer ou à effacer.
+// Recalcule les particules d'une couche, s'il y a quelque chose à montrer ou à effacer. Les particules mortes sont
+// invisibles (isVisible) : le SPS les écrase une fois (taille nulle), puis les saute. Une couche sans particule vivante
+// n'est plus dessinée.
 function commit(layer: Layer, alive: boolean) {
   if (alive || layer.shown) layer.sps.setParticles();
   layer.shown = alive;
+  layer.mesh.isVisible = alive;
 }
 
 export class Ambience {
@@ -479,17 +654,20 @@ export class Ambience {
     const motes: Mote[] = sps.particles.map(() => ({ x: 0, z: 0, y: 0, vx: 0, vy: 0, vz: 0, above: 0, heading: 0, age: 0, life: 0, size: 0, phase: 0, color: kind.colors[0], alive: false, landed: false }));
     for (const particle of sps.particles) {
       particle.color = new Color4(1, 1, 1, 0);
-      particle.position.set(0, -1000, 0);
+      particle.isVisible = false;
       if (kind.flat) particle.rotation.x = Math.PI / 2;
     }
     sps.setParticles();
+    // Rien de vivant au départ : couche cachée (voir commit).
+    mesh.isVisible = false;
     // Vie étalée : au premier passage, toutes ne renaissent pas ensemble.
     for (const mote of motes) mote.age = -Math.random() * kind.life[1];
     return { kind, sps, mesh, motes, shown: false };
   }
 
   // Lance « count » particules de la sorte « name » en (x, y, z) (pas du personnage dans l'eau…), si elles sont libres.
-  emit(name: string, x: number, y: number, z: number, count = 1) {
+  // scale : taille des particules (1 : celle de la sorte ; les ronds des colonnes du Fracas suivent leur rayon).
+  emit(name: string, x: number, y: number, z: number, count = 1, scale = 1) {
     if (!this.enabled) return;
     const layer = this.layers.find((l) => l.kind.name === name);
     if (!layer) return;
@@ -497,6 +675,7 @@ export class Ambience {
       if (count <= 0) break;
       if (mote.alive) continue;
       launch(layer.kind, mote, x, y, z);
+      mote.size *= scale;
       count--;
     }
   }
@@ -595,11 +774,11 @@ export class Ambience {
         }
       }
       if (!mote.alive) {
-        particle.color!.a = 0;
-        particle.position.y = -1000;
+        particle.isVisible = false;
         continue;
       }
       alive = true;
+      particle.isVisible = true;
       particle.position.set(mote.x, mote.y, mote.z);
       // Apparition en fondu sur les deux premiers mètres de chute : pas de goutte qui surgit d'un coup.
       particle.color!.set(kind.colors[0].r, kind.colors[0].g, kind.colors[0].b, kind.alpha * Math.min(1, (mote.above - mote.y) / 2));
@@ -637,11 +816,11 @@ export class Ambience {
         }
       }
       if (!mote.alive) {
-        particle.color!.a = 0;
-        particle.position.y = -1000;
+        particle.isVisible = false;
         continue;
       }
       alive = true;
+      particle.isVisible = true;
       const life = mote.age / mote.life;
       if (!mote.landed) {
         mote.vy -= (kind.gravity ?? 0) * dt;
@@ -656,6 +835,8 @@ export class Ambience {
         if (mote.vy <= 0 && mote.y <= floor) {
           mote.y = floor;
           mote.landed = true;
+          // Finie : invisible dès cette image, relancée ensuite.
+          if (kind.vanish) mote.age = mote.life;
         }
       }
       const landed = mote.landed;
@@ -684,11 +865,11 @@ export class Ambience {
         this.spawn(kind, mote, at, world);
       }
       if (!mote.alive || mote.age < 0) {
-        particle.color!.a = 0;
-        particle.position.y = -1000;
+        particle.isVisible = false;
         continue;
       }
       alive = true;
+      particle.isVisible = true;
       this.move(kind, mote, particle, dt, night, world);
     }
     commit(layer, alive);

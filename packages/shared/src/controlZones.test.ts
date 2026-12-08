@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ARENA_MAP } from "./arenaMap";
-import { controlFrame, controlZoneAt, DEFAULT_CONTROL, normalizeControl } from "./controlZones";
+import { ARENA_BOSS, BOSS_HEIGHT_DEFAULT, BOSS_HEIGHT_MAX, BOSS_RANGE_DEFAULT, BOSS_RANGE_MAX, BOSS_RANGE_MIN, controlFrame, controlZoneAt, DEFAULT_CONTROL, normalizeControl } from "./controlZones";
 
 test("les zones de contrôle se suivent le long de l'axe entre les départs", () => {
   const frame = controlFrame([
@@ -35,4 +35,18 @@ test("une donnée de contrôle invalide reprend le découpage par défaut", () =
   assert.deepEqual(fixed.cuts, DEFAULT_CONTROL.cuts);
   assert.deepEqual(fixed.steles, [{ x: 1, z: 2 }, DEFAULT_CONTROL.steles[1], DEFAULT_CONTROL.steles[2]]);
   assert.deepEqual(normalizeControl({ cuts: [0.2, 0.8], steles: DEFAULT_CONTROL.steles }).cuts, [0.2, 0.8]);
+});
+
+test("le Kraken a toujours une place complète : portée et hauteur bornées, orientation seulement si réglée", () => {
+  const plain = normalizeControl({ ...DEFAULT_CONTROL, boss: { x: 3, z: -4 } });
+  assert.deepEqual(plain.boss, { x: 3, z: -4, range: BOSS_RANGE_DEFAULT, y: BOSS_HEIGHT_DEFAULT });
+  const extreme = normalizeControl({ ...DEFAULT_CONTROL, boss: { x: 1, z: 2, range: 999, y: 99, ry: 0.5 } });
+  assert.equal(extreme.boss.range, BOSS_RANGE_MAX);
+  assert.equal(extreme.boss.y, BOSS_HEIGHT_MAX);
+  assert.equal(extreme.boss.ry, 0.5);
+  assert.equal(normalizeControl({ ...DEFAULT_CONTROL, boss: { x: 0, z: 0, range: 1 } }).boss.range, BOSS_RANGE_MIN);
+  // Sans place valable : celle par défaut.
+  assert.deepEqual(normalizeControl({ ...DEFAULT_CONTROL, boss: { x: Number.NaN, z: 0 } }).boss, DEFAULT_CONTROL.boss);
+  // La place de l'arène vient de sa carte.
+  assert.deepEqual(ARENA_BOSS, normalizeControl(ARENA_MAP.control).boss);
 });

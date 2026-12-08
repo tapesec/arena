@@ -42,7 +42,9 @@ export type EffectKind =
   | "sprint"
   | "poisoned"
   | "gangrene"
-  | "armorBroken";
+  | "armorBroken"
+  // Kraken : bonus de dégâts du camp qui l'a achevé.
+  | "krakenBlessing";
 
 export type EffectCategory = "control" | "debuff" | "immunity" | "buff";
 
@@ -80,6 +82,7 @@ export const EFFECTS: Record<EffectKind, { label: string; category: EffectCatego
   sprint: { label: "Sprint", category: "buff" },
   poisoned: { label: "Poison", category: "debuff" },
   gangrene: { label: "Gangrène", category: "debuff" },
+  krakenBlessing: { label: "Faveur du Kraken", category: "buff" },
   armorBroken: { label: "Armure brisée", category: "debuff" },
 };
 

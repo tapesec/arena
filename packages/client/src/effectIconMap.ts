@@ -31,6 +31,7 @@ export const EFFECT_ABILITIES: Partial<Record<EffectKind, string>> = {
   poisoned: "poisonBlade",
   gangrene: "gangrene",
   armorBroken: "armorBreak",
+  krakenBlessing: "buffStrength",
 };
 
 // Effets à icône propre (et couleur), sans compétence unique.

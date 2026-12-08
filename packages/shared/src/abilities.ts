@@ -1,3 +1,6 @@
+import { CONTROL_RULES } from "./controlRules";
+import { BOSS_RANGE_MAX } from "./controlZones";
+import { SHOTS_PER_VOLLEY } from "./match";
 import { MELEE_RANGE, NEAR_SIGHT_FACTOR, SNARE_SLOW, SPELL_RANGE, type ResourceType } from "./combat";
 
 // À qui s'applique la compétence :
@@ -692,6 +695,50 @@ const list: AbilityDef[] = [
     cooldown: 180,
     target: "self",
     effects: [{ type: "status", status: "rage", duration: 10 }],
+  },
+  // --- Kraken (boss neutre, voir server/src/bots/BossBrain.ts) : valeurs des règles (CONTROL_RULES, onglet Mode de jeu) ---
+  {
+    id: "krakenSlam",
+    name: "Fracas des abysses",
+    // Résolu par le Kraken lui-même (BossBrain : colonnes d'eau) ; l'incantation ne sert qu'à le montrer dressé.
+    description:
+      "Le Kraken se dresse : des ronds se forment dans l'eau au pied de chaque ennemi proche de lui (au corps à corps ou tout près), puis une colonne d'eau jaillit sous chacun, les projette en l'air (étourdis) et les blesse. Quittez les ronds.",
+    castTime: CONTROL_RULES.bossSlamWarning,
+    resource: "mana",
+    cost: 0,
+    range: 0,
+    cooldown: 0,
+    target: "self",
+    effects: [],
+  },
+  {
+    id: "krakenShot",
+    name: "Jet des abysses",
+    description:
+      "Son attaque de base : chacune de ses trois tentacules levées lance un projectile de poison sur sa cible, dans le cercle de sa portée d'aggro (réglée sur la carte).",
+    castTime: 0,
+    resource: "mana",
+    cost: 0,
+    range: BOSS_RANGE_MAX,
+    cooldown: 0,
+    target: "enemy",
+    // Un des SHOTS_PER_VOLLEY projectiles d'une salve (BossBrain) : bossShotDamage est pour la salve entière.
+    effects: [{ type: "damage", amount: Math.round(CONTROL_RULES.bossShotDamage / SHOTS_PER_VOLLEY) }],
+  },
+  {
+    id: "krakenBolt",
+    name: "Crachat venimeux",
+    description: "Un bolt de poison sur la cible du Kraken : dégâts à l'impact, puis poison sur la durée. Par salves de trois.",
+    castTime: 0,
+    resource: "mana",
+    cost: 0,
+    range: BOSS_RANGE_MAX,
+    cooldown: 0,
+    target: "enemy",
+    effects: [
+      { type: "damage", amount: CONTROL_RULES.bossBoltDamage },
+      { type: "dot", amount: CONTROL_RULES.bossBoltDot, duration: CONTROL_RULES.bossBoltDotSeconds, effect: "poisoned" },
+    ],
   },
 ];
 

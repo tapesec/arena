@@ -2,9 +2,15 @@ import { CloseCode, Room, ServerError, type AuthContext, type Client, type RoomE
 import { reportError } from "./errorReporting";
 import { StateView } from "@colyseus/schema";
 import {
+  bossFacing,
   CLASS_LIST,
   FULL_LOBBY_COUNTDOWN,
   LOADING_DURATION,
+  BOSS_INTRO_SECONDS,
+  BOSS_ID,
+  BOSS_TEAM,
+  BOSSES,
+  type ClassDef,
   FINAL_PAUSE,
   TEAM_FULL_ERROR,
   LOBBY_DURATION,
@@ -26,6 +32,7 @@ import {
   isOrderId,
   isZoneOrder,
   ZONE_ORDERS,
+  ARENA_BOSS,
   ARENA_MAP,
   ARENA_SIZE,
   CONTROL_RULES,
@@ -36,10 +43,14 @@ import {
   controlFrame,
   isInsideObstacle,
   normalizeControl,
+  type BossIntroEvent,
+  type BossSlainEvent,
   type KillEvent,
   type Position,
 } from "@arena/shared";
 import { BotBrain, type BotPlan } from "./bots/BotBrain";
+import { BossBrain } from "./bots/BossBrain";
+import { addEffect } from "./combat/effectStore";
 import { createBotBrain } from "./bots/classBots";
 import { dispatchOrder, followHumansAtStart } from "./bots/orders";
 import { botToReplace, initialBotClasses, pickBotClass } from "./bots/composition";
@@ -63,6 +74,14 @@ const PICKUP_START_MARGIN = 6;
 const BOT_PLAN_INTERVAL = 1;
 // Bots : distance (m) à leur stèle au-delà de laquelle ils ne poursuivent pas un ennemi.
 const BOT_LEASH = 28;
+// Rayon (m) du corps du Kraken autour de sa place : la zone qui se resserre le touche à cette distance.
+const BOSS_BODY_RADIUS = 4;
+// La zone de jeu qui se resserre (rayon radius) atteint-elle le corps du Kraken placé en (x, z) ?
+function shrinkReachesBoss(x: number, z: number, radius: number): boolean {
+  return Math.hypot(x, z) + BOSS_BODY_RADIUS >= radius;
+}
+// Délai (ms) avant que son corps disparaisse, après sa mort ou son retour au fond.
+const BOSS_CORPSE_MS = 6000;
 
 // Nombre de joueurs d'une partie (humains et bots), réductible pour tester (MATCH_SIZE=4).
 const MATCH_PLAYERS = envNumber("MATCH_SIZE", MATCH_SIZE);
@@ -105,6 +124,12 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
   // Finale annoncée en dernier (camps qui réapparaissent encore, -1 : pas de finale) : une nouvelle annonce met le combat
   // en pause (voir FINAL_PAUSE).
   private announcedFinal = -1;
+  // Le Kraken est-il déjà venu : il n'apparaît qu'une fois par partie (sinon il reviendrait après sa mort).
+  private bossSpawned = false;
+  // Le Kraken en jeu (null avant son apparition, après sa mort ou son retour au fond).
+  private boss: BossBrain | null = null;
+  // Faveur du camp qui l'a achevé, jusqu'à quand.
+  private blessing: { team: number; until: number } | null = null;
   // Joueurs dont le banc de mesure a été reçu (un seul par joueur et par partie).
   private benched = new Set<string>();
   private zoneDamageOwed = new Map<string, { amount: number; timer: number }>();
@@ -241,7 +266,9 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       ...(left && { left }),
       ...p.stats,
     });
-    const players = [...[...this.combat.players.values()].map((p) => row(p, false)), ...this.departed.map((p) => row(p, true))];
+    // Le Kraken n'a pas sa ligne dans le bilan.
+    const units = [...this.combat.players.values()].filter((p) => p.state.team !== BOSS_TEAM);
+    const players = [...units.map((p) => row(p, false)), ...this.departed.map((p) => row(p, true))];
     const lastKill = this.combat.lastKill;
     return {
       seconds: this.fightStartedAt === null ? null : Math.round((this.elapsedMs - this.fightStartedAt) / 1000),
@@ -600,6 +627,88 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     this.updateLeaders();
   }
 
+  // --- Le Kraken (boss neutre, voir bots/BossBrain.ts) ---
+
+  // Il arrive bossSpawnMinutes après le début du combat : le combat s'arrête le temps de son arrivée (BOSS_INTRO_SECONDS ;
+  // encadré, caméra, il sort de l'eau, voir client bossIntro.ts), puis il entre en jeu.
+  private updateBoss(dt: number, elapsed: number) {
+    if (!this.bossSpawned && elapsed >= CONTROL_RULES.bossSpawnMinutes * 60) {
+      const home = ARENA_BOSS;
+      // La zone qui se resserre a déjà atteint l'étang : il ne viendra pas (il repartirait aussitôt).
+      if (this.state.shrinkRadius > 0 && shrinkReachesBoss(home.x, home.z, this.state.shrinkRadius)) {
+        this.bossSpawned = true;
+        return;
+      }
+      this.spawnBoss();
+      this.state.pauseLeft = Math.max(this.state.pauseLeft, BOSS_INTRO_SECONDS);
+    }
+    this.boss?.update(dt);
+  }
+
+  // La zone de jeu qui se resserre arrive à son contact (son corps, BOSS_BODY_RADIUS autour de sa place) : il retourne
+  // au fond de l'étang (il sombre comme à sa mort), sans faveur pour personne.
+  private retreatBossIfReached(radius: number) {
+    const boss = this.combat.players.get(BOSS_ID);
+    if (!boss?.alive || !shrinkReachesBoss(boss.state.x, boss.state.z, radius)) return;
+    // Une incantation en cours (Fracas) s'arrête : il ne sombre pas dressé.
+    boss.state.castAbility = "";
+    boss.state.castElapsed = 0;
+    boss.state.castDuration = 0;
+    this.combat.remove(BOSS_ID);
+    boss.state.hp = 0;
+    this.boss = null;
+    this.broadcast("bossRetreat", {});
+    console.log(`[arena ${this.roomId}] le Kraken retourne au fond de l'étang (zone resserrée)`);
+    this.clock.setTimeout(() => this.state.players.delete(BOSS_ID), BOSS_CORPSE_MS);
+  }
+
+  private spawnBoss() {
+    this.bossSpawned = true;
+    const home = ARENA_BOSS;
+    // Un boss n'est pas une classe jouable : ses valeurs ont la forme d'une classe pour le système de combat.
+    const def = BOSSES.kraken as unknown as ClassDef;
+    const state = new PlayerState();
+    state.name = def.name;
+    state.classId = BOSS_ID;
+    state.team = BOSS_TEAM;
+    state.isBot = true;
+    initVitals(state, def);
+    state.maxHp = state.hp = CONTROL_RULES.bossHp;
+    state.facing = bossFacing(home);
+    state.x = home.x;
+    state.z = home.z;
+    this.state.players.set(BOSS_ID, state);
+    const runtime = new PlayerRuntime(BOSS_ID, state, def);
+    this.combat.add(runtime);
+    const boss = new BossBrain(this.combat, runtime, home);
+    this.boss = boss;
+    // Fracas des abysses : ses colonnes d'eau, annoncées puis jaillies (le client les montre, voir krakenSpout.ts).
+    boss.onSpout = (event) => this.broadcast("krakenSpout", event);
+    this.combat.onDamage = (source, target, amount) => {
+      if (target === runtime) boss.onDamaged(source, amount);
+    };
+    this.combat.onHeal = (source, target, amount) => boss.onHealed(source, target, amount);
+    this.broadcast("bossIntro", { x: home.x, z: home.z } satisfies BossIntroEvent);
+    console.log(`[arena ${this.roomId}] le Kraken apparaît en (${home.x}, ${home.z})`);
+  }
+
+  // Faveur du Kraken : tous les joueurs du camp qui l'a achevé (vivants maintenant, et ceux qui réapparaissent avant la
+  // fin) frappent plus fort pendant bossBuffSeconds. Son corps disparaît peu après.
+  private blessTeam(team: number) {
+    const seconds = CONTROL_RULES.bossBuffSeconds;
+    this.blessing = { team, until: this.combat.now + seconds };
+    for (const runtime of this.combat.players.values()) {
+      if (runtime.alive && runtime.state.team === team) addEffect(runtime, "krakenBlessing", seconds, BOSS_ID);
+    }
+    this.broadcast("bossSlain", { team } satisfies BossSlainEvent);
+    console.log(`[arena ${this.roomId}] le Kraken est vaincu par l'équipe ${team}`);
+    this.clock.setTimeout(() => {
+      this.combat.remove(BOSS_ID);
+      this.state.players.delete(BOSS_ID);
+      this.boss = null;
+    }, BOSS_CORPSE_MS);
+  }
+
   // --- Contrôle de zones ---
 
   private startControl() {
@@ -651,7 +760,8 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     const control = this.control;
     if (!control) return;
     const campSwap = this.state.campSwap;
-    const players = [...this.combat.players.values()].map((runtime) => ({
+    // Le Kraken ne prend pas de zone et ne ramasse rien.
+    const players = [...this.combat.players.values()].filter((runtime) => runtime.state.team !== BOSS_TEAM).map((runtime) => ({
       x: runtime.state.x,
       z: runtime.state.z,
       camp: campOfTeam(runtime.state.team, campSwap) as 0 | 1,
@@ -687,7 +797,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     const final = this.state.final ? this.state.respawning : -1;
     if (final !== this.announcedFinal) {
       this.announcedFinal = final;
-      if (final !== -1) this.state.pauseLeft = FINAL_PAUSE;
+      if (final !== -1) this.state.pauseLeft = Math.max(this.state.pauseLeft, FINAL_PAUSE);
     }
     this.state.matchTimeLeft = Math.max(0, rules.matchMinutes * 60 - elapsed);
     if (elapsed >= this.nextWave) {
@@ -695,6 +805,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       this.respawnWave();
     }
     this.state.respawnIn = Math.max(0, this.nextWave - elapsed);
+    this.updateBoss(dt, elapsed);
     // Resserrement : du coin de la carte jusqu'au rayon final, en shrinkSeconds, à partir de la finale.
     if (this.state.final && this.shrinkStartedAt === null) this.shrinkStartedAt = elapsed;
     if (this.shrinkStartedAt === null) return;
@@ -702,8 +813,10 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     const start = (ARENA_SIZE / 2) * Math.SQRT2;
     const radius = start + (rules.shrinkMinRadius - start) * progress;
     this.state.shrinkRadius = radius;
+    this.retreatBossIfReached(radius);
     for (const runtime of this.combat.players.values()) {
-      if (!runtime.alive || Math.hypot(runtime.state.x, runtime.state.z) <= radius) {
+      // Le Kraken ne quitte pas son étang : le resserrement ne le blesse pas.
+      if (!runtime.alive || runtime.state.team === BOSS_TEAM || Math.hypot(runtime.state.x, runtime.state.z) <= radius) {
         this.zoneDamageOwed.delete(runtime.id);
         continue;
       }
@@ -853,6 +966,10 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       const zone = startZoneOf(team, campSwap);
       const spawn = spawnPosition(zone, index[team]++, counts[team]);
       this.combat.respawn(runtime.id, spawn, startFacingOf(team, campSwap));
+      // Faveur du Kraken encore en cours pour son camp : il la retrouve en réapparaissant.
+      if (this.blessing?.team === team && this.combat.now < this.blessing.until) {
+        addEffect(runtime, "krakenBlessing", this.blessing.until - this.combat.now, BOSS_ID);
+      }
       this.zoneDamageOwed.delete(runtime.id);
     }
   }
@@ -860,6 +977,9 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
   // Élimination d'un ennemi : le camp du tueur gagne des ressources (rien pour une mort hors de la zone de jeu).
   private rewardKill(kill: KillEvent) {
     if (!this.control || kill.killerTeam < 0 || kill.killerTeam === kill.victimTeam) return;
+    // Le Kraken achevé : sa faveur pour le camp du dernier coup ; un joueur tué par lui ne rapporte rien.
+    if (kill.victimTeam === BOSS_TEAM) return this.blessTeam(kill.killerTeam);
+    if (kill.killerTeam === BOSS_TEAM) return;
     this.control.rewardKill(campOfTeam(kill.killerTeam, this.state.campSwap) as 0 | 1);
   }
 
@@ -957,7 +1077,8 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       const spectator = this.isSpectator(self);
       const seen = this.teamVisibility.get(self.team);
       this.state.players.forEach((p, id) => {
-        const shouldSee = spectator || (seen?.has(id) ?? false);
+        // Le Kraken se voit de partout (sa silhouette dépasse) ; les bots, eux, ne le voient qu'à portée de vue.
+        const shouldSee = spectator || id === BOSS_ID || (seen?.has(id) ?? false);
         if (shouldSee && !view.has(p)) view.add(p);
         else if (!shouldSee && view.has(p)) view.remove(p);
       });

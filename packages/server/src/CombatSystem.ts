@@ -58,6 +58,8 @@ import {
   lastStandBonus,
   type MoveInput,
   type Position,
+  BOSS_TEAM,
+  CONTROL_RULES,
 } from "@arena/shared";
 import { initVitals, type ActiveEffect, type PlayerRuntime } from "./PlayerRuntime";
 import { addEffect, removeEffect } from "./combat/effectStore";
@@ -101,6 +103,9 @@ export class CombatSystem {
   private tickStart = new Map<string, Position>();
   // Limite de déplacement optionnelle (zone de départ pendant la préparation).
   confine: ((player: PlayerRuntime, pos: Position) => Position) | null = null;
+  // Boss neutre (voir bots/BossBrain.ts) : dégâts infligés et soins donnés, pour sa table de menace.
+  onDamage: ((source: PlayerRuntime, target: PlayerRuntime, amount: number) => void) | null = null;
+  onHeal: ((source: PlayerRuntime, target: PlayerRuntime, amount: number) => void) | null = null;
   // Temps écoulé depuis le début de la partie, en secondes.
   private time = 0;
 
@@ -273,7 +278,8 @@ export class CombatSystem {
     if (caster.state.lock === "stick") caster.state.lock = "";
     // Concentration protège la prochaine incantation, puis disparaît.
     const concentration = caster.getEffect("concentration");
-    caster.castProtected = !!concentration;
+    // Les incantations du Kraken (Fracas des abysses) ne s'interrompent pas : sinon, frappé sans cesse, il ne le lancerait jamais.
+    caster.castProtected = !!concentration || caster.state.team === BOSS_TEAM;
     if (concentration) removeEffect(caster, concentration);
 
     caster.state.castAbility = ability.id;
@@ -540,7 +546,8 @@ export class CombatSystem {
     let own = 0;
     let other = 0;
     for (const p of this.players.values()) {
-      if (!p.alive) continue;
+      // Le boss neutre ne compte dans aucune équipe.
+      if (!p.alive || p.state.team === BOSS_TEAM) continue;
       if (p.state.team === team) own++;
       else other++;
     }
@@ -601,6 +608,7 @@ export class CombatSystem {
         // Contrôle physique quand il vient d'une compétence d'endurance (Coup de pied) : le Cri de ralliement n'en
         // protège pas. Ni immunité ensuite, ni cassé par les dégâts ; relancé, il repart de sa durée.
         if (magic && this.resistsMagic(caster, target, ability.id)) break;
+        if (this.bossShrugs(caster, target, ability.id)) break;
         addEffect(target, "silenced", effect.duration, caster.id, { magic });
         // Le chant du Barde se tait : il ne peut pas le relancer tant que dure le silence (c'est une compétence à mana),
         // et devra repayer son activation ensuite.
@@ -616,6 +624,7 @@ export class CombatSystem {
         // Contrôle magique (le Cri de ralliement en protège et le retire). Il n'interrompt pas : une incantation en
         // cours qui se termine pendant l'effet est le sort oublié. Relancé, il repart de sa durée.
         if (magic && this.resistsMagic(caster, target, ability.id)) break;
+        if (this.bossShrugs(caster, target, ability.id)) break;
         addEffect(target, "oblivion", effect.duration, caster.id, { magic });
         this.emit({ kind: "cc", sourceId: caster.id, targetId: target.id, abilityId: ability.id, detail: "oblivion" });
         break;
@@ -632,6 +641,7 @@ export class CombatSystem {
         break;
       case "nearSight":
         // Pas un contrôle magique : le Cri de ralliement ne l'empêche ni ne le retire.
+        if (this.bossShrugs(caster, target, ability.id)) break;
         addEffect(target, "nearSight", effect.duration, caster.id);
         this.emit({ kind: "debuff", sourceId: caster.id, targetId: target.id, abilityId: ability.id, detail: "nearSight" });
         break;
@@ -755,6 +765,8 @@ export class CombatSystem {
 
     // Buff de puissance : plus de dégâts, en mêlée comme avec les sorts (tics compris).
     amount *= powerFactor(source);
+    // Faveur du Kraken : le camp qui l'a achevé frappe plus fort (dégâts physiques et magiques).
+    if (source.has("krakenBlessing")) amount *= 1 + CONTROL_RULES.bossBuffPercent / 100;
     // Dernier carré : l'équipe en infériorité, réduite à quelques survivants, frappe plus fort.
     amount *= 1 + this.lastStand(source.state.team);
     // Brise armure : la cible subit plus de dégâts de mêlée (attaques automatiques et techniques).
@@ -782,8 +794,10 @@ export class CombatSystem {
     const hpBefore = state.hp;
     state.hp = Math.max(0, state.hp - amount);
     const killed = state.hp === 0;
-    const enemy = source.state.team !== state.team;
+    // Le Kraken ne compte pas dans les statistiques (dégâts, éliminations) : le combat entre joueurs seul.
+    const enemy = source.state.team !== state.team && source.state.team !== BOSS_TEAM && state.team !== BOSS_TEAM;
     if (enemy) source.stats.damage += hpBefore - state.hp;
+    this.onDamage?.(source, target, hpBefore - state.hp);
     if (killed && enemy) source.stats.kills++;
     this.emit({ kind: "damage", sourceId: source.id, targetId: target.id, abilityId, amount, crit, killed, ...(dot && { dot }), ...(melee && { melee }) });
 
@@ -867,6 +881,7 @@ export class CombatSystem {
     const healed = Math.min(Math.round(amount), target.state.maxHp - target.state.hp);
     target.state.hp += healed;
     source.stats.healing += healed;
+    this.onHeal?.(source, target, healed);
     this.emit({ kind: "heal", sourceId: source.id, targetId: target.id, abilityId, amount: healed });
   }
 
@@ -884,6 +899,11 @@ export class CombatSystem {
     if (target.roll && this.areEnemies(source, target)) return;
     if (options.magic && this.resistsMagic(source, target, abilityId)) return;
     if (cc === "root" && this.resistsMobility(source, target, abilityId)) return;
+    // Les boss ne se contrôlent pas (ni mez, ni stun, ni root).
+    if (target.state.team === BOSS_TEAM) {
+      this.emit({ kind: "immune", sourceId: source.id, targetId: target.id, abilityId, detail: cc });
+      return;
+    }
     const immunity = IMMUNITY_EFFECTS[cc];
     if (target.has(immunity) && !options.ignoreImmunity) {
       this.emit({ kind: "immune", sourceId: source.id, targetId: target.id, abilityId, detail: cc });
@@ -1180,6 +1200,27 @@ export class CombatSystem {
     player.cooldowns.set(abilityId, this.time + duration);
     const event: CooldownEvent = { abilityId, duration };
     this.out.sendTo(player.id, "cooldown", event);
+  }
+
+  // Colonne d'eau du Kraken (Fracas des abysses, voir BossBrain) : dégâts, puis la cible part en l'air (étourdie
+  // « lift » secondes ; une immunité aux étourdissements ou une roulade l'en préservent). Retourne vrai si elle est
+  // projetée (vivante et étourdie).
+  spoutHit(source: PlayerRuntime, target: PlayerRuntime, amount: number, abilityId: string, lift: number): boolean {
+    if (!target.alive) return false;
+    this.dealDamage(source, target, amount, abilityId);
+    if (!target.alive || lift <= 0) return false;
+    // Projeté seulement si cet étourdissement est bien posé (pas déjà étourdi et insensible au suivant).
+    const before = target.getEffect("stun")?.remaining ?? 0;
+    this.applyControl(source, target, "stun", lift, abilityId);
+    return (target.getEffect("stun")?.remaining ?? 0) > before;
+  }
+
+  // Les boss ne se laissent ni faire taire, ni faire oublier, ni aveugler (Near sight) : sinon on les priverait de
+  // leurs attaques (le Kraken ne fait que tirer et incanter).
+  private bossShrugs(caster: PlayerRuntime, target: PlayerRuntime, abilityId: string): boolean {
+    if (target.state.team !== BOSS_TEAM) return false;
+    this.emit({ kind: "immune", sourceId: caster.id, targetId: target.id, abilityId, detail: "magic" });
+    return true;
   }
 
   private interrupt(caster: PlayerRuntime, reason: InterruptReason) {

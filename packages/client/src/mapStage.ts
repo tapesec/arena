@@ -21,6 +21,7 @@ import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
+import { CreateCylinder } from "@babylonjs/core/Meshes/Builders/cylinderBuilder";
 import { CreateGround } from "@babylonjs/core/Meshes/Builders/groundBuilder";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
@@ -29,11 +30,14 @@ import type { Geometry } from "@babylonjs/core/Meshes/geometry";
 import "@babylonjs/core/Meshes/thinInstanceMesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { BOSS_FLINCH_EVERY, BossModel, type BossPose } from "./game/bossModel";
+import { BossIntro } from "./game/bossIntro";
+import { KrakenSpouts } from "./game/krakenSpout";
 import { UtilityLayerRenderer } from "@babylonjs/core/Rendering/utilityLayerRenderer";
 import { Scene } from "@babylonjs/core/scene";
 import { GLTFLoaderAnimationStartMode } from "@babylonjs/loaders/glTF/glTFFileLoader";
 import { registerBuiltInLoaders } from "@babylonjs/loaders/dynamic";
-import { ARENA, CLASSES, terrainHeight, SOUND_MIX_KEYS, MAP_ZONE, WALK_NONE, WALK_RESOLUTION, decodeBase64, encodeBase64, type MapPlay, type MapMusic, type MapSoundMix, type MapEmitterKind, decodeGrids, encodeHeights, type MapStart, type MapControl, normalizeControl, controlFrame, controlZoneAt, mapHeight, NO_WATER, type ScatterRule, type GameMap, type MapCollision, type MapGrids, type MapObject } from "@arena/shared";
+import { ARENA, BOSS_INTRO_SECONDS, SHOT_GAP, SHOTS_PER_VOLLEY, bossFacing, BOSS_HEIGHT_MAX, BOSS_HEIGHT_MIN, CLASSES, CONTROL_RULES, terrainHeight, SOUND_MIX_KEYS, MAP_ZONE, WALK_NONE, WALK_RESOLUTION, decodeBase64, encodeBase64, type MapPlay, type MapMusic, type MapSoundMix, type MapEmitterKind, decodeGrids, encodeHeights, type MapStart, type MapControl, normalizeControl, controlFrame, controlZoneAt, mapHeight, NO_WATER, type ScatterRule, type GameMap, type MapCollision, type MapGrids, type MapObject } from "@arena/shared";
 import catalogJson from "./mapCatalog.json";
 import { assetUrl } from "./assets";
 import { createLights, createSky, GROUND_TEXTURES } from "./game/environment";
@@ -473,6 +477,7 @@ export class MapStage {
     }
     // Lumière déplacée : sa lueur suit la poignée pendant le geste.
     position.onDragObservable.add(() => {
+      if (this.bossHandle) this.followBoss();
       const handle = this.lightHandle;
       if (handle?.part === "light") this.glows.get(handle.id)?.position.copyFrom(handle.node.position);
     });
@@ -524,6 +529,7 @@ export class MapStage {
   // Maj enfoncée : la caméra va plus vite. Ctrl enfoncé : la caméra ne bouge pas (Ctrl + Z, Ctrl + S, Ctrl + D… sont des
   // raccourcis de l'éditeur, pas des déplacements).
   private onKey = (event: KeyboardEvent) => {
+    if (event.key === "Escape" && event.type === "keydown") this.releaseBoss();
     if (event.key === "Shift") this.camera.speed = CAMERA_SPEED * (event.type === "keydown" ? CAMERA_BOOST : 1);
     if (event.key === "Control") this.setCameraKeys(event.type !== "keydown");
   };
@@ -685,6 +691,13 @@ export class MapStage {
   stopMusic() {
     this.bankMusic?.dispose();
     this.bankMusic = null;
+  }
+
+  // La musique des rives reprend (fin du combat contre le Kraken, hors finale), si les sons de la carte tournent.
+  resumeMusic() {
+    if (this.bankMusic || !this.ambienceAudio) return;
+    this.bankMusic = new BankMusic(audio.output, this.music);
+    this.bankMusic.setMix(this.soundMix);
   }
 
   // Combat en cours : la musique des rives monte (les coups et les sorts la couvriraient).
@@ -875,7 +888,7 @@ export class MapStage {
     return !this.riverStale && !!this.banks;
   }
 
-  // Mesure du temps de chaque partie de viewTick (encadré ?fps du jeu, voir RenderScale.time) : null hors mesure.
+  // Mesure du temps de chaque partie de viewTick (encadré ?stats du jeu, voir RenderScale.time) : null hors mesure.
   profile: ((name: string, since: number) => number) | null = null;
   private profileAt = 0;
   private mark(name: string) {
@@ -911,6 +924,75 @@ export class MapStage {
       this.updateWading(Math.min(dt, 0.1));
       this.mark("rives·eau");
     }
+  }
+
+  // Surface de l'eau en (x, z) : rivière peinte ou plan d'eau de la carte (-Infinity : pas d'eau).
+  waterAt(x: number, z: number): number {
+    const level = this.map && this.map.waterLevel > NO_WATER ? this.map.waterLevel : -Infinity;
+    return Math.max(this.waterSurface(x, z), level);
+  }
+
+  // Point dans l'eau (assez profonde pour y faire jaillir une colonne), pas sur la berge ni sur un ponton : le relief en
+  // cours d'édition, et le dessus des décors praticables de la carte publiée (ARENA : un ponton ajouté ou retiré dans le
+  // brouillon n'y est pas encore ; ce n'est qu'un aperçu).
+  private inWater(x: number, z: number): boolean {
+    const ground = Math.max(this.grids ? mapHeight(this.grids, x, z) : 0, ARENA.walkTop(x, z) ?? -Infinity);
+    return this.waterSurface(x, z) > ground + 0.3;
+  }
+
+  // De l'eau (inWater) au point et à r mètres de lui dans les quatre directions.
+  private waterAround(x: number, z: number, r: number): boolean {
+    return [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]].every(([dx, dz]) => this.inWater(x + dx, z + dz));
+  }
+
+  // Décors chargés (ou en échec) : une pièce absente ne viendra plus.
+  get propsLoaded(): boolean {
+    return this.templatesReady;
+  }
+
+  // Place libre sur l'eau pour un objet de rayon radius (les nénuphars du Kraken) : de l'eau tout autour (ni berge ni
+  // ponton), et l'emprise au sol d'aucun décor de la carte (barque, ponton…) à moins de radius. Mesuré sur les décors
+  // affichés, seulement pour quelques essais (le parcours des décors proches coûte).
+  openWater(x: number, z: number, radius: number): boolean {
+    if (!this.waterAround(x, z, radius)) return false;
+    for (const anchor of this.anchors.values()) {
+      const p = anchor.position;
+      // Décors loin du point : écartés sans mesurer (le plus grand fait une trentaine de mètres).
+      if (Math.abs(p.x - x) > 40 || Math.abs(p.z - z) > 40) continue;
+      const box = this.footprint(anchor);
+      const dx = Math.max(box.minX - x, 0, x - box.maxX);
+      const dz = Math.max(box.minZ - z, 0, z - box.maxZ);
+      if (Math.hypot(dx, dz) < radius) return false;
+    }
+    return true;
+  }
+
+  // Emprise au sol d'un décor (boîte de toute sa hiérarchie), gardée tant que sa matrice ne change pas (updateFlag : un
+  // décor déplacé dans l'éditeur la recalcule ; un décor remplacé a une nouvelle ancre).
+  private footprints = new WeakMap<TransformNode, { flag: number; minX: number; maxX: number; minZ: number; maxZ: number }>();
+
+  private footprint(anchor: TransformNode) {
+    const flag = anchor.computeWorldMatrix().updateFlag;
+    let box = this.footprints.get(anchor);
+    if (!box || box.flag !== flag) {
+      const { min, max } = anchor.getHierarchyBoundingVectors(true);
+      box = { flag, minX: min.x, maxX: max.x, minZ: min.z, maxZ: max.z };
+      this.footprints.set(anchor, box);
+    }
+    return box;
+  }
+
+  // Une pièce de décor posée par le jeu (les nénuphars du Kraken), hors de la carte : null si sa bibliothèque n'est pas
+  // chargée. À libérer par l'appelant (dispose).
+  spawnProp(asset: string): TransformNode | null {
+    const anchor = this.createVisual(asset, `prop-${asset}`);
+    for (const mesh of anchor?.getChildMeshes(false) ?? []) mesh.isPickable = false;
+    return anchor;
+  }
+
+  // Particules d'eau lancées par le jeu (le Kraken) : ronds, écume, gerbes (voir ambience.ts), si l'ambiance est active.
+  emitWater(name: string, x: number, y: number, z: number, count = 1, scale = 1) {
+    this.ambience?.emit(name, x, y, z, count, scale);
   }
 
   // Surface où poser ce qui flotte au-dessus du sol (marques des sorts, brouillard de guerre) : le sol, ou l'eau qui le
@@ -1448,6 +1530,8 @@ export class MapStage {
   // la berge le coupe). Couleur de la rive la plus proche (claire à l'Aube, sombre au Crépuscule), écume au bord.
   private rebuildRiver() {
     this.riverStale = false;
+    // La surface de l'eau change : le Kraken (placé par rapport à elle) est replacé.
+    this.startsStale = true;
     this.riverMesh?.dispose();
     this.riverMesh = null;
     const river = (this.river = this.computeRiver());
@@ -2056,6 +2140,11 @@ export class MapStage {
     this.control = control;
     this.controlEdited = true;
     this.drawStarts();
+    // Kraken choisi, déplacé par un champ ou une annulation : son point de départ du prochain geste suit.
+    if (this.bossHandle && this.bossPreview) {
+      this.bossHandle.start.copyFrom(this.bossPreview.anchor.position);
+      this.bossHandle.ry = this.bossSpot.ry;
+    }
     if (this.zoneOwners.some((owner) => owner !== null)) this.previewZones(this.zoneOwners);
   }
 
@@ -2174,6 +2263,235 @@ export class MapStage {
       post.setEnabled(!this.player);
       this.startRings.push(post);
     });
+    // Le Kraken : son modèle à son point d'apparition (il ne bouge pas) et le cercle de sa portée d'aggro.
+    const boss = this.bossSpot;
+    const bossColor = new Color3(0.55, 1, 0.25);
+    const ring: number[] = [];
+    const ringIndices: number[] = [];
+    const ringSegments = 96;
+    for (let i = 0; i <= ringSegments; i++) {
+      const a = (i / ringSegments) * Math.PI * 2;
+      for (const r of [boss.range - 0.3, boss.range]) {
+        const x = boss.x + Math.cos(a) * r;
+        const z = boss.z + Math.sin(a) * r;
+        ring.push(x, mapHeight(grids, x, z) + 0.12, z);
+      }
+      if (i < ringSegments) ringIndices.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+    }
+    add("control-boss-ring", ring, ringIndices, bossColor);
+    this.bossRing = this.startRings[this.startRings.length - 1];
+    if (!this.bossPreview) {
+      const anchor = new TransformNode("map-kraken", this.scene);
+      // Boîte invisible pour le choisir d'un clic (le modèle, lui, n'est pas cliquable).
+      const pick = CreateCylinder("map-kraken-pick", { diameter: 7, height: 8 }, this.scene);
+      pick.parent = anchor;
+      pick.position.y = 3;
+      pick.visibility = 0;
+      pick.isPickable = true;
+      const model = new BossModel(this.scene, anchor);
+      model.water = {
+        surface: (x, z) => this.waterAt(x, z),
+        emit: (name, x, y, z, count, scale) => this.emitWater(name, x, y, z, count, scale),
+        prop: (asset) => this.spawnProp(asset),
+        propsLoaded: () => this.propsLoaded,
+        open: (x, z, radius) => this.openWater(x, z, radius),
+      };
+      this.bossPreview = { anchor, model };
+    }
+    this.bossPreview.anchor.position.set(boss.x, this.surfaceAt(boss.x, boss.z) + boss.y, boss.z);
+    this.bossPreview.anchor.rotationQuaternion = null;
+    this.bossPreview.anchor.rotation.set(0, boss.ry, 0);
+    this.bossPreview.anchor.setEnabled(!this.player);
+  }
+
+  // --- Kraken (aperçu dans l'éditeur et dans l'onglet NPC) ---
+
+  private bossPreview: { anchor: TransformNode; model: BossModel } | null = null;
+  // Geste montré (onglet NPC) et temps écoulé dans ce geste.
+  private bossPose: BossPose = "idle";
+  private bossPoseTime = 0;
+
+  // Point d'apparition et portée d'aggro du Kraken sur cette carte.
+  get bossSpot(): { x: number; z: number; range: number; y: number; ry: number } {
+    const boss = normalizeControl(this.control).boss;
+    return { x: boss.x, z: boss.z, range: boss.range, y: boss.y, ry: bossFacing(boss) };
+  }
+
+  // Kraken choisi : les flèches de déplacement (comme un décor) sont sur lui ; à la fin du geste, son point d'apparition
+  // est enregistré (au sol sous lui). Un clic sur lui le choisit (outil Décors), un clic ailleurs ou Échap le quitte.
+  private bossHandle: { start: Vector3; ry: number } | null = null;
+  // Cercle de sa portée : il suit le Kraken pendant le geste.
+  private bossRing: Mesh | null = null;
+  onBossSelected: ((selected: boolean) => void) | null = null;
+
+  get bossSelected(): boolean {
+    return this.bossHandle !== null;
+  }
+
+  selectBoss() {
+    const preview = this.bossPreview;
+    if (!preview || this.player || this.disposed) return;
+    this.stopPlacing();
+    this.selectIds([]);
+    this.bossHandle = { start: preview.anchor.position.clone(), ry: this.bossSpot.ry };
+    // Flèches (déplacer) ou anneau (tourner, autour de la verticale), selon le mode des poignées.
+    const turning = this.gizmoMode === "rotation";
+    const gizmos = this.gizmos.gizmos;
+    gizmos.rotationGizmo!.attachedNode = null;
+    gizmos.scaleGizmo!.attachedNode = null;
+    gizmos.positionGizmo!.attachedNode = null;
+    this.gizmos.positionGizmoEnabled = !turning;
+    this.gizmos.rotationGizmoEnabled = turning;
+    this.gizmos.scaleGizmoEnabled = false;
+    this.gizmos.attachToNode(preview.anchor);
+    this.onBossSelected?.(true);
+  }
+
+  releaseBoss() {
+    if (!this.bossHandle || this.disposed) return;
+    this.bossHandle = null;
+    this.gizmos.attachToNode(null);
+    this.setGizmoMode(this.gizmoMode);
+    this.onBossSelected?.(false);
+  }
+
+  // Pendant le geste : le cercle de portée suit.
+  private followBoss() {
+    const preview = this.bossPreview;
+    if (!preview) return;
+    const spot = this.bossSpot;
+    this.bossRing?.position.set(preview.anchor.position.x - spot.x, 0, preview.anchor.position.z - spot.z);
+  }
+
+  // Fin du geste : le point d'apparition va où il a été posé, sa hauteur comptée depuis la surface de l'eau.
+  private endBossDrag(handle: { start: Vector3; ry: number }) {
+    const anchor = this.bossPreview?.anchor;
+    if (!anchor) return;
+    const at = anchor.position;
+    const ry = wrapAngle(anchor.rotationQuaternion ? anchor.rotationQuaternion.toEulerAngles().y : anchor.rotation.y);
+    if (Vector3.Distance(at, handle.start) > 1e-4 || Math.abs(wrapAngle(ry - handle.ry)) > 1e-4) {
+      const y = Math.min(BOSS_HEIGHT_MAX, Math.max(BOSS_HEIGHT_MIN, at.y - this.surfaceAt(at.x, at.z)));
+      // Orientation écrite seulement si elle a été tournée (absente : face au centre de la carte, où qu'il soit).
+      const turned = Math.abs(wrapAngle(ry - handle.ry)) > 1e-4;
+      this.setControl({ ...this.control, boss: { ...this.bossSpot, x: round(at.x), z: round(at.z), y: Math.round(y * 10) / 10, ry: turned ? round(ry) : this.control.boss?.ry } });
+    }
+    // Recalé (hauteur bornée), et le cercle redessiné à sa place.
+    this.drawStarts();
+    handle.start.copyFrom(this.bossPreview!.anchor.position);
+    handle.ry = this.bossSpot.ry;
+  }
+
+  // Le Kraken se choisit d'un clic (sa boîte invisible), sauf dans l'onglet NPC (rien ne s'y enregistre).
+  bossEditable = true;
+
+  setBossPose(pose: BossPose) {
+    this.bossPose = pose;
+    this.bossPoseTime = 0;
+    this.previewSpouts.clear();
+  }
+
+  // Caméra placée face au Kraken, à quelques dizaines de mètres, un peu au-dessus de l'eau.
+  focusBoss() {
+    const boss = this.bossSpot;
+    const ground = this.grids ? mapHeight(this.grids, boss.x, boss.z) : 0;
+    const target = new Vector3(boss.x, ground + 3, boss.z);
+    this.camera.position.set(boss.x, ground + 9, boss.z - 20);
+    this.camera.setTarget(target);
+  }
+
+  // Colonnes d'eau du Fracas montrées dans l'onglet NPC.
+  private previewSpots: { x: number; z: number }[] = [];
+  private previewIntro: BossIntro | null = null;
+  private previewSpouts = new KrakenSpouts({
+    surface: (x, z) => this.surfaceAt(x, z),
+    emit: (name, x, y, z, count, scale) => this.emitWater(name, x, y, z, count, scale),
+  });
+
+  // Colonnes de l'aperçu du Fracas : trois points devant lui, à portée de son Fracas (40, 65 et 90 % de bossSlamReach),
+  // dans l'eau autant que possible (l'étang est petit).
+  private previewSlamSpots(): { x: number; z: number }[] {
+    const boss = this.bossSpot;
+    return [-0.5, 0, 0.5].map((side, i) => {
+      const reach = CONTROL_RULES.bossSlamReach * (0.4 + i * 0.25);
+      // D'abord à peu près devant lui (jusqu'à ±0,75 rad) en se rapprochant, puis plus sur les côtés.
+      for (const [from, to] of [
+        [0, 6],
+        [7, 12],
+      ]) {
+        for (let distance = reach; distance >= 2; distance -= 1) {
+          for (let k = from; k <= to; k++) {
+            const angle = boss.ry + side + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.25;
+            const x = boss.x + Math.sin(angle) * distance;
+            const z = boss.z + Math.cos(angle) * distance;
+            // Toute la colonne dans l'eau, pas seulement son centre.
+            if (this.waterAround(x, z, CONTROL_RULES.bossSlamRadius)) return { x, z };
+          }
+        }
+      }
+      const angle = boss.ry + side;
+      return { x: boss.x + Math.sin(angle) * reach, z: boss.z + Math.cos(angle) * reach };
+    });
+  }
+
+  private updateBoss(dt: number) {
+    const preview = this.bossPreview;
+    if (!preview || this.player) return;
+    const pose = this.bossPose;
+    const before = this.bossPoseTime;
+    this.bossPoseTime += dt;
+    const time = this.bossPoseTime;
+    this.previewSpouts.update(dt);
+    let slamming = 0;
+    // Tir : une salve du Jet des abysses toutes les bossShotInterval s, ses tentacules à SHOT_GAP s d'écart (comme
+    // BossBrain).
+    if (pose === "shot") {
+      const interval = CONTROL_RULES.bossShotInterval;
+      // Décalé de presque un intervalle : la première salve part tout de suite.
+      const lead = interval - 0.1;
+      for (let shot = 0; shot < SHOTS_PER_VOLLEY; shot++) {
+        const offset = shot * SHOT_GAP;
+        if (Math.floor((time - offset + lead) / interval) !== Math.floor((before - offset + lead) / interval)) preview.model.shoot();
+      }
+    }
+    // Fracas : l'incantation (préavis), puis 1,5 s de repos, en boucle.
+    if (pose === "slam") {
+      const cycle = CONTROL_RULES.bossSlamWarning + 1.5;
+      const at = time % cycle;
+      slamming = at < CONTROL_RULES.bossSlamWarning ? at / CONTROL_RULES.bossSlamWarning : 0;
+      // Ronds pendant le préavis, puis les colonnes jaillissent ; leurs points sont choisis une fois par cycle.
+      const cycleBefore = Math.floor(before / cycle);
+      const cycleNow = Math.floor(time / cycle);
+      const fresh = cycleNow !== cycleBefore || before === 0;
+      if (fresh) this.previewSpots = this.previewSlamSpots();
+      const spots = this.previewSpots;
+      if (fresh) this.previewSpouts.warn(spots, CONTROL_RULES.bossSlamWarning);
+      const atBefore = before % cycle;
+      if (atBefore < CONTROL_RULES.bossSlamWarning && at >= CONTROL_RULES.bossSlamWarning && cycleNow === cycleBefore) this.previewSpouts.erupt(spots);
+    }
+    // Arrivée : celle du jeu (remous, eau verte, colonne, sortie de l'eau), rejouée toutes les BOSS_INTRO_SECONDS + 2 s.
+    if (pose === "intro") {
+      const cycle = BOSS_INTRO_SECONDS + 2;
+      if (before === 0 || Math.floor(time / cycle) !== Math.floor(before / cycle)) {
+        this.previewIntro = new BossIntro(this.bossSpot.x, this.bossSpot.z, {
+          surface: (x, z) => this.waterAt(x, z),
+          emit: (name, x, y, z, count, scale) => this.emitWater(name, x, y, z, count, scale),
+        });
+      }
+      this.previewIntro?.update(dt);
+      preview.model.emergence = this.previewIntro?.emergence ?? 1;
+      preview.model.stain = this.previewIntro?.stain ?? 1;
+    } else {
+      this.previewIntro = null;
+      preview.model.emergence = 1;
+      preview.model.stain = 1;
+    }
+    preview.model.update(dt, pose !== "death", slamming);
+    // Coups reçus : un sursaut toutes les BOSS_FLINCH_EVERY s (au plus vite, comme en jeu), de l'encre une fois sur trois. Après update,
+    // qui ramène le modèle à la vie quand on quitte la pose Mort.
+    if (pose === "hurt" && (before === 0 || Math.floor(time / BOSS_FLINCH_EVERY) !== Math.floor(before / BOSS_FLINCH_EVERY))) {
+      preview.model.flinch();
+      if (Math.floor(time / BOSS_FLINCH_EVERY) % 3 === 0) preview.model.ink();
+    }
   }
 
   // --- Végétation dispersée ---
@@ -2876,6 +3194,8 @@ export class MapStage {
 
   // Ajoute ou retire les boîtes de collision (choisi pendant le chargement : appliqué à la création des ancres).
   setShowCollisions(show: boolean) {
+    // Les boîtes de collision comptent dans l'emprise des décors (openWater) : à remesurer.
+    this.footprints = new WeakMap();
     if (show === this.showCollisions) return;
     this.showCollisions = show;
     const doc = this.doc;
@@ -2951,6 +3271,7 @@ export class MapStage {
   }
 
   private releaseSelection() {
+    this.releaseBoss();
     this.stopMovingLight();
     for (const id of this.selection) {
       const anchor = this.anchors.get(id);
@@ -3010,6 +3331,14 @@ export class MapStage {
 
   setGizmoMode(mode: GizmoMode) {
     this.gizmoMode = mode;
+    // Le Kraken se déplace ou se tourne, il ne s'agrandit pas.
+    if (this.bossHandle) {
+      if (mode === "scale") this.releaseBoss();
+      else {
+        this.selectBoss();
+        return;
+      }
+    }
     // Déplacer, tourner, agrandir : on quitte la lumière pour revenir au décor.
     if (this.lightHandle) {
       this.stopMovingLight();
@@ -3038,6 +3367,10 @@ export class MapStage {
 
   // Fin d'un geste sur une poignée : chaque objet sélectionné prend la place où le pivot l'a emmené.
   private endDrag() {
+    if (this.bossHandle) {
+      this.endBossDrag(this.bossHandle);
+      return;
+    }
     if (this.lightHandle) {
       this.endLightDrag(this.lightHandle);
       return;
@@ -3177,7 +3510,13 @@ export class MapStage {
     }
     // Maj + clic, ou la case « ajouter à la sélection ».
     const additive = event.shiftKey || this.addToSelection;
-    const pick = this.scene.pick(this.scene.pointerX, this.scene.pointerY, (mesh) => mesh.isPickable && !!objectIdOf(mesh));
+    // Le plus proche sous la souris : un décor, ou le Kraken (sa boîte invisible ; ses poignées, un clic ailleurs le quitte).
+    const pick = this.scene.pick(this.scene.pointerX, this.scene.pointerY, (mesh) => mesh.isPickable && (!!objectIdOf(mesh) || (this.bossEditable && mesh.name === "map-kraken-pick")));
+    if (pick?.hit && pick.pickedMesh?.name === "map-kraken-pick") {
+      this.selectBoss();
+      return;
+    }
+    this.releaseBoss();
     const id = pick?.hit && pick.pickedMesh ? objectIdOf(pick.pickedMesh) : null;
     if (!id || !this.doc) {
       if (!additive) this.selectIds([]);
@@ -3304,6 +3643,7 @@ export class MapStage {
   // --- Pose de décors depuis le catalogue ---
 
   startPlacing(asset: string) {
+    this.releaseBoss();
     this.stopPlacing();
     // Pendant la pose, rien n'est choisi : un clic pose, il ne déplace pas la sélection.
     this.selectIds([]);
@@ -3594,6 +3934,7 @@ export class MapStage {
 
   // Point regardé : le sol au centre de l'écran, recalculé seulement quand la caméra bouge.
   private tick() {
+    this.updateBoss(Math.min(0.1, this.engine.getDeltaTime() / 1000));
     // Luminosité des décors : quelques images après l'arrivée du tampon de couleur (le temps que le moteur ait dessiné la
     // pièce avec lui), son matériau est préparé de nouveau ; plus tôt, l'affichage garderait l'ancienne préparation, sans
     // la couleur.
@@ -3720,6 +4061,7 @@ export class MapStage {
     this.scene.activeCamera = this.player.camera;
     // Les zones de préparation et le tracé de chemin en cours sont invisibles en jeu.
     for (const ring of this.startRings) ring.setEnabled(false);
+    this.bossPreview?.anchor.setEnabled(false);
     this.pathLine?.setEnabled(false);
     return true;
   }
@@ -3741,6 +4083,7 @@ export class MapStage {
     this.hearWater = null;
     player.dispose();
     for (const ring of this.startRings) ring.setEnabled(true);
+    this.bossPreview?.anchor.setEnabled(true);
     this.pathLine?.setEnabled(this.tool === "path");
     this.camera.attachControl(true);
     this.setCameraKeys(true);
@@ -3760,7 +4103,10 @@ export class MapStage {
   }
 
   dispose() {
+    this.bossHandle = null;
     this.disposed = true;
+    this.bossPreview?.model.dispose();
+    this.bossPreview = null;
     if (this.viewer) {
       this.ambience?.dispose();
       this.ambienceAudio?.dispose();

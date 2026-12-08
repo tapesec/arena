@@ -54,7 +54,7 @@ import {
   type OrderSituation,
   type OrderId,
 } from "@arena/shared";
-import { ARENA_MAP, normalizeControl, startFacingOf } from "@arena/shared";
+import { ARENA_BOSS, ARENA_MAP, BOSS_ID, CONTROL_RULES, normalizeControl, startFacingOf, type BossIntroEvent, type BossSlainEvent, type SpoutEvent } from "@arena/shared";
 import { ControlVisuals } from "./controlVisuals";
 import { useHudStore } from "../store";
 import { CameraController } from "./CameraController";
@@ -73,7 +73,9 @@ import {
   finalPhase,
 } from "./hudFrames";
 import { PerfBench } from "./perfBench";
-import { FINAL_STINGER_VOLUMES, FINAL_STINGERS, MUSIC } from "./commonSounds";
+import { BossIntro } from "./bossIntro";
+import { KrakenSpouts } from "./krakenSpout";
+import { FINAL_STINGER_VOLUMES, FINAL_STINGERS, KRAKEN_SOUND_VOLUMES, KRAKEN_SOUNDS, MUSIC, PING_GAP, PING_REPEAT } from "./commonSounds";
 import { createLights, createSky } from "./environment";
 import { COMMON_SOUND_CHOICES, audio, choiceRecipes } from "../audio/AudioManager";
 import { Shadows } from "./shadows";
@@ -109,6 +111,7 @@ import { lobbyReady, waitForLobby } from "./lobbyPriority";
 import { MovementPredictor, VelocityTracker } from "./prediction";
 import { TUNING } from "./tuning";
 import { PlayerVisual, type PlayerView } from "./PlayerVisual";
+import { preloadKraken } from "./bossModel";
 import { RenderScale } from "./renderScale";
 import { decodeImagesOffThread } from "./imageDecoding";
 
@@ -202,6 +205,13 @@ const SPECTATOR_SPEED = 18;
 
 // Identifiant donné par le serveur aux coups d'auto-attaque dans les événements de combat.
 const AUTO_ATTACK_ID = "auto";
+// Musique du Kraken : il attaque à moins de sa portée d'aggro + BOSS_MUSIC_MARGIN m de nous.
+const BOSS_MUSIC_MARGIN = 10;
+// Portée d'aggro du Kraken sur la carte (m).
+const BOSS_RANGE = ARENA_BOSS.range;
+// Elle s'arrête quand on est mort, ou à plus de sa portée + BOSS_MUSIC_LEAVE m pendant BOSS_MUSIC_LEAVE_SECONDS s.
+const BOSS_MUSIC_LEAVE = 20;
+const BOSS_MUSIC_LEAVE_SECONDS = 3;
 // Issues possibles d'un coup d'auto-attaque (le coup est porté, qu'il touche ou non).
 const SWING_EVENTS = new Set<CombatEvent["kind"]>(["damage", "blocked", "evaded", "absorbed", "intercepted"]);
 // Point visé pour savoir si une maison cache le joueur : le milieu de son corps.
@@ -282,11 +292,25 @@ export class Game {
   // Instant d'envoi de la mesure en cours (null si elle a répondu) ; jeu arrêté (réponses ignorées).
   private pingSentAt: number | null = null;
   private disposed = false;
+  // Arrivée du Kraken en cours (voir bossIntro.ts).
+  private bossIntro: BossIntro | null = null;
+  // Colonnes d'eau du Fracas des abysses (voir krakenSpout.ts).
+  private spouts = new KrakenSpouts({
+    surface: (x, z) => this.mapStage?.surfaceAt(x, z) ?? terrainHeight(x, z),
+    emit: (name, x, y, z, count, scale) => this.mapStage?.emitWater(name, x, y, z, count, scale),
+  });
   private perfBench: PerfBench | null = null;
   // Finale dont la musique a été lancée (camps qui réapparaissent encore, -1 : pas de finale ; undefined : pas encore vu
   // le combat), et musique de la finale déjà lancée.
   private finalAudioKey: number | undefined;
   private finalMusicStarted = false;
+  // Musique du combat contre le Kraken en cours (de l'engagement à sa mort ou son retour au fond).
+  private bossMusic = false;
+  private bossAwayTime = 0;
+  // Son d'annonce de la finale en cours : sa musique ne partira qu'après lui.
+  private finalStingerPending = false;
+  // Remous de son arrivée en train de jouer (coupés quand la caméra revient).
+  private stirSound: { stop(): void } | null = null;
   // Personnage survolé par la souris (contour), et souris au-dessus du canvas.
   private hoveredId: string | null = null;
   private hoveredColor: Color3 | null = null;
@@ -309,6 +333,8 @@ export class Game {
     });
     this.scene = new Scene(this.engine);
     this.renderScale.attachScene(this.scene);
+    // Illustration de l'encadré d'arrivée du Kraken : chargée d'avance (l'encadré ne dure que quelques secondes).
+    new Image().src = "/kraken-illu.webp";
     // Banc de mesure des performances (?bench) : résultats envoyés au serveur pour la télémétrie.
     if (new URLSearchParams(location.search).has("bench")) {
       this.perfBench = new PerfBench(this.engine, this.scene, canvas, (results) => this.room.send("bench", { results }));
@@ -341,10 +367,12 @@ export class Game {
         const launches = [
           () => this.characterAssets.preload(track),
           // Avec les sons communs remplacés (annonce d'élimination…), pour qu'ils partent à l'heure dès la première fois.
-          () => audio.preloadGame(new Set([...soundRecipes(TUNING), ...Object.values(COMMON_SOUND_CHOICES).flatMap(choiceRecipes)]), [], track),
+          () => audio.preloadGame(new Set([...soundRecipes(TUNING), ...Object.values(COMMON_SOUND_CHOICES).flatMap(choiceRecipes), ...Object.values(KRAKEN_SOUNDS)]), [MUSIC.kraken], track),
           // La carte : sol peint, décors (même géométrie que celle du serveur), rivière, couronne.
           () => void track(this.loadMap(), 30),
           () => void track(this.controlVisuals?.load() ?? Promise.resolve(), 3),
+          // Le Kraken : son modèle est prêt à son arrivée (repris par BossModel).
+          () => void track(preloadKraken(this.scene), 10),
         ];
         for (const launch of launches) {
           try {
@@ -430,6 +458,7 @@ export class Game {
 
   dispose() {
     this.disposed = true;
+    this.stirSound?.stop();
     document.documentElement.classList.remove("final-pause");
     this.perfBench?.dispose();
     this.targetPointer.dispose();
@@ -578,7 +607,93 @@ export class Game {
     return !!self && !self.isAlive && this.matchState.phase === "fighting";
   }
 
-  // Suit son personnage, ou en mode spectateur un point que l'on déplace avec ZQSD.
+  // Combat contre le Kraken (2026-12-08) : sa musique part quand on le frappe, ou qu'il attaque alors qu'on est à portée de
+  // ses tirs (nearby : vérifier la distance) ; elle remplace celle des rives (ou de la finale) jusqu'à sa mort, son
+  // retour au fond, notre mort, ou qu'on s'éloigne (voir updateBossMusic), puis la musique d'avant revient en fondu ;
+  // elle repart si on y retourne.
+  private engageBoss(nearby = false) {
+    if (this.bossMusic) return;
+    const self = this.self;
+    const boss = this.players.get(BOSS_ID);
+    if (!self?.isAlive || !boss?.isAlive) return;
+    // Il attaque : à moins de sa portée + BOSS_MUSIC_MARGIN ; on le frappe : à moins de la distance où elle s'arrête.
+    const distance = this.bossDistance(self, boss);
+    if (distance > BOSS_RANGE + (nearby ? BOSS_MUSIC_MARGIN : BOSS_MUSIC_LEAVE)) return;
+    this.bossMusic = true;
+    this.mapStage?.stopMusic();
+    void audio.playMusic(MUSIC.kraken, "normal");
+  }
+
+  // Distance au sol (m) entre nous et le Kraken.
+  private bossDistance(self: PlayerVisual, boss: PlayerVisual): number {
+    return Math.hypot(self.root.position.x - boss.root.position.x, self.root.position.z - boss.root.position.z);
+  }
+
+  private updateBossMusic(dt: number) {
+    if (!this.bossMusic) return;
+    const boss = this.players.get(BOSS_ID);
+    const self = this.self;
+    // Loin de lui (au-delà de sa portée + BOSS_MUSIC_LEAVE m) pendant BOSS_MUSIC_LEAVE_SECONDS : le combat est quitté (un
+    // aller-retour au bord ne coupe pas la musique).
+    const far =
+      !!boss && !!self && this.bossDistance(self, boss) > BOSS_RANGE + BOSS_MUSIC_LEAVE;
+    // (Une image très en retard, onglet en arrière-plan, ne compte pas plus qu'une image normale.)
+    this.bossAwayTime = far ? this.bossAwayTime + Math.min(dt, 0.1) : 0;
+    if (boss?.isAlive && self?.isAlive && this.bossAwayTime < BOSS_MUSIC_LEAVE_SECONDS && this.matchState.phase === "fighting") return;
+    this.bossMusic = false;
+    this.bossAwayTime = 0;
+    // Partie finie : la musique de l'écran de fin s'en occupe.
+    if (this.matchState.phase !== "fighting") return;
+    // Annonce de la finale en cours : sa musique partira à la fin du son (voir updateFinalAudio).
+    if (this.finalStingerPending) audio.stopMusic();
+    else if (this.finalMusicStarted) void audio.playMusic(MUSIC.final, "final");
+    else {
+      audio.stopMusic();
+      this.mapStage?.resumeMusic();
+    }
+  }
+
+  // Arrivée du Kraken : remous, colonne d'eau, il sort de l'eau (en temps réel : le combat est en pause) ; à la fin, la
+  // pause levée, un ping rouge sur la minicarte à sa place.
+  private updateBossIntro(dt: number) {
+    const intro = this.bossIntro;
+    if (!intro) return;
+    // Sons : les remous jusqu'au retour de la caméra (coupés en douceur), le jaillissement de la colonne d'eau.
+    // Une image très en retard (onglet en arrière-plan) peut franchir tous les moments d'un coup : rien ne joue.
+    const cues = intro.update(dt);
+    for (const cue of cues.includes("back") ? ["back"] : cues) {
+      if (cue === "stir") {
+        // Le son peut finir de charger après le retour de la caméra : il est alors coupé aussitôt.
+        void audio.playTrack(KRAKEN_SOUNDS.stir, { volume: KRAKEN_SOUND_VOLUMES.stir }).then((sound) => {
+          if (this.bossIntro === intro && !intro.past("back")) this.stirSound = sound;
+          else sound?.stop();
+        });
+      }
+      if (cue === "rise") void audio.playTrack(KRAKEN_SOUNDS.rise, { volume: KRAKEN_SOUND_VOLUMES.rise });
+      if (cue === "back") {
+        this.stirSound?.stop();
+        this.stirSound = null;
+      }
+    }
+    const boss = this.players.get(BOSS_ID);
+    boss?.setBossIntro(intro.emergence, intro.stain);
+    if (intro.banner !== useHudStore.getState().bossAnnounce) useHudStore.getState().setBossAnnounce(intro.banner);
+    // Fini de notre côté, mais la levée de la pause n'est pas encore arrivée du serveur : on attend (sinon l'image se
+    // décolorerait un instant, comme pour une finale).
+    if (!intro.done || this.paused) return;
+    boss?.setBossIntro(1, 1);
+    useHudStore.getState().setMinimapPing({ x: intro.x, z: intro.z });
+    // Le ping sonne à chaque cercle qui part sur la minicarte.
+    for (let i = 0; i < PING_REPEAT; i++) {
+      setTimeout(() => {
+        if (!this.disposed) void audio.playTrack(KRAKEN_SOUNDS.ping, { volume: KRAKEN_SOUND_VOLUMES.ping, priority: true });
+      }, i * PING_GAP * 1000);
+    }
+    this.bossIntro = null;
+  }
+
+  // Suit son personnage, ou en mode spectateur un point que l'on déplace avec ZQSD (pendant l'arrivée du Kraken, la
+  // caméra file vers l'étang et revient).
   private updateCamera(dt: number) {
     const self = this.self;
     if (!self) return;
@@ -593,7 +708,11 @@ export class Game {
         this.spectatorFocus = null;
         this.sendMove();
       }
-      this.camera.follow(self.root.position.add(this.updateFraming(self, dt)));
+      // La caméra suit le sol sous le personnage : projeté en l'air, on le voit s'envoler.
+      const followed = self.root.position.clone();
+      followed.y = self.groundY;
+      followed.addInPlace(this.updateFraming(self, dt));
+      this.camera.follow(this.bossIntro ? this.bossIntro.camera(followed) : followed);
       this.resendMoveIfChanged();
       return;
     }
@@ -608,7 +727,7 @@ export class Game {
     this.spectatorFocus.x = Math.max(-limit, Math.min(limit, this.spectatorFocus.x + dir.x * SPECTATOR_SPEED * dt));
     this.spectatorFocus.z = Math.max(-limit, Math.min(limit, this.spectatorFocus.z + dir.z * SPECTATOR_SPEED * dt));
     this.spectatorFocus.y = terrainHeight(this.spectatorFocus.x, this.spectatorFocus.z);
-    this.camera.follow(this.spectatorFocus);
+    this.camera.follow(this.bossIntro ? this.bossIntro.camera(this.spectatorFocus) : this.spectatorFocus);
   }
 
   // Cadrage de combat : décalage vers l'ennemi visé proche (voir FRAMING_*), lissé.
@@ -685,10 +804,16 @@ export class Game {
 
     callbacks.onAdd("players", (player, sessionId) => {
       const key = sessionId as string;
-      this.players.set(
-        key,
-        new PlayerVisual(this.scene, player as PlayerView, key, this.characterAssets),
-      );
+      const visual = new PlayerVisual(this.scene, player as PlayerView, key, this.characterAssets);
+      visual.surfaceAt = (x, z) => this.mapStage?.surfaceAt(x, z) ?? terrainHeight(x, z);
+      visual.water = {
+        surface: (x, z) => this.mapStage?.waterAt(x, z) ?? -Infinity,
+        emit: (name, x, y, z, count, scale) => this.mapStage?.emitWater(name, x, y, z, count, scale),
+        prop: (asset) => this.mapStage?.spawnProp(asset) ?? null,
+        propsLoaded: () => this.mapStage?.propsLoaded ?? false,
+        open: (x, z, radius) => this.mapStage?.openWater(x, z, radius) ?? false,
+      };
+      this.players.set(key, visual);
     });
 
     callbacks.onRemove("players", (_player, sessionId) => {
@@ -719,6 +844,9 @@ export class Game {
   private bindMessages() {
     const hud = useHudStore.getState();
     this.room.onMessage("combat", (event: CombatEvent) => {
+      // On frappe le Kraken : son combat commence (sa musique).
+      // (Pas les tics d'un effet sur la durée : posé de près, il continuerait de relancer la musique de loin.)
+      if (event.targetId === BOSS_ID && event.sourceId === this.room.sessionId && !event.dot) this.engageBoss();
       this.showCombatText(event);
       this.gameAudio.onCombat(event, this.players.get(event.sourceId), this.players.get(event.targetId));
       // Auto-attaque : le personnage qui frappe joue son coup.
@@ -757,6 +885,29 @@ export class Game {
         ...(event.lastStanding && { lastStanding: { name: event.lastStanding, ally: event.victimTeam === myTeam } }),
       });
     });
+    // Le Kraken (boss neutre) : son arrivée (combat en pause, voir bossIntro.ts), son retour au fond quand la zone le
+    // rattrape, sa défaite (faveur du camp qui l'a achevé).
+    this.room.onMessage("bossIntro", (event: BossIntroEvent) => {
+      this.bossIntro = new BossIntro(event.x, event.z, {
+        surface: (x, z) => this.mapStage?.waterAt(x, z) ?? -Infinity,
+        emit: (name, x, y, z, count, scale) => this.mapStage?.emitWater(name, x, y, z, count, scale),
+      });
+      hud.setBossAnnounce(true);
+    });
+    this.room.onMessage("bossRetreat", () => hud.setBossNotice({ text: t("boss.retreat"), tone: "boss" }));
+    // Fracas des abysses : ronds au pied des cibles, puis colonnes d'eau (et les joueurs touchés partent en l'air).
+    this.room.onMessage("krakenSpout", (event: SpoutEvent) => {
+      if (event.phase === "warn") this.spouts.warn(event.spots, event.seconds ?? CONTROL_RULES.bossSlamWarning);
+      else {
+        this.spouts.erupt(event.spots);
+        for (const id of event.hit ?? []) this.players.get(id)?.lift(CONTROL_RULES.bossSlamLift);
+      }
+    });
+    this.room.onMessage("bossSlain", (event: BossSlainEvent) => {
+      const ally = event.team === this.self?.state.team;
+      const values = { percent: CONTROL_RULES.bossBuffPercent, minutes: Math.round((CONTROL_RULES.bossBuffSeconds / 60) * 10) / 10 };
+      hud.setBossNotice({ text: t(ally ? "boss.slain.ally" : "boss.slain.enemy", values), tone: ally ? "ally" : "enemy" });
+    });
     // Ressource ramassée par son camp : elle file vers son compteur (voir resourceFlight.ts).
     this.room.onMessage("pickup", (event: { x: number; z: number; camp: number }) => {
       const self = this.self;
@@ -780,6 +931,8 @@ export class Game {
       caster?.interruptCast();
     });
     this.room.onMessage("ability", (event: AbilityUsedEvent) => {
+      // Le Kraken attaque près de nous : son combat commence (sa musique).
+      if (event.casterId === BOSS_ID) this.engageBoss(true);
       this.players.get(event.casterId)?.playAbility(event.abilityId);
       // L'Arcaniste lance sa bulle : elle se montre un instant.
       if (event.abilityId === "bubble") this.spellEffects.statuses.bubbleWasApplied(event.casterId);
@@ -794,7 +947,10 @@ export class Game {
         enemyZone: enemyCaster && !!ability && isOffensive(ability),
         enemyHit: enemyCaster && !!ability && isMagic(ability) && targetPlayer?.state.team === myTeam,
       };
-      this.spellEffects.play(event.abilityId, casterPlayer?.root, targetPlayer?.root, undefined, mark);
+      // Un projectile part du point de tir du lanceur (la pointe de la tentacule du Kraken) ; une zone autour de lui reste
+      // centrée sur lui.
+      const from = isProjectile(event.abilityId) ? casterPlayer?.launchAnchor : casterPlayer?.root;
+      this.spellEffects.play(event.abilityId, from, targetPlayer?.root, undefined, mark);
       this.spellEffects.targets.onAbility(event.casterId, event.abilityId, event.targetId, this.players);
       this.gameAudio.onAbility(event.abilityId, this.players.get(event.casterId), this.players.get(event.targetId));
     });
@@ -984,7 +1140,8 @@ export class Game {
     if (key === -1) return;
     this.mapStage?.stopMusic();
     const startMusic = () => {
-      if (this.disposed || this.matchState.phase !== "fighting") return;
+      // Combat contre le Kraken en cours : sa musique continue, celle de la finale viendra après lui.
+      if (this.disposed || this.matchState.phase !== "fighting" || this.bossMusic) return;
       void audio.playMusic(MUSIC.final, "final");
     };
     const stinger = FINAL_STINGERS[finalPhase(key)];
@@ -995,7 +1152,11 @@ export class Game {
       void audio.playToEnd(stinger, FINAL_STINGER_VOLUMES[stinger]);
     } else {
       this.finalMusicStarted = true;
-      void audio.playToEnd(stinger, FINAL_STINGER_VOLUMES[stinger]).then(startMusic);
+      this.finalStingerPending = true;
+      void audio.playToEnd(stinger, FINAL_STINGER_VOLUMES[stinger]).then(() => {
+        this.finalStingerPending = false;
+        startMusic();
+      });
     }
   }
 
@@ -1256,7 +1417,7 @@ export class Game {
   private renderFrame() {
     const dt = this.engine.getDeltaTime() / 1000;
     PlayerVisual.nextFrame();
-    // Mesure du temps de chaque partie de l'image (encadré ?fps, voir RenderScale.time).
+    // Mesure du temps de chaque partie de l'image (encadré ?stats, voir RenderScale.time).
     const perf = this.renderScale;
     let t = performance.now();
     // Lissage exponentiel : on rattrape la position reçue du serveur sans à-coups,
@@ -1266,7 +1427,8 @@ export class Game {
     // (styles.css, .final-pause).
     const paused = this.paused;
     this.scene.animationTimeScale = paused ? 0 : 1;
-    document.documentElement.classList.toggle("final-pause", paused);
+    // L'arrivée du Kraken est aussi une pause, mais en couleurs : c'est un spectacle.
+    document.documentElement.classList.toggle("final-pause", paused && !this.bossIntro);
     this.predictSelf(dt);
     const currentTarget = this.targetId ? this.players.get(this.targetId) : undefined;
     const targetBlocked = this.targetBlocked(this.self, currentTarget);
@@ -1278,6 +1440,8 @@ export class Game {
       // Un allié se reconnaît à son pseudo, un ennemi à sa classe.
       const label = enemy ? (classId ? className(classId) : "") : player.state.name;
       const side = enemy ? "enemy" : player === this.self ? "self" : "ally";
+      // Le Kraken encore sous l'eau pendant son arrivée : pas de nom au-dessus de l'étang vide.
+      if (player.sessionId === BOSS_ID && this.bossIntro && this.bossIntro.emergence < 0.6) continue;
       this.overlay.setBadge(player.sessionId, player.root, classId, label, side, player.isAlive, player.sessionId === this.targetId ? this.targetMark(player, targetBlocked) : null);
       // Incantation d'un ennemi, sous son nom (la sienne et celle d'un allié se lisent dans les cadres).
       const casting = enemy && player.isAlive ? player.state.castAbility : "";
@@ -1344,6 +1508,9 @@ export class Game {
     if (match.phase && match.phase !== "classSelect") lobbyReady();
     this.gameAudio.update(dt, this.players.values(), this.self, match.phase, match.phaseTimeLeft, match.winner);
     this.perfBench?.update(dt, match.phase === "fighting" && !this.paused);
+    this.updateBossIntro(dt);
+    this.updateBossMusic(dt);
+    this.spouts.update(this.paused ? 0 : dt);
     this.spellEffects.updateGuardLinks(this.guardLinks());
 
     t = perf.time("zones", t);
@@ -1357,7 +1524,7 @@ export class Game {
     const target = this.targetId ? this.players.get(this.targetId) : undefined;
     this.selfMarker.setEnabled(!!self && self.isAlive);
     // Assez haut pour ne pas s'enfoncer dans le sol (épaisseur 0,16 m).
-    if (self) this.selfMarker.position.set(self.root.position.x, self.root.position.y + 0.08, self.root.position.z);
+    if (self) this.selfMarker.position.set(self.root.position.x, self.groundY + 0.08, self.root.position.z);
     this.updateTargetMarker(self, target, targetBlocked);
     this.updateTargetPointer(self, target);
 
@@ -1403,7 +1570,7 @@ export class Game {
   // la relie au joueur : il voit pourquoi ses sorts refusent et qu'il doit contourner (décidé le 2026-11-19).
   private updateTargetMarker(self: PlayerVisual | undefined, target: PlayerVisual | undefined, blocked: boolean) {
     this.targetMarker.setEnabled(!!target);
-    if (target) this.targetMarker.position.set(target.root.position.x, target.root.position.y + 0.06, target.root.position.z);
+    if (target) this.targetMarker.position.set(target.root.position.x, target.groundY + 0.06, target.root.position.z);
     const enemy = !!self && !!target && target.state.team !== self.state.team;
     this.targetMarkerMaterial.emissiveColor = blocked ? TARGET_MARKER_BLOCKED : enemy ? TARGET_MARKER_COLOR : TARGET_MARKER_ALLY;
     if (!blocked) {

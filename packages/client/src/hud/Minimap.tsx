@@ -4,6 +4,7 @@ import { t } from "../i18n";
 import { readItem, writeItem } from "../storage";
 import { useHudStore, type ControlFrame, type MinimapFrame } from "../store";
 import { minimapBackground } from "./minimapBackground";
+import { PING_GAP } from "../game/commonSounds";
 import { IS_TOUCH } from "../touch";
 
 // Minicarte (contrôle de zones), en bas à gauche : la carte vue du dessus, nord en haut, avec les trois zones teintées
@@ -55,6 +56,13 @@ function savedPosition(): Position | null {
   }
 }
 
+// Ping rouge de l'arrivée du Kraken : durée (s) et nombre de cercles qui partent ensemble en décalé.
+const PING_SECONDS = 4;
+const PING_WAVES = 3;
+// Chaque cercle part PING_GAP s après le précédent (au rythme du son, voir commonSounds.ts), s'élargit en PING_CYCLE s
+// et repart.
+const PING_CYCLE = 1.35;
+
 export function Minimap() {
   const phase = useHudStore((s) => s.match?.phase);
   const control = useHudStore((s) => s.match?.control);
@@ -73,6 +81,17 @@ export function Minimap() {
     return () => window.removeEventListener("resize", onResize);
   }, []);
   const [blink, setBlink] = useState(false);
+  // Ping rouge (arrivée du Kraken) : redessiné en continu tant qu'il dure.
+  const ping = useHudStore((s) => s.minimapPing);
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    if (!ping) return;
+    const timer = setInterval(() => {
+      setTick((n) => n + 1);
+      if (performance.now() - ping.at > PING_SECONDS * 1000) clearInterval(timer);
+    }, 40);
+    return () => clearInterval(timer);
+  }, [ping]);
 
   useEffect(() => {
     void minimapBackground().then(setBackground);
@@ -86,7 +105,7 @@ export function Minimap() {
 
   useEffect(() => {
     const ctx = canvasRef.current?.getContext("2d");
-    if (ctx && control) draw(ctx, background, control, frame, blink);
+    if (ctx && control) draw(ctx, background, control, frame, blink, ping);
   });
 
   if (!control || (phase !== "preparation" && phase !== "fighting")) return null;
@@ -136,7 +155,14 @@ function sideColor(side: "ally" | "enemy" | null, alpha: number): string {
   return `rgba(255, 255, 255, ${alpha})`;
 }
 
-function draw(ctx: CanvasRenderingContext2D, background: HTMLCanvasElement | null, control: ControlFrame, frame: MinimapFrame | null, blink: boolean) {
+function draw(
+  ctx: CanvasRenderingContext2D,
+  background: HTMLCanvasElement | null,
+  control: ControlFrame,
+  frame: MinimapFrame | null,
+  blink: boolean,
+  ping: { x: number; z: number; at: number } | null,
+) {
   ctx.clearRect(0, 0, SIZE, SIZE);
   if (background) ctx.drawImage(background, 0, 0, SIZE, SIZE);
   else {
@@ -218,6 +244,26 @@ function draw(ctx: CanvasRenderingContext2D, background: HTMLCanvasElement | nul
     ctx.textBaseline = "middle";
     ctx.fillText(ZONE_NAMES[index] ?? String(index + 1), x, y + 0.5);
   });
+  // Ping rouge : un point et des cercles qui s'élargissent (PING_WAVES vagues), puis s'efface.
+  const age = ping ? (performance.now() - ping.at) / 1000 : Infinity;
+  if (ping && age < PING_SECONDS) {
+    const x = toX(ping.x);
+    const y = toY(ping.z);
+    const fade = Math.min(1, (PING_SECONDS - age) / 0.6);
+    for (let wave = 0; wave < PING_WAVES; wave++) {
+      const t = (age - wave * PING_GAP) % PING_CYCLE;
+      if (t < 0) continue;
+      ctx.strokeStyle = `rgba(255, 70, 55, ${(1 - t / PING_CYCLE) * 0.95 * fade})`;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(x, y, 4 + (t / PING_CYCLE) * 22, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.fillStyle = `rgba(255, 70, 55, ${fade})`;
+    ctx.beginPath();
+    ctx.arc(x, y, 4, 0, Math.PI * 2);
+    ctx.fill();
+  }
   if (!frame) return;
   // Ennemis visibles, coéquipiers, puis soi (flèche dans le sens où l'on regarde).
   const dot = (p: { x: number; z: number }, color: string, radius: number) => {
