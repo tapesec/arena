@@ -81,7 +81,8 @@ export class KrakenSpouts {
       const y = this.world.surface(warning.x, warning.z) + 0.04;
       this.world.emit("kraken-touch", warning.x, y, warning.z, 1, radius / TOUCH_RING_RADIUS);
     }
-    this.warnings = this.warnings.filter((w) => w.left > 0);
+    // Sans point annoncé (presque toujours), pas de nouvelle liste.
+    if (this.warnings.some((w) => w.left <= 0)) this.warnings = this.warnings.filter((w) => w.left > 0);
   }
 
   clear() {

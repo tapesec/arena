@@ -3,7 +3,7 @@ import type { AssetContainer } from "@babylonjs/core/assetContainer";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
-import { Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { Scene } from "@babylonjs/core/scene";
 import type { Skeleton } from "@babylonjs/core/Bones/skeleton";
 import type { Color3 } from "@babylonjs/core/Maths/math.color";
@@ -103,8 +103,8 @@ interface Limb extends Joint {
   carry: number;
 }
 
-// Maillon de chaîne pendante : l'os, son repos, sa direction locale (vers l'os suivant), sa longueur dans le monde et le
-// point pesant au bout (position et vitesse, dans le monde).
+// Maillon de chaîne pendante : l'os, son repos, sa direction locale (vers l'os suivant), le point pesant au bout
+// (position et vitesse, dans le monde) et les os de la racine du modèle jusqu'à lui (repères mis à jour dans cet ordre).
 interface Link {
   node: TransformNode;
   rest: Quaternion;
@@ -112,6 +112,14 @@ interface Link {
   child: TransformNode;
   tip: Vector3 | null;
   velocity: Vector3;
+  ancestors: TransformNode[];
+}
+
+// Os de tentacule qui peut frôler la surface : prochain rond permis (s) et position à l'image précédente (sa vitesse).
+interface Wet {
+  node: TransformNode;
+  timer: number;
+  last: Vector3 | null;
 }
 
 interface Chain {
@@ -200,7 +208,9 @@ export class BossModel {
   water: BossWater | null = null;
   private ringTimer = 0;
   private foamTimer = 0;
-  private touches = new Map<TransformNode, { timer: number; last: Vector3 | null }>();
+  // Os des tentacules qui frôlent la surface, et ceux d'où tombent les gouttes (les mêmes et les bouts des chaînes).
+  private wet: Wet[] = [];
+  private dripping: TransformNode[] = [];
   private dripTimer = 0;
   // Temps depuis le dernier sursaut (Infinity : aucun en cours).
   private flinchTime = Infinity;
@@ -208,6 +218,12 @@ export class BossModel {
   private drops: { x: number; z: number; left: number }[] = [];
   private readonly delta = new Quaternion();
   private readonly turn = new Quaternion();
+  // Calculs des chaînes (swingChains), sans allocation à chaque image.
+  private readonly before = new Vector3();
+  private readonly offset = new Vector3();
+  private readonly wanted = new Vector3();
+  private readonly axis = new Vector3();
+  private readonly inverse = new Matrix();
   // Sortie de l'eau : 0 au fond, 1 à sa place (réglé à chaque image pendant son arrivée, voir bossIntro.ts).
   emergence = 1;
   // Eau verte autour de lui, et ses nénuphars (voir krakenStain.ts).
@@ -346,7 +362,9 @@ export class BossModel {
         const child = byName.get(to);
         if (!node || !child) continue;
         node.rotationQuaternion ??= Quaternion.FromEulerVector(node.rotation);
-        this.links.push({ node, rest: node.rotationQuaternion.clone(), along: child.position.normalizeToNew(), child, tip: null, velocity: Vector3.Zero() });
+        const ancestors: TransformNode[] = [];
+        for (let n: TransformNode | null = node; n && n !== this.holder; n = n.parent as TransformNode | null) ancestors.unshift(n);
+        this.links.push({ node, rest: node.rotationQuaternion.clone(), along: child.position.normalizeToNew(), child, tip: null, velocity: Vector3.Zero(), ancestors });
       }
     }
     const wheel = byName.get("wheel");
@@ -355,6 +373,11 @@ export class BossModel {
       // La barre tourne autour de son axe : celui de l'os (y), qui sort de la barre vers l'avant.
       this.wheel = { node: wheel, rest: wheel.rotationQuaternion.clone(), bend: Vector3.Up(), twist: Vector3.Up() };
     }
+    // Os qui frôlent la surface (remous) : autres tentacules et moustaches, puis tentacules qui tirent.
+    const wet = this.limbs.map((limb) => limb.node);
+    for (const chain of this.chains.values()) for (const joint of chain.joints) wet.push(joint.node);
+    this.wet = wet.map((node) => ({ node, timer: Math.random() * TOUCH_EVERY[1], last: null }));
+    this.dripping = [...wet, ...this.links.map((link) => link.child)];
   }
 
   // Un tir (Jet des abysses, bolt) : une tentacule fouette, à tour de rôle. Retourne sa pointe (départ du projectile).
@@ -457,7 +480,7 @@ export class BossModel {
     if (!this.inView) {
       // Les coups de fouet en cours se terminent hors champ ; les gouttes en l'air tombent sans qu'on les voie.
       for (const chain of this.chains.values()) chain.whip += dt;
-      this.drops = [];
+      this.drops.length = 0;
       this.hidden = true;
       return;
     }
@@ -535,9 +558,7 @@ export class BossModel {
     this.holder.computeWorldMatrix(true);
     for (const link of this.links) {
       link.node.rotationQuaternion!.copyFrom(link.rest);
-      const ancestors: TransformNode[] = [];
-      for (let node: TransformNode | null = link.node; node && node !== this.holder; node = node.parent as TransformNode | null) ancestors.unshift(node);
-      for (const node of ancestors) node.computeWorldMatrix(true);
+      for (const node of link.ancestors) node.computeWorldMatrix(true);
       link.child.computeWorldMatrix(true);
       const head = link.node.getAbsolutePosition();
       const restTip = link.child.getAbsolutePosition();
@@ -546,23 +567,24 @@ export class BossModel {
       // Premier passage, retour dans le champ, image très en retard (onglet en arrière-plan) ou attache qui a sauté
       // (Kraken déplacé dans l'éditeur) : le maillon repart au repos, sans élan.
       if (!link.tip || reset || frameDt > 0.1 || Vector3.Distance(link.tip, head) > length * 1.5) {
-        link.tip = restTip.clone();
+        link.tip = (link.tip ?? new Vector3()).copyFrom(restTip);
         link.velocity.setAll(0);
       }
+      const tip = link.tip;
       // Gravité, amortissement, puis bout ramené à la longueur du maillon (la vitesse suit le déplacement réel).
-      const before = link.tip.clone();
+      const before = this.before.copyFrom(tip);
       link.velocity.y -= GRAVITY * dt;
       link.velocity.scaleInPlace(Math.exp(-CHAIN_DAMPING * dt));
-      link.tip.addInPlace(link.velocity.scale(dt));
-      const offset = link.tip.subtract(head);
+      link.velocity.scaleAndAddToRef(dt, tip);
+      const offset = tip.subtractToRef(head, this.offset);
       if (offset.lengthSquared() < 1e-8) offset.copyFromFloats(0, -1, 0);
-      link.tip.copyFrom(head.add(offset.normalize().scale(length)));
-      link.velocity.copyFrom(link.tip.subtract(before).scaleInPlace(1 / Math.max(dt, 1e-3)));
+      head.addToRef(offset.normalize().scaleInPlace(length), tip);
+      tip.subtractToRef(before, link.velocity).scaleInPlace(1 / Math.max(dt, 1e-3));
       // Direction du bout pesant ramenée dans le repère de l'os (au repos) : la rotation qui y amène sa direction de
       // repos. Par les matrices, pas par les rotations du monde (le modèle glTF est retourné en z, une symétrie).
-      const inverse = link.node.getWorldMatrix().clone().invert();
-      const wanted = Vector3.TransformNormal(link.tip.subtract(head), inverse).normalize();
-      link.rest.multiplyToRef(rotationBetween(link.along, wanted), link.node.rotationQuaternion!);
+      link.node.getWorldMatrix().invertToRef(this.inverse);
+      const wanted = Vector3.TransformNormalToRef(tip.subtractToRef(head, this.offset), this.inverse, this.wanted).normalize();
+      link.rest.multiplyToRef(rotationBetweenToRef(link.along, wanted, this.delta, this.axis), link.node.rotationQuaternion!);
       link.node.computeWorldMatrix(true);
     }
   }
@@ -574,14 +596,14 @@ export class BossModel {
     const dt = Math.min(frameDt, 0.1);
     const water = this.water;
     if (!water || !this.loaded) {
-      this.drops = [];
+      this.drops.length = 0;
       return;
     }
     const body = this.holder.getAbsolutePosition();
     const surface = water.surface(body.x, body.z);
     // Pas d'eau, ou le Kraken posé hors de l'eau (sa mort, elle, se joue jusqu'au bout, même une fois englouti).
     if (!Number.isFinite(surface) || body.y > surface || (this.deathTime === null && body.y + HEIGHT < surface)) {
-      this.drops = [];
+      this.drops.length = 0;
       return;
     }
     const y = surface + 0.03;
@@ -592,7 +614,7 @@ export class BossModel {
     };
     // Mort : il sombre dans un tourbillon (écume qui tourne en se resserrant, ronds rapprochés).
     if (this.deathTime !== null) {
-      this.drops = [];
+      this.drops.length = 0;
       if (this.deathTime > SINK_SECONDS + 1.5) return;
       const sinking = Math.min(1, this.deathTime / SINK_SECONDS);
       this.foamTimer -= dt;
@@ -625,13 +647,9 @@ export class BossModel {
       water.emit("kraken-foam", at.x, y, at.z);
     }
     // Tentacules qui frôlent ou fendent la surface.
-    const nodes: TransformNode[] = [...this.limbs.map((l) => l.node)];
-    for (const chain of this.chains.values()) for (const joint of chain.joints) nodes.push(joint.node);
     let touches = 0;
-    for (const node of nodes) {
-      let touch = this.touches.get(node);
-      if (!touch) this.touches.set(node, (touch = { timer: Math.random() * TOUCH_EVERY[1], last: null }));
-      const at = node.getAbsolutePosition();
+    for (const touch of this.wet) {
+      const at = touch.node.getAbsolutePosition();
       // Vitesse sur l'image réelle (pas après une image très en retard ni au retour dans le champ : elle serait fausse).
       const speed = touch.last && !back && frameDt > 0 && frameDt <= 0.1 ? Vector3.Distance(at, touch.last) / frameDt : 0;
       (touch.last ??= new Vector3()).copyFrom(at);
@@ -643,7 +661,7 @@ export class BossModel {
       if (speed > SPLASH_SPEED) water.emit("kraken-splash", at.x, y, at.z, 5);
     }
     // Gouttes : d'un os pris au hasard parmi ceux hors de l'eau (tentacules, bouts des chaînes).
-    for (const link of this.links) nodes.push(link.child);
+    const nodes = this.dripping;
     this.dripTimer -= dt;
     while (this.dripTimer <= 0) {
       this.dripTimer += DRIP_EVERY[0] + Math.random() * (DRIP_EVERY[1] - DRIP_EVERY[0]);
@@ -658,11 +676,14 @@ export class BossModel {
         break;
       }
     }
+    // Gouttes arrivées : un petit rond, et retirées de la liste sur place.
+    let kept = 0;
     for (const drop of this.drops) {
       drop.left -= dt;
       if (drop.left <= 0) water.emit("kraken-drop", drop.x, water.surface(drop.x, drop.z) + 0.03, drop.z);
+      else this.drops[kept++] = drop;
     }
-    this.drops = this.drops.filter((drop) => drop.left > 0);
+    this.drops.length = kept;
   }
 
   dispose() {
@@ -681,14 +702,15 @@ function whipCurve(progress: number): number {
   return Math.cos(((progress - 0.55) / 0.45) * Math.PI * 0.5);
 }
 
-// Rotation la plus courte qui amène la direction « from » sur « to » (vecteurs unitaires).
-function rotationBetween(from: Vector3, to: Vector3): Quaternion {
+// Rotation la plus courte qui amène la direction « from » sur « to » (vecteurs unitaires), écrite dans result (axis :
+// vecteur de travail).
+function rotationBetweenToRef(from: Vector3, to: Vector3, result: Quaternion, axis: Vector3): Quaternion {
   const dot = Vector3.Dot(from, to);
-  if (dot > 0.99999) return Quaternion.Identity();
+  if (dot > 0.99999) return result.set(0, 0, 0, 1);
   if (dot < -0.99999) {
-    const axis = Math.abs(from.x) < 0.9 ? Vector3.Cross(from, Vector3.Right()) : Vector3.Cross(from, Vector3.Up());
-    return Quaternion.RotationAxis(axis.normalize(), Math.PI);
+    Vector3.CrossToRef(from, Math.abs(from.x) < 0.9 ? Vector3.RightReadOnly : Vector3.UpReadOnly, axis);
+    return Quaternion.RotationAxisToRef(axis.normalize(), Math.PI, result);
   }
-  const axis = Vector3.Cross(from, to);
-  return new Quaternion(axis.x, axis.y, axis.z, 1 + dot).normalize();
+  Vector3.CrossToRef(from, to, axis);
+  return result.set(axis.x, axis.y, axis.z, 1 + dot).normalize();
 }
