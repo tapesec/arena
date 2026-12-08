@@ -1,6 +1,7 @@
 import {
   ARENA_SIZE,
   BOSS_TEAM,
+  CONTROL_RULES,
   MELEE_RANGE,
   NO_INPUT,
   PLAYER_RADIUS,
@@ -102,6 +103,8 @@ export interface BotPlan {
   // sans pouvoir les rendre), et l'extérieur de la zone de jeu qui se resserre (centre et rayon).
   avoid?: { x: number; z: number; radius: number };
   arena?: { x: number; z: number; radius: number };
+  // Cible désignée de son groupe (commandant, règle botFocus) : les bots qui choisissent une cible prennent celle-ci.
+  focus?: string;
 }
 
 // Un ennemi qui vise ce bot d'aussi loin que ceci (m, un peu plus que la portée des sorts) est combattu, même loin du
@@ -123,16 +126,17 @@ const PLAN_SUPPORT_RANGE = 40;
 const SELF_DEFENSE_RANGE = 10;
 
 // Erreur humaine : les bots ne sont pas des machines parfaites. Modifiable (les tests la coupent).
+// Réglée dans l'éditeur (onglet Mode de jeu, « Imperfections des bots »).
 export const HUMAN_ERRORS = {
   enabled: true,
   // Délai (en secondes) avant de remarquer un ennemi qui vient d'apparaître.
-  reactionMin: 0.3,
-  reactionMax: 0.8,
+  reactionMin: Math.min(CONTROL_RULES.botReactionMin, CONTROL_RULES.botReactionMax),
+  reactionMax: Math.max(CONTROL_RULES.botReactionMin, CONTROL_RULES.botReactionMax),
   // Probabilité de laisser passer une décision : hésitation, distraction. Retarde tout,
   // y compris les soins, la fuite et les interruptions.
-  hesitation: 0.15,
+  hesitation: CONTROL_RULES.botHesitation / 100,
   // Probabilité, en choisissant une nouvelle cible, de prendre un ennemi au hasard plutôt que le meilleur.
-  wrongTarget: 0.15,
+  wrongTarget: CONTROL_RULES.botWrongTarget / 100,
 };
 
 // Base commune des bots : perception, utilisation des compétences et déplacements.
@@ -432,6 +436,9 @@ export class BotBrain {
     const assisted = this.assistTarget();
     if (assisted) return assisted;
     const enemies = this.enemies();
+    // Cible désignée de son groupe, si ce bot peut la combattre (en vue, à sa portée autour du point à tenir).
+    const focus = this.leashed && this.plan?.focus ? enemies.find((p) => p.id === this.plan!.focus) : undefined;
+    if (focus) return focus;
     const rank = (p: PlayerRuntime) => {
       const index = priorities.findIndex((group) => group.includes(p.classDef.id));
       return index === -1 ? priorities.length : index;

@@ -78,8 +78,38 @@ const SECTIONS: { title: string; note?: string; fields: Field[] }[] = [
     ],
   },
   {
-    title: "Stratégie des bots",
-    note: "Tirée au sort pour chaque équipe au début du combat, puis à chaque zone prise, selon ces poids, avec un parcours à pile ou face (sa zone proche, puis la zone adverse puis le centre, ou le centre puis la zone adverse). En finale, toute l'équipe se regroupe.",
+    title: "Commandant des bots",
+    note: "Chaque seconde, chaque équipe de bots note ses objectifs et répartit ses bots : les objectifs les mieux notés sont servis d'abord, par les bots les plus proches, et les bots qui restent renforcent la meilleure attaque. L'ordre d'un joueur (prendre ou défendre une zone) passe avant tout. En finale, toute l'équipe se regroupe.",
+    fields: [
+      { key: "botCommander", label: "Commandant (1), ou ancien tirage au sort d'une stratégie (0)" },
+      { key: "botScoreCapture", label: "Note : prendre une zone neutre" },
+      { key: "botScoreSteal", label: "Note : prendre une zone adverse" },
+      { key: "botScoreDefend", label: "Note : défendre une zone attaquée" },
+      { key: "botScoreHold", label: "Note : garder une zone tenue et calme" },
+      { key: "botScorePickups", label: "Note : envoyer un bot ramasser les soleils ou lunes (0 : jamais)" },
+      { key: "botDistanceCost", label: "Points retirés à un objectif par tranche de 10 m de trajet" },
+      { key: "botCommitBonus", label: "Bonus de l'objectif déjà en cours (évite d'en changer sans cesse)" },
+      { key: "botPushBonus", label: "Bonus des zones adverses quand tous les adversaires sont morts (au prorata)" },
+      { key: "botHumanPull", label: "Bonus de l'objectif le plus proche du chef humain de l'équipe" },
+      { key: "botGroupMin", label: "Taille minimale d'un groupe d'attaque", unit: "bots" },
+      { key: "botGuards", label: "Gardiens laissés sur chaque zone tenue et calme", unit: "bots" },
+      { key: "botRegroupRadius", label: "Regroupement avant l'attaque : rayon où le groupe doit être au complet (0 : chacun y va seul)", unit: "m" },
+      { key: "botFocus", label: "Cible désignée : le groupe attaque le même ennemi, le plus fragile (1), ou chacun choisit (0)" },
+    ],
+  },
+  {
+    title: "Imperfections des bots",
+    note: "Les bots ne sont pas des machines parfaites. Ces réglages valent pour tous les bots, avec ou sans commandant.",
+    fields: [
+      { key: "botReactionMin", label: "Délai pour remarquer un ennemi qui apparaît : au moins", unit: "s" },
+      { key: "botReactionMax", label: "Délai pour remarquer un ennemi qui apparaît : au plus", unit: "s" },
+      { key: "botHesitation", label: "Décisions sautées (hésitation)", unit: "%" },
+      { key: "botWrongTarget", label: "Cibles prises au hasard plutôt que la meilleure", unit: "%" },
+    ],
+  },
+  {
+    title: "Ancienne stratégie des bots (sans commandant)",
+    note: "Sans commandant : stratégie tirée au sort pour chaque équipe au début du combat, puis à chaque zone prise, selon ces poids, avec un parcours à pile ou face (sa zone proche, puis la zone adverse puis le centre, ou le centre puis la zone adverse). Les deux derniers réglages valent aussi avec le commandant.",
     fields: [
       { key: "botWeightGroups", label: "Deux groupes (5 visent la zone prioritaire, 3 tiennent la zone proche)" },
       { key: "botWeightBloc", label: "Bloc (toute l'équipe ensemble)" },
@@ -169,8 +199,7 @@ export function GameModeLab() {
   return (
     <div className="sound-pane game-mode">
       <p className="lab-note">
-        Règles du mode « contrôle de zones » (shared/src/controlRules.json), pour le serveur et le client. Le mode n'est pas encore branché en jeu : ces
-        réglages serviront dès qu'il le sera. Enregistrer redémarre le serveur de développement (une partie en cours est coupée).
+        Règles du mode « contrôle de zones » (shared/src/controlRules.json), pour le serveur et le client. Enregistrer redémarre le serveur de développement (une partie en cours est coupée).
       </p>
       {SECTIONS.map((section) => (
         <section key={section.title}>

@@ -46,6 +46,39 @@ export interface ControlRules {
   // la zone qu'ils tiennent est calme (dans les zones voisines, neutres ou adverses : rien à ramasser dans la sienne).
   botPickupDetour: number;
   botRoamRange: number;
+  // Commandant des bots (décidé le 2026-12-08, voir server/src/bots/commander.ts) : 1, chaque équipe de bots note ses
+  // objectifs toutes les secondes et répartit ses bots ; 0, l'ancien tirage au sort ci-dessus.
+  botCommander: number;
+  // Note de chaque objectif : prendre une zone neutre, prendre une zone adverse, défendre une zone attaquée, garder une
+  // zone tenue et calme, ramasser les soleils ou lunes.
+  botScoreCapture: number;
+  botScoreSteal: number;
+  botScoreDefend: number;
+  botScoreHold: number;
+  botScorePickups: number;
+  // Points retirés par tranche de 10 m entre un bot (ou son équipe) et l'objectif ; bonus de l'objectif déjà en cours
+  // (pour ne pas en changer sans cesse) ; bonus des zones adverses quand tous les adversaires sont morts (au prorata
+  // des morts) ; bonus de l'objectif le plus proche du chef humain de l'équipe.
+  botDistanceCost: number;
+  botCommitBonus: number;
+  botPushBonus: number;
+  botHumanPull: number;
+  // Taille minimale d'un groupe d'attaque (zone adverse, ou zone où des ennemis sont en vue) ; gardiens laissés sur
+  // chaque zone tenue et calme (0 par défaut : en duel contre l'ancien tirage, 73 % de victoires sans gardien contre
+  // 59 % avec un) ; rayon (m) du regroupement : un bot en route attend ses coéquipiers à la zone de repli
+  // tant que le groupe n'est pas au complet dans ce rayon (0 : chacun y va seul).
+  botGroupMin: number;
+  botGuards: number;
+  botRegroupRadius: number;
+  // Cible désignée : 1, les bots d'un même groupe attaquent le même ennemi (le plus fragile à leur portée) ; 0, chacun
+  // choisit sa cible.
+  botFocus: number;
+  // Imperfections des bots : délai (s) pour remarquer un ennemi qui apparaît, entre ces deux valeurs ; décisions sautées
+  // (hésitation, %) ; cibles prises au hasard (%).
+  botReactionMin: number;
+  botReactionMax: number;
+  botHesitation: number;
+  botWrongTarget: number;
   // Boss neutre (le Kraken, décidé le 2026-12-06) : apparition (minutes de combat), points de vie, Fracas des abysses
   // (colonnes d'eau sous ses cibles, revu le 2026-12-07 : dégâts, rayon d'une colonne, intervalle, préavis des ronds au
   // sol, portée : une colonne sous chaque ennemi à moins de bossSlamReach m de lui, aucun Fracas sinon (2026-12-08),
@@ -94,6 +127,24 @@ export const DEFAULT_CONTROL_RULES: ControlRules = {
   botWeightRoles: 30,
   botPickupDetour: 25,
   botRoamRange: 40,
+  botCommander: 1,
+  botScoreCapture: 100,
+  botScoreSteal: 120,
+  botScoreDefend: 150,
+  botScoreHold: 30,
+  botScorePickups: 40,
+  botDistanceCost: 10,
+  botCommitBonus: 30,
+  botPushBonus: 80,
+  botHumanPull: 50,
+  botGroupMin: 3,
+  botGuards: 0,
+  botRegroupRadius: 25,
+  botFocus: 1,
+  botReactionMin: 0.3,
+  botReactionMax: 0.8,
+  botHesitation: 15,
+  botWrongTarget: 15,
   bossSpawnMinutes: 2,
   bossHp: 15000,
   bossSlamDamage: 900,
@@ -137,6 +188,24 @@ export const CONTROL_RULE_LIMITS: Record<keyof ControlRules, { min: number; max:
   botWeightRoles: { min: 0, max: 100, step: 5 },
   botPickupDetour: { min: 0, max: 80, step: 1 },
   botRoamRange: { min: 0, max: 120, step: 1 },
+  botCommander: { min: 0, max: 1, step: 1 },
+  botScoreCapture: { min: 0, max: 500, step: 5 },
+  botScoreSteal: { min: 0, max: 500, step: 5 },
+  botScoreDefend: { min: 0, max: 500, step: 5 },
+  botScoreHold: { min: 0, max: 500, step: 5 },
+  botScorePickups: { min: 0, max: 500, step: 5 },
+  botDistanceCost: { min: 0, max: 100, step: 1 },
+  botCommitBonus: { min: 0, max: 200, step: 5 },
+  botPushBonus: { min: 0, max: 500, step: 5 },
+  botHumanPull: { min: 0, max: 500, step: 5 },
+  botGroupMin: { min: 1, max: 8, step: 1 },
+  botGuards: { min: 0, max: 4, step: 1 },
+  botRegroupRadius: { min: 0, max: 60, step: 1 },
+  botFocus: { min: 0, max: 1, step: 1 },
+  botReactionMin: { min: 0, max: 3, step: 0.05 },
+  botReactionMax: { min: 0, max: 3, step: 0.05 },
+  botHesitation: { min: 0, max: 80, step: 1 },
+  botWrongTarget: { min: 0, max: 80, step: 1 },
   bossSpawnMinutes: { min: 0, max: 60, step: 0.5 },
   bossHp: { min: 1000, max: 100000, step: 500 },
   bossSlamDamage: { min: 0, max: 5000, step: 50 },

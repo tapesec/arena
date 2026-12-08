@@ -1,6 +1,10 @@
 // Parties de bots en accéléré avec le vrai code du serveur : temps pour atteindre le seuil de victoire et origine des points.
 // Usage (depuis packages/server, pour ses dépendances) : NODE_ENV=production npx tsx ../../scripts/simulate-matches.ts <parties> <fichier de sortie>
 // Résultats commentés : analyse-seuil-1000.md.
+// Troisième argument, l'IA des bots : « regle » (défaut : la règle botCommander), « commandant » ou « tirage » pour les
+// deux équipes, « duel » (une équipe avec le commandant contre une équipe avec l'ancien tirage au sort, à tour de rôle)
+// pour mesurer une IA contre l'autre. Arguments suivants : réglages à changer pour la mesure, « cle=valeur »
+// (par exemple botGroupMin=4).
 import { writeFileSync } from "node:fs";
 import { CONTROL_RULES, campOfTeam } from "../packages/shared/src/index";
 import { ArenaRoom } from "../packages/server/src/ArenaRoom";
@@ -9,6 +13,12 @@ import { ControlSystem } from "../packages/server/src/control/ControlSystem";
 const DT = 1 / 20;
 const games = Number(process.argv[2] ?? 10);
 const out = process.argv[3] ?? "results.json";
+const mode = process.argv[4] ?? "regle";
+for (const arg of process.argv.slice(5)) {
+  const [key, value] = arg.split("=");
+  if (!(key in CONTROL_RULES) || !Number.isFinite(Number(value))) throw new Error(`Réglage inconnu : ${arg}`);
+  (CONTROL_RULES as unknown as Record<string, number>)[key] = Number(value);
+}
 
 type Sources = { zones: number; kills: number; pickups: number };
 let current: { sources: [Sources, Sources]; heldSeconds: [number[], number[]]; kills: [number, number] } | null = null;
@@ -61,6 +71,11 @@ function runGame(seed: number) {
   room.disconnect = async () => {};
   room.clock = { setTimeout: () => {}, setInterval: () => {}, clear: () => {} };
   room.roomId = `sim${seed}`;
+  // Duel : l'équipe du commandant change à chaque partie (les camps, eux, sont tirés au sort par la salle).
+  const commanderTeam = mode === "duel" ? seed % 2 : -1;
+  if (mode === "duel") room.botCommanderByTeam = [commanderTeam === 0, commanderTeam === 1];
+  if (mode === "commandant") room.botCommanderByTeam = [true, true];
+  if (mode === "tirage") room.botCommanderByTeam = [false, false];
   room.onCreate();
   current = { sources: [{ zones: 0, kills: 0, pickups: 0 }, { zones: 0, kills: 0, pickups: 0 }], heldSeconds: [[0, 0, 0], [0, 0, 0]], kills: [0, 0] };
   const reachedAt: (number | null)[] = [null, null];
@@ -98,6 +113,9 @@ function runGame(seed: number) {
     seed,
     campSwap: room.state.campSwap,
     winnerCamp: winnerTeam >= 0 ? campOfTeam(winnerTeam, room.state.campSwap) : -1,
+    winnerTeam,
+    commanderTeam,
+    commanderCamp: commanderTeam >= 0 ? campOfTeam(commanderTeam, room.state.campSwap) : -1,
     reachedAt,
     atReach,
     end: Math.round(end),
@@ -113,11 +131,17 @@ function runGame(seed: number) {
   return result;
 }
 
+// La salle journalise chaque zone prise et chaque stratégie tirée : inutile ici.
+const log = console.log;
+console.log = () => {};
 const results = [];
+let wins = 0;
 for (let i = 0; i < games; i++) {
   const t0 = Date.now();
   const r = runGame(i);
   results.push(r);
   writeFileSync(out, JSON.stringify(results, null, 1));
-  console.log(`partie ${i + 1}/${games} : seuil ${r.reachedAt.map((x) => (x === null ? "-" : Math.round(x))).join(" / ")} s, fin ${r.end} s, sources ${JSON.stringify(r.sources)} (${Math.round((Date.now() - t0) / 1000)} s réels)`);
+  if (r.commanderTeam >= 0 && r.winnerTeam === r.commanderTeam) wins++;
+  log(`partie ${i + 1}/${games} : seuil ${r.reachedAt.map((x) => (x === null ? "-" : Math.round(x))).join(" / ")} s, fin ${r.end} s, sources ${JSON.stringify(r.sources)} (${Math.round((Date.now() - t0) / 1000)} s réels)`);
 }
+if (mode === "duel") log(`commandant : ${wins} victoires sur ${games} (${Math.round((100 * wins) / games)} %)`);
