@@ -80,6 +80,8 @@ export const PlayerState = schema(
     colorIndex: t.uint8().default(0),
     hp: t.uint16().default(0),
     maxHp: t.uint16().default(0),
+    // Mort en contrôle de zones : secondes (arrondies au-dessus) avant son retour dans sa zone de départ ; 0 sinon.
+    respawnIn: t.uint8().default(0),
     // Les ressources se régénèrent par fractions : on les garde en flottant.
     // Une classe n'utilise qu'une des deux ; l'autre a un maximum à 0.
     mana: t.float32().default(0),
@@ -142,9 +144,8 @@ export const ArenaState = schema(
     pickups: t.map(PickupState),
     // Finale : un camp a atteint le seuil, ou le temps est écoulé (des morts sont de nouveau définitives).
     final: t.boolean().default(false),
-    // Secondes avant la fin du temps de la partie, et avant la prochaine vague de réapparition.
+    // Secondes avant la fin du temps de la partie.
     matchTimeLeft: t.float32().default(0),
-    respawnIn: t.float32().default(0),
     // Camps qui réapparaissent encore (bit 0 : l'Aube, bit 1 : le Crépuscule).
     respawning: t.uint8().default(3),
     // Annonce de la finale : secondes de pause qui restent (0 : le combat tourne). Voir FINAL_PAUSE.

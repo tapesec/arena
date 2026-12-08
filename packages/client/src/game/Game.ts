@@ -593,7 +593,7 @@ export class Game {
     stage.previewZones(owners);
   }
 
-  // Mort, son camp réapparaît encore à la prochaine vague (contrôle de zones).
+  // Mort, son camp réapparaît encore (contrôle de zones) : il revient après respawnInterval secondes.
   private get awaitingRespawn(): boolean {
     const self = this.self;
     const state = this.matchState;
@@ -1653,7 +1653,7 @@ export class Game {
 
   // Le brouillard s'affiche quand le serveur l'applique : en préparation et en combat, sauf en spectateur.
   private updateFog(dt: number, self: PlayerVisual | undefined, phase: MatchPhase) {
-    // Mort en attendant la prochaine vague (contrôle de zones) : on garde la vue de son équipe.
+    // Mort en attendant son retour (contrôle de zones) : on garde la vue de son équipe.
     const active = !!self && (phase === "preparation" || phase === "fighting") && (!this.isSpectating || this.awaitingRespawn);
     this.fog.setEnabled(active);
     if (!active) return;
@@ -1677,7 +1677,7 @@ export class Game {
     const targetFrame = self && target ? buildTargetFrame(self, target, nameOf) : null;
     // Soi en premier (F1), puis les coéquipiers dans l'ordre de leurs touches (F2 à F8).
     const group = self ? buildGroup(self, this.groupMembers(), target, nameOf) : [];
-    const matchFrame = buildMatchFrame(this.matchState, self?.state.team ?? 0);
+    const matchFrame = buildMatchFrame(this.matchState, self?.state.team ?? 0, self?.state.respawnIn ?? 0);
     const teammates = self ? buildTeammates(self, this.players.values()) : [];
     const loading = buildLoading(this.matchState.loading, this.room.sessionId, this.sentLoadPercent);
     const loaded = this.loading.progress >= 1;

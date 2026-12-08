@@ -120,7 +120,7 @@ export interface ControlFrame {
   myCamp: number;
   // Finale, et son nom : Daybreak (l'Aube au seuil, le Crépuscule ne réapparaît plus), Nightfall (l'inverse), Eclipse
   // (plus personne ne réapparaît : les deux camps au seuil, ou fin du temps) ; secondes restantes de la partie et avant
-  // la prochaine vague (arrondies) ; son camp réapparaît encore.
+  // son retour s'il est mort (arrondies) ; son camp réapparaît encore.
   final: boolean;
   finalPhase: FinalPhase | null;
   timeLeft: number;

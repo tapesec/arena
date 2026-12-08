@@ -25,7 +25,7 @@ export interface ControlRules {
   pickupMaxPerZone: number;
   // Seuil de ressources qui déclenche la finale (le camp d'en face ne réapparaît plus).
   victoryThreshold: number;
-  // Intervalle (s) entre deux vagues de réapparition.
+  // Délai (s) entre la mort d'un joueur et son retour dans sa zone de départ.
   respawnInterval: number;
   // Durée (min) de la partie avant la mort définitive pour les deux camps.
   matchMinutes: number;

@@ -40,7 +40,7 @@ const SECTIONS: { title: string; note?: string; fields: Field[] }[] = [
     title: "Déroulement",
     fields: [
       { key: "victoryThreshold", label: "Seuil de la finale (le camp d'en face ne réapparaît plus)" },
-      { key: "respawnInterval", label: "Vague de réapparition toutes les", unit: "s" },
+      { key: "respawnInterval", label: "Réapparition d'un mort après", unit: "s" },
       { key: "matchMinutes", label: "Durée de la partie (puis mort définitive pour tous)", unit: "min" },
       { key: "spawnProtectionRadius", label: "Zone protégée autour des départs (rien à travers sa limite)", unit: "m" },
     ],

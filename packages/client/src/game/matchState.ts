@@ -21,11 +21,10 @@ export interface MatchStateView {
   resources0?: number;
   resources1?: number;
   pickups?: Map<string, { x: number; z: number; zone: number }>;
-  // Finale (des morts sont définitives), temps restant de la partie et avant la prochaine vague, camps qui réapparaissent
+  // Finale (des morts sont définitives), temps restant de la partie, camps qui réapparaissent
   // encore (bit 0 : l'Aube, bit 1 : le Crépuscule), rayon de la zone de jeu qui se resserre (0 : aucun).
   final?: boolean;
   matchTimeLeft?: number;
-  respawnIn?: number;
   respawning?: number;
   shrinkRadius?: number;
   // Annonce de la finale : secondes de pause qui restent (0 : le combat tourne).

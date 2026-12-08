@@ -51,6 +51,8 @@ export interface PlayerView {
   colorIndex: number;
   hp: number;
   maxHp: number;
+  // Mort en contrôle de zones : secondes avant son retour dans sa zone de départ.
+  respawnIn?: number;
   mana: number;
   maxMana: number;
   endurance: number;

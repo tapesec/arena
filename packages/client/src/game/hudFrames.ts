@@ -78,7 +78,8 @@ export function buildGroup(self: PlayerVisual, members: PlayerVisual[], target: 
   }));
 }
 
-export function buildMatchFrame(state: MatchStateView, myTeam: number): MatchFrame {
+// respawnIn : secondes avant son retour, s'il est mort (contrôle de zones).
+export function buildMatchFrame(state: MatchStateView, myTeam: number, respawnIn = 0): MatchFrame {
   return {
     phase: state.phase,
     timeLeft: Math.ceil(state.phaseTimeLeft),
@@ -90,7 +91,7 @@ export function buildMatchFrame(state: MatchStateView, myTeam: number): MatchFra
     teamSize: state.teamSize,
     camp: campOf(myTeam, state.campSwap),
     winner: state.winner,
-    ...(state.zones && { control: buildControlFrame(state, campOf(myTeam, state.campSwap)) }),
+    ...(state.zones && { control: buildControlFrame(state, campOf(myTeam, state.campSwap), respawnIn) }),
   };
 }
 
@@ -104,7 +105,7 @@ export function finalPhase(respawning: number): FinalPhase {
 
 // Zones et ressources vues par son camp. La progression est arrondie au vingtième : le HUD ne se redessine pas à chaque
 // mise à jour du serveur.
-export function buildControlFrame(state: MatchStateView, myCamp: number): ControlFrame {
+export function buildControlFrame(state: MatchStateView, myCamp: number, respawnIn = 0): ControlFrame {
   const side = (camp: number) => (camp === -1 ? null : camp === myCamp ? ("ally" as const) : ("enemy" as const));
   const zones = Array.from(state.zones ?? [], (zone) => ({
     owner: side(zone.owner),
@@ -123,7 +124,7 @@ export function buildControlFrame(state: MatchStateView, myCamp: number): Contro
     final: !!state.final,
     finalPhase: state.final ? finalPhase(respawning) : null,
     timeLeft: Math.ceil(state.matchTimeLeft ?? 0),
-    respawnIn: Math.ceil(state.respawnIn ?? 0),
+    respawnIn,
     canRespawn: (respawning & (1 << myCamp)) !== 0,
     shrinkRadius: Math.round(state.shrinkRadius ?? 0),
   };
