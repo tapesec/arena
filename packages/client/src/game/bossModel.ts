@@ -1,6 +1,7 @@
 import { LoadAssetContainerAsync } from "@babylonjs/core/Loading/sceneLoader";
 import type { AssetContainer } from "@babylonjs/core/assetContainer";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
+import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { Scene } from "@babylonjs/core/scene";
@@ -167,6 +168,9 @@ const FLASH_SECONDS = 0.18;
 const FLASH_ALPHA = 0.45;
 // Sortie de l'eau (son arrivée, voir bossIntro.ts) : profondeur de départ (m) sous sa place.
 const EMERGE_DEPTH = 9;
+// Boîte englobante (tri des objets hors champ) : celle du modèle au repos, agrandie de BOUNDS_GROW (ses tentacules
+// ondulent et fouettent). Elle suit son ancre, son flottement et le Fracas (il se dresse : c'est tout le modèle qui monte).
+const BOUNDS_GROW = 1.5;
 
 export class BossModel {
   private holder: TransformNode;
@@ -175,6 +179,10 @@ export class BossModel {
   private time = Math.random() * 10;
   private deathTime: number | null = null;
   private disposed = false;
+  // Maillages dessinés (avec des sommets) : leur boîte dit s'il est dans le champ de la caméra.
+  private bodies: Mesh[] = [];
+  // Hors champ à l'image précédente : au retour, chaînes et remous repartent sans élan.
+  private hidden = true;
   private chains = new Map<ChainName, Chain>();
   private wheel: Joint | null = null;
   private head: Joint | null = null;
@@ -224,10 +232,9 @@ export class BossModel {
         for (const mesh of this.meshes) {
           mesh.overlayColor.set(1, 1, 1);
           mesh.isPickable = false;
-          // Le modèle bouge (os) : sa boîte englobante ne doit pas le faire disparaître au bord de l'écran.
-          mesh.alwaysSelectAsActiveMesh = true;
         }
         this.rig(container.transformNodes);
+        this.widenBounds();
       })
       .catch((error: unknown) => console.error("Kraken : chargement impossible", error));
   }
@@ -248,6 +255,31 @@ export class BossModel {
   // Sa place (l'ancre posée par le jeu ou l'éditeur), dont le modèle s'écarte en flottant, se dressant ou sursautant.
   private get anchor(): TransformNode | null {
     return this.holder.parent as TransformNode | null;
+  }
+
+  // Boîte englobante calculée une fois (modèle au repos, squelette appliqué, et sans lui par prudence), agrandie de
+  // BOUNDS_GROW autour de son centre : le modèle sort du tri des objets hors champ (plus d'affichage forcé), et update
+  // s'en sert pour ne pas animer ce qui ne se voit pas.
+  private widenBounds() {
+    this.bodies = this.meshes.filter((mesh): mesh is Mesh => mesh.getTotalVertices() > 0);
+    for (const mesh of this.bodies) {
+      const min = mesh.getBoundingInfo().minimum.clone();
+      const max = mesh.getBoundingInfo().maximum.clone();
+      mesh.refreshBoundingInfo({ applySkeleton: true, updatePositionsArray: false });
+      min.minimizeInPlace(mesh.getBoundingInfo().minimum);
+      max.maximizeInPlace(mesh.getBoundingInfo().maximum);
+      const center = min.add(max).scaleInPlace(0.5);
+      const half = max.subtract(min).scaleInPlace(0.5 * BOUNDS_GROW);
+      mesh.getBoundingInfo().reConstruct(center.subtract(half), center.add(half), mesh.computeWorldMatrix(true));
+    }
+  }
+
+  // Dans le champ de la caméra active (sa boîte agrandie, voir widenBounds).
+  private get inView(): boolean {
+    const camera = this.holder.getScene().activeCamera;
+    if (!camera) return true;
+    for (const mesh of this.bodies) if (camera.isInFrustum(mesh)) return true;
+    return false;
   }
 
   // Os du modèle : les chaînes des tentacules (tentL0, tentL1… dans l'ordre) et la barre.
@@ -379,7 +411,8 @@ export class BossModel {
     return this.tip;
   }
 
-  // À chaque image : flottement, tentacules, barre, Fracas (il se dresse), mort (il sombre).
+  // À chaque image : flottement, tentacules, barre, Fracas (il se dresse), mort (il sombre). Hors du champ de la caméra,
+  // seuls les horloges et sa place (flottement, sortie de l'eau, sursaut, mort) avancent : ni os ni remous.
   update(dt: number, alive: boolean, slamming: number) {
     this.time += dt;
     if (!alive && this.deathTime === null) this.deathTime = 0;
@@ -408,22 +441,31 @@ export class BossModel {
     this.holder.rotation.y = FRONT_YAW;
     this.holder.rotation.z = Math.sin(t * 0.9) * SWAY - flinch * FLINCH_TILT;
     this.holder.rotation.x = Math.sin(t * 0.7 + 1) * SWAY;
-    this.animateTentacles(dt, rise, dying);
-    this.animateLimbs(rise, dying, flinch * FLINCH_CURL);
     // Peau qui blanchit un instant au coup.
     const flash = Math.max(0, 1 - this.flinchTime / FLASH_SECONDS) * FLASH_ALPHA;
     for (const mesh of this.meshes) {
       mesh.renderOverlay = flash > 0;
       mesh.overlayAlpha = flash;
     }
+    if (!this.inView) {
+      // Les coups de fouet en cours se terminent hors champ ; les gouttes en l'air tombent sans qu'on les voie.
+      for (const chain of this.chains.values()) chain.whip += dt;
+      this.drops = [];
+      this.hidden = true;
+      return;
+    }
+    const back = this.hidden;
+    this.hidden = false;
+    this.animateTentacles(dt, rise, dying);
+    this.animateLimbs(rise, dying, flinch * FLINCH_CURL);
     if (this.head) {
       const turn =
         Math.sin((t * Math.PI * 2) / HEAD_PERIOD) * HEAD_TURN * (1 - dying) + (flinch > 0 ? Math.sin(this.flinchTime * Math.PI * 9) * flinch * FLINCH_SHAKE : 0);
       const nod = Math.sin((t * Math.PI * 2) / (HEAD_PERIOD * 0.45)) * HEAD_NOD + dying * 0.3 - flinch * FLINCH_HEAD;
       this.bendJoint(this.head, turn, nod);
     }
-    this.swingChains(dt);
-    this.stirWater(dt, alive);
+    this.swingChains(dt, back);
+    this.stirWater(dt, alive, back);
     if (this.wheel) {
       const angle = Math.sin((t * Math.PI * 2) / WHEEL_PERIOD) * WHEEL_TURN * (1 - dying);
       Quaternion.RotationAxisToRef(this.wheel.bend, angle, this.turn);
@@ -478,7 +520,8 @@ export class BossModel {
 
   // Chaînes pendantes : chaque maillon est un pendule pesant accroché à ce qui le porte. Son bout tombe sous la gravité,
   // retenu à la longueur du maillon ; quand le Kraken flotte, se dresse ou agite la tentacule qui le porte, il balance.
-  private swingChains(frameDt: number) {
+  // reset : retour dans le champ (le maillon repart au repos).
+  private swingChains(frameDt: number, reset: boolean) {
     if (!this.links.length) return;
     const dt = Math.min(frameDt, 0.05);
     // Repères du monde à jour (les os viennent d'être tournés).
@@ -493,9 +536,9 @@ export class BossModel {
       const restTip = link.child.getAbsolutePosition();
       const length = Vector3.Distance(head, restTip);
       if (length < 1e-4) continue;
-      // Premier passage, image très en retard (onglet en arrière-plan) ou attache qui a sauté (Kraken déplacé dans
-      // l'éditeur) : le maillon repart au repos, sans élan.
-      if (!link.tip || frameDt > 0.1 || Vector3.Distance(link.tip, head) > length * 1.5) {
+      // Premier passage, retour dans le champ, image très en retard (onglet en arrière-plan) ou attache qui a sauté
+      // (Kraken déplacé dans l'éditeur) : le maillon repart au repos, sans élan.
+      if (!link.tip || reset || frameDt > 0.1 || Vector3.Distance(link.tip, head) > length * 1.5) {
         link.tip = restTip.clone();
         link.velocity.setAll(0);
       }
@@ -517,8 +560,9 @@ export class BossModel {
     }
   }
 
-  // Remous dans l'eau autour de lui (s'il est dans l'eau, et son modèle chargé).
-  private stirWater(frameDt: number, alive: boolean) {
+  // Remous dans l'eau autour de lui (s'il est dans l'eau, et son modèle chargé). back : retour dans le champ (les
+  // positions des os retenues pour leur vitesse sont trop vieilles).
+  private stirWater(frameDt: number, alive: boolean, back: boolean) {
     // Image très en retard (onglet en arrière-plan) : pas de rattrapage de toute l'écume perdue.
     const dt = Math.min(frameDt, 0.1);
     const water = this.water;
@@ -581,8 +625,8 @@ export class BossModel {
       let touch = this.touches.get(node);
       if (!touch) this.touches.set(node, (touch = { timer: Math.random() * TOUCH_EVERY[1], last: null }));
       const at = node.getAbsolutePosition();
-      // Vitesse sur l'image réelle (pas après une image très en retard : elle serait fausse).
-      const speed = touch.last && frameDt > 0 && frameDt <= 0.1 ? Vector3.Distance(at, touch.last) / frameDt : 0;
+      // Vitesse sur l'image réelle (pas après une image très en retard ni au retour dans le champ : elle serait fausse).
+      const speed = touch.last && !back && frameDt > 0 && frameDt <= 0.1 ? Vector3.Distance(at, touch.last) / frameDt : 0;
       (touch.last ??= new Vector3()).copyFrom(at);
       touch.timer -= dt;
       if (touch.timer > 0 || Math.abs(at.y - surface) > TOUCH_BAND || touches >= TOUCHES_PER_FRAME) continue;
