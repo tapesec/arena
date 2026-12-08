@@ -924,10 +924,11 @@ export class MapStage {
     return Math.max(this.waterSurface(x, z), level);
   }
 
-  // Point dans l'eau (assez profonde pour y faire jaillir une colonne), pas sur la berge ni sur un ponton (le sol du jeu,
-  // terrainHeight, compte le dessus des décors praticables ; le relief en cours d'édition, lui, non).
+  // Point dans l'eau (assez profonde pour y faire jaillir une colonne), pas sur la berge ni sur un ponton : le relief en
+  // cours d'édition, et le dessus des décors praticables de la carte publiée (ARENA : un ponton ajouté ou retiré dans le
+  // brouillon n'y est pas encore ; ce n'est qu'un aperçu).
   private inWater(x: number, z: number): boolean {
-    const ground = Math.max(terrainHeight(x, z), this.grids ? mapHeight(this.grids, x, z) : -Infinity);
+    const ground = Math.max(this.grids ? mapHeight(this.grids, x, z) : 0, ARENA.walkTop(x, z) ?? -Infinity);
     return this.waterSurface(x, z) > ground + 0.3;
   }
 
@@ -2358,22 +2359,27 @@ export class MapStage {
       const at = time % cycle;
       slamming = at < CONTROL_RULES.bossSlamWarning ? at / CONTROL_RULES.bossSlamWarning : 0;
       // Trois points devant lui, à portée de son Fracas (40, 65 et 90 % de bossSlamReach) : ronds pendant le préavis, puis
-      // les colonnes jaillissent. Calculés une fois par cycle, dans l'eau autant que possible (l'étang est petit : on
-      // tourne autour de lui, puis on se rapproche, jusqu'à trouver de l'eau).
+      // les colonnes jaillissent. Calculés une fois par cycle, dans l'eau autant que possible (l'étang est petit).
       const cycleBefore = Math.floor(before / cycle);
       const cycleNow = Math.floor(time / cycle);
       const fresh = cycleNow !== cycleBefore || before === 0;
       const boss = this.bossSpot;
       if (fresh) this.previewSpots = [-0.5, 0, 0.5].map((side, i) => {
         const reach = CONTROL_RULES.bossSlamReach * (0.4 + i * 0.25);
-        for (let distance = reach; distance >= 2; distance -= 1) {
-          for (let k = 0; k <= 12; k++) {
-            const angle = boss.ry + side + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.25;
-            const x = boss.x + Math.sin(angle) * distance;
-            const z = boss.z + Math.cos(angle) * distance;
-            // Toute la colonne dans l'eau, pas seulement son centre.
-            const r = CONTROL_RULES.bossSlamRadius;
-            if ([[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]].every(([dx, dz]) => this.inWater(x + dx, z + dz))) return { x, z };
+        // D'abord à peu près devant lui (jusqu'à ±0,75 rad) en se rapprochant, puis plus sur les côtés.
+        for (const [from, to] of [
+          [0, 6],
+          [7, 12],
+        ]) {
+          for (let distance = reach; distance >= 2; distance -= 1) {
+            for (let k = from; k <= to; k++) {
+              const angle = boss.ry + side + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.25;
+              const x = boss.x + Math.sin(angle) * distance;
+              const z = boss.z + Math.cos(angle) * distance;
+              // Toute la colonne dans l'eau, pas seulement son centre.
+              const r = CONTROL_RULES.bossSlamRadius;
+              if ([[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]].every(([dx, dz]) => this.inWater(x + dx, z + dz))) return { x, z };
+            }
           }
         }
         const angle = boss.ry + side;
