@@ -137,7 +137,6 @@ export interface MinimapFrame {
   enemies: { x: number; z: number }[];
 }
 
-// Annonce d'une zone prise ou ramenée à neutre.
 // Annonce du Kraken (retour au fond, défaite) : texte, et couleur (ally : bonne nouvelle pour son camp).
 export interface BossNotice {
   text: string;
@@ -145,6 +144,7 @@ export interface BossNotice {
   at: number;
 }
 
+// Annonce d'une zone prise ou ramenée à neutre.
 export interface ZoneNotice {
   zone: number;
   // Prise (le camp « by » la tient désormais) ou neutralisée.

@@ -1339,7 +1339,7 @@ function NpcPanel({ stage, control }: { stage: MapStage; control: MapControl }) 
         <NumberField label="Portée d'aggro (m)" value={boss.range} step={1} min={BOSS_RANGE_MIN} onChange={(range) => change({ range: Math.min(BOSS_RANGE_MAX, Math.max(BOSS_RANGE_MIN, range)) })} />
       </div>
       <p className="lab-note">
-        Clic sur le Kraken (outil Décors) ou « Choisir » : ses flèches le déplacent comme un décor ; un clic ailleurs ou Échap le quitte. Orientation : là où il regarde sans cible (mode Tourner des poignées) ; en combat, il se tourne vers sa cible. Hauteur : celle du bas du Kraken par rapport à la surface de l'eau (négative : plongé), aussi à la flèche verte. Il tombe du ciel au bout de {CONTROL_RULES.bossSpawnMinutes} min de combat, à cet endroit, et n'en bouge plus. Il ne vise et ne tire que dans le cercle vert (sa portée d'aggro, de {BOSS_RANGE_MIN} à {BOSS_RANGE_MAX} m).
+        Clic sur le Kraken (outil Décors) ou « Choisir » : ses flèches le déplacent comme un décor ; un clic ailleurs ou Échap le quitte. Orientation : là où il regarde sans cible (mode Tourner des poignées) ; en combat, il se tourne vers sa cible. Hauteur : celle du bas du Kraken par rapport à la surface de l'eau (négative : plongé), aussi à la flèche verte. Il sort de l'étang au bout de {CONTROL_RULES.bossSpawnMinutes} min de combat (le combat est en pause le temps de son arrivée), à cet endroit, et n'en bouge plus. Il ne vise et ne tire que dans le cercle vert (sa portée d'aggro, de {BOSS_RANGE_MIN} à {BOSS_RANGE_MAX} m).
         Ses gestes se regardent dans l'onglet NPC.
       </p>
     </>

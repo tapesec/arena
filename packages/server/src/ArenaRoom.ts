@@ -116,11 +116,11 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
   // Finale annoncée en dernier (camps qui réapparaissent encore, -1 : pas de finale) : une nouvelle annonce met le combat
   // en pause (voir FINAL_PAUSE).
   private announcedFinal = -1;
-  // Le Kraken : boss en jeu (null avant son apparition, après sa mort ou son retour au fond), faveur du camp qui l'a
-  // achevé.
-  // Il n'apparaît qu'une fois par partie (sinon il reviendrait après sa mort).
+  // Le Kraken est-il déjà venu : il n'apparaît qu'une fois par partie (sinon il reviendrait après sa mort).
   private bossSpawned = false;
+  // Le Kraken en jeu (null avant son apparition, après sa mort ou son retour au fond).
   private boss: BossBrain | null = null;
+  // Faveur du camp qui l'a achevé, jusqu'à quand.
   private blessing: { team: number; until: number } | null = null;
   // Joueurs dont le banc de mesure a été reçu (un seul par joueur et par partie).
   private benched = new Set<string>();

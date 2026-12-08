@@ -103,7 +103,7 @@ interface Chain {
 export type BossPose = "idle" | "intro" | "shot" | "slam" | "hurt" | "death";
 
 // L'eau de la carte, vue du Kraken : sa surface en (x, z) (-Infinity : pas d'eau) et les particules d'eau (voir
-// ambience.ts : kraken-ring, kraken-foam, kraken-splash, kraken-touch).
+// ambience.ts : kraken-ring, kraken-foam, kraken-splash, kraken-touch, kraken-drip, kraken-drop, kraken-ink).
 export interface BossWater {
   surface(x: number, z: number): number;
   emit(name: string, x: number, y: number, z: number, count?: number, scale?: number): void;

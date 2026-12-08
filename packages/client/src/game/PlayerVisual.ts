@@ -30,11 +30,11 @@ export interface EffectView {
 
 // Hauteur (m) d'un personnage projeté par une colonne d'eau du Kraken.
 const LIFT_HEIGHT = 2.6;
-// Hauteur du Kraken par rapport à l'eau sur la carte du jeu (réglée dans l'éditeur, section PNJ).
 // Sursaut du Kraken (voir watchBossHits) : écart minimal (s), part de sa vie perdue pour le déclencher ; paliers d'encre.
 const BOSS_FLINCH_EVERY = 3.5;
 const BOSS_FLINCH_SHARE = 0.01;
 const BOSS_INK_STEPS = [0.75, 0.5, 0.25];
+// Hauteur du Kraken par rapport à l'eau sur la carte du jeu (réglée dans l'éditeur, section PNJ).
 const BOSS_DEPTH = ARENA_BOSS.y;
 
 // Ce que le client lit dans l'état synchronisé par le serveur.

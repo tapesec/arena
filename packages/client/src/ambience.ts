@@ -321,7 +321,7 @@ const KINDS: Kind[] = [
     gravity: 9,
   },
   // Le Kraken dans l'étang (voir game/bossModel.ts) : grands ronds autour de son corps, couronne d'écume, gerbes (coups
-  // de fouet, tentacules qui fendent l'eau), vague du Fracas des abysses.
+  // de fouet, tentacules qui fendent l'eau), vague de son arrivée.
   {
     name: "kraken-ring",
     count: 24,
@@ -473,6 +473,7 @@ const KINDS: Kind[] = [
     spin: 0.15,
   },
   {
+    // Vague qui s'étale quand il sort de l'eau, à son arrivée (voir game/bossIntro.ts).
     name: "kraken-wave",
     count: 4,
     bank: -1,
@@ -660,7 +661,7 @@ export class Ambience {
   }
 
   // Lance « count » particules de la sorte « name » en (x, y, z) (pas du personnage dans l'eau…), si elles sont libres.
-  // scale : taille des particules (1 : celle de la sorte ; la vague du Fracas suit son rayon).
+  // scale : taille des particules (1 : celle de la sorte ; les ronds des colonnes du Fracas suivent leur rayon).
   emit(name: string, x: number, y: number, z: number, count = 1, scale = 1) {
     if (!this.enabled) return;
     const layer = this.layers.find((l) => l.kind.name === name);

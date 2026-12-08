@@ -2458,7 +2458,8 @@ export class MapStage {
       preview.model.stain = 1;
     }
     preview.model.update(dt, pose !== "death", slamming);
-    // Coups reçus : un sursaut toutes les 3,5 s ; après update, qui le ramène à la vie en quittant la pose Mort (comme en jeu au plus), de l'encre une fois sur trois.
+    // Coups reçus : un sursaut toutes les 3,5 s (au plus vite, comme en jeu), de l'encre une fois sur trois. Après update,
+    // qui ramène le modèle à la vie quand on quitte la pose Mort.
     if (pose === "hurt" && (before === 0 || Math.floor(time / 3.5) !== Math.floor(before / 3.5))) {
       preview.model.flinch();
       if (Math.floor(time / 3.5) % 3 === 0) preview.model.ink();

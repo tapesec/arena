@@ -204,7 +204,6 @@ const SPECTATOR_SPEED = 18;
 
 // Identifiant donné par le serveur aux coups d'auto-attaque dans les événements de combat.
 const AUTO_ATTACK_ID = "auto";
-// Issues possibles d'un coup d'auto-attaque (le coup est porté, qu'il touche ou non).
 // Musique du Kraken : il attaque à moins de sa portée d'aggro + BOSS_MUSIC_MARGIN m de nous.
 const BOSS_MUSIC_MARGIN = 10;
 // Portée d'aggro du Kraken sur la carte (m).
@@ -212,6 +211,7 @@ const BOSS_RANGE = ARENA_BOSS.range;
 // Elle s'arrête quand on est mort, ou à plus de sa portée + BOSS_MUSIC_LEAVE m pendant BOSS_MUSIC_LEAVE_SECONDS s.
 const BOSS_MUSIC_LEAVE = 20;
 const BOSS_MUSIC_LEAVE_SECONDS = 3;
+// Issues possibles d'un coup d'auto-attaque (le coup est porté, qu'il touche ou non).
 const SWING_EVENTS = new Set<CombatEvent["kind"]>(["damage", "blocked", "evaded", "absorbed", "intercepted"]);
 // Point visé pour savoir si une maison cache le joueur : le milieu de son corps.
 // Au-delà de ces dégâts (ou sur un critique), la réaction est plus marquée.
