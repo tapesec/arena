@@ -318,6 +318,8 @@ export class Game {
     });
     this.scene = new Scene(this.engine);
     this.renderScale.attachScene(this.scene);
+    // Illustration de l'encadré d'arrivée du Kraken : chargée d'avance (l'encadré ne dure que quelques secondes).
+    new Image().src = "/kraken-illu.webp";
     // Banc de mesure des performances (?bench) : résultats envoyés au serveur pour la télémétrie.
     if (new URLSearchParams(location.search).has("bench")) {
       this.perfBench = new PerfBench(this.engine, this.scene, canvas, (results) => this.room.send("bench", { results }));
@@ -596,7 +598,9 @@ export class Game {
     const boss = this.players.get(BOSS_ID);
     boss?.setBossIntro(intro.emergence, intro.stain);
     if (intro.banner !== useHudStore.getState().bossAnnounce) useHudStore.getState().setBossAnnounce(intro.banner);
-    if (!intro.done) return;
+    // Fini de notre côté, mais la levée de la pause n'est pas encore arrivée du serveur : on attend (sinon l'image se
+    // décolorerait un instant, comme pour une finale).
+    if (!intro.done || this.paused) return;
     boss?.setBossIntro(1, 1);
     useHudStore.getState().setMinimapPing({ x: intro.x, z: intro.z });
     this.bossIntro = null;
@@ -1337,6 +1341,8 @@ export class Game {
       // Un allié se reconnaît à son pseudo, un ennemi à sa classe.
       const label = enemy ? (classId ? className(classId) : "") : player.state.name;
       const side = enemy ? "enemy" : player === this.self ? "self" : "ally";
+      // Le Kraken encore sous l'eau pendant son arrivée : pas de nom au-dessus de l'étang vide.
+      if (player.sessionId === BOSS_ID && this.bossIntro && this.bossIntro.emergence < 0.6) continue;
       this.overlay.setBadge(player.sessionId, player.root, classId, label, side, player.isAlive, player.sessionId === this.targetId ? this.targetMark(player, targetBlocked) : null);
       // Incantation d'un ennemi, sous son nom (la sienne et celle d'un allié se lisent dans les cadres).
       const casting = enemy && player.isAlive ? player.state.castAbility : "";

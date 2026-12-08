@@ -624,6 +624,12 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
   // encadré, caméra, il sort de l'eau, voir client bossIntro.ts), puis il entre en jeu.
   private updateBoss(dt: number, elapsed: number) {
     if (!this.bossSpawned && elapsed >= CONTROL_RULES.bossSpawnMinutes * 60) {
+      const home = normalizeControl(ARENA_MAP.control).boss ?? { x: 0, z: 0 };
+      // La zone qui se resserre a déjà atteint l'étang : il ne viendra pas (il repartirait aussitôt).
+      if (this.state.shrinkRadius > 0 && Math.hypot(home.x, home.z) + BOSS_BODY_RADIUS >= this.state.shrinkRadius) {
+        this.bossSpawned = true;
+        return;
+      }
       this.spawnBoss();
       this.state.pauseLeft = Math.max(this.state.pauseLeft, BOSS_INTRO_SECONDS);
     }
@@ -635,6 +641,10 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
   private retreatBossIfReached(radius: number) {
     const boss = this.combat.players.get(BOSS_ID);
     if (!boss?.alive || Math.hypot(boss.state.x, boss.state.z) + BOSS_BODY_RADIUS < radius) return;
+    // Une incantation en cours (Fracas) s'arrête : il ne sombre pas dressé.
+    boss.state.castAbility = "";
+    boss.state.castElapsed = 0;
+    boss.state.castDuration = 0;
     this.combat.remove(BOSS_ID);
     boss.state.hp = 0;
     this.boss = null;
