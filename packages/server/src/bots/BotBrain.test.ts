@@ -402,6 +402,34 @@ describe("Bots : décisions par scores", () => {
     sim.run(4);
     assert.ok(distance(arcaniste.state, pretre.state) < 15, `à ${distance(arcaniste.state, pretre.state).toFixed(1)} m du Prêtre`);
   });
+
+  it("Arcaniste : à l'abri près du Prêtre, il se bat de là sans va-et-vient ; rooté, il se bat sur place", () => {
+    const sim = new Sim();
+    const arcaniste = sim.spawn("a", "arcaniste", 0, 5, 0, 0, true);
+    sim.spawn("p", "pretre", 0, 5, -11);
+    const enemy = sim.spawn("e", "arcaniste", 1, 5, 28);
+    sim.combat.setTarget(enemy.id, arcaniste.id);
+    const keepLow = () => (arcaniste.state.hp = Math.round(arcaniste.state.maxHp * 0.3));
+    keepLow();
+    const hp = enemy.state.hp;
+    for (let i = 0; i < 12; i++) {
+      sim.run(0.5);
+      keepLow();
+    }
+    assert.ok(enemy.state.hp < hp, "il n'a lancé aucun sort");
+    // Rooté loin du Prêtre : il lance ses sorts au lieu de se traîner vers lui.
+    const sim2 = new Sim();
+    const rooted = sim2.spawn("a", "arcaniste", 0, 5, 0, 0, true);
+    sim2.spawn("p", "pretre", 0, 5, -30);
+    const foe = sim2.spawn("e", "arcaniste", 1, 5, 20);
+    sim2.combat.setTarget(foe.id, rooted.id);
+    rooted.state.hp = Math.round(rooted.state.maxHp * 0.3);
+    addEffect(rooted, "root", 10, foe.id);
+    const start = { x: rooted.state.x, z: rooted.state.z };
+    sim2.run(3);
+    assert.ok(foe.state.hp < foe.state.maxHp, "rooté, il n'a lancé aucun sort");
+    assert.ok(distance(rooted.state, start) < 0.5);
+  });
 });
 
 describe("Bots : ordres", () => {

@@ -143,10 +143,14 @@ abstract class CasterBot extends BotBrain {
     return isMelee(enemy) ? CASTER_MIN_DISTANCE : CASTER_VS_CASTER_MIN_DISTANCE;
   }
 
-  // Soigneur allié (un Prêtre) vers qui se replier : à portée de course, et pas déjà tout près.
+  // Soigneur allié (un Prêtre) à portée de course : l'abri d'un lanceur très blessé.
+  protected shelter(): PlayerRuntime | undefined {
+    return this.nearest(this.otherAllies().filter((a) => a.classDef.id === "pretre" && this.distanceTo(a) <= REFUGE_RANGE));
+  }
+
+  // Cet abri, s'il faut encore s'en rapprocher.
   protected refuge(): PlayerRuntime | undefined {
-    const healers = this.otherAllies().filter((a) => a.classDef.id === "pretre" && this.distanceTo(a) <= REFUGE_RANGE);
-    const healer = this.nearest(healers);
+    const healer = this.shelter();
     return healer && this.distanceTo(healer) > REFUGE_DISTANCE + 2 ? healer : undefined;
   }
 
@@ -212,7 +216,10 @@ class ArcanisteBot extends CasterBot {
     const finish = enemies
       .filter((e) => this.hpRatio(e) < FINISH_HP && this.distanceTo(e) <= reach && hasLineOfSight(self.state, e.state))
       .sort((a, b) => a.state.hp - b.state.hp)[0];
-    const healer = this.hpRatio(self) < RETREAT_HP && enemies.some((e) => e.targetId === self.id) ? this.refuge() : undefined;
+    // Très blessé et visé, avec un Prêtre allié à portée de course : il s'en rapproche, puis se bat de là sans s'en
+    // éloigner (ni va-et-vient entre le repli et l'attaque). Immobilisé, il se bat sur place.
+    const sheltering = this.hpRatio(self) < RETREAT_HP && enemies.some((e) => e.targetId === self.id) && this.shelter() !== undefined;
+    const healer = sheltering && !self.immobilized ? this.refuge() : undefined;
     const target = this.pickTarget(DAMAGE_PRIORITY);
     this.choose(
       [
@@ -222,7 +229,7 @@ class ArcanisteBot extends CasterBot {
         healer && { name: "se replie vers un soigneur", score: 72, urgent: true, act: () => this.moveTo(healer.state, REFUGE_DISTANCE) },
         finish && { name: "achève un ennemi", score: 70, act: () => (this.stop(), this.tryUse("firebolt", finish)) },
         approaching && { name: "ralentit la mêlée", score: 60, act: () => this.tryUse("frostbolt", approaching) },
-        target && { name: "attaque", score: 50, act: () => this.attack(target) },
+        target && { name: "attaque", score: 50, act: () => this.attack(target, sheltering) },
         { name: "suit le plan", score: 10, act: () => this.advance() },
       ],
       urgentOnly,
@@ -245,9 +252,18 @@ class ArcanisteBot extends CasterBot {
     return this.tryUse("frostNova");
   }
 
-  // Se place puis lance ses sorts sur sa cible (voir thinkLegacy).
-  private attack(target: PlayerRuntime): boolean {
+  // Se place puis lance ses sorts sur sa cible (voir thinkLegacy). hold : à l'abri près d'un soigneur, il ne se déplace
+  // pas vers sa cible : il lance ses sorts si elle est à portée et en vue, sinon il attend là.
+  private attack(target: PlayerRuntime, hold = false): boolean {
     const d = this.distanceTo(target);
+    if (hold) {
+      this.stop();
+      if (d > spellRange(getAbility("firebolt")!, this.self.has("nearSight")) || !hasLineOfSight(this.self.state, target.state)) return true;
+      this.tryUse("arcanePower");
+      if (!target.has("burning") && this.tryUse("burn", target)) return true;
+      this.tryUse("firebolt", target);
+      return true;
+    }
     if (!hasLineOfSight(this.self.state, target.state) && d >= this.minDistanceFrom(target)) {
       this.moveTo(target.state, 1);
       return true;
@@ -357,11 +373,13 @@ class PretreBot extends CasterBot {
     if (this.isCasting) return;
     const now = this.combat.now;
     const allies = this.supportedAllies();
-    // Besoin de soin : la vie qui manque, un peu plus pour celui que l'on frappe.
-    const need = (a: PlayerRuntime) => 1 - this.hpRatio(a) + (now - a.lastEngagedAt < 2 ? HEAL_UNDER_FIRE : 0);
+    const enemies = this.enemies();
+    // Besoin de soin : la vie qui manque, un peu plus pour celui que l'on frappe (coup de mêlée récent, ou sort ennemi
+    // en cours sur lui).
+    const underFire = (a: PlayerRuntime) => now - a.lastMeleeHitAt < 2 || enemies.some((e) => e.state.castAbility !== "" && e.castTargetId === a.id);
+    const need = (a: PlayerRuntime) => 1 - this.hpRatio(a) + (underFire(a) ? HEAL_UNDER_FIRE : 0);
     const byNeed = allies.filter((a) => this.hpRatio(a) < 0.8).sort((a, b) => need(b) - need(a));
     const critical = allies.filter((a) => this.hpRatio(a) < 0.35).sort((a, b) => this.hpRatio(a) - this.hpRatio(b))[0];
-    const enemies = this.enemies();
     const safe = !enemies.some((e) => this.distanceTo(e) < CASTER_MIN_DISTANCE);
     const deadNearby = this.deadAllies().filter((a) => this.distanceTo(a) <= DIVINE_INTERVENTION_RADIUS);
     const hurtNearby = allies.filter((a) => this.hpRatio(a) < 0.75 && this.distanceTo(a) <= GROUP_HEAL_RADIUS);
