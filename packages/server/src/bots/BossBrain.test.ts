@@ -160,18 +160,28 @@ describe("Kraken", () => {
 
   it("Fracas des abysses : une colonne sous chaque ennemi assez proche, aucun Fracas sans personne d'assez près", () => {
     brain = new BossBrain(combat, kraken, { x: OX, z: 0 }, { ...DEFAULT_CONTROL_RULES, bossSlamInterval: 0.1, bossBoltInterval: 60, bossShotInterval: 60 });
-    const spots: number[] = [];
-    brain.onSpout = (event) => event.phase === "warn" && spots.push(event.spots.length);
+    const spots: { x: number; z: number }[][] = [];
+    brain.onSpout = (event) => event.phase === "warn" && spots.push(event.spots);
     const far = spawn("f", "arcaniste", 0, 0, DEFAULT_CONTROL_RULES.bossSlamReach + 5);
     brain.onDamaged(far, 100);
     run(2);
-    assert.deepEqual(spots, []);
+    assert.equal(spots.length, 0);
     assert.equal(kraken.state.castAbility, "");
     // Deux s'approchent (et le lointain reste loin) : deux colonnes, sous eux seulement.
-    spawn("n1", "lame", 1, 0, 3);
-    spawn("n2", "gardien", 0, 2, -3);
+    const near = [spawn("n1", "lame", 1, 0, 3), spawn("n2", "gardien", 0, 2, -3)];
     run(1.2);
-    assert.deepEqual(spots, [2]);
+    assert.equal(spots.length, 1);
+    assert.equal(spots[0].length, 2);
+    for (const spot of spots[0]) assert.ok(near.some((p) => Math.hypot(p.state.x - spot.x, p.state.z - spot.z) < 0.5));
+  });
+
+  it("sans personne assez près pour son Fracas, il continue de tirer", () => {
+    brain = new BossBrain(combat, kraken, { x: OX, z: 0 }, { ...DEFAULT_CONTROL_RULES, bossSlamInterval: 0.1, bossBoltInterval: 60, bossShotInterval: 0.5 });
+    const far = spawn("f", "arcaniste", 0, 0, DEFAULT_CONTROL_RULES.bossSlamReach + 5);
+    brain.onDamaged(far, 100);
+    const hp = far.state.hp;
+    run(3);
+    assert.ok(far.state.hp < hp, `PV ${far.state.hp}`);
   });
 
   it("frappé pendant son Fracas, il ne s'interrompt pas", () => {

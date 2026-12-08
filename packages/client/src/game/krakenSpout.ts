@@ -17,6 +17,10 @@ const RING_EVERY = 0.22;
 const COLUMN_PARTICLES = 140;
 // Réserve de la sorte « kraken-column » (ambience.ts), un peu moins sur téléphone (voir AMBIENCE_DENSITY).
 const COLUMN_POOL = LOW_POWER ? 190 : 540;
+// Idem pour les gerbes et l'écume autour des colonnes (« kraken-splash » 260, « kraken-foam » 90, moins sur téléphone) :
+// moins de bouffées par colonne quand elles sont nombreuses (une par joueur proche, jusqu'à 16).
+const SPLASH_POOL = LOW_POWER ? 80 : 240;
+const FOAM_POOL = LOW_POWER ? 26 : 80;
 // Rayon final (m) des ronds « kraken-touch » et « kraken-ring » à l'échelle 1 (environ 0,44 × taille × (1 + grow)) :
 // mis à l'échelle du rayon d'une colonne.
 const TOUCH_RING_RADIUS = 1.27;
@@ -44,17 +48,20 @@ export class KrakenSpouts {
     this.warnings = this.warnings.filter((w) => !spots.some((s) => Math.hypot(s.x - w.x, s.z - w.z) < 0.5));
     const radius = CONTROL_RULES.bossSlamRadius;
     // Toutes les colonnes jaillissent ensemble : la réserve de particules est partagée entre elles.
-    const perColumn = Math.min(COLUMN_PARTICLES, Math.floor(COLUMN_POOL / Math.max(1, spots.length)));
+    const count = Math.max(1, spots.length);
+    const perColumn = Math.min(COLUMN_PARTICLES, Math.floor(COLUMN_POOL / count));
+    const bursts = Math.max(1, Math.min(8, Math.floor(FOAM_POOL / count)));
+    const perBurst = Math.max(1, Math.min(5, Math.floor(SPLASH_POOL / (count * bursts))));
     for (const spot of spots) {
       const y = this.world.surface(spot.x, spot.z) + 0.05;
       this.world.emit("kraken-column", spot.x, y, spot.z, perColumn);
       this.world.emit("kraken-ring", spot.x, y, spot.z, 1, (radius * 1.3) / KRAKEN_RING_RADIUS);
-      for (let i = 0; i < 8; i++) {
-        const angle = (i / 8) * Math.PI * 2 + Math.random() * 0.5;
+      for (let i = 0; i < bursts; i++) {
+        const angle = (i / bursts) * Math.PI * 2 + Math.random() * 0.5;
         const at = radius * (0.6 + Math.random() * 0.5);
         const x = spot.x + Math.cos(angle) * at;
         const z = spot.z + Math.sin(angle) * at;
-        this.world.emit("kraken-splash", x, this.world.surface(x, z) + 0.05, z, 5);
+        this.world.emit("kraken-splash", x, this.world.surface(x, z) + 0.05, z, perBurst);
         this.world.emit("kraken-foam", x, this.world.surface(x, z) + 0.03, z);
       }
     }
