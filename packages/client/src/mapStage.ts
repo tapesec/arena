@@ -933,6 +933,28 @@ export class MapStage {
     return this.waterSurface(x, z) > ground + 0.3;
   }
 
+  // Décors chargés (ou en échec) : une pièce absente ne viendra plus.
+  get propsLoaded(): boolean {
+    return this.templatesReady;
+  }
+
+  // Place libre sur l'eau pour un objet de rayon radius (les nénuphars du Kraken) : de l'eau tout autour (ni berge ni
+  // ponton), et l'emprise au sol d'aucun décor de la carte (barque, ponton…) à moins de radius. Mesuré sur les décors
+  // affichés, seulement pour quelques essais (le parcours des décors proches coûte).
+  openWater(x: number, z: number, radius: number): boolean {
+    if (![[0, 0], [radius, 0], [-radius, 0], [0, radius], [0, -radius]].every(([dx, dz]) => this.inWater(x + dx, z + dz))) return false;
+    for (const anchor of this.anchors.values()) {
+      const p = anchor.position;
+      // Décors loin du point : écartés sans mesurer (le plus grand fait une trentaine de mètres).
+      if (Math.abs(p.x - x) > 40 || Math.abs(p.z - z) > 40) continue;
+      const { min, max } = anchor.getHierarchyBoundingVectors(true);
+      const dx = Math.max(min.x - x, 0, x - max.x);
+      const dz = Math.max(min.z - z, 0, z - max.z);
+      if (Math.hypot(dx, dz) < radius) return false;
+    }
+    return true;
+  }
+
   // Une pièce de décor posée par le jeu (les nénuphars du Kraken), hors de la carte : null si sa bibliothèque n'est pas
   // chargée. À libérer par l'appelant (dispose).
   spawnProp(asset: string): TransformNode | null {
@@ -2244,6 +2266,8 @@ export class MapStage {
         surface: (x, z) => this.waterAt(x, z),
         emit: (name, x, y, z, count, scale) => this.emitWater(name, x, y, z, count, scale),
         prop: (asset) => this.spawnProp(asset),
+        propsLoaded: () => this.propsLoaded,
+        open: (x, z, radius) => this.openWater(x, z, radius),
       };
       this.bossPreview = { anchor, model };
     }

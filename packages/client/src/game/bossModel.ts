@@ -109,6 +109,9 @@ export interface BossWater {
   emit(name: string, x: number, y: number, z: number, count?: number, scale?: number): void;
   // Pièce de décor de la carte posée à part (nénuphars sur l'eau verte), ou null.
   prop?(asset: string): TransformNode | null;
+  // Décors chargés (une pièce absente ne viendra plus), et place libre sur l'eau pour un objet de ce rayon.
+  propsLoaded?(): boolean;
+  open?(x: number, z: number, radius: number): boolean;
 }
 
 // Remous : grands ronds autour du corps (toutes les RING_EVERY secondes, au hasard autour), écume en couronne (rayon en
@@ -156,6 +159,7 @@ const LILY_ASSETS = ["kk-hex/waterlily_A", "kk-hex/waterlily_B", "hf-nature/Lily
 const LILY_COUNT = 3;
 const LILY_RING = [4.5, 8.5] as const;
 const LILY_SCALE = [1.7, 2.3] as const;
+const LILY_TRIES = 10;
 const FLASH_ALPHA = 0.45;
 
 export class BossModel {
@@ -608,34 +612,33 @@ export class BossModel {
     mesh.rotation.y += STAIN_SPIN * dt;
     mesh.material!.alpha = this.stainLevel * STAIN_ALPHA;
     mesh.setEnabled(this.stainLevel > 0.005);
-    this.updateLilies(place, surface);
+    this.updateLilies(dt, place);
   }
 
-  // Nénuphars posés une fois (quand l'eau verte apparaît et que les décors sont chargés), à des angles bien écartés autour
-  // de sa place.
-  private updateLilies(place: Vector3, surface: number) {
+  // Nénuphars posés une fois, quand l'eau verte apparaît et que les décors sont chargés (une pièce absente est sautée),
+  // à des angles bien écartés autour de sa place, sur une eau libre (ni berge, ni ponton, ni barque : jusqu'à
+  // LILY_TRIES essais chacun, sinon pas de nénuphar).
+  private updateLilies(dt: number, place: Vector3) {
+    const water = this.water;
+    if (!water) return;
     if (!this.lilies) {
-      if (this.stainLevel < 0.05 || !this.water?.prop) return;
-      // Décors pas encore chargés : on réessaie aux images suivantes.
-      const nodes = LILY_ASSETS.slice(0, LILY_COUNT).map((asset) => this.water!.prop!(asset));
-      if (nodes.some((node) => !node)) {
-        for (const node of nodes) node?.dispose();
-        return;
-      }
+      if (this.stainLevel < 0.05 || !water.prop || !water.propsLoaded?.()) return;
       const start = Math.random() * Math.PI * 2;
       this.lilies = [];
       for (let i = 0; i < LILY_COUNT; i++) {
-        const node = nodes[i]!;
-        const angle = start + (i / LILY_COUNT) * Math.PI * 2 + (Math.random() - 0.5) * 0.8;
-        const radius = LILY_RING[0] + Math.random() * (LILY_RING[1] - LILY_RING[0]);
+        const scale = LILY_SCALE[0] + Math.random() * (LILY_SCALE[1] - LILY_SCALE[0]);
+        let spot: { x: number; z: number } | null = null;
+        for (let k = 0; k < LILY_TRIES && !spot; k++) {
+          const angle = start + (i / LILY_COUNT) * Math.PI * 2 + (Math.random() - 0.5) * (0.8 + k * 0.3);
+          const radius = LILY_RING[0] + Math.random() * (LILY_RING[1] - LILY_RING[0]);
+          const x = Math.cos(angle) * radius;
+          const z = Math.sin(angle) * radius;
+          if (!water.open || water.open(place.x + x, place.z + z, scale * 0.6)) spot = { x, z };
+        }
+        const node = spot ? water.prop(LILY_ASSETS[i % LILY_ASSETS.length]) : null;
+        if (!spot || !node) continue;
         node.rotation.y = Math.random() * Math.PI * 2;
-        this.lilies.push({
-          node,
-          x: Math.cos(angle) * radius,
-          z: Math.sin(angle) * radius,
-          scale: LILY_SCALE[0] + Math.random() * (LILY_SCALE[1] - LILY_SCALE[0]),
-          phase: Math.random() * Math.PI * 2,
-        });
+        this.lilies.push({ node, x: spot.x, z: spot.z, scale, phase: Math.random() * Math.PI * 2 });
       }
     }
     // Ouverture : ils ne paraissent qu'une fois l'eau bien verte.
@@ -644,8 +647,11 @@ export class BossModel {
       const size = lily.scale * open * open * (3 - 2 * open);
       lily.node.setEnabled(size > 0.01);
       lily.node.scaling.setAll(Math.max(size, 0.001));
-      lily.node.position.set(place.x + lily.x, surface + 0.1 + Math.sin(this.time * 1.3 + lily.phase) * 0.03, place.z + lily.z);
-      lily.node.rotation.y += 0.02 * Math.sin(this.time * 0.5 + lily.phase) * 0.016;
+      const x = place.x + lily.x;
+      const z = place.z + lily.z;
+      const surface = water.surface(x, z);
+      lily.node.position.set(x, (Number.isFinite(surface) ? surface : place.y) + 0.1 + Math.sin(this.time * 1.3 + lily.phase) * 0.03, z);
+      lily.node.rotation.y += 0.02 * Math.sin(this.time * 0.5 + lily.phase) * dt;
     }
   }
 

@@ -724,6 +724,8 @@ export class Game {
         surface: (x, z) => this.mapStage?.waterAt(x, z) ?? -Infinity,
         emit: (name, x, y, z, count, scale) => this.mapStage?.emitWater(name, x, y, z, count, scale),
         prop: (asset) => this.mapStage?.spawnProp(asset) ?? null,
+        propsLoaded: () => this.mapStage?.propsLoaded ?? false,
+        open: (x, z, radius) => this.mapStage?.openWater(x, z, radius) ?? false,
       };
       this.players.set(key, visual);
     });

@@ -2,7 +2,7 @@ import { CONTROL_RULES } from "@arena/shared";
 
 // Ressource ramassée par son camp (2026-12-02) : quelques soleils (l'Aube) ou lunes (le Crépuscule) jaillissent de
 // l'endroit du ramassage et filent jusqu'à l'icône de son compteur (barre du haut, voir ControlBar), qui pulse à chaque
-// arrivée ; « +10 » s'affiche à côté à la dernière. Montre que la ressource sert à faire monter la jauge.
+// arrivée ; « +N » (pickupValue) s'affiche à côté à la dernière. Montre que la ressource sert à faire monter la jauge.
 
 const SUN = "☀";
 const MOON = "☾";
