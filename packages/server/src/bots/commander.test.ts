@@ -67,6 +67,8 @@ test("l'ordre d'un joueur passe avant le choix du commandant", () => {
   const zones = [zone({ owner: 0 }, 0), zone({}, 60), zone({}, 120)];
   const defend = new Commander().assign(input({ zones, bots: [...team(7, 30), bot("ordered", 30, "lame", 0)] }));
   assert.equal(defend.get("ordered")?.kind, "defend");
+  // Les autres bots ne sont pas envoyés tenir cette zone calme pour autant.
+  assert.equal([...defend.values()].filter((a) => a.kind === "defend").length, 1);
 });
 
 test("regroupement : vers une zone adverse, un bot en route attend à la zone de repli que le groupe soit au complet", () => {
@@ -89,6 +91,15 @@ test("regroupement : vers une zone adverse, un bot en route attend à la zone de
   // Sans rayon de regroupement, chacun y va seul.
   const alone = new Commander().assign(input({ zones, bots: spread, rules: { ...DEFAULT_CONTROL_RULES, botGuards: 0, botRegroupRadius: 0 } }));
   assert.ok([...alone.values()].every((a) => !a.waiting));
+});
+
+test("un bot occupé par un autre ordre (Suivez-moi) ne retient pas son groupe", () => {
+  const zones = [zone({ owner: 0 }, 0), zone({ owner: 0 }, 60), zone({ owner: 1 }, 120)];
+  const bots = [bot("a", 58), bot("b", 59), bot("c", 60), { ...bot("suiveur", 0), detached: true }];
+  const result = new Commander().assign(input({ zones, bots }));
+  assert.ok(["a", "b", "c"].every((id) => result.get(id)?.kind === "capture" && !result.get(id)?.waiting), JSON.stringify([...result]));
+  // Il reçoit quand même un objectif, pour quand son ordre cessera.
+  assert.equal(result.get("suiveur")?.waiting, false);
 });
 
 test("ramassage : un bot quand il y a de quoi ramasser, une Lame de préférence", () => {

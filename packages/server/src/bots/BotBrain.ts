@@ -130,13 +130,22 @@ const SELF_DEFENSE_RANGE = 10;
 export const HUMAN_ERRORS = {
   enabled: true,
   // Délai (en secondes) avant de remarquer un ennemi qui vient d'apparaître.
-  reactionMin: Math.min(CONTROL_RULES.botReactionMin, CONTROL_RULES.botReactionMax),
-  reactionMax: Math.max(CONTROL_RULES.botReactionMin, CONTROL_RULES.botReactionMax),
+  // Lus dans les règles à chaque usage : la simulation peut les changer après le chargement.
+  get reactionMin() {
+    return Math.min(CONTROL_RULES.botReactionMin, CONTROL_RULES.botReactionMax);
+  },
+  get reactionMax() {
+    return Math.max(CONTROL_RULES.botReactionMin, CONTROL_RULES.botReactionMax);
+  },
   // Probabilité de laisser passer une décision : hésitation, distraction. Retarde tout,
   // y compris les soins, la fuite et les interruptions.
-  hesitation: CONTROL_RULES.botHesitation / 100,
+  get hesitation() {
+    return CONTROL_RULES.botHesitation / 100;
+  },
   // Probabilité, en choisissant une nouvelle cible, de prendre un ennemi au hasard plutôt que le meilleur.
-  wrongTarget: CONTROL_RULES.botWrongTarget / 100,
+  get wrongTarget() {
+    return CONTROL_RULES.botWrongTarget / 100;
+  },
 };
 
 // Base commune des bots : perception, utilisation des compétences et déplacements.

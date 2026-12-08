@@ -18,6 +18,9 @@ export interface CommanderBot {
   position: Position;
   // Ordre de zone donné par un joueur : la zone à prendre ou à défendre (il passe avant tout).
   ordered?: number;
+  // Occupé ailleurs par un autre ordre (Suivez-moi, Assistez-moi…) : il reçoit un objectif pour quand l'ordre cessera,
+  // mais ne compte pas dans les effectifs (personne ne l'attend pour partir).
+  detached?: boolean;
 }
 
 export type CommanderRules = Pick<
@@ -91,6 +94,8 @@ const PICKUPS_MIN = 2;
 const STICK_DISTANCE = 15;
 const COLLECTOR_CLASS: ClassId = "lame";
 const COLLECTOR_BONUS = 15;
+// Plus petit rayon de regroupement utile (m).
+const REGROUP_MIN = 10;
 
 const dist = (a: Position, b: Position) => Math.hypot(a.x - b.x, a.z - b.z);
 
@@ -105,7 +110,7 @@ export class Commander {
     const result = new Map<string, Assignment>();
     if (!bots.length) return result;
     const tasks = this.tasks(input);
-    const free = new Set(bots);
+    const free = new Set(bots.filter((bot) => !bot.detached));
     const give = (task: Task, bot: CommanderBot) => {
       task.bots.push(bot);
       free.delete(bot);
@@ -120,12 +125,13 @@ export class Commander {
     // 1. Ordres des joueurs : la zone désignée, quoi qu'en pense le commandant.
     for (const bot of bots) {
       if (bot.ordered === undefined || !zones[bot.ordered]) continue;
-      const task = tasks.find((t) => t.zone === bot.ordered && t.kind !== "collect");
-      if (!task) continue;
-      // Une zone calme à défendre sur ordre : on y tient comme une zone attaquée (cercle de prise compris).
-      if (task.kind === "hold") {
-        task.kind = "defend";
-        task.key = `defend:${task.zone}`;
+      let task = tasks.find((t) => t.zone === bot.ordered && t.kind !== "collect" && t.kind !== "hold");
+      // Une zone calme à défendre sur ordre : ceux qui ont reçu l'ordre y tiennent comme une zone attaquée (cercle de
+      // prise compris) ; les autres bots n'y sont pas envoyés pour autant.
+      if (!task) {
+        const zone = zones[bot.ordered];
+        task = { key: `defend:${bot.ordered}`, kind: "defend", zone: bot.ordered, goal: zone.stele, value: 0, need: 0, strength: 1, absorb: false, bots: [] };
+        tasks.push(task);
       }
       give(task, bot);
     }
@@ -161,6 +167,21 @@ export class Commander {
       }
       if (best) give(best, bot);
     }
+    // Les bots occupés par un autre ordre : le meilleur objectif à leur portée, hors effectifs.
+    const detached = new Map<Task, CommanderBot[]>();
+    for (const bot of bots) {
+      if (!bot.detached) continue;
+      let best: Task | null = null;
+      let bestScore = -Infinity;
+      for (const task of pool) {
+        const score = task.value - travel(bot, task);
+        if (score > bestScore) {
+          bestScore = score;
+          best = task;
+        }
+      }
+      if (best) detached.set(best, [...(detached.get(best) ?? []), bot]);
+    }
 
     // Repli : la zone tenue et calme la plus proche de l'objectif (à défaut, près du départ).
     const calm = zones.filter((zone) => zone.owner === camp && zone.capturer === -1 && !zone.contested).map((zone) => zone.stele);
@@ -170,12 +191,19 @@ export class Commander {
     for (const id of this.advancing) if (!alive.has(id)) this.advancing.delete(id);
     this.lastKeys = new Set();
     for (const task of tasks) {
-      if (!task.bots.length) continue;
-      this.lastKeys.add(task.key);
-      const squad = new Set(task.bots.map((bot) => bot.id));
+      const extras = detached.get(task) ?? [];
+      if (!task.bots.length && !extras.length) continue;
+      if (task.bots.length) this.lastKeys.add(task.key);
+      const squad = new Set([...task.bots, ...extras].map((bot) => bot.id));
       const rally = rallyFor(task);
-      const radius = rules.botRegroupRadius;
-      const gated = radius > 0 && task.strength > 1;
+      for (const bot of extras) {
+        this.previous.set(bot.id, task.key);
+        result.set(bot.id, { kind: task.kind, zone: task.zone, waiting: false, rally, ordered: false, squad });
+      }
+      // Rayon du regroupement : pas en deçà de REGROUP_MIN (les bots qui attendent se placent à quelques mètres les
+      // uns des autres : un rayon trop petit ne serait jamais atteint).
+      const radius = Math.max(rules.botRegroupRadius, REGROUP_MIN);
+      const gated = rules.botRegroupRadius > 0 && task.strength > 1;
       const core = gated ? task.bots.filter((bot) => dist(bot.position, task.goal) <= radius) : [];
       const wanted = Math.min(task.strength, task.bots.length);
       for (const bot of task.bots) {

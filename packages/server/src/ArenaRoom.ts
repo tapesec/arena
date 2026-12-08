@@ -927,7 +927,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
           camp,
           rules,
           zones,
-          bots: bots.map((bot) => ({ id: bot.player.id, classId: bot.player.classDef.id, position: bot.player.state, ordered: orderedZone(bot) })),
+          bots: bots.map((bot) => ({ id: bot.player.id, classId: bot.player.classDef.id, position: bot.player.state, ordered: orderedZone(bot), detached: !!bot.order && !isZoneOrder(bot.order.kind) })),
           enemies: others.filter((p) => visible.has(p.id)).map((p) => p.state),
           enemiesAlive: others.length,
           teamSize: this.state.teamSize,
