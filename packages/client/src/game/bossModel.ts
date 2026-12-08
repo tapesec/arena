@@ -6,6 +6,7 @@ import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { Scene } from "@babylonjs/core/scene";
 import type { Skeleton } from "@babylonjs/core/Bones/skeleton";
+import type { Color3 } from "@babylonjs/core/Maths/math.color";
 import { assetUrl } from "../assets";
 import type { SpoutWorld } from "./krakenSpout";
 import { KrakenStain } from "./krakenStain";
@@ -153,7 +154,8 @@ const DRIP_EVERY = [0.05, 0.15];
 const DRIP_ABOVE = 0.4;
 // Sursaut quand il prend des coups (2026-12-08, voir PlayerVisual : au plus toutes les quelques secondes) : il recule
 // (m) et s'enfonce (m), penche en arrière (rad ; rotation.z négative : vers l'arrière), la tête part en arrière et secoue, ses tentacules se crispent (rad par
-// os) ; sa peau blanchit un instant (FLASH_SECONDS). Montée en FLINCH_RISE de la durée, puis retour.
+// os) ; sa peau blanchit un instant (FLASH_SECONDS, lueur blanche de FLASH_GLOW ajoutée à sa matière). Montée en
+// FLINCH_RISE de la durée, puis retour.
 const FLINCH_SECONDS = 0.7;
 // Écart minimal entre deux sursauts (s), en jeu (PlayerVisual) comme dans l'aperçu de l'éditeur.
 export const BOSS_FLINCH_EVERY = 3.5;
@@ -165,7 +167,7 @@ const FLINCH_HEAD = 0.28;
 const FLINCH_SHAKE = 0.12;
 const FLINCH_CURL = 0.1;
 const FLASH_SECONDS = 0.18;
-const FLASH_ALPHA = 0.45;
+const FLASH_GLOW = 0.45;
 // Sortie de l'eau (son arrivée, voir bossIntro.ts) : profondeur de départ (m) sous sa place.
 const EMERGE_DEPTH = 9;
 // Boîte englobante (tri des objets hors champ) : celle du modèle au repos, agrandie de BOUNDS_GROW (ses tentacules
@@ -181,6 +183,9 @@ export class BossModel {
   private disposed = false;
   // Maillages dessinés (avec des sommets) : leur boîte dit s'il est dans le champ de la caméra.
   private bodies: Mesh[] = [];
+  // Lueur des matières de sa peau (modifiée pendant le flash d'un coup) et sa valeur d'origine.
+  private skins: { glow: Color3; rest: Color3 }[] = [];
+  private flashing = false;
   // Hors champ à l'image précédente : au retour, chaînes et remous repartent sans élan.
   private hidden = true;
   private chains = new Map<ChainName, Chain>();
@@ -229,9 +234,11 @@ export class BossModel {
         root.parent = this.holder;
         this.meshes = container.meshes;
         this.skeletons = container.skeletons;
-        for (const mesh of this.meshes) {
-          mesh.overlayColor.set(1, 1, 1);
-          mesh.isPickable = false;
+        for (const mesh of this.meshes) mesh.isPickable = false;
+        // Matières de sa peau (PBR du glTF) et leur lueur d'origine, pour le flash d'un coup.
+        for (const material of container.materials) {
+          const glow = (material as { emissiveColor?: Color3 }).emissiveColor;
+          if (glow) this.skins.push({ glow, rest: glow.clone() });
         }
         this.rig(container.transformNodes);
         this.widenBounds();
@@ -441,11 +448,11 @@ export class BossModel {
     this.holder.rotation.y = FRONT_YAW;
     this.holder.rotation.z = Math.sin(t * 0.9) * SWAY - flinch * FLINCH_TILT;
     this.holder.rotation.x = Math.sin(t * 0.7 + 1) * SWAY;
-    // Peau qui blanchit un instant au coup.
-    const flash = Math.max(0, 1 - this.flinchTime / FLASH_SECONDS) * FLASH_ALPHA;
-    for (const mesh of this.meshes) {
-      mesh.renderOverlay = flash > 0;
-      mesh.overlayAlpha = flash;
+    // Peau qui blanchit un instant au coup : lueur blanche ajoutée à sa matière (pas de second passage du modèle).
+    const flash = Math.max(0, 1 - this.flinchTime / FLASH_SECONDS) * FLASH_GLOW;
+    if (flash > 0 || this.flashing) {
+      this.flashing = flash > 0;
+      for (const skin of this.skins) skin.glow.set(skin.rest.r + flash, skin.rest.g + flash, skin.rest.b + flash);
     }
     if (!this.inView) {
       // Les coups de fouet en cours se terminent hors champ ; les gouttes en l'air tombent sans qu'on les voie.
