@@ -1,0 +1,122 @@
+// Parties de bots en accéléré avec le vrai code du serveur : temps pour atteindre le seuil de victoire et origine des points.
+// Usage (depuis packages/server, pour ses dépendances) : NODE_ENV=production npx tsx ../../scripts/simulate-matches.ts <parties> <fichier de sortie>
+// Résultats commentés : analyse-seuil-1000.md.
+import { writeFileSync } from "node:fs";
+import { CONTROL_RULES, campOfTeam } from "../packages/shared/src/index";
+import { ArenaRoom } from "../packages/server/src/ArenaRoom";
+import { ControlSystem } from "../packages/server/src/control/ControlSystem";
+
+const DT = 1 / 20;
+const games = Number(process.argv[2] ?? 10);
+const out = process.argv[3] ?? "results.json";
+
+type Sources = { zones: number; kills: number; pickups: number };
+let current: { sources: [Sources, Sources]; heldSeconds: [number[], number[]]; kills: [number, number] } | null = null;
+
+// Origine des points : revenu des zones, éliminations, ramassages.
+const proto = ControlSystem.prototype as any;
+const tick = proto.tick;
+proto.tick = function (dt: number, players: unknown) {
+  const before = [...this.resources];
+  const pickupsBefore = this.pickups.size;
+  const collected: (0 | 1)[] = [];
+  const events = this.setup.events;
+  const removed = events?.pickupRemoved;
+  if (events && !events.__wrapped) {
+    events.__wrapped = true;
+    events.pickupRemoved = (p: unknown, by?: 0 | 1) => {
+      if (by !== undefined) this.__collected?.push(by);
+      removed?.(p, by);
+    };
+  }
+  this.__collected = collected;
+  tick.call(this, dt, players);
+  if (!current) return;
+  for (const camp of [0, 1] as const) {
+    const pick = collected.filter((c) => c === camp).length * CONTROL_RULES.pickupValue;
+    current.sources[camp].pickups += pick;
+    current.sources[camp].zones += this.resources[camp] - before[camp] - pick;
+  }
+  this.zones.forEach((z: { owner: number }) => {
+    if (z.owner !== -1) current!.heldSeconds[z.owner][this.zones.indexOf(z)] += dt;
+  });
+  void pickupsBefore;
+};
+const rewardKill = proto.rewardKill;
+proto.rewardKill = function (camp: 0 | 1) {
+  rewardKill.call(this, camp);
+  if (current) {
+    current.sources[camp].kills += CONTROL_RULES.killReward;
+    current.kills[camp]++;
+  }
+};
+
+function runGame(seed: number) {
+  const room = new ArenaRoom() as any;
+  let update: ((ms: number) => void) | null = null;
+  room.setSimulationInterval = (fn: (ms: number) => void) => (update = fn);
+  room.setPatchRate = () => {};
+  room.lock = async () => {};
+  room.broadcast = () => {};
+  room.disconnect = async () => {};
+  room.clock = { setTimeout: () => {}, setInterval: () => {}, clear: () => {} };
+  room.roomId = `sim${seed}`;
+  room.onCreate();
+  current = { sources: [{ zones: 0, kills: 0, pickups: 0 }, { zones: 0, kills: 0, pickups: 0 }], heldSeconds: [[0, 0, 0], [0, 0, 0]], kills: [0, 0] };
+  const reachedAt: (number | null)[] = [null, null];
+  const at: Record<string, number> = {};
+  const atReach: unknown[] = [null, null];
+  let fightStart: number | null = null;
+  const timeline: { t: number; r0: number; r1: number; zones: number[] }[] = [];
+  let nextSample = 0;
+  for (let step = 0; step < 40 * 60 * 20; step++) {
+    update!(DT * 1000);
+    const state = room.state;
+    if (state.phase === "fighting" && fightStart === null) fightStart = room.elapsedMs / 1000;
+    const control = room.control as ControlSystem | null;
+    if (!control || fightStart === null) continue;
+    const t = room.elapsedMs / 1000 - fightStart;
+    for (const camp of [0, 1] as const)
+      if (reachedAt[camp] === null && control.resources[camp] >= CONTROL_RULES.victoryThreshold) {
+        reachedAt[camp] = t;
+        atReach[camp] = { ...current!.sources[camp], other: Math.floor(control.resources[1 - camp]), kills: current!.kills[camp], otherKills: current!.kills[1 - camp], held: current!.heldSeconds[camp].map(Math.round), otherHeld: current!.heldSeconds[1 - camp].map(Math.round) } as never;
+      }
+    if (at.kraken === undefined && state.players.has("kraken")) at.kraken = t;
+    if (at.krakenDead === undefined && at.kraken !== undefined && !state.players.get("kraken")?.hp) at.krakenDead = t;
+    if (t >= nextSample) {
+      nextSample += 15;
+      timeline.push({ t: Math.round(t), r0: Math.floor(control.resources[0]), r1: Math.floor(control.resources[1]), zones: control.zones.map((z) => z.owner) });
+    }
+    // Après le relevé : le seuil peut être atteint à l'image même où la partie se termine (dernier adversaire tombé).
+    if (state.phase === "ended") break;
+  }
+  const control = room.control as ControlSystem;
+  const end = room.elapsedMs / 1000 - (fightStart ?? 0);
+  const winnerTeam = room.state.winner;
+  const result = {
+    seed,
+    campSwap: room.state.campSwap,
+    winnerCamp: winnerTeam >= 0 ? campOfTeam(winnerTeam, room.state.campSwap) : -1,
+    reachedAt,
+    atReach,
+    end: Math.round(end),
+    timeUp: end >= CONTROL_RULES.matchMinutes * 60 - 1,
+    resources: control.resources.map(Math.floor),
+    sources: current.sources.map((s) => ({ zones: Math.round(s.zones), kills: s.kills, pickups: s.pickups })),
+    kills: current.kills,
+    heldSeconds: current.heldSeconds.map((h) => h.map(Math.round)),
+    ...at,
+    timeline,
+  };
+  current = null;
+  return result;
+}
+
+const results = [];
+for (let i = 0; i < games; i++) {
+  const t0 = Date.now();
+  const r = runGame(i);
+  results.push(r);
+  writeFileSync(out, JSON.stringify(results, null, 1));
+  console.log(`partie ${i + 1}/${games} : seuil ${r.reachedAt.map((x) => (x === null ? "-" : Math.round(x))).join(" / ")} s, fin ${r.end} s, sources ${JSON.stringify(r.sources)} (${Math.round((Date.now() - t0) / 1000)} s réels)`);
+}
