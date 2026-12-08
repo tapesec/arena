@@ -6,11 +6,7 @@ import type { Scene } from "@babylonjs/core/scene";
 import type { Skeleton } from "@babylonjs/core/Bones/skeleton";
 import { assetUrl } from "../assets";
 import type { SpoutWorld } from "./krakenSpout";
-import { CreateDisc } from "@babylonjs/core/Meshes/Builders/discBuilder";
-import type { Mesh } from "@babylonjs/core/Meshes/mesh";
-import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
-import { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTexture";
-import { Color3 } from "@babylonjs/core/Maths/math.color";
+import { KrakenStain } from "./krakenStain";
 
 // Le Kraken (boss neutre, décidé le 2026-12-06) : modèle généré avec Tripo Studio, avec des os ajoutés dans Blender
 // (2026-12-07, script ~/devProject/tripo-out/boss-kraken/rig/rig.py) : trois tentacules levées (tentL, tentR à
@@ -146,23 +142,9 @@ const FLINCH_HEAD = 0.28;
 const FLINCH_SHAKE = 0.12;
 const FLINCH_CURL = 0.1;
 const FLASH_SECONDS = 0.18;
+const FLASH_ALPHA = 0.45;
 // Sortie de l'eau (son arrivée, voir bossIntro.ts) : profondeur de départ (m) sous sa place.
 const EMERGE_DEPTH = 9;
-// Eau verdie autour de lui (2026-12-08) : rayon (m), opacité au plus fort, vitesse à laquelle elle suit sa consigne (par
-// seconde), lente rotation (rad/s) ; elle s'efface quand il meurt ou retourne au fond.
-const STAIN_RADIUS = 10;
-const STAIN_ALPHA = 0.55;
-const STAIN_RATE = 1.2;
-const STAIN_SPIN = 0.04;
-// Nénuphars sur l'eau verte (2026-12-08) : pièces du décor de la carte, nombre, distance à sa place (m), taille (posés
-// au-dessus du disque vert, qui les cacherait) ; ils
-// s'ouvrent avec l'eau verte et se referment quand elle s'efface, et flottent un peu.
-const LILY_ASSETS = ["kk-hex/waterlily_A", "kk-hex/waterlily_B", "hf-nature/LilyPad_Pond_01"];
-const LILY_COUNT = 3;
-const LILY_RING = [4.5, 8.5] as const;
-const LILY_SCALE = [1.7, 2.3] as const;
-const LILY_TRIES = 10;
-const FLASH_ALPHA = 0.45;
 
 export class BossModel {
   private holder: TransformNode;
@@ -193,15 +175,11 @@ export class BossModel {
   private readonly turn = new Quaternion();
   // Sortie de l'eau : 0 au fond, 1 à sa place (réglé à chaque image pendant son arrivée, voir bossIntro.ts).
   emergence = 1;
-  // Eau verte autour de lui : consigne (0 à 1 ; réglée pendant son arrivée), niveau actuel, disque posé sur l'eau.
-  stain = 1;
-  private stainLevel = 0;
-  private stainMesh: Mesh | null = null;
-  private lilies: { node: TransformNode; x: number; z: number; scale: number; phase: number }[] | null = null;
-  private readonly scene: Scene;
+  // Eau verte autour de lui, et ses nénuphars (voir krakenStain.ts).
+  private readonly stainFx: KrakenStain;
 
   constructor(scene: Scene, parent: TransformNode) {
-    this.scene = scene;
+    this.stainFx = new KrakenStain(scene);
     this.holder = new TransformNode("kraken", scene);
     this.holder.parent = parent;
     void LoadAssetContainerAsync(assetUrl(KRAKEN_FILE), scene)
@@ -234,6 +212,20 @@ export class BossModel {
 
   get loaded(): boolean {
     return this.meshes.length > 0;
+  }
+
+  // Consigne de l'eau verte autour de lui (0 à 1 ; réglée pendant son arrivée, voir bossIntro.ts).
+  get stain(): number {
+    return this.stainFx.goal;
+  }
+
+  set stain(value: number) {
+    this.stainFx.goal = value;
+  }
+
+  // Sa place (l'ancre posée par le jeu ou l'éditeur), dont le modèle s'écarte en flottant, se dressant ou sursautant.
+  private get anchor(): TransformNode | null {
+    return this.holder.parent as TransformNode | null;
   }
 
   // Os du modèle : les chaînes des tentacules (tentL0, tentL1… dans l'ordre) et la barre.
@@ -343,7 +335,7 @@ export class BossModel {
     const water = this.water;
     if (!water || this.deathTime !== null) return;
     // Hors de l'eau, mesuré sur sa place (le parent), pas sur le corps qui se dresse pendant le Fracas.
-    const body = (this.holder.parent as TransformNode | null)?.getAbsolutePosition() ?? this.holder.getAbsolutePosition();
+    const body = this.anchor?.getAbsolutePosition() ?? this.holder.getAbsolutePosition();
     const surface = water.surface(body.x, body.z);
     if (!Number.isFinite(surface) || body.y > surface) return;
     for (let i = 0; i < 14; i++) {
@@ -384,7 +376,7 @@ export class BossModel {
     // Sortie de l'eau : il remonte du fond, vite puis en ralentissant.
     const up = Math.min(1, Math.max(0, this.emergence));
     y -= (1 - (1 - (1 - up) ** 3)) * EMERGE_DEPTH;
-    this.updateStain(dt);
+    this.stainFx.update(dt, this.water, this.anchor?.getAbsolutePosition() ?? null, this.deathTime !== null);
     this.flinchTime += dt;
     const flinch = this.flinchAmount;
     y -= flinch * FLINCH_SINK;
@@ -406,10 +398,7 @@ export class BossModel {
       const turn =
         Math.sin((t * Math.PI * 2) / HEAD_PERIOD) * HEAD_TURN * (1 - dying) + (flinch > 0 ? Math.sin(this.flinchTime * Math.PI * 9) * flinch * FLINCH_SHAKE : 0);
       const nod = Math.sin((t * Math.PI * 2) / (HEAD_PERIOD * 0.45)) * HEAD_NOD + dying * 0.3 - flinch * FLINCH_HEAD;
-      Quaternion.RotationAxisToRef(this.head.bend, turn, this.delta);
-      Quaternion.RotationAxisToRef(this.head.twist, nod, this.turn);
-      this.delta.multiplyInPlace(this.turn);
-      this.head.rest.multiplyToRef(this.delta, this.head.node.rotationQuaternion!);
+      this.bendJoint(this.head, turn, nod);
     }
     this.swingChains(dt);
     this.stirWater(dt, alive);
@@ -418,6 +407,14 @@ export class BossModel {
       Quaternion.RotationAxisToRef(this.wheel.bend, angle, this.turn);
       this.wheel.rest.multiplyToRef(this.turn, this.wheel.node.rotationQuaternion!);
     }
+  }
+
+  // Un os tourné depuis son repos : de bend autour de son axe de flexion, puis de twist autour de son axe de torsion.
+  private bendJoint(joint: Joint, bend: number, twist: number) {
+    Quaternion.RotationAxisToRef(joint.bend, bend, this.delta);
+    Quaternion.RotationAxisToRef(joint.twist, twist, this.turn);
+    this.delta.multiplyInPlace(this.turn);
+    joint.rest.multiplyToRef(this.delta, joint.node.rotationQuaternion!);
   }
 
   // Ondulation de chaque tentacule (une vague qui monte de la base à la pointe), coup de fouet d'un tir, tentacules
@@ -437,10 +434,7 @@ export class BossModel {
         const idle = (wave * WAVE * (0.5 + along) - rise * 0.35 + dying * 0.5) * (i === 0 ? 0.4 : 1);
         const bend = idle + whip;
         const twist = side * WAVE * 0.6 * along + whip * 0.25;
-        Quaternion.RotationAxisToRef(joint.bend, bend, this.delta);
-        Quaternion.RotationAxisToRef(joint.twist, twist, this.turn);
-        this.delta.multiplyInPlace(this.turn);
-        joint.rest.multiplyToRef(this.delta, joint.node.rotationQuaternion!);
+        this.bendJoint(joint, bend, twist);
       });
     }
   }
@@ -456,10 +450,7 @@ export class BossModel {
       const phase = (t * Math.PI * 2) / period + limb.phase - limb.depth * lag;
       const bend = Math.sin(phase) * wave - rise * (limb.beard ? 0 : 0.06) + dying * 0.08 - (limb.beard ? 0 : curl);
       const twist = Math.cos(phase * 0.8) * wave * 0.5;
-      Quaternion.RotationAxisToRef(limb.bend, bend, this.delta);
-      Quaternion.RotationAxisToRef(limb.twist, twist, this.turn);
-      this.delta.multiplyInPlace(this.turn);
-      limb.rest.multiplyToRef(this.delta, limb.node.rotationQuaternion!);
+      this.bendJoint(limb, bend, twist);
     }
   }
 
@@ -601,106 +592,9 @@ export class BossModel {
     this.drops = this.drops.filter((drop) => drop.left > 0);
   }
 
-  // Eau verdie autour de lui : un disque posé sur la surface, dont l'opacité suit la consigne (nulle à sa mort).
-  private updateStain(dt: number) {
-    const goal = this.deathTime !== null ? 0 : Math.min(1, Math.max(0, this.stain));
-    this.stainLevel += (goal - this.stainLevel) * Math.min(1, dt * STAIN_RATE);
-    const water = this.water;
-    const place = (this.holder.parent as TransformNode | null)?.getAbsolutePosition();
-    if (!water || !place) return;
-    const surface = water.surface(place.x, place.z);
-    if (!Number.isFinite(surface)) return;
-    const mesh = (this.stainMesh ??= this.createStain());
-    mesh.position.set(place.x, surface + 0.03, place.z);
-    mesh.rotation.y += STAIN_SPIN * dt;
-    mesh.material!.alpha = this.stainLevel * STAIN_ALPHA;
-    mesh.setEnabled(this.stainLevel > 0.005);
-    this.updateLilies(dt, place);
-  }
-
-  // Nénuphars posés une fois, quand l'eau verte apparaît et que les décors sont chargés (une pièce absente est sautée),
-  // à des angles bien écartés autour de sa place, sur une eau libre (ni berge, ni ponton, ni barque : jusqu'à
-  // LILY_TRIES essais chacun, sinon pas de nénuphar).
-  private updateLilies(dt: number, place: Vector3) {
-    const water = this.water;
-    if (!water) return;
-    if (!this.lilies) {
-      if (this.stainLevel < 0.05 || !water.propsLoaded()) return;
-      const start = Math.random() * Math.PI * 2;
-      this.lilies = [];
-      for (let i = 0; i < LILY_COUNT; i++) {
-        const scale = LILY_SCALE[0] + Math.random() * (LILY_SCALE[1] - LILY_SCALE[0]);
-        let spot: { x: number; z: number } | null = null;
-        for (let k = 0; k < LILY_TRIES && !spot; k++) {
-          const angle = start + (i / LILY_COUNT) * Math.PI * 2 + (Math.random() - 0.5) * (0.8 + k * 0.3);
-          const radius = LILY_RING[0] + Math.random() * (LILY_RING[1] - LILY_RING[0]);
-          const x = Math.cos(angle) * radius;
-          const z = Math.sin(angle) * radius;
-          if (water.open(place.x + x, place.z + z, scale * 0.6)) spot = { x, z };
-        }
-        const node = spot ? water.prop(LILY_ASSETS[i % LILY_ASSETS.length]) : null;
-        if (!spot || !node) continue;
-        node.rotation.y = Math.random() * Math.PI * 2;
-        this.lilies.push({ node, x: spot.x, z: spot.z, scale, phase: Math.random() * Math.PI * 2 });
-      }
-    }
-    // Ouverture : ils ne paraissent qu'une fois l'eau bien verte.
-    const open = Math.min(1, Math.max(0, (this.stainLevel - 0.3) / 0.6));
-    for (const lily of this.lilies) {
-      const size = lily.scale * open * open * (3 - 2 * open);
-      lily.node.setEnabled(size > 0.01);
-      lily.node.scaling.setAll(Math.max(size, 0.001));
-      const x = place.x + lily.x;
-      const z = place.z + lily.z;
-      const surface = water.surface(x, z);
-      lily.node.position.set(x, (Number.isFinite(surface) ? surface : place.y) + 0.1 + Math.sin(this.time * 1.3 + lily.phase) * 0.03, z);
-      lily.node.rotation.y += 0.02 * Math.sin(this.time * 0.5 + lily.phase) * dt;
-    }
-  }
-
-  private createStain(): Mesh {
-    const mesh = CreateDisc("kraken-stain", { radius: STAIN_RADIUS, tessellation: 48 }, this.scene);
-    mesh.rotation.x = Math.PI / 2;
-    mesh.isPickable = false;
-    // Taches de vert plus ou moins sombres, fondues vers le bord (texture dessinée une fois).
-    const size = 256;
-    const texture = new DynamicTexture("kraken-stain", { width: size, height: size }, this.scene, false);
-    const ctx = texture.getContext() as CanvasRenderingContext2D;
-    ctx.clearRect(0, 0, size, size);
-    const blot = (x: number, y: number, r: number, color: string) => {
-      const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-      g.addColorStop(0, color);
-      g.addColorStop(1, "rgba(40, 110, 20, 0)");
-      ctx.fillStyle = g;
-      ctx.fillRect(0, 0, size, size);
-    };
-    blot(size / 2, size / 2, size / 2, "rgba(70, 160, 30, 0.9)");
-    for (let i = 0; i < 9; i++) {
-      const angle = (i / 9) * Math.PI * 2 + Math.random() * 0.5;
-      const at = size * (0.12 + Math.random() * 0.2);
-      blot(size / 2 + Math.cos(angle) * at, size / 2 + Math.sin(angle) * at, size * (0.12 + Math.random() * 0.1), i % 2 ? "rgba(120, 220, 60, 0.6)" : "rgba(30, 80, 15, 0.6)");
-    }
-    texture.update();
-    texture.hasAlpha = true;
-    const material = new StandardMaterial("kraken-stain", this.scene);
-    material.diffuseTexture = texture;
-    material.opacityTexture = texture;
-    material.emissiveColor = new Color3(0.35, 0.6, 0.2);
-    material.disableLighting = true;
-    material.backFaceCulling = false;
-    material.disableDepthWrite = true;
-    material.zOffset = -2;
-    mesh.material = material;
-    return mesh;
-  }
-
   dispose() {
     this.disposed = true;
-    if (this.stainMesh) {
-      this.stainMesh.material?.dispose(true, true);
-      this.stainMesh.dispose();
-    }
-    for (const lily of this.lilies ?? []) lily.node.dispose();
+    this.stainFx.dispose();
     for (const mesh of this.meshes) mesh.dispose(false, true);
     for (const skeleton of this.skeletons) skeleton.dispose();
     this.holder.dispose();
