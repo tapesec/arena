@@ -42,6 +42,10 @@ const WHEEL_PERIOD = 5;
 const ARM_WAVE = 0.045;
 const ARM_PERIOD = 3.4;
 const ARM_LAG = 0.5;
+// Tentacules qui tiennent une chaîne pendante (2026-12-08) : elles la bercent, plus amples et plus lentes (angle total
+// réparti sur les os du membre, radians ; période en secondes).
+const CARRY_SWING = 0.4;
+const CARRY_PERIOD = 4.6;
 const BEARD_WAVE = 0.1;
 const BEARD_PERIOD = 1.9;
 const BEARD_LAG = 0.8;
@@ -69,6 +73,8 @@ interface Limb extends Joint {
   depth: number;
   phase: number;
   beard: boolean;
+  // Angle de bercement par os s'il tient une chaîne, sinon 0.
+  carry: number;
 }
 
 // Maillon de chaîne pendante : l'os, son repos, sa direction locale (vers l'os suivant), sa longueur dans le monde et le
@@ -186,15 +192,27 @@ export class BossModel {
       if (!bones.length) return;
       this.chains.set(name, { joints: bones.map((bone, i) => joint(bone, bones[i + 1])), phase: index * 2.1, whip: Infinity });
     });
-    // Autres tentacules et moustaches : chaque os fléchit autour d'un axe perpendiculaire à lui.
+    // Autres tentacules et moustaches : chaque os fléchit autour d'un axe perpendiculaire à lui. Celles qui tiennent une
+    // chaîne (l'os qui porte chainN_0) la bercent.
     const phases = new Map<string, number>();
+    const carriers = new Set<string>();
+    for (let c = 0; byName.has(`chain${c}_0`); c++) {
+      const holder = /^arm\d+/.exec(byName.get(`chain${c}_0`)!.parent?.name ?? "");
+      if (holder) carriers.add(holder[0]);
+    }
+    const depths = new Map<string, number>();
     for (const node of nodes) {
       const match = /^(arm|beard)(\d+)_(\d+)_/.exec(node.name);
       if (!match) continue;
       const limb = `${match[1]}${match[2]}`;
       if (!phases.has(limb)) phases.set(limb, phases.size * 1.7);
       const child = node.getChildTransformNodes(true).find((c) => /^(arm|beard)/.test(c.name));
-      this.limbs.push({ ...joint(node, child), depth: Number(match[3]), phase: phases.get(limb)!, beard: match[1] === "beard" });
+      this.limbs.push({ ...joint(node, child), depth: Number(match[3]), phase: phases.get(limb)!, beard: match[1] === "beard", carry: 0 });
+      depths.set(limb, Math.max(depths.get(limb) ?? 0, Number(match[3]) + 1));
+    }
+    for (const limb of this.limbs) {
+      const name = /^arm\d+/.exec(limb.node.name)?.[0];
+      if (name && carriers.has(name)) limb.carry = CARRY_SWING / depths.get(name)!;
     }
     // Tête : elle tourne autour de son os (vertical).
     const head = byName.get("head");
@@ -310,8 +328,8 @@ export class BossModel {
   private animateLimbs(rise: number, dying: number) {
     const t = this.time;
     for (const limb of this.limbs) {
-      const wave = limb.beard ? BEARD_WAVE : ARM_WAVE;
-      const period = limb.beard ? BEARD_PERIOD : ARM_PERIOD;
+      const wave = limb.beard ? BEARD_WAVE : limb.carry || ARM_WAVE;
+      const period = limb.beard ? BEARD_PERIOD : limb.carry ? CARRY_PERIOD : ARM_PERIOD;
       const lag = limb.beard ? BEARD_LAG : ARM_LAG;
       const phase = (t * Math.PI * 2) / period + limb.phase - limb.depth * lag;
       const bend = Math.sin(phase) * wave - rise * (limb.beard ? 0 : 0.06) + dying * 0.08;
