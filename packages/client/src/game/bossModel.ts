@@ -95,7 +95,7 @@ interface Chain {
   whip: number;
 }
 
-export type BossPose = "idle" | "shot" | "slam" | "death";
+export type BossPose = "idle" | "shot" | "slam" | "hurt" | "death";
 
 // L'eau de la carte, vue du Kraken : sa surface en (x, z) (-Infinity : pas d'eau) et les particules d'eau (voir
 // ambience.ts : kraken-ring, kraken-foam, kraken-splash, kraken-touch).
@@ -122,6 +122,19 @@ const TOUCHES_PER_FRAME = 3;
 const DRIP_EVERY = [0.05, 0.15];
 const DRIP_ABOVE = 0.4;
 const DRIP_GRAVITY = 9.8;
+// Sursaut quand il prend des coups (2026-12-08, voir PlayerVisual : au plus toutes les quelques secondes) : il recule
+// (m) et s'enfonce (m), penche en arrière (rad ; rotation.z négative : vers l'arrière), la tête part en arrière et secoue, ses tentacules se crispent (rad par
+// os) ; sa peau blanchit un instant (FLASH_SECONDS). Montée en FLINCH_RISE de la durée, puis retour.
+const FLINCH_SECONDS = 0.7;
+const FLINCH_RISE = 0.2;
+const FLINCH_BACK = 0.35;
+const FLINCH_SINK = 0.3;
+const FLINCH_TILT = 0.09;
+const FLINCH_HEAD = 0.28;
+const FLINCH_SHAKE = 0.12;
+const FLINCH_CURL = 0.1;
+const FLASH_SECONDS = 0.18;
+const FLASH_ALPHA = 0.45;
 
 export class BossModel {
   private holder: TransformNode;
@@ -144,6 +157,8 @@ export class BossModel {
   private foamTimer = 0;
   private touches = new Map<TransformNode, { timer: number; last: Vector3 | null }>();
   private dripTimer = 0;
+  // Temps depuis le dernier sursaut (Infinity : aucun en cours).
+  private flinchTime = Infinity;
   // Gouttes en train de tomber : où et dans combien de secondes elles touchent l'eau.
   private drops: { x: number; z: number; left: number }[] = [];
   private readonly delta = new Quaternion();
@@ -170,6 +185,7 @@ export class BossModel {
         this.meshes = container.meshes;
         this.skeletons = container.skeletons;
         for (const mesh of this.meshes) {
+          mesh.overlayColor.set(1, 1, 1);
           mesh.isPickable = false;
           // Le modèle bouge (os) : sa boîte englobante ne doit pas le faire disparaître au bord de l'écran.
           mesh.alwaysSelectAsActiveMesh = true;
@@ -265,6 +281,47 @@ export class BossModel {
     return this.tip;
   }
 
+  // Il accuse un coup : sursaut, gerbe et écume autour de lui.
+  flinch() {
+    if (this.deathTime !== null) return;
+    this.flinchTime = 0;
+    const water = this.water;
+    if (!water) return;
+    const body = this.holder.getAbsolutePosition();
+    const surface = water.surface(body.x, body.z);
+    if (!Number.isFinite(surface) || body.y > surface) return;
+    water.emit("kraken-ring", body.x, surface + 0.03, body.z);
+    for (let i = 0; i < 6; i++) {
+      const angle = (i / 6) * Math.PI * 2 + Math.random() * 0.6;
+      const x = body.x + Math.cos(angle) * 2.2;
+      const z = body.z + Math.sin(angle) * 2.2;
+      water.emit("kraken-splash", x, surface + 0.05, z, 3);
+      water.emit("kraken-foam", x, surface + 0.03, z);
+    }
+  }
+
+  // Il perd de son encre (paliers de vie, voir PlayerVisual) : un nuage noir s'étale dans l'eau autour de lui.
+  ink() {
+    const water = this.water;
+    if (!water || this.deathTime !== null) return;
+    const body = this.holder.getAbsolutePosition();
+    const surface = water.surface(body.x, body.z);
+    if (!Number.isFinite(surface) || body.y > surface) return;
+    for (let i = 0; i < 14; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const radius = 2.5 + Math.random() * 3;
+      water.emit("kraken-ink", body.x + Math.cos(angle) * radius, surface + 0.04, body.z + Math.sin(angle) * radius);
+    }
+  }
+
+  // Force du sursaut (0 à 1) : vite vers le recul, puis retour en douceur.
+  private get flinchAmount(): number {
+    const p = this.flinchTime / FLINCH_SECONDS;
+    if (p >= 1) return 0;
+    if (p < FLINCH_RISE) return Math.sin((p / FLINCH_RISE) * Math.PI * 0.5);
+    return 0.5 + 0.5 * Math.cos(((p - FLINCH_RISE) / (1 - FLINCH_RISE)) * Math.PI);
+  }
+
   get launchPoint(): TransformNode | null {
     return this.tip;
   }
@@ -285,15 +342,27 @@ export class BossModel {
       dying = Math.min(1, this.deathTime / SINK_SECONDS);
       y -= dying * SINK_DEAD;
     }
+    this.flinchTime += dt;
+    const flinch = this.flinchAmount;
+    y -= flinch * FLINCH_SINK;
     this.holder.position.y = y;
+    // Recul : vers l'arrière de son orientation (+z de son parent : l'avant).
+    this.holder.position.z = -flinch * FLINCH_BACK;
     this.holder.rotation.y = FRONT_YAW;
-    this.holder.rotation.z = Math.sin(t * 0.9) * SWAY;
+    this.holder.rotation.z = Math.sin(t * 0.9) * SWAY - flinch * FLINCH_TILT;
     this.holder.rotation.x = Math.sin(t * 0.7 + 1) * SWAY;
     this.animateTentacles(dt, rise, dying);
-    this.animateLimbs(rise, dying);
+    this.animateLimbs(rise, dying, flinch * FLINCH_CURL);
+    // Peau qui blanchit un instant au coup.
+    const flash = Math.max(0, 1 - this.flinchTime / FLASH_SECONDS) * FLASH_ALPHA;
+    for (const mesh of this.meshes) {
+      mesh.renderOverlay = flash > 0;
+      mesh.overlayAlpha = flash;
+    }
     if (this.head) {
-      const turn = Math.sin((t * Math.PI * 2) / HEAD_PERIOD) * HEAD_TURN * (1 - dying);
-      const nod = Math.sin((t * Math.PI * 2) / (HEAD_PERIOD * 0.45)) * HEAD_NOD + dying * 0.3;
+      const turn =
+        Math.sin((t * Math.PI * 2) / HEAD_PERIOD) * HEAD_TURN * (1 - dying) + (flinch > 0 ? Math.sin(this.flinchTime * Math.PI * 9) * flinch * FLINCH_SHAKE : 0);
+      const nod = Math.sin((t * Math.PI * 2) / (HEAD_PERIOD * 0.45)) * HEAD_NOD + dying * 0.3 - flinch * FLINCH_HEAD;
       Quaternion.RotationAxisToRef(this.head.bend, turn, this.delta);
       Quaternion.RotationAxisToRef(this.head.twist, nod, this.turn);
       this.delta.multiplyInPlace(this.turn);
@@ -333,15 +402,16 @@ export class BossModel {
     }
   }
 
-  // Autres tentacules (lentes, amples ensemble) et moustaches (plus vives) ; levées au Fracas, retombantes à la mort.
-  private animateLimbs(rise: number, dying: number) {
+  // Autres tentacules (lentes, amples ensemble) et moustaches (plus vives) ; levées au Fracas, crispées d'un coup (curl),
+  // retombantes à la mort.
+  private animateLimbs(rise: number, dying: number, curl: number) {
     const t = this.time;
     for (const limb of this.limbs) {
       const wave = limb.beard ? BEARD_WAVE : limb.carry || ARM_WAVE;
       const period = limb.beard ? BEARD_PERIOD : limb.carry ? CARRY_PERIOD : ARM_PERIOD;
       const lag = limb.beard ? BEARD_LAG : ARM_LAG;
       const phase = (t * Math.PI * 2) / period + limb.phase - limb.depth * lag;
-      const bend = Math.sin(phase) * wave - rise * (limb.beard ? 0 : 0.06) + dying * 0.08;
+      const bend = Math.sin(phase) * wave - rise * (limb.beard ? 0 : 0.06) + dying * 0.08 - (limb.beard ? 0 : curl);
       const twist = Math.cos(phase * 0.8) * wave * 0.5;
       Quaternion.RotationAxisToRef(limb.bend, bend, this.delta);
       Quaternion.RotationAxisToRef(limb.twist, twist, this.turn);

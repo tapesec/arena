@@ -31,6 +31,10 @@ export interface EffectView {
 // Hauteur (m) d'un personnage projeté par une colonne d'eau du Kraken.
 const LIFT_HEIGHT = 2.6;
 // Hauteur du Kraken par rapport à l'eau sur la carte du jeu (réglée dans l'éditeur, section PNJ).
+// Sursaut du Kraken (voir watchBossHits) : écart minimal (s), part de sa vie perdue pour le déclencher ; paliers d'encre.
+const BOSS_FLINCH_EVERY = 3.5;
+const BOSS_FLINCH_SHARE = 0.01;
+const BOSS_INK_STEPS = [0.75, 0.5, 0.25];
 const BOSS_DEPTH = normalizeControl(ARENA_MAP.control).boss?.y ?? BOSS_HEIGHT_DEFAULT;
 
 // Ce que le client lit dans l'état synchronisé par le serveur.
@@ -136,6 +140,10 @@ export class PlayerVisual {
 
   // Boss neutre (le Kraken) : son modèle à lui, animé par le code (voir bossModel.ts).
   private boss: BossModel | null = null;
+  // Coups reçus par le Kraken : dégâts depuis son dernier sursaut, temps depuis, ses PV à l'image d'avant.
+  private bossHurt = 0;
+  private bossFlinchAgo = Infinity;
+  private bossLastHp = -1;
   // Surface (sol, ou eau qui le recouvre) en (x, z) : donnée par le jeu, pour placer le Kraken par rapport à l'eau.
   surfaceAt: ((x: number, z: number) => number) | null = null;
   // Eau de la carte (surface, particules) : donnée par le jeu, pour les remous du Kraken.
@@ -401,6 +409,23 @@ export class PlayerVisual {
     }
   }
 
+  // Le Kraken accuse les coups (2026-12-08) : un sursaut au plus toutes les BOSS_FLINCH_EVERY secondes, s'il a perdu au
+  // moins BOSS_FLINCH_SHARE de sa vie depuis le précédent (pas dressé pour son Fracas) ; de l'encre à chaque palier de vie
+  // franchi (BOSS_INK_STEPS). Rien à son apparition ni quand il remonte (régénération).
+  private watchBossHits(dt: number, slamming: boolean) {
+    const { hp, maxHp } = this.state;
+    const last = this.bossLastHp;
+    this.bossLastHp = hp;
+    this.bossFlinchAgo += dt;
+    if (last < 0 || maxHp <= 0 || !this.isAlive || hp >= last) return;
+    this.bossHurt += last - hp;
+    if (BOSS_INK_STEPS.some((step) => last > maxHp * step && hp <= maxHp * step)) this.boss?.ink();
+    if (slamming || this.bossFlinchAgo < BOSS_FLINCH_EVERY || this.bossHurt < maxHp * BOSS_FLINCH_SHARE) return;
+    this.bossHurt = 0;
+    this.bossFlinchAgo = 0;
+    this.boss?.flinch();
+  }
+
   // La capsule devient invisible quand le personnage animé est là.
   private showCapsule(visible: boolean) {
     this.body.visibility = visible ? 1 : 0;
@@ -414,6 +439,7 @@ export class PlayerVisual {
       const dt = Math.max((now - this.lastTime) / 1000, 1e-3);
       this.lastTime = now;
       const slamming = this.state.castAbility === "krakenSlam" && this.state.castDuration > 0 ? this.state.castElapsed / this.state.castDuration : 0;
+      this.watchBossHits(dt, slamming > 0);
       this.boss.update(dt, this.isAlive, slamming);
       return;
     }
