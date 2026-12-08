@@ -5,6 +5,7 @@ import { Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { Scene } from "@babylonjs/core/scene";
 import type { Skeleton } from "@babylonjs/core/Bones/skeleton";
 import { assetUrl } from "../assets";
+import type { SpoutWorld } from "./krakenSpout";
 import { CreateDisc } from "@babylonjs/core/Meshes/Builders/discBuilder";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
@@ -102,16 +103,17 @@ interface Chain {
 
 export type BossPose = "idle" | "intro" | "shot" | "slam" | "hurt" | "death";
 
-// L'eau de la carte, vue du Kraken : sa surface en (x, z) (-Infinity : pas d'eau) et les particules d'eau (voir
-// ambience.ts : kraken-ring, kraken-foam, kraken-splash, kraken-touch, kraken-drip, kraken-drop, kraken-ink).
-export interface BossWater {
+// L'eau de la carte, vue du Kraken : les particules d'eau (voir ambience.ts : kraken-ring, kraken-foam, kraken-splash,
+// kraken-touch, kraken-drip, kraken-drop, kraken-ink) et les décors posés dessus.
+export interface BossWater extends SpoutWorld {
+  // Hauteur de l'eau seule en (x, z) (waterAt), -Infinity sans eau : le sol ne compte pas (contrairement aux colonnes du
+  // Fracas, voir SpoutWorld).
   surface(x: number, z: number): number;
-  emit(name: string, x: number, y: number, z: number, count?: number, scale?: number): void;
   // Pièce de décor de la carte posée à part (nénuphars sur l'eau verte), ou null.
-  prop?(asset: string): TransformNode | null;
+  prop(asset: string): TransformNode | null;
   // Décors chargés (une pièce absente ne viendra plus), et place libre sur l'eau pour un objet de ce rayon.
-  propsLoaded?(): boolean;
-  open?(x: number, z: number, radius: number): boolean;
+  propsLoaded(): boolean;
+  open(x: number, z: number, radius: number): boolean;
 }
 
 // Remous : grands ronds autour du corps (toutes les RING_EVERY secondes, au hasard autour), écume en couronne (rayon en
@@ -310,8 +312,9 @@ export class BossModel {
     chain.whip = 0;
     // Le pied de la tentacule fend l'eau : une gerbe.
     const foot = chain.joints[0].node.getAbsolutePosition();
-    const surface = this.water?.surface(foot.x, foot.z) ?? -Infinity;
-    if (Number.isFinite(surface)) this.water!.emit("kraken-splash", foot.x, surface + 0.05, foot.z, 14);
+    const water = this.water;
+    const surface = water?.surface(foot.x, foot.z) ?? -Infinity;
+    if (water && Number.isFinite(surface)) water.emit("kraken-splash", foot.x, surface + 0.05, foot.z, 14);
     this.tip = chain.joints[chain.joints.length - 1].node;
     return this.tip;
   }
@@ -622,7 +625,7 @@ export class BossModel {
     const water = this.water;
     if (!water) return;
     if (!this.lilies) {
-      if (this.stainLevel < 0.05 || !water.prop || !water.propsLoaded?.()) return;
+      if (this.stainLevel < 0.05 || !water.propsLoaded()) return;
       const start = Math.random() * Math.PI * 2;
       this.lilies = [];
       for (let i = 0; i < LILY_COUNT; i++) {
@@ -633,7 +636,7 @@ export class BossModel {
           const radius = LILY_RING[0] + Math.random() * (LILY_RING[1] - LILY_RING[0]);
           const x = Math.cos(angle) * radius;
           const z = Math.sin(angle) * radius;
-          if (!water.open || water.open(place.x + x, place.z + z, scale * 0.6)) spot = { x, z };
+          if (water.open(place.x + x, place.z + z, scale * 0.6)) spot = { x, z };
         }
         const node = spot ? water.prop(LILY_ASSETS[i % LILY_ASSETS.length]) : null;
         if (!spot || !node) continue;

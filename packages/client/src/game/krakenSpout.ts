@@ -6,8 +6,10 @@ import { LOW_POWER } from "../touch";
 // monte et retombe en pluie (gerbes, écume, ronds). Particules de l'ambiance (voir ambience.ts : kraken-touch,
 // kraken-column, kraken-splash, kraken-foam, kraken-ring). Le joueur projeté en l'air : PlayerVisual.lift.
 
-// Surface sous un point (sol, ou eau qui le recouvre) et lancement de particules.
+// Le monde vu des effets du Kraken : une surface où poser les particules, et leur lancement.
 export interface SpoutWorld {
+  // Hauteur de la surface en (x, z). Pour KrakenSpouts (colonnes du Fracas, qui jaillissent aussi sur la berge) : le sol,
+  // ou l'eau qui le recouvre (surfaceAt). Pour BossIntro et BossWater : l'eau seule (waterAt, -Infinity sans eau).
   surface(x: number, z: number): number;
   emit(name: string, x: number, y: number, z: number, count?: number, scale?: number): void;
 }
