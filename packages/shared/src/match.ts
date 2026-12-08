@@ -34,7 +34,7 @@ export const BOSS_ID = "kraken";
 // puis la caméra file vers l'étang, l'eau s'agite et verdit, une colonne d'eau jaillit, il sort de l'eau, la caméra
 // reste un moment sur lui (watch) puis revient. Durée de chaque temps (s), dans l'ordre ; la pause dure leur somme
 // (BOSS_INTRO_SECONDS).
-export const BOSS_INTRO = { banner: 2.2, toPond: 1.5, stir: 1.6, rise: 1.6, watch: 2, back: 1.2 } as const;
+export const BOSS_INTRO = { banner: 5, toPond: 1.5, stir: 1.6, rise: 1.6, watch: 2, back: 1.2 } as const;
 export const BOSS_INTRO_SECONDS = BOSS_INTRO.banner + BOSS_INTRO.toPond + BOSS_INTRO.stir + BOSS_INTRO.rise + BOSS_INTRO.watch + BOSS_INTRO.back;
 // Ses salves (voir server/src/bots/BossBrain.ts ; l'éditeur les rejoue à l'identique) : Jet des abysses, projectiles par
 // salve (un par tentacule levée) et écart entre eux (s) ; bolts de poison par salve et écart entre eux (s).
