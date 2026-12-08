@@ -111,6 +111,7 @@ import { lobbyReady, waitForLobby } from "./lobbyPriority";
 import { MovementPredictor, VelocityTracker } from "./prediction";
 import { TUNING } from "./tuning";
 import { PlayerVisual, type PlayerView } from "./PlayerVisual";
+import { preloadKraken } from "./bossModel";
 import { RenderScale } from "./renderScale";
 import { decodeImagesOffThread } from "./imageDecoding";
 
@@ -370,6 +371,8 @@ export class Game {
           // La carte : sol peint, décors (même géométrie que celle du serveur), rivière, couronne.
           () => void track(this.loadMap(), 30),
           () => void track(this.controlVisuals?.load() ?? Promise.resolve(), 3),
+          // Le Kraken : son modèle est prêt à son arrivée (repris par BossModel).
+          () => void track(preloadKraken(this.scene), 10),
         ];
         for (const launch of launches) {
           try {

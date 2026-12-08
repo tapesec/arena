@@ -1,4 +1,5 @@
 import { LoadAssetContainerAsync } from "@babylonjs/core/Loading/sceneLoader";
+import type { AssetContainer } from "@babylonjs/core/assetContainer";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
@@ -15,6 +16,27 @@ import { KrakenStain } from "./krakenStain";
 // l'autre, il se dresse pendant son Fracas des abysses et sombre à sa mort. Un peu plongé dans l'eau (MapControl.boss.y).
 
 export const KRAKEN_FILE = "models/boss/kraken.glb";
+
+// Modèle chargé d'avance (écran de chargement du jeu, voir Game), par scène : le premier Kraken de la scène le prend, les
+// suivants rechargent le fichier (depuis le cache du navigateur). Un Kraken arrivé avant le préchargement (partie
+// rejointe en cours) l'annule : le modèle ne serait chargé que pour rien.
+const preloaded = new WeakMap<Scene, Promise<AssetContainer> | "taken">();
+
+export function preloadKraken(scene: Scene): Promise<unknown> {
+  let container = preloaded.get(scene);
+  if (container === "taken") return Promise.resolve();
+  if (!container) preloaded.set(scene, (container = LoadAssetContainerAsync(assetUrl(KRAKEN_FILE), scene)));
+  return container;
+}
+
+function takeKraken(scene: Scene): Promise<AssetContainer> {
+  const container = preloaded.get(scene);
+  preloaded.set(scene, "taken");
+  const load = () => LoadAssetContainerAsync(assetUrl(KRAKEN_FILE), scene);
+  // Préchargement en échec : un nouvel essai.
+  return container && container !== "taken" ? container.catch(load) : load();
+}
+
 // Hauteur du modèle (m). Le bas du modèle est à son point d'ancrage, placé par rapport à l'eau (MapControl.boss.y,
 // placé par le jeu).
 const HEIGHT = 7;
@@ -182,7 +204,7 @@ export class BossModel {
     this.stainFx = new KrakenStain(scene);
     this.holder = new TransformNode("kraken", scene);
     this.holder.parent = parent;
-    void LoadAssetContainerAsync(assetUrl(KRAKEN_FILE), scene)
+    void takeKraken(scene)
       .then((container) => {
         if (this.disposed) {
           container.dispose();
