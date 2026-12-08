@@ -77,6 +77,8 @@ interface Kind {
   spin?: number;
   // Visible surtout le jour (reflets) : s'efface avec la nuit.
   daylight?: boolean;
+  // Disparaît en touchant le sol ou l'eau (gouttes qui tombent du Kraken) au lieu d'y rester posée.
+  vanish?: boolean;
 }
 
 // État d'une particule, à côté de celle du SPS.
@@ -412,6 +414,44 @@ const KINDS: Kind[] = [
     scatter: 0.8,
     gravity: 12,
     grow: 0.4,
+  },
+  {
+    // Gouttes qui tombent de ses tentacules et de ses chaînes hors de l'eau (vie plus longue que la plus haute chute).
+    name: "kraken-drip",
+    count: 80,
+    bank: -1,
+    emitOnly: true,
+    vanish: true,
+    shape: dot,
+    additive: true,
+    colors: [new Color3(0.85, 0.93, 1), new Color3(0.75, 0.88, 0.96)],
+    alpha: 0.9,
+    size: [0.1, 0.15],
+    life: [2.2, 2.4],
+    above: [0, 0],
+    speed: 0,
+    fade: 0.02,
+    spread: 0.15,
+    scatter: 0.12,
+    gravity: 9.8,
+  },
+  {
+    // Petit rond où une goutte tombe.
+    name: "kraken-drop",
+    count: 40,
+    bank: -1,
+    emitOnly: true,
+    shape: ring,
+    additive: false,
+    flat: true,
+    colors: [new Color3(0.88, 0.94, 0.97)],
+    alpha: 0.5,
+    size: [0.22, 0.3],
+    life: [0.7, 0.9],
+    above: [0, 0],
+    speed: 0,
+    fade: 0.1,
+    grow: 2,
   },
   {
     name: "kraken-wave",
@@ -770,6 +810,8 @@ export class Ambience {
         if (mote.vy <= 0 && mote.y <= floor) {
           mote.y = floor;
           mote.landed = true;
+          // Finie : invisible dès cette image, relancée ensuite.
+          if (kind.vanish) mote.age = mote.life;
         }
       }
       const landed = mote.landed;

@@ -116,6 +116,12 @@ const SPLASH_SPEED = 1.8;
 const MODEL_TOP = 7;
 // Au plus tant de ronds de tentacules par image (ils ne doivent pas tous partir ensemble).
 const TOUCHES_PER_FRAME = 3;
+// Gouttes qui tombent des tentacules et des chaînes hors de l'eau (2026-12-08) : une toutes les DRIP_EVERY s (au hasard
+// entre les deux), d'un os à plus de DRIP_ABOVE m au-dessus de l'eau ; un petit rond où elle tombe. Chute libre : même
+// pesanteur que la sorte « kraken-drip » (ambience.ts).
+const DRIP_EVERY = [0.05, 0.15];
+const DRIP_ABOVE = 0.4;
+const DRIP_GRAVITY = 9.8;
 
 export class BossModel {
   private holder: TransformNode;
@@ -137,6 +143,9 @@ export class BossModel {
   private ringTimer = 0;
   private foamTimer = 0;
   private touches = new Map<TransformNode, { timer: number; last: Vector3 | null }>();
+  private dripTimer = 0;
+  // Gouttes en train de tomber : où et dans combien de secondes elles touchent l'eau.
+  private drops: { x: number; z: number; left: number }[] = [];
   private readonly delta = new Quaternion();
   private readonly turn = new Quaternion();
 
@@ -401,6 +410,7 @@ export class BossModel {
     };
     // Mort : il sombre dans un tourbillon (écume qui tourne en se resserrant, ronds rapprochés).
     if (this.deathTime !== null) {
+      this.drops = [];
       if (this.deathTime > SINK_SECONDS + 1.5) return;
       const sinking = Math.min(1, this.deathTime / SINK_SECONDS);
       this.foamTimer -= dt;
@@ -450,6 +460,26 @@ export class BossModel {
       water.emit("kraken-touch", at.x, y, at.z);
       if (speed > SPLASH_SPEED) water.emit("kraken-splash", at.x, y, at.z, 5);
     }
+    // Gouttes : d'un os pris au hasard parmi ceux hors de l'eau (tentacules, bouts des chaînes).
+    for (const link of this.links) nodes.push(link.child);
+    this.dripTimer -= dt;
+    while (this.dripTimer <= 0) {
+      this.dripTimer += DRIP_EVERY[0] + Math.random() * (DRIP_EVERY[1] - DRIP_EVERY[0]);
+      for (let tries = 0; tries < 4; tries++) {
+        const at = nodes[Math.floor(Math.random() * nodes.length)]?.getAbsolutePosition();
+        if (!at) break;
+        const fall = at.y - water.surface(at.x, at.z);
+        if (!(fall > DRIP_ABOVE)) continue;
+        water.emit("kraken-drip", at.x, at.y, at.z);
+        this.drops.push({ x: at.x, z: at.z, left: Math.sqrt((2 * fall) / DRIP_GRAVITY) });
+        break;
+      }
+    }
+    for (const drop of this.drops) {
+      drop.left -= dt;
+      if (drop.left <= 0) water.emit("kraken-drop", drop.x, water.surface(drop.x, drop.z) + 0.03, drop.z);
+    }
+    this.drops = this.drops.filter((drop) => drop.left > 0);
   }
 
   dispose() {
