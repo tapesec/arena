@@ -207,6 +207,8 @@ const AUTO_ATTACK_ID = "auto";
 // Issues possibles d'un coup d'auto-attaque (le coup est porté, qu'il touche ou non).
 // Musique du Kraken : il attaque à moins de sa portée d'aggro + BOSS_MUSIC_MARGIN m de nous.
 const BOSS_MUSIC_MARGIN = 10;
+// Portée d'aggro du Kraken sur la carte (m).
+const BOSS_RANGE = normalizeControl(ARENA_MAP.control).boss?.range ?? 30;
 // Elle s'arrête quand on est mort, ou à plus de sa portée + BOSS_MUSIC_LEAVE m pendant BOSS_MUSIC_LEAVE_SECONDS s.
 const BOSS_MUSIC_LEAVE = 20;
 const BOSS_MUSIC_LEAVE_SECONDS = 3;
@@ -611,8 +613,9 @@ export class Game {
     const self = this.self;
     const boss = this.players.get(BOSS_ID);
     if (!self?.isAlive || !boss?.isAlive) return;
-    const range = normalizeControl(ARENA_MAP.control).boss?.range ?? 30;
-    if (nearby && Math.hypot(self.root.position.x - boss.root.position.x, self.root.position.z - boss.root.position.z) > range + BOSS_MUSIC_MARGIN) return;
+    // Il attaque : à moins de sa portée + BOSS_MUSIC_MARGIN ; on le frappe : à moins de la distance où elle s'arrête.
+    const distance = Math.hypot(self.root.position.x - boss.root.position.x, self.root.position.z - boss.root.position.z);
+    if (distance > BOSS_RANGE + (nearby ? BOSS_MUSIC_MARGIN : BOSS_MUSIC_LEAVE)) return;
     this.bossMusic = true;
     this.mapStage?.stopMusic();
     void audio.playMusic(MUSIC.kraken, "normal");
@@ -624,10 +627,10 @@ export class Game {
     const self = this.self;
     // Loin de lui (au-delà de sa portée + BOSS_MUSIC_LEAVE m) pendant BOSS_MUSIC_LEAVE_SECONDS : le combat est quitté (un
     // aller-retour au bord ne coupe pas la musique).
-    const range = normalizeControl(ARENA_MAP.control).boss?.range ?? 30;
     const far =
-      !!boss && !!self && Math.hypot(self.root.position.x - boss.root.position.x, self.root.position.z - boss.root.position.z) > range + BOSS_MUSIC_LEAVE;
-    this.bossAwayTime = far ? this.bossAwayTime + dt : 0;
+      !!boss && !!self && Math.hypot(self.root.position.x - boss.root.position.x, self.root.position.z - boss.root.position.z) > BOSS_RANGE + BOSS_MUSIC_LEAVE;
+    // (Une image très en retard, onglet en arrière-plan, ne compte pas plus qu'une image normale.)
+    this.bossAwayTime = far ? this.bossAwayTime + Math.min(dt, 0.1) : 0;
     if (boss?.isAlive && self?.isAlive && this.bossAwayTime < BOSS_MUSIC_LEAVE_SECONDS && this.matchState.phase === "fighting") return;
     this.bossMusic = false;
     this.bossAwayTime = 0;
@@ -834,7 +837,8 @@ export class Game {
     const hud = useHudStore.getState();
     this.room.onMessage("combat", (event: CombatEvent) => {
       // On frappe le Kraken : son combat commence (sa musique).
-      if (event.targetId === BOSS_ID && event.sourceId === this.room.sessionId) this.engageBoss();
+      // (Pas les tics d'un effet sur la durée : posé de près, il continuerait de relancer la musique de loin.)
+      if (event.targetId === BOSS_ID && event.sourceId === this.room.sessionId && !event.dot) this.engageBoss();
       this.showCombatText(event);
       this.gameAudio.onCombat(event, this.players.get(event.sourceId), this.players.get(event.targetId));
       // Auto-attaque : le personnage qui frappe joue son coup.
