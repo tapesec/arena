@@ -924,6 +924,13 @@ export class MapStage {
     return Math.max(this.waterSurface(x, z), level);
   }
 
+  // Point dans l'eau (assez profonde pour y faire jaillir une colonne), pas sur la berge ni sur un ponton (le sol du jeu,
+  // terrainHeight, compte le dessus des décors praticables ; le relief en cours d'édition, lui, non).
+  private inWater(x: number, z: number): boolean {
+    const ground = Math.max(terrainHeight(x, z), this.grids ? mapHeight(this.grids, x, z) : -Infinity);
+    return this.waterSurface(x, z) > ground + 0.3;
+  }
+
   // Particules d'eau lancées par le jeu (le Kraken) : ronds, écume, gerbes (voir ambience.ts), si l'ambiance est active.
   emitWater(name: string, x: number, y: number, z: number, count = 1, scale = 1) {
     this.ambience?.emit(name, x, y, z, count, scale);
@@ -2328,6 +2335,7 @@ export class MapStage {
   }
 
   // Colonnes d'eau du Fracas montrées dans l'onglet NPC.
+  private previewSpots: { x: number; z: number }[] = [];
   private previewSpouts = new KrakenSpouts({
     surface: (x, z) => this.surfaceAt(x, z),
     emit: (name, x, y, z, count, scale) => this.emitWater(name, x, y, z, count, scale),
@@ -2350,16 +2358,29 @@ export class MapStage {
       const at = time % cycle;
       slamming = at < CONTROL_RULES.bossSlamWarning ? at / CONTROL_RULES.bossSlamWarning : 0;
       // Trois points devant lui, à portée de son Fracas (40, 65 et 90 % de bossSlamReach) : ronds pendant le préavis, puis
-      // les colonnes jaillissent.
-      const boss = this.bossSpot;
-      const spots = [-0.5, 0, 0.5].map((side, i) => {
-        const angle = boss.ry + side;
-        const distance = CONTROL_RULES.bossSlamReach * (0.4 + i * 0.25);
-        return { x: boss.x + Math.sin(angle) * distance, z: boss.z + Math.cos(angle) * distance };
-      });
+      // les colonnes jaillissent. Calculés une fois par cycle, dans l'eau autant que possible (l'étang est petit : on
+      // tourne autour de lui, puis on se rapproche, jusqu'à trouver de l'eau).
       const cycleBefore = Math.floor(before / cycle);
       const cycleNow = Math.floor(time / cycle);
-      if (cycleNow !== cycleBefore || before === 0) this.previewSpouts.warn(spots, CONTROL_RULES.bossSlamWarning);
+      const fresh = cycleNow !== cycleBefore || before === 0;
+      const boss = this.bossSpot;
+      if (fresh) this.previewSpots = [-0.5, 0, 0.5].map((side, i) => {
+        const reach = CONTROL_RULES.bossSlamReach * (0.4 + i * 0.25);
+        for (let distance = reach; distance >= 2; distance -= 1) {
+          for (let k = 0; k <= 12; k++) {
+            const angle = boss.ry + side + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.25;
+            const x = boss.x + Math.sin(angle) * distance;
+            const z = boss.z + Math.cos(angle) * distance;
+            // Toute la colonne dans l'eau, pas seulement son centre.
+            const r = CONTROL_RULES.bossSlamRadius;
+            if ([[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]].every(([dx, dz]) => this.inWater(x + dx, z + dz))) return { x, z };
+          }
+        }
+        const angle = boss.ry + side;
+        return { x: boss.x + Math.sin(angle) * reach, z: boss.z + Math.cos(angle) * reach };
+      });
+      const spots = this.previewSpots;
+      if (fresh) this.previewSpouts.warn(spots, CONTROL_RULES.bossSlamWarning);
       const atBefore = before % cycle;
       if (atBefore < CONTROL_RULES.bossSlamWarning && at >= CONTROL_RULES.bossSlamWarning && cycleNow === cycleBefore) this.previewSpouts.erupt(spots);
     }
