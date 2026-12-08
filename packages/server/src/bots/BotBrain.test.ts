@@ -426,7 +426,8 @@ describe("Bots : décisions par scores", () => {
     rooted.state.hp = Math.round(rooted.state.maxHp * 0.3);
     addEffect(rooted, "root", 10, foe.id);
     const start = { x: rooted.state.x, z: rooted.state.z };
-    sim2.run(3);
+    // Le temps d'une incantation et du vol du projectile, quel que soit l'instant où le bot réfléchit.
+    sim2.run(8, () => foe.state.hp < foe.state.maxHp);
     assert.ok(foe.state.hp < foe.state.maxHp, "rooté, il n'a lancé aucun sort");
     assert.ok(distance(rooted.state, start) < 0.5);
   });
