@@ -2353,11 +2353,6 @@ export class MapStage {
     let slamming = 0;
     // Tir : une tentacule fouette toutes les 1,2 s, à tour de rôle.
     if (pose === "shot" && Math.floor(time / 1.2) !== Math.floor((time - dt) / 1.2)) preview.model.shoot();
-    // Coups reçus : un sursaut toutes les 3,5 s (comme en jeu au plus), de l'encre une fois sur trois.
-    if (pose === "hurt" && (before === 0 || Math.floor(time / 3.5) !== Math.floor(before / 3.5))) {
-      preview.model.flinch();
-      if (Math.floor(time / 3.5) % 3 === 0) preview.model.ink();
-    }
     // Fracas : l'incantation (préavis), puis 1,5 s de repos, en boucle.
     if (pose === "slam") {
       const cycle = CONTROL_RULES.bossSlamWarning + 1.5;
@@ -2396,6 +2391,11 @@ export class MapStage {
       if (atBefore < CONTROL_RULES.bossSlamWarning && at >= CONTROL_RULES.bossSlamWarning && cycleNow === cycleBefore) this.previewSpouts.erupt(spots);
     }
     preview.model.update(dt, pose !== "death", slamming);
+    // Coups reçus : un sursaut toutes les 3,5 s ; après update, qui le ramène à la vie en quittant la pose Mort (comme en jeu au plus), de l'encre une fois sur trois.
+    if (pose === "hurt" && (before === 0 || Math.floor(time / 3.5) !== Math.floor(before / 3.5))) {
+      preview.model.flinch();
+      if (Math.floor(time / 3.5) % 3 === 0) preview.model.ink();
+    }
   }
 
   // --- Végétation dispersée ---

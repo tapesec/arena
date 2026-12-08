@@ -304,7 +304,8 @@ export class BossModel {
   ink() {
     const water = this.water;
     if (!water || this.deathTime !== null) return;
-    const body = this.holder.getAbsolutePosition();
+    // Hors de l'eau, mesuré sur sa place (le parent), pas sur le corps qui se dresse pendant le Fracas.
+    const body = (this.holder.parent as TransformNode | null)?.getAbsolutePosition() ?? this.holder.getAbsolutePosition();
     const surface = water.surface(body.x, body.z);
     if (!Number.isFinite(surface) || body.y > surface) return;
     for (let i = 0; i < 14; i++) {

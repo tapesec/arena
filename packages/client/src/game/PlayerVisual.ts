@@ -144,6 +144,8 @@ export class PlayerVisual {
   private bossHurt = 0;
   private bossFlinchAgo = Infinity;
   private bossLastHp = -1;
+  // Paliers d'encre déjà passés (une seule encre par palier, même s'il se régénère au-dessus puis repasse dessous).
+  private bossInked = 0;
   // Surface (sol, ou eau qui le recouvre) en (x, z) : donnée par le jeu, pour placer le Kraken par rapport à l'eau.
   surfaceAt: ((x: number, z: number) => number) | null = null;
   // Eau de la carte (surface, particules) : donnée par le jeu, pour les remous du Kraken.
@@ -417,9 +419,18 @@ export class PlayerVisual {
     const last = this.bossLastHp;
     this.bossLastHp = hp;
     this.bossFlinchAgo += dt;
+    // Première image (arrivée en cours de combat) : les paliers déjà passés ne donnent pas d'encre.
+    if (last < 0) this.bossInked = BOSS_INK_STEPS.filter((step) => hp <= maxHp * step).length;
+    if (hp >= maxHp) this.bossInked = 0;
+    // Il remonte (régénération) : les coups d'avant ne comptent plus pour le prochain sursaut.
+    if (hp > last) this.bossHurt = 0;
     if (last < 0 || maxHp <= 0 || !this.isAlive || hp >= last) return;
     this.bossHurt += last - hp;
-    if (BOSS_INK_STEPS.some((step) => last > maxHp * step && hp <= maxHp * step)) this.boss?.ink();
+    const passed = BOSS_INK_STEPS.filter((step) => hp <= maxHp * step).length;
+    if (passed > this.bossInked) {
+      this.bossInked = passed;
+      this.boss?.ink();
+    }
     if (slamming || this.bossFlinchAgo < BOSS_FLINCH_EVERY || this.bossHurt < maxHp * BOSS_FLINCH_SHARE) return;
     this.bossHurt = 0;
     this.bossFlinchAgo = 0;
