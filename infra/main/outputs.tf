@@ -21,6 +21,11 @@ output "assets_origin" {
   value       = aws_s3_bucket_website_configuration.assets.website_endpoint
 }
 
+output "dev_assets_bucket" {
+  description = "Bucket privé des assets de développement (cible de assets:push et assets:pull)."
+  value       = aws_s3_bucket.dev_assets.bucket
+}
+
 output "releases_bucket" {
   description = "Bucket des versions du serveur de jeu (archives envoyées par la CI)."
   value       = aws_s3_bucket.releases.bucket
