@@ -55,6 +55,8 @@ export class BossBrain {
   private spoutTimer = 0;
   // Colonnes annoncées, pas encore jaillies (les bots les évitent).
   get hazards(): { x: number; z: number; radius: number }[] {
+    // Mort pendant un préavis : plus de colonnes.
+    if (!this.runtime.alive) return [];
     return this.spouts.map((spot) => ({ ...spot, radius: this.rules.bossSlamRadius }));
   }
 

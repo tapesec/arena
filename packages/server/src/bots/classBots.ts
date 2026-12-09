@@ -804,7 +804,7 @@ class BardeBot extends CasterBot {
     // Engagés : alliés (sans compter le Barde) qui ont agi ou été touchés récemment, avec un ennemi en vue (les buffs
     // de la préparation ne comptent pas).
     const engaged =
-      !preparing && this.enemies().length > 0
+      !preparing && super.enemies().length > 0
         ? this.allies().filter(
             (a) => a !== this.self && this.distanceTo(a) <= SONG_RANGE && now - a.lastEngagedAt < SONG_SPEED_CALM,
           ).length
@@ -984,7 +984,9 @@ class GardienBot extends BotBrain {
     const enemies = this.enemies();
     // Le Kraken qui vise un autre que lui : la Provocation le ramène sur le Gardien.
     const boss = this.bossEnemy();
-    if (boss && boss.targetId && boss.targetId !== this.self.id && this.distanceTo(boss) <= spellRange(getAbility("taunt")!, false)) return boss;
+    // (Pas s'il vise déjà un autre Gardien : on ne se le dispute pas.)
+    const aimed = boss?.targetId ? this.world.players.get(boss.targetId) : undefined;
+    if (boss && aimed && aimed !== this.self && aimed.classDef.id !== "gardien" && this.distanceTo(boss) <= spellRange(getAbility("taunt")!, false)) return boss;
     const recent = (p: PlayerRuntime) => this.combat.now - p.lastMeleeHitAt < 2;
     if (ward && recent(ward)) {
       const attacker = enemies.find((e) => e.id === ward.lastMeleeAttackerId);

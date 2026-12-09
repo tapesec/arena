@@ -582,11 +582,15 @@ describe("Bots : le Kraken", () => {
     const barde = sim.spawn("b", "barde", 0, 2, 40, Math.PI, true);
     sim.attackBoss(kraken);
     let closest = Infinity;
-    for (let i = 0; i < 30 && kraken.state.hp === kraken.state.maxHp; i++) {
+    // Assez longtemps pour que tous soient arrivés à leur place.
+    let hit = false;
+    for (let i = 0; i < 40; i++) {
       sim.run(0.5);
+      // (Le Kraken se régénère dès que plus personne ne l'occupe : on note le coup quand il arrive.)
+      hit ||= kraken.state.hp < kraken.state.maxHp;
       closest = Math.min(closest, ...[arcaniste, pretre, barde].map((p) => distance(p.state, kraken.state)));
     }
-    assert.ok(kraken.state.hp < kraken.state.maxHp, "l'Arcaniste n'a pas touché le Kraken");
+    assert.ok(hit, "l'Arcaniste n'a pas touché le Kraken");
     // Hors de portée du Fracas des abysses (10 m).
     assert.ok(closest > CONTROL_RULES.bossSlamReach + 2, `un lanceur de sorts s'est approché à ${closest.toFixed(1)} m`);
   });

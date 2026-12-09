@@ -185,6 +185,8 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       const { order, botId } = (message as { order?: unknown; botId?: unknown } | null) ?? {};
       const issuer = this.combat.players.get(client.sessionId);
       if (!isOrderId(order) || this.phase !== "fighting" || this.paused || !issuer?.alive) return;
+      // « Attaquez le Kraken » : seulement s'il est là et en vie, hors finale (les bots s'y regroupent au centre).
+      if (order === "kraken" && (!this.boss || !this.combat.players.get(BOSS_ID)?.alive || this.state.final)) return;
       this.countAction(client.sessionId);
       const visible = this.teamVisibility.get(issuer.state.team) ?? new Set<string>();
       // botId : bot de son équipe en cible, seul destinataire d'un ordre à un seul bot.

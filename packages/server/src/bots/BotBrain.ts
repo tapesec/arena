@@ -793,7 +793,10 @@ export class BotBrain {
     for (const degrees of [...FLEE_ANGLES, 150, -150, 180]) {
       const angle = base + (degrees * Math.PI) / 180;
       const point = { x: nearest.x + Math.cos(angle) * step, z: nearest.z + Math.sin(angle) * step };
-      if (inside(point) || isInsideObstacle(point, PLAYER_RADIUS + 0.3)) continue;
+      if (inside(point) || isInsideObstacle(point, PLAYER_RADIUS + 0.3) || !this.pathfinder.walkable(point)) continue;
+      // Pas hors de la zone de jeu qui se resserre.
+      const arena = this.plan?.arena;
+      if (arena && Math.hypot(point.x - arena.x, point.z - arena.z) > arena.radius - ESCAPE_MARGIN) continue;
       exit = point;
       break;
     }

@@ -112,10 +112,12 @@ const REGROUP_MIN = 10;
 // pas plus de BOSS_LOSSES bots, et jusqu'au bout si le Kraken est sous BOSS_FINISH de sa vie.
 // Pour s'y engager, il faut : aucune zone à soi attaquée, au moins BOSS_ZONES_MIN zones tenues, une occasion d'au moins
 // BOSS_MIN_OPPORTUNITY, au plus BOSS_NEAR_MAX ennemi en vue près de lui, et l'équipe à moins de BOSS_TRAVEL_MAX m de lui
-// (plus loin, les adversaires morts sont revenus avant la fin du combat). Ces conditions valent aussi pendant le
-// regroupement et le trajet : l'occasion passée, l'équipe retourne aux zones. Une fois le combat commencé (Kraken
-// entamé), l'objectif tient (BOSS_COMMIT points de plus, une zone attaquée ne prend que ses défenseurs) tant qu'il n'y a
-// pas plus de BOSS_NEAR_ABORT ennemis en vue près de lui.
+// (plus loin, les adversaires morts sont revenus avant la fin du combat). Pendant le regroupement et le trajet, les
+// mêmes conditions valent, avec une occasion d'au moins BOSS_KEEP_OPPORTUNITY : l'occasion passée ou une zone attaquée,
+// l'équipe retourne aux zones, et ne retente pas avant BOSS_RETRY plans (un par seconde : pas de va-et-vient). Une fois
+// le combat commencé (Kraken entamé), l'objectif tient (BOSS_COMMIT points de plus) tant qu'il n'y a pas plus de
+// BOSS_NEAR_ABORT ennemis en vue près de lui ; une zone attaquée reprend ses défenseurs, et le groupe abandonne s'il
+// reste alors trop peu de bots.
 const BOSS_OPPORTUNITY = 200;
 const BOSS_MIN_OPPORTUNITY = 0.6;
 const BOSS_NEAR_MAX = 1;
@@ -124,6 +126,8 @@ const BOSS_ZONES_MIN = 2;
 const BOSS_TRAVEL_MAX = 90;
 const BOSS_COMMIT = 100;
 const BOSS_FIGHTING = 0.98;
+const BOSS_KEEP_OPPORTUNITY = 0.45;
+const BOSS_RETRY = 20;
 const BOSS_FAR = 60;
 const BOSS_PROGRESS = 60;
 const BOSS_ENEMY_COST = 40;
@@ -137,6 +141,8 @@ export class Commander {
   private previous = new Map<string, string>();
   private lastKeys = new Set<string>();
   private advancing = new Set<string>();
+  // Kraken : plans à attendre avant de retenter après un abandon.
+  private bossRest = 0;
 
   assign(input: CommanderInput): Map<string, Assignment> {
     const { rules, bots, zones, camp } = input;
@@ -173,29 +179,37 @@ export class Commander {
     if (bossOrdered.length && input.boss) {
       let task = tasks.find((t) => t.kind === "boss");
       if (!task) {
-        task = { key: "boss", kind: "boss", zone: -1, goal: input.boss.position, value: 0, need: 0, strength: 1, absorb: false, bots: [] };
+        // Clé à part : cet ordre n'engage pas le reste de l'équipe (voir engaged dans tasks()).
+        task = { key: "boss:order", kind: "boss", zone: -1, goal: input.boss.position, value: 0, need: 0, strength: 1, absorb: false, bots: [] };
         tasks.push(task);
       }
       for (const bot of bossOrdered) give(task, bot);
     }
     // 2. Les objectifs les mieux notés d'abord, servis par les bots les plus proches.
     const ranked = [...tasks].sort((a, b) => b.value - a.value);
-    // Une zone à soi attaquée prend ses défenseurs avant le Kraken, quelle que soit sa note.
-    const bossRank = ranked.findIndex((task) => task.kind === "boss");
-    const lastDefend = ranked.reduce((last, task, index) => (task.kind === "defend" ? index : last), -1);
-    if (bossRank >= 0 && lastDefend > bossRank) ranked.splice(lastDefend, 0, ...ranked.splice(bossRank, 1));
+    // Une zone à soi attaquée (pas une zone calme défendue sur ordre) prend ses défenseurs avant le Kraken, quelle que
+    // soit sa note : ces défenses remontent juste devant lui.
+    const bossRank = ranked.findIndex((task) => task.key === "boss");
+    if (bossRank >= 0) {
+      const late = ranked.filter((task, index) => index > bossRank && task.kind === "defend" && task.need > 0);
+      for (const task of late) ranked.splice(ranked.indexOf(task), 1);
+      ranked.splice(bossRank, 0, ...late);
+    }
     const skipped = new Set<Task>();
     for (const task of ranked) {
       // Le Kraken, c'est tout le groupe ou personne : s'il ne reste pas assez de bots, l'objectif saute.
-      if (task.kind === "boss" && task.need > 0) {
-        const wanted = !this.lastKeys.has(task.key) ? task.need : (input.boss?.hp ?? 1) < BOSS_FINISH ? 1 : task.need - BOSS_LOSSES;
+      if (task.key === "boss") {
+        // Tant que le combat n'a pas commencé, il faut le groupe entier ; ensuite, il peut lui manquer BOSS_LOSSES bots.
+        const hp = input.boss?.hp ?? 1;
+        const fighting = this.lastKeys.has(task.key) && hp < BOSS_FIGHTING;
+        const wanted = !fighting ? task.need : hp < BOSS_FINISH ? 1 : task.need - BOSS_LOSSES;
         if (task.bots.length + free.size < wanted) {
           skipped.add(task);
           continue;
         }
       }
       // Le Kraken prend tous les bots encore libres (il se combat à presque toute l'équipe).
-      const take = task.kind === "boss" && task.need > 0 ? Infinity : task.need;
+      const take = task.key === "boss" ? Infinity : task.need;
       while (task.bots.length < take && free.size > 0) {
         let best: CommanderBot | null = null;
         let bestCost = Infinity;
@@ -244,6 +258,11 @@ export class Commander {
     // Repli : la zone tenue et calme la plus proche de l'objectif (à défaut, près du départ).
     const calm = zones.filter((zone) => zone.owner === camp && zone.capturer === -1 && !zone.contested).map((zone) => zone.stele);
     const rallyFor = (task: Task) => calm.reduce<Position | null>((best, stele) => (!best || dist(stele, task.goal) < dist(best, task.goal) ? stele : best), null) ?? input.rally;
+
+    // Kraken abandonné (retenu au plan précédent, plus servi) : pas de nouvelle tentative avant BOSS_RETRY plans.
+    const bossTask = tasks.find((task) => task.key === "boss");
+    if (this.lastKeys.has("boss") && !bossTask?.bots.length) this.bossRest = BOSS_RETRY;
+    else if (this.bossRest > 0) this.bossRest--;
 
     const alive = new Set(bots.map((bot) => bot.id));
     for (const id of this.advancing) if (!alive.has(id)) this.advancing.delete(id);
@@ -325,13 +344,15 @@ export class Commander {
       const far = enemies.filter((enemy) => dist(enemy, boss.position) >= BOSS_FAR).length;
       const opportunity = input.teamSize > 0 ? Math.min(1, dead + (0.5 * far) / input.teamSize) : 0;
       const group = Math.max(1, rules.botBossGroup);
-      const engaged = this.lastKeys.has("boss") && boss.hp < BOSS_FIGHTING;
+      const going = this.lastKeys.has("boss");
+      const engaged = going && boss.hp < BOSS_FIGHTING;
       const start =
+        (going || this.bossRest === 0) &&
         !tasks.some((task) => task.kind === "defend") &&
         zones.filter((zone) => zone.owner === camp).length >= BOSS_ZONES_MIN &&
-        opportunity >= BOSS_MIN_OPPORTUNITY &&
+        opportunity >= (going ? BOSS_KEEP_OPPORTUNITY : BOSS_MIN_OPPORTUNITY) &&
         near <= BOSS_NEAR_MAX &&
-        dist(center, boss.position) <= BOSS_TRAVEL_MAX;
+        (going || dist(center, boss.position) <= BOSS_TRAVEL_MAX);
       if (engaged ? near <= BOSS_NEAR_ABORT || boss.hp < BOSS_FINISH : start)
         tasks.push({
           key: "boss",

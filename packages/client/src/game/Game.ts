@@ -1090,7 +1090,7 @@ export class Game {
       bots: [...this.players.values()].filter((p) => p.state.isBot && p.isAlive && p.state.team === state.team).map(orderBot),
       targetBot: targetBot && orderBot(targetBot),
       zones: this.matchState.zones?.length ? buildControlFrame(this.matchState, campOfTeam(state.team, this.matchState.campSwap)).zones.map((zone) => zone.owner) : undefined,
-      boss: !!this.players.get(BOSS_ID)?.isAlive,
+      boss: !!this.players.get(BOSS_ID)?.isAlive && !this.matchState.final,
     };
     // Bot de son équipe en cible : seulement les ordres que sa classe sait exécuter, pour lui seul (son nom au centre).
     const orders = targetBot ? ordersFor(targetBot.state.classId as ClassId) : ORDERS;
