@@ -26,6 +26,11 @@ output "dev_assets_bucket" {
   value       = aws_s3_bucket.dev_assets.bucket
 }
 
+output "dev_assets_reader" {
+  description = "Utilisateur IAM en lecture seule du bucket des assets de développement (assets:pull depuis un orb Amp)."
+  value       = aws_iam_user.dev_assets_reader.name
+}
+
 output "releases_bucket" {
   description = "Bucket des versions du serveur de jeu (archives envoyées par la CI)."
   value       = aws_s3_bucket.releases.bucket
