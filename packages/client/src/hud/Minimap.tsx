@@ -149,6 +149,9 @@ export function Minimap() {
   );
 }
 
+// Extérieur de la zone de jeu en finale.
+const OUTSIDE_ZONE = "rgba(220, 40, 30, 0.38)";
+
 function sideColor(side: "ally" | "enemy" | null, alpha: number): string {
   if (side === "ally") return `rgba(111, 163, 255, ${alpha})`;
   if (side === "enemy") return `rgba(255, 111, 111, ${alpha})`;
@@ -209,8 +212,14 @@ function draw(
     ctx.arc(toX(zone.x), toY(zone.z), radius, 0, Math.PI * 2);
     ctx.stroke();
   });
-  // Zone de jeu qui se resserre (finale).
+  // Zone de jeu qui se resserre (finale) : l'extérieur, où l'on prend des dégâts, teinté de rouge (décidé le
+  // 2026-12-09), et sa limite.
   if (control.shrinkRadius > 0 && control.shrinkRadius < MAP_SIZE) {
+    ctx.fillStyle = OUTSIDE_ZONE;
+    ctx.beginPath();
+    ctx.rect(0, 0, SIZE, SIZE);
+    ctx.arc(toX(0), toY(0), control.shrinkRadius * K, 0, Math.PI * 2);
+    ctx.fill("evenodd");
     ctx.strokeStyle = "rgba(255, 90, 60, 0.95)";
     ctx.lineWidth = 2;
     ctx.beginPath();

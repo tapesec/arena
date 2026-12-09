@@ -122,6 +122,9 @@ export class KrakenStain {
     material.disableDepthWrite = true;
     material.zOffset = -2;
     mesh.material = material;
+    // Dessinée avant les particules posées sur l'eau (alphaIndex 1, voir ambience.ts) : l'encre du Kraken, à 1 cm
+    // au-dessus, passait sous elle et ne se voyait pas.
+    mesh.alphaIndex = 0;
     return mesh;
   }
 

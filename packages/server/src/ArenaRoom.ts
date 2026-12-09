@@ -51,6 +51,7 @@ import {
 } from "@arena/shared";
 import { BotBrain, type BotPlan } from "./bots/BotBrain";
 import { BossBrain } from "./bots/BossBrain";
+import { finalSpawnZone } from "./control/finalSpawn";
 import { addEffect } from "./combat/effectStore";
 import { createBotBrain } from "./bots/classBots";
 import { dispatchOrder, followHumansAtStart } from "./bots/orders";
@@ -78,6 +79,8 @@ const BOT_PLAN_INTERVAL = 1;
 const BOT_LEASH = 28;
 // Objectif « le Kraken » dans les plans des bots (à la place d'un numéro de zone ; -1 : ramassage, finale).
 const BOSS_TARGET = -2;
+// Réapparition en finale au pied d'une zone : rayon (part du rayon de prise) où placer les morts autour de la stèle.
+const FINAL_SPAWN_SPREAD = 0.7;
 // Cible désignée d'un groupe de bots (voir focusOf) : portée autour du groupe (m), valeur de chaque classe, avance qu'une
 // autre cible doit avoir pour remplacer la cible en cours.
 const FOCUS_RANGE = 30;
@@ -1134,11 +1137,24 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     }
   }
 
-  // Retour d'un mort dans la zone de départ de son équipe, à la place suivante (tour à tour, pour ne pas s'empiler).
+  // Retour d'un mort dans la zone de départ de son équipe, à la place suivante (tour à tour, pour ne pas s'empiler) ;
+  // en finale, si elle est hors de la zone sûre, au pied d'une zone (voir control/finalSpawn.ts).
   private respawn(runtime: PlayerRuntime) {
     const campSwap = this.state.campSwap;
     const team = runtime.state.team;
-    const spawn = spawnPosition(startZoneOf(team, campSwap), this.spawnSlot[team]++, Math.max(1, this.state.teamSize));
+    const start = startZoneOf(team, campSwap);
+    const final =
+      this.control && this.state.final && this.state.shrinkRadius > 0
+        ? finalSpawnZone({
+            start,
+            safeRadius: this.state.shrinkRadius,
+            steles: normalizeControl(ARENA_MAP.control).steles,
+            owners: this.control.zones.map((zone) => zone.owner),
+            camp: campOfTeam(team, campSwap),
+            spawnRadius: CONTROL_RULES.captureRadius * FINAL_SPAWN_SPREAD,
+          })
+        : null;
+    const spawn = spawnPosition(final ?? start, this.spawnSlot[team]++, Math.max(1, this.state.teamSize));
     this.combat.respawn(runtime.id, spawn, startFacingOf(team, campSwap));
     // Faveur du Kraken encore en cours pour son camp : il la retrouve en réapparaissant.
     if (this.blessing?.team === team && this.combat.now < this.blessing.until) {
