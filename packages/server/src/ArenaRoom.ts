@@ -153,6 +153,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
   botCommanderByTeam: [boolean, boolean] | null = null;
   // Idem pour les décisions par scores (règle botScores).
   botScoresByTeam: [boolean, boolean] | null = null;
+  botScoresClasses: string[] | null = null;
 
   // Joueurs visibles par chaque équipe, recalculés à chaque tick.
   private teamVisibility = new Map<number, Set<string>>();
@@ -610,7 +611,16 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
   private botBrain(runtime: PlayerRuntime) {
     const brain = createBotBrain(runtime, this.combat, this.pathfinder);
     brain.startZones = [startZoneOf(0, this.state.campSwap), startZoneOf(1, this.state.campSwap)];
-    if (this.botScoresByTeam) brain.scored = this.botScoresByTeam[runtime.state.team];
+    if (this.botScoresByTeam) {
+      // Sans classes à mesurer : les scores d'un côté, les anciennes listes de l'autre. Avec : les scores des deux
+      // côtés, et ces classes-là gardent leurs anciennes listes dans l'équipe témoin.
+      const measured = this.botScoresByTeam[runtime.state.team];
+      if (!this.botScoresClasses) brain.scored = measured;
+      else {
+        brain.scored = true;
+        brain.lists = !measured && this.botScoresClasses.includes(runtime.classDef.id);
+      }
+    }
     return brain;
   }
 

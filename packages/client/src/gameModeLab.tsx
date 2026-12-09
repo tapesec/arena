@@ -95,7 +95,7 @@ const SECTIONS: { title: string; note?: string; fields: Field[] }[] = [
       { key: "botGuards", label: "Gardiens laissés sur chaque zone tenue et calme", unit: "bots" },
       { key: "botRegroupRadius", label: "Regroupement avant l'attaque : rayon où le groupe doit être au complet (0 : chacun y va seul)", unit: "m" },
       { key: "botFocus", label: "Cible désignée : le groupe attaque le même ennemi, le plus fragile (1), ou chacun choisit (0)" },
-      { key: "botScores", label: "Décisions par scores du Prêtre et de l'Arcaniste (1), ou anciennes listes de priorités (0)" },
+      { key: "botScores", label: "Décisions par scores des cinq classes (1), ou anciennes listes de priorités (0)" },
     ],
   },
   {

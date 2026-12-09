@@ -81,6 +81,63 @@ export function createBotBrain(player: PlayerRuntime, combat: CombatSystem, path
 
 class LameBot extends BotBrain {
   protected think() {
+    if (this.decides) this.decide(false);
+    else this.thinkLegacy();
+  }
+
+  protected thinkUrgent() {
+    if (this.decides) this.decide(true);
+  }
+
+  // Décision par scores (règle botScores) : l'ancienne liste, avec deux arbitrages de plus. Le Coup de pied part sur
+  // tout ennemi qui incante à portée de frappe, pas seulement sur sa cible, et une hésitation ne le retarde pas ; un
+  // ennemi presque mort à quelques mètres passe avant sa cible habituelle.
+  private decide(urgentOnly: boolean) {
+    const self = this.self;
+    const enemies = this.enemies();
+    // Réflexe : Évasion quand on se fait frapper et que la vie baisse (elle n'empêche rien d'autre).
+    if (this.combat.now - self.lastMeleeHitAt < 2 && this.hpRatio(self) < 0.6) this.tryUse("evasion");
+    const casting = this.isReady("kick") ? this.nearest(enemies.filter((e) => e.state.castAbility !== "" && !e.castProtected && this.distanceTo(e) <= MELEE_RANGE)) : undefined;
+    const finish = this.weakest(enemies, FINISH_HP, MELEE_FINISH_REACH);
+    const target = this.pickTarget(DAMAGE_PRIORITY);
+    this.choose(
+      [
+        casting && { name: "coupe une incantation", score: 80, urgent: true, act: () => this.tryUse("kick", casting) },
+        finish && { name: "achève un ennemi", score: 70, act: () => this.strike(finish) },
+        target && { name: "attaque", score: 50, act: () => this.strike(target) },
+        { name: "suit le plan", score: 10, act: () => this.advance() },
+      ],
+      urgentOnly,
+    );
+  }
+
+  // Rejoint sa cible et la frappe : Sprint de loin, Rage pour achever, combos, puis coups de dos et de flanc.
+  private strike(target: PlayerRuntime) {
+    this.meleeAttack(target);
+    // Sprint pour rejoindre une cible lointaine.
+    if (this.distanceTo(target) > 15) this.tryUse("sprint");
+    if (this.distanceTo(target) > 6) return;
+
+    // Rage pour achever.
+    if (this.distanceTo(target) <= MELEE_RANGE && this.hpRatio(target) < 0.7) this.tryUse("rage");
+    // Combos d'abord : ils ne partent que juste après leur ouverture.
+    const combo = { backstab: "poisonBlade", poisonBlade: "gangrene", flankStrike: "armorBreak" }[this.self.state.comboAbility];
+    if (combo && this.tryUse(combo, target)) return;
+
+    const position = positionRelativeTo(target.state, this.self.state);
+    if (position === "back" && this.tryUse("backstab", target)) return;
+    if (position === "side" && !target.has("snare") && this.tryUse("flankStrike", target)) return;
+
+    // Contourne la cible pour se placer dans son dos.
+    const behind = {
+      x: target.state.x - Math.sin(target.state.facing) * 1.6,
+      z: target.state.z - Math.cos(target.state.facing) * 1.6,
+    };
+    if (position !== "back") this.moveTo(behind, 0.4);
+  }
+
+  // Ancienne liste de priorités (règle botScores à 0).
+  private thinkLegacy() {
     const target = this.pickTarget(DAMAGE_PRIORITY);
     if (!target) return this.advance();
 
@@ -171,6 +228,8 @@ abstract class CasterBot extends BotBrain {
 // (Essayé le 2026-12-08 et retiré : fuir vers un Gardien allié plutôt qu'à l'opposé de la mêlée faisait perdre, 42 %
 // de victoires sur 600 duels.)
 const FINISH_HP = 0.25;
+// Mêlée (Lame, Gardien) : distance à laquelle un ennemi presque mort vaut de quitter sa cible.
+const MELEE_FINISH_REACH = 8;
 const RETREAT_HP = 0.35;
 const REFUGE_RANGE = 45;
 const REFUGE_DISTANCE = 10;
@@ -192,12 +251,12 @@ const NOVA_REACH = 8;
 // Trait de feu. Puissance arcanique dès qu'il a une cible.
 class ArcanisteBot extends CasterBot {
   protected think() {
-    if (this.scored) this.decide(false);
+    if (this.decides) this.decide(false);
     else this.thinkLegacy();
   }
 
   protected thinkUrgent() {
-    if (this.scored) this.decide(true);
+    if (this.decides) this.decide(true);
   }
 
   // Décision par scores (règle botScores) : les réflexes de l'ancienne liste gardent leur ordre (Déflagration, Nova de
@@ -352,12 +411,12 @@ class PretreBot extends CasterBot {
   }
 
   protected think() {
-    if (this.scored) this.decide(false);
+    if (this.decides) this.decide(false);
     else this.thinkLegacy();
   }
 
   protected thinkUrgent() {
-    if (this.scored) this.decide(true);
+    if (this.decides) this.decide(true);
   }
 
   // Décision par scores (règle botScores) : les priorités de l'ancienne liste deviennent des notes, avec des arbitrages
@@ -552,6 +611,70 @@ class BardeBot extends CasterBot {
   }
 
   protected think() {
+    if (this.decides) this.decide(false);
+    else this.thinkLegacy();
+  }
+
+  protected thinkUrgent() {
+    if (this.decides) this.decide(true);
+  }
+
+  // Décision par scores (règle botScores) : les priorités de l'ancienne liste deviennent des notes, avec trois
+  // arbitrages de plus. Un Mez de zone vaut d'autant plus qu'il prend d'ennemis ; l'Oubli vise d'abord le sort lancé
+  // sur un allié à moins de la moitié de sa vie, et passe alors avant le Mez qui dégage un lanceur allié ; très blessé
+  // et visé, le Barde se replie vers un Prêtre et y reste. Une hésitation ne retarde ni la fuite ni ce repli.
+  private decide(urgentOnly: boolean) {
+    if (!urgentOnly) this.ensureSong();
+    // Une incantation en cours va au bout (bouger l'interromprait).
+    if (this.isCasting) return;
+    const self = this.self;
+    const allies = this.allies();
+    const enemies = this.enemies();
+    const threats = this.meleeThreats(CASTER_DANGER_RADIUS);
+    const order = this.order?.kind === "resource" || this.order?.kind === "awaken" || this.order?.kind === "buff";
+    const mezzed = allies.find((a) => a !== self && a.has("mez") && this.distanceTo(a) <= SUPPORT_REACH);
+    const hindered = allies.filter((a) => a.has("root") || a.has("snare")).length;
+    const mezGroup = this.bestGroup(AOE_MEZ_RADIUS, (e) => !e.has("immuneMez"));
+    const hitters = this.casterHitters(allies);
+    // Ennemis qui incantent, celui qui vise l'allié le plus entamé d'abord.
+    const aimedHp = (e: PlayerRuntime) => {
+      const aimed = allies.find((a) => a.id === e.castTargetId);
+      return aimed ? this.hpRatio(aimed) : 1;
+    };
+    const caster = enemies.filter((e) => e.state.castAbility !== "" && !e.has("oblivion")).sort((a, b) => aimedHp(a) - aimedHp(b))[0];
+    const approaching = enemies.find((e) => isMelee(e) && this.distanceTo(e) <= 12 && this.worthMezzing(e));
+    // Très blessé et visé, avec un Prêtre allié à portée de course : il s'en rapproche, puis reste là (pas de
+    // va-et-vient entre le repli et sa place face à l'ennemi). Immobilisé, il agit sur place.
+    const sheltering = this.hpRatio(self) < RETREAT_HP && enemies.some((e) => e.targetId === self.id) && this.shelter() !== undefined;
+    const healer = sheltering && !self.immobilized ? this.refuge() : undefined;
+    this.choose(
+      [
+        threats.length > 0 && { name: "fuit la mêlée", score: 87, urgent: true, act: () => this.flee(threats) },
+        order && { name: "obéit à un ordre", score: 85, act: () => this.obeyOrder() },
+        mezzed && { name: "réveille un allié", score: 82, act: () => this.tryUse("awaken", mezzed) },
+        hindered >= 3 && { name: "Ballade rythmée", score: 78, act: () => this.tryUse("ballad") },
+        mezGroup.size >= 2 && { name: "Mez de zone", score: Math.min(84, 68 + 3 * mezGroup.size), act: () => this.tryUse("aoeMez", mezGroup.center) },
+        healer && { name: "se replie vers un soigneur", score: 72, urgent: true, act: () => this.moveTo(healer.state, REFUGE_DISTANCE) },
+        hitters.length > 0 && { name: "dégage un lanceur allié", score: 66, act: () => hitters.some((e) => this.tryUse("mez", e)) },
+        caster && { name: "Oubli", score: aimedHp(caster) < 0.5 ? 68 : 60, act: () => this.tryUse("silence", caster) },
+        approaching && { name: "endort la mêlée qui approche", score: 55, act: () => this.tryUse("mez", approaching) },
+        self.state.mana > 500 && { name: "buffe", score: 30, act: () => this.buffAllies() },
+        sheltering ? { name: "reste près du soigneur", score: 10, act: () => this.stop() } : { name: "tient sa distance", score: 10, act: () => void this.holdPosition() },
+      ],
+      urgentOnly,
+    );
+  }
+
+  // Ennemis de mêlée qui frappent un lanceur de sorts allié, et qu'un Mez ciblé peut tenir.
+  private casterHitters(allies: PlayerRuntime[]): PlayerRuntime[] {
+    return allies
+      .filter((a) => a !== this.self && isCaster(a) && this.combat.now - a.lastMeleeHitAt < 2)
+      .map((a) => this.world.players.get(a.lastMeleeAttackerId ?? ""))
+      .filter((e): e is PlayerRuntime => !!e && e.alive && this.world.visible.has(e.id) && this.worthMezzing(e));
+  }
+
+  // Ancienne liste de priorités (règle botScores à 0).
+  private thinkLegacy() {
     this.ensureSong();
     if (this.evadeMelee()) return;
     if (this.isCasting) return;
@@ -708,6 +831,65 @@ class GardienBot extends BotBrain {
   }
 
   protected think() {
+    if (this.decides) this.decide(false);
+    else this.thinkLegacy();
+  }
+
+  protected thinkUrgent() {
+    if (this.decides) this.decide(true);
+  }
+
+  // Décision par scores (règle botScores) : les priorités de l'ancienne liste deviennent des notes, avec un arbitrage
+  // de plus : un ennemi presque mort à quelques mètres passe avant l'ennemi qui ne fait que rôder près du protégé
+  // (pas avant celui qui le frappe), et avant sa cible habituelle. Une hésitation ne retarde ni le Rempart ni la
+  // Provocation.
+  private decide(urgentOnly: boolean) {
+    // Pendant la Charge et le Rempart, le Gardien ne peut rien faire d'autre.
+    if (this.self.charge || this.self.has("rampart")) return;
+    const ward = this.chooseWard();
+    const enemies = this.enemies();
+    const attacked = !!ward && this.combat.now - ward.lastMeleeHitAt < 3;
+    // Réflexes instantanés, qui n'empêchent rien d'autre : Garde, Cri de ralliement, Interception (à débloquer).
+    if (ward) this.ensureGuard(ward);
+    if (this.shouldRally(ward)) this.tryUse("rallyCry");
+    if (ward && attacked && this.hpRatio(ward) < 0.4) this.tryUse("intercept", ward);
+
+    const taunted = this.tauntTarget(ward);
+    const assisted = this.assistTarget();
+    // L'agresseur du protégé, sinon l'ennemi le plus proche de lui.
+    const attacker = ward && attacked ? this.world.players.get(ward.lastMeleeAttackerId ?? "") : undefined;
+    const striking = attacker?.alive && this.world.visible.has(attacker.id) ? attacker : undefined;
+    const prowler = ward && !striking ? this.nearest(enemies.filter((e) => distance(e.state, ward.state) <= 8)) : undefined;
+    const finish = this.weakest(enemies, FINISH_HP, MELEE_FINISH_REACH);
+    const target = ward ? undefined : this.pickTarget(DAMAGE_PRIORITY);
+    // Le protégé est tranquille : Charge sur un lanceur de sorts ennemi, de préférence en pleine incantation.
+    const casters = ward ? enemies.filter((e) => isCaster(e) && this.distanceTo(e) >= CHARGE_MIN && !e.has("meleeImmune")) : [];
+    const caster = casters.find((e) => e.state.castAbility) ?? this.nearest(casters);
+    this.choose(
+      [
+        this.shouldRampart(ward) && { name: "Rempart", score: 90, urgent: true, act: () => this.tryUse("rampart") },
+        taunted && { name: "provoque", score: 80, urgent: true, act: () => this.tryUse("taunt", taunted) },
+        assisted && { name: "assiste son chef", score: 75, act: () => this.engage(assisted) },
+        striking && { name: "dégage son protégé", score: 72, act: () => this.engage(striking) },
+        finish && { name: "achève un ennemi", score: 65, act: () => this.engage(finish) },
+        prowler && { name: "écarte un ennemi de son protégé", score: 60, act: () => this.engage(prowler) },
+        target && { name: "attaque", score: 50, act: () => this.engage(target) },
+        caster && { name: "charge un lanceur de sorts", score: 45, act: () => this.tryCharge(caster) },
+        ward && this.distanceTo(ward) > 5 && { name: "rejoint son protégé", score: 30, act: () => this.moveTo(ward.state, 2.5) },
+        { name: "suit le plan", score: 10, act: () => this.advance() },
+      ],
+      urgentOnly,
+    );
+  }
+
+  // Charge sur une cible lointaine (stun 4 s), sinon corps à corps.
+  private engage(target: PlayerRuntime) {
+    if (this.distanceTo(target) >= CHARGE_MIN && this.tryCharge(target)) return;
+    this.fight(target);
+  }
+
+  // Ancienne liste de priorités (règle botScores à 0).
+  private thinkLegacy() {
     // Pendant la Charge et le Rempart, le Gardien ne peut rien faire d'autre.
     if (this.self.charge || this.self.has("rampart")) return;
     const ward = this.chooseWard();

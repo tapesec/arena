@@ -203,6 +203,11 @@ export class BotBrain {
   // Décisions par scores pour les classes qui en ont (règle botScores ; la salle peut l'imposer par équipe pour mesurer
   // une IA contre l'autre), et dernière action choisie (pour l'affichage des intentions).
   scored = CONTROL_RULES.botScores >= 1;
+  // Mesure d'une classe contre elle-même : ce bot garde ses anciennes listes de priorités, sans rien changer d'autre.
+  lists = false;
+  protected get decides(): boolean {
+    return this.scored && !this.lists;
+  }
   intent = "";
   // Objectif donné par le plan de son équipe, en clair (« prend B », « défend A »…), pour le même affichage.
   mission = "";
@@ -507,6 +512,13 @@ export class BotBrain {
         (isMelee(p) && this.distanceTo(p) <= radius) ||
         (recentlyHit && p.id === this.player.lastMeleeAttackerId),
     );
+  }
+
+  // Ennemi le plus entamé sous cette part de sa vie, à cette distance au plus, que la mêlée peut frapper.
+  protected weakest(enemies: PlayerRuntime[], hp: number, reach: number): PlayerRuntime | undefined {
+    return enemies
+      .filter((e) => this.hpRatio(e) < hp && this.distanceTo(e) <= reach && !e.has("meleeImmune"))
+      .sort((a, b) => a.state.hp - b.state.hp)[0];
   }
 
   protected get isCasting(): boolean {

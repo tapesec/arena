@@ -431,6 +431,86 @@ describe("Bots : décisions par scores", () => {
     assert.ok(foe.state.hp < foe.state.maxHp, "rooté, il n'a lancé aucun sort");
     assert.ok(distance(rooted.state, start) < 0.5);
   });
+
+  it("Lame : le Coup de pied part sur un ennemi qui incante à portée de frappe, même si ce n'est pas sa cible", () => {
+    const sim = new Sim();
+    const lame = sim.spawn("l", "lame", 0, 5, 0, 0, true);
+    const cible = sim.spawn("c", "pretre", 1, 5, 2.5);
+    const lanceur = sim.spawn("a", "arcaniste", 1, 6.5, 1);
+    sim.combat.setTarget(lame.id, cible.id);
+    sim.combat.setTarget(lanceur.id, lame.id);
+    sim.combat.faceTarget(lanceur.id);
+    sim.combat.useAbility(lanceur.id, "firebolt");
+    assert.equal(lanceur.state.castAbility, "firebolt");
+    sim.run(0.6);
+    assert.equal(lanceur.state.castAbility, "", "l'incantation n'a pas été coupée");
+    assert.equal(lame.state.hp, lame.state.maxHp);
+  });
+
+  it("Lame : elle achève un ennemi presque mort tout près avant sa cible habituelle (un lanceur de sorts)", () => {
+    const sim = new Sim();
+    sim.spawn("l", "lame", 0, 5, 0, 0, true);
+    const pretre = sim.spawn("p", "pretre", 1, 5, 12);
+    const gardien = sim.spawn("g", "gardien", 1, 9, 3);
+    gardien.state.hp = Math.round(gardien.state.maxHp * 0.1);
+    sim.run(8, () => !gardien.alive);
+    assert.ok(!gardien.alive, `Gardien à ${gardien.state.hp}`);
+    assert.equal(pretre.state.hp, pretre.state.maxHp);
+  });
+
+  it("Gardien : protégé tranquille, il achève un ennemi presque mort tout près ; il ne quitte pas un protégé que l'on frappe", () => {
+    const sim = new Sim();
+    const gardien = sim.spawn("g", "gardien", 0, 5, 0, 0, true);
+    sim.spawn("a", "arcaniste", 0, 5, -3);
+    const blesse = sim.spawn("e", "lame", 1, 5, 7);
+    blesse.state.hp = Math.round(blesse.state.maxHp * 0.1);
+    sim.run(8, () => !blesse.alive);
+    assert.ok(!blesse.alive, `ennemi à ${blesse.state.hp}`);
+    assert.ok(gardien.alive);
+    // Le protégé est frappé par une Lame : le Gardien s'occupe d'elle, pas du mourant.
+    const sim2 = new Sim();
+    sim2.spawn("g", "gardien", 0, 5, 0, 0, true);
+    const protege = sim2.spawn("a", "arcaniste", 0, 5, -3);
+    const mourant = sim2.spawn("e", "gardien", 1, 5, 7);
+    mourant.state.hp = Math.round(mourant.state.maxHp * 0.2);
+    const hp = mourant.state.hp;
+    const agresseur = sim2.spawn("l", "lame", 1, 5, -5, 0);
+    sim2.combat.setTarget(agresseur.id, protege.id);
+    sim2.combat.toggleAttack(agresseur.id);
+    sim2.run(3);
+    assert.ok(agresseur.state.hp < agresseur.state.maxHp, "l'agresseur du protégé n'a pas été frappé");
+    assert.equal(mourant.state.hp, hp);
+  });
+
+  it("Barde : l'Oubli vise d'abord le sort lancé sur un allié très entamé", () => {
+    const sim = new Sim();
+    sim.spawn("b", "barde", 0, 5, 0, 0, true);
+    const sain = sim.spawn("x", "gardien", 0, 2, 2);
+    const entame = sim.spawn("y", "gardien", 0, 8, 2);
+    entame.state.hp = Math.round(entame.state.maxHp * 0.3);
+    // Deux Arcanistes ennemis éloignés l'un de l'autre (pas de Mez de zone), le premier vise l'allié en bonne santé.
+    const premier = sim.spawn("e1", "arcaniste", 1, -6, 20, Math.PI);
+    const second = sim.spawn("e2", "arcaniste", 1, 16, 20, Math.PI);
+    for (const [caster, aimed] of [[premier, sain], [second, entame]] as const) {
+      sim.combat.setTarget(caster.id, aimed.id);
+      sim.combat.faceTarget(caster.id);
+      sim.combat.useAbility(caster.id, "firebolt");
+      assert.equal(caster.state.castAbility, "firebolt");
+    }
+    sim.run(1.6, () => second.has("oblivion") || premier.has("oblivion"));
+    assert.ok(second.has("oblivion"), "l'Oubli n'est pas parti sur le sort qui vise l'allié entamé");
+  });
+
+  it("Barde : très blessé et visé, il se replie vers un Prêtre allié", () => {
+    const sim = new Sim();
+    const barde = sim.spawn("b", "barde", 0, 5, 0, 0, true);
+    const pretre = sim.spawn("p", "pretre", 0, 5, -30);
+    const enemy = sim.spawn("e", "arcaniste", 1, 5, 24);
+    barde.state.hp = Math.round(barde.state.maxHp * 0.3);
+    sim.combat.setTarget(enemy.id, barde.id);
+    sim.run(6, () => distance(barde.state, pretre.state) < 15);
+    assert.ok(distance(barde.state, pretre.state) < 15, `à ${distance(barde.state, pretre.state).toFixed(1)} m du Prêtre`);
+  });
 });
 
 describe("Bots : ordres", () => {

@@ -73,7 +73,7 @@ export interface ControlRules {
   // Cible désignée : 1, les bots d'un même groupe attaquent le même ennemi (le plus fragile à leur portée) ; 0, chacun
   // choisit sa cible.
   botFocus: number;
-  // Décisions par scores (Prêtre, Arcaniste) : 1, le bot note ses actions possibles et joue la meilleure (une urgence
+  // Décisions par scores (les cinq classes) : 1, le bot note ses actions possibles et joue la meilleure (une urgence
   // n'attend pas la fin d'une hésitation) ; 0, l'ancienne liste de priorités.
   botScores: number;
   // Imperfections des bots : délai (s) pour remarquer un ennemi qui apparaît, entre ces deux valeurs ; décisions sautées

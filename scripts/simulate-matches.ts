@@ -4,7 +4,7 @@
 // Troisième argument, l'IA des bots : « regle » (défaut : la règle botCommander), « commandant » ou « tirage » pour les
 // deux équipes, « duel » (une équipe avec le commandant contre une équipe avec l'ancien tirage au sort, à tour de rôle)
 // pour mesurer une IA contre l'autre, « duel-scores » (les décisions par scores contre les anciennes listes de
-// priorités, le commandant des deux côtés). Arguments suivants : réglages à changer pour la mesure, « cle=valeur »
+// priorités, le commandant des deux côtés ; « duel-scores:lame,barde » pour ne mesurer que ces classes). Arguments suivants : réglages à changer pour la mesure, « cle=valeur »
 // (par exemple botGroupMin=4).
 import { writeFileSync } from "node:fs";
 import { CONTROL_RULES, campOfTeam } from "../packages/shared/src/index";
@@ -76,7 +76,11 @@ function runGame(seed: number) {
   // (commanderTeam : l'équipe qui a l'IA mesurée, commandant ou décisions par scores.)
   const commanderTeam = mode.startsWith("duel") ? seed % 2 : -1;
   if (mode === "duel") room.botCommanderByTeam = [commanderTeam === 0, commanderTeam === 1];
-  if (mode === "duel-scores") room.botScoresByTeam = [commanderTeam === 0, commanderTeam === 1];
+  if (mode.startsWith("duel-scores")) {
+    room.botScoresByTeam = [commanderTeam === 0, commanderTeam === 1];
+    // « duel-scores:lame,barde » : seules ces classes sont mesurées (les autres décident par scores des deux côtés).
+    if (mode.includes(":")) room.botScoresClasses = mode.split(":")[1].split(",");
+  }
   if (mode === "commandant") room.botCommanderByTeam = [true, true];
   if (mode === "tirage") room.botCommanderByTeam = [false, false];
   room.onCreate();
