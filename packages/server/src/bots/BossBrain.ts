@@ -1,4 +1,4 @@
-import { BOLT_GAP, BOLTS_PER_VOLLEY, BOSS_RANGE_DEFAULT, bossFacing, CONTROL_RULES, SHOT_GAP, SHOTS_PER_VOLLEY, MELEE_RANGE, NO_INPUT, distance, hasLineOfSight, type ControlRules, type Position, type SpoutEvent } from "@arena/shared";
+import { BOLT_GAP, BOLTS_PER_VOLLEY, BOSS_RANGE_DEFAULT, bossFacing, CONTROL_RULES, MELEE_RANGE, NO_INPUT, distance, hasLineOfSight, type ControlRules, type Position, type SpoutEvent } from "@arena/shared";
 import type { CombatSystem } from "../CombatSystem";
 import type { PlayerRuntime } from "../PlayerRuntime";
 
@@ -12,10 +12,10 @@ import type { PlayerRuntime } from "../PlayerRuntime";
 // 30 % à distance (sinon la cible sauterait à chaque coup). Sa cible sort de portée : il passe au suivant de la table.
 // La Provocation du Gardien (à portée) le force sur lui et le place en tête de la table.
 //
-// Attaques : « Jet des abysses » (son attaque de base, revue le 2026-12-08 : trois projectiles de poison, un par
-// tentacule levée, SHOT_GAP secondes d'écart, sur sa cible ; bossShotDamage pour la salve) toutes les bossShotInterval
-// secondes, salves de BOLTS_PER_VOLLEY bolts de poison sur sa cible toutes les bossBoltInterval secondes, et toutes
-// les bossSlamInterval secondes le « Fracas des abysses » (revu le 2026-12-07) : il se dresse (incantation), des ronds
+// Attaques : « Jet des abysses » (revu le 2026-12-09 : c'est désormais sa seule attaque sur sa cible, l'ancien tir de
+// base de trois projectiles toutes les 2,5 s est retiré, trop meurtrier) : salves de BOLTS_PER_VOLLEY bolts de poison,
+// BOLT_GAP secondes d'écart, toutes les bossBoltInterval secondes (dégâts à l'impact, puis poison), et toutes les
+// bossSlamInterval secondes le « Fracas des abysses » (revu le 2026-12-07) : il se dresse (incantation), des ronds
 // se forment au pied de chaque ennemi à moins de bossSlamReach mètres de lui (le corps à corps et ceux tout près ; revu le
 // 2026-12-08, personne d'assez près : pas de Fracas, il réessaie toutes les SLAM_RETRY secondes) pendant bossSlamWarning
 // secondes, puis une colonne d'eau jaillit à chacun de ces endroits : ceux qui y sont encore (rayon bossSlamRadius) sont blessés et
@@ -41,11 +41,8 @@ export class BossBrain {
   private readonly range: number;
   private slamTimer: number;
   private boltTimer: number;
-  private shotTimer = 0;
   private boltsLeft = 0;
   private boltGap = 0;
-  private shotsLeft = 0;
-  private shotGap = 0;
   // Temps passé sans cible à portée.
   private idleTime = 0;
   // Dernière Provocation comptée (lanceur et temps restant) : une nouvelle, même rafraîchie, relève la menace.
@@ -104,7 +101,6 @@ export class BossBrain {
       // Sans cible : il revient à son orientation de la carte.
       boss.state.facing = bossFacing(this.home);
       this.boltsLeft = 0;
-      this.shotsLeft = 0;
       this.idleTime += dt;
       if (this.idleTime >= RESET_DELAY) {
         this.threat.clear();
@@ -120,16 +116,14 @@ export class BossBrain {
     if (boss.state.castAbility) return;
     this.slamTimer -= dt;
     this.boltTimer -= dt;
-    this.shotTimer -= dt;
-    // Une salve du Jet des abysses part en entier (environ 0,3 s : 3 tics à 20 Hz) avant le Fracas ou les bolts.
-    if (this.slamTimer <= 0 && this.spouts.length === 0 && this.shotsLeft === 0) {
+    if (this.slamTimer <= 0 && this.spouts.length === 0) {
       if (this.startSpouts()) {
         this.slamTimer = this.rules.bossSlamInterval;
         return;
       }
       this.slamTimer = SLAM_RETRY;
     }
-    if (this.boltsLeft === 0 && this.boltTimer <= 0 && this.shotsLeft === 0) {
+    if (this.boltsLeft === 0 && this.boltTimer <= 0) {
       this.boltsLeft = BOLTS_PER_VOLLEY;
       this.boltGap = 0;
       this.boltTimer = this.rules.bossBoltInterval;
@@ -140,20 +134,6 @@ export class BossBrain {
         this.boltGap = BOLT_GAP;
         this.boltsLeft--;
         this.combat.useAbility(boss.id, "krakenBolt");
-      }
-      return;
-    }
-    if (this.shotsLeft === 0 && this.shotTimer <= 0) {
-      this.shotTimer = this.rules.bossShotInterval;
-      this.shotsLeft = SHOTS_PER_VOLLEY;
-      this.shotGap = 0;
-    }
-    if (this.shotsLeft > 0) {
-      this.shotGap -= dt;
-      if (this.shotGap <= 0) {
-        this.shotGap = SHOT_GAP;
-        this.shotsLeft--;
-        this.combat.useAbility(boss.id, "krakenShot");
       }
     }
   }

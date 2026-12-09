@@ -79,7 +79,7 @@ export interface ControlRules {
   // Le Kraken comme objectif du commandant (décidé le 2026-12-09) : note de départ de l'objectif (0 : jamais ; elle
   // monte quand les adversaires sont morts ou occupés loin de lui et quand il est entamé, baisse avec les ennemis en vue
   // près de lui, voir bots/commander.ts ; jamais pendant qu'une zone de son camp est attaquée), et nombre de bots qu'il
-  // faut pouvoir y envoyer ensemble (il se combat à presque toute l'équipe).
+  // faut pouvoir y envoyer ensemble (5 depuis le Jet des abysses revu le 2026-12-09 ; 7 auparavant).
   botScoreBoss: number;
   botBossGroup: number;
   // Décisions par scores (les cinq classes) : 1, le bot note ses actions possibles et joue la meilleure (une urgence
@@ -94,9 +94,9 @@ export interface ControlRules {
   // Boss neutre (le Kraken, décidé le 2026-12-06) : apparition (minutes de combat), points de vie, Fracas des abysses
   // (colonnes d'eau sous ses cibles, revu le 2026-12-07 : dégâts, rayon d'une colonne, intervalle, préavis des ronds au
   // sol, portée : une colonne sous chaque ennemi à moins de bossSlamReach m de lui, aucun Fracas sinon (2026-12-08),
-  // temps en l'air), bolts de poison sur sa cible (dégâts à l'impact, dégâts du
-  // poison sur bossBoltDotSeconds, intervalle entre deux salves de 3), tir de base
-  // (Jet des abysses : dégâts, intervalle), régénération (PV/s) quand personne n'est à portée, bonus de dégâts (%) du camp qui l'achève et sa durée (s).
+  // temps en l'air), Jet des abysses (bolts de poison sur sa cible : dégâts à l'impact, dégâts du poison sur
+  // bossBoltDotSeconds, intervalle entre deux salves de 3 ; revu le 2026-12-09 : 200 à l'impact au lieu de 150, toutes
+  // les 6 s au lieu de 8, à la place de l'ancien tir de base de 800 toutes les 2,5 s, retiré), régénération (PV/s) quand personne n'est à portée, bonus de dégâts (%) du camp qui l'achève et sa durée (s).
   bossSpawnMinutes: number;
   bossHp: number;
   bossSlamDamage: number;
@@ -109,8 +109,6 @@ export interface ControlRules {
   bossBoltDot: number;
   bossBoltDotSeconds: number;
   bossBoltInterval: number;
-  bossShotDamage: number;
-  bossShotInterval: number;
   bossRegen: number;
   bossBuffPercent: number;
   bossBuffSeconds: number;
@@ -155,7 +153,7 @@ export const DEFAULT_CONTROL_RULES: ControlRules = {
   botRegroupAlive: 4,
   botFocus: 1,
   botScoreBoss: 60,
-  botBossGroup: 7,
+  botBossGroup: 5,
   botScores: 1,
   botReactionMin: 0.3,
   botReactionMax: 0.8,
@@ -169,12 +167,10 @@ export const DEFAULT_CONTROL_RULES: ControlRules = {
   bossSlamWarning: 2,
   bossSlamReach: 10,
   bossSlamLift: 1,
-  bossBoltDamage: 150,
+  bossBoltDamage: 200,
   bossBoltDot: 300,
   bossBoltDotSeconds: 10,
-  bossBoltInterval: 8,
-  bossShotDamage: 800,
-  bossShotInterval: 2.5,
+  bossBoltInterval: 6,
   bossRegen: 1000,
   bossBuffPercent: 20,
   bossBuffSeconds: 120,
@@ -238,8 +234,6 @@ export const CONTROL_RULE_LIMITS: Record<keyof ControlRules, { min: number; max:
   bossBoltDot: { min: 0, max: 3000, step: 10 },
   bossBoltDotSeconds: { min: 1, max: 30, step: 1 },
   bossBoltInterval: { min: 2, max: 60, step: 0.5 },
-  bossShotDamage: { min: 0, max: 5000, step: 10 },
-  bossShotInterval: { min: 0.5, max: 10, step: 0.1 },
   bossRegen: { min: 0, max: 10000, step: 50 },
   bossBuffPercent: { min: 0, max: 100, step: 1 },
   bossBuffSeconds: { min: 10, max: 600, step: 5 },

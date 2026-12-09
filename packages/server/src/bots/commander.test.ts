@@ -132,89 +132,90 @@ test("chef humain : l'objectif le plus proche de lui reçoit le gros de l'équip
   assert.ok(toA["capture:0"] > toA["capture:2"], JSON.stringify(toA));
 });
 
-// Le Kraken, loin sur le côté de la carte ; règles avec un groupe de 7.
+// Le Kraken, loin sur le côté de la carte ; ces essais se font avec un groupe de 7 bots.
 const kraken = { position: { x: 60, z: -60 }, hp: 1 };
+const kinput = (values: Partial<CommanderInput>) => input({ rules: { ...DEFAULT_CONTROL_RULES, botBossGroup: 7 }, ...values });
 const held = [zone({ owner: 0 }, 0), zone({ owner: 0 }, 60), zone({ owner: 0 }, 120)];
 
 test("Kraken : toute l'équipe y va quand les adversaires sont morts, pas quand ils sont tous en vie", () => {
   const zones = [zone({ owner: 0 }, 0), zone({ owner: 0 }, 60), zone({ owner: 1 }, 120)];
-  const wiped = counts(new Commander().assign(input({ zones, bots: team(8, 60), boss: kraken, enemiesAlive: 0 })));
+  const wiped = counts(new Commander().assign(kinput({ zones, bots: team(8, 60), boss: kraken, enemiesAlive: 0 })));
   assert.equal(wiped["boss:-1"], 8, JSON.stringify(wiped));
-  const alive = counts(new Commander().assign(input({ zones, bots: team(8, 60), boss: kraken, enemiesAlive: 8 })));
+  const alive = counts(new Commander().assign(kinput({ zones, bots: team(8, 60), boss: kraken, enemiesAlive: 8 })));
   assert.equal(alive["boss:-1"], undefined, JSON.stringify(alive));
   // Réglage à 0 : jamais.
-  const off = counts(new Commander().assign(input({ zones, bots: team(8, 60), boss: kraken, enemiesAlive: 0, rules: { ...DEFAULT_CONTROL_RULES, botScoreBoss: 0 } })));
+  const off = counts(new Commander().assign(kinput({ zones, bots: team(8, 60), boss: kraken, enemiesAlive: 0, rules: { ...DEFAULT_CONTROL_RULES, botBossGroup: 7, botScoreBoss: 0 } })));
   assert.equal(off["boss:-1"], undefined);
 });
 
 test("Kraken : jamais pendant qu'une zone de son camp est attaquée, ni avec trop peu de bots", () => {
   const attacked = [zone({ owner: 0, capturer: 1, progress: 0.3 }, 0), zone({ owner: 0 }, 60), zone({ owner: 0 }, 120)];
-  const defending = counts(new Commander().assign(input({ zones: attacked, bots: team(8, 60), boss: kraken, enemiesAlive: 1 })));
+  const defending = counts(new Commander().assign(kinput({ zones: attacked, bots: team(8, 60), boss: kraken, enemiesAlive: 1 })));
   assert.equal(defending["boss:-1"], undefined, JSON.stringify(defending));
   // Cinq bots en vie pour un groupe de 7 : personne n'y va (ni au compte-gouttes).
-  const few = counts(new Commander().assign(input({ zones: held, bots: team(5, 60), boss: kraken, enemiesAlive: 0 })));
+  const few = counts(new Commander().assign(kinput({ zones: held, bots: team(5, 60), boss: kraken, enemiesAlive: 0 })));
   assert.equal(few["boss:-1"], undefined, JSON.stringify(few));
 });
 
 test("Kraken : des adversaires en vue près de lui retiennent l'équipe ; occupés loin de lui, ils comptent comme une occasion", () => {
   const near: Position[] = [0, 1, 2].map((i) => ({ x: 55 + i, z: -50 }));
   const far: Position[] = [0, 1, 2, 3, 4, 5].map((i) => ({ x: 200 + i, z: 100 }));
-  const blocked = counts(new Commander().assign(input({ zones: held, bots: team(8, 60), boss: kraken, enemies: near, enemiesAlive: 3 })));
+  const blocked = counts(new Commander().assign(kinput({ zones: held, bots: team(8, 60), boss: kraken, enemies: near, enemiesAlive: 3 })));
   assert.equal(blocked["boss:-1"], undefined, JSON.stringify(blocked));
   // Six adversaires en vie : pas assez de morts, sauf si on les voit tous occupés loin de lui.
-  const none = counts(new Commander().assign(input({ zones: held, bots: team(8, 60), boss: kraken, enemiesAlive: 6 })));
-  const busy = counts(new Commander().assign(input({ zones: held, bots: team(8, 60), boss: kraken, enemies: far, enemiesAlive: 6 })));
+  const none = counts(new Commander().assign(kinput({ zones: held, bots: team(8, 60), boss: kraken, enemiesAlive: 6 })));
+  const busy = counts(new Commander().assign(kinput({ zones: held, bots: team(8, 60), boss: kraken, enemies: far, enemiesAlive: 6 })));
   assert.equal(none["boss:-1"], undefined, JSON.stringify(none));
   assert.equal(busy["boss:-1"], 8, JSON.stringify(busy));
 });
 
 test("Kraken : engagé, le groupe continue avec deux bots de moins, abandonne au-delà, sauf Kraken presque mort", () => {
   const commander = new Commander();
-  const first = counts(commander.assign(input({ zones: held, bots: team(8, 60), boss: kraken, enemiesAlive: 0 })));
+  const first = counts(commander.assign(kinput({ zones: held, bots: team(8, 60), boss: kraken, enemiesAlive: 0 })));
   assert.equal(first["boss:-1"], 8);
-  const five = counts(commander.assign(input({ zones: held, bots: team(5, 60), boss: { ...kraken, hp: 0.6 }, enemiesAlive: 2 })));
+  const five = counts(commander.assign(kinput({ zones: held, bots: team(5, 60), boss: { ...kraken, hp: 0.6 }, enemiesAlive: 2 })));
   assert.equal(five["boss:-1"], 5, JSON.stringify(five));
-  const four = counts(commander.assign(input({ zones: held, bots: team(4, 60), boss: { ...kraken, hp: 0.6 }, enemiesAlive: 2 })));
+  const four = counts(commander.assign(kinput({ zones: held, bots: team(4, 60), boss: { ...kraken, hp: 0.6 }, enemiesAlive: 2 })));
   assert.equal(four["boss:-1"], undefined, JSON.stringify(four));
   // Presque mort : ceux qui restent l'achèvent.
   const other = new Commander();
-  other.assign(input({ zones: held, bots: team(8, 60), boss: kraken, enemiesAlive: 0 }));
-  const finish = counts(other.assign(input({ zones: held, bots: team(3, 60), boss: { ...kraken, hp: 0.2 }, enemiesAlive: 2 })));
+  other.assign(kinput({ zones: held, bots: team(8, 60), boss: kraken, enemiesAlive: 0 }));
+  const finish = counts(other.assign(kinput({ zones: held, bots: team(3, 60), boss: { ...kraken, hp: 0.2 }, enemiesAlive: 2 })));
   assert.equal(finish["boss:-1"], 3, JSON.stringify(finish));
 });
 
 test("Kraken : l'ordre d'un joueur y envoie ceux qui l'ont reçu, même quand le commandant n'irait pas", () => {
   const zones = [zone({ owner: 0, capturer: 1, progress: 0.3 }, 0), zone({ owner: 0 }, 60), zone({ owner: 0 }, 120)];
   const bots = [...team(6, 60), { ...bot("o1", 60), orderedBoss: true }, { ...bot("o2", 61), orderedBoss: true }];
-  const result = new Commander().assign(input({ zones, bots, boss: kraken, enemiesAlive: 8 }));
+  const result = new Commander().assign(kinput({ zones, bots, boss: kraken, enemiesAlive: 8 }));
   assert.deepEqual({ kind: result.get("o1")?.kind, ordered: result.get("o1")?.ordered, waiting: result.get("o1")?.waiting }, { kind: "boss", ordered: true, waiting: false });
   assert.equal([...result.values()].filter((a) => a.kind === "boss").length, 2);
 });
 
 test("Kraken : pas d'engagement de trop loin ni avec moins de deux zones ; engagé, une zone attaquée ne prend que ses défenseurs", () => {
-  const farTeam = counts(new Commander().assign(input({ zones: held, bots: team(8, 200), boss: kraken, enemiesAlive: 0 })));
+  const farTeam = counts(new Commander().assign(kinput({ zones: held, bots: team(8, 200), boss: kraken, enemiesAlive: 0 })));
   assert.equal(farTeam["boss:-1"], undefined, JSON.stringify(farTeam));
   const oneZone = [zone({ owner: 1 }, 0), zone({ owner: 0 }, 60), zone({ owner: 1 }, 120)];
-  const poor = counts(new Commander().assign(input({ zones: oneZone, bots: team(8, 60), boss: kraken, enemiesAlive: 0 })));
+  const poor = counts(new Commander().assign(kinput({ zones: oneZone, bots: team(8, 60), boss: kraken, enemiesAlive: 0 })));
   assert.equal(poor["boss:-1"], undefined, JSON.stringify(poor));
   const commander = new Commander();
-  commander.assign(input({ zones: held, bots: team(8, 60), boss: kraken, enemiesAlive: 0 }));
+  commander.assign(kinput({ zones: held, bots: team(8, 60), boss: kraken, enemiesAlive: 0 }));
   const attacked = [zone({ owner: 0, capturer: 1, progress: 0.3 }, 0), zone({ owner: 0 }, 60), zone({ owner: 0 }, 120)];
-  const split = counts(commander.assign(input({ zones: attacked, bots: team(8, 60), boss: { ...kraken, hp: 0.6 }, enemies: [{ x: 2, z: 2 }], enemiesAlive: 1 })));
+  const split = counts(commander.assign(kinput({ zones: attacked, bots: team(8, 60), boss: { ...kraken, hp: 0.6 }, enemies: [{ x: 2, z: 2 }], enemiesAlive: 1 })));
   assert.equal(split["defend:0"], 3, JSON.stringify(split));
   assert.equal(split["boss:-1"], 5, JSON.stringify(split));
 });
 
 test("Kraken, combat commencé : une zone attaquée et une zone adverse à prendre ne lui retirent que les défenseurs", () => {
   const commander = new Commander();
-  commander.assign(input({ zones: held, bots: team(8, 60), boss: kraken, enemiesAlive: 0 }));
+  commander.assign(kinput({ zones: held, bots: team(8, 60), boss: kraken, enemiesAlive: 0 }));
   const zones = [zone({ owner: 0, capturer: 1, progress: 0.3 }, 0), zone({ owner: 0 }, 60), zone({ owner: 1 }, 120)];
-  const by = counts(commander.assign(input({ zones, bots: team(8, 60), boss: { ...kraken, hp: 0.6 }, enemies: [{ x: 2, z: 2 }], enemiesAlive: 1 })));
+  const by = counts(commander.assign(kinput({ zones, bots: team(8, 60), boss: { ...kraken, hp: 0.6 }, enemies: [{ x: 2, z: 2 }], enemiesAlive: 1 })));
   assert.deepEqual(by, { "defend:0": 3, "boss:-1": 5 });
   // Une zone calme défendue sur ordre par un seul bot n'y change rien.
   const other = new Commander();
   const bots = [...team(7, 60), bot("garde", 60, "lame", 1)];
-  const ordered = counts(other.assign(input({ zones: held, bots, boss: kraken, enemiesAlive: 0 })));
+  const ordered = counts(other.assign(kinput({ zones: held, bots, boss: kraken, enemiesAlive: 0 })));
   assert.deepEqual(ordered, { "defend:1": 1, "boss:-1": 7 });
 });
 
@@ -222,32 +223,32 @@ test("Kraken : l'ordre donné à un bot n'entraîne pas le reste de l'équipe", 
   const commander = new Commander();
   const zones = [zone({ owner: 0 }, 0), zone({ owner: 0 }, 60), zone({ owner: 1 }, 120)];
   const bots = [...team(7, 60), { ...bot("o", 60), orderedBoss: true }];
-  commander.assign(input({ zones, bots, boss: kraken, enemiesAlive: 8 }));
+  commander.assign(kinput({ zones, bots, boss: kraken, enemiesAlive: 8 }));
   // Le Kraken est entamé par ce bot : les autres restent à leurs zones.
-  const next = commander.assign(input({ zones, bots, boss: { ...kraken, hp: 0.9 }, enemiesAlive: 8 }));
+  const next = commander.assign(kinput({ zones, bots, boss: { ...kraken, hp: 0.9 }, enemiesAlive: 8 }));
   assert.equal([...next.values()].filter((a) => a.kind === "boss").length, 1, JSON.stringify(counts(next)));
 });
 
 test("Kraken : avant le premier coup il faut le groupe entier ; après un abandon, pas de nouvelle tentative tout de suite", () => {
   const commander = new Commander();
-  commander.assign(input({ zones: held, bots: team(8, 60), boss: kraken, enemiesAlive: 0 }));
+  commander.assign(kinput({ zones: held, bots: team(8, 60), boss: kraken, enemiesAlive: 0 }));
   // Cinq bots seulement, Kraken intact : on n'y va pas à cinq.
-  const five = counts(commander.assign(input({ zones: held, bots: team(5, 60), boss: kraken, enemiesAlive: 0 })));
+  const five = counts(commander.assign(kinput({ zones: held, bots: team(5, 60), boss: kraken, enemiesAlive: 0 })));
   assert.equal(five["boss:-1"], undefined, JSON.stringify(five));
   // L'équipe est de nouveau au complet : elle attend avant de retenter.
-  const soon = counts(commander.assign(input({ zones: held, bots: team(8, 60), boss: kraken, enemiesAlive: 0 })));
+  const soon = counts(commander.assign(kinput({ zones: held, bots: team(8, 60), boss: kraken, enemiesAlive: 0 })));
   assert.equal(soon["boss:-1"], undefined, JSON.stringify(soon));
   let later = soon;
-  for (let i = 0; i < 25; i++) later = counts(commander.assign(input({ zones: held, bots: team(8, 60), boss: kraken, enemiesAlive: 0 })));
+  for (let i = 0; i < 25; i++) later = counts(commander.assign(kinput({ zones: held, bots: team(8, 60), boss: kraken, enemiesAlive: 0 })));
   assert.equal(later["boss:-1"], 8, JSON.stringify(later));
 });
 
 test("Kraken : en route, l'occasion peut baisser un peu sans faire rebrousser chemin", () => {
   const commander = new Commander();
   // Cinq morts sur huit (0,625) : on y va ; un adversaire revient (0,5) : on continue ; un autre (0,375) : on renonce.
-  assert.equal(counts(commander.assign(input({ zones: held, bots: team(8, 60), boss: kraken, enemiesAlive: 3 })))["boss:-1"], 8);
-  assert.equal(counts(commander.assign(input({ zones: held, bots: team(8, 60), boss: kraken, enemiesAlive: 4 })))["boss:-1"], 8);
-  assert.equal(counts(commander.assign(input({ zones: held, bots: team(8, 60), boss: kraken, enemiesAlive: 5 })))["boss:-1"], undefined);
+  assert.equal(counts(commander.assign(kinput({ zones: held, bots: team(8, 60), boss: kraken, enemiesAlive: 3 })))["boss:-1"], 8);
+  assert.equal(counts(commander.assign(kinput({ zones: held, bots: team(8, 60), boss: kraken, enemiesAlive: 4 })))["boss:-1"], 8);
+  assert.equal(counts(commander.assign(kinput({ zones: held, bots: team(8, 60), boss: kraken, enemiesAlive: 5 })))["boss:-1"], undefined);
 });
 
 test("équipe décimée : ceux qui réapparaissent attendent à la zone de repli d'être assez nombreux, ceux qui se battent restent", () => {

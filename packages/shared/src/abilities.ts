@@ -1,6 +1,5 @@
 import { CONTROL_RULES } from "./controlRules";
 import { BOSS_RANGE_MAX } from "./controlZones";
-import { SHOTS_PER_VOLLEY } from "./match";
 import { MELEE_RANGE, NEAR_SIGHT_FACTOR, SNARE_SLOW, SPELL_RANGE, type ResourceType } from "./combat";
 
 // À qui s'applique la compétence :
@@ -712,23 +711,10 @@ const list: AbilityDef[] = [
     effects: [],
   },
   {
-    id: "krakenShot",
+    id: "krakenBolt",
     name: "Jet des abysses",
     description:
-      "Son attaque de base : chacune de ses trois tentacules levées lance un projectile de poison sur sa cible, dans le cercle de sa portée d'aggro (réglée sur la carte).",
-    castTime: 0,
-    resource: "mana",
-    cost: 0,
-    range: BOSS_RANGE_MAX,
-    cooldown: 0,
-    target: "enemy",
-    // Un des SHOTS_PER_VOLLEY projectiles d'une salve (BossBrain) : bossShotDamage est pour la salve entière.
-    effects: [{ type: "damage", amount: Math.round(CONTROL_RULES.bossShotDamage / SHOTS_PER_VOLLEY) }],
-  },
-  {
-    id: "krakenBolt",
-    name: "Crachat venimeux",
-    description: "Un bolt de poison sur la cible du Kraken : dégâts à l'impact, puis poison sur la durée. Par salves de trois.",
+      "Son attaque à distance : par salves de trois, une tentacule lance un bolt de poison sur sa cible, dans le cercle de sa portée d'aggro (réglée sur la carte) : dégâts à l'impact, puis poison sur la durée.",
     castTime: 0,
     resource: "mana",
     cost: 0,

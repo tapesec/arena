@@ -192,13 +192,9 @@ export const ABILITIES_EN: Record<string, { name: string; description: string }>
     description:
       "The Kraken rears up: ripples form at the feet of every enemy close to it (in melee or nearby), then a water column bursts up under each one, throws them into the air (stunned) and hurts them. Step out of the ripples.",
   },
-  krakenShot: {
-    name: "Abyssal Jet",
-    description: "Its basic attack: each of its three raised tentacles hurls a poison projectile at its target, within its aggro radius (set on the map).",
-  },
   krakenBolt: {
-    name: "Venom Spit",
-    description: "A poison bolt on the Kraken's target: damage on impact, then poison over time. In volleys of three.",
+    name: "Abyssal Jet",
+    description: "Its ranged attack: in volleys of three, a tentacle hurls a poison bolt at its target, within its aggro radius (set on the map): damage on impact, then poison over time.",
   },
   armorBreak: {
     name: "Armor Break",

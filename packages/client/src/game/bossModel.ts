@@ -380,7 +380,7 @@ export class BossModel {
     this.dripping = [...wet, ...this.links.map((link) => link.child)];
   }
 
-  // Un tir (Jet des abysses, bolt) : une tentacule fouette, à tour de rôle. Retourne sa pointe (départ du projectile).
+  // Un bolt du Jet des abysses : une tentacule fouette, à tour de rôle. Retourne sa pointe (départ du projectile).
   shoot(): TransformNode | null {
     const name = CHAINS[this.nextShooter++ % CHAINS.length];
     const chain = this.chains.get(name);

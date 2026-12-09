@@ -7,7 +7,7 @@
 // priorités, le commandant des deux côtés ; « duel-kraken » : le Kraken comme objectif du commandant d'un seul côté ; « duel-reglages » : les réglages donnés pour le commandant d'un seul côté ; « duel-scores:lame,barde » pour ne mesurer que ces classes). Arguments suivants : réglages à changer pour la mesure, « cle=valeur »
 // (par exemple botGroupMin=4).
 import { writeFileSync } from "node:fs";
-import { CLASSES, CONTROL_RULES, SHOTS_PER_VOLLEY, campOfTeam, getAbility } from "../packages/shared/src/index";
+import { CLASSES, CONTROL_RULES, campOfTeam, getAbility } from "../packages/shared/src/index";
 import { ArenaRoom } from "../packages/server/src/ArenaRoom";
 import { ControlSystem } from "../packages/server/src/control/ControlSystem";
 
@@ -25,9 +25,10 @@ for (const arg of process.argv.slice(5)) {
   else (CONTROL_RULES as unknown as Record<string, number>)[key] = Number(value);
 }
 
-// Les dégâts du Jet des abysses sont figés dans la compétence au chargement : on les remet d'après le réglage mesuré.
-const shot = getAbility("krakenShot")?.effects[0];
-if (shot && "amount" in shot) (shot as { amount: number }).amount = Math.round(CONTROL_RULES.bossShotDamage / SHOTS_PER_VOLLEY);
+// Les dégâts du Jet des abysses sont figés dans la compétence au chargement : on les remet d'après les réglages mesurés.
+const [boltHit, boltDot] = getAbility("krakenBolt")?.effects ?? [];
+if (boltHit && "amount" in boltHit) (boltHit as { amount: number }).amount = CONTROL_RULES.bossBoltDamage;
+if (boltDot && "amount" in boltDot) (boltDot as { amount: number }).amount = CONTROL_RULES.bossBoltDot;
 
 type Sources = { zones: number; kills: number; pickups: number };
 let current: { sources: [Sources, Sources]; heldSeconds: [number[], number[]]; kills: [number, number] } | null = null;

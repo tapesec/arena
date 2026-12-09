@@ -108,8 +108,9 @@ const COLLECTOR_CLASS: ClassId = "lame";
 const COLLECTOR_BONUS = 15;
 // Plus petit rayon de regroupement utile (m).
 const REGROUP_MIN = 10;
-// Kraken (décidé le 2026-12-09). Il se combat à presque toute l'équipe (mesuré : huit bots seuls le tuent en 40 s à
-// coup sûr, six y meurent presque toujours) : on n'y va que quand l'adversaire laisse le champ libre. Sa note monte
+// Kraken (décidé le 2026-12-09). Il se combat en groupe (mesuré avec le Jet des abysses revu le même jour : cinq bots
+// seuls, dont un Prêtre et un Gardien, le tuent en 48 s sans perte, huit en 21 s ; quatre sans Prêtre y meurent) : on
+// n'y va que quand l'adversaire laisse le champ libre. Sa note monte
 // avec l'occasion (points quand tous les adversaires sont morts ; un adversaire en vue loin de lui, occupé ailleurs,
 // compte pour un demi-mort) et à mesure qu'il est entamé (points à vie nulle) ; elle baisse pour chaque ennemi en vue
 // près de lui (on ne le combat pas avec l'adversaire dans le dos). Engagé, le groupe continue tant qu'il ne lui manque

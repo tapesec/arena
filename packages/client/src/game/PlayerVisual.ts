@@ -307,7 +307,7 @@ export class PlayerVisual {
 
   playAbility(abilityId: string) {
     // Le Kraken tire d'une tentacule (elle fouette) : son projectile part de sa pointe (voir launchAnchor).
-    if (this.boss && (abilityId === "krakenShot" || abilityId === "krakenBolt")) this.boss.shoot();
+    if (this.boss && abilityId === "krakenBolt") this.boss.shoot();
     this.animator?.ability(abilityId);
   }
 
