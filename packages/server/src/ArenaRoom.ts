@@ -978,7 +978,8 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
           teamSize: this.state.teamSize,
           pickups,
           leader: (humans.find((p) => p.state.leader) ?? humans[0])?.state ?? null,
-          rally: steles[home],
+          // Repli par défaut : la zone de départ de l'équipe (la stèle la plus proche peut être à l'adversaire).
+          rally: startZoneOf(team, campSwap),
           boss: kraken,
           bossObjective: this.botBossByTeam ? this.botBossByTeam[team] : true,
         });

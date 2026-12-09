@@ -106,11 +106,18 @@ describe("Kraken", () => {
   });
 
   it("tire son Jet des abysses sur sa cible jusqu'à sa portée : une salve de trois bolts, dégâts à l'impact puis poison", () => {
-    brain = new BossBrain(combat, kraken, { x: OX, z: 0 }, { ...DEFAULT_CONTROL_RULES, bossSlamInterval: 60, bossBoltInterval: 1 });
+    brain = new BossBrain(combat, kraken, { x: OX, z: 0 }, { ...DEFAULT_CONTROL_RULES, bossSlamInterval: 60, bossBoltInterval: 8 });
     const a = spawn("a", "gardien", 0, 0, 25);
     brain.onDamaged(a, 100);
-    // Première salve après un demi-intervalle, trois bolts à 0,6 s d'écart, plus leur vol.
-    run(3.5);
+    let bolts = 0;
+    const use = combat.useAbility.bind(combat);
+    combat.useAbility = (id: string, abilityId: string) => {
+      if (abilityId === "krakenBolt") bolts++;
+      return use(id, abilityId);
+    };
+    // Première salve après un demi-intervalle (4 s), trois bolts à 0,6 s d'écart, plus leur vol ; la suivante à 12 s.
+    run(7);
+    assert.equal(bolts, 3);
     const lost = a.state.maxHp - a.state.hp;
     // Dégâts lus dans les règles du jeu (CONTROL_RULES, au chargement), pas dans celles données au cerveau.
     assert.ok(lost >= 3 * CONTROL_RULES.bossBoltDamage, `Gardien : ${lost} PV perdus`);

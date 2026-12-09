@@ -18,9 +18,12 @@ const mode = process.argv[4] ?? "regle";
 // « duel-reglages » : les réglages donnés ne valent que pour le commandant de l'équipe mesurée (l'autre garde les
 // réglages en place), pour mesurer un réglage du commandant contre un autre.
 const measuredRules: Record<string, number> = {};
+const COMMANDER_RULES = ["crowdFull", "botScoreCapture", "botScoreSteal", "botScoreDefend", "botScoreHold", "botScorePickups", "botDistanceCost", "botCommitBonus", "botPushBonus", "botHumanPull", "botGroupMin", "botGuards", "botRegroupRadius", "botRegroupAlive", "botScoreBoss", "botBossGroup"];
 for (const arg of process.argv.slice(5)) {
   const [key, value] = arg.split("=");
   if (!(key in CONTROL_RULES) || !Number.isFinite(Number(value))) throw new Error(`Réglage inconnu : ${arg}`);
+  // (Seuls les réglages lus par le commandant valent par équipe : les autres seraient ignorés sans rien dire.)
+  if (mode === "duel-reglages" && !COMMANDER_RULES.includes(key)) throw new Error(`Réglage sans effet par équipe : ${key}`);
   if (mode === "duel-reglages") measuredRules[key] = Number(value);
   else (CONTROL_RULES as unknown as Record<string, number>)[key] = Number(value);
 }

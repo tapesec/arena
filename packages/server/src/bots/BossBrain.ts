@@ -112,10 +112,10 @@ export class BossBrain {
     this.combat.setTarget(boss.id, target.id);
     this.combat.faceTarget(boss.id);
 
-    // Incantation en cours (Fracas) : rien d'autre.
+    // Incantation en cours (Fracas) : rien d'autre ; la cadence du Jet des abysses court quand même.
+    this.boltTimer -= dt;
     if (boss.state.castAbility) return;
     this.slamTimer -= dt;
-    this.boltTimer -= dt;
     if (this.slamTimer <= 0 && this.spouts.length === 0) {
       if (this.startSpouts()) {
         this.slamTimer = this.rules.bossSlamInterval;

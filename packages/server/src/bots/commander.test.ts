@@ -282,3 +282,34 @@ test("équipe décimée : une zone libre et sans ennemi se prend sans attendre ;
   const small = new Commander().assign(input({ zones: enemy, bots: [bot("a", 58), bot("b", 59), bot("c", 60)], teamBots: 3 }));
   assert.ok([...small.values()].every((a) => !a.waiting));
 });
+
+test("équipe décimée : le groupe ne repart qu'une fois le dernier arrivé au repli", () => {
+  const zones = [zone({ owner: 0 }, 0), zone({ owner: 0 }, 60), zone({ owner: 1 }, 120)];
+  const commander = new Commander();
+  commander.assign(input({ zones, bots: [bot("a", 58), bot("b", 59), bot("c", 60)], teamBots: 8 }));
+  // Le quatrième vient de réapparaître, loin derrière : les trois autres l'attendent.
+  const far = commander.assign(input({ zones, bots: [bot("a", 58), bot("b", 59), bot("c", 60), bot("d", -10)], teamBots: 8 }));
+  assert.ok([...far.values()].every((a) => a.waiting), JSON.stringify([...far.values()].map((a) => a.waiting)));
+  const joined = commander.assign(input({ zones, bots: [bot("a", 58), bot("b", 59), bot("c", 60), bot("d", 55)], teamBots: 8 }));
+  assert.ok([...joined.values()].every((a) => !a.waiting));
+});
+
+test("équipe décimée : une zone à soi attaquée se défend sans attendre, sauf face à plus nombreux ; le repli n'est jamais la zone attaquée", () => {
+  const zones = [zone({ owner: 0 }, 0), zone({ owner: 0, capturer: 1, progress: 0.2 }, 60), zone({ owner: 1 }, 120)];
+  const one = new Commander().assign(input({ zones, bots: [bot("a", 0), bot("b", 2)], teamBots: 8, enemies: [{ x: 61, z: 1 }] }));
+  assert.deepEqual([one.get("a")?.kind, one.get("a")?.waiting], ["defend", false]);
+  const many = new Commander().assign(input({ zones, bots: [bot("a", 0), bot("b", 2)], teamBots: 8, enemies: [{ x: 61, z: 1 }, { x: 62, z: 1 }, { x: 63, z: 1 }] }));
+  assert.deepEqual([many.get("a")?.kind, many.get("a")?.waiting, many.get("a")?.rally], ["defend", true, { x: 0, z: 0 }]);
+});
+
+test("équipe décimée : un ordre « Prenez C » reste une prise ; un combat commencé contre le Kraken continue", () => {
+  const zones = [zone({ owner: 0 }, 0), zone({ owner: 1 }, 60), zone({ owner: 1 }, 120)];
+  const ordered = new Commander().assign(input({ zones, bots: [bot("a", 0), bot("o", 2, "lame", 2)], teamBots: 8 }));
+  assert.deepEqual([ordered.get("o")?.kind, ordered.get("o")?.zone, ordered.get("o")?.waiting], ["capture", 2, false]);
+  const commander = new Commander();
+  // (Une zone adverse reste à prendre : sans la règle du Kraken, l'équipe décimée s'y replierait.)
+  const two = [zone({ owner: 0 }, 0), zone({ owner: 0 }, 60), zone({ owner: 1 }, 120)];
+  commander.assign(kinput({ zones: two, bots: team(8, 60), boss: kraken, enemiesAlive: 0, rules: { ...DEFAULT_CONTROL_RULES, botBossGroup: 5, botScoreBoss: 200 } }));
+  const three = counts(commander.assign(kinput({ zones: two, bots: team(3, 60), teamBots: 8, boss: { ...kraken, hp: 0.6 }, enemiesAlive: 2, rules: { ...DEFAULT_CONTROL_RULES, botBossGroup: 5 } })));
+  assert.equal(three["boss:-1"], 3, JSON.stringify(three));
+});

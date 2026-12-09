@@ -95,6 +95,8 @@ interface Task {
   absorb: boolean;
   // Équipe décimée : la force voulue ne se réduit pas au nombre de bots présents (on attend les réapparitions).
   strict?: boolean;
+  // Ennemis en vue près de l'objectif (défense).
+  near?: number;
   bots: CommanderBot[];
 }
 
@@ -148,6 +150,8 @@ export class Commander {
   private advancing = new Set<string>();
   // Kraken : plans à attendre avant de retenter après un abandon.
   private bossRest = 0;
+  // Équipe décimée qui se regroupe : elle le reste, même revenue au nombre voulu, tant que le groupe n'est pas réuni.
+  private regrouping = false;
 
   assign(input: CommanderInput): Map<string, Assignment> {
     const { rules, bots, zones, camp } = input;
@@ -158,17 +162,28 @@ export class Commander {
     // objectif, et s'il faut s'y battre, ceux qui n'y sont pas déjà attendent à la zone de repli d'être assez nombreux
     // (voir le regroupement plus bas) : les bots qui réapparaissent ne repartent pas se faire tuer un par un.
     const fielded = bots.filter((bot) => !bot.detached).length;
-    // (Les bots occupés par un autre ordre, comme Suivez-moi, ne sont attendus par personne.)
-    const regroup = Math.min(rules.botRegroupAlive, (input.teamBots ?? bots.length) - (bots.length - fielded));
-    const decimated = rules.botRegroupRadius > 0 && fielded > 0 && fielded < regroup;
+    // Le chef humain en vie compte pour un. (Les bots occupés par un autre ordre, comme Suivez-moi, ne sont attendus
+    // par personne.)
+    const present = fielded + (input.leader ? 1 : 0);
+    const regroup = Math.min(rules.botRegroupAlive, (input.teamBots ?? bots.length) - (bots.length - fielded) + (input.leader ? 1 : 0));
+    // Un combat commencé contre le Kraken va à son terme selon ses propres règles (BOSS_LOSSES, BOSS_FINISH).
+    const fightingBoss = this.lastKeys.has("boss") && (input.boss?.hp ?? 1) < BOSS_FIGHTING && tasks.some((task) => task.key === "boss");
+    // Décimée, ou encore en train de se regrouper : le groupe ne repart qu'une fois réuni (voir regrouping).
+    const decimated = rules.botRegroupRadius > 0 && fielded > 0 && regroup > 0 && !fightingBoss && (present < regroup || this.regrouping);
+    const allTasks = tasks;
+    let reduced = false;
     if (decimated) {
       const best = tasks.filter((task) => task.kind !== "hold" && task.kind !== "collect" && task.key !== "boss").reduce<Task | null>((a, b) => (!a || b.value > a.value ? b : a), null);
       if (best) {
-        if (best.strength > 1 || best.kind === "defend") best.strength = regroup;
+        // Une zone à soi attaquée : on n'attend que si les ennemis en vue y sont plus nombreux que nous (sinon elle
+        // serait perdue le temps d'attendre).
+        const outnumbered = best.kind === "defend" && (best.near ?? 0) > present;
+        if (best.kind === "defend" ? outnumbered : best.strength > 1) best.strength = regroup;
         best.need = fielded;
         best.absorb = true;
         best.strict = true;
         tasks = [best];
+        reduced = true;
       }
     }
     const free = new Set(bots.filter((bot) => !bot.detached));
@@ -186,7 +201,9 @@ export class Commander {
     // 1. Ordres des joueurs : la zone désignée, quoi qu'en pense le commandant.
     for (const bot of bots) {
       if (bot.ordered === undefined || !zones[bot.ordered]) continue;
-      let task = tasks.find((t) => t.zone === bot.ordered && t.kind !== "collect" && t.kind !== "hold");
+      // (Cherchée parmi tous les objectifs, même ceux qu'une équipe décimée a écartés.)
+      let task = allTasks.find((t) => t.zone === bot.ordered && t.kind !== "collect" && t.kind !== "hold");
+      if (task && !tasks.includes(task)) tasks.push(task);
       // Une zone calme à défendre sur ordre : ceux qui ont reçu l'ordre y tiennent comme une zone attaquée (cercle de
       // prise compris) ; les autres bots n'y sont pas envoyés pour autant.
       if (!task) {
@@ -278,8 +295,12 @@ export class Commander {
     }
 
     // Repli : la zone tenue et calme la plus proche de l'objectif (à défaut, près du départ).
-    const calm = zones.filter((zone) => zone.owner === camp && zone.capturer === -1 && !zone.contested).map((zone) => zone.stele);
-    const rallyFor = (task: Task) => calm.reduce<Position | null>((best, stele) => (!best || dist(stele, task.goal) < dist(best, task.goal) ? stele : best), null) ?? input.rally;
+    // Ni la zone de l'objectif, ni une zone avec des ennemis en vue.
+    const calm = zones
+      .map((zone, index) => ({ zone, index }))
+      .filter(({ zone }) => zone.owner === camp && zone.capturer === -1 && !zone.contested && !input.enemies.some((enemy) => dist(enemy, zone.stele) <= ENEMY_NEAR));
+    const rallyFor = (task: Task) =>
+      calm.filter(({ index }) => index !== task.zone).reduce<Position | null>((best, { zone }) => (!best || dist(zone.stele, task.goal) < dist(best, task.goal) ? zone.stele : best), null) ?? input.rally;
 
     // Kraken abandonné (retenu au plan précédent, plus servi) : pas de nouvelle tentative avant BOSS_RETRY plans.
     const bossTask = tasks.find((task) => task.key === "boss");
@@ -324,6 +345,8 @@ export class Commander {
       }
     }
     for (const id of this.previous.keys()) if (!alive.has(id)) this.previous.delete(id);
+    // Regroupement en cours : tant qu'un bot attend encore les autres au repli.
+    this.regrouping = reduced && [...result.values()].some((assignment) => assignment.waiting);
     return result;
   }
 
@@ -342,7 +365,7 @@ export class Commander {
       if (zone.owner === camp) {
         const threatened = zone.capturer === 1 - camp || zone.contested || near > 0;
         if (threatened) {
-          tasks.push({ ...base, key: `defend:${index}`, kind: "defend", value: rules.botScoreDefend, need: Math.max(rules.botGroupMin, near + 1), strength: 1, absorb: true });
+          tasks.push({ ...base, key: `defend:${index}`, kind: "defend", value: rules.botScoreDefend, need: Math.max(rules.botGroupMin, near + 1), strength: 1, absorb: true, near });
         } else tasks.push({ ...base, key: `hold:${index}`, kind: "hold", value: rules.botScoreHold, need: rules.botGuards, strength: 1, absorb: false });
         return;
       }
