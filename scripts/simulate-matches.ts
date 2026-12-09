@@ -4,7 +4,7 @@
 // Troisième argument, l'IA des bots : « regle » (défaut : la règle botCommander), « commandant » ou « tirage » pour les
 // deux équipes, « duel » (une équipe avec le commandant contre une équipe avec l'ancien tirage au sort, à tour de rôle)
 // pour mesurer une IA contre l'autre, « duel-scores » (les décisions par scores contre les anciennes listes de
-// priorités, le commandant des deux côtés ; « duel-kraken » : le Kraken comme objectif du commandant d'un seul côté ; « duel-scores:lame,barde » pour ne mesurer que ces classes). Arguments suivants : réglages à changer pour la mesure, « cle=valeur »
+// priorités, le commandant des deux côtés ; « duel-kraken » : le Kraken comme objectif du commandant d'un seul côté ; « duel-reglages » : les réglages donnés pour le commandant d'un seul côté ; « duel-scores:lame,barde » pour ne mesurer que ces classes). Arguments suivants : réglages à changer pour la mesure, « cle=valeur »
 // (par exemple botGroupMin=4).
 import { writeFileSync } from "node:fs";
 import { CLASSES, CONTROL_RULES, SHOTS_PER_VOLLEY, campOfTeam, getAbility } from "../packages/shared/src/index";
@@ -15,10 +15,14 @@ const DT = 1 / 20;
 const games = Number(process.argv[2] ?? 10);
 const out = process.argv[3] ?? "results.json";
 const mode = process.argv[4] ?? "regle";
+// « duel-reglages » : les réglages donnés ne valent que pour le commandant de l'équipe mesurée (l'autre garde les
+// réglages en place), pour mesurer un réglage du commandant contre un autre.
+const measuredRules: Record<string, number> = {};
 for (const arg of process.argv.slice(5)) {
   const [key, value] = arg.split("=");
   if (!(key in CONTROL_RULES) || !Number.isFinite(Number(value))) throw new Error(`Réglage inconnu : ${arg}`);
-  (CONTROL_RULES as unknown as Record<string, number>)[key] = Number(value);
+  if (mode === "duel-reglages") measuredRules[key] = Number(value);
+  else (CONTROL_RULES as unknown as Record<string, number>)[key] = Number(value);
 }
 
 // Les dégâts du Jet des abysses sont figés dans la compétence au chargement : on les remet d'après le réglage mesuré.
@@ -92,6 +96,7 @@ function runGame(seed: number) {
   }
   // « duel-kraken » : le commandant des deux côtés, le Kraken comme objectif d'un seul.
   if (mode === "duel-kraken") room.botBossByTeam = [commanderTeam === 0, commanderTeam === 1];
+  if (mode === "duel-reglages") room.botRulesByTeam = [commanderTeam === 0 ? measuredRules : {}, commanderTeam === 1 ? measuredRules : {}];
   if (mode === "commandant") room.botCommanderByTeam = [true, true];
   if (mode === "tirage") room.botCommanderByTeam = [false, false];
   room.onCreate();

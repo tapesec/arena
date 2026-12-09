@@ -47,6 +47,7 @@ import {
   type BossSlainEvent,
   type KillEvent,
   type Position,
+  type ControlRules,
 } from "@arena/shared";
 import { BotBrain, type BotPlan } from "./bots/BotBrain";
 import { BossBrain } from "./bots/BossBrain";
@@ -155,6 +156,8 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
   botCommanderByTeam: [boolean, boolean] | null = null;
   // Idem pour le Kraken comme objectif du commandant (règle botScoreBoss).
   botBossByTeam: [boolean, boolean] | null = null;
+  // Réglages du commandant propres à une équipe (mesure d'un réglage contre un autre dans la même partie).
+  botRulesByTeam: [Partial<ControlRules>, Partial<ControlRules>] | null = null;
   // Idem pour les décisions par scores (règle botScores).
   botScoresByTeam: [boolean, boolean] | null = null;
   botScoresClasses: string[] | null = null;
@@ -966,8 +969,9 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
         };
         const assignments = this.commanders[team].assign({
           camp,
-          rules,
+          rules: this.botRulesByTeam ? { ...rules, ...this.botRulesByTeam[team] } : rules,
           zones,
+          teamBots: teamBots.length,
           bots: bots.map((bot) => ({ id: bot.player.id, classId: bot.player.classDef.id, position: bot.player.state, ...orderOf(bot), detached: !!bot.order && !isZoneOrder(bot.order.kind) })),
           enemies: others.filter((p) => visible.has(p.id)).map((p) => p.state),
           enemiesAlive: others.length,

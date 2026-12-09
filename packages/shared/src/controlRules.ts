@@ -70,6 +70,9 @@ export interface ControlRules {
   botGroupMin: number;
   botGuards: number;
   botRegroupRadius: number;
+  // Équipe décimée (décidé le 2026-12-09) : avec moins de bots en vie que ceci, l'équipe ne retourne pas au combat au
+  // compte-gouttes ; ceux qui réapparaissent attendent à la zone de repli d'être assez nombreux (0 : chacun repart seul).
+  botRegroupAlive: number;
   // Cible désignée : 1, les bots d'un même groupe attaquent le même ennemi (le plus fragile à leur portée) ; 0, chacun
   // choisit sa cible.
   botFocus: number;
@@ -149,6 +152,7 @@ export const DEFAULT_CONTROL_RULES: ControlRules = {
   botGroupMin: 3,
   botGuards: 0,
   botRegroupRadius: 25,
+  botRegroupAlive: 4,
   botFocus: 1,
   botScoreBoss: 60,
   botBossGroup: 7,
@@ -213,6 +217,7 @@ export const CONTROL_RULE_LIMITS: Record<keyof ControlRules, { min: number; max:
   botGroupMin: { min: 1, max: 8, step: 1 },
   botGuards: { min: 0, max: 4, step: 1 },
   botRegroupRadius: { min: 0, max: 60, step: 1 },
+  botRegroupAlive: { min: 0, max: 10, step: 1 },
   botFocus: { min: 0, max: 1, step: 1 },
   botScoreBoss: { min: 0, max: 300, step: 5 },
   botBossGroup: { min: 1, max: 10, step: 1 },

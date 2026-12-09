@@ -249,3 +249,35 @@ test("Kraken : en route, l'occasion peut baisser un peu sans faire rebrousser ch
   assert.equal(counts(commander.assign(input({ zones: held, bots: team(8, 60), boss: kraken, enemiesAlive: 4 })))["boss:-1"], 8);
   assert.equal(counts(commander.assign(input({ zones: held, bots: team(8, 60), boss: kraken, enemiesAlive: 5 })))["boss:-1"], undefined);
 });
+
+test("équipe décimée : ceux qui réapparaissent attendent à la zone de repli d'être assez nombreux, ceux qui se battent restent", () => {
+  // A et B à soi, C adverse ; huit bots dans l'équipe, il en faut 4 en vie pour repartir.
+  const zones = [zone({ owner: 0 }, 0), zone({ owner: 0 }, 60), zone({ owner: 1 }, 120)];
+  const commander = new Commander();
+  // Deux bots viennent de réapparaître près de A : ils attendent à B (zone de repli), sans partir vers C.
+  const two = commander.assign(input({ zones, bots: [bot("a", 0), bot("b", 2)], teamBots: 8 }));
+  assert.deepEqual([two.get("a")?.kind, two.get("a")?.waiting, two.get("a")?.rally], ["capture", true, { x: 60, z: 0 }]);
+  // Un troisième arrive : toujours pas assez.
+  const three = commander.assign(input({ zones, bots: [bot("a", 58), bot("b", 59), bot("c", 60)], teamBots: 8 }));
+  assert.ok([...three.values()].every((a) => a.waiting), JSON.stringify(counts(three)));
+  // Le quatrième : ils repartent ensemble.
+  const four = commander.assign(input({ zones, bots: [bot("a", 58), bot("b", 59), bot("c", 60), bot("d", 61)], teamBots: 8 }));
+  assert.ok([...four.values()].every((a) => !a.waiting), JSON.stringify([...four.values()].map((a) => a.waiting)));
+  // Un survivant encore sur la zone C ne la quitte pas ; le bot réapparu attend.
+  const mixed = new Commander().assign(input({ zones, bots: [bot("front", 118), bot("back", 0)], teamBots: 8 }));
+  assert.equal(mixed.get("front")?.waiting, false);
+  assert.equal(mixed.get("back")?.waiting, true);
+  // Réglage à 0 : chacun repart seul, comme avant (le groupe se réduit aux présents).
+  const off = new Commander().assign(input({ zones, bots: [bot("a", 58), bot("b", 59)], teamBots: 8, rules: { ...DEFAULT_CONTROL_RULES, botRegroupAlive: 0 } }));
+  assert.ok([...off.values()].every((a) => !a.waiting));
+});
+
+test("équipe décimée : une zone libre et sans ennemi se prend sans attendre ; une petite équipe n'attend pas plus de bots qu'elle n'en a", () => {
+  const zones = [zone({ owner: 0 }, 0), zone({}, 60), zone({ owner: 1 }, 120)];
+  const free = new Commander().assign(input({ zones, bots: [bot("a", 0), bot("b", 2)], teamBots: 8, rules: { ...DEFAULT_CONTROL_RULES, botScoreCapture: 300 } }));
+  assert.deepEqual([free.get("a")?.kind, free.get("a")?.zone, free.get("a")?.waiting], ["capture", 1, false]);
+  // Équipe de trois bots : à trois, elle n'est pas décimée.
+  const enemy = [zone({ owner: 0 }, 0), zone({ owner: 0 }, 60), zone({ owner: 1 }, 120)];
+  const small = new Commander().assign(input({ zones: enemy, bots: [bot("a", 58), bot("b", 59), bot("c", 60)], teamBots: 3 }));
+  assert.ok([...small.values()].every((a) => !a.waiting));
+});

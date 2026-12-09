@@ -40,6 +40,7 @@ export type CommanderRules = Pick<
   | "botGroupMin"
   | "botGuards"
   | "botRegroupRadius"
+  | "botRegroupAlive"
   | "botScoreBoss"
   | "botBossGroup"
 >;
@@ -49,8 +50,9 @@ export interface CommanderInput {
   camp: number;
   rules: CommanderRules;
   zones: readonly PlannerZone[];
-  // Bots vivants de l'équipe.
+  // Bots vivants de l'équipe, et nombre de bots de l'équipe, morts compris (par défaut : les vivants).
   bots: readonly CommanderBot[];
+  teamBots?: number;
   // Ennemis vivants que l'équipe voit (brouillard de guerre), et nombre d'ennemis en vie sur la taille d'une équipe (ce
   // que le HUD montre à tous).
   enemies: readonly Position[];
@@ -91,6 +93,8 @@ interface Task {
   need: number;
   strength: number;
   absorb: boolean;
+  // Équipe décimée : la force voulue ne se réduit pas au nombre de bots présents (on attend les réapparitions).
+  strict?: boolean;
   bots: CommanderBot[];
 }
 
@@ -148,7 +152,24 @@ export class Commander {
     const { rules, bots, zones, camp } = input;
     const result = new Map<string, Assignment>();
     if (!bots.length) return result;
-    const tasks = this.tasks(input);
+    let tasks = this.tasks(input);
+    // Équipe décimée (règle botRegroupAlive) : trop peu de bots en vie pour se partager. Tous prennent le meilleur
+    // objectif, et s'il faut s'y battre, ceux qui n'y sont pas déjà attendent à la zone de repli d'être assez nombreux
+    // (voir le regroupement plus bas) : les bots qui réapparaissent ne repartent pas se faire tuer un par un.
+    const fielded = bots.filter((bot) => !bot.detached).length;
+    // (Les bots occupés par un autre ordre, comme Suivez-moi, ne sont attendus par personne.)
+    const regroup = Math.min(rules.botRegroupAlive, (input.teamBots ?? bots.length) - (bots.length - fielded));
+    const decimated = rules.botRegroupRadius > 0 && fielded > 0 && fielded < regroup;
+    if (decimated) {
+      const best = tasks.filter((task) => task.kind !== "hold" && task.kind !== "collect" && task.key !== "boss").reduce<Task | null>((a, b) => (!a || b.value > a.value ? b : a), null);
+      if (best) {
+        if (best.strength > 1 || best.kind === "defend") best.strength = regroup;
+        best.need = fielded;
+        best.absorb = true;
+        best.strict = true;
+        tasks = [best];
+      }
+    }
     const free = new Set(bots.filter((bot) => !bot.detached));
     const give = (task: Task, bot: CommanderBot) => {
       task.bots.push(bot);
@@ -282,7 +303,7 @@ export class Commander {
       const radius = Math.max(rules.botRegroupRadius, REGROUP_MIN);
       const gated = rules.botRegroupRadius > 0 && task.strength > 1;
       const core = gated ? task.bots.filter((bot) => dist(bot.position, task.goal) <= radius) : [];
-      const wanted = Math.min(task.strength, task.bots.length);
+      const wanted = task.strict ? task.strength : Math.min(task.strength, task.bots.length);
       for (const bot of task.bots) {
         let waiting = false;
         const ordered = task.kind === "boss" ? !!bot.orderedBoss : bot.ordered === task.zone;
