@@ -514,11 +514,11 @@ export class BotBrain {
     );
   }
 
-  // Ennemi le plus entamé sous cette part de sa vie, à cette distance au plus, que la mêlée peut frapper.
+  // Ennemi le plus entamé sous cette part de sa vie, à cette distance au plus, que la mêlée peut frapper. Celui que
+  // le bot vise déjà reste retenu moitié plus loin (pas de va-et-vient avec sa cible habituelle s'il recule).
   protected weakest(enemies: PlayerRuntime[], hp: number, reach: number): PlayerRuntime | undefined {
-    return enemies
-      .filter((e) => this.hpRatio(e) < hp && this.distanceTo(e) <= reach && !e.has("meleeImmune"))
-      .sort((a, b) => a.state.hp - b.state.hp)[0];
+    const within = (e: PlayerRuntime) => this.distanceTo(e) <= (e.id === this.player.targetId ? reach * 1.5 : reach);
+    return enemies.filter((e) => this.hpRatio(e) < hp && within(e) && !e.has("meleeImmune")).sort((a, b) => a.state.hp - b.state.hp)[0];
   }
 
   protected get isCasting(): boolean {
@@ -544,6 +544,15 @@ export class BotBrain {
     if (ability.castTime > 0) this.stop();
     this.combat.useAbility(this.player.id, abilityId);
     return true;
+  }
+
+  // Compétence instantanée lancée sur un autre que sa cible (Coup de pied, Garde, Provocation…) : le bot retrouve
+  // ensuite sa cible, que la compétence soit partie ou non.
+  protected useAside(abilityId: string, target: PlayerRuntime): boolean {
+    const previous = this.player.targetId;
+    const used = this.tryUse(abilityId, target);
+    this.combat.setTarget(this.player.id, previous);
+    return used;
   }
 
   protected isReady(abilityId: string): boolean {

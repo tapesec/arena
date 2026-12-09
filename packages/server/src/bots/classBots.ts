@@ -93,16 +93,14 @@ class LameBot extends BotBrain {
   // tout ennemi qui incante à portée de frappe, pas seulement sur sa cible, et une hésitation ne le retarde pas ; un
   // ennemi presque mort à quelques mètres passe avant sa cible habituelle.
   private decide(urgentOnly: boolean) {
-    const self = this.self;
     const enemies = this.enemies();
-    // Réflexe : Évasion quand on se fait frapper et que la vie baisse (elle n'empêche rien d'autre).
-    if (this.combat.now - self.lastMeleeHitAt < 2 && this.hpRatio(self) < 0.6) this.tryUse("evasion");
     const casting = this.isReady("kick") ? this.nearest(enemies.filter((e) => e.state.castAbility !== "" && !e.castProtected && this.distanceTo(e) <= MELEE_RANGE)) : undefined;
-    const finish = this.weakest(enemies, FINISH_HP, MELEE_FINISH_REACH);
+    // Pas sous l'ordre « Assistez-moi » : la cible du joueur passe avant.
+    const finish = this.assistTarget() ? undefined : this.weakest(enemies, FINISH_HP, MELEE_FINISH_REACH);
     const target = this.pickTarget(DAMAGE_PRIORITY);
     this.choose(
       [
-        casting && { name: "coupe une incantation", score: 80, urgent: true, act: () => this.tryUse("kick", casting) },
+        casting && { name: "coupe une incantation", score: 80, urgent: true, act: () => this.useAside("kick", casting) },
         finish && { name: "achève un ennemi", score: 70, act: () => this.strike(finish) },
         target && { name: "attaque", score: 50, act: () => this.strike(target) },
         { name: "suit le plan", score: 10, act: () => this.advance() },
@@ -111,14 +109,16 @@ class LameBot extends BotBrain {
     );
   }
 
-  // Rejoint sa cible et la frappe : Sprint de loin, Rage pour achever, combos, puis coups de dos et de flanc.
+  // Rejoint sa cible et la frappe : Sprint de loin, Évasion sous les coups, Rage pour achever, combos, puis coups de dos et de flanc.
   private strike(target: PlayerRuntime) {
     this.meleeAttack(target);
     // Sprint pour rejoindre une cible lointaine.
     if (this.distanceTo(target) > 15) this.tryUse("sprint");
     if (this.distanceTo(target) > 6) return;
 
-    // Rage pour achever.
+    // Évasion quand on se fait frapper et que la vie baisse ; Rage pour achever.
+    const underAttack = this.combat.now - this.self.lastMeleeHitAt < 2;
+    if (underAttack && this.hpRatio(this.self) < 0.6) this.tryUse("evasion");
     if (this.distanceTo(target) <= MELEE_RANGE && this.hpRatio(target) < 0.7) this.tryUse("rage");
     // Combos d'abord : ils ne partent que juste après leur ouverture.
     const combo = { backstab: "poisonBlade", poisonBlade: "gangrene", flankStrike: "armorBreak" }[this.self.state.comboAbility];
@@ -230,6 +230,8 @@ abstract class CasterBot extends BotBrain {
 const FINISH_HP = 0.25;
 // Mêlée (Lame, Gardien) : distance à laquelle un ennemi presque mort vaut de quitter sa cible.
 const MELEE_FINISH_REACH = 8;
+// Gardien : il n'achève pas un ennemi à plus de cette distance de son protégé.
+const WARD_LEASH = 15;
 const RETREAT_HP = 0.35;
 const REFUGE_RANGE = 45;
 const REFUGE_DISTANCE = 10;
@@ -641,7 +643,10 @@ class BardeBot extends CasterBot {
       const aimed = allies.find((a) => a.id === e.castTargetId);
       return aimed ? this.hpRatio(aimed) : 1;
     };
-    const caster = enemies.filter((e) => e.state.castAbility !== "" && !e.has("oblivion")).sort((a, b) => aimedHp(a) - aimedHp(b))[0];
+    const reach = spellRange(getAbility("silence")!, self.has("nearSight"));
+    const caster = enemies
+      .filter((e) => e.state.castAbility !== "" && !e.has("oblivion") && this.distanceTo(e) <= reach && hasLineOfSight(self.state, e.state))
+      .sort((a, b) => aimedHp(a) - aimedHp(b))[0];
     const approaching = enemies.find((e) => isMelee(e) && this.distanceTo(e) <= 12 && this.worthMezzing(e));
     // Très blessé et visé, avec un Prêtre allié à portée de course : il s'en rapproche, puis reste là (pas de
     // va-et-vient entre le repli et sa place face à l'ennemi). Immobilisé, il agit sur place.
@@ -849,10 +854,12 @@ class GardienBot extends BotBrain {
     const ward = this.chooseWard();
     const enemies = this.enemies();
     const attacked = !!ward && this.combat.now - ward.lastMeleeHitAt < 3;
-    // Réflexes instantanés, qui n'empêchent rien d'autre : Garde, Cri de ralliement, Interception (à débloquer).
-    if (ward) this.ensureGuard(ward);
-    if (this.shouldRally(ward)) this.tryUse("rallyCry");
-    if (ward && attacked && this.hpRatio(ward) < 0.4) this.tryUse("intercept", ward);
+    // Réflexes instantanés, qui n'empêchent rien d'autre (le Gardien garde sa cible) : Garde, Interception (à
+    // débloquer), Cri de ralliement s'il ne prend pas l'endurance d'un Rempart à lancer.
+    const rampart = this.shouldRampart(ward);
+    if (ward && ward.getEffect("guarded")?.sourceId !== this.self.id) this.useAside("guard", ward);
+    if (ward && attacked && this.hpRatio(ward) < 0.4) this.useAside("intercept", ward);
+    if (!rampart && this.shouldRally(ward)) this.tryUse("rallyCry");
 
     const taunted = this.tauntTarget(ward);
     const assisted = this.assistTarget();
@@ -860,15 +867,16 @@ class GardienBot extends BotBrain {
     const attacker = ward && attacked ? this.world.players.get(ward.lastMeleeAttackerId ?? "") : undefined;
     const striking = attacker?.alive && this.world.visible.has(attacker.id) ? attacker : undefined;
     const prowler = ward && !striking ? this.nearest(enemies.filter((e) => distance(e.state, ward.state) <= 8)) : undefined;
-    const finish = this.weakest(enemies, FINISH_HP, MELEE_FINISH_REACH);
+    // Un ennemi presque mort, sans s'éloigner du protégé.
+    const finish = this.weakest(enemies.filter((e) => !ward || distance(e.state, ward.state) <= WARD_LEASH), FINISH_HP, MELEE_FINISH_REACH);
     const target = ward ? undefined : this.pickTarget(DAMAGE_PRIORITY);
     // Le protégé est tranquille : Charge sur un lanceur de sorts ennemi, de préférence en pleine incantation.
     const casters = ward ? enemies.filter((e) => isCaster(e) && this.distanceTo(e) >= CHARGE_MIN && !e.has("meleeImmune")) : [];
     const caster = casters.find((e) => e.state.castAbility) ?? this.nearest(casters);
     this.choose(
       [
-        this.shouldRampart(ward) && { name: "Rempart", score: 90, urgent: true, act: () => this.tryUse("rampart") },
-        taunted && { name: "provoque", score: 80, urgent: true, act: () => this.tryUse("taunt", taunted) },
+        rampart && { name: "Rempart", score: 90, urgent: true, act: () => this.tryUse("rampart") },
+        taunted && { name: "provoque", score: 80, urgent: true, act: () => this.useAside("taunt", taunted) },
         assisted && { name: "assiste son chef", score: 75, act: () => this.engage(assisted) },
         striking && { name: "dégage son protégé", score: 72, act: () => this.engage(striking) },
         finish && { name: "achève un ennemi", score: 65, act: () => this.engage(finish) },

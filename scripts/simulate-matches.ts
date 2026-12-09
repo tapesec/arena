@@ -7,7 +7,7 @@
 // priorités, le commandant des deux côtés ; « duel-scores:lame,barde » pour ne mesurer que ces classes). Arguments suivants : réglages à changer pour la mesure, « cle=valeur »
 // (par exemple botGroupMin=4).
 import { writeFileSync } from "node:fs";
-import { CONTROL_RULES, campOfTeam } from "../packages/shared/src/index";
+import { CLASSES, CONTROL_RULES, campOfTeam } from "../packages/shared/src/index";
 import { ArenaRoom } from "../packages/server/src/ArenaRoom";
 import { ControlSystem } from "../packages/server/src/control/ControlSystem";
 
@@ -79,7 +79,12 @@ function runGame(seed: number) {
   if (mode.startsWith("duel-scores")) {
     room.botScoresByTeam = [commanderTeam === 0, commanderTeam === 1];
     // « duel-scores:lame,barde » : seules ces classes sont mesurées (les autres décident par scores des deux côtés).
-    if (mode.includes(":")) room.botScoresClasses = mode.split(":")[1].split(",");
+    if (mode.includes(":")) {
+      const classes = mode.split(":")[1].split(",");
+      const unknown = classes.filter((c) => !(c in CLASSES));
+      if (unknown.length > 0) throw new Error(`Classe inconnue : ${unknown.join(", ")}`);
+      room.botScoresClasses = classes;
+    }
   }
   if (mode === "commandant") room.botCommanderByTeam = [true, true];
   if (mode === "tirage") room.botCommanderByTeam = [false, false];

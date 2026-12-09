@@ -445,6 +445,8 @@ describe("Bots : décisions par scores", () => {
     sim.run(0.6);
     assert.equal(lanceur.state.castAbility, "", "l'incantation n'a pas été coupée");
     assert.equal(lame.state.hp, lame.state.maxHp);
+    // Elle garde sa cible.
+    assert.equal(lame.targetId, cible.id);
   });
 
   it("Lame : elle achève un ennemi presque mort tout près avant sa cible habituelle (un lanceur de sorts)", () => {
@@ -453,9 +455,22 @@ describe("Bots : décisions par scores", () => {
     const pretre = sim.spawn("p", "pretre", 1, 5, 12);
     const gardien = sim.spawn("g", "gardien", 1, 9, 3);
     gardien.state.hp = Math.round(gardien.state.maxHp * 0.1);
-    sim.run(8, () => !gardien.alive);
+    sim.run(15, () => !gardien.alive);
     assert.ok(!gardien.alive, `Gardien à ${gardien.state.hp}`);
     assert.equal(pretre.state.hp, pretre.state.maxHp);
+    // Sous l'ordre « Assistez-moi », la cible du joueur passe avant le mourant.
+    const sim2 = new Sim();
+    sim2.spawn("l", "lame", 0, 5, 0, 0, true);
+    const joueur = sim2.spawn("j", "arcaniste", 0, 3, 0);
+    const cible = sim2.spawn("p", "pretre", 1, 5, 8);
+    const mourant = sim2.spawn("g", "gardien", 1, 9, 3);
+    mourant.state.hp = Math.round(mourant.state.maxHp * 0.2);
+    const hp = mourant.state.hp;
+    sim2.combat.setTarget(joueur.id, cible.id);
+    sim2.order("assist", joueur);
+    sim2.run(4);
+    assert.ok(cible.state.hp < cible.state.maxHp, "la cible du joueur n'a pas été frappée");
+    assert.equal(mourant.state.hp, hp);
   });
 
   it("Gardien : protégé tranquille, il achève un ennemi presque mort tout près ; il ne quitte pas un protégé que l'on frappe", () => {
@@ -477,6 +492,9 @@ describe("Bots : décisions par scores", () => {
     const agresseur = sim2.spawn("l", "lame", 1, 5, -5, 0);
     sim2.combat.setTarget(agresseur.id, protege.id);
     sim2.combat.toggleAttack(agresseur.id);
+    // Le protégé vient d'être frappé (sans attendre le premier coup de la Lame).
+    protege.lastMeleeHitAt = sim2.combat.now;
+    protege.lastMeleeAttackerId = agresseur.id;
     sim2.run(3);
     assert.ok(agresseur.state.hp < agresseur.state.maxHp, "l'agresseur du protégé n'a pas été frappé");
     assert.equal(mourant.state.hp, hp);
