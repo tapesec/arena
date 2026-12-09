@@ -37,7 +37,7 @@ import { UtilityLayerRenderer } from "@babylonjs/core/Rendering/utilityLayerRend
 import { Scene } from "@babylonjs/core/scene";
 import { GLTFLoaderAnimationStartMode } from "@babylonjs/loaders/glTF/glTFFileLoader";
 import { registerBuiltInLoaders } from "@babylonjs/loaders/dynamic";
-import { ARENA, BOSS_INTRO_SECONDS, SHOT_GAP, SHOTS_PER_VOLLEY, bossFacing, BOSS_HEIGHT_MAX, BOSS_HEIGHT_MIN, CLASSES, CONTROL_RULES, terrainHeight, SOUND_MIX_KEYS, MAP_ZONE, WALK_NONE, WALK_RESOLUTION, decodeBase64, encodeBase64, type MapPlay, type MapMusic, type MapSoundMix, type MapEmitterKind, decodeGrids, encodeHeights, type MapStart, type MapControl, normalizeControl, controlFrame, controlZoneAt, mapHeight, NO_WATER, type ScatterRule, type GameMap, type MapCollision, type MapGrids, type MapObject } from "@arena/shared";
+import { ARENA, BOSS_INTRO_SECONDS, BOLT_GAP, BOLTS_PER_VOLLEY, bossFacing, BOSS_HEIGHT_MAX, BOSS_HEIGHT_MIN, CLASSES, CONTROL_RULES, terrainHeight, SOUND_MIX_KEYS, MAP_ZONE, WALK_NONE, WALK_RESOLUTION, decodeBase64, encodeBase64, type MapPlay, type MapMusic, type MapSoundMix, type MapEmitterKind, decodeGrids, encodeHeights, type MapStart, type MapControl, normalizeControl, controlFrame, controlZoneAt, mapHeight, NO_WATER, type ScatterRule, type GameMap, type MapCollision, type MapGrids, type MapObject } from "@arena/shared";
 import catalogJson from "./mapCatalog.json";
 import { assetUrl } from "./assets";
 import { createLights, createSky, GROUND_TEXTURES } from "./game/environment";
@@ -2442,14 +2442,14 @@ export class MapStage {
     const time = this.bossPoseTime;
     this.previewSpouts.update(dt);
     let slamming = 0;
-    // Tir : une salve du Jet des abysses toutes les bossShotInterval s, ses tentacules à SHOT_GAP s d'écart (comme
+    // Tir : une salve du Jet des abysses toutes les bossBoltInterval s, ses bolts à BOLT_GAP s d'écart (comme
     // BossBrain).
     if (pose === "shot") {
-      const interval = CONTROL_RULES.bossShotInterval;
+      const interval = CONTROL_RULES.bossBoltInterval;
       // Décalé de presque un intervalle : la première salve part tout de suite.
       const lead = interval - 0.1;
-      for (let shot = 0; shot < SHOTS_PER_VOLLEY; shot++) {
-        const offset = shot * SHOT_GAP;
+      for (let shot = 0; shot < BOLTS_PER_VOLLEY; shot++) {
+        const offset = shot * BOLT_GAP;
         if (Math.floor((time - offset + lead) / interval) !== Math.floor((before - offset + lead) / interval)) preview.model.shoot();
       }
     }

@@ -1,3 +1,5 @@
+import "@babylonjs/core/Rendering/outlineRenderer"; // Effet de bord : active renderOutline (son contour).
+import { outline } from "./characterAssets";
 import { LoadAssetContainerAsync } from "@babylonjs/core/Loading/sceneLoader";
 import type { AssetContainer } from "@babylonjs/core/assetContainer";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
@@ -258,8 +260,18 @@ export class BossModel {
         }
         this.rig(container.transformNodes);
         this.widenBounds();
+        this.setOutline(this.outlined);
       })
       .catch((error: unknown) => console.error("Kraken : chargement impossible", error));
+  }
+
+  // Contour sombre, dans le style des personnages (voir outline) ; au survol de la souris, il prend la couleur donnée,
+  // plus épais (null : il revient au contour sombre).
+  private outlined: { color: Color3; width: number } | null = null;
+  setOutline(hover: { color: Color3; width: number } | null) {
+    this.outlined = hover;
+    if (hover) outline(this.meshes, hover.color, hover.width);
+    else outline(this.meshes);
   }
 
   get loaded(): boolean {
@@ -380,7 +392,7 @@ export class BossModel {
     this.dripping = [...wet, ...this.links.map((link) => link.child)];
   }
 
-  // Un tir (Jet des abysses, bolt) : une tentacule fouette, à tour de rôle. Retourne sa pointe (départ du projectile).
+  // Un bolt du Jet des abysses : une tentacule fouette, à tour de rôle. Retourne sa pointe (départ du projectile).
   shoot(): TransformNode | null {
     const name = CHAINS[this.nextShooter++ % CHAINS.length];
     const chain = this.chains.get(name);

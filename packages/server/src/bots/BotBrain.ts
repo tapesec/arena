@@ -1,6 +1,7 @@
 import {
   ARENA_SIZE,
   BOSS_TEAM,
+  CONTROL_RULES,
   MELEE_RANGE,
   NO_INPUT,
   PLAYER_RADIUS,
@@ -31,6 +32,8 @@ export interface BotWorld {
   phase: MatchPhase;
   players: Map<string, PlayerRuntime>;
   visible: Set<string>;
+  // Endroits où un coup annoncé va tomber (colonnes d'eau du Kraken) : à quitter avant qu'il tombe.
+  hazards?: readonly { x: number; z: number; radius: number }[];
 }
 
 export const CASTER_CLASSES: ClassId[] = ["arcaniste", "pretre", "barde"];
@@ -53,6 +56,8 @@ const FLEE_DISTANCE = 8;
 const EDGE_MARGIN = 10;
 // Distance à laquelle un lanceur de sorts suit son escorte quand aucun ennemi n'est en vue.
 const ESCORT_DISTANCE = 3;
+// Fuite : distance au reste du groupe (m) au-delà de laquelle le fuyard est attiré vers lui.
+const FLEE_REGROUP_DISTANCE = 12;
 // Angles essayés (en degrés) si la direction de fuite idéale est bloquée.
 const FLEE_ANGLES = [0, 30, -30, 60, -60, 90, -90, 120, -120];
 
@@ -102,7 +107,17 @@ export interface BotPlan {
   // sans pouvoir les rendre), et l'extérieur de la zone de jeu qui se resserre (centre et rayon).
   avoid?: { x: number; z: number; radius: number };
   arena?: { x: number; z: number; radius: number };
+  // Cible désignée de son groupe (commandant, règle botFocus) : les bots qui choisissent une cible prennent celle-ci.
+  focus?: string;
+  // Objectif « attaquer le Kraken » (commandant, ou ordre d'un joueur) : il compte alors parmi les ennemis du bot ; la
+  // mêlée va au contact, les lanceurs de sorts restent à distance du point à tenir (sa place).
+  boss?: boolean;
 }
+
+// Kraken : distance (m) à laquelle les lanceurs de sorts se tiennent de lui (hors de portée de son Fracas, à portée de
+// sorts) ; marge (m) prise autour d'une colonne d'eau annoncée.
+const BOSS_STANDOFF = 22;
+const HAZARD_MARGIN = 1.2;
 
 // Un ennemi qui vise ce bot d'aussi loin que ceci (m, un peu plus que la portée des sorts) est combattu, même loin du
 // point à tenir : un bot riposte à qui le bombarde.
@@ -123,17 +138,37 @@ const PLAN_SUPPORT_RANGE = 40;
 const SELF_DEFENSE_RANGE = 10;
 
 // Erreur humaine : les bots ne sont pas des machines parfaites. Modifiable (les tests la coupent).
+// Réglée dans l'éditeur (onglet Mode de jeu, « Imperfections des bots »).
 export const HUMAN_ERRORS = {
   enabled: true,
   // Délai (en secondes) avant de remarquer un ennemi qui vient d'apparaître.
-  reactionMin: 0.3,
-  reactionMax: 0.8,
+  // Lus dans les règles à chaque usage : la simulation peut les changer après le chargement.
+  get reactionMin() {
+    return Math.min(CONTROL_RULES.botReactionMin, CONTROL_RULES.botReactionMax);
+  },
+  get reactionMax() {
+    return Math.max(CONTROL_RULES.botReactionMin, CONTROL_RULES.botReactionMax);
+  },
   // Probabilité de laisser passer une décision : hésitation, distraction. Retarde tout,
   // y compris les soins, la fuite et les interruptions.
-  hesitation: 0.15,
+  get hesitation() {
+    return CONTROL_RULES.botHesitation / 100;
+  },
   // Probabilité, en choisissant une nouvelle cible, de prendre un ennemi au hasard plutôt que le meilleur.
-  wrongTarget: 0.15,
+  get wrongTarget() {
+    return CONTROL_RULES.botWrongTarget / 100;
+  },
 };
+
+// Décision par scores (règle botScores, décidée le 2026-12-08, voir classBots.ts) : une action possible, sa note (0 à
+// 100) et ce qu'elle fait. act retourne faux si elle n'a rien pu faire (sort pas prêt, acculé…) : la suivante est
+// alors essayée. urgent : une hésitation ne la retarde pas (soin vital, fuite).
+export interface Choice {
+  name: string;
+  score: number;
+  urgent?: boolean;
+  act: () => boolean | void;
+}
 
 // Base commune des bots : perception, utilisation des compétences et déplacements.
 // Chaque classe définit son comportement dans think() (voir classBots.ts).
@@ -175,6 +210,17 @@ export class BotBrain {
   // Contrôle de zones : plan donné par la salle (null : comportement d'avant, vers le camp adverse) ; place de ce bot
   // autour du point à tenir (angle et part du rayon, tirés une fois : les bots ne s'empilent pas).
   plan: BotPlan | null = null;
+  // Décisions par scores pour les classes qui en ont (règle botScores ; la salle peut l'imposer par équipe pour mesurer
+  // une IA contre l'autre), et dernière action choisie (pour l'affichage des intentions).
+  scored = CONTROL_RULES.botScores >= 1;
+  // Mesure d'une classe contre elle-même : ce bot garde ses anciennes listes de priorités, sans rien changer d'autre.
+  lists = false;
+  protected get decides(): boolean {
+    return this.scored && !this.lists;
+  }
+  intent = "";
+  // Objectif donné par le plan de son équipe, en clair (« prend B », « défend A »…), pour le même affichage.
+  mission = "";
   private planSpot = { angle: Math.random() * Math.PI * 2, reach: Math.sqrt(Math.random()) };
 
   constructor(
@@ -194,6 +240,8 @@ export class BotBrain {
     if (this.thinkTimer <= 0) {
       this.thinkTimer += THINK_INTERVAL;
       this.world = world;
+      // L'action affichée est celle de cette réflexion (vide si aucune décision par scores n'est prise).
+      this.intent = "";
       this.updateNoticed();
       this.rememberEnemies();
       if (world.phase === "preparation") this.prepare();
@@ -212,9 +260,11 @@ export class BotBrain {
         }
         if (this.scouting) this.scout();
         // Hésitation : le bot continue ce qu'il faisait au lieu de réagir.
-        else if (this.escape()) {
-          // Sortie d'une zone dangereuse : rien d'autre ne compte.
+        else if (this.escape() || this.dodge()) {
+          // Sortie d'une zone dangereuse, ou d'un coup annoncé : rien d'autre ne compte.
         } else if (!(HUMAN_ERRORS.enabled && Math.random() < HUMAN_ERRORS.hesitation)) this.think();
+        // Hésitation : seules les urgences passent (décisions par scores).
+        else this.thinkUrgent();
         if (!this.escaping) this.follow();
       } else this.stop();
     }
@@ -321,12 +371,27 @@ export class BotBrain {
   // Assistez-moi : la cible du joueur, tant que l'équipe la voit.
   protected assistTarget(): PlayerRuntime | undefined {
     const target = this.order?.kind === "assist" ? this.order.target : null;
-    return target?.alive && this.world.visible.has(target.id) ? target : undefined;
+    // Le Kraken ne se cache pas : il est toujours en vue.
+    return target?.alive && (target.state.team === BOSS_TEAM || this.world.visible.has(target.id)) ? target : undefined;
   }
 
   // Pendant la préparation, par défaut, on attend sans bouger.
   protected prepare() {
     this.stop();
+  }
+
+  // Pendant une hésitation : rien par défaut ; les classes à décisions par scores y jouent leurs urgences.
+  protected thinkUrgent() {}
+
+  // Décision par scores : la mieux notée des actions possibles (note > 0), la suivante si elle n'a rien pu faire.
+  // urgentOnly : pendant une hésitation, seulement les urgences.
+  protected choose(choices: readonly (Choice | null | undefined | false | 0)[], urgentOnly = false) {
+    const possible = choices.filter((c): c is Choice => !!c && c.score > 0 && (!urgentOnly || !!c.urgent)).sort((a, b) => b.score - a.score);
+    for (const choice of possible) {
+      if (choice.act() === false) continue;
+      this.intent = choice.name;
+      return;
+    }
   }
 
   // Comportement par défaut : rejoindre l'ennemi visible le plus proche et le frapper.
@@ -351,8 +416,9 @@ export class BotBrain {
       (p) =>
         p.alive &&
         p.state.team !== this.player.state.team &&
-        // Le Kraken (boss neutre) : les bots le laissent aux joueurs pour l'instant.
-        p.state.team !== BOSS_TEAM &&
+        // Le Kraken (boss neutre) : seulement quand c'est l'objectif du bot (plan de l'équipe, ordre « Attaquez le
+        // Kraken ») ou la cible d'un « Assistez-moi » ; il est alors toujours en vue.
+        (p.state.team !== BOSS_TEAM || this.fightsBoss(p)) &&
         // Zone de départ protégée (contrôle de zones) : un ennemi qu'on ne peut pas toucher n'est pas une cible.
         !spawnShielded(this.player, p) &&
         // Plan d'équipe : on ne poursuit pas un ennemi loin du point à tenir, sauf s'il vient à soi ou s'il nous vise.
@@ -361,8 +427,17 @@ export class BotBrain {
           Math.hypot(p.state.x - this.plan!.goal.x, p.state.z - this.plan!.goal.z) <= this.reach ||
           this.distanceTo(p) <= SELF_DEFENSE_RANGE ||
           (p.targetId === this.player.id && this.distanceTo(p) <= RETALIATE_RANGE && !(this.plan!.anchor && isMelee(this.player)))) &&
-        (this.noticedAt.get(p.id) ?? Infinity) <= this.combat.now,
+        (p.state.team === BOSS_TEAM || (this.noticedAt.get(p.id) ?? Infinity) <= this.combat.now),
     );
+  }
+
+  private fightsBoss(boss: PlayerRuntime): boolean {
+    return (!!this.plan?.boss && this.leashed) || (this.order?.kind === "assist" && this.order.target === boss);
+  }
+
+  // Le Kraken, quand ce bot le combat.
+  protected bossEnemy(): PlayerRuntime | undefined {
+    return this.enemies().find((p) => p.state.team === BOSS_TEAM);
   }
 
   // Portée d'action autour du point à tenir : la laisse ; retenu dans un cercle de prise, un bot de mêlée ne vise que ce
@@ -432,6 +507,9 @@ export class BotBrain {
     const assisted = this.assistTarget();
     if (assisted) return assisted;
     const enemies = this.enemies();
+    // Cible désignée de son groupe, si ce bot peut la combattre (en vue, à sa portée autour du point à tenir).
+    const focus = this.leashed && this.plan?.focus ? enemies.find((p) => p.id === this.plan!.focus) : undefined;
+    if (focus) return focus;
     const rank = (p: PlayerRuntime) => {
       const index = priorities.findIndex((group) => group.includes(p.classDef.id));
       return index === -1 ? priorities.length : index;
@@ -457,6 +535,13 @@ export class BotBrain {
     );
   }
 
+  // Ennemi le plus entamé sous cette part de sa vie, à cette distance au plus, que la mêlée peut frapper. Celui que
+  // le bot vise déjà reste retenu moitié plus loin (pas de va-et-vient avec sa cible habituelle s'il recule).
+  protected weakest(enemies: PlayerRuntime[], hp: number, reach: number): PlayerRuntime | undefined {
+    const within = (e: PlayerRuntime) => this.distanceTo(e) <= (e.id === this.player.targetId ? reach * 1.5 : reach);
+    return enemies.filter((e) => this.hpRatio(e) < hp && within(e) && !e.has("meleeImmune")).sort((a, b) => a.state.hp - b.state.hp)[0];
+  }
+
   protected get isCasting(): boolean {
     return this.player.state.castAbility !== "";
   }
@@ -480,6 +565,15 @@ export class BotBrain {
     if (ability.castTime > 0) this.stop();
     this.combat.useAbility(this.player.id, abilityId);
     return true;
+  }
+
+  // Compétence instantanée lancée sur un autre que sa cible (Coup de pied, Garde, Provocation…) : le bot retrouve
+  // ensuite sa cible, que la compétence soit partie ou non.
+  protected useAside(abilityId: string, target: PlayerRuntime): boolean {
+    const previous = this.player.targetId;
+    const used = this.tryUse(abilityId, target);
+    this.combat.setTarget(this.player.id, previous);
+    return used;
   }
 
   protected isReady(abilityId: string): boolean {
@@ -551,6 +645,12 @@ export class BotBrain {
         this.goTo(pickup, 0.3);
         return;
       }
+    }
+    // Kraken : les lanceurs de sorts s'arrêtent à distance, du côté d'où ils viennent.
+    if (plan.boss && CASTER_CLASSES.includes(this.classId)) {
+      if (this.distanceTo(plan.goal) > BOSS_STANDOFF + 2) this.moveTo(plan.goal, BOSS_STANDOFF);
+      else this.stop();
+      return;
     }
     const spot = {
       x: plan.goal.x + Math.cos(this.planSpot.angle) * plan.spread * this.planSpot.reach,
@@ -636,7 +736,9 @@ export class BotBrain {
       const cx = others.reduce((sum, p) => sum + p.state.x, 0) / others.length;
       const cz = others.reduce((sum, p) => sum + p.state.z, 0) / others.length;
       const toGroup = Math.hypot(cx - pos.x, cz - pos.z);
-      if (toGroup > 4) {
+      // Seulement une fois assez loin du groupe : attiré dès 4 m (ancien réglage, gardé sans les décisions par scores),
+      // un fuyard tournait autour d'un allié proche et revenait au contact de la mêlée.
+      if (toGroup > (this.scored ? FLEE_REGROUP_DISTANCE : 4)) {
         dx += ((cx - pos.x) / toGroup) * 0.8;
         dz += ((cz - pos.z) / toGroup) * 0.8;
         length = Math.hypot(dx, dz);
@@ -672,6 +774,37 @@ export class BotBrain {
   // Contrôle de zones : dans la zone protégée adverse ou hors de la zone de jeu, le bot en sort tout droit (au plus
   // court) avant de faire quoi que ce soit d'autre. Retourne vrai s'il s'en occupe.
   private escaping = false;
+
+  // Coup annoncé (colonne d'eau du Kraken) à l'endroit du bot : il en sort, par le côté libre le plus proche de l'axe
+  // qui l'en éloigne. Une hésitation la lui fait manquer pour cette réflexion ; immobilisé, il la subit.
+  private dodge(): boolean {
+    const hazards = this.world.hazards;
+    if (!hazards?.length || this.player.immobilized) return false;
+    const pos = this.player.state;
+    const inside = (p: Position) => hazards.some((h) => Math.hypot(p.x - h.x, p.z - h.z) <= h.radius + HAZARD_MARGIN);
+    if (!inside(pos)) return false;
+    if (HUMAN_ERRORS.enabled && Math.random() < HUMAN_ERRORS.hesitation) return false;
+    const nearest = hazards.reduce((a, b) => (Math.hypot(pos.x - a.x, pos.z - a.z) <= Math.hypot(pos.x - b.x, pos.z - b.z) ? a : b));
+    const d = Math.hypot(pos.x - nearest.x, pos.z - nearest.z);
+    // Pile au centre (la colonne naît sous ses pieds) : une direction propre à ce bot.
+    const base = d > 0.3 ? Math.atan2(pos.z - nearest.z, pos.x - nearest.x) : this.planSpot.angle;
+    const step = nearest.radius + HAZARD_MARGIN + 1.5;
+    let exit: Position | null = null;
+    for (const degrees of [...FLEE_ANGLES, 150, -150, 180]) {
+      const angle = base + (degrees * Math.PI) / 180;
+      const point = { x: nearest.x + Math.cos(angle) * step, z: nearest.z + Math.sin(angle) * step };
+      if (inside(point) || isInsideObstacle(point, PLAYER_RADIUS + 0.3) || !this.pathfinder.walkable(point)) continue;
+      // Pas hors de la zone de jeu qui se resserre.
+      const arena = this.plan?.arena;
+      if (arena && Math.hypot(point.x - arena.x, point.z - arena.z) > arena.radius - ESCAPE_MARGIN) continue;
+      exit = point;
+      break;
+    }
+    if (!exit) return false;
+    this.escaping = true;
+    this.goTo(exit, 0.3);
+    return true;
+  }
   private escape(): boolean {
     this.escaping = false;
     const plan = this.plan;

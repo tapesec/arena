@@ -175,6 +175,8 @@ const YAW_RESEND_THRESHOLD = 0.02;
 
 // En développement, ?lag=150 dans l'adresse retarde l'envoi des déplacements (en ms) : simule un joueur éloigné pour
 // essayer la prédiction.
+// ?bots : intentions des bots au-dessus de leur tête (le serveur ne les envoie qu'en développement).
+const SHOW_BOT_INTENTS = new URLSearchParams(location.search).has("bots");
 const DEV_INPUT_LAG = import.meta.env.DEV ? Number(new URLSearchParams(location.search).get("lag")) || 0 : 0;
 
 // Contour des personnages survolés à la souris : rouge pour un ennemi, bleu pour un allié (comme leurs pseudos).
@@ -593,7 +595,7 @@ export class Game {
     stage.previewZones(owners);
   }
 
-  // Mort, son camp réapparaît encore à la prochaine vague (contrôle de zones).
+  // Mort, son camp réapparaît encore (contrôle de zones) : il revient après respawnInterval secondes.
   private get awaitingRespawn(): boolean {
     const self = this.self;
     const state = this.matchState;
@@ -1088,6 +1090,7 @@ export class Game {
       bots: [...this.players.values()].filter((p) => p.state.isBot && p.isAlive && p.state.team === state.team).map(orderBot),
       targetBot: targetBot && orderBot(targetBot),
       zones: this.matchState.zones?.length ? buildControlFrame(this.matchState, campOfTeam(state.team, this.matchState.campSwap)).zones.map((zone) => zone.owner) : undefined,
+      boss: !!this.players.get(BOSS_ID)?.isAlive && !this.matchState.final,
     };
     // Bot de son équipe en cible : seulement les ordres que sa classe sait exécuter, pour lui seul (son nom au centre).
     const orders = targetBot ? ordersFor(targetBot.state.classId as ClassId) : ORDERS;
@@ -1440,7 +1443,9 @@ export class Game {
       const enemy = !!this.self && player.state.team !== this.self.state.team;
       const classId = player.state.classId;
       // Un allié se reconnaît à son pseudo, un ennemi à sa classe.
-      const label = enemy ? (classId ? className(classId) : "") : player.state.name;
+      const name = enemy ? (classId ? className(classId) : "") : player.state.name;
+      // Avec ?bots (serveur de développement) : l'objectif de chaque bot et l'action qu'il vient de choisir.
+      const label = SHOW_BOT_INTENTS && player.state.intent ? `${name} ‹ ${player.state.intent} ›` : name;
       const side = enemy ? "enemy" : player === this.self ? "self" : "ally";
       // Le Kraken encore sous l'eau pendant son arrivée : pas de nom au-dessus de l'étang vide.
       if (player.sessionId === BOSS_ID && this.bossIntro && this.bossIntro.emergence < 0.6) continue;
@@ -1653,7 +1658,7 @@ export class Game {
 
   // Le brouillard s'affiche quand le serveur l'applique : en préparation et en combat, sauf en spectateur.
   private updateFog(dt: number, self: PlayerVisual | undefined, phase: MatchPhase) {
-    // Mort en attendant la prochaine vague (contrôle de zones) : on garde la vue de son équipe.
+    // Mort en attendant son retour (contrôle de zones) : on garde la vue de son équipe.
     const active = !!self && (phase === "preparation" || phase === "fighting") && (!this.isSpectating || this.awaitingRespawn);
     this.fog.setEnabled(active);
     if (!active) return;
@@ -1677,7 +1682,7 @@ export class Game {
     const targetFrame = self && target ? buildTargetFrame(self, target, nameOf) : null;
     // Soi en premier (F1), puis les coéquipiers dans l'ordre de leurs touches (F2 à F8).
     const group = self ? buildGroup(self, this.groupMembers(), target, nameOf) : [];
-    const matchFrame = buildMatchFrame(this.matchState, self?.state.team ?? 0);
+    const matchFrame = buildMatchFrame(this.matchState, self?.state.team ?? 0, self?.state.respawnIn ?? 0);
     const teammates = self ? buildTeammates(self, this.players.values()) : [];
     const loading = buildLoading(this.matchState.loading, this.room.sessionId, this.sentLoadPercent);
     const loaded = this.loading.progress >= 1;

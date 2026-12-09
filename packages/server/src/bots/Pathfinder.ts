@@ -197,6 +197,15 @@ export class Pathfinder {
     return !this.blocked[cell] && this.links[cell] !== 0 && !this.water[cell];
   }
 
+  // Vrai si un bot peut se tenir à ce point, eau comprise (dans la carte, hors d'un obstacle).
+  walkable(point: Position): boolean {
+    const limit = ARENA_SIZE / 2 - 1;
+    if (Math.abs(point.x) > limit || Math.abs(point.z) > limit) return false;
+    const [col, row] = this.cellOf(point);
+    const cell = row * this.size + col;
+    return !this.blocked[cell] && this.links[cell] !== 0;
+  }
+
   private cellCenter(col: number, row: number): Position {
     return { x: -ARENA_SIZE / 2 + (col + 0.5) * CELL_SIZE, z: -ARENA_SIZE / 2 + (row + 0.5) * CELL_SIZE };
   }

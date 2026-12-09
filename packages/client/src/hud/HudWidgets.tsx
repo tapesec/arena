@@ -33,7 +33,7 @@ export function SpectatorBanner() {
   const dead = useHudStore((s) => (s.self ? s.self.hp <= 0 : false));
   const control = useHudStore((s) => s.match?.control);
   if (phase !== "fighting" || !dead) return null;
-  // Contrôle de zones : on attend la prochaine vague, avec la vue de son équipe (brouillard de guerre gardé).
+  // Contrôle de zones : on attend son retour, avec la vue de son équipe (brouillard de guerre gardé).
   if (control?.canRespawn) {
     return (
       <div className="phase-banner spectator-banner">

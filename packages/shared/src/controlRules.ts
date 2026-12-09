@@ -25,7 +25,7 @@ export interface ControlRules {
   pickupMaxPerZone: number;
   // Seuil de ressources qui déclenche la finale (le camp d'en face ne réapparaît plus).
   victoryThreshold: number;
-  // Intervalle (s) entre deux vagues de réapparition.
+  // Délai (s) entre la mort d'un joueur et son retour dans sa zone de départ.
   respawnInterval: number;
   // Durée (min) de la partie avant la mort définitive pour les deux camps.
   matchMinutes: number;
@@ -46,12 +46,57 @@ export interface ControlRules {
   // la zone qu'ils tiennent est calme (dans les zones voisines, neutres ou adverses : rien à ramasser dans la sienne).
   botPickupDetour: number;
   botRoamRange: number;
+  // Commandant des bots (décidé le 2026-12-08, voir server/src/bots/commander.ts) : 1, chaque équipe de bots note ses
+  // objectifs toutes les secondes et répartit ses bots ; 0, l'ancien tirage au sort ci-dessus.
+  botCommander: number;
+  // Note de chaque objectif : prendre une zone neutre, prendre une zone adverse, défendre une zone attaquée, garder une
+  // zone tenue et calme, ramasser les soleils ou lunes.
+  botScoreCapture: number;
+  botScoreSteal: number;
+  botScoreDefend: number;
+  botScoreHold: number;
+  botScorePickups: number;
+  // Points retirés par tranche de 10 m entre un bot (ou son équipe) et l'objectif ; bonus de l'objectif déjà en cours
+  // (pour ne pas en changer sans cesse) ; bonus des zones adverses quand tous les adversaires sont morts (au prorata
+  // des morts) ; bonus de l'objectif le plus proche du chef humain de l'équipe.
+  botDistanceCost: number;
+  botCommitBonus: number;
+  botPushBonus: number;
+  botHumanPull: number;
+  // Taille minimale d'un groupe d'attaque (zone adverse, ou zone où des ennemis sont en vue) ; gardiens laissés sur
+  // chaque zone tenue et calme (0 par défaut : en duel contre l'ancien tirage, 73 % de victoires sans gardien contre
+  // 59 % avec un) ; rayon (m) du regroupement : un bot en route attend ses coéquipiers à la zone de repli
+  // tant que le groupe n'est pas au complet dans ce rayon (0 : chacun y va seul).
+  botGroupMin: number;
+  botGuards: number;
+  botRegroupRadius: number;
+  // Équipe décimée (décidé le 2026-12-09) : avec moins de bots en vie que ceci, l'équipe ne retourne pas au combat au
+  // compte-gouttes ; ceux qui réapparaissent attendent à la zone de repli d'être assez nombreux (0 : chacun repart seul).
+  botRegroupAlive: number;
+  // Cible désignée : 1, les bots d'un même groupe attaquent le même ennemi (le plus fragile à leur portée) ; 0, chacun
+  // choisit sa cible.
+  botFocus: number;
+  // Le Kraken comme objectif du commandant (décidé le 2026-12-09) : note de départ de l'objectif (0 : jamais ; elle
+  // monte quand les adversaires sont morts ou occupés loin de lui et quand il est entamé, baisse avec les ennemis en vue
+  // près de lui, voir bots/commander.ts ; jamais pendant qu'une zone de son camp est attaquée), et nombre de bots qu'il
+  // faut pouvoir y envoyer ensemble (5 depuis le Jet des abysses revu le 2026-12-09 ; 7 auparavant).
+  botScoreBoss: number;
+  botBossGroup: number;
+  // Décisions par scores (les cinq classes) : 1, le bot note ses actions possibles et joue la meilleure (une urgence
+  // n'attend pas la fin d'une hésitation) ; 0, l'ancienne liste de priorités.
+  botScores: number;
+  // Imperfections des bots : délai (s) pour remarquer un ennemi qui apparaît, entre ces deux valeurs ; décisions sautées
+  // (hésitation, %) ; cibles prises au hasard (%).
+  botReactionMin: number;
+  botReactionMax: number;
+  botHesitation: number;
+  botWrongTarget: number;
   // Boss neutre (le Kraken, décidé le 2026-12-06) : apparition (minutes de combat), points de vie, Fracas des abysses
   // (colonnes d'eau sous ses cibles, revu le 2026-12-07 : dégâts, rayon d'une colonne, intervalle, préavis des ronds au
   // sol, portée : une colonne sous chaque ennemi à moins de bossSlamReach m de lui, aucun Fracas sinon (2026-12-08),
-  // temps en l'air), bolts de poison sur sa cible (dégâts à l'impact, dégâts du
-  // poison sur bossBoltDotSeconds, intervalle entre deux salves de 3), tir de base
-  // (Jet des abysses : dégâts, intervalle), régénération (PV/s) quand personne n'est à portée, bonus de dégâts (%) du camp qui l'achève et sa durée (s).
+  // temps en l'air), Jet des abysses (bolts de poison sur sa cible : dégâts à l'impact, dégâts du poison sur
+  // bossBoltDotSeconds, intervalle entre deux salves de 3 ; revu le 2026-12-09 : 200 à l'impact au lieu de 150, toutes
+  // les 6 s au lieu de 8, à la place de l'ancien tir de base de 800 toutes les 2,5 s, retiré), régénération (PV/s) quand personne n'est à portée, bonus de dégâts (%) du camp qui l'achève et sa durée (s).
   bossSpawnMinutes: number;
   bossHp: number;
   bossSlamDamage: number;
@@ -64,8 +109,6 @@ export interface ControlRules {
   bossBoltDot: number;
   bossBoltDotSeconds: number;
   bossBoltInterval: number;
-  bossShotDamage: number;
-  bossShotInterval: number;
   bossRegen: number;
   bossBuffPercent: number;
   bossBuffSeconds: number;
@@ -94,6 +137,28 @@ export const DEFAULT_CONTROL_RULES: ControlRules = {
   botWeightRoles: 30,
   botPickupDetour: 25,
   botRoamRange: 40,
+  botCommander: 1,
+  botScoreCapture: 100,
+  botScoreSteal: 120,
+  botScoreDefend: 150,
+  botScoreHold: 30,
+  botScorePickups: 40,
+  botDistanceCost: 10,
+  botCommitBonus: 30,
+  botPushBonus: 80,
+  botHumanPull: 50,
+  botGroupMin: 3,
+  botGuards: 0,
+  botRegroupRadius: 25,
+  botRegroupAlive: 4,
+  botFocus: 1,
+  botScoreBoss: 60,
+  botBossGroup: 5,
+  botScores: 1,
+  botReactionMin: 0.3,
+  botReactionMax: 0.8,
+  botHesitation: 15,
+  botWrongTarget: 15,
   bossSpawnMinutes: 2,
   bossHp: 15000,
   bossSlamDamage: 900,
@@ -102,12 +167,10 @@ export const DEFAULT_CONTROL_RULES: ControlRules = {
   bossSlamWarning: 2,
   bossSlamReach: 10,
   bossSlamLift: 1,
-  bossBoltDamage: 150,
+  bossBoltDamage: 200,
   bossBoltDot: 300,
   bossBoltDotSeconds: 10,
-  bossBoltInterval: 8,
-  bossShotDamage: 800,
-  bossShotInterval: 2.5,
+  bossBoltInterval: 6,
   bossRegen: 1000,
   bossBuffPercent: 20,
   bossBuffSeconds: 120,
@@ -137,6 +200,28 @@ export const CONTROL_RULE_LIMITS: Record<keyof ControlRules, { min: number; max:
   botWeightRoles: { min: 0, max: 100, step: 5 },
   botPickupDetour: { min: 0, max: 80, step: 1 },
   botRoamRange: { min: 0, max: 120, step: 1 },
+  botCommander: { min: 0, max: 1, step: 1 },
+  botScoreCapture: { min: 0, max: 500, step: 5 },
+  botScoreSteal: { min: 0, max: 500, step: 5 },
+  botScoreDefend: { min: 0, max: 500, step: 5 },
+  botScoreHold: { min: 0, max: 500, step: 5 },
+  botScorePickups: { min: 0, max: 500, step: 5 },
+  botDistanceCost: { min: 0, max: 100, step: 1 },
+  botCommitBonus: { min: 0, max: 200, step: 5 },
+  botPushBonus: { min: 0, max: 500, step: 5 },
+  botHumanPull: { min: 0, max: 500, step: 5 },
+  botGroupMin: { min: 1, max: 8, step: 1 },
+  botGuards: { min: 0, max: 4, step: 1 },
+  botRegroupRadius: { min: 0, max: 60, step: 1 },
+  botRegroupAlive: { min: 0, max: 10, step: 1 },
+  botFocus: { min: 0, max: 1, step: 1 },
+  botScoreBoss: { min: 0, max: 300, step: 5 },
+  botBossGroup: { min: 1, max: 10, step: 1 },
+  botScores: { min: 0, max: 1, step: 1 },
+  botReactionMin: { min: 0, max: 3, step: 0.05 },
+  botReactionMax: { min: 0, max: 3, step: 0.05 },
+  botHesitation: { min: 0, max: 80, step: 1 },
+  botWrongTarget: { min: 0, max: 80, step: 1 },
   bossSpawnMinutes: { min: 0, max: 60, step: 0.5 },
   bossHp: { min: 1000, max: 100000, step: 500 },
   bossSlamDamage: { min: 0, max: 5000, step: 50 },
@@ -149,8 +234,6 @@ export const CONTROL_RULE_LIMITS: Record<keyof ControlRules, { min: number; max:
   bossBoltDot: { min: 0, max: 3000, step: 10 },
   bossBoltDotSeconds: { min: 1, max: 30, step: 1 },
   bossBoltInterval: { min: 2, max: 60, step: 0.5 },
-  bossShotDamage: { min: 0, max: 5000, step: 10 },
-  bossShotInterval: { min: 0.5, max: 10, step: 0.1 },
   bossRegen: { min: 0, max: 10000, step: 50 },
   bossBuffPercent: { min: 0, max: 100, step: 1 },
   bossBuffSeconds: { min: 10, max: 600, step: 5 },

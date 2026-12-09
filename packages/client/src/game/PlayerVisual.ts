@@ -51,6 +51,10 @@ export interface PlayerView {
   colorIndex: number;
   hp: number;
   maxHp: number;
+  // Mort en contrôle de zones : secondes avant son retour dans sa zone de départ.
+  respawnIn?: number;
+  // Bot, en développement seulement : son objectif et l'action qu'il vient de choisir (affichés avec ?bots).
+  intent?: string;
   mana: number;
   maxMana: number;
   endurance: number;
@@ -303,7 +307,7 @@ export class PlayerVisual {
 
   playAbility(abilityId: string) {
     // Le Kraken tire d'une tentacule (elle fouette) : son projectile part de sa pointe (voir launchAnchor).
-    if (this.boss && (abilityId === "krakenShot" || abilityId === "krakenBolt")) this.boss.shoot();
+    if (this.boss && abilityId === "krakenBolt") this.boss.shoot();
     this.animator?.ability(abilityId);
   }
 
@@ -361,6 +365,7 @@ export class PlayerVisual {
       this.boss?.dispose();
       this.boss = new BossModel(this.scene, this.root);
       this.boss.water = this.water;
+      if (this.hovered) this.setHovered(this.hovered);
       // Déjà tourné comme le serveur le place (sinon il pivoterait sur lui-même en apparaissant).
       this.root.rotation.y = this.state.facing;
       this.showCapsule(false);
@@ -396,6 +401,12 @@ export class PlayerVisual {
     this.hovered = color;
     // Le modèle vient de remplacer la capsule : on retire le contour de la capsule.
     if (previous && this.model) for (const mesh of [this.body, this.nose]) mesh.renderOutline = false;
+    // Le Kraken : comme un personnage chargé.
+    if (this.boss) {
+      for (const mesh of [this.body, this.nose]) mesh.renderOutline = false;
+      this.boss.setOutline(color && { color, width: HOVER_OUTLINE_WIDTH });
+      return;
+    }
     // Personnage chargé : son contour sombre prend la couleur du survol, plus épais, puis revient.
     if (this.model) {
       if (color) outline(this.model.meshes, color, HOVER_OUTLINE_WIDTH);
