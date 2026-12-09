@@ -4,10 +4,10 @@
 // Troisième argument, l'IA des bots : « regle » (défaut : la règle botCommander), « commandant » ou « tirage » pour les
 // deux équipes, « duel » (une équipe avec le commandant contre une équipe avec l'ancien tirage au sort, à tour de rôle)
 // pour mesurer une IA contre l'autre, « duel-scores » (les décisions par scores contre les anciennes listes de
-// priorités, le commandant des deux côtés ; « duel-scores:lame,barde » pour ne mesurer que ces classes). Arguments suivants : réglages à changer pour la mesure, « cle=valeur »
+// priorités, le commandant des deux côtés ; « duel-kraken » : le Kraken comme objectif du commandant d'un seul côté ; « duel-scores:lame,barde » pour ne mesurer que ces classes). Arguments suivants : réglages à changer pour la mesure, « cle=valeur »
 // (par exemple botGroupMin=4).
 import { writeFileSync } from "node:fs";
-import { CLASSES, CONTROL_RULES, campOfTeam } from "../packages/shared/src/index";
+import { CLASSES, CONTROL_RULES, SHOTS_PER_VOLLEY, campOfTeam, getAbility } from "../packages/shared/src/index";
 import { ArenaRoom } from "../packages/server/src/ArenaRoom";
 import { ControlSystem } from "../packages/server/src/control/ControlSystem";
 
@@ -20,6 +20,10 @@ for (const arg of process.argv.slice(5)) {
   if (!(key in CONTROL_RULES) || !Number.isFinite(Number(value))) throw new Error(`Réglage inconnu : ${arg}`);
   (CONTROL_RULES as unknown as Record<string, number>)[key] = Number(value);
 }
+
+// Les dégâts du Jet des abysses sont figés dans la compétence au chargement : on les remet d'après le réglage mesuré.
+const shot = getAbility("krakenShot")?.effects[0];
+if (shot && "amount" in shot) (shot as { amount: number }).amount = Math.round(CONTROL_RULES.bossShotDamage / SHOTS_PER_VOLLEY);
 
 type Sources = { zones: number; kills: number; pickups: number };
 let current: { sources: [Sources, Sources]; heldSeconds: [number[], number[]]; kills: [number, number] } | null = null;
@@ -86,6 +90,8 @@ function runGame(seed: number) {
       room.botScoresClasses = classes;
     }
   }
+  // « duel-kraken » : le commandant des deux côtés, le Kraken comme objectif d'un seul.
+  if (mode === "duel-kraken") room.botBossByTeam = [commanderTeam === 0, commanderTeam === 1];
   if (mode === "commandant") room.botCommanderByTeam = [true, true];
   if (mode === "tirage") room.botCommanderByTeam = [false, false];
   room.onCreate();
@@ -110,7 +116,13 @@ function runGame(seed: number) {
       }
     if (at.kraken === undefined && state.players.has("kraken")) at.kraken = t;
     // Achevé par un camp (sa faveur est donnée) : son retour au fond quand la zone se resserre ne compte pas.
-    if (at.krakenSlain === undefined && room.blessing) at.krakenSlain = t;
+    if (at.krakenSlain === undefined && room.blessing) {
+      at.krakenSlain = t;
+      at.krakenSlainBy = room.blessing.team;
+    }
+    // Plus bas niveau de vie du Kraken (part de sa vie).
+    const kraken = room.combat.players.get("kraken");
+    if (kraken?.alive) at.krakenLow = Math.min(at.krakenLow ?? 1, kraken.state.hp / kraken.state.maxHp);
     if (t >= nextSample) {
       nextSample += 15;
       timeline.push({ t: Math.round(t), r0: Math.floor(control.resources[0]), r1: Math.floor(control.resources[1]), zones: control.zones.map((z) => z.owner) });

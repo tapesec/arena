@@ -94,6 +94,8 @@ const SECTIONS: { title: string; note?: string; fields: Field[] }[] = [
       { key: "botGroupMin", label: "Taille minimale d'un groupe d'attaque", unit: "bots" },
       { key: "botGuards", label: "Gardiens laissés sur chaque zone tenue et calme", unit: "bots" },
       { key: "botRegroupRadius", label: "Regroupement avant l'attaque : rayon où le groupe doit être au complet (0 : chacun y va seul)", unit: "m" },
+      { key: "botScoreBoss", label: "Note de l'objectif « attaquer le Kraken » (0 : jamais ; plus haute quand les adversaires sont morts ou le Kraken entamé)" },
+      { key: "botBossGroup", label: "Bots qu'il faut pouvoir envoyer ensemble sur le Kraken" },
       { key: "botFocus", label: "Cible désignée : le groupe attaque le même ennemi, le plus fragile (1), ou chacun choisit (0)" },
       { key: "botScores", label: "Décisions par scores des cinq classes (1), ou anciennes listes de priorités (0)" },
     ],

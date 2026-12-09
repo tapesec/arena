@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { CLASSES, CONTROL_RULES, MELEE_RANGE, START_ZONES, distance, spawnPosition, testArenaMap, useArena, type ClassId, type OrderId } from "@arena/shared";
+import { BOSS_TEAM, BOSSES, CLASSES, CONTROL_RULES, MELEE_RANGE, START_ZONES, distance, spawnPosition, testArenaMap, useArena, type ClassDef, type ClassId, type OrderId } from "@arena/shared";
 import { CombatSystem } from "../CombatSystem";
 import { PlayerRuntime, initVitals } from "../PlayerRuntime";
 import { PlayerState } from "../state";
 import { computeTeamVisibility } from "../visibility";
-import { HUMAN_ERRORS, type BotBrain } from "./BotBrain";
+import { HUMAN_ERRORS, type BotBrain, type BotPlan } from "./BotBrain";
+import { BossBrain } from "./BossBrain";
 import { createBotBrain } from "./classBots";
 import { pickBotClass } from "./composition";
 import { dispatchOrder, followHumansAtStart } from "./orders";
@@ -27,6 +28,35 @@ HUMAN_ERRORS.enabled = false;
 class Sim {
   combat = new CombatSystem({ broadcast: () => {}, sendTo: () => {} });
   bots: BotBrain[] = [];
+  // Le Kraken, s'il est de la partie (voir kraken()), et les coups annoncés que les bots doivent éviter.
+  boss: BossBrain | null = null;
+  hazards: { x: number; z: number; radius: number }[] | undefined;
+
+  // Le Kraken à cette place, branché comme dans la salle (menace par les dégâts et les soins).
+  kraken(x: number, z: number): PlayerRuntime {
+    const def = BOSSES.kraken as unknown as ClassDef;
+    const state = new PlayerState();
+    state.team = BOSS_TEAM;
+    state.classId = "kraken";
+    state.x = x + LANE.x;
+    state.z = z + LANE.z;
+    initVitals(state, def);
+    state.maxHp = state.hp = CONTROL_RULES.bossHp;
+    const runtime = new PlayerRuntime("kraken", state, def);
+    this.combat.add(runtime);
+    const boss = (this.boss = new BossBrain(this.combat, runtime, { x: state.x, z: state.z }));
+    this.combat.onDamage = (source, target, amount) => {
+      if (target === runtime) boss.onDamaged(source, amount);
+    };
+    this.combat.onHeal = (source, target, amount) => boss.onHealed(source, target, amount);
+    return runtime;
+  }
+
+  // Plan « attaquer le Kraken » pour ces bots.
+  attackBoss(kraken: PlayerRuntime, bots = this.bots) {
+    const plan: BotPlan = { goal: { x: kraken.state.x, z: kraken.state.z }, spread: 0, pickups: [], pickupRange: 0, leash: 28, boss: true, group: new Set(bots.map((bot) => bot.player.id)) };
+    for (const bot of bots) bot.plan = plan;
+  }
 
   // facing : 0 regarde vers +z, π vers -z.
   spawn(id: string, classId: ClassId, team: number, x: number, z: number, facing = 0, bot = false, inLane = true): PlayerRuntime {
@@ -69,8 +99,9 @@ class Sim {
       const visibility = this.visibility();
       for (const bot of this.bots) {
         const visible = visibility.get(bot.player.state.team) ?? new Set<string>();
-        bot.update(DT, { phase: "fighting", players: this.combat.players, visible });
+        bot.update(DT, { phase: "fighting", players: this.combat.players, visible, hazards: this.hazards ?? this.boss?.hazards });
       }
+      this.boss?.update(DT);
       this.combat.tick(DT);
       elapsed += DT;
     }
@@ -528,6 +559,79 @@ describe("Bots : décisions par scores", () => {
     sim.combat.setTarget(enemy.id, barde.id);
     sim.run(6, () => distance(barde.state, pretre.state) < 15);
     assert.ok(distance(barde.state, pretre.state) < 15, `à ${distance(barde.state, pretre.state).toFixed(1)} m du Prêtre`);
+  });
+});
+
+describe("Bots : le Kraken", () => {
+  it("un bot ne s'en prend au Kraken que si c'est son objectif", () => {
+    const sim = new Sim();
+    const kraken = sim.kraken(5, 10);
+    sim.spawn("l", "lame", 0, 5, 0, 0, true);
+    sim.run(4);
+    assert.equal(kraken.state.hp, kraken.state.maxHp);
+    sim.attackBoss(kraken);
+    sim.run(6, () => kraken.state.hp < kraken.state.maxHp);
+    assert.ok(kraken.state.hp < kraken.state.maxHp, "la Lame n'a pas frappé le Kraken");
+  });
+
+  it("les lanceurs de sorts restent à distance : l'Arcaniste le frappe de loin, le Prêtre et le Barde ne s'approchent pas", () => {
+    const sim = new Sim();
+    const kraken = sim.kraken(5, 0);
+    const arcaniste = sim.spawn("a", "arcaniste", 0, 5, 40, Math.PI, true);
+    const pretre = sim.spawn("p", "pretre", 0, 8, 40, Math.PI, true);
+    const barde = sim.spawn("b", "barde", 0, 2, 40, Math.PI, true);
+    sim.attackBoss(kraken);
+    let closest = Infinity;
+    for (let i = 0; i < 30 && kraken.state.hp === kraken.state.maxHp; i++) {
+      sim.run(0.5);
+      closest = Math.min(closest, ...[arcaniste, pretre, barde].map((p) => distance(p.state, kraken.state)));
+    }
+    assert.ok(kraken.state.hp < kraken.state.maxHp, "l'Arcaniste n'a pas touché le Kraken");
+    // Hors de portée du Fracas des abysses (10 m).
+    assert.ok(closest > CONTROL_RULES.bossSlamReach + 2, `un lanceur de sorts s'est approché à ${closest.toFixed(1)} m`);
+  });
+
+  it("un bot sort d'une colonne d'eau annoncée sous ses pieds, puis revient frapper", () => {
+    const sim = new Sim();
+    const kraken = sim.kraken(5, 0);
+    const lame = sim.spawn("l", "lame", 0, 5, 2, Math.PI, true);
+    sim.attackBoss(kraken);
+    const spot = { x: lame.state.x, z: lame.state.z, radius: CONTROL_RULES.bossSlamRadius };
+    sim.hazards = [spot];
+    // Le temps du préavis (bossSlamWarning).
+    sim.run(CONTROL_RULES.bossSlamWarning);
+    assert.ok(distance(lame.state, spot) > spot.radius, `encore à ${distance(lame.state, spot).toFixed(1)} m du centre de la colonne`);
+    sim.hazards = [];
+    const hp = kraken.state.hp;
+    sim.run(5, () => kraken.state.hp < hp);
+    assert.ok(kraken.state.hp < hp, "la Lame n'est pas revenue frapper");
+  });
+
+  it("le Gardien provoque le Kraken quand il vise un autre que lui", () => {
+    const sim = new Sim();
+    const kraken = sim.kraken(5, 0);
+    const gardien = sim.spawn("g", "gardien", 0, 5, 3, Math.PI, true);
+    const arcaniste = sim.spawn("a", "arcaniste", 0, 5, 20, Math.PI);
+    sim.attackBoss(kraken);
+    // L'Arcaniste a pris toute la menace.
+    sim.boss!.onDamaged(arcaniste, 5000);
+    sim.boss!.update(DT);
+    assert.equal(kraken.targetId, arcaniste.id);
+    sim.run(3, () => kraken.targetId === gardien.id);
+    assert.equal(kraken.targetId, gardien.id);
+  });
+
+  it("ordre « Attaquez le Kraken » : tous les bots répondent ; « Assistez-moi » fonctionne sur le Kraken", () => {
+    const sim = new Sim();
+    const kraken = sim.kraken(5, 30);
+    const joueur = sim.spawn("j", "arcaniste", 0, 5, 0);
+    sim.spawn("l", "lame", 0, 3, 0, 0, true);
+    sim.spawn("p", "pretre", 0, 7, 0, 0, true);
+    assert.deepEqual(sim.order("kraken", joueur).map((r) => r.reply), ["kraken", "kraken"]);
+    sim.combat.setTarget(joueur.id, kraken.id);
+    assert.deepEqual(sim.order("assist", joueur).map((r) => r.reply), ["assist"]);
+    sim.run(12, () => kraken.state.hp < kraken.state.maxHp);
+    assert.ok(kraken.state.hp < kraken.state.maxHp, "la Lame n'a pas assisté le joueur sur le Kraken");
   });
 });
 

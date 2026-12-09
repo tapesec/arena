@@ -1,4 +1,4 @@
-import { ORDER_EXECUTORS, distance, type BotReplyMessage, type OrderId } from "@arena/shared";
+import { BOSS_TEAM, ORDER_EXECUTORS, distance, type BotReplyMessage, type OrderId } from "@arena/shared";
 import type { PlayerRuntime } from "../PlayerRuntime";
 import type { BotBrain } from "./BotBrain";
 
@@ -36,7 +36,8 @@ export function dispatchOrder(
   switch (kind) {
     case "assist": {
       const target = issuer.targetId ? players.get(issuer.targetId) : undefined;
-      const valid = !!target && target.alive && target.state.team !== issuer.state.team && visible.has(target.id);
+      // Le Kraken ne se cache pas : il est toujours en vue.
+      const valid = !!target && target.alive && target.state.team !== issuer.state.team && (target.state.team === BOSS_TEAM || visible.has(target.id));
       if (!valid) return [{ botId: nearest.player.id, reply: "noTarget" }];
       return executors.filter((bot) => !bot.player.incapacitated).map((bot) => answer(bot, target));
     }
@@ -45,6 +46,7 @@ export function dispatchOrder(
     case "takeB":
     case "takeC":
     case "defend":
+    case "kraken":
       return executors.map((bot) => answer(bot));
     case "buff": {
       const givers = executors.filter((bot) => !bot.player.incapacitated && bot.missingBuffs(issuer).length > 0);

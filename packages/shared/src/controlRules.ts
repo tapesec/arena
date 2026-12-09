@@ -73,6 +73,12 @@ export interface ControlRules {
   // Cible désignée : 1, les bots d'un même groupe attaquent le même ennemi (le plus fragile à leur portée) ; 0, chacun
   // choisit sa cible.
   botFocus: number;
+  // Le Kraken comme objectif du commandant (décidé le 2026-12-09) : note de départ de l'objectif (0 : jamais ; elle
+  // monte quand les adversaires sont morts ou occupés loin de lui et quand il est entamé, baisse avec les ennemis en vue
+  // près de lui, voir bots/commander.ts ; jamais pendant qu'une zone de son camp est attaquée), et nombre de bots qu'il
+  // faut pouvoir y envoyer ensemble (il se combat à presque toute l'équipe).
+  botScoreBoss: number;
+  botBossGroup: number;
   // Décisions par scores (les cinq classes) : 1, le bot note ses actions possibles et joue la meilleure (une urgence
   // n'attend pas la fin d'une hésitation) ; 0, l'ancienne liste de priorités.
   botScores: number;
@@ -144,6 +150,8 @@ export const DEFAULT_CONTROL_RULES: ControlRules = {
   botGuards: 0,
   botRegroupRadius: 25,
   botFocus: 1,
+  botScoreBoss: 60,
+  botBossGroup: 7,
   botScores: 1,
   botReactionMin: 0.3,
   botReactionMax: 0.8,
@@ -206,6 +214,8 @@ export const CONTROL_RULE_LIMITS: Record<keyof ControlRules, { min: number; max:
   botGuards: { min: 0, max: 4, step: 1 },
   botRegroupRadius: { min: 0, max: 60, step: 1 },
   botFocus: { min: 0, max: 1, step: 1 },
+  botScoreBoss: { min: 0, max: 300, step: 5 },
+  botBossGroup: { min: 1, max: 10, step: 1 },
   botScores: { min: 0, max: 1, step: 1 },
   botReactionMin: { min: 0, max: 3, step: 0.05 },
   botReactionMax: { min: 0, max: 3, step: 0.05 },

@@ -75,6 +75,8 @@ const PICKUP_START_MARGIN = 6;
 const BOT_PLAN_INTERVAL = 1;
 // Bots : distance (m) à leur stèle au-delà de laquelle ils ne poursuivent pas un ennemi.
 const BOT_LEASH = 28;
+// Objectif « le Kraken » dans les plans des bots (à la place d'un numéro de zone ; -1 : ramassage, finale).
+const BOSS_TARGET = -2;
 // Cible désignée d'un groupe de bots (voir focusOf) : portée autour du groupe (m), valeur de chaque classe, avance qu'une
 // autre cible doit avoir pour remplacer la cible en cours.
 const FOCUS_RANGE = 30;
@@ -151,6 +153,8 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
   // Simulation (scripts/simulate-matches.ts) : commandant imposé ou retiré à chaque équipe, pour mesurer l'un contre
   // l'autre dans la même partie ; null : la règle botCommander.
   botCommanderByTeam: [boolean, boolean] | null = null;
+  // Idem pour le Kraken comme objectif du commandant (règle botScoreBoss).
+  botBossByTeam: [boolean, boolean] | null = null;
   // Idem pour les décisions par scores (règle botScores).
   botScoresByTeam: [boolean, boolean] | null = null;
   botScoresClasses: string[] | null = null;
@@ -333,7 +337,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
   private updateBots(dt: number) {
     for (const bot of this.bots) {
       const visible = this.teamVisibility.get(bot.player.state.team) ?? new Set<string>();
-      bot.update(dt, { phase: this.phase, players: this.combat.players, visible });
+      bot.update(dt, { phase: this.phase, players: this.combat.players, visible, hazards: this.boss?.hazards });
       // Intentions des bots, en développement seulement (affichées par le client avec ?bots).
       if (IS_DEV) {
         // Occupé par un autre ordre qu'un ordre de zone (Suivez-moi, Assistez-moi…) : c'est lui qu'il exécute, pas le plan.
@@ -927,9 +931,19 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       const hunting = control.resources[camp] >= rules.victoryThreshold;
       // Ordre de zone du chef (roue d'ordres) : prendre une zone (fini une fois prise), ou défendre celle de son camp
       // la plus menacée (à défaut, la zone à soi la plus proche du chef). Retourne la zone visée, s'il y en a une.
+      // Le Kraken, s'il est là et en vie ; plan d'un bot qui l'attaque (pas de ramassage ni de cercle de prise).
+      const krakenRuntime = this.boss ? this.combat.players.get(BOSS_ID) : undefined;
+      const kraken = this.boss && krakenRuntime?.alive && !this.state.final ? { position: { x: this.boss.home.x, z: this.boss.home.z }, hp: krakenRuntime.state.hp / krakenRuntime.state.maxHp } : null;
+      const bossPlan = (goal: Position, urgent: boolean): BotPlan => ({ goal, spread: 0, pickups: [], pickupRange: 0, urgent, leash: BOT_LEASH, boss: true });
       const orderedZone = (bot: BotBrain): number | undefined => {
         const order = bot.order;
         if (!order || !isZoneOrder(order.kind)) return undefined;
+        // « Attaquez le Kraken » : tant qu'il est en vie.
+        if (order.kind === "kraken") {
+          if (kraken) return BOSS_TARGET;
+          bot.order = null;
+          return undefined;
+        }
         const target = order.kind === "defend" ? this.defendedZone(zones, camp, lost, order.issuer) : ZONE_ORDERS[order.kind as keyof typeof ZONE_ORDERS];
         const zone = target >= 0 ? zones[target] : undefined;
         if (!zone || (order.kind !== "defend" && zone.owner === camp && zone.capturer === -1)) {
@@ -944,25 +958,34 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
         const visible = this.teamVisibility.get(team) ?? new Set<string>();
         const others = [...this.combat.players.values()].filter((p) => p.alive && p.state.team !== team && p.state.team !== BOSS_TEAM);
         const humans = [...this.combat.players.values()].filter((p) => p.alive && !p.state.isBot && p.state.team === team);
+        const orderOf = (bot: BotBrain) => {
+          const ordered = orderedZone(bot);
+          return ordered === BOSS_TARGET ? { orderedBoss: true } : { ordered };
+        };
         const assignments = this.commanders[team].assign({
           camp,
           rules,
           zones,
-          bots: bots.map((bot) => ({ id: bot.player.id, classId: bot.player.classDef.id, position: bot.player.state, ordered: orderedZone(bot), detached: !!bot.order && !isZoneOrder(bot.order.kind) })),
+          bots: bots.map((bot) => ({ id: bot.player.id, classId: bot.player.classDef.id, position: bot.player.state, ...orderOf(bot), detached: !!bot.order && !isZoneOrder(bot.order.kind) })),
           enemies: others.filter((p) => visible.has(p.id)).map((p) => p.state),
           enemiesAlive: others.length,
           teamSize: this.state.teamSize,
           pickups,
           leader: (humans.find((p) => p.state.leader) ?? humans[0])?.state ?? null,
           rally: steles[home],
+          boss: kraken,
+          bossObjective: this.botBossByTeam ? this.botBossByTeam[team] : true,
         });
         for (const bot of bots) {
           const task = assignments.get(bot.player.id);
           if (!task) continue;
           const detour = rules.botPickupDetour;
-          const letter = "ABC"[task.zone] ?? "";
-          bot.mission = (task.ordered ? "ordre : " : "") + (task.kind === "collect" ? "ramasse" : task.waiting ? `attend son groupe (vers ${letter})` : `${{ capture: "prend", defend: "défend", hold: "garde" }[task.kind]} ${letter}`);
-          if (task.kind === "collect") {
+          const letter = task.kind === "boss" ? "le Kraken" : ("ABC"[task.zone] ?? "");
+          bot.mission = (task.ordered ? "ordre : " : "") + (task.kind === "collect" ? "ramasse" : task.waiting ? `attend son groupe (vers ${letter})` : `${{ capture: "prend", defend: "défend", hold: "garde", boss: "attaque" }[task.kind]} ${letter}`);
+          if (task.kind === "boss" && kraken) {
+            if (task.waiting) plans.set(bot, { target: BOSS_TARGET, waiting: true, plan: { goal: task.rally, spread, pickups, pickupRange: detour, leash: BOT_LEASH } });
+            else plans.set(bot, { target: BOSS_TARGET, plan: bossPlan(kraken.position, task.ordered) });
+          } else if (task.kind === "collect") {
             // Ramasseur : il ramasse et harcèle partout.
             plans.set(bot, { target: -1, plan: { goal: steles[Math.floor(steles.length / 2)], spread, pickups, pickupRange: Infinity, leash: Infinity } });
           } else if (task.kind === "hold") {
@@ -985,6 +1008,11 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
           continue;
         }
         const ordered = orderedZone(bot);
+        if (ordered === BOSS_TARGET && kraken) {
+          bot.mission = "ordre : attaque le Kraken";
+          plans.set(bot, { target: BOSS_TARGET, plan: bossPlan(kraken.position, true) });
+          continue;
+        }
         if (ordered !== undefined) {
           bot.mission = `ordre : zone ${"ABC"[ordered]}`;
           plans.set(bot, { target: ordered, plan: { goal: steles[ordered], spread, pickups, pickupRange: rules.botPickupDetour, urgent: true, leash: BOT_LEASH } });

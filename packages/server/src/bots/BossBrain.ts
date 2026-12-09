@@ -53,6 +53,11 @@ export class BossBrain {
   // Colonnes d'eau en préavis : leurs points, et le temps avant qu'elles jaillissent.
   private spouts: { x: number; z: number }[] = [];
   private spoutTimer = 0;
+  // Colonnes annoncées, pas encore jaillies (les bots les évitent).
+  get hazards(): { x: number; z: number; radius: number }[] {
+    return this.spouts.map((spot) => ({ ...spot, radius: this.rules.bossSlamRadius }));
+  }
+
   // Annonce des colonnes aux joueurs (ArenaRoom : message « krakenSpout »).
   onSpout: ((event: SpoutEvent) => void) | null = null;
 

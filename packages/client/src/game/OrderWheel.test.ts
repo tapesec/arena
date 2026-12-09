@@ -39,6 +39,9 @@ test("roue des ordres : les ordres impossibles sur le moment sont grisés", () =
   const lame = { classId: "lame" as const, mana: 0, song: "", incapacitated: false };
   assert.equal(orderAvailable("assist", situation({}, [lame])), false);
   assert.equal(orderAvailable("assist", situation({}, [lame], true)), true);
+  // Attaquez le Kraken : seulement quand il est là, en vie.
+  assert.equal(orderAvailable("kraken", situation({}, [lame])), false);
+  assert.equal(orderAvailable("kraken", { ...situation({}, [lame]), boss: true }), true);
   // Vitesse : grisé si le Barde chante déjà le Chant de vitesse.
   assert.equal(orderAvailable("speed", situation({}, [barde])), false);
   assert.equal(orderAvailable("speed", situation({}, [{ ...barde, song: "secondWind" }])), true);
@@ -55,10 +58,10 @@ test("roue des ordres : les ordres impossibles sur le moment sont grisés", () =
 });
 
 test("roue des ordres : avec un bot en cible, seulement ses ordres, selon lui seul", () => {
-  assert.deepEqual(ordersFor("pretre"), ["follow", "heal", "buff", "takeA", "takeB", "takeC", "defend"]);
+  assert.deepEqual(ordersFor("pretre"), ["follow", "heal", "buff", "takeA", "takeB", "takeC", "defend", "kraken"]);
   // Assistez-moi viserait la cible du joueur, c'est-à-dire ce bot : pas proposé.
-  assert.deepEqual(ordersFor("lame"), ["follow", "takeA", "takeB", "takeC", "defend"]);
-  assert.deepEqual(ordersFor("gardien"), ["follow", "protect", "takeA", "takeB", "takeC", "defend"]);
+  assert.deepEqual(ordersFor("lame"), ["follow", "takeA", "takeB", "takeC", "defend", "kraken"]);
+  assert.deepEqual(ordersFor("gardien"), ["follow", "protect", "takeA", "takeB", "takeC", "defend", "kraken"]);
   const zones = ["ally", "enemy", null] as const;
   const withTarget = (targetBot: OrderSituation["bots"][number]): OrderSituation => ({ ...situation({ hurt: true }, [pretre, { ...barde, song: "" }]), zones, targetBot });
   // Le Prêtre en cible peut prendre B, pas A (déjà à son camp).

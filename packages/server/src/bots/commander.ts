@@ -3,14 +3,14 @@ import type { PlannerZone } from "./zonePlanner";
 
 // Commandant d'une équipe de bots en contrôle de zones (décidé le 2026-12-08, remplace le tirage au sort de
 // zonePlanner.ts quand la règle botCommander vaut 1). Chaque seconde, il note les objectifs possibles (prendre une zone,
-// en défendre une, garder une zone calme, ramasser), puis répartit les bots : les objectifs les mieux notés sont servis
+// en défendre une, garder une zone calme, ramasser, attaquer le Kraken), puis répartit les bots : les objectifs les mieux notés sont servis
 // d'abord, par les bots les plus proches ; les bots qui restent renforcent le meilleur objectif d'attaque à leur portée.
 // Un groupe d'attaque ne part pas au compte-gouttes : un bot en route attend ses coéquipiers à la zone de repli tant
 // que le groupe n'est pas assez nombreux (voir botRegroupRadius). Les notes se règlent dans l'éditeur (onglet Mode de
 // jeu, « Commandant des bots »). Module sans état réseau ni combat : testé seul (commander.test.ts), branché par la
 // salle (ArenaRoom.updateBotPlans).
 
-export type TaskKind = "capture" | "defend" | "hold" | "collect";
+export type TaskKind = "capture" | "defend" | "hold" | "collect" | "boss";
 
 export interface CommanderBot {
   id: string;
@@ -18,6 +18,8 @@ export interface CommanderBot {
   position: Position;
   // Ordre de zone donné par un joueur : la zone à prendre ou à défendre (il passe avant tout).
   ordered?: number;
+  // Ordre « Attaquez le Kraken » donné par un joueur.
+  orderedBoss?: boolean;
   // Occupé ailleurs par un autre ordre (Suivez-moi, Assistez-moi…) : il reçoit un objectif pour quand l'ordre cessera,
   // mais ne compte pas dans les effectifs (personne ne l'attend pour partir).
   detached?: boolean;
@@ -38,6 +40,8 @@ export type CommanderRules = Pick<
   | "botGroupMin"
   | "botGuards"
   | "botRegroupRadius"
+  | "botScoreBoss"
+  | "botBossGroup"
 >;
 
 export interface CommanderInput {
@@ -58,11 +62,15 @@ export interface CommanderInput {
   leader: Position | null;
   // Repli par défaut (aucune zone tenue) : près de son départ.
   rally: Position;
+  // Le Kraken, s'il est là et en vie : sa place et sa part de vie restante.
+  boss?: { position: Position; hp: number } | null;
+  // Faux : le Kraken n'est pas un objectif du commandant (mesure d'une IA contre l'autre) ; l'ordre d'un joueur reste suivi.
+  bossObjective?: boolean;
 }
 
 export interface Assignment {
   kind: TaskKind;
-  // Zone de l'objectif (-1 : ramassage).
+  // Zone de l'objectif (-1 : ramassage, Kraken).
   zone: number;
   // Regroupement : le bot attend ses coéquipiers au point de repli (rally) avant d'aller à l'objectif.
   waiting: boolean;
@@ -96,6 +104,31 @@ const COLLECTOR_CLASS: ClassId = "lame";
 const COLLECTOR_BONUS = 15;
 // Plus petit rayon de regroupement utile (m).
 const REGROUP_MIN = 10;
+// Kraken (décidé le 2026-12-09). Il se combat à presque toute l'équipe (mesuré : huit bots seuls le tuent en 40 s à
+// coup sûr, six y meurent presque toujours) : on n'y va que quand l'adversaire laisse le champ libre. Sa note monte
+// avec l'occasion (points quand tous les adversaires sont morts ; un adversaire en vue loin de lui, occupé ailleurs,
+// compte pour un demi-mort) et à mesure qu'il est entamé (points à vie nulle) ; elle baisse pour chaque ennemi en vue
+// près de lui (on ne le combat pas avec l'adversaire dans le dos). Engagé, le groupe continue tant qu'il ne lui manque
+// pas plus de BOSS_LOSSES bots, et jusqu'au bout si le Kraken est sous BOSS_FINISH de sa vie.
+// Pour s'y engager, il faut : aucune zone à soi attaquée, au moins BOSS_ZONES_MIN zones tenues, une occasion d'au moins
+// BOSS_MIN_OPPORTUNITY, au plus BOSS_NEAR_MAX ennemi en vue près de lui, et l'équipe à moins de BOSS_TRAVEL_MAX m de lui
+// (plus loin, les adversaires morts sont revenus avant la fin du combat). Ces conditions valent aussi pendant le
+// regroupement et le trajet : l'occasion passée, l'équipe retourne aux zones. Une fois le combat commencé (Kraken
+// entamé), l'objectif tient (BOSS_COMMIT points de plus, une zone attaquée ne prend que ses défenseurs) tant qu'il n'y a
+// pas plus de BOSS_NEAR_ABORT ennemis en vue près de lui.
+const BOSS_OPPORTUNITY = 200;
+const BOSS_MIN_OPPORTUNITY = 0.6;
+const BOSS_NEAR_MAX = 1;
+const BOSS_NEAR_ABORT = 3;
+const BOSS_ZONES_MIN = 2;
+const BOSS_TRAVEL_MAX = 90;
+const BOSS_COMMIT = 100;
+const BOSS_FIGHTING = 0.98;
+const BOSS_FAR = 60;
+const BOSS_PROGRESS = 60;
+const BOSS_ENEMY_COST = 40;
+const BOSS_LOSSES = 2;
+const BOSS_FINISH = 0.3;
 
 const dist = (a: Position, b: Position) => Math.hypot(a.x - b.x, a.z - b.z);
 
@@ -135,10 +168,35 @@ export class Commander {
       }
       give(task, bot);
     }
+    // « Attaquez le Kraken » : même sans l'objectif (zone attaquée, réglage à 0), ceux qui ont reçu l'ordre y vont.
+    const bossOrdered = bots.filter((bot) => bot.orderedBoss);
+    if (bossOrdered.length && input.boss) {
+      let task = tasks.find((t) => t.kind === "boss");
+      if (!task) {
+        task = { key: "boss", kind: "boss", zone: -1, goal: input.boss.position, value: 0, need: 0, strength: 1, absorb: false, bots: [] };
+        tasks.push(task);
+      }
+      for (const bot of bossOrdered) give(task, bot);
+    }
     // 2. Les objectifs les mieux notés d'abord, servis par les bots les plus proches.
     const ranked = [...tasks].sort((a, b) => b.value - a.value);
+    // Une zone à soi attaquée prend ses défenseurs avant le Kraken, quelle que soit sa note.
+    const bossRank = ranked.findIndex((task) => task.kind === "boss");
+    const lastDefend = ranked.reduce((last, task, index) => (task.kind === "defend" ? index : last), -1);
+    if (bossRank >= 0 && lastDefend > bossRank) ranked.splice(lastDefend, 0, ...ranked.splice(bossRank, 1));
+    const skipped = new Set<Task>();
     for (const task of ranked) {
-      while (task.bots.length < task.need && free.size > 0) {
+      // Le Kraken, c'est tout le groupe ou personne : s'il ne reste pas assez de bots, l'objectif saute.
+      if (task.kind === "boss" && task.need > 0) {
+        const wanted = !this.lastKeys.has(task.key) ? task.need : (input.boss?.hp ?? 1) < BOSS_FINISH ? 1 : task.need - BOSS_LOSSES;
+        if (task.bots.length + free.size < wanted) {
+          skipped.add(task);
+          continue;
+        }
+      }
+      // Le Kraken prend tous les bots encore libres (il se combat à presque toute l'équipe).
+      const take = task.kind === "boss" && task.need > 0 ? Infinity : task.need;
+      while (task.bots.length < take && free.size > 0) {
         let best: CommanderBot | null = null;
         let bestCost = Infinity;
         for (const bot of free) {
@@ -153,8 +211,8 @@ export class Commander {
     }
     // 3. Les bots qui restent renforcent le meilleur objectif d'attaque ou de défense à leur portée (à défaut, la
     // zone tenue la plus proche).
-    const absorbing = ranked.filter((task) => task.absorb);
-    const pool = absorbing.length ? absorbing : ranked.filter((task) => task.kind !== "collect");
+    const absorbing = ranked.filter((task) => task.absorb && !skipped.has(task));
+    const pool = absorbing.length ? absorbing : ranked.filter((task) => task.kind !== "collect" && !skipped.has(task));
     for (const bot of [...free]) {
       let best: Task | null = null;
       let bestScore = -Infinity;
@@ -208,7 +266,7 @@ export class Commander {
       const wanted = Math.min(task.strength, task.bots.length);
       for (const bot of task.bots) {
         let waiting = false;
-        const ordered = bot.ordered === task.zone;
+        const ordered = task.kind === "boss" ? !!bot.orderedBoss : bot.ordered === task.zone;
         if (this.previous.get(bot.id) !== task.key) this.advancing.delete(bot.id);
         if (gated && !ordered && !core.includes(bot)) {
           // En route : assez de coéquipiers autour de lui et déjà sur place ? Une fois parti, il continue tant que le
@@ -259,6 +317,34 @@ export class Commander {
         absorb: true,
       });
     });
+    // Le Kraken : voir les conditions plus haut (BOSS_…). Il vaut d'autant plus que l'adversaire est décimé et que le
+    // Kraken est entamé, d'autant moins que des ennemis sont en vue près de lui.
+    const boss = input.boss;
+    if (boss && input.bossObjective !== false && rules.botScoreBoss > 0) {
+      const near = enemies.filter((enemy) => dist(enemy, boss.position) <= ENEMY_NEAR).length;
+      const far = enemies.filter((enemy) => dist(enemy, boss.position) >= BOSS_FAR).length;
+      const opportunity = input.teamSize > 0 ? Math.min(1, dead + (0.5 * far) / input.teamSize) : 0;
+      const group = Math.max(1, rules.botBossGroup);
+      const engaged = this.lastKeys.has("boss") && boss.hp < BOSS_FIGHTING;
+      const start =
+        !tasks.some((task) => task.kind === "defend") &&
+        zones.filter((zone) => zone.owner === camp).length >= BOSS_ZONES_MIN &&
+        opportunity >= BOSS_MIN_OPPORTUNITY &&
+        near <= BOSS_NEAR_MAX &&
+        dist(center, boss.position) <= BOSS_TRAVEL_MAX;
+      if (engaged ? near <= BOSS_NEAR_ABORT || boss.hp < BOSS_FINISH : start)
+        tasks.push({
+          key: "boss",
+          kind: "boss",
+          zone: -1,
+          goal: boss.position,
+          value: rules.botScoreBoss + BOSS_OPPORTUNITY * opportunity + BOSS_PROGRESS * (1 - boss.hp) - BOSS_ENEMY_COST * near + (engaged ? BOSS_COMMIT : 0),
+          need: group,
+          strength: group,
+          absorb: true,
+          bots: [],
+          });
+    }
     // L'éloignement de l'équipe retire des points ; l'objectif déjà en cours et celui que vise le chef humain en gagnent.
     const pulled = input.leader
       ? tasks.filter((task) => task.kind !== "hold").reduce<Task | null>((best, task) => (!best || dist(input.leader!, task.goal) < dist(input.leader!, best.goal) ? task : best), null)

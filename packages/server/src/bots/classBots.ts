@@ -8,6 +8,7 @@ import {
   RAMPART_RADIUS,
   hasLineOfSight,
   distance,
+  BOSS_TEAM,
   getAbility,
   positionRelativeTo,
   type ClassId,
@@ -606,6 +607,11 @@ class PretreBot extends CasterBot {
 const SONG_COMBAT_LINGER = 8;
 const SPEED_ORDER_DURATION = 15;
 class BardeBot extends CasterBot {
+  // Le Kraken n'est pas une cible pour ses contrôles (Mez, Oubli) : face à lui, le Barde chante et buffe à distance.
+  protected enemies(): PlayerRuntime[] {
+    return super.enemies().filter((p) => p.state.team !== BOSS_TEAM);
+  }
+
   protected prepare() {
     this.stop();
     this.ensureSong(true);
@@ -873,6 +879,8 @@ class GardienBot extends BotBrain {
     // Le protégé est tranquille : Charge sur un lanceur de sorts ennemi, de préférence en pleine incantation.
     const casters = ward ? enemies.filter((e) => isCaster(e) && this.distanceTo(e) >= CHARGE_MIN && !e.has("meleeImmune")) : [];
     const caster = casters.find((e) => e.state.castAbility) ?? this.nearest(casters);
+    // Face au Kraken, il tient le boss au contact (sa Provocation le garde sur lui, voir tauntTarget).
+    const boss = this.bossEnemy();
     this.choose(
       [
         rampart && { name: "Rempart", score: 90, urgent: true, act: () => this.tryUse("rampart") },
@@ -881,6 +889,7 @@ class GardienBot extends BotBrain {
         striking && { name: "dégage son protégé", score: 72, act: () => this.engage(striking) },
         finish && { name: "achève un ennemi", score: 65, act: () => this.engage(finish) },
         prowler && { name: "écarte un ennemi de son protégé", score: 60, act: () => this.engage(prowler) },
+        boss && { name: "tient le Kraken", score: 55, act: () => this.fight(boss) },
         target && { name: "attaque", score: 50, act: () => this.engage(target) },
         caster && { name: "charge un lanceur de sorts", score: 45, act: () => this.tryCharge(caster) },
         ward && this.distanceTo(ward) > 5 && { name: "rejoint son protégé", score: 30, act: () => this.moveTo(ward.state, 2.5) },
@@ -939,6 +948,10 @@ class GardienBot extends BotBrain {
     if (threat && this.distanceTo(threat) >= CHARGE_MIN && this.tryCharge(threat)) return;
     if (threat) return this.fight(threat);
 
+    // Face au Kraken (objectif de l'équipe), il tient le boss au contact.
+    const boss = this.bossEnemy();
+    if (boss) return this.fight(boss);
+
     // Le protégé est tranquille : Charge sur un lanceur de sorts ennemi, de préférence en pleine incantation.
     const casters = this.enemies().filter((e) => isCaster(e) && this.distanceTo(e) >= CHARGE_MIN && !e.has("meleeImmune"));
     const caster = casters.find((e) => e.state.castAbility) ?? this.nearest(casters);
@@ -969,6 +982,9 @@ class GardienBot extends BotBrain {
   private tauntTarget(ward: PlayerRuntime | undefined): PlayerRuntime | undefined {
     if (!this.isReady("taunt")) return undefined;
     const enemies = this.enemies();
+    // Le Kraken qui vise un autre que lui : la Provocation le ramène sur le Gardien.
+    const boss = this.bossEnemy();
+    if (boss && boss.targetId && boss.targetId !== this.self.id && this.distanceTo(boss) <= spellRange(getAbility("taunt")!, false)) return boss;
     const recent = (p: PlayerRuntime) => this.combat.now - p.lastMeleeHitAt < 2;
     if (ward && recent(ward)) {
       const attacker = enemies.find((e) => e.id === ward.lastMeleeAttackerId);
