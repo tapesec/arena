@@ -365,6 +365,7 @@ export class PlayerVisual {
       this.boss?.dispose();
       this.boss = new BossModel(this.scene, this.root);
       this.boss.water = this.water;
+      if (this.hovered) this.setHovered(this.hovered);
       // Déjà tourné comme le serveur le place (sinon il pivoterait sur lui-même en apparaissant).
       this.root.rotation.y = this.state.facing;
       this.showCapsule(false);
@@ -400,6 +401,12 @@ export class PlayerVisual {
     this.hovered = color;
     // Le modèle vient de remplacer la capsule : on retire le contour de la capsule.
     if (previous && this.model) for (const mesh of [this.body, this.nose]) mesh.renderOutline = false;
+    // Le Kraken : comme un personnage chargé.
+    if (this.boss) {
+      for (const mesh of [this.body, this.nose]) mesh.renderOutline = false;
+      this.boss.setOutline(color && { color, width: HOVER_OUTLINE_WIDTH });
+      return;
+    }
     // Personnage chargé : son contour sombre prend la couleur du survol, plus épais, puis revient.
     if (this.model) {
       if (color) outline(this.model.meshes, color, HOVER_OUTLINE_WIDTH);
