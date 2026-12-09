@@ -31,7 +31,6 @@ export const EFFECT_ABILITIES: Partial<Record<EffectKind, string>> = {
   poisoned: "poisonBlade",
   gangrene: "gangrene",
   armorBroken: "armorBreak",
-  krakenBlessing: "buffStrength",
 };
 
 // Effets à icône propre (et couleur), sans compétence unique.
@@ -41,4 +40,6 @@ export const OWN: Partial<Record<EffectKind, { icon: string; color: string }>> =
   root: { icon: "root", color: "#7fd0ff" },
   immuneRoot: { icon: "root", color: "#7fd0ff" },
   snare: { icon: "snare", color: "#9fd27a" },
+  // Aura du Kraken (faveur du camp qui l'a achevé) : sa pieuvre, au vert d'eau de l'anneau de marée.
+  krakenBlessing: { icon: "kraken", color: "#5ff0b0" },
 };

@@ -46,7 +46,7 @@ export const EFFECTS_EN: Record<EffectKind, string> = {
   poisoned: "Poison",
   gangrene: "Gangrene",
   armorBroken: "Armor Broken",
-  krakenBlessing: "Kraken's Favor",
+  krakenBlessing: "Kraken's Aura",
 };
 
 // Une entrée par compétence de @arena/shared (un test vérifie qu'il n'en manque aucune).
