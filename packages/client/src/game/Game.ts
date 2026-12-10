@@ -630,14 +630,19 @@ export class Game {
   private filmingGoal: Vector3 | null = null;
   private filmingPickIn = 0;
   private filmingTime = 0;
+  // Camera heading when filming started: the sweep swings around it.
+  private filmingAlpha = 0;
   // Time spent on the Kraken in a row, and how long it stays off the menu.
   private filmingOnBoss = 0;
   private filmingBossRest = 0;
 
   private followAction(focus: Vector3, dt: number) {
     this.filmingTime += dt;
-    if (this.filmingTime === dt) this.camera.camera.radius = FILMING_RADIUS;
-    this.camera.camera.alpha += Math.sin((this.filmingTime / FILMING_SWEEP_PERIOD) * Math.PI * 2) * FILMING_SWEEP;
+    if (this.filmingTime === dt) {
+      this.camera.camera.radius = FILMING_RADIUS;
+      this.filmingAlpha = this.camera.camera.alpha;
+    }
+    this.camera.camera.alpha = this.filmingAlpha + Math.sin((this.filmingTime / FILMING_SWEEP_PERIOD) * Math.PI * 2) * FILMING_SWEEP;
     this.filmingBossRest -= dt;
     this.filmingPickIn -= dt;
     if (!this.filmingGoal || this.filmingPickIn <= 0) {
