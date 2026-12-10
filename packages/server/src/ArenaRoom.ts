@@ -66,7 +66,7 @@ import { assignRoles, drawRoute, drawStrategy, pickObjective, type BotRole, type
 import { claimName, nameKey, randomName } from "./names";
 import { computeTeamVisibility } from "./visibility";
 import { envNumber } from "./settings";
-import { ACTIVE_PLAYER_ACTIONS, ActionCounter, type RenderPerf, browserFamily, sanitizeBench, sanitizePerf, telemetry, trackRoom, untrackRoom } from "./telemetry";
+import { ACTIVE_PLAYER_ACTIONS, ActionCounter, type RenderPerf, browserFamily, visitorOf, sanitizeBench, sanitizePerf, telemetry, trackRoom, untrackRoom } from "./telemetry";
 
 const IS_DEV = process.env.NODE_ENV !== "production";
 
@@ -76,6 +76,12 @@ const PICKUP_START_MARGIN = 6;
 // Bots : plans refaits toutes les BOT_PLAN_INTERVAL secondes.
 const BOT_PLAN_INTERVAL = 1;
 // Bots : distance (m) à leur stèle au-delà de laquelle ils ne poursuivent pas un ennemi.
+// Browser family only (without the audience-measurement visitor), for events that do not need it.
+function browserOnly(known: { browser: string; mobile: boolean } | undefined): { browser: string; mobile: boolean } {
+  const { browser, mobile } = known ?? browserFamily(undefined);
+  return { browser, mobile };
+}
+
 const BOT_LEASH = 28;
 // Objectif « le Kraken » dans les plans des bots (à la place d'un numéro de zone ; -1 : ramassage, finale).
 const BOSS_TARGET = -2;
@@ -251,7 +257,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       const fields = sanitizeBench(message);
       if (!fields || this.benched.has(client.sessionId)) return;
       this.benched.add(client.sessionId);
-      telemetry("bench", { room: this.roomId, ...(this.browsers.get(client.sessionId) ?? browserFamily(undefined)), ...this.perf.get(client.sessionId), ...fields });
+      telemetry("bench", { room: this.roomId, ...browserOnly(this.browsers.get(client.sessionId)), ...this.perf.get(client.sessionId), ...fields });
     },
     // En développement : lancer la partie sans attendre la fin du compte à rebours.
     forceStart: (client: Client) => {
@@ -281,7 +287,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
 
   // --- Observabilité (telemetry.ts) ---
   private actions = new ActionCounter();
-  private browsers = new Map<string, { browser: string; mobile: boolean }>();
+  private browsers = new Map<string, { browser: string; mobile: boolean; visitor?: string; since?: number; src?: string }>();
   private perf = new Map<string, RenderPerf>();
   // Début de la partie (préparation), en temps de simulation ; null tant qu'elle n'a pas commencé.
   private matchStartedAt: number | null = null;
@@ -403,10 +409,12 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     });
   }
 
-  // Aucune authentification : seule la famille de navigateur est retenue, pour l'observabilité.
+  // No authentication: only the browser family and the random visitor ID (player return measurement, see visitorOf)
+  // are kept, for observability.
   onAuth(client: Client, options: unknown, context: AuthContext) {
     this.checkInvitedTeam(options);
-    this.browsers.set(client.sessionId, browserFamily(context.headers?.get?.("user-agent")));
+    const today = Math.floor(Date.now() / 86_400_000);
+    this.browsers.set(client.sessionId, { ...browserFamily(context.headers?.get?.("user-agent")), ...visitorOf(options, today) });
     return true;
   }
 
@@ -458,7 +466,9 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     // Chaque client a sa propre vue de l'état ; il y voit ses coéquipiers (updateViews).
     client.view = new StateView();
     client.view.add(player);
-    console.log(`[arena ${this.roomId}] ${player.name} a rejoint (${this.state.playerCount}/${MATCH_PLAYERS})`);
+    // (No nickname: logged in the same second as the "join" event, it would tie the audience-measurement visitor to a
+    // nickname in the machine's logs.)
+    console.log(`[arena ${this.roomId}] a player joined (${this.state.playerCount}/${MATCH_PLAYERS})`);
     telemetry("join", { room: this.roomId, ...(this.browsers.get(client.sessionId) ?? browserFamily(undefined)) });
 
     // Salle pleine : la partie part bientôt, le temps que le dernier arrivé choisisse sa classe.
@@ -662,7 +672,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       const player = this.state.players.get(id);
       const runtime = this.combat.players.get(id);
       if (!player || !runtime || player.isBot || (this.loadProgress.get(id) ?? 0) >= 100) continue;
-      console.log(`[arena ${this.roomId}] ${player.name} n'a pas fini de charger : un bot prend sa place`);
+      console.log(`[arena ${this.roomId}] a player did not finish loading: a bot takes their place`);
       this.reportPlayer(id, player, "chargement");
       player.isBot = true;
       player.leader = false;

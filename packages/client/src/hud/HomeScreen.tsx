@@ -1,4 +1,5 @@
 // Écran d'accueil : pseudo, langue, bouton Jouer, crédits (et liens des outils en développement).
+import { measureRefused, refuseMeasure } from "../visitor";
 import { useState } from "react";
 import { enterMobileFullscreen } from "../touch";
 import { NAME_MAX_LENGTH, cleanName } from "@arena/shared";
@@ -25,6 +26,8 @@ export function HomeScreen() {
   };
   // Crédits repliés derrière un lien, pour laisser la place à l'illustration.
   const [credits, setCredits] = useState(false);
+  // Audience measurement opt-out (see visitor.ts).
+  const [audienceRefused, setAudienceRefused] = useState(measureRefused);
   return (
     <div className="screen home-screen">
       <LanguageMenu />
@@ -105,6 +108,19 @@ export function HomeScreen() {
             CC BY-ND 4.0
           </a>
           ) · {t("home.creditsVoices")}, Marti Topmade
+          <br />
+          {t("home.audience")}{" "}
+          <label className="home-audience-optout">
+            <input
+              type="checkbox"
+              checked={audienceRefused}
+              onChange={(event) => {
+                refuseMeasure(event.target.checked);
+                setAudienceRefused(event.target.checked);
+              }}
+            />{" "}
+            {t("home.audienceOptOut")}
+          </label>
         </p>
       )}
     </div>

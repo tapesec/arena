@@ -7,8 +7,11 @@ import "@fontsource/cinzel/latin-900.css";
 import "./styles.css";
 import { setupTouchDevice } from "./touch";
 import { startErrorReporting } from "./errorReporting";
+import { expireVisitor } from "./visitor";
 
 setupTouchDevice();
+// Audience measurement: an ID older than 13 months is erased as soon as the page opens.
+expireVisitor();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

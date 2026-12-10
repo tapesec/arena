@@ -1,5 +1,6 @@
 import { Client, type Room } from "@colyseus/sdk";
 import type { Invite } from "./invite";
+import { currentVisitor } from "./visitor";
 
 // Par défaut, on passe par la même adresse que la page : en développement, Vite redirige /colyseus vers le serveur de
 // jeu ; en production, c'est le serveur de jeu lui-même qui sert la page. Ça fonctionne en local, depuis un autre PC
@@ -9,8 +10,11 @@ const viaVite = import.meta.env.DEV || import.meta.env.VITE_LOCAL_PREVIEW === "1
 const serverUrl = import.meta.env.VITE_SERVER_URL ?? (viaVite ? `${window.location.origin}/colyseus` : window.location.origin);
 const client = new Client(serverUrl);
 
-// Rejoint la partie en attente de joueurs, ou en ouvre une nouvelle, sous le pseudo saisi à l'accueil. Avec un lien
-// d'invitation : la partie de celui qui invite, dans son équipe.
+// Joins the game waiting for players, or opens a new one, under the nickname typed on the home screen. With an invite
+// link: the inviter's game, in their team. The visitor ID (see visitor.ts) goes with the request, for player return
+// measurement.
 export function joinArena(name: string, invite: Invite | null): Promise<Room> {
-  return invite ? client.joinById(invite.roomId, { name, team: invite.team }) : client.joinOrCreate("arena", { name });
+  const visitor = currentVisitor();
+  const options = visitor ? { name, visitor } : { name };
+  return invite ? client.joinById(invite.roomId, { ...options, team: invite.team }) : client.joinOrCreate("arena", options);
 }
