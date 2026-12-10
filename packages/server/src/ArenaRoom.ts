@@ -813,8 +813,9 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     const control = this.control;
     if (!control) return;
     const campSwap = this.state.campSwap;
-    // Le Kraken ne prend pas de zone et ne ramasse rien.
-    const players = [...this.combat.players.values()].filter((runtime) => runtime.state.team !== BOSS_TEAM).map((runtime) => ({
+    // Le Kraken ne prend pas de zone et ne ramasse rien ; un joueur sous protection de retour non plus (il disputerait une
+    // zone sans risque, ne pouvant être éliminé).
+    const players = [...this.combat.players.values()].filter((runtime) => runtime.state.team !== BOSS_TEAM && !runtime.has("respawnShield")).map((runtime) => ({
       x: runtime.state.x,
       z: runtime.state.z,
       camp: campOfTeam(runtime.state.team, campSwap) as 0 | 1,
@@ -1081,7 +1082,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     let kept = -Infinity;
     for (const enemy of this.combat.players.values()) {
       if (!enemy.alive || enemy.state.team === team || enemy.state.team === BOSS_TEAM || !visible.has(enemy.id)) continue;
-      if (enemy.has("mez") || enemy.has("meleeImmune")) continue;
+      if (enemy.has("mez") || enemy.has("meleeImmune") || enemy.has("respawnShield")) continue;
       const d = Math.hypot(enemy.state.x - center.x, enemy.state.z - center.z);
       if (d > FOCUS_RANGE) continue;
       const score = 100 * (1 - enemy.state.hp / enemy.state.maxHp) + (FOCUS_CLASS_VALUE[enemy.classDef.id] ?? 0) - d;

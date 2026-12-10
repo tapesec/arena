@@ -37,6 +37,11 @@ export function spawnShielded(source: PlayerRuntime, target: PlayerRuntime): boo
   return insideHome(source) && !insideHome(target, source.homeZone);
 }
 
+// Message d'un coup bloqué par spawnShielded : la protection de retour de l'un ou de l'autre, sinon une zone de départ.
+export function shieldError(source: PlayerRuntime, target: PlayerRuntime): "respawnProtected" | "spawnProtected" {
+  return source.has("respawnShield") || target.has("respawnShield") ? "respawnProtected" : "spawnProtected";
+}
+
 // Détermine la cible de la compétence selon son type.
 export function pickTarget(players: ReadonlyMap<string, PlayerRuntime>, caster: PlayerRuntime, ability: AbilityDef): string | null {
   if (ability.target === "self" || ability.target === "enemiesAround") return caster.id;
@@ -61,7 +66,7 @@ export function validateTarget(players: ReadonlyMap<string, PlayerRuntime>, cast
   const enemy = areEnemies(caster, target);
   if (ability.target === "enemy" && !enemy) return "notHostile";
   if (ability.target !== "enemy" && enemy) return "hostile";
-  if (enemy && spawnShielded(caster, target)) return "spawnProtected";
+  if (enemy && spawnShielded(caster, target)) return shieldError(caster, target);
   if (ability.target === "otherAlly" && target === caster) return "needOtherAlly";
   if (ability.target === "deadAlly") {
     if (target.alive) return "targetNotDead";
