@@ -1173,7 +1173,8 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
           })
         : null;
     const spawn = spawnPosition(final ?? start, this.spawnSlot[team]++, Math.max(1, this.state.teamSize));
-    this.combat.respawn(runtime.id, spawn, startFacingOf(team, campSwap));
+    // Au pied d'une zone : tourné vers le centre de la carte (la zone de jeu), et non dans l'axe de sa zone de départ.
+    this.combat.respawn(runtime.id, spawn, final ? Math.atan2(-final.x, -final.z) : startFacingOf(team, campSwap));
     // Faveur du Kraken encore en cours pour son camp : il la retrouve en réapparaissant.
     if (this.blessing?.team === team && this.combat.now < this.blessing.until) {
       addEffect(runtime, "krakenBlessing", this.blessing.until - this.combat.now, BOSS_ID);
