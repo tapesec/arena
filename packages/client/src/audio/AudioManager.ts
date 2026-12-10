@@ -93,6 +93,10 @@ export class AudioManager {
   private master: GainNode;
   // Limiteur des musiques : la musique de la finale passe au-dessus de 1 (MUSIC_LEVELS.final) sans saturer.
   private musicLimiter: DynamicsCompressorNode;
+  // Every music (tracks and the banks' music) goes through here, under the master volume: silenced while filming.
+  private musicBus: GainNode;
+  // Filming: the volume and mute apply to this node (master to speakers), so the recording gets full-level sound.
+  private speakers: GainNode | null = null;
   private activeSounds = 0;
   // Clé : identifiant d'un son généré ou d'un groupe de sons enregistrés.
   private lastPlayed = new Map<string, number>();
@@ -121,7 +125,9 @@ export class AudioManager {
     this.master = this.context.createGain();
     this.master.connect(this.context.destination);
     this.musicLimiter = new DynamicsCompressorNode(this.context, { threshold: -3, knee: 0, ratio: 20, attack: 0.002, release: 0.15 });
-    this.musicLimiter.connect(this.master);
+    this.musicBus = this.context.createGain();
+    this.musicBus.connect(this.master);
+    this.musicLimiter.connect(this.musicBus);
 
     this.volume = readNumber(VOLUME_KEY, 0.8);
     this.muted = readNumber(MUTED_KEY, 0) === 1;
@@ -131,6 +137,27 @@ export class AudioManager {
   // Sortie générale (sous le volume et la coupure du son) : pour les sons d'ambiance joués à part (voir ambienceAudio).
   get output(): { context: AudioContext; node: AudioNode } {
     return { context: this.context, node: this.master };
+  }
+
+  // Output for music played elsewhere (the banks' music, see ambienceAudio): under the music bus.
+  get musicOutput(): { context: AudioContext; node: AudioNode } {
+    return { context: this.context, node: this.musicBus };
+  }
+
+  // Filming mode (development): silences the music and returns the game's sound effects as a stream to record along
+  // with the canvas (the trailer's music is laid over in editing).
+  filmingCapture(): MediaStream {
+    this.musicBus.gain.value = 0;
+    if (!this.speakers) {
+      this.speakers = this.context.createGain();
+      this.master.disconnect(this.context.destination);
+      this.master.connect(this.speakers);
+      this.speakers.connect(this.context.destination);
+      this.applyVolume();
+    }
+    const tap = this.context.createMediaStreamDestination();
+    this.master.connect(tap);
+    return tap.stream;
   }
 
   // Les navigateurs bloquent le son tant que l'utilisateur n'a pas interagi avec la page :
@@ -559,7 +586,9 @@ export class AudioManager {
   }
 
   private applyVolume() {
-    this.master.gain.value = this.muted ? 0 : this.volume;
+    const level = this.muted ? 0 : this.volume;
+    this.master.gain.value = this.speakers ? 1 : level;
+    if (this.speakers) this.speakers.gain.value = level;
   }
 }
 

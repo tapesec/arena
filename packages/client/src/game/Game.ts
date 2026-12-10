@@ -80,6 +80,7 @@ import { createLights, createSky } from "./environment";
 import { COMMON_SOUND_CHOICES, audio, choiceRecipes } from "../audio/AudioManager";
 import { Shadows } from "./shadows";
 import { MapStage } from "../mapStage";
+import { BANK } from "../bankLighting";
 import { StartMarkers } from "./startMarkers";
 import type { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
 import { FogOfWar, type FogWatcher } from "./FogOfWar";
@@ -210,6 +211,8 @@ const SPECTATOR_SPEED = 18;
 // by itself (the densest fight, or the Kraken while someone fights it); the player's character stays idle at spawn.
 // Record the canvas only: the HUD and the name labels are HTML, so they stay out of the footage.
 const FILMING = import.meta.env.DEV && typeof location !== "undefined" && new URLSearchParams(location.search).has("tournage");
+// "?tournage=aube" or "?tournage=crepuscule": only the fights on that bank are filmed.
+const FILMING_BANK = FILMING ? ({ aube: BANK.aube, crepuscule: BANK.crepuscule } as Record<string, number>)[new URLSearchParams(location.search).get("tournage") ?? ""] : undefined;
 // Filming: how often the followed point is chosen again (s), radius of a fight (m), how fast the camera catches up.
 const FILMING_PICK_EVERY = 3;
 const FILMING_FIGHT_RADIUS = 15;
@@ -641,6 +644,12 @@ export class Game {
     this.filmingTime += dt;
     if (!this.filmingStarted) {
       this.filmingStarted = true;
+      // Hooks for the recording script run in the page: the game's sound effects, and the filming player's camp
+      // (0: Dawn, 1: Dusk) to know which bank's side the match put them on.
+      (window as Window & { filming?: unknown }).filming = {
+        sound: () => audio.filmingCapture(),
+        camp: () => (this.self ? campOfTeam(this.self.state.team, this.matchState.campSwap) : null),
+      };
       this.camera.camera.radius = FILMING_RADIUS;
       this.filmingAlpha = this.camera.camera.alpha;
     }
@@ -663,8 +672,9 @@ export class Game {
       if (onBoss && boss && this.filmingBossRest <= 0) {
         this.filmingGoal = boss.root.position.clone();
       } else {
-        const active = alive.filter(busy);
-        const pool = active.length ? active : alive;
+        const onBank = FILMING_BANK === undefined ? alive : alive.filter((p) => this.mapStage?.bankAtPosition(p.root.position.x, p.root.position.z) === FILMING_BANK);
+        const active = onBank.filter(busy);
+        const pool = active.length ? active : onBank.length ? onBank : alive;
         let best: PlayerVisual[] = [];
         for (const p of pool) {
           const group = pool.filter((o) => Math.hypot(o.root.position.x - p.root.position.x, o.root.position.z - p.root.position.z) <= FILMING_FIGHT_RADIUS);
