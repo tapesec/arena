@@ -34,6 +34,8 @@ export function HomeScreen() {
     window.history.replaceState(null, "", url.toString());
     setPlayerName(playerName);
     joinGame();
+    // Mobile fullscreen needs a user gesture: on the first tap in the game.
+    window.addEventListener("pointerdown", () => enterMobileFullscreen(), { once: true });
     // Once, on the first render of the home screen.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

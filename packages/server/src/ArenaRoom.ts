@@ -464,10 +464,13 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     this.arrivals.push(client.sessionId);
     this.updateLeaders();
     this.state.playerCount = this.humans();
-    // Lobby: alone, the fight starts soon; another human arriving still gets time to pick a class.
+    // Lobby: alone, the fight starts soon; another human arriving still gets time to pick a class, but never past the
+    // lobby's overall deadline (LOBBY_SECONDS after the room opened), so a player who keeps leaving and rejoining
+    // cannot hold the match back.
     if (this.phase === "classSelect") {
       const left = this.state.phaseTimeLeft;
-      this.state.phaseTimeLeft = this.state.playerCount <= 1 ? Math.min(left, SOLO_LOBBY_SECONDS) : Math.max(left, SOLO_LOBBY_SECONDS);
+      const toDeadline = Math.max(0, LOBBY_SECONDS - this.elapsedMs / 1000);
+      this.state.phaseTimeLeft = this.state.playerCount <= 1 ? Math.min(left, SOLO_LOBBY_SECONDS) : Math.min(Math.max(left, SOLO_LOBBY_SECONDS), toDeadline);
     }
 
     // Chaque client a sa propre vue de l'état ; il y voit ses coéquipiers (updateViews).
@@ -482,7 +485,8 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     // Seulement la première fois : un joueur qui part et revient ne peut pas retarder la partie sans fin.
     if (this.state.playerCount >= this.maxClients && !this.filledOnce) {
       this.filledOnce = true;
-      this.state.phaseTimeLeft = FULL_LOBBY_SECONDS;
+      // A full room never waits longer than it already would (the last arrival has at least SOLO_LOBBY_SECONDS).
+      this.state.phaseTimeLeft = Math.min(this.state.phaseTimeLeft, FULL_LOBBY_SECONDS);
     }
   }
 

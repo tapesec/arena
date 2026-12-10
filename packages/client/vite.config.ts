@@ -107,8 +107,8 @@ function excludeDevAssets(): Plugin {
   };
 }
 
-// Public address of the site, for the absolute URLs that link previews need (og:url, og:image). VITE_SITE_URL overrides
-// it, e.g. when the domain changes.
+// Public address of the site, for the absolute URLs that link previews need (og:url, og:image). The VITE_SITE_URL
+// environment variable of the build (CI) overrides it, e.g. when the domain changes; a .env file is not read here.
 const SITE_URL = (process.env.VITE_SITE_URL ?? "https://winorwipe.com").replace(/\/$/, "");
 function sitePreview(): Plugin {
   return { name: "site-preview", transformIndexHtml: (html) => html.replaceAll("%SITE_URL%", SITE_URL) };
