@@ -206,6 +206,21 @@ const FRAMING_FADE = 6;
 
 // Vitesse de la caméra libre en mode spectateur, en mètres par seconde.
 const SPECTATOR_SPEED = 18;
+// Development-only filming mode ("?tournage", for trailers): the camera is free from the start and follows the action
+// by itself (the densest fight, or the Kraken while someone fights it); the player's character stays idle at spawn.
+// Record the canvas only: the HUD and the name labels are HTML, so they stay out of the footage.
+const FILMING = import.meta.env.DEV && typeof location !== "undefined" && new URLSearchParams(location.search).has("tournage");
+// Filming: how often the followed point is chosen again (s), radius of a fight (m), how fast the camera catches up.
+const FILMING_PICK_EVERY = 3;
+const FILMING_FIGHT_RADIUS = 15;
+const FILMING_EASE = 1.2;
+// Filming: camera distance (m; 37.4 in play), slow sweep around the action (radians, period in s), and at most this
+// long on the Kraken before going back to the players' fights for FILMING_BOSS_REST seconds.
+const FILMING_RADIUS = 21;
+const FILMING_SWEEP = 0.35;
+const FILMING_SWEEP_PERIOD = 24;
+const FILMING_BOSS_MAX = 15;
+const FILMING_BOSS_REST = 30;
 
 // Identifiant donné par le serveur aux coups d'auto-attaque dans les événements de combat.
 const AUTO_ATTACK_ID = "auto";
@@ -608,7 +623,56 @@ export class Game {
   // Mort pendant le combat : la caméra devient libre et le brouillard de guerre disparaît (côté serveur).
   private get isSpectating(): boolean {
     const self = this.self;
-    return !!self && !self.isAlive && this.matchState.phase === "fighting";
+    return !!self && (FILMING || (!self.isAlive && this.matchState.phase === "fighting"));
+  }
+
+  // Filming mode: the point the camera eases towards, chosen again every FILMING_PICK_EVERY seconds.
+  private filmingGoal: Vector3 | null = null;
+  private filmingPickIn = 0;
+  private filmingTime = 0;
+  // Time spent on the Kraken in a row, and how long it stays off the menu.
+  private filmingOnBoss = 0;
+  private filmingBossRest = 0;
+
+  private followAction(focus: Vector3, dt: number) {
+    this.filmingTime += dt;
+    if (this.filmingTime === dt) this.camera.camera.radius = FILMING_RADIUS;
+    this.camera.camera.alpha += Math.sin((this.filmingTime / FILMING_SWEEP_PERIOD) * Math.PI * 2) * FILMING_SWEEP;
+    this.filmingBossRest -= dt;
+    this.filmingPickIn -= dt;
+    if (!this.filmingGoal || this.filmingPickIn <= 0) {
+      this.filmingPickIn = FILMING_PICK_EVERY;
+      const boss = this.players.get(BOSS_ID);
+      const alive = [...this.players.values()].filter((p) => p.isAlive && p !== boss);
+      const busy = (p: PlayerVisual) => p.state.attacking || p.state.castAbility !== "";
+      const near = (a: Vector3, b: Vector3) => Math.hypot(a.x - b.x, a.z - b.z) <= FILMING_FIGHT_RADIUS * 2;
+      const onBoss = this.filmingBossRest <= 0 && boss?.isAlive && alive.some((p) => busy(p) && near(p.root.position, boss.root.position));
+      this.filmingOnBoss = onBoss ? this.filmingOnBoss + FILMING_PICK_EVERY : 0;
+      if (this.filmingOnBoss > FILMING_BOSS_MAX) {
+        this.filmingOnBoss = 0;
+        this.filmingBossRest = FILMING_BOSS_REST;
+      }
+      if (onBoss && boss && this.filmingBossRest <= 0) {
+        this.filmingGoal = boss.root.position.clone();
+      } else {
+        const active = alive.filter(busy);
+        const pool = active.length ? active : alive;
+        let best: PlayerVisual[] = [];
+        for (const p of pool) {
+          const group = pool.filter((o) => Math.hypot(o.root.position.x - p.root.position.x, o.root.position.z - p.root.position.z) <= FILMING_FIGHT_RADIUS);
+          if (group.length > best.length) best = group;
+        }
+        if (best.length) {
+          const goal = new Vector3();
+          for (const p of best) goal.addInPlace(p.root.position);
+          this.filmingGoal = goal.scaleInPlace(1 / best.length);
+        }
+      }
+    }
+    if (!this.filmingGoal) return;
+    const ease = 1 - Math.exp(-FILMING_EASE * dt);
+    focus.x += (this.filmingGoal.x - focus.x) * ease;
+    focus.z += (this.filmingGoal.z - focus.z) * ease;
   }
 
   // Combat contre le Kraken (2026-12-08) : sa musique part quand on le frappe, ou qu'il attaque alors qu'on est à portée de
@@ -728,6 +792,7 @@ export class Game {
     }
     const dir = this.moveDirection();
     const limit = ARENA_SIZE / 2;
+    if (FILMING) this.followAction(this.spectatorFocus, dt);
     this.spectatorFocus.x = Math.max(-limit, Math.min(limit, this.spectatorFocus.x + dir.x * SPECTATOR_SPEED * dt));
     this.spectatorFocus.z = Math.max(-limit, Math.min(limit, this.spectatorFocus.z + dir.z * SPECTATOR_SPEED * dt));
     this.spectatorFocus.y = terrainHeight(this.spectatorFocus.x, this.spectatorFocus.z);
