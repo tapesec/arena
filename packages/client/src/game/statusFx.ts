@@ -206,6 +206,11 @@ export class StatusFx {
         status.shieldSince ??= this.time;
         this.updateBubble(status, true, this.time - status.shieldSince, shield);
       } else {
+        // Fin de la protection : une Bulle d'Arcaniste lancée pendant ne réapparaît pas d'un coup, déjà effacée avec elle.
+        if (status.shieldSince !== null) {
+          const applied = this.bubbleApplied.get(player.sessionId);
+          if (applied !== undefined) this.bubbleApplied.set(player.sessionId, Math.min(applied, this.time - BUBBLE_SHOWN));
+        }
         status.shieldSince = null;
         this.updateBubble(status, bubble && !this.tuned(player, "bubble"), this.time - (this.bubbleApplied.get(player.sessionId) ?? -Infinity));
       }
