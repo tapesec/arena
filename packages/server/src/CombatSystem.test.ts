@@ -1871,6 +1871,22 @@ describe("Zones de départ protégées (contrôle de zones)", () => {
     assert.ok(outside.state.hp < outside.state.maxHp);
   });
 
+  it("protection de retour (finale) : ni touché ni frappant tant qu'elle dure, puis le combat reprend", () => {
+    const back = world.spawn("a", "lame", 0, 0, 0, 0);
+    addEffect(back, "respawnShield", 2, back.id);
+    const enemy = world.spawn("e", "gardien", 1, 0, 2, Math.PI);
+    world.combat.setTarget(enemy.id, back.id);
+    world.combat.toggleAttack(enemy.id);
+    world.combat.setTarget(back.id, enemy.id);
+    world.combat.toggleAttack(back.id);
+    world.run(1.5);
+    assert.equal(back.state.hp, back.state.maxHp);
+    assert.equal(enemy.state.hp, enemy.state.maxHp);
+    // Elle a pris fin : les coups passent de nouveau.
+    world.run(4);
+    assert.ok(back.state.hp < back.state.maxHp || enemy.state.hp < enemy.state.maxHp);
+  });
+
   it("la réapparition rend toute la vie à sa position", () => {
     const player = world.spawn("a", "gardien", 0, 0, 0, 0);
     player.state.hp = 0;

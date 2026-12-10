@@ -47,6 +47,7 @@ export const EFFECTS_EN: Record<EffectKind, string> = {
   gangrene: "Gangrene",
   armorBroken: "Armor Broken",
   krakenBlessing: "Kraken's Aura",
+  respawnShield: "Respawn protection",
 };
 
 // Une entrée par compétence de @arena/shared (un test vérifie qu'il n'en manque aucune).

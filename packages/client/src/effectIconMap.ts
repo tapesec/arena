@@ -17,6 +17,8 @@ export const EFFECT_ABILITIES: Partial<Record<EffectKind, string>> = {
   oblivion: "silence",
   ballad: "ballad",
   bubble: "bubble",
+  // Protection de retour en finale : la bulle de l'Arcaniste (rien ne la traverse).
+  respawnShield: "bubble",
   taunted: "taunt",
   halted: "taunt",
   magicImmune: "rallyCry",

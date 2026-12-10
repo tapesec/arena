@@ -28,9 +28,11 @@ export function insideHome(player: PlayerRuntime, home = player.homeZone): boole
 
 // Zones de départ protégées (contrôle de zones) : rien d'hostile ne passe leur limite, dans un sens comme dans l'autre.
 // Un ennemi ne touche pas un joueur dans sa zone ; un joueur dans sa zone ne touche pas un ennemi resté dehors (mais
-// bien un ennemi entré chez lui).
+// bien un ennemi entré chez lui). De même pendant la protection de retour en finale (effet respawnShield) : ni touché,
+// ni frappant.
 export function spawnShielded(source: PlayerRuntime, target: PlayerRuntime): boolean {
   if (!areEnemies(source, target)) return false;
+  if (target.has("respawnShield") || source.has("respawnShield")) return true;
   if (insideHome(target)) return true;
   return insideHome(source) && !insideHome(target, source.homeZone);
 }

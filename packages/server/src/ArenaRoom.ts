@@ -81,6 +81,9 @@ const BOT_LEASH = 28;
 const BOSS_TARGET = -2;
 // Réapparition en finale au pied d'une zone : rayon (part du rayon de prise) où placer les morts autour de la stèle.
 const FINAL_SPAWN_SPREAD = 0.7;
+// Protection de retour (décidée le 2026-12-10) : un joueur revenu au pied d'une zone en finale (parfois tenue par
+// l'adversaire regroupé là) n'est ni touché ni frappant pendant ce temps (secondes), le temps de se regrouper.
+const FINAL_SPAWN_SHIELD = 5;
 // Cible désignée d'un groupe de bots (voir focusOf) : portée autour du groupe (m), valeur de chaque classe, avance qu'une
 // autre cible doit avoir pour remplacer la cible en cours.
 const FOCUS_RANGE = 30;
@@ -1175,6 +1178,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     const spawn = spawnPosition(final ?? start, this.spawnSlot[team]++, Math.max(1, this.state.teamSize));
     // Au pied d'une zone : tourné vers le centre de la carte (la zone de jeu), et non dans l'axe de sa zone de départ.
     this.combat.respawn(runtime.id, spawn, final ? Math.atan2(-final.x, -final.z) : startFacingOf(team, campSwap));
+    if (final) addEffect(runtime, "respawnShield", FINAL_SPAWN_SHIELD, runtime.id);
     // Faveur du Kraken encore en cours pour son camp : il la retrouve en réapparaissant.
     if (this.blessing?.team === team && this.combat.now < this.blessing.until) {
       addEffect(runtime, "krakenBlessing", this.blessing.until - this.combat.now, BOSS_ID);
