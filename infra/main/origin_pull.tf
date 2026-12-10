@@ -54,7 +54,7 @@ resource "tls_locally_signed_cert" "origin_pull" {
 # Renouvellement : le nouveau certificat est envoyé avant la suppression de l'ancien ; Cloudflare le déploie en
 # quelques minutes (pendant ce court délai il peut présenter son certificat commun, refusé par nginx).
 resource "cloudflare_authenticated_origin_pulls_certificate" "main" {
-  zone_id     = data.cloudflare_zone.main.id
+  zone_id     = data.cloudflare_zone.game.id
   certificate = tls_locally_signed_cert.origin_pull.cert_pem
   private_key = tls_private_key.origin_pull.private_key_pem
 
@@ -64,7 +64,7 @@ resource "cloudflare_authenticated_origin_pulls_certificate" "main" {
 }
 
 resource "cloudflare_authenticated_origin_pulls_settings" "main" {
-  zone_id = data.cloudflare_zone.main.id
+  zone_id = data.cloudflare_zone.game.id
   enabled = true
 
   depends_on = [cloudflare_authenticated_origin_pulls_certificate.main]

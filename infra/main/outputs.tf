@@ -47,6 +47,6 @@ output "origin_pull_certificate_id" {
 }
 
 output "cloudflare_zone_id" {
-  description = "Identifiant de la zone Cloudflare."
-  value       = data.cloudflare_zone.main.id
+  description = "Game zone ID in Cloudflare (the pipeline checks the origin pull certificate there)."
+  value       = data.cloudflare_zone.game.id
 }

@@ -78,7 +78,7 @@ versionné) ; l'abonnement se confirme une fois par le lien de l'e-mail d'AWS. E
 
 ### Certificat Origin CA (Cloudflare → AWS)
 
-Dans Cloudflare : SSL/TLS → Origin Server → Create Certificate (noms `winorwipe.com` et `*.winorwipe.com`). Ranger
+In the `twilightrift.io` zone in Cloudflare: SSL/TLS → Origin Server → Create Certificate (hosts `twilightrift.io` and `*.twilightrift.io`). Ranger
 le certificat et la clé privée dans deux paramètres SSM chiffrés, lus par le serveur à chaque déploiement :
 
 ```sh
@@ -93,7 +93,7 @@ puis supprimer les deux fichiers du poste.
 ### Jetons d'API Cloudflare
 
 Dans Cloudflare : Manage account → Account API tokens → Create Token → Start from scratch, limités à la zone
-`winorwipe.com` (jamais la « Global API key ») :
+`twilightrift.io` and `winorwipe.com` (never the Global API key); add Single Redirect on `winorwipe.com` :
 
 - `arena-terraform-read` : Zone, DNS, Zone Settings, Config Settings, Zone Transform Rules, Cache Settings et
   Zone SSL & Certificates en **Read** ;
@@ -114,13 +114,14 @@ terraform plan -lock=false`.
 
 ### Cloudflare (géré par Terraform, `infra/main/cloudflare.tf`)
 
-La zone `winorwipe.com` est créée à la main avec le domaine ; Terraform gère son contenu (rien à créer à la main,
+The `twilightrift.io` (game) and `winorwipe.com` (former domain: redirect and assets) zones are created by hand with their domains; Terraform manages their content (rien à créer à la main,
 sinon l'apply échoue sur un doublon) :
 
-- DNS en mode proxy : `winorwipe.com` (`A` vers l'IP du serveur) et `assets` (`CNAME` vers le bucket) ;
+- proxied DNS: `twilightrift.io` (`A` to the server IP), `winorwipe.com` (`A`, answered by the redirect rule) and `assets.winorwipe.com` (`CNAME` to the bucket);
+- redirect rule: `winorwipe.com` → `https://twilightrift.io` (301, same path and query);
 - SSL **Full (strict)** et redirection vers HTTPS ;
 - règle de configuration : SSL **Flexible** pour `assets.winorwipe.com` (l'adresse site web de S3 ne parle que HTTP) ;
-- règle d'en-têtes de réponse : `Access-Control-Allow-Origin: https://winorwipe.com` sur `assets.winorwipe.com` ;
+- règle d'en-têtes de réponse : `Access-Control-Allow-Origin: https://twilightrift.io` on `assets.winorwipe.com` ;
 - règle de cache : tout `assets.winorwipe.com` en cache (noms à empreinte), pour la durée annoncée par S3 ;
 - Authenticated Origin Pulls (`infra/main/origin_pull.tf`) : Cloudflare présente au serveur un certificat client
   propre à la zone, signé par une autorité générée par Terraform ; nginx n'accepte que les certificats de cette
@@ -140,4 +141,4 @@ effacée au prochain apply : passer par `cloudflare.tf`. L'IP du serveur est mas
 2. Push sur `main` : la pipeline crée l'infrastructure et règle Cloudflare (le serveur n'est pas encore installé :
    manifeste des assets vide).
 3. `npm run deploy-assets`, puis commit et push du manifeste : la pipeline installe le serveur.
-4. https://winorwipe.com.
+4. https://twilightrift.io.

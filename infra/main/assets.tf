@@ -3,7 +3,7 @@
 # Cloudflare le serve sans réécrire l'en-tête Host. Lecture publique, mais seulement depuis les adresses de Cloudflare.
 # Côté Cloudflare (SSL Flexible et en-tête CORS pour assets.<domaine>) : voir cloudflare.tf.
 resource "aws_s3_bucket" "assets" {
-  bucket = "assets.${var.domain}"
+  bucket = "assets.${var.legacy_domain}"
 }
 
 resource "aws_s3_bucket_ownership_controls" "assets" {
@@ -56,7 +56,7 @@ resource "aws_s3_bucket_cors_configuration" "assets" {
   bucket = aws_s3_bucket.assets.id
   cors_rule {
     allowed_methods = ["GET", "HEAD"]
-    allowed_origins = ["https://${var.domain}"]
+    allowed_origins = ["https://${var.domain}", "https://${var.legacy_domain}"]
     allowed_headers = ["*"]
     max_age_seconds = 86400
   }

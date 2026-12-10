@@ -12,7 +12,16 @@ variable "availability_zone" {
 }
 
 variable "domain" {
-  description = "Domaine du jeu (géré par Cloudflare)."
+  description = "Game domain (Cloudflare zone): the game itself."
+  type        = string
+  default     = "twilightrift.io"
+}
+
+# Former domain (the game was called Win or Wipe until 2026-12-10). Its zone stays in Cloudflare: it redirects to the
+# game domain, keeping the path and query, and still hosts the assets (assets.<legacy_domain>: the S3 bucket name must
+# match its host name, so moving them would mean a new bucket and a full republish).
+variable "legacy_domain" {
+  description = "Former game domain: redirects to the game domain and hosts the assets."
   type        = string
   default     = "winorwipe.com"
 }
