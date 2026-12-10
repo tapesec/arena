@@ -58,6 +58,9 @@ resource "cloudflare_dns_record" "game_apex" {
   content = sensitive(aws_eip.server.public_ip)
   proxied = true
   ttl     = 1
+
+  # nginx rejects requests without the zone's client certificate: publish the name once it is sent.
+  depends_on = [cloudflare_authenticated_origin_pulls_settings.game]
 }
 
 resource "cloudflare_zone_setting" "game_ssl" {
@@ -156,8 +159,9 @@ resource "cloudflare_ruleset" "response_headers" {
           operation  = "set"
           expression = "http.request.headers[\"origin\"][0]"
         }
+        # "add" keeps the Vary: Accept-Encoding of compressed responses.
         "Vary" = {
-          operation = "set"
+          operation = "add"
           value     = "Origin"
         }
       }
