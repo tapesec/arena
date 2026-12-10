@@ -15,6 +15,8 @@ export function inviteLink(invite: Invite): string {
   const url = new URL("/", window.location.origin);
   url.searchParams.set(INVITE_ROOM, invite.roomId);
   url.searchParams.set(INVITE_TEAM, String(invite.team));
+  // Source for player return measurement (see visitor.ts): a friend who came through an invite.
+  url.searchParams.set("src", "invite");
   return url.toString();
 }
 

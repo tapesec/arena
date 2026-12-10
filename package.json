@@ -14,6 +14,7 @@
     "test": "npm run test --workspaces --if-present",
     "dev:server:duo": "MATCH_SIZE=2 npm run dev -w @arena/server",
     "deploy-assets": "tsx scripts/deploy-assets.ts",
+    "retention": "tsx scripts/retention.ts",
     "assets:push": "tsx scripts/sync-dev-assets.ts push",
     "assets:pull": "tsx scripts/sync-dev-assets.ts pull",
     "build-appearances": "tsx scripts/build-appearances.ts"

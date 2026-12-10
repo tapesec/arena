@@ -1,7 +1,9 @@
 # Observabilité du jeu : le serveur écrit ses événements (packages/server/src/telemetry.ts) dans
 # /var/log/arena/events.log, que l'agent CloudWatch envoie dans ce groupe (deploy/observability). Des filtres en tirent
 # cinq métriques (espace WinOrWipe), affichées avec des requêtes Logs Insights sur le tableau de bord « win-or-wipe ».
-# Aucune donnée personnelle : ni IP, ni pseudo, ni identifiant durable.
+# No IP address, no nickname. For player return measurement (decided 2026-12-10), join and result events carry an ID
+# drawn at random in the browser (13 months at most), with its first-visit day and source (see
+# packages/server/src/telemetry.ts, visitorOf).
 locals {
   metrics_namespace = "WinOrWipe"
 
@@ -69,6 +71,15 @@ locals {
     {
       title = "Fin de partie des joueurs (fin, parti, chargement trop long, arrêt du serveur)"
       query = "filter event = \"player_result\" | stats count(*) as joueurs, avg(seconds) as presence_moyenne_s by left"
+    },
+    {
+      # Player return measurement (random visitor ID, see server/src/telemetry.ts); D1 and D7: npm run retention.
+      title = "Unique players per day (visitor IDs, without ?src=dev links)"
+      query = "filter event = \"join\" and ispresent(visitor) and src != \"dev\" | stats count_distinct(visitor) as unique_players by bin(1d)"
+    },
+    {
+      title = "Player sources (visitor IDs)"
+      query = "filter event = \"join\" and ispresent(visitor) and src != \"dev\" | stats count_distinct(visitor) as players by src | sort players desc"
     },
     {
       title = "Navigateurs (clics sur « Jouer »)"

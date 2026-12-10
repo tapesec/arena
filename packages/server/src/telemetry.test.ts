@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { NO_INPUT } from "@arena/shared";
-import { ActionCounter, browserFamily, sanitizeBench, sanitizePerf, snapshot, trackRoom, untrackRoom } from "./telemetry";
+import { ActionCounter, browserFamily, sanitizeBench, sanitizePerf, snapshot, trackRoom, untrackRoom, visitorOf } from "./telemetry";
 
 describe("télémétrie", () => {
   it("reconnaît la famille de navigateur, sans garder le User-Agent", () => {
@@ -92,5 +92,24 @@ describe("détail des images", () => {
       breakdown: { ms_babylon: 12.34, ms_rives_particules: 1.26, draws: 412.4, "ms_<script>": 1, ms_rest: -2, autre: 5 },
     });
     assert.deepEqual(perf, { dpr: 3, scale: 1, fps: 21, fps_low: 18, drops: 1, reverted: 0, ms_babylon: 12.3, ms_rives_particules: 1.3, draws: 412 });
+  });
+});
+
+describe("visitor ID (player return measurement)", () => {
+  const today = 20797; // 2026-12-10
+  const id = "3f2a9c1e-5b7d-4e8a-9c21-7d4e5f6a8b90";
+  it("keeps a well-formed visitor, and only that", () => {
+    assert.deepEqual(visitorOf({ name: "x", visitor: { id, since: today - 3, src: "reddit" } }, today), { visitor: id, since: today - 3, src: "reddit" });
+    // Missing or corrupted source: the visitor counts, its source is unknown.
+    assert.deepEqual(visitorOf({ visitor: { id, since: today, src: "<b>" } }, today), { visitor: id, since: today, src: "unknown" });
+  });
+  it("rejects an unexpected ID, day or shape", () => {
+    assert.deepEqual(visitorOf({ name: "x" }, today), {});
+    assert.deepEqual(visitorOf(null, today), {});
+    assert.deepEqual(visitorOf({ visitor: "abc" }, today), {});
+    assert.deepEqual(visitorOf({ visitor: { id: "not-a-uuid", since: today, src: "direct" } }, today), {});
+    assert.deepEqual(visitorOf({ visitor: { id, since: today + 5, src: "direct" } }, today), {});
+    assert.deepEqual(visitorOf({ visitor: { id, since: 100, src: "direct" } }, today), {});
+    assert.deepEqual(visitorOf({ visitor: { id, since: "20797", src: "direct" } }, today), {});
   });
 });

@@ -14,6 +14,8 @@ export const fr: Record<TextKey, string> = {
   "home.creditsSounds": "Sons\u00a0:",
   "home.creditsVoices": "voix de combat",
   "home.and": "et",
+  "home.audience": "Mesure d'audience : un identifiant tiré au hasard, gardé 13 mois au plus dans ce navigateur, sert seulement à compter les joueurs qui reviennent et d'où ils viennent. Il n'est associé à aucun pseudo, adresse IP ou compte.",
+  "home.audienceOptOut": "Ne pas être compté",
 
   "connect.server": "Connexion au serveur…",
   "connect.match": "Connexion à la partie…",

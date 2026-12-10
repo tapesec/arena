@@ -5,8 +5,9 @@ import type { MoveInput } from "@arena/shared";
 // /var/log/arena/events.log, envoyé à CloudWatch Logs par l'agent CloudWatch ; voir infra/main/observability.tf, qui en
 // tire les métriques et le tableau de bord). Sans TELEMETRY_FILE (développement, tests), rien n'est écrit.
 //
-// Données personnelles : ni adresse IP, ni pseudo, ni identifiant durable. Seulement la famille de navigateur, la
-// classe jouée et des compteurs.
+// Personal data: no IP address, no nickname. Only the browser family, the class played, counters, and, for player
+// return measurement (decided 2026-12-10), an ID drawn at random in the browser (tied to no nickname or IP address),
+// with its first-visit day and source (see visitorOf, and client/src/visitor.ts).
 
 // Un joueur est « actif » à partir de ce nombre d'actions dans une partie (les autres : onglet ouvert puis abandonné,
 // robot).
@@ -70,6 +71,23 @@ export function browserFamily(userAgent: string | null | undefined): { browser: 
                 ? "Autre"
                 : "Inconnu";
   return { browser, mobile };
+}
+
+// Visitor ID sent by the browser when joining a game: kept only if it has the expected shape (a UUID, a plausible
+// first-visit day, a source of a few safe characters); otherwise nothing. The fields join the "join" and
+// "player_result" events.
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const SOURCE = /^[a-z0-9._-]{1,64}$/;
+// Earliest accepted first-visit day (2026-01-01), and allowed lead over the server clock (days).
+const FIRST_DAY = 20454;
+const CLOCK_SLACK = 1;
+export function visitorOf(options: unknown, today: number): { visitor: string; since: number; src: string } | Record<string, never> {
+  const value = (options as { visitor?: unknown } | null)?.visitor as { id?: unknown; since?: unknown; src?: unknown } | undefined;
+  if (!value || typeof value !== "object") return {};
+  const { id, since, src } = value;
+  if (typeof id !== "string" || !UUID.test(id)) return {};
+  if (typeof since !== "number" || !Number.isInteger(since) || since < FIRST_DAY || since > today + CLOCK_SLACK) return {};
+  return { visitor: id, since, src: typeof src === "string" && SOURCE.test(src) ? src : "unknown" };
 }
 
 // Actions d'un joueur pendant une partie : commencer à se déplacer, lancer une compétence, choisir une cible, activer

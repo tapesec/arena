@@ -14,6 +14,8 @@ export const en = {
   "home.creditsSounds": "Sounds:",
   "home.creditsVoices": "combat voices",
   "home.and": "and",
+  "home.audience": "Audience measurement: a random ID, kept for at most 13 months in this browser, is only used to count returning players and where they come from. It is not tied to any nickname, IP address or account.",
+  "home.audienceOptOut": "Don't count me",
 
   // Connexion
   "connect.server": "Connecting to the server…",
