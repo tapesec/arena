@@ -681,7 +681,7 @@ export class MapStage {
     this.heardNight = this.night;
     this.wading.clear();
     this.ambienceAudio = new AmbienceAudio(audio.output);
-    this.bankMusic = new BankMusic(audio.output, this.music);
+    this.bankMusic = new BankMusic(audio.musicOutput, this.music);
     this.ambienceAudio.setMix(this.soundMix);
     this.bankMusic.setMix(this.soundMix);
     return true;
@@ -696,7 +696,7 @@ export class MapStage {
   // La musique des rives reprend (fin du combat contre le Kraken, hors finale), si les sons de la carte tournent.
   resumeMusic() {
     if (this.bankMusic || !this.ambienceAudio) return;
-    this.bankMusic = new BankMusic(audio.output, this.music);
+    this.bankMusic = new BankMusic(audio.musicOutput, this.music);
     this.bankMusic.setMix(this.soundMix);
   }
 
@@ -993,6 +993,11 @@ export class MapStage {
   // Particules d'eau lancées par le jeu (le Kraken) : ronds, écume, gerbes (voir ambience.ts), si l'ambiance est active.
   emitWater(name: string, x: number, y: number, z: number, count = 1, scale = 1) {
     this.ambience?.emit(name, x, y, z, count, scale);
+  }
+
+  // Bank at a ground position (BANK.aube when the banks are not computed yet).
+  bankAtPosition(x: number, z: number): number {
+    return this.banks && this.map ? bankAt(this.banks, this.map.size, x, z) : BANK.aube;
   }
 
   // Surface où poser ce qui flotte au-dessus du sol (marques des sorts, brouillard de guerre) : le sol, ou l'eau qui le
@@ -4055,7 +4060,7 @@ export class MapStage {
     this.heardNight = this.night;
     this.wading.clear();
     this.ambienceAudio = new AmbienceAudio(audio.output);
-    this.bankMusic = new BankMusic(audio.output, this.music);
+    this.bankMusic = new BankMusic(audio.musicOutput, this.music);
     this.ambienceAudio.setMix(this.soundMix);
     this.bankMusic.setMix(this.soundMix);
     this.scene.activeCamera = this.player.camera;
