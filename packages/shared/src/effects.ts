@@ -82,7 +82,7 @@ export const EFFECTS: Record<EffectKind, { label: string; category: EffectCatego
   sprint: { label: "Sprint", category: "buff" },
   poisoned: { label: "Poison", category: "debuff" },
   gangrene: { label: "Gangrène", category: "debuff" },
-  krakenBlessing: { label: "Faveur du Kraken", category: "buff" },
+  krakenBlessing: { label: "Aura du Kraken", category: "buff" },
   armorBroken: { label: "Armure brisée", category: "debuff" },
 };
 

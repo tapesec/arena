@@ -122,6 +122,10 @@ export class KrakenStain {
     material.disableDepthWrite = true;
     material.zOffset = -2;
     mesh.material = material;
+    // Après l'eau (alphaIndex 0, voir mapStage.ts) et avant les particules posées sur l'eau (alphaIndex 1, voir
+    // ambience.ts) : l'encre du Kraken, à 1 cm au-dessus, passait sous elle et ne se voyait pas ; à égalité avec l'eau,
+    // la rivière pouvait la recouvrir selon la place de la caméra.
+    mesh.alphaIndex = 0.5;
     return mesh;
   }
 

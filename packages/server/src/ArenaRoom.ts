@@ -51,6 +51,7 @@ import {
 } from "@arena/shared";
 import { BotBrain, type BotPlan } from "./bots/BotBrain";
 import { BossBrain } from "./bots/BossBrain";
+import { afterFinalWave, finalSpawnZone, finalWave } from "./control/finalSpawn";
 import { addEffect } from "./combat/effectStore";
 import { createBotBrain } from "./bots/classBots";
 import { dispatchOrder, followHumansAtStart } from "./bots/orders";
@@ -78,6 +79,8 @@ const BOT_PLAN_INTERVAL = 1;
 const BOT_LEASH = 28;
 // Objectif « le Kraken » dans les plans des bots (à la place d'un numéro de zone ; -1 : ramassage, finale).
 const BOSS_TARGET = -2;
+// Réapparition en finale au pied d'une zone : rayon (part du rayon de prise) où placer les morts autour de la stèle.
+const FINAL_SPAWN_SPREAD = 0.7;
 // Cible désignée d'un groupe de bots (voir focusOf) : portée autour du groupe (m), valeur de chaque classe, avance qu'une
 // autre cible doit avoir pour remplacer la cible en cours.
 const FOCUS_RANGE = 30;
@@ -130,6 +133,8 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
   // dégâts du resserrement pas encore appliqués (fractions de point).
   private respawnOpen = [true, true];
   private respawnAt = new Map<string, number>();
+  // Finale : prochaine vague de réapparition de chaque camp (voir control/finalSpawn.ts, nextFinalWave).
+  private finalWave: (number | null)[] = [null, null];
   private spawnSlot = [0, 0];
   private shrinkStartedAt: number | null = null;
   // Finale annoncée en dernier (camps qui réapparaissent encore, -1 : pas de finale) : une nouvelle annonce met le combat
@@ -1110,6 +1115,14 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
   // reste est envoyé à son client (PlayerState.respawnIn).
   private updateRespawns(elapsed: number) {
     const campSwap = this.state.campSwap;
+    // Finale : le camp qui réapparaît encore revient par vagues d'une minute (respawnInterval), tous ses morts ensemble.
+    const waves = [0, 1].map((camp) => {
+      if (!this.state.final || !this.respawnOpen[camp]) return (this.finalWave[camp] = null);
+      const deadAt = [...this.combat.players.values()]
+        .filter((p) => !p.alive && p.state.team !== BOSS_TEAM && campOfTeam(p.state.team, campSwap) === camp)
+        .map((p) => this.respawnAt.get(p.id) ?? elapsed + CONTROL_RULES.respawnInterval);
+      return (this.finalWave[camp] = finalWave(this.finalWave[camp], deadAt));
+    });
     for (const runtime of this.combat.players.values()) {
       const state = runtime.state;
       if (state.team === BOSS_TEAM) continue;
@@ -1120,10 +1133,14 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       }
       let at = this.respawnAt.get(runtime.id);
       if (at === undefined) this.respawnAt.set(runtime.id, (at = elapsed + CONTROL_RULES.respawnInterval));
-      if (!this.respawnOpen[campOfTeam(state.team, campSwap)]) {
+      const camp = campOfTeam(state.team, campSwap);
+      if (!this.respawnOpen[camp]) {
         state.respawnIn = 0;
         continue;
       }
+      // Finale : à la vague de son camp, quelle que soit l'heure de sa mort.
+      const wave = waves[camp];
+      if (wave !== null) at = wave;
       if (elapsed < at) {
         state.respawnIn = Math.ceil(at - elapsed);
         continue;
@@ -1132,14 +1149,32 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       state.respawnIn = 0;
       this.respawn(runtime);
     }
+    // Vague partie : la suivante une minute plus tard.
+    waves.forEach((wave, camp) => {
+      if (wave !== null && elapsed >= wave) this.finalWave[camp] = afterFinalWave(wave, elapsed, CONTROL_RULES.respawnInterval);
+    });
   }
 
-  // Retour d'un mort dans la zone de départ de son équipe, à la place suivante (tour à tour, pour ne pas s'empiler).
+  // Retour d'un mort dans la zone de départ de son équipe, à la place suivante (tour à tour, pour ne pas s'empiler) ;
+  // en finale, si elle est hors de la zone sûre, au pied d'une zone (voir control/finalSpawn.ts).
   private respawn(runtime: PlayerRuntime) {
     const campSwap = this.state.campSwap;
     const team = runtime.state.team;
-    const spawn = spawnPosition(startZoneOf(team, campSwap), this.spawnSlot[team]++, Math.max(1, this.state.teamSize));
-    this.combat.respawn(runtime.id, spawn, startFacingOf(team, campSwap));
+    const start = startZoneOf(team, campSwap);
+    const final =
+      this.control && this.state.final && this.state.shrinkRadius > 0
+        ? finalSpawnZone({
+            start,
+            safeRadius: this.state.shrinkRadius,
+            steles: normalizeControl(ARENA_MAP.control).steles,
+            owners: this.control.zones.map((zone) => zone.owner),
+            camp: campOfTeam(team, campSwap),
+            spawnRadius: CONTROL_RULES.captureRadius * FINAL_SPAWN_SPREAD,
+          })
+        : null;
+    const spawn = spawnPosition(final ?? start, this.spawnSlot[team]++, Math.max(1, this.state.teamSize));
+    // Au pied d'une zone : tourné vers le centre de la carte (la zone de jeu), et non dans l'axe de sa zone de départ.
+    this.combat.respawn(runtime.id, spawn, final ? Math.atan2(-final.x, -final.z) : startFacingOf(team, campSwap));
     // Faveur du Kraken encore en cours pour son camp : il la retrouve en réapparaissant.
     if (this.blessing?.team === team && this.combat.now < this.blessing.until) {
       addEffect(runtime, "krakenBlessing", this.blessing.until - this.combat.now, BOSS_ID);
