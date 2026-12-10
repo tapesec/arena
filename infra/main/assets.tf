@@ -56,7 +56,7 @@ resource "aws_s3_bucket_cors_configuration" "assets" {
   bucket = aws_s3_bucket.assets.id
   cors_rule {
     allowed_methods = ["GET", "HEAD"]
-    allowed_origins = ["https://${var.domain}"]
+    allowed_origins = ["https://${var.domain}", "https://${var.game_domain}"]
     allowed_headers = ["*"]
     max_age_seconds = 86400
   }

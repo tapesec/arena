@@ -44,6 +44,34 @@ resource "cloudflare_dns_record" "game" {
   ttl     = 1
 }
 
+# New game domain (see variables.tf, game_domain): same server, same protections.
+data "cloudflare_zone" "game" {
+  filter = {
+    name = var.game_domain
+  }
+}
+
+resource "cloudflare_dns_record" "game_apex" {
+  zone_id = data.cloudflare_zone.game.id
+  name    = var.game_domain
+  type    = "A"
+  content = sensitive(aws_eip.server.public_ip)
+  proxied = true
+  ttl     = 1
+}
+
+resource "cloudflare_zone_setting" "game_ssl" {
+  zone_id    = data.cloudflare_zone.game.id
+  setting_id = "ssl"
+  value      = var.game_domain_ssl
+}
+
+resource "cloudflare_zone_setting" "game_always_use_https" {
+  zone_id    = data.cloudflare_zone.game.id
+  setting_id = "always_use_https"
+  value      = "on"
+}
+
 resource "cloudflare_dns_record" "assets" {
   zone_id = data.cloudflare_zone.main.id
   name    = "assets.${var.domain}"
@@ -118,13 +146,19 @@ resource "cloudflare_ruleset" "response_headers" {
   phase   = "http_response_headers_transform"
   rules = [{
     description = "CORS des assets pour le jeu"
-    expression  = "(http.host eq \"assets.${var.domain}\")"
+    expression  = "(http.host eq \"assets.${var.domain}\" and any(http.request.headers[\"origin\"][*] in {\"https://${var.domain}\" \"https://${var.game_domain}\"}))"
     action      = "rewrite"
     action_parameters = {
       headers = {
+        # The game is served from both domains during the move: the request's Origin is echoed back when it is one of
+        # them (the rule's expression), and Vary tells caches the answer depends on it.
         "Access-Control-Allow-Origin" = {
+          operation  = "set"
+          expression = "http.request.headers[\"origin\"][0]"
+        }
+        "Vary" = {
           operation = "set"
-          value     = "https://${var.domain}"
+          value     = "Origin"
         }
       }
     }
