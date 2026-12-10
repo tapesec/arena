@@ -1,6 +1,6 @@
 // Écran d'accueil : pseudo, langue, bouton Jouer, crédits (et liens des outils en développement).
 import { measureRefused, refuseMeasure } from "../visitor";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { enterMobileFullscreen } from "../touch";
 import { NAME_MAX_LENGTH, cleanName } from "@arena/shared";
 import { audio } from "../audio/AudioManager";
@@ -24,6 +24,21 @@ export function HomeScreen() {
     audio.play(UI_SOUNDS.click);
     joinGame();
   };
+  // Direct play link ("?jouer" or "?play", for shared links and game portals): skips the home screen with the suggested
+  // nickname. The parameter is removed from the address so a reload or a copied link does not chain games.
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    const direct = ["jouer", "play"].filter((key) => url.searchParams.has(key));
+    if (!direct.length || !playerName) return;
+    for (const key of direct) url.searchParams.delete(key);
+    window.history.replaceState(null, "", url.toString());
+    setPlayerName(playerName);
+    joinGame();
+    // Mobile fullscreen needs a user gesture: on the first tap in the game.
+    window.addEventListener("pointerdown", () => enterMobileFullscreen(), { once: true });
+    // Once, on the first render of the home screen.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   // Crédits repliés derrière un lien, pour laisser la place à l'illustration.
   const [credits, setCredits] = useState(false);
   // Audience measurement opt-out (see visitor.ts).

@@ -164,9 +164,11 @@ const LOBBY_PRIORITY_MAX_MS = 10_000;
 // Préchargement de l'arène pendant le choix de classe (décidé le 2026-11-25) : il faisait saccader les personnages du
 // lobby pendant 8 s. Il part ARENA_AFTER_CHOICE_MS après le choix (le geste du personnage a le temps de se jouer), au
 // plus tard quand il reste ARENA_LATEST_SECONDS au compte à rebours, et tout de suite si la partie démarre plus tôt.
-// Il lui faut une dizaine de secondes : le compte à rebours en laisse assez.
+// Il lui faut une dizaine de secondes.
+// Since the 10 s solo lobby (2026-12-10), the countdown starts below ARENA_LATEST_SECONDS: preloading then starts right
+// after the lobby screen loads, unless the player picks a class first. The loading phase (up to 60 s) leaves it time.
 const ARENA_AFTER_CHOICE_MS = 2000;
-const ARENA_LATEST_SECONDS = 25;
+const ARENA_LATEST_SECONDS = 8;
 const ARENA_CHECK_MS = 250;
 
 // Quand la caméra tourne pendant un déplacement, on renvoie la direction au plus 20 fois par seconde.
