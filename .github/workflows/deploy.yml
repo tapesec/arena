@@ -40,8 +40,10 @@ jobs:
     permissions:
       contents: read
       id-token: write
+    # A job's defaults replace the workflow's: shell repeated so that bash keeps "-o pipefail".
     defaults:
       run:
+        shell: bash
         working-directory: infra/main
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -181,6 +183,8 @@ jobs:
           releases=$(out releases_bucket)
           zone=$(out cloudflare_zone_id)
           pull_cert_id=$(out origin_pull_certificate_id)
+          game_zone=$(out game_zone_id)
+          game_pull_cert_id=$(out game_origin_pull_certificate_id)
           # Autorité publique (sans clé) du certificat client de Cloudflare : remise au serveur avec la version.
           pull_ca=$(out origin_pull_ca | base64 -w0)
           {
@@ -188,6 +192,8 @@ jobs:
             echo "releases=$releases"
             echo "zone=$zone"
             echo "pull_cert_id=$pull_cert_id"
+            echo "game_zone=$game_zone"
+            echo "game_pull_cert_id=$game_pull_cert_id"
             echo "pull_ca=$pull_ca"
           } >> "$GITHUB_OUTPUT"
 
@@ -203,6 +209,8 @@ jobs:
           BUCKET: ${{ steps.infra.outputs.releases }}
           ZONE: ${{ steps.infra.outputs.zone }}
           PULL_CERT_ID: ${{ steps.infra.outputs.pull_cert_id }}
+          GAME_ZONE: ${{ steps.infra.outputs.game_zone }}
+          GAME_PULL_CERT_ID: ${{ steps.infra.outputs.game_pull_cert_id }}
           PULL_CA: ${{ steps.infra.outputs.pull_ca }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           # Un dossier par tentative : relancer un run ne réinstalle jamais par-dessus la version en service.
@@ -210,14 +218,17 @@ jobs:
         run: |
           # nginx exige le certificat client de la zone : attendre que Cloudflare le présente (déploiement de
           # quelques minutes après un envoi), sinon le site serait refusé entre-temps.
-          state=""
-          for _ in $(seq 1 60); do
-            state=$(curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
-              "https://api.cloudflare.com/client/v4/zones/$ZONE/origin_tls_client_auth/$PULL_CERT_ID" | jq -r .result.status) || state=""
-            case "$state" in active|deployment_timed_out|deleted) break ;; esac
-            sleep 10
+          # Both zones (the game domain and the new one, see infra/main/variables.tf game_domain).
+          for pair in "$ZONE/$PULL_CERT_ID" "$GAME_ZONE/$GAME_PULL_CERT_ID"; do
+            state=""
+            for _ in $(seq 1 60); do
+              state=$(curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+                "https://api.cloudflare.com/client/v4/zones/${pair%%/*}/origin_tls_client_auth/${pair##*/}" | jq -r .result.status) || state=""
+              case "$state" in active|deployment_timed_out|deleted) break ;; esac
+              sleep 10
+            done
+            [ "$state" = "active" ] || { echo "::error::Certificat origin pull non actif chez Cloudflare ($state, ${pair%%/*})."; exit 1; }
           done
-          [ "$state" = "active" ] || { echo "::error::Certificat origin pull non actif chez Cloudflare ($state)."; exit 1; }
 
           aws s3 cp release.tar.gz "s3://$BUCKET/releases/$RELEASE.tar.gz" --only-show-errors
 

@@ -132,6 +132,30 @@ Une règle ajoutée à la main dans le tableau de bord dans ces phases (configur
 effacée au prochain apply : passer par `cloudflare.tf`. L'IP du serveur est masquée dans les journaux
 (`terraform output -raw server_ip` pour la lire).
 
+## Moving to twilightrift.io (2026-12)
+
+The game was renamed Twilight Rift. The move happens in two steps so the site never goes down (see
+`infra/main/variables.tf`, `game_domain`):
+
+**Step 1: twilightrift.io serves the game alongside winorwipe.com.** Before merging:
+1. Cloudflare: add the `twilightrift.io` zone (free plan) and delete every DNS record the wizard imports (Terraform
+   creates the apex record; a duplicate makes the apply fail). At the registrar, turn DNSSEC off if it is on, then set
+   the nameservers Cloudflare gives. Wait until the zone is **active** and its edge certificate (SSL/TLS → Edge
+   Certificates) is **active**.
+2. Cloudflare API tokens: add the `twilightrift.io` zone to both, with the same permissions as `winorwipe.com` (Zone,
+   DNS, Zone Settings, Config Settings, Zone Transform Rules, Cache Settings, Zone SSL & Certificates; Read on
+   `arena-terraform-read`, Edit on `arena-terraform-edit`, Zone stays Read).
+
+The zone runs SSL "full" (`game_domain_ssl`): nginx still presents the winorwipe.com origin certificate. Check after
+the deploy: https://twilightrift.io loads and plays, assets included.
+
+**Step 2: winorwipe.com redirects to twilightrift.io** (a later pull request: redirect rule, `game_domain_ssl =
+"strict"`). Before merging it: create an Origin CA certificate in the `twilightrift.io` zone (hosts `twilightrift.io`
+and `*.twilightrift.io`) and store it in the two SSM parameters (see « Certificat Origin CA »), with no other deploy in
+between (winorwipe.com's origin certificate is then gone, but its traffic is redirected at the edge); add Single
+Redirect (Read / Edit) on `winorwipe.com` to the tokens. Check: `curl -I "https://winorwipe.com/x?y=1"` answers a 301 to
+`https://twilightrift.io/x?y=1`.
+
 ## Ordre du premier déploiement
 
 1. Environnement `production`, secrets, jetons et certificat ci-dessus **avant le premier push** (sinon GitHub

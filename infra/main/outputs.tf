@@ -50,3 +50,13 @@ output "cloudflare_zone_id" {
   description = "Identifiant de la zone Cloudflare."
   value       = data.cloudflare_zone.main.id
 }
+
+output "game_zone_id" {
+  description = "New game domain's zone ID (the pipeline also waits for its origin pull certificate)."
+  value       = data.cloudflare_zone.game.id
+}
+
+output "game_origin_pull_certificate_id" {
+  description = "New game domain's origin pull certificate ID in Cloudflare."
+  value       = cloudflare_authenticated_origin_pulls_certificate.game.id
+}
