@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { finalSpawnZone, FINAL_SPAWN_MARGIN } from "./finalSpawn";
+import { finalSpawnZone, FINAL_SPAWN_MARGIN, finalWave, afterFinalWave } from "./finalSpawn";
 
 // Trois zones : A loin au nord, B au centre, C à mi-distance au sud ; zone de départ du camp 0 tout au nord.
 const steles = [
@@ -28,4 +28,17 @@ test("finale : aucune zone tenue dans la zone sûre, la zone la plus proche du c
   assert.deepEqual(finalSpawnZone({ ...base, safeRadius: 60, owners: [0, 1, -1] }), { x: 2, z: 0, radius: 5 });
   // Même si la zone sûre est devenue plus petite que toutes les zones.
   assert.deepEqual(finalSpawnZone({ ...base, safeRadius: 3, owners: [0, 0, 0] }), { x: 2, z: 0, radius: 5 });
+});
+
+test("vagues en finale : la première à l'heure du mort qui attend depuis le plus longtemps, puis toutes les minutes", () => {
+  // Trois morts reviendraient à 130, 150 et 175 s : tout le camp revient à 130 s.
+  assert.equal(finalWave(null, [150, 130, 175]), 130);
+  // La vague prévue tient, même si d'autres meurent entre-temps.
+  assert.equal(finalWave(130, [150, 200]), 130);
+  // Aucun mort au début de la finale : pas de vague tant que personne ne meurt, puis l'heure du premier mort.
+  assert.equal(finalWave(null, []), null);
+  assert.equal(finalWave(null, [200]), 200);
+  // Partie (même un peu après son heure) : la suivante une minute plus tard.
+  assert.equal(afterFinalWave(130, 130.05, 60), 190);
+  assert.equal(afterFinalWave(130, 260, 60), 310);
 });

@@ -34,3 +34,21 @@ export function finalSpawnZone({ start, safeRadius, steles, owners, camp, spawnR
     : steles.reduce((a, b) => (fromCenter(b) < fromCenter(a) ? b : a));
   return { x: stele.x, z: stele.z, radius: spawnRadius };
 }
+
+// Réapparition par vagues en finale (décidée le 2026-12-10) : le camp qui réapparaît encore revient tout entier d'un
+// coup, toutes les `period` secondes, au lieu d'un par un (ses morts revenaient seuls et se faisaient éliminer).
+// La première vague part à l'heure où le mort qui attend depuis le plus longtemps serait revenu (son propre compteur) ;
+// sans mort à ce moment, à l'heure du premier qui meurt.
+
+// Heure de la vague à venir : celle déjà prévue, sinon l'heure de retour la plus proche des morts (null : aucun mort).
+export function finalWave(planned: number | null, deadAt: readonly number[]): number | null {
+  if (planned !== null) return planned;
+  return deadAt.length ? Math.min(...deadAt) : null;
+}
+
+// Vague partie (son heure est venue) : la suivante, une période plus tard (plusieurs si la partie a sauté du temps).
+export function afterFinalWave(wave: number, elapsed: number, period: number): number {
+  let next = wave;
+  while (next <= elapsed && period > 0) next += period;
+  return next;
+}
