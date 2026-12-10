@@ -63,7 +63,7 @@ import {
 } from "@arena/shared";
 import { initVitals, type ActiveEffect, type PlayerRuntime } from "./PlayerRuntime";
 import { addEffect, removeEffect } from "./combat/effectStore";
-import { affectedBy, areEnemies, areaCenter, pickTarget, spawnShielded, validateTarget } from "./combat/targeting";
+import { affectedBy, areEnemies, areaCenter, pickTarget, shieldError, spawnShielded, validateTarget } from "./combat/targeting";
 import { comboError, costOf, dexterityFactor, isSong, powerFactor, splitHealShares, stopsSong, updateRegen, withFalloff } from "./combat/rules";
 
 // Ce dont le système de combat a besoin pour communiquer avec les clients.
@@ -389,7 +389,7 @@ export class CombatSystem {
     // Zone de départ protégée : le coup ne partirait pas ; le joueur est prévenu une fois par coup.
     if (spawnShielded(attacker, target)) {
       attacker.swingTimer = attacker.classDef.autoAttack.interval;
-      this.sendError(attacker, "spawnProtected");
+      this.sendError(attacker, shieldError(attacker, target));
       return;
     }
 
@@ -425,7 +425,7 @@ export class CombatSystem {
     caster.state.queuedAbility = "";
     const queued = this.chainedAbility(caster, pressed);
     // Zone de départ protégée : aucun coup n'y porte.
-    if (spawnShielded(caster, target)) return this.sendError(caster, "spawnProtected");
+    if (spawnShielded(caster, target)) return this.sendError(caster, shieldError(caster, target));
     const error =
       this.checkCanUse(caster, queued, true) ??
       validateTarget(this.players, caster, queued, target.id) ??
@@ -558,7 +558,9 @@ export class CombatSystem {
   // qui reçoit le coup (la cible elle-même sans interception).
   private redirectToInterceptor(source: PlayerRuntime, target: PlayerRuntime, abilityId: string): PlayerRuntime {
     const interceptor = this.interceptorOf(target);
-    if (!interceptor) return target;
+    // Un Gardien que le coup ne peut pas atteindre (protection de retour, zone de départ) ne l'intercepte pas : le
+    // coup touche sa cible, l'Interception reste en place (sinon le coup se perdait, personne ne le prenait).
+    if (!interceptor || spawnShielded(source, interceptor)) return target;
     removeEffect(target, target.getEffect("intercept")!);
     this.emit({ kind: "intercepted", sourceId: source.id, targetId: interceptor.id, abilityId, detail: target.id });
     interceptor.lastEngagedAt = this.time;
@@ -1206,7 +1208,8 @@ export class CombatSystem {
   // « lift » secondes ; une immunité aux étourdissements ou une roulade l'en préservent). Retourne vrai si elle est
   // projetée (vivante et étourdie).
   spoutHit(source: PlayerRuntime, target: PlayerRuntime, amount: number, abilityId: string, lift: number): boolean {
-    if (!target.alive) return false;
+    // Protection de retour : ni dégâts ni projection.
+    if (!target.alive || spawnShielded(source, target)) return false;
     this.dealDamage(source, target, amount, abilityId);
     if (!target.alive || lift <= 0) return false;
     // Projeté seulement si cet étourdissement est bien posé (pas déjà étourdi et insensible au suivant).

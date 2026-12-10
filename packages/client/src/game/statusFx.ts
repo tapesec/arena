@@ -62,6 +62,8 @@ interface PlayerStatus {
   rampartZone: Mesh | null;
   rampartAge: number;
   tide: { ring: Mesh; ripple: Mesh; age: number } | null;
+  // Début de la protection de retour en cours (horloge des effets), pour l'apparition de sa bulle.
+  shieldSince: number | null;
   // Angle courant des créneaux (radians).
   rampartAngle: number;
 
@@ -176,13 +178,15 @@ export class StatusFx {
       const stun = alive && player.hasEffect("stun");
       const root = alive ? remaining(player, "root") : 0;
       const bubble = alive && player.hasEffect("bubble");
+      // Protection de retour (finale) : la même bulle, tant qu'elle dure (temps restant).
+      const shield = alive ? remaining(player, "respawnShield") : 0;
       const aura = alive && AURA_LIST.some((a) => a.active(player, Infinity));
       const nova = alive && player.state.castAbility === "frostNova";
       const rampart = alive ? remaining(player, "rampart") : 0;
       const blessed = alive && player.hasEffect("krakenBlessing");
       const playing = player.playingAbility();
       let status = this.statuses.get(player);
-      if (!status && !mez && !stun && !root && !bubble && !aura && !nova && !rampart && !blessed && !playing) continue;
+      if (!status && !mez && !stun && !root && !bubble && !shield && !aura && !nova && !rampart && !blessed && !playing) continue;
       status ??= this.track(player);
       const speed = Math.hypot(player.root.position.x - status.lastX, player.root.position.z - status.lastZ) / Math.max(dt, 1e-3);
       status.lastX = player.root.position.x;
@@ -198,7 +202,18 @@ export class StatusFx {
       this.updateMez(status, mez && !this.tuned(player, "mez"));
       this.updateStars(status, stun && !this.tuned(player, "stun"));
       this.updateRoot(status, this.tuned(player, "root") ? 0 : root, player);
-      this.updateBubble(status, bubble && !this.tuned(player, "bubble"), this.time - (this.bubbleApplied.get(player.sessionId) ?? -Infinity));
+      if (shield > 0) {
+        status.shieldSince ??= this.time;
+        this.updateBubble(status, true, this.time - status.shieldSince, shield);
+      } else {
+        // Fin de la protection : une Bulle d'Arcaniste lancée pendant ne réapparaît pas d'un coup, déjà effacée avec elle.
+        if (status.shieldSince !== null) {
+          const applied = this.bubbleApplied.get(player.sessionId);
+          if (applied !== undefined) this.bubbleApplied.set(player.sessionId, Math.min(applied, this.time - BUBBLE_SHOWN));
+        }
+        status.shieldSince = null;
+        this.updateBubble(status, bubble && !this.tuned(player, "bubble"), this.time - (this.bubbleApplied.get(player.sessionId) ?? -Infinity));
+      }
       this.updateNova(status, nova);
       this.updateRampartZone(status, this.tuned(player, "rampart") ? 0 : rampart, dt, player.state.team === localTeam);
       // (Le mannequin de l'éditeur n'a pas de sol propre : ses pieds.)
@@ -249,6 +264,7 @@ export class StatusFx {
       rampartZone: null,
       rampartAge: 0,
       tide: null,
+      shieldSince: null,
       rampartAngle: 0,
 
       auras: new Map(),
@@ -434,8 +450,11 @@ export class StatusFx {
   // Bulle irisée : un volume à peine teinté et un anneau lumineux sur son contour, toujours tourné vers la caméra.
   // Elle n'apparaît que 2 s après son lancement (voir bubbleWasApplied), pas quand un adversaire entre dans le
   // champ de vision avec sa bulle déjà posée. age : temps écoulé depuis le lancement.
-  private updateBubble(status: PlayerStatus, active: boolean, age: number) {
-    const shown = active && age >= 0 && age < BUBBLE_SHOWN;
+  // left : temps restant d'une bulle qui dure (protection de retour) ; sans lui, celle de l'Arcaniste, montrée
+  // BUBBLE_SHOWN secondes.
+  private updateBubble(status: PlayerStatus, active: boolean, age: number, left = Infinity) {
+    const lasting = left !== Infinity;
+    const shown = active && age >= 0 && (lasting ? left > 0 : age < BUBBLE_SHOWN);
     if (shown && !status.bubble) {
       status.bubble = CreateSphere("bubble", { diameter: BUBBLE_DIAMETER, segments: 24 }, this.scene);
       status.bubble.material = this.bubbleMaterial;
@@ -458,7 +477,7 @@ export class StatusFx {
     if (!status.bubble) return;
     // Apparition rapide, respiration légère, fondu final.
     const appear = Math.min(1, age / 0.2);
-    const fade = Math.min(1, (BUBBLE_SHOWN - age) / BUBBLE_FADE);
+    const fade = Math.min(1, (lasting ? left : BUBBLE_SHOWN - age) / BUBBLE_FADE);
     status.bubble.scaling.setAll((0.85 + 0.15 * appear) * (1 + Math.sin(this.time * 3) * 0.025));
     const visibility = Math.min(appear, fade);
     status.bubble.visibility = visibility;

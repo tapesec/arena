@@ -147,6 +147,7 @@ export class BossBrain {
         p !== this.runtime &&
         p.alive &&
         p.state.team !== this.runtime.state.team &&
+        !p.has("respawnShield") &&
         distance(p.state, this.runtime.state) <= this.rules.bossSlamReach &&
         this.reachable(p),
     );
@@ -210,7 +211,7 @@ export class BossBrain {
     // Candidats : ceux de sa table à portée.
     const candidates = [...this.threat.keys()]
       .map((id) => this.combat.players.get(id))
-      .filter((p): p is PlayerRuntime => !!p?.alive && this.reachable(p));
+      .filter((p): p is PlayerRuntime => !!p?.alive && this.reachable(p) && !p.has("respawnShield"));
     if (candidates.length === 0) return null;
     const current = candidates.find((p) => p.id === boss.targetId);
     // Pas de cible actuelle à portée : celui qui a le plus de menace.

@@ -1871,6 +1871,36 @@ describe("Zones de départ protégées (contrôle de zones)", () => {
     assert.ok(outside.state.hp < outside.state.maxHp);
   });
 
+  it("protection de retour (finale) : ni touché ni frappant tant qu'elle dure, puis le combat reprend", () => {
+    const back = world.spawn("a", "lame", 0, 0, 0, 0);
+    addEffect(back, "respawnShield", 2, back.id);
+    const enemy = world.spawn("e", "gardien", 1, 0, 2, Math.PI);
+    world.combat.setTarget(enemy.id, back.id);
+    world.combat.toggleAttack(enemy.id);
+    world.combat.setTarget(back.id, enemy.id);
+    world.combat.toggleAttack(back.id);
+    world.run(1.5);
+    assert.equal(back.state.hp, back.state.maxHp);
+    assert.equal(enemy.state.hp, enemy.state.maxHp);
+    // Elle a pris fin : les coups passent de nouveau.
+    world.run(4);
+    assert.ok(back.state.hp < back.state.maxHp && enemy.state.hp < enemy.state.maxHp);
+  });
+
+  it("protection de retour : un Gardien protégé n'intercepte pas, le coup touche sa cible", () => {
+    const ally = world.spawn("p", "pretre", 0, 0, 0, 0);
+    const gardien = world.spawn("g", "gardien", 0, 2, 0, 0);
+    addEffect(gardien, "respawnShield", 5, gardien.id);
+    addEffect(ally, "intercept", 10, gardien.id);
+    const enemy = world.spawn("e", "lame", 1, 0, 2, Math.PI);
+    world.combat.setTarget(enemy.id, ally.id);
+    world.combat.toggleAttack(enemy.id);
+    world.run(1.5);
+    assert.ok(ally.state.hp < ally.state.maxHp, "le coup s'est perdu");
+    assert.equal(gardien.state.hp, gardien.state.maxHp);
+    assert.ok(ally.has("intercept"), "l'Interception a été consommée");
+  });
+
   it("la réapparition rend toute la vie à sa position", () => {
     const player = world.spawn("a", "gardien", 0, 0, 0, 0);
     player.state.hp = 0;
