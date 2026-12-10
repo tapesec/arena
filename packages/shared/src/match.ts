@@ -19,6 +19,10 @@ export const MATCH_SIZE = 16;
 // FULL_LOBBY_COUNTDOWN secondes plus tard, pour laisser le dernier arrivé choisir sa classe.
 export const LOBBY_DURATION = 60;
 export const FULL_LOBBY_COUNTDOWN = 30;
+// A player alone in the lobby waits at most SOLO_LOBBY_DURATION seconds (decided 2026-12-10): bots fill the teams anyway,
+// and a newcomer should reach the fight quickly. When another human joins, the countdown never drops below this, so
+// they still have time to pick a class.
+export const SOLO_LOBBY_DURATION = 10;
 export const PREPARATION_DURATION = 15;
 // Attente maximale du chargement. Un joueur qui n'a pas fini continue de charger pendant la préparation ; s'il n'a
 // toujours pas fini quand le combat commence, un bot prend sa place.

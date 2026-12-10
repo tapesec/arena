@@ -5,6 +5,7 @@ import {
   bossFacing,
   CLASS_LIST,
   FULL_LOBBY_COUNTDOWN,
+  SOLO_LOBBY_DURATION,
   LOADING_DURATION,
   BOSS_INTRO_SECONDS,
   BOSS_ID,
@@ -111,6 +112,7 @@ const TEAM_SIZE = Math.max(1, Math.floor(MATCH_PLAYERS / 2));
 // Durées des phases, réductibles pour tester (en secondes).
 const LOBBY_SECONDS = envNumber("LOBBY_DURATION", LOBBY_DURATION);
 const FULL_LOBBY_SECONDS = envNumber("FULL_LOBBY_COUNTDOWN", FULL_LOBBY_COUNTDOWN);
+const SOLO_LOBBY_SECONDS = envNumber("SOLO_LOBBY_DURATION", SOLO_LOBBY_DURATION);
 const PREPARATION_SECONDS = envNumber("PREPARATION_DURATION", PREPARATION_DURATION);
 const LOADING_SECONDS = envNumber("LOADING_DURATION", LOADING_DURATION);
 // L'écran de chargement reste affiché au moins ce temps, même si tout le monde a déjà fini en salle d'attente.
@@ -462,6 +464,11 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     this.arrivals.push(client.sessionId);
     this.updateLeaders();
     this.state.playerCount = this.humans();
+    // Lobby: alone, the fight starts soon; another human arriving still gets time to pick a class.
+    if (this.phase === "classSelect") {
+      const left = this.state.phaseTimeLeft;
+      this.state.phaseTimeLeft = this.state.playerCount <= 1 ? Math.min(left, SOLO_LOBBY_SECONDS) : Math.max(left, SOLO_LOBBY_SECONDS);
+    }
 
     // Chaque client a sa propre vue de l'état ; il y voit ses coéquipiers (updateViews).
     client.view = new StateView();

@@ -107,8 +107,15 @@ function excludeDevAssets(): Plugin {
   };
 }
 
+// Public address of the site, for the absolute URLs that link previews need (og:url, og:image). VITE_SITE_URL overrides
+// it, e.g. when the domain changes.
+const SITE_URL = (process.env.VITE_SITE_URL ?? "https://winorwipe.com").replace(/\/$/, "");
+function sitePreview(): Plugin {
+  return { name: "site-preview", transformIndexHtml: (html) => html.replaceAll("%SITE_URL%", SITE_URL) };
+}
+
 export default defineConfig({
-  plugins: [react(), devFilesEndpoint(), excludeDevAssets(), ...sentrySourceMaps()],
+  plugins: [react(), devFilesEndpoint(), excludeDevAssets(), sitePreview(), ...sentrySourceMaps()],
   // Navigateurs visés (2026-12-04) : iOS 15 et plus, au lieu de la cible par défaut de Vite (iOS 16.4) : une syntaxe
   // plus récente empêcherait le jeu de démarrer sur ces téléphones et tablettes (le code est réécrit pour eux).
   build: {
