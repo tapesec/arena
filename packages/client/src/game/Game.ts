@@ -630,6 +630,7 @@ export class Game {
   private filmingGoal: Vector3 | null = null;
   private filmingPickIn = 0;
   private filmingTime = 0;
+  private filmingStarted = false;
   // Camera heading when filming started: the sweep swings around it.
   private filmingAlpha = 0;
   // Time spent on the Kraken in a row, and how long it stays off the menu.
@@ -638,7 +639,8 @@ export class Game {
 
   private followAction(focus: Vector3, dt: number) {
     this.filmingTime += dt;
-    if (this.filmingTime === dt) {
+    if (!this.filmingStarted) {
+      this.filmingStarted = true;
       this.camera.camera.radius = FILMING_RADIUS;
       this.filmingAlpha = this.camera.camera.alpha;
     }
@@ -648,15 +650,16 @@ export class Game {
     if (!this.filmingGoal || this.filmingPickIn <= 0) {
       this.filmingPickIn = FILMING_PICK_EVERY;
       const boss = this.players.get(BOSS_ID);
-      const alive = [...this.players.values()].filter((p) => p.isAlive && p !== boss);
+      const alive = [...this.players.values()].filter((p) => p.isAlive && p !== boss && p !== this.self);
       const busy = (p: PlayerVisual) => p.state.attacking || p.state.castAbility !== "";
       const near = (a: Vector3, b: Vector3) => Math.hypot(a.x - b.x, a.z - b.z) <= FILMING_FIGHT_RADIUS * 2;
       const onBoss = this.filmingBossRest <= 0 && boss?.isAlive && alive.some((p) => busy(p) && near(p.root.position, boss.root.position));
       this.filmingOnBoss = onBoss ? this.filmingOnBoss + FILMING_PICK_EVERY : 0;
-      if (this.filmingOnBoss > FILMING_BOSS_MAX) {
+      if (this.filmingOnBoss >= FILMING_BOSS_MAX) {
         this.filmingOnBoss = 0;
         this.filmingBossRest = FILMING_BOSS_REST;
       }
+      // Not on the pick that reaches the cap: the rest has just started.
       if (onBoss && boss && this.filmingBossRest <= 0) {
         this.filmingGoal = boss.root.position.clone();
       } else {
