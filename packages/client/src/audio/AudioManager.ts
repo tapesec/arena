@@ -97,6 +97,7 @@ export class AudioManager {
   private musicBus: GainNode;
   // Filming: the volume and mute apply to this node (master to speakers), so the recording gets full-level sound.
   private speakers: GainNode | null = null;
+  private filmingTap: MediaStreamAudioDestinationNode | null = null;
   private activeSounds = 0;
   // Clé : identifiant d'un son généré ou d'un groupe de sons enregistrés.
   private lastPlayed = new Map<string, number>();
@@ -144,8 +145,10 @@ export class AudioManager {
     return { context: this.context, node: this.musicBus };
   }
 
-  // Filming mode (development): silences the music and returns the game's sound effects as a stream to record along
-  // with the canvas (the trailer's music is laid over in editing).
+  // Filming mode (development): silences the music (until the page reloads) and returns the game's sound effects as a
+  // stream to record along with the canvas (the trailer's music is laid over in editing). Sounds play even when the
+  // player muted the game; the mute and volume then only apply to the speakers. The final's stinger (playToEnd) is
+  // not music and stays in the stream.
   filmingCapture(): MediaStream {
     this.musicBus.gain.value = 0;
     if (!this.speakers) {
@@ -155,9 +158,11 @@ export class AudioManager {
       this.speakers.connect(this.context.destination);
       this.applyVolume();
     }
-    const tap = this.context.createMediaStreamDestination();
-    this.master.connect(tap);
-    return tap.stream;
+    if (!this.filmingTap) {
+      this.filmingTap = this.context.createMediaStreamDestination();
+      this.master.connect(this.filmingTap);
+    }
+    return this.filmingTap.stream;
   }
 
   // Les navigateurs bloquent le son tant que l'utilisateur n'a pas interagi avec la page :
@@ -178,6 +183,11 @@ export class AudioManager {
     };
     this.context.addEventListener("statechange", check);
     return () => this.context.removeEventListener("statechange", check);
+  }
+
+  // Muted, except while filming: the recording takes every sound, the speakers' gain applies the mute.
+  private get silenced(): boolean {
+    return this.muted && !this.speakers;
   }
 
   get settings(): { volume: number; muted: boolean } {
@@ -241,7 +251,7 @@ export class AudioManager {
   }
 
   private playSynth(id: SoundId, { volume = 1, pan = 0, priority = false }: PlayOptions = {}) {
-    if (this.muted || volume <= 0.01) return;
+    if (this.silenced || volume <= 0.01) return;
     const now = this.context.currentTime;
     if (!priority) {
       if (this.activeSounds >= MAX_CONCURRENT_SOUNDS) return;
@@ -306,7 +316,7 @@ export class AudioManager {
 
   // Joue une variante, tirée au hasard, d'un groupe de sons enregistrés (chargé au premier usage).
   async playSample(id: string, { volume = 1, pan = 0, priority = false, rate = 1 }: PlayOptions = {}) {
-    if (this.muted || volume <= 0.01) return;
+    if (this.silenced || volume <= 0.01) return;
     const variants = await this.loadSample(id);
     if (!variants.length) return;
     const now = this.context.currentTime;
@@ -339,7 +349,7 @@ export class AudioManager {
   // offset : instant du son où commencer (secondes ; une boucle reprend aussi à cet instant).
   async playTrack(recipe: string, options: PlayOptions & { loop?: boolean; offset?: number } = {}): Promise<{ stop(): void } | null> {
     const { volume = 1, pan = 0, rate = 1, loop = false, offset = 0 } = options;
-    if (this.muted || volume <= 0.01) return null;
+    if (this.silenced || volume <= 0.01) return null;
     if (recipe.startsWith(GAME_SOUND)) {
       const id = recipe.slice(GAME_SOUND.length);
       if (id in SOUNDS) {

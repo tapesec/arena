@@ -995,13 +995,13 @@ export class MapStage {
     this.ambience?.emit(name, x, y, z, count, scale);
   }
 
-  // Surface où poser ce qui flotte au-dessus du sol (marques des sorts, brouillard de guerre) : le sol, ou l'eau qui le
-  // recouvre.
   // Bank at a ground position (BANK.aube when the banks are not computed yet).
   bankAtPosition(x: number, z: number): number {
     return this.banks && this.map ? bankAt(this.banks, this.map.size, x, z) : BANK.aube;
   }
 
+  // Surface où poser ce qui flotte au-dessus du sol (marques des sorts, brouillard de guerre) : le sol, ou l'eau qui le
+  // recouvre.
   surfaceAt(x: number, z: number): number {
     // En jeu, le sol des règles (tablier du pont compris) ; dans l'éditeur, le relief en cours d'édition.
     const ground = this.viewer ? terrainHeight(x, z) : this.grids ? mapHeight(this.grids, x, z) : 0;
