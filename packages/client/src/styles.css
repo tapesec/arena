@@ -2619,6 +2619,69 @@ html.touch .training-bar {
   left: calc(env(safe-area-inset-left) + 12px);
 }
 
+/* Bulle du tutoriel : à gauche sous le cadre du groupe, le centre de l'écran (le joueur et Brakk) restant dégagé. */
+.training-bubble {
+  position: absolute;
+  top: 120px;
+  left: 16px;
+  width: min(380px, calc(100vw - 32px));
+  padding: 14px 18px;
+  border: 1px solid rgba(255, 215, 106, 0.55);
+  border-radius: 10px;
+  background: rgba(12, 16, 26, 0.9);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.5);
+  color: #e8e8e8;
+  pointer-events: auto;
+}
+
+.training-progress {
+  margin: 0 0 4px;
+  color: #8a93a3;
+  font-size: 12px;
+}
+
+.training-title {
+  margin: 0 0 6px;
+  color: #ffd76a;
+  font-size: 17px;
+}
+
+.training-text {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.training-next {
+  display: block;
+  margin: 12px 0 0 auto;
+  padding: 8px 20px;
+}
+
+/* Tactile : sous le bouton « Passer » et les réglages du haut, plus étroite pour laisser voir l'arène. */
+html.touch .training-bubble {
+  top: calc(env(safe-area-inset-top) + 52px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(400px, calc(100vw - 24px));
+  padding: 10px 14px;
+}
+
+html.touch .training-title { font-size: 15px; }
+html.touch .training-text { font-size: 13px; }
+
+/* Élément dont parle l'étape : un liseré doré qui pulse. */
+.training-focus {
+  outline: 2px solid #ffd76a;
+  outline-offset: 3px;
+  border-radius: 6px;
+  animation: training-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes training-pulse {
+  50% { outline-color: rgba(255, 215, 106, 0.25); }
+}
+
 .home-credits-toggle {
   position: absolute;
   left: 16px;

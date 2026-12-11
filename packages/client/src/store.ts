@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { currentLanguage, setLanguage as applyLanguage, type Language } from "./i18n";
-import { cleanName, defaultPlayerName, type ClassId, type EffectKind, type MatchPhase, type MatchSummary, type OrderId, type RelativePosition } from "@arena/shared";
+import { cleanName, defaultPlayerName, type ClassId, type EffectKind, type MatchPhase, type MatchSummary, type OrderId, type RelativePosition, type TrainingStepId } from "@arena/shared";
 import { readItem, writeItem } from "./storage";
 import { takeInviteFromUrl, type Invite } from "./invite";
 
@@ -205,6 +205,8 @@ export interface GameActions {
   selectTarget: (playerId: string) => void;
   // Se cibler soi-même (clic sur son propre cadre, comme F1).
   selectSelf: () => void;
+  // Tutoriel : passer à l'étape suivante (bouton « Suivant » d'une explication).
+  trainingNext: () => void;
   // Lancer une compétence (clic sur la barre d'action).
   castAbility: (abilityId: string) => void;
   // Roulade (clic sur sa case, comme Espace).
@@ -249,6 +251,9 @@ interface HudState {
   inGame: boolean;
   // La « partie » en cours est le tutoriel, sur l'arène d'entraînement (voir server/src/TrainingRoom.ts).
   training: boolean;
+  // Étape du tutoriel en cours (annoncée par la salle), null avant la première.
+  trainingStep: TrainingStepId | null;
+  setTrainingStep: (step: TrainingStepId) => void;
   // Change à chaque nouvelle partie pour reconnecter proprement le jeu.
   gameKey: number;
   // Pseudo saisi à l'accueil, envoyé au serveur en rejoignant une partie.
@@ -338,6 +343,7 @@ const KILLS_KEPT = 8;
 
 const freshGame = {
   status: "connecting" as ConnectionStatus,
+  trainingStep: null,
   error: null,
   match: null,
   teammates: [],
@@ -373,6 +379,7 @@ function initialPlayerName(): string {
 export const useHudStore = create<HudState>((set) => ({
   inGame: false,
   training: false,
+  setTrainingStep: (trainingStep) => set({ trainingStep }),
   gameKey: 0,
   playerName: initialPlayerName(),
   tutorialOpen: false,

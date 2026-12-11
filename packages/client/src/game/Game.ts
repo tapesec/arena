@@ -81,6 +81,8 @@ import { COMMON_SOUND_CHOICES, audio, choiceRecipes } from "../audio/AudioManage
 import { Shadows } from "./shadows";
 import { MapStage } from "../mapStage";
 import { StartMarkers } from "./startMarkers";
+import { CampFlag } from "./campFlag";
+import { TRAINING_NEXT_MESSAGE, TRAINING_STEP_MESSAGE, type TrainingStepId } from "@arena/shared";
 import type { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
 import { FogOfWar, type FogWatcher } from "./FogOfWar";
 import { SpellEffects } from "./SpellEffects";
@@ -213,6 +215,8 @@ const AUTO_ATTACK_ID = "auto";
 const BOSS_MUSIC_MARGIN = 10;
 // Portée d'aggro du Kraken sur la carte (m).
 const BOSS_RANGE = ARENA_BOSS.range;
+// Pied du drapeau de l'Aube de l'arène d'entraînement : au nord, entre les mannequins et la palissade.
+const TRAINING_FLAG = { x: 0, z: 17.6 };
 // Elle s'arrête quand on est mort, ou à plus de sa portée + BOSS_MUSIC_LEAVE m pendant BOSS_MUSIC_LEAVE_SECONDS s.
 const BOSS_MUSIC_LEAVE = 20;
 const BOSS_MUSIC_LEAVE_SECONDS = 3;
@@ -242,6 +246,8 @@ export class Game {
   // Contrôle de zones : stèles, drapeaux, cercles de prise, soleils et lunes au sol ; camps des zones déjà appliqués à
   // la végétation et à la lumière de la carte.
   private controlVisuals: ControlVisuals | null = null;
+  // Tutoriel : le drapeau de l'Aube, planté derrière les mannequins de l'arène d'entraînement.
+  private trainingFlag: CampFlag | null = null;
   private zoneSceneryKey = ",,";
   private minimapKey = "";
   private mapAudioStarted = false;
@@ -441,6 +447,7 @@ export class Game {
       setBotClass: (botId, classId) => this.room.send("setBotClass", { botId, classId }),
       selectTarget: (playerId) => this.setTarget(playerId),
       selectSelf: () => this.setTarget(this.room.sessionId),
+      trainingNext: () => this.room.send(TRAINING_NEXT_MESSAGE),
       castAbility: (abilityId) => this.castAbility(abilityId),
       roll: () => this.handleAction("roll"),
       toggleAttack: () => this.handleAction("toggleAttack"),
@@ -488,6 +495,7 @@ export class Game {
     this.mapStage?.dispose();
     this.startMarkers?.dispose();
     this.controlVisuals?.dispose();
+    this.trainingFlag?.dispose();
     this.shadows?.dispose();
     this.gameAudio.dispose();
     this.sendPerf();
@@ -763,7 +771,10 @@ export class Game {
     createSky(this.scene);
     const skyLight = this.scene.lights.find((light) => light.getClassName() === "HemisphericLight") as HemisphericLight;
     this.mapStage = new MapStage({ scene: this.scene, sun, skyLight, shadows: this.shadows });
-    if (this.training) return;
+    if (this.training) {
+      this.trainingFlag = new CampFlag(this.scene, 0, TRAINING_FLAG.x, terrainHeight(TRAINING_FLAG.x, TRAINING_FLAG.z), TRAINING_FLAG.z, Math.PI, (meshes) => this.shadows?.cast(meshes));
+      return;
+    }
     this.startMarkers = new StartMarkers(this.scene);
     this.controlVisuals = new ControlVisuals(this.scene, normalizeControl(ARENA_MAP.control), this.spellEffects.particleFactory, (x, z) => terrainHeight(x, z), (meshes) => this.shadows?.cast(meshes));
   }
@@ -851,6 +862,8 @@ export class Game {
 
   private bindMessages() {
     const hud = useHudStore.getState();
+    // Tutoriel : l'étape en cours (voir server/src/TrainingRoom.ts).
+    if (this.training) this.room.onMessage(TRAINING_STEP_MESSAGE, ({ step }: { step: TrainingStepId }) => hud.setTrainingStep(step));
     this.room.onMessage("combat", (event: CombatEvent) => {
       // On frappe le Kraken : son combat commence (sa musique).
       // (Pas les tics d'un effet sur la durée : posé de près, il continuerait de relancer la musique de loin.)
@@ -1448,8 +1461,8 @@ export class Game {
       player.update(smoothing, campSwap, this.self?.state.team ?? null);
       const enemy = !!this.self && player.state.team !== this.self.state.team;
       const classId = player.state.classId;
-      // Un allié se reconnaît à son pseudo, un ennemi à sa classe.
-      const name = enemy ? (classId ? className(classId) : "") : player.state.name;
+      // Un allié se reconnaît à son pseudo, un ennemi à sa classe (au tutoriel, Brakk à son nom, celui des textes).
+      const name = enemy && !this.training ? (classId ? className(classId) : "") : player.state.name;
       // Avec ?bots (serveur de développement) : l'objectif de chaque bot et l'action qu'il vient de choisir.
       const label = SHOW_BOT_INTENTS && player.state.intent ? `${name} ‹ ${player.state.intent} ›` : name;
       const side = enemy ? "enemy" : player === this.self ? "self" : "ally";
@@ -1513,6 +1526,7 @@ export class Game {
     this.updateFinalAudio();
     const myCamp = this.self ? campOfTeam(this.self.state.team, this.matchState.campSwap) : -1;
     this.controlVisuals?.update(dt, this.matchState.zones, this.matchState.pickups, myCamp);
+    this.trainingFlag?.update(dt);
     this.updateZoneScenery();
     this.controlVisuals?.updateArena(phase === "fighting", this.matchState.shrinkRadius ?? 0, myCamp);
     this.startMarkers?.update(this.self ? campOfTeam(this.self.state.team, this.matchState.campSwap) : -1, phase !== "fighting" && phase !== "ended");

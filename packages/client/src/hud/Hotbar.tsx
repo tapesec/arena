@@ -91,7 +91,7 @@ export function AbilitySlot({
   const comboReady = shownId !== abilityId && !queued;
   const classes = ["slot", `slot-${status.state}`, active && "slot-active", queued && "slot-queued", comboReady && "slot-combo-ready", className];
   return (
-    <div className={classes.filter(Boolean).join(" ")} style={{ color: abilityColor(shownId), ...style }} {...handlers}>
+    <div className={classes.filter(Boolean).join(" ")} data-ability={abilityId} style={{ color: abilityColor(shownId), ...style }} {...handlers}>
       {/* Remontée à chaque étape de l'enchaînement pour rejouer son apparition. */}
       <span key={shownId} className="slot-icon" dangerouslySetInnerHTML={{ __html: abilityIcon(shownId) ?? "" }} />
       {comboReady && <span key={`timer-${shownId}`} className="slot-combo-timer" style={{ animationDuration: `${COMBO_WINDOW}s` }} />}

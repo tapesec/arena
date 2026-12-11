@@ -1,38 +1,81 @@
 import { Room, type Client } from "colyseus";
 import { StateView } from "@colyseus/schema";
-import { TICK_RATE, TRAINING_MAP, cleanName, getClass, startFacingOf, startZoneOf, withMap, type ClassId } from "@arena/shared";
+import {
+  NO_INPUT,
+  STICK_DISTANCE,
+  TICK_RATE,
+  TRAINING_MAP,
+  TRAINING_NEXT_MESSAGE,
+  TRAINING_NPC_ID,
+  TRAINING_STEPS,
+  TRAINING_STEP_MESSAGE,
+  cleanName,
+  distance,
+  facingTowards,
+  getClass,
+  startFacingOf,
+  startZoneOf,
+  withMap,
+  type AbilityUsedEvent,
+  type ClassId,
+  type CombatEvent,
+  type EffectKind,
+  type InterruptEvent,
+  type TrainingStepId,
+} from "@arena/shared";
 import { CombatSystem } from "./CombatSystem";
+import { removeEffect } from "./combat/effectStore";
 import { PlayerRuntime, initVitals } from "./PlayerRuntime";
 import { ArenaState, LoadingState, PlayerState } from "./state";
 import { sanitizeInput } from "./ArenaRoom";
 import { telemetry } from "./telemetry";
 
 // Tutoriel (décidé le 2026-12-11) : une salle pour un seul joueur, sur l'arène d'entraînement de 40 × 40 m
-// (maps/entrainement.json, bordée par la forêt de l'éditeur). Il y affronte un PNJ au centre, qui ne fait rien et ne
-// meurt pas. Ni bots, ni contrôle de zones, ni brouillard de guerre : il voit tout.
+// (maps/entrainement.json). Le joueur y affronte un PNJ au centre, qui ne meurt pas, en suivant les étapes de
+// TRAINING_STEPS : la salle annonce chacune au client (qui en affiche la bulle) et passe à la suivante quand le joueur a
+// fait ce qu'elle demande, ou, pour une explication, quand il appuie sur « Suivant » (le combat est alors en pause).
+// Ni bots, ni contrôle de zones, ni brouillard de guerre.
 //
 // Le serveur n'a qu'une carte en vigueur, celle des parties : chaque appel de la salle (commandes, tic) tourne sur
 // l'arène d'entraînement le temps de son exécution (withMap).
 
-// Le PNJ : son identifiant, son nom, sa classe et sa place (le centre de l'arène, tourné vers l'entrée).
-const NPC_ID = "pnj";
+const NPC_ID = TRAINING_NPC_ID;
 const NPC_NAME = "Brakk";
 const NPC_CLASS: ClassId = "lame";
-// Classe du joueur au début du tutoriel : le corps à corps d'abord.
-const PLAYER_CLASS: ClassId = "gardien";
-// Sous cette part de sa vie, le PNJ la retrouve toute : il ne meurt pas.
-const NPC_MIN_HP = 0.3;
+// Sous cette part de leur vie, le joueur et le PNJ la retrouvent toute : personne ne meurt.
+const MIN_HP = 0.3;
+// Place du PNJ face à l'Arcaniste : assez loin pour le voir venir (il marche vers le joueur à l'étape de la Nova).
+const NPC_FAR = { x: 0, z: 6 };
+// Immunités que laisse un contrôle à sa fin (voir CombatSystem), retirées à Brakk pendant les actions.
+const NPC_IMMUNITIES: EffectKind[] = ["immuneMez", "immuneStun", "immuneRoot"];
+
+// Ce que fait le PNJ à chaque étape : rien, marcher jusqu'au joueur (sans frapper), ou le frapper.
+type NpcMode = "idle" | "approach" | "attack";
+const NPC_MODES: Partial<Record<TrainingStepId, NpcMode>> = {
+  frostNova: "approach",
+  rootBroken: "attack",
+  interrupt: "attack",
+  interrupted: "attack",
+  concentration: "attack",
+};
 
 export class TrainingRoom extends Room<{ state: ArenaState }> {
   maxClients = 1;
   state = new ArenaState();
 
   private combat = new CombatSystem({
-    broadcast: (type, message) => this.broadcast(type, message),
+    broadcast: (type, message) => {
+      this.broadcast(type, message);
+      this.onCombat(type, message);
+    },
     sendTo: (playerId, type, message) => this.clients.getById(playerId)?.send(type, message),
     announce: (type, message) => this.broadcast(type, message),
   });
   private elapsedMs = 0;
+  private playerId: string | null = null;
+  private stepIndex = 0;
+  // Étape de la Concentration : le joueur l'a activée (son Trait de feu suivant tient malgré les coups).
+  private concentrated = false;
 
   messages = {
     input: (client: Client, message: unknown) =>
@@ -46,13 +89,18 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
         const targetId = (message as { targetId?: unknown } | null)?.targetId;
         this.combat.setTarget(client.sessionId, typeof targetId === "string" ? targetId : null);
       }),
-    toggleAttack: (client: Client) => this.onMap(() => this.combat.toggleAttack(client.sessionId)),
+    // Pendant une explication, le combat est en pause : ni attaque, ni compétence, ni roulade.
+    toggleAttack: (client: Client) => this.onMap(() => this.acting && this.combat.toggleAttack(client.sessionId)),
     cast: (client: Client, message: unknown) =>
       this.onMap(() => {
         const abilityId = (message as { abilityId?: unknown } | null)?.abilityId;
-        if (typeof abilityId === "string") this.combat.useAbility(client.sessionId, abilityId);
+        if (typeof abilityId === "string" && this.acting) this.combat.useAbility(client.sessionId, abilityId);
       }),
-    roll: (client: Client) => this.onMap(() => this.combat.roll(client.sessionId)),
+    roll: (client: Client) => this.onMap(() => this.acting && this.combat.roll(client.sessionId)),
+    [TRAINING_NEXT_MESSAGE]: () =>
+      this.onMap(() => {
+        if (this.state.phase === "fighting" && this.step.kind === "explain" && this.stepIndex < TRAINING_STEPS.length - 1) this.next();
+      }),
     // Avancement du chargement du client, en pourcentage : le tutoriel commence quand il a tout chargé.
     loadProgress: (client: Client, message: unknown) => {
       const progress = (message as { progress?: unknown } | null)?.progress;
@@ -64,6 +112,22 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
     // joueur (ce que fait Colyseus d'un message sans destinataire).
     _: () => {},
   };
+
+  private get step() {
+    return TRAINING_STEPS[this.stepIndex];
+  }
+
+  private get acting(): boolean {
+    return this.state.phase === "fighting" && this.step.kind === "action";
+  }
+
+  private get player(): PlayerRuntime | undefined {
+    return this.playerId ? this.combat.players.get(this.playerId) : undefined;
+  }
+
+  private get npc(): PlayerRuntime | undefined {
+    return this.combat.players.get(NPC_ID);
+  }
 
   onCreate() {
     this.state.phase = "loading";
@@ -85,7 +149,8 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
     const player = new PlayerState();
     player.name = cleanName(typeof options?.name === "string" ? options.name : "") || "Recrue";
     player.team = 0;
-    player.classId = PLAYER_CLASS;
+    player.classId = TRAINING_STEPS[0].classId;
+    this.playerId = client.sessionId;
     this.state.players.set(client.sessionId, player);
     this.state.playerCount = 1;
     this.addLoadingEntry(client.sessionId, 0);
@@ -96,9 +161,10 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
   }
 
   onLeave(client: Client) {
-    telemetry("training_leave", { room: this.roomId, phase: this.state.phase, seconds: Math.round(this.elapsedMs / 1000) });
+    telemetry("training_leave", { room: this.roomId, step: this.state.phase === "fighting" ? this.step.id : this.state.phase, seconds: Math.round(this.elapsedMs / 1000) });
     this.onMap(() => this.combat.remove(client.sessionId));
     this.state.players.delete(client.sessionId);
+    this.playerId = null;
   }
 
   private onMap<T>(fn: () => T): T {
@@ -124,9 +190,63 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
       if (loaded) this.start();
       return;
     }
+    // Explication en cours : tout est figé.
+    if (!this.acting) return;
+    const player = this.player;
+    const npc = this.npc;
+    if (!player || !npc) return;
+    // Rien ne manque pour réussir l'étape : recharges finies, ressource pleine.
+    player.cooldowns.clear();
+    if (player.state.maxMana) player.state.mana = player.state.maxMana;
+    if (player.state.maxEndurance) player.state.endurance = player.state.maxEndurance;
+    // Ni immunité aux contrôles pour Brakk : un stun ou un root fini, le joueur peut le refaire aussitôt.
+    for (const effect of [...npc.effects]) if (NPC_IMMUNITIES.includes(effect.kind)) removeEffect(npc, effect);
+    this.driveNpc(npc, player);
     this.combat.tick(dt);
-    const npc = this.combat.players.get(NPC_ID);
-    if (npc && npc.state.hp < npc.state.maxHp * NPC_MIN_HP) npc.state.hp = npc.state.maxHp;
+    for (const unit of [player, npc]) if (unit.state.hp < unit.state.maxHp * MIN_HP) unit.state.hp = unit.state.maxHp;
+    // Étapes qui se vérifient à chaque tic (les autres suivent les événements du combat, voir onCombat).
+    if (this.step.id === "target" && player.targetId === NPC_ID) this.next();
+    // Le root a pris fin sans que le joueur le casse : on le lui refait poser.
+    else if (this.step.id === "breakRoot" && !npc.has("root")) this.goTo("frostNova");
+  }
+
+  // Le PNJ marche vers le joueur jusqu'au contact, puis, s'il doit frapper, active son attaque automatique.
+  private driveNpc(npc: PlayerRuntime, player: PlayerRuntime) {
+    const mode = NPC_MODES[this.step.id] ?? "idle";
+    const towards = facingTowards(npc.state, player.state);
+    const far = distance(npc.state, player.state) > STICK_DISTANCE + 0.3;
+    if (mode === "idle") this.combat.setInput(NPC_ID, NO_INPUT);
+    else this.combat.setInput(NPC_ID, far ? { ...NO_INPUT, up: true, steer: true, yaw: towards } : { ...NO_INPUT, steer: true, yaw: towards });
+    const attacking = mode === "attack";
+    if (attacking) npc.targetId = player.id;
+    npc.state.attacking = attacking;
+  }
+
+  // Événements du combat : l'action demandée par l'étape est-elle faite ?
+  private onCombat(type: string, message: unknown) {
+    if (!this.acting || !this.playerId) return;
+    const step = this.step.id;
+    const fromPlayer = (event: CombatEvent, ...abilities: string[]) =>
+      event.sourceId === this.playerId && event.targetId === NPC_ID && abilities.includes(event.abilityId);
+    if (type === "combat") {
+      const event = message as CombatEvent;
+      // Un coup esquivé ou bloqué compte aussi : le joueur a bien fait ce qu'on lui demandait.
+      const landed = event.kind === "damage" || event.kind === "evaded" || event.kind === "blocked";
+      if (step === "autoAttack" && landed && fromPlayer(event, "auto")) this.next();
+      else if (step === "powerStrike" && landed && fromPlayer(event, "powerStrike")) this.next();
+      else if (step === "shieldBash" && event.kind === "cc" && event.detail === "stun" && fromPlayer(event, "shieldBash")) this.next();
+      else if (step === "firebolt" && event.kind === "damage" && fromPlayer(event, "firebolt")) this.next();
+      else if (step === "frostNova" && event.kind === "cc" && event.detail === "root" && fromPlayer(event, "frostNova")) this.next();
+      // Le dégât est annoncé avant de briser le root (voir CombatSystem.dealDamage).
+      else if (step === "breakRoot" && event.kind === "damage" && event.sourceId === this.playerId && event.targetId === NPC_ID && this.npc?.has("root")) this.next();
+      else if (step === "concentration" && this.concentrated && event.kind === "damage" && fromPlayer(event, "firebolt")) this.next();
+    } else if (type === "ability") {
+      const used = message as AbilityUsedEvent;
+      if (step === "concentration" && used.casterId === this.playerId && used.abilityId === "concentration") this.concentrated = true;
+    } else if (type === "interrupt") {
+      const event = message as InterruptEvent;
+      if (step === "interrupt" && event.casterId === this.playerId && event.reason === "damage") this.next();
+    }
   }
 
   // Tout le monde a chargé : le joueur à l'entrée (au sud), le PNJ au centre, face à face.
@@ -138,12 +258,60 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
     this.state.players.forEach((player, id) => {
       const classDef = getClass(player.classId)!;
       initVitals(player, classDef);
-      const npc = id === NPC_ID;
-      const spot = npc ? { x: 0, z: 0 } : startZoneOf(0, false);
-      player.x = spot.x;
-      player.z = spot.z;
-      player.facing = npc ? startFacingOf(1, false) : startFacingOf(0, false);
       this.combat.add(new PlayerRuntime(id, player, classDef));
     });
+    this.place(NPC_ID, { x: 0, z: 0 });
+    if (this.playerId) this.place(this.playerId, startZoneOf(0, false));
+    this.goTo(TRAINING_STEPS[0].id);
+  }
+
+  private next() {
+    this.goTo(TRAINING_STEPS[this.stepIndex + 1].id);
+  }
+
+  private goTo(id: TrainingStepId) {
+    const index = TRAINING_STEPS.findIndex((step) => step.id === id);
+    const previous = this.step;
+    this.stepIndex = index;
+    const step = this.step;
+    this.concentrated = false;
+    const player = this.player;
+    // Changement de classe (Gardien, puis Arcaniste) : un nouveau personnage, de retour à l'entrée, et le PNJ plus loin
+    // (il viendra au contact pendant les étapes suivantes).
+    if (player && step.classId !== player.classDef.id) {
+      this.switchClass(player, step.classId);
+      this.place(player.id, startZoneOf(0, false));
+      this.place(NPC_ID, NPC_FAR);
+    }
+    // Le PNJ qui cesse de frapper range son arme.
+    if (NPC_MODES[step.id] !== "attack" && this.npc) this.npc.state.attacking = false;
+    telemetry("training_step", { room: this.roomId, step: step.id, from: previous.id, seconds: Math.round(this.elapsedMs / 1000) });
+    this.broadcast(TRAINING_STEP_MESSAGE, { step: step.id });
+  }
+
+  // Remplace le personnage du joueur par un de cette classe, vie et ressource pleines, toujours sur le PNJ.
+  private switchClass(player: PlayerRuntime, classId: ClassId) {
+    const classDef = getClass(classId)!;
+    const state = player.state;
+    this.combat.remove(player.id);
+    state.classId = classId;
+    state.attacking = false;
+    state.queuedAbility = "";
+    state.mana = state.maxMana = 0;
+    state.endurance = state.maxEndurance = 0;
+    initVitals(state, classDef);
+    const runtime = new PlayerRuntime(player.id, state, classDef);
+    runtime.targetId = NPC_ID;
+    this.combat.add(runtime);
+  }
+
+  private place(id: string, spot: { x: number; z: number }) {
+    const runtime = this.combat.players.get(id);
+    if (!runtime) return;
+    const npc = id === NPC_ID;
+    runtime.state.x = spot.x;
+    runtime.state.z = spot.z;
+    runtime.state.facing = npc ? startFacingOf(1, false) : startFacingOf(0, false);
+    runtime.input = NO_INPUT;
   }
 }

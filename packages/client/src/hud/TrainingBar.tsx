@@ -1,11 +1,16 @@
 // Tutoriel, sur l'arène d'entraînement (décidé le 2026-12-11) : lancé d'office à la première visite, puis par le bouton
-// « Faire le tutoriel » de l'accueil. Passé ou terminé, il est retenu comme fait dans ce navigateur, et le joueur part
-// aussitôt dans la file d'attente d'une partie.
+// « Faire le tutoriel » de l'accueil. La salle annonce l'étape en cours (voir server/src/TrainingRoom.ts) ; une bulle en
+// haut de l'écran l'explique, met en avant l'élément de l'interface dont elle parle et, pour une explication, propose
+// « Suivant ». Passé ou terminé, le tutoriel est retenu comme fait dans ce navigateur, et le joueur part aussitôt dans
+// la file d'attente d'une partie.
+import { useEffect } from "react";
+import { TRAINING_STEPS, barAbilities, getClass, type TrainingStepId } from "@arena/shared";
 import { audio } from "../audio/AudioManager";
 import { UI_SOUNDS } from "../game/commonSounds";
-import { t } from "../i18n";
+import { t, type TextKey } from "../i18n";
 import { readItem, writeItem } from "../storage";
 import { useHudStore } from "../store";
+import { IS_TOUCH } from "../touch";
 
 const DONE_KEY = "arena.trainingDone";
 
@@ -20,13 +25,107 @@ function finishTraining() {
   useHudStore.getState().joinGame();
 }
 
-// En haut à droite pendant le tutoriel : le passer à tout moment.
+// Compétence dont parle l'étape (sa touche dans le texte, sa case mise en avant).
+const STEP_ABILITY: Partial<Record<TrainingStepId, string>> = {
+  powerStrike: "powerStrike",
+  shieldBash: "shieldBash",
+  firebolt: "firebolt",
+  frostNova: "frostNova",
+  breakRoot: "firebolt",
+  interrupt: "firebolt",
+  concentration: "concentration",
+};
+
+// Élément de l'interface mis en avant à chaque étape (sélecteur CSS), en plus de la case de sa compétence.
+const STEP_FOCUS: Partial<Record<TrainingStepId, string>> = {
+  autoAttack: IS_TOUCH ? ".touch-attack" : "",
+  targetFrame: ".unit-card-mirror",
+  abilities: IS_TOUCH ? ".touch-pad" : ".hotbar",
+  stunned: ".combat-afflictions-mirror",
+  casting: ".combat-center",
+  rooted: ".combat-afflictions-mirror",
+};
+const FOCUS_CLASS = "training-focus";
+
+// Touche (1 à 8) de cette compétence sur la barre du joueur.
+function abilityKey(classId: string, abilityId: string): string {
+  const classDef = getClass(classId);
+  const index = classDef ? barAbilities(classDef).indexOf(abilityId) : -1;
+  return index >= 0 ? String((index + 1) % 10) : "";
+}
+
 export function TrainingBar() {
+  const step = useHudStore((s) => s.trainingStep);
+  const classId = useHudStore((s) => s.self?.classId ?? "");
+  const actions = useHudStore((s) => s.actions);
+  const index = step ? TRAINING_STEPS.findIndex((s) => s.id === step) : -1;
+  const info = index >= 0 ? TRAINING_STEPS[index] : null;
+  const last = index === TRAINING_STEPS.length - 1;
+  const explain = info?.kind === "explain";
+
+  // Mise en avant : la classe est reposée régulièrement, React réécrivant les classes des éléments qu'il redessine.
+  useEffect(() => {
+    if (!step) return;
+    const ability = STEP_ABILITY[step];
+    const selector = [STEP_FOCUS[step], ability && `[data-ability="${ability}"]`].filter(Boolean).join(", ");
+    if (!selector) return;
+    const apply = () => document.querySelectorAll(selector).forEach((el) => el.classList.add(FOCUS_CLASS));
+    apply();
+    const timer = window.setInterval(apply, 200);
+    return () => {
+      window.clearInterval(timer);
+      document.querySelectorAll(`.${FOCUS_CLASS}`).forEach((el) => el.classList.remove(FOCUS_CLASS));
+    };
+  }, [step]);
+
+  // Entrée : « Suivant » (ou la partie, à la fin) sur une explication.
+  useEffect(() => {
+    if (!explain) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Enter" || event.repeat) return;
+      event.preventDefault();
+      if (last) finishTraining();
+      else actions?.trainingNext();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [explain, last, actions]);
+
+  const text = (): string => {
+    if (!step) return "";
+    const ability = STEP_ABILITY[step];
+    const params = { key: ability ? abilityKey(classId, ability) : "", fire: abilityKey(classId, "firebolt") };
+    const touchKey = `training.${step}.touch` as TextKey;
+    const touch = IS_TOUCH && t(touchKey) !== touchKey;
+    return t((touch ? touchKey : `training.${step}.text`) as TextKey, params);
+  };
+
   return (
-    <div className="training-bar">
-      <button type="button" className="secondary-button training-skip" onMouseDown={(e) => e.preventDefault()} onClick={finishTraining}>
-        {t("training.skip")}
-      </button>
-    </div>
+    <>
+      {!last && (
+        <div className="training-bar">
+          <button type="button" className="secondary-button training-skip" onMouseDown={(e) => e.preventDefault()} onClick={finishTraining}>
+            {t("training.skip")}
+          </button>
+        </div>
+      )}
+      {step && info && (
+        <div className={`training-bubble training-${info.kind}`} role="status" aria-live="polite">
+          <p className="training-progress">{t("training.step", { n: index + 1, total: TRAINING_STEPS.length })}</p>
+          <h2 className="training-title">{t(`training.${step}.title` as TextKey)}</h2>
+          <p className="training-text">{text()}</p>
+          {explain && (
+            <button
+              type="button"
+              className="primary-button training-next"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => (last ? finishTraining() : actions?.trainingNext())}
+            >
+              {t(last ? "training.play" : "training.next")}
+            </button>
+          )}
+        </div>
+      )}
+    </>
   );
 }
