@@ -78,8 +78,9 @@ versionné) ; l'abonnement se confirme une fois par le lien de l'e-mail d'AWS. E
 
 ### Certificat Origin CA (Cloudflare → AWS)
 
-Dans Cloudflare : SSL/TLS → Origin Server → Create Certificate (noms `winorwipe.com` et `*.winorwipe.com`). Ranger
-le certificat et la clé privée dans deux paramètres SSM chiffrés, lus par le serveur à chaque déploiement :
+Dans Cloudflare, zone `twilightrift.io` : SSL/TLS → Origin Server → Create Certificate (noms `twilightrift.io` et
+`*.twilightrift.io`). Ranger le certificat et la clé privée dans deux paramètres SSM chiffrés, lus par le serveur à
+chaque déploiement (`--overwrite` s'ils existent déjà) :
 
 ```sh
 aws ssm put-parameter --profile lionnel-perso --region eu-west-3 --type SecureString \
@@ -118,7 +119,7 @@ La zone `winorwipe.com` est créée à la main avec le domaine ; Terraform gère
 sinon l'apply échoue sur un doublon) :
 
 - DNS en mode proxy : `winorwipe.com` (`A` vers l'IP du serveur) et `assets` (`CNAME` vers le bucket) ;
-- SSL **Full (strict)** et redirection vers HTTPS ;
+- SSL **Full** (nginx n'a plus de certificat pour ce nom, voir « Moving to twilightrift.io ») et redirection vers HTTPS ;
 - règle de configuration : SSL **Flexible** pour `assets.winorwipe.com` (l'adresse site web de S3 ne parle que HTTP) ;
 - règle d'en-têtes de réponse : `Access-Control-Allow-Origin: https://winorwipe.com` sur `assets.winorwipe.com` ;
 - règle de cache : tout `assets.winorwipe.com` en cache (noms à empreinte), pour la durée annoncée par S3 ;
@@ -146,15 +147,18 @@ The game was renamed Twilight Rift. The move happens in two steps so the site ne
    DNS, Zone Settings, Config Settings, Zone Transform Rules, Cache Settings, Zone SSL & Certificates; Read on
    `arena-terraform-read`, Edit on `arena-terraform-edit`, Zone stays Read).
 
-The zone runs SSL "full" (`game_domain_ssl`): nginx still presents the winorwipe.com origin certificate. Check after
-the deploy: https://twilightrift.io loads and plays, assets included.
+Check after the deploy: https://twilightrift.io loads and plays, assets included.
 
-**Step 2: winorwipe.com redirects to twilightrift.io** (a later pull request: redirect rule, `game_domain_ssl =
-"strict"`). Before merging it: create an Origin CA certificate in the `twilightrift.io` zone (hosts `twilightrift.io`
-and `*.twilightrift.io`) and store it in the two SSM parameters (see « Certificat Origin CA »), with no other deploy in
-between (winorwipe.com's origin certificate is then gone, but its traffic is redirected at the edge); add Single
-Redirect (Read / Edit) on `winorwipe.com` to the tokens. Check: `curl -I "https://winorwipe.com/x?y=1"` answers a 301 to
-`https://twilightrift.io/x?y=1`.
+**Step 2: the origin certificate moves to twilightrift.io.** An Origin CA certificate created in the `twilightrift.io`
+zone (hosts `twilightrift.io` and `*.twilightrift.io`) replaced the winorwipe.com one in the two SSM parameters on
+2026-12-11 (see « Certificat Origin CA »). Both zones run SSL "full" while the next deploy installs it on nginx
+(Terraform applies before the install, so "strict" would reject the old certificate in between). Then a follow-up
+pull request turns twilightrift.io to "strict"; winorwipe.com stays "full" (nginx has no certificate for it any more).
+
+**Step 3: winorwipe.com** is removed, or redirected to twilightrift.io (to decide). Removing it means moving the assets
+to a new bucket first (the bucket name must match its host). Redirecting it means a Single Redirect rule (add Single
+Redirect, Read / Edit, on `winorwipe.com` to the tokens); check: `curl -I "https://winorwipe.com/x?y=1"` answers a 301
+to `https://twilightrift.io/x?y=1`.
 
 ## Ordre du premier déploiement
 
@@ -164,4 +168,4 @@ Redirect (Read / Edit) on `winorwipe.com` to the tokens. Check: `curl -I "https:
 2. Push sur `main` : la pipeline crée l'infrastructure et règle Cloudflare (le serveur n'est pas encore installé :
    manifeste des assets vide).
 3. `npm run deploy-assets`, puis commit et push du manifeste : la pipeline installe le serveur.
-4. https://winorwipe.com.
+4. https://twilightrift.io.
