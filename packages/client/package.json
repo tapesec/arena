@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:editor": "BUNDLED_DEV=1 vite",
     "build": "vite build",
     "preview:mobile": "VITE_LOCAL_PREVIEW=1 vite build --outDir dist-local && vite preview --outDir dist-local --host --port 4173 --strictPort",
     "typecheck": "tsc --noEmit",

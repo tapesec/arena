@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { readFile, rm, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import type { IncomingMessage, ServerResponse } from "node:http";
@@ -114,14 +114,24 @@ function sitePreview(): Plugin {
   return { name: "site-preview", transformIndexHtml: (html) => html.replaceAll("%SITE_URL%", SITE_URL) };
 }
 
-export default defineConfig({
+// Mode « full bundle » de Vite pour travailler sur l'éditeur (npm run dev:editor, qui pose BUNDLED_DEV=1) : le code
+// est servi en un paquet plutôt que module par module. La page de l'éditeur demande près de 300 scripts en une
+// trentaine de vagues d'imports, soit 13 s de chargement à 250 ms de latence (machine distante), 1,3 s en paquet. Ce
+// mode est expérimental et démarre plus lentement : le serveur de dev par défaut reste module par module.
+const BUNDLED_DEV = process.env.BUNDLED_DEV === "1";
+// Pages du site (les fichiers .html du dossier), dont le mode paquet a besoin.
+const PAGES = readdirSync(new URL(".", import.meta.url)).filter((file) => file.endsWith(".html"));
+
+export default defineConfig(({ command, isPreview }) => ({
   plugins: [react(), devFilesEndpoint(), excludeDevAssets(), sitePreview(), ...sentrySourceMaps()],
+  experimental: { bundledDev: BUNDLED_DEV && command === "serve" && !isPreview },
   // Navigateurs visés (2026-12-04) : iOS 15 et plus, au lieu de la cible par défaut de Vite (iOS 16.4) : une syntaxe
   // plus récente empêcherait le jeu de démarrer sur ces téléphones et tablettes (le code est réécrit pour eux).
   build: {
     target: ["es2020", "safari15", "ios15", "chrome90", "firefox90", "edge90"],
     // Source maps pour Sentry seulement (« hidden » : pas de lien dans les fichiers servis), supprimées après l'envoi.
     sourcemap: SENTRY_AUTH_TOKEN ? "hidden" : false,
+    ...(BUNDLED_DEV && command === "serve" && !isPreview && { rollupOptions: { input: PAGES } }),
   },
   server: {
     port: 5173,
@@ -136,4 +146,4 @@ export default defineConfig({
     // Vite refuse par défaut les noms de domaine inconnus : on autorise ceux des tunnels ngrok.
     allowedHosts: [".ngrok-free.app", ".ngrok-free.dev", ".ngrok.app", ".ngrok.dev"],
   },
-});
+}));
