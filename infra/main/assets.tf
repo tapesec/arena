@@ -80,3 +80,29 @@ resource "aws_s3_bucket_policy" "assets" {
 
   depends_on = [aws_s3_bucket_public_access_block.assets]
 }
+
+# Publication depuis les orbs Amp (npm run deploy-assets, décidé le 2026-12-11), par leur utilisateur (dev_assets.tf) :
+# ajouter des fichiers, sans en supprimer ni toucher à la configuration du bucket. Chaque fichier publié porte un nom à
+# empreinte et rien n'est jamais supprimé : une version du jeu déjà en ligne garde ses fichiers.
+resource "aws_iam_user_policy" "orb_assets_publish" {
+  name = "publication-assets"
+  user = aws_iam_user.dev_assets_reader.name
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid      = "ListBucket"
+        Effect   = "Allow"
+        Action   = "s3:ListBucket"
+        Resource = aws_s3_bucket.assets.arn
+      },
+      {
+        Sid      = "PutObjects"
+        Effect   = "Allow"
+        Action   = ["s3:PutObject", "s3:AbortMultipartUpload"]
+        Resource = "${aws_s3_bucket.assets.arn}/*"
+      },
+    ]
+  })
+}

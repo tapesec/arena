@@ -13,7 +13,9 @@
 //   --dry-run : liste ce qui serait envoyé, sans rien envoyer ni écrire.
 //   --local <dossier> : copie les fichiers publiés dans ce dossier au lieu du bucket, et écrit le manifeste (essai du
 //   jeu publié avec un serveur local ; remettre ensuite le manifeste avec git restore).
-//   AWS_PROFILE (défaut lionnel-perso), ASSETS_BUCKET (défaut assets.winorwipe.com). Outil requis : la CLI AWS.
+//   AWS_PROFILE (défaut lionnel-perso ; sans AWS_PROFILE, AWS_ACCESS_KEY_ID et AWS_SECRET_ACCESS_KEY sont pris dans
+//   l'environnement s'ils y sont, comme l'utilisateur des orbs Amp, voir infra/main/assets.tf), ASSETS_BUCKET (défaut
+//   assets.winorwipe.com). Outil requis : la CLI AWS.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -32,7 +34,9 @@ const DRY_RUN = process.argv.includes("--dry-run");
 const LOCAL_FLAG = process.argv.indexOf("--local");
 const LOCAL_DIR = LOCAL_FLAG >= 0 ? process.argv[LOCAL_FLAG + 1] : undefined;
 if (LOCAL_FLAG >= 0 && !LOCAL_DIR) throw new Error("--local demande un dossier");
-const PROFILE = process.env.AWS_PROFILE ?? "lionnel-perso";
+// Un profil de la CLI, ou des clés d'accès dans l'environnement (la CLI les lit alors d'elle-même).
+const KEYS = !process.env.AWS_PROFILE && !!process.env.AWS_ACCESS_KEY_ID;
+const PROFILE = KEYS ? null : (process.env.AWS_PROFILE ?? "lionnel-perso");
 const BUCKET = process.env.ASSETS_BUCKET ?? "assets.winorwipe.com";
 
 // Type de chaque extension (la CLI AWS ne connaît pas toutes) ; un fichier d'un autre type arrête le script.
@@ -192,7 +196,7 @@ function main() {
       if (!assets.some((asset) => asset.path.endsWith(ext))) continue;
       execFileSync(
         "aws",
-        ["s3", "sync", staging, `s3://${BUCKET}/`, "--profile", PROFILE, "--size-only", "--exclude", "*", "--include", `*${ext}`,
+        ["s3", "sync", staging, `s3://${BUCKET}/`, ...(PROFILE ? ["--profile", PROFILE] : []), "--size-only", "--exclude", "*", "--include", `*${ext}`,
           "--content-type", type, "--cache-control", CACHE_CONTROL, "--only-show-errors"],
         { stdio: "inherit" },
       );
