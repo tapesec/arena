@@ -1575,6 +1575,16 @@ describe("Contrôles", () => {
     world.combat.setInput(lame.id, keys({ up: true }));
     world.run(0.05);
     assert.equal(lame.state.lock, "");
+
+    // Un appui bref, lâché avant le tic suivant, lâche aussi le suivi : le personnage ne revient pas sur sa cible.
+    world.combat.setInput(lame.id, keys({}));
+    world.combat.toggleAttack(lame.id);
+    world.combat.toggleAttack(lame.id);
+    world.run(2);
+    assert.equal(lame.state.lock, "stick");
+    world.combat.setInput(lame.id, keys({ down: true }));
+    world.combat.setInput(lame.id, keys({}));
+    assert.equal(lame.state.lock, "", "appui bref");
   });
 
   it("une technique de mêlée suit l'ennemi ; viser un allié ou couper l'attaque ne suit pas", () => {

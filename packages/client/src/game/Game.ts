@@ -40,7 +40,6 @@ import {
   type AbilityUsedEvent,
   type CombatEvent,
   type CooldownEvent,
-  type SwingEvent,
   type GameErrorMessage,
   type InterruptEvent,
   type KillEvent,
@@ -82,7 +81,7 @@ import { Shadows } from "./shadows";
 import { MapStage } from "../mapStage";
 import { StartMarkers } from "./startMarkers";
 import { CampFlag } from "./campFlag";
-import { TRAINING_NEXT_MESSAGE, TRAINING_STEP_MESSAGE, type TrainingStepId } from "@arena/shared";
+import { TRAINING_NEXT_MESSAGE, TRAINING_STEP_MESSAGE, trainingAbilities, type TrainingStepId } from "@arena/shared";
 import type { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
 import { FogOfWar, type FogWatcher } from "./FogOfWar";
 import { SpellEffects } from "./SpellEffects";
@@ -981,7 +980,6 @@ export class Game {
       hud.startCooldown(event.abilityId, event.duration);
       this.gameAudio.onCooldown(event.duration);
     });
-    this.room.onMessage("swing", (event: SwingEvent) => hud.startSwing(event.remaining, event.struck));
     this.room.onMessage("error", (event: GameErrorMessage) => hud.flash(errorText(event.code, event.abilityId)));
     // Réponse d'un bot à un ordre : une bulle au-dessus de sa tête.
     this.room.onMessage("botReply", (message: BotReplyMessage) => {
@@ -1308,6 +1306,9 @@ export class Game {
 
   // Touche de la barre ou clic sur une case : ciblage automatique si besoin, puis lancement.
   private castAbility(abilityId: string) {
+    // Tutoriel : une compétence pas encore présentée (sa case est vide) ne part pas.
+    const step = this.training ? useHudStore.getState().trainingStep : null;
+    if (step && trainingAbilities(step)?.has(abilityId) === false) return;
     PlayerVisual.nextFrame();
     this.autoTarget(abilityId);
     const ability = getAbility(abilityId);

@@ -1,5 +1,5 @@
 // Barre d'action : compétences, roulade, jauge du coup d'arme, recharges.
-import { type CSSProperties, type HTMLAttributes, useEffect, useRef, useState } from "react";
+import { type CSSProperties, type HTMLAttributes, useEffect, useState } from "react";
 import {
   ROLL_COOLDOWN,
   ROLL_DISTANCE,
@@ -12,12 +12,21 @@ import {
   getAbility,
   getClass,
   isIncapacitated,
+  trainingAbilities,
 } from "@arena/shared";
 import { abilityColor, abilityIcon } from "../abilityBar";
 import { abilityStatus, errorText } from "../abilityStatus";
 import { formatDecimal, t } from "../i18n";
 import { useHudStore } from "../store";
 import { AbilityTooltip } from "./AbilityTooltip";
+
+// Tutoriel : la barre ne montre que les compétences déjà présentées (null : toutes). Les autres cases restent à leur
+// place, vides, pour que chaque compétence garde sa touche.
+export function useShownAbilities(): Set<string> | null {
+  const training = useHudStore((s) => s.training);
+  const step = useHudStore((s) => s.trainingStep);
+  return training && step ? trainingAbilities(step) : null;
+}
 
 // Barre d'action : une case par compétence, avec son icône (couleur de son école), sa touche, sa recharge en cadran
 // et son état (utilisable, ressource manquante, hors de portée, mauvaise position…). Survol : infobulle ; clic : lancer.
@@ -26,6 +35,7 @@ export function Hotbar() {
   const actions = useHudStore((s) => s.actions);
   const now = useCooldownClock();
   const [hovered, setHovered] = useState<string | null>(null);
+  const shownAbilities = useShownAbilities();
   const classDef = self ? getClass(self.classId) : undefined;
   if (!self || !classDef) return null;
 
@@ -37,6 +47,7 @@ export function Hotbar() {
           abilityId={abilityId}
           index={index}
           now={now}
+          className={shownAbilities && !shownAbilities.has(abilityId) ? "slot-hidden" : undefined}
           tooltip={hovered === abilityId}
           onMouseEnter={() => setHovered(abilityId)}
           onMouseLeave={() => setHovered((h) => (h === abilityId ? null : h))}
@@ -157,42 +168,6 @@ export function RollSlot({ now, className, touch = false }: { now: number; class
     </div>
   );
 }
-
-// Jauge de coup d'arme, au-dessus de la barre, tant que l'attaque automatique est active : elle se remplit jusqu'au
-// prochain coup, éclate quand l'arme frappe, et clignote en rouge, pleine, quand le coup est prêt mais ne peut pas
-// partir (hors de portée, pas de face...). Les techniques n'attendent plus l'arme (décidé le 2026-12-05).
-export function SwingBar() {
-  const attacking = useHudStore((s) => s.self?.attacking ?? false);
-  const swing = useHudStore((s) => s.swing);
-  const barRef = useRef<HTMLDivElement>(null);
-  const fillRef = useRef<HTMLDivElement>(null);
-
-  // La jauge avance à chaque image sans repasser par React.
-  useEffect(() => {
-    if (!attacking || !swing) return;
-    let frame = 0;
-    const update = () => {
-      const duration = swing.end - swing.start;
-      const progress = duration > 0 ? Math.min(1, (performance.now() - swing.start) / duration) : 1;
-      if (fillRef.current) fillRef.current.style.width = `${progress * 100}%`;
-      // Une petite marge couvre le délai du réseau avant que le serveur n'annonce le coup.
-      barRef.current?.classList.toggle("swing-late", performance.now() > swing.end + LATE_MARGIN_MS);
-      frame = requestAnimationFrame(update);
-    };
-    update();
-    return () => cancelAnimationFrame(frame);
-  }, [attacking, swing]);
-
-  if (!attacking || !swing) return null;
-  return (
-    <div className="swing-bar" ref={barRef}>
-      {/* Remonté à chaque coup pour rejouer l'éclat. */}
-      <div key={swing.start} className={`swing-fill ${swing.struck ? "swing-struck" : ""}`} ref={fillRef} style={{ background: "#e8e2d0" }} />
-    </div>
-  );
-}
-
-const LATE_MARGIN_MS = 250;
 
 // Position qu'exige une technique, vue de dessus : la cible (cercle dont la moitié avant, en haut, est pleine)
 // et une flèche qui l'atteint par l'arrière (dos) ou par le côté (flanc). Rouge quand on est mal placé.

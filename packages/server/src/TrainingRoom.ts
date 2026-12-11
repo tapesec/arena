@@ -4,6 +4,7 @@ import {
   NO_INPUT,
   STICK_DISTANCE,
   TICK_RATE,
+  TRAINING_ALLY_ID,
   TRAINING_MAP,
   TRAINING_NEXT_MESSAGE,
   TRAINING_NPC_ID,
@@ -46,6 +47,13 @@ const NPC_CLASS: ClassId = "lame";
 const MIN_HP = 0.3;
 // Place du PNJ face à l'Arcaniste : assez loin pour le voir venir (il marche vers le joueur à l'étape de la Nova).
 const NPC_FAR = { x: 0, z: 6 };
+// Allié blessé de la partie Prêtre : un Gardien, près du joueur, à qui il reste peu de vie.
+const ALLY_ID = TRAINING_ALLY_ID;
+const ALLY_NAME = "Aldric";
+const ALLY_SPOT = { x: 3, z: -5 };
+const ALLY_HP = 0.4;
+// Durée de root (secondes) tenue pendant l'étape où il faut le briser.
+const ROOT_HELD = 4;
 // Immunités que laisse un contrôle à sa fin (voir CombatSystem), retirées à Brakk pendant les actions.
 const NPC_IMMUNITIES: EffectKind[] = ["immuneMez", "immuneStun", "immuneRoot"];
 
@@ -201,12 +209,16 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
     if (player.state.maxEndurance) player.state.endurance = player.state.maxEndurance;
     // Ni immunité aux contrôles pour Brakk : un stun ou un root fini, le joueur peut le refaire aussitôt.
     for (const effect of [...npc.effects]) if (NPC_IMMUNITIES.includes(effect.kind)) removeEffect(npc, effect);
+    // Le root à briser n'expire pas : le joueur a le temps de lire, puis d'incanter son Trait de feu.
+    const root = this.step.id === "breakRoot" ? npc.getEffect("root") : undefined;
+    if (root) root.remaining = Math.max(root.remaining, ROOT_HELD);
     this.driveNpc(npc, player);
     this.combat.tick(dt);
     for (const unit of [player, npc]) if (unit.state.hp < unit.state.maxHp * MIN_HP) unit.state.hp = unit.state.maxHp;
     // Étapes qui se vérifient à chaque tic (les autres suivent les événements du combat, voir onCombat).
     if (this.step.id === "target" && player.targetId === NPC_ID) this.next();
-    // Le root a pris fin sans que le joueur le casse : on le lui refait poser.
+    else if (this.step.id === "targetAlly" && player.targetId === ALLY_ID) this.next();
+    // Plus de root sans que le joueur l'ait brisé (il ne devrait pas expirer) : on le lui refait poser.
     else if (this.step.id === "breakRoot" && !npc.has("root")) this.goTo("frostNova");
   }
 
@@ -226,6 +238,8 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
   private onCombat(type: string, message: unknown) {
     if (!this.acting || !this.playerId) return;
     const step = this.step.id;
+    const onAlly = (event: CombatEvent, abilityId: string) =>
+      event.sourceId === this.playerId && event.targetId === ALLY_ID && event.abilityId === abilityId;
     const fromPlayer = (event: CombatEvent, ...abilities: string[]) =>
       event.sourceId === this.playerId && event.targetId === NPC_ID && abilities.includes(event.abilityId);
     if (type === "combat") {
@@ -240,6 +254,8 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
       // Le dégât est annoncé avant de briser le root (voir CombatSystem.dealDamage).
       else if (step === "breakRoot" && event.kind === "damage" && event.sourceId === this.playerId && event.targetId === NPC_ID && this.npc?.has("root")) this.next();
       else if (step === "concentration" && this.concentrated && event.kind === "damage" && fromPlayer(event, "firebolt")) this.next();
+      else if (step === "heal" && event.kind === "heal" && onAlly(event, "heal")) this.next();
+      else if (step === "buff" && event.kind === "buff" && onAlly(event, "buffHp")) this.next();
     } else if (type === "ability") {
       const used = message as AbilityUsedEvent;
       if (step === "concentration" && used.casterId === this.playerId && used.abilityId === "concentration") this.concentrated = true;
@@ -282,7 +298,11 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
       this.switchClass(player, step.classId);
       this.place(player.id, startZoneOf(0, false));
       this.place(NPC_ID, NPC_FAR);
+      if (step.classId === "pretre") this.addAlly();
     }
+    // Le soin demande un allié blessé, même si le joueur l'a déjà soigné avant.
+    const ally = this.combat.players.get(ALLY_ID);
+    if (step.id === "heal" && ally) ally.state.hp = Math.round(ally.state.maxHp * ALLY_HP);
     // Le PNJ qui cesse de frapper range son arme.
     if (NPC_MODES[step.id] !== "attack" && this.npc) this.npc.state.attacking = false;
     telemetry("training_step", { room: this.roomId, step: step.id, from: previous.id, seconds: Math.round(this.elapsedMs / 1000) });
@@ -296,13 +316,34 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
     this.combat.remove(player.id);
     state.classId = classId;
     state.attacking = false;
+    // Sans quoi le suivi de la classe précédente ferait courir le nouveau personnage sur le PNJ.
+    state.lock = "";
     state.queuedAbility = "";
     state.mana = state.maxMana = 0;
     state.endurance = state.maxEndurance = 0;
     initVitals(state, classDef);
     const runtime = new PlayerRuntime(player.id, state, classDef);
-    runtime.targetId = NPC_ID;
+    // Le Prêtre commence sans cible : il devra choisir l'allié à soigner.
+    runtime.targetId = classId === "pretre" ? null : NPC_ID;
     this.combat.add(runtime);
+  }
+
+  // L'allié de la partie Prêtre, ajouté au passage en Prêtre (le joueur le voit aussitôt).
+  private addAlly() {
+    if (this.state.players.has(ALLY_ID)) return;
+    const state = new PlayerState();
+    state.name = ALLY_NAME;
+    state.isBot = true;
+    state.team = 0;
+    state.classId = "gardien";
+    state.colorIndex = 2;
+    const classDef = getClass(state.classId)!;
+    initVitals(state, classDef);
+    state.hp = Math.round(state.maxHp * ALLY_HP);
+    this.state.players.set(ALLY_ID, state);
+    this.clients.forEach((client) => client.view?.add(state));
+    this.combat.add(new PlayerRuntime(ALLY_ID, state, classDef));
+    this.place(ALLY_ID, ALLY_SPOT);
   }
 
   private place(id: string, spot: { x: number; z: number }) {

@@ -12,8 +12,12 @@ export type TrainingStepKind = "explain" | "action";
 export interface TrainingStep {
   id: string;
   kind: TrainingStepKind;
-  // Classe du joueur pendant l'étape : le corps à corps d'abord (Gardien), puis un lanceur de sorts (Arcaniste).
+  // Classe du joueur pendant l'étape : le corps à corps (Gardien), un lanceur de sorts (Arcaniste), puis un soigneur
+  // (Prêtre).
   classId: ClassId;
+  // Compétence dont parle l'étape : sa touche dans le texte, sa case mise en avant. Pendant le tutoriel, la barre ne
+  // montre que les compétences déjà présentées pour la classe en cours (toutes à l'étape « abilities »).
+  ability?: string;
 }
 
 export const TRAINING_STEPS = [
@@ -24,22 +28,28 @@ export const TRAINING_STEPS = [
   { id: "autoAttackDone", kind: "explain", classId: "gardien" },
   { id: "targetFrame", kind: "explain", classId: "gardien" },
   { id: "enemyMarker", kind: "explain", classId: "gardien" },
-  { id: "powerStrike", kind: "action", classId: "gardien" },
-  { id: "abilities", kind: "explain", classId: "gardien" },
-  { id: "shieldBash", kind: "action", classId: "gardien" },
+  { id: "powerStrike", kind: "action", classId: "gardien", ability: "powerStrike" },
+  { id: "shieldBash", kind: "action", classId: "gardien", ability: "shieldBash" },
   { id: "stunned", kind: "explain", classId: "gardien" },
   // Arcaniste : l'incantation, le root et ce qui le casse, l'interruption par les coups, la Concentration.
   { id: "arcanist", kind: "explain", classId: "arcaniste" },
-  { id: "firebolt", kind: "action", classId: "arcaniste" },
+  { id: "firebolt", kind: "action", classId: "arcaniste", ability: "firebolt" },
   { id: "casting", kind: "explain", classId: "arcaniste" },
-  { id: "frostNova", kind: "action", classId: "arcaniste" },
+  { id: "frostNova", kind: "action", classId: "arcaniste", ability: "frostNova" },
   { id: "rooted", kind: "explain", classId: "arcaniste" },
-  { id: "breakRoot", kind: "action", classId: "arcaniste" },
+  { id: "breakRoot", kind: "action", classId: "arcaniste", ability: "firebolt" },
   { id: "rootBroken", kind: "explain", classId: "arcaniste" },
-  { id: "interrupt", kind: "action", classId: "arcaniste" },
+  { id: "interrupt", kind: "action", classId: "arcaniste", ability: "firebolt" },
   { id: "interrupted", kind: "explain", classId: "arcaniste" },
-  { id: "concentration", kind: "action", classId: "arcaniste" },
-  { id: "done", kind: "explain", classId: "arcaniste" },
+  { id: "concentration", kind: "action", classId: "arcaniste", ability: "concentration" },
+  // Prêtre : cibler un allié, le soigner, le buffer ; puis la barre complète, et la partie.
+  { id: "priest", kind: "explain", classId: "pretre" },
+  { id: "targetAlly", kind: "action", classId: "pretre" },
+  { id: "heal", kind: "action", classId: "pretre", ability: "heal" },
+  { id: "buff", kind: "action", classId: "pretre", ability: "buffHp" },
+  { id: "buffed", kind: "explain", classId: "pretre" },
+  { id: "abilities", kind: "explain", classId: "pretre" },
+  { id: "done", kind: "explain", classId: "pretre" },
 ] as const satisfies readonly TrainingStep[];
 
 export type TrainingStepId = (typeof TRAINING_STEPS)[number]["id"];
@@ -51,3 +61,19 @@ export const TRAINING_NEXT_MESSAGE = "trainingNext";
 
 // Identifiant et nom du PNJ de l'arène d'entraînement.
 export const TRAINING_NPC_ID = "pnj";
+// Allié blessé de la partie Prêtre.
+export const TRAINING_ALLY_ID = "allie";
+
+// Compétences présentées jusqu'à cette étape, pour la classe de l'étape ; null : toute la barre (étape « abilities »
+// et suivantes).
+export function trainingAbilities(stepId: TrainingStepId): Set<string> | null {
+  const index = TRAINING_STEPS.findIndex((step) => step.id === stepId);
+  const abilitiesAt = TRAINING_STEPS.findIndex((step) => step.id === "abilities");
+  if (index < 0 || index >= abilitiesAt) return null;
+  const classId = TRAINING_STEPS[index].classId;
+  const shown = new Set<string>();
+  for (const step of TRAINING_STEPS.slice(0, index + 1) as readonly TrainingStep[]) {
+    if (step.classId === classId && step.ability) shown.add(step.ability);
+  }
+  return shown;
+}

@@ -47,7 +47,6 @@ import {
   type AbilityUsedEvent,
   type CombatEvent,
   type CooldownEvent,
-  type SwingEvent,
   type CrowdControl,
   type EffectKind,
   type GameErrorCode,
@@ -139,6 +138,9 @@ export class CombatSystem {
     const player = this.players.get(id);
     if (!player) return;
     player.input = input;
+    // Se déplacer lâche le suivi dès la commande reçue, pas au tic suivant : un appui bref, lâché avant ce tic, serait
+    // perdu, et le suivi ramènerait le personnage vers sa cible alors qu'il s'en est écarté à l'écran.
+    if (player.state.lock && lockReleased(input, true, [])) player.state.lock = "";
     if (seq !== undefined) {
       player.state.inputSeq = seq;
       player.state.inputTime = 0;
@@ -185,7 +187,6 @@ export class CombatSystem {
       player.state.queuedAbility = "";
       this.clearCombo(player);
     }
-    else this.sendSwing(player, false);
   }
 
   // Se tourner tout seul vers l'ennemi visé (décidé le 2026-11-19, pour les débutants) : en lançant une compétence
@@ -397,7 +398,6 @@ export class CombatSystem {
     const interval = attacker.classDef.autoAttack.interval * dexterityFactor(attacker);
     attacker.swingTimer = interval;
     this.noteAction(attacker);
-    this.sendSwing(attacker, true);
     this.dealDamage(attacker, target, attacker.classDef.autoAttack.damage, "auto", { melee: true });
   }
 
@@ -1246,11 +1246,6 @@ export class CombatSystem {
 
   private emit(event: CombatEvent) {
     this.out.broadcast("combat", event, [event.sourceId, event.targetId]);
-  }
-
-  private sendSwing(player: PlayerRuntime, struck: boolean) {
-    const event: SwingEvent = { remaining: player.swingTimer, struck };
-    this.out.sendTo(player.id, "swing", event);
   }
 
   // Le client affiche le texte dans la langue du joueur ; abilityId : compétence citée (ouverture d'un combo).

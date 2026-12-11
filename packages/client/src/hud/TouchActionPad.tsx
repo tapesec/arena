@@ -14,7 +14,7 @@ import { abilityStatus } from "../abilityStatus";
 import { t } from "../i18n";
 import { useHudStore } from "../store";
 import { AbilityTooltip } from "./AbilityTooltip";
-import { AbilitySlot, RollSlot, useCooldownClock } from "./Hotbar";
+import { AbilitySlot, RollSlot, useCooldownClock, useShownAbilities } from "./Hotbar";
 
 // Durée d'appui au-delà de laquelle une compétence montre son infobulle au lieu de partir.
 const LONG_PRESS_MS = 400;
@@ -89,6 +89,7 @@ export function TouchActionPad() {
   const actions = useHudStore((s) => s.actions);
   const now = useCooldownClock();
   const { tooltip, handlers } = useAbilityPress((abilityId) => actions?.castAbility(abilityId));
+  const shownAbilities = useShownAbilities();
   const classDef = self ? getClass(self.classId) : undefined;
   // Classe posée sur <html> tant que les boutons sont affichés (styles.css : le son monte en haut à droite). Pas de
   // sélecteur :has, absent avant iOS 15.4.
@@ -132,7 +133,7 @@ export function TouchActionPad() {
             abilityId={abilityId}
             index={index}
             now={now}
-            className={`slot-touch${inner ? "" : " slot-touch-outer"}`}
+            className={`slot-touch${inner ? "" : " slot-touch-outer"}${shownAbilities && !shownAbilities.has(abilityId) ? " slot-hidden" : ""}`}
             style={position}
             {...handlers(abilityId)}
           />

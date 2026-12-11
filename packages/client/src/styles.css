@@ -1432,10 +1432,6 @@ body,
   width: 240px;
 }
 
-.combat-center .swing-bar {
-  width: 200px;
-}
-
 .unit-card {
   display: grid;
   grid-template-columns: 58px minmax(0, 1fr);
@@ -1813,8 +1809,7 @@ body,
     grid-template-columns: 1fr 160px 1fr;
   }
 
-  .combat-center .self-cast,
-  .combat-center .swing-bar {
+  .combat-center .self-cast {
     width: 160px;
   }
 
@@ -2615,12 +2610,29 @@ html.touch .training-bar {
   left: calc(env(safe-area-inset-left) + 12px);
 }
 
-/* Bulle du tutoriel : à gauche sous le cadre du groupe, le centre de l'écran (le joueur et Brakk) restant dégagé. */
-.training-bubble {
+/* Tutoriel : le barde (portrait) et sa bulle, à gauche sous le cadre du groupe, le centre de l'écran (le joueur et
+   Brakk) restant dégagé. */
+.training-guide {
   position: absolute;
   top: 120px;
   left: 16px;
-  width: min(380px, calc(100vw - 32px));
+  display: flex;
+  align-items: flex-start;
+  pointer-events: none;
+}
+
+.training-portrait {
+  flex: none;
+  width: 110px;
+  height: auto;
+  margin-right: -2px;
+  border: 1px solid rgba(255, 215, 106, 0.55);
+  border-radius: 10px 0 0 10px;
+  background: rgba(12, 16, 26, 0.9);
+}
+
+.training-bubble {
+  width: min(380px, calc(100vw - 160px));
   padding: 14px 18px;
   border: 1px solid rgba(255, 215, 106, 0.55);
   border-radius: 10px;
@@ -2655,11 +2667,18 @@ html.touch .training-bar {
 }
 
 /* Tactile : sous le bouton « Passer » et les réglages du haut, plus étroite pour laisser voir l'arène. */
-html.touch .training-bubble {
+html.touch .training-guide {
   top: calc(env(safe-area-inset-top) + 52px);
   left: 50%;
   transform: translateX(-50%);
-  width: min(400px, calc(100vw - 24px));
+}
+
+html.touch .training-portrait {
+  width: 72px;
+}
+
+html.touch .training-bubble {
+  width: min(380px, calc(100vw - 110px));
   padding: 10px 14px;
 }
 
@@ -2676,6 +2695,49 @@ html.touch .training-text { font-size: 13px; }
 
 @keyframes training-pulse {
   50% { outline-color: rgba(255, 215, 106, 0.25); }
+}
+
+/* Le reste du HUD estompé, pour que l'élément mis en avant ressorte. */
+html.training-spotlight :is(.unit-card, .slot, .combat-afflictions, .combat-center, .group-tile, .strip-cell, .touch-attack, .touch-utility):not(.training-focus):not(.training-focus *) {
+  opacity: 0.25;
+  transition: opacity 0.3s;
+}
+
+/* Flèche dorée vers l'élément mis en avant (sa pointe sur le point donné), qui rebondit. */
+.training-arrow {
+  position: fixed;
+  z-index: 20;
+  width: 32px;
+  height: 40px;
+  margin: -40px 0 0 -16px;
+  fill: #ffd76a;
+  stroke: #3a2a00;
+  stroke-width: 1.5;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.6));
+  pointer-events: none;
+  animation: training-arrow-bounce 0.9s ease-in-out infinite;
+}
+
+.training-arrow-up {
+  margin-top: 0;
+  rotate: 180deg;
+}
+
+@keyframes training-arrow-bounce {
+  50% { translate: 0 -8px; }
+}
+
+.training-arrow-up {
+  animation-name: training-arrow-bounce-up;
+}
+
+@keyframes training-arrow-bounce-up {
+  50% { translate: 0 8px; }
+}
+
+/* Tutoriel : case d'une compétence pas encore présentée, vide (la compétence garde sa place et sa touche). */
+.slot.slot-hidden {
+  visibility: hidden;
 }
 
 .home-credits-toggle {
@@ -2717,45 +2779,6 @@ html.touch .training-text { font-size: 13px; }
   color: inherit;
 }
 
-/* Jauge de coup d'arme, au-dessus de la barre d'action. */
-.swing-bar {
-  position: relative;
-  width: 240px;
-  height: 8px;
-  border: 1px solid rgba(255, 255, 255, 0.35);
-  background: rgba(10, 12, 16, 0.8);
-}
-
-.swing-fill {
-  height: 100%;
-  width: 0;
-}
-
-/* L'arme vient de frapper : bref éclat blanc. */
-.swing-struck {
-  animation: swing-flash 0.25s ease-out;
-}
-
-@keyframes swing-flash {
-  from {
-    box-shadow: 0 0 12px 4px #ffffff;
-    filter: brightness(2.5);
-  }
-}
-
-/* Coup prêt mais bloqué (hors de portée, pas face à la cible...) : la jauge pleine clignote en rouge. */
-.swing-late .swing-fill {
-  background: #d23c3c !important;
-  animation: swing-late-blink 0.5s steps(2, jump-none) infinite;
-}
-
-@keyframes swing-late-blink {
-  50% {
-    opacity: 0.35;
-  }
-}
-
-/* Icône de la technique en attente, au bout de la jauge. */
 /* Pictogramme de la position qu'exige une technique (dos, flanc), coin haut droit de la case. */
 .slot-position-badge {
   position: absolute;

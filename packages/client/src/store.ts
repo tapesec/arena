@@ -286,9 +286,6 @@ interface HudState {
   // recharge commune des techniques est plus courte que leur recharge propre, voir TECHNIQUE_GCD).
   cooldownEnds: Record<string, number>;
   cooldownDurations: Record<string, number>;
-  // Prochain coup d'arme : instants (performance.now()) de début et de fin de l'attente, null avant le premier ;
-  // struck : l'attente a commencé par un coup (la jauge le signale d'un éclat).
-  swing: { start: number; end: number; struck: boolean } | null;
   // Roue des ordres aux bots, ouverte tant que la molette est enfoncée (null si fermée).
   orderWheel: OrderWheelFrame | null;
   setOrderWheel: (wheel: OrderWheelFrame | null) => void;
@@ -327,7 +324,6 @@ interface HudState {
   summary: SummaryFrame | null;
   setSummary: (summary: SummaryFrame) => void;
   startCooldown: (abilityId: string, durationSeconds: number) => void;
-  startSwing: (remainingSeconds: number, struck: boolean) => void;
   flash: (message: string) => void;
   // Conseil affiché sous les messages d'erreur, une seule fois par navigateur : key le retient (stockage local, à
   // défaut pour la visite), un conseil déjà vu n'est plus montré.
@@ -353,7 +349,6 @@ const freshGame = {
   group: [],
   cooldownEnds: {},
   cooldownDurations: {},
-  swing: null,
   flashMessage: null,
   hint: null,
   orderWheel: null,
@@ -424,10 +419,6 @@ export const useHudStore = create<HudState>((set) => ({
       if ((s.cooldownEnds[abilityId] ?? 0) > end) return {};
       return { cooldownEnds: { ...s.cooldownEnds, [abilityId]: end }, cooldownDurations: { ...s.cooldownDurations, [abilityId]: durationSeconds } };
     }),
-  startSwing: (remainingSeconds, struck) => {
-    const now = performance.now();
-    set({ swing: { start: now, end: now + remainingSeconds * 1000, struck } });
-  },
   showHint: (key, message) => {
     const storageKey = `arena.hint.${key}`;
     if (shownHints.has(key)) return;

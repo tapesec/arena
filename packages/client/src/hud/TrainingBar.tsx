@@ -3,8 +3,9 @@
 // haut de l'écran l'explique, met en avant l'élément de l'interface dont elle parle et, pour une explication, propose
 // « Suivant ». Passé ou terminé, le tutoriel est retenu comme fait dans ce navigateur, et le joueur part aussitôt dans
 // la file d'attente d'une partie.
-import { useEffect } from "react";
-import { TRAINING_STEPS, barAbilities, getClass, type TrainingStepId } from "@arena/shared";
+import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
+import { TRAINING_STEPS, barAbilities, getClass, type TrainingStep, type TrainingStepId } from "@arena/shared";
 import { audio } from "../audio/AudioManager";
 import { UI_SOUNDS } from "../game/commonSounds";
 import { t, type TextKey } from "../i18n";
@@ -25,17 +26,6 @@ function finishTraining() {
   useHudStore.getState().joinGame();
 }
 
-// Compétence dont parle l'étape (sa touche dans le texte, sa case mise en avant).
-const STEP_ABILITY: Partial<Record<TrainingStepId, string>> = {
-  powerStrike: "powerStrike",
-  shieldBash: "shieldBash",
-  firebolt: "firebolt",
-  frostNova: "frostNova",
-  breakRoot: "firebolt",
-  interrupt: "firebolt",
-  concentration: "concentration",
-};
-
 // Élément de l'interface mis en avant à chaque étape (sélecteur CSS), en plus de la case de sa compétence.
 const STEP_FOCUS: Partial<Record<TrainingStepId, string>> = {
   autoAttack: IS_TOUCH ? ".touch-attack" : "",
@@ -44,7 +34,26 @@ const STEP_FOCUS: Partial<Record<TrainingStepId, string>> = {
   stunned: ".combat-afflictions-mirror",
   casting: ".combat-center",
   rooted: ".combat-afflictions-mirror",
+  targetAlly: IS_TOUCH ? ".strip-cell:nth-child(2)" : ".group-tile:nth-child(2)",
+  buffed: IS_TOUCH ? ".strip-cell:nth-child(2)" : ".group-tile:nth-child(2)",
 };
+// Le barde, qui parle au joueur pendant tout le tutoriel (portrait du camp de l'Aube).
+const GUIDE_PORTRAIT = "/cards/barde-0-buste.webp";
+
+// Flèche dorée vers l'élément mis en avant : au-dessus de lui, pointée vers le bas ; sous lui s'il est en haut de
+// l'écran.
+interface Arrow {
+  x: number;
+  y: number;
+  up: boolean;
+}
+
+function arrowTo(el: Element | null): Arrow | null {
+  const rect = el?.getBoundingClientRect();
+  if (!rect || rect.width === 0) return null;
+  const up = rect.top < 120;
+  return { x: rect.left + rect.width / 2, y: up ? rect.bottom + 8 : rect.top - 8, up };
+}
 const FOCUS_CLASS = "training-focus";
 
 // Touche (1 à 8) de cette compétence sur la barre du joueur.
@@ -59,24 +68,35 @@ export function TrainingBar() {
   const classId = useHudStore((s) => s.self?.classId ?? "");
   const actions = useHudStore((s) => s.actions);
   const index = step ? TRAINING_STEPS.findIndex((s) => s.id === step) : -1;
-  const info = index >= 0 ? TRAINING_STEPS[index] : null;
+  const info: (TrainingStep & { id: TrainingStepId }) | null = index >= 0 ? TRAINING_STEPS[index] : null;
   const last = index === TRAINING_STEPS.length - 1;
   const explain = info?.kind === "explain";
+  const [arrow, setArrow] = useState<Arrow | null>(null);
 
-  // Mise en avant : la classe est reposée régulièrement, React réécrivant les classes des éléments qu'il redessine.
+  // Mise en avant : un liseré doré, une flèche, et le reste du HUD estompé (classe sur <html>, voir styles.css). La
+  // classe est reposée régulièrement, React réécrivant les classes des éléments qu'il redessine ; la flèche suit
+  // l'élément.
   useEffect(() => {
-    if (!step) return;
-    const ability = STEP_ABILITY[step];
-    const selector = [STEP_FOCUS[step], ability && `[data-ability="${ability}"]`].filter(Boolean).join(", ");
+    if (!info) return;
+    const ability = info.ability;
+    const selector = [STEP_FOCUS[info.id], ability && `[data-ability="${ability}"]`].filter(Boolean).join(", ");
     if (!selector) return;
-    const apply = () => document.querySelectorAll(selector).forEach((el) => el.classList.add(FOCUS_CLASS));
+    const root = document.documentElement;
+    const apply = () => {
+      const found = document.querySelectorAll(selector);
+      found.forEach((el) => el.classList.add(FOCUS_CLASS));
+      root.classList.toggle("training-spotlight", found.length > 0);
+      setArrow(arrowTo(found[0] ?? null));
+    };
     apply();
     const timer = window.setInterval(apply, 200);
     return () => {
       window.clearInterval(timer);
+      root.classList.remove("training-spotlight");
+      setArrow(null);
       document.querySelectorAll(`.${FOCUS_CLASS}`).forEach((el) => el.classList.remove(FOCUS_CLASS));
     };
-  }, [step]);
+  }, [info]);
 
   // Entrée : « Suivant » (ou la partie, à la fin) sur une explication.
   useEffect(() => {
@@ -92,8 +112,8 @@ export function TrainingBar() {
   }, [explain, last, actions]);
 
   const text = (): string => {
-    if (!step) return "";
-    const ability = STEP_ABILITY[step];
+    if (!step || !info) return "";
+    const ability = info.ability;
     const params = { key: ability ? abilityKey(classId, ability) : "", fire: abilityKey(classId, "firebolt") };
     const touchKey = `training.${step}.touch` as TextKey;
     const touch = IS_TOUCH && t(touchKey) !== touchKey;
@@ -109,21 +129,32 @@ export function TrainingBar() {
           </button>
         </div>
       )}
+      {/* Dans <body> : le HUD tactile est mis à l'échelle, ce qui décalerait une position « fixed » prise dedans. */}
+      {arrow &&
+        createPortal(
+          <svg className={`training-arrow${arrow.up ? " training-arrow-up" : ""}`} style={{ left: arrow.x, top: arrow.y }} viewBox="0 0 32 40" aria-hidden="true">
+            <path d="M10 0 H22 V22 H31 L16 40 L1 22 H10 Z" />
+          </svg>,
+          document.body,
+        )}
       {step && info && (
-        <div className={`training-bubble training-${info.kind}`} role="status" aria-live="polite">
-          <p className="training-progress">{t("training.step", { n: index + 1, total: TRAINING_STEPS.length })}</p>
-          <h2 className="training-title">{t(`training.${step}.title` as TextKey)}</h2>
-          <p className="training-text">{text()}</p>
-          {explain && (
-            <button
-              type="button"
-              className="primary-button training-next"
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => (last ? finishTraining() : actions?.trainingNext())}
-            >
-              {t(last ? "training.play" : "training.next")}
-            </button>
-          )}
+        <div className="training-guide">
+          <img className="training-portrait" src={GUIDE_PORTRAIT} alt="" aria-hidden="true" />
+          <div className={`training-bubble training-${info.kind}`} role="status" aria-live="polite">
+            <p className="training-progress">{t("training.step", { n: index + 1, total: TRAINING_STEPS.length })}</p>
+            <h2 className="training-title">{t(`training.${step}.title` as TextKey)}</h2>
+            <p className="training-text">{text()}</p>
+            {explain && (
+              <button
+                type="button"
+                className="primary-button training-next"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => (last ? finishTraining() : actions?.trainingNext())}
+              >
+                {t(last ? "training.play" : "training.next")}
+              </button>
+            )}
+          </div>
         </div>
       )}
     </>
