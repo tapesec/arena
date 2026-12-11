@@ -63,13 +63,12 @@ resource "cloudflare_dns_record" "game_apex" {
   depends_on = [cloudflare_authenticated_origin_pulls_settings.game]
 }
 
-# Cloudflare -> game server over HTTPS. "full" until nginx presents the twilightrift.io Origin CA certificate (put in SSM
-# on 2026-12-11, installed by the next deploy: Terraform applies before the install, so strict now would reject the old
-# certificate in between); then "strict".
+# Cloudflare -> game server over verified HTTPS: nginx presents the twilightrift.io Origin CA certificate (installed by
+# deploy/install.sh from SSM).
 resource "cloudflare_zone_setting" "game_ssl" {
   zone_id    = data.cloudflare_zone.game.id
   setting_id = "ssl"
-  value      = "full"
+  value      = "strict"
 }
 
 resource "cloudflare_zone_setting" "game_always_use_https" {
