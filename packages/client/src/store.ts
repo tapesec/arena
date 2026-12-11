@@ -61,9 +61,6 @@ export interface SelfFrame extends UnitFrame {
   comboAbility: string;
   // Le Gardien fonce sur sa cible (Charge).
   charging: boolean;
-  // Roulade en cours ; immobilisé (root, arrêt net de la Provocation) : case de la roulade sur la barre.
-  rolling: boolean;
-  rooted: boolean;
 }
 
 export interface TargetFrame extends UnitFrame {
@@ -207,8 +204,6 @@ export interface GameActions {
   trainingNext: () => void;
   // Lancer une compétence (clic sur la barre d'action).
   castAbility: (abilityId: string) => void;
-  // Roulade (clic sur sa case, comme Espace).
-  roll: () => void;
   // Boutons du tactile (voir TouchActionPad) : attaque automatique (R), ennemi suivant (Tab), lâcher la cible
   // (Échap).
   toggleAttack: () => void;

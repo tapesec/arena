@@ -35,8 +35,6 @@ export function buildSelfFrame(self: PlayerVisual, target: PlayerVisual | undefi
     // Le combo ne part que sur la cible de son ouverture.
     comboAbility: target && self.state.comboTarget === target.sessionId ? self.state.comboAbility : "",
     charging: self.state.charging,
-    rolling: self.state.rolling,
-    rooted: self.hasEffect("root") || self.hasEffect("halted"),
   };
 }
 

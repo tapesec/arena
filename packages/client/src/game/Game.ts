@@ -448,7 +448,6 @@ export class Game {
       selectSelf: () => this.setTarget(this.room.sessionId),
       trainingNext: () => this.room.send(TRAINING_NEXT_MESSAGE),
       castAbility: (abilityId) => this.castAbility(abilityId),
-      roll: () => this.handleAction("roll"),
       toggleAttack: () => this.handleAction("toggleAttack"),
       nextTarget: () => this.handleAction("nextTarget"),
       clearTarget: () => this.handleAction("clearTarget"),
@@ -1212,9 +1211,6 @@ export class Game {
       case "targetSelf":
         this.setTarget(this.room.sessionId);
         break;
-      case "roll":
-        this.room.send("roll");
-        break;
       case "toggleAttack":
         this.room.send("toggleAttack");
         this.restoreMove();
@@ -1650,7 +1646,6 @@ export class Game {
       (phase === "preparation" || phase === "fighting") &&
       self.isAlive &&
       !self.state.charging &&
-      !self.state.rolling &&
       !this.isSpectating &&
       !this.paused &&
       this.loading.progress >= 1;

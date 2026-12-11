@@ -1,6 +1,6 @@
 // Boutons de combat au doigt (portage mobile, lot 4, 2026-11-30), à la manière des MOBA sur téléphone : en bas à
-// droite, une grosse attaque automatique, les compétences en deux arcs autour d'elle (1 à 4 près du pouce, 5 à 8 et la
-// roulade plus loin), et au-dessus l'ennemi suivant (Tab) et lâcher la cible (Échap). Pas de bouton « suivre » : attaquer
+// droite, une grosse attaque automatique, les compétences en deux arcs autour d'elle (1 à 4 près du pouce, 5 à 8 plus
+// loin), et au-dessus l'ennemi suivant (Tab) et lâcher la cible (Échap). Pas de bouton « suivre » : attaquer
 // ou lancer une technique de mêlée suit l'ennemi tout seul (voir CombatSystem.stickToEnemy).
 // Maquette : https://claude.ai/artifact/MLwJ2GwWV3SpFkjqspp95k
 // Remplace la barre d'action sur écran tactile. Hors du calque réduit de l'interface : des boutons à la taille du doigt
@@ -14,7 +14,7 @@ import { abilityStatus } from "../abilityStatus";
 import { t } from "../i18n";
 import { useHudStore } from "../store";
 import { AbilityTooltip } from "./AbilityTooltip";
-import { AbilitySlot, RollSlot, useCooldownClock, useShownAbilities } from "./Hotbar";
+import { AbilitySlot, useCooldownClock, useShownAbilities } from "./Hotbar";
 
 // Durée d'appui au-delà de laquelle une compétence montre son infobulle au lieu de partir.
 const LONG_PRESS_MS = 400;
@@ -23,8 +23,8 @@ const LONG_PRESS_MS = 400;
 const INNER_RADIUS = 98;
 const INNER_ANGLES = [180, 210, 240, 270];
 const OUTER_RADIUS = 158;
-// Compétences 5 à 8, puis la roulade.
-const OUTER_ANGLES = [196, 216, 236, 256, 276];
+// Compétences 5 à 8.
+const OUTER_ANGLES = [196, 216, 236, 256];
 const UTILITY_RADIUS = 218;
 const UTILITY_ANGLES = { next: 240, clear: 258 };
 
@@ -139,9 +139,6 @@ export function TouchActionPad() {
           />
         );
       })}
-      <div className="touch-pad-roll" style={at(OUTER_RADIUS, OUTER_ANGLES[OUTER_ANGLES.length - 1])}>
-        <RollSlot now={now} className="slot-touch slot-touch-outer" touch />
-      </div>
       <button
         type="button"
         aria-label={t("touch.nextTarget")}

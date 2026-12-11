@@ -54,6 +54,8 @@ const ALLY_ID = TRAINING_ALLY_ID;
 const ALLY_NAME = "Aldric";
 const ALLY_SPOT = { x: 3, z: -5 };
 const ALLY_HP = 0.4;
+// Distance (mètres, cumulée) à parcourir à l'étape move : un peu moins de 2 s de course.
+const MOVE_GOAL = 10;
 // Durée de root (secondes) tenue pendant l'étape où il faut le briser.
 const ROOT_HELD = 4;
 // Immunités que laisse un contrôle à sa fin (voir CombatSystem), retirées à Brakk pendant les actions.
@@ -109,6 +111,8 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
   private waiting = false;
   // Étape réussie : la suivante vient dans ce délai (secondes), le combat continuant d'ici là ; 0 : rien en attente.
   private advanceIn = 0;
+  // Étape move : distance parcourue par le joueur depuis le début de l'étape.
+  private moved = 0;
 
   messages = {
     input: (client: Client, message: unknown) =>
@@ -122,7 +126,7 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
         const targetId = (message as { targetId?: unknown } | null)?.targetId;
         this.combat.setTarget(client.sessionId, typeof targetId === "string" ? targetId : null);
       }),
-    // Pendant une explication, ni compétence, ni roulade. L'attaque peut s'activer : la réactiver reprend le suivi (et,
+    // Pendant une explication, pas de compétence. L'attaque peut s'activer : la réactiver reprend le suivi (et,
     // à l'étape autoAttackDone, où le combat tourne, les coups), comme l'explique cette étape.
     toggleAttack: (client: Client) => this.onMap(() => this.state.phase === "fighting" && this.combat.toggleAttack(client.sessionId)),
     cast: (client: Client, message: unknown) =>
@@ -130,7 +134,6 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
         const abilityId = (message as { abilityId?: unknown } | null)?.abilityId;
         if (typeof abilityId === "string" && this.acting) this.combat.useAbility(client.sessionId, abilityId);
       }),
-    roll: (client: Client) => this.onMap(() => this.acting && this.combat.roll(client.sessionId)),
     [TRAINING_NEXT_MESSAGE]: () =>
       this.onMap(() => {
         if (this.state.phase !== "fighting" || this.step.kind !== "explain" || this.waiting) return;
@@ -257,7 +260,9 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
     const root = this.step.id === "breakRoot" ? npc.getEffect("root") : undefined;
     if (root) root.remaining = Math.max(root.remaining, ROOT_HELD);
     this.driveNpc(npc, player);
+    const before = { x: player.state.x, z: player.state.z };
     this.combat.tick(dt);
+    if (this.step.id === "move") this.moved += distance(before, player.state);
     for (const unit of [player, npc]) if (unit.state.hp < unit.state.maxHp * MIN_HP) unit.state.hp = unit.state.maxHp;
     const ally = this.combat.players.get(ALLY_ID);
     if (ally && this.step.id !== "protect") ally.state.hp = Math.max(ally.state.hp, Math.round(ally.state.maxHp * ALLY_MIN_HP));
@@ -267,7 +272,8 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
       return;
     }
     // Étapes qui se vérifient à chaque tic (les autres suivent les événements du combat, voir onCombat).
-    if (this.step.id === "target" && player.targetId === NPC_ID) this.next();
+    if (this.step.id === "move" && this.moved >= MOVE_GOAL) this.next();
+    else if (this.step.id === "target" && player.targetId === NPC_ID) this.next();
     else if (this.step.id === "firebolt" && player.state.castAbility === "firebolt" && player.state.castElapsed >= CAST_SHOWN_AT) this.next();
     else if (this.step.id === "protect" && ally && !ally.alive) this.goTo("allyDied");
     else if (this.step.id === "targetAlly" && player.targetId === ALLY_ID) this.next();
@@ -361,6 +367,7 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
     if (step.id === "concentration") this.concentrated = false;
     this.allyHit = false;
     this.advanceIn = 0;
+    this.moved = 0;
     this.waiting = step.id === "casting";
     this.holdLeft = CAST_HOLD;
     const player = this.player;

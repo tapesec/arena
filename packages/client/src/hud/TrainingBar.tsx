@@ -8,7 +8,7 @@ import { createPortal } from "react-dom";
 import { TRAINING_PATH, TRAINING_STEPS, barAbilities, getClass, type TrainingStep, type TrainingStepId } from "@arena/shared";
 import { audio } from "../audio/AudioManager";
 import { UI_SOUNDS } from "../game/commonSounds";
-import { t, type TextKey } from "../i18n";
+import { moveKeys, t, type TextKey } from "../i18n";
 import { readItem, writeItem } from "../storage";
 import { useHudStore } from "../store";
 import { IS_TOUCH } from "../touch";
@@ -33,6 +33,7 @@ const ALLY_TILE = IS_TOUCH ? ".strip-cell:nth-child(2)" : ".group-tile:nth-child
 // cible.
 const ALLY_BUFF = IS_TOUCH ? ".unit-card-mirror .unit-buffs > *" : ".group-tile:nth-child(2) .group-tile-buffs > *";
 const STEP_FOCUS: Partial<Record<TrainingStepId, string>> = {
+  move: IS_TOUCH ? ".joystick-base" : "",
   autoAttack: IS_TOUCH ? ".touch-attack" : "",
   targetFrame: ".unit-card-mirror, .combat-afflictions-mirror",
   abilities: IS_TOUCH ? ".touch-pad" : ".hotbar",
@@ -132,7 +133,7 @@ export function TrainingBar() {
   const text = (): string => {
     if (!step || !info) return "";
     const ability = info.ability;
-    const params = { key: ability ? abilityKey(classId, ability) : "", fire: abilityKey(classId, "firebolt") };
+    const params = { ...moveKeys(), key: ability ? abilityKey(classId, ability) : "", fire: abilityKey(classId, "firebolt") };
     const touchKey = `training.${step}.touch` as TextKey;
     const touch = IS_TOUCH && t(touchKey) !== touchKey;
     return t((touch ? touchKey : `training.${step}.text`) as TextKey, params);

@@ -13,12 +13,6 @@ import {
   IMMUNITY_DURATION,
   INTERCEPT_RANGE,
   MOVE_SPEED,
-  ROLL_COOLDOWN,
-  ROLL_DISTANCE,
-  ROLL_DURATION,
-  ROLL_ID,
-  forwardOf,
-  moveDirection,
   RAMPART_RADIUS,
   NO_INPUT,
   SHIELD_BLOCK_CHANCE,
@@ -335,7 +329,6 @@ export class CombatSystem {
     // Temps passé sous la dernière commande reçue : le client en déduit ce qu'il lui reste à rejouer (prédiction).
     // Pas pour les bots, qui n'envoient pas de commandes numérotées (inutile de synchroniser ce champ à chaque tic).
     if (state.inputSeq > 0) state.inputTime += dt;
-    if (player.roll) return this.updateRoll(player, dt);
     if (player.charge) return this.updateCharge(player, dt);
     this.updateLock(player);
     if (player.incapacitated) return;
@@ -392,7 +385,7 @@ export class CombatSystem {
     // Le délai entre deux coups s'écoule même hors portée : le premier coup part dès le contact.
     attacker.swingTimer = Math.max(0, attacker.swingTimer - dt);
     if (attacker.state.comboAbility && this.time > attacker.comboExpiresAt) this.clearCombo(attacker);
-    if (!attacker.state.attacking || attacker.incapacitated || attacker.roll) return;
+    if (!attacker.state.attacking || attacker.incapacitated) return;
 
     const target = attacker.targetId ? this.players.get(attacker.targetId) : undefined;
     if (!target?.alive || !this.areEnemies(attacker, target)) {
@@ -437,7 +430,7 @@ export class CombatSystem {
       caster.state.queuedAbility = "";
       return;
     }
-    if (this.time < caster.techniqueReadyAt || caster.incapacitated || caster.roll || caster.charge) return;
+    if (this.time < caster.techniqueReadyAt || caster.incapacitated || caster.charge) return;
     if (!isInMeleeRange(caster.state, target.state) || !hasLineOfSight(caster.state, target.state) || !isFacing(caster.state, target.state)) return;
     caster.state.queuedAbility = "";
     const queued = this.chainedAbility(caster, pressed);
@@ -473,7 +466,6 @@ export class CombatSystem {
   private checkCanUse(caster: PlayerRuntime, ability: AbilityDef, ignoreMovement = false): GameErrorCode | null {
     if (caster.incapacitated) return "incapacitated";
     if (caster.charge) return "charging";
-    if (caster.roll) return "rolling";
     if (ability.effects.some((e) => e.type === "charge") && caster.has("root")) return "rooted";
     if (caster.state.castAbility) return "alreadyCasting";
     if (caster.has("silenced") && isMagic(ability)) return "silenced";
@@ -531,8 +523,6 @@ export class CombatSystem {
       let target = reached;
       // Pris pour cible par une attaque ou un effet hostile, même évité : le Chant de vitesse attend le calme.
       if (offensive) target.lastEngagedAt = this.time;
-      // En pleine roulade : rien d'hostile ne l'atteint (dégâts et effets).
-      if (this.rollDodges(caster, target, ability.id)) continue;
       if (meleeAttack) {
         // Attaque spéciale de mêlée : un Gardien qui intercepte la prend en entier à la place de sa cible (dégâts et
         // effets : silence, poison, affaiblissements…). Puis l'évitement est tranché une fois, avant ses effets :
@@ -588,8 +578,7 @@ export class CombatSystem {
   private interceptorOf(target: PlayerRuntime): PlayerRuntime | undefined {
     const intercept = target.getEffect("intercept");
     const interceptor = intercept ? this.players.get(intercept.sourceId) : undefined;
-    // Un Gardien en pleine roulade n'intercepte pas : le coup touche sa cible, l'Interception reste en place.
-    return intercept && interceptor?.alive && !interceptor.roll && distance(interceptor.state, target.state) <= INTERCEPT_RANGE
+    return intercept && interceptor?.alive && distance(interceptor.state, target.state) <= INTERCEPT_RANGE
       ? interceptor
       : undefined;
   }
@@ -772,8 +761,6 @@ export class CombatSystem {
     if (!target.alive) return;
     // Zone de départ protégée : un coup, une flèche ou un tic qui passe sa limite ne porte pas.
     if (spawnShielded(source, target)) return;
-    // En pleine roulade : ni coup ni tic ne porte (un tic évité ne s'affiche pas, il en tombe un par seconde).
-    if (this.rollDodges(source, target, abilityId, dot)) return;
     // Touché (coup, tic, même évité) : le Chant de vitesse attend le calme.
     target.lastEngagedAt = this.time;
 
@@ -914,8 +901,6 @@ export class CombatSystem {
     abilityId: string,
     options: { magic?: boolean; ignoreImmunity?: boolean } = {},
   ) {
-    // Le stun d'une Charge qui arrive pendant une roulade : déjà esquivé avec ses dégâts.
-    if (target.roll && this.areEnemies(source, target)) return;
     if (options.magic && this.resistsMagic(source, target, abilityId)) return;
     if (cc === "root" && this.resistsMobility(source, target, abilityId)) return;
     // Les boss ne se contrôlent pas (ni mez, ni stun, ni root).
@@ -982,7 +967,6 @@ export class CombatSystem {
     state.queuedAbility = "";
     this.clearCombo(player);
     this.stopCharge(player);
-    this.stopRoll(player);
     this.endCast(player);
     for (const effect of [...player.effects]) removeEffect(player, effect);
     this.removeLinkedEffects(player);
@@ -1078,69 +1062,6 @@ export class CombatSystem {
     return true;
   }
 
-  // --- Roulade (voir ROLL_DURATION) ---
-
-  roll(playerId: string) {
-    const player = this.players.get(playerId);
-    if (!player?.alive || player.roll) return;
-    if (player.incapacitated) return this.sendError(player, "incapacitated");
-    if (player.charge) return this.sendError(player, "charging");
-    // Root, ou arrêt net de la Provocation : immobilisé, il ne roule pas.
-    if (player.has("root") || player.has("halted")) return this.sendError(player, "rooted");
-    if (!player.isReady(ROLL_ID, this.time)) return this.sendError(player, "rollCooldown");
-    const state = player.state;
-    // Dans la direction des touches tenues, devant si aucune (pivoter au clavier ne compte pas). Orientation voulue par
-    // la commande (mode moderne, clic droit) plutôt que celle du dernier tic, qui peut avoir un temps de retard ou
-    // pointer encore vers la cible verrouillée (F, C : une touche de déplacement les lâche au tic suivant).
-    const input = player.input;
-    const moving = movesBody(input);
-    const facing = input.steer && input.yaw !== undefined && (moving || !state.lock) ? input.yaw : state.facing;
-    const wanted = moving ? moveDirection(input, facing) : forwardOf(facing);
-    const length = Math.hypot(wanted.x, wanted.z) || 1;
-    const direction = { x: wanted.x / length, z: wanted.z / length };
-    // Le personnage roule face à sa direction (animation de roulade avant), puis retrouve son orientation.
-    player.roll = { ...direction, elapsed: 0, facing: state.facing };
-    state.facing = Math.atan2(direction.x, direction.z);
-    state.rolling = true;
-    this.startCooldown(player, ROLL_ID, ROLL_COOLDOWN);
-    if (state.castAbility) this.interrupt(player, "move");
-    player.lastEngagedAt = this.time;
-  }
-
-  // Avance tout droit à vitesse fixe (un snare ne la ralentit pas). Un obstacle l'arrête : le déplacement s'achève
-  // dès qu'un pas fait moins de la moitié de sa longueur (on longerait le mur sinon) ; l'invulnérabilité dure quand
-  // même ROLL_DURATION.
-  private updateRoll(player: PlayerRuntime, dt: number) {
-    const roll = player.roll!;
-    const step = Math.min(dt, ROLL_DURATION - roll.elapsed);
-    roll.elapsed += dt;
-    if (!roll.blocked && step > 0) {
-      let next = stepMovement(player.state, roll, step, ROLL_DISTANCE / ROLL_DURATION / MOVE_SPEED);
-      if (this.confine) next = this.confine(player, next);
-      const moved = Math.hypot(next.x - player.state.x, next.z - player.state.z);
-      if (moved < (ROLL_DISTANCE / ROLL_DURATION) * step * 0.5) roll.blocked = true;
-      else {
-        player.state.x = next.x;
-        player.state.z = next.z;
-      }
-    }
-    if (roll.elapsed >= ROLL_DURATION - 1e-9) this.stopRoll(player);
-  }
-
-  private stopRoll(player: PlayerRuntime) {
-    if (!player.roll) return;
-    player.state.facing = player.roll.facing;
-    player.roll = null;
-    player.state.rolling = false;
-  }
-
-  // Une attaque ou un effet hostile sur un joueur en pleine roulade est esquivé. silent : sans l'annoncer.
-  private rollDodges(source: PlayerRuntime, target: PlayerRuntime, abilityId: string, silent = false): boolean {
-    if (!target.roll || !this.areEnemies(source, target)) return false;
-    if (!silent) this.emit({ kind: "evaded", sourceId: source.id, targetId: target.id, abilityId });
-    return true;
-  }
-
   // --- Gardien : Charge et Provocation ---
 
   private startCharge(caster: PlayerRuntime, target: PlayerRuntime, damage: number, stun: number) {
@@ -1214,7 +1135,7 @@ export class CombatSystem {
 
   // --- Utilitaires ---
 
-  // Recharge d'une compétence (ou de la roulade), annoncée au joueur pour sa barre.
+  // Recharge d'une compétence, annoncée au joueur pour sa barre.
   private startCooldown(player: PlayerRuntime, abilityId: string, duration: number) {
     player.cooldowns.set(abilityId, this.time + duration);
     const event: CooldownEvent = { abilityId, duration };
@@ -1222,7 +1143,7 @@ export class CombatSystem {
   }
 
   // Colonne d'eau du Kraken (Fracas des abysses, voir BossBrain) : dégâts, puis la cible part en l'air (étourdie
-  // « lift » secondes ; une immunité aux étourdissements ou une roulade l'en préservent). Retourne vrai si elle est
+  // « lift » secondes ; une immunité aux étourdissements l'en préserve). Retourne vrai si elle est
   // projetée (vivante et étourdie).
   spoutHit(source: PlayerRuntime, target: PlayerRuntime, amount: number, abilityId: string, lift: number): boolean {
     // Protection de retour : ni dégâts ni projection.

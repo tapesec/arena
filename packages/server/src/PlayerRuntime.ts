@@ -49,7 +49,7 @@ export class PlayerRuntime {
   // Instant (temps de la partie, en secondes) où chaque compétence redevient disponible.
   cooldowns = new Map<string, number>();
 
-  // Compétence (ou roulade) rechargée à l'instant now.
+  // Compétence rechargée à l'instant now.
   isReady(abilityId: string, now: number): boolean {
     return (this.cooldowns.get(abilityId) ?? 0) <= now;
   }
@@ -62,9 +62,6 @@ export class PlayerRuntime {
   stickMoving = false;
   // Charge en cours : cible, temps écoulé, temps passé bloqué, dégâts et stun à l'arrivée.
   charge: { targetId: string; elapsed: number; stuck: number; damage: number; stun: number } | null = null;
-  // Roulade en cours : direction (normalisée), temps écoulé, orientation d'avant la roulade (rendue à la fin), arrêtée
-  // par un obstacle ; invulnérable tant qu'elle dure.
-  roll: { x: number; z: number; elapsed: number; facing: number; blocked?: boolean } | null = null;
   // Bilan de la partie (récap de l'écran de fin).
   stats = emptyStats();
   // Zone protégée autour de la zone de départ de son équipe (contrôle de zones), null : aucune protection.

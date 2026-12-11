@@ -26,6 +26,8 @@ export interface TrainingStep {
 }
 
 export const TRAINING_STEPS = [
+  // Se déplacer, avant tout le reste (le personnage est déjà un Gardien).
+  { id: "move", kind: "action", classId: "gardien" },
   // Gardien : la cible, l'attaque automatique, une technique, le stun, puis les indicateurs (le cadre de la cible
   // montre alors l'icône du stun).
   { id: "welcome", kind: "explain", classId: "gardien" },
