@@ -24,7 +24,6 @@ function self(overrides: Partial<SelfFrame> = {}, effects: EffectKind[] = []): S
     endurance: 100,
     maxEndurance: 100,
     attacking: false,
-    lock: "",
     song: "",
     queuedAbility: "",
     comboAbility: "",

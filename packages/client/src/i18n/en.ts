@@ -285,7 +285,6 @@ export const en = {
 
   // Cadres et cible
   "frame.attack": "Attack",
-  "frame.stick": "Stick",
   "frame.dead": "Dead",
   "frame.you": "You",
   "frame.enemy": "Enemy",

@@ -30,7 +30,6 @@ export function buildSelfFrame(self: PlayerVisual, target: PlayerVisual | undefi
     endurance: Math.floor(self.state.endurance),
     maxEndurance: self.state.maxEndurance,
     attacking: self.state.attacking,
-    lock: self.state.lock,
     song: self.state.song,
     queuedAbility: self.state.queuedAbility,
     // Le combo ne part que sur la cible de son ouverture.

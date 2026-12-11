@@ -274,7 +274,6 @@ export const fr: Record<TextKey, string> = {
   "end.home": "Retour à l'accueil",
 
   "frame.attack": "Attaque",
-  "frame.stick": "Stick",
   "frame.dead": "Mort",
   "frame.you": "Vous",
   "frame.enemy": "Ennemi",

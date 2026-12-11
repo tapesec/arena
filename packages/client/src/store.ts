@@ -53,8 +53,6 @@ export interface SelfFrame extends UnitFrame {
   endurance: number;
   maxEndurance: number;
   attacking: boolean;
-  // Verrou sur la cible : "stick" (suivi automatique en attaquant au corps à corps) ou "".
-  lock: string;
   // Chant du Barde en cours (id de la compétence, "" si aucun).
   song: string;
   // Technique de mêlée en attente du prochain coup d'arme ("" si aucune).
