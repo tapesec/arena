@@ -18,3 +18,8 @@ export function joinArena(name: string, invite: Invite | null): Promise<Room> {
   const options = visitor ? { name, visitor } : { name };
   return invite ? client.joinById(invite.roomId, { ...options, team: invite.team }) : client.joinOrCreate("arena", options);
 }
+
+// Tutoriel : une salle à soi, sur l'arène d'entraînement (voir server/src/TrainingRoom.ts).
+export function joinTraining(name: string): Promise<Room> {
+  return client.create("training", { name });
+}

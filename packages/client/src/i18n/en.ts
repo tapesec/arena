@@ -9,6 +9,7 @@ export const en = {
   "home.name": "Player name",
   "home.nameHint": "Letters, digits and @ · {max} characters max",
   "home.play": "Play",
+  "home.training": "Play the tutorial",
   "home.creditsMusic": "Music:",
   "home.creditsIcons": "Icons:",
   "home.creditsSounds": "Sounds:",
@@ -16,6 +17,9 @@ export const en = {
   "home.and": "and",
   "home.audience": "Audience measurement: a random ID, kept for at most 13 months in this browser, is only used to count returning players and where they come from. It is not tied to any nickname, IP address or account.",
   "home.audienceOptOut": "Don't count me",
+
+  // Tutoriel (arène d'entraînement)
+  "training.skip": "Skip the tutorial",
 
   // Connexion
   "connect.server": "Connecting to the server…",

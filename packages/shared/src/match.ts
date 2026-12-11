@@ -1,5 +1,5 @@
 import type { Position } from "./movement";
-import { ARENA, ARENA_MAP } from "./arenaMap";
+import { ARENA, START_ZONES, type StartZone } from "./arenaMap";
 import { PLAYER_RADIUS } from "./constants";
 
 // Déroulement d'une partie :
@@ -69,15 +69,8 @@ export const TEAM_FULL_ERROR = "team-full";
 // Distance à laquelle un personnage voit les ennemis (si rien ne bloque la vue).
 export const VISION_RANGE = 35;
 
-export interface StartZone {
-  x: number;
-  z: number;
-  radius: number;
-}
-
-// Zones de départ des deux équipes : celles de la carte (posées dans l'éditeur).
-export const START_ZONES: StartZone[] = ARENA_MAP.starts.slice(0, 2).map(({ x, z, radius }) => ({ x, z, radius }));
-if (START_ZONES.length < 2) throw new Error("carte du jeu : il faut deux zones de départ");
+// Zones de départ des deux équipes : celles de la carte en vigueur (posées dans l'éditeur, voir arenaMap.ts).
+export { START_ZONES, type StartZone } from "./arenaMap";
 
 // Camp (0 : l'Aube, les héros ; 1 : le Crépuscule, les monstres) d'une équipe : tiré au sort à chaque partie (campSwap).
 export function campOfTeam(team: number, campSwap: boolean): number {

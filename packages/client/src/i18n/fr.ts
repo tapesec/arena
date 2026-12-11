@@ -9,6 +9,7 @@ export const fr: Record<TextKey, string> = {
   "home.name": "Pseudo",
   "home.nameHint": "Lettres, chiffres et @ · {max} caractères au plus",
   "home.play": "Jouer",
+  "home.training": "Faire le tutoriel",
   "home.creditsMusic": "Musiques\u00a0:",
   "home.creditsIcons": "Icônes\u00a0:",
   "home.creditsSounds": "Sons\u00a0:",
@@ -16,6 +17,8 @@ export const fr: Record<TextKey, string> = {
   "home.and": "et",
   "home.audience": "Mesure d'audience : un identifiant tiré au hasard, gardé 13 mois au plus dans ce navigateur, sert seulement à compter les joueurs qui reviennent et d'où ils viennent. Il n'est associé à aucun pseudo, adresse IP ou compte.",
   "home.audienceOptOut": "Ne pas être compté",
+
+  "training.skip": "Passer le tutoriel",
 
   "connect.server": "Connexion au serveur…",
   "connect.match": "Connexion à la partie…",

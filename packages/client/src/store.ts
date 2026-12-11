@@ -247,6 +247,8 @@ export interface KillFrame {
 interface HudState {
   // Le joueur a demandé à rejoindre une partie (sinon : écran d'accueil).
   inGame: boolean;
+  // La « partie » en cours est le tutoriel, sur l'arène d'entraînement (voir server/src/TrainingRoom.ts).
+  training: boolean;
   // Change à chaque nouvelle partie pour reconnecter proprement le jeu.
   gameKey: number;
   // Pseudo saisi à l'accueil, envoyé au serveur en rejoignant une partie.
@@ -294,6 +296,8 @@ interface HudState {
   setTutorialOpen: (open: boolean) => void;
   actions: GameActions | null;
   joinGame: () => void;
+  // Lance le tutoriel (bouton de l'accueil, ou d'office à la première visite).
+  startTraining: () => void;
   leaveGame: () => void;
   setStatus: (status: ConnectionStatus, error?: string) => void;
   setMatch: (match: MatchFrame, teammates: TeammateFrame[]) => void;
@@ -368,6 +372,7 @@ function initialPlayerName(): string {
 
 export const useHudStore = create<HudState>((set) => ({
   inGame: false,
+  training: false,
   gameKey: 0,
   playerName: initialPlayerName(),
   tutorialOpen: false,
@@ -388,9 +393,10 @@ export const useHudStore = create<HudState>((set) => ({
   setRoomId: (roomId) => set({ roomId }),
   homeNotice: null,
   inviteFailed: (message) => set({ ...freshGame, inGame: false, invite: null, homeNotice: message }),
-  joinGame: () => set((s) => ({ ...freshGame, inGame: true, homeNotice: null, gameKey: s.gameKey + 1 })),
+  joinGame: () => set((s) => ({ ...freshGame, inGame: true, training: false, homeNotice: null, gameKey: s.gameKey + 1 })),
+  startTraining: () => set((s) => ({ ...freshGame, inGame: true, training: true, homeNotice: null, gameKey: s.gameKey + 1 })),
   // L'invitation ne sert qu'à la première partie : ensuite, partie ordinaire.
-  leaveGame: () => set({ ...freshGame, inGame: false, invite: null }),
+  leaveGame: () => set({ ...freshGame, inGame: false, training: false, invite: null }),
   // Remplacé par un bot : plus de partie (la musique revient à celle des menus).
   setStatus: (status, error) => set(status === "replaced" ? { status, error: null, match: null } : { status, error: error ?? null }),
   setMatch: (match, teammates) => set({ match, teammates }),

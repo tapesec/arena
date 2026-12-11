@@ -2593,6 +2593,32 @@ body,
   color: #f0b44c;
 }
 
+/* Tutoriel : sous Jouer, plus discret. */
+.home-card .home-training {
+  min-width: 200px;
+  margin-top: 4px;
+  background: rgba(12, 16, 26, 0.6);
+}
+
+/* Tutoriel en cours : le passer, en haut à droite (à la place du fil des éliminations et de l'aide). */
+.training-bar {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+}
+
+.training-skip {
+  padding: 8px 16px;
+  background: rgba(12, 16, 26, 0.72);
+}
+
+/* Tactile : en haut à droite se trouvent le son et la latence ; en haut à gauche, rien. */
+html.touch .training-bar {
+  top: calc(env(safe-area-inset-top) + 8px);
+  right: auto;
+  left: calc(env(safe-area-inset-left) + 12px);
+}
+
 .home-credits-toggle {
   position: absolute;
   left: 16px;

@@ -326,6 +326,9 @@ export class Game {
     private canvas: HTMLCanvasElement,
     overlayElement: HTMLElement,
     private room: Room,
+    // Tutoriel, sur l'arène d'entraînement : ni contrôle de zones, ni Kraken, ni brouillard de guerre (le joueur et le PNJ
+    // sont seuls, le serveur montre tout).
+    private training = false,
   ) {
     this.engine = new Engine(canvas, true);
     decodeImagesOffThread(this.engine);
@@ -376,7 +379,7 @@ export class Game {
           () => void track(this.loadMap(), 30),
           () => void track(this.controlVisuals?.load() ?? Promise.resolve(), 3),
           // Le Kraken : son modèle est prêt à son arrivée (repris par BossModel).
-          () => void track(preloadKraken(this.scene), 10),
+          () => void track(this.training ? Promise.resolve() : preloadKraken(this.scene), 10),
         ];
         for (const launch of launches) {
           try {
@@ -760,6 +763,7 @@ export class Game {
     createSky(this.scene);
     const skyLight = this.scene.lights.find((light) => light.getClassName() === "HemisphericLight") as HemisphericLight;
     this.mapStage = new MapStage({ scene: this.scene, sun, skyLight, shadows: this.shadows });
+    if (this.training) return;
     this.startMarkers = new StartMarkers(this.scene);
     this.controlVisuals = new ControlVisuals(this.scene, normalizeControl(ARENA_MAP.control), this.spellEffects.particleFactory, (x, z) => terrainHeight(x, z), (meshes) => this.shadows?.cast(meshes));
   }
@@ -1661,7 +1665,7 @@ export class Game {
   // Le brouillard s'affiche quand le serveur l'applique : en préparation et en combat, sauf en spectateur.
   private updateFog(dt: number, self: PlayerVisual | undefined, phase: MatchPhase) {
     // Mort en attendant son retour (contrôle de zones) : on garde la vue de son équipe.
-    const active = !!self && (phase === "preparation" || phase === "fighting") && (!this.isSpectating || this.awaitingRespawn);
+    const active = !this.training && !!self && (phase === "preparation" || phase === "fighting") && (!this.isSpectating || this.awaitingRespawn);
     this.fog.setEnabled(active);
     if (!active) return;
     const watchers: FogWatcher[] = [];

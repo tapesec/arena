@@ -12,7 +12,7 @@ import { fingerprint, round, type MapDraft } from "./mapEditing";
 import { MAX_DEPTH } from "./riverWater";
 import { availableMusic, MUSIC_TRACKS } from "./ambienceAudio";
 import { PATH_STYLES, type PathStyle } from "./pathTrace";
-import { MapStage, BRUSH_MIN, BRUSH_MAX, PACK_LABELS, DRAFT_KEY, type EditState, COLLISION_LABELS, CATALOG, scatterKey, MAP_FILE, CLASS_LIST, CATALOG_ITEMS, type MapStats, wrapAngle, START_RADIUS, START_COLORS, CONTROL_COLORS, type MapTool, type GizmoMode, FOG_MIN, FOG_MAX, FOG_DEFAULT, EMITTER_LABELS, DEFAULT_SCULPT, DEFAULT_BRUSH, type CatalogItem } from "./mapStage";
+import { MapStage, BRUSH_MIN, BRUSH_MAX, PACK_LABELS, DRAFT_KEY, type EditState, COLLISION_LABELS, CATALOG, scatterKey, MAP_FILE, EDITED_MAP, CLASS_LIST, CATALOG_ITEMS, type MapStats, wrapAngle, START_RADIUS, START_COLORS, CONTROL_COLORS, type MapTool, type GizmoMode, FOG_MIN, FOG_MAX, FOG_DEFAULT, EMITTER_LABELS, DEFAULT_SCULPT, DEFAULT_BRUSH, type CatalogItem } from "./mapStage";
 
 export function readDraft(): MapDraft | null {
   try {
@@ -133,7 +133,7 @@ export function MapEditor() {
       try {
         const response = await fetch(MAP_FILE);
         const map = (await response.json()) as GameMap | null;
-        if (!map) throw new Error("carte introuvable (packages/shared/src/maps/arene.json)");
+        if (!map) throw new Error(`carte introuvable (packages/shared/src/maps/${EDITED_MAP}.json)`);
         if (cancelled) return;
         setMapName(map.name);
         const base = fingerprint(map.objects, map.paint.data + map.heights + map.waterLevel + scatterKey(map));
@@ -351,6 +351,8 @@ export function MapEditor() {
       >
         <div className="map-head">
           <strong>{mapName || "Carte"}</strong>
+          {/* L'autre carte du jeu : l'arène, ou l'arène d'entraînement du tutoriel. */}
+          <a href={EDITED_MAP === "arene" ? "?carte=entrainement" : "?"}>{EDITED_MAP === "arene" ? "Entraînement" : "Arène"}</a>
           <button className={edit.dirty ? "lab-save" : ""} disabled={!edit.dirty || saving} onClick={() => void save()} title="Ctrl + S">
             {saving ? "Enregistrement…" : edit.dirty ? "Enregistrer" : "Tout est enregistré"}
           </button>

@@ -1347,7 +1347,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
 }
 
 // Ne jamais faire confiance au client : on reconstruit un input propre.
-function sanitizeInput(message: unknown): MoveInput {
+export function sanitizeInput(message: unknown): MoveInput {
   const raw = (message ?? {}) as Partial<Record<keyof MoveInput, unknown>>;
   return {
     up: raw.up === true,

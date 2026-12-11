@@ -199,9 +199,11 @@ const TOUCH_DELAY = 120;
 const TOUCH_LOOK = 0.004;
 // Décalage des copies faites par « Dupliquer » (m).
 const DUPLICATE_OFFSET = 2;
-// Brouillon d'édition gardé dans le navigateur.
-export const DRAFT_KEY = "arena.mapDraft";
-export const MAP_FILE = "/__dev-file/arene";
+// Carte ouverte dans l'éditeur : l'arène, ou celle de l'entraînement du tutoriel (?carte=entrainement).
+export const EDITED_MAP = new URLSearchParams(window.location.search).get("carte") === "entrainement" ? "entrainement" : "arene";
+// Brouillon d'édition gardé dans le navigateur, un par carte.
+export const DRAFT_KEY = EDITED_MAP === "arene" ? "arena.mapDraft" : `arena.mapDraft.${EDITED_MAP}`;
+export const MAP_FILE = `/__dev-file/${EDITED_MAP}`;
 
 export interface MapStats {
   fps: number;

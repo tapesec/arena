@@ -30,6 +30,8 @@ const DEV_FILES: Record<string, URL> = {
   controlRules: new URL("../shared/src/controlRules.json", import.meta.url),
   // Éditeur de carte (onglet Carte) : l'arène.
   arene: new URL("../shared/src/maps/arene.json", import.meta.url),
+  // Arène d'entraînement du tutoriel (éditeur de carte, ?carte=entrainement).
+  entrainement: new URL("../shared/src/maps/entrainement.json", import.meta.url),
 };
 // Envoi des source maps du jeu publié à Sentry (voir src/errorReporting.ts), lors de la construction en CI : seulement
 // avec SENTRY_AUTH_TOKEN (secret du dépôt) ; VITE_RELEASE (empreinte du commit) relie les erreurs à cette version.
@@ -64,7 +66,7 @@ function devFilesEndpoint(): Plugin {
               if (!data || typeof data !== "object") throw new Error("format invalide");
               const key = name(req.url ?? "");
               // La carte garde son format (un objet par ligne) : un fichier lisible et des différences claires dans git.
-              await writeFile(file, key === "arene" ? formatGameMap(data as GameMap) : `${JSON.stringify(data, null, 2)}\n`);
+              await writeFile(file, key === "arene" || key === "entrainement" ? formatGameMap(data as GameMap) : `${JSON.stringify(data, null, 2)}\n`);
               res.end("ok");
             } else {
               res.setHeader("Content-Type", "application/json");

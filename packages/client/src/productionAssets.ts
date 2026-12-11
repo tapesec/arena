@@ -3,7 +3,7 @@ import { MUSIC } from "./game/commonSounds";
 import { gameCharacterFiles, hasBothCamps } from "./game/gameAppearances";
 import { GROUND_TEXTURES } from "./game/environment";
 import { MIXAMO_ANIMATIONS } from "./game/mixamo";
-import { ARENA_MAP } from "@arena/shared";
+import { MATCH_MAP, TRAINING_MAP } from "@arena/shared";
 import { mapDecorLibraries, mapGroundTextures } from "./mapAssets";
 import { AMBIENCE_FILES } from "./ambienceFiles";
 import { CONTROL_ASSET_FILES } from "./game/controlFiles";
@@ -18,10 +18,12 @@ import { KRAKEN_FILE } from "./game/bossModel";
 export function productionModels(): string[] {
   const animations = usedAnimations();
   const paths = new Set<string>();
-  // La carte : ses bibliothèques de décor (réduites aux pièces qu'elle utilise, voir scripts/build-map-decor.ts) et les
-  // textures de sa peinture du sol.
-  for (const { file } of mapDecorLibraries(ARENA_MAP)) paths.add(`models/decor/${file}`);
-  for (const file of mapGroundTextures(ARENA_MAP)) paths.add(`models/ground/${file}`);
+  // Les cartes (l'arène et celle du tutoriel) : leurs bibliothèques de décor (réduites aux pièces qu'elles utilisent,
+  // voir scripts/build-map-decor.ts) et les textures de leur peinture du sol.
+  for (const map of [MATCH_MAP, TRAINING_MAP]) {
+    for (const { file } of mapDecorLibraries(map)) paths.add(`models/decor/${file}`);
+    for (const file of mapGroundTextures(map)) paths.add(`models/ground/${file}`);
+  }
   for (const file of Object.values(GROUND_TEXTURES)) paths.add(`models/ground/${file}`);
   for (const library of ANIMATION_LIBRARIES) paths.add(`models/${library}`);
   for (const [name, file] of Object.entries(MIXAMO_ANIMATIONS)) if (animations.has(name)) paths.add(`models/${file}`);
@@ -52,7 +54,7 @@ export function productionAmbience(): string[] {
 
 // Musiques jouées par le jeu (public/music/<id>.m4a).
 export function productionMusic(): string[] {
-  // Musique des menus, et celles des rives de la carte.
-  const music = [...Object.values(MUSIC), ARENA_MAP.music?.aube, ARENA_MAP.music?.crepuscule].filter((id): id is string => !!id);
+  // Musique des menus, et celles des rives des cartes.
+  const music = [...Object.values(MUSIC), ...[MATCH_MAP, TRAINING_MAP].flatMap((map) => [map.music?.aube, map.music?.crepuscule])].filter((id): id is string => !!id);
   return [...new Set(music)].sort();
 }

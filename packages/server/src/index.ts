@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { defineRoom, defineServer, listen } from "colyseus";
 import { SERVER_PORT } from "@arena/shared";
 import { ArenaRoom } from "./ArenaRoom";
+import { TrainingRoom } from "./TrainingRoom";
 import { CLIENT_DIST, createClientServer } from "./staticClient";
 import { startSnapshots } from "./telemetry";
 
@@ -17,6 +18,7 @@ if (PRODUCTION && !existsSync(join(CLIENT_DIST, "index.html"))) {
 const server = defineServer({
   rooms: {
     arena: defineRoom(ArenaRoom),
+    training: defineRoom(TrainingRoom),
   },
   express: PRODUCTION ? (app) => void app.use(createClientServer()) : undefined,
 });

@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { hasClearPath, hasLineOfSight, isInsideObstacle, resolveObstacleCollisions } from "./arena";
-import { ARENA, ARENA_MAP } from "./arenaMap";
+import { ARENA, ARENA_MAP, MATCH_MAP, TRAINING_MAP, withMap } from "./arenaMap";
+import { ARENA_SIZE } from "./constants";
 import { START_ZONES } from "./match";
 import { NO_INPUT, stepMovement } from "./movement";
 import { simulateMovement } from "./locomotion";
@@ -16,6 +17,20 @@ test("la carte porte sa géométrie de jeu (enregistrée par l'éditeur)", () =>
   assert.ok((ARENA_MAP.play?.boxes.length ?? 0) > 50);
   assert.ok((ARENA_MAP.play?.walk.length ?? 0) >= 1);
   assert.equal(START_ZONES.length, 2);
+});
+
+test("la salle du tutoriel emprunte l'arène d'entraînement le temps d'un appel, les parties gardent la leur", () => {
+  const dummy = TRAINING_MAP.objects.find((o) => o.asset === "props/Dummy")!;
+  const inside = withMap(TRAINING_MAP, () => ({ size: ARENA_SIZE, start: START_ZONES[0], dummy: isInsideObstacle(dummy, 0) }));
+  assert.equal(inside.size, 40);
+  assert.deepEqual(inside.start, { x: TRAINING_MAP.starts[0].x, z: TRAINING_MAP.starts[0].z, radius: TRAINING_MAP.starts[0].radius });
+  assert.equal(inside.dummy, true, "le mannequin bloque dans l'arène d'entraînement");
+  // Revenu à la carte des parties, même quand l'appel échoue.
+  assert.throws(() => withMap(TRAINING_MAP, () => { throw new Error("échec"); }));
+  assert.equal(ARENA_MAP, MATCH_MAP);
+  assert.equal(ARENA_SIZE, MATCH_MAP.size);
+  assert.equal(START_ZONES[0].x, MATCH_MAP.starts[0].x);
+  assert.equal(isInsideObstacle(castle, 0), true, "le château est de retour");
 });
 
 test("le château coupe le passage et la ligne de vue", () => {

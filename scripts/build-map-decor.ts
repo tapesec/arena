@@ -1,15 +1,15 @@
 // Bibliothèques de décor du jeu publié : celles de l'éditeur de carte (public/dev-models/decor, voir
-// prepare-map-lab.mjs), réduites aux pièces que la carte du jeu utilise (objets posés, végétation dispersée, forêt de la
-// couronne : voir packages/client/src/mapAssets.ts), dans public/models/decor/ (hors du dépôt, publiées par
+// prepare-map-lab.mjs), réduites aux pièces que les cartes du jeu utilisent (l'arène et celle du tutoriel : objets posés,
+// végétation dispersée, forêt de la couronne, voir packages/client/src/mapAssets.ts), dans public/models/decor/ (hors du dépôt, publiées par
 // npm run deploy-assets).
-// Usage : npx tsx scripts/build-map-decor.ts   (après prepare-map-lab.mjs ; à relancer quand la carte change de pièces)
+// Usage : npx tsx scripts/build-map-decor.ts   (après prepare-map-lab.mjs ; à relancer quand une carte change de pièces)
 import { mkdir, stat } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { NodeIO } from "@gltf-transform/core";
 import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
 import { prune } from "@gltf-transform/functions";
-import { ARENA_MAP } from "../packages/shared/src/index";
+import { MATCH_MAP, TRAINING_MAP } from "../packages/shared/src/index";
 import { mapDecorAssets, mapDecorLibraries } from "../packages/client/src/mapAssets";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -19,11 +19,13 @@ const OUT = path.join(ROOT, "packages/client/public/models/decor");
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
 
 async function main() {
-  const assets = mapDecorAssets(ARENA_MAP);
+  const maps = [MATCH_MAP, TRAINING_MAP];
+  const assets = new Set(maps.flatMap((map) => [...mapDecorAssets(map)]));
+  const libraries = new Map(maps.flatMap((map) => mapDecorLibraries(map)).map((library) => [library.file, library]));
   await mkdir(OUT, { recursive: true });
   let before = 0;
   let after = 0;
-  for (const { pack, file } of mapDecorLibraries(ARENA_MAP)) {
+  for (const { pack, file } of libraries.values()) {
     const doc = await io.read(path.join(SOURCE, file));
     // Chaque pièce est un nœud à son nom, enfant direct de la scène (voir prepare-map-lab.mjs, wrapScene).
     const scene = doc.getRoot().listScenes()[0];
