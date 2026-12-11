@@ -5,7 +5,7 @@
 // la file d'attente d'une partie.
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { TRAINING_STEPS, barAbilities, getClass, type TrainingStep, type TrainingStepId } from "@arena/shared";
+import { TRAINING_PATH, TRAINING_STEPS, barAbilities, getClass, type TrainingStep, type TrainingStepId } from "@arena/shared";
 import { audio } from "../audio/AudioManager";
 import { UI_SOUNDS } from "../game/commonSounds";
 import { t, type TextKey } from "../i18n";
@@ -75,12 +75,17 @@ function abilityKey(classId: string, abilityId: string): string {
 
 export function TrainingBar() {
   const step = useHudStore((s) => s.trainingStep);
+  const wait = useHudStore((s) => s.trainingWait);
   const classId = useHudStore((s) => s.self?.classId ?? "");
   const actions = useHudStore((s) => s.actions);
   const index = step ? TRAINING_STEPS.findIndex((s) => s.id === step) : -1;
   const info: (TrainingStep & { id: TrainingStepId }) | null = index >= 0 ? TRAINING_STEPS[index] : null;
   const last = index === TRAINING_STEPS.length - 1;
-  const explain = info?.kind === "explain";
+  // Bouton de l'explication : « Suivant », « Recommencer » sur une étape de rattrapage, rien tant qu'elle attend.
+  const explain = info?.kind === "explain" && !wait;
+  const retry = !!info && "retry" in info;
+  // Rang dans le fil : une étape de rattrapage garde celui de l'étape qu'elle fait reprendre.
+  const rank = info ? TRAINING_PATH.indexOf((retry ? (info as TrainingStep).retry : info.id) as TrainingStepId) : -1;
   const [arrow, setArrow] = useState<Arrow | null>(null);
 
   // Mise en avant : un liseré doré, une flèche, et le reste du HUD estompé (classe sur <html>, voir styles.css). La
@@ -89,7 +94,9 @@ export function TrainingBar() {
   useEffect(() => {
     if (!info) return;
     const ability = info.ability;
-    const selector = [STEP_FOCUS[info.id], ability && `[data-ability="${ability}"]`].filter(Boolean).join(", ");
+    // La barre d'incantation n'est mise en avant que pendant la pause, le Trait de feu en cours : après, elle est vide.
+    const focus = info.id === "casting" && !wait ? "" : STEP_FOCUS[info.id];
+    const selector = [focus, ability && `[data-ability="${ability}"]`].filter(Boolean).join(", ");
     if (!selector) return;
     const root = document.documentElement;
     const apply = () => {
@@ -107,7 +114,7 @@ export function TrainingBar() {
       setArrow(null);
       document.querySelectorAll(`.${FOCUS_CLASS}`).forEach((el) => el.classList.remove(FOCUS_CLASS));
     };
-  }, [info]);
+  }, [info, wait]);
 
   // Entrée : « Suivant » (ou la partie, à la fin) sur une explication.
   useEffect(() => {
@@ -152,7 +159,7 @@ export function TrainingBar() {
         <div className="training-guide">
           <img className="training-portrait" src={GUIDE_PORTRAIT} alt="" aria-hidden="true" />
           <div className={`training-bubble training-${info.kind}`} role="status" aria-live="polite">
-            <p className="training-progress">{t("training.step", { n: index + 1, total: TRAINING_STEPS.length })}</p>
+            <p className="training-progress">{t("training.step", { n: rank + 1, total: TRAINING_PATH.length })}</p>
             <h2 className="training-title">{t(`training.${step}.title` as TextKey)}</h2>
             <p className="training-text">{text()}</p>
             {explain && (
@@ -162,7 +169,7 @@ export function TrainingBar() {
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => (last ? finishTraining() : actions?.trainingNext())}
               >
-                {t(last ? "training.play" : "training.next")}
+                {t(last ? "training.play" : retry ? "training.retry" : "training.next")}
               </button>
             )}
           </div>

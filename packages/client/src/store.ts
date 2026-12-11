@@ -251,7 +251,9 @@ interface HudState {
   training: boolean;
   // Étape du tutoriel en cours (annoncée par la salle), null avant la première.
   trainingStep: TrainingStepId | null;
-  setTrainingStep: (step: TrainingStepId) => void;
+  // L'étape attend un événement (le sort qui arrive…) avant de proposer « Suivant ».
+  trainingWait: boolean;
+  setTrainingStep: (step: TrainingStepId, wait: boolean) => void;
   // Change à chaque nouvelle partie pour reconnecter proprement le jeu.
   gameKey: number;
   // Pseudo saisi à l'accueil, envoyé au serveur en rejoignant une partie.
@@ -338,6 +340,7 @@ const KILLS_KEPT = 8;
 const freshGame = {
   status: "connecting" as ConnectionStatus,
   trainingStep: null,
+  trainingWait: false,
   error: null,
   match: null,
   teammates: [],
@@ -372,7 +375,7 @@ function initialPlayerName(): string {
 export const useHudStore = create<HudState>((set) => ({
   inGame: false,
   training: false,
-  setTrainingStep: (trainingStep) => set({ trainingStep }),
+  setTrainingStep: (trainingStep, trainingWait) => set({ trainingStep, trainingWait }),
   gameKey: 0,
   playerName: initialPlayerName(),
   tutorialOpen: false,

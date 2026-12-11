@@ -862,7 +862,7 @@ export class Game {
   private bindMessages() {
     const hud = useHudStore.getState();
     // Tutoriel : l'étape en cours (voir server/src/TrainingRoom.ts).
-    if (this.training) this.room.onMessage(TRAINING_STEP_MESSAGE, ({ step }: { step: TrainingStepId }) => hud.setTrainingStep(step));
+    if (this.training) this.room.onMessage(TRAINING_STEP_MESSAGE, ({ step, wait }: { step: TrainingStepId; wait?: boolean }) => hud.setTrainingStep(step, !!wait));
     this.room.onMessage("combat", (event: CombatEvent) => {
       // On frappe le Kraken : son combat commence (sa musique).
       // (Pas les tics d'un effet sur la durée : posé de près, il continuerait de relancer la musique de loin.)
