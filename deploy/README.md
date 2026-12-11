@@ -135,7 +135,7 @@ effacée au prochain apply : passer par `cloudflare.tf`. L'IP du serveur est mas
 
 ## Moving to twilightrift.io (2026-12)
 
-The game was renamed Twilight Rift. The move happens in two steps so the site never goes down (see
+The game was renamed Twilight Rift. The move happens in three steps so the site never goes down (see
 `infra/main/variables.tf`, `game_domain`):
 
 **Step 1: twilightrift.io serves the game alongside winorwipe.com.** Before merging:
