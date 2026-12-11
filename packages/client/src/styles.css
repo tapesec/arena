@@ -2697,8 +2697,9 @@ html.touch .training-text { font-size: 13px; }
   50% { outline-color: rgba(255, 215, 106, 0.25); }
 }
 
-/* Le reste du HUD estompé, pour que l'élément mis en avant ressorte. */
-html.training-spotlight :is(.unit-card, .slot, .combat-afflictions, .combat-center, .group-tile, .strip-cell, .touch-attack, .touch-utility):not(.training-focus):not(.training-focus *) {
+/* Le reste du HUD estompé, pour que l'élément mis en avant ressorte. Pas la barre d'incantation : on la regarde
+   pendant chaque sort. */
+html.training-spotlight :is(.unit-card, .slot, .combat-afflictions, .group-tile, .strip-cell, .touch-attack, .touch-utility):not(.training-focus):not(.training-focus *) {
   opacity: 0.25;
   transition: opacity 0.3s;
 }

@@ -175,6 +175,15 @@ export class CombatSystem {
   toggleAttack(id: string) {
     const player = this.players.get(id);
     if (!player?.alive) return;
+    // Attaque déjà active mais suivi lâché (le joueur s'est déplacé) : la réactiver reprend le suivi, au lieu de la
+    // couper (décidé le 2026-12-11). Un second appui la coupe.
+    if (player.state.attacking && !player.state.lock) {
+      this.stickToEnemy(player);
+      if (player.state.lock) {
+        if (player.targetId) this.turnTowardsEnemy(player, player.targetId);
+        return;
+      }
+    }
     player.state.attacking = !player.state.attacking;
     if (player.state.attacking) {
       this.noteAction(player);
@@ -310,6 +319,14 @@ export class CombatSystem {
       this.updateCast(p, dt);
       this.updateAutoAttack(p, dt);
     }
+  }
+
+  // Déplacements seuls, le temps du combat arrêté (effets, recharges, incantations et coups figés) : le tutoriel
+  // pendant ses explications, où le joueur peut bouger sans que rien d'autre ne change.
+  tickMovement(dt: number) {
+    const alive = [...this.players.values()].filter((p) => p.alive);
+    this.tickStart = new Map(alive.map((p) => [p.id, { x: p.state.x, z: p.state.z }]));
+    for (const p of alive) this.updateMovement(p, dt);
   }
 
   private updateMovement(player: PlayerRuntime, dt: number) {

@@ -94,7 +94,8 @@
     }
   ],
   "music": {
-    "aube": "shine"
+    "aube": "medievalMusic",
+    "crepuscule": "medievalMusic"
   },
   "soundMix": {
     "fountain": 0.25,

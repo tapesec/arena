@@ -27,15 +27,25 @@ function finishTraining() {
 }
 
 // Élément de l'interface mis en avant à chaque étape (sélecteur CSS), en plus de la case de sa compétence.
+// Un élément estompé estompe aussi ce qu'il contient : pour une icône dans une case, la case est mise en avant aussi.
+const ALLY_TILE = IS_TOUCH ? ".strip-cell:nth-child(2)" : ".group-tile:nth-child(2)";
+// Buff d'Aldric : sur sa case du groupe ; au doigt (la rangée du groupe ne montre pas les buffs), sur le cadre de la
+// cible.
+const ALLY_BUFF = IS_TOUCH ? ".unit-card-mirror .unit-buffs > *" : ".group-tile:nth-child(2) .group-tile-buffs > *";
 const STEP_FOCUS: Partial<Record<TrainingStepId, string>> = {
   autoAttack: IS_TOUCH ? ".touch-attack" : "",
-  targetFrame: ".unit-card-mirror",
+  targetFrame: ".unit-card-mirror, .combat-afflictions-mirror",
   abilities: IS_TOUCH ? ".touch-pad" : ".hotbar",
-  stunned: ".combat-afflictions-mirror",
   casting: ".combat-center",
   rooted: ".combat-afflictions-mirror",
-  targetAlly: IS_TOUCH ? ".strip-cell:nth-child(2)" : ".group-tile:nth-child(2)",
-  buffed: IS_TOUCH ? ".strip-cell:nth-child(2)" : ".group-tile:nth-child(2)",
+  targetAlly: ALLY_TILE,
+  protect: ALLY_TILE,
+  buffed: `${IS_TOUCH ? ".unit-card-mirror" : ALLY_TILE}, ${ALLY_BUFF}`,
+};
+// Élément que vise la flèche, quand ce n'est pas le premier mis en avant.
+const STEP_ARROW: Partial<Record<TrainingStepId, string>> = {
+  targetFrame: ".combat-afflictions-mirror",
+  buffed: ALLY_BUFF,
 };
 // Le barde, qui parle au joueur pendant tout le tutoriel (portrait du camp de l'Aube).
 const GUIDE_PORTRAIT = "/cards/barde-0-buste.webp";
@@ -86,7 +96,8 @@ export function TrainingBar() {
       const found = document.querySelectorAll(selector);
       found.forEach((el) => el.classList.add(FOCUS_CLASS));
       root.classList.toggle("training-spotlight", found.length > 0);
-      setArrow(arrowTo(found[0] ?? null));
+      const aimed = STEP_ARROW[info.id];
+      setArrow(arrowTo((aimed && document.querySelector(aimed)) || found[0] || null));
     };
     apply();
     const timer = window.setInterval(apply, 200);

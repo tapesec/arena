@@ -65,7 +65,13 @@ const NPC_MODES: Partial<Record<TrainingStepId, NpcMode>> = {
   interrupt: "attack",
   interrupted: "attack",
   concentration: "attack",
+  concentrationCast: "attack",
+  protect: "attack",
 };
+// Étape où Brakk s'en prend à Aldric (le joueur doit le soigner) ; aux autres, c'est le joueur qu'il vise.
+const NPC_VS_ALLY: TrainingStepId = "protect";
+// Aldric ne descend pas sous cette part de sa vie : il ne meurt pas, mais le soin reste utile.
+const ALLY_MIN_HP = 0.25;
 
 export class TrainingRoom extends Room<{ state: ArenaState }> {
   maxClients = 1;
@@ -84,6 +90,8 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
   private stepIndex = 0;
   // Étape de la Concentration : le joueur l'a activée (son Trait de feu suivant tient malgré les coups).
   private concentrated = false;
+  // Étape protect : Brakk a déjà frappé Aldric (le soin compte ensuite).
+  private allyHit = false;
 
   messages = {
     input: (client: Client, message: unknown) =>
@@ -97,8 +105,9 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
         const targetId = (message as { targetId?: unknown } | null)?.targetId;
         this.combat.setTarget(client.sessionId, typeof targetId === "string" ? targetId : null);
       }),
-    // Pendant une explication, le combat est en pause : ni attaque, ni compétence, ni roulade.
-    toggleAttack: (client: Client) => this.onMap(() => this.acting && this.combat.toggleAttack(client.sessionId)),
+    // Pendant une explication, le combat est en pause : ni compétence, ni roulade. L'attaque peut s'activer (sans
+    // frapper avant l'étape suivante) : la réactiver reprend le suivi, comme l'explique l'étape autoAttackDone.
+    toggleAttack: (client: Client) => this.onMap(() => this.state.phase === "fighting" && this.combat.toggleAttack(client.sessionId)),
     cast: (client: Client, message: unknown) =>
       this.onMap(() => {
         const abilityId = (message as { abilityId?: unknown } | null)?.abilityId;
@@ -198,11 +207,16 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
       if (loaded) this.start();
       return;
     }
-    // Explication en cours : tout est figé.
-    if (!this.acting) return;
     const player = this.player;
     const npc = this.npc;
     if (!player || !npc) return;
+    // Explication en cours : le combat est figé (effets, recharges, coups), mais le joueur peut se déplacer et
+    // réactiver son attaque pour reprendre le suivi ; Brakk, lui, ne bouge pas.
+    if (!this.acting) {
+      this.combat.setInput(NPC_ID, NO_INPUT);
+      this.combat.tickMovement(dt);
+      return;
+    }
     // Rien ne manque pour réussir l'étape : recharges finies, ressource pleine.
     player.cooldowns.clear();
     if (player.state.maxMana) player.state.mana = player.state.maxMana;
@@ -215,6 +229,8 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
     this.driveNpc(npc, player);
     this.combat.tick(dt);
     for (const unit of [player, npc]) if (unit.state.hp < unit.state.maxHp * MIN_HP) unit.state.hp = unit.state.maxHp;
+    const ally = this.combat.players.get(ALLY_ID);
+    if (ally) ally.state.hp = Math.max(ally.state.hp, Math.round(ally.state.maxHp * ALLY_MIN_HP));
     // Étapes qui se vérifient à chaque tic (les autres suivent les événements du combat, voir onCombat).
     if (this.step.id === "target" && player.targetId === NPC_ID) this.next();
     else if (this.step.id === "targetAlly" && player.targetId === ALLY_ID) this.next();
@@ -222,15 +238,17 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
     else if (this.step.id === "breakRoot" && !npc.has("root")) this.goTo("frostNova");
   }
 
-  // Le PNJ marche vers le joueur jusqu'au contact, puis, s'il doit frapper, active son attaque automatique.
+  // Le PNJ marche vers sa victime (le joueur, ou Aldric) jusqu'au contact, puis, s'il doit frapper, active son attaque
+  // automatique.
   private driveNpc(npc: PlayerRuntime, player: PlayerRuntime) {
     const mode = NPC_MODES[this.step.id] ?? "idle";
-    const towards = facingTowards(npc.state, player.state);
-    const far = distance(npc.state, player.state) > STICK_DISTANCE + 0.3;
+    const victim = (this.step.id === NPC_VS_ALLY && this.combat.players.get(ALLY_ID)) || player;
+    const towards = facingTowards(npc.state, victim.state);
+    const far = distance(npc.state, victim.state) > STICK_DISTANCE + 0.3;
     if (mode === "idle") this.combat.setInput(NPC_ID, NO_INPUT);
     else this.combat.setInput(NPC_ID, far ? { ...NO_INPUT, up: true, steer: true, yaw: towards } : { ...NO_INPUT, steer: true, yaw: towards });
     const attacking = mode === "attack";
-    if (attacking) npc.targetId = player.id;
+    if (attacking) npc.targetId = victim.id;
     npc.state.attacking = attacking;
   }
 
@@ -253,12 +271,18 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
       else if (step === "frostNova" && event.kind === "cc" && event.detail === "root" && fromPlayer(event, "frostNova")) this.next();
       // Le dégât est annoncé avant de briser le root (voir CombatSystem.dealDamage).
       else if (step === "breakRoot" && event.kind === "damage" && event.sourceId === this.playerId && event.targetId === NPC_ID && this.npc?.has("root")) this.next();
-      else if (step === "concentration" && this.concentrated && event.kind === "damage" && fromPlayer(event, "firebolt")) this.next();
+      else if (step === "concentrationCast" && this.concentrated && event.kind === "damage" && fromPlayer(event, "firebolt")) this.next();
       else if (step === "heal" && event.kind === "heal" && onAlly(event, "heal")) this.next();
+      else if (step === "protect" && event.kind === "damage" && event.targetId === ALLY_ID && event.sourceId === NPC_ID) this.allyHit = true;
+      else if (step === "protect" && this.allyHit && event.kind === "heal" && onAlly(event, "heal")) this.next();
       else if (step === "buff" && event.kind === "buff" && onAlly(event, "buffHp")) this.next();
     } else if (type === "ability") {
       const used = message as AbilityUsedEvent;
-      if (step === "concentration" && used.casterId === this.playerId && used.abilityId === "concentration") this.concentrated = true;
+      if (used.casterId === this.playerId && used.abilityId === "concentration") {
+        this.concentrated = true;
+        // Concentration activée : une pause pour dire de lancer Trait de feu (étape concentrated).
+        if (step === "concentration") this.next();
+      }
     } else if (type === "interrupt") {
       const event = message as InterruptEvent;
       if (step === "interrupt" && event.casterId === this.playerId && event.reason === "damage") this.next();
@@ -290,7 +314,8 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
     const previous = this.step;
     this.stepIndex = index;
     const step = this.step;
-    this.concentrated = false;
+    if (step.id === "concentration") this.concentrated = false;
+    this.allyHit = false;
     const player = this.player;
     // Changement de classe (Gardien, puis Arcaniste) : un nouveau personnage, de retour à l'entrée, et le PNJ plus loin
     // (il viendra au contact pendant les étapes suivantes).
