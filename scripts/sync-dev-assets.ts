@@ -16,9 +16,9 @@
 //   --only assets-source | public : un seul des deux dossiers.
 // Seuls les fichiers nouveaux ou modifiés sont copiés (taille différente, ou plus récents au départ).
 //   AWS_PROFILE (défaut lionnel-perso ; sans AWS_PROFILE, AWS_ACCESS_KEY_ID et AWS_SECRET_ACCESS_KEY sont pris dans
-//   l'environnement s'ils y sont, comme l'utilisateur en lecture seule des machines dans le cloud), AWS_REGION (défaut
-//   eu-west-3), DEV_ASSETS_BUCKET (défaut arena-dev-assets-<numéro du compte>). Outil requis : la CLI AWS, connectée
-//   (aws login --profile lionnel-perso).
+//   l'environnement s'ils y sont, comme l'utilisateur des orbs Amp, qui peut lire et ajouter mais pas supprimer),
+//   AWS_REGION (défaut eu-west-3), DEV_ASSETS_BUCKET (défaut arena-dev-assets-<numéro du compte>). Outil requis :
+//   la CLI AWS, connectée (aws login --profile lionnel-perso).
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync } from "node:fs";
 import path from "node:path";
@@ -56,7 +56,8 @@ const CONFIRMED = options.includes("--yes");
 
 // Identifiants : un profil de la CLI (AWS_PROFILE, par défaut lionnel-perso), ou des clés d'accès dans
 // l'environnement (AWS_ACCESS_KEY_ID et AWS_SECRET_ACCESS_KEY, comme sur une machine de développement dans le cloud
-// avec l'utilisateur en lecture seule, voir infra/main/dev_assets.tf) : la CLI les lit alors d'elle-même.
+// avec l'utilisateur des orbs Amp : lecture et ajout, pas de suppression, voir infra/main/dev_assets.tf) : la CLI
+// les lit alors d'elle-même.
 const KEYS = !process.env.AWS_PROFILE && !!process.env.AWS_ACCESS_KEY_ID;
 const PROFILE = KEYS ? null : (process.env.AWS_PROFILE ?? "lionnel-perso");
 const CREDENTIALS = PROFILE ? `profil ${PROFILE}` : "clés d'accès de l'environnement";

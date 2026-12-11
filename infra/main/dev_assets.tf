@@ -77,8 +77,8 @@ resource "aws_s3_bucket_policy" "dev_assets" {
 
 # Utilisateur des orbs Amp (machines de développement dans le cloud), avec AWS_ACCESS_KEY_ID et AWS_SECRET_ACCESS_KEY
 # rangés dans les secrets Amp. La clé d'accès se crée à la main dans la console IAM (pas par Terraform : elle serait
-# écrite dans l'état). Lecture seule de ce bucket (npm run assets:pull) ; publication des assets de production, voir
-# assets.tf. Ni suppression, ni autre ressource.
+# écrite dans l'état). Lecture de ce bucket (npm run assets:pull) et ajout de fichiers (npm run assets:push, voir
+# dev_assets_push plus bas) ; publication des assets de production, voir assets.tf. Ni suppression, ni autre ressource.
 resource "aws_iam_user" "dev_assets_reader" {
   name = "arena-orb-assets"
 }
@@ -100,6 +100,26 @@ resource "aws_iam_user_policy" "dev_assets_reader" {
         Sid      = "ReadObjects"
         Effect   = "Allow"
         Action   = "s3:GetObject"
+        Resource = "${aws_s3_bucket.dev_assets.arn}/*"
+      },
+    ]
+  })
+}
+
+# Envoi depuis les orbs Amp (npm run assets:push, décidé le 2026-12-11) : ajouter ou remplacer des fichiers, sans en
+# supprimer (pas de --delete depuis un orb). Le bucket est versionné : une version remplacée se récupère pendant
+# 30 jours (voir la règle de cycle de vie plus haut).
+resource "aws_iam_user_policy" "dev_assets_push" {
+  name = "envoi-assets-dev"
+  user = aws_iam_user.dev_assets_reader.name
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid      = "PutObjects"
+        Effect   = "Allow"
+        Action   = ["s3:PutObject", "s3:AbortMultipartUpload"]
         Resource = "${aws_s3_bucket.dev_assets.arn}/*"
       },
     ]

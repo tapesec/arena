@@ -27,7 +27,7 @@ output "dev_assets_bucket" {
 }
 
 output "dev_assets_reader" {
-  description = "Utilisateur IAM en lecture seule du bucket des assets de développement (assets:pull depuis un orb Amp)."
+  description = "Utilisateur IAM des orbs Amp : lecture et ajout de fichiers dans le bucket des assets de développement (assets:pull, assets:push)."
   value       = aws_iam_user.dev_assets_reader.name
 }
 
