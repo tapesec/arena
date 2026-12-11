@@ -75,9 +75,10 @@ resource "aws_s3_bucket_policy" "dev_assets" {
   depends_on = [aws_s3_bucket_public_access_block.dev_assets]
 }
 
-# Lecture seule du bucket pour les orbs Amp (machines de développement dans le cloud) : npm run assets:pull, avec
-# AWS_ACCESS_KEY_ID et AWS_SECRET_ACCESS_KEY rangés dans les secrets Amp. La clé d'accès se crée à la main dans la
-# console IAM (pas par Terraform : elle serait écrite dans l'état). Ni écriture, ni suppression, ni autre ressource.
+# Utilisateur des orbs Amp (machines de développement dans le cloud), avec AWS_ACCESS_KEY_ID et AWS_SECRET_ACCESS_KEY
+# rangés dans les secrets Amp. La clé d'accès se crée à la main dans la console IAM (pas par Terraform : elle serait
+# écrite dans l'état). Lecture seule de ce bucket (npm run assets:pull) ; publication des assets de production, voir
+# assets.tf. Ni suppression, ni autre ressource.
 resource "aws_iam_user" "dev_assets_reader" {
   name = "arena-orb-assets"
 }
