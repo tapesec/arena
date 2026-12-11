@@ -18,9 +18,9 @@ variable "domain" {
 }
 
 # Move to the new game name (Twilight Rift, decided 2026-12-10), in two steps so the site never goes down:
-# 1. this domain serves the game too, alongside var.domain (SSL "full": nginx still presents the var.domain origin
-#    certificate, which "strict" would reject for this name);
-# 2. once nginx has an origin certificate for this domain: SSL "strict" here, and var.domain redirects to it.
+# 1. this domain serves the game too, alongside var.domain;
+# 2. the origin certificate moves to this domain (both zones in SSL "full" while nginx switches), then SSL "strict"
+#    here; var.domain is then removed or redirected (to decide).
 # Assets stay on assets.<var.domain> (the bucket name must match its host; moving it means a new bucket).
 variable "game_domain" {
   description = "New game domain (Cloudflare zone)."

@@ -33,7 +33,7 @@ resource "aws_security_group" "server" {
   }
 }
 
-# HTTPS seulement : Cloudflare joint le serveur en « Full (strict) » avec un certificat Origin CA (pages et WebSocket).
+# HTTPS only: Cloudflare reaches the server with an Origin CA certificate (pages and WebSocket).
 resource "aws_vpc_security_group_ingress_rule" "server" {
   for_each = toset(local.cloudflare_ipv4)
 
