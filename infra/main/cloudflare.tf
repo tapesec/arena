@@ -63,10 +63,12 @@ resource "cloudflare_dns_record" "game_apex" {
   depends_on = [cloudflare_authenticated_origin_pulls_settings.game]
 }
 
+# Cloudflare -> game server over verified HTTPS: nginx presents the twilightrift.io Origin CA certificate (installed by
+# deploy/install.sh from SSM).
 resource "cloudflare_zone_setting" "game_ssl" {
   zone_id    = data.cloudflare_zone.game.id
   setting_id = "ssl"
-  value      = var.game_domain_ssl
+  value      = "strict"
 }
 
 resource "cloudflare_zone_setting" "game_always_use_https" {
@@ -84,12 +86,12 @@ resource "cloudflare_dns_record" "assets" {
   ttl     = 1
 }
 
-# Cloudflare -> serveur de jeu en HTTPS vérifié (certificat Origin CA installé par deploy/install.sh), et visiteurs
-# toujours redirigés vers HTTPS.
+# Cloudflare -> game server over HTTPS, not verified: nginx only has the twilightrift.io origin certificate now, and
+# winorwipe.com is being retired. Visitors are always redirected to HTTPS.
 resource "cloudflare_zone_setting" "ssl" {
   zone_id    = data.cloudflare_zone.main.id
   setting_id = "ssl"
-  value      = "strict"
+  value      = "full"
 }
 
 resource "cloudflare_zone_setting" "always_use_https" {

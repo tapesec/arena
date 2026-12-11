@@ -28,12 +28,6 @@ variable "game_domain" {
   default     = "twilightrift.io"
 }
 
-variable "game_domain_ssl" {
-  description = "Cloudflare SSL mode of the new game domain: full until nginx has its origin certificate, then strict."
-  type        = string
-  default     = "full"
-}
-
 # Burstable en mode unlimited : la machine accumule des crédits CPU hors partie et les dépense en partie ; au-delà, le
 # surplus est facturé (surveillé par l'alerte de budget). Passer à c7g.medium si la charge reste élevée.
 variable "server_instance_type" {
