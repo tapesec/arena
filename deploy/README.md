@@ -135,7 +135,7 @@ effacée au prochain apply : passer par `cloudflare.tf`. L'IP du serveur est mas
 
 ## Moving to twilightrift.io (2026-12)
 
-The game was renamed Twilight Rift. The move happens in two steps so the site never goes down (see
+The game was renamed Twilight Rift. The move happens in three steps so the site never goes down (see
 `infra/main/variables.tf`, `game_domain`):
 
 **Step 1: twilightrift.io serves the game alongside winorwipe.com.** Before merging:
@@ -151,9 +151,9 @@ Check after the deploy: https://twilightrift.io loads and plays, assets included
 
 **Step 2: the origin certificate moves to twilightrift.io.** An Origin CA certificate created in the `twilightrift.io`
 zone (hosts `twilightrift.io` and `*.twilightrift.io`) replaced the winorwipe.com one in the two SSM parameters on
-2026-12-11 (see « Certificat Origin CA »). Both zones run SSL "full" while the next deploy installs it on nginx
-(Terraform applies before the install, so "strict" would reject the old certificate in between). Then a follow-up
-pull request turns twilightrift.io to "strict"; winorwipe.com stays "full" (nginx has no certificate for it any more).
+2026-12-11 (see « Certificat Origin CA ») and was installed on nginx by the next deploy, with both zones on SSL "full"
+in between (Terraform applies before the install, so "strict" would have rejected the old certificate). twilightrift.io
+then moved to "strict"; winorwipe.com stays "full" (nginx has no certificate for it any more). Done 2026-12-11.
 
 **Step 3: winorwipe.com** is removed, or redirected to twilightrift.io (to decide). Removing it means moving the assets
 to a new bucket first (the bucket name must match its host). Redirecting it means a Single Redirect rule (add Single

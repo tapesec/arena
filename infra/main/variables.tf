@@ -17,10 +17,10 @@ variable "domain" {
   default     = "winorwipe.com"
 }
 
-# Move to the new game name (Twilight Rift, decided 2026-12-10), in two steps so the site never goes down:
+# Move to the new game name (Twilight Rift, decided 2026-12-10), in three steps so the site never goes down:
 # 1. this domain serves the game too, alongside var.domain;
-# 2. the origin certificate moves to this domain (both zones in SSL "full" while nginx switches), then SSL "strict"
-#    here; var.domain is then removed or redirected (to decide).
+# 2. the origin certificate moves to this domain (done 2026-12-11): SSL "strict" here, "full" on var.domain;
+# 3. var.domain is removed or redirected (to decide).
 # Assets stay on assets.<var.domain> (the bucket name must match its host; moving it means a new bucket).
 variable "game_domain" {
   description = "New game domain (Cloudflare zone)."
