@@ -10,6 +10,10 @@ export const en = {
   "home.nameHint": "Letters, digits and @ · {max} characters max",
   "home.play": "Play",
   "home.training": "Play the tutorial",
+  // Crash screen (CrashBoundary.tsx)
+  "crash.title": "Something went wrong",
+  "crash.text": "The game hit an unexpected error. Reload the page to get back in.",
+  "crash.reload": "Reload",
   "home.creditsMusic": "Music:",
   "home.creditsIcons": "Icons:",
   "home.creditsSounds": "Sounds:",

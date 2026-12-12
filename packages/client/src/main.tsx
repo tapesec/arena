@@ -1,6 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
+import { CrashBoundary } from "./CrashBoundary";
 // Police des titres (Cinzel, licence OFL), hébergée avec le jeu : pas d'appel à Google Fonts (RGPD).
 import "@fontsource/cinzel/latin-700.css";
 import "@fontsource/cinzel/latin-900.css";
@@ -15,7 +16,9 @@ expireVisitor();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <App />
+    <CrashBoundary>
+      <App />
+    </CrashBoundary>
   </StrictMode>,
 );
 

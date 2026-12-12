@@ -16,6 +16,16 @@
 const DSN = "https://81bc8a831d9b36741c140991aed4c4ae@o235698.ingest.us.sentry.io/4512555967840256";
 const MAX_PER_MINUTE = 5;
 
+// Errors reported before the kit is loaded (or while it loads), sent once it is ready.
+let capture: ((error: unknown) => void) | null = null;
+const pending: unknown[] = [];
+
+// Reports an error the game caught itself (the crash screen): uncaught ones are picked up by Sentry's global handlers.
+export function reportError(error: unknown) {
+  if (capture) capture(error);
+  else if (pending.length < MAX_PER_MINUTE) pending.push(error);
+}
+
 export function startErrorReporting() {
   if (!import.meta.env.PROD || location.hostname === "localhost" || location.hostname === "127.0.0.1") return;
   void import("./sentryClient")
@@ -57,6 +67,8 @@ export function startErrorReporting() {
         },
       });
       Sentry.setTags(deviceTags());
+      capture = (error) => Sentry.captureException(error);
+      pending.splice(0).forEach(capture);
     })
     .catch(() => {
       // Kit introuvable (bloqueur de publicités, réseau) : le jeu continue sans remontée d'erreurs.
