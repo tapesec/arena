@@ -188,6 +188,9 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
   private who: Record<string, string | number | boolean> = {};
   private endReason: TrainingEndReason | null = null;
   private stepStartedMs = 0;
+  // Titre d'arrivée (TRAINING_INTRO_SECONDS) : jusqu'à ce moment (millisecondes de salle), rien ne bouge et l'étape de
+  // départ n'a pas commencé ; 0 ensuite.
+  private introUntilMs = 0;
   // Étape finish : moment (millisecondes de salle) où Lyra peut lancer son prochain Trait de feu.
   private boltReadyMs = 0;
   // Bots alliés (les ennemis, passifs, n'ont pas de cerveau) ; chemins sur l'arène d'entraînement.
@@ -204,11 +207,14 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
     target: (client: Client, message: unknown) =>
       this.onMap(() => {
         const targetId = (message as { targetId?: unknown } | null)?.targetId;
+        // Titre d'arrivée : pas encore de cible (l'étape de la cible passerait sans être lue).
+        if (this.introUntilMs) return;
         this.combat.setTarget(client.sessionId, typeof targetId === "string" ? targetId : null);
       }),
     // Pendant une explication, pas de compétence. L'attaque peut s'activer : la réactiver reprend le suivi (et,
     // à l'étape autoAttackDone, où le combat tourne, les coups), comme l'explique cette étape.
-    toggleAttack: (client: Client) => this.onMap(() => this.state.phase === "fighting" && this.combat.toggleAttack(client.sessionId)),
+    toggleAttack: (client: Client) =>
+      this.onMap(() => this.state.phase === "fighting" && !this.introUntilMs && this.combat.toggleAttack(client.sessionId)),
     cast: (client: Client, message: unknown) =>
       this.onMap(() => {
         const abilityId = (message as { abilityId?: unknown } | null)?.abilityId;
@@ -260,7 +266,7 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
   }
 
   private get acting(): boolean {
-    return this.state.phase === "fighting" && this.step.kind === "action";
+    return this.state.phase === "fighting" && !this.introUntilMs && this.step.kind === "action";
   }
 
   // Le combat tourne : pendant les actions, et pendant les explications qui le montrent (l'attaque automatique qui
@@ -333,12 +339,13 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
 
   onLeave(client: Client) {
     // reason : skip (« Passer le tutoriel »), done (« Jouer une partie » à la fin), quit (page fermée ou connexion
-    // perdue pendant le tutoriel), loading (partie avant la fin du chargement).
-    const fighting = this.state.phase === "fighting";
+    // perdue pendant le tutoriel), loading (partie avant la fin du chargement). Pendant le titre d'arrivée : step intro.
+    const fighting = this.state.phase === "fighting" && !this.introUntilMs;
+    const intro = this.state.phase === "fighting" && !!this.introUntilMs;
     telemetry("training_leave", {
       room: this.roomId,
-      reason: this.endReason ?? (fighting ? "quit" : "loading"),
-      step: fighting ? this.step.id : this.state.phase,
+      reason: this.endReason ?? (this.state.phase === "fighting" ? "quit" : "loading"),
+      step: fighting ? this.step.id : intro ? "intro" : this.state.phase,
       index: fighting ? this.stepIndex : -1,
       step_seconds: fighting ? Math.round((this.elapsedMs - this.stepStartedMs) / 1000) : 0,
       seconds: Math.round(this.elapsedMs / 1000),
@@ -376,6 +383,13 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
     const player = this.player;
     const npc = this.npc;
     if (!player) return;
+    // Titre d'arrivée : personne ne bouge ; l'étape de départ commence quand il s'efface (son temps n'en compte rien).
+    if (this.introUntilMs) {
+      if (this.elapsedMs < this.introUntilMs) return;
+      this.introUntilMs = 0;
+      this.stepStartedMs = this.elapsedMs;
+      this.goTo(this.startStep);
+    }
     // Explication en cours : le combat est figé (effets, recharges, coups, incantation), mais le joueur peut se
     // déplacer et réactiver son attaque pour reprendre le suivi ; Brakk, lui, ne bouge pas.
     if (!this.live) {
@@ -398,9 +412,7 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
     this.driveBots(dt);
     const before = { x: player.state.x, z: player.state.z };
     this.combat.tick(dt);
-    // Pas comptés après le titre d'arrivée seulement (TRAINING_INTRO_SECONDS) : la bulle de l'étape n'est pas encore là.
-    const intro = this.elapsedMs - this.stepStartedMs < TRAINING_INTRO_SECONDS * 1000;
-    if (this.step.id === "move" && !intro) this.moved += distance(before, player.state);
+    if (this.step.id === "move") this.moved += distance(before, player.state);
     for (const unit of [player, npc]) if (unit && unit.state.hp < unit.state.maxHp * MIN_HP) unit.state.hp = unit.state.maxHp;
     // Bots : les alliés ne tombent pas ; les ennemis pas avant la dernière étape.
     for (const bot of TRAINING_BOTS) {
@@ -498,8 +510,6 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
   // Tout le monde a chargé : le joueur à l'entrée (au sud), le PNJ au centre, face à face.
   private start() {
     this.state.phase = "fighting";
-    // Le chargement n'est pas compté dans le temps de la première étape (il reste dans seconds).
-    this.stepStartedMs = this.elapsedMs;
     this.state.alive0 = 1;
     this.state.alive1 = 1;
     this.state.loading.clear();
@@ -510,7 +520,7 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
     });
     this.place(NPC_ID, { x: 0, z: 0 });
     if (this.playerId) this.place(this.playerId, startZoneOf(0, false));
-    this.goTo(this.startStep);
+    this.introUntilMs = this.elapsedMs + TRAINING_INTRO_SECONDS * 1000;
   }
 
   private next() {

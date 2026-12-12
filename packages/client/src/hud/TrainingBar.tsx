@@ -5,7 +5,7 @@
 // la file d'attente d'une partie.
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { TRAINING_INTRO_SECONDS, TRAINING_STEPS, barAbilities, getClass, type TrainingEndReason, type TrainingStep, type TrainingStepId } from "@arena/shared";
+import { TRAINING_STEPS, barAbilities, getClass, type TrainingEndReason, type TrainingStep, type TrainingStepId } from "@arena/shared";
 import { audio } from "../audio/AudioManager";
 import { UI_SOUNDS } from "../game/commonSounds";
 import { moveKeys, t, type TextKey } from "../i18n";
@@ -56,9 +56,6 @@ const STEP_ARROW: Partial<Record<TrainingStepId, string>> = {
   targetFrame: ".combat-afflictions-mirror",
   buffed: ALLY_BUFF,
 };
-// Titre à l'arrivée dans le tutoriel (décidé le 2026-12-12, proposition « bandeau ») : le bandeau des grandes annonces
-// (voir FinalAnnouncement), puis la bulle du barde.
-const INTRO_MS = TRAINING_INTRO_SECONDS * 1000;
 // Le barde, qui parle au joueur pendant tout le tutoriel (portrait du camp de l'Aube).
 const GUIDE_PORTRAIT = "/cards/barde-0-buste.webp";
 
@@ -107,11 +104,9 @@ export function TrainingBar() {
   const retry = !!info && "retry" in info;
   const ability = info?.id === "concentration" && concentrated ? "firebolt" : info?.ability;
   const [arrow, setArrow] = useState<Arrow | null>(null);
-  const [intro, setIntro] = useState(true);
-  useEffect(() => {
-    const timer = window.setTimeout(() => setIntro(false), INTRO_MS);
-    return () => window.clearTimeout(timer);
-  }, []);
+  // Titre à l'arrivée (décidé le 2026-12-12, proposition « bandeau ») : le bandeau des grandes annonces (voir
+  // FinalAnnouncement), tant que la salle n'a pas commencé la première étape (TRAINING_INTRO_SECONDS), puis la bulle.
+  const intro = !step;
 
   // Mise en avant : un liseré doré, une flèche, et le reste du HUD estompé (classe sur <html>, voir styles.css). La
   // classe est reposée régulièrement, React réécrivant les classes des éléments qu'il redessine ; la flèche suit

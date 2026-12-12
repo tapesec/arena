@@ -25,8 +25,8 @@ export interface TrainingStep {
   retry?: string;
 }
 
-// Titre affiché à l'arrivée dans le tutoriel (voir client/src/hud/TrainingBar) : pendant ce temps, la bulle de la
-// première étape attend, et la salle ne compte pas encore les pas du joueur (sinon il passerait l'étape sans la lire).
+// Titre à l'arrivée dans le tutoriel (voir client/src/hud/TrainingBar) : pendant ce temps, la salle est figée (le joueur
+// ne bouge pas) et la première étape n'a pas commencé.
 export const TRAINING_INTRO_SECONDS = 3.5;
 
 export const TRAINING_STEPS = [

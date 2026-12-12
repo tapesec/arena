@@ -1365,9 +1365,9 @@ export class Game {
 
   // Touche de la barre ou clic sur une case : ciblage automatique si besoin, puis lancement.
   private castAbility(abilityId: string) {
-    // Tutoriel : une compétence pas encore présentée (sa case est vide) ne part pas.
+    // Tutoriel : une compétence pas encore présentée (sa case est vide) ne part pas, ni aucune pendant le titre d'arrivée.
     const step = this.training ? useHudStore.getState().trainingStep : null;
-    if (step && trainingAbilities(step)?.has(abilityId) === false) return;
+    if (this.training && (!step || trainingAbilities(step)?.has(abilityId) === false)) return;
     PlayerVisual.nextFrame();
     this.autoTarget(abilityId);
     const ability = getAbility(abilityId);
@@ -1713,6 +1713,8 @@ export class Game {
       !self.state.charging &&
       !this.isSpectating &&
       !this.paused &&
+      // Tutoriel, titre d'arrivée : la salle ne fait pas bouger le personnage avant la première étape.
+      !(this.training && !useHudStore.getState().trainingStep) &&
       this.loading.progress >= 1;
     const target = this.targetId && this.targetId !== this.room.sessionId ? this.players.get(this.targetId) : undefined;
     const zone = startZoneOf(self.state.team, this.matchState.campSwap);
