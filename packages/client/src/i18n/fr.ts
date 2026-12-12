@@ -38,7 +38,7 @@ export const fr: Record<TextKey, string> = {
   "training.targetFrame.title": "Le cadre de ta cible",
   "training.targetFrame.text": "Ici\u00a0: le nom de ta cible, sa vie et sa ressource. En rouge, c'est un ennemi. Juste au-dessus s'affichent ses effets\u00a0: l'icône du stun que tu viens de lui infliger, avec un cadran qui se vide jusqu'à sa fin.",
   "training.enemyMarker.title": "Qui tu vises",
-  "training.enemyMarker.text": "Un anneau rouge sous ta cible et un chevron rouge au-dessus de son nom te permettent de savoir qui tu frappes. Ton personnage, lui, a l'anneau doré.",
+  "training.enemyMarker.text": "Un anneau rouge sous ta cible et une flèche rouge au-dessus de son nom te permettent de savoir qui tu frappes. Ton personnage, lui, a l'anneau doré.",
   "training.powerStrike.title": "Ta première compétence",
   "training.powerStrike.text": "Appuie sur {key} pour lancer Coup puissant, une compétence qui inflige des dégâts en plus de ton coup d'arme.",
   "training.powerStrike.touch": "Touche le bouton en surbrillance pour lancer Coup puissant, une compétence qui inflige des dégâts en plus de ton coup d'arme.",
