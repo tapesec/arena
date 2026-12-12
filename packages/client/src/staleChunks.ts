@@ -9,6 +9,7 @@
 
 const KEY = "arena.staleChunkReload";
 const MIN_INTERVAL_MS = 60_000;
+const RECHECK_MS = 30_000;
 
 // Pending or finished check: true when a newer version is deployed (this tab is stale).
 let staleCheck: Promise<boolean> | null = null;
@@ -35,15 +36,17 @@ async function newerVersionDeployed(): Promise<boolean> {
   }
 }
 
-function reloadOnce() {
+// Reloads unless the page already reloaded less than a minute ago; returns whether it does.
+function reloadOnce(): boolean {
   try {
-    if (Date.now() - (Number(sessionStorage.getItem(KEY)) || 0) < MIN_INTERVAL_MS) return;
+    if (Date.now() - (Number(sessionStorage.getItem(KEY)) || 0) < MIN_INTERVAL_MS) return false;
     sessionStorage.setItem(KEY, String(Date.now()));
   } catch {
     // Storage blocked (private mode, partitioned iframe): no way to prevent a loop, so no automatic reload.
-    return;
+    return false;
   }
   location.reload();
+  return true;
 }
 
 export function reloadOnStaleChunks() {
@@ -52,9 +55,11 @@ export function reloadOnStaleChunks() {
     if (staleCheck) return;
     staleCheck = newerVersionDeployed();
     void staleCheck.then((stale) => {
-      if (stale) reloadOnce();
-      // Not stale: a later failure may come after a deploy, so it checks again.
-      else staleCheck = null;
+      if (stale && reloadOnce()) return;
+      // Not stale, or no reload possible (errors are then reported again): a later failure checks again, but not
+      // before RECHECK_MS, so a chunk failing in a loop does not ask for the page each time.
+      setTimeout(() => (staleCheck = null), RECHECK_MS);
+      if (stale) staleCheck = Promise.resolve(false);
     });
   });
 }
