@@ -15,12 +15,15 @@ let started = false;
 
 export function startErrorReporting() {
   if (process.env.NODE_ENV !== "production") return;
+  // release.txt is only written by the deploy workflow: a server started elsewhere with NODE_ENV=production (local
+  // test, Amp orb) reports nothing.
   let release: string | undefined;
   try {
     release = readFileSync(RELEASE_FILE, "utf8").trim() || undefined;
   } catch {
     release = undefined;
   }
+  if (!release) return;
   Sentry.init({
     dsn: DSN,
     release,

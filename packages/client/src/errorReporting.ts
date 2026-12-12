@@ -26,8 +26,19 @@ export function reportError(error: unknown) {
   else if (pending.length < MAX_PER_MINUTE) pending.push(error);
 }
 
+// Hosts of the published game. Anything else (vite dev, npm run preview:mobile on a LAN address, an Amp orb, a
+// tunnel) is a development copy whose errors must not reach Sentry.
+const PRODUCTION_HOSTS = ["twilightrift.io", "winorwipe.com"];
+
+function isPublishedGame(): boolean {
+  // VITE_RELEASE is only set by the deploy workflow's build (.github/workflows/deploy.yml).
+  if (!import.meta.env.PROD || !import.meta.env.VITE_RELEASE) return false;
+  const host = location.hostname;
+  return PRODUCTION_HOSTS.some((domain) => host === domain || host.endsWith(`.${domain}`));
+}
+
 export function startErrorReporting() {
-  if (!import.meta.env.PROD || location.hostname === "localhost" || location.hostname === "127.0.0.1") return;
+  if (!isPublishedGame()) return;
   void import("./sentryClient")
     .then((Sentry) => {
       const seen = new Set<string>();
@@ -35,7 +46,7 @@ export function startErrorReporting() {
       let sent = 0;
       Sentry.init({
         dsn: DSN,
-        release: import.meta.env.VITE_RELEASE || undefined,
+        release: import.meta.env.VITE_RELEASE,
         environment: "production",
         // Aucune donnée personnelle : ni utilisateur, ni cookies, ni en-têtes, ni corps de requêtes, ni paramètres d'adresse
         // (l'invitation y met l'identifiant de la partie).
