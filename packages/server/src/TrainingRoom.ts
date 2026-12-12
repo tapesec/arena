@@ -82,7 +82,6 @@ const NPC_MODES: Partial<Record<TrainingStepId, NpcMode>> = {
   interrupt: "attack",
   interrupted: "attack",
   concentration: "attack",
-  concentrationCast: "attack",
   protect: "attack",
   contested: "stele",
 };
@@ -93,10 +92,6 @@ const NPC_VS_ALLY: TrainingStepId = "protect";
 const ALLY_MIN_HP = 0.25;
 // Vie d'Aldric au début de l'étape protect : une quinzaine de secondes sous les coups de Brakk avant de mourir.
 const PROTECT_HP = 0.25;
-// Étape casting : le Trait de feu se fige quand l'incantation a duré CAST_SHOWN_AT secondes, le temps de montrer la
-// barre d'incantation (CAST_HOLD secondes), puis repart ; « Suivant » vient une fois le sort arrivé.
-const CAST_SHOWN_AT = 0.8;
-const CAST_HOLD = 5;
 // Partie « objectifs » : une stèle au centre de l'arène (zone A), dans un cercle plus petit et prise plus vite qu'en
 // partie ; l'étape capture passe quand la prise a fait CAPTURE_SHOWN du chemin. Brakk attend au nord (BRAKK_OUT), vient
 // disputer la stèle, et y retourne une fois frappé.
@@ -127,8 +122,7 @@ const ENEMY_HP = 0.4;
 const ENEMY_MIN_HP = 0.2;
 // En développement, le client peut demander à commencer à une étape (?step=<id>), pour tester la fin du tutoriel.
 const IS_DEV = process.env.NODE_ENV !== "production";
-// Délai entre le Trait de feu qui touche, à la fin de la partie Arcaniste, et l'explication qui la conclut : le
-// projectile a le temps d'arriver à l'écran.
+// Délai entre un Trait de feu qui touche et l'étape suivante : le projectile a le temps d'arriver à l'écran.
 const LANDING_DELAY = 1;
 
 export class TrainingRoom extends Room<{ state: ArenaState }> {
@@ -150,9 +144,6 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
   private concentrated = false;
   // Étape protect : Brakk a déjà frappé Aldric (le soin compte ensuite).
   private allyHit = false;
-  // Étape casting : temps de pause restant (secondes), et le Trait de feu pas encore arrivé (« Suivant » attend).
-  private holdLeft = 0;
-  private waiting = false;
   // Étape réussie : la suivante vient dans ce délai (secondes), le combat continuant d'ici là ; 0 : rien en attente.
   private advanceIn = 0;
   // Étape move : distance parcourue par le joueur depuis le début de l'étape.
@@ -224,7 +215,7 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
       }),
     [TRAINING_NEXT_MESSAGE]: () =>
       this.onMap(() => {
-        if (this.state.phase !== "fighting" || this.step.kind !== "explain" || this.waiting) return;
+        if (this.state.phase !== "fighting" || this.step.kind !== "explain") return;
         const retry = (this.step as TrainingStep).retry as TrainingStepId | undefined;
         if (retry) this.goTo(retry);
         else if (this.step.id !== TRAINING_PATH[TRAINING_PATH.length - 1]) this.next();
@@ -250,10 +241,10 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
   }
 
   // Le combat tourne : pendant les actions, et pendant les explications qui le montrent (l'attaque automatique qui
-  // frappe, le Trait de feu qui repart après la pause).
+  // frappe).
   private get live(): boolean {
     const id = this.step.id;
-    return this.acting || (this.state.phase === "fighting" && (id === "autoAttackDone" || (id === "casting" && this.holdLeft <= 0)));
+    return this.acting || (this.state.phase === "fighting" && id === "autoAttackDone");
   }
 
   private get player(): PlayerRuntime | undefined {
@@ -337,9 +328,6 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
     const player = this.player;
     const npc = this.npc;
     if (!player) return;
-    // Le Trait de feu de l'étape casting s'est perdu avant d'arriver (le joueur a bougé) : il faut le relancer.
-    if (this.step.id === "casting" && this.waiting && !player.state.castAbility) return this.goTo("firebolt");
-    if (this.step.id === "casting") this.holdLeft -= dt;
     // Explication en cours : le combat est figé (effets, recharges, coups, incantation), mais le joueur peut se
     // déplacer et réactiver son attaque pour reprendre le suivi ; Brakk, lui, ne bouge pas.
     if (!this.live) {
@@ -381,7 +369,6 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
     // Étapes qui se vérifient à chaque tic (les autres suivent les événements du combat, voir onCombat).
     if (this.step.id === "move" && this.moved >= MOVE_GOAL) this.next();
     else if (this.step.id === "target" && player.targetId === NPC_ID) this.next();
-    else if (this.step.id === "firebolt" && player.state.castAbility === "firebolt" && player.state.castElapsed >= CAST_SHOWN_AT) this.next();
     else if (this.step.id === "protect" && ally && !ally.alive) this.goTo("allyDied");
     else if (this.step.id === "targetAlly" && player.targetId === ALLY_ID) this.next();
     // Plus de root sans que le joueur l'ait brisé (il ne devrait pas expirer) : on le lui refait poser.
@@ -428,14 +415,12 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
       if (step === "autoAttack" && landed && fromPlayer(event, "auto")) this.next();
       else if (step === "powerStrike" && landed && fromPlayer(event, "powerStrike")) this.next();
       else if (step === "shieldBash" && event.kind === "cc" && event.detail === "stun" && fromPlayer(event, "shieldBash")) this.next();
-      else if (step === "casting" && this.waiting && event.kind === "damage" && fromPlayer(event, "firebolt")) {
-        this.waiting = false;
-        this.announce();
-      }
+      // Le Trait de feu a touché : l'étape suivante vient une fois le projectile arrivé à l'écran.
+      else if (step === "firebolt" && event.kind === "damage" && fromPlayer(event, "firebolt")) this.advanceIn = LANDING_DELAY;
       else if (step === "frostNova" && event.kind === "cc" && event.detail === "root" && fromPlayer(event, "frostNova")) this.next();
       // Le dégât est annoncé avant de briser le root (voir CombatSystem.dealDamage).
       else if (step === "breakRoot" && event.kind === "damage" && event.sourceId === this.playerId && event.targetId === NPC_ID && this.npc?.has("root")) this.next();
-      else if (step === "concentrationCast" && this.concentrated && event.kind === "damage" && fromPlayer(event, "firebolt")) this.advanceIn = LANDING_DELAY;
+      else if (step === "concentration" && this.concentrated && event.kind === "damage" && fromPlayer(event, "firebolt")) this.advanceIn = LANDING_DELAY;
       else if (step === "heal" && event.kind === "heal" && onAlly(event, "heal")) this.next();
       else if (step === "protect" && event.kind === "damage" && event.targetId === ALLY_ID && event.sourceId === NPC_ID) this.allyHit = true;
       else if (step === "protect" && this.allyHit && event.kind === "heal" && onAlly(event, "heal")) this.next();
@@ -453,8 +438,6 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
       const used = message as AbilityUsedEvent;
       if (used.casterId === this.playerId && used.abilityId === "concentration") {
         this.concentrated = true;
-        // Concentration activée : une pause pour dire de lancer Trait de feu (étape concentrated).
-        if (step === "concentration") this.next();
       }
     } else if (type === "interrupt") {
       const event = message as InterruptEvent;
@@ -483,7 +466,7 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
   }
 
   private announce() {
-    this.broadcast(TRAINING_STEP_MESSAGE, { step: this.step.id, wait: this.waiting });
+    this.broadcast(TRAINING_STEP_MESSAGE, { step: this.step.id });
   }
 
   private goTo(id: TrainingStepId) {
@@ -495,8 +478,6 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
     this.allyHit = false;
     this.advanceIn = 0;
     this.moved = 0;
-    this.waiting = step.id === "casting";
-    this.holdLeft = CAST_HOLD;
     const player = this.player;
     // Changement de classe (Gardien, puis Arcaniste) : un nouveau personnage, de retour à l'entrée, et le PNJ plus loin
     // (il viendra au contact pendant les étapes suivantes).
@@ -586,6 +567,18 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
   private driveBots(dt: number) {
     const visible = new Set(this.step.id === "finish" ? this.combat.players.keys() : []);
     for (const bot of this.bots) {
+      // Dernière étape : les bots vont au contact de la cible de « Assistez-moi » et ne la frappent qu'en attaque
+      // automatique, sans compétences (ni la Rage de la Lame) : elle tombe lentement, le joueur a le temps de frapper.
+      const target = this.step.id === "finish" && bot.order?.kind === "assist" ? bot.order.target : null;
+      if (target?.alive) {
+        const unit = bot.player;
+        const yaw = facingTowards(unit.state, target.state);
+        const far = distance(unit.state, target.state) > STICK_DISTANCE + 0.3;
+        this.combat.setInput(unit.id, { ...NO_INPUT, up: far, steer: true, yaw });
+        unit.targetId = target.id;
+        unit.state.attacking = true;
+        continue;
+      }
       if (!bot.order) {
         this.combat.setInput(bot.player.id, NO_INPUT);
         continue;

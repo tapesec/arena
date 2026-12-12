@@ -603,6 +603,22 @@ export class Game {
     if (next.steer && turned > YAW_RESEND_THRESHOLD && performance.now() - this.lastMoveSent > YAW_RESEND_MS) this.sendMove();
   }
 
+  // Tutoriel, étape pickup : la flèche de la bulle vise le soleil posé au sol. Sa position à l'écran passe par deux
+  // variables CSS, posées à chaque image sans redessiner la bulle (comme WorldOverlay) ; le store ne sait que si elle
+  // est à montrer.
+  private aimTrainingArrow(step: TrainingStepId) {
+    const hud = useHudStore.getState();
+    const pickup = step === "pickup" ? this.matchState.pickups?.values().next().value : undefined;
+    const screen = pickup ? this.projector.project(pickup.x, terrainHeight(pickup.x, pickup.z) + 1.5, pickup.z) : null;
+    const aim = !!screen?.visible;
+    if (screen && aim) {
+      const style = document.documentElement.style;
+      style.setProperty("--training-aim-x", `${Math.round(screen.x)}px`);
+      style.setProperty("--training-aim-y", `${Math.round(screen.y) - 8}px`);
+    }
+    if (hud.trainingAim !== aim) hud.setTrainingAim(aim);
+  }
+
   // Tutoriel, partie « objectifs » : la stèle apparaît au centre de l'arène ; la nuit du Crépuscule tombe, et le jour
   // revient tant que l'Aube tient la stèle.
   private updateTrainingScene() {
@@ -619,6 +635,7 @@ export class Game {
       );
       void this.controlVisuals.load();
     }
+    this.aimTrainingArrow(step);
     const owner = this.matchState.zones?.[0]?.owner;
     if (this.mapStage) this.mapStage.forcedNight = trainingDusk(step) && owner !== 0 ? 1 : null;
   }
@@ -891,7 +908,7 @@ export class Game {
   private bindMessages() {
     const hud = useHudStore.getState();
     // Tutoriel : l'étape en cours (voir server/src/TrainingRoom.ts).
-    if (this.training) this.room.onMessage(TRAINING_STEP_MESSAGE, ({ step, wait }: { step: TrainingStepId; wait?: boolean }) => hud.setTrainingStep(step, !!wait));
+    if (this.training) this.room.onMessage(TRAINING_STEP_MESSAGE, ({ step }: { step: TrainingStepId }) => hud.setTrainingStep(step));
     this.room.onMessage("combat", (event: CombatEvent) => {
       // On frappe le Kraken : son combat commence (sa musique).
       // (Pas les tics d'un effet sur la durée : posé de près, il continuerait de relancer la musique de loin.)
@@ -1246,10 +1263,19 @@ export class Game {
       case "targetSelf":
         this.setTarget(this.room.sessionId);
         break;
-      case "toggleAttack":
+      case "toggleAttack": {
+        // Activer l'attaque sans ennemi vivant en cible : le jeu en choisit un, comme pour une compétence (décidé le
+        // 2026-12-12).
+        const self = this.self;
+        const current = this.targetId ? this.players.get(this.targetId) : undefined;
+        if (self?.isAlive && !self.state.attacking && !(current?.isAlive && current.state.team !== self.state.team)) {
+          const best = this.bestEnemy({ preferFree: true, preferInRange: true, preferFront: true });
+          if (best) this.setTarget(best);
+        }
         this.room.send("toggleAttack");
         this.restoreMove();
         break;
+      }
       case "resetCamera":
         this.camera.resetZoom();
         // En mode spectateur, V ramène aussi la caméra sur son corps.

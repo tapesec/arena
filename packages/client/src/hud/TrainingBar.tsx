@@ -5,7 +5,7 @@
 // la file d'attente d'une partie.
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { TRAINING_PATH, TRAINING_STEPS, barAbilities, getClass, type TrainingStep, type TrainingStepId } from "@arena/shared";
+import { TRAINING_STEPS, barAbilities, getClass, type TrainingStep, type TrainingStepId } from "@arena/shared";
 import { audio } from "../audio/AudioManager";
 import { UI_SOUNDS } from "../game/commonSounds";
 import { moveKeys, t, type TextKey } from "../i18n";
@@ -34,14 +34,12 @@ const ALLY_TILE = IS_TOUCH ? ".strip-cell:nth-child(2)" : ".group-tile:nth-child
 const ALLY_BUFF = IS_TOUCH ? ".unit-card-mirror .unit-buffs > *" : ".group-tile:nth-child(2) .group-tile-buffs > *";
 const STEP_FOCUS: Partial<Record<TrainingStepId, string>> = {
   move: IS_TOUCH ? ".joystick-base" : "",
-  capture: ".control-zones",
   pickup: ".control-res.control-ally",
   bots: IS_TOUCH ? ".strip-cell:nth-child(2), .strip-cell:nth-child(3)" : ".group-tile:nth-child(2), .group-tile:nth-child(3)",
   orderTake: IS_TOUCH ? ".touch-orders" : ALLY_TILE,
   autoAttack: IS_TOUCH ? ".touch-attack" : "",
   targetFrame: ".unit-card-mirror, .combat-afflictions-mirror",
   abilities: IS_TOUCH ? ".touch-pad" : ".hotbar",
-  casting: ".combat-center",
   rooted: ".combat-afflictions-mirror",
   targetAlly: ALLY_TILE,
   protect: ALLY_TILE,
@@ -80,17 +78,25 @@ function abilityKey(classId: string, abilityId: string): string {
 
 export function TrainingBar() {
   const step = useHudStore((s) => s.trainingStep);
-  const wait = useHudStore((s) => s.trainingWait);
+  // Étape de la Concentration : une fois activée, la flèche passe sur le Trait de feu jusqu'à la fin de l'étape (la
+  // Concentration est consommée au début de l'incantation, comme le retient la salle).
+  const concentrationOn = useHudStore((s) => !!s.self?.effects.some((e) => e.kind === "concentration"));
+  const [concentrated, setConcentrated] = useState(false);
+  useEffect(() => setConcentrated(false), [step]);
+  useEffect(() => {
+    if (step === "concentration" && concentrationOn) setConcentrated(true);
+  }, [step, concentrationOn]);
+  // La flèche vise un point du monde (le soleil à ramasser) que le jeu place à l'écran (voir Game.aimTrainingArrow).
+  const aim = useHudStore((s) => s.trainingAim);
   const classId = useHudStore((s) => s.self?.classId ?? "");
   const actions = useHudStore((s) => s.actions);
   const index = step ? TRAINING_STEPS.findIndex((s) => s.id === step) : -1;
   const info: (TrainingStep & { id: TrainingStepId }) | null = index >= 0 ? TRAINING_STEPS[index] : null;
   const last = index === TRAINING_STEPS.length - 1;
-  // Bouton de l'explication : « Suivant », « Recommencer » sur une étape de rattrapage, rien tant qu'elle attend.
-  const explain = info?.kind === "explain" && !wait;
+  // Bouton de l'explication : « Suivant », ou « Recommencer » sur une étape de rattrapage.
+  const explain = info?.kind === "explain";
   const retry = !!info && "retry" in info;
-  // Rang dans le fil : une étape de rattrapage garde celui de l'étape qu'elle fait reprendre.
-  const rank = info ? TRAINING_PATH.indexOf((retry ? (info as TrainingStep).retry : info.id) as TrainingStepId) : -1;
+  const ability = info?.id === "concentration" && concentrated ? "firebolt" : info?.ability;
   const [arrow, setArrow] = useState<Arrow | null>(null);
 
   // Mise en avant : un liseré doré, une flèche, et le reste du HUD estompé (classe sur <html>, voir styles.css). La
@@ -98,10 +104,7 @@ export function TrainingBar() {
   // l'élément.
   useEffect(() => {
     if (!info) return;
-    const ability = info.ability;
-    // La barre d'incantation n'est mise en avant que pendant la pause, le Trait de feu en cours : après, elle est vide.
-    const focus = info.id === "casting" && !wait ? "" : STEP_FOCUS[info.id];
-    const selector = [focus, ability && `[data-ability="${ability}"]`].filter(Boolean).join(", ");
+    const selector = [STEP_FOCUS[info.id], ability && `[data-ability="${ability}"]`].filter(Boolean).join(", ");
     if (!selector) return;
     const root = document.documentElement;
     const apply = () => {
@@ -119,7 +122,7 @@ export function TrainingBar() {
       setArrow(null);
       document.querySelectorAll(`.${FOCUS_CLASS}`).forEach((el) => el.classList.remove(FOCUS_CLASS));
     };
-  }, [info, wait]);
+  }, [info, ability]);
 
   // Entrée : « Suivant » (ou la partie, à la fin) sur une explication.
   useEffect(() => {
@@ -143,6 +146,11 @@ export function TrainingBar() {
     return t((touch ? touchKey : `training.${step}.text`) as TextKey, params);
   };
 
+  // Étape pickup : la flèche vise le soleil au sol (au-dessus de lui, pointée vers le bas), et rien tant qu'il n'est pas
+  // à l'écran ; ailleurs, l'élément mis en avant.
+  const shown: { x: number | string; y: number | string; up: boolean } | null =
+    step === "pickup" ? (aim ? { x: "var(--training-aim-x)", y: "var(--training-aim-y)", up: false } : null) : arrow;
+
   return (
     <>
       {!last && (
@@ -153,9 +161,9 @@ export function TrainingBar() {
         </div>
       )}
       {/* Dans <body> : le HUD tactile est mis à l'échelle, ce qui décalerait une position « fixed » prise dedans. */}
-      {arrow &&
+      {shown &&
         createPortal(
-          <svg className={`training-arrow${arrow.up ? " training-arrow-up" : ""}`} style={{ left: arrow.x, top: arrow.y }} viewBox="0 0 32 40" aria-hidden="true">
+          <svg className={`training-arrow${shown.up ? " training-arrow-up" : ""}`} style={{ left: shown.x, top: shown.y }} viewBox="0 0 32 40" aria-hidden="true">
             <path d="M10 0 H22 V22 H31 L16 40 L1 22 H10 Z" />
           </svg>,
           document.body,
@@ -164,7 +172,6 @@ export function TrainingBar() {
         <div className="training-guide">
           <img className="training-portrait" src={GUIDE_PORTRAIT} alt="" aria-hidden="true" />
           <div className={`training-bubble training-${info.kind}`} role="status" aria-live="polite">
-            <p className="training-progress">{t("training.step", { n: rank + 1, total: TRAINING_PATH.length })}</p>
             <h2 className="training-title">{t(`training.${step}.title` as TextKey)}</h2>
             <p className="training-text">{text()}</p>
             {explain && (

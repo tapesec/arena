@@ -6,8 +6,7 @@ import type { OrderId } from "./orders";
 // TRAINING_STEP_MESSAGE ; le client affiche la bulle de l'étape (ses textes, et l'élément de l'interface qu'elle
 // montre).
 //   explain : une explication ; le combat est en pause, le bouton « Suivant » (TRAINING_NEXT_MESSAGE) passe à la suite.
-//   Certaines explications laissent le combat tourner (voir TrainingRoom) et peuvent attendre un événement avant de
-//   proposer « Suivant » : le message de l'étape porte alors wait: true, puis wait: false.
+//   Certaines explications laissent le combat tourner (voir TrainingRoom).
 //   action : le joueur doit faire quelque chose (cibler, frapper, lancer un sort…) ; la salle passe à la suite quand
 //   c'est fait.
 export type TrainingStepKind = "explain" | "action";
@@ -40,10 +39,10 @@ export const TRAINING_STEPS = [
   { id: "shieldBash", kind: "action", classId: "gardien", ability: "shieldBash" },
   { id: "stunned", kind: "explain", classId: "gardien" },
   { id: "targetFrame", kind: "explain", classId: "gardien" },
-  // Arcaniste : l'incantation, le root et ce qui le casse, l'interruption par les coups, la Concentration.
+  // Arcaniste : l'incantation, le root et ce qui le casse, l'interruption par les coups, la Concentration (activée puis
+  // suivie d'un Trait de feu, dans la même étape).
   { id: "arcanist", kind: "explain", classId: "arcaniste" },
   { id: "firebolt", kind: "action", classId: "arcaniste", ability: "firebolt" },
-  { id: "casting", kind: "explain", classId: "arcaniste" },
   { id: "frostNova", kind: "action", classId: "arcaniste", ability: "frostNova" },
   { id: "rooted", kind: "explain", classId: "arcaniste" },
   { id: "breakRoot", kind: "action", classId: "arcaniste", ability: "firebolt" },
@@ -51,8 +50,6 @@ export const TRAINING_STEPS = [
   { id: "interrupt", kind: "action", classId: "arcaniste", ability: "firebolt" },
   { id: "interrupted", kind: "explain", classId: "arcaniste" },
   { id: "concentration", kind: "action", classId: "arcaniste", ability: "concentration" },
-  { id: "concentrated", kind: "explain", classId: "arcaniste", ability: "firebolt" },
-  { id: "concentrationCast", kind: "action", classId: "arcaniste", ability: "firebolt" },
   { id: "arcanistDone", kind: "explain", classId: "arcaniste" },
   // Prêtre : cibler un allié, le soigner, le soigner sous les coups de Brakk, le buffer.
   { id: "priest", kind: "explain", classId: "pretre" },
@@ -111,7 +108,7 @@ export function trainingStele(stepId: TrainingStepId): boolean {
   return TRAINING_STEPS.findIndex((step) => step.id === stepId) >= TRAINING_STEPS.findIndex((step) => step.id === "capture");
 }
 
-// Étapes du fil (sans les rattrapages), pour « Étape n sur total » et pour « Suivant ».
+// Étapes du fil (sans les rattrapages), pour « Suivant ».
 export const TRAINING_PATH: readonly TrainingStepId[] = (TRAINING_STEPS as readonly TrainingStep[]).filter((step) => !step.retry).map((step) => step.id as TrainingStepId);
 
 // Compétences présentées jusqu'à cette étape, pour la classe de l'étape ; null : toute la barre (étape « abilities »

@@ -246,9 +246,11 @@ interface HudState {
   training: boolean;
   // Étape du tutoriel en cours (annoncée par la salle), null avant la première.
   trainingStep: TrainingStepId | null;
-  // L'étape attend un événement (le sort qui arrive…) avant de proposer « Suivant ».
-  trainingWait: boolean;
-  setTrainingStep: (step: TrainingStepId, wait: boolean) => void;
+  // La flèche du tutoriel vise un point du monde (le soleil à ramasser) visible à l'écran ; sa position est posée par
+  // le jeu à chaque image dans les variables CSS --training-aim-x et --training-aim-y de <html>.
+  trainingAim: boolean;
+  setTrainingAim: (aim: boolean) => void;
+  setTrainingStep: (step: TrainingStepId) => void;
   // Change à chaque nouvelle partie pour reconnecter proprement le jeu.
   gameKey: number;
   // Pseudo saisi à l'accueil, envoyé au serveur en rejoignant une partie.
@@ -335,7 +337,7 @@ const KILLS_KEPT = 8;
 const freshGame = {
   status: "connecting" as ConnectionStatus,
   trainingStep: null,
-  trainingWait: false,
+  trainingAim: false,
   error: null,
   match: null,
   teammates: [],
@@ -370,7 +372,8 @@ function initialPlayerName(): string {
 export const useHudStore = create<HudState>((set) => ({
   inGame: false,
   training: false,
-  setTrainingStep: (trainingStep, trainingWait) => set({ trainingStep, trainingWait }),
+  setTrainingStep: (trainingStep) => set({ trainingStep }),
+  setTrainingAim: (trainingAim) => set({ trainingAim }),
   gameKey: 0,
   playerName: initialPlayerName(),
   tutorialOpen: false,
