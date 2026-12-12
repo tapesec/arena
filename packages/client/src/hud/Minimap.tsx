@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ARENA_MAP, CONTROL_RULES, START_ZONES, controlFrame, normalizeControl } from "@arena/shared";
+import { ARENA_MAP, CONTROL_RULES, MATCH_MAP, START_ZONES, controlFrame, normalizeControl } from "@arena/shared";
 import { t } from "../i18n";
 import { readItem, writeItem } from "../storage";
 import { useHudStore, type ControlFrame, type MinimapFrame } from "../store";
@@ -302,4 +302,118 @@ function draw(
     ctx.stroke();
     ctx.restore();
   }
+}
+
+// Tutoriel, partie « objectifs » : la carte des parties en grand, au centre de l'écran. Étape camps : les deux camps
+// (leurs zones de départ, avec leur nom) ; étape zones : les zones A, B et C mises en avant l'une après l'autre.
+const BIG = 480;
+const MATCH_CONTROL = normalizeControl(MATCH_MAP.control);
+const MATCH_FRAME = controlFrame(MATCH_MAP.starts, MATCH_CONTROL);
+const CAMP_COLORS = ["255, 211, 106", "166, 120, 255"];
+// Durée de la mise en avant de chaque zone (ms).
+const ZONE_SPOTLIGHT_MS = 1600;
+
+export function TrainingMap() {
+  const step = useHudStore((s) => s.trainingStep);
+  const shown = step === "camps" || step === "zones";
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [background, setBackground] = useState<HTMLCanvasElement | null>(null);
+  const [lit, setLit] = useState(0);
+  useEffect(() => {
+    if (shown) void minimapBackground(MATCH_MAP).then(setBackground);
+  }, [shown]);
+  useEffect(() => {
+    if (step !== "zones") return;
+    setLit(0);
+    const timer = setInterval(() => setLit((n) => (n + 1) % 3), ZONE_SPOTLIGHT_MS);
+    return () => clearInterval(timer);
+  }, [step]);
+  useEffect(() => {
+    const ctx = canvasRef.current?.getContext("2d");
+    if (ctx && shown) drawCamps(ctx, background, step === "zones" ? lit : null);
+  });
+  if (!shown) return null;
+  return (
+    <div className="training-map">
+      <canvas ref={canvasRef} width={BIG} height={BIG} />
+    </div>
+  );
+}
+
+function drawCamps(ctx: CanvasRenderingContext2D, background: HTMLCanvasElement | null, lit: number | null) {
+  const size = MATCH_MAP.size;
+  const k = BIG / size;
+  const x = (wx: number) => (wx + size / 2) * k;
+  const y = (wz: number) => (size / 2 - wz) * k;
+  ctx.clearRect(0, 0, BIG, BIG);
+  if (background) ctx.drawImage(background, 0, 0, BIG, BIG);
+  else {
+    ctx.fillStyle = "#5d8a46";
+    ctx.fillRect(0, 0, BIG, BIG);
+  }
+  const frame = MATCH_FRAME;
+  if (frame) {
+    const bounds = [-size * 2, frame.cuts[0], frame.cuts[1], size * 2];
+    const across = size * 2;
+    const point = (s: number, t: number) => [x(frame.ax + frame.ux * s - frame.uz * t), y(frame.az + frame.uz * s + frame.ux * t)] as const;
+    for (let index = 0; index < 3; index++) {
+      // Camps : la zone A teintée de l'Aube, la C du Crépuscule ; zones : la zone mise en avant, les autres assombries.
+      const fill = lit === null ? (index === 1 ? null : `rgba(${CAMP_COLORS[index === 0 ? 0 : 1]}, 0.28)`) : index === lit ? "rgba(255, 215, 106, 0.32)" : "rgba(0, 0, 0, 0.45)";
+      if (!fill) continue;
+      ctx.fillStyle = fill;
+      ctx.beginPath();
+      for (const [s, t] of [[bounds[index], -across], [bounds[index + 1], -across], [bounds[index + 1], across], [bounds[index], across]]) ctx.lineTo(...point(s, t));
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.7)";
+    ctx.setLineDash([8, 8]);
+    ctx.lineWidth = 2;
+    for (const cut of frame.cuts) {
+      ctx.beginPath();
+      ctx.moveTo(...point(cut, -across));
+      ctx.lineTo(...point(cut, across));
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+  }
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  // Zones de départ des deux camps, avec leur nom.
+  MATCH_MAP.starts.slice(0, 2).forEach((start, camp) => {
+    const radius = Math.max(start.radius, CONTROL_RULES.spawnProtectionRadius) * k;
+    ctx.fillStyle = `rgba(${CAMP_COLORS[camp]}, 0.5)`;
+    ctx.strokeStyle = `rgb(${CAMP_COLORS[camp]})`;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(x(start.x), y(start.z), radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.font = "bold 22px Georgia, serif";
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = "rgba(0, 0, 0, 0.85)";
+    const label = t(camp === 0 ? "training.map.dawn" : "training.map.dusk");
+    const ly = y(start.z) + (start.z < 0 ? -radius - 16 : radius + 16);
+    // Gardé dans la carte : une zone de départ au bord ne coupe pas son nom.
+    const half = ctx.measureText(label).width / 2 + 8;
+    const lx = Math.min(BIG - half, Math.max(half, x(start.x)));
+    ctx.strokeText(label, lx, ly);
+    ctx.fillStyle = `rgb(${CAMP_COLORS[camp]})`;
+    ctx.fillText(label, lx, ly);
+  });
+  // Stèles : la lettre de leur zone ; celle de la zone mise en avant, plus grande et dorée.
+  MATCH_CONTROL.steles.forEach((stele, index) => {
+    const on = lit === index;
+    const r = on ? 22 : 15;
+    ctx.fillStyle = on ? "#ffd76a" : "rgba(30, 30, 30, 0.85)";
+    ctx.strokeStyle = "#f0f0f0";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(x(stele.x), y(stele.z), r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = on ? "#2a1e00" : "#fff";
+    ctx.font = `bold ${on ? 24 : 17}px Georgia, serif`;
+    ctx.fillText(ZONE_NAMES[index], x(stele.x), y(stele.z) + 1);
+  });
 }

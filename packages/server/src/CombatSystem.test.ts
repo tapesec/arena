@@ -1499,6 +1499,12 @@ describe("Contrôles", () => {
     world.combat.toggleAttack(lame.id);
     assert.equal(lame.state.attacking, false);
     assert.equal(lame.state.lock, "");
+
+    // En se déplaçant, l'appui coupe l'attaque (le suivi serait aussitôt lâché).
+    world.combat.toggleAttack(lame.id);
+    world.combat.setInput(lame.id, keys({ up: true }));
+    world.combat.toggleAttack(lame.id);
+    assert.equal(lame.state.attacking, false, "coupée en se déplaçant");
   });
 
   it("une technique de mêlée suit l'ennemi ; viser un allié ou couper l'attaque ne suit pas", () => {

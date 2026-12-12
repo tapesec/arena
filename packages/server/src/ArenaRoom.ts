@@ -218,6 +218,9 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       this.countAction(client.sessionId);
       this.combat.useAbility(client.sessionId, abilityId);
     },
+    // Roulade (retirée le 2026-12-11) : un onglet ouvert avant la mise en ligne l'envoie encore sur Espace. Ignorée, au
+    // lieu de déconnecter le joueur (ce que fait Colyseus d'un message sans destinataire).
+    roll: () => {},
     // Avancement du chargement du client, en pourcentage. Retenu dès la salle d'attente : le client commence à
     // charger en y arrivant.
     loadProgress: (client: Client, message: unknown) => {

@@ -5,6 +5,8 @@ Le jeu s'appelle **Twilight Rift** (« Win or Wipe » est l'ancien nom). Domaine
 - Infrastructure as code : **Terraform** (fournisseurs AWS et Cloudflare), pas AWS CDK ni CloudFormation. Cette
   consigne prime sur la préférence des règles AWS ci-dessous.
 - Profil AWS local : `lionnel-perso` ; région du jeu : `eu-west-3` (Paris).
+- Après chaque itération (avant de pousser ou de faire tester), faire relire le travail par un autre agent (review), puis
+  corriger ce qu'il trouve.
 - Personnages : avant d'en générer ou d'en modifier un, lire `direction-artistique.md` (style commun, silhouette par classe,
   identité par camp, méthode Tripo).
 

@@ -4,7 +4,8 @@ import { EndScreen } from "./EndScreen";
 import { GameCanvas } from "./GameCanvas";
 import { KillBoard, KillFeed } from "./KillBoard";
 import { BossAnnouncement, ControlBar, FinalAnnouncement } from "./ControlBar";
-import { Minimap } from "./hud/Minimap";
+import { Minimap, TrainingMap } from "./hud/Minimap";
+import { TRAINING_ORDERS, trainingStele } from "@arena/shared";
 import { MUSIC } from "./game/commonSounds";
 import { t } from "./i18n";
 import { useHudStore } from "./store";
@@ -104,6 +105,10 @@ function Hud() {
   const loaded = useHudStore((s) => s.loaded);
   // Tutoriel : un joueur et un PNJ, sans décompte, contrôle de zones, minicarte ni ordres aux bots.
   const training = useHudStore((s) => s.training);
+  const step = useHudStore((s) => s.trainingStep);
+  // Tutoriel, partie « objectifs » : le bandeau des zones dès que la stèle est là, la roue d'ordres à ses étapes.
+  const trainingControl = training && !!step && trainingStele(step);
+  const trainingOrders = training && !!step && !!TRAINING_ORDERS[step];
 
   if (status === "connecting") return <div className="screen">{t("connect.server")}</div>;
   if (status === "error") return <ErrorScreen message={error} />;
@@ -125,7 +130,7 @@ function Hud() {
         )}
         {!training && <PhaseBanner />}
         {!training && <KillBoard />}
-        {!training && <ControlBar />}
+        {(!training || trainingControl) && <ControlBar />}
         <SpectatorBanner />
         <FlashMessage />
         <HintMessage />
@@ -150,9 +155,10 @@ function Hud() {
       {/* Tactile : le groupe en rangée de cases sous ses cadres, hors du calque réduit (cases à la taille du doigt). */}
       {IS_TOUCH && <TouchGroupStrip />}
       {IS_TOUCH && <TouchActionPad />}
-      {IS_TOUCH && !training && <TouchOrderButton />}
+      {IS_TOUCH && (!training || trainingOrders) && <TouchOrderButton />}
       {!training && <Minimap />}
-      {!training && <OrderWheelView />}
+      {(!training || trainingOrders) && <OrderWheelView />}
+      {training && <TrainingMap />}
       {phase === "ended" && <EndScreen />}
     </>
   );

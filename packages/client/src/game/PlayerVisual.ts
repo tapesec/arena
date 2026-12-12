@@ -134,7 +134,6 @@ export class PlayerVisual {
   private disposed = false;
   // Vitesse mesurée à l'écran, dans le repère du personnage.
   private lastX: number;
-  // Roulade en cours à l'image précédente : l'animation part au début de la roulade.
   private lastZ: number;
   private lastTime = performance.now();
   private forwardSpeed = 0;

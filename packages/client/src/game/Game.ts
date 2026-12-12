@@ -81,7 +81,17 @@ import { Shadows } from "./shadows";
 import { MapStage } from "../mapStage";
 import { StartMarkers } from "./startMarkers";
 import { CampFlag } from "./campFlag";
-import { TRAINING_NEXT_MESSAGE, TRAINING_STEP_MESSAGE, trainingAbilities, type TrainingStepId } from "@arena/shared";
+import {
+  TRAINING_CAPTURE_RADIUS,
+  TRAINING_NEXT_MESSAGE,
+  TRAINING_ORDERS,
+  TRAINING_STELE,
+  TRAINING_STEP_MESSAGE,
+  trainingAbilities,
+  trainingDusk,
+  trainingStele,
+  type TrainingStepId,
+} from "@arena/shared";
 import type { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
 import { FogOfWar, type FogWatcher } from "./FogOfWar";
 import { SpellEffects } from "./SpellEffects";
@@ -593,6 +603,26 @@ export class Game {
     if (next.steer && turned > YAW_RESEND_THRESHOLD && performance.now() - this.lastMoveSent > YAW_RESEND_MS) this.sendMove();
   }
 
+  // Tutoriel, partie « objectifs » : la stèle apparaît au centre de l'arène ; la nuit du Crépuscule tombe, et le jour
+  // revient tant que l'Aube tient la stèle.
+  private updateTrainingScene() {
+    const step = useHudStore.getState().trainingStep;
+    if (!step) return;
+    if (!this.controlVisuals && trainingStele(step)) {
+      this.controlVisuals = new ControlVisuals(
+        this.scene,
+        { cuts: [0.323, 0.61], steles: [TRAINING_STELE] },
+        this.spellEffects.particleFactory,
+        (x, z) => terrainHeight(x, z),
+        (meshes) => this.shadows?.cast(meshes),
+        TRAINING_CAPTURE_RADIUS,
+      );
+      void this.controlVisuals.load();
+    }
+    const owner = this.matchState.zones?.[0]?.owner;
+    if (this.mapStage) this.mapStage.forcedNight = trainingDusk(step) && owner !== 0 ? 1 : null;
+  }
+
   // Contrôle de zones : la végétation et la lumière de chaque zone suivent le camp qui la tient (voir
   // MapStage.previewZones), mises à jour seulement quand une zone change de camp.
   private updateZoneScenery() {
@@ -1082,6 +1112,10 @@ export class Game {
     const self = this.self;
     const phase = this.matchState.phase;
     if (!self || !self.isAlive || phase !== "fighting" || this.loading.progress < 1) return null;
+    // Tutoriel : la roue ne sert qu'aux étapes qui la font utiliser, et seul l'ordre demandé y est possible.
+    const step = this.training ? useHudStore.getState().trainingStep : null;
+    const trainingOrder = step ? TRAINING_ORDERS[step] : undefined;
+    if (this.training && !trainingOrder) return null;
     const kinds = (p: PlayerVisual) => new Set([...p.state.effects].map((e) => e.kind));
     const state = self.state;
     const selfEffects = kinds(self);
@@ -1113,7 +1147,8 @@ export class Game {
     return orders.map((id) => ({
       id,
       label: this.orderLabel(id),
-      enabled: orderAvailable(id, situation),
+      // « Prenez A » du tutoriel : à un bot allié en cible.
+      enabled: orderAvailable(id, situation) && (!trainingOrder || (id === trainingOrder && (id !== "takeA" || !!targetBot))),
       ...(targetBot && { recipient: targetBot.state.name }),
     }));
   }
@@ -1524,8 +1559,10 @@ export class Game {
     const myCamp = this.self ? campOfTeam(this.self.state.team, this.matchState.campSwap) : -1;
     this.controlVisuals?.update(dt, this.matchState.zones, this.matchState.pickups, myCamp);
     this.trainingFlag?.update(dt);
-    this.updateZoneScenery();
-    this.controlVisuals?.updateArena(phase === "fighting", this.matchState.shrinkRadius ?? 0, myCamp);
+    // Tutoriel : une seule stèle, sans le décor par zone d'une partie (la nuit vient de updateTrainingScene).
+    if (this.training) this.updateTrainingScene();
+    else this.updateZoneScenery();
+    if (!this.training) this.controlVisuals?.updateArena(phase === "fighting", this.matchState.shrinkRadius ?? 0, myCamp);
     this.startMarkers?.update(this.self ? campOfTeam(this.self.state.team, this.matchState.campSwap) : -1, phase !== "fighting" && phase !== "ended");
     const match = this.matchState;
     // Arrivée après le choix de classe (pas d'écran de choix) : le préchargement n'a rien à attendre.

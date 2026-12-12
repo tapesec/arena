@@ -7,7 +7,7 @@
 // quelle que soit la taille de l'écran. Chaque bouton suit son propre doigt (événements pointer) : un pouce peut rester
 // sur le joystick pendant que l'autre lance.
 // Compétences : un toucher la lance (au relâché) ; un appui long (LONG_PRESS_MS) montre son infobulle sans la lancer.
-// Attaque, roulade et boutons de cible partent dès l'appui.
+// Attaque et boutons de cible partent dès l'appui.
 import { type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from "react";
 import { barAbilities, chainStep, chainSteps, getAbility, getClass } from "@arena/shared";
 import { abilityStatus } from "../abilityStatus";

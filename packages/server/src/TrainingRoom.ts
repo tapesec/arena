@@ -1,43 +1,56 @@
-import { Room, type Client } from "colyseus";
+import { Room, ServerError, type Client, type RoomException, type RoomMethodName } from "colyseus";
 import { StateView } from "@colyseus/schema";
 import {
+  CONTROL_RULES,
   NO_INPUT,
   STICK_DISTANCE,
   TICK_RATE,
   TRAINING_ALLY_ID,
+  TRAINING_CAPTURE_RADIUS,
   TRAINING_MAP,
   TRAINING_NEXT_MESSAGE,
   TRAINING_NPC_ID,
+  TRAINING_ORDERS,
   TRAINING_PATH,
+  TRAINING_STELE,
   TRAINING_STEPS,
   TRAINING_STEP_MESSAGE,
   cleanName,
   distance,
   facingTowards,
   getClass,
+  isOrderId,
   startFacingOf,
   startZoneOf,
+  trainingStele,
   withMap,
   type AbilityUsedEvent,
   type ClassId,
   type CombatEvent,
+  type ControlRules,
   type EffectKind,
   type InterruptEvent,
   type TrainingStep,
   type TrainingStepId,
 } from "@arena/shared";
 import { CombatSystem } from "./CombatSystem";
+import { ControlSystem } from "./control/ControlSystem";
+import { BotBrain } from "./bots/BotBrain";
+import { createBotBrain } from "./bots/classBots";
+import { dispatchOrder } from "./bots/orders";
+import { Pathfinder } from "./bots/Pathfinder";
 import { removeEffect } from "./combat/effectStore";
 import { PlayerRuntime, initVitals } from "./PlayerRuntime";
-import { ArenaState, LoadingState, PlayerState } from "./state";
+import { ArenaState, ControlZoneState, LoadingState, PickupState, PlayerState } from "./state";
 import { sanitizeInput } from "./ArenaRoom";
+import { reportError } from "./errorReporting";
 import { telemetry } from "./telemetry";
 
 // Tutoriel (décidé le 2026-12-11) : une salle pour un seul joueur, sur l'arène d'entraînement de 40 × 40 m
 // (maps/entrainement.json). Le joueur y affronte un PNJ au centre, qui ne meurt pas, en suivant les étapes de
 // TRAINING_STEPS : la salle annonce chacune au client (qui en affiche la bulle) et passe à la suivante quand le joueur a
 // fait ce qu'elle demande, ou, pour une explication, quand il appuie sur « Suivant » (le combat est alors en pause).
-// Ni bots, ni contrôle de zones, ni brouillard de guerre.
+// Pas de brouillard de guerre. La partie « objectifs » ajoute une stèle (contrôle de zones, une seule zone) et des bots.
 //
 // Le serveur n'a qu'une carte en vigueur, celle des parties : chaque appel de la salle (commandes, tic) tourne sur
 // l'arène d'entraînement le temps de son exécution (withMap).
@@ -62,7 +75,7 @@ const ROOT_HELD = 4;
 const NPC_IMMUNITIES: EffectKind[] = ["immuneMez", "immuneStun", "immuneRoot"];
 
 // Ce que fait le PNJ à chaque étape : rien, marcher jusqu'au joueur (sans frapper), ou le frapper.
-type NpcMode = "idle" | "approach" | "attack";
+type NpcMode = "idle" | "approach" | "attack" | "stele";
 const NPC_MODES: Partial<Record<TrainingStepId, NpcMode>> = {
   frostNova: "approach",
   rootBroken: "attack",
@@ -71,6 +84,7 @@ const NPC_MODES: Partial<Record<TrainingStepId, NpcMode>> = {
   concentration: "attack",
   concentrationCast: "attack",
   protect: "attack",
+  contested: "stele",
 };
 // Étape où Brakk s'en prend à Aldric (le joueur doit le soigner) ; aux autres, c'est le joueur qu'il vise.
 const NPC_VS_ALLY: TrainingStepId = "protect";
@@ -83,6 +97,36 @@ const PROTECT_HP = 0.25;
 // barre d'incantation (CAST_HOLD secondes), puis repart ; « Suivant » vient une fois le sort arrivé.
 const CAST_SHOWN_AT = 0.8;
 const CAST_HOLD = 5;
+// Partie « objectifs » : une stèle au centre de l'arène (zone A), dans un cercle plus petit et prise plus vite qu'en
+// partie ; l'étape capture passe quand la prise a fait CAPTURE_SHOWN du chemin. Brakk attend au nord (BRAKK_OUT), vient
+// disputer la stèle, et y retourne une fois frappé.
+const STELE = TRAINING_STELE;
+const TRAINING_RULES: ControlRules = { ...CONTROL_RULES, captureRadius: TRAINING_CAPTURE_RADIUS, captureSeconds: 8, neutralizeSeconds: 5, pickupInterval: Infinity };
+const CAPTURE_SHOWN = 0.3;
+const BRAKK_OUT = { x: 6, z: 9 };
+// Soleil à ramasser : hors du cercle, dans une zone sans stèle (on ne ramasse pas dans une zone de son camp).
+const PICKUP_SPOT = { x: 8, z: -3 };
+const PICKUP_ZONE = 1;
+// Bots de la fin : deux alliés près du joueur, trois ennemis qui tiennent la stèle (sans riposter), blessés (vie à
+// ENEMY_HP) ; ils ne descendent pas sous ENEMY_MIN_HP avant la dernière étape, où il faut en abattre un.
+interface TrainingBot {
+  id: string;
+  name: string;
+  classId: ClassId;
+  team: number;
+  spot: { x: number; z: number };
+}
+const TRAINING_BOTS: TrainingBot[] = [
+  { id: "bot-lame", name: "Kaelen", classId: "lame", team: 0, spot: { x: -3, z: -9 } },
+  { id: "bot-arcaniste", name: "Lyra", classId: "arcaniste", team: 0, spot: { x: 3, z: -9 } },
+  { id: "bot-gardien-e", name: "Morvak", classId: "gardien", team: 1, spot: { x: -3, z: 2.5 } },
+  { id: "bot-lame-e", name: "Sylas", classId: "lame", team: 1, spot: { x: 0, z: 3.5 } },
+  { id: "bot-pretre-e", name: "Vesna", classId: "pretre", team: 1, spot: { x: 3, z: 2.5 } },
+];
+const ENEMY_HP = 0.4;
+const ENEMY_MIN_HP = 0.2;
+// En développement, le client peut demander à commencer à une étape (?step=<id>), pour tester la fin du tutoriel.
+const IS_DEV = process.env.NODE_ENV !== "production";
 // Délai entre le Trait de feu qui touche, à la fin de la partie Arcaniste, et l'explication qui la conclut : le
 // projectile a le temps d'arriver à l'écran.
 const LANDING_DELAY = 1;
@@ -113,6 +157,35 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
   private advanceIn = 0;
   // Étape move : distance parcourue par le joueur depuis le début de l'étape.
   private moved = 0;
+  // Stèle de l'arène (partie « objectifs »), et Brakk chassé du cercle à l'étape contested.
+  private control = new ControlSystem({
+    rules: TRAINING_RULES,
+    control: { cuts: [0.323, 0.61], steles: [STELE] },
+    frame: null,
+    validSpot: () => true,
+    randomPoint: () => STELE,
+    events: {
+      pickupAdded: (pickup) => {
+        const state = new PickupState();
+        state.x = pickup.x;
+        state.z = pickup.z;
+        state.zone = pickup.zone;
+        this.state.pickups.set(String(pickup.id), state);
+      },
+      pickupRemoved: (pickup, by) => {
+        this.state.pickups.delete(String(pickup.id));
+        if (by === undefined) return;
+        this.broadcast("pickup", { x: pickup.x, z: pickup.z, camp: by });
+        if (this.step.id === "pickup" && by === 0) this.next();
+      },
+    },
+  });
+  private chased = false;
+  // Étape de départ demandée en développement.
+  private startStep: TrainingStepId = TRAINING_STEPS[0].id;
+  // Bots alliés (les ennemis, passifs, n'ont pas de cerveau) ; chemins sur l'arène d'entraînement.
+  private bots: BotBrain[] = [];
+  private pathfinder: Pathfinder | null = null;
 
   messages = {
     input: (client: Client, message: unknown) =>
@@ -133,6 +206,21 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
       this.onMap(() => {
         const abilityId = (message as { abilityId?: unknown } | null)?.abilityId;
         if (typeof abilityId === "string" && this.acting) this.combat.useAbility(client.sessionId, abilityId);
+      }),
+    // Roue d'ordres, aux étapes qui la font utiliser : seulement l'ordre demandé (la roue grise les autres).
+    order: (client: Client, message: unknown) =>
+      this.onMap(() => {
+        const { order, botId } = (message as { order?: unknown; botId?: unknown } | null) ?? {};
+        const issuer = this.player;
+        if (!isOrderId(order) || !this.acting || order !== TRAINING_ORDERS[this.step.id] || !issuer?.alive) return;
+        // « Prenez A » à un allié en cible ; « Assistez-moi » sur un ennemi en cible.
+        const target = issuer.targetId ? this.combat.players.get(issuer.targetId) : undefined;
+        if (order === "takeA" && (typeof botId !== "string" || !this.bots.some((bot) => bot.player.id === botId))) return;
+        if (order === "assist" && (!target?.alive || target.state.team === issuer.state.team)) return;
+        const visible = new Set(this.combat.players.keys());
+        const replies = dispatchOrder(order, issuer, this.bots, this.combat.players, visible, typeof botId === "string" ? botId : undefined);
+        for (const reply of replies) client.send("botReply", reply);
+        if (replies.some((reply) => reply.reply === order)) this.next();
       }),
     [TRAINING_NEXT_MESSAGE]: () =>
       this.onMap(() => {
@@ -192,7 +280,8 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
     this.setPatchRate(1000 / TICK_RATE);
   }
 
-  onJoin(client: Client, options?: { name?: unknown }) {
+  onJoin(client: Client, options?: { name?: unknown; step?: unknown }) {
+    if (IS_DEV && TRAINING_PATH.includes(options?.step as TrainingStepId)) this.startStep = options!.step as TrainingStepId;
     const player = new PlayerState();
     player.name = cleanName(typeof options?.name === "string" ? options.name : "") || "Recrue";
     player.team = 0;
@@ -205,6 +294,14 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
     client.view = new StateView();
     this.state.players.forEach((p) => client.view!.add(p));
     telemetry("training_join", { room: this.roomId });
+  }
+
+  // Sans ce gestionnaire, une erreur dans le tic de la salle arrêterait tout le serveur, parties comprises (voir
+  // ArenaRoom.onUncaughtException).
+  onUncaughtException(error: RoomException, methodName: RoomMethodName) {
+    const cause = error.cause ?? error;
+    if (cause instanceof ServerError) return;
+    reportError(cause, `tutoriel:${methodName}`);
   }
 
   onLeave(client: Client) {
@@ -239,14 +336,14 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
     }
     const player = this.player;
     const npc = this.npc;
-    if (!player || !npc) return;
+    if (!player) return;
     // Le Trait de feu de l'étape casting s'est perdu avant d'arriver (le joueur a bougé) : il faut le relancer.
     if (this.step.id === "casting" && this.waiting && !player.state.castAbility) return this.goTo("firebolt");
     if (this.step.id === "casting") this.holdLeft -= dt;
     // Explication en cours : le combat est figé (effets, recharges, coups, incantation), mais le joueur peut se
     // déplacer et réactiver son attaque pour reprendre le suivi ; Brakk, lui, ne bouge pas.
     if (!this.live) {
-      this.combat.setInput(NPC_ID, NO_INPUT);
+      for (const id of [NPC_ID, ...TRAINING_BOTS.map((bot) => bot.id)]) this.combat.setInput(id, NO_INPUT);
       this.combat.tickMovement(dt);
       return;
     }
@@ -254,16 +351,26 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
     player.cooldowns.clear();
     if (player.state.maxMana) player.state.mana = player.state.maxMana;
     if (player.state.maxEndurance) player.state.endurance = player.state.maxEndurance;
-    // Ni immunité aux contrôles pour Brakk : un stun ou un root fini, le joueur peut le refaire aussitôt.
-    for (const effect of [...npc.effects]) if (NPC_IMMUNITIES.includes(effect.kind)) removeEffect(npc, effect);
-    // Le root à briser n'expire pas : le joueur a le temps de lire, puis d'incanter son Trait de feu.
-    const root = this.step.id === "breakRoot" ? npc.getEffect("root") : undefined;
-    if (root) root.remaining = Math.max(root.remaining, ROOT_HELD);
-    this.driveNpc(npc, player);
+    if (npc) {
+      // Ni immunité aux contrôles pour Brakk : un stun ou un root fini, le joueur peut le refaire aussitôt.
+      for (const effect of [...npc.effects]) if (NPC_IMMUNITIES.includes(effect.kind)) removeEffect(npc, effect);
+      // Le root à briser n'expire pas : le joueur a le temps de lire, puis d'incanter son Trait de feu.
+      const root = this.step.id === "breakRoot" ? npc.getEffect("root") : undefined;
+      if (root) root.remaining = Math.max(root.remaining, ROOT_HELD);
+      this.driveNpc(npc, player);
+    }
+    this.driveBots(dt);
     const before = { x: player.state.x, z: player.state.z };
     this.combat.tick(dt);
     if (this.step.id === "move") this.moved += distance(before, player.state);
-    for (const unit of [player, npc]) if (unit.state.hp < unit.state.maxHp * MIN_HP) unit.state.hp = unit.state.maxHp;
+    for (const unit of [player, npc]) if (unit && unit.state.hp < unit.state.maxHp * MIN_HP) unit.state.hp = unit.state.maxHp;
+    // Bots : les alliés ne tombent pas ; les ennemis pas avant la dernière étape.
+    for (const bot of TRAINING_BOTS) {
+      const unit = this.combat.players.get(bot.id);
+      const floor = bot.team === 0 ? MIN_HP : this.step.id === "finish" ? 0 : ENEMY_MIN_HP;
+      if (unit?.alive && unit.state.hp < unit.state.maxHp * floor) unit.state.hp = Math.round(unit.state.maxHp * floor);
+    }
+    if (trainingStele(this.step.id)) this.updateControl(dt, player);
     const ally = this.combat.players.get(ALLY_ID);
     if (ally && this.step.id !== "protect") ally.state.hp = Math.max(ally.state.hp, Math.round(ally.state.maxHp * ALLY_MIN_HP));
     if (this.advanceIn > 0) {
@@ -278,13 +385,24 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
     else if (this.step.id === "protect" && ally && !ally.alive) this.goTo("allyDied");
     else if (this.step.id === "targetAlly" && player.targetId === ALLY_ID) this.next();
     // Plus de root sans que le joueur l'ait brisé (il ne devrait pas expirer) : on le lui refait poser.
-    else if (this.step.id === "breakRoot" && !npc.has("root")) this.goTo("frostNova");
+    else if (this.step.id === "breakRoot" && !npc?.has("root")) this.goTo("frostNova");
+    else if (this.step.id === "capture" && this.control.zones[0].capturer === 0 && this.control.zones[0].progress >= CAPTURE_SHOWN) this.next();
+    else if (this.step.id === "contested" && this.control.zones[0].owner === 0) this.next();
+    else if (this.step.id === "finish" && TRAINING_BOTS.some((bot) => bot.team === 1 && this.combat.players.get(bot.id)?.alive === false)) this.next();
   }
 
   // Le PNJ marche vers sa victime (le joueur, ou Aldric) jusqu'au contact, puis, s'il doit frapper, active son attaque
   // automatique.
   private driveNpc(npc: PlayerRuntime, player: PlayerRuntime) {
     const mode = NPC_MODES[this.step.id] ?? "idle";
+    // Stèle : Brakk entre dans le cercle pour bloquer la prise ; frappé, il repart au nord.
+    if (mode === "stele") {
+      const goal = this.chased ? BRAKK_OUT : STELE;
+      const far = distance(npc.state, goal) > (this.chased ? 0.5 : TRAINING_CAPTURE_RADIUS - 1.5);
+      this.combat.setInput(NPC_ID, far ? { ...NO_INPUT, up: true, steer: true, yaw: facingTowards(npc.state, goal) } : NO_INPUT);
+      npc.state.attacking = false;
+      return;
+    }
     const victim = (this.step.id === NPC_VS_ALLY && this.combat.players.get(ALLY_ID)) || player;
     const towards = facingTowards(npc.state, victim.state);
     const far = distance(npc.state, victim.state) > STICK_DISTANCE + 0.3;
@@ -322,6 +440,15 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
       else if (step === "protect" && event.kind === "damage" && event.targetId === ALLY_ID && event.sourceId === NPC_ID) this.allyHit = true;
       else if (step === "protect" && this.allyHit && event.kind === "heal" && onAlly(event, "heal")) this.next();
       else if (step === "buff" && event.kind === "buff" && onAlly(event, "buffHp")) this.next();
+      // Brakk frappé dans le cercle : il le quitte, et le joueur cesse de le poursuivre (il resterait hors du cercle).
+      else if (step === "contested" && !this.chased && (landed || event.kind === "cc") && event.sourceId === this.playerId && event.targetId === NPC_ID) {
+        this.chased = true;
+        const player = this.player;
+        if (player) {
+          player.state.attacking = false;
+          player.state.lock = "";
+        }
+      }
     } else if (type === "ability") {
       const used = message as AbilityUsedEvent;
       if (used.casterId === this.playerId && used.abilityId === "concentration") {
@@ -348,7 +475,7 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
     });
     this.place(NPC_ID, { x: 0, z: 0 });
     if (this.playerId) this.place(this.playerId, startZoneOf(0, false));
-    this.goTo(TRAINING_STEPS[0].id);
+    this.goTo(this.startStep);
   }
 
   private next() {
@@ -378,6 +505,26 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
       this.place(player.id, startZoneOf(0, false));
       this.place(NPC_ID, NPC_FAR);
       if (step.classId === "pretre") this.addAlly();
+    }
+    // Partie « objectifs » : Aldric s'en va, Brakk attend au nord (aussi en commençant là, en développement).
+    if (step.id === "camps" || (previous.id === TRAINING_STEPS[0].id && index > TRAINING_STEPS.findIndex((s) => s.id === "camps"))) {
+      this.removeUnit(ALLY_ID);
+      this.place(NPC_ID, BRAKK_OUT);
+    }
+    // La stèle apparaît (neutre) ; Brakk la dispute ; un soleil est posé ; la stèle tombe aux mains du Crépuscule, gardée
+    // par trois ennemis, et deux bots rejoignent le joueur (Brakk s'en va).
+    if (trainingStele(step.id) && this.state.zones.length === 0) this.state.zones.push(new ControlZoneState());
+    if (step.id === "contested") this.chased = false;
+    if (step.id === "pickup") this.control.addPickup(PICKUP_SPOT.x, PICKUP_SPOT.z, PICKUP_ZONE);
+    if (index >= TRAINING_STEPS.findIndex((s) => s.id === "bots") && index < TRAINING_STEPS.findIndex((s) => s.id === "abilities")) this.addBots();
+    // Un ennemi tombé d'un seul gros coup avant l'étape finish se relève : c'est elle qui demande d'en abattre un.
+    if (step.id === "finish") {
+      for (const bot of TRAINING_BOTS) {
+        if (bot.team !== 1 || this.combat.players.get(bot.id)?.alive !== false) continue;
+        this.combat.respawn(bot.id, bot.spot, facingTowards(bot.spot, STELE));
+        const unit = this.combat.players.get(bot.id)!;
+        unit.state.hp = Math.round(unit.state.maxHp * ENEMY_MIN_HP);
+      }
     }
     // Le soin demande un allié blessé, même si le joueur l'a déjà soigné avant.
     const ally = this.combat.players.get(ALLY_ID);
@@ -411,6 +558,85 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
     // Le Prêtre commence sans cible : il devra choisir l'allié à soigner.
     runtime.targetId = classId === "pretre" ? null : NPC_ID;
     this.combat.add(runtime);
+  }
+
+  // Prise de la stèle et soleils (partie « objectifs ») : le joueur, Brakk (seulement quand le joueur est dans le cercle :
+  // il ne fait que disputer la prise) et les bots ; puis l'état envoyé aux clients.
+  private updateControl(dt: number, player: PlayerRuntime) {
+    const inCircle = (unit: PlayerRuntime) => distance(unit.state, STELE) <= TRAINING_CAPTURE_RADIUS;
+    const units = [...this.combat.players.values()].filter((unit) => unit.id !== NPC_ID || inCircle(player));
+    this.control.tick(
+      dt,
+      units.map((unit) => ({ x: unit.state.x, z: unit.state.z, camp: unit.state.team as 0 | 1, alive: unit.alive })),
+    );
+    const zone = this.control.zones[0];
+    const state = this.state.zones[0];
+    if (state) {
+      state.owner = zone.owner;
+      state.capturer = zone.capturer;
+      state.progress = Math.round(zone.progress * 200) / 200;
+      state.contested = zone.contested;
+    }
+    this.state.resources0 = Math.floor(this.control.resources[0]);
+    this.state.resources1 = Math.floor(this.control.resources[1]);
+  }
+
+  // Bots alliés : immobiles tant qu'aucun ordre ne leur est donné ; « Prenez A » les mène dans le cercle de la stèle.
+  // Ils ne voient les ennemis qu'à la dernière étape (après « Assistez-moi ») : aucun ne tombe avant.
+  private driveBots(dt: number) {
+    const visible = new Set(this.step.id === "finish" ? this.combat.players.keys() : []);
+    for (const bot of this.bots) {
+      if (!bot.order) {
+        this.combat.setInput(bot.player.id, NO_INPUT);
+        continue;
+      }
+      bot.plan =
+        bot.order.kind === "takeA"
+          ? { goal: STELE, spread: 2, pickups: [], pickupRange: 0, urgent: true, leash: 12, anchor: { ...STELE, radius: TRAINING_CAPTURE_RADIUS } }
+          : null;
+      bot.update(dt, { phase: "fighting", players: this.combat.players, visible });
+    }
+    for (const bot of TRAINING_BOTS) if (bot.team === 1) this.combat.setInput(bot.id, NO_INPUT);
+  }
+
+  private addBots() {
+    if (this.bots.length) return;
+    this.removeUnit(NPC_ID);
+    this.pathfinder ??= new Pathfinder();
+    for (const bot of TRAINING_BOTS) {
+      const state = new PlayerState();
+      state.name = bot.name;
+      state.isBot = true;
+      state.team = bot.team;
+      state.classId = bot.classId;
+      state.colorIndex = 3 + TRAINING_BOTS.indexOf(bot);
+      const classDef = getClass(bot.classId)!;
+      initVitals(state, classDef);
+      if (bot.team === 1) state.hp = Math.round(state.maxHp * ENEMY_HP);
+      this.state.players.set(bot.id, state);
+      this.clients.forEach((client) => client.view?.add(state));
+      const runtime = new PlayerRuntime(bot.id, state, classDef);
+      this.combat.add(runtime);
+      this.place(bot.id, bot.spot);
+      runtime.state.facing = facingTowards(bot.spot, bot.team === 0 ? STELE : startZoneOf(0, false));
+      if (bot.team === 0) this.bots.push(createBotBrain(runtime, this.combat, this.pathfinder));
+    }
+    this.state.alive1 = 3;
+    // Le Crépuscule tient la stèle.
+    for (const zone of [this.control.zones[0], this.state.zones[0]]) {
+      if (!zone) continue;
+      zone.owner = 1;
+      zone.capturer = -1;
+      zone.progress = 0;
+    }
+  }
+
+  private removeUnit(id: string) {
+    const state = this.state.players.get(id);
+    if (!state) return;
+    this.combat.remove(id);
+    this.clients.forEach((client) => client.view?.remove(state));
+    this.state.players.delete(id);
   }
 
   // L'allié de la partie Prêtre, ajouté au passage en Prêtre (le joueur le voit aussitôt).

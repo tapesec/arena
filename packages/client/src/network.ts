@@ -20,6 +20,8 @@ export function joinArena(name: string, invite: Invite | null): Promise<Room> {
 }
 
 // Tutoriel : une salle à soi, sur l'arène d'entraînement (voir server/src/TrainingRoom.ts).
+// En développement, ?step=<id> commence à cette étape (le serveur l'ignore en production).
 export function joinTraining(name: string): Promise<Room> {
-  return client.create("training", { name });
+  const step = import.meta.env.DEV ? new URLSearchParams(location.search).get("step") : null;
+  return client.create("training", step ? { name, step } : { name });
 }

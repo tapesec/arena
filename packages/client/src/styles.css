@@ -5304,3 +5304,26 @@ html.touch .tutorial-nav .secondary-button { padding: 6px 14px; font-size: 13px;
 .home-invited {
   color: #ffd76a;
 }
+
+/* Tutoriel : la carte des parties en grand (étapes camps et zones), à droite de la bulle. */
+.training-map {
+  position: fixed;
+  left: calc(50% + 140px);
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: min(62vh, 480px);
+  aspect-ratio: 1;
+  border: 2px solid rgba(255, 215, 106, 0.75);
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: 0 8px 40px rgba(0, 0, 0, 0.6);
+  pointer-events: none;
+  z-index: 15;
+}
+.training-map canvas { display: block; width: 100%; height: 100%; }
+html.touch .training-map {
+  left: auto;
+  right: calc(env(safe-area-inset-right) + 12px);
+  transform: translateY(-50%);
+  width: min(48vh, 300px);
+}

@@ -170,8 +170,9 @@ export class CombatSystem {
     const player = this.players.get(id);
     if (!player?.alive) return;
     // Attaque déjà active mais suivi lâché (le joueur s'est déplacé) : la réactiver reprend le suivi, au lieu de la
-    // couper (décidé le 2026-12-11). Un second appui la coupe.
-    if (player.state.attacking && !player.state.lock) {
+    // couper (décidé le 2026-12-11). Un second appui la coupe. Pas en se déplaçant : le suivi serait aussitôt lâché, et
+    // l'attaque ne pourrait plus être coupée.
+    if (player.state.attacking && !player.state.lock && !lockReleased(player.input, true, player.effects)) {
       this.stickToEnemy(player);
       if (player.state.lock) {
         if (player.targetId) this.turnTowardsEnemy(player, player.targetId);
