@@ -303,6 +303,7 @@ export const en = {
   "kill.spoken": "{killer} eliminated {victim} ({move})",
   "match.spectator": "Spectator mode",
   "match.spectatorHint": "{up}{left}{down}{right} moves the camera · V: back to your body",
+  "match.spectatorHintTouch": "slide your thumb on the left to move the camera",
   "end.draw": "Draw",
   "end.victory": "Victory",
   "end.defeat": "Defeat",

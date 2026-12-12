@@ -5,6 +5,7 @@ import { OrderWheelGraphic } from "../OrderWheelGraphic";
 import { Tutorial } from "../Tutorial";
 import { moveKeys, t } from "../i18n";
 import { useHudStore } from "../store";
+import { IS_TOUCH } from "../touch";
 
 // Roue des ordres aux bots, ouverte tant que la molette est enfoncée (voir game/OrderWheel.ts), centrée sur la souris.
 export function OrderWheelView() {
@@ -46,7 +47,7 @@ export function SpectatorBanner() {
       {t("match.dead")} · {control ? `${t("match.noRespawn")} · ` : ""}
       <strong>{t("match.spectator")}</strong>
       {t("punct.colon")}
-      {t("match.spectatorHint", moveKeys())}
+      {IS_TOUCH ? t("match.spectatorHintTouch") : t("match.spectatorHint", moveKeys())}
     </div>
   );
 }
