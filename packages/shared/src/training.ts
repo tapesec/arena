@@ -34,7 +34,6 @@ export const TRAINING_STEPS = [
   { id: "target", kind: "action", classId: "gardien" },
   { id: "autoAttack", kind: "action", classId: "gardien" },
   { id: "autoAttackDone", kind: "explain", classId: "gardien" },
-  { id: "enemyMarker", kind: "explain", classId: "gardien" },
   { id: "powerStrike", kind: "action", classId: "gardien", ability: "powerStrike" },
   { id: "shieldBash", kind: "action", classId: "gardien", ability: "shieldBash" },
   { id: "stunned", kind: "explain", classId: "gardien" },

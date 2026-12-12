@@ -38,8 +38,6 @@ export const en = {
   "training.autoAttackDone.text": "With auto attack on, your character runs to the target, keeps it in reach and strikes on its own, every couple of seconds.",
   "training.targetFrame.title": "Your target's frame",
   "training.targetFrame.text": "Down here: your target's name, health and resource. Red means an enemy. Its effects show right above: the icon of the stun you just dealt, with a dial that empties until it ends.",
-  "training.enemyMarker.title": "Who you are aiming at",
-  "training.enemyMarker.text": "A red ring under your target and a red arrow above its name show you who you're hitting. Your own character has the gold ring.",
   "training.powerStrike.title": "Your first ability",
   "training.powerStrike.text": "Press {key} to use Power Strike, an ability that deals damage on top of your weapon hit.",
   "training.powerStrike.touch": "Tap the highlighted button to use Power Strike, an ability that deals damage on top of your weapon hit.",
