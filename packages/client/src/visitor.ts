@@ -65,7 +65,7 @@ export function currentVisitor(
   store: VisitorStore = browserStore,
 ): Visitor | null {
   const text = store.read();
-  if (text === UNREADABLE || text === OPTED_OUT) return null;
+  if (text === UNREADABLE || text === OPTED_OUT || refusedNow) return null;
   const today = dayOf(now);
   const saved = parse(text);
   // Developer link: this browser stops counting, even if it already had a visitor.
@@ -82,6 +82,12 @@ export function currentVisitor(
   return store.read() === JSON.stringify(visitor) ? visitor : null;
 }
 
+// The saved visitor, without creating one (home screen events: before the first click on "Play", there is none).
+export function knownVisitor(now = Date.now(), store: VisitorStore = browserStore): Visitor | null {
+  const saved = parse(store.read());
+  return saved && dayOf(now) - saved.since < VISITOR_LIFETIME_DAYS && saved.since <= dayOf(now) ? saved : null;
+}
+
 // On page load: an ID older than 13 months is erased, even if the player never starts another game.
 export function expireVisitor(now = Date.now(), store: VisitorStore = browserStore) {
   const saved = parse(store.read());
@@ -89,11 +95,16 @@ export function expireVisitor(now = Date.now(), store: VisitorStore = browserSto
 }
 
 // Opting out of (or back into) audience measurement, from the home screen credits.
+// Retenu aussi pour la page en cours : un navigateur qui n'écrit rien (stockage bloqué) respecte le refus jusqu'à sa
+// fermeture.
+let refusedNow = false;
+
 export function measureRefused(store: VisitorStore = browserStore): boolean {
-  return store.read() === OPTED_OUT;
+  return refusedNow || store.read() === OPTED_OUT;
 }
 
 export function refuseMeasure(refused: boolean, store: VisitorStore = browserStore) {
+  refusedNow = refused;
   store.write(refused ? OPTED_OUT : "");
 }
 

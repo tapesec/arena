@@ -1,5 +1,6 @@
 // Écran d'accueil : pseudo, langue, bouton Jouer, crédits (et liens des outils en développement).
-import { measureRefused, refuseMeasure } from "../visitor";
+import { currentVisitor, measureRefused, refuseMeasure } from "../visitor";
+import { homeClicked, homeHidden, homeShown } from "../homeEvents";
 import { useEffect, useState } from "react";
 import { enterMobileFullscreen } from "../touch";
 import { NAME_MAX_LENGTH, cleanName } from "@arena/shared";
@@ -28,6 +29,8 @@ export function HomeScreen() {
     // Premier clic : le navigateur autorise alors le son.
     audio.unlock();
     audio.play(UI_SOUNDS.click);
+    // Le visiteur naît à ce clic (voir network.ts joinArena) : l'événement le porte déjà.
+    homeClicked("play", currentVisitor());
     joinGame();
   };
   // Direct play link ("?jouer" or "?play", for shared links and game portals): skips the home screen with the suggested
@@ -38,6 +41,7 @@ export function HomeScreen() {
     const direct = ["jouer", "play"].filter((key) => url.searchParams.has(key));
     const firstVisit = !trainingOffered && !trainingDone() && !invited;
     trainingOffered = true;
+    homeShown(firstVisit && !direct.length ? "training" : direct.length && playerName ? "play" : "none");
     if (firstVisit && !direct.length) {
       startTraining("first");
       window.addEventListener("pointerdown", () => enterMobileFullscreen(), { once: true });
@@ -53,6 +57,8 @@ export function HomeScreen() {
     // Once, on the first render of the home screen.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  // L'accueil quitté (partie, tutoriel) : un départ de la page ne compte plus comme un départ depuis l'accueil.
+  useEffect(() => homeHidden, []);
   // Crédits repliés derrière un lien, pour laisser la place à l'illustration.
   const [credits, setCredits] = useState(false);
   // Audience measurement opt-out (see visitor.ts).
@@ -107,6 +113,7 @@ export function HomeScreen() {
             enterMobileFullscreen();
             audio.unlock();
             audio.play(UI_SOUNDS.click);
+            homeClicked("training");
             startTraining("button");
           }}
         >
@@ -118,7 +125,10 @@ export function HomeScreen() {
         className="home-credits-toggle"
         aria-expanded={credits}
         aria-controls="home-credits"
-        onClick={() => setCredits(!credits)}
+        onClick={() => {
+          if (!credits) homeClicked("credits");
+          setCredits(!credits);
+        }}
         onKeyDown={(event) => event.key === "Escape" && setCredits(false)}
       >
         {t("home.credits")}

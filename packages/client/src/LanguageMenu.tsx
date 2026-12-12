@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { homeClicked } from "./homeEvents";
 import { audio } from "./audio/AudioManager";
 import { UI_SOUNDS } from "./game/commonSounds";
 import { LANGUAGES, t, type Language } from "./i18n";
@@ -38,6 +39,7 @@ export function LanguageMenu() {
     if (id === language) return;
     audio.play(UI_SOUNDS.click);
     setLanguage(id);
+    homeClicked("language");
   };
 
   return (

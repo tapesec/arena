@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { defineRoom, defineServer, listen } from "colyseus";
 import { SERVER_PORT } from "@arena/shared";
 import { ArenaRoom } from "./ArenaRoom";
+import { homeEventsHandler } from "./homeEvents";
 import { TrainingRoom } from "./TrainingRoom";
 import { CLIENT_DIST, createClientServer } from "./staticClient";
 import { startSnapshots } from "./telemetry";
@@ -20,7 +21,11 @@ const server = defineServer({
     arena: defineRoom(ArenaRoom),
     training: defineRoom(TrainingRoom),
   },
-  express: PRODUCTION ? (app) => void app.use(createClientServer()) : undefined,
+  // Événements de l'accueil (POST /events, voir homeEvents.ts) ; en production, la page du jeu.
+  express: (app) => {
+    app.use(homeEventsHandler);
+    if (PRODUCTION) app.use(createClientServer());
+  },
 });
 
 // PORT permet de lancer une autre instance à côté (tests, mise en ligne).

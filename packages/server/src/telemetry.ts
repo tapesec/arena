@@ -235,3 +235,46 @@ export function sanitizeBench(message: unknown): Record<string, number> | null {
   }
   return Object.keys(fields).length ? fields : null;
 }
+
+// Accueil du jeu (entonnoir avant la partie, décidé le 2026-12-12) : événements envoyés par la page (client
+// homeEvents.ts) sur POST /events, avant toute connexion à une salle. Seuls ces événements et ces champs passent, bornés ;
+// le navigateur est tiré du User-Agent, comme en partie. Pas d'adresse IP ni de pseudo. « session » : un identifiant tiré
+// au hasard à chaque ouverture de la page, gardé en mémoire seulement ; le visiteur (visitorOf) n'existe qu'après la
+// première partie ou le premier tutoriel.
+const HOME_EVENTS = new Set(["home_view", "home_click", "home_leave"]);
+const HOME_BUTTONS = new Set(["play", "training", "language", "credits"]);
+const HOME_AUTO = new Set(["training", "play", "none"]);
+const LANGUAGE = /^[a-z]{2}$/;
+export function sanitizeHomeEvent(message: unknown, userAgent: string | undefined, today: number): Fields | null {
+  const m = (message ?? {}) as Record<string, unknown>;
+  if (typeof m.event !== "string" || !HOME_EVENTS.has(m.event)) return null;
+  if (typeof m.session !== "string" || !UUID.test(m.session)) return null;
+  const fields: Fields = { event: m.event, session: m.session, ...browserFamily(userAgent) };
+  const seconds = m.seconds;
+  if (typeof seconds === "number" && Number.isFinite(seconds) && seconds >= 0 && seconds <= 86_400) fields.seconds = Math.round(seconds);
+  if (typeof m.first === "boolean") fields.first = m.first;
+  if (typeof m.lang === "string" && LANGUAGE.test(m.lang)) fields.lang = m.lang;
+  if (m.event === "home_click") {
+    if (typeof m.button !== "string" || !HOME_BUTTONS.has(m.button)) return null;
+    fields.button = m.button;
+  }
+  if (m.event === "home_view" && typeof m.auto === "string" && HOME_AUTO.has(m.auto)) fields.auto = m.auto;
+  Object.assign(fields, visitorOf(m, today));
+  // Source de cette visite (lien de campagne, site d'origine), pas celle de la première visite du visiteur.
+  if (typeof m.src === "string" && SOURCE.test(m.src)) fields.src = m.src;
+  return fields;
+}
+
+// Garde-fou contre l'envoi en masse : au plus HOME_EVENTS_PER_MINUTE événements de l'accueil par minute pour tout le
+// serveur (une poignée par visite) ; au-delà, ignorés jusqu'à la minute suivante.
+const HOME_EVENTS_PER_MINUTE = 600;
+let homeWindow = 0;
+let homeCount = 0;
+export function homeEventAllowed(now = Date.now()): boolean {
+  const minute = Math.floor(now / 60_000);
+  if (minute !== homeWindow) {
+    homeWindow = minute;
+    homeCount = 0;
+  }
+  return ++homeCount <= HOME_EVENTS_PER_MINUTE;
+}

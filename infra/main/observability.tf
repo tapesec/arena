@@ -85,6 +85,16 @@ locals {
       title = "Navigateurs (clics sur « Jouer »)"
       query = "filter event = \"join\" | stats count(*) as clics by browser, mobile | sort clics desc"
     },
+    # Accueil (packages/server/src/homeEvents.ts) : session = une ouverture de la page ; auto « training » quand le
+    # tutoriel part d'office à la première visite, « play » par un lien direct ; first = tutoriel jamais fait.
+    {
+      title = "Accueil : sessions par événement (home_leave : page fermée ou cachée ; départs sans jouer = home_view sans home_click play)"
+      query = "filter event like /^home_/ and src != \"dev\" | stats count_distinct(session) as sessions by event, button, auto, mobile | sort event asc, sessions desc"
+    },
+    {
+      title = "Accueil : temps avant le clic ou le départ (secondes)"
+      query = "filter (event = \"home_click\" or event = \"home_leave\") and src != \"dev\" | stats count(*) as fois, pct(seconds, 50) as mediane_s, pct(seconds, 90) as p90_s by event, button, mobile | sort fois desc"
+    },
     # Tutoriel (packages/server/src/TrainingRoom.ts) : index est le rang de l'étape dans le tutoriel (pour trier), origin
     # « first » quand il s'ouvre d'office à la première visite, « button » par le bouton de l'accueil.
     {
