@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { currentLanguage, setLanguage as applyLanguage, type Language } from "./i18n";
-import { cleanName, defaultPlayerName, type ClassId, type EffectKind, type MatchPhase, type MatchSummary, type OrderId, type RelativePosition, type TrainingStepId } from "@arena/shared";
+import { cleanName, defaultPlayerName, type ClassId, type EffectKind, type MatchPhase, type MatchSummary, type OrderId, type RelativePosition, type TrainingEndReason, type TrainingOrigin, type TrainingStepId } from "@arena/shared";
 import { readItem, writeItem } from "./storage";
 import { takeInviteFromUrl, type Invite } from "./invite";
 
@@ -202,6 +202,8 @@ export interface GameActions {
   selectSelf: () => void;
   // Tutoriel : passer à l'étape suivante (bouton « Suivant » d'une explication).
   trainingNext: () => void;
+  // Tutoriel : le joueur en sort par un bouton (« Passer le tutoriel », ou « Jouer une partie » à la fin).
+  trainingEnd: (reason: TrainingEndReason) => void;
   // Lancer une compétence (clic sur la barre d'action).
   castAbility: (abilityId: string) => void;
   // Boutons du tactile (voir TouchActionPad) : attaque automatique (R), ennemi suivant (Tab), lâcher la cible
@@ -244,6 +246,8 @@ interface HudState {
   inGame: boolean;
   // La « partie » en cours est le tutoriel, sur l'arène d'entraînement (voir server/src/TrainingRoom.ts).
   training: boolean;
+  // Comment le tutoriel a été lancé (pour l'entonnoir du tutoriel, voir server/src/TrainingRoom.ts).
+  trainingOrigin: TrainingOrigin;
   // Étape du tutoriel en cours (annoncée par la salle), null avant la première.
   trainingStep: TrainingStepId | null;
   // La flèche du tutoriel vise un point du monde (le soleil à ramasser) visible à l'écran ; sa position est posée par
@@ -296,7 +300,7 @@ interface HudState {
   actions: GameActions | null;
   joinGame: () => void;
   // Lance le tutoriel (bouton de l'accueil, ou d'office à la première visite).
-  startTraining: () => void;
+  startTraining: (origin: TrainingOrigin) => void;
   leaveGame: () => void;
   setStatus: (status: ConnectionStatus, error?: string) => void;
   setMatch: (match: MatchFrame, teammates: TeammateFrame[]) => void;
@@ -372,6 +376,7 @@ function initialPlayerName(): string {
 export const useHudStore = create<HudState>((set) => ({
   inGame: false,
   training: false,
+  trainingOrigin: "button",
   setTrainingStep: (trainingStep) => set({ trainingStep }),
   setTrainingAim: (trainingAim) => set({ trainingAim }),
   gameKey: 0,
@@ -395,7 +400,7 @@ export const useHudStore = create<HudState>((set) => ({
   homeNotice: null,
   inviteFailed: (message) => set({ ...freshGame, inGame: false, invite: null, homeNotice: message }),
   joinGame: () => set((s) => ({ ...freshGame, inGame: true, training: false, homeNotice: null, gameKey: s.gameKey + 1 })),
-  startTraining: () => set((s) => ({ ...freshGame, inGame: true, training: true, homeNotice: null, gameKey: s.gameKey + 1 })),
+  startTraining: (trainingOrigin) => set((s) => ({ ...freshGame, inGame: true, training: true, trainingOrigin, homeNotice: null, gameKey: s.gameKey + 1 })),
   // L'invitation ne sert qu'à la première partie : ensuite, partie ordinaire.
   leaveGame: () => set({ ...freshGame, inGame: false, training: false, invite: null }),
   // Remplacé par un bot : plus de partie (la musique revient à celle des menus).

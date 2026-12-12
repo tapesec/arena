@@ -5,7 +5,7 @@
 // la file d'attente d'une partie.
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { TRAINING_STEPS, barAbilities, getClass, type TrainingStep, type TrainingStepId } from "@arena/shared";
+import { TRAINING_STEPS, barAbilities, getClass, type TrainingEndReason, type TrainingStep, type TrainingStepId } from "@arena/shared";
 import { audio } from "../audio/AudioManager";
 import { UI_SOUNDS } from "../game/commonSounds";
 import { moveKeys, t, type TextKey } from "../i18n";
@@ -20,9 +20,11 @@ export function trainingDone(): boolean {
   return !!readItem(DONE_KEY, "1");
 }
 
-function finishTraining() {
+// Sortie par un bouton : la salle l'apprend avant que le joueur la quitte (entonnoir du tutoriel).
+function finishTraining(reason: TrainingEndReason) {
   writeItem(DONE_KEY, "1");
   audio.play(UI_SOUNDS.click);
+  useHudStore.getState().actions?.trainingEnd(reason);
   useHudStore.getState().joinGame();
 }
 
@@ -131,7 +133,7 @@ export function TrainingBar() {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Enter" || event.repeat) return;
       event.preventDefault();
-      if (last) finishTraining();
+      if (last) finishTraining("done");
       else actions?.trainingNext();
     };
     window.addEventListener("keydown", onKey);
@@ -156,7 +158,7 @@ export function TrainingBar() {
     <>
       {!last && (
         <div className="training-bar">
-          <button type="button" className="secondary-button training-skip" onMouseDown={(e) => e.preventDefault()} onClick={finishTraining}>
+          <button type="button" className="secondary-button training-skip" onMouseDown={(e) => e.preventDefault()} onClick={() => finishTraining("skip")}>
             {t("training.skip")}
           </button>
         </div>
@@ -180,7 +182,7 @@ export function TrainingBar() {
                 type="button"
                 className="primary-button training-next"
                 onMouseDown={(e) => e.preventDefault()}
-                onClick={() => (last ? finishTraining() : actions?.trainingNext())}
+                onClick={() => (last ? finishTraining("done") : actions?.trainingNext())}
               >
                 {t(last ? "training.play" : retry ? "training.retry" : "training.next")}
               </button>

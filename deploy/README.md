@@ -37,7 +37,10 @@ Le serveur écrit ses événements de jeu (`packages/server/src/telemetry.ts`) d
 JSON par événement : `join` (clic sur « Jouer »), `match_start`, `player_result` (classe, actions, actif à partir de 5
 actions, présence, victoire, départ anticipé, et performances d'affichage envoyées par le client : densité de l'écran,
 densité du rendu, images/s moyennes et basses, baisses automatiques de résolution tentées et annulées), `match_end`, et `snapshot` chaque minute (joueurs connectés et en
-partie). Ni IP, ni pseudo, ni identifiant durable : seulement la famille de navigateur.
+partie). Le tutoriel (`TrainingRoom`) écrit `training_join` (navigateur, lancé à la première visite ou par le bouton de
+l'accueil), `training_step` (étape atteinte, temps passé sur la précédente) et `training_leave` (passé, terminé, page
+fermée ou partie pendant le chargement, à quelle étape) : l'entonnoir du tutoriel sur le tableau de bord. Ni IP, ni pseudo : la famille de navigateur et, pour mesurer le retour des joueurs, un
+identifiant tiré au hasard dans le navigateur (voir `visitorOf` dans `telemetry.ts`).
 
 L'agent CloudWatch (`deploy/observability/`) les envoie dans le groupe `/arena/events` (gardé 30 jours). Des filtres en
 tirent cinq métriques (espace `WinOrWipe` : `PlayersOnline`, `PlayersInMatch`, `PlayClicks`, `MatchesStarted`,
