@@ -21,7 +21,8 @@ export function tutorialSeen(): boolean {
   return !!readItem(SEEN_KEY, "1");
 }
 
-function markSeen() {
+// Aussi au bout du tutoriel de l'arène d'entraînement (voir hud/TrainingBar), qui montre déjà les commandes.
+export function markSeen() {
   writeItem(SEEN_KEY, "1");
 }
 
@@ -33,8 +34,8 @@ export function Tutorial({ classId, onClose, inMatch = false }: { classId: Class
     setTutorialOpen(true);
     return () => setTutorialOpen(false);
   }, [setTutorialOpen]);
-  // « Déjà vu » seulement quand le joueur le ferme lui-même : s'il n'a pas eu le temps (partie lancée), il reviendra
-  // d'office à la partie suivante.
+  // « Déjà vu » seulement quand le joueur le ferme lui-même (ou finit le tutoriel d'entraînement) : s'il n'a pas eu le
+  // temps (partie lancée), il reviendra d'office à la partie suivante.
   const close = useCallback(() => {
     markSeen();
     onClose();

@@ -10,6 +10,7 @@ import { audio } from "../audio/AudioManager";
 import { UI_SOUNDS } from "../game/commonSounds";
 import { moveKeys, t, type TextKey } from "../i18n";
 import { readItem, writeItem } from "../storage";
+import { markSeen } from "../Tutorial";
 import { useHudStore } from "../store";
 import { IS_TOUCH } from "../touch";
 
@@ -21,8 +22,10 @@ export function trainingDone(): boolean {
 }
 
 // Sortie par un bouton : la salle l'apprend avant que le joueur la quitte (entonnoir du tutoriel).
+// Fait jusqu'au bout : « Comment jouer ? » ne s'ouvre plus d'office à la première partie ; passé, il s'ouvre encore.
 function finishTraining(reason: TrainingEndReason) {
   writeItem(DONE_KEY, "1");
+  if (reason === "done") markSeen();
   audio.play(UI_SOUNDS.click);
   useHudStore.getState().actions?.trainingEnd(reason);
   useHudStore.getState().joinGame();
