@@ -26,12 +26,14 @@ const LAYER_COLORS: Record<string, [number, number, number]> = {
 const DEFAULT_COLOR: [number, number, number] = [124, 182, 74];
 const BLOCK_COLOR = "rgba(60, 52, 44, 0.85)";
 
-let cached: Promise<HTMLCanvasElement> | null = null;
+const cached = new Map<GameMap, Promise<HTMLCanvasElement>>();
 
-// Image de la carte (une case de peinture par pixel), construite une fois.
+// Image de la carte (une case de peinture par pixel), construite une fois par carte (le tutoriel montre celle des
+// parties).
 export function minimapBackground(map: GameMap = ARENA_MAP): Promise<HTMLCanvasElement> {
-  cached ??= build(map);
-  return cached;
+  let image = cached.get(map);
+  if (!image) cached.set(map, (image = build(map)));
+  return image;
 }
 
 async function build(map: GameMap): Promise<HTMLCanvasElement> {

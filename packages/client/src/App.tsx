@@ -4,7 +4,8 @@ import { EndScreen } from "./EndScreen";
 import { GameCanvas } from "./GameCanvas";
 import { KillBoard, KillFeed } from "./KillBoard";
 import { BossAnnouncement, ControlBar, FinalAnnouncement } from "./ControlBar";
-import { Minimap } from "./hud/Minimap";
+import { Minimap, TrainingMap } from "./hud/Minimap";
+import { TRAINING_ORDERS, trainingStele } from "@arena/shared";
 import { MUSIC } from "./game/commonSounds";
 import { t } from "./i18n";
 import { useHudStore } from "./store";
@@ -16,6 +17,7 @@ import { CombatFrames, GroupPanel, TouchGroupStrip } from "./hud/UnitFrames";
 import { Hotbar } from "./hud/Hotbar";
 import { TouchActionPad, TouchOrderButton } from "./hud/TouchActionPad";
 import { IS_TOUCH } from "./touch";
+import { TrainingBar } from "./hud/TrainingBar";
 
 export function App() {
   const inGame = useHudStore((s) => s.inGame);
@@ -101,6 +103,12 @@ function Hud() {
   const error = useHudStore((s) => s.error);
   const phase = useHudStore((s) => s.match?.phase);
   const loaded = useHudStore((s) => s.loaded);
+  // Tutoriel : un joueur et un PNJ, sans décompte, contrôle de zones, minicarte ni ordres aux bots.
+  const training = useHudStore((s) => s.training);
+  const step = useHudStore((s) => s.trainingStep);
+  // Tutoriel, partie « objectifs » : le bandeau des zones dès que la stèle est là, la roue d'ordres à ses étapes.
+  const trainingControl = training && !!step && trainingStele(step);
+  const trainingOrders = training && !!step && !!TRAINING_ORDERS[step];
 
   if (status === "connecting") return <div className="screen">{t("connect.server")}</div>;
   if (status === "error") return <ErrorScreen message={error} />;
@@ -120,9 +128,9 @@ function Hud() {
             <GroupPanel />
           </div>
         )}
-        <PhaseBanner />
-        <KillBoard />
-        <ControlBar />
+        {!training && <PhaseBanner />}
+        {!training && <KillBoard />}
+        {(!training || trainingControl) && <ControlBar />}
         <SpectatorBanner />
         <FlashMessage />
         <HintMessage />
@@ -131,10 +139,14 @@ function Hud() {
           {!IS_TOUCH && <Hotbar />}
         </div>
         {/* En haut à droite : le fil des éliminations, puis l'aide dessous (l'un ne cache pas l'autre). */}
-        <div className="hud-right">
-          <KillFeed />
-          <HelpPanel />
-        </div>
+        {training ? (
+          <TrainingBar />
+        ) : (
+          <div className="hud-right">
+            <KillFeed />
+            <HelpPanel />
+          </div>
+        )}
       </div>
       {/* Annonce de la finale, en plein écran (hors du calque réduit : elle se règle sur la taille de l'écran). */}
       <FinalAnnouncement />
@@ -143,9 +155,10 @@ function Hud() {
       {/* Tactile : le groupe en rangée de cases sous ses cadres, hors du calque réduit (cases à la taille du doigt). */}
       {IS_TOUCH && <TouchGroupStrip />}
       {IS_TOUCH && <TouchActionPad />}
-      {IS_TOUCH && <TouchOrderButton />}
-      <Minimap />
-      <OrderWheelView />
+      {IS_TOUCH && (!training || trainingOrders) && <TouchOrderButton />}
+      {!training && <Minimap />}
+      {(!training || trainingOrders) && <OrderWheelView />}
+      {training && <TrainingMap />}
       {phase === "ended" && <EndScreen />}
     </>
   );

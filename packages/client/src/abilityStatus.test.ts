@@ -24,13 +24,10 @@ function self(overrides: Partial<SelfFrame> = {}, effects: EffectKind[] = []): S
     endurance: 100,
     maxEndurance: 100,
     attacking: false,
-    lock: "",
     song: "",
     queuedAbility: "",
     comboAbility: "",
     charging: false,
-    rolling: false,
-    rooted: false,
     ...overrides,
   };
 }
@@ -65,12 +62,11 @@ test("un sort offensif part sur un ennemi vivant, à portée et en vue", () => {
   assert.equal(abilityStatus(ability("firebolt"), self(), enemy()).reason, null);
 });
 
-test("mort, neutralisé, en Charge ou en roulade : rien ne part", () => {
+test("mort, neutralisé ou en Charge : rien ne part", () => {
   const firebolt = ability("firebolt");
   assert.equal(state(firebolt, self({ hp: 0 }), enemy()), "disabled");
   for (const kind of ["mez", "stun", "rampart"] as const) assert.equal(state(firebolt, self({}, [kind]), enemy()), "disabled");
   assert.equal(state(firebolt, self({ charging: true }), enemy()), "disabled");
-  assert.equal(state(firebolt, self({ rolling: true }), enemy()), "disabled");
   assert.equal(state(firebolt, self({}, ["silenced"]), enemy()), "disabled");
 });
 

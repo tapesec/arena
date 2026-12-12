@@ -1,15 +1,61 @@
-// La carte du jeu : celle de l'éditeur (maps/arene.json), et sa géométrie de jeu (relief, décors qui bloquent, pont, eau,
-// zones de départ) partagée par le serveur et le client.
+// Les cartes du jeu, composées dans l'éditeur : l'arène des parties (maps/arene.json) et l'arène d'entraînement du
+// tutoriel (maps/entrainement.json), avec la géométrie de jeu de la carte en vigueur (relief, décors qui bloquent, pont,
+// eau, zones de départ), partagée par le serveur et le client.
 import arene from "./maps/arene.json";
+import entrainement from "./maps/entrainement.json";
 import { encodeBase64, encodeHeights, type GameMap, type MapBox } from "./gameMap";
 import { MapGeometry } from "./mapGeometry";
 
-export const ARENA_MAP = arene as unknown as GameMap;
-// Géométrie en vigueur (liaison vivante : useArena la remplace pour tous les modules qui l'importent).
-export let ARENA = new MapGeometry(ARENA_MAP);
+export const MATCH_MAP = arene as unknown as GameMap;
+export const TRAINING_MAP = entrainement as unknown as GameMap;
 
-// Tests : jouer sur une autre carte (une carte plate et vide pour les règles de combat, par exemple). Garder la même
-// taille que la carte du jeu : ARENA_SIZE et START_ZONES sont fixés au chargement.
+export interface StartZone {
+  x: number;
+  z: number;
+  radius: number;
+}
+
+// Carte en vigueur, sa géométrie, son côté (m, centre en (0, 0)) et les zones de départ des deux équipes (liaisons
+// vivantes : useMap les remplace pour tous les modules qui les importent).
+export let ARENA_MAP = MATCH_MAP;
+export let ARENA = new MapGeometry(ARENA_MAP);
+export let ARENA_SIZE = ARENA_MAP.size;
+export let START_ZONES = startZones(ARENA_MAP);
+
+function startZones(map: GameMap): StartZone[] {
+  const zones = map.starts.slice(0, 2).map(({ x, z, radius }) => ({ x, z, radius }));
+  if (zones.length < 2) throw new Error(`carte ${map.name} : il faut deux zones de départ`);
+  return zones;
+}
+
+// Changer de carte en vigueur : le client avant d'entrer dans le tutoriel ou une partie, le serveur le temps de faire
+// tourner la salle du tutoriel (withMap). La géométrie de chaque carte n'est calculée qu'une fois.
+const geometries = new Map<GameMap, MapGeometry>([[MATCH_MAP, ARENA]]);
+export function useMap(map: GameMap) {
+  if (map === ARENA_MAP) return;
+  let geometry = geometries.get(map);
+  if (!geometry) geometries.set(map, (geometry = new MapGeometry(map)));
+  ARENA_MAP = map;
+  ARENA = geometry;
+  ARENA_SIZE = map.size;
+  START_ZONES = startZones(map);
+}
+
+// Exécute fn sur cette carte, puis revient à la précédente. Le serveur n'a qu'une carte en vigueur pour toutes ses
+// salles : la salle du tutoriel l'emprunte le temps de chacun de ses appels (sans attente : rien d'autre ne tourne
+// entre-temps), les parties gardent la leur.
+export function withMap<T>(map: GameMap, fn: () => T): T {
+  const previous = ARENA_MAP;
+  useMap(map);
+  try {
+    return fn();
+  } finally {
+    useMap(previous);
+  }
+}
+
+// Tests : jouer sur une autre géométrie (une carte plate et vide pour les règles de combat, par exemple). Garder la même
+// taille que la carte du jeu : ARENA_SIZE et START_ZONES restent ceux de la carte en vigueur.
 export function useArena(map: GameMap) {
   ARENA = new MapGeometry(map);
 }

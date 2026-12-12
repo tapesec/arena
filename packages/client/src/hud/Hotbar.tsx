@@ -1,10 +1,6 @@
-// Barre d'action : compétences, roulade, jauge du coup d'arme, recharges.
-import { type CSSProperties, type HTMLAttributes, useEffect, useRef, useState } from "react";
+// Barre d'action : compétences, recharges.
+import { type CSSProperties, type HTMLAttributes, useEffect, useState } from "react";
 import {
-  ROLL_COOLDOWN,
-  ROLL_DISTANCE,
-  ROLL_DURATION,
-  ROLL_ID,
   COMBO_WINDOW,
   barAbilities,
   chainStep,
@@ -12,12 +8,21 @@ import {
   getAbility,
   getClass,
   isIncapacitated,
+  trainingAbilities,
 } from "@arena/shared";
 import { abilityColor, abilityIcon } from "../abilityBar";
 import { abilityStatus, errorText } from "../abilityStatus";
 import { formatDecimal, t } from "../i18n";
 import { useHudStore } from "../store";
 import { AbilityTooltip } from "./AbilityTooltip";
+
+// Tutoriel : la barre ne montre que les compétences déjà présentées (null : toutes). Les autres cases restent à leur
+// place, vides, pour que chaque compétence garde sa touche.
+export function useShownAbilities(): Set<string> | null {
+  const training = useHudStore((s) => s.training);
+  const step = useHudStore((s) => s.trainingStep);
+  return training && step ? trainingAbilities(step) : null;
+}
 
 // Barre d'action : une case par compétence, avec son icône (couleur de son école), sa touche, sa recharge en cadran
 // et son état (utilisable, ressource manquante, hors de portée, mauvaise position…). Survol : infobulle ; clic : lancer.
@@ -26,6 +31,7 @@ export function Hotbar() {
   const actions = useHudStore((s) => s.actions);
   const now = useCooldownClock();
   const [hovered, setHovered] = useState<string | null>(null);
+  const shownAbilities = useShownAbilities();
   const classDef = self ? getClass(self.classId) : undefined;
   if (!self || !classDef) return null;
 
@@ -37,13 +43,13 @@ export function Hotbar() {
           abilityId={abilityId}
           index={index}
           now={now}
+          className={shownAbilities && !shownAbilities.has(abilityId) ? "slot-hidden" : undefined}
           tooltip={hovered === abilityId}
           onMouseEnter={() => setHovered(abilityId)}
           onMouseLeave={() => setHovered((h) => (h === abilityId ? null : h))}
           onClick={() => actions?.castAbility(abilityId)}
         />
       ))}
-      <RollSlot now={now} />
     </div>
   );
 }
@@ -91,7 +97,7 @@ export function AbilitySlot({
   const comboReady = shownId !== abilityId && !queued;
   const classes = ["slot", `slot-${status.state}`, active && "slot-active", queued && "slot-queued", comboReady && "slot-combo-ready", className];
   return (
-    <div className={classes.filter(Boolean).join(" ")} style={{ color: abilityColor(shownId), ...style }} {...handlers}>
+    <div className={classes.filter(Boolean).join(" ")} data-ability={abilityId} style={{ color: abilityColor(shownId), ...style }} {...handlers}>
       {/* Remontée à chaque étape de l'enchaînement pour rejouer son apparition. */}
       <span key={shownId} className="slot-icon" dangerouslySetInnerHTML={{ __html: abilityIcon(shownId) ?? "" }} />
       {comboReady && <span key={`timer-${shownId}`} className="slot-combo-timer" style={{ animationDuration: `${COMBO_WINDOW}s` }} />}
@@ -107,92 +113,6 @@ export function AbilitySlot({
     </div>
   );
 }
-
-// Flèche qui s'enroule : icône de la roulade (dessinée pour le jeu).
-const ROLL_ICON =
-  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><path fill="currentColor" d="M256 64a192 192 0 0 1 187 148l37-14-22 102-82-64 32-12A144 144 0 1 0 400 320h50A192 192 0 1 1 256 64zm-32 128a32 32 0 1 1 0 64 32 32 0 0 1 0-64zm-24 88h80l40 80h-48l-24-40-32 40h-56z"/></svg>';
-
-// Case de la roulade (Espace), à part au bout de la barre : grisée quand elle est impossible, cadran de recharge.
-export function RollSlot({ now, className, touch = false }: { now: number; className?: string; touch?: boolean }) {
-  const self = useHudStore((s) => s.self);
-  const end = useHudStore((s) => s.cooldownEnds[ROLL_ID] ?? 0);
-  const actions = useHudStore((s) => s.actions);
-  const [hovered, setHovered] = useState(false);
-  if (!self) return null;
-  const remaining = Math.max(0, (end - now) / 1000);
-  const reason =
-    self.hp <= 0
-      ? errorText("dead")
-      : isIncapacitated(self.effects)
-        ? errorText("incapacitated")
-        : self.rooted
-          ? errorText("rooted")
-          : self.charging
-            ? errorText("charging")
-            : null;
-  const elapsed = remaining > 0 ? (1 - remaining / ROLL_COOLDOWN) * 360 : 0;
-  return (
-    <div
-      className={`slot slot-roll ${reason ? "slot-disabled" : "slot-ready"}${self.rolling ? " slot-active" : ""}${className ? ` ${className}` : ""}`}
-      {...(touch ? { onPointerDown: () => actions?.roll() } : { onClick: () => actions?.roll() })}
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
-    >
-      <span className="slot-icon" dangerouslySetInnerHTML={{ __html: ROLL_ICON }} />
-      <span className="slot-key">{t("roll.key")}</span>
-      {remaining > 0 && (
-        <span className="slot-cooldown" style={{ background: `conic-gradient(transparent ${elapsed}deg, rgba(0, 0, 0, 0.72) 0)` }}>
-          {formatCooldown(remaining)}
-        </span>
-      )}
-      {hovered && (
-        <div className="slot-tooltip">
-          <div className="tooltip-name">{t("roll.name")}</div>
-          <div className="tooltip-description">
-            {t("roll.description", { distance: ROLL_DISTANCE, duration: formatDecimal(ROLL_DURATION, 1), cooldown: ROLL_COOLDOWN })}
-          </div>
-          {reason && <div className="tooltip-reason">{reason}</div>}
-        </div>
-      )}
-    </div>
-  );
-}
-
-// Jauge de coup d'arme, au-dessus de la barre, tant que l'attaque automatique est active : elle se remplit jusqu'au
-// prochain coup, éclate quand l'arme frappe, et clignote en rouge, pleine, quand le coup est prêt mais ne peut pas
-// partir (hors de portée, pas de face...). Les techniques n'attendent plus l'arme (décidé le 2026-12-05).
-export function SwingBar() {
-  const attacking = useHudStore((s) => s.self?.attacking ?? false);
-  const swing = useHudStore((s) => s.swing);
-  const barRef = useRef<HTMLDivElement>(null);
-  const fillRef = useRef<HTMLDivElement>(null);
-
-  // La jauge avance à chaque image sans repasser par React.
-  useEffect(() => {
-    if (!attacking || !swing) return;
-    let frame = 0;
-    const update = () => {
-      const duration = swing.end - swing.start;
-      const progress = duration > 0 ? Math.min(1, (performance.now() - swing.start) / duration) : 1;
-      if (fillRef.current) fillRef.current.style.width = `${progress * 100}%`;
-      // Une petite marge couvre le délai du réseau avant que le serveur n'annonce le coup.
-      barRef.current?.classList.toggle("swing-late", performance.now() > swing.end + LATE_MARGIN_MS);
-      frame = requestAnimationFrame(update);
-    };
-    update();
-    return () => cancelAnimationFrame(frame);
-  }, [attacking, swing]);
-
-  if (!attacking || !swing) return null;
-  return (
-    <div className="swing-bar" ref={barRef}>
-      {/* Remonté à chaque coup pour rejouer l'éclat. */}
-      <div key={swing.start} className={`swing-fill ${swing.struck ? "swing-struck" : ""}`} ref={fillRef} style={{ background: "#e8e2d0" }} />
-    </div>
-  );
-}
-
-const LATE_MARGIN_MS = 250;
 
 // Position qu'exige une technique, vue de dessus : la cible (cercle dont la moitié avant, en haut, est pleine)
 // et une flèche qui l'atteint par l'arrière (dos) ou par le côté (flanc). Rouge quand on est mal placé.

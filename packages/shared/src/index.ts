@@ -16,3 +16,4 @@ export * from "./controlZones";
 export * from "./controlRules";
 export * from "./mapGeometry";
 export * from "./arenaMap";
+export * from "./training";

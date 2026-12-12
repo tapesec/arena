@@ -35,19 +35,23 @@ export function LoadingScreen() {
   const loading = useHudStore((s) => s.loading);
   const team = loading.find((p) => p.isSelf)?.team ?? match?.team ?? 0;
   const late = match?.phase === "preparation";
+  // Tutoriel : rien à attendre que son propre chargement (ni compte à rebours, ni autres joueurs).
+  const training = useHudStore((s) => s.training);
   return (
     <div className="screen themed-screen">
       <h1>{t("loading.title")}</h1>
-      <p className="screen-text">
-        {late ? t("loading.late") : t("loading.startsIn")} <strong className="lobby-countdown">{match?.timeLeft ?? 0} s</strong>
-      </p>
+      {!training && (
+        <p className="screen-text">
+          {late ? t("loading.late") : t("loading.startsIn")} <strong className="lobby-countdown">{match?.timeLeft ?? 0} s</strong>
+        </p>
+      )}
       <p className="screen-hint">{late ? t("loading.lateHint") : t("loading.hint")}</p>
       <div className="loading-teams">
-        {[team, 1 - team].map((side) => (
+        {(training ? [team] : [team, 1 - team]).map((side) => (
           <div key={side} className="loading-team">
-            <h2 className={`team-name ${side === team ? "team-ally" : "team-enemy"}`}>{t(side === team ? "loading.allies" : "loading.enemies")}</h2>
+            {!training && <h2 className={`team-name ${side === team ? "team-ally" : "team-enemy"}`}>{t(side === team ? "loading.allies" : "loading.enemies")}</h2>}
             {loading
-              .filter((p) => p.team === side)
+              .filter((p) => p.team === side && (!training || p.isSelf))
               .map((p) => (
                 <div key={p.id} className={`loading-line ${p.isSelf ? "roster-self" : ""}`}>
                   <span className="roster-name">

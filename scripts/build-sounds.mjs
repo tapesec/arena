@@ -40,6 +40,8 @@ const MUSIC = {
   moveItOut: { source: "music/Move-it-Out.wav" },
   // Combat contre le Kraken (MUSIC.kraken, 2026-12-08) : Pixabay, « Valhalla Awaits » (fronbondi_skegs), boucle.
   valhallaAwaits: { source: "music/Valhalla_Awaits_Battle_Ambient.mp3" },
+  // Tutoriel, arène d'entraînement (2026-12-11) : Pixabay, « Medieval Music » (Kiravale).
+  medievalMusic: { source: "music/kiravale-medieval-music-593694.mp3", trim: true },
 };
 // Seuil sous lequel la fin d'un morceau est considérée comme du silence.
 const SILENCE = 0.002;

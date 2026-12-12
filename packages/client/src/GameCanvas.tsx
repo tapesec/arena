@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { Game } from "./game/Game";
-import { TEAM_FULL_ERROR } from "@arena/shared";
-import { joinArena } from "./network";
+import { MATCH_MAP, TEAM_FULL_ERROR, TRAINING_MAP, useMap } from "@arena/shared";
+import { joinArena, joinTraining } from "./network";
 import { t } from "./i18n";
 import { useHudStore } from "./store";
 
@@ -14,7 +14,9 @@ export function GameCanvas() {
   useEffect(() => {
     let disposed = false;
     let game: Game | null = null;
-    const { setStatus, setRoomId, inviteFailed, playerName, invite } = useHudStore.getState();
+    const { setStatus, setRoomId, inviteFailed, playerName, invite, training } = useHudStore.getState();
+    // Carte du jeu : l'arène d'entraînement pour le tutoriel, sinon celle des parties (avant de créer le jeu, qui la lit).
+    useMap(training ? TRAINING_MAP : MATCH_MAP);
 
     setStatus("connecting");
     // Connexion reportée d'un instant : en développement, StrictMode monte le composant, le démonte et le remonte
@@ -22,7 +24,7 @@ export function GameCanvas() {
     // y prenait la place d'un bot, remplacé à son départ par un autre bot (classe et pseudo différents). Le démontage
     // simulé annule le délai avant que la connexion parte.
     const start = setTimeout(() => {
-      joinArena(playerName, invite)
+      (training ? joinTraining(playerName) : joinArena(playerName, invite))
         .then((room) => {
           // Le composant a pu être démonté pendant la connexion.
           if (disposed) {
@@ -30,7 +32,7 @@ export function GameCanvas() {
             return;
           }
           setRoomId(room.roomId);
-          game = new Game(canvasRef.current!, overlayRef.current!, room);
+          game = new Game(canvasRef.current!, overlayRef.current!, room, training);
           setStatus("connected");
         })
         .catch((error: unknown) => {

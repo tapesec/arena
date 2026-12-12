@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { barAbilities, getAbility, getClass, ORDERS, ROLL_COOLDOWN, type ClassId } from "@arena/shared";
+import { barAbilities, getAbility, getClass, ORDERS, type ClassId } from "@arena/shared";
 import { abilityColor, abilityIcon } from "./abilityBar";
 import { abilityName, className, moveKeys, t, type TextKey } from "./i18n";
 import { OrderWheelGraphic } from "./OrderWheelGraphic";
@@ -166,10 +166,6 @@ function ControlsSlide() {
           </div>
           <div className="tutorial-keyrow">
             <div className="tutorial-keygroup">
-              <Key label={t("roll.key")} wide />
-              <span>{t("tutorial.controls.roll", { s: ROLL_COOLDOWN })}</span>
-            </div>
-            <div className="tutorial-keygroup">
               <Key label="F1" wide />
               <span>{t("tutorial.controls.self")}</span>
             </div>
@@ -205,7 +201,6 @@ const TOUCH_ICONS = {
   next: '<circle cx="12" cy="12" r="5" fill="none"/><path d="M12 2 V6 M12 18 V22 M2 12 H6 M18 12 H22"/>',
   attack: '<path d="M6 18 L18 6 M18 6 L19 3 L16 4 M5 16 L8 19 M18 18 L6 6 M6 6 L5 3 L8 4 M19 16 L16 19" fill="none"/>',
   skill: '<path d="M12 3 L14.2 9.3 L21 9.5 L15.6 13.6 L17.6 20 L12 16.2 L6.4 20 L8.4 13.6 L3 9.5 L9.8 9.3 Z" fill="none"/>',
-  roll: '<path d="M20 12 a8 8 0 1 1 -3-6.2 M17 2 V6 H13" fill="none"/>',
   clear: '<path d="M6 6 L18 18 M18 6 L6 18"/>',
 } as const;
 
@@ -216,7 +211,6 @@ function TouchControlsSlide() {
     ["next", t("tutorial.touch.next")],
     ["attack", t("tutorial.touch.attack")],
     ["skill", t("tutorial.touch.skills")],
-    ["roll", t("tutorial.touch.roll", { s: ROLL_COOLDOWN })],
     ["clear", t("tutorial.touch.clear")],
   ];
   return (

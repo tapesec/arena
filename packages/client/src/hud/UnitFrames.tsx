@@ -11,7 +11,6 @@ import {
   type SelfFrame,
   type TargetFrame,
 } from "../store";
-import { SwingBar } from "./Hotbar";
 
 // Son propre cadre : cliquable pour se cibler (F1 au clavier), par exemple pour se lancer un buff.
 // Cadres du combat (choisis le 2026-11-22, disposition « B · retenue ») : en bas, juste au-dessus de la barre d'action,
@@ -28,7 +27,6 @@ export function CombatFrames() {
         <Afflictions effects={self.effects} />
         <div className="combat-center">
           <SelfCastBar />
-          <SwingBar />
         </div>
         <Afflictions effects={target?.effects ?? []} mirror />
       </div>
@@ -103,7 +101,6 @@ function SelfCard({ self }: { self: SelfFrame }) {
           <b className="unit-title">{self.name}</b>
           <span className="unit-tags">
             {self.attacking && <span className="tag tag-attack">{t("frame.attack")}</span>}
-            {self.lock === "stick" && <span className="tag tag-lock">{t("frame.stick")}</span>}
             <span className="unit-class">{self.className}</span>
           </span>
         </div>

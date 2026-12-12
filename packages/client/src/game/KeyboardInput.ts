@@ -21,7 +21,6 @@ export type KeyAction =
   | "targetSelf"
   | "toggleAttack"
   | "resetCamera"
-  | "roll"
   | `group${number}`
   | `slot${number}`;
 
@@ -30,7 +29,6 @@ const ACTION_BINDINGS: Record<string, KeyAction> = {
   Escape: "clearTarget",
   KeyR: "toggleAttack",
   KeyV: "resetCamera",
-  Space: "roll",
   F1: "targetSelf",
   // F2 à F8 : membres du groupe, dans l'ordre de la fenêtre de groupe.
   ...Object.fromEntries([2, 3, 4, 5, 6, 7, 8].map((n) => [`F${n}`, `group${n - 1}` as KeyAction])),
@@ -71,8 +69,6 @@ export class KeyboardInput {
       if (action && event.key !== "Escape") event.preventDefault();
       return;
     }
-    // Espace (roulade) ne doit pas aussi cliquer le bouton qui a gardé le focus (son, langue…).
-    if (action === "roll" && document.activeElement instanceof HTMLButtonElement) document.activeElement.blur();
     if (action) {
       // Sans ça, Tab déplacerait le focus du navigateur.
       event.preventDefault();

@@ -146,8 +146,15 @@ export class ControlSystem {
     return this.zones[zone]?.owner !== camp;
   }
 
+  // Pose un soleil ou une lune en ce point de cette zone (le tutoriel en pose un lui-même).
+  addPickup(x: number, z: number, zone: number) {
+    const pickup: Pickup = { id: this.nextPickupId++, x, z, zone };
+    this.pickups.set(pickup.id, pickup);
+    this.setup.events?.pickupAdded?.(pickup);
+  }
+
   private spawnPickups(dt: number) {
-    const { rules, frame, validSpot, randomPoint, events } = this.setup;
+    const { rules, frame, validSpot, randomPoint } = this.setup;
     const counts = this.zones.map(() => 0);
     for (const pickup of this.pickups.values()) counts[pickup.zone]++;
     this.pickupTimers.forEach((timer, zone) => {
@@ -162,9 +169,7 @@ export class ControlSystem {
       for (let attempt = 0; attempt < 200; attempt++) {
         const point = randomPoint();
         if (controlZoneAt(frame, point.x, point.z) !== zone || !validSpot(point)) continue;
-        const pickup: Pickup = { id: this.nextPickupId++, x: point.x, z: point.z, zone };
-        this.pickups.set(pickup.id, pickup);
-        events?.pickupAdded?.(pickup);
+        this.addPickup(point.x, point.z, zone);
         return;
       }
     });

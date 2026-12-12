@@ -42,10 +42,6 @@ body,
   background: #b33a3a;
 }
 
-.tag-lock {
-  background: #3a6ab3;
-}
-
 .tag-in-range {
   background: #3a8a4a;
 }
@@ -162,10 +158,6 @@ body,
   /* Le bas de l'écran laisse passer les clics vers le jeu, sauf sur la barre. */
   pointer-events: auto;
 }
-
-/* Roulade : à part, au bout de la barre (voir RollSlot). */
-.slot.slot-roll { margin-left: 10px; color: #e8dcc0; }
-.slot-roll .slot-key { font-size: 9px; }
 
 /* Case de compétence : icône à la couleur de son école (couleur du texte), touche, coût. */
 .slot {
@@ -1436,10 +1428,6 @@ body,
   width: 240px;
 }
 
-.combat-center .swing-bar {
-  width: 200px;
-}
-
 .unit-card {
   display: grid;
   grid-template-columns: 58px minmax(0, 1fr);
@@ -1817,8 +1805,7 @@ body,
     grid-template-columns: 1fr 160px 1fr;
   }
 
-  .combat-center .self-cast,
-  .combat-center .swing-bar {
+  .combat-center .self-cast {
     width: 160px;
   }
 
@@ -2593,6 +2580,163 @@ body,
   color: #f0b44c;
 }
 
+/* Tutoriel : sous Jouer, plus discret. */
+.home-card .home-training {
+  min-width: 200px;
+  margin-top: 4px;
+  background: rgba(12, 16, 26, 0.6);
+}
+
+/* Tutoriel en cours : le passer, en haut à droite (à la place du fil des éliminations et de l'aide). */
+.training-bar {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+}
+
+.training-skip {
+  padding: 8px 16px;
+  background: rgba(12, 16, 26, 0.72);
+}
+
+/* Tactile : en haut à droite se trouvent le son et la latence ; en haut à gauche, rien. */
+html.touch .training-bar {
+  top: calc(env(safe-area-inset-top) + 8px);
+  right: auto;
+  left: calc(env(safe-area-inset-left) + 12px);
+}
+
+/* Tutoriel : le barde (portrait) et sa bulle, à gauche sous le cadre du groupe, le centre de l'écran (le joueur et
+   Brakk) restant dégagé. */
+.training-guide {
+  position: absolute;
+  top: 120px;
+  left: 16px;
+  display: flex;
+  align-items: flex-start;
+  pointer-events: none;
+}
+
+.training-portrait {
+  flex: none;
+  width: 110px;
+  height: auto;
+  margin-right: -2px;
+  border: 1px solid rgba(255, 215, 106, 0.55);
+  border-radius: 10px 0 0 10px;
+  background: rgba(12, 16, 26, 0.9);
+}
+
+.training-bubble {
+  width: min(380px, calc(100vw - 160px));
+  padding: 14px 18px;
+  border: 1px solid rgba(255, 215, 106, 0.55);
+  border-radius: 10px;
+  background: rgba(12, 16, 26, 0.9);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.5);
+  color: #e8e8e8;
+  pointer-events: auto;
+}
+
+.training-title {
+  margin: 0 0 6px;
+  color: #ffd76a;
+  font-size: 17px;
+}
+
+.training-text {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.training-next {
+  display: block;
+  margin: 12px 0 0 auto;
+  padding: 8px 20px;
+}
+
+/* Tactile : sous le bouton « Passer » et les réglages du haut, plus étroite pour laisser voir l'arène. */
+html.touch .training-guide {
+  top: calc(env(safe-area-inset-top) + 52px);
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+/* La flèche monte vers un élément du haut de l'écran (la jauge des soleils) : la bulle descend d'autant pour ne pas être
+   recouverte (la bulle est dans le calque réduit du HUD, la flèche non). */
+html.touch .training-guide.training-guide-low {
+  top: calc(env(safe-area-inset-top) + 52px + 56px / var(--hud-scale, 1));
+}
+
+html.touch .training-portrait {
+  width: 72px;
+}
+
+html.touch .training-bubble {
+  width: min(380px, calc(100vw - 110px));
+  padding: 10px 14px;
+}
+
+html.touch .training-title { font-size: 15px; }
+html.touch .training-text { font-size: 13px; }
+
+/* Élément dont parle l'étape : un liseré doré qui pulse. */
+.training-focus {
+  outline: 2px solid #ffd76a;
+  outline-offset: 3px;
+  border-radius: 6px;
+  animation: training-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes training-pulse {
+  50% { outline-color: rgba(255, 215, 106, 0.25); }
+}
+
+/* Le reste du HUD estompé, pour que l'élément mis en avant ressorte. Pas la barre d'incantation : on la regarde
+   pendant chaque sort. */
+html.training-spotlight :is(.unit-card, .slot, .combat-afflictions, .group-tile, .strip-cell, .touch-attack, .touch-utility):not(.training-focus):not(.training-focus *) {
+  opacity: 0.25;
+  transition: opacity 0.3s;
+}
+
+/* Flèche dorée vers l'élément mis en avant (sa pointe sur le point donné), qui rebondit. */
+.training-arrow {
+  position: fixed;
+  z-index: 20;
+  width: 32px;
+  height: 40px;
+  margin: -40px 0 0 -16px;
+  fill: #ffd76a;
+  stroke: #3a2a00;
+  stroke-width: 1.5;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.6));
+  pointer-events: none;
+  animation: training-arrow-bounce 0.9s ease-in-out infinite;
+}
+
+.training-arrow-up {
+  margin-top: 0;
+  rotate: 180deg;
+}
+
+@keyframes training-arrow-bounce {
+  50% { translate: 0 -8px; }
+}
+
+.training-arrow-up {
+  animation-name: training-arrow-bounce-up;
+}
+
+@keyframes training-arrow-bounce-up {
+  50% { translate: 0 8px; }
+}
+
+/* Tutoriel : case d'une compétence pas encore présentée, vide (la compétence garde sa place et sa touche). */
+.slot.slot-hidden {
+  visibility: hidden;
+}
+
 .home-credits-toggle {
   position: absolute;
   left: 16px;
@@ -2632,45 +2776,6 @@ body,
   color: inherit;
 }
 
-/* Jauge de coup d'arme, au-dessus de la barre d'action. */
-.swing-bar {
-  position: relative;
-  width: 240px;
-  height: 8px;
-  border: 1px solid rgba(255, 255, 255, 0.35);
-  background: rgba(10, 12, 16, 0.8);
-}
-
-.swing-fill {
-  height: 100%;
-  width: 0;
-}
-
-/* L'arme vient de frapper : bref éclat blanc. */
-.swing-struck {
-  animation: swing-flash 0.25s ease-out;
-}
-
-@keyframes swing-flash {
-  from {
-    box-shadow: 0 0 12px 4px #ffffff;
-    filter: brightness(2.5);
-  }
-}
-
-/* Coup prêt mais bloqué (hors de portée, pas face à la cible...) : la jauge pleine clignote en rouge. */
-.swing-late .swing-fill {
-  background: #d23c3c !important;
-  animation: swing-late-blink 0.5s steps(2, jump-none) infinite;
-}
-
-@keyframes swing-late-blink {
-  50% {
-    opacity: 0.35;
-  }
-}
-
-/* Icône de la technique en attente, au bout de la jauge. */
 /* Pictogramme de la position qu'exige une technique (dos, flanc), coin haut droit de la case. */
 .slot-position-badge {
   position: absolute;
@@ -4868,8 +4973,7 @@ html.touch .hud-frames { left: calc((12px + 130px + 12px) / var(--hud-scale, 1))
   z-index: 20;
   pointer-events: none;
 }
-.touch-pad > *,
-.touch-pad-roll > .slot {
+.touch-pad > * {
   pointer-events: auto;
   touch-action: none;
   -webkit-user-select: none;
@@ -4877,13 +4981,10 @@ html.touch .hud-frames { left: calc((12px + 130px + 12px) / var(--hud-scale, 1))
   -webkit-touch-callout: none;
   -webkit-tap-highlight-color: transparent;
 }
-.touch-pad > *,
-.touch-pad-roll {
+.touch-pad > * {
   position: absolute;
   transform: translate(-50%, -50%);
 }
-.touch-pad-roll { pointer-events: none; }
-.touch-pad-roll > .slot { position: relative; }
 
 .slot.slot-touch {
   width: 50px;
@@ -4896,7 +4997,7 @@ html.touch .hud-frames { left: calc((12px + 130px + 12px) / var(--hud-scale, 1))
 .slot-touch .slot-key { display: none; }
 .slot-touch .slot-cooldown,
 .slot-touch.slot-range::after { border-radius: 50%; }
-.touch-pad > .slot-touch:not(.touch-pad-roll) { position: absolute; }
+.touch-pad > .slot-touch { position: absolute; }
 
 .touch-attack {
   left: 0;
@@ -5202,4 +5303,31 @@ html.touch .tutorial-nav .secondary-button { padding: 6px 14px; font-size: 13px;
 }
 .home-invited {
   color: #ffd76a;
+}
+
+/* Tutoriel : la carte des parties en grand (étapes camps et zones), à droite de la bulle. */
+.training-map {
+  position: fixed;
+  left: calc(50% + 140px);
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: min(62vh, 480px);
+  aspect-ratio: 1;
+  border: 2px solid rgba(255, 215, 106, 0.75);
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: 0 8px 40px rgba(0, 0, 0, 0.6);
+  pointer-events: none;
+  z-index: 15;
+}
+.training-map canvas { display: block; width: 100%; height: 100%; }
+/* Au doigt : au centre, sous la bulle, entre le joystick et les boutons d'action (qu'elle ne doit pas couvrir). */
+html.touch .training-map {
+  /* La bulle est dans le calque du HUD, réduit de --hud-scale : elle finit vers 240 px de haut avant réduction.
+     En bas, la carte laisse voir la rangée du groupe. */
+  top: calc(env(safe-area-inset-top) + 244px * var(--hud-scale, 1));
+  transform: translateX(-50%);
+  left: 50%;
+  width: auto;
+  height: min(calc(100vh - env(safe-area-inset-top) - 244px * var(--hud-scale, 1) - 42px - env(safe-area-inset-bottom)), 320px);
 }

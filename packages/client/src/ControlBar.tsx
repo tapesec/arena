@@ -25,6 +25,8 @@ const MOON = "☾";
 export function ControlBar() {
   const control = useHudStore((s) => s.match?.control);
   const phase = useHudStore((s) => s.match?.phase);
+  // Tutoriel : pas de temps de partie.
+  const training = useHudStore((s) => s.training);
   if (!control || (phase !== "fighting" && phase !== "ended")) return null;
   const myIcon = control.myCamp === 1 ? MOON : SUN;
   const theirIcon = control.myCamp === 1 ? SUN : MOON;
@@ -49,10 +51,12 @@ export function ControlBar() {
             <ZonePip key={index} zone={zone} name={ZONE_NAMES[index] ?? String(index + 1)} />
           ))}
         </div>
-        <div className={`control-time${control.final ? " control-final" : ""}`} title={control.final ? finalNote : t("control.time")}>
-          {control.final ? `${finalNote} · ` : ""}
-          {clock(control.timeLeft)}
-        </div>
+        {!training && (
+          <div className={`control-time${control.final ? " control-final" : ""}`} title={control.final ? finalNote : t("control.time")}>
+            {control.final ? `${finalNote} · ` : ""}
+            {clock(control.timeLeft)}
+          </div>
+        )}
       </div>
       {bar(control.theirs, "enemy", theirIcon)}
       <ZoneNoticeLine />

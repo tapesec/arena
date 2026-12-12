@@ -8,6 +8,11 @@ import { LanguageMenu } from "../LanguageMenu";
 import { UI_SOUNDS } from "../game/commonSounds";
 import { quote, t } from "../i18n";
 import { useHudStore } from "../store";
+import { trainingDone } from "./TrainingBar";
+
+// Première visite : le tutoriel est lancé d'office, une seule fois par chargement de la page (un retour à l'accueil, par
+// exemple serveur injoignable, n'y renvoie pas en boucle).
+let trainingOffered = false;
 
 export function HomeScreen() {
   const joinGame = useHudStore((s) => s.joinGame);
@@ -15,6 +20,7 @@ export function HomeScreen() {
   const setPlayerName = useHudStore((s) => s.setPlayerName);
   const invited = useHudStore((s) => !!s.invite);
   const notice = useHudStore((s) => s.homeNotice);
+  const startTraining = useHudStore((s) => s.startTraining);
   const play = () => {
     if (!playerName) return;
     // Retenu par le navigateur, même s'il s'agit du pseudo proposé par défaut.
@@ -26,9 +32,17 @@ export function HomeScreen() {
   };
   // Direct play link ("?jouer" or "?play", for shared links and game portals): skips the home screen with the suggested
   // nickname. The parameter is removed from the address so a reload or a copied link does not chain games.
+  // First visit, without a direct play link or an invite (the player came to join someone): straight into the tutorial.
   useEffect(() => {
     const url = new URL(window.location.href);
     const direct = ["jouer", "play"].filter((key) => url.searchParams.has(key));
+    const firstVisit = !trainingOffered && !trainingDone() && !invited;
+    trainingOffered = true;
+    if (firstVisit && !direct.length) {
+      startTraining();
+      window.addEventListener("pointerdown", () => enterMobileFullscreen(), { once: true });
+      return;
+    }
     if (!direct.length || !playerName) return;
     for (const key of direct) url.searchParams.delete(key);
     window.history.replaceState(null, "", url.toString());
@@ -85,6 +99,18 @@ export function HomeScreen() {
         {invited && <p className="home-invited">{t("invite.received")}</p>}
         <button type="submit" className="primary-button" disabled={!playerName}>
           {t("home.play")}
+        </button>
+        <button
+          type="button"
+          className="secondary-button home-training"
+          onClick={() => {
+            enterMobileFullscreen();
+            audio.unlock();
+            audio.play(UI_SOUNDS.click);
+            startTraining();
+          }}
+        >
+          {t("home.training")}
         </button>
       </form>
       <button

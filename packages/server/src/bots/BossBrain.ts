@@ -171,7 +171,7 @@ export class BossBrain {
       if (player === this.runtime || !player.alive || player.state.team === this.runtime.state.team) continue;
       // Une seule colonne compte par joueur, même s'il est dans plusieurs.
       if (!spots.some((spot) => distance(spot, player.state) <= this.rules.bossSlamRadius)) continue;
-      // Seuls ceux vraiment projetés (pas morts, ni en roulade, ni insensibles à l'étourdissement) s'envolent chez les joueurs.
+      // Seuls ceux vraiment projetés (pas morts, ni insensibles à l'étourdissement) s'envolent chez les joueurs.
       if (this.combat.spoutHit(this.runtime, player, this.rules.bossSlamDamage, "krakenSlam", this.rules.bossSlamLift)) hit.add(player.id);
     }
     this.onSpout?.({ phase: "erupt", spots, hit: [...hit] });

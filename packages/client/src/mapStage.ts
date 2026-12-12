@@ -199,9 +199,11 @@ const TOUCH_DELAY = 120;
 const TOUCH_LOOK = 0.004;
 // Décalage des copies faites par « Dupliquer » (m).
 const DUPLICATE_OFFSET = 2;
-// Brouillon d'édition gardé dans le navigateur.
-export const DRAFT_KEY = "arena.mapDraft";
-export const MAP_FILE = "/__dev-file/arene";
+// Carte ouverte dans l'éditeur : l'arène, ou celle de l'entraînement du tutoriel (?carte=entrainement).
+export const EDITED_MAP = new URLSearchParams(window.location.search).get("carte") === "entrainement" ? "entrainement" : "arene";
+// Brouillon d'édition gardé dans le navigateur, un par carte.
+export const DRAFT_KEY = EDITED_MAP === "arene" ? "arena.mapDraft" : `arena.mapDraft.${EDITED_MAP}`;
+export const MAP_FILE = `/__dev-file/${EDITED_MAP}`;
 
 export interface MapStats {
   fps: number;
@@ -367,6 +369,8 @@ export class MapStage {
   private banksStale = true;
   night = 0;
   bankLighting = true;
+  // Part de nuit imposée (tutoriel : la nuit du Crépuscule tombe sur l'arène d'entraînement), null : celle des rives.
+  forcedNight: number | null = null;
   private lightApplied = false;
   // Lampes qui éclairent le sol (les plus proches du point regardé), recalculées si les décors changent ou si l'on bouge.
   private lamps: GroundLamp[] = [];
@@ -2966,6 +2970,7 @@ export class MapStage {
     const at = this.player ? { x: this.player.root.position.x, z: this.player.root.position.z } : this.focus;
     let target = this.night;
     if (!this.bankLighting) target = 0;
+    else if (this.forcedNight !== null) target = this.forcedNight;
     else if (this.banks && at) {
       // Contrôle de zones : une zone tenue prend la lumière de son camp (jour de l'Aube, nuit du Crépuscule) ; une zone
       // neutre garde celle de sa rive.

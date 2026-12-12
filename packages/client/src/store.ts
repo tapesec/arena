@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { currentLanguage, setLanguage as applyLanguage, type Language } from "./i18n";
-import { cleanName, defaultPlayerName, type ClassId, type EffectKind, type MatchPhase, type MatchSummary, type OrderId, type RelativePosition } from "@arena/shared";
+import { cleanName, defaultPlayerName, type ClassId, type EffectKind, type MatchPhase, type MatchSummary, type OrderId, type RelativePosition, type TrainingStepId } from "@arena/shared";
 import { readItem, writeItem } from "./storage";
 import { takeInviteFromUrl, type Invite } from "./invite";
 
@@ -53,8 +53,6 @@ export interface SelfFrame extends UnitFrame {
   endurance: number;
   maxEndurance: number;
   attacking: boolean;
-  // Verrou sur la cible : "stick" (suivi automatique en attaquant au corps à corps) ou "".
-  lock: string;
   // Chant du Barde en cours (id de la compétence, "" si aucun).
   song: string;
   // Technique de mêlée en attente du prochain coup d'arme ("" si aucune).
@@ -63,9 +61,6 @@ export interface SelfFrame extends UnitFrame {
   comboAbility: string;
   // Le Gardien fonce sur sa cible (Charge).
   charging: boolean;
-  // Roulade en cours ; immobilisé (root, arrêt net de la Provocation) : case de la roulade sur la barre.
-  rolling: boolean;
-  rooted: boolean;
 }
 
 export interface TargetFrame extends UnitFrame {
@@ -205,10 +200,10 @@ export interface GameActions {
   selectTarget: (playerId: string) => void;
   // Se cibler soi-même (clic sur son propre cadre, comme F1).
   selectSelf: () => void;
+  // Tutoriel : passer à l'étape suivante (bouton « Suivant » d'une explication).
+  trainingNext: () => void;
   // Lancer une compétence (clic sur la barre d'action).
   castAbility: (abilityId: string) => void;
-  // Roulade (clic sur sa case, comme Espace).
-  roll: () => void;
   // Boutons du tactile (voir TouchActionPad) : attaque automatique (R), ennemi suivant (Tab), lâcher la cible
   // (Échap).
   toggleAttack: () => void;
@@ -247,6 +242,15 @@ export interface KillFrame {
 interface HudState {
   // Le joueur a demandé à rejoindre une partie (sinon : écran d'accueil).
   inGame: boolean;
+  // La « partie » en cours est le tutoriel, sur l'arène d'entraînement (voir server/src/TrainingRoom.ts).
+  training: boolean;
+  // Étape du tutoriel en cours (annoncée par la salle), null avant la première.
+  trainingStep: TrainingStepId | null;
+  // La flèche du tutoriel vise un point du monde (le soleil à ramasser) visible à l'écran ; sa position est posée par
+  // le jeu à chaque image dans les variables CSS --training-aim-x et --training-aim-y de <html>.
+  trainingAim: boolean;
+  setTrainingAim: (aim: boolean) => void;
+  setTrainingStep: (step: TrainingStepId) => void;
   // Change à chaque nouvelle partie pour reconnecter proprement le jeu.
   gameKey: number;
   // Pseudo saisi à l'accueil, envoyé au serveur en rejoignant une partie.
@@ -281,9 +285,6 @@ interface HudState {
   // recharge commune des techniques est plus courte que leur recharge propre, voir TECHNIQUE_GCD).
   cooldownEnds: Record<string, number>;
   cooldownDurations: Record<string, number>;
-  // Prochain coup d'arme : instants (performance.now()) de début et de fin de l'attente, null avant le premier ;
-  // struck : l'attente a commencé par un coup (la jauge le signale d'un éclat).
-  swing: { start: number; end: number; struck: boolean } | null;
   // Roue des ordres aux bots, ouverte tant que la molette est enfoncée (null si fermée).
   orderWheel: OrderWheelFrame | null;
   setOrderWheel: (wheel: OrderWheelFrame | null) => void;
@@ -294,6 +295,8 @@ interface HudState {
   setTutorialOpen: (open: boolean) => void;
   actions: GameActions | null;
   joinGame: () => void;
+  // Lance le tutoriel (bouton de l'accueil, ou d'office à la première visite).
+  startTraining: () => void;
   leaveGame: () => void;
   setStatus: (status: ConnectionStatus, error?: string) => void;
   setMatch: (match: MatchFrame, teammates: TeammateFrame[]) => void;
@@ -320,7 +323,6 @@ interface HudState {
   summary: SummaryFrame | null;
   setSummary: (summary: SummaryFrame) => void;
   startCooldown: (abilityId: string, durationSeconds: number) => void;
-  startSwing: (remainingSeconds: number, struck: boolean) => void;
   flash: (message: string) => void;
   // Conseil affiché sous les messages d'erreur, une seule fois par navigateur : key le retient (stockage local, à
   // défaut pour la visite), un conseil déjà vu n'est plus montré.
@@ -334,6 +336,8 @@ const KILLS_KEPT = 8;
 
 const freshGame = {
   status: "connecting" as ConnectionStatus,
+  trainingStep: null,
+  trainingAim: false,
   error: null,
   match: null,
   teammates: [],
@@ -345,7 +349,6 @@ const freshGame = {
   group: [],
   cooldownEnds: {},
   cooldownDurations: {},
-  swing: null,
   flashMessage: null,
   hint: null,
   orderWheel: null,
@@ -368,6 +371,9 @@ function initialPlayerName(): string {
 
 export const useHudStore = create<HudState>((set) => ({
   inGame: false,
+  training: false,
+  setTrainingStep: (trainingStep) => set({ trainingStep }),
+  setTrainingAim: (trainingAim) => set({ trainingAim }),
   gameKey: 0,
   playerName: initialPlayerName(),
   tutorialOpen: false,
@@ -388,9 +394,10 @@ export const useHudStore = create<HudState>((set) => ({
   setRoomId: (roomId) => set({ roomId }),
   homeNotice: null,
   inviteFailed: (message) => set({ ...freshGame, inGame: false, invite: null, homeNotice: message }),
-  joinGame: () => set((s) => ({ ...freshGame, inGame: true, homeNotice: null, gameKey: s.gameKey + 1 })),
+  joinGame: () => set((s) => ({ ...freshGame, inGame: true, training: false, homeNotice: null, gameKey: s.gameKey + 1 })),
+  startTraining: () => set((s) => ({ ...freshGame, inGame: true, training: true, homeNotice: null, gameKey: s.gameKey + 1 })),
   // L'invitation ne sert qu'à la première partie : ensuite, partie ordinaire.
-  leaveGame: () => set({ ...freshGame, inGame: false, invite: null }),
+  leaveGame: () => set({ ...freshGame, inGame: false, training: false, invite: null }),
   // Remplacé par un bot : plus de partie (la musique revient à celle des menus).
   setStatus: (status, error) => set(status === "replaced" ? { status, error: null, match: null } : { status, error: error ?? null }),
   setMatch: (match, teammates) => set({ match, teammates }),
@@ -413,10 +420,6 @@ export const useHudStore = create<HudState>((set) => ({
       if ((s.cooldownEnds[abilityId] ?? 0) > end) return {};
       return { cooldownEnds: { ...s.cooldownEnds, [abilityId]: end }, cooldownDurations: { ...s.cooldownDurations, [abilityId]: durationSeconds } };
     }),
-  startSwing: (remainingSeconds, struck) => {
-    const now = performance.now();
-    set({ swing: { start: now, end: now + remainingSeconds * 1000, struck } });
-  },
   showHint: (key, message) => {
     const storageKey = `arena.hint.${key}`;
     if (shownHints.has(key)) return;

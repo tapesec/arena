@@ -40,7 +40,6 @@ import {
   type AbilityUsedEvent,
   type CombatEvent,
   type CooldownEvent,
-  type SwingEvent,
   type GameErrorMessage,
   type InterruptEvent,
   type KillEvent,
@@ -81,6 +80,18 @@ import { COMMON_SOUND_CHOICES, audio, choiceRecipes } from "../audio/AudioManage
 import { Shadows } from "./shadows";
 import { MapStage } from "../mapStage";
 import { StartMarkers } from "./startMarkers";
+import { CampFlag } from "./campFlag";
+import {
+  TRAINING_CAPTURE_RADIUS,
+  TRAINING_NEXT_MESSAGE,
+  TRAINING_ORDERS,
+  TRAINING_STELE,
+  TRAINING_STEP_MESSAGE,
+  trainingAbilities,
+  trainingDusk,
+  trainingStele,
+  type TrainingStepId,
+} from "@arena/shared";
 import type { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
 import { FogOfWar, type FogWatcher } from "./FogOfWar";
 import { SpellEffects } from "./SpellEffects";
@@ -213,6 +224,8 @@ const AUTO_ATTACK_ID = "auto";
 const BOSS_MUSIC_MARGIN = 10;
 // Portée d'aggro du Kraken sur la carte (m).
 const BOSS_RANGE = ARENA_BOSS.range;
+// Pied du drapeau de l'Aube de l'arène d'entraînement : au nord, entre les mannequins et la palissade.
+const TRAINING_FLAG = { x: 0, z: 17.6 };
 // Elle s'arrête quand on est mort, ou à plus de sa portée + BOSS_MUSIC_LEAVE m pendant BOSS_MUSIC_LEAVE_SECONDS s.
 const BOSS_MUSIC_LEAVE = 20;
 const BOSS_MUSIC_LEAVE_SECONDS = 3;
@@ -242,6 +255,8 @@ export class Game {
   // Contrôle de zones : stèles, drapeaux, cercles de prise, soleils et lunes au sol ; camps des zones déjà appliqués à
   // la végétation et à la lumière de la carte.
   private controlVisuals: ControlVisuals | null = null;
+  // Tutoriel : le drapeau de l'Aube, planté derrière les mannequins de l'arène d'entraînement.
+  private trainingFlag: CampFlag | null = null;
   private zoneSceneryKey = ",,";
   private minimapKey = "";
   private mapAudioStarted = false;
@@ -326,6 +341,9 @@ export class Game {
     private canvas: HTMLCanvasElement,
     overlayElement: HTMLElement,
     private room: Room,
+    // Tutoriel, sur l'arène d'entraînement : ni contrôle de zones, ni Kraken, ni brouillard de guerre (le joueur et le PNJ
+    // sont seuls, le serveur montre tout).
+    private training = false,
   ) {
     this.engine = new Engine(canvas, true);
     decodeImagesOffThread(this.engine);
@@ -376,7 +394,7 @@ export class Game {
           () => void track(this.loadMap(), 30),
           () => void track(this.controlVisuals?.load() ?? Promise.resolve(), 3),
           // Le Kraken : son modèle est prêt à son arrivée (repris par BossModel).
-          () => void track(preloadKraken(this.scene), 10),
+          () => void track(this.training ? Promise.resolve() : preloadKraken(this.scene), 10),
         ];
         for (const launch of launches) {
           try {
@@ -438,8 +456,8 @@ export class Game {
       setBotClass: (botId, classId) => this.room.send("setBotClass", { botId, classId }),
       selectTarget: (playerId) => this.setTarget(playerId),
       selectSelf: () => this.setTarget(this.room.sessionId),
+      trainingNext: () => this.room.send(TRAINING_NEXT_MESSAGE),
       castAbility: (abilityId) => this.castAbility(abilityId),
-      roll: () => this.handleAction("roll"),
       toggleAttack: () => this.handleAction("toggleAttack"),
       nextTarget: () => this.handleAction("nextTarget"),
       clearTarget: () => this.handleAction("clearTarget"),
@@ -485,6 +503,7 @@ export class Game {
     this.mapStage?.dispose();
     this.startMarkers?.dispose();
     this.controlVisuals?.dispose();
+    this.trainingFlag?.dispose();
     this.shadows?.dispose();
     this.gameAudio.dispose();
     this.sendPerf();
@@ -582,6 +601,43 @@ export class Game {
     const yaw = next.yaw ?? this.sentYaw;
     const turned = Math.abs(Math.atan2(Math.sin(yaw - this.sentYaw), Math.cos(yaw - this.sentYaw)));
     if (next.steer && turned > YAW_RESEND_THRESHOLD && performance.now() - this.lastMoveSent > YAW_RESEND_MS) this.sendMove();
+  }
+
+  // Tutoriel, étape pickup : la flèche de la bulle vise le soleil posé au sol. Sa position à l'écran passe par deux
+  // variables CSS, posées à chaque image sans redessiner la bulle (comme WorldOverlay) ; le store ne sait que si elle
+  // est à montrer.
+  private aimTrainingArrow(step: TrainingStepId) {
+    const hud = useHudStore.getState();
+    const pickup = step === "pickup" ? this.matchState.pickups?.values().next().value : undefined;
+    const screen = pickup ? this.projector.project(pickup.x, terrainHeight(pickup.x, pickup.z) + 1.5, pickup.z) : null;
+    const aim = !!screen?.visible;
+    if (screen && aim) {
+      const style = document.documentElement.style;
+      style.setProperty("--training-aim-x", `${Math.round(screen.x)}px`);
+      style.setProperty("--training-aim-y", `${Math.round(screen.y) - 8}px`);
+    }
+    if (hud.trainingAim !== aim) hud.setTrainingAim(aim);
+  }
+
+  // Tutoriel, partie « objectifs » : la stèle apparaît au centre de l'arène ; la nuit du Crépuscule tombe, et le jour
+  // revient tant que l'Aube tient la stèle.
+  private updateTrainingScene() {
+    const step = useHudStore.getState().trainingStep;
+    if (!step) return;
+    if (!this.controlVisuals && trainingStele(step)) {
+      this.controlVisuals = new ControlVisuals(
+        this.scene,
+        { cuts: [0.323, 0.61], steles: [TRAINING_STELE] },
+        this.spellEffects.particleFactory,
+        (x, z) => terrainHeight(x, z),
+        (meshes) => this.shadows?.cast(meshes),
+        TRAINING_CAPTURE_RADIUS,
+      );
+      void this.controlVisuals.load();
+    }
+    this.aimTrainingArrow(step);
+    const owner = this.matchState.zones?.[0]?.owner;
+    if (this.mapStage) this.mapStage.forcedNight = trainingDusk(step) && owner !== 0 ? 1 : null;
   }
 
   // Contrôle de zones : la végétation et la lumière de chaque zone suivent le camp qui la tient (voir
@@ -760,6 +816,10 @@ export class Game {
     createSky(this.scene);
     const skyLight = this.scene.lights.find((light) => light.getClassName() === "HemisphericLight") as HemisphericLight;
     this.mapStage = new MapStage({ scene: this.scene, sun, skyLight, shadows: this.shadows });
+    if (this.training) {
+      this.trainingFlag = new CampFlag(this.scene, 0, TRAINING_FLAG.x, terrainHeight(TRAINING_FLAG.x, TRAINING_FLAG.z), TRAINING_FLAG.z, Math.PI, (meshes) => this.shadows?.cast(meshes));
+      return;
+    }
     this.startMarkers = new StartMarkers(this.scene);
     this.controlVisuals = new ControlVisuals(this.scene, normalizeControl(ARENA_MAP.control), this.spellEffects.particleFactory, (x, z) => terrainHeight(x, z), (meshes) => this.shadows?.cast(meshes));
   }
@@ -847,6 +907,8 @@ export class Game {
 
   private bindMessages() {
     const hud = useHudStore.getState();
+    // Tutoriel : l'étape en cours (voir server/src/TrainingRoom.ts).
+    if (this.training) this.room.onMessage(TRAINING_STEP_MESSAGE, ({ step }: { step: TrainingStepId }) => hud.setTrainingStep(step));
     this.room.onMessage("combat", (event: CombatEvent) => {
       // On frappe le Kraken : son combat commence (sa musique).
       // (Pas les tics d'un effet sur la durée : posé de près, il continuerait de relancer la musique de loin.)
@@ -964,7 +1026,6 @@ export class Game {
       hud.startCooldown(event.abilityId, event.duration);
       this.gameAudio.onCooldown(event.duration);
     });
-    this.room.onMessage("swing", (event: SwingEvent) => hud.startSwing(event.remaining, event.struck));
     this.room.onMessage("error", (event: GameErrorMessage) => hud.flash(errorText(event.code, event.abilityId)));
     // Réponse d'un bot à un ordre : une bulle au-dessus de sa tête.
     this.room.onMessage("botReply", (message: BotReplyMessage) => {
@@ -1068,6 +1129,10 @@ export class Game {
     const self = this.self;
     const phase = this.matchState.phase;
     if (!self || !self.isAlive || phase !== "fighting" || this.loading.progress < 1) return null;
+    // Tutoriel : la roue ne sert qu'aux étapes qui la font utiliser, et seul l'ordre demandé y est possible.
+    const step = this.training ? useHudStore.getState().trainingStep : null;
+    const trainingOrder = step ? TRAINING_ORDERS[step] : undefined;
+    if (this.training && !trainingOrder) return null;
     const kinds = (p: PlayerVisual) => new Set([...p.state.effects].map((e) => e.kind));
     const state = self.state;
     const selfEffects = kinds(self);
@@ -1099,7 +1164,8 @@ export class Game {
     return orders.map((id) => ({
       id,
       label: this.orderLabel(id),
-      enabled: orderAvailable(id, situation),
+      // « Prenez A » du tutoriel : à un bot allié en cible.
+      enabled: orderAvailable(id, situation) && (!trainingOrder || (id === trainingOrder && (id !== "takeA" || !!targetBot))),
       ...(targetBot && { recipient: targetBot.state.name }),
     }));
   }
@@ -1197,13 +1263,19 @@ export class Game {
       case "targetSelf":
         this.setTarget(this.room.sessionId);
         break;
-      case "roll":
-        this.room.send("roll");
-        break;
-      case "toggleAttack":
+      case "toggleAttack": {
+        // Activer l'attaque sans ennemi vivant en cible : le jeu en choisit un, comme pour une compétence (décidé le
+        // 2026-12-12).
+        const self = this.self;
+        const current = this.targetId ? this.players.get(this.targetId) : undefined;
+        if (self?.isAlive && !self.state.attacking && !(current?.isAlive && current.state.team !== self.state.team)) {
+          const best = this.bestEnemy({ preferFree: true, preferInRange: true, preferFront: true });
+          if (best) this.setTarget(best);
+        }
         this.room.send("toggleAttack");
         this.restoreMove();
         break;
+      }
       case "resetCamera":
         this.camera.resetZoom();
         // En mode spectateur, V ramène aussi la caméra sur son corps.
@@ -1291,6 +1363,9 @@ export class Game {
 
   // Touche de la barre ou clic sur une case : ciblage automatique si besoin, puis lancement.
   private castAbility(abilityId: string) {
+    // Tutoriel : une compétence pas encore présentée (sa case est vide) ne part pas.
+    const step = this.training ? useHudStore.getState().trainingStep : null;
+    if (step && trainingAbilities(step)?.has(abilityId) === false) return;
     PlayerVisual.nextFrame();
     this.autoTarget(abilityId);
     const ability = getAbility(abilityId);
@@ -1444,8 +1519,8 @@ export class Game {
       player.update(smoothing, campSwap, this.self?.state.team ?? null);
       const enemy = !!this.self && player.state.team !== this.self.state.team;
       const classId = player.state.classId;
-      // Un allié se reconnaît à son pseudo, un ennemi à sa classe.
-      const name = enemy ? (classId ? className(classId) : "") : player.state.name;
+      // Un allié se reconnaît à son pseudo, un ennemi à sa classe (au tutoriel, Brakk à son nom, celui des textes).
+      const name = enemy && !this.training ? (classId ? className(classId) : "") : player.state.name;
       // Avec ?bots (serveur de développement) : l'objectif de chaque bot et l'action qu'il vient de choisir.
       const label = SHOW_BOT_INTENTS && player.state.intent ? `${name} ‹ ${player.state.intent} ›` : name;
       const side = enemy ? "enemy" : player === this.self ? "self" : "ally";
@@ -1509,8 +1584,11 @@ export class Game {
     this.updateFinalAudio();
     const myCamp = this.self ? campOfTeam(this.self.state.team, this.matchState.campSwap) : -1;
     this.controlVisuals?.update(dt, this.matchState.zones, this.matchState.pickups, myCamp);
-    this.updateZoneScenery();
-    this.controlVisuals?.updateArena(phase === "fighting", this.matchState.shrinkRadius ?? 0, myCamp);
+    this.trainingFlag?.update(dt);
+    // Tutoriel : une seule stèle, sans le décor par zone d'une partie (la nuit vient de updateTrainingScene).
+    if (this.training) this.updateTrainingScene();
+    else this.updateZoneScenery();
+    if (!this.training) this.controlVisuals?.updateArena(phase === "fighting", this.matchState.shrinkRadius ?? 0, myCamp);
     this.startMarkers?.update(this.self ? campOfTeam(this.self.state.team, this.matchState.campSwap) : -1, phase !== "fighting" && phase !== "ended");
     const match = this.matchState;
     // Arrivée après le choix de classe (pas d'écran de choix) : le préchargement n'a rien à attendre.
@@ -1631,7 +1709,6 @@ export class Game {
       (phase === "preparation" || phase === "fighting") &&
       self.isAlive &&
       !self.state.charging &&
-      !self.state.rolling &&
       !this.isSpectating &&
       !this.paused &&
       this.loading.progress >= 1;
@@ -1661,7 +1738,7 @@ export class Game {
   // Le brouillard s'affiche quand le serveur l'applique : en préparation et en combat, sauf en spectateur.
   private updateFog(dt: number, self: PlayerVisual | undefined, phase: MatchPhase) {
     // Mort en attendant son retour (contrôle de zones) : on garde la vue de son équipe.
-    const active = !!self && (phase === "preparation" || phase === "fighting") && (!this.isSpectating || this.awaitingRespawn);
+    const active = !this.training && !!self && (phase === "preparation" || phase === "fighting") && (!this.isSpectating || this.awaitingRespawn);
     this.fog.setEnabled(active);
     if (!active) return;
     const watchers: FogWatcher[] = [];

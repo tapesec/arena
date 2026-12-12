@@ -122,6 +122,8 @@ export class ControlVisuals {
     private fx: ParticleFactory,
     private heightAt: (x: number, z: number) => number,
     private castShadows: (meshes: Iterable<AbstractMesh>) => void = () => {},
+    // Rayon du cercle de prise (le tutoriel en a un plus petit).
+    captureRadius = CONTROL_RULES.captureRadius,
   ) {
     const mastMaterial = new StandardMaterial("control-mast", scene);
     mastMaterial.diffuseColor = Color3.FromHexString("#5a3d24");
@@ -152,11 +154,11 @@ export class ControlVisuals {
         return flag;
       });
       const ringMaterial = this.glowMaterial(`control-ring-${index}`, NEUTRAL_COLOR, 0.55);
-      const ring = this.ringMesh(`control-ring-${index}`, stele, 1, CONTROL_RULES.captureRadius - RING_WIDTH * 0.3, CONTROL_RULES.captureRadius);
+      const ring = this.ringMesh(`control-ring-${index}`, stele, 1, captureRadius - RING_WIDTH * 0.3, captureRadius);
       ring.material = ringMaterial;
       const fillMaterial = this.glowMaterial(`control-fill-${index}`, ALLY_COLOR, 0.9);
       // Arc de prise : le tour complet, construit une fois, un peu au-dessus du cercle ; la prise n'en dessine qu'une part.
-      const outer = CONTROL_RULES.captureRadius;
+      const outer = captureRadius;
       const fill = this.ringMesh(`control-fill-${index}`, stele, 1, outer - RING_WIDTH * 1.6, outer, 0.13);
       fill.material = fillMaterial;
       fill.setEnabled(false);
