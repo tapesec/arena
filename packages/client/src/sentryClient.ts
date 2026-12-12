@@ -1,3 +1,3 @@
-// Fonctions du kit Sentry utilisées par errorReporting.ts, importées une à une : le reste du kit (suivi des
-// performances, rejeu…) n'entre pas dans le fichier chargé par le jeu.
-export { breadcrumbsIntegration, init, setTags } from "@sentry/browser";
+// Functions of the Sentry kit used by errorReporting.ts, imported one by one: the rest of the kit (performance
+// monitoring, replay…) stays out of the file the game loads.
+export { breadcrumbsIntegration, captureException, init, setTags } from "@sentry/browser";

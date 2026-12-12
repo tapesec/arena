@@ -1,10 +1,13 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" translate="no">
   <head>
     <meta charset="UTF-8" />
     <!-- Pas de zoom du navigateur sur téléphone et tablette (Safari l'ignore : voir touch.ts). -->
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
     <meta name="theme-color" content="#111418" />
+    <!-- No automatic translation (Chrome, Google Translate): it replaces React's text nodes and the next update crashes
+         the interface (Sentry ARENA-3). The game has its own languages (i18n). -->
+    <meta name="google" content="notranslate" />
     <!-- Ajouté à l'écran d'accueil : s'ouvre en plein écran (seul moyen sur iPhone), en paysage sur Android. -->
     <link rel="manifest" href="/manifest.webmanifest" />
     <meta name="mobile-web-app-capable" content="yes" />

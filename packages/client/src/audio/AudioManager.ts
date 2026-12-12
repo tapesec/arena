@@ -515,13 +515,35 @@ export class AudioManager {
     track.gain.connect(this.musicLimiter);
     this.music = track;
 
-    this.musicIndex ??= fetch(assetUrl(`${MUSIC_URL}index.json`)).then((r) => r.json() as Promise<Record<string, { duration: number }>>);
-    const [index, buffer] = await Promise.all([
-      this.musicIndex,
-      fetch(assetUrl(`${MUSIC_URL}${id}.m4a`))
-        .then((r) => r.arrayBuffer())
-        .then((data) => this.context.decodeAudioData(data)),
-    ]);
+    // A failed index is forgotten, so the next track asks for it again.
+    this.musicIndex ??= fetch(assetUrl(`${MUSIC_URL}index.json`))
+      .then((r) => {
+        if (!r.ok) throw new Error(`music index: HTTP ${r.status}`);
+        return r.json() as Promise<Record<string, { duration: number }>>;
+      })
+      .catch((error: unknown) => {
+        this.musicIndex = null;
+        throw error;
+      });
+    let index: Record<string, { duration: number }>;
+    let buffer: AudioBuffer;
+    try {
+      [index, buffer] = await Promise.all([
+        this.musicIndex,
+        fetch(assetUrl(`${MUSIC_URL}${id}.m4a`))
+          .then((r) => {
+            if (!r.ok) throw new Error(`music ${id}: HTTP ${r.status}`);
+            return r.arrayBuffer();
+          })
+          .then((data) => this.context.decodeAudioData(data)),
+      ]);
+    } catch {
+      // Network failure or blocked download (Sentry ARENA-2): silence until the next track is asked for. The failed
+      // track is dropped, so asking for it again downloads it again.
+      track.gain.disconnect();
+      if (this.music === track) this.music = null;
+      return;
+    }
     // Un autre morceau a été demandé pendant le chargement.
     if (this.music !== track) return;
     const source = this.context.createBufferSource();

@@ -2562,6 +2562,24 @@ body,
   box-shadow: 0 0 18px rgba(255, 215, 106, 0.55);
 }
 
+/* Crash screen (CrashBoundary.tsx): the interface hit an error it cannot recover from. */
+.crash-card {
+  max-width: 420px;
+  color: #fff;
+  text-align: center;
+}
+
+.crash-card h2 {
+  margin: 0 0 8px;
+  font: 700 24px/1.2 "Cinzel", Georgia, serif;
+  color: #ffd76a;
+}
+
+.crash-card p {
+  margin: 0 0 16px;
+  line-height: 1.4;
+}
+
 /* Liens vers les outils de réglage (développement seulement). */
 .home-dev-tools {
   position: absolute;
