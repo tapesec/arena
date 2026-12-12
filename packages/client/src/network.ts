@@ -1,4 +1,5 @@
 import { Client, type Room } from "@colyseus/sdk";
+import type { TrainingOrigin } from "@arena/shared";
 import type { Invite } from "./invite";
 import { currentVisitor } from "./visitor";
 
@@ -20,8 +21,10 @@ export function joinArena(name: string, invite: Invite | null): Promise<Room> {
 }
 
 // Tutoriel : une salle à soi, sur l'arène d'entraînement (voir server/src/TrainingRoom.ts).
-// En développement, ?step=<id> commence à cette étape (le serveur l'ignore en production).
-export function joinTraining(name: string): Promise<Room> {
+// En développement, ?step=<id> commence à cette étape (le serveur l'ignore en production). L'identifiant de visiteur et
+// l'origin (première visite ou bouton de l'accueil) servent à l'entonnoir du tutoriel.
+export function joinTraining(name: string, origin: TrainingOrigin): Promise<Room> {
   const step = import.meta.env.DEV ? new URLSearchParams(location.search).get("step") : null;
-  return client.create("training", step ? { name, step } : { name });
+  const visitor = currentVisitor();
+  return client.create("training", { name, origin, ...(visitor && { visitor }), ...(step && { step }) });
 }

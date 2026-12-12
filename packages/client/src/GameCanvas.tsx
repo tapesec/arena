@@ -14,7 +14,7 @@ export function GameCanvas() {
   useEffect(() => {
     let disposed = false;
     let game: Game | null = null;
-    const { setStatus, setRoomId, inviteFailed, playerName, invite, training } = useHudStore.getState();
+    const { setStatus, setRoomId, inviteFailed, playerName, invite, training, trainingOrigin } = useHudStore.getState();
     // Carte du jeu : l'arène d'entraînement pour le tutoriel, sinon celle des parties (avant de créer le jeu, qui la lit).
     useMap(training ? TRAINING_MAP : MATCH_MAP);
 
@@ -24,7 +24,7 @@ export function GameCanvas() {
     // y prenait la place d'un bot, remplacé à son départ par un autre bot (classe et pseudo différents). Le démontage
     // simulé annule le délai avant que la connexion parte.
     const start = setTimeout(() => {
-      (training ? joinTraining(playerName) : joinArena(playerName, invite))
+      (training ? joinTraining(playerName, trainingOrigin) : joinArena(playerName, invite))
         .then((room) => {
           // Le composant a pu être démonté pendant la connexion.
           if (disposed) {

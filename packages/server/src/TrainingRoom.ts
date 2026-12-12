@@ -1,13 +1,15 @@
-import { Room, ServerError, type Client, type RoomException, type RoomMethodName } from "colyseus";
+import { Room, ServerError, type AuthContext, type Client, type RoomException, type RoomMethodName } from "colyseus";
 import { StateView } from "@colyseus/schema";
 import {
   CONTROL_RULES,
   NO_INPUT,
+  SPELL_RANGE,
   STICK_DISTANCE,
   TICK_RATE,
   TRAINING_ALLY_ID,
   TRAINING_CAPTURE_RADIUS,
   TRAINING_MAP,
+  TRAINING_END_MESSAGE,
   TRAINING_NEXT_MESSAGE,
   TRAINING_NPC_ID,
   TRAINING_ORDERS,
@@ -30,6 +32,7 @@ import {
   type ControlRules,
   type EffectKind,
   type InterruptEvent,
+  type TrainingEndReason,
   type TrainingStep,
   type TrainingStepId,
 } from "@arena/shared";
@@ -44,7 +47,7 @@ import { PlayerRuntime, initVitals } from "./PlayerRuntime";
 import { ArenaState, ControlZoneState, LoadingState, PickupState, PlayerState } from "./state";
 import { sanitizeInput } from "./ArenaRoom";
 import { reportError } from "./errorReporting";
-import { telemetry } from "./telemetry";
+import { browserFamily, telemetry, visitorOf } from "./telemetry";
 
 // Tutoriel (décidé le 2026-12-11) : une salle pour un seul joueur, sur l'arène d'entraînement de 40 × 40 m
 // (maps/entrainement.json). Le joueur y affronte un PNJ au centre, qui ne meurt pas, en suivant les étapes de
@@ -119,6 +122,10 @@ const TRAINING_BOTS: TrainingBot[] = [
   { id: "bot-pretre-e", name: "Vesna", classId: "pretre", team: 1, spot: { x: 3, z: 2.5 } },
 ];
 const ENEMY_HP = 0.4;
+// Vie des ennemis au début de l'étape finish : l'assaut dure une dizaine de secondes.
+const FINISH_HP = 0.6;
+// Étape finish : Lyra lance un Trait de feu toutes les BOLT_EVERY_MS millisecondes (2 s d'incantation, 2 s de pause).
+const BOLT_EVERY_MS = 4000;
 const ENEMY_MIN_HP = 0.2;
 // En développement, le client peut demander à commencer à une étape (?step=<id>), pour tester la fin du tutoriel.
 const IS_DEV = process.env.NODE_ENV !== "production";
@@ -174,6 +181,14 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
   private chased = false;
   // Étape de départ demandée en développement.
   private startStep: TrainingStepId = TRAINING_STEPS[0].id;
+  // Entonnoir du tutoriel (télémétrie) : le navigateur et l'identifiant de visiteur du joueur (comme en partie, voir
+  // ArenaRoom.onAuth), comment le tutoriel a été lancé, le bouton par lequel il en est sorti (null : page fermée ou
+  // connexion perdue), et le moment où l'étape en cours a commencé (millisecondes de salle).
+  private who: Record<string, string | number | boolean> = {};
+  private endReason: TrainingEndReason | null = null;
+  private stepStartedMs = 0;
+  // Étape finish : moment (millisecondes de salle) où Lyra peut lancer son prochain Trait de feu.
+  private boltReadyMs = 0;
   // Bots alliés (les ennemis, passifs, n'ont pas de cerveau) ; chemins sur l'arène d'entraînement.
   private bots: BotBrain[] = [];
   private pathfinder: Pathfinder | null = null;
@@ -213,6 +228,13 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
         for (const reply of replies) client.send("botReply", reply);
         if (replies.some((reply) => reply.reply === order)) this.next();
       }),
+    // Sortie par un bouton : « Jouer une partie » ne compte que depuis la dernière étape (sinon, c'est un « Passer »).
+    [TRAINING_END_MESSAGE]: (_client: Client, message: unknown) => {
+      const reason = (message as { reason?: unknown } | null)?.reason;
+      if (reason !== "skip" && reason !== "done") return;
+      const last = this.state.phase === "fighting" && this.step.id === TRAINING_PATH[TRAINING_PATH.length - 1];
+      this.endReason = reason === "done" && !last ? "skip" : reason;
+    },
     [TRAINING_NEXT_MESSAGE]: () =>
       this.onMap(() => {
         if (this.state.phase !== "fighting" || this.step.kind !== "explain") return;
@@ -271,6 +293,19 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
     this.setPatchRate(1000 / TICK_RATE);
   }
 
+  // No authentication: only the browser family, the random visitor ID (player return measurement, see visitorOf) and
+  // how the tutorial was opened are kept, for the tutorial funnel.
+  onAuth(_client: Client, options: unknown, context: AuthContext) {
+    const today = Math.floor(Date.now() / 86_400_000);
+    const origin = (options as { origin?: unknown } | null)?.origin;
+    this.who = {
+      ...browserFamily(context.headers?.get?.("user-agent")),
+      ...visitorOf(options, today),
+      origin: origin === "first" || origin === "button" ? origin : "unknown",
+    };
+    return true;
+  }
+
   onJoin(client: Client, options?: { name?: unknown; step?: unknown }) {
     if (IS_DEV && TRAINING_PATH.includes(options?.step as TrainingStepId)) this.startStep = options!.step as TrainingStepId;
     const player = new PlayerState();
@@ -284,7 +319,7 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
     // Il voit tout : lui-même et le PNJ.
     client.view = new StateView();
     this.state.players.forEach((p) => client.view!.add(p));
-    telemetry("training_join", { room: this.roomId });
+    telemetry("training_join", { room: this.roomId, ...this.who });
   }
 
   // Sans ce gestionnaire, une erreur dans le tic de la salle arrêterait tout le serveur, parties comprises (voir
@@ -296,7 +331,19 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
   }
 
   onLeave(client: Client) {
-    telemetry("training_leave", { room: this.roomId, step: this.state.phase === "fighting" ? this.step.id : this.state.phase, seconds: Math.round(this.elapsedMs / 1000) });
+    // reason : skip (« Passer le tutoriel »), done (« Jouer une partie » à la fin), quit (page fermée ou connexion
+    // perdue pendant le tutoriel), loading (partie avant la fin du chargement).
+    const fighting = this.state.phase === "fighting";
+    telemetry("training_leave", {
+      room: this.roomId,
+      reason: this.endReason ?? (fighting ? "quit" : "loading"),
+      step: fighting ? this.step.id : this.state.phase,
+      index: fighting ? this.stepIndex : -1,
+      step_seconds: fighting ? Math.round((this.elapsedMs - this.stepStartedMs) / 1000) : 0,
+      seconds: Math.round(this.elapsedMs / 1000),
+      mobile: this.who.mobile ? 1 : 0,
+      origin: this.who.origin ?? "unknown",
+    });
     this.onMap(() => this.combat.remove(client.sessionId));
     this.state.players.delete(client.sessionId);
     this.playerId = null;
@@ -448,6 +495,8 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
   // Tout le monde a chargé : le joueur à l'entrée (au sud), le PNJ au centre, face à face.
   private start() {
     this.state.phase = "fighting";
+    // Le chargement n'est pas compté dans le temps de la première étape (il reste dans seconds).
+    this.stepStartedMs = this.elapsedMs;
     this.state.alive0 = 1;
     this.state.alive1 = 1;
     this.state.loading.clear();
@@ -498,14 +547,19 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
     if (step.id === "contested") this.chased = false;
     if (step.id === "pickup") this.control.addPickup(PICKUP_SPOT.x, PICKUP_SPOT.z, PICKUP_ZONE);
     if (index >= TRAINING_STEPS.findIndex((s) => s.id === "bots") && index < TRAINING_STEPS.findIndex((s) => s.id === "abilities")) this.addBots();
-    // Un ennemi tombé d'un seul gros coup avant l'étape finish se relève : c'est elle qui demande d'en abattre un.
+    // Étape finish : un ennemi tombé d'un seul gros coup avant elle se relève (c'est elle qui demande d'en abattre un),
+    // et chacun remonte à FINISH_HP de sa vie : le joueur a le temps de frapper.
     if (step.id === "finish") {
       for (const bot of TRAINING_BOTS) {
-        if (bot.team !== 1 || this.combat.players.get(bot.id)?.alive !== false) continue;
-        this.combat.respawn(bot.id, bot.spot, facingTowards(bot.spot, STELE));
-        const unit = this.combat.players.get(bot.id)!;
-        unit.state.hp = Math.round(unit.state.maxHp * ENEMY_MIN_HP);
+        if (bot.team !== 1) continue;
+        // Relevé, il repart de toute sa vie (initVitals) : ramené à FINISH_HP comme les autres.
+        const dead = this.combat.players.get(bot.id)?.alive === false;
+        if (dead) this.combat.respawn(bot.id, bot.spot, facingTowards(bot.spot, STELE));
+        const unit = this.combat.players.get(bot.id);
+        const hp = unit ? Math.round(unit.state.maxHp * FINISH_HP) : 0;
+        if (unit) unit.state.hp = dead ? hp : Math.max(unit.state.hp, hp);
       }
+      this.boltReadyMs = 0;
     }
     // Le soin demande un allié blessé, même si le joueur l'a déjà soigné avant.
     const ally = this.combat.players.get(ALLY_ID);
@@ -518,7 +572,19 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
     }
     // Le PNJ qui cesse de frapper range son arme.
     if (NPC_MODES[step.id] !== "attack" && this.npc) this.npc.state.attacking = false;
-    telemetry("training_step", { room: this.roomId, step: step.id, from: previous.id, seconds: Math.round(this.elapsedMs / 1000) });
+    // Entonnoir : l'étape atteinte (index : son rang dans TRAINING_STEPS, pour trier), et le temps passé sur la
+    // précédente (step_seconds). Au lancement, prev est l'étape elle-même.
+    telemetry("training_step", {
+      room: this.roomId,
+      step: step.id,
+      index,
+      prev: previous.id,
+      prev_index: TRAINING_STEPS.indexOf(previous),
+      step_seconds: Math.round((this.elapsedMs - this.stepStartedMs) / 1000),
+      seconds: Math.round(this.elapsedMs / 1000),
+      mobile: this.who.mobile ? 1 : 0,
+    });
+    this.stepStartedMs = this.elapsedMs;
     this.announce();
   }
 
@@ -567,12 +633,34 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
   private driveBots(dt: number) {
     const visible = new Set(this.step.id === "finish" ? this.combat.players.keys() : []);
     for (const bot of this.bots) {
-      // Dernière étape : les bots vont au contact de la cible de « Assistez-moi » et ne la frappent qu'en attaque
-      // automatique, sans compétences (ni la Rage de la Lame) : elle tombe lentement, le joueur a le temps de frapper.
+      // Dernière étape : Kaelen, la Lame, va au contact de la cible de « Assistez-moi » et ne la frappe qu'en attaque
+      // automatique (ni Rage ni autre technique) ; Lyra, l'Arcaniste, lui lance des Traits de feu à distance. La cible
+      // tombe sans hâte : le joueur a le temps de frapper.
       const target = this.step.id === "finish" && bot.order?.kind === "assist" ? bot.order.target : null;
       if (target?.alive) {
         const unit = bot.player;
         const yaw = facingTowards(unit.state, target.state);
+        if (unit.classDef.id === "arcaniste") {
+          unit.targetId = target.id;
+          unit.state.attacking = false;
+          // Immobile pendant l'incantation (bouger la couperait) et pendant sa pause ; elle s'approche si la cible est
+          // trop loin, ou si le sort ne peut pas partir (un obstacle entre elles), jusqu'au contact au plus.
+          if (unit.state.castAbility || this.elapsedMs < this.boltReadyMs) {
+            this.combat.setInput(unit.id, NO_INPUT);
+            continue;
+          }
+          this.combat.faceTarget(unit.id);
+          const near = distance(unit.state, target.state) <= SPELL_RANGE - 4;
+          if (!near || !this.combat.canUse(unit.id, "firebolt")) {
+            const contact = distance(unit.state, target.state) <= STICK_DISTANCE;
+            this.combat.setInput(unit.id, contact ? NO_INPUT : { ...NO_INPUT, up: true, steer: true, yaw });
+            continue;
+          }
+          this.combat.setInput(unit.id, NO_INPUT);
+          this.combat.useAbility(unit.id, "firebolt");
+          this.boltReadyMs = this.elapsedMs + BOLT_EVERY_MS;
+          continue;
+        }
         const far = distance(unit.state, target.state) > STICK_DISTANCE + 0.3;
         this.combat.setInput(unit.id, { ...NO_INPUT, up: far, steer: true, yaw });
         unit.targetId = target.id;

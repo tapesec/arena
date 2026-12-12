@@ -85,6 +85,24 @@ locals {
       title = "Navigateurs (clics sur « Jouer »)"
       query = "filter event = \"join\" | stats count(*) as clics by browser, mobile | sort clics desc"
     },
+    # Tutoriel (packages/server/src/TrainingRoom.ts) : index est le rang de l'étape dans le tutoriel (pour trier), origin
+    # « first » quand il s'ouvre d'office à la première visite, « button » par le bouton de l'accueil.
+    {
+      title = "Tutoriel : joueurs ayant atteint chaque étape (entonnoir ; mobile : 1 = téléphone ou tablette)"
+      query = "filter event = \"training_step\" | stats count_distinct(room) as joueurs by index, step, mobile | sort index asc"
+    },
+    {
+      title = "Tutoriel : sorties (skip : passé, done : terminé, quit : page fermée, loading : pendant le chargement)"
+      query = "filter event = \"training_leave\" | stats count(*) as joueurs, avg(seconds) as duree_moyenne_s by reason, origin, mobile | sort joueurs desc"
+    },
+    {
+      title = "Tutoriel : étape où les joueurs le passent ou l'abandonnent"
+      query = "filter event = \"training_leave\" and (reason = \"skip\" or reason = \"quit\") | stats count(*) as joueurs, avg(step_seconds) as temps_sur_l_etape_s by index, step, reason | sort index asc"
+    },
+    {
+      title = "Tutoriel : temps passé par étape (secondes)"
+      query = "filter event = \"training_step\" and prev != step | stats count(*) as passages, avg(step_seconds) as moyenne_s, pct(step_seconds, 50) as mediane_s, pct(step_seconds, 90) as p90_s by prev_index, prev | sort prev_index asc"
+    },
     {
       title = "Affichage : images/s selon la densité de l'écran (rendu final, baisses de résolution, annulées faute d'effet)"
       query = "filter event = \"player_result\" and ispresent(fps) | stats count(*) as joueurs, avg(fps) as ips_moyen, avg(fps_low) as ips_bas, avg(scale) as densite_rendu, sum(drops) as baisses, sum(reverted) as baisses_annulees by dpr, browser | sort joueurs desc"

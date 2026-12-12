@@ -84,6 +84,13 @@ export type TrainingStepId = (typeof TRAINING_STEPS)[number]["id"];
 // serveur, sur une étape d'explication).
 export const TRAINING_STEP_MESSAGE = "trainingStep";
 export const TRAINING_NEXT_MESSAGE = "trainingNext";
+// Le joueur quitte le tutoriel par un bouton (client vers serveur, { reason }) : « Passer le tutoriel » (skip) ou
+// « Jouer une partie » à la dernière étape (done). Sans ce message, il a fermé la page ou perdu la connexion. Pour
+// l'entonnoir du tutoriel (voir TrainingRoom, télémétrie).
+export const TRAINING_END_MESSAGE = "trainingEnd";
+export type TrainingEndReason = "skip" | "done";
+// Comment le tutoriel a été lancé : d'office à la première visite, ou par le bouton de l'accueil.
+export type TrainingOrigin = "first" | "button";
 
 // Identifiant et nom du PNJ de l'arène d'entraînement.
 export const TRAINING_NPC_ID = "pnj";

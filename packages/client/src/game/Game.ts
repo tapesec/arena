@@ -83,6 +83,7 @@ import { StartMarkers } from "./startMarkers";
 import { CampFlag } from "./campFlag";
 import {
   TRAINING_CAPTURE_RADIUS,
+  TRAINING_END_MESSAGE,
   TRAINING_NEXT_MESSAGE,
   TRAINING_ORDERS,
   TRAINING_STELE,
@@ -457,6 +458,7 @@ export class Game {
       selectTarget: (playerId) => this.setTarget(playerId),
       selectSelf: () => this.setTarget(this.room.sessionId),
       trainingNext: () => this.room.send(TRAINING_NEXT_MESSAGE),
+      trainingEnd: (reason) => this.room.send(TRAINING_END_MESSAGE, { reason }),
       castAbility: (abilityId) => this.castAbility(abilityId),
       toggleAttack: () => this.handleAction("toggleAttack"),
       nextTarget: () => this.handleAction("nextTarget"),

@@ -39,7 +39,7 @@ export function HomeScreen() {
     const firstVisit = !trainingOffered && !trainingDone() && !invited;
     trainingOffered = true;
     if (firstVisit && !direct.length) {
-      startTraining();
+      startTraining("first");
       window.addEventListener("pointerdown", () => enterMobileFullscreen(), { once: true });
       return;
     }
@@ -107,7 +107,7 @@ export function HomeScreen() {
             enterMobileFullscreen();
             audio.unlock();
             audio.play(UI_SOUNDS.click);
-            startTraining();
+            startTraining("button");
           }}
         >
           {t("home.training")}
