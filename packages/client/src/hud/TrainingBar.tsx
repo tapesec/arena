@@ -5,7 +5,7 @@
 // la file d'attente d'une partie.
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { TRAINING_STEPS, barAbilities, getClass, type TrainingEndReason, type TrainingStep, type TrainingStepId } from "@arena/shared";
+import { TRAINING_INTRO_SECONDS, TRAINING_STEPS, barAbilities, getClass, type TrainingEndReason, type TrainingStep, type TrainingStepId } from "@arena/shared";
 import { audio } from "../audio/AudioManager";
 import { UI_SOUNDS } from "../game/commonSounds";
 import { moveKeys, t, type TextKey } from "../i18n";
@@ -56,6 +56,9 @@ const STEP_ARROW: Partial<Record<TrainingStepId, string>> = {
   targetFrame: ".combat-afflictions-mirror",
   buffed: ALLY_BUFF,
 };
+// Titre à l'arrivée dans le tutoriel (décidé le 2026-12-12, proposition « bandeau ») : le bandeau des grandes annonces
+// (voir FinalAnnouncement), puis la bulle du barde.
+const INTRO_MS = TRAINING_INTRO_SECONDS * 1000;
 // Le barde, qui parle au joueur pendant tout le tutoriel (portrait du camp de l'Aube).
 const GUIDE_PORTRAIT = "/cards/barde-0-buste.webp";
 
@@ -104,12 +107,17 @@ export function TrainingBar() {
   const retry = !!info && "retry" in info;
   const ability = info?.id === "concentration" && concentrated ? "firebolt" : info?.ability;
   const [arrow, setArrow] = useState<Arrow | null>(null);
+  const [intro, setIntro] = useState(true);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setIntro(false), INTRO_MS);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   // Mise en avant : un liseré doré, une flèche, et le reste du HUD estompé (classe sur <html>, voir styles.css). La
   // classe est reposée régulièrement, React réécrivant les classes des éléments qu'il redessine ; la flèche suit
   // l'élément.
   useEffect(() => {
-    if (!info) return;
+    if (!info || intro) return;
     const selector = [STEP_FOCUS[info.id], ability && `[data-ability="${ability}"]`].filter(Boolean).join(", ");
     if (!selector) return;
     const root = document.documentElement;
@@ -128,11 +136,11 @@ export function TrainingBar() {
       setArrow(null);
       document.querySelectorAll(`.${FOCUS_CLASS}`).forEach((el) => el.classList.remove(FOCUS_CLASS));
     };
-  }, [info, ability]);
+  }, [info, ability, intro]);
 
   // Entrée : « Suivant » (ou la partie, à la fin) sur une explication.
   useEffect(() => {
-    if (!explain) return;
+    if (!explain || intro) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Enter" || event.repeat) return;
       event.preventDefault();
@@ -141,7 +149,7 @@ export function TrainingBar() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [explain, last, actions]);
+  }, [explain, last, actions, intro]);
 
   const text = (): string => {
     if (!step || !info) return "";
@@ -167,14 +175,27 @@ export function TrainingBar() {
         </div>
       )}
       {/* Dans <body> : le HUD tactile est mis à l'échelle, ce qui décalerait une position « fixed » prise dedans. */}
-      {shown &&
+      {intro &&
+        createPortal(
+          <div className="final-announce training-intro" role="status">
+            <div className="final-tint" />
+            <div className="final-band">
+              <div className="training-intro-eyebrow">{t("training.intro.eyebrow")}</div>
+              <div className="final-title">Twilight Rift</div>
+              <div className="final-headline">{t("training.intro.sub")}</div>
+            </div>
+          </div>,
+          document.body,
+        )}
+      {!intro &&
+        shown &&
         createPortal(
           <svg className={`training-arrow${shown.up ? " training-arrow-up" : ""}`} style={{ left: shown.x, top: shown.y }} viewBox="0 0 32 40" aria-hidden="true">
             <path d="M10 0 H22 V22 H31 L16 40 L1 22 H10 Z" />
           </svg>,
           document.body,
         )}
-      {step && info && (
+      {!intro && step && info && (
         <div className={`training-guide${shown?.up ? " training-guide-low" : ""}`}>
           <img className="training-portrait" src={GUIDE_PORTRAIT} alt="" aria-hidden="true" />
           <div className={`training-bubble training-${info.kind}`} role="status" aria-live="polite">

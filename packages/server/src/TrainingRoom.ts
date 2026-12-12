@@ -15,6 +15,7 @@ import {
   TRAINING_ORDERS,
   TRAINING_PATH,
   TRAINING_STELE,
+  TRAINING_INTRO_SECONDS,
   TRAINING_STEPS,
   TRAINING_STEP_MESSAGE,
   cleanName,
@@ -397,7 +398,9 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
     this.driveBots(dt);
     const before = { x: player.state.x, z: player.state.z };
     this.combat.tick(dt);
-    if (this.step.id === "move") this.moved += distance(before, player.state);
+    // Pas comptés après le titre d'arrivée seulement (TRAINING_INTRO_SECONDS) : la bulle de l'étape n'est pas encore là.
+    const intro = this.elapsedMs - this.stepStartedMs < TRAINING_INTRO_SECONDS * 1000;
+    if (this.step.id === "move" && !intro) this.moved += distance(before, player.state);
     for (const unit of [player, npc]) if (unit && unit.state.hp < unit.state.maxHp * MIN_HP) unit.state.hp = unit.state.maxHp;
     // Bots : les alliés ne tombent pas ; les ennemis pas avant la dernière étape.
     for (const bot of TRAINING_BOTS) {

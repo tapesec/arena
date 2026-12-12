@@ -2684,6 +2684,14 @@ html.touch .training-title { font-size: 18px; }
 html.touch .training-text { font-size: 16px; }
 html.touch .training-skip { padding: 8px 20px; font-size: 20px; }
 
+/* Titre à l'arrivée dans le tutoriel (TrainingBar, INTRO_MS = 3,5 s) : le bandeau de l'annonce de la finale, sur
+   l'arène assombrie, qui s'efface à la fin. */
+.training-intro { animation: final-fade 0.4s ease-out both, training-intro-out 0.5s 3s ease-in forwards; }
+.training-intro .final-tint { background: rgba(0, 0, 0, 0.45); }
+.training-intro-eyebrow { font: 800 clamp(11px, 1.8vmin, 18px) system-ui, sans-serif; letter-spacing: 0.3em; text-transform: uppercase; color: #ffd76a; animation: final-up 0.5s 0.2s ease-out both; }
+@keyframes training-intro-out { to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .training-intro .final-title, .training-intro .final-band, .training-intro .final-headline, .training-intro-eyebrow { animation: final-fade 0.4s both; } }
+
 /* Élément dont parle l'étape : un liseré doré qui pulse. */
 .training-focus {
   outline: 2px solid #ffd76a;

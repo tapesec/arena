@@ -25,6 +25,10 @@ export interface TrainingStep {
   retry?: string;
 }
 
+// Titre affiché à l'arrivée dans le tutoriel (voir client/src/hud/TrainingBar) : pendant ce temps, la bulle de la
+// première étape attend, et la salle ne compte pas encore les pas du joueur (sinon il passerait l'étape sans la lire).
+export const TRAINING_INTRO_SECONDS = 3.5;
+
 export const TRAINING_STEPS = [
   // Se déplacer, avant tout le reste (le personnage est déjà un Gardien).
   { id: "move", kind: "action", classId: "gardien" },

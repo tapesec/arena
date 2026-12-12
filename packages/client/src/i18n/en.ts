@@ -20,6 +20,8 @@ export const en = {
 
   // Tutoriel (arène d'entraînement)
   "training.skip": "Skip the tutorial",
+  "training.intro.eyebrow": "Training ground",
+  "training.intro.sub": "Tutorial",
   "training.next": "Next",
   "training.retry": "Try again",
   "training.play": "Play a match",
