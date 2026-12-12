@@ -164,6 +164,8 @@ export interface RenderPerf {
   fps_low: number;
   drops: number;
   reverted: number;
+  // Vitesse de calcul de l'appareil (client renderScale.ts, cpuBenchmark), en ms : environ 2 sur un Mac récent.
+  cpu_ms?: number;
   // Détail moyen d'une image (voir client renderScale.ts, breakdown) : « ms_<partie> » en millisecondes, « draws ».
   [part: `ms_${string}`]: number;
   draws?: number;
@@ -187,6 +189,8 @@ export function sanitizePerf(message: unknown): RenderPerf | null {
   };
   if (!Object.values(perf).every((v) => v !== null)) return null;
   const result = perf as RenderPerf;
+  const cpu = num(m.cpuMs, 0, 1000, 1);
+  if (cpu !== null) result.cpu_ms = cpu;
   const breakdown = m.breakdown;
   if (breakdown && typeof breakdown === "object" && !Array.isArray(breakdown)) {
     let kept = 0;

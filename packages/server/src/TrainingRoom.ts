@@ -48,7 +48,7 @@ import { PlayerRuntime, initVitals } from "./PlayerRuntime";
 import { ArenaState, ControlZoneState, LoadingState, PickupState, PlayerState } from "./state";
 import { sanitizeInput } from "./ArenaRoom";
 import { reportError } from "./errorReporting";
-import { browserFamily, telemetry, visitorOf } from "./telemetry";
+import { browserFamily, sanitizePerf, telemetry, visitorOf } from "./telemetry";
 
 // Tutoriel (décidé le 2026-12-11) : une salle pour un seul joueur, sur l'arène d'entraînement de 40 × 40 m
 // (maps/entrainement.json). Le joueur y affronte un PNJ au centre, qui ne meurt pas, en suivant les étapes de
@@ -191,6 +191,8 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
   // Titre d'arrivée (TRAINING_INTRO_SECONDS) : jusqu'à ce moment (millisecondes de salle), rien ne bouge et l'étape de
   // départ n'a pas commencé ; 0 ensuite.
   private introUntilMs = 0;
+  // Vitesse de calcul de l'appareil du joueur (voir perf), en ms ; null tant qu'elle n'est pas arrivée.
+  private cpuMs: number | null = null;
   // Étape finish : moment (millisecondes de salle) où Lyra peut lancer son prochain Trait de feu.
   private boltReadyMs = 0;
   // Bots alliés (les ennemis, passifs, n'ont pas de cerveau) ; chemins sur l'arène d'entraînement.
@@ -258,6 +260,11 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
     },
     // Les autres messages du jeu (mesures, ordres aux bots…) n'ont pas cours ici : ignorés, au lieu de déconnecter le
     // joueur (ce que fait Colyseus d'un message sans destinataire).
+    // Relevés d'affichage du client : seule la vitesse de calcul de l'appareil est gardée, pour l'entonnoir (appareils lents).
+    perf: (_client: Client, message: unknown) => {
+      const cpu = sanitizePerf(message)?.cpu_ms;
+      if (cpu !== undefined) this.cpuMs = cpu;
+    },
     _: () => {},
   };
 
@@ -350,6 +357,7 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
       step_seconds: fighting ? Math.round((this.elapsedMs - this.stepStartedMs) / 1000) : 0,
       seconds: Math.round(this.elapsedMs / 1000),
       mobile: this.who.mobile ? 1 : 0,
+      ...(this.cpuMs !== null && { cpu_ms: this.cpuMs }),
       origin: this.who.origin ?? "unknown",
     });
     this.onMap(() => this.combat.remove(client.sessionId));
@@ -596,6 +604,7 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
       step_seconds: Math.round((this.elapsedMs - this.stepStartedMs) / 1000),
       seconds: Math.round(this.elapsedMs / 1000),
       mobile: this.who.mobile ? 1 : 0,
+      ...(this.cpuMs !== null && { cpu_ms: this.cpuMs }),
     });
     this.stepStartedMs = this.elapsedMs;
     this.announce();

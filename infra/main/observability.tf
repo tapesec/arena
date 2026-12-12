@@ -114,8 +114,12 @@ locals {
       query = "filter event = \"training_step\" and prev != step | stats count(*) as passages, avg(step_seconds) as moyenne_s, pct(step_seconds, 50) as mediane_s, pct(step_seconds, 90) as p90_s by prev_index, prev | sort prev_index asc"
     },
     {
-      title = "Affichage : images/s selon la densité de l'écran (rendu final, baisses de résolution, annulées faute d'effet)"
-      query = "filter event = \"player_result\" and ispresent(fps) | stats count(*) as joueurs, avg(fps) as ips_moyen, avg(fps_low) as ips_bas, avg(scale) as densite_rendu, sum(drops) as baisses, sum(reverted) as baisses_annulees by dpr, browser | sort joueurs desc"
+      title = "Affichage : images/s selon la vitesse de calcul de l'appareil (calcul_ms par tranches de 2 ms : environ 2 sur un Mac récent, plus haut = plus lent)"
+      query = "filter event = \"player_result\" and ispresent(cpu_ms) | fields floor(cpu_ms / 2) * 2 as calcul_ms | stats count(*) as joueurs, avg(fps) as ips_moyen, avg(fps_low) as ips_bas, avg(ms_babylon) as babylon_ms by calcul_ms, browser, mobile | sort calcul_ms asc"
+    },
+    {
+      title = "Affichage : images/s selon la densité de l'écran (rendu final, baisses de résolution, annulées faute d'effet ; calcul_ms : vitesse de l'appareil, plus haut = plus lent)"
+      query = "filter event = \"player_result\" and ispresent(fps) | stats count(*) as joueurs, avg(fps) as ips_moyen, avg(fps_low) as ips_bas, avg(cpu_ms) as calcul_ms, avg(scale) as densite_rendu, sum(drops) as baisses, sum(reverted) as baisses_annulees by dpr, browser | sort joueurs desc"
     },
   ]
 }

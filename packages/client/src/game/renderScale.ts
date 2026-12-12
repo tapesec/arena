@@ -38,6 +38,8 @@ export interface RenderStats {
   // Baisses de résolution tentées, et 1 si la dernière a été annulée faute d'effet (le processeur freine).
   drops: number;
   reverted: number;
+  // Vitesse de calcul de l'appareil (voir cpuBenchmark), en ms : plus c'est haut, plus l'appareil est lent.
+  cpuMs?: number;
   // Détail moyen d'une image pendant la partie (ms, et appels de dessin) : Babylon, notre code par partie, le reste
   // (interface, navigateur, attente de la carte graphique). Clés « ms_<partie> » et « draws » ; voir breakdown.
   breakdown?: Record<string, number>;
@@ -80,7 +82,7 @@ export class RenderScale {
     private engine: Engine,
     private isMeasuring: () => boolean,
   ) {
-    // Outils de mesure (encadré, ?dpr, test de vitesse) seulement sur demande, en local comme sur la version publiée.
+    // Outils de mesure (encadré, ?dpr) seulement sur demande, en local comme sur la version publiée.
     const params = new URLSearchParams(location.search);
     const debug = params.has("stats") || params.has("fps");
     const forced = debug ? Number(params.get("dpr")) : NaN;
@@ -115,6 +117,7 @@ export class RenderScale {
       fpsLow: Math.round(sorted[Math.floor(sorted.length * 0.1)]),
       drops: this.drops,
       reverted: this.reverted,
+      ...(this.cpuMs !== null && { cpuMs: Math.round(this.cpuMs * 10) / 10 }),
       ...(this.breakdownSeconds > 0 && { breakdown }),
     };
   }
@@ -122,13 +125,15 @@ export class RenderScale {
   // Détail d'une image dans l'encadré de mesure : durée d'une image, part de Babylon (préparation du rendu, objets,
   // animations), part du jeu (voir time), reste (interface React, navigateur, attente de la carte graphique), appels de
   // dessin et objets dessinés.
-  // Toujours actif (détail envoyé en télémétrie) ; le test de vitesse de calcul, qui bloque 300 ms, seulement avec ?stats.
+  // Toujours actif (détail envoyé en télémétrie), comme le test de vitesse de calcul (décidé le 2026-12-12 : repérer les
+  // appareils lents chez tous les joueurs) : il bloque 300 ms, à la création du jeu, derrière l'écran « Connexion au
+  // serveur » (rien n'y bouge).
   attachScene(scene: Scene) {
     this.scene = scene;
+    this.cpuMs = cpuBenchmark();
     if (this.devBox) {
       // Pour l'analyse depuis la console (?stats seulement) : window.arenaScene.
       (window as unknown as { arenaScene?: Scene }).arenaScene = scene;
-      this.cpuMs = cpuBenchmark();
     }
     this.instrumentation = new SceneInstrumentation(scene);
     this.instrumentation.captureFrameTime = true;
