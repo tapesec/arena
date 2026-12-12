@@ -12,6 +12,8 @@
 // commit) relie chaque erreur au déploiement et à ses source maps (envoyées par @sentry/vite-plugin, voir
 // vite.config.ts).
 
+import { isStaleVersion } from "./staleChunks";
+
 // Adresse d'envoi du projet « arena » : publique par nature (elle figure dans le code de toute page qui l'utilise).
 const DSN = "https://81bc8a831d9b36741c140991aed4c4ae@o235698.ingest.us.sentry.io/4512555967840256";
 const MAX_PER_MINUTE = 5;
@@ -57,7 +59,9 @@ export function startErrorReporting() {
           ...defaults.filter((integration) => integration.name !== "Breadcrumbs" && integration.name !== "Console"),
           Sentry.breadcrumbsIntegration({ dom: false }),
         ],
-        beforeSend(event, hint) {
+        async beforeSend(event, hint) {
+          // Errors of a tab running an outdated version, about to reload (staleChunks.ts).
+          if (await isStaleVersion()) return null;
           const error = hint.originalException;
           // Clé stable d'une même erreur (le nom et le message, ou le type et la valeur relevés par Sentry).
           const exception = event.exception?.values?.[0];
