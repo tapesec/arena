@@ -78,7 +78,8 @@ resource "aws_s3_bucket_policy" "dev_assets" {
 # Utilisateur des orbs Amp (machines de développement dans le cloud), avec AWS_ACCESS_KEY_ID et AWS_SECRET_ACCESS_KEY
 # rangés dans les secrets Amp. La clé d'accès se crée à la main dans la console IAM (pas par Terraform : elle serait
 # écrite dans l'état). Lecture de ce bucket (npm run assets:pull) et ajout de fichiers (npm run assets:push, voir
-# dev_assets_push plus bas) ; publication des assets de production, voir assets.tf. Ni suppression, ni autre ressource.
+# dev_assets_push plus bas) ; publication des assets de production, voir assets.tf ; lecture de la télémétrie, voir
+# orb_telemetry_read plus bas. Ni suppression, ni autre écriture.
 resource "aws_iam_user" "dev_assets_reader" {
   name = "arena-orb-assets"
 }
@@ -121,6 +122,39 @@ resource "aws_iam_user_policy" "dev_assets_push" {
         Effect   = "Allow"
         Action   = ["s3:PutObject", "s3:AbortMultipartUpload"]
         Resource = "${aws_s3_bucket.dev_assets.arn}/*"
+      },
+    ]
+  })
+}
+
+# Lecture de la télémétrie du jeu depuis les orbs Amp (décidé le 2026-12-12), pour lire l'entonnoir du tutoriel et les
+# autres tableaux : requêtes Logs Insights et lecture des événements du groupe /arena/events (voir observability.tf),
+# tableau de bord et métriques. Rien en écriture. Les événements portent l'identifiant de visiteur tiré au hasard, ni IP
+# ni pseudo. GetQueryResults, StopQuery, DescribeLogGroups et GetMetricData ne se restreignent pas à une ressource.
+resource "aws_iam_user_policy" "orb_telemetry_read" {
+  name = "lecture-telemetrie"
+  user = aws_iam_user.dev_assets_reader.name
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid      = "QueryEvents"
+        Effect   = "Allow"
+        Action   = ["logs:StartQuery", "logs:FilterLogEvents", "logs:GetLogEvents"]
+        Resource = [aws_cloudwatch_log_group.events.arn, "${aws_cloudwatch_log_group.events.arn}:*"]
+      },
+      {
+        Sid      = "QueryResults"
+        Effect   = "Allow"
+        Action   = ["logs:GetQueryResults", "logs:StopQuery", "logs:DescribeLogGroups", "cloudwatch:GetMetricData"]
+        Resource = "*"
+      },
+      {
+        Sid      = "Dashboard"
+        Effect   = "Allow"
+        Action   = "cloudwatch:GetDashboard"
+        Resource = aws_cloudwatch_dashboard.main.dashboard_arn
       },
     ]
   })

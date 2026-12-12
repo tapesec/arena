@@ -3,6 +3,7 @@ import { StateView } from "@colyseus/schema";
 import {
   CONTROL_RULES,
   NO_INPUT,
+  SPELL_RANGE,
   STICK_DISTANCE,
   TICK_RATE,
   TRAINING_ALLY_ID,
@@ -121,6 +122,10 @@ const TRAINING_BOTS: TrainingBot[] = [
   { id: "bot-pretre-e", name: "Vesna", classId: "pretre", team: 1, spot: { x: 3, z: 2.5 } },
 ];
 const ENEMY_HP = 0.4;
+// Vie des ennemis au début de l'étape finish : l'assaut dure une dizaine de secondes.
+const FINISH_HP = 0.6;
+// Étape finish : Lyra lance un Trait de feu toutes les BOLT_EVERY_MS millisecondes (2 s d'incantation, 2 s de pause).
+const BOLT_EVERY_MS = 4000;
 const ENEMY_MIN_HP = 0.2;
 // En développement, le client peut demander à commencer à une étape (?step=<id>), pour tester la fin du tutoriel.
 const IS_DEV = process.env.NODE_ENV !== "production";
@@ -182,6 +187,8 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
   private who: Record<string, string | number | boolean> = {};
   private endReason: TrainingEndReason | null = null;
   private stepStartedMs = 0;
+  // Étape finish : moment (millisecondes de salle) où Lyra peut lancer son prochain Trait de feu.
+  private boltReadyMs = 0;
   // Bots alliés (les ennemis, passifs, n'ont pas de cerveau) ; chemins sur l'arène d'entraînement.
   private bots: BotBrain[] = [];
   private pathfinder: Pathfinder | null = null;
@@ -540,14 +547,19 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
     if (step.id === "contested") this.chased = false;
     if (step.id === "pickup") this.control.addPickup(PICKUP_SPOT.x, PICKUP_SPOT.z, PICKUP_ZONE);
     if (index >= TRAINING_STEPS.findIndex((s) => s.id === "bots") && index < TRAINING_STEPS.findIndex((s) => s.id === "abilities")) this.addBots();
-    // Un ennemi tombé d'un seul gros coup avant l'étape finish se relève : c'est elle qui demande d'en abattre un.
+    // Étape finish : un ennemi tombé d'un seul gros coup avant elle se relève (c'est elle qui demande d'en abattre un),
+    // et chacun remonte à FINISH_HP de sa vie : le joueur a le temps de frapper.
     if (step.id === "finish") {
       for (const bot of TRAINING_BOTS) {
-        if (bot.team !== 1 || this.combat.players.get(bot.id)?.alive !== false) continue;
-        this.combat.respawn(bot.id, bot.spot, facingTowards(bot.spot, STELE));
-        const unit = this.combat.players.get(bot.id)!;
-        unit.state.hp = Math.round(unit.state.maxHp * ENEMY_MIN_HP);
+        if (bot.team !== 1) continue;
+        // Relevé, il repart de toute sa vie (initVitals) : ramené à FINISH_HP comme les autres.
+        const dead = this.combat.players.get(bot.id)?.alive === false;
+        if (dead) this.combat.respawn(bot.id, bot.spot, facingTowards(bot.spot, STELE));
+        const unit = this.combat.players.get(bot.id);
+        const hp = unit ? Math.round(unit.state.maxHp * FINISH_HP) : 0;
+        if (unit) unit.state.hp = dead ? hp : Math.max(unit.state.hp, hp);
       }
+      this.boltReadyMs = 0;
     }
     // Le soin demande un allié blessé, même si le joueur l'a déjà soigné avant.
     const ally = this.combat.players.get(ALLY_ID);
@@ -621,12 +633,34 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
   private driveBots(dt: number) {
     const visible = new Set(this.step.id === "finish" ? this.combat.players.keys() : []);
     for (const bot of this.bots) {
-      // Dernière étape : les bots vont au contact de la cible de « Assistez-moi » et ne la frappent qu'en attaque
-      // automatique, sans compétences (ni la Rage de la Lame) : elle tombe lentement, le joueur a le temps de frapper.
+      // Dernière étape : Kaelen, la Lame, va au contact de la cible de « Assistez-moi » et ne la frappe qu'en attaque
+      // automatique (ni Rage ni autre technique) ; Lyra, l'Arcaniste, lui lance des Traits de feu à distance. La cible
+      // tombe sans hâte : le joueur a le temps de frapper.
       const target = this.step.id === "finish" && bot.order?.kind === "assist" ? bot.order.target : null;
       if (target?.alive) {
         const unit = bot.player;
         const yaw = facingTowards(unit.state, target.state);
+        if (unit.classDef.id === "arcaniste") {
+          unit.targetId = target.id;
+          unit.state.attacking = false;
+          // Immobile pendant l'incantation (bouger la couperait) et pendant sa pause ; elle s'approche si la cible est
+          // trop loin, ou si le sort ne peut pas partir (un obstacle entre elles), jusqu'au contact au plus.
+          if (unit.state.castAbility || this.elapsedMs < this.boltReadyMs) {
+            this.combat.setInput(unit.id, NO_INPUT);
+            continue;
+          }
+          this.combat.faceTarget(unit.id);
+          const near = distance(unit.state, target.state) <= SPELL_RANGE - 4;
+          if (!near || !this.combat.canUse(unit.id, "firebolt")) {
+            const contact = distance(unit.state, target.state) <= STICK_DISTANCE;
+            this.combat.setInput(unit.id, contact ? NO_INPUT : { ...NO_INPUT, up: true, steer: true, yaw });
+            continue;
+          }
+          this.combat.setInput(unit.id, NO_INPUT);
+          this.combat.useAbility(unit.id, "firebolt");
+          this.boltReadyMs = this.elapsedMs + BOLT_EVERY_MS;
+          continue;
+        }
         const far = distance(unit.state, target.state) > STICK_DISTANCE + 0.3;
         this.combat.setInput(unit.id, { ...NO_INPUT, up: far, steer: true, yaw });
         unit.targetId = target.id;
