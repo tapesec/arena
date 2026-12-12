@@ -10,6 +10,8 @@ import { currentVisitor } from "./visitor";
 const viaVite = import.meta.env.DEV || import.meta.env.VITE_LOCAL_PREVIEW === "1";
 const serverUrl = import.meta.env.VITE_SERVER_URL ?? (viaVite ? `${window.location.origin}/colyseus` : window.location.origin);
 const client = new Client(serverUrl);
+// Événements de l'accueil (voir homeEvents.ts), reçus par le serveur de jeu.
+export const EVENTS_URL = `${serverUrl}/events`;
 
 // Joins the game waiting for players, or opens a new one, under the nickname typed on the home screen. With an invite
 // link: the inviter's game, in their team. The visitor ID (see visitor.ts) goes with the request, for player return

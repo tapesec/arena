@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { NO_INPUT } from "@arena/shared";
-import { ActionCounter, browserFamily, sanitizeBench, sanitizePerf, snapshot, trackRoom, untrackRoom, visitorOf } from "./telemetry";
+import { ActionCounter, browserFamily, sanitizeBench, sanitizeHomeEvent, sanitizePerf, snapshot, trackRoom, untrackRoom, visitorOf } from "./telemetry";
 
 describe("télémétrie", () => {
   it("reconnaît la famille de navigateur, sans garder le User-Agent", () => {
@@ -111,5 +111,28 @@ describe("visitor ID (player return measurement)", () => {
     assert.deepEqual(visitorOf({ visitor: { id, since: today + 5, src: "direct" } }, today), {});
     assert.deepEqual(visitorOf({ visitor: { id, since: 100, src: "direct" } }, today), {});
     assert.deepEqual(visitorOf({ visitor: { id, since: "20797", src: "direct" } }, today), {});
+  });
+  it("garde des événements de l'accueil seulement les événements, boutons et champs prévus", () => {
+    const session = "0d3c2b7a-1f2e-4c5d-8a9b-0c1d2e3f4a5b";
+    const today = 20800;
+    const iphone = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1";
+    const visitor = { id: "11111111-2222-4333-8444-555555555555", since: 20799, src: "reddit" };
+    assert.deepEqual(
+      sanitizeHomeEvent({ event: "home_click", session, button: "play", seconds: 12.6, lang: "fr", src: "direct", visitor, name: "Lionel", ip: "1.2.3.4" }, iphone, today),
+      // src : la source de cette visite, pas celle de la première visite du visiteur (reddit).
+      { event: "home_click", session, browser: "Safari", mobile: true, seconds: 13, lang: "fr", button: "play", visitor: visitor.id, since: 20799, src: "direct" },
+    );
+    // Un événement ou un bouton inconnu, une session qui n'est pas un UUID : rien.
+    assert.equal(sanitizeHomeEvent({ event: "join", session }, iphone, today), null);
+    assert.equal(sanitizeHomeEvent({ event: "home_click", session, button: "admin" }, iphone, today), null);
+    assert.equal(sanitizeHomeEvent({ event: "home_view", session: "x" }, iphone, today), null);
+    // Valeurs hors bornes ignorées, l'événement gardé.
+    assert.deepEqual(sanitizeHomeEvent({ event: "home_view", session, seconds: -1, auto: "hack", src: "a b", first: true }, undefined, today), {
+      event: "home_view",
+      session,
+      browser: "Inconnu",
+      mobile: false,
+      first: true,
+    });
   });
 });
