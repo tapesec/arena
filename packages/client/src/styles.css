@@ -2663,6 +2663,12 @@ html.touch .training-guide {
   transform: translateX(-50%);
 }
 
+/* La flèche monte vers un élément du haut de l'écran (la jauge des soleils) : la bulle descend d'autant pour ne pas être
+   recouverte (la bulle est dans le calque réduit du HUD, la flèche non). */
+html.touch .training-guide.training-guide-low {
+  top: calc(env(safe-area-inset-top) + 52px + 56px / var(--hud-scale, 1));
+}
+
 html.touch .training-portrait {
   width: 72px;
 }
@@ -5315,9 +5321,13 @@ html.touch .tutorial-nav .secondary-button { padding: 6px 14px; font-size: 13px;
   z-index: 15;
 }
 .training-map canvas { display: block; width: 100%; height: 100%; }
+/* Au doigt : au centre, sous la bulle, entre le joystick et les boutons d'action (qu'elle ne doit pas couvrir). */
 html.touch .training-map {
-  left: auto;
-  right: calc(env(safe-area-inset-right) + 12px);
-  transform: translateY(-50%);
-  width: min(48vh, 300px);
+  /* La bulle est dans le calque du HUD, réduit de --hud-scale : elle finit vers 240 px de haut avant réduction.
+     En bas, la carte laisse voir la rangée du groupe. */
+  top: calc(env(safe-area-inset-top) + 244px * var(--hud-scale, 1));
+  transform: translateX(-50%);
+  left: 50%;
+  width: auto;
+  height: min(calc(100vh - env(safe-area-inset-top) - 244px * var(--hud-scale, 1) - 42px - env(safe-area-inset-bottom)), 320px);
 }

@@ -40,7 +40,7 @@ const STEP_FOCUS: Partial<Record<TrainingStepId, string>> = {
   orderTake: IS_TOUCH ? ".touch-orders" : ALLY_TILE,
   autoAttack: IS_TOUCH ? ".touch-attack" : "",
   targetFrame: ".unit-card-mirror, .combat-afflictions-mirror",
-  abilities: IS_TOUCH ? ".touch-pad" : ".hotbar",
+  abilities: IS_TOUCH ? ".touch-pad .slot" : ".hotbar",
   rooted: ".combat-afflictions-mirror",
   targetAlly: ALLY_TILE,
   protect: ALLY_TILE,
@@ -170,7 +170,7 @@ export function TrainingBar() {
           document.body,
         )}
       {step && info && (
-        <div className="training-guide">
+        <div className={`training-guide${shown?.up ? " training-guide-low" : ""}`}>
           <img className="training-portrait" src={GUIDE_PORTRAIT} alt="" aria-hidden="true" />
           <div className={`training-bubble training-${info.kind}`} role="status" aria-live="polite">
             <h2 className="training-title">{t(`training.${step}.title` as TextKey)}</h2>
