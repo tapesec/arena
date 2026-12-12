@@ -25,6 +25,10 @@ export interface TrainingStep {
   retry?: string;
 }
 
+// Titre à l'arrivée dans le tutoriel (voir client/src/hud/TrainingBar) : pendant ce temps, la salle est figée (le joueur
+// ne bouge pas) et la première étape n'a pas commencé.
+export const TRAINING_INTRO_SECONDS = 3.5;
+
 export const TRAINING_STEPS = [
   // Se déplacer, avant tout le reste (le personnage est déjà un Gardien).
   { id: "move", kind: "action", classId: "gardien" },

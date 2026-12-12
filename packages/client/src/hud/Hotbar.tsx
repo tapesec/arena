@@ -16,12 +16,12 @@ import { formatDecimal, t } from "../i18n";
 import { useHudStore } from "../store";
 import { AbilityTooltip } from "./AbilityTooltip";
 
-// Tutoriel : la barre ne montre que les compétences déjà présentées (null : toutes). Les autres cases restent à leur
-// place, vides, pour que chaque compétence garde sa touche.
+// Tutoriel : la barre ne montre que les compétences déjà présentées (null : toutes ; aucune pendant le titre d'arrivée,
+// avant la première étape). Les autres cases restent à leur place, vides, pour que chaque compétence garde sa touche.
 export function useShownAbilities(): Set<string> | null {
   const training = useHudStore((s) => s.training);
   const step = useHudStore((s) => s.trainingStep);
-  return training && step ? trainingAbilities(step) : null;
+  return training ? (step ? trainingAbilities(step) : new Set()) : null;
 }
 
 // Barre d'action : une case par compétence, avec son icône (couleur de son école), sa touche, sa recharge en cadran

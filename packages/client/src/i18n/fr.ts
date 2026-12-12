@@ -19,6 +19,8 @@ export const fr: Record<TextKey, string> = {
   "home.audienceOptOut": "Ne pas être compté",
 
   "training.skip": "Passer le tutoriel",
+  "training.intro.eyebrow": "Camp d'entraînement",
+  "training.intro.sub": "Tutoriel",
   "training.next": "Suivant",
   "training.retry": "Recommencer",
   "training.play": "Jouer une partie",
