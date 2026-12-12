@@ -293,6 +293,7 @@ export const fr: Record<TextKey, string> = {
   "kill.spoken": "{killer} a éliminé {victim} ({move})",
   "match.spectator": "Mode spectateur",
   "match.spectatorHint": "{up}{left}{down}{right} déplace la caméra · V revient à votre corps",
+  "match.spectatorHintTouch": "faites glisser votre pouce à gauche pour déplacer la caméra",
   "end.draw": "Égalité",
   "end.victory": "Victoire",
   "end.defeat": "Défaite",
