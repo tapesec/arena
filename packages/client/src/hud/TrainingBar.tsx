@@ -35,6 +35,7 @@ const ALLY_BUFF = IS_TOUCH ? ".unit-card-mirror .unit-buffs > *" : ".group-tile:
 const STEP_FOCUS: Partial<Record<TrainingStepId, string>> = {
   move: IS_TOUCH ? ".joystick-base" : "",
   pickup: ".control-res.control-ally",
+  final: ".control-res.control-ally",
   bots: IS_TOUCH ? ".strip-cell:nth-child(2), .strip-cell:nth-child(3)" : ".group-tile:nth-child(2), .group-tile:nth-child(3)",
   orderTake: IS_TOUCH ? ".touch-orders" : ALLY_TILE,
   autoAttack: IS_TOUCH ? ".touch-attack" : "",
