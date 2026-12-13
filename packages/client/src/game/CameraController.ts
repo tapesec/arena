@@ -18,9 +18,9 @@ export const GAME_CAMERA = { fov: FOV, beta: BETA, radius: DEFAULT_RADIUS };
 // Fraction de zoom par cran de molette (deltaY ≈ 100 par cran).
 const ZOOM_SPEED = 0.001;
 
-// Caméra fixe (décidé le 2026-11-30, pour le portage sur téléphone et tablette) : elle suit le joueur sans jamais
-// tourner. Son orientation est posée une fois (faceTowards, dans le dos du personnage à son apparition) ; seule la
-// molette change quelque chose (le zoom).
+// Fixed camera (decided 2026-11-30, for the phone and tablet port): it follows the player without ever turning. Its
+// orientation is set by faceTowards (north up in a match, see Game.updateCamera); only the wheel changes something
+// (the zoom).
 export class CameraController {
   readonly camera: ArcRotateCamera;
 

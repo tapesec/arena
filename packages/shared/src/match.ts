@@ -82,8 +82,8 @@ export function startZoneOf(team: number, campSwap: boolean): StartZone {
   return START_ZONES[campOfTeam(team, campSwap)];
 }
 
-// Orientation d'un personnage à son apparition (début de partie, réapparition) : tourné vers le centre de l'arène.
-// La caméra fixe se place dans son dos (voir Game.updateCamera).
+// Facing of a character when it appears (match start, respawn): towards the centre of the arena. In the tutorial the
+// fixed camera stands behind it; in a match the camera faces north (see Game.updateCamera).
 export function startFacingOf(team: number, campSwap: boolean): number {
   const zone = startZoneOf(team, campSwap);
   return Math.atan2(-zone.x, -zone.z);
