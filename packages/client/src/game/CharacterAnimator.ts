@@ -400,6 +400,7 @@ export class CharacterAnimator {
   }
 
   private startSequence(abilityId: string, entry: AbilityAnimation, origin: number, released: boolean) {
+    this.heldHit = null;
     this.stopSequence();
     this.sequence = { abilityId, entry, origin, released, clip: -1, group: null, endedAt: null, run: ++this.runs };
     this.advanceSequence(this.sequence, performance.now() / 1000);
@@ -412,6 +413,7 @@ export class CharacterAnimator {
 
   // Rend la main aux animations courantes (fondu vers l'attente ou le déplacement).
   private stopSequence() {
+    this.heldHit = null;
     const sequence = this.sequence;
     if (!sequence) return;
     this.sequence = null;
