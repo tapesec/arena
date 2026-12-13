@@ -116,6 +116,8 @@ export class CharacterAnimator {
   // une auto-attaque ne coupe pas une compétence (la transformation de la Rage dure plus de 2 s).
   private actionKind: "attack" | "ability" | "reaction" = "attack";
   private lastReaction = -Infinity;
+  // Hit taken while a cast gesture protected the character, and when (seconds): played if that hit breaks the cast.
+  private heldHit: { reaction: Reaction; at: number } | null = null;
   // Étape du stun en cours : rien, « non » de la tête joué, ou titubation.
   private stunStage: "none" | "getup" | "dazed" = "none";
   private stunned = false;
@@ -218,8 +220,12 @@ export class CharacterAnimator {
     // Un personnage stun encaisse (il recule) mais ne pare pas.
     if (reaction === "block" && this.stunned) return;
     if (reaction !== "stun") {
-      if (this.action?.isPlaying && this.actionKind === "ability") return;
-      if (this.performingAbility) return;
+      if ((this.action?.isPlaying && this.actionKind === "ability") || this.performingAbility) {
+        // A cast gesture: the hit may break it (interruptCast), it then plays this reaction; the stronger one is kept.
+        if (reaction !== "block" && this.sequence && !this.sequence.released && !(this.heldHit?.reaction === "heavy" && now - this.heldHit.at <= REACTION_INTERVAL))
+          this.heldHit = { reaction, at: now };
+        return;
+      }
       if (now - this.lastReaction < REACTION_INTERVAL) return;
     }
     this.lastReaction = now;
@@ -240,14 +246,18 @@ export class CharacterAnimator {
     this.playAction(reaction.animation, "reaction", reaction.rate, reaction.start, reaction.end);
   }
 
-  // Cast interrupted (movement, Silence, damage…): the gesture stops at once. Broken by a hit, the hit reaction
-  // replaces it right away (the hit itself may have arrived while the gesture still protected it).
+  // Cast interrupted (movement, Silence, damage…): the gesture stops at once. Broken by a hit that the gesture kept
+  // from reacting (see react), that reaction replaces it right away. A hit with a tuned reaction was not held: it plays
+  // at its impact (reactTuned), now that the gesture is gone.
   interruptCast(byHit = false) {
+    const held = this.heldHit;
+    this.heldHit = null;
     const casting = !!this.sequence && !this.sequence.released;
     if (casting) this.stopSequence();
-    if (!casting || !byHit || this.stunned) return;
-    this.lastReaction = performance.now() / 1000;
-    this.playAction(REACTIONS.light, "reaction");
+    const now = performance.now() / 1000;
+    if (!casting || !byHit || this.stunned || !held || now - held.at > REACTION_INTERVAL) return;
+    this.lastReaction = now;
+    this.playAction(REACTIONS[held.reaction], "reaction");
   }
 
   update(input: AnimationInput) {
