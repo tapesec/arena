@@ -942,7 +942,7 @@ export class Game {
     if (this.training)
       this.room.onMessage(TRAINING_STEP_MESSAGE, ({ step }: { step: TrainingStepId }) => {
         hud.setTrainingStep(step);
-        // A key held through the intro already moves the player: no hint then.
+        // Touch: a thumb already on the joystick through the intro moves the player, no ghost thumb then.
         if (step === "move") {
           hud.setTrainingMoved(!!this.sentInput.up);
           hud.setTrainingCircles(false);
@@ -959,7 +959,8 @@ export class Game {
         if (index === 0) useHudStore.getState().setTrainingCircles(true);
         const reached = this.waypointSpots[index - 1];
         if (reached) this.trainingWaypoints?.burst(reached);
-        audio.play("abilityReady");
+        // Chime: a circle reached, or the four keys pressed (on touch the circles come out at once: no chime).
+        if (index > 0 || !IS_TOUCH) audio.play("abilityReady");
         this.trainingWaypoints?.show(this.waypointSpots[index] ?? null);
       });
     this.room.onMessage("combat", (event: CombatEvent) => {

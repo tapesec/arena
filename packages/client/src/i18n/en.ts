@@ -31,7 +31,7 @@ export const en = {
   "training.play": "Play a match",
   "training.move.title": "Move around",
   "training.move.text": "Good! Now walk into the glowing circles, one after the other.",
-  "training.move.keys": "Press each of your movement keys once: {up}, {left}, {down} and {right}.",
+  "training.move.keys": "Press each of your movement keys once: {up}, {left}, {down} and {right} (or the arrow keys).",
   "training.move.touch": "Slide your thumb on the left half of the screen to walk into the glowing circles, one after the other.",
   "training.welcome.title": "Welcome to the training ground",
   "training.welcome.text": "I'm the camp's bard, and I'll be your guide. Brakk, in the middle, is your sparring partner. You start as a Guardian, a melee fighter built for defense.",

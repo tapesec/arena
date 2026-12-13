@@ -134,6 +134,8 @@ export function TrainingBar() {
     setPressed(new Set());
     let done = new Set<MoveKey>();
     const onKey = (event: KeyboardEvent) => {
+      // Keys used in the help window do not move the character (see KeyboardInput): they do not count either.
+      if (useHudStore.getState().tutorialOpen) return;
       const key = moveKeyOf(event.code);
       if (!key || done.has(key)) return;
       done = new Set(done).add(key);

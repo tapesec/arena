@@ -255,7 +255,7 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
     },
     // Move step: the player pressed each movement key (on touch, sent right away); the first circle appears.
     [TRAINING_KEYS_DONE_MESSAGE]: () => {
-      if (this.state.phase !== "fighting" || this.step.id !== "move" || this.keysDone) return;
+      if (this.state.phase !== "fighting" || this.introUntilMs || this.step.id !== "move" || this.keysDone) return;
       this.keysDone = true;
       this.broadcast(TRAINING_WAYPOINT_MESSAGE, { index: 0 });
     },

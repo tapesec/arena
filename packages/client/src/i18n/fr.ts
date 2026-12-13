@@ -29,7 +29,7 @@ export const fr: Record<TextKey, string> = {
   "training.play": "Jouer une partie",
   "training.move.title": "Déplace-toi",
   "training.move.text": "Bien\u00a0! Maintenant, marche jusqu'aux cercles lumineux, l'un après l'autre.",
-  "training.move.keys": "Appuie une fois sur chacune de tes touches de déplacement\u00a0: {up}, {left}, {down} et {right}.",
+  "training.move.keys": "Appuie une fois sur chacune de tes touches de déplacement\u00a0: {up}, {left}, {down} et {right} (ou les flèches).",
   "training.move.touch": "Fais glisser ton pouce sur la moitié gauche de l'écran pour marcher jusqu'aux cercles lumineux, l'un après l'autre.",
   "training.welcome.title": "Bienvenue au camp d'entraînement",
   "training.welcome.text": "Je suis le barde du camp, je vais te guider. Brakk, au centre, est ton partenaire d'entraînement. Tu commences en Gardien, un combattant au corps à corps spécialisé en défense.",
