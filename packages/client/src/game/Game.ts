@@ -205,6 +205,11 @@ const TARGET_MARKER_COLOR = new Color3(1, 0.2, 0.2);
 const TARGET_MARKER_ALLY = new Color3(0.3, 0.95, 0.4);
 const SELF_MARKER_COLOR = new Color3(1, 0.8, 0.3);
 const TARGET_MARKER_BLOCKED = new Color3(0.45, 0.45, 0.45);
+// Auto attack on against the targeted enemy: the ring pulses (ATTACK_PULSE_HZ times a second), grows by up to
+// ATTACK_PULSE_GROW and goes from its red to ATTACK_MARKER_BRIGHT, so it reads apart from a mere target.
+const ATTACK_PULSE_HZ = 1.6;
+const ATTACK_PULSE_GROW = 0.12;
+const ATTACK_MARKER_BRIGHT = new Color3(1, 0.62, 0.3);
 const SIGHT_LINE_COLOR = new Color3(1, 0.25, 0.25);
 const SIGHT_LINE_ALLY = new Color3(0.3, 0.95, 0.4);
 const SIGHT_LINE_HEIGHT = new Vector3(0, 0.5, 0);
@@ -289,6 +294,8 @@ export class Game {
   // Anneau doré permanent sous son propre personnage (pour le repérer dans la mêlée).
   private selfMarker!: Mesh;
   private targetMarkerMaterial!: StandardMaterial;
+  // Colour of the ring while auto-attacking, updated in place (the other ring colours are shared constants).
+  private attackMarkerColor = new Color3();
   // Cible cachée par un obstacle : pointillé (rouge ou vert) du joueur à la cible (voir updateTargetMarker).
   private sightLine: LinesMesh | null = null;
   private sightLineDashes = 0;
@@ -914,6 +921,20 @@ export class Game {
     });
   }
 
+  // The local player's attack or ability lands (not a damage over time tick): the target flashes, at the projectile's
+  // arrival for a projectile spell.
+  private flashHit(event: CombatEvent, target: PlayerVisual) {
+    if (event.sourceId !== this.room.sessionId || event.targetId === event.sourceId || !event.amount || event.dot) return;
+    const strong = !!event.crit || event.amount >= HEAVY_HIT;
+    if (!isProjectile(event.abilityId)) {
+      target.flashHit(strong);
+      return;
+    }
+    setTimeout(() => {
+      if (!this.disposed) target.flashHit(strong);
+    }, PROJECTILE_TRAVEL_TIME * 1000);
+  }
+
   // Coup reçu : lueur rouge au bord de l'écran, du côté de l'attaquant pour un coup de mêlée qu'on voit venir, tout
   // autour sinon (sort, dégât sur la durée, attaquant caché) ; un sort à projectile s'allume à son arrivée.
   private showHitGlow(event: CombatEvent) {
@@ -957,6 +978,7 @@ export class Game {
         // Coup critique : gerbe d'étincelles dorées ; sort de feu : la cible brûle un instant.
         if (target && event.crit) this.spellEffects.critHit(target.root);
         if (target) this.spellEffects.magicHit(event.abilityId, target.root);
+        if (target) this.flashHit(event, target);
       }
       if (event.kind === "resurrect") {
         const target = this.players.get(event.targetId);
@@ -1129,7 +1151,9 @@ export class Game {
       case "damage": {
         // Rouge quand ça touche son équipe, clair quand ça touche l'adversaire.
         const ally = target.state.team === this.self?.state.team;
-        this.overlay.addText(anchor, `-${event.amount}`, ally ? "damageTaken" : "damageDealt", event.crit, delay);
+        // The local player's own hits stand out: bigger, with a pop (see WorldOverlay).
+        const mine = event.sourceId === this.room.sessionId;
+        this.overlay.addText(anchor, `-${event.amount}`, ally ? "damageTaken" : mine ? "damageMine" : "damageDealt", event.crit, delay);
         break;
       }
       case "heal":
@@ -1556,6 +1580,7 @@ export class Game {
       const casting = enemy && player.isAlive ? player.state.castAbility : "";
       this.overlay.setCast(player.sessionId, player.root, casting, player.state.castElapsed, player.state.castDuration);
     }
+    this.updateTargetBar(currentTarget);
     this.retargetAfterDeath();
     t = perf.time("persos", t);
     this.overlay.update(dt);
@@ -1662,7 +1687,21 @@ export class Game {
     const self = this.self;
     if (target === self) return null;
     if (blocked) return "blocked";
-    return self && target.state.team !== self.state.team ? "enemy" : "ally";
+    if (!self || target.state.team === self.state.team) return "ally";
+    return this.autoAttacking(self, target) ? "attack" : "enemy";
+  }
+
+  // The local player's auto attack is on against this enemy (alive, both of them).
+  private autoAttacking(self: PlayerVisual, target: PlayerVisual): boolean {
+    return self.isAlive && self.state.attacking && target.isAlive && target !== self && target.state.team !== self.state.team;
+  }
+
+  // Health bar above the current target (Warcraft 3 style), not above oneself.
+  private updateTargetBar(target: PlayerVisual | undefined) {
+    const self = this.self;
+    const shown = !!target && target !== self && target.isAlive && target.root.isEnabled();
+    const enemy = !!self && !!target && target.state.team !== self.state.team;
+    this.overlay.setTargetBar(shown ? target!.sessionId : null, target?.state.hp ?? 0, target?.state.maxHp ?? 0, enemy ? "enemy" : "ally");
   }
 
   // Ligne de vue coupée entre le joueur (vivant) et sa cible (vivante) : calculée une fois par image.
@@ -1684,7 +1723,16 @@ export class Game {
     this.targetMarker.setEnabled(!!target);
     if (target) this.targetMarker.position.set(target.root.position.x, target.groundY + 0.06, target.root.position.z);
     const enemy = !!self && !!target && target.state.team !== self.state.team;
-    this.targetMarkerMaterial.emissiveColor = blocked ? TARGET_MARKER_BLOCKED : enemy ? TARGET_MARKER_COLOR : TARGET_MARKER_ALLY;
+    if (!blocked && self && target && this.autoAttacking(self, target)) {
+      // Auto attack on: the ring pulses, bigger and brighter.
+      const pulse = 0.5 + 0.5 * Math.sin((performance.now() / 1000) * ATTACK_PULSE_HZ * 2 * Math.PI);
+      this.targetMarker.scaling.setAll(1 + ATTACK_PULSE_GROW * pulse);
+      Color3.LerpToRef(TARGET_MARKER_COLOR, ATTACK_MARKER_BRIGHT, pulse, this.attackMarkerColor);
+      this.targetMarkerMaterial.emissiveColor = this.attackMarkerColor;
+    } else {
+      this.targetMarker.scaling.setAll(1);
+      this.targetMarkerMaterial.emissiveColor = blocked ? TARGET_MARKER_BLOCKED : enemy ? TARGET_MARKER_COLOR : TARGET_MARKER_ALLY;
+    }
     if (!blocked) {
       this.sightLine?.setEnabled(false);
       return;

@@ -14,6 +14,7 @@ import { abilityColor, abilityIcon } from "../abilityBar";
 import { abilityStatus, errorText } from "../abilityStatus";
 import { formatDecimal, t } from "../i18n";
 import { useHudStore } from "../store";
+import { ATTACK_SWORDS_SVG } from "../attackIcon";
 import { AbilityTooltip } from "./AbilityTooltip";
 
 // Tutoriel : la barre ne montre que les compétences déjà présentées (null : toutes ; aucune pendant le titre d'arrivée,
@@ -37,6 +38,7 @@ export function Hotbar() {
 
   return (
     <div className="hotbar">
+      <AttackSlot attacking={self.attacking} onClick={() => actions?.toggleAttack()} />
       {barAbilities(classDef).map((abilityId, index) => (
         <AbilitySlot
           key={abilityId}
@@ -50,6 +52,23 @@ export function Hotbar() {
           onClick={() => actions?.castAbility(abilityId)}
         />
       ))}
+    </div>
+  );
+}
+
+// Auto attack toggle (R), left of the abilities: lit while the auto attack is on, so it reads apart from a mere target.
+function AttackSlot({ attacking, onClick }: { attacking: boolean; onClick: () => void }) {
+  return (
+    <div
+      role="button"
+      aria-pressed={attacking}
+      aria-label={t("touch.attack")}
+      title={`${t("touch.attack")} (R)`}
+      className={`slot slot-attack${attacking ? " slot-attack-on" : ""}`}
+      onClick={onClick}
+    >
+      <span className="slot-icon" dangerouslySetInnerHTML={{ __html: ATTACK_SWORDS_SVG }} />
+      <span className="slot-key">R</span>
     </div>
   );
 }

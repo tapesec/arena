@@ -5,6 +5,7 @@ import { CreateCapsule } from "@babylonjs/core/Meshes/Builders/capsuleBuilder";
 import { CreateCylinder } from "@babylonjs/core/Meshes/Builders/cylinderBuilder";
 import "@babylonjs/core/Rendering/outlineRenderer"; // Effet de bord : active renderOutline (contour au survol).
 import type { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
@@ -85,6 +86,14 @@ const BOSS_HITBOX_SCALE = 4;
 const BOSS_HITBOX_HEIGHT_SCALE = 3;
 // Épaisseur du contour au survol : en mètres sur un personnage chargé (voir outline), en unités du maillage sur la capsule.
 const HOVER_OUTLINE_WIDTH = 0.03;
+// Hit flash when the local player's attack or ability lands: a bright overlay that fades out over HIT_FLASH_MS,
+// with a small squash of the body (HIT_SQUASH of its height at the impact, recovering over the same time).
+const HIT_FLASH_MS = 170;
+const HIT_FLASH_COLOR = new Color3(1, 0.97, 0.88);
+const HIT_FLASH_ALPHA = 0.55;
+const HIT_SQUASH = 0.09;
+// Model pieces left out of the flash, like the outline (see NO_SHADOW_PIECES in characterAssets.ts).
+const NO_FLASH_PIECES = /^(Eyes|Eyebrows)/;
 const DEAD_COLOR = new Color3(0.3, 0.3, 0.3);
 
 // Couleur de la capsule provisoire, vue par le joueur local (comme les pseudos) : bleue pour son équipe, rouge pour
@@ -156,6 +165,10 @@ export class PlayerVisual {
   // Hauteur de la projection en cours (m) : la caméra et les repères au sol la retranchent (voir groundY).
   private liftHeight = 0;
   private liftEnd = 0;
+  // Hit flash in progress (see flashHit): start time (-1 when none) and strength (0 to 1).
+  private flashAt = -1;
+  private flashStrength = 1;
+  private flashMeshes: AbstractMesh[] = [];
 
   constructor(
     private readonly scene: Scene,
@@ -283,6 +296,41 @@ export class PlayerVisual {
     const camp = campOf(this.team, campSwap);
     if (this.state.classId !== this.modelClass || camp !== this.modelCamp) this.loadModel(camp);
     this.updateAnimation();
+    if (this.flashAt >= 0) this.updateHitFlash(performance.now());
+  }
+
+  // The local player's attack or ability landed on this character: a short bright flash and a small squash.
+  // The Kraken has its own flash (see BossModel).
+  flashHit(strong: boolean) {
+    if (this.boss || this.disposed || !this.isAlive) return;
+    // A previous flash still running on other meshes (the model replaced the capsule): cleared first.
+    if (this.flashAt >= 0) this.endHitFlash();
+    this.flashMeshes = this.model ? this.model.meshes.filter((mesh) => !NO_FLASH_PIECES.test(mesh.name)) : [this.body, this.nose];
+    for (const mesh of this.flashMeshes) {
+      mesh.renderOverlay = true;
+      mesh.overlayColor = HIT_FLASH_COLOR;
+    }
+    this.flashAt = performance.now();
+    this.flashStrength = strong ? 1 : 0.7;
+  }
+
+  private updateHitFlash(now: number) {
+    const t = (now - this.flashAt) / HIT_FLASH_MS;
+    if (t >= 1) {
+      this.endHitFlash();
+      return;
+    }
+    const fade = (1 - t) * (1 - t) * this.flashStrength;
+    for (const mesh of this.flashMeshes) mesh.overlayAlpha = HIT_FLASH_ALPHA * fade;
+    const squash = HIT_SQUASH * fade;
+    this.root.scaling.set(1 + squash * 0.6, 1 - squash, 1 + squash * 0.6);
+  }
+
+  private endHitFlash() {
+    for (const mesh of this.flashMeshes) mesh.renderOverlay = false;
+    this.flashMeshes = [];
+    this.flashAt = -1;
+    this.root.scaling.setAll(1);
   }
 
   // Hauteur du sol sous le personnage (sans sa projection en l'air) : caméra et repères au sol.

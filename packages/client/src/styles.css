@@ -1930,6 +1930,21 @@ body,
   color: #fff1b8;
 }
 
+/* The local player's own hits: bigger and brighter than its allies' (with a pop, see WorldOverlay). */
+.float-damageMine {
+  color: #ffe066;
+  font-size: 21px;
+  font-weight: 900;
+  text-shadow:
+    0 0 3px #000,
+    0 1px 2px #000,
+    0 0 8px rgba(255, 150, 40, 0.55);
+}
+.float-damageMine.float-big {
+  font-size: 30px;
+  color: #ffb43a;
+}
+
 .float-damageTaken {
   color: #ff5a5a;
 }
@@ -2170,6 +2185,56 @@ body,
 
 .nameplate-target-blocked {
   color: #9a9a9a;
+}
+
+/* Auto-attacked enemy: crossed swords instead of the chevron, bright and pulsing like its ring. */
+.nameplate-target-attack {
+  color: #ff8a4a;
+  filter: drop-shadow(0 0 2px #000) drop-shadow(0 0 5px rgba(255, 90, 40, 0.8));
+}
+.nameplate-target-attack svg {
+  display: block;
+  width: 26px;
+  height: 26px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+
+/* Health bar above the current target (Warcraft 3 style), just under its name, team coloured like its ring. The
+   trail drains after the health, to show the size of each hit. */
+.target-bar {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 64px;
+  height: 7px;
+  box-sizing: content-box;
+  border: 1px solid #000;
+  background: rgba(0, 0, 0, 0.7);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.18);
+  pointer-events: none;
+  will-change: transform;
+}
+.target-bar-fill,
+.target-bar-trail {
+  position: absolute;
+  inset: 0;
+  transform-origin: left center;
+}
+.target-bar-trail {
+  background: #fff3c4;
+  transition: transform 0.35s ease-in 0.25s;
+}
+.target-bar-trail.target-bar-snap {
+  transition: none;
+}
+.target-bar-enemy .target-bar-fill {
+  background: linear-gradient(#ff6a5a, #c8281e);
+}
+.target-bar-ally .target-bar-fill {
+  background: linear-gradient(#7cf58a, #2fa443);
 }
 
 @keyframes target-bob {
@@ -5043,10 +5108,38 @@ html.touch .hud-frames { left: calc((12px + 130px + 12px) / var(--hud-scale, 1))
   justify-content: center;
 }
 .touch-attack svg { width: 38px; height: 38px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
+.touch-attack-icon { display: flex; }
+/* Auto attack on: lit and pulsing, so it reads apart from a mere target. */
 .touch-attack.touch-attack-on {
-  border-color: #ffd76a;
-  color: #ffd76a;
-  box-shadow: 0 0 12px rgba(255, 215, 106, 0.55);
+  border-color: #ffb43a;
+  color: #fff1b8;
+  background: rgba(120, 40, 18, 0.92);
+  animation: attack-on-pulse 1.25s ease-in-out infinite;
+}
+
+/* Auto attack slot of the hotbar (R), left of the abilities. */
+.slot-attack {
+  color: #d8c48a;
+}
+.slot-attack .slot-icon svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+}
+.slot-attack.slot-attack-on {
+  color: #fff1b8;
+  border-color: #ffb43a;
+  background: rgba(120, 40, 18, 0.9);
+  animation: attack-on-pulse 1.25s ease-in-out infinite;
+}
+@keyframes attack-on-pulse {
+  0%, 100% { box-shadow: 0 0 6px rgba(255, 140, 50, 0.45); }
+  50% { box-shadow: 0 0 16px rgba(255, 140, 50, 0.95); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .touch-attack.touch-attack-on,
+  .slot-attack.slot-attack-on { animation: none; box-shadow: 0 0 12px rgba(255, 140, 50, 0.8); }
 }
 
 .touch-utility {
