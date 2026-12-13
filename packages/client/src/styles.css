@@ -2252,6 +2252,16 @@ body,
 .nameplate-has-indicator .nameplate-chevron:not(.nameplate-target-attack) {
   display: none;
 }
+/* Auto attacked target with a control indicator: the swords go up above the indicator (see WorldOverlay). */
+.nameplate-has-indicator .nameplate-target-attack {
+  bottom: calc(100% + 24px);
+}
+
+/* Layers over the characters: control indicators, then names and crossed swords, then damage and other floating texts
+   on top of everything. */
+.status-indicator { z-index: 1; }
+.nameplate { z-index: 2; }
+.float-text { z-index: 3; }
 
 .nameplate-dead {
   opacity: 0.35;

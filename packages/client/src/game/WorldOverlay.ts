@@ -12,9 +12,10 @@ const TEXT_RISE = 45;
 // Au-dessus de la tête des personnages agrandis (2,2 m).
 const BADGE_HEIGHT = 2.6;
 const INDICATOR_HEIGHT = 3.1;
-// Over an auto attacked target, a control indicator sits this many pixels above the name's screen point: above the
-// crossed swords (half the name, the 26 px swords, their 5 px bob, half the indicator), whatever the zoom.
-const ABOVE_SWORDS = 52;
+// Over an auto attacked target, from bottom to top: the name, the control indicator, then the crossed swords (moved up
+// above it, see styles.css). The indicator then sits this many pixels above the name's screen point (half the name and
+// half the indicator), whatever the zoom.
+const INDICATOR_OVER_NAME = 22;
 const TEXT_HEIGHT = 3.35;
 // Bulle de parole d'un bot (réponse à un ordre) : durée d'affichage, dont le fondu final, et hauteur de sa pointe.
 const BUBBLE_DURATION = 2.5;
@@ -90,7 +91,7 @@ interface Badge {
   anchor: TransformNode;
   // Contenu affiché (classe, texte, camp, état), pour ne toucher au DOM que s'il change.
   key: string;
-  // Crossed swords over the name (auto attacked target): they stay, a control indicator goes above them.
+  // Crossed swords over the name (auto attacked target): they stay, above a control indicator.
   attack: boolean;
 }
 
@@ -178,7 +179,7 @@ export class WorldOverlay {
   // Affiche (ou retire, avec null) l'indicateur de contrôle d'un joueur.
   setIndicator(playerId: string, anchor: TransformNode, kind: StatusIndicator | null) {
     // An indicator (Zzz, stars, !!!…) takes the chevron's place (own character or target), just above the name; the
-    // crossed swords of auto attack stay, the indicator goes above them.
+    // crossed swords of auto attack stay, moved up above the indicator.
     this.badges.get(playerId)?.element.classList.toggle("nameplate-has-indicator", !!kind);
     const current = this.indicators.get(playerId);
     if (current?.kind === kind) return;
@@ -375,11 +376,11 @@ export class WorldOverlay {
     }
 
     for (const [playerId, indicator] of this.indicators) {
-      // Above the crossed swords of an auto attacked target, which stay in place: placed from the name, in pixels.
+      // Under the crossed swords of an auto attacked target, right above the name: placed from the name, in pixels.
       const swords = this.badges.get(playerId)?.attack;
       const screen = this.toScreen(indicator.anchor, swords ? BADGE_HEIGHT : INDICATOR_HEIGHT);
       indicator.element.style.opacity = screen ? "1" : "0";
-      if (screen) indicator.element.style.transform = `translate(${screen.x}px, ${screen.y - (swords ? ABOVE_SWORDS : 0)}px) translate(-50%, -50%)`;
+      if (screen) indicator.element.style.transform = `translate(${screen.x}px, ${screen.y - (swords ? INDICATOR_OVER_NAME : 0)}px) translate(-50%, -50%)`;
     }
 
     for (const badge of this.badges.values()) {
