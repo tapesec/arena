@@ -304,6 +304,11 @@ export class Game {
   // Chargement du jeu, suivi pour l'écran de chargement ; dernier pourcentage envoyé au serveur.
   private loading: LoadingTracker;
   private sentLoadPercent = -1;
+  // The page was hidden at some point while loading (other app, locked screen): its loading time includes that pause.
+  private hiddenWhileLoading = typeof document !== "undefined" && document.visibilityState === "hidden";
+  private readonly onVisibility = () => {
+    if (document.visibilityState === "hidden" && this.loading.progress < 1) this.hiddenWhileLoading = true;
+  };
   private pingTimer: ReturnType<typeof setInterval>;
   private perfTimer: ReturnType<typeof setInterval>;
   // Prédiction du déplacement de son propre personnage.
@@ -389,8 +394,18 @@ export class Game {
         // atteindrait sinon 100 % sans eux).
         const launches = [
           () => this.characterAssets.preload(track),
-          // Avec les sons communs remplacés (annonce d'élimination…), pour qu'ils partent à l'heure dès la première fois.
-          () => audio.preloadGame(new Set([...soundRecipes(TUNING), ...Object.values(COMMON_SOUND_CHOICES).flatMap(choiceRecipes), ...Object.values(KRAKEN_SOUNDS)]), [MUSIC.kraken], track),
+          // With the replaced common sounds (elimination announcement…), so they play on time the first time. The
+          // tutorial has no Kraken: neither its sounds nor its music.
+          () =>
+            audio.preloadGame(
+              new Set([
+                ...soundRecipes(TUNING),
+                ...Object.values(COMMON_SOUND_CHOICES).flatMap(choiceRecipes),
+                ...(this.training ? [] : Object.values(KRAKEN_SOUNDS)),
+              ]),
+              this.training ? [] : [MUSIC.kraken],
+              track,
+            ),
           // La carte : sol peint, décors (même géométrie que celle du serveur), rivière, couronne.
           () => void track(this.loadMap(), 30),
           () => void track(this.controlVisuals?.load() ?? Promise.resolve(), 3),
@@ -416,6 +431,7 @@ export class Game {
     this.bindState();
     this.bindMessages();
     this.sendLoadProgress();
+    document.addEventListener("visibilitychange", this.onVisibility);
 
     this.keyboard = new KeyboardInput(
       (keys) => {
@@ -481,6 +497,7 @@ export class Game {
   }
 
   dispose() {
+    document.removeEventListener("visibilitychange", this.onVisibility);
     this.disposed = true;
     this.stirSound?.stop();
     document.documentElement.classList.remove("final-pause");
@@ -548,7 +565,7 @@ export class Game {
     const percent = Math.floor(this.loading.progress * 100);
     if (percent === this.sentLoadPercent) return;
     this.sentLoadPercent = percent;
-    this.room.send("loadProgress", { progress: percent });
+    this.room.send("loadProgress", { progress: percent, ...(this.hiddenWhileLoading && { hidden: true }) });
   }
 
   // Envoie la commande de déplacement (voir moveInput).

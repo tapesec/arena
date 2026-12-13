@@ -102,6 +102,10 @@ locals {
       query = "filter event = \"training_step\" | stats count_distinct(room) as joueurs by index, step, mobile | sort index asc"
     },
     {
+      title = "Tutorial: loading (training_loaded: finished, with its time in seconds; training_leave: left while loading, how far and after how long; mobile: 1 = phone or tablet; hidden: 1 = page hidden during loading, time includes the pause)"
+      query = "filter event = \"training_loaded\" or (event = \"training_leave\" and reason = \"loading\") | stats count(*) as players, pct(load_seconds, 50) as median_s, pct(load_seconds, 90) as p90_s, avg(load_percent) as left_at_percent, avg(seconds) as left_after_s by event, mobile, hidden"
+    },
+    {
       title = "Tutoriel : sorties (skip : passé, done : terminé, quit : page fermée, loading : pendant le chargement)"
       query = "filter event = \"training_leave\" | stats count(*) as joueurs, avg(seconds) as duree_moyenne_s by reason, origin, mobile | sort joueurs desc"
     },

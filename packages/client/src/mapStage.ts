@@ -1,7 +1,7 @@
 import type { Camera } from "@babylonjs/core/Cameras/camera";
 import { IS_TOUCH, LOW_POWER } from "./touch";
 import { mergeStaticDecor, type MergeItem } from "./decorMerge";
-import { mapDecorLibraries } from "./mapAssets";
+import { mapDecorLibraries, mapDecorPath } from "./mapAssets";
 import { zoneCounterpart } from "./zonePlants";
 import { UniversalCamera } from "@babylonjs/core/Cameras/universalCamera";
 import { Ray } from "@babylonjs/core/Culling/ray";
@@ -2758,9 +2758,9 @@ export class MapStage {
     await Promise.allSettled(
       // En jeu : seulement les bibliothèques des pièces de la carte.
       (this.viewer && this.map ? mapDecorLibraries(this.map) : CATALOG.libraries).map(async ({ pack, file }) => {
-        // En jeu publié : les bibliothèques réduites aux pièces de la carte (models/decor, voir build-map-decor) ; sinon
-        // celles de l'éditeur.
-        const url = this.viewer && import.meta.env.PROD ? assetUrl(`models/decor/${file}`) : `/dev-models/decor/${file}`;
+        // Published game: the libraries reduced to this map's pieces (models/decor/<map>/, see build-map-decor);
+        // otherwise the editor's.
+        const url = this.viewer && this.map && import.meta.env.PROD ? assetUrl(mapDecorPath(this.map, file)) : `/dev-models/decor/${file}`;
         const container = await LoadAssetContainerAsync(url, this.scene, options);
         if (this.disposed) return;
         container.addAllToScene();

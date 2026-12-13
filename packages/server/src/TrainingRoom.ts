@@ -193,6 +193,10 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
   private introUntilMs = 0;
   // Vitesse de calcul de l'appareil du joueur (voir perf), en ms ; null tant qu'elle n'est pas arrivée.
   private cpuMs: number | null = null;
+  // Room time when the player joined: start of their loading (measured until start()).
+  private joinedMs = 0;
+  // The player's page was hidden during loading (reported by the client): the loading time includes that pause.
+  private hiddenWhileLoading = false;
   // Étape finish : moment (millisecondes de salle) où Lyra peut lancer son prochain Trait de feu.
   private boltReadyMs = 0;
   // Bots alliés (les ennemis, passifs, n'ont pas de cerveau) ; chemins sur l'arène d'entraînement.
@@ -255,6 +259,7 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
     loadProgress: (client: Client, message: unknown) => {
       const progress = (message as { progress?: unknown } | null)?.progress;
       if (typeof progress !== "number" || !Number.isFinite(progress)) return;
+      if ((message as { hidden?: unknown }).hidden === true) this.hiddenWhileLoading = true;
       const entry = this.state.loading.get(client.sessionId);
       if (entry) entry.progress = Math.max(0, Math.min(100, Math.floor(progress)));
     },
@@ -327,6 +332,7 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
     player.team = 0;
     player.classId = TRAINING_STEPS[0].classId;
     this.playerId = client.sessionId;
+    this.joinedMs = this.elapsedMs;
     this.state.players.set(client.sessionId, player);
     this.state.playerCount = 1;
     this.addLoadingEntry(client.sessionId, 0);
@@ -359,6 +365,8 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
       mobile: this.who.mobile ? 1 : 0,
       ...(this.cpuMs !== null && { cpu_ms: this.cpuMs }),
       origin: this.who.origin ?? "unknown",
+      // Left while loading: how far the download had gone (percent).
+      ...(this.state.phase === "loading" && { load_percent: this.state.loading.get(client.sessionId)?.progress ?? 0 }),
     });
     this.onMap(() => this.combat.remove(client.sessionId));
     this.state.players.delete(client.sessionId);
@@ -517,6 +525,15 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
 
   // Tout le monde a chargé : le joueur à l'entrée (au sud), le PNJ au centre, face à face.
   private start() {
+    // Loading time of the tutorial (from joining to everything loaded), to see where phones lose players.
+    telemetry("training_loaded", {
+      room: this.roomId,
+      load_seconds: Math.round((this.elapsedMs - this.joinedMs) / 100) / 10,
+      hidden: this.hiddenWhileLoading ? 1 : 0,
+      mobile: this.who.mobile ? 1 : 0,
+      ...(this.cpuMs !== null && { cpu_ms: this.cpuMs }),
+      origin: this.who.origin ?? "unknown",
+    });
     this.state.phase = "fighting";
     this.state.alive0 = 1;
     this.state.alive1 = 1;
