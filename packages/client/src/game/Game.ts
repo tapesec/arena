@@ -437,6 +437,10 @@ export class Game {
           // La carte : sol peint, décors (même géométrie que celle du serveur), rivière, couronne.
           () => void track(this.loadMap(), 30),
           () => void track(this.controlVisuals?.load() ?? Promise.resolve(), 3),
+          // The Kraken's model is ready when it rises (taken over by BossModel). It stays in the loading screen: parsed
+          // behind the game, it froze the first seconds of the match for half a second (Safari, 2026-12-13), for
+          // 0.4 MB saved. Its sounds and its music wait (see loadLater).
+          () => void track(this.training ? Promise.resolve() : preloadKraken(this.scene), 10),
         ];
         for (const launch of launches) {
           try {
@@ -590,8 +594,8 @@ export class Game {
   }
 
   // Once the loading screen has all it waits for: what the game only needs later downloads in the background (it was
-  // kept out of the loading screen, see loadGate.ts). The Kraken rises minutes into the match: its model (taken over by
-  // BossModel), its sounds and its music; the tutorial has no Kraken, but characters that join at later steps.
+  // kept out of the loading screen, see loadGate.ts). The Kraken rises minutes into the match: its sounds and its
+  // music (decoded off the main thread); the tutorial has no Kraken, but characters that join at later steps.
   private loadedLater = false;
   private loadLater() {
     if (this.loadedLater || this.disposed) return;
@@ -606,7 +610,6 @@ export class Game {
       void this.characterAssets.preloadRest();
       return;
     }
-    void preloadKraken(this.scene).catch((error: unknown) => console.error(error));
     audio.preloadGame(new Set([...Object.values(KRAKEN_SOUNDS), ...CATALOG_SOUNDS.krakenDeath]), [MUSIC.kraken], quiet, false);
   }
 
