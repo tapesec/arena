@@ -1687,9 +1687,11 @@ export class Game {
   private targetMark(target: PlayerVisual, blocked: boolean): TargetMark | null {
     const self = this.self;
     if (target === self) return null;
+    // Auto attack on: the crossed swords stay, even out of line of sight (the ring and the dotted line show that).
+    if (self && this.autoAttacking(self, target)) return "attack";
     if (blocked) return "blocked";
     if (!self || target.state.team === self.state.team) return "ally";
-    return this.autoAttacking(self, target) ? "attack" : "enemy";
+    return "enemy";
   }
 
   // The local player's auto attack is on against this enemy (alive, both of them).

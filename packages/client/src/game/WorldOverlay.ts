@@ -12,6 +12,8 @@ const TEXT_RISE = 45;
 // Au-dessus de la tête des personnages agrandis (2,2 m).
 const BADGE_HEIGHT = 2.6;
 const INDICATOR_HEIGHT = 3.1;
+// Pixels a control indicator moves up when the crossed swords of auto attack are under it.
+const SWORDS_LIFT = 26;
 const TEXT_HEIGHT = 3.35;
 // Bulle de parole d'un bot (réponse à un ordre) : durée d'affichage, dont le fondu final, et hauteur de sa pointe.
 const BUBBLE_DURATION = 2.5;
@@ -87,6 +89,8 @@ interface Badge {
   anchor: TransformNode;
   // Contenu affiché (classe, texte, camp, état), pour ne toucher au DOM que s'il change.
   key: string;
+  // Crossed swords over the name (auto attacked target): they stay, a control indicator goes above them.
+  attack: boolean;
 }
 
 // Incantation d'un ennemi, sous son nom (décidé le 2026-11-21) : on voit qui prépare quoi sans le cibler. La progression
@@ -172,8 +176,8 @@ export class WorldOverlay {
 
   // Affiche (ou retire, avec null) l'indicateur de contrôle d'un joueur.
   setIndicator(playerId: string, anchor: TransformNode, kind: StatusIndicator | null) {
-    // Un indicateur (Zzz, étoiles, !!!…) prend la place du chevron (de son propre personnage ou de la cible), juste au-dessus
-    // du pseudo.
+    // An indicator (Zzz, stars, !!!…) takes the chevron's place (own character or target), just above the name; the
+    // crossed swords of auto attack stay, the indicator goes above them.
     this.badges.get(playerId)?.element.classList.toggle("nameplate-has-indicator", !!kind);
     const current = this.indicators.get(playerId);
     if (current?.kind === kind) return;
@@ -217,7 +221,9 @@ export class WorldOverlay {
     if (!classId) return;
 
     const element = document.createElement("div");
-    element.className = `nameplate nameplate-${side}${alive ? "" : " nameplate-dead"}`;
+    // A control indicator already shown keeps hiding the chevron of the rebuilt badge.
+    const indicator = this.indicators.has(playerId) ? " nameplate-has-indicator" : "";
+    element.className = `nameplate nameplate-${side}${alive ? "" : " nameplate-dead"}${indicator}`;
     // Chevron : celui de la cible (plus gros, animé, à sa couleur), sinon celui de son propre personnage (doré, fixe).
     if (alive && (target || side === "self")) {
       const chevron = document.createElement("span");
@@ -232,7 +238,7 @@ export class WorldOverlay {
     text.textContent = label;
     element.append(text);
     this.container.appendChild(element);
-    this.badges.set(playerId, { element, anchor, key });
+    this.badges.set(playerId, { element, anchor, key, attack: alive && target === "attack" });
   }
 
   // Health bar above the current target (null to hide it), team coloured: "enemy" or "ally". Anchored like its name,
@@ -367,10 +373,12 @@ export class WorldOverlay {
       text.element.style.opacity = String(progress < 0.66 ? 1 : 1 - (progress - 0.66) / 0.34);
     }
 
-    for (const indicator of this.indicators.values()) {
+    for (const [playerId, indicator] of this.indicators) {
       const screen = this.toScreen(indicator.anchor, INDICATOR_HEIGHT);
       indicator.element.style.opacity = screen ? "1" : "0";
-      if (screen) indicator.element.style.transform = `translate(${screen.x}px, ${screen.y}px) translate(-50%, -50%)`;
+      // Above the crossed swords of an auto attacked target, which stay in place.
+      const lift = this.badges.get(playerId)?.attack ? SWORDS_LIFT : 0;
+      if (screen) indicator.element.style.transform = `translate(${screen.x}px, ${screen.y - lift}px) translate(-50%, -50%)`;
     }
 
     for (const badge of this.badges.values()) {

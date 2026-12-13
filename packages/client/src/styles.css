@@ -2249,7 +2249,7 @@ body,
   }
 }
 
-.nameplate-has-indicator .nameplate-chevron {
+.nameplate-has-indicator .nameplate-chevron:not(.nameplate-target-attack) {
   display: none;
 }
 
