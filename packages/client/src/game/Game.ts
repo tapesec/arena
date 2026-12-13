@@ -630,13 +630,15 @@ export class Game {
     if (next.steer && turned > YAW_RESEND_THRESHOLD && performance.now() - this.lastMoveSent > YAW_RESEND_MS) this.sendMove();
   }
 
-  // Tutoriel, étape pickup : la flèche de la bulle vise le soleil posé au sol. Sa position à l'écran passe par deux
+  // Tutoriel, étapes pickup et capture : la flèche de la bulle vise le soleil posé au sol, ou la stèle. Sa position à l'écran passe par deux
   // variables CSS, posées à chaque image sans redessiner la bulle (comme WorldOverlay) ; le store ne sait que si elle
   // est à montrer.
   private aimTrainingArrow(step: TrainingStepId) {
     const hud = useHudStore.getState();
-    const pickup = step === "pickup" ? this.matchState.pickups?.values().next().value : undefined;
-    const screen = pickup ? this.projector.project(pickup.x, terrainHeight(pickup.x, pickup.z) + 1.5, pickup.z) : null;
+    // Le soleil à ramasser, ou la stèle à prendre (la flèche au-dessus de son sommet).
+    const point = step === "pickup" ? this.matchState.pickups?.values().next().value : step === "capture" ? TRAINING_STELE : undefined;
+    const lift = step === "capture" ? 3.5 : 1.5;
+    const screen = point ? this.projector.project(point.x, terrainHeight(point.x, point.z) + lift, point.z) : null;
     const aim = !!screen?.visible;
     if (screen && aim) {
       const style = document.documentElement.style;

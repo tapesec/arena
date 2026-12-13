@@ -2347,6 +2347,18 @@ body,
   color: #fff6d8;
 }
 
+/* Tutoriel : l'ordre demandé clignote en jaune dans la roue (voir TrainingBar). */
+.order-wheel-sector.training-focus:not(.order-wheel-selected) {
+  fill: rgba(255, 215, 106, 0.22);
+  stroke: #ffd76a;
+  stroke-width: 2;
+  animation: training-order-blink 0.8s ease-in-out infinite;
+  outline: none;
+}
+.order-wheel-label.training-focus { color: #ffd76a; outline: none; animation: training-order-text 0.8s ease-in-out infinite; }
+@keyframes training-order-blink { 50% { fill: rgba(255, 215, 106, 0.6); stroke: #ffd76a; stroke-width: 3; } }
+@keyframes training-order-text { 50% { color: #fff6d8; } }
+
 .speech-bubble {
   position: absolute;
   left: 0;
@@ -2743,23 +2755,40 @@ html.touch .training-bar {
   line-height: 1.45;
 }
 
+/* « Suivant » (et « Jouer une partie ») : il pulse, l'étape est faite et le tutoriel attend le joueur. */
 .training-next {
   display: block;
   margin: 12px 0 0 auto;
   padding: 8px 20px;
+  animation: training-next-pulse 1.1s ease-in-out infinite;
 }
 
-/* Tactile : sous le bouton « Passer » et les réglages du haut, plus étroite pour laisser voir l'arène. */
+@keyframes training-next-pulse {
+  50% { box-shadow: 0 0 0 4px rgba(255, 215, 106, 0.55), 0 0 18px rgba(255, 215, 106, 0.8); filter: brightness(1.15); }
+}
+
+/* Dernière étape : bulle plus grande, « Jouer une partie » bien en vue. */
+.training-guide-done .training-bubble { width: min(480px, calc(100vw - 160px)); }
+.training-guide-done .training-title { font-size: 22px; }
+.training-guide-done .training-text { font-size: 16px; }
+.training-guide-done .training-next { margin-top: 16px; padding: 12px 32px; font-size: 20px; }
+
+/* Tactile : à gauche, sous le bouton « Passer », pour ne pas cacher le centre de l'écran (le joueur, sa cible). */
 html.touch .training-guide {
-  top: calc(env(safe-area-inset-top) + 52px);
-  left: 50%;
-  transform: translateX(-50%);
+  top: calc(env(safe-area-inset-top) + 62px);
+  left: calc(env(safe-area-inset-left) + 12px);
 }
 
 /* La flèche monte vers un élément du haut de l'écran (la jauge des soleils) : la bulle descend d'autant pour ne pas être
    recouverte (la bulle est dans le calque réduit du HUD, la flèche non). */
 html.touch .training-guide.training-guide-low {
-  top: calc(env(safe-area-inset-top) + 52px + 56px / var(--hud-scale, 1));
+  top: calc(env(safe-area-inset-top) + 62px + 56px / var(--hud-scale, 1));
+}
+
+/* Étapes des ordres : le bouton des ordres (fixe, sous « Passer ») et sa flèche sont sous la bulle ; elle se décale à
+   leur droite (sur tablette, sans réduction du HUD, elle les recouvrait). */
+html.touch .training-guide.training-guide-orders {
+  left: calc(env(safe-area-inset-left) + 68px / var(--hud-scale, 1));
 }
 
 html.touch .training-portrait {
@@ -2772,6 +2801,11 @@ html.touch .training-bubble {
   width: min(440px, calc(100vw - 110px));
   padding: 12px 16px;
 }
+
+html.touch .training-guide-done .training-bubble { width: min(560px, calc(100vw - 110px)); }
+html.touch .training-guide-done .training-title { font-size: 24px; }
+html.touch .training-guide-done .training-text { font-size: 19px; }
+html.touch .training-guide-done .training-next { padding: 14px 36px; font-size: 24px; }
 
 html.touch .training-title { font-size: 18px; }
 html.touch .training-text { font-size: 16px; }
@@ -5456,11 +5490,11 @@ html.touch .tutorial-nav .secondary-button { padding: 6px 14px; font-size: 13px;
 .training-map canvas { display: block; width: 100%; height: 100%; }
 /* Au doigt : au centre, sous la bulle, entre le joystick et les boutons d'action (qu'elle ne doit pas couvrir). */
 html.touch .training-map {
-  /* La bulle est dans le calque du HUD, réduit de --hud-scale : elle finit vers 270 px de haut avant réduction.
+  /* La bulle est dans le calque du HUD, réduit de --hud-scale : elle finit vers 280 px de haut avant réduction.
      En bas, la carte laisse voir la rangée du groupe. */
-  top: calc(env(safe-area-inset-top) + 272px * var(--hud-scale, 1));
+  top: calc(env(safe-area-inset-top) + 282px * var(--hud-scale, 1));
   transform: translateX(-50%);
   left: 50%;
   width: auto;
-  height: min(calc(100vh - env(safe-area-inset-top) - 272px * var(--hud-scale, 1) - 42px - env(safe-area-inset-bottom)), 320px);
+  height: min(calc(100vh - env(safe-area-inset-top) - 282px * var(--hud-scale, 1) - 42px - env(safe-area-inset-bottom)), 320px);
 }

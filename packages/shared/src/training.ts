@@ -71,7 +71,7 @@ export const TRAINING_STEPS = [
   { id: "zones", kind: "explain", classId: "gardien" },
   { id: "dusk", kind: "explain", classId: "gardien" },
   { id: "capture", kind: "action", classId: "gardien" },
-  { id: "contested", kind: "action", classId: "gardien" },
+  { id: "contested", kind: "action", classId: "gardien", ability: "powerStrike" },
   { id: "pickup", kind: "action", classId: "gardien" },
   { id: "final", kind: "explain", classId: "gardien" },
   { id: "bots", kind: "explain", classId: "gardien" },

@@ -5,7 +5,7 @@
 // la file d'attente d'une partie.
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { TRAINING_STEPS, barAbilities, getClass, type TrainingEndReason, type TrainingStep, type TrainingStepId } from "@arena/shared";
+import { TRAINING_ORDERS, TRAINING_STEPS, barAbilities, getClass, type TrainingEndReason, type TrainingStep, type TrainingStepId } from "@arena/shared";
 import { audio } from "../audio/AudioManager";
 import { UI_SOUNDS } from "../game/commonSounds";
 import { moveKeys, t, type TextKey } from "../i18n";
@@ -39,10 +39,14 @@ const ALLY_TILE = IS_TOUCH ? ".strip-cell:nth-child(2)" : ".group-tile:nth-child
 const ALLY_BUFF = IS_TOUCH ? ".unit-card-mirror .unit-buffs > *" : ".group-tile:nth-child(2) .group-tile-buffs > *";
 const STEP_FOCUS: Partial<Record<TrainingStepId, string>> = {
   move: IS_TOUCH ? ".joystick-base" : "",
+  // Au doigt : le bouton viseur, qui cible l'ennemi le plus proche.
+  target: IS_TOUCH ? ".touch-next" : "",
+  // Roue ouverte : l'ordre demandé clignote (voir OrderWheelGraphic, data-order).
+  orderAssist: '.order-wheel-sector[data-order="assist"], .order-wheel-label[data-order="assist"]',
   pickup: ".control-res.control-ally",
   final: ".control-res.control-ally",
   bots: IS_TOUCH ? ".strip-cell:nth-child(2), .strip-cell:nth-child(3)" : ".group-tile:nth-child(2), .group-tile:nth-child(3)",
-  orderTake: IS_TOUCH ? ".touch-orders" : ALLY_TILE,
+  orderTake: `${IS_TOUCH ? ".touch-orders" : ALLY_TILE}, .order-wheel-sector[data-order="takeA"], .order-wheel-label[data-order="takeA"]`,
   autoAttack: IS_TOUCH ? ".touch-attack" : ".slot-attack",
   targetFrame: ".unit-card-mirror, .combat-afflictions-mirror",
   abilities: IS_TOUCH ? ".touch-pad .slot" : ".hotbar",
@@ -55,6 +59,9 @@ const STEP_FOCUS: Partial<Record<TrainingStepId, string>> = {
 const STEP_ARROW: Partial<Record<TrainingStepId, string>> = {
   targetFrame: ".combat-afflictions-mirror",
   buffed: ALLY_BUFF,
+  // Sous les coups de Brakk : le Soin, pas la case d'Aldric.
+  protect: '[data-ability="heal"]',
+  orderTake: IS_TOUCH ? ".touch-orders" : ALLY_TILE,
 };
 // Le barde, qui parle au joueur pendant tout le tutoriel (portrait du camp de l'Aube).
 const GUIDE_PORTRAIT = "/cards/barde-0-buste.webp";
@@ -104,6 +111,10 @@ export function TrainingBar() {
   const retry = !!info && "retry" in info;
   const ability = info?.id === "concentration" && concentrated ? "firebolt" : info?.ability;
   const [arrow, setArrow] = useState<Arrow | null>(null);
+  // « Assistez-moi » au doigt : d'abord le bouton viseur (ennemi le plus proche), puis, un ennemi en cible, le bouton de
+  // la roue des ordres.
+  const enemyTargeted = useHudStore((s) => !!s.target && !s.target.isAlly && !s.target.isSelf);
+  const assistButton = IS_TOUCH && step === "orderAssist" ? (enemyTargeted ? ".touch-orders" : ".touch-next") : "";
   // Titre à l'arrivée (décidé le 2026-12-12, proposition « bandeau ») : le bandeau des grandes annonces (voir
   // FinalAnnouncement), tant que la salle n'a pas commencé la première étape (TRAINING_INTRO_SECONDS), puis la bulle.
   const intro = !step;
@@ -113,14 +124,14 @@ export function TrainingBar() {
   // l'élément.
   useEffect(() => {
     if (!info || intro) return;
-    const selector = [STEP_FOCUS[info.id], ability && `[data-ability="${ability}"]`].filter(Boolean).join(", ");
+    const selector = [STEP_FOCUS[info.id], assistButton, ability && `[data-ability="${ability}"]`].filter(Boolean).join(", ");
     if (!selector) return;
     const root = document.documentElement;
     const apply = () => {
       const found = document.querySelectorAll(selector);
       found.forEach((el) => el.classList.add(FOCUS_CLASS));
       root.classList.toggle("training-spotlight", found.length > 0);
-      const aimed = STEP_ARROW[info.id];
+      const aimed = assistButton || STEP_ARROW[info.id];
       setArrow(arrowTo((aimed && document.querySelector(aimed)) || found[0] || null));
     };
     apply();
@@ -131,7 +142,7 @@ export function TrainingBar() {
       setArrow(null);
       document.querySelectorAll(`.${FOCUS_CLASS}`).forEach((el) => el.classList.remove(FOCUS_CLASS));
     };
-  }, [info, ability, intro]);
+  }, [info, ability, intro, assistButton]);
 
   // Entrée : « Suivant » (ou la partie, à la fin) sur une explication.
   useEffect(() => {
@@ -155,10 +166,10 @@ export function TrainingBar() {
     return t((touch ? touchKey : `training.${step}.text`) as TextKey, params);
   };
 
-  // Étape pickup : la flèche vise le soleil au sol (au-dessus de lui, pointée vers le bas), et rien tant qu'il n'est pas
-  // à l'écran ; ailleurs, l'élément mis en avant.
+  // Étapes pickup et capture : la flèche vise un point de l'arène (le soleil au sol, la stèle), au-dessus de lui et
+  // pointée vers le bas, et rien tant qu'il n'est pas à l'écran ; ailleurs, l'élément mis en avant.
   const shown: { x: number | string; y: number | string; up: boolean } | null =
-    step === "pickup" ? (aim ? { x: "var(--training-aim-x)", y: "var(--training-aim-y)", up: false } : null) : arrow;
+    step === "pickup" || step === "capture" ? (aim ? { x: "var(--training-aim-x)", y: "var(--training-aim-y)", up: false } : null) : arrow;
 
   return (
     <>
@@ -191,7 +202,7 @@ export function TrainingBar() {
           document.body,
         )}
       {!intro && step && info && (
-        <div className={`training-guide${shown?.up ? " training-guide-low" : ""}`}>
+        <div className={`training-guide${shown?.up ? " training-guide-low" : ""}${last ? " training-guide-done" : ""}${step && TRAINING_ORDERS[step] ? " training-guide-orders" : ""}`}>
           <img className="training-portrait" src={GUIDE_PORTRAIT} alt="" aria-hidden="true" />
           <div className={`training-bubble training-${info.kind}`} role="status" aria-live="polite">
             <h2 className="training-title">{t(`training.${step}.title` as TextKey)}</h2>
