@@ -941,7 +941,8 @@ export class Game {
     if (this.training)
       this.room.onMessage(TRAINING_STEP_MESSAGE, ({ step }: { step: TrainingStepId }) => {
         hud.setTrainingStep(step);
-        if (step === "move") hud.setTrainingMoved(false);
+        // A key held through the intro already moves the player: no hint then.
+        if (step === "move") hud.setTrainingMoved(!!this.sentInput.up);
         this.trainingWaypoints?.show(step === "move" ? this.waypointSpots[0] : null);
         // The tutorial is playing: the arena decor goes into the cache in the background (see arenaPrefetch.ts).
         prefetchArenaDecor();

@@ -155,7 +155,6 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
   private allyHit = false;
   // Étape réussie : la suivante vient dans ce délai (secondes), le combat continuant d'ici là ; 0 : rien en attente.
   private advanceIn = 0;
-  // Étape move : distance parcourue par le joueur depuis le début de l'étape.
   // Move step: the circle to reach next (see moveWaypoints) and where the circles are (set when the tutorial starts).
   private waypoint = 0;
   private waypoints: { x: number; z: number }[] = [];

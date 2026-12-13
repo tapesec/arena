@@ -5412,6 +5412,10 @@ html.touch .training-map {
   box-shadow: 0 0 12px rgba(255, 215, 106, 0.8);
   animation: training-thumb-slide 1.6s ease-in-out infinite;
 }
+@media (prefers-reduced-motion: reduce) {
+  .training-keys,
+  .training-thumb-hint .joystick-base::after { animation: none; }
+}
 @keyframes training-thumb-slide {
   0%, 100% { transform: translateX(0); opacity: 0; }
   15% { opacity: 1; }
