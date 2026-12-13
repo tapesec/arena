@@ -177,6 +177,8 @@ const PERF_REPORT_MS = 30_000;
 const LOBBY_PRIORITY_MAX_MS = 10_000;
 // Camera facing of a match: towards +z, the top of the minimap (see Minimap, z up).
 const NORTH_UP = 0;
+// Share of the reach gap (CameraController.reachGap) the north camp's view moves south: 1 would mirror the south camp.
+const NORTH_CAMP_SHIFT = 0.5;
 // Préchargement de l'arène pendant le choix de classe (décidé le 2026-11-25) : il faisait saccader les personnages du
 // lobby pendant 8 s. Il part ARENA_AFTER_CHOICE_MS après le choix (le geste du personnage a le temps de se jouer), au
 // plus tard quand il reste ARENA_LATEST_SECONDS au compte à rebours, et tout de suite si la partie démarre plus tôt.
@@ -811,9 +813,9 @@ export class Game {
       followed.y = self.groundY;
       followed.addInPlace(this.updateFraming(self, dt));
       // North up (see above): the camp starting in the north has the enemy towards the bottom of the screen, where the
-      // tilted view reaches about half as far. The view moves south so it sees as far towards the enemy as the other
-      // camp (the character then sits higher on screen).
-      if (!this.training && startZoneOf(self.state.team, this.matchState.campSwap).z > 0) followed.z -= this.camera.reachGap();
+      // tilted view reaches about half as far. The view moves south by part of the gap: further towards the enemy, the
+      // character a little higher on screen (the full gap put it too high, hiding the north; decided 2026-12-13).
+      if (!this.training && startZoneOf(self.state.team, this.matchState.campSwap).z > 0) followed.z -= this.camera.reachGap() * NORTH_CAMP_SHIFT;
       this.camera.follow(this.bossIntro ? this.bossIntro.camera(followed) : followed);
       this.resendMoveIfChanged();
       return;
