@@ -304,6 +304,11 @@ export class Game {
   // Chargement du jeu, suivi pour l'écran de chargement ; dernier pourcentage envoyé au serveur.
   private loading: LoadingTracker;
   private sentLoadPercent = -1;
+  // The page was hidden at some point while loading (other app, locked screen): its loading time includes that pause.
+  private hiddenWhileLoading = typeof document !== "undefined" && document.visibilityState === "hidden";
+  private readonly onVisibility = () => {
+    if (document.visibilityState === "hidden" && this.loading.progress < 1) this.hiddenWhileLoading = true;
+  };
   private pingTimer: ReturnType<typeof setInterval>;
   private perfTimer: ReturnType<typeof setInterval>;
   // Prédiction du déplacement de son propre personnage.
@@ -426,6 +431,7 @@ export class Game {
     this.bindState();
     this.bindMessages();
     this.sendLoadProgress();
+    document.addEventListener("visibilitychange", this.onVisibility);
 
     this.keyboard = new KeyboardInput(
       (keys) => {
@@ -491,6 +497,7 @@ export class Game {
   }
 
   dispose() {
+    document.removeEventListener("visibilitychange", this.onVisibility);
     this.disposed = true;
     this.stirSound?.stop();
     document.documentElement.classList.remove("final-pause");
@@ -558,7 +565,7 @@ export class Game {
     const percent = Math.floor(this.loading.progress * 100);
     if (percent === this.sentLoadPercent) return;
     this.sentLoadPercent = percent;
-    this.room.send("loadProgress", { progress: percent });
+    this.room.send("loadProgress", { progress: percent, ...(this.hiddenWhileLoading && { hidden: true }) });
   }
 
   // Envoie la commande de déplacement (voir moveInput).

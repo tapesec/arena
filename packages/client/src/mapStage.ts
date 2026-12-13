@@ -2758,8 +2758,8 @@ export class MapStage {
     await Promise.allSettled(
       // En jeu : seulement les bibliothèques des pièces de la carte.
       (this.viewer && this.map ? mapDecorLibraries(this.map) : CATALOG.libraries).map(async ({ pack, file }) => {
-        // En jeu publié : les bibliothèques réduites aux pièces de la carte (models/decor, voir build-map-decor) ; sinon
-        // celles de l'éditeur.
+        // Published game: the libraries reduced to this map's pieces (models/decor/<map>/, see build-map-decor);
+        // otherwise the editor's.
         const url = this.viewer && this.map && import.meta.env.PROD ? assetUrl(mapDecorPath(this.map, file)) : `/dev-models/decor/${file}`;
         const container = await LoadAssetContainerAsync(url, this.scene, options);
         if (this.disposed) return;

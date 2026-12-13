@@ -195,6 +195,8 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
   private cpuMs: number | null = null;
   // Room time when the player joined: start of their loading (measured until start()).
   private joinedMs = 0;
+  // The player's page was hidden during loading (reported by the client): the loading time includes that pause.
+  private hiddenWhileLoading = false;
   // Étape finish : moment (millisecondes de salle) où Lyra peut lancer son prochain Trait de feu.
   private boltReadyMs = 0;
   // Bots alliés (les ennemis, passifs, n'ont pas de cerveau) ; chemins sur l'arène d'entraînement.
@@ -257,6 +259,7 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
     loadProgress: (client: Client, message: unknown) => {
       const progress = (message as { progress?: unknown } | null)?.progress;
       if (typeof progress !== "number" || !Number.isFinite(progress)) return;
+      if ((message as { hidden?: unknown }).hidden === true) this.hiddenWhileLoading = true;
       const entry = this.state.loading.get(client.sessionId);
       if (entry) entry.progress = Math.max(0, Math.min(100, Math.floor(progress)));
     },
@@ -526,6 +529,7 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
     telemetry("training_loaded", {
       room: this.roomId,
       load_seconds: Math.round((this.elapsedMs - this.joinedMs) / 100) / 10,
+      hidden: this.hiddenWhileLoading ? 1 : 0,
       mobile: this.who.mobile ? 1 : 0,
       ...(this.cpuMs !== null && { cpu_ms: this.cpuMs }),
       origin: this.who.origin ?? "unknown",
