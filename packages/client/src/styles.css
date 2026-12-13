@@ -2827,7 +2827,8 @@ html.training-spotlight :is(.unit-card, .slot, .combat-afflictions, .group-tile,
 }
 
 /* Tutoriel : case d'une compétence pas encore présentée, vide (la compétence garde sa place et sa touche). */
-.slot.slot-hidden {
+.slot.slot-hidden,
+.touch-attack.slot-hidden {
   visibility: hidden;
 }
 

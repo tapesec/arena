@@ -15,7 +15,7 @@ import { ATTACK_SWORDS_SVG } from "../attackIcon";
 import { t } from "../i18n";
 import { useHudStore } from "../store";
 import { AbilityTooltip } from "./AbilityTooltip";
-import { AbilitySlot, useCooldownClock, useShownAbilities } from "./Hotbar";
+import { AbilitySlot, useAttackHidden, useCooldownClock, useShownAbilities } from "./Hotbar";
 
 // Durée d'appui au-delà de laquelle une compétence montre son infobulle au lieu de partir.
 const LONG_PRESS_MS = 400;
@@ -91,6 +91,7 @@ export function TouchActionPad() {
   const now = useCooldownClock();
   const { tooltip, handlers } = useAbilityPress((abilityId) => actions?.castAbility(abilityId));
   const shownAbilities = useShownAbilities();
+  const attackHidden = useAttackHidden();
   const classDef = self ? getClass(self.classId) : undefined;
   // Classe posée sur <html> tant que les boutons sont affichés (styles.css : le son monte en haut à droite). Pas de
   // sélecteur :has, absent avant iOS 15.4.
@@ -117,7 +118,7 @@ export function TouchActionPad() {
         type="button"
         aria-label={t("touch.attack")}
         aria-pressed={self.attacking}
-        className={`touch-attack${self.attacking ? " touch-attack-on" : ""}`}
+        className={`touch-attack${self.attacking ? " touch-attack-on" : ""}${attackHidden ? " slot-hidden" : ""}`}
         onPointerDown={press(() => actions?.toggleAttack())}
       >
         <span className="touch-attack-icon" dangerouslySetInnerHTML={{ __html: ATTACK_SWORDS_SVG }} />

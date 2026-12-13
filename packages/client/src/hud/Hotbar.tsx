@@ -26,6 +26,14 @@ export function useShownAbilities(): Set<string> | null {
   return training ? (step ? trainingAbilities(step) : new Set()) : null;
 }
 
+// Tutorial: the auto attack button (hotbar and touch pad) appears with the step that teaches it.
+export function useAttackHidden(): boolean {
+  const trainingStep = useHudStore((s) => (s.training ? s.trainingStep : undefined));
+  // (The full list, retry steps included, in tutorial order.)
+  const stepIndex = (id: string) => TRAINING_STEPS.findIndex((step) => step.id === id);
+  return trainingStep !== undefined && (!trainingStep || stepIndex(trainingStep) < stepIndex("autoAttack"));
+}
+
 // Barre d'action : une case par compétence, avec son icône (couleur de son école), sa touche, sa recharge en cadran
 // et son état (utilisable, ressource manquante, hors de portée, mauvaise position…). Survol : infobulle ; clic : lancer.
 export function Hotbar() {
@@ -34,11 +42,7 @@ export function Hotbar() {
   const now = useCooldownClock();
   const [hovered, setHovered] = useState<string | null>(null);
   const shownAbilities = useShownAbilities();
-  // Tutorial: the auto attack button appears with the step that teaches it.
-  const trainingStep = useHudStore((s) => (s.training ? s.trainingStep : undefined));
-  // (The full list, retry steps included, in tutorial order.)
-  const stepIndex = (id: string) => TRAINING_STEPS.findIndex((step) => step.id === id);
-  const attackHidden = trainingStep !== undefined && (!trainingStep || stepIndex(trainingStep) < stepIndex("autoAttack"));
+  const attackHidden = useAttackHidden();
   const classDef = self ? getClass(self.classId) : undefined;
   if (!self || !classDef) return null;
 

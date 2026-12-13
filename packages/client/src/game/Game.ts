@@ -1130,7 +1130,8 @@ export class Game {
   private playReaction(event: CombatEvent) {
     // Réaction réglée pour l'impact de la compétence (jouée à l'impact par TargetVisuals).
     if (event.kind === "damage" && this.spellEffects.targets.handlesReaction(event.targetId, event.abilityId)) return;
-    if (event.kind === "damage" && event.amount) {
+    // Damage over time ticks are not hits: no reaction (it would cut a melee fighter's swing at every tick).
+    if (event.kind === "damage" && event.amount && !event.dot) {
       const heavy = event.crit || event.amount >= HEAVY_HIT;
       this.players.get(event.targetId)?.playReaction(heavy ? "heavy" : "light");
     } else if (event.kind === "cc" && event.detail === "stun") {
