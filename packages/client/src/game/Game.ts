@@ -815,8 +815,8 @@ export class Game {
       // North up (see above): the camp starting in the north has the enemy towards the bottom of the screen, where the
       // tilted view reaches about half as far. The view moves south by part of the gap: further towards the enemy, the
       // character a little higher on screen (the full gap put it too high, hiding the north; decided 2026-12-13).
-      if (!this.training && startZoneOf(self.state.team, this.matchState.campSwap).z > 0) followed.z -= this.camera.reachGap() * NORTH_CAMP_SHIFT;
-      this.camera.follow(this.bossIntro ? this.bossIntro.camera(followed) : followed);
+      const shift = !this.training && startZoneOf(self.state.team, this.matchState.campSwap).z > 0 ? this.camera.reachGap() * NORTH_CAMP_SHIFT : 0;
+      this.camera.follow(this.bossIntro ? this.bossIntro.camera(followed) : followed, shift, self.root.position);
       this.resendMoveIfChanged();
       return;
     }

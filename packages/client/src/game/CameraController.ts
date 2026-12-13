@@ -59,9 +59,20 @@ export class CameraController {
     return up - near;
   }
 
-  follow(position: Vector3) {
+  // shiftZ: how far the view is moved south of the followed point (north camp, see Game.updateCamera). hearAt: where
+  // sounds are heard from (the player, not the view's centre moved by the shift or the combat framing).
+  follow(position: Vector3, shiftZ = 0, hearAt: { x: number; z: number } = position) {
     this.camera.target.copyFrom(position);
+    this.camera.target.z -= shiftZ;
+    this.listenerPoint.x = hearAt.x;
+    this.listenerPoint.z = hearAt.z;
   }
+
+  // Where sounds are heard from (see follow).
+  get listener(): { readonly x: number; readonly z: number } {
+    return this.listenerPoint;
+  }
+  private listenerPoint = { x: 0, z: 0 };
 
   // Place la caméra dans le dos d'un personnage orienté selon facing (sans changer zoom ni inclinaison).
   // Inverse de yaw : la caméra regarde vers (sin facing, cos facing) quand α = atan2(-cos, -sin).
