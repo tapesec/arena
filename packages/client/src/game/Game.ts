@@ -175,6 +175,10 @@ const PING_INTERVAL_MS = 2000;
 const PERF_REPORT_MS = 30_000;
 // Attente maximale de l'écran de choix avant de lancer le préchargement du jeu (voir lobbyPriority).
 const LOBBY_PRIORITY_MAX_MS = 10_000;
+// Camera facing of a match: towards +z, the top of the minimap (see Minimap, z up).
+const NORTH_UP = 0;
+// Share of the reach gap (CameraController.reachGap) the north camp's view moves south: 1 would mirror the south camp.
+const NORTH_CAMP_SHIFT = 0.5;
 // Préchargement de l'arène pendant le choix de classe (décidé le 2026-11-25) : il faisait saccader les personnages du
 // lobby pendant 8 s. Il part ARENA_AFTER_CHOICE_MS après le choix (le geste du personnage a le temps de se jouer), au
 // plus tard quand il reste ARENA_LATEST_SECONDS au compte à rebours, et tout de suite si la partie démarre plus tôt.
@@ -794,11 +798,10 @@ export class Game {
   private updateCamera(dt: number) {
     const self = this.self;
     if (!self) return;
-    // Caméra fixe : toujours dans le dos d'un personnage qui apparaît (tourné vers le centre de l'arène depuis la zone
-    // de départ de son équipe), en vie comme en spectateur. Recalculée à chaque image : avant, elle était posée une
-    // fois d'après l'orientation du personnage affiché, et à la réapparition elle prenait celle du personnage mort
-    // (le message de réapparition arrive avant sa nouvelle position).
-    this.camera.faceTowards(startFacingOf(self.state.team, this.matchState.campSwap));
+    // Fixed camera, alive or spectating, set every frame. Matches (decided 2026-12-13): north up for both camps, like
+    // the minimap, so the screen and the minimap always agree (Dawn sees itself top left, Dusk bottom right). The
+    // tutorial keeps it behind the spawn facing (towards the centre of its small arena, which is north there too).
+    this.camera.faceTowards(this.training ? startFacingOf(self.state.team, this.matchState.campSwap) : NORTH_UP);
     if (!this.isSpectating) {
       // Retour à la vie (Résurrection) : la caméra revient sur le personnage et les touches lui sont rendues.
       if (this.spectatorFocus) {
@@ -809,7 +812,11 @@ export class Game {
       const followed = self.root.position.clone();
       followed.y = self.groundY;
       followed.addInPlace(this.updateFraming(self, dt));
-      this.camera.follow(this.bossIntro ? this.bossIntro.camera(followed) : followed);
+      // North up (see above): the camp starting in the north has the enemy towards the bottom of the screen, where the
+      // tilted view reaches about half as far. The view moves south by part of the gap: further towards the enemy, the
+      // character a little higher on screen (the full gap put it too high, hiding the north; decided 2026-12-13).
+      const shift = !this.training && startZoneOf(self.state.team, this.matchState.campSwap).z > 0 ? this.camera.reachGap() * NORTH_CAMP_SHIFT : 0;
+      this.camera.follow(this.bossIntro ? this.bossIntro.camera(followed) : followed, shift, self.root.position);
       this.resendMoveIfChanged();
       return;
     }

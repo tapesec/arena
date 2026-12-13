@@ -2,9 +2,9 @@ import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { Scene } from "@babylonjs/core/scene";
 
-// Vue isométrique : caméra en diagonale, inclinée d'environ 46° par rapport à la verticale (55° avant le
-// 2026-11-19 : plus plongeante, les murs cachent moins le joueur et on voit plus loin autour de lui).
-const DEFAULT_ALPHA = (-3 * Math.PI) / 4;
+// Isometric view, tilted about 46° from the vertical (55° before 2026-11-19: steeper, walls hide the player less and
+// the view reaches further around them). Facing north by default, as in a match and the tutorial (see faceTowards).
+const DEFAULT_ALPHA = -Math.PI / 2;
 const BETA = 0.8;
 // Distance de la caméra : assez près pour voir les personnages, la molette permet de reculer ou d'approcher.
 // 37,4 m (26 m avant le 2026-11-21 : reculée de 25 %, puis de 15 %).
@@ -18,9 +18,9 @@ export const GAME_CAMERA = { fov: FOV, beta: BETA, radius: DEFAULT_RADIUS };
 // Fraction de zoom par cran de molette (deltaY ≈ 100 par cran).
 const ZOOM_SPEED = 0.001;
 
-// Caméra fixe (décidé le 2026-11-30, pour le portage sur téléphone et tablette) : elle suit le joueur sans jamais
-// tourner. Son orientation est posée une fois (faceTowards, dans le dos du personnage à son apparition) ; seule la
-// molette change quelque chose (le zoom).
+// Fixed camera (decided 2026-11-30, for the phone and tablet port): it follows the player without ever turning. Its
+// orientation is set by faceTowards (north up in a match, see Game.updateCamera); only the wheel changes something
+// (the zoom).
 export class CameraController {
   readonly camera: ArcRotateCamera;
 
@@ -46,9 +46,33 @@ export class CameraController {
     return Math.atan2(-Math.cos(this.camera.alpha), -Math.sin(this.camera.alpha));
   }
 
-  follow(position: Vector3) {
-    this.camera.target.copyFrom(position);
+  // How much further the view reaches on the ground towards the top of the screen than towards the bottom, from the
+  // followed point (metres, at the current zoom): the tilted camera sees about twice as far up (24 m against 12.6 m at
+  // the default zoom). Shifting the followed point by this much mirrors the two.
+  reachGap(): number {
+    const radius = this.camera.radius;
+    const height = radius * Math.cos(BETA);
+    const back = radius * Math.sin(BETA);
+    const down = Math.PI / 2 - BETA;
+    const up = height / Math.tan(down - FOV / 2) - back;
+    const near = back - height / Math.tan(down + FOV / 2);
+    return up - near;
   }
+
+  // shiftZ: how far the view is moved south of the followed point (north camp, see Game.updateCamera). hearAt: where
+  // sounds are heard from (the player, not the view's centre moved by the shift or the combat framing).
+  follow(position: Vector3, shiftZ = 0, hearAt: { x: number; z: number } = position) {
+    this.camera.target.copyFrom(position);
+    this.camera.target.z -= shiftZ;
+    this.listenerPoint.x = hearAt.x;
+    this.listenerPoint.z = hearAt.z;
+  }
+
+  // Where sounds are heard from (see follow).
+  get listener(): { readonly x: number; readonly z: number } {
+    return this.listenerPoint;
+  }
+  private listenerPoint = { x: 0, z: 0 };
 
   // Place la caméra dans le dos d'un personnage orienté selon facing (sans changer zoom ni inclinaison).
   // Inverse de yaw : la caméra regarde vers (sin facing, cos facing) quand α = atan2(-cos, -sin).

@@ -243,7 +243,7 @@ export class GameAudio {
   }
 
   private distanceToListener(position: Vector3): number {
-    const listener = this.camera.camera.target;
+    const listener = this.camera.listener;
     return Math.hypot(position.x - listener.x, position.z - listener.z);
   }
 
@@ -290,7 +290,7 @@ export class GameAudio {
 
   // Atténuation avec la distance à la caméra, et position à l'écran (-1 à gauche, 1 à droite).
   private placement(position: Vector3): { attenuation: number; pan: number } {
-    const listener = this.camera.camera.target;
+    const listener = this.camera.listener;
     const dx = position.x - listener.x;
     const dz = position.z - listener.z;
     const distance = Math.hypot(dx, dz);
@@ -306,7 +306,7 @@ export class GameAudio {
 
   // Son placé dans l'espace : à gauche ou à droite selon l'écran, plus faible au loin.
   private playAt(id: SoundName, position: Vector3, volume = 1, rate = 1, priority = false) {
-    const listener = this.camera.camera.target;
+    const listener = this.camera.listener;
     const dx = position.x - listener.x;
     const dz = position.z - listener.z;
     const distance = Math.hypot(dx, dz);
