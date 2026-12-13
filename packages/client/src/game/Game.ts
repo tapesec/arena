@@ -120,7 +120,7 @@ import {
 import { CharacterAssets } from "./characterAssets";
 import { LoadingTracker } from "./loading";
 import { lobbyReady, waitForLobby } from "./lobbyPriority";
-import { prefetchArenaDecor } from "./arenaPrefetch";
+import { prefetchArenaDecor, stopArenaPrefetch } from "./arenaPrefetch";
 import { MovementPredictor, VelocityTracker } from "./prediction";
 import { TUNING } from "./tuning";
 import { PlayerVisual, type PlayerView } from "./PlayerVisual";
@@ -305,8 +305,6 @@ export class Game {
   // Chargement du jeu, suivi pour l'écran de chargement ; dernier pourcentage envoyé au serveur.
   private loading: LoadingTracker;
   private sentLoadPercent = -1;
-  // Background download of the arena decor during the tutorial (see arenaPrefetch.ts): cancels it.
-  private cancelArenaPrefetch: (() => void) | null = null;
   // The page was hidden at some point while loading (other app, locked screen): its loading time includes that pause.
   private hiddenWhileLoading = typeof document !== "undefined" && document.visibilityState === "hidden";
   private readonly onVisibility = () => {
@@ -386,6 +384,8 @@ export class Game {
     // aussi les personnages des joueurs déjà connus (bots, coéquipiers), qui passent par les mêmes fichiers. L'attente
     // compte dans le chargement : la barre n'atteint pas 100 % avant que le reste soit lancé (le serveur croirait sinon
     // que le joueur a fini).
+    // A match loads the arena decor itself: the tutorial's background download starts no new file.
+    if (!training) stopArenaPrefetch();
     const lobbyFirst = waitForLobby(LOBBY_PRIORITY_MAX_MS).then(() => this.arenaTurn());
     this.characterAssets = new CharacterAssets(this.scene);
     this.characterAssets.gate = lobbyFirst;
@@ -500,7 +500,6 @@ export class Game {
   }
 
   dispose() {
-    this.cancelArenaPrefetch?.();
     document.removeEventListener("visibilitychange", this.onVisibility);
     this.disposed = true;
     this.stirSound?.stop();
@@ -934,8 +933,8 @@ export class Game {
     if (this.training)
       this.room.onMessage(TRAINING_STEP_MESSAGE, ({ step }: { step: TrainingStepId }) => {
         hud.setTrainingStep(step);
-        // First step: the tutorial has loaded everything, the arena decor now goes into the cache in the background.
-        this.cancelArenaPrefetch ??= prefetchArenaDecor();
+        // The tutorial is playing: the arena decor goes into the cache in the background (see arenaPrefetch.ts).
+        prefetchArenaDecor();
       });
     this.room.onMessage("combat", (event: CombatEvent) => {
       // On frappe le Kraken : son combat commence (sa musique).
