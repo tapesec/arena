@@ -31,6 +31,8 @@ const AMOUNT = /^([+-])(\d+)$/;
 // (again when a merged hit adds to them).
 const POP_SCALE = 1.7;
 const POP_TIME = 0.16;
+// Reduced motion: no pop, and no squash of the hit character (see PlayerVisual.flashHit).
+export const REDUCED_MOTION = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 // Health bar above the current target (Warcraft 3 style): just under its name, the cast bar of an enemy goes below it.
 const TARGET_BAR_OFFSET = 9;
 const TARGET_BAR_HEIGHT = 9;
@@ -163,7 +165,7 @@ export class WorldOverlay {
     element.textContent = text;
     this.container.appendChild(element);
     element.style.opacity = "0";
-    const popAt = style === "damageMine" ? Math.max(0, age) : null;
+    const popAt = style === "damageMine" && !REDUCED_MOTION ? Math.max(0, age) : null;
     this.texts.push({ element, anchor, age, offsetX: (Math.random() - 0.5) * 24, line, text, style, big, amount, popAt });
   }
 

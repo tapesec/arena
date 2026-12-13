@@ -12,6 +12,7 @@ import type { Scene } from "@babylonjs/core/scene";
 import { ARENA_BOSS, isBoss, terrainHeight, type ClassId, type EffectKind } from "@arena/shared";
 import { BOSS_FLINCH_EVERY, BossModel, type BossWater } from "./bossModel";
 import type { PredictedBody } from "./prediction";
+import { REDUCED_MOTION } from "./WorldOverlay";
 import type { TargetReaction } from "./abilityAnimations";
 import type { PlayingAbility } from "./abilityEffects";
 import { TUNING } from "./tuning";
@@ -322,7 +323,7 @@ export class PlayerVisual {
     }
     const fade = (1 - t) * (1 - t) * this.flashStrength;
     for (const mesh of this.flashMeshes) mesh.overlayAlpha = HIT_FLASH_ALPHA * fade;
-    const squash = HIT_SQUASH * fade;
+    const squash = REDUCED_MOTION ? 0 : HIT_SQUASH * fade;
     this.root.scaling.set(1 + squash * 0.6, 1 - squash, 1 + squash * 0.6);
   }
 
