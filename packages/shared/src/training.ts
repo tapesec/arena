@@ -38,11 +38,11 @@ export const TRAINING_INTRO_SECONDS = 3.5;
 // circles appear, the length of the list once done).
 export const TRAINING_KEYS_DONE_MESSAGE = "trainingKeysDone";
 export const TRAINING_WAYPOINT_MESSAGE = "trainingWaypoint";
-// Distance (metres) of the first circle ahead of the spawn point.
-const MOVE_WAYPOINT_AHEAD = 5;
+// Distance (metres) of the first circle ahead of the spawn point (Brakk stands 7 m ahead, at the centre).
+const MOVE_WAYPOINT_AHEAD = 3.5;
 // Second circle: this far to the left, and this far ahead of the spawn point.
 const MOVE_WAYPOINT_SIDE = 3.5;
-const MOVE_WAYPOINT_SIDE_AHEAD = 1.5;
+const MOVE_WAYPOINT_SIDE_AHEAD = 1;
 // Radius (metres) of a circle: the player is in it when its centre is within this distance.
 export const MOVE_WAYPOINT_RADIUS = 1.2;
 

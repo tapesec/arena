@@ -19,6 +19,8 @@ test("move step circles: ahead, back to the left, then the spawn point, all reac
     assert.ok(along(second) < along(first) && across(second) < -2, "second circle back and to the left");
     assert.deepEqual(back, { x: start.x, z: start.z });
     for (const spot of [first, second]) assert.equal(isInsideObstacle(spot, 0.5), false);
+    // Clear of Brakk, who waits at the centre (TrainingRoom places him at 0, 0).
+    for (const spot of [first, second]) assert.ok(Math.hypot(spot.x, spot.z) >= 3, "away from Brakk");
     assert.ok(hasClearPath(start, first, 0.4) && hasClearPath(first, second, 0.4) && hasClearPath(second, back, 0.4), "walkable between the circles");
   });
 });
