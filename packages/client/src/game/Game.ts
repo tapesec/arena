@@ -797,7 +797,7 @@ export class Game {
     const self = this.self;
     if (!self) return;
     // Fixed camera, alive or spectating, set every frame. Matches (decided 2026-12-13): north up for both camps, like
-    // the minimap, so the screen and the minimap always agree (Dawn sees itself top left, Dusk at the bottom). The
+    // the minimap, so the screen and the minimap always agree (Dawn sees itself top left, Dusk bottom right). The
     // tutorial keeps it behind the spawn facing (towards the centre of its small arena, which is north there too).
     this.camera.faceTowards(this.training ? startFacingOf(self.state.team, this.matchState.campSwap) : NORTH_UP);
     if (!this.isSpectating) {

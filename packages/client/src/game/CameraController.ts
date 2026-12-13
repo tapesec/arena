@@ -2,9 +2,9 @@ import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { Scene } from "@babylonjs/core/scene";
 
-// Vue isométrique : caméra en diagonale, inclinée d'environ 46° par rapport à la verticale (55° avant le
-// 2026-11-19 : plus plongeante, les murs cachent moins le joueur et on voit plus loin autour de lui).
-const DEFAULT_ALPHA = (-3 * Math.PI) / 4;
+// Isometric view, tilted about 46° from the vertical (55° before 2026-11-19: steeper, walls hide the player less and
+// the view reaches further around them). Facing north by default, as in a match and the tutorial (see faceTowards).
+const DEFAULT_ALPHA = -Math.PI / 2;
 const BETA = 0.8;
 // Distance de la caméra : assez près pour voir les personnages, la molette permet de reculer ou d'approcher.
 // 37,4 m (26 m avant le 2026-11-21 : reculée de 25 %, puis de 15 %).
