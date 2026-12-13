@@ -76,9 +76,8 @@ const ROOT_WALK_SPEED = 1.6;
 // Réactions aux coups reçus.
 export type Reaction = "light" | "heavy" | "stun" | "block";
 const REACTIONS: Record<Reaction, string> = {
-  // Every hit, light or heavy, plays the chest hit (decided 2026-12-13).
   light: "Hit_Chest",
-  heavy: "Hit_Chest",
+  heavy: "Hit_Head",
   stun: "Hit_Knockback",
   block: "Sword_Block",
 };
@@ -212,7 +211,8 @@ export class CharacterAnimator {
   }
 
   // Hit taken. A stun always plays; other reactions cut the character's auto attack swing (in melee it is nearly always
-  // swinging, so it would never react) but not one of its abilities, and are at least REACTION_INTERVAL apart.
+  // swinging, so it would never react) but never one of its abilities (a melee technique included; a cast broken by the
+  // hit is handled by interruptCast), and are at least REACTION_INTERVAL apart.
   react(reaction: Reaction) {
     const now = performance.now() / 1000;
     // Un personnage stun encaisse (il recule) mais ne pare pas.
@@ -240,9 +240,14 @@ export class CharacterAnimator {
     this.playAction(reaction.animation, "reaction", reaction.rate, reaction.start, reaction.end);
   }
 
-  // Incantation interrompue (déplacement, Silence, dégâts…) : le geste s'arrête aussitôt.
-  interruptCast() {
-    if (this.sequence && !this.sequence.released) this.stopSequence();
+  // Cast interrupted (movement, Silence, damage…): the gesture stops at once. Broken by a hit, the hit reaction
+  // replaces it right away (the hit itself may have arrived while the gesture still protected it).
+  interruptCast(byHit = false) {
+    const casting = !!this.sequence && !this.sequence.released;
+    if (casting) this.stopSequence();
+    if (!casting || !byHit || this.stunned) return;
+    this.lastReaction = performance.now() / 1000;
+    this.playAction(REACTIONS.light, "reaction");
   }
 
   update(input: AnimationInput) {

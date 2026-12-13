@@ -797,10 +797,10 @@
       },
       "impact": {
         "reaction": {
-          "animation": "Hit_Chest",
+          "animation": "Hit_Head",
           "start": 0,
           "rate": 1,
-          "end": 0.333
+          "end": 0.433
         },
         "effects": [
           {
@@ -1860,10 +1860,10 @@
       ],
       "impact": {
         "reaction": {
-          "animation": "Hit_Chest",
+          "animation": "Hit_Head",
           "start": 0,
           "rate": 1,
-          "end": 0.333
+          "end": 0.433
         },
         "effects": [
           {

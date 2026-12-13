@@ -375,8 +375,9 @@ export class PlayerVisual {
   }
 
   // Incantation interrompue : le geste du sort s'arrête.
-  interruptCast() {
-    this.animator?.interruptCast();
+  interruptCast(byHit = false) {
+    if (this.isAlive) this.animator?.interruptCast(byHit);
+    else this.animator?.interruptCast();
   }
 
   // Point entre les deux mains (où se forme un trait en incantation) ; faux si le personnage n'a pas de mains.

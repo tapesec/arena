@@ -1043,7 +1043,7 @@ export class Game {
     this.room.onMessage("interrupt", (event: InterruptEvent) => {
       const caster = this.players.get(event.casterId);
       if (caster) this.overlay.addText(caster.root, t("float.interrupted"), "info");
-      caster?.interruptCast();
+      caster?.interruptCast(event.reason === "damage");
     });
     this.room.onMessage("ability", (event: AbilityUsedEvent) => {
       // Le Kraken attaque près de nous : son combat commence (sa musique).
