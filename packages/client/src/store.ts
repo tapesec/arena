@@ -202,6 +202,8 @@ export interface GameActions {
   selectSelf: () => void;
   // Tutoriel : passer à l'étape suivante (bouton « Suivant » d'une explication).
   trainingNext: () => void;
+  // Tutorial, move step: each movement key was pressed (on touch, right away); the circles come out.
+  trainingKeysDone: () => void;
   // Tutoriel : le joueur en sort par un bouton (« Passer le tutoriel », ou « Jouer une partie » à la fin).
   trainingEnd: (reason: TrainingEndReason) => void;
   // Lancer une compétence (clic sur la barre d'action).
@@ -253,6 +255,12 @@ interface HudState {
   // La flèche du tutoriel vise un point du monde (le soleil à ramasser) visible à l'écran ; sa position est posée par
   // le jeu à chaque image dans les variables CSS --training-aim-x et --training-aim-y de <html>.
   trainingAim: boolean;
+  // Move step: the player has started moving (the key and thumb hints are hidden from then on).
+  trainingMoved: boolean;
+  setTrainingMoved: (moved: boolean) => void;
+  // Move step: the circles are out (each movement key was pressed, see TRAINING_KEYS_DONE_MESSAGE).
+  trainingCircles: boolean;
+  setTrainingCircles: (circles: boolean) => void;
   setTrainingAim: (aim: boolean) => void;
   setTrainingStep: (step: TrainingStepId) => void;
   // Change à chaque nouvelle partie pour reconnecter proprement le jeu.
@@ -342,6 +350,8 @@ const freshGame = {
   status: "connecting" as ConnectionStatus,
   trainingStep: null,
   trainingAim: false,
+  trainingMoved: false,
+  trainingCircles: false,
   error: null,
   match: null,
   teammates: [],
@@ -379,6 +389,8 @@ export const useHudStore = create<HudState>((set) => ({
   trainingOrigin: "button",
   setTrainingStep: (trainingStep) => set({ trainingStep }),
   setTrainingAim: (trainingAim) => set({ trainingAim }),
+  setTrainingMoved: (trainingMoved) => set({ trainingMoved }),
+  setTrainingCircles: (trainingCircles) => set({ trainingCircles }),
   gameKey: 0,
   playerName: initialPlayerName(),
   tutorialOpen: false,

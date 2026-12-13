@@ -53,7 +53,7 @@ import {
   type OrderSituation,
   type OrderId,
 } from "@arena/shared";
-import { ARENA_BOSS, ARENA_MAP, BOSS_ID, CONTROL_RULES, normalizeControl, startFacingOf, type BossIntroEvent, type BossSlainEvent, type SpoutEvent } from "@arena/shared";
+import { ARENA_BOSS, ARENA_MAP, BOSS_ID, CONTROL_RULES, moveWaypoints, normalizeControl, startFacingOf, TRAINING_KEYS_DONE_MESSAGE, TRAINING_WAYPOINT_MESSAGE, type BossIntroEvent, type BossSlainEvent, type SpoutEvent } from "@arena/shared";
 import { ControlVisuals } from "./controlVisuals";
 import { useHudStore } from "../store";
 import { CameraController } from "./CameraController";
@@ -121,6 +121,7 @@ import { CharacterAssets } from "./characterAssets";
 import { LoadingTracker } from "./loading";
 import { lobbyReady, waitForLobby } from "./lobbyPriority";
 import { prefetchArenaDecor } from "./arenaPrefetch";
+import { TrainingWaypoints } from "./trainingWaypoints";
 import { MovementPredictor, VelocityTracker } from "./prediction";
 import { TUNING } from "./tuning";
 import { PlayerVisual, type PlayerView } from "./PlayerVisual";
@@ -259,6 +260,9 @@ export class Game {
   private controlVisuals: ControlVisuals | null = null;
   // Tutoriel : le drapeau de l'Aube, planté derrière les mannequins de l'arène d'entraînement.
   private trainingFlag: CampFlag | null = null;
+  // Tutorial, move step: the circles to walk into (see TrainingWaypoints) and where they are.
+  private trainingWaypoints: TrainingWaypoints | null = null;
+  private waypointSpots: { x: number; z: number }[] = [];
   private zoneSceneryKey = ",,";
   private minimapKey = "";
   private mapAudioStarted = false;
@@ -475,6 +479,7 @@ export class Game {
       selectTarget: (playerId) => this.setTarget(playerId),
       selectSelf: () => this.setTarget(this.room.sessionId),
       trainingNext: () => this.room.send(TRAINING_NEXT_MESSAGE),
+      trainingKeysDone: () => this.room.send(TRAINING_KEYS_DONE_MESSAGE),
       trainingEnd: (reason) => this.room.send(TRAINING_END_MESSAGE, { reason }),
       castAbility: (abilityId) => this.castAbility(abilityId),
       toggleAttack: () => this.handleAction("toggleAttack"),
@@ -524,6 +529,7 @@ export class Game {
     this.startMarkers?.dispose();
     this.controlVisuals?.dispose();
     this.trainingFlag?.dispose();
+    this.trainingWaypoints?.dispose();
     this.shadows?.dispose();
     this.gameAudio.dispose();
     this.sendPerf();
@@ -574,6 +580,8 @@ export class Game {
     // Tant que le jeu charge (écran de chargement), le joueur ne voit pas son personnage : pas de commandes.
     if (this.loading.progress < 1) return;
     const input = this.moveInput();
+    // Tutorial, move step: the first move hides the key and thumb hints.
+    if (this.training && input.up && !useHudStore.getState().trainingMoved) useHudStore.getState().setTrainingMoved(true);
     this.sentInput = input;
     this.sentYaw = input.yaw ?? this.camera.yaw;
     this.lastMoveSent = performance.now();
@@ -839,6 +847,9 @@ export class Game {
     const skyLight = this.scene.lights.find((light) => light.getClassName() === "HemisphericLight") as HemisphericLight;
     this.mapStage = new MapStage({ scene: this.scene, sun, skyLight, shadows: this.shadows });
     if (this.training) {
+      this.trainingWaypoints = new TrainingWaypoints(this.scene, (x, z) => this.mapStage?.surfaceAt(x, z) ?? terrainHeight(x, z));
+      // Same circles as the room's (the tutorial map is the current one, see GameCanvas).
+      this.waypointSpots = moveWaypoints(startZoneOf(0, false), startFacingOf(0, false));
       this.trainingFlag = new CampFlag(this.scene, 0, TRAINING_FLAG.x, terrainHeight(TRAINING_FLAG.x, TRAINING_FLAG.z), TRAINING_FLAG.z, Math.PI, (meshes) => this.shadows?.cast(meshes));
       return;
     }
@@ -933,8 +944,26 @@ export class Game {
     if (this.training)
       this.room.onMessage(TRAINING_STEP_MESSAGE, ({ step }: { step: TrainingStepId }) => {
         hud.setTrainingStep(step);
+        // Touch: a thumb already on the joystick through the intro moves the player, no ghost thumb then.
+        if (step === "move") {
+          hud.setTrainingMoved(!!this.sentInput.up);
+          hud.setTrainingCircles(false);
+        }
+        // The circles come out with the room's first waypoint message (after the movement keys).
+        this.trainingWaypoints?.show(null);
         // The tutorial is playing: the arena decor goes into the cache in the background (see arenaPrefetch.ts).
         prefetchArenaDecor();
+      });
+    // Move step: the circles come out (index 0), or one was reached (index: the next one, past the end once all are
+    // done).
+    if (this.training)
+      this.room.onMessage(TRAINING_WAYPOINT_MESSAGE, ({ index }: { index: number }) => {
+        if (index === 0) useHudStore.getState().setTrainingCircles(true);
+        const reached = this.waypointSpots[index - 1];
+        if (reached) this.trainingWaypoints?.burst(reached);
+        // Chime: a circle reached, or the four keys pressed (on touch the circles come out at once: no chime).
+        if (index > 0 || !IS_TOUCH) audio.play("abilityReady");
+        this.trainingWaypoints?.show(this.waypointSpots[index] ?? null);
       });
     this.room.onMessage("combat", (event: CombatEvent) => {
       // On frappe le Kraken : son combat commence (sa musique).
@@ -1612,6 +1641,7 @@ export class Game {
     const myCamp = this.self ? campOfTeam(this.self.state.team, this.matchState.campSwap) : -1;
     this.controlVisuals?.update(dt, this.matchState.zones, this.matchState.pickups, myCamp);
     this.trainingFlag?.update(dt);
+    this.trainingWaypoints?.update(dt);
     // Tutoriel : une seule stèle, sans le décor par zone d'une partie (la nuit vient de updateTrainingScene).
     if (this.training) this.updateTrainingScene();
     else this.updateZoneScenery();
