@@ -12,8 +12,9 @@ const TEXT_RISE = 45;
 // Au-dessus de la tête des personnages agrandis (2,2 m).
 const BADGE_HEIGHT = 2.6;
 const INDICATOR_HEIGHT = 3.1;
-// Pixels a control indicator moves up when the crossed swords of auto attack are under it.
-const SWORDS_LIFT = 26;
+// Over an auto attacked target, a control indicator sits this many pixels above the name's screen point: above the
+// crossed swords (half the name, the 26 px swords, their 5 px bob, half the indicator), whatever the zoom.
+const ABOVE_SWORDS = 52;
 const TEXT_HEIGHT = 3.35;
 // Bulle de parole d'un bot (réponse à un ordre) : durée d'affichage, dont le fondu final, et hauteur de sa pointe.
 const BUBBLE_DURATION = 2.5;
@@ -374,11 +375,11 @@ export class WorldOverlay {
     }
 
     for (const [playerId, indicator] of this.indicators) {
-      const screen = this.toScreen(indicator.anchor, INDICATOR_HEIGHT);
+      // Above the crossed swords of an auto attacked target, which stay in place: placed from the name, in pixels.
+      const swords = this.badges.get(playerId)?.attack;
+      const screen = this.toScreen(indicator.anchor, swords ? BADGE_HEIGHT : INDICATOR_HEIGHT);
       indicator.element.style.opacity = screen ? "1" : "0";
-      // Above the crossed swords of an auto attacked target, which stay in place.
-      const lift = this.badges.get(playerId)?.attack ? SWORDS_LIFT : 0;
-      if (screen) indicator.element.style.transform = `translate(${screen.x}px, ${screen.y - lift}px) translate(-50%, -50%)`;
+      if (screen) indicator.element.style.transform = `translate(${screen.x}px, ${screen.y - (swords ? ABOVE_SWORDS : 0)}px) translate(-50%, -50%)`;
     }
 
     for (const badge of this.badges.values()) {
