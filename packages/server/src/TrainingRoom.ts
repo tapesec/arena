@@ -19,6 +19,7 @@ import {
   TRAINING_STEPS,
   TRAINING_STEP_MESSAGE,
   TRAINING_WAYPOINT_MESSAGE,
+  TRAINING_KEYS_DONE_MESSAGE,
   MOVE_WAYPOINT_RADIUS,
   moveWaypoints,
   cleanName,
@@ -157,6 +158,8 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
   private advanceIn = 0;
   // Move step: the circle to reach next (see moveWaypoints) and where the circles are (set when the tutorial starts).
   private waypoint = 0;
+  // Move step: the circles are out (the player pressed each movement key, see TRAINING_KEYS_DONE_MESSAGE).
+  private keysDone = false;
   private waypoints: { x: number; z: number }[] = [];
   // Stèle de l'arène (partie « objectifs »), et Brakk chassé du cercle à l'étape contested.
   private control = new ControlSystem({
@@ -249,6 +252,12 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
       if (reason !== "skip" && reason !== "done") return;
       const last = this.state.phase === "fighting" && this.step.id === TRAINING_PATH[TRAINING_PATH.length - 1];
       this.endReason = reason === "done" && !last ? "skip" : reason;
+    },
+    // Move step: the player pressed each movement key (on touch, sent right away); the first circle appears.
+    [TRAINING_KEYS_DONE_MESSAGE]: () => {
+      if (this.state.phase !== "fighting" || this.step.id !== "move" || this.keysDone) return;
+      this.keysDone = true;
+      this.broadcast(TRAINING_WAYPOINT_MESSAGE, { index: 0 });
     },
     [TRAINING_NEXT_MESSAGE]: () =>
       this.onMap(() => {
@@ -555,6 +564,7 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
 
   // Move step: the player walked into the current circle; the next one lights up, the last one ends the step.
   private checkWaypoint(position: { x: number; z: number }) {
+    if (!this.keysDone) return;
     const target = this.waypoints[this.waypoint];
     if (!target || distance(position, target) > MOVE_WAYPOINT_RADIUS) return;
     this.waypoint++;
@@ -575,6 +585,7 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
     this.allyHit = false;
     this.advanceIn = 0;
     this.waypoint = 0;
+    this.keysDone = false;
     const player = this.player;
     // Changement de classe (Gardien, puis Arcaniste) : un nouveau personnage, de retour à l'entrée, et le PNJ plus loin
     // (il viendra au contact pendant les étapes suivantes).

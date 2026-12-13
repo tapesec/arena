@@ -1,6 +1,6 @@
 import type { ClassId } from "./classes";
 import type { OrderId } from "./orders";
-import { rightOf } from "./movement";
+import { forwardOf, rightOf } from "./movement";
 
 // Étapes du tutoriel (décidé le 2026-12-11), jouées dans l'ordre sur l'arène d'entraînement (voir
 // server/src/TrainingRoom.ts) : la salle sait à quelle étape on en est et l'annonce au client par le message
@@ -30,22 +30,27 @@ export interface TrainingStep {
 // ne bouge pas) et la première étape n'a pas commencé.
 export const TRAINING_INTRO_SECONDS = 3.5;
 
-// Move step: glowing circles to walk into, one after the other: to the left of the spawn point, to its right, then back
-// on it. Left and right as seen on screen: the fixed camera stands behind the spawn facing (see Game.updateCamera).
-// The room says which circle is current with TRAINING_WAYPOINT_MESSAGE ({ index }, the length of the list once done).
+// Move step, in two parts (decided 2026-12-13). On a keyboard, the player first presses each movement key once; the
+// client then sends TRAINING_KEYS_DONE_MESSAGE (on touch, right away). Then glowing circles to walk into, one after the
+// other, in a triangle: straight ahead, back and to the left, then back and to the right onto the spawn point (forward,
+// backward and diagonal moves). Directions as seen on screen: the fixed camera stands behind the spawn facing (see
+// Game.updateCamera). The room says which circle is current with TRAINING_WAYPOINT_MESSAGE ({ index }: 0 when the
+// circles appear, the length of the list once done).
+export const TRAINING_KEYS_DONE_MESSAGE = "trainingKeysDone";
 export const TRAINING_WAYPOINT_MESSAGE = "trainingWaypoint";
-// Sideways distance (metres) of the left and right circles from the spawn point.
-export const MOVE_WAYPOINT_SIDE = 4;
+// Distance (metres) of the first circle ahead of the spawn point.
+const MOVE_WAYPOINT_AHEAD = 5;
+// Second circle: this far to the left, and this far ahead of the spawn point.
+const MOVE_WAYPOINT_SIDE = 3.5;
+const MOVE_WAYPOINT_SIDE_AHEAD = 1.5;
 // Radius (metres) of a circle: the player is in it when its centre is within this distance.
 export const MOVE_WAYPOINT_RADIUS = 1.2;
 
 export function moveWaypoints(start: { x: number; z: number }, facing: number): { x: number; z: number }[] {
   const right = rightOf(facing);
-  return [
-    { x: start.x - right.x * MOVE_WAYPOINT_SIDE, z: start.z - right.z * MOVE_WAYPOINT_SIDE },
-    { x: start.x + right.x * MOVE_WAYPOINT_SIDE, z: start.z + right.z * MOVE_WAYPOINT_SIDE },
-    { x: start.x, z: start.z },
-  ];
+  const ahead = forwardOf(facing);
+  const at = (forward: number, side: number) => ({ x: start.x + ahead.x * forward + right.x * side, z: start.z + ahead.z * forward + right.z * side });
+  return [at(MOVE_WAYPOINT_AHEAD, 0), at(MOVE_WAYPOINT_SIDE_AHEAD, -MOVE_WAYPOINT_SIDE), { x: start.x, z: start.z }];
 }
 
 export const TRAINING_STEPS = [

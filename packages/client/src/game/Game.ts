@@ -53,7 +53,7 @@ import {
   type OrderSituation,
   type OrderId,
 } from "@arena/shared";
-import { ARENA_BOSS, ARENA_MAP, BOSS_ID, CONTROL_RULES, moveWaypoints, normalizeControl, startFacingOf, TRAINING_WAYPOINT_MESSAGE, type BossIntroEvent, type BossSlainEvent, type SpoutEvent } from "@arena/shared";
+import { ARENA_BOSS, ARENA_MAP, BOSS_ID, CONTROL_RULES, moveWaypoints, normalizeControl, startFacingOf, TRAINING_KEYS_DONE_MESSAGE, TRAINING_WAYPOINT_MESSAGE, type BossIntroEvent, type BossSlainEvent, type SpoutEvent } from "@arena/shared";
 import { ControlVisuals } from "./controlVisuals";
 import { useHudStore } from "../store";
 import { CameraController } from "./CameraController";
@@ -479,6 +479,7 @@ export class Game {
       selectTarget: (playerId) => this.setTarget(playerId),
       selectSelf: () => this.setTarget(this.room.sessionId),
       trainingNext: () => this.room.send(TRAINING_NEXT_MESSAGE),
+      trainingKeysDone: () => this.room.send(TRAINING_KEYS_DONE_MESSAGE),
       trainingEnd: (reason) => this.room.send(TRAINING_END_MESSAGE, { reason }),
       castAbility: (abilityId) => this.castAbility(abilityId),
       toggleAttack: () => this.handleAction("toggleAttack"),
@@ -942,14 +943,20 @@ export class Game {
       this.room.onMessage(TRAINING_STEP_MESSAGE, ({ step }: { step: TrainingStepId }) => {
         hud.setTrainingStep(step);
         // A key held through the intro already moves the player: no hint then.
-        if (step === "move") hud.setTrainingMoved(!!this.sentInput.up);
-        this.trainingWaypoints?.show(step === "move" ? this.waypointSpots[0] : null);
+        if (step === "move") {
+          hud.setTrainingMoved(!!this.sentInput.up);
+          hud.setTrainingCircles(false);
+        }
+        // The circles come out with the room's first waypoint message (after the movement keys).
+        this.trainingWaypoints?.show(null);
         // The tutorial is playing: the arena decor goes into the cache in the background (see arenaPrefetch.ts).
         prefetchArenaDecor();
       });
-    // Move step: a circle was reached (index: the next one, past the end once all are done).
+    // Move step: the circles come out (index 0), or one was reached (index: the next one, past the end once all are
+    // done).
     if (this.training)
       this.room.onMessage(TRAINING_WAYPOINT_MESSAGE, ({ index }: { index: number }) => {
+        if (index === 0) useHudStore.getState().setTrainingCircles(true);
         const reached = this.waypointSpots[index - 1];
         if (reached) this.trainingWaypoints?.burst(reached);
         audio.play("abilityReady");

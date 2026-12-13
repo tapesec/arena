@@ -13,8 +13,13 @@ import { readItem, writeItem } from "../storage";
 import { markSeen } from "../Tutorial";
 import { useHudStore } from "../store";
 import { IS_TOUCH } from "../touch";
+import { moveKeyOf } from "../game/KeyboardInput";
 
 const DONE_KEY = "arena.trainingDone";
+
+// Movement keys of the move step, in their on-screen cross order.
+type MoveKey = "up" | "left" | "down" | "right";
+const MOVE_KEY_ORDER: readonly MoveKey[] = ["up", "left", "down", "right"];
 
 // Déjà fait (ou passé) dans ce navigateur ; stockage indisponible : comme fait, pour ne pas l'imposer à chaque visite.
 export function trainingDone(): boolean {
@@ -95,6 +100,7 @@ export function TrainingBar() {
   // La flèche vise un point du monde (le soleil à ramasser) que le jeu place à l'écran (voir Game.aimTrainingArrow).
   const aim = useHudStore((s) => s.trainingAim);
   const moved = useHudStore((s) => s.trainingMoved);
+  const circles = useHudStore((s) => s.trainingCircles);
   const classId = useHudStore((s) => s.self?.classId ?? "");
   const actions = useHudStore((s) => s.actions);
   const index = step ? TRAINING_STEPS.findIndex((s) => s.id === step) : -1;
@@ -108,14 +114,35 @@ export function TrainingBar() {
   // Titre à l'arrivée (décidé le 2026-12-12, proposition « bandeau ») : le bandeau des grandes annonces (voir
   // FinalAnnouncement), tant que la salle n'a pas commencé la première étape (TRAINING_INTRO_SECONDS), puis la bulle.
   const intro = !step;
-  // Move step, until the first move: the movement keys shown large near the character, or a ghost thumb sliding on the
-  // joystick (a class on <html>, see styles.css).
-  const moveHint = step === "move" && !moved;
+  // Move step on touch: a ghost thumb slides on the joystick until the first move (a class on <html>, see styles.css),
+  // and the circles come out at once.
+  const thumbHint = IS_TOUCH && step === "move" && !moved;
   useEffect(() => {
-    if (!moveHint || !IS_TOUCH) return;
+    if (!thumbHint) return;
     document.documentElement.classList.add("training-thumb-hint");
     return () => document.documentElement.classList.remove("training-thumb-hint");
-  }, [moveHint]);
+  }, [thumbHint]);
+  useEffect(() => {
+    if (IS_TOUCH && step === "move" && !circles) actions?.trainingKeysDone();
+  }, [step, circles, actions]);
+  // Move step on a keyboard: the movement keys shown large below the character, each lit once pressed (arrows count);
+  // all four pressed, the circles come out.
+  const keysPhase = !IS_TOUCH && step === "move" && !circles;
+  const [pressed, setPressed] = useState<ReadonlySet<MoveKey>>(new Set());
+  useEffect(() => {
+    if (!keysPhase) return;
+    setPressed(new Set());
+    let done = new Set<MoveKey>();
+    const onKey = (event: KeyboardEvent) => {
+      const key = moveKeyOf(event.code);
+      if (!key || done.has(key)) return;
+      done = new Set(done).add(key);
+      setPressed(done);
+      if (done.size === MOVE_KEY_ORDER.length) actions?.trainingKeysDone();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [keysPhase, actions]);
 
   // Mise en avant : un liseré doré, une flèche, et le reste du HUD estompé (classe sur <html>, voir styles.css). La
   // classe est reposée régulièrement, React réécrivant les classes des éléments qu'il redessine ; la flèche suit
@@ -159,6 +186,7 @@ export function TrainingBar() {
     if (!step || !info) return "";
     const ability = info.ability;
     const params = { ...moveKeys(), key: ability ? abilityKey(classId, ability) : "", fire: abilityKey(classId, "firebolt") };
+    if (keysPhase) return t("training.move.keys", params);
     const touchKey = `training.${step}.touch` as TextKey;
     const touch = IS_TOUCH && t(touchKey) !== touchKey;
     return t((touch ? touchKey : `training.${step}.text`) as TextKey, params);
@@ -199,14 +227,14 @@ export function TrainingBar() {
           </svg>,
           document.body,
         )}
-      {moveHint &&
-        !IS_TOUCH &&
+      {keysPhase &&
         createPortal(
           <div className="training-keys" aria-hidden="true">
-            <kbd className="training-key training-key-up">{moveKeys().up}</kbd>
-            <kbd className="training-key training-key-left">{moveKeys().left}</kbd>
-            <kbd className="training-key training-key-down">{moveKeys().down}</kbd>
-            <kbd className="training-key training-key-right">{moveKeys().right}</kbd>
+            {MOVE_KEY_ORDER.map((key) => (
+              <kbd key={key} className={`training-key training-key-${key}${pressed.has(key) ? " training-key-done" : ""}`}>
+                {moveKeys()[key]}
+              </kbd>
+            ))}
           </div>,
           document.body,
         )}

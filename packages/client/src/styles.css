@@ -5373,7 +5373,6 @@ html.touch .training-map {
   gap: 6px;
   transform: translateX(-50%);
   pointer-events: none;
-  animation: training-keys-pulse 1.4s ease-in-out infinite;
 }
 .training-key {
   display: flex;
@@ -5388,14 +5387,20 @@ html.touch .training-map {
   text-transform: uppercase;
   box-shadow: 0 3px 10px rgba(0, 0, 0, 0.55);
 }
+/* Not pressed yet: dimmed; pressed: lit (see TrainingBar). */
+.training-key:not(.training-key-done) {
+  border-color: rgba(255, 215, 106, 0.45);
+  color: rgba(255, 233, 176, 0.6);
+}
+.training-key-done {
+  background: #ffd76a;
+  color: #2a1d00;
+  box-shadow: 0 0 16px rgba(255, 215, 106, 0.85);
+}
 .training-key-up { grid-column: 2; grid-row: 1; }
 .training-key-left { grid-column: 1; grid-row: 2; }
 .training-key-down { grid-column: 2; grid-row: 2; }
 .training-key-right { grid-column: 3; grid-row: 2; }
-@keyframes training-keys-pulse {
-  0%, 100% { opacity: 0.85; }
-  50% { opacity: 1; }
-}
 
 /* Tutorial, move step on touch: a ghost thumb sliding on the joystick until the first move (TrainingBar). */
 .training-thumb-hint .joystick-base { opacity: 1; }
@@ -5413,7 +5418,6 @@ html.touch .training-map {
   animation: training-thumb-slide 1.6s ease-in-out infinite;
 }
 @media (prefers-reduced-motion: reduce) {
-  .training-keys,
   .training-thumb-hint .joystick-base::after { animation: none; }
 }
 @keyframes training-thumb-slide {

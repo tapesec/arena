@@ -15,6 +15,11 @@ const MOVE_BINDINGS: Record<string, keyof MoveInput> = {
   ArrowRight: "right",
 };
 
+// Movement direction of a physical key (event.code), if it is one (tutorial: each key to press once).
+export function moveKeyOf(code: string): "up" | "down" | "left" | "right" | undefined {
+  return MOVE_BINDINGS[code] as "up" | "down" | "left" | "right" | undefined;
+}
+
 export type KeyAction =
   | "nextTarget"
   | "clearTarget"

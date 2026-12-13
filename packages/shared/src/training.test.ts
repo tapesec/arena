@@ -6,18 +6,19 @@ import { startFacingOf, startZoneOf } from "./match";
 import { forwardOf } from "./movement";
 import { moveWaypoints } from "./training";
 
-test("move step circles: left, right, then the spawn point, all reachable on the tutorial map", () => {
+test("move step circles: ahead, back to the left, then the spawn point, all reachable on the tutorial map", () => {
   withMap(TRAINING_MAP, () => {
     const start = startZoneOf(0, false);
     const facing = startFacingOf(0, false);
-    const [left, right, back] = moveWaypoints(start, facing);
-    // Left and right as seen from behind the spawn facing (the camera): the cross product's sign says which side.
+    const [first, second, back] = moveWaypoints(start, facing);
+    // As seen from behind the spawn facing (the camera): along (forward) and across (positive to the right).
     const ahead = forwardOf(facing);
-    const side = (p: { x: number; z: number }) => ahead.z * (p.x - start.x) - ahead.x * (p.z - start.z);
-    assert.ok(side(left) < 0, "first circle on the left");
-    assert.ok(side(right) > 0, "second circle on the right");
+    const along = (p: { x: number; z: number }) => ahead.x * (p.x - start.x) + ahead.z * (p.z - start.z);
+    const across = (p: { x: number; z: number }) => ahead.z * (p.x - start.x) - ahead.x * (p.z - start.z);
+    assert.ok(along(first) > 3 && Math.abs(across(first)) < 0.01, "first circle straight ahead");
+    assert.ok(along(second) < along(first) && across(second) < -2, "second circle back and to the left");
     assert.deepEqual(back, { x: start.x, z: start.z });
-    for (const spot of [left, right]) assert.equal(isInsideObstacle(spot, 0.5), false);
-    assert.ok(hasClearPath(start, left, 0.4) && hasClearPath(left, right, 0.4), "walkable between the circles");
+    for (const spot of [first, second]) assert.equal(isInsideObstacle(spot, 0.5), false);
+    assert.ok(hasClearPath(start, first, 0.4) && hasClearPath(first, second, 0.4) && hasClearPath(second, back, 0.4), "walkable between the circles");
   });
 });
