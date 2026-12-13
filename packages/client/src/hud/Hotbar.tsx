@@ -8,12 +8,14 @@ import {
   getAbility,
   getClass,
   isIncapacitated,
+  TRAINING_STEPS,
   trainingAbilities,
 } from "@arena/shared";
 import { abilityColor, abilityIcon } from "../abilityBar";
 import { abilityStatus, errorText } from "../abilityStatus";
 import { formatDecimal, t } from "../i18n";
 import { useHudStore } from "../store";
+import { ATTACK_SWORDS_SVG } from "../attackIcon";
 import { AbilityTooltip } from "./AbilityTooltip";
 
 // Tutoriel : la barre ne montre que les compétences déjà présentées (null : toutes ; aucune pendant le titre d'arrivée,
@@ -24,6 +26,14 @@ export function useShownAbilities(): Set<string> | null {
   return training ? (step ? trainingAbilities(step) : new Set()) : null;
 }
 
+// Tutorial: the auto attack button (hotbar and touch pad) appears with the step that teaches it.
+export function useAttackHidden(): boolean {
+  const trainingStep = useHudStore((s) => (s.training ? s.trainingStep : undefined));
+  // (The full list, retry steps included, in tutorial order.)
+  const stepIndex = (id: string) => TRAINING_STEPS.findIndex((step) => step.id === id);
+  return trainingStep !== undefined && (!trainingStep || stepIndex(trainingStep) < stepIndex("autoAttack"));
+}
+
 // Barre d'action : une case par compétence, avec son icône (couleur de son école), sa touche, sa recharge en cadran
 // et son état (utilisable, ressource manquante, hors de portée, mauvaise position…). Survol : infobulle ; clic : lancer.
 export function Hotbar() {
@@ -32,11 +42,13 @@ export function Hotbar() {
   const now = useCooldownClock();
   const [hovered, setHovered] = useState<string | null>(null);
   const shownAbilities = useShownAbilities();
+  const attackHidden = useAttackHidden();
   const classDef = self ? getClass(self.classId) : undefined;
   if (!self || !classDef) return null;
 
   return (
     <div className="hotbar">
+      <AttackSlot attacking={self.attacking} hidden={attackHidden} onClick={() => actions?.toggleAttack()} />
       {barAbilities(classDef).map((abilityId, index) => (
         <AbilitySlot
           key={abilityId}
@@ -50,6 +62,23 @@ export function Hotbar() {
           onClick={() => actions?.castAbility(abilityId)}
         />
       ))}
+    </div>
+  );
+}
+
+// Auto attack toggle (R), left of the abilities: lit while the auto attack is on, so it reads apart from a mere target.
+function AttackSlot({ attacking, hidden, onClick }: { attacking: boolean; hidden: boolean; onClick: () => void }) {
+  return (
+    <div
+      role="button"
+      aria-pressed={attacking}
+      aria-label={t("touch.attack")}
+      title={`${t("touch.attack")} (R)`}
+      className={`slot slot-attack${attacking ? " slot-attack-on" : ""}${hidden ? " slot-hidden" : ""}`}
+      onClick={onClick}
+    >
+      <span className="slot-icon" dangerouslySetInnerHTML={{ __html: ATTACK_SWORDS_SVG }} />
+      <span className="slot-key">R</span>
     </div>
   );
 }

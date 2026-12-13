@@ -116,6 +116,8 @@ export class CharacterAnimator {
   // une auto-attaque ne coupe pas une compétence (la transformation de la Rage dure plus de 2 s).
   private actionKind: "attack" | "ability" | "reaction" = "attack";
   private lastReaction = -Infinity;
+  // Hit taken while a cast gesture protected the character, and when (seconds): played if that hit breaks the cast.
+  private heldHit: { reaction: Reaction; at: number } | null = null;
   // Étape du stun en cours : rien, « non » de la tête joué, ou titubation.
   private stunStage: "none" | "getup" | "dazed" = "none";
   private stunned = false;
@@ -210,15 +212,20 @@ export class CharacterAnimator {
     return this.tuning[abilityId] ?? legacyCastGesture(this.set, abilityId);
   }
 
-  // Coup reçu. Le stun passe toujours ; les autres réactions n'interrompent pas un coup ou une compétence
-  // du personnage, et sont espacées d'au moins REACTION_INTERVAL.
+  // Hit taken. A stun always plays; other reactions cut the character's auto attack swing (in melee it is nearly always
+  // swinging, so it would never react) but never one of its abilities (a melee technique included; a cast broken by the
+  // hit is handled by interruptCast), and are at least REACTION_INTERVAL apart.
   react(reaction: Reaction) {
     const now = performance.now() / 1000;
     // Un personnage stun encaisse (il recule) mais ne pare pas.
     if (reaction === "block" && this.stunned) return;
     if (reaction !== "stun") {
-      if (this.action?.isPlaying && this.actionKind !== "reaction") return;
-      if (this.performingAbility) return;
+      if ((this.action?.isPlaying && this.actionKind === "ability") || this.performingAbility) {
+        // A cast gesture: the hit may break it (interruptCast), it then plays this reaction; the stronger one is kept.
+        if (reaction !== "block" && this.sequence && !this.sequence.released && !(this.heldHit?.reaction === "heavy" && now - this.heldHit.at <= REACTION_INTERVAL))
+          this.heldHit = { reaction, at: now };
+        return;
+      }
       if (now - this.lastReaction < REACTION_INTERVAL) return;
     }
     this.lastReaction = now;
@@ -227,21 +234,30 @@ export class CharacterAnimator {
     this.playAction(REACTIONS[reaction], "reaction");
   }
 
-  // Réaction réglée sur la page de réglage pour l'impact d'une compétence : mêmes règles qu'un coup reçu, sauf
-  // qu'un personnage stun garde sa posture.
+  // Reaction tuned on the tuning page for an ability's impact: same rules as a hit taken, except that a stunned
+  // character keeps its stance.
   reactTuned(reaction: TargetReaction) {
     const now = performance.now() / 1000;
     if (this.stunned) return;
-    if (this.action?.isPlaying && this.actionKind !== "reaction") return;
+    if (this.action?.isPlaying && this.actionKind === "ability") return;
     if (this.performingAbility) return;
     if (now - this.lastReaction < REACTION_INTERVAL) return;
     this.lastReaction = now;
     this.playAction(reaction.animation, "reaction", reaction.rate, reaction.start, reaction.end);
   }
 
-  // Incantation interrompue (déplacement, Silence, dégâts…) : le geste s'arrête aussitôt.
-  interruptCast() {
-    if (this.sequence && !this.sequence.released) this.stopSequence();
+  // Cast interrupted (movement, Silence, damage…): the gesture stops at once. Broken by a hit that the gesture kept
+  // from reacting (see react), that reaction replaces it right away. A hit with a tuned reaction was not held: it plays
+  // at its impact (reactTuned), now that the gesture is gone.
+  interruptCast(byHit = false) {
+    const held = this.heldHit;
+    this.heldHit = null;
+    const casting = !!this.sequence && !this.sequence.released;
+    if (casting) this.stopSequence();
+    const now = performance.now() / 1000;
+    if (!casting || !byHit || this.stunned || !held || now - held.at > REACTION_INTERVAL) return;
+    this.lastReaction = now;
+    this.playAction(REACTIONS[held.reaction], "reaction");
   }
 
   update(input: AnimationInput) {
@@ -384,6 +400,7 @@ export class CharacterAnimator {
   }
 
   private startSequence(abilityId: string, entry: AbilityAnimation, origin: number, released: boolean) {
+    this.heldHit = null;
     this.stopSequence();
     this.sequence = { abilityId, entry, origin, released, clip: -1, group: null, endedAt: null, run: ++this.runs };
     this.advanceSequence(this.sequence, performance.now() / 1000);
@@ -396,6 +413,7 @@ export class CharacterAnimator {
 
   // Rend la main aux animations courantes (fondu vers l'attente ou le déplacement).
   private stopSequence() {
+    this.heldHit = null;
     const sequence = this.sequence;
     if (!sequence) return;
     this.sequence = null;

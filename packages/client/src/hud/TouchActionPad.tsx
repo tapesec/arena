@@ -11,10 +11,11 @@
 import { type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from "react";
 import { barAbilities, chainStep, chainSteps, getAbility, getClass } from "@arena/shared";
 import { abilityStatus } from "../abilityStatus";
+import { ATTACK_SWORDS_SVG } from "../attackIcon";
 import { t } from "../i18n";
 import { useHudStore } from "../store";
 import { AbilityTooltip } from "./AbilityTooltip";
-import { AbilitySlot, useCooldownClock, useShownAbilities } from "./Hotbar";
+import { AbilitySlot, useAttackHidden, useCooldownClock, useShownAbilities } from "./Hotbar";
 
 // Durée d'appui au-delà de laquelle une compétence montre son infobulle au lieu de partir.
 const LONG_PRESS_MS = 400;
@@ -90,6 +91,7 @@ export function TouchActionPad() {
   const now = useCooldownClock();
   const { tooltip, handlers } = useAbilityPress((abilityId) => actions?.castAbility(abilityId));
   const shownAbilities = useShownAbilities();
+  const attackHidden = useAttackHidden();
   const classDef = self ? getClass(self.classId) : undefined;
   // Classe posée sur <html> tant que les boutons sont affichés (styles.css : le son monte en haut à droite). Pas de
   // sélecteur :has, absent avant iOS 15.4.
@@ -116,13 +118,10 @@ export function TouchActionPad() {
         type="button"
         aria-label={t("touch.attack")}
         aria-pressed={self.attacking}
-        className={`touch-attack${self.attacking ? " touch-attack-on" : ""}`}
+        className={`touch-attack${self.attacking ? " touch-attack-on" : ""}${attackHidden ? " slot-hidden" : ""}`}
         onPointerDown={press(() => actions?.toggleAttack())}
       >
-        <svg aria-hidden="true" viewBox="0 0 36 36">
-          <path d="M8 28 L26 10 M26 10 L28 6 L24 8 M6 26 L10 30 M12 22 L14 24" />
-          <path d="M28 28 L10 10 M10 10 L8 6 L12 8 M30 26 L26 30 M24 22 L22 24" />
-        </svg>
+        <span className="touch-attack-icon" dangerouslySetInnerHTML={{ __html: ATTACK_SWORDS_SVG }} />
       </button>
       {abilities.map((abilityId, index) => {
         const inner = index < INNER_ANGLES.length;
