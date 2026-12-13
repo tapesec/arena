@@ -12,6 +12,8 @@
 // commit) relie chaque erreur au déploiement et à ses source maps (envoyées par @sentry/vite-plugin, voir
 // vite.config.ts).
 
+import { isStaleVersion } from "./staleChunks";
+
 // Adresse d'envoi du projet « arena » : publique par nature (elle figure dans le code de toute page qui l'utilise).
 const DSN = "https://81bc8a831d9b36741c140991aed4c4ae@o235698.ingest.us.sentry.io/4512555967840256";
 const MAX_PER_MINUTE = 5;
@@ -26,8 +28,19 @@ export function reportError(error: unknown) {
   else if (pending.length < MAX_PER_MINUTE) pending.push(error);
 }
 
+// Hosts of the published game. Anything else (vite dev, npm run preview:mobile on a LAN address, an Amp orb, a
+// tunnel) is a development copy whose errors must not reach Sentry.
+const PRODUCTION_HOSTS = ["twilightrift.io", "winorwipe.com"];
+
+function isPublishedGame(): boolean {
+  // VITE_RELEASE is only set by the deploy workflow's build (.github/workflows/deploy.yml).
+  if (!import.meta.env.PROD || !import.meta.env.VITE_RELEASE) return false;
+  const host = location.hostname;
+  return PRODUCTION_HOSTS.some((domain) => host === domain || host.endsWith(`.${domain}`));
+}
+
 export function startErrorReporting() {
-  if (!import.meta.env.PROD || location.hostname === "localhost" || location.hostname === "127.0.0.1") return;
+  if (!isPublishedGame()) return;
   void import("./sentryClient")
     .then((Sentry) => {
       const seen = new Set<string>();
@@ -35,7 +48,7 @@ export function startErrorReporting() {
       let sent = 0;
       Sentry.init({
         dsn: DSN,
-        release: import.meta.env.VITE_RELEASE || undefined,
+        release: import.meta.env.VITE_RELEASE,
         environment: "production",
         // Aucune donnée personnelle : ni utilisateur, ni cookies, ni en-têtes, ni corps de requêtes, ni paramètres d'adresse
         // (l'invitation y met l'identifiant de la partie).
@@ -46,7 +59,9 @@ export function startErrorReporting() {
           ...defaults.filter((integration) => integration.name !== "Breadcrumbs" && integration.name !== "Console"),
           Sentry.breadcrumbsIntegration({ dom: false }),
         ],
-        beforeSend(event, hint) {
+        async beforeSend(event, hint) {
+          // Errors of a tab running an outdated version, about to reload (staleChunks.ts).
+          if (await isStaleVersion()) return null;
           const error = hint.originalException;
           // Clé stable d'une même erreur (le nom et le message, ou le type et la valeur relevés par Sentry).
           const exception = event.exception?.values?.[0];

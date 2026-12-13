@@ -9,8 +9,10 @@ import "./styles.css";
 import { setupTouchDevice } from "./touch";
 import { startErrorReporting } from "./errorReporting";
 import { expireVisitor } from "./visitor";
+import { reloadOnStaleChunks } from "./staleChunks";
 
 setupTouchDevice();
+reloadOnStaleChunks();
 // Audience measurement: an ID older than 13 months is erased as soon as the page opens.
 expireVisitor();
 
