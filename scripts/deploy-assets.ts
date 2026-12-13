@@ -22,6 +22,10 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { brotliCompressSync, constants as zlib } from "node:zlib";
+import { type Document, Logger, NodeIO, PropertyType } from "@gltf-transform/core";
+import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
+import { prune, quantize } from "@gltf-transform/functions";
 import { productionAmbience, productionModels, productionMusic } from "../packages/client/src/productionAssets";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -50,6 +54,42 @@ const CONTENT_TYPES: Record<string, string> = {
   ".bin": "application/octet-stream",
 };
 const CACHE_CONTROL = "public, max-age=31536000, immutable";
+// Types sent Brotli-compressed (stored compressed in the bucket, with Content-Encoding: br): Cloudflare does not
+// compress models or binary files by itself, and they shrink by 60 to 85 %. Images and audio are already compressed.
+// Every browser the game targets (iOS 15+, Chrome 90+…) reads Brotli (over HTTPS, which the CDN always is).
+const BROTLI_TYPES = new Set([".glb", ".fbx", ".bin", ".json"]);
+
+// Models are published with quantized vertex attributes (KHR_mesh_quantization, read natively by Babylon): normals
+// and tangents on 8 bits, UVs on 12, vertex colors on 8, instead of 32-bit floats. Only models without a skeleton (the
+// decor: most of the weight), and positions stay as they are: quantizing positions moves each mesh into its own integer space, undone by an offset and a scale
+// written on its node (sometimes on a new node around it), and the game sets or drops those transforms itself (decor
+// pieces are re-centred on their anchor, see MapStage; characters are found by node name). Nodes, names, skins and
+// bounds are therefore untouched; a model that would change in structure is published as it is.
+// With Brotli on top, a decor library goes from 6.7 MB to about 1.6 MB (measured 2026-12-13). The files of public/
+// stay untouched: development serves the originals.
+const QUANTIZED = /^(NORMAL|TANGENT|TEXCOORD_\d+|COLOR_\d+)$/;
+const gltf = new NodeIO().registerExtensions(ALL_EXTENSIONS);
+function structure(document: Document): string {
+  const root = document.getRoot();
+  return [root.listNodes().map((node) => node.getName()).join("|"), root.listMeshes().length, root.listSkins().length, root.listMaterials().length, root.listAnimations().length].join(" ");
+}
+async function quantizeModel(asset: Asset): Promise<Buffer> {
+  const document = await gltf.readBinary(asset.data);
+  document.setLogger(new Logger(Logger.Verbosity.ERROR));
+  // Skinned models (characters, the Kraken) are left alone: quantize also reorders the bone influences of each vertex.
+  if (document.getRoot().listSkins().length > 0) return asset.data;
+  const before = structure(document);
+  // Only the replaced accessors are pruned: quantize's own cleanup would also drop skins and materials that no node
+  // references, which the game may still look up by name.
+  await document.transform(quantize({ pattern: QUANTIZED, cleanup: false }), prune({ propertyTypes: [PropertyType.ACCESSOR] }));
+  const out = Buffer.from(await gltf.writeBinary(document));
+  // A model that does not shrink (animation libraries without geometry) is published as it is.
+  return structure(document) === before && out.length < asset.data.length ? out : asset.data;
+}
+
+function brotli(data: Buffer): Buffer {
+  return brotliCompressSync(data, { params: { [zlib.BROTLI_PARAM_QUALITY]: 9, [zlib.BROTLI_PARAM_SIZE_HINT]: data.length } });
+}
 
 // Asset à publier : son chemin dans public/ et son contenu.
 interface Asset {
@@ -156,8 +196,10 @@ function megabytes(bytes: number): string {
   return `${(bytes / 1e6).toFixed(1)} Mo`;
 }
 
-function main() {
+async function main() {
   const { assets, unusedSounds, unusedModels } = collect();
+  const sourceBytes = assets.reduce((sum, asset) => sum + asset.data.length, 0);
+  for (const asset of assets) if (asset.path.endsWith(".glb")) asset.data = await quantizeModel(asset);
   const manifest: Record<string, string> = {};
   for (const asset of assets) {
     const ext = path.extname(asset.path);
@@ -165,17 +207,20 @@ function main() {
     manifest[asset.path] = publishedName(asset);
   }
 
+  // What travels: the Brotli size for the compressed types, the file itself for the others.
+  const sent = new Map<Asset, Buffer>();
+  for (const asset of assets) sent.set(asset, BROTLI_TYPES.has(path.extname(asset.path)) ? brotli(asset.data) : asset.data);
   const byFolder = new Map<string, { count: number; bytes: number }>();
   for (const asset of assets) {
     const folder = asset.path.split("/")[0];
     const total = byFolder.get(folder) ?? { count: 0, bytes: 0 };
     total.count++;
-    total.bytes += asset.data.length;
+    total.bytes += sent.get(asset)!.length;
     byFolder.set(folder, total);
   }
   for (const [folder, { count, bytes }] of byFolder) console.log(`${folder.padEnd(8)} ${String(count).padStart(4)} fichiers  ${megabytes(bytes)}`);
-  const total = assets.reduce((sum, asset) => sum + asset.data.length, 0);
-  console.log(`total    ${String(assets.length).padStart(4)} fichiers  ${megabytes(total)}`);
+  const total = [...sent.values()].reduce((sum, data) => sum + data.length, 0);
+  console.log(`total    ${String(assets.length).padStart(4)} fichiers  ${megabytes(total)} (${megabytes(sourceBytes)} avant quantification et Brotli)`);
   console.log(`Groupes de sons non utilisés par le jeu (${unusedSounds.length}) : ${unusedSounds.join(", ") || "aucun"}`);
   console.log(`Modèles non utilisés par le jeu (${unusedModels.length}) : ${unusedModels.join(", ") || "aucun"}`);
 
@@ -184,20 +229,24 @@ function main() {
     return;
   }
 
-  // Copie locale sous les noms publiés, puis envoi type par type (seuls les fichiers absents du bucket partent).
+  // Copie locale sous les noms publiés, puis envoi type par type (seuls les fichiers absents du bucket partent). The
+  // Brotli types are staged compressed for the bucket; --local keeps them readable and adds a ".br" file next to each
+  // (served with Content-Encoding by scripts/perf-preview.ts).
   const staging = LOCAL_DIR ? path.resolve(LOCAL_DIR) : mkdtempSync(path.join(tmpdir(), "arena-assets-"));
   try {
     for (const asset of assets) {
       const target = path.join(staging, manifest[asset.path]);
+      const compressed = BROTLI_TYPES.has(path.extname(asset.path));
       mkdirSync(path.dirname(target), { recursive: true });
-      writeFileSync(target, asset.data);
+      writeFileSync(target, compressed && !LOCAL_DIR ? sent.get(asset)! : asset.data);
+      if (compressed && LOCAL_DIR) writeFileSync(`${target}.br`, sent.get(asset)!);
     }
     for (const [ext, type] of Object.entries(LOCAL_DIR ? {} : CONTENT_TYPES)) {
       if (!assets.some((asset) => asset.path.endsWith(ext))) continue;
       execFileSync(
         "aws",
         ["s3", "sync", staging, `s3://${BUCKET}/`, ...(PROFILE ? ["--profile", PROFILE] : []), "--size-only", "--exclude", "*", "--include", `*${ext}`,
-          "--content-type", type, "--cache-control", CACHE_CONTROL, "--only-show-errors"],
+          "--content-type", type, ...(BROTLI_TYPES.has(ext) ? ["--content-encoding", "br"] : []), "--cache-control", CACHE_CONTROL, "--only-show-errors"],
         { stdio: "inherit" },
       );
     }
@@ -211,4 +260,7 @@ function main() {
   console.log(`\n${LOCAL_DIR ? `Copié dans ${staging}` : `Envoyé dans s3://${BUCKET}/`} ; manifeste écrit : ${path.relative(ROOT, MANIFEST)} (à commiter).`);
 }
 
-main();
+void main().catch((error: unknown) => {
+  console.error(error);
+  process.exit(1);
+});

@@ -1,3 +1,4 @@
+import { afterLoadingScreen } from "../game/loadGate";
 import { ZZFX } from "zzfx";
 import commonSoundsFile from "./commonSounds.json";
 import samples from "./samples.json";
@@ -471,8 +472,9 @@ export class AudioManager {
   // Écran de chargement : télécharge à l'avance tous les sons du jeu ; track suit chaque téléchargement. Seuls ceux des
   // pistes de compétence (recipes) sont décodés ; les autres sons enregistrés et la musique sont seulement téléchargés
   // (tout décoder garderait des dizaines de Mo en mémoire), le navigateur les reprend de son cache au premier usage.
-  preloadGame(recipes: Iterable<string>, music: string[], track: <T>(task: Promise<T>, weight?: number) => Promise<T>) {
-    void track(
+  // variants: false leaves out the recorded variants of every sound group (a second call, for a few more recipes).
+  preloadGame(recipes: Iterable<string>, music: string[], track: <T>(task: Promise<T>, weight?: number) => Promise<T>, variants = true) {
+    if (variants) void track(
       this.loadVariantCounts().then((counts) => {
         for (const [id, count] of Object.entries(counts)) {
           for (let i = 0; i < count; i++) void track(fetch(assetUrl(`${SOUNDS_URL}${id}_${i}.m4a`)).then((r) => r.arrayBuffer()));
@@ -558,7 +560,9 @@ export class AudioManager {
     try {
       [index, buffer] = await Promise.all([
         this.musicIndex,
-        fetch(assetUrl(`${MUSIC_URL}${id}.m4a`))
+        // Not while a game is loading: several megabytes that would slow its loading screen down (see loadGate.ts).
+        afterLoadingScreen()
+          .then(() => fetch(assetUrl(`${MUSIC_URL}${id}.m4a`)))
           .then((r) => {
             if (!r.ok) throw new Error(`music ${id}: HTTP ${r.status}`);
             return r.arrayBuffer();

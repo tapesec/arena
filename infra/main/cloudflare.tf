@@ -161,6 +161,11 @@ resource "cloudflare_ruleset" "response_headers" {
           operation  = "set"
           expression = "http.request.headers[\"origin\"][0]"
         }
+        # Lets the game read the size and timing of its asset downloads (Resource Timing), for loading telemetry.
+        "Timing-Allow-Origin" = {
+          operation  = "set"
+          expression = "http.request.headers[\"origin\"][0]"
+        }
         # "add" keeps the Vary: Accept-Encoding of compressed responses.
         "Vary" = {
           operation = "add"

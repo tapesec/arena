@@ -35,7 +35,7 @@ import {
 } from "./appearance";
 import { spreadArms } from "./armSpread";
 import { relaxedAnimations } from "./CharacterAnimator";
-import { gameCharacterFiles, hasBothCamps, raceBody } from "./gameAppearances";
+import { gameCharacterFilesByClass, hasBothCamps, raceBody } from "./gameAppearances";
 import { paintCells, tintImage } from "./textureTint";
 import type { Shadows } from "./shadows";
 import { TUNING } from "./tuning";
@@ -517,15 +517,38 @@ export class CharacterAssets {
 
   // Lance le téléchargement de tout ce qui est connu, pour qu'il soit prêt à l'apparition des joueurs.
   // track : suivi du chargement (écran de chargement). Poids : un modèle compte pour 10 sons environ dans la barre de chargement.
-  preload(track: <T>(task: Promise<T>, weight?: number) => Promise<T> = (task) => task) {
+  // firstClasses (tutorial): only the characters of these classes count in the loading screen; the others arrive
+  // later in the tutorial and are fetched in the background once the screen is gone (see preloadRest).
+  preload(track: <T>(task: Promise<T>, weight?: number) => Promise<T> = (task) => task, firstClasses?: ReadonlySet<string>) {
     for (const url of this.libraries) void track(this.load(url), 10);
     void track(this.loadMixamo(), 20);
-    // Personnages des deux camps (corps et objets) ; le modèle d'une classe seulement s'il sert encore.
-    for (const file of gameCharacterFiles()) void track(this.load(file), file.includes("/items/") ? 2 : 10);
+    for (const { file, classId } of this.characterFiles()) {
+      if (firstClasses && !firstClasses.has(classId)) this.deferred.push(file);
+      else void track(this.load(file), file.includes("/items/") ? 2 : 10);
+    }
+  }
+
+  // Files of the characters, with the class they belong to: both camps (body and items); the model of a class only if
+  // it still serves.
+  private characterFiles(): { file: string; classId: string }[] {
+    const files = gameCharacterFilesByClass();
     for (const [classId, def] of Object.entries(CHARACTERS)) {
       if (hasBothCamps(classId)) continue;
-      void track(this.load(def.model), 10);
-      for (const weapon of def.weapons) void track(this.load(weapon.model), 2);
+      files.push({ file: def.model, classId }, ...def.weapons.map((weapon) => ({ file: weapon.model, classId })));
+    }
+    return files;
+  }
+
+  // Characters left out of the loading screen: one file at a time, with a pause between two (parsing a model and
+  // sending it to the graphics card takes the main thread; all at once would make the game stutter). A character that
+  // appears before its turn loads at once (create waits for its own files).
+  private deferred: string[] = [];
+  async preloadRest(pauseMs = 300) {
+    const files = this.deferred.splice(0);
+    for (const file of files) {
+      if (this.scene.isDisposed) return;
+      await this.load(file).catch(() => null);
+      await new Promise((resolve) => setTimeout(resolve, pauseMs));
     }
   }
 
