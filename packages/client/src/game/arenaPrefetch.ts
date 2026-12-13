@@ -14,7 +14,8 @@ import { readItem, writeItem } from "../storage";
 // (development loads the editor's decor), and when this version of the arena decor was already fetched.
 //
 // The download outlives the tutorial: leaving it for a match is exactly when the files are needed. A match only stops
-// it from starting new files (stopArenaPrefetch), so a file is never downloaded twice at the same time.
+// it from starting new files (stopArenaPrefetch, as soon as the match is asked for). The file in progress finishes;
+// if the match asks for it before then, Chrome and Firefox wait for that download, Safari may fetch it a second time.
 
 const START_DELAY_MS = 10_000;
 // Arena decor files already in the cache (their hashed URLs, joined): a replayed tutorial does not read them again.

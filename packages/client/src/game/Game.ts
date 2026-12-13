@@ -120,7 +120,7 @@ import {
 import { CharacterAssets } from "./characterAssets";
 import { LoadingTracker } from "./loading";
 import { lobbyReady, waitForLobby } from "./lobbyPriority";
-import { prefetchArenaDecor, stopArenaPrefetch } from "./arenaPrefetch";
+import { prefetchArenaDecor } from "./arenaPrefetch";
 import { MovementPredictor, VelocityTracker } from "./prediction";
 import { TUNING } from "./tuning";
 import { PlayerVisual, type PlayerView } from "./PlayerVisual";
@@ -384,8 +384,6 @@ export class Game {
     // aussi les personnages des joueurs déjà connus (bots, coéquipiers), qui passent par les mêmes fichiers. L'attente
     // compte dans le chargement : la barre n'atteint pas 100 % avant que le reste soit lancé (le serveur croirait sinon
     // que le joueur a fini).
-    // A match loads the arena decor itself: the tutorial's background download starts no new file.
-    if (!training) stopArenaPrefetch();
     const lobbyFirst = waitForLobby(LOBBY_PRIORITY_MAX_MS).then(() => this.arenaTurn());
     this.characterAssets = new CharacterAssets(this.scene);
     this.characterAssets.gate = lobbyFirst;

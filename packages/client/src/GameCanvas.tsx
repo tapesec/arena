@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { stopArenaPrefetch } from "./game/arenaPrefetch";
 import { Game } from "./game/Game";
 import { MATCH_MAP, TEAM_FULL_ERROR, TRAINING_MAP, useMap } from "@arena/shared";
 import { joinArena, joinTraining } from "./network";
@@ -17,6 +18,8 @@ export function GameCanvas() {
     const { setStatus, setRoomId, inviteFailed, playerName, invite, training, trainingOrigin } = useHudStore.getState();
     // Carte du jeu : l'arène d'entraînement pour le tutoriel, sinon celle des parties (avant de créer le jeu, qui la lit).
     useMap(training ? TRAINING_MAP : MATCH_MAP);
+    // A match loads the arena decor itself: the tutorial's background download starts no new file from now on.
+    if (!training) stopArenaPrefetch();
 
     setStatus("connecting");
     // Connexion reportée d'un instant : en développement, StrictMode monte le composant, le démonte et le remonte
