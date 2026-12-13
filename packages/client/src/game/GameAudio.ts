@@ -60,6 +60,10 @@ const hasSoundTrack = (abilityId: string, moment: "caster" | "impact") => {
   return !!effects?.some((effect) => effect.type === "sound");
 };
 
+// Sounds started less than this long ago (seconds) are not cut at the end of the match: the last blow and its delayed
+// hit, a click.
+const END_KEEP = 0.5;
+
 // Suivi d'un joueur pour ses pas et sa voix.
 interface Tracked {
   x: number;
@@ -82,15 +86,11 @@ export class GameAudio {
     private selfId: string,
   ) {}
 
+  // Leaving the game: pending cues dropped, sounds still playing cut (but not a click on the way out).
   dispose() {
-    this.stopAll();
-  }
-
-  // Pending cues dropped, sounds still playing cut.
-  private stopAll() {
     for (const timer of this.timers) clearTimeout(timer);
     this.timers.clear();
-    audio.stopSounds();
+    audio.stopSounds(END_KEEP);
   }
 
   onAbility(abilityId: string, caster: PlayerVisual | undefined, target: PlayerVisual | undefined) {
@@ -268,8 +268,9 @@ export class GameAudio {
     }
     if (phase !== this.lastPhase) {
       if (phase === "fighting" && this.lastPhase === "preparation") audio.play(ALERTS.fightStart, { priority: true });
-      // End of the match: the sounds of the fight stop (and those still to come), then the jingle.
-      if (phase === "ended") this.stopAll();
+      // End of the match: the sounds of the fight stop, but not the blow that ends it (it lands a moment later, see
+      // HIT_DELAY), then the jingle.
+      if (phase === "ended") audio.stopSounds(END_KEEP);
       if (phase === "ended" && self) audio.play(winner === self.state.team ? ALERTS.win : ALERTS.lose, { priority: true });
       this.lastPhase = phase;
     }
