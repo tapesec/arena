@@ -87,7 +87,6 @@ import {
   TRAINING_NEXT_MESSAGE,
   TRAINING_ORDERS,
   TRAINING_STELE,
-  TRAINING_PATH,
   TRAINING_STEP_MESSAGE,
   trainingAbilities,
   trainingDusk,
@@ -175,8 +174,6 @@ const PING_INTERVAL_MS = 2000;
 const PERF_REPORT_MS = 30_000;
 // Attente maximale de l'écran de choix avant de lancer le préchargement du jeu (voir lobbyPriority).
 const LOBBY_PRIORITY_MAX_MS = 10_000;
-// Tutorial step from which the arena decor is downloaded in the background (start of the objectives part).
-const ARENA_PREFETCH_STEP: TrainingStepId = "camps";
 // Préchargement de l'arène pendant le choix de classe (décidé le 2026-11-25) : il faisait saccader les personnages du
 // lobby pendant 8 s. Il part ARENA_AFTER_CHOICE_MS après le choix (le geste du personnage a le temps de se jouer), au
 // plus tard quand il reste ARENA_LATEST_SECONDS au compte à rebours, et tout de suite si la partie démarre plus tôt.
@@ -937,8 +934,8 @@ export class Game {
     if (this.training)
       this.room.onMessage(TRAINING_STEP_MESSAGE, ({ step }: { step: TrainingStepId }) => {
         hud.setTrainingStep(step);
-        // From the objectives part on (players who get there nearly all finish): the arena decor goes into the cache.
-        if (!this.cancelArenaPrefetch && TRAINING_PATH.indexOf(step) >= TRAINING_PATH.indexOf(ARENA_PREFETCH_STEP)) this.cancelArenaPrefetch = prefetchArenaDecor();
+        // First step: the tutorial has loaded everything, the arena decor now goes into the cache in the background.
+        this.cancelArenaPrefetch ??= prefetchArenaDecor();
       });
     this.room.onMessage("combat", (event: CombatEvent) => {
       // On frappe le Kraken : son combat commence (sa musique).

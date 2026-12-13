@@ -3,7 +3,7 @@ import { assetUrl } from "../assets";
 import { mapDecorLibraries, mapDecorPath } from "../mapAssets";
 
 // The tutorial and the arena have their own decor files (see scripts/build-map-decor.ts): the tutorial starts faster,
-// but the first match would then download the arena's decor (about 30 MB). Once the tutorial is well under way, those
+// but the first match would then download the arena's decor (about 30 MB). As soon as the tutorial has loaded, those
 // files are downloaded into the browser cache, so the match finds them there.
 //
 // Download only: nothing is parsed or sent to the GPU, so the tutorial's frame rate is untouched. One file at a time
