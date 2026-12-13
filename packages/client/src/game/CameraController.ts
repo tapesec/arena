@@ -46,6 +46,19 @@ export class CameraController {
     return Math.atan2(-Math.cos(this.camera.alpha), -Math.sin(this.camera.alpha));
   }
 
+  // How much further the view reaches on the ground towards the top of the screen than towards the bottom, from the
+  // followed point (metres, at the current zoom): the tilted camera sees about twice as far up (24 m against 12.6 m at
+  // the default zoom). Shifting the followed point by this much mirrors the two.
+  reachGap(): number {
+    const radius = this.camera.radius;
+    const height = radius * Math.cos(BETA);
+    const back = radius * Math.sin(BETA);
+    const down = Math.PI / 2 - BETA;
+    const up = height / Math.tan(down - FOV / 2) - back;
+    const near = back - height / Math.tan(down + FOV / 2);
+    return up - near;
+  }
+
   follow(position: Vector3) {
     this.camera.target.copyFrom(position);
   }

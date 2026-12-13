@@ -810,6 +810,10 @@ export class Game {
       const followed = self.root.position.clone();
       followed.y = self.groundY;
       followed.addInPlace(this.updateFraming(self, dt));
+      // North up (see above): the camp starting in the north has the enemy towards the bottom of the screen, where the
+      // tilted view reaches about half as far. The view moves south so it sees as far towards the enemy as the other
+      // camp (the character then sits higher on screen).
+      if (!this.training && startZoneOf(self.state.team, this.matchState.campSwap).z > 0) followed.z -= this.camera.reachGap();
       this.camera.follow(this.bossIntro ? this.bossIntro.camera(followed) : followed);
       this.resendMoveIfChanged();
       return;
