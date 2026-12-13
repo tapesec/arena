@@ -50,11 +50,11 @@ export function OrderWheelGraphic({ items, selected }: { items: OrderWheelItem[]
       <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
         {items.map((item, index) =>
           index === selected ? null : (
-            <path key={item.id} className={`order-wheel-sector${item.enabled ? "" : " order-wheel-disabled"}`} d={wheelSector(index * span, span)} />
+            <path key={item.id} className={`order-wheel-sector${item.enabled ? "" : " order-wheel-disabled"}`} data-order={item.id} d={wheelSector(index * span, span)} />
           ),
         )}
         {/* La part pointée en dernier : son contour doré passe par-dessus ceux de ses voisines. */}
-        {selected !== null && <path className="order-wheel-sector order-wheel-selected" d={wheelSector(selected * span, span)} />}
+        {selected !== null && <path className="order-wheel-sector order-wheel-selected" data-order={items[selected].id} d={wheelSector(selected * span, span)} />}
       </svg>
       {recipient && (
         <div className="order-wheel-recipient">
@@ -70,7 +70,7 @@ export function OrderWheelGraphic({ items, selected }: { items: OrderWheelItem[]
         const x = Math.sin(angle) * WHEEL_LABEL;
         const y = -Math.cos(angle) * WHEEL_LABEL;
         return (
-          <div key={item.id} className={classes.join(" ")} style={{ transform: `translate(${x}px, ${y}px) translate(-50%, -50%)` }}>
+          <div key={item.id} className={classes.join(" ")} data-order={item.id} style={{ transform: `translate(${x}px, ${y}px) translate(-50%, -50%)` }}>
             {item.label}
           </div>
         );
