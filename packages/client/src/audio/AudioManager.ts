@@ -240,8 +240,7 @@ export class AudioManager {
       const panner = new StereoPannerNode(this.context, { pan: Math.max(-1, Math.min(1, pan)) });
       source.connect(panner).connect(gain).connect(this.master);
 
-      this.activeSounds++;
-      source.onended = () => this.activeSounds--;
+      this.started(source, gain);
       source.start(now + step.at);
     }
   }
@@ -272,8 +271,7 @@ export class AudioManager {
     gain.gain.value = volume * ZZFX.volume;
     const panner = new StereoPannerNode(this.context, { pan: Math.max(-1, Math.min(1, pan)) });
     source.connect(panner).connect(gain).connect(this.master);
-    this.activeSounds++;
-    source.onended = () => this.activeSounds--;
+    this.started(source, gain);
     source.start(at);
   }
 
@@ -302,8 +300,7 @@ export class AudioManager {
     gain.gain.value = volume;
     const panner = new StereoPannerNode(this.context, { pan: Math.max(-1, Math.min(1, pan)) });
     source.connect(panner).connect(gain).connect(this.master);
-    this.activeSounds++;
-    source.onended = () => this.activeSounds--;
+    this.started(source, gain);
     source.start(now, variant.start);
   }
 
@@ -353,6 +350,38 @@ export class AudioManager {
     });
   }
 
+  // A sound starts: counted while it plays, and (a one-shot, not a loop) kept until it ends so stopSounds can cut it.
+  private started(source: AudioBufferSourceNode, gain: GainNode, loop = false) {
+    this.activeSounds++;
+    const stop = () => {
+      gain.gain.setTargetAtTime(0, this.context.currentTime, 0.02);
+      source.stop(this.context.currentTime + 0.1);
+    };
+    if (!loop) this.oneShots.set(stop, this.context.currentTime);
+    source.onended = () => {
+      this.activeSounds--;
+      this.oneShots.delete(stop);
+    };
+  }
+  // Stop of each one-shot still playing, and when it started (audio clock).
+  private oneShots = new Map<() => void, number>();
+
+  // Cuts the one-shot sounds still playing (end of the match: blows, spells, voices), with a short fade, except those
+  // started less than `keep` seconds ago (the blow that ends the match, a click). Loops (ambience) and music are left
+  // to their owners; sounds played afterwards (the end jingle) are not affected.
+  stopSounds(keep = 0) {
+    const now = this.context.currentTime;
+    for (const [stop, at] of this.oneShots) {
+      if (now - at < keep) continue;
+      try {
+        stop();
+      } catch {
+        // Already stopped.
+      }
+      this.oneShots.delete(stop);
+    }
+  }
+
   // Mêmes limites que les autres sons : nombre de sons simultanés, et pas deux fois le même son au même instant (un
   // sort de zone qui touche huit joueurs ne joue son impact qu'une fois).
   // Une alerte (priority) passe toujours, comme les autres sons.
@@ -376,8 +405,7 @@ export class AudioManager {
     gain.gain.value = volume;
     const panner = new StereoPannerNode(this.context, { pan: Math.max(-1, Math.min(1, pan)) });
     source.connect(panner).connect(gain).connect(this.master);
-    this.activeSounds++;
-    source.onended = () => this.activeSounds--;
+    this.started(source, gain, loop);
     source.start(this.context.currentTime, Math.min(start, Math.max(0, buffer.duration - 0.05)));
     return {
       stop: () => {

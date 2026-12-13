@@ -52,3 +52,28 @@ export function afterFinalWave(wave: number, elapsed: number, period: number): n
   while (next <= elapsed && period > 0) next += period;
   return next;
 }
+
+// Last wave of a wiped camp (decided 2026-12-13): a camp whose players are all dead when the other camp reaches the
+// threshold would lose at once (it no longer respawns). It gets one last wave instead, all its dead together from its
+// own start zone: when the one dead the longest would have come back (their own countdown), or earlier, before the
+// shrinking safe zone leaves that start zone (with FINAL_SPAWN_MARGIN, as finalSpawnZone counts it).
+export interface LastWaveInput {
+  // Return times of its dead (seconds of fight), its start zone, and the shrink: start (seconds of fight), starting and
+  // final radius, duration.
+  deadAt: readonly number[];
+  start: StartZone;
+  shrinkStart: number;
+  shrinkFrom: number;
+  shrinkTo: number;
+  shrinkSeconds: number;
+}
+
+export function lastWave({ deadAt, start, shrinkStart, shrinkFrom, shrinkTo, shrinkSeconds }: LastWaveInput): number | null {
+  if (!deadAt.length) return null;
+  // Radius the safe zone must keep for the start zone to stay inside it, and when the shrink gets there.
+  const needed = Math.hypot(start.x, start.z) + start.radius + FINAL_SPAWN_MARGIN;
+  const span = shrinkFrom - shrinkTo;
+  const progress = span > 0 ? (shrinkFrom - needed) / span : 1;
+  const deadline = shrinkStart + Math.max(0, Math.min(1, progress)) * shrinkSeconds;
+  return Math.min(Math.min(...deadAt), deadline);
+}

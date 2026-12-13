@@ -394,6 +394,21 @@ describe("Arcaniste", () => {
   });
 });
 
+describe("End of the match", () => {
+  it("stops casts, charges and songs (the frozen state would keep them restarting on the clients)", () => {
+    const arcaniste = world.spawn("a", "arcaniste", 0, 0, 0, 0);
+    const enemy = world.spawn("e", "pretre", 1, 0, 15, Math.PI);
+    world.cast(arcaniste, "firebolt", enemy);
+    world.run(0.5);
+    assert.equal(arcaniste.state.castAbility, "firebolt");
+    arcaniste.state.song = "speedSong";
+    world.combat.stopActions();
+    assert.equal(arcaniste.state.castAbility, "");
+    assert.equal(arcaniste.state.castElapsed, 0);
+    assert.equal(arcaniste.state.song, "");
+  });
+});
+
 describe("Dernier carré", () => {
   it("donne +5 % de dégâts par joueur d'écart à une équipe de 4 survivants ou moins en infériorité, jusqu'à +15 %", () => {
     assert.equal(lastStandBonus(4, 4), 0);

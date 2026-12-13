@@ -65,6 +65,8 @@ const DEATH = "Death01";
 // tenue pour interrompue.
 const GESTURE_RELEASE_GRACE = 0.35;
 // Écart toléré (secondes) entre le geste et la progression de l'incantation reçue du serveur.
+// A cast clock that has not moved for this long (seconds) is stopped (server patches come 20 times a second).
+const CAST_FROZEN_AFTER = 0.25;
 const GESTURE_MAX_DRIFT = 0.15;
 // Stun : une fois relevé de la projection, un « non » de la tête, puis il titube jusqu'à la fin du stun.
 const STUN_GETUP = "Idle_No_Loop";
@@ -141,6 +143,8 @@ export class CharacterAnimator {
   private runs = 0;
   // Incantation vue à la mise à jour précédente, pour reconnaître une nouvelle incantation du même sort.
   private lastCast = { abilityId: "", elapsed: 0 };
+  // When the cast clock last moved (performance clock, seconds).
+  private castMovedAt = 0;
 
   // tuning : calage des animations de compétence de la classe (animationTuning.json), prioritaire sur le code.
   constructor(
@@ -343,6 +347,10 @@ export class CharacterAnimator {
     const entry = casting ? this.castGesture(casting) : null;
     // Nouvelle incantation : un autre sort, ou le même relancé (son temps écoulé repart de zéro).
     const fresh = casting !== this.lastCast.abilityId || input.castElapsed + 0.05 < this.lastCast.elapsed;
+    // The cast clock stops when the server does (finale announcement, Kraken intro): the gesture then holds where the
+    // cast is instead of re-syncing back again and again (its sounds restarting).
+    if (fresh || input.castElapsed !== this.lastCast.elapsed) this.castMovedAt = now;
+    const frozen = !!casting && now - this.castMovedAt > CAST_FROZEN_AFTER;
     this.lastCast = { abilityId: casting, elapsed: input.castElapsed };
     // Le temps d'incantation reçu peut différer du temps normal : l'horloge suit la progression de l'incantation.
     const castClock = input.castElapsed * (castTimeOf(casting) / Math.max(input.castDuration, 0.1));
@@ -353,9 +361,9 @@ export class CharacterAnimator {
     if (!input.alive) return this.stopSequence();
     if (!sequence.released) {
       if (casting === sequence.abilityId) {
-        // Recalée sur l'incantation si elle s'en écarte.
+        // Re-synced to the cast if it drifts; held on it while the cast clock is stopped.
         const origin = now - castClock;
-        if (Math.abs(origin - sequence.origin) > GESTURE_MAX_DRIFT) sequence.origin = origin;
+        if (frozen || Math.abs(origin - sequence.origin) > GESTURE_MAX_DRIFT) sequence.origin = origin;
       } else {
         // Incantation finie : le départ du sort (message à part) peut arriver juste après.
         sequence.endedAt ??= now;

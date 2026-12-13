@@ -6,7 +6,7 @@
     "recipe": ""
   },
   "bouclier_blocage_sourd": {
-    "recipe": "impactPlate_heavy_002",
+    "recipe": "Trap_00",
     "volume": 0.95,
     "jitter": true
   },

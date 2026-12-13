@@ -30,6 +30,8 @@ export interface ControlPlayer {
   z: number;
   camp: 0 | 1;
   alive: boolean;
+  // Who it is (announced with the pickups it collects, for its own sound).
+  id?: string;
 }
 
 // Distance (m) à laquelle on ramasse un soleil ou une lune.
@@ -88,7 +90,7 @@ export interface ControlEvents {
   zoneChanged?: (zone: number, owner: Camp, by: 0 | 1) => void;
   pickupAdded?: (pickup: Pickup) => void;
   // Ramassé par un camp (by), ou retiré (by absent).
-  pickupRemoved?: (pickup: Pickup, by?: 0 | 1) => void;
+  pickupRemoved?: (pickup: Pickup, by?: 0 | 1, byId?: string) => void;
 }
 
 export interface ControlSetup {
@@ -183,7 +185,7 @@ export class ControlSystem {
       if (!by) continue;
       this.pickups.delete(pickup.id);
       this.resources[by.camp] += rules.pickupValue;
-      events?.pickupRemoved?.(pickup, by.camp);
+      events?.pickupRemoved?.(pickup, by.camp, by.id);
     }
   }
 }

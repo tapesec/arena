@@ -217,7 +217,7 @@ export function codeProjectile(abilityId: string): ProjectileVisual {
 export function codeSoundTracks(abilityId: string, moment: "cast" | "impact", at: number): AnimationEffect[] {
   return (ABILITY_SOUNDS[abilityId]?.[moment] ?? []).map((cue) => ({
     type: "sound" as const,
-    recipe: `${GAME_SOUND}${cue.sound}`,
+    recipe: cue.track ?? `${GAME_SOUND}${cue.sound}`,
     start: at + (cue.delay ?? 0),
     end: at + (cue.delay ?? 0) + 1,
     anchor: "feet" as const,

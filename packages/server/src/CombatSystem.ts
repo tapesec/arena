@@ -1165,6 +1165,16 @@ export class CombatSystem {
     return true;
   }
 
+  // End of the match: nothing goes on. Casts, charges and songs stop (the state stays frozen afterwards: a cast left running
+  // would keep its gesture and sounds restarting on the clients, its elapsed time no longer moving).
+  stopActions() {
+    for (const player of this.players.values()) {
+      if (player.state.castAbility) this.endCast(player);
+      if (player.charge) this.stopCharge(player);
+      player.state.song = "";
+    }
+  }
+
   private interrupt(caster: PlayerRuntime, reason: InterruptReason) {
     const event: InterruptEvent = { casterId: caster.id, abilityId: caster.state.castAbility, reason };
     this.endCast(caster);

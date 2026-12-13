@@ -3,15 +3,28 @@ import type { SoundName } from "../audio/AudioManager";
 // Sons des compétences prévus dans le code (GameAudio les joue tant qu'un moment n'a pas ses sons réglés sur la page
 // de réglage, qui les convertit en pistes comme point de départ).
 
-// Un son à jouer, avec son réglage : volume, vitesse de lecture (plus lente = plus grave) et délai en secondes.
-export interface Cue {
-  sound: SoundName;
+// A sound to play, with its tuning: volume, playback rate (slower = deeper) and delay in seconds. Either a game sound
+// (sound) or a catalog sound by name (track, as in the tuned ability tracks).
+interface CueTuning {
   volume?: number;
   rate?: number;
   delay?: number;
 }
+export interface GameCue extends CueTuning {
+  sound: SoundName;
+  track?: undefined;
+}
+export interface TrackCue extends CueTuning {
+  track: string;
+  sound?: undefined;
+}
+export type Cue = GameCue | TrackCue;
 
-// Sons d'une compétence : au lancement (sur le lanceur) et à l'arrivée (sur la cible).
+// Catalog sounds of the code cues (to preload, and built for the game by scripts/build-sounds.mjs).
+export const trackCueRecipes = () =>
+  Object.values(ABILITY_SOUNDS).flatMap((sounds) => [...(sounds.cast ?? []), ...(sounds.impact ?? [])].flatMap((cue) => (cue.track !== undefined ? [cue.track] : [])));
+
+// Sounds of an ability: when cast (on the caster) and when it lands (on the target).
 export const ABILITY_SOUNDS: Record<string, { cast?: Cue[]; impact?: Cue[] }> = {
   firebolt: { cast: [{ sound: "spellFire" }], impact: [{ sound: "spellFire", rate: 0.8, volume: 0.9 }] },
   blast: { cast: [{ sound: "spellFire", rate: 0.7 }] },
@@ -43,7 +56,8 @@ export const ABILITY_SOUNDS: Record<string, { cast?: Cue[]; impact?: Cue[] }> = 
   ballad: { cast: [{ sound: "song", rate: 1.2 }] },
   guard: { impact: [{ sound: "hitWood" }] },
   intercept: { impact: [{ sound: "hitWood" }] },
-  shieldBash: { impact: [{ sound: "hitWoodHeavy" }, { sound: "hitSoftHeavy", volume: 0.8 }] },
+  // Shield bash (decided 2026-12-13): one heavy swing ending on a thud, instead of wood and soft hits.
+  shieldBash: { impact: [{ track: "SWSH_SWING_IMPACTS_Quick_Heavy_Weapon_Swing_To_Thud_Impact_Var_01_part1" }] },
   evasion: { cast: [{ sound: "evade" }] },
   rage: { cast: [{ sound: "crit" }] },
   // Gardien. Charge et Rempart : sons d'impact et de sort en attendant mieux (pas de galop ni de grondement).
