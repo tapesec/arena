@@ -18,6 +18,41 @@ import { isStaleVersion } from "./staleChunks";
 const DSN = "https://81bc8a831d9b36741c140991aed4c4ae@o235698.ingest.us.sentry.io/4512555967840256";
 const MAX_PER_MINUTE = 5;
 
+// Last time the page was hidden or left (other app, locked screen, closed tab): network requests cut off then fail
+// ("Load failed", "Failed to fetch") without any bug. Recorded from the start, before the kit loads.
+let lastHiddenAt = 0;
+if (typeof document !== "undefined") {
+  const markHidden = () => {
+    if (document.visibilityState === "hidden") lastHiddenAt = Date.now();
+  };
+  document.addEventListener("visibilitychange", markHidden);
+  addEventListener("pagehide", () => (lastHiddenAt = Date.now()));
+}
+// A network failure this long after the page was hidden still counts as caused by leaving (the browser may only run
+// the page again, and report, when the player comes back).
+const LEFT_WINDOW_MS = 30_000;
+const NETWORK_ERROR = /load failed|failed to fetch|networkerror|network error|importing a module script failed|dynamically imported module/i;
+
+// Context tags of an error: was the page visible, how long since it was hidden, was the device online, is it a network
+// failure. A network failure after the page was left (or offline) is grouped in one Sentry issue, archived there: kept
+// and counted, without raising an alert.
+function contextOf(text: string): { tags: Record<string, string>; left: boolean } {
+  const hiddenAgo = lastHiddenAt ? Date.now() - lastHiddenAt : null;
+  const hidden = document.visibilityState === "hidden";
+  const online = navigator.onLine;
+  const network = NETWORK_ERROR.test(text);
+  const recentlyHidden = hiddenAgo !== null && hiddenAgo < LEFT_WINDOW_MS;
+  return {
+    tags: {
+      page_visible: String(!hidden),
+      hidden_ago: hiddenAgo === null ? "never" : hiddenAgo < 5_000 ? "<5s" : hiddenAgo < LEFT_WINDOW_MS ? "<30s" : ">30s",
+      online: String(online),
+      network_error: String(network),
+    },
+    left: network && (hidden || recentlyHidden || !online),
+  };
+}
+
 // Errors reported before the kit is loaded (or while it loads), sent once it is ready.
 let capture: ((error: unknown) => void) | null = null;
 const pending: unknown[] = [];
@@ -78,6 +113,13 @@ export function startErrorReporting() {
           if (sent >= MAX_PER_MINUTE) return null;
           seen.add(key);
           sent++;
+          const context = contextOf(key);
+          event.tags = { ...event.tags, ...context.tags };
+          if (context.left) {
+            event.fingerprint = ["network-error-page-left"];
+            event.level = "warning";
+            event.tags.cause = navigator.onLine ? "page_left" : "offline";
+          }
           return event;
         },
       });

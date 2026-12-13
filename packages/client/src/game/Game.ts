@@ -389,8 +389,18 @@ export class Game {
         // atteindrait sinon 100 % sans eux).
         const launches = [
           () => this.characterAssets.preload(track),
-          // Avec les sons communs remplacés (annonce d'élimination…), pour qu'ils partent à l'heure dès la première fois.
-          () => audio.preloadGame(new Set([...soundRecipes(TUNING), ...Object.values(COMMON_SOUND_CHOICES).flatMap(choiceRecipes), ...Object.values(KRAKEN_SOUNDS)]), [MUSIC.kraken], track),
+          // With the replaced common sounds (elimination announcement…), so they play on time the first time. The
+          // tutorial has no Kraken: neither its sounds nor its music.
+          () =>
+            audio.preloadGame(
+              new Set([
+                ...soundRecipes(TUNING),
+                ...Object.values(COMMON_SOUND_CHOICES).flatMap(choiceRecipes),
+                ...(this.training ? [] : Object.values(KRAKEN_SOUNDS)),
+              ]),
+              this.training ? [] : [MUSIC.kraken],
+              track,
+            ),
           // La carte : sol peint, décors (même géométrie que celle du serveur), rivière, couronne.
           () => void track(this.loadMap(), 30),
           () => void track(this.controlVisuals?.load() ?? Promise.resolve(), 3),

@@ -4,7 +4,7 @@ import { gameCharacterFiles, hasBothCamps } from "./game/gameAppearances";
 import { GROUND_TEXTURES } from "./game/environment";
 import { MIXAMO_ANIMATIONS } from "./game/mixamo";
 import { MATCH_MAP, TRAINING_MAP } from "@arena/shared";
-import { mapDecorLibraries, mapGroundTextures } from "./mapAssets";
+import { mapDecorLibraries, mapDecorPath, mapGroundTextures } from "./mapAssets";
 import { AMBIENCE_FILES } from "./ambienceFiles";
 import { CONTROL_ASSET_FILES } from "./game/controlFiles";
 import { KRAKEN_FILE } from "./game/bossModel";
@@ -18,10 +18,10 @@ import { KRAKEN_FILE } from "./game/bossModel";
 export function productionModels(): string[] {
   const animations = usedAnimations();
   const paths = new Set<string>();
-  // Les cartes (l'arène et celle du tutoriel) : leurs bibliothèques de décor (réduites aux pièces qu'elles utilisent,
-  // voir scripts/build-map-decor.ts) et les textures de leur peinture du sol.
+  // The maps (the arena and the tutorial's): their decor libraries (reduced to each map's own pieces, see
+  // scripts/build-map-decor.ts) and the textures of their ground paint.
   for (const map of [MATCH_MAP, TRAINING_MAP]) {
-    for (const { file } of mapDecorLibraries(map)) paths.add(`models/decor/${file}`);
+    for (const { file } of mapDecorLibraries(map)) paths.add(mapDecorPath(map, file));
     for (const file of mapGroundTextures(map)) paths.add(`models/ground/${file}`);
   }
   for (const file of Object.values(GROUND_TEXTURES)) paths.add(`models/ground/${file}`);
