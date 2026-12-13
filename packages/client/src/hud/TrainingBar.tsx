@@ -94,6 +94,7 @@ export function TrainingBar() {
   }, [step, concentrationOn]);
   // La flèche vise un point du monde (le soleil à ramasser) que le jeu place à l'écran (voir Game.aimTrainingArrow).
   const aim = useHudStore((s) => s.trainingAim);
+  const moved = useHudStore((s) => s.trainingMoved);
   const classId = useHudStore((s) => s.self?.classId ?? "");
   const actions = useHudStore((s) => s.actions);
   const index = step ? TRAINING_STEPS.findIndex((s) => s.id === step) : -1;
@@ -107,6 +108,14 @@ export function TrainingBar() {
   // Titre à l'arrivée (décidé le 2026-12-12, proposition « bandeau ») : le bandeau des grandes annonces (voir
   // FinalAnnouncement), tant que la salle n'a pas commencé la première étape (TRAINING_INTRO_SECONDS), puis la bulle.
   const intro = !step;
+  // Move step, until the first move: the movement keys shown large near the character, or a ghost thumb sliding on the
+  // joystick (a class on <html>, see styles.css).
+  const moveHint = step === "move" && !moved;
+  useEffect(() => {
+    if (!moveHint || !IS_TOUCH) return;
+    document.documentElement.classList.add("training-thumb-hint");
+    return () => document.documentElement.classList.remove("training-thumb-hint");
+  }, [moveHint]);
 
   // Mise en avant : un liseré doré, une flèche, et le reste du HUD estompé (classe sur <html>, voir styles.css). La
   // classe est reposée régulièrement, React réécrivant les classes des éléments qu'il redessine ; la flèche suit
@@ -188,6 +197,17 @@ export function TrainingBar() {
           <svg className={`training-arrow${shown.up ? " training-arrow-up" : ""}`} style={{ left: shown.x, top: shown.y }} viewBox="0 0 32 40" aria-hidden="true">
             <path d="M10 0 H22 V22 H31 L16 40 L1 22 H10 Z" />
           </svg>,
+          document.body,
+        )}
+      {moveHint &&
+        !IS_TOUCH &&
+        createPortal(
+          <div className="training-keys" aria-hidden="true">
+            <kbd className="training-key training-key-up">{moveKeys().up}</kbd>
+            <kbd className="training-key training-key-left">{moveKeys().left}</kbd>
+            <kbd className="training-key training-key-down">{moveKeys().down}</kbd>
+            <kbd className="training-key training-key-right">{moveKeys().right}</kbd>
+          </div>,
           document.body,
         )}
       {!intro && step && info && (

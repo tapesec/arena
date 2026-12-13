@@ -5360,3 +5360,62 @@ html.touch .training-map {
   width: auto;
   height: min(calc(100vh - env(safe-area-inset-top) - 272px * var(--hud-scale, 1) - 42px - env(safe-area-inset-bottom)), 320px);
 }
+
+/* Tutorial, move step: the movement keys shown large below the character until the first move (TrainingBar). */
+.training-keys {
+  position: fixed;
+  z-index: 19;
+  left: 50%;
+  top: 55%;
+  display: grid;
+  grid-template-columns: repeat(3, 52px);
+  grid-template-rows: repeat(2, 52px);
+  gap: 6px;
+  transform: translateX(-50%);
+  pointer-events: none;
+  animation: training-keys-pulse 1.4s ease-in-out infinite;
+}
+.training-key {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid #ffd76a;
+  border-bottom-width: 5px;
+  border-radius: 9px;
+  background: rgba(20, 16, 8, 0.82);
+  color: #ffe9b0;
+  font: 700 22px/1 system-ui, sans-serif;
+  text-transform: uppercase;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.55);
+}
+.training-key-up { grid-column: 2; grid-row: 1; }
+.training-key-left { grid-column: 1; grid-row: 2; }
+.training-key-down { grid-column: 2; grid-row: 2; }
+.training-key-right { grid-column: 3; grid-row: 2; }
+@keyframes training-keys-pulse {
+  0%, 100% { opacity: 0.85; }
+  50% { opacity: 1; }
+}
+
+/* Tutorial, move step on touch: a ghost thumb sliding on the joystick until the first move (TrainingBar). */
+.training-thumb-hint .joystick-base { opacity: 1; }
+.training-thumb-hint .joystick-base::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 44px;
+  height: 44px;
+  margin: -22px 0 0 -22px;
+  border-radius: 50%;
+  background: rgba(255, 233, 176, 0.55);
+  box-shadow: 0 0 12px rgba(255, 215, 106, 0.8);
+  animation: training-thumb-slide 1.6s ease-in-out infinite;
+}
+@keyframes training-thumb-slide {
+  0%, 100% { transform: translateX(0); opacity: 0; }
+  15% { opacity: 1; }
+  45% { transform: translateX(-34px); opacity: 1; }
+  75% { transform: translateX(34px); opacity: 1; }
+  90% { opacity: 0; }
+}

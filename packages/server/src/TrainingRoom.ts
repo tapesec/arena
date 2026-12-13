@@ -18,6 +18,9 @@ import {
   TRAINING_INTRO_SECONDS,
   TRAINING_STEPS,
   TRAINING_STEP_MESSAGE,
+  TRAINING_WAYPOINT_MESSAGE,
+  MOVE_WAYPOINT_RADIUS,
+  moveWaypoints,
   cleanName,
   distance,
   facingTowards,
@@ -71,8 +74,6 @@ const ALLY_ID = TRAINING_ALLY_ID;
 const ALLY_NAME = "Aldric";
 const ALLY_SPOT = { x: 3, z: -5 };
 const ALLY_HP = 0.4;
-// Distance (mètres, cumulée) à parcourir à l'étape move : un peu moins de 2 s de course.
-const MOVE_GOAL = 10;
 // Durée de root (secondes) tenue pendant l'étape où il faut le briser.
 const ROOT_HELD = 4;
 // Immunités que laisse un contrôle à sa fin (voir CombatSystem), retirées à Brakk pendant les actions.
@@ -155,7 +156,9 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
   // Étape réussie : la suivante vient dans ce délai (secondes), le combat continuant d'ici là ; 0 : rien en attente.
   private advanceIn = 0;
   // Étape move : distance parcourue par le joueur depuis le début de l'étape.
-  private moved = 0;
+  // Move step: the circle to reach next (see moveWaypoints) and where the circles are (set when the tutorial starts).
+  private waypoint = 0;
+  private waypoints: { x: number; z: number }[] = [];
   // Stèle de l'arène (partie « objectifs »), et Brakk chassé du cercle à l'étape contested.
   private control = new ControlSystem({
     rules: TRAINING_RULES,
@@ -426,9 +429,7 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
       this.driveNpc(npc, player);
     }
     this.driveBots(dt);
-    const before = { x: player.state.x, z: player.state.z };
     this.combat.tick(dt);
-    if (this.step.id === "move") this.moved += distance(before, player.state);
     for (const unit of [player, npc]) if (unit && unit.state.hp < unit.state.maxHp * MIN_HP) unit.state.hp = unit.state.maxHp;
     // Bots : les alliés ne tombent pas ; les ennemis pas avant la dernière étape.
     for (const bot of TRAINING_BOTS) {
@@ -445,7 +446,7 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
       return;
     }
     // Étapes qui se vérifient à chaque tic (les autres suivent les événements du combat, voir onCombat).
-    if (this.step.id === "move" && this.moved >= MOVE_GOAL) this.next();
+    if (this.step.id === "move") this.checkWaypoint(player.state);
     else if (this.step.id === "target" && player.targetId === NPC_ID) this.next();
     else if (this.step.id === "protect" && ally && !ally.alive) this.goTo("allyDied");
     else if (this.step.id === "targetAlly" && player.targetId === ALLY_ID) this.next();
@@ -545,11 +546,21 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
     });
     this.place(NPC_ID, { x: 0, z: 0 });
     if (this.playerId) this.place(this.playerId, startZoneOf(0, false));
+    this.waypoints = moveWaypoints(startZoneOf(0, false), startFacingOf(0, false));
     this.introUntilMs = this.elapsedMs + TRAINING_INTRO_SECONDS * 1000;
   }
 
   private next() {
     this.goTo(TRAINING_PATH[TRAINING_PATH.indexOf(this.step.id) + 1]);
+  }
+
+  // Move step: the player walked into the current circle; the next one lights up, the last one ends the step.
+  private checkWaypoint(position: { x: number; z: number }) {
+    const target = this.waypoints[this.waypoint];
+    if (!target || distance(position, target) > MOVE_WAYPOINT_RADIUS) return;
+    this.waypoint++;
+    this.broadcast(TRAINING_WAYPOINT_MESSAGE, { index: this.waypoint });
+    if (this.waypoint >= this.waypoints.length) this.next();
   }
 
   private announce() {
@@ -564,7 +575,7 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
     if (step.id === "concentration") this.concentrated = false;
     this.allyHit = false;
     this.advanceIn = 0;
-    this.moved = 0;
+    this.waypoint = 0;
     const player = this.player;
     // Changement de classe (Gardien, puis Arcaniste) : un nouveau personnage, de retour à l'entrée, et le PNJ plus loin
     // (il viendra au contact pendant les étapes suivantes).

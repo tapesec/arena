@@ -1,5 +1,6 @@
 import type { ClassId } from "./classes";
 import type { OrderId } from "./orders";
+import { rightOf } from "./movement";
 
 // Étapes du tutoriel (décidé le 2026-12-11), jouées dans l'ordre sur l'arène d'entraînement (voir
 // server/src/TrainingRoom.ts) : la salle sait à quelle étape on en est et l'annonce au client par le message
@@ -28,6 +29,24 @@ export interface TrainingStep {
 // Titre à l'arrivée dans le tutoriel (voir client/src/hud/TrainingBar) : pendant ce temps, la salle est figée (le joueur
 // ne bouge pas) et la première étape n'a pas commencé.
 export const TRAINING_INTRO_SECONDS = 3.5;
+
+// Move step: glowing circles to walk into, one after the other: to the left of the spawn point, to its right, then back
+// on it. Left and right as seen on screen: the fixed camera stands behind the spawn facing (see Game.updateCamera).
+// The room says which circle is current with TRAINING_WAYPOINT_MESSAGE ({ index }, the length of the list once done).
+export const TRAINING_WAYPOINT_MESSAGE = "trainingWaypoint";
+// Sideways distance (metres) of the left and right circles from the spawn point.
+export const MOVE_WAYPOINT_SIDE = 4;
+// Radius (metres) of a circle: the player is in it when its centre is within this distance.
+export const MOVE_WAYPOINT_RADIUS = 1.2;
+
+export function moveWaypoints(start: { x: number; z: number }, facing: number): { x: number; z: number }[] {
+  const right = rightOf(facing);
+  return [
+    { x: start.x - right.x * MOVE_WAYPOINT_SIDE, z: start.z - right.z * MOVE_WAYPOINT_SIDE },
+    { x: start.x + right.x * MOVE_WAYPOINT_SIDE, z: start.z + right.z * MOVE_WAYPOINT_SIDE },
+    { x: start.x, z: start.z },
+  ];
+}
 
 export const TRAINING_STEPS = [
   // Se déplacer, avant tout le reste (le personnage est déjà un Gardien).

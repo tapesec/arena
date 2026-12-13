@@ -253,6 +253,9 @@ interface HudState {
   // La flèche du tutoriel vise un point du monde (le soleil à ramasser) visible à l'écran ; sa position est posée par
   // le jeu à chaque image dans les variables CSS --training-aim-x et --training-aim-y de <html>.
   trainingAim: boolean;
+  // Move step: the player has started moving (the key and thumb hints are hidden from then on).
+  trainingMoved: boolean;
+  setTrainingMoved: (moved: boolean) => void;
   setTrainingAim: (aim: boolean) => void;
   setTrainingStep: (step: TrainingStepId) => void;
   // Change à chaque nouvelle partie pour reconnecter proprement le jeu.
@@ -342,6 +345,7 @@ const freshGame = {
   status: "connecting" as ConnectionStatus,
   trainingStep: null,
   trainingAim: false,
+  trainingMoved: false,
   error: null,
   match: null,
   teammates: [],
@@ -379,6 +383,7 @@ export const useHudStore = create<HudState>((set) => ({
   trainingOrigin: "button",
   setTrainingStep: (trainingStep) => set({ trainingStep }),
   setTrainingAim: (trainingAim) => set({ trainingAim }),
+  setTrainingMoved: (trainingMoved) => set({ trainingMoved }),
   gameKey: 0,
   playerName: initialPlayerName(),
   tutorialOpen: false,
