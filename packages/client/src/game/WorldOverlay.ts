@@ -24,7 +24,8 @@ const MAX_TEXTS = 60;
 // en un seul chiffre ; les autres textes s'empilent, chacun sur sa ligne (LINE_HEIGHT pixels), au lieu de se superposer.
 const DUPLICATE_WINDOW = 0.5;
 const MERGE_WINDOW = 0.35;
-const LINE_HEIGHT = 18;
+// Own damage numbers are larger (see .float-damageMine): the lines are spaced for them.
+const LINE_HEIGHT = 26;
 const MAX_LINES = 6;
 const AMOUNT = /^([+-])(\d+)$/;
 // The local player's own damage numbers pop in: they start POP_SCALE times bigger and settle over POP_TIME seconds
@@ -391,7 +392,7 @@ export class WorldOverlay {
       const screen = this.toScreen(cast.anchor, BADGE_HEIGHT);
       cast.element.style.display = screen ? "" : "none";
       if (!screen) continue;
-      // Juste sous le nom (et sous la barre de vie de la cible).
+      // Just below the name (and below the target's health bar).
       const below = bar?.playerId === playerId ? TARGET_BAR_OFFSET + TARGET_BAR_HEIGHT : 0;
       cast.element.style.transform = `translate(${screen.x}px, ${screen.y}px) translate(-50%, 0) translateY(${10 + below}px)`;
       cast.fill.style.width = `${(cast.elapsed / cast.duration) * 100}%`;

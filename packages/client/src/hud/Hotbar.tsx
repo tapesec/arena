@@ -8,6 +8,7 @@ import {
   getAbility,
   getClass,
   isIncapacitated,
+  TRAINING_STEPS,
   trainingAbilities,
 } from "@arena/shared";
 import { abilityColor, abilityIcon } from "../abilityBar";
@@ -33,12 +34,17 @@ export function Hotbar() {
   const now = useCooldownClock();
   const [hovered, setHovered] = useState<string | null>(null);
   const shownAbilities = useShownAbilities();
+  // Tutorial: the auto attack button appears with the step that teaches it.
+  const trainingStep = useHudStore((s) => (s.training ? s.trainingStep : undefined));
+  // (The full list, retry steps included, in tutorial order.)
+  const stepIndex = (id: string) => TRAINING_STEPS.findIndex((step) => step.id === id);
+  const attackHidden = trainingStep !== undefined && (!trainingStep || stepIndex(trainingStep) < stepIndex("autoAttack"));
   const classDef = self ? getClass(self.classId) : undefined;
   if (!self || !classDef) return null;
 
   return (
     <div className="hotbar">
-      <AttackSlot attacking={self.attacking} onClick={() => actions?.toggleAttack()} />
+      <AttackSlot attacking={self.attacking} hidden={attackHidden} onClick={() => actions?.toggleAttack()} />
       {barAbilities(classDef).map((abilityId, index) => (
         <AbilitySlot
           key={abilityId}
@@ -57,14 +63,14 @@ export function Hotbar() {
 }
 
 // Auto attack toggle (R), left of the abilities: lit while the auto attack is on, so it reads apart from a mere target.
-function AttackSlot({ attacking, onClick }: { attacking: boolean; onClick: () => void }) {
+function AttackSlot({ attacking, hidden, onClick }: { attacking: boolean; hidden: boolean; onClick: () => void }) {
   return (
     <div
       role="button"
       aria-pressed={attacking}
       aria-label={t("touch.attack")}
       title={`${t("touch.attack")} (R)`}
-      className={`slot slot-attack${attacking ? " slot-attack-on" : ""}`}
+      className={`slot slot-attack${attacking ? " slot-attack-on" : ""}${hidden ? " slot-hidden" : ""}`}
       onClick={onClick}
     >
       <span className="slot-icon" dangerouslySetInnerHTML={{ __html: ATTACK_SWORDS_SVG }} />

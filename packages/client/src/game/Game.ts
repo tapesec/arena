@@ -57,7 +57,7 @@ import { ARENA_BOSS, ARENA_MAP, BOSS_ID, CONTROL_RULES, normalizeControl, startF
 import { ControlVisuals } from "./controlVisuals";
 import { useHudStore } from "../store";
 import { CameraController } from "./CameraController";
-import { WorldOverlay, type StatusIndicator, type TargetMark } from "./WorldOverlay";
+import { REDUCED_MOTION, WorldOverlay, type StatusIndicator, type TargetMark } from "./WorldOverlay";
 import { enableToonStyle, toonStyleRequested } from "./toonStyle";
 import { ScreenProjector } from "./screenProjection";
 import type { MatchStateView } from "./matchState";
@@ -927,11 +927,11 @@ export class Game {
     if (event.sourceId !== this.room.sessionId || event.targetId === event.sourceId || !event.amount || event.dot) return;
     const strong = !!event.crit || event.amount >= HEAVY_HIT;
     if (!isProjectile(event.abilityId)) {
-      target.flashHit(strong);
+      target.flashHit(strong, !!event.killed);
       return;
     }
     setTimeout(() => {
-      if (!this.disposed) target.flashHit(strong);
+      if (!this.disposed) target.flashHit(strong, !!event.killed);
     }, PROJECTILE_TRAVEL_TIME * 1000);
   }
 
@@ -1726,7 +1726,7 @@ export class Game {
     if (!blocked && self && target && this.autoAttacking(self, target)) {
       // Auto attack on: the ring pulses, bigger and brighter.
       const pulse = 0.5 + 0.5 * Math.sin((performance.now() / 1000) * ATTACK_PULSE_HZ * 2 * Math.PI);
-      this.targetMarker.scaling.setAll(1 + ATTACK_PULSE_GROW * pulse);
+      this.targetMarker.scaling.setAll(REDUCED_MOTION ? 1 + ATTACK_PULSE_GROW : 1 + ATTACK_PULSE_GROW * pulse);
       Color3.LerpToRef(TARGET_MARKER_COLOR, ATTACK_MARKER_BRIGHT, pulse, this.attackMarkerColor);
       this.targetMarkerMaterial.emissiveColor = this.attackMarkerColor;
     } else {

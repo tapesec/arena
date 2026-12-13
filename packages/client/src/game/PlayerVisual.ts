@@ -302,8 +302,9 @@ export class PlayerVisual {
 
   // The local player's attack or ability landed on this character: a short bright flash and a small squash.
   // The Kraken has its own flash (see BossModel).
-  flashHit(strong: boolean) {
-    if (this.boss || this.disposed || !this.isAlive) return;
+  // killing: the blow that kills (it flashes even if the death already arrived, e.g. at a projectile's impact).
+  flashHit(strong: boolean, killing = false) {
+    if (this.boss || this.disposed || (!this.isAlive && !killing)) return;
     // A previous flash still running on other meshes (the model replaced the capsule): cleared first.
     if (this.flashAt >= 0) this.endHitFlash();
     this.flashMeshes = this.model ? this.model.meshes.filter((mesh) => !NO_FLASH_PIECES.test(mesh.name)) : [this.body, this.nose];

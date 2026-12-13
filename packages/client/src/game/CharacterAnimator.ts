@@ -76,8 +76,9 @@ const ROOT_WALK_SPEED = 1.6;
 // Réactions aux coups reçus.
 export type Reaction = "light" | "heavy" | "stun" | "block";
 const REACTIONS: Record<Reaction, string> = {
+  // Every hit, light or heavy, plays the chest hit (decided 2026-12-13).
   light: "Hit_Chest",
-  heavy: "Hit_Head",
+  heavy: "Hit_Chest",
   stun: "Hit_Knockback",
   block: "Sword_Block",
 };
@@ -210,14 +211,14 @@ export class CharacterAnimator {
     return this.tuning[abilityId] ?? legacyCastGesture(this.set, abilityId);
   }
 
-  // Coup reçu. Le stun passe toujours ; les autres réactions n'interrompent pas un coup ou une compétence
-  // du personnage, et sont espacées d'au moins REACTION_INTERVAL.
+  // Hit taken. A stun always plays; other reactions cut the character's auto attack swing (in melee it is nearly always
+  // swinging, so it would never react) but not one of its abilities, and are at least REACTION_INTERVAL apart.
   react(reaction: Reaction) {
     const now = performance.now() / 1000;
     // Un personnage stun encaisse (il recule) mais ne pare pas.
     if (reaction === "block" && this.stunned) return;
     if (reaction !== "stun") {
-      if (this.action?.isPlaying && this.actionKind !== "reaction") return;
+      if (this.action?.isPlaying && this.actionKind === "ability") return;
       if (this.performingAbility) return;
       if (now - this.lastReaction < REACTION_INTERVAL) return;
     }
@@ -227,12 +228,12 @@ export class CharacterAnimator {
     this.playAction(REACTIONS[reaction], "reaction");
   }
 
-  // Réaction réglée sur la page de réglage pour l'impact d'une compétence : mêmes règles qu'un coup reçu, sauf
-  // qu'un personnage stun garde sa posture.
+  // Reaction tuned on the tuning page for an ability's impact: same rules as a hit taken, except that a stunned
+  // character keeps its stance.
   reactTuned(reaction: TargetReaction) {
     const now = performance.now() / 1000;
     if (this.stunned) return;
-    if (this.action?.isPlaying && this.actionKind !== "reaction") return;
+    if (this.action?.isPlaying && this.actionKind === "ability") return;
     if (this.performingAbility) return;
     if (now - this.lastReaction < REACTION_INTERVAL) return;
     this.lastReaction = now;

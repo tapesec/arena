@@ -43,7 +43,7 @@ const STEP_FOCUS: Partial<Record<TrainingStepId, string>> = {
   final: ".control-res.control-ally",
   bots: IS_TOUCH ? ".strip-cell:nth-child(2), .strip-cell:nth-child(3)" : ".group-tile:nth-child(2), .group-tile:nth-child(3)",
   orderTake: IS_TOUCH ? ".touch-orders" : ALLY_TILE,
-  autoAttack: IS_TOUCH ? ".touch-attack" : "",
+  autoAttack: IS_TOUCH ? ".touch-attack" : ".slot-attack",
   targetFrame: ".unit-card-mirror, .combat-afflictions-mirror",
   abilities: IS_TOUCH ? ".touch-pad .slot" : ".hotbar",
   rooted: ".combat-afflictions-mirror",
