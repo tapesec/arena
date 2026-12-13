@@ -20,11 +20,11 @@ export interface TrackCue extends CueTuning {
 }
 export type Cue = GameCue | TrackCue;
 
-// Sons d'une compétence : au lancement (sur le lanceur) et à l'arrivée (sur la cible).
 // Catalog sounds of the code cues (to preload, and built for the game by scripts/build-sounds.mjs).
 export const trackCueRecipes = () =>
   Object.values(ABILITY_SOUNDS).flatMap((sounds) => [...(sounds.cast ?? []), ...(sounds.impact ?? [])].flatMap((cue) => (cue.track !== undefined ? [cue.track] : [])));
 
+// Sounds of an ability: when cast (on the caster) and when it lands (on the target).
 export const ABILITY_SOUNDS: Record<string, { cast?: Cue[]; impact?: Cue[] }> = {
   firebolt: { cast: [{ sound: "spellFire" }], impact: [{ sound: "spellFire", rate: 0.8, volume: 0.9 }] },
   blast: { cast: [{ sound: "spellFire", rate: 0.7 }] },

@@ -52,7 +52,7 @@ import {
 } from "@arena/shared";
 import { BotBrain, type BotPlan } from "./bots/BotBrain";
 import { BossBrain } from "./bots/BossBrain";
-import { afterFinalWave, finalSpawnZone, finalWave, lastWave as planLastWave } from "./control/finalSpawn";
+import { afterFinalWave, FINAL_SPAWN_MARGIN, finalSpawnZone, finalWave, lastWave as planLastWave } from "./control/finalSpawn";
 import { addEffect } from "./combat/effectStore";
 import { createBotBrain } from "./bots/classBots";
 import { dispatchOrder, followHumansAtStart } from "./bots/orders";
@@ -98,10 +98,10 @@ const FOCUS_CLASS_VALUE: Partial<Record<ClassId, number>> = { pretre: 40, arcani
 const FOCUS_KEEP_MARGIN = 20;
 // Rayon (m) du corps du Kraken autour de sa place : la zone qui se resserre le touche à cette distance.
 const BOSS_BODY_RADIUS = 4;
-// La zone de jeu qui se resserre (rayon radius) atteint-elle le corps du Kraken placé en (x, z) ?
 // Radius of the safe zone when the shrink starts: the corner of the map.
 const SHRINK_FROM = (ARENA_SIZE / 2) * Math.SQRT2;
 
+// Does the shrinking play zone (radius) reach the Kraken's body placed at (x, z)?
 function shrinkReachesBoss(x: number, z: number, radius: number): boolean {
   return Math.hypot(x, z) + BOSS_BODY_RADIUS >= radius;
 }
@@ -878,15 +878,20 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       const players = [...this.combat.players.values()].filter((p) => p.state.team !== BOSS_TEAM && campOfTeam(p.state.team, this.state.campSwap) === camp);
       if (!players.length || players.some((p) => p.alive)) continue;
       const team = players[0].state.team;
-      this.lastWave[camp] = planLastWave({
-        deadAt: players.map((p) => this.respawnAt.get(p.id) ?? elapsed + rules.respawnInterval),
+      // A camp already coming back by finale waves keeps its next wave as the time it was shown; never in the past.
+      const planned = this.finalWave[camp];
+      const wave = planLastWave({
+        deadAt: planned !== null ? [planned] : players.map((p) => this.respawnAt.get(p.id) ?? elapsed + rules.respawnInterval),
         start: startZoneOf(team, this.state.campSwap),
         shrinkStart: this.shrinkStartedAt ?? elapsed,
         shrinkFrom: SHRINK_FROM,
         shrinkTo: rules.shrinkMinRadius,
         shrinkSeconds: rules.shrinkSeconds,
       });
+      this.lastWave[camp] = wave === null ? null : Math.max(elapsed, wave);
     }
+    // Nobody respawns once the time is up, a last wave included.
+    if (timeUp) this.lastWave = [null, null];
     this.state.respawning = (this.respawnOpen[0] ? 1 : 0) | (this.respawnOpen[1] ? 2 : 0);
     this.state.final = timeUp || reached[0] || reached[1];
     // Nouvelle finale (Lever du jour ou Tombée de la nuit, puis Éclipse) : pause le temps de l'annoncer.
@@ -1188,7 +1193,8 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
         }
         this.respawnAt.delete(runtime.id);
         state.respawnIn = 0;
-        this.respawn(runtime, true);
+        // From its start zone while the safe zone still holds it (the wave is timed for that); otherwise as in the finale.
+        this.respawn(runtime, this.startInsideSafeZone(runtime.state.team));
         continue;
       }
       if (!this.respawnOpen[camp]) {
@@ -1216,6 +1222,12 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
 
   // Retour d'un mort dans la zone de départ de son équipe, à la place suivante (tour à tour, pour ne pas s'empiler) ;
   // en finale, si elle est hors de la zone sûre, au pied d'une zone (voir control/finalSpawn.ts).
+  private startInsideSafeZone(team: number): boolean {
+    const radius = this.state.shrinkRadius;
+    const start = startZoneOf(team, this.state.campSwap);
+    return radius <= 0 || Math.hypot(start.x, start.z) + start.radius + FINAL_SPAWN_MARGIN <= radius + 0.5;
+  }
+
   // home: in its start zone whatever the shrink (last wave of a wiped camp, timed while it is still inside).
   private respawn(runtime: PlayerRuntime, home = false) {
     const campSwap = this.state.campSwap;
@@ -1372,7 +1384,9 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
   // attend son retour (contrôle de zones) : il ne voit que ce que voit son équipe.
   private isSpectator(player: PlayerState): boolean {
     if (this.phase !== "fighting" || player.hp > 0) return false;
-    return !this.control || !this.respawnOpen[campOfTeam(player.team, this.state.campSwap)];
+    const camp = campOfTeam(player.team, this.state.campSwap);
+    // A camp waiting for its last wave is not spectating (fog of war kept, as for any dead player who will come back).
+    return !this.control || (!this.respawnOpen[camp] && this.lastWave[camp] === null);
   }
 
   private nextColorIndex(): number {
