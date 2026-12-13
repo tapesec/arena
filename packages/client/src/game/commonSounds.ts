@@ -1,5 +1,5 @@
 import type { SoundName } from "../audio/AudioManager";
-import type { Cue } from "./codeSounds";
+import type { GameCue as Cue } from "./codeSounds";
 
 // Sons communs du jeu (hors compétences réglées) : voix, coups, pas, alertes, interface, musique, et leurs règles.
 // Joués par GameAudio (et App pour l'interface et la musique) ; montrés en lecture seule dans l'onglet « Sons
@@ -116,3 +116,20 @@ export const PING_GAP = 0.45;
 export const FINAL_STINGERS = { daybreak: "Activate_Shrine_01", nightfall: "Dark_Activation_Distorted", eclipse: "Dark_Activation_Distorted" } as const;
 // Volume de ces sons (trouvés trop bas à 1 le 2026-12-06) : Activate_Shrine_01 est plus doux que Dark_Activation_Distorted.
 export const FINAL_STINGER_VOLUMES: Record<string, number> = { Activate_Shrine_01: 2.8, Dark_Activation_Distorted: 1.8 };
+
+// Catalog sounds played by name (decided 2026-12-13), each drawn at random among its list (never twice in a row): the
+// Kraken's death yell, a melee blow (auto attack or technique) that kills its target, in place of the usual hit, and a
+// sun or moon picked up by the local player. Built for the game by scripts/build-sounds.mjs (same list there).
+export const CATALOG_SOUNDS = {
+  krakenDeath: ["CREAMnstr_Designed_Sea_Beast_Creature_Pain_Intense_Yell_Long_04"],
+  meleeKill: [
+    "WEAPSwrd_SwordStabCombowRing_HoveAud_SwordCombat_01",
+    "WEAPSwrd_SwordStabCombowRing_HoveAud_SwordCombat_17",
+    "WEAPSwrd_SwordStabCombo_HoveAud_SwordCombat_01",
+  ],
+  pickup: ["UI_Arcane_Popup_03", "UI_Arcane_Popup_Dismiss"],
+} as const;
+
+// A blow that lands in melee: auto attack, technique or Kick (not a poison tick).
+export const isMeleeBlow = (event: { abilityId: string; dot?: boolean }) =>
+  !event.dot && (event.abilityId === "auto" || event.abilityId === "kick" || MELEE_ABILITIES.has(event.abilityId));

@@ -7,6 +7,7 @@ import { projectileDirection, projectilePosition } from "./projectilePaths";
 import type { ParticleFactory } from "./particles";
 import type { PlayerVisual } from "./PlayerVisual";
 import { PROJECTILE_TRAVEL_TIME, isProjectile } from "./spellFx";
+import { isMeleeBlow } from "./commonSounds";
 
 // Ce que subissent les cibles d'une compétence, réglé sur animation-lab.html (voir AbilityAnimation) :
 // - à l'impact (arrivée du projectile, sinon départ du sort), une réaction et des effets sur chaque cible touchée ;
@@ -34,6 +35,8 @@ interface Impact {
   age: number;
   length: number;
   reacted: boolean;
+  // Sounds muted: the blow killed its target, which has its own sound (GameAudio).
+  silent?: boolean;
   player: AbilityEffectPlayer;
 }
 
@@ -149,6 +152,13 @@ export class TargetVisuals {
   // Issue d'une compétence sur un joueur : atteint par une compétence de zone, ou manqué par une compétence à cible
   // unique.
   onCombat(event: CombatEvent) {
+    // A melee blow that kills plays its own sound (GameAudio) in place of its tuned impact sounds. Its impact has not
+    // started yet: the outcome comes right after the ability, before the next frame.
+    if (event.kind === "damage" && event.killed && isMeleeBlow(event)) {
+      for (const impact of this.impacts) {
+        if (impact.targetId === event.targetId && sameAbility(impact.abilityId, event.abilityId) && !impact.reacted) impact.silent = true;
+      }
+    }
     if (MISSED.has(event.kind)) {
       this.missed(event.targetId, event.sourceId, event.abilityId);
       return;
@@ -291,7 +301,7 @@ export class TargetVisuals {
     if (!impact.reacted && reaction && target.isAlive) target.playTunedReaction(reaction);
     impact.reacted = true;
     impact.player.updateTracks(target.character, [
-      { id: impact.abilityId, effects: impact.entry.impact?.effects ?? [], time: impact.age, ally: this.ally(target) },
+      { id: impact.abilityId, effects: impact.entry.impact?.effects ?? [], time: impact.age, ally: this.ally(target), silent: impact.silent },
     ]);
     return true;
   }

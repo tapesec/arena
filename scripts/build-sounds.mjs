@@ -75,6 +75,17 @@ for (const name of ["Activate_Shrine_01", "Dark_Activation_Distorted"]) used.add
 // Et ceux du Kraken (KRAKEN_SOUNDS, game/commonSounds.ts) : son encadré, remous et jaillissement de son arrivée, ping de
 // la minicarte.
 for (const name of ["Distortion_Arc_03", "Kraken_Stir_Water_Splashing", "Kraken_Rise_Water_Impact", "Minimap_Ping"]) used.add(name);
+// And the catalog sounds played by name (CATALOG_SOUNDS in game/commonSounds.ts, and the track cues of
+// game/codeSounds.ts): Kraken death, killing melee blow, sun or moon picked up, Shield bash.
+for (const name of [
+  "CREAMnstr_Designed_Sea_Beast_Creature_Pain_Intense_Yell_Long_04",
+  "WEAPSwrd_SwordStabCombowRing_HoveAud_SwordCombat_01",
+  "WEAPSwrd_SwordStabCombowRing_HoveAud_SwordCombat_17",
+  "WEAPSwrd_SwordStabCombo_HoveAud_SwordCombat_01",
+  "UI_Arcane_Popup_03",
+  "UI_Arcane_Popup_Dismiss",
+  "SWSH_SWING_IMPACTS_Quick_Heavy_Weapon_Swing_To_Thud_Impact_Var_01",
+]) used.add(name);
 // Et les pas dans l'eau de la carte (MapStage.updateWading : Footstep_Water_00 à 07, tirés au hasard).
 for (let i = 0; i < 8; i++) used.add(`Footstep_Water_0${i}`);
 // Vérifiés avant de toucher à quoi que ce soit (un nom inconnu arrêterait sinon le script à mi-chemin).

@@ -12,6 +12,8 @@ import {
   ABSORB_SOUND,
   ALERTS,
   BLOCK_SOUND,
+  CATALOG_SOUNDS,
+  isMeleeBlow,
   CONTROL_ALERTS,
   EVADE_SOUND,
   FADE_DISTANCE,
@@ -103,13 +105,15 @@ export class GameAudio {
     if (!target) return;
     const position = target.root.position;
     const isSelf = event.targetId === this.selfId;
-    // Coup qui porte : attaque automatique, technique ou Coup de pied (pas un tic de poison).
-    const melee = !event.dot && (event.abilityId === "auto" || event.abilityId === "kick" || MELEE_ABILITIES.has(event.abilityId));
+    const melee = isMeleeBlow(event);
     // Auto-attaque : le geste de l'arme, quel que soit le résultat (les compétences le jouent à leur lancement).
     if (event.abilityId === "auto" && source && event.kind !== "heal") this.swing(source);
     switch (event.kind) {
       case "damage": {
-        if (melee && (event.abilityId === "auto" || !hasSoundTrack(event.abilityId, "impact"))) {
+        // A killing melee blow has its own sound, in place of the usual hit (a tuned impact track included, silenced by
+        // TargetVisuals).
+        if (melee && event.killed) this.playCues([{ track: this.pick("meleeKill") }], position, HIT_DELAY);
+        else if (melee && (event.abilityId === "auto" || !hasSoundTrack(event.abilityId, "impact"))) {
           const heavy = event.crit || event.abilityId === "backstab";
           this.playCues([heavy ? HEAVY_HIT : HIT], position, HIT_DELAY);
         }
@@ -144,6 +148,26 @@ export class GameAudio {
         break;
     }
   }
+
+  // The Kraken dies: its yell, heard by everyone wherever they are (like its announcement).
+  onBossSlain() {
+    void audio.playTrack(this.pick("krakenDeath"), { priority: true });
+  }
+
+  // The local player picks up a sun or a moon.
+  onPickup() {
+    void audio.playTrack(this.pick("pickup"), { priority: true });
+  }
+
+  // One sound of a CATALOG_SOUNDS list, at random, never twice in a row.
+  private pick(kind: keyof typeof CATALOG_SOUNDS): string {
+    const list = CATALOG_SOUNDS[kind];
+    let index = Math.floor(Math.random() * list.length);
+    if (list.length > 1 && index === this.lastPick.get(kind)) index = (index + 1) % list.length;
+    this.lastPick.set(kind, index);
+    return list[index];
+  }
+  private lastPick = new Map<string, number>();
 
   // Signale le retour d'une compétence à longue recharge.
   onCooldown(duration: number) {
@@ -251,7 +275,10 @@ export class GameAudio {
   private playCues(cues: Cue[], position: Vector3, delay = 0, priority = false) {
     for (const cue of cues) {
       const wait = delay + (cue.delay ?? 0);
-      const play = () => this.playAt(cue.sound, position, cue.volume ?? 1, cue.rate ?? 1, priority);
+      const play = () =>
+        cue.track !== undefined
+          ? this.sink.play(cue.track, position, { volume: cue.volume ?? 1, rate: cue.rate ?? 1, loop: false, offset: 0 })
+          : this.playAt(cue.sound, position, cue.volume ?? 1, cue.rate ?? 1, priority);
       if (wait > 0) this.later(play, wait);
       else play();
     }

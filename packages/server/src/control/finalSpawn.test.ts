@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { finalSpawnZone, FINAL_SPAWN_MARGIN, finalWave, afterFinalWave } from "./finalSpawn";
+import { finalSpawnZone, FINAL_SPAWN_MARGIN, finalWave, afterFinalWave, lastWave } from "./finalSpawn";
 
 // Trois zones : A loin au nord, B au centre, C à mi-distance au sud ; zone de départ du camp 0 tout au nord.
 const steles = [
@@ -41,4 +41,25 @@ test("vagues en finale : la première à l'heure du mort qui attend depuis le pl
   // Partie (même un peu après son heure) : la suivante une minute plus tard.
   assert.equal(afterFinalWave(130, 130.05, 60), 190);
   assert.equal(afterFinalWave(130, 260, 60), 310);
+});
+
+// Shrink from 200 m to 20 m in 100 s, from second 50: the start zone (130 m out with its radius, 136 m with the margin)
+// leaves the safe zone at 50 + (200 - 136) / 180 * 100 ≈ 85.6 s.
+const shrink = { start, shrinkStart: 50, shrinkFrom: 200, shrinkTo: 20, shrinkSeconds: 100 };
+const leaves = 50 + ((200 - (120 + 10 + FINAL_SPAWN_MARGIN)) / 180) * 100;
+
+test("last wave: when the one dead the longest would have come back", () => {
+  assert.equal(lastWave({ ...shrink, deadAt: [70, 62, 75] }), 62);
+});
+
+test("last wave: earlier, before the safe zone leaves the start zone", () => {
+  assert.ok(Math.abs(lastWave({ ...shrink, deadAt: [95, 110] })! - leaves) < 1e-9);
+});
+
+test("last wave: at once when the start zone is already outside", () => {
+  assert.equal(lastWave({ ...shrink, shrinkFrom: 120, deadAt: [70] }), 50);
+});
+
+test("last wave: no dead, no wave", () => {
+  assert.equal(lastWave({ ...shrink, deadAt: [] }), null);
 });

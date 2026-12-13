@@ -52,7 +52,7 @@ import {
 } from "@arena/shared";
 import { BotBrain, type BotPlan } from "./bots/BotBrain";
 import { BossBrain } from "./bots/BossBrain";
-import { afterFinalWave, finalSpawnZone, finalWave } from "./control/finalSpawn";
+import { afterFinalWave, finalSpawnZone, finalWave, lastWave as planLastWave } from "./control/finalSpawn";
 import { addEffect } from "./combat/effectStore";
 import { createBotBrain } from "./bots/classBots";
 import { dispatchOrder, followHumansAtStart } from "./bots/orders";
@@ -99,6 +99,9 @@ const FOCUS_KEEP_MARGIN = 20;
 // Rayon (m) du corps du Kraken autour de sa place : la zone qui se resserre le touche à cette distance.
 const BOSS_BODY_RADIUS = 4;
 // La zone de jeu qui se resserre (rayon radius) atteint-elle le corps du Kraken placé en (x, z) ?
+// Radius of the safe zone when the shrink starts: the corner of the map.
+const SHRINK_FROM = (ARENA_SIZE / 2) * Math.SQRT2;
+
 function shrinkReachesBoss(x: number, z: number, radius: number): boolean {
   return Math.hypot(x, z) + BOSS_BODY_RADIUS >= radius;
 }
@@ -146,6 +149,9 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
   private respawnAt = new Map<string, number>();
   // Finale : prochaine vague de réapparition de chaque camp (voir control/finalSpawn.ts, nextFinalWave).
   private finalWave: (number | null)[] = [null, null];
+  // Last wave of a camp wiped when the other camp reached the threshold (see control/finalSpawn.ts, lastWave): its
+  // time (seconds of fight), null once gone or never granted.
+  private lastWave: (number | null)[] = [null, null];
   private spawnSlot = [0, 0];
   private shrinkStartedAt: number | null = null;
   // Finale annoncée en dernier (camps qui réapparaissent encore, -1 : pas de finale) : une nouvelle annonce met le combat
@@ -820,9 +826,9 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
         },
         // Ramassée : retirée de l'état, et annoncée (endroit, camp qui l'a ramassée) pour que les joueurs de ce camp
         // la voient filer vers leur compteur (voir resourceFlight.ts côté client).
-        pickupRemoved: (pickup, by) => {
+        pickupRemoved: (pickup, by, byId) => {
           this.state.pickups.delete(String(pickup.id));
-          if (by !== undefined) this.broadcast("pickup", { x: pickup.x, z: pickup.z, camp: by });
+          if (by !== undefined) this.broadcast("pickup", { x: pickup.x, z: pickup.z, camp: by, by: byId });
         },
       },
     });
@@ -839,6 +845,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       z: runtime.state.z,
       camp: campOfTeam(runtime.state.team, campSwap) as 0 | 1,
       alive: runtime.alive,
+      id: runtime.id,
     }));
     control.tick(dt, players);
     control.zones.forEach((zone, index) => {
@@ -863,7 +870,23 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     const timeUp = elapsed >= rules.matchMinutes * 60;
     const reached = [control.resources[0] >= rules.victoryThreshold, control.resources[1] >= rules.victoryThreshold];
     // Un camp ne réapparaît plus quand l'autre a atteint le seuil, ni personne une fois le temps écoulé.
+    const wasOpen = this.respawnOpen;
     this.respawnOpen = [!timeUp && !reached[1], !timeUp && !reached[0]];
+    // A camp all dead when the other reaches the threshold gets one last wave instead of losing at once.
+    for (const camp of [0, 1]) {
+      if (!wasOpen[camp] || this.respawnOpen[camp] || timeUp) continue;
+      const players = [...this.combat.players.values()].filter((p) => p.state.team !== BOSS_TEAM && campOfTeam(p.state.team, this.state.campSwap) === camp);
+      if (!players.length || players.some((p) => p.alive)) continue;
+      const team = players[0].state.team;
+      this.lastWave[camp] = planLastWave({
+        deadAt: players.map((p) => this.respawnAt.get(p.id) ?? elapsed + rules.respawnInterval),
+        start: startZoneOf(team, this.state.campSwap),
+        shrinkStart: this.shrinkStartedAt ?? elapsed,
+        shrinkFrom: SHRINK_FROM,
+        shrinkTo: rules.shrinkMinRadius,
+        shrinkSeconds: rules.shrinkSeconds,
+      });
+    }
     this.state.respawning = (this.respawnOpen[0] ? 1 : 0) | (this.respawnOpen[1] ? 2 : 0);
     this.state.final = timeUp || reached[0] || reached[1];
     // Nouvelle finale (Lever du jour ou Tombée de la nuit, puis Éclipse) : pause le temps de l'annoncer.
@@ -879,8 +902,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     if (this.state.final && this.shrinkStartedAt === null) this.shrinkStartedAt = elapsed;
     if (this.shrinkStartedAt === null) return;
     const progress = Math.min(1, (elapsed - this.shrinkStartedAt) / rules.shrinkSeconds);
-    const start = (ARENA_SIZE / 2) * Math.SQRT2;
-    const radius = start + (rules.shrinkMinRadius - start) * progress;
+    const radius = SHRINK_FROM + (rules.shrinkMinRadius - SHRINK_FROM) * progress;
     this.state.shrinkRadius = radius;
     this.retreatBossIfReached(radius);
     for (const runtime of this.combat.players.values()) {
@@ -1157,6 +1179,18 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       let at = this.respawnAt.get(runtime.id);
       if (at === undefined) this.respawnAt.set(runtime.id, (at = elapsed + CONTROL_RULES.respawnInterval));
       const camp = campOfTeam(state.team, campSwap);
+      // Last wave of a wiped camp: all together, from their start zone.
+      const last = this.lastWave[camp];
+      if (last !== null) {
+        if (elapsed < last) {
+          state.respawnIn = Math.ceil(last - elapsed);
+          continue;
+        }
+        this.respawnAt.delete(runtime.id);
+        state.respawnIn = 0;
+        this.respawn(runtime, true);
+        continue;
+      }
       if (!this.respawnOpen[camp]) {
         state.respawnIn = 0;
         continue;
@@ -1172,6 +1206,8 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       state.respawnIn = 0;
       this.respawn(runtime);
     }
+    // The last wave is gone: that camp no longer respawns.
+    this.lastWave = this.lastWave.map((last) => (last !== null && elapsed >= last ? null : last));
     // Vague partie : la suivante une minute plus tard.
     waves.forEach((wave, camp) => {
       if (wave !== null && elapsed >= wave) this.finalWave[camp] = afterFinalWave(wave, elapsed, CONTROL_RULES.respawnInterval);
@@ -1180,12 +1216,13 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
 
   // Retour d'un mort dans la zone de départ de son équipe, à la place suivante (tour à tour, pour ne pas s'empiler) ;
   // en finale, si elle est hors de la zone sûre, au pied d'une zone (voir control/finalSpawn.ts).
-  private respawn(runtime: PlayerRuntime) {
+  // home: in its start zone whatever the shrink (last wave of a wiped camp, timed while it is still inside).
+  private respawn(runtime: PlayerRuntime, home = false) {
     const campSwap = this.state.campSwap;
     const team = runtime.state.team;
     const start = startZoneOf(team, campSwap);
     const final =
-      this.control && this.state.final && this.state.shrinkRadius > 0
+      !home && this.control && this.state.final && this.state.shrinkRadius > 0
         ? finalSpawnZone({
             start,
             safeRadius: this.state.shrinkRadius,
@@ -1225,7 +1262,10 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     this.state.alive0 = alive[0];
     this.state.alive1 = alive[1];
     // Contrôle de zones : une équipe sans survivant n'a perdu que si elle ne réapparaît plus.
-    const out = [0, 1].map((team) => alive[team] === 0 && (!this.control || !this.respawnOpen[campOfTeam(team, this.state.campSwap)]));
+    const out = [0, 1].map((team) => {
+      const camp = campOfTeam(team, this.state.campSwap);
+      return alive[team] === 0 && (!this.control || (!this.respawnOpen[camp] && this.lastWave[camp] === null));
+    });
     if (!out[0] && !out[1]) return;
     this.endMatch(out[0] && out[1] ? -1 : out[0] ? 1 : 0);
   }

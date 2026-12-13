@@ -1232,7 +1232,8 @@ function playCue(cue: Cue, delay: number) {
   const timer = setTimeout(
     () => {
       cueTimers.delete(timer);
-      audio.play(cue.sound, { volume: cue.volume ?? 1, rate: cue.rate ?? 1 });
+      if (cue.track !== undefined) void audio.playTrack(cue.track, { volume: cue.volume ?? 1, rate: cue.rate ?? 1 });
+      else audio.play(cue.sound, { volume: cue.volume ?? 1, rate: cue.rate ?? 1 });
     },
     (delay + (cue.delay ?? 0)) * 1000,
   );
@@ -1853,8 +1854,8 @@ function AnimationLab() {
     // Sons du code par compétence, tant que le moment n'est pas réglé avec ses propres sons.
     for (const [abilityId, sounds] of Object.entries(ABILITY_SOUNDS)) {
       const entry = tuningOf(draft, abilityId);
-      if (!hasSound(entry?.effects)) for (const cue of sounds.cast ?? []) addGroup(cue.sound, `${abilityName(abilityId)} (lancement, code)`);
-      if (entry?.impact === undefined) for (const cue of sounds.impact ?? []) addGroup(cue.sound, `${abilityName(abilityId)} (impact, code)`);
+      if (!hasSound(entry?.effects)) for (const cue of sounds.cast ?? []) if (cue.sound) addGroup(cue.sound, `${abilityName(abilityId)} (lancement, code)`);
+      if (entry?.impact === undefined) for (const cue of sounds.impact ?? []) if (cue.sound) addGroup(cue.sound, `${abilityName(abilityId)} (impact, code)`);
     }
     for (const entries of Object.values(draft)) {
       for (const [abilityId, entry] of Object.entries(entries)) {

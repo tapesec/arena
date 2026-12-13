@@ -74,7 +74,8 @@ import {
 import { PerfBench } from "./perfBench";
 import { BossIntro } from "./bossIntro";
 import { KrakenSpouts } from "./krakenSpout";
-import { FINAL_STINGER_VOLUMES, FINAL_STINGERS, KRAKEN_SOUND_VOLUMES, KRAKEN_SOUNDS, MUSIC, PING_GAP, PING_REPEAT } from "./commonSounds";
+import { CATALOG_SOUNDS, FINAL_STINGER_VOLUMES, FINAL_STINGERS, KRAKEN_SOUND_VOLUMES, KRAKEN_SOUNDS, MUSIC, PING_GAP, PING_REPEAT } from "./commonSounds";
+import { trackCueRecipes } from "./codeSounds";
 import { createLights, createSky } from "./environment";
 import { COMMON_SOUND_CHOICES, audio, choiceRecipes } from "../audio/AudioManager";
 import { Shadows } from "./shadows";
@@ -418,6 +419,10 @@ export class Game {
                 ...soundRecipes(TUNING),
                 ...Object.values(COMMON_SOUND_CHOICES).flatMap(choiceRecipes),
                 ...(this.training ? [] : Object.values(KRAKEN_SOUNDS)),
+                ...trackCueRecipes(),
+                ...CATALOG_SOUNDS.meleeKill,
+                ...CATALOG_SOUNDS.pickup,
+                ...(this.training ? [] : CATALOG_SOUNDS.krakenDeath),
               ]),
               this.training ? [] : [MUSIC.kraken],
               track,
@@ -699,6 +704,8 @@ export class Game {
     const self = this.self;
     const state = this.matchState;
     if (!self || self.isAlive || !state.zones) return false;
+    // Also the last wave of a camp wiped when the other reached the threshold.
+    if ((self.state.respawnIn ?? 0) > 0) return true;
     return ((state.respawning ?? 0) & (1 << campOfTeam(self.state.team, state.campSwap))) !== 0;
   }
 
@@ -1057,12 +1064,14 @@ export class Game {
       }
     });
     this.room.onMessage("bossSlain", (event: BossSlainEvent) => {
+      this.gameAudio.onBossSlain();
       const ally = event.team === this.self?.state.team;
       const values = { percent: CONTROL_RULES.bossBuffPercent, minutes: Math.round((CONTROL_RULES.bossBuffSeconds / 60) * 10) / 10 };
       hud.setBossNotice({ text: t(ally ? "boss.slain.ally" : "boss.slain.enemy", values), tone: ally ? "ally" : "enemy" });
     });
     // Ressource ramassée par son camp : elle file vers son compteur (voir resourceFlight.ts).
-    this.room.onMessage("pickup", (event: { x: number; z: number; camp: number }) => {
+    this.room.onMessage("pickup", (event: { x: number; z: number; camp: number; by?: string }) => {
+      if (event.by === this.room.sessionId) this.gameAudio.onPickup();
       const self = this.self;
       if (!self || event.camp !== campOfTeam(self.state.team, this.matchState.campSwap)) return;
       const screen = this.projector.project(event.x, terrainHeight(event.x, event.z) + 1, event.z);

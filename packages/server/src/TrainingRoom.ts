@@ -176,10 +176,10 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
         state.zone = pickup.zone;
         this.state.pickups.set(String(pickup.id), state);
       },
-      pickupRemoved: (pickup, by) => {
+      pickupRemoved: (pickup, by, byId) => {
         this.state.pickups.delete(String(pickup.id));
         if (by === undefined) return;
-        this.broadcast("pickup", { x: pickup.x, z: pickup.z, camp: by });
+        this.broadcast("pickup", { x: pickup.x, z: pickup.z, camp: by, by: byId });
         if (this.step.id === "pickup" && by === 0) this.next();
       },
     },
@@ -674,7 +674,7 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
     const units = [...this.combat.players.values()].filter((unit) => unit.id !== NPC_ID || inCircle(player));
     this.control.tick(
       dt,
-      units.map((unit) => ({ x: unit.state.x, z: unit.state.z, camp: unit.state.team as 0 | 1, alive: unit.alive })),
+      units.map((unit) => ({ x: unit.state.x, z: unit.state.z, camp: unit.state.team as 0 | 1, alive: unit.alive, id: unit.id })),
     );
     const zone = this.control.zones[0];
     const state = this.state.zones[0];

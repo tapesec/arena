@@ -35,7 +35,8 @@ export function SpectatorBanner() {
   const control = useHudStore((s) => s.match?.control);
   if (phase !== "fighting" || !dead) return null;
   // Contrôle de zones : on attend son retour, avec la vue de son équipe (brouillard de guerre gardé).
-  if (control?.canRespawn) {
+  // Also the last wave of a camp wiped when the other reached the threshold (its countdown, though it no longer respawns).
+  if (control && (control.canRespawn || control.respawnIn > 0)) {
     return (
       <div className="phase-banner spectator-banner">
         {t("match.dead")} · {t("match.respawnIn")} <strong>{control.respawnIn} s</strong>
