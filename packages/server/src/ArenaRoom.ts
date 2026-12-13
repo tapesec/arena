@@ -1283,6 +1283,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
   }
 
   private endMatch(winner: number) {
+    this.combat.stopActions();
     this.state.phase = "ended";
     this.state.pauseLeft = 0;
     this.state.winner = winner;

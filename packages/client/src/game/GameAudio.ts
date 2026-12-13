@@ -83,7 +83,14 @@ export class GameAudio {
   ) {}
 
   dispose() {
+    this.stopAll();
+  }
+
+  // Pending cues dropped, sounds still playing cut.
+  private stopAll() {
     for (const timer of this.timers) clearTimeout(timer);
+    this.timers.clear();
+    audio.stopSounds();
   }
 
   onAbility(abilityId: string, caster: PlayerVisual | undefined, target: PlayerVisual | undefined) {
@@ -261,6 +268,8 @@ export class GameAudio {
     }
     if (phase !== this.lastPhase) {
       if (phase === "fighting" && this.lastPhase === "preparation") audio.play(ALERTS.fightStart, { priority: true });
+      // End of the match: the sounds of the fight stop (and those still to come), then the jingle.
+      if (phase === "ended") this.stopAll();
       if (phase === "ended" && self) audio.play(winner === self.state.team ? ALERTS.win : ALERTS.lose, { priority: true });
       this.lastPhase = phase;
     }
