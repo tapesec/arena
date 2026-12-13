@@ -87,6 +87,7 @@ import {
   TRAINING_NEXT_MESSAGE,
   TRAINING_ORDERS,
   TRAINING_STELE,
+  TRAINING_PATH,
   TRAINING_STEP_MESSAGE,
   trainingAbilities,
   trainingDusk,
@@ -120,6 +121,7 @@ import {
 import { CharacterAssets } from "./characterAssets";
 import { LoadingTracker } from "./loading";
 import { lobbyReady, waitForLobby } from "./lobbyPriority";
+import { prefetchArenaDecor } from "./arenaPrefetch";
 import { MovementPredictor, VelocityTracker } from "./prediction";
 import { TUNING } from "./tuning";
 import { PlayerVisual, type PlayerView } from "./PlayerVisual";
@@ -173,6 +175,8 @@ const PING_INTERVAL_MS = 2000;
 const PERF_REPORT_MS = 30_000;
 // Attente maximale de l'écran de choix avant de lancer le préchargement du jeu (voir lobbyPriority).
 const LOBBY_PRIORITY_MAX_MS = 10_000;
+// Tutorial step from which the arena decor is downloaded in the background (start of the objectives part).
+const ARENA_PREFETCH_STEP: TrainingStepId = "camps";
 // Préchargement de l'arène pendant le choix de classe (décidé le 2026-11-25) : il faisait saccader les personnages du
 // lobby pendant 8 s. Il part ARENA_AFTER_CHOICE_MS après le choix (le geste du personnage a le temps de se jouer), au
 // plus tard quand il reste ARENA_LATEST_SECONDS au compte à rebours, et tout de suite si la partie démarre plus tôt.
@@ -304,6 +308,8 @@ export class Game {
   // Chargement du jeu, suivi pour l'écran de chargement ; dernier pourcentage envoyé au serveur.
   private loading: LoadingTracker;
   private sentLoadPercent = -1;
+  // Background download of the arena decor during the tutorial (see arenaPrefetch.ts): cancels it.
+  private cancelArenaPrefetch: (() => void) | null = null;
   // The page was hidden at some point while loading (other app, locked screen): its loading time includes that pause.
   private hiddenWhileLoading = typeof document !== "undefined" && document.visibilityState === "hidden";
   private readonly onVisibility = () => {
@@ -497,6 +503,7 @@ export class Game {
   }
 
   dispose() {
+    this.cancelArenaPrefetch?.();
     document.removeEventListener("visibilitychange", this.onVisibility);
     this.disposed = true;
     this.stirSound?.stop();
@@ -927,7 +934,12 @@ export class Game {
   private bindMessages() {
     const hud = useHudStore.getState();
     // Tutoriel : l'étape en cours (voir server/src/TrainingRoom.ts).
-    if (this.training) this.room.onMessage(TRAINING_STEP_MESSAGE, ({ step }: { step: TrainingStepId }) => hud.setTrainingStep(step));
+    if (this.training)
+      this.room.onMessage(TRAINING_STEP_MESSAGE, ({ step }: { step: TrainingStepId }) => {
+        hud.setTrainingStep(step);
+        // From the objectives part on (players who get there nearly all finish): the arena decor goes into the cache.
+        if (!this.cancelArenaPrefetch && TRAINING_PATH.indexOf(step) >= TRAINING_PATH.indexOf(ARENA_PREFETCH_STEP)) this.cancelArenaPrefetch = prefetchArenaDecor();
+      });
     this.room.onMessage("combat", (event: CombatEvent) => {
       // On frappe le Kraken : son combat commence (sa musique).
       // (Pas les tics d'un effet sur la durée : posé de près, il continuerait de relancer la musique de loin.)
