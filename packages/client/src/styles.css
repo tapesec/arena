@@ -2254,14 +2254,17 @@ body,
 }
 /* Auto attacked target with a control indicator: the swords go up above the indicator (see WorldOverlay). */
 .nameplate-has-indicator .nameplate-target-attack {
-  bottom: calc(100% + 24px);
+  bottom: calc(100% + 30px);
 }
 
 /* Layers over the characters: control indicators, then names and crossed swords, then damage and other floating texts
    on top of everything. */
 .status-indicator { z-index: 1; }
 .nameplate { z-index: 2; }
-.float-text { z-index: 3; }
+.float-text,
+.speech-bubble { z-index: 3; }
+/* Its own layer: these z-indexes stay inside the overlay, under the HUD drawn after it. */
+.world-overlay { isolation: isolate; }
 
 .nameplate-dead {
   opacity: 0.35;
