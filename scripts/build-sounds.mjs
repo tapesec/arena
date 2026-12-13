@@ -84,7 +84,7 @@ for (const name of [
   "WEAPSwrd_SwordStabCombo_HoveAud_SwordCombat_01",
   "UI_Arcane_Popup_03",
   "UI_Arcane_Popup_Dismiss",
-  "SWSH_SWING_IMPACTS_Quick_Heavy_Weapon_Swing_To_Thud_Impact_Var_01",
+  "SWSH_SWING_IMPACTS_Quick_Heavy_Weapon_Swing_To_Thud_Impact_Var_01_part1",
 ]) used.add(name);
 // Et les pas dans l'eau de la carte (MapStage.updateWading : Footstep_Water_00 à 07, tirés au hasard).
 for (let i = 0; i < 8; i++) used.add(`Footstep_Water_0${i}`);

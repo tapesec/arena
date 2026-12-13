@@ -57,7 +57,7 @@ export const ABILITY_SOUNDS: Record<string, { cast?: Cue[]; impact?: Cue[] }> = 
   guard: { impact: [{ sound: "hitWood" }] },
   intercept: { impact: [{ sound: "hitWood" }] },
   // Shield bash (decided 2026-12-13): one heavy swing ending on a thud, instead of wood and soft hits.
-  shieldBash: { impact: [{ track: "SWSH_SWING_IMPACTS_Quick_Heavy_Weapon_Swing_To_Thud_Impact_Var_01" }] },
+  shieldBash: { impact: [{ track: "SWSH_SWING_IMPACTS_Quick_Heavy_Weapon_Swing_To_Thud_Impact_Var_01_part1" }] },
   evasion: { cast: [{ sound: "evade" }] },
   rage: { cast: [{ sound: "crit" }] },
   // Gardien. Charge et Rempart : sons d'impact et de sort en attendant mieux (pas de galop ni de grondement).
