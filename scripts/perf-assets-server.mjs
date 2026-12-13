@@ -71,8 +71,13 @@ createServer((req, res) => {
     res.end(body);
     return;
   }
-  const file = path.join(ROOT, decodeURIComponent(url.pathname));
-  if (!file.startsWith(ROOT) || !existsSync(file) || !statSync(file).isFile()) {
+  let file = "";
+  try {
+    file = path.join(ROOT, decodeURIComponent(url.pathname));
+  } catch {
+    // Malformed address: answered as a missing file.
+  }
+  if (!file.startsWith(ROOT + path.sep) || !existsSync(file) || !statSync(file).isFile()) {
     res.statusCode = 404;
     res.end("not found");
     return;

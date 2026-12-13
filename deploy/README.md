@@ -179,8 +179,9 @@ to `https://twilightrift.io/x?y=1`.
 `npm run deploy-assets` publishes the models with quantized normals, UVs and vertex colors (models without a skeleton
 only, positions untouched) and stores models, FBX animations, `protected.bin` and JSON files Brotli-compressed in the
 bucket (`Content-Encoding: br`): 91.6 MB of assets become 47.8 MB on the wire. The files of `public/` are not modified.
-After a change to that script, run it and commit the manifest: the new files get new hashed names, the old ones stay
-in the bucket for the versions of the game still open.
+After a change to that script, run it and commit the manifest: every file whose content or stored encoding changed
+gets a new hashed name (so no cache keeps the old copy), the old ones stay in the bucket for the versions of the game
+still open.
 
 To measure a loading as a phone on a mobile network sees it, without touching production:
 

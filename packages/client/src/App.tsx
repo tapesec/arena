@@ -34,12 +34,20 @@ export function App() {
     document.title = `Twilight Rift — ${t("home.tagline")}`;
   }, [language]);
   useMusic(inGame ? phase : undefined);
+  // A failed warm-up is not an error: the click on Play asks for the chunk again.
   useEffect(() => {
-    void loadGameCanvas();
+    loadGameCanvas().catch(() => undefined);
   }, []);
-  // Home screen shown (not skipped by the tutorial of a first visit): the first match's files go into the cache.
+  // Home screen shown: the first match's files go into the cache. Not on a first visit, which leaves the home screen
+  // for the tutorial in the same render (HomeScreen's effect runs before this one): inGame is read again once the
+  // module is there, and the tutorial does its own prefetch later (see arenaPrefetch.ts).
   useEffect(() => {
-    if (!inGame) void import("./game/arenaPrefetch").then((module) => module.prefetchFromHome());
+    if (inGame) return;
+    import("./game/arenaPrefetch")
+      .then((module) => {
+        if (!useHudStore.getState().inGame) module.prefetchFromHome();
+      })
+      .catch(() => undefined);
   }, [inGame]);
   // Le bouton du son reste en bas à droite sur tous les écrans : accueil, attente, choix de classe et partie.
   if (!inGame) {

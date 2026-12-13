@@ -597,7 +597,11 @@ export class Game {
     if (this.loadedLater || this.disposed) return;
     this.loadedLater = true;
     this.releaseBackgroundDownloads();
-    const quiet = <T>(task: Promise<T>) => task;
+    // A failed download is not an error here: the sound or the music is asked for again when it plays.
+    const quiet = <T>(task: Promise<T>) => {
+      task.catch(() => undefined);
+      return task;
+    };
     if (this.training) {
       void this.characterAssets.preloadRest();
       return;
@@ -1153,6 +1157,8 @@ export class Game {
     // Chargement trop long : un bot a pris notre place, le serveur nous déconnecte. Le jeu s'arrête derrière l'écran.
     this.room.onMessage("replacedByBot", () => {
       this.disposed = true;
+      // The loading never ends: what waited for it (the menu music) goes on.
+      this.releaseBackgroundDownloads();
       clearInterval(this.pingTimer);
       clearInterval(this.perfTimer);
       this.renderScale.dispose();

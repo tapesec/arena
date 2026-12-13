@@ -60,7 +60,7 @@ const CACHE_CONTROL = "public, max-age=31536000, immutable";
 const BROTLI_TYPES = new Set([".glb", ".fbx", ".bin", ".json"]);
 
 // Models are published with quantized vertex attributes (KHR_mesh_quantization, read natively by Babylon): normals
-// and tangents on 8 bits, UVs on 12, vertex colors on 8, instead of 32-bit floats. Only models without a skeleton (the
+// and tangents on 10 bits, UVs on 12, vertex colors on 8, instead of 32-bit floats. Only models without a skeleton (the
 // decor: most of the weight), and positions stay as they are: quantizing positions moves each mesh into its own integer space, undone by an offset and a scale
 // written on its node (sometimes on a new node around it), and the game sets or drops those transforms itself (decor
 // pieces are re-centred on their anchor, see MapStage; characters are found by node name). Nodes, names, skins and
@@ -186,8 +186,11 @@ function listFiles(dir: string, prefix = ""): string[] {
 }
 
 // « sounds/hit_3.m4a » -> « sounds/hit_3.<empreinte>.m4a ».
+// The stored encoding is part of the name: a file that is now stored Brotli-compressed gets a new name even when its
+// content did not change, so that neither the CDN nor a browser keeps serving the uncompressed copy cached under the
+// old name (immutable for a year).
 function publishedName(asset: Asset): string {
-  const hash = createHash("sha256").update(asset.data).digest("hex").slice(0, 16);
+  const hash = createHash("sha256").update(asset.data).update(BROTLI_TYPES.has(path.extname(asset.path)) ? "br" : "").digest("hex").slice(0, 16);
   const ext = path.extname(asset.path);
   return `${asset.path.slice(0, -ext.length)}.${hash}${ext}`;
 }
@@ -231,7 +234,7 @@ async function main() {
 
   // Copie locale sous les noms publiés, puis envoi type par type (seuls les fichiers absents du bucket partent). The
   // Brotli types are staged compressed for the bucket; --local keeps them readable and adds a ".br" file next to each
-  // (served with Content-Encoding by scripts/perf-preview.ts).
+  // (served with Content-Encoding by scripts/perf-assets-server.mjs).
   const staging = LOCAL_DIR ? path.resolve(LOCAL_DIR) : mkdtempSync(path.join(tmpdir(), "arena-assets-"));
   try {
     for (const asset of assets) {
