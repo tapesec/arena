@@ -1,6 +1,7 @@
 import { SceneInstrumentation } from "@babylonjs/core/Instrumentation/sceneInstrumentation";
 import type { Scene } from "@babylonjs/core/scene";
-import type { Engine } from "@babylonjs/core/Engines/engine";
+import type { AbstractEngine } from "@babylonjs/core/Engines/abstractEngine";
+import type { Renderer } from "./engine";
 import { IS_TOUCH } from "../touch";
 
 // Résolution du rendu : sur un écran haute densité (Retina, mise à l'échelle Windows), le jeu calcule l'image à la
@@ -40,6 +41,7 @@ export interface RenderStats {
   reverted: number;
   // Vitesse de calcul de l'appareil (voir cpuBenchmark), en ms : plus c'est haut, plus l'appareil est lent.
   cpuMs?: number;
+  renderer: Renderer;
   // 1 if the browser gives a WebGPU adapter, 0 otherwise; absent while the answer is not known (see detectWebGpu).
   webgpu?: number;
   // Détail moyen d'une image pendant la partie (ms, et appels de dessin) : Babylon, notre code par partie, le reste
@@ -83,7 +85,9 @@ export class RenderScale {
 
   // isMeasuring : préparation et combat (ailleurs, chargement ou fin de partie, rien n'est mesuré).
   constructor(
-    private engine: Engine,
+    private engine: AbstractEngine,
+    // Engine the game draws with (sent with the frame rate: the WebGPU trial is compared with WebGL in telemetry).
+    private renderer: Renderer,
     private isMeasuring: () => boolean,
   ) {
     // Outils de mesure (encadré, ?dpr) seulement sur demande, en local comme sur la version publiée.
@@ -121,6 +125,7 @@ export class RenderScale {
       fpsLow: Math.round(sorted[Math.floor(sorted.length * 0.1)]),
       drops: this.drops,
       reverted: this.reverted,
+      renderer: this.renderer,
       ...(this.cpuMs !== null && { cpuMs: Math.round(this.cpuMs * 10) / 10 }),
       ...(this.webgpu !== null && { webgpu: this.webgpu }),
       ...(this.breakdownSeconds > 0 && { breakdown }),
