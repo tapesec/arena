@@ -22,6 +22,10 @@ export class ScreenProjector {
   private world = new Vector3();
   private projected = new Vector3();
   private out: ScreenPoint = { x: 0, y: 0, visible: false };
+  // View x projection of the camera as it stands now, recomputed only when one of the two changes (see project).
+  private transform = new Matrix();
+  private viewFlag = -1;
+  private projectionFlag = -1;
 
   constructor(
     private scene: Scene,
@@ -47,7 +51,10 @@ export class ScreenProjector {
     return this.cssHeight;
   }
 
-  // Projette le point (x, y, z) du monde avec les matrices actuelles de la scène.
+  // Projects the world point (x, y, z) with the camera as it stands now. Not with the scene's own matrix
+  // (scene.getTransformMatrix): Babylon refreshes that one while rendering, so during the game update it is still the
+  // matrix of the previous image, and whatever is placed with it (names above the heads, floating texts) trails one
+  // image behind the characters whenever the camera moves.
   project(x: number, y: number, z: number): ScreenPoint {
     const out = this.out;
     const camera = this.scene.activeCamera;
@@ -62,7 +69,14 @@ export class ScreenProjector {
     // toGlobalToRef remplit this.viewport mais renvoie le viewport de la caméra (normalisé, entre 0 et 1) : ne pas
     // passer sa valeur de retour à ProjectToRef.
     camera.viewport.toGlobalToRef(width, height, this.viewport);
-    Vector3.ProjectToRef(this.world, Matrix.IdentityReadOnly, this.scene.getTransformMatrix(), this.viewport, this.projected);
+    const view = camera.getViewMatrix();
+    const projection = camera.getProjectionMatrix();
+    if (view.updateFlag !== this.viewFlag || projection.updateFlag !== this.projectionFlag) {
+      this.viewFlag = view.updateFlag;
+      this.projectionFlag = projection.updateFlag;
+      view.multiplyToRef(projection, this.transform);
+    }
+    Vector3.ProjectToRef(this.world, Matrix.IdentityReadOnly, this.transform, this.viewport, this.projected);
     // Le canvas peut être rendu à une résolution différente de sa taille affichée.
     out.x = (this.projected.x * this.cssWidth) / width;
     out.y = (this.projected.y * this.cssHeight) / height;

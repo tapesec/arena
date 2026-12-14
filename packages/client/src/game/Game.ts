@@ -1747,7 +1747,6 @@ export class Game {
     this.updateTargetBar(currentTarget);
     this.retargetAfterDeath();
     t = perf.time("persos", t);
-    this.overlay.update(dt);
     this.orderWheel.update();
     this.updateHover();
     t = perf.time("étiquettes", t);
@@ -1819,6 +1818,10 @@ export class Game {
     const self = this.self;
     this.updateCamera(dt);
     t = perf.time("caméra", t);
+    // Names, bars and floating texts, once the camera is where this image will be drawn from: placed before, they
+    // trailed one image behind the characters (a name shook above a running character whenever its pace changed).
+    this.overlay.update(dt);
+    t = perf.time("étiquettes", t);
     this.fog.profile ??= (name, since) => perf.time(name, since);
     this.updateFog(dt, self, match.phase);
     t = perf.time("brouillard", t);
