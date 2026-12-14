@@ -3,6 +3,7 @@ import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { SnapshotRenderingHelper } from "@babylonjs/core/Misc/snapshotRenderingHelper";
 import type { Scene } from "@babylonjs/core/scene";
+import { snapshotRequests } from "./engine";
 
 // Trial of WebGPU "fast snapshot rendering" (address ?webgpu=fast, see engine.ts; 2026-12-14). In this mode Babylon
 // records the draw commands of one frame and replays them: it no longer sorts the visible objects nor prepares each
@@ -44,6 +45,7 @@ export class FastSnapshot {
   private fixedParticles = new WeakMap<object, number>();
   private particleCount = 0;
   private dirty = true;
+  private requests = snapshotRequests.count;
   private zero = Matrix.Zero();
   private zeroMatrix = () => this.zero;
   private movers: AbstractMesh[] = [];
@@ -99,6 +101,10 @@ export class FastSnapshot {
     this.frames++;
     const scene = this.scene;
     const engine = scene.getEngine();
+    if (snapshotRequests.count !== this.requests) {
+      this.requests = snapshotRequests.count;
+      this.markDirty("asked");
+    }
     // Turned off behind our back (the helper does it on a resize).
     if (!engine.snapshotRendering && !this.dirty) this.markDirty("off");
     this.movers.length = this.shown.length = this.zeroed.length = this.hidden.length = this.fresh.length = 0;

@@ -21,6 +21,9 @@ export function fastSnapshotRequested(): boolean {
 // Set once the WebGPU engine is there: a browser without WebGPU keeps the usual game, whatever the address says.
 export let POOLING = false;
 
+// Asked by the game when it changes something the recording of fast snapshot rendering holds (see fastSnapshot.ts).
+export const snapshotRequests = { count: 0 };
+
 export async function createEngine(canvas: HTMLCanvasElement): Promise<{ engine: AbstractEngine; renderer: Renderer }> {
   if (webGpuRequested() && (await hasWebGpuAdapter())) {
     // A canvas that gave a WebGPU context never gives a WebGL one: past this point there is no falling back, a failure
