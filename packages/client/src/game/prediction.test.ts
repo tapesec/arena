@@ -8,9 +8,13 @@ class FakeServer {
   body: ServerBody = { x: 0, z: 0, facing: 0, lock: "", inputSeq: 0, inputTime: 0, effects: [] };
   private input: MoveInput = NO_INPUT;
   private inbox: { at: number; input: MoveInput; seq: number }[] = [];
-  private clock = 0;
+  clock = 0;
 
-  constructor(private effects: MovementEffect[] = []) {
+  // step: time between two server steps (s). The real server aims at 50 ms and runs a little late (51 ms measured).
+  constructor(
+    private effects: MovementEffect[] = [],
+    private step = 0.05,
+  ) {
     this.body.effects = effects;
   }
 
@@ -20,28 +24,30 @@ class FakeServer {
 
   // Avance jusqu'à l'instant donné, tic par tic.
   runUntil(time: number) {
-    while (this.clock + 0.05 <= time + 1e-9) {
-      this.clock += 0.05;
+    while (this.clock + this.step <= time + 1e-9) {
+      this.clock += this.step;
       for (const message of this.inbox.filter((m) => m.at <= this.clock)) {
         this.input = message.input;
         this.body = { ...this.body, inputSeq: message.seq, inputTime: 0 };
       }
       this.inbox = this.inbox.filter((m) => m.at > this.clock);
-      const next = simulateMovement(this.body, this.input, 0.05, { effects: this.effects, lock: "", target: null, confine: null });
-      this.body = { ...this.body, x: next.x, z: next.z, facing: next.facing, inputTime: this.body.inputTime + 0.05 };
+      const next = simulateMovement(this.body, this.input, this.step, { effects: this.effects, lock: "", target: null, confine: null });
+      this.body = { ...this.body, x: next.x, z: next.z, facing: next.facing, inputTime: this.body.inputTime + this.step };
     }
   }
 }
 
 const FORWARD: MoveInput = { up: true, down: false, left: false, right: false };
-const context = { target: null, targetVelocity: { x: 0, z: 0 }, targetAlive: false, confine: null };
+const context = { target: null, targetVelocity: { x: 0, z: 0 }, targetAlive: false, confine: null, serverTime: 0 };
 
 // Le client joue à 60 images par seconde ; ses commandes arrivent au serveur latency secondes plus tard, et il voit
 // l'état du serveur latency secondes en retard.
-function play(latency: number, commands: { at: number; input: MoveInput }[], duration: number, effects: MovementEffect[] = []) {
-  const server = new FakeServer(effects);
+function play(latency: number, commands: { at: number; input: MoveInput }[], duration: number, effects: MovementEffect[] = [], serverStep = 0.05) {
+  const server = new FakeServer(effects, serverStep);
+  // Distance covered on screen at each image.
+  const steps: { at: number; length: number }[] = [];
   const predictor = new MovementPredictor();
-  const snapshots: { at: number; body: ServerBody }[] = [];
+  const snapshots: { at: number; body: ServerBody; time: number }[] = [];
   const frame = 1 / 60;
   let shown = { x: 0, z: 0, facing: 0 };
   let firstMoveAt: number | null = null;
@@ -52,13 +58,16 @@ function play(latency: number, commands: { at: number; input: MoveInput }[], dur
       server.receive(time + latency, command.input, predictor.send(command.input));
     }
     server.runUntil(time);
-    snapshots.push({ at: time, body: server.body });
-    const seen = [...snapshots].reverse().find((s) => s.at <= time - latency)?.body ?? snapshots[0].body;
-    shown = predictor.update(frame, seen, context, true, shown) ?? shown;
+    // The server sends its time rounded to the millisecond.
+    snapshots.push({ at: time, body: server.body, time: Math.round(server.clock * 1000) });
+    const seen = [...snapshots].reverse().find((s) => s.at <= time - latency) ?? snapshots[0];
+    const before = shown;
+    shown = predictor.update(frame, seen.body, { ...context, serverTime: seen.time }, true, shown) ?? shown;
+    steps.push({ at: time, length: Math.hypot(shown.x - before.x, shown.z - before.z) });
     if (firstMoveAt === null && Math.hypot(shown.x, shown.z) > 1e-3) firstMoveAt = time;
   }
   server.runUntil(duration + latency + 1);
-  return { shown, server: server.body, firstMoveAt };
+  return { shown, server: server.body, firstMoveAt, steps };
 }
 
 test("prédiction : fait bouger son personnage dès l'appui, sans attendre le serveur", () => {
@@ -82,6 +91,58 @@ test("prédiction : tient compte d'un ralentissement", () => {
   assert.ok(Math.hypot(shown.x - server.x, shown.z - server.z) < 0.05);
   // Une seconde à mi-vitesse : environ 3 m (vitesse normale 6 m/s).
   assert.ok(server.z > 2.5 && server.z < 3.5, `z = ${server.z}`);
+});
+
+// The server applies a command for a whole step as soon as it has it, even received at the very end of that step:
+// on a fast connection it has then moved the character for longer than the player has held the key. Whenever the key
+// is pressed, and however the server steps fall between the images, the character must run at an even pace.
+test("prediction: runs at an even pace when the server is ahead of the time the key has been held", () => {
+  const pace = 6 / 60;
+  for (const latency of [0, 0.01, 0.03]) {
+    for (const serverStep of [0.05, 0.051]) {
+      for (const pressedAt of [0.101, 0.113, 0.127, 0.139, 0.148]) {
+        const { steps } = play(latency, [{ at: pressedAt, input: FORWARD }], 3, [], serverStep);
+        const running = steps.filter((step) => step.at > pressedAt + 0.6).map((step) => step.length);
+        const shortest = Math.min(...running);
+        const longest = Math.max(...running);
+        assert.ok(
+          shortest > 0.93 * pace && longest < 1.07 * pace,
+          `latency ${latency}, server step ${serverStep}, key pressed at ${pressedAt}: steps from ${(shortest / pace).toFixed(2)} to ${(longest / pace).toFixed(2)} of the pace`,
+        );
+      }
+    }
+  }
+});
+
+// The first update that names a command must not pull the character back: until then the command was replayed from
+// the image before it left, and the first reading of how far the server has got has to start from there too.
+test("prediction: at full pace from the first steps, on a slower connection too", () => {
+  const pace = 6 / 60;
+  for (const latency of [0.03, 0.08]) {
+    for (const pressedAt of [0.101, 0.127, 0.148]) {
+      const { steps } = play(latency, [{ at: pressedAt, input: FORWARD }], 1, [], 0.051);
+      const starting = steps.filter((step) => step.at > pressedAt + 0.05 && step.at < pressedAt + 0.5).map((step) => step.length);
+      const shortest = Math.min(...starting);
+      const longest = Math.max(...starting);
+      assert.ok(shortest > 0.97 * pace && longest < 1.03 * pace, `latency ${latency}, key pressed at ${pressedAt}: steps from ${(shortest / pace).toFixed(2)} to ${(longest / pace).toFixed(2)} of the pace`);
+    }
+  }
+});
+
+// Mouse or thumb stick: the direction keeps changing, and a command leaves every 67 ms or so. Each update then names
+// another command, applied for one server step: taken one update at a time, that says too little about how far the
+// server has got (see the top of prediction.ts), and the character ran in jerks of a quarter of its pace.
+test("prediction: runs at an even pace while the direction keeps changing", () => {
+  const pace = 6 / 60;
+  for (const latency of [0, 0.02, 0.06]) {
+    const commands: { at: number; input: MoveInput }[] = [];
+    for (let at = 0.11; at < 3; at += 4 / 60) commands.push({ at, input: { ...FORWARD, steer: true, yaw: at * 0.05 } });
+    const { steps } = play(latency, commands, 3, [], 0.051);
+    const running = steps.filter((step) => step.at > 0.9).map((step) => step.length);
+    const shortest = Math.min(...running);
+    const longest = Math.max(...running);
+    assert.ok(shortest > 0.93 * pace && longest < 1.07 * pace, `latency ${latency}: steps from ${(shortest / pace).toFixed(2)} to ${(longest / pace).toFixed(2)} of the pace`);
+  }
 });
 
 // Poursuite au stick (C) d'une cible qui fuit en ligne droite, sur un réseau irrégulier (mises à jour qui arrivent
@@ -116,7 +177,7 @@ test("prédiction : suit au stick une cible en fuite sans à-coups", () => {
     if (!seen) continue;
     const before = shown;
     const velocity = tracker.update("cible", seen.target, seen.tick * 50);
-    shown = predictor.update(frame, seen.body, { target: seen.target, targetVelocity: velocity, targetAlive: true, confine: null }, true, shown) ?? shown;
+    shown = predictor.update(frame, seen.body, { target: seen.target, targetVelocity: velocity, targetAlive: true, confine: null, serverTime: seen.tick * 50 }, true, shown) ?? shown;
     if (time > 1) speeds.push((shown.z - before.z) / frame);
   }
   const slowest = Math.min(...speeds);

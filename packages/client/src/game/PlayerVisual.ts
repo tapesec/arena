@@ -19,6 +19,7 @@ import { TUNING } from "./tuning";
 import { CharacterAnimator, type Reaction } from "./CharacterAnimator";
 import { INSTRUMENT_ANIMATIONS, hasCharacterModel, outline, type CharacterAssets, type CharacterInstance } from "./characterAssets";
 import { campOf, gameCharacter } from "./gameAppearances";
+import { ServerGlide } from "./glide";
 
 export interface EffectView {
   kind: string;
@@ -145,6 +146,8 @@ export class PlayerVisual {
   // Vitesse mesurée à l'écran, dans le repère du personnage.
   private lastX: number;
   private lastZ: number;
+  // Display of the positions received from the server (not for one's own predicted character).
+  private glide = new ServerGlide();
   private lastTime = performance.now();
   private forwardSpeed = 0;
   private rightSpeed = 0;
@@ -238,10 +241,11 @@ export class PlayerVisual {
     return this.effects;
   }
 
-  // smoothing : fraction du chemin à parcourir vers la position serveur pour cette frame. Son propre personnage,
-  // prédit (predicted), est placé directement. campSwap : tirage des personnages de la partie (voir campOf) ;
-  // localTeam : équipe du joueur local (null tant qu'elle est inconnue).
-  update(smoothing: number, campSwap: boolean, localTeam: number | null) {
+  // dt: duration of the image (s), for the move towards the server position (see ServerGlide). smoothing: fraction of
+  // the turn towards the server facing made this image. One's own character, predicted, is placed directly.
+  // campSwap : tirage des personnages de la partie (voir campOf) ; localTeam : équipe du joueur local (null tant
+  // qu'elle est inconnue).
+  update(dt: number, smoothing: number, campSwap: boolean, localTeam: number | null) {
     if (this.predicted) {
       // Recalage net : l'animation de course ne doit pas y voir un déplacement.
       if (this.predicted.snapped) {
@@ -251,14 +255,14 @@ export class PlayerVisual {
       this.root.position.x = this.predicted.x;
       this.root.position.z = this.predicted.z;
       this.root.rotation.y = this.predicted.facing;
+      this.glide.reset();
     } else {
       // Réapparition (ou autre saut) : le personnage est replacé net, sans glisser à travers la carte.
       if (Math.hypot(this.state.x - this.root.position.x, this.state.z - this.root.position.z) > TELEPORT_DISTANCE) {
         this.root.position.x = this.lastX = this.state.x;
         this.root.position.z = this.lastZ = this.state.z;
       }
-      this.root.position.x += (this.state.x - this.root.position.x) * smoothing;
-      this.root.position.z += (this.state.z - this.root.position.z) * smoothing;
+      this.glide.advance(this.root.position, this.state.x, this.state.z, dt);
       // Rotation lissée par le chemin le plus court (l'orientation arrive par paliers à 20 Hz).
       const turn = this.state.facing - this.root.rotation.y;
       this.root.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * smoothing;
