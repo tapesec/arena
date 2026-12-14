@@ -64,6 +64,8 @@ export class FastSnapshot {
   private fixedParticles = new WeakMap<object, number>();
   private particleCount = 0;
   private dirty = true;
+  // This frame replays the recording.
+  private replaying = false;
   private requests = snapshotRequests.count;
   // Colors of each material, computed once a frame (a material is shared by many meshes).
   private materialColors = new WeakMap<Material, number>();
@@ -93,6 +95,11 @@ export class FastSnapshot {
     const first = scene.onBeforeRenderObservable.add(() => this.keepDrawContext(), undefined, true);
     const last = scene.onBeforeRenderObservable.add(() => this.beforeRender());
     const after = scene.onAfterRenderObservable.add(() => this.afterRender());
+    // The outlines need the camera's matrix of this frame, computed after onBeforeRender: sent with last frame's,
+    // they trailed one frame behind their characters whenever the camera moved.
+    const camera = scene.onBeforeCameraRenderObservable.add(() => {
+      if (this.replaying) this.sendOutlines();
+    });
     const removed = scene.onMeshRemovedObservable.add((mesh) => {
       if (this.entries.get(mesh)?.recorded) this.markDirty(`disposed ${kind(mesh)}`);
     });
@@ -101,6 +108,7 @@ export class FastSnapshot {
       () => scene.onBeforeRenderObservable.remove(first),
       () => scene.onBeforeRenderObservable.remove(last),
       () => scene.onAfterRenderObservable.remove(after),
+      () => scene.onBeforeCameraRenderObservable.remove(camera),
       () => scene.onMeshRemovedObservable.remove(removed),
       () => scene.onParticleSystemRemovedObservable.remove(particlesRemoved),
     );
@@ -229,6 +237,7 @@ export class FastSnapshot {
 
   // This frame is drawn the usual way and recorded. The hidden objects are drawn too, with a zero matrix.
   private record() {
+    this.replaying = false;
     for (const mesh of this.hidden) {
       const entry = this.entries.get(mesh);
       // Babylon skips a flattened mesh whatever we force: recorded when it is shown.
@@ -319,8 +328,8 @@ export class FastSnapshot {
   }
 
   private send() {
+    this.replaying = true;
     this.sendLights();
-    this.sendOutlines();
     for (const mesh of this.zeroed) mesh.transferToEffect(this.zero);
     if (this.shown.length > 0) this.helper.updateMesh(this.shown, false);
     if (this.movers.length > 0) this.helper.updateMesh(this.movers, false);
