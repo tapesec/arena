@@ -3,6 +3,7 @@
 // fontaine, braseros) dont le volume suit la distance, et des cris isolés de temps en temps (chouette et corbeau au
 // Crépuscule ; cloche lointaine à l'Aube). Sons générés avec ElevenLabs (voir gdd.md, « Sons d'ambiance »),
 // servis depuis public/ambience (hors du dépôt, comme les autres sons).
+import { afterLoadingScreen } from "./game/loadGate";
 import type { MapMusic, MapSoundMix } from "@arena/shared";
 import { assetUrl } from "./assets";
 import { MUSIC_LEVELS } from "./audio/AudioManager";
@@ -242,7 +243,9 @@ function loadMusic(context: AudioContext, id: string): Promise<{ buffer: AudioBu
   if (!loaded) {
     const decode = (path: string) =>
       fetch(assetUrl(path)).then((r) => (r.ok ? r.arrayBuffer().then((data) => context.decodeAudioData(data)) : Promise.reject(new Error(`${r.status}`))));
-    loaded = decode(`music/${id}.m4a`)
+    // Not while the game is loading: the music of a bank weighs several megabytes (see game/loadGate.ts).
+    loaded = afterLoadingScreen()
+      .then(() => decode(`music/${id}.m4a`))
       .then((buffer) => ({ buffer, built: true }))
       .catch(() => decode(`${URL}music/${id}.mp3`).then((buffer) => ({ buffer, built: false })))
       .catch((error: unknown) => {

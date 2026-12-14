@@ -1,7 +1,6 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { audio } from "./audio/AudioManager";
 import { EndScreen } from "./EndScreen";
-import { GameCanvas } from "./GameCanvas";
 import { KillBoard, KillFeed } from "./KillBoard";
 import { BossAnnouncement, ControlBar, FinalAnnouncement } from "./ControlBar";
 import { Minimap, TrainingMap } from "./hud/Minimap";
@@ -19,6 +18,11 @@ import { TouchActionPad, TouchOrderButton } from "./hud/TouchActionPad";
 import { IS_TOUCH } from "./touch";
 import { TrainingBar } from "./hud/TrainingBar";
 
+// The game itself (Babylon, the scene, the loaders) is a chunk of its own: the home screen shows without waiting for
+// it. The chunk is asked for as soon as the home screen is drawn (see preloadGame), so a click on Play finds it.
+const loadGameCanvas = () => import("./GameCanvas");
+const GameCanvas = lazy(() => loadGameCanvas().then((module) => ({ default: module.GameCanvas })));
+
 export function App() {
   const inGame = useHudStore((s) => s.inGame);
   const gameKey = useHudStore((s) => s.gameKey);
@@ -30,6 +34,21 @@ export function App() {
     document.title = `Twilight Rift — ${t("home.tagline")}`;
   }, [language]);
   useMusic(inGame ? phase : undefined);
+  // A failed warm-up is not an error: the click on Play asks for the chunk again.
+  useEffect(() => {
+    loadGameCanvas().catch(() => undefined);
+  }, []);
+  // Home screen shown: the first match's files go into the cache. Not on a first visit, which leaves the home screen
+  // for the tutorial in the same render (HomeScreen's effect runs before this one): inGame is read again once the
+  // module is there, and the tutorial does its own prefetch later (see arenaPrefetch.ts).
+  useEffect(() => {
+    if (inGame) return;
+    import("./game/arenaPrefetch")
+      .then((module) => {
+        if (!useHudStore.getState().inGame) module.prefetchFromHome();
+      })
+      .catch(() => undefined);
+  }, [inGame]);
   // Le bouton du son reste en bas à droite sur tous les écrans : accueil, attente, choix de classe et partie.
   if (!inGame) {
     return (
@@ -44,7 +63,9 @@ export function App() {
     <>
       <RotateHint />
       {/* La clé change à chaque nouvelle partie : le canvas est recréé et le jeu se reconnecte. */}
-      <GameCanvas key={gameKey} />
+      <Suspense fallback={null}>
+        <GameCanvas key={gameKey} />
+      </Suspense>
       <Hud />
       <SoundControl />
     </>

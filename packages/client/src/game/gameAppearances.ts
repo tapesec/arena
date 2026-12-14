@@ -36,13 +36,21 @@ export function raceBody(): string | undefined {
 
 // Fichiers des personnages du jeu (corps et objets), relatifs à public/models/.
 export function gameCharacterFiles(): string[] {
-  const files = new Set<string>();
-  for (const variants of Object.values(GAME_APPEARANCES)) {
+  return [...new Set(gameCharacterFilesByClass().map(({ file }) => file))];
+}
+
+// The same files, each with the class that uses it (a file shared by two classes appears once per class).
+export function gameCharacterFilesByClass(): { file: string; classId: string }[] {
+  const files: { file: string; classId: string }[] = [];
+  for (const [classId, variants] of Object.entries(GAME_APPEARANCES)) {
+    const seen = new Set<string>();
     for (const character of variants) {
       if (!character) continue;
-      files.add(character.body);
-      for (const item of character.items) files.add(item.file);
+      for (const file of [character.body, ...character.items.map((item) => item.file)]) {
+        if (!seen.has(file)) files.push({ file, classId });
+        seen.add(file);
+      }
     }
   }
-  return [...files];
+  return files;
 }

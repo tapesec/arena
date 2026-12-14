@@ -37,7 +37,8 @@ Le serveur écrit ses événements de jeu (`packages/server/src/telemetry.ts`) d
 JSON par événement : `join` (clic sur « Jouer »), `match_start`, `player_result` (classe, actions, actif à partir de 5
 actions, présence, victoire, départ anticipé, et performances d'affichage envoyées par le client : densité de l'écran,
 densité du rendu, images/s moyennes et basses, baisses automatiques de résolution tentées et annulées), `match_end`, et `snapshot` chaque minute (joueurs connectés et en
-partie). Le tutoriel (`TrainingRoom`) écrit `training_join` (navigateur, lancé à la première visite ou par le bouton de
+partie). Before a match: `arena_loaded` (a player has everything loaded: seconds since joining, lobby
+included) and `arena_leave` (a player left in the lobby or on the loading screen: phase, loading percent, seconds). Le tutoriel (`TrainingRoom`) écrit `training_join` (navigateur, lancé à la première visite ou par le bouton de
 l'accueil), `training_step` (étape atteinte, temps passé sur la précédente) et `training_leave` (passé, terminé, page
 fermée ou partie pendant le chargement, à quelle étape) : l'entonnoir du tutoriel sur le tableau de bord. Ni IP, ni pseudo : la famille de navigateur et, pour mesurer le retour des joueurs, un
 identifiant tiré au hasard dans le navigateur (voir `visitorOf` dans `telemetry.ts`).
@@ -172,3 +173,23 @@ to `https://twilightrift.io/x?y=1`.
    manifeste des assets vide).
 3. `npm run deploy-assets`, puis commit et push du manifeste : la pipeline installe le serveur.
 4. https://twilightrift.io.
+
+## Assets: compression and loading measurements (2026-12)
+
+`npm run deploy-assets` publishes the models with quantized normals, UVs and vertex colors (models without a skeleton
+only, positions untouched) and stores models, FBX animations, `protected.bin` and JSON files Brotli-compressed in the
+bucket (`Content-Encoding: br`): 91.6 MB of assets become 47.8 MB on the wire. The files of `public/` are not modified.
+After a change to that script, run it and commit the manifest: every file whose content or stored encoding changed
+gets a new hashed name (so no cache keeps the old copy), the old ones stay in the bucket for the versions of the game
+still open.
+
+To measure a loading as a phone on a mobile network sees it, without touching production:
+
+```sh
+npm run deploy-assets -- --local /tmp/arena-assets          # writes the files and the manifest (git restore it after)
+node scripts/perf-assets-server.mjs /tmp/arena-assets --mbps 10   # the CDN's stand-in, 10 Mbit/s for all downloads
+VITE_ASSETS_URL=http://localhost:4174/ VITE_SERVER_URL=http://localhost:2567 npm run build -w @arena/client
+npx vite preview --port 4173                                 # in packages/client, with the game server running
+```
+
+`http://localhost:4174/__stats` gives the requests and bytes since the last `/__reset`.

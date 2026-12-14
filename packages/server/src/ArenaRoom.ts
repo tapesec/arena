@@ -234,6 +234,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       if (typeof progress !== "number" || !Number.isFinite(progress)) return;
       const percent = Math.max(0, Math.min(100, Math.floor(progress)));
       this.loadProgress.set(client.sessionId, percent);
+      this.reportLoaded(client.sessionId, percent, (message as { hidden?: unknown }).hidden === true);
       const entry = this.state.loading.get(client.sessionId);
       if (entry) entry.progress = percent;
     },
@@ -282,6 +283,11 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
   private arrivals: string[] = [];
   // Avancement du chargement de chaque joueur, en pourcentage.
   private loadProgress = new Map<string, number>();
+  // Loading telemetry: when each player joined (ms), whether their page was hidden while loading, and who has already
+  // been reported as loaded.
+  private joinedAt = new Map<string, number>();
+  private hiddenWhileLoading = new Set<string>();
+  private loadReported = new Set<string>();
   // Joueurs remplacés par un bot faute d'avoir fini de charger : leur départ ne retire pas le personnage.
   private replacedByBot = new Set<string>();
   // Temps de simulation écoulé (ms), non arrondi.
@@ -392,6 +398,38 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     if (this.inMatch) this.actions.add(id);
   }
 
+  // Loading time of a match for one player (from joining to everything loaded, lobby included: the client starts
+  // loading there), and the phase it ended in: to see where phones lose players before the match (the tutorial has
+  // training_loaded). hidden: the page was in the background at some point, the time includes that pause.
+  private reportLoaded(id: string, percent: number, hidden: boolean) {
+    if (hidden) this.hiddenWhileLoading.add(id);
+    const joined = this.joinedAt.get(id);
+    if (percent < 100 || joined === undefined || this.loadReported.has(id)) return;
+    this.loadReported.add(id);
+    telemetry("arena_loaded", {
+      room: this.roomId,
+      load_seconds: Math.round((Date.now() - joined) / 100) / 10,
+      phase: this.phase,
+      hidden: this.hiddenWhileLoading.has(id) ? 1 : 0,
+      ...(this.browsers.get(id) ?? browserFamily(undefined)),
+    });
+  }
+
+  // A player left before the match started (lobby or loading screen): how long after joining, and how far their
+  // loading was. Once the match is on, player_result tells the rest.
+  private reportEarlyLeave(id: string) {
+    const joined = this.joinedAt.get(id);
+    if (joined === undefined || this.inMatch || this.phase === "ended") return;
+    telemetry("arena_leave", {
+      room: this.roomId,
+      phase: this.phase,
+      seconds: Math.round((Date.now() - joined) / 1000),
+      load_percent: this.loadProgress.get(id) ?? 0,
+      hidden: this.hiddenWhileLoading.has(id) ? 1 : 0,
+      ...(this.browsers.get(id) ?? browserFamily(undefined)),
+    });
+  }
+
   // Résultat d'un joueur humain : à son départ, à son remplacement par un bot, ou à la fin de la partie.
   private reportPlayer(id: string, player: PlayerState, left: "parti" | "chargement" | "arret" | "fin", winner?: number) {
     if (this.matchStartedAt === null || this.reported.has(id)) return;
@@ -484,6 +522,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     // nickname in the machine's logs.)
     console.log(`[arena ${this.roomId}] a player joined (${this.state.playerCount}/${MATCH_PLAYERS})`);
     telemetry("join", { room: this.roomId, ...(this.browsers.get(client.sessionId) ?? browserFamily(undefined)) });
+    this.joinedAt.set(client.sessionId, Date.now());
 
     // Salle pleine : la partie part bientôt, le temps que le dernier arrivé choisisse sa classe.
     // Seulement la première fois : un joueur qui part et revient ne peut pas retarder la partie sans fin.
@@ -495,6 +534,9 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
   }
 
   onLeave(client: Client) {
+    if (!this.replacedByBot.has(client.sessionId) && !this.shuttingDown) this.reportEarlyLeave(client.sessionId);
+    this.joinedAt.delete(client.sessionId);
+    this.hiddenWhileLoading.delete(client.sessionId);
     this.loadProgress.delete(client.sessionId);
     this.arrivals = this.arrivals.filter((id) => id !== client.sessionId);
     // Remplacé par un bot (chargement trop long) : son personnage reste en jeu, joué par le bot.

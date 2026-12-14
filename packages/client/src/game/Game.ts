@@ -90,6 +90,7 @@ import {
   TRAINING_ORDERS,
   TRAINING_STELE,
   TRAINING_STEP_MESSAGE,
+  TRAINING_STEPS,
   trainingAbilities,
   trainingDusk,
   trainingStele,
@@ -128,6 +129,7 @@ import { MovementPredictor, VelocityTracker } from "./prediction";
 import { TUNING } from "./tuning";
 import { PlayerVisual, type PlayerView } from "./PlayerVisual";
 import { preloadKraken } from "./bossModel";
+import { holdBackgroundDownloads } from "./loadGate";
 import { RenderScale } from "./renderScale";
 import { decodeImagesOffThread } from "./imageDecoding";
 
@@ -188,6 +190,9 @@ const NORTH_CAMP_SHIFT = 0.5;
 // Since the 10 s solo lobby (2026-12-10), the countdown starts below ARENA_LATEST_SECONDS: preloading then starts right
 // after the lobby screen loads, unless the player picks a class first. The loading phase (up to 60 s) leaves it time.
 const ARENA_AFTER_CHOICE_MS = 2000;
+// Tutorial: classes of the characters on the ground at the first step (the player's Guardian and Brakk, the Blade he
+// fights). The others (class changes, wounded ally, bots) come minutes later: they load behind the game.
+const TRAINING_FIRST_CLASSES: ReadonlySet<string> = new Set([TRAINING_STEPS[0].classId, "lame"]);
 const ARENA_LATEST_SECONDS = 8;
 const ARENA_CHECK_MS = 250;
 
@@ -339,6 +344,8 @@ export class Game {
   // Chargement du jeu, suivi pour l'écran de chargement ; dernier pourcentage envoyé au serveur.
   private loading: LoadingTracker;
   private sentLoadPercent = -1;
+  // Opens the gate of the downloads that wait for the loading screen (see loadGate.ts).
+  private releaseBackgroundDownloads: () => void;
   // The page was hidden at some point while loading (other app, locked screen): its loading time includes that pause.
   private hiddenWhileLoading = typeof document !== "undefined" && document.visibilityState === "hidden";
   private readonly onVisibility = () => {
@@ -406,6 +413,7 @@ export class Game {
     if (toonStyleRequested()) enableToonStyle(this.scene);
     // Le chargement commence dès la salle d'attente ; le serveur attend que chacun ait fini avant la préparation.
     this.loading = new LoadingTracker(() => this.sendLoadProgress());
+    this.releaseBackgroundDownloads = holdBackgroundDownloads();
 
     this.camera = new CameraController(this.scene, canvas);
     this.projector = new ScreenProjector(this.scene, canvas);
@@ -428,7 +436,8 @@ export class Game {
         // Chaque lancement à part : une erreur dans l'un ne doit pas empêcher de déclarer les suivants (la barre
         // atteindrait sinon 100 % sans eux).
         const launches = [
-          () => this.characterAssets.preload(track),
+          // Tutorial: only the characters there from the first step are waited for (see TRAINING_FIRST_CLASSES).
+          () => this.characterAssets.preload(track, this.training ? TRAINING_FIRST_CLASSES : undefined),
           // With the replaced common sounds (elimination announcement…), so they play on time the first time. The
           // tutorial has no Kraken: neither its sounds nor its music.
           () =>
@@ -436,19 +445,19 @@ export class Game {
               new Set([
                 ...soundRecipes(TUNING),
                 ...Object.values(COMMON_SOUND_CHOICES).flatMap(choiceRecipes),
-                ...(this.training ? [] : Object.values(KRAKEN_SOUNDS)),
                 ...trackCueRecipes(),
                 ...CATALOG_SOUNDS.meleeKill,
                 ...CATALOG_SOUNDS.pickup,
-                ...(this.training ? [] : CATALOG_SOUNDS.krakenDeath),
               ]),
-              this.training ? [] : [MUSIC.kraken],
+              [],
               track,
             ),
           // La carte : sol peint, décors (même géométrie que celle du serveur), rivière, couronne.
           () => void track(this.loadMap(), 30),
           () => void track(this.controlVisuals?.load() ?? Promise.resolve(), 3),
-          // Le Kraken : son modèle est prêt à son arrivée (repris par BossModel).
+          // The Kraken's model is ready when it rises (taken over by BossModel). It stays in the loading screen: parsed
+          // behind the game, it froze the first seconds of the match for half a second (Safari, 2026-12-13), for
+          // 0.4 MB saved. Its sounds and its music wait (see loadLater).
           () => void track(this.training ? Promise.resolve() : preloadKraken(this.scene), 10),
         ];
         for (const launch of launches) {
@@ -539,6 +548,7 @@ export class Game {
   dispose() {
     document.removeEventListener("visibilitychange", this.onVisibility);
     this.disposed = true;
+    this.releaseBackgroundDownloads();
     this.stirSound?.stop();
     document.documentElement.classList.remove("final-pause");
     this.perfBench?.dispose();
@@ -601,11 +611,32 @@ export class Game {
     });
   }
 
+  // Once the loading screen has all it waits for: what the game only needs later downloads in the background (it was
+  // kept out of the loading screen, see loadGate.ts). The Kraken rises minutes into the match: its sounds and its
+  // music (decoded off the main thread); the tutorial has no Kraken, but characters that join at later steps.
+  private loadedLater = false;
+  private loadLater() {
+    if (this.loadedLater || this.disposed) return;
+    this.loadedLater = true;
+    this.releaseBackgroundDownloads();
+    // A failed download is not an error here: the sound or the music is asked for again when it plays.
+    const quiet = <T>(task: Promise<T>) => {
+      task.catch(() => undefined);
+      return task;
+    };
+    if (this.training) {
+      void this.characterAssets.preloadRest();
+      return;
+    }
+    audio.preloadGame(new Set([...Object.values(KRAKEN_SOUNDS), ...CATALOG_SOUNDS.krakenDeath]), [MUSIC.kraken], quiet, false);
+  }
+
   // Envoie l'avancement du chargement au serveur, à chaque point de pourcentage gagné.
   private sendLoadProgress() {
     const percent = Math.floor(this.loading.progress * 100);
     if (percent === this.sentLoadPercent) return;
     this.sentLoadPercent = percent;
+    if (percent >= 100) this.loadLater();
     this.room.send("loadProgress", { progress: percent, ...(this.hiddenWhileLoading && { hidden: true }) });
   }
 
@@ -1212,6 +1243,8 @@ export class Game {
     // Chargement trop long : un bot a pris notre place, le serveur nous déconnecte. Le jeu s'arrête derrière l'écran.
     this.room.onMessage("replacedByBot", () => {
       this.disposed = true;
+      // The loading never ends: what waited for it (the menu music) goes on.
+      this.releaseBackgroundDownloads();
       clearInterval(this.pingTimer);
       clearInterval(this.perfTimer);
       this.renderScale.dispose();
