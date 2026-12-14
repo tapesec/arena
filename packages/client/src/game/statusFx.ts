@@ -22,6 +22,7 @@ import type { PlayerVisual } from "./PlayerVisual";
 import { hasTunedEffects } from "./abilityAnimations";
 import { AbilityEffectPlayer, TEAM_COLORS, type Scenery } from "./abilityEffects";
 import { hexToRgb } from "./color";
+import { POOLING } from "./engine";
 import { TUNING } from "./tuning";
 
 // Effets à particules réglés sur la page de réglage (ils remplacent ceux du code de même nom).
@@ -246,6 +247,8 @@ export class StatusFx {
       status.anchor.dispose(false, false);
     }
     this.statuses.clear();
+    for (const node of [...this.spareStars, ...this.spareCrystals]) node.dispose();
+    this.spareStars.length = this.spareCrystals.length = 0;
   }
 
   private track(player: PlayerVisual): PlayerStatus {
@@ -308,8 +311,27 @@ export class StatusFx {
     }
   }
 
+  // Reserve (POOLING, see engine.ts): the stars and crystals of a status that ended are hidden and kept for the next.
+  private spareStars: TransformNode[] = [];
+  private spareCrystals: TransformNode[] = [];
+  private release(node: TransformNode, spare: TransformNode[]) {
+    if (!POOLING) {
+      node.dispose();
+      return;
+    }
+    node.parent = null;
+    node.setEnabled(false);
+    spare.push(node);
+  }
+
   // Étoiles dorées qui tournent autour de la tête.
   private updateStars(status: PlayerStatus, active: boolean) {
+    const spareStars = active && !status.stars ? this.spareStars.pop() : undefined;
+    if (spareStars) {
+      status.stars = spareStars;
+      spareStars.parent = status.anchor;
+      spareStars.setEnabled(true);
+    }
     if (active && !status.stars) {
       status.stars = new TransformNode("stunStars", this.scene);
       status.stars.parent = status.anchor;
@@ -323,7 +345,7 @@ export class StatusFx {
       }
     }
     if (!active && status.stars) {
-      status.stars.dispose();
+      this.release(status.stars, this.spareStars);
       status.stars = null;
     }
     // Une étoile tournée vers la caméra ignore la rotation de son parent : on place chacune sur son cercle.
@@ -338,12 +360,14 @@ export class StatusFx {
   // Couronne de cristaux de glace aux pieds, tant que dure le root.
   private updateRoot(status: PlayerStatus, left: number, player: PlayerVisual) {
     if (left > 0 && !status.crystals) {
-      status.crystals = crystalCrown(this.scene, this.iceMaterial);
+      const spare = this.spareCrystals.pop();
+      spare?.setEnabled(true);
+      status.crystals = spare ?? crystalCrown(this.scene, this.iceMaterial);
       status.crystals.parent = status.anchor;
       if (!this.tuned(player, "root")) status.mist = recipeById("frostMist")(this.particles, status.feet);
     }
     if (left <= 0 && status.crystals) {
-      status.crystals.dispose();
+      this.release(status.crystals, this.spareCrystals);
       status.crystals = null;
       if (status.mist) {
         status.mist.emitter = status.feet.clone();

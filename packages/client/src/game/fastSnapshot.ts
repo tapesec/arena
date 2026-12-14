@@ -1,3 +1,8 @@
+import type { Effect } from "@babylonjs/core/Materials/effect";
+import type { Material } from "@babylonjs/core/Materials/material";
+import type { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
+import type { UniformBuffer } from "@babylonjs/core/Materials/uniformBuffer";
+import { TmpColors, type Color3 } from "@babylonjs/core/Maths/math.color";
 import { Matrix } from "@babylonjs/core/Maths/math.vector";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
@@ -17,8 +22,11 @@ import { snapshotRequests } from "./engine";
 // - a new recording is made only when an object is created or disposed, or changes its number of instances.
 // Hence the object reserves of the game in this mode (see POOLING in engine.ts): effects and characters are hidden
 // and reused instead of being disposed and created again.
-// Known gaps: a material whose colors or opacity change is not refreshed between recordings (an object's own
-// visibility is: it travels with its matrix); while the match loads, a few frames are refused by WebGPU (a buffer
+// What a material sends only while it draws does not reach a replay: the lights are sent here each frame, the colors
+// of a standard material too when they change, another material's colors, an outline or an overlay that changes
+// asks for a new recording (an object's own
+// visibility travels with its matrix), and the shaded area stays still between two recordings (see shadows.ts).
+// Known gaps: other settings of a material changed while playing (texture offsets, a shader's own values); while the match loads, a few frames are refused by WebGPU (a buffer
 // destroyed under a recording).
 //
 // Measured 2026-12-14 (Mac, Chrome, 28 s of a fight, Babylon's time per frame): WebGL 4.7 ms, WebGPU 4.3 ms, this
@@ -32,6 +40,10 @@ interface Entry {
   hidden: boolean;
   thin: number;
   material: unknown;
+  look: number;
+  // Colors of its material when they were last recorded or sent, and whether it was blended.
+  colors: number;
+  blended: boolean | null;
   // Has child meshes: hidden by itself (not disabled), it cannot be kept with a zero matrix (see canForce).
   parent: boolean | null;
 }
@@ -46,6 +58,9 @@ export class FastSnapshot {
   private particleCount = 0;
   private dirty = true;
   private requests = snapshotRequests.count;
+  // Colors of each material, computed once a frame (a material is shared by many meshes).
+  private materialColors = new WeakMap<Material, number>();
+  private materialFrames = new WeakMap<Material, number>();
   private zero = Matrix.Zero();
   private zeroMatrix = () => this.zero;
   private movers: AbstractMesh[] = [];
@@ -117,7 +132,7 @@ export class FastSnapshot {
       if (!entry) {
         // Never shown yet (a model kept as a template, an effect not used so far): not recorded.
         if (!visible) continue;
-        entry = { recorded: false, hidden: false, thin: 0, material: mesh.material, parent: null };
+        entry = { recorded: false, hidden: false, thin: 0, material: mesh.material, look: NaN, colors: NaN, blended: null, parent: null };
         this.entries.set(mesh, entry);
         mesh.alwaysSelectAsActiveMesh = true;
         this.helper.fixMeshes([mesh]);
@@ -131,6 +146,31 @@ export class FastSnapshot {
       if (mesh.material !== entry.material) {
         entry.material = mesh.material;
         if (entry.recorded) this.markDirty(`material ${kind(mesh)}`);
+      }
+      if (visible && entry.recorded) {
+        // Drawn with an outline or an overlay or not: other draws. Their colors: sent while drawing only.
+        const look = lookOf(mesh);
+        if (look !== entry.look) {
+          // First comparison (NaN): the look it was just recorded with.
+          if (entry.look === entry.look) this.markDirty(`look ${kind(mesh)}`);
+          entry.look = look;
+        }
+        const material = mesh.material;
+        if (material) {
+          if (this.materialFrames.get(material) !== this.frames) {
+            this.materialFrames.set(material, this.frames);
+            this.materialColors.set(material, colorsOf(material));
+          }
+          const colors = this.materialColors.get(material)!;
+          if (colors !== entry.colors) {
+            // Blended or not: another program, hence another recording. Colors alone are sent (see sendColors).
+            const blended = material.alpha < 1;
+            const first = entry.blended === null;
+            if ((blended !== entry.blended || !sendColors(mesh, material, scene)) && !first) this.markDirty(`colors ${material.name.slice(0, 20)}`);
+            entry.colors = colors;
+            entry.blended = blended;
+          }
+        }
       }
       if (visible) {
         if (!entry.recorded) {
@@ -208,7 +248,28 @@ export class FastSnapshot {
     this.recordings++;
   }
 
+  // A light sends its settings (position, color, strength) when the first material of the frame draws with it: never
+  // during a replay. Done here instead, as Babylon does it (Light._bindLight): the lamps that follow the characters
+  // and the time of day change them all the time.
+  private sendLights() {
+    for (const light of this.scene.lights) {
+      const internals = light as unknown as { _uniformBuffer?: UniformBuffer; _lastUseSpecular?: boolean };
+      const buffer = internals._uniformBuffer;
+      if (!buffer?.useUbo) continue;
+      const strength = light.getScaledIntensity();
+      light.transferToEffect(null as unknown as Effect, "0");
+      light.diffuse.scaleToRef(strength, TmpColors.Color3[0]);
+      buffer.updateColor4("vLightDiffuse", TmpColors.Color3[0], light.range, "0");
+      if (internals._lastUseSpecular) {
+        light.specular.scaleToRef(strength, TmpColors.Color3[1]);
+        buffer.updateColor4("vLightSpecular", TmpColors.Color3[1], light.radius, "0");
+      }
+      buffer.update();
+    }
+  }
+
   private send() {
+    this.sendLights();
     for (const mesh of this.zeroed) mesh.transferToEffect(this.zero);
     if (this.shown.length > 0) this.helper.updateMesh(this.shown, false);
     if (this.movers.length > 0) this.helper.updateMesh(this.movers, false);
@@ -243,6 +304,57 @@ export class FastSnapshot {
     this.helper.dispose();
     this.scene.getEngine().snapshotRendering = false;
   }
+}
+
+// The strength of an overlay is left out: a hit flash fades over a few frames, each would be a recording. It keeps
+// the strength of its first frame until it ends.
+function lookOf(mesh: AbstractMesh): number {
+  let look = (mesh.renderOutline ? 1 : 0) + (mesh.renderOverlay ? 2 : 0);
+  if (mesh.renderOutline) look = mix(mix(look, hashColor(mesh.outlineColor)), mesh.outlineWidth * 1e4);
+  if (mesh.renderOverlay) look = mix(look, hashColor(mesh.overlayColor));
+  return look;
+}
+
+// Writes the colors of a standard material where the recording reads them, as the material does itself while drawing
+// (StandardMaterial.bindForSubMesh): under WebGPU that is a buffer of each draw, not of the material. False when it
+// could not be done (another kind of material, a draw not prepared yet).
+function sendColors(mesh: AbstractMesh, material: Material, scene: Scene): boolean {
+  if (material.getClassName() !== "StandardMaterial") return false;
+  const standard = material as StandardMaterial;
+  const pass = scene.getEngine().currentRenderPassId;
+  for (const subMesh of mesh.subMeshes) {
+    const wrapper = subMesh._getDrawWrapper(pass) as unknown as { effect?: Effect; drawContext?: { buffers: Record<string, unknown> } } | undefined;
+    const effect = wrapper?.effect;
+    const data = wrapper?.drawContext?.buffers["LeftOver"];
+    const buffer = (effect?._pipelineContext as unknown as { uniformBuffer?: UniformBuffer & { setDataBuffer(data: unknown): boolean } } | null)?.uniformBuffer;
+    if (!effect || !data || !buffer?.setDataBuffer(data)) return false;
+    effect.setColor4("vSpecularColor", standard.specularColor, standard.specularPower);
+    effect.setColor3("vEmissiveColor", standard.emissiveColor);
+    effect.setColor4("vDiffuseColor", standard.diffuseColor, standard.alpha);
+    scene.ambientColor.multiplyToRef(standard.ambientColor, TmpColors.Color3[2]);
+    effect.setColor3("vAmbientColor", TmpColors.Color3[2]);
+    buffer.update();
+  }
+  return true;
+}
+
+// The settings the game changes on its materials while playing.
+function colorsOf(material: Material): number {
+  const m = material as unknown as Record<string, Color3 | undefined>;
+  let colors = Math.round(material.alpha * 255);
+  for (const name of ["diffuseColor", "emissiveColor", "albedoColor", "ambientColor", "specularColor"]) {
+    const color = m[name];
+    if (color) colors = mix(colors, hashColor(color));
+  }
+  return colors;
+}
+
+function hashColor(color: Color3): number {
+  return (Math.round(color.r * 255) << 16) ^ (Math.round(color.g * 255) << 8) ^ Math.round(color.b * 255);
+}
+
+function mix(hash: number, value: number): number {
+  return (Math.imul(hash, 31) + (value | 0)) | 0;
 }
 
 // Name of a mesh without its numbers, for the counters.
