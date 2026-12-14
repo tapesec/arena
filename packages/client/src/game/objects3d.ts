@@ -13,6 +13,7 @@ import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import { seededRandom } from "./seededRandom";
 import { createDefRegistry } from "./defRegistry";
+import { POOLING } from "./engine";
 
 // Objets 3D (onglet « Objets 3D » de animation-lab.html), enregistrés dans objects3d.json : une forme simple
 // (sphère, anneau, cylindre, cône, cube, cristal, croissant), seule ou répétée en cercle, lumineuse ou éclairée,
@@ -373,7 +374,7 @@ export class Objects3D {
     for (let i = 0; i < count && arcs; i++) {
       // Arcs électriques : leurs points sont calculés en mètres, autour du point d'accroche (voir drawArcs).
       // Une seule face : le matériau ne cache pas l'arrière (sinon, en mode additif, l'arc serait dessiné deux fois).
-      const mesh = CreateRibbon("object3d", { pathArray: arcPaths(ARC_POINTS), updatable: true }, this.scene);
+      const mesh = this.pooled(`arcs|${materialKey(def)}`, () => CreateRibbon("object3d", { pathArray: arcPaths(ARC_POINTS), updatable: true }, this.scene));
       mesh.material = material;
       mesh.isPickable = false;
       mesh.parent = root;
@@ -381,7 +382,7 @@ export class Objects3D {
       meshes.push(mesh);
     }
     for (let i = 0; i < count && !arcs; i++) {
-      const mesh = this.form(def);
+      const mesh = this.pooled(`${formKey(def)}|${materialKey(def)}`, () => this.form(def));
       mesh.material = material;
       mesh.isPickable = false;
       mesh.parent = root;
@@ -486,6 +487,8 @@ export class Objects3D {
 
   dispose() {
     for (const live of [...this.live]) this.remove(live);
+    for (const meshes of this.spare.values()) for (const mesh of meshes) mesh.dispose();
+    this.spare.clear();
     for (const model of this.forms.values()) model.dispose();
     this.forms.clear();
     for (const { material } of this.materials.values()) material.dispose();
@@ -538,8 +541,36 @@ export class Objects3D {
     if (live.fading === null) live.fading = 0;
   }
 
+  // Reserve (POOLING, see engine.ts): the meshes of an object that ended are hidden and kept for the next object of
+  // the same form and material.
+  private spare = new Map<string, Mesh[]>();
+  private spareKeys = new WeakMap<Mesh, string>();
+
+  private pooled(key: string, make: () => Mesh): Mesh {
+    if (!POOLING) return make();
+    const mesh = this.spare.get(key)?.pop();
+    if (!mesh) {
+      const made = make();
+      this.spareKeys.set(made, key);
+      return made;
+    }
+    mesh.position.setAll(0);
+    mesh.rotation.setAll(0);
+    mesh.scaling.setAll(1);
+    mesh.billboardMode = Mesh.BILLBOARDMODE_NONE;
+    mesh.setEnabled(true);
+    return mesh;
+  }
+
   private remove(live: Live) {
     if (!this.live.includes(live)) return;
+    for (const mesh of live.meshes) {
+      const key = this.spareKeys.get(mesh);
+      if (key === undefined) continue;
+      mesh.parent = null;
+      mesh.setEnabled(false);
+      this.spare.get(key)?.push(mesh) ?? this.spare.set(key, [mesh]);
+    }
     live.root.dispose(false, false);
     this.releaseMaterial(live.material);
     this.live = this.live.filter((l) => l !== live);
@@ -547,7 +578,7 @@ export class Objects3D {
 
   // Maillage d'un exemplaire, qui partage la géométrie du modèle de sa forme (créé à la première demande, caché).
   private form(def: ObjectDef): Mesh {
-    const key = `${def.form}|${def.thickness}|${def.open}`;
+    const key = formKey(def);
     let model = this.forms.get(key);
     if (!model) {
       model = buildForm(this.scene, def);
@@ -574,7 +605,7 @@ export class Objects3D {
 
   // Matériau d'un réglage, partagé par ses exemplaires (il n'est jamais modifié après sa création).
   private takeMaterial(def: ObjectDef): StandardMaterial {
-    const key = `${def.form === "arcs"}|${def.color}|${def.glow}|${def.alpha}|${def.open}|${def.form === "crescent"}|${def.additive}`;
+    const key = materialKey(def);
     let entry = this.materials.get(key);
     if (!entry) {
       entry = { material: objectMaterial(this.scene, def), users: 0 };
@@ -588,13 +619,22 @@ export class Objects3D {
   // essayés à la suite sur la page de réglage).
   private releaseMaterial(material: StandardMaterial) {
     for (const entry of this.materials.values()) if (entry.material === material) entry.users--;
-    if (this.materials.size <= MAX_SPARE_MATERIALS) return;
+    // The meshes kept in reserve still wear theirs.
+    if (POOLING || this.materials.size <= MAX_SPARE_MATERIALS) return;
     for (const [key, entry] of this.materials) {
       if (entry.users > 0) continue;
       entry.material.dispose();
       this.materials.delete(key);
     }
   }
+}
+
+function formKey(def: ObjectDef): string {
+  return `${def.form}|${def.thickness}|${def.open}`;
+}
+
+function materialKey(def: ObjectDef): string {
+  return `${def.form === "arcs"}|${def.color}|${def.glow}|${def.alpha}|${def.open}|${def.form === "crescent"}|${def.additive}`;
 }
 
 // Forme de taille 1 (posée sur sa base pour les formes verticales), agrandie ensuite par size.

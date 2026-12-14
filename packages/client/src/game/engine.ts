@@ -16,6 +16,10 @@ export function fastSnapshotRequested(): boolean {
   return new URLSearchParams(location.search).get("webgpu") === "fast";
 }
 
+// Object reserves, in fast snapshot mode only: effects and characters that leave are hidden and reused instead of
+// being disposed and created again, since each creation or disposal costs a new recording (see fastSnapshot.ts).
+export const POOLING = typeof location !== "undefined" && fastSnapshotRequested();
+
 export async function createEngine(canvas: HTMLCanvasElement): Promise<{ engine: AbstractEngine; renderer: Renderer }> {
   if (webGpuRequested() && (await hasWebGpuAdapter())) {
     // A canvas that gave a WebGPU context never gives a WebGL one: past this point there is no falling back, a failure

@@ -173,7 +173,7 @@ export class PlayerVisual {
 
   constructor(
     private readonly scene: Scene,
-    readonly state: PlayerView,
+    public state: PlayerView,
     readonly sessionId: string,
     private assets: CharacterAssets,
   ) {
@@ -553,6 +553,21 @@ export class PlayerVisual {
     const animator = this.animator;
     // Mort : le luth retourne aussitôt dans le dos.
     this.model?.setPlaying(this.isAlive && !!animator?.performingAbility && INSTRUMENT_ANIMATIONS.has(animator.currentAnimation), !this.isAlive);
+  }
+
+  // Reserve (POOLING, see engine.ts): a character that leaves the view is hidden, and shown again when it comes back
+  // (the server sends a new state for it), instead of being disposed and built again.
+  park() {
+    this.root.setEnabled(false);
+  }
+
+  revive(state: PlayerView) {
+    this.state = state;
+    this.root.setEnabled(true);
+    this.root.position.set(state.x, 0, state.z);
+    this.lastX = state.x;
+    this.lastZ = state.z;
+    this.lastTime = performance.now();
   }
 
   dispose() {

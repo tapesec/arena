@@ -131,7 +131,7 @@ import { PlayerVisual, type PlayerView } from "./PlayerVisual";
 import { preloadKraken } from "./bossModel";
 import { holdBackgroundDownloads } from "./loadGate";
 import { RenderScale } from "./renderScale";
-import { fastSnapshotRequested, type Renderer } from "./engine";
+import { fastSnapshotRequested, POOLING, type Renderer } from "./engine";
 import type { FastSnapshot } from "./fastSnapshot";
 import { decodeImagesOffThread } from "./imageDecoding";
 
@@ -281,6 +281,8 @@ const OCCLUDER_FOCUS_HEIGHT = new Vector3(0, 1.2, 0);
 export class Game {
   private engine: AbstractEngine;
   private fastSnapshot: FastSnapshot | null = null;
+  // Characters out of view, kept hidden until they come back (POOLING, see engine.ts).
+  private parked = new Map<string, PlayerVisual>();
   private scene: Scene;
   private removeStaticCulling: () => void;
   private camera: CameraController;
@@ -558,6 +560,8 @@ export class Game {
     document.documentElement.classList.remove("final-pause");
     this.perfBench?.dispose();
     this.fastSnapshot?.dispose();
+    for (const visual of this.parked.values()) visual.dispose();
+    this.parked.clear();
     this.targetPointer.dispose();
     this.hitGlow.dispose();
     clearInterval(this.pingTimer);
@@ -1048,6 +1052,13 @@ export class Game {
 
     callbacks.onAdd("players", (player, sessionId) => {
       const key = sessionId as string;
+      const parked = this.parked.get(key);
+      if (parked) {
+        this.parked.delete(key);
+        parked.revive(player as PlayerView);
+        this.players.set(key, parked);
+        return;
+      }
       const visual = new PlayerVisual(this.scene, player as PlayerView, key, this.characterAssets);
       visual.surfaceAt = (x, z) => this.mapStage?.surfaceAt(x, z) ?? terrainHeight(x, z);
       visual.water = {
@@ -1062,7 +1073,11 @@ export class Game {
 
     callbacks.onRemove("players", (_player, sessionId) => {
       const key = sessionId as string;
-      this.players.get(key)?.dispose();
+      const gone = this.players.get(key);
+      if (gone && POOLING && key !== BOSS_ID) {
+        gone.park();
+        this.parked.set(key, gone);
+      } else gone?.dispose();
       this.overlay.removePlayer(key);
       this.players.delete(key);
       if (this.targetId === key) this.setTarget(null);

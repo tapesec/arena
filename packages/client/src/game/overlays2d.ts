@@ -7,6 +7,7 @@ import { CreatePlane } from "@babylonjs/core/Meshes/Builders/planeBuilder";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { Scene } from "@babylonjs/core/scene";
 import { createDefRegistry } from "./defRegistry";
+import { POOLING } from "./engine";
 
 // Affichage 2D (onglet « Affichage 2D » de animation-lab.html), enregistré dans overlays2d.json : un texte ou un
 // symbole (★ ♥ ♪ Z !…) toujours tourné vers la caméra, de taille fixe en mètres ou à l'écran, seul, en ronde autour
@@ -205,6 +206,7 @@ interface Item {
   age: number;
   phase: number;
   key: string;
+  spareKey: string;
 }
 
 interface Live {
@@ -274,19 +276,25 @@ export class Overlays2D {
 
   dispose() {
     for (const live of [...this.live]) this.remove(live);
+    for (const meshes of this.spare.values()) for (const mesh of meshes) mesh.dispose(false, true);
+    this.spare.clear();
   }
 
   private item(def: OverlayDef, text: string, phase: number): Item {
     const key = JSON.stringify([text, def.bold, def.color, def.outline, def.outlineWidth, def.alpha, def.glow]);
     const shared = this.acquire(key, def, text);
-    const mesh = CreatePlane("overlay2d", { width: shared.aspect, height: 1 }, this.scene);
+    // Reserve (POOLING, see engine.ts): a plane that ended is hidden and kept for the next same text.
+    const spareKey = `${key}|${def.onTop}`;
+    const spare = POOLING ? this.spare.get(spareKey)?.pop() : undefined;
+    const mesh = spare ?? CreatePlane("overlay2d", { width: shared.aspect, height: 1 }, this.scene);
+    spare?.setEnabled(true);
     mesh.material = shared.material;
     mesh.billboardMode = Mesh.BILLBOARDMODE_ALL;
     mesh.isPickable = false;
     mesh.visibility = 0;
     // Groupe de rendu dessiné après la scène, sur un tampon de profondeur vidé : toujours visible.
     if (def.onTop) mesh.renderingGroupId = 1;
-    return { mesh, aspect: shared.aspect, box: shared.box, age: 0, phase, key };
+    return { mesh, aspect: shared.aspect, box: shared.box, age: 0, phase, key, spareKey };
   }
 
   private animate(live: Live, dt: number) {
@@ -358,8 +366,13 @@ export class Overlays2D {
     item.mesh.scaling.setAll(height * scale * LETTER_TO_BOX * item.box);
   }
 
+  private spare = new Map<string, Mesh[]>();
+
   private dropItem(live: Live, item: Item) {
-    item.mesh.dispose(false, false);
+    if (POOLING) {
+      item.mesh.setEnabled(false);
+      this.spare.get(item.spareKey)?.push(item.mesh) ?? this.spare.set(item.spareKey, [item.mesh]);
+    } else item.mesh.dispose(false, false);
     this.release(item.key);
     live.items = live.items.filter((i) => i !== item);
   }
@@ -397,7 +410,8 @@ export class Overlays2D {
 
   private release(key: string) {
     const shared = this.shared.get(key);
-    if (!shared || --shared.users > 0) return;
+    // The planes kept in reserve still wear it.
+    if (!shared || --shared.users > 0 || POOLING) return;
     shared.material.dispose(true, true);
     this.shared.delete(key);
   }
