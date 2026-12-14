@@ -131,7 +131,8 @@ import { PlayerVisual, type PlayerView } from "./PlayerVisual";
 import { preloadKraken } from "./bossModel";
 import { holdBackgroundDownloads } from "./loadGate";
 import { RenderScale } from "./renderScale";
-import type { Renderer } from "./engine";
+import { fastSnapshotRequested, type Renderer } from "./engine";
+import type { FastSnapshot } from "./fastSnapshot";
 import { decodeImagesOffThread } from "./imageDecoding";
 
 // Distance au bord de l'écran de la flèche vers une cible hors champ, au doigt (48 px à la souris, voir TargetPointer).
@@ -279,6 +280,7 @@ const OCCLUDER_FOCUS_HEIGHT = new Vector3(0, 1.2, 0);
 
 export class Game {
   private engine: AbstractEngine;
+  private fastSnapshot: FastSnapshot | null = null;
   private scene: Scene;
   private removeStaticCulling: () => void;
   private camera: CameraController;
@@ -555,6 +557,7 @@ export class Game {
     this.stirSound?.stop();
     document.documentElement.classList.remove("final-pause");
     this.perfBench?.dispose();
+    this.fastSnapshot?.dispose();
     this.targetPointer.dispose();
     this.hitGlow.dispose();
     clearInterval(this.pingTimer);
@@ -619,6 +622,12 @@ export class Game {
   // music (decoded off the main thread); the tutorial has no Kraken, but characters that join at later steps.
   private loadedLater = false;
   private loadLater() {
+    // Trial (?webgpu=fast): fast snapshot rendering, once everything the loading screen waited for is in the scene.
+    if (this.engine.isWebGPU && fastSnapshotRequested()) {
+      void import("./fastSnapshot").then((module) => {
+        if (!this.scene.isDisposed) this.fastSnapshot = new module.FastSnapshot(this.scene);
+      });
+    }
     if (this.loadedLater || this.disposed) return;
     this.loadedLater = true;
     this.releaseBackgroundDownloads();

@@ -11,6 +11,11 @@ export function webGpuRequested(): boolean {
   return new URLSearchParams(location.search).has("webgpu");
 }
 
+// ?webgpu=fast: fast snapshot rendering on top (see fastSnapshot.ts).
+export function fastSnapshotRequested(): boolean {
+  return new URLSearchParams(location.search).get("webgpu") === "fast";
+}
+
 export async function createEngine(canvas: HTMLCanvasElement): Promise<{ engine: AbstractEngine; renderer: Renderer }> {
   if (webGpuRequested() && (await hasWebGpuAdapter())) {
     // A canvas that gave a WebGPU context never gives a WebGL one: past this point there is no falling back, a failure
