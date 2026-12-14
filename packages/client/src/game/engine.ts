@@ -17,17 +17,25 @@ export async function createEngine(canvas: HTMLCanvasElement): Promise<{ engine:
     // is shown as a connection error (trial only).
     const { WebGPUEngine } = await import("@babylonjs/core/Engines/webgpuEngine");
     const engine = new WebGPUEngine(canvas, { antialias: true });
-    await engine.initAsync();
+    try {
+      await engine.initAsync();
+    } catch (error) {
+      engine.dispose();
+      throw error;
+    }
     return { engine, renderer: "webgpu" };
   }
   return { engine: new Engine(canvas, true), renderer: "webgl" };
 }
 
 async function hasWebGpuAdapter(): Promise<boolean> {
-  const gpu = (navigator as { gpu?: { requestAdapter(): Promise<unknown> } }).gpu;
+  type Adapter = { isFallbackAdapter?: boolean; info?: { isFallbackAdapter?: boolean } };
+  const gpu = (navigator as { gpu?: { requestAdapter(): Promise<Adapter | null> } }).gpu;
   if (!gpu) return false;
   try {
-    return (await gpu.requestAdapter()) !== null;
+    const adapter = await gpu.requestAdapter();
+    // Same rule as the telemetry field (renderScale.ts, detectWebGpu): a software adapter does not count.
+    return adapter !== null && !adapter.isFallbackAdapter && !adapter.info?.isFallbackAdapter;
   } catch {
     return false;
   }

@@ -200,6 +200,8 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
   private cpuMs: number | null = null;
   // 1 if the browser gives a WebGPU adapter (see client renderScale.ts, detectWebGpu); null while unknown.
   private webgpu: number | null = null;
+  // Engine the game draws with (client game/engine.ts); null while unknown.
+  private renderer: "webgl" | "webgpu" | null = null;
   // Room time when the player joined: start of their loading (measured until start()).
   private joinedMs = 0;
   // The player's page was hidden during loading (reported by the client): the loading time includes that pause.
@@ -283,6 +285,7 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
       const perf = sanitizePerf(message);
       if (perf?.cpu_ms !== undefined) this.cpuMs = perf.cpu_ms;
       if (perf?.webgpu !== undefined) this.webgpu = perf.webgpu;
+      if (perf?.renderer !== undefined) this.renderer = perf.renderer;
     },
     _: () => {},
   };
@@ -379,6 +382,7 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
       mobile: this.who.mobile ? 1 : 0,
       ...(this.cpuMs !== null && { cpu_ms: this.cpuMs }),
       ...(this.webgpu !== null && { webgpu: this.webgpu }),
+      ...(this.renderer !== null && { renderer: this.renderer }),
       origin: this.who.origin ?? "unknown",
       // Left while loading: how far the download had gone (percent).
       ...(this.state.phase === "loading" && { load_percent: this.state.loading.get(client.sessionId)?.progress ?? 0 }),
@@ -546,6 +550,7 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
       mobile: this.who.mobile ? 1 : 0,
       ...(this.cpuMs !== null && { cpu_ms: this.cpuMs }),
       ...(this.webgpu !== null && { webgpu: this.webgpu }),
+      ...(this.renderer !== null && { renderer: this.renderer }),
       origin: this.who.origin ?? "unknown",
     });
     this.state.phase = "fighting";
@@ -649,6 +654,7 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
       mobile: this.who.mobile ? 1 : 0,
       ...(this.cpuMs !== null && { cpu_ms: this.cpuMs }),
       ...(this.webgpu !== null && { webgpu: this.webgpu }),
+      ...(this.renderer !== null && { renderer: this.renderer }),
     });
     this.stepStartedMs = this.elapsedMs;
     this.announce();
