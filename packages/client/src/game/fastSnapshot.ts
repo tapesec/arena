@@ -7,6 +7,7 @@ import { Matrix } from "@babylonjs/core/Maths/math.vector";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { SnapshotRenderingHelper } from "@babylonjs/core/Misc/snapshotRenderingHelper";
+import "@babylonjs/core/Rendering/outlineRenderer";
 import type { Scene } from "@babylonjs/core/scene";
 import { snapshotRequests } from "./engine";
 
@@ -48,6 +49,12 @@ interface Entry {
   parent: boolean | null;
 }
 
+type LeftOverBuffer = UniformBuffer & { setDataBuffer(data: unknown): boolean };
+interface DrawWrapperLike {
+  effect?: Effect;
+  drawContext?: { buffers: Record<string, unknown> };
+}
+
 const ENABLED = () => true;
 const STAND_IN_CONTEXT = { buffers: {}, setBuffer() {} };
 
@@ -64,6 +71,7 @@ export class FastSnapshot {
   private zero = Matrix.Zero();
   private zeroMatrix = () => this.zero;
   private movers: AbstractMesh[] = [];
+  private outlined: AbstractMesh[] = [];
   private shown: AbstractMesh[] = [];
   private zeroed: AbstractMesh[] = [];
   private hidden: AbstractMesh[] = [];
@@ -122,6 +130,7 @@ export class FastSnapshot {
     }
     // Turned off behind our back (the helper does it on a resize).
     if (!engine.snapshotRendering && !this.dirty) this.markDirty("off");
+    this.outlined.length = 0;
     this.movers.length = this.shown.length = this.zeroed.length = this.hidden.length = this.fresh.length = 0;
     this.instanceSources.clear();
     for (const mesh of scene.meshes) {
@@ -142,6 +151,7 @@ export class FastSnapshot {
         entry.thin = thin;
         if (entry.recorded) this.markDirty("instances");
       }
+      if (entry.recorded && (mesh.renderOutline || mesh.renderOverlay)) this.outlined.push(mesh);
       // The recording holds the material's own bindings: another material is another recording.
       if (mesh.material !== entry.material) {
         entry.material = mesh.material;
@@ -278,8 +288,39 @@ export class FastSnapshot {
     }
   }
 
+  // The outline and the overlay of a mesh are draws of their own, whose matrices, width and color are written while
+  // drawing (OutlineRenderer.render), into a buffer of each draw: sent here, or the black outline of a character
+  // stays where the last recording drew it (seen 2026-12-14: dark silhouettes lagging behind the characters).
+  private sendOutlines() {
+    if (this.outlined.length === 0) return;
+    const scene = this.scene;
+    const passes = (scene.getOutlineRenderer() as unknown as { _passIdForDrawWrapper: number[] })._passIdForDrawWrapper;
+    const viewProjection = scene.getTransformMatrix();
+    for (const mesh of this.outlined) {
+      const shown = mesh.isVisible && mesh.isEnabled() && mesh.visibility > 0;
+      const world = shown ? mesh.getWorldMatrix() : this.zero;
+      for (const subMesh of mesh.subMeshes) {
+        for (let i = 0; i < passes.length; i++) {
+          const wrapper = subMesh._getDrawWrapper(passes[i]) as unknown as DrawWrapperLike | undefined;
+          const effect = wrapper?.effect;
+          const data = wrapper?.drawContext?.buffers["LeftOver"];
+          const buffer = (effect?._pipelineContext as unknown as { uniformBuffer?: LeftOverBuffer } | null)?.uniformBuffer;
+          if (!effect || !data || !buffer?.setDataBuffer(data)) continue;
+          // Odd passes draw the overlay, even ones the outline (OutlineRenderer._passIdForDrawWrapper).
+          const overlay = i % 2 === 1;
+          effect.setFloat("offset", overlay ? 0 : mesh.outlineWidth);
+          effect.setColor4("color", overlay ? mesh.overlayColor : mesh.outlineColor, overlay ? mesh.overlayAlpha : (mesh.material?.alpha ?? 1));
+          effect.setMatrix("viewProjection", viewProjection);
+          effect.setMatrix("world", world);
+          buffer.update();
+        }
+      }
+    }
+  }
+
   private send() {
     this.sendLights();
+    this.sendOutlines();
     for (const mesh of this.zeroed) mesh.transferToEffect(this.zero);
     if (this.shown.length > 0) this.helper.updateMesh(this.shown, false);
     if (this.movers.length > 0) this.helper.updateMesh(this.movers, false);
@@ -316,12 +357,10 @@ export class FastSnapshot {
   }
 }
 
-// The strength of an overlay is left out: a hit flash fades over a few frames, each would be a recording. It keeps
-// the strength of its first frame until it ends.
+// Width, color and strength are left out: they are sent each frame (see sendOutlines). Drawn or not is another list
+// of draws.
 function lookOf(mesh: AbstractMesh): number {
-  let look = (mesh.renderOutline ? 1 : 0) + (mesh.renderOverlay ? 2 : 0);
-  if (mesh.renderOutline) look = mix(mix(look, hashColor(mesh.outlineColor)), mesh.outlineWidth * 1e4);
-  if (mesh.renderOverlay) look = mix(look, hashColor(mesh.overlayColor));
+  const look = (mesh.renderOutline ? 1 : 0) + (mesh.renderOverlay ? 2 : 0);
   return look;
 }
 
