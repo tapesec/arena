@@ -114,6 +114,21 @@ test("prediction: runs at an even pace when the server is ahead of the time the 
   }
 });
 
+// The first update that names a command must not pull the character back: until then the command was replayed from
+// the image before it left, and the first reading of how far the server has got has to start from there too.
+test("prediction: at full pace from the first steps, on a slower connection too", () => {
+  const pace = 6 / 60;
+  for (const latency of [0.03, 0.08]) {
+    for (const pressedAt of [0.101, 0.127, 0.148]) {
+      const { steps } = play(latency, [{ at: pressedAt, input: FORWARD }], 1, [], 0.051);
+      const starting = steps.filter((step) => step.at > pressedAt + 0.05 && step.at < pressedAt + 0.5).map((step) => step.length);
+      const shortest = Math.min(...starting);
+      const longest = Math.max(...starting);
+      assert.ok(shortest > 0.97 * pace && longest < 1.03 * pace, `latency ${latency}, key pressed at ${pressedAt}: steps from ${(shortest / pace).toFixed(2)} to ${(longest / pace).toFixed(2)} of the pace`);
+    }
+  }
+});
+
 // Mouse or thumb stick: the direction keeps changing, and a command leaves every 67 ms or so. Each update then names
 // another command, applied for one server step: taken one update at a time, that says too little about how far the
 // server has got (see the top of prediction.ts), and the character ran in jerks of a quarter of its pace.

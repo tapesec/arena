@@ -193,8 +193,10 @@ export class MovementPredictor {
       this.syncLow = earliest - time;
       this.syncHigh = latest - time;
     }
-    // The first guess is the latest moment allowed: the least replayed, as close to the server as can be.
-    this.sync = Number.isNaN(this.sync) ? this.syncHigh : Math.min(this.syncHigh, Math.max(this.syncLow, this.sync));
+    // The first guess counts the command from the image before it left, as the replay did until this update (nothing
+    // changes on screen when the first answer comes), within the bounds.
+    const guess = Number.isNaN(this.sync) ? acked.sentAt + server.inputTime - time : this.sync;
+    this.sync = Math.min(this.syncHigh, Math.max(this.syncLow, guess));
     return time + this.sync;
   }
 
