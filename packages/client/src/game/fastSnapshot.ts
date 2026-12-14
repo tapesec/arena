@@ -241,6 +241,16 @@ export class FastSnapshot {
       if (entry) entry.recorded = true;
     }
     for (const entry of this.fresh) entry.recorded = true;
+    // What this recording holds of each object's look and colors: later changes are compared with it.
+    for (const mesh of this.scene.meshes) {
+      const entry = this.entries.get(mesh);
+      if (!entry?.recorded) continue;
+      entry.look = lookOf(mesh);
+      const material = mesh.material;
+      if (!material) continue;
+      entry.colors = colorsOf(material);
+      entry.blended = material.alpha < 1;
+    }
     const engine = this.scene.getEngine() as unknown as { snapshotRendering: boolean; snapshotRenderingReset(): void };
     if (engine.snapshotRendering) engine.snapshotRenderingReset();
     else engine.snapshotRendering = true;
@@ -321,7 +331,7 @@ function lookOf(mesh: AbstractMesh): number {
 function sendColors(mesh: AbstractMesh, material: Material, scene: Scene): boolean {
   if (material.getClassName() !== "StandardMaterial") return false;
   const standard = material as StandardMaterial;
-  const pass = scene.getEngine().currentRenderPassId;
+  const pass = scene.activeCamera?.renderPassId ?? scene.getEngine().currentRenderPassId;
   for (const subMesh of mesh.subMeshes) {
     const wrapper = subMesh._getDrawWrapper(pass) as unknown as { effect?: Effect; drawContext?: { buffers: Record<string, unknown> } } | undefined;
     const effect = wrapper?.effect;

@@ -85,6 +85,10 @@ export class Shadows {
       if (!this.anchor || Vector3.DistanceSquared(focus, this.anchor) > ANCHOR_STEP ** 2) {
         this.anchor = focus.clone();
         snapshotRequests.count++;
+        // Sun and shadow map move on this very frame, the one that is recorded (on a phone they otherwise wait for
+        // the next even frame, see below).
+        this.anchor.addToRef(this.toSun, this.sun.position);
+        this.generator.getShadowMap()?.resetRefreshCounter();
       }
       focus = this.anchor;
     }
