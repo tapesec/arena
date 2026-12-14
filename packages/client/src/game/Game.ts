@@ -1972,6 +1972,7 @@ export class Game {
         ),
         targetAlive: !!target?.isAlive,
         confine: phase === "preparation" && zone ? (pos) => confineToZone(pos, zone) : null,
+        serverTime: this.matchState.time,
       },
       active,
       { x: root.position.x, z: root.position.z, facing: root.rotation.y },
