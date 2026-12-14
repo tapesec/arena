@@ -557,6 +557,8 @@ export class PlayerVisual {
 
   // Reserve (POOLING, see engine.ts): a character that leaves the view is hidden, and shown again when it comes back
   // (the server sends a new state for it), instead of being disposed and built again.
+  // Known gaps of the trial: its animations keep playing while hidden, and code that reads "root disposed" as "the
+  // player left" (projectiles in flight, floating texts) no longer sees it leave.
   park() {
     this.root.setEnabled(false);
   }

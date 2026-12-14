@@ -626,14 +626,14 @@ export class Game {
   // music (decoded off the main thread); the tutorial has no Kraken, but characters that join at later steps.
   private loadedLater = false;
   private loadLater() {
+    if (this.loadedLater || this.disposed) return;
+    this.loadedLater = true;
     // Trial (?webgpu=fast): fast snapshot rendering, once everything the loading screen waited for is in the scene.
     if (this.engine.isWebGPU && fastSnapshotRequested()) {
       void import("./fastSnapshot").then((module) => {
         if (!this.scene.isDisposed) this.fastSnapshot = new module.FastSnapshot(this.scene);
       });
     }
-    if (this.loadedLater || this.disposed) return;
-    this.loadedLater = true;
     this.releaseBackgroundDownloads();
     // A failed download is not an error here: the sound or the music is asked for again when it plays.
     const quiet = <T>(task: Promise<T>) => {
@@ -1075,6 +1075,7 @@ export class Game {
       const key = sessionId as string;
       const gone = this.players.get(key);
       if (gone && POOLING && key !== BOSS_ID) {
+        gone.setHovered(null);
         gone.park();
         this.parked.set(key, gone);
       } else gone?.dispose();

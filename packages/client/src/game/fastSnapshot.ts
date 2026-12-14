@@ -31,7 +31,7 @@ interface Entry {
   hidden: boolean;
   thin: number;
   material: unknown;
-  // Hidden by isVisible alone while it has child meshes: cannot be kept with a zero matrix (see canForce).
+  // Has child meshes: hidden by itself (not disabled), it cannot be kept with a zero matrix (see canForce).
   parent: boolean | null;
 }
 
@@ -55,6 +55,7 @@ export class FastSnapshot {
   // Overrides of the current recording frame, undone after the render.
   private forced: AbstractMesh[] = [];
   private madeVisible: AbstractMesh[] = [];
+  private madeOpaque: (AbstractMesh | number)[] = [];
   private observers: (() => void)[] = [];
   // Counters read by the measurements (window.arenaSnapshot).
   frames = 0;
@@ -104,7 +105,8 @@ export class FastSnapshot {
     this.instanceSources.clear();
     for (const mesh of scene.meshes) {
       if (!mesh.subMeshes?.length) continue;
-      const visible = mesh.isVisible && mesh.isEnabled();
+      // What Babylon draws, hence records: a fully transparent or flattened mesh is skipped like a hidden one.
+      const visible = mesh.isVisible && mesh.isEnabled() && mesh.visibility > 0 && !mesh.scaling.hasAZeroComponent;
       let entry = this.entries.get(mesh);
       if (!entry) {
         // Never shown yet (a model kept as a template, an effect not used so far): not recorded.
@@ -172,6 +174,16 @@ export class FastSnapshot {
   // This frame is drawn the usual way and recorded. The hidden objects are drawn too, with a zero matrix.
   private record() {
     for (const mesh of this.hidden) {
+      const entry = this.entries.get(mesh);
+      // Babylon skips a flattened mesh whatever we force: recorded when it is shown.
+      if (mesh.scaling.hasAZeroComponent) {
+        if (entry) entry.recorded = false;
+        continue;
+      }
+      if (mesh.visibility <= 0) {
+        this.madeOpaque.push(mesh, mesh.visibility);
+        mesh.visibility = 1;
+      }
       const overrides = mesh as unknown as { isEnabled: unknown; getWorldMatrix: unknown };
       overrides.isEnabled = ENABLED;
       overrides.getWorldMatrix = this.zeroMatrix;
@@ -180,7 +192,6 @@ export class FastSnapshot {
         this.madeVisible.push(mesh);
       }
       this.forced.push(mesh);
-      const entry = this.entries.get(mesh);
       if (entry) entry.recorded = true;
     }
     for (const entry of this.fresh) entry.recorded = true;
@@ -205,15 +216,17 @@ export class FastSnapshot {
       delete overrides.getWorldMatrix;
     }
     for (const mesh of this.madeVisible) mesh.isVisible = false;
-    this.forced.length = this.madeVisible.length = 0;
+    for (let i = 0; i < this.madeOpaque.length; i += 2) (this.madeOpaque[i] as AbstractMesh).visibility = this.madeOpaque[i + 1] as number;
+    this.forced.length = this.madeVisible.length = this.madeOpaque.length = 0;
   }
 
   // A hidden object stays recorded with a zero matrix, unless that cannot hide it or would hide others: a copy
   // (its matrix is in its source's instance buffer, and the number of copies is part of the recording), or a mesh
-  // hidden by isVisible alone that has child meshes (they stay visible, and follow its matrix).
+  // hidden by itself (isVisible, visibility) that has child meshes (they stay visible, and follow its matrix).
   private canForce(mesh: AbstractMesh, entry: Entry): boolean {
     if (mesh.isAnInstance || (mesh as Mesh).hasInstances) return false;
-    if (mesh.isVisible) return true;
+    // Disabled: its children are too, and are kept the same way.
+    if (!mesh.isEnabled()) return true;
     entry.parent ??= mesh.getChildMeshes(true).length > 0;
     return !entry.parent;
   }

@@ -72,7 +72,11 @@ export class ParticleFactory {
       this.active.delete(system);
       const key = this.spareKeys.get(system);
       if (key === undefined) system.dispose(false);
-      else this.spare.get(key)?.push(system) ?? this.spare.set(key, [system]);
+      else {
+        const lease = this.leases.get(system);
+        if (lease) lease.over = true;
+        this.spare.get(key)?.push(system) ?? this.spare.set(key, [system]);
+      }
     }
   }
 
@@ -118,8 +122,25 @@ export class ParticleFactory {
     system.emitter = at;
     system.blendMode = ParticleSystem.BLENDMODE_ADD;
     this.active.add(system);
-    return system;
+    // The effect that asked gets a handle of its own, dead once the system is back in the reserve: an effect that
+    // stops or moves its system late (it used to be disposed by then) must not reach the next effect using it.
+    const lease = { over: false };
+    this.leases.set(system, lease);
+    const real = system;
+    return new Proxy(real, {
+      get(target, property) {
+        const value = Reflect.get(target, property, target);
+        if (typeof value !== "function") return value;
+        return lease.over ? () => undefined : value.bind(target);
+      },
+      set(target, property, value) {
+        if (!lease.over) Reflect.set(target, property, value, target);
+        return true;
+      },
+    });
   }
+
+  private leases = new WeakMap<ParticleSystem, { over: boolean }>();
 
   // Joue chaque recette un instant sous le sol : ses programmes graphiques sont préparés avant le premier sort
   // (sinon l'image se figerait une fraction de seconde à ce moment-là).

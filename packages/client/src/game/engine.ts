@@ -18,7 +18,8 @@ export function fastSnapshotRequested(): boolean {
 
 // Object reserves, in fast snapshot mode only: effects and characters that leave are hidden and reused instead of
 // being disposed and created again, since each creation or disposal costs a new recording (see fastSnapshot.ts).
-export const POOLING = typeof location !== "undefined" && fastSnapshotRequested();
+// Set once the WebGPU engine is there: a browser without WebGPU keeps the usual game, whatever the address says.
+export let POOLING = false;
 
 export async function createEngine(canvas: HTMLCanvasElement): Promise<{ engine: AbstractEngine; renderer: Renderer }> {
   if (webGpuRequested() && (await hasWebGpuAdapter())) {
@@ -32,6 +33,7 @@ export async function createEngine(canvas: HTMLCanvasElement): Promise<{ engine:
       engine.dispose();
       throw error;
     }
+    POOLING = fastSnapshotRequested();
     return { engine, renderer: "webgpu" };
   }
   return { engine: new Engine(canvas, true), renderer: "webgl" };
