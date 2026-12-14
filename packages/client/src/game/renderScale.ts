@@ -335,10 +335,13 @@ function benchmarkRun(grid: Float32Array): number {
 // WebGPU usable here: the browser exposes it and gives an adapter (navigator.gpu alone is not enough: it exists on
 // devices whose graphics card is refused). Nothing is created with the adapter.
 async function detectWebGpu(): Promise<boolean> {
-  const gpu = (navigator as { gpu?: { requestAdapter(): Promise<unknown> } }).gpu;
+  type Adapter = { isFallbackAdapter?: boolean; info?: { isFallbackAdapter?: boolean } };
+  const gpu = (navigator as { gpu?: { requestAdapter(): Promise<Adapter | null> } }).gpu;
   if (!gpu) return false;
   try {
-    return (await gpu.requestAdapter()) !== null;
+    const adapter = await gpu.requestAdapter();
+    // A software adapter (no graphics card behind it) does not count: no renderer could run on it.
+    return adapter !== null && !adapter.isFallbackAdapter && !adapter.info?.isFallbackAdapter;
   } catch {
     return false;
   }
