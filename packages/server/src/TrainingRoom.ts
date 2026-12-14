@@ -198,6 +198,8 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
   private introUntilMs = 0;
   // Vitesse de calcul de l'appareil du joueur (voir perf), en ms ; null tant qu'elle n'est pas arrivée.
   private cpuMs: number | null = null;
+  // 1 if the browser gives a WebGPU adapter (see client renderScale.ts, detectWebGpu); null while unknown.
+  private webgpu: number | null = null;
   // Room time when the player joined: start of their loading (measured until start()).
   private joinedMs = 0;
   // The player's page was hidden during loading (reported by the client): the loading time includes that pause.
@@ -278,8 +280,9 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
     // joueur (ce que fait Colyseus d'un message sans destinataire).
     // Relevés d'affichage du client : seule la vitesse de calcul de l'appareil est gardée, pour l'entonnoir (appareils lents).
     perf: (_client: Client, message: unknown) => {
-      const cpu = sanitizePerf(message)?.cpu_ms;
-      if (cpu !== undefined) this.cpuMs = cpu;
+      const perf = sanitizePerf(message);
+      if (perf?.cpu_ms !== undefined) this.cpuMs = perf.cpu_ms;
+      if (perf?.webgpu !== undefined) this.webgpu = perf.webgpu;
     },
     _: () => {},
   };
@@ -375,6 +378,7 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
       seconds: Math.round(this.elapsedMs / 1000),
       mobile: this.who.mobile ? 1 : 0,
       ...(this.cpuMs !== null && { cpu_ms: this.cpuMs }),
+      ...(this.webgpu !== null && { webgpu: this.webgpu }),
       origin: this.who.origin ?? "unknown",
       // Left while loading: how far the download had gone (percent).
       ...(this.state.phase === "loading" && { load_percent: this.state.loading.get(client.sessionId)?.progress ?? 0 }),
@@ -541,6 +545,7 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
       hidden: this.hiddenWhileLoading ? 1 : 0,
       mobile: this.who.mobile ? 1 : 0,
       ...(this.cpuMs !== null && { cpu_ms: this.cpuMs }),
+      ...(this.webgpu !== null && { webgpu: this.webgpu }),
       origin: this.who.origin ?? "unknown",
     });
     this.state.phase = "fighting";
@@ -643,6 +648,7 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
       seconds: Math.round(this.elapsedMs / 1000),
       mobile: this.who.mobile ? 1 : 0,
       ...(this.cpuMs !== null && { cpu_ms: this.cpuMs }),
+      ...(this.webgpu !== null && { webgpu: this.webgpu }),
     });
     this.stepStartedMs = this.elapsedMs;
     this.announce();
