@@ -63,6 +63,9 @@ describe("télémétrie", () => {
     // Vitesse de calcul de l'appareil : gardée si plausible, ignorée sinon (le reste du relevé compte toujours).
     assert.equal(sanitizePerf({ dpr: 2, scale: 1.5, fps: 30, fpsLow: 20, drops: 0, reverted: 0, cpuMs: 7.46 })?.cpu_ms, 7.5);
     assert.equal(sanitizePerf({ dpr: 2, scale: 1.5, fps: 30, fpsLow: 20, drops: 0, reverted: 0, cpuMs: -3 })?.cpu_ms, undefined);
+    assert.equal(sanitizePerf({ dpr: 2, scale: 1.5, fps: 30, fpsLow: 20, drops: 0, reverted: 0, webgpu: 1 })?.webgpu, 1);
+    assert.equal(sanitizePerf({ dpr: 2, scale: 1.5, fps: 30, fpsLow: 20, drops: 0, reverted: 0, webgpu: 0 })?.webgpu, 0);
+    assert.equal(sanitizePerf({ dpr: 2, scale: 1.5, fps: 30, fpsLow: 20, drops: 0, reverted: 0, webgpu: "yes" })?.webgpu, undefined);
     assert.equal(sanitizePerf({ dpr: 2, scale: 1.5, fps: 1e9, fpsLow: 40, drops: 0, reverted: 0 }), null);
     assert.equal(sanitizePerf({ dpr: "2", scale: 1.5, fps: 60, fpsLow: 40, drops: 0, reverted: 0 }), null);
     assert.equal(sanitizePerf(null), null);

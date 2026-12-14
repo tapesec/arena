@@ -166,6 +166,8 @@ export interface RenderPerf {
   reverted: number;
   // Vitesse de calcul de l'appareil (client renderScale.ts, cpuBenchmark), en ms : environ 2 sur un Mac récent.
   cpu_ms?: number;
+  // 1 if the browser gives a WebGPU adapter, 0 otherwise (client renderScale.ts, detectWebGpu).
+  webgpu?: number;
   // Détail moyen d'une image (voir client renderScale.ts, breakdown) : « ms_<partie> » en millisecondes, « draws ».
   [part: `ms_${string}`]: number;
   draws?: number;
@@ -191,6 +193,7 @@ export function sanitizePerf(message: unknown): RenderPerf | null {
   const result = perf as RenderPerf;
   const cpu = num(m.cpuMs, 0, 1000, 1);
   if (cpu !== null) result.cpu_ms = cpu;
+  if (m.webgpu === 0 || m.webgpu === 1) result.webgpu = m.webgpu;
   const breakdown = m.breakdown;
   if (breakdown && typeof breakdown === "object" && !Array.isArray(breakdown)) {
     let kept = 0;

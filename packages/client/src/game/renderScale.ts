@@ -40,6 +40,8 @@ export interface RenderStats {
   reverted: number;
   // Vitesse de calcul de l'appareil (voir cpuBenchmark), en ms : plus c'est haut, plus l'appareil est lent.
   cpuMs?: number;
+  // 1 if the browser gives a WebGPU adapter, 0 otherwise; absent while the answer is not known (see detectWebGpu).
+  webgpu?: number;
   // Détail moyen d'une image pendant la partie (ms, et appels de dessin) : Babylon, notre code par partie, le reste
   // (interface, navigateur, attente de la carte graphique). Clés « ms_<partie> » et « draws » ; voir breakdown.
   breakdown?: Record<string, number>;
@@ -72,6 +74,8 @@ export class RenderScale {
   private frames = 0;
   // Vitesse de calcul de l'appareil (voir cpuBenchmark), mesurée une fois.
   private cpuMs: number | null = null;
+  // WebGPU available in this browser (decided 2026-12-14: know which share of players a WebGPU renderer could reach).
+  private webgpu: number | null = null;
   // Détail des images pendant la partie (décidé le 2026-12-06 : savoir ce qui coûte sur iPhone sans capture d'écran),
   // cumulé seconde par seconde pendant la mesure, envoyé avec les images/s (stats).
   private breakdownSums = new Map<string, number>();
@@ -118,6 +122,7 @@ export class RenderScale {
       drops: this.drops,
       reverted: this.reverted,
       ...(this.cpuMs !== null && { cpuMs: Math.round(this.cpuMs * 10) / 10 }),
+      ...(this.webgpu !== null && { webgpu: this.webgpu }),
       ...(this.breakdownSeconds > 0 && { breakdown }),
     };
   }
@@ -131,6 +136,7 @@ export class RenderScale {
   attachScene(scene: Scene) {
     this.scene = scene;
     this.cpuMs = cpuBenchmark();
+    void detectWebGpu().then((found) => (this.webgpu = found ? 1 : 0));
     if (this.devBox) {
       // Pour l'analyse depuis la console (?stats seulement) : window.arenaScene.
       (window as unknown as { arenaScene?: Scene }).arenaScene = scene;
@@ -324,4 +330,16 @@ function benchmarkRun(grid: Float32Array): number {
   }
   const ms = performance.now() - start;
   return sum < 0 ? -1 : ms;
+}
+
+// WebGPU usable here: the browser exposes it and gives an adapter (navigator.gpu alone is not enough: it exists on
+// devices whose graphics card is refused). Nothing is created with the adapter.
+async function detectWebGpu(): Promise<boolean> {
+  const gpu = (navigator as { gpu?: { requestAdapter(): Promise<unknown> } }).gpu;
+  if (!gpu) return false;
+  try {
+    return (await gpu.requestAdapter()) !== null;
+  } catch {
+    return false;
+  }
 }
