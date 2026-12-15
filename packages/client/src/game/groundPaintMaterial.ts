@@ -1,4 +1,4 @@
-import type { AbstractEngine } from "@babylonjs/core/Engines/abstractEngine";
+import type { Engine } from "@babylonjs/core/Engines/engine";
 import { MaterialPluginBase } from "@babylonjs/core/Materials/materialPluginBase";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import type { BaseTexture } from "@babylonjs/core/Materials/Textures/baseTexture";
@@ -67,27 +67,6 @@ if (groundBrush.z > 0.0) {
 }
 `;
 
-// Same code in WGSL, for the WebGPU engine (trial behind ?webgpu, see game/engine.ts): uniforms live in "uniforms",
-// varyings in "fragmentInputs", a texture "x" is read through its sampler "xSampler", and a swizzle cannot be assigned.
-const FRAGMENT_CODE_WGSL = `
-var gpXZ: vec2f = fragmentInputs.vPositionW.xz;
-var gpUV: vec2f = (gpXZ + uniforms.groundPaintInfo.x) / uniforms.groundPaintInfo.y;
-var gpW0: vec4f = textureSample(groundMix0, groundMix0Sampler, gpUV);
-var gpW1: vec4f = textureSample(groundMix1, groundMix1Sampler, gpUV);
-var gpColor: vec3f = vec3f(0.0);
-${LAYER_SAMPLERS.map((name, i) => `gpColor += textureSample(${name}, ${name}Sampler, gpXZ / uniforms.groundTiles${i >> 2}.${CHANNELS[i & 3]}).rgb * gpW${i >> 2}.${CHANNELS[i & 3]};`).join("\n")}
-gpColor = gpColor / max(dot(gpW0, vec4f(1.0)) + dot(gpW1, vec4f(1.0)), 0.001);
-var gpS: f32 = dot(gpXZ - uniforms.zoneAxis.xy, uniforms.zoneAxis.zw);
-var gpZ0: f32 = 1.0 - smoothstep(uniforms.zoneCuts.x - uniforms.zoneCuts.z, uniforms.zoneCuts.x + uniforms.zoneCuts.z, gpS);
-var gpZ2: f32 = smoothstep(uniforms.zoneCuts.y - uniforms.zoneCuts.z, uniforms.zoneCuts.y + uniforms.zoneCuts.z, gpS);
-gpColor *= uniforms.zoneTint0.rgb * gpZ0 + uniforms.zoneTint1.rgb * (1.0 - gpZ0 - gpZ2) + uniforms.zoneTint2.rgb * gpZ2;
-if (uniforms.groundBrush.z > 0.0) {
-  var gpRing: f32 = 1.0 - smoothstep(0.0, uniforms.groundBrush.w, abs(distance(gpXZ, uniforms.groundBrush.xy) - uniforms.groundBrush.z));
-  gpColor = mix(gpColor, vec3f(1.0), gpRing * 0.85);
-}
-baseColor = vec4f(gpColor, baseColor.a);
-`;
-
 // Lampes dont le sol reçoit la lumière (les plus proches du point regardé, au-delà elles sont ignorées).
 export const GROUND_LAMPS = 16;
 
@@ -129,21 +108,6 @@ for (int gpI = 0; gpI < ${"GROUND_LAMPS"}; gpI++) {
 }
 `.replace("GROUND_LAMPS", String(GROUND_LAMPS));
 
-const SHADOW_CODE_WGSL = `
-#ifdef SHADOWS
-var gpSun: f32 = clamp(aggShadow * numLights - (numLights - 1.0), 0.0, 1.0);
-color = vec4f(color.rgb * mix(${SHADOW_FLOOR.toFixed(2)}, 1.0, gpSun), color.a);
-#endif
-for (var gpI: i32 = 0; gpI < ${GROUND_LAMPS}; gpI++) {
-  var gpLamp: vec4f = uniforms.groundLamps[gpI];
-  if (gpLamp.z > 0.0) {
-    var gpGlow: f32 = max(0.0, 1.0 - distance(fragmentInputs.vPositionW.xz, gpLamp.xy) / gpLamp.z);
-    color = vec4f(color.rgb + uniforms.groundLampColors[gpI].rgb * gpGlow * gpGlow * gpLamp.w, color.a);
-  }
-}
-`;
-const WGSL = 1;
-
 class GroundPaintPlugin extends MaterialPluginBase {
   // Moitié et côté de la carte (m) ; cercle du pinceau : centre (x, z), rayon (0 : caché), épaisseur du trait.
   half = 0;
@@ -167,12 +131,12 @@ class GroundPaintPlugin extends MaterialPluginBase {
     return "GroundPaintPlugin";
   }
 
-  override isCompatible() {
-    // GLSL (WebGL) and WGSL (WebGPU): see getCustomCode.
-    return true;
+  override isCompatible(shaderLanguage: number) {
+    // GLSL seulement (WebGL).
+    return shaderLanguage === 0;
   }
 
-  override getUniforms(shaderLanguage = 0) {
+  override getUniforms() {
     return {
       ubo: [
         { name: "groundPaintInfo", size: 4, type: "vec4" },
@@ -187,8 +151,7 @@ class GroundPaintPlugin extends MaterialPluginBase {
         { name: "zoneTint1", size: 4, type: "vec4" },
         { name: "zoneTint2", size: 4, type: "vec4" },
       ],
-      // WGSL: the declarations come from the list above.
-      fragment: shaderLanguage === WGSL ? "" : `uniform vec4 groundPaintInfo;\nuniform vec4 groundBrush;\nuniform vec4 groundTiles0;\nuniform vec4 groundTiles1;\nuniform vec4 groundLamps[${GROUND_LAMPS}];\nuniform vec4 groundLampColors[${GROUND_LAMPS}];\nuniform vec4 zoneAxis;\nuniform vec4 zoneCuts;\nuniform vec4 zoneTint0;\nuniform vec4 zoneTint1;\nuniform vec4 zoneTint2;`,
+      fragment: `uniform vec4 groundPaintInfo;\nuniform vec4 groundBrush;\nuniform vec4 groundTiles0;\nuniform vec4 groundTiles1;\nuniform vec4 groundLamps[${GROUND_LAMPS}];\nuniform vec4 groundLampColors[${GROUND_LAMPS}];\nuniform vec4 zoneAxis;\nuniform vec4 zoneCuts;\nuniform vec4 zoneTint0;\nuniform vec4 zoneTint1;\nuniform vec4 zoneTint2;`,
     };
   }
 
@@ -200,7 +163,7 @@ class GroundPaintPlugin extends MaterialPluginBase {
     return [...this.mix, ...this.layers].every((texture) => texture.isReady());
   }
 
-  override bindForSubMesh(uniformBuffer: UniformBuffer, _scene: Scene, _engine: AbstractEngine) {
+  override bindForSubMesh(uniformBuffer: UniformBuffer, _scene: Scene, _engine: Engine) {
     uniformBuffer.updateFloat4("groundPaintInfo", this.half, this.size, 0, 0);
     uniformBuffer.updateFloat4("groundBrush", this.brush.x, this.brush.z, this.brush.radius, this.brush.width);
     const tile = (i: number) => this.tiles[i] ?? 8;
@@ -224,15 +187,8 @@ class GroundPaintPlugin extends MaterialPluginBase {
     return (this.mix as BaseTexture[]).includes(texture) || (this.layers as BaseTexture[]).includes(texture);
   }
 
-  override getCustomCode(shaderType: string, shaderLanguage = 0): { [pointName: string]: string } | null {
+  override getCustomCode(shaderType: string): { [pointName: string]: string } | null {
     if (shaderType !== "fragment") return null;
-    if (shaderLanguage === WGSL) {
-      return {
-        CUSTOM_FRAGMENT_DEFINITIONS: SAMPLERS.map((name) => `var ${name}Sampler: sampler;\nvar ${name}: texture_2d<f32>;`).join("\n"),
-        CUSTOM_FRAGMENT_UPDATE_DIFFUSE: FRAGMENT_CODE_WGSL,
-        CUSTOM_FRAGMENT_BEFORE_FOG: SHADOW_CODE_WGSL,
-      };
-    }
     return {
       CUSTOM_FRAGMENT_DEFINITIONS: SAMPLERS.map((name) => `uniform sampler2D ${name};`).join("\n"),
       CUSTOM_FRAGMENT_UPDATE_DIFFUSE: FRAGMENT_CODE,

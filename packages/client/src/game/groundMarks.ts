@@ -10,7 +10,6 @@ import type { Scene } from "@babylonjs/core/scene";
 import { hexToRgb } from "./color";
 import { seededRandom } from "./seededRandom";
 import { createDefRegistry } from "./defRegistry";
-import { POOLING } from "./engine";
 
 // Marques au sol (onglet « Marques au sol » de animation-lab.html), enregistrées dans groundMarks.json : un dessin
 // (cercle, anneau, runes, rayons, fissures, créneaux) posé à plat sur le terrain, qui apparaît en grandissant,
@@ -148,7 +147,6 @@ interface Live {
   mark: GroundMark;
   def: GroundMarkDef;
   key: string;
-  spareKey: string;
   mesh: Mesh;
   // Position des sommets à la taille finale, sans rotation (x, z), pour recalculer leur hauteur.
   base: Float32Array;
@@ -169,7 +167,6 @@ interface Shared {
 export class GroundMarks {
   private live: Live[] = [];
   private shared = new Map<string, Shared>();
-  private spare = new Map<string, { mesh: Mesh; base: Float32Array }[]>();
 
   // heightAt : hauteur du sol en (x, z).
   constructor(
@@ -187,20 +184,15 @@ export class GroundMarks {
   createFromDef(def: GroundMarkDef, at: Vector3, radius = def.radius): GroundMark {
     const size = radius * 2;
     const subdivisions = Math.min(MAX_SUBDIVISIONS, Math.max(MIN_SUBDIVISIONS, Math.ceil(size / CELL)));
+    const mesh = CreateGround("groundMark", { width: size, height: size, subdivisions, updatable: true }, this.scene);
+    mesh.isPickable = false;
     // Une grande marque est dessinée plus finement.
     const textureSize = radius > LARGE_MARK ? TEXTURE_SIZE * 2 : TEXTURE_SIZE;
     const key = `${JSON.stringify(def)}|${textureSize}`;
-    // Reserve (POOLING, see engine.ts): the mesh of a mark that ended is hidden and kept for the next same mark.
-    const spareKey = `${key}|${size}|${subdivisions}`;
-    const spare = POOLING ? this.spare.get(spareKey)?.pop() : undefined;
-    const mesh = spare?.mesh ?? CreateGround("groundMark", { width: size, height: size, subdivisions, updatable: true }, this.scene);
-    spare?.mesh.setEnabled(true);
-    mesh.isPickable = false;
     mesh.material = this.acquire(key, def, textureSize);
     mesh.visibility = 0;
-    const base = spare?.base ?? Float32Array.from(mesh.getVerticesData(VertexBuffer.PositionKind)!);
+    const base = Float32Array.from(mesh.getVerticesData(VertexBuffer.PositionKind)!);
     const live: Live = {
-      spareKey,
       mark: { at, stop: () => this.fadeOut(live), remove: () => this.remove(live) },
       def,
       key,
@@ -237,8 +229,6 @@ export class GroundMarks {
 
   dispose() {
     for (const live of [...this.live]) this.remove(live);
-    for (const kept of this.spare.values()) for (const { mesh } of kept) mesh.dispose(false, true);
-    this.spare.clear();
   }
 
   private acquire(key: string, def: GroundMarkDef, textureSize: number): StandardMaterial {
@@ -263,8 +253,7 @@ export class GroundMarks {
 
   private release(key: string) {
     const shared = this.shared.get(key);
-    // The meshes kept in reserve still wear it.
-    if (!shared || --shared.users > 0 || POOLING) return;
+    if (!shared || --shared.users > 0) return;
     shared.material.dispose(true, true);
     this.shared.delete(key);
   }
@@ -275,11 +264,7 @@ export class GroundMarks {
 
   private remove(live: Live) {
     if (!this.live.includes(live)) return;
-    if (POOLING) {
-      live.mesh.setEnabled(false);
-      const kept = { mesh: live.mesh, base: live.base };
-      this.spare.get(live.spareKey)?.push(kept) ?? this.spare.set(live.spareKey, [kept]);
-    } else live.mesh.dispose(false, false);
+    live.mesh.dispose(false, false);
     this.release(live.key);
     this.live = this.live.filter((l) => l !== live);
   }
