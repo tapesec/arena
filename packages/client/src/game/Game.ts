@@ -164,7 +164,7 @@ const INFO_LABELS: Partial<Record<CombatEvent["kind"], TextKey>> = {
 const TAUNT_DURATION = getAbility("taunt")?.effects.find((e) => e.type === "taunt")?.duration ?? 6;
 const TAUNT_MARK_DURATION = 2.5;
 
-// Vitesse à laquelle l'affichage rattrape la position serveur (plus haut = plus réactif).
+// Speed at which the display catches up with the facing received from the server (higher = more responsive).
 const SMOOTHING = 15;
 
 // Fréquence de mise à jour de l'interface React (inutile de la recalculer à chaque frame).
@@ -1715,8 +1715,8 @@ export class Game {
     // Mesure du temps de chaque partie de l'image (encadré ?stats, voir RenderScale.time).
     const perf = this.renderScale;
     let t = performance.now();
-    // Lissage exponentiel : on rattrape la position reçue du serveur sans à-coups,
-    // le serveur n'envoyant que 20 mises à jour par seconde.
+    // Exponential smoothing of the facing received from the server, which only sends 20 updates a second (the
+    // positions have their own display, at constant speed: see ServerGlide).
     const smoothing = 1 - Math.exp(-SMOOTHING * dt);
     // Annonce de la finale : le combat est en pause sur le serveur ; les animations s'arrêtent et l'image se décolore
     // (styles.css, .final-pause).
@@ -1729,7 +1729,7 @@ export class Game {
     const targetBlocked = this.targetBlocked(this.self, currentTarget);
     const campSwap = this.matchState.campSwap;
     for (const player of this.players.values()) {
-      player.update(smoothing, campSwap, this.self?.state.team ?? null);
+      player.update(dt, smoothing, campSwap, this.self?.state.team ?? null);
       const enemy = !!this.self && player.state.team !== this.self.state.team;
       const classId = player.state.classId;
       // Un allié se reconnaît à son pseudo, un ennemi à sa classe (au tutoriel, Brakk à son nom, celui des textes).
@@ -1747,7 +1747,6 @@ export class Game {
     this.updateTargetBar(currentTarget);
     this.retargetAfterDeath();
     t = perf.time("persos", t);
-    this.overlay.update(dt);
     this.orderWheel.update();
     this.updateHover();
     t = perf.time("étiquettes", t);
@@ -1819,6 +1818,10 @@ export class Game {
     const self = this.self;
     this.updateCamera(dt);
     t = perf.time("caméra", t);
+    // Names, bars and floating texts, once the camera is where this image will be drawn from: placed before, they
+    // trailed one image behind the characters (a name shook above a running character whenever its pace changed).
+    this.overlay.update(dt);
+    t = perf.time("étiquettes", t);
     this.fog.profile ??= (name, since) => perf.time(name, since);
     this.updateFog(dt, self, match.phase);
     t = perf.time("brouillard", t);
@@ -1969,6 +1972,7 @@ export class Game {
         ),
         targetAlive: !!target?.isAlive,
         confine: phase === "preparation" && zone ? (pos) => confineToZone(pos, zone) : null,
+        serverTime: this.matchState.time,
       },
       active,
       { x: root.position.x, z: root.position.z, facing: root.rotation.y },
