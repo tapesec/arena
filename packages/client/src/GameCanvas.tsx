@@ -1,7 +1,6 @@
 import { useEffect, useRef } from "react";
 import { stopArenaPrefetch } from "./game/arenaPrefetch";
 import { Game } from "./game/Game";
-import { createEngine } from "./game/engine";
 import { MATCH_MAP, TEAM_FULL_ERROR, TRAINING_MAP, useMap } from "@arena/shared";
 import { joinArena, joinTraining } from "./network";
 import { t } from "./i18n";
@@ -29,27 +28,14 @@ export function GameCanvas() {
     // simulé annule le délai avant que la connexion parte.
     const start = setTimeout(() => {
       (training ? joinTraining(playerName, trainingOrigin) : joinArena(playerName, invite))
-        .then(async (room) => {
+        .then((room) => {
           // Le composant a pu être démonté pendant la connexion.
           if (disposed) {
             room.leave();
             return;
           }
-          let created: Awaited<ReturnType<typeof createEngine>>;
-          try {
-            created = await createEngine(canvasRef.current!);
-          } catch (error) {
-            room.leave();
-            throw error;
-          }
-          // Or while the engine was being created (WebGPU only: the WebGL engine is ready at once).
-          if (disposed) {
-            created.engine.dispose();
-            room.leave();
-            return;
-          }
           setRoomId(room.roomId);
-          game = new Game(canvasRef.current!, overlayRef.current!, room, created, training);
+          game = new Game(canvasRef.current!, overlayRef.current!, room, training);
           setStatus("connected");
         })
         .catch((error: unknown) => {

@@ -7,7 +7,6 @@ import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { Observer } from "@babylonjs/core/Misc/observable";
 import type { Scene } from "@babylonjs/core/scene";
 import { IS_TOUCH } from "../touch";
-import { POOLING, snapshotRequests } from "./engine";
 
 // Résolution de la carte d'ombres, et côté (en mètres) de la zone ombrée, centrée sur ce que regarde la caméra :
 // limiter la zone garde des ombres nettes sur une carte de 100 m.
@@ -21,9 +20,6 @@ const GAME_EVERY = IS_TOUCH ? 2 : 1;
 const GAME_REFRESH_RATE = GAME_EVERY > 1 ? RenderTargetTexture.REFRESHRATE_RENDER_ONCE : RenderTargetTexture.REFRESHRATE_RENDER_ONEVERYFRAME;
 // 86 m (60 m avant le 2026-11-21) : suit le recul de la caméra (+25 %, puis +15 %).
 const AREA = 86;
-// Fast snapshot rendering: distance (m) the camera travels before the shaded area follows it (see update). The area
-// is 86 m wide, the camera sees about half of it.
-const ANCHOR_STEP = 10;
 // Distance à laquelle on place le soleil, en arrière du point regardé, et profondeur de la zone ombrée.
 const SUN_DISTANCE = 60;
 const DEPTH = 130;
@@ -76,22 +72,7 @@ export class Shadows {
   // La zone ombrée suit ce que regarde la caméra (à appeler à chaque image). Carte refaite une image sur GAME_EVERY : la
   // zone et la carte changent ensemble, à la même image.
   private frame = 0;
-  // Fast snapshot rendering (POOLING, see engine.ts): the objects that receive the shadows keep the sun's matrix of
-  // the last recording, while the shadow map is drawn with today's. The shaded area then stays where it is, and only
-  // moves, with a new recording, once the camera is ANCHOR_STEP away (seen 2026-12-14: shadows lagging behind).
-  private anchor: Vector3 | null = null;
   update(focus: Vector3) {
-    if (POOLING) {
-      if (!this.anchor || Vector3.DistanceSquared(focus, this.anchor) > ANCHOR_STEP ** 2) {
-        this.anchor = focus.clone();
-        snapshotRequests.count++;
-        // Sun and shadow map move on this very frame, the one that is recorded (on a phone they otherwise wait for
-        // the next even frame, see below).
-        this.anchor.addToRef(this.toSun, this.sun.position);
-        this.generator.getShadowMap()?.resetRefreshCounter();
-      }
-      focus = this.anchor;
-    }
     if (!this.onDemand && GAME_EVERY > 1) {
       if (++this.frame % GAME_EVERY !== 0) return;
       focus.addToRef(this.toSun, this.sun.position);
