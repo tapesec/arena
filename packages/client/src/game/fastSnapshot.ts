@@ -318,7 +318,7 @@ export class FastSnapshot {
           // Odd passes draw the overlay, even ones the outline (OutlineRenderer._passIdForDrawWrapper).
           const overlay = i % 2 === 1;
           effect.setFloat("offset", overlay ? 0 : mesh.outlineWidth);
-          effect.setColor4("color", overlay ? mesh.overlayColor : mesh.outlineColor, overlay ? mesh.overlayAlpha : (mesh.material?.alpha ?? 1));
+          effect.setColor4("color", overlay ? mesh.overlayColor : mesh.outlineColor, overlay ? mesh.overlayAlpha : (subMesh.getMaterial()?.alpha ?? 1));
           effect.setMatrix("viewProjection", viewProjection);
           effect.setMatrix("world", world);
           buffer.update();

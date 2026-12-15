@@ -39,6 +39,8 @@ export async function createEngine(canvas: HTMLCanvasElement): Promise<{ engine:
     POOLING = fastSnapshotRequested();
     return { engine, renderer: "webgpu" };
   }
+  // A second game in the same page can end here after a first one on WebGPU: the reserves belong to that engine only.
+  POOLING = false;
   return { engine: new Engine(canvas, true), renderer: "webgl" };
 }
 

@@ -571,6 +571,9 @@ export class PlayerVisual {
     this.state = state;
     this.root.setEnabled(true);
     this.root.position.set(state.x, 0, state.z);
+    // Facing the way it does now, not turning round from where it was looking when it left the view.
+    this.root.rotation.y = state.facing;
+    this.glide.reset();
     this.lastX = state.x;
     this.lastZ = state.z;
     this.lastTime = performance.now();
