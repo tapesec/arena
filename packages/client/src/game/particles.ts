@@ -5,6 +5,7 @@ import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { ParticleSystem } from "@babylonjs/core/Particles/particleSystem";
 import type { Scene } from "@babylonjs/core/scene";
 import { LOW_POWER } from "../touch";
+import { POOLING } from "./engine";
 
 // Recettes d'effets à particules des sorts. Chaque particule est une petite image tournée vers la caméra ;
 // en mode "additif", les particules qui se superposent s'éclaircissent jusqu'au blanc : c'est ce qui fait briller.
@@ -49,6 +50,7 @@ export class ParticleFactory {
   // optional : effet secondaire, sacrifié quand trop de systèmes sont actifs.
   create(name: string, capacity: number, at: Vector3, texture: ParticleTexture, optional = false): ParticleSystem | null {
     if (optional && this.active.size >= MAX_ACTIVE) return null;
+    if (POOLING) return this.take(name, capacity, at, texture);
     const system = new ParticleSystem(name, capacity, this.scene);
     system.particleTexture = this.textures[texture];
     system.emitter = at;
@@ -68,9 +70,77 @@ export class ParticleFactory {
       if (system.getActiveCount() > 0) continue;
       this.stopping.delete(system);
       this.active.delete(system);
-      system.dispose(false);
+      const key = this.spareKeys.get(system);
+      if (key === undefined) system.dispose(false);
+      else {
+        const lease = this.leases.get(system);
+        if (lease) lease.over = true;
+        this.spare.get(key)?.push(system) ?? this.spare.set(key, [system]);
+      }
     }
   }
+
+  // Reserve (POOLING, see engine.ts): a system that ended is kept and handed to the next effect of the same name,
+  // size and image, with the settings a recipe may have changed put back to their defaults.
+  private spare = new Map<string, ParticleSystem[]>();
+  private spareKeys = new WeakMap<ParticleSystem, string>();
+  private defaults = new WeakMap<ParticleSystem, Pick<ParticleSystem, "startPositionFunction" | "startDirectionFunction" | "updateFunction">>();
+
+  private take(name: string, capacity: number, at: Vector3, texture: ParticleTexture): ParticleSystem {
+    // Sizes rounded up, so that effects scaled to their zone share the same reserve.
+    const size = 2 ** Math.ceil(Math.log2(Math.max(16, capacity)));
+    const key = `${name}|${size}|${texture}`;
+    let system = this.spare.get(key)?.pop();
+    if (system) {
+      const defaults = this.defaults.get(system)!;
+      system.reset();
+      system.startPositionFunction = defaults.startPositionFunction;
+      system.startDirectionFunction = defaults.startDirectionFunction;
+      system.updateFunction = defaults.updateFunction;
+      system.onBeforeDrawParticlesObservable.clear();
+      for (const stop of [...(system.getColorGradients() ?? [])]) system.removeColorGradient(stop.gradient);
+      for (const stop of [...(system.getSizeGradients() ?? [])]) system.removeSizeGradient(stop.gradient);
+      system.gravity = Vector3.Zero();
+      system.emitRate = 10;
+      system.manualEmitCount = -1;
+      system.targetStopDuration = 0;
+      system.minAngularSpeed = system.maxAngularSpeed = 0;
+      system.minInitialRotation = system.maxInitialRotation = 0;
+    } else {
+      system = new ParticleSystem(name, size, this.scene);
+      const made = system;
+      system.particleTexture = this.textures[texture];
+      system.updateSpeed = 1 / 60;
+      system.onStoppedObservable.add(() => this.stopping.add(made));
+      this.spareKeys.set(system, key);
+      this.defaults.set(system, {
+        startPositionFunction: system.startPositionFunction,
+        startDirectionFunction: system.startDirectionFunction,
+        updateFunction: system.updateFunction,
+      });
+    }
+    system.emitter = at;
+    system.blendMode = ParticleSystem.BLENDMODE_ADD;
+    this.active.add(system);
+    // The effect that asked gets a handle of its own, dead once the system is back in the reserve: an effect that
+    // stops or moves its system late (it used to be disposed by then) must not reach the next effect using it.
+    const lease = { over: false };
+    this.leases.set(system, lease);
+    const real = system;
+    return new Proxy(real, {
+      get(target, property) {
+        const value = Reflect.get(target, property, target);
+        if (typeof value !== "function") return value;
+        return lease.over ? () => undefined : value.bind(target);
+      },
+      set(target, property, value) {
+        if (!lease.over) Reflect.set(target, property, value, target);
+        return true;
+      },
+    });
+  }
+
+  private leases = new WeakMap<ParticleSystem, { over: boolean }>();
 
   // Joue chaque recette un instant sous le sol : ses programmes graphiques sont préparés avant le premier sort
   // (sinon l'image se figerait une fraction de seconde à ce moment-là).
@@ -83,6 +153,8 @@ export class ParticleFactory {
 
   dispose() {
     for (const system of this.active) system.dispose(false);
+    for (const systems of this.spare.values()) for (const system of systems) system.dispose(false);
+    this.spare.clear();
     this.active.clear();
     this.stopping.clear();
     for (const texture of Object.values(this.textures)) texture.dispose();

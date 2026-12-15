@@ -1,5 +1,5 @@
 import "@babylonjs/core/Culling/ray"; // Effet de bord : active scene.pick() pour le ciblage au clic.
-import { Engine } from "@babylonjs/core/Engines/engine";
+import type { AbstractEngine } from "@babylonjs/core/Engines/abstractEngine";
 import { PointerEventTypes, type PointerInfo } from "@babylonjs/core/Events/pointerEvents";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
@@ -131,6 +131,8 @@ import { PlayerVisual, type PlayerView } from "./PlayerVisual";
 import { preloadKraken } from "./bossModel";
 import { holdBackgroundDownloads } from "./loadGate";
 import { RenderScale } from "./renderScale";
+import { fastSnapshotRequested, POOLING, type Renderer } from "./engine";
+import type { FastSnapshot } from "./fastSnapshot";
 import { decodeImagesOffThread } from "./imageDecoding";
 
 // Distance au bord de l'écran de la flèche vers une cible hors champ, au doigt (48 px à la souris, voir TargetPointer).
@@ -142,7 +144,7 @@ const TOUCH_EDGE_MARGIN = 80;
 // redimensionne quand elles dépassent la taille maximale annoncée) : sur un petit écran, la différence ne se voit pas.
 // La carte d'ombres n'est pas concernée (cible de rendu, voir shadows.ts).
 const TOUCH_MAX_TEXTURE = 512;
-function limitTextureSize(engine: Engine) {
+function limitTextureSize(engine: AbstractEngine) {
   if (!IS_TOUCH) return;
   const caps = engine.getCaps();
   caps.maxTextureSize = Math.min(caps.maxTextureSize, TOUCH_MAX_TEXTURE);
@@ -277,7 +279,10 @@ const WADE_RANGE = 45;
 const OCCLUDER_FOCUS_HEIGHT = new Vector3(0, 1.2, 0);
 
 export class Game {
-  private engine: Engine;
+  private engine: AbstractEngine;
+  private fastSnapshot: FastSnapshot | null = null;
+  // Characters out of view, kept hidden until they come back (POOLING, see engine.ts).
+  private parked = new Map<string, PlayerVisual>();
   private scene: Scene;
   private removeStaticCulling: () => void;
   private camera: CameraController;
@@ -389,14 +394,16 @@ export class Game {
     private canvas: HTMLCanvasElement,
     overlayElement: HTMLElement,
     private room: Room,
+    // Rendering engine, created before the game (asynchronously for WebGPU, see engine.ts).
+    created: { engine: AbstractEngine; renderer: Renderer },
     // Tutoriel, sur l'arène d'entraînement : ni contrôle de zones, ni Kraken, ni brouillard de guerre (le joueur et le PNJ
     // sont seuls, le serveur montre tout).
     private training = false,
   ) {
-    this.engine = new Engine(canvas, true);
+    this.engine = created.engine;
     decodeImagesOffThread(this.engine);
     limitTextureSize(this.engine);
-    this.renderScale = new RenderScale(this.engine, () => {
+    this.renderScale = new RenderScale(this.engine, created.renderer, () => {
       const phase = this.matchState.phase;
       // Pas derrière l'écran de chargement : l'arène n'y est presque pas dessinée, les images/s n'y voudraient rien dire.
       return (phase === "preparation" && this.loading.progress >= 1) || phase === "fighting";
@@ -552,6 +559,9 @@ export class Game {
     this.stirSound?.stop();
     document.documentElement.classList.remove("final-pause");
     this.perfBench?.dispose();
+    this.fastSnapshot?.dispose();
+    for (const visual of this.parked.values()) visual.dispose();
+    this.parked.clear();
     this.targetPointer.dispose();
     this.hitGlow.dispose();
     clearInterval(this.pingTimer);
@@ -618,6 +628,12 @@ export class Game {
   private loadLater() {
     if (this.loadedLater || this.disposed) return;
     this.loadedLater = true;
+    // Trial (?webgpu=fast): fast snapshot rendering, once everything the loading screen waited for is in the scene.
+    if (this.engine.isWebGPU && fastSnapshotRequested()) {
+      void import("./fastSnapshot").then((module) => {
+        if (!this.scene.isDisposed) this.fastSnapshot = new module.FastSnapshot(this.scene);
+      });
+    }
     this.releaseBackgroundDownloads();
     // A failed download is not an error here: the sound or the music is asked for again when it plays.
     const quiet = <T>(task: Promise<T>) => {
@@ -1036,6 +1052,13 @@ export class Game {
 
     callbacks.onAdd("players", (player, sessionId) => {
       const key = sessionId as string;
+      const parked = this.parked.get(key);
+      if (parked) {
+        this.parked.delete(key);
+        parked.revive(player as PlayerView);
+        this.players.set(key, parked);
+        return;
+      }
       const visual = new PlayerVisual(this.scene, player as PlayerView, key, this.characterAssets);
       visual.surfaceAt = (x, z) => this.mapStage?.surfaceAt(x, z) ?? terrainHeight(x, z);
       visual.water = {
@@ -1050,7 +1073,12 @@ export class Game {
 
     callbacks.onRemove("players", (_player, sessionId) => {
       const key = sessionId as string;
-      this.players.get(key)?.dispose();
+      const gone = this.players.get(key);
+      if (gone && POOLING && key !== BOSS_ID) {
+        gone.setHovered(null);
+        gone.park();
+        this.parked.set(key, gone);
+      } else gone?.dispose();
       this.overlay.removePlayer(key);
       this.players.delete(key);
       if (this.targetId === key) this.setTarget(null);

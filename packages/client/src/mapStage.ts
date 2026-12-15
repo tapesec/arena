@@ -2603,6 +2603,9 @@ export class MapStage {
     if (!this.rimStale) this.buildRimScatter();
   }
 
+  // WebGPU only: vertex data of the tufts' source geometries (see instanceScatter).
+  private scatterVertexData = new Map<number, VertexData>();
+
   // Touffes d'une règle en instances légères, ajoutées à « out » ; rend le nombre de touffes posées.
   // En jeu, sur téléphone et dans Safari : une touffe sur deux (mesuré le 2026-12-06 sur iPhone : sans l'herbe, 12 ms de
   // moins par image ; toutes les touffes de la carte sont dessinées à chaque image).
@@ -2627,7 +2630,18 @@ export class MapStage {
         if (!source.geometry) continue;
         const local = part.getWorldMatrix().clone();
         const mesh = new Mesh(`scatter-${asset}`, this.scene);
-        source.geometry.applyToMesh(mesh);
+        // WebGPU (trial behind ?webgpu): Babylon keeps the instance buffer on the geometry, so two meshes that share
+        // one (the same tuft in the map and in its rim) were drawn with one another's buffer: a draw of 787 tufts with
+        // a buffer of 289, refused, and the whole frame with it. Each mesh gets a geometry of its own, built from
+        // vertex data read once per source (a second read, after the first copy, came back empty).
+        if (this.scene.getEngine().isWebGPU) {
+          let data = this.scatterVertexData.get(source.geometry.uniqueId);
+          if (!data) {
+            data = VertexData.ExtractFromGeometry(source.geometry);
+            this.scatterVertexData.set(source.geometry.uniqueId, data);
+          }
+          data.applyToMesh(mesh);
+        } else source.geometry.applyToMesh(mesh);
         mesh.material = tint ? this.tintedMaterial(source.material, tint) : source.material;
         mesh.isPickable = false;
         // Les touffes reçoivent les ombres sans en projeter (des milliers : trop cher).

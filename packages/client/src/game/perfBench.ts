@@ -1,4 +1,4 @@
-import type { Engine } from "@babylonjs/core/Engines/engine";
+import type { AbstractEngine } from "@babylonjs/core/Engines/abstractEngine";
 import type { Scene } from "@babylonjs/core/scene";
 
 // Banc de mesure des performances (?bench, en développement comme en production ; décidé le 2026-12-06, les
@@ -34,7 +34,7 @@ export class PerfBench {
   private done = false;
 
   constructor(
-    private engine: Engine,
+    private engine: AbstractEngine,
     private scene: Scene,
     private canvas: HTMLCanvasElement,
     private report: (results: BenchResult[]) => void,
