@@ -49,8 +49,12 @@ export function installStaticCulling(scene: Scene): () => void {
     octree.dynamicContent = dynamic;
   };
 
+  // Babylon annonce un ajout plus tard (SetImmediate), un retrait tout de suite : un objet ajouté puis retiré aussitôt
+  // (le chargeur FBX construit dans la scène puis range dans un AssetContainer) arrive ici après son retrait. Sans ce
+  // contrôle, il restait parmi les objets mobiles et s'affichait hors de la scène (épée FBX géante, 2026-12-14). Un
+  // classement refait entre l'ajout et son annonce a déjà rangé l'objet : pas de doublon (un retrait n'en ôterait qu'un).
   const added = scene.onNewMeshAddedObservable.add((mesh) => {
-    if (!dirty) dynamic.push(mesh);
+    if (!dirty && scene.meshes.includes(mesh) && !dynamic.includes(mesh)) dynamic.push(mesh);
   });
   const removed = scene.onMeshRemovedObservable.add((mesh) => {
     if (dirty) return;
