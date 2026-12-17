@@ -3,6 +3,9 @@
   "cuts": {
     "SWSH_SWING_IMPACTS_Quick_Heavy_Weapon_Swing_To_Thud_Impact_Var_01": [
       1.5
+    ],
+    "grappin_deroule": [
+      1.18
     ]
   }
 }

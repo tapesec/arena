@@ -327,6 +327,11 @@ export function statusKindsOf(abilityId: string): string[] {
     else if (effect.type === "rampart") kinds.push("rampart");
     else if (effect.type === "charge") kinds.push("stun");
     else if (effect.type === "guard") kinds.push("guarded");
+    // Guardian drafts: the wall stun of the knockback, the shared damage, the disarm.
+    else if (effect.type === "knockback") kinds.push("stun");
+    else if (effect.type === "sacrifice") kinds.push("sacrificeLink");
+    else if (effect.type === "disarm") kinds.push("disarmed");
+    else if (effect.type === "guardCone") kinds.push("guardCone");
   }
   return kinds;
 }
@@ -337,6 +342,7 @@ export function statusDurationOf(abilityId: string): number {
   for (const effect of getAbility(abilityId)?.effects ?? []) {
     if (effect.type === "buff") longest = Infinity;
     else if (effect.type === "charge") longest = Math.max(longest, effect.stun);
+    else if (effect.type === "knockback") longest = Math.max(longest, effect.wallStun);
     else if ("duration" in effect) longest = Math.max(longest, effect.duration);
   }
   return longest;

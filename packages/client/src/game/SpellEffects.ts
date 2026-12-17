@@ -12,11 +12,16 @@ import { CreateSphere } from "@babylonjs/core/Meshes/Builders/sphereBuilder";
 import type { LinesMesh } from "@babylonjs/core/Meshes/linesMesh";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
-import { getAbility, revivesInArea, terrainHeight } from "@arena/shared";
+import { getAbility, pullOf, revivesInArea, terrainHeight } from "@arena/shared";
+import { GrappleFx } from "./grappleFx";
+import { DisarmFx } from "./disarmFx";
+import { ThrownWeaponFx } from "./thrownWeaponFx";
+import type { CharacterInstance } from "./characterAssets";
+import "./overlayIcons";
 import * as P from "./particles";
 import { ParticleFactory, type Recipe } from "./particles";
 import { oneShot, recipeById } from "./particleDefs";
-import { ABILITY_FX, PROJECTILE_TRAVEL_TIME, isProjectile, setProjectileLookup, type AbilityFx } from "./spellFx";
+import { ABILITY_FX, PROJECTILE_TRAVEL_TIME, WEAPON_THROWS, isProjectile, launchDelay, projectileDelay, setGestureLengthLookup, setProjectileLookup, type AbilityFx } from "./spellFx";
 import { AFFLICTIONS, AREA_REVIVE, BODY_CENTER, OWN_AFFLICTION, VISUALS, type CodeVisual } from "./codeVisuals";
 
 // Moments réglés sur la page de réglage pour une compétence (par défaut, d'après animationTuning.json) : ils
@@ -44,7 +49,7 @@ import objects3d from "./objects3d.json";
 import { Overlays2D, setOverlayDefs, type OverlayDef } from "./overlays2d";
 import overlays2d from "./overlays2d.json";
 import type { Scenery } from "./abilityEffects";
-import { tuningOf, zoneCenterIsTarget } from "./abilityAnimations";
+import { sequenceLength, tuningOf, zoneCenterIsTarget } from "./abilityAnimations";
 import { TUNING } from "./tuning";
 
 // Marques au sol réglées sur la page de réglage (elles remplacent celles de départ de même nom).
@@ -53,6 +58,10 @@ setObjectDefs(objects3d as unknown as Record<string, ObjectDef>);
 setOverlayDefs(overlays2d as unknown as Record<string, OverlayDef>);
 // Projectile réglé (ou retiré) sur la page de réglage.
 setProjectileLookup((abilityId) => tuningOf(TUNING, abilityId)?.projectile?.enabled);
+setGestureLengthLookup((abilityId) => {
+  const entry = tuningOf(TUNING, abilityId);
+  return entry ? sequenceLength(entry) : 0;
+});
 import type { ParticleSystem } from "@babylonjs/core/Particles/particleSystem";
 
 const SLASH_DURATION = 0.25;
@@ -64,6 +73,8 @@ const BUBBLE_POP_COLOR = new Color3(0.75, 0.65, 1);
 const SLASH_COLOR = new Color3(1, 0.95, 0.8);
 const BEAM_COLOR = new Color3(1, 0.85, 0.45);
 // Le disque qui montre la portée exacte d'une zone reste, plus discret quand des particules l'accompagnent.
+// The hook stays planted a moment after the haul, then the chain is gone (seconds).
+const GRAPPLE_LINGER = 0.25;
 const AREA_ALPHA = 0.45;
 const AREA_ALPHA_WITH_PARTICLES = 0.22;
 
@@ -106,6 +117,11 @@ export class SpellEffects {
   private effects: TransientEffect[] = [];
   private pools = new Map<PooledShape, PooledMesh[]>();
   private guardLinks = new Map<string, LinesMesh>();
+  // Grappling hooks and their chains (the Guardian's Chain).
+  private grapples: GrappleFx;
+  // Weapons knocked out of a disarmed character's hands (the Guardian's Riposte).
+  readonly disarms: DisarmFx;
+  private thrownWeapons = new ThrownWeaponFx();
   private particles: ParticleFactory;
   // Partagée avec les soleils et lunes au sol (voir ControlVisuals) : mêmes textures, programmes déjà préparés.
   get particleFactory(): ParticleFactory {
@@ -130,12 +146,15 @@ export class SpellEffects {
     heightAt: (x: number, z: number) => number = terrainHeight,
   ) {
     this.particles = new ParticleFactory(scene);
+    this.grapples = new GrappleFx(scene);
+    this.disarms = new DisarmFx(heightAt);
     this.particles.ground = heightAt;
     this.particles.prewarm(P.RECIPES);
     this.marks = new GroundMarks(scene, heightAt);
     this.objects = new Objects3D(scene);
     this.overlays = new Overlays2D(scene);
     this.statuses = new StatusFx(scene, this.particles, this.scenery);
+    this.statuses.disarms = this.disarms;
     this.targets = new TargetVisuals(this.particles, TUNING, this.scenery);
     // Un état dont les effets sont réglés ne joue plus les particules ni les objets d'état du code.
     this.statuses.isTuned = (playerId, kind) => this.targets.hasTunedStatus(playerId, kind);
@@ -150,6 +169,8 @@ export class SpellEffects {
     target: TransformNode | undefined,
     tuned = tunedMoments(abilityId),
     mark: { enemyZone: boolean; enemyHit: boolean } = { enemyZone: false, enemyHit: false },
+    // The caster's character, for an ability that throws its own weapon.
+    casterCharacter: CharacterInstance | null = null,
   ) {
     const fx = ABILITY_FX[abilityId];
     if (!fx) return;
@@ -172,7 +193,19 @@ export class SpellEffects {
     if (isProjectile(abilityId) && caster && target && caster !== target) {
       // Un projectile réglé est dessiné ailleurs : on n'attend ici que son arrivée.
       const flight = tuned.projectile ? { core: 0, trail: [] } : visual;
-      this.launchProjectile(fx, flight, caster, target, () => {
+      const pull = pullOf(getAbility(abilityId));
+      // A pull throws a real hook on its chain instead of a glowing ball, and keeps it planted during the haul.
+      // A weapon throw sends the caster's real weapon spinning, when it holds one (a glowing ball otherwise).
+      const launch = (onArrive: () => void) => {
+        if (pull) this.grapples.launch(caster, target, pull.flight, pull.duration + GRAPPLE_LINGER, onArrive);
+        else if (WEAPON_THROWS.has(abilityId) && casterCharacter && this.thrownWeapons.launch(casterCharacter, target, launchDelay(abilityId), PROJECTILE_TRAVEL_TIME, onArrive)) return;
+        else if (launchDelay(abilityId) > 0) {
+          setTimeout(() => {
+            if (!caster.isDisposed() && !target.isDisposed()) this.launchProjectile(fx, flight, caster, target, onArrive);
+          }, launchDelay(abilityId) * 1000);
+        } else this.launchProjectile(fx, flight, caster, target, onArrive);
+      };
+      launch(() => {
         if (ownImpact) {
           // Rien de plus sur la cible.
         } else if (visual) this.burst(visual, target);
@@ -220,7 +253,7 @@ export class SpellEffects {
         if (system) this.attached.push({ system, at, anchor: target, left: affliction.duration });
       }
     };
-    if (isProjectile(abilityId)) setTimeout(start, PROJECTILE_TRAVEL_TIME * 1000);
+    if (isProjectile(abilityId)) setTimeout(start, projectileDelay(abilityId) * 1000);
     else start();
   }
 
@@ -332,6 +365,9 @@ export class SpellEffects {
 
   update(dt: number) {
     this.particles.update();
+    this.grapples.update(dt);
+    this.disarms.update(dt);
+    this.thrownWeapons.update(dt);
 
     for (const item of [...this.attached]) {
       item.left -= dt;
@@ -376,6 +412,9 @@ export class SpellEffects {
       this.release(effect);
     }
     this.effects = [];
+    this.grapples.clear();
+    this.disarms.clear();
+    this.thrownWeapons.clear();
     for (const item of this.attached) item.system.stop();
     this.attached = [];
   }
@@ -385,6 +424,9 @@ export class SpellEffects {
     for (const pool of this.pools.values()) for (const { mesh } of pool) mesh.dispose(false, true);
     this.pools.clear();
     for (const line of this.guardLinks.values()) line.dispose();
+    this.grapples.dispose();
+    this.disarms.clear();
+    this.thrownWeapons.clear();
     this.statuses.dispose();
     this.targets.dispose();
     this.marks.dispose();

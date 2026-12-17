@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { beforeEach, describe, it } from "node:test";
-import {
+import { MAX_ENDURANCE,
   BACKWARD_SPEED_FACTOR,
   lastStandBonus,
   ENDURANCE_REGEN,
@@ -112,6 +112,24 @@ beforeEach(() => {
 });
 
 describe("Gardien", () => {
+  it("an ability to unlock is refused while it is not on the caster's bar", () => {
+    // A real player has only its class bar (the test spawn adds the abilities to unlock).
+    const state = new PlayerState();
+    state.team = 0;
+    state.classId = "gardien";
+    state.x = OFFSET_X;
+    initVitals(state, CLASSES.gardien);
+    const gardien = new PlayerRuntime("g", state, CLASSES.gardien);
+    world.combat.add(gardien);
+    const foe = world.spawn("f", "lame", 1, 0, 2, Math.PI);
+    world.combat.setTarget(gardien.id, foe.id);
+    assert.equal(world.combat.canUse(gardien.id, "shieldBash"), true);
+    assert.equal(world.combat.canUse(gardien.id, "batteringRam"), false);
+    world.combat.useAbility(gardien.id, "batteringRam");
+    assert.equal(gardien.state.endurance, MAX_ENDURANCE);
+    assert.equal(world.eventsOf("damage").length, 0);
+  });
+
   it("Coup de bouclier étourdit 2 s, puis immunise contre le stun", () => {
     const gardien = world.spawn("g", "gardien", 0, 0, 0, 0);
     const enemy = world.spawn("e", "lame", 1, 0, 2, Math.PI);
@@ -1784,6 +1802,288 @@ describe("Gardien : nouvelles compétences", () => {
     world.strike(lame, "backstab", pretre);
     assert.equal(world.eventsOf("blocked").length, 0);
     assert.equal(pretre.state.hp, pretre.state.maxHp - 270);
+  });
+});
+
+describe("Guardian: 3v3 catalogue", () => {
+  const gap = (a: PlayerRuntime, b: PlayerRuntime) => Math.hypot(a.state.x - b.state.x, a.state.z - b.state.z);
+
+  it("Battering Ram hits, then throws the target 8 m back in 0.8 s, unable to act meanwhile", () => {
+    const gardien = world.spawn("g", "gardien", 0, 0, 0, 0);
+    const foe = world.spawn("f", "lame", 1, 0, 2, Math.PI);
+    world.cast(gardien, "batteringRam", foe);
+    assert.ok(world.eventsOf("damage").some((e) => e.abilityId === "batteringRam" && e.amount === 50));
+    assert.equal(foe.state.forced, "knockback");
+    world.run(0.4);
+    assert.ok(Math.abs(gap(gardien, foe) - 6) < 0.5, `half way at mid-flight (${gap(gardien, foe).toFixed(2)} m)`);
+    assert.equal(world.combat.canUse(foe.id, "kick"), false);
+    world.run(0.5);
+    assert.equal(foe.state.forced, "");
+    assert.ok(Math.abs(gap(gardien, foe) - 10) < 0.2, `8 m further (${gap(gardien, foe).toFixed(2)} m)`);
+    assert.ok(!foe.has("stun"), "no stun in the open");
+  });
+
+  it("Battering Ram against a wall stuns 1.5 s", () => {
+    // A wall 3 m behind the target.
+    const wall = { x: OFFSET_X, z: 5.5, ry: 0, minX: -4, maxX: 4, minZ: -0.3, maxZ: 0.3, bottom: 0, top: 3, move: true, sight: true };
+    useArena(testArenaMap({ boxes: [wall] }));
+    try {
+      const gardien = world.spawn("g", "gardien", 0, 0, 0, 0);
+      const foe = world.spawn("f", "lame", 1, 0, 2, Math.PI);
+      world.cast(gardien, "batteringRam", foe);
+      world.run(0.8);
+      assert.equal(foe.state.forced, "");
+      assert.ok(foe.state.z < 5.5, "stopped by the wall");
+      assert.ok(foe.has("stun"));
+      assert.ok(Math.abs(foe.getEffect("stun")!.duration - 1.5) < 1e-6);
+    } finally {
+      useArena(testArenaMap());
+    }
+  });
+
+  it("Chain hauls the target in jerks, up to 2 m from the Guardian", () => {
+    const gardien = world.spawn("g", "gardien", 0, 0, 0, 0);
+    const foe = world.spawn("f", "arcaniste", 1, 0, 14, Math.PI);
+    world.cast(gardien, "chainPull", foe);
+    assert.equal(foe.state.forced, "", "the hook is still in the air");
+    world.run(0.35);
+    assert.equal(foe.state.forced, "pull");
+    world.run(1);
+    assert.equal(foe.state.forced, "");
+    assert.ok(Math.abs(gap(gardien, foe) - 2) < 0.2, `2 m from the Guardian (${gap(gardien, foe).toFixed(2)} m)`);
+  });
+
+  it("Chain interrupts the cast of the target it catches, and is refused within 6 m", () => {
+    const gardien = world.spawn("g", "gardien", 0, 0, 0, 0);
+    const foe = world.spawn("f", "arcaniste", 1, 0, 14, Math.PI);
+    world.cast(foe, "firebolt", gardien);
+    assert.ok(foe.state.castAbility);
+    world.cast(gardien, "chainPull", foe);
+    world.run(0.35);
+    assert.equal(foe.state.castAbility, "");
+    const near = world.spawn("n", "lame", 1, 0, 3, Math.PI);
+    gardien.cooldowns.clear();
+    world.cast(gardien, "chainPull", near);
+    assert.equal(world.errors.at(-1)?.code, "tooClose");
+  });
+
+  it("Protective Leap lands next to the ally, then blocks melee hits on allies in its cone for 5 s", () => {
+    const gardien = world.spawn("g", "gardien", 0, 0, 0, 0);
+    const ally = world.spawn("a", "pretre", 0, 0, 10, 0);
+    const foe = world.spawn("f", "lame", 1, 0, 12, Math.PI);
+    world.cast(gardien, "protectiveLeap", ally);
+    assert.equal(gardien.state.forced, "leap");
+    assert.ok(!gardien.has("guardCone"), "the protection starts at landing");
+    world.run(0.75);
+    assert.equal(gardien.state.forced, "");
+    assert.ok(Math.abs(gap(gardien, ally) - 1.5) < 0.2, `1.5 m from the ally (${gap(gardien, ally).toFixed(2)} m)`);
+    assert.ok(gardien.has("guardCone"));
+    foe.swingTimer = 0;
+    world.combat.setTarget(foe.id, ally.id);
+    world.combat.toggleAttack(foe.id);
+    world.run(0.1);
+    assert.ok(world.eventsOf("blocked").some((e) => e.targetId === ally.id && e.detail === gardien.id));
+    assert.equal(ally.state.hp, ally.state.maxHp);
+    world.run(8);
+    assert.ok(!gardien.has("guardCone"));
+    assert.ok(ally.state.hp < ally.state.maxHp, "hits land again once the cone is gone");
+  });
+
+  it("Protective Leap does not protect an ally outside the cone, nor the Guardian itself", () => {
+    const gardien = world.spawn("g", "gardien", 0, 0, 0, 0);
+    const behind = world.spawn("a", "pretre", 0, 0, -3, 0);
+    const foe = world.spawn("f", "lame", 1, 0, -5, 0);
+    addEffect(gardien, "guardCone", 5, gardien.id);
+    foe.swingTimer = 0;
+    world.combat.setTarget(foe.id, behind.id);
+    world.combat.toggleAttack(foe.id);
+    world.run(0.1);
+    assert.ok(behind.state.hp < behind.state.maxHp);
+    // The Guardian itself, hit from the front: its cone does not block for it (last roll: its own shield fails).
+    const front = world.spawn("h", "lame", 1, 0, 2, Math.PI);
+    front.swingTimer = 0;
+    world.combat.setTarget(front.id, gardien.id);
+    world.combat.toggleAttack(front.id);
+    world.run(0.1);
+    assert.ok(gardien.state.hp < gardien.state.maxHp);
+  });
+
+  it("a leap cut short by a Battering Ram still gives its guard cone", () => {
+    const gardien = world.spawn("g", "gardien", 0, 0, 0, 0);
+    const ally = world.spawn("a", "pretre", 0, 0, 15, 0);
+    const foe = world.spawn("f", "gardien", 1, 0, -2, 0);
+    world.cast(gardien, "protectiveLeap", ally);
+    world.strike(foe, "batteringRam", gardien);
+    assert.equal(gardien.state.forced, "knockback");
+    assert.ok(gardien.has("guardCone"));
+  });
+
+  it("Riposte needs a recent block, then hits and disarms: no weapon hit, no technique, until the weapons are picked up", () => {
+    const gardien = world.spawn("g", "gardien", 0, 0, 0, 0);
+    const foe = world.spawn("f", "lame", 1, 0, 2, Math.PI);
+    world.strike(gardien, "riposte", foe);
+    assert.equal(world.errors.at(-1)?.code, "needBlock");
+    assert.equal(world.eventsOf("damage").length, 0);
+    gardien.lastBlockAt = world.combat.now;
+    world.strike(gardien, "riposte", foe);
+    assert.ok(world.eventsOf("damage").some((e) => e.abilityId === "riposte"));
+    assert.ok(foe.has("disarmed"));
+    // One block, one Riposte.
+    assert.equal(world.combat.canUse(gardien.id, "riposte"), false);
+    assert.ok(Math.abs(foe.state.weaponsZ - 5) < 1e-4);
+    // The weapons lie 3 m behind the target, away from the Guardian.
+    assert.ok(Math.abs(foe.droppedWeapons!.z - 5) < 1e-6);
+    const hp = gardien.state.hp;
+    foe.swingTimer = 0;
+    world.combat.setTarget(foe.id, gardien.id);
+    world.combat.toggleAttack(foe.id);
+    world.run(1);
+    assert.equal(gardien.state.hp, hp, "no weapon hit while disarmed");
+    world.combat.useAbility(foe.id, "poisonBlade");
+    assert.equal(world.errors.at(-1)?.code, "disarmed");
+    // Walking onto the weapons gives them back.
+    foe.state.z = 4.5;
+    world.run(0.1);
+    assert.ok(!foe.has("disarmed"));
+    assert.equal(foe.droppedWeapons, null);
+  });
+
+  it("the disarm ends by itself after 5 s", () => {
+    const gardien = world.spawn("g", "gardien", 0, 0, 0, 0);
+    const foe = world.spawn("f", "lame", 1, 0, 2, Math.PI);
+    gardien.lastBlockAt = world.combat.now;
+    world.strike(gardien, "riposte", foe);
+    world.combat.toggleAttack(gardien.id);
+    world.run(4.9);
+    assert.ok(foe.has("disarmed"));
+    world.run(0.2);
+    assert.ok(!foe.has("disarmed"));
+  });
+
+  it("a shield block opens the Riposte", () => {
+    const gardien = world.spawn("g", "gardien", 0, 0, 0, 0);
+    const foe = world.spawn("f", "lame", 1, 0, 2, Math.PI);
+    // First roll: the Guardian's shield blocks the hit.
+    world.rolls = [0];
+    foe.swingTimer = 0;
+    world.combat.setTarget(foe.id, gardien.id);
+    world.combat.toggleAttack(foe.id);
+    world.run(0.05);
+    assert.equal(world.eventsOf("blocked").length, 1);
+    world.combat.setTarget(gardien.id, foe.id);
+    assert.equal(world.combat.canUse(gardien.id, "riposte"), true);
+  });
+
+  it("Spell Reflect sends a spell back to its caster for 5 s, negative effects included", () => {
+    const gardien = world.spawn("g", "gardien", 0, 0, 0, 0);
+    const foe = world.spawn("f", "arcaniste", 1, 0, 10, Math.PI);
+    world.cast(gardien, "spellReflect");
+    assert.ok(gardien.has("spellReflect"));
+    world.cast(foe, "frostbolt", gardien);
+    world.run(4);
+    assert.equal(gardien.state.hp, gardien.state.maxHp);
+    assert.ok(foe.state.hp < foe.state.maxHp, "the caster takes its own spell");
+    assert.ok(foe.has("snare"), "with its negative effect");
+    assert.ok(!gardien.has("snare"));
+    assert.equal(world.eventsOf("reflected").length, 1);
+    world.run(1.5);
+    assert.ok(!gardien.has("spellReflect"));
+  });
+
+  it("Spell Reflect does not send back a zone spell", () => {
+    const gardien = world.spawn("g", "gardien", 0, 0, 0, 0);
+    const foe = world.spawn("f", "arcaniste", 1, 0, 3, Math.PI);
+    world.cast(gardien, "spellReflect");
+    world.cast(foe, "blast");
+    world.run(4);
+    assert.ok(gardien.state.hp < gardien.state.maxHp);
+    assert.equal(world.eventsOf("reflected").length, 0);
+  });
+
+  it("Weapon Throw costs at once, then hits and snares at the end of the gesture", () => {
+    const gardien = world.spawn("g", "gardien", 0, 0, 0, 0);
+    const foe = world.spawn("f", "arcaniste", 1, 0, 15, Math.PI);
+    world.cast(gardien, "weaponThrow", foe);
+    assert.equal(gardien.state.endurance, MAX_ENDURANCE - 25);
+    world.run(1.2);
+    assert.equal(foe.state.hp, foe.state.maxHp, "nothing before the weapon leaves");
+    world.run(0.3);
+    assert.ok(world.eventsOf("damage").some((e) => e.abilityId === "weaponThrow" && e.amount === 200));
+    assert.ok(foe.has("snare"));
+  });
+
+  it("Weapon Throw is lost if the Guardian is stunned, or the target out of sight, when the weapon leaves", () => {
+    const gardien = world.spawn("g", "gardien", 0, 0, 0, 0);
+    const foe = world.spawn("f", "arcaniste", 1, 0, 15, Math.PI);
+    world.cast(gardien, "weaponThrow", foe);
+    addEffect(gardien, "stun", 3, foe.id);
+    world.run(2);
+    assert.equal(foe.state.hp, foe.state.maxHp);
+    assert.ok(!foe.has("snare"));
+    const wall = { x: OFFSET_X, z: 7, ry: 0, minX: -4, maxX: 4, minZ: -0.3, maxZ: 0.3, bottom: 0, top: 5, move: true, sight: true };
+    gardien.effects = [];
+    gardien.state.effects.clear();
+    gardien.cooldowns.clear();
+    world.run(2);
+    world.cast(gardien, "weaponThrow", foe);
+    useArena(testArenaMap({ boxes: [wall] }));
+    try {
+      world.run(2);
+      assert.equal(foe.state.hp, foe.state.maxHp);
+    } finally {
+      useArena(testArenaMap());
+    }
+  });
+
+  it("Weapon Throw is refused while disarmed, and does nothing if the Guardian dies during the gesture", () => {
+    const gardien = world.spawn("g", "gardien", 0, 0, 0, 0);
+    const foe = world.spawn("f", "arcaniste", 1, 0, 15, Math.PI);
+    addEffect(gardien, "disarmed", 5, foe.id);
+    world.cast(gardien, "weaponThrow", foe);
+    assert.equal(world.errors.at(-1)?.code, "disarmed");
+    gardien.effects = [];
+    world.cast(gardien, "weaponThrow", foe);
+    gardien.state.hp = 0;
+    world.run(2);
+    assert.equal(foe.state.hp, foe.state.maxHp);
+  });
+
+  it("Sacrifice Link: the Guardian takes 30 % of the damage dealt to the ally, for 8 s", () => {
+    const gardien = world.spawn("g", "gardien", 0, 0, 0, 0);
+    const ally = world.spawn("a", "pretre", 0, 0, 10, 0);
+    const foe = world.spawn("f", "arcaniste", 1, 0, 20, Math.PI);
+    world.cast(gardien, "sacrificeLink", ally);
+    assert.equal(ally.getEffect("sacrificeLink")?.sourceId, gardien.id);
+    world.cast(foe, "frostbolt", ally);
+    world.run(4);
+    const hits = world.eventsOf("damage").filter((e) => e.abilityId === "frostbolt");
+    const onAlly = hits.find((e) => e.targetId === ally.id)!;
+    const onGuardian = hits.find((e) => e.targetId === gardien.id)!;
+    assert.ok(onAlly && onGuardian);
+    const total = onAlly.amount! + onGuardian.amount!;
+    assert.equal(onGuardian.amount, Math.round(total * 0.3));
+    assert.equal(gardien.state.hp, gardien.state.maxHp - onGuardian.amount!);
+    world.run(4.5);
+    assert.ok(!ally.has("sacrificeLink"));
+  });
+
+  it("Sacrifice Link ends when the Guardian dies, and links one ally at a time", () => {
+    const gardien = world.spawn("g", "gardien", 0, 0, 0, 0);
+    const first = world.spawn("a", "pretre", 0, 0, 5, 0);
+    const second = world.spawn("b", "barde", 0, 2, 5, 0);
+    const foe = world.spawn("f", "lame", 1, 0, -2, 0);
+    world.cast(gardien, "sacrificeLink", first);
+    gardien.cooldowns.clear();
+    world.cast(gardien, "sacrificeLink", second);
+    assert.ok(!first.has("sacrificeLink"));
+    assert.ok(second.has("sacrificeLink"));
+    gardien.state.hp = 1;
+    foe.swingTimer = 0;
+    world.combat.setTarget(foe.id, gardien.id);
+    world.combat.toggleAttack(foe.id);
+    world.run(0.1);
+    assert.ok(!gardien.alive);
+    assert.ok(!second.has("sacrificeLink"));
   });
 });
 

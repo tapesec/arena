@@ -81,6 +81,11 @@ const ANIMATIONS = {
     "Zombie_Walk_Fwd_Loop",
     // Rage de la Lame.
     "MonsterTransformation",
+    // Guardian catalogue drafted on 2026-12-16 (characterAssets.ts): ram, leap, riposte, shield throw.
+    "Shield_Dash",
+    "Sword_Dash",
+    "Sword_UpperCut",
+    "OverhandThrow",
   ],
 };
 

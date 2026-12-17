@@ -1,6 +1,8 @@
 import { CONTROL_RULES } from "./controlRules";
 import { BOSS_RANGE_MAX } from "./controlZones";
 import { MELEE_RANGE, NEAR_SIGHT_FACTOR, SNARE_SLOW, SPELL_RANGE, type ResourceType } from "./combat";
+import { PLAYER_RADIUS } from "./constants";
+import { forwardOf, type Position } from "./movement";
 
 // À qui s'applique la compétence :
 // - enemy : la cible actuelle, qui doit être un ennemi vivant
@@ -31,7 +33,11 @@ export type AbilityEffect =
   | { type: "resurrect"; hpRatio: number }
   // Buff permanent, jusqu'à la mort du lanceur ou de la cible ; sans cumul.
   | { type: "buff"; buff: "buffHp" | "buffStrength" | "buffDexterity" }
-  | { type: "status"; status: "evasion" | "rage" | "concentration" | "bubble" | "arcanePower" | "sprint"; duration: number }
+  | {
+      type: "status";
+      status: "evasion" | "rage" | "concentration" | "bubble" | "arcanePower" | "sprint" | "spellReflect";
+      duration: number;
+    }
   // Silence : la cible ne peut plus lancer de sort (compétences à mana) ; son incantation est interrompue (sauf
   // Concentration). Ni cassé par les dégâts, ni retiré par le Réveil, pas d'immunité ensuite.
   | { type: "silence"; duration: number }
@@ -53,7 +59,26 @@ export type AbilityEffect =
   | { type: "taunt"; duration: number }
   // Immunité aux contrôles magiques (et retrait de ceux déjà en place).
   | { type: "rallyCry"; duration: number }
-  | { type: "rampart"; duration: number };
+  | { type: "rampart"; duration: number }
+  // --- Guardian catalogue for the 3v3 format (2026-12-16) ---
+  // Throws the target straight away from the caster, in a bell-shaped arc: distance meters back, height meters up at
+  // the top, in airTime seconds (see knockbackArc). Against a wall or a pillar, a short stun.
+  | { type: "knockback"; distance: number; height: number; airTime: number; wallStun: number }
+  // A grappling hook flies flight seconds to the target, then drags it to the caster in tugs jerks over duration
+  // seconds; the target ends stop meters from the caster (see pullProgress).
+  | { type: "pull"; flight: number; stop: number; tugs: number; duration: number }
+  // The caster jumps to the targeted ally in a bell-shaped arc (height meters up at the top, airTime seconds) and lands
+  // landing meters short of it, facing it (see leapArc).
+  | { type: "leap"; landing: number; height: number; airTime: number }
+  // Once landed, for duration seconds: a cone in front of the caster (angle degrees wide, length meters long, turning
+  // with the caster). Every melee hit on an ally whose body is in the cone, even partly, is blocked (see inGuardCone).
+  | { type: "guardCone"; angle: number; length: number; duration: number }
+  // The caster takes this share of the damage dealt to the target, in its place.
+  | { type: "sacrifice"; share: number; duration: number }
+  // The target's hand-held weapons are knocked distance meters behind it (away from the attacker): no weapon hit nor
+  // technique until it walks within pickupRadius meters of them, or they come back by themselves after duration
+  // seconds (see disarmDrop, reachesWeapons).
+  | { type: "disarm"; duration: number; distance: number; pickupRadius: number };
 
 export interface AbilityDef {
   id: string;
@@ -90,6 +115,14 @@ export interface AbilityDef {
   // Zone d'effet : autour de la cible pour une compétence visant un ennemi, autour du lanceur sinon. Une compétence
   // qui ressuscite touche les alliés morts de la zone.
   radius?: number;
+  // Reactive technique: only usable within REACTIVE_WINDOW seconds of a block by the caster (its own shield, or its
+  // guard cone).
+  reactive?: "block";
+  // Seconds between the use of the ability and its effects (a thrown weapon leaves at the end of the gesture): the
+  // cost and the cooldown are taken at once. Kept equal to the length of its gesture (see visualTuning.test.ts).
+  release?: number;
+  // Needs the weapon in hand: refused while disarmed (melee techniques are too).
+  weapon?: boolean;
   effects: AbilityEffect[];
 }
 
@@ -218,6 +251,113 @@ const list: AbilityDef[] = [
     cooldown: 180,
     target: "self",
     effects: [{ type: "rampart", duration: 10 }],
+  },
+  // Guardian catalogue for the 3v3 format (2026-12-16, see format-3v3.md): to unlock, not on its bar yet; every value
+  // is provisional.
+  {
+    id: "batteringRam",
+    name: "Coup de bélier",
+    description:
+      "50 dégâts, projette la cible en l'air 8 m en arrière et interrompt son incantation. Contre un mur ou un pilier : stun 1,5 s.",
+    castTime: 0,
+    resource: "endurance",
+    cost: 30,
+    range: MELEE_RANGE,
+    cooldown: 15,
+    target: "enemy",
+    meleeStrike: true,
+    effects: [
+      { type: "damage", amount: 50 },
+      { type: "knockback", distance: 8, height: 3, airTime: 0.8, wallStun: 1.5 },
+    ],
+  },
+  {
+    id: "chainPull",
+    name: "Chaîne",
+    description: "Lance un grappin sur un ennemi entre 6 et 20 m et le ramène par à-coups jusqu'au Gardien.",
+    castTime: 0,
+    resource: "endurance",
+    cost: 30,
+    range: 20,
+    minRange: 6,
+    cooldown: 30,
+    target: "enemy",
+    effects: [{ type: "pull", flight: 0.3, stop: 2, tugs: 3, duration: 0.9 }],
+  },
+  {
+    id: "protectiveLeap",
+    name: "Bond protecteur",
+    description:
+      "Saute vers un allié et atterrit à côté de lui. Pendant 5 s, le Gardien bloque tous les coups au corps à corps portés aux alliés qui se tiennent dans le cône devant lui.",
+    castTime: 0,
+    resource: "endurance",
+    cost: 25,
+    range: 20,
+    cooldown: 15,
+    target: "otherAlly",
+    effects: [
+      { type: "leap", landing: 1.5, height: 2.5, airTime: 0.7 },
+      { type: "guardCone", angle: 90, length: 5, duration: 5 },
+    ],
+  },
+  {
+    id: "spellReflect",
+    name: "Renvoi de sort",
+    description: "Pendant 5 s, tout sort qui vise le Gardien repart sur son lanceur, dégâts et effets négatifs compris.",
+    castTime: 0,
+    resource: "endurance",
+    cost: 25,
+    range: 0,
+    cooldown: 30,
+    target: "self",
+    effects: [{ type: "status", status: "spellReflect", duration: 5 }],
+  },
+  {
+    id: "sacrificeLink",
+    name: "Lien de sacrifice",
+    description: "Pendant 8 s, le Gardien subit à la place d'un allié 30 % des dégâts qu'il reçoit.",
+    castTime: 0,
+    resource: "endurance",
+    cost: 25,
+    range: 20,
+    cooldown: 30,
+    target: "otherAlly",
+    effects: [{ type: "sacrifice", share: 0.3, duration: 8 }],
+  },
+  {
+    id: "riposte",
+    name: "Riposte",
+    description:
+      "Après un blocage au bouclier : 120 dégâts et désarme la cible. Ses armes volent 3 m derrière elle : ni coup d'arme ni technique tant qu'elle n'a pas marché dessus, ou pendant 5 s. Technique de mêlée : part aussitôt.",
+    castTime: 0,
+    resource: "endurance",
+    cost: 15,
+    range: MELEE_RANGE,
+    cooldown: 0,
+    target: "enemy",
+    melee: true,
+    reactive: "block",
+    effects: [
+      { type: "damage", amount: 120 },
+      { type: "disarm", duration: 5, distance: 3, pickupRadius: 1 },
+    ],
+  },
+  {
+    id: "weaponThrow",
+    name: "Lancer d'arme",
+    description: "Lance son arme sur un ennemi à 20 m au plus, sans incantation : 200 dégâts et snare 4 s.",
+    castTime: 0,
+    resource: "endurance",
+    cost: 25,
+    range: 20,
+    cooldown: 12,
+    target: "enemy",
+    release: 1.33,
+    weapon: true,
+    effects: [
+      { type: "damage", amount: 200 },
+      { type: "snare", slow: SNARE_SLOW, duration: 4 },
+    ],
   },
   // --- Arcaniste ---
   {
@@ -770,6 +910,121 @@ export function isMagic(ability: AbilityDef): boolean {
 // Seule définition de la règle, pour le serveur, les bots et le ciblage automatique du client.
 export function spellRange(ability: AbilityDef, nearSighted: boolean): number {
   return nearSighted && isMagic(ability) ? ability.range * NEAR_SIGHT_FACTOR : ability.range;
+}
+
+// Knockback of an ability, if it has one.
+export function knockbackOf(ability: AbilityDef | undefined): Extract<AbilityEffect, { type: "knockback" }> | undefined {
+  return ability?.effects.find((effect): effect is Extract<AbilityEffect, { type: "knockback" }> => effect.type === "knockback");
+}
+
+// Where a knocked back target is, elapsed seconds after the hit: meters travelled away from the caster (at a steady
+// pace) and height above the ground (a parabola that peaks at mid-flight). Landed after airTime.
+export function knockbackArc(
+  knockback: { distance: number; height: number; airTime: number },
+  elapsed: number,
+): { travelled: number; height: number } {
+  const progress = knockback.airTime > 0 ? Math.min(1, Math.max(0, elapsed / knockback.airTime)) : 1;
+  return { travelled: knockback.distance * progress, height: 4 * knockback.height * progress * (1 - progress) };
+}
+
+type Disarm = Extract<AbilityEffect, { type: "disarm" }>;
+
+// Disarm of an ability, if it has one.
+export function disarmOf(ability: AbilityDef | undefined): Disarm | undefined {
+  return ability?.effects.find((effect): effect is Disarm => effect.type === "disarm");
+}
+
+// Where the weapons of a disarmed target land: distance meters behind it, straight away from the attacker (behind
+// its back when both stand on the same spot).
+export function disarmDrop(attacker: Position, target: Position & { facing: number }, disarm: { distance: number }): Position {
+  const dx = target.x - attacker.x;
+  const dz = target.z - attacker.z;
+  const gap = Math.hypot(dx, dz);
+  const back = forwardOf(target.facing);
+  const away = gap > 1e-6 ? { x: dx / gap, z: dz / gap } : { x: -back.x, z: -back.z };
+  return { x: target.x + away.x * disarm.distance, z: target.z + away.z * disarm.distance };
+}
+
+// Whether a disarmed character has walked onto its weapons and takes them back.
+export function reachesWeapons(character: Position, drop: Position, disarm: { pickupRadius: number }): boolean {
+  return Math.hypot(character.x - drop.x, character.z - drop.z) <= disarm.pickupRadius;
+}
+
+type Pull = Extract<AbilityEffect, { type: "pull" }>;
+
+// Pull of an ability, if it has one.
+export function pullOf(ability: AbilityDef | undefined): Pull | undefined {
+  return ability?.effects.find((effect): effect is Pull => effect.type === "pull");
+}
+
+// Share of the way a pulled target has covered (0 where the hook caught it, 1 arrived), elapsed seconds after the
+// hook caught it: one jerk per tug, a fast haul then a short halt before the next.
+export function pullProgress(pull: { tugs: number; duration: number }, elapsed: number): number {
+  if (pull.duration <= 0 || elapsed >= pull.duration) return 1;
+  if (elapsed <= 0) return 0;
+  const tugs = Math.max(1, Math.round(pull.tugs));
+  const position = (elapsed / pull.duration) * tugs;
+  const tug = Math.floor(position);
+  // The haul takes the first half of the jerk, slowing down; the rest is the halt.
+  const haul = Math.min(1, (position - tug) / 0.5);
+  return (tug + 1 - (1 - haul) * (1 - haul)) / tugs;
+}
+
+type Leap = Extract<AbilityEffect, { type: "leap" }>;
+type GuardCone = Extract<AbilityEffect, { type: "guardCone" }>;
+
+// Leap of an ability, if it has one.
+export function leapOf(ability: AbilityDef | undefined): Leap | undefined {
+  return ability?.effects.find((effect): effect is Leap => effect.type === "leap");
+}
+
+// Guard cone of an ability, if it has one.
+export function guardConeOf(ability: AbilityDef | undefined): GuardCone | undefined {
+  return ability?.effects.find((effect): effect is GuardCone => effect.type === "guardCone");
+}
+
+// Where a leaping caster is, elapsed seconds after taking off towards an ally gap meters away: meters travelled
+// (it lands landing meters short of the ally; no step back when already closer) and height above the ground.
+export function leapArc(leap: { landing: number; height: number; airTime: number }, gap: number, elapsed: number): { travelled: number; height: number } {
+  const progress = leap.airTime > 0 ? Math.min(1, Math.max(0, elapsed / leap.airTime)) : 1;
+  return { travelled: Math.max(0, gap - leap.landing) * progress, height: 4 * leap.height * progress * (1 - progress) };
+}
+
+// Whether a body (a disc of bodyRadius meters around its position) is in the guard cone of a guardian, wholly or
+// partly: the cone starts at the guardian and opens in front of it.
+export function inGuardCone(
+  guardian: Position & { facing: number },
+  cone: { angle: number; length: number },
+  body: Position,
+  bodyRadius = PLAYER_RADIUS,
+): boolean {
+  const forward = forwardOf(guardian.facing);
+  const dx = body.x - guardian.x;
+  const dz = body.z - guardian.z;
+  const distance = Math.hypot(dx, dz);
+  if (distance <= bodyRadius) return true;
+  if (distance > cone.length + bodyRadius) return false;
+  const half = (cone.angle * Math.PI) / 360;
+  // Angle between the guardian's front and the body's center (0 straight ahead, π behind).
+  const off = Math.abs(Math.atan2(dx * forward.z - dz * forward.x, dx * forward.x + dz * forward.z));
+  if (off <= half) return true;
+  // Center outside the cone: the body still counts when it overlaps the nearest edge.
+  const along = Math.min(cone.length, Math.max(0, distance * Math.cos(off - half)));
+  return distance * distance + along * along - 2 * distance * along * Math.cos(off - half) <= bodyRadius * bodyRadius;
+}
+
+// A reactive technique (AbilityDef.reactive) can be used this long after the block that opens it (seconds).
+export const REACTIVE_WINDOW = 5;
+
+// Movements the server imposes on a character: thrown back, hauled in by a chain, leaping.
+export type ForcedMoveKind = "knockback" | "pull" | "leap";
+
+// Arc a character draws in the air during a forced movement (height in meters, seconds in the air), null when it
+// stays on the ground. The values of the abilities that cause them: the clients draw the arc from the kind alone.
+export function forcedArc(kind: string): { height: number; airTime: number } | null {
+  if (kind === "knockback") return knockbackOf(ABILITIES.batteringRam) ?? null;
+  if (kind === "leap") return leapOf(ABILITIES.protectiveLeap) ?? null;
+  return null;
 }
 
 // Rayon autour du Gardien protégé par le Rempart.

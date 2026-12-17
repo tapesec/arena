@@ -13,8 +13,11 @@ import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { ParticleSystem } from "@babylonjs/core/Particles/particleSystem";
+import type { PlacedOverlay } from "./overlays2d";
+import { SacrificeLinkFx } from "./sacrificeLinkFx";
 import type { Scene } from "@babylonjs/core/scene";
-import { RAMPART_RADIUS, getAbility, terrainHeight } from "@arena/shared";
+import { RAMPART_RADIUS, disarmOf, getAbility, terrainHeight } from "@arena/shared";
+import type { DisarmFx } from "./disarmFx";
 import type { ParticleFactory, Recipe } from "./particles";
 import { recipeById, setParticleEffectDefs, type ParticleEffectDef } from "./particleDefs";
 import particleEffects from "./particleEffects.json";
@@ -33,6 +36,10 @@ const codeCharge = (p: PlayerVisual, abilityId: string) =>
 // Hauteur de la tête des personnages (agrandis à 2,2 m), et du milieu du corps.
 const HEAD = 2.35;
 const BODY = 1.1;
+// Height of the disarm sign above the feet: above the name, like the other indicators.
+const DISARM_SIGN_HEIGHT = 3.1;
+// How far the weapons of a disarmed character fly when the effect does not say (the tuning page): the Riposte's.
+const DISARM_DISTANCE = disarmOf(getAbility("riposte"))?.distance ?? 3;
 // Étoiles du stun : nombre, rayon et vitesse de leur ronde (radians par seconde).
 const STARS = 3;
 const STAR_ORBIT = 0.45;
@@ -74,6 +81,11 @@ interface PlayerStatus {
   body: Vector3;
   // Entre les mains (où se forme un trait en incantation) ; à défaut, au milieu du corps.
   hands: Vector3;
+  // Disarmed: the barred sword shown above the head, and where it stands.
+  disarm: PlacedOverlay | null;
+  // Its weapons were knocked out of its hands (see DisarmFx) and are not back yet.
+  weaponsAway: boolean;
+  sign: Vector3;
   lastX: number;
   lastZ: number;
 }
@@ -152,6 +164,12 @@ export class StatusFx {
   // Les effets de l'état (kind) du joueur sont réglés sur la page de réglage : ses visuels du code (particules,
   // cristaux du root, bulle, étoiles du stun, zone du Rempart) ne sont plus joués.
   isTuned: ((playerId: string, kind: string) => boolean) | null = null;
+  // Sacrifice links: the arc of blood between a protected ally and its Guardian.
+  private links: SacrificeLinkFx;
+  // Draws the weapons knocked out of a disarmed character's hands (given by SpellEffects).
+  disarms: DisarmFx | null = null;
+  // Where the source of an effect stands when it is not among the players given to update (the tuning page's caster).
+  linkSource: ((sourceId: string) => TransformNode | undefined) | null = null;
   private time = 0;
 
   constructor(
@@ -159,6 +177,7 @@ export class StatusFx {
     private particles: ParticleFactory,
     private scenery: Scenery = { marks: null, objects: null },
   ) {
+    this.links = new SacrificeLinkFx(scene);
     this.starMaterial = starMaterial(scene);
     this.iceMaterial = iceMaterial(scene);
     this.bubbleMaterial = bubbleMaterial(scene);
@@ -181,12 +200,13 @@ export class StatusFx {
       // Protection de retour (finale) : la même bulle, tant qu'elle dure (temps restant).
       const shield = alive ? remaining(player, "respawnShield") : 0;
       const aura = alive && AURA_LIST.some((a) => a.active(player, Infinity));
+      const disarmed = alive && player.hasEffect("disarmed");
       const nova = alive && player.state.castAbility === "frostNova";
       const rampart = alive ? remaining(player, "rampart") : 0;
       const blessed = alive && player.hasEffect("krakenBlessing");
       const playing = player.playingAbility();
       let status = this.statuses.get(player);
-      if (!status && !mez && !stun && !root && !bubble && !shield && !aura && !nova && !rampart && !blessed && !playing) continue;
+      if (!status && !mez && !stun && !root && !bubble && !shield && !aura && !disarmed && !nova && !rampart && !blessed && !playing) continue;
       status ??= this.track(player);
       const speed = Math.hypot(player.root.position.x - status.lastX, player.root.position.z - status.lastZ) / Math.max(dt, 1e-3);
       status.lastX = player.root.position.x;
@@ -197,6 +217,8 @@ export class StatusFx {
       status.head.copyFrom(player.root.position).y += HEAD;
       status.body.copyFrom(player.root.position).y += BODY;
       if (!player.handsPosition(status.hands)) status.hands.copyFrom(status.body);
+      status.sign.copyFrom(player.root.position).y += DISARM_SIGN_HEIGHT;
+      this.updateDisarm(status, disarmed && !this.tuned(player, "disarmed"));
       this.updateAuras(status, alive, player, speed);
       status.abilityFx.update(player.character, playing, localTeam === null ? undefined : player.state.team === localTeam);
       this.updateMez(status, mez && !this.tuned(player, "mez"));
@@ -220,10 +242,45 @@ export class StatusFx {
       const ground = player.groundY - player.root.position.y;
       this.updateTide(status, blessed, dt, Number.isFinite(ground) ? ground : 0);
     }
+    // Disarm: the weapons fly away from whoever disarmed the character, and come back when the disarm ends (its
+    // duration is over, or the character walked onto them).
+    for (const player of seen) {
+      const status = this.statuses.get(player);
+      if (!status) continue;
+      const effect = player.isAlive ? [...player.state.effects].find((e) => e.kind === "disarmed") : undefined;
+      if (effect && !status.weaponsAway && player.character) {
+        // In game the server says where the weapons lie (the spot to walk onto); on the tuning page they fly away
+        // from the caster.
+        const from = this.rootOf(effect.source, seen);
+        const synced = player.state.weaponsX !== undefined && player.state.weaponsZ !== undefined;
+        const dx = synced ? player.state.weaponsX! - player.root.position.x : from ? player.root.position.x - from.position.x : 0;
+        const dz = synced ? player.state.weaponsZ! - player.root.position.z : from ? player.root.position.z - from.position.z : 0;
+        const gap = Math.hypot(dx, dz);
+        // Nothing to go by: behind the character.
+        const away = gap > 1e-6 ? { x: dx / gap, z: dz / gap } : { x: -Math.sin(player.root.rotation.y), z: -Math.cos(player.root.rotation.y) };
+        this.disarms?.knockAway(player.character, away, synced ? gap : effect.value || DISARM_DISTANCE, Infinity);
+        status.weaponsAway = true;
+      } else if (!effect && status.weaponsAway) {
+        if (player.character) this.disarms?.recover(player.character);
+        status.weaponsAway = false;
+      }
+    }
+    // Sacrifice links: from each protected ally to the Guardian who cast it, while both are in view.
+    for (const player of seen) {
+      if (!player.isAlive || this.tuned(player, "sacrificeLink")) continue;
+      for (const effect of player.state.effects) {
+        if (effect.kind !== "sacrificeLink") continue;
+        const guardian = this.rootOf(effect.source, seen);
+        if (guardian) this.links.show(guardian, player.root);
+      }
+    }
+    this.links.update(dt);
     // Joueurs disparus (déconnectés, sortis du champ de vision).
     for (const [player, status] of this.statuses) {
       if (seen.has(player) && !player.root.isDisposed()) continue;
       this.updateMez(status, false);
+      this.updateDisarm(status, false);
+      if (status.weaponsAway && player.character) this.disarms?.recover(player.character);
       this.updateAuras(status, false, player, 0);
       status.abilityFx.stopAll();
       status.mist?.stop();
@@ -240,6 +297,7 @@ export class StatusFx {
   }
 
   dispose() {
+    this.links.dispose();
     for (const status of this.statuses.values()) {
       // Arrête aussi les sons en boucle des gestes en cours.
       status.abilityFx.stopAll();
@@ -271,6 +329,9 @@ export class StatusFx {
       abilityFx: new AbilityEffectPlayer(this.particles, this.scenery),
       body: new Vector3(),
       hands: new Vector3(),
+      disarm: null,
+      weaponsAway: false,
+      sign: new Vector3(),
       lastX: player.root.position.x,
       lastZ: player.root.position.z,
     };
@@ -295,6 +356,22 @@ export class StatusFx {
         system.stop();
         status.auras.delete(name);
       }
+    }
+  }
+
+  // Where the source of an effect stands: among the players in view, else as the tuning page tells (its caster).
+  private rootOf(sourceId: string, seen: Set<PlayerVisual>): TransformNode | undefined {
+    for (const other of seen) if (other.sessionId === sourceId && other.isAlive) return other.root;
+    return this.linkSource?.(sourceId);
+  }
+
+  // Disarmed (the Guardian's Riposte): a barred sword above the head while it lasts, so the player sees at once that
+  // the weapons are gone (overlay "disarmed", tunable on the tuning page).
+  private updateDisarm(status: PlayerStatus, active: boolean) {
+    if (active && !status.disarm) status.disarm = this.scenery.overlays?.create("disarmed", status.sign) ?? null;
+    if (!active && status.disarm) {
+      status.disarm.stop();
+      status.disarm = null;
     }
   }
 

@@ -234,6 +234,40 @@
   "duration": 1.04
  },
  {
+  "name": "chaine_ancre_deroule",
+  "pack": "ElevenLabs",
+  "file": "ElevenLabs/chaine_ancre_deroule.mp3",
+  "duration": 2.04
+ },
+ {
+  "name": "grappin_deroule",
+  "pack": "ElevenLabs",
+  "file": "ElevenLabs/grappin_deroule.mp3",
+  "duration": 2.04,
+  "split": true,
+  "cuts": [
+   1.18
+  ]
+ },
+ {
+  "name": "grappin_deroule_part1",
+  "pack": "ElevenLabs",
+  "file": "ElevenLabs/grappin_deroule.mp3",
+  "duration": 1.18,
+  "parent": "grappin_deroule",
+  "start": 0,
+  "end": 1.18
+ },
+ {
+  "name": "grappin_deroule_part2",
+  "pack": "ElevenLabs",
+  "file": "ElevenLabs/grappin_deroule.mp3",
+  "duration": 0.86,
+  "parent": "grappin_deroule",
+  "start": 1.18,
+  "end": 2.038
+ },
+ {
   "name": "provocation_face_me_coward_1",
   "pack": "ElevenLabs",
   "file": "ElevenLabs/provocation_face_me_coward_1.mp3",
@@ -244,6 +278,30 @@
   "pack": "ElevenLabs",
   "file": "ElevenLabs/ralliement_hold_the_line.mp3",
   "duration": 1.72
+ },
+ {
+  "name": "saut_atterrissage_1",
+  "pack": "ElevenLabs",
+  "file": "ElevenLabs/saut_atterrissage_1.mp3",
+  "duration": 1.04
+ },
+ {
+  "name": "saut_atterrissage_2",
+  "pack": "ElevenLabs",
+  "file": "ElevenLabs/saut_atterrissage_2.mp3",
+  "duration": 1.04
+ },
+ {
+  "name": "saut_voix_homme_1",
+  "pack": "ElevenLabs",
+  "file": "ElevenLabs/saut_voix_homme_1.mp3",
+  "duration": 0.84
+ },
+ {
+  "name": "saut_voix_homme_2",
+  "pack": "ElevenLabs",
+  "file": "ElevenLabs/saut_voix_homme_2.mp3",
+  "duration": 0.84
  },
  {
   "name": "fanfare",

@@ -618,10 +618,27 @@ export const BUILTIN_DEFS: Record<string, ParticleEffectDef> = {
     colors: stops([0, "#ffffff", 1], [0.5, "#d8b0ff", 0.9], [1, "#8040ff", 0]),
     optional: true,
   }),
+  // A small red cloud, first tried in the hands of a disarmed character; kept as an effect to place by hand.
+  // Written as settings from the start: its code recipe below plays these.
+  disarmCloud: def({
+    label: "Nuage rouge (mains désarmées)",
+    texture: "glow",
+    blend: "normal",
+    rate: 34,
+    shape: "sphere",
+    radius: 0.14,
+    direction: "random",
+    speed: [0.05, 0.2],
+    life: [0.7, 1.1],
+    size: [0.35, 0.6],
+    growth: 1.3,
+    colors: stops([0, "#fff0e6", 0.9], [0.45, "#ff6a4a", 0.7], [1, "#8a1c14", 0]),
+  }),
 };
 
 // Effets du code (pour ceux qui n'ont pas de réglages, et pour la comparaison avec leur conversion).
 export const CODE_RECIPES: Record<string, Recipe> = {
+  disarmCloud: (fx, at) => createFromDef(fx, at, BUILTIN_DEFS.disarmCloud, "disarmCloud"),
   fireCharge: P.fireCharge,
   frostCharge: P.frostCharge,
   fireTrail: P.fireTrail,

@@ -44,6 +44,14 @@ sprint ← lorc/sprint
 poisonBlade ← lorc/dripping-blade
 gangrene ← lorc/virus
 armorBreak ← delapouite/armor-downgrade
+batteringRam ← delapouite/ram-profile
+chainPull ← lorc/meat-hook
+protectiveLeap ← delapouite/jump-across
+spellReflect ← lorc/bolt-shield
+sacrificeLink ← lorc/chained-heart
+riposte ← lorc/sword-break
+disarmed (signe au-dessus de la tête, cercle barré ajouté) ← lorc/broadsword
+weaponThrow ← lorc/spinning-sword
 Effets sans compétence propre (icons/effects/) :
 stun ← delapouite/knocked-out-stars
 root ← delapouite/tree-roots

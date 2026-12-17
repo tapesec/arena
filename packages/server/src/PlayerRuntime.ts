@@ -1,4 +1,4 @@
-import { NO_INPUT, emptyStats, isIncapacitated, maxResource, movesBody, type ClassDef, type EffectKind, type MoveInput } from "@arena/shared";
+import { NO_INPUT, emptyStats, isIncapacitated, maxResource, movesBody, type ClassDef, type EffectKind, type ForcedMoveKind, type MoveInput, type Position } from "@arena/shared";
 import type { EffectState, PlayerState } from "./state";
 
 export interface ActiveEffect {
@@ -18,6 +18,26 @@ export interface ActiveEffect {
   ticks?: { abilityId: string; done: number; total: number; kind: "damage" | "heal" };
   // Copie synchronisée vers les clients.
   view: EffectState;
+}
+
+// Movement imposed by the server (thrown back, hauled in by a chain, leaping): the character follows a straight line
+// at the pace given by progress, whatever its input.
+export interface ForcedMove {
+  kind: ForcedMoveKind;
+  // Flat unit vector of the movement.
+  direction: { x: number; z: number };
+  elapsed: number;
+  duration: number;
+  // Meters covered along the direction after elapsed seconds, and those already asked of the character.
+  progress: (elapsed: number) => number;
+  travelled: number;
+  // Who caused it and with which ability.
+  sourceId: string;
+  abilityId: string;
+  // Knockback: seconds of stun when an obstacle stops the flight (0: none).
+  wallStun: number;
+  // Called when the movement ends by itself (a leap lands).
+  onEnd?: () => void;
 }
 
 // PV et ressource de départ d'un joueur selon sa classe : tout plein (mana pour les lanceurs, endurance sinon).
@@ -62,6 +82,12 @@ export class PlayerRuntime {
   stickMoving = false;
   // Charge en cours : cible, temps écoulé, temps passé bloqué, dégâts et stun à l'arrivée.
   charge: { targetId: string; elapsed: number; stuck: number; damage: number; stun: number } | null = null;
+  // Forced movement in progress (see ForcedMove), null: none.
+  forced: ForcedMove | null = null;
+  // Last time (game time) a hit was blocked by its shield or its guard cone: opens the reactive techniques (Riposte).
+  lastBlockAt = -Infinity;
+  // Disarmed: where its weapons lie, and how close it has to come to take them back.
+  droppedWeapons: (Position & { pickupRadius: number }) | null = null;
   // Bilan de la partie (récap de l'écran de fin).
   stats = emptyStats();
   // Zone protégée autour de la zone de départ de son équipe (contrôle de zones), null : aucune protection.

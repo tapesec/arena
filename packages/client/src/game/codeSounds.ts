@@ -66,4 +66,12 @@ export const ABILITY_SOUNDS: Record<string, { cast?: Cue[]; impact?: Cue[] }> = 
   taunt: { cast: [{ sound: "provocation_face_me_coward_1" }] },
   rallyCry: { cast: [{ sound: "ralliement_hold_the_line" }] },
   rampart: { cast: [{ sound: "hitPlateHeavy", rate: 0.8 }, { sound: "spellFire", rate: 0.6, volume: 0.7 }] },
+  // Guardian drafts (2026-12-16): placeholders from the existing sounds, until theirs are chosen.
+  batteringRam: { cast: [{ sound: "swingHeavy" }], impact: [{ sound: "hitPlateHeavy" }] },
+  chainPull: { cast: [{ sound: "swingHeavy", rate: 1.2 }], impact: [{ sound: "hitPlateHeavy", rate: 1.2, volume: 0.8 }] },
+  protectiveLeap: { cast: [{ sound: "swingHeavy", rate: 0.8 }], impact: [{ sound: "hitWood" }] },
+  spellReflect: { cast: [{ sound: "spellFantasy1", rate: 1.3 }] },
+  sacrificeLink: { impact: [{ sound: "spellFantasy0" }] },
+  riposte: { impact: [{ sound: "hitPlateHeavy", rate: 1.2 }] },
+  weaponThrow: { cast: [{ sound: "swingHeavy", rate: 1.2 }], impact: [{ sound: "hitPlateHeavy" }] },
 };

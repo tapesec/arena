@@ -101,6 +101,12 @@ export const PlayerState = schema(
     comboTarget: t.string().default(""),
     // Le Gardien fonce sur sa cible (Charge).
     charging: t.boolean().default(false),
+    // Movement imposed by the server ("knockback", "pull", "leap"; "" none): the client stops predicting, and draws
+    // the arc of a flight.
+    forced: t.string().default(""),
+    // Disarmed: where its weapons lie (meaningful only while the "disarmed" effect lasts).
+    weaponsX: t.float32().default(0),
+    weaponsZ: t.float32().default(0),
     // Chant du Barde en cours (id de la compétence : speedSong, secondWind ; "" si aucun).
     song: t.string().default(""),
     // Incantation en cours ("" si aucune), visible de tous pour pouvoir l'interrompre.

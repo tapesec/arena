@@ -323,11 +323,27 @@ export const CHARACTERS: Record<string, CharacterDef> = {
         charge: "",
         chargeImpact: "Mixamo_Sword_Shield_Attack",
         rampart: "",
+        // Catalogue drafted on 2026-12-16 (not playable yet): starting gestures picked in the animation catalogue,
+        // to tune on the animation page. No unpublished Mixamo file; four of them are not in the built libraries yet
+        // (listed in scripts/build-assets.mjs: rebuild with --animations before these abilities go live).
+        batteringRam: "Shield_Dash",
+        chainPull: "Spell_Simple_Shoot",
+        protectiveLeap: "Sword_Dash",
+        spellReflect: "Sword_Block",
+        sacrificeLink: "Mixamo_Cast_1H",
+        riposte: "Sword_UpperCut",
+        weaponThrow: "OverhandThrow",
         default: "Yes",
       },
       // Trois gestes trop longs, accélérés d'autant : la Frappe handicapante (2,33 s) passe à 1,5 s, la plus courte ;
       // la Provocation (2,83 s) à 1,8 s et le Cri de ralliement (3,17 s) à 2 s.
-      abilityRates: { cripplingStrike: GARDIEN_GESTURE_RATE, taunt: GARDIEN_GESTURE_RATE, rallyCry: GARDIEN_GESTURE_RATE },
+      // The dash of the Protective Leap (1.57 s) is sped up to about 1 s.
+      abilityRates: {
+        cripplingStrike: GARDIEN_GESTURE_RATE,
+        taunt: GARDIEN_GESTURE_RATE,
+        rallyCry: GARDIEN_GESTURE_RATE,
+        protectiveLeap: GARDIEN_GESTURE_RATE,
+      },
       stances: { charge: "Sprint_Loop", rampart: "Mixamo_Shield_Block_Idle" },
     },
   },

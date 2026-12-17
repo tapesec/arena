@@ -1,0 +1,208 @@
+# Format 3v3 et progression — notes de conception
+
+> Trace de la réflexion des 2026-12-15 et 2026-12-16. Rien n'est construit. Ce document sépare ce qui est **décidé**, ce
+> qui est **proposé sans être tranché**, et ce qui reste **ouvert**. Une fois le format arrêté, il rejoindra `gdd.md`.
+
+## Intention
+
+Un format plus accessible que le 8v8 (8 compétences par personnage, zones à prendre, Kraken au milieu) : du **3v3 sur
+une carte plus petite**, avec peu de boutons et un combat plus dynamique. Le joueur gagne de l'expérience en jouant,
+débloque des compétences et des artefacts, et arrive au 8v8.
+
+Le jeu vise un mélange : la **profondeur tactique de DAoC** (rôles, synergie de groupe, interruptions, contrôles), avec
+un **catalogue de compétences à la WoW ou à la Guild Wars**, dans lequel on choisit un nombre limité de compétences.
+
+## Décidé (2026-12-16)
+
+### Barre et catalogue
+
+- **Barre du 3v3 : 4 compétences + 1 relique**, soit 5 boutons.
+- **Catalogue accumulé** : le joueur débloque des compétences avec de l'expérience et compose sa barre parmi celles
+  qu'il possède.
+- **Pas de taille limite au catalogue** : de nouvelles compétences à débloquer s'ajoutent au fil du temps.
+- **Plus d'ultime** : la notion disparaît. Jusqu'ici, les ultimes n'ont rien apporté de particulier : ce sont des
+  compétences comme les autres. Une compétence peut toujours avoir une longue recharge, sans statut à part. À
+  répercuter le moment venu dans `gdd.md` (règle « un ultime au plus » de la progression du 2026-11-09) et dans
+  l'interface (liseré doré et étoile de la touche 8, infobulle « Ultime », écran de choix des classes).
+
+### Orientation des compétences
+
+Le catalogue doit apporter, par rapport aux kits actuels :
+
+- plus de compétences à **déclenchement instantané** ;
+- plus de **mobilité** ;
+- plus de **moyens de défense**.
+
+### Artefacts
+
+- Deux emplacements : une **arme** et une **relique**, choisies dans un catalogue accumulé comme les compétences.
+- **Arme** : passive. **Relique** : active, c'est le cinquième bouton de la barre.
+- Un artefact peut donner un **bonus chiffré simple** (par exemple +5 % de dégâts). Le nombre d'emplacements étant
+  limité, le prendre, c'est renoncer à un autre : le choix reste tactique. Le but est le choix, pas la montée en
+  puissance verticale.
+- **Pas d'armure en artefact** : on se contente des armes.
+
+### Apparences
+
+- Les apparences (skins) sont **cosmétiques** et remplacent le **personnage entier** (un nouvel asset complet, comme
+  dans League of Legends), pas une pièce d'armure isolée.
+
+### Public visé
+
+- D'abord les joueurs qui aiment le combat de groupe à la DAoC, joignables par leurs communautés. Le tab-target et les
+  rôles marqués sont gardés ; ce qui a vieilli est modernisé (pertes de contrôle longues, dépendance totale à un autre
+  joueur, rythme lent).
+
+## Ciblage
+
+**Le besoin** (2026-12-16) : pouvoir cibler l'ennemi **le plus proche même quand on a déjà une cible**. Aujourd'hui,
+une compétence lancée sans cible en choisit une d'office, mais elle garde la cible déjà choisie ; et Tab (ou l'icône de
+cible sur téléphone) parcourt les ennemis à partir de la cible en cours, sans revenir au plus proche.
+
+**Décidé (2026-12-16) : Tab et l'icône de cible ciblent le plus proche d'abord.** Un appui cible l'ennemi le plus proche (en ligne de vue
+d'abord) ; s'il est déjà la cible, le suivant. Des appuis rapprochés (moins de 1,5 s d'écart environ) continuent le
+parcours vers les suivants. Une seule touche garde les deux usages, comme le Tab de WoW. **À ne pas faire tout de suite
+en 8v8** : on verra plus tard.
+
+Propositions, non tranchées :
+
+- **Cadres de l'équipe adverse en 3v3.** Trois portraits ennemis, en miroir de la fenêtre de groupe : un appui (ou une
+  touche) cible directement l'ennemi voulu, et le cadre montre sa vie, son incantation et ses contrôles. Avec 3
+  ennemis, c'est plus rapide et plus sûr que de parcourir. C'est ce que font les cadres d'arène de WoW et les
+  portraits de Wild Rift.
+- **Plus tard, si le besoin se confirme : « cibler celui qui me frappe »**, comme le « dernier attaquant » de DAoC.
+
+Écarté : **changer de cible automatiquement en lançant une compétence** alors qu'une cible ennemie est choisie. Le jeu
+frapperait un ennemi que le joueur n'a pas voulu, un ennemi sous Mez par exemple, dont il casserait le contrôle.
+
+## Arène et victoire
+
+Décidé (2026-12-16) :
+
+- **Arène ronde de 40 × 40 m**, comme une arène de gladiateurs, avec **2 portes**, une de chaque côté. La **zone
+  d'apparition** de chaque équipe est la petite salle derrière sa porte.
+
+- **Des manches en match à mort**, sans objectif à prendre. Une manche se gagne en éliminant toute l'équipe adverse ;
+  tout le monde revient ensemble à la manche suivante.
+- **2 manches gagnantes.**
+- **2 minutes de combat libre au plus par manche** ; passé ce délai, la **zone se resserre** sur le centre (le
+  resserrement du 8v8 existe déjà). Il empêche de fuir ou de se cacher, et ses dégâts en pourcentage de la vie
+  finissent par dépasser les soins.
+
+Propositions pour les manches, non tranchées :
+
+- **Durée du resserrement** : 30 s environ jusqu'au centre, pour qu'une manche ne dépasse pas 2 min 30 et une partie
+  en trois manches 8 min.
+- **Remise à neuf entre les manches** : vie, ressource et recharges. Pause de quelques secondes dans les salles, portes
+  fermées.
+- **Égalité** (les derniers meurent ensemble dans la zone) : manche rejouée.
+
+À surveiller dans le prototype :
+
+- **Le Gardien** : en élimination pure, personne n'est obligé de le frapper. Il doit peser par la protection d'un
+  allié (Garde, Interception) et par ses contrôles, sinon il sera délaissé.
+- **Le Prêtre** : une équipe qui en a un contre une équipe qui n'en a pas.
+- **Le premier mort** : à 3 contre 2, la manche est souvent pliée ; des manches courtes rendent cela supportable.
+
+Écarté pour l'instant (2026-12-16), à reprendre peut-être comme second mode : un **objectif au milieu** qui rapporte
+des points, le premier camp au seuil empêchant l'autre de réapparaître, avec réapparition simultanée de l'équipe
+entièrement morte. Pistes d'objectif évoquées : un astre à porter (le camp marque tant qu'il le porte, passe à un
+allié ciblé), une relique à emporter à la porte adverse, un rituel interruptible sur un autel, des éclats à garder sur
+soi. Piège relevé : une équipe en tête a intérêt à ne pas achever le dernier adversaire.
+
+## Classes et catalogues
+
+Décidé (2026-12-16) : **on garde les mêmes 5 classes pour le moment**. Leur catalogue s'étoffe, en commençant par le
+Gardien.
+
+Sur les contrôles : les **immunités** seront plutôt **raccourcies** qu'allongées, et les durées (le stun de 4 s de la
+Charge, par exemple) s'ajusteront au fur et à mesure des essais.
+
+### Gardien : sept compétences au catalogue (2026-12-16, règles écrites le 2026-12-17)
+
+Le Gardien est un tank qui défend, mais qui peut aussi se projeter pour étourdir et faire des dégâts, et projeter les
+autres. Sa Charge le fait déjà ; sept compétences s'ajoutent à son catalogue. Leurs **règles sont écrites sur le
+serveur** (`packages/server/src/CombatSystem.ts`, tests dans `CombatSystem.test.ts`) et la page de réglage les liste,
+mais elles ne sont **pas encore sur la barre du Gardien** : elles restent « à débloquer » (`unlockable`), en attendant
+que le joueur puisse en choisir certaines dans le format 3v3. Toutes les valeurs sont provisoires.
+
+| Compétence | Effet | Coût | Recharge | Icône | Geste de départ |
+|---|---|---|---|---|---|
+| **Coup de bélier** (`batteringRam`) | 50 dégâts, projette la cible 8 m en arrière, en cloche (3 m de haut au plus, 0,8 s de vol), interrompt. Contre un mur ou un pilier : stun 1,5 s. Au contact. | 30 | 15 s | tête de bélier | `Shield_Dash` (charge, bouclier en avant) |
+| **Chaîne** (`chainPull`) | Lance un grappin au bout d'une chaîne sur un ennemi entre 6 et 20 m (0,3 s de vol) et le ramène en 3 à-coups (0,9 s) jusqu'à 2 m du Gardien. | 30 | 30 s | chaîne et crochet | `Spell_Simple_Shoot` (bras projeté en avant) |
+| **Bond protecteur** (`protectiveLeap`) | Saute vers un allié (20 m, en cloche : 2,5 m de haut, 0,7 s) et atterrit à 1,5 m de lui, face à lui. Pendant 5 s, un cône devant le Gardien (90°, 5 m, il tourne avec lui) : tout coup au corps à corps porté à un allié dont le corps est dans le cône, même en partie, est bloqué. | 25 | 15 s | saut | `Sword_Dash` (ruée en avant), accéléré |
+| **Renvoi de sort** (`spellReflect`) | 5 s : tout sort qui vise le Gardien repart sur son lanceur, dégâts et effets négatifs compris (stun, mez, ralentissement, poison…). | 25 | 30 s | bouclier et éclairs | `Sword_Block` (parade) |
+| **Lien de sacrifice** (`sacrificeLink`) | 8 s : le Gardien subit 30 % des dégâts d'un allié (20 m) à sa place. | 25 | 30 s | cœur enchaîné | `Mixamo_Cast_1H` (bras levé puis tendu) |
+| **Riposte** (`riposte`) | Après un blocage : 120 dégâts et désarme. Les armes de la cible sont éjectées de ses mains et retombent 3 m derrière elle : ni coup d'arme ni technique tant qu'elle n'a pas marché dessus (à 1 m), sinon elles lui reviennent seules au bout de 5 s. Technique de mêlée. | 15 | — | épée brisée | `Sword_UpperCut` (coup de bas en haut) |
+| **Lancer d'arme** (`weaponThrow`) | 20 m, instantané : 200 dégâts et snare 4 s. L'arme du Gardien vole en tournoyant puis revient dans sa main. | 25 | 12 s | épée qui tournoie | `OverhandThrow` (lancer par-dessus l'épaule) |
+
+- « Bond protecteur » est le nom retenu pour l'idée appelée « Intervention » dans la discussion : le Prêtre a déjà
+  une « Intervention divine » et le Gardien une « Interception ».
+- **Autres gestes du catalogue à essayer** : `Sprint_Shield_Loop` (course bouclier levé) pour le bond ;
+  `Mixamo_Shield_Block` pour le renvoi de sort et `Mixamo_Shield_Impact` pour un coup encaissé (fichiers Mixamo pas
+  encore publiés) ; `Hit_Knockback` (projeté en arrière) pour la cible du Coup de bélier ; `Sword_GroundPound` ou
+  `Idle_Shield_Break` (garde brisée) pour la cible désarmée.
+- **Écartée le 2026-12-16** : la Bascule (faire passer la cible derrière soi), jugée peu convaincante.
+- **Écarté le 2026-12-17** : le Mur de bouclier (6 s de blocage de face).
+- **Règles écrites sur le serveur (2026-12-17)**, avec ces choix à confirmer :
+  - *Déplacement forcé* (projeté, tiré, bond) : mené par le serveur, avec les collisions ; la cible ne peut rien faire
+    pendant le trajet ; les incantations sont interrompues ; le Kraken n'est ni déplacé ni désarmé. Pas d'immunité
+    propre pour l'instant.
+  - *Bond protecteur* : le cône commence à l'atterrissage ; il ne protège que les alliés (pas le Gardien lui-même) et
+    bloque entièrement le coup ; un Gardien étourdi ne protège plus. Un blocage du cône ouvre aussi la Riposte.
+  - *Riposte* : utilisable dans les 5 s qui suivent un blocage (bouclier ou cône). Désarmé : ni coup d'arme ni
+    technique de mêlée, ni Lancer d'arme ; les sorts restent possibles.
+  - *Renvoi de sort* : tous les sorts magiques à cible unique pendant 5 s (pas les zones, pas les techniques
+    d'endurance) ; le sort renvoyé frappe son lanceur avec le Gardien pour auteur.
+  - *Lien de sacrifice* : la part du Gardien (30 %) est prise sur les dégâts finaux, tics compris ; elle n'est ni
+    esquivée ni bloquée, ne l'interrompt pas, et peut le tuer. Un seul allié lié à la fois ; le lien tombe si le
+    Gardien meurt.
+  - *Lancer d'arme* : coût et recharge pris tout de suite, dégâts et snare à la fin du geste (1,33 s, `release`) ; rien
+    si le Gardien meurt entre-temps. Le Gardien peut bouger pendant le geste, et la portée n'est pas revérifiée.
+- **Avant qu'elles deviennent jouables** : reconstruire les bibliothèques d'animations
+  (`node scripts/build-assets.mjs --animations`, quatre animations ajoutées à la liste) et publier les assets.
+
+## Proposé, non tranché
+
+- **Armes propres à chaque classe, reliques communes à toutes** : la relique porte l'autonomie (esquive, purge, petit
+  soin) qui rend une classe spécialisée viable à trois.
+- **Soigneur** : le remplissage par bots met un Prêtre en face dès qu'une équipe en a un ; la zone qui rétrécit borne
+  les manches.
+- **Changement d'artefact entre deux manches**, pour s'adapter à la composition adverse.
+- **Techniques réactives** (après une parade, une esquive, un blocage), pour qu'une défense réussie ouvre une attaque.
+- **Déblocage par paliers de concepts** : compétences, ordres aux bots, mode zones, 8v8 ; à la place d'une
+  partie du tutoriel.
+- **Verrou du 8v8** court (quelques parties jouées, pas gagnées) et contournable par un lien d'invitation ; ou le 8v8
+  en rendez-vous à heure fixe plutôt qu'en file permanente.
+- **Premières parties** : 1 humain et 2 bots contre 3 bots, puis des humains.
+
+## Ouvert
+
+- **Compétences fixes** : la décision du 2026-11-09 prévoit 3 fixes sur 8 en 8v8. Combien en 3v3 (aucune, 1, 2) ?
+- **Barre du 8v8** : reste-t-elle à 8 compétences, avec la relique en plus ? Reporté (2026-12-16) : on verra plus tard.
+- **Incantation interrompue par le mouvement** : gardée telle quelle en 3v3, ou assouplie ?
+- **Expérience** : ce qui en rapporte (partie jouée, victoire), le rythme des déblocages, par compte ou par classe.
+- **Comptes** : aujourd'hui, seulement un pseudo retenu par le navigateur. Une progression demande une identité
+  durable (au minimum un compte invité lié à l'appareil) et une base de données.
+- **Bots** : chaque compétence et chaque relique ajoutée est une action de plus à noter pour eux.
+
+## À vérifier avant de construire
+
+- **Où les joueurs décrochent** aujourd'hui (chargement, tutoriel, première partie, retour) : à lire dans la
+  télémétrie. Si la perte est avant la première partie, le 3v3 ne la règle pas.
+- **Le 3v3 est-il amusant en tab-target** : prototype nu (classes actuelles, barre réduite, petite carte, bots, sans
+  compte ni progression). Critère : après une manche perdue, le joueur sait-il ce qu'il aurait pu faire autrement ?
+- **Artefacts dominants** : si un artefact est pris par une large majorité des joueurs d'une classe, le sacrifice n'en
+  est plus un. Le simulateur de parties (`scripts/simulate-matches.ts`) peut le repérer avec des bots.
+
+## Références citées
+
+- **Guild Wars 1** : barre limitée choisie dans un catalogue débloqué ; les mêmes compétences en petites arènes et en
+  8v8.
+- **Final Fantasy XIV, Crystalline Conflict** : tab-target, kits réduits à quelques boutons, matchs de 5 min.
+- **Guild Wars 2** : tab-target avec esquive et zones au sol.
+- **WoW Arena 3v3** : trinité en tab-target ; méta « soigneur + 2 dégâts », matchs longs corrigés par la baisse
+  progressive des soins ; piliers et ligne de vue au cœur du jeu.
+- **Battlerite** : manches courtes sans réapparition, zone qui rétrécit, orbe au centre ; mort faute de progression.
+- **Brawl Stars** : 3v3, 3 boutons, modes débloqués par paliers ; progression verticale critiquée.
+- **DAoC, Trials of Atlantis** : artefacts obligatoires et longs à obtenir, l'écueil à éviter.

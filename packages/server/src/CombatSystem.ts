@@ -13,7 +13,10 @@ import {
   IMMUNITY_DURATION,
   INTERCEPT_RANGE,
   MOVE_SPEED,
+  PLAYER_RADIUS,
+  ARENA,
   RAMPART_RADIUS,
+  REACTIVE_WINDOW,
   NO_INPUT,
   SHIELD_BLOCK_CHANCE,
   SONG_RANGE,
@@ -23,6 +26,13 @@ import {
   TECHNIQUE_GCD,
   COMBO_WINDOW,
   barAbilities,
+  disarmDrop,
+  guardConeOf,
+  inGuardCone,
+  knockbackArc,
+  leapArc,
+  pullProgress,
+  reachesWeapons,
   chainStep,
   distance,
   facingTowards,
@@ -54,7 +64,7 @@ import {
   BOSS_TEAM,
   CONTROL_RULES,
 } from "@arena/shared";
-import { initVitals, type ActiveEffect, type PlayerRuntime } from "./PlayerRuntime";
+import { initVitals, type ActiveEffect, type ForcedMove, type PlayerRuntime } from "./PlayerRuntime";
 import { addEffect, removeEffect } from "./combat/effectStore";
 import { affectedBy, areEnemies, areaCenter, pickTarget, shieldError, spawnShielded, validateTarget } from "./combat/targeting";
 import { comboError, costOf, dexterityFactor, isSong, powerFactor, splitHealShares, stopsSong, updateRegen, withFalloff } from "./combat/rules";
@@ -72,7 +82,11 @@ export interface CombatOutput {
 const IMMUNITY_EFFECTS: Record<CrowdControl, EffectKind> = { mez: "immuneMez", stun: "immuneStun", root: "immuneRoot" };
 
 // Effets posés par un joueur sur d'autres, qui disparaissent à sa mort ou à son départ.
-const LINKED_EFFECTS: EffectKind[] = ["buffHp", "buffStrength", "buffDexterity", "guarded", "intercept", "taunted"];
+const LINKED_EFFECTS: EffectKind[] = ["buffHp", "buffStrength", "buffDexterity", "guarded", "intercept", "taunted", "sacrificeLink"];
+// Cone in front of a Guardian under Protective Leap: melee hits on the allies standing in it are blocked.
+const GUARD_CONE = guardConeOf(getAbility("protectiveLeap")) ?? { angle: 90, length: 5 };
+// A forced movement is stopped by an obstacle when the character covers less than this share of a step along its line.
+const FORCED_BLOCKED_SHARE = 0.85;
 
 // Distance à laquelle la Charge s'arrête devant sa cible (bien à portée de mêlée).
 const CHARGE_STOP_DISTANCE = 1.5;
@@ -105,6 +119,9 @@ export class CombatSystem {
   get now(): number {
     return this.time;
   }
+
+  // Abilities used whose effects are still to come (AbilityDef.release: a thrown weapon in the air).
+  private pending: { at: number; casterId: string; targetId: string; run: (caster: PlayerRuntime, target: PlayerRuntime) => void }[] = [];
 
   // Dernière élimination et son instant (le récap de fin dit si c'est elle qui a terminé la partie).
   lastKill: { event: KillEvent; time: number } | null = null;
@@ -301,6 +318,7 @@ export class CombatSystem {
     const alive = [...this.players.values()].filter((p) => p.alive);
     for (const p of alive) this.updateEffectTimers(p, dt);
     for (const p of alive) this.updateDerivedEffects(p);
+    for (const p of alive) this.updateDroppedWeapons(p);
     // Le suivi vise la cible là où elle était au début du tic, quel que soit l'ordre des déplacements : le client
     // prédit son propre déplacement de la même façon.
     this.tickStart = new Map(alive.map((p) => [p.id, { x: p.state.x, z: p.state.z }]));
@@ -308,6 +326,7 @@ export class CombatSystem {
       this.updateMovement(p, dt);
       updateRegen(p, dt);
     }
+    this.resolvePending();
     // Les actions sont résolues après tous les déplacements, sur des positions à jour.
     for (const p of alive) {
       if (!p.alive) continue;
@@ -330,6 +349,8 @@ export class CombatSystem {
     // Temps passé sous la dernière commande reçue : le client en déduit ce qu'il lui reste à rejouer (prédiction).
     // Pas pour les bots, qui n'envoient pas de commandes numérotées (inutile de synchroniser ce champ à chaque tic).
     if (state.inputSeq > 0) state.inputTime += dt;
+    // Thrown, hauled or leaping: the movement goes on whatever its state (a stunned target still flies).
+    if (player.forced) return this.updateForced(player, dt);
     if (player.charge) return this.updateCharge(player, dt);
     this.updateLock(player);
     if (player.incapacitated) return;
@@ -386,7 +407,8 @@ export class CombatSystem {
     // Le délai entre deux coups s'écoule même hors portée : le premier coup part dès le contact.
     attacker.swingTimer = Math.max(0, attacker.swingTimer - dt);
     if (attacker.state.comboAbility && this.time > attacker.comboExpiresAt) this.clearCombo(attacker);
-    if (!attacker.state.attacking || attacker.incapacitated) return;
+    // Disarmed, or carried by a forced movement: no weapon hit meanwhile (the attack resumes afterwards).
+    if (!attacker.state.attacking || attacker.incapacitated || attacker.forced || attacker.has("disarmed")) return;
 
     const target = attacker.targetId ? this.players.get(attacker.targetId) : undefined;
     if (!target?.alive || !this.areEnemies(attacker, target)) {
@@ -431,7 +453,7 @@ export class CombatSystem {
       caster.state.queuedAbility = "";
       return;
     }
-    if (this.time < caster.techniqueReadyAt || caster.incapacitated || caster.charge) return;
+    if (this.time < caster.techniqueReadyAt || caster.incapacitated || caster.charge || caster.forced) return;
     if (!isInMeleeRange(caster.state, target.state) || !hasLineOfSight(caster.state, target.state) || !isFacing(caster.state, target.state)) return;
     caster.state.queuedAbility = "";
     const queued = this.chainedAbility(caster, pressed);
@@ -465,8 +487,10 @@ export class CombatSystem {
   // --- Compétences ---
 
   private checkCanUse(caster: PlayerRuntime, ability: AbilityDef, ignoreMovement = false): GameErrorCode | null {
-    if (caster.incapacitated) return "incapacitated";
+    if (caster.incapacitated || caster.forced) return "incapacitated";
     if (caster.charge) return "charging";
+    if ((ability.melee || ability.weapon) && caster.has("disarmed")) return "disarmed";
+    if (ability.reactive === "block" && this.time - caster.lastBlockAt > REACTIVE_WINDOW) return "needBlock";
     if (ability.effects.some((e) => e.type === "charge") && caster.has("root")) return "rooted";
     if (caster.state.castAbility) return "alreadyCasting";
     if (caster.has("silenced") && isMagic(ability)) return "silenced";
@@ -511,7 +535,43 @@ export class CombatSystem {
     }
     const used: AbilityUsedEvent = { casterId: caster.id, abilityId: ability.id, targetId };
     this.out.broadcast("ability", used, [caster.id, targetId]);
+    // The gesture starts now, its effects come at its end (a thrown weapon).
+    // A reactive technique spends the block that opened it.
+    if (ability.reactive) caster.lastBlockAt = -Infinity;
+    if (ability.release) {
+      // Lost if, when the weapon leaves, the caster cannot throw it (controlled, disarmed) or the target cannot be
+      // hit (protected zone, out of sight). The range is not checked again: the throw was aimed at the start.
+      this.pending.push({
+        at: this.time + ability.release,
+        casterId: caster.id,
+        targetId,
+        run: (thrower, target) => {
+          if (thrower.incapacitated || (ability.weapon && thrower.has("disarmed"))) return;
+          if (target !== thrower && (spawnShielded(thrower, target) || !hasLineOfSight(thrower.state, target.state))) return;
+          this.applyAbility(thrower, ability, targetId);
+        },
+      });
+      return false;
+    }
+    return this.applyAbility(caster, ability, targetId);
+  }
 
+  // Effects still to come (AbilityDef.release, the flight of a hook), once their time has come. Nothing happens if
+  // the caster died meanwhile; a target that died or left is not hit.
+  private resolvePending() {
+    if (!this.pending.length) return;
+    const due = this.pending.filter((p) => p.at <= this.time);
+    if (!due.length) return;
+    this.pending = this.pending.filter((p) => p.at > this.time);
+    for (const { casterId, targetId, run } of due) {
+      const caster = this.players.get(casterId);
+      const target = this.players.get(targetId);
+      if (caster?.alive && target?.alive) run(caster, target);
+    }
+  }
+
+  // Applies the effects of an ability to everyone it reaches. True if a melee attack landed on its target.
+  private applyAbility(caster: PlayerRuntime, ability: AbilityDef, targetId: string): boolean {
     const center = areaCenter(this.players, caster, ability, targetId);
     const affected = affectedBy(this.players, caster, ability, targetId);
     const split = ability.effects.find((effect) => effect.type === "splitHeal");
@@ -524,6 +584,17 @@ export class CombatSystem {
       let target = reached;
       // Pris pour cible par une attaque ou un effet hostile, même évité : le Chant de vitesse attend le calme.
       if (offensive) target.lastEngagedAt = this.time;
+      // Spell Reflect: a spell aimed at the Guardian (not a zone) goes back to its caster, damage and negative
+      // effects included; the Guardian is then its source.
+      if (offensive && isMagic(ability) && !ability.radius && target !== caster && target.has("spellReflect") && this.areEnemies(caster, target)) {
+        this.emit({ kind: "reflected", sourceId: target.id, targetId: caster.id, abilityId: ability.id });
+        caster.lastEngagedAt = this.time;
+        for (const effect of ability.effects) {
+          if (!caster.alive) break;
+          this.applyEffect(target, ability, caster, effect);
+        }
+        continue;
+      }
       if (meleeAttack) {
         // Attaque spéciale de mêlée : un Gardien qui intercepte la prend en entier à la place de sa cible (dégâts et
         // effets : silence, poison, affaiblissements…). Puis l'évitement est tranché une fois, avant ses effets :
@@ -719,6 +790,100 @@ export class CombatSystem {
       case "guard":
         this.toggleGuard(caster, target, ability.id);
         break;
+      case "knockback": {
+        if (this.unmovable(caster, target, ability.id)) break;
+        const wallStun = effect.wallStun;
+        this.startForced(target, {
+          kind: "knockback",
+          direction: this.directionBetween(caster, target, 1),
+          duration: effect.airTime,
+          progress: (elapsed) => knockbackArc(effect, elapsed).travelled,
+          sourceId: caster.id,
+          abilityId: ability.id,
+          wallStun,
+        });
+        break;
+      }
+      case "pull": {
+        if (this.unmovable(caster, target, ability.id)) break;
+        // The haul starts when the hook bites, after its flight: up to stop meters from the caster, along the line
+        // between them at that moment. A target that reached a protected zone meanwhile is left alone.
+        this.pending.push({
+          at: this.time + effect.flight,
+          casterId: caster.id,
+          targetId: target.id,
+          run: (puller, caught) => {
+            const length = Math.max(0, distance(puller.state, caught.state) - effect.stop);
+            if (length <= 0 || spawnShielded(puller, caught)) return;
+            this.startForced(caught, {
+              kind: "pull",
+              direction: this.directionBetween(caught, puller, -1),
+              duration: effect.duration,
+              progress: (elapsed) => pullProgress(effect, elapsed) * length,
+              sourceId: puller.id,
+              abilityId: ability.id,
+              wallStun: 0,
+            });
+          },
+        });
+        break;
+      }
+      case "leap": {
+        // The caster jumps towards the ally and lands next to it, facing it.
+        const gap = distance(caster.state, target.state);
+        if (gap > 1e-6) {
+          caster.state.facing = facingTowards(caster.state, target.state);
+          // Held right click imposes the mouse's orientation every tick: it follows (see turnTowardsEnemy).
+          if (caster.input.steer) caster.input = { ...caster.input, yaw: caster.state.facing };
+        }
+        this.startForced(caster, {
+          kind: "leap",
+          direction: this.directionBetween(caster, target, 1),
+          duration: effect.airTime,
+          progress: (elapsed) => leapArc(effect, gap, elapsed).travelled,
+          sourceId: caster.id,
+          abilityId: ability.id,
+          wallStun: 0,
+        });
+        break;
+      }
+      case "guardCone": {
+        // The protection starts when the Guardian lands (at once without a leap).
+        const protect = () => {
+          if (!caster.alive) return;
+          addEffect(caster, "guardCone", effect.duration, caster.id);
+          this.emit({ kind: "buff", sourceId: caster.id, targetId: caster.id, abilityId: ability.id, detail: "guardCone" });
+        };
+        if (caster.forced?.kind === "leap") caster.forced.onEnd = protect;
+        else protect();
+        break;
+      }
+      case "sacrifice":
+        // One link per Guardian: linking another ally frees the first.
+        for (const p of this.players.values()) {
+          const link = p.getEffect("sacrificeLink");
+          if (link?.sourceId === caster.id && p !== target) removeEffect(p, link);
+        }
+        addEffect(target, "sacrificeLink", effect.duration, caster.id, { value: effect.share });
+        this.emit({ kind: "buff", sourceId: caster.id, targetId: target.id, abilityId: ability.id, detail: "sacrificeLink" });
+        break;
+      case "disarm": {
+        // Bosses keep their weapons, like they shrug off controls.
+        if (target.state.team === BOSS_TEAM) {
+          this.emit({ kind: "immune", sourceId: caster.id, targetId: target.id, abilityId: ability.id, detail: "disarmed" });
+          break;
+        }
+        // value: how far the weapons fly, for the clients that draw them.
+        addEffect(target, "disarmed", effect.duration, caster.id, { value: effect.distance });
+        // Where the weapons can lie: an obstacle on their way stops them.
+        const drop = ARENA.move(target.state, disarmDrop(caster.state, target.state, effect), PLAYER_RADIUS);
+        target.droppedWeapons = { x: drop.x, z: drop.z, pickupRadius: effect.pickupRadius };
+        target.state.weaponsX = drop.x;
+        target.state.weaponsZ = drop.z;
+        target.state.queuedAbility = "";
+        this.emit({ kind: "cc", sourceId: caster.id, targetId: target.id, abilityId: ability.id, detail: "disarmed" });
+        break;
+      }
       case "intercept":
         addEffect(target, "intercept", effect.duration, caster.id);
         break;
@@ -757,7 +922,9 @@ export class CombatSystem {
     abilityId: string,
     // melee : coup de mêlée (critique, évitement, Brise armure) ; avoidanceDone : évitement et interception déjà
     // tranchés (attaque spéciale, Charge) ; dot : tic d'un effet sur la durée.
-    { melee = false, avoidanceDone = false, dot = false }: { melee?: boolean; avoidanceDone?: boolean; dot?: boolean } = {},
+    // shared: the part of a hit a Guardian takes through its Sacrifice Link: already computed, it is neither
+    // increased, avoided, intercepted nor shared again, and does not interrupt.
+    { melee = false, avoidanceDone = false, dot = false, shared = false }: { melee?: boolean; avoidanceDone?: boolean; dot?: boolean; shared?: boolean } = {},
   ) {
     if (!target.alive) return;
     // Zone de départ protégée : un coup, une flèche ou un tic qui passe sa limite ne porte pas.
@@ -766,23 +933,12 @@ export class CombatSystem {
     target.lastEngagedAt = this.time;
 
     // Interception : le Gardien prend le coup s'il est assez proche (une attaque spéciale l'a déjà tranchée).
-    if (!dot && !avoidanceDone) target = this.redirectToInterceptor(source, target, abilityId);
+    if (!dot && !avoidanceDone && !shared) target = this.redirectToInterceptor(source, target, abilityId);
     // Le Gardien qui intercepte peut être, lui, protégé (ou hors d'atteinte depuis une zone protégée).
     if (spawnShielded(source, target)) return;
 
-    // Buff de puissance : plus de dégâts, en mêlée comme avec les sorts (tics compris).
-    amount *= powerFactor(source);
-    // Faveur du Kraken : le camp qui l'a achevé frappe plus fort (dégâts physiques et magiques).
-    if (source.has("krakenBlessing")) amount *= 1 + CONTROL_RULES.bossBuffPercent / 100;
-    // Dernier carré : l'équipe en infériorité, réduite à quelques survivants, frappe plus fort.
-    amount *= 1 + this.lastStand(source.state.team);
-    // Brise armure : la cible subit plus de dégâts de mêlée (attaques automatiques et techniques).
-    if (melee && target.has("armorBroken")) amount *= 1 + ARMOR_BREAK_BONUS;
-
-    // Provoqué : la cible d'un Gardien inflige moins de dégâts à tout autre que lui.
-    const taunt = source.getEffect("taunted");
-    if (taunt && taunt.sourceId !== target.id) amount *= TAUNT_DAMAGE_FACTOR;
-
+    if (shared) melee = false;
+    else amount = this.increasedDamage(source, target, amount, melee);
     let crit = false;
     if (melee) {
       target.lastMeleeHitAt = this.time;
@@ -790,12 +946,21 @@ export class CombatSystem {
       if (!avoidanceDone && this.avoidMelee(source, target, abilityId)) return;
       crit = source.has("rage") || this.random() < CRIT_CHANCE;
       if (crit) amount *= CRIT_MULTIPLIER;
-    } else if (source.has("arcanePower")) {
+    } else if (!shared && source.has("arcanePower")) {
       // Puissance arcanique : tous les sorts de dégâts sont critiques, tics de la Brûlure compris.
       crit = true;
       amount *= CRIT_MULTIPLIER;
     }
     amount = Math.round(amount);
+
+    // Sacrifice Link: the Guardian who cast it takes its share of the hit in the target's place.
+    const link = shared ? undefined : target.getEffect("sacrificeLink");
+    const guardian = link ? this.players.get(link.sourceId) : undefined;
+    if (link && guardian?.alive && guardian !== target && !spawnShielded(source, guardian)) {
+      const share = Math.round(amount * link.value);
+      amount -= share;
+      if (share > 0) this.dealDamage(source, guardian, share, abilityId, { dot, shared: true });
+    }
 
     const state = target.state;
     const hpBefore = state.hp;
@@ -806,7 +971,7 @@ export class CombatSystem {
     if (enemy) source.stats.damage += hpBefore - state.hp;
     this.onDamage?.(source, target, hpBefore - state.hp);
     if (killed && enemy) source.stats.kills++;
-    this.emit({ kind: "damage", sourceId: source.id, targetId: target.id, abilityId, amount, crit, killed, ...(dot && { dot }), ...(melee && { melee }) });
+    this.emit({ kind: "damage", sourceId: source.id, targetId: target.id, abilityId, amount, crit, killed, ...((dot || shared) && { dot: true }), ...(melee && { melee }) });
 
     if (killed) {
       this.handleDeath(target);
@@ -825,11 +990,28 @@ export class CombatSystem {
       return;
     }
     // Tout dégât interrompt l'incantation (sauf Concentration, et sauf un dot) et brise mez et root.
-    if (state.castAbility && !target.castProtected && !dot) this.interrupt(target, "damage");
+    if (state.castAbility && !target.castProtected && !dot && !shared) this.interrupt(target, "damage");
     for (const kind of ["mez", "root"] as const) {
       const control = target.getEffect(kind);
       if (control) removeEffect(target, control);
     }
+  }
+
+  // Damage of a hit once the bonuses of its source and the weaknesses of its target are counted.
+  private increasedDamage(source: PlayerRuntime, target: PlayerRuntime, amount: number, melee: boolean): number {
+    // Buff de puissance : plus de dégâts, en mêlée comme avec les sorts (tics compris).
+    amount *= powerFactor(source);
+    // Faveur du Kraken : le camp qui l'a achevé frappe plus fort (dégâts physiques et magiques).
+    if (source.has("krakenBlessing")) amount *= 1 + CONTROL_RULES.bossBuffPercent / 100;
+    // Dernier carré : l'équipe en infériorité, réduite à quelques survivants, frappe plus fort.
+    amount *= 1 + this.lastStand(source.state.team);
+    // Brise armure : la cible subit plus de dégâts de mêlée (attaques automatiques et techniques).
+    if (melee && target.has("armorBroken")) amount *= 1 + ARMOR_BREAK_BONUS;
+
+    // Provoqué : la cible d'un Gardien inflige moins de dégâts à tout autre que lui.
+    const taunt = source.getEffect("taunted");
+    if (taunt && taunt.sourceId !== target.id) amount *= TAUNT_DAMAGE_FACTOR;
+    return amount;
   }
 
   // Esquive, bulle, bouclier puis garde. Retourne vrai si le coup est évité.
@@ -855,7 +1037,16 @@ export class CombatSystem {
       return "absorbed";
     }
     if (free && target.classDef.passives.includes("shieldBlock") && this.random() < SHIELD_BLOCK_CHANCE) {
+      target.lastBlockAt = this.time;
       this.emit({ kind: "blocked", ...base, detail: target.id });
+      return "blocked";
+    }
+    // Protective Leap: a Guardian blocks every melee hit on the allies standing in the cone in front of it.
+    for (const protector of this.players.values()) {
+      if (protector === target || !protector.has("guardCone") || !protector.alive || protector.incapacitated || this.areEnemies(protector, target)) continue;
+      if (!inGuardCone(protector.state, GUARD_CONE, target.state)) continue;
+      protector.lastBlockAt = this.time;
+      this.emit({ kind: "blocked", ...base, detail: protector.id });
       return "blocked";
     }
     const guard = target.getEffect("guarded");
@@ -968,6 +1159,8 @@ export class CombatSystem {
     state.queuedAbility = "";
     this.clearCombo(player);
     this.stopCharge(player);
+    this.endForced(player);
+    player.droppedWeapons = null;
     this.endCast(player);
     for (const effect of [...player.effects]) removeEffect(player, effect);
     this.removeLinkedEffects(player);
@@ -1061,6 +1254,78 @@ export class CombatSystem {
     if (!target.has("magicImmune")) return false;
     this.emit({ kind: "immune", sourceId: source.id, targetId: target.id, abilityId, detail: "magic" });
     return true;
+  }
+
+  // --- Forced movements (knockback, pull, leap) and disarm ---
+
+  // Flat unit vector from a to b; when they stand on the same spot, a's front times fallback (1: forwards).
+  private directionBetween(a: PlayerRuntime, b: PlayerRuntime, fallback: number): { x: number; z: number } {
+    const dx = b.state.x - a.state.x;
+    const dz = b.state.z - a.state.z;
+    const gap = Math.hypot(dx, dz);
+    if (gap > 1e-6) return { x: dx / gap, z: dz / gap };
+    return { x: Math.sin(a.state.facing) * fallback, z: Math.cos(a.state.facing) * fallback };
+  }
+
+  // Bosses are not moved (like they are not controlled). True if the target stays where it is.
+  private unmovable(source: PlayerRuntime, target: PlayerRuntime, abilityId: string): boolean {
+    if (target.state.team !== BOSS_TEAM) return false;
+    this.emit({ kind: "immune", sourceId: source.id, targetId: target.id, abilityId, detail: "mobility" });
+    return true;
+  }
+
+  // The character is carried from now on: its cast, its charge and its follow stop.
+  private startForced(player: PlayerRuntime, move: Omit<ForcedMove, "elapsed" | "travelled">) {
+    if (player.charge) this.stopCharge(player);
+    if (player.state.castAbility) this.interrupt(player, "cc");
+    // A leap cut short by another movement still counts as landed (its guard cone starts).
+    const cut = player.forced;
+    player.forced = null;
+    cut?.onEnd?.();
+    player.state.lock = "";
+    player.state.queuedAbility = "";
+    player.forced = { ...move, elapsed: 0, travelled: 0 };
+    player.state.forced = move.kind;
+  }
+
+  private endForced(player: PlayerRuntime) {
+    player.forced = null;
+    player.state.forced = "";
+  }
+
+  private updateForced(player: PlayerRuntime, dt: number) {
+    const move = player.forced!;
+    const state = player.state;
+    move.elapsed += dt;
+    const step = move.progress(Math.min(move.elapsed, move.duration)) - move.travelled;
+    let blocked = false;
+    if (step > 1e-6) {
+      let next = stepMovement(state, move.direction, dt, step / (MOVE_SPEED * dt));
+      if (this.confine) next = this.confine(player, next);
+      // Progress along the line: sliding along a wall hit at an angle counts as stopped too.
+      blocked = (next.x - state.x) * move.direction.x + (next.z - state.z) * move.direction.z < step * FORCED_BLOCKED_SHARE;
+      state.x = next.x;
+      state.z = next.z;
+      move.travelled += step;
+    }
+    if (!blocked && move.elapsed < move.duration) return;
+    this.endForced(player);
+    // Thrown against a wall or a pillar: stunned. A movement cut short by an obstacle just ends there.
+    if (blocked) {
+      const source = this.players.get(move.sourceId);
+      if (move.wallStun > 0 && source) this.applyControl(source, player, "stun", move.wallStun, move.abilityId);
+      if (move.kind !== "leap") return;
+    }
+    move.onEnd?.();
+  }
+
+  // Disarmed: the weapons lie where they fell; walking onto them ends the disarm (it ends by itself otherwise).
+  private updateDroppedWeapons(player: PlayerRuntime) {
+    const drop = player.droppedWeapons;
+    if (!drop) return;
+    const disarmed = player.getEffect("disarmed");
+    if (disarmed && !player.forced && reachesWeapons(player.state, drop, drop)) removeEffect(player, disarmed);
+    if (!player.has("disarmed")) player.droppedWeapons = null;
   }
 
   // --- Gardien : Charge et Provocation ---
@@ -1171,8 +1436,10 @@ export class CombatSystem {
     for (const player of this.players.values()) {
       if (player.state.castAbility) this.endCast(player);
       if (player.charge) this.stopCharge(player);
+      this.endForced(player);
       player.state.song = "";
     }
+    this.pending = [];
   }
 
   private interrupt(caster: PlayerRuntime, reason: InterruptReason) {

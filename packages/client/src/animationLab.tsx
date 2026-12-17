@@ -5,6 +5,8 @@ import { Engine } from "@babylonjs/core/Engines/engine";
 import { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
 import { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
+import { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTexture";
+import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { Color3, Color4 } from "@babylonjs/core/Maths/math.color";
 import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
@@ -13,7 +15,7 @@ import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { AnimationGroup } from "@babylonjs/core/Animations/animationGroup";
 import { Scene } from "@babylonjs/core/scene";
-import { CLASS_LIST, CLASSES, EFFECTS, getAbility, type ClassId, type EffectKind } from "@arena/shared";
+import { CLASS_LIST, CLASSES, EFFECTS, classCatalogue, getAbility, guardConeOf, knockbackArc, knockbackOf, leapArc, leapOf, pullOf, pullProgress, type ClassId, type EffectKind } from "@arena/shared";
 import {
   MAX_RATE,
   MIN_RATE,
@@ -49,7 +51,7 @@ import {
   type TargetReaction,
 } from "./game/abilityAnimations";
 import { CharacterAnimator, framesPerSecond, type AnimationInput } from "./game/CharacterAnimator";
-import { ABILITY_FX, PROJECTILE_TRAVEL_TIME, isProjectile, setProjectileLookup } from "./game/spellFx";
+import { ABILITY_FX, PROJECTILE_TRAVEL_TIME, isProjectile, launchDelay, projectileDelay, setGestureLengthLookup, setProjectileLookup } from "./game/spellFx";
 import { SpellEffects } from "./game/SpellEffects";
 import { codeImpact, codeProjectile, codeSoundTracks, codeStatus, codeZone } from "./game/codeVisuals";
 import { ABILITY_SOUNDS, type Cue } from "./game/codeSounds";
@@ -114,6 +116,7 @@ import { NpcLab } from "./npcLab";
 audio.useMutedKey("arena.lab.muted");
 soundPlayer.setMuted(audio.settings.muted);
 import type { PlayerVisual } from "./game/PlayerVisual";
+import { gameCharacter } from "./game/gameAppearances";
 import { CHARACTERS, CharacterAssets, INSTRUMENT_ANIMATIONS, outline, usedAnimations, type CharacterAnimationSet, type CharacterInstance } from "./game/characterAssets";
 import { GAME_CAMERA } from "./game/CameraController";
 import { applyLighting, GAME_LIGHTING, type Lighting } from "./game/gameLighting";
@@ -188,6 +191,121 @@ const AREA_ALPHA_WITH_PARTICLES = 0.22;
 // Sol de la scène : gris neutre, ou couleur de la terre de l'arène en vue de jeu (banc de comparaison).
 const LAB_FLOOR = new Color3(0.15, 0.16, 0.19);
 const ARENA_GROUND = Color3.FromHexString("#3a2618");
+
+// Preview of a guard cone on the ground: opacity.
+const GUARD_CONE_ALPHA = 0.28;
+
+// Preview of a knockback: time the thrown target stays where it landed before the next loop (seconds).
+const KNOCKBACK_REST = 0.6;
+
+// The two camps, in the order of the appearances (the Appearance tab calls them Camp 1 and Camp 2).
+const CAMP_NAMES = ["Aube (camp 1)", "Crépuscule (camp 2)"];
+
+// Floor detail (pebbles, grass tufts, darker patches): landmarks that show how far a character moves (charge, leap,
+// knockback). One tile of FLOOR_TILE meters, drawn once and repeated over the floor disc (FLOOR_RADIUS); the floor
+// color tints it.
+const FLOOR_RADIUS = 40;
+const FLOOR_TILE = 8;
+const FLOOR_PIXELS = 1024;
+// Shade of the bare ground in the tile: the tint is raised by as much, so the floor keeps its color.
+const FLOOR_BASE = 0.72;
+
+function floorTint(color: Color3): Color3 {
+  return color.scale(1 / FLOOR_BASE);
+}
+
+function floorTexture(scene: Scene): DynamicTexture {
+  const texture = new DynamicTexture("floor-detail", FLOOR_PIXELS, scene, true);
+  const context = texture.getContext() as unknown as CanvasRenderingContext2D;
+  const size = FLOOR_PIXELS;
+  const meter = size / FLOOR_TILE;
+  // Always the same floor: a small seeded generator instead of Math.random.
+  let seed = 20261216;
+  const random = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+  const gray = (shade: number) => `rgb(${Math.round(shade * 255)},${Math.round(shade * 255)},${Math.round(shade * 255)})`;
+  // Drawn nine times, shifted by one tile in each direction: what crosses an edge comes back on the other side, so
+  // the tile repeats without a seam.
+  const wrapped = (draw: () => void) => {
+    for (const dx of [-size, 0, size]) {
+      for (const dy of [-size, 0, size]) {
+        context.save();
+        context.translate(dx, dy);
+        draw();
+        context.restore();
+      }
+    }
+  };
+  context.fillStyle = gray(FLOOR_BASE);
+  context.fillRect(0, 0, size, size);
+  // Soft patches, darker or lighter, about a meter wide.
+  for (let i = 0; i < 26; i++) {
+    const x = random() * size;
+    const y = random() * size;
+    const radius = (0.5 + random() * 0.9) * meter;
+    const shade = random() < 0.6 ? "0,0,0" : "255,255,255";
+    const strength = 0.1 + random() * 0.1;
+    wrapped(() => {
+      const patch = context.createRadialGradient(x, y, 0, x, y, radius);
+      patch.addColorStop(0, `rgba(${shade},${strength})`);
+      patch.addColorStop(1, `rgba(${shade},0)`);
+      context.fillStyle = patch;
+      context.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+    });
+  }
+  // Pebbles, 4 to 14 cm, light with a darker underside; a few in small groups.
+  for (let i = 0; i < 46; i++) {
+    const groupX = random() * size;
+    const groupY = random() * size;
+    const count = random() < 0.3 ? 3 : 1;
+    for (let j = 0; j < count; j++) {
+      const x = groupX + (random() - 0.5) * 0.4 * meter * (count - 1);
+      const y = groupY + (random() - 0.5) * 0.4 * meter * (count - 1);
+      const width = (0.04 + random() * 0.1) * meter;
+      const height = width * (0.6 + random() * 0.3);
+      const angle = random() * Math.PI;
+      const shade = 0.86 + random() * 0.14;
+      wrapped(() => {
+        context.fillStyle = "rgba(0,0,0,0.35)";
+        context.beginPath();
+        context.ellipse(x + width * 0.12, y + width * 0.16, width / 2, height / 2, angle, 0, Math.PI * 2);
+        context.fill();
+        context.fillStyle = gray(shade);
+        context.beginPath();
+        context.ellipse(x, y, width / 2, height / 2, angle, 0, Math.PI * 2);
+        context.fill();
+      });
+    }
+  }
+  // Grass tufts: a few short blades fanning out from one point.
+  context.lineCap = "round";
+  for (let i = 0; i < 34; i++) {
+    const x = random() * size;
+    const y = random() * size;
+    const blades = 5 + Math.floor(random() * 5);
+    const green = 150 + Math.floor(random() * 70);
+    const strokes: [number, number, number][] = [];
+    for (let j = 0; j < blades; j++) strokes.push([random() * Math.PI * 2, (0.08 + random() * 0.12) * meter, 1.5 + random() * 2]);
+    wrapped(() => {
+      context.strokeStyle = `rgb(${Math.round(green * 0.55)},${green},${Math.round(green * 0.4)})`;
+      for (const [angle, length, width] of strokes) {
+        context.lineWidth = width;
+        context.beginPath();
+        context.moveTo(x, y);
+        context.lineTo(x + Math.cos(angle) * length, y + Math.sin(angle) * length);
+        context.stroke();
+      }
+    });
+  }
+  texture.update();
+  // A dynamic texture clamps at its edges by default: it has to wrap to repeat.
+  texture.wrapU = texture.wrapV = Texture.WRAP_ADDRESSMODE;
+  texture.uScale = texture.vScale = (FLOOR_RADIUS * 2) / FLOOR_TILE;
+  texture.anisotropicFilteringLevel = 8;
+  return texture;
+}
 // Éclairage de l'éditeur (plus fort que celui du jeu, pour voir les détails) ; la Vue de jeu prend celui du jeu.
 const LAB_LIGHTING: Lighting = {
   sky: { direction: new Vector3(0, 1, 0.3), intensity: 0.9, diffuse: Color3.White(), groundColor: Color3.Black() },
@@ -290,11 +408,12 @@ class Stage {
     camera.upperRadiusLimit = 60;
     camera.wheelPrecision = 40;
     camera.attachControl(canvas, true);
-    const floor = CreateDisc("floor", { radius: 40, tessellation: 96 }, this.scene);
+    const floor = CreateDisc("floor", { radius: FLOOR_RADIUS, tessellation: 96 }, this.scene);
     floor.rotation.x = Math.PI / 2;
     const material = new StandardMaterial("floor", this.scene);
     this.floorMaterial = material;
-    material.diffuseColor = LAB_FLOOR;
+    material.diffuseTexture = floorTexture(this.scene);
+    material.diffuseColor = floorTint(LAB_FLOOR);
     material.specularColor = Color3.Black();
     floor.material = material;
     this.holder = new TransformNode("holder", this.scene);
@@ -312,6 +431,8 @@ class Stage {
     this.projectileFx = new AbilityEffectPlayer(this.fx, this.codeFx.scenery);
     // Un état réglé dans le brouillon remplace les particules d'état du code.
     this.codeFx.statuses.isTuned = () => this.entry?.status !== undefined;
+    // The source of the target's states (sacrifice link, disarm) is the caster shown.
+    this.codeFx.statuses.linkSource = () => this.holder;
     // Sons des pistes : joués au centre, un peu à gauche ou à droite selon leur place devant la caméra.
     this.codeFx.scenery.sounds = {
       play: (recipe, at, { volume, rate, loop, offset }) => {
@@ -365,9 +486,11 @@ class Stage {
     this.instance?.dispose();
     this.instance = null;
     const appearance = this.appearance && sanitizedAppearance(this.appearance);
+    // The appearance being edited (Appearance and Placement tabs), else the character the game shows for this class
+    // and camp; the old model of the class only serves when a camp has no appearance yet.
     const custom = appearance
       ? { appearance, items: mountedItems(appearance), mounts: this.mounts[appearance.model] ?? {}, recolors: recolorsOf(appearance) }
-      : undefined;
+      : gameCharacter(classId, this.camp);
     const instance = await this.assets.create(classId, this.holder, undefined, custom);
     if (build !== this.build) {
       instance?.dispose();
@@ -380,16 +503,20 @@ class Stage {
     return instance;
   }
 
-  // Mannequin cible, de la classe choisie, dans l'autre camp.
-  async loadTarget(classId: string): Promise<void> {
+  // Camp of the caster (0 or 1), as chosen in the class menu: the target dummy wears the other camp's appearance.
+  camp = 0;
+
+  // Target dummy, of the chosen class: in the other camp, or in the caster's for an ability cast on an ally.
+  async loadTarget(classId: string, ally = false): Promise<void> {
     const build = ++this.targetBuild;
     this.targetFx.stopAll();
     this.targetAnimator = null;
     this.targetFrozen = null;
     this.restoreMatte();
+    if (this.target) this.codeFx.disarms.restore(this.target);
     this.target?.dispose();
     this.target = null;
-    const instance = await this.assets.create(classId, this.targetHolder);
+    const instance = await this.assets.create(classId, this.targetHolder, undefined, gameCharacter(classId, ally ? this.camp : 1 - this.camp));
     if (build !== this.targetBuild) {
       instance?.dispose();
       return;
@@ -403,8 +530,61 @@ class Stage {
   }
 
   setDistance(distance: number) {
-    this.targetHolder.position.z = distance;
-    if (this.moment !== "caster") this.frameMoment();
+    this.distance = distance;
+    this.placeTarget(null);
+    if (this.moment !== "caster" || leapOf(getAbility(this.abilityId))) this.frameMoment();
+  }
+
+  // Distance between the caster and the target at rest (meters).
+  private distance = 6;
+
+  // Puts the caster where it is sinceRelease seconds after the ability left: at rest (null, or an ability without
+  // leap), else along its jump towards the target, then landed next to it. The guard cone shows on the ground in
+  // front of the caster from the landing on.
+  private placeCaster(sinceRelease: number | null) {
+    const ability = getAbility(this.abilityId);
+    const leap = sinceRelease !== null && sinceRelease >= 0 ? leapOf(ability) : undefined;
+    const arc = leap ? leapArc(leap, this.distance, sinceRelease!) : { travelled: 0, height: 0 };
+    this.holder.position.z = arc.travelled;
+    this.holder.position.y = arc.height;
+    const cone = leap && sinceRelease! >= leap.airTime ? guardConeOf(ability) : undefined;
+    if (cone) {
+      const key = `${cone.angle}/${cone.length}`;
+      if (this.coneKey !== key) {
+        this.coneMesh?.dispose(false, true);
+        // A slice of disc laid on the ground, centered on the caster's front (+z).
+        const mesh = CreateDisc("guardCone", { radius: cone.length, tessellation: 48, arc: cone.angle / 360 }, this.scene);
+        mesh.rotation.x = Math.PI / 2;
+        mesh.rotation.z = Math.PI / 2 - (cone.angle * Math.PI) / 360;
+        mesh.position.y = 0.04;
+        mesh.parent = this.holder;
+        mesh.isPickable = false;
+        const material = new StandardMaterial("guardCone", this.scene);
+        material.disableLighting = true;
+        material.backFaceCulling = false;
+        material.emissiveColor = ABILITY_FX[this.abilityId]?.color ?? new Color3(1, 0.9, 0.5);
+        material.alpha = GUARD_CONE_ALPHA;
+        mesh.material = material;
+        this.coneMesh = mesh;
+        this.coneKey = key;
+      }
+    }
+    if (this.coneMesh) this.coneMesh.isVisible = !!cone;
+  }
+
+  private coneMesh: Mesh | null = null;
+  private coneKey = "";
+
+  // Puts the target where it is sinceImpact seconds after the hit: at rest (null, or an ability without knockback),
+  // else thrown back along its arc, then lying where it landed until the sequence ends (see knockbackArc).
+  private placeTarget(sinceImpact: number | null) {
+    const knockback = sinceImpact !== null && sinceImpact >= 0 && !targetsSelf(this.abilityId) ? knockbackOf(getAbility(this.abilityId)) : undefined;
+    const arc = knockback ? knockbackArc(knockback, sinceImpact!) : { travelled: 0, height: 0 };
+    // A pulled target: hauled towards the caster in jerks once the hook has caught it.
+    const pull = sinceImpact !== null && sinceImpact >= 0 ? pullOf(getAbility(this.abilityId)) : undefined;
+    const hauled = pull ? Math.max(0, this.distance - pull.stop) * pullProgress(pull, sinceImpact!) : 0;
+    this.targetHolder.position.z = this.distance + arc.travelled - hauled;
+    this.targetHolder.position.y = arc.height;
   }
 
   setStatusShown(seconds: number) {
@@ -533,7 +713,7 @@ class Stage {
       this.applyGameView();
     }
     if (!this.bench.gameView && wasGameView) {
-      this.floorMaterial.diffuseColor = LAB_FLOOR;
+      this.floorMaterial.diffuseColor = floorTint(LAB_FLOOR);
       applyLighting(this.sky, this.sun, LAB_LIGHTING);
       this.frameMoment();
       this.camera.fov = this.labView.fov;
@@ -548,7 +728,7 @@ class Stage {
   private applyGameView() {
     if (!this.bench.gameView) return;
     this.camera.target.y = 0;
-    this.floorMaterial.diffuseColor = ARENA_GROUND;
+    this.floorMaterial.diffuseColor = floorTint(ARENA_GROUND);
     applyLighting(this.sky, this.sun, GAME_LIGHTING);
   }
 
@@ -707,7 +887,13 @@ class Stage {
 
   // Personnage qui subit la compétence : le mannequin, ou le lanceur pour une compétence sur soi.
   private targetCharacter(): CharacterInstance | null {
-    return targetsSelf(this.abilityId) ? this.instance : this.target;
+    return this.onCaster() ? this.instance : this.target;
+  }
+
+  // The impact and the state hang on the caster: an ability cast on oneself, or a guard cone (the state is the
+  // Guardian's, landed next to the ally it jumped to).
+  private onCaster(): boolean {
+    return targetsSelf(this.abilityId) || !!guardConeOf(getAbility(this.abilityId));
   }
 
   private updateTargetVisibility() {
@@ -731,14 +917,27 @@ class Stage {
       this.camera.radius = Math.max(8, radius * 2.2);
     } else if (moment === "projectile") {
       // Tout le trajet, vu de côté.
-      const distance = this.targetHolder.position.z;
+      const distance = this.distance;
       this.camera.setTarget(new Vector3(0, 1.4, distance / 2));
       this.camera.radius = Math.max(6, distance * 1.3);
+    } else if (moment === "caster" && leapOf(getAbility(this.abilityId))) {
+      // A leaping caster: the whole jump in view, from the take-off to the ally.
+      this.camera.setTarget(new Vector3(0, 1.4, this.distance / 2));
+      this.camera.radius = Math.max(6, this.distance * 1.3);
     } else if (moment === "caster" || targetsSelf(this.abilityId)) {
       this.camera.setTarget(new Vector3(0, 1.1, 0));
       this.camera.radius = 5.5;
+    } else if (knockbackOf(getAbility(this.abilityId))) {
+      // A thrown target: its whole flight in view, from where it stands to where it lands, up to the top of the arc.
+      const knockback = knockbackOf(getAbility(this.abilityId))!;
+      this.camera.setTarget(new Vector3(0, 1.1 + knockback.height / 3, this.distance + knockback.distance / 2));
+      this.camera.radius = Math.max(5.5, knockback.distance * 1.5, knockback.height * 3);
+    } else if (pullOf(getAbility(this.abilityId))) {
+      // A pulled target: the whole haul in view, from where the hook catches it to the caster.
+      this.camera.setTarget(new Vector3(0, 1.2, this.distance / 2));
+      this.camera.radius = Math.max(6, this.distance * 1.3);
     } else {
-      this.camera.setTarget(new Vector3(0, 1.1, this.targetHolder.position.z));
+      this.camera.setTarget(new Vector3(0, 1.1, this.distance));
       this.camera.radius = 5.5;
     }
     if (kept) {
@@ -814,6 +1013,8 @@ class Stage {
     this.targetFx.stopAll();
     this.zoneFx.stopAll();
     this.sequence = null;
+    this.placeTarget(null);
+    this.placeCaster(null);
     this.codeFx.clearTransient();
     cancelCues();
     this.projectileFx.stopAll();
@@ -880,6 +1081,9 @@ class Stage {
 
   // Pose de la cible figée dans sa réaction, à l'instant montré de l'impact.
   private showTargetFrame() {
+    this.placeTarget(this.moment === "impact" ? this.scrubTimes.impact : null);
+    // The caster of a leap: along its jump on the caster and impact moments, landed while the state lasts.
+    this.placeCaster(this.moment === "caster" ? this.scrubTimes.caster : this.moment === "impact" ? this.scrubTimes.impact : this.moment === "status" ? Infinity : null);
     const target = this.target;
     const reaction = this.entry?.impact?.reaction;
     const group = reaction && target?.animations.get(reaction.animation);
@@ -969,7 +1173,7 @@ class Stage {
         zone: entry.zone !== undefined,
         zoneParticles: !!entry.zone?.length,
       };
-      this.codeFx.play(this.abilityId, this.holder, target, tuned);
+      this.codeFx.play(this.abilityId, this.holder, target, tuned, undefined, this.instance);
       // Résurrection de zone : le mannequin fait l'allié relevé (en jeu, à la réception de son événement de combat).
       this.codeFx.revived(this.abilityId, target, tuned.impact);
       if (getAbility(this.abilityId)?.effects.some((effect) => effect.type === "damage")) this.codeFx.magicHit(this.abilityId, target, tuned.impact);
@@ -979,7 +1183,7 @@ class Stage {
       const hasSound = (effects: AnimationEffect[] | undefined) => !!effects?.some((effect) => effect.type === "sound");
       if (code?.cast && !hasSound(entry.effects)) for (const cue of code.cast) playCue(cue, 0);
       if (code?.impact && entry.impact === undefined) {
-        for (const cue of code.impact) playCue(cue, isProjectile(this.abilityId) ? PROJECTILE_TRAVEL_TIME : 0);
+        for (const cue of code.impact) playCue(cue, isProjectile(this.abilityId) ? projectileDelay(this.abilityId) : 0);
       }
     };
     if (cycle.phase === "idle" && cycle.time >= IDLE_PAUSE) {
@@ -993,6 +1197,8 @@ class Stage {
       cycle.phase = "idle";
       cycle.time = 0;
       this.sequence = null;
+      this.placeTarget(null);
+      this.placeCaster(null);
       this.targetFx.stopAll();
       this.zoneFx.stopAll();
     }
@@ -1026,24 +1232,28 @@ class Stage {
     const sequence = this.sequence;
     if (!sequence) return null;
     sequence.time += dt;
-    const travel = isProjectile(this.abilityId) ? PROJECTILE_TRAVEL_TIME : 0;
+    const travel = isProjectile(this.abilityId) ? projectileDelay(this.abilityId) : 0;
     const time = sequence.time - travel;
-    if (sequence.from && time < 0) this.showFlight(sequence.time, sequence.from, sequence.seed);
+    // Since the projectile left: a thrown weapon waits for the end of the gesture.
+    const flown = sequence.time - launchDelay(this.abilityId);
+    if (sequence.from && time < 0 && flown >= 0) this.showFlight(flown, sequence.from, sequence.seed);
     else this.projectileFx.stopAll();
     if (time >= 0) {
       const reaction = this.entry?.impact?.reaction;
       if (!sequence.reacted && reaction && !targetsSelf(this.abilityId)) this.targetAnimator?.reactTuned(reaction);
       sequence.reacted = true;
     }
+    this.placeTarget(time);
+    this.placeCaster(sequence.time);
     // L'état est posé par le serveur dès le départ du sort, sans attendre le projectile.
-    this.showMoments(time, null, sequence.time);
+    this.showMoments(time, null, flown);
     return time >= 0 ? time : null;
   }
 
   private sequenceDone(): boolean {
     const sequence = this.sequence;
     if (!sequence) return true;
-    const travel = isProjectile(this.abilityId) ? PROJECTILE_TRAVEL_TIME : 0;
+    const travel = isProjectile(this.abilityId) ? projectileDelay(this.abilityId) : 0;
     return sequence.time - travel > this.sequenceLength();
   }
 
@@ -1051,9 +1261,15 @@ class Stage {
   private sequenceLength(): number {
     const entry = this.entry;
     const radius = getAbility(this.abilityId)?.radius ?? 0;
+    const knockback = knockbackOf(getAbility(this.abilityId));
+    const pull = pullOf(getAbility(this.abilityId));
     return Math.max(
       momentLength(this.impactEffects(), entry?.impact?.reaction),
       momentLength(this.zoneEffects()),
+      // A thrown target has to land, and stays down a moment, before the next loop.
+      knockback ? knockback.airTime + KNOCKBACK_REST : 0,
+      leapOf(getAbility(this.abilityId))?.airTime ?? 0,
+      pull ? pull.duration + KNOCKBACK_REST : 0,
       // L'état part du départ du sort, avant l'impact.
       statusKindsOf(this.abilityId).length ? this.statusShown - (isProjectile(this.abilityId) ? PROJECTILE_TRAVEL_TIME : 0) : 0,
       radius ? AREA_DURATION : 0,
@@ -1135,7 +1351,7 @@ class Stage {
   // dans la lecture (statusTime : depuis son début, null hors état).
   private tickCodeStatus(dt: number, statusTime: number | null) {
     const kinds = statusKindsOf(this.abilityId);
-    const self = targetsSelf(this.abilityId);
+    const self = this.onCaster();
     const target = self ? this.instance : this.target;
     const root = self ? this.holder : this.targetHolder;
     if (statusTime === null || statusTime < 0 || statusTime >= this.statusShown || !kinds.length || !target) {
@@ -1256,10 +1472,10 @@ function reactionClipTime(reaction: TargetReaction, time: number): number {
   return Math.min(reaction.end, reaction.start + Math.max(0, time) * reaction.rate);
 }
 
-// Compétences d'une classe, dans l'ordre de sa barre, puis celles qui n'y sont pas mais ont une animation (la
-// Bulle, l'impact de la Charge).
+// Abilities of a class, in the order of its bar, then the ones to unlock (its catalogue), then the ones that are in
+// neither but have an animation (the impact of the Charge).
 function abilityIds(classId: ClassId, set: CharacterAnimationSet | null): string[] {
-  const ids = [...CLASSES[classId].abilities];
+  const ids = classCatalogue(CLASSES[classId]);
   if (set) {
     for (const id of [...Object.keys(set.castGestures ?? {}), ...Object.keys(set.abilities)]) {
       if (id !== "default" && !ids.includes(id)) ids.push(id);
@@ -1271,6 +1487,19 @@ function abilityIds(classId: ClassId, set: CharacterAnimationSet | null): string
 function abilityName(id: string): string {
   if (id === "chargeImpact") return "Charge (impact à l'arrivée)";
   return getAbility(id)?.name ?? id;
+}
+
+// What the ability does, shown when hovering its line in the list: its description, then cost, range and cooldown.
+function abilityTooltip(id: string): string | undefined {
+  const ability = getAbility(id);
+  if (!ability) return undefined;
+  const details: string[] = [];
+  if (ability.cost > 0) details.push(`${ability.cost} ${ability.resource === "mana" ? "mana" : "endurance"}`);
+  if (ability.target === "self" || ability.target === "enemiesAround") details.push(ability.radius ? `autour de soi, ${ability.radius} m` : "sur soi");
+  else if (ability.minRange) details.push(`portée ${ability.minRange} à ${ability.range} m`);
+  else details.push(ability.melee || ability.meleeStrike ? "au contact" : `portée ${ability.range} m`);
+  if (ability.cooldown > 0) details.push(`recharge ${ability.cooldown} s`);
+  return `${ability.description}\n${details.join(" · ")}`;
 }
 
 // Compétences jouées par une posture tenue pendant tout l'effet (course de la Charge, garde du Rempart).
@@ -1489,6 +1718,7 @@ function AnimationLab() {
     moment?: Moment;
     targetClass?: ClassId;
     distance?: number;
+    camp?: number;
   }>(SELECTION_KEY);
   const [tab, setTab] = useState<Tab>(initial?.tab ?? "animations");
   const [muted, setMuted] = useState(audio.settings.muted);
@@ -1546,7 +1776,7 @@ function AnimationLab() {
   // Onglets Apparence et Placement : apparences et placements (appearances.json), camp montré, objet placé.
   const [appearancesSaved, setAppearancesSaved] = useState<AppearanceFile | null>(null);
   const [appearances, setAppearances] = useState<AppearanceFile>(EMPTY_APPEARANCES);
-  const [camp, setCamp] = useState(0);
+  const [camp, setCamp] = useState(initial?.camp === 1 ? 1 : 0);
   const [placement, setPlacement] = useState<PlacementSelection>(DEFAULT_PLACEMENT);
   const [reloads, setReloads] = useState(0);
   // Compétence à jouer dès qu'elle est choisie (boutons des onglets Apparence et Placement).
@@ -1562,9 +1792,10 @@ function AnimationLab() {
     setPlacement((current) => placementFor(current, campAppearance));
     setTab("placement");
   };
-  const changeClass = (next: ClassId) => {
-    if (tab === "placement") setPlacement((current) => placementFor(current, appearances.variants[next]?.[camp] ?? null));
+  const changeClass = (next: ClassId, nextCamp = camp) => {
+    if (tab === "placement") setPlacement((current) => placementFor(current, appearances.variants[next]?.[nextCamp] ?? null));
     setClassId(next);
+    setCamp(nextCamp);
   };
   // Page rouverte sur l'onglet Placement : la sélection se fait à l'arrivée du fichier des apparences.
   const placementReady = useRef(false);
@@ -1683,6 +1914,12 @@ function AnimationLab() {
   useEffect(() => setGroundMarkDefs(marksDraft), [marksDraft]);
   // Projectile réglé (ou retiré) dans le brouillon : durée du vol et impact dans la lecture.
   useEffect(() => setProjectileLookup((id) => tuningOf(draft, id)?.projectile?.enabled), [draft]);
+  useEffect(() => {
+    setGestureLengthLookup((id) => {
+      const tuned = tuningOf(draft, id);
+      return tuned ? sequenceLength(tuned) : 0;
+    });
+  }, [draft]);
   useEffect(() => setObjectDefs(objectsDraft), [objectsDraft]);
   useEffect(() => setOverlayDefs(overlaysDraft), [overlaysDraft]);
   const soundsUnsaved = soundsSaved !== null && !sameEdits(soundsDraft, soundsSaved);
@@ -1709,8 +1946,8 @@ function AnimationLab() {
   }, [draft, saved]);
 
   useEffect(
-    () => writeStorage(SELECTION_KEY, { classId, abilityId, tab, fxId, fxAnchor, moment, targetClass, distance, markId, objectId, objectAnchor, overlayId, overlayAnchor, soundName }),
-    [classId, abilityId, tab, fxId, fxAnchor, moment, targetClass, distance, markId, objectId, objectAnchor, overlayId, overlayAnchor, soundName],
+    () => writeStorage(SELECTION_KEY, { classId, abilityId, tab, fxId, fxAnchor, moment, targetClass, distance, camp, markId, objectId, objectAnchor, overlayId, overlayAnchor, soundName }),
+    [classId, abilityId, tab, fxId, fxAnchor, moment, targetClass, distance, camp, markId, objectId, objectAnchor, overlayId, overlayAnchor, soundName],
   );
 
   // Effets à particules : ceux du jeu convertis en réglages, puis ceux créés ici.
@@ -1934,7 +2171,10 @@ function AnimationLab() {
     if (waitingAppearances) return;
     setInstance(null);
     const stage = stageRef.current;
-    if (stage) stage.appearance = appearanceKey === "null" ? null : (JSON.parse(appearanceKey) as Appearance);
+    if (stage) {
+      stage.appearance = appearanceKey === "null" ? null : (JSON.parse(appearanceKey) as Appearance);
+      stage.camp = camp;
+    }
     void stage?.load(classId).then(
       (loaded) => loaded && setInstance(loaded),
       // Un chargement abandonné (scène fermée, classe changée) n'est pas une erreur.
@@ -1943,12 +2183,15 @@ function AnimationLab() {
         !stage?.disposed &&
         setError("Bibliothèques complètes introuvables : lancez « node scripts/build-animation-catalog.mjs » à la racine du projet."),
     );
-  }, [classId, appearanceKey, reloads, waitingAppearances]);
+  }, [classId, camp, appearanceKey, reloads, waitingAppearances]);
 
+  // An ability cast on an ally: the dummy wears the caster's camp.
+  const targetIsAlly = !isOffensiveTarget(abilityId);
   useEffect(() => {
     const stage = stageRef.current;
-    void stage?.loadTarget(targetClass).catch(() => undefined);
-  }, [targetClass]);
+    if (stage) stage.camp = camp;
+    void stage?.loadTarget(targetClass, targetIsAlly).catch(() => undefined);
+  }, [targetClass, camp, targetIsAlly]);
   useEffect(() => stageRef.current?.setDistance(distance), [distance]);
 
   // Lues dans la définition de la classe (pas dans le personnage chargé) : justes dès le changement de classe, même
@@ -2327,11 +2570,22 @@ function AnimationLab() {
         </button>
         <label>
           Classe
-          <select value={classId} onChange={(e) => changeClass(e.target.value as ClassId)}>
+          {/* One entry per class and camp: the characters of the game, as players see them. */}
+          <select
+            value={`${classId}/${camp}`}
+            onChange={(e) => {
+              const [nextClass, nextCamp] = e.target.value.split("/");
+              changeClass(nextClass as ClassId, Number(nextCamp));
+            }}
+          >
             {CLASS_LIST.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
+              <optgroup key={c.id} label={c.name}>
+                {CAMP_NAMES.map((label, i) => (
+                  <option key={i} value={`${c.id}/${i}`}>
+                    {c.name} · {label}
+                  </option>
+                ))}
+              </optgroup>
             ))}
           </select>
         </label>
@@ -2426,6 +2680,7 @@ function AnimationLab() {
                   key={id}
                   className={`lab-ability ${id === abilityId ? "lab-ability-selected" : ""} ${isStance(set, id) ? "lab-ability-stance" : ""}`}
                   onClick={() => setAbilityId(id)}
+                  title={abilityTooltip(id)}
                 >
                   <span>{abilityName(id)}</span>
                   <small>
@@ -3246,17 +3501,23 @@ const GAME_TRACK_SOUNDS = [
 ];
 const CATALOG_PACKS = [...new Set(SOUNDS.map((sound) => sound.pack))].sort((a, b) => a.localeCompare(b));
 
-function soundChoices(filter: string, current: string): { group: string; options: { id: string; label: string }[] }[] {
+const GAME_SOUNDS_GROUP = "Sons du jeu";
+
+// library: only this group ("Sons du jeu" or a pack of the catalogue), all of them when empty. The sound of the track
+// stays listed whatever the filters.
+function soundChoices(filter: string, current: string, library = ""): { group: string; options: { id: string; label: string }[] }[] {
   const text = filter.trim().toLowerCase();
   const keep = (option: { id: string; label: string }) => !text || option.label.toLowerCase().includes(text) || option.id === current;
-  const groups = [{ group: "Sons du jeu", options: GAME_TRACK_SOUNDS.filter(keep) }];
+  const groups = [{ group: GAME_SOUNDS_GROUP, options: GAME_TRACK_SOUNDS.filter(keep) }];
   for (const pack of CATALOG_PACKS) {
     const options = SOUNDS.filter((sound) => sound.pack === pack && !sound.split)
       .map((sound) => ({ id: sound.name, label: sound.name }))
       .filter(keep);
     if (options.length) groups.push({ group: pack, options });
   }
-  return groups.filter((group) => group.options.length);
+  return groups
+    .map((group) => (!library || group.group === library ? group : { ...group, options: group.options.filter((option) => option.id === current) }))
+    .filter((group) => group.options.length);
 }
 
 function soundLabel(recipe: string): string {
@@ -3314,6 +3575,7 @@ function EffectsPanel(props: {
 }) {
   const { kind, length, bounds, addSpan, effects, codeSounds, selected, onSelect, cursor, playing, onChange, onScrub, onEdit } = props;
   const [soundFilter, setSoundFilter] = useState("");
+  const [soundLibrary, setSoundLibrary] = useState("");
   const tracks = useRef<(HTMLDivElement | null)[]>([]);
   const [selectedKey, setSelectedKey] = useState(0);
   const percent = (time: number) => `${(time / Math.max(length, 1e-3)) * 100}%`;
@@ -3496,6 +3758,14 @@ function EffectsPanel(props: {
           })()}
           {current.type === "sound" ? (
             <>
+              <select value={soundLibrary} onChange={(e) => setSoundLibrary(e.target.value)} title="Librairie de sons">
+                <option value="">Toutes les librairies</option>
+                {[GAME_SOUNDS_GROUP, ...CATALOG_PACKS].map((library) => (
+                  <option key={library} value={library}>
+                    {library}
+                  </option>
+                ))}
+              </select>
               <input type="search" placeholder="Chercher un son" value={soundFilter} onChange={(e) => setSoundFilter(e.target.value)} />
               <label>
                 Son
@@ -3503,7 +3773,7 @@ function EffectsPanel(props: {
                   value={current.recipe}
                   onChange={(e) => replace(index, { ...current, recipe: e.target.value, end: current.loop ? current.end : current.start + soundDuration(e.target.value) })}
                 >
-                  {soundChoices(soundFilter, current.recipe).map(({ group, options }) => (
+                  {soundChoices(soundFilter, current.recipe, soundLibrary).map(({ group, options }) => (
                     <optgroup key={group} label={group}>
                       {options.map(({ id, label }) => (
                         <option key={id} value={id}>

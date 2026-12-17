@@ -104,11 +104,15 @@ export const STATUS_CODE: Record<
     extras: string[];
   }
 > = {
+  // Disarmed (the Guardian's Riposte): a barred sword above the head (see updateDisarm in statusFx.ts).
+  disarmed: { particles: [], overlays: [{ id: "disarmed", height: INDICATOR_HEIGHT }], extras: [] },
   mez: { particles: [{ recipe: "mezHalo", at: "head" }], overlays: [{ id: "zzz", height: INDICATOR_HEIGHT }], extras: [] },
   stun: { particles: [], overlays: [{ id: "stunStars", height: HEAD_HEIGHT + 0.1 }], extras: [] },
   // La provocation est marquée par « !!! » pendant ses premières secondes.
   taunted: { particles: [], overlays: [{ id: "tauntMarks", height: INDICATOR_HEIGHT }], extras: [] },
   nearSight: { particles: [], extras: ["deux yeux fermés au-dessus de la tête (affichage du code)"] },
+  // Sacrifice link: drawn between two characters (see sacrificeLinkFx.ts), so not an effect to place on one.
+  sacrificeLink: { particles: [], extras: ["arc de sang en pointillé jusqu'au Gardien, deux gouttes et une flèche à double sens au sommet, pendant 2 s"] },
   root: { particles: [{ recipe: "frostMist", at: "feet" }], objects: [{ id: "iceCrystals", at: "feet" }], extras: [] },
   burning: {
     particles: [

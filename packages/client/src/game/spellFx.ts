@@ -36,6 +36,14 @@ export const ABILITY_FX: Record<string, AbilityFx> = {
   rallyCry: { color: HOLY, shape: "pulse", area: true },
   cripplingStrike: { color: PHYSICAL, shape: "melee" },
   rampart: { color: RAGE, shape: "pulse" },
+  // Guardian drafts (2026-12-16): starting points, to tune on the animation page.
+  batteringRam: { color: PHYSICAL, shape: "melee" },
+  chainPull: { color: PHYSICAL, shape: "projectile" },
+  protectiveLeap: { color: HOLY, shape: "pulse" },
+  spellReflect: { color: ARCANE, shape: "pulse" },
+  sacrificeLink: { color: RAGE, shape: "pulse" },
+  riposte: { color: PHYSICAL, shape: "melee" },
+  weaponThrow: { color: PHYSICAL, shape: "projectile" },
   // Arcaniste
   firebolt: { color: FIRE, shape: "projectile" },
   blast: { color: FIRE, shape: "pulse", area: true },
@@ -85,6 +93,27 @@ let tunedProjectile: (abilityId: string) => boolean | undefined = () => undefine
 
 export function setProjectileLookup(lookup: (abilityId: string) => boolean | undefined) {
   tunedProjectile = lookup;
+}
+
+// Abilities whose projectile is the caster's own weapon (see thrownWeaponFx.ts): it leaves the hand at the end of the
+// throwing gesture, not when the ability is cast.
+export const WEAPON_THROWS = new Set(["weaponThrow"]);
+
+// Length of an ability's gesture (seconds), from the tuning in use: the game's, or the tuning page's draft.
+let gestureLength: (abilityId: string) => number = () => 0;
+
+export function setGestureLengthLookup(lookup: (abilityId: string) => number) {
+  gestureLength = lookup;
+}
+
+// Seconds between the cast and the departure of the projectile: none, but for a thrown weapon (its whole gesture).
+export function launchDelay(abilityId: string): number {
+  return WEAPON_THROWS.has(abilityId) ? gestureLength(abilityId) : 0;
+}
+
+// Seconds between the cast and the arrival of the projectile: what happens on the target waits for it.
+export function projectileDelay(abilityId: string): number {
+  return launchDelay(abilityId) + PROJECTILE_TRAVEL_TIME;
 }
 
 // La compétence envoie un projectile (son effet et ses dégâts attendent son arrivée).

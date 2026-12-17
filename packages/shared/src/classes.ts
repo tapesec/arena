@@ -40,7 +40,17 @@ const list: ClassDef[] = [
     autoAttack: { damage: 55, interval: 2 },
     abilities: ["powerStrike", "shieldBash", "cripplingStrike", "charge", "guard", "taunt", "rallyCry", "rampart"],
     // Interception : retirée de la barre (8 compétences par classe), gardée pour plus tard.
-    unlockable: ["intercept"],
+    // Then the catalogue for the 3v3 format (2026-12-16): resolved by the server, but not on a bar yet (to unlock).
+    unlockable: [
+      "intercept",
+      "batteringRam",
+      "chainPull",
+      "protectiveLeap",
+      "spellReflect",
+      "sacrificeLink",
+      "riposte",
+      "weaponThrow",
+    ],
     passives: ["shieldBlock"],
   },
   {
@@ -124,6 +134,11 @@ export function getClass(id: string): ClassDef | undefined {
 
 export function isBoss(id: string): id is BossId {
   return Object.prototype.hasOwnProperty.call(BOSSES, id);
+}
+
+// Every ability of a class: its bar, then the ones to unlock (the catalogue the editor lists).
+export function classCatalogue(classDef: ClassDef): string[] {
+  return [...classDef.abilities, ...(classDef.unlockable ?? [])];
 }
 
 // Compétences qui ont une case sur la barre : toutes, sauf les suites de combo (elles s'enchaînent sur la case de la

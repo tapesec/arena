@@ -394,6 +394,8 @@ export const en = {
   "error.needBack": "You must be behind your target",
   "error.needSide": "You must be at your target's side",
   "error.combo": "Combo: only right after {ability} on this target",
+  "error.disarmed": "You are disarmed",
+  "error.needBlock": "Only right after a block",
 
   // Infobulle de la barre d'action
   "ability.stopSong": "Stop the song: free",
@@ -420,6 +422,7 @@ export const en = {
   "float.evaded": "Evaded",
   "float.absorbed": "Absorbed",
   "float.intercepted": "Intercepted",
+  "float.reflected": "Reflected",
   "float.immune": "Immune",
   "float.taunted": "Taunted",
 };

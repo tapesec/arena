@@ -156,6 +156,7 @@ const INFO_LABELS: Partial<Record<CombatEvent["kind"], TextKey>> = {
   evaded: "float.evaded",
   absorbed: "float.absorbed",
   intercepted: "float.intercepted",
+  reflected: "float.reflected",
   immune: "float.immune",
   taunt: "float.taunted",
 };
@@ -1226,7 +1227,7 @@ export class Game {
       // Un projectile part du point de tir du lanceur (la pointe de la tentacule du Kraken) ; une zone autour de lui reste
       // centrée sur lui.
       const from = isProjectile(event.abilityId) ? casterPlayer?.launchAnchor : casterPlayer?.root;
-      this.spellEffects.play(event.abilityId, from, targetPlayer?.root, undefined, mark);
+      this.spellEffects.play(event.abilityId, from, targetPlayer?.root, undefined, mark, casterPlayer?.character ?? null);
       this.spellEffects.targets.onAbility(event.casterId, event.abilityId, event.targetId, this.players);
       this.gameAudio.onAbility(event.abilityId, this.players.get(event.casterId), this.players.get(event.targetId));
     });
@@ -1952,6 +1953,8 @@ export class Game {
       (phase === "preparation" || phase === "fighting") &&
       self.isAlive &&
       !self.state.charging &&
+      // Thrown, hauled or leaping: the server leads too.
+      !self.state.forced &&
       !this.isSpectating &&
       !this.paused &&
       // Tutoriel, titre d'arrivée : la salle ne fait pas bouger le personnage avant la première étape.

@@ -24,6 +24,7 @@ export const EFFECTS_EN: Record<EffectKind, string> = {
   concentration: "Concentration",
   guarded: "Guarded",
   intercept: "Intercept",
+  guardCone: "Protective Leap",
   buffHp: "Health buff",
   buffStrength: "Strength buff",
   speed: "Speed",
@@ -37,6 +38,9 @@ export const EFFECTS_EN: Record<EffectKind, string> = {
   magicImmune: "Magic immunity",
   rampart: "Rampart",
   meleeImmune: "Protected (Rampart)",
+  spellReflect: "Spell Reflect",
+  sacrificeLink: "Sacrifice Link",
+  disarmed: "Disarmed",
   nearSight: "Nearsighted",
   burning: "Burning",
   arcanePower: "Arcane Power",
@@ -90,6 +94,34 @@ export const ABILITIES_EN: Record<string, { name: string; description: string }>
     name: "Rampart",
     description:
       "For 10 s, the Guardian and allies within 30 m take no melee attacks. The Guardian can't do anything else; the effect ends if they die or are mezzed or stunned.",
+  },
+  // Guardian catalogue drafted on 2026-12-16 (not playable yet).
+  batteringRam: {
+    name: "Battering Ram",
+    description: "50 damage, throws the target into the air 8 m back and interrupts its cast. Against a wall or a pillar: stun 1.5 s.",
+  },
+  chainPull: { name: "Chain", description: "Throws a grappling hook at an enemy between 6 and 20 m away and hauls them to the Guardian in jerks." },
+  protectiveLeap: {
+    name: "Protective Leap",
+    description:
+      "Jumps to an ally and lands next to them. For 5 s, the Guardian blocks every melee hit on allies standing in the cone in front of them.",
+  },
+  spellReflect: {
+    name: "Spell Reflect",
+    description: "For 5 s, every spell aimed at the Guardian goes back to its caster, damage and negative effects included.",
+  },
+  sacrificeLink: {
+    name: "Sacrifice Link",
+    description: "For 8 s, the Guardian takes 30% of the damage dealt to an ally in their place.",
+  },
+  riposte: {
+    name: "Riposte",
+    description:
+      "After a shield block: 120 damage and disarms the target. Its weapons fly 3 m behind it: no weapon hit, no melee style until it walks onto them, or for 5 s. Melee style: fires at once.",
+  },
+  weaponThrow: {
+    name: "Weapon Throw",
+    description: "Throws his weapon at an enemy within 20 m, with no cast time: 200 damage and a 4 s snare.",
   },
 
   // --- Arcaniste ---

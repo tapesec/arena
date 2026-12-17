@@ -163,6 +163,21 @@ export const BUILTIN_OVERLAYS: Record<string, OverlayDef> = {
     drift: 0.25,
     growth: 1.2,
   },
+  // Disarmed (the Guardian's Riposte): a sword in a red "forbidden" sign above the head (icons/disarmed.svg).
+  disarmed: {
+    ...DEFAULT_OVERLAY,
+    label: "Désarmé (épée barrée)",
+    text: "icon:disarmed",
+    color: "#ff4a3a",
+    outline: "#1a0605",
+    outlineWidth: 0.07,
+    size: 34,
+    screen: true,
+    bob: 0.05,
+    bobSpeed: 1.4,
+    pulse: 0.12,
+    pulseSpeed: 1.4,
+  },
   question: {
     ...DEFAULT_OVERLAY,
     label: "Point d'interrogation",
@@ -403,13 +418,50 @@ export class Overlays2D {
   }
 }
 
+// An overlay shows an icon of the game instead of a text when its text is "icon:<name>" (the name of a file of
+// src/icons, without .svg): same color, outline and size settings. The icons are handed over by the page (see
+// overlayIcons.ts), since this module is also loaded by the tests, outside a browser.
+let iconLookup: (name: string) => string | null = () => null;
+export function setOverlayIcons(lookup: (name: string) => string | null) {
+  iconLookup = lookup;
+}
+const ICON_TEXT = /^icon:([\w-]+)$/;
+
+// A path of an icon: its own color when the file gives one (currentColor: the overlay's), and where it stands.
+interface IconPath {
+  d: string;
+  fill: string | null;
+  x: number;
+  y: number;
+  scale: number;
+}
+
+// Paths of an icon and the side of its square view box, or null when the text names no known icon.
+function iconOf(text: string): { paths: IconPath[]; side: number } | null {
+  const name = ICON_TEXT.exec(text.trim())?.[1];
+  const svg = name ? iconLookup(name) : null;
+  if (!svg) return null;
+  const paths = [...svg.matchAll(/<path\s([^>]*)>/g)].flatMap(([, attributes]) => {
+    const d = /(?:^|\s)d="([^"]+)"/.exec(attributes)?.[1];
+    if (!d) return [];
+    const fill = /(?:^|\s)fill="([^"]+)"/.exec(attributes)?.[1];
+    // The only placement the icons use: transform="translate(x y) scale(s)".
+    const placed = /transform="translate\(([\d.-]+) ([\d.-]+)\) scale\(([\d.]+)\)"/.exec(attributes);
+    const [x, y, scale] = placed ? [Number(placed[1]), Number(placed[2]), Number(placed[3])] : [0, 0, 1];
+    return [{ d, fill: fill && fill !== "currentColor" ? fill : null, x, y, scale }];
+  });
+  const side = Number(/viewBox="0 0 ([\d.]+)/.exec(svg)?.[1] ?? 512);
+  return paths.length ? { paths, side } : null;
+}
+
 // Texte dessiné sur une texture transparente, à la hauteur TEXT_HEIGHT, avec son contour.
 function drawText(scene: Scene, def: OverlayDef, text: string): { texture: DynamicTexture; aspect: number; box: number } {
+  const icon = iconOf(text);
   const font = `${def.bold ? "800" : "500"} ${TEXT_HEIGHT * 0.8}px system-ui, "Apple Symbols", "Segoe UI Symbol", sans-serif`;
   const outline = def.outlineWidth * TEXT_HEIGHT;
   const measure = document.createElement("canvas").getContext("2d")!;
   measure.font = font;
-  const width = Math.ceil(measure.measureText(text || " ").width + outline * 2 + 8);
+  const width = Math.ceil((icon ? TEXT_HEIGHT : measure.measureText(text || " ").width) + outline * 2 + 8);
   // Marge en haut et en bas pour le contour et les symboles plus hauts que les lettres.
   const pad = Math.ceil(outline + TEXT_HEIGHT * 0.15);
   const height = TEXT_HEIGHT + pad * 2;
@@ -425,14 +477,34 @@ function drawText(scene: Scene, def: OverlayDef, text: string): { texture: Dynam
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.globalAlpha = def.alpha;
-  if (outline > 0) {
-    ctx.lineJoin = "round";
-    ctx.lineWidth = outline * 2;
-    ctx.strokeStyle = def.outline;
-    ctx.strokeText(text, width / 2, height / 2);
-  }
+  ctx.lineJoin = "round";
+  ctx.strokeStyle = def.outline;
   ctx.fillStyle = def.color;
-  ctx.fillText(text, width / 2, height / 2);
+  if (icon) {
+    // The icon fills a square of TEXT_HEIGHT, centered; its outline keeps the thickness asked in text units.
+    const zoom = TEXT_HEIGHT / icon.side;
+    ctx.translate((width - TEXT_HEIGHT) / 2, (height - TEXT_HEIGHT) / 2);
+    ctx.scale(zoom, zoom);
+    ctx.lineWidth = (outline * 2) / zoom;
+    for (const part of icon.paths) {
+      const path = new Path2D(part.d);
+      ctx.save();
+      ctx.translate(part.x, part.y);
+      ctx.scale(part.scale, part.scale);
+      ctx.lineWidth = (outline * 2) / zoom / part.scale;
+      ctx.fillStyle = part.fill ?? def.color;
+      // Only the parts in the overlay's color are outlined: the others are details drawn inside them.
+      if (outline > 0 && part.fill === null) ctx.stroke(path);
+      ctx.fill(path);
+      ctx.restore();
+    }
+  } else {
+    if (outline > 0) {
+      ctx.lineWidth = outline * 2;
+      ctx.strokeText(text, width / 2, height / 2);
+    }
+    ctx.fillText(text, width / 2, height / 2);
+  }
   ctx.restore();
   texture.hasAlpha = true;
   texture.update();

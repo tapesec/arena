@@ -9,7 +9,7 @@ import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
-import { ARENA_BOSS, isBoss, terrainHeight, type ClassId, type EffectKind } from "@arena/shared";
+import { ARENA_BOSS, forcedArc, isBoss, terrainHeight, type ClassId, type EffectKind } from "@arena/shared";
 import { BOSS_FLINCH_EVERY, BossModel, type BossWater } from "./bossModel";
 import type { PredictedBody } from "./prediction";
 import { REDUCED_MOTION } from "./WorldOverlay";
@@ -69,6 +69,11 @@ export interface PlayerView {
   comboAbility: string;
   comboTarget: string;
   charging: boolean;
+  // Movement imposed by the server ("knockback", "pull", "leap"; "" none).
+  forced: string;
+  // Disarmed: where its weapons lie.
+  weaponsX?: number;
+  weaponsZ?: number;
   castAbility: string;
   castElapsed: number;
   castDuration: number;
@@ -166,6 +171,11 @@ export class PlayerVisual {
   water: BossWater | null = null;
   // Projection en l'air : durée (s, 0 : au sol) et fin (performance.now, ms).
   private liftLeft = 0;
+  // Top of the arc in progress (meters), and the forced movement whose arc was started.
+  private liftTop = LIFT_HEIGHT;
+  private forcedShown = "";
+  // The arc in progress is the one of a forced movement (it ends with it).
+  private liftForced = false;
   // Hauteur de la projection en cours (m) : la caméra et les repères au sol la retranchent (voir groundY).
   private liftHeight = 0;
   private liftEnd = 0;
@@ -270,13 +280,27 @@ export class PlayerVisual {
     // Le personnage suit le relief ; le Kraken se place par rapport à la surface de l'eau (MapControl.boss.y).
     if (this.boss && this.surfaceAt) this.root.position.y = this.surfaceAt(this.root.position.x, this.root.position.z) + BOSS_DEPTH;
     else this.root.position.y = terrainHeight(this.root.position.x, this.root.position.z);
+    // Thrown back or leaping (forced movement): the arc starts when the server announces the movement.
+    const forced = this.state.forced ?? "";
+    if (forced !== this.forcedShown) {
+      this.forcedShown = forced;
+      const arc = forcedArc(forced);
+      if (arc) {
+        this.lift(arc.airTime, arc.height);
+        this.liftForced = true;
+      } else if (this.liftForced) {
+        // The flight ended (landed, or cut short by a wall): back on the ground.
+        this.liftLeft = 0;
+        this.liftForced = false;
+      }
+    }
     // Projeté en l'air (colonne d'eau du Kraken) : une parabole de LIFT_HEIGHT mètres sur la durée de l'étourdissement.
     this.liftHeight = 0;
     if (this.liftLeft > 0) {
       const now = performance.now();
       const t = Math.min(1, 1 - (this.liftEnd - now) / (this.liftLeft * 1000));
       if (t >= 1) this.liftLeft = 0;
-      else this.liftHeight = 4 * LIFT_HEIGHT * t * (1 - t);
+      else this.liftHeight = 4 * this.liftTop * t * (1 - t);
       this.root.position.y += this.liftHeight;
     }
 
@@ -345,8 +369,10 @@ export class PlayerVisual {
   }
 
   // Colonne d'eau du Kraken : le personnage part en l'air pendant « seconds » et retombe.
-  lift(seconds: number) {
+  lift(seconds: number, height = LIFT_HEIGHT) {
     if (seconds <= 0) return;
+    this.liftForced = false;
+    this.liftTop = height;
     this.liftLeft = seconds;
     this.liftEnd = performance.now() + seconds * 1000;
   }
