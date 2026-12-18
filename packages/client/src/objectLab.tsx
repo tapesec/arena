@@ -61,6 +61,8 @@ export function ObjectEditor(props: {
     next[axis] = value;
     set(key, next);
   };
+  // Drawn as glowing ribbons (arcs, bolt): no tilt, facing or circle of copies.
+  const ribbons = def.form === "arcs" || def.form === "bolt";
   const vertical = def.form === "cylinder" || def.form === "cone" || def.form === "crystal";
   return (
     <div className="fx-editor">
@@ -90,7 +92,10 @@ export function ObjectEditor(props: {
             <select value={def.form} onChange={(e) => {
                 const form = e.target.value as ObjectForm;
                 // L'épaisseur n'a pas le même sens d'une forme à l'autre : les arcs reprennent la leur.
-                onChange({ ...def, form, ...(form === "arcs" && { thickness: BUILTIN_OBJECTS.sparkArcs.thickness }) });
+                // A bolt starts from the game's one: its sizes mean something else.
+                const bolt = BUILTIN_OBJECTS.lightningBolt;
+                const asBolt = { size: bolt.size, thickness: bolt.thickness, count: bolt.count, ring: bolt.ring, jag: bolt.jag, flicker: bolt.flicker, appear: bolt.appear, additive: true };
+                onChange({ ...def, form, ...(form === "arcs" && { thickness: BUILTIN_OBJECTS.sparkArcs.thickness }), ...(form === "bolt" && def.form !== "bolt" && asBolt) });
               }}>
               {Object.entries(FORMS).map(([key, label]) => (
                 <option key={key} value={key}>
@@ -106,7 +111,18 @@ export function ObjectEditor(props: {
             </label>
           )}
         </div>
-        {def.form === "arcs" ? (
+        {def.form === "bolt" ? (
+          <>
+            <Slider label="Hauteur d'où il tombe" value={def.size[1]} min={2} max={30} step={0.5} unit=" m" onChange={(v) => setAxis("size", 1, v)} />
+            <Slider label="Écart du sommet par rapport à la verticale" value={def.ring} min={0} max={8} step={0.1} unit=" m" onChange={(v) => set("ring", v)} />
+            <Slider label="Nombre de traits (le tronc, puis les fourches)" value={def.count} min={1} max={12} step={1} onChange={(v) => set("count", v)} />
+            <Slider label="Portée des fourches" value={def.size[0]} min={0.1} max={5} step={0.05} unit=" m" onChange={(v) => setAxis("size", 0, v)} />
+            <Slider label="Épaisseur du trait" value={def.thickness} min={0.02} max={1} step={0.01} unit=" m" onChange={(v) => set("thickness", v)} />
+            <Slider label="Zigzag (écart des coudes)" value={def.jag} min={0} max={0.2} step={0.005} onChange={(v) => set("jag", v)} />
+            <Slider label="Crépitement (redessins par seconde)" value={def.flicker} min={2} max={30} step={1} onChange={(v) => set("flicker", v)} />
+            <small className="lab-hint">Toujours lumineux et additionné ; il tombe du ciel sur le point d'accroche pendant la durée de l'apparition, puis crépite.</small>
+          </>
+        ) : def.form === "arcs" ? (
           <>
             <Slider label="Nombre d'arcs" value={def.count} min={1} max={12} step={1} onChange={(v) => set("count", v)} />
             <Slider label="Rayon autour du point d'accroche" value={def.ring} min={0.05} max={3} step={0.05} unit=" m" onChange={(v) => set("ring", v)} />
@@ -126,10 +142,10 @@ export function ObjectEditor(props: {
         {def.form === "cylinder" && <Slider label="Diamètre du haut (part du bas)" value={def.thickness} min={0} max={3} step={0.05} onChange={(v) => set("thickness", v)} />}
         {def.form === "crescent" && <Slider label="Épaisseur au milieu" value={def.thickness} min={0.02} max={0.8} step={0.01} onChange={(v) => set("thickness", v)} />}
         {vertical && <small className="lab-hint">Posé sur sa base, au point d'accroche.</small>}
-        {def.form !== "arcs" && AXES.map((axis, i) => (
+        {!ribbons && AXES.map((axis, i) => (
           <Slider key={axis} label={`Inclinaison autour de ${axis}`} value={def.tilt[i]} min={-180} max={180} step={1} unit="°" onChange={(v) => setAxis("tilt", i, v)} />
         ))}
-        {def.form !== "arcs" && <div className="fx-row">
+        {!ribbons && <div className="fx-row">
           <label className="fx-check">
             <input type="checkbox" checked={def.billboard} onChange={(e) => set("billboard", e.target.checked)} />
             Tourné vers la caméra
@@ -141,7 +157,7 @@ export function ObjectEditor(props: {
         </div>}
       </div>
 
-      {def.form !== "arcs" && <div className="fx-group">
+      {!ribbons && <div className="fx-group">
         <h4>Répétition en cercle</h4>
         <Slider label="Nombre" value={def.count} min={1} max={24} step={1} onChange={(v) => set("count", v)} />
         {def.count > 1 && (

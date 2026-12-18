@@ -35,7 +35,8 @@ export function abilityStatus(ability: AbilityDef, self: SelfFrame, target: Targ
   }
   if (self.charging) return refused("disabled", "charging");
   if (isMagic(ability) && self.effects.some((e) => e.kind === "silenced")) return refused("disabled", "silenced");
-  if (ability.effects.some((e) => e.type === "charge") && self.effects.some((e) => e.kind === "root")) {
+  if (self.effects.some((e) => e.kind === "pacified")) return refused("disabled", "pacified");
+  if (ability.effects.some((e) => e.type === "charge" || e.type === "blink") && self.effects.some((e) => e.kind === "root")) {
     return refused("disabled", "rooted");
   }
   if (ability.after && self.comboAbility !== ability.after) {

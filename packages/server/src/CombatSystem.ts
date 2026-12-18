@@ -40,6 +40,8 @@ import {
   hasLineOfSight,
   isFacing,
   movesBody,
+  moveDirection,
+  quickenable,
   isInMeleeRange,
   isMagic,
   isOffensive,
@@ -92,7 +94,7 @@ const FORCED_BLOCKED_SHARE = 0.85;
 const CHARGE_STOP_DISTANCE = 1.5;
 
 // Contrôles que le Cri de ralliement retire quand ils viennent d'un sort.
-const MAGIC_CONTROLS: EffectKind[] = ["mez", "stun", "root", "snare", "oblivion"];
+const MAGIC_CONTROLS: EffectKind[] = ["mez", "stun", "root", "snare", "oblivion", "blinded", "pacified"];
 
 // Effets de mobilité dont la Ballade rythmée protège (et qu'elle retire).
 const MOBILITY_EFFECTS: EffectKind[] = ["root", "snare"];
@@ -102,7 +104,7 @@ export const ZONE_DAMAGE_ID = "zone";
 
 // Toutes les règles de combat. La salle Colyseus ne fait que lui transmettre les commandes.
 // Comment une attaque de mêlée a été évitée (null : elle porte).
-type Avoidance = "evaded" | "absorbed" | "blocked" | "immune" | null;
+type Avoidance = "evaded" | "absorbed" | "blocked" | "immune" | "missed" | null;
 
 export class CombatSystem {
   readonly players = new Map<string, PlayerRuntime>();
@@ -121,7 +123,8 @@ export class CombatSystem {
   }
 
   // Abilities used whose effects are still to come (AbilityDef.release: a thrown weapon in the air).
-  private pending: { at: number; casterId: string; targetId: string; run: (caster: PlayerRuntime, target: PlayerRuntime) => void }[] = [];
+  // targetId null: no target to wait for (a zone), run gets the caster twice.
+  private pending: { at: number; casterId: string; targetId: string | null; run: (caster: PlayerRuntime, target: PlayerRuntime) => void }[] = [];
 
   // Dernière élimination et son instant (le récap de fin dit si c'est elle qui a terminé la partie).
   lastKill: { event: KillEvent; time: number } | null = null;
@@ -237,7 +240,7 @@ export class CombatSystem {
   canUse(casterId: string, abilityId: string, ignoreMovement = false): boolean {
     const caster = this.players.get(casterId);
     const ability = getAbility(abilityId);
-    if (!caster?.alive || !ability || !caster.classDef.abilities.includes(abilityId)) return false;
+    if (!caster?.alive || !ability || ability.draft || !caster.classDef.abilities.includes(abilityId)) return false;
     // Ce que l'appui lancerait vraiment (étape suivante d'un enchaînement, voir chainedAbility).
     const used = this.chainedAbility(caster, ability);
     if (used.melee && this.time < caster.techniqueReadyAt) return false;
@@ -249,7 +252,8 @@ export class CombatSystem {
   useAbility(casterId: string, abilityId: string) {
     const caster = this.players.get(casterId);
     const pressed = getAbility(abilityId);
-    if (!caster?.alive || !pressed || !caster.classDef.abilities.includes(abilityId)) return;
+    // A draft has no rules yet (see AbilityDef.draft): refused even if a class lists it.
+    if (!caster?.alive || !pressed || pressed.draft || !caster.classDef.abilities.includes(abilityId)) return;
     const ability = this.chainedAbility(caster, pressed);
 
     // Suivre sa cible (voir stickToEnemy), c'est bouger : pas d'incantation tant que le suivi fait avancer. Mais lancer
@@ -292,8 +296,11 @@ export class CombatSystem {
     if (!stopsSong(caster, ability)) this.endBallad(caster);
     if (!isSong(ability)) caster.lastEngagedAt = this.time;
 
-    if (ability.castTime === 0) {
-      this.resolveAbility(caster, ability, targetId);
+    // Smite: the spell that follows is instant.
+    const quickened = quickenable(ability) ? caster.getEffect("quickened") : undefined;
+    if (quickened) removeEffect(caster, quickened);
+    if (ability.castTime === 0 || quickened) {
+      this.resolveAbility(caster, ability, targetId, !!quickened);
       return;
     }
     // L'incantation lâche le suivi : sinon, la cible qui s'éloigne ferait avancer le lanceur et l'interromprait.
@@ -408,7 +415,7 @@ export class CombatSystem {
     attacker.swingTimer = Math.max(0, attacker.swingTimer - dt);
     if (attacker.state.comboAbility && this.time > attacker.comboExpiresAt) this.clearCombo(attacker);
     // Disarmed, or carried by a forced movement: no weapon hit meanwhile (the attack resumes afterwards).
-    if (!attacker.state.attacking || attacker.incapacitated || attacker.forced || attacker.has("disarmed")) return;
+    if (!attacker.state.attacking || attacker.incapacitated || attacker.forced || attacker.has("disarmed") || attacker.has("pacified")) return;
 
     const target = attacker.targetId ? this.players.get(attacker.targetId) : undefined;
     if (!target?.alive || !this.areEnemies(attacker, target)) {
@@ -491,14 +498,16 @@ export class CombatSystem {
     if (caster.charge) return "charging";
     if ((ability.melee || ability.weapon) && caster.has("disarmed")) return "disarmed";
     if (ability.reactive === "block" && this.time - caster.lastBlockAt > REACTIVE_WINDOW) return "needBlock";
-    if (ability.effects.some((e) => e.type === "charge") && caster.has("root")) return "rooted";
+    if (ability.effects.some((e) => e.type === "charge" || e.type === "blink") && caster.has("root")) return "rooted";
     if (caster.state.castAbility) return "alreadyCasting";
     if (caster.has("silenced") && isMagic(ability)) return "silenced";
     if (!caster.isReady(ability.id, this.time)) return "cooldown";
     if (caster.state[ability.resource] < costOf(caster, ability)) {
       return ability.resource === "mana" ? "noMana" : "noEndurance";
     }
-    if (ability.castTime > 0 && caster.isMoving && !ignoreMovement) return "castWhileMoving";
+    if (caster.has("pacified")) return "pacified";
+    const instant = ability.castTime === 0 || (quickenable(ability) && caster.has("quickened"));
+    if (!instant && caster.isMoving && !ignoreMovement) return "castWhileMoving";
     return null;
   }
 
@@ -521,7 +530,8 @@ export class CombatSystem {
   }
 
   // Retourne vrai si une attaque de mêlée a porté sur sa cible (ni évitée ni interceptée) : elle ouvre un combo.
-  private resolveAbility(caster: PlayerRuntime, ability: AbilityDef, targetId: string): boolean {
+  // quickened: cast at once thanks to the fervour of Smite (it then gives none back).
+  private resolveAbility(caster: PlayerRuntime, ability: AbilityDef, targetId: string, quickened = false): boolean {
     caster.state[ability.resource] -= costOf(caster, ability);
     if (ability.cooldown > 0) {
       this.startCooldown(caster, ability.id, ability.cooldown);
@@ -546,14 +556,14 @@ export class CombatSystem {
         casterId: caster.id,
         targetId,
         run: (thrower, target) => {
-          if (thrower.incapacitated || (ability.weapon && thrower.has("disarmed"))) return;
+          if (thrower.incapacitated || thrower.has("pacified") || (ability.weapon && thrower.has("disarmed"))) return;
           if (target !== thrower && (spawnShielded(thrower, target) || !hasLineOfSight(thrower.state, target.state))) return;
           this.applyAbility(thrower, ability, targetId);
         },
       });
       return false;
     }
-    return this.applyAbility(caster, ability, targetId);
+    return this.applyAbility(caster, ability, targetId, quickened);
   }
 
   // Effects still to come (AbilityDef.release, the flight of a hook), once their time has come. Nothing happens if
@@ -565,13 +575,52 @@ export class CombatSystem {
     this.pending = this.pending.filter((p) => p.at > this.time);
     for (const { casterId, targetId, run } of due) {
       const caster = this.players.get(casterId);
-      const target = this.players.get(targetId);
-      if (caster?.alive && target?.alive) run(caster, target);
+      if (!caster) continue;
+      // A zone already placed bursts even if its caster died meanwhile.
+      if (targetId === null) run(caster, caster);
+      else if (caster.alive && this.players.get(targetId)?.alive) run(caster, this.players.get(targetId)!);
     }
   }
 
   // Applies the effects of an ability to everyone it reaches. True if a melee attack landed on its target.
-  private applyAbility(caster: PlayerRuntime, ability: AbilityDef, targetId: string): boolean {
+  private applyAbility(caster: PlayerRuntime, ability: AbilityDef, targetId: string, quickened = false): boolean {
+    // Pillar of Light: nobody is touched yet; the zone, where the target stands now, bursts after a delay on the
+    // enemies still in it.
+    const eruption = ability.effects.find((e): e is Extract<AbilityEffect, { type: "eruption" }> => e.type === "eruption");
+    if (eruption) {
+      const aimed = this.players.get(targetId);
+      const center = { x: aimed?.state.x ?? caster.state.x, z: aimed?.state.z ?? caster.state.z };
+      this.pending.push({
+        at: this.time + eruption.delay,
+        casterId: caster.id,
+        targetId: null,
+        run: (priest) => {
+          for (const victim of [...this.players.values()]) {
+            if (!victim.alive || !this.areEnemies(priest, victim) || spawnShielded(priest, victim)) continue;
+            if (distance(center, victim.state) > (ability.radius ?? 0)) continue;
+            victim.lastEngagedAt = this.time;
+            this.dealDamage(priest, victim, eruption.damage, ability.id);
+            if (!victim.alive || victim.state.team === BOSS_TEAM) continue;
+            this.startForced(victim, {
+              kind: "toss",
+              height: eruption.height,
+              direction: { x: 0, z: 1 },
+              duration: eruption.airTime,
+              progress: () => 0,
+              sourceId: priest.id,
+              abilityId: ability.id,
+              wallStun: 0,
+            });
+          }
+        },
+      });
+      return false;
+    }
+    // What the ability gives its caster does not depend on what happens to its targets (killed, spell reflected).
+    for (const effect of ability.effects) {
+      // A Smite cast at once by its own fervour gives none back: no endless instant Smites.
+      if (effect.type === "quicken" && !quickened) addEffect(caster, "quickened", effect.duration, caster.id);
+    }
     const center = areaCenter(this.players, caster, ability, targetId);
     const affected = affectedBy(this.players, caster, ability, targetId);
     const split = ability.effects.find((effect) => effect.type === "splitHeal");
@@ -795,6 +844,7 @@ export class CombatSystem {
         const wallStun = effect.wallStun;
         this.startForced(target, {
           kind: "knockback",
+          height: effect.height,
           direction: this.directionBetween(caster, target, 1),
           duration: effect.airTime,
           progress: (elapsed) => knockbackArc(effect, elapsed).travelled,
@@ -817,6 +867,7 @@ export class CombatSystem {
             if (length <= 0 || spawnShielded(puller, caught)) return;
             this.startForced(caught, {
               kind: "pull",
+              height: 0,
               direction: this.directionBetween(caught, puller, -1),
               duration: effect.duration,
               progress: (elapsed) => pullProgress(effect, elapsed) * length,
@@ -838,6 +889,7 @@ export class CombatSystem {
         }
         this.startForced(caster, {
           kind: "leap",
+          height: effect.height,
           direction: this.directionBetween(caster, target, 1),
           duration: effect.airTime,
           progress: (elapsed) => leapArc(effect, gap, elapsed).travelled,
@@ -856,6 +908,94 @@ export class CombatSystem {
         };
         if (caster.forced?.kind === "leap") caster.forced.onEnd = protect;
         else protect();
+        break;
+      }
+      case "strikes":
+        this.dealDamage(caster, target, effect.amount, ability.id);
+        // The next ones fall one after the other, as long as both are alive and the target can be hit.
+        for (let i = 1; i < effect.count; i++) {
+          this.pending.push({
+            at: this.time + i * effect.interval,
+            casterId: caster.id,
+            targetId: target.id,
+            run: (striker, struck) => {
+              if (!spawnShielded(striker, struck)) this.dealDamage(striker, struck, effect.amount, ability.id);
+            },
+          });
+        }
+        break;
+      case "quicken":
+        // Given to the caster once, in applyAbility.
+        break;
+      case "absorb":
+        // value: what the shield can still absorb.
+        addEffect(target, "divineShield", effect.duration, caster.id, { value: effect.amount });
+        this.emit({ kind: "buff", sourceId: caster.id, targetId: target.id, abilityId: ability.id, detail: "divineShield" });
+        break;
+      case "blind":
+      case "pacify": {
+        const kind = effect.type === "blind" ? "blinded" : "pacified";
+        // Magic controls: Rally Cry protects from them, and bosses shrug them off.
+        if (this.resistsMagic(caster, target, ability.id)) break;
+        if (target.state.team === BOSS_TEAM) {
+          this.emit({ kind: "immune", sourceId: caster.id, targetId: target.id, abilityId: ability.id, detail: kind });
+          break;
+        }
+        addEffect(target, kind, effect.duration, caster.id, { magic: true });
+        caster.stats.controls++;
+        if (kind === "pacified") {
+          // Whatever was under way stops: cast, charge, song.
+          if (target.state.castAbility) this.interrupt(target, "cc");
+          if (target.charge) this.stopCharge(target);
+          target.state.song = "";
+          target.state.queuedAbility = "";
+        }
+        this.emit({ kind: "cc", sourceId: caster.id, targetId: target.id, abilityId: ability.id, detail: kind });
+        break;
+      }
+      case "rescue": {
+        // The ally flies to the caster in an arc and lands stop meters from it.
+        const length = Math.max(0, distance(caster.state, target.state) - effect.stop);
+        if (length <= 0) break;
+        this.startForced(target, {
+          kind: "rescue",
+          height: effect.height,
+          direction: this.directionBetween(target, caster, -1),
+          duration: effect.airTime,
+          progress: (elapsed) => length * Math.min(1, Math.max(0, elapsed / effect.airTime)),
+          sourceId: caster.id,
+          abilityId: ability.id,
+          wallStun: 0,
+        });
+        break;
+      }
+      case "haloHeal": {
+        // Around where the caster stands now (before a blink moves it), itself included. The halo stays there: it
+        // heals whoever stands in it now, then at each interval until it fades, even if its caster died meanwhile.
+        const center = { x: caster.state.x, z: caster.state.z };
+        const pulse = (priest: PlayerRuntime) => {
+          for (const ally of [...this.players.values()]) {
+            if (!ally.alive || this.areEnemies(priest, ally) || distance(center, ally.state) > effect.radius) continue;
+            this.heal(priest, ally, effect.amount, ability.id);
+          }
+        };
+        pulse(caster);
+        const pulses = Math.max(1, Math.round(effect.duration / effect.interval));
+        for (let i = 1; i < pulses; i++) this.pending.push({ at: this.time + i * effect.interval, casterId: caster.id, targetId: null, run: pulse });
+        break;
+      }
+      case "blink": {
+        // The way its keys ask to go, else the way it moved this tick (stick), else the way it faces; obstacles on
+        // the way hold it back.
+        const from = this.tickStart.get(caster.id);
+        const asked = movesBody(caster.input) ? moveDirection(caster.input, caster.state.facing) : { x: from ? caster.state.x - from.x : 0, z: from ? caster.state.z - from.z : 0 };
+        const length = Math.hypot(asked.x, asked.z);
+        const way = length > 1e-4 ? { x: asked.x / length, z: asked.z / length } : { x: Math.sin(caster.state.facing), z: Math.cos(caster.state.facing) };
+        let next = ARENA.move(caster.state, { x: caster.state.x + way.x * effect.distance, z: caster.state.z + way.z * effect.distance }, PLAYER_RADIUS);
+        if (this.confine) next = this.confine(caster, next);
+        caster.state.x = next.x;
+        caster.state.z = next.z;
+        caster.state.lock = "";
         break;
       }
       case "sacrifice":
@@ -962,6 +1102,20 @@ export class CombatSystem {
       if (share > 0) this.dealDamage(source, guardian, share, abilityId, { dot, shared: true });
     }
 
+    // Divine Shield: it takes the damage first, until it is used up. A hit it takes whole does nothing else.
+    const shield = target.getEffect("divineShield");
+    if (shield && amount > 0) {
+      const absorbed = Math.min(amount, shield.value);
+      amount -= absorbed;
+      shield.value -= absorbed;
+      shield.view.value = shield.value;
+      const broken = shield.value <= 0;
+      if (broken) removeEffect(target, shield);
+      // detail: the shield holds ("shield") or has just been used up ("shieldBroken").
+      this.emit({ kind: "absorbed", sourceId: source.id, targetId: target.id, abilityId, amount: absorbed, detail: broken ? "shieldBroken" : "shield", ...((dot || shared) && { dot: true }) });
+      if (amount <= 0) return;
+    }
+
     const state = target.state;
     const hpBefore = state.hp;
     state.hp = Math.max(0, state.hp - amount);
@@ -1019,6 +1173,11 @@ export class CombatSystem {
   // Gardien le protègent toujours.
   private avoidMelee(source: PlayerRuntime, target: PlayerRuntime, abilityId: string): Avoidance {
     const base = { sourceId: source.id, targetId: target.id, abilityId };
+    // Blinded: the weapon hit misses, effects included.
+    if (source.has("blinded")) {
+      this.emit({ kind: "missed", ...base });
+      return "missed";
+    }
     // Rempart : aucune attaque de mêlée ne porte, effets compris.
     if (target.has("meleeImmune")) {
       this.emit({ kind: "immune", ...base, detail: "melee" });
@@ -1286,6 +1445,8 @@ export class CombatSystem {
     player.state.queuedAbility = "";
     player.forced = { ...move, elapsed: 0, travelled: 0 };
     player.state.forced = move.kind;
+    player.state.forcedHeight = move.height;
+    player.state.forcedAirTime = move.duration;
   }
 
   private endForced(player: PlayerRuntime) {

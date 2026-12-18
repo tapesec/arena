@@ -35,6 +35,11 @@ export type EffectKind =
   | "spellReflect"
   | "sacrificeLink"
   | "disarmed"
+  // Priest catalogue (2026-12-17): next heal instant, damage absorbed, weapon hits missed, neither attack nor cast.
+  | "quickened"
+  | "divineShield"
+  | "blinded"
+  | "pacified"
   // Arcaniste : portée des sorts réduite, dot de feu, sorts critiques.
   | "nearSight"
   | "burning"
@@ -84,6 +89,10 @@ export const EFFECTS: Record<EffectKind, { label: string; category: EffectCatego
   meleeImmune: { label: "Protégé (Rempart)", category: "buff" },
   spellReflect: { label: "Renvoi de sort", category: "buff" },
   sacrificeLink: { label: "Lien de sacrifice", category: "buff" },
+  quickened: { label: "Ferveur", category: "buff" },
+  divineShield: { label: "Bouclier divin", category: "buff" },
+  blinded: { label: "Aveuglé", category: "debuff" },
+  pacified: { label: "Pacifié", category: "debuff" },
   disarmed: { label: "Désarmé", category: "control" },
   nearSight: { label: "Vision réduite", category: "debuff" },
   burning: { label: "Brûlure", category: "debuff" },

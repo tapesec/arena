@@ -162,6 +162,44 @@ que le joueur puisse en choisir certaines dans le format 3v3. Toutes les valeurs
 - **Avant qu'elles deviennent jouables** : reconstruire les bibliothèques d'animations
   (`node scripts/build-assets.mjs --animations`, quatre animations ajoutées à la liste) et publier les assets.
 
+### Prêtre : huit compétences au catalogue (2026-12-17, règles écrites le 2026-12-18)
+
+Le Prêtre ne fait aujourd'hui que soigner, buffer et relever, presque toujours à l'arrêt. Huit compétences s'ajoutent à
+son catalogue pour lui donner des dégâts, du contrôle et du mouvement. Leurs **règles sont écrites sur le serveur**
+(tests dans `CombatSystem.test.ts`) et la page de réglage les liste avec textes, geste et effets de départ, mais
+elles ne sont **pas encore sur la barre du Prêtre** : elles restent « à débloquer » (`unlockable`). Toutes les valeurs
+sont provisoires.
+
+| Compétence | Effet | Mana | Recharge | Geste de départ |
+|---|---|---|---|---|
+| **Châtiment** (`smite`) | 2 s d'incantation, 25 m : trois éclairs tombent du ciel sur la cible, 120 dégâts chacun (un toutes les 0,3 s). Le prochain sort à incantation lancé dans les 5 s est instantané. | 40 | 6 s | `Mixamo_Cast_1H` |
+| **Bouclier divin** (`divineShield`) | Instantané, sur un allié : absorbe 500 points de dégâts, 10 s au plus. | 120 | 20 s | `Mixamo_Cast_1H` |
+| **Colonne de lumière** (`lightPillar`) | Incantation de 1 s : marque le sol sous un ennemi (25 m) ; 1,2 s plus tard la colonne éclate sur 4 m : 250 dégâts, ennemis projetés en l'air 0,8 s. On peut en sortir. | 100 | 15 s | `Spell_Double_Enter` puis `Spell_Double_Exit` |
+| **Aveuglement** (`blind`) | Instantané, 20 m : la cible rate ses coups d'arme pendant 3 s. | 60 | 20 s | `Spell_Simple_Shoot` |
+| **Mot de repos** (`wordOfRest`) | 1 s d'incantation, 20 m : pacifie 4 s (déplacement possible, ni attaque ni sort) ; les dégâts ne le réveillent pas. | 80 | 25 s | `Mixamo_Cast_1H` |
+| **Onde de choc sacrée** (`holyShockwave`) | Instantanée : repousse de 6 m les ennemis à 5 m autour du Prêtre, interrompt. | 80 | 20 s | `Mixamo_2H_Cast_01` |
+| **Appel de la foi** (`faithCall`) | Incantation de 1,2 s : attire un allié (20 m) en cloche jusqu'à 2 m du Prêtre. | 80 | 30 s | `Mixamo_Cast_1H` |
+| **Pas de lumière** (`lightStep`) | Instantané : téléportation de 8 m dans la direction du déplacement ; un halo reste 3 s au départ et rend 50 points de vie par seconde aux alliés à 5 m (150 en tout). | 60 | 15 s | `Jump_Start` puis `Jump_Land` |
+
+- **Écartée le 2026-12-17** : la Marque du jugement (les coups des alliés sur la cible marquée les soignent),
+  remplacée par le Bouclier divin.
+- **Le jeu n'a pas de ciblage au sol** : la Colonne de lumière se pose là où se tient l'ennemi ciblé au lancer.
+- **Icônes** (game-icons.net, voir `icons/SOURCES.txt`) : symbole sacré, bouclier à échos, rayons de soleil, bandeau
+  sur les yeux, colombe, explosion de rayons, main qui tire, téléportation.
+- **Règles écrites sur le serveur (2026-12-18)**, avec ces choix à confirmer :
+  - *Châtiment* (revu le 2026-12-18) : la Ferveur rend instantané le prochain sort à incantation, quel qu'il soit
+    (soins, buffs, résurrections, Intervention divine, un autre Châtiment), même en mouvement.
+  - *Bouclier divin* : absorbe tous les dégâts (coups, sorts, tics) jusqu'à 500 ; un coup entièrement absorbé
+    n'interrompt pas et ne réveille pas. La part prise par un Lien de sacrifice passe avant le bouclier.
+  - *Colonne de lumière* : frappe les ennemis encore dans la zone à l'éclatement ; rien si le Prêtre est mort
+    entre-temps. La projection en l'air empêche d'agir 0,8 s et interrompt.
+  - *Aveuglement* : tous les coups de mêlée ratent (coups d'arme et techniques, effets compris) ; les sorts passent.
+  - *Aveuglement et Mot de repos* sont des contrôles magiques : le Cri de ralliement en protège, le Kraken y est
+    insensible ; pas d'immunité après coup pour l'instant.
+  - *Appel de la foi* : l'allié ne peut rien faire pendant le vol (0,7 s) et son incantation est coupée.
+  - *Pas de lumière* : refusé sous root ; un mur arrête la téléportation ; le halo soigne aussi le Prêtre.
+- **À faire** : décider quelles compétences actuelles elles remplacent dans le choix du joueur.
+
 ## Proposé, non tranché
 
 - **Armes propres à chaque classe, reliques communes à toutes** : la relique porte l'autonomie (esquive, purge, petit

@@ -147,6 +147,7 @@ export type CombatEventKind =
   | "evaded"
   | "absorbed" // absorbé par la bulle de l'Arcaniste
   | "intercepted" // un Gardien prend le coup à la place de sa cible (detail = id de la cible d'origine)
+  | "missed" // a weapon hit that misses (the attacker is blinded)
   | "reflected" // a spell sent back to its caster (source = the Guardian who reflects, target = the caster)
   | "cc" // contrôle appliqué (detail = type)
   | "immune" // cible immunisée (detail = type de contrôle, "magic" ou "melee")

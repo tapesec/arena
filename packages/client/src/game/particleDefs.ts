@@ -140,6 +140,18 @@ export const BUILTIN_DEFS: Record<string, ParticleEffectDef> = {
     size: [0.12, 0.4],
     colors: stops([0, "#70c0ff", 0.35], [0.4, "#3080f0", 0.3], [1, "#1030a0", 0]),
   }),
+  // Golden light gathering in the Priest's hands (Smite, Pillar of Light).
+  holyTrail: def({
+    label: "Traînée de lumière dorée",
+    trail: true,
+    rate: 1000,
+    radius: 0.22,
+    direction: "outward",
+    speed: [0.3, 0.9],
+    life: [0.2, 0.4],
+    size: [0.15, 0.45],
+    colors: stops([0, "#fff6c0", 0.4], [0.4, "#ffd84a", 0.32], [1, "#b07a10", 0]),
+  }),
   arcaneTrail: def({
     label: "Traînée arcanique",
     trail: true,
@@ -639,6 +651,7 @@ export const BUILTIN_DEFS: Record<string, ParticleEffectDef> = {
 // Effets du code (pour ceux qui n'ont pas de réglages, et pour la comparaison avec leur conversion).
 export const CODE_RECIPES: Record<string, Recipe> = {
   disarmCloud: (fx, at) => createFromDef(fx, at, BUILTIN_DEFS.disarmCloud, "disarmCloud"),
+  holyTrail: (fx, at) => createFromDef(fx, at, BUILTIN_DEFS.holyTrail, "holyTrail"),
   fireCharge: P.fireCharge,
   frostCharge: P.frostCharge,
   fireTrail: P.fireTrail,

@@ -41,6 +41,10 @@ export const EFFECTS_EN: Record<EffectKind, string> = {
   spellReflect: "Spell Reflect",
   sacrificeLink: "Sacrifice Link",
   disarmed: "Disarmed",
+  quickened: "Fervour",
+  divineShield: "Divine Shield",
+  blinded: "Blinded",
+  pacified: "Pacified",
   nearSight: "Nearsighted",
   burning: "Burning",
   arcanePower: "Arcane Power",
@@ -162,6 +166,23 @@ export const ABILITIES_EN: Record<string, { name: string; description: string }>
   renew: {
     name: "Renew",
     description: "Restores 500 health to an ally over 10 s, one tick per second. Recasting restarts it; Renews from several Priests stack.",
+  },
+  smite: { name: "Smite", description: "Three bolts of lightning fall from the sky on the target: 120 damage each. The next spell cast within 5 s is instant." },
+  divineShield: { name: "Divine Shield", description: "Places a shield on an ally that absorbs 500 damage, for 10 s at most." },
+  lightPillar: {
+    name: "Pillar of Light",
+    description: "Marks the ground under an enemy: after 1.2 s, a pillar of light bursts there over 4 m. 250 damage, and the enemies caught are thrown into the air.",
+  },
+  blind: { name: "Blind", description: "A blinding flash: the target misses its weapon hits for 3 s." },
+  wordOfRest: {
+    name: "Word of Rest",
+    description: "Pacifies an enemy for 4 s: they can move, but neither attack nor cast. Damage does not end it.",
+  },
+  holyShockwave: { name: "Holy Shockwave", description: "Pushes every enemy within 5 m of the Priest 6 m back and interrupts their casts." },
+  faithCall: { name: "Call of Faith", description: "Hauls an ally to the Priest in an arc: they land 2 m from the Priest." },
+  lightStep: {
+    name: "Step of Light",
+    description: "Teleports the Priest 8 m the way they are moving. A halo stays behind for 3 s: 50 health per second to allies within 5 m.",
   },
   divineIntervention: {
     name: "Divine Intervention",

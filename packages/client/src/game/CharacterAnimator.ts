@@ -37,7 +37,7 @@ const WALK: Record<number, Gait> = {
 // où ses bras pendent librement (voir armSpread.ts).
 export function relaxedAnimations(idle: string): Set<string> {
   const gaits = [...Object.values(RUN), ...Object.values(WALK), SPRINT].map((g) => g.name);
-  return new Set([idle, ...gaits, ROOT_WALK]);
+  return new Set([idle, ...gaits, ROOT_WALK, PACIFIED_RUN]);
 }
 
 // Bonus de vitesse en avançant tout droit : au-delà de SPRINT_THRESHOLD (m/s), le personnage sprinte (même mesure).
@@ -74,6 +74,10 @@ const STUN_LOOP = "Zombie_Idle_Loop";
 // Root : marche entravée tant que la vitesse n'est pas revenue (vitesse d'enregistrement mesurée comme la marche).
 const ROOT_WALK = "Zombie_Walk_Fwd_Loop";
 const ROOT_WALK_SPEED = 1.6;
+// Pacified (Word of Rest): staggering run whenever the character moves, whatever the direction (played backwards to
+// back away). Its pace is not slowed: recorded speed taken as the forward jog's.
+const PACIFIED_RUN = "Zombie_Run_Fwd_Loop";
+const PACIFIED_RUN_SPEED = 5.36;
 
 // Réactions aux coups reçus.
 export type Reaction = "light" | "heavy" | "stun" | "block";
@@ -94,6 +98,8 @@ export interface AnimationInput {
   castDuration: number;
   stunned: boolean;
   rooted: boolean;
+  // Under Word of Rest: staggering run while moving.
+  pacified?: boolean;
   // Charge du Gardien : course rapide.
   charging: boolean;
   // Rempart du Gardien : en garde derrière le bouclier pendant tout l'effet.
@@ -102,6 +108,9 @@ export interface AnimationInput {
   forward: number;
   right: number;
 }
+
+// Seconds of its gesture a cast-time spell plays when it leaves without a cast seen before.
+const INSTANT_GESTURE = 0.6;
 
 // Choisit l'animation à jouer selon l'état du personnage, avec un fondu entre deux animations.
 // Les actions ponctuelles (coup, compétence) passent devant tant qu'elles durent, même en mouvement.
@@ -198,7 +207,9 @@ export class CharacterAnimator {
       // soit visible), il reprend à l'instant du départ du sort.
       const sequence = this.sequence;
       if (sequence && sequence.abilityId === abilityId && !sequence.released) sequence.released = true;
-      else this.startSequence(abilityId, gesture, now - castTime, true);
+      // No cast seen either when the spell was instant (fervour of Smite): the end of the gesture is played, long
+      // enough to be read.
+      else this.startSequence(abilityId, gesture, now - Math.max(0, castTime - INSTANT_GESTURE), true);
       return;
     }
     const tuned = castTime > 0 ? undefined : this.tuning[abilityId];
@@ -240,12 +251,13 @@ export class CharacterAnimator {
 
   // Reaction tuned on the tuning page for an ability's impact: same rules as a hit taken, except that a stunned
   // character keeps its stance.
-  reactTuned(reaction: TargetReaction) {
+  // each: the reaction of one strike among several close ones (Smite): it restarts, whatever the last one.
+  reactTuned(reaction: TargetReaction, each = false) {
     const now = performance.now() / 1000;
     if (this.stunned) return;
     if (this.action?.isPlaying && this.actionKind === "ability") return;
     if (this.performingAbility) return;
-    if (now - this.lastReaction < REACTION_INTERVAL) return;
+    if (!each && now - this.lastReaction < REACTION_INTERVAL) return;
     this.lastReaction = now;
     this.playAction(reaction.animation, "reaction", reaction.rate, reaction.start, reaction.end);
   }
@@ -318,6 +330,14 @@ export class CharacterAnimator {
       if (this.sector === -4) this.sector = 4;
     }
     const sector = this.sector;
+    if (input.pacified && this.animations.has(PACIFIED_RUN)) {
+      this.sprinting = false;
+      // Never slower than half its pace: a slow stagger would look like the rooted walk.
+      const rate = Math.min(Math.max(speed / PACIFIED_RUN_SPEED, 0.5), MAX_GAIT_RATE);
+      if (Math.abs(sector) >= 3) this.play(PACIFIED_RUN, true, -rate, `${PACIFIED_RUN}:backward`);
+      else this.play(PACIFIED_RUN, true, rate);
+      return;
+    }
     const run = RUN[sector];
     // Même marge entre marche et course.
     const threshold = run.speed * RUN_THRESHOLD * (this.walking ? 1 + GAIT_MARGIN : 1 - GAIT_MARGIN);

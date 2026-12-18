@@ -133,6 +133,8 @@ export interface EffectTrack {
   point?: { center: Vector3; yaw: number; aim: Vector3 | null };
   // Celui qui porte ces effets est dans le camp du joueur (pour les effets « couleur du camp »).
   ally?: boolean;
+  // Camp of the caster's character (0: Dawn, 1: Dusk), for the effects kept to one camp; unknown, Dawn.
+  camp?: number;
   // Sans les sons (pose figée de la page de réglage).
   silent?: boolean;
   // Le personnage se déplace : sans ça (false), les effets « seulement en mouvement » s'arrêtent. Non précisé
@@ -202,14 +204,14 @@ export class AbilityEffectPlayer {
   ) {}
 
   // Geste de compétence en cours du personnage.
-  update(character: CharacterInstance | null, playing: PlayingAbility | null, ally?: boolean, silent = false) {
+  update(character: CharacterInstance | null, playing: PlayingAbility | null, ally?: boolean, silent = false, camp?: number) {
     // Appelé à chaque image pour chaque joueur suivi : rien à faire sans geste ni effet en cours (le cas courant).
     if (!playing && this.running.size === 0) return;
     this.updateTracks(
       character,
       // Les temps du lanceur sont en secondes réelles.
       playing
-        ? [{ id: playing.run === undefined ? playing.abilityId : `${playing.abilityId}#${playing.run}`, effects: playing.entry.effects ?? [], time: playing.time, ally, silent }]
+        ? [{ id: playing.run === undefined ? playing.abilityId : `${playing.abilityId}#${playing.run}`, effects: playing.entry.effects ?? [], time: playing.time, ally, silent, camp }]
         : [],
     );
   }
@@ -221,6 +223,7 @@ export class AbilityEffectPlayer {
       if (!character && !frame) continue;
       track.effects.forEach((effect, index) => {
         if (!isActive(effect, track.time) || (effect.movingOnly && track.moving === false)) return;
+        if (effect.camp !== undefined && effect.camp !== (track.camp ?? 0)) return;
         // Couleur imposée : celle du camp de celui qui porte l'effet, sinon la teinte réglée.
         const tint = effect.teamColor && track.ally !== undefined ? TEAM_COLORS[track.ally ? "ally" : "enemy"] : effect.tint;
         const key = `${track.id}:${index}:${effect.type ?? ""}${effect.recipe}:${tint ?? ""}:${effect.scale ?? 1}${track.silent ? ":muet" : ""}`;

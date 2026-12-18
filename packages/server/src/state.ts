@@ -104,6 +104,9 @@ export const PlayerState = schema(
     // Movement imposed by the server ("knockback", "pull", "leap"; "" none): the client stops predicting, and draws
     // the arc of a flight.
     forced: t.string().default(""),
+    // Arc drawn in the air during that movement: top of the bell (meters, 0 on the ground) and seconds in the air.
+    forcedHeight: t.float32().default(0),
+    forcedAirTime: t.float32().default(0),
     // Disarmed: where its weapons lie (meaningful only while the "disarmed" effect lasts).
     weaponsX: t.float32().default(0),
     weaponsZ: t.float32().default(0),

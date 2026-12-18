@@ -2492,6 +2492,82 @@
     }
   },
   "pretre": {
+    "blind": {
+      "clips": [
+        {
+          "animation": "Spell_Simple_Shoot",
+          "start": 0,
+          "end": 0.5,
+          "rate": 1
+        }
+      ],
+      "effects": [
+        {
+          "recipe": "silencePuff",
+          "start": 0,
+          "end": 0.5,
+          "anchor": "hand_l",
+          "offset": [
+            -0.67,
+            0.4,
+            1.04
+          ]
+        },
+        {
+          "type": "sound",
+          "recipe": "Magic_Materialize",
+          "start": 0,
+          "end": 2.76,
+          "anchor": "chest",
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "rate": 1.4
+        }
+      ],
+      "projectile": {
+        "enabled": true,
+        "path": "straight",
+        "height": 1.5,
+        "turns": 2,
+        "speed": "constant",
+        "from": "feet",
+        "fromOffset": [
+          0,
+          1.1,
+          0
+        ],
+        "to": "chest",
+        "align": false,
+        "effects": []
+      },
+      "impact": {
+        "reaction": {
+          "animation": "Hit_Chest",
+          "start": 0,
+          "rate": 1,
+          "end": 0.333
+        },
+        "effects": []
+      },
+      "status": [
+        {
+          "type": "overlay",
+          "recipe": "dazzle",
+          "start": 0,
+          "end": 1,
+          "anchor": "feet",
+          "offset": [
+            0,
+            2.3,
+            0
+          ],
+          "untilEnd": true
+        }
+      ]
+    },
     "buffHp": {
       "clips": [
         {
@@ -2748,6 +2824,121 @@
         ]
       }
     },
+    "divineShield": {
+      "clips": [
+        {
+          "animation": "Mixamo_Cast_1H",
+          "start": 0,
+          "end": 1.093,
+          "rate": 1.4
+        }
+      ],
+      "effects": [
+        {
+          "recipe": "rallyHalo",
+          "start": 0,
+          "end": 0.8,
+          "anchor": "hands",
+          "offset": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "type": "sound",
+          "recipe": "Healing_Spell_impact_8",
+          "start": 0,
+          "end": 2.27,
+          "anchor": "chest",
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "rate": 1.2
+        }
+      ],
+      "impact": {
+        "effects": [
+          {
+            "type": "object",
+            "recipe": "pulseSphere",
+            "start": 0,
+            "end": 0.8,
+            "anchor": "feet",
+            "offset": [
+              0,
+              1.1,
+              0
+            ],
+            "tint": "#FFE066"
+          },
+          {
+            "type": "sound",
+            "recipe": "jeu:Healing_Full",
+            "start": 0,
+            "end": 1.5,
+            "anchor": "feet",
+            "offset": [
+              0,
+              1.1,
+              0
+            ],
+            "volume": 0.7,
+            "rate": 1.4,
+            "full": true
+          }
+        ]
+      }
+    },
+    "faithCall": {
+      "clips": [
+        {
+          "animation": "KI_MagicAttackCall1H01_L_Load",
+          "start": 0,
+          "end": 0.583,
+          "rate": 1
+        },
+        {
+          "animation": "KI_MagicAttackCall1H01_L_Cast",
+          "start": 0,
+          "end": 0.65,
+          "rate": 1
+        }
+      ],
+      "effects": [
+        {
+          "type": "sound",
+          "recipe": "Healing_Spell_Impact_11",
+          "start": 0,
+          "end": 3.34,
+          "anchor": "chest",
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "rate": 1.3
+        }
+      ],
+      "impact": {
+        "effects": [
+          {
+            "type": "object",
+            "recipe": "lightBeam",
+            "start": 0,
+            "end": 1.4,
+            "anchor": "feet",
+            "offset": [
+              0,
+              0,
+              0
+            ]
+          }
+        ]
+      }
+    },
     "groupHeal": {
       "clips": [
         {
@@ -2932,6 +3123,108 @@
         ]
       }
     },
+    "holyShockwave": {
+      "clips": [
+        {
+          "animation": "KI_MagicAttackOmni01_Cast",
+          "start": 0,
+          "end": 1.3,
+          "rate": 1
+        }
+      ],
+      "effects": [
+        {
+          "type": "object",
+          "recipe": "pulseSphere",
+          "start": 0,
+          "end": 0.5,
+          "anchor": "feet",
+          "offset": [
+            0,
+            1.1,
+            0
+          ],
+          "tint": "#FFE066",
+          "scale": 2
+        },
+        {
+          "type": "sound",
+          "recipe": "Activate_Stasis_Field",
+          "start": 0,
+          "end": 2.03,
+          "anchor": "chest",
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "rate": 1.6
+        }
+      ],
+      "impact": {
+        "reaction": {
+          "animation": "Hit_Chest",
+          "start": 0,
+          "rate": 1,
+          "end": 0.333
+        },
+        "effects": [
+          {
+            "recipe": "critSparks",
+            "start": 0,
+            "end": 0.5,
+            "anchor": "chest",
+            "offset": [
+              0,
+              0,
+              0
+            ]
+          }
+        ]
+      },
+      "zone": [
+        {
+          "recipe": "rallyWave",
+          "start": 0,
+          "end": 1,
+          "anchor": "feet",
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "fitZone": true
+        },
+        {
+          "type": "ground",
+          "recipe": "holySun",
+          "start": 0,
+          "end": 0.8,
+          "anchor": "feet",
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "fitZone": true,
+          "camp": 0
+        },
+        {
+          "type": "ground",
+          "recipe": "moonPhases",
+          "start": 0,
+          "end": 0.8,
+          "anchor": "feet",
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "fitZone": true,
+          "camp": 1
+        }
+      ]
+    },
     "instantHeal": {
       "clips": [
         {
@@ -2994,6 +3287,182 @@
           }
         ]
       }
+    },
+    "lightPillar": {
+      "clips": [
+        {
+          "animation": "KI_MagicAttackDirect2H01",
+          "start": 0,
+          "end": 1,
+          "rate": 1
+        }
+      ],
+      "effects": [
+        {
+          "recipe": "holyTrail",
+          "start": 0,
+          "end": 1.2,
+          "anchor": "hands",
+          "offset": [
+            0,
+            0,
+            0.61
+          ]
+        },
+        {
+          "type": "sound",
+          "recipe": "Arcane_Wind_Chimes",
+          "start": 0,
+          "end": 1.3,
+          "anchor": "chest",
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "rate": 1.4
+        }
+      ],
+      "projectile": {
+        "enabled": false,
+        "path": "straight",
+        "height": 1.5,
+        "turns": 2,
+        "speed": "constant",
+        "from": "feet",
+        "fromOffset": [
+          0,
+          1.1,
+          0
+        ],
+        "to": "chest",
+        "align": false,
+        "effects": []
+      },
+      "impact": {
+        "effects": []
+      },
+      "zone": [
+        {
+          "type": "object",
+          "recipe": "lightBeam",
+          "start": 1.2,
+          "end": 2.6,
+          "anchor": "feet",
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "scale": 1.5
+        },
+        {
+          "recipe": "rallyWave",
+          "start": 1.2,
+          "end": 2.2,
+          "anchor": "feet",
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "fitZone": true
+        },
+        {
+          "recipe": "critSparks",
+          "start": 1.2,
+          "end": 1.8,
+          "anchor": "feet",
+          "offset": [
+            0,
+            1.1,
+            0
+          ]
+        }
+      ]
+    },
+    "lightStep": {
+      "clips": [
+        {
+          "animation": "Jump_Start",
+          "start": 0,
+          "end": 0.684,
+          "rate": 2.2
+        },
+        {
+          "animation": "Jump_Land",
+          "start": 0,
+          "end": 1.1,
+          "rate": 2.4
+        }
+      ],
+      "effects": [
+        {
+          "type": "object",
+          "recipe": "pulseSphere",
+          "start": 0,
+          "end": 0.5,
+          "anchor": "feet",
+          "offset": [
+            0,
+            1.1,
+            0
+          ],
+          "tint": "#FFE066"
+        },
+        {
+          "recipe": "healColumn",
+          "start": 0,
+          "end": 1,
+          "anchor": "chest",
+          "offset": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "type": "sound",
+          "recipe": "jeu:Healing_Full",
+          "start": 0,
+          "end": 1.5,
+          "anchor": "chest",
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "volume": 0.7,
+          "rate": 1.3
+        }
+      ],
+      "zone": [
+        {
+          "type": "ground",
+          "recipe": "healPool",
+          "start": 0,
+          "end": 3,
+          "anchor": "feet",
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "fitZone": true
+        },
+        {
+          "recipe": "healColumn",
+          "start": 0,
+          "end": 3,
+          "anchor": "feet",
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "fitZone": true
+        }
+      ]
     },
     "renew": {
       "clips": [
@@ -3177,6 +3646,221 @@
           }
         ]
       }
+    },
+    "smite": {
+      "clips": [
+        {
+          "animation": "Mixamo_Cast_1H",
+          "start": 0,
+          "end": 1.093,
+          "rate": 0.51
+        }
+      ],
+      "effects": [
+        {
+          "recipe": "holyTrail",
+          "start": 0,
+          "end": 2.1,
+          "anchor": "hands",
+          "offset": [
+            0,
+            0,
+            0.3
+          ]
+        },
+        {
+          "type": "sound",
+          "recipe": "Arcane_Wind_Chimes",
+          "start": 0,
+          "end": 2.1,
+          "anchor": "chest",
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "rate": 1.2
+        }
+      ],
+      "impact": {
+        "reaction": {
+          "animation": "Hit_Chest",
+          "start": 0,
+          "rate": 1,
+          "end": 0.333
+        },
+        "effects": [
+          {
+            "type": "object",
+            "recipe": "lightningBolt",
+            "start": 0,
+            "end": 0.48,
+            "anchor": "feet",
+            "offset": [
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "type": "object",
+            "recipe": "pulseSphere",
+            "start": 0.07,
+            "end": 0.57,
+            "anchor": "feet",
+            "offset": [
+              0,
+              0.3,
+              0
+            ],
+            "tint": "#FFF0A0",
+            "scale": 0.8
+          },
+          {
+            "type": "object",
+            "recipe": "sparkArcs",
+            "start": 0.07,
+            "end": 0.6,
+            "anchor": "chest",
+            "offset": [
+              0,
+              0,
+              0
+            ],
+            "tint": "#FFF0A0"
+          },
+          {
+            "recipe": "critSparks",
+            "start": 0.07,
+            "end": 0.5,
+            "anchor": "feet",
+            "offset": [
+              0,
+              0.2,
+              0
+            ]
+          },
+          {
+            "type": "sound",
+            "recipe": "Lightning_Spell_Impact_1",
+            "start": 0,
+            "end": 3.6,
+            "anchor": "feet",
+            "offset": [
+              0,
+              1.1,
+              0
+            ],
+            "volume": 0.8,
+            "full": true
+          }
+        ]
+      }
+    },
+    "wordOfRest": {
+      "clips": [
+        {
+          "animation": "Mixamo_Cast_1H",
+          "start": 0,
+          "end": 1.093,
+          "rate": 0.75
+        }
+      ],
+      "effects": [
+        {
+          "recipe": "mezHalo",
+          "start": 0,
+          "end": 1.4,
+          "anchor": "hands",
+          "offset": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "type": "sound",
+          "recipe": "jeu:Wind_effects_5",
+          "start": 0,
+          "end": 1.5,
+          "anchor": "chest",
+          "offset": [
+            0,
+            0,
+            0
+          ]
+        }
+      ],
+      "projectile": {
+        "enabled": true,
+        "path": "straight",
+        "height": 1.5,
+        "turns": 2,
+        "speed": "constant",
+        "from": "feet",
+        "fromOffset": [
+          0,
+          1.1,
+          0
+        ],
+        "to": "chest",
+        "align": false,
+        "effects": []
+      },
+      "impact": {
+        "reaction": {
+          "animation": "Zombie_Run_Fwd_Loop",
+          "start": 0,
+          "rate": 1,
+          "end": 0.733
+        },
+        "effects": [
+          {
+            "type": "sound",
+            "recipe": "Activation_Short",
+            "start": 0,
+            "end": 1.25,
+            "anchor": "chest",
+            "offset": [
+              0,
+              0,
+              0
+            ],
+            "volume": 0.7,
+            "rate": 0.8,
+            "full": true
+          }
+        ]
+      },
+      "status": [
+        {
+          "type": "overlay",
+          "recipe": "peaceDove",
+          "start": 0,
+          "end": 1,
+          "anchor": "feet",
+          "offset": [
+            0.18,
+            2.5,
+            0.48
+          ],
+          "untilEnd": true
+        },
+        {
+          "type": "ground",
+          "recipe": "holyRays",
+          "start": 0,
+          "end": 1,
+          "anchor": "feet",
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "untilEnd": true,
+          "scale": 0.6
+        }
+      ]
     }
   }
 }

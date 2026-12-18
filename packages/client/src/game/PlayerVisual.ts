@@ -9,7 +9,7 @@ import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
-import { ARENA_BOSS, forcedArc, isBoss, terrainHeight, type ClassId, type EffectKind } from "@arena/shared";
+import { ARENA_BOSS, isBoss, terrainHeight, type ClassId, type EffectKind } from "@arena/shared";
 import { BOSS_FLINCH_EVERY, BossModel, type BossWater } from "./bossModel";
 import type { PredictedBody } from "./prediction";
 import { REDUCED_MOTION } from "./WorldOverlay";
@@ -71,6 +71,9 @@ export interface PlayerView {
   charging: boolean;
   // Movement imposed by the server ("knockback", "pull", "leap"; "" none).
   forced: string;
+  // Arc of that movement: top of the bell (meters, 0 on the ground) and seconds in the air.
+  forcedHeight?: number;
+  forcedAirTime?: number;
   // Disarmed: where its weapons lie.
   weaponsX?: number;
   weaponsZ?: number;
@@ -117,6 +120,10 @@ const VELOCITY_SMOOTHING = 12;
 // avec un "nez" pour l'orientation ; un anneau au sol pour son propre personnage.
 // Au-delà de cet écart (m) avec la position du serveur, un personnage est replacé d'un coup (réapparition).
 const TELEPORT_DISTANCE = 12;
+// A teleport announced by its ability (Step of Light): the character is placed at once when the server position
+// jumps by more than this (m) within the window (ms) after the announcement.
+const BLINK_DISTANCE = 1.5;
+const BLINK_WINDOW = 400;
 
 export class PlayerVisual {
   private static frame = 0;
@@ -146,6 +153,10 @@ export class PlayerVisual {
   private modelClass = "";
   // Camp du personnage chargé (voir campOf).
   private modelCamp = -1;
+  // Camp of the character shown (0: Dawn, 1: Dusk); Dawn until its model is known.
+  get camp(): number {
+    return Math.max(0, this.modelCamp);
+  }
   private loadToken = 0;
   private disposed = false;
   // Vitesse mesurée à l'écran, dans le repère du personnage.
@@ -176,6 +187,7 @@ export class PlayerVisual {
   private forcedShown = "";
   // The arc in progress is the one of a forced movement (it ends with it).
   private liftForced = false;
+  private blinkUntil = 0;
   // Hauteur de la projection en cours (m) : la caméra et les repères au sol la retranchent (voir groundY).
   private liftHeight = 0;
   private liftEnd = 0;
@@ -268,7 +280,10 @@ export class PlayerVisual {
       this.glide.reset();
     } else {
       // Réapparition (ou autre saut) : le personnage est replacé net, sans glisser à travers la carte.
-      if (Math.hypot(this.state.x - this.root.position.x, this.state.z - this.root.position.z) > TELEPORT_DISTANCE) {
+      const jump = Math.hypot(this.state.x - this.root.position.x, this.state.z - this.root.position.z);
+      const blinked = performance.now() < this.blinkUntil && jump > BLINK_DISTANCE;
+      if (blinked) this.blinkUntil = 0;
+      if (jump > TELEPORT_DISTANCE || blinked) {
         this.root.position.x = this.lastX = this.state.x;
         this.root.position.z = this.lastZ = this.state.z;
       }
@@ -284,9 +299,9 @@ export class PlayerVisual {
     const forced = this.state.forced ?? "";
     if (forced !== this.forcedShown) {
       this.forcedShown = forced;
-      const arc = forcedArc(forced);
-      if (arc) {
-        this.lift(arc.airTime, arc.height);
+      const height = this.state.forcedHeight ?? 0;
+      if (forced && height > 0) {
+        this.lift(this.state.forcedAirTime ?? 0, height);
         this.liftForced = true;
       } else if (this.liftForced) {
         // The flight ended (landed, or cut short by a wall): back on the ground.
@@ -369,6 +384,11 @@ export class PlayerVisual {
   }
 
   // Colonne d'eau du Kraken : le personnage part en l'air pendant « seconds » et retombe.
+  // The character is about to teleport: its next jump of position is not glided.
+  expectBlink() {
+    this.blinkUntil = performance.now() + BLINK_WINDOW;
+  }
+
   lift(seconds: number, height = LIFT_HEIGHT) {
     if (seconds <= 0) return;
     this.liftForced = false;
@@ -424,8 +444,8 @@ export class PlayerVisual {
     if (this.isAlive) this.animator?.react(reaction);
   }
 
-  playTunedReaction(reaction: TargetReaction) {
-    if (this.isAlive) this.animator?.reactTuned(reaction);
+  playTunedReaction(reaction: TargetReaction, each = false) {
+    if (this.isAlive) this.animator?.reactTuned(reaction, each);
   }
 
   // Charge le personnage animé de la classe (la classe est choisie après l'arrivée du joueur).
@@ -574,9 +594,12 @@ export class PlayerVisual {
       charging: this.state.charging,
       rampart: this.hasEffect("rampart"),
       rooted: this.hasEffect("root"),
+      pacified: this.hasEffect("pacified"),
       forward: this.forwardSpeed,
       right: this.rightSpeed,
     });
+    // Pacified (Word of Rest): the weapons vanish for as long as it lasts.
+    this.model?.setArmed(!(this.isAlive && this.hasEffect("pacified")));
     // Le bâton passe dans le dos pendant l'incantation et le geste du sort, puis revient en main.
     this.model?.setStowed(this.isAlive && (casting || (this.animator?.performingAbility ?? false)));
     // Le Barde joue du luth : il le tient entre ses mains.

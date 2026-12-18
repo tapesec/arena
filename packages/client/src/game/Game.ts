@@ -150,13 +150,14 @@ function limitTextureSize(engine: Engine) {
 
 // Textes flottants des événements de combat : contrôles et affaiblissements affichés (nom de l'effet), et
 // issues d'un coup. Pas de texte pour l'Oubli : la cible ne doit pas le voir venir.
-const FLOATING_EFFECTS = new Set(["mez", "stun", "root", "nearSight", "silenced", "poisoned", "gangrene", "armorBroken"]);
+const FLOATING_EFFECTS = new Set(["mez", "stun", "root", "nearSight", "silenced", "poisoned", "gangrene", "armorBroken", "blinded", "pacified"]);
 const INFO_LABELS: Partial<Record<CombatEvent["kind"], TextKey>> = {
   blocked: "float.blocked",
   evaded: "float.evaded",
   absorbed: "float.absorbed",
   intercepted: "float.intercepted",
   reflected: "float.reflected",
+  missed: "float.missed",
   immune: "float.immune",
   taunt: "float.taunted",
 };
@@ -267,7 +268,7 @@ const TRAINING_FLAG = { x: 0, z: 17.6 };
 const BOSS_MUSIC_LEAVE = 20;
 const BOSS_MUSIC_LEAVE_SECONDS = 3;
 // Issues possibles d'un coup d'auto-attaque (le coup est porté, qu'il touche ou non).
-const SWING_EVENTS = new Set<CombatEvent["kind"]>(["damage", "blocked", "evaded", "absorbed", "intercepted"]);
+const SWING_EVENTS = new Set<CombatEvent["kind"]>(["damage", "blocked", "evaded", "absorbed", "intercepted", "missed"]);
 // Point visé pour savoir si une maison cache le joueur : le milieu de son corps.
 // Au-delà de ces dégâts (ou sur un critique), la réaction est plus marquée.
 const HEAVY_HIT = 200;
@@ -1127,8 +1128,8 @@ export class Game {
       }
       this.spellEffects.targets.onCombat(event);
       this.playReaction(event);
-      // La bulle de l'Arcaniste absorbe un coup : elle éclate.
-      if (event.kind === "absorbed") {
+      // La bulle de l'Arcaniste absorbe un coup : elle éclate. A Divine Shield only bursts once used up.
+      if (event.kind === "absorbed" && event.detail !== "shield") {
         const target = this.players.get(event.targetId);
         if (target) this.spellEffects.bubblePop(target.root);
       }
@@ -1228,6 +1229,7 @@ export class Game {
       // centrée sur lui.
       const from = isProjectile(event.abilityId) ? casterPlayer?.launchAnchor : casterPlayer?.root;
       this.spellEffects.play(event.abilityId, from, targetPlayer?.root, undefined, mark, casterPlayer?.character ?? null);
+      if (getAbility(event.abilityId)?.effects.some((e) => e.type === "blink")) this.players.get(event.casterId)?.expectBlink();
       this.spellEffects.targets.onAbility(event.casterId, event.abilityId, event.targetId, this.players);
       this.gameAudio.onAbility(event.abilityId, this.players.get(event.casterId), this.players.get(event.targetId));
     });

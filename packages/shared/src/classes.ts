@@ -74,6 +74,8 @@ const list: ClassDef[] = [
     resource: "mana",
     autoAttack: { damage: 30, interval: 2.5 },
     abilities: ["heal", "renew", "instantHeal", "groupHeal", "buffHp", "buffStrength", "resurrect", "divineIntervention"],
+    // The catalogue for the 3v3 format (2026-12-17): resolved by the server, but not on a bar yet (to unlock).
+    unlockable: ["smite", "divineShield", "lightPillar", "blind", "wordOfRest", "holyShockwave", "faithCall", "lightStep"],
     passives: [],
   },
   {

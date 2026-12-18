@@ -1,6 +1,6 @@
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
-import { CLASSES, getAbility, type CombatEvent, type EffectKind } from "@arena/shared";
+import { CLASSES, classCatalogue, getAbility, haloOf, strikesOf, type CombatEvent, type EffectKind } from "@arena/shared";
 import { momentLength, statusKindsOf, tuningOf, zoneCenterIsTarget, type AbilityAnimation, type AnimationTuning } from "./abilityAnimations";
 import { AbilityEffectPlayer, effectPosition, type Scenery } from "./abilityEffects";
 import { projectileDirection, projectilePosition } from "./projectilePaths";
@@ -18,10 +18,13 @@ import { isMeleeBlow } from "./commonSounds";
 const LANDED = new Set<CombatEvent["kind"]>(["damage", "heal", "cc", "buff", "debuff", "cleanse", "resurrect", "taunt", "absorbed", "blocked"]);
 // Événements qui montrent qu'une compétence à cible unique a manqué sa cible : l'impact annoncé n'a pas lieu (une
 // attaque de mêlée bloquée est annulée en entier, comme une esquive : ni effets ni son d'impact).
-const MISSED = new Set<CombatEvent["kind"]>(["evaded", "immune", "absorbed", "blocked"]);
+const MISSED = new Set<CombatEvent["kind"]>(["evaded", "immune", "absorbed", "blocked", "missed"]);
 // Un impact peut encore être annulé tant qu'il n'a pas commencé, ou à peine (compétence instantanée : l'issue
 // arrive juste après le départ du sort).
 const CANCEL_GRACE = 0.05;
+// Two outcomes of one strike (shield broken, then the damage left) come within this time; shorter than the time
+// between two strikes.
+const SAME_STRIKE = 0.2;
 
 // Temps (secondes) pendant lequel les joueurs atteints par une compétence de zone sont rattachés à son lancement :
 // le serveur envoie ses effets juste après elle.
@@ -29,6 +32,11 @@ const AREA_WINDOW = 0.3;
 
 interface Impact {
   targetId: string;
+  // Camp of the caster's character when the ability landed (picks the effects kept to one camp).
+  camp: number | undefined;
+  // One strike of several (Smite): who dealt it, and whether it has just broken a Divine Shield (the damage left
+  // comes as a second outcome of the same strike).
+  strike?: { sourceId: string; brokeShield: boolean };
   abilityId: string;
   entry: AbilityAnimation;
   // Temps depuis l'impact (négatif tant que le projectile vole).
@@ -44,6 +52,7 @@ interface Impact {
 interface Flight {
   casterId: string;
   casterTeam: number | undefined;
+  casterCamp: number | undefined;
   targetId: string;
   entry: AbilityAnimation;
   age: number;
@@ -60,6 +69,7 @@ interface Zone {
   casterId: string;
   // Camp du lanceur, relevé au lancement (il peut ensuite sortir du champ de vision).
   casterTeam: number | undefined;
+  casterCamp: number | undefined;
   entry: AbilityAnimation;
   age: number;
   length: number;
@@ -73,6 +83,8 @@ interface Zone {
 
 interface StatusRun {
   abilityId: string;
+  // Camp of the caster's character when the status began.
+  camp: number | undefined;
   entry: AbilityAnimation | undefined;
   age: number;
   player: AbilityEffectPlayer;
@@ -80,6 +92,8 @@ interface StatusRun {
 
 interface AreaCast {
   casterId: string;
+  // Camp of the caster's character at the cast.
+  camp: number | undefined;
   abilityId: string;
   kinds: string[];
   age: number;
@@ -92,6 +106,8 @@ export class TargetVisuals {
   private zones: Zone[] = [];
   private flights: Flight[] = [];
   private localTeam: number | null = null;
+  // Camp of the caster's character at the last cast of an ability with several strikes ("caster:ability").
+  private strikeCamps = new Map<string, number | undefined>();
   private areaCasts: AreaCast[] = [];
   // États en cours sur chaque joueur : type d'état → compétence d'origine et ses effets.
   private statuses = new Map<string, Map<string, StatusRun>>();
@@ -126,17 +142,40 @@ export class TargetVisuals {
     const delay = projectile ? projectileDelay(abilityId) : 0;
     if (projectile && entry?.projectile?.enabled && targetId) this.launch(casterId, targetId, entry, players, launchDelay(abilityId));
     // Compétence à cible unique (ou impact de la Charge, qui n'est pas une compétence de la barre).
+    // A halo left where the caster stands (Step of Light): a zone of its own, placed now, before the caster moves.
+    const halo = haloOf(ability);
+    const leaver = halo && entry?.zone?.length ? players.get(casterId) : undefined;
+    if (halo && leaver) {
+      this.zones.push({
+        abilityId,
+        casterId,
+        casterTeam: leaver.state.team,
+        casterCamp: leaver.camp,
+        entry: entry!,
+        age: 0,
+        length: momentLength(entry!.zone!),
+        centerId: casterId,
+        yaw: yawOf(leaver.root),
+        radius: halo.radius,
+        center: leaver.root.getAbsolutePosition().clone(),
+        player: new AbilityEffectPlayer(this.particles, this.scenery),
+      });
+    }
     if (!ability?.radius) {
-      this.reached(targetId || casterId, casterId, abilityId, entry, delay);
+      // Several strikes: the impact is played by each strike that lands (onCombat), not at the cast.
+      const strikes = !!strikesOf(ability);
+      if (strikes) this.strikeCamps.set(`${casterId}:${abilityId}`, players.get(casterId)?.camp);
+      this.reached(targetId || casterId, casterId, abilityId, strikes ? undefined : entry, delay, players.get(casterId)?.camp);
       return;
     }
-    this.areaCasts.push({ casterId, abilityId, kinds: statusKindsOf(abilityId), age: 0, delay, hit: new Set() });
+    this.areaCasts.push({ casterId, camp: players.get(casterId)?.camp, abilityId, kinds: statusKindsOf(abilityId), age: 0, delay, hit: new Set() });
     if (entry?.zone?.length) {
       const caster = players.get(casterId);
       this.zones.push({
         abilityId,
         casterId,
         casterTeam: caster?.state.team,
+        casterCamp: caster?.camp,
         entry,
         age: -delay,
         length: momentLength(entry.zone),
@@ -159,6 +198,26 @@ export class TargetVisuals {
         if (impact.targetId === event.targetId && sameAbility(impact.abilityId, event.abilityId) && !impact.reacted) impact.silent = true;
       }
     }
+    // One strike of several landed (damage, or taken by a Divine Shield): its own impact, on whoever takes it (the
+    // caster, for a reflected strike).
+    const shielded = event.kind === "absorbed" && !!event.detail?.startsWith("shield");
+    if ((event.kind === "damage" || shielded) && !event.dot && strikesOf(getAbility(event.abilityId))) {
+      const camp = this.strikeCamps.get(`${event.sourceId}:${event.abilityId}`) ?? this.strikeCamps.get(`${event.targetId}:${event.abilityId}`);
+      // A strike that breaks a shield sends two outcomes (absorbed, then the damage left): one impact only.
+      const same = (impact: Impact) => impact.targetId === event.targetId && impact.abilityId === event.abilityId && impact.strike?.sourceId === event.sourceId;
+      const broke = event.kind === "damage" ? this.impacts.find((impact) => same(impact) && impact.strike!.brokeShield && impact.age < SAME_STRIKE) : undefined;
+      if (broke) {
+        broke.strike!.brokeShield = false;
+        return;
+      }
+      const before = this.impacts.length;
+      this.reached(event.targetId, event.sourceId, event.abilityId, tuningOf(this.tuning, event.abilityId), 0, camp);
+      // The impact just started, if the ability has one.
+      if (this.impacts.length > before) this.impacts[before].strike = { sourceId: event.sourceId, brokeShield: event.detail === "shieldBroken" };
+      return;
+    }
+    // A Divine Shield taking damage is not a miss: the ability's other effects still land.
+    if (event.kind === "absorbed" && event.detail?.startsWith("shield")) return;
     if (MISSED.has(event.kind)) {
       this.missed(event.targetId, event.sourceId, event.abilityId);
       return;
@@ -167,7 +226,7 @@ export class TargetVisuals {
     const cast = this.areaCasts.find((c) => c.casterId === event.sourceId && c.abilityId === event.abilityId);
     if (!cast || cast.hit.has(event.targetId)) return;
     cast.hit.add(event.targetId);
-    this.reached(event.targetId, event.sourceId, event.abilityId, tuningOf(this.tuning, event.abilityId), cast.delay - cast.age);
+    this.reached(event.targetId, event.sourceId, event.abilityId, tuningOf(this.tuning, event.abilityId), cast.delay - cast.age, cast.camp);
   }
 
   // L'impact annoncé n'a pas lieu, et la compétence n'a pas posé ses états.
@@ -206,6 +265,7 @@ export class TargetVisuals {
     this.areaCasts = [];
     this.statuses.clear();
     this.origins.clear();
+    this.strikeCamps.clear();
   }
 
   // Le joueur est dans le camp du joueur local (inconnu : undefined, la couleur du camp n'est pas appliquée).
@@ -231,6 +291,7 @@ export class TargetVisuals {
     this.flights.push({
       casterId,
       casterTeam: caster.state.team,
+      casterCamp: caster.camp,
       targetId,
       entry,
       age: -wait,
@@ -267,6 +328,7 @@ export class TargetVisuals {
         time: flight.age,
         point: { center: flight.at, yaw: flight.yaw, aim: projectile.align ? flight.aim : null },
         ally: this.allyTeam(flight.casterTeam),
+        camp: flight.casterCamp,
       },
     ]);
     return true;
@@ -274,13 +336,14 @@ export class TargetVisuals {
 
   // La compétence atteint un joueur (delay : temps avant l'impact) : on retient d'où viennent ses états, et on
   // lance ce qu'il subit à l'impact.
-  private reached(targetId: string, source: string, abilityId: string, entry: AbilityAnimation | undefined, delay: number) {
+  private reached(targetId: string, source: string, abilityId: string, entry: AbilityAnimation | undefined, delay: number, camp?: number) {
     let origins = this.origins.get(targetId);
     if (!origins) this.origins.set(targetId, (origins = new Map()));
     for (const kind of statusKindsOf(abilityId)) origins.set(kind, { abilityId, source });
     if (!entry?.impact) return;
     this.impacts.push({
       targetId,
+      camp,
       abilityId,
       entry,
       age: -Math.max(0, delay),
@@ -301,10 +364,10 @@ export class TargetVisuals {
     }
     if (impact.age < 0) return true;
     const reaction = impact.entry.impact?.reaction;
-    if (!impact.reacted && reaction && target.isAlive) target.playTunedReaction(reaction);
+    if (!impact.reacted && reaction && target.isAlive) target.playTunedReaction(reaction, !!impact.strike);
     impact.reacted = true;
     impact.player.updateTracks(target.character, [
-      { id: impact.abilityId, effects: impact.entry.impact?.effects ?? [], time: impact.age, ally: this.ally(target), silent: impact.silent },
+      { id: impact.abilityId, effects: impact.entry.impact?.effects ?? [], time: impact.age, ally: this.ally(target), silent: impact.silent, camp: impact.camp },
     ]);
     return true;
   }
@@ -328,6 +391,7 @@ export class TargetVisuals {
         time: zone.age,
         zone: { center: zone.center, yaw: zone.yaw, radius: zone.radius },
         ally: this.allyTeam(zone.casterTeam),
+        camp: zone.casterCamp,
       },
     ]);
     return true;
@@ -365,13 +429,13 @@ export class TargetVisuals {
         if (!run) {
           this.noticeAreaStatus(id, effect.kind, effect.source);
           const abilityId = this.originOf(id, effect.kind, effect.source, players);
-          run = { abilityId, entry: abilityId ? tuningOf(this.tuning, abilityId) : undefined, age: 0, player: new AbilityEffectPlayer(this.particles, this.scenery) };
+          run = { abilityId, camp: players.get(effect.source)?.camp, entry: abilityId ? tuningOf(this.tuning, abilityId) : undefined, age: 0, player: new AbilityEffectPlayer(this.particles, this.scenery) };
           if (!runs) this.statuses.set(id, (runs = new Map()));
           runs.set(effect.kind, run);
         } else run.age += dt;
         if (run.entry?.status?.length) {
           run.player.updateTracks(player.character, [
-            { id: `${effect.kind}:${run.abilityId}`, effects: run.entry.status, time: run.age, ally: this.ally(player), moving },
+            { id: `${effect.kind}:${run.abilityId}`, effects: run.entry.status, time: run.age, ally: this.ally(player), moving, camp: run.camp },
           ]);
         }
       }
@@ -384,7 +448,7 @@ export class TargetVisuals {
     const cast = this.areaCasts.find((c) => c.casterId === source && c.kinds.includes(kind) && !c.hit.has(targetId));
     if (!cast) return;
     cast.hit.add(targetId);
-    this.reached(targetId, source, cast.abilityId, tuningOf(this.tuning, cast.abilityId), cast.delay - cast.age);
+    this.reached(targetId, source, cast.abilityId, tuningOf(this.tuning, cast.abilityId), cast.delay - cast.age, cast.camp);
   }
 
   // Compétence qui a posé un état : la dernière qui a atteint le joueur avec ce type d'état, sinon celle de la
@@ -393,7 +457,8 @@ export class TargetVisuals {
     const known = this.origins.get(targetId)?.get(kind);
     if (known && known.source === source) return known.abilityId;
     const classId = players.get(source)?.state.classId;
-    const candidates = classId && CLASSES[classId] ? CLASSES[classId].abilities : [];
+    // The whole catalogue: the author may have put any of it on their bar.
+    const candidates = classId && CLASSES[classId] ? classCatalogue(CLASSES[classId]) : [];
     return candidates.find((id) => statusKindsOf(id).includes(kind)) ?? "";
   }
 }

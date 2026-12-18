@@ -60,6 +60,28 @@ export type AbilityEffect =
   // Immunité aux contrôles magiques (et retrait de ceux déjà en place).
   | { type: "rallyCry"; duration: number }
   | { type: "rampart"; duration: number }
+  // --- Priest catalogue for the 3v3 format (2026-12-17) ---
+  // The caster's next spell with a cast time, within duration seconds, is instant.
+  | { type: "quicken"; duration: number }
+  // count hits of amount damage each, interval seconds apart (the first at once).
+  | { type: "strikes"; count: number; amount: number; interval: number }
+  // Shield on an ally: absorbs amount damage, for duration seconds at most.
+  | { type: "absorb"; amount: number; duration: number }
+  // The zone bursts delay seconds after the cast, where the target stood (it can be walked out of): damage, and the
+  // enemies caught are thrown height meters up for airTime seconds.
+  | { type: "eruption"; delay: number; damage: number; height: number; airTime: number }
+  // The target misses its weapon hits.
+  | { type: "blind"; duration: number }
+  // The target can move but neither attack nor cast; damage does not end it.
+  | { type: "pacify"; duration: number }
+  // Hauls an ally to the caster in a bell-shaped arc; it lands stop meters from the caster.
+  | { type: "rescue"; stop: number; height: number; airTime: number }
+  // Teleports the caster distance meters the way it is moving (the way it faces when standing still).
+  | { type: "blink"; distance: number }
+  // Heals the allies within radius meters of where the caster stood before its other effects moved it.
+  // A halo left on the ground where the caster stands: it heals the allies within radius meters by amount, now and
+  // then every interval seconds, for duration seconds in all (so duration / interval times).
+  | { type: "haloHeal"; amount: number; radius: number; duration: number; interval: number }
   // --- Guardian catalogue for the 3v3 format (2026-12-16) ---
   // Throws the target straight away from the caster, in a bell-shaped arc: distance meters back, height meters up at
   // the top, in airTime seconds (see knockbackArc). Against a wall or a pillar, a short stun.
@@ -123,6 +145,9 @@ export interface AbilityDef {
   release?: number;
   // Needs the weapon in hand: refused while disarmed (melee techniques are too).
   weapon?: boolean;
+  // Draft: defined so the editor lists it and its icon, texts, animations and effects can be worked on, but its rules
+  // are not written on the server yet: the server refuses it (see CombatSystem.useAbility).
+  draft?: boolean;
   effects: AbilityEffect[];
 }
 
@@ -597,6 +622,114 @@ const list: AbilityDef[] = [
     radius: 30,
     effects: [{ type: "resurrect", hpRatio: 0.5 }],
   },
+  // Priest catalogue for the 3v3 format (2026-12-17, see format-3v3.md): damage, control and movement. To unlock,
+  // not on its bar yet; every value is provisional.
+  {
+    id: "smite",
+    name: "Châtiment",
+    description: "Trois éclairs tombent du ciel sur la cible : 120 dégâts chacun. Le prochain sort lancé dans les 5 s est instantané.",
+    castTime: 2,
+    resource: "mana",
+    cost: 40,
+    range: 25,
+    cooldown: 6,
+    target: "enemy",
+    effects: [
+      { type: "strikes", count: 3, amount: 120, interval: 0.3 },
+      { type: "quicken", duration: 5 },
+    ],
+  },
+  {
+    id: "divineShield",
+    name: "Bouclier divin",
+    description: "Pose sur un allié un bouclier qui absorbe 500 points de dégâts, pendant 10 s au plus.",
+    castTime: 0,
+    resource: "mana",
+    cost: 120,
+    range: SPELL_RANGE,
+    cooldown: 20,
+    target: "ally",
+    effects: [{ type: "absorb", amount: 500, duration: 10 }],
+  },
+  {
+    id: "lightPillar",
+    name: "Colonne de lumière",
+    description:
+      "Marque le sol sous un ennemi : 1,2 s plus tard, une colonne de lumière y éclate sur 4 m. 250 dégâts, et les ennemis touchés sont projetés en l'air.",
+    castTime: 1,
+    resource: "mana",
+    cost: 100,
+    range: 25,
+    cooldown: 15,
+    target: "enemy",
+    radius: 4,
+    effects: [{ type: "eruption", delay: 1.2, damage: 250, height: 2.5, airTime: 0.8 }],
+  },
+  {
+    id: "blind",
+    name: "Aveuglement",
+    description: "Éclair aveuglant : la cible rate ses coups d'arme pendant 3 s.",
+    castTime: 0,
+    resource: "mana",
+    cost: 60,
+    range: 20,
+    cooldown: 20,
+    target: "enemy",
+    effects: [{ type: "blind", duration: 3 }],
+  },
+  {
+    id: "wordOfRest",
+    name: "Mot de repos",
+    description: "Pacifie un ennemi 4 s : il peut se déplacer, mais ni attaquer ni lancer de sort. Les dégâts ne le réveillent pas.",
+    castTime: 1,
+    resource: "mana",
+    cost: 80,
+    range: 20,
+    cooldown: 25,
+    target: "enemy",
+    effects: [{ type: "pacify", duration: 4 }],
+  },
+  {
+    id: "holyShockwave",
+    name: "Onde de choc sacrée",
+    description: "Repousse de 6 m tous les ennemis à 5 m autour du Prêtre et interrompt leurs incantations.",
+    castTime: 0,
+    resource: "mana",
+    cost: 80,
+    range: 0,
+    cooldown: 20,
+    target: "enemiesAround",
+    radius: 5,
+    effects: [{ type: "knockback", distance: 6, height: 1.5, airTime: 0.5, wallStun: 0 }],
+  },
+  {
+    id: "faithCall",
+    name: "Appel de la foi",
+    description: "Attire un allié jusqu'au Prêtre, en cloche : il atterrit à 2 m de lui.",
+    castTime: 1.2,
+    resource: "mana",
+    cost: 80,
+    range: 20,
+    cooldown: 30,
+    target: "otherAlly",
+    effects: [{ type: "rescue", stop: 2, height: 2.5, airTime: 0.7 }],
+  },
+  {
+    id: "lightStep",
+    name: "Pas de lumière",
+    description: "Téléporte le Prêtre 8 m dans la direction de son déplacement. Un halo reste 3 s au départ : 50 points de vie par seconde aux alliés à 5 m.",
+    castTime: 0,
+    resource: "mana",
+    cost: 60,
+    range: 0,
+    cooldown: 15,
+    target: "self",
+    effects: [
+      { type: "haloHeal", amount: 50, radius: 5, duration: 3, interval: 1 },
+      { type: "blink", distance: 8 },
+    ],
+  },
+
   // --- Barde ---
   {
     id: "mez",
@@ -913,6 +1046,21 @@ export function spellRange(ability: AbilityDef, nearSighted: boolean): number {
 }
 
 // Knockback of an ability, if it has one.
+// Halo left on the ground by an ability (Step of Light), if it has one.
+export function haloOf(ability: AbilityDef | undefined): Extract<AbilityEffect, { type: "haloHeal" }> | undefined {
+  return ability?.effects.find((effect): effect is Extract<AbilityEffect, { type: "haloHeal" }> => effect.type === "haloHeal");
+}
+
+// Radius of the zone an ability draws on the ground: its area, or the halo it leaves; 0 without either.
+export function zoneRadius(ability: AbilityDef | undefined): number {
+  return ability?.radius ?? haloOf(ability)?.radius ?? 0;
+}
+
+// Several strikes one after the other (Smite): each one that lands shows its own impact on the client.
+export function strikesOf(ability: AbilityDef | undefined): Extract<AbilityEffect, { type: "strikes" }> | undefined {
+  return ability?.effects.find((effect): effect is Extract<AbilityEffect, { type: "strikes" }> => effect.type === "strikes");
+}
+
 export function knockbackOf(ability: AbilityDef | undefined): Extract<AbilityEffect, { type: "knockback" }> | undefined {
   return ability?.effects.find((effect): effect is Extract<AbilityEffect, { type: "knockback" }> => effect.type === "knockback");
 }
@@ -1017,14 +1165,11 @@ export function inGuardCone(
 export const REACTIVE_WINDOW = 5;
 
 // Movements the server imposes on a character: thrown back, hauled in by a chain, leaping.
-export type ForcedMoveKind = "knockback" | "pull" | "leap";
+export type ForcedMoveKind = "knockback" | "pull" | "leap" | "toss" | "rescue";
 
-// Arc a character draws in the air during a forced movement (height in meters, seconds in the air), null when it
-// stays on the ground. The values of the abilities that cause them: the clients draw the arc from the kind alone.
-export function forcedArc(kind: string): { height: number; airTime: number } | null {
-  if (kind === "knockback") return knockbackOf(ABILITIES.batteringRam) ?? null;
-  if (kind === "leap") return leapOf(ABILITIES.protectiveLeap) ?? null;
-  return null;
+// Spell with a cast time: the fervour of Smite makes the next one instant.
+export function quickenable(ability: AbilityDef): boolean {
+  return ability.castTime > 0 && isMagic(ability);
 }
 
 // Rayon autour du Gardien protégé par le Rempart.

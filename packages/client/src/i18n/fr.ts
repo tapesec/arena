@@ -380,6 +380,7 @@ export const fr: Record<TextKey, string> = {
   "error.combo": "Combo\u00a0: juste après {ability} sur cette cible",
   "error.disarmed": "Vous êtes désarmé",
   "error.needBlock": "Seulement juste après un blocage",
+  "error.pacified": "Vous êtes pacifié",
 
   "ability.stopSong": "Couper le chant\u00a0: gratuit",
   "ability.cost": "{cost} {resource}",
@@ -405,6 +406,7 @@ export const fr: Record<TextKey, string> = {
   "float.absorbed": "Absorbé",
   "float.intercepted": "Interception",
   "float.reflected": "Renvoyé",
+  "float.missed": "Raté",
   "float.immune": "Immunisé",
   "float.taunted": "Provoqué",
 };

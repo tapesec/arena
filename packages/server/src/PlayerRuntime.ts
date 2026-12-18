@@ -24,6 +24,8 @@ export interface ActiveEffect {
 // at the pace given by progress, whatever its input.
 export interface ForcedMove {
   kind: ForcedMoveKind;
+  // Top of the bell the character draws in the air (meters; 0: it stays on the ground).
+  height: number;
   // Flat unit vector of the movement.
   direction: { x: number; z: number };
   elapsed: number;

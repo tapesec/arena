@@ -1805,6 +1805,255 @@ describe("Gardien : nouvelles compétences", () => {
   });
 });
 
+describe("Priest: 3v3 catalogue", () => {
+  const gap = (a: PlayerRuntime, b: PlayerRuntime) => Math.hypot(a.state.x - b.state.x, a.state.z - b.state.z);
+
+  it("Smite: after 2 s, three bolts of 120 fall one after the other; the next spell with a cast time is instant", () => {
+    const pretre = world.spawn("p", "pretre", 0, 0, 0, 0);
+    const ally = world.spawn("a", "lame", 0, 2, 0, 0);
+    const foe = world.spawn("f", "lame", 1, 0, 10, Math.PI);
+    ally.state.hp = 500;
+    world.cast(pretre, "smite", foe);
+    assert.equal(pretre.state.castAbility, "smite");
+    world.run(2.1);
+    assert.equal(world.eventsOf("damage").filter((e) => e.abilityId === "smite").length, 1, "the first bolt");
+    world.run(0.7);
+    const bolts = world.eventsOf("damage").filter((e) => e.abilityId === "smite");
+    assert.deepEqual(bolts.map((e) => e.amount), [120, 120, 120]);
+    assert.ok(pretre.has("quickened"));
+    world.cast(pretre, "heal", ally);
+    assert.equal(pretre.state.castAbility, "", "no cast bar");
+    assert.equal(ally.state.hp, 800);
+    assert.ok(!pretre.has("quickened"), "one spell only");
+    world.cast(pretre, "heal", ally);
+    assert.equal(pretre.state.castAbility, "heal");
+    // A Smite cast at once by the fervour gives none back.
+    world.run(6);
+    addEffect(pretre, "quickened", 5, pretre.id);
+    const other = world.spawn("o", "lame", 1, 0, 12, Math.PI);
+    world.cast(pretre, "smite", other);
+    assert.ok(world.eventsOf("damage").some((e) => e.abilityId === "smite" && e.targetId === other.id));
+    assert.ok(!pretre.has("quickened"));
+  });
+
+  it("Smite's fervour works on any spell with a cast time, is not spent by an instant one, and ends after 5 s", () => {
+    const pretre = world.spawn("p", "pretre", 0, 0, 0, 0);
+    const ally = world.spawn("a", "lame", 0, 2, 0, 0);
+    addEffect(pretre, "quickened", 5, pretre.id);
+    world.cast(pretre, "divineShield", ally);
+    assert.ok(pretre.has("quickened"), "an instant spell does not spend it");
+    world.cast(pretre, "buffHp", ally);
+    assert.equal(pretre.state.castAbility, "", "the buff is instant");
+    assert.ok(ally.has("buffHp"));
+    assert.ok(!pretre.has("quickened"));
+    addEffect(pretre, "quickened", 5, pretre.id);
+    world.run(5.1);
+    assert.ok(!pretre.has("quickened"));
+  });
+
+  it("Divine Shield absorbs 500 damage, then lets the rest through and is gone", () => {
+    const pretre = world.spawn("p", "pretre", 0, 0, 0, 0);
+    const ally = world.spawn("a", "lame", 0, 2, 0, 0);
+    const foe = world.spawn("f", "arcaniste", 1, 0, 10, Math.PI);
+    world.cast(pretre, "divineShield", ally);
+    assert.equal(ally.getEffect("divineShield")?.value, 500);
+    world.combat.setTarget(foe.id, ally.id);
+    let dealt = 0;
+    for (let i = 0; i < 3 && ally.has("divineShield"); i++) {
+      world.cast(foe, "firebolt", ally);
+      world.run(4);
+    }
+    dealt = world.eventsOf("absorbed").reduce((sum, e) => sum + (e.amount ?? 0), 0);
+    assert.equal(dealt, 500);
+    assert.ok(!ally.has("divineShield"));
+    const through = world.eventsOf("damage").filter((e) => e.targetId === ally.id).reduce((sum, e) => sum + (e.amount ?? 0), 0);
+    assert.equal(ally.state.hp, ally.state.maxHp - through);
+  });
+
+  it("Divine Shield ends after 10 s, and a hit it takes whole does not interrupt a cast", () => {
+    const pretre = world.spawn("p", "pretre", 0, 0, 0, 0);
+    const foe = world.spawn("f", "lame", 1, 0, 2, Math.PI);
+    world.cast(pretre, "divineShield", pretre);
+    world.cast(pretre, "heal", pretre);
+    foe.swingTimer = 0;
+    world.combat.setTarget(foe.id, pretre.id);
+    world.combat.toggleAttack(foe.id);
+    world.run(0.2);
+    assert.ok(world.eventsOf("absorbed").length > 0);
+    assert.equal(pretre.state.castAbility, "heal");
+    assert.equal(pretre.state.hp, pretre.state.maxHp);
+    world.combat.toggleAttack(foe.id);
+    world.run(10);
+    assert.ok(!pretre.has("divineShield"));
+  });
+
+  it("Pillar of Light, cast in 1 s, bursts 1.2 s later where the target stood: 250 damage and a toss, only for those still in it", () => {
+    const pretre = world.spawn("p", "pretre", 0, 0, 0, 0);
+    const stays = world.spawn("s", "lame", 1, 0, 12, Math.PI);
+    const near = world.spawn("n", "arcaniste", 1, 3, 12, Math.PI);
+    const leaves = world.spawn("l", "barde", 1, -3, 12, Math.PI);
+    world.cast(pretre, "lightPillar", stays);
+    // The cast (1 s), then the mark on the ground (1.2 s).
+    world.run(1.05);
+    world.run(1);
+    assert.equal(world.eventsOf("damage").length, 0, "nothing before the burst");
+    leaves.state.x -= 5;
+    world.run(0.3);
+    const hits = world.eventsOf("damage").filter((e) => e.abilityId === "lightPillar");
+    assert.deepEqual(hits.map((e) => e.targetId).sort(), ["n", "s"]);
+    assert.ok(hits.every((e) => e.amount === 250));
+    assert.equal(stays.state.forced, "toss");
+    assert.equal(near.state.forced, "toss");
+    assert.equal(leaves.state.forced, "");
+    assert.equal(world.combat.canUse(stays.id, "sprint"), false, "nothing to do in the air");
+    const z = stays.state.z;
+    world.run(0.9);
+    assert.equal(stays.state.forced, "");
+    assert.ok(Math.abs(stays.state.z - z) < 1e-6, "lands where it was");
+  });
+
+  it("Blind: weapon hits miss for 3 s", () => {
+    const pretre = world.spawn("p", "pretre", 0, 0, 0, 0);
+    const foe = world.spawn("f", "lame", 1, 0, 2, Math.PI);
+    world.cast(pretre, "blind", foe);
+    assert.ok(foe.has("blinded"));
+    foe.swingTimer = 0;
+    world.combat.setTarget(foe.id, pretre.id);
+    world.combat.toggleAttack(foe.id);
+    world.run(2.5);
+    assert.ok(world.eventsOf("missed").length >= 1);
+    assert.equal(pretre.state.hp, pretre.state.maxHp);
+    world.run(3);
+    assert.ok(!foe.has("blinded"));
+    assert.ok(pretre.state.hp < pretre.state.maxHp, "hits land again afterwards");
+  });
+
+  it("Word of Rest: the target can move but neither attacks nor uses an ability, and damage does not end it", () => {
+    const pretre = world.spawn("p", "pretre", 0, 0, 0, 0);
+    const ally = world.spawn("a", "lame", 0, 1, 12, 0);
+    const foe = world.spawn("f", "arcaniste", 1, 0, 10, Math.PI);
+    world.cast(foe, "firebolt", pretre);
+    world.run(0.2);
+    world.cast(pretre, "wordOfRest", foe);
+    world.run(1.1);
+    assert.ok(foe.has("pacified"));
+    assert.equal(foe.state.castAbility, "", "its cast is cut");
+    world.combat.useAbility(foe.id, "firebolt");
+    assert.equal(world.errors.at(-1)?.code, "pacified");
+    ally.swingTimer = 0;
+    world.combat.setTarget(ally.id, foe.id);
+    world.combat.toggleAttack(ally.id);
+    world.run(0.2);
+    assert.ok(foe.state.hp < foe.state.maxHp);
+    assert.ok(foe.has("pacified"), "damage does not wake it");
+    const z = foe.state.z;
+    world.combat.setInput(foe.id, { ...NO_INPUT, up: true });
+    world.run(0.5);
+    assert.notEqual(foe.state.z, z, "it can walk");
+    world.run(4);
+    assert.ok(!foe.has("pacified"));
+  });
+
+  it("Holy Shockwave pushes the enemies within 5 m 6 m back, without stun", () => {
+    const pretre = world.spawn("p", "pretre", 0, 0, 0, 0);
+    const close = world.spawn("c", "lame", 1, 0, 3, Math.PI);
+    const far = world.spawn("f", "lame", 1, 0, 9, Math.PI);
+    world.cast(pretre, "holyShockwave");
+    assert.equal(close.state.forced, "knockback");
+    assert.equal(far.state.forced, "");
+    world.run(0.6);
+    assert.ok(Math.abs(gap(pretre, close) - 9) < 0.3, `6 m further (${gap(pretre, close).toFixed(2)} m)`);
+    assert.ok(!close.has("stun"));
+  });
+
+  it("Call of Faith hauls an ally to 2 m from the Priest", () => {
+    const pretre = world.spawn("p", "pretre", 0, 0, 0, 0);
+    const ally = world.spawn("a", "lame", 0, 0, 15, 0);
+    world.cast(pretre, "faithCall", ally);
+    // Cast for 1.2 s: nothing moves until it ends.
+    world.run(1);
+    assert.equal(ally.state.forced, "");
+    world.run(0.25);
+    assert.equal(ally.state.forced, "rescue");
+    world.run(0.8);
+    assert.equal(ally.state.forced, "");
+    assert.ok(Math.abs(gap(pretre, ally) - 2) < 0.2, `2 m from the Priest (${gap(pretre, ally).toFixed(2)} m)`);
+  });
+
+  it("Step of Light leaves a halo that heals the allies within 5 m of the start for 3 s, then moves the Priest 8 m the way it faces", () => {
+    const pretre = world.spawn("p", "pretre", 0, 0, 0, 0);
+    const ally = world.spawn("a", "lame", 0, 4.5, 0, 0);
+    const farAlly = world.spawn("b", "lame", 0, 0, 8, 0);
+    ally.state.hp = 500;
+    farAlly.state.hp = 500;
+    pretre.state.hp = 500;
+    world.cast(pretre, "lightStep");
+    assert.equal(ally.state.hp, 550);
+    assert.equal(pretre.state.hp, 550, "the Priest is healed once, as it leaves");
+    assert.ok(Math.abs(pretre.state.z - 8) < 1e-6);
+    world.run(1.1);
+    assert.equal(ally.state.hp, 600);
+    world.run(1);
+    assert.equal(ally.state.hp, 650);
+    world.run(2);
+    assert.equal(ally.state.hp, 650, "the halo has faded");
+    assert.equal(farAlly.state.hp, 500, "the halo is where the Priest left, not where it lands");
+    assert.equal(pretre.state.hp, 550);
+  });
+
+  it("Step of Light goes the way the Priest is asked to move, not the way it faces", () => {
+    const pretre = world.spawn("p", "pretre", 0, 0, 0, 0);
+    world.combat.setInput(pretre.id, { ...NO_INPUT, down: true });
+    world.cast(pretre, "lightStep");
+    assert.ok(pretre.state.z < -7.5, `backwards (${pretre.state.z.toFixed(2)})`);
+  });
+
+  it("Smite that kills still gives its fervour; reflected, it gives none to the Guardian", () => {
+    const pretre = world.spawn("p", "pretre", 0, 0, 0, 0);
+    const foe = world.spawn("f", "lame", 1, 0, 10, Math.PI);
+    foe.state.hp = 50;
+    world.cast(pretre, "smite", foe);
+    world.run(2.1);
+    assert.ok(!foe.alive);
+    assert.ok(pretre.has("quickened"));
+    const gardien = world.spawn("g", "gardien", 1, 0, 8, Math.PI);
+    addEffect(gardien, "spellReflect", 5, gardien.id);
+    pretre.cooldowns.clear();
+    pretre.effects = [];
+    pretre.state.effects.clear();
+    world.cast(pretre, "smite", gardien);
+    world.run(2.1);
+    assert.ok(!gardien.has("quickened"));
+    assert.ok(pretre.state.hp < pretre.state.maxHp);
+  });
+
+  it("Pillar of Light still bursts if the Priest died meanwhile", () => {
+    const pretre = world.spawn("p", "pretre", 0, 0, 0, 0);
+    const foe = world.spawn("f", "gardien", 1, 0, 15, Math.PI);
+    world.cast(pretre, "lightPillar", foe);
+    world.run(1.05);
+    pretre.state.hp = 0;
+    world.run(1.3);
+    assert.ok(world.eventsOf("damage").some((e) => e.abilityId === "lightPillar" && e.targetId === foe.id));
+  });
+
+  it("Step of Light stops at a wall, and is refused while rooted", () => {
+    const wall = { x: OFFSET_X, z: 4, ry: 0, minX: -4, maxX: 4, minZ: -0.3, maxZ: 0.3, bottom: 0, top: 3, move: true, sight: true };
+    useArena(testArenaMap({ boxes: [wall] }));
+    try {
+      const pretre = world.spawn("p", "pretre", 0, 0, 0, 0);
+      world.cast(pretre, "lightStep");
+      assert.ok(pretre.state.z > 1 && pretre.state.z < 4, `in front of the wall (${pretre.state.z.toFixed(2)})`);
+      pretre.cooldowns.clear();
+      addEffect(pretre, "root", 5, "test");
+      world.cast(pretre, "lightStep");
+      assert.equal(world.errors.at(-1)?.code, "rooted");
+    } finally {
+      useArena(testArenaMap());
+    }
+  });
+});
+
 describe("Guardian: 3v3 catalogue", () => {
   const gap = (a: PlayerRuntime, b: PlayerRuntime) => Math.hypot(a.state.x - b.state.x, a.state.z - b.state.z);
 

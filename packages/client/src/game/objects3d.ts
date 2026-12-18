@@ -21,7 +21,13 @@ import { createDefRegistry } from "./defRegistry";
 // Forme à part : les arcs électriques, des traits lumineux en zigzag autour du point d'accroche, redessinés au hasard
 // plusieurs fois par seconde (crépitement).
 
-export type ObjectForm = "sphere" | "torus" | "cylinder" | "cone" | "box" | "crystal" | "crescent" | "arcs";
+// Lightning bolt: a jagged trunk that falls from the sky to the anchor point, with forks, redrawn like the arcs.
+export type ObjectForm = "sphere" | "torus" | "cylinder" | "cone" | "box" | "crystal" | "crescent" | "arcs" | "bolt";
+
+// Forms drawn as glowing ribbons, redrawn several times a second (crackle).
+function isRibbons(def: ObjectDef): boolean {
+  return def.form === "arcs" || def.form === "bolt";
+}
 
 export interface ObjectDef {
   label: string;
@@ -77,6 +83,8 @@ export interface ObjectDef {
   // Arcs électriques : count arcs sur un cercle de rayon ring, jusqu'à size[1] de haut, d'épaisseur thickness
   // (mètres). Redessinés flicker fois par seconde ; zigzag : écart des coudes (part de la longueur de l'arc) ;
   // span : longueur d'un arc le long du cercle (degrés).
+  // Lightning bolt: falls from size[1] meters up, its top up to ring meters off the vertical, in appear seconds;
+  // count ribbons (the trunk, then forks reaching size[0] meters aside); thickness, flicker and jag as for the arcs.
   flicker: number;
   jag: number;
   span: number;
@@ -252,6 +260,26 @@ export const BUILTIN_OBJECTS: Record<string, ObjectDef> = {
     fadeIn: 0,
     fadeOut: 0,
   },
+  // A real lightning bolt that falls from the sky on the anchor point (the Priest's Smite).
+  lightningBolt: {
+    ...DEFAULT_OBJECT,
+    label: "Éclair tombé du ciel",
+    form: "bolt",
+    size: [1.6, 16, 1.6],
+    thickness: 0.4,
+    count: 5,
+    ring: 3,
+    color: "#fff0a0",
+    alpha: 1,
+    additive: true,
+    appear: 0.07,
+    appearScale: 1,
+    fadeIn: 0,
+    duration: 0.3,
+    fadeOut: 0.18,
+    flicker: 24,
+    jag: 0.05,
+  },
   sparkArcs: {
     ...DEFAULT_OBJECT,
     label: "Arcs électriques",
@@ -297,6 +325,7 @@ export const FORMS: Record<ObjectForm, string> = {
   crystal: "Cristal",
   crescent: "Croissant (estafilade)",
   arcs: "Arcs électriques",
+  bolt: "Éclair (tombe du ciel)",
 };
 
 // Réglages enregistrés (fichier JSON) et de départ.
@@ -310,6 +339,7 @@ export const objectLabel = objectDefs.label;
 export function objectRadius(def: ObjectDef): number {
   // Arcs électriques : leur cercle, plus l'écart des coudes.
   if (def.form === "arcs") return def.ring * (1 + def.jag / 2);
+  if (def.form === "bolt") return Math.max(def.size[0], 0.05);
   return def.count > 1 ? def.ring + Math.max(def.size[0], def.size[2]) / 2 : Math.max(def.size[0], def.size[2]) / 2;
 }
 
@@ -337,7 +367,8 @@ interface Live {
   age: number;
   fading: number | null;
   // Arcs électriques : temps avant le prochain redessin, et arcs allumés à ce redessin.
-  arcs: { wait: number; lit: boolean[] } | null;
+  // top: where a lightning bolt comes from (kept from one redraw to the next).
+  arcs: { wait: number; lit: boolean[]; top?: Vector3 } | null;
 }
 
 const DEG = Math.PI / 180;
@@ -363,13 +394,15 @@ export class Objects3D {
     return this.createFromDef({ ...def, size, ring: def.ring * scale, ...(tint && { color: tint }) }, at, radius);
   }
 
-  createFromDef(def: ObjectDef, at: Vector3, radius?: number): PlacedObject {
+  createFromDef(given: ObjectDef, at: Vector3, radius?: number): PlacedObject {
+    // A bolt falls by itself (drawBolt): the growth, unfolding and spin of the other forms would add to its fall.
+    const def: ObjectDef = given.form === "bolt" ? { ...given, appearScale: 1, unfoldDown: false, spin: 0, appearRise: 0 } : given;
     const root = new TransformNode("object3d", this.scene);
     const material = this.takeMaterial(def);
     const rand = seededRandom(def.seed);
     const meshes: Mesh[] = [];
     const count = Math.max(1, Math.round(def.count));
-    const arcs = def.form === "arcs";
+    const arcs = isRibbons(def);
     for (let i = 0; i < count && arcs; i++) {
       // Arcs électriques : leurs points sont calculés en mètres, autour du point d'accroche (voir drawArcs).
       // Une seule face : le matériau ne cache pas l'arrière (sinon, en mode additif, l'arc serait dessiné deux fois).
@@ -414,7 +447,7 @@ export class Objects3D {
     const live: Live = { object, angles, def, root, meshes, material, fit, age: 0, fading: null, arcs: arcs ? { wait: 0, lit: [] } : null };
     this.live.push(live);
     this.animate(live);
-    if (live.arcs) this.drawArcs(live);
+    if (live.arcs) this.draw(live);
     return object;
   }
 
@@ -429,8 +462,76 @@ export class Objects3D {
         continue;
       }
       this.animate(live);
-      if (live.arcs && (live.arcs.wait -= dt) <= 0) this.drawArcs(live);
+      // A bolt still falling is redrawn every frame, so that its tip comes down smoothly.
+      // It is drawn once more when it lands (age - dt: where the last redraw left its tip).
+      if (live.arcs && ((live.arcs.wait -= dt) <= 0 || (def.form === "bolt" && live.age - dt < def.appear))) this.draw(live);
     }
+  }
+
+  private draw(live: Live) {
+    if (live.def.form === "bolt") this.drawBolt(live);
+    else this.drawArcs(live);
+  }
+
+  // Redraws a lightning bolt: a jagged trunk from its top in the sky down to the anchor point (its tip comes down in
+  // appear seconds), and forks leaving the trunk downwards and aside. The top stays, the elbows change at each redraw.
+  private drawBolt(live: Live) {
+    const def = live.def;
+    const arcs = live.arcs!;
+    arcs.wait = 1 / Math.max(1, def.flicker);
+    if (!arcs.top) {
+      const angle = Math.random() * Math.PI * 2;
+      const off = def.ring * Math.random();
+      arcs.top = new Vector3(Math.cos(angle) * off, def.size[1], Math.sin(angle) * off);
+    }
+    const camera = this.scene.activeCamera;
+    live.root.computeWorldMatrix(true);
+    live.root.getWorldMatrix().invertToRef(inverseRoot);
+    const eye = camera ? Vector3.TransformCoordinates(camera.globalPosition, inverseRoot) : new Vector3(0, 10, -10);
+    const reach = def.appear > 0 ? Math.min(1, live.age / def.appear) : 1;
+    const top = arcs.top;
+    const tip = top.scale(1 - reach);
+    const jag = def.jag * def.size[1];
+    const elbows = (from: Vector3, to: Vector3, spread: number): Vector3[] => {
+      const points: Vector3[] = [];
+      for (let k = 0; k <= ARC_POINTS; k++) {
+        const point = Vector3.Lerp(from, to, k / ARC_POINTS);
+        // Elbows aside only, none at the two ends.
+        if (k > 0 && k < ARC_POINTS) point.addInPlaceFromFloats((Math.random() - 0.5) * 2 * spread, 0, (Math.random() - 0.5) * 2 * spread);
+        points.push(point);
+      }
+      return points;
+    };
+    const ribbon = (mesh: Mesh, centre: Vector3[], width: (t: number) => number) => {
+      const left: Vector3[] = [];
+      const right: Vector3[] = [];
+      centre.forEach((point, k) => {
+        const along = centre[Math.min(ARC_POINTS, k + 1)].subtract(centre[Math.max(0, k - 1)]);
+        const side = Vector3.Cross(along, eye.subtract(point));
+        if (side.lengthSquared() < 1e-10) side.set(1, 0, 0);
+        side.normalize().scaleInPlace(width(k / ARC_POINTS) / 2);
+        left.push(point.subtract(side));
+        right.push(point.add(side));
+      });
+      CreateRibbon("object3d", { pathArray: [left, centre, right], instance: mesh });
+    };
+    const trunk = elbows(top, tip, jag * reach);
+    live.meshes.forEach((mesh, i) => {
+      if (i === 0) {
+        arcs.lit[i] = true;
+        ribbon(mesh, trunk, (t) => def.thickness * (1 - 0.45 * t));
+        return;
+      }
+      // A fork: from an elbow the tip has passed, a short way down and aside; some stay dark until the next redraw.
+      const from = trunk[1 + Math.floor(Math.random() * (ARC_POINTS - 2))];
+      arcs.lit[i] = Math.random() < 0.7;
+      const angle = Math.random() * Math.PI * 2;
+      const aside = def.size[0] * (0.4 + 0.6 * Math.random()) * reach;
+      const down = def.size[1] * (0.08 + 0.14 * Math.random()) * reach;
+      const to = new Vector3(from.x + Math.cos(angle) * aside, Math.max(0, from.y - down), from.z + Math.sin(angle) * aside);
+      ribbon(mesh, elbows(from, to, jag * 0.4 * reach), (t) => def.thickness * 0.5 * (1 - 0.7 * t));
+    });
+    this.animate(live);
   }
 
   // Redessine les arcs électriques au hasard : chacun part d'un point du cercle vers un autre, en zigzag, à une
@@ -574,7 +675,7 @@ export class Objects3D {
 
   // Matériau d'un réglage, partagé par ses exemplaires (il n'est jamais modifié après sa création).
   private takeMaterial(def: ObjectDef): StandardMaterial {
-    const key = `${def.form === "arcs"}|${def.color}|${def.glow}|${def.alpha}|${def.open}|${def.form === "crescent"}|${def.additive}`;
+    const key = `${isRibbons(def)}|${def.color}|${def.glow}|${def.alpha}|${def.open}|${def.form === "crescent"}|${def.additive}`;
     let entry = this.materials.get(key);
     if (!entry) {
       entry = { material: objectMaterial(this.scene, def), users: 0 };
@@ -626,6 +727,7 @@ function buildForm(scene: Scene, def: ObjectDef): Mesh {
       return mesh;
     }
     case "arcs":
+    case "bolt":
       // Les arcs sont construits à part (createFromDef).
       return CreateRibbon("object3d", { pathArray: arcPaths(ARC_POINTS) }, scene);
     case "crescent": {
@@ -676,7 +778,7 @@ function arcGlow(scene: Scene): DynamicTexture {
 
 function objectMaterial(scene: Scene, def: ObjectDef): StandardMaterial {
   const material = new StandardMaterial("object3d", scene);
-  if (def.form === "arcs") {
+  if (isRibbons(def)) {
     // Toujours lumineux et additionné : le dégradé (noir aux bords) disparaît sur le fond.
     material.emissiveColor = Color3.FromHexString(def.color);
     material.emissiveTexture = arcGlow(scene);

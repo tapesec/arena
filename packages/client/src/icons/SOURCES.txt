@@ -52,6 +52,14 @@ sacrificeLink ← lorc/chained-heart
 riposte ← lorc/sword-break
 disarmed (signe au-dessus de la tête, cercle barré ajouté) ← lorc/broadsword
 weaponThrow ← lorc/spinning-sword
+smite ← lorc/holy-symbol
+divineShield ← lorc/shield-echoes
+lightPillar ← lorc/sunbeams
+blind ← delapouite/blindfold
+wordOfRest ← delapouite/peace-dove
+holyShockwave ← lorc/explosion-rays
+faithCall ← delapouite/pull
+lightStep ← lorc/teleport
 Effets sans compétence propre (icons/effects/) :
 stun ← delapouite/knocked-out-stars
 root ← delapouite/tree-roots

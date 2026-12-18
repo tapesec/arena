@@ -15,7 +15,7 @@ import { createDefRegistry } from "./defRegistry";
 // (cercle, anneau, runes, rayons, fissures, créneaux) posé à plat sur le terrain, qui apparaît en grandissant,
 // tourne, pulse et s'efface. Utilisées par les compétences comme les effets à particules (type « ground »).
 
-export type GroundPattern = "disc" | "ring" | "runes" | "rays" | "cracks" | "crenels" | "crosses";
+export type GroundPattern = "disc" | "ring" | "runes" | "rays" | "cracks" | "crenels" | "crosses" | "sun" | "moons";
 
 export interface GroundMarkDef {
   label: string;
@@ -29,6 +29,8 @@ export interface GroundMarkDef {
   // Rayon intérieur (part du rayon) : creux d'un anneau, début des rayons et fissures, cercle des runes ; pour un
   // cercle plein, où commence son bord flou.
   inner: number;
+  // Sun: inner is its ring, count its spikes (long and short in turn). Moons: inner is the circle the count moons
+  // sit on, from the new moon to the full one.
   // Nombre de runes, rayons, fissures ou créneaux, et épaisseur des traits (part du rayon).
   count: number;
   thickness: number;
@@ -88,6 +90,37 @@ export const BUILTIN_MARKS: Record<string, GroundMarkDef> = {
   fireCracks: { ...DEFAULT_MARK, label: "Fissures de feu", pattern: "cracks", color: "#ff8a2a", radius: 1.8, inner: 0.1, count: 9, thickness: 0.035, seed: 5, appear: 0.15, fadeOut: 1 },
   holyRays: { ...DEFAULT_MARK, label: "Rayons dorés", pattern: "rays", color: "#ffd86a", radius: 1.5, inner: 0.25, count: 16, thickness: 0.05, spin: 0.25 },
   healPool: { ...DEFAULT_MARK, label: "Flaque de soin", pattern: "disc", color: "#60f08a", alpha: 0.5, radius: 1.3, inner: 0.4, appear: 0.4, appearScale: 0.2, pulse: 0.2 },
+  // Holy Shockwave: a sun for the Dawn Priest, the phases of the moon for the Dusk one.
+  holySun: {
+    ...DEFAULT_MARK,
+    label: "Soleil sacré",
+    pattern: "sun",
+    color: "#ffd86a",
+    alpha: 0.95,
+    radius: 5,
+    inner: 0.3,
+    count: 16,
+    thickness: 0.022,
+    appear: 0.33,
+    appearScale: 0.15,
+    fadeIn: 0.08,
+    spin: 0.25,
+  },
+  moonPhases: {
+    ...DEFAULT_MARK,
+    label: "Phases de lune",
+    pattern: "moons",
+    color: "#b39aff",
+    alpha: 0.95,
+    radius: 5,
+    inner: 0.66,
+    count: 8,
+    thickness: 0.02,
+    appear: 0.33,
+    appearScale: 0.15,
+    fadeIn: 0.08,
+    spin: 0.25,
+  },
   rampartWall: {
     ...DEFAULT_MARK,
     label: "Rempart crénelé",
@@ -116,6 +149,8 @@ export const PATTERNS: Record<GroundPattern, string> = {
   cracks: "Fissures",
   crenels: "Créneaux",
   crosses: "Croix de vie",
+  sun: "Soleil",
+  moons: "Phases de lune",
 };
 
 // Réglages enregistrés (fichier JSON) et de départ.
@@ -459,6 +494,99 @@ export function drawMark(scene: Scene, def: GroundMarkDef, size = TEXTURE_SIZE):
         const angle = (i / def.count) * Math.PI * 2;
         cross(c + Math.cos(angle) * middle, c + Math.sin(angle) * middle, half, angle);
       }
+      break;
+    }
+    case "sun":
+    case "moons": {
+      // Drawn in a unit circle (1 = the edge), with a soft halo under the lines.
+      const TAU = Math.PI * 2;
+      const t = def.thickness;
+      const edge = 1 - t / 2;
+      ctx.save();
+      ctx.translate(c, c);
+      ctx.scale(r, r);
+      ctx.shadowColor = color(def.alpha);
+      ctx.shadowBlur = r * 0.03;
+      ctx.lineCap = "butt";
+      const ringAt = (radius: number, width: number) => {
+        ctx.lineWidth = width;
+        ctx.beginPath();
+        ctx.arc(0, 0, radius, 0, TAU);
+        ctx.stroke();
+      };
+      const dot = (x: number, y: number, radius: number) => {
+        ctx.beginPath();
+        ctx.arc(x, y, radius, 0, TAU);
+        ctx.fill();
+      };
+      if (def.pattern === "sun") {
+        const ring = Math.max(0.05, def.inner);
+        ringAt(edge, t);
+        ringAt(ring, t * 1.4);
+        dot(0, 0, ring * 0.4);
+        // The spikes keep some room, whatever the ring and the thickness.
+        const base = Math.min(ring + t * 2, edge - 0.1);
+        // An even number: long and short spikes in turn all around.
+        const spikes = Math.max(2, Math.round(def.count / 2) * 2);
+        for (let i = 0; i < spikes; i++) {
+          const angle = (i / spikes) * TAU;
+          const long = i % 2 === 0;
+          const tip = long ? Math.max(base, edge - t * 1.5) : base + (edge - base) * 0.52;
+          const half = ((long ? 0.085 : 0.06) * 16) / spikes;
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(angle - half) * base, Math.sin(angle - half) * base);
+          ctx.lineTo(Math.cos(angle) * tip, Math.sin(angle) * tip);
+          ctx.lineTo(Math.cos(angle + half) * base, Math.sin(angle + half) * base);
+          ctx.closePath();
+          ctx.fill();
+        }
+      } else {
+        const orbit = Math.max(0.2, Math.min(0.85, def.inner));
+        const moons = Math.max(2, Math.round(def.count));
+        const size = Math.min(0.11, ((Math.PI * orbit) / moons) * 0.5, (edge - orbit) * 0.6);
+        ringAt(edge, t);
+        ringAt(orbit, t / 2);
+        // Crescent in the middle: a disc with a second disc, shifted, cut out of it.
+        const moon = orbit * 0.3;
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(0, 0, moon, 0, TAU);
+        ctx.clip();
+        ctx.beginPath();
+        ctx.rect(-2 * moon, -2 * moon, 4 * moon, 4 * moon);
+        ctx.arc(moon * 0.55, -moon * 0.19, moon * 0.92, 0, TAU);
+        ctx.fill("evenodd");
+        ctx.restore();
+        for (let i = 0; i < moons; i++) {
+          const phase = i / moons;
+          const angle = phase * TAU - Math.PI / 2;
+          ctx.save();
+          ctx.translate(Math.cos(angle) * orbit, Math.sin(angle) * orbit);
+          ctx.rotate(angle + Math.PI / 2);
+          // Hide the orbit line behind the moon, then its outline.
+          ctx.save();
+          ctx.globalCompositeOperation = "destination-out";
+          ctx.shadowColor = "transparent";
+          dot(0, 0, size);
+          ctx.restore();
+          ringAt(size, t * 0.6);
+          // Lit part: none at the new moon (first), all of it at the full moon (opposite).
+          const lit = 1 - Math.abs(phase * 2 - 1);
+          if (lit > 0.02) {
+            const waning = phase > 0.5;
+            ctx.beginPath();
+            ctx.arc(0, 0, size, -Math.PI / 2, Math.PI / 2, waning);
+            ctx.ellipse(0, 0, size * Math.abs(1 - lit * 2), size, 0, Math.PI / 2, -Math.PI / 2, waning === lit > 0.5);
+            ctx.fill();
+          }
+          ctx.restore();
+          // A star between two moons.
+          const between = angle + Math.PI / moons;
+          const far = (orbit + size + edge) / 2;
+          dot(Math.cos(between) * far, Math.sin(between) * far, t);
+        }
+      }
+      ctx.restore();
       break;
     }
   }

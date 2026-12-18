@@ -396,6 +396,7 @@ export const en = {
   "error.combo": "Combo: only right after {ability} on this target",
   "error.disarmed": "You are disarmed",
   "error.needBlock": "Only right after a block",
+  "error.pacified": "You are pacified",
 
   // Infobulle de la barre d'action
   "ability.stopSong": "Stop the song: free",
@@ -423,6 +424,7 @@ export const en = {
   "float.absorbed": "Absorbed",
   "float.intercepted": "Intercepted",
   "float.reflected": "Reflected",
+  "float.missed": "Missed",
   "float.immune": "Immune",
   "float.taunted": "Taunted",
 };

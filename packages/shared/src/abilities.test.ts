@@ -12,8 +12,9 @@ test("Near sight réduit la portée des sorts, pas celle des techniques", () => 
   assert.equal(spellRange(charge, true), charge.range);
 });
 
-test("every ability of a class catalogue exists", () => {
+test("every ability of a class catalogue exists, and no draft is on a bar", () => {
   for (const classDef of CLASS_LIST) {
+    for (const id of classDef.abilities) assert.ok(!getAbility(id)?.draft, `${classDef.id}: ${id} is a draft`);
     for (const id of classCatalogue(classDef)) assert.ok(getAbility(id), `${classDef.id}: unknown ability ${id}`);
   }
 });

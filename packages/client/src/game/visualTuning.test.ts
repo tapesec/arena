@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { ABILITIES, getAbility } from "@arena/shared";
+import { ABILITIES, getAbility, zoneRadius } from "@arena/shared";
 import { canHaveProjectile, clipAt, normalizeAbilityAnimation, normalizeTuning, sequenceLength, statusKindsOf, type AbilityAnimation, type AnimationEffect } from "./abilityAnimations";
 import { BUILTIN_DEFS, CODE_RECIPES } from "./particleDefs";
 import { AFFLICTIONS, AREA_REVIVE, STATUS_CODE, VISUALS, codeImpact } from "./codeVisuals";
@@ -78,7 +78,7 @@ test("les moments réglés correspondent à la compétence", () => {
     for (const [abilityId, entry] of Object.entries(entries)) {
       const ability = getAbility(abilityId);
       if (abilityId !== "chargeImpact") assert.ok(ability, `${classId}/${abilityId} : compétence inconnue`);
-      if (entry.zone) assert.ok(ability?.radius, `${classId}/${abilityId} : zone réglée sur une compétence sans zone`);
+      if (entry.zone) assert.ok(zoneRadius(ability), `${classId}/${abilityId} : zone réglée sur une compétence sans zone`);
       if (entry.projectile?.enabled) assert.ok(canHaveProjectile(abilityId), `${classId}/${abilityId} : projectile sur une compétence sans autre cible que son lanceur`);
       if (entry.status) assert.ok(statusKindsOf(abilityId).length, `${classId}/${abilityId} : état réglé sur une compétence qui n'en laisse pas`);
       const reaction = entry.impact?.reaction;

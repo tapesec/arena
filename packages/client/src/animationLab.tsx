@@ -15,7 +15,7 @@ import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { AnimationGroup } from "@babylonjs/core/Animations/animationGroup";
 import { Scene } from "@babylonjs/core/scene";
-import { CLASS_LIST, CLASSES, EFFECTS, classCatalogue, getAbility, guardConeOf, knockbackArc, knockbackOf, leapArc, leapOf, pullOf, pullProgress, type ClassId, type EffectKind } from "@arena/shared";
+import { CLASS_LIST, CLASSES, EFFECTS, classCatalogue, getAbility, strikesOf, zoneRadius, guardConeOf, knockbackArc, knockbackOf, leapArc, leapOf, pullOf, pullProgress, type ClassId, type EffectKind } from "@arena/shared";
 import {
   MAX_RATE,
   MIN_RATE,
@@ -1144,7 +1144,7 @@ class Stage {
       // Pose figée : le luth est aussitôt à sa place (pas de retour en douceur).
       instance.setPlaying(this.frozenPlaying, true);
       const time = this.scrubTimes[this.moment];
-      if (this.moment === "caster" && this.frozen) this.effects.update(instance, { abilityId: this.abilityId, entry, time }, true, true);
+      if (this.moment === "caster" && this.frozen) this.effects.update(instance, { abilityId: this.abilityId, entry, time }, true, true, this.camp);
       else this.effects.stopAll();
       this.showMoments(this.moment === "caster" || this.moment === "projectile" ? null : time, this.moment);
       // Trajet : le projectile à l'instant montré, et sa ligne.
@@ -1206,7 +1206,7 @@ class Stage {
     animator.update({ ...this.idleInput(), castAbility: casting ? this.abilityId : "", castElapsed: casting ? cycle.time : 0, castDuration: castTime });
     instance.setStowed(casting || animator.performingAbility);
     instance.setPlaying(animator.performingAbility && INSTRUMENT_ANIMATIONS.has(animator.currentAnimation));
-    this.effects.update(instance, animator.playingAbility(), true);
+    this.effects.update(instance, animator.playingAbility(), true, false, this.camp);
     const impactTime = this.tickSequence(dt);
     if (this.moment === "caster") {
       // Temps du geste (secondes depuis son début) : l'horloge de l'animateur.
@@ -1260,7 +1260,7 @@ class Stage {
   // Durée de ce qui suit l'impact dans la lecture comme en jeu.
   private sequenceLength(): number {
     const entry = this.entry;
-    const radius = getAbility(this.abilityId)?.radius ?? 0;
+    const radius = zoneRadius(getAbility(this.abilityId));
     const knockback = knockbackOf(getAbility(this.abilityId));
     const pull = pullOf(getAbility(this.abilityId));
     return Math.max(
@@ -1309,6 +1309,7 @@ class Stage {
         time,
         point: { center: this.flightAt, yaw: 0, aim: p.align ? this.flightAim : null },
         ally: true,
+        camp: this.camp,
         silent: this.mode === "scrub",
       },
     ]);
@@ -1377,7 +1378,7 @@ class Stage {
     const target = this.targetCharacter();
     const tracks: EffectTrack[] = [];
     const zoneTracks: EffectTrack[] = [];
-    const radius = getAbility(this.abilityId)?.radius ?? 0;
+    const radius = zoneRadius(getAbility(this.abilityId));
     let disc = 0;
     if (time !== null && entry) {
       // En lecture, les moments pas encore réglés sont joués par le code lui-même (codeFx) ; en pose figée, ils sont
@@ -1386,14 +1387,22 @@ class Stage {
       const status = only ? this.statusEffects() : (entry.status ?? []);
       const zoneEffects = only ? this.zoneEffects() : (entry.zone ?? []);
       if ((!only || only === "impact") && time >= 0 && time <= momentLength(impact, entry.impact?.reaction)) {
-        tracks.push({ id: "impact", effects: impact, time, ally: this.targetAlly(), silent: !!only });
+        tracks.push({ id: "impact", effects: impact, time, ally: this.targetAlly(), silent: !!only, camp: this.camp });
+      }
+      // Several strikes (Smite): in play, the impact is repeated for each of the following ones, as in the game.
+      const strikes = only ? undefined : strikesOf(getAbility(this.abilityId));
+      for (let i = 1; i < (strikes?.count ?? 0); i++) {
+        const strikeTime = time - i * strikes!.interval;
+        if (strikeTime >= 0 && strikeTime <= momentLength(impact)) {
+          tracks.push({ id: `impact#${i}`, effects: impact, time: strikeTime, ally: this.targetAlly(), camp: this.camp });
+        }
       }
       if ((!only || only === "status") && status.length && statusTime !== null && (only || statusTime < this.statusShown)) {
-        tracks.push({ id: "status", effects: status, time: statusTime, ally: this.targetAlly(), silent: !!only });
+        tracks.push({ id: "status", effects: status, time: statusTime, ally: this.targetAlly(), silent: !!only, camp: this.camp });
       }
       if ((!only || only === "zone") && radius && time >= 0) {
         const zone = { center: this.zoneCenter(new Vector3()), yaw: 0, radius };
-        if (zoneEffects.length && (only || time <= momentLength(zoneEffects))) zoneTracks.push({ id: "zone", effects: zoneEffects, time, zone, ally: true, silent: !!only });
+        if (zoneEffects.length && (only || time <= momentLength(zoneEffects))) zoneTracks.push({ id: "zone", effects: zoneEffects, time, zone, ally: true, silent: !!only, camp: this.camp });
         // Le disque de portée en pose figée (en lecture, c'est celui du jeu), plus discret avec des particules.
         if (only) {
           disc = zoneEffects.length ? AREA_ALPHA_WITH_PARTICLES : AREA_ALPHA;
@@ -1494,6 +1503,7 @@ function abilityTooltip(id: string): string | undefined {
   const ability = getAbility(id);
   if (!ability) return undefined;
   const details: string[] = [];
+  if (ability.draft) details.push("en préparation, pas encore jouable");
   if (ability.cost > 0) details.push(`${ability.cost} ${ability.resource === "mana" ? "mana" : "endurance"}`);
   if (ability.target === "self" || ability.target === "enemiesAround") details.push(ability.radius ? `autour de soi, ${ability.radius} m` : "sur soi");
   else if (ability.minRange) details.push(`portée ${ability.minRange} à ${ability.range} m`);
@@ -1536,7 +1546,7 @@ function momentLabel(moment: Moment, abilityId: string): string {
   if (moment === "caster") return "Lanceur";
   if (moment === "projectile") return `Trajet (${seconds(PROJECTILE_TRAVEL_TIME)})`;
   if (moment === "impact") return targetsSelf(abilityId) ? "Impact (sur soi)" : "Impact sur la cible";
-  if (moment === "zone") return `Zone (${getAbility(abilityId)?.radius ?? 0} m)`;
+  if (moment === "zone") return `Zone (${zoneRadius(getAbility(abilityId))} m)`;
   const kinds = statusKindsOf(abilityId).map((kind) => EFFECTS[kind as EffectKind]?.label ?? kind);
   const duration = statusDurationOf(abilityId);
   return `Pendant l'état : ${kinds.join(", ")}${Number.isFinite(duration) ? `, ${seconds(duration)}` : ", permanent"}`;
@@ -1608,6 +1618,7 @@ function roundEffect(effect: AnimationEffect): AnimationEffect {
     ...(effect.fitZone && { fitZone: true }),
     ...(effect.tint && { tint: effect.tint }),
     ...(effect.teamColor && { teamColor: true }),
+    ...(effect.camp !== undefined && { camp: effect.camp }),
     ...(effect.volume !== undefined && { volume: round(effect.volume) }),
     ...(effect.rate !== undefined && { rate: round(effect.rate) }),
     ...(effect.loop && { loop: true }),
@@ -2230,7 +2241,7 @@ function AnimationLab() {
     ...(canHaveProjectile(abilityId) && !stance ? (["projectile"] as const) : []),
     ...(!stance ? (["impact"] as const) : []),
     ...(statusKinds.length ? (["status"] as const) : []),
-    ...(ability?.radius ? (["zone"] as const) : []),
+    ...(zoneRadius(ability) ? (["zone"] as const) : []),
   ];
   const shownMoment: Moment = moments.includes(moment) ? moment : "caster";
   const [statusShown, setStatusShown] = useState(4);
@@ -2368,7 +2379,7 @@ function AnimationLab() {
     if (source.projectile && canHaveProjectile(targetId) && !targetStance) copy.projectile = source.projectile;
     if (source.impact && !targetStance) copy.impact = source.impact;
     if (source.status && statusKindsOf(targetId).length) copy.status = source.status;
-    if (source.zone && getAbility(targetId)?.radius) copy.zone = source.zone;
+    if (source.zone && zoneRadius(getAbility(targetId))) copy.zone = source.zone;
     // Effets du lanceur gardés dans la timeline de la cible (ses animations, son incantation, et CASTER_AFTER).
     const maxTime = Math.max(sequenceLength(copy), castTimeOf(targetId)) + CASTER_AFTER;
     const clamped = roundEntry(clampAbilityAnimation(copy, clipLength, maxTime));
@@ -3887,6 +3898,22 @@ function EffectsPanel(props: {
                   {label}
                 </option>
               ))}
+            </select>
+          </label>
+          <label title="Joué seulement quand le lanceur est un personnage de ce camp (changer le camp dans le menu de la classe pour voir l'autre)">
+            Camp du lanceur
+            <select
+              value={current.camp ?? ""}
+              onChange={(e) => {
+                const next: AnimationEffect = { ...current };
+                if (e.target.value === "") delete next.camp;
+                else next.camp = e.target.value === "1" ? 1 : 0;
+                replace(index, next);
+              }}
+            >
+              <option value="">Les deux</option>
+              <option value="0">Aube seulement</option>
+              <option value="1">Crépuscule seulement</option>
             </select>
           </label>
           {(current.type === "ground" || current.type === "object" || current.type === "overlay") && (

@@ -63,6 +63,9 @@ interface PlayerStatus {
   crystals: TransformNode | null;
   mist: ParticleSystem | null;
   bubble: Mesh | null;
+  // Golden bubble of the Priest's Divine Shield, and when it appeared.
+  divine: Mesh | null;
+  divineSince: number;
   // Cercles de la Nova de givre en cours d'incantation.
   nova: TransformNode | null;
   // Zone du Rempart au sol (en coordonnées du monde, pas rattachée à l'ancre) et temps écoulé depuis son apparition.
@@ -158,6 +161,8 @@ export class StatusFx {
   private iceMaterial: StandardMaterial;
   private bubbleMaterial: StandardMaterial;
   private rimMaterial: StandardMaterial;
+  private divineMaterial: StandardMaterial | null = null;
+  private divineRimMaterial: StandardMaterial | null = null;
   private novaMaterial: StandardMaterial;
   private tideMaterial: StandardMaterial;
   private novaRadius = getAbility("frostNova")?.radius ?? 15;
@@ -201,12 +206,13 @@ export class StatusFx {
       const shield = alive ? remaining(player, "respawnShield") : 0;
       const aura = alive && AURA_LIST.some((a) => a.active(player, Infinity));
       const disarmed = alive && player.hasEffect("disarmed");
+      const divine = alive && player.hasEffect("divineShield") && !this.tuned(player, "divineShield");
       const nova = alive && player.state.castAbility === "frostNova";
       const rampart = alive ? remaining(player, "rampart") : 0;
       const blessed = alive && player.hasEffect("krakenBlessing");
       const playing = player.playingAbility();
       let status = this.statuses.get(player);
-      if (!status && !mez && !stun && !root && !bubble && !shield && !aura && !disarmed && !nova && !rampart && !blessed && !playing) continue;
+      if (!status && !mez && !stun && !root && !bubble && !shield && !aura && !disarmed && !divine && !nova && !rampart && !blessed && !playing) continue;
       status ??= this.track(player);
       const speed = Math.hypot(player.root.position.x - status.lastX, player.root.position.z - status.lastZ) / Math.max(dt, 1e-3);
       status.lastX = player.root.position.x;
@@ -219,8 +225,9 @@ export class StatusFx {
       if (!player.handsPosition(status.hands)) status.hands.copyFrom(status.body);
       status.sign.copyFrom(player.root.position).y += DISARM_SIGN_HEIGHT;
       this.updateDisarm(status, disarmed && !this.tuned(player, "disarmed"));
+      this.updateDivine(status, divine);
       this.updateAuras(status, alive, player, speed);
-      status.abilityFx.update(player.character, playing, localTeam === null ? undefined : player.state.team === localTeam);
+      status.abilityFx.update(player.character, playing, localTeam === null ? undefined : player.state.team === localTeam, false, player.camp);
       this.updateMez(status, mez && !this.tuned(player, "mez"));
       this.updateStars(status, stun && !this.tuned(player, "stun"));
       this.updateRoot(status, this.tuned(player, "root") ? 0 : root, player);
@@ -280,6 +287,7 @@ export class StatusFx {
       if (seen.has(player) && !player.root.isDisposed()) continue;
       this.updateMez(status, false);
       this.updateDisarm(status, false);
+      this.updateDivine(status, false);
       if (status.weaponsAway && player.character) this.disarms?.recover(player.character);
       this.updateAuras(status, false, player, 0);
       status.abilityFx.stopAll();
@@ -298,6 +306,8 @@ export class StatusFx {
 
   dispose() {
     this.links.dispose();
+    this.divineMaterial?.dispose();
+    this.divineRimMaterial?.dispose();
     for (const status of this.statuses.values()) {
       // Arrête aussi les sons en boucle des gestes en cours.
       status.abilityFx.stopAll();
@@ -318,6 +328,8 @@ export class StatusFx {
       crystals: null,
       mist: null,
       bubble: null,
+      divine: null,
+      divineSince: 0,
       nova: null,
       rampartZone: null,
       rampartAge: 0,
@@ -522,6 +534,39 @@ export class StatusFx {
     const p = (tide.age % TIDE_RIPPLE) / TIDE_RIPPLE;
     tide.ripple.scaling.setAll(appear * (1 + p * (TIDE_RIPPLE_REACH - 1)));
     tide.ripple.visibility = appear * 0.55 * (1 - p) ** 1.5;
+  }
+
+  // Divine Shield: the same bubble as the Arcanist's, golden, for as long as the shield holds.
+  private updateDivine(status: PlayerStatus, active: boolean) {
+    if (active && !status.divine) {
+      this.divineMaterial ??= goldMaterial(this.scene, "divineBubble", 0.14, false);
+      this.divineRimMaterial ??= goldMaterial(this.scene, "divineBubbleRim", 0.85, true);
+      const bubble = CreateSphere("divineBubble", { diameter: BUBBLE_DIAMETER, segments: 24 }, this.scene);
+      bubble.material = this.divineMaterial;
+      bubble.isPickable = false;
+      bubble.parent = status.anchor;
+      bubble.position.y = BODY;
+      const rim = CreateTorus("divineBubbleRim", { diameter: BUBBLE_DIAMETER - 0.05, thickness: 0.07, tessellation: 64 }, this.scene);
+      rim.material = this.divineRimMaterial;
+      rim.isPickable = false;
+      // Laid in the plane of the screen: facing the camera, it draws the outline of the sphere.
+      rim.rotation.x = Math.PI / 2;
+      rim.bakeCurrentTransformIntoVertices();
+      rim.billboardMode = Mesh.BILLBOARDMODE_ALL;
+      rim.parent = bubble;
+      status.divine = bubble;
+      status.divineSince = this.time;
+    }
+    if (!active && status.divine) {
+      status.divine.dispose();
+      status.divine = null;
+    }
+    if (!status.divine) return;
+    const appear = Math.min(1, (this.time - status.divineSince) / 0.2);
+    // Slightly wider than the Arcanist's bubble, so that both can be told apart on the same character.
+    status.divine.scaling.setAll(1.06 * (0.85 + 0.15 * appear) * (1 + Math.sin(this.time * 3) * 0.025));
+    status.divine.visibility = appear;
+    for (const child of status.divine.getChildMeshes()) child.visibility = appear;
   }
 
   // Bulle irisée : un volume à peine teinté et un anneau lumineux sur son contour, toujours tourné vers la caméra.
@@ -768,6 +813,18 @@ function rampartZoneMaterial(scene: Scene, rgb: string): StandardMaterial {
 }
 
 // Volume de la bulle : à peine teinté, très transparent, sans éclairage (ses reflets sont ceux de rimMaterial).
+// Golden, unlit material of the Divine Shield: the faint volume, or its glowing outline (additive).
+function goldMaterial(scene: Scene, name: string, alpha: number, additive: boolean): StandardMaterial {
+  const material = new StandardMaterial(name, scene);
+  material.diffuseColor = Color3.Black();
+  material.specularColor = Color3.Black();
+  material.emissiveColor = additive ? new Color3(1, 0.85, 0.3) : new Color3(1, 0.8, 0.25);
+  material.disableLighting = true;
+  material.alpha = alpha;
+  if (additive) material.alphaMode = Constants.ALPHA_ADD;
+  return material;
+}
+
 function bubbleMaterial(scene: Scene): StandardMaterial {
   const material = new StandardMaterial("bubble", scene);
   material.diffuseColor = Color3.Black();

@@ -488,6 +488,8 @@ export interface CharacterInstance {
   attachments?: { key: string; node: TransformNode }[];
   // Range les armes qui le prévoient (le bâton dans le dos) ou les remet en main.
   setStowed(stowed: boolean): void;
+  // Shows the weapons (true) or makes them vanish (false: pacified). Call it before setPlaying, which hides some.
+  setArmed(armed: boolean): void;
   // Joue de son instrument (luth entre les mains, dague cachée) ou le remet en bandoulière. À appeler à chaque image :
   // le luth suit les mains, puis revient en douceur (aussitôt avec instant).
   setPlaying(playing: boolean, instant?: boolean): void;
@@ -679,6 +681,7 @@ export class CharacterAssets {
       from: { position: Vector3; rotation: Quaternion } | null;
     }[] = [];
     const hiddenWhilePlaying: TransformNode[] = [];
+    let armed = true;
     def.weapons.forEach((mount, i) => {
       const bone = bones.get(mount.bone);
       if (!bone) return;
@@ -734,6 +737,11 @@ export class CharacterAssets {
       weapons,
       hands: ["hand_r", "hand_l"].map((name) => bones.get(name)).filter((bone): bone is TransformNode => !!bone),
       bones,
+      setArmed: (next) => {
+        if (next === armed) return;
+        armed = next;
+        for (const weapon of weapons) if (!weapon.isDisposed()) weapon.setEnabled(armed);
+      },
       setStowed: (stowed) => {
         for (const weapon of stowable) {
           const placement = stowed ? weapon.stowed : weapon.held;
@@ -780,7 +788,7 @@ export class CharacterAssets {
           busy = true;
         }
         // La dague revient en main une fois le luth rangé.
-        for (const attach of hiddenWhilePlaying) attach.setEnabled(!busy);
+        for (const attach of hiddenWhilePlaying) attach.setEnabled(armed && !busy);
       },
       // Matériaux et textures sont partagés par tous les personnages de la classe : on ne les libère pas.
       dispose() {
@@ -1080,6 +1088,10 @@ export class CharacterAssets {
     outline(meshes);
     // Points d'accroche « arme » des effets : armes et accessoires tenus par un os, pas les capes (qui se balancent).
     const weapons = attachments.filter((a) => !items.find((item) => item.key === a.key)?.hang).map((a) => a.node);
+    let armed = true;
+    // What vanishes when the character is pacified: the items held in a hand or carried on the back, not the
+    // accessories worn on the body (helmet, pauldrons).
+    const arms = attachments.filter((a) => /@(right|left|back|play)$/.test(a.key)).map((a) => a.node);
     return {
       root,
       set: def.animations,
@@ -1089,6 +1101,11 @@ export class CharacterAssets {
       attachments,
       hands: ["hand_r", "hand_l"].map((name) => bones.get(name)).filter((bone): bone is TransformNode => !!bone),
       bones,
+      setArmed: (next) => {
+        if (next === armed) return;
+        armed = next;
+        for (const weapon of arms) if (!weapon.isDisposed()) weapon.setEnabled(armed);
+      },
       setStowed: () => undefined,
       setPlaying: (playing, instant = false) => {
         const now = performance.now() / 1000;
@@ -1145,7 +1162,7 @@ export class CharacterAssets {
           busy = true;
         }
         // Les armes en main reviennent une fois le luth rangé.
-        for (const node of hiddenWhilePlaying) node.setEnabled(!busy);
+        for (const node of hiddenWhilePlaying) node.setEnabled(armed && !busy);
       },
       dispose() {
         for (const group of animations.values()) group.dispose();
