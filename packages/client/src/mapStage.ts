@@ -91,7 +91,7 @@ const WALL_NORMAL_Y = 0.5;
 const CHARACTER_LAMPS = 4;
 // Volume d'un pas dans l'eau (réglette « Pas dans l'eau » : multiplicateur).
 const WADE_VOLUME = 0.5;
-export const EMITTER_LABELS: Record<MapEmitterKind, string> = { smoke: "fumée", embers: "braises", leaves: "feuilles mortes", spray: "bruine" };
+export const EMITTER_LABELS: Record<MapEmitterKind, string> = { smoke: "fumée", embers: "braises", ashes: "cendres ardentes", leaves: "feuilles mortes", spray: "bruine" };
 // Force des lampes sur le personnage (au plus fort, la nuit), contre la lune et le ciel.
 const LAMP_ON_CHARACTER = 2.4;
 // Deux clics plus rapprochés (ms) : un double-clic.
@@ -100,6 +100,27 @@ const TOUCH_EVENTS = ["pointerdown", "pointermove", "pointerup", "pointercancel"
 
 // Partie d'un décor placée par rapport à lui (lumière, émetteur de particules).
 type HandlePart = "light" | "emitter";
+
+// Glow of a decor that burns: its width, in widths of its flame.
+const FLAME_GLOW = 3.4;
+
+// Phase of the flicker of a decor that burns, from its place: neighbors do not waver together.
+function flamePhase(object: MapObject): number {
+  return ((object.x * 12.9898 + object.z * 78.233) % 1) * 40;
+}
+
+// Wavering of a fire, between 0 and 1: slow swells with quicker shivers.
+function flameFlicker(time: number, phase: number): number {
+  const t = time + phase;
+  return 0.5 + 0.28 * Math.sin(t * 5.3) + 0.14 * Math.sin(t * 11.7 + 1.3) + 0.08 * Math.sin(t * 23.1 + 0.4);
+}
+
+// Colors of the particles of an emitter that has its own: that color and a paler one.
+function emitterColors(color: string | undefined): Color3[] | undefined {
+  if (!color || !/^#[0-9a-f]{6}$/i.test(color)) return undefined;
+  const base = Color3.FromHexString(color);
+  return [base, Color3.Lerp(base, Color3.White(), 0.45)];
+}
 
 // Position de la lumière d'un décor allumé : décalage (x, hauteur, z) dans les axes du décor (il tourne avec lui).
 function lampPosition(object: MapObject): { x: number; y: number; z: number } {
@@ -276,10 +297,15 @@ const ZONE_TINTS: [number, number, number][] = [
 ];
 // Scène hôte (le jeu) : la carte s'y affiche en lecture seule (voir MapStage, mode « viewer »), avec ses lumières et
 // ses ombres.
-import { createSkyArena, type SkyArenaScenery } from "./skyArena";
+import { createSkyArena, type PlatformShape, type SkyArenaScenery } from "./skyArena";
+import { Flames } from "./flames";
 
 // Light of a sky arena, between day (0) and night (1).
 const SKY_ARENA_NIGHT = 0.2;
+// Tint of the ground under the night half of a sky arena: the one given to the decors of Dusk on its map.
+const SKY_ARENA_NIGHT_TINT = "#756c9e";
+// Strength of the lamps of a sky arena (glows, halos on the ground, light on the characters), whatever its light.
+const SKY_ARENA_LAMPS = 0.85;
 
 // Color multiplied to a decor: its brightness (shade) times its tint.
 function decorColor(shade: number, tint?: string): [number, number, number] {
@@ -389,13 +415,18 @@ export class MapStage {
   forcedNight: number | null = null;
   private lightApplied = false;
   // Lampes qui éclairent le sol (les plus proches du point regardé), recalculées si les décors changent ou si l'on bouge.
-  private lamps: GroundLamp[] = [];
+  // flicker: the phase of a lamp that burns with a flame (its halo wavers), absent for a steady one.
+  private lamps: (GroundLamp & { flicker?: number })[] = [];
+  // Glows of the decors that burn: they waver around their base size.
+  private flickers = new Map<string, { glow: Mesh; base: number; phase: number }>();
+  private flickerTime = 0;
   private lampsAt: { x: number; z: number } | null = null;
   private lampsStale = true;
   private lampsDirty = true;
   private lampStrength = -1;
   // Lueurs des lampes (un panneau tourné vers la caméra par décor allumé), et leurs matériaux par couleur.
   private glows = new Map<string, Mesh>();
+  private flames: Flames | null = null;
   private glowMaterials = new Map<string, StandardMaterial>();
   private glowTexture: DynamicTexture | null = null;
   // Particules d'ambiance des rives (pollen, papillons, lucioles, brume…), autour du point regardé.
@@ -615,7 +646,7 @@ export class MapStage {
       this.scene.getMeshByName("sky")?.setEnabled(false);
       this.skyArena = createSkyArena(this.scene);
       this.skyArena.setAxis(this.starts[0], this.starts[1]);
-      this.skyArena.setEdge(map.size, (x, z) => mapHeight(grids, x, z));
+      this.skyArena.setEdge(map.size, (x, z) => mapHeight(grids, x, z), this.platformShape());
       // Overview of the whole platform from the side: the day on one hand, the night on the other.
       if (!this.viewer) {
         this.camera.position.set(-map.size * 0.8, map.size * 0.5, 0);
@@ -767,6 +798,8 @@ export class MapStage {
   // d'une zone ; dans l'éditeur : l'aperçu « Essai : zones prises ».
   previewZones(owners: (0 | 1 | null)[]) {
     this.zoneOwners = [...owners];
+    // A sky arena has no zones: its ground keeps the tint of its night half (see shadeNightHalf).
+    if (this.skyArena) return;
     const f = this.zoneFrame();
     if (!f) return;
     const tints = this.zoneOwners.map((owner) => ZONE_TINTS[owner === null ? 2 : owner]);
@@ -1751,6 +1784,7 @@ export class MapStage {
       removed.set(object.id, object);
       this.anchors.get(object.id)?.setEnabled(false);
       this.glows.get(object.id)?.setEnabled(false);
+      this.flames?.setEnabled(object.id, false);
     }
   }
 
@@ -1880,7 +1914,7 @@ export class MapStage {
     }
     const edge = edgeHeight(grids, map.size);
     for (const band of this.outsideBands) band.position.y = edge;
-    this.skyArena?.setEdge(map.size, (x, z) => mapHeight(grids, x, z));
+    this.skyArena?.setEdge(map.size, (x, z) => mapHeight(grids, x, z), this.platformShape());
     // Anneaux des zones : redessinés une fois le geste fini (pas à chaque image d'un modelage). Le tracé de chemin en cours
     // suit le relief lui aussi.
     this.startsStale = true;
@@ -2239,12 +2273,43 @@ export class MapStage {
     this.drawControl(grids);
   }
 
+  // Outline of the platform of a sky arena (GameMap.skyPlatform), stretched along the line of the starts; null when
+  // the map has none (its whole square is ground).
+  private platformShape(): PlatformShape | null {
+    const platform = this.map?.skyPlatform;
+    const [first, second] = this.starts;
+    if (!platform || !first || !second) return null;
+    const length = Math.hypot(second.x - first.x, second.z - first.z);
+    if (length < 0.01) return null;
+    return { ux: (second.x - first.x) / length, uz: (second.z - first.z) / length, radius: platform.radius, stretch: platform.stretch };
+  }
+
+  // Sky arena: the ground of the half under the night sky (that of the second start) takes the slate tint of the
+  // decors of Dusk, blended over a few meters across the middle. It borrows the tints of the control zones, which a
+  // sky arena does not have: no cost of its own.
+  private shadeNightHalf() {
+    const [first, second] = this.starts;
+    if (!first || !second) return;
+    const length = Math.hypot(second.x - first.x, second.z - first.z);
+    if (length < 0.01) return;
+    const night = Color3.FromHexString(SKY_ARENA_NIGHT_TINT);
+    const tint: [number, number, number] = [night.r, night.g, night.b];
+    const axis: [number, number, number, number] = [(first.x + second.x) / 2, (first.z + second.z) / 2, (second.x - first.x) / length, (second.z - first.z) / length];
+    const zones = { axis, cuts: [0, 0] as [number, number], blend: 2.5, tints: [[1, 1, 1], tint, tint] as [number, number, number][] };
+    this.groundMaterial?.setZones(zones);
+    this.rimGround?.setZones(zones);
+  }
+
   // Zones de contrôle (seulement dans l'éditeur, comme les zones de préparation) : les deux limites, tracées d'un bord à
   // l'autre de la carte, et chaque stèle (un poteau et le cercle de prise), aux couleurs de sa zone.
   private drawControl(grids: MapGrids) {
     // A sky arena has neither zones nor objectives; its sky follows the starts.
     this.skyArena?.setAxis(this.starts[0], this.starts[1]);
-    if (this.skyArena) return;
+    if (this.skyArena) {
+      this.shadeNightHalf();
+      this.groundMaterial?.setClip(this.platformShape());
+      return;
+    }
     const frame = this.zoneFrame();
     const size = this.map?.size ?? 0;
     if (!frame || !size) return;
@@ -2882,6 +2947,7 @@ export class MapStage {
     if (this.showCollisions && object.collision !== "none") this.addBox(anchor, object, `collision-${object.collision}`);
     this.anchors.set(object.id, anchor);
     this.createGlow(object);
+    this.createFlame(object);
     this.lampsStale = true;
     this.lampsDirty = true;
     this.litCache = null;
@@ -2896,6 +2962,8 @@ export class MapStage {
     this.anchors.delete(id);
     this.glows.get(id)?.dispose();
     this.glows.delete(id);
+    this.flickers.delete(id);
+    this.flames?.remove(id);
     this.lampsStale = true;
     this.lampsDirty = true;
     this.litCache = null;
@@ -2904,6 +2972,16 @@ export class MapStage {
   }
 
   // --- Lumière des rives et lampes ---
+
+  // Flame of a decor that burns (see flames.ts): its foot above that of the decor, both sized with it.
+  private createFlame(object: MapObject) {
+    const flame = object.flame;
+    if (!flame || !/^#[0-9a-f]{6}$/i.test(flame.color)) return;
+    const item = CATALOG_ITEMS.get(object.asset);
+    const height = flame.height ?? (item ? item.max[1] * 0.9 : 1);
+    this.flames ??= new Flames(this.scene);
+    this.flames.set(object.id, { x: object.x, y: object.y + height * object.scale, z: object.z, color: flame.color, size: (flame.size ?? 1) * object.scale });
+  }
 
   // Lueur d'un décor allumé : un panneau tourné vers la caméra, dégradé radial additif, à la hauteur de la lampe.
   private createGlow(object: MapObject) {
@@ -2939,6 +3017,12 @@ export class MapStage {
     const at = lampPosition(object);
     glow.position.set(at.x, at.y, at.z);
     this.glows.set(object.id, glow);
+    // A decor that burns: its glow is sized with its flame, and wavers (see updateFlicker).
+    if (object.flame) {
+      const base = ((object.flame.size ?? 1) * object.scale * FLAME_GLOW) / 1.4;
+      glow.scaling.setAll(base);
+      this.flickers.set(object.id, { glow, base, phase: flamePhase(object) });
+    }
   }
 
   // Lumières qui éclairent le personnage du mode jeu : posées chaque image sur les lampes les plus proches de lui ; elles
@@ -3016,6 +3100,7 @@ export class MapStage {
     const at = this.player ? { x: this.player.root.position.x, z: this.player.root.position.z } : this.focus;
     let target = this.night;
     this.skyArena?.update(dt);
+    this.flames?.update(dt);
     if (!this.bankLighting) target = 0;
     else if (this.forcedNight !== null) target = this.forcedNight;
     // Sky arena: both halves are in view at once, so the light does not switch from day to night with the point
@@ -3036,7 +3121,8 @@ export class MapStage {
     }
     // Lampes les plus proches du point regardé : leur halo au sol, plus fort de nuit. La liste n'est refaite que si les
     // décors ont changé ou si le point regardé a bougé de plus de 2 m.
-    const strength = 0.25 + 0.75 * this.night;
+    // In a sky arena the light is steady and rather bright: the fires keep a strength of their own.
+    const strength = this.skyArena ? SKY_ARENA_LAMPS : 0.25 + 0.75 * this.night;
     const moved = at && (!this.lampsAt || Math.hypot(at.x - this.lampsAt.x, at.z - this.lampsAt.z) > 2);
     if (this.lampsStale || moved) {
       this.lampsStale = false;
@@ -3047,7 +3133,7 @@ export class MapStage {
       this.lampsDirty = true;
       this.lamps = lit.slice(0, 16).map((o) => {
         const p = lampPosition(o);
-        return { x: p.x, z: p.z, radius: o.light!.radius, intensity: 0, color: Color3.FromHexString(o.light!.color) };
+        return { x: p.x, z: p.z, radius: o.light!.radius, intensity: 0, color: Color3.FromHexString(o.light!.color), flicker: o.flame ? flamePhase(o) : undefined };
       });
     }
     this.mark("rives·lumière");
@@ -3074,10 +3160,14 @@ export class MapStage {
       });
     }
     this.mark("rives·particules");
-    if (Math.abs(strength - this.lampStrength) > 1e-3 || this.lampsDirty) {
+    // Fires waver: their glow at every frame, and their halo on the ground with it.
+    this.flickerTime += dt;
+    for (const flicker of this.flickers.values()) flicker.glow.scaling.setAll(flicker.base * (0.9 + 0.2 * flameFlicker(this.flickerTime, flicker.phase)));
+    const wavering = this.lamps.some((lamp) => lamp.flicker !== undefined);
+    if (Math.abs(strength - this.lampStrength) > 1e-3 || this.lampsDirty || wavering) {
       this.lampStrength = strength;
       this.lampsDirty = false;
-      for (const lamp of this.lamps) lamp.intensity = 0.55 * strength;
+      for (const lamp of this.lamps) lamp.intensity = 0.55 * strength * (lamp.flicker === undefined ? 1 : 0.8 + 0.4 * flameFlicker(this.flickerTime, lamp.flicker));
       this.groundMaterial.setLamps(this.lamps);
       this.rimGround?.setLamps(this.lamps);
       for (const material of this.glowMaterials.values()) material.alpha = strength;
@@ -3086,7 +3176,7 @@ export class MapStage {
 
   // Émetteurs posés sur les décors, dans le monde (gardés tant que les décors ne changent pas).
   private emitterSources(): AmbienceSource[] {
-    this.emitterCache ??= (this.doc?.list() ?? []).filter((o) => o.emitter).map((o) => ({ kind: o.emitter!.kind, ...partPosition(o, "emitter") }));
+    this.emitterCache ??= (this.doc?.list() ?? []).filter((o) => o.emitter).map((o) => ({ kind: o.emitter!.kind, colors: emitterColors(o.emitter!.color), ...partPosition(o, "emitter") }));
     return this.emitterCache;
   }
 
@@ -4160,6 +4250,7 @@ export class MapStage {
 
   dispose() {
     this.skyArena?.dispose();
+    this.flames?.dispose();
     this.bossHandle = null;
     this.disposed = true;
     this.bossPreview?.model.dispose();

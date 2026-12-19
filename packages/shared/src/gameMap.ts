@@ -35,6 +35,8 @@ export interface MapObject {
   // Lumière (lanterne, brasero) : couleur « #rrggbb » et rayon du halo au sol (m) ; plus visible de nuit (rive du
   // Crépuscule). Position de la lueur par rapport au décor (voir MapLight).
   light?: MapLight;
+  // Flame that burns on the decor (a brazier): see MapFlame.
+  flame?: MapFlame;
   // Émetteur de particules posé sur le décor (fumée d'une cheminée, braises d'un brasero…), visible près du point
   // regardé. Position comme celle de la lumière.
   emitter?: MapEmitter;
@@ -45,6 +47,23 @@ export interface MapObject {
 // Rivière : part de la vitesse perdue les pieds dans l'eau (peinte en « Eau ») ; sans cumul avec un snare, le plus fort
 // compte ; pas sur le pont (décidé le 2026-11-28, voir gdd.md).
 export const WATER_SLOW = 0.4;
+
+// Outline of the platform of a sky arena, around the middle of the map: a stadium, two half circles of this radius
+// whose centers are "stretch" meters from the middle, along the line of the two starts, joined by straight sides.
+// Beyond it there is no ground: rock hangs under its edge.
+export interface SkyPlatform {
+  radius: number;
+  stretch: number;
+}
+
+// Flame that burns on a decor, a small volume the shader brings to life (see flames.ts of the client): its color "#rrggbb", its width in meters for a decor at
+// scale 1 (absent: 1; it is 1.7 times as tall), and the height of its foot above that of the decor, at scale 1 too
+// (absent: nine tenths of the height of the decor).
+export interface MapFlame {
+  color: string;
+  size?: number;
+  height?: number;
+}
 
 export interface MapLight {
   color: string;
@@ -57,11 +76,14 @@ export interface MapLight {
 }
 
 // Sortes d'émetteurs : fumée qui monte, braises qui s'envolent, feuilles mortes qui tombent, bruine d'une fontaine.
-export const MAP_EMITTER_KINDS = ["smoke", "embers", "leaves", "spray"] as const;
+// "ashes": the glowing ashes of a big fire, more of them, that fly higher and drift away.
+export const MAP_EMITTER_KINDS = ["smoke", "embers", "ashes", "leaves", "spray"] as const;
 export type MapEmitterKind = (typeof MAP_EMITTER_KINDS)[number];
 
 export interface MapEmitter {
   kind: MapEmitterKind;
+  // Color "#rrggbb" of its particles (absent: those of the kind), as the violet ashes of the fires of Dusk.
+  color?: string;
   // Position par rapport au pied du décor, dans ses axes, en mètres (comme MapLight ; height absente : son sommet).
   x?: number;
   height?: number;
@@ -149,6 +171,8 @@ export interface GameMap {
   // Sky arena (the small arena of the 3v3 format): the map is a platform floating in a sky half day, half night (day
   // on the side of the first start), with nothing around it, and it has neither control zones, objectives nor fog of war.
   skyArena?: boolean;
+  // Platform of a sky arena (absent: the whole square of the map): see SkyPlatform.
+  skyPlatform?: SkyPlatform;
   // Zones de contrôle et leurs stèles (absentes : DEFAULT_CONTROL).
   control?: MapControl;
   // Végétation dispersée (absente : aucune).

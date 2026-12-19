@@ -20650,6 +20650,40 @@
    "collision": "both"
   },
   {
+   "id": "arena-kit/Applique_Aube",
+   "pack": "arena-kit",
+   "name": "Applique_Aube",
+   "category": "arène",
+   "min": [
+    -0.27,
+    -0.3,
+    -0.42
+   ],
+   "max": [
+    0.27,
+    0.32,
+    0.257
+   ],
+   "collision": "move"
+  },
+  {
+   "id": "arena-kit/Applique_Crepuscule",
+   "pack": "arena-kit",
+   "name": "Applique_Crepuscule",
+   "category": "arène",
+   "min": [
+    -0.27,
+    -0.3,
+    -0.42
+   ],
+   "max": [
+    0.27,
+    0.32,
+    0.257
+   ],
+   "collision": "move"
+  },
+  {
    "id": "arena-kit/Arcade_Courbe",
    "pack": "arena-kit",
    "name": "Arcade_Courbe",
@@ -20769,6 +20803,40 @@
    "collision": "move"
   },
   {
+   "id": "arena-kit/Banniere_Aube",
+   "pack": "arena-kit",
+   "name": "Banniere_Aube",
+   "category": "arène",
+   "min": [
+    -0.64,
+    -1.898,
+    0
+   ],
+   "max": [
+    0.64,
+    0.02,
+    0.15
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "arena-kit/Banniere_Crepuscule",
+   "pack": "arena-kit",
+   "name": "Banniere_Crepuscule",
+   "category": "arène",
+   "min": [
+    -0.64,
+    -1.898,
+    0
+   ],
+   "max": [
+    0.64,
+    0.02,
+    0.15
+   ],
+   "collision": "both"
+  },
+  {
    "id": "arena-kit/Barre_Auvent",
    "pack": "arena-kit",
    "name": "Barre_Auvent",
@@ -20784,6 +20852,40 @@
     0.08
    ],
    "collision": "none"
+  },
+  {
+   "id": "arena-kit/Drape_Aube",
+   "pack": "arena-kit",
+   "name": "Drape_Aube",
+   "category": "arène",
+   "min": [
+    -0.36,
+    -2.047,
+    -0.44
+   ],
+   "max": [
+    0.36,
+    0.062,
+    0.132
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "arena-kit/Drape_Crepuscule",
+   "pack": "arena-kit",
+   "name": "Drape_Crepuscule",
+   "category": "arène",
+   "min": [
+    -0.36,
+    -2.047,
+    -0.44
+   ],
+   "max": [
+    0.36,
+    0.062,
+    0.128
+   ],
+   "collision": "both"
   },
   {
    "id": "arena-kit/Enclos_Depart",
@@ -21177,6 +21279,40 @@
    "collision": "both"
   },
   {
+   "id": "arena-kit/Statue_Lune",
+   "pack": "arena-kit",
+   "name": "Statue_Lune",
+   "category": "arène",
+   "min": [
+    -1.749,
+    0,
+    -0.45
+   ],
+   "max": [
+    1.745,
+    5.414,
+    0.45
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "arena-kit/Statue_Soleil",
+   "pack": "arena-kit",
+   "name": "Statue_Soleil",
+   "category": "arène",
+   "min": [
+    -2.44,
+    0,
+    -0.45
+   ],
+   "max": [
+    2.44,
+    5.71,
+    0.45
+   ],
+   "collision": "both"
+  },
+  {
    "id": "arena-kit/Toile_Blanche",
    "pack": "arena-kit",
    "name": "Toile_Blanche",
@@ -21243,6 +21379,40 @@
     2.03
    ],
    "collision": "both"
+  },
+  {
+   "id": "arena-kit/Vasque_Aube",
+   "pack": "arena-kit",
+   "name": "Vasque_Aube",
+   "category": "arène",
+   "min": [
+    -0.66,
+    0,
+    -0.66
+   ],
+   "max": [
+    0.66,
+    0.92,
+    0.66
+   ],
+   "collision": "move"
+  },
+  {
+   "id": "arena-kit/Vasque_Crepuscule",
+   "pack": "arena-kit",
+   "name": "Vasque_Crepuscule",
+   "category": "arène",
+   "min": [
+    -0.66,
+    0,
+    -0.66
+   ],
+   "max": [
+    0.66,
+    0.92,
+    0.66
+   ],
+   "collision": "move"
   },
   {
    "id": "tripo/Chateau_Aube",

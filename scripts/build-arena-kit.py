@@ -55,12 +55,22 @@ PLAIN = {
     "engraved": (0.50, 0.46, 0.41),
     "gold": (0.96, 0.74, 0.26),
     "silver": (0.84, 0.87, 0.95),
+    # Deeper tones of the two metals, for the edges and hollows of the great statues.
+    "gold_dark": (0.76, 0.52, 0.14),
+    "silver_dark": (0.60, 0.65, 0.80),
     # Awnings: cloths of the two camps (white and gold for Dawn, purple and blue for Dusk) and the wood of their poles.
     "cloth_white": (0.96, 0.94, 0.88),
     "cloth_gold": (0.93, 0.72, 0.30),
     "cloth_purple": (0.50, 0.28, 0.66),
     "cloth_blue": (0.30, 0.33, 0.68),
     "wood": (0.40, 0.28, 0.18),
+    # Braziers: the coals and their embers, and the slate of the bowls of Dusk (they are not tinted on the
+    # map, to keep the color of their flame).
+    "coal": (0.13, 0.10, 0.10),
+    "ember": (0.95, 0.38, 0.10),
+    "ember_violet": (0.55, 0.30, 0.90),
+    "slate": (0.46, 0.43, 0.60),
+    "slate_dark": (0.33, 0.31, 0.45),
     # The dark of a passage behind a grille.
     "void": (0.06, 0.06, 0.08),
 }
@@ -232,7 +242,11 @@ def material(name):
     if name in PLAIN:
         # Screen colors to the linear ones the shader takes.
         shader.inputs["Base Color"].default_value = (*[c**2.2 for c in PLAIN[name]], 1)
-        metal = name in ("gold", "silver")
+        metal = name in ("gold", "silver", "gold_dark", "silver_dark")
+        if name.startswith("flame") or name.startswith("ember"):
+            # The fire glows by itself.
+            shader.inputs["Emission Color"].default_value = (*[c**2.2 for c in PLAIN[name]], 1)
+            shader.inputs["Emission Strength"].default_value = 1.0
         shader.inputs["Roughness"].default_value = 0.45 if metal else 1.0
         shader.inputs["Metallic"].default_value = 0.5 if metal else 0.0
         return created
@@ -767,6 +781,244 @@ def build():
             both(spike, [(x0, y0, waist), (x1, y1, waist), (0, 0, tip)], metal)
             both(spike, [(x0, y0, waist), (x1, y1, waist), (0, 0, low)], metal)
         spike.save()
+
+    # Brazier: a wide stone bowl on a foot, ringed with the metal of its camp, full of glowing coals (the flame
+    # is drawn by the game). It stands on the pillars. Origin under its foot.
+    def lathe(piece, profile, sides, mats, cx=0.0, cy=0.0, lean=(0.0, 0.0), base=0.0):
+        # profile: (radius, height) from bottom to top; mats: one per span; lean: how far the top drifts aside per
+        # meter above base, squared (a flame bends).
+        def ring(r, z):
+            # Out one way, then back past the middle: the tip of a flame curls.
+            up = max(0.0, z - base)
+            drift = up * up - 0.75 * up * up * up
+            return [(cx + lean[0] * drift + r * math.cos(2 * math.pi * i / sides), cy + lean[1] * drift + r * math.sin(2 * math.pi * i / sides), z) for i in range(sides)]
+
+        rings = [ring(r, z) for r, z in profile]
+        for (low, high), mat in zip(zip(rings, rings[1:]), mats):
+            for i in range(sides):
+                j = (i + 1) % sides
+                both(piece, [low[i], low[j], high[j], high[i]], mat)
+
+    for name, stone, stone_dark, metal, ember in [
+        ("Vasque_Aube", "slab", "slab_dark", "gold", "ember"),
+        ("Vasque_Crepuscule", "slate", "slate_dark", "silver", "ember_violet"),
+    ]:
+        bowl = Piece(name)
+        lathe(
+            bowl,
+            [(0.0, 0.0), (0.36, 0.0), (0.36, 0.07), (0.22, 0.13), (0.15, 0.3), (0.21, 0.35), (0.21, 0.4), (0.16, 0.45), (0.3, 0.52), (0.5, 0.64), (0.62, 0.8), (0.66, 0.8), (0.66, 0.92), (0.58, 0.92), (0.52, 0.84), (0.0, 0.84)],
+            12,
+            [stone_dark, stone_dark, stone_dark, stone, metal, metal, metal, stone, stone, stone, metal, metal, metal, stone_dark, "coal"],
+        )
+        # Glowing coals in the bowl.
+        coals = random.Random(5)
+        for _ in range(9):
+            angle, radius = coals.uniform(0, 2 * math.pi), coals.uniform(0.1, 0.42)
+            size = coals.uniform(0.08, 0.14)
+            bowl.box(radius * math.cos(angle), radius * math.sin(angle), 0.82, size, size, 0.07, top=ember, side="coal")
+        # The flame itself is drawn by the game (MapObject.flame, see packages/client/src/flames.ts).
+        bowl.save()
+
+    # Wall brazier: a small bowl of the metal of its camp held out from a wall by an iron bracket, on a plate fixed to
+    # the stone. Origin under the middle of the bowl (where the game draws its flame); the wall is at +y, WALL_REACH
+    # away.
+    WALL_REACH = 0.42
+    for name, metal, stone_dark, ember in [("Applique_Aube", "gold", "slab_dark", "ember"), ("Applique_Crepuscule", "silver", "slate_dark", "ember_violet")]:
+        sconce = Piece(name)
+        lathe(
+            sconce,
+            [(0.0, 0.0), (0.07, 0.0), (0.1, 0.05), (0.2, 0.13), (0.25, 0.24), (0.27, 0.24), (0.27, 0.3), (0.23, 0.3), (0.21, 0.26), (0.0, 0.26)],
+            10,
+            ["iron", "iron", stone_dark, stone_dark, metal, metal, metal, "iron", "coal"],
+        )
+        coals = random.Random(9)
+        for _ in range(5):
+            angle, radius = coals.uniform(0, 2 * math.pi), coals.uniform(0.04, 0.15)
+            size = coals.uniform(0.05, 0.08)
+            sconce.box(radius * math.cos(angle), radius * math.sin(angle), 0.25, size, size, 0.04, top=ember, side="coal")
+        # Plate on the wall, with a stud of metal above and below the arm.
+        sconce.box(0, WALL_REACH - 0.025, -0.3, 0.24, 0.05, 0.62, top="iron", side="iron")
+        for z in (-0.24, 0.2):
+            sconce.box(0, WALL_REACH - 0.06, z, 0.08, 0.04, 0.08, top=metal, side=metal)
+        # Arm under the bowl, and a brace that climbs from the foot of the plate to the arm, in three short lengths.
+        sconce.box(0, WALL_REACH / 2, -0.07, 0.07, WALL_REACH, 0.07, top="iron", side="iron")
+        for i in range(3):
+            sconce.box(0, WALL_REACH - 0.07 - i * 0.1, -0.26 + i * 0.065, 0.05, 0.12, 0.06, top="iron", side="iron")
+        sconce.save()
+
+    # Cloths bearing the emblem of a camp (a gold sun on white for Dawn, a silver crescent on purple for Dusk): long,
+    # bordered, ending in a point. Two ways of hanging them, both with the wall at +y:
+    #  - Banniere_*: under a wooden rod with metal tips held off the wall by two iron hooks. Origin on the wall, in
+    #    the middle of the rod.
+    #  - Drape_*: laid across the top of a parapet and falling down its face, held by two metal studs. Origin on the
+    #    top of the parapet, above its face (the parapet is that of the wall around the sand: a coping 0.52 deep,
+    #    0.06 proud of the face).
+    def emblem_cloth(piece, width, drop, point, off, field, border, metal, size, top=0.0):
+        # top: depth of the part laid on a parapet (0: none). v from 0 to 1 down the fall, from -1 to 0 across the top.
+        def at(u, v, proud=0.0):
+            x = (u - 0.5) * width
+            if v < 0:
+                edge = max(0.0, (v + 0.06) / 0.06)  # the cloth bends over the edge of the coping
+                return (x, -off - v * (top - 0.06 + off), 0.012 + proud - edge * 0.04)
+            length = drop + point * (1 - abs(2 * u - 1))
+            ripple = 0.03 * math.sin(u * 3 * math.pi + 0.6) * v + 0.02 * math.sin(v * math.pi)
+            return (x, -off - ripple - proud, -0.028 - v * length)
+
+        columns, rows = 10, 8
+        levels = ([-1.0, -0.5, -0.06] if top else []) + [j / rows for j in range(rows + 1)]
+        for i in range(columns):
+            for j in range(len(levels) - 1):
+                u0, u1, v0, v1 = i / columns, (i + 1) / columns, levels[j], levels[j + 1]
+                edge = i in (0, columns - 1) or j == len(levels) - 2 or (top and j == 0)
+                both(piece, [at(u0, v0), at(u1, v0), at(u1, v1), at(u0, v1)], border if edge else field)
+
+        # Emblem, a hair in front of the cloth: points (across, up) around its middle, mapped onto the cloth.
+        def on_cloth(pt):
+            return at(0.5 + pt[0] * size / width, 0.44 - pt[1] * size / (drop + point), 0.012)
+
+        if metal == "gold":
+            # Sun: a round disc and twelve short rays around it.
+            disc = [(math.sin(i * math.pi / 12) * 0.15, math.cos(i * math.pi / 12) * 0.15) for i in range(24)]
+            for i in range(24):
+                both(piece, [on_cloth((0, 0)), on_cloth(disc[i]), on_cloth(disc[(i + 1) % 24])], metal)
+            for i in range(0, 24, 2):
+                tip = (math.sin((i + 0.5) * math.pi / 12) * 0.27, math.cos((i + 0.5) * math.pi / 12) * 0.27)
+                both(piece, [on_cloth(disc[i]), on_cloth(tip), on_cloth(disc[i + 1])], metal)
+        else:
+            # Crescent moon: what is left of a disc when a smaller one, set aside, is taken out of it. The two arcs
+            # run between the two points where the circles cross, so the horns end in sharp tips.
+            big, small, aside = 0.25, 0.205, 0.105
+            cross = (big * big - small * small + aside * aside) / (2 * aside)
+            horn = math.sqrt(big * big - cross * cross)
+            outer_from = math.atan2(horn, cross)
+            inner_from = math.atan2(horn, cross - aside)
+            steps = 24
+            outer, inner = [], []
+            for i in range(steps + 1):
+                t = i / steps
+                angle = outer_from + (2 * math.pi - 2 * outer_from) * t
+                outer.append((math.cos(angle) * big - 0.04, math.sin(angle) * big))
+                angle = inner_from + (2 * math.pi - 2 * inner_from) * t
+                inner.append((aside + math.cos(angle) * small - 0.04, math.sin(angle) * small))
+            for i in range(steps):
+                both(piece, [on_cloth(outer[i]), on_cloth(outer[i + 1]), on_cloth(inner[i + 1]), on_cloth(inner[i])], metal)
+        # A small lozenge under the emblem.
+        both(piece, [on_cloth(pt) for pt in [(0, -0.36), (0.05, -0.43), (0, -0.5), (-0.05, -0.43)]], metal)
+
+    BANNER_WIDTH, BANNER_OFF = 0.8, 0.1
+    DRAPE_WIDTH, DRAPE_TOP = 0.72, 0.5
+    for camp, field, border, metal in [("Aube", "cloth_white", "cloth_gold", "gold"), ("Crepuscule", "cloth_purple", "cloth_blue", "silver")]:
+        banner = Piece(f"Banniere_{camp}")
+        banner.box(0, -BANNER_OFF, -0.06, BANNER_WIDTH + 0.24, 0.06, 0.06, top="wood", side="wood")
+        for x in (-1, 1):
+            banner.box(x * (BANNER_WIDTH / 2 + 0.15), -BANNER_OFF, -0.08, 0.1, 0.1, 0.1, top=metal, side=metal)
+            banner.box(x * (BANNER_WIDTH / 2 + 0.215), -BANNER_OFF, -0.055, 0.05, 0.05, 0.05, top=metal, side=metal)
+            banner.box(x * (BANNER_WIDTH / 2 - 0.08), -BANNER_OFF / 2, -0.05, 0.04, BANNER_OFF, 0.04, top="iron", side="iron")
+        emblem_cloth(banner, BANNER_WIDTH, 1.55, 0.32, BANNER_OFF, field, border, metal, 1.0)
+        banner.save()
+
+        drape = Piece(f"Drape_{camp}")
+        # Long enough for its point to stop 0.2 m above the sand once on the map (wall 2.18 high, pieces at 1.5).
+        emblem_cloth(drape, DRAPE_WIDTH, 2.18 - 0.2 / 1.5 - 0.028 - 0.28, 0.28, 0.085, field, border, metal, 0.82, top=DRAPE_TOP)
+        for x in (-1, 1):
+            drape.box(x * (DRAPE_WIDTH / 2 - 0.12), DRAPE_TOP - 0.2, 0.012, 0.09, 0.09, 0.05, top=metal, side=metal)
+        drape.save()
+
+    # Great statues that stand on the back wall of the starting pens: a massive sun of gold for Dawn, a massive
+    # crescent moon of silver for Dusk, each on a stone pedestal with two smooth pilasters, ringed with its metal.
+    # Seen from the sand and from outside alike: both faces are the same. Origin under the middle of the pedestal.
+    def extrude(piece, parts, outline, y0, y1, face, rim):
+        # parts: convex polygons (points (across, up)) that make up the shape; outline: its closed contour.
+        for part in parts:
+            for y in (y0, y1):
+                both(piece, [(a, y, b) for a, b in part], face)
+        for i in range(len(outline)):
+            (a0, b0), (a1, b1) = outline[i], outline[(i + 1) % len(outline)]
+            both(piece, [(a0, y0, b0), (a1, y0, b1), (a1, y1, b1), (a0, y1, b0)], rim)
+
+    def circle(radius, cz, count):
+        return [(math.sin(2 * math.pi * i / count) * radius, cz + math.cos(2 * math.pi * i / count) * radius) for i in range(count)]
+
+    def fan(points, cz):
+        return [[(0, cz), points[i], points[(i + 1) % len(points)]] for i in range(len(points))]
+
+    for name, stone, stone_dark, metal in [("Statue_Soleil", "slab", "slab_dark", "gold"), ("Statue_Lune", "slate", "slate_dark", "silver")]:
+        statue = Piece(name)
+        dark = metal + "_dark"
+        # Pedestal: two steps, a body between two pilasters, a band of metal and a cap.
+        statue.box(0, 0, 0, 3.4, 0.9, 0.3, top=stone, side=stone_dark)
+        statue.box(0, 0, 0.3, 2.9, 0.8, 0.25, top=stone, side=stone)
+        statue.box(0, 0, 0.55, 2.0, 0.62, 1.2, top=stone, side=stone_dark)
+        for x in (-1, 1):
+            statue.box(x * 1.08, 0, 0.55, 0.42, 0.72, 1.2, top=stone, side=stone)
+            statue.box(x * 1.08, 0, 0.55, 0.5, 0.8, 0.1, top=metal, side=metal)
+            statue.box(x * 1.08, 0, 1.65, 0.5, 0.8, 0.1, top=metal, side=metal)
+        statue.box(0, 0, 1.75, 2.9, 0.86, 0.1, top=metal, side=metal)
+        statue.box(0, 0, 1.85, 2.7, 0.8, 0.22, top=stone, side=stone)
+        # A lozenge of metal on each face of the body.
+        for y in (-0.325, 0.325):
+            both(statue, [(0, y, 1.45), (0.22, y, 1.15), (0, y, 0.85), (-0.22, y, 1.15)], metal)
+        top = 2.07
+        if metal == "gold":
+            # Sun: a thick disc with a raised face and a boss, and rays around it, long and short in turn, the long
+            # ones wavy as flames. Those that would point into the pedestal are left out.
+            radius, cz = 1.35, top + 1.2
+            statue.box(0, 0, top, 1.1, 0.5, 0.3, top=dark, side=dark)
+            rim = circle(radius, cz, 32)
+            extrude(statue, fan(rim, cz), rim, -0.2, 0.2, metal, dark)
+            for sign in (-1, 1):
+                extrude(statue, fan(circle(radius * 0.8, cz, 32), cz), circle(radius * 0.8, cz, 32), sign * 0.2, sign * 0.28, metal, dark)
+                extrude(statue, fan(circle(radius * 0.36, cz, 16), cz), circle(radius * 0.36, cz, 16), sign * 0.28, sign * 0.36, dark, metal)
+            rays = 16
+            for k in range(rays):
+                angle = 2 * math.pi * k / rays
+                if abs(angle - math.pi) < math.radians(50):
+                    continue
+                long = k % 2 == 0
+                length, half, bend = (1.15, 0.27, 0.07) if long else (0.62, 0.21, 0.0)
+
+                def ray(along, aside, angle=angle, radius=radius, cz=cz):
+                    r = radius - 0.06 + along
+                    return (math.sin(angle) * r + math.cos(angle) * aside, cz + math.cos(angle) * r - math.sin(angle) * aside)
+
+                a, b = ray(0, -half), ray(0, half)
+                c, d = ray(length * 0.5, half * 0.55 + bend), ray(length * 0.5, -half * 0.55 + bend)
+                tip = ray(length, -bend)
+                extrude(statue, [[a, b, c, d], [d, c, tip]], [a, b, c, tip, d], -0.11, 0.11, metal, dark)
+        else:
+            # Crescent moon: a disc less a smaller one set aside, tilted so that its horns point up; a raised band
+            # follows its middle.
+            big, small, aside = 1.75, 1.42, 0.72
+            cross = (big * big - small * small + aside * aside) / (2 * aside)
+            horn = math.sqrt(big * big - cross * cross)
+            outer_from, inner_from = math.atan2(horn, cross), math.atan2(horn, cross - aside)
+            tilt, cz = math.radians(50), top + big - 0.12
+            steps = 28
+
+            def turn(x, z, tilt=tilt, cz=cz):
+                return (x * math.cos(tilt) - z * math.sin(tilt), cz + x * math.sin(tilt) + z * math.cos(tilt))
+
+            def crescent(shrink):
+                # shrink: 0 for the whole crescent, towards 1 for a thinner one along its middle.
+                outer, inner = [], []
+                for i in range(steps + 1):
+                    t = i / steps
+                    oa = outer_from + (2 * math.pi - 2 * outer_from) * t
+                    ia = inner_from + (2 * math.pi - 2 * inner_from) * t
+                    o = (math.cos(oa) * big, math.sin(oa) * big)
+                    n = (aside + math.cos(ia) * small, math.sin(ia) * small)
+                    outer.append(turn(o[0] + (n[0] - o[0]) * shrink / 2, o[1] + (n[1] - o[1]) * shrink / 2))
+                    inner.append(turn(n[0] + (o[0] - n[0]) * shrink / 2, n[1] + (o[1] - n[1]) * shrink / 2))
+                parts = [[outer[i], outer[i + 1], inner[i + 1], inner[i]] for i in range(steps)]
+                return parts, outer + inner[::-1]
+
+            statue.box(0, 0, top, 1.2, 0.5, 0.35, top=dark, side=dark)
+            parts, outline = crescent(0)
+            extrude(statue, parts, outline, -0.2, 0.2, metal, dark)
+            parts, outline = crescent(0.45)
+            for sign in (-1, 1):
+                extrude(statue, parts, outline, sign * 0.2, sign * 0.27, dark, metal)
+        statue.save()
 
     # Stairs laid across the seating, in an aisle: two steps per row, each step a single wide slab of smooth stone
     # (no blocks), a little proud of the rows it lies on. The slabs are worn: no two of the same width, set slightly

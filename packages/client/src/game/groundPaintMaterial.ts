@@ -56,6 +56,12 @@ vec4 gpW1 = texture2D(groundMix1, gpUV);
 vec3 gpColor = vec3(0.0);
 ${LAYER_SAMPLERS.map((name, i) => `gpColor += texture2D(${name}, vPositionW.xz / groundTiles${i >> 2}.${CHANNELS[i & 3]}).rgb * gpW${i >> 2}.${CHANNELS[i & 3]};`).join("\n")}
 baseColor.rgb = gpColor / max(dot(gpW0, vec4(1.0)) + dot(gpW1, vec4(1.0)), 0.001);
+// Platform of a sky arena: no ground beyond its outline, a stadium along groundClip.xy (radius z, stretch w).
+if (groundClip.z > 0.0) {
+  float gpAlong = dot(vPositionW.xz, groundClip.xy);
+  float gpAcross = dot(vPositionW.xz, vec2(-groundClip.y, groundClip.x));
+  if (length(vec2(gpAcross, max(abs(gpAlong) - groundClip.w, 0.0))) > groundClip.z) discard;
+}
 // Zones de contrôle : teinte du camp qui tient chaque zone (fondue sur la largeur zoneCuts.z autour des limites).
 float gpS = dot(vPositionW.xz - zoneAxis.xy, zoneAxis.zw);
 float gpZ0 = 1.0 - smoothstep(zoneCuts.x - zoneCuts.z, zoneCuts.x + zoneCuts.z, gpS);
@@ -123,6 +129,9 @@ class GroundPaintPlugin extends MaterialPluginBase {
   // Zones de contrôle (voir GroundZones) ; par défaut, aucune teinte.
   zones: GroundZones = { axis: [0, 0, 1, 0], cuts: [-1e6, 1e6], blend: 1, tints: [[1, 1, 1], [1, 1, 1], [1, 1, 1]] };
 
+  // Outline beyond which the ground is not drawn (a stadium: unit axis x and z, radius, stretch); radius 0: none.
+  clip: [number, number, number, number] = [0, 1, 0, 0];
+
   constructor(material: StandardMaterial) {
     super(material, "GroundPaint", 250, undefined, true, true);
   }
@@ -146,12 +155,13 @@ class GroundPaintPlugin extends MaterialPluginBase {
         { name: "groundLamps", size: 4, type: "vec4", arraySize: GROUND_LAMPS },
         { name: "groundLampColors", size: 4, type: "vec4", arraySize: GROUND_LAMPS },
         { name: "zoneAxis", size: 4, type: "vec4" },
+        { name: "groundClip", size: 4, type: "vec4" },
         { name: "zoneCuts", size: 4, type: "vec4" },
         { name: "zoneTint0", size: 4, type: "vec4" },
         { name: "zoneTint1", size: 4, type: "vec4" },
         { name: "zoneTint2", size: 4, type: "vec4" },
       ],
-      fragment: `uniform vec4 groundPaintInfo;\nuniform vec4 groundBrush;\nuniform vec4 groundTiles0;\nuniform vec4 groundTiles1;\nuniform vec4 groundLamps[${GROUND_LAMPS}];\nuniform vec4 groundLampColors[${GROUND_LAMPS}];\nuniform vec4 zoneAxis;\nuniform vec4 zoneCuts;\nuniform vec4 zoneTint0;\nuniform vec4 zoneTint1;\nuniform vec4 zoneTint2;`,
+      fragment: `uniform vec4 groundPaintInfo;\nuniform vec4 groundBrush;\nuniform vec4 groundTiles0;\nuniform vec4 groundTiles1;\nuniform vec4 groundLamps[${GROUND_LAMPS}];\nuniform vec4 groundLampColors[${GROUND_LAMPS}];\nuniform vec4 zoneAxis;\nuniform vec4 groundClip;\nuniform vec4 zoneCuts;\nuniform vec4 zoneTint0;\nuniform vec4 zoneTint1;\nuniform vec4 zoneTint2;`,
     };
   }
 
@@ -174,6 +184,7 @@ class GroundPaintPlugin extends MaterialPluginBase {
     const z = this.zones;
     uniformBuffer.updateFloat4("zoneAxis", z.axis[0], z.axis[1], z.axis[2], z.axis[3]);
     uniformBuffer.updateFloat4("zoneCuts", z.cuts[0], z.cuts[1], z.blend, 0);
+    uniformBuffer.updateFloat4("groundClip", this.clip[0], this.clip[1], this.clip[2], this.clip[3]);
     z.tints.forEach((t, i) => uniformBuffer.updateFloat4(`zoneTint${i}`, t[0], t[1], t[2], 1));
     this.mix.forEach((texture, i) => uniformBuffer.setTexture(`groundMix${i}`, texture));
     this.layers.forEach((texture, i) => uniformBuffer.setTexture(`groundLayer${i}`, texture));
@@ -244,6 +255,11 @@ export class GroundPaintMaterial {
   // Zones de contrôle et teinte de chacune (camp qui la tient).
   setZones(zones: GroundZones) {
     this.plugin.zones = zones;
+  }
+
+  // Platform of a sky arena: the ground stops at this stadium (see the plugin's clip); null: the whole ground.
+  setClip(clip: { ux: number; uz: number; radius: number; stretch: number } | null) {
+    this.plugin.clip = clip ? [clip.ux, clip.uz, clip.radius, clip.stretch] : [0, 1, 0, 0];
   }
 
   // Lampes qui éclairent le sol (au plus GROUND_LAMPS : les premières de la liste).

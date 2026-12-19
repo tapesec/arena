@@ -90,10 +90,105 @@ void main() {
 export interface SkyArenaScenery {
   // Side of the night: from the first start towards the second.
   setAxis(first: { x: number; z: number } | undefined, second: { x: number; z: number } | undefined): void;
-  // Underside of the platform redrawn along the edge of the relief.
-  setEdge(size: number, heightAt: (x: number, z: number) => number): void;
+  // Underside of the platform redrawn along the edge of the relief: under the square of the map, or, with a
+  // platform, a mass of rock hanging under its outline.
+  setEdge(size: number, heightAt: (x: number, z: number) => number, platform?: PlatformShape | null): void;
   update(dt: number): void;
   dispose(): void;
+}
+
+// Outline of a platform (GameMap.skyPlatform) and the unit axis it is stretched along.
+export interface PlatformShape {
+  ux: number;
+  uz: number;
+  radius: number;
+  stretch: number;
+}
+
+// Rock under a platform: rings from its edge down to its tip, each a depth under the edge (m), a share of the
+// outline, and how much its points stray (share of their distance to the middle). Seen from afar, it is cut in large
+// facets.
+const ROCK_RINGS: [number, number, number][] = [
+  [0, 1, 0],
+  [1.1, 1.005, 0],
+  [4.5, 0.97, 0.07],
+  [10, 0.85, 0.13],
+  [16.5, 0.66, 0.18],
+  [23, 0.42, 0.24],
+  [29, 0.17, 0.3],
+];
+const ROCK_SIDES = 44;
+const ROCK_DAY = new Color3(0.56, 0.47, 0.38);
+const ROCK_NIGHT = new Color3(0.3, 0.29, 0.4);
+
+function strayed(i: number, k: number): number {
+  const value = Math.sin(i * 127.1 + k * 311.7) * 43758.5453;
+  return value - Math.floor(value) - 0.5;
+}
+
+// The rock under a platform, and a few boulders adrift around it.
+function rockUnder(shape: PlatformShape, heightAt: (x: number, z: number) => number): VertexData {
+  const positions: number[] = [];
+  const colors: number[] = [];
+  const indices: number[] = [];
+  // Brown on the side of the day, slate on that of the night (the axis points to the night), uneven from a point to
+  // the next.
+  const push = (x: number, y: number, z: number, seed: number) => {
+    positions.push(x, y, z);
+    const night = Math.min(1, Math.max(0, (x * shape.ux + z * shape.uz) / 6 + 0.5));
+    const tone = 1 + strayed(seed, 7) * 0.22;
+    colors.push((ROCK_DAY.r + (ROCK_NIGHT.r - ROCK_DAY.r) * night) * tone, (ROCK_DAY.g + (ROCK_NIGHT.g - ROCK_DAY.g) * night) * tone, (ROCK_DAY.b + (ROCK_NIGHT.b - ROCK_DAY.b) * night) * tone, 1);
+  };
+  const outline: [number, number][] = [];
+  for (let i = 0; i < ROCK_SIDES; i++) {
+    const angle = ((i + 0.5) / ROCK_SIDES) * Math.PI * 2;
+    const across = Math.sin(angle) * shape.radius;
+    const along = Math.cos(angle) * shape.radius + Math.sign(Math.cos(angle)) * shape.stretch;
+    outline.push([across * -shape.uz + along * shape.ux, across * shape.ux + along * shape.uz]);
+  }
+  const tops = outline.map(([x, z]) => heightAt(x, z));
+  const low = Math.min(...tops);
+  ROCK_RINGS.forEach(([depth, share, stray], k) => {
+    outline.forEach(([x, z], i) => {
+      const scale = share * (1 + strayed(i, k) * 2 * stray);
+      const y = k === 0 ? tops[i] : low - depth + (k > 1 ? strayed(i + 50, k) * 3 : 0);
+      push(x * scale, y, z * scale, i * 9 + k);
+    });
+  });
+  for (let k = 0; k < ROCK_RINGS.length - 1; k++) {
+    for (let i = 0; i < ROCK_SIDES; i++) {
+      const a = k * ROCK_SIDES + i;
+      const b = k * ROCK_SIDES + ((i + 1) % ROCK_SIDES);
+      // The diagonal changes side from a facet to the next: no regular weave.
+      if ((i + k) % 2) indices.push(a, b, a + ROCK_SIDES, b, b + ROCK_SIDES, a + ROCK_SIDES);
+      else indices.push(a, b, b + ROCK_SIDES, a, b + ROCK_SIDES, a + ROCK_SIDES);
+    }
+  }
+  const last = (ROCK_RINGS.length - 1) * ROCK_SIDES;
+  const tip = positions.length / 3;
+  push(0, low - ROCK_RINGS[ROCK_RINGS.length - 1][0] - 4, 0, 999);
+  for (let i = 0; i < ROCK_SIDES; i++) indices.push(tip, last + i, last + ((i + 1) % ROCK_SIDES));
+  // Boulders adrift: uneven octahedra around the platform, under its edge.
+  for (let n = 0; n < 9; n++) {
+    const [ox, oz] = outline[Math.floor(((n + 0.3) / 9) * ROCK_SIDES)];
+    const away = 1.06 + (strayed(n, 21) + 0.5) * 0.14;
+    const size = 0.9 + (strayed(n, 22) + 0.5) * 1.8;
+    const cx = ox * away;
+    const cy = low - 5 - (strayed(n, 23) + 0.5) * 13;
+    const cz = oz * away;
+    const first = positions.length / 3;
+    const corners = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
+    corners.forEach(([x, y, z], c) => push(cx + x * size * (1 + strayed(n * 6 + c, 24) * 0.7), cy + y * size * (1 + strayed(n * 6 + c, 25) * 0.7), cz + z * size * (1 + strayed(n * 6 + c, 26) * 0.7), n * 6 + c + 300));
+    for (const [a, b, c] of [[0, 2, 4], [2, 1, 4], [1, 3, 4], [3, 0, 4], [2, 0, 5], [1, 2, 5], [3, 1, 5], [0, 3, 5]]) indices.push(first + a, first + c, first + b);
+  }
+  const normals: number[] = [];
+  VertexData.ComputeNormals(positions, indices, normals);
+  const data = new VertexData();
+  data.positions = positions;
+  data.indices = indices;
+  data.normals = normals;
+  data.colors = colors;
+  return data;
 }
 
 // Under the edge of the map: a wall this high, then rock that narrows down to a flat bottom.
@@ -130,8 +225,20 @@ export function createSkyArena(scene: Scene): SkyArenaScenery {
       axis.set(x / length, z / length);
       material.setVector2("nightDir", axis);
     },
-    setEdge(size, heightAt) {
+    setEdge(size, heightAt, platform) {
       under?.dispose();
+      if (platform) {
+        under = new Mesh("sky-arena-under", scene);
+        rockUnder(platform, heightAt).applyToMesh(under);
+        under.convertToFlatShadedMesh();
+        // Its colors are those of its points.
+        rock.diffuseColor = Color3.White();
+        rock.backFaceCulling = false;
+        under.material = rock;
+        under.isPickable = false;
+        return;
+      }
+      rock.diffuseColor = new Color3(0.46, 0.43, 0.47);
       const half = size / 2;
       // Points of the edge, one per meter, around the square.
       const edge: [number, number][] = [];

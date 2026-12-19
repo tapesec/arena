@@ -243,6 +243,28 @@ const KINDS: Kind[] = [
     blink: 2.5,
   },
   {
+    // Glowing ashes of a big fire: they fly high above it, drift with the wind and go out.
+    name: "ashes",
+    count: 170,
+    bank: -1,
+    source: "ashes",
+    shape: dot,
+    additive: true,
+    colors: [new Color3(1, 0.55, 0.15), new Color3(1, 0.8, 0.3)],
+    alpha: 1,
+    size: [0.07, 0.14],
+    life: [1.8, 3.6],
+    above: [0, 0],
+    speed: 0,
+    fade: 0.25,
+    spread: 0.5,
+    rise: 1.7,
+    scatter: 0.55,
+    wind: 0.7,
+    sway: 0.35,
+    blink: 2,
+  },
+  {
     name: "leaves",
     count: 40,
     bank: -1,
@@ -561,6 +583,8 @@ const RAIN_WIND = 0.3;
 // Un émetteur posé sur un décor : sa sorte et sa position dans le monde.
 export interface AmbienceSource {
   kind: MapEmitterKind;
+  // Its own colors, in place of those of the kind.
+  colors?: Color3[];
   x: number;
   y: number;
   z: number;
@@ -807,7 +831,10 @@ export class Ambience {
           mote.life = Infinity;
         } else {
           const source = sources.length ? sources[Math.floor(Math.random() * sources.length)] : null;
-          if (source) launch(kind, mote, source.x, source.y, source.z);
+          if (source) {
+            launch(kind, mote, source.x, source.y, source.z);
+            if (source.colors) mote.color = source.colors[Math.floor(Math.random() * source.colors.length)];
+          }
           else {
             mote.alive = false;
             mote.age = 0;
