@@ -9,18 +9,27 @@ import { assetUrl } from "./assets";
 import { MUSIC_LEVELS } from "./audio/AudioManager";
 import { MUSIC } from "./game/commonSounds";
 
-import { AMBIENCE_URL as URL, CALL_FILES } from "./ambienceFiles";
+import { AMBIENCE_URL as URL, CALL_FILES, CHEER_FILE } from "./ambienceFiles";
 
 // Volumes (sous le volume général du jeu).
 const BED = 0.35;
 const NEAR = 0.55;
 const CALL = 0.4;
+// Crowd of a sky arena: all around, steady.
+const CROWD = 0.4;
+// Its roar when a fighter falls, well above its murmur.
+const CHEER = 0.8;
+// Shortest time between two roars (s).
+const CHEER_GAP = 1.5;
 // Portée des boucles proches (m) : pleine à côté, muette au-delà.
 const NEAR_RANGE = { river: 22, fountain: 16, brazier: 12 } as const;
 // Fondu des volumes (s).
 const SMOOTH = 0.6;
 
-type Loop = "fond_aube" | "fond_crepuscule" | "riviere" | "fontaine" | "brasero";
+type Loop = "fond_aube" | "fond_crepuscule" | "riviere" | "fontaine" | "brasero" | "foule";
+// A sky arena (the arena of the 3v3 format) has no banks: its spectators and its braziers are all there is to hear.
+const MAP_LOOPS: Loop[] = ["fond_aube", "fond_crepuscule", "riviere", "fontaine", "brasero"];
+const ARENA_LOOPS: Loop[] = ["foule", "brasero"];
 
 // Cris isolés : fichiers, rive (0 : l'Aube, 1 : le Crépuscule), intervalle au hasard (s), volume.
 const CALLS: { files: string[]; night: 0 | 1; every: [number, number]; volume: number }[] = [
@@ -46,8 +55,8 @@ const mixOf = (mix: MapSoundMix, key: keyof MapSoundMix) => Math.max(0, mix[key]
 // Changement d'une réglette : presque immédiat.
 const MIX_SMOOTH = 0.03;
 
-type MixGroup = "bed" | "river" | "fountain" | "brazier" | "calls";
-const LOOP_GROUP: Record<Loop, MixGroup> = { fond_aube: "bed", fond_crepuscule: "bed", riviere: "river", fontaine: "fountain", brasero: "brazier" };
+type MixGroup = "bed" | "river" | "fountain" | "brazier" | "calls" | "crowd";
+const LOOP_GROUP: Record<Loop, MixGroup> = { fond_aube: "bed", fond_crepuscule: "bed", riviere: "river", fontaine: "fountain", brasero: "brazier", foule: "crowd" };
 
 export class AmbienceAudio {
   private readonly context: AudioContext;
@@ -58,20 +67,24 @@ export class AmbienceAudio {
   private next: number[] = [];
   private time = 0;
   private stopped = false;
+  private lastCheer = -Infinity;
 
-  constructor(output: { context: AudioContext; node: AudioNode }) {
+  // arena: the sounds of a sky arena in place of those of the banks.
+  constructor(output: { context: AudioContext; node: AudioNode }, private readonly arena = false) {
     this.context = output.context;
     this.out = this.context.createGain();
     this.out.gain.value = 0;
     this.out.connect(output.node);
-    for (const group of ["bed", "river", "fountain", "brazier", "calls"] as const) {
+    for (const group of ["bed", "river", "fountain", "brazier", "calls", "crowd"] as const) {
       const gain = this.context.createGain();
       gain.connect(this.out);
       this.groups.set(group, gain);
     }
     // Entrée en fondu.
     this.out.gain.setTargetAtTime(1, this.context.currentTime, 0.8);
-    for (const loop of ["fond_aube", "fond_crepuscule", "riviere", "fontaine", "brasero"] as const) void this.startLoop(loop);
+    for (const loop of arena ? ARENA_LOOPS : MAP_LOOPS) void this.startLoop(loop);
+    // Loaded ahead: the first roar must not come late.
+    if (arena) void this.load(CHEER_FILE);
     this.next = CALLS.map((call) => rand(call.every[0] * 0.3, call.every[1]));
   }
 
@@ -121,6 +134,7 @@ export class AmbienceAudio {
       riviere: near(hearing.river, NEAR_RANGE.river) * 0.5,
       fontaine: near(hearing.fountain.distance, NEAR_RANGE.fountain),
       brasero: near(hearing.brazier.distance, NEAR_RANGE.brazier),
+      foule: CROWD,
     };
     for (const [name, loop] of this.loops) {
       loop.gain.gain.setTargetAtTime(levels[name], now, SMOOTH);
@@ -150,6 +164,24 @@ export class AmbienceAudio {
     pan.pan.value = rand(-0.8, 0.8);
     source.connect(gain).connect(pan).connect(this.groups.get("calls")!);
     source.start();
+  }
+
+  // A fighter fell: the crowd of a sky arena roars for a few seconds (nothing on the other maps).
+  cheer() {
+    if (!this.arena || this.stopped) return;
+    // Several fall at once (an area hit): one roar, not as many stacked on each other.
+    if (this.time - this.lastCheer < CHEER_GAP) return;
+    this.lastCheer = this.time;
+    void this.load(CHEER_FILE).then((buffer) => {
+      if (!buffer || this.stopped) return;
+      const source = this.context.createBufferSource();
+      source.buffer = buffer;
+      source.playbackRate.value = rand(0.95, 1.05);
+      const gain = this.context.createGain();
+      gain.gain.value = CHEER;
+      source.connect(gain).connect(this.groups.get("crowd")!);
+      source.start();
+    });
   }
 
   // Volumes des réglettes de l'éditeur, appliqués tout de suite.

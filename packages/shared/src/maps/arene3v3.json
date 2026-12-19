@@ -317,6 +317,9 @@
     {"id":"a305","asset":"arena-kit/Banniere_Crepuscule","x":-23.681,"y":5.95,"z":-11.445,"ry":4.398,"scale":2,"collision":"none"},
     {"id":"a306","asset":"arena-kit/Banniere_Crepuscule","x":23.681,"y":5.95,"z":-11.445,"ry":1.885,"scale":2,"collision":"none"},
     {"id":"a307","asset":"arena-kit/Statue_Soleil","x":0,"y":4.77,"z":28.2,"ry":3.142,"scale":1.5,"collision":"none"},
-    {"id":"a308","asset":"arena-kit/Statue_Lune","x":0,"y":4.77,"z":-28.2,"ry":6.283,"scale":1.5,"collision":"none"}
+    {"id":"a308","asset":"arena-kit/Statue_Lune","x":0,"y":4.77,"z":-28.2,"ry":6.283,"scale":1.5,"collision":"none"},
+    {"id":"trappe-fosse","asset":"arena-kit/Trappe_Fosse","x":0,"z":0,"y":0,"ry":0,"scale":1.5,"collision":"none","group":"trappe","pit":{"length":6,"width":4.6}},
+    {"id":"trappe-vantail-1","asset":"arena-kit/Trappe_Vantail","x":-2.25,"z":0,"y":0,"ry":0,"scale":1.5,"collision":"none","group":"trappe","slide":{"x":-3.12,"z":0}},
+    {"id":"trappe-vantail-2","asset":"arena-kit/Trappe_Vantail","x":2.25,"z":0,"y":0,"ry":0,"scale":1.5,"collision":"none","group":"trappe","slide":{"x":3.12,"z":0}}
   ]
 }

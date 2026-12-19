@@ -62,6 +62,11 @@ if (groundClip.z > 0.0) {
   float gpAcross = dot(vPositionW.xz, vec2(-groundClip.y, groundClip.x));
   if (length(vec2(gpAcross, max(abs(gpAlong) - groundClip.w, 0.0))) > groundClip.z) discard;
 }
+// Pit of a trapdoor: no ground over its opening, a rectangle around groundHole.xy (half sizes zw) along groundHoleAxis.xy.
+if (groundHole.z > 0.0) {
+  vec2 gpFromHole = vPositionW.xz - groundHole.xy;
+  if (abs(dot(gpFromHole, groundHoleAxis.xy)) < groundHole.z && abs(dot(gpFromHole, vec2(-groundHoleAxis.y, groundHoleAxis.x))) < groundHole.w) discard;
+}
 // Zones de contrôle : teinte du camp qui tient chaque zone (fondue sur la largeur zoneCuts.z autour des limites).
 float gpS = dot(vPositionW.xz - zoneAxis.xy, zoneAxis.zw);
 float gpZ0 = 1.0 - smoothstep(zoneCuts.x - zoneCuts.z, zoneCuts.x + zoneCuts.z, gpS);
@@ -131,6 +136,8 @@ class GroundPaintPlugin extends MaterialPluginBase {
 
   // Outline beyond which the ground is not drawn (a stadium: unit axis x and z, radius, stretch); radius 0: none.
   clip: [number, number, number, number] = [0, 1, 0, 0];
+  // Opening of a pit: center x and z, half length and half width (0: none), then the direction of its length.
+  hole: [number, number, number, number, number, number] = [0, 0, 0, 0, 1, 0];
 
   constructor(material: StandardMaterial) {
     super(material, "GroundPaint", 250, undefined, true, true);
@@ -156,12 +163,14 @@ class GroundPaintPlugin extends MaterialPluginBase {
         { name: "groundLampColors", size: 4, type: "vec4", arraySize: GROUND_LAMPS },
         { name: "zoneAxis", size: 4, type: "vec4" },
         { name: "groundClip", size: 4, type: "vec4" },
+        { name: "groundHole", size: 4, type: "vec4" },
+        { name: "groundHoleAxis", size: 4, type: "vec4" },
         { name: "zoneCuts", size: 4, type: "vec4" },
         { name: "zoneTint0", size: 4, type: "vec4" },
         { name: "zoneTint1", size: 4, type: "vec4" },
         { name: "zoneTint2", size: 4, type: "vec4" },
       ],
-      fragment: `uniform vec4 groundPaintInfo;\nuniform vec4 groundBrush;\nuniform vec4 groundTiles0;\nuniform vec4 groundTiles1;\nuniform vec4 groundLamps[${GROUND_LAMPS}];\nuniform vec4 groundLampColors[${GROUND_LAMPS}];\nuniform vec4 zoneAxis;\nuniform vec4 groundClip;\nuniform vec4 zoneCuts;\nuniform vec4 zoneTint0;\nuniform vec4 zoneTint1;\nuniform vec4 zoneTint2;`,
+      fragment: `uniform vec4 groundPaintInfo;\nuniform vec4 groundBrush;\nuniform vec4 groundTiles0;\nuniform vec4 groundTiles1;\nuniform vec4 groundLamps[${GROUND_LAMPS}];\nuniform vec4 groundLampColors[${GROUND_LAMPS}];\nuniform vec4 zoneAxis;\nuniform vec4 groundClip;\nuniform vec4 groundHole;\nuniform vec4 groundHoleAxis;\nuniform vec4 zoneCuts;\nuniform vec4 zoneTint0;\nuniform vec4 zoneTint1;\nuniform vec4 zoneTint2;`,
     };
   }
 
@@ -185,6 +194,8 @@ class GroundPaintPlugin extends MaterialPluginBase {
     uniformBuffer.updateFloat4("zoneAxis", z.axis[0], z.axis[1], z.axis[2], z.axis[3]);
     uniformBuffer.updateFloat4("zoneCuts", z.cuts[0], z.cuts[1], z.blend, 0);
     uniformBuffer.updateFloat4("groundClip", this.clip[0], this.clip[1], this.clip[2], this.clip[3]);
+    uniformBuffer.updateFloat4("groundHole", this.hole[0], this.hole[1], this.hole[2], this.hole[3]);
+    uniformBuffer.updateFloat4("groundHoleAxis", this.hole[4], this.hole[5], 0, 0);
     z.tints.forEach((t, i) => uniformBuffer.updateFloat4(`zoneTint${i}`, t[0], t[1], t[2], 1));
     this.mix.forEach((texture, i) => uniformBuffer.setTexture(`groundMix${i}`, texture));
     this.layers.forEach((texture, i) => uniformBuffer.setTexture(`groundLayer${i}`, texture));
@@ -260,6 +271,11 @@ export class GroundPaintMaterial {
   // Platform of a sky arena: the ground stops at this stadium (see the plugin's clip); null: the whole ground.
   setClip(clip: { ux: number; uz: number; radius: number; stretch: number } | null) {
     this.plugin.clip = clip ? [clip.ux, clip.uz, clip.radius, clip.stretch] : [0, 1, 0, 0];
+  }
+
+  // Pit of a trapdoor: no ground over this rectangle (its length along (ux, uz)); null: none.
+  setHole(hole: { x: number; z: number; length: number; width: number; ux: number; uz: number } | null) {
+    this.plugin.hole = hole ? [hole.x, hole.z, hole.length / 2, hole.width / 2, hole.ux, hole.uz] : [0, 0, 0, 0, 1, 0];
   }
 
   // Lampes qui éclairent le sol (au plus GROUND_LAMPS : les premières de la liste).

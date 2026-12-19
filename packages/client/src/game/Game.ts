@@ -1147,6 +1147,7 @@ export class Game {
       }
     });
     this.room.onMessage("kill", (event: KillEvent) => {
+      this.mapStage?.crowdCheer();
       const myTeam = this.self?.state.team;
       if (myTeam === undefined) return;
       hud.addKill({

@@ -37,6 +37,12 @@ export interface MapObject {
   light?: MapLight;
   // Flame that burns on the decor (a brazier): see MapFlame.
   flame?: MapFlame;
+  // Pit under the decor (the great trapdoor of the arena): the ground is cut over this opening, centered on the
+  // decor, "length" meters along its x axis and "width" across, for a decor at scale 1. One per map.
+  pit?: { length: number; width: number };
+  // Leaf of a trapdoor: where it goes when the trapdoor opens, in meters along its own x and z axes, for a decor at
+  // scale 1 (it slides there, and back when the trapdoor closes).
+  slide?: { x: number; z: number };
   // Émetteur de particules posé sur le décor (fumée d'une cheminée, braises d'un brasero…), visible près du point
   // regardé. Position comme celle de la lumière.
   emitter?: MapEmitter;
@@ -226,7 +232,8 @@ export const WALK_RESOLUTION = 4;
 export const WALK_NONE = -32768;
 
 // Volumes de l'ambiance sonore : multiplicateurs du volume prévu (1 : inchangé, 0 : muet, 2 : double).
-export const SOUND_MIX_KEYS = ["music", "bed", "river", "fountain", "brazier", "calls", "wade"] as const;
+// "crowd": the spectators of a sky arena, which has neither banks, river nor fountain.
+export const SOUND_MIX_KEYS = ["music", "bed", "river", "fountain", "brazier", "calls", "wade", "crowd"] as const;
 export type MapSoundMix = Partial<Record<(typeof SOUND_MIX_KEYS)[number], number>>;
 
 // Musiques des rives : identifiants des morceaux du jeu (public/music, voir scripts/build-sounds.mjs).

@@ -92,6 +92,7 @@ export function MapEditor() {
   const [rim, setRim] = useState(true);
   // Sky arena (3v3): no surroundings, zones or objectives to edit.
   const [skyArena, setSkyArena] = useState(false);
+  const [trapdoor, setTrapdoor] = useState(false);
   const [edit, setEdit] = useState<EditState>(EMPTY_EDIT);
   const [mode, setMode] = useState<GizmoMode>("position");
   const [tool, setTool] = useState<MapTool>("decor");
@@ -180,6 +181,7 @@ export function MapEditor() {
   useEffect(() => stageRef.current?.setHaze(haze), [haze]);
   useEffect(() => stageRef.current?.setShadows(shadows), [shadows]);
   useEffect(() => stageRef.current?.setBankLighting(bankLight), [bankLight]);
+  useEffect(() => stageRef.current?.setTrapdoor(trapdoor), [trapdoor]);
   useEffect(() => stageRef.current?.setAmbience(ambience), [ambience]);
   useEffect(() => stageRef.current?.setRim(rim), [rim]);
   useEffect(() => stageRef.current?.setGizmoMode(mode), [mode]);
@@ -394,7 +396,7 @@ export function MapEditor() {
           </button>
         </div>
         {IS_TOUCH && <p className="lab-note">Le mode jeu se commande au clavier : il n'est pas disponible au doigt.</p>}
-        {stage && <SoundMixPanel stage={stage} mix={edit.soundMix} playing={playing} />}
+        {stage && <SoundMixPanel stage={stage} mix={edit.soundMix} playing={playing} skyArena={skyArena} />}
         {stage && !skyArena && <ZoneTrialPanel stage={stage} />}
         {playing && (
           <p className="lab-note">
@@ -548,6 +550,10 @@ export function MapEditor() {
           Brume de l'horizon (comme en jeu, à partir de 90 m)
         </label>
         </>)}
+        {skyArena && <label className="appearance-row" title="Les deux vantaux de la trappe du centre coulissent sous le sable et découvrent l'escalier">
+          <input type="checkbox" checked={trapdoor} onChange={(e) => setTrapdoor(e.target.checked)} />
+          Trappe ouverte
+        </label>}
         <label className="appearance-row" title="Soleil du matin sur la rive de l'Aube, clair de lune sur celle du Crépuscule, selon la rive du point regardé">
           <input type="checkbox" checked={bankLight} onChange={(e) => setBankLight(e.target.checked)} />
           Lumière des rives (jour à l'Aube, nuit au Crépuscule)
@@ -1131,7 +1137,10 @@ const SOUND_MIX_LABELS: Record<keyof MapSoundMix, string> = {
   brazier: "Brasero",
   calls: "Cris (chouette, corbeau, cloche)",
   wade: "Pas dans l'eau",
+  crowd: "Foule",
 };
+// A sky arena has neither banks, river nor fountain: only these are heard there.
+const SKY_ARENA_MIX: (keyof MapSoundMix)[] = ["crowd", "brazier", "calls"];
 // Essai des zones de contrôle : qui tient chaque zone (aperçu de la végétation, rien n'est enregistré).
 const ZONE_NAMES = ["Zone A (côté Aube)", "Zone B (centre)", "Zone C (côté Crépuscule)"];
 function ZoneTrialPanel({ stage }: { stage: MapStage }) {
@@ -1160,7 +1169,7 @@ function ZoneTrialPanel({ stage }: { stage: MapStage }) {
   );
 }
 
-function SoundMixPanel({ stage, mix, playing }: { stage: MapStage; mix: MapSoundMix; playing: boolean }) {
+function SoundMixPanel({ stage, mix, playing, skyArena }: { stage: MapStage; mix: MapSoundMix; playing: boolean; skyArena: boolean }) {
   const set = (key: keyof MapSoundMix, percent: number) => {
     const next = { ...mix };
     if (percent === 100) delete next[key];
@@ -1177,7 +1186,7 @@ function SoundMixPanel({ stage, mix, playing }: { stage: MapStage; mix: MapSound
     <>
       <h4>Volumes de l'ambiance</h4>
       <p className="lab-note">{playing ? "Le son change pendant que tu bouges la réglette." : "Lance le mode jeu pour entendre les réglages en direct."} 100 % : le volume prévu.</p>
-      {(Object.keys(SOUND_MIX_LABELS) as (keyof MapSoundMix)[]).map((key) => {
+      {(skyArena ? SKY_ARENA_MIX : (Object.keys(SOUND_MIX_LABELS) as (keyof MapSoundMix)[]).filter((key) => key !== "crowd")).map((key) => {
         const percent = Math.round((mix[key] ?? 1) * 100);
         return (
           <label key={key} className="appearance-row">

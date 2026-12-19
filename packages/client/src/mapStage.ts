@@ -302,8 +302,14 @@ import { Flames } from "./flames";
 
 // Light of a sky arena, between day (0) and night (1).
 const SKY_ARENA_NIGHT = 0.2;
+// Bank of a map without banks (a sky arena), for the particles: that of none of them.
+const NO_BANK = -2;
 // Tint of the ground under the night half of a sky arena: the one given to the decors of Dusk on its map.
 const SKY_ARENA_NIGHT_TINT = "#756c9e";
+// Great trapdoor: seconds its leaves take to slide open or shut, and how far the cut in the ground goes beyond the
+// opening of the pit, under its curb (m, for a decor at scale 1).
+const TRAPDOOR_TIME = 3.5;
+const PIT_MARGIN = 0.15;
 // Strength of the lamps of a sky arena (glows, halos on the ground, light on the characters), whatever its light.
 const SKY_ARENA_LAMPS = 0.85;
 
@@ -420,6 +426,13 @@ export class MapStage {
   // Glows of the decors that burn: they waver around their base size.
   private flickers = new Map<string, { glow: Mesh; base: number; phase: number }>();
   private flickerTime = 0;
+  // Great trapdoor: the decors with a pit (the first one cuts the ground), its leaves (decors that slide), whether
+  // it is asked open, how far it is (0 closed, 1 open) and the travel last given to the leaves.
+  private pits = new Set<string>();
+  private sliders = new Set<string>();
+  private trapOpen = false;
+  private trapTravel = 0;
+  private trapApplied = -1;
   private lampsAt: { x: number; z: number } | null = null;
   private lampsStale = true;
   private lampsDirty = true;
@@ -679,7 +692,7 @@ export class MapStage {
   private mergeDecor() {
     const items: MergeItem[] = [];
     for (const object of this.doc?.list() ?? []) {
-      if (object.walkable || fades(object)) continue;
+      if (object.walkable || fades(object) || object.slide) continue;
       if (zoneCounterpart(object.asset, 0, object.id) || zoneCounterpart(object.asset, 1, object.id)) continue;
       const anchor = this.anchors.get(object.id);
       if (!anchor?.isEnabled()) continue;
@@ -747,7 +760,7 @@ export class MapStage {
     this.riverCheck = 0;
     this.heardNight = this.night;
     this.wading.clear();
-    this.ambienceAudio = new AmbienceAudio(audio.output);
+    this.ambienceAudio = new AmbienceAudio(audio.output, !!this.map?.skyArena);
     this.bankMusic = new BankMusic(audio.musicOutput, this.music);
     this.ambienceAudio.setMix(this.soundMix);
     this.bankMusic.setMix(this.soundMix);
@@ -2963,8 +2976,51 @@ export class MapStage {
     this.litCache = null;
     this.emitterCache = null;
     this.emittersStale = true;
+    if (object.pit) this.pits.add(object.id);
+    if (object.slide) {
+      // A leaf of the trapdoor moves: its matrices stay free.
+      this.sliders.add(object.id);
+      this.trapApplied = -1;
+      return;
+    }
     // Les décors ne bougent pas : matrices figées, moins de calculs à chaque image.
     freeze(anchor, true);
+  }
+
+  // Opens or closes the great trapdoor of the map: its leaves slide away over a few seconds.
+  setTrapdoor(open: boolean) {
+    this.trapOpen = open;
+  }
+
+  // Great trapdoor, at every frame: the ground cut over its pit (the pit may have moved in the editor), and its
+  // leaves on their way, slow to start and to stop. A leaf slides inside its anchor (its "frame" moves, in the axes
+  // of the decor), so that the anchor stays where the map says: the editor reads it to move, turn and save the decor.
+  private updateTrapdoor(dt: number) {
+    if (this.pits.size) {
+      let hole: Parameters<GroundPaintMaterial["setHole"]>[0] = null;
+      for (const id of this.pits) {
+        const pit = this.doc?.get(id);
+        if (!pit?.pit) continue;
+        hole = { x: pit.x, z: pit.z, length: (pit.pit.length + 2 * PIT_MARGIN) * pit.scale, width: (pit.pit.width + 2 * PIT_MARGIN) * pit.scale, ux: Math.cos(pit.ry), uz: -Math.sin(pit.ry) };
+        break;
+      }
+      this.groundMaterial?.setHole(hole);
+    }
+    if (!this.sliders.size) return;
+    const target = this.trapOpen ? 1 : 0;
+    if (this.trapTravel !== target) this.trapTravel = Math.max(0, Math.min(1, this.trapTravel + Math.sign(target - this.trapTravel) * (dt / TRAPDOOR_TIME)));
+    if (this.trapTravel === this.trapApplied) return;
+    this.trapApplied = this.trapTravel;
+    const eased = this.trapTravel * this.trapTravel * (3 - 2 * this.trapTravel);
+    for (const id of this.sliders) {
+      const slide = this.doc?.get(id)?.slide;
+      const anchor = this.anchors.get(id);
+      const frame = anchor?.getChildren((node) => node.name === "frame", true)[0] as TransformNode | undefined;
+      if (!slide || !anchor || !frame) continue;
+      frame.position.set(slide.x * eased, 0, slide.z * eased);
+      // Under the sand, a leaf is not picked through it.
+      if (!this.viewer) for (const mesh of anchor.getChildMeshes(false)) if (mesh.metadata?.objectId) mesh.isPickable = this.trapTravel === 0;
+    }
   }
 
   private removeAnchor(id: string) {
@@ -2974,6 +3030,8 @@ export class MapStage {
     this.glows.delete(id);
     this.flickers.delete(id);
     this.flames?.remove(id);
+    this.sliders.delete(id);
+    if (this.pits.delete(id) && !this.pits.size) this.groundMaterial?.setHole(null);
     this.lampsStale = true;
     this.lampsDirty = true;
     this.litCache = null;
@@ -3163,13 +3221,15 @@ export class MapStage {
       const onEdge = (v: number) => Math.max(-size, Math.min(size, v));
       this.ambience.update(at, dt, this.night, {
         height: (x, z) => (rim && outside(x, z) ? rimHeight(x, z, rim.half, rim.edge, rim.seed) : mapHeight(grids, x, z)),
-        bank: (x, z) => (rim && outside(x, z) ? (rimWet(x, z, rim.half, rim.edge) > 0.05 ? BANK.water : rim.edge.bank(onEdge(x), onEdge(z))) : banks ? bankAt(banks, map.size, x, z) : BANK.aube),
+        // A sky arena has no banks: none of their particles (pollen, butterflies, fireflies, mist).
+        bank: (x, z) => (this.skyArena ? NO_BANK : rim && outside(x, z) ? (rimWet(x, z, rim.half, rim.edge) > 0.05 ? BANK.water : rim.edge.bank(onEdge(x), onEdge(z))) : banks ? bankAt(banks, map.size, x, z) : BANK.aube),
         // Rivière peinte, ou plan d'eau de la carte s'il y en a un.
         waterSurface: (x, z) => Math.max(this.waterSurface(x, z), map.waterLevel > NO_WATER ? map.waterLevel : -Infinity),
         half: rim ? size + 18 : size,
       });
     }
     this.mark("rives·particules");
+    this.updateTrapdoor(dt);
     // Fires waver: their glow at every frame, and their halo on the ground with it.
     this.flickerTime += dt;
     for (const flicker of this.flickers.values()) flicker.glow.scaling.setAll(flicker.base * (0.9 + 0.2 * flameFlicker(this.flickerTime, flicker.phase)));
@@ -3238,6 +3298,11 @@ export class MapStage {
       const volume = WADE_VOLUME * Math.max(0, this.soundMix.wade ?? 1);
       void audio.playTrack(`Footstep_Water_0${Math.floor(Math.random() * 8)}`, { volume, rate: 0.94 + Math.random() * 0.12 });
     }
+  }
+
+  // A fighter fell: the spectators of a sky arena roar.
+  crowdCheer() {
+    this.ambienceAudio?.cheer();
   }
 
   // Ce que le personnage entend : nuit, distance à l'eau (refaite 3 fois par seconde), fontaine et brasero les plus
@@ -3435,7 +3500,8 @@ export class MapStage {
       anchor.setParent(this.holder);
       const object = this.doc?.get(id);
       if (object) placeAnchor(anchor, object);
-      freeze(anchor, true);
+      // A leaf of the trapdoor keeps moving.
+      if (!this.sliders.has(id)) freeze(anchor, true);
     }
     this.selection.clear();
     this.gizmos.attachToNode(null);
@@ -4210,7 +4276,7 @@ export class MapStage {
     this.riverCheck = 0;
     this.heardNight = this.night;
     this.wading.clear();
-    this.ambienceAudio = new AmbienceAudio(audio.output);
+    this.ambienceAudio = new AmbienceAudio(audio.output, !!this.map?.skyArena);
     this.bankMusic = new BankMusic(audio.musicOutput, this.music);
     this.ambienceAudio.setMix(this.soundMix);
     this.bankMusic.setMix(this.soundMix);

@@ -21381,6 +21381,40 @@
    "collision": "both"
   },
   {
+   "id": "arena-kit/Trappe_Fosse",
+   "pack": "arena-kit",
+   "name": "Trappe_Fosse",
+   "category": "arène",
+   "min": [
+    -3.3,
+    -2,
+    -2.6
+   ],
+   "max": [
+    3.3,
+    0.02,
+    2.6
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "arena-kit/Trappe_Vantail",
+   "pack": "arena-kit",
+   "name": "Trappe_Vantail",
+   "category": "arène",
+   "min": [
+    -1.5,
+    -0.15,
+    -2.3
+   ],
+   "max": [
+    1.5,
+    -0.013,
+    2.3
+   ],
+   "collision": "none"
+  },
+  {
    "id": "arena-kit/Vasque_Aube",
    "pack": "arena-kit",
    "name": "Vasque_Aube",

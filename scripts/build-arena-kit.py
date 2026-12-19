@@ -36,6 +36,13 @@ TOP_ROW = FIRST_ROW + (ROWS - 1) * RISE
 PEN_ANGLE = math.radians(30)  # a starting pen takes the place of two curved pieces
 PEN_WALL = 0.5
 PEN_HEIGHT = GATE_HEIGHT + 0.18  # as high as the gates, coping included
+# Great trapdoor in the middle of the sand (sizes for a piece at scale 1; the map lays it at 1.5): its opening, the
+# depth of the pit, and its stairs.
+TRAP_LENGTH = 6.0
+TRAP_WIDTH = 4.6
+TRAP_DEPTH = 2.0
+TRAP_STEPS = 12
+TRAP_TREAD = 1 / 3
 
 # Materials: the stone ones share one painted texture of dressed blocks (see stone_texture), multiplied by this color.
 COLORS = {
@@ -73,6 +80,9 @@ PLAIN = {
     "slate_dark": (0.33, 0.31, 0.45),
     # The dark of a passage behind a grille.
     "void": (0.06, 0.06, 0.08),
+    # The planks of the great trapdoor, in two tones.
+    "plank": (0.46, 0.33, 0.21),
+    "plank_dark": (0.37, 0.26, 0.17),
 }
 
 # The texture holds BLOCKS blocks by COURSES courses; a course is COURSE m high, a block about BLOCK m long.
@@ -1137,6 +1147,62 @@ def build():
     for i in range(1, count):
         grille.box(-width / 2 + width * i / count, 0, 0, bar, bar, PEN_HEIGHT - 0.1, top="iron", side="iron")
     grille.save()
+
+    # Great trapdoor in the middle of the sand. The pit (origin in the middle of its opening, at ground level): a
+    # stone curb around the opening, walls, stairs across its whole width that go down from the +x end, a floor and,
+    # in the wall of the -x end, the dark doorway the beasts come from. The ground of the map is cut over it (see
+    # MapObject.pit). Its faces are seen from inside: each one is given both ways.
+    half_l, half_w = TRAP_LENGTH / 2, TRAP_WIDTH / 2
+    pit = Piece("Trappe_Fosse")
+    curb, lip = 0.3, 0.02
+    outer_l, outer_w = half_l + curb, half_w + curb
+    # Curb: four slabs, proud of the sand by a lip; the leaves slide inside the two at the ends.
+    for x0, x1, y0, y1 in [
+        (-outer_l, outer_l, half_w, outer_w),
+        (-outer_l, outer_l, -outer_w, -half_w),
+        (half_l, outer_l, -half_w, half_w),
+        (-outer_l, -half_l, -half_w, half_w),
+    ]:
+        pit.box((x0 + x1) / 2, (y0 + y1) / 2, -0.3, x1 - x0, y1 - y0, 0.3 + lip, top="slab", side="slab_dark")
+    # Walls, from under the curb to the floor.
+    for y in (-half_w, half_w):
+        both(pit, [(-half_l, y, -TRAP_DEPTH), (half_l, y, -TRAP_DEPTH), (half_l, y, 0), (-half_l, y, 0)], "stone")
+    for x in (-half_l, half_l):
+        both(pit, [(x, -half_w, -TRAP_DEPTH), (x, half_w, -TRAP_DEPTH), (x, half_w, 0), (x, -half_w, 0)], "stone_dark")
+    # Stairs: the first step under the leaves, the last one is the floor; treads of two tones and dark risers, so
+    # that the steps read from above.
+    rise, tread = TRAP_DEPTH / TRAP_STEPS, TRAP_TREAD
+    for i in range(TRAP_STEPS):
+        x1 = half_l - i * tread
+        x0 = x1 - tread if i < TRAP_STEPS - 1 else -half_l
+        z = -(i + 1) * rise
+        both(pit, [(x0, -half_w, z), (x1, -half_w, z), (x1, half_w, z), (x0, half_w, z)], "slab" if i % 2 == 0 and i < TRAP_STEPS - 1 else "slab_dark")
+        both(pit, [(x1, -half_w, z), (x1, half_w, z), (x1, half_w, z + rise), (x1, -half_w, z + rise)], "stone_dark")
+    # Doorway in the end wall: a frame of smooth stone around the dark.
+    door_w, door_h = 1.7, 1.45
+    x = -half_l + 0.02
+    both(pit, [(x, -door_w / 2 - 0.14, -TRAP_DEPTH), (x, door_w / 2 + 0.14, -TRAP_DEPTH), (x, door_w / 2 + 0.14, -TRAP_DEPTH + door_h + 0.14), (x, -door_w / 2 - 0.14, -TRAP_DEPTH + door_h + 0.14)], "smooth_dark")
+    x += 0.01
+    both(pit, [(x, -door_w / 2, -TRAP_DEPTH), (x, door_w / 2, -TRAP_DEPTH), (x, door_w / 2, -TRAP_DEPTH + door_h), (x, -door_w / 2, -TRAP_DEPTH + door_h)], "void")
+    pit.save()
+
+    # A leaf of the trapdoor (two of them close the pit; origin in the middle of the leaf, at ground level): planks
+    # along its travel, bound by iron bands and an iron rim, just under the level of the sand so that it slides
+    # beneath it (see MapObject.slide).
+    leaf = Piece("Trappe_Vantail")
+    leaf_l, top = TRAP_LENGTH / 2, -0.04
+    planks = 14
+    for i in range(planks):
+        y = -half_w + TRAP_WIDTH * (i + 0.5) / planks
+        tone = "plank" if i % 2 == 0 else "plank_dark"
+        leaf.box(0, y, top - 0.1, leaf_l, TRAP_WIDTH / planks - 0.012, 0.1, top=tone, side="plank_dark")
+    for x in (-leaf_l / 2 + 0.45, 0, leaf_l / 2 - 0.45):
+        leaf.box(x, 0, top - 0.02, 0.14, TRAP_WIDTH, 0.035, top="iron", side="iron")
+        for i in range(planks):
+            leaf.box(x, -half_w + TRAP_WIDTH * (i + 0.5) / planks, top + 0.015, 0.05, 0.05, 0.012, top="iron", side="iron")
+    for x in (-leaf_l / 2 + 0.04, leaf_l / 2 - 0.04):
+        leaf.box(x, 0, top - 0.11, 0.08, TRAP_WIDTH, 0.12, top="iron", side="iron")
+    leaf.save()
 
 
 build()
