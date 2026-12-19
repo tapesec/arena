@@ -1,0 +1,890 @@
+# Structure pieces of the 3v3 sky arena (a small amphitheatre), modelled to exact sizes so that they join: tiered
+# seating, walls, pillar, starting pen and its grille. One .glb per piece in assets-source/arena-kit/ (not versioned);
+# scripts/prepare-map-lab.mjs then gathers them in the "arena-kit" decor library of the map editor.
+# Usage: /Applications/Blender.app/Contents/MacOS/Blender -b --python scripts/build-arena-kit.py
+#
+# The arena is a "stadium": two straight sides joined by two half circles, so one curved piece and one straight piece
+# of each kind go all the way round. Radii (m, from the center of a half circle): the sand ends at TRACK, where the
+# track wall stands; the seating starts behind it, and the outer wall closes it.
+# Piece frame (Blender, z up): x along the piece, +y outwards (away from the sand), origin on the ground in the middle
+# of the inner edge. Sizes here must stay in step with scripts/layout-arena3v3.mts, which places the pieces.
+import math
+import os
+import random
+import bmesh
+import bpy
+from mathutils import Vector
+from mathutils.geometry import tessellate_polygon
+
+OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets-source", "arena-kit")
+
+TRACK = 12.0  # radius of the sand at the ends
+TRACK_WALL = 0.4  # thickness of the wall around the sand
+ROWS = 4
+TREAD = 0.9  # depth of a row: room for a seated spectator
+RISE = 0.5
+FIRST_ROW = 1.6  # height of the first row: a podium above the sand
+TRACK_WALL_HEIGHT = FIRST_ROW + 0.4
+# The wall stays taller at the gates of the long sides and at the starting pens, which stand out above the rest.
+GATE_HEIGHT = 3.0
+OUTER_WALL = 0.6
+SEGMENT = math.radians(15)  # a curved piece: 12 per half circle
+STRAIGHT = 2.5  # length of a straight piece
+SEATS = TRACK + TRACK_WALL  # inner radius of the seating
+OUTER = SEATS + ROWS * TREAD  # inner radius of the outer wall
+TOP_ROW = FIRST_ROW + (ROWS - 1) * RISE
+PEN_ANGLE = math.radians(30)  # a starting pen takes the place of two curved pieces
+PEN_WALL = 0.5
+PEN_HEIGHT = GATE_HEIGHT + 0.18  # as high as the gates, coping included
+
+# Materials: the stone ones share one painted texture of dressed blocks (see stone_texture), multiplied by this color.
+COLORS = {
+    "stone_light": (1.0, 1.0, 1.0),
+    "stone": (0.84, 0.82, 0.80),
+    "stone_dark": (0.62, 0.60, 0.60),
+    "iron": (0.17, 0.17, 0.20),
+    # The slabs of the aisle steps: their own texture of smooth stone, dusty and dirty (see slab_texture).
+    "slab": (1.0, 1.0, 1.0),
+    "slab_dark": (0.80, 0.78, 0.76),
+}
+# Plain materials (no texture), as colors seen on screen: the smooth stone of the pillars, in the shade of the blocks,
+# its engraved lines, and the metal of the emblems (gold for Dawn, silver for Dusk).
+PLAIN = {
+    "smooth": (0.82, 0.78, 0.70),
+    "smooth_dark": (0.62, 0.58, 0.52),
+    "engraved": (0.50, 0.46, 0.41),
+    "gold": (0.96, 0.74, 0.26),
+    "silver": (0.84, 0.87, 0.95),
+    # Awnings: cloths of the two camps (white and gold for Dawn, purple and blue for Dusk) and the wood of their poles.
+    "cloth_white": (0.96, 0.94, 0.88),
+    "cloth_gold": (0.93, 0.72, 0.30),
+    "cloth_purple": (0.50, 0.28, 0.66),
+    "cloth_blue": (0.30, 0.33, 0.68),
+    "wood": (0.40, 0.28, 0.18),
+    # The dark of a passage behind a grille.
+    "void": (0.06, 0.06, 0.08),
+}
+
+# The texture holds BLOCKS blocks by COURSES courses; a course is COURSE m high, a block about BLOCK m long.
+BLOCKS = 4
+COURSES = 8
+COURSE = 0.5
+BLOCK = 1.0
+TEXTURE = 512
+
+
+# Old dressed stone, painted flat: courses of blocks of uneven lengths, joints that waver and lean instead of running
+# straight, corners worn round (some chipped), each block its own shade of pale warm stone with stains, a light edge
+# above and to the left and a dark one below and to the right (chiselled look), a little grain. It tiles both ways.
+# joint: shade of the joints. The walls are darker than the level surfaces (their material multiplies the texture, and
+# they get less light), so they take a texture with paler joints: on screen both read the same.
+def stone_texture(name="arena_stone", joint=0.62):
+    found = bpy.data.images.get(name)
+    if found:
+        return found
+    rng = random.Random(11)
+    size = TEXTURE
+    height = size // COURSES
+    tau = 2 * math.pi
+
+    # A wavering line: a few sine waves that close over half the texture, so that the bed joints of a piece two
+    # blocks long (a straight one) meet those of its neighbours at both ends.
+    def waver(amplitude):
+        waves = [(rng.uniform(0.3, 1) * amplitude, rng.choice([2, 4]), rng.uniform(0, tau)) for _ in range(3)]
+        return [sum(a * math.sin(tau * f * x / size + p) for a, f, p in waves) / 1.6 for x in range(size)]
+
+    # Bed joints: where each course starts, column by column.
+    beds = [waver(3.2) for _ in range(COURSES)]
+    # Blocks of each course: uneven lengths, their upright joints leaning a little, each with its shade, its warmth,
+    # how round its corners are worn and the width of its joints.
+    courses = []
+    for course in range(COURSES):
+        cuts = [(i + (0.5 if course % 2 else 0) + rng.uniform(-0.22, 0.22)) * size / BLOCKS for i in range(BLOCKS)]
+        blocks = []
+        for i, cut in enumerate(cuts):
+            weathered = rng.random() < 0.18
+            blocks.append(
+                {
+                    "left": cut,
+                    "right": cuts[(i + 1) % BLOCKS] + (size if i == BLOCKS - 1 else 0),
+                    "lean_left": rng.uniform(-4, 4),
+                    "shade": rng.uniform(0.72, 0.84) if weathered else rng.uniform(0.88, 1.08),
+                    "warm": rng.uniform(-0.035, 0.04),
+                    "round": rng.choice([5, 7, 9, 9, 12, 18]),
+                    "joint": rng.uniform(1.6, 3.4),
+                    "stain": (rng.uniform(0, size), rng.uniform(0, height), rng.uniform(14, 40), rng.uniform(-0.1, 0.06)),
+                }
+            )
+        for i, block in enumerate(blocks):
+            block["lean_right"] = blocks[(i + 1) % BLOCKS]["lean_left"]
+        courses.append(blocks)
+
+    pixels = [0.0] * (size * size * 4)
+    for y in range(size):
+        for x in range(size):
+            # The course this pixel is in: bed joints waver, so look around the nominal one.
+            course = y // height
+            if y - course * height < beds[course][x]:
+                course -= 1
+            elif y - (course + 1) * height >= beds[(course + 1) % COURSES][x]:
+                course += 1
+            below = y - (course * height + beds[course % COURSES][x])
+            above = (course + 1) * height + beds[(course + 1) % COURSES][x] - y
+            lean = below / height - 0.5
+            for block in courses[course % COURSES]:
+                # The texture wraps: try the block here and one turn away.
+                for turn in (0, -size, size):
+                    left = x - (block["left"] + turn + block["lean_left"] * lean)
+                    right = block["right"] + turn + block["lean_right"] * lean - x
+                    if left >= 0 and right > 0:
+                        break
+                else:
+                    continue
+                break
+            # Distance to the edge of the block, its corners rounded.
+            r = block["round"]
+            dx = min(left, right)
+            dy = min(below, above)
+            edge = r - math.hypot(r - dx, r - dy) if dx < r and dy < r else min(dx, dy)
+            shade = block["shade"]
+            sx, sy, radius, depth = block["stain"]
+            spot = math.hypot(left - sx % max(1.0, left + right), below - sy)
+            if spot < radius:
+                shade *= 1 + depth * (1 - spot / radius)
+            if edge < block["joint"]:
+                shade = joint + rng.uniform(-0.03, 0.03)
+            elif edge < block["joint"] + 3.5:
+                lit = above < below and above <= dx or left < right and left <= dy
+                shade *= 1.07 if lit else 0.85
+            shade *= 1 + rng.uniform(-0.03, 0.03)
+            i = (y * size + x) * 4
+            pixels[i] = min(1.0, 0.80 * shade + block["warm"])
+            pixels[i + 1] = min(1.0, 0.76 * shade)
+            pixels[i + 2] = min(1.0, 0.68 * shade - block["warm"])
+            pixels[i + 3] = 1.0
+    image = bpy.data.images.new(name, size, size)
+    image.pixels = pixels
+    image.filepath_raw = os.path.join(OUT, name + ".png")
+    image.file_format = "PNG"
+    image.save()
+    return image
+
+
+# Smooth stone that has been walked on, painted flat: pale stone with broad stains of grime, drifts of sand-colored
+# dust, fine streaks and specks. It tiles both ways (4 m a side on the pieces).
+def slab_texture():
+    found = bpy.data.images.get("arena_slab")
+    if found:
+        return found
+    rng = random.Random(23)
+    size = 256
+
+    # Smooth noise that wraps: random values on a grid of "cells" a side.
+    def layer(cells):
+        grid = [[rng.random() for _ in range(cells)] for _ in range(cells)]
+
+        def at(x, y):
+            fx, fy = x * cells / size, y * cells / size
+            ix, iy = int(fx), int(fy)
+            tx, ty = fx - ix, fy - iy
+            tx, ty = tx * tx * (3 - 2 * tx), ty * ty * (3 - 2 * ty)
+            a, b = grid[iy % cells][ix % cells], grid[iy % cells][(ix + 1) % cells]
+            c, d = grid[(iy + 1) % cells][ix % cells], grid[(iy + 1) % cells][(ix + 1) % cells]
+            return (a + (b - a) * tx) * (1 - ty) + (c + (d - c) * tx) * ty
+
+        return at
+
+    grime = [layer(3), layer(7), layer(16)]
+    dust = [layer(4), layer(9)]
+    fine = layer(48)
+    pixels = [0.0] * (size * size * 4)
+    for y in range(size):
+        for x in range(size):
+            dirt = grime[0](x, y) * 0.55 + grime[1](x, y) * 0.3 + grime[2](x, y) * 0.15
+            sand = dust[0](x, y) * 0.6 + dust[1](x, y) * 0.4
+            # Stains where the grime noise is high, dust where the other is.
+            dirty = max(0.0, min(1.0, (dirt - 0.56) * 4.5))
+            dusty = max(0.0, min(1.0, (sand - 0.5) * 4.0)) * (1 - dirty * 0.6)
+            r, g, b = 0.82, 0.78, 0.70
+            r, g, b = r * (1 - 0.17 * dirty), g * (1 - 0.18 * dirty), b * (1 - 0.18 * dirty)
+            r, g, b = r + (0.87 - r) * 0.55 * dusty, g + (0.76 - g) * 0.55 * dusty, b + (0.56 - b) * 0.55 * dusty
+            grain = 1 + (fine(x, y) - 0.5) * 0.10 + rng.uniform(-0.03, 0.03)
+            if rng.random() < 0.004:
+                grain *= 0.72
+            i = (y * size + x) * 4
+            pixels[i], pixels[i + 1], pixels[i + 2], pixels[i + 3] = min(1.0, r * grain), min(1.0, g * grain), min(1.0, b * grain), 1.0
+    image = bpy.data.images.new("arena_slab", size, size)
+    image.pixels = pixels
+    image.filepath_raw = os.path.join(OUT, "arena_slab.png")
+    image.file_format = "PNG"
+    image.save()
+    return image
+
+
+def material(name):
+    found = bpy.data.materials.get(name)
+    if found:
+        return found
+    created = bpy.data.materials.new(name)
+    created.use_nodes = True
+    tree = created.node_tree
+    shader = tree.nodes["Principled BSDF"]
+    if name in PLAIN:
+        # Screen colors to the linear ones the shader takes.
+        shader.inputs["Base Color"].default_value = (*[c**2.2 for c in PLAIN[name]], 1)
+        metal = name in ("gold", "silver")
+        shader.inputs["Roughness"].default_value = 0.45 if metal else 1.0
+        shader.inputs["Metallic"].default_value = 0.5 if metal else 0.0
+        return created
+    r, g, b = COLORS[name]
+    shader.inputs["Roughness"].default_value = 0.6 if name == "iron" else 1.0
+    shader.inputs["Metallic"].default_value = 0.4 if name == "iron" else 0.0
+    if name == "iron":
+        shader.inputs["Base Color"].default_value = (r, g, b, 1)
+        return created
+    texture = tree.nodes.new("ShaderNodeTexImage")
+    texture.image = slab_texture() if name.startswith("slab") else stone_texture() if name == "stone_light" else stone_texture("arena_stone_wall", 0.84)
+    tint = tree.nodes.new("ShaderNodeMix")
+    tint.data_type = "RGBA"
+    tint.blend_type = "MULTIPLY"
+    tint.inputs["Factor"].default_value = 1.0
+    tree.links.new(texture.outputs["Color"], tint.inputs["A"])
+    tint.inputs["B"].default_value = (r, g, b, 1)
+    tree.links.new(tint.outputs["Result"], shader.inputs["Base Color"])
+    return created
+
+
+class Piece:
+    def __init__(self, name):
+        self.name = name
+        self.bm = bmesh.new()
+        self.uv = self.bm.loops.layers.uv.new("UVMap")
+        self.slots = []
+
+    def slot(self, name):
+        if name not in self.slots:
+            self.slots.append(name)
+        return self.slots.index(name)
+
+    # uvs: one (blocks along, courses up) per point; absent: the blocks follow the face (see project).
+    def face(self, points, mat, uvs=None):
+        verts = [self.bm.verts.new(p) for p in points]
+        face = self.bm.faces.new(verts)
+        face.material_index = self.slot(mat)
+        for loop, (u, v) in zip(face.loops, uvs or project(points)):
+            loop[self.uv].uv = (u / BLOCKS, v / COURSES)
+        return face
+
+    # Polygon (possibly concave) as triangles.
+    def cap(self, points, mat, flip=False):
+        uvs = project(points)
+        for tri in tessellate_polygon([[Vector(p) for p in points]]):
+            order = [points[i] for i in tri]
+            mapped = [uvs[i] for i in tri]
+            self.face(order[::-1] if flip else order, mat, mapped[::-1] if flip else mapped)
+
+    # Cross-section (points (r, z): r outwards from the inner edge, z up) swept along
+    # stations (functions placing (r, z) in space); level faces take "top", the others "side".
+    def sweep(self, profile, stations, top="stone_light", side="stone"):
+        rings = [[place(r, z) for r, z in profile] for place, _ in stations]
+        count = len(profile)
+        # Blocks along the piece: a whole number of them from end to end, so that the courses of two pieces meet.
+        # Up a wall, the courses follow the height; on a level surface, they follow the depth.
+        for (a, b), ((_, start), (_, end)) in zip(zip(rings, rings[1:]), zip(stations, stations[1:])):
+            for i in range(count):
+                j = (i + 1) % count
+                # Level and above the ground: a surface one sits or walks on.
+                level = abs(profile[j][1] - profile[i][1]) < 1e-6
+                up = level and profile[i][1] > 0
+                vi, vj = (profile[i][0] / COURSE, profile[j][0] / COURSE) if level else (profile[i][1] / COURSE, profile[j][1] / COURSE)
+                self.face([a[i], a[j], b[j], b[i]], top if up else side, [(start, vi), (start, vj), (end, vj), (end, vi)])
+        self.cap(rings[0], side, flip=True)
+        self.cap(rings[-1], side)
+
+    # Upright prism over a plan polygon (points (x, y), counter-clockwise seen from above).
+    def prism(self, plan, bottom, height, top="stone_light", side="stone"):
+        low = [(x, y, bottom) for x, y in plan]
+        high = [(x, y, bottom + height) for x, y in plan]
+        for i in range(len(plan)):
+            j = (i + 1) % len(plan)
+            self.face([low[i], low[j], high[j], high[i]], side)
+        self.cap(high, top)
+        self.cap(low, side, flip=True)
+
+    def box(self, x, y, z, width, depth, height, top="stone_light", side="stone"):
+        w, d = width / 2, depth / 2
+        self.prism([(x - w, y - d), (x + w, y - d), (x + w, y + d), (x - w, y + d)], z, height, top, side)
+
+    # Thin plate on a side of a square shaft (side: 0 to 3, the shaft half as wide as "half"): its outline (points
+    # (across, up)) raised by "depth" from the side. An engraving or an inlaid emblem.
+    def plate(self, side, half, outline, depth, mat):
+        angle = side * math.pi / 2
+        normal = (math.cos(angle), math.sin(angle))
+        across = (-math.sin(angle), math.cos(angle))
+
+        def at(u, w, out):
+            return (normal[0] * (half + out) + across[0] * u, normal[1] * (half + out) + across[1] * u, w)
+
+        front = [at(u, w, depth) for u, w in outline]
+        back = [at(u, w, -0.01) for u, w in outline]
+        self.cap(front, mat)
+        self.cap(back, mat, flip=True)
+        for i in range(len(outline)):
+            j = (i + 1) % len(outline)
+            self.face([back[i], back[j], front[j], front[i]], mat)
+
+    def save(self):
+        self.bm.normal_update()
+        bmesh.ops.recalc_face_normals(self.bm, faces=self.bm.faces[:])
+        mesh = bpy.data.meshes.new(self.name)
+        self.bm.to_mesh(mesh)
+        self.bm.free()
+        for name in self.slots:
+            mesh.materials.append(material(name))
+        obj = bpy.data.objects.new(self.name, mesh)
+        bpy.context.scene.collection.objects.link(obj)
+        bpy.ops.object.select_all(action="DESELECT")
+        obj.select_set(True)
+        bpy.context.view_layer.objects.active = obj
+        bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, f"{self.name}.glb"), use_selection=True, export_apply=True, export_yup=True)
+        bpy.data.objects.remove(obj)
+
+
+# Blocks of the texture on a flat face, from its own axes: along its most horizontal edge, and up (a wall) or across
+# (a level face).
+def project(points):
+    vectors = [Vector(p) for p in points]
+    normal = Vector((0, 0, 0))
+    for i in range(len(vectors)):
+        normal += vectors[i].cross(vectors[(i + 1) % len(vectors)])
+    if abs(normal.z) > 0.7 * normal.length:
+        return [(v.x / BLOCK, v.y / COURSE) for v in vectors]
+    along = Vector((-normal.y, normal.x, 0)).normalized()
+    return [(v.dot(along) / BLOCK, v.z / COURSE) for v in vectors]
+
+
+# Stations of a piece: where its cross-section stands, and how many blocks of the texture lie before it.
+# Curved piece whose inner edge is at this radius: the arc is centered on the piece, split in steps. origin: radius
+# where the origin of the piece stands (its own inner edge by default).
+def arc(radius, angle=SEGMENT, steps=3, origin=None):
+    # A whole number of turns of the texture (BLOCKS blocks, of uneven lengths), so that the stones of two pieces
+    # side by side meet at their joint.
+    blocks = max(1, round(radius * angle / BLOCK / BLOCKS)) * BLOCKS
+    origin = radius if origin is None else origin
+
+    def station(theta):
+        return lambda r, z: ((radius + r) * math.sin(theta), (radius + r) * math.cos(theta) - origin, z)
+
+    return [(station(-angle / 2 + angle * i / steps), blocks * i / steps) for i in range(steps + 1)]
+
+
+# Straight piece: half a turn of the texture. Two of them stand side by side on a long side of the arena: the first
+# takes the first half (start 0), the second (the "_B" pieces) the other (start BLOCKS / 2), and the stones meet.
+def straight(length=STRAIGHT, start=0):
+    blocks = BLOCKS / 2
+    return [(lambda r, z, x=x: (x, r, z), start + blocks * i) for i, x in enumerate((-length / 2, length / 2))]
+
+
+# Rows of seats, as steps, on a solid base.
+def seating_profile():
+    points = [(0, 0)]
+    for row in range(ROWS):
+        height = FIRST_ROW + row * RISE
+        points += [(row * TREAD, height), ((row + 1) * TREAD, height)]
+    points.append((ROWS * TREAD, 0))
+    return points[::-1]
+
+
+# Wall with a coping that overhangs a little.
+def wall_profile(thickness, height, coping=0.18, overhang=0.06):
+    return [
+        (0, 0),
+        (thickness, 0),
+        (thickness, height),
+        (thickness + overhang, height),
+        (thickness + overhang, height + coping),
+        (-overhang, height + coping),
+        (-overhang, height),
+        (0, height),
+    ]
+
+
+def build():
+    os.makedirs(OUT, exist_ok=True)
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+
+    track_wall = wall_profile(TRACK_WALL, TRACK_WALL_HEIGHT)
+    outer_wall = wall_profile(OUTER_WALL, TOP_ROW + 1.0)
+    for name, profile, radius in [
+        ("Mur_Piste", track_wall, TRACK),
+        ("Gradin", seating_profile(), SEATS),
+        ("Mur_Exterieur", outer_wall, OUTER),
+    ]:
+        curved = Piece(f"{name}_Courbe")
+        curved.sweep(profile, arc(radius))
+        curved.save()
+        for suffix, start in [("", 0), ("_B", BLOCKS / 2)]:
+            flat = Piece(f"{name}_Droit{suffix}")
+            flat.sweep(profile, straight(start=start))
+            flat.save()
+
+    # Arcade: a tall stretch of wall standing on the outer wall, pierced by one wide arched opening between two piers,
+    # under a cornice. Same origin as the outer wall it stands on, so it is placed exactly like it. Awnings hang from it.
+    wall_top = TOP_ROW + 1.0
+    pier, spring, rise, above = 0.55, 1.8, 0.9, 0.6
+    arcade_top = wall_top + spring + rise + above
+    for name, length, at in [
+        ("Arcade_Courbe", (OUTER + OUTER_WALL / 2) * SEGMENT, lambda s, r, z: ((OUTER + r) * math.sin((s - 0.5) * SEGMENT), (OUTER + r) * math.cos((s - 0.5) * SEGMENT) - OUTER, z)),
+        ("Arcade_Droite", STRAIGHT, lambda s, r, z: ((s - 0.5) * STRAIGHT, r, z)),
+    ]:
+        arcade = Piece(name)
+        blocks = BLOCKS if name == "Arcade_Courbe" else BLOCKS / 2
+        edge = pier / length
+        # Strips along the piece: (position, height of the underside) at each cut; 0 under a pier.
+        cuts = [(0.0, 0.0), (edge, 0.0)]
+        steps = 10
+        for i in range(steps + 1):
+            t = -1 + 2 * i / steps
+            cuts.append((edge + (1 - 2 * edge) * i / steps, spring + rise * math.sqrt(max(0.0, 1 - t * t))))
+        cuts += [(1 - edge, 0.0), (1.0, 0.0)]
+        inner, outer = 0.0, OUTER_WALL
+
+        # flip: the face is listed the other way round (it must turn counterclockwise seen from outside).
+        def quad(points, mat, uvs, flip=False):
+            arcade.face([at(*p) for p in (points[::-1] if flip else points)], mat, uvs[::-1] if flip else uvs)
+
+        for (s0, low0), (s1, low1) in zip(cuts, cuts[1:]):
+            u0, u1 = s0 * blocks, s1 * blocks
+            if s1 - s0 < 1e-9:
+                # Jamb of the opening: an upright face across the wall.
+                low, high = wall_top + min(low0, low1), wall_top + max(low0, low1)
+                quad([(s0, inner, low), (s0, outer, low), (s0, outer, high), (s0, inner, high)], "stone_dark", [(0, low / COURSE), (outer / BLOCK, low / COURSE), (outer / BLOCK, high / COURSE), (0, high / COURSE)], low1 < low0)
+                continue
+            z0, z1 = wall_top + low0, wall_top + low1
+            for r in (inner, outer):
+                quad([(s0, r, z0), (s1, r, z1), (s1, r, arcade_top), (s0, r, arcade_top)], "stone", [(u0, z0 / COURSE), (u1, z1 / COURSE), (u1, arcade_top / COURSE), (u0, arcade_top / COURSE)], r == outer)
+            if low0 > 0 or low1 > 0:
+                # Underside of the arch.
+                quad([(s0, inner, z0), (s0, outer, z0), (s1, outer, z1), (s1, inner, z1)], "stone_dark", [(u0, 0), (u0, outer / COURSE), (u1, outer / COURSE), (u1, 0)])
+            # Cornice: a band wider than the wall.
+            lip, band = 0.1, 0.3
+            for r in (inner - lip, outer + lip):
+                quad([(s0, r, arcade_top), (s1, r, arcade_top), (s1, r, arcade_top + band), (s0, r, arcade_top + band)], "stone_dark", [(u0, 0), (u1, 0), (u1, band / COURSE), (u0, band / COURSE)], r > inner)
+            for z, mat in ((arcade_top, "stone_dark"), (arcade_top + band, "stone_light")):
+                quad([(s0, inner - lip, z), (s1, inner - lip, z), (s1, outer + lip, z), (s0, outer + lip, z)], mat, [(u0, 0), (u1, 0), (u1, (outer + 2 * lip) / COURSE), (u0, (outer + 2 * lip) / COURSE)], z == arcade_top)
+        # Ends of the piece (seen where the arcade stops).
+        for s in (0.0, 1.0):
+            quad([(s, inner, wall_top), (s, outer, wall_top), (s, outer, arcade_top), (s, inner, arcade_top)], "stone", [(0, wall_top / COURSE), (outer / BLOCK, wall_top / COURSE), (outer / BLOCK, arcade_top / COURSE), (0, arcade_top / COURSE)], s == 0.0)
+            quad([(s, inner - 0.1, arcade_top), (s, outer + 0.1, arcade_top), (s, outer + 0.1, arcade_top + 0.3), (s, inner - 0.1, arcade_top + 0.3)], "stone_dark", [(0, 0), (0.8, 0), (0.8, 0.6), (0, 0.6)], s == 0.0)
+        arcade.save()
+
+    # Gate under the seating, in the wall around the sand on a long side: a wide arched opening closed by an iron
+    # grille, dark behind. It comes as two halves (the arena is cut in two camps in the middle of its long sides, each
+    # half takes the tint of its own): A has the opening at its +x end, B at its -x end. Each stands in for a straight
+    # piece of the wall around the sand.
+    spring, rise, pier = 1.5, 1.0, STRAIGHT - 1.6
+    coping, lip = 0.18, 0.06
+    # Around the opening, as a gateway: a raised arch of smooth stone with its keystone, and a pillar standing forward
+    # of the wall at the outer side of each half, ringed with the metal of its camp and bearing its emblem (a brazier
+    # goes on top).
+    # The same gate pierces the outer wall (Porte_Exterieure), seen from outside: no pillars of its own (it stands
+    # between two of the tall pillars), its face on the outer side of the wall.
+    outer_top = TOP_ROW + 1.0
+    for name, mirrored, metal, thickness, top, outer in [
+        ("Porte_Piste_A_Aube", False, "gold", TRACK_WALL, GATE_HEIGHT, False),
+        ("Porte_Piste_B_Aube", True, "gold", TRACK_WALL, GATE_HEIGHT, False),
+        ("Porte_Piste_A_Crepuscule", False, "silver", TRACK_WALL, GATE_HEIGHT, False),
+        ("Porte_Piste_B_Crepuscule", True, "silver", TRACK_WALL, GATE_HEIGHT, False),
+        ("Porte_Exterieure_A", False, "iron", OUTER_WALL, outer_top, True),
+        ("Porte_Exterieure_B", True, "iron", OUTER_WALL, outer_top, True),
+    ]:
+        gate = Piece(name)
+
+        # Across the wall: the outer gate is the inner one turned round (its face at the far side of the wall).
+        def fy(y, thickness=thickness, outer=outer):
+            return thickness - y if outer else y
+
+        def gbox(x, y, *args, **kwargs):
+            gate.box(x, fy(y), *args, **kwargs)
+
+        edge = pier / STRAIGHT
+        cuts = [(0.0, 0.0), (edge, 0.0)]
+        steps = 8
+        for i in range(steps + 1):
+            t = -1 + i / steps
+            cuts.append((edge + (1 - edge) * i / steps, spring + rise * math.sqrt(max(0.0, 1 - t * t))))
+        if mirrored:
+            cuts = [(1 - s, low) for s, low in cuts][::-1]
+        blocks = BLOCKS / 2
+        shift = blocks if mirrored else 0
+
+        def quad(points, mat, uvs=None, flip=False):
+            points = [((s - 0.5) * STRAIGHT, fy(r), z) for s, r, z in points]
+            flip = flip != outer
+            gate.face(points[::-1] if flip else points, mat, (uvs[::-1] if flip else uvs) if uvs else None)
+
+        for (s0, low0), (s1, low1) in zip(cuts, cuts[1:]):
+            u0, u1 = shift + s0 * blocks, shift + s1 * blocks
+            if s1 - s0 < 1e-9:
+                high = max(low0, low1)
+                quad([(s0, 0, 0), (s0, thickness, 0), (s0, thickness, high), (s0, 0, high)], "stone_dark", [(0, 0), (thickness / BLOCK, 0), (thickness / BLOCK, high / COURSE), (0, high / COURSE)], low1 < low0)
+                continue
+            quad([(s0, 0, low0), (s1, 0, low1), (s1, 0, top), (s0, 0, top)], "stone", [(u0, low0 / COURSE), (u1, low1 / COURSE), (u1, top / COURSE), (u0, top / COURSE)])
+            if True:
+                # The other side of the wall, seen above the seating.
+                quad([(s0, thickness, 0), (s1, thickness, 0), (s1, thickness, top), (s0, thickness, top)], "stone", [(u0, 0), (u1, 0), (u1, top / COURSE), (u0, top / COURSE)], True)
+            # Coping, as on the wall around the sand.
+            quad([(s0, -lip, top), (s0, 0, top), (s1, 0, top), (s1, -lip, top)], "stone")
+            quad([(s0, -lip, top), (s1, -lip, top), (s1, -lip, top + coping), (s0, -lip, top + coping)], "stone", [(u0, 0), (u1, 0), (u1, coping / COURSE), (u0, coping / COURSE)])
+            quad([(s0, -lip, top + coping), (s1, -lip, top + coping), (s1, thickness + lip, top + coping), (s0, thickness + lip, top + coping)], "stone_light", [(u0, 0), (u1, 0), (u1, 1), (u0, 1)])
+            if low0 > 0 or low1 > 0:
+                quad([(s0, 0, low0), (s0, thickness, low0), (s1, thickness, low1), (s1, 0, low1)], "stone_dark", [(u0, 0), (u0, thickness / COURSE), (u1, thickness / COURSE), (u1, 0)])
+                # The dark passage behind.
+                back = thickness - 0.02
+                quad([(s0, back, 0), (s1, back, 0), (s1, back, low1), (s0, back, low0)], "void")
+        # Grille: upright bars under the arch, two crossbars.
+        opening = STRAIGHT - pier
+        start = -STRAIGHT / 2 if mirrored else -STRAIGHT / 2 + pier
+        for i in range(int(opening / 0.32) + 1):
+            # Distance to the middle of the whole gate, which is at the open end of this half.
+            away = opening - i * 0.32 if not mirrored else i * 0.32
+            x = start + i * 0.32 if not mirrored else start + i * 0.32
+            height = spring + rise * math.sqrt(max(0.0, 1 - (away / opening) ** 2))
+            if 0.05 < away:
+                gbox(x, 0.2, 0, 0.07, 0.07, height, top="iron", side="iron")
+        for z in (0.45, 1.35):
+            gbox(start + opening / 2, 0.2, z, opening, 0.09, 0.09, top="iron", side="iron")
+
+        # The surround is described for half A (opening at +x) and mirrored for B.
+        m = -1 if mirrored else 1
+
+        # A face seen from both sides (these thin faces stand alone: the exporter cannot tell their outside).
+        def turned(points, towards, mat):
+            points = [(m * x, fy(y), z) for x, y, z in points]
+            gate.face(points, mat)
+            gate.face(points[::-1], mat)
+
+        # The end of the wall at the outer side of the half: the gate stands taller than the wall next to it.
+        turned([(-STRAIGHT / 2, 0, 0), (-STRAIGHT / 2, thickness, 0), (-STRAIGHT / 2, thickness, top + coping), (-STRAIGHT / 2, 0, top + coping)], None, "stone")
+
+        # Raised arch: a band around the opening, from the springing up to the keystone.
+        middle = STRAIGHT / 2
+        band, proud = 0.34, 0.12
+        arch = []
+        for i in range(9):
+            angle = math.radians(180 - 90 * i / 8)
+            c, sn = math.cos(angle), math.sin(angle)
+            arch.append(((middle + opening * c, spring + rise * sn), (middle + (opening + band) * c, spring + (rise + band) * sn), (c, sn)))
+        for (in0, out0, d0), (in1, out1, d1) in zip(arch, arch[1:]):
+            turned([(in0[0], -proud, in0[1]), (in1[0], -proud, in1[1]), (out1[0], -proud, out1[1]), (out0[0], -proud, out0[1])], (0, -1, 0), "slab")
+            turned([(out0[0], -proud, out0[1]), (out1[0], -proud, out1[1]), (out1[0], 0, out1[1]), (out0[0], 0, out0[1])], (d0[0] + d1[0], 0, d0[1] + d1[1]), "slab_dark")
+            turned([(in0[0], -proud, in0[1]), (in1[0], -proud, in1[1]), (in1[0], 0, in1[1]), (in0[0], 0, in0[1])], (-d0[0] - d1[0], 0, -d0[1] - d1[1]), "slab_dark")
+        # Its foot, down the jamb to the ground.
+        foot = middle - opening
+        turned([(foot - band, -proud, 0), (foot, -proud, 0), (foot, -proud, spring), (foot - band, -proud, spring)], (0, -1, 0), "slab")
+        turned([(foot, -proud, 0), (foot, 0, 0), (foot, 0, spring), (foot, -proud, spring)], (1, 0, 0), "slab_dark")
+        # Half of the keystone, proud of the arch.
+        gbox(m * (middle - 0.11), -0.09, spring + rise - 0.12, 0.22, 0.18 + 0.18, band + 0.3, top="slab_dark", side="slab")
+        gbox(m * (middle - 0.11), -0.1, spring + rise + band + 0.18, 0.22, 0.4, 0.07, top=metal, side=metal)
+
+        if outer:
+            gate.save()
+            continue
+        # Pillar at the outer side of the half.
+        px, py = m * (foot - band - 0.3), -0.3
+        dark = dict(top="slab_dark", side="slab_dark")
+        plain = dict(top="slab", side="slab")
+        trim = dict(top=metal, side=metal)
+        height = top + 0.6
+        gbox(px, py, 0, 0.95, 0.8, 0.3, **dark)
+        gbox(px, py, 0.3, 0.8, 0.66, 0.08, **trim)
+        gbox(px, py, 0.38, 0.72, 0.6, height - 0.38, **plain)
+        gbox(px, py, height, 0.8, 0.66, 0.08, **trim)
+        gbox(px, py, height + 0.08, 0.95, 0.8, 0.28, **dark)
+        # Emblem of the camp and a lozenge on the front of the pillar, and two engraved grooves.
+        front = py - 0.3
+        cz = height - 0.75
+        if metal == "gold":
+            emblem = [(math.sin(i * math.pi / 8) * (0.22 if i % 2 == 0 else 0.12), cz + math.cos(i * math.pi / 8) * (0.22 if i % 2 == 0 else 0.12)) for i in range(16)]
+        else:
+            emblem = [(math.cos(math.radians(a)) * 0.2, cz + math.sin(math.radians(a)) * 0.2) for a in range(50, 311, 20)]
+            emblem += [(0.09 + math.cos(math.radians(a)) * 0.16, cz + math.sin(math.radians(a)) * 0.16) for a in range(288, 71, -18)]
+        lozenge = [(0, cz - 0.62), (0.07, cz - 0.48), (0, cz - 0.34), (-0.07, cz - 0.48)]
+        grooves = [[(u - 0.015, 0.7), (u + 0.015, 0.7), (u + 0.015, cz - 0.8), (u - 0.015, cz - 0.8)] for u in (-0.2, 0.2)]
+        for outline, depth, mat in [(emblem, 0.03, metal), (lozenge, 0.02, metal)] + [(g, 0.004, "engraved") for g in grooves]:
+            y = front - depth
+            for tri in tessellate_polygon([[Vector((u, 0, w)) for u, w in outline]]):
+                # Not mirrored: the emblems read the same on both halves.
+                pts = [(px + outline[i][0], y, outline[i][1]) for i in tri]
+                gate.face(pts, mat)
+                gate.face(pts[::-1], mat)
+            for i in range(len(outline)):
+                (u0, w0), (u1, w1) = outline[i], outline[(i + 1) % len(outline)]
+                rim = [(px + u0, y, w0), (px + u1, y, w1), (px + u1, front, w1), (px + u0, front, w0)]
+                gate.face(rim, mat)
+                gate.face(rim[::-1], mat)
+        gate.save()
+
+    # Awning: a cloth stretched from the stone of an arcade down to a wooden gallows standing on the top row (one
+    # post, an arm reaching forward with its brace, a crossbeam at its end). It sags in the middle and ends in a scalloped valance. Same origin as the
+    # arcade it hangs from (and the outer wall), so it is placed exactly like them. One per cloth color: they are not
+    # tinted on the map.
+    back_y, front_y = -0.12, -2 * TREAD + 0.15
+    back_z, front_z = wall_top + 3.0, TOP_ROW - RISE + 3.0
+    half = (OUTER - 0.3) * math.sin(SEGMENT / 2) - 0.12
+    for name, cloth, valance, metal in [
+        ("Auvent_Blanc", "cloth_white", "cloth_gold", "gold"),
+        ("Auvent_Or", "cloth_gold", "cloth_white", "gold"),
+        ("Auvent_Violet", "cloth_purple", "cloth_blue", "silver"),
+        ("Auvent_Bleu", "cloth_blue", "cloth_purple", "silver"),
+    ]:
+        awning = Piece(name)
+
+        def sheet(points, mat):
+            awning.face(points, mat)
+            awning.face(points[::-1], mat)
+
+        def cloth_at(u, v):
+            # u across (0 to 1), v from the wall (0) to the poles (1): the cloth hangs lower in the middle.
+            sag = 0.38 * math.sin(math.pi * v) * (0.55 + 0.45 * math.sin(math.pi * u)) + 0.16 * math.sin(math.pi * u)
+            return ((u * 2 - 1) * half, back_y + (front_y - back_y) * v, back_z + (front_z - back_z) * v - sag)
+
+        across, along = 8, 6
+        for i in range(across):
+            for j in range(along):
+                sheet([cloth_at(i / across, j / along), cloth_at((i + 1) / across, j / along), cloth_at((i + 1) / across, (j + 1) / along), cloth_at(i / across, (j + 1) / along)], cloth)
+        # Valance along the front edge, in four scallops.
+        scallops = 16
+
+        def drop(u):
+            return 0.16 + 0.26 * abs(math.sin(4 * math.pi * u)) ** 0.7
+
+        for i in range(scallops):
+            u0, u1 = i / scallops, (i + 1) / scallops
+            a0, a1 = cloth_at(u0, 1), cloth_at(u1, 1)
+            sheet([a0, a1, (a1[0], a1[1] - 0.03, a1[2] - drop(u1)), (a0[0], a0[1] - 0.03, a0[2] - drop(u0))], valance)
+        # Gallows: a single post standing on the top row, in the middle, with an arm reaching forward over the seating
+        # and a brace under it; the arm ends in a crossbeam as wide as the cloth. The cloth is fixed to the stone at
+        # the back and to the crossbeam at the front.
+        foot = TOP_ROW
+        post_y = -TREAD + 0.22
+        beam = front_z + 0.02
+        # The post stops under the cloth.
+        post_top = beam + 0.15
+
+        # A square bar between two points of the plane across the rows (y, z), centered on x = 0.
+        def bar(start, end, size=0.1):
+            h = size / 2
+            (y0, z0), (y1, z1) = start, end
+            for x in (-h, h):
+                sheet([(x, y0, z0 - h), (x, y1, z1 - h), (x, y1, z1 + h), (x, y0, z0 + h)], "wood")
+            for dz in (-h, h):
+                sheet([(-h, y0, z0 + dz), (-h, y1, z1 + dz), (h, y1, z1 + dz), (h, y0, z0 + dz)], "wood")
+
+        awning.box(0, post_y, foot, 0.16, 0.16, post_top - foot, top="wood", side="wood")
+        bar((post_y, post_top - 0.08), (front_y, beam + 0.06), 0.13)
+        bar((post_y, post_top - 1.0), (front_y + 0.35, beam + 0.02))
+        awning.box(0, front_y, beam, 2 * half + 0.3, 0.12, 0.12, top="wood", side="wood")
+        # Metal: a cap on the post, a cap at each end of the beam, and the hooks in the stone.
+        awning.box(0, post_y, post_top, 0.2, 0.2, 0.08, top=metal, side=metal)
+        for x in (-half - 0.15, half + 0.15):
+            awning.box(x, front_y, beam - 0.02, 0.08, 0.16, 0.16, top=metal, side=metal)
+        for x in (-half, half):
+            awning.box(x, back_y + 0.06, back_z - 0.06, 0.12, 0.12, 0.12, top=metal, side=metal)
+        awning.save()
+
+    # The same awning in separate parts, to assemble freely on the map: the gallows (post, arm and brace; origin at
+    # the foot of the post, the arm reaching towards -y), the crossbeam (origin in its middle) and the cloth in each
+    # color (origin in the middle of its upper edge, the one fixed to the stone; it comes down towards -y).
+    def both(piece, points, mat):
+        piece.face(points, mat)
+        piece.face(points[::-1], mat)
+
+    reach = TREAD + 0.22 - 0.15  # from the post to the end of the arm, where the crossbeam lies
+    post = front_z + 0.17 - TOP_ROW
+    gallows = Piece("Potence")
+    gallows.box(0, 0, 0, 0.16, 0.16, post, top="wood", side="wood")
+    gallows.box(0, 0, post, 0.2, 0.2, 0.08, top="iron", side="iron")
+    for (y0, z0), (y1, z1), size in [((0, post - 0.08), (-reach, post - 0.09), 0.13), ((0, post - 1.0), (-reach + 0.35, post - 0.13), 0.1)]:
+        h = size / 2
+        for x in (-h, h):
+            both(gallows, [(x, y0, z0 - h), (x, y1, z1 - h), (x, y1, z1 + h), (x, y0, z0 + h)], "wood")
+        for dz in (-h, h):
+            both(gallows, [(-h, y0, z0 + dz), (-h, y1, z1 + dz), (h, y1, z1 + dz), (h, y0, z0 + dz)], "wood")
+    gallows.save()
+
+    crossbeam = Piece("Barre_Auvent")
+    crossbeam.box(0, 0, -0.06, 2 * half + 0.3, 0.12, 0.12, top="wood", side="wood")
+    for x in (-half - 0.15, half + 0.15):
+        crossbeam.box(x, 0, -0.08, 0.08, 0.16, 0.16, top="iron", side="iron")
+    crossbeam.save()
+
+    # The cloths of Dusk bear two gold stripes along each side, from the stone to the beam.
+    stripes = [(0.035, 0.06), (0.09, 0.115)]
+    for name, cloth, valance, striped in [
+        ("Toile_Blanche", "cloth_white", "cloth_gold", False),
+        ("Toile_Or", "cloth_gold", "cloth_white", False),
+        ("Toile_Violette", "cloth_purple", "cloth_blue", True),
+        ("Toile_Bleue", "cloth_blue", "cloth_purple", True),
+    ]:
+        canvas = Piece(name)
+        # The cloth runs from the stone down to the crossbeam and lies over it (see AWNING in
+        # scripts/layout-arena3v3.mts for where the three parts stand): its front edge is straight, just past the
+        # beam, and the valance hangs from it.
+        depth, fall = 2.0, 1.115
+
+        def hang(u, v):
+            # Slack: the cloth is held along its sides and bellies in its middle.
+            sag = math.sin(math.pi * v) * (0.14 + 0.5 * math.sin(math.pi * u) ** 1.5)
+            return ((u * 2 - 1) * half, -depth * v, -fall * v - sag)
+
+        # Columns across the cloth, cut at the edges of the stripes.
+        bands = [(a, b) for a, b in stripes] + [(1 - b, 1 - a) for a, b in stripes] if striped else []
+        cuts = sorted({i / 8 for i in range(9)} | {edge for band in bands for edge in band})
+        for u0, u1 in zip(cuts, cuts[1:]):
+            gold = any(a - 1e-9 <= u0 and u1 <= b + 1e-9 for a, b in bands)
+            for j in range(6):
+                both(canvas, [hang(u0, j / 6), hang(u1, j / 6), hang(u1, (j + 1) / 6), hang(u0, (j + 1) / 6)], "cloth_gold" if gold else cloth)
+        for i in range(16):
+            u0, u1 = i / 16, (i + 1) / 16
+            a0, a1 = hang(u0, 1), hang(u1, 1)
+            d0, d1 = (0.16 + 0.26 * abs(math.sin(4 * math.pi * u)) ** 0.7 for u in (u0, u1))
+            both(canvas, [a0, a1, (a1[0], a1[1] - 0.03, a1[2] - d1), (a0[0], a0[1] - 0.03, a0[2] - d0)], valance)
+        canvas.save()
+
+    # Decorated spike, in the metal of each camp: a short shaft, two collars, and a spearhead with four faces. It
+    # stands on the ends of the awnings (through the cloth, on the crossbeam) and on the wall they hang from.
+    for name, metal in [("Pointe_Or", "gold"), ("Pointe_Argent", "silver")]:
+        spike = Piece(name)
+        spike.box(0, 0, 0, 0.15, 0.15, 0.06, top=metal, side=metal)
+        spike.box(0, 0, 0.06, 0.07, 0.07, 0.3, top=metal, side=metal)
+        spike.box(0, 0, 0.2, 0.13, 0.13, 0.05, top=metal, side=metal)
+        spike.box(0, 0, 0.36, 0.17, 0.17, 0.05, top=metal, side=metal)
+        low, waist, tip, wide = 0.41, 0.56, 0.98, 0.11
+        ring = [(wide, 0), (0, wide), (-wide, 0), (0, -wide)]
+        for i in range(4):
+            (x0, y0), (x1, y1) = ring[i], ring[(i + 1) % 4]
+            both(spike, [(x0, y0, waist), (x1, y1, waist), (0, 0, tip)], metal)
+            both(spike, [(x0, y0, waist), (x1, y1, waist), (0, 0, low)], metal)
+        spike.save()
+
+    # Stairs laid across the seating, in an aisle: two steps per row, each step a single wide slab of smooth stone
+    # (no blocks), a little proud of the rows it lies on. The slabs are worn: no two of the same width, set slightly
+    # askew, their front edge uneven with rounded corners, their upper edge chamfered.
+    stairs = Piece("Escalier_Gradin")
+    depth = ROWS * TREAD
+    rng = random.Random(3)
+    for step in range(ROWS * 2 - 1):
+        front = step * TREAD / 2 - (0.04 if step else 0)
+        top = FIRST_ROW + step * RISE / 2 + 0.02
+        left = -0.8 + rng.uniform(-0.05, 0.05)
+        right = 0.8 + rng.uniform(-0.05, 0.05)
+        skew = rng.uniform(-0.03, 0.03)
+
+        def edge(x):
+            return front + skew * x + rng.uniform(-0.012, 0.012)
+
+        outline = [(left, depth)]
+        radius = rng.uniform(0.08, 0.16)
+        for i in range(5):
+            angle = math.radians(180 + 90 * i / 4)
+            outline.append((left + radius + math.cos(angle) * radius, edge(left) + radius + math.sin(angle) * radius))
+        for i in range(1, 6):
+            x = left + (right - left) * i / 6
+            outline.append((x, edge(x) + rng.uniform(-0.02, 0.02)))
+        radius = rng.uniform(0.08, 0.16)
+        for i in range(5):
+            angle = math.radians(270 + 90 * i / 4)
+            outline.append((right - radius + math.cos(angle) * radius, edge(right) + radius + math.sin(angle) * radius))
+        outline.append((right, depth))
+        # Chamfer: the top is the outline drawn in a little, except at the back (under the next step).
+        chamfer = rng.uniform(0.04, 0.07)
+        cx = (left + right) / 2
+        inner = [(x + (chamfer if x < cx else -chamfer) * min(1, abs(x - cx) / 0.3), y + (chamfer if y < depth - 0.01 else 0)) for x, y in outline]
+        count = len(outline)
+        for i in range(count):
+            j = (i + 1) % count
+            (ax, ay), (bx, by) = outline[i], outline[j]
+            (cx1, cy1), (dx, dy) = inner[i], inner[j]
+            stairs.face([(ax, ay, 0), (bx, by, 0), (bx, by, top - chamfer), (ax, ay, top - chamfer)], "slab_dark")
+            # The chamfer takes the texture as the top does (seen from above), so that the stains run over the edge.
+            flat = [(x / BLOCK, y / COURSE) for x, y in ((ax, ay), (bx, by), (dx, dy), (cx1, cy1))]
+            stairs.face([(ax, ay, top - chamfer), (bx, by, top - chamfer), (dx, dy, top), (cx1, cy1, top)], "slab", flat)
+        middle = (cx, (front + depth) / 2, top)
+        for i in range(count):
+            j = (i + 1) % count
+            stairs.face([middle, (*inner[i], top), (*inner[j], top)], "slab")
+    stairs.save()
+
+    # A single row, to use freely.
+    bench = Piece("Banc_Pierre")
+    bench.box(0, TREAD / 2, 0, 2.0, TREAD, RISE)
+    bench.save()
+
+    # Pillars: smooth stone (no blocks) with the light dust and stains of the aisle slabs, a stepped base, a shaft and a stepped cap wide enough for a brazier, ringed
+    # with metal; each side is engraved with two long grooves and bears a lozenge and the emblem of its camp, a sun in
+    # gold for Dawn, a crescent moon in silver for Dusk.
+    def rect(u, w, width, height):
+        return [(u - width / 2, w), (u + width / 2, w), (u + width / 2, w + height), (u - width / 2, w + height)]
+
+    sun = [(math.sin(i * math.pi / 8) * (0.27 if i % 2 == 0 else 0.15), 3.3 + math.cos(i * math.pi / 8) * (0.27 if i % 2 == 0 else 0.15)) for i in range(16)][::-1]
+    # Crescent: an arc of a disc, then back along a smaller disc set aside.
+    outer = [(math.cos(math.radians(a)) * 0.25, 3.3 + math.sin(math.radians(a)) * 0.25) for a in range(50, 311, 20)]
+    inner = [(0.11 + math.cos(math.radians(a)) * 0.2, 3.3 + math.sin(math.radians(a)) * 0.2) for a in range(288, 71, -18)]
+    moon = outer + inner
+    for name, metal, emblem in [("Pilier_Aube", "gold", sun), ("Pilier_Crepuscule", "silver", moon)]:
+        pillar = Piece(name)
+        plain = dict(top="slab", side="slab")
+        dark = dict(top="slab_dark", side="slab_dark")
+        trim = dict(top=metal, side=metal)
+        pillar.box(0, 0, 0, 1.3, 1.3, 0.25, **dark)
+        pillar.box(0, 0, 0.25, 1.1, 1.1, 0.2, **plain)
+        pillar.box(0, 0, 0.45, 0.98, 0.98, 0.08, **trim)
+        pillar.box(0, 0, 0.53, 0.9, 0.9, 3.27, **plain)
+        pillar.box(0, 0, 3.8, 0.98, 0.98, 0.08, **trim)
+        pillar.box(0, 0, 3.88, 1.1, 1.1, 0.17, **plain)
+        pillar.box(0, 0, 4.05, 1.3, 1.3, 0.1, **trim)
+        pillar.box(0, 0, 4.15, 1.4, 1.4, 0.3, **dark)
+        for side in range(4):
+            for u in (-0.24, 0.24):
+                pillar.plate(side, 0.45, rect(u, 0.8, 0.035, 1.75), 0.004, "engraved")
+            pillar.plate(side, 0.45, rect(0, 0.8, 0.5, 0.035), 0.004, "engraved")
+            pillar.plate(side, 0.45, [(0, 2.55), (0.09, 2.72), (0, 2.89), (-0.09, 2.72)], 0.02, metal)
+            pillar.plate(side, 0.45, emblem, 0.03, metal)
+        pillar.save()
+
+    # Starting pen, open to the sky so that the fighters are seen from above: it takes the place of two curved pieces
+    # (the sector from the sand to the outer wall), with a wall along each side and one at the back; the grille closes
+    # its front.
+    pen = Piece("Enclos_Depart")
+    half = PEN_ANGLE / 2
+    outer = OUTER + OUTER_WALL
+
+    def polar(radius, theta):
+        return (radius * math.sin(theta), radius * math.cos(theta) - TRACK)
+
+    for sign in (-1, 1):
+        edge = sign * half
+        # Along the edge of the sector, thickened towards the inside of the pen.
+        inward = (-sign * math.cos(edge) * PEN_WALL, sign * math.sin(edge) * PEN_WALL)
+        a, b = polar(TRACK, edge), polar(outer, edge)
+        plan = [a, b, (b[0] + inward[0], b[1] + inward[1]), (a[0] + inward[0], a[1] + inward[1])]
+        pen.prism(plan if sign > 0 else plan[::-1], 0, PEN_HEIGHT)
+    pen.sweep(wall_profile(OUTER_WALL, PEN_HEIGHT - 0.18), arc(OUTER, PEN_ANGLE, 6, origin=TRACK))
+    pen.save()
+
+    # Grille of the pen: bars in a frame, as wide as the front of the pen between its walls.
+    grille = Piece("Grille_Enclos")
+    width = 2 * TRACK * math.sin(half) - 2 * PEN_WALL
+    bar = 0.08
+    for x in (-width / 2 + 0.1, width / 2 - 0.1):
+        grille.box(x, 0, 0, 0.2, 0.2, PEN_HEIGHT, top="iron", side="iron")
+    for z in (0.25, PEN_HEIGHT - 0.3):
+        grille.box(0, 0, z, width, 0.12, 0.12, top="iron", side="iron")
+    count = int(width / 0.4)
+    for i in range(1, count):
+        grille.box(-width / 2 + width * i / count, 0, 0, bar, bar, PEN_HEIGHT - 0.1, top="iron", side="iron")
+    grille.save()
+
+
+build()

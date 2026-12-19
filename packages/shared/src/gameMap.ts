@@ -29,6 +29,9 @@ export interface MapObject {
   walkable?: boolean;
   // Luminosité (0 à 1, absente : 1) : couleurs de la pièce assombries d'autant (une même pièce plus sombre ici).
   shade?: number;
+  // Tint: color "#rrggbb" multiplied to those of the piece (absent: its own colors), as the pale stone of the arena
+  // turned to dark slate on the side of Dusk.
+  tint?: string;
   // Lumière (lanterne, brasero) : couleur « #rrggbb » et rayon du halo au sol (m) ; plus visible de nuit (rive du
   // Crépuscule). Position de la lueur par rapport au décor (voir MapLight).
   light?: MapLight;
@@ -143,6 +146,9 @@ export interface GameMap {
   zones: string;
   // Zones de départ ; les équipes en changent d'une partie à l'autre.
   starts: MapStart[];
+  // Sky arena (the small arena of the 3v3 format): the map is a platform floating in a sky half day, half night (day
+  // on the side of the first start), with nothing around it, and it has neither control zones, objectives nor fog of war.
+  skyArena?: boolean;
   // Zones de contrôle et leurs stèles (absentes : DEFAULT_CONTROL).
   control?: MapControl;
   // Végétation dispersée (absente : aucune).

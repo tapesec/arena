@@ -156,6 +156,7 @@ export const PACK_LABELS: Record<string, string> = {
   "hf-dungeon": "Donjon (Hearthfold)",
   "kk-hex": "Médiéval hexagonal (KayKit)",
   tripo: "Créations (Tripo)",
+  "arena-kit": "Arène (structure)",
   "lp-env": "Nature low poly (LowPoly Environment)",
 };
 
@@ -199,8 +200,12 @@ const TOUCH_DELAY = 120;
 const TOUCH_LOOK = 0.004;
 // Décalage des copies faites par « Dupliquer » (m).
 const DUPLICATE_OFFSET = 2;
-// Carte ouverte dans l'éditeur : l'arène, ou celle de l'entraînement du tutoriel (?carte=entrainement).
-export const EDITED_MAP = new URLSearchParams(window.location.search).get("carte") === "entrainement" ? "entrainement" : "arene";
+// Maps the editor can open: the arena (by default), the training arena of the tutorial (?carte=entrainement) and the
+// small arena of the 3v3 format (?carte=arene3v3). Each has its file in packages/shared/src/maps.
+export const EDITABLE_MAPS = { arene: "Arène", entrainement: "Entraînement", arene3v3: "Arène 3v3" } as const;
+export type EditableMap = keyof typeof EDITABLE_MAPS;
+const askedMap = new URLSearchParams(window.location.search).get("carte") ?? "";
+export const EDITED_MAP: EditableMap = askedMap in EDITABLE_MAPS ? (askedMap as EditableMap) : "arene";
 // Brouillon d'édition gardé dans le navigateur, un par carte.
 export const DRAFT_KEY = EDITED_MAP === "arene" ? "arena.mapDraft" : `arena.mapDraft.${EDITED_MAP}`;
 export const MAP_FILE = `/__dev-file/${EDITED_MAP}`;
@@ -271,6 +276,17 @@ const ZONE_TINTS: [number, number, number][] = [
 ];
 // Scène hôte (le jeu) : la carte s'y affiche en lecture seule (voir MapStage, mode « viewer »), avec ses lumières et
 // ses ombres.
+import { createSkyArena, type SkyArenaScenery } from "./skyArena";
+
+// Light of a sky arena, between day (0) and night (1).
+const SKY_ARENA_NIGHT = 0.2;
+
+// Color multiplied to a decor: its brightness (shade) times its tint.
+function decorColor(shade: number, tint?: string): [number, number, number] {
+  const color = tint && /^#[0-9a-f]{6}$/i.test(tint) ? Color3.FromHexString(tint) : null;
+  return color ? [color.r * shade, color.g * shade, color.b * shade] : [shade, shade, shade];
+}
+
 export interface MapStageHost {
   scene: Scene;
   sun: DirectionalLight;
@@ -592,9 +608,23 @@ export class MapStage {
     if (this.disposed) return;
     // Peinture reprise d'un brouillon : elle diffère du fichier, le brouillon suivant doit la garder.
     if (draft?.paint) this.paintRevision = 1;
+    if (map.skyArena) {
+      // Nothing around the map: no surroundings to compute, and the usual sky gives way to the split one.
+      this.rimEnabled = false;
+      this.rimStale = false;
+      this.scene.getMeshByName("sky")?.setEnabled(false);
+      this.skyArena = createSkyArena(this.scene);
+      this.skyArena.setAxis(this.starts[0], this.starts[1]);
+      this.skyArena.setEdge(map.size, (x, z) => mapHeight(grids, x, z));
+      // Overview of the whole platform from the side: the day on one hand, the night on the other.
+      if (!this.viewer) {
+        this.camera.position.set(-map.size * 0.8, map.size * 0.5, 0);
+        this.camera.setTarget(new Vector3(0, 0, 0));
+      }
+    }
     this.buildGround(map, grids);
     this.buildWater(map);
-    if (!this.viewer) this.buildFog(map, grids);
+    if (!this.viewer && !map.skyArena) this.buildFog(map, grids);
     await this.loadTemplates();
     if (this.disposed) return;
     // Brouillon repris : la carte en cours d'édition, marquée comme non enregistrée (l'historique d'annulation, lui, ne
@@ -620,7 +650,7 @@ export class MapStage {
       if (zoneCounterpart(object.asset, 0, object.id) || zoneCounterpart(object.asset, 1, object.id)) continue;
       const anchor = this.anchors.get(object.id);
       if (!anchor?.isEnabled()) continue;
-      items.push({ meshes: anchor.getChildMeshes(false), x: object.x, z: object.z, shade: object.shade ?? 1, castsShadow: castsShadow(anchor) });
+      items.push({ meshes: anchor.getChildMeshes(false), x: object.x, z: object.z, color: decorColor(object.shade ?? 1, object.tint), castsShadow: castsShadow(anchor) });
     }
     const { merged, casters } = mergeStaticDecor(this.scene, items);
     this.shadows.cast(casters);
@@ -770,7 +800,7 @@ export class MapStage {
       }
       if (!swap || swap.asset !== target) {
         swap?.node.dispose();
-        const node = this.createVisual(target, `${object.id}-zone`, object.shade ?? 1);
+        const node = this.createVisual(target, `${object.id}-zone`, object.shade ?? 1, object.tint);
         if (!node) continue;
         node.parent = this.holder;
         placeAnchor(node, object);
@@ -1034,6 +1064,7 @@ export class MapStage {
 
     // Sol plat autour de la carte (quatre bandes, sans recouvrir la carte), au niveau moyen de son bord ; remplacé par la
     // couronne hors-jeu quand elle est construite.
+    if (map.skyArena) return;
     const outsideMaterial = new StandardMaterial("map-outside-material", this.scene);
     // Texture de fond de la carte (première couche de la peinture), comme le sol qui la borde.
     const background = GROUND_PAINT_TEXTURES[paint.layers[0]] ?? { file: GROUND_TEXTURES.grass, tile: GRASS_TILE };
@@ -1056,6 +1087,8 @@ export class MapStage {
     }
   }
   private outsideBands: Mesh[] = [];
+  // Sky and underside of a sky arena (GameMap.skyArena), null on the other maps.
+  private skyArena: SkyArenaScenery | null = null;
 
   // --- Couronne hors-jeu (voir mapRim.ts) ---
 
@@ -1073,6 +1106,7 @@ export class MapStage {
   private rimContext: { edge: RimEdge; half: number; seed: number } | null = null;
 
   setRim(enabled: boolean) {
+    if (this.skyArena) return;
     this.rimEnabled = enabled;
     for (const mesh of this.rimMeshes) mesh.setEnabled(enabled);
     for (const tree of this.rimTrees) tree.setEnabled(enabled);
@@ -1167,6 +1201,7 @@ export class MapStage {
   // Sol et forêt de la couronne (refaits à la demande ; pas enregistrés dans la carte).
   private rebuildRim() {
     this.rimStale = false;
+    if (this.skyArena) return;
     // Bandes seules : leur matériau (la peinture prolongée) est gardé et mis à jour.
     for (const mesh of this.rimMeshes) mesh.dispose();
     this.rimWater?.dispose();
@@ -1845,6 +1880,7 @@ export class MapStage {
     }
     const edge = edgeHeight(grids, map.size);
     for (const band of this.outsideBands) band.position.y = edge;
+    this.skyArena?.setEdge(map.size, (x, z) => mapHeight(grids, x, z));
     // Anneaux des zones : redessinés une fois le geste fini (pas à chaque image d'un modelage). Le tracé de chemin en cours
     // suit le relief lui aussi.
     this.startsStale = true;
@@ -2206,6 +2242,9 @@ export class MapStage {
   // Zones de contrôle (seulement dans l'éditeur, comme les zones de préparation) : les deux limites, tracées d'un bord à
   // l'autre de la carte, et chaque stèle (un poteau et le cercle de prise), aux couleurs de sa zone.
   private drawControl(grids: MapGrids) {
+    // A sky arena has neither zones nor objectives; its sky follows the starts.
+    this.skyArena?.setAxis(this.starts[0], this.starts[1]);
+    if (this.skyArena) return;
     const frame = this.zoneFrame();
     const size = this.map?.size ?? 0;
     if (!frame || !size) return;
@@ -2790,7 +2829,9 @@ export class MapStage {
   // Pièces sources qui viennent de recevoir un tampon de couleur (luminosité) : matériau à recompiler.
   private shadedSources = new Map<Mesh, number>();
 
-  private createVisual(asset: string, name: string, shade = 1): TransformNode | null {
+  private createVisual(asset: string, name: string, shade = 1, tint?: string): TransformNode | null {
+    const [r, g, b] = decorColor(shade, tint);
+    const colored = r < 1 || g < 1 || b < 1;
     const template = this.templates.get(asset);
     if (!template) return null;
     const anchor = new TransformNode(name, this.scene);
@@ -2808,20 +2849,20 @@ export class MapStage {
       if (mesh instanceof InstancedMesh) {
         const source = mesh.sourceMesh;
         const registered = !!source.instancedBuffers?.[VertexBuffer.ColorInstanceKind];
-        if (shade < 1 && !registered) {
+        if (colored && !registered) {
           source.registerInstancedBuffer(VertexBuffer.ColorInstanceKind, 4);
           source.instancedBuffers[VertexBuffer.ColorInstanceKind] = new Color4(1, 1, 1, 1);
           for (const other of source.instances) other.instancedBuffers[VertexBuffer.ColorInstanceKind] = new Color4(1, 1, 1, 1);
           this.shadedSources.set(source, SHADE_REFRESH_FRAMES);
         }
-        if (shade < 1 || registered) mesh.instancedBuffers[VertexBuffer.ColorInstanceKind] = new Color4(shade, shade, shade, 1);
+        if (colored || registered) mesh.instancedBuffers[VertexBuffer.ColorInstanceKind] = new Color4(r, g, b, 1);
       }
     }
     return anchor;
   }
 
   private createAnchor(object: MapObject) {
-    const anchor = this.createVisual(object.asset, object.id, object.shade ?? 1);
+    const anchor = this.createVisual(object.asset, object.id, object.shade ?? 1, object.tint);
     if (!anchor) return;
     anchor.parent = this.holder;
     anchor.metadata = { objectId: object.id };
@@ -2974,8 +3015,12 @@ export class MapStage {
     }
     const at = this.player ? { x: this.player.root.position.x, z: this.player.root.position.z } : this.focus;
     let target = this.night;
+    this.skyArena?.update(dt);
     if (!this.bankLighting) target = 0;
     else if (this.forcedNight !== null) target = this.forcedNight;
+    // Sky arena: both halves are in view at once, so the light does not switch from day to night with the point
+    // looked at; it stays that of a clear day, slightly dimmed (the stone of the half of Dusk is dark by itself).
+    else if (this.skyArena) target = SKY_ARENA_NIGHT;
     else if (this.banks && at) {
       // Contrôle de zones : une zone tenue prend la lumière de son camp (jour de l'Aube, nuit du Crépuscule) ; une zone
       // neutre garde celle de sa rive.
@@ -3858,7 +3903,8 @@ export class MapStage {
     if (this.scatterRules.length) saved.scatter = this.scatterRules;
     else delete saved.scatter;
     saved.starts = this.starts;
-    saved.control = this.control;
+    if (saved.skyArena) delete saved.control;
+    else saved.control = this.control;
     if (this.music.aube || this.music.crepuscule) saved.music = this.music;
     else delete saved.music;
     if (Object.keys(this.soundMix).length) saved.soundMix = this.soundMix;
@@ -4113,6 +4159,7 @@ export class MapStage {
   }
 
   dispose() {
+    this.skyArena?.dispose();
     this.bossHandle = null;
     this.disposed = true;
     this.bossPreview?.model.dispose();

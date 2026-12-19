@@ -53,6 +53,10 @@
    "file": "lp-env.glb"
   },
   {
+   "pack": "arena-kit",
+   "file": "arena-kit.glb"
+  },
+  {
    "pack": "tripo",
    "file": "tripo.glb"
   }
@@ -20642,6 +20646,601 @@
     4.408,
     11.042,
     2.735
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "arena-kit/Arcade_Courbe",
+   "pack": "arena-kit",
+   "name": "Arcade_Courbe",
+   "category": "arène",
+   "min": [
+    -2.18,
+    4.1,
+    -0.7
+   ],
+   "max": [
+    2.18,
+    7.7,
+    0.236
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "arena-kit/Arcade_Droite",
+   "pack": "arena-kit",
+   "name": "Arcade_Droite",
+   "category": "arène",
+   "min": [
+    -1.25,
+    4.1,
+    -0.7
+   ],
+   "max": [
+    1.25,
+    7.7,
+    0.1
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "arena-kit/Auvent_Blanc",
+   "pack": "arena-kit",
+   "name": "Auvent_Blanc",
+   "category": "arène",
+   "min": [
+    -2.119,
+    3.1,
+    0
+   ],
+   "max": [
+    2.119,
+    7.16,
+    1.73
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "arena-kit/Auvent_Bleu",
+   "pack": "arena-kit",
+   "name": "Auvent_Bleu",
+   "category": "arène",
+   "min": [
+    -2.119,
+    3.1,
+    0
+   ],
+   "max": [
+    2.119,
+    7.16,
+    1.73
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "arena-kit/Auvent_Or",
+   "pack": "arena-kit",
+   "name": "Auvent_Or",
+   "category": "arène",
+   "min": [
+    -2.119,
+    3.1,
+    0
+   ],
+   "max": [
+    2.119,
+    7.16,
+    1.73
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "arena-kit/Auvent_Violet",
+   "pack": "arena-kit",
+   "name": "Auvent_Violet",
+   "category": "arène",
+   "min": [
+    -2.119,
+    3.1,
+    0
+   ],
+   "max": [
+    2.119,
+    7.16,
+    1.73
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "arena-kit/Banc_Pierre",
+   "pack": "arena-kit",
+   "name": "Banc_Pierre",
+   "category": "arène",
+   "min": [
+    -1,
+    0,
+    -0.9
+   ],
+   "max": [
+    1,
+    0.5,
+    0
+   ],
+   "collision": "move"
+  },
+  {
+   "id": "arena-kit/Barre_Auvent",
+   "pack": "arena-kit",
+   "name": "Barre_Auvent",
+   "category": "arène",
+   "min": [
+    -2.119,
+    -0.08,
+    -0.08
+   ],
+   "max": [
+    2.119,
+    0.08,
+    0.08
+   ],
+   "collision": "none"
+  },
+  {
+   "id": "arena-kit/Enclos_Depart",
+   "pack": "arena-kit",
+   "name": "Enclos_Depart",
+   "category": "arène",
+   "min": [
+    -4.312,
+    0,
+    -4.66
+   ],
+   "max": [
+    4.312,
+    3.18,
+    0.409
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "arena-kit/Escalier_Gradin",
+   "pack": "arena-kit",
+   "name": "Escalier_Gradin",
+   "category": "arène",
+   "min": [
+    -0.849,
+    0,
+    -3.6
+   ],
+   "max": [
+    0.826,
+    3.12,
+    0.006
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "arena-kit/Gradin_Courbe",
+   "pack": "arena-kit",
+   "name": "Gradin_Courbe",
+   "category": "arène",
+   "min": [
+    -2.088,
+    0,
+    -3.585
+   ],
+   "max": [
+    2.088,
+    3.1,
+    0.106
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "arena-kit/Gradin_Droit",
+   "pack": "arena-kit",
+   "name": "Gradin_Droit",
+   "category": "arène",
+   "min": [
+    -1.25,
+    0,
+    -3.6
+   ],
+   "max": [
+    1.25,
+    3.1,
+    0
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "arena-kit/Gradin_Droit_B",
+   "pack": "arena-kit",
+   "name": "Gradin_Droit_B",
+   "category": "arène",
+   "min": [
+    -1.25,
+    0,
+    -3.6
+   ],
+   "max": [
+    1.25,
+    3.1,
+    0
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "arena-kit/Grille_Enclos",
+   "pack": "arena-kit",
+   "name": "Grille_Enclos",
+   "category": "arène",
+   "min": [
+    -2.606,
+    0,
+    -0.1
+   ],
+   "max": [
+    2.606,
+    3.18,
+    0.1
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "arena-kit/Mur_Exterieur_Courbe",
+   "pack": "arena-kit",
+   "name": "Mur_Exterieur_Courbe",
+   "category": "arène",
+   "min": [
+    -2.175,
+    0,
+    -0.644
+   ],
+   "max": [
+    2.175,
+    4.28,
+    0.196
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "arena-kit/Mur_Exterieur_Droit",
+   "pack": "arena-kit",
+   "name": "Mur_Exterieur_Droit",
+   "category": "arène",
+   "min": [
+    -1.25,
+    0,
+    -0.66
+   ],
+   "max": [
+    1.25,
+    4.28,
+    0.06
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "arena-kit/Mur_Exterieur_Droit_B",
+   "pack": "arena-kit",
+   "name": "Mur_Exterieur_Droit_B",
+   "category": "arène",
+   "min": [
+    -1.25,
+    0,
+    -0.66
+   ],
+   "max": [
+    1.25,
+    4.28,
+    0.06
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "arena-kit/Mur_Piste_Courbe",
+   "pack": "arena-kit",
+   "name": "Mur_Piste_Courbe",
+   "category": "arène",
+   "min": [
+    -1.626,
+    0,
+    -0.448
+   ],
+   "max": [
+    1.626,
+    2.18,
+    0.162
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "arena-kit/Mur_Piste_Droit",
+   "pack": "arena-kit",
+   "name": "Mur_Piste_Droit",
+   "category": "arène",
+   "min": [
+    -1.25,
+    0,
+    -0.46
+   ],
+   "max": [
+    1.25,
+    2.18,
+    0.06
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "arena-kit/Mur_Piste_Droit_B",
+   "pack": "arena-kit",
+   "name": "Mur_Piste_Droit_B",
+   "category": "arène",
+   "min": [
+    -1.25,
+    0,
+    -0.46
+   ],
+   "max": [
+    1.25,
+    2.18,
+    0.06
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "arena-kit/Pilier_Aube",
+   "pack": "arena-kit",
+   "name": "Pilier_Aube",
+   "category": "arène",
+   "min": [
+    -0.7,
+    0,
+    -0.7
+   ],
+   "max": [
+    0.7,
+    4.45,
+    0.7
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "arena-kit/Pilier_Crepuscule",
+   "pack": "arena-kit",
+   "name": "Pilier_Crepuscule",
+   "category": "arène",
+   "min": [
+    -0.7,
+    0,
+    -0.7
+   ],
+   "max": [
+    0.7,
+    4.45,
+    0.7
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "arena-kit/Pointe_Argent",
+   "pack": "arena-kit",
+   "name": "Pointe_Argent",
+   "category": "arène",
+   "min": [
+    -0.11,
+    0,
+    -0.11
+   ],
+   "max": [
+    0.11,
+    0.98,
+    0.11
+   ],
+   "collision": "none"
+  },
+  {
+   "id": "arena-kit/Pointe_Or",
+   "pack": "arena-kit",
+   "name": "Pointe_Or",
+   "category": "arène",
+   "min": [
+    -0.11,
+    0,
+    -0.11
+   ],
+   "max": [
+    0.11,
+    0.98,
+    0.11
+   ],
+   "collision": "none"
+  },
+  {
+   "id": "arena-kit/Porte_Exterieure_A",
+   "pack": "arena-kit",
+   "name": "Porte_Exterieure_A",
+   "category": "arène",
+   "min": [
+    -1.25,
+    0,
+    -0.9
+   ],
+   "max": [
+    1.25,
+    4.28,
+    0.06
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "arena-kit/Porte_Exterieure_B",
+   "pack": "arena-kit",
+   "name": "Porte_Exterieure_B",
+   "category": "arène",
+   "min": [
+    -1.25,
+    0,
+    -0.9
+   ],
+   "max": [
+    1.25,
+    4.28,
+    0.06
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "arena-kit/Porte_Piste_A_Aube",
+   "pack": "arena-kit",
+   "name": "Porte_Piste_A_Aube",
+   "category": "arène",
+   "min": [
+    -1.25,
+    0,
+    -0.46
+   ],
+   "max": [
+    1.465,
+    3.96,
+    0.7
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "arena-kit/Porte_Piste_A_Crepuscule",
+   "pack": "arena-kit",
+   "name": "Porte_Piste_A_Crepuscule",
+   "category": "arène",
+   "min": [
+    -1.25,
+    0,
+    -0.46
+   ],
+   "max": [
+    1.465,
+    3.96,
+    0.7
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "arena-kit/Porte_Piste_B_Aube",
+   "pack": "arena-kit",
+   "name": "Porte_Piste_B_Aube",
+   "category": "arène",
+   "min": [
+    -1.465,
+    0,
+    -0.46
+   ],
+   "max": [
+    1.25,
+    3.96,
+    0.7
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "arena-kit/Porte_Piste_B_Crepuscule",
+   "pack": "arena-kit",
+   "name": "Porte_Piste_B_Crepuscule",
+   "category": "arène",
+   "min": [
+    -1.465,
+    0,
+    -0.46
+   ],
+   "max": [
+    1.25,
+    3.96,
+    0.7
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "arena-kit/Potence",
+   "pack": "arena-kit",
+   "name": "Potence",
+   "category": "arène",
+   "min": [
+    -0.1,
+    0,
+    -0.1
+   ],
+   "max": [
+    0.1,
+    2.75,
+    0.97
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "arena-kit/Toile_Blanche",
+   "pack": "arena-kit",
+   "name": "Toile_Blanche",
+   "category": "arène",
+   "min": [
+    -1.929,
+    -1.535,
+    0
+   ],
+   "max": [
+    1.929,
+    0,
+    2.03
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "arena-kit/Toile_Bleue",
+   "pack": "arena-kit",
+   "name": "Toile_Bleue",
+   "category": "arène",
+   "min": [
+    -1.929,
+    -1.535,
+    0
+   ],
+   "max": [
+    1.929,
+    0,
+    2.03
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "arena-kit/Toile_Or",
+   "pack": "arena-kit",
+   "name": "Toile_Or",
+   "category": "arène",
+   "min": [
+    -1.929,
+    -1.535,
+    0
+   ],
+   "max": [
+    1.929,
+    0,
+    2.03
+   ],
+   "collision": "both"
+  },
+  {
+   "id": "arena-kit/Toile_Violette",
+   "pack": "arena-kit",
+   "name": "Toile_Violette",
+   "category": "arène",
+   "min": [
+    -1.929,
+    -1.535,
+    0
+   ],
+   "max": [
+    1.929,
+    0,
+    2.03
    ],
    "collision": "both"
   },

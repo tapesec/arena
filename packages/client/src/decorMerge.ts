@@ -22,14 +22,16 @@ export interface MergeItem {
   meshes: AbstractMesh[];
   x: number;
   z: number;
-  shade: number;
+  // Color multiplied to the piece: its brightness times its tint.
+  color: [number, number, number];
   castsShadow: boolean;
 }
 
 interface Piece {
   source: Mesh;
   world: Matrix;
-  shade: number;
+  // Color multiplied to the piece: its brightness times its tint.
+  color: [number, number, number];
 }
 
 // Rend les maillages créés ; les pièces fusionnées sont détruites. Les pièces qui ne s'y prêtent pas restent telles
@@ -47,7 +49,7 @@ export function mergeStaticDecor(scene: Scene, items: MergeItem[]): { merged: Me
       const key = `${material.uniqueId}|${source.sideOrientation}|${source.isVerticesDataPresent(VertexBuffer.UVKind) ? 1 : 0}|${item.castsShadow ? 1 : 0}|${cx},${cz}`;
       let group = groups.get(key);
       if (!group) groups.set(key, (group = { material, side: source.sideOrientation, casts: item.castsShadow, pieces: [] }));
-      group.pieces.push({ source, world: mesh.computeWorldMatrix(true).clone(), shade: item.shade });
+      group.pieces.push({ source, world: mesh.computeWorldMatrix(true).clone(), color: item.color });
       done.push(mesh);
     }
   }
@@ -127,7 +129,7 @@ function buildMesh(scene: Scene, name: string, pieces: Piece[]): Mesh {
   const normalMatrix = new Matrix();
   let v = 0;
   let k = 0;
-  for (const { source, world, shade } of pieces) {
+  for (const { source, world, color } of pieces) {
     const data = dataOf(source);
     const count = data.positions.length / 3;
     world.invertToRef(normalMatrix);
@@ -148,9 +150,9 @@ function buildMesh(scene: Scene, name: string, pieces: Piece[]): Mesh {
       }
       const c = data.colors;
       const size = data.colorSize;
-      colors[(v + i) * 4] = (c ? c[i * size] : 1) * shade;
-      colors[(v + i) * 4 + 1] = (c ? c[i * size + 1] : 1) * shade;
-      colors[(v + i) * 4 + 2] = (c ? c[i * size + 2] : 1) * shade;
+      colors[(v + i) * 4] = (c ? c[i * size] : 1) * color[0];
+      colors[(v + i) * 4 + 1] = (c ? c[i * size + 1] : 1) * color[1];
+      colors[(v + i) * 4 + 2] = (c ? c[i * size + 2] : 1) * color[2];
       colors[(v + i) * 4 + 3] = c && size === 4 ? c[i * size + 3] : 1;
     }
     // Copie en miroir (déterminant négatif, comme la racine des modèles glTF) : le moteur inversait le sens des faces

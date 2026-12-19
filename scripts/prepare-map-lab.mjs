@@ -39,6 +39,9 @@ const LIBRARIES = [
   })),
   { pack: "kk-hex", dir: "kaykit-hex", ext: ".gltf", scale: 4, kaykit: true },
   { pack: "lp-env", dir: "lowpoly-env", ext: ".glb", opaque: true },
+  // Structure of the 3v3 sky arena (seating, walls, pillar, starting pen), modelled to exact sizes by
+  // scripts/build-arena-kit.py, which writes them in assets-source/arena-kit/.
+  { pack: "arena-kit", dir: "arena-kit", ext: ".glb", arena: true },
   // Décors générés avec Tripo AI (tripo-out/, copiés dans assets-source/tripo-decor/ sous le nom de la pièce) : modèles
   // d'environ 1 m, centrés sur leur pivot. « tripo » : posés sur le sol (pivot ramené sous la pièce), taille réglée dans
   // l'éditeur ; un pont se marche dessus.
@@ -183,7 +186,7 @@ function wrapScene(doc, scene, name) {
   return node;
 }
 
-async function buildLibrary({ pack, dir, hearthfold, ext, scale = 1, opaque, kaykit, tripo, textureSize = TEXTURE_SIZE, quality = 90 }) {
+async function buildLibrary({ pack, dir, hearthfold, ext, scale = 1, opaque, kaykit, tripo, arena, textureSize = TEXTURE_SIZE, quality = 90 }) {
   const files = (await readdir(path.join(SOURCE, dir), { recursive: true }))
     .filter((f) => f.endsWith(ext ?? (hearthfold ? ".glb" : ".gltf")))
     .sort();
@@ -216,7 +219,9 @@ async function buildLibrary({ pack, dir, hearthfold, ext, scale = 1, opaque, kay
     };
     const size = bounds.max.map((v, i) => round(v - bounds.min[i]));
     const folder = path.dirname(file);
-    let category = tripo
+    let category = arena
+      ? "arène"
+      : tripo
       ? "créations Tripo"
       : kaykit
       ? kaykitCategory(folder, name)
@@ -238,7 +243,7 @@ async function buildLibrary({ pack, dir, hearthfold, ext, scale = 1, opaque, kay
       category,
       min: bounds.min.map(round),
       max: bounds.max.map(round),
-      collision: defaultCollision(name, category, size, bounds.min, bounds.max, hearthfold, kaykit || opaque || tripo),
+      collision: defaultCollision(name, category, size, bounds.min, bounds.max, hearthfold, kaykit || opaque || tripo || arena),
     });
     if (!doc) {
       doc = part;
