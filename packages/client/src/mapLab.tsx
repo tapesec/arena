@@ -93,6 +93,7 @@ export function MapEditor() {
   // Sky arena (3v3): no surroundings, zones or objectives to edit.
   const [skyArena, setSkyArena] = useState(false);
   const [trapdoor, setTrapdoor] = useState(false);
+  const [gates, setGates] = useState(false);
   const [edit, setEdit] = useState<EditState>(EMPTY_EDIT);
   const [mode, setMode] = useState<GizmoMode>("position");
   const [tool, setTool] = useState<MapTool>("decor");
@@ -182,6 +183,7 @@ export function MapEditor() {
   useEffect(() => stageRef.current?.setShadows(shadows), [shadows]);
   useEffect(() => stageRef.current?.setBankLighting(bankLight), [bankLight]);
   useEffect(() => stageRef.current?.setTrapdoor(trapdoor), [trapdoor]);
+  useEffect(() => stageRef.current?.setGates(gates), [gates]);
   useEffect(() => stageRef.current?.setAmbience(ambience), [ambience]);
   useEffect(() => stageRef.current?.setRim(rim), [rim]);
   useEffect(() => stageRef.current?.setGizmoMode(mode), [mode]);
@@ -554,6 +556,12 @@ export function MapEditor() {
           <input type="checkbox" checked={trapdoor} onChange={(e) => setTrapdoor(e.target.checked)} />
           Trappe ouverte
         </label>}
+        {skyArena && <label className="appearance-row" title="Les grilles des deux enclos de départ sont hissées par leurs chaînes, et redescendent quand la case est décochée">
+          <input type="checkbox" checked={gates} onChange={(e) => setGates(e.target.checked)} />
+          Grilles des enclos levées
+        </label>}
+        {skyArena && <button type="button" title="Referme la trappe et la recouvre de sable, comme avant sa première ouverture" onClick={() => { setTrapdoor(false); stageRef.current?.sandTrapdoor(); }}>Remettre le sable sur la trappe</button>}
+        {skyArena && <button type="button" title="Les spectateurs réagissent comme quand un combattant tombe (et la foule rugit, en mode jeu)" onClick={() => stageRef.current?.crowdCheer()}>Faire réagir les spectateurs (kill)</button>}
         <label className="appearance-row" title="Soleil du matin sur la rive de l'Aube, clair de lune sur celle du Crépuscule, selon la rive du point regardé">
           <input type="checkbox" checked={bankLight} onChange={(e) => setBankLight(e.target.checked)} />
           Lumière des rives (jour à l'Aube, nuit au Crépuscule)
@@ -1140,7 +1148,7 @@ const SOUND_MIX_LABELS: Record<keyof MapSoundMix, string> = {
   crowd: "Foule",
 };
 // A sky arena has neither banks, river nor fountain: only these are heard there.
-const SKY_ARENA_MIX: (keyof MapSoundMix)[] = ["crowd", "brazier", "calls"];
+const SKY_ARENA_MIX: (keyof MapSoundMix)[] = ["crowd", "brazier"];
 // Essai des zones de contrôle : qui tient chaque zone (aperçu de la végétation, rien n'est enregistré).
 const ZONE_NAMES = ["Zone A (côté Aube)", "Zone B (centre)", "Zone C (côté Crépuscule)"];
 function ZoneTrialPanel({ stage }: { stage: MapStage }) {

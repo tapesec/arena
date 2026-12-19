@@ -114,6 +114,10 @@ const INSTANT_GESTURE = 0.6;
 
 // Choisit l'animation à jouer selon l'état du personnage, avec un fondu entre deux animations.
 // Les actions ponctuelles (coup, compétence) passent devant tant qu'elles durent, même en mouvement.
+// Roll of the animation library, and how long it lasts (s).
+const ROLL_CLIP = "Roll";
+export const ROLL_SECONDS = 1.467;
+
 export class CharacterAnimator {
   private current: AnimationGroup | null = null;
   private currentKey = "";
@@ -165,6 +169,11 @@ export class CharacterAnimator {
       group.enableBlending = true;
       group.blendingSpeed = BLENDING_SPEED;
     }
+  }
+
+  // A roll out of the way (the trapdoor of the arena opens under the feet), the same for every class.
+  roll(rate = 1) {
+    this.playAction(ROLL_CLIP, "ability", rate);
   }
 
   // Coup d'auto-attaque : les animations du set défilent à tour de rôle.

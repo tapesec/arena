@@ -55,6 +55,48 @@ Un nouveau personnage du camp 1 doit pouvoir figurer dans l'illustration d'accue
 
 Sur la carte, le camp 1 est l'**Aube** (soleil, ordre et lumière) et le camp 2 le **Crépuscule** (lune, ruine et obscurité), séparés par la rivière : voir « Le lore de la nouvelle arène » dans `gdd.md`. Les décors de chaque rive suivent ces identités (Aube : pavés, bâtiments bleus, fermes et chemins entretenus ; Crépuscule : chapelle en ruine, cimetière, dalles d'ardoise, arbres morts, bannières rouges).
 
+## Les spectateurs de l'arène 3v3
+
+Choix de décembre 2026, d'après trois planches de concepts (une pour l'Aube, deux pour le Crépuscule). Les planches sont gardées dans `~/devProject/tripo-out/spectateurs/planches/` (`aube.jpg`, `crepuscule-nuit.jpg`, `crepuscule-sauvage.jpg`). Les gradins de l'arène des dieux accueillent des **civils des deux camps** : même style et mêmes proportions que les combattants, mais **habits de tous les jours**, sans arme, armure ni casque.
+
+Principe de fabrication : **un personnage de base par peuple**, puis on fait seulement **varier les tenues et la corpulence** (gros, maigres, grands, petits, enfants). Un peuple se reconnaît à sa tête et à sa peau, pas à son costume.
+
+Contraintes communes : celles des combattants (pose A, mains vides, rien qui pende dans le dos), palette de 3 ou 4 couleurs, petit emblème du camp (soleil ou croissant de lune). Chaque peuple doit passer par le squelette et les animations communs : les sabots, antennes, oreilles et ailes repliées restent collés au corps.
+
+### Peuples de l'Aube
+
+Palette : bleu roi, violet, rouge, crème, or, bruns chauds. Ton : avenant, soigné, bourgeois ou artisan.
+
+| Peuple | Description |
+|---|---|
+| **Humains** | Le peuple des combattants de l'Aube. Citadins et artisans : boulangère grande et maigre en tablier et foulard, marchand très gros à large ceinture et petit bonnet, fillette à tresses en robe crème et écharpe rouge. |
+| **Solfaunes** (nouveau) | Faunes du soleil : trapus, petites cornes de bélier dorées, oreilles pointues et velues, bas des jambes couvert de poils et terminé par des sabots. Tunique courte qui laisse voir les jambes. Peau hâlée, poil fauve, touches d'or. |
+| **Nains** (nouveau) | Petits, larges et barbus, artisans de la cité : tablier de cuir, manches retroussées, grosses mains. Bruns chauds et cuir, une touche de bleu ou de rouge. |
+
+### Peuples du Crépuscule
+
+Deux familles se partagent les gradins : les **peuples de la nuit**, qui donnent au camp ses couleurs (bleu nuit, indigo, violet sombre, ardoise, argent, blanc lunaire, quelques touches cyan lumineuses), et les **peuples sauvages**, ceux des combattants (peaux vertes, os, fourrure, vert mousse, cuir sombre, rouge terne). Ton : étrange, calme, un peu inquiétant.
+
+| Peuple | Famille | Description |
+|---|---|---|
+| **Sélènes** (nouveau) | Nuit | Les « touchés par la lune » : peau blanc lunaire ou gris-bleu pâle, deux petites cornes en croissant. Deux corpulences vues : très gros, placide, crâne rond et chauve ; très grand et très maigre, longs cheveux blancs. Tuniques ou robes bleu sombre ou sarcelle, écharpe d'argent. |
+| **Vespertins** (nouveau) | Nuit | Peuple chauve-souris : petits et secs, très grandes oreilles, nez plat, pelage ras indigo, petits crocs, petites ailes repliées serrées contre le dos. Veste courte violette et pantalon. |
+| **Phalènes** (nouveau) | Nuit | Peuple papillon de nuit : élancés, peau duveteuse gris-bleu, col de fourrure pâle, deux antennes plumeuses, grands yeux sombres. Robe bleu poussiéreux à motifs pâles en forme d'ocelles. |
+| **Ombres** (nouveau) | Nuit | Ombres vivantes : larges et lourds, peau noir-bleu mate et lisse, pour tout visage deux yeux ronds cyan lumineux. Tunique d'ouvrier ardoise et ceinture, très simples. |
+| **Mycéliens** (nouveau) | Sauvage | Peuple champignon : petits et trapus, large chapeau de champignon tacheté en guise de sommet de tête, peau pâle, tout petits yeux sombres. Tunique de toile de sac. |
+| **Ogres** (nouveau) | Sauvage | Énormes et gras, peau vert mousse, petites défenses, gros ventre rond. Gilet de fourrure rapiécé et pantalon court. |
+| **Gobelins** | Sauvage | Le peuple de la Lame et du Prêtre du Crépuscule. Gobeline en robe rapiécée et foulard ; enfant minuscule aux oreilles trop grandes, tunique trop grande. |
+| **Barbares** | Sauvage | Humains du Crépuscule, le peuple du Gardien. Costauds, tresses rousses, col de fourrure, kilt de laine. |
+
+### Peuples écartés
+
+- **Peuple alouette** (Aube) et **peuple chouette** (Crépuscule) : les têtes d'oiseau ne plaisent pas.
+- **Nyctes** (Crépuscule) : les « peau-de-nuit », peau bleu nuit étoilée, cheveux argentés et oreilles pointues ; trop proches d'elfes.
+
+### Méthode des planches
+
+Planches générées avec le modèle nano-banana-3, la planche du casting des dix combattants (`tripo-out/casting/planche-casting.png`) en seule référence de style, et le bloc de prompt habituel adapté à une rangée de sept personnages. Les planches servent à choisir les peuples ; chaque personnage de base sera ensuite généré seul, selon la méthode ci-dessous.
+
 ## Contraintes techniques des modèles
 
 - Pose A : bras tendus vers le bas, écartés d'environ 30°, jambes un peu écartées, vue de face à hauteur des yeux, fond blanc, sans ombre.
@@ -75,5 +117,9 @@ Sur la carte, le camp 1 est l'**Aube** (soleil, ordre et lumière) et le camp 2 
 3. **3D** : image_to_3d v3.1, smart low poly, 12 000 faces, texture v3.5, éclairage retiré.
 4. **Squelette** : rig v3.0, biped, spécification unreal, puis `node scripts/align-tripo-skeleton.mjs <rig> <corps de référence> <sortie> <hauteur>`.
 5. **Dans l'éditeur d'apparence**, en Vue de jeu : armes et placements, luminosité, écart des bras. Puis « applique ».
+
+**Variante avec le compte Tripo Studio** (utilisée pour la deuxième série de spectateurs) : l'image est générée ailleurs (nano-banana-3, avec une planche des personnages déjà faits en référence de style), envoyée à Studio, puis image_to_model HD v3.1 à 12 000 faces avec texture et éclairage retiré, rig biped unreal, export GLB. L'export Studio est compressé : `node scripts/decode-meshopt.mjs <export>.glb <sortie>.glb` avant `align-tripo-skeleton.mjs`.
+
+Les spectateurs de l'arène sont vus de loin et nombreux : une fois alignés, `node scripts/lighten-spectators.mjs <modèle.glb>…` les ramène à 3 000 triangles et une texture de 512 px (un modèle déjà allégé est laissé tel quel).
 
 Les modèles générés ne sont pas versionnés (dépôt public) : ils vont dans le bucket S3 des assets.

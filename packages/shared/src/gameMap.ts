@@ -39,10 +39,20 @@ export interface MapObject {
   flame?: MapFlame;
   // Pit under the decor (the great trapdoor of the arena): the ground is cut over this opening, centered on the
   // decor, "length" meters along its x axis and "width" across, for a decor at scale 1. One per map.
-  pit?: { length: number; width: number };
+  // stairs: its steps, that go down from the -x end of the opening over its whole width (rise and tread of a step
+  // in meters, at scale 1) and how many of them a character may walk down ("reach"); once the trapdoor is open, the
+  // opening is entered by these stairs only, its other sides stop the passage.
+  pit?: { length: number; width: number; stairs?: { rise: number; tread: number; reach: number } };
   // Leaf of a trapdoor: where it goes when the trapdoor opens, in meters along its own x and z axes, for a decor at
   // scale 1 (it slides there, and back when the trapdoor closes).
   slide?: { x: number; z: number };
+  // Gate hauled up (the portcullis of a starting pen): how far it rises when the gates open, in meters, for a decor
+  // at scale 1. cap: height (from its foot, at scale 1) above which a part of it is no longer shown as it rises (its
+  // chains, wound in the beam they go into). Raised, it no longer stops the passage.
+  lift?: { height: number; cap?: number };
+  // Windlass of such a gate (its gantry): how many turns its turning part makes while the gates open (the mesh
+  // named "…_Treuil" of the piece, around its own x axis).
+  winch?: number;
   // Émetteur de particules posé sur le décor (fumée d'une cheminée, braises d'un brasero…), visible près du point
   // regardé. Position comme celle de la lumière.
   emitter?: MapEmitter;

@@ -10,5 +10,7 @@ export const CALL_FILES = {
 
 // Roar of the crowd of a sky arena when a fighter falls.
 export const CHEER_FILE = "foule_kill";
+// Its applause, which follows the roar.
+export const APPLAUSE_FILE = "foule_applaudit";
 
-export const AMBIENCE_FILES: string[] = [...LOOP_FILES, CHEER_FILE, ...Object.values(CALL_FILES).flat()].map((name) => `${AMBIENCE_URL}${name}.mp3`);
+export const AMBIENCE_FILES: string[] = [...LOOP_FILES, CHEER_FILE, APPLAUSE_FILE, ...Object.values(CALL_FILES).flat()].map((name) => `${AMBIENCE_URL}${name}.mp3`);

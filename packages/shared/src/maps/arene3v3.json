@@ -97,7 +97,8 @@
     {"id":"a143","asset":"arena-kit/Barre_Auvent","x":-20.169,"y":9.772,"z":9.153,"ry":1.833,"scale":1.5,"collision":"none"},
     {"id":"a144","asset":"arena-kit/Toile_Or","x":-22.96,"y":11.562,"z":9.902,"ry":1.833,"scale":1.5,"collision":"none"},
     {"id":"a47","asset":"arena-kit/Enclos_Depart","x":0,"y":0,"z":21.75,"ry":3.142,"scale":1.5,"collision":"both"},
-    {"id":"a48","asset":"arena-kit/Grille_Enclos","x":0,"y":0,"z":21.9,"ry":3.142,"scale":1.5,"collision":"both"},
+    {"id":"a48","asset":"arena-kit/Grille_Enclos","x":0,"y":0,"z":21.9,"ry":3.142,"scale":1.5,"collision":"both","group":"grille-aube","lift":{"height":2.2,"cap":5.05}},
+    {"id":"a48p","asset":"arena-kit/Portique_Grille","x":0,"y":0,"z":21.9,"ry":3.142,"scale":1.5,"collision":"none","group":"grille-aube","winch":2},
     {"id":"a49","asset":"arena-kit/Pilier_Aube","x":-6.561,"y":0,"z":28.236,"ry":2.88,"scale":1.95,"collision":"both"},
     {"id":"a50","asset":"arena-kit/Pilier_Aube","x":6.561,"y":0,"z":28.236,"ry":3.403,"scale":1.95,"collision":"both"},
     {"id":"a51","asset":"arena-kit/Escalier_Gradin","x":-14.757,"y":0,"z":15.074,"ry":2.225,"scale":1.5,"collision":"both"},
@@ -165,7 +166,8 @@
     {"id":"a167","asset":"arena-kit/Barre_Auvent","x":20.169,"y":9.772,"z":-9.154,"ry":4.974,"scale":1.5,"collision":"none"},
     {"id":"a168","asset":"arena-kit/Toile_Bleue","x":22.961,"y":11.562,"z":-9.901,"ry":4.974,"scale":1.5,"collision":"none"},
     {"id":"a107","asset":"arena-kit/Enclos_Depart","x":0,"y":0,"z":-21.75,"ry":6.283,"scale":1.5,"collision":"both","tint":"#756c9e"},
-    {"id":"a108","asset":"arena-kit/Grille_Enclos","x":0,"y":0,"z":-21.9,"ry":6.283,"scale":1.5,"collision":"both","tint":"#756c9e"},
+    {"id":"a108","asset":"arena-kit/Grille_Enclos","x":0,"y":0,"z":-21.9,"ry":6.283,"scale":1.5,"collision":"both","tint":"#756c9e","group":"grille-crepuscule","lift":{"height":2.2,"cap":5.05}},
+    {"id":"a108p","asset":"arena-kit/Portique_Grille","x":0,"y":0,"z":-21.9,"ry":6.283,"scale":1.5,"collision":"none","tint":"#756c9e","group":"grille-crepuscule","winch":2},
     {"id":"a109","asset":"arena-kit/Pilier_Crepuscule","x":6.561,"y":0,"z":-28.236,"ry":6.021,"scale":1.95,"collision":"both","tint":"#756c9e"},
     {"id":"a110","asset":"arena-kit/Pilier_Crepuscule","x":-6.561,"y":0,"z":-28.236,"ry":6.545,"scale":1.95,"collision":"both","tint":"#756c9e"},
     {"id":"a111","asset":"arena-kit/Escalier_Gradin","x":14.757,"y":0,"z":-15.073,"ry":5.367,"scale":1.5,"collision":"both","tint":"#756c9e"},
@@ -318,7 +320,7 @@
     {"id":"a306","asset":"arena-kit/Banniere_Crepuscule","x":23.681,"y":5.95,"z":-11.445,"ry":1.885,"scale":2,"collision":"none"},
     {"id":"a307","asset":"arena-kit/Statue_Soleil","x":0,"y":4.77,"z":28.2,"ry":3.142,"scale":1.5,"collision":"none"},
     {"id":"a308","asset":"arena-kit/Statue_Lune","x":0,"y":4.77,"z":-28.2,"ry":6.283,"scale":1.5,"collision":"none"},
-    {"id":"trappe-fosse","asset":"arena-kit/Trappe_Fosse","x":0,"z":0,"y":0,"ry":0,"scale":1.5,"collision":"none","group":"trappe","pit":{"length":6,"width":4.6}},
+    {"id":"trappe-fosse","asset":"arena-kit/Trappe_Fosse","x":0,"z":0,"y":0,"ry":0,"scale":1.5,"collision":"none","group":"trappe","pit":{"length":6,"width":3.2,"stairs":{"rise":0.2,"tread":0.3,"reach":6}}},
     {"id":"trappe-vantail-1","asset":"arena-kit/Trappe_Vantail","x":-2.25,"z":0,"y":0,"ry":0,"scale":1.5,"collision":"none","group":"trappe","slide":{"x":-3.12,"z":0}},
     {"id":"trappe-vantail-2","asset":"arena-kit/Trappe_Vantail","x":2.25,"z":0,"y":0,"ry":0,"scale":1.5,"collision":"none","group":"trappe","slide":{"x":3.12,"z":0}}
   ]

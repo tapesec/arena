@@ -9,7 +9,7 @@ import { assetUrl } from "./assets";
 import { MUSIC_LEVELS } from "./audio/AudioManager";
 import { MUSIC } from "./game/commonSounds";
 
-import { AMBIENCE_URL as URL, CALL_FILES, CHEER_FILE } from "./ambienceFiles";
+import { AMBIENCE_URL as URL, APPLAUSE_FILE, CALL_FILES, CHEER_FILE } from "./ambienceFiles";
 
 // Volumes (sous le volume général du jeu).
 const BED = 0.35;
@@ -19,6 +19,9 @@ const CALL = 0.4;
 const CROWD = 0.4;
 // Its roar when a fighter falls, well above its murmur.
 const CHEER = 0.8;
+// The applause that follows the roar: its volume, and how long after the start of the roar it comes in (s).
+const APPLAUSE = 0.7;
+const APPLAUSE_DELAY = 1.6;
 // Shortest time between two roars (s).
 const CHEER_GAP = 1.5;
 // Portée des boucles proches (m) : pleine à côté, muette au-delà.
@@ -68,6 +71,7 @@ export class AmbienceAudio {
   private time = 0;
   private stopped = false;
   private lastCheer = -Infinity;
+  private applause: { source: AudioBufferSourceNode; gain: GainNode } | null = null;
 
   // arena: the sounds of a sky arena in place of those of the banks.
   constructor(output: { context: AudioContext; node: AudioNode }, private readonly arena = false) {
@@ -84,7 +88,10 @@ export class AmbienceAudio {
     this.out.gain.setTargetAtTime(1, this.context.currentTime, 0.8);
     for (const loop of arena ? ARENA_LOOPS : MAP_LOOPS) void this.startLoop(loop);
     // Loaded ahead: the first roar must not come late.
-    if (arena) void this.load(CHEER_FILE);
+    if (arena) {
+      void this.load(CHEER_FILE);
+      void this.load(APPLAUSE_FILE);
+    }
     this.next = CALLS.map((call) => rand(call.every[0] * 0.3, call.every[1]));
   }
 
@@ -142,6 +149,8 @@ export class AmbienceAudio {
       loop.pan.pan.setTargetAtTime(pan * 0.6, now, SMOOTH);
     }
     CALLS.forEach((call, i) => {
+      // No owl, crow nor bell above a sky arena.
+      if (this.arena) return;
       if (this.time < this.next[i]) return;
       this.next[i] = this.time + rand(call.every[0], call.every[1]);
       // Sur sa rive seulement (au milieu de la rivière, les deux à moitié).
@@ -172,16 +181,37 @@ export class AmbienceAudio {
     // Several fall at once (an area hit): one roar, not as many stacked on each other.
     if (this.time - this.lastCheer < CHEER_GAP) return;
     this.lastCheer = this.time;
-    void this.load(CHEER_FILE).then((buffer) => {
-      if (!buffer || this.stopped) return;
-      const source = this.context.createBufferSource();
-      source.buffer = buffer;
-      source.playbackRate.value = rand(0.95, 1.05);
-      const gain = this.context.createGain();
-      gain.gain.value = CHEER;
-      source.connect(gain).connect(this.groups.get("crowd")!);
-      source.start();
+    const at = this.context.currentTime;
+    this.hush();
+    void this.load(CHEER_FILE).then((buffer) => this.shout(buffer, CHEER, at));
+    // The applause comes in as the roar dies down; a new roar cuts the applause of the one before.
+    const roar = this.lastCheer;
+    void this.load(APPLAUSE_FILE).then((buffer) => {
+      if (roar === this.lastCheer) this.applause = this.shout(buffer, APPLAUSE, at + APPLAUSE_DELAY);
     });
+  }
+
+  // One sound of the crowd, played once from the given time of the audio clock.
+  private shout(buffer: AudioBuffer | null, volume: number, at: number): { source: AudioBufferSourceNode; gain: GainNode } | null {
+    if (!buffer || this.stopped) return null;
+    const source = this.context.createBufferSource();
+    source.buffer = buffer;
+    source.playbackRate.value = rand(0.95, 1.05);
+    const gain = this.context.createGain();
+    gain.gain.value = volume;
+    source.connect(gain).connect(this.groups.get("crowd")!);
+    source.start(Math.max(at, this.context.currentTime));
+    return { source, gain };
+  }
+
+  // Ends the applause under way, if any, in a short fade (a hard cut would click).
+  private hush() {
+    if (!this.applause) return;
+    const { source, gain } = this.applause;
+    this.applause = null;
+    const now = this.context.currentTime;
+    gain.gain.setTargetAtTime(0, now, 0.05);
+    source.stop(now + 0.3);
   }
 
   // Volumes des réglettes de l'éditeur, appliqués tout de suite.
@@ -199,6 +229,8 @@ export class AmbienceAudio {
     this.out.gain.setTargetAtTime(0, now, 0.25);
     window.setTimeout(() => {
       for (const loop of this.loops.values()) loop.source.stop();
+      this.applause?.source.stop();
+      this.applause = null;
       this.out.disconnect();
     }, 1200);
   }

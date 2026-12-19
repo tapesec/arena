@@ -6,7 +6,7 @@ import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import { inputToDirection, MOVE_SPEED, NO_INPUT, WATER_SLOW, type MoveInput } from "@arena/shared";
 import { CameraController } from "./game/CameraController";
-import { CharacterAnimator } from "./game/CharacterAnimator";
+import { CharacterAnimator, ROLL_SECONDS } from "./game/CharacterAnimator";
 import type { CharacterAssets, CharacterInstance } from "./game/characterAssets";
 import { gameCharacter } from "./game/gameAppearances";
 import { KeyboardInput } from "./game/KeyboardInput";
@@ -21,6 +21,12 @@ const MAX_SUBSTEP = 0.25;
 export const STEP_UP = 0.6;
 const CHEST = 1.4;
 const GRAVITY = 25;
+// Forced roll: speed of its animation, and the farthest one roll goes (m); beyond, two rolls.
+const ROLL_RATE = 1.5;
+const ROLL_TIME = ROLL_SECONDS / ROLL_RATE;
+const ROLL_REACH = 2.2;
+// How fast a roll climbs back to the ground (m/s).
+const ROLL_CLIMB = 3;
 
 export interface PlayWorld {
   // Hauteur du sol (m).
@@ -50,6 +56,8 @@ export class MapPlayer {
   // Vitesse de chute (m/s, vers le bas).
   private fall = 0;
   private right = 0;
+  // Forced roll under way: from where to where, time spent (s), rolls to do and rolls started.
+  private rolling: { fromX: number; fromZ: number; toX: number; toZ: number; time: number; count: number; started: number } | null = null;
 
   constructor(
     scene: Scene,
@@ -137,12 +145,37 @@ export class MapPlayer {
     return this.controller.camera;
   }
 
+  // Rolls to (x, z), one roll or two with the distance, whatever stands in between: the keys are ignored meanwhile.
+  rollTo(x: number, z: number) {
+    const p = this.root.position;
+    const distance = Math.hypot(x - p.x, z - p.z);
+    if (distance < 0.01) return;
+    const limit = this.world.half - WALK_RADIUS;
+    x = Math.min(limit, Math.max(-limit, x));
+    z = Math.min(limit, Math.max(-limit, z));
+    this.rolling = { fromX: p.x, fromZ: p.z, toX: x, toZ: z, time: 0, count: distance > ROLL_REACH ? 2 : 1, started: 0 };
+    this.root.rotation.y = Math.atan2(x - p.x, z - p.z);
+  }
+
   // Un pas : déplacement, sol, collisions, animation, caméra.
   step(dt: number) {
     const root = this.root;
     const { x: x0, z: z0 } = root.position;
     const dir = inputToDirection({ ...this.keys, yaw: this.controller.yaw });
-    if (dir.x !== 0 || dir.z !== 0) {
+    const rolling = this.rolling;
+    if (rolling) {
+      const total = rolling.count * ROLL_TIME;
+      // One animation per roll (none while the character is still loading: it moves all the same).
+      if (this.animator && rolling.started < rolling.count && rolling.time >= rolling.started * ROLL_TIME) {
+        this.animator.roll(ROLL_RATE);
+        rolling.started++;
+      }
+      rolling.time = Math.min(total, rolling.time + dt);
+      const t = rolling.time / total;
+      root.position.x = rolling.fromX + (rolling.toX - rolling.fromX) * t;
+      root.position.z = rolling.fromZ + (rolling.toZ - rolling.fromZ) * t;
+      if (rolling.time >= total) this.rolling = null;
+    } else if (dir.x !== 0 || dir.z !== 0) {
       root.rotation.y = Math.atan2(dir.x, dir.z);
       // Les pieds dans l'eau (pas sur le pont) : plus lent.
       const wading = this.world.water(root.position.x, root.position.z) && root.position.y < this.world.height(root.position.x, root.position.z) + 0.3;
@@ -158,7 +191,8 @@ export class MapPlayer {
     // Sol : on monte d'un coup une marche, on suit une pente ou un escalier qui descend, on tombe d'un rebord.
     const ground = this.groundAt(root.position.x, root.position.z, root.position.y);
     if (ground >= root.position.y || (this.fall === 0 && ground >= root.position.y - STEP_UP)) {
-      root.position.y = ground;
+      // Out of the stairs of a trapdoor that shuts, the roll climbs back to the ground instead of jumping to it.
+      root.position.y = this.rolling ? Math.min(ground, root.position.y + ROLL_CLIMB * dt) : ground;
       this.fall = 0;
     } else {
       this.fall += GRAVITY * dt;

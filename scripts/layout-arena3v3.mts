@@ -70,7 +70,13 @@ for (const end of [1, -1] as const) {
     }
   }
   onEnd("Enclos_Depart", end, TRACK, 0);
+  // The portcullis and the gantry it is hauled up in: one group, and only the grille stops the passage (while down).
+  // lift: GRILLE_LIFT and GRILLE_CAP of scripts/build-arena-kit.py.
+  const group = end === 1 ? "grille-aube" : "grille-crepuscule";
   onEnd("Grille_Enclos", end, TRACK + 0.1, 0);
+  Object.assign(objects[objects.length - 1], { group, lift: { height: 2.2, cap: 5.05 } });
+  onEnd("Portique_Grille", end, TRACK + 0.1, 0);
+  Object.assign(objects[objects.length - 1], { group, collision: "none", winch: 2 });
   for (const angle of [-SEGMENT, SEGMENT]) onEnd("Pilier", end, OUTER_END + 0.3, angle, PILLAR_SCALE);
   for (const angle of [-52.5, 52.5]) onEnd("Escalier_Gradin", end, SEATS, angle);
   // Straight sides: one piece of each kind per quarter.

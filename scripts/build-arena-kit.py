@@ -36,13 +36,16 @@ TOP_ROW = FIRST_ROW + (ROWS - 1) * RISE
 PEN_ANGLE = math.radians(30)  # a starting pen takes the place of two curved pieces
 PEN_WALL = 0.5
 PEN_HEIGHT = GATE_HEIGHT + 0.18  # as high as the gates, coping included
+GRILLE_HEIGHT = 2.7  # the portcullis that closes a pen
+GRILLE_LIFT = 2.2  # how far up it is hauled: keep in step with "lift" in the map (scripts/layout-arena3v3.mts)
+GRILLE_CAP = GRILLE_HEIGHT + GRILLE_LIFT + 0.15  # underside of the beam its chains go into
 # Great trapdoor in the middle of the sand (sizes for a piece at scale 1; the map lays it at 1.5): its opening, the
 # depth of the pit, and its stairs.
 TRAP_LENGTH = 6.0
-TRAP_WIDTH = 4.6
-TRAP_DEPTH = 2.0
-TRAP_STEPS = 12
-TRAP_TREAD = 1 / 3
+TRAP_WIDTH = 3.2
+TRAP_DEPTH = 4.0
+TRAP_STEPS = 20
+TRAP_TREAD = 0.3
 
 # Materials: the stone ones share one painted texture of dressed blocks (see stone_texture), multiplied by this color.
 COLORS = {
@@ -53,6 +56,12 @@ COLORS = {
     # The slabs of the aisle steps: their own texture of smooth stone, dusty and dirty (see slab_texture).
     "slab": (1.0, 1.0, 1.0),
     "slab_dark": (0.80, 0.78, 0.76),
+    # The planks of the great trapdoor, in two tones: a texture of wood grain (see wood_texture).
+    "plank": tuple(c**2.2 for c in (0.50, 0.36, 0.23)),
+    "plank_dark": tuple(c**2.2 for c in (0.41, 0.29, 0.19)),
+    # The stone of its pit as it sinks into the dark: a texture that goes from pale stone to black (see
+    # fade_texture), read down with the depth.
+    "pit_fade": (1.0, 1.0, 1.0),
 }
 # Plain materials (no texture), as colors seen on screen: the smooth stone of the pillars, in the shade of the blocks,
 # its engraved lines, and the metal of the emblems (gold for Dawn, silver for Dusk).
@@ -68,6 +77,7 @@ PLAIN = {
     # Awnings: cloths of the two camps (white and gold for Dawn, purple and blue for Dusk) and the wood of their poles.
     "cloth_white": (0.96, 0.94, 0.88),
     "cloth_gold": (0.93, 0.72, 0.30),
+    "cloth_black": (0.10, 0.10, 0.11),
     "cloth_purple": (0.50, 0.28, 0.66),
     "cloth_blue": (0.30, 0.33, 0.68),
     "wood": (0.40, 0.28, 0.18),
@@ -80,9 +90,6 @@ PLAIN = {
     "slate_dark": (0.33, 0.31, 0.45),
     # The dark of a passage behind a grille.
     "void": (0.06, 0.06, 0.08),
-    # The planks of the great trapdoor, in two tones.
-    "plank": (0.46, 0.33, 0.21),
-    "plank_dark": (0.37, 0.26, 0.17),
 }
 
 # The texture holds BLOCKS blocks by COURSES courses; a course is COURSE m high, a block about BLOCK m long.
@@ -241,6 +248,85 @@ def slab_texture():
     return image
 
 
+# Old planks, painted flat: the grain runs along the plank (the width of the texture) in long streaks of uneven
+# shade, with thin dark veins, a few knots and scratches. Pale, to be multiplied by the color of each plank.
+def wood_texture():
+    found = bpy.data.images.get("arena_wood")
+    if found:
+        return found
+    rng = random.Random(41)
+    width, height = 256, 256
+
+    # Smooth noise that wraps, stretched: "along" cells over the width, "across" over the height.
+    def layer(along, across):
+        grid = [[rng.random() for _ in range(along)] for _ in range(across)]
+
+        def at(x, y):
+            fx, fy = x * along / width, y * across / height
+            ix, iy = int(fx), int(fy)
+            tx, ty = fx - ix, fy - iy
+            tx = tx * tx * (3 - 2 * tx)
+            a, b = grid[iy % across][ix % along], grid[iy % across][(ix + 1) % along]
+            c, d = grid[(iy + 1) % across][ix % along], grid[(iy + 1) % across][(ix + 1) % along]
+            return (a + (b - a) * tx) * (1 - ty) + (c + (d - c) * tx) * ty
+
+        return at
+
+    streaks, veins, wear = layer(5, 70), layer(9, 128), layer(6, 9)
+    knots = [(rng.uniform(0, width), rng.uniform(0, height), rng.uniform(5, 9)) for _ in range(9)]
+    pixels = [0.0] * (width * height * 4)
+    for y in range(height):
+        for x in range(width):
+            shade = 0.84 + (streaks(x, y) - 0.5) * 0.42 + (wear(x, y) - 0.5) * 0.16
+            vein = veins(x, y)
+            if vein > 0.7:
+                shade *= 1 - min(1.0, (vein - 0.7) * 5) * 0.3
+            for kx, ky, radius in knots:
+                # Knots: dark ovals stretched along the grain, wrapped around the texture.
+                dx = min(abs(x - kx), width - abs(x - kx)) / (radius * 2.2)
+                dy = min(abs(y - ky), height - abs(y - ky)) / radius
+                d = dx * dx + dy * dy
+                if d < 1:
+                    shade *= 0.55 + 0.45 * d
+            shade *= 1 + rng.uniform(-0.035, 0.035)
+            shade = max(0.0, min(1.0, shade))
+            i = (y * width + x) * 4
+            pixels[i], pixels[i + 1], pixels[i + 2], pixels[i + 3] = shade, shade * 0.99, shade * 0.96, 1.0
+    image = bpy.data.images.new("arena_wood", width, height)
+    image.pixels = pixels
+    image.filepath_raw = os.path.join(OUT, "arena_wood.png")
+    image.file_format = "PNG"
+    image.save()
+    return image
+
+
+# Stone that sinks into the dark, from pale (top of the texture) to black (bottom), without a step.
+FADE_TOP = (0.80, 0.76, 0.69)
+FADE_BOTTOM = (0.06, 0.06, 0.08)
+FADE_MARGIN = 0.08
+
+
+def fade_texture():
+    found = bpy.data.images.get("arena_fade")
+    if found:
+        return found
+    width, height = 4, 256
+    pixels = [0.0] * (width * height * 4)
+    for y in range(height):
+        # The two ends are held over a margin: the texture repeats, and from afar one end would bleed into the other.
+        t = max(0.0, min(1.0, (1 - y / (height - 1) - FADE_MARGIN) / (1 - 2 * FADE_MARGIN)))
+        color = [a + (b - a) * t for a, b in zip(FADE_TOP, FADE_BOTTOM)]
+        for x in range(width):
+            i = (y * width + x) * 4
+            pixels[i : i + 4] = [*color, 1.0]
+    image = bpy.data.images.new("arena_fade", width, height)
+    image.pixels = pixels
+    image.filepath_raw = os.path.join(OUT, "arena_fade.png")
+    image.file_format = "PNG"
+    image.save()
+    return image
+
+
 def material(name):
     found = bpy.data.materials.get(name)
     if found:
@@ -267,7 +353,7 @@ def material(name):
         shader.inputs["Base Color"].default_value = (r, g, b, 1)
         return created
     texture = tree.nodes.new("ShaderNodeTexImage")
-    texture.image = slab_texture() if name.startswith("slab") else stone_texture() if name == "stone_light" else stone_texture("arena_stone_wall", 0.84)
+    texture.image = wood_texture() if name.startswith("plank") else fade_texture() if name == "pit_fade" else slab_texture() if name.startswith("slab") else stone_texture() if name == "stone_light" else stone_texture("arena_stone_wall", 0.84)
     tint = tree.nodes.new("ShaderNodeMix")
     tint.data_type = "RGBA"
     tint.blend_type = "MULTIPLY"
@@ -284,6 +370,8 @@ class Piece:
         self.bm = bmesh.new()
         self.uv = self.bm.loops.layers.uv.new("UVMap")
         self.slots = []
+        # Where the piece turns around, when it does (see object).
+        self.origin = None
 
     def slot(self, name):
         if name not in self.slots:
@@ -357,21 +445,42 @@ class Piece:
             j = (i + 1) % len(outline)
             self.face([back[i], back[j], front[j], front[i]], mat)
 
-    def save(self):
+    # Rod along x (a cylinder of a few sides), from x0 to x1 around (y, z).
+    def rod(self, x0, x1, y, z, radius, mat, sides=8):
+        ring = [(y + radius * math.cos(2 * math.pi * i / sides), z + radius * math.sin(2 * math.pi * i / sides)) for i in range(sides)]
+        for i in range(sides):
+            (ya, za), (yb, zb) = ring[i], ring[(i + 1) % sides]
+            self.face([(x0, ya, za), (x0, yb, zb), (x1, yb, zb), (x1, ya, za)], mat)
+        self.cap([(x0, y, z) for y, z in ring], mat)
+        self.cap([(x1, y, z) for y, z in ring], mat, flip=True)
+
+    def object(self):
         self.bm.normal_update()
         bmesh.ops.recalc_face_normals(self.bm, faces=self.bm.faces[:])
+        # A part that turns is saved around its own origin, so that the game only has to rotate it.
+        if self.origin:
+            bmesh.ops.translate(self.bm, verts=self.bm.verts[:], vec=[-c for c in self.origin])
         mesh = bpy.data.meshes.new(self.name)
         self.bm.to_mesh(mesh)
         self.bm.free()
         for name in self.slots:
             mesh.materials.append(material(name))
         obj = bpy.data.objects.new(self.name, mesh)
+        if self.origin:
+            obj.location = self.origin
         bpy.context.scene.collection.objects.link(obj)
+        return obj
+
+    # parts: other pieces saved in the same file, each as a mesh of its own (the game may then hide one of them).
+    def save(self, parts=()):
+        objects = [piece.object() for piece in (self, *parts)]
         bpy.ops.object.select_all(action="DESELECT")
-        obj.select_set(True)
-        bpy.context.view_layer.objects.active = obj
+        for obj in objects:
+            obj.select_set(True)
+        bpy.context.view_layer.objects.active = objects[0]
         bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, f"{self.name}.glb"), use_selection=True, export_apply=True, export_yup=True)
-        bpy.data.objects.remove(obj)
+        for obj in objects:
+            bpy.data.objects.remove(obj)
 
 
 # Blocks of the texture on a flat face, from its own axes: along its most horizontal edge, and up (a wall) or across
@@ -743,13 +852,13 @@ def build():
         crossbeam.box(x, 0, -0.08, 0.08, 0.16, 0.16, top="iron", side="iron")
     crossbeam.save()
 
-    # The cloths of Dusk bear two gold stripes along each side, from the stone to the beam.
+    # The cloths bear two stripes along each side, from the stone to the beam: gold for Dusk, black for Dawn.
     stripes = [(0.035, 0.06), (0.09, 0.115)]
     for name, cloth, valance, striped in [
-        ("Toile_Blanche", "cloth_white", "cloth_gold", False),
-        ("Toile_Or", "cloth_gold", "cloth_white", False),
-        ("Toile_Violette", "cloth_purple", "cloth_blue", True),
-        ("Toile_Bleue", "cloth_blue", "cloth_purple", True),
+        ("Toile_Blanche", "cloth_white", "cloth_gold", "cloth_black"),
+        ("Toile_Or", "cloth_gold", "cloth_white", "cloth_black"),
+        ("Toile_Violette", "cloth_purple", "cloth_blue", "cloth_gold"),
+        ("Toile_Bleue", "cloth_blue", "cloth_purple", "cloth_gold"),
     ]:
         canvas = Piece(name)
         # The cloth runs from the stone down to the crossbeam and lies over it (see AWNING in
@@ -766,9 +875,9 @@ def build():
         bands = [(a, b) for a, b in stripes] + [(1 - b, 1 - a) for a, b in stripes] if striped else []
         cuts = sorted({i / 8 for i in range(9)} | {edge for band in bands for edge in band})
         for u0, u1 in zip(cuts, cuts[1:]):
-            gold = any(a - 1e-9 <= u0 and u1 <= b + 1e-9 for a, b in bands)
+            stripe = any(a - 1e-9 <= u0 and u1 <= b + 1e-9 for a, b in bands)
             for j in range(6):
-                both(canvas, [hang(u0, j / 6), hang(u1, j / 6), hang(u1, (j + 1) / 6), hang(u0, (j + 1) / 6)], "cloth_gold" if gold else cloth)
+                both(canvas, [hang(u0, j / 6), hang(u1, j / 6), hang(u1, (j + 1) / 6), hang(u0, (j + 1) / 6)], striped if stripe else cloth)
         for i in range(16):
             u0, u1 = i / 16, (i + 1) / 16
             a0, a1 = hang(u0, 1), hang(u1, 1)
@@ -1135,28 +1244,97 @@ def build():
     pen.sweep(wall_profile(OUTER_WALL, PEN_HEIGHT - 0.18), arc(OUTER, PEN_ANGLE, 6, origin=TRACK))
     pen.save()
 
-    # Grille of the pen: bars in a frame, as wide as the front of the pen between its walls.
-    grille = Piece("Grille_Enclos")
+    # Grille of the pen, a portcullis: bars in a frame, spiked at the foot, as wide as the front of the pen between
+    # the posts of its gantry. It is hauled up by two chains (see MapObject.lift): they come with it, cut in short
+    # lengths that the game hides one by one as they enter the beam of the gantry, where they wind on the drums.
     width = 2 * TRACK * math.sin(half) - 2 * PEN_WALL
+    gate_w = width - 0.32
     bar = 0.08
-    for x in (-width / 2 + 0.1, width / 2 - 0.1):
-        grille.box(x, 0, 0, 0.2, 0.2, PEN_HEIGHT, top="iron", side="iron")
-    for z in (0.25, PEN_HEIGHT - 0.3):
-        grille.box(0, 0, z, width, 0.12, 0.12, top="iron", side="iron")
-    count = int(width / 0.4)
-    for i in range(1, count):
-        grille.box(-width / 2 + width * i / count, 0, 0, bar, bar, PEN_HEIGHT - 0.1, top="iron", side="iron")
-    grille.save()
+    chain_x = width / 4
+    grille = Piece("Grille_Enclos")
+    count = int(gate_w / 0.4)
+    for i in range(count + 1):
+        x = -gate_w / 2 + bar / 2 + (gate_w - bar) * i / count
+        grille.box(x, 0, 0.14, bar, bar, GRILLE_HEIGHT - 0.14, top="iron", side="iron")
+        h = bar / 2
+        base = [(x - h, -h, 0.14), (x + h, -h, 0.14), (x + h, h, 0.14), (x - h, h, 0.14)]
+        for j in range(4):
+            grille.face([base[(j + 1) % 4], base[j], (x, 0, 0)], "iron")
+    for z in (0.3, GRILLE_HEIGHT / 2 - 0.05, GRILLE_HEIGHT - 0.12):
+        grille.box(0, 0, z, gate_w, 0.1, 0.1, top="iron", side="iron")
+    for x in (-chain_x, chain_x):
+        grille.box(x, 0, GRILLE_HEIGHT - 0.02, 0.14, 0.07, 0.1, top="iron", side="iron")
+
+    # A length of chain: flat links, each turned a quarter from the one before.
+    def chain(piece, x, low, high):
+        pitch = 0.077
+        for k in range(round((high - low) / pitch)):
+            w, d = (0.055, 0.022) if k % 2 == 0 else (0.022, 0.055)
+            piece.box(x, 0, low + k * pitch - 0.012, w, d, pitch + 0.024, top="iron", side="iron")
+
+    lengths = []
+    chain_low = GRILLE_HEIGHT + 0.05
+    steps = round((GRILLE_CAP - chain_low) / 0.23)
+    for i in range(steps):
+        part = Piece(f"Grille_Enclos_Chaine_{i}")
+        low = chain_low + (GRILLE_CAP - chain_low) * i / steps
+        for x in (-chain_x, chain_x):
+            chain(part, x, low, low + (GRILLE_CAP - chain_low) / steps)
+        lengths.append(part)
+    grille.save(lengths)
+
+    # Gantry of the portcullis, which does not move: two timber posts, each a channel the grille runs in, and across
+    # their tops a beam that bears the windlass: an axle on three bearings, a drum above each chain (the chains go
+    # up through the beam and wind on them) and capstan bars at both ends to turn it.
+    gantry = Piece("Portique_Grille")
+    wood = dict(top="plank", side="plank_dark")
+    for sign in (-1, 1):
+        gantry.box(sign * (width / 2 - 0.05), 0, 0, 0.1, 0.32, GRILLE_CAP, **wood)
+        for y in (-0.11, 0.11):
+            gantry.box(sign * (width / 2 - 0.2), y, 0, 0.2, 0.1, GRILLE_CAP, **wood)
+            for z in (0.5, 1.9, 3.3, 4.6):
+                gantry.box(sign * (width / 2 - 0.15), y * 1.5, z, 0.32, 0.014, 0.09, top="iron", side="iron")
+        gantry.box(sign * (width / 2 - 0.5), 0.08, GRILLE_CAP - 0.22, 0.4, 0.4, 0.22, **wood)
+    beam_top = GRILLE_CAP + 0.26
+    gantry.box(0, 0.08, GRILLE_CAP, width + 0.5, 0.5, beam_top - GRILLE_CAP, **wood)
+    for x in (-width / 2 - 0.2, width / 2 + 0.2):
+        gantry.box(x, 0.08, GRILLE_CAP - 0.01, 0.07, 0.52, beam_top - GRILLE_CAP + 0.02, top="iron", side="iron")
+    # The drums stand back from the chains by their radius, so that a chain leaves its drum straight down.
+    drum, axle_y, axle_z = 0.17, 0.17, beam_top + 0.34
+    reach = chain_x + 0.8
+    # What turns as the grille is hauled (see MapObject.winch): the axle, its drums and its bars, a part of its own
+    # around the axle. A stud on each flange and bars of two lengths show it turning.
+    winch = Piece("Portique_Grille_Treuil")
+    winch.origin = (0, axle_y, axle_z)
+    winch.rod(-reach, reach, axle_y, axle_z, 0.045, "iron")
+    for x in (-chain_x - 0.42, 0, chain_x + 0.42):
+        gantry.box(x, axle_y, beam_top, 0.12, 0.3, 0.3, **wood)
+        gantry.box(x, axle_y, beam_top + 0.3, 0.14, 0.2, 0.1, top="iron", side="iron")
+    for x in (-chain_x, chain_x):
+        winch.rod(x - 0.24, x + 0.24, axle_y, axle_z, drum - 0.03, "plank_dark", 10)
+        winch.rod(x - 0.1, x + 0.1, axle_y, axle_z, drum + 0.012, "iron", 10)
+        for end in (x - 0.26, x + 0.24):
+            winch.rod(end, end + 0.02, axle_y, axle_z, drum + 0.06, "iron", 10)
+            winch.box(end + 0.01, axle_y, axle_z + drum + 0.04, 0.05, 0.06, 0.07, top="iron", side="iron")
+        chain(gantry, x, beam_top, axle_z)
+    for sign in (-1, 1):
+        x = sign * reach
+        winch.box(x, axle_y, axle_z - 0.34, 0.04, 0.05, 0.68, top="iron", side="iron")
+        winch.box(x, axle_y, axle_z - 0.025, 0.04, 0.5, 0.05, top="iron", side="iron")
+        for y, z in ((0, 0.32), (0, -0.32), (0.23, 0), (-0.23, 0)):
+            winch.rod(min(x, x + sign * 0.14), max(x, x + sign * 0.14), axle_y + y, axle_z + z, 0.024, "plank", 6)
+    gantry.save([winch])
 
     # Great trapdoor in the middle of the sand. The pit (origin in the middle of its opening, at ground level): a
-    # stone curb around the opening, walls, stairs across its whole width that go down from the +x end, a floor and,
-    # in the wall of the -x end, the dark doorway the beasts come from. The ground of the map is cut over it (see
+    # stone curb around the opening, walls, stairs across its whole width that go down from the +x end into the dark
+    # the beasts come from. The ground of the map is cut over it (see
     # MapObject.pit). Its faces are seen from inside: each one is given both ways.
     half_l, half_w = TRAP_LENGTH / 2, TRAP_WIDTH / 2
     pit = Piece("Trappe_Fosse")
-    curb, lip = 0.3, 0.02
+    curb, lip = 0.3, -0.01
     outer_l, outer_w = half_l + curb, half_w + curb
-    # Curb: four slabs, proud of the sand by a lip; the leaves slide inside the two at the ends.
+    # Curb: four slabs, just under the level of the sand, which covers them until the trapdoor has opened once (the
+    # ground is then cut along their outer edge); the leaves slide inside the two at the ends.
     for x0, x1, y0, y1 in [
         (-outer_l, outer_l, half_w, outer_w),
         (-outer_l, outer_l, -outer_w, -half_w),
@@ -1164,26 +1342,54 @@ def build():
         (-outer_l, -half_l, -half_w, half_w),
     ]:
         pit.box((x0 + x1) / 2, (y0 + y1) / 2, -0.3, x1 - x0, y1 - y0, 0.3 + lip, top="slab", side="slab_dark")
-    # Walls, from under the curb to the floor.
-    for y in (-half_w, half_w):
-        both(pit, [(-half_l, y, -TRAP_DEPTH), (half_l, y, -TRAP_DEPTH), (half_l, y, 0), (-half_l, y, 0)], "stone")
-    for x in (-half_l, half_l):
-        both(pit, [(x, -half_w, -TRAP_DEPTH), (x, half_w, -TRAP_DEPTH), (x, half_w, 0), (x, -half_w, 0)], "stone_dark")
-    # Stairs: the first step under the leaves, the last one is the floor; treads of two tones and dark risers, so
-    # that the steps read from above.
+    # The pit sinks into the dark: only its first steps are seen. Down to "clear" its stone is that of the arena;
+    # from there to "dark" it fades to black along the texture of the "pit_fade" material (the walls start a little
+    # into it, as they are darker than the treads), and below it is black.
+    clear, dark = 0.25, 1.8
+
+    # Where to read the fade texture at this depth: (along, up) as face() takes them.
+    def fade(depth, start=0.0):
+        # Quick to darken at first: the lower steps are lost in the dark.
+        t = start + (1 - start) * max(0.0, min(1.0, (depth - clear) / (dark - clear))) ** 0.65
+        return (BLOCKS / 2, (1 - (FADE_MARGIN + (1 - 2 * FADE_MARGIN) * t)) * COURSES)
+
+    # black: a wall wholly in the dark under its band of stone (the one at the foot of the stairs).
+    def wall(a, b, black=False):
+        (ax, ay), (bx, by) = a, b
+        both(pit, [(ax, ay, -clear), (bx, by, -clear), (bx, by, 0), (ax, ay, 0)], "stone")
+        if black:
+            both(pit, [(ax, ay, -TRAP_DEPTH), (bx, by, -TRAP_DEPTH), (bx, by, -clear), (ax, ay, -clear)], "void")
+            return
+        for face in ([(ax, ay, -dark), (bx, by, -dark), (bx, by, -clear), (ax, ay, -clear)], [(ax, ay, -clear), (ax, ay, -dark), (bx, by, -dark), (bx, by, -clear)][::-1]):
+            uvs = [fade(-z, 0.3) for _, _, z in face]
+            pit.face(face, "pit_fade", uvs)
+        both(pit, [(ax, ay, -TRAP_DEPTH), (bx, by, -TRAP_DEPTH), (bx, by, -dark), (ax, ay, -dark)], "void")
+
+    # A hair behind the inner faces of the curb, which hide their top: two faces in the same plane would flicker.
+    back = 0.002
+    for y in (-half_w - back, half_w + back):
+        wall((-half_l - back, y), (half_l + back, y))
+    for x in (-half_l - back, half_l + back):
+        wall((x, -half_w - back), (x, half_w + back), black=x < 0)
+    # Stairs across the whole pit, from the +x end down to the -x end: the first step under the leaves; treads of
+    # two tones while they are in the light, so that the steps read from above, and risers darker than the treads.
     rise, tread = TRAP_DEPTH / TRAP_STEPS, TRAP_TREAD
     for i in range(TRAP_STEPS):
         x1 = half_l - i * tread
         x0 = x1 - tread if i < TRAP_STEPS - 1 else -half_l
         z = -(i + 1) * rise
-        both(pit, [(x0, -half_w, z), (x1, -half_w, z), (x1, half_w, z), (x0, half_w, z)], "slab" if i % 2 == 0 and i < TRAP_STEPS - 1 else "slab_dark")
-        both(pit, [(x1, -half_w, z), (x1, half_w, z), (x1, half_w, z + rise), (x1, -half_w, z + rise)], "stone_dark")
-    # Doorway in the end wall: a frame of smooth stone around the dark.
-    door_w, door_h = 1.7, 1.45
-    x = -half_l + 0.02
-    both(pit, [(x, -door_w / 2 - 0.14, -TRAP_DEPTH), (x, door_w / 2 + 0.14, -TRAP_DEPTH), (x, door_w / 2 + 0.14, -TRAP_DEPTH + door_h + 0.14), (x, -door_w / 2 - 0.14, -TRAP_DEPTH + door_h + 0.14)], "smooth_dark")
-    x += 0.01
-    both(pit, [(x, -door_w / 2, -TRAP_DEPTH), (x, door_w / 2, -TRAP_DEPTH), (x, door_w / 2, -TRAP_DEPTH + door_h), (x, -door_w / 2, -TRAP_DEPTH + door_h)], "void")
+        # As wide as the walls set back, and the last tread up to the end wall: no slit to see the sky through.
+        side = half_w + back
+        if i == TRAP_STEPS - 1:
+            x0 -= back
+        top = [(x0, -side, z), (x1, -side, z), (x1, side, z), (x0, side, z)]
+        front = [(x1, -side, z), (x1, side, z), (x1, side, z + rise), (x1, -side, z + rise)]
+        if -z <= clear + 1e-6:
+            both(pit, top, "slab" if i % 2 == 0 else "slab_dark")
+            both(pit, front, "stone_dark")
+            continue
+        for face, start in ((top, 0.0), (top[::-1], 0.0), (front, 0.35), (front[::-1], 0.35)):
+            pit.face(face, "pit_fade", [fade(-z, start)] * 4)
     pit.save()
 
     # A leaf of the trapdoor (two of them close the pit; origin in the middle of the leaf, at ground level): planks
@@ -1191,7 +1397,7 @@ def build():
     # beneath it (see MapObject.slide).
     leaf = Piece("Trappe_Vantail")
     leaf_l, top = TRAP_LENGTH / 2, -0.04
-    planks = 14
+    planks = 10
     for i in range(planks):
         y = -half_w + TRAP_WIDTH * (i + 0.5) / planks
         tone = "plank" if i % 2 == 0 else "plank_dark"

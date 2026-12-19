@@ -53,6 +53,14 @@ const ANIMATIONS = {
     "Hit_Head",
     "Death01",
     "Roll",
+    // Spectators of the 3v3 arena: seated in the stands, standing up to cheer.
+    "Sitting_Enter",
+    "Sitting_Exit",
+    "Sitting_Idle_Loop",
+    "Sitting_Idle02_Loop",
+    "Sitting_Idle03_Loop",
+    "Sitting_Nodding_Loop",
+    "Sitting_Talking_Loop",
     // Coup de pied de la Lame.
     "Kick",
     "Dance_Loop",

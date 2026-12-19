@@ -17,6 +17,7 @@ import { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTextur
 import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import { RawTexture } from "@babylonjs/core/Materials/Textures/rawTexture";
 import { Color3, Color4 } from "@babylonjs/core/Maths/math.color";
+import { Axis } from "@babylonjs/core/Maths/math.axis";
 import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
@@ -53,6 +54,8 @@ import { digRiverBed, riverField, type RiverField } from "./riverWater";
 import { BANK_ASSETS, bankProps, paintBanks, shoreDistance, waterCells } from "./riverBanks";
 import { extendPaint, nearestEdge, RIM_WIDTH, rimHeight, rimPaintWeight, rimProps, rimWet, type RimEdge, type RimPaint } from "./mapRim";
 import { AmbienceAudio, BankMusic } from "./ambienceAudio";
+import { Spectators } from "./spectators";
+import { TrapSand } from "./trapSand";
 import { audio } from "./audio/AudioManager";
 import type { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
 import { CreatePlane } from "@babylonjs/core/Meshes/Builders/planeBuilder";
@@ -60,7 +63,7 @@ import { PointLight } from "@babylonjs/core/Lights/pointLight";
 import { Light } from "@babylonjs/core/Lights/light";
 import { Shadows } from "./game/shadows";
 import { MapPlayer } from "./mapPlay";
-import { walkObstacles } from "./mapWalk";
+import { walkObstacles, WALK_RADIUS, type WalkObstacle } from "./mapWalk";
 import { paintPath, pathProps, type PathPoint, type PathStyle } from "./pathTrace";
 import { CreateLines } from "@babylonjs/core/Meshes/Builders/linesBuilder";
 import type { LinesMesh } from "@babylonjs/core/Meshes/linesMesh";
@@ -307,9 +310,12 @@ const NO_BANK = -2;
 // Tint of the ground under the night half of a sky arena: the one given to the decors of Dusk on its map.
 const SKY_ARENA_NIGHT_TINT = "#756c9e";
 // Great trapdoor: seconds its leaves take to slide open or shut, and how far the cut in the ground goes beyond the
-// opening of the pit, under its curb (m, for a decor at scale 1).
+// opening of the pit, to the outer edge of its curb (m, for a decor at scale 1).
 const TRAPDOOR_TIME = 3.5;
-const PIT_MARGIN = 0.15;
+const TRAPDOOR_SOUND = "chaine_ancre_deroule";
+// Part of a windlass that turns (a node of the piece, see MapObject.winch).
+const WINCH_PART = /_Treuil$/;
+const PIT_MARGIN = 0.298;
 // Strength of the lamps of a sky arena (glows, halos on the ground, light on the characters), whatever its light.
 const SKY_ARENA_LAMPS = 0.85;
 
@@ -433,6 +439,22 @@ export class MapStage {
   private trapOpen = false;
   private trapTravel = 0;
   private trapApplied = -1;
+  // Sand covers the trapdoor until it has opened once: the ground is then cut only over the gap between the leaves,
+  // and sand pours from its edges (see TrapSand). sandAgain: asked to be covered again, once shut (editor).
+  private trapSanded = true;
+  private sandAgain = false;
+  private spectators: Spectators | null = null;
+  private trapSand: TrapSand | null = null;
+  private trapChain: { stop(): void } | null = null;
+  // Gates of the starting pens (decors that are hauled up): whether they are asked open, how far they are (0 down,
+  // 1 up) and the travel last given to them.
+  private lifters = new Set<string>();
+  // Their windlasses (decors with a part that turns as the gates move).
+  private winches = new Set<string>();
+  private gatesOpen = false;
+  private gatesTravel = 0;
+  private gatesApplied = -1;
+  private gatesChain: { stop(): void } | null = null;
   private lampsAt: { x: number; z: number } | null = null;
   private lampsStale = true;
   private lampsDirty = true;
@@ -683,6 +705,8 @@ export class MapStage {
     // Camps des zones reçus pendant le chargement (contrôle de zones) : appliqués maintenant que tout est là.
     if (this.zoneOwners.some((owner) => owner !== null)) this.previewZones(this.zoneOwners);
     if (this.viewer && MERGE_DECOR) this.mergeDecor();
+    // The stands of a sky arena fill with spectators.
+    if (map.skyArena) this.spectators = new Spectators(this.scene, objects);
     this.onEdit();
   }
 
@@ -692,7 +716,7 @@ export class MapStage {
   private mergeDecor() {
     const items: MergeItem[] = [];
     for (const object of this.doc?.list() ?? []) {
-      if (object.walkable || fades(object) || object.slide) continue;
+      if (object.walkable || fades(object) || object.slide || object.pit || object.lift || object.winch) continue;
       if (zoneCounterpart(object.asset, 0, object.id) || zoneCounterpart(object.asset, 1, object.id)) continue;
       const anchor = this.anchors.get(object.id);
       if (!anchor?.isEnabled()) continue;
@@ -2976,11 +3000,20 @@ export class MapStage {
     this.litCache = null;
     this.emitterCache = null;
     this.emittersStale = true;
-    if (object.pit) this.pits.add(object.id);
+    if (object.pit) {
+      this.pits.add(object.id);
+      this.trapApplied = -1;
+    }
     if (object.slide) {
       // A leaf of the trapdoor moves: its matrices stay free.
       this.sliders.add(object.id);
       this.trapApplied = -1;
+      return;
+    }
+    if (object.lift || object.winch) {
+      // So does a gate that is hauled up, and the windlass that hauls it.
+      (object.lift ? this.lifters : this.winches).add(object.id);
+      this.gatesApplied = -1;
       return;
     }
     // Les décors ne bougent pas : matrices figées, moins de calculs à chaque image.
@@ -2989,29 +3022,209 @@ export class MapStage {
 
   // Opens or closes the great trapdoor of the map: its leaves slide away over a few seconds.
   setTrapdoor(open: boolean) {
+    if (open === this.trapOpen) return;
     this.trapOpen = open;
+    // Opened again before the sand asked for was laid: that request is over.
+    if (open) this.sandAgain = false;
+    // Whoever stands on the leaves rolls out of the way as they start to move; so does who is on the stairs when
+    // they shut.
+    const feet = this.player?.root.position;
+    const exit = feet && this.sliders.size ? this.pitExit(feet.x, feet.z) : null;
+    if (exit) this.player?.rollTo(exit.x, exit.z);
+    // The chain that hauls the leaves, slowed down to last as long as they move; one at a time (a reversal cuts
+    // the one still running).
+    this.trapChain?.stop();
+    this.trapChain = null;
+    if (!this.sliders.size) return;
+    const started = audio.playTrack(TRAPDOOR_SOUND, { volume: 0.9, rate: 0.6 });
+    void started.then((chain) => {
+      if (!this.disposed && this.trapOpen === open && !this.trapChain) this.trapChain = chain;
+      else chain?.stop();
+    });
+  }
+
+  // Raises or lowers the gates of the starting pens, hauled by their chains over a few seconds.
+  setGates(open: boolean) {
+    if (open === this.gatesOpen) return;
+    this.gatesOpen = open;
+    // The same chain as the trapdoor, one at a time (a reversal cuts the one still running).
+    this.gatesChain?.stop();
+    this.gatesChain = null;
+    if (!this.lifters.size) return;
+    const started = audio.playTrack(TRAPDOOR_SOUND, { volume: 0.9, rate: 0.6 });
+    void started.then((chain) => {
+      if (!this.disposed && this.gatesOpen === open && !this.gatesChain) this.gatesChain = chain;
+      else chain?.stop();
+    });
+  }
+
+  // Gates of the pens, at every frame: on their way up or down, slow to start and to stop. A gate rises inside its
+  // anchor (its "frame" moves), so that the anchor stays where the map says, as for the leaves of the trapdoor.
+  private updateGates(dt: number) {
+    if (!this.lifters.size) return;
+    const target = this.gatesOpen ? 1 : 0;
+    if (this.gatesTravel !== target) this.gatesTravel = Math.max(0, Math.min(1, this.gatesTravel + Math.sign(target - this.gatesTravel) * (dt / TRAPDOOR_TIME)));
+    if (this.gatesTravel === this.gatesApplied) return;
+    this.gatesApplied = this.gatesTravel;
+    const eased = this.gatesTravel * this.gatesTravel * (3 - 2 * this.gatesTravel);
+    // The windlasses turn with the chains: the side the chains hang from goes up as the gates rise.
+    for (const id of this.winches) {
+      const turns = this.doc?.get(id)?.winch ?? 0;
+      // The node of the part (its meshes, one per material, hang from it).
+      for (const node of (this.anchors.get(id)?.getDescendants(false) ?? []) as TransformNode[]) {
+        if (WINCH_PART.test(node.name)) node.rotationQuaternion = Quaternion.RotationAxis(Axis.X, -turns * 2 * Math.PI * eased);
+      }
+    }
+    for (const id of this.lifters) {
+      const object = this.doc?.get(id);
+      const anchor = this.anchors.get(id);
+      const frame = anchor?.getChildren((node) => node.name === "frame", true)[0] as TransformNode | undefined;
+      if (!object?.lift || !anchor || !frame) continue;
+      frame.position.y = object.lift.height * eased;
+      if (object.lift.cap === undefined) continue;
+      // What has gone wholly above the cap is no longer shown: the chains, wound in as the gate rises.
+      const cap = anchor.getAbsolutePosition().y + object.lift.cap * object.scale - 0.01;
+      for (const mesh of anchor.getChildMeshes(false)) {
+        if (!mesh.metadata?.objectId) continue;
+        mesh.computeWorldMatrix(true);
+        mesh.setEnabled(mesh.getBoundingInfo().boundingBox.minimumWorld.y < cap);
+      }
+    }
+  }
+
+  // For who walks there: the trapdoor is shut (or the map has no pit: one walks over it), wide open (its stairs
+  // are used; so is a pit without leaves), or its leaves are moving (nobody steps on its opening).
+  private trapState(): "shut" | "moving" | "open" {
+    if (!this.pits.size) return "shut";
+    if (!this.sliders.size || this.trapTravel === 1) return "open";
+    return this.trapOpen || this.trapTravel > 0 ? "moving" : "shut";
+  }
+
+  // The pit that cuts the ground: the first decor that has one.
+  private pitObject(): MapObject | null {
+    for (const id of this.pits) {
+      const pit = this.doc?.get(id);
+      if (pit?.pit) return pit;
+    }
+    return null;
+  }
+
+  // Open trapdoor: how far below the ground one stands at (x, z), on the stairs of its pit (0 outside its opening
+  // and when it is shut). The stairs go down from the -x end of the decor on the map (the loader mirrors the +x of
+  // the kit); past the steps one may reach, the last of them.
+  private pitDrop(x: number, z: number): number {
+    if (this.trapState() !== "open") return 0;
+    const pit = this.pitObject();
+    const stairs = pit?.pit?.stairs;
+    if (!pit?.pit || !stairs) return 0;
+    const cos = Math.cos(pit.ry);
+    const sin = Math.sin(pit.ry);
+    const lx = ((x - pit.x) * cos - (z - pit.z) * sin) / pit.scale;
+    const lz = ((x - pit.x) * sin + (z - pit.z) * cos) / pit.scale;
+    if (Math.abs(lx) > pit.pit.length / 2 || Math.abs(lz) > pit.pit.width / 2) return 0;
+    const step = Math.min(stairs.reach, Math.floor((pit.pit.length / 2 + lx) / stairs.tread) + 1);
+    return step * stairs.rise * pit.scale;
+  }
+
+  // Where a character standing at (x, z) goes to clear the trapdoor: just past the nearest side of its opening
+  // (null: it is not on it).
+  private pitExit(x: number, z: number): { x: number; z: number } | null {
+    const pit = this.pitObject();
+    if (!pit?.pit) return null;
+    const cos = Math.cos(pit.ry);
+    const sin = Math.sin(pit.ry);
+    const halfL = (pit.pit.length / 2) * pit.scale + WALK_RADIUS;
+    const halfW = (pit.pit.width / 2) * pit.scale + WALK_RADIUS;
+    let lx = (x - pit.x) * cos - (z - pit.z) * sin;
+    let lz = (x - pit.x) * sin + (z - pit.z) * cos;
+    if (Math.abs(lx) >= halfL || Math.abs(lz) >= halfW) return null;
+    const clear = 0.25;
+    if (halfW - Math.abs(lz) <= halfL - Math.abs(lx)) lz = (lz < 0 ? -1 : 1) * (halfW + clear);
+    else lx = (lx < 0 ? -1 : 1) * (halfL + clear);
+    return { x: pit.x + lx * cos + lz * sin, z: pit.z - lx * sin + lz * cos };
+  }
+
+  // Open trapdoor: what stops the passage around its pit. Its two long sides and the end at the foot of the stairs
+  // (one does not fall in), and the stairs themselves beyond the steps one may reach; the end at their top is free.
+  private pitObstacles(): WalkObstacle[] {
+    const pit = this.pitObject();
+    if (!pit?.pit) return [];
+    const s = pit.scale;
+    const halfL = (pit.pit.length / 2) * s;
+    const halfW = (pit.pit.width / 2) * s;
+    const stairs = pit.pit.stairs;
+    // Without stairs, or while the leaves move, the whole opening is closed off.
+    const deep = stairs && this.trapState() === "open" ? halfL - stairs.reach * stairs.tread * s - WALK_RADIUS : halfL;
+    const wall = 0.05;
+    const boxes = [
+      { minX: -halfL, maxX: halfL, minZ: halfW - wall, maxZ: halfW + wall },
+      { minX: -halfL, maxX: halfL, minZ: -halfW - wall, maxZ: -halfW + wall },
+      { minX: Math.min(halfL - wall, -deep), maxX: halfL + wall, minZ: -halfW, maxZ: halfW },
+    ];
+    return boxes.map((box) => ({
+      ...box,
+      x: pit.x,
+      z: pit.z,
+      cos: Math.cos(pit.ry),
+      sin: Math.sin(pit.ry),
+      bottom: pit.y - 100,
+      top: pit.y + 100,
+      reach: Math.hypot(halfL + wall, halfW + wall),
+    }));
+  }
+
+  // Editor: shuts the trapdoor and covers it with sand again, as before its first opening.
+  sandTrapdoor() {
+    this.setTrapdoor(false);
+    this.sandAgain = true;
   }
 
   // Great trapdoor, at every frame: the ground cut over its pit (the pit may have moved in the editor), and its
   // leaves on their way, slow to start and to stop. A leaf slides inside its anchor (its "frame" moves, in the axes
   // of the decor), so that the anchor stays where the map says: the editor reads it to move, turn and save the decor.
   private updateTrapdoor(dt: number) {
+    if (this.sliders.size) {
+      const target = this.trapOpen ? 1 : 0;
+      if (this.trapTravel !== target) this.trapTravel = Math.max(0, Math.min(1, this.trapTravel + Math.sign(target - this.trapTravel) * (dt / TRAPDOOR_TIME)));
+      // Wide open: its sand has all fallen. Shut again in the editor: covered anew if asked.
+      if (this.trapTravel === 1) this.trapSanded = false;
+      if (this.trapTravel === 0 && this.sandAgain) {
+        this.sandAgain = false;
+        this.trapSanded = true;
+        this.trapApplied = -1;
+      }
+    }
+    // A pit without leaves has nothing to hold sand.
+    const sanded = this.trapSanded && this.sliders.size > 0;
+    const eased = this.trapTravel * this.trapTravel * (3 - 2 * this.trapTravel);
     if (this.pits.size) {
       let hole: Parameters<GroundPaintMaterial["setHole"]>[0] = null;
       for (const id of this.pits) {
         const pit = this.doc?.get(id);
         if (!pit?.pit) continue;
-        hole = { x: pit.x, z: pit.z, length: (pit.pit.length + 2 * PIT_MARGIN) * pit.scale, width: (pit.pit.width + 2 * PIT_MARGIN) * pit.scale, ux: Math.cos(pit.ry), uz: -Math.sin(pit.ry) };
+        // Under its sand, the ground is cut only over the gap between the leaves.
+        const open = sanded ? eased : 1;
+        const length = (pit.pit.length + 2 * PIT_MARGIN) * pit.scale * open;
+        const width = (pit.pit.width + 2 * PIT_MARGIN) * pit.scale;
+        const ux = Math.cos(pit.ry);
+        const uz = -Math.sin(pit.ry);
+        hole = { x: pit.x, z: pit.z, length, width, ux, uz };
+        const pouring = sanded && this.trapOpen && this.trapTravel > 0;
+        if (pouring) this.trapSand ??= new TrapSand(this.scene);
+        this.trapSand?.update({ x: pit.x, y: pit.y, z: pit.z, half: length / 2, width: (pit.pit.width / 2) * pit.scale, ux, uz }, pouring);
         break;
       }
       this.groundMaterial?.setHole(hole);
     }
-    if (!this.sliders.size) return;
-    const target = this.trapOpen ? 1 : 0;
-    if (this.trapTravel !== target) this.trapTravel = Math.max(0, Math.min(1, this.trapTravel + Math.sign(target - this.trapTravel) * (dt / TRAPDOOR_TIME)));
     if (this.trapTravel === this.trapApplied) return;
     this.trapApplied = this.trapTravel;
-    const eased = this.trapTravel * this.trapTravel * (3 - 2 * this.trapTravel);
+    // In play, what the sand hides is not drawn: so close under the ground, it would flicker through it. The whole
+    // trapdoor while it is shut under its sand, and its leaves once they have slid away. The editor keeps them, to
+    // pick and move them.
+    const playing = this.viewer || !!this.player;
+    const buried = playing && sanded && this.trapTravel === 0;
+    for (const id of this.pits) this.anchors.get(id)?.setEnabled(!buried);
+    for (const id of this.sliders) this.anchors.get(id)?.setEnabled(!buried && !(playing && this.trapTravel === 1));
     for (const id of this.sliders) {
       const slide = this.doc?.get(id)?.slide;
       const anchor = this.anchors.get(id);
@@ -3031,7 +3244,13 @@ export class MapStage {
     this.flickers.delete(id);
     this.flames?.remove(id);
     this.sliders.delete(id);
-    if (this.pits.delete(id) && !this.pits.size) this.groundMaterial?.setHole(null);
+    this.lifters.delete(id);
+    this.winches.delete(id);
+    this.trapApplied = -1;
+    if (this.pits.delete(id) && !this.pits.size) {
+      this.groundMaterial?.setHole(null);
+      this.trapSand?.stop();
+    }
     this.lampsStale = true;
     this.lampsDirty = true;
     this.litCache = null;
@@ -3230,6 +3449,8 @@ export class MapStage {
     }
     this.mark("rives·particules");
     this.updateTrapdoor(dt);
+    this.updateGates(dt);
+    this.spectators?.update(dt);
     // Fires waver: their glow at every frame, and their halo on the ground with it.
     this.flickerTime += dt;
     for (const flicker of this.flickers.values()) flicker.glow.scaling.setAll(flicker.base * (0.9 + 0.2 * flameFlicker(this.flickerTime, flicker.phase)));
@@ -3251,7 +3472,7 @@ export class MapStage {
   }
 
   // Personnages dans l'eau : un rond autour des jambes de temps en temps à l'arrêt, à la suite en marchant (le sillage),
-  // et des éclaboussures à chaque pas en courant ; le bruit du pas dans l'eau pour son propre personnage seulement (les
+  // et des éclaboussures à chaque pas en courant ; sur le sable sec, du sable remué et un peu de poussière à chaque pas ; le bruit du pas dans l'eau pour son propre personnage seulement (les
   // autres ont leurs pas, voir GameAudio). En jeu, les autres personnages vivants sont donnés par le jeu (waders).
   waders: { id: string; position: { x: number; y: number; z: number } }[] = [];
   private wading = new Map<string, { last: { x: number; z: number } | null; ring: number; step: number; speed: number }>();
@@ -3265,6 +3486,13 @@ export class MapStage {
     for (const id of this.wading.keys()) if (!seen.has(id)) this.wading.delete(id);
   }
 
+  // Sand under the feet at (x, z): painted there, and not the stairs of the open trapdoor.
+  private onSand(x: number, z: number): boolean {
+    const paint = this.paint;
+    const layer = paint?.layers.indexOf("flat-sand") ?? -1;
+    return !!paint && layer >= 0 && paint.weightSum(x, z, [layer]) > 127 && this.pitDrop(x, z) === 0;
+  }
+
   private wade(id: string, p: { x: number; y: number; z: number }, own: boolean, dt: number, ambience: Ambience, seen: Set<string>) {
     seen.add(id);
     let state = this.wading.get(id);
@@ -3275,13 +3503,21 @@ export class MapStage {
     const level = this.map && this.map.waterLevel > NO_WATER ? this.map.waterLevel : -Infinity;
     const surface = Math.max(this.waterSurface(p.x, p.z), level);
     // Les pieds sous l'eau (pas sur le pont, pas sur la berge).
-    if (!(p.y < surface - 0.05)) {
-      state.ring = state.step = state.speed = 0;
-      return;
-    }
     const speed = last ? Math.hypot(p.x - last.x, p.z - last.z) / dt : 0;
     state.speed += (Math.min(speed, 20) - state.speed) * (1 - Math.exp(-6 * dt));
     const moving = state.speed > 0.5;
+    if (!(p.y < surface - 0.05)) {
+      state.ring = 0;
+      // On dry sand (the arena): each step stirs the sand, kicks up a few grains and raises a little dust.
+      state.step -= dt;
+      if (moving && state.step <= 0 && this.onSand(p.x, p.z)) {
+        state.step = 0.3;
+        ambience.emit("sand-print", p.x, p.y + 0.03, p.z);
+        ambience.emit("sand-kick", p.x, p.y + 0.05, p.z, 7);
+        ambience.emit("sand-dust", p.x, p.y + 0.15, p.z, state.speed > 5 ? 2 : 1);
+      }
+      return;
+    }
     // En se mettant à marcher : le prochain rond ne se fait pas attendre.
     if (moving) state.ring = Math.min(state.ring, 0.28);
     state.ring -= dt;
@@ -3303,6 +3539,7 @@ export class MapStage {
   // A fighter fell: the spectators of a sky arena roar.
   crowdCheer() {
     this.ambienceAudio?.cheer();
+    this.spectators?.cheer();
   }
 
   // Ce que le personnage entend : nuit, distance à l'eau (refaite 3 fois par seconde), fontaine et brasero les plus
@@ -3501,7 +3738,7 @@ export class MapStage {
       const object = this.doc?.get(id);
       if (object) placeAnchor(anchor, object);
       // A leaf of the trapdoor keeps moving.
-      if (!this.sliders.has(id)) freeze(anchor, true);
+      if (!this.sliders.has(id) && !this.lifters.has(id) && !this.winches.has(id)) freeze(anchor, true);
     }
     this.selection.clear();
     this.gizmos.attachToNode(null);
@@ -4255,8 +4492,8 @@ export class MapStage {
       return ray.intersectsMeshes(walkable);
     };
     const world = {
-      height: (x: number, z: number) => mapHeight(grids, x, z),
-      obstacles: walkObstacles(this.doc.list(), (asset) => CATALOG_ITEMS.get(asset)),
+      height: (x: number, z: number) => mapHeight(grids, x, z) - this.pitDrop(x, z),
+      obstacles: [] as readonly WalkObstacle[],
       half,
       surface: (x: number, z: number, top: number) => {
         if (!walkable.length) return null;
@@ -4268,6 +4505,16 @@ export class MapStage {
         walkable.length > 0 && cast(x, y, z, dx, 0, dz, length).some((hit) => Math.abs(hit.getNormal(true)?.y ?? 0) < WALL_NORMAL_Y),
       water: (x: number, z: number) => waterLayer >= 0 && paint.weightSum(x, z, [waterLayer]) > 127,
     };
+    // The trapdoor, once open, adds its own obstacles to those of the decors.
+    // So do the gates of the pens, until they are all the way up.
+    const bounds = (asset: string) => CATALOG_ITEMS.get(asset);
+    const decorObstacles = walkObstacles(this.doc.list().filter((o) => !o.lift), bounds);
+    const gateObstacles = walkObstacles(this.doc.list().filter((o) => o.lift), bounds);
+    Object.defineProperty(world, "obstacles", {
+      get: () => [...decorObstacles, ...(this.gatesTravel === 1 ? [] : gateObstacles), ...(this.trapState() === "shut" ? [] : this.pitObstacles())],
+    });
+    // In play, what the sand buries is not drawn (see updateTrapdoor).
+    this.trapApplied = -1;
     this.player = new MapPlayer(this.scene, canvas, this.characters, classId, camp, start, world, onExit, onLoaded);
     // Sons d'ambiance (le clic sur « Jouer » autorise le son).
     audio.unlock();
@@ -4293,6 +4540,7 @@ export class MapStage {
     const player = this.player;
     if (!player) return;
     this.player = null;
+    this.trapApplied = -1;
     const camera = player.camera;
     this.camera.position.copyFrom(camera.globalPosition);
     this.camera.setTarget(player.root.position.clone());
@@ -4327,8 +4575,12 @@ export class MapStage {
   dispose() {
     this.skyArena?.dispose();
     this.flames?.dispose();
+    this.trapSand?.dispose();
+    this.spectators?.dispose();
     this.bossHandle = null;
     this.disposed = true;
+    this.trapChain?.stop();
+    this.gatesChain?.stop();
     this.bossPreview?.model.dispose();
     this.bossPreview = null;
     if (this.viewer) {
@@ -4403,6 +4655,8 @@ function placeAnchor(anchor: TransformNode, object: MapObject) {
 
 // Décor haut qui coupe la vue : estompé quand il cache le personnage (voir buildFaders).
 function fades(object: MapObject): boolean {
+  // A gate that is hauled up shows and hides its own parts as it moves: it never fades.
+  if (object.lift) return false;
   if (object.collision !== "sight" && object.collision !== "both") return false;
   const item = CATALOG_ITEMS.get(object.asset);
   return !!item && (item.max[1] - item.min[1]) * object.scale >= FADE_MIN_HEIGHT;

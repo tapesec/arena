@@ -513,6 +513,12 @@ export class CharacterAssets {
   shadows: Shadows | null = null;
   // Attente avant tout téléchargement (jeu : l'écran de choix de classe passe d'abord, voir lobbyPriority).
   gate: Promise<void> | null = null;
+  // When set, full models are only given these clips (see customAnimationsOf): adapting every clip of the libraries
+  // to each model is slow. For an owner that always asks for the same clips, such as the crowd of spectators.
+  customClips: ReadonlySet<string> | null = null;
+  // When set, full models only keep the tracks of their clips it accepts (bone name, animated property): fewer tracks
+  // to play for an owner that shows many characters from afar.
+  customTracks: ((bone: string, property: string) => boolean) | null = null;
   // Animations Mixamo, reciblées une fois sur un personnage modèle invisible (voir mixamo.ts).
   private mixamo: Promise<AnimationGroup[]> | null = null;
   // Éditeur d'apparence : textures de couleur (variantes, teintes), chargées une fois par fichier et par teinte, avec le
@@ -1061,7 +1067,7 @@ export class CharacterAssets {
     let sources = [...libraries.flatMap((library) => library.animationGroups), ...mixamo];
     if (monster || custom) {
       try {
-        sources = await (monster ? this.monsterAnimationsOf(appearance.model, base, sources) : this.customAnimationsOf(appearance.model, base, sources));
+        sources = await (monster ? this.monsterAnimationsOf(appearance.model, base, sources) : this.customAnimationsOf(appearance.model, base, this.customClips ? sources.filter((group) => this.customClips!.has(group.name)) : sources));
       } catch (error) {
         // Échec : tout ce qui a déjà été créé (pièces, capes et leur balancement, objets, corps) est libéré.
         for (const { node } of attachments) node.dispose(false, false);
@@ -1262,7 +1268,7 @@ export class CharacterAssets {
           for (const { animation, target } of group.targetedAnimations) {
             const name = (target as { name?: string }).name ?? "";
             const node = nodes.get(name);
-            if (!node) continue;
+            if (!node || (this.customTracks && !this.customTracks(name, animation.targetProperty))) continue;
             if (animation.targetProperty !== "position") copy.addTargetedAnimation(animation.clone(), node);
             else if (name === "pelvis") copy.addTargetedAnimation(scaledHipsAnimation(animation, target as TransformNode, node), node);
           }

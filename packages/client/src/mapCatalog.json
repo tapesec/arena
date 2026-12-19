@@ -20978,14 +20978,14 @@
    "name": "Grille_Enclos",
    "category": "arène",
    "min": [
-    -2.606,
+    -2.446,
     0,
-    -0.1
+    -0.05
    ],
    "max": [
-    2.606,
-    3.18,
-    0.1
+    2.446,
+    5.063,
+    0.05
    ],
    "collision": "both"
   },
@@ -21262,6 +21262,23 @@
    "collision": "both"
   },
   {
+   "id": "arena-kit/Portique_Grille",
+   "pack": "arena-kit",
+   "name": "Portique_Grille",
+   "category": "arène",
+   "min": [
+    -2.856,
+    0,
+    -0.424
+   ],
+   "max": [
+    2.856,
+    5.991,
+    0.18
+   ],
+   "collision": "both"
+  },
+  {
    "id": "arena-kit/Potence",
    "pack": "arena-kit",
    "name": "Potence",
@@ -21387,13 +21404,13 @@
    "category": "arène",
    "min": [
     -3.3,
-    -2,
-    -2.6
+    -4,
+    -1.9
    ],
    "max": [
     3.3,
-    0.02,
-    2.6
+    0,
+    1.9
    ],
    "collision": "both"
   },
@@ -21405,12 +21422,12 @@
    "min": [
     -1.5,
     -0.15,
-    -2.3
+    -1.6
    ],
    "max": [
     1.5,
     -0.013,
-    2.3
+    1.6
    ],
    "collision": "none"
   },

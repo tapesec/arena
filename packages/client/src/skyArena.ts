@@ -68,13 +68,13 @@ void main() {
   day += vec3(1.0, 0.93, 0.7) * (smoothstep(0.9988, 0.9993, sun) + 0.45 * pow(max(sun, 0.0), 90.0) + 0.18 * pow(max(sun, 0.0), 8.0));
   day = mix(day, vec3(1.0), cloud * 0.92);
 
-  // Night: dark blue, stars that twinkle, a crescent moon with its halo, clouds barely lit.
+  // Night: dark blue, still stars, some brighter than others, a crescent moon with its halo, clouds barely lit.
   vec3 dark = mix(vec3(0.1, 0.11, 0.26), vec3(0.015, 0.02, 0.08), pow(up, 0.5));
   dark = mix(dark, vec3(0.03, 0.035, 0.11), pow(down, 0.6));
   vec3 cell = floor(d * 140.0);
   float seed = hash3(cell);
   float star = step(0.994, seed) * (1.0 - smoothstep(0.0, 0.6, length(fract(d * 140.0) - 0.5)));
-  star *= 0.6 + 0.4 * sin(time * (1.5 + seed * 40.0) + seed * 100.0);
+  star *= 0.35 + 0.65 * fract(seed * 137.0);
   dark += vec3(0.9, 0.93, 1.0) * star * (1.0 - cloud);
   vec3 moonDir = normalize(vec3(nightDir.x * 0.8, 0.5, nightDir.y * 0.8));
   float moon = dot(d, moonDir);
