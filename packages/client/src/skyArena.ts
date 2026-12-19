@@ -73,7 +73,7 @@ void main() {
   dark = mix(dark, vec3(0.03, 0.035, 0.11), pow(down, 0.6));
   vec3 cell = floor(d * 140.0);
   float seed = hash3(cell);
-  float star = step(0.994, seed) * smoothstep(0.6, 0.0, length(fract(d * 140.0) - 0.5));
+  float star = step(0.994, seed) * (1.0 - smoothstep(0.0, 0.6, length(fract(d * 140.0) - 0.5)));
   star *= 0.6 + 0.4 * sin(time * (1.5 + seed * 40.0) + seed * 100.0);
   dark += vec3(0.9, 0.93, 1.0) * star * (1.0 - cloud);
   vec3 moonDir = normalize(vec3(nightDir.x * 0.8, 0.5, nightDir.y * 0.8));

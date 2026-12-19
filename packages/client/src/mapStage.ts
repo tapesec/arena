@@ -205,7 +205,7 @@ const DUPLICATE_OFFSET = 2;
 export const EDITABLE_MAPS = { arene: "Arène", entrainement: "Entraînement", arene3v3: "Arène 3v3" } as const;
 export type EditableMap = keyof typeof EDITABLE_MAPS;
 const askedMap = new URLSearchParams(window.location.search).get("carte") ?? "";
-export const EDITED_MAP: EditableMap = askedMap in EDITABLE_MAPS ? (askedMap as EditableMap) : "arene";
+export const EDITED_MAP: EditableMap = Object.hasOwn(EDITABLE_MAPS, askedMap) ? (askedMap as EditableMap) : "arene";
 // Brouillon d'édition gardé dans le navigateur, un par carte.
 export const DRAFT_KEY = EDITED_MAP === "arene" ? "arena.mapDraft" : `arena.mapDraft.${EDITED_MAP}`;
 export const MAP_FILE = `/__dev-file/${EDITED_MAP}`;

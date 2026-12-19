@@ -975,7 +975,13 @@ function SelectionPanel({ stage, edit }: { stage: MapStage | null; edit: EditSta
       <label className="appearance-row" title="Couleur multipliée à celles de la pièce (blanc : ses couleurs d'origine)">
         Teinte
         <ColorField value={tints.size === 1 ? [...tints][0] : "#ffffff"} onChange={(v) => set({ tint: v.toLowerCase() === "#ffffff" ? undefined : v })} />
-        {tints.size > 1 && <span>(différentes)</span>}
+        {tints.size > 1 && (
+          <>
+            <span>(différentes)</span>
+            {/* The field shows white for a mixed selection, so picking white there changes nothing: a button resets it. */}
+            <button onClick={() => set({ tint: undefined })}>Retirer</button>
+          </>
+        )}
       </label>
       <label className="appearance-row" title="Lanterne, brasero… : une lueur et un halo au sol, plus visibles de nuit (rive du Crépuscule)">
         <input
