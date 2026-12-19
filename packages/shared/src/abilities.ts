@@ -78,7 +78,6 @@ export type AbilityEffect =
   | { type: "rescue"; stop: number; height: number; airTime: number }
   // Teleports the caster distance meters the way it is moving (the way it faces when standing still).
   | { type: "blink"; distance: number }
-  // Heals the allies within radius meters of where the caster stood before its other effects moved it.
   // A halo left on the ground where the caster stands: it heals the allies within radius meters by amount, now and
   // then every interval seconds, for duration seconds in all (so duration / interval times).
   | { type: "haloHeal"; amount: number; radius: number; duration: number; interval: number }
@@ -1045,7 +1044,6 @@ export function spellRange(ability: AbilityDef, nearSighted: boolean): number {
   return nearSighted && isMagic(ability) ? ability.range * NEAR_SIGHT_FACTOR : ability.range;
 }
 
-// Knockback of an ability, if it has one.
 // Halo left on the ground by an ability (Step of Light), if it has one.
 export function haloOf(ability: AbilityDef | undefined): Extract<AbilityEffect, { type: "haloHeal" }> | undefined {
   return ability?.effects.find((effect): effect is Extract<AbilityEffect, { type: "haloHeal" }> => effect.type === "haloHeal");
@@ -1061,6 +1059,7 @@ export function strikesOf(ability: AbilityDef | undefined): Extract<AbilityEffec
   return ability?.effects.find((effect): effect is Extract<AbilityEffect, { type: "strikes" }> => effect.type === "strikes");
 }
 
+// Knockback of an ability, if it has one.
 export function knockbackOf(ability: AbilityDef | undefined): Extract<AbilityEffect, { type: "knockback" }> | undefined {
   return ability?.effects.find((effect): effect is Extract<AbilityEffect, { type: "knockback" }> => effect.type === "knockback");
 }

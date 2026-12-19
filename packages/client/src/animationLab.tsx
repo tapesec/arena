@@ -912,7 +912,7 @@ class Stage {
     const kept = this.bench.gameView ? { alpha: this.camera.alpha, beta: this.camera.beta, radius: this.camera.radius } : null;
     const moment = this.workshop ? "caster" : this.moment;
     if (moment === "zone") {
-      const radius = getAbility(this.abilityId)?.radius ?? 5;
+      const radius = zoneRadius(getAbility(this.abilityId)) || 5;
       this.camera.setTarget(this.zoneCenter(new Vector3()).addInPlace(new Vector3(0, 1, 0)));
       this.camera.radius = Math.max(8, radius * 2.2);
     } else if (moment === "projectile") {

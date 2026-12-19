@@ -160,11 +160,6 @@ export function OverlayEditor(props: {
                 </label>
               )}
             </div>
-            <Slider label="Battement d'ailes (part de la hauteur)" value={def.flap} min={0} max={0.8} step={0.02} onChange={(v) => set("flap", v)} />
-            {def.flap > 0 && <Slider label="Battements par seconde" value={def.flapSpeed} min={0.5} max={10} step={0.1} onChange={(v) => set("flapSpeed", v)} />}
-            <Slider label="Scintillement (chacun à son tour)" value={def.twinkle} min={0} max={1} step={0.05} onChange={(v) => set("twinkle", v)} />
-            {def.twinkle > 0 && <Slider label="Scintillements par seconde" value={def.twinkleSpeed} min={0.2} max={8} step={0.1} onChange={(v) => set("twinkleSpeed", v)} />}
-            <Slider label="S'envole en disparaissant" value={def.leaveRise} min={0} max={4} step={0.1} unit=" m" onChange={(v) => set("leaveRise", v)} />
           </>
         )}
         {def.layout === "rise" && (
@@ -176,6 +171,15 @@ export function OverlayEditor(props: {
             <Slider label="Taille à la fin de sa vie (×)" value={def.growth} min={0.1} max={4} step={0.05} onChange={(v) => set("growth", v)} />
           </>
         )}
+        {def.layout !== "rise" && (
+          <>
+            <Slider label="Battement d'ailes (part de la hauteur)" value={def.flap} min={0} max={0.8} step={0.02} onChange={(v) => set("flap", v)} />
+            {def.flap > 0 && <Slider label="Battements par seconde" value={def.flapSpeed} min={0.5} max={10} step={0.1} onChange={(v) => set("flapSpeed", v)} />}
+            <Slider label="Scintillement (chacun à son tour)" value={def.twinkle} min={0} max={1} step={0.05} onChange={(v) => set("twinkle", v)} />
+            {def.twinkle > 0 && <Slider label="Scintillements par seconde" value={def.twinkleSpeed} min={0.2} max={8} step={0.1} onChange={(v) => set("twinkleSpeed", v)} />}
+          </>
+        )}
+        <Slider label="S'envole en disparaissant" value={def.leaveRise} min={0} max={4} step={0.1} unit=" m" onChange={(v) => set("leaveRise", v)} />
       </div>
 
       <div className="fx-group">

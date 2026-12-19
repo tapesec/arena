@@ -378,8 +378,8 @@ export class Overlays2D {
     const fadeIn = def.fadeIn > 0 ? Math.min(1, age / def.fadeIn) : 1;
     const fadeOut = live.fading === null ? 1 : Math.max(0, 1 - live.fading / Math.max(def.fadeOut, 1e-3));
     const pulse = 1 - def.pulse * (0.5 - 0.5 * Math.cos(age * def.pulseSpeed * Math.PI * 2));
-    // Flying away: it rises as it fades out, faster and faster.
-    const leaving = def.leaveRise * (1 - fadeOut) ** 2;
+    // Flying away: it rises as it fades out, most of the way while it is still well visible.
+    const leaving = def.leaveRise * (1 - fadeOut ** 2);
     const bob = def.bob * Math.sin(age * def.bobSpeed * Math.PI * 2) + def.lift + leaving;
     // Wing beat: the height squeezed in time.
     const beat = 1 - def.flap * (0.5 - 0.5 * Math.cos(age * def.flapSpeed * Math.PI * 2));

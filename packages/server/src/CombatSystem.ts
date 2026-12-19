@@ -566,8 +566,9 @@ export class CombatSystem {
     return this.applyAbility(caster, ability, targetId, quickened);
   }
 
-  // Effects still to come (AbilityDef.release, the flight of a hook), once their time has come. Nothing happens if
-  // the caster died meanwhile; a target that died or left is not hit.
+  // Effects still to come (AbilityDef.release, the flight of a hook), once their time has come. With a target,
+  // nothing happens if the caster died meanwhile, and a target that died or left is not hit; an effect on a zone
+  // (no target) still happens.
   private resolvePending() {
     if (!this.pending.length) return;
     const due = this.pending.filter((p) => p.at <= this.time);
