@@ -160,14 +160,15 @@ function rockUnder(shape: PlatformShape, heightAt: (x: number, z: number) => num
       const a = k * ROCK_SIDES + i;
       const b = k * ROCK_SIDES + ((i + 1) % ROCK_SIDES);
       // The diagonal changes side from a facet to the next: no regular weave.
-      if ((i + k) % 2) indices.push(a, b, a + ROCK_SIDES, b, b + ROCK_SIDES, a + ROCK_SIDES);
-      else indices.push(a, b, b + ROCK_SIDES, a, b + ROCK_SIDES, a + ROCK_SIDES);
+      // Wound so that the facets face outwards (the light of the scene falls on their outer side).
+      if ((i + k) % 2) indices.push(a, a + ROCK_SIDES, b, b, a + ROCK_SIDES, b + ROCK_SIDES);
+      else indices.push(a, b + ROCK_SIDES, b, a, a + ROCK_SIDES, b + ROCK_SIDES);
     }
   }
   const last = (ROCK_RINGS.length - 1) * ROCK_SIDES;
   const tip = positions.length / 3;
   push(0, low - ROCK_RINGS[ROCK_RINGS.length - 1][0] - 4, 0, 999);
-  for (let i = 0; i < ROCK_SIDES; i++) indices.push(tip, last + i, last + ((i + 1) % ROCK_SIDES));
+  for (let i = 0; i < ROCK_SIDES; i++) indices.push(tip, last + ((i + 1) % ROCK_SIDES), last + i);
   // Boulders adrift: uneven octahedra around the platform, under its edge.
   for (let n = 0; n < 9; n++) {
     const [ox, oz] = outline[Math.floor(((n + 0.3) / 9) * ROCK_SIDES)];
@@ -233,12 +234,16 @@ export function createSkyArena(scene: Scene): SkyArenaScenery {
         under.convertToFlatShadedMesh();
         // Its colors are those of its points.
         rock.diffuseColor = Color3.White();
+        // Its facets look down, away from the light of the scene: the glow of the sea of clouds below lifts them, the
+        // light only sets a facet apart from the next.
+        rock.emissiveColor = new Color3(0.52, 0.52, 0.52);
         rock.backFaceCulling = false;
         under.material = rock;
         under.isPickable = false;
         return;
       }
       rock.diffuseColor = new Color3(0.46, 0.43, 0.47);
+      rock.emissiveColor = Color3.Black();
       const half = size / 2;
       // Points of the edge, one per meter, around the square.
       const edge: [number, number][] = [];

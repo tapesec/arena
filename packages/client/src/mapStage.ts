@@ -665,6 +665,8 @@ export class MapStage {
     for (const object of objects) this.createAnchor(object);
     this.rebuildScatter();
     if (!this.viewer) this.drawStarts();
+    // In game the starts are not drawn: the ground of a sky arena is cut and shaded here.
+    else if (this.skyArena) this.applySkyGround();
     // Camps des zones reçus pendant le chargement (contrôle de zones) : appliqués maintenant que tout est là.
     if (this.zoneOwners.some((owner) => owner !== null)) this.previewZones(this.zoneOwners);
     if (this.viewer && MERGE_DECOR) this.mergeDecor();
@@ -2284,6 +2286,12 @@ export class MapStage {
     return { ux: (second.x - first.x) / length, uz: (second.z - first.z) / length, radius: platform.radius, stretch: platform.stretch };
   }
 
+  // Ground of a sky arena: cut along its platform, its night half shaded.
+  private applySkyGround() {
+    this.shadeNightHalf();
+    this.groundMaterial?.setClip(this.platformShape());
+  }
+
   // Sky arena: the ground of the half under the night sky (that of the second start) takes the slate tint of the
   // decors of Dusk, blended over a few meters across the middle. It borrows the tints of the control zones, which a
   // sky arena does not have: no cost of its own.
@@ -2294,7 +2302,8 @@ export class MapStage {
     if (length < 0.01) return;
     const night = Color3.FromHexString(SKY_ARENA_NIGHT_TINT);
     const tint: [number, number, number] = [night.r, night.g, night.b];
-    const axis: [number, number, number, number] = [(first.x + second.x) / 2, (first.z + second.z) / 2, (second.x - first.x) / length, (second.z - first.z) / length];
+    // Across the middle of the map, as the platform and the rock under it.
+    const axis: [number, number, number, number] = [0, 0, (second.x - first.x) / length, (second.z - first.z) / length];
     const zones = { axis, cuts: [0, 0] as [number, number], blend: 2.5, tints: [[1, 1, 1], tint, tint] as [number, number, number][] };
     this.groundMaterial?.setZones(zones);
     this.rimGround?.setZones(zones);
@@ -2306,8 +2315,9 @@ export class MapStage {
     // A sky arena has neither zones nor objectives; its sky follows the starts.
     this.skyArena?.setAxis(this.starts[0], this.starts[1]);
     if (this.skyArena) {
-      this.shadeNightHalf();
-      this.groundMaterial?.setClip(this.platformShape());
+      // The starts may have moved: the platform and the night follow their line.
+      this.applySkyGround();
+      this.skyArena.setEdge(this.map?.size ?? 0, (x, z) => mapHeight(grids, x, z), this.platformShape());
       return;
     }
     const frame = this.zoneFrame();
@@ -3250,10 +3260,10 @@ export class MapStage {
       this.riverDistance = best;
     }
     const right = camera.getDirection(Vector3.Right());
-    const nearest = (kind: string) => {
+    const nearest = (...kinds: string[]) => {
       let found = { distance: Infinity, pan: 0 };
       for (const source of this.emitterSources()) {
-        if (source.kind !== kind) continue;
+        if (!kinds.includes(source.kind)) continue;
         const dx = source.x - p.x;
         const dz = source.z - p.z;
         const distance = Math.hypot(dx, dz);
@@ -3272,7 +3282,7 @@ export class MapStage {
       night: this.heardNight,
       river: mute ? this.riverDistance : Infinity,
       fountain: mute ? nearest("spray") : far,
-      brazier: mute ? nearest("embers") : far,
+      brazier: mute ? nearest("embers", "ashes") : far,
       volume: mute,
     });
   }
