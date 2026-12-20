@@ -171,6 +171,31 @@ liseré épais en double trait (bande claire, sillon, filet), éclairé d'en hau
 cercle de huit runes autour d'un glyphe (losange traversé d'un trait, deux chevrons), fixes. La croix du
 premier jet est retirée.
 
+## La Boule de feu (2026-12-20, `fireballFx.ts`)
+
+L'Arcaniste lance une grosse boule de feu (sort `firebolt`, 1,5 s d’incantation, 250 dégâts), bien distincte de son
+trait de base (petit trait en spirale). Trois couleurs (palettes de `BoltFx`) : `feu` (orange : corps, ruban, halo),
+`feuRouge` (les langues qui lèchent vers l'arrière), `feuCoeur` (or : la tête, au cœur presque blanc).
+- **Charge** (pendant l'incantation) : une boule d'or grossit entre les deux mains, un peu devant elles, avec une
+  flamme qui monte d'elle, trois langues rouges qui tournent autour en se tordant, un halo et des étincelles qui
+  s'envolent. Elle atteint sa taille à 82 % de l'incantation, se resserre un peu pour le lancer, et sa lumière
+  (4,5 m) éclaire le lanceur. L'ancienne lueur générique des mains en incantation n'est plus ajoutée pour ce sort.
+- **Lancer** : deux gerbes de langues de feu (orange et rouge) et une petite étoile jaillissent des mains ; la tête
+  part étirée (×2,6, ronde en 0,1 s), vite puis en gardant son élan. Une petite flamme reste dans les mains jusqu'à
+  l'impact.
+- **Vol** (0,3 s, le temps de vol des projectiles du jeu : l'impact tombe avec le chiffre de dégâts) : tête ronde de
+  0,85 m (cœur pâle, bord doré) et grand halo, une grande flamme de comète orange derrière elle, quatre langues rouges
+  qui tournent en léchant vers l'arrière, un ruban épais (1,6 m, 7 m au plus) qui suit la cible jusqu'à l'arrivée, des
+  braises qui tombent. Lumière de 6 m.
+- **Impact** (devant la cible, 0,6 m) : grande étoile et bouffées du trait (×2,1), une gerbe de neuf flammes orange et
+  rouges qui jaillit surtout vers le lanceur et vers le haut, un éclat de halo de 5 m, des braises projetées, un
+  anneau au sol de 5,5 m (cœur or, bord rouge) et un éclair de lumière de 8,5 m. Pas de brûlure ensuite : le sort n'a
+  pas de dégâts sur la durée.
+
+Le réglage de la Boule de feu ne garde que son geste et ses sons ; les anciennes particules (charge, traînées de feu
+et de fumée, orbe, explosion, brûlure) sont retirées. Pour la suivre en mouvement, `BoltFx.streak` accepte maintenant
+une fin qui suit la cible (`follow`) et un élan (`ease`).
+
 ## La poussière du sable (2026-12-20, `sandDust.ts`)
 
 Sur le sable de l'arène, des bouffées de sable à la manière de celles du trait : deux tons francs (clair côté
@@ -186,6 +211,38 @@ elles prennent la lumière de la scène (ciel, soleil désaturé, la nuit) et ce
   sillage, jusqu'à 40 cm pour le nuage et la couronne d'arrivée. La lumière reçue est plafonnée : un éclair voisin
   ne les blanchit pas.
 - **Coût** : un seul maillage en instances fines (un appel de dessin), opaque, 160 bouffées au plus.
+
+## Le Mur de glace (2026-12-20, `iceWallFx.ts`)
+
+- **Le geste** : l'Arcaniste saute et frappe le sol (`Sword_GroundPound`) ; le mur sort à l'impact (0,36 s).
+- **La fissure** : une lueur de givre file droit devant au sol sur toute la longueur (0,18 s), une marque `FxMarks`
+  étirée sur le mur (cœur pâle, frange givrée, éclats de lumière en travers).
+- **La montée** : une haie de cristaux jaillit de la fissure, l'un après l'autre de l'Arcaniste vers le bout (0,55 s),
+  en dépassant un peu avant de se poser ; chaque cristal sort blanc et prend sa couleur. Des bouffées de givre
+  éclatent aux deux bouts (`burst` de la palette `glace`).
+- **Debout** : cristaux en aplats (bleu profond à l'ombre, cyan pâle, bords et pointes blancs), un reflet qui court le
+  long de la haie de temps en temps, une lueur froide au sol à leur pied, une lumière bleue sur le sol et les
+  personnages (forte à la montée, douce ensuite).
+- **La fin** : la haie rentre dans le sol en 0,9 s, sa lueur s'éteint, une dernière bouffée de givre.
+- Les cristaux forment un seul mesh par mur, tiré du numéro du mur : tout le monde voit la même haie.
+
+- **La visée** : pendant qu'on vise, la lueur de givre du mur est posée au sol là où il sortirait, et palpite.
+
+## La Nova de givre (2026-12-20, `frostNovaFx.ts`)
+
+- **Le geste** : la fin de `Mixamo_2H_Area_Attack_02`, les mains qui frappent ; la nova part à ce moment (0,39 s).
+- **L'onde** : un éclair bleu-blanc et une bouffée de givre aux pieds de l'Arcaniste ; un anneau de givre court
+  jusqu'au bord de la zone (15 m) en 0,35 s, un second plus fin derrière lui.
+- **Le sol gelé** : derrière le front, un disque givré (`FxMarks`) avec des fissures de lumière qui partent du centre,
+  qui s'efface en 1,6 s.
+- **Les pointes** : 70 cristaux de glace (ceux du Mur, `buildCrystals`) répartis sur la zone sortent du sol au passage
+  du front, penchés vers l'extérieur, puis rentrent ; une lumière bleue forte au départ.
+
+## Les élémentaires de feu (2026-12-20, `elementalModel.ts`)
+
+Le corps est fait des pièces du trait (tête, halo, flammes de `takePiece`, palette `flamme`) : voir
+`direction-artistique.md`. Leur boule de feu est un trait de base (`basicBolt`, palette `flamme`) qui part de devant
+leur visage ; une bouffée de flammes à leur apparition et à leur mort.
 
 ## Pour un nouveau sort
 

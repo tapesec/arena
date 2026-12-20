@@ -36,6 +36,8 @@ import { SKIRMISH_BOT_LEVELS, createSkirmishBrain, type SkirmishBot } from "./bo
 import { CombatMeter, readTeam, type Fighter } from "./bots/skirmishReading";
 import { Pathfinder } from "./bots/Pathfinder";
 import { CombatSystem } from "./CombatSystem";
+import { Summons } from "./combat/Summons";
+import { syncWalls } from "./combat/walls";
 import { reportError } from "./errorReporting";
 import { claimName, nameKey, randomName } from "./names";
 import { PlayerRuntime, initVitals } from "./PlayerRuntime";
@@ -73,6 +75,13 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
     },
     sendTo: (playerId, type, message) => this.clients.getById(playerId)?.send(type, message),
     announce: (type, message) => this.broadcast(type, message),
+    walls: (walls) => syncWalls(this.state, walls, (id) => this.state.players.get(id)?.team ?? 0),
+    summon: (caster, target, effect) => this.summons.spawn(caster, target, effect),
+  });
+  // The Arcanist's fire elementals (see combat/Summons.ts).
+  private summons = new Summons(this.combat, {
+    addState: (id, state) => this.state.players.set(id, state),
+    removeState: (id) => this.state.players.delete(id),
   });
   // Built on the arena at the start of the match (its grid is the one of the map in force when it is created).
   private pathfinder: Pathfinder | null = null;
@@ -113,8 +122,8 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
     toggleAttack: (client: Client) => this.onMap(() => this.acting && this.combat.toggleAttack(client.sessionId)),
     cast: (client: Client, message: unknown) =>
       this.onMap(() => {
-        const abilityId = (message as { abilityId?: unknown } | null)?.abilityId;
-        if (typeof abilityId === "string" && this.acting) this.combat.useAbility(client.sessionId, abilityId);
+        const { abilityId, aim } = (message ?? {}) as { abilityId?: unknown; aim?: unknown };
+        if (typeof abilityId === "string" && this.acting) this.combat.useAbility(client.sessionId, abilityId, false, typeof aim === "number" ? aim : null);
       }),
     // Sent by clients of the 8v8 format (orders to bots, roll, performance): nothing to do with them here.
     order: () => {},
@@ -285,17 +294,14 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
     return id;
   }
 
-  // Classes of the bots of each team, from what its players picked: a Priest if none of them plays one, Guardians for
-  // the rest.
+  // Classes of the bots of each team, from what its players picked: the bots first take the Priest and the Arcanist
+  // that none of them plays (decided 2026-12-20: each side has its Arcanist), then Guardians for the rest.
   private assignBotClasses() {
     if (this.phase !== "classSelect") return;
     for (const team of TEAMS) {
       const members = [...this.state.players.values()].filter((p) => p.team === team);
-      let priest = members.some((p) => !p.isBot && p.classId === "pretre");
-      for (const bot of members.filter((p) => p.isBot)) {
-        bot.classId = priest ? "gardien" : "pretre";
-        priest = true;
-      }
+      const missing: ClassId[] = (["pretre", "arcaniste"] as ClassId[]).filter((c) => !members.some((p) => !p.isBot && p.classId === c));
+      for (const bot of members.filter((p) => p.isBot)) bot.classId = missing.shift() ?? "gardien";
     }
   }
 
@@ -483,7 +489,7 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
   // What each team reads of the fight (two clocks, its target, the ally in danger), given to its bots.
   private readTeams() {
     const fighters: Fighter[] = [...this.combat.players.values()]
-      .filter((p) => p.alive)
+      .filter((p) => p.alive && !p.owner)
       .map((p) => ({
         id: p.id,
         team: p.state.team,
@@ -523,6 +529,7 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
     this.roundElapsed += dt;
     this.updateGates();
     this.updateBots(dt);
+    this.summons.update(dt);
     this.combat.tick(dt);
     this.updateShrink(dt);
     this.checkRound();
@@ -541,7 +548,7 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
   private inPens() {
     const zones = [startZoneOf(0, false), startZoneOf(1, false)];
     return [...this.combat.players.values()].flatMap((runtime) => {
-      const pen = runtime.alive ? zones.find((zone) => insidePen(runtime.state, zone)) : undefined;
+      const pen = runtime.alive && !runtime.owner ? zones.find((zone) => insidePen(runtime.state, zone)) : undefined;
       return pen ? [{ runtime, pen }] : [];
     });
   }
@@ -581,10 +588,13 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
   private checkRound() {
     const state = this.state;
     const alive = [0, 0];
-    state.players.forEach((p) => (alive[p.team] += p.hp > 0 ? 1 : 0));
+    state.players.forEach((p) => (alive[p.team] += p.hp > 0 && !p.owner ? 1 : 0));
     state.alive0 = alive[0];
     state.alive1 = alive[1];
     if (alive[0] > 0 && alive[1] > 0) return;
+    // The round is over: summoned units leave, ice walls melt.
+    this.summons.clear();
+    this.combat.clearWalls();
     const winner = alive[0] === 0 && alive[1] === 0 ? ROUND_DRAW : alive[0] > 0 ? 0 : 1;
     state.roundWinner = winner;
     if (winner === 0) state.wins0++;

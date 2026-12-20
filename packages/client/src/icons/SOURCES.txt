@@ -60,6 +60,9 @@ wordOfRest ← delapouite/peace-dove
 holyShockwave ← lorc/explosion-rays
 faithCall ← delapouite/pull
 lightStep ← lorc/teleport
+iceWall ← lorc/crystal-growth
+fireElementals ← lorc/imp
+elementalBolt ← (copie de firebolt)
 Effets sans compétence propre (icons/effects/) :
 stun ← delapouite/knocked-out-stars
 root ← delapouite/tree-roots

@@ -93,7 +93,9 @@ Premier prototype jouable (2026-12-19), bouton « Arène 3v3 » de l'accueil (`S
 `packages/shared/src/skirmish.ts`) :
 
 - **Salle d'attente** : choix du camp (Aube ou Crépuscule, parmi les places encore tenues par des bots), de la classe
-  (Gardien ou Prêtre) et bouton « Prêt ». La partie part quand tous les joueurs sont prêts, ou au bout de 45 s.
+  (Gardien, Prêtre ou Arcaniste) et bouton « Prêt ». La partie part quand tous les joueurs sont prêts, ou au bout de 45 s.
+  Les bots d'une équipe prennent d'abord le Prêtre et l'Arcaniste qu'aucun de ses joueurs ne joue, puis des Gardiens
+  (2026-12-20 : chaque camp a son Arcaniste).
 - **Quatre compétences de départ** (2026-12-19 à trois, deux au premier jet ; la quatrième le 2026-12-20) : Gardien,
   Coup puissant, Charge, Coup de bouclier et Garde (la Charge a repris le 2026-12-20 la place du Bond protecteur, qui
   l'avait remplacée la veille) ; Prêtre, Soin, Châtiment, Pas de lumière et Onde de choc sacrée. Les bots jouent avec
@@ -251,6 +253,44 @@ sont provisoires.
   - *Appel de la foi* : l'allié ne peut rien faire pendant le vol (0,7 s) et son incantation est coupée.
   - *Pas de lumière* : refusé sous root ; un mur arrête la téléportation ; le halo soigne aussi le Prêtre.
 - **À faire** : décider quelles compétences actuelles elles remplacent dans le choix du joueur.
+
+### Arcaniste : quatre compétences pour le 3v3 (2026-12-20)
+
+L'Arcaniste entre dans le 3v3 (lobby : Gardien, Prêtre, Arcaniste). Sa barre : **Boule de feu, Mur de glace,
+Élémentaires de feu, Nova de givre**, plus son trait de base. Règles écrites sur le serveur (tests dans `CombatSystem.test.ts`),
+valeurs provisoires.
+
+| Compétence | Effet | Recharge | Geste |
+|---|---|---|---|
+| **Boule de feu** (`firebolt`, ex-« Trait de feu ») | 1,5 s d’incantation (2 s jusqu’au 2026-12-20), 250 dégâts. Effet redessiné dans la DA des sorts (`fireballFx.ts`). | — | `Mixamo_Casting_Spell` |
+| **Mur de glace** (`iceWall`) | Instantané, **visé** : un mur de 10 m part à 50 cm devant les pieds de l'Arcaniste, dans la direction tracée, pour 10 s (0,8 m d'épaisseur). Personne ne le traverse en marchant ; une téléportation, un bond ou une projection passent par-dessus. | 30 s | `Sword_GroundPound` (le mur sort à l'impact, 0,36 s) |
+| **Élémentaires de feu** (`fireElementals`) | 1,5 s d'incantation : 3 élémentaires foncent sur la cible, la suivent en tournant autour d'elle à 3 m et lui lancent des boules de feu (5 m au plus, 30 dégâts, une par seconde). Ils durent 20 s ; un coup quelconque tue un élémentaire. | 45 s | `Mixamo_2H_Magic_Attack_04` |
+| **Nova de givre** (`frostNova`) | Devient instantanée (2026-12-20) : root 12 s des ennemis à 15 m, les dégâts le brisent ; les racines prennent quand les mains frappent (0,39 s). Effet refait dans la DA (`frostNovaFx.ts`). | 30 s (60 s jusqu’au 2026-12-20) | fin de `Mixamo_2H_Area_Attack_02` |
+
+- **Visée du Mur de glace** : sur ordinateur, la touche (ou la case) trace le mur au sol depuis l'Arcaniste vers la
+  souris ; un clic gauche (ou la touche à nouveau) le lance, Échap renonce. Sur mobile, le pouce posé sur le bouton et
+  glissé trace la direction (comme les sorts visés des MOBA sur téléphone), le relâcher lance ; un simple toucher le
+  lance droit devant. Le serveur reçoit la direction avec la compétence (`aimed`) et le mur la suit même si
+  l'Arcaniste se tourne avant qu'il sorte.
+- **Le Gel** reste tel qu'il était (incantation de 1,5 s, root 10 s), hors de la barre du 3v3.
+- **Choix faits, à confirmer** :
+  - *Mur* : il bloque le déplacement seulement, **pas la ligne de vue** (les sorts passent au-dessus). Il arrête une
+    Charge ; il arrête aussi les élémentaires. Qui se trouve là où il surgit est poussé dehors, du côté le plus proche.
+  - *Élémentaires* : renvoyés si l'Arcaniste meurt et à la fin de la manche ; ni annonce de mort ni comptés parmi les
+    vivants de la manche ; leurs dégâts comptent pour l'Arcaniste. Sans cible, ils prennent celle de l'Arcaniste, ou
+    l'ennemi le plus proche de lui (20 m).
+- **Bot Arcaniste** (`skirmishBots.ts`, notes) : Nova de givre sur la mêlée qui arrive ou qui tue un allié proche, fuite
+  de la mêlée, Boule de feu sur la cible commune. Ses **élémentaires** vont plutôt sur un lanceur de sorts ennemi (la
+  cible commune si c'en est un) : un Gardien les écrase d'un coup. Le **Mur de glace** coupe la route d'un ennemi de
+  mêlée qui court vers l'allié en danger, ou vers un allié lanceur de sorts qu'il vise. Le mur part de ses pieds, donc
+  l'Arcaniste se place d'abord sur le côté du chemin (`wallSpot`), puis le lève en travers (`wallCut`), en coupant le
+  chemin au plus droit et avec le plus long détour.
+- **Les élémentaires ennemis** sont abattus par tous les bots (2026-12-20) : le Prêtre et l'Arcaniste à l'attaque
+  automatique (un trait suffit), le Gardien d'un coup. Ils visent ceux qui sont proches ou qui poursuivent leur équipe,
+  d'autant plus vite qu'ils frappent le bot ou l'allié en danger ; les soins urgents passent avant. Dans les matchs
+  de bots, un élémentaire vit 2 à 13 s au lieu de 20.
+- **Les élémentaires** existent en deux versions : dessinés en code dans la DA des sorts (par défaut), ou le modèle
+  Tripo Studio (`?elemental=tripo` dans l'adresse). Voir `direction-artistique.md`.
 
 ## Proposé, non tranché
 

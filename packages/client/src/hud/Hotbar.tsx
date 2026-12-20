@@ -100,7 +100,7 @@ export function AbilitySlot({
   tooltip?: boolean;
   className?: string;
   style?: CSSProperties;
-} & Pick<HTMLAttributes<HTMLDivElement>, "onClick" | "onPointerDown" | "onMouseEnter" | "onMouseLeave">) {
+} & Pick<HTMLAttributes<HTMLDivElement>, "onClick" | "onPointerDown" | "onMouseEnter" | "onMouseLeave" | "onPointerMove" | "onPointerUp" | "onPointerCancel" | "onLostPointerCapture">) {
   const self = useHudStore((s) => s.self);
   const target = useHudStore((s) => s.target);
   const cooldownEnds = useHudStore((s) => s.cooldownEnds);

@@ -11,6 +11,7 @@ import {
   type MovementBody,
   type MovementEffect,
   type Position,
+  type WallLine,
 } from "@arena/shared";
 
 // Prédiction du déplacement de son propre personnage : sans elle, il ne bouge qu'au retour du serveur (ping + tic
@@ -72,6 +73,8 @@ export interface PredictionContext {
   confine: ((pos: Position) => Position) | null;
   // Simulation time of the server (ms) sent with the position: its clock, whatever the network does to arrival times.
   serverTime: number;
+  // Ice walls standing (the Arcanist's Ice Wall): held behind them as on the server.
+  walls?: readonly WallLine[];
 }
 
 export class MovementPredictor {
@@ -251,6 +254,7 @@ export class MovementPredictor {
           lock,
           target: lock && target ? { x: target.x + velocity.x * at, z: target.z + velocity.z * at } : null,
           confine: context.confine,
+          walls: context.walls,
         });
         body =
           fraction < 1

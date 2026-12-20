@@ -55,6 +55,7 @@ import { ABILITY_FX, PROJECTILE_TRAVEL_TIME, isProjectile, shootsBolts, launchDe
 import { SpellEffects } from "./game/SpellEffects";
 import { GUARD_SPELLS, type GuardActor } from "./game/guardFx";
 import { HOLY_SPELLS, type HolyActor } from "./game/holyFx";
+import { FIREBALL_SPELLS } from "./game/fireballFx";
 import { MELEE_SPELLS, type MeleeActor } from "./game/meleeFx";
 import { SHOT_CLIP, createShotGesture, liveBonePosition, setShotTimeScale, type ShotGesture } from "./game/shotGesture";
 import { BODY_CENTER, codeImpact, codeProjectile, codeSoundTracks, codeStatus, codeZone } from "./game/codeVisuals";
@@ -721,7 +722,7 @@ class Stage {
       root: this.holder,
       isAlive: true,
       get state() {
-        const cast = lab.holyCast && HOLY_SPELLS.has(lab.abilityId) ? lab.holyCast : null;
+        const cast = lab.holyCast && (HOLY_SPELLS.has(lab.abilityId) || FIREBALL_SPELLS.has(lab.abilityId)) ? lab.holyCast : null;
         return { castAbility: cast ? lab.abilityId : "", castElapsed: cast?.elapsed ?? 0, castDuration: cast?.duration ?? 0, castTarget: cast ? CODE_DUMMY : "", castSeq: lab.holySeq, team: 0, forced: "" };
       },
       hasEffect: () => false,
@@ -941,6 +942,7 @@ class Stage {
       this.codeFx.holy.onCombat(due.event, byId(due.event.sourceId), byId(due.event.targetId));
     }
     this.codeFx.holy.update(dt, [caster, target], byId);
+    this.codeFx.fireball.update(dt, [caster, target]);
     this.tickGuard(dt);
   }
 
@@ -1515,6 +1517,10 @@ class Stage {
       };
       this.codeFx.play(this.abilityId, this.holder, target, tuned, undefined, this.instance);
       if (HOLY_SPELLS.has(this.abilityId)) this.releaseHoly();
+      if (FIREBALL_SPELLS.has(this.abilityId)) {
+        const actors = this.holy();
+        this.codeFx.fireball.onAbility(this.abilityId, actors.caster, actors.target);
+      }
       if (MELEE_SPELLS.has(this.abilityId)) this.releaseMelee();
       if (GUARD_SPELLS.has(this.abilityId)) this.releaseGuard();
       // Résurrection de zone : le mannequin fait l'allié relevé (en jeu, à la réception de son événement de combat).

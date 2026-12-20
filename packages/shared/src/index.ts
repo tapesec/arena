@@ -18,3 +18,4 @@ export * from "./mapGeometry";
 export * from "./arenaMap";
 export * from "./training";
 export * from "./skirmish";
+export * from "./iceWalls";

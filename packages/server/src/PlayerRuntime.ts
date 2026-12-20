@@ -49,6 +49,9 @@ export function initVitals(state: PlayerState, classDef: ClassDef) {
 
 // Tout ce que le serveur sait d'un joueur, y compris ce qui n'est jamais envoyé aux clients.
 export class PlayerRuntime {
+  // A summoned unit (the Arcanist's fire elementals): who summoned it. It is not a player: not counted among the
+  // standing, not announced when it dies, its damage counts for its summoner.
+  owner: string | null = null;
   input: MoveInput = NO_INPUT;
   targetId: string | null = null;
   // Temps restant avant le prochain coup d'attaque automatique.
@@ -66,6 +69,10 @@ export class PlayerRuntime {
   // Ability pressed during the global cooldown, used as soon as it ends (the last press wins).
   queuedAfterGlobal = "";
   queuedAfterGlobalAt = 0;
+  // The direction (radians, like facing) of an aimed ability pressed during the global cooldown, and that of the
+  // last aimed ability used (what its effects follow at their release, see AbilityDef.aimed).
+  queuedAim: number | null = null;
+  aim: number | null = null;
   // Cible visée à l'appui de la technique en attente (state.queuedAbility) : en changer l'abandonne.
   queuedTargetId: string | null = null;
   // Dernière fois (temps de la partie) où il a été touché ou a agi : le Chant de vitesse ne l'accélère qu'après

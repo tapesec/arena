@@ -3,7 +3,9 @@ import { getAbility } from "./abilities";
 export type ClassId = "gardien" | "arcaniste" | "pretre" | "barde" | "lame";
 // Boss neutres (troisième camp, voir BOSS_TEAM) : pas jouables, absents de l'écran de choix.
 export type BossId = "kraken";
-export type UnitClassId = ClassId | BossId;
+// Units summoned by a player (2026-12-20): on its team, for a while (see server/src/combat/Summons.ts).
+export type SummonId = "fireElemental";
+export type UnitClassId = ClassId | BossId | SummonId;
 
 export type Passive = "shieldBlock";
 
@@ -60,7 +62,8 @@ const list: ClassDef[] = [
     maxHp: 900,
     autoAttack: { damage: 40, interval: 2, range: 25 },
     abilities: ["firebolt", "burn", "frostbolt", "blast", "frostNova", "nearSight", "concentration", "arcanePower"],
-    unlockable: ["freeze", "bubble"],
+    // The 3v3 catalogue (2026-12-20): Ice Wall and Fire Elementals.
+    unlockable: ["freeze", "bubble", "iceWall", "fireElementals"],
     passives: [],
   },
   {
@@ -126,6 +129,30 @@ export const BOSSES: Record<BossId, BossDef> = {
 
 export function getClass(id: string): ClassDef | undefined {
   return Object.prototype.hasOwnProperty.call(CLASSES, id) ? CLASSES[id as ClassId] : undefined;
+}
+
+// The Arcanist's fire elementals (2026-12-20): little flying balls of fire with a grumpy face. One hit point: any hit
+// kills one. They fly a little faster than a runner (speed, a multiplier of the run speed) and throw elementalBolt.
+export type SummonDef = Omit<ClassDef, "id"> & { id: SummonId; speed: number; attack: string; height: number };
+export const SUMMONS: Record<SummonId, SummonDef> = {
+  fireElemental: {
+    id: "fireElemental",
+    name: "Élémentaire de feu",
+    role: "Invocation",
+    summary: "Petite boule de feu volante invoquée par l'Arcaniste : elle suit sa cible et lui lance des boules de feu.",
+    maxHp: 1,
+    autoAttack: { damage: 0, interval: 1 },
+    abilities: ["elementalBolt"],
+    passives: [],
+    speed: 1.3,
+    attack: "elementalBolt",
+    // How high it flies (m, its centre above the ground): the client draws it there.
+    height: 1.6,
+  },
+};
+
+export function isSummon(id: string): id is SummonId {
+  return Object.prototype.hasOwnProperty.call(SUMMONS, id);
 }
 
 export function isBoss(id: string): id is BossId {

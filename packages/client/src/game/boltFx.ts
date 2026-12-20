@@ -253,8 +253,8 @@ const IMPACT_LIGHT = { radius: 5.5, intensity: 1.4 };
 const UP = Vector3.UpReadOnly;
 
 type Kind = "flame" | "head" | "halo" | "star" | "puff" | "ribbon";
-// Pieces another effect may hold (see takePiece): the flame and its halo.
-export type HeldPiece = "flame" | "halo";
+// Pieces another effect may hold (see takePiece): the flame, its halo, the head of a bolt.
+export type HeldPiece = "flame" | "halo" | "head";
 
 // A streak of light along a straight line (see BoltFx.streak): its head runs from one end to the other in `run`
 // seconds, its tail follows, then it fades.
@@ -287,6 +287,10 @@ export interface StreakOptions {
   jag?: number;
   // It gives off the light of a bolt's head while it runs.
   light?: boolean;
+  // Its head leaves fast and keeps its momentum (see easedProgress; 0: steady).
+  ease?: number;
+  // Where its end is now, each frame (a moving target); null: where it was given.
+  follow?: (() => Vector3 | null) | null;
 }
 // Times a second a jagged streak takes a new shape.
 const JAG_REDRAW = 22;
@@ -330,7 +334,13 @@ interface Impact {
 
 // Share of the way done at this share of the flight time: faster at first, still arriving at the same moment.
 function flightProgress(time: number): number {
-  return Math.min(1, time + EASE * time * (1 - time) * (1 - time));
+  return easedProgress(time, EASE);
+}
+
+// The same with a momentum of one's own (0: steady), for the effects that run beside a streak (see StreakOptions.ease).
+export function easedProgress(time: number, ease: number): number {
+  const t = Math.max(0, time);
+  return Math.min(1, t + ease * t * (1 - t) * (1 - t));
 }
 
 export class BoltFx {
@@ -419,7 +429,7 @@ export class BoltFx {
     if (!this.colors[palette]) return;
     const ribbon = this.take("ribbon", palette);
     ribbon.setEnabled(true);
-    const options: Required<StreakOptions> = { width: RIBBON_WIDTH, tail: 0.55, hold: 0, fade: FADE, jag: 0, light: true, ...given };
+    const options: Required<StreakOptions> = { width: RIBBON_WIDTH, tail: 0.55, hold: 0, fade: FADE, jag: 0, light: true, ease: 0, follow: null, ...given };
     const streak: Streak = {
       palette,
       age: 0,
@@ -435,14 +445,7 @@ export class BoltFx {
       offsets: options.jag > 0 ? new Float32Array(RIBBON_POINTS * 2) : null,
       redraw: 0,
     };
-    to.subtractToRef(from, streak.direction);
-    streak.distance = streak.direction.length();
-    if (streak.distance < 1e-3) streak.direction.set(0, 0, 1);
-    else streak.direction.scaleInPlace(1 / streak.distance);
-    Vector3.CrossToRef(streak.direction, UP, streak.side);
-    if (streak.side.lengthSquared() < 1e-4) streak.side.set(1, 0, 0);
-    streak.side.normalize();
-    Vector3.CrossToRef(streak.side, streak.direction, streak.lift);
+    this.measureStreak(streak);
     this.streaks.push(streak);
     this.updateStreak(streak, 0);
   }
@@ -496,7 +499,7 @@ export class BoltFx {
     }
     for (const streak of this.streaks) {
       if (!streak.options.light) continue;
-      const t = Math.min(1, streak.age / streak.run);
+      const t = easedProgress(streak.age / streak.run, streak.options.ease);
       const light = 1 - Math.max(0, (streak.age - streak.run) / Math.max(0.01, streak.options.hold + streak.options.fade));
       if (light <= 0) continue;
       const x = streak.from.x + (streak.to.x - streak.from.x) * t;
@@ -678,11 +681,31 @@ export class BoltFx {
     ribbon.updateVerticesData("position", positions, true);
   }
 
+  // The frame of a streak's line, from its two ends.
+  private measureStreak(streak: Streak) {
+    streak.to.subtractToRef(streak.from, streak.direction);
+    streak.distance = streak.direction.length();
+    if (streak.distance < 1e-3) streak.direction.set(0, 0, 1);
+    else streak.direction.scaleInPlace(1 / streak.distance);
+    Vector3.CrossToRef(streak.direction, UP, streak.side);
+    if (streak.side.lengthSquared() < 1e-4) streak.side.set(1, 0, 0);
+    streak.side.normalize();
+    Vector3.CrossToRef(streak.side, streak.direction, streak.lift);
+  }
+
   // A streak: its head runs to the end, its tail follows a little behind, then it draws to the end and is gone.
   private updateStreak(streak: Streak, dt: number) {
     streak.age += dt;
-    const { tail, hold, fade, jag, width } = streak.options;
-    const ahead = Math.min(1, streak.age / streak.run);
+    const { tail, hold, fade, jag, width, ease, follow } = streak.options;
+    // Its end follows a moving target until the head is there.
+    if (follow && streak.age < streak.run) {
+      const end = follow();
+      if (end) {
+        streak.to.copyFrom(end);
+        this.measureStreak(streak);
+      }
+    }
+    const ahead = easedProgress(streak.age / streak.run, ease);
     let behind = Math.max(0, ahead - tail);
     const after = streak.age - streak.run - hold;
     if (after > 0) behind += (1 - behind) * Math.min(1, after / Math.max(0.01, fade));

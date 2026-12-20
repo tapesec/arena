@@ -1,4 +1,5 @@
 import {
+  normalizeAngle,
   ARMOR_BREAK_BONUS,
   CHARGE_MAX_DURATION,
   CHARGE_SPEED_MULTIPLIER,
@@ -48,6 +49,11 @@ import {
   stepMovement,
   simulateMovement,
   lockReleased,
+  holdBehindWalls,
+  iceWallLine,
+  pushOutOfWalls,
+  touchesWall,
+  type WallLine,
   type AbilityDef,
   type AbilityEffect,
   type AbilityUsedEvent,
@@ -79,6 +85,20 @@ export interface CombatOutput {
   sendTo(playerId: string, type: string, message: unknown): void;
   // À tous les joueurs, sans tenir compte de ce qu'ils voient (annonce des éliminations).
   announce?(type: string, message: unknown): void;
+  // The ice walls standing changed (one raised or gone): the room shows them to the clients.
+  walls?(walls: readonly IceWall[]): void;
+  // A summon ability resolved (Fire Elementals): the room brings the units in (see combat/Summons.ts). Without it,
+  // nothing comes.
+  summon?(caster: PlayerRuntime, target: PlayerRuntime, effect: Extract<AbilityEffect, { type: "summon" }>): void;
+}
+
+// An ice wall standing (the Arcanist's Ice Wall): its line on the ground, until when (game time), who raised it.
+export interface IceWall {
+  id: number;
+  line: WallLine;
+  raisedAt: number;
+  until: number;
+  casterId: string;
 }
 
 // Immunité associée à chaque type de contrôle.
@@ -123,6 +143,14 @@ export class CombatSystem {
   onHeal: ((source: PlayerRuntime, target: PlayerRuntime, amount: number) => void) | null = null;
   // Temps écoulé depuis le début de la partie, en secondes.
   private time = 0;
+  // Ice walls standing, and their lines (what movement is held behind).
+  private iceWalls: IceWall[] = [];
+  private wallLines: WallLine[] = [];
+  private wallSeq = 0;
+
+  get walls(): readonly WallLine[] {
+    return this.wallLines;
+  }
 
   get now(): number {
     return this.time;
@@ -259,7 +287,8 @@ export class CombatSystem {
   }
 
   // fromQueue: pressed during the global cooldown, going off at its end.
-  useAbility(casterId: string, abilityId: string, fromQueue = false) {
+  // aim: the direction drawn by the player for an aimed ability (radians, like facing; see AbilityDef.aimed).
+  useAbility(casterId: string, abilityId: string, fromQueue = false, aim: number | null = null) {
     const caster = this.players.get(casterId);
     const pressed = getAbility(abilityId);
     // A draft has no rules yet (see AbilityDef.draft): refused even if a class lists it.
@@ -279,6 +308,7 @@ export class CombatSystem {
     if (this.waitsForGlobal(caster, ability)) {
       caster.queuedAfterGlobal = pressed.id;
       caster.queuedAfterGlobalAt = this.time;
+      caster.queuedAim = aim;
       return;
     }
 
@@ -318,6 +348,12 @@ export class CombatSystem {
     const quickened = quickenable(ability) ? caster.getEffect("quickened") : undefined;
     if (quickened) removeEffect(caster, quickened);
     if (!stopsSong(caster, ability)) this.startGlobalCooldown(caster);
+    // An aimed ability: the caster turns that way, and its effects follow that direction even if it turns again.
+    if (ability.aimed) {
+      const direction = aim !== null && Number.isFinite(aim) ? normalizeAngle(aim) : caster.state.facing;
+      caster.aim = direction;
+      caster.state.facing = direction;
+    }
     if (ability.castTime === 0 || quickened) {
       this.resolveAbility(caster, ability, targetId, !!quickened);
       return;
@@ -344,6 +380,7 @@ export class CombatSystem {
 
   tick(dt: number) {
     this.time += dt;
+    this.expireWalls();
     const alive = [...this.players.values()].filter((p) => p.alive);
     for (const p of alive) this.updateEffectTimers(p, dt);
     for (const p of alive) this.updateDerivedEffects(p);
@@ -357,7 +394,7 @@ export class CombatSystem {
       const queued = p.queuedAfterGlobal;
       p.queuedAfterGlobal = "";
       // A press from before a death is forgotten.
-      if (this.time - p.queuedAfterGlobalAt <= this.globalCooldown + 0.2) this.useAbility(p.id, queued, true);
+      if (this.time - p.queuedAfterGlobalAt <= this.globalCooldown + 0.2) this.useAbility(p.id, queued, true, p.queuedAim);
     }
     for (const p of alive) {
       this.updateMovement(p, dt);
@@ -403,6 +440,7 @@ export class CombatSystem {
       lock: state.lock,
       target: target ? (this.tickStart.get(target.id) ?? target.state) : null,
       confine: confine ? (pos) => confine(player, pos) : null,
+      walls: this.wallLines,
     });
     state.facing = next.facing;
     player.stickMoving = next.stickMoving;
@@ -922,6 +960,12 @@ export class CombatSystem {
       case "status":
         addEffect(target, effect.status, effect.duration, caster.id);
         break;
+      case "iceWall":
+        this.raiseWall(caster, effect);
+        break;
+      case "summon":
+        this.out.summon?.(caster, target, effect);
+        break;
       case "guardZone":
         addEffect(caster, "guardZone", effect.duration, caster.id);
         this.emit({ kind: "buff", sourceId: caster.id, targetId: caster.id, abilityId: ability.id, detail: "guardZone" });
@@ -1084,6 +1128,8 @@ export class CombatSystem {
         caster.state.x = next.x;
         caster.state.z = next.z;
         caster.state.lock = "";
+        // A teleport goes through an ice wall, but does not end inside it.
+        this.leaveWalls(caster);
         break;
       }
       case "sacrifice":
@@ -1191,24 +1237,28 @@ export class CombatSystem {
     const hpBefore = state.hp;
     state.hp = Math.max(0, state.hp - amount);
     const killed = state.hp === 0;
-    // Le Kraken ne compte pas dans les statistiques (dégâts, éliminations) : le combat entre joueurs seul.
-    const enemy = source.state.team !== state.team && source.state.team !== BOSS_TEAM && state.team !== BOSS_TEAM;
-    if (enemy) source.stats.damage += hpBefore - state.hp;
+    // Le Kraken ne compte pas dans les statistiques (dégâts, éliminations) : le combat entre joueurs seul. Summoned units
+    // do not either, but what they do counts for their summoner.
+    const credited = (source.owner && this.players.get(source.owner)) || source;
+    const enemy = source.state.team !== state.team && source.state.team !== BOSS_TEAM && state.team !== BOSS_TEAM && !target.owner;
+    if (enemy) credited.stats.damage += hpBefore - state.hp;
     this.onDamage?.(source, target, hpBefore - state.hp);
-    if (killed && enemy) source.stats.kills++;
+    if (killed && enemy) credited.stats.kills++;
     this.emit({ kind: "damage", sourceId: source.id, targetId: target.id, abilityId, amount, crit, killed, ...((dot || shared) && { dot: true }), ...(melee && { melee }) });
 
     if (killed) {
       this.handleDeath(target);
+      // A summoned unit dies without an announcement.
+      if (target.owner) return;
       const kill: KillEvent = {
         victimName: state.name,
         victimTeam: state.team,
         victimClass: state.classId,
-        killerName: source.state.name,
+        killerName: credited.state.name,
         killerTeam: source.state.team,
         abilityId,
       };
-      const standing = [...this.players.values()].filter((p) => p.alive && p.state.team === state.team);
+      const standing = [...this.players.values()].filter((p) => p.alive && !p.owner && p.state.team === state.team);
       if (standing.length === 1) kill.lastStanding = standing[0].state.name;
       this.lastKill = { event: kill, time: this.time };
       this.out.announce?.("kill", kill);
@@ -1395,8 +1445,9 @@ export class CombatSystem {
     this.emit({ kind: "damage", sourceId: id, targetId: id, abilityId: ZONE_DAMAGE_ID, amount: Math.round(amount), crit: false, killed: state.hp === 0, dot: true });
     if (state.hp > 0) return;
     this.handleDeath(player);
+    if (player.owner) return;
     const kill: KillEvent = { victimName: state.name, victimTeam: state.team, victimClass: state.classId, killerName: "", killerTeam: -1, abilityId: ZONE_DAMAGE_ID };
-    const standing = [...this.players.values()].filter((p) => p.alive && p.state.team === state.team);
+    const standing = [...this.players.values()].filter((p) => p.alive && !p.owner && p.state.team === state.team);
     if (standing.length === 1) kill.lastStanding = standing[0].state.name;
     this.lastKill = { event: kill, time: this.time };
     this.out.announce?.("kill", kill);
@@ -1567,6 +1618,43 @@ export class CombatSystem {
   private endForced(player: PlayerRuntime) {
     player.forced = null;
     player.state.forced = "";
+    // Thrown or leaping over an ice wall: whoever comes down inside one is let out by the nearest side.
+    this.leaveWalls(player);
+  }
+
+  // --- Ice walls (the Arcanist's Ice Wall) ---
+
+  private raiseWall(caster: PlayerRuntime, effect: Extract<AbilityEffect, { type: "iceWall" }>) {
+    const line = iceWallLine(caster.state, caster.aim ?? caster.state.facing, effect);
+    this.iceWalls.push({ id: ++this.wallSeq, line, raisedAt: this.time, until: this.time + effect.duration, casterId: caster.id });
+    this.wallLines = this.iceWalls.map((w) => w.line);
+    // Who stood where it rises is let out (those in the air come down out of it when they land).
+    for (const p of this.players.values()) if (p.alive && !p.forced && touchesWall(p.state, line, PLAYER_RADIUS)) this.leaveWalls(p);
+    this.out.walls?.(this.iceWalls);
+  }
+
+  private expireWalls() {
+    if (!this.iceWalls.length || this.iceWalls.every((w) => w.until > this.time)) return;
+    this.iceWalls = this.iceWalls.filter((w) => w.until > this.time);
+    this.wallLines = this.iceWalls.map((w) => w.line);
+    this.out.walls?.(this.iceWalls);
+  }
+
+  // Every wall comes down (end of a round).
+  clearWalls() {
+    if (!this.iceWalls.length) return;
+    this.iceWalls = [];
+    this.wallLines = [];
+    this.out.walls?.(this.iceWalls);
+  }
+
+  private leaveWalls(player: PlayerRuntime) {
+    if (!this.wallLines.length) return;
+    // Out through the decor (not into a pillar or off the map), and kept where the room allows (pens).
+    let next = ARENA.move(player.state, pushOutOfWalls(player.state, this.wallLines, PLAYER_RADIUS), PLAYER_RADIUS);
+    if (this.confine) next = this.confine(player, next);
+    player.state.x = next.x;
+    player.state.z = next.z;
   }
 
   private updateForced(player: PlayerRuntime, dt: number) {
@@ -1632,6 +1720,8 @@ export class CombatSystem {
     const room = Math.max(0, Math.hypot(direction.x, direction.z) - CHARGE_STOP_DISTANCE);
     const speed = Math.min(CHARGE_SPEED_MULTIPLIER * (snare ? 1 - snare.value : 1), room / (MOVE_SPEED * dt));
     let next = stepMovement(state, direction, dt, speed);
+    // An ice wall stops a charge like a pillar.
+    if (this.wallLines.length) next = holdBehindWalls(state, next, this.wallLines, PLAYER_RADIUS);
     if (this.confine) next = this.confine(player, next);
     const moved = Math.hypot(next.x - state.x, next.z - state.z);
     state.x = next.x;

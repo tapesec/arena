@@ -11,7 +11,10 @@ import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { AnimationGroup } from "@babylonjs/core/Animations/animationGroup";
 import type { Scene } from "@babylonjs/core/scene";
-import { ARENA_BOSS, getAbility, guardConeOf, isBoss, terrainHeight, type ClassId, type EffectKind } from "@arena/shared";
+import { ARENA_BOSS, getAbility, guardConeOf, isBoss, isSummon, terrainHeight, type ClassId, type EffectKind } from "@arena/shared";
+import type { BoltFx } from "./boltFx";
+import { ElementalModel } from "./elementalModel";
+import type { SpellLight } from "./spellLights";
 import { BOSS_FLINCH_EVERY, BossModel, type BossWater } from "./bossModel";
 import type { PredictedBody } from "./prediction";
 import { REDUCED_MOTION } from "./WorldOverlay";
@@ -53,6 +56,8 @@ export interface PlayerView {
   ready?: boolean;
   // Vide tant que le joueur n'a pas de classe.
   classId: ClassId | "";
+  // A summoned unit's summoner (empty for the players).
+  owner?: string;
   team: number;
   x: number;
   z: number;
@@ -162,6 +167,10 @@ export class PlayerVisual {
   get meshes() {
     return this.model?.meshes ?? [];
   }
+  // A summoned unit (the Arcanist's fire elementals): drawn in code with the spells' pieces (see elementalModel.ts).
+  private elemental: ElementalModel | null = null;
+  // The spells' pieces, given by the game (the elementals are made of them).
+  bolts: BoltFx | null = null;
   private animator: CharacterAnimator | null = null;
   // Gesture of the caster's ranged basic attack (null for the other classes).
   private shot: ShotGesture | null = null;
@@ -469,6 +478,14 @@ export class PlayerVisual {
     this.animator?.ability(abilityId);
   }
 
+  // A fire elemental: where its fireballs leave from (null for the others), and its glow.
+  get elementalMouth(): Vector3 | null {
+    return this.elemental ? this.elemental.launchPoint : null;
+  }
+  elementalLights(out: SpellLight[]) {
+    this.elemental?.lights(out);
+  }
+
   // Départ des projectiles de ce personnage : la pointe de la tentacule qui vient de tirer pour le Kraken, sinon son
   // ancre.
   get launchAnchor(): TransformNode {
@@ -522,6 +539,15 @@ export class PlayerVisual {
     this.showCapsule(true);
     // Le contour de survol passe du modèle retiré à la capsule.
     if (this.hovered) this.setHovered(this.hovered);
+    this.elemental?.dispose();
+    this.elemental = null;
+    if (isSummon(this.modelClass)) {
+      if (!this.bolts) return;
+      this.elemental = new ElementalModel(this.scene, this.root, this.bolts);
+      this.root.rotation.y = this.state.facing;
+      this.showCapsule(false);
+      return;
+    }
     if (isBoss(this.modelClass)) {
       this.boss?.dispose();
       this.boss = new BossModel(this.scene, this.root);
@@ -625,6 +651,13 @@ export class PlayerVisual {
   }
 
   private updateAnimation() {
+    if (this.elemental) {
+      const now = performance.now();
+      const dt = Math.max((now - this.lastTime) / 1000, 1e-3);
+      this.lastTime = now;
+      this.elemental.update(dt, this.isAlive);
+      return;
+    }
     if (this.boss) {
       const now = performance.now();
       const dt = Math.max((now - this.lastTime) / 1000, 1e-3);
@@ -701,6 +734,7 @@ export class PlayerVisual {
 
   dispose() {
     this.disposed = true;
+    this.elemental?.dispose();
     this.boss?.dispose();
     this.shot?.dispose();
     this.animator?.dispose();
@@ -710,7 +744,7 @@ export class PlayerVisual {
 
   // Un mort est couché au sol et grisé (le personnage animé joue sa propre animation de mort).
   private applyLifeState() {
-    if (this.model || this.boss) return;
+    if (this.model || this.boss || this.elemental) return;
     const alive = this.isAlive;
     this.body.rotation.x = alive ? 0 : Math.PI / 2;
     this.body.position.y = alive ? BODY_HEIGHT / 2 : 0.5;

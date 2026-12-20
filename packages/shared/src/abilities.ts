@@ -3,6 +3,7 @@ import { BOSS_RANGE_MAX } from "./controlZones";
 import { MELEE_RANGE, NEAR_SIGHT_FACTOR, SNARE_SLOW, SPELL_RANGE, type AbilityNature } from "./combat";
 import { PLAYER_RADIUS } from "./constants";
 import { forwardOf, type Position } from "./movement";
+import type { SummonId } from "./classes";
 
 // À qui s'applique la compétence :
 // - enemy : la cible actuelle, qui doit être un ennemi vivant
@@ -53,6 +54,13 @@ export type AbilityEffect =
   // Guard (rule of 2026-12-20): for duration seconds, every melee hit on an ally (not the Guardian) within radius meters
   // of the Guardian is blocked, moving or not.
   | { type: "guardZone"; radius: number; duration: number }
+  // Ice Wall (2026-12-20): a straight wall of ice raised in front of the caster, from "from" meters ahead of its feet
+  // to "from + length", "thickness" meters thick, for duration seconds. Nobody walks or charges through it; leaps,
+  // throws and teleports go over it (see iceWalls.ts).
+  | { type: "iceWall"; from: number; length: number; thickness: number; duration: number }
+  // Summons count units of a kind next to the caster for duration seconds: they rush to the caster's target, follow it
+  // and attack it (see server/src/combat/Summons.ts). Any hit kills one.
+  | { type: "summon"; unit: SummonId; count: number; duration: number }
   | { type: "intercept"; duration: number }
   // Active ou coupe le chant (un seul à la fois par Barde : en lancer un coupe l'autre).
   | { type: "toggleSong" }
@@ -145,6 +153,9 @@ export interface AbilityDef {
   // Seconds between the use of the ability and its effects (a thrown weapon leaves at the end of the gesture): the
   // cost and the cooldown are taken at once. Kept equal to the length of its gesture (see visualTuning.test.ts).
   release?: number;
+  // Aimed by the player (the Ice Wall, since 2026-12-20): a direction drawn from the caster before casting (held thumb
+  // on mobile, a click on desktop), sent with the ability; without one, straight ahead.
+  aimed?: boolean;
   // Needs the weapon in hand: refused while disarmed (melee techniques are too).
   weapon?: boolean;
   // Draft: defined so the editor lists it and its icon, texts, animations and effects can be worked on, but its rules
@@ -374,9 +385,10 @@ const list: AbilityDef[] = [
   // --- Arcaniste ---
   {
     id: "firebolt",
-    name: "Trait de feu",
+    // "Fireball" since 2026-12-20 (the 3v3 bar of the Arcanist; redrawn in the style of the spells).
+    name: "Boule de feu",
     description: "Projectile de feu : 250 dégâts.",
-    castTime: 2,
+    castTime: 1.5,
     nature: "magic",
     range: SPELL_RANGE,
     cooldown: 0,
@@ -450,11 +462,14 @@ const list: AbilityDef[] = [
   {
     id: "frostNova",
     name: "Nova de givre",
-    description: "Enracine 12 s les ennemis à 15 m autour de soi : ils repartent lentement, puis à pleine vitesse. Les dégâts les libèrent.",
-    castTime: 1.5,
+    description: "Instantanée : enracine 12 s les ennemis à 15 m autour de soi ; ils repartent lentement, puis à pleine vitesse. Les dégâts les libèrent.",
+    // Instant since 2026-12-20 (was 1.5 s of cast).
+    castTime: 0,
+    // The roots take hold when the hands strike (the end of the gesture, see animationTuning.json).
+    release: 0.39,
     nature: "magic",
     range: 0,
-    cooldown: 60,
+    cooldown: 30,
     target: "enemiesAround",
     radius: 15,
     school: "frost",
@@ -484,6 +499,39 @@ const list: AbilityDef[] = [
     target: "enemy",
     school: "frost",
     effects: [{ type: "cc", cc: "root", duration: 10 }],
+  },
+  // --- Arcanist catalogue for the 3v3 format (2026-12-20) ---
+  // Ice Wall: the staff strikes the ground and a wall of ice runs straight ahead of the Arcanist. release: the moment
+  // the staff hits the ground in its gesture.
+  {
+    id: "iceWall",
+    name: "Mur de glace",
+    description:
+      "Instantané : le bâton frappe le sol et un mur de glace de 10 m se dresse droit devant soi pendant 10 s. Personne ne le traverse en marchant ni en chargeant ; on le franchit en sautant, projeté ou téléporté.",
+    castTime: 0,
+    nature: "magic",
+    range: 0,
+    cooldown: 30,
+    target: "self",
+    school: "frost",
+    release: 0.36,
+    aimed: true,
+    effects: [{ type: "iceWall", from: 0.5, length: 10, thickness: 0.8, duration: 10 }],
+  },
+  // Fire Elementals: three little flying balls of fire rush to the target, follow it and throw fireballs at it from up
+  // close (see the fireElemental unit and elementalBolt). Any hit kills one.
+  {
+    id: "fireElementals",
+    name: "Élémentaires de feu",
+    description:
+      "Invoque trois élémentaires de feu pour 20 s : ils foncent sur la cible, la suivent et lui lancent des boules de feu à 5 m au plus (30 dégâts chacune). N'importe quel coup en tue un.",
+    castTime: 1.5,
+    nature: "magic",
+    range: SPELL_RANGE,
+    cooldown: 45,
+    target: "enemy",
+    school: "fire",
+    effects: [{ type: "summon", unit: "fireElemental", count: 3, duration: 20 }],
   },
   // Bulle (comme le bladeturn de DAoC) : absorbe entièrement le prochain coup de mêlée, puis disparaît.
   {
@@ -928,6 +976,18 @@ const list: AbilityDef[] = [
     effects: [],
   },
   {
+    id: "elementalBolt",
+    name: "Boule de feu d'élémentaire",
+    description: "L'attaque d'un élémentaire de feu : une petite boule de feu, à 5 m au plus.",
+    castTime: 0,
+    nature: "magic",
+    range: 5,
+    cooldown: 1,
+    target: "enemy",
+    school: "fire",
+    effects: [{ type: "damage", amount: 30 }],
+  },
+  {
     id: "krakenBolt",
     name: "Jet des abysses",
     description:
@@ -1064,6 +1124,19 @@ export function pullProgress(pull: { tugs: number; duration: number }, elapsed: 
 type Leap = Extract<AbilityEffect, { type: "leap" }>;
 type GuardCone = Extract<AbilityEffect, { type: "guardCone" }>;
 type GuardZone = Extract<AbilityEffect, { type: "guardZone" }>;
+
+type IceWall = Extract<AbilityEffect, { type: "iceWall" }>;
+type Summon = Extract<AbilityEffect, { type: "summon" }>;
+
+// Ice wall of an ability, if it has one.
+export function iceWallOf(ability: AbilityDef | undefined): IceWall | undefined {
+  return ability?.effects.find((effect): effect is IceWall => effect.type === "iceWall");
+}
+
+// Summon of an ability, if it has one.
+export function summonOf(ability: AbilityDef | undefined): Summon | undefined {
+  return ability?.effects.find((effect): effect is Summon => effect.type === "summon");
+}
 
 // Guard zone of an ability, if it has one.
 export function guardZoneOf(ability: AbilityDef | undefined): GuardZone | undefined {

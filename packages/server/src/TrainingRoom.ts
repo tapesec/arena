@@ -229,8 +229,8 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
       this.onMap(() => this.state.phase === "fighting" && !this.introUntilMs && this.combat.toggleAttack(client.sessionId)),
     cast: (client: Client, message: unknown) =>
       this.onMap(() => {
-        const abilityId = (message as { abilityId?: unknown } | null)?.abilityId;
-        if (typeof abilityId === "string" && this.acting) this.combat.useAbility(client.sessionId, abilityId);
+        const { abilityId, aim } = (message ?? {}) as { abilityId?: unknown; aim?: unknown };
+        if (typeof abilityId === "string" && this.acting) this.combat.useAbility(client.sessionId, abilityId, false, typeof aim === "number" ? aim : null);
       }),
     // Roue d'ordres, aux étapes qui la font utiliser : seulement l'ordre demandé (la roue grise les autres).
     order: (client: Client, message: unknown) =>

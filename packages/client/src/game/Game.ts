@@ -3,7 +3,8 @@ import { Engine } from "@babylonjs/core/Engines/engine";
 import { PointerEventTypes, type PointerInfo } from "@babylonjs/core/Events/pointerEvents";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
-import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { Ray } from "@babylonjs/core/Culling/ray";
+import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { CreateTorus } from "@babylonjs/core/Meshes/Builders/torusBuilder";
 import { CreateDashedLines } from "@babylonjs/core/Meshes/Builders/linesBuilder";
 import type { LinesMesh } from "@babylonjs/core/Meshes/linesMesh";
@@ -57,6 +58,8 @@ import {
   SKIRMISH_CLASSES,
   keepOutOfPen,
   type Position,
+  iceWallOf,
+  type WallLine,
   type XpEvent,
 } from "@arena/shared";
 import { ARENA_BOSS, ARENA_MAP, BOSS_ID, CONTROL_RULES, moveWaypoints, normalizeControl, ROUND_RUNNING, startFacingOf, TRAINING_KEYS_DONE_MESSAGE, TRAINING_WAYPOINT_MESSAGE, type BossIntroEvent, type BossSlainEvent, type SpoutEvent } from "@arena/shared";
@@ -105,11 +108,13 @@ import {
 import type { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
 import { FogOfWar, type FogWatcher } from "./FogOfWar";
 import { SpellEffects } from "./SpellEffects";
+import { IceWallFx } from "./iceWallFx";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { GameAudio } from "./GameAudio";
 import { ABILITY_FX, PROJECTILE_TRAVEL_TIME, isProjectile, shootsBolts } from "./spellFx";
 import { skyArenaHours } from "./skyHour";
 import { HOLY_CASTS } from "./holyFx";
+import { FIREBALL_CASTS } from "./fireballFx";
 import { SandDust } from "./sandDust";
 import { SpellLighting } from "./spellLighting";
 import { ARENA_SOUND_RECIPES, ArenaAudio } from "./arenaAudio";
@@ -303,6 +308,9 @@ const CAST_LIGHT = { height: 1.3, radius: 3.5, intensity: 0.7 };
 // Hauteur du point visé sur le personnage pour savoir si un bâtiment le cache.
 const OCCLUDER_FOCUS_HEIGHT = new Vector3(0, 1.2, 0);
 
+// A thumb dragged less than this (px) from where it pressed an aimed ability casts it straight ahead.
+const AIM_DEAD_ZONE = 14;
+
 export class Game {
   private engine: Engine;
   private scene: Scene;
@@ -311,6 +319,8 @@ export class Game {
   private overlay: WorldOverlay;
   private projector: ScreenProjector;
   private spellEffects: SpellEffects;
+  // The Arcanist's ice walls (synced from the room's state, see iceWallFx.ts).
+  private iceWalls: IceWallFx;
   // The light of the spells on the characters (see SpellLighting), and the list gathered each frame.
   private spellLighting: SpellLighting;
   // Sand kicked up on the arena's sand: steps, the Charge, sudden stops (see SandDust).
@@ -459,6 +469,7 @@ export class Game {
     this.hitGlow = new HitGlow(overlayElement);
     // Marques des sorts posées sur le sol, ou sur l'eau qui le recouvre.
     this.spellEffects = new SpellEffects(this.scene, (x, z) => this.mapStage?.surfaceAt(x, z) ?? terrainHeight(x, z));
+    this.iceWalls = new IceWallFx(this.scene, this.spellEffects.bolts, this.spellEffects.fxMarks);
     this.spellLighting = new SpellLighting(this.scene);
     this.sandDust = new SandDust(this.scene);
     // An enemy thrown back by a Holy Shockwave lands: its crown of dust.
@@ -574,6 +585,15 @@ export class Game {
       trainingKeysDone: () => this.room.send(TRAINING_KEYS_DONE_MESSAGE),
       trainingEnd: (reason) => this.room.send(TRAINING_END_MESSAGE, { reason }),
       castAbility: (abilityId) => this.castAbility(abilityId),
+      aimStart: (abilityId) => this.startAim(abilityId, true),
+      aimDrag: (dx, dy) => {
+        const touch = this.aiming?.touch;
+        if (!touch) return;
+        touch.dx = dx;
+        touch.dy = dy;
+        if (Math.hypot(dx, dy) >= AIM_DEAD_ZONE) touch.dragged = true;
+      },
+      aimEnd: (cast) => (cast ? this.confirmAim() : this.cancelAim()),
       toggleAttack: () => this.handleAction("toggleAttack"),
       nextTarget: () => this.handleAction("nextTarget"),
       clearTarget: () => this.handleAction("clearTarget"),
@@ -616,6 +636,7 @@ export class Game {
     this.camera.dispose();
     this.overlay.dispose();
     this.projector.dispose();
+    this.iceWalls.dispose();
     this.spellEffects.dispose();
     this.spellLighting.dispose();
     this.sandDust.dispose();
@@ -1179,6 +1200,7 @@ export class Game {
     callbacks.onAdd("players", (player, sessionId) => {
       const key = sessionId as string;
       const visual = new PlayerVisual(this.scene, player as PlayerView, key, this.characterAssets);
+      visual.bolts = this.spellEffects.bolts;
       visual.surfaceAt = (x, z) => this.mapStage?.surfaceAt(x, z) ?? terrainHeight(x, z);
       visual.water = {
         surface: (x, z) => this.mapStage?.waterAt(x, z) ?? -Infinity,
@@ -1367,6 +1389,13 @@ export class Game {
         this.gameAudio.onShot(shooter);
         return;
       }
+      // A fire elemental's fireball: a bolt of fire from its face (no gesture: it has no body to play one).
+      if (event.abilityId === "elementalBolt") {
+        const shooter = this.players.get(event.casterId);
+        const target = this.players.get(event.targetId);
+        if (shooter && target) this.spellEffects.basicBolt("flamme", () => shooter.elementalMouth, target.root);
+        return;
+      }
       this.players.get(event.casterId)?.playAbility(event.abilityId);
       // L'Arcaniste lance sa bulle : elle se montre un instant.
       if (event.abilityId === "bubble") this.spellEffects.statuses.bubbleWasApplied(event.casterId);
@@ -1384,10 +1413,21 @@ export class Game {
       // Un projectile part du point de tir du lanceur (la pointe de la tentacule du Kraken) ; une zone autour de lui reste
       // centrée sur lui.
       const from = isProjectile(event.abilityId) ? casterPlayer?.launchAnchor : casterPlayer?.root;
-      this.spellEffects.play(event.abilityId, from, targetPlayer?.root, undefined, mark, casterPlayer?.character ?? null);
+      this.spellEffects.play(
+        event.abilityId,
+        from,
+        targetPlayer?.root,
+        undefined,
+        mark,
+        casterPlayer?.character ?? null,
+        casterPlayer
+          ? () => casterPlayer.isAlive && !(["mez", "stun", "rampart", "pacified"] as const).some((kind) => casterPlayer.hasEffect(kind))
+          : undefined,
+      );
       if (getAbility(event.abilityId)?.effects.some((e) => e.type === "blink")) this.players.get(event.casterId)?.expectBlink();
       this.spellEffects.targets.onAbility(event.casterId, event.abilityId, event.targetId, this.players);
       this.spellEffects.holy.onAbility(event.abilityId, casterPlayer, targetPlayer, this.players.values());
+      this.spellEffects.fireball.onAbility(event.abilityId, casterPlayer, targetPlayer);
       this.spellEffects.melee.onAbility(event.abilityId, casterPlayer, targetPlayer);
       this.spellEffects.guard.onAbility(event.abilityId, casterPlayer);
       if (event.abilityId === "chargeImpact" && casterPlayer) this.sandDust.chargeEnd(casterPlayer, this.sandAt());
@@ -1625,7 +1665,9 @@ export class Game {
         this.cycleTarget();
         break;
       case "clearTarget":
-        this.setTarget(null);
+        // Escape gives up aiming first.
+        if (this.aiming) this.cancelAim();
+        else this.setTarget(null);
         break;
       case "targetSelf":
         this.setTarget(this.room.sessionId);
@@ -1655,6 +1697,11 @@ export class Game {
   private handlePointer(info: PointerInfo) {
     // Tout événement de souris refait le survol à l'image suivante.
     this.hoverCheck.at = 0;
+    // Aiming the Ice Wall: a left click casts it (the right button still turns the camera; Escape gives up).
+    if (this.aiming && !this.aiming.touch && info.type === PointerEventTypes.POINTERDOWN && info.event.button === 0) {
+      this.confirmAim();
+      return;
+    }
     if (info.type !== PointerEventTypes.POINTERDOWN || info.event.button !== 0) return;
     const sessionId = this.playerUnderPointer(this.scene.pointerX, this.scene.pointerY);
     if (sessionId) this.setTarget(sessionId);
@@ -1743,15 +1790,17 @@ export class Game {
     const lights = this.spellLights;
     lights.length = 0;
     this.spellEffects.lights(lights);
+    this.iceWalls.lights(lights);
     const characters: AbstractMesh[] = [];
     for (const player of this.players.values()) {
       // The dead too: taking a character out of the lights at its death would rebuild its shaders right then.
       for (const mesh of player.meshes) characters.push(mesh);
       if (!player.isAlive) continue;
+      player.elementalLights(lights);
       // A cast in progress: the caster's hands glow with the color of the spell, throbbing.
       // (Not the Priest's Smite: its flame in the hand gives its own light, see HolyFx.)
       const cast = player.state.castAbility;
-      const color = cast && !HOLY_CASTS.has(cast) && player.root.isEnabled() ? ABILITY_FX[cast]?.color : undefined;
+      const color = cast && !HOLY_CASTS.has(cast) && !FIREBALL_CASTS.has(cast) && player.root.isEnabled() ? ABILITY_FX[cast]?.color : undefined;
       if (color) {
         const p = player.root.position;
         const throb = 0.75 + 0.25 * Math.sin(performance.now() / 90);
@@ -1767,7 +1816,16 @@ export class Game {
   }
 
   // Touche de la barre ou clic sur une case : ciblage automatique si besoin, puis lancement.
-  private castAbility(abilityId: string) {
+  private castAbility(abilityId: string, aim: number | null = null) {
+    // An aimed ability (the Ice Wall) pressed on the keyboard or the bar: its trace is drawn first, a click (or the key
+    // again) casts it that way (see startAim). On a touch screen the button is dragged instead (aimStart…).
+    if (aim === null && getAbility(abilityId)?.aimed && !this.aiming?.touch) {
+      if (this.aiming?.abilityId === abilityId) this.confirmAim();
+      else this.startAim(abilityId, false);
+      return;
+    }
+    // Another ability while aiming: the aim is given up.
+    if (aim === null && this.aiming && !this.aiming.touch) this.cancelAim();
     // Tutoriel : une compétence pas encore présentée (sa case est vide) ne part pas, ni aucune pendant le titre d'arrivée.
     const step = this.training ? useHudStore.getState().trainingStep : null;
     if (this.training && (!step || trainingAbilities(step)?.has(abilityId) === false)) return;
@@ -1777,8 +1835,95 @@ export class Game {
     // Le personnage fera face à cette cible pendant toute l'incantation, même après un Tab (le serveur
     // vérifie à la fin qu'il fait face à la cible du début). Pas pour un sort sur un allié.
     if (ability && ability.castTime > 0) this.castTargetId = ability.target === "enemy" ? this.targetId : null;
-    this.room.send("cast", { abilityId });
+    this.room.send("cast", aim === null ? { abilityId } : { abilityId, aim });
     this.restoreMove();
+  }
+
+  // --- Aiming (the Ice Wall, decided on 2026-12-20) ---
+  // On desktop, the key (or the bar) draws the wall's trace on the ground from the character towards the mouse; a left
+  // click (or the key again) casts it that way, Escape gives up. On a touch screen, the thumb held
+  // on the button drags the trace (like the skill shots of the mobile MOBAs), lifting it casts; a tap without
+  // dragging casts it straight ahead.
+  // dragged: the thumb has left the dead zone at least once (then lifting it casts at the last direction, even back
+  // over the button). stage: the phase and round it began in (a new one gives it up).
+  private aiming: { abilityId: string; angle: number; touch: { dx: number; dy: number; dragged: boolean } | null; stage: string } | null = null;
+  private readonly aimTrace = { from: new Vector3(), angle: 0, start: 0.5, length: 10 };
+  private readonly aimRay = new Ray(Vector3.Zero(), Vector3.Forward(), 1);
+  private readonly identity = Matrix.Identity();
+
+  private aimStage(): string {
+    return `${this.matchState.phase}|${this.matchState.round ?? 0}|${this.self?.state.classId ?? ""}`;
+  }
+
+  private startAim(abilityId: string, touch: boolean) {
+    const self = this.self;
+    const ability = getAbility(abilityId);
+    if (!self?.isAlive || !ability) return;
+    // Not ready (its cooldown, a stun…): sent at once, the server says why it does not go off.
+    if (!this.canStart(ability)) {
+      this.castAbility(abilityId, self.root.rotation.y);
+      return;
+    }
+    this.aiming = { abilityId, angle: self.root.rotation.y, touch: touch ? { dx: 0, dy: 0, dragged: false } : null, stage: this.aimStage() };
+    this.updateAim();
+  }
+
+  private confirmAim() {
+    const aiming = this.aiming;
+    if (!aiming) return;
+    this.cancelAim();
+    // A tap without dragging: straight ahead.
+    const dragged = !aiming.touch || aiming.touch.dragged;
+    this.castAbility(aiming.abilityId, dragged ? aiming.angle : (this.self?.root.rotation.y ?? aiming.angle));
+  }
+
+  private cancelAim() {
+    this.aiming = null;
+    this.iceWalls.showAim(null);
+  }
+
+  // The direction of the trace (from the mouse, or from the thumb's drag), and the trace itself.
+  private updateAim() {
+    const aiming = this.aiming;
+    if (!aiming) return;
+    const self = this.self;
+    // Dead, or the round (or the phase) has moved on since: given up.
+    if (!self?.isAlive || aiming.stage !== this.aimStage()) return this.cancelAim();
+    const from = self.root.position;
+    let x = this.scene.pointerX;
+    let y = this.scene.pointerY;
+    if (aiming.touch) {
+      const { dx, dy } = aiming.touch;
+      const length = Math.hypot(dx, dy);
+      if (length >= AIM_DEAD_ZONE) {
+        const center = this.projector.project(from.x, from.y, from.z);
+        x = center.x + (dx / length) * 120;
+        y = center.y + (dy / length) * 120;
+      } else {
+        x = Number.NaN;
+      }
+    }
+    const point = Number.isNaN(x) ? null : this.groundUnder(x, y, from.y);
+    if (point && Math.hypot(point.x - from.x, point.z - from.z) > 0.3) aiming.angle = Math.atan2(point.x - from.x, point.z - from.z);
+    const ability = getAbility(aiming.abilityId);
+    const wall = ability && iceWallOf(ability);
+    const trace = this.aimTrace;
+    trace.from.copyFrom(from);
+    trace.angle = aiming.angle;
+    trace.start = wall?.from ?? 0.5;
+    trace.length = wall?.length ?? 10;
+    this.iceWalls.showAim(trace);
+  }
+
+  // Where a point of the screen (CSS pixels in the canvas) falls on the level ground at this height (null above the
+  // horizon).
+  private groundUnder(x: number, y: number, height: number): { x: number; z: number } | null {
+    const ray = this.aimRay;
+    this.scene.createPickingRayToRef(x, y, this.identity, ray, this.camera.camera);
+    if (Math.abs(ray.direction.y) < 1e-6) return null;
+    const t = (height - ray.origin.y) / ray.direction.y;
+    if (t <= 0) return null;
+    return { x: ray.origin.x + ray.direction.x * t, z: ray.origin.z + ray.direction.z * t };
   }
 
   // Le serveur vient de tourner le personnage vers l'ennemi visé, et avec lui la direction de course
@@ -1873,8 +2018,32 @@ export class Game {
   private groupMembers(): PlayerVisual[] {
     const self = this.self;
     if (!self) return [];
-    return [...this.players.values()].filter((p) => p !== self && p.state.team === self.state.team);
+    return [...this.players.values()].filter((p) => p !== self && p.state.team === self.state.team && !p.state.owner);
   }
+
+  // The characters walking (not the summoned elementals, who fly).
+  private *walkers(): Iterable<PlayerVisual> {
+    for (const player of this.players.values()) if (!player.state.owner) yield player;
+  }
+
+  // The ice walls standing, as lines on the ground (what the predicted movement is held behind). Rebuilt only when the
+  // walls change.
+  private wallLines(): readonly WallLine[] {
+    const walls = this.matchState.iceWalls;
+    // Same ids as last time (compared without allocating): the lines are kept.
+    let same = (walls?.size ?? 0) === this.wallIds.length;
+    if (same && walls) {
+      let i = 0;
+      for (const id of walls.keys()) if (id !== this.wallIds[i++]) same = false;
+    }
+    if (!same) {
+      this.wallIds = walls ? [...walls.keys()] : [];
+      this.wallCache = walls ? [...walls.values()].map(({ x1, z1, x2, z2, half }) => ({ x1, z1, x2, z2, half })) : [];
+    }
+    return this.wallCache;
+  }
+  private wallIds: string[] = [];
+  private wallCache: WallLine[] = [];
 
   // État de la partie synchronisé par le serveur, typé (voir MatchStateView).
   private get matchState(): MatchStateView {
@@ -1932,7 +2101,9 @@ export class Game {
       const side = enemy ? "enemy" : player === this.self ? "self" : "ally";
       // Le Kraken encore sous l'eau pendant son arrivée : pas de nom au-dessus de l'étang vide.
       if (player.sessionId === BOSS_ID && this.bossIntro && this.bossIntro.emergence < 0.6) continue;
-      this.overlay.setBadge(player.sessionId, player.root, classId, label, side, player.isAlive, player.sessionId === this.targetId ? this.targetMark(player, targetBlocked) : null);
+      // A summoned elemental of our side: no nameplate (three of them would hide the fight), unless it is our target.
+      const quiet = !!player.state.owner && !enemy && player.sessionId !== this.targetId;
+      this.overlay.setBadge(player.sessionId, player.root, quiet ? "" : classId, label, side, player.isAlive, player.sessionId === this.targetId ? this.targetMark(player, targetBlocked) : null);
       // Incantation d'un ennemi, sous son nom (la sienne et celle d'un allié se lisent dans les cadres).
       const casting = enemy && player.isAlive ? player.state.castAbility : "";
       this.overlay.setCast(player.sessionId, player.root, casting, player.state.castElapsed, player.state.castDuration, player.state.castSeq);
@@ -1942,9 +2113,13 @@ export class Game {
     t = perf.time("persos", t);
     this.orderWheel.update();
     this.updateHover();
+    this.updateAim();
     t = perf.time("étiquettes", t);
     this.spellEffects.update(dt);
+    this.iceWalls.sync(this.matchState.iceWalls, (x, z) => this.mapStage?.surfaceAt(x, z) ?? terrainHeight(x, z));
+    this.iceWalls.update(dt);
     this.spellEffects.holy.update(dt, this.players.values(), (id) => this.players.get(id));
+    this.spellEffects.fireball.update(dt, this.players.values());
     this.spellEffects.melee.update(dt, this.players.values());
     this.spellEffects.guard.update(dt, this.players.values());
     // Les effets d'état réglés d'abord : ils décident si les particules d'état du code sont jouées.
@@ -1955,7 +2130,8 @@ export class Game {
     // Indicateurs au-dessus des têtes, après les effets réglés (un état réglé a son propre affichage).
     for (const player of this.players.values()) this.overlay.setIndicator(player.sessionId, player.root, this.indicatorOf(player));
     this.updateSpellLight();
-    this.sandDust.update(dt, this.players.values(), this.sandAt(), this.spellLighting.active);
+    // (Not the flying elementals: they stir no sand.)
+    this.sandDust.update(dt, this.walkers(), this.sandAt(), this.spellLighting.active);
     t = perf.time("effets", t);
     this.shadows?.update(this.camera.camera.target);
     t = perf.time("ombres", t);
@@ -2174,6 +2350,7 @@ export class Game {
         targetAlive: !!target?.isAlive,
         confine: phase === "preparation" && zone ? (pos) => confineToZone(pos, zone) : this.penGuard(phase),
         serverTime: this.matchState.time,
+        walls: this.wallLines(),
       },
       active,
       { x: root.position.x, z: root.position.z, facing: root.rotation.y },
@@ -2240,7 +2417,8 @@ export class Game {
   private refreshMinimap(self: PlayerVisual | undefined) {
     const round = (v: number) => Math.round(v * 2) / 2;
     const team = self?.state.team;
-    const others = [...this.players.values()].filter((p) => p !== self && p.isAlive && p.root.isEnabled());
+    // (Not the summoned units: three elementals would clutter it.)
+    const others = [...this.players.values()].filter((p) => p !== self && p.isAlive && p.root.isEnabled() && !p.state.owner);
     const frame = {
       self: self?.isAlive ? { x: round(self.root.position.x), z: round(self.root.position.z), facing: Math.round(self.root.rotation.y * 57.3) / 57.3 } : null,
       allies: others.filter((p) => p.state.team === team).map((p) => ({ x: round(p.root.position.x), z: round(p.root.position.z) })),

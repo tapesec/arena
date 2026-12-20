@@ -7,7 +7,8 @@ import {
   facingTowards,
 } from "./combat";
 import { ARENA } from "./arenaMap";
-import { MOVE_SPEED } from "./constants";
+import { MOVE_SPEED, PLAYER_RADIUS } from "./constants";
+import { holdBehindWalls, type WallLine } from "./iceWalls";
 import { WATER_SLOW } from "./gameMap";
 import {
   forwardOf,
@@ -46,6 +47,8 @@ export interface MovementContext {
   target: Position | null;
   // Pendant la préparation : chacun reste dans la zone de départ de son équipe.
   confine: ((pos: Position) => Position) | null;
+  // Ice walls standing (the Arcanist's Ice Wall): nobody walks through them.
+  walls?: readonly WallLine[];
 }
 
 export interface MovementResult extends MovementBody {
@@ -122,6 +125,12 @@ export function simulateMovement(body: MovementBody, input: MoveInput, dt: numbe
     rootFactor *
     inputSpeedFactor(input);
   let next = stepMovement(body, direction, dt, Math.min(speed, stickLimit));
+  if (context.walls?.length) {
+    // Twice, for two walls that cross (held back by one into the other); then the slide along a wall goes through the
+    // decor again (it must not take the character into a pillar or off the map).
+    const held = holdBehindWalls(body, holdBehindWalls(body, next, context.walls, PLAYER_RADIUS), context.walls, PLAYER_RADIUS);
+    if (held.x !== next.x || held.z !== next.z) next = ARENA.move(body, held, PLAYER_RADIUS);
+  }
   if (context.confine) next = context.confine(next);
   return { x: next.x, z: next.z, facing, stickMoving };
 }

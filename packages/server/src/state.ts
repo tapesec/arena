@@ -56,6 +56,22 @@ export const PickupState = schema(
 );
 export type PickupState = SchemaType<typeof PickupState>;
 
+// An ice wall standing (the Arcanist's Ice Wall, see shared/iceWalls.ts): its middle line on the ground, half its
+// thickness, and its life in seconds. Known to everyone: one's own character is held behind it.
+export const IceWallState = schema(
+  {
+    x1: t.float32().default(0),
+    z1: t.float32().default(0),
+    x2: t.float32().default(0),
+    z2: t.float32().default(0),
+    half: t.float32().default(0),
+    duration: t.float32().default(0),
+    team: t.uint8().default(0),
+  },
+  "IceWallState",
+);
+export type IceWallState = SchemaType<typeof IceWallState>;
+
 // L'état synchronisé automatiquement vers tous les clients.
 // Colyseus n'envoie que les champs modifiés à chaque patch.
 export const PlayerState = schema(
@@ -68,6 +84,8 @@ export const PlayerState = schema(
     // 3v3 lobby: ready to start (the match starts when every player there is).
     ready: t.boolean().default(false),
     classId: t.string().default(""),
+    // A summoned unit (classId a SummonId, the Arcanist's fire elementals): who summoned it.
+    owner: t.string().default(""),
     team: t.uint8().default(0),
     x: t.float32().default(0),
     z: t.float32().default(0),
@@ -176,6 +194,8 @@ export const ArenaState = schema(
     humans1: t.uint8().default(0),
     // Écran de chargement : tous les joueurs de la partie, sans filtre (rempli au lancement du chargement).
     loading: t.map(LoadingState),
+    // Ice walls standing, by number (the Arcanist's Ice Wall).
+    iceWalls: t.map(IceWallState),
   },
   "ArenaState",
 );

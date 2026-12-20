@@ -13,14 +13,16 @@ export const SKIRMISH_TEAM_SIZE = 3;
 export const SKIRMISH_CAMPS = [0, 1] as const;
 
 // Classes one can play for now, in the order of the lobby.
-export const SKIRMISH_CLASSES: ClassId[] = ["gardien", "pretre"];
+export const SKIRMISH_CLASSES: ClassId[] = ["gardien", "pretre", "arcaniste"];
 
 // The bar of a player who has unlocked nothing yet (choices provisional; three per class since 2026-12-19; Charge back in
 // the place of Protective Leap for the Guardian on 2026-12-20, Light Step for the Priest; a fourth on 2026-12-20: Guard
-// for the Guardian, Holy Shockwave for the Priest).
+// for the Guardian, Holy Shockwave for the Priest; the Arcanist on 2026-12-20: Fireball, Ice Wall, Fire Elementals,
+// and Frost Nova made instant).
 export const STARTER_ABILITIES: Partial<Record<ClassId, string[]>> = {
   gardien: ["powerStrike", "charge", "shieldBash", "guard"],
   pretre: ["heal", "smite", "lightStep", "holyShockwave"],
+  arcaniste: ["firebolt", "iceWall", "fireElementals", "frostNova"],
 };
 
 export function isSkirmishClass(id: string): id is ClassId {

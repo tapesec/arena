@@ -97,6 +97,21 @@ Deux familles se partagent les gradins : les **peuples de la nuit**, qui donnent
 
 Planches générées avec le modèle nano-banana-3, la planche du casting des dix combattants (`tripo-out/casting/planche-casting.png`) en seule référence de style, et le bloc de prompt habituel adapté à une rangée de sept personnages. Les planches servent à choisir les peuples ; chaque personnage de base sera ensuite généré seul, selon la méthode ci-dessous.
 
+## Les élémentaires de feu de l'Arcaniste (2026-12-20)
+
+Invocation de l'Arcaniste (3v3). Design retenu : le n° 4 de la planche
+(`~/devProject/tripo-out/elementaires-feu/planche-1.jpg`, image de face `elementaire-4.jpg`) : **une boule de feu
+ronde et renfrognée**, sourcils épais en V, petits bras trapus, **minuscules ailes de flamme** dans le dos, une
+crinière de flammes qui part vers l'arrière. Il vole à hauteur de poitrine et tourne autour de sa cible.
+
+Deux versions à comparer :
+- **dessinée en code** (`elementalModel.ts`, par défaut), avec les pièces des sorts : le corps est la tête d'un trait
+  (cœur pâle, bord de feu, halo), une couronne de flammes qui vacillent, deux bras en boules de feu, deux ailes de
+  flamme qui battent vite, le visage renfrogné en aplats sombres ; il ondule, penche dans sa course, éclaire le sol
+  autour de lui et éclate en flammes à sa mort ;
+- **modèle Tripo Studio** (HD v3.1, 8000 faces, `models/summons/fire-elemental.glb`, à publier), affiché avec
+  `?elemental=tripo` dans l'adresse. Pas encore animé : modélisation des ailes et animation à faire ensuite.
+
 ## Contraintes techniques des modèles
 
 - Pose A : bras tendus vers le bas, écartés d'environ 30°, jambes un peu écartées, vue de face à hauteur des yeux, fond blanc, sans ombre.

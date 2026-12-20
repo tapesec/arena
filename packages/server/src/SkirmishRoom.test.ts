@@ -40,7 +40,7 @@ test("a room of bots: pens, gates, rounds, and a winner two rounds ahead", () =>
   assert.equal(state.players.size, 6);
   for (const team of [0, 1]) {
     const classes = [...state.players.values()].filter((p: any) => p.team === team).map((p: any) => p.classId).sort();
-    assert.deepEqual(classes, ["gardien", "gardien", "pretre"]);
+    assert.deepEqual(classes, ["arcaniste", "gardien", "pretre"]);
   }
   // Lobby, then loading (bots have nothing to load), then the first round.
   assert.ok(step(SKIRMISH.lobby + 5, () => state.phase === "preparation"));

@@ -129,7 +129,7 @@ export const ABILITIES_EN: Record<string, { name: string; description: string }>
   },
 
   // --- Arcaniste ---
-  firebolt: { name: "Fire Bolt", description: "Fire projectile: 250 damage." },
+  firebolt: { name: "Fireball", description: "Fire projectile: 250 damage." },
   blast: {
     name: "Blast",
     description: "Explosion around you, no target needed: 450 damage at the center, down to 100 at the edge, to enemies within 7 m.",
@@ -143,10 +143,19 @@ export const ABILITIES_EN: Record<string, { name: string; description: string }>
   },
   frostNova: {
     name: "Frost Nova",
-    description: "Roots enemies within 15 m of you for 12 s: they start moving again slowly, then at full speed. Damage frees them.",
+    description: "Instant: roots enemies within 15 m of you for 12 s; they start moving again slowly, then at full speed. Damage frees them.",
   },
   arcanePower: { name: "Arcane Power", description: "For 15 s, all of the Arcanist's damage spells are critical hits (× 1.5)." },
   freeze: { name: "Freeze", description: "Roots the target for 10 s: it starts moving again slowly, then at full speed. Damage frees it." },
+  iceWall: {
+    name: "Ice Wall",
+    description: "Instant: raises a wall of ice 10 m long straight ahead, for 10 s. Nobody walks through it; a teleport, a leap or being thrown carries over it.",
+  },
+  fireElementals: {
+    name: "Fire Elementals",
+    description: "Summons 3 fire elementals that rush the target and follow it, throwing small fireballs from up to 5 m (30 damage each). They last 20 s; any blow kills one.",
+  },
+  elementalBolt: { name: "Elemental Fireball", description: "Small fireball of a fire elemental: 30 damage." },
   bubble: {
     name: "Bubble",
     description: "On yourself: fully absorbs the next melee hit, effects included, then fades. Doesn't protect against spells.",

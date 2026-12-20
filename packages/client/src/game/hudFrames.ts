@@ -137,7 +137,7 @@ export function buildControlFrame(state: MatchStateView, myCamp: number, respawn
 export function buildTeammates(self: PlayerVisual, players: Iterable<PlayerVisual>): TeammateFrame[] {
   return (
     [...players]
-      .filter((p) => p.state.team === self.state.team)
+      .filter((p) => p.state.team === self.state.team && !p.state.owner)
       .map((p) => ({
         id: p.sessionId,
         name: p.state.name,

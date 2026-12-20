@@ -22,7 +22,8 @@ import {
   type KillEvent,
   type MoveInput,
 } from "@arena/shared";
-import { CombatSystem } from "./CombatSystem";
+import { CombatSystem, type IceWall } from "./CombatSystem";
+import { Summons } from "./combat/Summons";
 import { PlayerRuntime, initVitals } from "./PlayerRuntime";
 import { EffectState, PlayerState } from "./state";
 import { addEffect } from "./combat/effectStore";
@@ -51,6 +52,10 @@ class World {
   used: { casterId: string; abilityId: string }[] = [];
   // Valeurs renvoyées par le générateur aléatoire ; 0.99 par défaut = aucun blocage, esquive ou critique.
   rolls: number[] = [];
+  // Ice walls standing as last told, and the summoned units (the Arcanist's 3v3 catalogue).
+  walls: readonly IceWall[] = [];
+  summons!: Summons;
+  units = new Map<string, PlayerState>();
 
   constructor() {
     this.combat = new CombatSystem(
@@ -67,6 +72,8 @@ class World {
         announce: (type, message) => {
           if (type === "kill") this.kills.push(message as KillEvent);
         },
+        walls: (walls) => (this.walls = [...walls]),
+        summon: (caster, target, effect) => this.summons.spawn(caster, target, effect),
       },
       () => this.rolls.shift() ?? 0.99,
     );
@@ -74,6 +81,10 @@ class World {
     this.combat.lastStandRule = false;
     // Most tests chain abilities at once: the global cooldown is tested on its own (see "global cooldown").
     this.combat.globalCooldown = 0;
+    this.summons = new Summons(this.combat, {
+      addState: (id, state) => this.units.set(id, state),
+      removeState: (id) => this.units.delete(id),
+    });
   }
 
   // facing : 0 regarde vers +z, π vers -z.
@@ -94,7 +105,10 @@ class World {
   }
 
   run(seconds: number) {
-    for (let t = 0; t < seconds - 1e-9; t += DT) this.combat.tick(DT);
+    for (let t = 0; t < seconds - 1e-9; t += DT) {
+      this.summons.update(DT);
+      this.combat.tick(DT);
+    }
   }
 
   cast(caster: PlayerRuntime, abilityId: string, target?: PlayerRuntime) {
@@ -588,7 +602,8 @@ describe("Arcaniste", () => {
     const near = world.spawn("n", "lame", 1, 0, 14);
     const far = world.spawn("f", "lame", 1, 0, -16);
     world.cast(arcaniste, "frostNova");
-    world.run(1.55);
+    // Instant since 2026-12-20: the roots take hold when the hands strike (release).
+    world.run(0.45);
     assert.ok(Math.abs(near.getEffect("root")!.remaining - 12) < 0.1);
     assert.ok(!far.has("root"));
   });
@@ -1098,7 +1113,7 @@ describe("Barde", () => {
     assert.ok(Math.abs(lame.swingTimer - 2 * 0.85) < DT + 1e-6, `intervalle ${lame.swingTimer}`);
 
     world.cast(arcaniste, "firebolt", enemy);
-    assert.ok(Math.abs(arcaniste.state.castDuration - 2 * 0.85) < 1e-6);
+    assert.ok(Math.abs(arcaniste.state.castDuration - 1.5 * 0.85) < 1e-6);
 
     world.combat.setTarget(enemy.id, barde.id);
     barde.state.hp = 1;
@@ -1841,12 +1856,13 @@ describe("Suivi de cible, root et incantation", () => {
     assert.equal(pretre.state.castAbility, "", "incantation interrompue par le root");
     assert.equal(world.interrupts.at(-1)?.reason, "cc");
 
-    // Sous Concentration : la Nova de givre (1,5 s) roote le mage pendant son Trait de feu (2 s), sans l'interrompre.
+    // Under Concentration: Frost Nova (instant, its roots at 0.39 s) roots the mage during its Fireball (1.5 s) without
+    // interrupting it.
     const mage = world.spawn("m", "arcaniste", 0, 4, 0, 0);
     world.cast(mage, "concentration");
     world.cast(mage, "firebolt", arcaniste);
     world.cast(arcaniste, "frostNova");
-    world.run(1.6);
+    world.run(0.5);
     assert.ok(mage.has("root"), "rooté par la Nova");
     assert.equal(mage.state.castAbility, "firebolt", "incantation protégée");
   });
@@ -2633,3 +2649,104 @@ describe("Zones de départ protégées (contrôle de zones)", () => {
     assert.equal(world.kills[0]?.killerTeam, -1);
   });
 });
+
+describe("Arcanist 3v3 catalogue (2026-12-20)", () => {
+  const walk = (p: PlayerRuntime, seconds: number) => {
+    world.combat.setInput(p.id, { up: true, down: false, left: false, right: false });
+    world.run(seconds);
+    world.combat.setInput(p.id, NO_INPUT);
+  };
+
+  it("Frost Nova is instant: no cast, the enemies around are rooted when the hands strike", () => {
+    const arcaniste = world.spawn("a", "arcaniste", 0, 0, 0, 0);
+    const enemy = world.spawn("e", "lame", 1, 0, 8, Math.PI);
+    world.cast(arcaniste, "frostNova");
+    assert.equal(arcaniste.state.castAbility, "");
+    world.run(0.45);
+    assert.ok(enemy.has("root"));
+    assert.equal(arcaniste.state.castAbility, "");
+  });
+
+  it("Ice Wall rises at the staff's strike, straight ahead from half a meter, and holds walkers for 10 s", () => {
+    // The Arcanist faces +x: the wall runs from x+0.5 to x+10.5 along z = 0.
+    const arcaniste = world.spawn("a", "arcaniste", 0, 0, 0, Math.PI / 2);
+    world.cast(arcaniste, "iceWall");
+    assert.equal(world.walls.length, 0, "not before the staff strikes the ground");
+    world.run(0.65);
+    assert.equal(world.walls.length, 1);
+    const line = world.walls[0].line;
+    assert.ok(Math.abs(line.x1 - (OFFSET_X + 0.5)) < 1e-6 && Math.abs(line.x2 - (OFFSET_X + 10.5)) < 1e-6 && Math.abs(line.z1) < 1e-6);
+    // Someone walking across it from z = -3 towards +z stops against it, on its side.
+    const lame = world.spawn("l", "lame", 1, 5, -3, 0);
+    walk(lame, 1.5);
+    assert.ok(lame.state.z < 0 && lame.state.z > -1.5, `held at ${lame.state.z.toFixed(2)}`);
+    // A charge stops too.
+    const gardien = world.spawn("g", "gardien", 1, 3, -12, 0);
+    const target = world.spawn("t", "pretre", 0, 3, 5, 0);
+    world.cast(gardien, "charge", target);
+    world.run(2);
+    assert.ok(gardien.state.z < 0, `charge held at ${gardien.state.z.toFixed(2)}`);
+    // Gone after 10 s: walking goes through.
+    world.run(10);
+    assert.equal(world.walls.length, 0);
+    walk(lame, 1);
+    assert.ok(lame.state.z > 1, `through at ${lame.state.z.toFixed(2)}`);
+  });
+
+  it("Ice Wall follows the direction drawn by the player, even if the Arcanist turns before it rises", () => {
+    // Facing +z, aimed towards +x.
+    const arcaniste = world.spawn("a", "arcaniste", 0, 0, 0, 0);
+    world.combat.useAbility("a", "iceWall", false, Math.PI / 2);
+    assert.ok(Math.abs(arcaniste.state.facing - Math.PI / 2) < 1e-9, "turned that way");
+    arcaniste.state.facing = Math.PI;
+    world.run(0.45);
+    const line = world.walls[0].line;
+    assert.ok(Math.abs(line.x1 - (OFFSET_X + 0.5)) < 1e-6 && Math.abs(line.x2 - (OFFSET_X + 10.5)) < 1e-6 && Math.abs(line.z2) < 1e-6);
+  });
+
+  it("whoever stands where the wall rises is let out of it", () => {
+    const arcaniste = world.spawn("a", "arcaniste", 0, 0, 0, Math.PI / 2);
+    const lame = world.spawn("l", "lame", 1, 4, 0.2, 0);
+    world.cast(arcaniste, "iceWall");
+    world.run(0.65);
+    assert.ok(Math.abs(lame.state.z) >= 0.4 + 0.5 - 1e-6, `out at ${lame.state.z.toFixed(2)}`);
+  });
+
+  it("Fire Elementals: three units after the cast, they fly to the target and burn it, any hit kills one, gone after 20 s", () => {
+    const arcaniste = world.spawn("a", "arcaniste", 0, 0, 0, 0);
+    const enemy = world.spawn("e", "gardien", 1, 0, 15, Math.PI);
+    world.cast(arcaniste, "fireElementals", enemy);
+    world.run(1.55);
+    const units = [...world.combat.players.values()].filter((p) => p.owner === "a");
+    assert.equal(units.length, 3);
+    assert.ok(units.every((u) => u.state.team === 0 && u.state.maxHp === 1 && u.state.classId === "fireElemental"));
+    world.run(4);
+    const burns = world.eventsOf("damage").filter((e) => e.abilityId === "elementalBolt" && e.targetId === "e");
+    assert.ok(burns.length >= 6, `${burns.length} bolts`);
+    assert.ok(arcaniste.stats.damage > 0, "their damage counts for the Arcanist");
+    // One blow kills one, without a kill announcement.
+    const prey = units[0];
+    world.combat.setTarget(enemy.id, prey.id);
+    world.cast(world.spawn("x", "arcaniste", 1, prey.state.x - OFFSET_X, prey.state.z - 10, 0), "firebolt", prey);
+    world.run(2.6);
+    assert.ok(!prey.alive);
+    assert.equal(world.kills.length, 0);
+    world.run(1);
+    assert.equal([...world.combat.players.values()].filter((p) => p.owner === "a").length, 2, "the dead one is taken away");
+    world.run(15);
+    assert.equal([...world.combat.players.values()].filter((p) => p.owner === "a").length, 0, "gone after 20 s");
+    assert.equal(world.units.size, 0);
+  });
+
+  it("the elementals leave when their summoner dies", () => {
+    const arcaniste = world.spawn("a", "arcaniste", 0, 0, 0, 0);
+    const enemy = world.spawn("e", "gardien", 1, 0, 15, Math.PI);
+    world.cast(arcaniste, "fireElementals", enemy);
+    world.run(1.6);
+    assert.equal(world.units.size, 3);
+    arcaniste.state.hp = 0;
+    world.run(0.1);
+    assert.equal(world.units.size, 0);
+  });
+});
+

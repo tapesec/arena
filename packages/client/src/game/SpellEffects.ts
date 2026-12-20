@@ -25,6 +25,8 @@ import { ABILITY_FX, BOLT_COLORS, PROJECTILE_TRAVEL_TIME, WEAPON_THROWS, isProje
 import { BoltFx } from "./boltFx";
 import { GUARD_PALETTES, GUARD_SPELLS, GuardFx } from "./guardFx";
 import { HOLY_SPELLS, HolyFx } from "./holyFx";
+import { FIREBALL_PALETTES, FIREBALL_SPELLS, FireballFx } from "./fireballFx";
+import { FROST_NOVA_SPELLS, FrostNovaFx } from "./frostNovaFx";
 import { FxMarks } from "./fxMarks";
 import { CAMP_EDGES, MELEE_SPELLS, MeleeFx, STEEL } from "./meleeFx";
 import type { SpellLight } from "./spellLights";
@@ -147,12 +149,16 @@ export class SpellEffects {
   readonly bolts: BoltFx;
   // The Priest's Smite and Light Step (driven by the game: they follow the characters).
   readonly holy: HolyFx;
+  // The Arcanist's Fireball: its charge, flight and impact (driven by the game: it follows the characters).
+  readonly fireball: FireballFx;
+  // The Arcanist's Frost Nova: its wave, frozen ground and spikes (driven by play()).
+  readonly frostNova: FrostNovaFx;
   // The Guardian's melee: the trail of its weapon, its blows (driven by the game: they follow the characters).
   readonly melee: MeleeFx;
   // The Guardian's Guard: its ribbons, whirls and blocks (driven by the game: they follow the characters).
   readonly guard: GuardFx;
   // Flat marks of the spells drawn in the bolt's style (rings, circles, halos), shared by HolyFx and MeleeFx.
-  private fxMarks: FxMarks;
+  readonly fxMarks: FxMarks;
   // Weapons knocked out of a disarmed character's hands (the Guardian's Riposte).
   readonly disarms: DisarmFx;
   private thrownWeapons = new ThrownWeaponFx();
@@ -182,9 +188,11 @@ export class SpellEffects {
     this.particles = new ParticleFactory(scene);
     this.grapples = new GrappleFx(scene);
     const campPalettes = Object.fromEntries(GUARD_PALETTES.map((name, camp) => [name, CAMP_EDGES[camp]]));
-    this.bolts = new BoltFx(scene, { ...BOLT_COLORS, acier: STEEL, ...campPalettes });
+    this.bolts = new BoltFx(scene, { ...BOLT_COLORS, acier: STEEL, ...campPalettes, ...FIREBALL_PALETTES });
     this.fxMarks = new FxMarks(scene);
     this.holy = new HolyFx(this.bolts, this.fxMarks);
+    this.fireball = new FireballFx(this.bolts, this.fxMarks);
+    this.frostNova = new FrostNovaFx(scene, this.bolts, this.fxMarks, heightAt);
     this.melee = new MeleeFx(scene, this.bolts, this.fxMarks);
     this.guard = new GuardFx(
       scene,
@@ -217,7 +225,10 @@ export class SpellEffects {
     mark: { enemyZone: boolean; enemyHit: boolean } = { enemyZone: false, enemyHit: false },
     // The caster's character, for an ability that throws its own weapon.
     casterCharacter: CharacterInstance | null = null,
+    // Whether the caster still stands (alive, not stunned): a nova whose caster fell before its release never goes off.
+    casterStanding?: () => boolean,
   ) {
+    this.frostNova.onAbility(abilityId, caster, casterStanding);
     const fx = ABILITY_FX[abilityId];
     if (!fx) return;
     const visual = VISUALS[abilityId];
@@ -237,6 +248,11 @@ export class SpellEffects {
 
     // Un sort lancé sur soi (soin) n'a pas de trajet.
     if (isProjectile(abilityId) && caster && target && caster !== target) {
+      // The Arcanist's Fireball is drawn by FireballFx, lights included: only the enemy mark here, as it lands.
+      if (FIREBALL_SPELLS.has(abilityId)) {
+        if (mark.enemyHit) setTimeout(() => markHit(target), PROJECTILE_TRAVEL_TIME * 1000);
+        return;
+      }
       // Un projectile réglé est dessiné ailleurs : on n'attend ici que son arrivée.
       const flight = tuned.projectile ? { core: 0, trail: [] } : visual;
       const pull = pullOf(getAbility(abilityId));
@@ -270,13 +286,14 @@ export class SpellEffects {
     // Centrée sur la cible d'un sort offensif (même sans projectile), sinon sur le lanceur.
     const center = zoneCenterIsTarget(abilityId) && target ? target : (caster ?? anchor);
     // A holy spell draws its own zone (the Shockwave's ring).
-    if (areaRadius && !HOLY_SPELLS.has(abilityId)) this.zone(fx, zoneRecipes, tunedZoneFx, center.getAbsolutePosition(), areaRadius);
+    if (areaRadius && !HOLY_SPELLS.has(abilityId) && !FROST_NOVA_SPELLS.has(abilityId)) this.zone(fx, zoneRecipes, tunedZoneFx, center.getAbsolutePosition(), areaRadius);
     markZone(center.getAbsolutePosition());
     if (target && target !== caster) markHit(target);
     // The Priest's Smite, Light Step and Holy Shockwave are drawn by HolyFx, lights included.
     if (HOLY_SPELLS.has(abilityId)) return;
     // The Guardian's blows are drawn by MeleeFx, its Guard by GuardFx, lights included.
     if (MELEE_SPELLS.has(abilityId) || GUARD_SPELLS.has(abilityId)) return;
+    if (FIREBALL_SPELLS.has(abilityId) || FROST_NOVA_SPELLS.has(abilityId)) return;
     if (ownImpact) {
       if (fx.shape !== "melee") this.flash(fx.color, anchor);
       return;
@@ -295,6 +312,8 @@ export class SpellEffects {
   lights(out: SpellLight[]) {
     this.bolts.lights(out);
     this.holy.lights(out);
+    this.fireball.lights(out);
+    this.frostNova.lights(out);
     this.melee.lights(out);
     this.guard.lights(out);
     this.objects.lights(out);
@@ -337,7 +356,8 @@ export class SpellEffects {
   // Un projectile n'a d'effet qu'à son arrivée.
   magicHit(abilityId: string, target: TransformNode, tunedImpact = tunedMoments(abilityId).impact) {
     const school = getAbility(abilityId)?.school;
-    if (!school || OWN_AFFLICTION.has(abilityId) || tunedImpact) return;
+    // The Fireball has no burning look (no damage over time): FireballFx draws its impact.
+    if (!school || OWN_AFFLICTION.has(abilityId) || tunedImpact || FIREBALL_SPELLS.has(abilityId)) return;
     const affliction = AFFLICTIONS[school];
     const start = () => {
       if (target.isDisposed()) return;
@@ -432,6 +452,7 @@ export class SpellEffects {
   }
 
   update(dt: number) {
+    this.frostNova.update(dt);
     for (const flash of this.flashes) flash.age += dt;
     this.flashes = this.flashes.filter((flash) => flash.age < flash.duration);
     this.particles.update();
@@ -486,6 +507,8 @@ export class SpellEffects {
     this.flashes = [];
     this.grapples.clear();
     this.holy.clear();
+    this.fireball.clear();
+    this.frostNova.clear();
     this.melee.clear();
     this.guard.clear();
     this.bolts.clear();
@@ -501,6 +524,8 @@ export class SpellEffects {
     this.pools.clear();
     this.grapples.dispose();
     this.holy.dispose();
+    this.fireball.dispose();
+    this.frostNova.dispose();
     this.melee.dispose();
     this.guard.dispose();
     this.fxMarks.dispose();

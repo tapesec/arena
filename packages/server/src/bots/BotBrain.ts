@@ -7,6 +7,7 @@ import {
   MOVE_SPEED,
   normalizeAngle,
   PLAYER_RADIUS,
+  wallDetour,
   START_ZONES,
   type StartZone,
   directionToInput,
@@ -494,8 +495,9 @@ export class BotBrain {
   }
 
   // Alliés vivants, soi-même compris.
+  // (Not the units summoned by the team, the Arcanist's fire elementals: nobody guards or heals them.)
   protected allies(): PlayerRuntime[] {
-    return [...this.world.players.values()].filter((p) => p.alive && p.state.team === this.player.state.team);
+    return [...this.world.players.values()].filter((p) => p.alive && !p.owner && p.state.team === this.player.state.team);
   }
 
   // Alliés vivants, sans soi-même.
@@ -504,7 +506,7 @@ export class BotBrain {
   }
 
   protected deadAllies(): PlayerRuntime[] {
-    return [...this.world.players.values()].filter((p) => !p.alive && p.state.team === this.player.state.team);
+    return [...this.world.players.values()].filter((p) => !p.alive && !p.owner && p.state.team === this.player.state.team);
   }
 
   protected distanceTo(other: PlayerRuntime | Position): number {
@@ -577,7 +579,8 @@ export class BotBrain {
   // --- Actions ---
 
   // Tente d'utiliser une compétence (sur la cible donnée, ou sans cible). Retourne vrai si c'est parti.
-  protected tryUse(abilityId: string, target?: PlayerRuntime): boolean {
+  // aim: the direction (radians, like facing) of an ability aimed by the player (the Ice Wall).
+  protected tryUse(abilityId: string, target?: PlayerRuntime, aim: number | null = null): boolean {
     const ability = getAbility(abilityId);
     // Compétence absente de la barre (à débloquer) : rien à tenter, et la cible ne change pas.
     if (!ability || !this.player.classDef.abilities.includes(abilityId)) return false;
@@ -589,7 +592,7 @@ export class BotBrain {
     if (!this.combat.canUse(this.player.id, abilityId, true)) return false;
     // Une incantation exige d'être immobile : on ne s'arrête que si elle va vraiment partir.
     if (ability.castTime > 0) this.stop();
-    this.combat.useAbility(this.player.id, abilityId);
+    this.combat.useAbility(this.player.id, abilityId, false, aim);
     return true;
   }
 
@@ -1013,7 +1016,10 @@ export class BotBrain {
     }
     while (this.path.length > 1 && distance(pos, this.path[0]) < WAYPOINT_REACHED) this.path.shift();
 
-    const next = this.path[0] ?? this.destination;
+    let next = this.path[0] ?? this.destination;
+    // An ice wall in the way (the paths do not know the walls): round its nearer end first.
+    const walls = this.combat.walls;
+    if (walls.length) next = wallDetour(pos, next, walls, PLAYER_RADIUS) ?? next;
     const dx = next.x - pos.x;
     const dz = next.z - pos.z;
     const length = Math.hypot(dx, dz);

@@ -217,6 +217,11 @@ export interface GameActions {
   trainingEnd: (reason: TrainingEndReason) => void;
   // Lancer une compétence (clic sur la barre d'action).
   castAbility: (abilityId: string) => void;
+  // Aiming an aimed ability with the thumb (the Ice Wall, see TouchActionPad): pressed, dragged (px from where it
+  // pressed), lifted (cast, or given up).
+  aimStart: (abilityId: string) => void;
+  aimDrag: (dx: number, dy: number) => void;
+  aimEnd: (cast: boolean) => void;
   // Boutons du tactile (voir TouchActionPad) : attaque automatique (R), ennemi suivant (Tab), lâcher la cible
   // (Échap).
   toggleAttack: () => void;
