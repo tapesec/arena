@@ -1775,6 +1775,22 @@ describe("Contrôles", () => {
     assert.equal(lame.state.attacking, false, "coupée en se déplaçant");
   });
 
+  it("a melee technique still recharging sticks to the enemy and goes off once ready", () => {
+    const gardien = world.spawn("g", "gardien", 0, 0, 0, 0);
+    const enemy = world.spawn("e", "arcaniste", 1, 0, 10, Math.PI);
+    world.combat.setTarget(gardien.id, enemy.id);
+    gardien.cooldowns.set("powerStrike", world.combat.now + 2);
+    world.combat.useAbility(gardien.id, "powerStrike");
+    assert.equal(gardien.state.lock, "stick", "it runs to the enemy");
+    assert.equal(gardien.state.queuedAbility, "powerStrike", "the press waits");
+    const strikes = () => world.eventsOf("damage").filter((e) => e.abilityId === "powerStrike").length;
+    world.run(1.5);
+    assert.equal(strikes(), 0, "not before its cooldown ends");
+    world.run(1);
+    assert.equal(strikes(), 1, "struck once ready");
+    assert.equal(gardien.state.queuedAbility, "");
+  });
+
   it("une technique de mêlée suit l'ennemi ; viser un allié ou couper l'attaque ne suit pas", () => {
     const gardien = world.spawn("g", "gardien", 0, 0, 0, 0);
     const enemy = world.spawn("e", "arcaniste", 1, 0, 10, Math.PI);

@@ -302,7 +302,11 @@ export class CombatSystem {
     caster.queuedAfterGlobal = "";
     const onlyStickMoves = caster.state.lock === "stick" && !movesBody(caster.input);
     const error = this.checkCanUse(caster, ability, onlyStickMoves, true);
-    if (error) return this.sendError(caster, error);
+    // A melee technique still recharging (decided 2026-12-20): kept like one waiting for contact, the character sticks
+    // to the enemy and strikes with its weapon meanwhile; the technique goes off when it is ready (fireQueuedTechnique
+    // checks everything again then).
+    const recharging = error === "cooldown" && ability.melee;
+    if (error && !recharging) return this.sendError(caster, error);
     // Pressed during the global cooldown, with nothing else in the way: kept, and used as soon as it ends rather than
     // refused (the last press wins).
     if (this.waitsForGlobal(caster, ability)) {
@@ -564,8 +568,10 @@ export class CombatSystem {
     }
     if (this.time < caster.globalReadyAt || caster.incapacitated || caster.charge || caster.forced) return;
     if (!isInMeleeRange(caster.state, target.state) || !hasLineOfSight(caster.state, target.state) || !isFacing(caster.state, target.state)) return;
-    caster.state.queuedAbility = "";
     const queued = this.chainedAbility(caster, pressed);
+    // Still recharging: it waits, stuck to the enemy.
+    if (!caster.isReady(queued.id, this.time)) return;
+    caster.state.queuedAbility = "";
     // Zone de départ protégée : aucun coup n'y porte.
     if (spawnShielded(caster, target)) return this.sendError(caster, shieldError(caster, target));
     const error =
@@ -622,10 +628,11 @@ export class CombatSystem {
     if (ability.effects.some((e) => e.type === "charge" || e.type === "blink") && caster.has("root")) return "rooted";
     if (caster.state.castAbility) return "alreadyCasting";
     if (caster.has("silenced") && isMagic(ability)) return "silenced";
+    // Before the cooldown: a melee technique still recharging is kept (see useAbility), never while pacified.
+    if (caster.has("pacified")) return "pacified";
     const waits = this.waitsForGlobal(caster, ability);
     if (!caster.isReady(ability.id, ignoreGlobal && waits ? caster.globalReadyAt : this.time)) return "cooldown";
     if (waits && !ignoreGlobal) return "cooldown";
-    if (caster.has("pacified")) return "pacified";
     const instant = ability.castTime === 0 || (quickenable(ability) && caster.has("quickened"));
     if (!instant && caster.isMoving && !ignoreMovement) return "castWhileMoving";
     return null;

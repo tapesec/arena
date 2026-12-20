@@ -6,6 +6,8 @@ import {
   ROUND_DRAW,
   ROUND_RUNNING,
   SKIRMISH,
+  SKIRMISH_SKILL,
+  clampSkill,
   SKIRMISH_CLASSES,
   SKIRMISH_MAP,
   SKIRMISH_TEAM_SIZE,
@@ -32,7 +34,7 @@ import {
 } from "@arena/shared";
 import { sanitizeInput } from "./ArenaRoom";
 import { isCaster } from "./bots/BotBrain";
-import { SKIRMISH_BOT_LEVELS, createSkirmishBrain, type SkirmishBot } from "./bots/skirmishBots";
+import { SKIRMISH_BOT_LEVELS, createSkirmishBrain, skirmishBotLevel, type SkirmishBot } from "./bots/skirmishBots";
 import { CombatMeter, readTeam, type Fighter } from "./bots/skirmishReading";
 import { Pathfinder } from "./bots/Pathfinder";
 import { CombatSystem } from "./CombatSystem";
@@ -88,8 +90,9 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
   private bots: SkirmishBot[] = [];
   // Target each team's bots strike together, kept from one reading to the next (see readTeam).
   private focus: [string | null, string | null] = [null, null];
-  // Players still new to the format (their experience, sent on joining): the bots facing them are clumsier.
-  private novices = new Set<string>();
+  // The skill each player's opponents play at (0 to 1, see SKIRMISH_SKILL): sent on joining and from the lobby, kept by
+  // the browser for now, so taken on trust (it only changes the bots they face).
+  private skills = new Map<string, number>();
   private botCount = 0;
   private loadProgress = new Map<string, number>();
   // Players replaced by a bot (loading too long, or gone during the match): their character stays, played by the server.
@@ -160,6 +163,11 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
       this.addBot(left);
       this.lobbyChanged();
     },
+    // Lobby: the skill of the bots this player faces (its adaptive level, or the level picked).
+    skill: (client: Client, message: unknown) => {
+      if (this.phase !== "classSelect" || !this.state.players.has(client.sessionId)) return;
+      this.skills.set(client.sessionId, clampSkill((message as { skill?: unknown } | null)?.skill));
+    },
     // Lobby: ready or not; the match starts when every player there is ready.
     ready: (client: Client, message: unknown) => {
       const player = this.state.players.get(client.sessionId);
@@ -216,7 +224,7 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
     if (this.phase === "classSelect" && humans.length > 0 && humans.every((p) => p.ready)) this.startLoading();
   }
 
-  onJoin(client: Client, options?: { name?: unknown; xp?: unknown }) {
+  onJoin(client: Client, options?: { name?: unknown; skill?: unknown }) {
     // A seat reserved just before the room was locked: the match has started without this player.
     if (this.phase !== "classSelect") throw new ServerError(4000, "started");
     // The camp with the fewest players (the newcomer may change it in the lobby), in the place of one of its bots.
@@ -232,9 +240,7 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
     player.team = team;
     player.classId = SKIRMISH_CLASSES[0];
     this.state.players.set(client.sessionId, player);
-    // Kept by the browser for now, so taken on trust: it only makes the opposing bots easier.
-    const xp = typeof options?.xp === "number" && Number.isFinite(options.xp) ? options.xp : 0;
-    if (xp < SKIRMISH.noviceXp) this.novices.add(client.sessionId);
+    this.skills.set(client.sessionId, clampSkill(options?.skill));
     client.view = new StateView();
     client.view.add(player);
     // The newcomer gets time to choose, without ever pushing the start past the lobby's own deadline.
@@ -248,7 +254,7 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
     const id = client.sessionId;
     this.loadProgress.delete(id);
     this.browsers.delete(id);
-    this.novices.delete(id);
+    this.skills.delete(id);
     // Already played by a bot: the character stays.
     if (this.replacedByBot.delete(id)) return;
     const player = this.state.players.get(id);
@@ -384,15 +390,21 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
   private botBrain(runtime: PlayerRuntime): SkirmishBot {
     const brain = createSkirmishBrain(runtime, this.combat, this.pathfinder!);
     brain.startZones = [startZoneOf(0, false), startZoneOf(1, false)];
-    brain.setLevel(SKIRMISH_BOT_LEVELS[this.easyTeam(runtime.state.team) ? "easy" : "normal"]);
+    brain.setLevel(this.botLevel(runtime.state.team));
     return brain;
   }
 
-  // The bots of this team play clumsier: every player they face is still new to the format (their own allies, if
-  // any, keep good bots beside them).
-  private easyTeam(team: number): boolean {
-    const facing = this.clients.filter((c) => this.state.players.get(c.sessionId)?.team === 1 - team && !this.state.players.get(c.sessionId)?.isBot);
-    return facing.length > 0 && facing.every((c) => this.novices.has(c.sessionId));
+  // The bots of a team play at the mean skill of the players they face; with none (bots only, or only allies), at
+  // their best: a lone player's allies are good bots. With players on both sides, a bot is both someone's ally and
+  // someone's opponent: it plays at the level of those it faces.
+  private botLevel(team: number) {
+    const facing = this.clients.filter((c) => {
+      const player = this.state.players.get(c.sessionId);
+      return !!player && !player.isBot && player.team === 1 - team;
+    });
+    if (facing.length === 0) return SKIRMISH_BOT_LEVELS.normal;
+    const skill = facing.reduce((sum, c) => sum + (this.skills.get(c.sessionId) ?? SKIRMISH_SKILL.start), 0) / facing.length;
+    return skirmishBotLevel(skill);
   }
 
   // A blow or a heal: counted for the reading of the bots.

@@ -5616,6 +5616,48 @@ html.touch .training-map {
   opacity: 0.45;
   cursor: default;
 }
+.skirmish-level {
+  display: grid;
+  gap: 6px;
+  margin-top: 12px;
+  text-align: center;
+}
+.skirmish-level h3 {
+  margin: 0;
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  opacity: 0.8;
+}
+.skirmish-level-choices {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+.skirmish-level-choice {
+  padding: 5px 10px;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  background: rgba(10, 9, 8, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 6px;
+  cursor: pointer;
+}
+.skirmish-level-mine {
+  border-color: #ffd76a;
+  background: rgba(70, 52, 12, 0.8);
+}
+.skirmish-level-choice:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.skirmish-level-hint {
+  margin: 0;
+  font-size: 12px;
+  opacity: 0.75;
+}
 .skirmish-cards {
   grid-template-columns: repeat(2, minmax(0, 250px));
   justify-content: center;

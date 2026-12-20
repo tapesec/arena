@@ -65,10 +65,44 @@ export const SKIRMISH = {
   // Experience at the end of a match.
   xpWin: 100,
   xpLoss: 40,
-  // A player with less experience than this is still new to the format: the bots facing them play clumsier (about
-  // the first eight matches).
-  noviceXp: 500,
 } as const;
+
+// --- Difficulty of the opposing bots (decided 2026-12-20) ---
+// Each player has a skill from 0 (the clumsiest opponents) to 1 (the bots at their best). By default ("auto") it
+// follows their results: a lost match lowers it, a won one raises it, by small steps, kept by the browser. In the
+// lobby a player may instead pick a fixed level. The bots of a team play at the skill of the players they face (the
+// mean, when there are several); the bots beside a player always play at their best.
+export type SkirmishDifficulty = "auto" | "easy" | "normal" | "hard";
+export const SKIRMISH_DIFFICULTIES: readonly SkirmishDifficulty[] = ["auto", "easy", "normal", "hard"];
+
+export const SKIRMISH_SKILL = {
+  // Where a new player starts.
+  start: 0.3,
+  // Steps after a match: losing lowers it more than winning raises it, so that a player who loses often soon meets
+  // opponents they can beat.
+  win: 0.1,
+  loss: 0.15,
+  // The fixed levels of the lobby.
+  fixed: { easy: 0.1, normal: 0.5, hard: 1 } as Record<Exclude<SkirmishDifficulty, "auto">, number>,
+} as const;
+
+export function clampSkill(skill: unknown): number {
+  return typeof skill === "number" && Number.isFinite(skill) ? Math.max(0, Math.min(1, skill)) : SKIRMISH_SKILL.start;
+}
+
+// The adaptive skill after a match.
+export function nextSkill(skill: number, won: boolean): number {
+  return clampSkill(clampSkill(skill) + (won ? SKIRMISH_SKILL.win : -SKIRMISH_SKILL.loss));
+}
+
+// The skill the bots facing a player play at: the fixed level picked in the lobby, or their adaptive skill.
+export function effectiveSkill(difficulty: SkirmishDifficulty, adaptive: number): number {
+  return difficulty === "auto" ? clampSkill(adaptive) : SKIRMISH_SKILL.fixed[difficulty];
+}
+
+export function isSkirmishDifficulty(value: unknown): value is SkirmishDifficulty {
+  return typeof value === "string" && (SKIRMISH_DIFFICULTIES as readonly string[]).includes(value);
+}
 
 // Result of a round in the state of the match (ArenaState.roundWinner): -1 while it is played, the winning team, or a
 // draw (the last ones died together: nobody scores, the round is played again).

@@ -140,8 +140,21 @@ Premier prototype jouable (2026-12-19), bouton « Arène 3v3 » de l'accueil (`S
   (dégâts possibles de l'équipe, d'après les barres et les derniers coups, moins les soins qu'il reçoit) et le temps
   avant la mort de chaque allié. Le plus court des deux décide entre attaquer et sauver. Une cible commune (la mort la
   plus rapide, le soigneur un peu avant, gardée tant qu'aucune autre n'est nettement plus rapide). Chaque note n'existe
-  que si la compétence est sur la barre du bot. Les adversaires d'un joueur de moins de 500 XP sont maladroits
-  (réactions plus lentes, cible commune souvent ignorée, secours plus tardifs) ; ses alliés jouent normalement.
+  que si la compétence est sur la barre du bot.
+- **Difficulté des bots adverses** (2026-12-20, remplace la règle des 500 XP) : chaque joueur a un niveau de 0 à 1.
+  Les bots d'une équipe jouent au niveau moyen des joueurs qu'ils affrontent ; un joueur seul a donc des alliés au
+  mieux. Avec des joueurs des deux côtés, un bot est l'allié des uns et l'adversaire des autres : il prend le niveau
+  de ceux qu'il affronte.
+  - **Quitter un match commencé avant sa fin** (bouton, onglet fermé, connexion perdue, remplacé par un bot) compte
+    comme une défaite pour le niveau auto, et ne rapporte pas d'XP. Le navigateur note le match au début et efface la
+    note à la fin ; une note restante est comptée au départ ou à la visite suivante. Plus le niveau est bas, plus les bots réagissent lentement, hésitent, ignorent la cible commune et
+  secourent tard (`skirmishBotLevel`).
+  - **Auto** (par défaut) : on commence à 0,3 ; une défaite enlève 0,15, une victoire ajoute 0,1. Le navigateur garde
+    ce niveau, comme l'XP.
+  - **Au choix dans le salon** : Facile (0,1), Normal (0,5), Difficile (1, les bots au mieux), fixes quels que soient
+    les résultats. Le salon affiche le niveau auto sur 10.
+  - Calibrage, bots contre bots au mieux (6 matchs par niveau) : à 0 ils perdent tout (0-12 en manches), à 0,3 ils
+    gagnent 3 manches sur 18 ; à 0,6, la moitié des matchs.
 
 Propositions pour les manches, non tranchées :
 

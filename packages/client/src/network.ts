@@ -23,10 +23,10 @@ export function joinArena(name: string, invite: Invite | null): Promise<Room> {
 }
 
 // The 3v3 format, in the gladiator arena (see server/src/SkirmishRoom.ts): the match waiting for players, or a new one.
-// xp: the experience the browser keeps (a newcomer faces clumsier bots).
-export function joinSkirmish(name: string, xp: number): Promise<Room> {
+// skill: the level the opposing bots play at (see SKIRMISH_SKILL), from the difficulty the browser keeps.
+export function joinSkirmish(name: string, skill: number): Promise<Room> {
   const visitor = currentVisitor();
-  return client.joinOrCreate("arena3v3", visitor ? { name, xp, visitor } : { name, xp });
+  return client.joinOrCreate("arena3v3", visitor ? { name, skill, visitor } : { name, skill });
 }
 
 // Tutoriel : une salle à soi, sur l'arène d'entraînement (voir server/src/TrainingRoom.ts).

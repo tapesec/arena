@@ -4,7 +4,7 @@
 // (skirmishReading.ts): the enemy the team strikes together, the ally in danger, and how much the team should press on
 // rather than save (offense). Each note exists only if the ability behind it is on the bot's bar: a Guardian without
 // Protective Leap cannot save an ally from afar and leans to the attack, a Priest without Light Step stands further
-// back. Levels (see SkirmishBotLevel): the opponents of a newcomer are clumsier.
+// back. Levels (see SkirmishBotLevel): the opponents play at the skill of the players they face (skirmishBotLevel).
 import { MELEE_RANGE, getAbility, guardZoneOf, hasLineOfSight, iceWallOf, spellRange } from "@arena/shared";
 import type { CombatSystem } from "../CombatSystem";
 import type { PlayerRuntime } from "../PlayerRuntime";
@@ -22,9 +22,14 @@ export interface SkirmishBotLevel {
 
 export const SKIRMISH_BOT_LEVELS = {
   normal: { errors: 1, focus: 1, care: 1 },
-  // Opponents of a newcomer: slower to react, often on the wrong target, late to save their own.
-  easy: { errors: 2.5, focus: 0.4, care: 0.6 },
 } satisfies Record<string, SkirmishBotLevel>;
+
+// The level of the bots facing players of this skill (0 to 1, see SKIRMISH_SKILL): at 1 the bots at their best; lower,
+// slower to react, more hesitant, more often on the wrong target, later to save their own.
+export function skirmishBotLevel(skill: number): SkirmishBotLevel {
+  const s = Math.max(0, Math.min(1, skill));
+  return { errors: 1 + 2.5 * (1 - s), focus: 0.3 + 0.7 * s, care: 0.45 + 0.55 * s };
+}
 
 // Shrinking zone of the round (see SkirmishRoom.updateShrink): a bot keeps this far inside its edge (meters).
 const SHRINK_MARGIN = 3;

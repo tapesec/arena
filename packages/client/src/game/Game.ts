@@ -577,6 +577,7 @@ export class Game {
       },
       selectTeam: (team) => this.room.send("selectTeam", { team }),
       setReady: (ready) => this.room.send("ready", { ready }),
+      setSkill: (skill) => this.room.send("skill", { skill }),
       forceStart: () => this.room.send("forceStart"),
       setBotClass: (botId, classId) => this.room.send("setBotClass", { botId, classId }),
       selectTarget: (playerId) => this.setTarget(playerId),
@@ -1967,7 +1968,9 @@ export class Game {
   private autoTarget(abilityId: string) {
     const ability = getAbility(abilityId);
     const self = this.self;
-    if (!ability || !self || ability.target !== "enemy" || !this.canStart(ability)) return;
+    // A melee technique still recharging waits for its end stuck to the enemy (see CombatSystem.useAbility): it picks
+    // one all the same.
+    if (!ability || !self || ability.target !== "enemy" || !this.canStart(ability, !!ability.melee)) return;
     const current = this.targetId ? this.players.get(this.targetId) : undefined;
     if (current && current.isAlive && current.state.team !== self.state.team) return;
     // Near sight : la portée des sorts est réduite (comme sur le serveur).
@@ -1980,14 +1983,15 @@ export class Game {
   }
 
   // Vrai si rien chez le joueur n'empêche la compétence de partir (la cible mise à part).
-  private canStart(ability: AbilityDef): boolean {
+  // ignoreCooldown: its own cooldown left out.
+  private canStart(ability: AbilityDef, ignoreCooldown = false): boolean {
     const self = this.self;
     if (!self?.isAlive || self.state.castAbility) return false;
     if (self.hasEffect("mez") || self.hasEffect("stun") || self.hasEffect("rampart")) return false;
     if (isMagic(ability) && self.hasEffect("silenced")) return false;
     // A shared cooldown (the global cooldown) does not stop it: the press waits for it on the server.
     const { cooldownEnds, cooldownShared } = useHudStore.getState();
-    return cooldownShared[ability.id] || (cooldownEnds[ability.id] ?? 0) <= performance.now();
+    return ignoreCooldown || cooldownShared[ability.id] || (cooldownEnds[ability.id] ?? 0) <= performance.now();
   }
 
   // Cible ennemie qui meurt sous les yeux du joueur : une autre est choisie aussitôt, de préférence ni mez ni root

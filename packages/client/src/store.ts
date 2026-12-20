@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { currentLanguage, setLanguage as applyLanguage, type Language } from "./i18n";
-import { cleanName, defaultPlayerName, getClass, isSkirmishClass, skirmishClass, type ClassDef, type ClassId, type EffectKind, type MatchPhase, type MatchSummary, type OrderId, type RelativePosition, type TrainingEndReason, type TrainingOrigin, type XpEvent, type TrainingStepId } from "@arena/shared";
+import { clampSkill, cleanName, defaultPlayerName, getClass, isSkirmishClass, isSkirmishDifficulty, nextSkill, skirmishClass, type SkirmishDifficulty, type ClassDef, type ClassId, type EffectKind, type MatchPhase, type MatchSummary, type OrderId, type RelativePosition, type TrainingEndReason, type TrainingOrigin, type XpEvent, type TrainingStepId } from "@arena/shared";
 import { readItem, writeItem } from "./storage";
 import { takeInviteFromUrl, type Invite } from "./invite";
 
@@ -202,6 +202,8 @@ export interface GameActions {
   // 3v3 lobby: change camp, say one is ready (or not any more).
   selectTeam: (team: number) => void;
   setReady: (ready: boolean) => void;
+  // 3v3 lobby: the skill the opposing bots will play at (see SKIRMISH_SKILL).
+  setSkill: (skill: number) => void;
   forceStart: () => void;
   // Chef d'équipe : changer la classe d'un bot de son équipe.
   setBotClass: (botId: string, classId: ClassId) => void;
@@ -271,6 +273,11 @@ interface HudState {
   xp: number;
   xpGain: XpEvent | null;
   gainXp: (event: XpEvent) => void;
+  // Difficulty of the opposing bots in the 3v3 format (see SKIRMISH_SKILL), kept by the browser: the level picked in
+  // the lobby ("auto" by default) and the adaptive skill, which follows the results of the matches played on auto.
+  skirmishDifficulty: SkirmishDifficulty;
+  skirmishSkill: number;
+  setSkirmishDifficulty: (difficulty: SkirmishDifficulty) => void;
   // Étape du tutoriel en cours (annoncée par la salle), null avant la première.
   trainingStep: TrainingStepId | null;
   // La flèche du tutoriel vise un point du monde (le soleil à ramasser) visible à l'écran ; sa position est posée par
@@ -409,6 +416,36 @@ const NAME_STORAGE_KEY = "arena.playerName";
 
 // Experience earned in the 3v3 format.
 const XP_STORAGE_KEY = "arena.xp";
+// Difficulty of the 3v3 opponents: the level picked, and the adaptive skill.
+const DIFFICULTY_STORAGE_KEY = "arena.skirmishDifficulty";
+const SKILL_STORAGE_KEY = "arena.skirmishSkill";
+// Set while a 3v3 match is under way, cleared by its end (the "xp" message): still set when the player is back, they
+// left before the end (button, closed tab, lost connection), which counts as a defeat (and brings no experience).
+const PENDING_STORAGE_KEY = "arena.skirmishPending";
+// Where the current 3v3 match stands for that mark: "open" (not begun or marked yet), "marked", or "settled" (its end
+// came: a last frame of the fight arriving after the "xp" message must not mark it again).
+let skirmishMatch: "open" | "marked" | "settled" = "open";
+
+function initialDifficulty(): SkirmishDifficulty {
+  const stored = readItem(DIFFICULTY_STORAGE_KEY);
+  return isSkirmishDifficulty(stored) ? stored : "auto";
+}
+
+function storedSkill(): number {
+  const stored = readItem(SKILL_STORAGE_KEY);
+  return clampSkill(stored === null || stored === "" ? undefined : Number(stored));
+}
+
+// The adaptive skill, after the defeat of a match left before its end (on auto only).
+function settledSkill(difficulty: SkirmishDifficulty): number {
+  const skill = storedSkill();
+  if (readItem(PENDING_STORAGE_KEY) !== "1") return skill;
+  writeItem(PENDING_STORAGE_KEY, "");
+  if (difficulty !== "auto") return skill;
+  const lowered = nextSkill(skill, false);
+  writeItem(SKILL_STORAGE_KEY, String(lowered));
+  return lowered;
+}
 
 function initialXp(): number {
   const xp = Number(readItem(XP_STORAGE_KEY) ?? 0);
@@ -428,9 +465,25 @@ export const useHudStore = create<HudState>((set) => ({
     set((s) => {
       const xp = s.xp + Math.max(0, Math.floor(event.gained));
       writeItem(XP_STORAGE_KEY, String(xp));
-      return { xp, xpGain: event };
+      // On auto, the opponents follow the results: easier after a defeat, harder after a victory.
+      // From the stored skill (another tab may have changed it since).
+      const skirmishSkill = s.skirmishDifficulty === "auto" ? nextSkill(storedSkill(), event.won) : storedSkill();
+      writeItem(SKILL_STORAGE_KEY, String(skirmishSkill));
+      writeItem(PENDING_STORAGE_KEY, "");
+      skirmishMatch = "settled";
+      return { xp, xpGain: event, skirmishSkill };
     }),
-  joinSkirmish: () => set((s) => ({ ...freshGame, inGame: true, training: false, skirmish: true, homeNotice: null, gameKey: s.gameKey + 1 })),
+  skirmishDifficulty: initialDifficulty(),
+  skirmishSkill: settledSkill(initialDifficulty()),
+  setSkirmishDifficulty: (skirmishDifficulty) => {
+    writeItem(DIFFICULTY_STORAGE_KEY, skirmishDifficulty);
+    set({ skirmishDifficulty });
+  },
+  joinSkirmish: () =>
+    set((s) => {
+      skirmishMatch = "open";
+      return { ...freshGame, inGame: true, training: false, skirmish: true, homeNotice: null, gameKey: s.gameKey + 1 };
+    }),
   trainingOrigin: "button",
   setTrainingStep: (trainingStep) => set({ trainingStep }),
   setTrainingAim: (trainingAim) => set({ trainingAim }),
@@ -459,10 +512,18 @@ export const useHudStore = create<HudState>((set) => ({
   joinGame: () => set((s) => ({ ...freshGame, inGame: true, training: false, skirmish: false, homeNotice: null, gameKey: s.gameKey + 1 })),
   startTraining: (trainingOrigin) => set((s) => ({ ...freshGame, inGame: true, training: true, skirmish: false, trainingOrigin, homeNotice: null, gameKey: s.gameKey + 1 })),
   // L'invitation ne sert qu'à la première partie : ensuite, partie ordinaire.
-  leaveGame: () => set({ ...freshGame, inGame: false, training: false, skirmish: false, invite: null }),
+  leaveGame: () => set((s) => ({ ...freshGame, inGame: false, training: false, skirmish: false, invite: null, skirmishSkill: settledSkill(s.skirmishDifficulty) })),
   // Remplacé par un bot : plus de partie (la musique revient à celle des menus).
   setStatus: (status, error) => set(status === "replaced" ? { status, error: null, match: null } : { status, error: error ?? null }),
-  setMatch: (match, teammates) => set({ match, teammates }),
+  setMatch: (match, teammates) =>
+    set((s) => {
+      // A 3v3 match has begun (past the lobby): left before its end, it will count as a defeat.
+      if (s.skirmish && skirmishMatch === "open" && (match.phase === "loading" || match.phase === "preparation" || match.phase === "fighting")) {
+        writeItem(PENDING_STORAGE_KEY, "1");
+        skirmishMatch = "marked";
+      }
+      return { match, teammates };
+    }),
   setSummary: (summary) => set({ summary }),
   setMinimap: (minimap) => set({ minimap }),
   setZoneNotice: (notice) => set({ zoneNotice: { ...notice, at: performance.now() } }),

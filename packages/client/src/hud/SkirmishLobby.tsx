@@ -2,7 +2,7 @@
 // those of the format with the abilities one starts with, and a "ready" button (the match starts when every player is
 // ready, or when the countdown ends).
 import { useEffect } from "react";
-import { SKIRMISH_CLASSES, SKIRMISH_TEAM_SIZE, STARTER_ABILITIES, getClass, type ClassId } from "@arena/shared";
+import { SKIRMISH_CLASSES, SKIRMISH_DIFFICULTIES, SKIRMISH_TEAM_SIZE, STARTER_ABILITIES, effectiveSkill, getClass, type ClassId } from "@arena/shared";
 import { audio } from "../audio/AudioManager";
 import { classIcon } from "../classIcons";
 import { UI_SOUNDS } from "../game/commonSounds";
@@ -120,6 +120,7 @@ export function SkirmishLobby() {
             ))}
           </div>
           <p className="screen-hint">{t("skirmish.hint")}</p>
+          <OpponentsLevel disabled={ready} />
         </aside>
       </div>
       <button
@@ -136,6 +137,42 @@ export function SkirmishLobby() {
       <button className="link-button" onClick={leaveGame}>
         {t("lobby.leave")}
       </button>
+    </div>
+  );
+}
+
+// The level of the opposing bots: "auto" (by default) follows the results of the matches, or a fixed level. Sent to
+// the room at once, and when the lobby opens (the browser may have changed it since joining).
+function OpponentsLevel({ disabled }: { disabled: boolean }) {
+  const actions = useHudStore((s) => s.actions);
+  const difficulty = useHudStore((s) => s.skirmishDifficulty);
+  const skill = useHudStore((s) => s.skirmishSkill);
+  const setDifficulty = useHudStore((s) => s.setSkirmishDifficulty);
+  const effective = effectiveSkill(difficulty, skill);
+  useEffect(() => actions?.setSkill(effective), [actions, effective]);
+  return (
+    <div className="skirmish-level" role="group" aria-labelledby="skirmish-level">
+      <h3 id="skirmish-level">{t("skirmish.opponents")}</h3>
+      <div className="skirmish-level-choices">
+        {SKIRMISH_DIFFICULTIES.map((level) => (
+          <button
+            key={level}
+            type="button"
+            className={`skirmish-level-choice${level === difficulty ? " skirmish-level-mine" : ""}`}
+            aria-pressed={level === difficulty}
+            disabled={disabled}
+            onClick={() => {
+              audio.play(UI_SOUNDS.click);
+              setDifficulty(level);
+            }}
+          >
+            {t(`skirmish.level.${level}`)}
+          </button>
+        ))}
+      </div>
+      <p className="skirmish-level-hint">
+        {difficulty === "auto" ? t("skirmish.level.autoHint", { level: Math.round(skill * 10) }) : t("skirmish.level.fixedHint")}
+      </p>
     </div>
   );
 }

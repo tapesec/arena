@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { stopArenaPrefetch } from "./game/arenaPrefetch";
 import { Game } from "./game/Game";
-import { MATCH_MAP, SKIRMISH_MAP, TEAM_FULL_ERROR, TRAINING_MAP, useMap } from "@arena/shared";
+import { MATCH_MAP, SKIRMISH_MAP, TEAM_FULL_ERROR, TRAINING_MAP, effectiveSkill, useMap } from "@arena/shared";
 import { joinArena, joinSkirmish, joinTraining } from "./network";
 import { t } from "./i18n";
 import { useHudStore } from "./store";
@@ -28,7 +28,7 @@ export function GameCanvas() {
     // y prenait la place d'un bot, remplacé à son départ par un autre bot (classe et pseudo différents). Le démontage
     // simulé annule le délai avant que la connexion parte.
     const start = setTimeout(() => {
-      (training ? joinTraining(playerName, trainingOrigin) : skirmish ? joinSkirmish(playerName, useHudStore.getState().xp) : joinArena(playerName, invite))
+      (training ? joinTraining(playerName, trainingOrigin) : skirmish ? joinSkirmish(playerName, effectiveSkill(useHudStore.getState().skirmishDifficulty, useHudStore.getState().skirmishSkill)) : joinArena(playerName, invite))
         .then((room) => {
           // Le composant a pu être démonté pendant la connexion.
           if (disposed) {
