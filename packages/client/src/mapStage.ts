@@ -1,6 +1,6 @@
 import type { Camera } from "@babylonjs/core/Cameras/camera";
 import { IS_TOUCH, LOW_POWER } from "./touch";
-import { mergeStaticDecor, type MergeItem } from "./decorMerge";
+import { HideablePieces, mergeStaticDecor, type HideablePiece, type MergeItem } from "./decorMerge";
 import { mapDecorLibraries, mapDecorPath } from "./mapAssets";
 import { zoneCounterpart } from "./zonePlants";
 import { UniversalCamera } from "@babylonjs/core/Cameras/universalCamera";
@@ -738,20 +738,26 @@ export class MapStage {
   }
 
   // En jeu : le décor qui ne bouge ni ne change jamais est fusionné (voir decorMerge). Restent à part : les décors
-  // praticables (ponts), ceux qui s'estompent devant le personnage (voir buildFaders) et les plantes qui changent avec
-  // le camp qui tient leur zone (voir previewZones).
+  // praticables (ponts), ceux qui bougent (trappe, grilles, treuils) et les plantes qui changent avec le camp qui tient
+  // leur zone (voir previewZones). Those that fade in front of the character are merged too, tagged by their fader
+  // (see buildFaders): their triangles are hidden in the merged decor while their transparent copy stands in.
+  // A sky arena, small and all of it in view, is merged in one piece per material (no squares).
+  private hideable: HideablePieces | null = null;
   private mergeDecor() {
     const items: MergeItem[] = [];
     for (const object of this.doc?.list() ?? []) {
-      if (object.walkable || fades(object) || object.slide || object.pit || object.lift || object.winch) continue;
+      if (object.walkable || object.slide || object.pit || object.lift || object.winch) continue;
       if (zoneCounterpart(object.asset, 0, object.id) || zoneCounterpart(object.asset, 1, object.id)) continue;
       const anchor = this.anchors.get(object.id);
       if (!anchor?.isEnabled()) continue;
-      items.push({ meshes: anchor.getChildMeshes(false), x: object.x, z: object.z, color: decorColor(object.shade ?? 1, object.tint), castsShadow: castsShadow(anchor) });
+      const tag = fades(object) ? faderKey(object) : undefined;
+      items.push({ meshes: anchor.getChildMeshes(false), x: object.x, z: object.z, color: decorColor(object.shade ?? 1, object.tint), castsShadow: castsShadow(anchor), tag });
     }
-    const { merged, casters } = mergeStaticDecor(this.scene, items);
+    const { merged, casters, hideable } = mergeStaticDecor(this.scene, items, this.skyArena ? Infinity : undefined);
+    this.hideable = hideable;
     this.shadows.cast(casters);
-    this.releaseDecorData(merged);
+    this.releaseDecorData(merged.filter((mesh) => !hideable.has(mesh)));
+    hideable.releaseVertices();
   }
 
   // Mémoire (2026-12-01) : en jeu, le décor ne change plus une fois chargé. La copie JavaScript de ses maillages (environ
@@ -924,7 +930,9 @@ export class MapStage {
   // Décors hauts qui coupent la vue (maisons, châteaux, murs) : quand l'un d'eux se trouve entre la caméra et le
   // personnage, il devient transparent. Les décors sont des instances (une transparence commune à toutes les copies) :
   // le décor caché est remplacé, le temps du fondu, par des copies ordinaires de ses pièces.
-  private faders: { meshes: InstancedMesh[]; ghosts: Mesh[] | null; opacity: number }[] = [];
+  // meshes: its pieces still drawn as copies; merged: its pieces merged into the decor (see mergeDecor), hidden there
+  // by key while it is faded.
+  private faders: { key: string; meshes: InstancedMesh[]; merged: HideablePiece[]; ghosts: Mesh[] | null; opacity: number; hidden: boolean }[] = [];
   private occluderRay = new Ray(Vector3.Zero(), Vector3.Forward(), 1);
 
   private buildFaders() {
@@ -933,11 +941,13 @@ export class MapStage {
     for (const object of this.doc?.list() ?? []) {
       if (!fades(object)) continue;
       const meshes = (this.anchors.get(object.id)?.getChildMeshes(false) ?? []).filter((m): m is InstancedMesh => m instanceof InstancedMesh);
-      if (!meshes.length) continue;
-      const key = object.group ?? object.id;
+      const key = faderKey(object);
       groups.set(key, [...(groups.get(key) ?? []), ...meshes]);
     }
-    for (const meshes of groups.values()) this.faders.push({ meshes, ghosts: null, opacity: 1 });
+    for (const [key, meshes] of groups) {
+      const merged = this.hideable?.pieces.get(key) ?? [];
+      if (meshes.length || merged.length) this.faders.push({ key, meshes, merged, ghosts: null, opacity: 1, hidden: false });
+    }
   }
 
   // eye : position de la caméra ; focus : le personnage (à hauteur de poitrine), ou null (rien n'est estompé).
@@ -953,7 +963,7 @@ export class MapStage {
     for (const fader of this.faders) {
       // Décor caché (plante remplacée par celle du camp qui tient la zone) : rien à estomper, ses copies de fondu
       // disparaissent avec lui.
-      if (fader.meshes.every((mesh) => mesh.parent && !mesh.parent.isEnabled())) {
+      if (!fader.merged.length && fader.meshes.every((mesh) => mesh.parent && !mesh.parent.isEnabled())) {
         if (fader.ghosts) for (const ghost of fader.ghosts) ghost.setEnabled(false);
         if (fader.opacity !== 1) for (const mesh of fader.meshes) mesh.setEnabled(true);
         fader.opacity = 1;
@@ -962,33 +972,52 @@ export class MapStage {
       // Boîte en coordonnées du monde (intersectsBox lit la boîte dans le repère de la pièce).
       const hides =
         !!focus &&
-        fader.meshes.some((mesh) => {
+        (fader.meshes.some((mesh) => {
           const box = mesh.getBoundingInfo().boundingBox;
-          // Seulement entre la caméra et le personnage (pas derrière lui) : le centre de la boîte avant lui sur le rayon.
-          const c = box.centerWorld;
-          const along = (c.x - ray.origin.x) * ray.direction.x + (c.y - ray.origin.y) * ray.direction.y + (c.z - ray.origin.z) * ray.direction.z;
-          return along < ray.length && ray.intersectsBoxMinMax(box.minimumWorld, box.maximumWorld);
-        });
+          return this.occludes(box.minimumWorld, box.maximumWorld);
+        }) ||
+          fader.merged.some((piece) => this.occludes(piece.min, piece.max)));
       const target = hides ? FADED : 1;
       if (Math.abs(target - fader.opacity) < 1e-3 && (target === 1 ? !fader.ghosts?.[0]?.isEnabled() : true)) continue;
       fader.opacity += (target - fader.opacity) * step;
       const faded = fader.opacity < 0.99;
-      if (faded && !fader.ghosts) fader.ghosts = fader.meshes.map((mesh) => this.ghostOf(mesh));
+      if (faded && !fader.ghosts) {
+        fader.ghosts = [
+          ...fader.meshes.map((mesh) => this.ghostOf(mesh.sourceMesh, mesh.computeWorldMatrix(true), mesh.name)),
+          ...fader.merged.map((piece) => this.ghostOf(piece.source, piece.world, `${fader.key}-${piece.source.name}`)),
+        ];
+      }
       for (const mesh of fader.meshes) mesh.setEnabled(!faded);
+      if (faded !== fader.hidden) {
+        fader.hidden = faded;
+        this.hideable?.setHidden(fader.key, faded);
+      }
       for (const ghost of fader.ghosts ?? []) {
         ghost.setEnabled(faded);
         ghost.visibility = fader.opacity;
       }
     }
+    this.hideable?.flush();
   }
 
-  // Copie ordinaire d'une pièce instanciée, à sa place (pour la rendre transparente seule).
-  private ghostOf(mesh: InstancedMesh): Mesh {
-    const ghost = mesh.sourceMesh.clone(`${mesh.name}-fade`, null, true, false);
+  // Whether a box (in the world) is between the camera and the character, along occluderRay: only in front of the
+  // character (not behind him), the centre of the box before him on the ray.
+  private occludes(min: Vector3, max: Vector3): boolean {
+    const ray = this.occluderRay;
+    const cx = (min.x + max.x) / 2 - ray.origin.x;
+    const cy = (min.y + max.y) / 2 - ray.origin.y;
+    const cz = (min.z + max.z) / 2 - ray.origin.z;
+    const along = cx * ray.direction.x + cy * ray.direction.y + cz * ray.direction.z;
+    return along < ray.length && ray.intersectsBoxMinMax(min, max);
+  }
+
+  // Copie ordinaire d'une pièce (copie légère ou fusionnée), à sa place (pour la rendre transparente seule).
+  private ghostOf(source: Mesh, world: Matrix, name: string): Mesh {
+    const ghost = source.clone(`${name}-fade`, null, true, false);
     const scaling = new Vector3();
     const rotation = new Quaternion();
     const position = new Vector3();
-    mesh.computeWorldMatrix(true).decompose(scaling, rotation, position);
+    world.decompose(scaling, rotation, position);
     ghost.parent = null;
     ghost.position.copyFrom(position);
     ghost.rotationQuaternion = rotation;
@@ -997,7 +1026,7 @@ export class MapStage {
     ghost.receiveShadows = true;
     // Matériau transparent (ceux du chargeur glTF sont réglés opaques : visibility n'y ferait rien), et l'ombre gardée
     // pendant le fondu (l'instance, cachée, n'en projette plus).
-    ghost.material = this.fadeMaterial(mesh.sourceMesh.material);
+    ghost.material = this.fadeMaterial(source.material);
     this.shadows.cast([ghost]);
     ghost.setEnabled(false);
     return ghost;
@@ -4727,6 +4756,11 @@ function placeAnchor(anchor: TransformNode, object: MapObject) {
 }
 
 // Décor haut qui coupe la vue : estompé quand il cache le personnage (voir buildFaders).
+// Decors faded together: those of a group, or one alone.
+function faderKey(object: MapObject): string {
+  return object.group ?? object.id;
+}
+
 function fades(object: MapObject): boolean {
   // A gate that is hauled up shows and hides its own parts as it moves: it never fades.
   if (object.lift) return false;
