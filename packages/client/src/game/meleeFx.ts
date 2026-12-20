@@ -3,6 +3,7 @@ import { Effect } from "@babylonjs/core/Materials/effect";
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
@@ -37,7 +38,7 @@ const AUTO_ATTACK = "auto";
 // Steel (the heart of the trail, the star and the puffs: BoltFx's palette "acier"), and the colors of the camps (their
 // banners and circles in the game: the gold of Dawn, the violet of Dusk) at the edge.
 export const STEEL = new Color3(1, 0.93, 0.8);
-const CAMP_EDGES = [Color3.FromHexString("#ffc845"), Color3.FromHexString("#a874ff")];
+export const CAMP_EDGES = [Color3.FromHexString("#ffc845"), Color3.FromHexString("#a874ff")];
 const PALETTE = "acier";
 
 // What it needs of a character (PlayerVisual).
@@ -156,8 +157,24 @@ interface Blade {
 
 interface Weapons {
   blade: Blade | null;
-  // The shield: its attach node and its middle in it.
-  shield: { node: TransformNode; center: Vector3 } | null;
+  // The shield: its attach node, its middle in it, and its shape (see ShieldFrame).
+  shield: { node: TransformNode; center: Vector3; frame: ShieldFrame } | null;
+}
+
+// The shape of a shield in its attach node: the axis across its face (its thinnest), the one along its height (its
+// longest), its size along both (m), and its meshes.
+export interface ShieldFrame {
+  node: TransformNode;
+  // The bone it hangs from when measured (a Riposte knocks it away from there).
+  bone: TransformNode | null;
+  center: Vector3;
+  normal: Vector3;
+  // Along its width, and its height.
+  side: Vector3;
+  up: Vector3;
+  width: number;
+  height: number;
+  meshes: AbstractMesh[];
 }
 
 interface Sample {
@@ -519,6 +536,22 @@ export class MeleeFx {
     }
   }
 
+  // The shape of a character's shield (null without one, or while it is not in its hand: knocked away, or the
+  // character pacified).
+  shieldFrame(character: CharacterInstance | null): ShieldFrame | null {
+    const shield = character ? this.weaponsOf(character).shield : null;
+    if (!shield || shield.node.isDisposed() || !shield.node.isEnabled(false) || shield.node.parent !== shield.frame.bone) return null;
+    return shield.frame;
+  }
+
+  // The middle of a character's shield in the world (its body's center when it holds none), in out.
+  shieldPoint(actor: Pick<MeleeActor, "root" | "character">, out: Vector3): Vector3 {
+    const frame = this.shieldFrame(actor.character);
+    if (frame) return Vector3.TransformCoordinatesToRef(frame.center, frame.node.computeWorldMatrix(true), out);
+    const p = actor.root.getAbsolutePosition();
+    return out.set(p.x, p.y + BODY_CENTER, p.z);
+  }
+
   // The blade and the shield of a character, measured once: the blade is the weapon in the right hand, from near its
   // grip to the far end of its longest side; the shield, the one on the left arm.
   private weaponsOf(character: CharacterInstance): Weapons {
@@ -547,7 +580,33 @@ export class MeleeFx {
         });
         const [near, far] = ends[0].length() < ends[1].length() ? ends : [ends[1], ends[0]];
         weapons.blade = { node, base: Vector3.Lerp(near, far, BLADE_START), tip: far };
-      } else if (bone.endsWith("_l") && !weapons.shield) weapons.shield = { node, center: inNode(box.center) };
+      } else if (bone.endsWith("_l") && !weapons.shield) {
+        // Its box's corners in the node: the extent along each of the node's axes.
+        const min = new Vector3(Infinity, Infinity, Infinity);
+        const max = new Vector3(-Infinity, -Infinity, -Infinity);
+        for (const corner of box.vectors) {
+          const p = inNode(corner);
+          min.minimizeInPlace(p);
+          max.maximizeInPlace(p);
+        }
+        const size = max.subtract(min);
+        const sizes = [size.x, size.y, size.z];
+        const order = [0, 1, 2].sort((a, b) => sizes[a] - sizes[b]);
+        const axis = (index: number) => new Vector3(index === 0 ? 1 : 0, index === 1 ? 1 : 0, index === 2 ? 1 : 0);
+        const center = inNode(box.center);
+        const frame: ShieldFrame = {
+          node,
+          bone: node.parent as TransformNode | null,
+          center,
+          normal: axis(order[0]),
+          side: axis(order[1]),
+          up: axis(order[2]),
+          width: sizes[order[1]],
+          height: sizes[order[2]],
+          meshes: node.getChildMeshes(false),
+        };
+        weapons.shield = { node, center, frame };
+      }
     }
     this.weapons.set(character, weapons);
     return weapons;

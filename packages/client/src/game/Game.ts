@@ -461,6 +461,11 @@ export class Game {
     this.spellEffects = new SpellEffects(this.scene, (x, z) => this.mapStage?.surfaceAt(x, z) ?? terrainHeight(x, z));
     this.spellLighting = new SpellLighting(this.scene);
     this.sandDust = new SandDust(this.scene);
+    // An enemy thrown back by a Holy Shockwave lands: its crown of dust.
+    this.spellEffects.holy.onLanding = (actor) => {
+      const player = this.players.get(actor.sessionId);
+      if (player) this.sandDust.landing(player, this.sandAt());
+    };
     // Le chargement attend que l'écran de choix ait affiché ses personnages (voir lobbyPriority) : préchargement, mais
     // aussi les personnages des joueurs déjà connus (bots, coéquipiers), qui passent par les mêmes fichiers. L'attente
     // compte dans le chargement : la barre n'atteint pas 100 % avant que le reste soit lancé (le serveur croirait sinon
@@ -1265,6 +1270,7 @@ export class Game {
       this.spellEffects.targets.onCombat(event);
       this.spellEffects.holy.onCombat(event, this.players.get(event.sourceId), this.players.get(event.targetId));
       this.spellEffects.melee.onCombat(event, this.players.get(event.sourceId), this.players.get(event.targetId));
+      this.spellEffects.guard.onCombat(event, this.players.get(event.sourceId), this.players.get(event.targetId), (id) => this.players.get(id));
       this.playReaction(event);
       // La bulle de l'Arcaniste absorbe un coup : elle éclate. A Divine Shield only bursts once used up.
       if (event.kind === "absorbed" && event.detail !== "shield") {
@@ -1381,8 +1387,9 @@ export class Game {
       this.spellEffects.play(event.abilityId, from, targetPlayer?.root, undefined, mark, casterPlayer?.character ?? null);
       if (getAbility(event.abilityId)?.effects.some((e) => e.type === "blink")) this.players.get(event.casterId)?.expectBlink();
       this.spellEffects.targets.onAbility(event.casterId, event.abilityId, event.targetId, this.players);
-      this.spellEffects.holy.onAbility(event.abilityId, casterPlayer, targetPlayer);
+      this.spellEffects.holy.onAbility(event.abilityId, casterPlayer, targetPlayer, this.players.values());
       this.spellEffects.melee.onAbility(event.abilityId, casterPlayer, targetPlayer);
+      this.spellEffects.guard.onAbility(event.abilityId, casterPlayer);
       if (event.abilityId === "chargeImpact" && casterPlayer) this.sandDust.chargeEnd(casterPlayer, this.sandAt());
       this.gameAudio.onAbility(event.abilityId, this.players.get(event.casterId), this.players.get(event.targetId));
     });
@@ -1429,20 +1436,6 @@ export class Game {
     if (player.hasEffect("nearSight")) return "nearSight";
     if (player.hasEffect("meleeImmune")) return enemy ? "rampartEnemy" : "rampartAlly";
     return null;
-  }
-
-  // Joueurs gardés et leur Gardien, tous deux vivants et visibles : id du protégé → [protégé, Gardien].
-  private guardLinks(): Map<string, [TransformNode, TransformNode]> {
-    const links = new Map<string, [TransformNode, TransformNode]>();
-    for (const player of this.players.values()) {
-      if (!player.isAlive) continue;
-      for (const effect of player.state.effects) {
-        if (effect.kind !== "guarded") continue;
-        const guardian = this.players.get(effect.source);
-        if (guardian?.isAlive) links.set(player.sessionId, [player.root, guardian.root]);
-      }
-    }
-    return links;
   }
 
   // Texte flottant au-dessus de la cible d'un événement de combat.
@@ -1953,6 +1946,7 @@ export class Game {
     this.spellEffects.update(dt);
     this.spellEffects.holy.update(dt, this.players.values(), (id) => this.players.get(id));
     this.spellEffects.melee.update(dt, this.players.values());
+    this.spellEffects.guard.update(dt, this.players.values());
     // Les effets d'état réglés d'abord : ils décident si les particules d'état du code sont jouées.
     this.spellEffects.targets.update(dt, this.players, this.self?.state.team ?? null);
     this.spellEffects.statuses.update(dt, this.players.values(), this.self?.state.team ?? null);
@@ -2018,7 +2012,6 @@ export class Game {
     this.updateBossIntro(dt);
     this.updateBossMusic(dt);
     this.spouts.update(this.paused ? 0 : dt);
-    this.spellEffects.updateGuardLinks(this.guardLinks());
 
     t = perf.time("zones", t);
     const self = this.self;

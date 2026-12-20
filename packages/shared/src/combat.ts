@@ -34,8 +34,6 @@ export const TAB_TARGET_RANGE = 40;
 export const IMMUNITY_DURATION = 30;
 
 // Gardien
-export const GUARD_RANGE = 4;
-export const GUARD_BLOCK_CHANCE = 0.75;
 export const SHIELD_BLOCK_CHANCE = 0.3;
 export const INTERCEPT_RANGE = 4;
 // Charge : vitesse de course (+500 %) et durée maximale avant d'abandonner (cible hors d'atteinte, obstacle).
@@ -155,9 +153,7 @@ export type CombatEventKind =
   | "cleanse"
   | "resurrect"
   | "buff" // detail = type de buff
-  | "debuff" // effet néfaste qui n'est pas un contrôle (detail = type, ex. "nearSight")
-  | "guard"
-  | "unguard";
+  | "debuff"; // effet néfaste qui n'est pas un contrôle (detail = type, ex. "nearSight")
 
 export interface CombatEvent {
   kind: CombatEventKind;

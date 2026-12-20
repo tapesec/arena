@@ -2,7 +2,7 @@ import { Effect } from "@babylonjs/core/Materials/effect";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
-import { getAbility, haloOf, strikesOf, terrainHeight, type CombatEvent } from "@arena/shared";
+import { BOSS_TEAM, getAbility, haloOf, strikesOf, terrainHeight, type CombatEvent } from "@arena/shared";
 import type { BoltFx } from "./boltFx";
 import type { FxMark, FxMarks } from "./fxMarks";
 import { BODY_CENTER } from "./codeVisuals";
@@ -19,11 +19,16 @@ import type { SpellLight } from "./spellLights";
 //
 // Light Step ("the comet"): the Priest goes up in a standing streak, a ribbon runs along the ground to where it lands,
 // a star there; where it left, a halo of light heals for 3 s, pulsing at each heal, with a glint on each ally healed.
+//
+// Holy Shockwave ("the seal and the wave", 2026-12-20): instant. Both hands of the Priest flare up, the circle of runes
+// of Smite flashes under it, and a ring of light runs out to the edge of its reach; a strong flash. On each enemy
+// thrown back: the star and puffs on the Priest's side, a ribbon along the ground to where it lands, a crown of dust
+// when it lands (onLanding), and a small broken star in its hand when its cast is cut.
 
 // The casts this module draws: their hand glow is its own (the game leaves them out of its plain cast glow).
 export const HOLY_CASTS = new Set(["smite"]);
 // The spells it draws whole (SpellEffects.play leaves them out).
-export const HOLY_SPELLS = new Set(["smite", "lightStep"]);
+export const HOLY_SPELLS = new Set(["smite", "lightStep", "holyShockwave"]);
 
 const PALETTE = "pretre";
 
@@ -33,8 +38,9 @@ export interface HolyActor {
   root: TransformNode;
   isAlive: boolean;
   // castSeq: number of the cast (one more at each cast started), to tell this cast's circle from the last one's.
-  state: { castAbility: string; castElapsed: number; castDuration: number; castTarget: string; castSeq: number };
-  hasEffect(kind: "quickened"): boolean;
+  // forced: the movement that carries it ("knockback" while thrown, "" otherwise).
+  state: { castAbility: string; castElapsed: number; castDuration: number; castTarget: string; castSeq: number; team: number; forced: string };
+  hasEffect(kind: "quickened" | "respawnShield"): boolean;
   // A hand: the free one, or the one holding the staff (raised as a spell is cast).
   handPosition(out: Vector3, which?: "free" | "staff"): Vector3;
 }
@@ -112,6 +118,26 @@ void main() {
   gl_FragColor = vec4(rgb * alpha, 1.0);
 }`;
 
+// Ring of the Shockwave: a band of light whose front runs from the centre to the edge (reach: 0 to 1), pale in its
+// heart, with a glow left behind it.
+Effect.ShadersStore.holyWaveFragmentShader = `
+precision highp float;
+varying vec2 vUV;
+uniform vec3 color;
+uniform float reach;
+uniform float alpha;
+void main() {
+  float r = length(vUV * 2.0 - 1.0);
+  if (r > 1.0) discard;
+  float front = reach * 0.96;
+  float d = r - front;
+  float band = 1.0 - smoothstep(0.0, 0.06, abs(d));
+  float core = 1.0 - smoothstep(0.0, 0.02, abs(d));
+  float wake = d < 0.0 ? smoothstep(front - 0.4, front, r) * 0.3 : 0.0;
+  vec3 rgb = color * (wake + band * 0.75) + mix(color, vec3(1.0), 0.75) * core;
+  gl_FragColor = vec4(rgb * alpha, 1.0);
+}`;
+
 type Mark = FxMark;
 
 // The flame held in a hand: during the cast of Smite, and smaller while the next one is quickened.
@@ -169,6 +195,30 @@ interface Step {
   rise: { flame: Mesh; halo: Mesh } | null;
   // Where the Priest was at the last frame: the blink is a jump from one frame to the next.
   last: Vector3;
+}
+
+// The Shockwave under its Priest: the seal of runes, the running ring, the flames in both hands.
+interface Wave {
+  actor: HolyActor;
+  at: Vector3;
+  radius: number;
+  age: number;
+  seal: Mark;
+  ring: Mark;
+  hands: { flame: Mesh; halo: Mesh; which: "free" | "staff" }[];
+}
+
+// An enemy that a Shockwave may throw: drawn once the server shows it thrown (a wall, a boss or a spawn shield can keep
+// it in place), its ribbon and dust once it lands where it really stopped.
+interface Throw {
+  actor: HolyActor;
+  from: Vector3;
+  age: number;
+  // Its cast when the wave went off (the patch that throws it also ends the cast).
+  casting: boolean;
+  start: Vector3 | null;
+  // Seconds since the server ended the throw (null: not yet).
+  landed: number | null;
 }
 
 interface Later {
@@ -231,7 +281,30 @@ const HALO_FADE_OUT = 0.35;
 const GLINT = 0.55;
 const MARK_LIFT = 0.04;
 
+// Holy Shockwave: the seal under the Priest (the size of Smite's circle) and how long it shines; the ring's run to the
+// edge and its fading; the flames in the hands (size, gone in HANDS_OUT); the flash; the star on each enemy thrown, and
+// the ribbon along the ground to where it lands (its height, width); the broken star in a hand whose cast is cut.
+const SEAL_SIZE = CIRCLE_SIZE;
+const SEAL_LIFE = 0.5;
+const WAVE_RUN = 0.18;
+const WAVE_FADE = 0.25;
+const HANDS_SIZE = 1.3;
+const HANDS_OUT = 0.35;
+const WAVE_FLASH = { radius: 7, intensity: 2.4, time: 0.35 };
+const THROWN_BURST = 1.2;
+const SKID_HEIGHT = 0.3;
+const SKID_WIDTH = 0.7;
+const CUT_BURST = 0.6;
+// A throw not seen by then did not happen; the dust waits a little after the server ends it (the body shown runs
+// behind); the ribbon then runs from where it left to where it stopped.
+const THROW_WAIT = 0.6;
+const LANDING_LAG = 0.1;
+const SKID_RUN = 0.12;
+// Reach of the wave on the client: the server's radius, and a little more for the positions lagging behind.
+const WAVE_SLACK = 0.5;
+
 const UP = new Vector3(0, 1, 0);
+const DOWN = new Vector3(0, -1, 0);
 
 export class HolyFx {
   private hands = new Map<string, Hand>();
@@ -240,7 +313,11 @@ export class HolyFx {
   private flashes: Flash[] = [];
   private halos: Halo[] = [];
   private steps: Step[] = [];
+  private waves: Wave[] = [];
+  private throws: Throw[] = [];
   private later: Later[] = [];
+  // An enemy thrown by a Shockwave lands (a crown of dust: see Game).
+  onLanding: ((actor: HolyActor) => void) | null = null;
   private lastStrikes = new Map<string, number>();
   private time = 0;
   private readonly point = new Vector3();
@@ -265,6 +342,8 @@ export class HolyFx {
     for (let i = this.rings.length - 1; i >= 0; i--) this.updateRing(this.rings[i], dt);
     for (let i = this.halos.length - 1; i >= 0; i--) this.updateHalo(this.halos[i], dt);
     for (let i = this.steps.length - 1; i >= 0; i--) this.updateStep(this.steps[i], dt);
+    for (let i = this.waves.length - 1; i >= 0; i--) this.updateWave(this.waves[i], dt);
+    for (let i = this.throws.length - 1; i >= 0; i--) this.updateThrow(this.throws[i], dt);
     for (let i = this.flashes.length - 1; i >= 0; i--) {
       const flash = this.flashes[i];
       flash.age += dt;
@@ -273,11 +352,13 @@ export class HolyFx {
     this.marks.setTime(this.time);
   }
 
-  // A spell went off (the server's "ability" event).
-  onAbility(abilityId: string, caster: HolyActor | undefined, target: HolyActor | undefined) {
+  // A spell went off (the server's "ability" event). around: the characters near enough to be thrown by a Shockwave
+  // (it sends no outcome: the enemies in its reach are found here, as the server does, before their next move).
+  onAbility(abilityId: string, caster: HolyActor | undefined, target: HolyActor | undefined, around: Iterable<HolyActor> = []) {
     if (!caster) return;
     if (abilityId === "smite") this.released(caster, target);
     else if (abilityId === "lightStep") this.stepped(caster);
+    else if (abilityId === "holyShockwave") this.shockwave(caster, around);
   }
 
   // An outcome: a Smite strike lands (damage, or taken by a shield or a bubble, or dodged: the bolt still falls), or
@@ -316,6 +397,11 @@ export class HolyFx {
       const fade = 1 - flash.age / flash.time;
       out.push({ x: flash.at.x, y: flash.at.y, z: flash.at.z, radius: flash.radius, intensity: flash.intensity * fade * fade, color });
     }
+    for (const wave of this.waves) {
+      const strength = 1 - Math.min(1, wave.age / SEAL_LIFE);
+      if (strength <= 0.01) continue;
+      out.push({ x: wave.at.x, y: wave.at.y + 0.6, z: wave.at.z, radius: wave.radius, intensity: CIRCLE_LIGHT.intensity * strength, color });
+    }
     for (const halo of this.halos) {
       const strength = this.haloAlpha(halo);
       if (strength <= 0.01) continue;
@@ -338,6 +424,9 @@ export class HolyFx {
     for (const ring of this.rings) this.giveMark(ring.mark);
     for (const halo of this.halos) this.giveMark(halo.mark);
     for (const step of this.steps) this.dropRise(step);
+    for (const wave of this.waves) this.dropWave(wave);
+    this.waves = [];
+    this.throws = [];
     this.circles = [];
     this.rings = [];
     this.halos = [];
@@ -595,9 +684,114 @@ export class HolyFx {
     return Math.max(0, 1 - since / 0.5) ** 2;
   }
 
+  // --- Holy Shockwave ---
+
+  private shockwave(caster: HolyActor, around: Iterable<HolyActor>) {
+    const ability = getAbility("holyShockwave");
+    const radius = ability?.radius ?? 5;
+    const p = caster.root.getAbsolutePosition();
+    const at = new Vector3(p.x, terrainHeight(p.x, p.z), p.z);
+    const seal = this.takeMark("holyRunes");
+    seal.mesh.position.set(at.x, at.y + MARK_LIFT, at.z);
+    seal.mesh.scaling.set(SEAL_SIZE, 1, SEAL_SIZE);
+    seal.material.setFloat("progress", 1);
+    seal.material.setFloat("light", 1);
+    const ring = this.takeMark("holyWave");
+    ring.mesh.position.set(at.x, at.y + MARK_LIFT * 2, at.z);
+    ring.mesh.scaling.set(radius * 2, 1, radius * 2);
+    const hands: Wave["hands"] = [];
+    for (const which of ["free", "staff"] as const) {
+      const flame = this.bolts.takePiece("flame", PALETTE);
+      const halo = this.bolts.takePiece("halo", PALETTE);
+      if (flame && halo) hands.push({ flame, halo, which });
+    }
+    const wave: Wave = { actor: caster, at, radius, age: 0, seal, ring, hands };
+    this.waves.push(wave);
+    this.updateWave(wave, 0);
+    this.flashes.push({ at: at.add(new Vector3(0, 1.2, 0)), age: 0, ...WAVE_FLASH });
+    // Those the server may throw (the boss never moves); each is drawn once the server shows it thrown.
+    if (caster.hasEffect("respawnShield")) return;
+    for (const enemy of around) {
+      if (enemy === caster || !enemy.isAlive || enemy.state.team === caster.state.team || enemy.state.team === BOSS_TEAM) continue;
+      if (enemy.hasEffect("respawnShield")) continue;
+      const e = enemy.root.getAbsolutePosition();
+      if (Math.hypot(e.x - p.x, e.z - p.z) > radius + WAVE_SLACK) continue;
+      this.throws.push({ actor: enemy, from: p.clone(), age: 0, casting: !!enemy.state.castAbility, start: null, landed: null });
+    }
+  }
+
+  // An enemy thrown back: the star on the Priest's side as it leaves (and in its hand if its cast is cut); when it
+  // lands, the ribbon along the ground from where it left to where it stopped, and its dust.
+  private updateThrow(item: Throw, dt: number) {
+    item.age += dt;
+    const actor = item.actor;
+    const done = () => this.throws.splice(this.throws.indexOf(item), 1);
+    if (!actor.isAlive || actor.root.isDisposed()) return done();
+    const thrown = actor.state.forced === "knockback";
+    if (!item.start) {
+      if (!thrown) {
+        if (item.age > THROW_WAIT) done();
+        return;
+      }
+      const e = actor.root.getAbsolutePosition();
+      const away = new Vector3(e.x - item.from.x, 0, e.z - item.from.z);
+      if (away.lengthSquared() < 1e-4) away.set(0, 0, 1);
+      away.normalize();
+      this.bolts.burst(PALETTE, new Vector3(e.x, e.y + BODY_CENTER, e.z).subtract(away.scale(0.45)), away, THROWN_BURST);
+      if (item.casting) this.bolts.burst(PALETTE, actor.handPosition(new Vector3(), "staff"), DOWN, CUT_BURST);
+      item.start = new Vector3(e.x, terrainHeight(e.x, e.z) + SKID_HEIGHT, e.z);
+      return;
+    }
+    if (thrown) return;
+    item.landed = (item.landed ?? 0) + dt;
+    if (item.landed < LANDING_LAG) return;
+    done();
+    const e = actor.root.getAbsolutePosition();
+    const end = new Vector3(e.x, terrainHeight(e.x, e.z) + SKID_HEIGHT, e.z);
+    if (Vector3.DistanceSquared(item.start, end) > 0.25) this.bolts.streak(PALETTE, item.start, end, SKID_RUN, { width: SKID_WIDTH, tail: 0.7, hold: 0.05, fade: 0.3, light: false });
+    this.onLanding?.(actor);
+  }
+
+  private updateWave(wave: Wave, dt: number) {
+    wave.age += dt;
+    const sealShare = wave.age / SEAL_LIFE;
+    const ringShare = Math.min(1, wave.age / WAVE_RUN);
+    const ringFade = Math.max(0, (wave.age - WAVE_RUN) / WAVE_FADE);
+    const handsShare = wave.age / HANDS_OUT;
+    if (sealShare >= 1 && ringFade >= 1 && handsShare >= 1) {
+      this.dropWave(wave);
+      this.waves.splice(this.waves.indexOf(wave), 1);
+      return;
+    }
+    wave.seal.material.setFloat("alpha", Math.max(0, 1 - sealShare) ** 2);
+    wave.ring.material.setFloat("reach", 1 - (1 - ringShare) ** 2);
+    wave.ring.material.setFloat("alpha", Math.max(0, 1 - ringFade));
+    if (handsShare >= 1) {
+      for (const hand of wave.hands) this.dropHandFlame(hand);
+      wave.hands = [];
+      return;
+    }
+    for (const hand of wave.hands) {
+      wave.actor.handPosition(this.point, hand.which);
+      this.bolts.placeFlame(hand.flame, hand.halo, this.point, HANDS_SIZE * (1 - handsShare));
+    }
+  }
+
+  private dropHandFlame(hand: { flame: Mesh; halo: Mesh }) {
+    this.bolts.givePiece(hand.flame);
+    this.bolts.givePiece(hand.halo);
+  }
+
+  private dropWave(wave: Wave) {
+    for (const hand of wave.hands) this.dropHandFlame(hand);
+    wave.hands = [];
+    this.giveMark(wave.seal);
+    this.giveMark(wave.ring);
+  }
+
   // --- Marks on the ground ---
 
-  private takeMark(kind: "holyRunes" | "fxRing" | "holyDisc"): Mark {
+  private takeMark(kind: "holyRunes" | "fxRing" | "holyDisc" | "holyWave"): Mark {
     return this.marks.take(kind, this.bolts.colorOf(PALETTE)!);
   }
 

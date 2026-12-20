@@ -228,6 +228,12 @@
   "duration": 0.64
  },
  {
+  "name": "arcaniste_trait",
+  "pack": "ElevenLabs",
+  "file": "ElevenLabs/arcaniste_trait.mp3",
+  "duration": 0.65
+ },
+ {
   "name": "bouclier_blocage_sourd",
   "pack": "ElevenLabs",
   "file": "ElevenLabs/bouclier_blocage_sourd.mp3",
@@ -238,6 +244,30 @@
   "pack": "ElevenLabs",
   "file": "ElevenLabs/chaine_ancre_deroule.mp3",
   "duration": 2.04
+ },
+ {
+  "name": "cor_de_guerre",
+  "pack": "ElevenLabs",
+  "file": "ElevenLabs/cor_de_guerre.mp3",
+  "duration": 10.03
+ },
+ {
+  "name": "fanfare_aube",
+  "pack": "ElevenLabs",
+  "file": "ElevenLabs/fanfare_aube.mp3",
+  "duration": 4.03
+ },
+ {
+  "name": "fanfare_crepuscule",
+  "pack": "ElevenLabs",
+  "file": "ElevenLabs/fanfare_crepuscule.mp3",
+  "duration": 8.04
+ },
+ {
+  "name": "garde_lancement",
+  "pack": "ElevenLabs",
+  "file": "ElevenLabs/garde_lancement.mp3",
+  "duration": 1.03
  },
  {
   "name": "grappin_deroule",

@@ -22,7 +22,7 @@ export const EFFECTS_EN: Record<EffectKind, string> = {
   evasion: "Evasion",
   rage: "Rage",
   concentration: "Concentration",
-  guarded: "Guarded",
+  guardZone: "Guard",
   intercept: "Intercept",
   guardCone: "Protective Leap",
   buffHp: "Health buff",
@@ -64,7 +64,7 @@ export const ABILITIES_EN: Record<string, { name: string; description: string }>
   guard: {
     name: "Guard",
     description:
-      "75% chance to block melee attacks aimed at the protected ally (within 4 m), while both the ally and the Guardian stand still. Recast on the same ally to remove the protection.",
+      "For 5 s, the Guardian blocks every melee hit on the allies within 8 m of it, even on the move.",
   },
   intercept: {
     name: "Intercept",
@@ -178,7 +178,7 @@ export const ABILITIES_EN: Record<string, { name: string; description: string }>
     name: "Word of Rest",
     description: "Pacifies an enemy for 4 s: they can move, but neither attack nor cast. Damage does not end it.",
   },
-  holyShockwave: { name: "Holy Shockwave", description: "Pushes every enemy within 5 m of the Priest 6 m back and interrupts their casts." },
+  holyShockwave: { name: "Holy Shockwave", description: "Pushes every enemy within 5 m of the Priest 12 m back and interrupts their casts." },
   faithCall: { name: "Call of Faith", description: "Hauls an ally to the Priest in an arc: they land 2 m from the Priest." },
   lightStep: {
     name: "Step of Light",

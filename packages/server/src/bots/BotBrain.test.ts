@@ -247,7 +247,7 @@ describe("Bots : comportement par classe", () => {
     sim.combat.setTarget(lame.id, arcaniste.id);
     sim.combat.toggleAttack(lame.id);
     sim.run(3);
-    assert.equal(arcaniste.getEffect("guarded")?.sourceId, gardien.id);
+    assert.ok(gardien.has("guardZone"), "Guard raised over the ward struck in the melee");
     assert.ok(distance(gardien.state, arcaniste.state) <= 4, "le Gardien doit rester près de son protégé");
     assert.equal(gardien.targetId, lame.id);
   });
@@ -277,9 +277,9 @@ describe("Bots : Gardien", () => {
       sim.combat.toggleAttack(lame.id);
       if (id === "l1") sim.run(1.5);
     }
-    assert.equal(a.getEffect("guarded")?.sourceId, gardien.id);
+    assert.ok(distance(gardien.state, a.state) <= 4);
     sim.run(1.5);
-    assert.equal(a.getEffect("guarded")?.sourceId, gardien.id, "la Garde reste sur le premier protégé");
+    assert.ok(distance(gardien.state, a.state) <= 4, "the Guardian stays by its first ward");
   });
 
   it("charge un lanceur de sorts ennemi quand son protégé est tranquille", () => {
@@ -688,8 +688,8 @@ describe("Bots : ordres", () => {
     sim.spawn("a", "arcaniste", 0, 1, 0);
     const joueur = sim.spawn("j", "lame", 0, 6, 0);
     assert.deepEqual(sim.order("protect", joueur), [{ botId: "g", reply: "protect" }]);
-    sim.run(5, () => joueur.getEffect("guarded")?.sourceId === gardien.id);
-    assert.equal(joueur.getEffect("guarded")?.sourceId, gardien.id);
+    sim.run(5, () => distance(gardien.state, joueur.state) <= 4);
+    assert.ok(distance(gardien.state, joueur.state) <= 4, "the Guardian stands by the player");
   });
 
   it("Assistez-moi : les Lames attaquent la cible du joueur, pas leur cible préférée ; sans cible, « quelle cible ? »", () => {

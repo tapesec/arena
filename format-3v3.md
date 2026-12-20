@@ -94,10 +94,13 @@ Premier prototype jouable (2026-12-19), bouton « Arène 3v3 » de l'accueil (`S
 
 - **Salle d'attente** : choix du camp (Aube ou Crépuscule, parmi les places encore tenues par des bots), de la classe
   (Gardien ou Prêtre) et bouton « Prêt ». La partie part quand tous les joueurs sont prêts, ou au bout de 45 s.
-- **Trois compétences de départ** (2026-12-19, deux au premier jet) : Gardien, Coup puissant, Charge et Coup de
-  bouclier (la Charge a repris le 2026-12-20 la place du Bond protecteur, qui l'avait remplacée la veille) ; Prêtre,
-  Soin, Châtiment et Pas de lumière. Les bots jouent avec la même barre : le Gardien charge qui frappe un allié en
-  danger, ou la cible de l'équipe, de 10 à 30 m.
+- **Quatre compétences de départ** (2026-12-19 à trois, deux au premier jet ; la quatrième le 2026-12-20) : Gardien,
+  Coup puissant, Charge, Coup de bouclier et Garde (la Charge a repris le 2026-12-20 la place du Bond protecteur, qui
+  l'avait remplacée la veille) ; Prêtre, Soin, Châtiment, Pas de lumière et Onde de choc sacrée. Les bots jouent avec
+  la même barre : le Gardien charge qui frappe un allié en danger, ou la cible de l'équipe, de 10 à 30 m ; il lève sa
+  Garde dès qu'un allié à 8 m de lui est frappé au corps à corps (d'autant plus vite qu'ils sont nombreux). Le Prêtre
+  repousse d'une Onde de choc la mêlée collée à lui ou l'ennemi qui incante à 5 m, avant de s'en échapper d'un Pas de
+  lumière.
 - **Grilles** : elles se referment dès que plus aucun personnage vivant n'est dans un enclos. Qui n'est pas sorti 3 s
   après la trompette est sorti d'office, à 3 m devant la grille. Grilles baissées, on ne rentre plus dans un enclos.
 - **Déroulé** : chargement, plan de caméra sur les grilles qui se lèvent (première manche seulement : la moitié du
@@ -226,7 +229,7 @@ sont provisoires.
 | **Colonne de lumière** (`lightPillar`) | Incantation de 1 s : marque le sol sous un ennemi (25 m) ; 1,2 s plus tard la colonne éclate sur 4 m : 250 dégâts, ennemis projetés en l'air 0,8 s. On peut en sortir. | 15 s | `Spell_Double_Enter` puis `Spell_Double_Exit` |
 | **Aveuglement** (`blind`) | Instantané, 20 m : la cible rate ses coups d'arme et ses traits pendant 3 s. | 20 s | `Spell_Simple_Shoot` |
 | **Mot de repos** (`wordOfRest`) | 1 s d'incantation, 20 m : pacifie 4 s (déplacement possible, ni attaque ni sort) ; les dégâts ne le réveillent pas. | 25 s | `Mixamo_Cast_1H` |
-| **Onde de choc sacrée** (`holyShockwave`) | Instantanée : repousse de 6 m les ennemis à 5 m autour du Prêtre, interrompt. | 20 s | `Mixamo_2H_Cast_01` |
+| **Onde de choc sacrée** (`holyShockwave`) | Instantanée : repousse de 12 m (6 m avant le 2026-12-20) les ennemis à 5 m autour du Prêtre, interrompt. | 20 s | `Mixamo_2H_Cast_01` |
 | **Appel de la foi** (`faithCall`) | Incantation de 1,2 s : attire un allié (20 m) en cloche jusqu'à 2 m du Prêtre. | 30 s | `Mixamo_Cast_1H` |
 | **Pas de lumière** (`lightStep`) | Instantané : téléportation de 8 m dans la direction du déplacement ; un halo reste 3 s au départ et rend 50 points de vie par seconde aux alliés à 5 m (150 en tout). | 15 s | `Jump_Start` puis `Jump_Land` |
 

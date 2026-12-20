@@ -403,8 +403,9 @@ export class BoltFx {
   // palette is a key of the colors given to the constructor (a class, or a spell's own, such as "holy").
 
   // The impact of a bolt: a star, a cloud of puffs pushed back along incoming, and its light; scale: its size.
-  burst(palette: string, center: Vector3, incoming: Vector3, scale = 1) {
-    if (this.colors[palette]) this.impact(palette, center, incoming, scale);
+  // withPuffs false: the star alone (the Guard's blocks, decided 2026-12-20: its sparks are enough).
+  burst(palette: string, center: Vector3, incoming: Vector3, scale = 1, withPuffs = true) {
+    if (this.colors[palette]) this.impact(palette, center, incoming, scale, withPuffs);
   }
 
   // Tongues of fire bursting out of a point, leaning towards forward.
@@ -758,13 +759,13 @@ export class BoltFx {
   }
 
   // The star flashes on the target, and a few puffs swell out of it, mostly back towards where the bolt came from.
-  private impact(classId: string, center: Vector3, incoming: Vector3, scale = 1) {
+  private impact(classId: string, center: Vector3, incoming: Vector3, scale = 1, withPuffs = true) {
     const star = this.take("star", classId);
     star.setEnabled(true);
     star.position.copyFrom(center);
     star.scaling.setAll(0);
     const puffs: Impact["puffs"] = [];
-    for (let i = 0; i < PUFFS; i++) {
+    for (let i = 0; i < (withPuffs ? PUFFS : 0); i++) {
       const angle = (i / PUFFS) * Math.PI * 2 + Math.random() * 0.8;
       const direction = new Vector3(Math.cos(angle), 0.3 + Math.random() * 0.6, Math.sin(angle)).addInPlace(incoming.scale(-0.7)).normalize();
       const mesh = this.take("puff", classId);

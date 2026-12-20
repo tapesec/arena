@@ -16,10 +16,11 @@ export const SKIRMISH_CAMPS = [0, 1] as const;
 export const SKIRMISH_CLASSES: ClassId[] = ["gardien", "pretre"];
 
 // The bar of a player who has unlocked nothing yet (choices provisional; three per class since 2026-12-19; Charge back in
-// the place of Protective Leap for the Guardian on 2026-12-20, Light Step for the Priest).
+// the place of Protective Leap for the Guardian on 2026-12-20, Light Step for the Priest; a fourth on 2026-12-20: Guard
+// for the Guardian, Holy Shockwave for the Priest).
 export const STARTER_ABILITIES: Partial<Record<ClassId, string[]>> = {
-  gardien: ["powerStrike", "charge", "shieldBash"],
-  pretre: ["heal", "smite", "lightStep"],
+  gardien: ["powerStrike", "charge", "shieldBash", "guard"],
+  pretre: ["heal", "smite", "lightStep", "holyShockwave"],
 };
 
 export function isSkirmishClass(id: string): id is ClassId {

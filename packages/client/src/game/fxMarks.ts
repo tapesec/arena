@@ -42,8 +42,8 @@ void main() {
 }`;
 
 // Uniforms a mark may set (the shaders ignore those they do not declare).
-const UNIFORMS = ["worldViewProjection", "color", "edge", "time", "alpha", "progress", "light", "life", "wave", "pulse"];
-const FLOATS = ["alpha", "progress", "light", "life", "wave", "pulse"];
+const UNIFORMS = ["worldViewProjection", "color", "edge", "time", "alpha", "progress", "light", "life", "wave", "pulse", "reach"];
+const FLOATS = ["alpha", "progress", "light", "life", "wave", "pulse", "reach"];
 
 export interface FxMark {
   kind: string;

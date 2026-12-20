@@ -1624,36 +1624,19 @@
           "rate": 1
         }
       ],
-      "effects": [],
+      "effects": [
+        {
+          "type": "sound",
+          "recipe": "garde_lancement",
+          "start": 0,
+          "end": 1.03,
+          "anchor": "chest",
+          "offset": [0, 0, 0],
+          "full": true
+        }
+      ],
       "impact": {
-        "effects": [
-          {
-            "type": "object",
-            "recipe": "pulseSphere",
-            "start": 0,
-            "end": 1,
-            "anchor": "feet",
-            "offset": [
-              0,
-              1.1,
-              0
-            ],
-            "tint": "#FFFFFF"
-          },
-          {
-            "type": "sound",
-            "recipe": "jeu:hitWood",
-            "start": 0,
-            "end": 1,
-            "anchor": "feet",
-            "offset": [
-              0,
-              1.1,
-              0
-            ],
-            "full": true
-          }
-        ]
+        "effects": []
       }
     },
     "protectiveLeap": {
@@ -3134,20 +3117,6 @@
       ],
       "effects": [
         {
-          "type": "object",
-          "recipe": "pulseSphere",
-          "start": 0,
-          "end": 0.5,
-          "anchor": "feet",
-          "offset": [
-            0,
-            1.1,
-            0
-          ],
-          "tint": "#FFE066",
-          "scale": 2
-        },
-        {
           "type": "sound",
           "recipe": "Activate_Stasis_Field",
           "start": 0,
@@ -3168,62 +3137,8 @@
           "rate": 1,
           "end": 0.333
         },
-        "effects": [
-          {
-            "recipe": "critSparks",
-            "start": 0,
-            "end": 0.5,
-            "anchor": "chest",
-            "offset": [
-              0,
-              0,
-              0
-            ]
-          }
-        ]
-      },
-      "zone": [
-        {
-          "recipe": "rallyWave",
-          "start": 0,
-          "end": 1,
-          "anchor": "feet",
-          "offset": [
-            0,
-            0,
-            0
-          ],
-          "fitZone": true
-        },
-        {
-          "type": "ground",
-          "recipe": "holySun",
-          "start": 0,
-          "end": 0.8,
-          "anchor": "feet",
-          "offset": [
-            0,
-            0,
-            0
-          ],
-          "fitZone": true,
-          "camp": 0
-        },
-        {
-          "type": "ground",
-          "recipe": "moonPhases",
-          "start": 0,
-          "end": 0.8,
-          "anchor": "feet",
-          "offset": [
-            0,
-            0,
-            0
-          ],
-          "fitZone": true,
-          "camp": 1
-        }
-      ]
+        "effects": []
+      }
     },
     "instantHeal": {
       "clips": [

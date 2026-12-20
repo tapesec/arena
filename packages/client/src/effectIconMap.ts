@@ -7,7 +7,7 @@ export const EFFECT_ABILITIES: Partial<Record<EffectKind, string>> = {
   evasion: "evasion",
   rage: "rage",
   concentration: "concentration",
-  guarded: "guard",
+  guardZone: "guard",
   intercept: "intercept",
   guardCone: "protectiveLeap",
   buffHp: "buffHp",

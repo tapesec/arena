@@ -15,7 +15,7 @@ import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { AnimationGroup } from "@babylonjs/core/Animations/animationGroup";
 import { Scene } from "@babylonjs/core/scene";
-import { CLASS_LIST, CLASSES, EFFECTS, classCatalogue, getAbility, haloOf, strikesOf, zoneRadius, type CombatEvent, guardConeOf, knockbackArc, knockbackOf, leapArc, leapOf, pullOf, pullProgress, type ClassId, type EffectKind } from "@arena/shared";
+import { CLASS_LIST, CLASSES, EFFECTS, classCatalogue, getAbility, haloOf, strikesOf, zoneRadius, type CombatEvent, guardConeOf, guardZoneOf, knockbackArc, knockbackOf, leapArc, leapOf, pullOf, pullProgress, type ClassId, type EffectKind } from "@arena/shared";
 import {
   MAX_RATE,
   MIN_RATE,
@@ -53,6 +53,7 @@ import {
 import { CharacterAnimator, framesPerSecond, type AnimationInput } from "./game/CharacterAnimator";
 import { ABILITY_FX, PROJECTILE_TRAVEL_TIME, isProjectile, shootsBolts, launchDelay, projectileDelay, setGestureLengthLookup, setProjectileLookup } from "./game/spellFx";
 import { SpellEffects } from "./game/SpellEffects";
+import { GUARD_SPELLS, type GuardActor } from "./game/guardFx";
 import { HOLY_SPELLS, type HolyActor } from "./game/holyFx";
 import { MELEE_SPELLS, type MeleeActor } from "./game/meleeFx";
 import { SHOT_CLIP, createShotGesture, liveBonePosition, setShotTimeScale, type ShotGesture } from "./game/shotGesture";
@@ -416,6 +417,7 @@ class Stage {
     camera.upperRadiusLimit = 60;
     camera.wheelPrecision = 40;
     camera.attachControl(canvas, true);
+    this.cameraKeys = { up: camera.keysUp, down: camera.keysDown, left: camera.keysLeft, right: camera.keysRight };
     const floor = CreateDisc("floor", { radius: FLOOR_RADIUS, tessellation: 96 }, this.scene);
     floor.rotation.x = Math.PI / 2;
     const material = new StandardMaterial("floor", this.scene);
@@ -563,7 +565,13 @@ class Stage {
     // A blink (Light Step): the caster is there at once, a moment after the release (as the server moves it).
     const blink = ability?.effects.find((effect) => effect.type === "blink");
     const blinked = blink && sinceRelease !== null && sinceRelease >= BLINK_PREVIEW_DELAY && sinceRelease < BLINK_PREVIEW_STAY ? blink.distance : 0;
-    this.holder.position.z = arc.travelled + blinked;
+    // The Guard's preview: the Guardian stands where it was moved to (see moveGuardian); at rest (Appearance,
+    // Placement) and in the workshop tabs, at its place.
+    const moved = GUARD_SPELLS.has(this.abilityId) && !this.resting && !this.workshop;
+    const spot = moved ? this.guardSpot : Vector3.ZeroReadOnly;
+    if (!moved) this.holder.rotation.y = 0;
+    this.holder.position.x = spot.x;
+    this.holder.position.z = spot.z + arc.travelled + blinked;
     this.holder.position.y = arc.height;
     const cone = leap && sinceRelease! >= leap.airTime ? guardConeOf(ability) : undefined;
     if (cone) {
@@ -602,7 +610,9 @@ class Stage {
     // A pulled target: hauled towards the caster in jerks once the hook has caught it.
     const pull = sinceImpact !== null && sinceImpact >= 0 ? pullOf(getAbility(this.abilityId)) : undefined;
     const hauled = pull ? Math.max(0, this.distance - pull.stop) * pullProgress(pull, sinceImpact!) : 0;
-    this.targetHolder.position.z = this.distance + arc.travelled - hauled;
+    // Guard: the dummy is an ally standing in its zone.
+    const rest = GUARD_SPELLS.has(this.abilityId) ? Math.min(this.distance, LAB_GUARD_ALLY) : this.distance;
+    this.targetHolder.position.z = rest + arc.travelled - hauled;
     this.targetHolder.position.y = arc.height;
   }
 
@@ -633,6 +643,18 @@ class Stage {
     if (switched) {
       this.updateTargetVisibility();
       this.frameMoment();
+      // A Guard raised in the preview does not outlive it, and the Guardian goes back to its place.
+      this.guardUntil = null;
+      this.guardBlocks = [];
+      this.guardSpot.setAll(0);
+      this.guardKeys.clear();
+      const guard = GUARD_SPELLS.has(abilityId);
+      this.camera.keysUp = guard ? [] : this.cameraKeys.up;
+      this.camera.keysDown = guard ? [] : this.cameraKeys.down;
+      this.camera.keysLeft = guard ? [] : this.cameraKeys.left;
+      this.camera.keysRight = guard ? [] : this.cameraKeys.right;
+      this.holder.rotation.y = 0;
+      this.placeCaster(null);
     }
     if (this.mode === "scrub") this.showFrame();
     else if (changed) this.restart();
@@ -686,6 +708,8 @@ class Stage {
   private holyActors: { caster: HolyActor; target: HolyActor } | null = null;
   private holyEvents: { at: number; event: CombatEvent }[] = [];
   private holyClock = 0;
+  // When the last Holy Shockwave went off (its target is shown thrown for the flight).
+  private holyThrownAt: number | null = null;
   // Number of the cast shown (one more at each cast), as the server's castSeq.
   holySeq = 0;
 
@@ -698,7 +722,7 @@ class Stage {
       isAlive: true,
       get state() {
         const cast = lab.holyCast && HOLY_SPELLS.has(lab.abilityId) ? lab.holyCast : null;
-        return { castAbility: cast ? lab.abilityId : "", castElapsed: cast?.elapsed ?? 0, castDuration: cast?.duration ?? 0, castTarget: cast ? CODE_DUMMY : "", castSeq: lab.holySeq };
+        return { castAbility: cast ? lab.abilityId : "", castElapsed: cast?.elapsed ?? 0, castDuration: cast?.duration ?? 0, castTarget: cast ? CODE_DUMMY : "", castSeq: lab.holySeq, team: 0, forced: "" };
       },
       hasEffect: () => false,
       handPosition: (out, which = "free") => {
@@ -712,7 +736,12 @@ class Stage {
       sessionId: CODE_DUMMY,
       root: this.targetHolder,
       isAlive: true,
-      state: { castAbility: "", castElapsed: 0, castDuration: 0, castTarget: "", castSeq: 0 },
+      // Thrown by a Shockwave for its flight after the release (the server would say so).
+      get state() {
+        const knockback = getAbility(lab.abilityId)?.effects.find((effect) => effect.type === "knockback");
+        const flying = knockback?.type === "knockback" && lab.holyThrownAt !== null && lab.holyClock - lab.holyThrownAt < knockback.airTime;
+        return { castAbility: "", castElapsed: 0, castDuration: 0, castTarget: "", castSeq: 0, team: 1, forced: flying ? "knockback" : "" };
+      },
       hasEffect: () => false,
       handPosition: (out) => out.copyFrom(this.targetHolder.getAbsolutePosition()).addInPlaceFromFloats(0, BODY_CENTER, 0),
     };
@@ -743,6 +772,154 @@ class Stage {
     };
   }
 
+  // The Guard (GuardFx; in a match the game drives it): the dummy is an ally in its zone, struck by an enemy Blade.
+  private guardActors(): { caster: GuardActor; ally: GuardActor; striker: GuardActor } {
+    const lab = this;
+    this.guardStriker ??= new TransformNode("labGuardStriker", this.scene);
+    const up = () => lab.guardUntil !== null && lab.holyClock < lab.guardUntil;
+    return {
+      caster: {
+        sessionId: "lab-caster",
+        root: this.holder,
+        isAlive: true,
+        get camp() {
+          return lab.camp;
+        },
+        get character() {
+          return lab.instance;
+        },
+        state: { team: 0 },
+        hasEffect: () => up(),
+      },
+      ally: { sessionId: CODE_DUMMY, root: this.targetHolder, isAlive: true, camp: this.camp, character: null, state: { team: 0 }, hasEffect: () => false },
+      striker: { sessionId: "lab-striker", root: this.guardStriker, isAlive: true, camp: 1, character: null, state: { team: 1 }, hasEffect: () => false },
+    };
+  }
+  private guardStriker: TransformNode | null = null;
+  private guardUntil: number | null = null;
+  private guardBlocks: number[] = [];
+
+  private releaseGuard() {
+    const { caster } = this.guardActors();
+    const zone = guardZoneOf(getAbility("guard"));
+    this.guardUntil = this.holyClock + (zone?.duration ?? 5);
+    this.codeFx.guard.onAbility("guard", caster);
+  }
+
+  // The Guard's preview: the Guardian is moved with the arrows (or WASD / ZQSD), within LAB_GUARD_ROAM meters of its
+  // place, to see allies come into its zone and leave it.
+  private guardSpot = new Vector3();
+  // The camera's arrow keys, taken from it while the Guard is shown (the arrows move the Guardian then).
+  private cameraKeys: { up: number[]; down: number[]; left: number[]; right: number[] };
+  private guardKeys = new Set<string>();
+  private guardMoving = false;
+
+  // A key pressed (down) or released; true when it moves the Guardian. A release always counts (it may come after a
+  // change of tab or of focus).
+  guardKey(code: string, down: boolean): boolean {
+    if (!down) return this.guardKeys.delete(code);
+    if (!GUARD_SPELLS.has(this.abilityId) || !(code in GUARD_MOVE_KEYS)) return false;
+    this.guardKeys.add(code);
+    return true;
+  }
+
+  // Every key let go (the window lost the focus: their release will not come).
+  releaseGuardKeys() {
+    this.guardKeys.clear();
+  }
+
+  // Another tab: no key held, and the Guardian at its place there (or back where it was moved to, back here).
+  tabChanged() {
+    this.guardKeys.clear();
+    this.placeCaster(null);
+  }
+
+  // Moves the Guardian along the keys held, relative to the camera, facing where it goes.
+  private moveGuardian(dt: number) {
+    let forward = 0;
+    let right = 0;
+    for (const code of this.guardKeys) {
+      const [f, r] = GUARD_MOVE_KEYS[code];
+      forward += f;
+      right += r;
+    }
+    this.guardMoving = GUARD_SPELLS.has(this.abilityId) && this.mode === "play" && !this.resting && !this.workshop && (forward !== 0 || right !== 0);
+    if (!this.guardMoving) return;
+    const camera = this.camera.getForwardRay().direction;
+    const ahead = new Vector3(camera.x, 0, camera.z).normalize();
+    const side = new Vector3(ahead.z, 0, -ahead.x);
+    const step = ahead.scale(forward).addInPlace(side.scale(right)).normalize();
+    this.guardSpot.addInPlace(step.scale(LAB_GUARD_SPEED * dt));
+    const far = Math.hypot(this.guardSpot.x, this.guardSpot.z);
+    if (far > LAB_GUARD_ROAM) this.guardSpot.scaleInPlace(LAB_GUARD_ROAM / far);
+    this.holder.rotation.y = Math.atan2(step.x, step.z);
+    this.holder.position.x = this.guardSpot.x;
+    this.holder.position.z = this.guardSpot.z;
+  }
+
+  // The enemy Blade striking the ally in the Guard's preview (in the other camp), loaded once per camp.
+  private striker: CharacterInstance | null = null;
+  private strikerAnimator: CharacterAnimator | null = null;
+  private strikerCamp = -1;
+  private strikerBuild = 0;
+  private nextStrike = 0;
+
+  private ensureStriker(root: TransformNode) {
+    const camp = 1 - this.camp;
+    if (this.strikerCamp === camp) return;
+    this.strikerCamp = camp;
+    const build = ++this.strikerBuild;
+    this.striker?.dispose();
+    this.striker = null;
+    this.strikerAnimator = null;
+    void this.assets
+      .create("lame", root, undefined, gameCharacter("lame", camp))
+      .then((instance) => {
+        if (!instance) return;
+        // The camp changed meanwhile: another one is on its way.
+        if (build !== this.strikerBuild || root.isDisposed()) {
+          instance.dispose();
+          return;
+        }
+        this.striker = instance;
+        this.strikerAnimator = new CharacterAnimator(instance.animations, instance.set, {});
+        this.refreshBench();
+      })
+      .catch(() => undefined);
+  }
+
+  // The Guard's preview: an enemy Blade behind the ally strikes it every LAB_STRIKE_EVERY seconds; while the Guard is
+  // up its blows are blocked (as the server would say), else the ally takes them.
+  private tickGuard(dt: number) {
+    const { caster, ally, striker } = this.guardActors();
+    const shown = GUARD_SPELLS.has(this.abilityId) && !this.workshop;
+    striker.root.setEnabled(shown);
+    if (shown) {
+      this.ensureStriker(striker.root);
+      const p = this.targetHolder.getAbsolutePosition();
+      // On the ally's side, facing it (in view, not between it and the camera).
+      striker.root.position.set(p.x + LAB_STRIKER_SIDE, 0, p.z + LAB_STRIKER_BACK);
+      striker.root.rotation.y = Math.atan2(-LAB_STRIKER_SIDE, -LAB_STRIKER_BACK);
+      this.strikerAnimator?.update(this.idleInput());
+      // Blows only while the preview plays (not on a frozen frame, nor at rest in the Appearance or Placement tab).
+      if (this.strikerAnimator && this.mode === "play" && !this.resting && this.holyClock >= this.nextStrike) {
+        this.strikerAnimator.attack();
+        this.guardBlocks.push(this.holyClock + LAB_STRIKE_CONTACT);
+        this.nextStrike = this.holyClock + LAB_STRIKE_EVERY;
+      }
+    }
+    for (let i = this.guardBlocks.length - 1; i >= 0; i--) {
+      if (this.guardBlocks[i] > this.holyClock) continue;
+      this.guardBlocks.splice(i, 1);
+      if (!shown) continue;
+      if (this.guardUntil !== null && this.holyClock < this.guardUntil) {
+        const event: CombatEvent = { kind: "blocked", sourceId: striker.sessionId, targetId: ally.sessionId, abilityId: "auto", detail: caster.sessionId };
+        this.codeFx.guard.onCombat(event, striker, ally, (id) => (id === caster.sessionId ? caster : undefined));
+      } else this.targetAnimator?.react("light");
+    }
+    this.codeFx.guard.update(dt, shown ? [caster, ally] : []);
+  }
+
   private releaseMelee() {
     const { caster, target } = this.meleeActors();
     this.codeFx.melee.onAbility(this.abilityId, caster, target);
@@ -764,6 +941,7 @@ class Stage {
       this.codeFx.holy.onCombat(due.event, byId(due.event.sourceId), byId(due.event.targetId));
     }
     this.codeFx.holy.update(dt, [caster, target], byId);
+    this.tickGuard(dt);
   }
 
   // The spell goes off: what the server would send next (Smite's strikes, Light Step's heals on the caster).
@@ -771,7 +949,8 @@ class Stage {
     const { caster, target } = this.holy();
     const ability = getAbility(this.abilityId);
     const onTarget = this.abilityId === "smite";
-    this.codeFx.holy.onAbility(this.abilityId, caster, onTarget ? target : caster);
+    this.holyThrownAt = this.holyClock;
+    this.codeFx.holy.onAbility(this.abilityId, caster, onTarget ? target : caster, [target]);
     const strikes = strikesOf(ability);
     const halo = haloOf(ability);
     const event = (kind: CombatEvent["kind"]): CombatEvent => ({ kind, sourceId: caster.sessionId, targetId: onTarget ? target.sessionId : caster.sessionId, abilityId: this.abilityId, amount: 1 });
@@ -896,7 +1075,7 @@ class Stage {
   // Contour et mat sur le personnage et la cible, selon le banc.
   private refreshBench() {
     this.restoreMatte();
-    for (const instance of [this.instance, this.target]) {
+    for (const instance of [this.instance, this.target, this.striker]) {
       if (!instance) continue;
       if (this.bench.outline) outline(instance.meshes);
       else for (const mesh of instance.meshes) mesh.renderOutline = false;
@@ -1049,7 +1228,8 @@ class Stage {
   }
 
   private updateTargetVisibility() {
-    this.targetHolder.setEnabled(!this.workshop && !targetsSelf(this.abilityId));
+    // The Guard shows the dummy as an ally in its zone.
+    this.targetHolder.setEnabled(!this.workshop && (!targetsSelf(this.abilityId) || GUARD_SPELLS.has(this.abilityId)));
   }
 
   // Centre de la zone d'effet : la cible d'un sort offensif, sinon le lanceur.
@@ -1162,6 +1342,9 @@ class Stage {
     // The Priest's spells shown by HolyFx stop with the rest: no cast left on, no strike still to come.
     this.holyCast = null;
     this.holyEvents = [];
+    this.guardUntil = null;
+    this.guardBlocks = [];
+    this.holyThrownAt = null;
     const instance = this.instance;
     if (!instance) return;
     this.effects.stopAll();
@@ -1333,6 +1516,7 @@ class Stage {
       this.codeFx.play(this.abilityId, this.holder, target, tuned, undefined, this.instance);
       if (HOLY_SPELLS.has(this.abilityId)) this.releaseHoly();
       if (MELEE_SPELLS.has(this.abilityId)) this.releaseMelee();
+      if (GUARD_SPELLS.has(this.abilityId)) this.releaseGuard();
       // Résurrection de zone : le mannequin fait l'allié relevé (en jeu, à la réception de son événement de combat).
       this.codeFx.revived(this.abilityId, target, tuned.impact);
       if (getAbility(this.abilityId)?.effects.some((effect) => effect.type === "damage")) this.codeFx.magicHit(this.abilityId, target, tuned.impact);
@@ -1364,7 +1548,8 @@ class Stage {
     const casting = cycle.phase === "cast";
     if (casting && !this.holyCast) this.holySeq++;
     this.holyCast = casting ? { elapsed: cycle.time, duration: castTime } : null;
-    animator.update({ ...this.idleInput(), castAbility: casting ? this.abilityId : "", castElapsed: casting ? cycle.time : 0, castDuration: castTime });
+    this.moveGuardian(dt);
+    animator.update({ ...this.idleInput(), forward: this.guardMoving ? 1 : 0, castAbility: casting ? this.abilityId : "", castElapsed: casting ? cycle.time : 0, castDuration: castTime });
     instance.setStowed(casting || animator.performingAbility);
     instance.setPlaying(animator.performingAbility && INSTRUMENT_ANIMATIONS.has(animator.currentAnimation));
     this.effects.update(instance, animator.playingAbility(), true, false, this.camp);
@@ -1585,9 +1770,11 @@ class Stage {
     this.disposed = true;
     this.build++;
     this.targetBuild++;
+    this.strikerBuild++;
     window.removeEventListener("resize", this.resize);
     this.instance?.dispose();
     this.target?.dispose();
+    this.striker?.dispose();
     this.codeFx.dispose();
     this.fx.dispose();
     this.engine.dispose();
@@ -1638,6 +1825,27 @@ const MARK_HOLD = 2.5;
 const CODE_DUMMY = "lab-target";
 // Light Step in preview: the caster is moved this many seconds after the release, and back after BLINK_PREVIEW_STAY.
 const BLINK_PREVIEW_DELAY = 0.05;
+// Guard preview: where the ally dummy stands at most (m, inside the 8 m zone); the enemy Blade striking it, on its side
+// and a little behind (m), a blow every LAB_STRIKE_EVERY seconds, landing LAB_STRIKE_CONTACT seconds into it.
+const LAB_GUARD_ALLY = 7.5;
+// The Guardian moved in the Guard's preview: how far from its place (m), how fast (m/s), and the keys (forward, right),
+// by their position on the keyboard (WASD is ZQSD on a French one).
+const LAB_GUARD_ROAM = 10;
+const LAB_GUARD_SPEED = 4.5;
+const GUARD_MOVE_KEYS: Record<string, [number, number]> = {
+  ArrowUp: [1, 0],
+  ArrowDown: [-1, 0],
+  ArrowLeft: [0, -1],
+  ArrowRight: [0, 1],
+  KeyW: [1, 0],
+  KeyS: [-1, 0],
+  KeyA: [0, -1],
+  KeyD: [0, 1],
+};
+const LAB_STRIKER_SIDE = 1.2;
+const LAB_STRIKER_BACK = 0.2;
+const LAB_STRIKE_EVERY = 1.4;
+const LAB_STRIKE_CONTACT = 0.35;
 const BLINK_PREVIEW_STAY = 3.5;
 
 // Instant de l'animation de réaction (secondes dans l'animation) à un instant après l'impact.
@@ -2634,6 +2842,30 @@ function AnimationLab() {
     setPlaying(current.playing);
   };
 
+  // The Guard's preview: the arrows (or WASD / ZQSD) move the Guardian.
+  useEffect(() => stageRef.current?.tabChanged(), [tab]);
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const down = event.type === "keydown";
+      // A shortcut (Cmd+S…): no move; macOS sends no release of the letter held with Cmd, so its release clears all.
+      if (event.metaKey || event.ctrlKey || event.altKey || event.key === "Meta") {
+        stageRef.current?.releaseGuardKeys();
+        return;
+      }
+      if (down && (tab !== "animations" || (event.target as HTMLElement).closest?.("input, select, textarea"))) return;
+      if (stageRef.current?.guardKey(event.code, down) && down) event.preventDefault();
+    };
+    const onBlur = () => stageRef.current?.releaseGuardKeys();
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("keyup", onKey);
+    window.addEventListener("blur", onBlur);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("keyup", onKey);
+      window.removeEventListener("blur", onBlur);
+    };
+  });
+
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (tab !== "animations" || event.code !== "Space" || (event.target as HTMLElement).closest("input, select, textarea")) return;
@@ -2777,7 +3009,7 @@ function AnimationLab() {
             ← Retour à {abilityName(abilityId)}
           </button>
         )}
-        {!["sons", "communs", "carte", "mode", "npc"].includes(tab) && <span className="lab-hint">{IS_TOUCH ? "Un doigt : tourner autour · deux doigts : zoom" : "Souris : tourner autour · molette : zoom · espace : lecture"}</span>}
+        {!["sons", "communs", "carte", "mode", "npc"].includes(tab) && <span className="lab-hint">{IS_TOUCH ? "Un doigt : tourner autour · deux doigts : zoom" : `Souris : tourner autour · molette : zoom · espace : lecture${tab === "animations" && GUARD_SPELLS.has(abilityId) ? " · flèches ou ZQSD : déplacer le Gardien" : ""}`}</span>}
         <span className="anim-pages">
           {message && <span className="lab-message">{message}</span>}
           <button

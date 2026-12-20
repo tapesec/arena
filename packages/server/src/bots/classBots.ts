@@ -10,6 +10,7 @@ import {
   distance,
   BOSS_TEAM,
   getAbility,
+  guardZoneOf,
   positionRelativeTo,
   type ClassId,
   type EffectKind,
@@ -27,6 +28,9 @@ const DAMAGE_PRIORITY: ClassId[][] = [CASTER_CLASSES, ["lame"], ["gardien"]];
 // Gardien : distance minimale de la Charge, rayon du Cri de ralliement, contrôles qu'il retire.
 const CHARGE_MIN = getAbility("charge")?.minRange ?? 10;
 const RALLY_RADIUS = getAbility("rallyCry")?.radius ?? 20;
+// Guard: its zone around the Guardian (m), and how long after a melee blow the ward counts as struck (s).
+const GUARD_RADIUS = guardZoneOf(getAbility("guard"))?.radius ?? 8;
+const GUARD_STRUCK = 1.5;
 const RALLY_CONTROLS: EffectKind[] = ["mez", "root"];
 
 // Barde : rayon du Mez de zone.
@@ -855,7 +859,7 @@ class GardienBot extends BotBrain {
     // Réflexes instantanés (le Gardien garde sa cible) : Garde, Interception (à débloquer), Cri de ralliement s'il ne
     // passe pas avant un Rempart à lancer. Chacun lance le global cooldown : ce qui suit attend la réflexion suivante.
     const rampart = this.shouldRampart(ward);
-    if (ward && ward.getEffect("guarded")?.sourceId !== this.self.id) this.useAside("guard", ward);
+    if (ward) this.ensureGuard(ward);
     if (ward && attacked && this.hpRatio(ward) < 0.4) this.useAside("intercept", ward);
     if (!rampart && this.shouldRally(ward)) this.tryUse("rallyCry");
 
@@ -949,7 +953,7 @@ class GardienBot extends BotBrain {
     const caster = casters.find((e) => e.state.castAbility) ?? this.nearest(casters);
     if (caster && this.tryCharge(caster)) return;
 
-    // Rien à signaler : rejoindre le protégé (la Garde ne fonctionne qu'à 4 m),
+    // Rien à signaler : rejoindre le protégé (sa Garde le couvre à 8 m, mais il reste près de lui),
     // puis mener le groupe : le protégé suit le Gardien.
     if (this.distanceTo(ward) > 5) this.moveTo(ward.state, 2.5);
     else this.advance();
@@ -1040,12 +1044,19 @@ class GardienBot extends BotBrain {
     const casters = this.groupAllies().filter((a) => isCaster(a));
     const isAttacked = (c: PlayerRuntime) => this.combat.now - c.lastMeleeHitAt < 3;
     const attacked = casters.filter(isAttacked).sort((a, b) => b.lastMeleeHitAt - a.lastMeleeHitAt);
-    const current = casters.find((c) => c.getEffect("guarded")?.sourceId === this.self.id);
+    const current = casters.find((c) => c.id === this.wardId);
     if (current && this.distanceTo(current) <= 20 && (isAttacked(current) || attacked.length === 0)) return current;
-    return attacked[0] ?? this.nearest(casters);
+    const ward = attacked[0] ?? this.nearest(casters);
+    this.wardId = ward?.id ?? null;
+    return ward;
   }
 
+  // The ward chosen last (kept while it is attacked, see chooseWard).
+  private wardId: string | null = null;
+
+  // Guard (a zone around the Guardian since 2026-12-20): raised when the ward, within the zone, is struck in the melee.
   private ensureGuard(ward: PlayerRuntime) {
-    if (ward.getEffect("guarded")?.sourceId !== this.self.id) this.tryUse("guard", ward);
+    if (this.self.has("guardZone") || this.combat.now - ward.lastMeleeHitAt > GUARD_STRUCK) return;
+    if (this.distanceTo(ward) <= GUARD_RADIUS) this.tryUse("guard");
   }
 }

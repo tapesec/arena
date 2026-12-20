@@ -127,7 +127,7 @@ Protège les alliés vulnérables et tient la ligne de front.
 | Coup de bouclier | Stun de 2 s au contact. Technique de mêlée. | Prochain coup | 10 s |
 | Frappe handicapante | 100 dégâts et snare 8 s, dans le dos. Technique de mêlée. | Prochain coup | 5 s |
 | Charge | Fonce sur un ennemi entre 10 et 30 m (vitesse +500 %), s'arrête au contact : 100 dégâts et stun 4 s, impossibles à esquiver ou bloquer, même sur une cible immunisée au stun (l'immunité est quand même donnée). Impossible rooté. | Instantané | 20 s |
-| Garde | 75 % de chances de bloquer les attaques de mêlée visant l'allié protégé (à 4 m maximum), si l'allié et le Gardien sont immobiles au moment du coup. Portée 10 m. | Instantané | 2 s |
+| Garde | Pendant 5 s, bloque tous les coups au corps à corps portés aux alliés à 8 m du Gardien (lui excepté), même en mouvement (règle du 2026-12-20, zone portée de 4 à 8 m le même jour ; avant : 75 % sur un seul allié, les deux immobiles). | Instantané | 20 s |
 | Provocation | 6 s : la cible inflige 50 % de dégâts en moins (mêlée et sorts) à tout autre que le Gardien. Sur le coup : arrêt net 0,5 s, incantation interrompue, attaque automatique arrêtée, cible tournée vers le Gardien. Pas d'immunité. Portée 30 m. | Instantané | 20 s |
 | Cri de ralliement | Le Gardien et les alliés à 20 m sont immunisés aux contrôles magiques 6 s ; ceux déjà en place sont retirés. Contrôle magique = venu d'un sort (compétence magique, hors technique de mêlée). | Instantané | 1 min |
 | Rempart (ultime) | 10 s : le Gardien et les alliés à 30 m (y compris ceux qui arrivent) ne subissent aucune attaque de mêlée. Le Gardien ne peut plus rien faire ; l'effet s'arrête s'il meurt ou s'il est mez ou stun. | Instantané | 3 min |
@@ -224,7 +224,6 @@ Traque et élimine les cibles fragiles, en priorité les casters.
 - **Attaque automatique** : Gardien 55 dégâts / 2 s, Lame 70 / 2 s, Arcaniste, Prêtre et Barde 30 / 2,5 s.
 - **Critiques** : 10 % de chances en mêlée, dégâts × 1,5 (la Rage rend tous les coups critiques).
 - **Interception** : dure 10 s ou jusqu'au premier coup, le Gardien doit être à 4 m maximum de l'allié. Le Gardien prend le coup en entier : dégâts et effets d'une attaque spéciale de mêlée (snare, silence du Coup de pied, poison, Gangrène, Brise armure) ; un coup intercepté n'ouvre pas de combo.
-- **Garde** : utiliser Garde sur l'allié déjà protégé retire la protection.
 - **Chants du Barde** : s'activent et se désactivent avec leur touche.
 - **Soins et buffs** : sans allié ciblé, ils s'appliquent au lanceur.
 
@@ -240,7 +239,7 @@ Traque et élimine les cibles fragiles, en priorité les casters.
   - **Réveille-moi** : le Barde le plus proche lance Réveil sur le joueur mezzé.
   - **Accélère mes recharges** : le Barde le plus proche passe au Chant de second souffle et reste à portée du joueur tant qu'une de ses compétences recharge, puis reprend son chant habituel.
   - **J'ai besoin de vitesse** : le Barde le plus proche reprend le Chant de vitesse pendant 15 s, même s'il chantait le second souffle (utile pour fuir ou se repositionner : un allié qui agit ou est touché perd ce bonus pendant 5 s).
-  - **Protège-moi** (pas pour un Gardien) : le Gardien le plus proche fait du joueur son protégé (Garde, Provocation de ses agresseurs ; Interception quand elle sera débloquée).
+  - **Protège-moi** (pas pour un Gardien) : le Gardien le plus proche fait du joueur son protégé (il reste près de lui et lève sa Garde quand on le frappe au corps à corps, Provocation de ses agresseurs ; Interception quand elle sera débloquée).
   - **Assistez-moi** (le joueur doit avoir un ennemi en cible) : les Lames et les Arcanistes attaquent la cible du joueur jusqu'à sa mort ; les Gardiens aussi, mais pendant 10 s seulement.
   - **Suivez-moi** : tous les bots suivent le joueur jusqu'au premier ennemi aperçu ; ils reprennent alors leur comportement normal pour engager le combat.
   - **Buff please** : chaque Prêtre et chaque Barde qui a un buff que le joueur n'a pas encore le lui lance (vie et puissance pour le Prêtre, dextérité pour le Barde).

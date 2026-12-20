@@ -50,7 +50,9 @@ export type AbilityEffect =
   // Ballade rythmée : tous les alliés, quelle que soit leur distance, courent plus vite et sont immunisés aux effets
   // de mobilité (root, snare), retirés au passage ; chacun la perd dès qu'il agit (se déplacer ne compte pas).
   | { type: "ballad"; duration: number }
-  | { type: "guard" }
+  // Guard (rule of 2026-12-20): for duration seconds, every melee hit on an ally (not the Guardian) within radius meters
+  // of the Guardian is blocked, moving or not.
+  | { type: "guardZone"; radius: number; duration: number }
   | { type: "intercept"; duration: number }
   // Active ou coupe le chant (un seul à la fois par Barde : en lancer un coupe l'autre).
   | { type: "toggleSong" }
@@ -158,14 +160,15 @@ const list: AbilityDef[] = [
   {
     id: "guard",
     name: "Garde",
-    description:
-      "75 % de chances de bloquer les attaques de mêlée visant l'allié protégé (à 4 m au plus), quand l'allié et le Gardien sont immobiles. Relancer sur le même allié retire la protection.",
+    description: "Pendant 5 s, le Gardien bloque tous les coups au corps à corps portés aux alliés à 8 m de lui, même en mouvement.",
     castTime: 0,
     nature: "physical",
-    range: 10,
-    cooldown: 2,
-    target: "otherAlly",
-    effects: [{ type: "guard" }],
+    range: 0,
+    // Values of 2026-12-20 (was: a lasting guard on one ally, 75 % of blocks, both standing still; the zone went from
+    // 4 to 8 m the same day), provisional.
+    cooldown: 20,
+    target: "self",
+    effects: [{ type: "guardZone", radius: 8, duration: 5 }],
   },
   {
     id: "intercept",
@@ -653,14 +656,15 @@ const list: AbilityDef[] = [
   {
     id: "holyShockwave",
     name: "Onde de choc sacrée",
-    description: "Repousse de 6 m tous les ennemis à 5 m autour du Prêtre et interrompt leurs incantations.",
+    description: "Repousse de 12 m tous les ennemis à 5 m autour du Prêtre et interrompt leurs incantations.",
     castTime: 0,
     nature: "magic",
     range: 0,
     cooldown: 20,
     target: "enemiesAround",
     radius: 5,
-    effects: [{ type: "knockback", distance: 6, height: 1.5, airTime: 0.5, wallStun: 0 }],
+    // 12 m since 2026-12-20 (6 m did not throw far enough), a longer and higher flight to keep its pace.
+    effects: [{ type: "knockback", distance: 12, height: 2.5, airTime: 0.8, wallStun: 0 }],
   },
   {
     id: "faithCall",
@@ -1059,6 +1063,12 @@ export function pullProgress(pull: { tugs: number; duration: number }, elapsed: 
 
 type Leap = Extract<AbilityEffect, { type: "leap" }>;
 type GuardCone = Extract<AbilityEffect, { type: "guardCone" }>;
+type GuardZone = Extract<AbilityEffect, { type: "guardZone" }>;
+
+// Guard zone of an ability, if it has one.
+export function guardZoneOf(ability: AbilityDef | undefined): GuardZone | undefined {
+  return ability?.effects.find((effect): effect is GuardZone => effect.type === "guardZone");
+}
 
 // Leap of an ability, if it has one.
 export function leapOf(ability: AbilityDef | undefined): Leap | undefined {

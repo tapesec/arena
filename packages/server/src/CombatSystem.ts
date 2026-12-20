@@ -7,8 +7,6 @@ import {
   DOT_INTERVAL,
   EVASION_CHANCE,
   GANGRENE_HEAL_FACTOR,
-  GUARD_BLOCK_CHANCE,
-  GUARD_RANGE,
   HOT_INTERVAL,
   IMMUNITY_DURATION,
   INTERCEPT_RANGE,
@@ -29,6 +27,7 @@ import {
   barAbilities,
   disarmDrop,
   guardConeOf,
+  guardZoneOf,
   inGuardCone,
   knockbackArc,
   leapArc,
@@ -86,11 +85,12 @@ export interface CombatOutput {
 const IMMUNITY_EFFECTS: Record<CrowdControl, EffectKind> = { mez: "immuneMez", stun: "immuneStun", root: "immuneRoot" };
 
 // Effets posés par un joueur sur d'autres, qui disparaissent à sa mort ou à son départ.
-const LINKED_EFFECTS: EffectKind[] = ["buffHp", "buffStrength", "buffDexterity", "guarded", "intercept", "taunted", "sacrificeLink"];
+const LINKED_EFFECTS: EffectKind[] = ["buffHp", "buffStrength", "buffDexterity", "intercept", "taunted", "sacrificeLink"];
 // Cone in front of a Guardian under Protective Leap: melee hits on the allies standing in it are blocked.
 // Hastened cooldowns (Second Wind) are told to the player at most this often (seconds).
 const COOLDOWN_RESYNC = 0.5;
 const GUARD_CONE = guardConeOf(getAbility("protectiveLeap")) ?? { angle: 90, length: 5 };
+const GUARD_ZONE = guardZoneOf(getAbility("guard")) ?? { radius: 8, duration: 5 };
 // A forced movement is stopped by an obstacle when the character covers less than this share of a step along its line.
 const FORCED_BLOCKED_SHARE = 0.85;
 
@@ -922,8 +922,9 @@ export class CombatSystem {
       case "status":
         addEffect(target, effect.status, effect.duration, caster.id);
         break;
-      case "guard":
-        this.toggleGuard(caster, target, ability.id);
+      case "guardZone":
+        addEffect(caster, "guardZone", effect.duration, caster.id);
+        this.emit({ kind: "buff", sourceId: caster.id, targetId: caster.id, abilityId: ability.id, detail: "guardZone" });
         break;
       case "knockback": {
         if (this.unmovable(caster, target, ability.id)) break;
@@ -1121,23 +1122,6 @@ export class CombatSystem {
     }
   }
 
-  // Un Gardien ne protège qu'un allié à la fois ; regarder le même allié retire la garde.
-  private toggleGuard(guardian: PlayerRuntime, target: PlayerRuntime, abilityId: string) {
-    let wasGuardingTarget = false;
-    for (const p of this.players.values()) {
-      const guard = p.getEffect("guarded");
-      if (guard?.sourceId !== guardian.id) continue;
-      if (p === target) wasGuardingTarget = true;
-      removeEffect(p, guard);
-    }
-    if (wasGuardingTarget) {
-      this.emit({ kind: "unguard", sourceId: guardian.id, targetId: target.id, abilityId });
-      return;
-    }
-    addEffect(target, "guarded", Infinity, guardian.id);
-    this.emit({ kind: "guard", sourceId: guardian.id, targetId: target.id, abilityId });
-  }
-
   // --- Dégâts, soins, contrôles ---
 
   // avoidanceDone : pour une attaque spéciale de mêlée, l'évitement a déjà été tranché avant ses effets.
@@ -1295,17 +1279,13 @@ export class CombatSystem {
       this.emit({ kind: "blocked", ...base, detail: protector.id });
       return "blocked";
     }
-    const guard = target.getEffect("guarded");
-    const guardian = guard ? this.players.get(guard.sourceId) : undefined;
-    if (
-      guardian?.alive &&
-      !guardian.incapacitated &&
-      // La Garde ne joue que si l'allié et le Gardien sont immobiles au moment du coup.
-      !guardian.isMoving &&
-      !target.isMoving &&
-      distance(guardian.state, target.state) <= GUARD_RANGE &&
-      this.random() < GUARD_BLOCK_CHANCE
-    ) {
+    // Guard: a Guardian blocks every melee hit on the allies within its zone, moving or not (not on itself: its shield
+    // has its own chance above).
+    for (const guardian of this.players.values()) {
+      if (guardian === target || !guardian.has("guardZone") || !guardian.alive || guardian.incapacitated || this.areEnemies(guardian, target)) continue;
+      if (distance(guardian.state, target.state) > GUARD_ZONE.radius) continue;
+      // Unlike the Protective Leap's cone, a Guard block does not open the Riposte (5 s of sure blocks would keep it
+      // open the whole time).
       this.emit({ kind: "blocked", ...base, detail: guardian.id });
       return "blocked";
     }

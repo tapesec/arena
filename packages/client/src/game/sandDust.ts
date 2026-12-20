@@ -245,6 +245,15 @@ export class SandDust {
     if (walker) walker.crownAt = this.time;
   }
 
+  // A character thrown back lands (Holy Shockwave): a lighter crown.
+  landing(actor: DustActor, sandAt: ((x: number, z: number) => boolean) | null) {
+    const p = actor.root.getAbsolutePosition();
+    if (!sandAt?.(p.x, p.z)) return;
+    this.crown(p, 7, 0.3, 3, actor.camp);
+    const walker = this.walkers.get(actor.sessionId);
+    if (walker) walker.crownAt = this.time;
+  }
+
   dispose() {
     this.mesh.dispose();
     this.material.dispose();

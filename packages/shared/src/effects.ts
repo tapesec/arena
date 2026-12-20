@@ -10,7 +10,7 @@ export type EffectKind =
   | "evasion"
   | "rage"
   | "concentration"
-  | "guarded"
+  | "guardZone"
   | "intercept"
   | "guardCone"
   | "buffHp"
@@ -71,7 +71,7 @@ export const EFFECTS: Record<EffectKind, { label: string; category: EffectCatego
   evasion: { label: "Évasion", category: "buff" },
   rage: { label: "Rage", category: "buff" },
   concentration: { label: "Concentration", category: "buff" },
-  guarded: { label: "Gardé", category: "buff" },
+  guardZone: { label: "Garde", category: "buff" },
   intercept: { label: "Interception", category: "buff" },
   guardCone: { label: "Bond protecteur", category: "buff" },
   buffHp: { label: "Buff vie", category: "buff" },

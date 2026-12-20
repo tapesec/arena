@@ -23,9 +23,10 @@ import { ParticleFactory, type Recipe } from "./particles";
 import { oneShot, recipeById } from "./particleDefs";
 import { ABILITY_FX, BOLT_COLORS, PROJECTILE_TRAVEL_TIME, WEAPON_THROWS, isProjectile, launchDelay, projectileDelay, setGestureLengthLookup, setProjectileLookup, type AbilityFx } from "./spellFx";
 import { BoltFx } from "./boltFx";
+import { GUARD_PALETTES, GUARD_SPELLS, GuardFx } from "./guardFx";
 import { HOLY_SPELLS, HolyFx } from "./holyFx";
 import { FxMarks } from "./fxMarks";
-import { MELEE_SPELLS, MeleeFx, STEEL } from "./meleeFx";
+import { CAMP_EDGES, MELEE_SPELLS, MeleeFx, STEEL } from "./meleeFx";
 import type { SpellLight } from "./spellLights";
 import { AFFLICTIONS, AREA_REVIVE, BODY_CENTER, OWN_AFFLICTION, VISUALS, type CodeVisual } from "./codeVisuals";
 
@@ -136,13 +137,11 @@ interface PooledMesh {
   material: StandardMaterial;
 }
 
-// Effets visuels des compétences : projectiles, impulsions, impacts, zones,
-// et liens entre un Gardien et le joueur qu'il protège.
+// Effets visuels des compétences : projectiles, impulsions, impacts, zones.
 export class SpellEffects {
   private effects: TransientEffect[] = [];
   private flashes: Flash[] = [];
   private pools = new Map<PooledShape, PooledMesh[]>();
-  private guardLinks = new Map<string, LinesMesh>();
   // Grappling hooks and their chains (the Guardian's Chain).
   private grapples: GrappleFx;
   readonly bolts: BoltFx;
@@ -150,6 +149,8 @@ export class SpellEffects {
   readonly holy: HolyFx;
   // The Guardian's melee: the trail of its weapon, its blows (driven by the game: they follow the characters).
   readonly melee: MeleeFx;
+  // The Guardian's Guard: its ribbons, whirls and blocks (driven by the game: they follow the characters).
+  readonly guard: GuardFx;
   // Flat marks of the spells drawn in the bolt's style (rings, circles, halos), shared by HolyFx and MeleeFx.
   private fxMarks: FxMarks;
   // Weapons knocked out of a disarmed character's hands (the Guardian's Riposte).
@@ -180,10 +181,18 @@ export class SpellEffects {
   ) {
     this.particles = new ParticleFactory(scene);
     this.grapples = new GrappleFx(scene);
-    this.bolts = new BoltFx(scene, { ...BOLT_COLORS, acier: STEEL });
+    const campPalettes = Object.fromEntries(GUARD_PALETTES.map((name, camp) => [name, CAMP_EDGES[camp]]));
+    this.bolts = new BoltFx(scene, { ...BOLT_COLORS, acier: STEEL, ...campPalettes });
     this.fxMarks = new FxMarks(scene);
     this.holy = new HolyFx(this.bolts, this.fxMarks);
     this.melee = new MeleeFx(scene, this.bolts, this.fxMarks);
+    this.guard = new GuardFx(
+      scene,
+      this.bolts,
+      this.fxMarks,
+      (actor, out) => this.melee.shieldPoint(actor, out),
+      (actor) => this.melee.shieldFrame(actor.character),
+    );
     this.disarms = new DisarmFx(heightAt);
     this.particles.ground = heightAt;
     this.particles.prewarm(P.RECIPES);
@@ -260,13 +269,14 @@ export class SpellEffects {
     if (!anchor) return;
     // Centrée sur la cible d'un sort offensif (même sans projectile), sinon sur le lanceur.
     const center = zoneCenterIsTarget(abilityId) && target ? target : (caster ?? anchor);
-    if (areaRadius) this.zone(fx, zoneRecipes, tunedZoneFx, center.getAbsolutePosition(), areaRadius);
+    // A holy spell draws its own zone (the Shockwave's ring).
+    if (areaRadius && !HOLY_SPELLS.has(abilityId)) this.zone(fx, zoneRecipes, tunedZoneFx, center.getAbsolutePosition(), areaRadius);
     markZone(center.getAbsolutePosition());
     if (target && target !== caster) markHit(target);
-    // The Priest's Smite and Light Step are drawn by HolyFx, lights included.
+    // The Priest's Smite, Light Step and Holy Shockwave are drawn by HolyFx, lights included.
     if (HOLY_SPELLS.has(abilityId)) return;
-    // The Guardian's blows are drawn by MeleeFx, lights included.
-    if (MELEE_SPELLS.has(abilityId)) return;
+    // The Guardian's blows are drawn by MeleeFx, its Guard by GuardFx, lights included.
+    if (MELEE_SPELLS.has(abilityId) || GUARD_SPELLS.has(abilityId)) return;
     if (ownImpact) {
       if (fx.shape !== "melee") this.flash(fx.color, anchor);
       return;
@@ -286,6 +296,7 @@ export class SpellEffects {
     this.bolts.lights(out);
     this.holy.lights(out);
     this.melee.lights(out);
+    this.guard.lights(out);
     this.objects.lights(out);
     for (const effect of this.effects) {
       const light = effect.light;
@@ -420,34 +431,6 @@ export class SpellEffects {
     for (const recipe of recipes) recipe(this.particles, center.clone(), radius);
   }
 
-  // Trait entre chaque joueur gardé et son Gardien. links : id du protégé → [ancre du protégé, ancre du Gardien].
-  updateGuardLinks(links: Map<string, [TransformNode, TransformNode]>) {
-    for (const [id, mesh] of this.guardLinks) {
-      if (!links.has(id)) {
-        mesh.dispose();
-        this.guardLinks.delete(id);
-      }
-    }
-    for (const [id, [guarded, guardian]] of links) {
-      const points = [
-        guarded.getAbsolutePosition().add(new Vector3(0, BODY_CENTER, 0)),
-        guardian.getAbsolutePosition().add(new Vector3(0, BODY_CENTER, 0)),
-      ];
-      const existing = this.guardLinks.get(id);
-      if (existing) {
-        CreateLines("guardLink", { points, instance: existing });
-      } else {
-        const line = CreateLines("guardLink", { points, updatable: true }, this.scene);
-        line.color = new Color3(0.85, 0.9, 1);
-        line.alpha = 0.6;
-        line.isPickable = false;
-        // Mis à jour sans recalculer son volume englobant : toujours dessiné (sinon éliminé hors de sa place d'origine).
-        line.alwaysSelectAsActiveMesh = true;
-        this.guardLinks.set(id, line);
-      }
-    }
-  }
-
   update(dt: number) {
     for (const flash of this.flashes) flash.age += dt;
     this.flashes = this.flashes.filter((flash) => flash.age < flash.duration);
@@ -504,6 +487,7 @@ export class SpellEffects {
     this.grapples.clear();
     this.holy.clear();
     this.melee.clear();
+    this.guard.clear();
     this.bolts.clear();
     this.disarms.clear();
     this.thrownWeapons.clear();
@@ -515,10 +499,10 @@ export class SpellEffects {
     for (const effect of this.effects) effect.mesh.dispose(false, true);
     for (const pool of this.pools.values()) for (const { mesh } of pool) mesh.dispose(false, true);
     this.pools.clear();
-    for (const line of this.guardLinks.values()) line.dispose();
     this.grapples.dispose();
     this.holy.dispose();
     this.melee.dispose();
+    this.guard.dispose();
     this.fxMarks.dispose();
     this.bolts.dispose();
     this.disarms.clear();
@@ -530,7 +514,6 @@ export class SpellEffects {
     this.overlays.dispose();
     this.particles.dispose();
     this.effects = [];
-    this.guardLinks.clear();
   }
 
   // Projectile qui suit la cible même si elle bouge pendant le vol : un cœur lumineux, et sa traînée de particules.

@@ -102,7 +102,19 @@ profondeur (voir `holyFx.ts` : cercle de runes, anneau, halo).
   l'arrivée (0,2 s), une étoile à l'arrivée ; au départ, un halo au sol (cœur pâle, bord doré, lueur) et une flaque de
   lumière de 5 m pendant 3 s, qui pulsent à chaque soin, avec un éclat sur chaque allié soigné.
 
-Ces deux sorts sont dessinés en entier par `HolyFx` (leurs réglages ne gardent que les gestes et les sons) ; la page
+- **Onde de choc sacrée, « le sceau et l'onde »** (instantanée) : les deux mains du Prêtre s'embrasent (0,35 s), le
+  cercle de runes du Châtiment s'allume d'un coup sous lui (0,5 s), et un anneau de lumière file jusqu'au bord de sa
+  portée (5 m en 0,18 s, puis s'efface en 0,25 s), avec un éclair de 7 m. Sur chaque ennemi repoussé (12 m depuis le
+  2026-12-20) : l'étoile et les bouffées du côté du Prêtre quand il part (et une petite étoile dans sa main si son
+  incantation est coupée) ; quand il retombe, un ruban file au ras du sol de son départ à l'endroit où il s'est
+  vraiment arrêté (un mur peut couper le vol), et une couronne de poussière s'il est sur le sable. Le serveur n'envoie
+  pas d'événement pour la poussée : les ennemis à portée au lancer sont suivis, et dessinés seulement si le serveur les
+  montre projetés (le Kraken et les personnages protégés à l'apparition ne bougent pas). Les
+  anciens effets réglés (soleil de l'Aube, phases de lune du Crépuscule, onde de particules) sont retirés ; leurs
+  marques restent dans `groundMarks.ts`. Le sceau et l'anneau sont faits tous les deux pour choisir (le sceau pourra
+  partir si c'est trop).
+
+Ces trois sorts sont dessinés en entier par `HolyFx` (leurs réglages ne gardent que les gestes et les sons) ; la page
 de réglage des animations les montre aussi.
 
 ## La mêlée du Gardien (2026-12-20, `meleeFx.ts`)
@@ -126,6 +138,38 @@ de réglage des animations les montre aussi.
 
 Ces techniques sont dessinées en entier par `MeleeFx`. Leurs réglages ne gardent que les gestes, les sons et la
 réaction de la cible. La Charge remplace Bond protecteur dans la barre de départ du 3v3.
+
+## La Garde (2026-12-20, `guardFx.ts`)
+
+Nouvelle règle le même jour : une zone de 8 m autour du Gardien (4 m au premier jet) pendant 5 s, où tous les coups au corps à corps sur
+ses alliés sont bloqués, même en mouvement. Couleurs : cœur pâle, couleur du camp du Gardien (palettes `gardeAube`,
+`gardeCrepuscule` de `BoltFx`), acier pour le choc.
+- **Lancement** : le bouclier du Gardien s'allume (flamme et halo, 0,45 s) pendant que son bouclier de lumière
+  grandit, avec un anneau au sol jusqu'au bord de la zone (8 m) et un éclair de 6 m. Un grand bouclier de lumière
+  (1,2 m, face à la caméra) sort de sa poitrine et monte au-dessus de sa tête en grandissant, puis s'efface (0,8 s). Les éclairs de lumière lancés
+  tout autour au premier jet sont retirés (le même jour).
+- **Tant qu'elle dure** : un ruban part du bouclier jusqu'à la poitrine de chaque allié dans la zone (un par allié ; il
+  naît et s'éteint en douceur quand l'allié entre ou sort). Sa lumière coule du bouclier vers l'allié. Un tourbillon
+  de vent entoure chaque allié protégé, large et détaché du corps (2 m de diamètre au pied, 2,6 m en haut) : quatre
+  arcs presque à plat, chacun sur une partie du tour, montent du sol en tournant et s'effacent en haut (au premier
+  jet, des volutes en diagonale collées au corps, retirées le même jour).
+- **Blocage (3C)** : un bouclier de lumière se dresse 0,32 s devant l'allié, du
+  côté du coup, avec des étincelles d'acier (l'étoile seule, sans les bouffées du trait) et un éclair. Le choc, large et vif, remonte le ruban en 0,28 s, et le bouclier du
+  Gardien (de lumière tant que la Garde dure) s'illumine à son arrivée.
+
+- **Bouclier de lumière** (décidé le même jour : le vrai bouclier, même allumé, ne brillait pas assez) : tant que la
+  Garde dure, le vrai bouclier du Gardien est remplacé par un bouclier de lumière de sa forme, un tiers plus grand, qui
+  suit son bras, avec un halo fixe et une lumière de 3,5 m (il ne bat plus : il ne flashe qu'à un blocage). Sans bouclier en main (désarmé, pacifié), il se tient
+  devant sa poitrine.
+
+Le réglage de la Garde garde son geste et un son au lancement, `garde_lancement` (un coup lourd et magique ElevenLabs, sur la poitrine ; le son de bois est retiré, le 2026-12-20). Ses blocages sonnent comme tous les blocages au bouclier (son commun `bouclier_blocage_sourd`, remplacé par `Trap_00` dans les sons communs) ; l'ancien trait entre le
+protégé et son Gardien est retiré.
+
+Le bouclier de lumière (blocage, bras, lancement) a la même forme partout, redessinée le même jour : un écu au bord
+supérieur légèrement bombé, aux coins arrondis, dont les flancs descendent sans cassure jusqu'à une pointe ; un
+liseré épais en double trait (bande claire, sillon, filet), éclairé d'en haut à gauche comme un relief ; au centre, un
+cercle de huit runes autour d'un glyphe (losange traversé d'un trait, deux chevrons), fixes. La croix du
+premier jet est retirée.
 
 ## La poussière du sable (2026-12-20, `sandDust.ts`)
 

@@ -62,7 +62,6 @@ export const ABILITY_SOUNDS: Record<string, { cast?: Cue[]; impact?: Cue[] }> = 
   secondWind: { cast: [{ sound: "song", rate: 0.85 }] },
   buffDexterity: { impact: [{ sound: "spellFantasy0" }] },
   ballad: { cast: [{ sound: "song", rate: 1.2 }] },
-  guard: { impact: [{ sound: "hitWood" }] },
   intercept: { impact: [{ sound: "hitWood" }] },
   // Shield bash (decided 2026-12-13): one heavy swing ending on a thud, instead of wood and soft hits.
   shieldBash: { impact: [{ track: "SWSH_SWING_IMPACTS_Quick_Heavy_Weapon_Swing_To_Thud_Impact_Var_01_part1" }] },

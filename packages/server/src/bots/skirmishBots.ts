@@ -5,7 +5,7 @@
 // rather than save (offense). Each note exists only if the ability behind it is on the bot's bar: a Guardian without
 // Protective Leap cannot save an ally from afar and leans to the attack, a Priest without Light Step stands further
 // back. Levels (see SkirmishBotLevel): the opponents of a newcomer are clumsier.
-import { MELEE_RANGE, getAbility, hasLineOfSight, spellRange } from "@arena/shared";
+import { MELEE_RANGE, getAbility, guardZoneOf, hasLineOfSight, spellRange } from "@arena/shared";
 import type { CombatSystem } from "../CombatSystem";
 import type { PlayerRuntime } from "../PlayerRuntime";
 import { BotBrain, isMelee } from "./BotBrain";
@@ -40,6 +40,12 @@ const HEAL_REACH = 28;
 const HEAL_APPROACH = 22;
 // Priest: a melee enemy this close (meters), or a blow just taken, makes it step away.
 const PRIEST_DANGER_RADIUS = 5;
+// Priest: reach of Holy Shockwave around it (meters).
+const SHOCKWAVE_RADIUS = getAbility("holyShockwave")?.radius ?? 5;
+// Guardian: the zone of its Guard around it (meters), and how long after a melee blow an ally counts as struck
+// (seconds).
+const GUARD_RADIUS = guardZoneOf(getAbility("guard"))?.radius ?? 8;
+const STRUCK_FOR = 1.5;
 // Priest: an ally dying in less than this (seconds) is the one to heal first; one dying later can wait for Smite's
 // fervour (the next heal then needs no cast).
 const HEAL_URGENT = 5;
@@ -151,10 +157,14 @@ class SkirmishGardien extends SkirmishBot {
     const cut = healer && this.canBash(healer) && this.distanceTo(healer) <= MELEE_RANGE + 2 ? healer : undefined;
     const care = saving ? saving.urgency : 0;
     const stray = this.strayed();
+    // Guard (a zone around the Guardian): raised as soon as an ally within it is struck in the melee, the more allies
+    // and the more pressing, the better.
+    const struck = this.canGuard() ? this.otherAllies().filter((a) => this.combat.now - a.lastMeleeHitAt < STRUCK_FOR && this.distanceTo(a) <= GUARD_RADIUS) : [];
     this.choose(
       [
         this.outsideZone() && { name: "rentre dans la zone", score: 95, urgent: true, act: () => this.backInside() },
         cut && { name: "coupe un soin", score: 82, urgent: true, act: () => this.bash(cut) },
+        struck.length > 0 && { name: "garde les alliés frappés", score: 70 + 10 * struck.length + 15 * care, act: () => this.tryUse("guard") },
         // Saving an ally: the more pressing, the more it passes before the attack.
         attacker && this.canBash(attacker) && { name: "assomme qui tue un allié", score: 50 + 40 * care, act: () => this.bash(attacker) },
         // Charge: from afar, straight into whoever strikes the ally in danger, or onto the team's target (it closes the
@@ -170,6 +180,11 @@ class SkirmishGardien extends SkirmishBot {
       ],
       urgentOnly,
     );
+  }
+
+  // Guard is on the bar and ready, and not already up (from this Guardian).
+  private canGuard(): boolean {
+    return this.has("guard") && this.isReady("guard") && !this.self.has("guardZone");
   }
 
   // Charge is on the bar and ready, the enemy within its reach (not too close), and not out of reach of melee
@@ -226,11 +241,19 @@ class SkirmishPretre extends SkirmishBot {
     const prepares = !!danger && deathTime > HEAL_URGENT && deathTime < HEAL_SOON && !quickened;
     const closest = this.nearest(enemies);
     const stray = this.strayed();
+    // Holy Shockwave: the melee stuck to the Priest, or an enemy casting within its reach.
+    const shockwave = this.has("holyShockwave") && this.isReady("holyShockwave");
+    const pressed = shockwave && threats.some((e) => this.distanceTo(e) <= SHOCKWAVE_RADIUS);
+    const caster = shockwave && enemies.some((e) => e.state.castAbility !== "" && this.distanceTo(e) <= SHOCKWAVE_RADIUS);
     this.choose(
       [
         this.outsideZone() && { name: "rentre dans la zone", score: 95, urgent: true, act: () => this.backInside() },
+        // Pushed away rather than fled: the Priest keeps its place, Light Step kept for when the wave is spent.
+        pressed && { name: "repousse la mêlée d'une Onde", score: 90, urgent: true, act: () => this.tryUse("holyShockwave") },
+        caster && { name: "interrompt d'une Onde", score: 80, urgent: true, act: () => this.tryUse("holyShockwave") },
         // Struck in the melee: out of it in one step if Light Step is on the bar, its halo left to the allies.
-        threats.length > 0 && this.has("lightStep") && this.isReady("lightStep") && !self.immobilized && { name: "s'échappe d'un Pas de lumière", score: 88, urgent: true, act: () => this.fleeNow(threats) && this.tryUse("lightStep") },
+        // Only a threat at hand: one just thrown back by the Shockwave still counts as a threat for a moment.
+        threats.some((e) => this.distanceTo(e) <= PRIEST_DANGER_RADIUS && !e.forced) && this.has("lightStep") && this.isReady("lightStep") && !self.immobilized && { name: "s'échappe d'un Pas de lumière", score: 88, urgent: true, act: () => this.fleeNow(threats) && this.tryUse("lightStep") },
         // A hit only sets a heal back (it no longer cuts it): an ally close to death is healed under the blows, the
         // Priest steps away otherwise.
         threats.length > 0 && { name: "fuit la mêlée", score: 60 + 20 * (1 - this.hpRatio(self)), urgent: true, act: () => this.flee(threats) },

@@ -337,9 +337,8 @@ describe("Gardien", () => {
     const gardien = world.spawn("g", "gardien", 0, 1, 0);
     const pretre = world.spawn("p", "pretre", 0, 0, 0, 0);
     const enemy = world.spawn("e", "gardien", 1, 0, 2, Math.PI);
-    world.cast(gardien, "guard", pretre);
-    world.rolls = [0];
-    world.cast(enemy, "shieldBash", pretre);
+    world.cast(gardien, "guard");
+    world.strike(enemy, "shieldBash", pretre);
     assert.equal(world.eventsOf("blocked").length, 1);
     assert.ok(!pretre.has("stun"));
   });
@@ -380,16 +379,28 @@ describe("Gardien", () => {
     assert.ok(enemy.has("stun"));
   });
 
-  it("la Garde bloque un coup de mêlée visant l'allié protégé", () => {
+  it("Guard blocks every melee hit on the allies within 8 m of the Guardian, for 5 s", () => {
     const gardien = world.spawn("g", "gardien", 0, 1, 0);
     const pretre = world.spawn("p", "pretre", 0, 0, 0, 0);
+    const far = world.spawn("f", "pretre", 0, 12, 0, 0);
+    const near = world.spawn("n", "pretre", 0, 7, 0, 0);
     const lame = world.spawn("l", "lame", 1, 0, -2, 0); // dans le dos du Prêtre
-    world.cast(gardien, "guard", pretre);
-    assert.ok(pretre.has("guarded"));
-    world.rolls = [0.1]; // jet de garde réussi
+    world.cast(gardien, "guard");
+    assert.ok(gardien.has("guardZone"));
     world.strike(lame, "backstab", pretre);
     assert.equal(world.eventsOf("blocked")[0]?.detail, "g");
     assert.equal(pretre.state.hp, pretre.state.maxHp);
+    // Out of the zone: struck.
+    const other = world.spawn("o", "lame", 1, 12, -2, 0);
+    world.strike(other, "backstab", far);
+    assert.ok(far.state.hp < far.state.maxHp);
+    // At 7.5 m (the Guardian stands at x = 1): blocked.
+    near.state.x = 8.5;
+    const third = world.spawn("t", "lame", 1, 8.5, -2, 0);
+    world.strike(third, "backstab", near);
+    assert.equal(near.state.hp, near.state.maxHp);
+    world.run(5.1);
+    assert.ok(!gardien.has("guardZone"));
   });
 
   it("l'Interception redirige le prochain coup vers le Gardien", () => {
@@ -2004,16 +2015,16 @@ describe("Gardien : nouvelles compétences", () => {
     assert.ok(!gardien.has("meleeImmune"));
   });
 
-  it("la Garde ne bloque pas quand le Gardien bouge", () => {
+  it("Guard still blocks when the Guardian and the ally move", () => {
     const gardien = world.spawn("g", "gardien", 0, 1, 0);
     const pretre = world.spawn("p", "pretre", 0, 0, 0, 0);
     const lame = world.spawn("l", "lame", 1, 0, -2, 0); // dans le dos du Prêtre
-    world.cast(gardien, "guard", pretre);
+    world.cast(gardien, "guard");
     gardien.input = { ...NO_INPUT, left: true, steer: true };
-    world.rolls = [0.99, 0.1]; // le blocage aurait réussi
+    pretre.input = { ...NO_INPUT, left: true, steer: true };
     world.strike(lame, "backstab", pretre);
-    assert.equal(world.eventsOf("blocked").length, 0);
-    assert.equal(pretre.state.hp, pretre.state.maxHp - 270);
+    assert.equal(world.eventsOf("blocked")[0]?.detail, "g");
+    assert.equal(pretre.state.hp, pretre.state.maxHp);
   });
 });
 
@@ -2167,15 +2178,15 @@ describe("Priest: 3v3 catalogue", () => {
     assert.ok(!foe.has("pacified"));
   });
 
-  it("Holy Shockwave pushes the enemies within 5 m 6 m back, without stun", () => {
+  it("Holy Shockwave pushes the enemies within 5 m 12 m back, without stun", () => {
     const pretre = world.spawn("p", "pretre", 0, 0, 0, 0);
     const close = world.spawn("c", "lame", 1, 0, 3, Math.PI);
     const far = world.spawn("f", "lame", 1, 0, 9, Math.PI);
     world.cast(pretre, "holyShockwave");
     assert.equal(close.state.forced, "knockback");
     assert.equal(far.state.forced, "");
-    world.run(0.6);
-    assert.ok(Math.abs(gap(pretre, close) - 9) < 0.3, `6 m further (${gap(pretre, close).toFixed(2)} m)`);
+    world.run(0.9);
+    assert.ok(Math.abs(gap(pretre, close) - 15) < 0.3, `12 m further (${gap(pretre, close).toFixed(2)} m)`);
     assert.ok(!close.has("stun"));
   });
 
