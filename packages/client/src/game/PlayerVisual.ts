@@ -3,13 +3,15 @@ import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import { CreateCapsule } from "@babylonjs/core/Meshes/Builders/capsuleBuilder";
 import { CreateCylinder } from "@babylonjs/core/Meshes/Builders/cylinderBuilder";
+import { CreateDisc } from "@babylonjs/core/Meshes/Builders/discBuilder";
 import "@babylonjs/core/Rendering/outlineRenderer"; // Effet de bord : active renderOutline (contour au survol).
-import type { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import type { AnimationGroup } from "@babylonjs/core/Animations/animationGroup";
 import type { Scene } from "@babylonjs/core/scene";
-import { ARENA_BOSS, isBoss, terrainHeight, type ClassId, type EffectKind } from "@arena/shared";
+import { ARENA_BOSS, getAbility, guardConeOf, isBoss, terrainHeight, type ClassId, type EffectKind } from "@arena/shared";
 import { BOSS_FLINCH_EVERY, BossModel, type BossWater } from "./bossModel";
 import type { PredictedBody } from "./prediction";
 import { REDUCED_MOTION } from "./WorldOverlay";
@@ -20,6 +22,9 @@ import { CharacterAnimator, type Reaction } from "./CharacterAnimator";
 import { INSTRUMENT_ANIMATIONS, hasCharacterModel, outline, type CharacterAssets, type CharacterInstance } from "./characterAssets";
 import { campOf, gameCharacter } from "./gameAppearances";
 import { ServerGlide } from "./glide";
+import { SHOT_CLIP, createShotGesture, liveBonePosition, type ShotGesture } from "./shotGesture";
+import { BODY_CENTER } from "./codeVisuals";
+import { shootsBolts } from "./spellFx";
 
 export interface EffectView {
   kind: string;
@@ -45,6 +50,7 @@ export interface PlayerView {
   name: string;
   isBot: boolean;
   leader: boolean;
+  ready?: boolean;
   // Vide tant que le joueur n'a pas de classe.
   classId: ClassId | "";
   team: number;
@@ -58,10 +64,6 @@ export interface PlayerView {
   respawnIn?: number;
   // Bot, en développement seulement : son objectif et l'action qu'il vient de choisir (affichés avec ?bots).
   intent?: string;
-  mana: number;
-  maxMana: number;
-  endurance: number;
-  maxEndurance: number;
   attacking: boolean;
   lock: string;
   song: string;
@@ -80,6 +82,9 @@ export interface PlayerView {
   castAbility: string;
   castElapsed: number;
   castDuration: number;
+  // Number of the cast (a new one at each cast started).
+  castSeq: number;
+  castTarget: string;
   // Prédiction du déplacement : dernière commande reçue par le serveur et temps passé depuis sous cette commande.
   inputSeq: number;
   inputTime: number;
@@ -125,6 +130,14 @@ const TELEPORT_DISTANCE = 12;
 const BLINK_DISTANCE = 1.5;
 const BLINK_WINDOW = 400;
 
+// Protective Leap: the defence cone on the ground in front of the Guardian, while it protects (decided 2026-12-19:
+// blue). Its size is the ability's.
+const GUARD_CONE = guardConeOf(getAbility("protectiveLeap")) ?? { angle: 90, length: 5 };
+const GUARD_CONE_COLOR = new Color3(0.25, 0.55, 1);
+const GUARD_CONE_ALPHA = 0.32;
+// Height above the feet (no flickering with the ground).
+const GUARD_CONE_LIFT = 0.06;
+
 export class PlayerVisual {
   private static frame = 0;
   private effectFrame = -1;
@@ -150,6 +163,8 @@ export class PlayerVisual {
     return this.model?.meshes ?? [];
   }
   private animator: CharacterAnimator | null = null;
+  // Gesture of the caster's ranged basic attack (null for the other classes).
+  private shot: ShotGesture | null = null;
   private modelClass = "";
   // Camp du personnage chargé (voir campOf).
   private modelCamp = -1;
@@ -158,6 +173,9 @@ export class PlayerVisual {
     return Math.max(0, this.modelCamp);
   }
   private loadToken = 0;
+  // Animations stopped by a heavy blow (hitStop), with their speed, until frozenUntil (performance.now()).
+  private frozen: { group: AnimationGroup; speed: number }[] = [];
+  private frozenUntil = 0;
   private disposed = false;
   // Vitesse mesurée à l'écran, dans le repère du personnage.
   private lastX: number;
@@ -268,6 +286,7 @@ export class PlayerVisual {
   // campSwap : tirage des personnages de la partie (voir campOf) ; localTeam : équipe du joueur local (null tant
   // qu'elle est inconnue).
   update(dt: number, smoothing: number, campSwap: boolean, localTeam: number | null) {
+    if (this.frozen.length && performance.now() >= this.frozenUntil) this.unfreeze();
     if (this.predicted) {
       // Recalage net : l'animation de course ne doit pas y voir un déplacement.
       if (this.predicted.snapped) {
@@ -402,6 +421,48 @@ export class PlayerVisual {
     this.animator?.attack();
   }
 
+  // Bolt of the caster's basic attack thrown at target: the free hand's gesture, over the run, the torso turned towards
+  // it (not during an ability's gesture, which takes the whole body). Gives where the bolt leaves from, at its release.
+  playShot(target: PlayerVisual): () => Vector3 | null {
+    const aim = new Vector3();
+    if (this.isAlive && !this.animator?.performingAbility && !this.hasEffect("stun")) {
+      this.shot?.play(() => (target.root.isDisposed() ? null : aim.copyFrom(target.root.getAbsolutePosition())));
+    }
+    return () => {
+      const hand = this.shot?.hand;
+      if (hand && !hand.isDisposed()) return liveBonePosition(hand);
+      return this.root.getAbsolutePosition().add(new Vector3(0, BODY_CENTER, 0));
+    };
+  }
+
+  // A heavy blow lands (MeleeFx): its animations stop for a moment, then go on where they were.
+  hitStop(seconds: number) {
+    const model = this.model;
+    if (!model) return;
+    if (!this.frozen.length) {
+      for (const group of model.animations.values()) {
+        if (!group.isPlaying || group.speedRatio === 0) continue;
+        this.frozen.push({ group, speed: group.speedRatio });
+        group.speedRatio = 0;
+      }
+    }
+    this.frozenUntil = Math.max(this.frozenUntil, performance.now() + seconds * 1000);
+  }
+
+  private unfreeze() {
+    // A group started anew meanwhile has its own speed: only those still stopped get theirs back.
+    for (const { group, speed } of this.frozen) if (group.speedRatio === 0) group.speedRatio = speed;
+    this.frozen = [];
+  }
+
+  // Where a hand is now, or else its chest: the free one (that throws the bolts, the left), or the one holding the
+  // staff (the right, raised as a spell is cast).
+  handPosition(out: Vector3, which: "free" | "staff" = "free"): Vector3 {
+    const hand = which === "free" ? this.shot?.hand : this.model?.bones.get("hand_r");
+    if (hand && !hand.isDisposed()) return out.copyFrom(liveBonePosition(hand));
+    return out.copyFrom(this.root.getAbsolutePosition()).addInPlaceFromFloats(0, BODY_CENTER, 0);
+  }
+
   playAbility(abilityId: string) {
     // Le Kraken tire d'une tentacule (elle fouette) : son projectile part de sa pointe (voir launchAnchor).
     if (this.boss && abilityId === "krakenBolt") this.boss.shoot();
@@ -452,6 +513,8 @@ export class PlayerVisual {
   private loadModel(camp: number) {
     this.modelClass = this.state.classId;
     this.modelCamp = camp;
+    this.shot?.dispose();
+    this.shot = null;
     this.animator?.dispose();
     this.model?.dispose();
     this.model = null;
@@ -486,6 +549,7 @@ export class PlayerVisual {
       if (this.hovered) this.setHovered(this.hovered);
       // Calage des animations de compétence réglé sur la page animation-lab.html.
       this.animator = new CharacterAnimator(model.animations, model.set, TUNING[this.modelClass]);
+      if (shootsBolts(this.modelClass)) this.shot = createShotGesture(this.scene, this.root, model.bones, model.animations.get(SHOT_CLIP));
       this.showCapsule(false);
     }).catch((error: unknown) => {
       // Fichier introuvable ou illisible : le joueur garde sa capsule.
@@ -585,11 +649,15 @@ export class PlayerVisual {
     this.forwardSpeed += (forward - this.forwardSpeed) * k;
     this.rightSpeed += (right - this.rightSpeed) * k;
     const casting = this.state.castAbility !== "";
+    this.updateGuardCone();
+    // Held by a heavy blow (hitStop): the animator would start walking or idling again.
+    if (performance.now() < this.frozenUntil) return;
     this.animator?.update({
       alive: this.isAlive,
       castAbility: this.isAlive ? this.state.castAbility : "",
       castElapsed: this.state.castElapsed,
       castDuration: this.state.castDuration,
+      castSeq: this.state.castSeq,
       stunned: this.hasEffect("stun"),
       charging: this.state.charging,
       rampart: this.hasEffect("rampart"),
@@ -608,9 +676,33 @@ export class PlayerVisual {
     this.model?.setPlaying(this.isAlive && !!animator?.performingAbility && INSTRUMENT_ANIMATIONS.has(animator.currentAnimation), !this.isAlive);
   }
 
+  // The defence cone of Protective Leap, shown while its effect lasts (made the first time).
+  private guardCone: Mesh | null = null;
+  private updateGuardCone() {
+    const shown = this.isAlive && this.hasEffect("guardCone");
+    if (shown && !this.guardCone) {
+      // A slice of disc laid on the ground, centred on the character's front (+z), turning with it.
+      const mesh = CreateDisc(`guardCone-${this.root.name}`, { radius: GUARD_CONE.length, tessellation: 48, arc: GUARD_CONE.angle / 360 }, this.scene);
+      mesh.rotation.x = Math.PI / 2;
+      mesh.rotation.z = Math.PI / 2 - (GUARD_CONE.angle * Math.PI) / 360;
+      mesh.position.y = GUARD_CONE_LIFT;
+      mesh.parent = this.root;
+      mesh.isPickable = false;
+      const material = new StandardMaterial("guardCone", this.scene);
+      material.disableLighting = true;
+      material.backFaceCulling = false;
+      material.emissiveColor = GUARD_CONE_COLOR;
+      material.alpha = GUARD_CONE_ALPHA;
+      mesh.material = material;
+      this.guardCone = mesh;
+    }
+    if (this.guardCone) this.guardCone.isVisible = shown;
+  }
+
   dispose() {
     this.disposed = true;
     this.boss?.dispose();
+    this.shot?.dispose();
     this.animator?.dispose();
     this.model?.dispose();
     this.root.dispose(false, true);

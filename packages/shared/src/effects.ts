@@ -15,7 +15,7 @@ export type EffectKind =
   | "guardCone"
   | "buffHp"
   | "buffStrength"
-  // Barde : chants (vitesse, régénération), buff dextérité, Oubli (prochain sort sans effet), Ballade rythmée.
+  // Barde : chants (vitesse, recharges hâtées), buff dextérité, Oubli (prochain sort sans effet), Ballade rythmée.
   | "speed"
   | "secondWind"
   | "buffDexterity"

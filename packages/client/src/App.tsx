@@ -11,6 +11,8 @@ import { useHudStore } from "./store";
 import { HomeScreen } from "./hud/HomeScreen";
 import { FlashMessage, HelpPanel, HintMessage, OrderWheelView, PhaseBanner, SoundControl, SpectatorBanner } from "./hud/HudWidgets";
 import { ErrorScreen, LoadingScreen, ReplacedScreen } from "./hud/StatusScreens";
+import { RoundBanner } from "./hud/RoundBanner";
+import { SkirmishLobby } from "./hud/SkirmishLobby";
 import { ClassSelectScreen } from "./hud/ClassSelectScreen";
 import { CombatFrames, GroupPanel, TouchGroupStrip } from "./hud/UnitFrames";
 import { Hotbar } from "./hud/Hotbar";
@@ -126,6 +128,8 @@ function Hud() {
   const loaded = useHudStore((s) => s.loaded);
   // Tutoriel : un joueur et un PNJ, sans décompte, contrôle de zones, minicarte ni ordres aux bots.
   const training = useHudStore((s) => s.training);
+  // 3v3 format: rounds, no zones to take, no minimap, no orders to the bots.
+  const skirmish = useHudStore((s) => s.skirmish);
   const step = useHudStore((s) => s.trainingStep);
   // Tutoriel, partie « objectifs » : le bandeau des zones dès que la stèle est là, la roue d'ordres à ses étapes.
   const trainingControl = training && !!step && trainingStele(step);
@@ -135,7 +139,7 @@ function Hud() {
   if (status === "error") return <ErrorScreen message={error} />;
   if (status === "replaced") return <ReplacedScreen />;
   if (!phase) return <div className="screen">{t("connect.match")}</div>;
-  if (phase === "classSelect") return <ClassSelectScreen />;
+  if (phase === "classSelect") return skirmish ? <SkirmishLobby /> : <ClassSelectScreen />;
   // Un joueur qui n'a pas fini de charger reste sur l'écran de chargement pendant la préparation.
   if (phase === "loading" || (phase === "preparation" && !loaded)) return <LoadingScreen />;
 
@@ -149,7 +153,7 @@ function Hud() {
             <GroupPanel />
           </div>
         )}
-        {!training && <PhaseBanner />}
+        {!training && (skirmish ? <RoundBanner /> : <PhaseBanner />)}
         {!training && <KillBoard />}
         {(!training || trainingControl) && <ControlBar />}
         <SpectatorBanner />
@@ -176,9 +180,9 @@ function Hud() {
       {/* Tactile : le groupe en rangée de cases sous ses cadres, hors du calque réduit (cases à la taille du doigt). */}
       {IS_TOUCH && <TouchGroupStrip />}
       {IS_TOUCH && <TouchActionPad />}
-      {IS_TOUCH && (!training || trainingOrders) && <TouchOrderButton />}
-      {!training && <Minimap />}
-      {(!training || trainingOrders) && <OrderWheelView />}
+      {IS_TOUCH && !skirmish && (!training || trainingOrders) && <TouchOrderButton />}
+      {!training && !skirmish && <Minimap />}
+      {!skirmish && (!training || trainingOrders) && <OrderWheelView />}
       {training && <TrainingMap />}
       {phase === "ended" && <EndScreen />}
     </>

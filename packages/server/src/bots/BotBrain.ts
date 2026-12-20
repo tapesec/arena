@@ -4,6 +4,8 @@ import {
   CONTROL_RULES,
   MELEE_RANGE,
   NO_INPUT,
+  MOVE_SPEED,
+  normalizeAngle,
   PLAYER_RADIUS,
   START_ZONES,
   type StartZone,
@@ -25,6 +27,7 @@ import {
 import type { CombatSystem } from "../CombatSystem";
 import type { PlayerRuntime } from "../PlayerRuntime";
 import type { Pathfinder } from "./Pathfinder";
+import { onTheRun, pursuitPoint } from "./pursuit";
 import { spawnShielded } from "../combat/targeting";
 
 // Ce qu'un bot sait de la partie : uniquement ce que son équipe voit (brouillard de guerre).
@@ -44,6 +47,16 @@ export const isCaster = (p: PlayerRuntime): boolean => CASTER_CLASSES.includes(p
 
 // Fréquence des décisions (le déplacement, lui, est ajusté à chaque tick).
 const THINK_INTERVAL = 0.25;
+// Pursuit (see pursuit.ts): a target moving faster than this (m/s) is on the run; closer than PURSUIT_MIN_GAP (m),
+// the bot simply closes in; other melee allies chasing it count when within PURSUIT_TEAM_RANGE (m) of it.
+const PURSUIT_MIN_SPEED = 2;
+const PURSUIT_MIN_GAP = 4;
+const PURSUIT_TEAM_RANGE = 18;
+// Smoothing of the speeds read from positions (share of the new reading).
+const MOTION_SMOOTHING = 0.5;
+// Pursuit: another melee ally must be this much closer to the target (m) to take over the chase (no swapping of roles
+// between two chasers side by side).
+const CHASER_MARGIN = 2;
 // Recalcul régulier du chemin, la destination pouvant bouger (cible en mouvement).
 const REPATH_INTERVAL = 1;
 // Distance à partir de laquelle un point de passage est considéré comme atteint.
@@ -219,6 +232,9 @@ export class BotBrain {
     return this.scored && !this.lists;
   }
   intent = "";
+  // How error-prone this bot is, against the rules of the game (1): reaction delays, hesitations and wrong targets are
+  // multiplied by it (the 3v3 format makes the opponents of a newcomer clumsier, see SkirmishRoom).
+  errors = 1;
   // Objectif donné par le plan de son équipe, en clair (« prend B », « défend A »…), pour le même affichage.
   mission = "";
   private planSpot = { angle: Math.random() * Math.PI * 2, reach: Math.sqrt(Math.random()) };
@@ -244,6 +260,7 @@ export class BotBrain {
       this.intent = "";
       this.updateNoticed();
       this.rememberEnemies();
+      this.trackMotion();
       if (world.phase === "preparation") this.prepare();
       else if (world.phase === "fighting") {
         this.expireOrder();
@@ -262,12 +279,14 @@ export class BotBrain {
         // Hésitation : le bot continue ce qu'il faisait au lieu de réagir.
         else if (this.escape() || this.dodge()) {
           // Sortie d'une zone dangereuse, ou d'un coup annoncé : rien d'autre ne compte.
-        } else if (!(HUMAN_ERRORS.enabled && Math.random() < HUMAN_ERRORS.hesitation)) this.think();
+        } else if (!(HUMAN_ERRORS.enabled && Math.random() < Math.min(0.9, HUMAN_ERRORS.hesitation * this.errors))) this.think();
         // Hésitation : seules les urgences passent (décisions par scores).
         else this.thinkUrgent();
         if (!this.escaping) this.follow();
       } else this.stop();
     }
+    // Every tick, not every decision: a teammate's fresh mez (or Ballad) must not be broken by the next bolt.
+    if (this.world?.phase === "fighting") this.keepShooting();
     this.steer(dt);
   }
 
@@ -279,10 +298,15 @@ export class BotBrain {
     for (const id of this.world.visible) {
       if (this.noticedAt.has(id)) continue;
       const delay = HUMAN_ERRORS.enabled
-        ? HUMAN_ERRORS.reactionMin + Math.random() * (HUMAN_ERRORS.reactionMax - HUMAN_ERRORS.reactionMin)
+        ? (HUMAN_ERRORS.reactionMin + Math.random() * (HUMAN_ERRORS.reactionMax - HUMAN_ERRORS.reactionMin)) * this.errors
         : 0;
       this.noticedAt.set(id, this.combat.now + delay);
     }
+  }
+
+  // Every enemy will be noticed again after a reaction delay (3v3 format: a new round).
+  protected forgetNoticed() {
+    this.noticedAt.clear();
   }
 
   // Retient la position de l'ennemi visible le plus proche, pour y retourner s'il disparaît.
@@ -313,7 +337,7 @@ export class BotBrain {
     return kind;
   }
 
-  // Raison de ne pas pouvoir obéir (plus de mana, compétence en recharge…), ou null.
+  // Raison de ne pas pouvoir obéir (compétence en recharge…), ou null.
   protected refuseOrder(_kind: OrderId, _issuer: PlayerRuntime): OrderReply | null {
     return null;
   }
@@ -519,7 +543,7 @@ export class BotBrain {
     const current = candidates.find((p) => p.id === this.player.targetId);
     if (current) return current;
     // Erreur de jugement : de temps en temps, une cible moins pertinente.
-    if (HUMAN_ERRORS.enabled && enemies.length > 0 && Math.random() < HUMAN_ERRORS.wrongTarget) {
+    if (HUMAN_ERRORS.enabled && enemies.length > 0 && Math.random() < HUMAN_ERRORS.wrongTarget * this.errors) {
       return enemies[Math.floor(Math.random() * enemies.length)];
     }
     return this.nearest(candidates);
@@ -557,6 +581,8 @@ export class BotBrain {
     const ability = getAbility(abilityId);
     // Compétence absente de la barre (à débloquer) : rien à tenter, et la cible ne change pas.
     if (!ability || !this.player.classDef.abilities.includes(abilityId)) return false;
+    // Global cooldown running: nothing would go off, and the target is kept.
+    if (this.combat.now < this.player.globalReadyAt) return false;
     if (target) this.combat.setTarget(this.player.id, target.id === this.player.id ? null : target.id);
     // Une compétence offensive exige de faire face à la cible.
     if (isOffensive(ability)) this.combat.faceTarget(this.player.id);
@@ -576,20 +602,105 @@ export class BotBrain {
     return used;
   }
 
+  // The ability is on this bot's bar (the 3v3 format reduces it to what the player has unlocked).
+  protected has(abilityId: string): boolean {
+    return this.player.classDef.abilities.includes(abilityId);
+  }
+
   protected isReady(abilityId: string): boolean {
     return this.player.isReady(abilityId, this.combat.now);
+  }
+
+  // Caster: its ranged basic attack (a bolt, see ClassDef.autoAttack) stays on at the enemy it targets, wherever it
+  // goes; it is cut on a mezzed target, which a bolt would wake up (as a player would), and not turned on under its
+  // Rhythmic Ballad, which any action would end. The server holds it during casts and the global cooldown.
+  private keepShooting() {
+    if (!this.player.classDef.autoAttack.range) return;
+    const target = this.player.targetId ? this.world.players.get(this.player.targetId) : undefined;
+    const enemy = !!target?.alive && target.state.team !== this.player.state.team;
+    const wanted = enemy && !target!.has("mez") && !this.player.has("ballad");
+    if (wanted !== this.player.state.attacking && (wanted || enemy)) this.combat.toggleAttack(this.player.id);
   }
 
   // Rejoint la cible au corps à corps et active l'attaque automatique.
   protected meleeAttack(target: PlayerRuntime) {
     this.combat.setTarget(this.player.id, target.id);
     if (this.distanceTo(target) > MELEE_RANGE - 0.5) {
-      this.moveTo(target.state, MELEE_RANGE - 1);
+      const lead = this.pursuit(target);
+      if (lead) this.moveTo(lead, 0.5);
+      else this.moveTo(target.state, MELEE_RANGE - 1);
     } else {
       this.stop();
       this.combat.faceTarget(this.player.id);
     }
     if (!this.player.state.attacking) this.combat.toggleAttack(this.player.id);
+  }
+
+  // Speeds of the players in sight, read from their positions from one decision to the next (as a player sees them
+  // move: not from their keys).
+  private motion = new Map<string, { x: number; z: number; at: number; vx: number; vz: number; turn: number }>();
+  private trackMotion() {
+    const now = this.combat.now;
+    for (const p of this.world.players.values()) {
+      if (!p.alive || !this.world.visible.has(p.id)) {
+        this.motion.delete(p.id);
+        continue;
+      }
+      const last = this.motion.get(p.id);
+      const dt = last ? now - last.at : 0;
+      if (!last || dt > 1) {
+        this.motion.set(p.id, { x: p.state.x, z: p.state.z, at: now, vx: 0, vz: 0, turn: 0 });
+        continue;
+      }
+      if (dt < 0.1) continue;
+      const vx = (p.state.x - last.x) / dt;
+      const vz = (p.state.z - last.z) / dt;
+      // A jump no runner makes (blink, leap, knockback, charge, back to the pen): read afresh from here, not smoothed in.
+      if (Math.hypot(vx, vz) > MOVE_SPEED * 1.5) {
+        this.motion.set(p.id, { x: p.state.x, z: p.state.z, at: now, vx: 0, vz: 0, turn: 0 });
+        continue;
+      }
+      // Turn: how much its heading changed since the last reading (when it moved both times).
+      const moving = Math.hypot(vx, vz) > 1 && Math.hypot(last.vx, last.vz) > 1;
+      const turn = moving ? normalizeAngle(Math.atan2(vz, vx) - Math.atan2(last.vz, last.vx)) / dt : 0;
+      this.motion.set(p.id, {
+        x: p.state.x,
+        z: p.state.z,
+        at: now,
+        vx: last.vx + (vx - last.vx) * MOTION_SMOOTHING,
+        vz: last.vz + (vz - last.vz) * MOTION_SMOOTHING,
+        turn: last.turn + (turn - last.turn) * MOTION_SMOOTHING,
+      });
+    }
+  }
+
+  // Where to run to catch a target on the run (see pursuit.ts): the melee ally nearest to it chases it, the others
+  // cut its way; alone, a little ahead of it. None (null): the target stands, comes, or is close: straight at it.
+  private pursuit(target: PlayerRuntime): Position | null {
+    const seen = this.motion.get(target.id);
+    if (!seen || this.distanceTo(target) < PURSUIT_MIN_GAP || this.player.immobilized) return null;
+    const velocity = { x: seen.vx, z: seen.vz };
+    const self = this.player.state;
+    if (!onTheRun(self, target.state, velocity, PURSUIT_MIN_SPEED)) return null;
+    const chasers = this.allies().filter(
+      (a) => a.targetId === target.id && isMelee(a) && distance(a.state, target.state) <= PURSUIT_TEAM_RANGE,
+    );
+    // Beyond that range, the bot is no part of the chase yet: it closes in straight (every chaser sees the same group).
+    if (distance(self, target.state) > PURSUIT_TEAM_RANGE) return null;
+    if (!chasers.includes(this.player)) chasers.push(this.player);
+    // The chaser: the nearest, unless within CHASER_MARGIN of another (then the first by id, so that both agree).
+    const gap = (p: PlayerRuntime) => distance(p.state, target.state);
+    const closest = Math.min(...chasers.map(gap));
+    const chaser = chasers.filter((p) => gap(p) <= closest + CHASER_MARGIN).sort((a, b) => (a.id < b.id ? -1 : 1))[0];
+    const role = chasers.length === 1 ? "alone" : chaser === this.player ? "chaser" : "cutter";
+    if (role === "chaser") return null;
+    const point = pursuitPoint(self, target.state, velocity, MOVE_SPEED, role, seen.turn);
+    // A point behind a wall, a decor or the edge (a target running along it): a shorter lead, down to the target.
+    for (const share of [1, 0.7, 0.45, 0.25]) {
+      const lead = { x: target.state.x + (point.x - target.state.x) * share, z: target.state.z + (point.z - target.state.z) * share };
+      if (!isInsideObstacle(lead, PLAYER_RADIUS) && this.pathfinder.walkable(lead)) return lead;
+    }
+    return null;
   }
 
   // Sans ennemi en vue : les lanceurs suivent un allié de mêlée (à défaut, un joueur humain de leur équipe) ;
@@ -873,6 +984,14 @@ export class BotBrain {
     this.destination = null;
     this.path = [];
     this.setInput(NO_INPUT);
+  }
+
+  // Flees and takes that heading at once, not at the end of the tick: what follows in the same decision (a teleport
+  // the way the character moves) goes that way.
+  protected fleeNow(threats: PlayerRuntime[]): boolean {
+    if (!this.flee(threats)) return false;
+    this.steer(0);
+    return true;
   }
 
   private steer(dt: number) {

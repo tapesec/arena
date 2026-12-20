@@ -89,11 +89,60 @@ Décidé (2026-12-16) :
   resserrement du 8v8 existe déjà). Il empêche de fuir ou de se cacher, et ses dégâts en pourcentage de la vie
   finissent par dépasser les soins.
 
+Premier prototype jouable (2026-12-19), bouton « Arène 3v3 » de l'accueil (`SkirmishRoom`, règles dans
+`packages/shared/src/skirmish.ts`) :
+
+- **Salle d'attente** : choix du camp (Aube ou Crépuscule, parmi les places encore tenues par des bots), de la classe
+  (Gardien ou Prêtre) et bouton « Prêt ». La partie part quand tous les joueurs sont prêts, ou au bout de 45 s.
+- **Trois compétences de départ** (2026-12-19, deux au premier jet) : Gardien, Coup puissant, Charge et Coup de
+  bouclier (la Charge a repris le 2026-12-20 la place du Bond protecteur, qui l'avait remplacée la veille) ; Prêtre,
+  Soin, Châtiment et Pas de lumière. Les bots jouent avec la même barre : le Gardien charge qui frappe un allié en
+  danger, ou la cible de l'équipe, de 10 à 30 m.
+- **Grilles** : elles se referment dès que plus aucun personnage vivant n'est dans un enclos. Qui n'est pas sorti 3 s
+  après la trompette est sorti d'office, à 3 m devant la grille. Grilles baissées, on ne rentre plus dans un enclos.
+- **Déroulé** : chargement, plan de caméra sur les grilles qui se lèvent (première manche seulement : la moitié du
+  temps sur celle de son enclos, l'autre moitié sur celle du camp adverse), retour à la vue de jeu, décompte 3, 2, 1, trompette. Aux manches suivantes, seulement le titre de la manche et le
+  décompte. Les joueurs sont retenus dans leur enclos jusqu'à la trompette.
+- **Caméra de côté**, la même pour les deux camps (l'Aube à gauche, le Crépuscule à droite) : aucun ne voit plus loin
+  devant lui que l'autre.
+- **Victoire à 2 manches d'avance** (demande du 2026-12-19, à la place des « 2 manches gagnantes » ci-dessus) : 2-0,
+  3-1, 4-2… Une manche où les derniers meurent ensemble ne compte pour personne.
+- **Remise à neuf entre les manches** (vie, recharges), 4 s de pause après la dernière élimination.
+- **Resserrement** après 2 min, en 30 s, comme proposé ci-dessous.
+- **Sons des manches** (2026-12-20, à la place de la musique de l'arène, retirée ; pas d'autre musique : hors
+  combat, seule la foule s'entend) : au lieu de l'ancienne trompette, une annonce propre à son camp quand le combat part
+  (fanfare pour l'Aube, thème plus sombre pour le Crépuscule), puis des tambours de guerre en boucle sous le combat et,
+  de temps en temps, un cor de guerre (le premier entre 18 et 30 s, puis toutes les 25 à 50 s). Tout s'arrête dès que
+  la manche est jouée. Les sons viennent d'ElevenLabs.
+- **Lumière de l'arène selon le score et lumière des sorts** (décidées le 2026-12-20) : chaque moitié de l'arène a sa
+  lumière. À **égalité** (et donc en début de partie), **coucher du soleil** partout : soleil bas et orangé côté Aube,
+  longues ombres, ciel orange, rose puis violet. Le camp qui **mène** gagne sa moitié du ciel : **plein jour** côté Aube
+  quand l'Aube mène, **nuit** côté Crépuscule quand le Crépuscule mène ; l'autre moitié reste au coucher du soleil. Les
+  deux lumières se fondent sur quelques mètres au milieu, et passent de l'une à l'autre en quelques secondes. Plus une
+  moitié est sombre, plus les braséros et les sorts y éclairent : un trait, une flamme dans la main, un impact, une
+  zone, une incantation en cours peignent une flaque de leur couleur sur le sable (6 à la fois, dans le shader du sol),
+  et les trois plus forts près de la caméra éclairent les personnages. Les halos des traits grossissent dans le noir.
+  Réglage « Score » dans l'éditeur de carte (arène 3v3) pour juger les trois cas.
+- **Expérience** : 100 XP à l'équipe gagnante, 40 à la perdante, pour qui est encore là à la fin. Le total est gardé
+  par le navigateur en attendant les comptes : il ne débloque encore rien.
+- **Pas de brouillard de guerre** dans l'arène, ni minicarte, ni ordres aux bots, ni décompte des survivants (six
+  joueurs en tout : c'est évident, décidé le 2026-12-20).
+- **Haut de l'écran** (2026-12-20) : le score des manches tout en haut ; l'annonce d'une mort juste dessous ; le
+  résultat de la manche (« Manche gagnée / perdue / nulle ») sous l'annonce, sans jamais la chevaucher. Le bandeau
+  « Dernier survivant » s'efface quand la manche est finie.
+- **Bots du 3v3** (2026-12-19, `bots/skirmishReading.ts` et `bots/skirmishBots.ts`) : la même décision par notes que
+  le 8v8, avec une lecture commune à l'équipe. Deux chronomètres : le temps qu'il faudrait pour tuer chaque ennemi
+  (dégâts possibles de l'équipe, d'après les barres et les derniers coups, moins les soins qu'il reçoit) et le temps
+  avant la mort de chaque allié. Le plus court des deux décide entre attaquer et sauver. Une cible commune (la mort la
+  plus rapide, le soigneur un peu avant, gardée tant qu'aucune autre n'est nettement plus rapide). Chaque note n'existe
+  que si la compétence est sur la barre du bot. Les adversaires d'un joueur de moins de 500 XP sont maladroits
+  (réactions plus lentes, cible commune souvent ignorée, secours plus tardifs) ; ses alliés jouent normalement.
+
 Propositions pour les manches, non tranchées :
 
 - **Durée du resserrement** : 30 s environ jusqu'au centre, pour qu'une manche ne dépasse pas 2 min 30 et une partie
   en trois manches 8 min.
-- **Remise à neuf entre les manches** : vie, ressource et recharges. Pause de quelques secondes dans les salles, portes
+- **Remise à neuf entre les manches** : vie et recharges. Pause de quelques secondes dans les salles, portes
   fermées.
 - **Égalité** (les derniers meurent ensemble dans la zone) : manche rejouée.
 
@@ -126,15 +175,15 @@ serveur** (`packages/server/src/CombatSystem.ts`, tests dans `CombatSystem.test.
 mais elles ne sont **pas encore sur la barre du Gardien** : elles restent « à débloquer » (`unlockable`), en attendant
 que le joueur puisse en choisir certaines dans le format 3v3. Toutes les valeurs sont provisoires.
 
-| Compétence | Effet | Coût | Recharge | Icône | Geste de départ |
-|---|---|---|---|---|---|
-| **Coup de bélier** (`batteringRam`) | 50 dégâts, projette la cible 8 m en arrière, en cloche (3 m de haut au plus, 0,8 s de vol), interrompt. Contre un mur ou un pilier : stun 1,5 s. Au contact. | 30 | 15 s | tête de bélier | `Shield_Dash` (charge, bouclier en avant) |
-| **Chaîne** (`chainPull`) | Lance un grappin au bout d'une chaîne sur un ennemi entre 6 et 20 m (0,3 s de vol) et le ramène en 3 à-coups (0,9 s) jusqu'à 2 m du Gardien. | 30 | 30 s | chaîne et crochet | `Spell_Simple_Shoot` (bras projeté en avant) |
-| **Bond protecteur** (`protectiveLeap`) | Saute vers un allié (20 m, en cloche : 2,5 m de haut, 0,7 s) et atterrit à 1,5 m de lui, face à lui. Pendant 5 s, un cône devant le Gardien (90°, 5 m, il tourne avec lui) : tout coup au corps à corps porté à un allié dont le corps est dans le cône, même en partie, est bloqué. | 25 | 15 s | saut | `Sword_Dash` (ruée en avant), accéléré |
-| **Renvoi de sort** (`spellReflect`) | 5 s : tout sort qui vise le Gardien repart sur son lanceur, dégâts et effets négatifs compris (stun, mez, ralentissement, poison…). | 25 | 30 s | bouclier et éclairs | `Sword_Block` (parade) |
-| **Lien de sacrifice** (`sacrificeLink`) | 8 s : le Gardien subit 30 % des dégâts d'un allié (20 m) à sa place. | 25 | 30 s | cœur enchaîné | `Mixamo_Cast_1H` (bras levé puis tendu) |
-| **Riposte** (`riposte`) | Après un blocage : 120 dégâts et désarme. Les armes de la cible sont éjectées de ses mains et retombent 3 m derrière elle : ni coup d'arme ni technique tant qu'elle n'a pas marché dessus (à 1 m), sinon elles lui reviennent seules au bout de 5 s. Technique de mêlée. | 15 | — | épée brisée | `Sword_UpperCut` (coup de bas en haut) |
-| **Lancer d'arme** (`weaponThrow`) | 20 m, instantané : 200 dégâts et snare 4 s. L'arme du Gardien vole en tournoyant puis revient dans sa main. | 25 | 12 s | épée qui tournoie | `OverhandThrow` (lancer par-dessus l'épaule) |
+| Compétence | Effet | Recharge | Icône | Geste de départ |
+|---|---|---|---|---|
+| **Coup de bélier** (`batteringRam`) | 50 dégâts, projette la cible 8 m en arrière, en cloche (3 m de haut au plus, 0,8 s de vol), interrompt. Contre un mur ou un pilier : stun 1,5 s. Au contact. | 15 s | tête de bélier | `Shield_Dash` (charge, bouclier en avant) |
+| **Chaîne** (`chainPull`) | Lance un grappin au bout d'une chaîne sur un ennemi entre 6 et 20 m (0,3 s de vol) et le ramène en 3 à-coups (0,9 s) jusqu'à 2 m du Gardien. | 30 s | chaîne et crochet | `Spell_Simple_Shoot` (bras projeté en avant) |
+| **Bond protecteur** (`protectiveLeap`) | Saute vers un allié (20 m, en cloche : 2,5 m de haut, 0,7 s) et atterrit à 1,5 m de lui, face à lui. Pendant 5 s, un cône devant le Gardien (90°, 5 m, il tourne avec lui) : tout coup au corps à corps porté à un allié dont le corps est dans le cône, même en partie, est bloqué. | 15 s | saut | `Sword_Dash` (ruée en avant), accéléré |
+| **Renvoi de sort** (`spellReflect`) | 5 s : tout sort qui vise le Gardien repart sur son lanceur, dégâts et effets négatifs compris (stun, mez, ralentissement, poison…). | 30 s | bouclier et éclairs | `Sword_Block` (parade) |
+| **Lien de sacrifice** (`sacrificeLink`) | 8 s : le Gardien subit 30 % des dégâts d'un allié (20 m) à sa place. | 30 s | cœur enchaîné | `Mixamo_Cast_1H` (bras levé puis tendu) |
+| **Riposte** (`riposte`) | Après un blocage : 120 dégâts et désarme. Les armes de la cible sont éjectées de ses mains et retombent 3 m derrière elle : ni coup d'arme ni technique tant qu'elle n'a pas marché dessus (à 1 m), sinon elles lui reviennent seules au bout de 5 s. Technique de mêlée. | 5 s | épée brisée | `Sword_UpperCut` (coup de bas en haut) |
+| **Lancer d'arme** (`weaponThrow`) | 20 m, instantané : 200 dégâts et snare 4 s. L'arme du Gardien vole en tournoyant puis revient dans sa main. | 12 s | épée qui tournoie | `OverhandThrow` (lancer par-dessus l'épaule) |
 
 - « Bond protecteur » est le nom retenu pour l'idée appelée « Intervention » dans la discussion : le Prêtre a déjà
   une « Intervention divine » et le Gardien une « Interception ».
@@ -153,7 +202,7 @@ que le joueur puisse en choisir certaines dans le format 3v3. Toutes les valeurs
   - *Riposte* : utilisable dans les 5 s qui suivent un blocage (bouclier ou cône). Désarmé : ni coup d'arme ni
     technique de mêlée, ni Lancer d'arme ; les sorts restent possibles.
   - *Renvoi de sort* : tous les sorts magiques à cible unique pendant 5 s (pas les zones, pas les techniques
-    d'endurance) ; le sort renvoyé frappe son lanceur avec le Gardien pour auteur.
+    physiques) ; le sort renvoyé frappe son lanceur avec le Gardien pour auteur.
   - *Lien de sacrifice* : la part du Gardien (30 %) est prise sur les dégâts finaux, tics compris ; elle n'est ni
     esquivée ni bloquée, ne l'interrompt pas, et peut le tuer. Un seul allié lié à la fois ; le lien tombe si le
     Gardien meurt.
@@ -170,16 +219,16 @@ son catalogue pour lui donner des dégâts, du contrôle et du mouvement. Leurs 
 elles ne sont **pas encore sur la barre du Prêtre** : elles restent « à débloquer » (`unlockable`). Toutes les valeurs
 sont provisoires.
 
-| Compétence | Effet | Mana | Recharge | Geste de départ |
-|---|---|---|---|---|
-| **Châtiment** (`smite`) | 2 s d'incantation, 25 m : trois éclairs tombent du ciel sur la cible, 120 dégâts chacun (un toutes les 0,3 s). Le prochain sort à incantation lancé dans les 5 s est instantané. | 40 | 6 s | `Mixamo_Cast_1H` |
-| **Bouclier divin** (`divineShield`) | Instantané, sur un allié : absorbe 500 points de dégâts, 10 s au plus. | 120 | 20 s | `Mixamo_Cast_1H` |
-| **Colonne de lumière** (`lightPillar`) | Incantation de 1 s : marque le sol sous un ennemi (25 m) ; 1,2 s plus tard la colonne éclate sur 4 m : 250 dégâts, ennemis projetés en l'air 0,8 s. On peut en sortir. | 100 | 15 s | `Spell_Double_Enter` puis `Spell_Double_Exit` |
-| **Aveuglement** (`blind`) | Instantané, 20 m : la cible rate ses coups d'arme pendant 3 s. | 60 | 20 s | `Spell_Simple_Shoot` |
-| **Mot de repos** (`wordOfRest`) | 1 s d'incantation, 20 m : pacifie 4 s (déplacement possible, ni attaque ni sort) ; les dégâts ne le réveillent pas. | 80 | 25 s | `Mixamo_Cast_1H` |
-| **Onde de choc sacrée** (`holyShockwave`) | Instantanée : repousse de 6 m les ennemis à 5 m autour du Prêtre, interrompt. | 80 | 20 s | `Mixamo_2H_Cast_01` |
-| **Appel de la foi** (`faithCall`) | Incantation de 1,2 s : attire un allié (20 m) en cloche jusqu'à 2 m du Prêtre. | 80 | 30 s | `Mixamo_Cast_1H` |
-| **Pas de lumière** (`lightStep`) | Instantané : téléportation de 8 m dans la direction du déplacement ; un halo reste 3 s au départ et rend 50 points de vie par seconde aux alliés à 5 m (150 en tout). | 60 | 15 s | `Jump_Start` puis `Jump_Land` |
+| Compétence | Effet | Recharge | Geste de départ |
+|---|---|---|---|
+| **Châtiment** (`smite`) | 2 s d'incantation, 25 m : trois éclairs tombent du ciel sur la cible, 120 dégâts chacun (un toutes les 0,3 s). Le prochain sort à incantation lancé dans les 5 s est instantané. | 6 s | `Mixamo_Cast_1H` |
+| **Bouclier divin** (`divineShield`) | Instantané, sur un allié : absorbe 500 points de dégâts, 10 s au plus. | 20 s | `Mixamo_Cast_1H` |
+| **Colonne de lumière** (`lightPillar`) | Incantation de 1 s : marque le sol sous un ennemi (25 m) ; 1,2 s plus tard la colonne éclate sur 4 m : 250 dégâts, ennemis projetés en l'air 0,8 s. On peut en sortir. | 15 s | `Spell_Double_Enter` puis `Spell_Double_Exit` |
+| **Aveuglement** (`blind`) | Instantané, 20 m : la cible rate ses coups d'arme et ses traits pendant 3 s. | 20 s | `Spell_Simple_Shoot` |
+| **Mot de repos** (`wordOfRest`) | 1 s d'incantation, 20 m : pacifie 4 s (déplacement possible, ni attaque ni sort) ; les dégâts ne le réveillent pas. | 25 s | `Mixamo_Cast_1H` |
+| **Onde de choc sacrée** (`holyShockwave`) | Instantanée : repousse de 6 m les ennemis à 5 m autour du Prêtre, interrompt. | 20 s | `Mixamo_2H_Cast_01` |
+| **Appel de la foi** (`faithCall`) | Incantation de 1,2 s : attire un allié (20 m) en cloche jusqu'à 2 m du Prêtre. | 30 s | `Mixamo_Cast_1H` |
+| **Pas de lumière** (`lightStep`) | Instantané : téléportation de 8 m dans la direction du déplacement ; un halo reste 3 s au départ et rend 50 points de vie par seconde aux alliés à 5 m (150 en tout). | 15 s | `Jump_Start` puis `Jump_Land` |
 
 - **Écartée le 2026-12-17** : la Marque du jugement (les coups des alliés sur la cible marquée les soignent),
   remplacée par le Bouclier divin.

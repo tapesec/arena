@@ -3,6 +3,10 @@
 import file from "./controlRules.json";
 
 export interface ControlRules {
+  // General combat settings (all modes, 3v3 included). Global cooldown (s): after any ability, the others wait this
+  // long (decided on 2026-12-20). Stopping a song does not start it, and a melee technique waits for it before it
+  // fires.
+  globalCooldown: number;
   // Rayon (m) autour de la stèle où l'on prend la zone.
   captureRadius: number;
   // Durée (s) pour prendre une zone neutre, seul.
@@ -155,6 +159,7 @@ export const DEFAULT_CONTROL_RULES: ControlRules = {
   botScoreBoss: 60,
   botBossGroup: 5,
   botScores: 1,
+  globalCooldown: 0.75,
   botReactionMin: 0.3,
   botReactionMax: 0.8,
   botHesitation: 15,
@@ -218,6 +223,7 @@ export const CONTROL_RULE_LIMITS: Record<keyof ControlRules, { min: number; max:
   botScoreBoss: { min: 0, max: 300, step: 5 },
   botBossGroup: { min: 1, max: 10, step: 1 },
   botScores: { min: 0, max: 1, step: 1 },
+  globalCooldown: { min: 0, max: 3, step: 0.05 },
   botReactionMin: { min: 0, max: 3, step: 0.05 },
   botReactionMax: { min: 0, max: 3, step: 0.05 },
   botHesitation: { min: 0, max: 80, step: 1 },

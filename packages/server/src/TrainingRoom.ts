@@ -36,7 +36,6 @@ import {
   type CombatEvent,
   type ControlRules,
   type EffectKind,
-  type InterruptEvent,
   type TrainingEndReason,
   type TrainingStep,
   type TrainingStepId,
@@ -428,10 +427,8 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
       this.combat.tickMovement(dt);
       return;
     }
-    // Rien ne manque pour réussir l'étape : recharges finies, ressource pleine.
+    // Rien ne manque pour réussir l'étape : recharges finies.
     player.cooldowns.clear();
-    if (player.state.maxMana) player.state.mana = player.state.maxMana;
-    if (player.state.maxEndurance) player.state.endurance = player.state.maxEndurance;
     if (npc) {
       // Ni immunité aux contrôles pour Brakk : un stun ou un root fini, le joueur peut le refaire aussitôt.
       for (const effect of [...npc.effects]) if (NPC_IMMUNITIES.includes(effect.kind)) removeEffect(npc, effect);
@@ -508,6 +505,8 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
       else if (step === "shieldBash" && event.kind === "cc" && event.detail === "stun" && fromPlayer(event, "shieldBash")) this.next();
       // Le Trait de feu a touché : l'étape suivante vient une fois le projectile arrivé à l'écran.
       else if (step === "firebolt" && event.kind === "damage" && fromPlayer(event, "firebolt")) this.advanceIn = LANDING_DELAY;
+      // Struck by Brakk while casting: the bar of the spell goes back (see CombatSystem.pushBack), the step is done.
+      else if (step === "interrupt" && event.kind === "damage" && event.sourceId === NPC_ID && event.targetId === this.playerId && this.player?.state.castAbility) this.next();
       else if (step === "frostNova" && event.kind === "cc" && event.detail === "root" && fromPlayer(event, "frostNova")) this.next();
       // Le dégât est annoncé avant de briser le root (voir CombatSystem.dealDamage).
       else if (step === "breakRoot" && event.kind === "damage" && event.sourceId === this.playerId && event.targetId === NPC_ID && this.npc?.has("root")) this.next();
@@ -530,9 +529,6 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
       if (used.casterId === this.playerId && used.abilityId === "concentration") {
         this.concentrated = true;
       }
-    } else if (type === "interrupt") {
-      const event = message as InterruptEvent;
-      if (step === "interrupt" && event.casterId === this.playerId && event.reason === "damage") this.next();
     }
   }
 
@@ -664,8 +660,6 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
     // Sans quoi le suivi de la classe précédente ferait courir le nouveau personnage sur le PNJ.
     state.lock = "";
     state.queuedAbility = "";
-    state.mana = state.maxMana = 0;
-    state.endurance = state.maxEndurance = 0;
     initVitals(state, classDef);
     const runtime = new PlayerRuntime(player.id, state, classDef);
     // Le Prêtre commence sans cible : il devra choisir l'allié à soigner.

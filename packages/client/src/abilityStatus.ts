@@ -3,13 +3,12 @@ import { abilityName, quote, t, type TextKey } from "./i18n";
 import type { SelfFrame, TargetFrame } from "./store";
 
 // Une compétence peut-elle partir maintenant ? Et sinon, pourquoi : la barre l'affiche d'un coup d'œil.
-// - unaffordable : pas assez de mana ou d'endurance
 // - range : cible hors de portée ou hors de vue
 // - position : pas face à la cible, ou pas dans le dos / sur le flanc qu'exige la technique
 // - noTarget : pas de cible qui convienne
 // - combo : technique qui ne part que juste après une autre (son ouverture n'a pas porté au dernier coup d'arme)
 // - disabled : personnage neutralisé, réduit au silence (sorts) ou mort
-export type AbilityState = "ready" | "unaffordable" | "range" | "position" | "noTarget" | "combo" | "disabled";
+export type AbilityState = "ready" | "range" | "position" | "noTarget" | "combo" | "disabled";
 
 export interface AbilityStatus {
   state: AbilityState;
@@ -41,10 +40,6 @@ export function abilityStatus(ability: AbilityDef, self: SelfFrame, target: Targ
   }
   if (ability.after && self.comboAbility !== ability.after) {
     return refused("combo", "combo", ability.after);
-  }
-  // Couper son chant ne coûte rien.
-  if (self.song !== ability.id && self[ability.resource] < ability.cost) {
-    return refused("unaffordable", ability.resource === "mana" ? "noMana" : "noEndurance");
   }
 
   switch (ability.target) {

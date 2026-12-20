@@ -342,8 +342,8 @@ const KINDS: Kind[] = [
     scatter: 0.9,
     gravity: 9,
   },
-  // A character walking on sand (the arena): the sand stirred where the foot lands, a few grains kicked up, and a
-  // little dust that hangs and drifts away.
+  // A character walking on sand (the arena): the sand stirred where the foot lands, and a few grains kicked up (its
+  // dust: game/sandDust.ts).
   {
     name: "sand-print",
     count: 160,
@@ -380,25 +380,6 @@ const KINDS: Kind[] = [
     rise: 1.5,
     scatter: 1,
     gravity: 9,
-  },
-  {
-    name: "sand-dust",
-    count: 120,
-    bank: -1,
-    emitOnly: true,
-    shape: puff,
-    additive: false,
-    colors: [new Color3(0.93, 0.85, 0.68), new Color3(0.86, 0.77, 0.6)],
-    alpha: 0.4,
-    size: [0.45, 0.7],
-    life: [0.8, 1.3],
-    above: [0, 0],
-    speed: 0,
-    fade: 0.35,
-    spread: 0.2,
-    rise: 0.35,
-    scatter: 0.4,
-    grow: 1.3,
   },
   // Le Kraken dans l'étang (voir game/bossModel.ts) : grands ronds autour de son corps, couronne d'écume, gerbes (coups
   // de fouet, tentacules qui fendent l'eau), vague de son arrivée.

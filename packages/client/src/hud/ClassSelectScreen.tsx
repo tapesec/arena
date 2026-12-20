@@ -177,7 +177,7 @@ function ClassCards({ camp, selected, onSelect }: { camp: number; selected: stri
 
 // Icône d'une compétence dans le choix de classe, avec sa touche (comme sur la barre de jeu), un liseré doré pour
 // l'ultime, et l'infobulle de la barre de jeu au survol (ou au focus clavier). slot : sa place dans la barre (0 = touche 1).
-function LobbyAbility({ abilityId, slot, chain }: { abilityId: string; slot: number; chain: string[] }) {
+export function LobbyAbility({ abilityId, slot, chain }: { abilityId: string; slot: number; chain: string[] }) {
   const [shown, setShown] = useState(false);
   const ability = getAbility(abilityId);
   if (!ability) return null;

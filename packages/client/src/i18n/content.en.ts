@@ -173,7 +173,7 @@ export const ABILITIES_EN: Record<string, { name: string; description: string }>
     name: "Pillar of Light",
     description: "Marks the ground under an enemy: after 1.2 s, a pillar of light bursts there over 4 m. 250 damage, and the enemies caught are thrown into the air.",
   },
-  blind: { name: "Blind", description: "A blinding flash: the target misses its weapon hits for 3 s." },
+  blind: { name: "Blind", description: "A blinding flash: the target misses its weapon hits and bolts for 3 s." },
   wordOfRest: {
     name: "Word of Rest",
     description: "Pacifies an enemy for 4 s: they can move, but neither attack nor cast. Damage does not end it.",
@@ -195,7 +195,7 @@ export const ABILITIES_EN: Record<string, { name: string; description: string }>
   aoeMez: { name: "Mass Mesmerize", description: "Puts the target and enemies within 10 m of it to sleep for 10 s. Damage wakes them up." },
   silence: {
     name: "Oblivion",
-    description: "For 10 s, the target's next spell has no effect (mana spent, cooldown started).",
+    description: "For 10 s, the target's next spell has no effect (cooldown started).",
   },
   speedSong: {
     name: "Song of Speed",
@@ -203,7 +203,7 @@ export const ABILITIES_EN: Record<string, { name: string; description: string }>
   },
   secondWind: {
     name: "Song of Second Wind",
-    description: "Toggles the song: +50 mana and +5 endurance per second for allies within 30 m. Only one song at a time.",
+    description: "Toggles the song: the cooldowns of allies within 30 m run 30% faster. Only one song at a time.",
   },
   buffDexterity: {
     name: "Dexterity Buff",

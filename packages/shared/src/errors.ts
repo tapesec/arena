@@ -19,8 +19,6 @@ export type GameErrorCode =
   | "alreadyCasting"
   | "silenced"
   | "cooldown"
-  | "noMana"
-  | "noEndurance"
   | "castWhileMoving"
   | "outOfRange"
   | "outOfRangeNearSight"

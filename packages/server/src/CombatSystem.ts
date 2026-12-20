@@ -23,7 +23,8 @@ import {
   SONG_SPEED_CALM,
   TAUNT_DAMAGE_FACTOR,
   TAUNT_HALT_DURATION,
-  TECHNIQUE_GCD,
+  AUTO_SHOT_RELEASE,
+  autoShotFlight,
   COMBO_WINDOW,
   barAbilities,
   disarmDrop,
@@ -65,11 +66,12 @@ import {
   type Position,
   BOSS_TEAM,
   CONTROL_RULES,
+  castPushback,
 } from "@arena/shared";
 import { initVitals, type ActiveEffect, type ForcedMove, type PlayerRuntime } from "./PlayerRuntime";
 import { addEffect, removeEffect } from "./combat/effectStore";
 import { affectedBy, areEnemies, areaCenter, pickTarget, shieldError, spawnShielded, validateTarget } from "./combat/targeting";
-import { comboError, costOf, dexterityFactor, isSong, powerFactor, splitHealShares, stopsSong, updateRegen, withFalloff } from "./combat/rules";
+import { comboError, dexterityFactor, hastenCooldowns, isSong, powerFactor, splitHealShares, stopsSong, withFalloff } from "./combat/rules";
 
 // Ce dont le système de combat a besoin pour communiquer avec les clients.
 export interface CombatOutput {
@@ -86,6 +88,8 @@ const IMMUNITY_EFFECTS: Record<CrowdControl, EffectKind> = { mez: "immuneMez", s
 // Effets posés par un joueur sur d'autres, qui disparaissent à sa mort ou à son départ.
 const LINKED_EFFECTS: EffectKind[] = ["buffHp", "buffStrength", "buffDexterity", "guarded", "intercept", "taunted", "sacrificeLink"];
 // Cone in front of a Guardian under Protective Leap: melee hits on the allies standing in it are blocked.
+// Hastened cooldowns (Second Wind) are told to the player at most this often (seconds).
+const COOLDOWN_RESYNC = 0.5;
 const GUARD_CONE = guardConeOf(getAbility("protectiveLeap")) ?? { angle: 90, length: 5 };
 // A forced movement is stopped by an obstacle when the character covers less than this share of a step along its line.
 const FORCED_BLOCKED_SHARE = 0.85;
@@ -108,6 +112,8 @@ type Avoidance = "evaded" | "absorbed" | "blocked" | "immune" | "missed" | null;
 
 export class CombatSystem {
   readonly players = new Map<string, PlayerRuntime>();
+  // Global cooldown (s) started by every ability (see ControlRules.globalCooldown); tests may set it.
+  globalCooldown = CONTROL_RULES.globalCooldown;
   // Positions des joueurs au début du tic en cours.
   private tickStart = new Map<string, Position>();
   // Limite de déplacement optionnelle (zone de départ pendant la préparation).
@@ -180,7 +186,8 @@ export class CombatSystem {
   // Pas pendant une incantation (le suivi la couperait), ni vers un ennemi dans sa zone de départ protégée (aucun coup
   // n'y porte, voir spawnShielded).
   private stickToEnemy(player: PlayerRuntime) {
-    if (player.state.isBot || player.state.castAbility) return;
+    // A caster shoots from where it stands (ranged basic attack): it does not run to its target.
+    if (player.state.isBot || player.state.castAbility || player.classDef.autoAttack.range) return;
     const target = player.targetId ? this.players.get(player.targetId) : undefined;
     if (!target?.alive || !this.areEnemies(player, target) || player.incapacitated || spawnShielded(player, target)) return;
     player.state.lock = "stick";
@@ -216,14 +223,16 @@ export class CombatSystem {
   // Se tourner tout seul vers l'ennemi visé (décidé le 2026-11-19, pour les débutants) : en lançant une compétence
   // contre lui ou en activant l'attaque, le personnage qui ne lui fait pas face pivote une fois vers lui, comme un /face
   // automatique. Pas de verrou : il peut se détourner ensuite. Pas sous mez ni stun (rooté, il peut pivoter).
-  private turnTowardsEnemy(player: PlayerRuntime, targetId: string) {
+  // steer: false for a press queued during the global cooldown, which goes off later: the player's controls are no
+  // longer the ones of the press.
+  private turnTowardsEnemy(player: PlayerRuntime, targetId: string, steer = true) {
     const target = this.players.get(targetId);
     if (!target?.alive || !this.areEnemies(player, target) || player.incapacitated) return;
     if (isFacing(player.state, target.state)) return;
     player.state.facing = facingTowards(player.state, target.state);
     // Clic droit tenu : la commande impose l'orientation de la souris à chaque tic ; elle suit la rotation jusqu'à la
     // prochaine commande (le client tourne aussi sa caméra vers la cible avant d'envoyer la compétence).
-    if (player.input.steer) player.input = { ...player.input, yaw: player.state.facing };
+    if (steer && player.input.steer) player.input = { ...player.input, yaw: player.state.facing };
   }
 
   // Tourne le personnage vers sa cible sans le déplacer (équivalent du /face de DAoC).
@@ -243,13 +252,14 @@ export class CombatSystem {
     if (!caster?.alive || !ability || ability.draft || !caster.classDef.abilities.includes(abilityId)) return false;
     // Ce que l'appui lancerait vraiment (étape suivante d'un enchaînement, voir chainedAbility).
     const used = this.chainedAbility(caster, ability);
-    if (used.melee && this.time < caster.techniqueReadyAt) return false;
+    if (used.melee && this.time < caster.globalReadyAt) return false;
     if (this.checkCanUse(caster, used, ignoreMovement)) return false;
     const targetId = pickTarget(this.players, caster, used);
     return !!targetId && !validateTarget(this.players, caster, used, targetId) && !comboError(used, caster.state.comboAbility, caster.state.comboTarget, targetId);
   }
 
-  useAbility(casterId: string, abilityId: string) {
+  // fromQueue: pressed during the global cooldown, going off at its end.
+  useAbility(casterId: string, abilityId: string, fromQueue = false) {
     const caster = this.players.get(casterId);
     const pressed = getAbility(abilityId);
     // A draft has no rules yet (see AbilityDef.draft): refused even if a class lists it.
@@ -260,16 +270,24 @@ export class CombatSystem {
     // un sort à incantation lâche le suivi (décidé le 2026-11-21) : si seul le suivi le faisait bouger, ce mouvement ne
     // bloque pas le sort ; le suivi n'est lâché qu'au démarrage réel de l'incantation (un sort refusé, hors de portée
     // par exemple, le laisse en place).
+    caster.queuedAfterGlobal = "";
     const onlyStickMoves = caster.state.lock === "stick" && !movesBody(caster.input);
-    const error = this.checkCanUse(caster, ability, onlyStickMoves);
+    const error = this.checkCanUse(caster, ability, onlyStickMoves, true);
     if (error) return this.sendError(caster, error);
+    // Pressed during the global cooldown, with nothing else in the way: kept, and used as soon as it ends rather than
+    // refused (the last press wins).
+    if (this.waitsForGlobal(caster, ability)) {
+      caster.queuedAfterGlobal = pressed.id;
+      caster.queuedAfterGlobalAt = this.time;
+      return;
+    }
 
     const targetId = pickTarget(this.players, caster, ability);
     if (!targetId) return this.sendError(caster, "noTarget");
-    if (ability.target === "enemy") this.turnTowardsEnemy(caster, targetId);
+    if (ability.target === "enemy") this.turnTowardsEnemy(caster, targetId, !fromQueue);
 
     // Technique de mêlée : elle part aussitôt (voir fireQueuedTechnique) ; sinon elle attend le contact (le suivi
-    // automatique y mène) ou la fin de la recharge commune. Ses conditions (position, endurance) sont vérifiées au
+    // automatique y mène) ou la fin de la recharge commune. Ses conditions (position) sont vérifiées au
     // moment où elle part. L'attaque automatique s'active avec elle.
     if (ability.melee) {
       const target = this.players.get(targetId);
@@ -299,6 +317,7 @@ export class CombatSystem {
     // Smite: the spell that follows is instant.
     const quickened = quickenable(ability) ? caster.getEffect("quickened") : undefined;
     if (quickened) removeEffect(caster, quickened);
+    if (!stopsSong(caster, ability)) this.startGlobalCooldown(caster);
     if (ability.castTime === 0 || quickened) {
       this.resolveAbility(caster, ability, targetId, !!quickened);
       return;
@@ -313,9 +332,12 @@ export class CombatSystem {
 
     caster.state.castAbility = ability.id;
     caster.state.castElapsed = 0;
+    caster.state.castSeq = (caster.state.castSeq + 1) % 65536;
+    caster.castPushbacks = 0;
     // Buff dextérité : incantation plus rapide.
     caster.state.castDuration = ability.castTime * dexterityFactor(caster);
     caster.castTargetId = targetId;
+    caster.state.castTarget = targetId ?? "";
   }
 
   // --- Simulation ---
@@ -329,9 +351,20 @@ export class CombatSystem {
     // Le suivi vise la cible là où elle était au début du tic, quel que soit l'ordre des déplacements : le client
     // prédit son propre déplacement de la même façon.
     this.tickStart = new Map(alive.map((p) => [p.id, { x: p.state.x, z: p.state.z }]));
+    // Presses kept during the global cooldown go off at its end, before anyone moves.
+    for (const p of alive) {
+      if (!p.alive || !p.queuedAfterGlobal || this.time < p.globalReadyAt) continue;
+      const queued = p.queuedAfterGlobal;
+      p.queuedAfterGlobal = "";
+      // A press from before a death is forgotten.
+      if (this.time - p.queuedAfterGlobalAt <= this.globalCooldown + 0.2) this.useAbility(p.id, queued, true);
+    }
     for (const p of alive) {
       this.updateMovement(p, dt);
-      updateRegen(p, dt);
+      const hastened = hastenCooldowns(p, this.time, dt);
+      // Second Wind over: one last resync, so that the bar ends exactly where the server does.
+      if (hastened || p.cooldownsHastened) this.resyncCooldowns(p, !hastened);
+      p.cooldownsHastened = hastened;
     }
     this.resolvePending();
     // Les actions sont résolues après tous les déplacements, sur des positions à jour.
@@ -402,8 +435,7 @@ export class CombatSystem {
     caster.lastEngagedAt = this.time;
 
     // Les conditions sont revérifiées à la fin : la cible a pu s'éloigner ou se cacher.
-    const error =
-      state[ability.resource] < costOf(caster, ability) ? (ability.resource === "mana" ? "noMana" : "noEndurance") : validateTarget(this.players, caster, ability, targetId);
+    const error = validateTarget(this.players, caster, ability, targetId);
     if (error) return this.sendError(caster, error);
     // Un sort commencé avant la Ballade rythmée la fait perdre en partant.
     this.noteAction(caster);
@@ -423,14 +455,22 @@ export class CombatSystem {
       return;
     }
     this.fireQueuedTechnique(attacker);
-    // La technique a pu achever la cible.
-    if (!target.alive || attacker.swingTimer > 0) return;
-    if (!isInMeleeRange(attacker.state, target.state) || !hasLineOfSight(attacker.state, target.state)) return;
-    if (!isFacing(attacker.state, target.state)) return;
+    // La technique a pu achever la cible. Pendant une incantation, les mains sont prises.
+    if (!target.alive || attacker.swingTimer > 0 || attacker.state.castAbility) return;
+    const range = attacker.classDef.autoAttack.range;
+    if (range) {
+      // A bolt, thrown in any direction, also on the run (the body turns towards the target, see the client). Like a
+      // weapon hit, it wakes a mezzed target and frees a rooted one.
+      if (distance(attacker.state, target.state) > range || !hasLineOfSight(attacker.state, target.state)) return;
+    } else {
+      if (!isInMeleeRange(attacker.state, target.state) || !hasLineOfSight(attacker.state, target.state)) return;
+      if (!isFacing(attacker.state, target.state)) return;
+    }
     // Zone de départ protégée : le coup ne partirait pas ; le joueur est prévenu une fois par coup.
     if (spawnShielded(attacker, target)) {
       attacker.swingTimer = attacker.classDef.autoAttack.interval;
-      this.sendError(attacker, shieldError(attacker, target));
+      // From afar, the bolt just waits (a message every 2 s near the start zones would be noise).
+      if (!range) this.sendError(attacker, shieldError(attacker, target));
       return;
     }
 
@@ -438,7 +478,31 @@ export class CombatSystem {
     const interval = attacker.classDef.autoAttack.interval * dexterityFactor(attacker);
     attacker.swingTimer = interval;
     this.noteAction(attacker);
+    if (range) return this.shoot(attacker, target);
     this.dealDamage(attacker, target, attacker.classDef.autoAttack.damage, "auto", { melee: true });
+  }
+
+  // Ranged basic attack: the gesture starts now (shown to everyone), the bolt hits at the end of its flight. Neither
+  // dodged nor blocked (not a melee hit); lost if the caster or the target died meanwhile.
+  private shoot(attacker: PlayerRuntime, target: PlayerRuntime) {
+    const shot: AbilityUsedEvent = { casterId: attacker.id, abilityId: "auto", targetId: target.id };
+    this.out.broadcast("ability", shot, [attacker.id, target.id]);
+    const blinded = attacker.has("blinded");
+    this.pending.push({
+      at: this.time + AUTO_SHOT_RELEASE + autoShotFlight(distance(attacker.state, target.state)),
+      casterId: attacker.id,
+      targetId: target.id,
+      // Lost on a target gone behind cover during the flight. Blinded when it leaves: it misses, like a weapon hit.
+      run: (caster, hit) => {
+        if (!hasLineOfSight(caster.state, hit.state)) return;
+        if (blinded && !spawnShielded(caster, hit)) {
+          // A miss still counts as a fight on the target (as a blinded weapon hit does: the Speed Song waits for calm).
+          hit.lastEngagedAt = this.time;
+          return this.emit({ kind: "missed", sourceId: caster.id, targetId: hit.id, abilityId: "auto" });
+        }
+        this.dealDamage(caster, hit, caster.classDef.autoAttack.damage, "auto");
+      },
+    });
   }
 
   // Chaînes sur un bouton : la case d'une technique lance l'étape suivante de son enchaînement quand la précédente
@@ -450,7 +514,7 @@ export class CombatSystem {
 
   // Technique en attente : elle part dès que la recharge commune est finie et que la cible est à portée, en vue et
   // en face (le suivi automatique y conduit), en plus des coups d'arme. Si ses conditions ne sont pas remplies à ce
-  // moment-là (position, endurance, combo), elle est abandonnée et le joueur prévenu.
+  // moment-là (position, combo), elle est abandonnée et le joueur prévenu.
   private fireQueuedTechnique(caster: PlayerRuntime) {
     const pressed = caster.state.queuedAbility ? getAbility(caster.state.queuedAbility) : undefined;
     if (!pressed) return;
@@ -460,7 +524,7 @@ export class CombatSystem {
       caster.state.queuedAbility = "";
       return;
     }
-    if (this.time < caster.techniqueReadyAt || caster.incapacitated || caster.charge || caster.forced) return;
+    if (this.time < caster.globalReadyAt || caster.incapacitated || caster.charge || caster.forced) return;
     if (!isInMeleeRange(caster.state, target.state) || !hasLineOfSight(caster.state, target.state) || !isFacing(caster.state, target.state)) return;
     caster.state.queuedAbility = "";
     const queued = this.chainedAbility(caster, pressed);
@@ -473,8 +537,7 @@ export class CombatSystem {
     if (error) return this.sendError(caster, error, error === "combo" ? queued.after : undefined);
     this.noteAction(caster);
     this.clearCombo(caster);
-    caster.techniqueReadyAt = this.time + TECHNIQUE_GCD;
-    this.sendTechniqueCooldown(caster);
+    this.startGlobalCooldown(caster);
     if (this.resolveAbility(caster, queued, target.id)) {
       caster.state.comboAbility = queued.id;
       caster.state.comboTarget = target.id;
@@ -482,18 +545,38 @@ export class CombatSystem {
     }
   }
 
-  // Recharge commune des techniques, affichée sur leurs cases (sans toucher aux recharges propres, plus longues).
-  private sendTechniqueCooldown(player: PlayerRuntime) {
+  // Global cooldown: started by every ability (when its cast starts, or when it goes off). The Kraken has none (its
+  // volleys are timed by BossBrain).
+  private startGlobalCooldown(player: PlayerRuntime) {
+    if (player.state.team !== BOSS_TEAM) {
+      player.globalReadyAt = Math.max(player.globalReadyAt, this.time + this.globalCooldown);
+      // The basic attack shares it: an ability pushes the next weapon hit or bolt back.
+      player.swingTimer = Math.max(player.swingTimer, this.globalCooldown);
+    }
+    this.sendSharedCooldowns(player);
+  }
+
+  // The global cooldown, shown on the buttons whose own cooldown ends sooner.
+  private sendSharedCooldowns(player: PlayerRuntime) {
     for (const id of barAbilities(player.classDef)) {
-      if (!getAbility(id)?.melee || (player.cooldowns.get(id) ?? 0) > this.time + TECHNIQUE_GCD) continue;
-      const event: CooldownEvent = { abilityId: id, duration: TECHNIQUE_GCD };
+      const shared = player.globalReadyAt;
+      if (shared <= this.time || (player.cooldowns.get(id) ?? 0) >= shared) continue;
+      const event: CooldownEvent = { abilityId: id, duration: shared - this.time, shared: true };
       this.out.sendTo(player.id, "cooldown", event);
     }
   }
 
   // --- Compétences ---
 
-  private checkCanUse(caster: PlayerRuntime, ability: AbilityDef, ignoreMovement = false): GameErrorCode | null {
+  // The global cooldown holds this ability back (a technique is queued meanwhile, see fireQueuedTechnique; stopping a
+  // song does not wait).
+  private waitsForGlobal(caster: PlayerRuntime, ability: AbilityDef): boolean {
+    return !ability.melee && this.time < caster.globalReadyAt && !stopsSong(caster, ability);
+  }
+
+  // ignoreGlobal: the global cooldown is left out (the press then waits for it, see useAbility); the ability's own
+  // cooldown only has to end by then.
+  private checkCanUse(caster: PlayerRuntime, ability: AbilityDef, ignoreMovement = false, ignoreGlobal = false): GameErrorCode | null {
     if (caster.incapacitated || caster.forced) return "incapacitated";
     if (caster.charge) return "charging";
     if ((ability.melee || ability.weapon) && caster.has("disarmed")) return "disarmed";
@@ -501,10 +584,9 @@ export class CombatSystem {
     if (ability.effects.some((e) => e.type === "charge" || e.type === "blink") && caster.has("root")) return "rooted";
     if (caster.state.castAbility) return "alreadyCasting";
     if (caster.has("silenced") && isMagic(ability)) return "silenced";
-    if (!caster.isReady(ability.id, this.time)) return "cooldown";
-    if (caster.state[ability.resource] < costOf(caster, ability)) {
-      return ability.resource === "mana" ? "noMana" : "noEndurance";
-    }
+    const waits = this.waitsForGlobal(caster, ability);
+    if (!caster.isReady(ability.id, ignoreGlobal && waits ? caster.globalReadyAt : this.time)) return "cooldown";
+    if (waits && !ignoreGlobal) return "cooldown";
     if (caster.has("pacified")) return "pacified";
     const instant = ability.castTime === 0 || (quickenable(ability) && caster.has("quickened"));
     if (!instant && caster.isMoving && !ignoreMovement) return "castWhileMoving";
@@ -532,11 +614,10 @@ export class CombatSystem {
   // Retourne vrai si une attaque de mêlée a porté sur sa cible (ni évitée ni interceptée) : elle ouvre un combo.
   // quickened: cast at once thanks to the fervour of Smite (it then gives none back).
   private resolveAbility(caster: PlayerRuntime, ability: AbilityDef, targetId: string, quickened = false): boolean {
-    caster.state[ability.resource] -= costOf(caster, ability);
     if (ability.cooldown > 0) {
       this.startCooldown(caster, ability.id, ability.cooldown);
     }
-    // Oubli : le premier sort fini pendant l'effet n'a aucun effet (mana dépensé, recharge lancée) et le consomme.
+    // Oubli : le premier sort fini pendant l'effet n'a aucun effet (recharge lancée) et le consomme.
     // Couper son chant n'est pas un sort lancé.
     const oblivion = isMagic(ability) && !stopsSong(caster, ability) ? caster.getEffect("oblivion") : undefined;
     if (oblivion) {
@@ -735,13 +816,12 @@ export class CombatSystem {
         break;
       }
       case "silence":
-        // Contrôle physique quand il vient d'une compétence d'endurance (Coup de pied) : le Cri de ralliement n'en
+        // Contrôle physique quand il vient d'une compétence physique (Coup de pied) : le Cri de ralliement n'en
         // protège pas. Ni immunité ensuite, ni cassé par les dégâts ; relancé, il repart de sa durée.
         if (magic && this.resistsMagic(caster, target, ability.id)) break;
         if (this.bossShrugs(caster, target, ability.id)) break;
         addEffect(target, "silenced", effect.duration, caster.id, { magic });
-        // Le chant du Barde se tait : il ne peut pas le relancer tant que dure le silence (c'est une compétence à mana),
-        // et devra repayer son activation ensuite.
+        // Le chant du Barde se tait : il ne peut pas le relancer tant que dure le silence (c'est une compétence magique).
         target.state.song = "";
         if (target.state.castAbility && !target.castProtected) this.interrupt(target, "silence");
         this.emit({ kind: "cc", sourceId: caster.id, targetId: target.id, abilityId: ability.id, detail: "silenced" });
@@ -792,6 +872,11 @@ export class CombatSystem {
       }
       case "cc":
         this.applyControl(caster, target, effect.cc, effect.duration, ability.id, { magic });
+        // Mezzing one's own target cuts one's attack: the next weapon hit or bolt would wake it up at once. Not a mez sent
+        // back by Spell Reflect: the Guardian did not cast it.
+        if (effect.cc === "mez" && caster.classDef.abilities.includes(ability.id) && caster.targetId === target.id && target.has("mez")) {
+          caster.state.attacking = false;
+        }
         break;
       case "snare":
         if (magic && this.resistsMagic(caster, target, ability.id)) break;
@@ -950,6 +1035,7 @@ export class CombatSystem {
           if (target.charge) this.stopCharge(target);
           target.state.song = "";
           target.state.queuedAbility = "";
+          target.queuedAfterGlobal = "";
         }
         this.emit({ kind: "cc", sourceId: caster.id, targetId: target.id, abilityId: ability.id, detail: kind });
         break;
@@ -1144,8 +1230,8 @@ export class CombatSystem {
       this.out.announce?.("kill", kill);
       return;
     }
-    // Tout dégât interrompt l'incantation (sauf Concentration, et sauf un dot) et brise mez et root.
-    if (state.castAbility && !target.castProtected && !dot && !shared) this.interrupt(target, "damage");
+    // A hit sets the cast back (except under Concentration, from a dot, or shared), and breaks mez and root.
+    if (state.castAbility && !target.castProtected && !dot && !shared) this.pushBack(target);
     for (const kind of ["mez", "root"] as const) {
       const control = target.getEffect(kind);
       if (control) removeEffect(target, control);
@@ -1291,6 +1377,32 @@ export class CombatSystem {
     // La cible est gardée : le client ne la renvoie que quand elle change.
     player.input = NO_INPUT;
     player.swingTimer = 0;
+    this.tickStart.set(id, { x: pos.x, z: pos.z });
+  }
+
+  // 3v3 format, new round: everyone, dead or alive, starts again at this position as at the first second of the match
+  // (life, resource, cooldowns, effects, whatever was going on).
+  resetForRound(id: string, pos: Position, facing: number) {
+    const player = this.players.get(id);
+    if (!player) return;
+    this.handleDeath(player);
+    this.pending = this.pending.filter((entry) => entry.casterId !== id && entry.targetId !== id);
+    const state = player.state;
+    initVitals(state, player.classDef);
+    state.x = pos.x;
+    state.z = pos.z;
+    state.facing = facing;
+    state.comboAbility = "";
+    state.comboTarget = "";
+    // The target is kept, as on a respawn: the client still shows it and only sends it when it changes.
+    player.swingTimer = 0;
+    player.cooldowns.clear();
+    player.globalReadyAt = 0;
+    player.queuedAfterGlobal = "";
+    player.lastEngagedAt = -Infinity;
+    player.lastMeleeHitAt = -Infinity;
+    player.lastMeleeAttackerId = null;
+    player.lastBlockAt = -Infinity;
     this.tickStart.set(id, { x: pos.x, z: pos.z });
   }
 
@@ -1450,6 +1562,28 @@ export class CombatSystem {
     player.state.forcedAirTime = move.duration;
   }
 
+  // Walks a character to a point at its usual pace, whatever its keys ask (3v3: out of its pen before the gates come
+  // down). An obstacle on the way ends the walk there.
+  escort(id: string, to: Position) {
+    const player = this.players.get(id);
+    if (!player || !player.alive || player.forced || player.charge) return;
+    const dx = to.x - player.state.x;
+    const dz = to.z - player.state.z;
+    const distance = Math.hypot(dx, dz);
+    if (distance < 0.1) return;
+    this.startForced(player, {
+      kind: "escort",
+      height: 0,
+      direction: { x: dx / distance, z: dz / distance },
+      duration: distance / MOVE_SPEED,
+      progress: (elapsed) => elapsed * MOVE_SPEED,
+      sourceId: id,
+      abilityId: "",
+      wallStun: 0,
+    });
+    player.state.facing = Math.atan2(dx, dz);
+  }
+
   private endForced(player: PlayerRuntime) {
     player.forced = null;
     player.state.forced = "";
@@ -1570,6 +1704,20 @@ export class CombatSystem {
     this.out.sendTo(player.id, "cooldown", event);
   }
 
+  // Cooldowns hastened (Second Wind): the bar of the player is told where they are now, at most every
+  // COOLDOWN_RESYNC seconds.
+  private resyncCooldowns(player: PlayerRuntime, force = false) {
+    if (!force && this.time - player.cooldownsSentAt < COOLDOWN_RESYNC) return;
+    player.cooldownsSentAt = this.time;
+    for (const [abilityId, own] of player.cooldowns) {
+      // The global cooldown is shown in the same dial.
+      const readyAt = Math.max(own, player.globalReadyAt);
+      if (readyAt <= this.time) continue;
+      const event: CooldownEvent = { abilityId, duration: readyAt - this.time, resync: true };
+      this.out.sendTo(player.id, "cooldown", event);
+    }
+  }
+
   // Colonne d'eau du Kraken (Fracas des abysses, voir BossBrain) : dégâts, puis la cible part en l'air (étourdie
   // « lift » secondes ; une immunité aux étourdissements l'en préserve). Retourne vrai si elle est
   // projetée (vivante et étourdie).
@@ -1604,6 +1752,12 @@ export class CombatSystem {
     this.pending = [];
   }
 
+  // The bar of the cast goes back, a little less at each hit of the same cast (see castPushback).
+  private pushBack(caster: PlayerRuntime) {
+    caster.state.castElapsed = Math.max(0, caster.state.castElapsed - castPushback(caster.castPushbacks));
+    caster.castPushbacks++;
+  }
+
   private interrupt(caster: PlayerRuntime, reason: InterruptReason) {
     const event: InterruptEvent = { casterId: caster.id, abilityId: caster.state.castAbility, reason };
     this.endCast(caster);
@@ -1615,7 +1769,9 @@ export class CombatSystem {
     caster.state.castElapsed = 0;
     caster.state.castDuration = 0;
     caster.castTargetId = null;
+    caster.state.castTarget = "";
     caster.castProtected = false;
+    caster.castPushbacks = 0;
   }
 
   private areEnemies(a: PlayerRuntime, b: PlayerRuntime): boolean {

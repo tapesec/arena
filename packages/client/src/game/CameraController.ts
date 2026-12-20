@@ -80,6 +80,27 @@ export class CameraController {
     this.camera.alpha = Math.atan2(-Math.cos(facing), -Math.sin(facing));
   }
 
+  // A shot away from the game view (the gates of the 3v3 arena rising): blend 1 looks along facing, tilted at beta, from
+  // radius meters; 0 is the game view, and in between a glide from one to the other. To call at every frame after
+  // faceTowards, which sets the direction of the game view. The zoom of the player is given back at the end.
+  private gameRadius: number | null = null;
+  shot(blend: number, facing: number, beta: number, radius: number) {
+    if (blend <= 0) {
+      if (this.gameRadius === null) return;
+      this.camera.radius = this.gameRadius;
+      this.camera.beta = BETA;
+      this.gameRadius = null;
+      return;
+    }
+    this.gameRadius ??= this.camera.radius;
+    const from = this.camera.alpha;
+    const turn = Math.atan2(-Math.cos(facing), -Math.sin(facing)) - from;
+    // The short way round.
+    this.camera.alpha = from + Math.atan2(Math.sin(turn), Math.cos(turn)) * blend;
+    this.camera.beta = BETA + (beta - BETA) * blend;
+    this.camera.radius = this.gameRadius + (radius - this.gameRadius) * blend;
+  }
+
   // Zoom par défaut (l'orientation ne change pas).
   resetZoom() {
     this.camera.radius = DEFAULT_RADIUS;
@@ -87,6 +108,8 @@ export class CameraController {
 
   private handleWheel = (event: WheelEvent) => {
     event.preventDefault();
+    // Not during a shot: the zoom is the player's, given back when it ends.
+    if (this.gameRadius !== null) return;
     const radius = this.camera.radius * (1 + event.deltaY * ZOOM_SPEED);
     this.camera.radius = Math.min(MAX_RADIUS, Math.max(MIN_RADIUS, radius));
   };

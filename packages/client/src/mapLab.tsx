@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 // Instances légères (végétation dispersée) : ajoute thinInstanceSetBuffer aux maillages.
 import "@babylonjs/core/Meshes/thinInstanceMesh";
+import { skyArenaHours } from "./game/skyHour";
 import { BOSS_HEIGHT_MAX, BOSS_HEIGHT_MIN, BOSS_RANGE_MAX, BOSS_RANGE_MIN, CONTROL_RULES, MAP_EMITTER_KINDS, type MapMusic, type MapSoundMix, type MapEmitterKind, type MapStart, type MapControl, DEFAULT_CONTROL, NO_WATER, type ScatterRule, type GameMap, type MapCollision, type MapObject } from "@arena/shared";
 import { assetUrl } from "./assets";
 import { IS_TOUCH } from "./touch";
@@ -93,6 +94,8 @@ export function MapEditor() {
   // Sky arena (3v3): no surroundings, zones or objectives to edit.
   const [skyArena, setSkyArena] = useState(false);
   const [trapdoor, setTrapdoor] = useState(false);
+  // Score shown by a sky arena (see game/skyHour.ts): level, Dawn ahead or Dusk ahead.
+  const [skyLead, setSkyLead] = useState(0);
   const [gates, setGates] = useState(false);
   const [edit, setEdit] = useState<EditState>(EMPTY_EDIT);
   const [mode, setMode] = useState<GizmoMode>("position");
@@ -183,6 +186,9 @@ export function MapEditor() {
   useEffect(() => stageRef.current?.setShadows(shadows), [shadows]);
   useEffect(() => stageRef.current?.setBankLighting(bankLight), [bankLight]);
   useEffect(() => stageRef.current?.setTrapdoor(trapdoor), [trapdoor]);
+  useEffect(() => {
+    if (stageRef.current) stageRef.current.skyHours = skyArenaHours(skyLead > 0 ? { wins0: 1 } : skyLead < 0 ? { wins1: 1 } : {});
+  }, [skyLead]);
   useEffect(() => stageRef.current?.setGates(gates), [gates]);
   useEffect(() => stageRef.current?.setAmbience(ambience), [ambience]);
   useEffect(() => stageRef.current?.setRim(rim), [rim]);
@@ -552,6 +558,14 @@ export function MapEditor() {
           Brume de l'horizon (comme en jeu, à partir de 90 m)
         </label>
         </>)}
+        {skyArena && <label className="appearance-row" title="Lumière de l'arène selon le score : à égalité, coucher du soleil partout ; le camp qui mène prend sa moitié du ciel (le jour pour l'Aube, la nuit pour le Crépuscule), l'autre moitié reste au coucher du soleil">
+          Score
+          <select value={skyLead} onChange={(e) => setSkyLead(Number(e.target.value))}>
+            <option value={0}>égalité (coucher du soleil)</option>
+            <option value={1}>l'Aube mène (jour de son côté)</option>
+            <option value={-1}>le Crépuscule mène (nuit de son côté)</option>
+          </select>
+        </label>}
         {skyArena && <label className="appearance-row" title="Les deux vantaux de la trappe du centre coulissent sous le sable et découvrent l'escalier">
           <input type="checkbox" checked={trapdoor} onChange={(e) => setTrapdoor(e.target.checked)} />
           Trappe ouverte
@@ -562,10 +576,10 @@ export function MapEditor() {
         </label>}
         {skyArena && <button type="button" title="Referme la trappe et la recouvre de sable, comme avant sa première ouverture" onClick={() => { setTrapdoor(false); stageRef.current?.sandTrapdoor(); }}>Remettre le sable sur la trappe</button>}
         {skyArena && <button type="button" title="Les spectateurs réagissent comme quand un combattant tombe (et la foule rugit, en mode jeu)" onClick={() => stageRef.current?.crowdCheer()}>Faire réagir les spectateurs (kill)</button>}
-        <label className="appearance-row" title="Soleil du matin sur la rive de l'Aube, clair de lune sur celle du Crépuscule, selon la rive du point regardé">
+        {!skyArena && <label className="appearance-row" title="Soleil du matin sur la rive de l'Aube, clair de lune sur celle du Crépuscule, selon la rive du point regardé">
           <input type="checkbox" checked={bankLight} onChange={(e) => setBankLight(e.target.checked)} />
           Lumière des rives (jour à l'Aube, nuit au Crépuscule)
-        </label>
+        </label>}
         <label className="appearance-row" title="Pollen, papillons et reflets sur l'eau à l'Aube ; lucioles et brume basse au Crépuscule">
           <input type="checkbox" checked={ambience} onChange={(e) => setAmbience(e.target.checked)} />
           Ambiance des rives (particules)

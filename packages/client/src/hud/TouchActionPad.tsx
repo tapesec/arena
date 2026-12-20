@@ -9,11 +9,11 @@
 // Compétences : un toucher la lance (au relâché) ; un appui long (LONG_PRESS_MS) montre son infobulle sans la lancer.
 // Attaque et boutons de cible partent dès l'appui.
 import { type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from "react";
-import { barAbilities, chainStep, chainSteps, getAbility, getClass } from "@arena/shared";
+import { barAbilities, chainStep, chainSteps, getAbility } from "@arena/shared";
 import { abilityStatus } from "../abilityStatus";
 import { ATTACK_SWORDS_SVG } from "../attackIcon";
 import { t } from "../i18n";
-import { useHudStore } from "../store";
+import { playedClass, useHudStore } from "../store";
 import { AbilityTooltip } from "./AbilityTooltip";
 import { AbilitySlot, useAttackHidden, useCooldownClock, useShownAbilities } from "./Hotbar";
 
@@ -92,7 +92,7 @@ export function TouchActionPad() {
   const { tooltip, handlers } = useAbilityPress((abilityId) => actions?.castAbility(abilityId));
   const shownAbilities = useShownAbilities();
   const attackHidden = useAttackHidden();
-  const classDef = self ? getClass(self.classId) : undefined;
+  const classDef = self ? playedClass(self.classId) : undefined;
   // Classe posée sur <html> tant que les boutons sont affichés (styles.css : le son monte en haut à droite). Pas de
   // sélecteur :has, absent avant iOS 15.4.
   const shown = !!self && !!classDef;

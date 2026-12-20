@@ -1,4 +1,4 @@
-import { NO_INPUT, emptyStats, isIncapacitated, maxResource, movesBody, type ClassDef, type EffectKind, type ForcedMoveKind, type MoveInput, type Position } from "@arena/shared";
+import { NO_INPUT, emptyStats, isIncapacitated, movesBody, type ClassDef, type EffectKind, type ForcedMoveKind, type MoveInput, type Position } from "@arena/shared";
 import type { EffectState, PlayerState } from "./state";
 
 export interface ActiveEffect {
@@ -11,7 +11,7 @@ export interface ActiveEffect {
   sourceId: string;
   // Valeur propre à l'effet, par exemple le pourcentage de ralentissement.
   value: number;
-  // Posé par un sort magique (mana) : le Cri de ralliement le retire et en protège.
+  // Posé par un sort magique : le Cri de ralliement le retire et en protège.
   magic: boolean;
   // Dégâts ou soin sur la durée (Brûlure, Renouveau) : compétence d'origine, tics déjà faits et nombre total, dégâts
   // ou soin ; value = montant par tic.
@@ -42,11 +42,9 @@ export interface ForcedMove {
   onEnd?: () => void;
 }
 
-// PV et ressource de départ d'un joueur selon sa classe : tout plein (mana pour les lanceurs, endurance sinon).
+// Starting life of a player, from its class (abilities cost nothing: only cooldowns pace them).
 export function initVitals(state: PlayerState, classDef: ClassDef) {
   state.hp = state.maxHp = classDef.maxHp;
-  if (classDef.resource === "mana") state.mana = state.maxMana = maxResource("mana");
-  else state.endurance = state.maxEndurance = maxResource("endurance");
 }
 
 // Tout ce que le serveur sait d'un joueur, y compris ce qui n'est jamais envoyé aux clients.
@@ -59,10 +57,15 @@ export class PlayerRuntime {
   castTargetId: string | null = null;
   // Incantation protégée par Concentration : ni les dégâts ni le Silence ne l'interrompent.
   castProtected = false;
+  // Hits taken during the current cast, each setting it back a little less (see castPushback).
+  castPushbacks = 0;
   // Le combo se perd si la technique suivante ne part pas avant cet instant (temps de la partie, voir COMBO_WINDOW).
   comboExpiresAt = 0;
-  // Fin de la recharge commune des techniques de mêlée (voir TECHNIQUE_GCD).
-  techniqueReadyAt = 0;
+  // End of the global cooldown (game time, seconds): no other ability before it (see CombatSystem.globalCooldown).
+  globalReadyAt = 0;
+  // Ability pressed during the global cooldown, used as soon as it ends (the last press wins).
+  queuedAfterGlobal = "";
+  queuedAfterGlobalAt = 0;
   // Cible visée à l'appui de la technique en attente (state.queuedAbility) : en changer l'abandonne.
   queuedTargetId: string | null = null;
   // Dernière fois (temps de la partie) où il a été touché ou a agi : le Chant de vitesse ne l'accélère qu'après
@@ -70,6 +73,10 @@ export class PlayerRuntime {
   lastEngagedAt = -Infinity;
   // Instant (temps de la partie, en secondes) où chaque compétence redevient disponible.
   cooldowns = new Map<string, number>();
+  // When the cooldowns hastened by Second Wind were last told to the player (see CombatSystem.resyncCooldowns).
+  cooldownsSentAt = -Infinity;
+  // Its cooldowns were hastened by Second Wind at the last tick.
+  cooldownsHastened = false;
 
   // Compétence rechargée à l'instant now.
   isReady(abilityId: string, now: number): boolean {

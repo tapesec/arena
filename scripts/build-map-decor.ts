@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import { NodeIO } from "@gltf-transform/core";
 import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
 import { prune } from "@gltf-transform/functions";
-import { MATCH_MAP, TRAINING_MAP } from "../packages/shared/src/index";
+import { MATCH_MAP, SKIRMISH_MAP, TRAINING_MAP } from "../packages/shared/src/index";
 import { mapDecorAssets, mapDecorFolder, mapDecorLibraries } from "../packages/client/src/mapAssets";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -21,7 +21,7 @@ const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
 async function main() {
   let before = 0;
   let after = 0;
-  for (const map of [MATCH_MAP, TRAINING_MAP]) {
+  for (const map of [MATCH_MAP, TRAINING_MAP, SKIRMISH_MAP]) {
     const folder = mapDecorFolder(map);
     const assets = mapDecorAssets(map);
     await mkdir(path.join(OUT, folder), { recursive: true });

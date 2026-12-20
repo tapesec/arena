@@ -22,6 +22,8 @@ export function HomeScreen() {
   const invited = useHudStore((s) => !!s.invite);
   const notice = useHudStore((s) => s.homeNotice);
   const startTraining = useHudStore((s) => s.startTraining);
+  const joinSkirmish = useHudStore((s) => s.joinSkirmish);
+  const xp = useHudStore((s) => s.xp);
   const play = () => {
     if (!playerName) return;
     // Retenu par le navigateur, même s'il s'agit du pseudo proposé par défaut.
@@ -106,6 +108,22 @@ export function HomeScreen() {
         <button type="submit" className="primary-button" disabled={!playerName}>
           {t("home.play")}
         </button>
+        <button
+          type="button"
+          className="primary-button home-skirmish"
+          disabled={!playerName}
+          onClick={() => {
+            if (!playerName) return;
+            setPlayerName(playerName);
+            enterMobileFullscreen();
+            audio.unlock();
+            audio.play(UI_SOUNDS.click);
+            joinSkirmish();
+          }}
+        >
+          {t("home.skirmish")}
+        </button>
+        <p className="home-xp">{t("home.xp", { xp })}</p>
         <button
           type="button"
           className="secondary-button home-training"

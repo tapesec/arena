@@ -1,5 +1,5 @@
 import type { AnimationGroup } from "@babylonjs/core/Animations/animationGroup";
-import { normalizeAngle } from "@arena/shared";
+import { CAST_PUSHBACK, normalizeAngle } from "@arena/shared";
 import { casterLength, castTimeOf, clipAt, legacyCastGesture, type AbilityAnimation, type ClassAnimationTuning, type TargetReaction } from "./abilityAnimations";
 import type { PlayingAbility } from "./abilityEffects";
 import type { CharacterAnimationSet } from "./characterAssets";
@@ -96,6 +96,8 @@ export interface AnimationInput {
   castAbility: string;
   castElapsed: number;
   castDuration: number;
+  // Number of the cast (see the server's castSeq); without it (labs), a big drop of the elapsed time means a new cast.
+  castSeq?: number;
   stunned: boolean;
   rooted: boolean;
   // Under Word of Rest: staggering run while moving.
@@ -155,7 +157,7 @@ export class CharacterAnimator {
   } | null = null;
   private runs = 0;
   // Incantation vue à la mise à jour précédente, pour reconnaître une nouvelle incantation du même sort.
-  private lastCast = { abilityId: "", elapsed: 0 };
+  private lastCast: { abilityId: string; elapsed: number; seq?: number } = { abilityId: "", elapsed: 0 };
   // When the cast clock last moved (performance clock, seconds).
   private castMovedAt = 0;
 
@@ -374,13 +376,16 @@ export class CharacterAnimator {
     const now = performance.now() / 1000;
     const casting = input.alive ? input.castAbility : "";
     const entry = casting ? this.castGesture(casting) : null;
-    // Nouvelle incantation : un autre sort, ou le même relancé (son temps écoulé repart de zéro).
-    const fresh = casting !== this.lastCast.abilityId || input.castElapsed + 0.05 < this.lastCast.elapsed;
+    // New cast: another spell, or the same one cast again (its elapsed time back to zero). A hit sets a cast back by
+    // at most CAST_PUSHBACK: a smaller step back is the same cast going on (the gesture re-syncs below).
+    const fresh =
+      casting !== this.lastCast.abilityId ||
+      (input.castSeq !== undefined ? input.castSeq !== this.lastCast.seq : input.castElapsed + CAST_PUSHBACK + 0.05 < this.lastCast.elapsed);
     // The cast clock stops when the server does (finale announcement, Kraken intro): the gesture then holds where the
     // cast is instead of re-syncing back again and again (its sounds restarting).
     if (fresh || input.castElapsed !== this.lastCast.elapsed) this.castMovedAt = now;
     const frozen = !!casting && now - this.castMovedAt > CAST_FROZEN_AFTER;
-    this.lastCast = { abilityId: casting, elapsed: input.castElapsed };
+    this.lastCast = { abilityId: casting, elapsed: input.castElapsed, seq: input.castSeq };
     // Le temps d'incantation reçu peut différer du temps normal : l'horloge suit la progression de l'incantation.
     const castClock = input.castElapsed * (castTimeOf(casting) / Math.max(input.castDuration, 0.1));
     if (entry && fresh) this.startSequence(casting, entry, now - castClock, false);

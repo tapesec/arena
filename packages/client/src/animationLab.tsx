@@ -15,7 +15,7 @@ import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { AnimationGroup } from "@babylonjs/core/Animations/animationGroup";
 import { Scene } from "@babylonjs/core/scene";
-import { CLASS_LIST, CLASSES, EFFECTS, classCatalogue, getAbility, strikesOf, zoneRadius, guardConeOf, knockbackArc, knockbackOf, leapArc, leapOf, pullOf, pullProgress, type ClassId, type EffectKind } from "@arena/shared";
+import { CLASS_LIST, CLASSES, EFFECTS, classCatalogue, getAbility, haloOf, strikesOf, zoneRadius, type CombatEvent, guardConeOf, knockbackArc, knockbackOf, leapArc, leapOf, pullOf, pullProgress, type ClassId, type EffectKind } from "@arena/shared";
 import {
   MAX_RATE,
   MIN_RATE,
@@ -51,9 +51,12 @@ import {
   type TargetReaction,
 } from "./game/abilityAnimations";
 import { CharacterAnimator, framesPerSecond, type AnimationInput } from "./game/CharacterAnimator";
-import { ABILITY_FX, PROJECTILE_TRAVEL_TIME, isProjectile, launchDelay, projectileDelay, setGestureLengthLookup, setProjectileLookup } from "./game/spellFx";
+import { ABILITY_FX, PROJECTILE_TRAVEL_TIME, isProjectile, shootsBolts, launchDelay, projectileDelay, setGestureLengthLookup, setProjectileLookup } from "./game/spellFx";
 import { SpellEffects } from "./game/SpellEffects";
-import { codeImpact, codeProjectile, codeSoundTracks, codeStatus, codeZone } from "./game/codeVisuals";
+import { HOLY_SPELLS, type HolyActor } from "./game/holyFx";
+import { MELEE_SPELLS, type MeleeActor } from "./game/meleeFx";
+import { SHOT_CLIP, createShotGesture, liveBonePosition, setShotTimeScale, type ShotGesture } from "./game/shotGesture";
+import { BODY_CENTER, codeImpact, codeProjectile, codeSoundTracks, codeStatus, codeZone } from "./game/codeVisuals";
 import { ABILITY_SOUNDS, type Cue } from "./game/codeSounds";
 import { COMMON_SOUND_CHOICES, audio, type CommonSoundChoice } from "./audio/AudioManager";
 import samples from "./audio/samples.json";
@@ -312,6 +315,11 @@ const LAB_LIGHTING: Lighting = {
   sun: { direction: new Vector3(-0.4, -1, -0.6), intensity: 1.6, diffuse: Color3.White() },
 };
 
+// Speed (m/s) of the run played in place under the preview of a caster's bolt: the forward jog.
+const BOLT_PREVIEW_RUN = 5.36;
+// Slow motion of the bolt's preview (a quarter of the speed).
+const BOLT_PREVIEW_SLOW = 0.25;
+
 class Stage {
   private engine: Engine;
   private scene: Scene;
@@ -421,6 +429,9 @@ class Stage {
     this.targetHolder = new TransformNode("targetHolder", this.scene);
     this.targetHolder.rotation.y = Math.PI;
     this.targetHolder.position.z = 6;
+    // Point aimed at by the preview of a caster's bolt at a target behind it (no dummy there).
+    this.behindPoint = new TransformNode("behindPoint", this.scene);
+    this.behindPoint.position.set(1.5, 0, -8);
     this.assets = new CharacterAssets(this.scene, LIBRARIES);
     this.fx = new ParticleFactory(this.scene);
     // Le sol de la page est plat.
@@ -476,6 +487,10 @@ class Stage {
 
   async load(classId: string): Promise<CharacterInstance | null> {
     const build = ++this.build;
+    this.classId = classId;
+    this.shot?.dispose();
+    this.shot = null;
+    this.shotOf = null;
     this.effects.stopAll();
     this.targetFx.stopAll();
     this.stopFx();
@@ -545,7 +560,10 @@ class Stage {
     const ability = getAbility(this.abilityId);
     const leap = sinceRelease !== null && sinceRelease >= 0 ? leapOf(ability) : undefined;
     const arc = leap ? leapArc(leap, this.distance, sinceRelease!) : { travelled: 0, height: 0 };
-    this.holder.position.z = arc.travelled;
+    // A blink (Light Step): the caster is there at once, a moment after the release (as the server moves it).
+    const blink = ability?.effects.find((effect) => effect.type === "blink");
+    const blinked = blink && sinceRelease !== null && sinceRelease >= BLINK_PREVIEW_DELAY && sinceRelease < BLINK_PREVIEW_STAY ? blink.distance : 0;
+    this.holder.position.z = arc.travelled + blinked;
     this.holder.position.y = arc.height;
     const cone = leap && sinceRelease! >= leap.airTime ? guardConeOf(ability) : undefined;
     if (cone) {
@@ -562,7 +580,8 @@ class Stage {
         const material = new StandardMaterial("guardCone", this.scene);
         material.disableLighting = true;
         material.backFaceCulling = false;
-        material.emissiveColor = ABILITY_FX[this.abilityId]?.color ?? new Color3(1, 0.9, 0.5);
+        // Blue, as in game (PlayerVisual.updateGuardCone).
+        material.emissiveColor = new Color3(0.25, 0.55, 1);
         material.alpha = GUARD_CONE_ALPHA;
         mesh.material = material;
         this.coneMesh = mesh;
@@ -627,6 +646,139 @@ class Stage {
   }
 
   // Arrête la boucle de la compétence : le personnage reste dans sa pose d'attente.
+  // Caster's basic attack (Animations tab, in the waiting pose): the gesture of the free hand and the bolt, at the
+  // target dummy in front or at a point behind (the torso turns towards it).
+  private classId = "";
+  private behindPoint: TransformNode;
+  private shot: ShotGesture | null = null;
+  private shotOf: CharacterInstance | null = null;
+  // The caster runs in place meanwhile.
+  boltRunning = false;
+  // Slow motion of the gesture and the bolt (the run keeps its pace).
+  setBoltSlow(slow: boolean) {
+    const scale = slow ? BOLT_PREVIEW_SLOW : 1;
+    setShotTimeScale(scale);
+    this.codeFx.bolts.timeScale = scale;
+  }
+  playBolt(behind: boolean) {
+    const instance = this.instance;
+    if (!instance || !shootsBolts(this.classId)) return;
+    this.ensureShot(instance);
+    const target = behind ? this.behindPoint : this.targetHolder;
+    const aim = new Vector3();
+    this.shot?.play(() => aim.copyFrom(target.getAbsolutePosition()));
+    const hand = this.shot?.hand;
+    // Without a hand bone, from the caster's chest (as in the game).
+    const chest = () => this.holder.getAbsolutePosition().add(new Vector3(0, BODY_CENTER, 0));
+    this.codeFx.basicBolt(this.classId, () => (hand ? liveBonePosition(hand) : chest()), target);
+  }
+
+  private ensureShot(instance: CharacterInstance) {
+    if (this.shotOf === instance) return;
+    this.shot?.dispose();
+    this.shot = createShotGesture(this.scene, this.holder, instance.bones, instance.animations.get(SHOT_CLIP));
+    this.shotOf = instance;
+  }
+
+  // The Priest's Smite and Light Step (HolyFx; in a match the game drives it): the caster and the dummy stand for its
+  // characters, and the outcomes the server would send are played at their times.
+  private holyCast: { elapsed: number; duration: number } | null = null;
+  private holyActors: { caster: HolyActor; target: HolyActor } | null = null;
+  private holyEvents: { at: number; event: CombatEvent }[] = [];
+  private holyClock = 0;
+  // Number of the cast shown (one more at each cast), as the server's castSeq.
+  holySeq = 0;
+
+  private holy(): { caster: HolyActor; target: HolyActor } {
+    if (this.holyActors) return this.holyActors;
+    const lab = this;
+    const caster: HolyActor = {
+      sessionId: "lab-caster",
+      root: this.holder,
+      isAlive: true,
+      get state() {
+        const cast = lab.holyCast && HOLY_SPELLS.has(lab.abilityId) ? lab.holyCast : null;
+        return { castAbility: cast ? lab.abilityId : "", castElapsed: cast?.elapsed ?? 0, castDuration: cast?.duration ?? 0, castTarget: cast ? CODE_DUMMY : "", castSeq: lab.holySeq };
+      },
+      hasEffect: () => false,
+      handPosition: (out, which = "free") => {
+        if (this.instance && which === "free") this.ensureShot(this.instance);
+        const hand = which === "free" ? this.shot?.hand : this.instance?.bones.get("hand_r");
+        if (hand && !hand.isDisposed()) return out.copyFrom(liveBonePosition(hand));
+        return out.copyFrom(this.holder.getAbsolutePosition()).addInPlaceFromFloats(0, BODY_CENTER, 0);
+      },
+    };
+    const target: HolyActor = {
+      sessionId: CODE_DUMMY,
+      root: this.targetHolder,
+      isAlive: true,
+      state: { castAbility: "", castElapsed: 0, castDuration: 0, castTarget: "", castSeq: 0 },
+      hasEffect: () => false,
+      handPosition: (out) => out.copyFrom(this.targetHolder.getAbsolutePosition()).addInPlaceFromFloats(0, BODY_CENTER, 0),
+    };
+    this.holyActors = { caster, target };
+    return this.holyActors;
+  }
+
+  // The Guardian's blows (MeleeFx; in a match the game drives it): the caster's weapon leaves its trail, and its blows
+  // land on the dummy as the server's outcomes would.
+  private meleeActors(): { caster: MeleeActor; target: MeleeActor } {
+    const lab = this;
+    return {
+      caster: {
+        sessionId: "lab-caster",
+        root: this.holder,
+        isAlive: true,
+        get camp() {
+          return lab.camp;
+        },
+        get character() {
+          return lab.instance;
+        },
+        get state() {
+          return { classId: lab.classId, charging: false };
+        },
+      },
+      target: { sessionId: CODE_DUMMY, root: this.targetHolder, isAlive: true, camp: 1, character: null, state: { classId: "", charging: false } },
+    };
+  }
+
+  private releaseMelee() {
+    const { caster, target } = this.meleeActors();
+    this.codeFx.melee.onAbility(this.abilityId, caster, target);
+    if (this.abilityId === "powerStrike") {
+      this.codeFx.melee.onCombat({ kind: "damage", sourceId: caster.sessionId, targetId: target.sessionId, abilityId: "powerStrike", amount: 1, melee: true }, caster, target);
+    }
+  }
+
+  private tickHoly(dt: number) {
+    const melee = this.meleeActors();
+    this.codeFx.melee.update(dt, [melee.caster]);
+    this.holyClock += dt;
+    const { caster, target } = this.holy();
+    const byId = (id: string) => (id === caster.sessionId ? caster : id === target.sessionId ? target : undefined);
+    for (let i = this.holyEvents.length - 1; i >= 0; i--) {
+      const due = this.holyEvents[i];
+      if (due.at > this.holyClock) continue;
+      this.holyEvents.splice(i, 1);
+      this.codeFx.holy.onCombat(due.event, byId(due.event.sourceId), byId(due.event.targetId));
+    }
+    this.codeFx.holy.update(dt, [caster, target], byId);
+  }
+
+  // The spell goes off: what the server would send next (Smite's strikes, Light Step's heals on the caster).
+  private releaseHoly() {
+    const { caster, target } = this.holy();
+    const ability = getAbility(this.abilityId);
+    const onTarget = this.abilityId === "smite";
+    this.codeFx.holy.onAbility(this.abilityId, caster, onTarget ? target : caster);
+    const strikes = strikesOf(ability);
+    const halo = haloOf(ability);
+    const event = (kind: CombatEvent["kind"]): CombatEvent => ({ kind, sourceId: caster.sessionId, targetId: onTarget ? target.sessionId : caster.sessionId, abilityId: this.abilityId, amount: 1 });
+    if (strikes) for (let i = 0; i < strikes.count; i++) this.holyEvents.push({ at: this.holyClock + i * strikes.interval, event: event("damage") });
+    if (halo) for (let t = 0; t < halo.duration - 1e-3; t += halo.interval) this.holyEvents.push({ at: this.holyClock + BLINK_PREVIEW_DELAY + t, event: event("heal") });
+  }
+
   rest() {
     if (this.resting) return;
     this.mode = "play";
@@ -1007,6 +1159,9 @@ class Stage {
   }
 
   private restart() {
+    // The Priest's spells shown by HolyFx stop with the rest: no cast left on, no strike still to come.
+    this.holyCast = null;
+    this.holyEvents = [];
     const instance = this.instance;
     if (!instance) return;
     this.effects.stopAll();
@@ -1108,6 +1263,7 @@ class Stage {
   private tick(dt: number) {
     this.fx.update();
     this.codeFx.update(dt);
+    this.tickHoly(dt);
     this.codeFx.updateScenery(dt);
     this.tickCodeStatus(dt, this.mode === "play" && !this.workshop && this.sequence ? this.sequence.time : null);
     this.clock += dt;
@@ -1135,7 +1291,8 @@ class Stage {
         this.onFrame?.({ playhead: null, cast: null });
         return;
       }
-      animator.update(this.idleInput());
+      // Preview of a caster's bolt on the run: the run plays in place.
+      animator.update(this.boltRunning ? { ...this.idleInput(), forward: BOLT_PREVIEW_RUN } : this.idleInput());
       this.onFrame?.({ playhead: null, cast: null });
       return;
     }
@@ -1174,6 +1331,8 @@ class Stage {
         zoneParticles: !!entry.zone?.length,
       };
       this.codeFx.play(this.abilityId, this.holder, target, tuned, undefined, this.instance);
+      if (HOLY_SPELLS.has(this.abilityId)) this.releaseHoly();
+      if (MELEE_SPELLS.has(this.abilityId)) this.releaseMelee();
       // Résurrection de zone : le mannequin fait l'allié relevé (en jeu, à la réception de son événement de combat).
       this.codeFx.revived(this.abilityId, target, tuned.impact);
       if (getAbility(this.abilityId)?.effects.some((effect) => effect.type === "damage")) this.codeFx.magicHit(this.abilityId, target, tuned.impact);
@@ -1203,6 +1362,8 @@ class Stage {
       this.zoneFx.stopAll();
     }
     const casting = cycle.phase === "cast";
+    if (casting && !this.holyCast) this.holySeq++;
+    this.holyCast = casting ? { elapsed: cycle.time, duration: castTime } : null;
     animator.update({ ...this.idleInput(), castAbility: casting ? this.abilityId : "", castElapsed: casting ? cycle.time : 0, castDuration: castTime });
     instance.setStowed(casting || animator.performingAbility);
     instance.setPlaying(animator.performingAbility && INSTRUMENT_ANIMATIONS.has(animator.currentAnimation));
@@ -1475,6 +1636,9 @@ const MARK_HOLD = 2.5;
 
 // Identifiant du mannequin pour les visuels d'état du code.
 const CODE_DUMMY = "lab-target";
+// Light Step in preview: the caster is moved this many seconds after the release, and back after BLINK_PREVIEW_STAY.
+const BLINK_PREVIEW_DELAY = 0.05;
+const BLINK_PREVIEW_STAY = 3.5;
 
 // Instant de l'animation de réaction (secondes dans l'animation) à un instant après l'impact.
 function reactionClipTime(reaction: TargetReaction, time: number): number {
@@ -1498,13 +1662,12 @@ function abilityName(id: string): string {
   return getAbility(id)?.name ?? id;
 }
 
-// What the ability does, shown when hovering its line in the list: its description, then cost, range and cooldown.
+// What the ability does, shown when hovering its line in the list: its description, then range and cooldown.
 function abilityTooltip(id: string): string | undefined {
   const ability = getAbility(id);
   if (!ability) return undefined;
   const details: string[] = [];
   if (ability.draft) details.push("en préparation, pas encore jouable");
-  if (ability.cost > 0) details.push(`${ability.cost} ${ability.resource === "mana" ? "mana" : "endurance"}`);
   if (ability.target === "self" || ability.target === "enemiesAround") details.push(ability.radius ? `autour de soi, ${ability.radius} m` : "sur soi");
   else if (ability.minRange) details.push(`portée ${ability.minRange} à ${ability.range} m`);
   else details.push(ability.melee || ability.meleeStrike ? "au contact" : `portée ${ability.range} m`);
@@ -1765,6 +1928,9 @@ function AnimationLab() {
   const [fxCompare, setFxCompare] = useState(false);
   const [requests, setRequests] = useState<ParticleRequest[]>([]);
   const [classId, setClassId] = useState<ClassId>(initial?.classId ?? "arcaniste");
+  // Preview of a caster's bolt on the run (see Stage.playBolt).
+  const [boltRunning, setBoltRunning] = useState(false);
+  const [boltSlow, setBoltSlow] = useState(false);
   const [abilityId, setAbilityId] = useState(initial?.abilityId ?? "firebolt");
   const [instance, setInstance] = useState<CharacterInstance | null>(null);
   const [saved, setSaved] = useState<AnimationTuning | null>(null);
@@ -2897,6 +3063,35 @@ function AnimationLab() {
       </div>
       {tab === "animations" && (
         <div className="lab-panel">
+          {shootsBolts(classId) && (
+            <div className="lab-moments">
+              <span>Trait de base :</span>
+              <button onClick={() => (rest(), stageRef.current?.playBolt(false))}>▶ Cible devant</button>
+              <button onClick={() => (rest(), stageRef.current?.playBolt(true))}>▶ Cible derrière</button>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={boltRunning}
+                  onChange={(event) => {
+                    setBoltRunning(event.target.checked);
+                    if (stageRef.current) stageRef.current.boltRunning = event.target.checked;
+                  }}
+                />{" "}
+                En courant
+              </label>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={boltSlow}
+                  onChange={(event) => {
+                    setBoltSlow(event.target.checked);
+                    stageRef.current?.setBoltSlow(event.target.checked);
+                  }}
+                />{" "}
+                Ralenti ×4
+              </label>
+            </div>
+          )}
           {entry ? (
             <>
               <div className="lab-moments">

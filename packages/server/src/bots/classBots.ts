@@ -38,19 +38,16 @@ const GROUP_HEAL_RADIUS = getAbility("groupHeal")?.radius ?? 30;
 
 // Les ordres ponctuels (réveiller, buffer) sont abandonnés s'ils ne sont pas faits dans ce délai (secondes).
 const ONE_SHOT_ORDER_DURATION = 10;
+// "Speed up my cooldowns": the Bard sings Second Wind near the player at most this long (seconds), so that a long
+// cooldown (an ultimate) does not keep him on a leash.
+const SECOND_WIND_ORDER_DURATION = 30;
 // Portée à laquelle les soigneurs et le Barde se placent pour lancer un sort à un allié (portée des sorts : 30 m).
 const SUPPORT_REACH = 28;
 const SUPPORT_APPROACH = 24;
 
-// Coût en mana d'une compétence (pour refuser un ordre faute de mana).
-function manaCost(abilityId: string): number {
-  return getAbility(abilityId)?.cost ?? 0;
-}
-
-// La ressource du joueur (mana ou endurance) est pleine.
-function resourceFull(player: PlayerRuntime): boolean {
-  const state = player.state;
-  return player.classDef.resource === "mana" ? state.mana >= state.maxMana : state.endurance >= state.maxEndurance;
+// No ability of the player is cooling down: the song of Second Wind would bring it nothing ("hasten" order).
+function cooldownsDone(player: PlayerRuntime, now: number): boolean {
+  return ![...player.cooldowns.values()].some((readyAt) => readyAt > now);
 }
 
 // Distance que les lanceurs de sorts cherchent à garder avec l'ennemi (la portée des sorts est de 30 m).
@@ -460,7 +457,7 @@ class PretreBot extends CasterBot {
         hurt && { name: "soigne", score: 45 + 35 * Math.min(1, need(hurt)), act: () => this.healAlly(hurt) },
         rusher && { name: "recule devant la mêlée", score: 60, act: () => this.flee([rusher]) },
         dead && safe && { name: "relève un mort", score: 50, act: () => this.raise(dead) },
-        self.state.mana > 500 && { name: "buffe", score: 30, act: () => this.buffAllies() },
+        { name: "buffe", score: 30, act: () => this.buffAllies() },
         enemy && this.distanceTo(enemy) < this.minDistanceFrom(enemy) && { name: "s'écarte", score: 25, act: () => this.flee([enemy]) },
         { name: "suit le plan", score: 10, act: () => this.advance() },
       ],
@@ -541,7 +538,7 @@ class PretreBot extends CasterBot {
     }
 
     // 6. Buffs, en gardant de quoi soigner.
-    if (self.state.mana > 500 && this.buffAllies()) return;
+    if (this.buffAllies()) return;
 
     // 7. Rester loin des ennemis, près des alliés.
     const enemy = this.nearest(this.enemies());
@@ -551,8 +548,6 @@ class PretreBot extends CasterBot {
 
   protected refuseOrder(kind: OrderId, issuer: PlayerRuntime): OrderReply | null {
     if (kind === "heal" && issuer.state.hp >= issuer.state.maxHp) return "full";
-    if (kind === "heal" && this.self.state.mana < manaCost("heal")) return "noMana";
-    if (kind === "buff" && this.self.state.mana < Math.min(...this.missingBuffs(issuer).map(manaCost))) return "noMana";
     return null;
   }
 
@@ -639,7 +634,7 @@ class BardeBot extends CasterBot {
     const allies = this.allies();
     const enemies = this.enemies();
     const threats = this.meleeThreats(CASTER_DANGER_RADIUS);
-    const order = this.order?.kind === "resource" || this.order?.kind === "awaken" || this.order?.kind === "buff";
+    const order = this.order?.kind === "hasten" || this.order?.kind === "awaken" || this.order?.kind === "buff";
     const mezzed = allies.find((a) => a !== self && a.has("mez") && this.distanceTo(a) <= SUPPORT_REACH);
     const hindered = allies.filter((a) => a.has("root") || a.has("snare")).length;
     const mezGroup = this.bestGroup(AOE_MEZ_RADIUS, (e) => !e.has("immuneMez"));
@@ -669,7 +664,7 @@ class BardeBot extends CasterBot {
         hitters.length > 0 && { name: "dégage un lanceur allié", score: 66, act: () => hitters.some((e) => this.tryUse("mez", e)) },
         caster && { name: "Oubli", score: aimedHp(caster) < 0.5 ? 68 : 60, act: () => this.tryUse("silence", caster) },
         approaching && { name: "endort la mêlée qui approche", score: 55, act: () => this.tryUse("mez", approaching) },
-        self.state.mana > 500 && { name: "buffe", score: 30, act: () => this.buffAllies() },
+        { name: "buffe", score: 30, act: () => this.buffAllies() },
         sheltering ? { name: "reste près du soigneur", score: 10, act: () => this.stop() } : { name: "tient sa distance", score: 10, act: () => void this.holdPosition() },
       ],
       urgentOnly,
@@ -723,7 +718,7 @@ class BardeBot extends CasterBot {
     if (approaching && this.tryUse("mez", approaching)) return;
 
     // 7. Buff dextérité, en gardant de quoi contrôler.
-    if (this.self.state.mana > 500 && this.buffAllies()) return;
+    if (this.buffAllies()) return;
 
     this.holdPosition();
   }
@@ -735,35 +730,32 @@ class BardeBot extends CasterBot {
   }
 
   protected refuseOrder(kind: OrderId, issuer: PlayerRuntime): OrderReply | null {
-    const mana = this.self.state.mana;
     if (kind === "awaken") {
       if (!issuer.has("mez")) return "notMezzed";
       if (!this.isReady("awaken")) return "cooldown";
-      if (mana < manaCost("awaken")) return "noMana";
     }
     // Vitesse : un Barde qui la chante déjà laisse l'ordre à un autre Barde (celui qui chante le second souffle).
-    if (kind === "speed" && this.self.state.song === "speedSong" && this.combat.now >= this.combatSongUntil && this.order?.kind !== "resource")
+    if (kind === "speed" && this.self.state.song === "speedSong" && this.combat.now >= this.combatSongUntil && this.order?.kind !== "hasten")
       return "alreadySinging";
-    if (kind === "resource" && resourceFull(issuer)) return "full";
-    if (kind === "resource" && this.self.state.song !== "secondWind" && mana < manaCost("secondWind")) return "noMana";
-    if (kind === "buff" && mana < manaCost("buffDexterity")) return "noMana";
+    if (kind === "hasten" && cooldownsDone(issuer, this.combat.now)) return "ready";
     return null;
   }
 
   protected orderDuration(kind: OrderId): number {
     // Vitesse : il suffit de reprendre le Chant de vitesse (voir receiveOrder).
     if (kind === "speed") return 0;
+    if (kind === "hasten") return SECOND_WIND_ORDER_DURATION;
     return kind === "awaken" || kind === "buff" ? ONE_SHOT_ORDER_DURATION : Infinity;
   }
 
-  // Réveille-moi, Buff please, et rester à portée de chant pour « besoin de mana ». Retourne vrai si le Barde s'en
+  // Réveille-moi, Buff please, et rester à portée de chant pour « accélère mes recharges ». Retourne vrai si le Barde s'en
   // occupe (déplacement ou sort).
   private obeyOrder(): boolean {
     const order = this.order;
     if (!order) return false;
     const issuer = order.issuer;
-    if (order.kind === "resource") {
-      if (resourceFull(issuer)) {
+    if (order.kind === "hasten") {
+      if (cooldownsDone(issuer, this.combat.now)) {
         this.order = null;
         return false;
       }
@@ -796,10 +788,10 @@ class BardeBot extends CasterBot {
   // Chant de second souffle en combat, Chant de vitesse sinon (décidé le 2026-11-21). En combat, le Chant de vitesse
   // ne sert plus aux alliés engagés (il se coupe dès qu'ils agissent ou sont touchés) : dès que deux alliés à portée de
   // chant sont engagés, le Barde passe au second souffle, et ne revient à la vitesse qu'après SONG_COMBAT_LINGER
-  // secondes sans allié engagé. Un ordre l'emporte : « besoin de mana » (second souffle) ou « vitesse » (Chant de
+  // secondes sans allié engagé. Un ordre l'emporte : « accélère mes recharges » (second souffle) ou « vitesse » (Chant de
   // vitesse pendant SPEED_ORDER_DURATION secondes).
   private ensureSong(preparing = false) {
-    if (this.order?.kind === "resource" && resourceFull(this.order.issuer)) this.order = null;
+    if (this.order?.kind === "hasten" && cooldownsDone(this.order.issuer, this.combat.now)) this.order = null;
     const now = this.combat.now;
     // Engagés : alliés (sans compter le Barde) qui ont agi ou été touchés récemment, avec un ennemi en vue (les buffs
     // de la préparation ne comptent pas).
@@ -811,7 +803,7 @@ class BardeBot extends CasterBot {
         : 0;
     if (engaged >= 2) this.combatSongUntil = now + SONG_COMBAT_LINGER;
     const wanted =
-      this.order?.kind === "resource"
+      this.order?.kind === "hasten"
         ? "secondWind"
         : now < this.speedOrderUntil || now >= this.combatSongUntil
           ? "speedSong"
@@ -860,8 +852,8 @@ class GardienBot extends BotBrain {
     const ward = this.chooseWard();
     const enemies = this.enemies();
     const attacked = !!ward && this.combat.now - ward.lastMeleeHitAt < 3;
-    // Réflexes instantanés, qui n'empêchent rien d'autre (le Gardien garde sa cible) : Garde, Interception (à
-    // débloquer), Cri de ralliement s'il ne prend pas l'endurance d'un Rempart à lancer.
+    // Réflexes instantanés (le Gardien garde sa cible) : Garde, Interception (à débloquer), Cri de ralliement s'il ne
+    // passe pas avant un Rempart à lancer. Chacun lance le global cooldown : ce qui suit attend la réflexion suivante.
     const rampart = this.shouldRampart(ward);
     if (ward && ward.getEffect("guarded")?.sourceId !== this.self.id) this.useAside("guard", ward);
     if (ward && attacked && this.hpRatio(ward) < 0.4) this.useAside("intercept", ward);
@@ -1040,7 +1032,7 @@ class GardienBot extends BotBrain {
 
   // Le joueur qui a demandé sa protection ; sinon le lanceur de sorts allié attaqué le plus récemment, sinon le plus
   // proche. Le protégé reste le même tant qu'il est vivant, à moins de 20 m, et attaqué (ou qu'aucun autre ne l'est) : changer
-  // de protégé à chaque coup reçu par un autre lanceur faisait reposer la Garde sans arrêt et vidait l'endurance
+  // de protégé à chaque coup reçu par un autre lanceur faisait reposer la Garde sans arrêt
   // (décidé le 2026-11-21).
   private chooseWard(): PlayerRuntime | undefined {
     if (this.order?.kind === "protect") return this.order.issuer;

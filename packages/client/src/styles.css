@@ -68,16 +68,13 @@ body,
   background: #3fae4f;
 }
 
-.bar-mana .bar-fill {
-  background: #3f6fd0;
-}
-
-.bar-endurance .bar-fill {
-  background: #c9a227;
-}
-
 .bar-cast .bar-fill {
   background: #b07ad6;
+}
+
+/* Cast set back by a hit (see CastBar). */
+.bar-cast.bar-pushed .bar-fill {
+  background: #f0d6ff;
 }
 
 .bar-text {
@@ -226,10 +223,6 @@ body,
 
 /* États : ressource manquante (pâlie), hors de portée ou de vue (voile rouge), mauvaise position (bord rouge),
    pas de cible ou neutralisé (grisée). */
-.slot-unaffordable .slot-icon {
-  opacity: 0.35;
-}
-
 .slot-range::after {
   content: "";
   position: absolute;
@@ -1758,15 +1751,6 @@ body,
 
 .group-tile-cast {
   color: #d9b8ff;
-}
-
-.group-tile-resource {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 4px;
-  background: rgba(0, 0, 0, 0.6);
 }
 
 /* En bas à droite, sous la rangée des buffs (sans la chevaucher). */
@@ -5572,4 +5556,169 @@ html.touch .training-map {
   45% { transform: translateX(-34px); opacity: 1; }
   75% { transform: translateX(34px); opacity: 1; }
   90% { opacity: 0; }
+}
+
+/* 3v3 format: lobby (camp, class, ready). */
+.skirmish-step {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+}
+.skirmish-step h2 {
+  margin: 0;
+  font-size: 15px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  opacity: 0.8;
+}
+.skirmish-camps {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 14px;
+}
+.skirmish-camp {
+  display: grid;
+  gap: 4px;
+  min-width: 190px;
+  padding: 12px 20px;
+  color: inherit;
+  font: inherit;
+  background: rgba(10, 9, 8, 0.72);
+  border: 2px solid rgba(255, 255, 255, 0.18);
+  border-radius: 8px;
+  cursor: pointer;
+}
+.skirmish-camp strong {
+  font-size: 19px;
+}
+.skirmish-camp span {
+  font-size: 13px;
+  opacity: 0.8;
+}
+.skirmish-camp-0 strong {
+  color: #ffd76a;
+}
+.skirmish-camp-1 strong {
+  color: #b9a4ff;
+}
+.skirmish-camp-mine.skirmish-camp-0 {
+  border-color: #ffd76a;
+  background: rgba(70, 52, 12, 0.8);
+}
+.skirmish-camp-mine.skirmish-camp-1 {
+  border-color: #b9a4ff;
+  background: rgba(38, 28, 78, 0.8);
+}
+.skirmish-camp:disabled:not(.skirmish-camp-mine) {
+  opacity: 0.45;
+  cursor: default;
+}
+.skirmish-cards {
+  grid-template-columns: repeat(2, minmax(0, 250px));
+  justify-content: center;
+}
+.skirmish-starter {
+  margin: 0;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  opacity: 0.7;
+}
+.skirmish-cards .lobby-abilities {
+  justify-content: center;
+}
+
+/* 3v3 format, in the match: score of the rounds, and the calls in the middle of the screen. */
+.round-score {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.round-score strong {
+  font-size: 20px;
+}
+.round-shrink {
+  margin-left: 8px;
+  color: #ff9a7a;
+}
+.round-call {
+  position: absolute;
+  top: 24%;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 54px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: #fff3d0;
+  text-shadow:
+    0 2px 0 rgba(0, 0, 0, 0.7),
+    0 0 26px rgba(0, 0, 0, 0.85);
+  white-space: nowrap;
+  pointer-events: none;
+  animation: round-call-in 0.28s ease-out;
+}
+.round-call-count {
+  font-size: 120px;
+  color: #ffd76a;
+}
+.round-call-fight,
+.round-call-won {
+  color: #ffd76a;
+}
+.round-call-lost {
+  color: #ff8d7a;
+}
+@keyframes round-call-in {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) scale(1.5);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-50%) scale(1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .round-call {
+    animation: none;
+  }
+}
+
+/* Home: the 3v3 format and the experience earned in it. */
+.home-xp {
+  margin: 6px 0 0;
+  font-size: 13px;
+  text-align: center;
+  opacity: 0.85;
+}
+.end-xp .end-big {
+  color: #ffd76a;
+}
+/* At the top of the screen: the 3v3 format has no count of survivors (decided on 2026-12-20). */
+.phase-banner.round-score {
+  padding: 4px 14px;
+  font-size: 14px;
+}
+/* 3v3: the announcement of a death right under the score of the rounds (it ends about 142 px lower), and the result
+   of the round under it, so the two never overlap (the last death of a round and its result come together). */
+.kill-announce.kill-announce-high {
+  top: 54px;
+}
+.round-call-won,
+.round-call-lost,
+.round-call-draw {
+  top: max(24%, 216px);
+}
+/* The whole lobby in one screen: smaller portraits than in the 8v8 choice. */
+.skirmish-cards {
+  grid-template-columns: repeat(2, minmax(0, 190px));
+}
+.skirmish-lobby.lobby-screen {
+  gap: 10px;
+}
+.skirmish-lobby .lobby-body {
+  gap: 12px;
 }

@@ -104,6 +104,9 @@ interface CastPlate {
   abilityId: string;
   elapsed: number;
   duration: number;
+  // Number of the cast and the last elapsed time the server sent (the bar runs on its own in between).
+  seq: number;
+  served: number;
 }
 
 interface Bubble {
@@ -289,19 +292,17 @@ export class WorldOverlay {
   }
 
   // Affiche (ou retire, avec un abilityId vide) l'incantation d'un joueur sous son nom.
-  setCast(playerId: string, anchor: TransformNode, abilityId: string, elapsed: number, duration: number) {
+  setCast(playerId: string, anchor: TransformNode, abilityId: string, elapsed: number, duration: number, seq: number) {
     const current = this.casts.get(playerId);
     if (!abilityId || duration <= 0) {
       current?.element.remove();
       this.casts.delete(playerId);
       return;
     }
-    if (current?.abilityId === abilityId) {
-      // Recalage sur le serveur s'il est en avance, ou nettement en retard (nouvelle incantation du même sort).
-      // Une valeur proche de zéro alors que la barre est avancée : le sort a été relancé.
-      if (elapsed > current.elapsed || elapsed < current.elapsed - 0.3 || (elapsed < 0.1 && current.elapsed > 0.2)) {
-        current.elapsed = elapsed;
-      }
+    if (current?.abilityId === abilityId && current.seq === seq) {
+      // Re-synced when the server is ahead, or when its value went back (a hit set the cast back, see castPushback).
+      if (elapsed > current.elapsed || elapsed < current.served) current.elapsed = elapsed;
+      current.served = elapsed;
       current.duration = duration;
       return;
     }
@@ -322,7 +323,7 @@ export class WorldOverlay {
     bar.append(fill);
     element.append(icon, bar);
     this.container.appendChild(element);
-    this.casts.set(playerId, { element, fill, anchor, abilityId, elapsed, duration });
+    this.casts.set(playerId, { element, fill, anchor, abilityId, elapsed, duration, seq, served: elapsed });
   }
 
   // Bulle de parole au-dessus d'un joueur (un bot qui répond à un ordre, ou l'ordre lui-même au-dessus du joueur) :

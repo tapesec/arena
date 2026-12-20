@@ -256,11 +256,10 @@ function MouseArt({ highlight }: { highlight: "wheel" | null }) {
 // 3. Sa classe (sa barre de compétences, l'ultime en 8) et la roue des ordres aux bots.
 function ClassSlide({ classId }: { classId: ClassId | "" }) {
   const classDef = classId ? getClass(classId) : undefined;
-  const resource = classDef?.resource === "endurance" ? "order.resourceEndurance" : "order.resourceMana";
   // « Protège-moi » ne sert pas à un Gardien (grisé, comme en jeu).
   const items = ORDERS.map((id) => ({
     id,
-    label: t((id === "resource" ? resource : `order.${id}`) as TextKey),
+    label: t(`order.${id}`),
     enabled: !(id === "protect" && classId === "gardien"),
   }));
   return (

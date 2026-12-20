@@ -12,6 +12,7 @@ import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import { seededRandom } from "./seededRandom";
+import type { SpellLight } from "./spellLights";
 import { createDefRegistry } from "./defRegistry";
 
 // Objets 3D (onglet « Objets 3D » de animation-lab.html), enregistrés dans objects3d.json : une forme simple
@@ -88,6 +89,10 @@ export interface ObjectDef {
   flicker: number;
   jag: number;
   span: number;
+  // Light it gives off (see SpellLight; decided on 2026-12-20, every effect lights the world): strength (0: none) and
+  // reach (m), of its color, following its opacity; it lights the ground and the characters, more where it is dark.
+  light: number;
+  lightRadius: number;
 }
 
 export const DEFAULT_OBJECT: ObjectDef = {
@@ -126,6 +131,8 @@ export const DEFAULT_OBJECT: ObjectDef = {
   flicker: 14,
   jag: 0.25,
   span: 80,
+  light: 0,
+  lightRadius: 4,
 };
 
 // Objets du jeu (dessinés jusqu'ici dans le code) convertis en réglages, comme point de départ.
@@ -167,6 +174,8 @@ export const BUILTIN_OBJECTS: Record<string, ObjectDef> = {
     endAlpha: 0,
     lifeHold: 0.25,
     fadeOut: 0,
+    light: 1.4,
+    lightRadius: 6,
   },
   pulseSphere: {
     ...DEFAULT_OBJECT,
@@ -182,6 +191,8 @@ export const BUILTIN_OBJECTS: Record<string, ObjectDef> = {
     endScale: 3,
     endAlpha: 0,
     fadeOut: 0,
+    light: 1.2,
+    lightRadius: 4.5,
   },
   meleeFlash: {
     ...DEFAULT_OBJECT,
@@ -259,6 +270,8 @@ export const BUILTIN_OBJECTS: Record<string, ObjectDef> = {
     appearScale: 1,
     fadeIn: 0,
     fadeOut: 0,
+    light: 0.8,
+    lightRadius: 3.5,
   },
   // A real lightning bolt that falls from the sky on the anchor point (the Priest's Smite).
   lightningBolt: {
@@ -279,6 +292,9 @@ export const BUILTIN_OBJECTS: Record<string, ObjectDef> = {
     fadeOut: 0.18,
     flicker: 24,
     jag: 0.05,
+    // Each bolt lights up the arena around its target for a moment.
+    light: 2.2,
+    lightRadius: 7,
   },
   sparkArcs: {
     ...DEFAULT_OBJECT,
@@ -295,6 +311,8 @@ export const BUILTIN_OBJECTS: Record<string, ObjectDef> = {
     appearScale: 1,
     fadeIn: 0.05,
     fadeOut: 0.15,
+    light: 0.8,
+    lightRadius: 3.5,
   },
   frostRing: {
     ...DEFAULT_OBJECT,
@@ -313,6 +331,8 @@ export const BUILTIN_OBJECTS: Record<string, ObjectDef> = {
     endScale: 7,
     endAlpha: 0,
     fadeOut: 0,
+    light: 0.8,
+    lightRadius: 4,
   },
 };
 
@@ -369,9 +389,16 @@ interface Live {
   // Arcs électriques : temps avant le prochain redessin, et arcs allumés à ce redessin.
   // top: where a lightning bolt comes from (kept from one redraw to the next).
   arcs: { wait: number; lit: boolean[]; top?: Vector3 } | null;
+  // Its opacity now (0 to 1), and the color of its light.
+  shine: number;
+  lightColor: Color3 | null;
 }
 
 const DEG = Math.PI / 180;
+// Height of an object's light above its anchor (m): an anchor at the feet would light the ground from inside it.
+const LIGHT_ABOVE = 0.6;
+// Reach of an object's light at most (m): one stretched to a wide zone would light the whole arena.
+const MAX_LIGHT_RADIUS = 10;
 // Matériaux gardés prêts au-delà desquels ceux qui ne servent plus sont détruits.
 const MAX_SPARE_MATERIALS = 48;
 // Modèles de formes gardés au-delà desquels ceux qui ne servent plus sont détruits.
@@ -444,11 +471,20 @@ export class Objects3D {
       remove: () => this.remove(live),
     };
     const angles = def.billboard && count > 1 && !arcs ? meshes.map((_, i) => (i / count) * Math.PI * 2) : null;
-    const live: Live = { object, angles, def, root, meshes, material, fit, age: 0, fading: null, arcs: arcs ? { wait: 0, lit: [] } : null };
+    const live: Live = { object, angles, def, root, meshes, material, fit, age: 0, fading: null, arcs: arcs ? { wait: 0, lit: [] } : null, shine: 0, lightColor: def.light > 0 ? Color3.FromHexString(def.color) : null };
     this.live.push(live);
     this.animate(live);
     if (live.arcs) this.draw(live);
     return object;
+  }
+
+  // The light of the objects that give some (ObjectDef.light), added to out: at their anchor, a little above it.
+  lights(out: SpellLight[]) {
+    for (const live of this.live) {
+      if (!live.lightColor || live.shine <= 0.01 || !live.root.isEnabled()) continue;
+      const p = live.root.getAbsolutePosition();
+      out.push({ x: p.x, y: p.y + LIGHT_ABOVE, z: p.z, radius: Math.min(MAX_LIGHT_RADIUS, live.def.lightRadius * live.fit), intensity: live.def.light * live.shine, color: live.lightColor });
+    }
   }
 
   update(dt: number) {
@@ -633,6 +669,7 @@ export class Objects3D {
     const pulse = 1 - def.pulse * (0.5 - 0.5 * Math.cos(age * Math.PI * 2));
     const visibility = Math.max(0, Math.min(fadeIn, fadeOut) * (1 + (def.endAlpha - 1) * life) * pulse);
     live.meshes.forEach((mesh, i) => (mesh.visibility = live.arcs && !live.arcs.lit[i] ? 0 : visibility));
+    live.shine = Math.min(1, visibility);
   }
 
   private fadeOut(live: Live) {

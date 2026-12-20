@@ -192,6 +192,8 @@ export function ObjectEditor(props: {
           </label>
         </div>
         <Slider label="Opacité" value={def.alpha} min={0.02} max={1} step={0.01} onChange={(v) => set("alpha", v)} />
+        <Slider label="Lumière émise (0 : aucune ; éclaire le sol et les personnages, plus fort dans le noir)" value={def.light} min={0} max={3} step={0.05} onChange={(v) => set("light", v)} />
+        {def.light > 0 && <Slider label="Portée de la lumière" value={def.lightRadius} min={1} max={12} step={0.5} unit=" m" onChange={(v) => set("lightRadius", v)} />}
       </div>
 
       <div className="fx-group">

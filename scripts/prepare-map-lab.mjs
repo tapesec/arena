@@ -175,6 +175,18 @@ function kaykitCategory(folder, name) {
 
 const round = (v) => Math.round(v * 1000) / 1000;
 
+// Pieces whose own box would block too much: their blocking parts instead (centre and turn in the frame of the piece,
+// corners before the size of the decor; see mapWalk.ts, decorBoxes). The starting pen of the arena kit is open to the
+// sand: its two side walls, along the edges of its 30° sector, and its back wall (figures from build-arena-kit.py:
+// TRACK 12, PEN_ANGLE 30°, PEN_WALL 0.5, outer wall from 16.06 to 16.66).
+const PEN_EDGE = (15 * Math.PI) / 180;
+const COLLISION_PARTS = {
+  "arena-kit/Enclos_Depart": [
+    ...[-1, 1].map((side) => ({ x: round(side * 3.468), z: -1.906, ry: round(-side * PEN_EDGE), min: [-0.25, 0, -2.33], max: [0.25, 3.18, 2.33] })),
+    { x: 0, z: 0, ry: 0, min: [-4.312, 0, -4.66], max: [4.312, 3.18, -4] },
+  ],
+};
+
 // Regroupe le contenu d'une scène sous un nœud portant le nom de la pièce (comme build-assets.mjs).
 function wrapScene(doc, scene, name) {
   const node = doc.createNode(name);
@@ -244,6 +256,7 @@ async function buildLibrary({ pack, dir, hearthfold, ext, scale = 1, opaque, kay
       min: bounds.min.map(round),
       max: bounds.max.map(round),
       collision: defaultCollision(name, category, size, bounds.min, bounds.max, hearthfold, kaykit || opaque || tripo || arena),
+      ...(COLLISION_PARTS[`${pack}/${name}`] && { parts: COLLISION_PARTS[`${pack}/${name}`] }),
     });
     if (!doc) {
       doc = part;

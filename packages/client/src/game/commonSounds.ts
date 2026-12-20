@@ -98,7 +98,8 @@ export const ALERTS = {
 export const UI_SOUNDS = { click: "click", classSelect: "classSelect" } satisfies Record<string, SoundName>;
 // Musique des menus ; en partie, la musique des rives de la carte (voir MapStage.startAudio).
 // final : la finale du contrôle de zones, après l'annonce, en boucle jusqu'à la fin de la partie (décidé le 2026-12-06).
-export const MUSIC = { menu: "woodlandFantasy", final: "moveItOut", kraken: "valhallaAwaits" };
+// warDrums: under the fight of a 3v3 round (see ArenaAudio).
+export const MUSIC = { menu: "woodlandFantasy", final: "moveItOut", kraken: "valhallaAwaits", warDrums: "warDrums" };
 
 // Le Kraken (2026-12-08) : son encadré (joué jusqu'au bout), remous de son arrivée (coupés à la sortie), jaillissement
 // de la colonne d'eau, ping de la minicarte (joué PING_REPEAT fois, au rythme des cercles), et leurs volumes.
@@ -130,6 +131,8 @@ export const CATALOG_SOUNDS = {
   pickup: ["UI_Arcane_Popup_03", "UI_Arcane_Popup_Dismiss"],
 } as const;
 
-// A blow that lands in melee: auto attack, technique or Kick (not a poison tick).
-export const isMeleeBlow = (event: { abilityId: string; dot?: boolean }) =>
-  !event.dot && (event.abilityId === "auto" || event.abilityId === "kick" || MELEE_ABILITIES.has(event.abilityId));
+// A blow that lands in melee: auto attack, technique or Kick (not a poison tick). A caster's basic attack is a bolt
+// from afar: its damage comes without the server's melee flag (known even when the caster is out of sight).
+export const isMeleeBlow = (event: { abilityId: string; dot?: boolean; kind?: string; melee?: boolean }) =>
+  !event.dot &&
+  ((event.abilityId === "auto" && !(event.kind === "damage" && !event.melee)) || event.abilityId === "kick" || MELEE_ABILITIES.has(event.abilityId));

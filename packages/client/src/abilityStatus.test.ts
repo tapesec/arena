@@ -19,10 +19,6 @@ function self(overrides: Partial<SelfFrame> = {}, effects: EffectKind[] = []): S
     cast: null,
     effects: effects.map((kind) => ({ kind, remaining: 5, duration: 5, sourceId: "x", source: "x" }) as SelfFrame["effects"][number]),
     classId: "arcaniste",
-    mana: 1000,
-    maxMana: 1000,
-    endurance: 100,
-    maxEndurance: 100,
     attacking: false,
     song: "",
     queuedAbility: "",
@@ -41,10 +37,6 @@ function enemy(overrides: Partial<TargetFrame> = {}): TargetFrame {
     cast: null,
     effects: [],
     classId: "lame",
-    mana: 0,
-    maxMana: 0,
-    endurance: 100,
-    maxEndurance: 100,
     isSelf: false,
     isAlly: false,
     distance: 10,
@@ -68,12 +60,6 @@ test("mort, neutralisé ou en Charge : rien ne part", () => {
   for (const kind of ["mez", "stun", "rampart"] as const) assert.equal(state(firebolt, self({}, [kind]), enemy()), "disabled");
   assert.equal(state(firebolt, self({ charging: true }), enemy()), "disabled");
   assert.equal(state(firebolt, self({}, ["silenced"]), enemy()), "disabled");
-});
-
-test("ressource insuffisante, sauf pour couper son chant", () => {
-  assert.equal(state(ability("firebolt"), self({ mana: 0 }), enemy()), "unaffordable");
-  assert.equal(state(ability("speedSong"), self({ mana: 0 }), null), "unaffordable");
-  assert.equal(state(ability("speedSong"), self({ mana: 0, song: "speedSong" }), null), "ready");
 });
 
 test("pas de cible qui convienne", () => {

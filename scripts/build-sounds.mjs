@@ -42,6 +42,8 @@ const MUSIC = {
   valhallaAwaits: { source: "music/Valhalla_Awaits_Battle_Ambient.mp3" },
   // Tutoriel, arène d'entraînement (2026-12-11) : Pixabay, « Medieval Music » (Kiravale).
   medievalMusic: { source: "music/kiravale-medieval-music-593694.mp3", trim: true },
+  // War drums under the fight of a 3v3 round (2026-12-20, in the place of the arena's music): ElevenLabs, a loop.
+  warDrums: { source: "music/War_Drums_ElevenLabs.wav" },
 };
 // Seuil sous lequel la fin d'un morceau est considérée comme du silence.
 const SILENCE = 0.002;

@@ -21,7 +21,12 @@ import "./overlayIcons";
 import * as P from "./particles";
 import { ParticleFactory, type Recipe } from "./particles";
 import { oneShot, recipeById } from "./particleDefs";
-import { ABILITY_FX, PROJECTILE_TRAVEL_TIME, WEAPON_THROWS, isProjectile, launchDelay, projectileDelay, setGestureLengthLookup, setProjectileLookup, type AbilityFx } from "./spellFx";
+import { ABILITY_FX, BOLT_COLORS, PROJECTILE_TRAVEL_TIME, WEAPON_THROWS, isProjectile, launchDelay, projectileDelay, setGestureLengthLookup, setProjectileLookup, type AbilityFx } from "./spellFx";
+import { BoltFx } from "./boltFx";
+import { HOLY_SPELLS, HolyFx } from "./holyFx";
+import { FxMarks } from "./fxMarks";
+import { MELEE_SPELLS, MeleeFx, STEEL } from "./meleeFx";
+import type { SpellLight } from "./spellLights";
 import { AFFLICTIONS, AREA_REVIVE, BODY_CENTER, OWN_AFFLICTION, VISUALS, type CodeVisual } from "./codeVisuals";
 
 // Moments réglés sur la page de réglage pour une compétence (par défaut, d'après animationTuning.json) : ils
@@ -100,7 +105,27 @@ interface TransientEffect {
   onCancel?(): void;
   // Forme de la réserve : rendue à la réserve à la fin au lieu d'être détruite.
   pool?: PooledShape;
+  // The light it gives off around its mesh (see SpellLight): color, reach (m), strength at this progress.
+  light?: { color: Color3; radius: number; intensity(progress: number): number };
 }
+
+// A flash of light without a mesh of its own (the impact of a spell whose visuals are tuned elsewhere).
+interface Flash {
+  at: Vector3;
+  color: Color3;
+  radius: number;
+  peak: number;
+  age: number;
+  duration: number;
+}
+
+// Light of the spells (see SpellLight): a projectile in flight, the burst on its target, a zone, the beam.
+const PROJECTILE_LIGHT = { radius: 4.5, intensity: 1 };
+const PULSE_LIGHT = { radius: 3.5, intensity: 1 };
+const AREA_LIGHT = { margin: 1.5, intensity: 0.9 };
+const BEAM_LIGHT = { radius: 6, intensity: 1.4 };
+const SLASH_LIGHT = { radius: 3, intensity: 0.8 };
+const FLASH_LIGHT = { radius: 4, intensity: 1.1, duration: 0.5 };
 
 // Formes des effets passagers les plus fréquents (chaque sort, chaque coup spécial) : gardées en réserve et réutilisées.
 // Créer un maillage et son matériau prenait 0,5 à 1 ms à chaque fois, de quoi saccader dans les grosses mêlées.
@@ -115,10 +140,18 @@ interface PooledMesh {
 // et liens entre un Gardien et le joueur qu'il protège.
 export class SpellEffects {
   private effects: TransientEffect[] = [];
+  private flashes: Flash[] = [];
   private pools = new Map<PooledShape, PooledMesh[]>();
   private guardLinks = new Map<string, LinesMesh>();
   // Grappling hooks and their chains (the Guardian's Chain).
   private grapples: GrappleFx;
+  readonly bolts: BoltFx;
+  // The Priest's Smite and Light Step (driven by the game: they follow the characters).
+  readonly holy: HolyFx;
+  // The Guardian's melee: the trail of its weapon, its blows (driven by the game: they follow the characters).
+  readonly melee: MeleeFx;
+  // Flat marks of the spells drawn in the bolt's style (rings, circles, halos), shared by HolyFx and MeleeFx.
+  private fxMarks: FxMarks;
   // Weapons knocked out of a disarmed character's hands (the Guardian's Riposte).
   readonly disarms: DisarmFx;
   private thrownWeapons = new ThrownWeaponFx();
@@ -147,6 +180,10 @@ export class SpellEffects {
   ) {
     this.particles = new ParticleFactory(scene);
     this.grapples = new GrappleFx(scene);
+    this.bolts = new BoltFx(scene, { ...BOLT_COLORS, acier: STEEL });
+    this.fxMarks = new FxMarks(scene);
+    this.holy = new HolyFx(this.bolts, this.fxMarks);
+    this.melee = new MeleeFx(scene, this.bolts, this.fxMarks);
     this.disarms = new DisarmFx(heightAt);
     this.particles.ground = heightAt;
     this.particles.prewarm(P.RECIPES);
@@ -207,7 +244,8 @@ export class SpellEffects {
       };
       launch(() => {
         if (ownImpact) {
-          // Rien de plus sur la cible.
+          // Its visuals are tuned elsewhere: only its light here.
+          this.flash(fx.color, target);
         } else if (visual) this.burst(visual, target);
         else if (fx.shape === "melee") this.spawnMelee(fx.color, target);
         else this.spawnPulse(fx.color, target, 0.6);
@@ -225,10 +263,55 @@ export class SpellEffects {
     if (areaRadius) this.zone(fx, zoneRecipes, tunedZoneFx, center.getAbsolutePosition(), areaRadius);
     markZone(center.getAbsolutePosition());
     if (target && target !== caster) markHit(target);
-    if (ownImpact) return;
+    // The Priest's Smite and Light Step are drawn by HolyFx, lights included.
+    if (HOLY_SPELLS.has(abilityId)) return;
+    // The Guardian's blows are drawn by MeleeFx, lights included.
+    if (MELEE_SPELLS.has(abilityId)) return;
+    if (ownImpact) {
+      if (fx.shape !== "melee") this.flash(fx.color, anchor);
+      return;
+    }
     if (visual) this.burst(visual, anchor);
     else if (fx.shape === "melee") this.spawnMelee(fx.color, anchor);
     else this.spawnPulse(fx.color, anchor, 1);
+  }
+
+  // How much the light of spells and their halos grow: 0 by day, 1 at night (set by the game from the hour).
+  set night(value: number) {
+    this.bolts.glow = 0.85 + 0.45 * value;
+  }
+
+  // The light the spells under way give off (see SpellLight), added to out.
+  lights(out: SpellLight[]) {
+    this.bolts.lights(out);
+    this.holy.lights(out);
+    this.melee.lights(out);
+    this.objects.lights(out);
+    for (const effect of this.effects) {
+      const light = effect.light;
+      if (!light || !effect.mesh.isEnabled() || effect.mesh.parent) continue;
+      const intensity = light.intensity(Math.min(1, effect.age / effect.duration));
+      if (intensity <= 0.01) continue;
+      const p = effect.mesh.position;
+      out.push({ x: p.x, y: p.y, z: p.z, radius: light.radius, intensity, color: light.color });
+    }
+    for (const flash of this.flashes) {
+      const fade = 1 - flash.age / flash.duration;
+      out.push({ x: flash.at.x, y: flash.at.y, z: flash.at.z, radius: flash.radius, intensity: flash.peak * fade * fade, color: flash.color });
+    }
+  }
+
+  // A flash of light on a character's body, that dies out.
+  private flash(color: Color3, anchor: TransformNode) {
+    if (anchor.isDisposed()) return;
+    const at = anchor.getAbsolutePosition().add(new Vector3(0, BODY_CENTER, 0));
+    this.flashes.push({ at, color, radius: FLASH_LIGHT.radius, peak: FLASH_LIGHT.intensity, age: 0, duration: FLASH_LIGHT.duration });
+  }
+
+  // Bolt of a caster's basic attack (see BoltFx): the flame grows in the throwing hand (hand(), the caster's body
+  // without one), flies to the target as a comet, and flares there.
+  basicBolt(classId: string, hand: () => Vector3 | null, target: TransformNode) {
+    this.bolts.shoot(classId, hand, target);
   }
 
   // Allié relevé par une résurrection de zone (Intervention divine) : la pluie d'étincelles et le rayon de lumière
@@ -301,6 +384,7 @@ export class SpellEffects {
     this.effects.push({
       mesh,
       pool: "slash",
+      light: { color: SLASH_COLOR, radius: SLASH_LIGHT.radius, intensity: (progress) => SLASH_LIGHT.intensity * (1 - progress) },
       age: 0,
       duration: SLASH_DURATION,
       animate: (progress) => {
@@ -317,6 +401,7 @@ export class SpellEffects {
     this.effects.push({
       mesh,
       pool: "beam",
+      light: { color: BEAM_COLOR, radius: BEAM_LIGHT.radius, intensity: (progress) => BEAM_LIGHT.intensity * (progress < 0.25 ? progress * 4 : 1 - (progress - 0.25) / 0.75) },
       age: 0,
       duration: BEAM_DURATION,
       animate: (progress) => {
@@ -364,8 +449,11 @@ export class SpellEffects {
   }
 
   update(dt: number) {
+    for (const flash of this.flashes) flash.age += dt;
+    this.flashes = this.flashes.filter((flash) => flash.age < flash.duration);
     this.particles.update();
     this.grapples.update(dt);
+    this.bolts.update(dt);
     this.disarms.update(dt);
     this.thrownWeapons.update(dt);
 
@@ -412,7 +500,11 @@ export class SpellEffects {
       this.release(effect);
     }
     this.effects = [];
+    this.flashes = [];
     this.grapples.clear();
+    this.holy.clear();
+    this.melee.clear();
+    this.bolts.clear();
     this.disarms.clear();
     this.thrownWeapons.clear();
     for (const item of this.attached) item.system.stop();
@@ -425,6 +517,10 @@ export class SpellEffects {
     this.pools.clear();
     for (const line of this.guardLinks.values()) line.dispose();
     this.grapples.dispose();
+    this.holy.dispose();
+    this.melee.dispose();
+    this.fxMarks.dispose();
+    this.bolts.dispose();
     this.disarms.clear();
     this.thrownWeapons.clear();
     this.statuses.dispose();
@@ -438,8 +534,17 @@ export class SpellEffects {
   }
 
   // Projectile qui suit la cible même si elle bouge pendant le vol : un cœur lumineux, et sa traînée de particules.
-  private launchProjectile(fx: AbilityFx, visual: CodeVisual | undefined, caster: TransformNode, target: TransformNode, onArrive: () => void) {
-    const from = caster.getAbsolutePosition().add(new Vector3(0, BODY_CENTER, 0));
+  // start: where it leaves from (the caster's body by default); duration: its flight (s).
+  private launchProjectile(
+    fx: AbilityFx,
+    visual: CodeVisual | undefined,
+    caster: TransformNode,
+    target: TransformNode,
+    onArrive: () => void,
+    start?: Vector3,
+    duration = PROJECTILE_TRAVEL_TIME,
+  ) {
+    const from = start ?? caster.getAbsolutePosition().add(new Vector3(0, BODY_CENTER, 0));
     const core = visual?.core ?? 0.45;
     const { mesh } = this.take("projectile", fx.color, 1);
     mesh.scaling.setAll(core);
@@ -458,8 +563,9 @@ export class SpellEffects {
     this.effects.push({
       mesh,
       age: 0,
-      duration: PROJECTILE_TRAVEL_TIME,
+      duration,
       pool: "projectile",
+      light: { color: fx.color, radius: PROJECTILE_LIGHT.radius, intensity: () => PROJECTILE_LIGHT.intensity },
       animate: (progress) => {
         if (target.isDisposed()) return;
         const to = target.getAbsolutePosition().add(new Vector3(0, BODY_CENTER, 0));
@@ -480,6 +586,7 @@ export class SpellEffects {
     this.effects.push({
       mesh,
       pool: "pulse",
+      light: { color, radius: PULSE_LIGHT.radius * Math.max(1, size), intensity: (progress) => PULSE_LIGHT.intensity * (1 - progress) },
       age: 0,
       duration: PULSE_DURATION,
       animate: (progress) => {
@@ -516,6 +623,7 @@ export class SpellEffects {
       age: 0,
       duration: AREA_DURATION,
       pool: "area",
+      light: { color, radius: radius + AREA_LIGHT.margin, intensity: (progress) => AREA_LIGHT.intensity * (1 - progress) },
       animate: (progress) => {
         mesh.scaling.setAll(radius * Math.min(1, 0.3 + progress * 2));
         material.alpha = alpha * (1 - progress);

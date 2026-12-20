@@ -178,10 +178,12 @@ export class AmbienceAudio {
   // A fighter fell: the crowd of a sky arena roars for a few seconds (nothing on the other maps).
   cheer() {
     if (!this.arena || this.stopped) return;
-    // Several fall at once (an area hit): one roar, not as many stacked on each other.
-    if (this.time - this.lastCheer < CHEER_GAP) return;
-    this.lastCheer = this.time;
+    // Several fall at once (an area hit): one roar, not as many stacked on each other. Timed on the audio clock: this.time
+    // only runs while the ambience is updated, which stops while one's own character is dead (no roar would come until
+    // its return).
     const at = this.context.currentTime;
+    if (at - this.lastCheer < CHEER_GAP) return;
+    this.lastCheer = at;
     this.hush();
     void this.load(CHEER_FILE).then((buffer) => this.shout(buffer, CHEER, at));
     // The applause comes in as the roar dies down; a new roar cuts the applause of the one before.

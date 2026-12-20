@@ -1,4 +1,5 @@
 import { Color3 } from "@babylonjs/core/Maths/math.color";
+import { getClass } from "@arena/shared";
 
 // Couleurs par "école" de magie.
 const FIRE = new Color3(1, 0.45, 0.1);
@@ -92,6 +93,19 @@ export const ABILITY_FX: Record<string, AbilityFx> = {
   armorBreak: { color: PHYSICAL, shape: "melee" },
   rage: { color: RAGE, shape: "pulse" },
 };
+
+// Bolt of the casters' ranged basic attack, by class (decided on 2026-12-20): yellow for the Priest, violet for the
+// Arcanist, pink for the Bard.
+export const BOLT_COLORS: Record<string, Color3> = {
+  pretre: new Color3(1, 0.85, 0.25),
+  arcaniste: new Color3(0.68, 0.32, 1),
+  barde: new Color3(1, 0.42, 0.75),
+};
+
+// The class throws bolts as its basic attack (see ClassDef.autoAttack.range), instead of weapon hits.
+export function shootsBolts(classId: string): boolean {
+  return !!getClass(classId)?.autoAttack.range;
+}
 
 // Durée de vol d'un projectile, en secondes : les chiffres de dégâts attendent son arrivée.
 export const PROJECTILE_TRAVEL_TIME = 0.3;

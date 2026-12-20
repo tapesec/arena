@@ -65,6 +65,8 @@ export const PlayerState = schema(
     isBot: t.boolean().default(false),
     // Chef d'équipe (premier joueur arrivé dans l'équipe) : il choisit la classe des bots de son équipe.
     leader: t.boolean().default(false),
+    // 3v3 lobby: ready to start (the match starts when every player there is).
+    ready: t.boolean().default(false),
     classId: t.string().default(""),
     team: t.uint8().default(0),
     x: t.float32().default(0),
@@ -85,12 +87,6 @@ export const PlayerState = schema(
     intent: t.string().default(""),
     // Mort en contrôle de zones : secondes (arrondies au-dessus) avant son retour dans sa zone de départ ; 0 sinon.
     respawnIn: t.uint16().default(0),
-    // Les ressources se régénèrent par fractions : on les garde en flottant.
-    // Une classe n'utilise qu'une des deux ; l'autre a un maximum à 0.
-    mana: t.float32().default(0),
-    maxMana: t.uint16().default(0),
-    endurance: t.float32().default(0),
-    maxEndurance: t.uint16().default(0),
     // Mode attaque activé : le personnage frappe sa cible dès qu'elle est à portée.
     attacking: t.boolean().default(false),
     // Technique de mêlée en attente du prochain coup d'arme ("" si aucune).
@@ -116,6 +112,11 @@ export const PlayerState = schema(
     castAbility: t.string().default(""),
     castElapsed: t.float32().default(0),
     castDuration: t.float32().default(0),
+    // Number of the cast, one more at each cast started: tells a new cast from one set back by a hit (see castPushback).
+    castSeq: t.uint16().default(0),
+    // Target of the cast in progress (session id; "" none): seen by all, so that a spell can mark it as it builds
+    // (the circle of runes of Smite under its target).
+    castTarget: t.string().default(""),
     effects: t.array(EffectState),
   },
   "PlayerState",
@@ -162,6 +163,17 @@ export const ArenaState = schema(
     pauseLeft: t.float32().default(0),
     // Rayon de la zone de jeu qui se resserre vers le centre de la carte (0 : pas de resserrement).
     shrinkRadius: t.float32().default(0),
+    // 3v3 format (see shared/skirmish.ts, SkirmishRoom): round being played (1 for the first, 0 before), rounds won
+    // by each team, result of the round (ROUND_RUNNING while it is played), the camera shows the gates (first round),
+    // the gates of the pens are up, and players of each team in the lobby (the places bots do not hold).
+    round: t.uint8().default(0),
+    wins0: t.uint8().default(0),
+    wins1: t.uint8().default(0),
+    roundWinner: t.int8().default(-1),
+    intro: t.boolean().default(false),
+    gatesOpen: t.boolean().default(false),
+    humans0: t.uint8().default(0),
+    humans1: t.uint8().default(0),
     // Écran de chargement : tous les joueurs de la partie, sans filtre (rempli au lancement du chargement).
     loading: t.map(LoadingState),
   },

@@ -71,12 +71,12 @@ export interface FlameSpot {
   size: number;
 }
 
-const TALL = 1.7;
+export const TALL = 1.7;
 const SIDES = 14;
 const RINGS = 14;
 
 // The drop, 1 wide and TALL high, its foot at the origin: round near the foot, drawn out to a point.
-function dropShape(): VertexData {
+export function dropShape(): VertexData {
   const radius = (y: number) => Math.pow(y + 0.04, 0.5) * Math.pow(1 - y, 1.15);
   let widest = 0;
   for (let i = 0; i <= 100; i++) widest = Math.max(widest, radius(i / 100));

@@ -33,8 +33,26 @@ export class Shadows {
   // Du point regardé jusqu'au soleil.
   private toSun: Vector3;
 
+  // Last point looked at, and the direction of the sun the shaded area was placed for.
+  private focus = new Vector3();
+  private placedFor: Vector3;
+  private moved: Observer<Scene> | null;
+
   constructor(private sun: DirectionalLight) {
     this.toSun = sun.direction.clone().normalize().scale(-SUN_DISTANCE);
+    this.placedFor = sun.direction.clone();
+    // The sun may move (the hour of a sky arena), after update() in the frame: just before the render, the shaded area
+    // is placed again from where it stands now, and its map redrawn at once (an old map read through the new
+    // direction would make the shadows swim).
+    this.moved = sun.getScene().onBeforeRenderObservable.add(() => {
+      const d = this.sun.direction;
+      if (Vector3.DistanceSquared(d, this.placedFor) < 1e-10) return;
+      this.placedFor.copyFrom(d);
+      d.normalizeToRef(this.toSun);
+      this.toSun.scaleInPlace(-SUN_DISTANCE);
+      this.focus.addToRef(this.toSun, this.sun.position);
+      this.generator.getShadowMap()?.resetRefreshCounter();
+    });
     sun.autoUpdateExtends = false;
     sun.autoCalcShadowZBounds = false;
     sun.shadowFrustumSize = AREA;
@@ -73,6 +91,7 @@ export class Shadows {
   // zone et la carte changent ensemble, à la même image.
   private frame = 0;
   update(focus: Vector3) {
+    this.focus.copyFrom(focus);
     if (!this.onDemand && GAME_EVERY > 1) {
       if (++this.frame % GAME_EVERY !== 0) return;
       focus.addToRef(this.toSun, this.sun.position);
@@ -122,6 +141,8 @@ export class Shadows {
   dispose() {
     this.observer?.remove();
     this.observer = null;
+    this.moved?.remove();
+    this.moved = null;
     this.generator.dispose();
   }
 }

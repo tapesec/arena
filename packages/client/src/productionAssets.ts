@@ -3,7 +3,7 @@ import { MUSIC } from "./game/commonSounds";
 import { gameCharacterFiles, hasBothCamps } from "./game/gameAppearances";
 import { GROUND_TEXTURES } from "./game/environment";
 import { MIXAMO_ANIMATIONS } from "./game/mixamo";
-import { MATCH_MAP, TRAINING_MAP } from "@arena/shared";
+import { MATCH_MAP, SKIRMISH_MAP, TRAINING_MAP } from "@arena/shared";
 import { mapDecorLibraries, mapDecorPath, mapGroundTextures } from "./mapAssets";
 import { AMBIENCE_FILES } from "./ambienceFiles";
 import { CONTROL_ASSET_FILES } from "./game/controlFiles";
@@ -20,7 +20,7 @@ export function productionModels(): string[] {
   const paths = new Set<string>();
   // The maps (the arena and the tutorial's): their decor libraries (reduced to each map's own pieces, see
   // scripts/build-map-decor.ts) and the textures of their ground paint.
-  for (const map of [MATCH_MAP, TRAINING_MAP]) {
+  for (const map of [MATCH_MAP, TRAINING_MAP, SKIRMISH_MAP]) {
     for (const { file } of mapDecorLibraries(map)) paths.add(mapDecorPath(map, file));
     for (const file of mapGroundTextures(map)) paths.add(`models/ground/${file}`);
   }
@@ -55,6 +55,6 @@ export function productionAmbience(): string[] {
 // Musiques jouées par le jeu (public/music/<id>.m4a).
 export function productionMusic(): string[] {
   // Musique des menus, et celles des rives des cartes.
-  const music = [...Object.values(MUSIC), ...[MATCH_MAP, TRAINING_MAP].flatMap((map) => [map.music?.aube, map.music?.crepuscule])].filter((id): id is string => !!id);
+  const music = [...Object.values(MUSIC), ...[MATCH_MAP, TRAINING_MAP, SKIRMISH_MAP].flatMap((map) => [map.music?.aube, map.music?.crepuscule])].filter((id): id is string => !!id);
   return [...new Set(music)].sort();
 }

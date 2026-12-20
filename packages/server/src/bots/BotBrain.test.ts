@@ -26,7 +26,10 @@ HUMAN_ERRORS.enabled = false;
 
 // Petite arène de test : système de combat sans réseau, bots et joueurs passifs.
 class Sim {
-  combat = new CombatSystem({ broadcast: () => {}, sendTo: () => {} });
+  combat = Object.assign(new CombatSystem({ broadcast: () => {}, sendTo: () => {} }), {
+    // The decisions are tested, not their pace (the global cooldown is tested in CombatSystem.test.ts).
+    globalCooldown: 0,
+  });
   bots: BotBrain[] = [];
   // Le Kraken, s'il est de la partie (voir kraken()), et les coups annoncés que les bots doivent éviter.
   boss: BossBrain | null = null;
@@ -663,18 +666,18 @@ describe("Bots : ordres", () => {
     assert.deepEqual(sim.order("awaken", joueur), [{ botId: "b", reply: "notMezzed" }]);
   });
 
-  it("J'ai besoin de mana : le Barde passe au Chant de second souffle, puis reprend le Chant de vitesse", () => {
+  it("Accélère mes recharges : le Barde passe au Chant de second souffle, puis reprend le Chant de vitesse", () => {
     const sim = new Sim();
     const barde = sim.spawn("b", "barde", 0, 0, 0, 0, true);
     const joueur = sim.spawn("j", "arcaniste", 0, 5, 0);
     sim.run(1);
     assert.equal(barde.state.song, "speedSong");
-    joueur.state.mana = 100;
-    assert.deepEqual(sim.order("resource", joueur), [{ botId: "b", reply: "resource" }]);
+    joueur.cooldowns.set("freeze", sim.combat.now + 6);
+    assert.deepEqual(sim.order("hasten", joueur), [{ botId: "b", reply: "hasten" }]);
     // Le Barde finit d'abord l'incantation en cours (Buff dextérité sur le joueur).
     sim.run(4, () => barde.state.song === "secondWind");
     assert.equal(barde.state.song, "secondWind");
-    joueur.state.mana = joueur.state.maxMana;
+    joueur.cooldowns.clear();
     sim.run(4, () => barde.state.song === "speedSong");
     assert.equal(barde.state.song, "speedSong");
   });
@@ -736,6 +739,9 @@ describe("Bots : ordres", () => {
 
   it("Début du combat : les bots suivent d'office le chef d'équipe humain, pas ceux d'une équipe sans humain", () => {
     const sim = new Sim();
+    // The game's pace: without a global cooldown, the Lame chains its techniques on the enemy that comes at the team
+    // and stays in that fight, far from its leader.
+    sim.combat.globalCooldown = 0.75;
     const lame = sim.spawn("l", "lame", 0, 0, 0, 0, true);
     const autre = sim.spawn("a", "arcaniste", 0, 3, 0);
     const chef = sim.spawn("j", "barde", 0, 0, 2);

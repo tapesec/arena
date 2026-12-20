@@ -3,11 +3,14 @@
 // eau, zones de départ), partagée par le serveur et le client.
 import arene from "./maps/arene.json";
 import entrainement from "./maps/entrainement.json";
+import arene3v3 from "./maps/arene3v3.json";
 import { encodeBase64, encodeHeights, type GameMap, type MapBox } from "./gameMap";
 import { MapGeometry } from "./mapGeometry";
 
 export const MATCH_MAP = arene as unknown as GameMap;
 export const TRAINING_MAP = entrainement as unknown as GameMap;
+// The gladiator arena of the 3v3 format (see skirmish.ts).
+export const SKIRMISH_MAP = arene3v3 as unknown as GameMap;
 
 export interface StartZone {
   x: number;

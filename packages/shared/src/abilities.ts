@@ -1,6 +1,6 @@
 import { CONTROL_RULES } from "./controlRules";
 import { BOSS_RANGE_MAX } from "./controlZones";
-import { MELEE_RANGE, NEAR_SIGHT_FACTOR, SNARE_SLOW, SPELL_RANGE, type ResourceType } from "./combat";
+import { MELEE_RANGE, NEAR_SIGHT_FACTOR, SNARE_SLOW, SPELL_RANGE, type AbilityNature } from "./combat";
 import { PLAYER_RADIUS } from "./constants";
 import { forwardOf, type Position } from "./movement";
 
@@ -38,14 +38,14 @@ export type AbilityEffect =
       status: "evasion" | "rage" | "concentration" | "bubble" | "arcanePower" | "sprint" | "spellReflect";
       duration: number;
     }
-  // Silence : la cible ne peut plus lancer de sort (compétences à mana) ; son incantation est interrompue (sauf
+  // Silence : la cible ne peut plus lancer de sort (compétences magiques) ; son incantation est interrompue (sauf
   // Concentration). Ni cassé par les dégâts, ni retiré par le Réveil, pas d'immunité ensuite.
   | { type: "silence"; duration: number }
   // Affaiblissement de la cible : soins reçus réduits (Gangrène), dégâts de mêlée reçus augmentés (Brise armure).
   | { type: "debuff"; debuff: "gangrene" | "armorBroken"; duration: number }
   // Vision réduite : portée des sorts de la cible réduite (voir NEAR_SIGHT_FACTOR).
   | { type: "nearSight"; duration: number }
-  // Oubli : le prochain sort de la cible (fini pendant l'effet) n'a aucun effet ; mana dépensé, recharge lancée.
+  // Oubli : le prochain sort de la cible (fini pendant l'effet) n'a aucun effet ; recharge lancée.
   | { type: "oblivion"; duration: number }
   // Ballade rythmée : tous les alliés, quelle que soit leur distance, courent plus vite et sont immunisés aux effets
   // de mobilité (root, snare), retirés au passage ; chacun la perd dès qu'il agit (se déplacer ne compte pas).
@@ -108,8 +108,9 @@ export interface AbilityDef {
   description: string;
   // Temps d'incantation en secondes ; 0 = instantané.
   castTime: number;
-  resource: ResourceType;
-  cost: number;
+  // Nature of the ability: magic (spells: silence, Oblivion, Rally Cry…) or physical. Abilities cost nothing: only
+  // their cooldown and the global cooldown pace them.
+  nature: AbilityNature;
   range: number;
   // Distance minimale à la cible (Charge).
   minRange?: number;
@@ -118,8 +119,8 @@ export interface AbilityDef {
   target: AbilityTarget;
   // Compétence ultime (une par classe, longue recharge), signalée sur l'écran de choix.
   ultimate?: boolean;
-  // Technique de mêlée : elle part à l'appui (dès le contact si la cible est loin), en plus des coups d'arme ; une
-  // recharge commune (TECHNIQUE_GCD) espace les techniques. Peut être esquivée, bloquée, et profite du buff de force
+  // Technique de mêlée : elle part à l'appui (dès le contact si la cible est loin), en plus des coups d'arme ; le
+  // global cooldown espace les techniques. Peut être esquivée, bloquée, et profite du buff de force
   // et des critiques.
   melee?: boolean;
   // Position exigée par rapport à la cible.
@@ -160,10 +161,9 @@ const list: AbilityDef[] = [
     description:
       "75 % de chances de bloquer les attaques de mêlée visant l'allié protégé (à 4 m au plus), quand l'allié et le Gardien sont immobiles. Relancer sur le même allié retire la protection.",
     castTime: 0,
-    resource: "endurance",
-    cost: 15,
+    nature: "physical",
     range: 10,
-    cooldown: 0,
+    cooldown: 2,
     target: "otherAlly",
     effects: [{ type: "guard" }],
   },
@@ -172,8 +172,7 @@ const list: AbilityDef[] = [
     name: "Interception",
     description: "Encaisse à la place d'un allié le prochain coup qui le vise (10 s, à 4 m au plus).",
     castTime: 0,
-    resource: "endurance",
-    cost: 25,
+    nature: "physical",
     range: 20,
     cooldown: 10,
     target: "otherAlly",
@@ -184,8 +183,7 @@ const list: AbilityDef[] = [
     name: "Coup de bouclier",
     description: "Stun 2 s. Technique de mêlée : part aussitôt.",
     castTime: 0,
-    resource: "endurance",
-    cost: 40,
+    nature: "physical",
     range: MELEE_RANGE,
     cooldown: 10,
     target: "enemy",
@@ -198,8 +196,7 @@ const list: AbilityDef[] = [
     description:
       "Fonce sur un ennemi entre 10 et 30 m. À l'arrivée : 100 dégâts et stun 4 s, impossibles à esquiver ou bloquer, même sur une cible immunisée au stun.",
     castTime: 0,
-    resource: "endurance",
-    cost: 30,
+    nature: "physical",
     range: SPELL_RANGE,
     minRange: 10,
     cooldown: 20,
@@ -211,10 +208,9 @@ const list: AbilityDef[] = [
     name: "Coup puissant",
     description: "100 dégâts, en plus du coup d'arme, quelle que soit la position. Technique de mêlée : part aussitôt.",
     castTime: 0,
-    resource: "endurance",
-    cost: 20,
+    nature: "physical",
     range: MELEE_RANGE,
-    cooldown: 0,
+    cooldown: 3,
     target: "enemy",
     melee: true,
     effects: [{ type: "damage", amount: 100 }],
@@ -225,8 +221,7 @@ const list: AbilityDef[] = [
     description:
       "Pendant 6 s, la cible inflige 50 % de dégâts en moins à tout autre que le Gardien. Sur le coup, elle s'arrête net, son incantation est interrompue, son attaque s'arrête et elle se tourne vers le Gardien.",
     castTime: 0,
-    resource: "endurance",
-    cost: 30,
+    nature: "physical",
     range: SPELL_RANGE,
     cooldown: 20,
     target: "enemy",
@@ -237,8 +232,7 @@ const list: AbilityDef[] = [
     name: "Cri de ralliement",
     description: "Le Gardien et les alliés à 20 m sont immunisés aux contrôles magiques pendant 6 s ; ceux déjà en place sont retirés.",
     castTime: 0,
-    resource: "endurance",
-    cost: 30,
+    nature: "physical",
     range: 0,
     cooldown: 60,
     target: "self",
@@ -250,10 +244,9 @@ const list: AbilityDef[] = [
     name: "Frappe handicapante",
     description: "100 dégâts, en plus du coup d'arme, et snare pendant 8 s. Dans le dos de la cible. Technique de mêlée : part aussitôt.",
     castTime: 0,
-    resource: "endurance",
-    cost: 15,
+    nature: "physical",
     range: MELEE_RANGE,
-    cooldown: 0,
+    cooldown: 5,
     target: "enemy",
     melee: true,
     position: "back",
@@ -269,8 +262,7 @@ const list: AbilityDef[] = [
     description:
       "Pendant 10 s, le Gardien et les alliés à 30 m de lui ne subissent aucune attaque de mêlée. Le Gardien ne peut plus rien faire ; l'effet s'arrête s'il meurt ou s'il est mez ou stun.",
     castTime: 0,
-    resource: "endurance",
-    cost: 50,
+    nature: "physical",
     range: 0,
     cooldown: 180,
     target: "self",
@@ -284,8 +276,7 @@ const list: AbilityDef[] = [
     description:
       "50 dégâts, projette la cible en l'air 8 m en arrière et interrompt son incantation. Contre un mur ou un pilier : stun 1,5 s.",
     castTime: 0,
-    resource: "endurance",
-    cost: 30,
+    nature: "physical",
     range: MELEE_RANGE,
     cooldown: 15,
     target: "enemy",
@@ -300,8 +291,7 @@ const list: AbilityDef[] = [
     name: "Chaîne",
     description: "Lance un grappin sur un ennemi entre 6 et 20 m et le ramène par à-coups jusqu'au Gardien.",
     castTime: 0,
-    resource: "endurance",
-    cost: 30,
+    nature: "physical",
     range: 20,
     minRange: 6,
     cooldown: 30,
@@ -314,8 +304,7 @@ const list: AbilityDef[] = [
     description:
       "Saute vers un allié et atterrit à côté de lui. Pendant 5 s, le Gardien bloque tous les coups au corps à corps portés aux alliés qui se tiennent dans le cône devant lui.",
     castTime: 0,
-    resource: "endurance",
-    cost: 25,
+    nature: "physical",
     range: 20,
     cooldown: 15,
     target: "otherAlly",
@@ -329,8 +318,7 @@ const list: AbilityDef[] = [
     name: "Renvoi de sort",
     description: "Pendant 5 s, tout sort qui vise le Gardien repart sur son lanceur, dégâts et effets négatifs compris.",
     castTime: 0,
-    resource: "endurance",
-    cost: 25,
+    nature: "physical",
     range: 0,
     cooldown: 30,
     target: "self",
@@ -341,8 +329,7 @@ const list: AbilityDef[] = [
     name: "Lien de sacrifice",
     description: "Pendant 8 s, le Gardien subit à la place d'un allié 30 % des dégâts qu'il reçoit.",
     castTime: 0,
-    resource: "endurance",
-    cost: 25,
+    nature: "physical",
     range: 20,
     cooldown: 30,
     target: "otherAlly",
@@ -354,10 +341,9 @@ const list: AbilityDef[] = [
     description:
       "Après un blocage au bouclier : 120 dégâts et désarme la cible. Ses armes volent 3 m derrière elle : ni coup d'arme ni technique tant qu'elle n'a pas marché dessus, ou pendant 5 s. Technique de mêlée : part aussitôt.",
     castTime: 0,
-    resource: "endurance",
-    cost: 15,
+    nature: "physical",
     range: MELEE_RANGE,
-    cooldown: 0,
+    cooldown: 5,
     target: "enemy",
     melee: true,
     reactive: "block",
@@ -371,8 +357,7 @@ const list: AbilityDef[] = [
     name: "Lancer d'arme",
     description: "Lance son arme sur un ennemi à 20 m au plus, sans incantation : 200 dégâts et snare 4 s.",
     castTime: 0,
-    resource: "endurance",
-    cost: 25,
+    nature: "physical",
     range: 20,
     cooldown: 12,
     target: "enemy",
@@ -389,8 +374,7 @@ const list: AbilityDef[] = [
     name: "Trait de feu",
     description: "Projectile de feu : 250 dégâts.",
     castTime: 2,
-    resource: "mana",
-    cost: 100,
+    nature: "magic",
     range: SPELL_RANGE,
     cooldown: 0,
     target: "enemy",
@@ -402,10 +386,9 @@ const list: AbilityDef[] = [
     name: "Déflagration",
     description: "Explosion autour de soi, sans cible : 450 dégâts au centre, jusqu'à 100 au bord, sur les ennemis à 7 m.",
     castTime: 2,
-    resource: "mana",
-    cost: 150,
+    nature: "magic",
     range: 0,
-    cooldown: 0,
+    cooldown: 5,
     target: "enemiesAround",
     radius: 7,
     school: "fire",
@@ -414,10 +397,9 @@ const list: AbilityDef[] = [
   {
     id: "concentration",
     name: "Concentration",
-    description: "Le prochain sort ne peut pas être interrompu.",
+    description: "Le prochain sort ne peut pas être interrompu, et les coups ne font pas reculer son incantation.",
     castTime: 0,
-    resource: "mana",
-    cost: 0,
+    nature: "magic",
     range: 0,
     // 30 s (au lieu de 90, décidé le 2026-11-19) : un lanceur pris pour cible peut s'en servir à chaque combat.
     cooldown: 30,
@@ -429,10 +411,9 @@ const list: AbilityDef[] = [
     name: "Trait de givre",
     description: "Projectile de givre : 150 dégâts, et ralentit la cible de 40 % pendant 4 s.",
     castTime: 2,
-    resource: "mana",
-    cost: 100,
+    nature: "magic",
     range: SPELL_RANGE,
-    cooldown: 0,
+    cooldown: 3,
     target: "enemy",
     school: "frost",
     effects: [
@@ -445,10 +426,9 @@ const list: AbilityDef[] = [
     name: "Near sight",
     description: `Pendant 15 s, la portée des sorts de la cible est réduite de ${Math.round((1 - NEAR_SIGHT_FACTOR) * 100)} %.`,
     castTime: 1.5,
-    resource: "mana",
-    cost: 100,
+    nature: "magic",
     range: SPELL_RANGE,
-    cooldown: 0,
+    cooldown: 12,
     target: "enemy",
     effects: [{ type: "nearSight", duration: 15 }],
   },
@@ -457,10 +437,9 @@ const list: AbilityDef[] = [
     name: "Brûlure",
     description: "La cible brûle : 400 dégâts en 10 s (40 par seconde). Libère du mez et du root, mais n'interrompt pas l'incantation.",
     castTime: 2,
-    resource: "mana",
-    cost: 200,
+    nature: "magic",
     range: SPELL_RANGE,
-    cooldown: 0,
+    cooldown: 8,
     target: "enemy",
     school: "fire",
     effects: [{ type: "dot", amount: 400, duration: 10 }],
@@ -470,8 +449,7 @@ const list: AbilityDef[] = [
     name: "Nova de givre",
     description: "Enracine 12 s les ennemis à 15 m autour de soi : ils repartent lentement, puis à pleine vitesse. Les dégâts les libèrent.",
     castTime: 1.5,
-    resource: "mana",
-    cost: 200,
+    nature: "magic",
     range: 0,
     cooldown: 60,
     target: "enemiesAround",
@@ -485,8 +463,7 @@ const list: AbilityDef[] = [
     name: "Puissance arcanique",
     description: "Pendant 15 s, tous les sorts de dégâts de l'Arcaniste sont critiques (× 1,5).",
     castTime: 0,
-    resource: "mana",
-    cost: 400,
+    nature: "magic",
     range: 0,
     cooldown: 180,
     target: "self",
@@ -498,10 +475,9 @@ const list: AbilityDef[] = [
     name: "Gel",
     description: "Enracine la cible 10 s : elle repart lentement, puis à pleine vitesse. Les dégâts la libèrent.",
     castTime: 1.5,
-    resource: "mana",
-    cost: 60,
+    nature: "magic",
     range: SPELL_RANGE,
-    cooldown: 0,
+    cooldown: 12,
     target: "enemy",
     school: "frost",
     effects: [{ type: "cc", cc: "root", duration: 10 }],
@@ -512,8 +488,7 @@ const list: AbilityDef[] = [
     name: "Bulle",
     description: "Sur soi : absorbe entièrement le prochain coup de mêlée, effets compris, puis disparaît. Ne protège pas des sorts.",
     castTime: 2,
-    resource: "mana",
-    cost: 80,
+    nature: "magic",
     range: 0,
     cooldown: 10,
     target: "self",
@@ -525,10 +500,9 @@ const list: AbilityDef[] = [
     name: "Soin",
     description: "Rend 300 points de vie à un allié (à soi, sans allié ciblé).",
     castTime: 2,
-    resource: "mana",
-    cost: 80,
+    nature: "magic",
     range: SPELL_RANGE,
-    cooldown: 0,
+    cooldown: 2,
     target: "ally",
     effects: [{ type: "heal", amount: 300 }],
   },
@@ -537,8 +511,7 @@ const list: AbilityDef[] = [
     name: "Soin instantané",
     description: "Rend aussitôt 200 points de vie à un allié.",
     castTime: 0,
-    resource: "mana",
-    cost: 60,
+    nature: "magic",
     range: SPELL_RANGE,
     cooldown: 180,
     target: "ally",
@@ -550,10 +523,9 @@ const list: AbilityDef[] = [
     description:
       "Rend 900 points de vie répartis entre les alliés à 30 m (Prêtre compris), selon les points de vie qui manquent à chacun. Le surplus est perdu.",
     castTime: 3,
-    resource: "mana",
-    cost: 300,
+    nature: "magic",
     range: 0,
-    cooldown: 0,
+    cooldown: 10,
     target: "self",
     radius: 30,
     effects: [{ type: "splitHeal", amount: 900 }],
@@ -563,8 +535,7 @@ const list: AbilityDef[] = [
     name: "Buff de vie",
     description: "+200 points de vie maximum, jusqu'à la mort du Prêtre ou de la cible.",
     castTime: 2,
-    resource: "mana",
-    cost: 50,
+    nature: "magic",
     range: SPELL_RANGE,
     cooldown: 0,
     target: "ally",
@@ -575,8 +546,7 @@ const list: AbilityDef[] = [
     name: "Buff de puissance",
     description: "+15 % de dégâts (mêlée et sorts) et de soins, jusqu'à la mort du Prêtre ou de la cible.",
     castTime: 2,
-    resource: "mana",
-    cost: 50,
+    nature: "magic",
     range: SPELL_RANGE,
     cooldown: 0,
     target: "ally",
@@ -587,10 +557,9 @@ const list: AbilityDef[] = [
     name: "Résurrection",
     description: "Relève un allié mort à 50 % de vie, sans aucun buff.",
     castTime: 4,
-    resource: "mana",
-    cost: 300,
+    nature: "magic",
     range: SPELL_RANGE,
-    cooldown: 0,
+    cooldown: 10,
     target: "deadAlly",
     effects: [{ type: "resurrect", hpRatio: 0.5 }],
   },
@@ -600,10 +569,9 @@ const list: AbilityDef[] = [
     description:
       "Rend 500 points de vie en 10 s à un allié, un tic par seconde. Relancé, il repart de zéro ; ceux de plusieurs Prêtres se cumulent.",
     castTime: 2,
-    resource: "mana",
-    cost: 100,
+    nature: "magic",
     range: SPELL_RANGE,
-    cooldown: 0,
+    cooldown: 4,
     target: "ally",
     effects: [{ type: "hot", amount: 500, duration: 10 }],
   },
@@ -613,8 +581,7 @@ const list: AbilityDef[] = [
     name: "Intervention divine",
     description: "Relève tous les alliés morts à 30 m à 50 % de vie, sans aucun buff.",
     castTime: 5,
-    resource: "mana",
-    cost: 500,
+    nature: "magic",
     range: 0,
     cooldown: 180,
     target: "self",
@@ -628,8 +595,7 @@ const list: AbilityDef[] = [
     name: "Châtiment",
     description: "Trois éclairs tombent du ciel sur la cible : 120 dégâts chacun. Le prochain sort lancé dans les 5 s est instantané.",
     castTime: 2,
-    resource: "mana",
-    cost: 40,
+    nature: "magic",
     range: 25,
     cooldown: 6,
     target: "enemy",
@@ -643,8 +609,7 @@ const list: AbilityDef[] = [
     name: "Bouclier divin",
     description: "Pose sur un allié un bouclier qui absorbe 500 points de dégâts, pendant 10 s au plus.",
     castTime: 0,
-    resource: "mana",
-    cost: 120,
+    nature: "magic",
     range: SPELL_RANGE,
     cooldown: 20,
     target: "ally",
@@ -656,8 +621,7 @@ const list: AbilityDef[] = [
     description:
       "Marque le sol sous un ennemi : 1,2 s plus tard, une colonne de lumière y éclate sur 4 m. 250 dégâts, et les ennemis touchés sont projetés en l'air.",
     castTime: 1,
-    resource: "mana",
-    cost: 100,
+    nature: "magic",
     range: 25,
     cooldown: 15,
     target: "enemy",
@@ -667,10 +631,9 @@ const list: AbilityDef[] = [
   {
     id: "blind",
     name: "Aveuglement",
-    description: "Éclair aveuglant : la cible rate ses coups d'arme pendant 3 s.",
+    description: "Éclair aveuglant : la cible rate ses coups d'arme et ses traits pendant 3 s.",
     castTime: 0,
-    resource: "mana",
-    cost: 60,
+    nature: "magic",
     range: 20,
     cooldown: 20,
     target: "enemy",
@@ -681,8 +644,7 @@ const list: AbilityDef[] = [
     name: "Mot de repos",
     description: "Pacifie un ennemi 4 s : il peut se déplacer, mais ni attaquer ni lancer de sort. Les dégâts ne le réveillent pas.",
     castTime: 1,
-    resource: "mana",
-    cost: 80,
+    nature: "magic",
     range: 20,
     cooldown: 25,
     target: "enemy",
@@ -693,8 +655,7 @@ const list: AbilityDef[] = [
     name: "Onde de choc sacrée",
     description: "Repousse de 6 m tous les ennemis à 5 m autour du Prêtre et interrompt leurs incantations.",
     castTime: 0,
-    resource: "mana",
-    cost: 80,
+    nature: "magic",
     range: 0,
     cooldown: 20,
     target: "enemiesAround",
@@ -706,8 +667,7 @@ const list: AbilityDef[] = [
     name: "Appel de la foi",
     description: "Attire un allié jusqu'au Prêtre, en cloche : il atterrit à 2 m de lui.",
     castTime: 1.2,
-    resource: "mana",
-    cost: 80,
+    nature: "magic",
     range: 20,
     cooldown: 30,
     target: "otherAlly",
@@ -718,8 +678,7 @@ const list: AbilityDef[] = [
     name: "Pas de lumière",
     description: "Téléporte le Prêtre 8 m dans la direction de son déplacement. Un halo reste 3 s au départ : 50 points de vie par seconde aux alliés à 5 m.",
     castTime: 0,
-    resource: "mana",
-    cost: 60,
+    nature: "magic",
     range: 0,
     cooldown: 15,
     target: "self",
@@ -735,10 +694,9 @@ const list: AbilityDef[] = [
     name: "Mez ciblé",
     description: "Endort la cible 10 s. Les dégâts la réveillent.",
     castTime: 2,
-    resource: "mana",
-    cost: 100,
+    nature: "magic",
     range: SPELL_RANGE,
-    cooldown: 0,
+    cooldown: 8,
     target: "enemy",
     effects: [{ type: "cc", cc: "mez", duration: 10 }],
   },
@@ -747,10 +705,9 @@ const list: AbilityDef[] = [
     name: "Réveil",
     description: "Retire le mez d'un allié (pas le stun).",
     castTime: 1,
-    resource: "mana",
-    cost: 50,
+    nature: "magic",
     range: SPELL_RANGE,
-    cooldown: 0,
+    cooldown: 4,
     target: "otherAlly",
     effects: [{ type: "cleanse" }],
   },
@@ -759,10 +716,9 @@ const list: AbilityDef[] = [
     name: "Mez de zone",
     description: "Endort 10 s la cible et les ennemis à 10 m d'elle. Les dégâts les réveillent.",
     castTime: 2,
-    resource: "mana",
-    cost: 100,
+    nature: "magic",
     range: SPELL_RANGE,
-    cooldown: 0,
+    cooldown: 15,
     target: "enemy",
     radius: 10,
     effects: [{ type: "cc", cc: "mez", duration: 10 }],
@@ -770,12 +726,11 @@ const list: AbilityDef[] = [
   {
     id: "silence",
     name: "Oubli",
-    description: "Pendant 10 s, le prochain sort de la cible n'a aucun effet (mana dépensé, recharge lancée).",
+    description: "Pendant 10 s, le prochain sort de la cible n'a aucun effet (recharge lancée).",
     castTime: 1,
-    resource: "mana",
-    cost: 40,
+    nature: "magic",
     range: SPELL_RANGE,
-    cooldown: 0,
+    cooldown: 10,
     target: "enemy",
     effects: [{ type: "oblivion", duration: 10 }],
   },
@@ -784,8 +739,7 @@ const list: AbilityDef[] = [
     name: "Chant de vitesse",
     description: "Active ou coupe le chant : +100 % de vitesse de course aux alliés à 30 m. Un seul chant à la fois.",
     castTime: 0,
-    resource: "mana",
-    cost: 50,
+    nature: "magic",
     range: 0,
     cooldown: 0,
     target: "self",
@@ -794,10 +748,9 @@ const list: AbilityDef[] = [
   {
     id: "secondWind",
     name: "Chant de second souffle",
-    description: "Active ou coupe le chant : +50 mana et +5 endurance par seconde aux alliés à 30 m. Un seul chant à la fois.",
+    description: "Active ou coupe le chant : les recharges des alliés à 30 m avancent 30 % plus vite. Un seul chant à la fois.",
     castTime: 0,
-    resource: "mana",
-    cost: 50,
+    nature: "magic",
     range: 0,
     cooldown: 0,
     target: "self",
@@ -808,8 +761,7 @@ const list: AbilityDef[] = [
     name: "Buff dextérité",
     description: "Coups de mêlée et incantations 15 % plus rapides, jusqu'à la mort du Barde ou de la cible.",
     castTime: 2,
-    resource: "mana",
-    cost: 50,
+    nature: "magic",
     range: SPELL_RANGE,
     cooldown: 0,
     target: "ally",
@@ -822,8 +774,7 @@ const list: AbilityDef[] = [
     description:
       "Pendant 10 s, tous les alliés courent 100 % plus vite et sont immunisés aux root et snares (ceux en place sont retirés). Chacun la perd dès qu'il agit.",
     castTime: 0,
-    resource: "mana",
-    cost: 200,
+    nature: "magic",
     range: 0,
     cooldown: 180,
     target: "self",
@@ -835,10 +786,9 @@ const list: AbilityDef[] = [
     name: "Attaque dans le dos",
     description: "270 dégâts, en plus du coup d'arme. Dans le dos de la cible. Technique de mêlée : part aussitôt.",
     castTime: 0,
-    resource: "endurance",
-    cost: 25,
+    nature: "physical",
     range: MELEE_RANGE,
-    cooldown: 0,
+    cooldown: 4,
     target: "enemy",
     melee: true,
     position: "back",
@@ -849,10 +799,9 @@ const list: AbilityDef[] = [
     name: "Attaque de flanc",
     description: "190 dégâts, en plus du coup d'arme, et ralentit de 40 % pendant 8 s. Sur le flanc de la cible. Technique de mêlée : part aussitôt.",
     castTime: 0,
-    resource: "endurance",
-    cost: 20,
+    nature: "physical",
     range: MELEE_RANGE,
-    cooldown: 0,
+    cooldown: 4,
     target: "enemy",
     melee: true,
     position: "side",
@@ -866,8 +815,7 @@ const list: AbilityDef[] = [
     name: "Évasion",
     description: "75 % de chances d'esquiver les attaques de mêlée pendant 8 s.",
     castTime: 0,
-    resource: "endurance",
-    cost: 20,
+    nature: "physical",
     range: 0,
     cooldown: 60,
     target: "self",
@@ -879,8 +827,7 @@ const list: AbilityDef[] = [
     description:
       "50 dégâts et silence 10 s : la cible ne peut plus lancer de sort, et son incantation est interrompue. Attaque de mêlée instantanée (peut être esquivée ou bloquée).",
     castTime: 0,
-    resource: "endurance",
-    cost: 20,
+    nature: "physical",
     range: MELEE_RANGE,
     cooldown: 60,
     target: "enemy",
@@ -896,8 +843,7 @@ const list: AbilityDef[] = [
     name: "Sprint",
     description: "Vitesse de course doublée pendant 10 s (ne se cumule pas avec le Chant de vitesse).",
     castTime: 0,
-    resource: "endurance",
-    cost: 25,
+    nature: "physical",
     range: 0,
     cooldown: 60,
     target: "self",
@@ -909,10 +855,9 @@ const list: AbilityDef[] = [
     description:
       "Combo, dans les 3 s après une Attaque dans le dos qui a porté (même case) : 300 dégâts de poison en 10 s. Technique de mêlée : part aussitôt.",
     castTime: 0,
-    resource: "endurance",
-    cost: 20,
+    nature: "physical",
     range: MELEE_RANGE,
-    cooldown: 0,
+    cooldown: 6,
     target: "enemy",
     melee: true,
     after: "backstab",
@@ -924,10 +869,9 @@ const list: AbilityDef[] = [
     description:
       "Combo, dans les 3 s après une Lame empoisonnée qui a porté (même case) : 350 dégâts, et la cible reçoit 50 % de soins en moins pendant 10 s. Technique de mêlée : part aussitôt.",
     castTime: 0,
-    resource: "endurance",
-    cost: 10,
+    nature: "physical",
     range: MELEE_RANGE,
-    cooldown: 0,
+    cooldown: 3,
     target: "enemy",
     melee: true,
     after: "poisonBlade",
@@ -942,10 +886,9 @@ const list: AbilityDef[] = [
     description:
       "Combo, dans les 3 s après une Attaque de flanc qui a porté (même case) : 250 dégâts, et la cible subit 25 % de dégâts de mêlée en plus pendant 10 s. Technique de mêlée : part aussitôt.",
     castTime: 0,
-    resource: "endurance",
-    cost: 10,
+    nature: "physical",
     range: MELEE_RANGE,
-    cooldown: 0,
+    cooldown: 3,
     target: "enemy",
     melee: true,
     after: "flankStrike",
@@ -960,8 +903,7 @@ const list: AbilityDef[] = [
     name: "Rage",
     description: "Tous les coups sont critiques pendant 10 s.",
     castTime: 0,
-    resource: "endurance",
-    cost: 0,
+    nature: "physical",
     range: 0,
     cooldown: 180,
     target: "self",
@@ -975,8 +917,7 @@ const list: AbilityDef[] = [
     description:
       "Le Kraken se dresse : des ronds se forment dans l'eau au pied de chaque ennemi proche de lui (au corps à corps ou tout près), puis une colonne d'eau jaillit sous chacun, les projette en l'air (étourdis) et les blesse. Quittez les ronds.",
     castTime: CONTROL_RULES.bossSlamWarning,
-    resource: "mana",
-    cost: 0,
+    nature: "magic",
     range: 0,
     cooldown: 0,
     target: "self",
@@ -988,8 +929,7 @@ const list: AbilityDef[] = [
     description:
       "Son attaque à distance : par salves de trois, une tentacule lance un bolt de poison sur sa cible, dans le cercle de sa portée d'aggro (réglée sur la carte) : dégâts à l'impact, puis poison sur la durée.",
     castTime: 0,
-    resource: "mana",
-    cost: 0,
+    nature: "magic",
     range: BOSS_RANGE_MAX,
     cooldown: 0,
     target: "enemy",
@@ -1032,10 +972,10 @@ export function chainSteps(classAbilities: readonly string[], rootId: string): s
   }
 }
 
-// Sort magique (lancé avec du mana, hors technique de mêlée) : ses contrôles sont « magiques » et le Cri de
-// ralliement en protège. Les techniques et compétences d'endurance sont physiques.
+// Sort magique (nature magique, hors technique de mêlée) : ses contrôles sont « magiques » et le Cri de
+// ralliement en protège. Les techniques et compétences physiques ne le sont pas.
 export function isMagic(ability: AbilityDef): boolean {
-  return !ability.melee && ability.resource === "mana";
+  return !ability.melee && ability.nature === "magic";
 }
 
 // Portée d'une compétence pour un lanceur sous Near sight ou non : celle des sorts est réduite (NEAR_SIGHT_FACTOR).
@@ -1164,7 +1104,8 @@ export function inGuardCone(
 export const REACTIVE_WINDOW = 5;
 
 // Movements the server imposes on a character: thrown back, hauled in by a chain, leaping.
-export type ForcedMoveKind = "knockback" | "pull" | "leap" | "toss" | "rescue";
+// "escort": walked somewhere by the server, on the ground (3v3: out of its pen before the gates come down).
+export type ForcedMoveKind = "knockback" | "pull" | "leap" | "toss" | "rescue" | "escort";
 
 // Spell with a cast time: the fervour of Smite makes the next one instant.
 export function quickenable(ability: AbilityDef): boolean {

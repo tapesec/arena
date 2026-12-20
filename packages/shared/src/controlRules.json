@@ -20,5 +20,6 @@
   "botWeightBloc": 30,
   "botWeightRoles": 30,
   "botPickupDetour": 25,
-  "botRoamRange": 40
+  "botRoamRange": 40,
+  "globalCooldown": 0.75
 }

@@ -42,13 +42,16 @@ import { ARENA, BOSS_INTRO_SECONDS, BOLT_GAP, BOLTS_PER_VOLLEY, bossFacing, BOSS
 import catalogJson from "./mapCatalog.json";
 import { assetUrl } from "./assets";
 import { createLights, createSky, GROUND_TEXTURES } from "./game/environment";
-import { GROUND_PAINT_TEXTURES, GroundPaintMaterial, type GroundLamp } from "./game/groundPaintMaterial";
+import { GROUND_LAMPS, GROUND_PAINT_TEXTURES, GroundPaintMaterial, type GroundLamp } from "./game/groundPaintMaterial";
 import { GroundPaintGrid, unionRect, type Brush, type PaintPatch, type PaintRect } from "./groundPaint";
 import { rimScatterItems, scatter } from "./scatter";
 import { HeightGrid, MAX_HEIGHT, unionHeightRect, type HeightPatch, type HeightRect, type SculptBrush } from "./terrainSculpt";
 import { centerOf, MapDocument, round, type Change, type MapDraft } from "./mapEditing";
 import { CharacterAssets } from "./game/characterAssets";
 import { applyBankLight, BANK, bankAt, computeBanks } from "./bankLighting";
+import { HOUR_SUNSET, LEVEL_HOURS, applySkyArenaLight, darkness, hourGrade, type SkyHours } from "./game/skyHour";
+import { enableHalfLight, type HalfGrade } from "./game/halfLight";
+import type { SpellLight } from "./game/spellLights";
 import { Ambience, type AmbienceSource } from "./ambience";
 import { digRiverBed, riverField, type RiverField } from "./riverWater";
 import { BANK_ASSETS, bankProps, paintBanks, shoreDistance, waterCells } from "./riverBanks";
@@ -63,7 +66,7 @@ import { PointLight } from "@babylonjs/core/Lights/pointLight";
 import { Light } from "@babylonjs/core/Lights/light";
 import { Shadows } from "./game/shadows";
 import { MapPlayer } from "./mapPlay";
-import { walkObstacles, WALK_RADIUS, type WalkObstacle } from "./mapWalk";
+import { decorBoxes, walkObstacles, WALK_RADIUS, type CollisionPart, type WalkObstacle } from "./mapWalk";
 import { paintPath, pathProps, type PathPoint, type PathStyle } from "./pathTrace";
 import { CreateLines } from "@babylonjs/core/Meshes/Builders/linesBuilder";
 import type { LinesMesh } from "@babylonjs/core/Meshes/linesMesh";
@@ -82,6 +85,8 @@ export interface CatalogItem {
   min: number[];
   max: number[];
   collision: string;
+  // Blocking parts, for a piece whose own box would block too much (see mapWalk.ts).
+  parts?: CollisionPart[];
 }
 interface DecorCatalog {
   libraries: { pack: string; file: string }[];
@@ -303,8 +308,15 @@ const ZONE_TINTS: [number, number, number][] = [
 import { createSkyArena, type PlatformShape, type SkyArenaScenery } from "./skyArena";
 import { Flames } from "./flames";
 
-// Light of a sky arena, between day (0) and night (1).
-const SKY_ARENA_NIGHT = 0.2;
+// Hours of a sky arena (see game/skyHour.ts): how fast they move towards those asked (share per second, the light
+// takes a few seconds to change between two rounds), and the half width of the blend between the halves (m).
+const HOUR_RATE = 0.5;
+const HALF_BLEND = 5;
+// Ground lamps kept for the light of spells (the others go to the nearest lamps of the map), and how much a spell
+// lights the ground by day and at night.
+const SPELL_LAMPS = 6;
+const SPELL_GLOW_DAY = 0.35;
+const SPELL_GLOW_NIGHT = 1.1;
 // Bank of a map without banks (a sky arena), for the particles: that of none of them.
 const NO_BANK = -2;
 // Tint of the ground under the night half of a sky arena: the one given to the decors of Dusk on its map.
@@ -316,8 +328,10 @@ const TRAPDOOR_SOUND = "chaine_ancre_deroule";
 // Part of a windlass that turns (a node of the piece, see MapObject.winch).
 const WINCH_PART = /_Treuil$/;
 const PIT_MARGIN = 0.298;
-// Strength of the lamps of a sky arena (glows, halos on the ground, light on the characters), whatever its light.
-const SKY_ARENA_LAMPS = 0.85;
+// Strength of the lamps of a sky arena (glows, halos on the ground, light on the characters): by day, and added at
+// night.
+const SKY_ARENA_LAMPS_DAY = 0.3;
+const SKY_ARENA_LAMPS_NIGHT = 0.75;
 
 // Color multiplied to a decor: its brightness (shade) times its tint.
 function decorColor(shade: number, tint?: string): [number, number, number] {
@@ -425,6 +439,17 @@ export class MapStage {
   bankLighting = true;
   // Part de nuit imposée (tutoriel : la nuit du Crépuscule tombe sur l'arène d'entraînement), null : celle des rives.
   forcedNight: number | null = null;
+  // Sky arena: the hour of each half asked (see game/skyHour.ts; the game sets it from the score, null: both at sunset),
+  // and the hours shown, which move towards them.
+  skyHours: SkyHours | null = null;
+  hours: SkyHours = { ...LEVEL_HOURS };
+  // Light of each half (see halfLight.ts), read by the materials at each frame; and the darkness of each half.
+  private halfGrade: HalfGrade = { axis: { x: 1, z: 0 }, blend: HALF_BLEND, dawn: [1, 1, 1], dusk: [1, 1, 1] };
+  private halfNight = { dawn: darkness(HOUR_SUNSET), dusk: darkness(HOUR_SUNSET) };
+  private stopHalfLight: (() => void) | null = null;
+  // Light of the spells under way (given by the game each frame): pools of light on the ground.
+  spellLights: SpellLight[] = [];
+  private spellLampsShown = false;
   private lightApplied = false;
   // Lampes qui éclairent le sol (les plus proches du point regardé), recalculées si les décors changent ou si l'on bouge.
   // flicker: the phase of a lamp that burns with a flame (its halo wavers), absent for a steady one.
@@ -681,6 +706,8 @@ export class MapStage {
       this.scene.getMeshByName("sky")?.setEnabled(false);
       this.skyArena = createSkyArena(this.scene);
       this.skyArena.setAxis(this.starts[0], this.starts[1]);
+      this.halfGrade.axis = this.skyAxis();
+      this.stopHalfLight = enableHalfLight(this.scene, this.halfGrade);
       this.skyArena.setEdge(map.size, (x, z) => mapHeight(grids, x, z), this.platformShape());
       // Overview of the whole platform from the side: the day on one hand, the night on the other.
       if (!this.viewer) {
@@ -1132,6 +1159,7 @@ export class MapStage {
     // Peinture du sol : jusqu'à 8 textures mêlées case par case.
     const paint = this.paint!;
     this.groundMaterial = new GroundPaintMaterial(this.scene, size, paint.side, paint.layers, paint.mix);
+    if (map.skyArena) this.groundMaterial.setHalfGrade(this.halfGrade);
     ground.material = this.groundMaterial.material;
 
     // Sol plat autour de la carte (quatre bandes, sans recouvrir la carte), au niveau moyen de son bord ; remplacé par la
@@ -2324,6 +2352,24 @@ export class MapStage {
   }
 
   // Ground of a sky arena: cut along its platform, its night half shaded.
+  // Darkness at a point (0 day, 1 night): in a sky arena that of its half, blended across the middle; elsewhere that of
+  // the point looked at.
+  nightAt(x: number, z: number): number {
+    if (!this.skyArena) return this.night;
+    const { axis, blend } = this.halfGrade;
+    const t = Math.min(1, Math.max(0, ((x * axis.x + z * axis.z) / blend + 1) / 2));
+    const side = t * t * (3 - 2 * t);
+    return this.halfNight.dawn + (this.halfNight.dusk - this.halfNight.dawn) * side;
+  }
+
+  // Sky arena: from the first start (Dawn) towards the second (Dusk), on the ground, unit.
+  private skyAxis(): { x: number; z: number } {
+    const [first, second] = this.starts;
+    if (!first || !second) return { x: 1, z: 0 };
+    const length = Math.hypot(second.x - first.x, second.z - first.z);
+    return length < 0.01 ? { x: 1, z: 0 } : { x: (second.x - first.x) / length, z: (second.z - first.z) / length };
+  }
+
   private applySkyGround() {
     this.shadeNightHalf();
     this.groundMaterial?.setClip(this.platformShape());
@@ -2351,6 +2397,9 @@ export class MapStage {
   private drawControl(grids: MapGrids) {
     // A sky arena has neither zones nor objectives; its sky follows the starts.
     this.skyArena?.setAxis(this.starts[0], this.starts[1]);
+    // The sun and the moon stand along the axis between the starts: their light follows, and the halves.
+    this.halfGrade.axis = this.skyAxis();
+    this.lightApplied = false;
     if (this.skyArena) {
       // The starts may have moved: the platform and the night follow their line.
       this.applySkyGround();
@@ -3392,7 +3441,6 @@ export class MapStage {
     else if (this.forcedNight !== null) target = this.forcedNight;
     // Sky arena: both halves are in view at once, so the light does not switch from day to night with the point
     // looked at; it stays that of a clear day, slightly dimmed (the stone of the half of Dusk is dark by itself).
-    else if (this.skyArena) target = SKY_ARENA_NIGHT;
     else if (this.banks && at) {
       // Contrôle de zones : une zone tenue prend la lumière de son camp (jour de l'Aube, nuit du Crépuscule) ; une zone
       // neutre garde celle de sa rive.
@@ -3401,7 +3449,28 @@ export class MapStage {
       if (owner !== null && owner !== undefined) target = owner;
       else if (bank !== BANK.water) target = bank === BANK.crepuscule ? 1 : 0;
     }
-    if (!this.lightApplied || Math.abs(target - this.night) > 1e-3) {
+    if (this.skyArena) {
+      const asked = this.skyHours ?? LEVEL_HOURS;
+      if (!this.lightApplied || Math.abs(asked.dawn - this.hours.dawn) > 1e-3 || Math.abs(asked.dusk - this.hours.dusk) > 1e-3) {
+        // Each half moves at a steady pace (at most HOUR_RATE per second), eased at the end.
+        const toward = (from: number, to: number) => {
+          const step = (to - from) * (1 - Math.exp(-3 * dt));
+          return from + Math.sign(step) * Math.min(Math.abs(step), HOUR_RATE * dt);
+        };
+        this.hours = this.lightApplied ? { dawn: toward(this.hours.dawn, asked.dawn), dusk: toward(this.hours.dusk, asked.dusk) } : { ...asked };
+        // The scene is lit by the sunset (its low sun, its long shadows); each half is graded towards its hour.
+        if (!this.lightApplied) applySkyArenaLight(this.scene, this.skyLight, this.sun, HOUR_SUNSET, this.skyAxis());
+        this.lightApplied = true;
+        this.halfGrade.dawn = hourGrade(this.hours.dawn);
+        this.halfGrade.dusk = hourGrade(this.hours.dusk);
+        this.halfNight = { dawn: darkness(this.hours.dawn), dusk: darkness(this.hours.dusk) };
+        this.skyArena.setHours(this.hours.dawn, this.hours.dusk);
+        // The halos of the lamps follow the darkness of their half.
+        this.lampsDirty = true;
+      }
+      // The darkness where one looks (the lamps on one's character, the halos of the spells, the particles).
+      this.night = at ? this.nightAt(at.x, at.z) : (this.halfNight.dawn + this.halfNight.dusk) / 2;
+    } else if (!this.lightApplied || Math.abs(target - this.night) > 1e-3) {
       this.lightApplied = true;
       this.night += (target - this.night) * (1 - Math.exp(-1.8 * dt));
       applyBankLight(this.scene, this.skyLight, this.sun, this.night);
@@ -3409,7 +3478,7 @@ export class MapStage {
     // Lampes les plus proches du point regardé : leur halo au sol, plus fort de nuit. La liste n'est refaite que si les
     // décors ont changé ou si le point regardé a bougé de plus de 2 m.
     // In a sky arena the light is steady and rather bright: the fires keep a strength of their own.
-    const strength = this.skyArena ? SKY_ARENA_LAMPS : 0.25 + 0.75 * this.night;
+    const strength = this.skyArena ? SKY_ARENA_LAMPS_DAY + SKY_ARENA_LAMPS_NIGHT * this.night : 0.25 + 0.75 * this.night;
     const moved = at && (!this.lampsAt || Math.hypot(at.x - this.lampsAt.x, at.z - this.lampsAt.z) > 2);
     if (this.lampsStale || moved) {
       this.lampsStale = false;
@@ -3418,7 +3487,7 @@ export class MapStage {
       if (at) lit.sort((a, b) => Math.hypot(lampPosition(a).x - at.x, lampPosition(a).z - at.z) - Math.hypot(lampPosition(b).x - at.x, lampPosition(b).z - at.z));
       // Nouvelles lampes : leurs halos sont renvoyés au sol ci-dessous (avec leur intensité).
       this.lampsDirty = true;
-      this.lamps = lit.slice(0, 16).map((o) => {
+      this.lamps = lit.slice(0, GROUND_LAMPS).map((o) => {
         const p = lampPosition(o);
         return { x: p.x, z: p.z, radius: o.light!.radius, intensity: 0, color: Color3.FromHexString(o.light!.color), flicker: o.flame ? flamePhase(o) : undefined };
       });
@@ -3455,12 +3524,28 @@ export class MapStage {
     this.flickerTime += dt;
     for (const flicker of this.flickers.values()) flicker.glow.scaling.setAll(flicker.base * (0.9 + 0.2 * flameFlicker(this.flickerTime, flicker.phase)));
     const wavering = this.lamps.some((lamp) => lamp.flicker !== undefined);
-    if (Math.abs(strength - this.lampStrength) > 1e-3 || this.lampsDirty || wavering) {
+    const spells = this.spellLights.length > 0;
+    if (Math.abs(strength - this.lampStrength) > 1e-3 || this.lampsDirty || wavering || spells || this.spellLampsShown) {
       this.lampStrength = strength;
       this.lampsDirty = false;
-      for (const lamp of this.lamps) lamp.intensity = 0.55 * strength * (lamp.flicker === undefined ? 1 : 0.8 + 0.4 * flameFlicker(this.flickerTime, lamp.flicker));
-      this.groundMaterial.setLamps(this.lamps);
-      this.rimGround?.setLamps(this.lamps);
+      this.spellLampsShown = spells;
+      // A sky arena: each lamp as strong as its half is dark.
+      for (const lamp of this.lamps) {
+        const own = this.skyArena ? SKY_ARENA_LAMPS_DAY + SKY_ARENA_LAMPS_NIGHT * this.nightAt(lamp.x, lamp.z) : strength;
+        lamp.intensity = 0.55 * own * (lamp.flicker === undefined ? 1 : 0.8 + 0.4 * flameFlicker(this.flickerTime, lamp.flicker));
+      }
+      // The spells under way, the strongest first, light the ground more where it is dark.
+      const glow = (x: number, z: number) => SPELL_GLOW_DAY + (SPELL_GLOW_NIGHT - SPELL_GLOW_DAY) * this.nightAt(x, z);
+      const lit = spells
+        ? [...this.spellLights]
+            .sort((a, b) => b.intensity - a.intensity)
+            .slice(0, SPELL_LAMPS)
+            .map((light) => ({ x: light.x, z: light.z, radius: light.radius, intensity: light.intensity * glow(light.x, light.z), color: light.color }))
+        : [];
+      // Spells take the places of the farthest lamps of the map, only while they shine.
+      const lamps = lit.length ? [...this.lamps.slice(0, GROUND_LAMPS - lit.length), ...lit] : this.lamps;
+      this.groundMaterial.setLamps(lamps);
+      this.rimGround?.setLamps(lamps);
       for (const material of this.glowMaterials.values()) material.alpha = strength;
     }
   }
@@ -3487,7 +3572,7 @@ export class MapStage {
   }
 
   // Sand under the feet at (x, z): painted there, and not the stairs of the open trapdoor.
-  private onSand(x: number, z: number): boolean {
+  onSand(x: number, z: number): boolean {
     const paint = this.paint;
     const layer = paint?.layers.indexOf("flat-sand") ?? -1;
     return !!paint && layer >= 0 && paint.weightSum(x, z, [layer]) > 127 && this.pitDrop(x, z) === 0;
@@ -3508,13 +3593,13 @@ export class MapStage {
     const moving = state.speed > 0.5;
     if (!(p.y < surface - 0.05)) {
       state.ring = 0;
-      // On dry sand (the arena): each step stirs the sand, kicks up a few grains and raises a little dust.
+      // On dry sand (the arena): each step stirs the sand and kicks up a few grains.
       state.step -= dt;
       if (moving && state.step <= 0 && this.onSand(p.x, p.z)) {
         state.step = 0.3;
         ambience.emit("sand-print", p.x, p.y + 0.03, p.z);
         ambience.emit("sand-kick", p.x, p.y + 0.05, p.z, 7);
-        ambience.emit("sand-dust", p.x, p.y + 0.15, p.z, state.speed > 5 ? 2 : 1);
+        // (Its dust is the puffs of SandDust, at each real step.)
       }
       return;
     }
@@ -4356,20 +4441,7 @@ export class MapStage {
         play.walk.push({ x: x0, z: z0, width, depth, heights: encodeBase64(new Uint8Array(heights.buffer)) });
         continue;
       }
-      if (o.collision === "none") continue;
-      play.boxes.push({
-        x: o.x,
-        z: o.z,
-        ry: o.ry,
-        minX: box.min[0] * s,
-        maxX: box.max[0] * s,
-        minZ: box.min[2] * s,
-        maxZ: box.max[2] * s,
-        bottom: o.y + box.min[1] * s,
-        top: o.y + box.max[1] * s,
-        move: o.collision === "move" || o.collision === "both",
-        sight: o.collision === "sight" || o.collision === "both",
-      });
+      play.boxes.push(...decorBoxes(o, (asset) => CATALOG_ITEMS.get(asset)));
     }
     return play;
   }
@@ -4508,8 +4580,8 @@ export class MapStage {
     // The trapdoor, once open, adds its own obstacles to those of the decors.
     // So do the gates of the pens, until they are all the way up.
     const bounds = (asset: string) => CATALOG_ITEMS.get(asset);
-    const decorObstacles = walkObstacles(this.doc.list().filter((o) => !o.lift), bounds);
-    const gateObstacles = walkObstacles(this.doc.list().filter((o) => o.lift), bounds);
+    const decorObstacles = walkObstacles(this.doc.list(), bounds);
+    const gateObstacles = walkObstacles(this.doc.list(), bounds, true);
     Object.defineProperty(world, "obstacles", {
       get: () => [...decorObstacles, ...(this.gatesTravel === 1 ? [] : gateObstacles), ...(this.trapState() === "shut" ? [] : this.pitObstacles())],
     });
@@ -4574,6 +4646,7 @@ export class MapStage {
 
   dispose() {
     this.skyArena?.dispose();
+    this.stopHalfLight?.();
     this.flames?.dispose();
     this.trapSand?.dispose();
     this.spectators?.dispose();

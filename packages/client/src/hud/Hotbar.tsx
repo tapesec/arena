@@ -14,7 +14,7 @@ import {
 import { abilityColor, abilityIcon } from "../abilityBar";
 import { abilityStatus, errorText } from "../abilityStatus";
 import { formatDecimal, t } from "../i18n";
-import { useHudStore } from "../store";
+import { playedClass, useHudStore } from "../store";
 import { ATTACK_SWORDS_SVG } from "../attackIcon";
 import { AbilityTooltip } from "./AbilityTooltip";
 
@@ -35,7 +35,7 @@ export function useAttackHidden(): boolean {
 }
 
 // Barre d'action : une case par compétence, avec son icône (couleur de son école), sa touche, sa recharge en cadran
-// et son état (utilisable, ressource manquante, hors de portée, mauvaise position…). Survol : infobulle ; clic : lancer.
+// et son état (utilisable, hors de portée, mauvaise position…). Survol : infobulle ; clic : lancer.
 export function Hotbar() {
   const self = useHudStore((s) => s.self);
   const actions = useHudStore((s) => s.actions);
@@ -43,7 +43,7 @@ export function Hotbar() {
   const [hovered, setHovered] = useState<string | null>(null);
   const shownAbilities = useShownAbilities();
   const attackHidden = useAttackHidden();
-  const classDef = self ? getClass(self.classId) : undefined;
+  const classDef = self ? playedClass(self.classId) : undefined;
   if (!self || !classDef) return null;
 
   return (
@@ -108,7 +108,7 @@ export function AbilitySlot({
   if (!self) return null;
   // Chaîne sur un bouton : la case montre l'étape suivante de l'enchaînement quand la précédente vient de porter sur
   // la cible (voir chainStep) ; l'appui envoie toujours la case, le serveur choisit l'étape.
-  const classAbilities = getClass(self.classId)?.abilities ?? [];
+  const classAbilities = playedClass(self.classId)?.abilities ?? [];
   const shownId = chainStep(classAbilities, abilityId, self.comboAbility);
   const ability = getAbility(shownId);
   if (!ability) return null;

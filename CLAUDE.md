@@ -9,6 +9,8 @@ Le jeu s'appelle **Twilight Rift** (« Win or Wipe » est l'ancien nom). Domaine
   corriger ce qu'il trouve.
 - Personnages : avant d'en générer ou d'en modifier un, lire `direction-artistique.md` (style commun, silhouette par classe,
   identité par camp, méthode Tripo).
+- Sorts : avant d'en créer ou d'en modifier l'effet, lire `direction-artistique-sorts.md` (DA « à la Candellum » du trait
+  de base, base de tous les sorts : méthode, briques, éclairage).
 
 <!-- BEGIN AWS Agent Toolkit rules -->
 # AWS Guidance

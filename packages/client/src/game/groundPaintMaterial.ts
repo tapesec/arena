@@ -1,4 +1,5 @@
 import type { Engine } from "@babylonjs/core/Engines/engine";
+import { bindHalfGrade, HALF_GRADE_UNIFORM_DECLARATIONS, HALF_GRADE_UNIFORMS, halfGradeCode, NEUTRAL_GRADE, type HalfGrade } from "./halfLight";
 import { MaterialPluginBase } from "@babylonjs/core/Materials/materialPluginBase";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import type { BaseTexture } from "@babylonjs/core/Materials/Textures/baseTexture";
@@ -109,7 +110,7 @@ const SHADOW_CODE = `
 float gpSun = clamp(aggShadow * numLights - (numLights - 1.0), 0.0, 1.0);
 color.rgb *= mix(${SHADOW_FLOOR.toFixed(2)}, 1.0, gpSun);
 #endif
-${"" /* Halos des lampes (lanternes, braseros) : de la lumière ajoutée au sol, en fondu jusqu'au rayon. */}
+${halfGradeCode("color")}${"" /* Halos des lampes (lanternes, braseros) : de la lumière ajoutée au sol, en fondu jusqu'au rayon. */}
 for (int gpI = 0; gpI < ${"GROUND_LAMPS"}; gpI++) {
   vec4 gpLamp = groundLamps[gpI];
   if (gpLamp.z <= 0.0) continue;
@@ -138,6 +139,8 @@ class GroundPaintPlugin extends MaterialPluginBase {
   clip: [number, number, number, number] = [0, 1, 0, 0];
   // Opening of a pit: center x and z, half length and half width (0: none), then the direction of its length.
   hole: [number, number, number, number, number, number] = [0, 0, 0, 0, 1, 0];
+  // Light of the two halves of a sky arena (see halfLight.ts), before the halos of the lamps; neutral elsewhere.
+  grade: HalfGrade = { axis: { x: 1, z: 0 }, blend: 1, dawn: NEUTRAL_GRADE, dusk: NEUTRAL_GRADE };
 
   constructor(material: StandardMaterial) {
     super(material, "GroundPaint", 250, undefined, true, true);
@@ -169,8 +172,9 @@ class GroundPaintPlugin extends MaterialPluginBase {
         { name: "zoneTint0", size: 4, type: "vec4" },
         { name: "zoneTint1", size: 4, type: "vec4" },
         { name: "zoneTint2", size: 4, type: "vec4" },
+        ...HALF_GRADE_UNIFORMS,
       ],
-      fragment: `uniform vec4 groundPaintInfo;\nuniform vec4 groundBrush;\nuniform vec4 groundTiles0;\nuniform vec4 groundTiles1;\nuniform vec4 groundLamps[${GROUND_LAMPS}];\nuniform vec4 groundLampColors[${GROUND_LAMPS}];\nuniform vec4 zoneAxis;\nuniform vec4 groundClip;\nuniform vec4 groundHole;\nuniform vec4 groundHoleAxis;\nuniform vec4 zoneCuts;\nuniform vec4 zoneTint0;\nuniform vec4 zoneTint1;\nuniform vec4 zoneTint2;`,
+      fragment: `uniform vec4 groundPaintInfo;\nuniform vec4 groundBrush;\nuniform vec4 groundTiles0;\nuniform vec4 groundTiles1;\nuniform vec4 groundLamps[${GROUND_LAMPS}];\nuniform vec4 groundLampColors[${GROUND_LAMPS}];\nuniform vec4 zoneAxis;\nuniform vec4 groundClip;\nuniform vec4 groundHole;\nuniform vec4 groundHoleAxis;\nuniform vec4 zoneCuts;\nuniform vec4 zoneTint0;\nuniform vec4 zoneTint1;\nuniform vec4 zoneTint2;\n${HALF_GRADE_UNIFORM_DECLARATIONS}`,
     };
   }
 
@@ -197,6 +201,7 @@ class GroundPaintPlugin extends MaterialPluginBase {
     uniformBuffer.updateFloat4("groundHole", this.hole[0], this.hole[1], this.hole[2], this.hole[3]);
     uniformBuffer.updateFloat4("groundHoleAxis", this.hole[4], this.hole[5], 0, 0);
     z.tints.forEach((t, i) => uniformBuffer.updateFloat4(`zoneTint${i}`, t[0], t[1], t[2], 1));
+    bindHalfGrade(uniformBuffer, this.grade);
     this.mix.forEach((texture, i) => uniformBuffer.setTexture(`groundMix${i}`, texture));
     this.layers.forEach((texture, i) => uniformBuffer.setTexture(`groundLayer${i}`, texture));
   }
@@ -248,6 +253,11 @@ export class GroundPaintMaterial {
       return texture;
     });
     this.plugin.layers = known.map((t) => new Texture(assetUrl(`models/ground/${t.file}`), scene));
+  }
+
+  // Light of the two halves of a sky arena (see halfLight.ts): the object is kept and read at each frame.
+  setHalfGrade(grade: HalfGrade) {
+    this.plugin.grade = grade;
   }
 
   // Poids modifiés : les textures de mélange sont renvoyées à la carte graphique.

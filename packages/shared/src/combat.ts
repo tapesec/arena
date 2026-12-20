@@ -1,21 +1,21 @@
 import type { Position } from "./movement";
 
-export type ResourceType = "mana" | "endurance";
-
-// Taille des réserves de ressource (la classe détermine laquelle elle utilise).
-export const MAX_MANA = 1000;
-export const MAX_ENDURANCE = 100;
-
-// Régénération de base par seconde : le tiers de celle sous Chant de second souffle (base + bonus du chant), pour
-// qu'un joueur sans Barde ne reste pas à sec (décidé le 2026-11-19 ; avant : 5 mana et 2 endurance).
-export const MANA_REGEN = 25;
-export const ENDURANCE_REGEN = 2.5;
+// Nature of an ability (see AbilityDef.nature): magic (spells: silence, Oblivion, Rally Cry) or physical (weapons,
+// techniques, feats). Abilities cost nothing since 2026-12-20: only the cooldowns pace them.
+export type AbilityNature = "magic" | "physical";
 
 // Distance maximale entre les centres de deux personnages pour frapper au corps à corps.
 export const MELEE_RANGE = 3;
-// Techniques de mêlée immédiates (décidé le 2026-12-05) : elles partent à l'appui, en plus des coups d'arme, et une
-// recharge commune de TECHNIQUE_GCD secondes les espace.
-export const TECHNIQUE_GCD = 1.5;
+// Ranged basic attack of the casters (autoAttack.range, decided on 2026-12-20): a bolt leaves the free hand
+// AUTO_SHOT_RELEASE seconds into the gesture, and flies to its target at AUTO_SHOT_SPEED m/s (the damage waits): slow
+// enough to be seen, 0.4 s at 12 m, 0.8 s at 25 m.
+export const AUTO_SHOT_RELEASE = 0.3;
+export const AUTO_SHOT_SPEED = 30;
+const AUTO_SHOT_MIN_FLIGHT = 0.1;
+// Seconds of flight of a bolt thrown from this distance (m).
+export function autoShotFlight(distance: number): number {
+  return Math.max(AUTO_SHOT_MIN_FLIGHT, distance / AUTO_SHOT_SPEED);
+}
 // Combo : la technique suivante d'un enchaînement doit partir dans les COMBO_WINDOW secondes qui suivent la précédente.
 export const COMBO_WINDOW = 3;
 
@@ -59,7 +59,7 @@ export const STRENGTH_BUFF_BONUS = 0.15;
 // Soin sur la durée (Renouveau) : un tic de soin toutes les HOT_INTERVAL secondes.
 export const HOT_INTERVAL = 1;
 
-// Barde : portée des chants, vitesse du Chant de vitesse (et de la Ballade rythmée), régénération en plus sous le
+// Barde : portée des chants, vitesse du Chant de vitesse (et de la Ballade rythmée), recharges hâtées sous le
 // Chant de second souffle, durées multipliées par le Buff dextérité (intervalle d'attaque, incantation).
 export const SONG_RANGE = 30;
 export const SONG_SPEED_MULTIPLIER = 2;
@@ -67,8 +67,8 @@ export const SONG_SPEED_MULTIPLIER = 2;
 // chants) le perd, et ne le retrouve qu'après ce temps sans être touché ni agir (secondes).
 export const SONG_SPEED_CALM = 5;
 export const BALLAD_SPEED_MULTIPLIER = 2;
-export const SECOND_WIND_MANA_REGEN = 50;
-export const SECOND_WIND_ENDURANCE_REGEN = 5;
+// Song of Second Wind: the cooldowns of the allies in reach run this much faster (0.3: 30 % faster).
+export const SECOND_WIND_COOLDOWN_SPEED = 0.3;
 export const DEXTERITY_FACTOR = 0.85;
 // Sprint de la Lame : vitesse doublée (ne se cumule pas avec le chant ni la Ballade du Barde : le plus fort compte).
 export const SPRINT_SPEED_MULTIPLIER = 2;
@@ -239,7 +239,19 @@ export function pickHero(players: MatchSummaryPlayer[], winner: number): string 
   return hero?.id ?? null;
 }
 
-export type InterruptReason = "damage" | "move" | "silence" | "cc" | "taunt";
+export type InterruptReason = "move" | "silence" | "cc" | "taunt";
+
+// Pushback (decided 2026-12-19): a hit no longer interrupts a cast, it sets its bar back. The first hit sets it back
+// CAST_PUSHBACK seconds, each next one of the same cast a little less (CAST_PUSHBACK_DECAY), never under
+// CAST_PUSHBACK_MIN: there is no limit to the number of hits, but the cast always moves on between them.
+export const CAST_PUSHBACK = 0.5;
+export const CAST_PUSHBACK_DECAY = 0.7;
+export const CAST_PUSHBACK_MIN = 0.1;
+
+// How far the n-th hit of a cast (from 0) sets it back, in seconds.
+export function castPushback(hits: number): number {
+  return Math.max(CAST_PUSHBACK_MIN, CAST_PUSHBACK * CAST_PUSHBACK_DECAY ** hits);
+}
 
 export interface InterruptEvent {
   casterId: string;
@@ -258,6 +270,11 @@ export interface AbilityUsedEvent {
 // Envoyé uniquement au joueur concerné quand une compétence entre en recharge.
 export interface CooldownEvent {
   abilityId: string;
+  // Seconds left (the whole cooldown when it starts).
   duration: number;
+  // A running cooldown moved (hastened by Second Wind): its end changes, not its full length.
+  resync?: boolean;
+  // A shared cooldown (the global cooldown), not the ability's own one.
+  shared?: boolean;
 }
 
