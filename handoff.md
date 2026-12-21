@@ -32,20 +32,17 @@
   les deux clips sont publiés sur le CDN.
 - Bots adverses du 3v3 : échelle nettement abaissée (le concepteur avait mis 16 manches à battre le niveau 0,1),
   erreurs d'exécution selon le niveau (notes brouillées, Mur de travers, Nova et Onde de choc de trop loin, Charge
-  mal jugée ou sur un autre ennemi, Pas de lumière vers la mêlée, Prêtre qui voit tard l'urgence), pas du mode auto réduits de moitié (demi-niveaux affichés sur 10), calibrage refait sur 20 à 30 matchs.
+  mal jugée ou sur un autre ennemi, Pas de lumière vers la mêlée, Prêtre qui voit tard l'urgence), pas du mode auto réduits de moitié (demi-niveaux affichés sur 10), calibrage refait sur 20 à 30 matchs. **Difficulté validée en jeu par le concepteur le 2026-12-21.**
 - Tab du 3v3 : l'ennemi le plus proche d'abord, des appuis rapprochés descendent la liste.
 - `format-3v3.md` devenu `gdd-3v3.md` ; mesure des performances 3v3 contre 8v8.
 
 ## Fils ouverts
 
 **À essayer en jeu par le concepteur (priorité)**
-- **Difficulté des bots** : les bas niveaux sont-ils enfin battables, la montée en demi-niveaux est-elle progressive ?
-  La Charge, l'Onde de choc et le Pas de lumière sont maintenant imprécis selon le niveau (2026-12-21) ; restent
-  exécutés parfaitement le Coup puissant, le Coup de bouclier, la Garde, le Soin, le Châtiment, la Boule de feu et
-  les élémentaires (voir `gdd-3v3.md`, Difficulté).
-- **Tab** : le plus proche d'abord convient-il ? Un clic sur une cible moins de 1,5 s après un Tab compte comme un
-  enchaînement (le Tab suivant repart de cette cible).
-- **Nova de givre** : rendu final, éclat du flash sur un sol clair (jamais vérifié de jour).
+- **Nova de givre de jour** (vue en jeu le 2026-12-21, côté Aube en plein jour) : le flash fait un disque blanc opaque
+  qui écrase tout pendant un instant, et le sol gelé paraît **gris, plus sombre que le sable** au soleil (on dirait un
+  dallage plutôt que du givre). Craquelures, blizzard et lames restent lisibles. À corriger : flash et givre selon la
+  lumière de la scène (`night`).
 
 **Jeu (3v3), à construire**
 - **Relique et catalogue à débloquer** : décidés, pas construits (`gdd-3v3.md`, section 2) ; avec eux, le choix de la
