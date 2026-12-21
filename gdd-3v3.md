@@ -154,26 +154,36 @@ Décidée le 2026-12-20 (remplace la règle des 500 XP) : chaque joueur a un niv
 - Les bots d'une équipe jouent au niveau moyen des joueurs qu'ils affrontent ; un joueur seul a donc des alliés au
   mieux. Avec des joueurs des deux côtés, un bot est l'allié des uns et l'adversaire des autres : il prend le niveau
   de ceux qu'il affronte. Le niveau d'un bot est fixé à sa création.
-- **Auto** (par défaut) : on commence à 0,3 ; une défaite enlève 0,15, une victoire ajoute 0,1. Le navigateur garde
+- **Auto** (par défaut) : on commence à 0,3 ; une défaite enlève 0,1, une victoire ajoute 0,05, soit un niveau et un
+  demi-niveau de l'affichage sur 10, et le niveau reste sur ces pas (0,15 et 0,1 jusqu'au 2026-12-21 : un dixième d'écart
+  était un trop grand saut pour un seul match, voir le calibrage). Le navigateur garde
   ce niveau, comme l'XP.
 - **Au choix dans le salon** : Facile (0,1), Normal (0,5), Difficile (1, les bots au mieux), fixes quels que soient
-  les résultats. Le salon affiche le niveau auto sur 10.
+  les résultats. Le salon affiche le niveau auto sur 10, avec des demi-niveaux (« 6,5/10 ») depuis le 2026-12-21. Ci-dessous, les niveaux
+  sont donnés en valeur brute, de 0 à 1.
 - **Ce que le niveau change** (`skirmishBotLevel`) : plus il est bas, plus les bots réagissent lentement, réfléchissent
   moins souvent, hésitent (urgences comprises), ignorent la cible commune, s'acharnent sur un ennemi tiré au hasard et
-  secourent tard. Au niveau 1 du salon (0,1) : 1,9 à 5 s pour remarquer un ennemi, une décision toutes les 0,6 s, trois
+  secourent tard. À 0,1 (Facile) : 1,9 à 5 s pour remarquer un ennemi, une décision toutes les 0,6 s, trois
   sur quatre manquées et, dans la moitié de ces cas, le bot est distrait (même son attaque automatique s'arrête :
   jusqu'à la décision suivante pour un lanceur de sorts, environ 2 s pour un combattant de mêlée) ; six manches sur dix
   sur un ennemi tiré au hasard.
-- **Erreurs d'exécution** (2026-12-21, `misjudge`, de 0 au mieux à presque 1 au niveau 1 du salon) : les notes de ses
+- **Erreurs d'exécution** (2026-12-21, `misjudge`, de 0 au mieux à presque 1 à 0,1) : les notes de ses
   décisions sont brouillées (jusqu'à 25 points, il choisit parfois une action moins bonne), le Mur de glace part de
   travers (jusqu'à 30°), la Nova part sur une mêlée encore hors de portée (jusqu'à 1,6 fois sa portée, et 30 s de
   recharge perdues), et le Prêtre voit plus tard qu'un allié meurt (urgence ramenée de 5 s à 1,5 s environ).
-- **Échelle nettement abaissée le 2026-12-20** : le concepteur a mis 16 manches à battre le niveau 1. La courbe tombe
-  vite depuis le sommet ; le niveau 1 (les bots au mieux) n'a pas changé.
-- **Calibrage**, bots contre bots au mieux (6 matchs par niveau) : avec les erreurs d'exécution (2026-12-21), de
-  0,1 à 0,7 ils perdent tout (0-12 en manches), à 0,9 ils prennent 3 manches sur 18 sans gagner de match. Échelle du
-  2026-12-20 sans ces erreurs : jusqu'à 0,3 tout perdu, à 0,5 et 0,7 1 manche sur 14, à 0,9 un match sur 6. Échelle
-  d'origine : à 0,3, 3 manches sur 18 ; à 0,6, la moitié des matchs.
+- **Échelle nettement abaissée le 2026-12-20** : le concepteur a mis 16 manches à battre le niveau 0,1. La courbe tombe
+  vite depuis le sommet ; le haut de l'échelle (1, les bots au mieux) n'a pas changé.
+- **Calibrage** (2026-12-21, avec les erreurs d'exécution). Des séries de 6 à 8 matchs se sont révélées bien trop
+  courtes (le niveau 1, les bots au mieux, contre lui-même gagnait 3 matchs sur 8) ; les chiffres ci-dessous sont sur 20 à 30 matchs.
+  - *Contre les bots au mieux*, part des manches gagnées : moins de 10 % jusqu'à 0,65, puis 12 % à 0,7, 21 % à 0,75,
+    30 % à 0,8, 34 % à 0,85, 38 % à 0,9, 42 % à 0,95 (55 % pour 1 contre lui-même). Cette mesure sature en bas : elle
+    ne distingue pas les bas niveaux entre eux.
+  - *Chaque niveau contre celui d'un dixième au-dessus* : le plus faible prend 20 à 40 % des manches selon les
+    paliers (de 0 contre 0,1 à 0,9 contre 1), sans palier nettement plus brutal que les autres une fois le hasard
+    écarté. La courbe est donc régulière ; c'est le pas d'un dixième qui était trop grand, d'où le pas réduit de
+    moitié (affichés en demi-niveaux sur 10).
+  - Pour refaire la mesure : `npx tsx scripts/calibrate-skirmish-bots.mts <niveau> [matchs] [niveau adverse]`
+    (`SkirmishRoom` sans réseau, une équipe à chaque niveau).
 - **Pas encore dégradé par le niveau** : la Charge du Gardien et les autres sorts du Prêtre (Onde de choc, Pas de
   lumière), exécutés parfaitement une fois choisis.
 

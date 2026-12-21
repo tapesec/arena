@@ -6,8 +6,10 @@ test("the adaptive skill of the 3v3 opponents follows the results, within 0 and 
   assert.equal(clampSkill(undefined), SKIRMISH_SKILL.start);
   assert.equal(clampSkill(Number.NaN), SKIRMISH_SKILL.start);
   assert.equal(clampSkill(4), 1);
-  // Two defeats from the start: down to the clumsiest opponents, never below.
-  assert.equal(nextSkill(nextSkill(nextSkill(SKIRMISH_SKILL.start, false), false), false), 0);
+  // Enough defeats from the start: down to the clumsiest opponents, never below.
+  let skill: number = SKIRMISH_SKILL.start;
+  for (let i = 0; i < 5; i++) skill = nextSkill(skill, false);
+  assert.equal(skill, 0);
   assert.ok(nextSkill(0.5, true) > 0.5 && nextSkill(1, true) === 1);
   // A loss weighs more than a win.
   assert.ok(0.5 - nextSkill(0.5, false) > nextSkill(0.5, true) - 0.5);

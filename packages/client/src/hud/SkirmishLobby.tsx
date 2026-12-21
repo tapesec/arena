@@ -2,12 +2,12 @@
 // those of the format with the abilities one starts with, and a "ready" button (the match starts when every player is
 // ready, or when the countdown ends).
 import { useEffect } from "react";
-import { SKIRMISH_CLASSES, SKIRMISH_DIFFICULTIES, SKIRMISH_TEAM_SIZE, STARTER_ABILITIES, effectiveSkill, getClass, type ClassId } from "@arena/shared";
+import { SKIRMISH_CLASSES, SKIRMISH_DIFFICULTIES, SKIRMISH_TEAM_SIZE, SKILL_STEP, STARTER_ABILITIES, effectiveSkill, getClass, type ClassId } from "@arena/shared";
 import { audio } from "../audio/AudioManager";
 import { classIcon } from "../classIcons";
 import { UI_SOUNDS } from "../game/commonSounds";
 import { lobbyReady } from "../game/lobbyPriority";
-import { className, classRole, classSummary, t } from "../i18n";
+import { className, classRole, classSummary, currentLanguage, t } from "../i18n";
 import { useHudStore } from "../store";
 import { IS_TOUCH } from "../touch";
 import { LobbyAbility } from "./ClassSelectScreen";
@@ -171,7 +171,7 @@ function OpponentsLevel({ disabled }: { disabled: boolean }) {
         ))}
       </div>
       <p className="skirmish-level-hint">
-        {difficulty === "auto" ? t("skirmish.level.autoHint", { level: Math.round(skill * 10) }) : t("skirmish.level.fixedHint")}
+        {difficulty === "auto" ? t("skirmish.level.autoHint", { level: (Math.round(skill / SKILL_STEP) / 2).toLocaleString(currentLanguage(), { maximumFractionDigits: 1 }) }) : t("skirmish.level.fixedHint")}
       </p>
     </div>
   );

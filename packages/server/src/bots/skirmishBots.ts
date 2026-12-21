@@ -34,8 +34,8 @@ export const SKIRMISH_BOT_LEVELS = {
 
 // The level of the bots facing players of this skill (0 to 1, see SKIRMISH_SKILL): at 1 the bots at their best; lower,
 // slower to react and to think, more hesitant (urgencies included), more often on the wrong target, later to save their
-// own. Made much steeper on 2026-12-20 (the designer needed 16 rounds to beat level 1): the curve falls fast from the
-// top, so that the middle levels are already clumsy and the low ones easy (at level 1, about 6 times the errors of the
+// own. Made much steeper on 2026-12-20 (the designer needed 16 rounds to beat skill 0.1): the curve falls fast from the
+// top, so that the middle levels are already clumsy and the low ones easy (at skill 0.1, about 6 times the errors of the
 // best, 1.9 to 5 s to notice an enemy, a decision every 0.6 s, three in four hesitated, and in half of those it is
 // distracted: even its auto-attack stops, a melee swing about 2 s; 6 rounds in 10 on a random enemy).
 export function skirmishBotLevel(skill: number): SkirmishBotLevel {

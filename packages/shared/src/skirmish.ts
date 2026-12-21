@@ -79,9 +79,11 @@ export const SKIRMISH_SKILL = {
   // Where a new player starts.
   start: 0.3,
   // Steps after a match: losing lowers it more than winning raises it, so that a player who loses often soon meets
-  // opponents they can beat.
-  win: 0.1,
-  loss: 0.15,
+  // opponents they can beat. Halved on 2026-12-21: bots a tenth lower took only 20 to 40 %
+  // of the rounds against those above, too big a jump for one match. Kept on half levels of the display out of 10
+  // (SKILL_STEP): a win half a level, a loss a whole one.
+  win: 0.05,
+  loss: 0.1,
   // The fixed levels of the lobby.
   fixed: { easy: 0.1, normal: 0.5, hard: 1 } as Record<Exclude<SkirmishDifficulty, "auto">, number>,
 } as const;
@@ -90,9 +92,14 @@ export function clampSkill(skill: unknown): number {
   return typeof skill === "number" && Number.isFinite(skill) ? Math.max(0, Math.min(1, skill)) : SKIRMISH_SKILL.start;
 }
 
+// Half a level of the lobby's display (out of 10, shown as 6.5/10): the adaptive skill is kept on these steps, so that
+// floating-point sums never land between two displayed levels.
+export const SKILL_STEP = 0.05;
+
 // The adaptive skill after a match.
 export function nextSkill(skill: number, won: boolean): number {
-  return clampSkill(clampSkill(skill) + (won ? SKIRMISH_SKILL.win : -SKIRMISH_SKILL.loss));
+  const next = clampSkill(clampSkill(skill) + (won ? SKIRMISH_SKILL.win : -SKIRMISH_SKILL.loss));
+  return Math.round(next / SKILL_STEP) * SKILL_STEP;
 }
 
 // The skill the bots facing a player play at: the fixed level picked in the lobby, or their adaptive skill.

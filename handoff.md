@@ -29,15 +29,14 @@
 - Boule de feu : bâton rangé dans le dos, `KI_MagicAttackDirect1H01_R_Load` puis `_R_Cast`, lancée de la main droite ;
   les deux clips sont publiés sur le CDN.
 - Bots adverses du 3v3 : échelle de difficulté nettement abaissée (le concepteur avait mis 16 manches à battre le
-  niveau 1) ; calibrage dans `gdd-3v3.md`. **À faire valider en jeu** par le concepteur.
+  niveau 0,1, Facile) ; calibrage dans `gdd-3v3.md`. **À faire valider en jeu** par le concepteur.
 - `format-3v3.md` devenu `gdd-3v3.md`.
 
 ## Fils ouverts
 
 **Jeu (3v3)**
-- **Bots** : échelle abaissée (2026-12-20) puis erreurs d'exécution ajoutées (2026-12-21) ; **à faire valider en
-  jeu** par le concepteur. Au calibrage, tout niveau sous 0,9 perd tout contre les bots au mieux : surveiller que
-  l'écart entre 0,9 et 1 n'est pas trop brutal.
+- **Bots** : échelle abaissée (2026-12-20), erreurs d'exécution ajoutées et niveau auto en demi-niveaux sur 10, des pas deux fois
+  plus petits (2026-12-21) ; **à faire valider en jeu** par le concepteur. Calibrage dans `gdd-3v3.md`.
 - **Tab qui cible d'abord le plus proche** : construit le 2026-12-21 (3v3 seulement), à essayer en jeu.
 - **Relique et catalogue à débloquer** : décidés, pas construits (voir `gdd-3v3.md`, section 2).
 
