@@ -25,6 +25,10 @@ precision highp float;
 attribute vec3 position;
 attribute vec3 normal;
 attribute vec2 uv;
+#ifdef LIFTED
+// The ground under each crystal (uv2.x), when its vertices were lifted onto uneven ground: it grows from there.
+attribute vec2 uv2;
+#endif
 uniform mat4 world;
 uniform mat4 viewProjection;
 uniform vec3 cameraPosition;
@@ -39,10 +43,17 @@ void main() {
   float start = uv.x * 0.6;
   float t = clamp((rise - start) / 0.4, 0.0, 1.0);
   // Out with an overshoot, then settled.
-  float grow = 1.0 + 2.70158 * pow(t - 1.0, 3.0) + 1.70158 * pow(t - 1.0, 2.0);
+  // (No pow: undefined for a negative base in GLSL ES.)
+  float s = t - 1.0;
+  float grow = 1.0 + 2.70158 * s * s * s + 1.70158 * s * s;
   grow *= 1.0 - sink * sink;
   vec3 p = position;
-  p.y *= max(grow, 0.0);
+  float lift = 0.0;
+#ifdef LIFTED
+  lift = uv2.x;
+#endif
+  // Grown from the crystal's foot (0.15 under the ground): not yet out, it lies flat out of sight.
+  p.y = (p.y - lift + 0.15) * max(grow, 0.0) - 0.15 + lift;
   vec4 at = world * vec4(p, 1.0);
   vFacing = abs(dot(normalize(mat3(world) * normal), normalize(cameraPosition - at.xyz)));
   vHeight = uv.y;
@@ -368,9 +379,11 @@ export function buildCrystals(scene: Scene, name: string, random: () => number, 
 
 // The material of the crystals (one per mesh, cloned from a base): uniforms rise (0 to 2: they come out in the order of
 // their u over the first 0.6, each in 0.4), sink (0 to 1: back into the ground), time and glow.
-export function iceCrystalMaterial(scene: Scene, name: string): ShaderMaterial {
+// lifted: the mesh carries the ground under each crystal in uv2.x (see frostNovaFx.ts).
+export function iceCrystalMaterial(scene: Scene, name: string, lifted = false): ShaderMaterial {
   const material = new ShaderMaterial(name, scene, { vertex: "iceWall", fragment: "iceWall" }, {
-    attributes: ["position", "normal", "uv"],
+    attributes: lifted ? ["position", "normal", "uv", "uv2"] : ["position", "normal", "uv"],
+    defines: lifted ? ["#define LIFTED"] : [],
     uniforms: ["world", "viewProjection", "cameraPosition", "rise", "sink", "time", "glow"],
   });
   material.backFaceCulling = true;

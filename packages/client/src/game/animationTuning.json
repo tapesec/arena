@@ -335,10 +335,16 @@
     "firebolt": {
       "clips": [
         {
-          "animation": "Mixamo_Casting_Spell",
-          "start": 3.166,
-          "end": 6.146,
-          "rate": 1.34
+          "animation": "KI_MagicAttackDirect1H01_R_Load",
+          "start": 0,
+          "end": 1.3,
+          "rate": 1
+        },
+        {
+          "animation": "KI_MagicAttackDirect1H01_R_Cast",
+          "start": 0,
+          "end": 0.933,
+          "rate": 1
         }
       ],
       "effects": [

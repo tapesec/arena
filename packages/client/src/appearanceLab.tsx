@@ -1025,6 +1025,8 @@ export function PlacementPanel(props: {
   // Placement lu sur l'objet, gardé seulement s'il est à la place réglée : un instrument entre les mains (chant en
   // cours) ne change pas sa place habituelle, ni l'inverse.
   const storeFrom = (target: TransformNode) => {
+    // A staff stowed on the back during a spell's preview is not where it is held.
+    if ((target.metadata as { stowed?: boolean } | null)?.stowed) return;
     const mount = readMount(target);
     if ((mount.bone === PLAY_FRAME) === latest.current.key.endsWith(`@${PLAY_SLOT}`)) store(mount);
   };

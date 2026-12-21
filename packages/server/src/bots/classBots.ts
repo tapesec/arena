@@ -247,8 +247,8 @@ const BLAST_REACH = 5;
 // Nombre d'ennemis tout près pour dépenser Concentration sur une Déflagration : depuis que Concentration se recharge en
 // 30 s, la garder pour les grosses mêlées évite une Déflagration ininterruptible à chaque accrochage.
 const BLAST_CONCENTRATION_MIN = 3;
-// La Nova de givre (15 m) vaut le coup quand un ennemi de mêlée est déjà assez près.
-const NOVA_REACH = 8;
+// La Nova de givre (7 m) vaut le coup quand un ennemi de mêlée est déjà assez près (dans sa zone).
+const NOVA_REACH = 6;
 
 // Arcaniste : gros dégâts à distance ; Nova de givre quand la mêlée arrive, Trait de givre pour la ralentir ;
 // Déflagration quand plusieurs ennemis sont collés à lui ; Near sight sur les lanceurs de sorts ; Brûlure, puis

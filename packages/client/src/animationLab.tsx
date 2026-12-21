@@ -682,6 +682,7 @@ class Stage {
     const scale = slow ? BOLT_PREVIEW_SLOW : 1;
     setShotTimeScale(scale);
     this.codeFx.bolts.timeScale = scale;
+    this.codeFx.fireball.timeScale = scale;
   }
   playBolt(behind: boolean) {
     const instance = this.instance;
@@ -1476,6 +1477,8 @@ class Stage {
         this.onFrame?.({ playhead: null, cast: null });
         return;
       }
+      // At rest the staff is in the hand (and the model learns which end is its top, see watchTop).
+      instance.setStowed(false);
       // Preview of a caster's bolt on the run: the run plays in place.
       animator.update(this.boltRunning ? { ...this.idleInput(), forward: BOLT_PREVIEW_RUN } : this.idleInput());
       this.onFrame?.({ playhead: null, cast: null });

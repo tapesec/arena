@@ -1,0 +1,369 @@
+# Game Design Document — Arène 3v3 (Twilight Rift)
+
+> Document de référence du mode 3v3, jouable depuis le 2026-12-19 (bouton « Arène 3v3 » de l'accueil). Il complète
+> `gdd.md`, qui décrit le 8v8 (Evenmark) et tout ce qui est commun aux deux modes (ciblage, contrôles, classes, état des
+> personnages…). Il sépare ce qui est **construit**, ce qui est **décidé mais pas encore construit**, ce qui est
+> **proposé sans être tranché** et ce qui reste **ouvert**. Les valeurs chiffrées sont provisoires.
+>
+> Code : `SkirmishRoom` (serveur), règles dans `packages/shared/src/skirmish.ts`, carte `packages/shared/src/maps/arene3v3.json`, bots
+> dans `packages/server/src/bots/skirmishReading.ts` et `skirmishBots.ts`. Effets des sorts : `direction-artistique-sorts.md`.
+> Mesure des performances face au 8v8 : `deploy/README.md`.
+>
+> Historique : réflexion des 2026-12-15 et 2026-12-16 (sous le nom `format-3v3.md`), prototype le 2026-12-19, document
+> renommé et réorganisé le 2026-12-21.
+
+## Intention
+
+Un format plus accessible que le 8v8 (8 compétences par personnage, zones à prendre, Kraken au milieu) : du **3v3 sur
+une carte plus petite**, avec peu de boutons et un combat plus dynamique. Le joueur gagne de l'expérience en jouant,
+débloque des compétences et des artefacts, et arrive au 8v8.
+
+Le jeu vise un mélange : la **profondeur tactique de DAoC** (rôles, synergie de groupe, interruptions, contrôles), avec
+un **catalogue de compétences à la WoW ou à la Guild Wars**, dans lequel on choisit un nombre limité de compétences.
+
+**Public visé** : d'abord les joueurs qui aiment le combat de groupe à la DAoC, joignables par leurs communautés. Le
+tab-target et les rôles marqués sont gardés ; ce qui a vieilli est modernisé (pertes de contrôle longues, dépendance
+totale à un autre joueur, rythme lent).
+
+---
+
+# 1. Construit
+
+## Arène
+
+- **Arène ronde de 40 × 40 m**, comme une arène de gladiateurs, avec **2 portes**, une de chaque côté. La **zone
+  d'apparition** de chaque équipe est la petite salle (l'enclos) derrière sa porte.
+- **Grilles** : elles se referment dès que plus aucun personnage vivant n'est dans un enclos. Qui n'est pas sorti 3 s
+  après la trompette est sorti d'office, à 3 m devant la grille. Grilles baissées, on ne rentre plus dans un enclos.
+- **Caméra de côté**, la même pour les deux camps (l'Aube à gauche, le Crépuscule à droite) : aucun ne voit plus loin
+  devant lui que l'autre.
+- **Pas de brouillard de guerre** dans l'arène, ni minicarte, ni ordres aux bots, ni décompte des survivants (six
+  joueurs en tout : c'est évident, décidé le 2026-12-20).
+- **Lumière de l'arène selon le score et lumière des sorts** (décidées le 2026-12-20) : chaque moitié de l'arène a sa
+  lumière. À **égalité** (et donc en début de partie), **coucher du soleil** partout : soleil bas et orangé côté Aube,
+  longues ombres, ciel orange, rose puis violet. Le camp qui **mène** gagne sa moitié du ciel : **plein jour** côté Aube
+  quand l'Aube mène, **nuit** côté Crépuscule quand le Crépuscule mène ; l'autre moitié reste au coucher du soleil. Les
+  deux lumières se fondent sur quelques mètres au milieu, et passent de l'une à l'autre en quelques secondes. Plus une
+  moitié est sombre, plus les braséros et les sorts y éclairent : un trait, une flamme dans la main, un impact, une
+  zone, une incantation en cours peignent une flaque de leur couleur sur le sable (6 à la fois, dans le shader du sol),
+  et les trois plus forts près de la caméra éclairent les personnages. Les halos des traits grossissent dans le noir.
+  Réglage « Score » dans l'éditeur de carte (arène 3v3) pour juger les trois cas.
+- **Spectateurs** dans les gradins : civils des deux camps, voir `direction-artistique.md`.
+
+## Salle d'attente
+
+- Choix du camp (Aube ou Crépuscule, parmi les places encore tenues par des bots), de la classe (Gardien, Prêtre ou
+  Arcaniste) et bouton « Prêt ». La partie part quand tous les joueurs sont prêts, ou au bout de 45 s.
+- Les bots d'une équipe prennent d'abord le Prêtre et l'Arcaniste qu'aucun de ses joueurs ne joue, puis des Gardiens
+  (2026-12-20 : chaque camp a son Arcaniste).
+- Choix de la **difficulté des bots adverses** (voir Bots).
+
+## Manches et victoire
+
+- **Des manches en match à mort**, sans objectif à prendre. Une manche se gagne en éliminant toute l'équipe adverse ;
+  tout le monde revient ensemble à la manche suivante.
+- **Victoire à 2 manches d'avance** (demande du 2026-12-19, à la place des « 2 manches gagnantes » décidées le
+  2026-12-16) : 2-0, 3-1, 4-2… Une manche où les derniers meurent ensemble ne compte pour personne : elle est en
+  somme rejouée.
+- **2 minutes de combat libre au plus par manche** ; passé ce délai, la **zone se resserre** sur le centre en 30 s (le
+  resserrement du 8v8), pour qu'une manche ne dépasse pas 2 min 30 et une partie en trois manches 8 min. Il empêche de fuir ou de se cacher, et ses dégâts en pourcentage de la vie finissent par
+  dépasser les soins.
+- **Remise à neuf entre les manches** (vie, recharges), 4 s de pause après la dernière élimination ; chacun revient
+  dans son enclos, grilles baissées.
+- **Déroulé** : chargement, plan de caméra sur les grilles qui se lèvent (première manche seulement : la moitié du
+  temps sur celle de son enclos, l'autre moitié sur celle du camp adverse), retour à la vue de jeu, décompte 3, 2, 1,
+  trompette. Aux manches suivantes, seulement le titre de la manche et le décompte. Les joueurs sont retenus dans leur
+  enclos jusqu'à la trompette.
+- **Sons des manches** (2026-12-20, à la place de la musique de l'arène, retirée ; pas d'autre musique : hors combat,
+  seule la foule s'entend) : au lieu de l'ancienne trompette, une annonce propre à son camp quand le combat part
+  (fanfare pour l'Aube, thème plus sombre pour le Crépuscule), puis des tambours de guerre en boucle sous le combat et,
+  de temps en temps, un cor de guerre (le premier entre 18 et 30 s, puis toutes les 25 à 50 s). Tout s'arrête dès que
+  la manche est jouée. Les sons viennent d'ElevenLabs.
+- **Haut de l'écran** (2026-12-20) : le score des manches tout en haut ; l'annonce d'une mort juste dessous ; le
+  résultat de la manche (« Manche gagnée / perdue / nulle ») sous l'annonce, sans jamais la chevaucher. Le bandeau
+  « Dernier survivant » s'efface quand la manche est finie.
+- **Expérience** : 100 XP à l'équipe gagnante, 40 à la perdante, pour qui est encore là à la fin. Le total est gardé
+  par le navigateur en attendant les comptes : il ne débloque encore rien.
+- **Quitter un match commencé avant sa fin** (bouton, onglet fermé, connexion perdue, remplacé par un bot) compte comme
+  une défaite pour le niveau auto des bots, et ne rapporte pas d'XP. Le navigateur note le match au début et efface la
+  note à la fin ; une note restante est comptée au départ ou à la visite suivante.
+
+## Classes et barres
+
+Trois classes jouables en 3v3 : **Gardien, Prêtre, Arcaniste**. Chacune a **quatre compétences**, plus son attaque de
+base (2026-12-19 à trois, deux au premier jet ; la quatrième le 2026-12-20). Pas encore de choix de barre : c'est la
+barre de départ pour tous.
+
+- **Gardien** : Coup puissant, Charge, Coup de bouclier (geste `Shield_Dash`), Garde (une zone autour de lui). La
+  Charge a repris le 2026-12-20 la place du Bond protecteur, qui l'avait remplacée la veille.
+- **Prêtre** : Soin, Châtiment, Pas de lumière, Onde de choc sacrée (règles détaillées au catalogue du Prêtre,
+  section 2).
+- **Arcaniste** (entré dans le 3v3 le 2026-12-20) : Boule de feu, Mur de glace, Élémentaires de feu, Nova de givre,
+  plus son trait de base. Règles écrites sur le serveur (tests dans `CombatSystem.test.ts`).
+
+| Compétence | Effet | Recharge | Geste |
+|---|---|---|---|
+| **Boule de feu** (`firebolt`, ex-« Trait de feu ») | 1,5 s d’incantation (2 s jusqu’au 2026-12-20), 250 dégâts. Effet redessiné dans la DA des sorts (`fireballFx.ts`) ; bâton rangé dans le dos, boule préparée puis lancée de la main droite. | — | `KI_MagicAttackDirect1H01_R_Load` puis `_R_Cast` |
+| **Mur de glace** (`iceWall`) | Instantané, **visé** : un mur de 10 m part à 50 cm devant les pieds de l'Arcaniste, dans la direction tracée, pour 10 s (0,8 m d'épaisseur). Personne ne le traverse en marchant ; une téléportation, un bond ou une projection passent par-dessus. | 30 s | `Sword_GroundPound` (le mur sort à l'impact, 0,36 s) |
+| **Élémentaires de feu** (`fireElementals`) | 1,5 s d'incantation : 3 élémentaires foncent sur la cible, la suivent en tournant autour d'elle à 3 m et lui lancent des boules de feu (5 m au plus, 30 dégâts, une par seconde). Ils durent 20 s ; un coup quelconque tue un élémentaire. | 45 s | `Mixamo_2H_Magic_Attack_04` |
+| **Nova de givre** (`frostNova`) | Instantanée depuis le 2026-12-20 : root 12 s des ennemis à 7 m (15 m, puis 10 m, jusqu’au 2026-12-20), les dégâts le brisent ; les racines prennent quand les mains frappent (0,39 s). Effet refait dans la DA (`frostNovaFx.ts`). | 30 s (60 s jusqu’au 2026-12-20) | fin de `Mixamo_2H_Area_Attack_02` |
+
+- **Visée du Mur de glace** : sur ordinateur, la touche (ou la case) trace le mur au sol depuis l'Arcaniste vers la
+  souris ; un clic gauche (ou la touche à nouveau) le lance, Échap renonce. Sur mobile, le pouce posé sur le bouton et
+  glissé trace la direction (comme les sorts visés des MOBA sur téléphone), le relâcher lance ; un simple toucher le
+  lance droit devant. Le serveur reçoit la direction avec la compétence (`aimed`) et le mur la suit même si
+  l'Arcaniste se tourne avant qu'il sorte.
+- **Le Gel** reste tel qu'il était (incantation de 1,5 s, root 10 s), hors de la barre du 3v3.
+- **Les élémentaires** existent en deux versions : dessinés en code dans la DA des sorts (par défaut), ou le modèle
+  Tripo Studio (`?elemental=tripo` dans l'adresse). Voir `direction-artistique.md`.
+- **Choix faits, à confirmer** :
+  - *Mur* : il bloque le déplacement seulement, **pas la ligne de vue** (les sorts passent au-dessus). Il arrête une
+    Charge ; il arrête aussi les élémentaires. Qui se trouve là où il surgit est poussé dehors, du côté le plus proche.
+  - *Élémentaires* : renvoyés si l'Arcaniste meurt et à la fin de la manche ; ni annonce de mort ni comptés parmi les
+    vivants de la manche ; leurs dégâts comptent pour l'Arcaniste. Sans cible, ils prennent celle de l'Arcaniste, ou
+    l'ennemi le plus proche de lui (20 m).
+
+## Bots
+
+- **Décision** (2026-12-19, `bots/skirmishReading.ts` et `bots/skirmishBots.ts`) : la même décision par notes que le
+  8v8, avec une lecture commune à l'équipe. Deux chronomètres : le temps qu'il faudrait pour tuer chaque ennemi
+  (dégâts possibles de l'équipe, d'après les barres et les derniers coups, moins les soins qu'il reçoit) et le temps
+  avant la mort de chaque allié. Le plus court des deux décide entre attaquer et sauver. Une cible commune (la mort la
+  plus rapide, le soigneur un peu avant, gardée tant qu'aucune autre n'est nettement plus rapide). Chaque note n'existe
+  que si la compétence est sur la barre du bot.
+- **Gardien** : il charge qui frappe un allié en danger, ou la cible de l'équipe, de 10 à 30 m ; il lève sa Garde dès
+  qu'un allié à 8 m de lui est frappé au corps à corps (d'autant plus vite qu'ils sont nombreux).
+- **Prêtre** : il repousse d'une Onde de choc la mêlée collée à lui ou l'ennemi qui incante à 5 m, avant de s'en
+  échapper d'un Pas de lumière.
+- **Arcaniste** : Nova de givre sur la mêlée qui arrive ou qui tue un allié proche (sa portée est lue sur le rayon du
+  sort, moins 1 m), fuite de la mêlée, Boule de feu sur la cible commune. Ses **élémentaires** vont plutôt sur un
+  lanceur de sorts ennemi (la cible commune si c'en est un) : un Gardien les écrase d'un coup. Le **Mur de glace**
+  coupe la route d'un ennemi de mêlée qui court vers l'allié en danger, ou vers un allié lanceur de sorts qu'il vise.
+  Le mur part de ses pieds, donc l'Arcaniste se place d'abord sur le côté du chemin (`wallSpot`), puis le lève en
+  travers (`wallCut`), en coupant le chemin au plus droit et avec le plus long détour.
+- **Les élémentaires ennemis** sont abattus par tous les bots (2026-12-20) : le Prêtre et l'Arcaniste à l'attaque
+  automatique (un trait suffit), le Gardien d'un coup. Ils visent ceux qui sont proches ou qui poursuivent leur équipe,
+  d'autant plus vite qu'ils frappent le bot ou l'allié en danger ; les soins urgents passent avant. Dans les matchs
+  de bots, un élémentaire vit 2 à 13 s au lieu de 20.
+- **La mêlée attend la fin du temps de recharge global** ; les bots gardent un petit retard après lui (pas de file).
+
+### Difficulté des bots adverses
+
+Décidée le 2026-12-20 (remplace la règle des 500 XP) : chaque joueur a un niveau de 0 à 1.
+
+- Les bots d'une équipe jouent au niveau moyen des joueurs qu'ils affrontent ; un joueur seul a donc des alliés au
+  mieux. Avec des joueurs des deux côtés, un bot est l'allié des uns et l'adversaire des autres : il prend le niveau
+  de ceux qu'il affronte. Le niveau d'un bot est fixé à sa création.
+- **Auto** (par défaut) : on commence à 0,3 ; une défaite enlève 0,15, une victoire ajoute 0,1. Le navigateur garde
+  ce niveau, comme l'XP.
+- **Au choix dans le salon** : Facile (0,1), Normal (0,5), Difficile (1, les bots au mieux), fixes quels que soient
+  les résultats. Le salon affiche le niveau auto sur 10.
+- **Ce que le niveau change** (`skirmishBotLevel`) : plus il est bas, plus les bots réagissent lentement, réfléchissent
+  moins souvent, hésitent (urgences comprises), ignorent la cible commune, s'acharnent sur un ennemi tiré au hasard et
+  secourent tard. Au niveau 1 du salon (0,1) : 1,9 à 5 s pour remarquer un ennemi, une décision toutes les 0,6 s, trois
+  sur quatre manquées et, dans la moitié de ces cas, le bot est distrait (même son attaque automatique s'arrête :
+  jusqu'à la décision suivante pour un lanceur de sorts, environ 2 s pour un combattant de mêlée) ; six manches sur dix
+  sur un ennemi tiré au hasard.
+- **Échelle nettement abaissée le 2026-12-20** : le concepteur a mis 16 manches à battre le niveau 1. La courbe tombe
+  vite depuis le sommet ; le niveau 1 (les bots au mieux) n'a pas changé.
+- **Calibrage**, bots contre bots au mieux (6 matchs par niveau, échelle du 2026-12-20) : jusqu'à 0,3 ils perdent
+  tout (0-12 en manches), à 0,5 et 0,7 ils prennent 1 manche sur 14, à 0,8 3 sur 18, à 0,9 un match sur 6. (Ancienne
+  échelle : à 0,3, 3 manches sur 18 ; à 0,6, la moitié des matchs.)
+- **Pas encore dégradé par le niveau** : la qualité d'une décision une fois prise (visée et placement des sorts : Mur
+  de glace, Nova, Charge) et l'urgence de soin du Prêtre. Prochain levier si les bas niveaux restent trop forts.
+
+---
+
+# 2. Décidé, pas encore construit
+
+## Barre, catalogue et artefacts (2026-12-16)
+
+- **Barre du 3v3 : 4 compétences + 1 relique**, soit 5 boutons. Les 4 compétences sont en place ; la relique non.
+- **Catalogue accumulé** : le joueur débloque des compétences avec de l'expérience et compose sa barre parmi celles
+  qu'il possède.
+- **Pas de taille limite au catalogue** : de nouvelles compétences à débloquer s'ajoutent au fil du temps.
+- **Plus d'ultime** : la notion disparaît. Jusqu'ici, les ultimes n'ont rien apporté de particulier : ce sont des
+  compétences comme les autres. Une compétence peut toujours avoir une longue recharge, sans statut à part. À
+  répercuter le moment venu dans `gdd.md` (règle « un ultime au plus » de la progression du 2026-11-09) et dans
+  l'interface (liseré doré et étoile de la touche 8, infobulle « Ultime », écran de choix des classes).
+- **Orientation des compétences** : le catalogue doit apporter, par rapport aux kits actuels, plus de compétences à
+  **déclenchement instantané**, plus de **mobilité** et plus de **moyens de défense**.
+- **Artefacts** : deux emplacements, une **arme** (passive) et une **relique** (active, le cinquième bouton), choisies
+  dans un catalogue accumulé comme les compétences. Un artefact peut donner un **bonus chiffré simple** (par exemple
+  +5 % de dégâts). Le nombre d'emplacements étant limité, le prendre, c'est renoncer à un autre : le choix reste
+  tactique. Le but est le choix, pas la montée en puissance verticale. **Pas d'armure en artefact** : on se contente
+  des armes.
+- **Apparences** (skins) : **cosmétiques**, elles remplacent le **personnage entier** (un nouvel asset complet, comme
+  dans League of Legends), pas une pièce d'armure isolée.
+- **Classes** : **on garde les mêmes 5 classes pour le moment** (le Barde et la Lame ne sont pas encore dans le 3v3).
+  Leur catalogue s'étoffe, en commençant par le Gardien.
+- **Contrôles** : les **immunités** seront plutôt **raccourcies** qu'allongées, et les durées (le stun de 4 s de la
+  Charge, par exemple) s'ajusteront au fur et à mesure des essais.
+
+## Ciblage (2026-12-16)
+
+**Le besoin** : pouvoir cibler l'ennemi **le plus proche même quand on a déjà une cible**. Aujourd'hui, une compétence
+lancée sans cible en choisit une d'office, mais elle garde la cible déjà choisie ; et Tab (ou l'icône de cible sur
+téléphone) parcourt les ennemis à partir de la cible en cours, sans revenir au plus proche.
+
+**Décidé : Tab et l'icône de cible ciblent le plus proche d'abord** (pas encore construit : `Game.cycleTarget` parcourt
+toujours à partir de la cible en cours). Un appui cible l'ennemi le plus proche (en ligne de vue d'abord) ; s'il est
+déjà la cible, le suivant. Des appuis rapprochés (moins de 1,5 s d'écart environ) continuent le parcours vers les
+suivants. Une seule touche garde les deux usages, comme le Tab de WoW. **À ne pas faire tout de suite en 8v8** : on
+verra plus tard.
+
+Écarté : **changer de cible automatiquement en lançant une compétence** alors qu'une cible ennemie est choisie. Le jeu
+frapperait un ennemi que le joueur n'a pas voulu, un ennemi sous Mez par exemple, dont il casserait le contrôle.
+
+## Catalogue du Gardien : sept compétences à débloquer (2026-12-16, règles écrites le 2026-12-17)
+
+Le Gardien est un tank qui défend, mais qui peut aussi se projeter pour étourdir et faire des dégâts, et projeter les
+autres. Sa Charge le fait déjà ; sept compétences s'ajoutent à son catalogue. Leurs **règles sont écrites sur le
+serveur** (`packages/server/src/CombatSystem.ts`, tests dans `CombatSystem.test.ts`) et la page de réglage les liste,
+mais elles ne sont **pas encore sur la barre du Gardien** : elles restent « à débloquer » (`unlockable`), en attendant
+que le joueur puisse en choisir certaines. Toutes les valeurs sont provisoires.
+
+| Compétence | Effet | Recharge | Icône | Geste de départ |
+|---|---|---|---|---|
+| **Coup de bélier** (`batteringRam`) | 50 dégâts, projette la cible 8 m en arrière, en cloche (3 m de haut au plus, 0,8 s de vol), interrompt. Contre un mur ou un pilier : stun 1,5 s. Au contact. | 15 s | tête de bélier | `Shield_Dash` (charge, bouclier en avant ; le même clip que le Coup de bouclier) |
+| **Chaîne** (`chainPull`) | Lance un grappin au bout d'une chaîne sur un ennemi entre 6 et 20 m (0,3 s de vol) et le ramène en 3 à-coups (0,9 s) jusqu'à 2 m du Gardien. | 30 s | chaîne et crochet | `Spell_Simple_Shoot` (bras projeté en avant) |
+| **Bond protecteur** (`protectiveLeap`) | Saute vers un allié (20 m, en cloche : 2,5 m de haut, 0,7 s) et atterrit à 1,5 m de lui, face à lui. Pendant 5 s, un cône devant le Gardien (90°, 5 m, il tourne avec lui) : tout coup au corps à corps porté à un allié dont le corps est dans le cône, même en partie, est bloqué. | 15 s | saut | `Sword_Dash` (ruée en avant), accéléré |
+| **Renvoi de sort** (`spellReflect`) | 5 s : tout sort qui vise le Gardien repart sur son lanceur, dégâts et effets négatifs compris (stun, mez, ralentissement, poison…). | 30 s | bouclier et éclairs | `Sword_Block` (parade) |
+| **Lien de sacrifice** (`sacrificeLink`) | 8 s : le Gardien subit 30 % des dégâts d'un allié (20 m) à sa place. | 30 s | cœur enchaîné | `Mixamo_Cast_1H` (bras levé puis tendu) |
+| **Riposte** (`riposte`) | Après un blocage : 120 dégâts et désarme. Les armes de la cible sont éjectées de ses mains et retombent 3 m derrière elle : ni coup d'arme ni technique tant qu'elle n'a pas marché dessus (à 1 m), sinon elles lui reviennent seules au bout de 5 s. Technique de mêlée. | 5 s | épée brisée | `Sword_UpperCut` (coup de bas en haut) |
+| **Lancer d'arme** (`weaponThrow`) | 20 m, instantané : 200 dégâts et snare 4 s. L'arme du Gardien vole en tournoyant puis revient dans sa main. | 12 s | épée qui tournoie | `OverhandThrow` (lancer par-dessus l'épaule) |
+
+- « Bond protecteur » est le nom retenu pour l'idée appelée « Intervention » dans la discussion : le Prêtre a déjà
+  une « Intervention divine » et le Gardien une « Interception ».
+- **Autres gestes du catalogue à essayer** : `Sprint_Shield_Loop` (course bouclier levé) pour le bond ;
+  `Mixamo_Shield_Block` pour le renvoi de sort et `Mixamo_Shield_Impact` pour un coup encaissé (fichiers Mixamo pas
+  encore publiés) ; `Hit_Knockback` (projeté en arrière) pour la cible du Coup de bélier ; `Sword_GroundPound` ou
+  `Idle_Shield_Break` (garde brisée) pour la cible désarmée.
+- **Écartée le 2026-12-16** : la Bascule (faire passer la cible derrière soi), jugée peu convaincante.
+- **Écarté le 2026-12-17** : le Mur de bouclier (6 s de blocage de face).
+- **Règles écrites sur le serveur (2026-12-17)**, avec ces choix à confirmer :
+  - *Déplacement forcé* (projeté, tiré, bond) : mené par le serveur, avec les collisions ; la cible ne peut rien faire
+    pendant le trajet ; les incantations sont interrompues ; le Kraken n'est ni déplacé ni désarmé. Pas d'immunité
+    propre pour l'instant.
+  - *Bond protecteur* : le cône commence à l'atterrissage ; il ne protège que les alliés (pas le Gardien lui-même) et
+    bloque entièrement le coup ; un Gardien étourdi ne protège plus. Un blocage du cône ouvre aussi la Riposte.
+  - *Riposte* : utilisable dans les 5 s qui suivent un blocage (bouclier ou cône). Désarmé : ni coup d'arme ni
+    technique de mêlée, ni Lancer d'arme ; les sorts restent possibles.
+  - *Renvoi de sort* : tous les sorts magiques à cible unique pendant 5 s (pas les zones, pas les techniques
+    physiques) ; le sort renvoyé frappe son lanceur avec le Gardien pour auteur.
+  - *Lien de sacrifice* : la part du Gardien (30 %) est prise sur les dégâts finaux, tics compris ; elle n'est ni
+    esquivée ni bloquée, ne l'interrompt pas, et peut le tuer. Un seul allié lié à la fois ; le lien tombe si le
+    Gardien meurt.
+  - *Lancer d'arme* : coût et recharge pris tout de suite, dégâts et snare à la fin du geste (1,33 s, `release`) ; rien
+    si le Gardien meurt entre-temps. Le Gardien peut bouger pendant le geste, et la portée n'est pas revérifiée.
+- **Avant qu'elles deviennent jouables** : reconstruire les bibliothèques d'animations
+  (`node scripts/build-assets.mjs --animations`, quatre animations ajoutées à la liste) et publier les assets.
+
+## Catalogue du Prêtre : huit compétences (2026-12-17, règles écrites le 2026-12-18)
+
+Le Prêtre ne faisait que soigner, buffer et relever, presque toujours à l'arrêt. Huit compétences s'ajoutent à son
+catalogue pour lui donner des dégâts, du contrôle et du mouvement. Leurs **règles sont écrites sur le serveur** (tests
+dans `CombatSystem.test.ts`) et la page de réglage les liste avec textes, geste et effets de départ. **Châtiment, Pas
+de lumière et Onde de choc sacrée sont sur la barre du 3v3** (section 1) ; les autres restent « à débloquer »
+(`unlockable`). Toutes les valeurs sont provisoires.
+
+| Compétence | Effet | Recharge | Geste de départ |
+|---|---|---|---|
+| **Châtiment** (`smite`) | 2 s d'incantation, 25 m : trois éclairs tombent du ciel sur la cible, 120 dégâts chacun (un toutes les 0,3 s). Le prochain sort à incantation lancé dans les 5 s est instantané. | 6 s | `Mixamo_Cast_1H` |
+| **Bouclier divin** (`divineShield`) | Instantané, sur un allié : absorbe 500 points de dégâts, 10 s au plus. | 20 s | `Mixamo_Cast_1H` |
+| **Colonne de lumière** (`lightPillar`) | Incantation de 1 s : marque le sol sous un ennemi (25 m) ; 1,2 s plus tard la colonne éclate sur 4 m : 250 dégâts, ennemis projetés en l'air 0,8 s. On peut en sortir. | 15 s | `Spell_Double_Enter` puis `Spell_Double_Exit` |
+| **Aveuglement** (`blind`) | Instantané, 20 m : la cible rate ses coups d'arme et ses traits pendant 3 s. | 20 s | `Spell_Simple_Shoot` |
+| **Mot de repos** (`wordOfRest`) | 1 s d'incantation, 20 m : pacifie 4 s (déplacement possible, ni attaque ni sort) ; les dégâts ne le réveillent pas. | 25 s | `Mixamo_Cast_1H` |
+| **Onde de choc sacrée** (`holyShockwave`) | Instantanée : repousse de 12 m (6 m avant le 2026-12-20) les ennemis à 5 m autour du Prêtre, interrompt. | 20 s | `Mixamo_2H_Cast_01` |
+| **Appel de la foi** (`faithCall`) | Incantation de 1,2 s : attire un allié (20 m) en cloche jusqu'à 2 m du Prêtre. | 30 s | `Mixamo_Cast_1H` |
+| **Pas de lumière** (`lightStep`) | Instantané : téléportation de 8 m dans la direction du déplacement ; un halo reste 3 s au départ et rend 50 points de vie par seconde aux alliés à 5 m (150 en tout). | 15 s | `Jump_Start` puis `Jump_Land` |
+
+- **Écartée le 2026-12-17** : la Marque du jugement (les coups des alliés sur la cible marquée les soignent),
+  remplacée par le Bouclier divin.
+- **Le jeu n'a pas de ciblage au sol** : la Colonne de lumière se pose là où se tient l'ennemi ciblé au lancer.
+- **Icônes** (game-icons.net, voir `icons/SOURCES.txt`) : symbole sacré, bouclier à échos, rayons de soleil, bandeau
+  sur les yeux, colombe, explosion de rayons, main qui tire, téléportation.
+- **Règles écrites sur le serveur (2026-12-18)**, avec ces choix à confirmer :
+  - *Châtiment* (revu le 2026-12-18) : la Ferveur rend instantané le prochain sort à incantation, quel qu'il soit
+    (soins, buffs, résurrections, Intervention divine, un autre Châtiment), même en mouvement.
+  - *Bouclier divin* : absorbe tous les dégâts (coups, sorts, tics) jusqu'à 500 ; un coup entièrement absorbé
+    n'interrompt pas et ne réveille pas. La part prise par un Lien de sacrifice passe avant le bouclier.
+  - *Colonne de lumière* : frappe les ennemis encore dans la zone à l'éclatement ; rien si le Prêtre est mort
+    entre-temps. La projection en l'air empêche d'agir 0,8 s et interrompt.
+  - *Aveuglement* : tous les coups de mêlée ratent (coups d'arme et techniques, effets compris) ; les sorts passent.
+  - *Aveuglement et Mot de repos* sont des contrôles magiques : le Cri de ralliement en protège, le Kraken y est
+    insensible ; pas d'immunité après coup pour l'instant.
+  - *Appel de la foi* : l'allié ne peut rien faire pendant le vol (0,7 s) et son incantation est coupée.
+  - *Pas de lumière* : refusé sous root ; un mur arrête la téléportation ; le halo soigne aussi le Prêtre.
+- **À faire** : décider quelles compétences actuelles elles remplacent dans le choix du joueur.
+
+---
+
+# 3. Proposé, non tranché
+
+- **Cadres de l'équipe adverse en 3v3.** Trois portraits ennemis, en miroir de la fenêtre de groupe : un appui (ou une
+  touche) cible directement l'ennemi voulu, et le cadre montre sa vie, son incantation et ses contrôles. Avec 3
+  ennemis, c'est plus rapide et plus sûr que de parcourir. C'est ce que font les cadres d'arène de WoW et les
+  portraits de Wild Rift.
+- **Plus tard, si le besoin se confirme : « cibler celui qui me frappe »**, comme le « dernier attaquant » de DAoC.
+- **Armes propres à chaque classe, reliques communes à toutes** : la relique porte l'autonomie (esquive, purge, petit
+  soin) qui rend une classe spécialisée viable à trois.
+- **Soigneur** : le remplissage par bots met un Prêtre en face dès qu'une équipe en a un ; la zone qui rétrécit borne
+  les manches.
+- **Changement d'artefact entre deux manches**, pour s'adapter à la composition adverse.
+- **Techniques réactives** (après une parade, une esquive, un blocage), pour qu'une défense réussie ouvre une attaque.
+- **Déblocage par paliers de concepts** : compétences, ordres aux bots, mode zones, 8v8 ; à la place d'une partie du
+  tutoriel.
+- **Verrou du 8v8** court (quelques parties jouées, pas gagnées) et contournable par un lien d'invitation ; ou le 8v8
+  en rendez-vous à heure fixe plutôt qu'en file permanente.
+- **Premières parties** : 1 humain et 2 bots contre 3 bots, puis des humains.
+
+**Écarté pour l'instant (2026-12-16), à reprendre peut-être comme second mode** : un **objectif au milieu** qui
+rapporte des points, le premier camp au seuil empêchant l'autre de réapparaître, avec réapparition simultanée de
+l'équipe entièrement morte. Pistes d'objectif évoquées : un astre à porter (le camp marque tant qu'il le porte, passe
+à un allié ciblé), une relique à emporter à la porte adverse, un rituel interruptible sur un autel, des éclats à
+garder sur soi. Piège relevé : une équipe en tête a intérêt à ne pas achever le dernier adversaire.
+
+---
+
+# 4. Ouvert, à surveiller, à vérifier
+
+## Questions ouvertes
+
+- **Compétences fixes** : la décision du 2026-11-09 prévoit 3 fixes sur 8 en 8v8. Combien en 3v3 (aucune, 1, 2) ?
+- **Barre du 8v8** : reste-t-elle à 8 compétences, avec la relique en plus ? Reporté (2026-12-16) : on verra plus tard.
+- **Incantation interrompue par le mouvement** : gardée telle quelle en 3v3, ou assouplie ?
+- **Expérience** : ce qui en rapporte (partie jouée, victoire), le rythme des déblocages, par compte ou par classe.
+- **Comptes** : aujourd'hui, seulement un pseudo retenu par le navigateur. Une progression demande une identité
+  durable (au minimum un compte invité lié à l'appareil) et une base de données.
+- **Bots** : chaque compétence et chaque relique ajoutée est une action de plus à noter pour eux.
+
+## À surveiller en jeu
+
+- **Le Gardien** : en élimination pure, personne n'est obligé de le frapper. Il doit peser par la protection d'un
+  allié (Garde, Charge sur qui le frappe) et par ses contrôles (Coup de bouclier), sinon il sera délaissé.
+- **Le Prêtre** : une équipe qui en a un contre une équipe qui n'en a pas.
+- **Le premier mort** : à 3 contre 2, la manche est souvent pliée ; des manches courtes rendent cela supportable.
+- **Performances sur mobile** : le 3v3 est plus léger que le 8v8, mais les gros effets de sorts font des pics
+  (voir `deploy/README.md`).
+
+## À vérifier
+
+- **Où les joueurs décrochent** (chargement, tutoriel, première partie, retour) : à lire dans la télémétrie. Si la
+  perte est avant la première partie, le 3v3 ne la règle pas.
+- **Le 3v3 est-il amusant en tab-target** : critère, après une manche perdue, le joueur sait-il ce qu'il aurait pu
+  faire autrement ?
+- **Artefacts dominants** : si un artefact est pris par une large majorité des joueurs d'une classe, le sacrifice n'en
+  est plus un. Le simulateur de parties (`scripts/simulate-matches.ts`) peut le repérer avec des bots.
+
+## Références citées
+
+- **Guild Wars 1** : barre limitée choisie dans un catalogue débloqué ; les mêmes compétences en petites arènes et en
+  8v8.
+- **Final Fantasy XIV, Crystalline Conflict** : tab-target, kits réduits à quelques boutons, matchs de 5 min.
+- **Guild Wars 2** : tab-target avec esquive et zones au sol.
+- **WoW Arena 3v3** : trinité en tab-target ; méta « soigneur + 2 dégâts », matchs longs corrigés par la baisse
+  progressive des soins ; piliers et ligne de vue au cœur du jeu.
+- **Battlerite** : manches courtes sans réapparition, zone qui rétrécit, orbe au centre ; mort faute de progression.
+- **Brawl Stars** : 3v3, 3 boutons, modes débloqués par paliers ; progression verticale critiquée.
+- **DAoC, Trials of Atlantis** : artefacts obligatoires et longs à obtenir, l'écueil à éviter.

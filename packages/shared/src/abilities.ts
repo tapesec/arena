@@ -282,7 +282,7 @@ const list: AbilityDef[] = [
     target: "self",
     effects: [{ type: "rampart", duration: 10 }],
   },
-  // Guardian catalogue for the 3v3 format (2026-12-16, see format-3v3.md): to unlock, not on its bar yet; every value
+  // Guardian catalogue for the 3v3 format (2026-12-16, see gdd-3v3.md): to unlock, not on its bar yet; every value
   // is provisional.
   {
     id: "batteringRam",
@@ -462,7 +462,7 @@ const list: AbilityDef[] = [
   {
     id: "frostNova",
     name: "Nova de givre",
-    description: "Instantanée : enracine 12 s les ennemis à 15 m autour de soi ; ils repartent lentement, puis à pleine vitesse. Les dégâts les libèrent.",
+    description: "Instantanée : enracine 12 s les ennemis à 7 m autour de soi ; ils repartent lentement, puis à pleine vitesse. Les dégâts les libèrent.",
     // Instant since 2026-12-20 (was 1.5 s of cast).
     castTime: 0,
     // The roots take hold when the hands strike (the end of the gesture, see animationTuning.json).
@@ -471,7 +471,8 @@ const list: AbilityDef[] = [
     range: 0,
     cooldown: 30,
     target: "enemiesAround",
-    radius: 15,
+    // 7 m since 2026-12-20 (was 15 m, then 10 m).
+    radius: 7,
     school: "frost",
     effects: [{ type: "cc", cc: "root", duration: 12 }],
   },
@@ -639,7 +640,7 @@ const list: AbilityDef[] = [
     radius: 30,
     effects: [{ type: "resurrect", hpRatio: 0.5 }],
   },
-  // Priest catalogue for the 3v3 format (2026-12-17, see format-3v3.md): damage, control and movement. To unlock,
+  // Priest catalogue for the 3v3 format (2026-12-17, see gdd-3v3.md): damage, control and movement. To unlock,
   // not on its bar yet; every value is provisional.
   {
     id: "smite",

@@ -291,6 +291,9 @@ export interface StreakOptions {
   ease?: number;
   // Where its end is now, each frame (a moving target); null: where it was given.
   follow?: (() => Vector3 | null) | null;
+  // A snaking ribbon (the Fireball, after Candellum): it sways across its line, `width` meters each way, one wave every
+  // `step` meters, the waves running along it at `speed` (rad/s); still at the head and at its start.
+  wave?: { width: number; step: number; speed: number } | null;
 }
 // Times a second a jagged streak takes a new shape.
 const JAG_REDRAW = 22;
@@ -429,7 +432,7 @@ export class BoltFx {
     if (!this.colors[palette]) return;
     const ribbon = this.take("ribbon", palette);
     ribbon.setEnabled(true);
-    const options: Required<StreakOptions> = { width: RIBBON_WIDTH, tail: 0.55, hold: 0, fade: FADE, jag: 0, light: true, ease: 0, follow: null, ...given };
+    const options: Required<StreakOptions> = { width: RIBBON_WIDTH, tail: 0.55, hold: 0, fade: FADE, jag: 0, light: true, ease: 0, follow: null, wave: null, ...given };
     const streak: Streak = {
       palette,
       age: 0,
@@ -696,7 +699,7 @@ export class BoltFx {
   // A streak: its head runs to the end, its tail follows a little behind, then it draws to the end and is gone.
   private updateStreak(streak: Streak, dt: number) {
     streak.age += dt;
-    const { tail, hold, fade, jag, width, ease, follow } = streak.options;
+    const { tail, hold, fade, jag, width, ease, follow, wave } = streak.options;
     // Its end follows a moving target until the head is there.
     if (follow && streak.age < streak.run) {
       const end = follow();
@@ -729,6 +732,15 @@ export class BoltFx {
     for (let i = 0; i < RIBBON_POINTS; i++) {
       const share = ahead + (behind - ahead) * (i / (RIBBON_POINTS - 1));
       Vector3.LerpToRef(streak.from, streak.to, share, points[i]);
+      if (wave) {
+        // Still where it leaves and right behind the head, swaying in between; the sway belongs to the place on the
+        // line, and its waves run along it.
+        const along = share * streak.distance;
+        const envelope = Math.min(1, along / 1.5) * Math.min(1, ((ahead - share) * streak.distance) / 2.5);
+        const phase = (along / wave.step) * Math.PI * 2 - this.time * wave.speed;
+        streak.side.scaleAndAddToRef(Math.sin(phase) * wave.width * envelope, points[i]);
+        streak.lift.scaleAndAddToRef(Math.sin(phase * 0.5 + 1.1) * wave.width * 0.5 * envelope, points[i]);
+      }
       if (!offsets) continue;
       // The offset belongs to the place on the line, not to the point of the ribbon: the zigzag stays put as the
       // ribbon draws in.

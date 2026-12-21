@@ -151,7 +151,7 @@ export class SpellEffects {
   readonly holy: HolyFx;
   // The Arcanist's Fireball: its charge, flight and impact (driven by the game: it follows the characters).
   readonly fireball: FireballFx;
-  // The Arcanist's Frost Nova: its wave, frozen ground and spikes (driven by play()).
+  // The Arcanist's Frost Nova: its burst, cracking ice, shards, blizzard and blades (driven by play()).
   readonly frostNova: FrostNovaFx;
   // The Guardian's melee: the trail of its weapon, its blows (driven by the game: they follow the characters).
   readonly melee: MeleeFx;
@@ -191,7 +191,7 @@ export class SpellEffects {
     this.bolts = new BoltFx(scene, { ...BOLT_COLORS, acier: STEEL, ...campPalettes, ...FIREBALL_PALETTES });
     this.fxMarks = new FxMarks(scene);
     this.holy = new HolyFx(this.bolts, this.fxMarks);
-    this.fireball = new FireballFx(this.bolts, this.fxMarks);
+    this.fireball = new FireballFx(scene, this.bolts, this.fxMarks);
     this.frostNova = new FrostNovaFx(scene, this.bolts, this.fxMarks, heightAt);
     this.melee = new MeleeFx(scene, this.bolts, this.fxMarks);
     this.guard = new GuardFx(
@@ -209,6 +209,8 @@ export class SpellEffects {
     this.overlays = new Overlays2D(scene);
     this.statuses = new StatusFx(scene, this.particles, this.scenery);
     this.statuses.disarms = this.disarms;
+    // The ice shackles of a root shatter in a burst of frost.
+    this.statuses.onShatter = (at) => this.bolts.burst("glace", at, Vector3.Up(), 0.7);
     this.targets = new TargetVisuals(this.particles, TUNING, this.scenery);
     // Un état dont les effets sont réglés ne joue plus les particules ni les objets d'état du code.
     this.statuses.isTuned = (playerId, kind) => this.targets.hasTunedStatus(playerId, kind);

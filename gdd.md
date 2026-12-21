@@ -1,6 +1,9 @@
 # Game Design Document — Win or Wipe
 
 > Document de référence du prototype. Les noms et les valeurs chiffrées sont provisoires et seront ajustés en test.
+>
+> Ce document décrit le 8v8 (Evenmark) et ce qui est commun aux modes. **L'arène 3v3 a son propre document :
+> `gdd-3v3.md`** (format, manches, barres, bots et leur difficulté, catalogues à débloquer).
 
 ## Vision
 
@@ -144,7 +147,7 @@ Gros dégâts à distance, à condition d'être protégé.
 | Brûlure | Dot de feu : 400 dégâts en 10 s, un tic par seconde. Comme dans DAoC, chaque tic libère du mez et du root mais n'interrompt pas l'incantation (et n'est pas intercepté). Relancée, elle repart de zéro. | 2 s | 8 s |
 | Trait de givre | 150 dégâts de givre et snare 4 s (contrôle magique). | 2 s | 3 s |
 | Déflagration | Explosion autour du lanceur, sans cible ni ligne de vue : touche tous les ennemis à 7 m (pas les alliés), 450 dégâts au centre, décroissant jusqu'à 100 au bord. | 2 s | 5 s |
-| Nova de givre | Root 12 s sur les ennemis à 15 m autour du lanceur, sans cible. | 1,5 s | 1 min |
+| Nova de givre | Root 12 s sur les ennemis à 7 m autour du lanceur, sans cible. | 1,5 s | 1 min |
 | Near sight | 15 s : la portée des sorts de la cible est réduite de 75 % (30 m → 7,5 m) ; une incantation en cours échoue si la cible est trop loin à la fin. Pas un contrôle magique : le Cri de ralliement ne l'empêche ni ne le retire. | 1,5 s | 12 s |
 | Concentration | Le prochain sort ne peut pas être interrompu ni ralenti (pas de recul sous les coups ; ni silence, provocation ou root ; un mez ou un stun l'interrompent toujours). | Instantané | 30 s |
 | Puissance arcanique (ultime) | 15 s : tous les sorts de dégâts de l'Arcaniste sont critiques (× 1,5), tics de la Brûlure compris. | Instantané | 3 min |

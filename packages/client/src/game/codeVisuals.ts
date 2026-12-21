@@ -113,7 +113,8 @@ export const STATUS_CODE: Record<
   nearSight: { particles: [], extras: ["deux yeux fermés au-dessus de la tête (affichage du code)"] },
   // Sacrifice link: drawn between two characters (see sacrificeLinkFx.ts), so not an effect to place on one.
   sacrificeLink: { particles: [], extras: ["arc de sang en pointillé jusqu'au Gardien, deux gouttes et une flèche à double sens au sommet, pendant 2 s"] },
-  root: { particles: [{ recipe: "frostMist", at: "feet" }], objects: [{ id: "iceCrystals", at: "feet" }], extras: [] },
+  // Ice shackles round the ankles, drawn by the code (see updateRoot in statusFx.ts).
+  root: { particles: [], extras: ["entraves de glace aux chevilles : se referment, se fissurent la dernière seconde et demie, éclatent en givre à la libération"] },
   burning: {
     particles: [
       { recipe: "burning", at: "feet" },

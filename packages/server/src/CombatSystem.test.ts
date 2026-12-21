@@ -588,7 +588,7 @@ describe("Arcaniste", () => {
 
   it("Brûlure : un tic libère du root", () => {
     const arcaniste = world.spawn("a", "arcaniste", 0, 0, 0, 0);
-    const lame = world.spawn("l", "lame", 1, 0, 10, Math.PI);
+    const lame = world.spawn("l", "lame", 1, 0, 6, Math.PI);
     world.cast(arcaniste, "frostNova");
     world.run(1.55);
     assert.ok(lame.has("root"));
@@ -597,10 +597,10 @@ describe("Arcaniste", () => {
     assert.ok(!lame.has("root"));
   });
 
-  it("Nova de givre : root 12 s sur les ennemis à 15 m, sans cible", () => {
+  it("Nova de givre : root 12 s sur les ennemis à 7 m, sans cible", () => {
     const arcaniste = world.spawn("a", "arcaniste", 0, 0, 0, 0);
-    const near = world.spawn("n", "lame", 1, 0, 14);
-    const far = world.spawn("f", "lame", 1, 0, -16);
+    const near = world.spawn("n", "lame", 1, 0, 6);
+    const far = world.spawn("f", "lame", 1, 0, -8);
     world.cast(arcaniste, "frostNova");
     // Instant since 2026-12-20: the roots take hold when the hands strike (release).
     world.run(0.45);
@@ -1874,7 +1874,8 @@ describe("Suivi de cible, root et incantation", () => {
 
     // Under Concentration: Frost Nova (instant, its roots at 0.39 s) roots the mage during its Fireball (1.5 s) without
     // interrupting it.
-    const mage = world.spawn("m", "arcaniste", 0, 4, 0, 0);
+    // Within the Nova's 7 m (since 2026-12-20).
+    const mage = world.spawn("m", "arcaniste", 0, 1, 5, 0);
     world.cast(mage, "concentration");
     world.cast(mage, "firebolt", arcaniste);
     world.cast(arcaniste, "frostNova");
@@ -2675,7 +2676,7 @@ describe("Arcanist 3v3 catalogue (2026-12-20)", () => {
 
   it("Frost Nova is instant: no cast, the enemies around are rooted when the hands strike", () => {
     const arcaniste = world.spawn("a", "arcaniste", 0, 0, 0, 0);
-    const enemy = world.spawn("e", "lame", 1, 0, 8, Math.PI);
+    const enemy = world.spawn("e", "lame", 1, 0, 5, Math.PI);
     world.cast(arcaniste, "frostNova");
     assert.equal(arcaniste.state.castAbility, "");
     world.run(0.45);

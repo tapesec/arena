@@ -8,27 +8,43 @@
 import { MELEE_RANGE, getAbility, guardZoneOf, hasLineOfSight, iceWallOf, spellRange } from "@arena/shared";
 import type { CombatSystem } from "../CombatSystem";
 import type { PlayerRuntime } from "../PlayerRuntime";
-import { BotBrain, isMelee } from "./BotBrain";
+import { BotBrain, HUMAN_ERRORS, WRONG_TARGET_MAX, isMelee } from "./BotBrain";
 import type { Pathfinder } from "./Pathfinder";
 import type { TeamReading } from "./skirmishReading";
 
-// How well a bot plays. errors multiplies its reaction delays, hesitations and wrong targets (BotBrain.errors); focus
-// is how often it strikes the team's target rather than the nearest enemy; care weighs its notes for saving an ally.
+// How well a bot plays. errors multiplies its reaction delays and hesitations (BotBrain.errors), and above 1 makes it
+// stray onto a random enemy for a round (SkirmishBot.strays); pace
+// multiplies the time between its decisions; reflexes is the chance its urgent decisions still go through when it
+// hesitates; focus is how often it strikes the team's target rather than the nearest enemy; care weighs its notes for
+// saving an ally.
 export interface SkirmishBotLevel {
   errors: number;
+  pace: number;
+  reflexes: number;
   focus: number;
   care: number;
 }
 
 export const SKIRMISH_BOT_LEVELS = {
-  normal: { errors: 1, focus: 1, care: 1 },
+  normal: { errors: 1, pace: 1, reflexes: 1, focus: 1, care: 1 },
 } satisfies Record<string, SkirmishBotLevel>;
 
 // The level of the bots facing players of this skill (0 to 1, see SKIRMISH_SKILL): at 1 the bots at their best; lower,
-// slower to react, more hesitant, more often on the wrong target, later to save their own.
+// slower to react and to think, more hesitant (urgencies included), more often on the wrong target, later to save their
+// own. Made much steeper on 2026-12-20 (the designer needed 16 rounds to beat level 1): the curve falls fast from the
+// top, so that the middle levels are already clumsy and the low ones easy (at level 1, about 6 times the errors of the
+// best, 1.9 to 5 s to notice an enemy, a decision every 0.6 s, three in four hesitated, and in half of those it is
+// distracted: even its auto-attack stops, a melee swing about 2 s; 6 rounds in 10 on a random enemy).
 export function skirmishBotLevel(skill: number): SkirmishBotLevel {
   const s = Math.max(0, Math.min(1, skill));
-  return { errors: 1 + 2.5 * (1 - s), focus: 0.3 + 0.7 * s, care: 0.45 + 0.55 * s };
+  const low = (1 - s) ** 1.3;
+  return {
+    errors: 1 + 6 * low,
+    pace: 1 + 1.5 * low,
+    reflexes: 1 - 0.6 * low,
+    focus: 0.15 + 0.85 * s,
+    care: 0.3 + 0.7 * s,
+  };
 }
 
 // Shrinking zone of the round (see SkirmishRoom.updateShrink): a bot keeps this far inside its edge (meters).
@@ -60,9 +76,9 @@ const HEAL_SOON = 12;
 // melee enemy coming within this distance.
 const ARCANIST_MIN_DISTANCE = 12;
 const ARCANIST_DANGER_RADIUS = 5;
-const NOVA_REACH = 9;
-// The Nova roots the enemies this close (its radius, a little less).
-const NOVA_RADIUS = 14;
+// The Nova roots the enemies this close (its radius, a little less), and is worth it on a melee enemy this near.
+const NOVA_RADIUS = (getAbility("frostNova")?.radius ?? 7) - 1;
+const NOVA_REACH = NOVA_RADIUS;
 // Ice Wall: its shape (it starts this far ahead of the feet and runs this long), and the melee enemies it is raised
 // against: between this many meters of the ally they run at (closer, at blows, the wall raised between them parts them;
 // further, there is time).
@@ -133,16 +149,24 @@ export abstract class SkirmishBot extends BotBrain {
   protected level: SkirmishBotLevel = SKIRMISH_BOT_LEVELS.normal;
   // Whether this bot strikes the team's target for this round (drawn per round from its level).
   private followsFocus = true;
+  // A clumsy bot may strike, this round, an enemy drawn at random instead of the right one (drawn per round from its
+  // errors: never at its best).
+  private strays = false;
+  private strayId: string | null = null;
 
   setLevel(level: SkirmishBotLevel) {
     this.level = level;
     this.errors = level.errors;
+    this.pace = level.pace;
+    this.reflexes = level.reflexes;
   }
 
   // A new round: everyone in the pens, nothing to do until the fight.
   protected prepare() {
     this.stop();
     this.followsFocus = Math.random() < this.level.focus;
+    this.strays = HUMAN_ERRORS.enabled && Math.random() < Math.min(WRONG_TARGET_MAX, HUMAN_ERRORS.wrongTarget * (this.level.errors - 1));
+    this.strayId = null;
     // Each round, the enemies are noticed afresh when the gates rise (reaction delay of its level).
     this.forgetNoticed();
   }
@@ -172,8 +196,18 @@ export abstract class SkirmishBot extends BotBrain {
     return this.enemies().filter((e) => !e.owner);
   }
 
-  // The enemy to strike: the team's target, or for a bot that does not follow it (clumsy), the nearest.
+  // The enemy to strike: the team's target, or for a bot that does not follow it (clumsy), the nearest; a bot that
+  // strays this round keeps an enemy drawn at random while it is in sight (another is drawn when it is gone).
   protected target(): PlayerRuntime | undefined {
+    const foes = this.foes();
+    if (this.strays && foes.length > 0) {
+      let stray = foes.find((f) => f.id === this.strayId);
+      if (!stray) {
+        stray = foes[Math.floor(Math.random() * foes.length)];
+        this.strayId = stray.id;
+      }
+      return stray;
+    }
     const focus = this.player_(this.reading?.focus);
     if (focus && this.followsFocus && this.foes().includes(focus)) return focus;
     return this.nearest(this.foes()) ?? focus;

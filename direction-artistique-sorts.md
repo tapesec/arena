@@ -4,6 +4,13 @@ Décidée le 2026-12-20 avec le trait de base des lanceurs (Prêtre, Arcaniste, 
 étudiant Candellum (ISART Digital, itch.io), que l'utilisateur trouve « parfaits ». **Tous les prochains sorts, et les
 sorts existants à reprendre, suivent cette base.** Référence de code : `packages/client/src/game/boltFx.ts`.
 
+**Références vidéo :**
+- Candellum, bande-annonce : https://www.youtube.com/watch?v=k2mtBU1pDWE (la boule de feu du personnage vers 0:24 à
+  0:26, la référence de la Boule de feu de l'Arcaniste ; un autre passage à 1:02 a aussi servi). Page du jeu :
+  https://isart-digital.itch.io/candellum
+- Nova de glace de Path of Exile 2 (style réaliste, à adapter en aplats, voir la section Nova de givre) :
+  https://www.youtube.com/shorts/6y70tS3L21E (vers 0:05).
+
 ## Le principe
 
 - **Aplats et lueur**, pas de réalisme : peu de couleurs franches par effet (un cœur pâle, la couleur de la classe ou du
@@ -75,7 +82,7 @@ Ces lumières vont à deux endroits :
   forts près de la caméra, limitées aux maillages des personnages (`spellLighting.ts`).
 
 **Plus il fait sombre, plus les sorts éclairent** : force et halos suivent l'obscurité de l'endroit (la moitié nuit de
-l'arène 3v3, voir `format-3v3.md`). De jour, l'effet reste discret ; la nuit, il porte la scène, comme dans Candellum.
+l'arène 3v3, voir `gdd-3v3.md`). De jour, l'effet reste discret ; la nuit, il porte la scène, comme dans Candellum.
 
 ## Les briques réutilisables
 
@@ -174,27 +181,36 @@ premier jet est retirée.
 ## La Boule de feu (2026-12-20, `fireballFx.ts`)
 
 L'Arcaniste lance une grosse boule de feu (sort `firebolt`, 1,5 s d’incantation, 250 dégâts), bien distincte de son
-trait de base (petit trait en spirale). Trois couleurs (palettes de `BoltFx`) : `feu` (orange : corps, ruban, halo),
-`feuRouge` (les langues qui lèchent vers l'arrière), `feuCoeur` (or : la tête, au cœur presque blanc).
-- **Charge** (pendant l'incantation) : une boule d'or grossit entre les deux mains, un peu devant elles, avec une
-  flamme qui monte d'elle, trois langues rouges qui tournent autour en se tordant, un halo et des étincelles qui
-  s'envolent. Elle atteint sa taille à 82 % de l'incantation, se resserre un peu pour le lancer, et sa lumière
-  (4,5 m) éclaire le lanceur. L'ancienne lueur générique des mains en incantation n'est plus ajoutée pour ce sort.
+trait de base (petit trait en spirale). Quatre couleurs (palettes de `BoltFx`) : `feu` (orange : corps, ruban, halo),
+`feuRouge` (les langues du lancer, l'anneau au sol), `feuCoeur` (or : la tête, au cœur presque blanc), `feuBlanc` (la
+boule dans les mains).
+- **Geste** (2026-12-20) : le bâton passe dans le dos, l'Arcaniste charge la boule dans la **main droite**
+  (`KI_MagicAttackDirect1H01_R_Load`, 1,3 s) puis la lance de cette main (`KI_MagicAttackDirect1H01_R_Cast`), la
+  poussée tombant au départ du sort (1,5 s).
+- **Charge** (pendant l'incantation ; revue le 2026-12-20 : pas de flammes en pointe) : une **boule blanche**
+  (palette `feuBlanc`, à peine chaude) grossit dans la main droite, un peu devant elle, dans un halo doré. De
+  **fines étincelles incandescentes** (de fins traits dorés de 5 cm de large) en jaillissent dans tous les sens sauf
+  vers le bas. Elle atteint sa taille à 82 % de l'incantation, se resserre un peu pour le lancer, et sa lumière
+  (4,5 m) éclaire le lanceur. Après le lancer, une petite boule blanche reste dans la main jusqu'à l'impact.
+  L'ancienne lueur générique des mains en incantation n'est plus ajoutée pour ce sort.
 - **Lancer** : deux gerbes de langues de feu (orange et rouge) et une petite étoile jaillissent des mains ; la tête
-  part étirée (×2,6, ronde en 0,1 s), vite puis en gardant son élan. Une petite flamme reste dans les mains jusqu'à
-  l'impact.
-- **Vol** (0,3 s, le temps de vol des projectiles du jeu : l'impact tombe avec le chiffre de dégâts) : tête ronde de
-  0,85 m (cœur pâle, bord doré) et grand halo, une grande flamme de comète orange derrière elle, quatre langues rouges
-  qui tournent en léchant vers l'arrière, un ruban épais (1,6 m, 7 m au plus) qui suit la cible jusqu'à l'arrivée, des
-  braises qui tombent. Lumière de 6 m.
-- **Impact** (devant la cible, 0,6 m) : grande étoile et bouffées du trait (×2,1), une gerbe de neuf flammes orange et
-  rouges qui jaillit surtout vers le lanceur et vers le haut, un éclat de halo de 5 m, des braises projetées, un
-  anneau au sol de 5,5 m (cœur or, bord rouge) et un éclair de lumière de 8,5 m. Pas de brûlure ensuite : le sort n'a
-  pas de dégâts sur la durée.
+  part étirée (×2,2), vite puis en gardant son élan.
+- **Vol** (0,3 s, le temps de vol des projectiles du jeu : l'impact tombe avec le chiffre de dégâts), redessiné le
+  2026-12-20 d'après la boule de feu de la bande-annonce de Candellum : une **goutte de flamme**, pas une boule. La tête
+  jaune pâle (0,6 m, 1,6 fois plus longue dans le sens du vol) s'étire en une flamme d'or, entourée d'une flamme orange
+  plus longue, avec un halo modéré (2,4 m). Derrière elle, un **long ruban qui ondule comme un serpent** (1,25 m de
+  large, jusqu'à 14 m, avec des vagues de 3,4 m qui courent le long du ruban, immobile au départ et juste derrière la
+  tête), qui reste un instant (0,12 s) puis s'efface (0,38 s). Elle sème des **petites braises rondes** qui restent en
+  l'air, montent un peu et s'éteignent (0,75 s). Lumière de 6 m.
+- **Impact** (devant la cible, 0,6 m) : une **bulle de feu** translucide (2,8 m), orange, transparente au centre et
+  au bord jaune vif, qui gonfle en 0,1 s puis s'efface en grandissant encore un peu. Seize **éclats de flamme plats**
+  (des feuilles pointues, jaunes au cœur, orange au bord) sont projetés hors d'elle en tournoyant et ralentissent.
+  S'y ajoutent une petite étoile sans bouffées (×1,3), un éclat de halo de 4,2 m, un anneau au sol de 5,5 m (cœur or,
+  bord rouge) et un éclair de lumière de 8,5 m. Pas de brûlure ensuite : le sort n'a pas de dégâts sur la durée.
 
 Le réglage de la Boule de feu ne garde que son geste et ses sons ; les anciennes particules (charge, traînées de feu
 et de fumée, orbe, explosion, brûlure) sont retirées. Pour la suivre en mouvement, `BoltFx.streak` accepte maintenant
-une fin qui suit la cible (`follow`) et un élan (`ease`).
+une fin qui suit la cible (`follow`), un élan (`ease`) et une ondulation (`wave`).
 
 ## La poussière du sable (2026-12-20, `sandDust.ts`)
 
@@ -228,15 +244,34 @@ elles prennent la lumière de la scène (ciel, soleil désaturé, la nuit) et ce
 
 - **La visée** : pendant qu'on vise, la lueur de givre du mur est posée au sol là où il sortirait, et palpite.
 
-## La Nova de givre (2026-12-20, `frostNovaFx.ts`)
+## La Nova de givre (2026-12-20, `frostNovaFx.ts`, redessinée le même jour)
+
+D'après une référence choisie par l'utilisateur (la Nova de glace de Path of Exile 2, réaliste,
+https://www.youtube.com/shorts/6y70tS3L21E vers 0:05), adaptée en aplats :
 
 - **Le geste** : la fin de `Mixamo_2H_Area_Attack_02`, les mains qui frappent ; la nova part à ce moment (0,39 s).
-- **L'onde** : un éclair bleu-blanc et une bouffée de givre aux pieds de l'Arcaniste ; un anneau de givre court
-  jusqu'au bord de la zone (15 m) en 0,35 s, un second plus fin derrière lui.
-- **Le sol gelé** : derrière le front, un disque givré (`FxMarks`) avec des fissures de lumière qui partent du centre,
-  qui s'efface en 1,6 s.
-- **Les pointes** : 70 cristaux de glace (ceux du Mur, `buildCrystals`) répartis sur la zone sortent du sol au passage
-  du front, penchés vers l'extérieur, puis rentrent ; une lumière bleue forte au départ.
+- **L'éclatement** (`FxMarks`, shader `frostNovaBurst`) : un éclair bleu-blanc et une bouffée de givre aux pieds de
+  l'Arcaniste, puis un disque blanc de traînées de givre qui part du centre jusqu'au bord de la zone (7 m depuis le 2026-12-20) en 0,25 s,
+  un front vif sur son pourtour ; le blanc retombe en 0,4 s en sol givré strié vers l'extérieur. Un **anneau dentelé
+  de lumière bleue** marque le bord de la zone.
+- **Le blizzard** (repris le même jour à la demande : plus de flocon) : quand le front atteint le bord, un mur de
+  blizzard bleu velouté jaillit tout autour, comme une onde de flammes mais froide : un cylindre ouvert de 4,5 m qui
+  s'évase vers l'extérieur, des langues de brume qui montent et ondulent (bruit), blanches au pied, cyan, puis bleu
+  profond vers leurs pointes, en mélange additif ; il monte en 0,3 s puis s'éteint avec le givre.
+- **La glace qui se brise** (même jour, à la demande) : derrière le front, le sol devient une plaque de glace givrée,
+  presque blanche, piquetée de grains plus clairs, avec de larges reflets, qui se brise aussitôt (revu à la demande) : des craquelures de lumière partent du
+  centre avec le front, jusqu'au bord en 0,25 s (quelques longues fissures et le craquelage entre elles, une lueur blanche là où elles s'ouvrent), et 40 petits
+  galets de glace (instances d'une boule à facettes, aplatie chacune à sa façon, aplats du Mur) jaillissent en tournoyant au passage des fissures, retombent
+  et rebondissent sur le sol de plus en plus bas, puis disparaissent (1,3 s). Le blizzard est bref : il jaillit en
+  0,25 s et s'éteint en 0,45 s.
+- **Les lames** : une couronne de 90 petites lames de glace (0,45 à 1,2 m ; les cristaux du Mur, `buildCrystals`) sur
+  le bord de la zone seulement, très couchées vers l'extérieur ; chacune pousse du sol sous elle. Elles rentrent vite
+  (0,45 s après l'arrivée du front, en 0,35 s).
+- **Durées** : l'ensemble tient 1,2 s puis fond en 0,8 s ; une lumière bleue forte au départ.
+- **Les entraves** (`statusFx.ts`, `updateRoot`) : chaque ennemi enraciné porte un anneau de petits cristaux aux
+  chevilles, ceux du Mur de glace (`buildCrystals`, aplats), qui se referme d'un coup (0,22 s), se fissure dans la
+  dernière seconde et demie (un frisson), et éclate en bouffée de givre (`burst` de la palette `glace`)
+  à la libération : dégâts, fin de l'effet ou mort. Elles remplacent la brume en particules.
 
 ## Les élémentaires de feu (2026-12-20, `elementalModel.ts`)
 

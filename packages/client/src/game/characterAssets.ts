@@ -187,6 +187,163 @@ function staffStow(middle: number): Placement {
   return { bone: "spine_03", position: position as [number, number, number], rotation: alignModelY(axis) };
 }
 
+// Items of an appearance that go onto the back during a spell (long weapons held in a hand).
+const STOWED_ITEMS = /Staff|Scythe/;
+
+// A held item that can be stowed: where it is held (to come back to), and its side on the back (a second one crosses
+// the first).
+interface HeldItem {
+  node: TransformNode;
+  home: TransformNode | null;
+  position: Vector3;
+  rotation: Vector3;
+  rotationQuaternion: Quaternion | null;
+  scaling: Vector3;
+  side: number;
+  stowed: boolean;
+  // Its long axis and its middle, in its own frame, and its size in the character's frame (see measureItem).
+  shape: { long: Vector3; middle: Vector3 } | null;
+  scale: Vector3;
+  // Sum of how much its long axis pointed up, frame after frame, while held (see watchTop): its sign tells its top.
+  votes: number;
+  votedAt: number;
+  // Its place on the back (in the spine bone's frame), and the top it was worked out for.
+  place: { position: Vector3; rotation: Quaternion; scaling: Vector3 } | null;
+  placedTop: number;
+}
+function heldItem(node: TransformNode, index: number): HeldItem {
+  return {
+    node,
+    home: node.parent as TransformNode | null,
+    position: node.position.clone(),
+    rotation: node.rotation.clone(),
+    rotationQuaternion: node.rotationQuaternion?.clone() ?? null,
+    scaling: node.scaling.clone(),
+    // The model root's +x is the character's left (glTF turned for Babylon): -1 puts a single item's top over the right
+    // shoulder, as with the class models.
+    side: index % 2 === 0 ? -1 : 1,
+    stowed: false,
+    shape: null,
+    scale: new Vector3(1, 1, 1),
+    votes: 0,
+    votedAt: 0,
+    place: null,
+    placedTop: 0,
+  };
+}
+
+// Onto the back: the item's long axis tilted STOW_TILT from upright, its top over a shoulder, its middle STOW_BACK
+// behind the spine. Worked out in the character's frame against the spine as it stands at rest (frame.spine, measured
+// when the character is made), then carried by the spine bone: it holds for any model whatever its bones' axes.
+function stowItem(item: HeldItem, spine: TransformNode, frame: StowFrame) {
+  if (item.stowed) return;
+  const top = item.votes < 0 ? -1 : 1;
+  if (!item.place || item.placedTop !== top) {
+    item.place = backPlacement(item, frame, top);
+    item.placedTop = top;
+  }
+  if (!item.place) return;
+  const node = item.node;
+  // Where it is held now (the placement may have been changed in the editor since it was made).
+  if (!node.scaling.equalsWithEpsilon(item.scaling, 1e-6)) {
+    item.scale.multiplyInPlace(node.scaling.divide(item.scaling));
+    item.place = backPlacement(item, frame, top);
+    if (!item.place) return;
+  }
+  item.home = node.parent as TransformNode | null;
+  item.position.copyFrom(node.position);
+  item.rotation.copyFrom(node.rotation);
+  item.rotationQuaternion = node.rotationQuaternion?.clone() ?? null;
+  item.scaling.copyFrom(node.scaling);
+  // Marked stowed: the appearance editor does not take this place for its placement in the hand.
+  node.metadata = { ...(node.metadata ?? {}), stowed: true };
+  node.parent = spine;
+  node.position.copyFrom(item.place.position);
+  node.rotationQuaternion = item.place.rotation.clone();
+  node.scaling.copyFrom(item.place.scaling);
+  item.stowed = true;
+}
+
+// The spine at rest and the held items' size, in the character's frame (its root): x right, y up, z forward.
+interface StowFrame {
+  spine: Matrix;
+  toRoot: Matrix;
+}
+function stowFrame(spine: TransformNode, root: TransformNode): StowFrame {
+  const toRoot = root.computeWorldMatrix(true).clone().invert();
+  return { spine: spine.computeWorldMatrix(true).multiply(toRoot), toRoot };
+}
+
+// Where the item goes on the back, in the spine bone's frame; top: which way along its long axis is its top.
+function backPlacement(item: HeldItem, frame: StowFrame, top: number): HeldItem["place"] {
+  const { shape, scale } = item;
+  if (!shape) return null;
+  const long = shape.long.scale(top);
+  const axis = new Vector3(Math.sin(STOW_TILT) * item.side, Math.cos(STOW_TILT), 0);
+  const turn = new Quaternion();
+  Quaternion.FromUnitVectorsToRef(long, axis, turn);
+  const center = frame.spine.getTranslation().addInPlaceFromFloats(0, -STOW_DOWN, -STOW_BACK);
+  const offset = shape.middle.multiply(scale).applyRotationQuaternion(turn);
+  const inRoot = Matrix.Compose(scale, turn, center.subtract(offset));
+  const local = inRoot.multiply(frame.spine.clone().invert());
+  const place = { position: new Vector3(), rotation: new Quaternion(), scaling: new Vector3() };
+  local.decompose(place.scaling, place.rotation, place.position);
+  return place;
+}
+
+// A held item's long axis and middle, in its own frame (that of its attachment), and its size in the character's frame.
+function measureItem(item: HeldItem, frame: StowFrame) {
+  const node = item.node;
+  const nodeWorld = node.computeWorldMatrix(true);
+  node.computeWorldMatrix(true).multiply(frame.toRoot).decompose(item.scale);
+  const toNode = nodeWorld.clone().invert();
+  const min = new Vector3(Infinity, Infinity, Infinity);
+  const max = new Vector3(-Infinity, -Infinity, -Infinity);
+  const point = new Vector3();
+  for (const mesh of node.getChildMeshes(false)) {
+    const positions = mesh.getVerticesData("position");
+    if (!positions) continue;
+    const toItem = mesh.computeWorldMatrix(true).multiply(toNode);
+    for (let i = 0; i < positions.length; i += 3) {
+      Vector3.TransformCoordinatesFromFloatsToRef(positions[i], positions[i + 1], positions[i + 2], toItem, point);
+      min.minimizeInPlace(point);
+      max.maximizeInPlace(point);
+    }
+  }
+  if (min.x > max.x) return;
+  const extent = max.subtract(min);
+  const axis = extent.x >= extent.y && extent.x >= extent.z ? 0 : extent.y >= extent.z ? 1 : 2;
+  item.shape = { long: [Vector3.Right(), Vector3.Up(), Vector3.Forward()][axis], middle: min.add(max).scaleInPlace(0.5) };
+}
+
+// While held: which end points up, frame after frame (staves are held head up at rest, as placed in the appearance
+// editor; the poses of the spells, shorter, do not outweigh it).
+const upward = new Vector3();
+function watchTop(item: HeldItem) {
+  // Weighed by the time held (setStowed is called once a frame, at any frame rate).
+  const now = performance.now() / 1000;
+  const dt = Math.min(0.1, Math.max(0, now - item.votedAt));
+  item.votedAt = now;
+  if (item.stowed || !item.shape || !item.node.isEnabled()) return;
+  Vector3.TransformNormalToRef(item.shape.long, item.node.getWorldMatrix(), upward);
+  const length = upward.length();
+  if (length > 1e-6) item.votes = Math.max(-VOTES_KEPT, Math.min(VOTES_KEPT, item.votes + (upward.y / length) * dt));
+}
+// How far the vote may go (seconds held upright): three seconds held the other way are enough to turn it.
+const VOTES_KEPT = 3;
+
+function unstowItem(item: HeldItem) {
+  if (!item.stowed) return;
+  const node = item.node;
+  node.parent = item.home;
+  node.position.copyFrom(item.position);
+  node.rotationQuaternion = item.rotationQuaternion?.clone() ?? null;
+  node.rotation.copyFrom(item.rotation);
+  node.scaling.copyFrom(item.scaling);
+  if (node.metadata) node.metadata.stowed = false;
+  item.stowed = false;
+}
+
 // Luth entre les mains, recalculé à chaque image dans le repère de son os (le buste) : le point gratté sous la paume
 // droite, un peu vers le ventre ; le manche (-y du modèle) vers la paume gauche ; la table vers l'avant du personnage. Les mains
 // viennent de l'image précédente (une image de retard, invisible).
@@ -313,7 +470,7 @@ export const CHARACTERS: Record<string, CharacterDef> = {
       idle: "Idle_Shield_Loop",
       attacks: ["Sword_Regular_A"],
       abilities: {
-        shieldBash: "Shield_OneShot",
+        shieldBash: "Shield_Dash",
         guard: "Sword_Block",
         powerStrike: "Sword_Heavy_C",
         cripplingStrike: "Sword_Heavy_D",
@@ -1098,6 +1255,15 @@ export class CharacterAssets {
     // What vanishes when the character is pacified: the items held in a hand or carried on the back, not the
     // accessories worn on the body (helmet, pauldrons).
     const arms = attachments.filter((a) => /@(right|left|back|play)$/.test(a.key)).map((a) => a.node);
+    // Staves and scythes held in a hand go onto the back during a spell, as with the class models (see staffStow).
+    const stowSpine = bones.get("spine_03");
+    // Monsters keep what they hold (their own animations, not the spells' gestures).
+    const stowable = stowSpine && !monster
+      ? attachments.filter((a) => /@(right|left)$/.test(a.key) && STOWED_ITEMS.test(a.key) && !instrumentNodes.has(a.node)).map((a, i) => heldItem(a.node, i))
+      : [];
+    // Measured now, the character at rest (no animation has played yet).
+    const frame = stowSpine && stowable.length ? stowFrame(stowSpine, root) : null;
+    if (frame) for (const item of stowable) measureItem(item, frame);
     return {
       root,
       set: def.animations,
@@ -1112,7 +1278,15 @@ export class CharacterAssets {
         armed = next;
         for (const weapon of arms) if (!weapon.isDisposed()) weapon.setEnabled(armed);
       },
-      setStowed: () => undefined,
+      setStowed: (stowed) => {
+        for (const item of stowable) {
+          if (item.node.isDisposed()) continue;
+          if (stowed) stowItem(item, stowSpine!, frame!);
+          // Its matrices are only right a frame after it is back in the hand.
+          else if (item.stowed) unstowItem(item);
+          else watchTop(item);
+        }
+      },
       setPlaying: (playing, instant = false) => {
         const now = performance.now() / 1000;
         // Sans instrument, rien n'est caché.

@@ -1,5 +1,5 @@
-// The 3v3 format (see format-3v3.md): two teams of three in the gladiator arena (maps/arene3v3.json), rounds to the
-// death without objective, and the first bases of the progression (experience, a bar that starts with two abilities).
+// The 3v3 format (see gdd-3v3.md): two teams of three in the gladiator arena (maps/arene3v3.json), rounds to the
+// death without objective, and the first bases of the progression (experience, a bar of four abilities to start with).
 //
 // A match: lobby (each player picks a camp and a class, bots hold the other places), loading, then rounds. A round:
 // everyone back in the pen of their camp behind its gate, the gates rise, a countdown, the fight; the team that

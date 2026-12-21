@@ -9,6 +9,8 @@ Le jeu s'appelle **Twilight Rift** (« Win or Wipe » est l'ancien nom). Domaine
   corriger ce qu'il trouve.
 - Personnages : avant d'en générer ou d'en modifier un, lire `direction-artistique.md` (style commun, silhouette par classe,
   identité par camp, méthode Tripo).
+- Mode 3v3 : avant d'y toucher (règles, manches, barres, bots, catalogues), lire `gdd-3v3.md`, et le tenir à jour
+  (construit / décidé / proposé / ouvert). `gdd.md` décrit le 8v8 et ce qui est commun aux modes.
 - Sorts : avant d'en créer ou d'en modifier l'effet, lire `direction-artistique-sorts.md` (DA « à la Candellum » du trait
   de base, base de tous les sorts : méthode, briques, éclairage).
 

@@ -174,6 +174,27 @@ to `https://twilightrift.io/x?y=1`.
 3. `npm run deploy-assets`, puis commit et push du manifeste : la pipeline installe le serveur.
 4. https://twilightrift.io.
 
+## Rendering performance: 3v3 against the old 8v8 (measured 2026-12-21)
+
+Local dev build in Chrome on the designer's Mac (canvas 2648×1428, devicePixelRatio 2), during a fight and at rest, one
+match of each. Draw calls and triangles were counted by wrapping the WebGL2 draw functions. Render CPU time is the time
+spent in the frame's earlier requestAnimationFrame callbacks (Babylon's render). The GPU's own time was not measured.
+
+| | 3v3 (fight) | 8v8 Evenmark (fight) |
+|---|---|---|
+| Frames per second | 60 (vsync cap) | 60 (vsync cap) |
+| Render CPU time per frame, mean / 95th percentile | 3.3 ms / 7.3 ms | 6.5 ms / 9.2 ms |
+| Triangles per frame | about 0.6 million | about 3.3 million (3.6 at rest) |
+| Draw calls per frame, mean | about 270 to 310 | about 260 to 330 |
+| Draw calls per frame, peak | about 450 (spell effects) | about 380 |
+| JavaScript heap | 600 to 690 MB | 650 to 930 MB |
+
+Conclusion: the 3v3 with the new spell art is lighter than the 8v8, with half the CPU and a sixth of the triangles.
+Its risk is the peak in draw calls and the transparent overdraw of the large spell effects (Frost Nova, Ice Wall, Fire
+Elementals). On a low-end phone those are what will cost frames, not the number of players. The heap is high in both
+modes and is worth investigating before the mobile release. Still to do: measure on a real phone, and the GPU time
+(`EXT_disjoint_timer_query_webgl2`).
+
 ## Assets: compression and loading measurements (2026-12)
 
 `npm run deploy-assets` publishes the models with quantized normals, UVs and vertex colors (models without a skeleton

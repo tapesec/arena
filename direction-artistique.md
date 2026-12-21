@@ -112,6 +112,29 @@ Deux versions à comparer :
 - **modèle Tripo Studio** (HD v3.1, 8000 faces, `models/summons/fire-elemental.glb`, à publier), affiché avec
   `?elemental=tripo` dans l'adresse. Pas encore animé : modélisation des ailes et animation à faire ensuite.
 
+## Où sont les planches et les images générées
+
+Tout ce qui a été généré (images, planches, modèles, rigs) est rangé dans `~/devProject/tripo-out/<travail>/`, hors du
+dépôt. Les principaux dossiers :
+
+- `casting/planche-casting.png` : la planche du casting des dix combattants, **référence de style de toutes les
+  générations suivantes** ; un dossier par combattant généré (`barde-camp1/`, `pretre-camp1/`, `arcaniste-camp2/`,
+  `gardien-camp2/`, `lame-camp2/`, `barde-camp2/`, `pretre-camp2/` : image générée, aperçu, rig) et
+  `editeur-5-nouveaux.png`.
+- `arcaniste-da/`, `gardien-da/`, `lame-da/` : les personnages de base de l'Aube dans la DA actuelle (`image*/` pour
+  les images, `modele/`, `rig/`) ; `lame-da/reference-accueil.png`.
+- `cartes-classes/` : les illustrations des cartes de classe, `planche-pied.png` et `planche-buste.png`, les références
+  par camp et par classe dans `references/` (`aube-arcaniste.png`… `crepuscule-pretre.png`, `planche.png`), un
+  dossier par carte.
+- `spectateurs/planches/` : les planches des peuples (`aube.jpg`, `crepuscule-nuit.jpg`, `crepuscule-sauvage.jpg`), les
+  planches de contrôle (`controle-serie-1.jpg` à `3`, `controle-modeles-1.jpg`) et les découpes par peuple
+  (`*-crop.png`) ; un dossier par spectateur (`nain/`, `gobeline/`, `ogre/`…).
+- `elementaires-feu/` : `planche-1.jpg`, le design retenu `elementaire-4.jpg` et les modèles.
+- Autres : `boss-kraken/`, `avatar-troll/`, `essai-style/`, les décors (`chateau-aube/`, `forteresse-crepuscule/`,
+  `pont-aube-crepuscule/`, `stele-*`), les insignes (`insigne-aube/`, `insigne-crepuscule/`), l'accueil et itch.io
+  (`accueil-aube-crepuscule/`, `references-accueil/`, `itch-banniere/`, `itch-fond/`), `animations-studio/`, les
+  anciens essais d'Arcaniste (`arcaniste*/`).
+
 ## Contraintes techniques des modèles
 
 - Pose A : bras tendus vers le bas, écartés d'environ 30°, jambes un peu écartées, vue de face à hauteur des yeux, fond blanc, sans ombre.

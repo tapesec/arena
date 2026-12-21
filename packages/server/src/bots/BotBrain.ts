@@ -48,6 +48,13 @@ export const isCaster = (p: PlayerRuntime): boolean => CASTER_CLASSES.includes(p
 
 // Fréquence des décisions (le déplacement, lui, est ajusté à chaque tick).
 const THINK_INTERVAL = 0.25;
+// However clumsy a bot (errors above 1), it still thinks some of the time and picks the right target some of the time
+// (at errors 1, the editor's own values, capped as before).
+const HESITATION_MAX = 0.75;
+export const WRONG_TARGET_MAX = 0.6;
+function errorChance(base: number, errors: number, cap: number): number {
+  return Math.min(errors > 1 ? cap : 0.9, base * errors);
+}
 // Pursuit (see pursuit.ts): a target moving faster than this (m/s) is on the run; closer than PURSUIT_MIN_GAP (m),
 // the bot simply closes in; other melee allies chasing it count when within PURSUIT_TEAM_RANGE (m) of it.
 const PURSUIT_MIN_SPEED = 2;
@@ -236,6 +243,11 @@ export class BotBrain {
   // How error-prone this bot is, against the rules of the game (1): reaction delays, hesitations and wrong targets are
   // multiplied by it (the 3v3 format makes the opponents of a newcomer clumsier, see SkirmishRoom).
   errors = 1;
+  // How slowly it thinks (multiplies the time between its decisions; 1: every THINK_INTERVAL), and the chance that its
+  // urgent decisions (interrupting, saving an ally, fleeing) still go through when it hesitates (1: always). Both lowered
+  // for the clumsy opponents of the 3v3 format (SkirmishBotLevel).
+  pace = 1;
+  reflexes = 1;
   // Objectif donné par le plan de son équipe, en clair (« prend B », « défend A »…), pour le même affichage.
   mission = "";
   private planSpot = { angle: Math.random() * Math.PI * 2, reach: Math.sqrt(Math.random()) };
@@ -255,7 +267,7 @@ export class BotBrain {
     }
     this.thinkTimer -= dt;
     if (this.thinkTimer <= 0) {
-      this.thinkTimer += THINK_INTERVAL;
+      this.thinkTimer += THINK_INTERVAL * this.pace;
       this.world = world;
       // L'action affichée est celle de cette réflexion (vide si aucune décision par scores n'est prise).
       this.intent = "";
@@ -280,9 +292,11 @@ export class BotBrain {
         // Hésitation : le bot continue ce qu'il faisait au lieu de réagir.
         else if (this.escape() || this.dodge()) {
           // Sortie d'une zone dangereuse, ou d'un coup annoncé : rien d'autre ne compte.
-        } else if (!(HUMAN_ERRORS.enabled && Math.random() < Math.min(0.9, HUMAN_ERRORS.hesitation * this.errors))) this.think();
-        // Hésitation : seules les urgences passent (décisions par scores).
-        else this.thinkUrgent();
+        } else if (!(HUMAN_ERRORS.enabled && Math.random() < errorChance(HUMAN_ERRORS.hesitation, this.errors, HESITATION_MAX))) this.think();
+        // Hésitation : seules les urgences passent (décisions par scores), et pas toujours pour un bot maladroit, qui
+        // est alors distrait jusqu'à sa prochaine décision (il lâche aussi son attaque automatique).
+        else if (Math.random() < this.reflexes) this.thinkUrgent();
+        else this.distract();
         if (!this.escaping) this.follow();
       } else this.stop();
     }
@@ -545,7 +559,7 @@ export class BotBrain {
     const current = candidates.find((p) => p.id === this.player.targetId);
     if (current) return current;
     // Erreur de jugement : de temps en temps, une cible moins pertinente.
-    if (HUMAN_ERRORS.enabled && enemies.length > 0 && Math.random() < HUMAN_ERRORS.wrongTarget * this.errors) {
+    if (HUMAN_ERRORS.enabled && enemies.length > 0 && Math.random() < errorChance(HUMAN_ERRORS.wrongTarget, this.errors, 0.9)) {
       return enemies[Math.floor(Math.random() * enemies.length)];
     }
     return this.nearest(candidates);
@@ -618,11 +632,22 @@ export class BotBrain {
   // goes; it is cut on a mezzed target, which a bolt would wake up (as a player would), and not turned on under its
   // Rhythmic Ballad, which any action would end. The server holds it during casts and the global cooldown.
   private keepShooting() {
-    if (!this.player.classDef.autoAttack.range) return;
+    if (!this.player.classDef.autoAttack.range || this.distracted()) return;
     const target = this.player.targetId ? this.world.players.get(this.player.targetId) : undefined;
     const enemy = !!target?.alive && target.state.team !== this.player.state.team;
     const wanted = enemy && !target!.has("mez") && !this.player.has("ballad");
     if (wanted !== this.player.state.attacking && (wanted || enemy)) this.combat.toggleAttack(this.player.id);
+  }
+
+  // Distracted (a clumsy bot missing even an urgency): its auto-attack stops, as a player who lost the thread; a caster's
+  // bolt resumes at its next decision, a melee swing only when it decides again to strike (a full decision).
+  private distractedUntil = -Infinity;
+  private distract() {
+    this.distractedUntil = this.combat.now + THINK_INTERVAL * this.pace;
+    if (this.player.state.attacking) this.combat.toggleAttack(this.player.id);
+  }
+  private distracted() {
+    return this.combat.now < this.distractedUntil;
   }
 
   // Rejoint la cible au corps à corps et active l'attaque automatique.

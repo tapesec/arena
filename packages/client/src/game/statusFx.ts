@@ -26,6 +26,8 @@ import { hasTunedEffects } from "./abilityAnimations";
 import { AbilityEffectPlayer, TEAM_COLORS, type Scenery } from "./abilityEffects";
 import { hexToRgb } from "./color";
 import { TUNING } from "./tuning";
+import { buildCrystals, iceCrystalMaterial, seeded } from "./iceWallFx";
+import type { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
 
 // Effets à particules réglés sur la page de réglage (ils remplacent ceux du code de même nom).
 setParticleEffectDefs(particleEffects as unknown as Record<string, ParticleEffectDef>);
@@ -44,8 +46,12 @@ const DISARM_DISTANCE = disarmOf(getAbility("riposte"))?.distance ?? 3;
 const STARS = 3;
 const STAR_ORBIT = 0.45;
 const STAR_SPEED = 4;
-// Cristaux du root : nombre.
-const CRYSTALS = 7;
+// The root's ice shackles: how many crystals.
+const SHACKLE_COUNT = 11;
+// Timing (s): the shackles close in SHACKLE_CLOSE and crack over the last SHACKLE_CRACK of the root.
+const SHACKLE_CLOSE = 0.22;
+const SHACKLE_CRACK = 1.5;
+const SHATTER_LIFT = new Vector3(0, 0.35, 0);
 const BUBBLE_DIAMETER = 2.4;
 // La bulle (un buff, comme le bladeturn de DAoC) ne se montre que lorsqu'elle se forme : 2 s, dont un fondu final.
 const BUBBLE_SHOWN = 2;
@@ -61,7 +67,8 @@ interface PlayerStatus {
   mez: ParticleSystem | null;
   stars: TransformNode | null;
   crystals: TransformNode | null;
-  mist: ParticleSystem | null;
+  // When the ice shackles closed (StatusFx time).
+  rootSince: number;
   bubble: Mesh | null;
   // Golden bubble of the Priest's Divine Shield, and when it appeared.
   divine: Mesh | null;
@@ -158,14 +165,16 @@ export class StatusFx {
   // Instant (en secondes, horloge de StatusFx) où la bulle de chaque joueur a été appliquée, par identifiant.
   private bubbleApplied = new Map<string, number>();
   private starMaterial: StandardMaterial;
-  private iceMaterial: StandardMaterial;
+  private shackleMaterial: ShaderMaterial;
+  // Where a rooted character's shackles shatter (SpellEffects bursts frost there).
+  onShatter: ((at: Vector3) => void) | null = null;
   private bubbleMaterial: StandardMaterial;
   private rimMaterial: StandardMaterial;
   private divineMaterial: StandardMaterial | null = null;
   private divineRimMaterial: StandardMaterial | null = null;
   private novaMaterial: StandardMaterial;
   private tideMaterial: StandardMaterial;
-  private novaRadius = getAbility("frostNova")?.radius ?? 15;
+  private novaRadius = getAbility("frostNova")?.radius ?? 7;
   // Les effets de l'état (kind) du joueur sont réglés sur la page de réglage : ses visuels du code (particules,
   // cristaux du root, bulle, étoiles du stun, zone du Rempart) ne sont plus joués.
   isTuned: ((playerId: string, kind: string) => boolean) | null = null;
@@ -184,7 +193,9 @@ export class StatusFx {
   ) {
     this.links = new SacrificeLinkFx(scene);
     this.starMaterial = starMaterial(scene);
-    this.iceMaterial = iceMaterial(scene);
+    this.shackleMaterial = iceCrystalMaterial(scene, "root-shackles");
+    // Fully out: the shackles grow by their scale, the glint runs on the shared time.
+    this.shackleMaterial.setFloat("rise", 2);
     this.bubbleMaterial = bubbleMaterial(scene);
     this.rimMaterial = rimMaterial(scene);
     this.novaMaterial = novaMaterial(scene);
@@ -291,7 +302,6 @@ export class StatusFx {
       if (status.weaponsAway && player.character) this.disarms?.recover(player.character);
       this.updateAuras(status, false, player, 0);
       status.abilityFx.stopAll();
-      status.mist?.stop();
       status.rampartZone?.dispose(false, true);
       // Détruit les effets du joueur, sans leurs matériaux partagés.
       status.anchor.dispose(false, false);
@@ -306,6 +316,7 @@ export class StatusFx {
 
   dispose() {
     this.links.dispose();
+    this.shackleMaterial.dispose();
     this.divineMaterial?.dispose();
     this.divineRimMaterial?.dispose();
     for (const status of this.statuses.values()) {
@@ -326,7 +337,7 @@ export class StatusFx {
       mez: null,
       stars: null,
       crystals: null,
-      mist: null,
+      rootSince: 0,
       bubble: null,
       divine: null,
       divineSince: 0,
@@ -424,22 +435,30 @@ export class StatusFx {
     }
   }
 
-  // Couronne de cristaux de glace aux pieds, tant que dure le root.
+  // Rooted (the Frost Nova): ice shackles close round the ankles for as long as it lasts, in the flat style of the
+  // Ice Wall's crystals (direction-artistique-sorts.md); they crack in the last second and a half, then shatter in a
+  // burst of frost when the character is free (damage, the end of the root, death).
   private updateRoot(status: PlayerStatus, left: number, player: PlayerVisual) {
     if (left > 0 && !status.crystals) {
-      status.crystals = crystalCrown(this.scene, this.iceMaterial);
+      status.crystals = shackles(this.scene, this.shackleMaterial, player.sessionId);
       status.crystals.parent = status.anchor;
-      if (!this.tuned(player, "root")) status.mist = recipeById("frostMist")(this.particles, status.feet);
+      status.rootSince = this.time;
     }
     if (left <= 0 && status.crystals) {
       status.crystals.dispose();
       status.crystals = null;
-      if (status.mist) {
-        status.mist.emitter = status.feet.clone();
-        status.mist.stop();
-        status.mist = null;
-      }
+      this.onShatter?.(status.feet.add(SHATTER_LIFT));
+      return;
     }
+    const mesh = status.crystals;
+    if (!mesh) return;
+    // Closing with a snap (overshoot), then cracking: a shiver, a little lower.
+    const t = Math.min(1, (this.time - status.rootSince) / SHACKLE_CLOSE);
+    const snap = 1 + 2.70158 * (t - 1) ** 3 + 1.70158 * (t - 1) ** 2;
+    const cracking = Math.max(0, 1 - left / SHACKLE_CRACK);
+    const shiver = cracking * 0.035 * Math.sin(this.time * 55);
+    mesh.scaling.set(1 + shiver, Math.max(0.01, snap) * (1 - cracking * 0.12), 1 - shiver);
+    this.shackleMaterial.setFloat("time", this.time);
   }
 
   // Nova de givre en incantation : des anneaux bleus semi-transparents partent de l'Arcaniste jusqu'au bord de la
@@ -635,34 +654,21 @@ function sharedForm(scene: Scene, key: string, build: () => Mesh): Mesh {
   return mesh;
 }
 
-// Cristaux pointus, légèrement inclinés vers l'extérieur, en cercle autour des pieds.
-function crystalCrown(scene: Scene, material: StandardMaterial): TransformNode {
-  const crown = new TransformNode("rootCrystals", scene);
-  for (let i = 0; i < CRYSTALS; i++) {
-    const height = 0.55 + ((i * 37) % 10) / 20;
-    // Cristal de hauteur 1, étiré à sa hauteur.
-    const crystal = sharedForm(scene, "crystal", () => CreateCylinder("crystal", { height: 1, diameterTop: 0, diameterBottom: 0.28, tessellation: 4 }, scene));
-    crystal.scaling.y = height;
-    crystal.material = material;
-    crystal.isPickable = false;
-    crystal.parent = crown;
-    const angle = (i / CRYSTALS) * Math.PI * 2 + i * 0.3;
-    const distance = 0.5 + (i % 3) * 0.08;
-    crystal.position.set(Math.cos(angle) * distance, height / 2 - 0.05, Math.sin(angle) * distance);
-    // Pointe inclinée vers l'extérieur.
-    crystal.rotation.set(Math.sin(angle) * 0.35, i * 0.7, -Math.cos(angle) * 0.35);
-  }
-  return crown;
-}
-
-function iceMaterial(scene: Scene): StandardMaterial {
-  const material = new StandardMaterial("rootIce", scene);
-  material.diffuseColor = new Color3(0.6, 0.85, 1);
-  material.emissiveColor = new Color3(0.25, 0.55, 0.9);
-  material.specularColor = new Color3(1, 1, 1);
-  material.specularPower = 64;
-  material.alpha = 0.8;
-  return material;
+// The ice shackles: a tight ring of small crystals round the ankles, leaning outwards, the same for everyone who sees
+// the character (seeded by its id).
+function shackles(scene: Scene, material: ShaderMaterial, id: string): Mesh {
+  const random = seeded(`shackles-${id}`);
+  const mesh = buildCrystals(scene, "root-shackles", random, (crystal) => {
+    for (let i = 0; i < SHACKLE_COUNT; i++) {
+      const a = (i / SHACKLE_COUNT) * Math.PI * 2 + random() * 0.4;
+      const r = 0.34 + random() * 0.1;
+      const lean = 0.35 + random() * 0.25;
+      crystal(Math.cos(a) * r, Math.sin(a) * r, 0.09 + random() * 0.06, 0.38 + random() * 0.32, Math.sin(a) * lean, Math.cos(a) * lean, i / SHACKLE_COUNT);
+    }
+  });
+  mesh.material = material;
+  mesh.isPickable = false;
+  return mesh;
 }
 
 // Étoile dorée à cinq branches, dessinée par le jeu, lumineuse.

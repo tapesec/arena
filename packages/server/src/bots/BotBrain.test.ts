@@ -311,8 +311,8 @@ describe("Bots : Gardien", () => {
     const gardien = sim.spawn("g", "gardien", 0, 5, -10, 0, true);
     const a1 = sim.spawn("a1", "pretre", 0, 7, -10);
     const a2 = sim.spawn("a2", "arcaniste", 0, 3, -10);
-    // À 9 m : trop près pour que le Gardien charge l'Arcaniste.
-    const arcaniste = sim.spawn("e", "arcaniste", 1, 5, -1, Math.PI);
+    // À 5 m : dans la Nova (7 m) pour les deux alliés, trop près pour que le Gardien charge l'Arcaniste.
+    const arcaniste = sim.spawn("e", "arcaniste", 1, 5, -5, Math.PI);
     sim.combat.useAbility(arcaniste.id, "frostNova");
     sim.run(4, () => gardien.has("magicImmune"));
     // Le root a bien été posé (immunité au root), puis retiré par le cri.
