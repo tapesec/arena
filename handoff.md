@@ -5,7 +5,7 @@
 
 ## Où en est le dépôt
 
-- Branche **`guardian-catalogue`**, dernier commit de travail `1194803`, **pas poussée**. `main` est la branche des
+- Branche **`guardian-catalogue`**, dernier commit de travail `2ababeb`, **pas poussée**. `main` est la branche des
   PR.
 - Copie de travail propre au moment de la passation.
 - Serveurs de dev : `npm run dev:server` (2567) et `npm run dev:client` (5173). Labo des sorts :
@@ -31,8 +31,8 @@
 - Boule de feu : bâton rangé dans le dos, `KI_MagicAttackDirect1H01_R_Load` puis `_R_Cast`, lancée de la main droite ;
   les deux clips sont publiés sur le CDN.
 - Bots adverses du 3v3 : échelle nettement abaissée (le concepteur avait mis 16 manches à battre le niveau 0,1),
-  erreurs d'exécution selon le niveau (notes brouillées, Mur de travers, Nova trop tôt, Prêtre qui voit tard
-  l'urgence), pas du mode auto réduits de moitié (demi-niveaux affichés sur 10), calibrage refait sur 20 à 30 matchs.
+  erreurs d'exécution selon le niveau (notes brouillées, Mur de travers, Nova et Onde de choc de trop loin, Charge
+  mal jugée ou sur un autre ennemi, Pas de lumière vers la mêlée, Prêtre qui voit tard l'urgence), pas du mode auto réduits de moitié (demi-niveaux affichés sur 10), calibrage refait sur 20 à 30 matchs.
 - Tab du 3v3 : l'ennemi le plus proche d'abord, des appuis rapprochés descendent la liste.
 - `format-3v3.md` devenu `gdd-3v3.md` ; mesure des performances 3v3 contre 8v8.
 
@@ -41,8 +41,8 @@
 **À essayer en jeu par le concepteur (priorité)**
 - **Difficulté des bots** : les bas niveaux sont-ils enfin battables, la montée en demi-niveaux est-elle progressive ?
   La Charge, l'Onde de choc et le Pas de lumière sont maintenant imprécis selon le niveau (2026-12-21) ; restent
-  exécutés parfaitement le Coup puissant, le Coup de bouclier, la Garde, le Soin, le Châtiment, la Boule de feu et les élémentaires
-  (voir `gdd-3v3.md`, Difficulté).
+  exécutés parfaitement le Coup puissant, le Coup de bouclier, la Garde, le Soin, le Châtiment, la Boule de feu et
+  les élémentaires (voir `gdd-3v3.md`, Difficulté).
 - **Tab** : le plus proche d'abord convient-il ? Un clic sur une cible moins de 1,5 s après un Tab compte comme un
   enchaînement (le Tab suivant repart de cette cible).
 - **Nova de givre** : rendu final, éclat du flash sur un sol clair (jamais vérifié de jour).
