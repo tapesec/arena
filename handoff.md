@@ -40,8 +40,9 @@
 
 **À essayer en jeu par le concepteur (priorité)**
 - **Difficulté des bots** : les bas niveaux sont-ils enfin battables, la montée en demi-niveaux est-elle progressive ?
-  Si les bas niveaux restent trop forts, levier suivant : la Charge du Gardien et l'Onde de choc et le Pas de lumière
-  du Prêtre, encore exécutés parfaitement une fois choisis (voir `gdd-3v3.md`, Difficulté).
+  La Charge, l'Onde de choc et le Pas de lumière sont maintenant imprécis selon le niveau (2026-12-21) ; restent
+  exécutés parfaitement le Coup puissant, le Coup de bouclier, la Garde, le Soin, le Châtiment, la Boule de feu et les élémentaires
+  (voir `gdd-3v3.md`, Difficulté).
 - **Tab** : le plus proche d'abord convient-il ? Un clic sur une cible moins de 1,5 s après un Tab compte comme un
   enchaînement (le Tab suivant repart de cette cible).
 - **Nova de givre** : rendu final, éclat du flash sur un sol clair (jamais vérifié de jour).

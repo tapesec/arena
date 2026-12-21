@@ -17,8 +17,9 @@ import type { TeamReading } from "./skirmishReading";
 // multiplies the time between its decisions; reflexes is the chance its urgent decisions still go through when it
 // hesitates; focus is how often it strikes the team's target rather than the nearest enemy; care weighs its notes for
 // saving an ally; misjudge (0 to 1) is how badly it carries out a decision: scores shuffled (up to 25 points), Ice
-// Wall aimed off (up to 30 degrees), Frost Nova thrown from too far (up to 1.6 times its reach), a dying ally seen as
-// urgent later.
+// Wall aimed off (up to 30 degrees), Frost Nova and Holy Shockwave thrown from too far (up to 1.6 times their reach), a
+// dying ally seen as urgent later, Charge distances misread (a bias per enemy and per round) and Charge sometimes on
+// another enemy, Light Step sometimes taken without turning away from the melee.
 export interface SkirmishBotLevel {
   errors: number;
   pace: number;
@@ -88,6 +89,13 @@ const NOVA_REACH = NOVA_RADIUS;
 const SCORE_NOISE = 25;
 const WALL_AIM_ERROR = Math.PI / 6;
 const NOVA_OVERREACH = 0.6;
+// More misjudgement at its worst: error on the distances it reads for Charge (share of the distance, both ways), chance
+// to charge another enemy within reach than the one chosen, how much farther than its reach Holy Shockwave may be
+// thrown (share of the reach), chance to Light Step without turning away first (it blinks the way it was going).
+const CHARGE_DISTANCE_ERROR = 0.3;
+const CHARGE_WRONG_TARGET = 0.35;
+const SHOCKWAVE_OVERREACH = 0.6;
+const BLINK_UNTURNED = 0.5;
 // Ice Wall: its shape (it starts this far ahead of the feet and runs this long), and the melee enemies it is raised
 // against: between this many meters of the ally they run at (closer, at blows, the wall raised between them parts them;
 // further, there is time).
@@ -162,6 +170,18 @@ export abstract class SkirmishBot extends BotBrain {
   // errors: never at its best).
   private strays = false;
   private strayId: string | null = null;
+  // How a clumsy bot misreads its distance to each enemy this round (factor, drawn the first time it is needed).
+  private distanceBias = new Map<string, number>();
+  protected misreadDistance(enemy: PlayerRuntime, error: number): number {
+    const misjudge = this.level.misjudge;
+    if (misjudge <= 0) return this.distanceTo(enemy);
+    let bias = this.distanceBias.get(enemy.id);
+    if (bias === undefined) {
+      bias = 1 + (Math.random() * 2 - 1) * error * misjudge;
+      this.distanceBias.set(enemy.id, bias);
+    }
+    return this.distanceTo(enemy) * bias;
+  }
 
   setLevel(level: SkirmishBotLevel) {
     this.level = level;
@@ -177,6 +197,7 @@ export abstract class SkirmishBot extends BotBrain {
     this.followsFocus = Math.random() < this.level.focus;
     this.strays = HUMAN_ERRORS.enabled && Math.random() < Math.min(WRONG_TARGET_MAX, HUMAN_ERRORS.wrongTarget * (this.level.errors - 1));
     this.strayId = null;
+    this.distanceBias.clear();
     // Each round, the enemies are noticed afresh when the gates rise (reaction delay of its level).
     this.forgetNoticed();
   }
@@ -348,14 +369,30 @@ class SkirmishGardien extends SkirmishBot {
 
   // Charge is on the bar and ready, the enemy within its reach (not too close), and not out of reach of melee
   // (Rampart: neither damage nor stun).
+  // A clumsy Guardian misreads the distance, the same way for an enemy all the round: it misses charges it could make,
+  // or tries one from too close or too far, which the server refuses.
   private canCharge(enemy: PlayerRuntime): boolean {
     if (!this.has("charge") || !this.isReady("charge") || enemy.has("meleeImmune")) return false;
-    const distance = this.distanceTo(enemy);
+    const distance = this.misreadDistance(enemy, CHARGE_DISTANCE_ERROR);
     return distance >= CHARGE_REACH.min && distance <= CHARGE_REACH.max;
   }
 
+  // A clumsy Guardian sometimes charges another enemy within reach than the one it meant.
   private charge(enemy: PlayerRuntime): boolean {
-    return this.tryUse("charge", enemy);
+    const misjudge = this.level.misjudge;
+    if (misjudge > 0 && Math.random() < CHARGE_WRONG_TARGET * misjudge) {
+      const others = this.foes().filter((e) => e !== enemy && !e.has("meleeImmune") && this.distanceTo(e) >= CHARGE_REACH.min && this.distanceTo(e) <= CHARGE_REACH.max);
+      if (others.length > 0) return this.tryUse("charge", others[Math.floor(Math.random() * others.length)]) || this.fumbled();
+    }
+    return this.tryUse("charge", enemy) || this.fumbled();
+  }
+
+  // A refused charge (misread distance, no line of sight): a clumsy Guardian loses this decision standing there, as a
+  // player whose key did nothing; at its best it goes on to its next choice.
+  private fumbled(): boolean {
+    if (this.level.misjudge <= 0) return false;
+    this.stop();
+    return true;
   }
 
   // Shield Bash is on the bar, ready, affordable, and the enemy can be stunned.
@@ -402,8 +439,10 @@ class SkirmishPretre extends SkirmishBot {
     const stray = this.strayed();
     // Holy Shockwave: the melee stuck to the Priest, or an enemy casting within its reach.
     const shockwave = this.has("holyShockwave") && this.isReady("holyShockwave");
-    const pressed = shockwave && threats.some((e) => this.distanceTo(e) <= SHOCKWAVE_RADIUS);
-    const caster = shockwave && enemies.some((e) => e.state.castAbility !== "" && this.distanceTo(e) <= SHOCKWAVE_RADIUS);
+    // A clumsy Priest misjudges the reach of its Shockwave: it may throw it at enemies still out of it.
+    const waveReach = this.level.misjudge > 0 ? SHOCKWAVE_RADIUS * (1 + SHOCKWAVE_OVERREACH * this.level.misjudge * Math.random()) : SHOCKWAVE_RADIUS;
+    const pressed = shockwave && threats.some((e) => this.distanceTo(e) <= waveReach);
+    const caster = shockwave && enemies.some((e) => e.state.castAbility !== "" && this.distanceTo(e) <= waveReach);
     // An enemy elemental after the team: shot down with the auto-attack (heals pass first when they press).
     const pest = this.elemental(ELEMENTAL_SHOT);
     this.choose(
@@ -414,7 +453,7 @@ class SkirmishPretre extends SkirmishBot {
         caster && { name: "interrompt d'une Onde", score: 80, urgent: true, act: () => this.tryUse("holyShockwave") },
         // Struck in the melee: out of it in one step if Light Step is on the bar, its halo left to the allies.
         // Only a threat at hand: one just thrown back by the Shockwave still counts as a threat for a moment.
-        threats.some((e) => this.distanceTo(e) <= PRIEST_DANGER_RADIUS && !e.forced) && this.has("lightStep") && this.isReady("lightStep") && !self.immobilized && { name: "s'échappe d'un Pas de lumière", score: 88, urgent: true, act: () => this.fleeNow(threats) && this.tryUse("lightStep") },
+        threats.some((e) => this.distanceTo(e) <= PRIEST_DANGER_RADIUS && !e.forced) && this.has("lightStep") && this.isReady("lightStep") && !self.immobilized && { name: "s'échappe d'un Pas de lumière", score: 88, urgent: true, act: () => this.lightStepAway(threats) },
         // A hit only sets a heal back (it no longer cuts it): an ally close to death is healed under the blows, the
         // Priest steps away otherwise.
         threats.length > 0 && { name: "fuit la mêlée", score: 60 + 20 * (1 - this.hpRatio(self)), urgent: true, act: () => this.flee(threats) },
@@ -430,6 +469,15 @@ class SkirmishPretre extends SkirmishBot {
       ],
       urgentOnly,
     );
+  }
+
+  // Light Step away from the melee: it turns away first and blinks that way; a clumsy Priest sometimes blinks the way it
+  // was already going, towards the enemy as like as not.
+  private lightStepAway(threats: PlayerRuntime[]): boolean {
+    const misjudge = this.level.misjudge;
+    const unturned = misjudge > 0 && Math.random() < BLINK_UNTURNED * misjudge;
+    if (!unturned && !this.fleeNow(threats)) return false;
+    return this.tryUse("lightStep");
   }
 
   // The ally (oneself included) missing the most life, under 80 %.

@@ -170,7 +170,12 @@ Décidée le 2026-12-20 (remplace la règle des 500 XP) : chaque joueur a un niv
 - **Erreurs d'exécution** (2026-12-21, `misjudge`, de 0 au mieux à presque 1 à 0,1) : les notes de ses
   décisions sont brouillées (jusqu'à 25 points, il choisit parfois une action moins bonne), le Mur de glace part de
   travers (jusqu'à 30°), la Nova part sur une mêlée encore hors de portée (jusqu'à 1,6 fois sa portée, et 30 s de
-  recharge perdues), et le Prêtre voit plus tard qu'un allié meurt (urgence ramenée de 5 s à 1,5 s environ).
+  recharge perdues), et le Prêtre voit plus tard qu'un allié meurt (urgence ramenée de 5 s à 1,5 s environ). Depuis le
+  2026-12-21 aussi : le Gardien lit mal la distance pour sa Charge (jusqu'à 30 % d'erreur, la même pour un ennemi
+  toute la manche : il manque des charges possibles, ou en tente une de trop près ou de trop loin, refusée, et reste
+  planté jusqu'à sa décision suivante) et charge parfois un autre ennemi à portée que celui choisi (jusqu'à 35 % des
+  fois) ; le Prêtre lance son Onde de choc sur des ennemis encore hors de portée (jusqu'à 1,6 fois son rayon) et prend
+  parfois son Pas de lumière sans s'être détourné de la mêlée (jusqu'à une fois sur deux).
 - **Échelle nettement abaissée le 2026-12-20** : le concepteur a mis 16 manches à battre le niveau 0,1. La courbe tombe
   vite depuis le sommet ; le haut de l'échelle (1, les bots au mieux) n'a pas changé.
 - **Calibrage** (2026-12-21, avec les erreurs d'exécution). Des séries de 6 à 8 matchs se sont révélées bien trop
@@ -184,8 +189,8 @@ Décidée le 2026-12-20 (remplace la règle des 500 XP) : chaque joueur a un niv
     moitié (affichés en demi-niveaux sur 10).
   - Pour refaire la mesure : `npx tsx scripts/calibrate-skirmish-bots.mts <niveau> [matchs] [niveau adverse]`
     (`SkirmishRoom` sans réseau, une équipe à chaque niveau).
-- **Pas encore dégradé par le niveau** : la Charge du Gardien et les autres sorts du Prêtre (Onde de choc, Pas de
-  lumière), exécutés parfaitement une fois choisis.
+- **Pas encore dégradé par le niveau** : le Coup puissant, le Coup de bouclier et la Garde du Gardien, le Soin et le Châtiment du Prêtre,
+  la Boule de feu et les élémentaires de l'Arcaniste (choisis moins bien, mais exécutés parfaitement).
 
 ---
 
