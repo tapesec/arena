@@ -16,17 +16,20 @@ import type { TeamReading } from "./skirmishReading";
 // stray onto a random enemy for a round (SkirmishBot.strays); pace
 // multiplies the time between its decisions; reflexes is the chance its urgent decisions still go through when it
 // hesitates; focus is how often it strikes the team's target rather than the nearest enemy; care weighs its notes for
-// saving an ally.
+// saving an ally; misjudge (0 to 1) is how badly it carries out a decision: scores shuffled (up to 25 points), Ice
+// Wall aimed off (up to 30 degrees), Frost Nova thrown from too far (up to 1.6 times its reach), a dying ally seen as
+// urgent later.
 export interface SkirmishBotLevel {
   errors: number;
   pace: number;
   reflexes: number;
+  misjudge: number;
   focus: number;
   care: number;
 }
 
 export const SKIRMISH_BOT_LEVELS = {
-  normal: { errors: 1, pace: 1, reflexes: 1, focus: 1, care: 1 },
+  normal: { errors: 1, pace: 1, reflexes: 1, misjudge: 0, focus: 1, care: 1 },
 } satisfies Record<string, SkirmishBotLevel>;
 
 // The level of the bots facing players of this skill (0 to 1, see SKIRMISH_SKILL): at 1 the bots at their best; lower,
@@ -42,6 +45,7 @@ export function skirmishBotLevel(skill: number): SkirmishBotLevel {
     errors: 1 + 6 * low,
     pace: 1 + 1.5 * low,
     reflexes: 1 - 0.6 * low,
+    misjudge: Math.min(1, low),
     focus: 0.15 + 0.85 * s,
     care: 0.3 + 0.7 * s,
   };
@@ -79,6 +83,11 @@ const ARCANIST_DANGER_RADIUS = 5;
 // The Nova roots the enemies this close (its radius, a little less), and is worth it on a melee enemy this near.
 const NOVA_RADIUS = (getAbility("frostNova")?.radius ?? 7) - 1;
 const NOVA_REACH = NOVA_RADIUS;
+// Misjudgement at its worst (SkirmishBotLevel.misjudge 1): score noise (points), Ice Wall aim error (radians), how much
+// farther than its reach the Nova may be thrown (share of the reach).
+const SCORE_NOISE = 25;
+const WALL_AIM_ERROR = Math.PI / 6;
+const NOVA_OVERREACH = 0.6;
 // Ice Wall: its shape (it starts this far ahead of the feet and runs this long), and the melee enemies it is raised
 // against: between this many meters of the ally they run at (closer, at blows, the wall raised between them parts them;
 // further, there is time).
@@ -159,6 +168,7 @@ export abstract class SkirmishBot extends BotBrain {
     this.errors = level.errors;
     this.pace = level.pace;
     this.reflexes = level.reflexes;
+    this.judgement = SCORE_NOISE * level.misjudge;
   }
 
   // A new round: everyone in the pens, nothing to do until the fight.
@@ -409,7 +419,7 @@ class SkirmishPretre extends SkirmishBot {
         // Priest steps away otherwise.
         threats.length > 0 && { name: "fuit la mêlée", score: 60 + 20 * (1 - this.hpRatio(self)), urgent: true, act: () => this.flee(threats) },
         // The ally who will die first, before anything else when it is close.
-        danger && { name: "soigne l'allié en danger", score: 55 + 40 * danger.urgency, urgent: deathTime < HEAL_URGENT, act: () => this.heal(danger.ally) },
+        danger && { name: "soigne l'allié en danger", score: 55 + 40 * danger.urgency, urgent: deathTime < HEAL_URGENT * (1 - 0.7 * this.level.misjudge), act: () => this.heal(danger.ally) },
         hurt && { name: "soigne un blessé", score: 30 + 40 * (1 - this.hpRatio(hurt)), act: () => this.heal(hurt) },
         pest && { name: "abat un élémentaire", score: 45 + 25 * pest.threat, act: () => this.shoot(pest.imp) },
         target && prepares && this.canSmite() && { name: "châtie pour soigner vite", score: 60, act: () => this.smite(target) },
@@ -504,7 +514,9 @@ class SkirmishArcaniste extends SkirmishBot {
     const offense = this.offense;
     // The melee coming for the Arcanist, or striking the ally in danger within the Nova's reach: held in place.
     const rootable = (e: PlayerRuntime) => !e.has("root") && !e.has("immuneRoot");
-    const coming = this.nearest(enemies.filter((e) => isMelee(e) && rootable(e) && this.distanceTo(e) <= NOVA_REACH));
+    // A clumsy Arcanist misjudges distances: it may throw the Nova at a melee enemy still out of its reach.
+    const novaReach = this.level.misjudge > 0 ? NOVA_REACH * (1 + NOVA_OVERREACH * this.level.misjudge * Math.random()) : NOVA_REACH;
+    const coming = this.nearest(enemies.filter((e) => isMelee(e) && rootable(e) && this.distanceTo(e) <= novaReach));
     const attackers = (this.reading?.dangerAttackers ?? []).map((id) => this.player_(id)).filter((p): p is PlayerRuntime => !!p && enemies.includes(p));
     const striker = danger && danger.ally !== self ? this.nearest(attackers.filter((e) => rootable(e) && this.distanceTo(e) <= NOVA_RADIUS)) : undefined;
     const canNova = this.has("frostNova") && this.isReady("frostNova");
@@ -524,7 +536,7 @@ class SkirmishArcaniste extends SkirmishBot {
         canNova && coming && { name: "nova sur la mêlée qui arrive", score: 85, urgent: true, act: () => this.tryUse("frostNova") },
         canNova && striker && { name: "nova sur qui tue un allié", score: 55 + 35 * danger!.urgency, urgent: true, act: () => this.tryUse("frostNova") },
         threats.length > 0 && { name: "fuit la mêlée", score: 60 + 25 * (1 - this.hpRatio(self)), urgent: true, act: () => this.flee(threats) },
-        wall && "aim" in wall && { name: "coupe la route de la mêlée d'un Mur", score: wall.score, urgent: true, act: () => this.tryUse("iceWall", undefined, wall.aim) },
+        wall && "aim" in wall && { name: "coupe la route de la mêlée d'un Mur", score: wall.score, urgent: true, act: () => this.tryUse("iceWall", undefined, wall.aim + (this.level.misjudge > 0 ? (Math.random() * 2 - 1) * WALL_AIM_ERROR * this.level.misjudge : 0)) },
         wall && "spot" in wall && { name: "se place pour couper la route d'un Mur", score: wall.score, act: () => this.moveTo(wall.spot, 0.8) },
         pest && { name: "abat un élémentaire", score: 48 + 25 * pest.threat, act: () => this.shoot(pest.imp) },
         canSummon && { name: "lâche ses élémentaires", score: (casters.includes(summoned!) ? 65 : 40) + 25 * offense, act: () => this.cast("fireElementals", summoned!) },

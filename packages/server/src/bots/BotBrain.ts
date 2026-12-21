@@ -248,6 +248,9 @@ export class BotBrain {
   // for the clumsy opponents of the 3v3 format (SkirmishBotLevel).
   pace = 1;
   reflexes = 1;
+  // Misjudgement of its scored decisions (0: none): each score is shifted at random by up to this many points, so a
+  // clumsy bot sometimes picks a worse action (3v3 format, SkirmishBotLevel.misjudge).
+  judgement = 0;
   // Objectif donné par le plan de son équipe, en clair (« prend B », « défend A »…), pour le même affichage.
   mission = "";
   private planSpot = { angle: Math.random() * Math.PI * 2, reach: Math.sqrt(Math.random()) };
@@ -425,7 +428,9 @@ export class BotBrain {
   // Décision par scores : la mieux notée des actions possibles (note > 0), la suivante si elle n'a rien pu faire.
   // urgentOnly : pendant une hésitation, seulement les urgences.
   protected choose(choices: readonly (Choice | null | undefined | false | 0)[], urgentOnly = false) {
-    const possible = choices.filter((c): c is Choice => !!c && c.score > 0 && (!urgentOnly || !!c.urgent)).sort((a, b) => b.score - a.score);
+    const possible = choices.filter((c): c is Choice => !!c && c.score > 0 && (!urgentOnly || !!c.urgent));
+    const judged = new Map(possible.map((c) => [c, c.score + (this.judgement > 0 ? (Math.random() * 2 - 1) * this.judgement : 0)]));
+    possible.sort((a, b) => judged.get(b)! - judged.get(a)!);
     for (const choice of possible) {
       if (choice.act() === false) continue;
       this.intent = choice.name;

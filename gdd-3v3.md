@@ -164,13 +164,18 @@ Décidée le 2026-12-20 (remplace la règle des 500 XP) : chaque joueur a un niv
   sur quatre manquées et, dans la moitié de ces cas, le bot est distrait (même son attaque automatique s'arrête :
   jusqu'à la décision suivante pour un lanceur de sorts, environ 2 s pour un combattant de mêlée) ; six manches sur dix
   sur un ennemi tiré au hasard.
+- **Erreurs d'exécution** (2026-12-21, `misjudge`, de 0 au mieux à presque 1 au niveau 1 du salon) : les notes de ses
+  décisions sont brouillées (jusqu'à 25 points, il choisit parfois une action moins bonne), le Mur de glace part de
+  travers (jusqu'à 30°), la Nova part sur une mêlée encore hors de portée (jusqu'à 1,6 fois sa portée, et 30 s de
+  recharge perdues), et le Prêtre voit plus tard qu'un allié meurt (urgence ramenée de 5 s à 1,5 s environ).
 - **Échelle nettement abaissée le 2026-12-20** : le concepteur a mis 16 manches à battre le niveau 1. La courbe tombe
   vite depuis le sommet ; le niveau 1 (les bots au mieux) n'a pas changé.
-- **Calibrage**, bots contre bots au mieux (6 matchs par niveau, échelle du 2026-12-20) : jusqu'à 0,3 ils perdent
-  tout (0-12 en manches), à 0,5 et 0,7 ils prennent 1 manche sur 14, à 0,8 3 sur 18, à 0,9 un match sur 6. (Ancienne
-  échelle : à 0,3, 3 manches sur 18 ; à 0,6, la moitié des matchs.)
-- **Pas encore dégradé par le niveau** : la qualité d'une décision une fois prise (visée et placement des sorts : Mur
-  de glace, Nova, Charge) et l'urgence de soin du Prêtre. Prochain levier si les bas niveaux restent trop forts.
+- **Calibrage**, bots contre bots au mieux (6 matchs par niveau) : avec les erreurs d'exécution (2026-12-21), de
+  0,1 à 0,7 ils perdent tout (0-12 en manches), à 0,9 ils prennent 3 manches sur 18 sans gagner de match. Échelle du
+  2026-12-20 sans ces erreurs : jusqu'à 0,3 tout perdu, à 0,5 et 0,7 1 manche sur 14, à 0,9 un match sur 6. Échelle
+  d'origine : à 0,3, 3 manches sur 18 ; à 0,6, la moitié des matchs.
+- **Pas encore dégradé par le niveau** : la Charge du Gardien et les autres sorts du Prêtre (Onde de choc, Pas de
+  lumière), exécutés parfaitement une fois choisis.
 
 ---
 
@@ -204,11 +209,12 @@ Décidée le 2026-12-20 (remplace la règle des 500 XP) : chaque joueur a un niv
 
 **Le besoin** : pouvoir cibler l'ennemi **le plus proche même quand on a déjà une cible**. Aujourd'hui, une compétence
 lancée sans cible en choisit une d'office, mais elle garde la cible déjà choisie ; et Tab (ou l'icône de cible sur
-téléphone) parcourt les ennemis à partir de la cible en cours, sans revenir au plus proche.
+téléphone) parcourait les ennemis à partir de la cible en cours, sans revenir au plus proche (avant le 2026-12-21, et
+toujours en 8v8).
 
-**Décidé : Tab et l'icône de cible ciblent le plus proche d'abord** (pas encore construit : `Game.cycleTarget` parcourt
-toujours à partir de la cible en cours). Un appui cible l'ennemi le plus proche (en ligne de vue d'abord) ; s'il est
-déjà la cible, le suivant. Des appuis rapprochés (moins de 1,5 s d'écart environ) continuent le parcours vers les
+**Décidé, construit le 2026-12-21 : Tab et l'icône de cible ciblent le plus proche d'abord** (3v3 seulement :
+`tabTarget` dans `game/targeting.ts`, appelé par `Game.cycleTarget`). Un appui cible l'ennemi le plus proche (en
+ligne de vue d'abord) ; s'il est déjà la cible, le suivant. Des appuis rapprochés (moins de 1,5 s d'écart environ) continuent le parcours vers les
 suivants. Une seule touche garde les deux usages, comme le Tab de WoW. **À ne pas faire tout de suite en 8v8** : on
 verra plus tard.
 

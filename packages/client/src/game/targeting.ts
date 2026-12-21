@@ -72,3 +72,14 @@ export function rankEnemies(candidates: readonly EnemyCandidate[], ranking: Enem
     })
     .map((c) => c.id);
 }
+
+// Tab (and the target icon on phones): the enemy it targets, from the enemies ranked best first (rankEnemies). Nearest
+// first (3v3, decided 2026-12-16): a press targets the best enemy, or the next one if the best is already the target;
+// presses in quick succession (chaining) go on down the list, as WoW's Tab. In the 8v8 every press chains (it steps on
+// from the current target).
+export function tabTarget(ranked: readonly string[], current: string | null, chaining: boolean): string | undefined {
+  if (ranked.length === 0) return undefined;
+  const index = current ? ranked.indexOf(current) : -1;
+  if (chaining) return ranked[(index + 1) % ranked.length];
+  return index === 0 ? ranked[1 % ranked.length] : ranked[0];
+}

@@ -35,9 +35,10 @@
 ## Fils ouverts
 
 **Jeu (3v3)**
-- **Bots** : si les bas niveaux restent trop forts, dégrader la qualité des décisions (visée et placement du Mur de
-  glace, de la Nova, de la Charge) et rendre l'urgence de soin du Prêtre dépendante du niveau (`care`).
-- **Tab qui cible d'abord le plus proche** : décidé, pas construit (`Game.cycleTarget`).
+- **Bots** : échelle abaissée (2026-12-20) puis erreurs d'exécution ajoutées (2026-12-21) ; **à faire valider en
+  jeu** par le concepteur. Au calibrage, tout niveau sous 0,9 perd tout contre les bots au mieux : surveiller que
+  l'écart entre 0,9 et 1 n'est pas trop brutal.
+- **Tab qui cible d'abord le plus proche** : construit le 2026-12-21 (3v3 seulement), à essayer en jeu.
 - **Relique et catalogue à débloquer** : décidés, pas construits (voir `gdd-3v3.md`, section 2).
 
 **Sorts et animations**

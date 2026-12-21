@@ -134,6 +134,7 @@ import {
   TOUCH_MAGNET_RADIUS,
   bestCandidate,
   rankEnemies,
+  tabTarget,
   type EnemyCandidate,
   type EnemyRanking,
   type TargetCandidate,
@@ -150,6 +151,9 @@ import { preloadKraken } from "./bossModel";
 import { holdBackgroundDownloads } from "./loadGate";
 import { RenderScale } from "./renderScale";
 import { decodeImagesOffThread } from "./imageDecoding";
+
+// Tab presses closer than this (ms) go on down the list of enemies instead of starting again from the nearest (3v3).
+const TAB_CHAIN_MS = 1500;
 
 // Distance au bord de l'écran de la flèche vers une cible hors champ, au doigt (48 px à la souris, voir TargetPointer).
 const TOUCH_EDGE_MARGIN = 80;
@@ -1768,12 +1772,15 @@ export class Game {
   }
 
   // Tab : passe à l'ennemi vivant et visible suivant : ceux en ligne de vue d'abord, du plus proche au plus éloigné,
-  // puis ceux cachés par un obstacle.
+  // puis ceux cachés par un obstacle. In the 3v3, nearest first: a press after a pause targets the nearest (the next if
+  // it is already the target), quick presses go on down the list (tabTarget).
+  private lastTabAt = -Infinity;
   private cycleTarget() {
-    const candidates = rankEnemies(this.enemyCandidates());
-    if (candidates.length === 0) return;
-    const currentIndex = candidates.indexOf(this.targetId ?? "");
-    this.setTarget(candidates[(currentIndex + 1) % candidates.length]);
+    const now = performance.now();
+    const chaining = !this.skirmish || now - this.lastTabAt < TAB_CHAIN_MS;
+    this.lastTabAt = now;
+    const target = tabTarget(rankEnemies(this.enemyCandidates()), this.targetId, chaining);
+    if (target) this.setTarget(target);
   }
 
   // Whether there is sand at a point of the map (null: no map).
