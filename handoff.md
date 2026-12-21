@@ -5,11 +5,14 @@
 
 ## Où en est le dépôt
 
-- Branche **`guardian-catalogue`**, dernier commit de travail `4ad4efd` (suivi de celui de ce fichier), **pas poussée**. `main` est la branche des PR.
+- Branche **`guardian-catalogue`**, dernier commit de travail `1194803`, **pas poussée**. `main` est la branche des
+  PR.
 - Copie de travail propre au moment de la passation.
 - Serveurs de dev : `npm run dev:server` (2567) et `npm run dev:client` (5173). Labo des sorts :
   `http://localhost:5173/animation-lab.html`.
-- Tests : serveur 333/333, client 134/134 (`npm test -w packages/<paquet>`).
+- Tests : serveur 333/333, client 135/135, shared 42/42 (`npm test -w packages/<paquet>`).
+- Calibrage des bots du 3v3 : `npx tsx scripts/calibrate-skirmish-bots.mts <niveau> [matchs] [niveau adverse]`
+  (20 matchs au moins par mesure, sinon c'est surtout du hasard).
 
 ## Où lire quoi
 
@@ -24,21 +27,33 @@
 
 ## Dernière session (2026-12-20 et 21)
 
-- Nova de givre refaite dans la DA (onde de givre, sol qui se craquelle, blizzard au bord, lames qui rentrent vite,
-  galets de glace, entraves), zone ramenée à **7 m**.
+- Nova de givre refaite dans la DA, zone ramenée à **7 m**.
 - Boule de feu : bâton rangé dans le dos, `KI_MagicAttackDirect1H01_R_Load` puis `_R_Cast`, lancée de la main droite ;
   les deux clips sont publiés sur le CDN.
-- Bots adverses du 3v3 : échelle de difficulté nettement abaissée (le concepteur avait mis 16 manches à battre le
-  niveau 0,1, Facile) ; calibrage dans `gdd-3v3.md`. **À faire valider en jeu** par le concepteur.
-- `format-3v3.md` devenu `gdd-3v3.md`.
+- Bots adverses du 3v3 : échelle nettement abaissée (le concepteur avait mis 16 manches à battre le niveau 0,1),
+  erreurs d'exécution selon le niveau (notes brouillées, Mur de travers, Nova trop tôt, Prêtre qui voit tard
+  l'urgence), pas du mode auto réduits de moitié (demi-niveaux affichés sur 10), calibrage refait sur 20 à 30 matchs.
+- Tab du 3v3 : l'ennemi le plus proche d'abord, des appuis rapprochés descendent la liste.
+- `format-3v3.md` devenu `gdd-3v3.md` ; mesure des performances 3v3 contre 8v8.
 
 ## Fils ouverts
 
-**Jeu (3v3)**
-- **Bots** : échelle abaissée (2026-12-20), erreurs d'exécution ajoutées et niveau auto en demi-niveaux sur 10, des pas deux fois
-  plus petits (2026-12-21) ; **à faire valider en jeu** par le concepteur. Calibrage dans `gdd-3v3.md`.
-- **Tab qui cible d'abord le plus proche** : construit le 2026-12-21 (3v3 seulement), à essayer en jeu.
-- **Relique et catalogue à débloquer** : décidés, pas construits (voir `gdd-3v3.md`, section 2).
+**À essayer en jeu par le concepteur (priorité)**
+- **Difficulté des bots** : les bas niveaux sont-ils enfin battables, la montée en demi-niveaux est-elle progressive ?
+  Si les bas niveaux restent trop forts, levier suivant : la Charge du Gardien et l'Onde de choc et le Pas de lumière
+  du Prêtre, encore exécutés parfaitement une fois choisis (voir `gdd-3v3.md`, Difficulté).
+- **Tab** : le plus proche d'abord convient-il ? Un clic sur une cible moins de 1,5 s après un Tab compte comme un
+  enchaînement (le Tab suivant repart de cette cible).
+- **Nova de givre** : rendu final, éclat du flash sur un sol clair (jamais vérifié de jour).
+
+**Jeu (3v3), à construire**
+- **Relique et catalogue à débloquer** : décidés, pas construits (`gdd-3v3.md`, section 2) ; avec eux, le choix de la
+  barre parmi les compétences possédées.
+- **Catalogue du Prêtre** : décider quelles compétences actuelles les nouvelles remplacent dans le choix du joueur.
+- **Catalogue du Gardien** : avant qu'il soit jouable, reconstruire les bibliothèques d'animations
+  (`node scripts/build-assets.mjs --animations`) et publier les assets.
+- **Cadres de l'équipe adverse** (trois portraits ciblables) : proposé, non tranché.
+- **Barde et Lame** ne sont pas encore dans le 3v3.
 
 **Sorts et animations**
 - Les **sons de la Boule de feu** ne sont pas recalés sur le nouveau geste.
@@ -48,10 +63,12 @@
 
 **Performances (avant le mobile)**
 - Mesurer sur un vrai téléphone, et le temps du GPU (`EXT_disjoint_timer_query_webgl2`).
-- Pics d'appels de dessin des gros effets (Nova, Mur de glace, élémentaires) : premier poste à optimiser.
+- Pics d'appels de dessin et transparences des gros effets (Nova, Mur de glace, élémentaires) : premier poste à
+  optimiser ; les craquelures et le blizzard de la Nova coûtent cher en pixels.
 - Mémoire JavaScript de 600 à 900 Mo dans les deux modes : à comprendre.
 
 **Technique**
 - Test instable côté serveur : « Lame : elle achève un ennemi presque mort tout près avant sa cible habituelle »
   échoue de temps en temps (aléatoire, sans lien avec les derniers changements).
+- Images du site (cartes, illustration d'accueil) à passer par le bucket S3 avec empreinte, plus tard.
 - Pousser `guardian-catalogue` et ouvrir la PR quand le concepteur le demande.
