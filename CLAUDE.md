@@ -2,6 +2,7 @@
 
 Le jeu s'appelle **Twilight Rift** (« Win or Wipe » est l'ancien nom). Domaine : twilightrift.io, en cours de migration depuis winorwipe.com, qui garde les assets (assets.winorwipe.com) ; voir deploy/README.md. « arena » reste le nom du dépôt et des identifiants internes (`@arena/*`, salle `arena`, clés `arena.*` du navigateur) : ne pas les renommer.
 
+- En début de session, lire `handoff.md` (état du travail, fils ouverts) ; le mettre à jour en fin de session.
 - Infrastructure as code : **Terraform** (fournisseurs AWS et Cloudflare), pas AWS CDK ni CloudFormation. Cette
   consigne prime sur la préférence des règles AWS ci-dessous.
 - Profil AWS local : `lionnel-perso` ; région du jeu : `eu-west-3` (Paris).
