@@ -691,6 +691,8 @@ export class PlayerVisual {
     const k = 1 - Math.exp(-VELOCITY_SMOOTHING * dt);
     this.forwardSpeed += (forward - this.forwardSpeed) * k;
     this.rightSpeed += (right - this.rightSpeed) * k;
+    // Its fires go out when it dies (and light up again when it comes back).
+    this.character?.setLit?.(this.isAlive);
     const casting = this.state.castAbility !== "";
     this.updateGuardCone();
     // Held by a heavy blow (hitStop): the animator would start walking or idling again.

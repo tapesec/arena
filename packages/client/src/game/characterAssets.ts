@@ -665,6 +665,8 @@ export interface CharacterInstance {
   setNight?(night: number, ground?: number): void;
   // The light of the fires it carries (see wornFlames.ts), added to the spells' lights.
   lights?(out: SpellLight[]): void;
+  // Lights its fires, or puts them out (dead): see wornFlames.ts.
+  setLit?(lit: boolean): void;
   // Shows the weapons (true) or makes them vanish (false: pacified). Call it before setPlaying, which hides some.
   setArmed(armed: boolean): void;
   // Joue de son instrument (luth entre les mains, dague cachée) ou le remet en bandoulière. À appeler à chaque image :
@@ -1227,7 +1229,7 @@ export class CharacterAssets {
     const beamsBone = beamsDef && nodes.get(beamsDef.bone);
     if (beamsDef && beamsBone) {
       const beams = mountEyeBeams(this.scene, beamsDef, beamsBone, root);
-      fires.push({ shadowCasters: [], setNight: beams.setNight, lights: () => {}, dispose: beams.dispose });
+      fires.push({ shadowCasters: [], setNight: beams.setNight, setLit: beams.setLit, lights: () => {}, dispose: beams.dispose });
     }
     // The flames cast their shadow (not outlined: they are not among the character's meshes).
     for (const fire of fires) this.shadows?.cast(fire.shadowCasters);
@@ -1375,6 +1377,7 @@ export class CharacterAssets {
             for (const fire of fires) fire.setNight(night);
           }
         : undefined,
+      setLit: fires.length ? (lit) => fires.forEach((fire) => fire.setLit(lit)) : undefined,
       // One light for all its fires (the characters get only a few, kept for the spells): the strongest, as bright as
       // the brightest and as far-reaching as the widest.
       lights: fires.length

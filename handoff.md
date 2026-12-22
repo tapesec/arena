@@ -8,7 +8,7 @@
 - Branche **`guardian-catalogue`**, dernier commit : les skins du Gardien (Moulin, Brasero), **pas poussée**. `main`
   est la branche des PR.
 - Copie de travail propre au moment de la passation.
-- **Assets pas encore publiés** (`npm run assets:push`, à lancer avec l'accord du concepteur) : `Gardien_Aube_Sails.glb`,
+- **Assets pas encore publiés** (`npm run assets:push`, **accord donné le 2026-12-22**, bloqué par la session AWS expirée : `aws login --profile lionnel-perso` puis relancer) : `Gardien_Aube_Sails.glb`,
   `gardien-1-moulin.glb`, `gardien-2-brasero.glb`, `Bouclier_Porte_de_poele.glb`, `Marteau_Petit_brasero.glb` et
   `UAL2.glb` (reconstruite avec `Sword_Heavy_B`). D'ici là, un test client échoue (fichiers manquants).
 - Serveurs de dev : `npm run dev:server` (2567) et `npm run dev:client` (5173). Labo des sorts :
@@ -68,10 +68,10 @@
 - **Barde et Lame** ne sont pas encore dans le 3v3.
 
 **Skins du Gardien, questions ouvertes**
-- Les feux du Brasero restent allumés quand il meurt : à éteindre ?
 - Les retouches des bras de `Jog_Fwd_Loop` ont été faites pour l'ancien trot du Brasero (avant la marche lourde).
 - Sa cape s'envole presque à l'horizontale en course : à adoucir pour lui seul si besoin.
 - Ombre des flammes inscrite dans la carte d'ombres, pas encore vue à l'écran au soleil.
+- Feux et yeux du Brasero éteints en fondu à sa mort (`setLit`), rallumés s'il revient : pas encore vu en jeu.
 
 **Sorts et animations**
 - Les **sons de la Boule de feu** ne sont pas recalés sur le nouveau geste.

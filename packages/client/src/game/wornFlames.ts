@@ -264,8 +264,19 @@ export interface WornFire {
   // Its flames, to cast a shadow (empty when it casts none).
   shadowCasters: Mesh[];
   setNight(night: number): void;
+  // Lit (true) or put out (false: the character is dead); it fades either way.
+  setLit(lit: boolean): void;
   lights(out: SpellLight[]): void;
   dispose(): void;
+}
+
+// Seconds to go out, and to light up again.
+const GO_OUT = 0.7;
+const LIGHT_UP = 0.4;
+
+// How lit a fire is (0 to 1), one step towards lit or out.
+function stepLit(value: number, lit: boolean, dt: number): number {
+  return lit ? Math.min(1, value + dt / LIGHT_UP) : Math.max(0, value - dt / GO_OUT);
 }
 
 interface Ember {
@@ -282,6 +293,8 @@ interface Ember {
 interface Flame {
   anchor: TransformNode;
   mesh: Mesh;
+  // Its scale when fully lit.
+  base: number;
   height: number;
   last: Vector3;
   drag: Vector3;
@@ -393,7 +406,7 @@ export function mountWornFire(scene: Scene, def: WornFireDef, carrier: Transform
     mesh.alwaysSelectAsActiveMesh = true;
     mesh.rotationQuaternion = Quaternion.Identity();
     mesh.scaling.setAll(size * unit);
-    const flame: Flame = { anchor, mesh, height: size * unit * TALL, last: new Vector3(), drag: new Vector3(), speed: new Vector3(), seed: Math.random() * 40, started: false };
+    const flame: Flame = { anchor, mesh, base: size * unit, height: size * unit * TALL, last: new Vector3(), drag: new Vector3(), speed: new Vector3(), seed: Math.random() * 40, started: false };
     mesh.metadata = { wornFlame: flame };
     flames.push(flame);
   }
@@ -425,6 +438,9 @@ export function mountWornFire(scene: Scene, def: WornFireDef, carrier: Transform
   let night = 0;
   let shown = false;
   let disposed = false;
+  let lit = true;
+  let glow = 1;
+  let told = false;
   const at = new Vector3();
   const speed = new Vector3();
   const pull = new Vector3();
@@ -432,10 +448,13 @@ export function mountWornFire(scene: Scene, def: WornFireDef, carrier: Transform
     // The real time of the frame measures the speed; the spring steps at most 0.05 s.
     const frame = scene.getEngine().getDeltaTime() / 1000;
     const dt = Math.min(0.05, frame);
-    // Gone with what carries it (a pacified character's weapons, a hidden character).
-    shown = carrier.isEnabled();
+    // Gone with what carries it (a pacified character's weapons, a hidden character), or put out (dead): it shrinks
+    // down into its foot.
+    glow = stepLit(glow, lit, frame);
+    shown = carrier.isEnabled() && glow > 0;
     for (const flame of flames) {
       flame.mesh.setEnabled(shown);
+      flame.mesh.scaling.setAll(flame.base * (0.15 + 0.85 * glow));
       if (!shown) {
         flame.started = false;
         continue;
@@ -464,7 +483,7 @@ export function mountWornFire(scene: Scene, def: WornFireDef, carrier: Transform
       flame.drag.addInPlace(flame.speed.scale(dt));
     }
     if (def.embers) {
-      emberDue = shown ? emberDue + def.embers.rate * frame : 0;
+      emberDue = shown && lit ? emberDue + def.embers.rate * glow * frame : 0;
       while (emberDue >= 1 && flames.length) {
         emberDue -= 1;
         const from = flames[Math.floor(Math.random() * flames.length)];
@@ -513,7 +532,7 @@ export function mountWornFire(scene: Scene, def: WornFireDef, carrier: Transform
       halo.setEnabled(shown);
       if (shown) {
         halo.position.copyFrom(haloAnchor.getAbsolutePosition());
-        halo.metadata.haloStrength = (HALO_DAY + (HALO_NIGHT - HALO_DAY) * night) * (0.92 + 0.08 * Math.sin(performance.now() / 70));
+        halo.metadata.haloStrength = (HALO_DAY + (HALO_NIGHT - HALO_DAY) * night) * glow * (0.92 + 0.08 * Math.sin(performance.now() / 70));
       }
     }
   });
@@ -523,11 +542,17 @@ export function mountWornFire(scene: Scene, def: WornFireDef, carrier: Transform
     setNight: (value) => {
       night = Math.max(0, Math.min(1, value));
     },
+    setLit: (value) => {
+      // The first call sets it at once: a character built dead shows no fire at all.
+      if (!told) glow = value ? 1 : 0;
+      told = true;
+      lit = value;
+    },
     lights: (out) => {
       if (!shown || def.light.intensity <= 0) return;
       const p = haloAnchor.getAbsolutePosition();
       const flicker = 0.85 + 0.1 * Math.sin(performance.now() / 83) + 0.05 * Math.sin(performance.now() / 37);
-      out.push({ x: p.x, y: p.y, z: p.z, radius: def.light.radius, intensity: def.light.intensity * flicker, color: LIGHT_COLOR });
+      out.push({ x: p.x, y: p.y, z: p.z, radius: def.light.radius, intensity: def.light.intensity * flicker * glow, color: LIGHT_COLOR });
     },
     dispose: () => {
       if (disposed) return;
@@ -547,6 +572,7 @@ export function mountWornFire(scene: Scene, def: WornFireDef, carrier: Transform
 
 export interface EyeBeams {
   setNight(night: number): void;
+  setLit(lit: boolean): void;
   dispose(): void;
 }
 
@@ -607,14 +633,37 @@ export function mountEyeBeams(scene: Scene, def: EyeBeamsDef, bone: TransformNod
     glows.push(glow);
   }
   let disposed = false;
+  let night = 0;
+  let lit = true;
+  let glow = 1;
+  let told = false;
+  const show = () => {
+    material.setFloat("strength", (BEAM_DAY + (BEAM_NIGHT - BEAM_DAY) * night) * glow);
+    glowMaterial.setFloat("strength", 0.9 * glow);
+    for (const node of nodes) node.setEnabled(glow > 0);
+  };
+  // The fade when they go out or light up again.
+  const observer = scene.onBeforeRenderObservable.add(() => {
+    const next = stepLit(glow, lit, scene.getEngine().getDeltaTime() / 1000);
+    if (next === glow) return;
+    glow = next;
+    show();
+  });
   return {
-    setNight: (night) => {
-      const n = Math.max(0, Math.min(1, night));
-      material.setFloat("strength", BEAM_DAY + (BEAM_NIGHT - BEAM_DAY) * n);
+    setNight: (value) => {
+      night = Math.max(0, Math.min(1, value));
+      show();
+    },
+    setLit: (value) => {
+      // The first call sets it at once: a character built dead shows no fire at all.
+      if (!told) glow = value ? 1 : 0;
+      told = true;
+      lit = value;
     },
     dispose: () => {
       if (disposed) return;
       disposed = true;
+      observer.remove();
       for (const node of nodes) node.dispose(false, false);
       material.dispose();
       glowMaterial.dispose();
