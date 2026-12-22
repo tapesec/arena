@@ -23,7 +23,7 @@ import type { PlayingAbility } from "./abilityEffects";
 import { TUNING } from "./tuning";
 import { CharacterAnimator, type Reaction } from "./CharacterAnimator";
 import { INSTRUMENT_ANIMATIONS, hasCharacterModel, outline, type CharacterAssets, type CharacterInstance } from "./characterAssets";
-import { campOf, gameCharacter } from "./gameAppearances";
+import { campOf, chosenSkin, gameCharacter, skinVersion } from "./gameAppearances";
 import { ServerGlide } from "./glide";
 import { SHOT_CLIP, createShotGesture, liveBonePosition, type ShotGesture } from "./shotGesture";
 import { BODY_CENTER } from "./codeVisuals";
@@ -175,6 +175,9 @@ export class PlayerVisual {
   // Gesture of the caster's ranged basic attack (null for the other classes).
   private shot: ShotGesture | null = null;
   private modelClass = "";
+  // The skin choices it was built with (see skinVersion): a new choice in the lobby rebuilds it.
+  private modelSkins = 0;
+  private modelSkin: string | undefined;
   // Camp du personnage chargé (voir campOf).
   private modelCamp = -1;
   // Camp of the character shown (0: Dawn, 1: Dusk); Dawn until its model is known.
@@ -366,6 +369,11 @@ export class PlayerVisual {
 
     // Classe ou camp changé : le personnage de sa classe et de son camp.
     const camp = campOf(this.team, campSwap);
+    // A new skin choice (in the lobby) rebuilds only the characters whose look it changes.
+    if (skinVersion() !== this.modelSkins) {
+      this.modelSkins = skinVersion();
+      if (chosenSkin(this.modelClass, this.modelCamp)?.id !== this.modelSkin) this.modelClass = "";
+    }
     if (this.state.classId !== this.modelClass || camp !== this.modelCamp) this.loadModel(camp);
     this.updateAnimation();
     if (this.flashAt >= 0) this.updateHitFlash(performance.now());
@@ -530,6 +538,8 @@ export class PlayerVisual {
   private loadModel(camp: number) {
     this.modelClass = this.state.classId;
     this.modelCamp = camp;
+    this.modelSkins = skinVersion();
+    this.modelSkin = chosenSkin(this.modelClass, camp)?.id;
     this.shot?.dispose();
     this.shot = null;
     this.animator?.dispose();

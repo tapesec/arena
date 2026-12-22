@@ -1280,6 +1280,188 @@
         ],
         "scale": 0.6786
       }
+    },
+    "custom:Gardien_Aube": {
+      "Hearthfold/HF_Wep_Shield_Tower_01@left": {
+        "bone": "hand_l",
+        "position": [
+          -0.1114,
+          0.1565,
+          -0.0126
+        ],
+        "rotation": [
+          -0.0775,
+          -1.9204,
+          -1.4059
+        ],
+        "scale": 1
+      },
+      "Hearthfold/HF_Wep_Sword_Great_Crude_01@right": {
+        "bone": "hand_r",
+        "position": [
+          -0.0692,
+          0.107,
+          0.0359
+        ],
+        "rotation": [
+          0,
+          1.5708,
+          1.6826
+        ],
+        "scale": 1
+      }
+    },
+    "custom:Gardien_Aube_Pieces": {
+      "Hearthfold/HF_Wep_Shield_Tower_01@left": {
+        "bone": "hand_l",
+        "position": [
+          -0.0528,
+          0.1487,
+          -0.0407
+        ],
+        "rotation": [
+          -0.4856,
+          -2.0273,
+          -1.3455
+        ],
+        "scale": 1
+      },
+      "Hearthfold/HF_Wep_Sword_Great_Crude_01@right": {
+        "bone": "hand_r",
+        "position": [
+          -0.0692,
+          0.107,
+          0.0359
+        ],
+        "rotation": [
+          0,
+          1.5708,
+          1.6826
+        ],
+        "scale": 1
+      }
+    },
+    "custom:Gardien_Braise": {
+      "Hearthfold/HF_Wep_Shield_Kite_01@left": {
+        "bone": "hand_l",
+        "position": [
+          -0.0727,
+          0.3672,
+          0
+        ],
+        "rotation": [
+          -0.3902,
+          -1.571,
+          -1.5708
+        ],
+        "scale": 1
+      },
+      "UltimateRPGItems/Axe_Double@right": {
+        "bone": "hand_r",
+        "position": [
+          -0.03,
+          0.1,
+          0.1642
+        ],
+        "rotation": [
+          0,
+          1.5708,
+          1.5708
+        ],
+        "scale": 0.0066
+      },
+      "UltimateRPGItems/Axe_small@back": {
+        "bone": "spine_03",
+        "position": [
+          0,
+          0.1198,
+          -0.5197
+        ],
+        "rotation": [
+          0.2265,
+          0,
+          -0.7282
+        ],
+        "scale": 0.01
+      },
+      "TwilightRift/Bouclier_Porte_de_poele@left": {
+        "bone": "hand_l",
+        "position": [
+          -0.2461,
+          0.1091,
+          -0.0043
+        ],
+        "rotation": [
+          -0.0941,
+          -1.5187,
+          -1.5916
+        ],
+        "scale": 1
+      },
+      "TwilightRift/Marteau_Petit_brasero@right": {
+        "bone": "hand_r",
+        "position": [
+          -0.0931,
+          0.0989,
+          0.0063
+        ],
+        "rotation": [
+          0.0561,
+          1.3785,
+          1.5599
+        ],
+        "scale": 1.3802
+      }
     }
+  },
+  "skins": {
+    "gardien": [
+      {
+        "id": "moulin",
+        "name": "Moulin",
+        "camp": 0,
+        "appearance": {
+          "model": "custom:Gardien_Aube_Pieces",
+          "parts": [],
+          "hair": [],
+          "weapons": [
+            {
+              "item": "Hearthfold/HF_Wep_Shield_Tower_01",
+              "slot": "left"
+            },
+            {
+              "item": "Hearthfold/HF_Wep_Sword_Great_Crude_01",
+              "slot": "right"
+            }
+          ],
+          "accessories": [],
+          "brightness": 1.3,
+          "armSpread": 10
+        }
+      },
+      {
+        "id": "brasero",
+        "name": "Brasero",
+        "camp": 1,
+        "appearance": {
+          "model": "custom:Gardien_Braise",
+          "parts": [],
+          "hair": [],
+          "weapons": [
+            {
+              "item": "TwilightRift/Bouclier_Porte_de_poele",
+              "slot": "left"
+            },
+            {
+              "item": "TwilightRift/Marteau_Petit_brasero",
+              "slot": "right"
+            }
+          ],
+          "accessories": [],
+          "brightness": 1.7,
+          "armSpread": 5
+        }
+      }
+    ]
   }
 }

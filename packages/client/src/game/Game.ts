@@ -1803,8 +1803,14 @@ export class Game {
     for (const player of this.players.values()) {
       // The dead too: taking a character out of the lights at its death would rebuild its shaders right then.
       for (const mesh of player.meshes) characters.push(mesh);
+      // What shows the night on a character (the shadow print of the Dawn Guardian's sails); none on the dead.
+      const at = player.root.position;
+      const nightThere = this.mapStage ? this.mapStage.nightAt(at.x, at.z) : night;
+      player.character?.setNight?.(player.isAlive ? nightThere : 0, this.mapStage?.surfaceAt(at.x, at.z) ?? terrainHeight(at.x, at.z));
       if (!player.isAlive) continue;
       player.elementalLights(lights);
+      // The fires it carries (the brazier Guardian's head and hammer).
+      player.character?.lights?.(lights);
       // A cast in progress: the caster's hands glow with the color of the spell, throbbing.
       // (Not the Priest's Smite: its flame in the hand gives its own light, see HolyFx.)
       const cast = player.state.castAbility;

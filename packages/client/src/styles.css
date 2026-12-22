@@ -684,6 +684,32 @@ body,
   inset: 5px;
 }
 
+/* Choice of a class's look (SkinPicker). */
+.lobby-skins {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-size: 12px;
+}
+.lobby-skins-label {
+  color: #aab;
+}
+.lobby-skin {
+  padding: 2px 8px;
+  border: 1px solid #556;
+  border-radius: 10px;
+  background: transparent;
+  color: #dde;
+  font-size: 12px;
+  cursor: pointer;
+}
+.lobby-skin-chosen {
+  border-color: #e2bb55;
+  color: #ffd877;
+}
+
 .lobby-class-summary {
   margin: 0;
   max-width: 220px;
@@ -4134,8 +4160,22 @@ html.training-spotlight :is(.unit-card, .slot, .combat-afflictions, .group-tile,
 
 .appearance-variants {
   display: inline-flex;
+  flex-wrap: wrap;
   gap: 4px;
   align-items: center;
+  min-width: 0;
+}
+
+/* The bench buttons (Compare row) keep their label on one line and wrap as a whole. */
+.appearance-variants > button {
+  white-space: nowrap;
+}
+
+/* An active bench mode is lit, so one sees which are on. */
+.appearance-variants > button.lab-tab-active {
+  background: #3a3f4c;
+  border-color: #ffd76a;
+  color: #ffd76a;
 }
 
 .appearance-swatch {
@@ -5763,4 +5803,66 @@ html.touch .training-map {
 }
 .skirmish-lobby .lobby-body {
   gap: 12px;
+}
+
+/* Retouche: the points of change, one row per bone under the time bar. */
+.retouch-keys {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 4px 0;
+  max-height: 180px;
+  overflow-y: auto;
+}
+.retouch-keys-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.retouch-keys-bone {
+  flex: none;
+  width: 118px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+  font-size: 11px;
+  padding: 1px 4px;
+}
+.retouch-keys-selected .retouch-keys-bone {
+  background: #3a3f4c;
+  border-color: #ffd76a;
+  color: #ffd76a;
+}
+.retouch-keys-track {
+  position: relative;
+  flex: 1;
+  height: 14px;
+  background: #22252d;
+  border-radius: 3px;
+}
+.retouch-keys-now {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: #ffffff66;
+  pointer-events: none;
+}
+.retouch-keys-point {
+  position: absolute;
+  top: 3px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #5bd0ff;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.retouch-keys-selected .retouch-keys-point {
+  background: #ffcc33;
+}
+.retouch-keys-point:hover {
+  outline: 2px solid #fff;
 }

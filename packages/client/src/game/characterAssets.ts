@@ -31,13 +31,21 @@ import {
   type MountedItem,
   type Recolor,
   validArmSpread,
+  validWristTwist,
   validBrightness,
 } from "./appearance";
 import { spreadArms } from "./armSpread";
+import { twistWrists } from "./wristTwist";
 import { relaxedAnimations } from "./CharacterAnimator";
 import { gameCharacterFilesByClass, hasBothCamps, raceBody } from "./gameAppearances";
 import { paintCells, tintImage } from "./textureTint";
 import type { Shadows } from "./shadows";
+import { SPINNING_PROPS, mountSpinningProp } from "./spinningProps";
+import { CAPES, mountCape } from "./swingingCape";
+import type { SpellLight } from "./spellLights";
+import { BODY_FIRES, EYE_BEAMS, ITEM_FIRES, mountEyeBeams, mountWornFire, type WornFire } from "./wornFlames";
+import { MODEL_MOTIONS, applyModelMotion, withStrikeHolds } from "./modelMotion";
+import { ANIMATION_EDITS, applyAnimationEdits, restRotations, type ClipEdit, type RestRotations } from "./animationEdits";
 import { TUNING } from "./tuning";
 import { GLTFLoaderAnimationStartMode } from "@babylonjs/loaders/glTF/glTFFileLoader";
 
@@ -645,6 +653,18 @@ export interface CharacterInstance {
   attachments?: { key: string; node: TransformNode }[];
   // Range les armes qui le prévoient (le bâton dans le dos) ou les remet en main.
   setStowed(stowed: boolean): void;
+  // Clips as they were before their touch-ups (see animationEdits.ts), by name: kept for the editor only (see
+  // CharacterAssets.keepEditSources), which plays and edits them again.
+  editSources?: Map<string, AnimationGroup>;
+  // The touch-ups a clip is rebuilt with in the editor, from those written for it (adds what the model's ways of
+  // moving need, see withStrikeHolds).
+  editFor?: (clip: string, edit: ClipEdit | undefined) => ClipEdit | undefined;
+  // Rotations of its bones at rest (the editor's touch-ups of a bone a clip does not move start from there).
+  restRotations?: RestRotations;
+  // How deep the night is where the character stands (0 to 1), for what shows it (see spinningProps.ts).
+  setNight?(night: number, ground?: number): void;
+  // The light of the fires it carries (see wornFlames.ts), added to the spells' lights.
+  lights?(out: SpellLight[]): void;
   // Shows the weapons (true) or makes them vanish (false: pacified). Call it before setPlaying, which hides some.
   setArmed(armed: boolean): void;
   // Joue de son instrument (luth entre les mains, dague cachée) ou le remet en bandoulière. À appeler à chaque image :
@@ -673,6 +693,10 @@ export class CharacterAssets {
   // When set, full models are only given these clips (see customAnimationsOf): adapting every clip of the libraries
   // to each model is slow. For an owner that always asks for the same clips, such as the crowd of spectators.
   customClips: ReadonlySet<string> | null = null;
+  // Touch-ups of the animations of a model (the editor gives the ones being made), and whether to keep the clips as
+  // they were before (the editor: see CharacterInstance.editSources).
+  editsOf: (model: string) => Record<string, ClipEdit> | undefined = (model) => ANIMATION_EDITS.models[model];
+  keepEditSources = false;
   // When set, full models only keep the tracks of their clips it accepts (bone name, animated property): fewer tracks
   // to play for an owner that shows many characters from afar.
   customTracks: ((bone: string, property: string) => boolean) | null = null;
@@ -976,6 +1000,7 @@ export class CharacterAssets {
     const url = body ? (file: string) => file : appearanceUrl;
     const monster = isMonster(appearance.model);
     const custom = isCustom(appearance.model);
+    const spinning = custom ? SPINNING_PROPS[appearance.model.slice("custom:".length)] : undefined;
     const pieceFiles = monster || custom ? [] : [...appearance.parts.map((p) => `parts/${p}.glb`), ...appearance.hair.map((h) => `hair/${h}.glb`)];
     // Textures de couleur réservées dès le départ : rendues si la création échoue. Pour chaque objet dont des cases de
     // la palette Hearthfold sont repeintes, sa palette repeinte.
@@ -1002,12 +1027,15 @@ export class CharacterAssets {
       this.loadMixamo(),
       Promise.all(pieceFiles.map((file) => this.load(appearanceUrl(file)))),
         Promise.all(items.map((item) => this.load(url(item.file)))),
+        // A missing part only loses the part, not the character.
+        // In the game, next to the characters (scripts/build-appearances.ts copies it there).
+        spinning ? this.load(body ? `appearances/${spinning.file}` : appearanceUrl(spinning.file)).catch(() => null) : Promise.resolve(null),
       ]);
     } catch (error) {
       releaseAll();
       throw error;
     }
-    const [textures, itemTextures, base, libraries, mixamo, pieces, held] = loaded;
+    const [textures, itemTextures, base, libraries, mixamo, pieces, held, spinningAsset] = loaded;
 
     const entries = base.instantiateModelsToScene((name) => name, false, { doNotInstantiate: true });
     const root = entries.rootNodes[0] as TransformNode;
@@ -1123,6 +1151,9 @@ export class CharacterAssets {
     // Armes et accessoires, placés avant les animations : un placement par défaut se calcule sur la pose de repos.
     for (const node of [root, ...root.getDescendants(false)]) (node as TransformNode).computeWorldMatrix?.(true);
     const attachments: { key: string; node: TransformNode }[] = [];
+    // Fires carried by the items and the body (see wornFlames.ts).
+    const fires: WornFire[] = [];
+    cleanup.push(() => fires.forEach((fire) => fire.dispose()));
     items.forEach((item, i) => {
       const fbx = item.file.endsWith(".fbx");
       // Arme en main d'un corps Quaternius (ou d'un modèle complet, même squelette) : la prise des armes du jeu (lame vers le haut du modèle, poignée au point
@@ -1179,7 +1210,49 @@ export class CharacterAssets {
       }
       meshes.push(...attach.getChildMeshes(false));
       attachments.push({ key: item.key, node: attach });
+      // Fire carried by the item (the brazier hammer's embers), after its meshes: it is not one of them (no shadow,
+      // no outline).
+      const itemFire = ITEM_FIRES[item.key.replace(/@[^@]*$/, "")];
+      if (itemFire) fires.push(mountWornFire(this.scene, itemFire, attach));
+      // (Their shadows: see after the body's fires.)
     });
+
+    // Fire on the body (the brazier on the Dusk Guardian's head), on its bone at rest like the items.
+    for (const bodyFire of (custom && BODY_FIRES[appearance.model.slice("custom:".length)]) || []) {
+      const bodyFireBone = bodyFire.bone ? nodes.get(bodyFire.bone) : undefined;
+      if (bodyFireBone) fires.push(mountWornFire(this.scene, bodyFire, bodyFireBone, root));
+    }
+    // Beams out of its eyes (the brazier's), rigid on their bone: with the fires (night, disposal).
+    const beamsDef = custom ? EYE_BEAMS[appearance.model.slice("custom:".length)] : undefined;
+    const beamsBone = beamsDef && nodes.get(beamsDef.bone);
+    if (beamsDef && beamsBone) {
+      const beams = mountEyeBeams(this.scene, beamsDef, beamsBone, root);
+      fires.push({ shadowCasters: [], setNight: beams.setNight, lights: () => {}, dispose: beams.dispose });
+    }
+    // The flames cast their shadow (not outlined: they are not among the character's meshes).
+    for (const fire of fires) this.shadows?.cast(fire.shadowCasters);
+
+    // A part that turns on top of the model (the Dawn Guardian's sails), hung on its bone at rest like the items.
+    const spinningBone = spinning && nodes.get(spinning.bone);
+    const spinningProp = spinning && spinningAsset && spinningBone ? mountSpinningProp(this.scene, spinning, spinningAsset, spinningBone, root, parent) : null;
+    if (spinningProp) {
+      meshes.push(...spinningProp.meshes);
+      cleanup.push(() => spinningProp.dispose());
+    }
+
+    // A cape driven in code (the windmill Guardian's), hung at rest on its bone; the feet give the facing.
+    const capeDef = custom ? CAPES[appearance.model.slice("custom:".length)] : undefined;
+    const capeBone = capeDef && nodes.get(capeDef.bone);
+    const foot = nodes.get("foot_r"), toes = nodes.get("ball_r");
+    if (capeDef && capeBone && foot && toes) {
+      const facing = toes.getAbsolutePosition().subtract(foot.getAbsolutePosition());
+      facing.y = 0;
+      if (facing.lengthSquared() > 1e-8) {
+        const cape = mountCape(this.scene, capeDef, capeBone, root, parent, facing.normalize());
+        meshes.push(...cape.meshes);
+        cleanup.push(() => cape.dispose());
+      }
+    }
 
     // Instruments : pendant une animation de jeu, le luth quitte sa place (dans le dos) pour un repère qui suit les mains
     // (voir followHands), accroché au buste ; son placement « joué » s'y règle (onglet Placement, clé playKey). L'avant du
@@ -1242,10 +1315,28 @@ export class CharacterAssets {
       animations.set(group.name, clone);
     }
 
+    // Ways of moving of this model (the Dawn Guardian: a still tower body, runs as a trot).
+    const motion = custom ? MODEL_MOTIONS[appearance.model.slice("custom:".length)] : undefined;
+    const struck = motion ? applyModelMotion(this.scene, motion, animations, relaxedAnimations(def.animations.idle), def.animations.idle, def.animations.attacks) : [];
+    // Touch-ups of this model's clips, on top of its ways of moving.
+    const editSources = this.keepEditSources ? new Map<string, AnimationGroup>() : undefined;
+    const ownEdits = this.editsOf(appearance.model);
+    const modelEdits = motion ? withStrikeHolds(motion, ownEdits, animations, def.animations.idle, struck) : ownEdits;
+    // The editor rebuilds a clip with its touch-ups as they are made: with the holds of the strikes too.
+    const editFor = (clip: string, edit: ClipEdit | undefined) =>
+      motion ? withStrikeHolds(motion, { ...this.editsOf(appearance.model), [clip]: edit as ClipEdit }, animations, def.animations.idle, struck)?.[clip] : edit;
+    // Taken now, before any clip plays (only when needed: there are touch-ups, or the editor may make some).
+    const rest = modelEdits || editSources ? restRotations(bones) : undefined;
+    if (rest) applyAnimationEdits(this.scene, modelEdits, animations, bones, rest, editSources);
+    if (editSources) cleanup.push(() => editSources.forEach((group) => group.dispose()));
+
     // Écart des bras réglé dans l'éditeur, au repos et en déplacement.
     const armSpread = validArmSpread(appearance.armSpread);
-    const removeSpread = armSpread ? spreadArms(this.scene, bones, animations, relaxedAnimations(def.animations.idle), armSpread) : null;
+    const removeSpread = armSpread ? spreadArms(this.scene, bones, animations, relaxedAnimations(def.animations.idle), armSpread, editSources) : null;
     if (removeSpread) cleanup.push(removeSpread);
+    // Turn of the wrists, on top of the spread (its observers run after).
+    const removeTwist = twistWrists(this.scene, bones, validWristTwist(appearance.wristRight) ?? 0, validWristTwist(appearance.wristLeft) ?? 0);
+    if (removeTwist) cleanup.push(removeTwist);
 
     this.shadows?.cast(meshes.filter((mesh) => !NO_SHADOW_PIECES.test(mesh.name)));
     outline(meshes);
@@ -1278,6 +1369,26 @@ export class CharacterAssets {
         armed = next;
         for (const weapon of arms) if (!weapon.isDisposed()) weapon.setEnabled(armed);
       },
+      setNight: spinningProp || fires.length
+        ? (night, ground) => {
+            spinningProp?.setNight(night, ground);
+            for (const fire of fires) fire.setNight(night);
+          }
+        : undefined,
+      // One light for all its fires (the characters get only a few, kept for the spells): the strongest, as bright as
+      // the brightest and as far-reaching as the widest.
+      lights: fires.length
+        ? (out) => {
+            const own: SpellLight[] = [];
+            for (const fire of fires) fire.lights(own);
+            if (!own.length) return;
+            const light = own.reduce((a, b) => (b.intensity > a.intensity ? b : a));
+            out.push({ ...light, radius: Math.max(...own.map((l) => l.radius)) });
+          }
+        : undefined,
+      editSources,
+      editFor,
+      restRotations: rest,
       setStowed: (stowed) => {
         for (const item of stowable) {
           if (item.node.isDisposed()) continue;

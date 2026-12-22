@@ -40,6 +40,98 @@ export function relaxedAnimations(idle: string): Set<string> {
   return new Set([idle, ...gaits, ROOT_WALK, PACIFIED_RUN]);
 }
 
+// The clips a class plays in the game, by theme, each with what it is played for (for the editor's « Retouche »
+// tab). abilityName gives the name shown for an ability id.
+export interface UsedClip {
+  clip: string;
+  uses: string[];
+}
+export interface ClipTheme {
+  theme: string;
+  clips: UsedClip[];
+}
+export interface UsedAnimationsOptions {
+  // Name shown for an ability id.
+  abilityName?: (id: string) => string;
+  // The abilities of the class (its kit), the gestures tuned on the tuning page for this class, and for every class
+  // (their impact reactions play on anyone hit).
+  classAbilities?: readonly string[];
+  tuning?: ClassAnimationTuning;
+  allTuning?: Record<string, ClassAnimationTuning>;
+  // Ranged auto-attack: the shot gesture over the pose (shotGesture.ts).
+  shotClip?: string;
+}
+export function usedAnimations(set: CharacterAnimationSet, options: UsedAnimationsOptions = {}): ClipTheme[] {
+  const name = options.abilityName ?? ((id: string) => id);
+  const tuning = options.tuning ?? {};
+  // Each clip once, in the theme where it is first met, with all its uses.
+  const themeOf = new Map<string, string>();
+  const themes = new Map<string, Map<string, string[]>>();
+  for (const theme of ["Repos", "Déplacement", "Combat", "Sorts", "Réactions", "États"]) themes.set(theme, new Map());
+  const add = (theme: string, clip: string | undefined, use: string) => {
+    if (!clip) return;
+    const home = themeOf.get(clip) ?? theme;
+    themeOf.set(clip, home);
+    const clips = themes.get(home)!;
+    const uses = clips.get(clip) ?? [];
+    if (!uses.includes(use)) uses.push(use);
+    clips.set(clip, uses);
+  };
+  add("Repos", set.idle, "pose de repos");
+  const directions = ["avant", "avant droite", "droite", "arrière droite", "arrière", "arrière gauche", "gauche", "avant gauche"];
+  const sector = (k: number) => directions[(k + 8) % 8];
+  for (const [k, gait] of Object.entries(RUN)) add("Déplacement", gait.name, `course ${sector(Number(k))}`);
+  for (const [k, gait] of Object.entries(WALK)) add("Déplacement", gait.name, `marche ${sector(Number(k))}`);
+  add("Déplacement", SPRINT.name, "sprint");
+  if (options.shotClip) add("Combat", options.shotClip, "auto-attaque (tir)");
+  else for (const clip of set.attacks) add("Combat", clip, "auto-attaque");
+  // Abilities: the tuned gesture first (what the game plays), else the one declared with the class.
+  const ids = new Set([...(options.classAbilities ?? []), ...Object.keys(set.abilities), ...Object.keys(tuning)]);
+  ids.delete("default");
+  ids.delete("chargeImpact");
+  let fallback = false;
+  let commonCast = false;
+  for (const id of ids) {
+    const castTime = castTimeOf(id);
+    const theme = castTime > 0 ? "Sorts" : "Combat";
+    const tuned = tuning[id];
+    if (tuned) {
+      tuned.clips.forEach((clip, i) => add(theme, clip.animation, tuned.clips.length > 1 ? `${name(id)} (${i + 1})` : name(id)));
+      continue;
+    }
+    const gesture = castTime > 0 ? set.castGestures?.[id] : undefined;
+    if (gesture) {
+      add("Sorts", gesture.animation, name(id));
+      continue;
+    }
+    if (castTime > 0) {
+      if (set.casts?.[id]) add("Sorts", set.casts[id], `incantation : ${name(id)}`);
+      else commonCast = true;
+    }
+    if (set.abilities[id]) add(theme, set.abilities[id], name(id));
+    else if (set.abilities[id] === undefined) fallback = true;
+  }
+  if (set.abilities.chargeImpact) add("Combat", set.abilities.chargeImpact, `${name("charge")} (impact)`);
+  if (fallback) add("Combat", set.abilities.default, "compétence sans geste propre");
+  add("Combat", set.stances?.charge, `${name("charge")} (course)`);
+  add("Combat", set.stances?.rampart, `${name("rampart")} (garde)`);
+  add("Combat", ROLL_CLIP, "roulade");
+  if (commonCast) add("Sorts", CAST_LOOP, "incantation commune");
+  const reactions: Record<Reaction, string> = { light: "coup léger reçu", heavy: "coup lourd reçu", stun: "projeté (étourdi)", block: "coup paré" };
+  for (const [reaction, clip] of Object.entries(REACTIONS)) add("Réactions", clip, reactions[reaction as Reaction]);
+  for (const entries of Object.values(options.allTuning ?? {})) {
+    for (const [id, entry] of Object.entries(entries)) add("Réactions", entry.impact?.reaction?.animation, `${name(id)} (reçu)`);
+  }
+  add("Réactions", DEATH, "mort");
+  add("États", STUN_GETUP, "étourdi : se relève");
+  add("États", STUN_LOOP, "étourdi");
+  add("États", ROOT_WALK, "entravé (marche)");
+  add("États", PACIFIED_RUN, "apaisé (course)");
+  return [...themes]
+    .filter(([, clips]) => clips.size)
+    .map(([theme, clips]) => ({ theme, clips: [...clips].map(([clip, uses]) => ({ clip, uses })) }));
+}
+
 // Bonus de vitesse en avançant tout droit : au-delà de SPRINT_THRESHOLD (m/s), le personnage sprinte (même mesure).
 const SPRINT: Gait = { name: "Sprint_Loop", speed: 6.6 };
 const SPRINT_THRESHOLD = 8;

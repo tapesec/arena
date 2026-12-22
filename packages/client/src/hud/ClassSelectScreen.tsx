@@ -13,6 +13,7 @@ import { PositionBadge } from "./Hotbar";
 import { classIcon } from "../classIcons";
 import { IS_TOUCH } from "../touch";
 import { inviteLink } from "../invite";
+import { SkinPicker } from "./SkinPicker";
 
 // Salle d'attente : chacun choisit sa classe pendant que les joueurs arrivent (ils remplacent des bots). Le chef
 // d'équipe choisit la classe des bots de son équipe. La composition adverse reste cachée.
@@ -164,6 +165,7 @@ function ClassCards({ camp, selected, onSelect }: { camp: number; selected: stri
             </span>
           </button>
           {!IS_TOUCH && <p className="lobby-class-summary">{classSummary(c.id)}</p>}
+          <SkinPicker key={`${c.id}:${side}`} classId={c.id} camp={side} />
           <div className="lobby-abilities">
             {barAbilities(c).map((abilityId, slot) => (
               <LobbyAbility key={abilityId} abilityId={abilityId} slot={slot} chain={chainSteps(c.abilities, abilityId)} />

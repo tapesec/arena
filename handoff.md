@@ -1,13 +1,16 @@
-# Passation — état au 2026-12-21
+# Passation — état au 2026-12-22
 
 > À lire en début de session, puis à **mettre à jour en fin de session** (supprimer ce qui est fait, ajouter ce qui
 > reste). Ce fichier ne décrit pas le jeu : il dit où en est le travail et renvoie aux vrais documents.
 
 ## Où en est le dépôt
 
-- Branche **`guardian-catalogue`**, dernier commit de travail `2ababeb`, **pas poussée**. `main` est la branche des
-  PR.
+- Branche **`guardian-catalogue`**, dernier commit : les skins du Gardien (Moulin, Brasero), **pas poussée**. `main`
+  est la branche des PR.
 - Copie de travail propre au moment de la passation.
+- **Assets pas encore publiés** (`npm run assets:push`, à lancer avec l'accord du concepteur) : `Gardien_Aube_Sails.glb`,
+  `gardien-1-moulin.glb`, `gardien-2-brasero.glb`, `Bouclier_Porte_de_poele.glb`, `Marteau_Petit_brasero.glb` et
+  `UAL2.glb` (reconstruite avec `Sword_Heavy_B`). D'ici là, un test client échoue (fichiers manquants).
 - Serveurs de dev : `npm run dev:server` (2567) et `npm run dev:client` (5173). Labo des sorts :
   `http://localhost:5173/animation-lab.html`.
 - Tests : serveur 333/333, client 135/135, shared 42/42 (`npm test -w packages/<paquet>`).
@@ -25,7 +28,18 @@
 | DA des personnages, planches dans `~/devProject/tripo-out/` | `direction-artistique.md` |
 | Mise en ligne, assets, mesure des performances 3v3 contre 8v8 | `deploy/README.md` |
 
-## Dernière session (2026-12-20 et 21)
+## Dernière session (2026-12-22)
+
+- **Skins du Gardien** (`appearances.json` → `skins`, `npm run build-appearances` → `gameSkins.json`) : choix dans le
+  salon. Aube : **Moulin** (tour, ailes qui tournent, cape bleue au soleil). Crépuscule : **Brasero** (panier de braises
+  sur la tête, bouclier porte de poêle, marteau brasero, cape violette à la lune).
+- **Feux portés** (`game/wornFlames.ts`) : flammes en aplats qui traînent derrière les mouvements, ombres au sol,
+  braises qui montent, yeux en phares ; décrits dans `direction-artistique-sorts.md`.
+- **Mouvements par modèle** (`game/modelMotion.ts`) : trot rigide de la tour ; marche lourde et attaque auto
+  `Sword_Heavy_B` (vitesse 0,85) du Brasero. Capes en code : `game/swingingCape.ts`.
+- **Retouche** des animations dans le labo (`retouchLab.tsx`, enregistrées dans `game/animationEdits.json`).
+
+## Session précédente (2026-12-20 et 21)
 
 - Nova de givre refaite dans la DA, zone ramenée à **7 m**.
 - Boule de feu : bâton rangé dans le dos, `KI_MagicAttackDirect1H01_R_Load` puis `_R_Cast`, lancée de la main droite ;
@@ -52,6 +66,12 @@
   (`node scripts/build-assets.mjs --animations`) et publier les assets.
 - **Cadres de l'équipe adverse** (trois portraits ciblables) : proposé, non tranché.
 - **Barde et Lame** ne sont pas encore dans le 3v3.
+
+**Skins du Gardien, questions ouvertes**
+- Les feux du Brasero restent allumés quand il meurt : à éteindre ?
+- Les retouches des bras de `Jog_Fwd_Loop` ont été faites pour l'ancien trot du Brasero (avant la marche lourde).
+- Sa cape s'envole presque à l'horizontale en course : à adoucir pour lui seul si besoin.
+- Ombre des flammes inscrite dans la carte d'ombres, pas encore vue à l'écran au soleil.
 
 **Sorts et animations**
 - Les **sons de la Boule de feu** ne sont pas recalés sur le nouveau geste.

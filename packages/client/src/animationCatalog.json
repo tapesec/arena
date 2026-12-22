@@ -1064,11 +1064,11 @@
  {
   "name": "Sword_Heavy_B",
   "pack": "UAL2 (Source)",
-  "inGame": false,
+  "inGame": true,
   "loop": false,
   "category": "Combat",
   "description": "Coup d'épée lourd (variante).",
-  "usedFor": ""
+  "usedFor": "Attaque auto du Gardien du Crépuscule (brasero)"
  },
  {
   "name": "Sword_Heavy_B_Rec",

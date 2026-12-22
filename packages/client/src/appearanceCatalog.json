@@ -6427,6 +6427,30 @@
           "color": "#7f7f75"
         }
       ]
+    },
+    {
+      "id": "TwilightRift/Bouclier_Porte_de_poele",
+      "pack": "Twilight Rift",
+      "name": "Bouclier_Porte_de_poele",
+      "file": "weapons/TwilightRift/Bouclier_Porte_de_poele.glb",
+      "colors": [
+        {
+          "id": "m:tripo_material_01a29e6b-abc4-74de-a1af-6a4c1fb87d28",
+          "color": "#ffffff"
+        }
+      ]
+    },
+    {
+      "id": "TwilightRift/Marteau_Petit_brasero",
+      "pack": "Twilight Rift",
+      "name": "Marteau_Petit_brasero",
+      "file": "weapons/TwilightRift/Marteau_Petit_brasero.glb",
+      "colors": [
+        {
+          "id": "m:tripo_material_01a29e6b-b42e-7110-9ce0-6a88b7dfb88b",
+          "color": "#ffffff"
+        }
+      ]
     }
   ],
   "accessories": [

@@ -1,0 +1,151 @@
+{
+  "gardien": [
+    {
+      "id": "moulin",
+      "name": "Moulin",
+      "camp": 0,
+      "character": {
+        "appearance": {
+          "model": "custom:Gardien_Aube_Pieces",
+          "parts": [],
+          "hair": [],
+          "weapons": [
+            {
+              "item": "Hearthfold/HF_Wep_Shield_Tower_01",
+              "slot": "left"
+            },
+            {
+              "item": "Hearthfold/HF_Wep_Sword_Great_Crude_01",
+              "slot": "right"
+            }
+          ],
+          "accessories": [],
+          "brightness": 1.3,
+          "armSpread": 10
+        },
+        "body": "appearances/gardien-1-moulin.glb",
+        "items": [
+          {
+            "key": "Hearthfold/HF_Wep_Shield_Tower_01@left",
+            "file": "appearances/items/weapons/Hearthfold/HF_Wep_Shield_Tower_01.glb",
+            "socket": {
+              "bone": "hand_l"
+            }
+          },
+          {
+            "key": "Hearthfold/HF_Wep_Sword_Great_Crude_01@right",
+            "file": "appearances/items/weapons/Hearthfold/HF_Wep_Sword_Great_Crude_01.glb",
+            "socket": {
+              "bone": "hand_r"
+            }
+          }
+        ],
+        "mounts": {
+          "Hearthfold/HF_Wep_Shield_Tower_01@left": {
+            "bone": "hand_l",
+            "position": [
+              -0.0528,
+              0.1487,
+              -0.0407
+            ],
+            "rotation": [
+              -0.4856,
+              -2.0273,
+              -1.3455
+            ],
+            "scale": 1
+          },
+          "Hearthfold/HF_Wep_Sword_Great_Crude_01@right": {
+            "bone": "hand_r",
+            "position": [
+              -0.0692,
+              0.107,
+              0.0359
+            ],
+            "rotation": [
+              0,
+              1.5708,
+              1.6826
+            ],
+            "scale": 1
+          }
+        },
+        "extras": [
+          "appearances/custom/Gardien_Aube_Sails.glb"
+        ]
+      }
+    },
+    {
+      "id": "brasero",
+      "name": "Brasero",
+      "camp": 1,
+      "character": {
+        "appearance": {
+          "model": "custom:Gardien_Braise",
+          "parts": [],
+          "hair": [],
+          "weapons": [
+            {
+              "item": "TwilightRift/Bouclier_Porte_de_poele",
+              "slot": "left"
+            },
+            {
+              "item": "TwilightRift/Marteau_Petit_brasero",
+              "slot": "right"
+            }
+          ],
+          "accessories": [],
+          "brightness": 1.7,
+          "armSpread": 5
+        },
+        "body": "appearances/gardien-2-brasero.glb",
+        "items": [
+          {
+            "key": "TwilightRift/Bouclier_Porte_de_poele@left",
+            "file": "appearances/items/weapons/TwilightRift/Bouclier_Porte_de_poele.glb",
+            "socket": {
+              "bone": "hand_l"
+            }
+          },
+          {
+            "key": "TwilightRift/Marteau_Petit_brasero@right",
+            "file": "appearances/items/weapons/TwilightRift/Marteau_Petit_brasero.glb",
+            "socket": {
+              "bone": "hand_r"
+            }
+          }
+        ],
+        "mounts": {
+          "TwilightRift/Bouclier_Porte_de_poele@left": {
+            "bone": "hand_l",
+            "position": [
+              -0.2461,
+              0.1091,
+              -0.0043
+            ],
+            "rotation": [
+              -0.0941,
+              -1.5187,
+              -1.5916
+            ],
+            "scale": 1
+          },
+          "TwilightRift/Marteau_Petit_brasero@right": {
+            "bone": "hand_r",
+            "position": [
+              -0.0931,
+              0.0989,
+              0.0063
+            ],
+            "rotation": [
+              0.0561,
+              1.3785,
+              1.5599
+            ],
+            "scale": 1.3802
+          }
+        }
+      }
+    }
+  ]
+}

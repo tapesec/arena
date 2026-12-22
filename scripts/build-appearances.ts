@@ -26,12 +26,15 @@ import {
   type Appearance,
   type AppearanceFile,
   type GameAppearance,
+  type GameSkin,
   type MountedItem,
   type Recolor,
   validArmSpread,
+  validWristTwist,
   validBrightness,
 } from "../packages/client/src/game/appearance";
 import { paintPixels, tintPixels } from "../packages/client/src/game/textureTint";
+import { SPINNING_PROP_FILES } from "../packages/client/src/game/spinningPropFiles";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const PUBLIC = path.join(ROOT, "packages/client/public");
@@ -40,6 +43,8 @@ const MODELS = path.join(PUBLIC, "models");
 // Dossier des personnages, relatif à public/models/.
 const TARGET = "appearances";
 const OUTPUT = path.join(ROOT, "packages/client/src/game/gameAppearances.json");
+// The skins (other looks a player may choose for a class in one camp).
+const SKINS_OUTPUT = path.join(ROOT, "packages/client/src/game/gameSkins.json");
 // Qualité des textures repeintes (comme celles des personnages, voir build-assets.mjs).
 const COLOR_QUALITY = 90;
 
@@ -152,8 +157,8 @@ async function buildItem(item: MountedItem): Promise<MountedItem> {
   return result;
 }
 
-async function buildCharacter(file: AppearanceFile, classId: string, camp: number, appearance: Appearance): Promise<GameAppearance> {
-  const body = `${TARGET}/${classId}-${camp + 1}.glb`;
+// body: the file of the built body, relative to public/models/.
+async function buildCharacter(file: AppearanceFile, appearance: Appearance, body: string): Promise<GameAppearance> {
   if (isMonster(appearance.model) || isCustom(appearance.model)) await copyFile(path.join(EDITOR, modelFile(appearance)), path.join(MODELS, body));
   else await buildBody(appearance, recolorsOf(appearance), body);
   const items: MountedItem[] = [];
@@ -162,12 +167,23 @@ async function buildCharacter(file: AppearanceFile, classId: string, camp: numbe
   const used = new Set(items.flatMap((item) => [item.key, ...(item.playKey ? [item.playKey] : [])]));
   const modelMounts = file.mounts[appearance.model] ?? {};
   const mounts = Object.fromEntries(Object.entries(modelMounts).filter(([key]) => used.has(key)));
+  // A part that turns on top of the model (the windmill's sails): copied next to the characters, at the path the game
+  // asks for (appearances/<its file in the editor>).
+  const spinning = isCustom(appearance.model) ? SPINNING_PROP_FILES[appearance.model.slice("custom:".length)] : undefined;
+  const extras: string[] = [];
+  if (spinning) {
+    const target = `${TARGET}/${spinning}`;
+    await mkdir(path.dirname(path.join(MODELS, target)), { recursive: true });
+    await copyFile(path.join(EDITOR, spinning), path.join(MODELS, target));
+    extras.push(target);
+  }
   return {
     // Tenue, coiffures et couleurs sont dans le corps : il ne reste que le modèle et les objets.
-    appearance: { model: appearance.model, headOnly: appearance.headOnly, parts: [], hair: [], weapons: appearance.weapons, accessories: appearance.accessories, brightness: validBrightness(appearance.brightness), armSpread: validArmSpread(appearance.armSpread) },
+    appearance: { model: appearance.model, headOnly: appearance.headOnly, parts: [], hair: [], weapons: appearance.weapons, accessories: appearance.accessories, brightness: validBrightness(appearance.brightness), armSpread: validArmSpread(appearance.armSpread), wristRight: validWristTwist(appearance.wristRight), wristLeft: validWristTwist(appearance.wristLeft) },
     body,
     items,
     mounts,
+    ...(extras.length ? { extras } : {}),
   };
 }
 
@@ -182,12 +198,23 @@ async function main() {
     result[classId] = [];
     for (let camp = 0; camp < 2; camp++) {
       const appearance = variants[camp];
-      result[classId].push(appearance ? await buildCharacter(file, classId, camp, appearance) : null);
+      result[classId].push(appearance ? await buildCharacter(file, appearance, `${TARGET}/${classId}-${camp + 1}.glb`) : null);
       if (appearance) console.log(`${classId} camp ${camp + 1} : ${appearance.model}, ${result[classId][camp]!.items.length} objet(s)`);
     }
   }
   await writeFile(OUTPUT, `${JSON.stringify(result, null, 2)}\n`);
   console.log(`Écrit : ${path.relative(ROOT, OUTPUT)}`);
+  const skins: Record<string, GameSkin[]> = {};
+  for (const [classId, sources] of Object.entries(file.skins ?? {})) {
+    skins[classId] = [];
+    for (const { id, name, camp, appearance } of sources) {
+      const character = await buildCharacter(file, appearance, `${TARGET}/${classId}-${camp + 1}-${id}.glb`);
+      skins[classId].push({ id, name, camp, character });
+      console.log(`${classId} camp ${camp + 1}, skin ${id} : ${appearance.model}, ${character.items.length} objet(s)`);
+    }
+  }
+  await writeFile(SKINS_OUTPUT, `${JSON.stringify(skins, null, 2)}\n`);
+  console.log(`Écrit : ${path.relative(ROOT, SKINS_OUTPUT)}`);
 }
 
 main().catch((error: unknown) => {

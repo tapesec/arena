@@ -29,7 +29,7 @@ export function productionModels(): string[] {
   for (const [name, file] of Object.entries(MIXAMO_ANIMATIONS)) if (animations.has(name)) paths.add(`models/${file}`);
   // Personnages des deux camps (corps et objets), construits d'après l'éditeur d'apparence, et le gabarit des animations
   // Mixamo.
-  for (const file of gameCharacterFiles()) paths.add(`models/${file}`);
+  for (const file of gameCharacterFiles(true)) paths.add(`models/${file}`);
   paths.add(`models/${mixamoTemplate()}`);
   // Le Kraken, boss neutre (game/bossModel.ts).
   paths.add(KRAKEN_FILE);

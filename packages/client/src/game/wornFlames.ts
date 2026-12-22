@@ -1,0 +1,623 @@
+import { Constants } from "@babylonjs/core/Engines/constants";
+import { Effect } from "@babylonjs/core/Materials/effect";
+import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
+import { ShadowDepthWrapper } from "@babylonjs/core/Materials/shadowDepthWrapper";
+// The embers' shader includes (not loaded by anything else for sure before it compiles).
+import "@babylonjs/core/Shaders/ShadersInclude/instancesDeclaration";
+import "@babylonjs/core/Shaders/ShadersInclude/instancesVertex";
+import { Color3 } from "@babylonjs/core/Maths/math.color";
+import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { CreateCylinder } from "@babylonjs/core/Meshes/Builders/cylinderBuilder";
+import { CreatePlane } from "@babylonjs/core/Meshes/Builders/planeBuilder";
+import type { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
+import { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import type { Observer } from "@babylonjs/core/Misc/observable";
+import type { Scene } from "@babylonjs/core/scene";
+import { TALL, dropShape } from "../flames";
+import type { SpellLight } from "./spellLights";
+
+// Flames a character carries (decided on 2026-12-22 for the Dusk Guardian's brazier skin): the fire in the basket of
+// its head and in the cage of its hammer. Same look as the braziers of the arena and the flame in a caster's hand
+// (flames.ts, direction-artistique-sorts.md, after Candellum): a drop of fire in flat tones, a pale heart, a soft halo,
+// a light on the ground and the characters at night. Fire stays upright whatever the bone does, and it trails behind
+// what carries it: each flame measures how fast its foot moves and its tip is dragged the other way, with a spring, so
+// it streams back while the character runs, whips around a hammer blow and sways back into place when it stops.
+
+Effect.ShadersStore.wornFlameVertexShader = `
+precision highp float;
+attribute vec3 position;
+attribute vec3 normal;
+attribute vec2 uv;
+uniform mat4 world;
+uniform mat4 viewProjection;
+uniform vec3 cameraPosition;
+uniform float time;
+uniform vec4 drag;
+varying float vHeight;
+varying float vFacing;
+varying float vFlicker;
+void main() {
+  float y = uv.y;
+  // drag.w: the flame's own phase, so that the flames of one fire do not move as one.
+  float t = time + drag.w;
+  float around = uv.x * 6.2831853;
+  vec3 p = position;
+  float wave = sin(y * 10.0 - t * 8.0) * 0.16 + sin(y * 17.0 - t * 12.0 + 1.3) * 0.08;
+  float tongues = sin(around * 3.0 + y * 8.0 - t * 6.0) * 0.2 + sin(around * 5.0 - y * 6.0 + t * 3.8) * 0.1;
+  p.xz *= 1.0 + (wave + tongues) * (0.25 + y);
+  float bend = y * y;
+  p.x += (sin(t * 2.6 + y * 3.0) * 0.14 + sin(t * 4.4 + y * 6.0 + 1.7) * 0.06) * bend;
+  p.z += (sin(t * 2.1 + y * 3.4 + 2.1) * 0.14 + sin(t * 3.9 + y * 5.0) * 0.06) * bend;
+  p.y *= 1.0 + sin(t * 5.3) * 0.06 + sin(t * 8.9 + 0.7) * 0.04;
+  // worldPos: the name the shadow map's depth pass expects (see ShadowDepthWrapper), which draws the same shape.
+  vec4 worldPos = world * vec4(p, 1.0);
+  // Dragged behind the movement (meters, in the world): nothing at the foot, all of it at the tip, and the rising
+  // waves ripple along the streak.
+  float trail = y * (0.55 + 0.45 * y);
+  worldPos.xyz += drag.xyz * trail * (1.0 + wave * 0.6);
+  vec3 outwards = normalize(mat3(world) * normal);
+  vHeight = y;
+  vFacing = abs(dot(outwards, normalize(cameraPosition - worldPos.xyz)));
+  vFlicker = wave + tongues * 0.5;
+  gl_Position = viewProjection * worldPos;
+}`;
+
+Effect.ShadersStore.wornFlameFragmentShader = `
+precision highp float;
+varying float vHeight;
+varying float vFacing;
+varying float vFlicker;
+uniform vec3 color;
+uniform vec3 tip;
+void main() {
+  // As the braziers: hot where it faces the camera and near its foot, in clean steps; its tip goes red.
+  float heat = vFacing * 0.95 - vHeight * 0.55 + vFlicker * 0.5 + 0.14;
+  float middle = smoothstep(0.34, 0.4, heat);
+  float heart = smoothstep(0.62, 0.68, heat);
+  vec3 edge = mix(color * 0.9, tip, smoothstep(0.55, 0.62, vHeight - vFlicker * 0.3));
+  vec3 tone = mix(edge, mix(color, vec3(1.0), 0.4), middle);
+  tone = mix(tone, mix(color, vec3(1.0), 0.85), heart);
+  gl_FragColor = vec4(tone, 1.0);
+}`;
+
+// The halo around a fire: a soft round glow, added to what is behind it.
+Effect.ShadersStore.wornFlameHaloVertexShader = `
+precision highp float;
+attribute vec3 position;
+attribute vec2 uv;
+uniform mat4 world;
+uniform mat4 viewProjection;
+varying vec2 vUV;
+void main() {
+  vUV = uv;
+  gl_Position = viewProjection * world * vec4(position, 1.0);
+}`;
+
+Effect.ShadersStore.wornFlameHaloFragmentShader = `
+precision highp float;
+varying vec2 vUV;
+uniform vec3 color;
+uniform float strength;
+void main() {
+  float d = length(vUV - 0.5) * 2.0;
+  float glow = pow(max(0.0, 1.0 - d), 2.2) * strength;
+  gl_FragColor = vec4(color * glow, glow);
+}`;
+
+// An ember: a small hot dot facing the camera, white-gold in its heart, orange then red towards its edge, added to
+// what is behind it. Drawn as instances of one plane (one draw for all of a scene's embers).
+Effect.ShadersStore.wornEmberVertexShader = `
+precision highp float;
+attribute vec3 position;
+attribute vec2 uv;
+#include<instancesDeclaration>
+uniform mat4 viewProjection;
+varying vec2 vUV;
+void main() {
+#include<instancesVertex>
+  vUV = uv;
+  gl_Position = viewProjection * finalWorld * vec4(position, 1.0);
+}`;
+
+Effect.ShadersStore.wornEmberFragmentShader = `
+precision highp float;
+varying vec2 vUV;
+uniform vec3 color;
+uniform vec3 tip;
+void main() {
+  float d = length(vUV - 0.5) * 2.0;
+  if (d > 1.0) discard;
+  float core = 1.0 - smoothstep(0.0, 0.45, d);
+  float glow = pow(1.0 - d, 1.6);
+  vec3 tone = mix(tip, color, smoothstep(0.2, 0.75, 1.0 - d));
+  tone = mix(tone, vec3(1.0, 0.93, 0.7), core);
+  gl_FragColor = vec4(tone * glow * 1.4, glow);
+}`;
+
+// A beam: a cone open at both ends, y from 0 (the eye) to 1 (its end); bright along its axis, fading towards its edges
+// (where it is seen edge-on) and along its length.
+Effect.ShadersStore.eyeBeamVertexShader = `
+precision highp float;
+attribute vec3 position;
+attribute vec3 normal;
+uniform mat4 world;
+uniform mat4 viewProjection;
+uniform vec3 cameraPosition;
+uniform float beamLength;
+varying float vAlong;
+varying float vFacing;
+void main() {
+  vec4 at = world * vec4(position, 1.0);
+  vAlong = position.y / beamLength;
+  vFacing = abs(dot(normalize(mat3(world) * normal), normalize(cameraPosition - at.xyz)));
+  gl_Position = viewProjection * at;
+}`;
+
+Effect.ShadersStore.eyeBeamFragmentShader = `
+precision highp float;
+varying float vAlong;
+varying float vFacing;
+uniform vec3 color;
+uniform float strength;
+void main() {
+  float fade = pow(1.0 - clamp(vAlong, 0.0, 1.0), 1.2);
+  float soft = smoothstep(0.05, 0.75, vFacing);
+  vec3 tone = mix(color, vec3(1.0, 0.92, 0.7), (1.0 - vAlong) * 0.6);
+  float a = fade * soft * strength;
+  gl_FragColor = vec4(tone * a, a);
+}`;
+
+export interface WornFlame {
+  // Foot of the flame, in the frame of what carries it: the model's own space at rest for a body (as in its file),
+  // the item's space for an item.
+  at: [number, number, number];
+  // Width, in the same units; the flame is TALL (1.7) times as tall.
+  size: number;
+}
+
+export interface WornFireDef {
+  // Bone the fire rides on (bodies only; an item's fire rides on the item).
+  bone?: string;
+  flames: WornFlame[];
+  // Halo around the fire (size in the carrier's units, 0: none) and its light (m, strength at full night).
+  halo: number;
+  light: { radius: number; intensity: number };
+  // Its flames cast a shadow on the ground (default: yes).
+  shadow?: boolean;
+  // Embers rising out of it: how many a second, their size (carrier's units) and how fast they rise (m/s).
+  embers?: { rate: number; size: number; rise: number };
+}
+
+const COLOR = Color3.FromHexString("#ff8a2a");
+const TIP = Color3.FromHexString("#e2401c");
+const LIGHT_COLOR = new Color3(1, 0.52, 0.18);
+// Trailing: meters the tip lags per meter per second of its foot, at most this many flame heights, and how fast it
+// catches up (a spring: stiffness and damping per second).
+const LAG = 0.11;
+const MAX_LAG = 1.1;
+const STIFFNESS = 90;
+const DAMPING = 13;
+// The halo by day and at full night (0 to 1).
+const HALO_DAY = 0.25;
+const HALO_NIGHT = 0.7;
+
+// By full model (key of CUSTOM_MODELS): the brazier on the Dusk Guardian's head (Gardien_Braise, measured on its
+// basket: rim at 1.75 to 1.8, centred at z -0.13, 0.6 across).
+export const BODY_FIRES: Record<string, WornFireDef[]> = {
+  Gardien_Braise: [
+    {
+    bone: "Head",
+    flames: [
+      { at: [0, 1.66, -0.12], size: 0.46 },
+      { at: [0.24, 1.68, -0.02], size: 0.3 },
+      { at: [-0.24, 1.68, -0.04], size: 0.3 },
+      { at: [0.14, 1.7, -0.34], size: 0.26 },
+      { at: [-0.15, 1.7, -0.33], size: 0.27 },
+      { at: [0.02, 1.69, 0.14], size: 0.24 },
+    ],
+    halo: 1.6,
+    light: { radius: 3.2, intensity: 0.6 },
+    embers: { rate: 8, size: 0.08, rise: 1.3 },
+    },
+  ],
+};
+
+// Beams of light out of a character's eyes, straight ahead like headlights (decided on 2026-12-22 for the brazier's
+// eyes, in the slit of its helmet under the basket): a cone from each eye, pale at the eye, of the fire's color, fading
+// along its length and on its edges, added to what is behind it; a small glow at the eye. Rigid on the bone.
+export interface EyeBeamsDef {
+  bone: string;
+  // The eyes and the direction they look, in the model's own space at rest.
+  eyes: [number, number, number][];
+  forward: [number, number, number];
+  // Meters: length of a beam, its width at the eye and at its end, the glow at the eye.
+  length: number;
+  near: number;
+  far: number;
+  glow: number;
+}
+
+export const EYE_BEAMS: Record<string, EyeBeamsDef> = {
+  Gardien_Braise: { bone: "Head", eyes: [[0.125, 1.325, 0.22], [-0.125, 1.325, 0.22]], forward: [0, -0.08, 1], length: 2.6, near: 0.06, far: 0.7, glow: 0.22 },
+};
+
+// How bright the beams are by day and at full night.
+const BEAM_DAY = 0.7;
+const BEAM_NIGHT = 1.3;
+
+// By item (id of the editor's catalog): the hammer's cage of embers (cage from 0.56 to 0.78 up the haft, 0.16 wide).
+export const ITEM_FIRES: Record<string, WornFireDef> = {
+  "TwilightRift/Marteau_Petit_brasero": {
+    flames: [
+      { at: [0, 0.69, 0], size: 0.17 },
+      { at: [0.07, 0.7, 0.04], size: 0.1 },
+      { at: [-0.06, 0.7, -0.05], size: 0.11 },
+    ],
+    halo: 0.6,
+    light: { radius: 2.2, intensity: 0.4 },
+    embers: { rate: 4, size: 0.06, rise: 1 },
+  },
+};
+
+export interface WornFire {
+  // Its flames, to cast a shadow (empty when it casts none).
+  shadowCasters: Mesh[];
+  setNight(night: number): void;
+  lights(out: SpellLight[]): void;
+  dispose(): void;
+}
+
+interface Ember {
+  mesh: InstancedMesh;
+  position: Vector3;
+  velocity: Vector3;
+  // Seconds left, out of length.
+  life: number;
+  length: number;
+  size: number;
+  phase: number;
+}
+
+interface Flame {
+  anchor: TransformNode;
+  mesh: Mesh;
+  height: number;
+  last: Vector3;
+  drag: Vector3;
+  speed: Vector3;
+  seed: number;
+  started: boolean;
+}
+
+// Materials shared by every fire of a scene: one draw per flame, no sorting (opaque).
+const materials = new WeakMap<
+  Scene,
+  { flame: ShaderMaterial; halo: ShaderMaterial; ember: Mesh; observer: Observer<Scene>; users: number; time: number }
+>();
+
+function sharedMaterials(scene: Scene) {
+  let known = materials.get(scene);
+  if (known) {
+    known.users++;
+    return known;
+  }
+  const flame = new ShaderMaterial("worn-flame", scene, "wornFlame", {
+    attributes: ["position", "normal", "uv"],
+    uniforms: ["world", "viewProjection", "cameraPosition", "color", "tip", "time", "drag"],
+  });
+  flame.backFaceCulling = false;
+  // The shadow map draws the flames with their own vertex shader (swaying and trailing).
+  flame.shadowDepthWrapper = new ShadowDepthWrapper(flame, scene);
+  flame.setColor3("color", COLOR);
+  flame.setColor3("tip", TIP);
+  // Each flame its own drag and phase (see Flame), set as it is drawn.
+  flame.onBindObservable.add((mesh) => {
+    const data = mesh.metadata?.wornFlame as Flame | undefined;
+    if (data) flame.getEffect()?.setFloat4("drag", data.drag.x, data.drag.y, data.drag.z, data.seed);
+  });
+  const halo = new ShaderMaterial("worn-flame-halo", scene, "wornFlameHalo", {
+    attributes: ["position", "uv"],
+    uniforms: ["world", "viewProjection", "color", "strength"],
+    needAlphaBlending: true,
+  });
+  halo.backFaceCulling = false;
+  halo.alphaMode = Constants.ALPHA_ADD;
+  halo.disableDepthWrite = true;
+  halo.setColor3("color", COLOR);
+  halo.onBindObservable.add((mesh) => halo.getEffect()?.setFloat("strength", (mesh.metadata?.haloStrength as number | undefined) ?? HALO_DAY));
+  // The plane every ember is an instance of: hidden itself (its instances are drawn).
+  const emberMaterial = new ShaderMaterial("worn-ember", scene, "wornEmber", {
+    attributes: ["position", "uv"],
+    uniforms: ["world", "viewProjection", "color", "tip"],
+    needAlphaBlending: true,
+  });
+  emberMaterial.backFaceCulling = false;
+  emberMaterial.alphaMode = Constants.ALPHA_ADD;
+  emberMaterial.disableDepthWrite = true;
+  emberMaterial.setColor3("color", COLOR);
+  emberMaterial.setColor3("tip", TIP);
+  const ember = CreatePlane("worn-ember", { size: 1 }, scene);
+  ember.material = emberMaterial;
+  ember.isPickable = false;
+  ember.isVisible = false;
+  // Instances are sorted as their (hidden) source, which stays at the origin: drawn after the other transparent
+  // things instead (added light, they need no order among themselves).
+  ember.alphaIndex = 1000;
+  const entry = { flame, halo, ember, users: 1, time: 0, observer: null as unknown as Observer<Scene> };
+  entry.observer = scene.onBeforeRenderObservable.add(() => {
+    entry.time += scene.getEngine().getDeltaTime() / 1000;
+    flame.setFloat("time", entry.time);
+  })!;
+  materials.set(scene, entry);
+  return entry;
+}
+
+function releaseMaterials(scene: Scene) {
+  const known = materials.get(scene);
+  if (!known || --known.users > 0) return;
+  known.observer.remove();
+  known.flame.dispose();
+  known.halo.dispose();
+  known.ember.dispose(false, true);
+  materials.delete(scene);
+}
+
+let shape: ReturnType<typeof dropShape> | null = null;
+
+// Lights the fire on what carries it. carrier: the item's attachment node (its frame is the item's space), or the
+// bone of a body, then root: the model's root, the character at rest with its world matrices up to date (a body's
+// points are in the model's space).
+export function mountWornFire(scene: Scene, def: WornFireDef, carrier: TransformNode, root?: TransformNode): WornFire {
+  const shared = sharedMaterials(scene);
+  shape ??= dropShape();
+  const scale = new Vector3();
+  const flames: Flame[] = [];
+  const toCarrier = root ? root.getWorldMatrix().multiply(carrier.getWorldMatrix().clone().invert()) : null;
+  const center = new Vector3();
+  for (const { at, size } of def.flames) {
+    const anchor = new TransformNode("worn-flame-at", scene);
+    anchor.parent = carrier;
+    const point = new Vector3(...at);
+    if (toCarrier) Vector3.TransformCoordinatesToRef(point, toCarrier, anchor.position);
+    else anchor.position.copyFrom(point);
+    center.addInPlace(point);
+    anchor.computeWorldMatrix(true);
+    anchor.getWorldMatrix().decompose(scale);
+    const unit = Math.abs(scale.y);
+    const mesh = new Mesh("worn-flame", scene);
+    shape.applyToMesh(mesh);
+    mesh.material = shared.flame;
+    mesh.isPickable = false;
+    // The shader moves its vertices well out of the still shape.
+    mesh.alwaysSelectAsActiveMesh = true;
+    mesh.rotationQuaternion = Quaternion.Identity();
+    mesh.scaling.setAll(size * unit);
+    const flame: Flame = { anchor, mesh, height: size * unit * TALL, last: new Vector3(), drag: new Vector3(), speed: new Vector3(), seed: Math.random() * 40, started: false };
+    mesh.metadata = { wornFlame: flame };
+    flames.push(flame);
+  }
+  center.scaleInPlace(1 / Math.max(1, def.flames.length));
+  // Meters per unit of the carrier, for the embers.
+  const emberUnit = flames.length ? flames[0].height / TALL / def.flames[0].size : 1;
+  // The halo, at mid-height of the biggest flame, facing the camera.
+  const haloAnchor = new TransformNode("worn-flame-halo-at", scene);
+  haloAnchor.parent = carrier;
+  const biggest = def.flames.reduce((a, b) => (b.size > a.size ? b : a), def.flames[0]);
+  const haloPoint = center.add(new Vector3(0, biggest.size * TALL * 0.35, 0));
+  if (toCarrier) Vector3.TransformCoordinatesToRef(haloPoint, toCarrier, haloAnchor.position);
+  else haloAnchor.position.copyFrom(haloPoint);
+  haloAnchor.computeWorldMatrix(true);
+  haloAnchor.getWorldMatrix().decompose(scale);
+  const halo = def.halo > 0 ? CreatePlane("worn-flame-halo", { size: 1 }, scene) : null;
+  if (halo) {
+    halo.material = shared.halo;
+    halo.isPickable = false;
+    halo.billboardMode = Mesh.BILLBOARDMODE_ALL;
+    halo.scaling.setAll(def.halo * Math.abs(scale.y));
+    halo.metadata = { haloStrength: HALO_DAY };
+  }
+
+  // Embers: a few instances, reused once they have gone out.
+  const embers: Ember[] = [];
+  let emberDue = 0;
+
+  let night = 0;
+  let shown = false;
+  let disposed = false;
+  const at = new Vector3();
+  const speed = new Vector3();
+  const pull = new Vector3();
+  const observer = scene.onBeforeRenderObservable.add(() => {
+    // The real time of the frame measures the speed; the spring steps at most 0.05 s.
+    const frame = scene.getEngine().getDeltaTime() / 1000;
+    const dt = Math.min(0.05, frame);
+    // Gone with what carries it (a pacified character's weapons, a hidden character).
+    shown = carrier.isEnabled();
+    for (const flame of flames) {
+      flame.mesh.setEnabled(shown);
+      if (!shown) {
+        flame.started = false;
+        continue;
+      }
+      flame.anchor.computeWorldMatrix(true);
+      at.copyFrom(flame.anchor.getAbsolutePosition());
+      flame.mesh.position.copyFrom(at);
+      // Started, or come back from a jump (a teleport, a server snap: more than a meter in one frame), at rest.
+      if (!flame.started || dt <= 0 || Vector3.DistanceSquared(at, flame.last) > 1) {
+        flame.started = true;
+        flame.last.copyFrom(at);
+        flame.drag.setAll(0);
+        flame.speed.setAll(0);
+        continue;
+      }
+      // Where the tip wants to be: behind the foot's movement, at most MAX_LAG flame heights.
+      at.subtractToRef(flame.last, speed).scaleInPlace(1 / frame);
+      flame.last.copyFrom(at);
+      speed.scaleToRef(-LAG, pull);
+      const most = MAX_LAG * flame.height;
+      const reach = pull.length();
+      if (reach > most) pull.scaleInPlace(most / reach);
+      // A spring towards it: the tip overshoots a little and sways back.
+      pull.subtractInPlace(flame.drag).scaleInPlace(STIFFNESS * dt);
+      flame.speed.scaleInPlace(Math.exp(-DAMPING * dt)).addInPlace(pull);
+      flame.drag.addInPlace(flame.speed.scale(dt));
+    }
+    if (def.embers) {
+      emberDue = shown ? emberDue + def.embers.rate * frame : 0;
+      while (emberDue >= 1 && flames.length) {
+        emberDue -= 1;
+        const from = flames[Math.floor(Math.random() * flames.length)];
+        let ember = embers.find((e) => e.life <= 0);
+        if (!ember) {
+          const mesh = shared.ember.createInstance("worn-ember");
+          mesh.isPickable = false;
+          mesh.billboardMode = Mesh.BILLBOARDMODE_ALL;
+          ember = { mesh, position: new Vector3(), velocity: new Vector3(), life: 0, length: 1, size: 0, phase: 0 };
+          embers.push(ember);
+        }
+        // Out of the flame's body, a little above its foot, with the flame's own lean.
+        const width = from.height / TALL;
+        ember.position.copyFrom(from.mesh.position);
+        ember.position.x += (Math.random() - 0.5) * width * 0.7 + from.drag.x * 0.3;
+        ember.position.y += from.height * (0.25 + Math.random() * 0.35) + from.drag.y * 0.3;
+        ember.position.z += (Math.random() - 0.5) * width * 0.7 + from.drag.z * 0.3;
+        const rise = def.embers.rise * (0.7 + Math.random() * 0.6);
+        ember.velocity.set((Math.random() - 0.5) * 0.5, rise, (Math.random() - 0.5) * 0.5);
+        ember.length = 0.8 + Math.random() * 0.7;
+        ember.life = ember.length;
+        ember.size = def.embers.size * emberUnit * (0.6 + Math.random() * 0.8);
+        ember.phase = Math.random() * 10;
+        ember.mesh.setEnabled(true);
+      }
+      for (const ember of embers) {
+        if (ember.life <= 0) continue;
+        ember.life -= frame;
+        if (ember.life <= 0 || !shown) {
+          ember.life = 0;
+          ember.mesh.setEnabled(false);
+          continue;
+        }
+        // It rises, slowing a little, and drifts in small eddies; it shrinks as it cools.
+        ember.velocity.y *= Math.exp(-0.6 * dt);
+        const t = ember.length - ember.life + ember.phase;
+        ember.position.x += (ember.velocity.x + Math.sin(t * 7) * 0.35) * dt;
+        ember.position.y += ember.velocity.y * dt;
+        ember.position.z += (ember.velocity.z + Math.cos(t * 6) * 0.35) * dt;
+        ember.mesh.position.copyFrom(ember.position);
+        const u = ember.life / ember.length;
+        ember.mesh.scaling.setAll(ember.size * Math.sqrt(u) * (0.8 + 0.2 * Math.sin(t * 25)));
+      }
+    }
+    if (halo) {
+      halo.setEnabled(shown);
+      if (shown) {
+        halo.position.copyFrom(haloAnchor.getAbsolutePosition());
+        halo.metadata.haloStrength = (HALO_DAY + (HALO_NIGHT - HALO_DAY) * night) * (0.92 + 0.08 * Math.sin(performance.now() / 70));
+      }
+    }
+  });
+
+  return {
+    shadowCasters: def.shadow === false ? [] : flames.map((flame) => flame.mesh),
+    setNight: (value) => {
+      night = Math.max(0, Math.min(1, value));
+    },
+    lights: (out) => {
+      if (!shown || def.light.intensity <= 0) return;
+      const p = haloAnchor.getAbsolutePosition();
+      const flicker = 0.85 + 0.1 * Math.sin(performance.now() / 83) + 0.05 * Math.sin(performance.now() / 37);
+      out.push({ x: p.x, y: p.y, z: p.z, radius: def.light.radius, intensity: def.light.intensity * flicker, color: LIGHT_COLOR });
+    },
+    dispose: () => {
+      if (disposed) return;
+      disposed = true;
+      observer.remove();
+      for (const flame of flames) {
+        flame.mesh.dispose();
+        flame.anchor.dispose();
+      }
+      halo?.dispose();
+      haloAnchor.dispose();
+      for (const ember of embers) ember.mesh.dispose();
+      releaseMaterials(scene);
+    },
+  };
+}
+
+export interface EyeBeams {
+  setNight(night: number): void;
+  dispose(): void;
+}
+
+// Lights the beams on the bone (the character at rest, world matrices up to date; root: the model's root).
+export function mountEyeBeams(scene: Scene, def: EyeBeamsDef, bone: TransformNode, root: TransformNode): EyeBeams {
+  const material = new ShaderMaterial("eye-beam", scene, "eyeBeam", {
+    attributes: ["position", "normal"],
+    uniforms: ["world", "viewProjection", "cameraPosition", "color", "strength", "beamLength"],
+    needAlphaBlending: true,
+  });
+  material.backFaceCulling = false;
+  material.alphaMode = Constants.ALPHA_ADD;
+  material.disableDepthWrite = true;
+  material.setColor3("color", COLOR);
+  material.setFloat("strength", BEAM_DAY);
+  material.setFloat("beamLength", def.length);
+  // The glows at the eyes: their own copy of the halo (they hang under the character, which may be disposed with its
+  // materials: the shared halo must not go with it).
+  const glowMaterial = new ShaderMaterial("eye-beam-glow", scene, "wornFlameHalo", {
+    attributes: ["position", "uv"],
+    uniforms: ["world", "viewProjection", "color", "strength"],
+    needAlphaBlending: true,
+  });
+  glowMaterial.backFaceCulling = false;
+  glowMaterial.alphaMode = Constants.ALPHA_ADD;
+  glowMaterial.disableDepthWrite = true;
+  glowMaterial.setColor3("color", COLOR);
+  glowMaterial.setFloat("strength", 0.9);
+  const toBone = root.getWorldMatrix().multiply(bone.getWorldMatrix().clone().invert());
+  const scale = new Vector3();
+  bone.getWorldMatrix().decompose(scale);
+  const unit = Math.abs(scale.y) || 1;
+  const forward = Vector3.TransformNormal(Vector3.TransformNormal(new Vector3(...def.forward), root.getWorldMatrix()).normalize(), Matrix.Invert(bone.getWorldMatrix())).normalize();
+  const nodes: TransformNode[] = [];
+  const glows: Mesh[] = [];
+  for (const eye of def.eyes) {
+    const node = new TransformNode("eye-beam-at", scene);
+    node.parent = bone;
+    Vector3.TransformCoordinatesToRef(new Vector3(...eye), toBone, node.position);
+    node.rotationQuaternion = new Quaternion();
+    Quaternion.FromUnitVectorsToRef(Vector3.Up(), forward, node.rotationQuaternion);
+    // A cone of height 1 from its tip (the eye) up, its width at the end 1; scaled to the beam in meters.
+    const beam = CreateCylinder("eye-beam", { height: 1, diameterTop: 1, diameterBottom: def.near / def.far, tessellation: 18, cap: Mesh.NO_CAP }, scene);
+    // Sized in its vertices (meters), so that its normals stay right; only the bone's scale is undone.
+    beam.bakeTransformIntoVertices(Matrix.Translation(0, 0.5, 0).multiply(Matrix.Scaling(def.far, def.length, def.far)));
+    beam.parent = node;
+    beam.scaling.setAll(1 / unit);
+    beam.material = material;
+    beam.isPickable = false;
+    nodes.push(node);
+    // The glow at the eye.
+    const glow = CreatePlane("eye-beam-glow", { size: 1 }, scene);
+    glow.material = glowMaterial;
+    glow.isPickable = false;
+    glow.billboardMode = Mesh.BILLBOARDMODE_ALL;
+    glow.parent = node;
+    glow.scaling.setAll(def.glow / unit);
+    glows.push(glow);
+  }
+  let disposed = false;
+  return {
+    setNight: (night) => {
+      const n = Math.max(0, Math.min(1, night));
+      material.setFloat("strength", BEAM_DAY + (BEAM_NIGHT - BEAM_DAY) * n);
+    },
+    dispose: () => {
+      if (disposed) return;
+      disposed = true;
+      for (const node of nodes) node.dispose(false, false);
+      material.dispose();
+      glowMaterial.dispose();
+    },
+  };
+}

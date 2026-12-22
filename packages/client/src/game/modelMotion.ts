@@ -1,0 +1,436 @@
+import { Animation } from "@babylonjs/core/Animations/animation";
+import { AnimationGroup } from "@babylonjs/core/Animations/animationGroup";
+import type { IAnimationKey } from "@babylonjs/core/Animations/animationKey";
+import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import type { Scene } from "@babylonjs/core/scene";
+import { clipTiming, editAnglesAt, isLoopingClip, type ClipEdit } from "./animationEdits";
+
+// Ways of moving of one full Tripo model, made from the class's clips when the character is created (decided on
+// 2026-12-22 for the Dawn Guardian, a walking windmill tower: its body must stay a tower).
+export interface ModelMotion {
+  // At rest and on the move (idle, walks, runs), the body (pelvis to head) holds still, upright and facing forward
+  // (the turns of the model at rest), the pelvis at the height of the clip's first frame: only the arms and legs move.
+  rigidTorso: boolean;
+  // Runs as a quick trot rather than long strides (as Candellum's hero): the swing of the legs scaled down
+  // (legScale, 1: as the clip) and the steps quickened (cadence, 1: as the clip) for the same speed on the ground.
+  trot?: { legScale: number; cadence: number };
+  // On the move (walks and runs), the still body rocks from one side to the other, once each way per stride (two
+  // steps): its tilt on each side (degrees), from the bottom of the spine (the legs keep their steps). Negative: it
+  // leans the other way at each step.
+  sway?: number;
+  // Auto-attack as a turning tower (decided on 2026-12-22): only the bottom of the spine turns about the vertical, and
+  // only the sword arm strikes; the legs and the shield arm keep the rest pose (the idle's first frame), the body
+  // above stays upright. The turn (degrees): back by windUp while the arm rises, forward by strike at the blow (when
+  // the sword hand moves fastest in the clip), back to rest at the end. Positive: towards the sword arm first.
+  // armClip: the clip the sword arm takes its blow from instead of the class's (the whole strike then lasts as that
+  // clip, quickened by speed).
+  towerStrike?: TowerStrike;
+  // A heavy march (decided on 2026-12-22 for the Dusk Guardian's brazier, an armored knight carrying a fire): on the
+  // move (walks and runs), the body follows the clip but brought towards its upright rest pose (torso: 1 as the clip,
+  // 0 upright and still), the
+  // pelvis sinks more at each step (bob: its rise and fall scaled), and the body leans forward from the bottom of the
+  // spine (lean, degrees). The strides and their cadence stay the clip's.
+  heavy?: { torso: number; bob: number; lean: number };
+  // Auto-attack played from another clip of the libraries, whole body (decided on 2026-12-22 for the brazier: a heavy
+  // overhead hammer blow instead of the tower's still turn), sped up or slowed down by speed. Not with towerStrike.
+  attackClip?: { clip: string; speed?: number };
+}
+
+export interface TowerStrike {
+  windUp: number;
+  strike: number;
+  armClip?: string;
+  speed?: number;
+}
+
+// The Dawn Guardian's ways of moving (the Tripo model and the one in rigid pieces).
+const TOWER_MOTION: ModelMotion = {
+  rigidTorso: true,
+  trot: { legScale: 0.5, cadence: 1.7 },
+  sway: 6,
+  towerStrike: { windUp: 15, strike: 45, armClip: "Sword_Attack", speed: 1.4 },
+};
+
+// By full model (key of CUSTOM_MODELS).
+export const MODEL_MOTIONS: Record<string, ModelMotion> = {
+  Gardien_Aube: TOWER_MOTION,
+  Gardien_Aube_Pieces: TOWER_MOTION,
+  // The Dusk Guardian's brazier: the tower's strike, but it marches heavily (the trot of the tower looked silly on it).
+  Gardien_Braise: { rigidTorso: false, heavy: { torso: 0.45, bob: 1.3, lean: 7 }, attackClip: { clip: "Sword_Heavy_B", speed: 0.85 } },
+};
+
+const TORSO = new Set(["pelvis", "spine_01", "spine_02", "spine_03", "spine_04", "spine_05", "neck_01", "neck_02", "Head"]);
+const LEGS = new Set(["thigh_l", "thigh_r", "calf_l", "calf_r", "foot_l", "foot_r", "ball_l", "ball_r"]);
+// Runs (not the walks, already short steps): the jogs, the sprint (also the Charge's stance) and the pacified run.
+const RUNS = /Jog|Sprint|Run/;
+
+// Rebuilds the relaxed clips (idle and gaits, see relaxedAnimations) of the character in place in animations, the
+// character at rest (no clip has played yet). The clips are new (the originals' animations are shared with the other
+// characters, never changed).
+export function applyModelMotion(
+  scene: Scene,
+  motion: ModelMotion,
+  animations: Map<string, AnimationGroup>,
+  relaxed: ReadonlySet<string>,
+  idle: string,
+  attacks: readonly string[] = [],
+): string[] {
+  if (motion.attackClip) for (const name of attacks) replaceClip(scene, animations, name, motion.attackClip.clip, motion.attackClip.speed ?? 1);
+  // The strikes first: they read the idle as the class made it (its first frame is the same once rebuilt).
+  const struck = motion.towerStrike ? attacks.filter((name) => towerStrike(scene, animations, name, idle, motion.towerStrike!)) : [];
+  for (const name of relaxed) {
+    const group = animations.get(name);
+    if (!group) continue;
+    const trot = RUNS.test(name) ? motion.trot : undefined;
+    const heavy = motion.heavy && name !== idle ? heavyFrame(group, motion.heavy.lean) : null;
+    if (!motion.rigidTorso && !trot && !heavy) continue;
+    const cadence = trot?.cadence ?? 1;
+    const sway = motion.rigidTorso && motion.sway && name !== idle ? swayAxis(group) : null;
+    const made = new AnimationGroup(group.name, scene);
+    for (const { animation, target } of group.targetedAnimations) {
+      if (!target) continue;
+      const bone = (target as { name?: string }).name ?? "";
+      const keys = animation.getKeys();
+      let next: IAnimationKey[];
+      const rest = animation.targetProperty === "rotationQuaternion" ? (target as { rotationQuaternion?: Quaternion | null }).rotationQuaternion : null;
+      if (sway && bone === SWAY_BONE && rest && keys.length) next = swayed(keys, rest, sway, motion.sway!);
+      else if (motion.rigidTorso && TORSO.has(bone) && keys.length) next = held(keys, rest ?? keys[0].value);
+      // (Not the pelvis: it carries the legs, whose feet would slide.)
+      else if (heavy && TORSO.has(bone) && bone !== "pelvis" && animation.dataType === Animation.ANIMATIONTYPE_QUATERNION && keys.length) {
+        // Brought towards the body upright at rest (the clip's own lean, summed over the spine, toppled it).
+        const upright = (rest ?? keys[0].value) as Quaternion;
+        next = keys.map((key) => ({ frame: key.frame, value: Quaternion.Slerp(upright, key.value as Quaternion, motion.heavy!.torso) }));
+        if (bone === SWAY_BONE && heavy.lean) next = next.map((key) => ({ frame: key.frame, value: (key.value as Quaternion).multiply(heavy.lean!) }));
+      } else if (heavy && bone === "pelvis" && animation.targetProperty === "position" && heavy.up && keys.length) next = bobbed(keys, heavy.up, motion.heavy!.bob);
+      else if (trot && LEGS.has(bone) && animation.dataType === Animation.ANIMATIONTYPE_QUATERNION) next = narrowed(keys, trot.legScale);
+      else next = keys.map((key) => ({ ...key, value: copy(key.value) }));
+      const copyAnimation = new Animation(animation.name, animation.targetProperty, animation.framePerSecond, animation.dataType, animation.loopMode);
+      // Quickened: the frames come closer, the tangents (per frame) steepen as much.
+      copyAnimation.setKeys(
+        next.map((key) => ({
+          ...key,
+          frame: key.frame / cadence,
+          inTangent: key.inTangent === undefined ? undefined : scaled(key.inTangent, cadence),
+          outTangent: key.outTangent === undefined ? undefined : scaled(key.outTangent, cadence),
+        })),
+      );
+      made.addTargetedAnimation(copyAnimation, target);
+    }
+    group.stop();
+    group.dispose();
+    animations.set(name, made);
+  }
+  return struck;
+}
+
+// Touch-ups of the model with, for each tower strike (attacks: those rebuilt, as applyModelMotion returns them), those of the idle on the bones the strike holds at the idle's
+// first frame (legs, shield arm): the touch-ups apply after the strike is built, which read the idle without them.
+// A touch-up of the strike itself on such a bone wins.
+export function withStrikeHolds(
+  motion: ModelMotion,
+  edits: Record<string, ClipEdit> | undefined,
+  animations: ReadonlyMap<string, AnimationGroup>,
+  idle: string,
+  attacks: readonly string[],
+): Record<string, ClipEdit> | undefined {
+  const idleEdit = edits?.[idle];
+  const group = animations.get(idle);
+  if (!motion.towerStrike || !idleEdit || !group) return edits;
+  const { length } = clipTiming(group);
+  const merged = { ...edits };
+  for (const attack of attacks) {
+    const bones = { ...(merged[attack]?.bones ?? {}) };
+    for (const [bone, keys] of Object.entries(idleEdit.bones)) {
+      if (!keys.length || bones[bone]?.length || !(LEGS.has(bone) || SHIELD_ARM.test(bone))) continue;
+      bones[bone] = [{ t: 0, r: editAnglesAt([...keys].sort((a, b) => a.t - b.t), 0, length, isLoopingClip(idle)) }];
+    }
+    merged[attack] = { bones };
+  }
+  return merged;
+}
+
+// The shield arm (left), its twist bones and fingers.
+const SHIELD_ARM = /^(clavicle|upperarm|lowerarm|hand|thumb|index|middle|ring|pinky)(_.*)?_l$/;
+// The bone the tower turns from, above the hips (the feet stay planted).
+const TURN_BONE = "spine_01";
+const STRIKE_SAMPLES_PER_SECOND = 30;
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- the animated properties of a node
+type Animated = any;
+
+// The attack clip name rebuilt as the strike of a turning tower (see ModelMotion.towerStrike).
+function towerStrike(scene: Scene, animations: Map<string, AnimationGroup>, name: string, idleName: string, turn: TowerStrike): boolean {
+  const attack = animations.get(name);
+  // The blow of the sword arm (a classic cut, decided on 2026-12-22: high on the right, down across to the middle).
+  const group = (turn.armClip && animations.get(turn.armClip)) || attack;
+  const idle = animations.get(idleName);
+  if (!attack || !group || !idle || group === idle) return false;
+  const speed = turn.speed ?? 1;
+  const track = (g: AnimationGroup, bone: string, property: string) =>
+    g.targetedAnimations.find((t) => (t.target as { name?: string } | null)?.name === bone && t.animation.targetProperty === property);
+  const turnTrack = track(group, TURN_BONE, "rotationQuaternion");
+  const turnNode = turnTrack?.target as TransformNode | undefined;
+  const left = track(group, "clavicle_l", "rotationQuaternion")?.target as TransformNode | undefined;
+  const right = track(group, "clavicle_r", "rotationQuaternion")?.target as TransformNode | undefined;
+  const hand = track(group, "hand_r", "rotationQuaternion")?.target as TransformNode | undefined;
+  const parent = turnNode?.parent as TransformNode | null | undefined;
+  if (!turnTrack || !turnNode || !left || !right || !hand || !parent) return false;
+
+  // The moment of the blow: when the sword hand moves fastest in the clip (the bones put back at rest afterwards).
+  const targets = new Set(group.targetedAnimations.map((t) => t.target as Animated));
+  const saved = [...targets].map((node) => ({ node, rotation: node.rotationQuaternion?.clone(), position: node.position?.clone(), scaling: node.scaling?.clone() }));
+  const worldOf = (node: TransformNode) => {
+    const chain: TransformNode[] = [];
+    for (let n: TransformNode | null = node; n; n = n.parent as TransformNode | null) chain.unshift(n);
+    for (const n of chain) n.computeWorldMatrix(true);
+    return node.getAbsolutePosition().clone();
+  };
+  // The line of the shoulders at rest, flat: gives the sense of a turn towards the sword arm.
+  const restLine = worldOf(left).subtract(worldOf(right));
+  restLine.y = 0;
+  restLine.normalize();
+  const from = group.from;
+  const to = group.to;
+  const fps = turnTrack.animation.framePerSecond;
+  const count = Math.max(2, Math.round(((to - from) / fps) * STRIKE_SAMPLES_PER_SECOND));
+  const frames: number[] = [];
+  let blow = 0.5;
+  let fastest = -1;
+  let previous: Vector3 | null = null;
+  for (let i = 0; i <= count; i++) {
+    const frame = from + ((to - from) * i) / count;
+    for (const { animation, target } of group.targetedAnimations) (target as Animated)[animation.targetProperty] = animation.evaluate(frame);
+    const position = worldOf(hand);
+    if (previous) {
+      const speed = Vector3.Distance(position, previous);
+      if (speed > fastest) {
+        fastest = speed;
+        blow = (i - 0.5) / count;
+      }
+    }
+    previous = position;
+    frames.push(frame);
+  }
+  for (const { node, rotation, position, scaling } of saved) {
+    if (rotation) node.rotationQuaternion = rotation;
+    if (position) node.position = position;
+    if (scaling) node.scaling = scaling;
+  }
+  // The sense of a turn about the vertical that brings the sword arm (right) back: the line of the shoulders (left
+  // minus right) turned so, its left end comes forward... measured rather than assumed (the model is mirrored).
+  const right0 = worldOf(right);
+  const center = worldOf(left).add(right0).scale(0.5);
+  const probe = Vector3.TransformCoordinates(right0.subtract(center), Matrix.RotationAxis(Vector3.Up(), 0.3));
+  // Forward: from the heel to the toes.
+  const foot = track(group, "foot_r", "rotationQuaternion")?.target as TransformNode | undefined;
+  const toes = track(group, "ball_r", "rotationQuaternion")?.target as TransformNode | undefined;
+  const forward = foot && toes ? worldOf(toes).subtract(worldOf(foot)) : Vector3.Cross(Vector3.Up(), restLine);
+  forward.y = 0;
+  // Babylon's turn by +0.3 moves the right shoulder along forward or against it; the wind-up takes it backwards.
+  const sign = Vector3.Dot(probe.subtract(right0.subtract(center)), forward) > 0 ? -1 : 1;
+
+  // The turning bone at rest, turned about the vertical (through itself) in the world: its local rotation for each.
+  for (const n of [parent, turnNode]) n.computeWorldMatrix(true);
+  const world = turnNode.getWorldMatrix().clone();
+  const parentInverse = Matrix.Invert(parent.getWorldMatrix());
+  const turned = (angle: number) => {
+    const local = world.multiply(Matrix.RotationAxis(Vector3.Up(), sign * angle)).multiply(parentInverse);
+    const rotation = new Quaternion();
+    local.decompose(undefined, rotation);
+    return rotation;
+  };
+  // The curve: rest, back by windUp at 70 % of the way to the blow, forward by strike just after it, rest at the end;
+  // eased between these points.
+  const DEG = Math.PI / 180;
+  const points: [number, number][] = [
+    [0, 0],
+    [blow * 0.7, turn.windUp * DEG],
+    [Math.min(0.95, blow + 0.08), -turn.strike * DEG],
+    [1, 0],
+  ];
+  const curve = (u: number) => {
+    let k = 0;
+    while (k < points.length - 2 && u > points[k + 1][0]) k++;
+    const [u0, a0] = points[k];
+    const [u1, a1] = points[k + 1];
+    const v = u1 > u0 ? Math.min(1, Math.max(0, (u - u0) / (u1 - u0))) : 1;
+    return a0 + (a1 - a0) * v * v * (3 - 2 * v);
+  };
+  const turnKeys: IAnimationKey[] = frames.map((frame, i) => ({ frame, value: turned(curve(i / count)) }));
+
+  const made = new AnimationGroup(name, scene);
+  for (const { animation, target } of group.targetedAnimations) {
+    if (!target) continue;
+    const bone = (target as { name?: string }).name ?? "";
+    const keys = animation.getKeys();
+    let next: IAnimationKey[];
+    if (!keys.length) continue;
+    if (target === turnNode && animation.targetProperty === "rotationQuaternion") next = turnKeys;
+    else if (TORSO.has(bone) && animation.targetProperty === "rotationQuaternion") next = held(keys, (target as Animated).rotationQuaternion ?? keys[0].value);
+    else if (TORSO.has(bone) || LEGS.has(bone) || SHIELD_ARM.test(bone) || bone === "root") {
+      // The rest pose: the idle's first frame (the pelvis at its height).
+      const still = track(idle, bone, animation.targetProperty);
+      next = held(keys, still ? still.animation.evaluate(idle.from) : keys[0].value);
+    } else next = keys.map((key) => ({ ...key, value: copy(key.value) }));
+    const copyAnimation = new Animation(animation.name, animation.targetProperty, animation.framePerSecond, animation.dataType, animation.loopMode);
+    // Quickened: the frames come closer, the tangents (per frame) steepen as much.
+    copyAnimation.setKeys(
+      next.map((key) => ({
+        ...key,
+        frame: group.from + (key.frame - group.from) / speed,
+        inTangent: key.inTangent === undefined ? undefined : scaled(key.inTangent, speed),
+        outTangent: key.outTangent === undefined ? undefined : scaled(key.outTangent, speed),
+      })),
+    );
+    made.addTargetedAnimation(copyAnimation, target);
+  }
+  // The class's attack is replaced (the arm's source clip stays as it is: other clips may use it).
+  attack.stop();
+  attack.dispose();
+  animations.set(name, made);
+  return true;
+}
+
+// The bone the body rocks from: above the hips, so that the legs are not carried sideways (their feet would slide).
+const SWAY_BONE = "spine_01";
+
+// The axis of the sway, in the rocking bone's own frame: the character's forward (across the line of the hips), at
+// rest.
+function swayAxis(group: AnimationGroup): Vector3 | null {
+  const node = (name: string) => group.targetedAnimations.find((t) => (t.target as { name?: string } | null)?.name === name)?.target as TransformNode | undefined;
+  const spine = node(SWAY_BONE);
+  const left = node("thigh_l");
+  const right = node("thigh_r");
+  if (!spine || !left || !right) return null;
+  for (const n of [spine, left, right]) n.computeWorldMatrix(true);
+  const across = left.getAbsolutePosition().subtract(right.getAbsolutePosition());
+  const forward = Vector3.Cross(across, Vector3.Up());
+  if (forward.lengthSquared() < 1e-8) return null;
+  return Vector3.TransformNormal(forward, Matrix.Invert(spine.getWorldMatrix())).normalize();
+}
+
+const SWAY_KEYS = 24;
+
+// The rocking bone at rest, tilted about the axis by a sine over the clip (a stride).
+function swayed(keys: IAnimationKey[], rest: Quaternion, axis: Vector3, degrees: number): IAnimationKey[] {
+  const from = keys[0].frame;
+  const to = keys[keys.length - 1].frame;
+  const amplitude = (degrees * Math.PI) / 180;
+  const out: IAnimationKey[] = [];
+  for (let i = 0; i <= SWAY_KEYS; i++) {
+    const u = i / SWAY_KEYS;
+    // As TransformNode.rotate in its own space: the rest rotation, then the tilt.
+    out.push({ frame: from + (to - from) * u, value: rest.multiply(Quaternion.RotationAxis(axis, amplitude * Math.sin(u * Math.PI * 2))) });
+  }
+  return out;
+}
+
+// What the heavy march needs of a clip, the character at rest: the lean (a turn of the rocking bone, in its own frame,
+// that brings the head forward) and the vertical in the pelvis's parent frame.
+function heavyFrame(group: AnimationGroup, degrees: number): { lean: Quaternion | null; up: Vector3 | null } {
+  const node = (name: string) => group.targetedAnimations.find((t) => (t.target as { name?: string } | null)?.name === name)?.target as TransformNode | undefined;
+  const pelvis = node("pelvis");
+  const parent = pelvis?.parent as TransformNode | null | undefined;
+  let up: Vector3 | null = null;
+  if (parent) {
+    parent.computeWorldMatrix(true);
+    up = Vector3.TransformNormal(Vector3.Up(), Matrix.Invert(parent.getWorldMatrix())).normalize();
+  }
+  const spine = node(SWAY_BONE);
+  const left = node("thigh_l");
+  const right = node("thigh_r");
+  const head = node("Head");
+  const foot = node("foot_r");
+  const toes = node("ball_r");
+  if (!degrees || !spine?.rotationQuaternion || !left || !right || !head || !foot || !toes) return { lean: null, up };
+  const world = (n: TransformNode) => {
+    const chain: TransformNode[] = [];
+    for (let k: TransformNode | null = n; k; k = k.parent as TransformNode | null) chain.unshift(k);
+    for (const k of chain) k.computeWorldMatrix(true);
+    return n.getAbsolutePosition().clone();
+  };
+  const across = world(left).subtract(world(right));
+  const forward = world(toes).subtract(world(foot));
+  forward.y = 0;
+  world(spine);
+  const axis = Vector3.TransformNormal(across, Matrix.Invert(spine.getWorldMatrix())).normalize();
+  // Which way of turning brings the head forward: measured (the model may be mirrored).
+  const rest = spine.rotationQuaternion.clone();
+  const before = world(head);
+  const tilt = Quaternion.RotationAxis(axis, (degrees * Math.PI) / 180);
+  spine.rotationQuaternion = rest.multiply(tilt);
+  const after = world(head);
+  spine.rotationQuaternion = rest;
+  world(head);
+  const lean = Vector3.Dot(after.subtract(before), forward) >= 0 ? tilt : Quaternion.RotationAxis(axis, (-degrees * Math.PI) / 180);
+  return { lean, up };
+}
+
+// The pelvis's rise and fall along up scaled about its mean height (the steps weigh more); the rest of its path kept.
+// The legs ride on it: the feet rise and sink as much, so the scale stays small.
+function bobbed(keys: IAnimationKey[], up: Vector3, scale: number): IAnimationKey[] {
+  const heights = keys.map((key) => Vector3.Dot(key.value as Vector3, up));
+  const mean = heights.reduce((a, b) => a + b, 0) / heights.length;
+  return keys.map((key, i) => ({ ...key, value: (key.value as Vector3).add(up.scale((heights[i] - mean) * (scale - 1))), inTangent: undefined, outTangent: undefined }));
+}
+
+// The clip name played as the clip source instead (a copy: the source may be played as itself elsewhere), its keys
+// spread by 1 / speed from its start.
+function replaceClip(scene: Scene, animations: Map<string, AnimationGroup>, name: string, source: string, speed: number) {
+  const group = animations.get(source);
+  const replaced = animations.get(name);
+  if (!group || !replaced || group === replaced) return;
+  const made = new AnimationGroup(name, scene);
+  for (const { animation, target } of group.targetedAnimations) {
+    if (!target) continue;
+    const copyAnimation = new Animation(animation.name, animation.targetProperty, animation.framePerSecond, animation.dataType, animation.loopMode);
+    copyAnimation.setKeys(
+      animation.getKeys().map((key) => ({
+        ...key,
+        value: copy(key.value),
+        frame: group.from + (key.frame - group.from) / speed,
+        inTangent: key.inTangent === undefined ? undefined : scaled(key.inTangent, speed),
+        outTangent: key.outTangent === undefined ? undefined : scaled(key.outTangent, speed),
+      })),
+    );
+    made.addTargetedAnimation(copyAnimation, target);
+  }
+  replaced.stop();
+  replaced.dispose();
+  animations.set(name, made);
+}
+
+// One value all along the clip.
+function held(keys: IAnimationKey[], value: unknown): IAnimationKey[] {
+  return [
+    { frame: keys[0].frame, value: copy(value) },
+    { frame: keys[keys.length - 1].frame, value: copy(value) },
+  ];
+}
+
+// Each rotation brought towards the mean one of the clip: the same posture, a smaller swing.
+function narrowed(keys: IAnimationKey[], scale: number): IAnimationKey[] {
+  const reference = keys[0].value as Quaternion;
+  const sum = new Quaternion(0, 0, 0, 0);
+  for (const key of keys) {
+    const q = key.value as Quaternion;
+    const sign = Quaternion.Dot(q, reference) < 0 ? -1 : 1;
+    sum.x += q.x * sign;
+    sum.y += q.y * sign;
+    sum.z += q.z * sign;
+    sum.w += q.w * sign;
+  }
+  const mean = sum.normalize();
+  return keys.map((key) => ({ frame: key.frame, value: Quaternion.Slerp(mean, key.value as Quaternion, scale) }));
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- tangents: numbers, vectors, quaternions
+function scaled(tangent: any, factor: number): any {
+  return typeof tangent === "number" ? tangent * factor : tangent.scale(factor);
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- key values: numbers, vectors, quaternions, colors
+function copy(value: any): any {
+  return value && typeof value.clone === "function" ? value.clone() : value;
+}

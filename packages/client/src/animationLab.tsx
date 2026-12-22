@@ -1,4 +1,4 @@
-import { StrictMode, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
+import { StrictMode, useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
 import { createRoot } from "react-dom/client";
 import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
 import { Engine } from "@babylonjs/core/Engines/engine";
@@ -122,6 +122,9 @@ audio.useMutedKey("arena.lab.muted");
 soundPlayer.setMuted(audio.settings.muted);
 import type { PlayerVisual } from "./game/PlayerVisual";
 import { gameCharacter } from "./game/gameAppearances";
+import { ANIMATION_EDITS, type AnimationEditFile } from "./game/animationEdits";
+import { RetouchSession } from "./retouchSession";
+import { RetouchPanel } from "./retouchLab";
 import { CHARACTERS, CharacterAssets, INSTRUMENT_ANIMATIONS, outline, usedAnimations, type CharacterAnimationSet, type CharacterInstance } from "./game/characterAssets";
 import { GAME_CAMERA } from "./game/CameraController";
 import { applyLighting, GAME_LIGHTING, type Lighting } from "./game/gameLighting";
@@ -161,7 +164,7 @@ const OVERLAYS_DRAFT_KEY = "arena.animationLab.overlaysDraft";
 const SOUNDS_DRAFT_KEY = "arena.animationLab.soundsDraft";
 const COMMON_DRAFT_KEY = "arena.animationLab.commonSoundsDraft";
 const SOUNDS = soundCatalog as CatalogSound[];
-type Tab = "animations" | "effets" | "sol" | "objets" | "2d" | "sons" | "communs" | "apparence" | "placement" | "carte" | "mode" | "npc";
+type Tab = "animations" | "effets" | "sol" | "objets" | "2d" | "sons" | "communs" | "apparence" | "placement" | "retouche" | "carte" | "mode" | "npc";
 // Pause dans la pose normale entre deux lectures « comme en jeu ».
 const IDLE_PAUSE = 0.8;
 // Pas de la timeline : une image d'animation à 60 images/s.
@@ -311,6 +314,9 @@ function floorTexture(scene: Scene): DynamicTexture {
   texture.anisotropicFilteringLevel = 8;
   return texture;
 }
+// Night of the comparison bench: the sky and the sun dimmed by these factors.
+const NIGHT_DIM = { sky: 0.3, sun: 0.12 };
+
 // Éclairage de l'éditeur (plus fort que celui du jeu, pour voir les détails) ; la Vue de jeu prend celui du jeu.
 const LAB_LIGHTING: Lighting = {
   sky: { direction: new Vector3(0, 1, 0.3), intensity: 0.9, diffuse: Color3.White(), groundColor: Color3.Black() },
@@ -319,6 +325,8 @@ const LAB_LIGHTING: Lighting = {
 
 // Speed (m/s) of the run played in place under the preview of a caster's bolt: the forward jog.
 const BOLT_PREVIEW_RUN = 5.36;
+// Radius of the run round a circle of the comparison bench (m).
+const CIRCLE_RADIUS = 2.5;
 // Slow motion of the bolt's preview (a quarter of the speed).
 const BOLT_PREVIEW_SLOW = 0.25;
 
@@ -436,6 +444,9 @@ class Stage {
     this.behindPoint = new TransformNode("behindPoint", this.scene);
     this.behindPoint.position.set(1.5, 0, -8);
     this.assets = new CharacterAssets(this.scene, LIBRARIES);
+    // « Retouche » tab: the characters keep their clips as they were before their touch-ups, which come from the tab.
+    this.assets.keepEditSources = true;
+    this.assets.editsOf = (model) => this.edits.models[model];
     this.fx = new ParticleFactory(this.scene);
     // Le sol de la page est plat.
     this.codeFx = new SpellEffects(this.scene, () => 0);
@@ -488,8 +499,52 @@ class Stage {
 
   private resize = () => this.engine.resize();
 
+  // Touch-ups of the animations being made (« Retouche » tab), used by the characters created from now on.
+  edits: AnimationEditFile = ANIMATION_EDITS;
+  // « Retouche » tab: the clip played by hand and the skeleton (see RetouchSession), remade for each character.
+  retouch: RetouchSession | null = null;
+  private retouchPick: ((bone: string) => void) | null = null;
+  // Where the tab was (clip, moment, bone…), found again when it is reopened or the character is created again.
+  // Class the state was left on: another class starts on its own rest pose.
+  private retouchClass = "";
+  private retouchState: Partial<Pick<RetouchSession, "clip" | "time" | "playing" | "speed" | "boneMode" | "showFingers" | "ik" | "look" | "body" | "selected">> = {};
+
+  startRetouch(onPick: (bone: string) => void) {
+    this.retouchPick = onPick;
+    this.placeCaster(null);
+    if (!this.retouch && this.instance) this.openRetouch(this.instance);
+  }
+
+  stopRetouch() {
+    this.retouchPick = null;
+    this.closeRetouch();
+    if (this.instance) this.restart();
+  }
+
+  private openRetouch(instance: CharacterInstance) {
+    const session = new RetouchSession(this.scene, instance, this.engine.getRenderingCanvas()!, this.retouchPick ?? (() => undefined));
+    const { clip: kept, ...rest } = this.retouchState;
+    const clip = this.retouchClass === this.classId ? kept : undefined;
+    // Else the rest pose of the class, paused (not the last pose left by another tab).
+    const idle = CHARACTERS[this.classId]?.animations.idle;
+    const reopened = !!clip && instance.animations.has(clip);
+    if (reopened) session.open(clip);
+    else if (idle && instance.animations.has(idle)) session.open(idle);
+    Object.assign(session, reopened ? rest : { ...rest, playing: false, time: 0 });
+    this.retouch = session;
+  }
+
+  private closeRetouch() {
+    const r = this.retouch;
+    if (r) this.retouchClass = this.classId;
+    if (r) this.retouchState = { clip: r.clip, time: r.time, playing: r.playing, speed: r.speed, boneMode: r.boneMode, showFingers: r.showFingers, ik: r.ik, look: r.look, body: r.body, selected: r.selected };
+    r?.dispose();
+    this.retouch = null;
+  }
+
   async load(classId: string): Promise<CharacterInstance | null> {
     const build = ++this.build;
+    this.closeRetouch();
     this.classId = classId;
     this.shot?.dispose();
     this.shot = null;
@@ -518,6 +573,7 @@ class Stage {
     this.instance = instance;
     this.refreshBench();
     this.restart();
+    if (this.retouchPick) this.openRetouch(instance);
     return instance;
   }
 
@@ -1026,7 +1082,9 @@ class Stage {
   // Banc de comparaison de la direction artistique (onglets Apparence et Placement, remis à zéro ailleurs) : vue de la
   // caméra de jeu (même angle, champ et distance qu'en partie, sol couleur de l'arène, éclairage du jeu), contour des
   // personnages, matériaux forcés en mat. Appliqué au personnage et à la cible d'en face.
-  readonly bench = { gameView: false, outline: true, matte: false };
+  // run: the character at rest runs in place, at the speed of the game; circle: it runs round a small circle.
+  readonly bench = { gameView: false, outline: true, matte: false, night: false, run: false, circle: false };
+  private circleAngle = 0;
   // Caméra de l'éditeur avant la Vue de jeu, rendue en la quittant (le zoom choisi n'est pas perdu).
   private labView = { fov: 0.8, beta: 1.25, radius: 5.5 };
   private sky: HemisphericLight;
@@ -1037,7 +1095,12 @@ class Stage {
   // Contour et Mat ne touchent pas à la caméra ; seule l'entrée dans la Vue de jeu (ou sa sortie) la change.
   setBench(changes: Partial<Stage["bench"]>) {
     const wasGameView = this.bench.gameView;
+    const wasNight = this.bench.night;
+    const wasCircling = this.bench.circle;
     Object.assign(this.bench, changes);
+    // Back to its place, facing the camera.
+    if (wasCircling && !this.bench.circle) this.placeCaster(null);
+    if (!wasCircling && this.bench.circle) this.circleAngle = 0;
     if (this.bench.gameView && !wasGameView) {
       const { fov, beta, radius } = this.camera;
       this.labView = { fov, beta, radius };
@@ -1048,12 +1111,13 @@ class Stage {
     }
     if (!this.bench.gameView && wasGameView) {
       this.floorMaterial.diffuseColor = floorTint(LAB_FLOOR);
-      applyLighting(this.sky, this.sun, LAB_LIGHTING);
+      this.applyBenchLighting();
       this.frameMoment();
       this.camera.fov = this.labView.fov;
       this.camera.beta = this.labView.beta;
       this.camera.radius = this.labView.radius;
     }
+    if (this.bench.night !== wasNight) this.applyBenchLighting();
     this.refreshBench();
   }
 
@@ -1063,7 +1127,16 @@ class Stage {
     if (!this.bench.gameView) return;
     this.camera.target.y = 0;
     this.floorMaterial.diffuseColor = floorTint(ARENA_GROUND);
-    applyLighting(this.sky, this.sun, GAME_LIGHTING);
+    this.applyBenchLighting();
+  }
+
+  // Night: the light dimmed (not the color of the arenas' night, only enough to see what glows), and what shows the
+  // night on the characters (the shadow print of the Dawn Guardian's sails, see refreshBench).
+  private applyBenchLighting() {
+    applyLighting(this.sky, this.sun, this.bench.gameView ? GAME_LIGHTING : LAB_LIGHTING);
+    if (!this.bench.night) return;
+    this.sky.intensity *= NIGHT_DIM.sky;
+    this.sun.intensity *= NIGHT_DIM.sun;
   }
 
   // Remet les matériaux d'origine (avant de créer un personnage : ses copies de couleur partent des vraies valeurs).
@@ -1080,6 +1153,7 @@ class Stage {
     this.restoreMatte();
     for (const instance of [this.instance, this.target, this.striker]) {
       if (!instance) continue;
+      instance.setNight?.(this.bench.night ? 1 : 0, 0);
       if (this.bench.outline) outline(instance.meshes);
       else for (const mesh of instance.meshes) mesh.renderOutline = false;
       if (!this.bench.matte) continue;
@@ -1457,6 +1531,12 @@ class Stage {
     const animator = this.animator;
     const entry = this.entry;
     if (!this.targetFrozen) this.targetAnimator?.update(this.idleInput());
+    // « Retouche » tab: the clip is played by hand, nothing else moves the character.
+    if (this.retouch) {
+      this.retouch.update(dt);
+      this.onFrame?.({ playhead: null, cast: null });
+      return;
+    }
     if (this.workshop) {
       if (!instance || !animator) return;
       animator.update(this.idleInput());
@@ -1479,8 +1559,15 @@ class Stage {
       }
       // At rest the staff is in the hand (and the model learns which end is its top, see watchTop).
       instance.setStowed(false);
-      // Preview of a caster's bolt on the run: the run plays in place.
-      animator.update(this.boltRunning ? { ...this.idleInput(), forward: BOLT_PREVIEW_RUN } : this.idleInput());
+      // Round a small circle (comparison bench): the character goes round its place, facing the way it runs.
+      if (this.bench.circle) {
+        this.circleAngle += (BOLT_PREVIEW_RUN / CIRCLE_RADIUS) * dt;
+        const a = this.circleAngle;
+        this.holder.position.set(CIRCLE_RADIUS * Math.cos(a), 0, CIRCLE_RADIUS * Math.sin(a));
+        this.holder.rotation.y = Math.atan2(-Math.sin(a), Math.cos(a));
+      }
+      // Preview of a caster's bolt on the run, or the run of the comparison bench: the run plays in place.
+      animator.update(this.boltRunning || this.bench.run || this.bench.circle ? { ...this.idleInput(), forward: BOLT_PREVIEW_RUN } : this.idleInput());
       this.onFrame?.({ playhead: null, cast: null });
       return;
     }
@@ -1777,6 +1864,7 @@ class Stage {
   disposed = false;
   dispose() {
     this.disposed = true;
+    this.closeRetouch();
     this.build++;
     this.targetBuild++;
     this.strikerBuild++;
@@ -2108,6 +2196,7 @@ function AnimationLab() {
     fxAnchor?: EffectAnchor;
     moment?: Moment;
     targetClass?: ClassId;
+    retouchModel?: string;
     distance?: number;
     camp?: number;
   }>(SELECTION_KEY);
@@ -2178,7 +2267,37 @@ function AnimationLab() {
   // Personnage composé pour la classe et le camp affichés : montré dans l'onglet Apparence, et repris dans l'onglet
   // Placement quand on y règle son modèle.
   const campAppearance = appearances.variants[classId]?.[camp] ?? null;
-  const shownAppearance = tab === "apparence" ? campAppearance : tab === "placement" ? placementAppearance(placement, campAppearance) : null;
+  // « Retouche » tab: the touch-ups by model (animationEdits.json), and the model they are made on (worn by the
+  // character of the class and camp shown, with its weapons).
+  const [editsSaved, setEditsSaved] = useState<AnimationEditFile | null>(null);
+  const [edits, setEdits] = useState<AnimationEditFile>(ANIMATION_EDITS);
+  const [retouchModel, setRetouchModel] = useState<string>(initial?.retouchModel ?? "custom:Gardien_Aube");
+  const editsUnsaved = editsSaved !== null && JSON.stringify(edits) !== JSON.stringify(editsSaved);
+  useEffect(() => {
+    void fetch("/__dev-file/animationEdits")
+      .then((r) => r.json())
+      .then((file: AnimationEditFile | null) => {
+        const value = { models: {}, ...file };
+        setEditsSaved(value);
+        setEdits(value);
+      })
+      .catch(() => setMessage("Impossible de lire animationEdits.json : l'onglet Retouche ne peut pas enregistrer."));
+  }, []);
+  const saveEdits = async () => {
+    const response = await fetch("/__dev-file/animationEdits", { method: "POST", body: JSON.stringify(edits, null, 2) });
+    if (response.ok) setEditsSaved(edits);
+    setMessage(response.ok ? "Retouches enregistrées." : `Échec de l'enregistrement : ${await response.text()}`);
+    setTimeout(() => setMessage(null), 4000);
+  };
+  const shownAppearance =
+    tab === "apparence"
+      ? campAppearance
+      : tab === "placement"
+        ? placementAppearance(placement, campAppearance)
+        : tab === "retouche" && campAppearance
+          ? // The look of the class's skin made on that model (its weapons), else the class's own on that model.
+            (appearances.skins?.[classId]?.find((skin) => skin.camp === camp && skin.appearance.model === retouchModel)?.appearance ?? { ...campAppearance, model: retouchModel })
+          : null;
   const appearanceKey = JSON.stringify(shownAppearance);
   // Onglet Placement : on y règle les objets du personnage de la classe et du camp affichés (voir placementFor). La
   // sélection change avec l'onglet ou la classe, dans le même rendu (un seul chargement du personnage).
@@ -2340,8 +2459,8 @@ function AnimationLab() {
   }, [draft, saved]);
 
   useEffect(
-    () => writeStorage(SELECTION_KEY, { classId, abilityId, tab, fxId, fxAnchor, moment, targetClass, distance, camp, markId, objectId, objectAnchor, overlayId, overlayAnchor, soundName }),
-    [classId, abilityId, tab, fxId, fxAnchor, moment, targetClass, distance, camp, markId, objectId, objectAnchor, overlayId, overlayAnchor, soundName],
+    () => writeStorage(SELECTION_KEY, { classId, abilityId, tab, fxId, fxAnchor, moment, targetClass, distance, camp, markId, objectId, objectAnchor, overlayId, overlayAnchor, soundName, retouchModel }),
+    [classId, abilityId, tab, fxId, fxAnchor, moment, targetClass, distance, camp, markId, objectId, objectAnchor, overlayId, overlayAnchor, soundName, retouchModel],
   );
 
   // Effets à particules : ceux du jeu convertis en réglages, puis ceux créés ici.
@@ -2560,7 +2679,21 @@ function AnimationLab() {
   useEffect(() => stageRef.current?.setMounts(appearances.mounts), [appearances.mounts]);
 
   // Onglets Apparence et Placement : on attend le fichier (ses placements) avant de charger le personnage.
-  const waitingAppearances = (tab === "apparence" || tab === "placement") && appearancesSaved === null;
+  const waitingAppearances = (tab === "apparence" || tab === "placement" || tab === "retouche") && appearancesSaved === null;
+  // Touch-ups made in the « Retouche » tab: there the clips are rebuilt as they are made; elsewhere the character is
+  // created again with them.
+  useEffect(() => {
+    if (stageRef.current) stageRef.current.edits = edits;
+  }, [edits, stage]);
+  const editsKey = tab === "retouche" ? "live" : JSON.stringify(edits);
+  // The clip played by hand and the skeleton, while the tab is open.
+  const retouchSession = useCallback(() => stageRef.current?.retouch ?? null, []);
+  useEffect(() => {
+    const current = stageRef.current;
+    if (!current) return;
+    if (tab === "retouche") current.startRetouch(() => undefined);
+    else if (current.retouch) current.stopRetouch();
+  }, [tab, stage, instance]);
   useEffect(() => {
     if (waitingAppearances) return;
     setInstance(null);
@@ -2577,7 +2710,7 @@ function AnimationLab() {
         !stage?.disposed &&
         setError("Bibliothèques complètes introuvables : lancez « node scripts/build-animation-catalog.mjs » à la racine du projet."),
     );
-  }, [classId, camp, appearanceKey, reloads, waitingAppearances]);
+  }, [classId, camp, appearanceKey, reloads, waitingAppearances, editsKey]);
 
   // An ability cast on an ally: the dummy wears the caster's camp.
   const targetIsAlly = !isOffensiveTarget(abilityId);
@@ -2698,14 +2831,14 @@ function AnimationLab() {
         if (stageRef.current) stageRef.current.zoom = radius;
       },
       bench: () => stageRef.current?.bench ?? null,
-      setBench: (changes: { gameView?: boolean; outline?: boolean; matte?: boolean }) => stageRef.current?.setBench(changes),
+      setBench: (changes: { gameView?: boolean; outline?: boolean; matte?: boolean; night?: boolean; run?: boolean; circle?: boolean }) => stageRef.current?.setBench(changes),
     }),
     [],
   );
   // Place « joué » d'un instrument : le personnage tient la pose de jeu.
   // Banc de comparaison : seulement dans Apparence et Placement (ailleurs, la vue et les matériaux normaux).
   useEffect(() => {
-    if (tab !== "apparence" && tab !== "placement") stageRef.current?.setBench({ gameView: false, matte: false, outline: true });
+    if (tab !== "apparence" && tab !== "placement") stageRef.current?.setBench({ gameView: false, matte: false, outline: true, night: false, run: false, circle: false });
   }, [tab, stage]);
   const playPose = tab === "placement" && placement.kind === "weapon" && placement.slot === PLAY_SLOT;
   useEffect(() => stageRef.current?.setPlayPose(playPose), [playPose, stage]);
@@ -2973,6 +3106,9 @@ function AnimationLab() {
           <button className={tab === "placement" ? "lab-tab-active" : ""} onClick={goToPlacement}>
             Placement
           </button>
+          <button className={tab === "retouche" ? "lab-tab-active" : ""} onClick={() => setTab("retouche")}>
+            Retouche
+          </button>
           <button className={tab === "carte" ? "lab-tab-active" : ""} onClick={() => setTab("carte")}>
             Carte
           </button>
@@ -3155,6 +3291,22 @@ function AnimationLab() {
           {!instance && !error && <div className="lab-loading">Chargement des animations…</div>}
           {error && <div className="anim-error">{error}</div>}
         </div>
+        {tab === "retouche" && (
+          <RetouchPanel
+            classId={classId}
+            camp={camp}
+            campNames={CAMP_NAMES}
+            setClass={changeClass}
+            session={retouchSession}
+            instance={instance}
+            model={retouchModel}
+            setModel={setRetouchModel}
+            edits={edits}
+            setEdits={setEdits}
+            unsaved={editsUnsaved}
+            onSave={() => void saveEdits()}
+          />
+        )}
         {tab === "apparence" && (
           <AppearancePanel
             classId={classId}

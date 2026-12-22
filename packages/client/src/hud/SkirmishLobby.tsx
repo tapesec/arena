@@ -11,6 +11,7 @@ import { className, classRole, classSummary, currentLanguage, t } from "../i18n"
 import { useHudStore } from "../store";
 import { IS_TOUCH } from "../touch";
 import { LobbyAbility } from "./ClassSelectScreen";
+import { SkinPicker } from "./SkinPicker";
 
 const CAMPS = [
   { team: 0, name: "skirmish.dawn" },
@@ -93,6 +94,7 @@ export function SkirmishLobby() {
                     </span>
                   </button>
                   {!IS_TOUCH && <p className="lobby-class-summary">{classSummary(id)}</p>}
+                  <SkinPicker key={`${id}:${team}`} classId={id} camp={team} />
                   <p className="skirmish-starter">{t("skirmish.starter")}</p>
                   <div className="lobby-abilities">
                     {(STARTER_ABILITIES[id] ?? []).map((abilityId, slot) => (

@@ -21,6 +21,8 @@ const DEV_FILES: Record<string, URL> = {
   objects3d: new URL("./src/game/objects3d.json", import.meta.url),
   // Éditeur d'apparence (onglets Apparence et Placement) : apparences des classes et placements des objets.
   appearances: new URL("./src/game/appearances.json", import.meta.url),
+  // « Retouche » tab: touch-ups of the animations, by model.
+  animationEdits: new URL("./src/game/animationEdits.json", import.meta.url),
   overlays2d: new URL("./src/game/overlays2d.json", import.meta.url),
   soundEdits: new URL("./src/audio/soundEdits.json", import.meta.url),
   // Onglet « Sons communs » : sons communs du jeu remplacés.

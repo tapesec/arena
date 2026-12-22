@@ -12,6 +12,7 @@ import {
   GENDERS,
   PAIRED_SOCKETS,
   ARM_SPREAD_RANGE,
+  WRIST_TWIST_RANGE,
   BRIGHTNESS_RANGE,
   PART_SLOTS,
   PLAY_FRAME,
@@ -148,15 +149,18 @@ export interface BenchState {
   gameView: boolean;
   outline: boolean;
   matte: boolean;
+  night: boolean;
+  run: boolean;
+  circle: boolean;
 }
 
-const BENCH_LABELS: Record<keyof BenchState, string> = { gameView: "Vue de jeu", outline: "Contour", matte: "Mat" };
+const BENCH_LABELS: Record<keyof BenchState, string> = { gameView: "Vue de jeu", outline: "Contour", matte: "Mat", night: "Nuit", run: "Course", circle: "Ronde" };
 
 // Interrupteurs du banc de comparaison (sous la réglette de zoom).
 function BenchToggles({ zoom }: { zoom: ZoomControl }) {
   // État lu dans la scène (qui peut ne pas être prête au premier affichage, ou remettre le banc à zéro) : relu
   // régulièrement, comme la réglette de zoom.
-  const read = () => ({ ...(zoom.bench?.() ?? { gameView: false, outline: true, matte: false }) });
+  const read = () => ({ ...(zoom.bench?.() ?? { gameView: false, outline: true, matte: false, night: false, run: false, circle: false }) });
   const [state, setState] = useState<BenchState>(read);
   useEffect(() => {
     const timer = setInterval(() => setState(read()), 300);
@@ -468,6 +472,24 @@ export function AppearancePanel(props: {
             format={(value) => `${value}°`}
             onCommit={(value) => patch({ armSpread: value === 0 ? undefined : value })}
           />
+          {(
+            [
+              ["wristRight", "Poignet droit"],
+              ["wristLeft", "Poignet gauche"],
+            ] as const
+          ).map(([field, label]) => (
+            <SettingSlider
+              key={`${field}-${classId}-${camp}`}
+              label={label}
+              title="Main tournée sur l'axe de l'avant-bras, dans toutes les animations : l'arme ou le bouclier tenu tourne avec elle (pour qu'il ne traverse pas le corps)"
+              value={appearance[field] ?? 0}
+              neutral={0}
+              range={WRIST_TWIST_RANGE}
+              step={1}
+              format={(value) => `${value}°`}
+              onCommit={(value) => patch({ [field]: value === 0 ? undefined : value })}
+            />
+          ))}
 
           <h4>Armes</h4>
           {appearance.weapons.map((weapon, i) => (

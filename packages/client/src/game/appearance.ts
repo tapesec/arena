@@ -96,6 +96,10 @@ export interface Appearance {
   // Écart des bras (degrés) au repos et en déplacement : les bras s'éloignent du corps (un bâton ou un livre tenu ne
   // le traverse plus) ; il s'efface pendant les sorts et autres actions. Absent ou 0 : bras de l'animation.
   armSpread?: number;
+  // Turn of each wrist (degrees) about its forearm, in every animation: what the hand holds turns with it (a sword or
+  // a shield kept out of the body). Absent or 0: the hand of the animation.
+  wristRight?: number;
+  wristLeft?: number;
 }
 
 // Bornes du réglage de luminosité.
@@ -117,11 +121,38 @@ export function validArmSpread(value: unknown): number | undefined {
   return spread || undefined;
 }
 
+// Range of the turn of the wrists, in degrees.
+export const WRIST_TWIST_RANGE = { min: -90, max: 90 };
+
+// Turn of a wrist of an appearance: a number in the range, otherwise (or 0) none.
+export function validWristTwist(value: unknown): number | undefined {
+  if (typeof value !== "number" || !Number.isFinite(value) || value === 0) return undefined;
+  return Math.min(WRIST_TWIST_RANGE.max, Math.max(WRIST_TWIST_RANGE.min, value)) || undefined;
+}
+
 // Contenu de appearances.json : deux variantes par classe (une par camp), et les placements réglés par modèle
 // (corps ou monstre) puis par objet (clé de weaponKey ou accessoryKey).
 export interface AppearanceFile {
   variants: Record<string, (Appearance | null)[]>;
   mounts: Record<string, Record<string, Mount>>;
+  // Other looks a class may take in one camp, chosen by the player (see gameSkins in gameAppearances.ts).
+  skins?: Record<string, SkinSource[]>;
+}
+
+// An alternative look of a class in one camp: an appearance as the variants', with an id and a name for the choice.
+export interface SkinSource {
+  id: string;
+  name: string;
+  camp: number;
+  appearance: Appearance;
+}
+
+// A skin built for the game (gameSkins.json, by scripts/build-appearances.ts).
+export interface GameSkin {
+  id: string;
+  name: string;
+  camp: number;
+  character: GameAppearance;
 }
 
 // Personnage du jeu, construit d'après appearances.json par scripts/build-appearances.ts (gameAppearances.json) : corps
@@ -132,6 +163,8 @@ export interface GameAppearance {
   body: string;
   items: MountedItem[];
   mounts: Record<string, Mount>;
+  // Other files the model needs (its turning part), relative to public/models/: listed for prefetch and deployment.
+  extras?: string[];
 }
 
 export const EMPTY_APPEARANCES: AppearanceFile = { variants: {}, mounts: {} };
@@ -197,6 +230,13 @@ export function monsterModel(id: string): string {
 const CUSTOM = "custom:";
 export const CUSTOM_MODELS: Record<string, string> = {
   Gardien_DA: "Gardien",
+  Gardien_Aube: "Gardien de l’Aube (moulin, pilote)",
+  // The same, built in Blender as rigid pieces (scripts/build-windmill-guardian.py): nothing stretches.
+  Gardien_Aube_Pieces: "Gardien de l’Aube (moulin en pièces)",
+  // The ember watchers of the Dusk (scripts/build-ember-watchers.py), rigid pieces.
+  Gardien_Braise: "Gardien du Crépuscule (brasero)",
+  Arcaniste_Phare: "Arcaniste du Crépuscule (phare)",
+  Pretre_Bocal: "Prêtre du Crépuscule (bocal de braises)",
   Arcaniste_DA: "Arcaniste",
   Lame_DA: "Lame",
   Pretre_DA: "Prêtre",

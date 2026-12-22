@@ -1,6 +1,7 @@
 import catalogJson from "./appearanceCatalog.json";
 import {
   validArmSpread,
+  validWristTwist,
   validBrightness,
   PAIRED_SOCKETS,
   WEAPON_SLOTS,
@@ -112,6 +113,8 @@ export function sanitizedAppearance(appearance: Appearance): Appearance {
     itemColors: Object.keys(itemColors).length ? itemColors : undefined,
     brightness: validBrightness(appearance.brightness),
     armSpread: validArmSpread(appearance.armSpread),
+    wristRight: validWristTwist(appearance.wristRight),
+    wristLeft: validWristTwist(appearance.wristLeft),
   };
 }
 

@@ -279,6 +279,28 @@ Le corps est fait des pièces du trait (tête, halo, flammes de `takePiece`, pal
 `direction-artistique.md`. Leur boule de feu est un trait de base (`basicBolt`, palette `flamme`) qui part de devant
 leur visage ; une bouffée de flammes à leur apparition et à leur mort.
 
+## Les flammes portées (2026-12-22, `wornFlames.ts`)
+
+Le feu que porte un personnage : le panier sur la tête du Gardien Brasero (skin du Crépuscule) et la cage de son
+marteau (le Petit brasero). Même goutte et mêmes aplats que les braseros de l'arène (`flames.ts`) : cœur pâle face à
+la caméra, orange, pointe qui rougit, un halo doux (plus fort la nuit) et une lumière (`SpellLight`) sur le sol et les
+personnages.
+
+- **Toujours droit** : la flamme reste verticale quoi que fasse l'os ; seul son pied suit l'os ou l'objet.
+- **Elle ondule avec les mouvements** : chaque flamme mesure la vitesse de son pied, et sa pointe est tirée à
+  l'opposé (0,11 m par m/s, au plus 1,1 hauteur de flamme), par un ressort qui la fait dépasser un peu puis revenir.
+  Elle se couche en arrière à la course, fouette pendant un coup de marteau et se redresse en se balançant à l'arrêt.
+- Réglages par modèle (`BODY_FIRES`, points dans l'espace du modèle au repos) ou par objet du catalogue
+  (`ITEM_FIRES`, espace de l'objet) : pied et largeur de chaque flamme, taille du halo, portée et force de la lumière.
+- Le feu d'une arme disparaît avec elle (personnage pacifié). Pas de contour.
+- **Ombre** : les flammes projettent leur ombre au soleil, avec leur ondulation (`ShadowDepthWrapper` : la carte
+  d'ombres reprend leur propre shader).
+- **Braises** : quelques points incandescents (cœur blanc doré, bord orange puis rouge, lumière ajoutée) sortent des
+  flammes, montent en tourbillonnant, rapetissent en refroidissant et restent sur place quand le personnage bouge.
+  Des copies d'un même plan (une seule passe de dessin), pas un système de particules.
+- **Yeux en phares** (`EYE_BEAMS`) : deux faisceaux partent tout droit des yeux du Brasero, pâles à l'œil, couleur du
+  feu, effacés sur leurs bords et le long de leurs 2,6 m ; plus nets la nuit ; une petite lueur à chaque œil.
+
 ## Pour un nouveau sort
 
 1. Partir des mêmes briques (flamme, tête Fresnel, halo, ruban, étoile, bouffées) plutôt que de nouvelles particules.
