@@ -8,9 +8,10 @@
 - Branche **`guardian-catalogue`**, dernier commit : les skins du Gardien (Moulin, Brasero), **pas poussée**. `main`
   est la branche des PR.
 - Copie de travail propre au moment de la passation.
-- **Assets pas encore publiés** (`npm run assets:push`, **accord donné le 2026-12-22**, bloqué par la session AWS expirée : `aws login --profile lionnel-perso` puis relancer) : `Gardien_Aube_Sails.glb`,
-  `gardien-1-moulin.glb`, `gardien-2-brasero.glb`, `Bouclier_Porte_de_poele.glb`, `Marteau_Petit_brasero.glb` et
-  `UAL2.glb` (reconstruite avec `Sword_Heavy_B`). D'ici là, un test client échoue (fichiers manquants).
+- **Assets** : le bucket de dev est à jour (`npm run assets:push` fait le 2026-12-22 : Moulin, Brasero, armes, `UAL2.glb`
+  avec `Sword_Heavy_B`). **Reste le CDN de production** : `npm run deploy-assets` puis commiter
+  `assets-manifest.json`, quand on publiera ; d'ici là, le test client « Manifeste des assets » échoue (les 5 fichiers
+  des skins y manquent).
 - Serveurs de dev : `npm run dev:server` (2567) et `npm run dev:client` (5173). Labo des sorts :
   `http://localhost:5173/animation-lab.html`.
 - Tests : serveur 333/333, client 135/135, shared 42/42 (`npm test -w packages/<paquet>`).
