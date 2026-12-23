@@ -45,7 +45,8 @@ import { CAPES, mountCape } from "./swingingCape";
 import type { SpellLight } from "./spellLights";
 import { BODY_FIRES, EYE_BEAMS, ITEM_FIRES, ITEM_GLOWS, LAMP_BEAMS, mountEyeBeams, mountItemGlow, mountLampBeam, mountWornFire, type WornFire } from "./wornFlames";
 import { lightAsCharacter } from "./halfLight";
-import { MODEL_MOTIONS, applyModelMotion, softLanding, withStrikeHolds } from "./modelMotion";
+import { MODEL_MOTIONS, applyModelMotion, softLanding, withStrikeHolds, GLIDING_BONES, easeBones } from "./modelMotion";
+import { createLadleGesture, type LadleGesture } from "./ladleGesture";
 import { ANIMATION_EDITS, applyAnimationEdits, restRotations, type ClipEdit, type RestRotations } from "./animationEdits";
 import { TUNING } from "./tuning";
 import { GLTFLoaderAnimationStartMode } from "@babylonjs/loaders/glTF/glTFFileLoader";
@@ -674,6 +675,10 @@ export interface CharacterInstance {
   setLit?(lit: boolean): void;
   // A spell is being cast: its fires and lamp answer (see WornFire.setCasting).
   setCasting?(casting: boolean): void;
+  // The jar's own way of casting (see ladleGesture.ts).
+  ladle?: LadleGesture | null;
+  // It glides over the ground: no footsteps.
+  glides?: boolean;
   // Shows the weapons (true) or makes them vanish (false: pacified). Call it before setPlaying, which hides some.
   setArmed(armed: boolean): void;
   // Joue de son instrument (luth entre les mains, dague cachée) ou le remet en bandoulière. À appeler à chaque image :
@@ -1166,6 +1171,7 @@ export class CharacterAssets {
     const attachments: { key: string; node: TransformNode }[] = [];
     // Fires carried by the items and the body (see wornFlames.ts).
     const fires: WornFire[] = [];
+    let ladleFire: WornFire | undefined, jarFire: WornFire | undefined;
     const bodyMeshes = [...meshes];
     cleanup.push(() => fires.forEach((fire) => fire.dispose()));
     items.forEach((item, i) => {
@@ -1227,7 +1233,11 @@ export class CharacterAssets {
       // Fire carried by the item (the brazier hammer's embers), after its meshes: it is not one of them (no shadow,
       // no outline).
       const itemFire = ITEM_FIRES[item.key.replace(/@[^@]*$/, "")];
-      if (itemFire) fires.push(mountWornFire(this.scene, itemFire, attach, undefined, attach.getChildMeshes(false)));
+      if (itemFire) {
+        const fire = mountWornFire(this.scene, itemFire, attach, undefined, attach.getChildMeshes(false));
+        fires.push(fire);
+        ladleFire ??= fire;
+      }
       const itemGlow = ITEM_GLOWS[item.key.replace(/@[^@]*$/, "")];
       if (itemGlow) fires.push(mountItemGlow(this.scene, itemGlow, attach));
       // (Their shadows: see after the body's fires.)
@@ -1237,7 +1247,10 @@ export class CharacterAssets {
     // The embers painted on the body (the jar's belly) go out with the first one.
     for (const [i, bodyFire] of ((custom && BODY_FIRES[appearance.model.slice("custom:".length)]) || []).entries()) {
       const bodyFireBone = bodyFire.bone ? nodes.get(bodyFire.bone) : undefined;
-      if (bodyFireBone) fires.push(mountWornFire(this.scene, bodyFire, bodyFireBone, root, i === 0 ? bodyMeshes : []));
+      if (!bodyFireBone) continue;
+      const fire = mountWornFire(this.scene, bodyFire, bodyFireBone, root, i === 0 ? bodyMeshes : []);
+      fires.push(fire);
+      jarFire ??= fire;
     }
     // Beams out of its eyes (the brazier's, the lighthouse's), rigid on their bone: with the fires (night, disposal).
     const beamsDef = custom ? EYE_BEAMS[appearance.model.slice("custom:".length)] : undefined;
@@ -1275,6 +1288,11 @@ export class CharacterAssets {
         cleanup.push(() => cape.dispose());
       }
     }
+
+    // The jar dips its ladle into itself to cast.
+    const ladleAt = attachments.find((a) => a.key === "TwilightRift/Louche_Braises@right")?.node;
+    const ladle = custom && ladleAt && appearance.model === "custom:Pretre_Bocal" ? createLadleGesture(this.scene, root, nodes, ladleAt, jarFire, ladleFire) : null;
+    if (ladle) cleanup.push(() => ladle.dispose());
 
     // Instruments : pendant une animation de jeu, le luth quitte sa place (dans le dos) pour un repère qui suit les mains
     // (voir followHands), accroché au buste ; son placement « joué » s'y règle (onglet Placement, clé playKey). L'avant du
@@ -1352,6 +1370,7 @@ export class CharacterAssets {
     if (rest) applyAnimationEdits(this.scene, modelEdits, animations, bones, rest, editSources);
     if (editSources) cleanup.push(() => editSources.forEach((group) => group.dispose()));
     const pelvis = bones.get("pelvis");
+    if (motion?.glide) cleanup.push(easeBones(this.scene, GLIDING_BONES.map((name) => bones.get(name)).filter((bone): bone is TransformNode => !!bone)));
     if (motion?.trot?.hop && pelvis) cleanup.push(softLanding(this.scene, pelvis, animations.values()));
 
     // Écart des bras réglé dans l'éditeur, au repos et en déplacement.
@@ -1400,6 +1419,8 @@ export class CharacterAssets {
             for (const fire of fires) fire.setNight(night);
           }
         : undefined,
+      ladle,
+      glides: !!motion?.glide,
       setCasting: fires.length ? (casting) => fires.forEach((fire) => fire.setCasting?.(casting)) : undefined,
       setLit: fires.length ? (lit) => fires.forEach((fire) => fire.setLit(lit)) : undefined,
       // One light for all its fires (the characters get only a few, kept for the spells): the strongest, as bright as

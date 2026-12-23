@@ -38,6 +38,11 @@ export interface ModelMotion {
   // pelvis sinks more at each step (bob: its rise and fall scaled), and the body leans forward from the bottom of the
   // spine (lean, degrees). The strides and their cadence stay the clip's.
   heavy?: { torso: number; bob: number; lean: number };
+  // Glides over the ground instead of running or walking (decided on 2026-12-23 for the Dusk Arcanist's lighthouse, after
+  // its trot looked silly twice): lifted (height, meters), the whole body still and leaning the way it goes (lean,
+  // degrees; half at a walk), rising and falling slowly (bob, meters), the legs trailing behind (trail, degrees). Its
+  // changes of pose are eased (see easeBones).
+  glide?: { height: number; lean: number; bob: number; trail: number };
   // Auto-attack played from another clip of the libraries, whole body (decided on 2026-12-22 for the brazier: a heavy
   // overhead hammer blow instead of the tower's still turn), sped up or slowed down by speed. Not with towerStrike.
   attackClip?: { clip: string; speed?: number };
@@ -70,10 +75,9 @@ export const MODEL_MOTIONS: Record<string, ModelMotion> = {
   Gardien_Aube_Pieces: TOWER_MOTION,
   // The Dusk Guardian's brazier: the tower's strike, but it marches heavily (the trot of the tower looked silly on it).
   Gardien_Braise: { rigidTorso: false, heavy: { torso: 0.45, bob: 1.3, lean: 7 }, attackClip: { clip: "Sword_Heavy_B", speed: 0.85 } },
-  // The Dusk Arcanist's lighthouse, a tower too (on trial since 2026-12-22; without this entry it runs leaning like a
-  // human, its tunic swinging back off its legs): upright like the windmill, shorter steps (its knees came through the
-  // tunic), and the arms of the normal run, less ample. It keeps the class's attacks.
-  Arcaniste_Phare: { rigidTorso: true, trot: { legScale: 0.4, cadence: 1.8, arms: { swing: 0.6, lift: 0.1, tuck: 12 } }, sway: 6 },
+  // The Dusk Arcanist's lighthouse: a stiff tower on thin legs, it looked silly running (leaning like a human, then in
+  // the windmill's trot): a mage, it glides. It keeps the class's attacks.
+  Arcaniste_Phare: { rigidTorso: true, glide: { height: 0.2, lean: 13, bob: 0.035, trail: 16 } },
   // The Dusk Priest's ember jar (2026-12-23): a round body on short legs, it hops along (on trial; its first gait, a
   // waddle: legScale 0.55, cadence 1.8, no hop, sway 8).
   Pretre_Bocal: { rigidTorso: true, trot: { legScale: 0.7, cadence: 1.25, arms: { swing: 0.5, lift: 0.1, tuck: 0 }, hop: 0.16 }, sway: 5 },
@@ -102,6 +106,15 @@ export function applyModelMotion(
   for (const name of relaxed) {
     const group = animations.get(name);
     if (!group) continue;
+    if (motion.glide && name !== idle) {
+      const made = glided(scene, group, animations.get(idle), motion.glide, RUNS.test(name));
+      if (made) {
+        group.stop();
+        group.dispose();
+        animations.set(name, made);
+        continue;
+      }
+    }
     const trot = RUNS.test(name) ? motion.trot : undefined;
     const heavy = motion.heavy && name !== idle ? heavyFrame(group, motion.heavy.lean) : null;
     if (!motion.rigidTorso && !trot && !heavy) continue;
@@ -336,6 +349,115 @@ function swayAxis(group: AnimationGroup): Vector3 | null {
   const forward = Vector3.Cross(across, Vector3.Up());
   if (forward.lengthSquared() < 1e-8) return null;
   return Vector3.TransformNormal(forward, Matrix.Invert(spine.getWorldMatrix())).normalize();
+}
+
+// Seconds of a glide's loop, and its keys.
+const GLIDE_LOOP = 2.4;
+const GLIDE_KEYS = 24;
+// The bones whose poses are eased.
+export const GLIDING_BONES = ["pelvis", "thigh_l", "thigh_r", "calf_l", "calf_r", "foot_l", "foot_r"];
+
+const worldAt = (node: TransformNode) => {
+  const chain: TransformNode[] = [];
+  for (let n: TransformNode | null = node; n; n = n.parent as TransformNode | null) chain.unshift(n);
+  for (const n of chain) n.computeWorldMatrix(true);
+  return node.getAbsolutePosition().clone();
+};
+
+// The rotation of a bone at rest turned by degrees so that probe, below it, goes towards a direction of the world
+// (the model may be mirrored: the way round is measured).
+function leaned(bone: TransformNode, probe: TransformNode, towards: Vector3, degrees: number): Quaternion {
+  const rest = bone.rotationQuaternion!.clone();
+  const start = worldAt(probe);
+  const arm = start.subtract(worldAt(bone));
+  const axis = Vector3.TransformNormal(Vector3.Cross(arm, towards), Matrix.Invert(bone.getWorldMatrix())).normalize();
+  const turns = [1, -1].map((sign) => rest.multiply(Quaternion.RotationAxis(axis, (sign * degrees * Math.PI) / 180)));
+  const [a, b] = turns.map((turn) => {
+    bone.rotationQuaternion = turn;
+    return Vector3.Dot(worldAt(probe).subtract(start), towards);
+  });
+  bone.rotationQuaternion = rest;
+  worldAt(probe);
+  return a > b ? turns[0] : turns[1];
+}
+
+// A gait rebuilt as a glide (see ModelMotion.glide), the character at rest.
+function glided(scene: Scene, group: AnimationGroup, idle: AnimationGroup | undefined, glide: NonNullable<ModelMotion["glide"]>, run: boolean): AnimationGroup | null {
+  const node = (name: string) => group.targetedAnimations.find((t) => (t.target as { name?: string } | null)?.name === name)?.target as TransformNode | undefined;
+  const [pelvis, head, foot, toes, left, right] = ["pelvis", "Head", "foot_r", "ball_r", "thigh_l", "thigh_r"].map(node);
+  const parent = pelvis?.parent as TransformNode | null | undefined;
+  if (!pelvis?.rotationQuaternion || !parent || !head || !foot || !toes || !left || !right) return null;
+  const flat = (v: Vector3) => new Vector3(v.x, 0, v.z).normalize();
+  const forward = flat(worldAt(toes).subtract(worldAt(foot)));
+  const aside = flat(worldAt(right).subtract(worldAt(left)));
+  // The way it goes, by the clip's name.
+  const ahead = /Bwd/.test(group.name) ? -1 : /_(R|L|Right|Left)_Loop$/.test(group.name) && !/Fwd/.test(group.name) ? 0 : 1;
+  const across = /_(R|Right)_Loop$/.test(group.name) ? 1 : /_(L|Left)_Loop$/.test(group.name) ? -1 : 0;
+  const way = forward.scale(ahead).add(aside.scale(across)).normalize();
+  const back = way.scale(-1);
+  const share = run ? 1 : 0.5;
+  const poses = new Map<string, [Quaternion, Quaternion]>();
+  poses.set("pelvis", [leaned(pelvis, head, way, glide.lean * share), leaned(pelvis, head, way, glide.lean * share + 2)]);
+  for (const side of ["l", "r"]) {
+    const [thigh, calf, ankle, ball] = ["thigh", "calf", "foot", "ball"].map((name) => node(`${name}_${side}`));
+    if (!thigh?.rotationQuaternion || !calf?.rotationQuaternion || !ankle?.rotationQuaternion || !ball) continue;
+    // One leg more bent than the other: a figure, not a statue.
+    const more = side === "l" ? 1 : 0.45;
+    poses.set(thigh.name, [leaned(thigh, ankle, back, glide.trail * share * more), leaned(thigh, ankle, back, (glide.trail * more + 5) * share)]);
+    poses.set(calf.name, [leaned(calf, ankle, forward.scale(-1), glide.trail * 1.6 * share * more), leaned(calf, ankle, forward.scale(-1), (glide.trail * 1.6 * more + 6) * share)]);
+    poses.set(ankle.name, [leaned(ankle, ball, Vector3.Down(), 32 * share), leaned(ankle, ball, Vector3.Down(), 38 * share)]);
+  }
+  const up = Vector3.TransformNormal(Vector3.Up(), Matrix.Invert(parent.getWorldMatrix()));
+  const made = new AnimationGroup(group.name, scene);
+  for (const { animation, target } of group.targetedAnimations) {
+    if (!target) continue;
+    const bone = target as TransformNode;
+    const last = GLIDE_LOOP * animation.framePerSecond;
+    const at = (value: (wave: number) => unknown): IAnimationKey[] =>
+      Array.from({ length: GLIDE_KEYS + 1 }, (_, i) => ({ frame: (last * i) / GLIDE_KEYS, value: value(Math.sin((i / GLIDE_KEYS) * Math.PI * 2)) }));
+    const still = (value: unknown): IAnimationKey[] => [{ frame: 0, value: copy(value) }, { frame: last, value: copy(value) }];
+    const inIdle = idle?.targetedAnimations.find((t) => t.target === target && t.animation.targetProperty === animation.targetProperty);
+    const standing = inIdle ? inIdle.animation.evaluate(idle!.from) : animation.getKeys()[0]?.value;
+    if (standing === undefined) continue;
+    const pose = animation.targetProperty === "rotationQuaternion" ? poses.get(bone.name) : undefined;
+    const keys = pose
+      ? at((wave) => Quaternion.Slerp(pose[0], pose[1], 0.5 + wave / 2))
+      : bone.name === "pelvis" && animation.targetProperty === "position"
+        ? at((wave) => (standing as Vector3).add(up.scale(glide.height + glide.bob * wave)))
+        : still(TORSO.has(bone.name) && animation.targetProperty === "rotationQuaternion" ? (bone.rotationQuaternion ?? standing) : standing);
+    const next = new Animation(animation.name, animation.targetProperty, animation.framePerSecond, animation.dataType, animation.loopMode);
+    next.setKeys(keys);
+    made.addTargetedAnimation(next, target);
+  }
+  return made;
+}
+
+// How fast the eased bones follow (per second).
+const EASE = 11;
+
+// Lets some bones follow what the clips give with a little delay, instead of jumping from one clip's pose to the next's
+// (clips follow one another without blending). Returns what removes it.
+export function easeBones(scene: Scene, bones: TransformNode[]): () => void {
+  for (const bone of bones) bone.rotationQuaternion ??= Quaternion.FromEulerVector(bone.rotation);
+  const eased = bones.map((bone) => ({
+    bone,
+    // What the clip gives, and what was put in its place.
+    given: { position: bone.position.clone(), rotation: bone.rotationQuaternion!.clone() },
+    shown: { position: bone.position.clone(), rotation: bone.rotationQuaternion!.clone() },
+  }));
+  const observer = scene.onAfterAnimationsObservable.add(() => {
+    const k = 1 - Math.exp((-EASE * scene.getEngine().getDeltaTime()) / 1000);
+    for (const { bone, given, shown } of eased) {
+      // Untouched since: the clip is over or held, and still gives the same.
+      if (!bone.position.equals(shown.position)) given.position.copyFrom(bone.position);
+      if (!bone.rotationQuaternion!.equals(shown.rotation)) given.rotation.copyFrom(bone.rotationQuaternion!);
+      Vector3.LerpToRef(shown.position, given.position, k, shown.position);
+      Quaternion.SlerpToRef(shown.rotation, given.rotation, k, shown.rotation);
+      bone.position.copyFrom(shown.position);
+      bone.rotationQuaternion!.copyFrom(shown.rotation);
+    }
+  });
+  return () => scene.onAfterAnimationsObservable.remove(observer);
 }
 
 const HOP_KEYS = 32;

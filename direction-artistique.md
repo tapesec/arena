@@ -129,6 +129,9 @@ dépôt. Les principaux dossiers :
 - `spectateurs/planches/` : les planches des peuples (`aube.jpg`, `crepuscule-nuit.jpg`, `crepuscule-sauvage.jpg`), les
   planches de contrôle (`controle-serie-1.jpg` à `3`, `controle-modeles-1.jpg`) et les découpes par peuple
   (`*-crop.png`) ; un dossier par spectateur (`nain/`, `gobeline/`, `ogre/`…).
+- `peuple-ombre/` : recherche du 2026-12-23 (**proposition, rien de validé**) sur les **Ombres** en combattants du Crépuscule
+  (yeux ronds, cheveux de lumière, une couleur de lumière par classe) et sur deux peuples de l'Aube, les **Nuées** (cheveux
+  de nuage) et les **Réparés** (porcelaine et or). Mood board : `moodboard/index.html` ; images : `planches/`.
 - `elementaires-feu/` : `planche-1.jpg`, le design retenu `elementaire-4.jpg` et les modèles.
 - Autres : `boss-kraken/`, `avatar-troll/`, `essai-style/`, les décors (`chateau-aube/`, `forteresse-crepuscule/`,
   `pont-aube-crepuscule/`, `stele-*`), les insignes (`insigne-aube/`, `insigne-crepuscule/`), l'accueil et itch.io
@@ -165,7 +168,12 @@ dépôt. Les principaux dossiers :
 - **Bocal** (Prêtre) : feu follet **vert** (le feu orangé le faisait confondre avec le Brasero, et le vert dit « soin ») et gants de cuir (`scripts/tint-ember-jar.mjs`, corps et louche) ; cape courte et ronde, bleu-gris.
 - **Phare** (Arcaniste) : bandes pourpre et lilas clair, toit violet, surtout visible d'en haut (`recolor-model-hues.mjs` avec `"170-226=#b79ab8" "226-310=#4f1c52"`, puis `scripts/tint-lighthouse-roof.mjs`) ; cape en queue d'aronde ; bâton tenu à l'écart du visage.
 - Ces capes sont en code (`game/swingingCape.ts`), pas dans le modèle : la règle « pas de cape » vaut toujours pour Tripo.
-- **Cartes du salon** : `public/cards/<classe>-<camp>-<skin>.webp` (432×592) et `-buste` (300×354), à déclarer dans `hud/ClassPortrait.tsx`. Faites par ElevenLabs (`gemini-nano-banana-3`) d'après une capture du jeu et une carte existante pour le style ; images et recadrage dans `tripo-out/veilleurs-braise/cartes/` (`recadre.py`). Le Moulin n'a pas encore la sienne.
+- **Cartes du salon** : `public/cards/<classe>-<camp>-<skin>.webp` (432×592) et `-buste` (300×354), à déclarer dans `hud/ClassPortrait.tsx`. Faites par ElevenLabs (`gemini-nano-banana-3`) d'après une capture du jeu et une carte existante pour le style ; images et recadrage dans `tripo-out/veilleurs-braise/cartes/` (`recadre.py`). Le Moulin a la sienne (`gardien-0-moulin`).
+
+**Gestes propres aux veilleurs** (2026-12-23) :
+- **Bocal** : il lance ses sorts à la **louche** (`game/ladleGesture.ts`) : il la plonge dans son propre bocal, remue, la ressort pleine et la jette. Le liquide, le feu et le contenu de la louche prennent la couleur du sort (`SPELL_TINTS`) : vert pour les soins, or pour Châtiment, or pâle pour l'Onde sacrée, bleu pour le Pas de lumière. La louche doit se lire comme une louche : bol creux ouvert vers le haut, manche coudé, au repos aussi (l'ancienne, bol dans l'axe du manche, ressemblait à une ventouse). Préparée par `prepare-tripo-weapon.mjs … ladle 0.95 grip=0.3`, puis `tint-ember-jar.mjs` ; fichiers `tripo-out/veilleurs-braise/arme-bocal/Louche_v2*`.
+- **Phare** : il **glisse** au-dessus du sol, penché en avant, jambes à la traîne, sans bruit de pas (`glide` dans `game/modelMotion.ts`) ; le trot faisait ridicule.
+- **Brasero** : flammes recentrées dans le panier, marteau tenu à l'écart du visage.
 
 Les spectateurs de l'arène sont vus de loin et nombreux : une fois alignés, `node scripts/lighten-spectators.mjs <modèle.glb>…` les ramène à 3 000 triangles et une texture de 512 px (un modèle déjà allégé est laissé tel quel).
 

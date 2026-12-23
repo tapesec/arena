@@ -226,8 +226,8 @@ export class GameAudio {
 
   update(dt: number, players: Iterable<PlayerVisual>, self: PlayerVisual | undefined, phase: MatchPhase, timeLeft: number, winner: number) {
     for (const player of players) {
-      // (The summoned elementals fly: no steps.)
-      if (!player.state.owner) this.footsteps(player, player === self, dt);
+      // (The summoned elementals fly, the lighthouse glides: no steps.)
+      if (!player.state.owner && !player.character?.glides) this.footsteps(player, player === self, dt);
     }
 
     // Battement de cœur quand la vie est basse.

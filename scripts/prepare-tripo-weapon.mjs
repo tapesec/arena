@@ -4,7 +4,7 @@
 // they glow like the ember watchers' heads; for a staff, the
 // saturated blue-violet of its crystal.
 //
-// Usage: node scripts/prepare-tripo-weapon.mjs <tripo export>.glb <out>.glb <hammer|shield|staff> [size in meters] [flip] [stretch=A:B:F]... [grip=G]
+// Usage: node scripts/prepare-tripo-weapon.mjs <tripo export>.glb <out>.glb <hammer|shield|staff|ladle> [size in meters] [flip] [stretch=A:B:F]... [grip=G]
 //   hammer: the longest axis becomes +Y, the head (the wider end) up, the whole length = size (default 0.95), the grip
 //           at 18% of the length from the bottom of the haft (or at grip=G; stretch works too, as for a staff).
 //   shield: the thinnest axis becomes Z, the face looking along -Z (as the Hearthfold shields), the width = size
@@ -12,7 +12,9 @@
 //   staff:  as the hammer, the whole length = size (default 1.58, as the game's staffs). stretch: the part of the shaft
 //           from A to B (0 bottom, 1 top, as generated) made F times as long, for a longer shaft under the same head;
 //           grip: where it is held (0 to 1, as generated, default 0.4).
-// Dusk Priest's ember ladle: hammer 0.85 grip=0.24
+//   ladle:  the haft (not the longest axis: it leaves the bowl at an angle) becomes +Y, the bowl up it, its opening
+//           turned towards +Z; the whole length = size, the grip as a staff's. Prints the bowl's middle.
+// Dusk Priest's ladle: ladle 0.95 grip=0.3
 // Dusk Arcanist's staff: staff 1.58 stretch=0.14:0.31:1.9 stretch=0.485:0.55:1.6 grip=0.4
 import { readFileSync } from "node:fs";
 import { NodeIO } from "@gltf-transform/core";
@@ -25,16 +27,16 @@ const [source, out, kind, ...rest] = process.argv.slice(2);
 const flip = rest.includes("flip");
 const sizeArg = rest.find((a) => /^[\d.]+$/.test(a));
 const stretches = rest.filter((a) => a.startsWith("stretch=")).map((a) => a.slice(8).split(":").map(Number));
-const grip = Number(rest.find((a) => a.startsWith("grip="))?.slice(5) ?? (kind === "staff" ? 0.4 : 0.18));
+const grip = Number(rest.find((a) => a.startsWith("grip="))?.slice(5) ?? (kind === "staff" ? 0.4 : kind === "ladle" ? 0.3 : 0.18));
 const unknown = rest.find((a) => a !== "flip" && a !== sizeArg && !/^(stretch=[\d.]+:[\d.]+:[\d.]+|grip=[\d.]+)$/.test(a));
 if (unknown) throw new Error(`unknown option: ${unknown}`);
-const size = Number(sizeArg ?? ({ hammer: 0.95, shield: 0.75, staff: 1.58 })[kind]);
+const size = Number(sizeArg ?? ({ hammer: 0.95, shield: 0.75, staff: 1.58, ladle: 0.95 })[kind]);
 if (!(size > 0)) throw new Error(`size: ${sizeArg}`);
 if (stretches.some(([a, b, f]) => !(a >= 0 && a < b && b <= 1 && f > 0))) throw new Error("stretch=A:B:F needs 0 <= A < B <= 1 and F > 0");
 if (!(grip >= 0 && grip <= 1)) throw new Error("grip is from 0 to 1");
 if (kind === "shield" && rest.some((a) => /^(stretch|grip)=/.test(a))) throw new Error("stretch and grip are not for a shield");
-if (!source || !out || !["hammer", "shield", "staff"].includes(kind)) {
-  throw new Error("usage: node scripts/prepare-tripo-weapon.mjs <in>.glb <out>.glb <hammer|shield|staff> [size] [flip] [stretch=A:B:F]... [grip=G]");
+if (!source || !out || !["hammer", "shield", "staff", "ladle"].includes(kind)) {
+  throw new Error("usage: node scripts/prepare-tripo-weapon.mjs <in>.glb <out>.glb <hammer|shield|staff|ladle> [size] [flip] [stretch=A:B:F]... [grip=G]");
 }
 
 const decoderSource = readFileSync(new URL("../node_modules/@babylonjs/core/assets/meshopt/meshopt_decoder.js", import.meta.url), "utf8");
@@ -94,7 +96,21 @@ if (kind !== "shield") {
   const band = (hi - lo) * 0.2;
   if (spread(lo, lo + band) > spread(hi - band, hi)) Y = Y.map((v) => -v);
   // Keep the turn about the haft as Tripo modelled it: the source +Z, made perpendicular to the haft.
-  Z = norm([0, 0, 1].map((v, k) => v - Y[2] * Y[k]));
+  let side = [0, 0, 1];
+  if (kind === "ladle") {
+    // The haft alone: the line through the middles of two slices of it, away from the bowl.
+    const at = points.map((p) => dot(p, Y));
+    const [low, high] = [Math.min(...at), Math.max(...at)];
+    const middle = (from, to) => {
+      const slice = points.filter((_, i) => at[i] >= low + from * (high - low) && at[i] <= low + to * (high - low));
+      return [0, 1, 2].map((k) => slice.reduce((s, p) => s + p[k], 0) / slice.length);
+    };
+    const [a, b] = [middle(0.12, 0.25), middle(0.4, 0.55)];
+    Y = norm(b.map((v, k) => v - a[k]));
+    // Tripo keeps it as in the picture: the bowl open towards the sky.
+    side = [0, 1, 0];
+  }
+  Z = norm(side.map((v, k) => v - dot(side, Y) * Y[k]));
   X = norm(cross(Y, Z));
 } else {
   // Tripo models the face towards +Z; our shields (as the Hearthfold ones) show it along -Z.
@@ -181,4 +197,9 @@ for (const material of root.listMaterials()) {
 
 await io.write(out, doc);
 const sizeOut = [0, 1, 2].map((k) => ((max[k] - min[k]) * scale).toFixed(2));
+if (kind === "ladle") {
+  const bowl = placed.filter((p) => p[1] > max[1] - 0.3 * (max[1] - min[1])).map((p) => p.map((v, k) => (v + offset[k]) * scale));
+  const mid = [0, 1, 2].map((k) => (Math.min(...bowl.map((p) => p[k])) + Math.max(...bowl.map((p) => p[k]))) / 2);
+  console.log(`bowl around ${mid.map((v) => v.toFixed(3)).join(" ")}, up to ${Math.max(...bowl.map((p) => p[2])).toFixed(3)} on its open side`);
+}
 console.log(`${kind} ${out}: ${sizeOut.join(" x ")} m (x y z)`);

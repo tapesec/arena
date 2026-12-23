@@ -2063,9 +2063,9 @@ export class Game {
     return [...this.players.values()].filter((p) => p !== self && p.state.team === self.state.team && !p.state.owner);
   }
 
-  // The characters walking (not the summoned elementals, who fly).
+  // The characters walking (not the summoned elementals, who fly, nor those who glide).
   private *walkers(): Iterable<PlayerVisual> {
-    for (const player of this.players.values()) if (!player.state.owner) yield player;
+    for (const player of this.players.values()) if (!player.state.owner && !player.character?.glides) yield player;
   }
 
   // The ice walls standing, as lines on the ground (what the predicted movement is held behind). Rebuilt only when the

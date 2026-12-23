@@ -25,6 +25,7 @@ import { CharacterAnimator, type Reaction } from "./CharacterAnimator";
 import { INSTRUMENT_ANIMATIONS, hasCharacterModel, outline, type CharacterAssets, type CharacterInstance } from "./characterAssets";
 import { campOf, chosenSkin, gameCharacter, skinVersion } from "./gameAppearances";
 import { ServerGlide } from "./glide";
+import { castTimeOf } from "./abilityAnimations";
 import { SHOT_CLIP, createShotGesture, liveBonePosition, type ShotGesture } from "./shotGesture";
 import { BODY_CENTER } from "./codeVisuals";
 import { shootsBolts } from "./spellFx";
@@ -475,6 +476,8 @@ export class PlayerVisual {
   // Where a hand is now, or else its chest: the free one (that throws the bolts, the left), or the one holding the
   // staff (the right, raised as a spell is cast).
   handPosition(out: Vector3, which: "free" | "staff" = "free"): Vector3 {
+    // The jar's spells leave from its ladle.
+    if (which === "staff" && this.model?.ladle?.bowlPosition(out)) return out;
     const hand = which === "free" ? this.shot?.hand : this.model?.bones.get("hand_r");
     if (hand && !hand.isDisposed()) return out.copyFrom(liveBonePosition(hand));
     return out.copyFrom(this.root.getAbsolutePosition()).addInPlaceFromFloats(0, BODY_CENTER, 0);
@@ -484,6 +487,7 @@ export class PlayerVisual {
     // Le Kraken tire d'une tentacule (elle fouette) : son projectile part de sa pointe (voir launchAnchor).
     if (this.boss && abilityId === "krakenBolt") this.boss.shoot();
     this.animator?.ability(abilityId);
+    if (this.isAlive) this.character?.ladle?.release(abilityId, castTimeOf(abilityId) <= 0);
   }
 
   // A fire elemental: where its fireballs leave from (null for the others), and its glow.
@@ -512,6 +516,7 @@ export class PlayerVisual {
 
   // Incantation interrompue : le geste du sort s'arrête.
   interruptCast(byHit = false) {
+    this.character?.ladle?.cancel();
     if (this.isAlive) this.animator?.interruptCast(byHit);
     else this.animator?.interruptCast();
   }
@@ -695,6 +700,11 @@ export class PlayerVisual {
     this.character?.setLit?.(this.isAlive);
     const casting = this.state.castAbility !== "";
     this.character?.setCasting?.(this.isAlive && casting);
+    const ladle = this.character?.ladle;
+    if (ladle) {
+      if (!this.isAlive || this.hasEffect("stun") || this.hasEffect("pacified")) ladle.cancel();
+      else ladle.update(this.state.castAbility, this.state.castSeq, this.state.castElapsed, this.state.castDuration);
+    }
     this.updateGuardCone();
     // Held by a heavy blow (hitStop): the animator would start walking or idling again.
     if (performance.now() < this.frozenUntil) return;

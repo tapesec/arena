@@ -1,3 +1,5 @@
+import { MaterialPluginBase } from "@babylonjs/core/Materials/materialPluginBase";
+import type { UniformBuffer } from "@babylonjs/core/Materials/uniformBuffer";
 import { Constants } from "@babylonjs/core/Engines/constants";
 import { Effect } from "@babylonjs/core/Materials/effect";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
@@ -223,6 +225,8 @@ export interface WornFireDef {
   light: { radius: number; intensity: number };
   // Its colors (default: an ordinary fire).
   tint?: FireTint;
+  // Its colors change with the spells (see WornFire.setTint): materials of its own.
+  changes?: boolean;
   // Its flames cast a shadow on the ground (default: yes).
   shadow?: boolean;
   // Embers rising out of it: how many a second, their size (carrier's units) and how fast they rise (m/s).
@@ -244,6 +248,9 @@ const WISP: FireTint = { color: Color3.FromHexString("#4fe08c"), tip: Color3.Fro
 // While its bearer casts (see WornFire.setCasting): the flames grow by this share, and how fast they do (per second).
 const CAST_GROWTH = 0.6;
 const CAST_EASE = 7;
+// How fast a fire takes another color, and fills or empties (per second).
+const TINT_EASE = 7;
+const LEVEL_EASE = 14;
 // Trailing: meters the tip lags per meter per second of its foot, at most this many flame heights, and how fast it
 // catches up (a spring: stiffness and damping per second).
 const LAG = 0.11;
@@ -258,18 +265,18 @@ const GLOW_DAY = 0.5;
 const GLOW_NIGHT = 0.75;
 
 // By full model (key of CUSTOM_MODELS): the brazier on the Dusk Guardian's head (Gardien_Braise, measured on its
-// basket: rim at 1.75 to 1.8, centred at z -0.13, 0.6 across).
+// basket at 1.7: centred at z 0.02, 0.96 across; its back uprights alone go higher, which once passed for its middle).
 export const BODY_FIRES: Record<string, WornFireDef[]> = {
   Gardien_Braise: [
     {
     bone: "Head",
     flames: [
-      { at: [0, 1.66, -0.12], size: 0.46 },
-      { at: [0.24, 1.68, -0.02], size: 0.3 },
-      { at: [-0.24, 1.68, -0.04], size: 0.3 },
-      { at: [0.14, 1.7, -0.34], size: 0.26 },
-      { at: [-0.15, 1.7, -0.33], size: 0.27 },
-      { at: [0.02, 1.69, 0.14], size: 0.24 },
+      { at: [0, 1.66, 0.01], size: 0.46 },
+      { at: [0.24, 1.68, 0.11], size: 0.3 },
+      { at: [-0.24, 1.68, 0.09], size: 0.3 },
+      { at: [0.14, 1.7, -0.21], size: 0.26 },
+      { at: [-0.15, 1.7, -0.2], size: 0.27 },
+      { at: [0.02, 1.69, 0.27], size: 0.24 },
     ],
     halo: 1.6,
     light: { radius: 3.2, intensity: 0.6 },
@@ -290,6 +297,7 @@ export const BODY_FIRES: Record<string, WornFireDef[]> = {
       light: { radius: 2.8, intensity: 0.45 },
       embers: { rate: 6, size: 0.065, rise: 0.9 },
       tint: WISP,
+      changes: true,
     },
   ],
 };
@@ -395,16 +403,17 @@ export const ITEM_FIRES: Record<string, WornFireDef> = {
     light: { radius: 2.2, intensity: 0.4 },
     embers: { rate: 4, size: 0.06, rise: 1 },
   },
-  // The Dusk Priest's ladle, full of embers taken from its own jar (bowl's rim at 0.65, 0.16 in radius).
+  // The Dusk Priest's ladle, full of what glows in its own jar (the bowl opens towards +Z: its rim at z 0 to 0.09, 0.15 in radius around y 0.52).
   "TwilightRift/Louche_Braises": {
     flames: [
-      { at: [0, 0.6, 0], size: 0.13 },
-      { at: [0.05, 0.6, 0.04], size: 0.08 },
+      { at: [0, 0.52, 0.01], size: 0.13 },
+      { at: [0.06, 0.48, 0.01], size: 0.08 },
     ],
     halo: 0.55,
     light: { radius: 1.8, intensity: 0.25 },
     embers: { rate: 3, size: 0.05, rise: 0.8 },
     tint: WISP,
+    changes: true,
   },
 };
 
@@ -416,6 +425,11 @@ export interface WornFire {
   setLit(lit: boolean): void;
   // Its bearer casts a spell: the fire swells, the lighthouse gathers its beams ahead.
   setCasting?(casting: boolean): void;
+  // Takes these colors (null: its own again), what is painted on its bearer with it (def.changes only).
+  setTint?(tint: FireTint | null): void;
+  // How full of fire it is (0 to 1), and a burst of embers.
+  setLevel?(level: number): void;
+  splash?(embers: number): void;
   lights(out: SpellLight[]): void;
   dispose(): void;
 }
@@ -540,7 +554,13 @@ let shape: ReturnType<typeof dropShape> | null = null;
 // points are in the model's space). painted: the meshes with embers in their texture (its emissive map), which go dark
 // and light up with the fire.
 export function mountWornFire(scene: Scene, def: WornFireDef, carrier: TransformNode, root?: TransformNode, painted: AbstractMesh[] = []): WornFire {
-  const tint = def.tint ?? FIRE;
+  const own = def.tint ?? FIRE;
+  const tint: FireTint = def.changes ? { color: own.color.clone(), tip: own.tip.clone(), light: own.light.clone() } : own;
+  let goal = own;
+  // How far the paint on its bearer is from its own colors (0 to 1).
+  let changed = 0;
+  let level = 1;
+  let full = 1;
   const shared = sharedMaterials(scene, tint);
   shape ??= dropShape();
   const scale = new Vector3();
@@ -594,7 +614,7 @@ export function mountWornFire(scene: Scene, def: WornFireDef, carrier: Transform
   const embers: Ember[] = [];
   let emberDue = 0;
 
-  const shine = ownShine(painted);
+  const shine = ownShine(painted, def.changes ? tint : undefined);
   let night = 0;
   let shown = false;
   let disposed = false;
@@ -614,11 +634,25 @@ export function mountWornFire(scene: Scene, def: WornFireDef, carrier: Transform
     // down into its foot.
     glow = stepLit(glow, lit, frame);
     swell += ((casting && lit ? 1 : 0) - swell) * (1 - Math.exp(-CAST_EASE * frame));
-    shine.dim(glow * (1 + CAST_GROWTH * swell));
+    level += (full - level) * (1 - Math.exp(-LEVEL_EASE * frame));
+    if (def.changes && (goal !== own || changed > 0)) {
+      const k = 1 - Math.exp(-TINT_EASE * frame);
+      for (const part of ["color", "tip", "light"] as const) Color3.LerpToRef(tint[part], goal[part], k, tint[part]);
+      changed += ((goal === own ? 0 : 1) - changed) * k;
+      if (goal === own && changed < 0.01) {
+        changed = 0;
+        for (const part of ["color", "tip", "light"] as const) tint[part].copyFrom(own[part]);
+      }
+      shared.flame.setColor3("color", tint.color).setColor3("tip", tint.tip);
+      shared.halo.setColor3("color", tint.color);
+      (shared.ember.material as ShaderMaterial).setColor3("color", tint.color).setColor3("tip", tint.tip);
+      shine.change(changed);
+    }
+    shine.dim(glow * (0.25 + 0.75 * level) * (1 + CAST_GROWTH * swell));
     shown = carrier.isEnabled() && glow > 0;
     for (const flame of flames) {
       flame.mesh.setEnabled(shown);
-      flame.mesh.scaling.setAll(flame.base * (0.15 + 0.85 * glow) * (1 + CAST_GROWTH * swell));
+      flame.mesh.scaling.setAll(flame.base * (0.15 + 0.85 * glow * level) * (1 + CAST_GROWTH * swell));
       if (!shown) {
         flame.started = false;
         continue;
@@ -696,7 +730,7 @@ export function mountWornFire(scene: Scene, def: WornFireDef, carrier: Transform
       halo.setEnabled(shown);
       if (shown) {
         halo.position.copyFrom(haloAnchor.getAbsolutePosition());
-        halo.metadata.haloStrength = (HALO_DAY + (HALO_NIGHT - HALO_DAY) * night) * glow * (0.92 + 0.08 * Math.sin(performance.now() / 70));
+        halo.metadata.haloStrength = (HALO_DAY + (HALO_NIGHT - HALO_DAY) * night) * glow * level * (0.92 + 0.08 * Math.sin(performance.now() / 70));
       }
     }
   });
@@ -715,11 +749,20 @@ export function mountWornFire(scene: Scene, def: WornFireDef, carrier: Transform
     setCasting: (value) => {
       casting = value;
     },
+    setTint: (value) => {
+      if (def.changes) goal = value ?? own;
+    },
+    setLevel: (value) => {
+      full = value;
+    },
+    splash: (count) => {
+      if (shown && lit) emberDue += count;
+    },
     lights: (out) => {
       if (!shown || def.light.intensity <= 0) return;
       const p = haloAnchor.getAbsolutePosition();
       const flicker = 0.85 + 0.1 * Math.sin(performance.now() / 83) + 0.05 * Math.sin(performance.now() / 37);
-      out.push({ x: p.x, y: p.y, z: p.z, radius: def.light.radius, intensity: def.light.intensity * flicker * glow * (1 + CAST_GROWTH * swell), color: tint.light });
+      out.push({ x: p.x, y: p.y, z: p.z, radius: def.light.radius, intensity: def.light.intensity * flicker * glow * level * (1 + CAST_GROWTH * swell), color: tint.light });
     },
     dispose: () => {
       if (disposed) return;
@@ -896,20 +939,74 @@ export function mountLampBeam(scene: Scene, def: LampBeamDef, bone: TransformNod
   };
 }
 
+// The liquid of the jar and what glows in the ladle, painted green (see scripts/tint-ember-jar.mjs), in the colors of a
+// spell: what is green in the texture (nothing else is on these models) takes them, its light and dark kept.
+const LIQUID_CODE = (color: string) => `{
+  float wet = smoothstep(0.006, 0.03, ${color}.g - ${color}.r) * smoothstep(-0.02, 0.01, ${color}.g - ${color}.b) * liquidAmount;
+  float wetLight = dot(${color}.rgb, vec3(0.2126, 0.7152, 0.0722));
+  vec3 wetTone = wetLight < 0.3 ? mix(liquidDark * 0.25, liquidColor * 0.75, wetLight / 0.3) : mix(liquidColor * 0.75, mix(liquidColor, vec3(1.0), 0.6), min(1.0, (wetLight - 0.3) / 0.6));
+  ${color}.rgb = mix(${color}.rgb, wetTone, wet);
+}`;
+const LIQUID_UNIFORMS = [
+  { name: "liquidColor", size: 3, type: "vec3" },
+  { name: "liquidDark", size: 3, type: "vec3" },
+  { name: "liquidAmount", size: 1, type: "float" },
+];
+class LiquidPlugin extends MaterialPluginBase {
+  amount = 0;
+  private readonly linear = new Color3();
+  constructor(
+    material: PBRMaterial,
+    private tint: FireTint,
+  ) {
+    super(material, "Liquid", 190, undefined, true, true);
+    this.doNotSerialize = true;
+  }
+  override getClassName() {
+    return "LiquidPlugin";
+  }
+  override isCompatible(shaderLanguage: number) {
+    return shaderLanguage === 0;
+  }
+  override getUniforms() {
+    return { ubo: LIQUID_UNIFORMS, fragment: LIQUID_UNIFORMS.map(({ name, type }) => `uniform ${type} ${name};\n`).join("") };
+  }
+  override bindForSubMesh(uniformBuffer: UniformBuffer) {
+    this.tint.color.toLinearSpaceToRef(this.linear);
+    uniformBuffer.updateColor3("liquidColor", this.linear);
+    this.tint.tip.toLinearSpaceToRef(this.linear);
+    uniformBuffer.updateColor3("liquidDark", this.linear);
+    uniformBuffer.updateFloat("liquidAmount", this.amount);
+  }
+  override getCustomCode(shaderType: string): { [pointName: string]: string } | null {
+    if (shaderType !== "fragment") return null;
+    return { CUSTOM_FRAGMENT_UPDATE_ALBEDO: LIQUID_CODE("surfaceAlbedo"), CUSTOM_FRAGMENT_BEFORE_FINALCOLORCOMPOSITION: LIQUID_CODE("finalEmissive") };
+  }
+}
+
 // The meshes' own copies of the materials that shine (shared with the same thing on other characters), to dim them.
-function ownShine(meshes: AbstractMesh[]) {
+// liquid: the colors the green paint takes as the fire changes (see change).
+function ownShine(meshes: AbstractMesh[], liquid?: FireTint) {
+  const paints: LiquidPlugin[] = [];
   const copies = new Map<PBRMaterial, { copy: PBRMaterial; full: Color3 }>();
   for (const mesh of meshes) {
     const source = mesh.material;
     if (!(source instanceof PBRMaterial) || !source.emissiveTexture) continue;
     let own = copies.get(source);
-    if (!own) copies.set(source, (own = { copy: source.clone(`${source.name}-glow`), full: source.emissiveColor.clone() }));
+    if (!own) {
+      copies.set(source, (own = { copy: source.clone(`${source.name}-glow`), full: source.emissiveColor.clone() }));
+      if (liquid) paints.push(new LiquidPlugin(own.copy, liquid));
+    }
     mesh.material = own.copy;
   }
   return {
     // 1: as bright as made, 0: dark.
     dim: (glow: number) => {
       for (const { copy, full } of copies.values()) full.scaleToRef(glow, copy.emissiveColor);
+    },
+    // 0: as painted, 1: in the colors of liquid.
+    change: (amount: number) => {
+      for (const paint of paints) paint.amount = amount;
     },
     // The copies' textures are light copies too, which share their image with the original's.
     dispose: () => {

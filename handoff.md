@@ -36,8 +36,12 @@
   `pretre-2-bocal.glb`, `Louche_Braises.glb` (`npm run assets:push` après accord).
 - **Pour revenir en arrière** (`~/devProject/tripo-out/veilleurs-braise/`) : `bocal-tripo/Pretre_Bocal_ambre-jeu.glb`,
   `arme-bocal/Louche_Braises_ambre-jeu.glb`, `phare-tripo/Arcaniste_Phare_pourpre.glb`, `brasero-tripo/Gardien_Braise.glb`.
-- À voir : gestes de sort propres au Bocal et au Phare (encore ceux de la classe), flammes de main du Prêtre restées
-  dorées, carte du Moulin, rendu sur un vrai téléphone.
+- **Deuxième lot** : geste de la louche et liquide à la couleur du sort (Bocal), nouvelle louche, Phare qui glisse, flammes et
+  marteau du Brasero recentrés, carte du Moulin ; voir « Gestes propres aux veilleurs » dans `direction-artistique.md`.
+  Ancienne louche verte : `arme-bocal/Louche_Braises_follet.glb`.
+- **Nouveaux peuples (Ombres, Nuées, Réparés) : recherche faite, en attente des choix du concepteur** :
+  `~/devProject/tripo-out/peuple-ombre/moodboard/index.html`.
+- À voir : geste de sort propre au Phare (encore celui de la classe), rendu sur un vrai téléphone.
 
 ## Dernière session (2026-12-22)
 
@@ -54,10 +58,8 @@
   Options ajoutées : `clean-arms` (`align-tripo-skeleton.mjs`) et `hem`, `shoulder`, `elbow`, `elbow-joint`
   (`split-rigid-limbs.py`, commande du Phare en tête du script). Ancien modèle et planches de contrôle dans
   `~/devProject/tripo-out/veilleurs-braise/phare-tripo/`. Vu dans
-  l'onglet Retouche du labo et en 3v3 local. **Trot du Moulin à l'essai** (entrée `Arcaniste_Phare` de
-  `MODEL_MOTIONS` ; la retirer pour revenir à la course penchée) : pas plus courts que ceux du Moulin et bras
-  de la course normale en moins ample et serrés contre le corps (`trot.arms`) ; le genou qui monte traverse encore un peu la tunique. Allure à
-  valider par le concepteur, le tout relu par un autre agent (priorité des sorts sur les taches du phare corrigée ensuite).
+  l'onglet Retouche du labo et en 3v3 local. **Il glisse** (`glide`, entrée `Arcaniste_Phare` de
+  `MODEL_MOTIONS`) : le trot du Moulin, essayé puis jugé ridicule, est abandonné. Allure à valider par le concepteur.
   **Projecteur tournant** (`LAMP_BEAMS`, `wornFlames.ts`) : deux faisceaux opposés et leurs taches au sol ; vus en 3v3 local (coût mesuré le 2026-12-23 : dans
   le bruit sur Mac, 8 appels de dessin par Phare ; téléphone non mesuré) ; le labo ne montre pas la tache au sol. **Bâton-lentille** (`TwilightRift/Baton_Croissant`, main droite) :
   croissant de fer et cristal bleu-violet lumineux ; images et modèle dans `tripo-out/veilleurs-braise/arme-phare/`,
