@@ -156,8 +156,8 @@ export class WorldOverlay {
         merged.amount! += amount;
         merged.text = `${match![1]}${merged.amount}`;
         merged.element.textContent = merged.text;
-        // A new hit added to one of the local player's numbers: it pops again.
-        if (merged.popAt !== null && merged.age >= 0) merged.popAt = merged.age;
+        // Something of the local player's added to the number: it pops (again).
+        if (pop && !REDUCED_MOTION) merged.popAt = Math.max(0, merged.age);
         return;
       }
     } else if (!match && this.texts.some((other) => other.text === text && other.style === style && near(other, DUPLICATE_WINDOW))) {

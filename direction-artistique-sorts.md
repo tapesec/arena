@@ -90,7 +90,8 @@ Dans une mêlée, il faut savoir d'un coup d'œil de quel camp vient un sort. Le
 l'élément (feu orange, trait violet de l'Arcaniste) ; le **bord** prend celle du camp du lanceur : or pour l'Aube,
 violet pour le Crépuscule (`CAMP_EDGES`). Cela touche la lueur du ruban, le tour du halo et le contour de la tête.
 Un effet demande sa palette par `campPalette(palette, camp)` ; la lumière jetée sur le sol reste celle de l'élément.
-- Fait : traits de base, Boule de feu (avec le bord de son anneau au sol), élémentaires de feu et leurs tirs.
+- Pour ces sorts seulement : traits de base, Boule de feu (avec le bord de son anneau au sol), élémentaires de feu et leurs
+  tirs. Pas les autres (décision du concepteur, 2026-12-23).
 - Le blanc est réservé aux instants (impact, tête en vol) : un corps qui reste à l'écran l'adoucit (`pale`, 0,45 pour les
   élémentaires).
 

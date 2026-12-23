@@ -2143,8 +2143,8 @@ export class Game {
       const side = enemy ? "enemy" : player === this.self ? "self" : "ally";
       // Le Kraken encore sous l'eau pendant son arrivée : pas de nom au-dessus de l'étang vide.
       if (player.sessionId === BOSS_ID && this.bossIntro && this.bossIntro.emergence < 0.6) continue;
-      // A summoned elemental of our side: no nameplate (three of them would hide the fight), unless it is our target.
-      const quiet = !!player.state.owner && !enemy && player.sessionId !== this.targetId;
+      // A summoned elemental, of either side: no nameplate (three of them would hide the fight), unless it is our target.
+      const quiet = !!player.state.owner && player.sessionId !== this.targetId;
       this.overlay.setBadge(player.sessionId, player.root, quiet ? "" : classId, label, side, player.isAlive, player.sessionId === this.targetId ? this.targetMark(player, targetBlocked) : null);
       // Incantation d'un ennemi, sous son nom (la sienne et celle d'un allié se lisent dans les cadres).
       const casting = enemy && player.isAlive ? player.state.castAbility : "";

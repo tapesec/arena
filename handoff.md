@@ -88,9 +88,9 @@
   dessinée au démarrage, code du shader derrière le `define` `ARENA_FLOOR` (absent des autres cartes). Coût dans le bruit
   sur Mac, téléphone non mesuré.
 - **Bords des sorts à la couleur du camp, à l'essai** (`campPalette`, `BoltLook` dans `game/boltFx.ts`) : traits de base,
-  Boule de feu, élémentaires (corps moins blanc). Pas encore : Mur de glace, Nova, sorts sacrés.
+  Boule de feu, élémentaires (corps moins blanc). Le concepteur ne veut pas l'étendre aux autres sorts (2026-12-23).
 - **Interface de combat dans le style de l'écran de fin, à l'essai** (tous les modes) : noms, chiffres, cadres, cases, barre
-  d'incantation, score et annonces de manche. La fenêtre de groupe (en haut à gauche) garde l'ancien style.
+  d'incantation, score et annonces de manche. Fenêtre de groupe comprise. Les élémentaires n'ont de nom que ciblés, dans les deux camps.
 
 ## Session précédente (2026-12-20 et 21)
 
