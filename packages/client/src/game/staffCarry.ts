@@ -1,0 +1,190 @@
+import { Animation } from "@babylonjs/core/Animations/animation";
+import { AnimationGroup } from "@babylonjs/core/Animations/animationGroup";
+import type { IAnimationKey } from "@babylonjs/core/Animations/animationKey";
+import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import type { Scene } from "@babylonjs/core/scene";
+
+// How a character carries a staff taller than itself (decided on 2026-12-23 for the Shadow Arcanists): the clips let the
+// hand hang along the coat, where a long staff goes through the body whatever the turn of the wrist. In the relaxed
+// clips (rest, walks, runs), the right arm is posed instead: the hand at a set place beside the body, the staff in a set
+// direction. The arm no longer swings, it follows the rise and fall of the chest. (The basic attack is
+// thrown by the free hand, over these clips: see shotGesture.ts.)
+type Triple = readonly [number, number, number];
+export interface CarryPose {
+  // Where the wrist is, from the ground under the character, and where the staff's top points: to its right, up,
+  // forward. In meters of the model. A hand set further than the arm reaches goes as far as it can that way.
+  hand: Triple;
+  staff: Triple;
+}
+// On the back during a spell: its tilt from upright (radians), how far below and behind the chest bone its middle is
+// (meters).
+export interface StowPlace {
+  tilt: number;
+  down: number;
+  back: number;
+}
+export interface StaffCarry {
+  // The staff's direction in the hand's own frame, towards its top (see its place in appearances.json).
+  axis: Triple;
+  rest: CarryPose;
+  moving: CarryPose;
+  // On some moves the right leg and the coat come where the staff's foot would be: stepping to the left or back left,
+  // and ahead to the right (the other clips were measured clear of it).
+  left: CarryPose;
+  right: CarryPose;
+  stow: StowPlace;
+}
+
+// Planted beside it, out of the hat's brim; on the move, off the ground and leaning forward.
+const TALL_STAFF: StaffCarry = {
+  axis: [0, 0, 1],
+  rest: { hand: [0.5, 1.08, 0.34], staff: [0.08, 1, 0.02] },
+  moving: { hand: [0.62, 1.28, 0.3], staff: [-0.14, 1, 0.2] },
+  left: { hand: [0.68, 1.34, 0.45], staff: [-0.12, 1, -0.4] },
+  right: { hand: [0.72, 1.36, 0.2], staff: [-0.2, 1, 0.3] },
+  // Across the back, under the brim of the hat.
+  stow: { tilt: (52 * Math.PI) / 180, down: 0.3, back: 0.26 },
+};
+
+// By full model (key of CUSTOM_MODELS).
+export const STAFF_CARRIES: Record<string, StaffCarry> = {
+  Ombre_Arcaniste_Chapeau: TALL_STAFF,
+  Ombre_Arcaniste_Capuche: TALL_STAFF,
+};
+
+const SAMPLES_PER_SECOND = 20;
+// Where the elbow goes: outwards, down and back.
+const ELBOW: Triple = [0.7, -0.6, -0.5];
+const LEFTWARDS = /^(Jog_Left|Jog_Bwd_L|Walk_Bwd_L)_/;
+const RIGHTWARDS = /^((Jog|Walk)_Fwd_R|Walk_R)_/;
+const ARM = ["upperarm_r", "lowerarm_r", "hand_r"] as const;
+
+function worldOf(node: TransformNode): Matrix {
+  const chain: TransformNode[] = [];
+  for (let n: TransformNode | null = node; n; n = n.parent as TransformNode | null) chain.unshift(n);
+  for (const n of chain) n.computeWorldMatrix(true);
+  return node.getWorldMatrix();
+}
+const placeOf = (node: TransformNode) => worldOf(node).getTranslation();
+
+// Turns a bone by the shortest way so that a direction of its own frame points towards one of the world.
+function point(bone: TransformNode, own: Vector3, towards: Vector3) {
+  const wanted = Vector3.TransformNormal(towards, Matrix.Invert(worldOf(bone))).normalize();
+  const turn = Quaternion.FromUnitVectorsToRef(own.normalizeToNew(), wanted, new Quaternion());
+  bone.rotationQuaternion = bone.rotationQuaternion!.multiply(turn).normalize();
+}
+
+// The arm's tracks already made, by model and by first track of the clip (shared by the characters of a model): working them
+// out takes a while.
+const made = new WeakMap<Animation, Map<string, Animation[]>>();
+
+// Rebuilds the relaxed clips in place in animations, the character at rest (no clip has played yet).
+export function carryStaff(
+  scene: Scene,
+  animations: Map<string, AnimationGroup>,
+  bones: ReadonlyMap<string, TransformNode>,
+  root: TransformNode,
+  relaxed: ReadonlySet<string>,
+  idle: string,
+  model: string,
+  carry = STAFF_CARRIES[model],
+) {
+  const [upper, lower, hand] = ARM.map((name) => bones.get(name));
+  const [chest, left, right] = ["spine_03", "thigh_l", "thigh_r"].map((name) => bones.get(name));
+  if (!upper || !lower || !hand || !chest || !left || !right) return;
+  if (!carry) return;
+  const arm = [upper, lower, hand];
+
+  // The character's own directions in the world, one meter of the model long.
+  const forward = new Vector3();
+  for (const side of ["r", "l"]) {
+    const [foot, toes] = [bones.get(`foot_${side}`), bones.get(`ball_${side}`)];
+    if (foot && toes) forward.addInPlace(placeOf(toes).subtract(placeOf(foot)));
+  }
+  forward.y = 0;
+  if (forward.lengthSquared() < 1e-8) return;
+  const size = Vector3.TransformNormal(Vector3.Right(), worldOf(hand)).length();
+  forward.normalize().scaleInPlace(size);
+  const aside = Vector3.Cross(Vector3.UpReadOnly, forward);
+  if (Vector3.Dot(aside, placeOf(right).subtract(placeOf(left))) < 0) aside.scaleInPlace(-1);
+  const inWorld = ([x, y, z]: Triple) => aside.scale(x).addInPlace(forward.scale(z)).addInPlaceFromFloats(0, y * size, 0);
+  const ground = worldOf(root).getTranslation();
+  const pole = inWorld(ELBOW);
+  const axis = Vector3.FromArray(carry.axis);
+
+  const pose = (name: string, source: AnimationGroup): Animation[] => {
+    const tracks = source.targetedAnimations;
+    const moved = [...new Set([...tracks.map((t) => t.target as TransformNode), ...arm])];
+    const saved = moved.map((node) => ({ node, position: node.position.clone(), rotation: node.rotationQuaternion?.clone() ?? null, scaling: node.scaling.clone() }));
+    for (const bone of arm) bone.rotationQuaternion ??= Quaternion.FromEulerVector(bone.rotation);
+    const start = arm.map((bone) => bone.rotationQuaternion!.clone());
+    const fps = tracks[0].animation.framePerSecond;
+    const count = Math.max(2, Math.ceil(((source.to - source.from) / fps) * SAMPLES_PER_SECOND));
+    const frames = Array.from({ length: count + 1 }, (_, i) => source.from + ((source.to - source.from) * i) / count);
+    const setTo = (frame: number) => {
+      // (The bones a clip does not move start again from rest.)
+      arm.forEach((bone, k) => bone.rotationQuaternion!.copyFrom(start[k]));
+      for (const { animation, target } of tracks) (target as Record<string, unknown>)[animation.targetProperty] = (animation.evaluate(frame) as Vector3 | Quaternion).clone();
+    };
+    const heights = frames.map((frame) => {
+      setTo(frame);
+      return placeOf(chest).y;
+    });
+    const level = heights.reduce((sum, y) => sum + y, 0) / heights.length;
+
+    const { hand: at, staff } = name === idle ? carry.rest : LEFTWARDS.test(name) ? carry.left : RIGHTWARDS.test(name) ? carry.right : carry.moving;
+
+    const keys: IAnimationKey[][] = arm.map(() => []);
+    frames.forEach((frame, i) => {
+      setTo(frame);
+      const wrist = ground.add(inWorld(at)).addInPlaceFromFloats(0, name === idle ? 0 : heights[i] - level, 0);
+      const shoulder = placeOf(upper);
+      const elbow = placeOf(lower);
+      const [a, b] = [Vector3.Distance(shoulder, elbow), Vector3.Distance(elbow, placeOf(hand))];
+      const way = wrist.subtract(shoulder);
+      const reach = Math.min(way.length(), (a + b) * 0.98);
+      way.normalize();
+      // The elbow, on the side it should bend to.
+      const along = (a * a - b * b + reach * reach) / (2 * reach);
+      const out = pole.subtract(way.scale(Vector3.Dot(pole, way))).normalize();
+      const bend = shoulder.add(way.scale(along)).addInPlace(out.scaleInPlace(Math.sqrt(Math.max(0, a * a - along * along))));
+      point(upper, lower.position, bend.subtract(shoulder));
+      point(lower, hand.position, shoulder.add(way.scale(reach)).subtractInPlace(placeOf(lower)));
+      point(hand, axis, inWorld(staff));
+      arm.forEach((bone, k) => {
+        const value = bone.rotationQuaternion!.clone();
+        const before = keys[k].at(-1)?.value as Quaternion | undefined;
+        if (before && Quaternion.Dot(before, value) < 0) value.scaleInPlace(-1);
+        keys[k].push({ frame, value });
+      });
+    });
+    for (const { node, position, rotation, scaling } of saved) {
+      node.position = position;
+      node.rotationQuaternion = rotation;
+      node.scaling = scaling;
+    }
+    return arm.map((bone, k) => {
+      const track = new Animation(`${bone.name}-carry`, "rotationQuaternion", fps, Animation.ANIMATIONTYPE_QUATERNION, tracks[0].animation.loopMode);
+      track.setKeys(keys[k]);
+      return track;
+    });
+  };
+
+  for (const name of relaxed) {
+    const source = animations.get(name);
+    if (!source || source.to <= source.from) continue;
+    const tracks = source.targetedAnimations;
+    let known = made.get(tracks[0].animation);
+    if (!known) made.set(tracks[0].animation, (known = new Map()));
+    let posed = known.get(`${model} ${name}`);
+    if (!posed) known.set(`${model} ${name}`, (posed = pose(name, source)));
+
+    const next = new AnimationGroup(source.name, scene);
+    for (const { animation, target } of tracks) if (animation.targetProperty !== "rotationQuaternion" || !arm.includes(target as TransformNode)) next.addTargetedAnimation(animation, target);
+    arm.forEach((bone, k) => next.addTargetedAnimation(posed[k], bone));
+    source.stop();
+    source.dispose();
+    animations.set(name, next);
+  }
+}

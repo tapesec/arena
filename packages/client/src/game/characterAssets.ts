@@ -41,6 +41,7 @@ import { relaxedAnimations } from "./CharacterAnimator";
 import { gameCharacterFilesByClass, hasBothCamps, raceBody } from "./gameAppearances";
 import { paintCells, tintImage } from "./textureTint";
 import type { Shadows } from "./shadows";
+import { STAFF_CARRIES, carryStaff, type StowPlace } from "./staffCarry";
 import { SPINNING_PROPS, mountSpinningProp } from "./spinningProps";
 import { CAPES, mountCape } from "./swingingCape";
 import type { SpellLight } from "./spellLights";
@@ -245,8 +246,8 @@ function heldItem(node: TransformNode, index: number): HeldItem {
   };
 }
 
-// Onto the back: the item's long axis tilted STOW_TILT from upright, its top over a shoulder, its middle STOW_BACK
-// behind the spine. Worked out in the character's frame against the spine as it stands at rest (frame.spine, measured
+// Onto the back: the item's long axis tilted from upright, its top over a shoulder, its middle behind the spine (STOW_TILT,
+// STOW_BACK, or the model's own place: see staffCarry.ts). Worked out in the character's frame against the spine as it stands at rest (frame.spine, measured
 // when the character is made), then carried by the spine bone: it holds for any model whatever its bones' axes.
 function stowItem(item: HeldItem, spine: TransformNode, frame: StowFrame) {
   if (item.stowed) return;
@@ -278,15 +279,13 @@ function stowItem(item: HeldItem, spine: TransformNode, frame: StowFrame) {
 }
 
 // The spine at rest and the held items' size, in the character's frame (its root): x right, y up, z forward.
-// back: how far behind the spine the items go.
-interface StowFrame {
+interface StowFrame extends StowPlace {
   spine: Matrix;
   toRoot: Matrix;
-  back: number;
 }
-function stowFrame(spine: TransformNode, root: TransformNode, back: number): StowFrame {
+function stowFrame(spine: TransformNode, root: TransformNode, place: StowPlace): StowFrame {
   const toRoot = root.computeWorldMatrix(true).clone().invert();
-  return { spine: spine.computeWorldMatrix(true).multiply(toRoot), toRoot, back };
+  return { spine: spine.computeWorldMatrix(true).multiply(toRoot), toRoot, ...place };
 }
 
 // Where the item goes on the back, in the spine bone's frame; top: which way along its long axis is its top.
@@ -294,10 +293,10 @@ function backPlacement(item: HeldItem, frame: StowFrame, top: number): HeldItem[
   const { shape, scale } = item;
   if (!shape) return null;
   const long = shape.long.scale(top);
-  const axis = new Vector3(Math.sin(STOW_TILT) * item.side, Math.cos(STOW_TILT), 0);
+  const axis = new Vector3(Math.sin(frame.tilt) * item.side, Math.cos(frame.tilt), 0);
   const turn = new Quaternion();
   Quaternion.FromUnitVectorsToRef(long, axis, turn);
-  const center = frame.spine.getTranslation().addInPlaceFromFloats(0, -STOW_DOWN, -frame.back);
+  const center = frame.spine.getTranslation().addInPlaceFromFloats(0, -frame.down, -frame.back);
   const offset = shape.middle.multiply(scale).applyRotationQuaternion(turn);
   const inRoot = Matrix.Compose(scale, turn, center.subtract(offset));
   const local = inRoot.multiply(frame.spine.clone().invert());
@@ -1363,6 +1362,10 @@ export class CharacterAssets {
     const struck = motion ? applyModelMotion(this.scene, motion, animations, relaxedAnimations(def.animations.idle), def.animations.idle, def.animations.attacks) : [];
     // Its face and chest turned up towards the game's camera (before the touch-ups: made on what is shown).
     if (!monster && this.fighters) lookUp(this.scene, animations, bones, relaxedAnimations(def.animations.idle), custom ? LOOK_UPS[appearance.model.slice("custom:".length)] : undefined);
+    // A staff taller than itself, carried away from its body.
+    const carrier = appearance?.model.slice("custom:".length) ?? "";
+    const carry = custom ? STAFF_CARRIES[carrier] : undefined;
+    if (carry && this.fighters) carryStaff(this.scene, animations, bones, root, relaxedAnimations(def.animations.idle), def.animations.idle, carrier);
     // Touch-ups of this model's clips, on top of its ways of moving.
     const editSources = this.keepEditSources ? new Map<string, AnimationGroup>() : undefined;
     const ownEdits = this.editsOf(appearance.model);
@@ -1402,7 +1405,7 @@ export class CharacterAssets {
       ? attachments.filter((a) => /@(right|left)$/.test(a.key) && STOWED_ITEMS.test(a.key) && !instrumentNodes.has(a.node)).map((a, i) => heldItem(a.node, i))
       : [];
     // Measured now, the character at rest (no animation has played yet).
-    const frame = stowSpine && stowable.length ? stowFrame(stowSpine, root, capeDef ? Math.max(STOW_BACK, capeDef.back + STOW_CAPE) : STOW_BACK) : null;
+    const frame = stowSpine && stowable.length ? stowFrame(stowSpine, root, carry?.stow ?? { tilt: STOW_TILT, down: STOW_DOWN, back: capeDef ? Math.max(STOW_BACK, capeDef.back + STOW_CAPE) : STOW_BACK }) : null;
     if (frame) for (const item of stowable) measureItem(item, frame);
     return {
       root,

@@ -278,7 +278,7 @@
           "hair": [],
           "weapons": [
             {
-              "item": "TwilightRift/Baton_Croissant",
+              "item": "TwilightRift/Baton_Eclipse",
               "slot": "right"
             }
           ],
@@ -288,25 +288,25 @@
         "body": "appearances/arcaniste-2-ombre-chapeau.glb",
         "items": [
           {
-            "key": "TwilightRift/Baton_Croissant@right",
-            "file": "appearances/items/weapons/TwilightRift/Baton_Croissant.glb",
+            "key": "TwilightRift/Baton_Eclipse@right",
+            "file": "appearances/items/weapons/TwilightRift/Baton_Eclipse.glb",
             "socket": {
               "bone": "hand_r"
             }
           }
         ],
         "mounts": {
-          "TwilightRift/Baton_Croissant@right": {
+          "TwilightRift/Baton_Eclipse@right": {
             "bone": "hand_r",
             "position": [
-              -0.03,
-              0.1,
-              0
+              -0.045,
+              0.105,
+              -0.09
             ],
             "rotation": [
               0,
-              2.2208,
-              1.7208
+              1.5708,
+              1.5708
             ],
             "scale": 1
           }
@@ -324,7 +324,7 @@
           "hair": [],
           "weapons": [
             {
-              "item": "TwilightRift/Baton_Croissant",
+              "item": "TwilightRift/Baton_Eclipse",
               "slot": "right"
             }
           ],
@@ -334,25 +334,25 @@
         "body": "appearances/arcaniste-2-ombre-capuche.glb",
         "items": [
           {
-            "key": "TwilightRift/Baton_Croissant@right",
-            "file": "appearances/items/weapons/TwilightRift/Baton_Croissant.glb",
+            "key": "TwilightRift/Baton_Eclipse@right",
+            "file": "appearances/items/weapons/TwilightRift/Baton_Eclipse.glb",
             "socket": {
               "bone": "hand_r"
             }
           }
         ],
         "mounts": {
-          "TwilightRift/Baton_Croissant@right": {
+          "TwilightRift/Baton_Eclipse@right": {
             "bone": "hand_r",
             "position": [
-              -0.03,
-              0.1,
-              0
+              -0.045,
+              0.105,
+              -0.09
             ],
             "rotation": [
               0,
-              2.2208,
-              1.7208
+              1.5708,
+              1.5708
             ],
             "scale": 1
           }

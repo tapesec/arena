@@ -389,6 +389,8 @@ export interface ItemGlowDef {
 // By item (id of the editor's catalog), like ITEM_FIRES below.
 export const ITEM_GLOWS: Record<string, ItemGlowDef> = {
   "TwilightRift/Baton_Croissant": { at: [0, 0.66, -0.045], depth: 0.12, radius: 0.09, size: 0.9, color: Color3.FromHexString("#a98aff") },
+  // The moon in the open ring of the Shadow Arcanists' staff.
+  "TwilightRift/Baton_Eclipse": { at: [0, 1.13, 0], depth: 0.12, radius: 0.09, size: 0.85, color: Color3.FromHexString("#a98aff") },
 };
 
 // By item (id of the editor's catalog): the hammer's cage of embers (cage from 0.56 to 0.78 up the haft, 0.16 wide).

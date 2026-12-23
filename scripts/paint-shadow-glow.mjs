@@ -6,7 +6,8 @@
 //   white=<0-1>: the light is white (Guardian), of whatever hue but less colorful than this (0.25).
 // Seen from above, the game's camera, a light under a brim or in a hood does not show: these paint more of it, by place on
 // the model (meters, on the aligned model):
-//   brim=<height>:<share>    the outer edge of a round brim, above that height, from that share of its radius;
+//   brim=<height>:<share>[:<slope>]  the outer edge of a round brim, above that height, from that share of its radius;
+//                            slope: how much higher the brim is per meter forward (tilted, it dips at the back);
 //   band=<low>:<high>        a ring all around, between two heights;
 //   tip=<x>:<height>         what is beyond x (negative: on the character's right) and above that height;
 //   color=<hex>              its color (default c98aff).
@@ -25,7 +26,7 @@ for (const o of options) {
   const [name, value] = o.split("=");
   if (["brim", "band", "tip"].includes(name)) {
     place[name] = (value ?? "").split(":").map(Number);
-    if (place[name].length !== 2 || place[name].some(Number.isNaN)) throw new Error(`Two numbers expected: ${name}=<a>:<b>`);
+    if (!(place[name].length === 2 || (name === "brim" && place[name].length === 3)) || place[name].some(Number.isNaN)) throw new Error(`Two numbers expected: ${name}=<a>:<b>`);
     continue;
   }
   if (name === "color") {
@@ -78,12 +79,13 @@ const doc = await io.read(input);
 function painter(points) {
   const zones = [];
   if (place.brim) {
-    const [height, share] = place.brim;
-    const over = points.filter((p) => p[1] > height);
+    const [height, share, slope = 0] = place.brim;
+    const above = (p) => p[1] > height + slope * p[2];
+    const over = points.filter(above);
     const side = (k) => over.reduce((m, p) => [Math.min(m[0], p[k]), Math.max(m[1], p[k])], [Infinity, -Infinity]);
     const [x, z] = [side(0), side(2)];
     const away = (p) => Math.hypot((p[0] - (x[0] + x[1]) / 2) / ((x[1] - x[0]) / 2), (p[2] - (z[0] + z[1]) / 2) / ((z[1] - z[0]) / 2));
-    zones.push((p) => (p[1] > height ? step(share - 0.02, share + 0.02, away(p)) : 0));
+    zones.push((p) => (above(p) ? step(share - 0.02, share + 0.02, away(p)) : 0));
   }
   if (place.band) zones.push((p) => step(place.band[0] - 0.006, place.band[0] + 0.006, p[1]) * (1 - step(place.band[1] - 0.006, place.band[1] + 0.006, p[1])));
   if (place.tip) zones.push((p) => (p[1] > place.tip[1] ? step(-0.012, 0.012, (p[0] - place.tip[0]) * Math.sign(place.tip[0])) : 0));

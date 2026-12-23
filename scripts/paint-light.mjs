@@ -2,9 +2,11 @@
 // the hollows darker and colder, the edges lighter, what faces the sky lighter than what faces the ground, and the whole
 // lighter from the feet up to the head, where the eye must go. The game's own lighting still applies on top.
 // What glows (the texels of the emissive map) is left as it is. Run it last, on the model ready for the game.
-// Usage: node scripts/paint-light.mjs <in>.glb <out>.glb [texture=<glb>] [size=1024] [hollow=0.85] [edge=1.4] [sky=0.4] [feet=0.6] [head=1.4] [detail=2.2] [gain=1]
+// Usage: node scripts/paint-light.mjs <in>.glb <out>.glb [texture=<glb>] [size=1024] [hollow=0.85] [edge=1.4] [sky=0.4] [feet=0.6] [head=1.4] [detail=2.2] [gain=1] [vertex]
 //   texture: a file with the same unwrap (a Tripo export) whose sharper color map is painted instead of the model's;
-//   hollow, edge, sky, detail: strengths (0: none); feet, head: brightness at the bottom and at the top; gain: overall (1: as bright on the whole as before).
+//   hollow, edge, sky, detail: strengths (0: none); feet, head: brightness at the bottom and at the top; gain: overall (1: as bright on the whole as before);
+//   vertex: for the models colored from a palette (flat colors, no unwrap of their own):
+//   the light goes into the colors of their vertices, which multiply the palette's.
 import { readFileSync } from "node:fs";
 import { NodeIO } from "@gltf-transform/core";
 import { ALL_EXTENSIONS, EXTTextureWebP } from "@gltf-transform/extensions";
@@ -12,10 +14,15 @@ import sharp from "sharp";
 import { eachTexel } from "./texels.mjs";
 
 const [input, output, ...options] = process.argv.slice(2);
-if (!input || !output) throw new Error("Usage: node scripts/paint-light.mjs <in>.glb <out>.glb [texture=<glb>] [size=] [hollow=] [edge=] [sky=] [feet=] [head=] [detail=] [gain=]");
+if (!input || !output) throw new Error("Usage: node scripts/paint-light.mjs <in>.glb <out>.glb [texture=<glb>] [size=] [hollow=] [edge=] [sky=] [feet=] [head=] [detail=] [gain=] [vertex]");
 const set = { size: 1024, hollow: 0.85, edge: 1.4, sky: 0.4, feet: 0.6, head: 1.4, detail: 2.2, gain: 1 };
 let from;
+let vertex = false;
 for (const o of options) {
+  if (o === "vertex") {
+    vertex = true;
+    continue;
+  }
   const [name, value] = [o.slice(0, o.indexOf("=")), o.slice(o.indexOf("=") + 1)];
   if (name === "texture") from = value;
   else if (name in set && value && Number(value) >= 0) set[name] = Number(value);
@@ -44,11 +51,12 @@ const unit = (a) => { const l = Math.hypot(...a) || 1; return [a[0] / l, a[1] / 
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 
 // The surface, its vertices welded by place (the unwrap splits them).
-const points = [], uvs = [], faces = [], welded = new Map(), places = [], placeOf = [];
+const points = [], uvs = [], faces = [], parts = [], welded = new Map(), places = [], placeOf = [];
 for (const mesh of doc.getRoot().listMeshes()) {
   for (const primitive of mesh.listPrimitives()) {
     if (primitive.getMaterial() !== material) continue;
     const [at, uv, start] = [primitive.getAttribute("POSITION"), primitive.getAttribute("TEXCOORD_0"), points.length];
+    parts.push([primitive, start]);
     for (let v = 0; v < at.getCount(); v++) {
       const p = at.getElement(v, []);
       const key = p.map((x) => Math.round(x * 2000)).join();
@@ -127,8 +135,41 @@ const soften = (values) => values.map((x, v) => { let s = x * 2, n = 2; for (con
 open = soften(open);
 ridge = soften(ridge);
 
-// Painted by place, over every face.
+// The light of each place: what its color is multiplied by, and how much in a hollow it is.
 const [low, high] = places.reduce(([a, b], p) => [Math.min(a, p[1]), Math.max(b, p[1])], [Infinity, -Infinity]);
+const tones = places.map((p, v) => {
+  const shut = clamp((0.85 - open[v]) / 0.6);
+  const edge = clamp(ridge[v] * 2.2 - 0.12);
+  const crease = clamp(-ridge[v] * 2.2 - 0.05);
+  const h = clamp((p[1] - low) / ((high - low) * 0.85));
+  const dark = clamp(shut + crease * 0.6) * set.hollow;
+  return [(1 - dark) * (1 + edge * set.edge) * (1 + normals[v][1] * set.sky) * (set.feet + (set.head - set.feet) * h * h * (3 - 2 * h)), dark];
+});
+// The hollows turn to blue as they darken, never to black.
+const COLD = [-0.12, -0.02, 0.22];
+if (vertex) {
+  const area = triangles.map(([, e1, e2]) => Math.hypot(...cross(e1, e2)) / 2);
+  const total = area.reduce((a, b) => a + b, 0);
+  const was = faces.reduce((sum, face, f) => sum + (area[f] * face.reduce((a, v) => a + tones[placeOf[v]][0], 0)) / 3, 0) / total;
+  const gain = set.gain / was;
+  for (const [primitive, start] of parts) {
+    const light = new Float32Array(primitive.getAttribute("POSITION").getCount() * 3);
+    for (let v = 0; v * 3 < light.length; v++) {
+      const [tone, dark] = tones[placeOf[start + v]];
+      // As in a texture, a light color comes close to white without burning out (the colors multiply in linear light).
+      const texel = [0, 1].map((k) => Math.min([width, height][k] - 1, Math.floor((uvs[start + v][k] - Math.floor(uvs[start + v][k])) * [width, height][k])));
+      const most = (Math.max(...data.subarray((texel[1] * width + texel[0]) * 3, (texel[1] * width + texel[0]) * 3 + 3)) / 255) ** 2.2;
+      const by = tone * gain > 1 ? (tone * gain) / (1 + (tone * gain - 1) * most) : tone * gain;
+      COLD.forEach((c, k) => (light[v * 3 + k] = by * (1 + dark * c)));
+    }
+    primitive.setAttribute("COLOR_0", doc.createAccessor().setType("VEC3").setArray(light).setBuffer(doc.getRoot().listBuffers()[0]));
+  }
+  await io.write(output, doc);
+  console.log(`${output}: ${places.length} places painted on the vertices, as bright with a gain of ${gain.toFixed(2)}`);
+  process.exit(0);
+}
+
+// Painted by place, over every face.
 const covered = new Uint8Array(width * height);
 const shade = new Float32Array(width * height).fill(1);
 const cold = new Float32Array(width * height);
@@ -137,15 +178,7 @@ const parent = points.map((_, i) => i);
 const top = (i) => { while (parent[i] !== i) i = parent[i] = parent[parent[i]]; return i; };
 for (const [a, b, c] of faces) { parent[top(a)] = top(b); parent[top(b)] = top(c); }
 for (const face of faces) {
-  const at = face.map((v) => placeOf[v]);
-  const values = at.map((v) => {
-    const shut = clamp((0.85 - open[v]) / 0.6);
-    const edge = clamp(ridge[v] * 2.2 - 0.12);
-    const crease = clamp(-ridge[v] * 2.2 - 0.05);
-    const h = clamp((places[v][1] - low) / ((high - low) * 0.85));
-    const dark = clamp(shut + crease * 0.6) * set.hollow;
-    return [(1 - dark) * (1 + edge * set.edge) * (1 + normals[v][1] * set.sky) * (set.feet + (set.head - set.feet) * h * h * (3 - 2 * h)), dark];
-  });
+  const values = face.map((v) => tones[placeOf[v]]);
   // Some unwraps go past the edges of the texture, which then repeats: painted in every tile they reach.
   const spots = face.map((v) => uvs[v]);
   const tiles = [0, 1].map((k) => [Math.floor(Math.min(...spots.map((c) => c[k])) + 1e-6), Math.ceil(Math.max(...spots.map((c) => c[k])) - 1e-6)]);
@@ -197,12 +230,11 @@ for (const [id, [x0, y0, x1, y1]] of boxes) {
 // The new color of a texel.
 const paint = (o, gain) => {
   const sharpened = clamp(1 + (set.detail * drawn[o]) / Math.max(24, light[o]), 0.5, 1.8);
-  // The hollows turn to blue as they darken, never to black.
   const by = shade[o] * sharpened * gain;
   // Lightened, a light color comes close to white without burning out, and keeps its hue.
   const most = Math.max(data[o * 3], data[o * 3 + 1], data[o * 3 + 2]) / 255;
   const factor = by > 1 ? by / (1 + (by - 1) * most) : by;
-  return [0, 1, 2].map((k) => clamp(data[o * 3 + k] * factor * (1 + cold[o] * [-0.12, -0.02, 0.22][k]), 0, 255));
+  return [0, 1, 2].map((k) => clamp(data[o * 3 + k] * factor * (1 + cold[o] * COLD[k]), 0, 255));
 };
 const shines = (o) => (glow ? clamp(Math.max(glow[o * 3], glow[o * 3 + 1], glow[o * 3 + 2]) / 60) : 0);
 // As bright on the whole as it was: the brightness of each character is set in the editor.

@@ -39,6 +39,9 @@
 - **Deuxième lot** : geste de la louche et liquide à la couleur du sort (Bocal), nouvelle louche, Phare qui glisse, flammes et
   marteau du Brasero recentrés, carte du Moulin ; voir « Gestes propres aux veilleurs » dans `direction-artistique.md`.
   Ancienne louche verte : `arme-bocal/Louche_Braises_follet.glb`.
+- **Bâton des Arcanistes d'Ombre** (2026-12-24) : Bâton éclipse (planche des armes, 2,37 m), tenue calculée à la création
+  du personnage (`staffCarry.ts`), anneau du chapeau réparé, armes repeintes (`paint-light.mjs`, option `vertex`). Modèles
+  en local seulement, pas envoyés au bucket de développement.
 - **Lisibilité des personnages vus de haut** (2026-12-23, voir « Lumière peinte et regard vers la caméra » dans
   `direction-artistique.md`) : buste et tête relevés (`game/lookUp.ts`), textures des 17 personnages repeintes avec des
   volumes contrastés (`scripts/paint-light.mjs`). Vu en local ; modèles pas encore envoyés (`assets:push` à demander).

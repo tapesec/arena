@@ -6465,6 +6465,18 @@
       ]
     },
     {
+      "id": "TwilightRift/Baton_Eclipse",
+      "pack": "Twilight Rift",
+      "name": "Baton_Eclipse",
+      "file": "weapons/TwilightRift/Baton_Eclipse.glb",
+      "colors": [
+        {
+          "id": "m:tripo_mat_01a2a512-8111-7645-baee-78ff94300cbd",
+          "color": "#ffffff"
+        }
+      ]
+    },
+    {
       "id": "TwilightRift/Masse_Lune_noire",
       "pack": "Twilight Rift",
       "name": "Masse_Lune_noire",
