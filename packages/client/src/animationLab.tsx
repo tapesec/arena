@@ -108,7 +108,9 @@ import {
   PlacementPanel,
   placementAppearance,
   placementFor,
+  charactersOf,
   placementKey,
+  wearerOf,
   type PlacementSelection,
 } from "./appearanceLab";
 import { mountedItems, recolorsOf, sanitizedAppearance } from "./appearanceData";
@@ -2293,11 +2295,16 @@ function AnimationLab() {
     setMessage(response.ok ? "Retouches enregistrées." : `Échec de l'enregistrement : ${await response.text()}`);
     setTimeout(() => setMessage(null), 4000);
   };
+  // Placement tab: the character of the game that has the model (a skin too), with its real weapons.
+  const placedAppearance = useMemo(() => {
+    const wearer = wearerOf(appearances, placement.model, classId, camp);
+    return wearer && sanitizedAppearance(wearer);
+  }, [appearances, placement.model, classId, camp]);
   const shownAppearance =
     tab === "apparence"
       ? campAppearance
       : tab === "placement"
-        ? placementAppearance(placement, campAppearance)
+        ? placementAppearance(placement, placedAppearance)
         : tab === "retouche" && campAppearance
           ? // The look of the class's skin made on that model (its weapons), else the class's own on that model.
             (appearances.skins?.[classId]?.find((skin) => skin.camp === camp && skin.appearance.model === retouchModel)?.appearance ?? { ...campAppearance, model: retouchModel })
@@ -2306,7 +2313,9 @@ function AnimationLab() {
   // Onglet Placement : on y règle les objets du personnage de la classe et du camp affichés (voir placementFor). La
   // sélection change avec l'onglet ou la classe, dans le même rendu (un seul chargement du personnage).
   const goToPlacement = () => {
-    setPlacement((current) => placementFor(current, campAppearance));
+    // Back from another tab: the character being placed is kept (a skin), unless the Appearance tab was editing its own.
+    const kept = tab === "apparence" ? undefined : charactersOf(appearances, classId).find((c) => c.camp === camp && c.appearance.model === placement.model);
+    setPlacement((current) => placementFor(current, kept?.appearance ?? campAppearance));
     setTab("placement");
   };
   const changeClass = (next: ClassId, nextCamp = camp) => {
@@ -3337,7 +3346,10 @@ function AnimationLab() {
             reload={() => setReloads((n) => n + 1)}
             abilities={abilityButtons}
             zoom={zoom}
-            base={campAppearance}
+            classId={classId}
+            camp={camp}
+            setCamp={setCamp}
+            base={placedAppearance}
           />
         )}
         {tab === "2d" && overlayDefShown && (

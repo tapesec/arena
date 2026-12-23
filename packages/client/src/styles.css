@@ -4220,7 +4220,8 @@ html.training-spotlight :is(.unit-card, .slot, .combat-afflictions, .group-tile,
 }
 
 /* An active bench mode is lit, so one sees which are on. */
-.appearance-variants > button.lab-tab-active {
+.appearance-variants > button.lab-tab-active,
+.appearance-abilities > button.lab-tab-active {
   background: #3a3f4c;
   border-color: #ffd76a;
   color: #ffd76a;

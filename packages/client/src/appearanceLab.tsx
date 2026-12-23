@@ -960,6 +960,27 @@ export function placementAppearance(selection: PlacementSelection, base?: Appear
   };
 }
 
+// The characters a class can be in the game: its own look in each camp, then its skins.
+export function charactersOf(file: AppearanceFile, classId: string): { label: string; camp: number; appearance: Appearance }[] {
+  const own = (file.variants[classId] ?? []).flatMap((appearance, camp) => (appearance ? [{ label: "de base", camp, appearance }] : []));
+  const skins = (file.skins?.[classId] ?? []).map(({ name, camp, appearance }) => ({ label: name, camp, appearance }));
+  return [...own, ...skins].sort((a, b) => a.camp - b.camp);
+}
+
+// The character that wears this model, with its real weapons: the class and camp shown first, then the rest of the class,
+// then the other classes. Null: no character of the game has it.
+export function wearerOf(file: AppearanceFile, model: string, classId: string, camp: number): Appearance | null {
+  const own = charactersOf(file, classId).filter((c) => c.appearance.model === model);
+  const found = own.find((c) => c.camp === camp) ?? own[0];
+  if (found) return found.appearance;
+  const others = new Set([...Object.keys(file.variants), ...Object.keys(file.skins ?? {})]);
+  for (const other of others) {
+    const wearer = charactersOf(file, other).find((c) => c.appearance.model === model);
+    if (wearer) return wearer.appearance;
+  }
+  return null;
+}
+
 // Objets d'une apparence, à régler un par un dans l'onglet Placement (une paire : chaque côté).
 export function placementItems(appearance: Appearance): { selection: PlacementSelection; label: string }[] {
   const items: { selection: PlacementSelection; label: string }[] = [];
@@ -1027,7 +1048,11 @@ export function PlacementPanel(props: {
   reload: () => void;
   abilities: AbilityButtonsProps;
   zoom: ZoomControl;
-  // Personnage de l'onglet Apparence (classe et camp affichés), montré tel quel s'il a le modèle choisi.
+  // Classe et camp affichés.
+  classId: string;
+  camp: number;
+  setCamp: (camp: number) => void;
+  // Personnage du jeu qui a le modèle choisi (voir wearerOf), montré tel quel ; null : le modèle nu.
   base: Appearance | null;
 }) {
   const { selection, setSelection, file, onChange, node, scene } = props;
@@ -1110,6 +1135,12 @@ export function PlacementPanel(props: {
       ? { ...WEAPON_SLOTS, [PLAY_SLOT]: PLAY_LABEL }
       : WEAPON_SLOTS;
   const playing = selection.kind === "weapon" && selection.slot === PLAY_SLOT;
+  const characters = charactersOf(file, props.classId);
+  // A character of the game comes with its own weapons, the first one ready to be placed.
+  const showModel = (model: string) => {
+    const wearer = wearerOf(file, model, props.classId, props.camp);
+    setSelection(wearer ? placementFor(selection, sanitizedAppearance(wearer)) : { ...selection, model });
+  };
   const placedCount = Object.keys(file.mounts[selection.model] ?? {}).length;
 
   return (
@@ -1123,9 +1154,24 @@ export function PlacementPanel(props: {
       <ZoomSlider zoom={props.zoom} />
       <BenchToggles zoom={props.zoom} />
       <AbilityButtons {...props.abilities} />
+      <h4>Personnages de la classe</h4>
+      <div className="appearance-abilities">
+        {characters.map(({ label, camp, appearance }) => (
+          <button
+            key={`${camp}-${label}`}
+            className={appearance.model === selection.model ? "lab-tab-active" : ""}
+            onClick={() => {
+              props.setCamp(camp);
+              setSelection(placementFor(selection, sanitizedAppearance(appearance)));
+            }}
+          >
+            {`${camp === 0 ? "Aube" : "Crépuscule"} · ${label}`}
+          </button>
+        ))}
+      </div>
       <label className="appearance-row">
         Modèle
-        <select value={selection.model} onChange={(e) => setSelection({ ...selection, model: e.target.value })}>
+        <select value={selection.model} onChange={(e) => showModel(e.target.value)}>
           {models.map((m) => (
             <option key={m.id} value={m.id}>
               {m.label}
@@ -1136,7 +1182,7 @@ export function PlacementPanel(props: {
       <p className="lab-note">{placedCount} objet(s) déjà placé(s) sur ce modèle.</p>
       {props.base?.model === selection.model && (
         <>
-          <p className="lab-note">Personnage de l'onglet Apparence (classe et camp affichés), avec sa tenue et tous ses objets.</p>
+          <p className="lab-note">Personnage du jeu, avec sa tenue et tous ses objets.</p>
           <div className="appearance-abilities">
             {placementItems(props.base).map(({ selection: item, label }, i) => (
               <button
