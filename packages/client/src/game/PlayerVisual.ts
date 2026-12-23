@@ -694,6 +694,7 @@ export class PlayerVisual {
     // Its fires go out when it dies (and light up again when it comes back).
     this.character?.setLit?.(this.isAlive);
     const casting = this.state.castAbility !== "";
+    this.character?.setCasting?.(this.isAlive && casting);
     this.updateGuardCone();
     // Held by a heavy blow (hitStop): the animator would start walking or idling again.
     if (performance.now() < this.frozenUntil) return;

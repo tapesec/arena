@@ -1,7 +1,7 @@
 // Lobby of the 3v3 format (see server/src/SkirmishRoom.ts): the camp, among the places bots still hold, the class among
 // those of the format with the abilities one starts with, and a "ready" button (the match starts when every player is
 // ready, or when the countdown ends).
-import { useEffect } from "react";
+import { useEffect, useReducer } from "react";
 import { SKIRMISH_CLASSES, SKIRMISH_DIFFICULTIES, SKIRMISH_TEAM_SIZE, SKILL_STEP, STARTER_ABILITIES, effectiveSkill, getClass, type ClassId } from "@arena/shared";
 import { audio } from "../audio/AudioManager";
 import { classIcon } from "../classIcons";
@@ -11,6 +11,7 @@ import { className, classRole, classSummary, currentLanguage, t } from "../i18n"
 import { useHudStore } from "../store";
 import { IS_TOUCH } from "../touch";
 import { LobbyAbility } from "./ClassSelectScreen";
+import { ClassPortrait } from "./ClassPortrait";
 import { SkinPicker } from "./SkinPicker";
 
 const CAMPS = [
@@ -25,6 +26,8 @@ export function SkirmishLobby() {
   const leaveGame = useHudStore((s) => s.leaveGame);
   // Nothing in 3D here: the game may preload its models at once (see lobbyPriority).
   useEffect(() => lobbyReady(), []);
+  // A skin was chosen: the portraits follow.
+  const [, redraw] = useReducer((n: number) => n + 1, 0);
   const self = teammates.find((mate) => mate.isSelf);
   const team = match?.team ?? 0;
   const humans = match?.humans ?? [0, 0];
@@ -86,7 +89,7 @@ export function SkirmishLobby() {
                       actions?.selectClass(id as ClassId);
                     }}
                   >
-                    <img className="lobby-card-portrait" src={`/cards/${id}-${team}${IS_TOUCH ? "-buste" : ""}.webp`} alt="" draggable={false} />
+                    <ClassPortrait classId={id} camp={team} />
                     <span className="lobby-card-title">
                       <span className="lobby-card-emblem" aria-hidden="true" dangerouslySetInnerHTML={{ __html: classIcon(id) }} />
                       <span className="class-name">{className(id)}</span>
@@ -94,7 +97,7 @@ export function SkirmishLobby() {
                     </span>
                   </button>
                   {!IS_TOUCH && <p className="lobby-class-summary">{classSummary(id)}</p>}
-                  <SkinPicker key={`${id}:${team}`} classId={id} camp={team} />
+                  <SkinPicker key={`${id}:${team}`} classId={id} camp={team} onChoose={redraw} />
                   <p className="skirmish-starter">{t("skirmish.starter")}</p>
                   <div className="lobby-abilities">
                     {(STARTER_ABILITIES[id] ?? []).map((abilityId, slot) => (

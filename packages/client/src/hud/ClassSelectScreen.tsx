@@ -1,5 +1,5 @@
 // Écran de choix de classe : cartes des classes (portraits), compétences de chaque classe, équipe et compte à rebours.
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useReducer, useState } from "react";
 import { CLASS_LIST, barAbilities, chainSteps, getAbility, type ClassId } from "@arena/shared";
 import { audio } from "../audio/AudioManager";
 import { abilityColor, abilityIcon } from "../abilityBar";
@@ -13,6 +13,7 @@ import { PositionBadge } from "./Hotbar";
 import { classIcon } from "../classIcons";
 import { IS_TOUCH } from "../touch";
 import { inviteLink } from "../invite";
+import { ClassPortrait } from "./ClassPortrait";
 import { SkinPicker } from "./SkinPicker";
 
 // Salle d'attente : chacun choisit sa classe pendant que les joueurs arrivent (ils remplacent des bots). Le chef
@@ -141,23 +142,20 @@ function InviteButton({ team }: { team: number | undefined }) {
 // Les classes en cartes (portrait peint d'après l'illustration d'accueil, dans l'apparence du camp du joueur), avec le
 // nom, le rôle, le résumé et les compétences (infobulle au survol, la même qu'en jeu). Un clic sur la carte choisit la
 // classe. Portraits : public/cards/<classe>-<camp>.webp (en pied) et <classe>-<camp>-buste.webp (tête et épaules, sur
-// téléphone et tablette). Remplace les personnages en 3D (2026-11-30) : plus léger, et le jeu charge ses modèles
+// téléphone et tablette ; voir ClassPortrait). Remplace les personnages en 3D (2026-11-30) : plus léger, et le jeu charge ses modèles
 // pendant le choix au lieu d'attendre l'écran.
 function ClassCards({ camp, selected, onSelect }: { camp: number; selected: string; onSelect: (classId: ClassId) => void }) {
   // Rien à afficher en 3D : le jeu peut précharger ses modèles tout de suite (voir lobbyPriority).
   useEffect(() => lobbyReady(), []);
+  // A skin was chosen: the portraits follow.
+  const [, redraw] = useReducer((n: number) => n + 1, 0);
   const side = camp === 1 ? 1 : 0;
   return (
     <div className={`lobby-cards lobby-cards-camp-${side}`}>
       {CLASS_LIST.map((c) => (
         <div key={c.id} className={`lobby-card ${selected === c.id ? "lobby-card-selected" : ""}`}>
           <button type="button" className="lobby-card-pick" aria-pressed={selected === c.id} onClick={() => onSelect(c.id)}>
-            <img
-              className="lobby-card-portrait"
-              src={`/cards/${c.id}-${side}${IS_TOUCH ? "-buste" : ""}.webp`}
-              alt=""
-              draggable={false}
-            />
+            <ClassPortrait classId={c.id} camp={side} />
             <span className="lobby-card-title">
               <span className="lobby-card-emblem" aria-hidden="true" dangerouslySetInnerHTML={{ __html: classIcon(c.id) }} />
               <span className="class-name">{className(c.id)}</span>
@@ -165,7 +163,7 @@ function ClassCards({ camp, selected, onSelect }: { camp: number; selected: stri
             </span>
           </button>
           {!IS_TOUCH && <p className="lobby-class-summary">{classSummary(c.id)}</p>}
-          <SkinPicker key={`${c.id}:${side}`} classId={c.id} camp={side} />
+          <SkinPicker key={`${c.id}:${side}`} classId={c.id} camp={side} onChoose={redraw} />
           <div className="lobby-abilities">
             {barAbilities(c).map((abilityId, slot) => (
               <LobbyAbility key={abilityId} abilityId={abilityId} slot={slot} chain={chainSteps(c.abilities, abilityId)} />

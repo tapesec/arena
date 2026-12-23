@@ -672,6 +672,8 @@ export interface CharacterInstance {
   lights?(out: SpellLight[]): void;
   // Lights its fires, or puts them out (dead): see wornFlames.ts.
   setLit?(lit: boolean): void;
+  // A spell is being cast: its fires and lamp answer (see WornFire.setCasting).
+  setCasting?(casting: boolean): void;
   // Shows the weapons (true) or makes them vanish (false: pacified). Call it before setPlaying, which hides some.
   setArmed(armed: boolean): void;
   // Joue de son instrument (luth entre les mains, dague cachée) ou le remet en bandoulière. À appeler à chaque image :
@@ -1398,6 +1400,7 @@ export class CharacterAssets {
             for (const fire of fires) fire.setNight(night);
           }
         : undefined,
+      setCasting: fires.length ? (casting) => fires.forEach((fire) => fire.setCasting?.(casting)) : undefined,
       setLit: fires.length ? (lit) => fires.forEach((fire) => fire.setLit(lit)) : undefined,
       // One light for all its fires (the characters get only a few, kept for the spells): the strongest, as bright as
       // the brightest and as far-reaching as the widest. A turning lamp keeps its own, one per pool on the ground.

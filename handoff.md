@@ -29,11 +29,21 @@
 | DA des personnages, planches dans `~/devProject/tripo-out/` | `direction-artistique.md` |
 | Mise en ligne, assets, mesure des performances 3v3 contre 8v8 | `deploy/README.md` |
 
+## Retouches de DA des trois veilleurs (2026-12-23)
+
+- Carte blanche du concepteur ; résumé dans `direction-artistique.md` (« Les trois veilleurs du Crépuscule »). Aucun remodelage Tripo.
+- **Modèles changés en local, pas encore envoyés au bucket de dev** : `gardien-2-brasero.glb`, `arcaniste-2-phare.glb`,
+  `pretre-2-bocal.glb`, `Louche_Braises.glb` (`npm run assets:push` après accord).
+- **Pour revenir en arrière** (`~/devProject/tripo-out/veilleurs-braise/`) : `bocal-tripo/Pretre_Bocal_ambre-jeu.glb`,
+  `arme-bocal/Louche_Braises_ambre-jeu.glb`, `phare-tripo/Arcaniste_Phare_pourpre.glb`, `brasero-tripo/Gardien_Braise.glb`.
+- À voir : gestes de sort propres au Bocal et au Phare (encore ceux de la classe), flammes de main du Prêtre restées
+  dorées, carte du Moulin, rendu sur un vrai téléphone.
+
 ## Dernière session (2026-12-22)
 
 - **Skins du Gardien** (`appearances.json` → `skins`, `npm run build-appearances` → `gameSkins.json`) : choix dans le
   salon. Aube : **Moulin** (tour, ailes qui tournent, cape bleue au soleil). Crépuscule : **Brasero** (panier de braises
-  sur la tête, bouclier porte de poêle, marteau brasero, cape violette à la lune).
+  sur la tête, bouclier porte de poêle, marteau brasero, cape violette en lambeaux).
 - **Feux portés** (`game/wornFlames.ts`) : flammes en aplats qui traînent derrière les mouvements, ombres au sol,
   braises qui montent, yeux en phares ; décrits dans `direction-artistique-sorts.md`.
 - **Mouvements par modèle** (`game/modelMotion.ts`) : trot rigide de la tour ; marche lourde et attaque auto
@@ -68,7 +78,7 @@
   `tripo-out/veilleurs-braise/bocal-tripo/Pretre_Bocal-avant-reparation.glb`. Démarche sautillante **à l'essai** (`trot.hop` de
   `MODEL_MOTIONS` ; la première, dandinante, est notée en commentaire à côté ; un bond coupé par un
   sort retombe en 0,16 s, `softLanding`),
-  feu dans l'embouchure (`BODY_FIRES`), cape violette, **louche à braises** (`TwilightRift/Louche_Braises`, main droite,
+  feu dans l'embouchure (`BODY_FIRES`), cape courte bleu-gris, **louche à braises** (`TwilightRift/Louche_Braises`, main droite,
   images et modèle dans `tripo-out/veilleurs-braise/arme-bocal/`). Les braises peintes (ventre, louche, marteau du
   Brasero) s'éteignent à la mort avec le feu. **Skin « Bocal »** au salon ; le Chaman reste « Classique ». Vu dans le labo et en 3v3
   local ; allure à valider par le concepteur, téléphone non mesuré. La copie de l'arme servie par le labo est réduite
@@ -126,7 +136,6 @@
 
 **Skins du Gardien, questions ouvertes**
 - Les retouches des bras de `Jog_Fwd_Loop` ont été faites pour l'ancien trot du Brasero (avant la marche lourde).
-- Sa cape s'envole presque à l'horizontale en course : à adoucir pour lui seul si besoin.
 - Ombre des flammes inscrite dans la carte d'ombres, pas encore vue à l'écran au soleil.
 - Feux et yeux du Brasero éteints en fondu à sa mort (`setLit`), rallumés s'il revient : pas encore vu en jeu.
 

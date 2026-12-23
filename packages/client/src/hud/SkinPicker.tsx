@@ -11,7 +11,8 @@ function skinLabel(classId: string, id: string, name: string): string {
   return text === key ? name : text;
 }
 
-export function SkinPicker({ classId, camp }: { classId: string; camp: number }) {
+// onChoose: tells the card, whose portrait follows the choice (see ClassPortrait).
+export function SkinPicker({ classId, camp, onChoose }: { classId: string; camp: number; onChoose: () => void }) {
   const skins = skinsOf(classId, camp);
   const [chosen, setChosen] = useState(() => chosenSkin(classId, camp)?.id ?? "");
   if (!skins.length) return null;
@@ -29,6 +30,7 @@ export function SkinPicker({ classId, camp }: { classId: string; camp: number })
           onClick={() => {
             chooseSkin(classId, camp, option.id || undefined);
             setChosen(option.id);
+            onChoose();
           }}
         >
           {option.label}

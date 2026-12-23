@@ -7,7 +7,7 @@ import { ShadowDepthWrapper } from "@babylonjs/core/Materials/shadowDepthWrapper
 import "@babylonjs/core/Shaders/ShadersInclude/instancesDeclaration";
 import "@babylonjs/core/Shaders/ShadersInclude/instancesVertex";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
-import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { Matrix, Quaternion, Vector3, Vector4 } from "@babylonjs/core/Maths/math.vector";
 import { CreateCylinder } from "@babylonjs/core/Meshes/Builders/cylinderBuilder";
 import { CreatePlane } from "@babylonjs/core/Meshes/Builders/planeBuilder";
 import type { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
@@ -123,7 +123,7 @@ void main() {
   gl_FragColor = vec4(color, around * over * strength);
 }`;
 
-// An ember: a small hot dot facing the camera, white-gold in its heart, orange then red towards its edge, added to
+// An ember: a small hot dot facing the camera, pale in its heart, then the fire's color and its tip's towards its edge, added to
 // what is behind it. Drawn as instances of one plane (one draw for all of a scene's embers).
 Effect.ShadersStore.wornEmberVertexShader = `
 precision highp float;
@@ -149,7 +149,7 @@ void main() {
   float core = 1.0 - smoothstep(0.0, 0.45, d);
   float glow = pow(1.0 - d, 1.6);
   vec3 tone = mix(tip, color, smoothstep(0.2, 0.75, 1.0 - d));
-  tone = mix(tone, vec3(1.0, 0.93, 0.7), core);
+  tone = mix(tone, mix(color, vec3(1.0), 0.72), core);
   gl_FragColor = vec4(tone * glow * 1.4, glow);
 }`;
 
@@ -165,8 +165,10 @@ uniform vec3 cameraPosition;
 uniform float beamLength;
 varying float vAlong;
 varying float vFacing;
+varying vec3 vAt;
 void main() {
   vec4 at = world * vec4(position, 1.0);
+  vAt = at.xyz;
   vAlong = position.y / beamLength;
   vFacing = abs(dot(normalize(mat3(world) * normal), normalize(cameraPosition - at.xyz)));
   gl_Position = viewProjection * at;
@@ -178,11 +180,29 @@ varying float vAlong;
 varying float vFacing;
 uniform vec3 color;
 uniform float strength;
+uniform vec3 cameraPosition;
+// Its bearer: an upright post (x, z, foot, top) of this radius, over which the beam does not show: drawn in front of it,
+// it washed its colors out (0: not masked).
+uniform vec4 bearer;
+uniform float bearerRadius;
+varying vec3 vAt;
 void main() {
   float fade = pow(1.0 - clamp(vAlong, 0.0, 1.0), 1.2);
   float soft = smoothstep(0.05, 0.75, vFacing);
   vec3 tone = mix(color, vec3(1.0, 0.92, 0.7), (1.0 - vAlong) * 0.6);
   float a = fade * soft * strength;
+  if (bearerRadius > 0.0) {
+    // Where the line of sight passes nearest to the post: how far from it, and how high.
+    vec3 sight = vAt - cameraPosition;
+    vec2 to = bearer.xy - cameraPosition.xz;
+    float level = dot(sight.xz, sight.xz);
+    float reach = dot(to, sight.xz) / max(level, 1e-4);
+    float aside = length(to - sight.xz * reach);
+    float high = cameraPosition.y + sight.y * reach;
+    float over = (1.0 - smoothstep(bearerRadius, bearerRadius * 1.8, aside)) * smoothstep(bearer.z - 0.15, bearer.z + 0.1, high)
+      * (1.0 - smoothstep(bearer.w - 0.1, bearer.w + 0.05, high));
+    a *= 1.0 - 0.92 * over;
+  }
   gl_FragColor = vec4(tone * a, a);
 }`;
 
@@ -201,15 +221,29 @@ export interface WornFireDef {
   // Halo around the fire (size in the carrier's units, 0: none) and its light (m, strength at full night).
   halo: number;
   light: { radius: number; intensity: number };
+  // Its colors (default: an ordinary fire).
+  tint?: FireTint;
   // Its flames cast a shadow on the ground (default: yes).
   shadow?: boolean;
   // Embers rising out of it: how many a second, their size (carrier's units) and how fast they rise (m/s).
   embers?: { rate: number; size: number; rise: number };
 }
 
-const COLOR = Color3.FromHexString("#ff8a2a");
-const TIP = Color3.FromHexString("#e2401c");
-const LIGHT_COLOR = new Color3(1, 0.52, 0.18);
+export interface FireTint {
+  color: Color3;
+  tip: Color3;
+  // Of its light on the ground and the characters.
+  light: Color3;
+}
+
+const FIRE: FireTint = { color: Color3.FromHexString("#ff8a2a"), tip: Color3.FromHexString("#e2401c"), light: new Color3(1, 0.52, 0.18) };
+const COLOR = FIRE.color;
+// The Dusk healer's (2026-12-23): a will-o'-the-wisp, the green of the healing numbers. In the colors of an ordinary
+// fire, seen from above, the jar was mistaken for the brazier (its tank) and read as a damage dealer.
+const WISP: FireTint = { color: Color3.FromHexString("#4fe08c"), tip: Color3.FromHexString("#12806c"), light: new Color3(0.3, 1, 0.55) };
+// While its bearer casts (see WornFire.setCasting): the flames grow by this share, and how fast they do (per second).
+const CAST_GROWTH = 0.6;
+const CAST_EASE = 7;
 // Trailing: meters the tip lags per meter per second of its foot, at most this many flame heights, and how fast it
 // catches up (a spring: stiffness and damping per second).
 const LAG = 0.11;
@@ -243,7 +277,7 @@ export const BODY_FIRES: Record<string, WornFireDef[]> = {
     },
   ],
   // The ember jar of the Dusk Priest (2026-12-23): a small flame out of the mouth (lip at 1.69, floor at 1.6 or so,
-  // 0.2 in radius), on the bed of embers painted in it. A healer's soft fire: no eye beams, a low, wide light.
+  // 0.2 in radius), on the bed of embers painted in it. A healer's soft fire (WISP): no eye beams, a low, wide light.
   Pretre_Bocal: [
     {
       bone: "spine_03",
@@ -255,6 +289,7 @@ export const BODY_FIRES: Record<string, WornFireDef[]> = {
       halo: 1.2,
       light: { radius: 2.8, intensity: 0.45 },
       embers: { rate: 6, size: 0.065, rise: 0.9 },
+      tint: WISP,
     },
   ],
 };
@@ -288,6 +323,18 @@ export const EYE_BEAMS: Record<string, EyeBeamsDef> = {
 const BEAM_DAY = 0.7;
 const BEAM_NIGHT = 1.3;
 
+// Beams out of the eyes pointing towards the camera are drawn over their own bearer and washed it out (2026-12-23): they
+// fade to this share.
+const BEAM_FACING = 0.12;
+const facingShare = (scene: Scene, from: Vector3, x: number, z: number) => {
+  const camera = scene.activeCamera?.globalPosition;
+  if (!camera) return 1;
+  const [dx, dz] = [camera.x - from.x, camera.z - from.z];
+  const towards = (x * dx + z * dz) / (Math.hypot(dx, dz) * Math.hypot(x, z) || 1);
+  const t = Math.max(0, Math.min(1, (towards + 0.25) / 0.6));
+  return 1 - (1 - BEAM_FACING) * t * t * (3 - 2 * t);
+};
+
 // The turning light of a lighthouse (decided on 2026-12-22 for the Dusk Arcanist): beams out of the lantern, sweeping
 // round at a steady pace whatever way the character turns, tilted down so that it ends in a pool of light on the
 // ground (seen from above, the pool shows more than the beam). Level: it does not follow the bone's lean.
@@ -306,13 +353,17 @@ export interface LampBeamDef {
   beams: number;
   // Seconds for a full turn.
   turn: number;
+  // Half the width of the body under it, over which the beams do not show (meters).
+  body: number;
+  // The angle between two beams gathered ahead, while a spell is cast (radians).
+  gathered: number;
   // The pool on the ground: its radius (m) and strength (the ground shows it more where it is dark); it only
   // takes the places the spells leave (see SpellLight.ambient).
   pool: { radius: number; intensity: number };
 }
 
 export const LAMP_BEAMS: Record<string, LampBeamDef> = {
-  Arcaniste_Phare: { bone: "Head", at: [0, 1.7, 0], reach: 3.6, near: 0.2, far: 1.3, lantern: 0.14, glow: 1.7, beams: 2, turn: 5, pool: { radius: 1.7, intensity: 0.55 } },
+  Arcaniste_Phare: { bone: "Head", at: [0, 1.7, 0], reach: 3.6, near: 0.2, far: 1.3, lantern: 0.14, glow: 1.7, beams: 2, turn: 5, body: 0.3, gathered: 0.3, pool: { radius: 1.7, intensity: 0.55 } },
 };
 
 // A steady glow on an item, without a flame (the lens of the Dusk Arcanist's staff): a soft halo that breathes
@@ -353,6 +404,7 @@ export const ITEM_FIRES: Record<string, WornFireDef> = {
     halo: 0.55,
     light: { radius: 1.8, intensity: 0.25 },
     embers: { rate: 3, size: 0.05, rise: 0.8 },
+    tint: WISP,
   },
 };
 
@@ -362,6 +414,8 @@ export interface WornFire {
   setNight(night: number): void;
   // Lit (true) or put out (false: the character is dead); it fades either way.
   setLit(lit: boolean): void;
+  // Its bearer casts a spell: the fire swells, the lighthouse gathers its beams ahead.
+  setCasting?(casting: boolean): void;
   lights(out: SpellLight[]): void;
   dispose(): void;
 }
@@ -400,13 +454,20 @@ interface Flame {
 }
 
 // Materials shared by every fire of a scene: one draw per flame, no sorting (opaque).
-const materials = new WeakMap<
-  Scene,
-  { flame: ShaderMaterial; halo: ShaderMaterial; ember: Mesh; observer: Observer<Scene>; users: number; time: number }
->();
+interface FireMaterials {
+  flame: ShaderMaterial;
+  halo: ShaderMaterial;
+  ember: Mesh;
+  observer: Observer<Scene>;
+  users: number;
+  time: number;
+}
+const materials = new WeakMap<Scene, Map<FireTint, FireMaterials>>();
 
-function sharedMaterials(scene: Scene) {
-  let known = materials.get(scene);
+function sharedMaterials(scene: Scene, tint: FireTint) {
+  let ofScene = materials.get(scene);
+  if (!ofScene) materials.set(scene, (ofScene = new Map()));
+  const known = ofScene.get(tint);
   if (known) {
     known.users++;
     return known;
@@ -418,8 +479,8 @@ function sharedMaterials(scene: Scene) {
   flame.backFaceCulling = false;
   // The shadow map draws the flames with their own vertex shader (swaying and trailing).
   flame.shadowDepthWrapper = new ShadowDepthWrapper(flame, scene);
-  flame.setColor3("color", COLOR);
-  flame.setColor3("tip", TIP);
+  flame.setColor3("color", tint.color);
+  flame.setColor3("tip", tint.tip);
   // Each flame its own drag and phase (see Flame), set as it is drawn.
   flame.onBindObservable.add((mesh) => {
     const data = mesh.metadata?.wornFlame as Flame | undefined;
@@ -433,7 +494,7 @@ function sharedMaterials(scene: Scene) {
   halo.backFaceCulling = false;
   halo.alphaMode = Constants.ALPHA_ADD;
   halo.disableDepthWrite = true;
-  halo.setColor3("color", COLOR);
+  halo.setColor3("color", tint.color);
   halo.onBindObservable.add((mesh) => halo.getEffect()?.setFloat("strength", (mesh.metadata?.haloStrength as number | undefined) ?? HALO_DAY));
   // The plane every ember is an instance of: hidden itself (its instances are drawn).
   const emberMaterial = new ShaderMaterial("worn-ember", scene, "wornEmber", {
@@ -444,8 +505,8 @@ function sharedMaterials(scene: Scene) {
   emberMaterial.backFaceCulling = false;
   emberMaterial.alphaMode = Constants.ALPHA_ADD;
   emberMaterial.disableDepthWrite = true;
-  emberMaterial.setColor3("color", COLOR);
-  emberMaterial.setColor3("tip", TIP);
+  emberMaterial.setColor3("color", tint.color);
+  emberMaterial.setColor3("tip", tint.tip);
   const ember = CreatePlane("worn-ember", { size: 1 }, scene);
   ember.material = emberMaterial;
   ember.isPickable = false;
@@ -458,18 +519,18 @@ function sharedMaterials(scene: Scene) {
     entry.time += scene.getEngine().getDeltaTime() / 1000;
     flame.setFloat("time", entry.time);
   })!;
-  materials.set(scene, entry);
+  ofScene.set(tint, entry);
   return entry;
 }
 
-function releaseMaterials(scene: Scene) {
-  const known = materials.get(scene);
+function releaseMaterials(scene: Scene, tint: FireTint) {
+  const known = materials.get(scene)?.get(tint);
   if (!known || --known.users > 0) return;
   known.observer.remove();
   known.flame.dispose();
   known.halo.dispose();
   known.ember.dispose(false, true);
-  materials.delete(scene);
+  materials.get(scene)!.delete(tint);
 }
 
 let shape: ReturnType<typeof dropShape> | null = null;
@@ -479,7 +540,8 @@ let shape: ReturnType<typeof dropShape> | null = null;
 // points are in the model's space). painted: the meshes with embers in their texture (its emissive map), which go dark
 // and light up with the fire.
 export function mountWornFire(scene: Scene, def: WornFireDef, carrier: TransformNode, root?: TransformNode, painted: AbstractMesh[] = []): WornFire {
-  const shared = sharedMaterials(scene);
+  const tint = def.tint ?? FIRE;
+  const shared = sharedMaterials(scene, tint);
   shape ??= dropShape();
   const scale = new Vector3();
   const flames: Flame[] = [];
@@ -539,6 +601,8 @@ export function mountWornFire(scene: Scene, def: WornFireDef, carrier: Transform
   let lit = true;
   let glow = 1;
   let told = false;
+  let casting = false;
+  let swell = 0;
   const at = new Vector3();
   const speed = new Vector3();
   const pull = new Vector3();
@@ -549,11 +613,12 @@ export function mountWornFire(scene: Scene, def: WornFireDef, carrier: Transform
     // Gone with what carries it (a pacified character's weapons, a hidden character), or put out (dead): it shrinks
     // down into its foot.
     glow = stepLit(glow, lit, frame);
-    shine.dim(glow);
+    swell += ((casting && lit ? 1 : 0) - swell) * (1 - Math.exp(-CAST_EASE * frame));
+    shine.dim(glow * (1 + CAST_GROWTH * swell));
     shown = carrier.isEnabled() && glow > 0;
     for (const flame of flames) {
       flame.mesh.setEnabled(shown);
-      flame.mesh.scaling.setAll(flame.base * (0.15 + 0.85 * glow));
+      flame.mesh.scaling.setAll(flame.base * (0.15 + 0.85 * glow) * (1 + CAST_GROWTH * swell));
       if (!shown) {
         flame.started = false;
         continue;
@@ -582,7 +647,7 @@ export function mountWornFire(scene: Scene, def: WornFireDef, carrier: Transform
       flame.drag.addInPlace(flame.speed.scale(dt));
     }
     if (def.embers) {
-      emberDue = shown && lit ? emberDue + def.embers.rate * glow * frame : 0;
+      emberDue = shown && lit ? emberDue + def.embers.rate * glow * (1 + 2 * swell) * frame : 0;
       while (emberDue >= 1 && flames.length) {
         emberDue -= 1;
         const from = flames[Math.floor(Math.random() * flames.length)];
@@ -647,11 +712,14 @@ export function mountWornFire(scene: Scene, def: WornFireDef, carrier: Transform
       told = true;
       lit = value;
     },
+    setCasting: (value) => {
+      casting = value;
+    },
     lights: (out) => {
       if (!shown || def.light.intensity <= 0) return;
       const p = haloAnchor.getAbsolutePosition();
       const flicker = 0.85 + 0.1 * Math.sin(performance.now() / 83) + 0.05 * Math.sin(performance.now() / 37);
-      out.push({ x: p.x, y: p.y, z: p.z, radius: def.light.radius, intensity: def.light.intensity * flicker * glow, color: LIGHT_COLOR });
+      out.push({ x: p.x, y: p.y, z: p.z, radius: def.light.radius, intensity: def.light.intensity * flicker * glow * (1 + CAST_GROWTH * swell), color: tint.light });
     },
     dispose: () => {
       if (disposed) return;
@@ -665,7 +733,7 @@ export function mountWornFire(scene: Scene, def: WornFireDef, carrier: Transform
       haloAnchor.dispose();
       for (const ember of embers) ember.mesh.dispose();
       shine.dispose();
-      releaseMaterials(scene);
+      releaseMaterials(scene, tint);
     },
   };
 }
@@ -690,7 +758,7 @@ function glowMaterialOf(scene: Scene, color: Color3, shader = "wornFlameHalo"): 
 function beamMaterials(scene: Scene, color: Color3, length: number): { beam: ShaderMaterial; glow: ShaderMaterial } {
   const material = new ShaderMaterial("eye-beam", scene, "eyeBeam", {
     attributes: ["position", "normal"],
-    uniforms: ["world", "viewProjection", "cameraPosition", "color", "strength", "beamLength"],
+    uniforms: ["world", "viewProjection", "cameraPosition", "color", "strength", "beamLength", "bearer", "bearerRadius"],
     needAlphaBlending: true,
   });
   material.backFaceCulling = false;
@@ -699,6 +767,7 @@ function beamMaterials(scene: Scene, color: Color3, length: number): { beam: Sha
   material.setColor3("color", color);
   material.setFloat("strength", BEAM_DAY);
   material.setFloat("beamLength", length);
+  material.setFloat("bearerRadius", 0);
   return { beam: material, glow: glowMaterialOf(scene, color) };
 }
 
@@ -740,11 +809,33 @@ export function mountLampBeam(scene: Scene, def: LampBeamDef, bone: TransformNod
   let shown = false;
   let disposed = false;
   const way = new Vector3();
-  const angleOf = (i: number) => angle + (i / def.beams) * Math.PI * 2;
+  // While a spell is cast, the beams leave their round and gather ahead of the character.
+  let casting = false;
+  let gather = 0;
+  let ahead = 0;
+  const facing = new Vector3();
+  const roundOf = (i: number) => angle + (i / def.beams) * Math.PI * 2;
+  // How far each beam has to turn from its round to be gathered: the shortest way when it starts, then followed without
+  // a jump (past half a turn, the shortest way would throw the beam to the other side).
+  const turns = beams.map(() => 0);
+  const followTurns = () => {
+    for (let i = 0; i < turns.length; i++) {
+      const from = gather < 0.01 ? 0 : turns[i];
+      const turn = ahead + (i / Math.max(1, def.beams - 1) - 0.5) * def.gathered - roundOf(i) - from;
+      turns[i] = from + Math.atan2(Math.sin(turn), Math.cos(turn));
+    }
+  };
+  const angleOf = (i: number) => roundOf(i) + turns[i] * gather;
+  const bearer = new Vector4();
+  material.setFloat("bearerRadius", def.body);
   const observer = scene.onBeforeRenderObservable.add(() => {
     const dt = scene.getEngine().getDeltaTime() / 1000;
     angle = (angle + (dt / def.turn) * Math.PI * 2) % (Math.PI * 2);
     glow = stepLit(glow, lit, dt);
+    gather += ((casting && lit ? 1 : 0) - gather) * (1 - Math.exp(-CAST_EASE * dt));
+    Vector3.TransformNormalToRef(Vector3.LeftHandedForwardReadOnly, root.getWorldMatrix(), facing);
+    ahead = Math.atan2(facing.z, facing.x);
+    followTurns();
     shown = bone.isEnabled() && glow > 0;
     for (const beam of beams) beam.setEnabled(shown);
     halo.setEnabled(shown);
@@ -758,9 +849,10 @@ export function mountLampBeam(scene: Scene, def: LampBeamDef, bone: TransformNod
       Quaternion.FromUnitVectorsToRef(Vector3.UpReadOnly, way, beam.rotationQuaternion!);
       beam.position.set(from.x + x * def.lantern, from.y, from.z + z * def.lantern);
     });
+    material.setFloat("strength", (BEAM_DAY + (BEAM_NIGHT - BEAM_DAY) * night) * glow * (1 + 0.5 * gather));
+    material.setVector4("bearer", bearer.set(from.x, from.z, from.y - drop, from.y - 0.2));
     halo.position.copyFrom(from);
-    material.setFloat("strength", (BEAM_DAY + (BEAM_NIGHT - BEAM_DAY) * night) * glow);
-    glowMaterial.setFloat("strength", (HALO_DAY + (HALO_NIGHT - HALO_DAY) * night) * glow);
+    glowMaterial.setFloat("strength", (HALO_DAY + (HALO_NIGHT - HALO_DAY) * night) * glow * (1 + 0.8 * gather));
   });
   return {
     shadowCasters: [],
@@ -772,6 +864,9 @@ export function mountLampBeam(scene: Scene, def: LampBeamDef, bone: TransformNod
       if (!told) glow = value ? 1 : 0;
       told = true;
       lit = value;
+    },
+    setCasting: (value) => {
+      casting = value;
     },
     lights: (out) => {
       if (!shown) return;
@@ -927,16 +1022,17 @@ export function mountEyeBeams(scene: Scene, def: EyeBeamsDef, bone: TransformNod
   let lit = true;
   let glow = 1;
   let told = false;
+  const look = new Vector3();
   const show = () => {
-    material.setFloat("strength", (BEAM_DAY + (BEAM_NIGHT - BEAM_DAY) * night) * glow);
+    const from = nodes[0].getAbsolutePosition();
+    Vector3.TransformNormalToRef(forward, bone.getWorldMatrix(), look);
+    material.setFloat("strength", (BEAM_DAY + (BEAM_NIGHT - BEAM_DAY) * night) * glow * facingShare(scene, from, look.x, look.z));
     glowMaterial.setFloat("strength", 0.9 * glow);
     for (const node of nodes) node.setEnabled(glow > 0);
   };
-  // The fade when they go out or light up again.
+  // The fade when they go out or light up again, and as they turn towards the camera.
   const observer = scene.onBeforeRenderObservable.add(() => {
-    const next = stepLit(glow, lit, scene.getEngine().getDeltaTime() / 1000);
-    if (next === glow) return;
-    glow = next;
+    glow = stepLit(glow, lit, scene.getEngine().getDeltaTime() / 1000);
     show();
   });
   return {

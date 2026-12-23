@@ -160,6 +160,13 @@ dépôt. Les principaux dossiers :
 
 **Personnages « objets »** (tour, phare, bocal) : le rig de Tripo plie leur corps rigide et étire la matière entre les bras et le tronc. On rend donc le corps rigide et on en détache les membres, avec des bouchons aux coupes : `scripts/split-rigid-limbs.py` quand les membres sont rigides eux aussi (le Phare), `scripts/split-soft-limbs.py` quand ils restent souples (manches et jambes du Bocal). Le second passe **avant** `align-tripo-skeleton.mjs`, dans la pose d'origine : la mise en T entraînerait sinon la mante et le ventre avec les bras. Commandes en tête des scripts.
 
+**Les trois veilleurs du Crépuscule** (retouches du 2026-12-23) : un feu, une couleur, une cape par personnage, pour les distinguer d'en haut.
+- **Brasero** (Gardien) : feu orangé ; haut de l'armure bronze réchauffé par le feu, bas en fer froid (`scripts/warm-brazier-armor.mjs`) ; longue cape violette en lambeaux.
+- **Bocal** (Prêtre) : feu follet **vert** (le feu orangé le faisait confondre avec le Brasero, et le vert dit « soin ») et gants de cuir (`scripts/tint-ember-jar.mjs`, corps et louche) ; cape courte et ronde, bleu-gris.
+- **Phare** (Arcaniste) : bandes pourpre et lilas clair, toit violet, surtout visible d'en haut (`recolor-model-hues.mjs` avec `"170-226=#b79ab8" "226-310=#4f1c52"`, puis `scripts/tint-lighthouse-roof.mjs`) ; cape en queue d'aronde ; bâton tenu à l'écart du visage.
+- Ces capes sont en code (`game/swingingCape.ts`), pas dans le modèle : la règle « pas de cape » vaut toujours pour Tripo.
+- **Cartes du salon** : `public/cards/<classe>-<camp>-<skin>.webp` (432×592) et `-buste` (300×354), à déclarer dans `hud/ClassPortrait.tsx`. Faites par ElevenLabs (`gemini-nano-banana-3`) d'après une capture du jeu et une carte existante pour le style ; images et recadrage dans `tripo-out/veilleurs-braise/cartes/` (`recadre.py`). Le Moulin n'a pas encore la sienne.
+
 Les spectateurs de l'arène sont vus de loin et nombreux : une fois alignés, `node scripts/lighten-spectators.mjs <modèle.glb>…` les ramène à 3 000 triangles et une texture de 512 px (un modèle déjà allégé est laissé tel quel).
 
 Les modèles générés ne sont pas versionnés (dépôt public) : ils vont dans le bucket S3 des assets.

@@ -325,6 +325,9 @@ personnages.
   tour en 5 s, à la même allure quoi que fasse le personnage et sans suivre son balancement ; ils descendent jusqu'au sol à
   3,6 m, où chacun pose une tache de lumière (c'est elle qui se lit de haut). Les taches n'éclairent que le sol et
   ne prennent que les places laissées par les sorts (`SpellLight.ambient`). Ils s'éteignent à la mort.
+- **Couleur du feu** (`FireTint`) : `FIRE` orangé, `WISP` vert pour le Bocal et sa louche ; matériaux partagés par scène et par couleur.
+- **Pendant une incantation** (`setCasting`) : les feux grandissent et crachent plus de braises, les faisceaux du Phare se rassemblent vers l'avant.
+- **Faisceaux et porteur** : le shader efface les faisceaux du projecteur là où ils passeraient devant le corps (`bearer`, `body`), et ceux des yeux faiblissent face à la caméra ; sinon ils délavaient les couleurs du personnage.
 - **Lueur d'un objet** (`ITEM_GLOWS`, lentille du bâton du Phare) : un halo violet pâle qui respire lentement, retenu sur la
   lentille pour qu'elle garde ses couleurs, plus fort autour. Il s'éteint, la
   partie lumineuse de la texture comprise, quand l'objet est rangé dans le dos.
