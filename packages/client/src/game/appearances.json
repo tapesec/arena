@@ -1444,6 +1444,38 @@
         ],
         "scale": 1
       }
+    },
+    "custom:Ombre_Arcaniste_Chapeau": {
+      "TwilightRift/Baton_Croissant@right": {
+        "bone": "hand_r",
+        "position": [
+          -0.03,
+          0.1,
+          0
+        ],
+        "rotation": [
+          0,
+          2.2208,
+          1.7208
+        ],
+        "scale": 1
+      }
+    },
+    "custom:Ombre_Arcaniste_Capuche": {
+      "TwilightRift/Baton_Croissant@right": {
+        "bone": "hand_r",
+        "position": [
+          -0.03,
+          0.1,
+          0
+        ],
+        "rotation": [
+          0,
+          2.2208,
+          1.7208
+        ],
+        "scale": 1
+      }
     }
   },
   "skins": {
@@ -1513,6 +1545,44 @@
           "accessories": [],
           "armSpread": 7,
           "brightness": 1.4
+        }
+      },
+      {
+        "id": "ombre-chapeau",
+        "name": "Ombre (chapeau)",
+        "camp": 1,
+        "appearance": {
+          "model": "custom:Ombre_Arcaniste_Chapeau",
+          "parts": [],
+          "hair": [],
+          "weapons": [
+            {
+              "item": "TwilightRift/Baton_Croissant",
+              "slot": "right"
+            }
+          ],
+          "accessories": [],
+          "armSpread": 0,
+          "brightness": 1.2
+        }
+      },
+      {
+        "id": "ombre-capuche",
+        "name": "Ombre (capuche)",
+        "camp": 1,
+        "appearance": {
+          "model": "custom:Ombre_Arcaniste_Capuche",
+          "parts": [],
+          "hair": [],
+          "weapons": [
+            {
+              "item": "TwilightRift/Baton_Croissant",
+              "slot": "right"
+            }
+          ],
+          "accessories": [],
+          "armSpread": 0,
+          "brightness": 1.2
         }
       }
     ],

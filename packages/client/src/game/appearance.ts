@@ -237,6 +237,9 @@ export const CUSTOM_MODELS: Record<string, string> = {
   Gardien_Braise: "Gardien du Crépuscule (brasero)",
   Arcaniste_Phare: "Arcaniste du Crépuscule (phare)",
   Pretre_Bocal: "Prêtre du Crépuscule (bocal de braises)",
+  // The people of shadow (Dusk): pilots of 2026-12-23.
+  Ombre_Arcaniste_Chapeau: "Arcaniste d’Ombre (chapeau éclipse)",
+  Ombre_Arcaniste_Capuche: "Arcaniste d’Ombre (capuche)",
   Arcaniste_DA: "Arcaniste",
   Lame_DA: "Lame",
   Pretre_DA: "Prêtre",

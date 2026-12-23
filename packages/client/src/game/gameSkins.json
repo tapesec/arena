@@ -195,6 +195,98 @@
           }
         }
       }
+    },
+    {
+      "id": "ombre-chapeau",
+      "name": "Ombre (chapeau)",
+      "camp": 1,
+      "character": {
+        "appearance": {
+          "model": "custom:Ombre_Arcaniste_Chapeau",
+          "parts": [],
+          "hair": [],
+          "weapons": [
+            {
+              "item": "TwilightRift/Baton_Croissant",
+              "slot": "right"
+            }
+          ],
+          "accessories": [],
+          "brightness": 1.2
+        },
+        "body": "appearances/arcaniste-2-ombre-chapeau.glb",
+        "items": [
+          {
+            "key": "TwilightRift/Baton_Croissant@right",
+            "file": "appearances/items/weapons/TwilightRift/Baton_Croissant.glb",
+            "socket": {
+              "bone": "hand_r"
+            }
+          }
+        ],
+        "mounts": {
+          "TwilightRift/Baton_Croissant@right": {
+            "bone": "hand_r",
+            "position": [
+              -0.03,
+              0.1,
+              0
+            ],
+            "rotation": [
+              0,
+              2.2208,
+              1.7208
+            ],
+            "scale": 1
+          }
+        }
+      }
+    },
+    {
+      "id": "ombre-capuche",
+      "name": "Ombre (capuche)",
+      "camp": 1,
+      "character": {
+        "appearance": {
+          "model": "custom:Ombre_Arcaniste_Capuche",
+          "parts": [],
+          "hair": [],
+          "weapons": [
+            {
+              "item": "TwilightRift/Baton_Croissant",
+              "slot": "right"
+            }
+          ],
+          "accessories": [],
+          "brightness": 1.2
+        },
+        "body": "appearances/arcaniste-2-ombre-capuche.glb",
+        "items": [
+          {
+            "key": "TwilightRift/Baton_Croissant@right",
+            "file": "appearances/items/weapons/TwilightRift/Baton_Croissant.glb",
+            "socket": {
+              "bone": "hand_r"
+            }
+          }
+        ],
+        "mounts": {
+          "TwilightRift/Baton_Croissant@right": {
+            "bone": "hand_r",
+            "position": [
+              -0.03,
+              0.1,
+              0
+            ],
+            "rotation": [
+              0,
+              2.2208,
+              1.7208
+            ],
+            "scale": 1
+          }
+        }
+      }
     }
   ],
   "pretre": [

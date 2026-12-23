@@ -129,9 +129,8 @@ dépôt. Les principaux dossiers :
 - `spectateurs/planches/` : les planches des peuples (`aube.jpg`, `crepuscule-nuit.jpg`, `crepuscule-sauvage.jpg`), les
   planches de contrôle (`controle-serie-1.jpg` à `3`, `controle-modeles-1.jpg`) et les découpes par peuple
   (`*-crop.png`) ; un dossier par spectateur (`nain/`, `gobeline/`, `ogre/`…).
-- `peuple-ombre/` : recherche du 2026-12-23 (**proposition, rien de validé**) sur les **Ombres** en combattants du Crépuscule
-  (yeux ronds, cheveux de lumière, une couleur de lumière par classe) et sur deux peuples de l'Aube, les **Nuées** (cheveux
-  de nuage) et les **Réparés** (porcelaine et or). Mood board : `moodboard/index.html` ; images : `planches/`.
+- `peuple-ombre/` : recherche du 2026-12-23 sur les **Ombres** en combattants du Crépuscule et sur deux peuples de l'Aube,
+  les **Nuées** (cheveux de nuage, retenues) et les **Réparés** (porcelaine et or). Voir « Les Ombres et les Nuées ». Mood board : `moodboard/index.html` ; images : `planches/`.
 - `elementaires-feu/` : `planche-1.jpg`, le design retenu `elementaire-4.jpg` et les modèles.
 - Autres : `boss-kraken/`, `avatar-troll/`, `essai-style/`, les décors (`chateau-aube/`, `forteresse-crepuscule/`,
   `pont-aube-crepuscule/`, `stele-*`), les insignes (`insigne-aube/`, `insigne-crepuscule/`), l'accueil et itch.io
@@ -169,6 +168,14 @@ dépôt. Les principaux dossiers :
 - **Phare** (Arcaniste) : bandes pourpre et lilas clair, toit violet, surtout visible d'en haut (`recolor-model-hues.mjs` avec `"170-226=#b79ab8" "226-310=#4f1c52"`, puis `scripts/tint-lighthouse-roof.mjs`) ; cape en queue d'aronde ; bâton tenu à l'écart du visage.
 - Ces capes sont en code (`game/swingingCape.ts`), pas dans le modèle : la règle « pas de cape » vaut toujours pour Tripo.
 - **Cartes du salon** : `public/cards/<classe>-<camp>-<skin>.webp` (432×592) et `-buste` (300×354), à déclarer dans `hud/ClassPortrait.tsx`. Faites par ElevenLabs (`gemini-nano-banana-3`) d'après une capture du jeu et une carte existante pour le style ; images et recadrage dans `tripo-out/veilleurs-braise/cartes/` (`recadre.py`). Le Moulin a la sienne (`gardien-0-moulin`).
+
+**Les Ombres et les Nuées** (choix du concepteur, 2026-12-23) : ces peuples **s'ajoutent** aux personnages actuels, le tri viendra plus tard.
+- **Une couleur de lumière par classe** chez les Ombres (cheveux, yeux, liserés) : blanc Gardien, violet Arcaniste, cramoisi Lame, vert d'eau Prêtre, ambre Barde. Peau bleu-noir mate, pas de bouche, yeux parfaitement ronds.
+- **Proportions exagérées** pour la vue d'en haut : tête ou coiffe, épaules, mains et armes plus grosses d'environ 40 %, jambes courtes, 3,5 à 4 têtes de haut, très peu de détails. Planche : `planches/ombre-5-exageres.jpg`.
+- **La lumière doit se voir d'en haut** : sous un bord de chapeau ou dans une capuche, elle est invisible en jeu. `scripts/paint-shadow-glow.mjs` la peint dans la texture (sans lampe, sans coût) : `brim=` pour un bord de chapeau, `band=` et `tip=` pour une capuche.
+- **Arcaniste d'Ombre**, deux essais en jeu (skins `ombre-chapeau` et `ombre-capuche`), avec le Bâton croissant du Phare ; fichiers `peuple-ombre/arcaniste-chapeau/` et `arcaniste-capuche/`. Commandes : `250 330 gain=0.75 brim=1.28:0.86` et `250 330 from=0.47 full=0.62 gain=0.9 band=1.54:1.6 tip=-0.3:1.33`.
+- **Gardien d'Ombre** : un **homme**, crête punk blanche, épaulières en éclipse ; pas de disque dans le dos. **Prêtre** : une grosse lune ronde sur le dos (la bobine de fil est abandonnée).
+- **Nuées** : cheveux en une seule masse pleine (ni fumée ni transparence), essai technique dans `game/cloudHair.ts`, pas encore branché.
 
 **Gestes propres aux veilleurs** (2026-12-23) :
 - **Bocal** : il lance ses sorts à la **louche** (`game/ladleGesture.ts`) : il la plonge dans son propre bocal, remue, la ressort pleine et la jette. Le liquide, le feu et le contenu de la louche prennent la couleur du sort (`SPELL_TINTS`) : vert pour les soins, or pour Châtiment, or pâle pour l'Onde sacrée, bleu pour le Pas de lumière. La louche doit se lire comme une louche : bol creux ouvert vers le haut, manche coudé, au repos aussi (l'ancienne, bol dans l'axe du manche, ressemblait à une ventouse). Préparée par `prepare-tripo-weapon.mjs … ladle 0.95 grip=0.3`, puis `tint-ember-jar.mjs` ; fichiers `tripo-out/veilleurs-braise/arme-bocal/Louche_v2*`.
