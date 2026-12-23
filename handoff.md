@@ -95,7 +95,10 @@
   plus de scintillement en courant) et décor derrière les gradins sans ombre (`MapStage.casts`) ; lumière ajoutée au sol
   plafonnée en douceur (shader du sol, tous les modes : plus de disque de couleur plein) ; Nova de givre au centre clair,
   blizzard moins blanc ; noms qui s'écartent en mêlée (`game/nameLayout.ts`, la cible puis soi d'abord). Suite proposée :
-  secousse légère sur les gros coups, fin de manche au ralenti, mesure sur un vrai téléphone.
+  fin de manche au ralenti, mesure sur un vrai téléphone.
+- **Secousse des gros coups, à l'essai** (`game/cameraShake.ts`, tous les modes) : 200 dégâts et plus reçus,
+  critiques ou 300 et plus portés ; bouton à côté du
+  son ; réglages en tête du fichier.
 
 ## Session précédente (2026-12-20 et 21)
 

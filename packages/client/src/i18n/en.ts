@@ -389,6 +389,8 @@ export const en = {
   "sound.unmute": "Unmute",
   "sound.mute": "Mute",
   "sound.volume": "Volume",
+  "shake.disable": "Turn off the shake on big hits",
+  "shake.enable": "Turn on the shake on big hits",
   "rotate.title": "Turn your phone",
   "rotate.text": "Twilight Rift is played in landscape.",
 

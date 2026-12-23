@@ -101,6 +101,13 @@ export class CameraController {
     this.camera.radius = this.gameRadius + (radius - this.gameRadius) * blend;
   }
 
+  // Moves the picture without moving the view point (shares of the height of the view, see cameraShake.ts): shadows, map
+  // and sounds, which follow the point looked at, are left alone.
+  offsetPicture(x: number, y: number) {
+    const height = 2 * this.camera.radius * Math.tan(this.camera.fov / 2);
+    this.camera.targetScreenOffset.set(x * height, y * height);
+  }
+
   // Zoom par défaut (l'orientation ne change pas).
   resetZoom() {
     this.camera.radius = DEFAULT_RADIUS;

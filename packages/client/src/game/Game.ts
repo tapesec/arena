@@ -68,6 +68,7 @@ import { ARENA_BOSS, ARENA_MAP, BOSS_ID, CONTROL_RULES, moveWaypoints, normalize
 import { ControlVisuals } from "./controlVisuals";
 import { playedClass, useHudStore } from "../store";
 import { CameraController } from "./CameraController";
+import { BIG_HIT, CameraShake, shakeEnabled, shakeOf } from "./cameraShake";
 import { REDUCED_MOTION, WorldOverlay, type StatusIndicator, type TargetMark } from "./WorldOverlay";
 import { enableToonStyle, toonStyleRequested } from "./toonStyle";
 import { ScreenProjector } from "./screenProjection";
@@ -305,7 +306,7 @@ const BOSS_MUSIC_LEAVE_SECONDS = 3;
 const SWING_EVENTS = new Set<CombatEvent["kind"]>(["damage", "blocked", "evaded", "absorbed", "intercepted", "missed"]);
 // Point visé pour savoir si une maison cache le joueur : le milieu de son corps.
 // Au-delà de ces dégâts (ou sur un critique), la réaction est plus marquée.
-const HEAVY_HIT = 200;
+const HEAVY_HIT = BIG_HIT;
 
 // Distance au point regardé (m) au-delà de laquelle le sillage des autres personnages n'est plus dessiné.
 const WADE_RANGE = 45;
@@ -322,6 +323,7 @@ export class Game {
   private scene: Scene;
   private removeStaticCulling: () => void;
   private camera: CameraController;
+  private shake = new CameraShake();
   private overlay: WorldOverlay;
   private projector: ScreenProjector;
   private spellEffects: SpellEffects;
@@ -1268,6 +1270,18 @@ export class Game {
     }, PROJECTILE_TRAVEL_TIME * 1000);
   }
 
+  // A big hit, dealt or received (not a damage over time tick): the picture shakes, when the projectile lands.
+  private shakeOnHit(event: CombatEvent) {
+    const received = event.targetId === this.room.sessionId;
+    if (event.dot || !event.amount || (!received && event.sourceId !== this.room.sessionId) || !shakeEnabled()) return;
+    const size = shakeOf(event.amount, received, event.crit);
+    if (!size) return;
+    const delay = isProjectile(event.abilityId) && event.sourceId !== event.targetId ? PROJECTILE_TRAVEL_TIME : 0;
+    setTimeout(() => {
+      if (!this.disposed) this.shake.hit(size, Math.random() * Math.PI * 2);
+    }, delay * 1000);
+  }
+
   // Coup reçu : lueur rouge au bord de l'écran, du côté de l'attaquant pour un coup de mêlée qu'on voit venir, tout
   // autour sinon (sort, dégât sur la durée, attaquant caché) ; un sort à projectile s'allume à son arrivée.
   private showHitGlow(event: CombatEvent) {
@@ -1334,6 +1348,7 @@ export class Game {
         if (target && event.crit) this.spellEffects.critHit(target.root);
         if (target) this.spellEffects.magicHit(event.abilityId, target.root);
         if (target) this.flashHit(event, target);
+        this.shakeOnHit(event);
       }
       if (event.kind === "resurrect") {
         const target = this.players.get(event.targetId);
@@ -2234,6 +2249,8 @@ export class Game {
     t = perf.time("zones", t);
     const self = this.self;
     this.updateCamera(dt);
+    this.shake.update(dt);
+    this.camera.offsetPicture(this.shake.offset.x, this.shake.offset.y);
     t = perf.time("caméra", t);
     // Names, bars and floating texts, once the camera is where this image will be drawn from: placed before, they
     // trailed one image behind the characters (a name shook above a running character whenever its pace changed).

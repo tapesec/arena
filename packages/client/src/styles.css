@@ -2610,6 +2610,30 @@ body,
   padding: 0;
 }
 
+.shake-toggle {
+  display: flex;
+  /* Wider than its icon for a finger, without a taller bar. */
+  padding: 6px;
+  margin: -6px -2px;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+.shake-toggle svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: #f0e3c0;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.shake-toggle.off {
+  opacity: 0.55;
+}
+
 .sound-control input {
   width: 90px;
 }
