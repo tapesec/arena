@@ -3,6 +3,7 @@
 // Usage: node scripts/paint-shadow-glow.mjs <in>.glb <out>.glb <hue from> <hue to> [from=0.55] [full=0.8] [gain=0.8]
 //   hues in degrees (violet: 250 320); from, full: brightness (0-1) where the glow starts and is whole; almost white
 //   texels of that hue (the eyes) always glow.
+//   white=<0-1>: the light is white (Guardian), of whatever hue but less colorful than this (0.25).
 // Seen from above, the game's camera, a light under a brim or in a hood does not show: these paint more of it, by place on
 // the model (meters, on the aligned model):
 //   brim=<height>:<share>    the outer edge of a round brim, above that height, from that share of its radius;
@@ -18,6 +19,7 @@ const [input, output, low, high, ...options] = process.argv.slice(2);
 if (!input || !output || !high) throw new Error("Usage: node scripts/paint-shadow-glow.mjs <in>.glb <out>.glb <hue from> <hue to> [from=] [full=] [gain=]");
 const set = { from: 0.55, full: 0.8, gain: 0.8 };
 const place = {};
+let white = 0;
 let color = [0xc9, 0x8a, 0xff];
 for (const o of options) {
   const [name, value] = o.split("=");
@@ -29,6 +31,11 @@ for (const o of options) {
   if (name === "color") {
     if (!/^[0-9a-f]{6}$/i.test(value ?? "")) throw new Error("color=<rrggbb>, without #");
     color = [0, 2, 4].map((k) => parseInt(value.slice(k, k + 2), 16));
+    continue;
+  }
+  if (name === "white") {
+    white = Number(value);
+    if (!(white > 0 && white <= 1)) throw new Error("white=<0-1>");
     continue;
   }
   if (!(name in set) || !value || Number.isNaN(Number(value))) throw new Error(`Unknown option: ${o}`);
@@ -120,7 +127,7 @@ for (const material of doc.getRoot().listMaterials()) {
     }
     const [r, g, b] = [data[i], data[i + 1], data[i + 2]];
     const max = Math.max(r, g, b), min = Math.min(r, g, b), hue = hueOf(r, g, b, max, min);
-    if (!inRange(hue)) continue;
+    if (white ? max - min > white * max : !inRange(hue)) continue;
     const share = step(set.from, set.full, max / 255) * set.gain;
     if (share > 0.05) lit++;
     [r, g, b].forEach((v, k) => (glow[i + k] = Math.max(glow[i + k], v * share)));

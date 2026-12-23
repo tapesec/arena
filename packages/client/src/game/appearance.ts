@@ -240,6 +240,7 @@ export const CUSTOM_MODELS: Record<string, string> = {
   // The people of shadow (Dusk): pilots of 2026-12-23.
   Ombre_Arcaniste_Chapeau: "Arcaniste d’Ombre (chapeau éclipse)",
   Ombre_Arcaniste_Capuche: "Arcaniste d’Ombre (capuche)",
+  Ombre_Gardien: "Gardien d’Ombre (crête)",
   Arcaniste_DA: "Arcaniste",
   Lame_DA: "Lame",
   Pretre_DA: "Prêtre",

@@ -146,6 +146,77 @@
           }
         }
       }
+    },
+    {
+      "id": "ombre-crete",
+      "name": "Ombre (crête)",
+      "camp": 1,
+      "character": {
+        "appearance": {
+          "model": "custom:Ombre_Gardien",
+          "parts": [],
+          "hair": [],
+          "weapons": [
+            {
+              "item": "TwilightRift/Bouclier_Eclipse",
+              "slot": "left"
+            },
+            {
+              "item": "TwilightRift/Masse_Lune_noire",
+              "slot": "right"
+            }
+          ],
+          "accessories": [],
+          "brightness": 1.7
+        },
+        "body": "appearances/gardien-2-ombre-crete.glb",
+        "items": [
+          {
+            "key": "TwilightRift/Bouclier_Eclipse@left",
+            "file": "appearances/items/weapons/TwilightRift/Bouclier_Eclipse.glb",
+            "socket": {
+              "bone": "hand_l"
+            }
+          },
+          {
+            "key": "TwilightRift/Masse_Lune_noire@right",
+            "file": "appearances/items/weapons/TwilightRift/Masse_Lune_noire.glb",
+            "socket": {
+              "bone": "hand_r"
+            }
+          }
+        ],
+        "mounts": {
+          "TwilightRift/Bouclier_Eclipse@left": {
+            "bone": "hand_l",
+            "position": [
+              -0.32,
+              0.1091,
+              -0.0043
+            ],
+            "rotation": [
+              -0.0941,
+              -1.5187,
+              -1.5916
+            ],
+            "scale": 1
+          },
+          "TwilightRift/Masse_Lune_noire@right": {
+            "bone": "hand_r",
+            "position": [
+              -0.0931,
+              0.0989,
+              0.0063
+            ],
+            "rotation": [
+              0.0561,
+              1.8785,
+              1.9099
+            ],
+            "scale": 1.25
+          }
+        }
+      }
     }
   ],
   "arcaniste": [

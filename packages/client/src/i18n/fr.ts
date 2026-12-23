@@ -220,6 +220,7 @@ export const fr: Record<TextKey, string> = {
   "lobby.skinDefault": "Classique",
   "skin.gardien.moulin": "Moulin",
   "skin.gardien.brasero": "Brasero",
+  "skin.gardien.ombre-crete": "Ombre (crête)",
   "skin.arcaniste.phare": "Phare",
   "skin.arcaniste.ombre-chapeau": "Ombre (chapeau)",
   "skin.arcaniste.ombre-capuche": "Ombre (capuche)",

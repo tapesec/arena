@@ -171,10 +171,13 @@ dépôt. Les principaux dossiers :
 
 **Les Ombres et les Nuées** (choix du concepteur, 2026-12-23) : ces peuples **s'ajoutent** aux personnages actuels, le tri viendra plus tard.
 - **Une couleur de lumière par classe** chez les Ombres (cheveux, yeux, liserés) : blanc Gardien, violet Arcaniste, cramoisi Lame, vert d'eau Prêtre, ambre Barde. Peau bleu-noir mate, pas de bouche, yeux parfaitement ronds.
-- **Proportions exagérées** pour la vue d'en haut : tête ou coiffe, épaules, mains et armes plus grosses d'environ 40 %, jambes courtes, 3,5 à 4 têtes de haut, très peu de détails. Planche : `planches/ombre-5-exageres.jpg`.
+- **Proportions exagérées** pour la vue d'en haut : on exagère **la silhouette de la classe**, pas la même recette pour tous (retour du concepteur, 2026-12-23 : l'Arcaniste trapu perdait son allure). Partout : coiffe, mains et armes plus grosses d'environ 40 %, très peu de détails. La caméra (46° de la verticale) laisse voir 72 % des hauteurs : les longues jambes se lisent bien.
+  - **Arcaniste** : grand, mince, longues jambes, taille fine, chapeau ou col très large, long manteau évasé (6 têtes, 2,05 à 2,1 m avec la coiffe).
+  - **Gardien** : colosse en triangle, épaules deux fois plus larges que les hanches (4,5 têtes, 1,95 m avec la crête).
+  - Planches : `planches/ombre-6-elances.jpg` (retenue), `ombre-5-exageres.jpg` (trapue, écartée sauf le Prêtre).
 - **La lumière doit se voir d'en haut** : sous un bord de chapeau ou dans une capuche, elle est invisible en jeu. `scripts/paint-shadow-glow.mjs` la peint dans la texture (sans lampe, sans coût) : `brim=` pour un bord de chapeau, `band=` et `tip=` pour une capuche.
-- **Arcaniste d'Ombre**, deux essais en jeu (skins `ombre-chapeau` et `ombre-capuche`), avec le Bâton croissant du Phare ; fichiers `peuple-ombre/arcaniste-chapeau/` et `arcaniste-capuche/`. Commandes : `250 330 gain=0.75 brim=1.28:0.86` et `250 330 from=0.47 full=0.62 gain=0.9 band=1.54:1.6 tip=-0.3:1.33`.
-- **Gardien d'Ombre** : un **homme**, crête punk blanche, épaulières en éclipse ; pas de disque dans le dos. **Prêtre** : une grosse lune ronde sur le dos (la bobine de fil est abandonnée).
+- **Arcaniste d'Ombre**, deux essais en jeu (skins `ombre-chapeau` et `ombre-capuche`), avec le Bâton croissant du Phare ; fichiers `peuple-ombre/arcaniste-chapeau/` et `arcaniste-capuche/`. Les premiers essais trapus sont gardés dans leurs dossiers `trapu/`. Long manteau : `align-tripo-skeleton.mjs … clean-arms` obligatoire, sinon les pans suivent les mains. Lumière : `250 330 gain=0.75 brim=1.68:0.86` et `250 330 from=0.47 full=0.62 gain=0.9 band=1.84:1.9 tip=-0.2:1.79`.
+- **Gardien d'Ombre** (skin `ombre-crete`) : un **homme**, crête punk blanche, épaulières en éclipse, Bouclier éclipse et Masse lune noire ; pas de disque dans le dos. Fichiers `peuple-ombre/gardien/` ; lumière `0 360 white=0.25 from=0.68 full=0.85 gain=0.9` (corps), `white=0.45` (armes). **Prêtre** : une grosse lune ronde sur le dos (la bobine de fil est abandonnée).
 - **Nuées** : cheveux en une seule masse pleine (ni fumée ni transparence), essai technique dans `game/cloudHair.ts`, pas encore branché.
 
 **Gestes propres aux veilleurs** (2026-12-23) :

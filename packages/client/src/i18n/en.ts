@@ -225,6 +225,7 @@ export const en = {
   "lobby.skinDefault": "Classic",
   "skin.gardien.moulin": "Windmill",
   "skin.gardien.brasero": "Brazier",
+  "skin.gardien.ombre-crete": "Shadow (mohawk)",
   "skin.arcaniste.phare": "Lighthouse",
   "skin.arcaniste.ombre-chapeau": "Shadow (hat)",
   "skin.arcaniste.ombre-capuche": "Shadow (hood)",

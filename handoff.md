@@ -39,9 +39,9 @@
 - **Deuxième lot** : geste de la louche et liquide à la couleur du sort (Bocal), nouvelle louche, Phare qui glisse, flammes et
   marteau du Brasero recentrés, carte du Moulin ; voir « Gestes propres aux veilleurs » dans `direction-artistique.md`.
   Ancienne louche verte : `arme-bocal/Louche_Braises_follet.glb`.
-- **Nouveaux peuples** (voir « Les Ombres et les Nuées » dans `direction-artistique.md`) : deux Arcanistes d'Ombre jouables en
-  local (skins `ombre-chapeau`, `ombre-capuche`), **à départager par le concepteur**. Manquent : leurs cartes du salon, l'envoi des
-  modèles dans le bucket. Ensuite : Gardien d'Ombre (homme à crête), Prêtre à la lune, une première Nuée (`cloudHair.ts`).
+- **Nouveaux peuples** (voir « Les Ombres et les Nuées » dans `direction-artistique.md`) : deux Arcanistes d'Ombre élancés
+  (skins `ombre-chapeau`, `ombre-capuche`) et le Gardien d'Ombre (`ombre-crete`), jouables en local. Manquent : leurs cartes du
+  salon, l'envoi des modèles dans le bucket. Ensuite : Prêtre à la lune, une première Nuée (`cloudHair.ts`).
 - À voir : geste de sort propre au Phare (encore celui de la classe), rendu sur un vrai téléphone.
 
 ## Dernière session (2026-12-22)
