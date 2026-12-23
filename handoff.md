@@ -11,8 +11,7 @@
 - **Assets** : le bucket de dev est à jour (`npm run assets:push` fait le 2026-12-23 : Moulin, Brasero, Phare, armes, `UAL2.glb`
   avec `Sword_Heavy_B`). **Reste le CDN de production** : `npm run deploy-assets` puis commiter
   `assets-manifest.json`, quand on publiera ; d'ici là, le test client « Manifeste des assets » échoue (7 fichiers
-  de skins y manquent, dont les 2 du Phare ; plus les 2 du Bocal). **Bocal : `assets:push` reste à faire** (modèle
-  réparé, `Louche_Braises.glb`, `pretre-2-bocal.glb`).
+  de skins y manquent, dont les 2 du Phare ; plus les 2 du Bocal). Bocal envoyé aussi le 2026-12-23.
 - Serveurs de dev : `npm run dev:server` (2567) et `npm run dev:client` (5173). Labo des sorts :
   `http://localhost:5173/animation-lab.html`.
 - Tests : serveur 333/333, client 135/135, shared 42/42 (`npm test -w packages/<paquet>`).
