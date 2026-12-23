@@ -8,10 +8,10 @@
 - Branche **`guardian-catalogue`**, dernier commit : les skins du Gardien (Moulin, Brasero), **pas poussée**. `main`
   est la branche des PR.
 - Copie de travail propre au moment de la passation.
-- **Assets** : le bucket de dev est à jour (`npm run assets:push` fait le 2026-12-22 : Moulin, Brasero, armes, `UAL2.glb`
+- **Assets** : le bucket de dev est à jour (`npm run assets:push` fait le 2026-12-23 : Moulin, Brasero, Phare, armes, `UAL2.glb`
   avec `Sword_Heavy_B`). **Reste le CDN de production** : `npm run deploy-assets` puis commiter
   `assets-manifest.json`, quand on publiera ; d'ici là, le test client « Manifeste des assets » échoue (7 fichiers
-  de skins y manquent, dont les 2 du Phare, pas encore dans le bucket de dev non plus).
+  de skins y manquent, dont les 2 du Phare).
 - Serveurs de dev : `npm run dev:server` (2567) et `npm run dev:client` (5173). Labo des sorts :
   `http://localhost:5173/animation-lab.html`.
 - Tests : serveur 333/333, client 135/135, shared 42/42 (`npm test -w packages/<paquet>`).
@@ -58,9 +58,8 @@
   (camp Crépuscule) ; le Cultiste reste l'apparence « Classique ». **Ne pas lancer
   `prepare-appearance-lab.mjs` sans sauvegarde** : il efface tout `dev-models/appearance/`, dont `custom/` (modèles non
   versionnés). Reste : placement du bâton à valider (au repos il passe devant le buste ; rangé dans le dos pendant la
-  Boule de feu),
-  puis `npm run assets:push` (deux fichiers nouveaux : `arcaniste-2-phare.glb`, `Baton_Croissant.glb`), et la
-  production comme en tête de ce fichier.
+  Boule de feu), puis la
+  production comme en tête de ce fichier (deux fichiers nouveaux : `arcaniste-2-phare.glb`, `Baton_Croissant.glb`).
 
 ## Session précédente (2026-12-20 et 21)
 
