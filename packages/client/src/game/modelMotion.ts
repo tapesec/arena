@@ -18,7 +18,9 @@ export interface ModelMotion {
   // chest that leans and turns, and the elbows rise to the shoulders). The upper arm swings from where it hangs at rest
   // (lift: 0 there, 1 as high as in the clip), swing being how much of the clip's movement is kept; the elbows stay
   // bent as in the clip. tuck brings the upper arms closer to the body (degrees).
-  trot?: { legScale: number; cadence: number; arms?: ArmSwing };
+  // hop (with rigidTorso): a small jump at each step, its height in meters (the model 1.7 m tall): the whole body leaves
+  // the ground between two footfalls, and the pelvis comes down until the lower foot touches it.
+  trot?: { legScale: number; cadence: number; arms?: ArmSwing; hop?: number };
   // On the move (walks and runs), the still body rocks from one side to the other, once each way per stride (two
   // steps): its tilt on each side (degrees), from the bottom of the spine (the legs keep their steps). Negative: it
   // leans the other way at each step.
@@ -72,6 +74,9 @@ export const MODEL_MOTIONS: Record<string, ModelMotion> = {
   // human, its tunic swinging back off its legs): upright like the windmill, shorter steps (its knees came through the
   // tunic), and the arms of the normal run, less ample. It keeps the class's attacks.
   Arcaniste_Phare: { rigidTorso: true, trot: { legScale: 0.4, cadence: 1.8, arms: { swing: 0.6, lift: 0.1, tuck: 12 } }, sway: 6 },
+  // The Dusk Priest's ember jar (2026-12-23): a round body on short legs, it hops along (on trial; its first gait, a
+  // waddle: legScale 0.55, cadence 1.8, no hop, sway 8).
+  Pretre_Bocal: { rigidTorso: true, trot: { legScale: 0.7, cadence: 1.25, arms: { swing: 0.5, lift: 0.1, tuck: 0 }, hop: 0.16 }, sway: 5 },
 };
 
 const TORSO = new Set(["pelvis", "spine_01", "spine_02", "spine_03", "spine_04", "spine_05", "neck_01", "neck_02", "Head"]);
@@ -103,6 +108,7 @@ export function applyModelMotion(
     const cadence = trot?.cadence ?? 1;
     const sway = motion.rigidTorso && motion.sway && name !== idle ? swayAxis(group) : null;
     const arms = motion.rigidTorso ? trot?.arms : undefined;
+    const hops = motion.rigidTorso && trot?.hop ? hopped(group, trot.legScale, trot.hop) : null;
     const made = new AnimationGroup(group.name, scene);
     for (const { animation, target } of group.targetedAnimations) {
       if (!target) continue;
@@ -111,6 +117,7 @@ export function applyModelMotion(
       let next: IAnimationKey[];
       const rest = animation.targetProperty === "rotationQuaternion" ? (target as { rotationQuaternion?: Quaternion | null }).rotationQuaternion : null;
       if (sway && bone === SWAY_BONE && rest && keys.length) next = swayed(keys, rest, sway, motion.sway!);
+      else if (hops && bone === "pelvis" && animation.targetProperty === "position") next = hops;
       else if (motion.rigidTorso && TORSO.has(bone) && keys.length) next = held(keys, rest ?? keys[0].value);
       // (Not the pelvis: it carries the legs, whose feet would slide.)
       else if (heavy && TORSO.has(bone) && bone !== "pelvis" && animation.dataType === Animation.ANIMATIONTYPE_QUATERNION && keys.length) {
@@ -329,6 +336,109 @@ function swayAxis(group: AnimationGroup): Vector3 | null {
   const forward = Vector3.Cross(across, Vector3.Up());
   if (forward.lengthSquared() < 1e-8) return null;
   return Vector3.TransformNormal(forward, Matrix.Invert(spine.getWorldMatrix())).normalize();
+}
+
+const HOP_KEYS = 32;
+// How much of each step is spent in the air.
+const HOP_AIR = 0.75;
+
+// The path of the pelvis in a hopping run (see ModelMotion.trot.hop), the character at rest, its body held and its legs
+// swinging as they will (legScale). At each step a jump, highest when the clip's own run is (between two footfalls);
+// on the ground, the pelvis as high as the lower foot needs to touch it.
+function hopped(group: AnimationGroup, legScale: number, height: number): IAnimationKey[] | null {
+  const pelvisTrack = group.targetedAnimations.find((t) => (t.target as { name?: string } | null)?.name === "pelvis" && t.animation.targetProperty === "position");
+  const pelvis = pelvisTrack?.target as TransformNode | undefined;
+  const parent = pelvis?.parent as TransformNode | null | undefined;
+  const legs = group.targetedAnimations.filter((t) => LEGS.has((t.target as { name?: string } | null)?.name ?? "") && t.animation.dataType === Animation.ANIMATIONTYPE_QUATERNION);
+  const feet = legs.map((t) => t.target as TransformNode).filter((n) => /^(foot|ball)_/.test(n.name));
+  if (!pelvisTrack || !pelvis || !parent || !feet.length) return null;
+  const heightOf = (node: TransformNode) => {
+    const chain: TransformNode[] = [];
+    for (let n: TransformNode | null = node; n; n = n.parent as TransformNode | null) chain.unshift(n);
+    for (const n of chain) n.computeWorldMatrix(true);
+    return node.getAbsolutePosition().y;
+  };
+  // Standing at rest: how high each foot's bones are when it is on the ground.
+  const planted = feet.map(heightOf);
+  const up = Vector3.TransformNormal(Vector3.Up(), Matrix.Invert(parent.getWorldMatrix()));
+
+  const { from, to } = group;
+  const clip = Array.from({ length: HOP_KEYS }, (_, i) => pelvisTrack.animation.evaluate(from + ((to - from) * i) / HOP_KEYS) as Vector3);
+  // The clip's rise and fall, twice per stride: when it is highest.
+  let cos = 0;
+  let sin = 0;
+  clip.forEach((position, i) => {
+    const angle = (i / HOP_KEYS) * Math.PI * 4;
+    const y = Vector3.Dot(position, up);
+    cos += y * Math.cos(angle);
+    sin += y * Math.sin(angle);
+  });
+  const highest = Math.atan2(sin, cos) / (Math.PI * 4);
+
+  const base = (pelvisTrack.animation.getKeys()[0].value as Vector3).clone();
+  const savedPosition = pelvis.position.clone();
+  const savedRotations = legs.map((t) => (t.target as TransformNode).rotationQuaternion?.clone() ?? null);
+  const swings = legs.map(({ animation }) => {
+    const swing = new Animation(animation.name, animation.targetProperty, animation.framePerSecond, animation.dataType, animation.loopMode);
+    swing.setKeys(narrowed(animation.getKeys(), legScale));
+    return swing;
+  });
+  pelvis.position.copyFrom(base);
+  const keys: IAnimationKey[] = [];
+  for (let i = 0; i <= HOP_KEYS; i++) {
+    const frame = from + ((to - from) * i) / HOP_KEYS;
+    legs.forEach((t, k) => ((t.target as TransformNode).rotationQuaternion = (swings[k].evaluate(frame) as Quaternion).clone()));
+    const lowest = Math.min(...feet.map((foot, k) => heightOf(foot) - planted[k]));
+    // Within its step: 0 at the top of the jump, 1 or -1 at mid footfall.
+    const step = (i / HOP_KEYS - highest) * 2;
+    const x = ((step - Math.round(step)) * 2) / HOP_AIR;
+    keys.push({ frame, value: base.add(up.scale(height * Math.max(0, 1 - x * x) - lowest)) });
+  }
+  pelvis.position.copyFrom(savedPosition);
+  legs.forEach((t, k) => ((t.target as TransformNode).rotationQuaternion = savedRotations[k]));
+  for (const foot of feet) heightOf(foot);
+  return keys;
+}
+
+// Seconds the body takes to come down when a hop is cut short.
+const LANDING = 0.16;
+
+// Lets a hopping body fall when another clip takes over in the middle of a jump (a spell, a stop, a turn), instead of
+// dropping it to the new clip's height within one frame: clips follow one another without blending. The gap between the two heights closes
+// as a fall does, slow then fast. Returns what removes it.
+export function softLanding(scene: Scene, pelvis: TransformNode, clips: Iterable<AnimationGroup>): () => void {
+  const parent = pelvis.parent as TransformNode | null;
+  parent?.computeWorldMatrix(true);
+  const up = parent ? Vector3.TransformNormal(Vector3.Up(), Matrix.Invert(parent.getWorldMatrix())).normalize() : Vector3.Up();
+  let switched = false;
+  const plays = [...clips].map((clip) => {
+    const observer = clip.onAnimationGroupPlayObservable.add(() => {
+      switched = true;
+    });
+    return () => clip.onAnimationGroupPlayObservable.remove(observer);
+  });
+  // What the clip gives, and what was put in its place (they differ during a landing).
+  const given = pelvis.position.clone();
+  const shown = pelvis.position.clone();
+  let gap = 0;
+  let time = LANDING;
+  const observer = scene.onAfterAnimationsObservable.add(() => {
+    // Untouched since: the clip is over or held, and still gives the same.
+    if (!pelvis.position.equals(shown)) given.copyFrom(pelvis.position);
+    if (switched) {
+      switched = false;
+      gap = Vector3.Dot(shown, up) - Vector3.Dot(given, up);
+      time = 0;
+    } else time += scene.getEngine().getDeltaTime() / 1000;
+    const u = Math.min(1, time / LANDING);
+    pelvis.position.copyFrom(given);
+    if (u < 1) pelvis.position.addInPlace(up.scale(gap * (1 - u * u)));
+    shown.copyFrom(pelvis.position);
+  });
+  return () => {
+    scene.onAfterAnimationsObservable.remove(observer);
+    for (const remove of plays) remove();
+  };
 }
 
 const SWAY_KEYS = 24;

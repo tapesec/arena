@@ -47,6 +47,8 @@ totale à un autre joueur, rythme lent).
   moitié est sombre, plus les braséros et les sorts y éclairent : un trait, une flamme dans la main, un impact, une
   zone, une incantation en cours peignent une flaque de leur couleur sur le sable (6 à la fois, dans le shader du sol),
   et les trois plus forts près de la caméra éclairent les personnages. Les halos des traits grossissent dans le noir.
+  Pour rester lisibles, les combattants des deux camps s'assombrissent bien moins que le décor, et un liseré bleu pâle,
+  le même pour tous, dessine leur silhouette dès le coucher du soleil (2026-12-23, à l'essai).
   Réglage « Score » dans l'éditeur de carte (arène 3v3) pour juger les trois cas.
 - **Spectateurs** dans les gradins : civils des deux camps, voir `direction-artistique.md`.
 

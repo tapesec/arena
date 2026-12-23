@@ -6,12 +6,13 @@
 //
 // Usage: node scripts/prepare-tripo-weapon.mjs <tripo export>.glb <out>.glb <hammer|shield|staff> [size in meters] [flip] [stretch=A:B:F]... [grip=G]
 //   hammer: the longest axis becomes +Y, the head (the wider end) up, the whole length = size (default 0.95), the grip
-//           at 18% of the length from the bottom of the haft.
+//           at 18% of the length from the bottom of the haft (or at grip=G; stretch works too, as for a staff).
 //   shield: the thinnest axis becomes Z, the face looking along -Z (as the Hearthfold shields), the width = size
 //           (default 0.75), centred on the origin, its back at the origin.
 //   staff:  as the hammer, the whole length = size (default 1.58, as the game's staffs). stretch: the part of the shaft
 //           from A to B (0 bottom, 1 top, as generated) made F times as long, for a longer shaft under the same head;
 //           grip: where it is held (0 to 1, as generated, default 0.4).
+// Dusk Priest's ember ladle: hammer 0.85 grip=0.24
 // Dusk Arcanist's staff: staff 1.58 stretch=0.14:0.31:1.9 stretch=0.485:0.55:1.6 grip=0.4
 import { readFileSync } from "node:fs";
 import { NodeIO } from "@gltf-transform/core";
@@ -24,14 +25,14 @@ const [source, out, kind, ...rest] = process.argv.slice(2);
 const flip = rest.includes("flip");
 const sizeArg = rest.find((a) => /^[\d.]+$/.test(a));
 const stretches = rest.filter((a) => a.startsWith("stretch=")).map((a) => a.slice(8).split(":").map(Number));
-const grip = Number(rest.find((a) => a.startsWith("grip="))?.slice(5) ?? 0.4);
+const grip = Number(rest.find((a) => a.startsWith("grip="))?.slice(5) ?? (kind === "staff" ? 0.4 : 0.18));
 const unknown = rest.find((a) => a !== "flip" && a !== sizeArg && !/^(stretch=[\d.]+:[\d.]+:[\d.]+|grip=[\d.]+)$/.test(a));
 if (unknown) throw new Error(`unknown option: ${unknown}`);
 const size = Number(sizeArg ?? ({ hammer: 0.95, shield: 0.75, staff: 1.58 })[kind]);
 if (!(size > 0)) throw new Error(`size: ${sizeArg}`);
 if (stretches.some(([a, b, f]) => !(a >= 0 && a < b && b <= 1 && f > 0))) throw new Error("stretch=A:B:F needs 0 <= A < B <= 1 and F > 0");
 if (!(grip >= 0 && grip <= 1)) throw new Error("grip is from 0 to 1");
-if (kind !== "staff" && rest.some((a) => /^(stretch|grip)=/.test(a))) throw new Error("stretch and grip are for a staff");
+if (kind === "shield" && rest.some((a) => /^(stretch|grip)=/.test(a))) throw new Error("stretch and grip are not for a shield");
 if (!source || !out || !["hammer", "shield", "staff"].includes(kind)) {
   throw new Error("usage: node scripts/prepare-tripo-weapon.mjs <in>.glb <out>.glb <hammer|shield|staff> [size] [flip] [stretch=A:B:F]... [grip=G]");
 }
@@ -124,7 +125,7 @@ if (kind !== "shield") {
   const haft = placed.filter((p) => p[1] < min[1] + 0.4 * (max[1] - min[1]));
   const cx = haft.reduce((s, p) => s + p[0], 0) / haft.length;
   const cz = haft.reduce((s, p) => s + p[2], 0) / haft.length;
-  offset = [-cx, kind === "staff" ? -stretched(bottom + grip * (top - bottom)) : -(min[1] + 0.18 * (max[1] - min[1])), -cz];
+  offset = [-cx, -stretched(bottom + grip * (top - bottom)), -cz];
 } else {
   scale = size / Math.max(max[0] - min[0], max[1] - min[1]);
   offset = [-(min[0] + max[0]) / 2, -(min[1] + max[1]) / 2, -max[2]];

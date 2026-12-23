@@ -17,6 +17,34 @@ export interface HalfGrade {
   blend: number;
   dawn: [number, number, number];
   dusk: [number, number, number];
+  // Darkness of each half (0 by day, 1 at night): the moonlit edge of the characters grows with it.
+  night?: { dawn: number; dusk: number };
+}
+
+// The characters in the dark (decided on 2026-12-23: in their dark clothes, those of Dusk were lost on the sand but for
+// their flames): the night darkens them less than the decor, and a pale edge (wide enough to be read from the high camera) draws their outline. The same for
+// both camps, so that it does not read as the color of a team.
+export const CHARACTER_LIGHT = {
+  // How much of the night's darkening they are spared (0: as the decor, 1: none).
+  spared: 0.65,
+  // The edge: its strength at full night, its color, and the share of that strength it has at sunset already, where the
+  // shaded sides get lost too.
+  edge: 0.75,
+  edgeAtSunset: 0.8,
+  color: [0.62, 0.74, 1] as [number, number, number],
+};
+
+const characterMaterials = new WeakSet<Material>();
+
+// These meshes are a character's: lit as above in a sky arena, whatever the order they are graded and marked in.
+export function lightAsCharacter(meshes: AbstractMesh[]) {
+  for (const mesh of meshes) if (mesh.material) characterMaterials.add(mesh.material);
+}
+
+function edgeStrength(night: number): number {
+  const { edge, edgeAtSunset } = CHARACTER_LIGHT;
+  // Full strength of the sunset part from a darkness of 0.25 (sunset), then up to the night's.
+  return edge * (edgeAtSunset * Math.min(1, night / 0.25) + (1 - edgeAtSunset) * Math.max(0, (night - 0.25) / 0.75));
 }
 
 export const NEUTRAL_GRADE: [number, number, number] = [1, 1, 1];
@@ -36,6 +64,24 @@ export function bindHalfGrade(uniformBuffer: UniformBuffer, grade: HalfGrade) {
   uniformBuffer.updateFloat3("halfDawn", grade.dawn[0], grade.dawn[1], grade.dawn[2]);
   uniformBuffer.updateFloat3("halfDusk", grade.dusk[0], grade.dusk[1], grade.dusk[2]);
 }
+
+// GLSL: the same for a PBR material, which may be a character's (halfSpared and halfEdge at 0 otherwise).
+const MODEL_CODE = `
+float halfSide = smoothstep(-halfAxis.z, halfAxis.z, dot(vPositionW.xz, halfAxis.xy));
+vec3 halfLit = mix(halfDawn, halfDusk, halfSide);
+finalColor.rgb *= mix(halfLit, max(halfLit, vec3(1.0)), halfSpared);
+#ifdef NORMAL
+if (halfEdge.x + halfEdge.y > 0.0) {
+float halfRim = 1.0 - clamp(dot(normalize(normalW), normalize(viewDirectionW)), 0.0, 1.0);
+finalColor.rgb += halfEdgeColor * (halfRim * halfRim * (0.65 + 0.35 * normalize(normalW).y) * mix(halfEdge.x, halfEdge.y, halfSide));
+}
+#endif
+`;
+const MODEL_UNIFORMS = [
+  { name: "halfSpared", size: 1, type: "float" },
+  { name: "halfEdge", size: 2, type: "vec2" },
+  { name: "halfEdgeColor", size: 3, type: "vec3" },
+];
 
 class HalfLightPlugin extends MaterialPluginBase {
   constructor(
@@ -58,17 +104,23 @@ class HalfLightPlugin extends MaterialPluginBase {
   }
 
   override getUniforms() {
-    return { ubo: HALF_GRADE_UNIFORMS, fragment: HALF_GRADE_UNIFORM_DECLARATIONS };
+    const declarations = MODEL_UNIFORMS.map(({ name, type }) => `uniform ${type} ${name};\n`).join("");
+    return { ubo: [...HALF_GRADE_UNIFORMS, ...MODEL_UNIFORMS], fragment: HALF_GRADE_UNIFORM_DECLARATIONS + declarations };
   }
 
   override bindForSubMesh(uniformBuffer: UniformBuffer) {
     bindHalfGrade(uniformBuffer, this.grade);
+    const character = characterMaterials.has(this._material);
+    const { night } = this.grade;
+    uniformBuffer.updateFloat("halfSpared", character ? CHARACTER_LIGHT.spared : 0);
+    uniformBuffer.updateFloat2("halfEdge", character && night ? edgeStrength(night.dawn) : 0, character && night ? edgeStrength(night.dusk) : 0);
+    uniformBuffer.updateFloat3("halfEdgeColor", ...CHARACTER_LIGHT.color);
   }
 
   override getCustomCode(shaderType: string): { [pointName: string]: string } | null {
     if (shaderType !== "fragment") return null;
     // The final color is named finalColor in a PBR material, color in a standard one.
-    return { CUSTOM_FRAGMENT_BEFORE_FRAGCOLOR: halfGradeCode(this._material instanceof PBRMaterial ? "finalColor" : "color") };
+    return { CUSTOM_FRAGMENT_BEFORE_FRAGCOLOR: this._material instanceof PBRMaterial ? MODEL_CODE : halfGradeCode("color") };
   }
 }
 

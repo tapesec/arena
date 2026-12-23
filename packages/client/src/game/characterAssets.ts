@@ -44,7 +44,8 @@ import { SPINNING_PROPS, mountSpinningProp } from "./spinningProps";
 import { CAPES, mountCape } from "./swingingCape";
 import type { SpellLight } from "./spellLights";
 import { BODY_FIRES, EYE_BEAMS, ITEM_FIRES, ITEM_GLOWS, LAMP_BEAMS, mountEyeBeams, mountItemGlow, mountLampBeam, mountWornFire, type WornFire } from "./wornFlames";
-import { MODEL_MOTIONS, applyModelMotion, withStrikeHolds } from "./modelMotion";
+import { lightAsCharacter } from "./halfLight";
+import { MODEL_MOTIONS, applyModelMotion, softLanding, withStrikeHolds } from "./modelMotion";
 import { ANIMATION_EDITS, applyAnimationEdits, restRotations, type ClipEdit, type RestRotations } from "./animationEdits";
 import { TUNING } from "./tuning";
 import { GLTFLoaderAnimationStartMode } from "@babylonjs/loaders/glTF/glTFFileLoader";
@@ -818,6 +819,9 @@ export class CharacterAssets {
     return this.mixamo;
   }
 
+  // Fighters stand out in the dark (see lightAsCharacter); the crowd stays in the light of the decor.
+  fighters = true;
+
   // custom : personnage assemblé dans l'éditeur d'apparence (développement), à la place du modèle de la classe, avec
   // ses objets à accrocher (voir mountedItems) et leurs placements réglés pour ce modèle (par clé) ; ou personnage du
   // jeu construit d'après lui (GameAppearance : corps préassemblé, voir scripts/build-appearances.ts).
@@ -921,6 +925,7 @@ export class CharacterAssets {
     // elles restent dans la silhouette du corps, et chacune coûterait un appel de dessin de plus à chaque image.
     this.shadows?.cast(meshes.filter((mesh) => !NO_SHADOW_PIECES.test(mesh.name)));
     outline(meshes);
+    if (this.fighters) lightAsCharacter(meshes);
 
     return {
       root,
@@ -1159,6 +1164,7 @@ export class CharacterAssets {
     const attachments: { key: string; node: TransformNode }[] = [];
     // Fires carried by the items and the body (see wornFlames.ts).
     const fires: WornFire[] = [];
+    const bodyMeshes = [...meshes];
     cleanup.push(() => fires.forEach((fire) => fire.dispose()));
     items.forEach((item, i) => {
       const fbx = item.file.endsWith(".fbx");
@@ -1219,16 +1225,17 @@ export class CharacterAssets {
       // Fire carried by the item (the brazier hammer's embers), after its meshes: it is not one of them (no shadow,
       // no outline).
       const itemFire = ITEM_FIRES[item.key.replace(/@[^@]*$/, "")];
-      if (itemFire) fires.push(mountWornFire(this.scene, itemFire, attach));
+      if (itemFire) fires.push(mountWornFire(this.scene, itemFire, attach, undefined, attach.getChildMeshes(false)));
       const itemGlow = ITEM_GLOWS[item.key.replace(/@[^@]*$/, "")];
       if (itemGlow) fires.push(mountItemGlow(this.scene, itemGlow, attach));
       // (Their shadows: see after the body's fires.)
     });
 
     // Fire on the body (the brazier on the Dusk Guardian's head), on its bone at rest like the items.
-    for (const bodyFire of (custom && BODY_FIRES[appearance.model.slice("custom:".length)]) || []) {
+    // The embers painted on the body (the jar's belly) go out with the first one.
+    for (const [i, bodyFire] of ((custom && BODY_FIRES[appearance.model.slice("custom:".length)]) || []).entries()) {
       const bodyFireBone = bodyFire.bone ? nodes.get(bodyFire.bone) : undefined;
-      if (bodyFireBone) fires.push(mountWornFire(this.scene, bodyFire, bodyFireBone, root));
+      if (bodyFireBone) fires.push(mountWornFire(this.scene, bodyFire, bodyFireBone, root, i === 0 ? bodyMeshes : []));
     }
     // Beams out of its eyes (the brazier's, the lighthouse's), rigid on their bone: with the fires (night, disposal).
     const beamsDef = custom ? EYE_BEAMS[appearance.model.slice("custom:".length)] : undefined;
@@ -1342,6 +1349,8 @@ export class CharacterAssets {
     const rest = modelEdits || editSources ? restRotations(bones) : undefined;
     if (rest) applyAnimationEdits(this.scene, modelEdits, animations, bones, rest, editSources);
     if (editSources) cleanup.push(() => editSources.forEach((group) => group.dispose()));
+    const pelvis = bones.get("pelvis");
+    if (motion?.trot?.hop && pelvis) cleanup.push(softLanding(this.scene, pelvis, animations.values()));
 
     // Écart des bras réglé dans l'éditeur, au repos et en déplacement.
     const armSpread = validArmSpread(appearance.armSpread);
@@ -1353,6 +1362,7 @@ export class CharacterAssets {
 
     this.shadows?.cast(meshes.filter((mesh) => !NO_SHADOW_PIECES.test(mesh.name)));
     outline(meshes);
+    if (this.fighters) lightAsCharacter(meshes);
     // Points d'accroche « arme » des effets : armes et accessoires tenus par un os, pas les capes (qui se balancent).
     const weapons = attachments.filter((a) => !items.find((item) => item.key === a.key)?.hang).map((a) => a.node);
     let armed = true;

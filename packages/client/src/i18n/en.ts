@@ -226,6 +226,7 @@ export const en = {
   "skin.gardien.moulin": "Windmill",
   "skin.gardien.brasero": "Brazier",
   "skin.arcaniste.phare": "Lighthouse",
+  "skin.pretre.bocal": "Jar",
   "lobby.yourTeam": "Your team",
   "lobby.you": "you",
   "lobby.leader": "leader",

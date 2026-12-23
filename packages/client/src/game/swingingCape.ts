@@ -46,6 +46,9 @@ export const CAPES: Record<string, CapeDef> = {
   // The Dusk Arcanist's lighthouse: the same cape, cut for its slim tower, from under the balcony (1.27) down over the
   // tunic, whose back goes from 0.17 to 0.24 m.
   Arcaniste_Phare: { bone: "spine_05", lift: 0.12, back: 0.21, radius: 0.24, spread: 0.9, length: 0.76, flare: 0.12, rest: 0.16, color: "#5a2d8c", insignia: 1 },
+  // The Dusk Priest's ember jar: the same cape, wide, from under the scarf (1.24) over the mantle and the basket, whose
+  // backs stand 0.45 and 0.49 m behind.
+  Pretre_Bocal: { bone: "spine_03", lift: 0.38, back: 0.47, radius: 0.5, spread: 0.8, length: 0.86, flare: 0.12, rest: 0.16, color: "#5a2d8c", insignia: 1 },
 };
 
 const ROWS = 9;

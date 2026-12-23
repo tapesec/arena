@@ -143,6 +143,7 @@ export class Spectators {
     this.assets = new CharacterAssets(scene, undefined, new Set([CHEER]));
     // No shadow cast by the crowd: that would be as many more animated characters to draw into the shadows.
     this.assets.customClips = CLIPS;
+    this.assets.fighters = false;
     this.assets.customTracks = (bone, property) => property !== "scaling" && !SMALL_BONES.test(bone);
     const rand = random(7);
     const seats = standSeats(objects);

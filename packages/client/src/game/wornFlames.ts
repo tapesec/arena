@@ -11,6 +11,7 @@ import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { CreateCylinder } from "@babylonjs/core/Meshes/Builders/cylinderBuilder";
 import { CreatePlane } from "@babylonjs/core/Meshes/Builders/planeBuilder";
 import type { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
+import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Observer } from "@babylonjs/core/Misc/observable";
@@ -241,6 +242,21 @@ export const BODY_FIRES: Record<string, WornFireDef[]> = {
     embers: { rate: 8, size: 0.08, rise: 1.3 },
     },
   ],
+  // The ember jar of the Dusk Priest (2026-12-23): a small flame out of the mouth (lip at 1.69, floor at 1.6 or so,
+  // 0.2 in radius), on the bed of embers painted in it. A healer's soft fire: no eye beams, a low, wide light.
+  Pretre_Bocal: [
+    {
+      bone: "spine_03",
+      flames: [
+        { at: [0, 1.56, -0.02], size: 0.24 },
+        { at: [0.1, 1.56, 0.04], size: 0.14 },
+        { at: [-0.09, 1.56, -0.08], size: 0.15 },
+      ],
+      halo: 1.2,
+      light: { radius: 2.8, intensity: 0.45 },
+      embers: { rate: 6, size: 0.065, rise: 0.9 },
+    },
+  ],
 };
 
 // Beams of light out of a character's eyes, straight ahead like headlights (decided on 2026-12-22 for the brazier's
@@ -327,6 +343,16 @@ export const ITEM_FIRES: Record<string, WornFireDef> = {
     halo: 0.6,
     light: { radius: 2.2, intensity: 0.4 },
     embers: { rate: 4, size: 0.06, rise: 1 },
+  },
+  // The Dusk Priest's ladle, full of embers taken from its own jar (bowl's rim at 0.65, 0.16 in radius).
+  "TwilightRift/Louche_Braises": {
+    flames: [
+      { at: [0, 0.6, 0], size: 0.13 },
+      { at: [0.05, 0.6, 0.04], size: 0.08 },
+    ],
+    halo: 0.55,
+    light: { radius: 1.8, intensity: 0.25 },
+    embers: { rate: 3, size: 0.05, rise: 0.8 },
   },
 };
 
@@ -450,8 +476,9 @@ let shape: ReturnType<typeof dropShape> | null = null;
 
 // Lights the fire on what carries it. carrier: the item's attachment node (its frame is the item's space), or the
 // bone of a body, then root: the model's root, the character at rest with its world matrices up to date (a body's
-// points are in the model's space).
-export function mountWornFire(scene: Scene, def: WornFireDef, carrier: TransformNode, root?: TransformNode): WornFire {
+// points are in the model's space). painted: the meshes with embers in their texture (its emissive map), which go dark
+// and light up with the fire.
+export function mountWornFire(scene: Scene, def: WornFireDef, carrier: TransformNode, root?: TransformNode, painted: AbstractMesh[] = []): WornFire {
   const shared = sharedMaterials(scene);
   shape ??= dropShape();
   const scale = new Vector3();
@@ -505,6 +532,7 @@ export function mountWornFire(scene: Scene, def: WornFireDef, carrier: Transform
   const embers: Ember[] = [];
   let emberDue = 0;
 
+  const shine = ownShine(painted);
   let night = 0;
   let shown = false;
   let disposed = false;
@@ -521,6 +549,7 @@ export function mountWornFire(scene: Scene, def: WornFireDef, carrier: Transform
     // Gone with what carries it (a pacified character's weapons, a hidden character), or put out (dead): it shrinks
     // down into its foot.
     glow = stepLit(glow, lit, frame);
+    shine.dim(glow);
     shown = carrier.isEnabled() && glow > 0;
     for (const flame of flames) {
       flame.mesh.setEnabled(shown);
@@ -635,6 +664,7 @@ export function mountWornFire(scene: Scene, def: WornFireDef, carrier: Transform
       halo?.dispose();
       haloAnchor.dispose();
       for (const ember of embers) ember.mesh.dispose();
+      shine.dispose();
       releaseMaterials(scene);
     },
   };
@@ -771,6 +801,28 @@ export function mountLampBeam(scene: Scene, def: LampBeamDef, bone: TransformNod
   };
 }
 
+// The meshes' own copies of the materials that shine (shared with the same thing on other characters), to dim them.
+function ownShine(meshes: AbstractMesh[]) {
+  const copies = new Map<PBRMaterial, { copy: PBRMaterial; full: Color3 }>();
+  for (const mesh of meshes) {
+    const source = mesh.material;
+    if (!(source instanceof PBRMaterial) || !source.emissiveTexture) continue;
+    let own = copies.get(source);
+    if (!own) copies.set(source, (own = { copy: source.clone(`${source.name}-glow`), full: source.emissiveColor.clone() }));
+    mesh.material = own.copy;
+  }
+  return {
+    // 1: as bright as made, 0: dark.
+    dim: (glow: number) => {
+      for (const { copy, full } of copies.values()) full.scaleToRef(glow, copy.emissiveColor);
+    },
+    // The copies' textures are light copies too, which share their image with the original's.
+    dispose: () => {
+      for (const { copy } of copies.values()) copy.dispose(false, true);
+    },
+  };
+}
+
 // Makes an item glow (carrier: its attachment node, its meshes already under it). It goes dark, the bright parts of its
 // texture included, when the character is dead and while the item is on its back (metadata.stowed, see stowItem).
 export function mountItemGlow(scene: Scene, def: ItemGlowDef, carrier: TransformNode): WornFire {
@@ -783,15 +835,7 @@ export function mountItemGlow(scene: Scene, def: ItemGlowDef, carrier: Transform
   halo.material = material;
   halo.isPickable = false;
   halo.billboardMode = Mesh.BILLBOARDMODE_ALL;
-  // Its own copy of the materials that shine (shared with the same item in other hands), to dim them.
-  const copies = new Map<PBRMaterial, { copy: PBRMaterial; full: Color3 }>();
-  for (const mesh of carrier.getChildMeshes(false)) {
-    const source = mesh.material;
-    if (!(source instanceof PBRMaterial) || !source.emissiveTexture) continue;
-    let own = copies.get(source);
-    if (!own) copies.set(source, (own = { copy: source.clone(`${source.name}-glow`), full: source.emissiveColor.clone() }));
-    mesh.material = own.copy;
-  }
+  const shine = ownShine(carrier.getChildMeshes(false));
   let night = 0;
   let lit = true;
   let glow = 1;
@@ -803,7 +847,7 @@ export function mountItemGlow(scene: Scene, def: ItemGlowDef, carrier: Transform
   const observer = scene.onBeforeRenderObservable.add(() => {
     // Dark at once on the back (the item gets there in one frame, for gestures often shorter than the fade).
     glow = carrier.metadata?.stowed ? 0 : stepLit(glow, lit, scene.getEngine().getDeltaTime() / 1000);
-    for (const { copy, full } of copies.values()) full.scaleToRef(glow, copy.emissiveColor);
+    shine.dim(glow);
     shown = carrier.isEnabled() && glow > 0;
     halo.setEnabled(shown);
     if (!shown) return;
@@ -839,8 +883,7 @@ export function mountItemGlow(scene: Scene, def: ItemGlowDef, carrier: Transform
       halo.dispose();
       anchor.dispose();
       material.dispose();
-      // The copies' textures are light copies too, which share their image with the original's.
-      for (const { copy } of copies.values()) copy.dispose(false, true);
+      shine.dispose();
     },
   };
 }

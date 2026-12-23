@@ -6453,6 +6453,18 @@
       ]
     },
     {
+      "id": "TwilightRift/Louche_Braises",
+      "pack": "Twilight Rift",
+      "name": "Louche_Braises",
+      "file": "weapons/TwilightRift/Louche_Braises.glb",
+      "colors": [
+        {
+          "id": "m:tripo_material_01a2a184-404e-73c9-af67-10c6e441a0e0",
+          "color": "#ffffff"
+        }
+      ]
+    },
+    {
       "id": "TwilightRift/Marteau_Petit_brasero",
       "pack": "Twilight Rift",
       "name": "Marteau_Petit_brasero",

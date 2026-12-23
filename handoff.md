@@ -1,4 +1,4 @@
-# Passation — état au 2026-12-22
+# Passation — état au 2026-12-23
 
 > À lire en début de session, puis à **mettre à jour en fin de session** (supprimer ce qui est fait, ajouter ce qui
 > reste). Ce fichier ne décrit pas le jeu : il dit où en est le travail et renvoie aux vrais documents.
@@ -11,7 +11,8 @@
 - **Assets** : le bucket de dev est à jour (`npm run assets:push` fait le 2026-12-23 : Moulin, Brasero, Phare, armes, `UAL2.glb`
   avec `Sword_Heavy_B`). **Reste le CDN de production** : `npm run deploy-assets` puis commiter
   `assets-manifest.json`, quand on publiera ; d'ici là, le test client « Manifeste des assets » échoue (7 fichiers
-  de skins y manquent, dont les 2 du Phare).
+  de skins y manquent, dont les 2 du Phare ; plus les 2 du Bocal). **Bocal : `assets:push` reste à faire** (modèle
+  réparé, `Louche_Braises.glb`, `pretre-2-bocal.glb`).
 - Serveurs de dev : `npm run dev:server` (2567) et `npm run dev:client` (5173). Labo des sorts :
   `http://localhost:5173/animation-lab.html`.
 - Tests : serveur 333/333, client 135/135, shared 42/42 (`npm test -w packages/<paquet>`).
@@ -60,6 +61,23 @@
   versionnés). Reste : placement du bâton à valider (au repos il passe devant le buste ; rangé dans le dos pendant la
   Boule de feu), puis la
   production comme en tête de ce fichier (deux fichiers nouveaux : `arcaniste-2-phare.glb`, `Baton_Croissant.glb`).
+
+- **Prêtre du Crépuscule (Bocal)** : modèle `custom:Pretre_Bocal` réparé par
+  `split-soft-limbs.py` (corps d'un bloc, bras et jambes souples détachés dans la pose d'origine), puis
+  `align-tripo-skeleton.mjs` (hauteur 1.7), puis `paint-ember-jar.mjs` (verre ambré tout autour, lit de braises dans
+  l'embouchure, carte lumineuse) ; commandes en tête des scripts. Ancien modèle :
+  `tripo-out/veilleurs-braise/bocal-tripo/Pretre_Bocal-avant-reparation.glb`. Démarche sautillante **à l'essai** (`trot.hop` de
+  `MODEL_MOTIONS` ; la première, dandinante, est notée en commentaire à côté ; un bond coupé par un
+  sort retombe en 0,16 s, `softLanding`),
+  feu dans l'embouchure (`BODY_FIRES`), cape violette, **louche à braises** (`TwilightRift/Louche_Braises`, main droite,
+  images et modèle dans `tripo-out/veilleurs-braise/arme-bocal/`). Les braises peintes (ventre, louche, marteau du
+  Brasero) s'éteignent à la mort avec le feu. **Skin « Bocal »** au salon ; le Chaman reste « Classique ». Vu dans le labo et en 3v3
+  local ; allure à valider par le concepteur, téléphone non mesuré. La copie de l'arme servie par le labo est réduite
+  à la main (textures 1024 en webp, comme `writeOptimized` de `prepare-appearance-lab.mjs`).
+
+- **Personnages lisibles la nuit (3v3)** : `CHARACTER_LIGHT` dans `game/halfLight.ts`. Les combattants des
+  deux camps ne prennent qu'un tiers de l'assombrissement du décor, et un liseré bleu pâle dessine leur silhouette dès
+  le coucher du soleil ; rien en plein jour, rien pour les spectateurs. Coût dans le bruit sur Mac. Le 8v8 n'est pas concerné.
 
 ## Session précédente (2026-12-20 et 21)
 

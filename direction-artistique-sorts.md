@@ -298,6 +298,9 @@ personnages.
 - **Braises** : quelques points incandescents (cœur blanc doré, bord orange puis rouge, lumière ajoutée) sortent des
   flammes, montent en tourbillonnant, rapetissent en refroidissant et restent sur place quand le personnage bouge.
   Des copies d'un même plan (une seule passe de dessin), pas un système de particules.
+- **Bocal de braises** (Prêtre du Crépuscule) : une petite flamme sort de l'embouchure, sur un lit de braises peint, et la louche
+  porte la sienne ; lumière basse et large, sans faisceaux aux yeux (un soigneur). Le verre du ventre luit par sa texture (carte
+  lumineuse) : il paraît plus fort la nuit. Les braises peintes s'éteignent avec le feu quand le personnage meurt.
 - **Yeux en phares** (`EYE_BEAMS`) : deux faisceaux partent tout droit des yeux du Brasero, pâles à l'œil, couleur du
   feu, effacés sur leurs bords et le long de leurs 2,6 m ; plus nets la nuit ; une petite lueur à chaque œil.
   Le Phare en a aussi, plus fins et plus courts (1,5 m), de l'or de sa lanterne.

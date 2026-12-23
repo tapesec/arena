@@ -1428,6 +1428,22 @@
         ],
         "scale": 1
       }
+    },
+    "custom:Pretre_Bocal": {
+      "TwilightRift/Louche_Braises@right": {
+        "bone": "hand_r",
+        "position": [
+          -0.03,
+          0.1,
+          0
+        ],
+        "rotation": [
+          0,
+          1.5708,
+          1.5708
+        ],
+        "scale": 1
+      }
     }
   },
   "skins": {
@@ -1497,6 +1513,27 @@
           "accessories": [],
           "armSpread": 7,
           "brightness": 1.4
+        }
+      }
+    ],
+    "pretre": [
+      {
+        "id": "bocal",
+        "name": "Bocal",
+        "camp": 1,
+        "appearance": {
+          "model": "custom:Pretre_Bocal",
+          "parts": [],
+          "hair": [],
+          "weapons": [
+            {
+              "item": "TwilightRift/Louche_Braises",
+              "slot": "right"
+            }
+          ],
+          "accessories": [],
+          "brightness": 1.25,
+          "armSpread": 0
         }
       }
     ]

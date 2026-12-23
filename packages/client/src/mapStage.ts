@@ -3495,6 +3495,7 @@ export class MapStage {
         this.halfGrade.dawn = hourGrade(this.hours.dawn);
         this.halfGrade.dusk = hourGrade(this.hours.dusk);
         this.halfNight = { dawn: darkness(this.hours.dawn), dusk: darkness(this.hours.dusk) };
+        this.halfGrade.night = this.halfNight;
         this.skyArena.setHours(this.hours.dawn, this.hours.dusk);
         // The halos of the lamps follow the darkness of their half.
         this.lampsDirty = true;

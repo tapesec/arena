@@ -158,6 +158,8 @@ dépôt. Les principaux dossiers :
 
 **Variante avec le compte Tripo Studio** (utilisée pour la deuxième série de spectateurs) : l'image est générée ailleurs (nano-banana-3, avec une planche des personnages déjà faits en référence de style), envoyée à Studio, puis image_to_model HD v3.1 à 12 000 faces avec texture et éclairage retiré, rig biped unreal, export GLB. L'export Studio est compressé : `node scripts/decode-meshopt.mjs <export>.glb <sortie>.glb` avant `align-tripo-skeleton.mjs`.
 
+**Personnages « objets »** (tour, phare, bocal) : le rig de Tripo plie leur corps rigide et étire la matière entre les bras et le tronc. On rend donc le corps rigide et on en détache les membres, avec des bouchons aux coupes : `scripts/split-rigid-limbs.py` quand les membres sont rigides eux aussi (le Phare), `scripts/split-soft-limbs.py` quand ils restent souples (manches et jambes du Bocal). Le second passe **avant** `align-tripo-skeleton.mjs`, dans la pose d'origine : la mise en T entraînerait sinon la mante et le ventre avec les bras. Commandes en tête des scripts.
+
 Les spectateurs de l'arène sont vus de loin et nombreux : une fois alignés, `node scripts/lighten-spectators.mjs <modèle.glb>…` les ramène à 3 000 triangles et une texture de 512 px (un modèle déjà allégé est laissé tel quel).
 
 Les modèles générés ne sont pas versionnés (dépôt public) : ils vont dans le bucket S3 des assets.

@@ -196,5 +196,53 @@
         }
       }
     }
+  ],
+  "pretre": [
+    {
+      "id": "bocal",
+      "name": "Bocal",
+      "camp": 1,
+      "character": {
+        "appearance": {
+          "model": "custom:Pretre_Bocal",
+          "parts": [],
+          "hair": [],
+          "weapons": [
+            {
+              "item": "TwilightRift/Louche_Braises",
+              "slot": "right"
+            }
+          ],
+          "accessories": [],
+          "brightness": 1.25
+        },
+        "body": "appearances/pretre-2-bocal.glb",
+        "items": [
+          {
+            "key": "TwilightRift/Louche_Braises@right",
+            "file": "appearances/items/weapons/TwilightRift/Louche_Braises.glb",
+            "socket": {
+              "bone": "hand_r"
+            }
+          }
+        ],
+        "mounts": {
+          "TwilightRift/Louche_Braises@right": {
+            "bone": "hand_r",
+            "position": [
+              -0.03,
+              0.1,
+              0
+            ],
+            "rotation": [
+              0,
+              1.5708,
+              1.5708
+            ],
+            "scale": 1
+          }
+        }
+      }
+    }
   ]
 }
