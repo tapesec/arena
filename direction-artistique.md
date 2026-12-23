@@ -160,6 +160,12 @@ dépôt. Les principaux dossiers :
 
 **Variante avec le compte Tripo Studio** (utilisée pour la deuxième série de spectateurs) : l'image est générée ailleurs (nano-banana-3, avec une planche des personnages déjà faits en référence de style), envoyée à Studio, puis image_to_model HD v3.1 à 12 000 faces avec texture et éclairage retiré, rig biped unreal, export GLB. L'export Studio est compressé : `node scripts/decode-meshopt.mjs <export>.glb <sortie>.glb` avant `align-tripo-skeleton.mjs`.
 
+**Lumière peinte et regard vers la caméra** (décidé le 2026-12-23, d'après ce que fait Riot pour League of Legends) :
+
+- Dernière étape pour chaque personnage, une fois aligné et sa lumière propre faite : `node scripts/paint-light.mjs <entrée>.glb <sortie>.glb`. Les textures de Tripo sont molles et plates ; le script assombrit les creux (vers le bleu), éclaircit les arêtes et ce qui regarde le ciel, durcit les détails peints, et éclaircit du bas vers la tête, où l'œil doit aller. La luminosité moyenne et ce qui brille ne changent pas. Toujours repartir du fichier **non peint** (gardés dans `tripo-out/avant-peinture/`), jamais d'un fichier déjà peint.
+- Réglages par défaut pour tous, franchement contrastés, sauf le moulin (`Gardien_Aube_Pieces` : `hollow=0.4 edge=0.9 sky=0.25 feet=0.8 head=1.2 detail=1.6`, sinon il vire au bleu) et le Gardien d'Ombre (`texture=…/gardien/rig-2048.glb`, l'export Tripo 2048, plus net).
+- Le jeu relève de lui-même le buste (6°) et la tête (14° de plus) au repos et en déplacement (`game/lookUp.ts`), les bras gardant leur angle : le visage se voit d'en haut. `LOOK_UPS` pour un modèle qui demande un autre angle (le moulin, d'un seul bloc et sans visage, ne bouge pas). Les faisceaux des yeux (brasero, phare) sont abaissés d'autant : ils éclairent toujours devant.
+
 **Personnages « objets »** (tour, phare, bocal) : le rig de Tripo plie leur corps rigide et étire la matière entre les bras et le tronc. On rend donc le corps rigide et on en détache les membres, avec des bouchons aux coupes : `scripts/split-rigid-limbs.py` quand les membres sont rigides eux aussi (le Phare), `scripts/split-soft-limbs.py` quand ils restent souples (manches et jambes du Bocal). Le second passe **avant** `align-tripo-skeleton.mjs`, dans la pose d'origine : la mise en T entraînerait sinon la mante et le ventre avec les bras. Commandes en tête des scripts.
 
 **Les trois veilleurs du Crépuscule** (retouches du 2026-12-23) : un feu, une couleur, une cape par personnage, pour les distinguer d'en haut.

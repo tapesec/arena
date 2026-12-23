@@ -36,6 +36,7 @@ import {
 } from "./appearance";
 import { spreadArms } from "./armSpread";
 import { twistWrists } from "./wristTwist";
+import { LOOK_UPS, loweredForLookUp, lookUp } from "./lookUp";
 import { relaxedAnimations } from "./CharacterAnimator";
 import { gameCharacterFilesByClass, hasBothCamps, raceBody } from "./gameAppearances";
 import { paintCells, tintImage } from "./textureTint";
@@ -1256,7 +1257,9 @@ export class CharacterAssets {
     const beamsDef = custom ? EYE_BEAMS[appearance.model.slice("custom:".length)] : undefined;
     const beamsBone = beamsDef && nodes.get(beamsDef.bone);
     if (beamsDef && beamsBone) {
-      const beams = mountEyeBeams(this.scene, beamsDef, beamsBone, root);
+      // The head will turn up (see lookUp.ts): they still look ahead.
+      const forward = this.fighters ? loweredForLookUp(beamsDef.forward, LOOK_UPS[appearance.model.slice("custom:".length)]) : beamsDef.forward;
+      const beams = mountEyeBeams(this.scene, { ...beamsDef, forward }, beamsBone, root);
       fires.push({ shadowCasters: [], setNight: beams.setNight, setLit: beams.setLit, lights: () => {}, dispose: beams.dispose });
     }
     // The turning light of its lantern (the Dusk Arcanist's lighthouse).
@@ -1358,6 +1361,8 @@ export class CharacterAssets {
     // Ways of moving of this model (the Dawn Guardian: a still tower body, runs as a trot).
     const motion = custom ? MODEL_MOTIONS[appearance.model.slice("custom:".length)] : undefined;
     const struck = motion ? applyModelMotion(this.scene, motion, animations, relaxedAnimations(def.animations.idle), def.animations.idle, def.animations.attacks) : [];
+    // Its face and chest turned up towards the game's camera (before the touch-ups: made on what is shown).
+    if (!monster && this.fighters) lookUp(this.scene, animations, bones, relaxedAnimations(def.animations.idle), custom ? LOOK_UPS[appearance.model.slice("custom:".length)] : undefined);
     // Touch-ups of this model's clips, on top of its ways of moving.
     const editSources = this.keepEditSources ? new Map<string, AnimationGroup>() : undefined;
     const ownEdits = this.editsOf(appearance.model);
