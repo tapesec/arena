@@ -312,6 +312,9 @@ import { Flames } from "./flames";
 // takes a few seconds to change between two rounds), and the half width of the blend between the halves (m).
 const HOUR_RATE = 0.5;
 const HALF_BLEND = 5;
+// Where the stands of a sky arena begin, inwards from the edge of its platform (m), and over how much the change shows.
+const STANDS_INSET = 9;
+const STANDS_BLEND = 1.6;
 // Ground lamps kept for the light of spells (the others go to the nearest lamps of the map), and how much a spell
 // lights the ground by day and at night.
 const SPELL_LAMPS = 6;
@@ -3496,6 +3499,9 @@ export class MapStage {
         this.halfGrade.dusk = hourGrade(this.hours.dusk);
         this.halfNight = { dawn: darkness(this.hours.dawn), dusk: darkness(this.hours.dusk) };
         this.halfGrade.night = this.halfNight;
+        const platform = this.platformShape();
+        const from = platform ? platform.radius - STANDS_INSET : 0;
+        this.halfGrade.stands = platform ? { from, to: from + STANDS_BLEND, stretch: platform.stretch } : undefined;
         this.skyArena.setHours(this.hours.dawn, this.hours.dusk);
         // The halos of the lamps follow the darkness of their half.
         this.lampsDirty = true;

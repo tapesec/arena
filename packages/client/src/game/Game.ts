@@ -5,6 +5,8 @@ import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Ray } from "@babylonjs/core/Culling/ray";
 import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTexture";
+import { CreateDisc } from "@babylonjs/core/Meshes/Builders/discBuilder";
 import { CreateTorus } from "@babylonjs/core/Meshes/Builders/torusBuilder";
 import { CreateDashedLines } from "@babylonjs/core/Meshes/Builders/linesBuilder";
 import type { LinesMesh } from "@babylonjs/core/Meshes/linesMesh";
@@ -1181,20 +1183,41 @@ export class Game {
 
   // Anneau (rouge, vert ou gris) affiché sous la cible actuelle.
   private createTargetMarker() {
-    this.targetMarker = CreateTorus("targetMarker", { diameter: 1.9, thickness: 0.16, tessellation: 48 }, this.scene);
+    this.targetMarker = CreateTorus("targetMarker", { diameter: 1.9, thickness: 0.11, tessellation: 48 }, this.scene);
     const material = new StandardMaterial("targetMarkerMat", this.scene);
     material.emissiveColor = TARGET_MARKER_COLOR;
     material.disableLighting = true;
     this.targetMarker.material = material;
     this.targetMarkerMaterial = material;
 
-    this.selfMarker = CreateTorus("selfMarker", { diameter: 1.5, thickness: 0.16, tessellation: 48 }, this.scene);
+    this.selfMarker = CreateTorus("selfMarker", { diameter: 1.5, thickness: 0.07, tessellation: 48 }, this.scene);
     const selfMaterial = new StandardMaterial("selfMarkerMat", this.scene);
     selfMaterial.emissiveColor = SELF_MARKER_COLOR;
     selfMaterial.disableLighting = true;
     this.selfMarker.material = selfMaterial;
     this.selfMarker.isPickable = false;
     this.selfMarker.setEnabled(false);
+    // Inside the thin ring, a soft glow that fades towards the feet.
+    const glow = CreateDisc("selfMarkerGlow", { radius: 0.75, tessellation: 48 }, this.scene);
+    const fade = new DynamicTexture("selfMarkerFade", 128, this.scene, true);
+    const pen = fade.getContext();
+    const ramp = pen.createRadialGradient(64, 64, 26, 64, 64, 64);
+    ramp.addColorStop(0, "rgba(255,255,255,0)");
+    ramp.addColorStop(1, "rgba(255,255,255,0.5)");
+    pen.fillStyle = ramp;
+    pen.fillRect(0, 0, 128, 128);
+    fade.update();
+    fade.hasAlpha = true;
+    const glowMaterial = new StandardMaterial("selfMarkerGlowMat", this.scene);
+    glowMaterial.emissiveColor = SELF_MARKER_COLOR;
+    glowMaterial.disableLighting = true;
+    glowMaterial.opacityTexture = fade;
+    glowMaterial.backFaceCulling = false;
+    glow.material = glowMaterial;
+    glow.rotation.x = Math.PI / 2;
+    glow.position.y = -0.04;
+    glow.isPickable = false;
+    glow.parent = this.selfMarker;
     this.targetMarker.isPickable = false;
     this.targetMarker.setEnabled(false);
   }
@@ -2220,7 +2243,7 @@ export class Game {
 
     const target = this.targetId ? this.players.get(this.targetId) : undefined;
     this.selfMarker.setEnabled(!!self && self.isAlive);
-    // Assez haut pour ne pas s'enfoncer dans le sol (épaisseur 0,16 m).
+    // High enough for the ring and its glow not to sink into the ground.
     if (self) this.selfMarker.position.set(self.root.position.x, self.groundY + 0.08, self.root.position.z);
     this.updateTargetMarker(self, target, targetBlocked);
     this.updateTargetPointer(self, target);

@@ -79,6 +79,12 @@
   deux camps ne prennent qu'un tiers de l'assombrissement du décor, et un liseré bleu pâle dessine leur silhouette dès
   le coucher du soleil ; rien en plein jour, rien pour les spectateurs. Coût dans le bruit sur Mac. Le 8v8 n'est pas concerné.
 
+- **Image du 3v3 (DA), à l'essai** : gradins, public et tentures plus ternes et plus sombres que le sable (`STANDS`),
+  contraste et teinte des ombres par ambiance (`LOOK`, tous deux dans `game/halfLight.ts` : calculés dans les
+  matériaux, pas de filtre plein écran) ; coins assombris (`.game-view::after`, tous les modes) ; anneaux du joueur et de la cible
+  plus fins (tous les modes). Suite proposée au concepteur : matière du sol (grand motif, zones usées), bords des sorts
+  à la couleur du camp, interface de combat dans le style de l'écran de fin, halo sur les lumières (à mesurer sur téléphone).
+
 ## Session précédente (2026-12-20 et 21)
 
 - Nova de givre refaite dans la DA, zone ramenée à **7 m**.

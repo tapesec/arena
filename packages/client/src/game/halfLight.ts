@@ -19,7 +19,27 @@ export interface HalfGrade {
   dusk: [number, number, number];
   // Darkness of each half (0 by day, 1 at night): the moonlit edge of the characters grows with it.
   night?: { dawn: number; dusk: number };
+  // The stands of the arena (see STANDS): where they begin across the arena, a stadium stretched along the axis (m).
+  stands?: { from: number; to: number; stretch: number };
 }
+
+// The picture as a whole (decided on 2026-12-23), worked out in the materials rather than by a pass over the screen,
+// which phones would pay for: every color of the ground, decors and characters goes through it, the effects of spells
+// do not and stand out the more.
+export const LOOK = {
+  // Contrast, about a dark pivot (CONTRAST_PIVOT): the middle tones, the sand first, rise from the darks, which hardly
+  // move (0: as lit). A plain S curve darkened the sand, and dark characters were lost on it again.
+  contrast: 0.28,
+  // The color the darks lean to, by day and at night (added, scaled by how dark they are).
+  dayShade: [0.0, 0.006, 0.022] as [number, number, number],
+  nightShade: [0.012, 0.0, 0.03] as [number, number, number],
+};
+
+const CONTRAST_PIVOT = 0.18;
+
+// The stands, their crowd and their cloths (and the rock under the platform) stay behind the fight: duller and darker than the sand (characters are
+// spared, in their pens too).
+export const STANDS = { saturation: 0.62, light: 0.74 };
 
 // The characters in the dark (decided on 2026-12-23: in their dark clothes, those of Dusk were lost on the sand but for
 // their flames): the night darkens them less than the decor, and a pale edge (wide enough to be read from the high camera) draws their outline. The same for
@@ -49,20 +69,60 @@ function edgeStrength(night: number): number {
 
 export const NEUTRAL_GRADE: [number, number, number] = [1, 1, 1];
 
+// GLSL: the look of the picture (LOOK, STANDS) on a color already graded, halfSide being the half it is in; stands: how
+// much the stands' part applies (a character's: 0). Without a look (halfLook at 0), the color is kept.
+const lookCode = (color: string, stands = "1.0") => `
+if (halfLook.w > 0.0) {
+  vec3 halfColor = clamp(${color}.rgb, 0.0, 1.0);
+  if (halfStands.y > 0.0) {
+    float halfAlong = dot(vPositionW.xz, halfAxis.xy);
+    float halfAcross = dot(vPositionW.xz, vec2(-halfAxis.y, halfAxis.x));
+    float halfFar = length(vec2(halfAcross, max(abs(halfAlong) - halfStands.z, 0.0)));
+    float halfBack = smoothstep(halfStands.x, halfStands.y, halfFar) * ${stands};
+    float halfGrey = dot(halfColor, vec3(0.299, 0.587, 0.114));
+    halfColor = mix(halfColor, mix(vec3(halfGrey), halfColor, halfLook.y) * halfLook.z, halfBack);
+  }
+  // (Not the lights: the sand of the day is pale enough.)
+  float halfRoom = 1.0 - smoothstep(0.55, 0.85, dot(halfColor, vec3(0.299, 0.587, 0.114)));
+  halfColor += halfLook.x * halfRoom * 4.0 * halfColor * (1.0 - halfColor) * (halfColor - ${CONTRAST_PIVOT.toFixed(2)});
+  float halfDark = 1.0 - dot(halfColor, vec3(0.299, 0.587, 0.114));
+  ${color}.rgb = halfColor + mix(halfDawnShade, halfDuskShade, halfSide) * halfDark * halfDark;
+}
+`;
+
 // GLSL: grades a color at the point of the world vPositionW (uses the uniforms below).
-export const halfGradeCode = (color: string) =>
-  `${color}.rgb *= mix(halfDawn, halfDusk, smoothstep(-halfAxis.z, halfAxis.z, dot(vPositionW.xz, halfAxis.xy)));\n`;
+export const halfGradeCode = (color: string) => `
+float halfSide = smoothstep(-halfAxis.z, halfAxis.z, dot(vPositionW.xz, halfAxis.xy));
+${color}.rgb *= mix(halfDawn, halfDusk, halfSide);
+${lookCode(color)}`;
 export const HALF_GRADE_UNIFORMS = [
   { name: "halfAxis", size: 3, type: "vec3" },
   { name: "halfDawn", size: 3, type: "vec3" },
   { name: "halfDusk", size: 3, type: "vec3" },
+  // Contrast, saturation and light of the stands, and 1 where there is a look at all.
+  { name: "halfLook", size: 4, type: "vec4" },
+  { name: "halfStands", size: 3, type: "vec3" },
+  { name: "halfDawnShade", size: 3, type: "vec3" },
+  { name: "halfDuskShade", size: 3, type: "vec3" },
 ];
-export const HALF_GRADE_UNIFORM_DECLARATIONS = "uniform vec3 halfAxis;\nuniform vec3 halfDawn;\nuniform vec3 halfDusk;\n";
+export const HALF_GRADE_UNIFORM_DECLARATIONS = HALF_GRADE_UNIFORMS.map(({ name, type }) => `uniform ${type} ${name};\n`).join("");
+
+// Each half leans towards the shade of its hour (bound for every mesh drawn: nothing allocated).
+function bindShade(uniformBuffer: UniformBuffer, name: string, night: number) {
+  const { dayShade: day, nightShade: dark } = LOOK;
+  uniformBuffer.updateFloat3(name, day[0] + (dark[0] - day[0]) * night, day[1] + (dark[1] - day[1]) * night, day[2] + (dark[2] - day[2]) * night);
+}
 
 export function bindHalfGrade(uniformBuffer: UniformBuffer, grade: HalfGrade) {
   uniformBuffer.updateFloat3("halfAxis", grade.axis.x, grade.axis.z, Math.max(0.01, grade.blend));
   uniformBuffer.updateFloat3("halfDawn", grade.dawn[0], grade.dawn[1], grade.dawn[2]);
   uniformBuffer.updateFloat3("halfDusk", grade.dusk[0], grade.dusk[1], grade.dusk[2]);
+  // Only a sky arena has hours (night), hence a look: the ground of the other maps goes through here too.
+  uniformBuffer.updateFloat4("halfLook", LOOK.contrast, STANDS.saturation, STANDS.light, grade.night ? 1 : 0);
+  const { stands } = grade;
+  uniformBuffer.updateFloat3("halfStands", stands?.from ?? 0, stands?.to ?? 0, stands?.stretch ?? 0);
+  bindShade(uniformBuffer, "halfDawnShade", grade.night?.dawn ?? 0);
+  bindShade(uniformBuffer, "halfDuskShade", grade.night?.dusk ?? 0);
 }
 
 // GLSL: the same for a PBR material, which may be a character's (halfSpared and halfEdge at 0 otherwise).
@@ -70,6 +130,7 @@ const MODEL_CODE = `
 float halfSide = smoothstep(-halfAxis.z, halfAxis.z, dot(vPositionW.xz, halfAxis.xy));
 vec3 halfLit = mix(halfDawn, halfDusk, halfSide);
 finalColor.rgb *= mix(halfLit, max(halfLit, vec3(1.0)), halfSpared);
+${lookCode("finalColor", "(1.0 - step(0.001, halfSpared))")}
 #ifdef NORMAL
 if (halfEdge.x + halfEdge.y > 0.0) {
 float halfRim = 1.0 - clamp(dot(normalize(normalW), normalize(viewDirectionW)), 0.0, 1.0);

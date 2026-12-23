@@ -1896,9 +1896,21 @@ body,
 .game-view {
   position: absolute;
   inset: 0;
+  /* The z-index of its layers stays inside, under the HUD. */
+  isolation: isolate;
+}
+
+/* Darker corners, under every text and the whole HUD: the eye stays on the fight. A still layer, no filter to redo. */
+.game-view::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse 75% 75% at 50% 48%, transparent 55%, rgba(12, 6, 24, 0.42) 100%);
 }
 
 .world-overlay {
+  z-index: 1;
   position: absolute;
   inset: 0;
   overflow: hidden;
@@ -5071,6 +5083,8 @@ html.touch .hud-frames { left: calc((12px + 130px + 12px) / var(--hud-scale, 1))
 
 /* Joystick flottant (voir game/TouchJoystick.ts) : la moitié gauche de l'écran, sous le reste de l'interface. */
 .joystick-zone {
+  /* Over the texts of the scene and the dark corners. */
+  z-index: 2;
   position: absolute;
   left: 0;
   top: 0;
