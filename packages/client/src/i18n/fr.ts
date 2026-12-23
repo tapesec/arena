@@ -376,8 +376,6 @@ export const fr: Record<TextKey, string> = {
   "sound.unmute": "Réactiver le son",
   "sound.mute": "Couper le son",
   "sound.volume": "Volume",
-  "shake.disable": "Couper la secousse des gros coups",
-  "shake.enable": "Activer la secousse des gros coups",
   "rotate.title": "Tourne ton téléphone",
   "rotate.text": "Twilight Rift se joue en mode paysage.",
 

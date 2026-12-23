@@ -1,7 +1,6 @@
 // Petits éléments du HUD : bandeaux de phase et de spectateur, messages, ping, son, aide, roue des ordres.
 import { useCallback, useState } from "react";
 import { audio } from "../audio/AudioManager";
-import { setShakeEnabled, shakeEnabled } from "../game/cameraShake";
 import { OrderWheelGraphic } from "../OrderWheelGraphic";
 import { Tutorial } from "../Tutorial";
 import { moveKeys, t } from "../i18n";
@@ -80,37 +79,12 @@ function PingDisplay() {
   );
 }
 
-// Shake of the picture on the big hits: on or off, kept in the browser.
-function ShakeToggle() {
-  const [on, setOn] = useState(shakeEnabled);
-  const label = t(on ? "shake.disable" : "shake.enable");
-  return (
-    <button
-      className={`shake-toggle${on ? "" : " off"}`}
-      title={label}
-      aria-label={label}
-      // The keyboard stays with the game.
-      onMouseDown={(e) => e.preventDefault()}
-      onClick={() => {
-        setShakeEnabled(!on);
-        setOn(!on);
-      }}
-    >
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <path d="M8 6h8v12H8zM4.5 8.5l-1.5 2 1.5 2-1.5 2M19.5 8.5l1.5 2-1.5 2 1.5 2" />
-        {!on && <path d="M4 20 20 4" />}
-      </svg>
-    </button>
-  );
-}
-
 // Volume général et sourdine, mémorisés dans le navigateur.
 export function SoundControl() {
   const [settings, setSettings] = useState(audio.settings);
   return (
     <div className="sound-control">
       <PingDisplay />
-      <ShakeToggle />
       <button
         className="sound-toggle"
         title={t(settings.muted ? "sound.unmute" : "sound.mute")}
