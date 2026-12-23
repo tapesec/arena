@@ -1,13 +1,18 @@
 // Turns a Tripo Studio export of a held prop (meshopt GLB) into a weapon of the appearance editor, held the way the game
 // holds weapons (scripts/prepare-appearance-lab.mjs, the "Twilight Rift" pack): blade or head up the model's +Y, grip
 // at the origin, real size in meters. Glowing embers in the texture (saturated orange) become an emissive map, so
-// they glow like the ember watchers' heads.
+// they glow like the ember watchers' heads; for a staff, the
+// saturated blue-violet of its crystal.
 //
-// Usage: node scripts/prepare-tripo-weapon.mjs <tripo export>.glb <out>.glb <hammer|shield> [size in meters] [flip]
+// Usage: node scripts/prepare-tripo-weapon.mjs <tripo export>.glb <out>.glb <hammer|shield|staff> [size in meters] [flip] [stretch=A:B:F]... [grip=G]
 //   hammer: the longest axis becomes +Y, the head (the wider end) up, the whole length = size (default 0.95), the grip
 //           at 18% of the length from the bottom of the haft.
 //   shield: the thinnest axis becomes Z, the face looking along -Z (as the Hearthfold shields), the width = size
 //           (default 0.75), centred on the origin, its back at the origin.
+//   staff:  as the hammer, the whole length = size (default 1.58, as the game's staffs). stretch: the part of the shaft
+//           from A to B (0 bottom, 1 top, as generated) made F times as long, for a longer shaft under the same head;
+//           grip: where it is held (0 to 1, as generated, default 0.4).
+// Dusk Arcanist's staff: staff 1.58 stretch=0.14:0.31:1.9 stretch=0.485:0.55:1.6 grip=0.4
 import { readFileSync } from "node:fs";
 import { NodeIO } from "@gltf-transform/core";
 import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
@@ -17,11 +22,19 @@ import sharp from "sharp";
 const [source, out, kind, ...rest] = process.argv.slice(2);
 // "flip": the shield's face the other way (its side is read from the sign of a nearly flat axis: check it in the editor).
 const flip = rest.includes("flip");
-const sizeArg = rest.find((a) => a !== "flip");
-if (!source || !out || !["hammer", "shield"].includes(kind)) {
-  throw new Error("usage: node scripts/prepare-tripo-weapon.mjs <in>.glb <out>.glb <hammer|shield> [size]");
+const sizeArg = rest.find((a) => /^[\d.]+$/.test(a));
+const stretches = rest.filter((a) => a.startsWith("stretch=")).map((a) => a.slice(8).split(":").map(Number));
+const grip = Number(rest.find((a) => a.startsWith("grip="))?.slice(5) ?? 0.4);
+const unknown = rest.find((a) => a !== "flip" && a !== sizeArg && !/^(stretch=[\d.]+:[\d.]+:[\d.]+|grip=[\d.]+)$/.test(a));
+if (unknown) throw new Error(`unknown option: ${unknown}`);
+const size = Number(sizeArg ?? ({ hammer: 0.95, shield: 0.75, staff: 1.58 })[kind]);
+if (!(size > 0)) throw new Error(`size: ${sizeArg}`);
+if (stretches.some(([a, b, f]) => !(a >= 0 && a < b && b <= 1 && f > 0))) throw new Error("stretch=A:B:F needs 0 <= A < B <= 1 and F > 0");
+if (!(grip >= 0 && grip <= 1)) throw new Error("grip is from 0 to 1");
+if (kind !== "staff" && rest.some((a) => /^(stretch|grip)=/.test(a))) throw new Error("stretch and grip are for a staff");
+if (!source || !out || !["hammer", "shield", "staff"].includes(kind)) {
+  throw new Error("usage: node scripts/prepare-tripo-weapon.mjs <in>.glb <out>.glb <hammer|shield|staff> [size] [flip] [stretch=A:B:F]... [grip=G]");
 }
-const size = Number(sizeArg ?? (kind === "hammer" ? 0.95 : 0.75));
 
 const decoderSource = readFileSync(new URL("../node_modules/@babylonjs/core/assets/meshopt/meshopt_decoder.js", import.meta.url), "utf8");
 const MeshoptDecoder = new Function(`${decoderSource}; return MeshoptDecoder;`)();
@@ -67,7 +80,7 @@ for (let k = 0; k < 2; k++) {
 axes.push(norm(cross(axes[0], axes[1])));
 
 let X, Y, Z;
-if (kind === "hammer") {
+if (kind !== "shield") {
   Y = axes[0];
   // The head is the end whose points spread most across the haft.
   const along = points.map((p) => dot(p, Y));
@@ -90,18 +103,28 @@ if (kind === "hammer") {
   Y = norm(up.map((v, k) => v - dot(up, Z) * Z[k]));
   X = norm(cross(Y, Z));
 }
-const local = (p) => [dot(p, X), dot(p, Y), dot(p, Z)];
+const turned = (p) => [dot(p, X), dot(p, Y), dot(p, Z)];
+// The stretched parts of a staff's shaft push up all that is above them.
+const heights = points.map((p) => dot(p, Y));
+const [bottom, top] = [Math.min(...heights), Math.max(...heights)];
+const stretched = (y) => y + stretches.reduce((s, [a, b, f]) => s + (f - 1) * Math.min(Math.max(y - (bottom + a * (top - bottom)), 0), (b - a) * (top - bottom)), 0);
+// How much the shaft is stretched at a height: its normals lean away from Y by as much.
+const stretchAt = (y) => stretches.reduce((f, [a, b, by]) => (y > bottom + a * (top - bottom) && y < bottom + b * (top - bottom) ? f * by : f), 1);
+const local = (p) => {
+  const [x, y, z] = turned(p);
+  return [x, stretched(y), z];
+};
 const placed = points.map(local);
 const min = [0, 1, 2].map((k) => Math.min(...placed.map((p) => p[k])));
 const max = [0, 1, 2].map((k) => Math.max(...placed.map((p) => p[k])));
 let scale, offset;
-if (kind === "hammer") {
+if (kind !== "shield") {
   scale = size / (max[1] - min[1]);
   // The haft's axis: the middle of the points in the lower 40% of the length.
   const haft = placed.filter((p) => p[1] < min[1] + 0.4 * (max[1] - min[1]));
   const cx = haft.reduce((s, p) => s + p[0], 0) / haft.length;
   const cz = haft.reduce((s, p) => s + p[2], 0) / haft.length;
-  offset = [-cx, -(min[1] + 0.18 * (max[1] - min[1])), -cz];
+  offset = [-cx, kind === "staff" ? -stretched(bottom + grip * (top - bottom)) : -(min[1] + 0.18 * (max[1] - min[1])), -cz];
 } else {
   scale = size / Math.max(max[0] - min[0], max[1] - min[1]);
   offset = [-(min[0] + max[0]) / 2, -(min[1] + max[1]) / 2, -max[2]];
@@ -116,9 +139,14 @@ for (const node of meshNodes) {
     if (baked.has(prim)) continue;
     baked.add(prim);
     const pos = prim.getAttribute("POSITION");
-    for (let i = 0; i < pos.getCount(); i++) pos.setElement(i, finalPoint(transform(m, pos.getElement(i, []))));
     const normal = prim.getAttribute("NORMAL");
-    if (normal) for (let i = 0; i < normal.getCount(); i++) normal.setElement(i, norm(local(rotate(m, normal.getElement(i, [])))));
+    for (let i = 0; i < pos.getCount(); i++) {
+      const point = transform(m, pos.getElement(i, []));
+      pos.setElement(i, finalPoint(point));
+      if (!normal) continue;
+      const [x, y, z] = turned(rotate(m, normal.getElement(i, [])));
+      normal.setElement(i, norm([x, y / stretchAt(dot(point, Y)), z]));
+    }
   }
 }
 for (const node of root.listNodes()) {
@@ -135,7 +163,7 @@ for (const material of root.listMaterials()) {
   let lit = 0;
   for (let i = 0, j = 0; i < data.length; i += 4, j += 3) {
     const [r, g, b] = [data[i], data[i + 1], data[i + 2]];
-    const ember = r > 150 && r - b > 100 && g < 0.85 * r && b < 0.45 * r;
+    const ember = kind === "staff" ? b > 150 && b - r > 25 && b - g > 12 : r > 150 && r - b > 100 && g < 0.85 * r && b < 0.45 * r;
     if (!ember) continue;
     glow[j] = r;
     glow[j + 1] = g;

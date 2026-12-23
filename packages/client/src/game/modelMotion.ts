@@ -14,7 +14,11 @@ export interface ModelMotion {
   rigidTorso: boolean;
   // Runs as a quick trot rather than long strides (as Candellum's hero): the swing of the legs scaled down
   // (legScale, 1: as the clip) and the steps quickened (cadence, 1: as the clip) for the same speed on the ground.
-  trot?: { legScale: number; cadence: number };
+  // arms: the arms of the clip's own run, made for an upright body (else they keep the clip's rotations, meant for a
+  // chest that leans and turns, and the elbows rise to the shoulders). The upper arm swings from where it hangs at rest
+  // (lift: 0 there, 1 as high as in the clip), swing being how much of the clip's movement is kept; the elbows stay
+  // bent as in the clip. tuck brings the upper arms closer to the body (degrees).
+  trot?: { legScale: number; cadence: number; arms?: ArmSwing };
   // On the move (walks and runs), the still body rocks from one side to the other, once each way per stride (two
   // steps): its tilt on each side (degrees), from the bottom of the spine (the legs keep their steps). Negative: it
   // leans the other way at each step.
@@ -35,6 +39,12 @@ export interface ModelMotion {
   // Auto-attack played from another clip of the libraries, whole body (decided on 2026-12-22 for the brazier: a heavy
   // overhead hammer blow instead of the tower's still turn), sped up or slowed down by speed. Not with towerStrike.
   attackClip?: { clip: string; speed?: number };
+}
+
+export interface ArmSwing {
+  swing: number;
+  lift: number;
+  tuck: number;
 }
 
 export interface TowerStrike {
@@ -58,9 +68,14 @@ export const MODEL_MOTIONS: Record<string, ModelMotion> = {
   Gardien_Aube_Pieces: TOWER_MOTION,
   // The Dusk Guardian's brazier: the tower's strike, but it marches heavily (the trot of the tower looked silly on it).
   Gardien_Braise: { rigidTorso: false, heavy: { torso: 0.45, bob: 1.3, lean: 7 }, attackClip: { clip: "Sword_Heavy_B", speed: 0.85 } },
+  // The Dusk Arcanist's lighthouse, a tower too (on trial since 2026-12-22; without this entry it runs leaning like a
+  // human, its tunic swinging back off its legs): upright like the windmill, shorter steps (its knees came through the
+  // tunic), and the arms of the normal run, less ample. It keeps the class's attacks.
+  Arcaniste_Phare: { rigidTorso: true, trot: { legScale: 0.4, cadence: 1.8, arms: { swing: 0.6, lift: 0.1, tuck: 12 } }, sway: 6 },
 };
 
 const TORSO = new Set(["pelvis", "spine_01", "spine_02", "spine_03", "spine_04", "spine_05", "neck_01", "neck_02", "Head"]);
+const ARMS = /^(clavicle|upperarm|lowerarm|hand)_[lr]$/;
 const LEGS = new Set(["thigh_l", "thigh_r", "calf_l", "calf_r", "foot_l", "foot_r", "ball_l", "ball_r"]);
 // Runs (not the walks, already short steps): the jogs, the sprint (also the Charge's stance) and the pacified run.
 const RUNS = /Jog|Sprint|Run/;
@@ -87,6 +102,7 @@ export function applyModelMotion(
     if (!motion.rigidTorso && !trot && !heavy) continue;
     const cadence = trot?.cadence ?? 1;
     const sway = motion.rigidTorso && motion.sway && name !== idle ? swayAxis(group) : null;
+    const arms = motion.rigidTorso ? trot?.arms : undefined;
     const made = new AnimationGroup(group.name, scene);
     for (const { animation, target } of group.targetedAnimations) {
       if (!target) continue;
@@ -103,7 +119,12 @@ export function applyModelMotion(
         next = keys.map((key) => ({ frame: key.frame, value: Quaternion.Slerp(upright, key.value as Quaternion, motion.heavy!.torso) }));
         if (bone === SWAY_BONE && heavy.lean) next = next.map((key) => ({ frame: key.frame, value: (key.value as Quaternion).multiply(heavy.lean!) }));
       } else if (heavy && bone === "pelvis" && animation.targetProperty === "position" && heavy.up && keys.length) next = bobbed(keys, heavy.up, motion.heavy!.bob);
-      else if (trot && LEGS.has(bone) && animation.dataType === Animation.ANIMATIONTYPE_QUATERNION) next = narrowed(keys, trot.legScale);
+      else if (arms && ARMS.test(bone) && animation.dataType === Animation.ANIMATIONTYPE_QUATERNION && keys.length) {
+        const hanging = animations.get(idle);
+        if (bone.startsWith("clavicle")) next = held(keys, rotationAt(hanging, target as TransformNode));
+        else if (bone.startsWith("upperarm")) next = swungArm(group, hanging, target as TransformNode, keys, arms);
+        else next = narrowed(keys, arms.swing);
+      } else if (trot && LEGS.has(bone) && animation.dataType === Animation.ANIMATIONTYPE_QUATERNION) next = narrowed(keys, trot.legScale);
       else next = keys.map((key) => ({ ...key, value: copy(key.value) }));
       const copyAnimation = new Animation(animation.name, animation.targetProperty, animation.framePerSecond, animation.dataType, animation.loopMode);
       // Quickened: the frames come closer, the tangents (per frame) steepen as much.
@@ -409,20 +430,67 @@ function held(keys: IAnimationKey[], value: unknown): IAnimationKey[] {
   ];
 }
 
+// The rotation of a bone in a clip (its first frame by default), or the bone's own without a track.
+function rotationAt(group: AnimationGroup | undefined, node: TransformNode, frame = group?.from ?? 0): Quaternion {
+  const track = group?.targetedAnimations.find((t) => t.target === node && t.animation.targetProperty === "rotationQuaternion");
+  return (track?.animation.evaluate(frame) as Quaternion | undefined)?.clone() ?? node.rotationQuaternion?.clone() ?? Quaternion.FromEulerVector(node.rotation);
+}
+
+// The keys of an upper arm (see ModelMotion.trot.arms), its collarbone still. The swing is measured about the axes of the
+// torso, where the clip's leaning, turning one carries the arm, then replayed from the hanging arm.
+function swungArm(group: AnimationGroup, idle: AnimationGroup | undefined, arm: TransformNode, keys: IAnimationKey[], { swing, lift, tuck }: ArmSwing): IAnimationKey[] {
+  const collarbone = arm.parent as TransformNode;
+  // The torso bones above, from the pelvis down.
+  const torso: TransformNode[] = [];
+  for (let n = collarbone.parent as TransformNode | null; n && TORSO.has(n.name); n = n.parent as TransformNode | null) torso.unshift(n);
+  const upright = Quaternion.Inverse(torso.reduce((sum, n) => sum.multiply(rotationAt(undefined, n)), Quaternion.Identity()));
+  const inClip = keys.map((key) => [...torso, collarbone, arm].reduce((sum, n) => sum.multiply(rotationAt(group, n, key.frame)), upright));
+  const mean = meanOf(inClip);
+  const still = rotationAt(idle, collarbone);
+  const base = tucked(group, arm, Quaternion.Slerp(still.multiply(rotationAt(idle, arm)), mean, lift), tuck);
+  const fromMean = Quaternion.Inverse(mean);
+  const toLocal = Quaternion.Inverse(still);
+  return keys.map((key, i) => ({
+    frame: key.frame,
+    value: toLocal.multiply(Quaternion.Slerp(Quaternion.Identity(), inClip[i].multiply(fromMean), swing)).multiply(base),
+  }));
+}
+
+// The rotation of an upper arm (in the space of the torso, its collarbone's parent) turned towards the body, about the
+// torso's forward axis.
+function tucked(group: AnimationGroup, arm: TransformNode, rotation: Quaternion, degrees: number): Quaternion {
+  const torso = arm.parent?.parent as TransformNode | null | undefined;
+  const other = group.targetedAnimations.find((t) => (t.target as { name?: string } | null)?.name === (arm.name.endsWith("_l") ? "upperarm_r" : "upperarm_l"))?.target as TransformNode | undefined;
+  const elbow = arm.getChildTransformNodes(true).find((n) => n.name.startsWith("lowerarm") && !n.name.includes("twist"));
+  if (!degrees || !torso || !other || !elbow) return rotation;
+  for (const n of [torso, arm, other]) n.computeWorldMatrix(true);
+  const outwards = arm.getAbsolutePosition().subtract(other.getAbsolutePosition());
+  outwards.y = 0;
+  const toTorso = Matrix.Invert(torso.getWorldMatrix());
+  const out = Vector3.TransformNormal(outwards, toTorso).normalize();
+  const forward = Vector3.TransformNormal(Vector3.Cross(outwards, Vector3.Up()), toTorso).normalize();
+  // Of the two ways round, the one that brings the elbow in (the model may be mirrored).
+  const turned = [1, -1].map((sign) => Quaternion.RotationAxis(forward, (sign * degrees * Math.PI) / 180).multiply(rotation));
+  const [a, b] = turned.map((q) => Vector3.Dot(elbow.position.applyRotationQuaternion(q), out));
+  return a < b ? turned[0] : turned[1];
+}
+
 // Each rotation brought towards the mean one of the clip: the same posture, a smaller swing.
 function narrowed(keys: IAnimationKey[], scale: number): IAnimationKey[] {
-  const reference = keys[0].value as Quaternion;
+  const mean = meanOf(keys.map((key) => key.value as Quaternion));
+  return keys.map((key) => ({ frame: key.frame, value: Quaternion.Slerp(mean, key.value as Quaternion, scale) }));
+}
+
+function meanOf(rotations: Quaternion[]): Quaternion {
   const sum = new Quaternion(0, 0, 0, 0);
-  for (const key of keys) {
-    const q = key.value as Quaternion;
-    const sign = Quaternion.Dot(q, reference) < 0 ? -1 : 1;
+  for (const q of rotations) {
+    const sign = Quaternion.Dot(q, rotations[0]) < 0 ? -1 : 1;
     sum.x += q.x * sign;
     sum.y += q.y * sign;
     sum.z += q.z * sign;
     sum.w += q.w * sign;
   }
-  const mean = sum.normalize();
-  return keys.map((key) => ({ frame: key.frame, value: Quaternion.Slerp(mean, key.value as Quaternion, scale) }));
+  return sum.normalize();
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- tangents: numbers, vectors, quaternions

@@ -6429,6 +6429,18 @@
       ]
     },
     {
+      "id": "TwilightRift/Baton_Croissant",
+      "pack": "Twilight Rift",
+      "name": "Baton_Croissant",
+      "file": "weapons/TwilightRift/Baton_Croissant.glb",
+      "colors": [
+        {
+          "id": "m:tripo_material_01a29f98-edbe-779b-b824-991c9491aa9e",
+          "color": "#ffffff"
+        }
+      ]
+    },
+    {
       "id": "TwilightRift/Bouclier_Porte_de_poele",
       "pack": "Twilight Rift",
       "name": "Bouclier_Porte_de_poele",

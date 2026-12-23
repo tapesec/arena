@@ -300,6 +300,14 @@ personnages.
   Des copies d'un même plan (une seule passe de dessin), pas un système de particules.
 - **Yeux en phares** (`EYE_BEAMS`) : deux faisceaux partent tout droit des yeux du Brasero, pâles à l'œil, couleur du
   feu, effacés sur leurs bords et le long de leurs 2,6 m ; plus nets la nuit ; une petite lueur à chaque œil.
+  Le Phare en a aussi, plus fins et plus courts (1,5 m), de l'or de sa lanterne.
+- **Projecteur de phare** (`LAMP_BEAMS`, Arcaniste du Crépuscule) : deux faisceaux dorés opposés sortent de la lanterne et font le
+  tour en 5 s, à la même allure quoi que fasse le personnage et sans suivre son balancement ; ils descendent jusqu'au sol à
+  3,6 m, où chacun pose une tache de lumière (c'est elle qui se lit de haut). Les taches n'éclairent que le sol et
+  ne prennent que les places laissées par les sorts (`SpellLight.ambient`). Ils s'éteignent à la mort.
+- **Lueur d'un objet** (`ITEM_GLOWS`, lentille du bâton du Phare) : un halo violet pâle qui respire lentement, retenu sur la
+  lentille pour qu'elle garde ses couleurs, plus fort autour. Il s'éteint, la
+  partie lumineuse de la texture comprise, quand l'objet est rangé dans le dos.
 
 ## Pour un nouveau sort
 

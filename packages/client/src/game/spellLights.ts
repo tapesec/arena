@@ -10,4 +10,6 @@ export interface SpellLight {
   radius: number;
   intensity: number;
   color: Color3;
+  // Always there (a lighthouse's turning light), not a spell: on the ground only, in the places the spells leave.
+  ambient?: true;
 }

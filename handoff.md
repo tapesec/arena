@@ -10,8 +10,8 @@
 - Copie de travail propre au moment de la passation.
 - **Assets** : le bucket de dev est à jour (`npm run assets:push` fait le 2026-12-22 : Moulin, Brasero, armes, `UAL2.glb`
   avec `Sword_Heavy_B`). **Reste le CDN de production** : `npm run deploy-assets` puis commiter
-  `assets-manifest.json`, quand on publiera ; d'ici là, le test client « Manifeste des assets » échoue (les 5 fichiers
-  des skins y manquent).
+  `assets-manifest.json`, quand on publiera ; d'ici là, le test client « Manifeste des assets » échoue (7 fichiers
+  de skins y manquent, dont les 2 du Phare, pas encore dans le bucket de dev non plus).
 - Serveurs de dev : `npm run dev:server` (2567) et `npm run dev:client` (5173). Labo des sorts :
   `http://localhost:5173/animation-lab.html`.
 - Tests : serveur 333/333, client 135/135, shared 42/42 (`npm test -w packages/<paquet>`).
@@ -39,6 +39,28 @@
 - **Mouvements par modèle** (`game/modelMotion.ts`) : trot rigide de la tour ; marche lourde et attaque auto
   `Sword_Heavy_B` (vitesse 0,85) du Brasero. Capes en code : `game/swingingCape.ts`.
 - **Retouche** des animations dans le labo (`retouchLab.tsx`, enregistrées dans `game/animationEdits.json`).
+
+- **Arcaniste du Crépuscule (Phare), en cours** : modèle `custom:Arcaniste_Phare` réparé (jambes et bras sans trous).
+  Options ajoutées : `clean-arms` (`align-tripo-skeleton.mjs`) et `hem`, `shoulder`, `elbow`, `elbow-joint`
+  (`split-rigid-limbs.py`, commande du Phare en tête du script). Ancien modèle et planches de contrôle dans
+  `~/devProject/tripo-out/veilleurs-braise/phare-tripo/`. Vu dans
+  l'onglet Retouche du labo et en 3v3 local. **Trot du Moulin à l'essai** (entrée `Arcaniste_Phare` de
+  `MODEL_MOTIONS` ; la retirer pour revenir à la course penchée) : pas plus courts que ceux du Moulin et bras
+  de la course normale en moins ample et serrés contre le corps (`trot.arms`) ; le genou qui monte traverse encore un peu la tunique. Allure à
+  valider par le concepteur, le tout relu par un autre agent (priorité des sorts sur les taches du phare corrigée ensuite).
+  **Projecteur tournant** (`LAMP_BEAMS`, `wornFlames.ts`) : deux faisceaux opposés et leurs taches au sol ; vus en 3v3 local (coût mesuré le 2026-12-23 : dans
+  le bruit sur Mac, 8 appels de dessin par Phare ; téléphone non mesuré) ; le labo ne montre pas la tache au sol. **Bâton-lentille** (`TwilightRift/Baton_Croissant`, main droite) :
+  croissant de fer et cristal bleu-violet lumineux ; images et modèle dans `tripo-out/veilleurs-braise/arme-phare/`,
+  préparé par `prepare-tripo-weapon.mjs` (type `staff`, commande en tête du script). **Petits faisceaux des yeux** (`EYE_BEAMS`) et **lueur violette de la
+  lentille** (`ITEM_GLOWS`, éteinte quand le bâton est dans le dos). **Cape violette du Brasero** (`CAPES`, taillée pour
+  la tour ; le bâton rangé se pose par-dessus) et **tunique pourpre** (`recolor-model-hues.mjs`, commande en tête du
+  script ; la version bleue reste `phare-tripo/Arcaniste_Phare.glb`, la pourpre `Arcaniste_Phare_pourpre.glb`). **Skin « Phare »** au choix dans le salon
+  (camp Crépuscule) ; le Cultiste reste l'apparence « Classique ». **Ne pas lancer
+  `prepare-appearance-lab.mjs` sans sauvegarde** : il efface tout `dev-models/appearance/`, dont `custom/` (modèles non
+  versionnés). Reste : placement du bâton à valider (au repos il passe devant le buste ; rangé dans le dos pendant la
+  Boule de feu),
+  puis `npm run assets:push` (deux fichiers nouveaux : `arcaniste-2-phare.glb`, `Baton_Croissant.glb`), et la
+  production comme en tête de ce fichier.
 
 ## Session précédente (2026-12-20 et 21)
 

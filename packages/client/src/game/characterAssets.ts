@@ -43,7 +43,7 @@ import type { Shadows } from "./shadows";
 import { SPINNING_PROPS, mountSpinningProp } from "./spinningProps";
 import { CAPES, mountCape } from "./swingingCape";
 import type { SpellLight } from "./spellLights";
-import { BODY_FIRES, EYE_BEAMS, ITEM_FIRES, mountEyeBeams, mountWornFire, type WornFire } from "./wornFlames";
+import { BODY_FIRES, EYE_BEAMS, ITEM_FIRES, ITEM_GLOWS, LAMP_BEAMS, mountEyeBeams, mountItemGlow, mountLampBeam, mountWornFire, type WornFire } from "./wornFlames";
 import { MODEL_MOTIONS, applyModelMotion, withStrikeHolds } from "./modelMotion";
 import { ANIMATION_EDITS, applyAnimationEdits, restRotations, type ClipEdit, type RestRotations } from "./animationEdits";
 import { TUNING } from "./tuning";
@@ -188,6 +188,8 @@ const TORSO_RIGHT: [number, number, number] = [-1, 0, 0];
 const STOW_TILT = (30 * Math.PI) / 180;
 const STOW_BACK = 0.2;
 const STOW_DOWN = 0.05;
+// Over a cape driven in code (see swingingCape.ts): this far behind its top, clear of its fall at rest.
+const STOW_CAPE = 0.17;
 function staffStow(middle: number): Placement {
   const axis = normalize(TORSO_UP.map((u, i) => u * Math.cos(STOW_TILT) + TORSO_RIGHT[i] * Math.sin(STOW_TILT)));
   // Le milieu du bâton (middle, sur l'axe du modèle) se place derrière le dos.
@@ -196,7 +198,7 @@ function staffStow(middle: number): Placement {
 }
 
 // Items of an appearance that go onto the back during a spell (long weapons held in a hand).
-const STOWED_ITEMS = /Staff|Scythe/;
+const STOWED_ITEMS = /Staff|Scythe|Baton/;
 
 // A held item that can be stowed: where it is held (to come back to), and its side on the back (a second one crosses
 // the first).
@@ -273,13 +275,15 @@ function stowItem(item: HeldItem, spine: TransformNode, frame: StowFrame) {
 }
 
 // The spine at rest and the held items' size, in the character's frame (its root): x right, y up, z forward.
+// back: how far behind the spine the items go.
 interface StowFrame {
   spine: Matrix;
   toRoot: Matrix;
+  back: number;
 }
-function stowFrame(spine: TransformNode, root: TransformNode): StowFrame {
+function stowFrame(spine: TransformNode, root: TransformNode, back: number): StowFrame {
   const toRoot = root.computeWorldMatrix(true).clone().invert();
-  return { spine: spine.computeWorldMatrix(true).multiply(toRoot), toRoot };
+  return { spine: spine.computeWorldMatrix(true).multiply(toRoot), toRoot, back };
 }
 
 // Where the item goes on the back, in the spine bone's frame; top: which way along its long axis is its top.
@@ -290,7 +294,7 @@ function backPlacement(item: HeldItem, frame: StowFrame, top: number): HeldItem[
   const axis = new Vector3(Math.sin(STOW_TILT) * item.side, Math.cos(STOW_TILT), 0);
   const turn = new Quaternion();
   Quaternion.FromUnitVectorsToRef(long, axis, turn);
-  const center = frame.spine.getTranslation().addInPlaceFromFloats(0, -STOW_DOWN, -STOW_BACK);
+  const center = frame.spine.getTranslation().addInPlaceFromFloats(0, -STOW_DOWN, -frame.back);
   const offset = shape.middle.multiply(scale).applyRotationQuaternion(turn);
   const inRoot = Matrix.Compose(scale, turn, center.subtract(offset));
   const local = inRoot.multiply(frame.spine.clone().invert());
@@ -1216,6 +1220,8 @@ export class CharacterAssets {
       // no outline).
       const itemFire = ITEM_FIRES[item.key.replace(/@[^@]*$/, "")];
       if (itemFire) fires.push(mountWornFire(this.scene, itemFire, attach));
+      const itemGlow = ITEM_GLOWS[item.key.replace(/@[^@]*$/, "")];
+      if (itemGlow) fires.push(mountItemGlow(this.scene, itemGlow, attach));
       // (Their shadows: see after the body's fires.)
     });
 
@@ -1224,13 +1230,18 @@ export class CharacterAssets {
       const bodyFireBone = bodyFire.bone ? nodes.get(bodyFire.bone) : undefined;
       if (bodyFireBone) fires.push(mountWornFire(this.scene, bodyFire, bodyFireBone, root));
     }
-    // Beams out of its eyes (the brazier's), rigid on their bone: with the fires (night, disposal).
+    // Beams out of its eyes (the brazier's, the lighthouse's), rigid on their bone: with the fires (night, disposal).
     const beamsDef = custom ? EYE_BEAMS[appearance.model.slice("custom:".length)] : undefined;
     const beamsBone = beamsDef && nodes.get(beamsDef.bone);
     if (beamsDef && beamsBone) {
       const beams = mountEyeBeams(this.scene, beamsDef, beamsBone, root);
       fires.push({ shadowCasters: [], setNight: beams.setNight, setLit: beams.setLit, lights: () => {}, dispose: beams.dispose });
     }
+    // The turning light of its lantern (the Dusk Arcanist's lighthouse).
+    const lampDef = custom ? LAMP_BEAMS[appearance.model.slice("custom:".length)] : undefined;
+    const lampBone = lampDef && nodes.get(lampDef.bone);
+    const lamp = lampDef && lampBone ? mountLampBeam(this.scene, lampDef, lampBone, root) : null;
+    if (lamp) fires.push(lamp);
     // The flames cast their shadow (not outlined: they are not among the character's meshes).
     for (const fire of fires) this.shadows?.cast(fire.shadowCasters);
 
@@ -1355,7 +1366,7 @@ export class CharacterAssets {
       ? attachments.filter((a) => /@(right|left)$/.test(a.key) && STOWED_ITEMS.test(a.key) && !instrumentNodes.has(a.node)).map((a, i) => heldItem(a.node, i))
       : [];
     // Measured now, the character at rest (no animation has played yet).
-    const frame = stowSpine && stowable.length ? stowFrame(stowSpine, root) : null;
+    const frame = stowSpine && stowable.length ? stowFrame(stowSpine, root, capeDef ? Math.max(STOW_BACK, capeDef.back + STOW_CAPE) : STOW_BACK) : null;
     if (frame) for (const item of stowable) measureItem(item, frame);
     return {
       root,
@@ -1379,11 +1390,12 @@ export class CharacterAssets {
         : undefined,
       setLit: fires.length ? (lit) => fires.forEach((fire) => fire.setLit(lit)) : undefined,
       // One light for all its fires (the characters get only a few, kept for the spells): the strongest, as bright as
-      // the brightest and as far-reaching as the widest.
+      // the brightest and as far-reaching as the widest. A turning lamp keeps its own, one per pool on the ground.
       lights: fires.length
         ? (out) => {
+            lamp?.lights(out);
             const own: SpellLight[] = [];
-            for (const fire of fires) fire.lights(own);
+            for (const fire of fires) if (fire !== lamp) fire.lights(own);
             if (!own.length) return;
             const light = own.reduce((a, b) => (b.intensity > a.intensity ? b : a));
             out.push({ ...light, radius: Math.max(...own.map((l) => l.radius)) });

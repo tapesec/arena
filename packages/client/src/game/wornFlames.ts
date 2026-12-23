@@ -1,5 +1,6 @@
 import { Constants } from "@babylonjs/core/Engines/constants";
 import { Effect } from "@babylonjs/core/Materials/effect";
+import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
 import { ShadowDepthWrapper } from "@babylonjs/core/Materials/shadowDepthWrapper";
 // The embers' shader includes (not loaded by anything else for sure before it compiles).
@@ -105,6 +106,22 @@ void main() {
   gl_FragColor = vec4(color * glow, glow);
 }`;
 
+// The glow of an item (ITEM_GLOWS): weak over the thing itself, which keeps its colors instead of burning to white,
+// strongest at its edge, then fading outwards. inner: the thing's radius, out of the halo's.
+Effect.ShadersStore.itemGlowVertexShader = Effect.ShadersStore.wornFlameHaloVertexShader;
+Effect.ShadersStore.itemGlowFragmentShader = `
+precision highp float;
+varying vec2 vUV;
+uniform vec3 color;
+uniform float strength;
+uniform float inner;
+void main() {
+  float d = length(vUV - 0.5) * 2.0;
+  float around = pow(clamp((1.0 - d) / (1.0 - inner), 0.0, 1.0), 2.4);
+  float over = mix(0.3, 1.0, smoothstep(0.4 * inner, inner, d));
+  gl_FragColor = vec4(color, around * over * strength);
+}`;
+
 // An ember: a small hot dot facing the camera, white-gold in its heart, orange then red towards its edge, added to
 // what is behind it. Drawn as instances of one plane (one draw for all of a scene's embers).
 Effect.ShadersStore.wornEmberVertexShader = `
@@ -201,6 +218,9 @@ const DAMPING = 13;
 // The halo by day and at full night (0 to 1).
 const HALO_DAY = 0.25;
 const HALO_NIGHT = 0.7;
+// An item's glow (ITEM_GLOWS), the same.
+const GLOW_DAY = 0.5;
+const GLOW_NIGHT = 0.75;
 
 // By full model (key of CUSTOM_MODELS): the brazier on the Dusk Guardian's head (Gardien_Braise, measured on its
 // basket: rim at 1.75 to 1.8, centred at z -0.13, 0.6 across).
@@ -236,15 +256,65 @@ export interface EyeBeamsDef {
   near: number;
   far: number;
   glow: number;
+  // Of the fire's color by default.
+  color?: Color3;
 }
+
+const LAMP_COLOR = Color3.FromHexString("#ffc45e");
 
 export const EYE_BEAMS: Record<string, EyeBeamsDef> = {
   Gardien_Braise: { bone: "Head", eyes: [[0.125, 1.325, 0.22], [-0.125, 1.325, 0.22]], forward: [0, -0.08, 1], length: 2.6, near: 0.06, far: 0.7, glow: 0.22 },
+  // Thinner and shorter than the brazier's: they must not compete with the turning light above them.
+  Arcaniste_Phare: { bone: "Head", eyes: [[0.05, 1.39, 0.16], [-0.05, 1.39, 0.16]], forward: [0, -0.12, 1], length: 1.5, near: 0.04, far: 0.32, glow: 0.14, color: LAMP_COLOR },
 };
 
 // How bright the beams are by day and at full night.
 const BEAM_DAY = 0.7;
 const BEAM_NIGHT = 1.3;
+
+// The turning light of a lighthouse (decided on 2026-12-22 for the Dusk Arcanist): beams out of the lantern, sweeping
+// round at a steady pace whatever way the character turns, tilted down so that it ends in a pool of light on the
+// ground (seen from above, the pool shows more than the beam). Level: it does not follow the bone's lean.
+export interface LampBeamDef {
+  bone: string;
+  // The middle of the lantern, in the model's own space at rest.
+  at: [number, number, number];
+  // Meters: how far from the character the beam meets the ground, its width at the lantern and on the ground, the
+  // lantern's radius (the beam starts at its panes) and the glow around it.
+  reach: number;
+  near: number;
+  far: number;
+  lantern: number;
+  glow: number;
+  // How many beams, evenly spread around (2: opposite each other).
+  beams: number;
+  // Seconds for a full turn.
+  turn: number;
+  // The pool on the ground: its radius (m) and strength (the ground shows it more where it is dark); it only
+  // takes the places the spells leave (see SpellLight.ambient).
+  pool: { radius: number; intensity: number };
+}
+
+export const LAMP_BEAMS: Record<string, LampBeamDef> = {
+  Arcaniste_Phare: { bone: "Head", at: [0, 1.7, 0], reach: 3.6, near: 0.2, far: 1.3, lantern: 0.14, glow: 1.7, beams: 2, turn: 5, pool: { radius: 1.7, intensity: 0.55 } },
+};
+
+// A steady glow on an item, without a flame (the lens of the Dusk Arcanist's staff): a soft halo that breathes
+// slowly. No light on the ground: it would take a place from the lamp's pools (SpellLight.ambient).
+export interface ItemGlowDef {
+  // Its middle and how far it sticks out from there, in the item's space.
+  at: [number, number, number];
+  depth: number;
+  // Radius of what glows and width of the halo, in the item's units.
+  radius: number;
+  size: number;
+  color: Color3;
+}
+
+// By item (id of the editor's catalog), like ITEM_FIRES below.
+export const ITEM_GLOWS: Record<string, ItemGlowDef> = {
+  "TwilightRift/Baton_Croissant": { at: [0, 0.66, -0.045], depth: 0.12, radius: 0.09, size: 0.9, color: Color3.FromHexString("#a98aff") },
+};
 
 // By item (id of the editor's catalog): the hammer's cage of embers (cage from 0.56 to 0.78 up the haft, 0.16 wide).
 export const ITEM_FIRES: Record<string, WornFireDef> = {
@@ -570,14 +640,24 @@ export function mountWornFire(scene: Scene, def: WornFireDef, carrier: Transform
   };
 }
 
-export interface EyeBeams {
-  setNight(night: number): void;
-  setLit(lit: boolean): void;
-  dispose(): void;
+// A glow's own copy of the halo (it may hang under the character, which may be disposed with its materials: the shared
+// halo must not go with it).
+function glowMaterialOf(scene: Scene, color: Color3, shader = "wornFlameHalo"): ShaderMaterial {
+  const material = new ShaderMaterial("eye-beam-glow", scene, shader, {
+    attributes: ["position", "uv"],
+    uniforms: ["world", "viewProjection", "color", "strength", "inner"],
+    needAlphaBlending: true,
+  });
+  material.backFaceCulling = false;
+  material.alphaMode = Constants.ALPHA_ADD;
+  material.disableDepthWrite = true;
+  material.setColor3("color", color);
+  material.setFloat("strength", 0.9);
+  return material;
 }
 
-// Lights the beams on the bone (the character at rest, world matrices up to date; root: the model's root).
-export function mountEyeBeams(scene: Scene, def: EyeBeamsDef, bone: TransformNode, root: TransformNode): EyeBeams {
+// The light of a beam (see its shader; length in meters) and of the glow at its start.
+function beamMaterials(scene: Scene, color: Color3, length: number): { beam: ShaderMaterial; glow: ShaderMaterial } {
   const material = new ShaderMaterial("eye-beam", scene, "eyeBeam", {
     attributes: ["position", "normal"],
     uniforms: ["world", "viewProjection", "cameraPosition", "color", "strength", "beamLength"],
@@ -586,21 +666,188 @@ export function mountEyeBeams(scene: Scene, def: EyeBeamsDef, bone: TransformNod
   material.backFaceCulling = false;
   material.alphaMode = Constants.ALPHA_ADD;
   material.disableDepthWrite = true;
-  material.setColor3("color", COLOR);
+  material.setColor3("color", color);
   material.setFloat("strength", BEAM_DAY);
-  material.setFloat("beamLength", def.length);
-  // The glows at the eyes: their own copy of the halo (they hang under the character, which may be disposed with its
-  // materials: the shared halo must not go with it).
-  const glowMaterial = new ShaderMaterial("eye-beam-glow", scene, "wornFlameHalo", {
-    attributes: ["position", "uv"],
-    uniforms: ["world", "viewProjection", "color", "strength"],
-    needAlphaBlending: true,
+  material.setFloat("beamLength", length);
+  return { beam: material, glow: glowMaterialOf(scene, color) };
+}
+
+export interface EyeBeams {
+  setNight(night: number): void;
+  setLit(lit: boolean): void;
+  dispose(): void;
+}
+
+// Lights the lantern (the character at rest, world matrices up to date; root: the model's root).
+export function mountLampBeam(scene: Scene, def: LampBeamDef, bone: TransformNode, root: TransformNode): WornFire {
+  const anchor = new TransformNode("lamp-beam-at", scene);
+  anchor.parent = bone;
+  Vector3.TransformCoordinatesToRef(new Vector3(...def.at), root.getWorldMatrix().multiply(bone.getWorldMatrix().clone().invert()), anchor.position);
+  anchor.computeWorldMatrix(true);
+  // From the lantern down to the ground, def.reach away.
+  const drop = Math.max(0.1, anchor.getAbsolutePosition().y - root.getAbsolutePosition().y);
+  const length = Math.hypot(def.reach, drop);
+  const { beam: material, glow: glowMaterial } = beamMaterials(scene, LAMP_COLOR, length);
+  const beams = Array.from({ length: def.beams }, () => {
+    const beam = CreateCylinder("lamp-beam", { height: 1, diameterTop: 1, diameterBottom: def.near / def.far, tessellation: 24, cap: Mesh.NO_CAP }, scene);
+    beam.bakeTransformIntoVertices(Matrix.Translation(0, 0.5, 0).multiply(Matrix.Scaling(def.far, length, def.far)));
+    beam.material = material;
+    beam.isPickable = false;
+    beam.rotationQuaternion = new Quaternion();
+    return beam;
   });
-  glowMaterial.backFaceCulling = false;
-  glowMaterial.alphaMode = Constants.ALPHA_ADD;
-  glowMaterial.disableDepthWrite = true;
-  glowMaterial.setColor3("color", COLOR);
-  glowMaterial.setFloat("strength", 0.9);
+  const halo = CreatePlane("lamp-beam-glow", { size: def.glow }, scene);
+  halo.material = glowMaterial;
+  halo.isPickable = false;
+  halo.billboardMode = Mesh.BILLBOARDMODE_ALL;
+
+  // Each lighthouse at its own point of the turn.
+  let angle = Math.random() * Math.PI * 2;
+  let night = 0;
+  let lit = true;
+  let glow = 1;
+  let told = false;
+  let shown = false;
+  let disposed = false;
+  const way = new Vector3();
+  const angleOf = (i: number) => angle + (i / def.beams) * Math.PI * 2;
+  const observer = scene.onBeforeRenderObservable.add(() => {
+    const dt = scene.getEngine().getDeltaTime() / 1000;
+    angle = (angle + (dt / def.turn) * Math.PI * 2) % (Math.PI * 2);
+    glow = stepLit(glow, lit, dt);
+    shown = bone.isEnabled() && glow > 0;
+    for (const beam of beams) beam.setEnabled(shown);
+    halo.setEnabled(shown);
+    if (!shown) return;
+    anchor.computeWorldMatrix(true);
+    const from = anchor.getAbsolutePosition();
+    beams.forEach((beam, i) => {
+      const x = Math.cos(angleOf(i));
+      const z = Math.sin(angleOf(i));
+      way.set((x * def.reach) / length, -drop / length, (z * def.reach) / length);
+      Quaternion.FromUnitVectorsToRef(Vector3.UpReadOnly, way, beam.rotationQuaternion!);
+      beam.position.set(from.x + x * def.lantern, from.y, from.z + z * def.lantern);
+    });
+    halo.position.copyFrom(from);
+    material.setFloat("strength", (BEAM_DAY + (BEAM_NIGHT - BEAM_DAY) * night) * glow);
+    glowMaterial.setFloat("strength", (HALO_DAY + (HALO_NIGHT - HALO_DAY) * night) * glow);
+  });
+  return {
+    shadowCasters: [],
+    setNight: (value) => {
+      night = Math.max(0, Math.min(1, value));
+    },
+    setLit: (value) => {
+      // The first call sets it at once: a character built dead shows no light at all.
+      if (!told) glow = value ? 1 : 0;
+      told = true;
+      lit = value;
+    },
+    lights: (out) => {
+      if (!shown) return;
+      const from = anchor.getAbsolutePosition();
+      for (let i = 0; i < def.beams; i++) {
+        out.push({
+          x: from.x + Math.cos(angleOf(i)) * def.reach,
+          y: from.y - drop + 0.3,
+          z: from.z + Math.sin(angleOf(i)) * def.reach,
+          radius: def.pool.radius,
+          intensity: def.pool.intensity * glow,
+          color: LAMP_COLOR,
+          ambient: true,
+        });
+      }
+    },
+    dispose: () => {
+      if (disposed) return;
+      disposed = true;
+      observer.remove();
+      for (const beam of beams) beam.dispose();
+      halo.dispose();
+      anchor.dispose();
+      material.dispose();
+      glowMaterial.dispose();
+    },
+  };
+}
+
+// Makes an item glow (carrier: its attachment node, its meshes already under it). It goes dark, the bright parts of its
+// texture included, when the character is dead and while the item is on its back (metadata.stowed, see stowItem).
+export function mountItemGlow(scene: Scene, def: ItemGlowDef, carrier: TransformNode): WornFire {
+  const anchor = new TransformNode("item-glow-at", scene);
+  anchor.parent = carrier;
+  anchor.position.set(...def.at);
+  const material = glowMaterialOf(scene, def.color, "itemGlow");
+  material.setFloat("inner", (2 * def.radius) / def.size);
+  const halo = CreatePlane("item-glow", { size: 1 }, scene);
+  halo.material = material;
+  halo.isPickable = false;
+  halo.billboardMode = Mesh.BILLBOARDMODE_ALL;
+  // Its own copy of the materials that shine (shared with the same item in other hands), to dim them.
+  const copies = new Map<PBRMaterial, { copy: PBRMaterial; full: Color3 }>();
+  for (const mesh of carrier.getChildMeshes(false)) {
+    const source = mesh.material;
+    if (!(source instanceof PBRMaterial) || !source.emissiveTexture) continue;
+    let own = copies.get(source);
+    if (!own) copies.set(source, (own = { copy: source.clone(`${source.name}-glow`), full: source.emissiveColor.clone() }));
+    mesh.material = own.copy;
+  }
+  let night = 0;
+  let lit = true;
+  let glow = 1;
+  let told = false;
+  let shown = false;
+  let disposed = false;
+  const scale = new Vector3();
+  const toCamera = new Vector3();
+  const observer = scene.onBeforeRenderObservable.add(() => {
+    // Dark at once on the back (the item gets there in one frame, for gestures often shorter than the fade).
+    glow = carrier.metadata?.stowed ? 0 : stepLit(glow, lit, scene.getEngine().getDeltaTime() / 1000);
+    for (const { copy, full } of copies.values()) full.scaleToRef(glow, copy.emissiveColor);
+    shown = carrier.isEnabled() && glow > 0;
+    halo.setEnabled(shown);
+    if (!shown) return;
+    anchor.computeWorldMatrix(true).decompose(scale);
+    const unit = Math.abs(scale.y);
+    halo.scaling.setAll(def.size * unit);
+    halo.position.copyFrom(anchor.getAbsolutePosition());
+    // In front of what glows, whatever side it is seen from: the halo lights it up too, not only what is around it.
+    const camera = scene.activeCamera;
+    if (camera) {
+      camera.globalPosition.subtractToRef(halo.position, toCamera).normalize();
+      halo.position.addInPlace(toCamera.scaleInPlace(def.depth * unit));
+    }
+    const breath = 0.9 + 0.1 * Math.sin(performance.now() / 600);
+    material.setFloat("strength", (GLOW_DAY + (GLOW_NIGHT - GLOW_DAY) * night) * glow * breath);
+  });
+  return {
+    shadowCasters: [],
+    setNight: (value) => {
+      night = Math.max(0, Math.min(1, value));
+    },
+    setLit: (value) => {
+      // The first call sets it at once: a character built dead shows no light at all.
+      if (!told) glow = value ? 1 : 0;
+      told = true;
+      lit = value;
+    },
+    lights: () => {},
+    dispose: () => {
+      if (disposed) return;
+      disposed = true;
+      observer.remove();
+      halo.dispose();
+      anchor.dispose();
+      material.dispose();
+      // The copies' textures are light copies too, which share their image with the original's.
+      for (const { copy } of copies.values()) copy.dispose(false, true);
+    },
+  };
+}
+
+// Lights the beams on the bone (the character at rest, world matrices up to date; root: the model's root).
+export function mountEyeBeams(scene: Scene, def: EyeBeamsDef, bone: TransformNode, root: TransformNode): EyeBeams {
+  const { beam: material, glow: glowMaterial } = beamMaterials(scene, def.color ?? COLOR, def.length);
   const toBone = root.getWorldMatrix().multiply(bone.getWorldMatrix().clone().invert());
   const scale = new Vector3();
   bone.getWorldMatrix().decompose(scale);

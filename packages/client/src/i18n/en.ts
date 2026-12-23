@@ -225,6 +225,7 @@ export const en = {
   "lobby.skinDefault": "Classic",
   "skin.gardien.moulin": "Windmill",
   "skin.gardien.brasero": "Brazier",
+  "skin.arcaniste.phare": "Lighthouse",
   "lobby.yourTeam": "Your team",
   "lobby.you": "you",
   "lobby.leader": "leader",

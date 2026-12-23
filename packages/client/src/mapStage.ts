@@ -315,6 +315,8 @@ const HALF_BLEND = 5;
 // Ground lamps kept for the light of spells (the others go to the nearest lamps of the map), and how much a spell
 // lights the ground by day and at night.
 const SPELL_LAMPS = 6;
+// An ambient light farther than this from what the camera looks at (m) does not take the place of a lamp of the map.
+const AMBIENT_RANGE = 30;
 const SPELL_GLOW_DAY = 0.35;
 const SPELL_GLOW_NIGHT = 1.1;
 // Bank of a map without banks (a sky arena), for the particles: that of none of them.
@@ -3565,9 +3567,12 @@ export class MapStage {
       }
       // The spells under way, the strongest first, light the ground more where it is dark.
       const glow = (x: number, z: number) => SPELL_GLOW_DAY + (SPELL_GLOW_NIGHT - SPELL_GLOW_DAY) * this.nightAt(x, z);
+      // The ambient ones (a lighthouse's) after them, the nearest to what the camera looks at first.
+      const fromFocus = (light: SpellLight) => (this.lampsAt ? Math.hypot(light.x - this.lampsAt.x, light.z - this.lampsAt.z) : 0);
       const lit = spells
-        ? [...this.spellLights]
-            .sort((a, b) => b.intensity - a.intensity)
+        ? this.spellLights
+            .filter((light) => !light.ambient || fromFocus(light) < AMBIENT_RANGE)
+            .sort((a, b) => Number(a.ambient ?? false) - Number(b.ambient ?? false) || (a.ambient ? fromFocus(a) - fromFocus(b) : b.intensity - a.intensity))
             .slice(0, SPELL_LAMPS)
             .map((light) => ({ x: light.x, z: light.z, radius: light.radius, intensity: light.intensity * glow(light.x, light.z), color: light.color }))
         : [];

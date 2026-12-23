@@ -147,5 +147,54 @@
         }
       }
     }
+  ],
+  "arcaniste": [
+    {
+      "id": "phare",
+      "name": "Phare",
+      "camp": 1,
+      "character": {
+        "appearance": {
+          "model": "custom:Arcaniste_Phare",
+          "parts": [],
+          "hair": [],
+          "weapons": [
+            {
+              "item": "TwilightRift/Baton_Croissant",
+              "slot": "right"
+            }
+          ],
+          "accessories": [],
+          "brightness": 1.4,
+          "armSpread": 7
+        },
+        "body": "appearances/arcaniste-2-phare.glb",
+        "items": [
+          {
+            "key": "TwilightRift/Baton_Croissant@right",
+            "file": "appearances/items/weapons/TwilightRift/Baton_Croissant.glb",
+            "socket": {
+              "bone": "hand_r"
+            }
+          }
+        ],
+        "mounts": {
+          "TwilightRift/Baton_Croissant@right": {
+            "bone": "hand_r",
+            "position": [
+              -0.03,
+              0.1,
+              0
+            ],
+            "rotation": [
+              0,
+              1.5708,
+              1.5708
+            ],
+            "scale": 1
+          }
+        }
+      }
+    }
   ]
 }
