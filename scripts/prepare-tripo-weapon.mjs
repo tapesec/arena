@@ -4,11 +4,12 @@
 // they glow like the ember watchers' heads; for a staff, the
 // saturated blue-violet of its crystal.
 //
-// Usage: node scripts/prepare-tripo-weapon.mjs <tripo export>.glb <out>.glb <hammer|shield|staff|ladle> [size in meters] [flip] [stretch=A:B:F]... [grip=G]
+// Usage: node scripts/prepare-tripo-weapon.mjs <tripo export>.glb <out>.glb <hammer|shield|staff|ladle> [size in meters] [flip] [stretch=A:B:F]... [grip=G] [depth=D]
 //   hammer: the longest axis becomes +Y, the head (the wider end) up, the whole length = size (default 0.95), the grip
 //           at 18% of the length from the bottom of the haft (or at grip=G; stretch works too, as for a staff).
 //   shield: the thinnest axis becomes Z, the face looking along -Z (as the Hearthfold shields), the width = size
-//           (default 0.75), centred on the origin, its back at the origin.
+//           (default 0.75), centred on the origin, its back at the origin. depth: its thickness in meters (Tripo makes
+//           them too thick; default: as generated).
 //   staff:  as the hammer, the whole length = size (default 1.58, as the game's staffs). stretch: the part of the shaft
 //           from A to B (0 bottom, 1 top, as generated) made F times as long, for a longer shaft under the same head;
 //           grip: where it is held (0 to 1, as generated, default 0.4).
@@ -28,7 +29,11 @@ const flip = rest.includes("flip");
 const sizeArg = rest.find((a) => /^[\d.]+$/.test(a));
 const stretches = rest.filter((a) => a.startsWith("stretch=")).map((a) => a.slice(8).split(":").map(Number));
 const grip = Number(rest.find((a) => a.startsWith("grip="))?.slice(5) ?? (kind === "staff" ? 0.4 : kind === "ladle" ? 0.3 : 0.18));
-const unknown = rest.find((a) => a !== "flip" && a !== sizeArg && !/^(stretch=[\d.]+:[\d.]+:[\d.]+|grip=[\d.]+)$/.test(a));
+const depthArg = rest.find((a) => a.startsWith("depth="));
+const depth = depthArg && Number(depthArg.slice(6));
+if (depthArg && !(depth > 0)) throw new Error("depth is in meters, above 0");
+if (depthArg && kind !== "shield") throw new Error("depth is for a shield");
+const unknown = rest.find((a) => a !== "flip" && a !== sizeArg && a !== depthArg && !/^(stretch=[\d.]+:[\d.]+:[\d.]+|grip=[\d.]+)$/.test(a));
 if (unknown) throw new Error(`unknown option: ${unknown}`);
 const size = Number(sizeArg ?? ({ hammer: 0.95, shield: 0.75, staff: 1.58, ladle: 0.95 })[kind]);
 if (!(size > 0)) throw new Error(`size: ${sizeArg}`);
@@ -36,7 +41,7 @@ if (stretches.some(([a, b, f]) => !(a >= 0 && a < b && b <= 1 && f > 0))) throw 
 if (!(grip >= 0 && grip <= 1)) throw new Error("grip is from 0 to 1");
 if (kind === "shield" && rest.some((a) => /^(stretch|grip)=/.test(a))) throw new Error("stretch and grip are not for a shield");
 if (!source || !out || !["hammer", "shield", "staff", "ladle"].includes(kind)) {
-  throw new Error("usage: node scripts/prepare-tripo-weapon.mjs <in>.glb <out>.glb <hammer|shield|staff|ladle> [size] [flip] [stretch=A:B:F]... [grip=G]");
+  throw new Error("usage: node scripts/prepare-tripo-weapon.mjs <in>.glb <out>.glb <hammer|shield|staff|ladle> [size] [flip] [stretch=A:B:F]... [grip=G] [depth=D]");
 }
 
 const decoderSource = readFileSync(new URL("../node_modules/@babylonjs/core/assets/meshopt/meshopt_decoder.js", import.meta.url), "utf8");
@@ -146,7 +151,9 @@ if (kind !== "shield") {
   scale = size / Math.max(max[0] - min[0], max[1] - min[1]);
   offset = [-(min[0] + max[0]) / 2, -(min[1] + max[1]) / 2, -max[2]];
 }
-const finalPoint = (p) => local(p).map((v, k) => (v + offset[k]) * scale);
+// A shield made thinner: squeezed along Z (its normals lean towards Z by as much).
+const flat = depth ? depth / ((max[2] - min[2]) * scale) : 1;
+const finalPoint = (p) => local(p).map((v, k) => (v + offset[k]) * scale * (k === 2 ? flat : 1));
 
 // Bake: new positions and normals in each primitive (once, even if a mesh is shared), every node back to identity.
 const baked = new Set();
@@ -162,7 +169,7 @@ for (const node of meshNodes) {
       pos.setElement(i, finalPoint(point));
       if (!normal) continue;
       const [x, y, z] = turned(rotate(m, normal.getElement(i, [])));
-      normal.setElement(i, norm([x, y / stretchAt(dot(point, Y)), z]));
+      normal.setElement(i, norm([x, y / stretchAt(dot(point, Y)), z / flat]));
     }
   }
 }
@@ -196,7 +203,7 @@ for (const material of root.listMaterials()) {
 }
 
 await io.write(out, doc);
-const sizeOut = [0, 1, 2].map((k) => ((max[k] - min[k]) * scale).toFixed(2));
+const sizeOut = [0, 1, 2].map((k) => ((max[k] - min[k]) * scale * (k === 2 ? flat : 1)).toFixed(2));
 if (kind === "ladle") {
   const bowl = placed.filter((p) => p[1] > max[1] - 0.3 * (max[1] - min[1])).map((p) => p.map((v, k) => (v + offset[k]) * scale));
   const mid = [0, 1, 2].map((k) => (Math.min(...bowl.map((p) => p[k])) + Math.max(...bowl.map((p) => p[k]))) / 2);

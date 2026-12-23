@@ -190,7 +190,7 @@
           "TwilightRift/Bouclier_Eclipse@left": {
             "bone": "hand_l",
             "position": [
-              -0.368,
+              -0.265,
               0.1255,
               -0.0049
             ],
@@ -204,16 +204,16 @@
           "TwilightRift/Masse_Lune_noire@right": {
             "bone": "hand_r",
             "position": [
-              -0.1071,
-              0.1137,
-              0.0072
+              -0.058,
+              0.132,
+              -0.005
             ],
             "rotation": [
-              0.0561,
-              1.8785,
-              1.9099
+              1.5708,
+              0,
+              0
             ],
-            "scale": 1.438
+            "scale": 1
           }
         }
       }

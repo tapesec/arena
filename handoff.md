@@ -39,6 +39,9 @@
 - **Deuxième lot** : geste de la louche et liquide à la couleur du sort (Bocal), nouvelle louche, Phare qui glisse, flammes et
   marteau du Brasero recentrés, carte du Moulin ; voir « Gestes propres aux veilleurs » dans `direction-artistique.md`.
   Ancienne louche verte : `arme-bocal/Louche_Braises_follet.glb`.
+- **Netteté et lisibilité des personnages, à décider** : essai du 2026-12-23 sur le Gardien d'Ombre. Une texture 2048 au
+  lieu de 1024 ne se voit pas à la distance de jeu, un peu de près. Riot incline légèrement les têtes vers le haut dans
+  ses animations : essai d'environ 6° au buste et 14° à la tête, visage bien plus visible de haut, pas encore dans le jeu.
 - **Nouveaux peuples** (voir « Les Ombres et les Nuées » dans `direction-artistique.md`) : deux Arcanistes d'Ombre élancés
   (skins `ombre-chapeau`, `ombre-capuche`) et le Gardien d'Ombre (`ombre-crete`), jouables en local. Manquent : leurs cartes du
   salon, l'envoi des modèles dans le bucket. Ensuite : Prêtre à la lune, une première Nuée (`cloudHair.ts`).
