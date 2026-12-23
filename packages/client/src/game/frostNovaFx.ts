@@ -88,13 +88,14 @@ void main() {
   // Shown behind the front.
   float behind = 1.0 - smoothstep(progress - 0.05, progress, r);
   vec3 pale = mix(color, vec3(1.0), 0.8);
-  // The flash: the whole disc white, streaks brighter, dying down to ice.
-  vec3 flash = (vec3(1.0) * (0.55 * (1.0 - r * 0.6)) + pale * streak * 0.9) * life;
+  // The flash: streaks of frost, brighter towards the edge; the middle stays clear, the fighters are seen through it
+  // (it was a white disc, opaque by day: 2026-12-23).
+  vec3 flash = (pale * 0.12 + pale * streak * 0.75 * smoothstep(0.1, 0.8, r)) * life;
   // The ice sheet: a pale cyan glaze with broad glints across it.
   float glint = smoothstep(0.55, 1.0, sin((p.x * 0.8 + p.y) * 7.0)) * 0.12;
   // Frosted over: nearly white, a fine powder of brighter specks on it.
   float speck = step(0.86, hash2(floor(p * 60.0)).x) * 0.12;
-  vec3 frost = mix(color, vec3(1.0), 0.72) * (0.34 + glint + speck) * (1.0 - r * 0.2) + edge * 0.04;
+  vec3 frost = mix(color, vec3(1.0), 0.72) * (0.2 + glint + speck) * (0.55 + 0.45 * r) + edge * 0.04;
   // Then it breaks: cracks of light run out from the middle (a few long ones, then the crazing between them), a white
   // flare where they are opening.
   float jitter = (hash(floor(a * 9.0)) - 0.5) * 0.06;
@@ -165,7 +166,7 @@ void main() {
   vec3 rgb = mix(mix(color, vec3(1.0), 0.6), color, smoothstep(0.0, 0.3, v));
   rgb = mix(rgb, edge, smoothstep(0.3, 0.85, v));
   float a = body * folds * (1.0 - smoothstep(0.85, 1.0, v)) * smoothstep(0.0, 0.08, v);
-  gl_FragColor = vec4(rgb * a * alpha * 1.4, 1.0);
+  gl_FragColor = vec4(rgb * a * alpha * 0.8, 1.0);
 }`;
 
 const ICE = new Color3(0.45, 0.82, 1);

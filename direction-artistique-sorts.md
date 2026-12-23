@@ -95,6 +95,12 @@ Un effet demande sa palette par `campPalette(palette, camp)` ; la lumière jeté
 - Le blanc est réservé aux instants (impact, tête en vol) : un corps qui reste à l'écran l'adoucit (`pale`, 0,45 pour les
   élémentaires).
 
+## Voir les combattants à travers le sort (2026-12-23)
+
+Un effet de zone garde un **bord vif et un centre transparent** : jamais un disque plein, même un instant. La lumière jetée
+sur le sol est plafonnée en douceur dans le shader du sol (au-delà de 0,45 elle ne monte presque plus, 0,75 au plus),
+même quand plusieurs sorts tombent au même endroit.
+
 ## Les briques réutilisables
 
 `BoltFx` les offre aux autres sorts (une palette = une clé de ses couleurs, `pretre` pour l'or sacré) :

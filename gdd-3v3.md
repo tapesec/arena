@@ -54,6 +54,8 @@ totale à un autre joueur, rythme lent).
   Le sable porte un vieil **emblème dallé** autour de la trappe, à demi enfoui (rayons du soleil côté Aube, phases de la
   lune côté Crépuscule), des plaques de sable tassé et du sable clair accumulé contre les murs (2026-12-23, à l'essai).
   Réglage « Score » dans l'éditeur de carte (arène 3v3) pour juger les trois cas.
+  Le mur, la grille et les combattants projettent leur ombre sur le sable ; le décor derrière les gradins, non : ses
+  grands blocs sombres cachaient l'emblème (2026-12-23, à l'essai).
 - **Spectateurs** dans les gradins : civils des deux camps, voir `direction-artistique.md`.
 
 ## Salle d'attente

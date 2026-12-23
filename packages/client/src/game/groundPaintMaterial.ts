@@ -115,13 +115,19 @@ float gpSun = clamp(aggShadow * numLights - (numLights - 1.0), 0.0, 1.0);
 color.rgb *= mix(${SHADOW_FLOOR.toFixed(2)}, 1.0, gpSun);
 #endif
 ${halfGradeCode("color")}${"" /* Halos des lampes (lanternes, braseros) : de la lumière ajoutée au sol, en fondu jusqu'au rayon. */}
+vec3 gpLight = vec3(0.0);
 for (int gpI = 0; gpI < ${"GROUND_LAMPS"}; gpI++) {
   vec4 gpLamp = groundLamps[gpI];
   if (gpLamp.z <= 0.0) continue;
   float gpD = distance(vPositionW.xz, gpLamp.xy) / gpLamp.z;
   float gpGlow = max(0.0, 1.0 - gpD);
-  color.rgb += groundLampColors[gpI].rgb * gpGlow * gpGlow * gpLamp.w;
+  gpLight += groundLampColors[gpI].rgb * gpGlow * gpGlow * gpLamp.w;
 }
+// Several spells at one place, or a strong flash: past a point the light only grows slowly, or the ground turned to a
+// flat disc of color that hid the fighters (2026-12-23).
+float gpPeak = max(gpLight.r, max(gpLight.g, gpLight.b));
+float gpOver = max(0.0, gpPeak - 0.45);
+color.rgb += gpLight * (gpPeak > 0.45 ? (0.45 + gpOver / (1.0 + gpOver / 0.3)) / gpPeak : 1.0);
 `.replace("GROUND_LAMPS", String(GROUND_LAMPS));
 
 class GroundPaintPlugin extends MaterialPluginBase {

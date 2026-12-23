@@ -91,6 +91,12 @@
 - **Interface de combat dans le style de l'écran de fin, à l'essai** (tous les modes) : noms, chiffres, cadres, cases, barre
   d'incantation, score et annonces de manche. Fenêtre de groupe comprise. Les élémentaires n'ont de nom que ciblés, dans les deux camps.
 
+- **Lisibilité du combat, à l'essai** : ombres de l'arène 3v3 cadrées sur la plateforme (`Shadows.fitTo`, pixels plus fins,
+  plus de scintillement en courant) et décor derrière les gradins sans ombre (`MapStage.casts`) ; lumière ajoutée au sol
+  plafonnée en douceur (shader du sol, tous les modes : plus de disque de couleur plein) ; Nova de givre au centre clair,
+  blizzard moins blanc ; noms qui s'écartent en mêlée (`game/nameLayout.ts`, la cible puis soi d'abord). Suite proposée :
+  secousse légère sur les gros coups, fin de manche au ralenti, mesure sur un vrai téléphone.
+
 ## Session précédente (2026-12-20 et 21)
 
 - Nova de givre refaite dans la DA, zone ramenée à **7 m**.
@@ -105,10 +111,8 @@
 ## Fils ouverts
 
 **À essayer en jeu par le concepteur (priorité)**
-- **Nova de givre de jour** (vue en jeu le 2026-12-21, côté Aube en plein jour) : le flash fait un disque blanc opaque
-  qui écrase tout pendant un instant, et le sol gelé paraît **gris, plus sombre que le sable** au soleil (on dirait un
-  dallage plutôt que du givre). Craquelures, blizzard et lames restent lisibles. À corriger : flash et givre selon la
-  lumière de la scène (`night`).
+- **Nova de givre de jour** : flash et sol gelé allégés le 2026-12-23 ; en plein jour (heure forcée en 3v3), le sol
+  reste très clair le temps du flash, combattants lisibles ; pas revu en 8v8.
 
 **Jeu (3v3), à construire**
 - **Relique et catalogue à débloquer** : décidés, pas construits (`gdd-3v3.md`, section 2) ; avec eux, le choix de la

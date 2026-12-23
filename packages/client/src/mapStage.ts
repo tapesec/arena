@@ -314,6 +314,10 @@ const HOUR_RATE = 0.5;
 const HALF_BLEND = 5;
 // Where the stands of a sky arena begin, inwards from the edge of its platform (m), and over how much the change shows.
 const STANDS_INSET = 9;
+// Decors that cast a shadow: up to this far behind the wall of the track (m).
+const SHADING_DEPTH = 1.5;
+// Height of what receives shadows there: the stands and what stands on them (m).
+const SHADED_HEIGHT = 14;
 const STANDS_BLEND = 1.6;
 // Ground lamps kept for the light of spells (the others go to the nearest lamps of the map), and how much a spell
 // lights the ground by day and at night.
@@ -756,7 +760,7 @@ export class MapStage {
       const anchor = this.anchors.get(object.id);
       if (!anchor?.isEnabled()) continue;
       const tag = fades(object) ? faderKey(object) : undefined;
-      items.push({ meshes: anchor.getChildMeshes(false), x: object.x, z: object.z, color: decorColor(object.shade ?? 1, object.tint), castsShadow: castsShadow(anchor), tag });
+      items.push({ meshes: anchor.getChildMeshes(false), x: object.x, z: object.z, color: decorColor(object.shade ?? 1, object.tint), castsShadow: this.casts(anchor, object), tag });
     }
     const { merged, casters, hideable } = mergeStaticDecor(this.scene, items, this.skyArena ? Infinity : undefined);
     this.hideable = hideable;
@@ -936,22 +940,24 @@ export class MapStage {
   // personnage, il devient transparent. Les décors sont des instances (une transparence commune à toutes les copies) :
   // le décor caché est remplacé, le temps du fondu, par des copies ordinaires de ses pièces.
   // meshes: its pieces still drawn as copies; merged: its pieces merged into the decor (see mergeDecor), hidden there
-  // by key while it is faded.
-  private faders: { key: string; meshes: InstancedMesh[]; merged: HideablePiece[]; ghosts: Mesh[] | null; opacity: number; hidden: boolean }[] = [];
+  // by key while it is faded; shades: its copies cast a shadow, as it does (see casts).
+  private faders: { key: string; meshes: InstancedMesh[]; merged: HideablePiece[]; ghosts: Mesh[] | null; opacity: number; hidden: boolean; shades: boolean }[] = [];
   private occluderRay = new Ray(Vector3.Zero(), Vector3.Forward(), 1);
 
   private buildFaders() {
     this.faders = [];
     const groups = new Map<string, InstancedMesh[]>();
+    const shading = new Set<string>();
     for (const object of this.doc?.list() ?? []) {
       if (!fades(object)) continue;
+      if (!this.behindStands(object)) shading.add(faderKey(object));
       const meshes = (this.anchors.get(object.id)?.getChildMeshes(false) ?? []).filter((m): m is InstancedMesh => m instanceof InstancedMesh);
       const key = faderKey(object);
       groups.set(key, [...(groups.get(key) ?? []), ...meshes]);
     }
     for (const [key, meshes] of groups) {
       const merged = this.hideable?.pieces.get(key) ?? [];
-      if (meshes.length || merged.length) this.faders.push({ key, meshes, merged, ghosts: null, opacity: 1, hidden: false });
+      if (meshes.length || merged.length) this.faders.push({ key, meshes, merged, ghosts: null, opacity: 1, hidden: false, shades: shading.has(key) });
     }
   }
 
@@ -988,8 +994,8 @@ export class MapStage {
       const faded = fader.opacity < 0.99;
       if (faded && !fader.ghosts) {
         fader.ghosts = [
-          ...fader.meshes.map((mesh) => this.ghostOf(mesh.sourceMesh, mesh.computeWorldMatrix(true), mesh.name)),
-          ...fader.merged.map((piece) => this.ghostOf(piece.source, piece.world, `${fader.key}-${piece.source.name}`)),
+          ...fader.meshes.map((mesh) => this.ghostOf(mesh.sourceMesh, mesh.computeWorldMatrix(true), mesh.name, fader.shades)),
+          ...fader.merged.map((piece) => this.ghostOf(piece.source, piece.world, `${fader.key}-${piece.source.name}`, fader.shades)),
         ];
       }
       for (const mesh of fader.meshes) mesh.setEnabled(!faded);
@@ -1017,7 +1023,7 @@ export class MapStage {
   }
 
   // Copie ordinaire d'une pièce (copie légère ou fusionnée), à sa place (pour la rendre transparente seule).
-  private ghostOf(source: Mesh, world: Matrix, name: string): Mesh {
+  private ghostOf(source: Mesh, world: Matrix, name: string, shades: boolean): Mesh {
     const ghost = source.clone(`${name}-fade`, null, true, false);
     const scaling = new Vector3();
     const rotation = new Quaternion();
@@ -1032,7 +1038,7 @@ export class MapStage {
     // Matériau transparent (ceux du chargeur glTF sont réglés opaques : visibility n'y ferait rien), et l'ombre gardée
     // pendant le fondu (l'instance, cachée, n'en projette plus).
     ghost.material = this.fadeMaterial(source.material);
-    this.shadows.cast([ghost]);
+    if (shades) this.shadows.cast([ghost]);
     ghost.setEnabled(false);
     return ghost;
   }
@@ -2408,6 +2414,10 @@ export class MapStage {
     this.shadeNightHalf();
     const platform = this.platformShape();
     this.groundMaterial?.setClip(platform);
+    if (platform) {
+      const center = new Vector3(0, this.grids ? mapHeight(this.grids, 0, 0) : 0, 0);
+      this.shadows.fitTo({ center, ux: platform.ux, uz: platform.uz, along: platform.stretch + platform.radius, across: platform.radius, height: SHADED_HEIGHT });
+    } else this.shadows.fitTo(null);
     // Its floor: the emblem around the middle, the sand drifted against the walls of the track.
     this.groundMaterial?.setFloor(platform && { walls: platform.radius - STANDS_INSET, stretch: platform.stretch });
   }
@@ -3059,6 +3069,21 @@ export class MapStage {
     return anchor;
   }
 
+  // Sky arena: what stands behind the stands (statues, pillars, awnings, outer wall) casts no shadow. The low sun laid
+  // them in great blocks across the sand, over the emblem and the fighters (2026-12-23).
+  private casts(anchor: TransformNode, object: MapObject): boolean {
+    return !this.behindStands(object) && castsShadow(anchor);
+  }
+
+  private behindStands(object: MapObject): boolean {
+    if (!this.map?.skyArena || !this.map.skyPlatform) return false;
+    const { radius, stretch } = this.map.skyPlatform;
+    const axis = this.skyAxis();
+    const along = object.x * axis.x + object.z * axis.z;
+    const across = object.z * axis.x - object.x * axis.z;
+    return Math.hypot(across, Math.max(Math.abs(along) - stretch, 0)) > radius - STANDS_INSET + SHADING_DEPTH;
+  }
+
   private createAnchor(object: MapObject) {
     const anchor = this.createVisual(object.asset, object.id, object.shade ?? 1, object.tint);
     if (!anchor) return;
@@ -3071,7 +3096,7 @@ export class MapStage {
       mesh.isPickable = !this.viewer;
       mesh.metadata = { objectId: object.id };
     }
-    if (castsShadow(anchor)) this.shadows.cast(meshes);
+    if (this.casts(anchor, object)) this.shadows.cast(meshes);
     // Ombres reçues : réglées sur la pièce source (une copie légère ne peut pas les recevoir à part).
     for (const mesh of meshes) {
       const source = mesh instanceof InstancedMesh ? mesh.sourceMesh : mesh;

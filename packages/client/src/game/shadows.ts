@@ -1,7 +1,7 @@
 import type { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
 import { ShadowGenerator } from "@babylonjs/core/Lights/Shadows/shadowGenerator";
 import "@babylonjs/core/Lights/Shadows/shadowGeneratorSceneComponent";
-import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { RenderTargetTexture } from "@babylonjs/core/Materials/Textures/renderTargetTexture";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { Observer } from "@babylonjs/core/Misc/observable";
@@ -25,6 +25,15 @@ const SUN_DISTANCE = 60;
 const DEPTH = 130;
 // Les ombres laissent passer un peu de lumière (la lumière ambiante du ciel éclaire aussi les zones à l'ombre).
 const DARKNESS = 0.35;
+
+export interface ShadedPlace {
+  center: Vector3;
+  ux: number;
+  uz: number;
+  along: number;
+  across: number;
+  height: number;
+}
 
 // Ombres portées du soleil : personnages et décor bâti les projettent ; le sol et le décor les reçoivent.
 // La nature (des milliers de copies) et les effets n'en projettent pas : ils coûteraient trop cher.
@@ -51,6 +60,7 @@ export class Shadows {
       d.normalizeToRef(this.toSun);
       this.toSun.scaleInPlace(-SUN_DISTANCE);
       this.focus.addToRef(this.toSun, this.sun.position);
+      if (this.place) this.frameOnPlace();
       this.generator.getShadowMap()?.resetRefreshCounter();
     });
     sun.autoUpdateExtends = false;
@@ -77,6 +87,42 @@ export class Shadows {
   }
   private observer: Observer<Scene> | null;
 
+  // A small place seen whole (the sky arena): the shaded area stays on it and is cut to its outline as the sun sees it,
+  // a flat rectangle under a low sun. The same map covers it with pixels half as long on the ground, and the shadows
+  // no longer crawl as one runs. (ux, uz): direction of its length; half sizes (m); height of what receives shadows.
+  private place: ShadedPlace | null = null;
+  fitTo(place: ShadedPlace | null) {
+    this.place = place;
+    if (place) this.frameOnPlace();
+    else this.sun.shadowFrustumSize = AREA;
+    this.generator.getShadowMap()?.resetRefreshCounter();
+  }
+
+  private frameOnPlace() {
+    const { center, ux, uz, along, across, height } = this.place!;
+    this.focus.copyFrom(center);
+    center.addToRef(this.toSun, this.sun.position);
+    // As the light builds its own view.
+    const view = Matrix.LookAtLH(this.sun.position, center, Vector3.UpReadOnly);
+    const low = new Vector3(Infinity, Infinity, 0);
+    const high = new Vector3(-Infinity, -Infinity, 0);
+    for (const a of [-along, along]) {
+      for (const b of [-across, across]) {
+        for (const y of [0, height]) {
+          const corner = Vector3.TransformCoordinates(center.add(new Vector3(ux * a - uz * b, y, uz * a + ux * b)), view);
+          low.minimizeInPlace(corner);
+          high.maximizeInPlace(corner);
+        }
+      }
+    }
+    this.sun.shadowFrustumSize = 0;
+    this.sun.shadowOrthoScale = 0;
+    this.sun.orthoLeft = low.x;
+    this.sun.orthoRight = high.x;
+    this.sun.orthoBottom = low.y;
+    this.sun.orthoTop = high.y;
+  }
+
   // Ces maillages projettent une ombre (retirés d'eux-mêmes quand ils sont détruits).
   cast(meshes: Iterable<AbstractMesh>) {
     for (const mesh of meshes) this.generator.addShadowCaster(mesh, false);
@@ -90,7 +136,8 @@ export class Shadows {
   // La zone ombrée suit ce que regarde la caméra (à appeler à chaque image). Carte refaite une image sur GAME_EVERY : la
   // zone et la carte changent ensemble, à la même image.
   private frame = 0;
-  update(focus: Vector3) {
+  update(at: Vector3) {
+    const focus = this.place ? this.place.center : at;
     this.focus.copyFrom(focus);
     if (!this.onDemand && GAME_EVERY > 1) {
       if (++this.frame % GAME_EVERY !== 0) return;
