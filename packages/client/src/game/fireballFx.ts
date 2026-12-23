@@ -10,7 +10,8 @@ import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import { terrainHeight } from "@arena/shared";
 import { TALL } from "../flames";
-import { easedProgress, type BoltFx } from "./boltFx";
+import { campPalette, easedProgress, type BoltFx } from "./boltFx";
+import { CAMP_EDGES } from "./meleeFx";
 import { BODY_CENTER } from "./codeVisuals";
 import type { FxMark, FxMarks } from "./fxMarks";
 import { PROJECTILE_TRAVEL_TIME } from "./spellFx";
@@ -55,6 +56,8 @@ export interface FireballActor {
   sessionId: string;
   root: TransformNode;
   isAlive: boolean;
+  // 0: Dawn, 1: Dusk (the edges of its fire, see campPalette).
+  camp: number;
   // castSeq: number of the cast (one more at each cast started).
   state: { castAbility: string; castElapsed: number; castDuration: number; castSeq: number };
   // A hand: the free one, or the one that holds the staff.
@@ -276,7 +279,7 @@ export class FireballFx {
       to,
       direction,
       head: this.bolts.takePiece("head", CORE)!,
-      halo: this.bolts.takePiece("halo", BODY)!,
+      halo: this.bolts.takePiece("halo", campPalette(BODY, caster.camp))!,
       comet: this.bolts.takePiece("flame", CORE)!,
       outer: this.bolts.takePiece("flame", BODY)!,
       mote: 0,
@@ -289,7 +292,7 @@ export class FireballFx {
     this.bolts.tonguesAt(RED, from, direction);
     this.bolts.burst(CORE, from.add(direction.scale(0.3)), direction, 0.6, false);
     const distance = Vector3.Distance(from, to);
-    this.bolts.streak(BODY, from, to, PROJECTILE_TRAVEL_TIME, {
+    this.bolts.streak(campPalette(BODY, caster.camp), from, to, PROJECTILE_TRAVEL_TIME, {
       width: RIBBON.width,
       tail: Math.min(1, RIBBON.length / Math.max(distance, 0.01)),
       hold: RIBBON.hold,
@@ -413,7 +416,7 @@ export class FireballFx {
       actor,
       castSeq: actor.state.castSeq,
       core: this.bolts.takePiece("head", WHITE)!,
-      halo: this.bolts.takePiece("halo", CORE)!,
+      halo: this.bolts.takePiece("halo", campPalette(CORE, actor.camp))!,
       size: 0,
       at: new Vector3(),
       thrown: null,
@@ -521,7 +524,7 @@ export class FireballFx {
     const direction = shot.direction;
     const center = shot.to.subtract(direction.scale(Math.min(IMPACT_FRONT, distance)));
     this.bolts.burst(CORE, center, direction, BURST, false);
-    const halo = this.bolts.takePiece("halo", BODY)!;
+    const halo = this.bolts.takePiece("halo", campPalette(BODY, shot.caster.camp))!;
     halo.position.copyFrom(center);
     const shell = this.newShell();
     shell.setEnabled(true);
@@ -552,7 +555,7 @@ export class FireballFx {
     }
     // The ring on the ground, and the flash.
     const p = shot.target.root.getAbsolutePosition();
-    const ring = this.marks.take("fxRing", this.bolts.colorOf(CORE)!, this.bolts.colorOf(RED)!);
+    const ring = this.marks.take("fxRing", this.bolts.colorOf(CORE)!, CAMP_EDGES[shot.caster.camp] ?? this.bolts.colorOf(RED)!);
     ring.mesh.position.set(p.x, terrainHeight(p.x, p.z) + MARK_LIFT, p.z);
     ring.mesh.scaling.set(RING.size, 1, RING.size);
     this.rings.push({ mark: ring, age: 0 });

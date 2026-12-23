@@ -162,15 +162,16 @@ body,
   width: 52px;
   height: 52px;
   box-sizing: border-box;
-  background: rgba(10, 12, 16, 0.8);
-  border: 1px solid #555;
+  background: linear-gradient(180deg, rgba(34, 29, 22, 0.88), rgba(10, 9, 8, 0.88));
+  border: 1px solid rgba(214, 190, 134, 0.3);
   border-radius: 6px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
   cursor: pointer;
   user-select: none;
 }
 
 .slot:hover {
-  border-color: #aaa;
+  border-color: #ffe7a0;
 }
 
 .slot-icon {
@@ -188,8 +189,7 @@ body,
   position: absolute;
   top: 1px;
   left: 4px;
-  font-size: 11px;
-  font-weight: 700;
+  font: 700 11px/1.3 "Cinzel", Georgia, serif;
   color: #ffd76a;
   text-shadow: 0 0 2px #000, 0 0 3px #000;
 }
@@ -215,8 +215,7 @@ body,
   align-items: center;
   justify-content: center;
   border-radius: 5px;
-  font-size: 15px;
-  font-weight: 700;
+  font: 900 16px/1 "Cinzel", Georgia, serif;
   color: #fff;
   text-shadow: 0 0 3px #000;
 }
@@ -1443,6 +1442,17 @@ body,
   gap: 4px;
 }
 
+/* One's own cast, dressed as the frames below it. */
+.combat-center .self-cast .bar {
+  border: 1px solid rgba(255, 215, 106, 0.4);
+  background: rgba(10, 9, 8, 0.86);
+}
+.combat-center .self-cast .bar-text {
+  font: 700 11px/16px "Cinzel", Georgia, serif;
+  letter-spacing: 0.04em;
+  text-shadow: 0 1px 2px #000, 0 0 2px #000;
+}
+
 .combat-center .self-cast {
   width: 240px;
 }
@@ -1453,10 +1463,12 @@ body,
   align-items: center;
   gap: 10px;
   padding: 7px 11px 7px 7px;
-  background: rgba(12, 15, 13, 0.78);
-  border: 1px solid rgba(255, 215, 106, 0.18);
+  background: linear-gradient(180deg, rgba(30, 25, 18, 0.86), rgba(10, 9, 8, 0.86));
+  border: 1px solid rgba(255, 215, 106, 0.38);
   border-radius: 34px 7px 7px 34px;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5);
+  box-shadow:
+    0 4px 14px rgba(0, 0, 0, 0.5),
+    inset 0 1px 0 rgba(255, 241, 196, 0.12);
   font-size: 13px;
   line-height: 1.25;
   /* Les cadres arrêtent la souris : un clic dessus ne cible pas un personnage derrière. */
@@ -1493,8 +1505,11 @@ body,
   align-items: center;
   justify-content: center;
   min-height: 74px;
-  color: #9ba59d;
-  border-style: dashed;
+  color: #b9ad92;
+  font: 700 12px/1 "Cinzel", Georgia, serif;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  border-color: rgba(255, 215, 106, 0.18);
   opacity: 0.6;
 }
 
@@ -1618,9 +1633,19 @@ body,
   overflow: hidden;
 }
 
+/* Light on the top of the bar, shade at its foot: over any of its colors. */
+.frame-bar::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.22), transparent 45%, rgba(0, 0, 0, 0.28));
+  pointer-events: none;
+}
+
 .frame-bar-text {
   position: absolute;
   inset: 0;
+  z-index: 1;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1831,7 +1856,7 @@ body,
 
 .slot-active {
   border-color: #ffd76a;
-  box-shadow: 0 0 6px #ffd76a;
+  box-shadow: 0 0 9px #ffd76a, inset 0 0 6px rgba(255, 215, 106, 0.5);
 }
 
 /* Case qui enchaîne un combo (chaîne sur un bouton) : elle pulse en cyan, son icône apparaît d'un saut, et une barre
@@ -1935,17 +1960,15 @@ body,
   position: absolute;
   left: 0;
   top: 0;
-  font-size: 15px;
-  font-weight: 800;
+  /* The lettering of the end screen (decided on 2026-12-23), cut out by a dark outline (--ink). */
+  font: 900 17px/1.2 "Cinzel", Georgia, serif;
   white-space: nowrap;
-  text-shadow:
-    0 0 3px #000,
-    0 1px 2px #000;
+  text-shadow: var(--ink);
   will-change: transform, opacity;
 }
 
 .float-big {
-  font-size: 22px;
+  font-size: 24px;
 }
 
 .float-damageDealt {
@@ -1955,15 +1978,10 @@ body,
 /* The local player's own hits: bigger and brighter than its allies' (with a pop, see WorldOverlay). */
 .float-damageMine {
   color: #ffe066;
-  font-size: 21px;
-  font-weight: 900;
-  text-shadow:
-    0 0 3px #000,
-    0 1px 2px #000,
-    0 0 8px rgba(255, 150, 40, 0.55);
+  font-size: 23px;
 }
 .float-damageMine.float-big {
-  font-size: 30px;
+  font-size: 32px;
   color: #ffb43a;
 }
 
@@ -1976,12 +1994,16 @@ body,
 }
 
 .float-info {
-  color: #d6d6d6;
+  color: #e6dfcf;
   font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
 }
 
 .float-control {
   color: #d58bff;
+  font-size: 15px;
+  letter-spacing: 0.04em;
 }
 
 .status-indicator {
@@ -2113,11 +2135,9 @@ body,
 }
 
 .nameplate-label {
-  font-size: 13px;
-  font-weight: 700;
-  text-shadow:
-    0 0 3px #000,
-    0 1px 2px #000;
+  font: 700 13px/1.2 "Cinzel", Georgia, serif;
+  letter-spacing: 0.02em;
+  text-shadow: var(--ink);
 }
 
 .nameplate-ally .nameplate-label {
@@ -2125,7 +2145,7 @@ body,
 }
 
 .nameplate-enemy .nameplate-label {
-  color: #ff5a52;
+  color: #ff7468;
 }
 
 /* Incantation d'un ennemi sous son nom (décidé le 2026-11-21) : l'icône du sort et une barre à sa couleur. */
@@ -2286,7 +2306,11 @@ body,
 .float-text,
 .speech-bubble { z-index: 3; }
 /* Its own layer: these z-indexes stay inside the overlay, under the HUD drawn after it. */
-.world-overlay { isolation: isolate; }
+.world-overlay {
+  isolation: isolate;
+  /* Dark outline of its lettering, in shadows: text-stroke covers the letters in browsers without paint-order. */
+  --ink: 1px 0 #0c0906, -1px 0 #0c0906, 0 1px #0c0906, 0 -1px #0c0906, 0 0 3px #0c0906, 0 2px 3px rgba(0, 0, 0, 0.7);
+}
 
 .nameplate-dead {
   opacity: 0.35;
@@ -5745,9 +5769,8 @@ html.touch .training-map {
   top: 24%;
   left: 50%;
   transform: translateX(-50%);
-  font-size: 54px;
-  font-weight: 800;
-  letter-spacing: 0.04em;
+  font: 900 54px/1.2 "Cinzel", Georgia, serif;
+  letter-spacing: 0.06em;
   color: #fff3d0;
   text-shadow:
     0 2px 0 rgba(0, 0, 0, 0.7),
@@ -5796,7 +5819,9 @@ html.touch .training-map {
 /* At the top of the screen: the 3v3 format has no count of survivors (decided on 2026-12-20). */
 .phase-banner.round-score {
   padding: 4px 14px;
-  font-size: 14px;
+  font: 700 14px/1.4 "Cinzel", Georgia, serif;
+  background: linear-gradient(180deg, rgba(30, 25, 18, 0.86), rgba(10, 9, 8, 0.86));
+  border: 1px solid rgba(255, 215, 106, 0.38);
 }
 /* 3v3: the announcement of a death right under the score of the rounds (it ends about 142 px lower), and the result
    of the round under it, so the two never overlap (the last death of a round and its result come together). */

@@ -29,10 +29,10 @@ const MAX_TEXTS = 60;
 const DUPLICATE_WINDOW = 0.5;
 const MERGE_WINDOW = 0.35;
 // Own damage numbers are larger (see .float-damageMine): the lines are spaced for them.
-const LINE_HEIGHT = 26;
+const LINE_HEIGHT = 30;
 const MAX_LINES = 6;
 const AMOUNT = /^([+-])(\d+)$/;
-// The local player's own damage numbers pop in: they start POP_SCALE times bigger and settle over POP_TIME seconds
+// The local player's own numbers pop in: they start POP_SCALE times bigger and settle over POP_TIME seconds
 // (again when a merged hit adds to them).
 const POP_SCALE = 1.7;
 const POP_TIME = 0.16;
@@ -140,7 +140,8 @@ export class WorldOverlay {
   ) {}
 
   // delay : secondes avant l'apparition (par exemple le temps de vol d'un projectile).
-  addText(anchor: TransformNode, text: string, style: FloatingTextStyle, big = false, delay = 0) {
+  // pop: a number of the local player (dealt, taken or healed); not those of the others, too many at once.
+  addText(anchor: TransformNode, text: string, style: FloatingTextStyle, big = false, delay = 0, pop = false) {
     const age = -delay;
     // Même tête, même moment (un texte qui attend un projectile ne se mêle pas à un texte immédiat).
     const near = (other: FloatingText, window: number) =>
@@ -175,7 +176,7 @@ export class WorldOverlay {
     element.textContent = text;
     this.container.appendChild(element);
     element.style.opacity = "0";
-    const popAt = style === "damageMine" && !REDUCED_MOTION ? Math.max(0, age) : null;
+    const popAt = pop && !REDUCED_MOTION ? Math.max(0, age) : null;
     this.texts.push({ element, anchor, age, offsetX: (Math.random() - 0.5) * 24, line, text, style, big, amount, popAt });
   }
 

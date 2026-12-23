@@ -553,7 +553,7 @@ export class PlayerVisual {
     this.elemental = null;
     if (isSummon(this.modelClass)) {
       if (!this.bolts) return;
-      this.elemental = new ElementalModel(this.scene, this.root, this.bolts);
+      this.elemental = new ElementalModel(this.scene, this.root, this.bolts, camp);
       this.root.rotation.y = this.state.facing;
       this.showCapsule(false);
       return;

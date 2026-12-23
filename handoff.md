@@ -82,8 +82,15 @@
 - **Image du 3v3 (DA), à l'essai** : gradins, public et tentures plus ternes et plus sombres que le sable (`STANDS`),
   contraste et teinte des ombres par ambiance (`LOOK`, tous deux dans `game/halfLight.ts` : calculés dans les
   matériaux, pas de filtre plein écran) ; coins assombris (`.game-view::after`, tous les modes) ; anneaux du joueur et de la cible
-  plus fins (tous les modes). Suite proposée au concepteur : matière du sol (grand motif, zones usées), bords des sorts
-  à la couleur du camp, interface de combat dans le style de l'écran de fin, halo sur les lumières (à mesurer sur téléphone).
+  plus fins (tous les modes). Halo sur les lumières : laissé de côté tant qu'un
+  téléphone n'a pas été mesuré.
+- **Sol de l'arène 3v3, à l'essai** (`game/arenaFloor.ts`) : emblème dallé, sable tassé, sable contre les murs ; une texture
+  dessinée au démarrage, code du shader derrière le `define` `ARENA_FLOOR` (absent des autres cartes). Coût dans le bruit
+  sur Mac, téléphone non mesuré.
+- **Bords des sorts à la couleur du camp, à l'essai** (`campPalette`, `BoltLook` dans `game/boltFx.ts`) : traits de base,
+  Boule de feu, élémentaires (corps moins blanc). Pas encore : Mur de glace, Nova, sorts sacrés.
+- **Interface de combat dans le style de l'écran de fin, à l'essai** (tous les modes) : noms, chiffres, cadres, cases, barre
+  d'incantation, score et annonces de manche. La fenêtre de groupe (en haut à gauche) garde l'ancien style.
 
 ## Session précédente (2026-12-20 et 21)
 

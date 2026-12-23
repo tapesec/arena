@@ -2406,7 +2406,10 @@ export class MapStage {
 
   private applySkyGround() {
     this.shadeNightHalf();
-    this.groundMaterial?.setClip(this.platformShape());
+    const platform = this.platformShape();
+    this.groundMaterial?.setClip(platform);
+    // Its floor: the emblem around the middle, the sand drifted against the walls of the track.
+    this.groundMaterial?.setFloor(platform && { walls: platform.radius - STANDS_INSET, stretch: platform.stretch });
   }
 
   // Sky arena: the ground of the half under the night sky (that of the second start) takes the slate tint of the

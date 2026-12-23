@@ -55,7 +55,7 @@ import { ABILITY_FX, PROJECTILE_TRAVEL_TIME, isProjectile, shootsBolts, launchDe
 import { SpellEffects } from "./game/SpellEffects";
 import { GUARD_SPELLS, type GuardActor } from "./game/guardFx";
 import { HOLY_SPELLS, type HolyActor } from "./game/holyFx";
-import { FIREBALL_SPELLS } from "./game/fireballFx";
+import { FIREBALL_SPELLS, type FireballActor } from "./game/fireballFx";
 import { MELEE_SPELLS, type MeleeActor } from "./game/meleeFx";
 import { SHOT_CLIP, createShotGesture, liveBonePosition, setShotTimeScale, type ShotGesture } from "./game/shotGesture";
 import { BODY_CENTER, codeImpact, codeProjectile, codeSoundTracks, codeStatus, codeZone } from "./game/codeVisuals";
@@ -750,7 +750,7 @@ class Stage {
     const hand = this.shot?.hand;
     // Without a hand bone, from the caster's chest (as in the game).
     const chest = () => this.holder.getAbsolutePosition().add(new Vector3(0, BODY_CENTER, 0));
-    this.codeFx.basicBolt(this.classId, () => (hand ? liveBonePosition(hand) : chest()), target);
+    this.codeFx.basicBolt(this.classId, () => (hand ? liveBonePosition(hand) : chest()), target, this.camp);
   }
 
   private ensureShot(instance: CharacterInstance) {
@@ -763,7 +763,7 @@ class Stage {
   // The Priest's Smite and Light Step (HolyFx; in a match the game drives it): the caster and the dummy stand for its
   // characters, and the outcomes the server would send are played at their times.
   private holyCast: { elapsed: number; duration: number } | null = null;
-  private holyActors: { caster: HolyActor; target: HolyActor } | null = null;
+  private holyActors: { caster: HolyActor & FireballActor; target: HolyActor & FireballActor } | null = null;
   private holyEvents: { at: number; event: CombatEvent }[] = [];
   private holyClock = 0;
   // When the last Holy Shockwave went off (its target is shown thrown for the flight).
@@ -771,10 +771,13 @@ class Stage {
   // Number of the cast shown (one more at each cast), as the server's castSeq.
   holySeq = 0;
 
-  private holy(): { caster: HolyActor; target: HolyActor } {
+  private holy(): { caster: HolyActor & FireballActor; target: HolyActor & FireballActor } {
     if (this.holyActors) return this.holyActors;
     const lab = this;
-    const caster: HolyActor = {
+    const caster: HolyActor & FireballActor = {
+      get camp() {
+        return lab.camp;
+      },
       sessionId: "lab-caster",
       root: this.holder,
       isAlive: true,
@@ -790,7 +793,8 @@ class Stage {
         return out.copyFrom(this.holder.getAbsolutePosition()).addInPlaceFromFloats(0, BODY_CENTER, 0);
       },
     };
-    const target: HolyActor = {
+    const target: HolyActor & FireballActor = {
+      camp: 1,
       sessionId: CODE_DUMMY,
       root: this.targetHolder,
       isAlive: true,

@@ -75,13 +75,14 @@ varying float vHeight;
 varying float vFacing;
 varying float vFlicker;
 uniform vec3 color;
+uniform float pale;
 void main() {
   // Hotter than a brazier's flame: a wide pale heart in the head, the color on the edges and along the tail.
   float heat = vFacing * 0.95 - vHeight * 0.7 + vFlicker * 0.5 + 0.12;
   float middle = smoothstep(0.34, 0.4, heat);
   float heart = smoothstep(0.62, 0.68, heat);
-  vec3 tone = mix(color * 0.85, mix(color, vec3(1.0), 0.45), middle);
-  tone = mix(tone, mix(color, vec3(1.0), 0.88), heart);
+  vec3 tone = mix(color * 0.85, mix(color, vec3(1.0), 0.45 * pale), middle);
+  tone = mix(tone, mix(color, vec3(1.0), 0.88 * pale), heart);
   gl_FragColor = vec4(tone, 1.0);
 }`;
 
@@ -104,10 +105,12 @@ Effect.ShadersStore.boltHeadFragmentShader = `
 precision highp float;
 varying float vFacing;
 uniform vec3 color;
+uniform vec3 edge;
+uniform float pale;
 void main() {
-  vec3 tone = color * 0.8;
-  if (vFacing > 0.3) tone = mix(color, vec3(1.0), 0.4);
-  if (vFacing > 0.62) tone = mix(color, vec3(1.0), 0.92);
+  vec3 tone = edge * 0.8;
+  if (vFacing > 0.3) tone = mix(color, vec3(1.0), 0.4 * pale);
+  if (vFacing > 0.62) tone = mix(color, vec3(1.0), 0.92 * pale);
   gl_FragColor = vec4(tone, 1.0);
 }`;
 
@@ -127,10 +130,12 @@ Effect.ShadersStore.boltHaloFragmentShader = `
 precision highp float;
 varying vec2 vUV;
 uniform vec3 color;
+uniform vec3 edge;
+uniform float pale;
 void main() {
   float r = length(vUV - 0.5) * 2.0;
   float a = pow(max(0.0, 1.0 - r), 2.0) * 0.8;
-  gl_FragColor = vec4(mix(color, vec3(1.0), 0.25), a);
+  gl_FragColor = vec4(mix(mix(color, edge, smoothstep(0.2, 0.6, r)), vec3(1.0), 0.25 * pale), a);
 }`;
 Effect.ShadersStore.boltStarFragmentShader = `
 precision highp float;
@@ -167,7 +172,7 @@ void main() {
 }`;
 
 // The trail: a ribbon whose points are in the world already, uv.x across it, uv.y along it (0 at the head). A pale
-// heart, the class's color around it, then a soft glow to its edges; it thins and fades towards its end.
+// heart, the class's color around it, then a soft glow to its edges, of the caster's camp (see BoltLook); it thins and fades towards its end.
 Effect.ShadersStore.boltRibbonVertexShader = `
 precision highp float;
 attribute vec3 position;
@@ -182,6 +187,7 @@ Effect.ShadersStore.boltRibbonFragmentShader = `
 precision highp float;
 varying vec2 vUV;
 uniform vec3 color;
+uniform vec3 edge;
 uniform float time;
 void main() {
   float across = abs(vUV.x * 2.0 - 1.0);
@@ -194,6 +200,7 @@ void main() {
   else if (across < core) tone = mix(color, vec3(1.0), 0.25);
   else {
     float glow = 1.0 - (across - core) / (1.0 - core);
+    tone = edge;
     alpha = glow * glow * 0.6;
   }
   alpha *= 1.0 - smoothstep(0.55, 1.0, along);
@@ -202,6 +209,7 @@ void main() {
 
 // Path of each class's bolt (see pathPoint): 0 a soaring arc, 1 spiral, 2 wave.
 const STYLES: Record<string, number> = { pretre: 0, arcaniste: 1, barde: 2 };
+const styleOf = (palette: string) => STYLES[palette.split(CAMP_MARK)[0]] ?? 0;
 // Spiral: its radius and the length of one turn (m); wave: its width and length (m).
 const SPIRAL_RADIUS = 0.3;
 const SPIRAL_STEP = 1.8;
@@ -251,6 +259,31 @@ const HEAD_LIGHT = { radius: 4.5, intensity: 1 };
 const IMPACT_LIGHT = { radius: 5.5, intensity: 1.4 };
 
 const UP = Vector3.UpReadOnly;
+
+// What sets a palette apart besides its color.
+export interface BoltLook {
+  // Color of its edges: the glow of the ribbon, the outer halo, the rim of the head (its own color by default). The
+  // heart tells the element, the edge the camp that cast it (decided on 2026-12-23).
+  edge?: Color3;
+  // How white its heart gets (1: nearly white).
+  pale?: number;
+}
+
+// The palette of a spell cast by a camp (0 Dawn, 1 Dusk): same color, its edges those of the camp.
+const CAMP_MARK = "@";
+export const campPalette = (palette: string, camp: number) => `${palette}${CAMP_MARK}${camp === 1 ? 1 : 0}`;
+
+// The colors and looks of those palettes, for the constructor.
+export function campPalettes(colors: Record<string, Color3>, edges: Color3[], looks: Record<string, BoltLook> = {}) {
+  const out = { colors: { ...colors }, looks: { ...looks } };
+  for (const [name, color] of Object.entries(colors)) {
+    edges.forEach((edge, camp) => {
+      out.colors[campPalette(name, camp)] = color;
+      out.looks[campPalette(name, camp)] = { ...looks[name], edge };
+    });
+  }
+  return out;
+}
 
 type Kind = "flame" | "head" | "halo" | "star" | "puff" | "ribbon";
 // Pieces another effect may hold (see takePiece): the flame, its halo, the head of a bolt.
@@ -372,6 +405,7 @@ export class BoltFx {
   constructor(
     private scene: Scene,
     private colors: Record<string, Color3>,
+    private looks: Record<string, BoltLook> = {},
   ) {}
 
   // A caster of classId throws a bolt at target: hand gives where its throwing hand is (null: the target's chest,
@@ -635,7 +669,7 @@ export class BoltFx {
   // Arcanist and the Bard around it, an offset that is nothing at both ends.
   private pathPoint(bolt: Bolt, share: number, out: Vector3) {
     Vector3.LerpToRef(bolt.from, bolt.to, share, out);
-    const style = STYLES[bolt.classId] ?? 0;
+    const style = styleOf(bolt.classId);
     const envelope = Math.sin(Math.PI * share);
     const along = share * bolt.distance;
     if (style === 0) {
@@ -840,12 +874,12 @@ export class BoltFx {
     const known = this.materials.get(key);
     if (known) return known;
     const shaders: Record<Kind, { vertex: string; fragment: string; attributes: string[]; uniforms: string[] }> = {
-      flame: { vertex: "boltFlame", fragment: "boltFlame", attributes: ["position", "normal", "uv"], uniforms: ["world", "viewProjection", "cameraPosition", "color", "time", "style"] },
-      head: { vertex: "boltHead", fragment: "boltHead", attributes: ["position", "normal"], uniforms: ["world", "viewProjection", "cameraPosition", "color"] },
-      halo: { vertex: "boltCard", fragment: "boltHalo", attributes: ["position", "uv"], uniforms: ["world", "viewProjection", "color"] },
+      flame: { vertex: "boltFlame", fragment: "boltFlame", attributes: ["position", "normal", "uv"], uniforms: ["world", "viewProjection", "cameraPosition", "color", "pale", "time", "style"] },
+      head: { vertex: "boltHead", fragment: "boltHead", attributes: ["position", "normal"], uniforms: ["world", "viewProjection", "cameraPosition", "color", "edge", "pale"] },
+      halo: { vertex: "boltCard", fragment: "boltHalo", attributes: ["position", "uv"], uniforms: ["world", "viewProjection", "color", "edge", "pale"] },
       star: { vertex: "boltCard", fragment: "boltStar", attributes: ["position", "uv"], uniforms: ["world", "viewProjection", "color"] },
       puff: { vertex: "boltPuff", fragment: "boltPuff", attributes: ["position", "normal"], uniforms: ["world", "viewProjection", "color"] },
-      ribbon: { vertex: "boltRibbon", fragment: "boltRibbon", attributes: ["position", "uv"], uniforms: ["viewProjection", "color", "time"] },
+      ribbon: { vertex: "boltRibbon", fragment: "boltRibbon", attributes: ["position", "uv"], uniforms: ["viewProjection", "color", "edge", "time"] },
     };
     const shader = shaders[kind];
     const blended = kind === "halo" || kind === "ribbon";
@@ -860,7 +894,10 @@ export class BoltFx {
       material.disableDepthWrite = true;
     }
     material.setColor3("color", this.colors[classId]);
-    material.setFloat("style", STYLES[classId] ?? 0);
+    const look = this.looks[classId];
+    material.setColor3("edge", look?.edge ?? this.colors[classId]);
+    material.setFloat("pale", look?.pale ?? 1);
+    material.setFloat("style", styleOf(classId));
     material.setFloat("time", this.time);
     this.materials.set(key, material);
     return material;

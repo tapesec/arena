@@ -8,7 +8,7 @@ import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import { assetUrl } from "../assets";
-import type { BoltFx } from "./boltFx";
+import { campPalette, type BoltFx } from "./boltFx";
 import type { SpellLight } from "./spellLights";
 
 // The Arcanist's fire elemental (decided on 2026-12-20, design no. 4 of the board in
@@ -23,6 +23,7 @@ import type { SpellLight } from "./spellLights";
 
 export const ELEMENTAL_FILE = "models/summons/fire-elemental.glb";
 const PALETTE = "flamme";
+const BODY_PALETTE = "elementaire";
 // Height of its body's centre above the ground (m), its body's size, and its bob.
 const HOVER = 1.45;
 const BODY = 0.78;
@@ -63,6 +64,7 @@ export class ElementalModel {
     private scene: Scene,
     private root: TransformNode,
     private bolts: BoltFx,
+    private camp: number,
     version = elementalVersion(),
   ) {
     this.body = new TransformNode("elemental-body", scene);
@@ -74,7 +76,7 @@ export class ElementalModel {
   }
 
   private take(kind: "flame" | "halo" | "head"): Mesh | null {
-    const piece = this.bolts.takePiece(kind, PALETTE);
+    const piece = this.bolts.takePiece(kind, campPalette(BODY_PALETTE, this.camp));
     if (!piece) return null;
     piece.parent = this.body;
     piece.rotationQuaternion ??= new Quaternion();

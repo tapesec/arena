@@ -1,5 +1,7 @@
 import type { Engine } from "@babylonjs/core/Engines/engine";
+import { ARENA_FLOOR_CODE, createArenaFloor, FLOOR_SIZE } from "./arenaFloor";
 import { bindHalfGrade, HALF_GRADE_UNIFORM_DECLARATIONS, HALF_GRADE_UNIFORMS, halfGradeCode, NEUTRAL_GRADE, type HalfGrade } from "./halfLight";
+import type { MaterialDefines } from "@babylonjs/core/Materials/materialDefines";
 import { MaterialPluginBase } from "@babylonjs/core/Materials/materialPluginBase";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import type { BaseTexture } from "@babylonjs/core/Materials/Textures/baseTexture";
@@ -49,6 +51,7 @@ export const GROUND_PAINT_TEXTURES: Record<string, GroundPaintTexture> = {
 // création du plugin).
 const LAYER_SAMPLERS = Array.from({ length: GROUND_PAINT_LAYERS }, (_, i) => `groundLayer${i}`);
 const SAMPLERS = ["groundMix0", "groundMix1", ...LAYER_SAMPLERS];
+const FLOOR_SAMPLER = "groundFloorMap";
 const CHANNELS = ["x", "y", "z", "w"];
 const FRAGMENT_CODE = `
 vec2 gpUV = (vPositionW.xz + groundPaintInfo.x) / groundPaintInfo.y;
@@ -57,6 +60,7 @@ vec4 gpW1 = texture2D(groundMix1, gpUV);
 vec3 gpColor = vec3(0.0);
 ${LAYER_SAMPLERS.map((name, i) => `gpColor += texture2D(${name}, vPositionW.xz / groundTiles${i >> 2}.${CHANNELS[i & 3]}).rgb * gpW${i >> 2}.${CHANNELS[i & 3]};`).join("\n")}
 baseColor.rgb = gpColor / max(dot(gpW0, vec4(1.0)) + dot(gpW1, vec4(1.0)), 0.001);
+#ifdef ARENA_FLOOR${ARENA_FLOOR_CODE}#endif
 // Platform of a sky arena: no ground beyond its outline, a stadium along groundClip.xy (radius z, stretch w).
 if (groundClip.z > 0.0) {
   float gpAlong = dot(vPositionW.xz, groundClip.xy);
@@ -142,8 +146,16 @@ class GroundPaintPlugin extends MaterialPluginBase {
   // Light of the two halves of a sky arena (see halfLight.ts), before the halos of the lamps; neutral elsewhere.
   grade: HalfGrade = { axis: { x: 1, z: 0 }, blend: 1, dawn: NEUTRAL_GRADE, dusk: NEUTRAL_GRADE };
 
+  // Floor of the sky arena (see arenaFloor.ts; null: none, and nothing of it in the shader): its drawing, the distance
+  // of the walls from the middle line, the stretch of the stadium and the side of the emblem's square (m).
+  floor: { texture: BaseTexture; walls: number; stretch: number; size: number } | null = null;
+
   constructor(material: StandardMaterial) {
-    super(material, "GroundPaint", 250, undefined, true, true);
+    super(material, "GroundPaint", 250, { ARENA_FLOOR: false }, true, true);
+  }
+
+  override prepareDefines(defines: MaterialDefines) {
+    defines.ARENA_FLOOR = !!this.floor;
   }
 
   override getClassName() {
@@ -166,6 +178,7 @@ class GroundPaintPlugin extends MaterialPluginBase {
         { name: "groundLampColors", size: 4, type: "vec4", arraySize: GROUND_LAMPS },
         { name: "zoneAxis", size: 4, type: "vec4" },
         { name: "groundClip", size: 4, type: "vec4" },
+        { name: "groundFloor", size: 4, type: "vec4" },
         { name: "groundHole", size: 4, type: "vec4" },
         { name: "groundHoleAxis", size: 4, type: "vec4" },
         { name: "zoneCuts", size: 4, type: "vec4" },
@@ -174,12 +187,12 @@ class GroundPaintPlugin extends MaterialPluginBase {
         { name: "zoneTint2", size: 4, type: "vec4" },
         ...HALF_GRADE_UNIFORMS,
       ],
-      fragment: `uniform vec4 groundPaintInfo;\nuniform vec4 groundBrush;\nuniform vec4 groundTiles0;\nuniform vec4 groundTiles1;\nuniform vec4 groundLamps[${GROUND_LAMPS}];\nuniform vec4 groundLampColors[${GROUND_LAMPS}];\nuniform vec4 zoneAxis;\nuniform vec4 groundClip;\nuniform vec4 groundHole;\nuniform vec4 groundHoleAxis;\nuniform vec4 zoneCuts;\nuniform vec4 zoneTint0;\nuniform vec4 zoneTint1;\nuniform vec4 zoneTint2;\n${HALF_GRADE_UNIFORM_DECLARATIONS}`,
+      fragment: `uniform vec4 groundPaintInfo;\nuniform vec4 groundBrush;\nuniform vec4 groundTiles0;\nuniform vec4 groundTiles1;\nuniform vec4 groundLamps[${GROUND_LAMPS}];\nuniform vec4 groundLampColors[${GROUND_LAMPS}];\nuniform vec4 zoneAxis;\nuniform vec4 groundClip;\nuniform vec4 groundFloor;\nuniform vec4 groundHole;\nuniform vec4 groundHoleAxis;\nuniform vec4 zoneCuts;\nuniform vec4 zoneTint0;\nuniform vec4 zoneTint1;\nuniform vec4 zoneTint2;\n${HALF_GRADE_UNIFORM_DECLARATIONS}`,
     };
   }
 
   override getSamplers(samplers: string[]) {
-    samplers.push(...SAMPLERS);
+    samplers.push(...SAMPLERS, FLOOR_SAMPLER);
   }
 
   override isReadyForSubMesh(): boolean {
@@ -202,22 +215,26 @@ class GroundPaintPlugin extends MaterialPluginBase {
     uniformBuffer.updateFloat4("groundHoleAxis", this.hole[4], this.hole[5], 0, 0);
     z.tints.forEach((t, i) => uniformBuffer.updateFloat4(`zoneTint${i}`, t[0], t[1], t[2], 1));
     bindHalfGrade(uniformBuffer, this.grade);
+    const floor = this.floor;
+    uniformBuffer.updateFloat4("groundFloor", floor?.walls ?? 0, floor?.stretch ?? 0, floor?.size ?? 1, 0);
+    if (floor) uniformBuffer.setTexture(FLOOR_SAMPLER, floor.texture);
     this.mix.forEach((texture, i) => uniformBuffer.setTexture(`groundMix${i}`, texture));
     this.layers.forEach((texture, i) => uniformBuffer.setTexture(`groundLayer${i}`, texture));
   }
 
   override getActiveTextures(activeTextures: BaseTexture[]) {
     activeTextures.push(...this.mix, ...this.layers);
+    if (this.floor) activeTextures.push(this.floor.texture);
   }
 
   override hasTexture(texture: BaseTexture): boolean {
-    return (this.mix as BaseTexture[]).includes(texture) || (this.layers as BaseTexture[]).includes(texture);
+    return this.floor?.texture === texture || (this.mix as BaseTexture[]).includes(texture) || (this.layers as BaseTexture[]).includes(texture);
   }
 
   override getCustomCode(shaderType: string): { [pointName: string]: string } | null {
     if (shaderType !== "fragment") return null;
     return {
-      CUSTOM_FRAGMENT_DEFINITIONS: SAMPLERS.map((name) => `uniform sampler2D ${name};`).join("\n"),
+      CUSTOM_FRAGMENT_DEFINITIONS: `${SAMPLERS.map((name) => `uniform sampler2D ${name};`).join("\n")}\n#ifdef ARENA_FLOOR\nuniform sampler2D ${FLOOR_SAMPLER};\n#endif`,
       CUSTOM_FRAGMENT_UPDATE_DIFFUSE: FRAGMENT_CODE,
       CUSTOM_FRAGMENT_BEFORE_FOG: SHADOW_CODE,
     };
@@ -225,6 +242,7 @@ class GroundPaintPlugin extends MaterialPluginBase {
 
   override dispose(forceDisposeTextures?: boolean) {
     if (forceDisposeTextures) for (const texture of [...this.mix, ...this.layers]) texture.dispose();
+    if (forceDisposeTextures) this.floor?.texture.dispose();
   }
 }
 
@@ -281,6 +299,21 @@ export class GroundPaintMaterial {
   // Platform of a sky arena: the ground stops at this stadium (see the plugin's clip); null: the whole ground.
   setClip(clip: { ux: number; uz: number; radius: number; stretch: number } | null) {
     this.plugin.clip = clip ? [clip.ux, clip.uz, clip.radius, clip.stretch] : [0, 1, 0, 0];
+  }
+
+  // Floor of the sky arena (see arenaFloor.ts), walls `walls` m from the middle line of a stadium stretched by `stretch`;
+  // null: none.
+  setFloor(shape: { walls: number; stretch: number } | null) {
+    const known = this.plugin.floor;
+    if (!shape) {
+      this.plugin.floor = null;
+      known?.texture.dispose();
+      if (known) this.plugin.markAllDefinesAsDirty();
+      return;
+    }
+    const { walls, stretch } = shape;
+    this.plugin.floor = { texture: known?.texture ?? createArenaFloor(this.material.getScene()), walls, stretch, size: FLOOR_SIZE };
+    if (!known) this.plugin.markAllDefinesAsDirty();
   }
 
   // Pit of a trapdoor: no ground over this rectangle (its length along (ux, uz)); null: none.

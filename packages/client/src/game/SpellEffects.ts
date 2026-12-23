@@ -21,8 +21,8 @@ import "./overlayIcons";
 import * as P from "./particles";
 import { ParticleFactory, type Recipe } from "./particles";
 import { oneShot, recipeById } from "./particleDefs";
-import { ABILITY_FX, BOLT_COLORS, PROJECTILE_TRAVEL_TIME, WEAPON_THROWS, isProjectile, launchDelay, projectileDelay, setGestureLengthLookup, setProjectileLookup, type AbilityFx } from "./spellFx";
-import { BoltFx } from "./boltFx";
+import { ABILITY_FX, BOLT_COLORS, BOLT_LOOKS, PROJECTILE_TRAVEL_TIME, WEAPON_THROWS, isProjectile, launchDelay, projectileDelay, setGestureLengthLookup, setProjectileLookup, type AbilityFx } from "./spellFx";
+import { BoltFx, campPalette, campPalettes } from "./boltFx";
 import { GUARD_PALETTES, GUARD_SPELLS, GuardFx } from "./guardFx";
 import { HOLY_SPELLS, HolyFx } from "./holyFx";
 import { FIREBALL_PALETTES, FIREBALL_SPELLS, FireballFx } from "./fireballFx";
@@ -187,8 +187,9 @@ export class SpellEffects {
   ) {
     this.particles = new ParticleFactory(scene);
     this.grapples = new GrappleFx(scene);
-    const campPalettes = Object.fromEntries(GUARD_PALETTES.map((name, camp) => [name, CAMP_EDGES[camp]]));
-    this.bolts = new BoltFx(scene, { ...BOLT_COLORS, acier: STEEL, ...campPalettes, ...FIREBALL_PALETTES });
+    const guardPalettes = Object.fromEntries(GUARD_PALETTES.map((name, camp) => [name, CAMP_EDGES[camp]]));
+    const spells = campPalettes({ ...BOLT_COLORS, ...FIREBALL_PALETTES }, CAMP_EDGES, BOLT_LOOKS);
+    this.bolts = new BoltFx(scene, { ...spells.colors, acier: STEEL, ...guardPalettes }, spells.looks);
     this.fxMarks = new FxMarks(scene);
     this.holy = new HolyFx(this.bolts, this.fxMarks);
     this.fireball = new FireballFx(scene, this.bolts, this.fxMarks);
@@ -341,9 +342,9 @@ export class SpellEffects {
   }
 
   // Bolt of a caster's basic attack (see BoltFx): the flame grows in the throwing hand (hand(), the caster's body
-  // without one), flies to the target as a comet, and flares there.
-  basicBolt(classId: string, hand: () => Vector3 | null, target: TransformNode) {
-    this.bolts.shoot(classId, hand, target);
+  // without one), flies to the target as a comet, and flares there; its edges of the shooter's camp.
+  basicBolt(classId: string, hand: () => Vector3 | null, target: TransformNode, camp: number) {
+    this.bolts.shoot(campPalette(classId, camp), hand, target);
   }
 
   // Allié relevé par une résurrection de zone (Intervention divine) : la pluie d'étincelles et le rayon de lumière

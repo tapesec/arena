@@ -1,5 +1,6 @@
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { getClass } from "@arena/shared";
+import type { BoltLook } from "./boltFx";
 
 // Couleurs par "école" de magie.
 const FIRE = new Color3(1, 0.45, 0.1);
@@ -104,7 +105,11 @@ export const BOLT_COLORS: Record<string, Color3> = {
   // (elementalFx.ts).
   glace: new Color3(0.45, 0.82, 1),
   flamme: new Color3(1, 0.45, 0.1),
+  // The body of a fire elemental: deeper than its bolts, which must stand out from it.
+  elementaire: new Color3(1, 0.42, 0.08),
 };
+// Near white like a bolt's head, a body that stays on screen outshone everything (calmed on 2026-12-23).
+export const BOLT_LOOKS: Record<string, BoltLook> = { elementaire: { pale: 0.45 } };
 
 // The class throws bolts as its basic attack (see ClassDef.autoAttack.range), instead of weapon hits.
 export function shootsBolts(classId: string): boolean {

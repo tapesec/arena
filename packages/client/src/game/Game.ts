@@ -1413,7 +1413,7 @@ export class Game {
         const target = this.players.get(event.targetId);
         if (!shooter || !target) return;
         const hand = shooter.playShot(target);
-        this.spellEffects.basicBolt(shooter.state.classId, hand, target.root);
+        this.spellEffects.basicBolt(shooter.state.classId, hand, target.root, shooter.camp);
         this.gameAudio.onShot(shooter);
         return;
       }
@@ -1421,7 +1421,7 @@ export class Game {
       if (event.abilityId === "elementalBolt") {
         const shooter = this.players.get(event.casterId);
         const target = this.players.get(event.targetId);
-        if (shooter && target) this.spellEffects.basicBolt("flamme", () => shooter.elementalMouth, target.root);
+        if (shooter && target) this.spellEffects.basicBolt("flamme", () => shooter.elementalMouth, target.root, shooter.camp);
         return;
       }
       this.players.get(event.casterId)?.playAbility(event.abilityId);
@@ -1529,17 +1529,19 @@ export class Game {
     const anchor = target.root;
     // Le texte d'un sort à projectile attend que le projectile arrive.
     const delay = isProjectile(event.abilityId) && event.sourceId !== event.targetId ? PROJECTILE_TRAVEL_TIME : 0;
+    // Dealt, healed or received by the local player: its number pops.
+    const own = event.sourceId === this.room.sessionId || event.targetId === this.room.sessionId;
     switch (event.kind) {
       case "damage": {
         // Rouge quand ça touche son équipe, clair quand ça touche l'adversaire.
         const ally = target.state.team === this.self?.state.team;
         // The local player's own hits stand out: bigger, with a pop (see WorldOverlay).
         const mine = event.sourceId === this.room.sessionId;
-        this.overlay.addText(anchor, `-${event.amount}`, ally ? "damageTaken" : mine ? "damageMine" : "damageDealt", event.crit, delay);
+        this.overlay.addText(anchor, `-${event.amount}`, ally ? "damageTaken" : mine ? "damageMine" : "damageDealt", event.crit, delay, own);
         break;
       }
       case "heal":
-        if (event.amount) this.overlay.addText(anchor, `+${event.amount}`, "heal", false, delay);
+        if (event.amount) this.overlay.addText(anchor, `+${event.amount}`, "heal", false, delay, own);
         break;
       case "resurrect":
         this.overlay.addText(anchor, t("float.resurrected"), "heal");

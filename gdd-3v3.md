@@ -51,6 +51,8 @@ totale à un autre joueur, rythme lent).
   le même pour tous, dessine leur silhouette dès le coucher du soleil (2026-12-23, à l'essai).
   Les gradins, leur public et leurs tentures sont plus ternes et plus sombres que le sable, pour que l'œil reste sur
   le combat (2026-12-23, à l'essai).
+  Le sable porte un vieil **emblème dallé** autour de la trappe, à demi enfoui (rayons du soleil côté Aube, phases de la
+  lune côté Crépuscule), des plaques de sable tassé et du sable clair accumulé contre les murs (2026-12-23, à l'essai).
   Réglage « Score » dans l'éditeur de carte (arène 3v3) pour juger les trois cas.
 - **Spectateurs** dans les gradins : civils des deux camps, voir `direction-artistique.md`.
 
