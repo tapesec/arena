@@ -219,6 +219,9 @@ export const CUSTOM_MODELS: Record<string, string> = {
   Nuee_Arcaniste: "Arcaniste des Nuées",
   Nuee_Gardien: "Gardien des Nuées",
   Nuee_Pretre: "Prêtre des Nuées (sur son âne)",
+  // Porcelain mended with gold, a wide hat, two umbrellas (Dawn, 2026-12-24).
+  Aube_Lame: "Lame de l’Aube (parapluies)",
+  Ombre_Lame: "Lame du Crépuscule (sabres)",
   Lame_DA: "Lame",
   Barde_DA: "Barde",
   Gobelin_DA: "Lame gobelin",

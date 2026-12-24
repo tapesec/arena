@@ -6523,6 +6523,18 @@
           "color": "#ffffff"
         }
       ]
+    },
+    {
+      "id": "TwilightRift/Sabre_Ombre",
+      "pack": "Twilight Rift",
+      "name": "Sabre_Ombre",
+      "file": "weapons/TwilightRift/Sabre_Ombre.glb",
+      "colors": [
+        {
+          "id": "m:tripo_mat_01a2a946-f809-7003-8e8a-0670d7a47b64",
+          "color": "#ffffff"
+        }
+      ]
     }
   ],
   "accessories": [

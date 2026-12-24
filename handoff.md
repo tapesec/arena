@@ -6,12 +6,12 @@
 ## Où en est le dépôt
 
 - `main` : 3v3 seul à l'accueil, une apparence par classe et par camp (PR #92, fusionnée et en ligne le 2026-12-24).
-- Branche **`character-recipe`** (PR vers `main`, fusion approuvée par le concepteur si la CI est verte) : `recette-personnages.md` complétée et contrôle automatique d'un
-  personnage, `scripts/check-character.mjs` (page de développement `character-check.html`).
+- PR #93 (`recette-personnages.md`, contrôle automatique `scripts/check-character.mjs`) : fusionnée et en ligne.
+- Branche **`blades`** (locale, rien de poussé) : les deux Lames et leurs coups. Les gradins du 3v3 (essai) sont à part, branche `stands-items`.
 - **Assets** : bucket de développement et CDN de production à jour (2026-12-24, 296 fichiers).
 - Serveurs de dev : `npm run dev:server` (2567) et `npm run dev:client` (5173). Labo des sorts :
   `http://localhost:5173/animation-lab.html`.
-- Tests : serveur 334/334, client 158/158, shared 42/42 (`npm test -w packages/<paquet>`).
+- Tests : serveur 334, client 173 sur 174 (le manifeste attend `assets:push`), shared 42 (`npm test -w packages/<paquet>`).
 - Calibrage des bots du 3v3 : `npx tsx scripts/calibrate-skirmish-bots.mts <niveau> [matchs] [niveau adverse]`
   (20 matchs au moins par mesure, sinon c'est surtout du hasard).
 
@@ -97,6 +97,7 @@
 ## Fils ouverts
 
 **À essayer en jeu par le concepteur (priorité)**
+- **Lame** : les deux sont en 3D (`Aube_Lame` en jupe plissée avec ses parapluies, `Ombre_Lame` avec ses sabres et ses cheveux au vent ; `game/pairedBlades.ts`, `heldUmbrellas.ts`, `hairSway.ts`). Leurs coups passent par `meleeFx.ts`, comme ceux du Gardien. Reste : vignettes du salon, `npm run assets:push` (le test « Manifeste des assets » échoue d'ici là), et la Lame **n'est pas une classe du 3v3** (`SKIRMISH_CLASSES`).
 - **Nova de givre de jour** : flash et sol gelé allégés le 2026-12-23 ; en plein jour (heure forcée en 3v3), le sol
   reste très clair le temps du flash, combattants lisibles ; pas revu en 8v8.
 

@@ -2,127 +2,55 @@
   "lame": [
     {
       "appearance": {
-        "model": "custom:Lame_DA",
+        "model": "custom:Aube_Lame",
         "parts": [],
         "hair": [],
-        "weapons": [
-          {
-            "item": "Hearthfold/HF_Wep_Shield_Buckler_Iron_01",
-            "slot": "left"
-          },
-          {
-            "item": "Hearthfold/HF_Wep_Sword_Long_Legendary_01",
-            "slot": "right"
-          }
-        ],
+        "weapons": [],
         "accessories": [],
-        "brightness": 1.45
+        "brightness": 1.2,
+        "armSpread": 16
       },
       "body": "appearances/lame-1.glb",
-      "items": [
-        {
-          "key": "Hearthfold/HF_Wep_Shield_Buckler_Iron_01@left",
-          "file": "appearances/items/weapons/Hearthfold/HF_Wep_Shield_Buckler_Iron_01.glb",
-          "socket": {
-            "bone": "hand_l"
-          }
-        },
-        {
-          "key": "Hearthfold/HF_Wep_Sword_Long_Legendary_01@right",
-          "file": "appearances/items/weapons/Hearthfold/HF_Wep_Sword_Long_Legendary_01.glb",
-          "socket": {
-            "bone": "hand_r"
-          }
-        }
-      ],
-      "mounts": {
-        "Hearthfold/HF_Wep_Shield_Buckler_Iron_01@left": {
-          "bone": "hand_l",
-          "position": [
-            -0.0335,
-            0.1,
-            -0.0044
-          ],
-          "rotation": [
-            -0.2209,
-            -1.5164,
-            1.5708
-          ],
-          "scale": 1
-        }
-      }
+      "items": [],
+      "mounts": {}
     },
     {
       "appearance": {
-        "model": "custom:Gobelin_DA",
+        "model": "custom:Ombre_Lame",
         "parts": [],
         "hair": [],
         "weapons": [
           {
-            "item": "Quaternius/Weapon_Sword_2",
+            "item": "TwilightRift/Sabre_Ombre",
             "slot": "right"
           },
           {
-            "item": "Quaternius/Weapon_Sword_2",
+            "item": "TwilightRift/Sabre_Ombre",
             "slot": "left"
           }
         ],
         "accessories": [],
-        "brightness": 1.8
+        "brightness": 1.5,
+        "armSpread": 14
       },
       "body": "appearances/lame-2.glb",
       "items": [
         {
-          "key": "Quaternius/Weapon_Sword_2@right",
-          "file": "appearances/items/weapons/Quaternius/Weapon_Sword_2.glb",
+          "key": "TwilightRift/Sabre_Ombre@right",
+          "file": "appearances/items/weapons/TwilightRift/Sabre_Ombre.glb",
           "socket": {
             "bone": "hand_r"
-          },
-          "colors": {
-            "m:Atlas": "#d5b64e"
           }
         },
         {
-          "key": "Quaternius/Weapon_Sword_2@left",
-          "file": "appearances/items/weapons/Quaternius/Weapon_Sword_2.glb",
+          "key": "TwilightRift/Sabre_Ombre@left",
+          "file": "appearances/items/weapons/TwilightRift/Sabre_Ombre.glb",
           "socket": {
             "bone": "hand_l"
-          },
-          "colors": {
-            "m:Atlas": "#d5b64e"
           }
         }
       ],
-      "mounts": {
-        "Quaternius/Weapon_Sword_2@right": {
-          "bone": "hand_r",
-          "position": [
-            -0.03,
-            0.1,
-            0
-          ],
-          "rotation": [
-            0.2101,
-            -1.5708,
-            -1.5708
-          ],
-          "scale": 0.6718
-        },
-        "Quaternius/Weapon_Sword_2@left": {
-          "bone": "hand_l",
-          "position": [
-            0.0613,
-            0.155,
-            0
-          ],
-          "rotation": [
-            -0.0674,
-            -1.5708,
-            -1.5708
-          ],
-          "scale": 0.6786
-        }
-      }
+      "mounts": {}
     }
   ],
   "gardien": [

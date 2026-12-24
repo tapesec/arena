@@ -1599,7 +1599,11 @@
           "start": 0,
           "end": 1.03,
           "anchor": "chest",
-          "offset": [0, 0, 0],
+          "offset": [
+            0,
+            0,
+            0
+          ],
           "full": true
         }
       ],
@@ -1928,18 +1932,6 @@
           "rate": 0.75
         },
         {
-          "type": "object",
-          "recipe": "slash1",
-          "start": 0,
-          "end": 2,
-          "anchor": "hands",
-          "offset": [
-            0,
-            0,
-            0
-          ]
-        },
-        {
           "type": "sound",
           "recipe": "WHSH_Whoosh_HoveAud_SwordCombat_07",
           "start": 0.517,
@@ -1960,18 +1952,6 @@
           "end": 0.25
         },
         "effects": [
-          {
-            "type": "object",
-            "recipe": "slash",
-            "start": 0.533,
-            "end": 1.533,
-            "anchor": "feet",
-            "offset": [
-              0,
-              1.1,
-              0
-            ]
-          },
           {
             "type": "sound",
             "recipe": "WEAPSwrd_SwordStabwWhoosh_HoveAud_SwordCombat_01",
@@ -2051,18 +2031,6 @@
             0
           ],
           "rate": 0.75
-        },
-        {
-          "type": "object",
-          "recipe": "slash2",
-          "start": 0.55,
-          "end": 2.55,
-          "anchor": "hands",
-          "offset": [
-            0.75,
-            0,
-            0.04
-          ]
         }
       ],
       "impact": {
@@ -2073,18 +2041,6 @@
           "end": 0.25
         },
         "effects": [
-          {
-            "type": "object",
-            "recipe": "slash",
-            "start": 0.533,
-            "end": 1.533,
-            "anchor": "feet",
-            "offset": [
-              0,
-              1.1,
-              0
-            ]
-          },
           {
             "type": "sound",
             "recipe": "WEAPSwrd_SwordStabwWhoosh_HoveAud_SwordCombat_01",
@@ -2125,18 +2081,6 @@
           "rate": 0.75
         },
         {
-          "type": "object",
-          "recipe": "slash1",
-          "start": 0,
-          "end": 2,
-          "anchor": "hands",
-          "offset": [
-            0,
-            0,
-            0
-          ]
-        },
-        {
           "type": "sound",
           "recipe": "WHSH_Whoosh_HoveAud_SwordCombat_07",
           "start": 0.517,
@@ -2159,18 +2103,6 @@
             0,
             0
           ]
-        },
-        {
-          "type": "object",
-          "recipe": "slash1",
-          "start": 1.55,
-          "end": 4.55,
-          "anchor": "hands",
-          "offset": [
-            0,
-            0,
-            0
-          ]
         }
       ],
       "impact": {
@@ -2181,18 +2113,6 @@
           "end": 0.25
         },
         "effects": [
-          {
-            "type": "object",
-            "recipe": "slash",
-            "start": 0.533,
-            "end": 1.533,
-            "anchor": "feet",
-            "offset": [
-              0,
-              1.1,
-              0
-            ]
-          },
           {
             "type": "sound",
             "recipe": "WEAPSwrd_SwordStabwWhoosh_HoveAud_SwordCombat_01",
@@ -2255,18 +2175,6 @@
             0,
             0
           ]
-        },
-        {
-          "type": "object",
-          "recipe": "slash2",
-          "start": 0,
-          "end": 1.1,
-          "anchor": "hands",
-          "offset": [
-            0.78,
-            -0.32,
-            0.34
-          ]
         }
       ],
       "impact": {
@@ -2276,19 +2184,7 @@
           "rate": 1,
           "end": 0.433
         },
-        "effects": [
-          {
-            "recipe": "silencePuff",
-            "start": 0,
-            "end": 0.6,
-            "anchor": "head",
-            "offset": [
-              0,
-              0,
-              0
-            ]
-          }
-        ]
+        "effects": []
       },
       "status": []
     },
@@ -2314,18 +2210,6 @@
             0
           ],
           "rate": 0.75
-        },
-        {
-          "type": "object",
-          "recipe": "slash2",
-          "start": 0.55,
-          "end": 2.55,
-          "anchor": "hands",
-          "offset": [
-            0.75,
-            0,
-            0.04
-          ]
         }
       ],
       "impact": {
@@ -2336,18 +2220,6 @@
           "end": 0.25
         },
         "effects": [
-          {
-            "type": "object",
-            "recipe": "slash",
-            "start": 0.533,
-            "end": 1.533,
-            "anchor": "feet",
-            "offset": [
-              0,
-              1.1,
-              0
-            ]
-          },
           {
             "type": "sound",
             "recipe": "WEAPSwrd_SwordStabwWhoosh_HoveAud_SwordCombat_01",

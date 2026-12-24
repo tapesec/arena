@@ -15,23 +15,25 @@ import { BODY_CENTER } from "./codeVisuals";
 import type { FxMark, FxMarks } from "./fxMarks";
 import type { SpellLight } from "./spellLights";
 
-// The Guardian's melee in the style of the casters' bolt (direction-artistique-sorts.md), decided on 2026-12-20:
+// The melee of the Guardian and of the Blade in the style of the casters' bolt (direction-artistique-sorts.md), decided
+// on 2026-12-20 (the Blade on 2026-12-24):
 //
-// - its weapon leaves a trail: a flat ribbon swept by the blade itself (from near the grip to the tip), drawn only
+// - each weapon leaves a trail: a flat ribbon swept by the blade itself (from near the grip to the tip), drawn only
 //   where the blade moves fast, so every swing of every animation has its own (basic attack, Power Strike, the blow
 //   at the end of the Charge) without tuning; flat tones: a white heart along the edge, steel, and the color of the
-//   Guardian's camp at the back;
+//   striker's camp at the back (the Blade's poisoned blows: green instead of steel);
 // - the impact comes when the blade (or the shield) really reaches the target, at the point of contact: the star and
 //   the puffs of the bolt, in steel; a ring on the ground and a short freeze of both bodies (hit-stop) for the heavy
 //   blows;
 // - Shield Bash: the face of the shield flares and an upright ring bursts from it towards the target;
 // - Charge: a ribbon along the ground behind the Guardian as it runs, and the heaviest impact on arrival.
+// - the Blade's Kick: its foot lands, with an upright ring.
 // Each gives off its light.
 
 // The abilities it draws whole (SpellEffects.play leaves them out).
-export const MELEE_SPELLS = new Set(["powerStrike", "shieldBash", "charge", "chargeImpact"]);
+export const MELEE_SPELLS = new Set(["powerStrike", "shieldBash", "charge", "chargeImpact", "backstab", "flankStrike", "poisonBlade", "gangrene", "armorBreak", "kick"]);
 // The classes whose weapon leaves a trail.
-const MELEE_CLASSES = new Set(["gardien"]);
+const MELEE_CLASSES = new Set(["gardien", "lame"]);
 // The basic attack's id in the combat events.
 const AUTO_ATTACK = "auto";
 
@@ -40,6 +42,9 @@ const AUTO_ATTACK = "auto";
 export const STEEL = new Color3(1, 0.93, 0.8);
 export const CAMP_EDGES = [Color3.FromHexString("#ffc845"), Color3.FromHexString("#a874ff")];
 const PALETTE = "acier";
+// The poison of the Blade, in place of the steel, and its palette in BoltFx.
+export const VENOM = new Color3(0.5, 0.95, 0.2);
+const VENOM_PALETTE = "venin";
 
 // What it needs of a character (PlayerVisual).
 export interface MeleeActor {
@@ -94,21 +99,43 @@ void main() {
   gl_FragColor = vec4(tone, alpha);
 }`;
 
-type HitKind = "auto" | "heavy" | "bash" | "charge";
+type HitKind = "auto" | "heavy" | "bash" | "charge" | "stab" | "poison" | "gangrene" | "kick";
 
 interface HitLook {
   burst: number;
   ring: number;
   light: { radius: number; intensity: number };
   stop: number;
+  venom?: boolean;
+  // An upright ring bursts from it towards the target.
+  upright?: boolean;
+  // The gesture draws back first, fast too: it cannot land before this (s).
+  from?: number;
+  // At the latest, instead of HIT_WAIT (s): a slow gesture.
+  wait?: number;
 }
 // How each blow lands: size of the star and puffs, diameter of the ring on the ground (0: none), its flash, and the
 // freeze of both bodies (s).
 const LOOKS: Record<HitKind, HitLook> = {
   auto: { burst: 0.75, ring: 0, light: { radius: 3.5, intensity: 0.9 }, stop: 0 },
   heavy: { burst: 1.4, ring: 3.2, light: { radius: 5, intensity: 1.8 }, stop: 0.06 },
-  bash: { burst: 1.1, ring: 0, light: { radius: 4.5, intensity: 1.6 }, stop: 0.07 },
+  bash: { burst: 1.1, ring: 0, light: { radius: 4.5, intensity: 1.6 }, stop: 0.07, upright: true },
   charge: { burst: 1.8, ring: 5, light: { radius: 6, intensity: 2.2 }, stop: 0.07 },
+  stab: { burst: 1.2, ring: 0, light: { radius: 4, intensity: 1.1 }, stop: 0.05, from: 0.44, wait: 0.75 },
+  poison: { burst: 1.2, ring: 0, light: { radius: 4, intensity: 0.8 }, stop: 0.05, venom: true, from: 0.36, wait: 0.75 },
+  gangrene: { burst: 1.4, ring: 3.2, light: { radius: 4.5, intensity: 1 }, stop: 0.06, venom: true, from: 0.25, wait: 0.75 },
+  kick: { burst: 1, ring: 0, light: { radius: 4, intensity: 1 }, stop: 0.05, upright: true },
+};
+// The techniques struck with the weapon (or the foot), and how long their trail stays longer and fuller (s).
+const TECHNIQUES: Record<string, { kind: HitKind; swing: number }> = {
+  powerStrike: { kind: "heavy", swing: 0.9 },
+  backstab: { kind: "stab", swing: 0.9 },
+  flankStrike: { kind: "stab", swing: 1.3 },
+  poisonBlade: { kind: "poison", swing: 1.3 },
+  // (A combo of several strikes.)
+  gangrene: { kind: "gangrene", swing: 2.6 },
+  armorBreak: { kind: "heavy", swing: 1.2 },
+  kick: { kind: "kick", swing: 0 },
 };
 // A blow that did not hurt (blocked, dodged, absorbed): a smaller star, no ring, no freeze.
 const SOFT_HIT = 0.5;
@@ -120,6 +147,8 @@ const HEAVY_TRAIL_TIME = 0.2;
 const SPEED_MIN = 5;
 const SPEED_FULL = 11;
 const TRAIL_SAMPLES = 32;
+// A basic attack lasts this long (s).
+const AUTO_SWING = 0.9;
 // Share of the blade from the grip where the trail starts.
 const BLADE_START = 0.25;
 const TRAIL_LIGHT = { radius: 2.5, intensity: 0.6 };
@@ -128,6 +157,12 @@ const TRAIL_LIGHT = { radius: 2.5, intensity: 0.6 };
 const CONTACT = 0.75;
 const PASSED = 1.4;
 const HIT_WAIT = { blade: 0.6, bash: 0.45 };
+// Highest place of an impact on a body (m).
+const BODY_TOP = 1.5;
+// The foot of a Kick is up when it is this high above the ground (m).
+const FOOT_UP = 0.5;
+// What a left hand holds is a blade, not a shield, when it is this many times longer than wide.
+const BLADE_SHAPE = 3;
 // Impact in front of the target, on the striker's side (m), when it comes without contact.
 const IMPACT_FRONT = 0.45;
 // The swing has begun when the trail is this strong; the shield, when it came this much nearer (m).
@@ -150,13 +185,17 @@ const FLASH_TIME = 0.3;
 
 interface Blade {
   node: TransformNode;
+  // The hand that holds it: knocked out of it (DisarmFx), the blade strikes nothing.
+  hand: TransformNode | null;
   // In the weapon's attach node: where the trail starts, and the tip.
   base: Vector3;
   tip: Vector3;
 }
 
 interface Weapons {
-  blade: Blade | null;
+  // One, or one in each hand (the Blade).
+  blades: Blade[];
+  feet: TransformNode[];
   // The shield: its attach node, its middle in it, and its shape (see ShieldFrame).
   shield: { node: TransformNode; center: Vector3; frame: ShieldFrame } | null;
 }
@@ -192,14 +231,23 @@ interface Ribbon {
   strengths: Float32Array;
 }
 
+interface Trail {
+  samples: Sample[];
+  ribbon: Ribbon;
+  tipSpeed: number;
+}
+
 interface Swinger {
   actor: MeleeActor;
-  samples: Sample[];
-  trail: Ribbon;
+  // One for each blade.
+  trails: Trail[];
   run: Sample[];
   ground: Ribbon | null;
-  tipSpeed: number;
   heavyUntil: number;
+  // Its trail is of poison until then.
+  venomUntil: number;
+  // It strikes until then: a pair of long blades swings fast in a run too, without a trail.
+  strikesUntil: number;
   // Where the body was last frame: the speed of the tip is taken against it (running is not swinging).
   lastRoot: Vector3 | null;
   camp: number;
@@ -236,6 +284,7 @@ interface Flash {
   age: number;
   radius: number;
   intensity: number;
+  color: Color3;
 }
 
 const UP = new Vector3(0, 1, 0);
@@ -270,12 +319,12 @@ export class MeleeFx {
       if (!swinger) {
         swinger = {
           actor,
-          samples: [],
-          trail: this.ribbon(actor.camp, false),
+          trails: [],
           run: [],
           ground: null,
-          tipSpeed: 0,
           heavyUntil: 0,
+          venomUntil: 0,
+          strikesUntil: 0,
           lastRoot: null,
           camp: actor.camp,
         };
@@ -286,10 +335,10 @@ export class MeleeFx {
         // Sides swapped at half-time: the edge takes the new camp's color.
         swinger.camp = actor.camp;
         const edge = CAMP_EDGES[actor.camp] ?? STEEL;
-        swinger.trail.material.setColor3("edge", edge);
+        for (const { ribbon } of swinger.trails) ribbon.material.setColor3("edge", edge);
         swinger.ground?.material.setColor3("edge", edge);
       }
-      this.sampleBlade(swinger, dt);
+      this.sampleBlades(swinger, dt);
       this.sampleRun(swinger);
     }
     for (const [id, swinger] of this.swingers) {
@@ -313,7 +362,7 @@ export class MeleeFx {
     }
   }
 
-  // A blow of the basic attack or of Power Strike reached the target (the server's outcome).
+  // A blow of the basic attack or of a technique reached the target (the server's outcome).
   onCombat(event: CombatEvent, source: MeleeActor | undefined, target: MeleeActor | undefined) {
     if (!source || !target || event.dot || !MELEE_CLASSES.has(source.state.classId)) return;
     if (event.abilityId === "charge") {
@@ -322,25 +371,28 @@ export class MeleeFx {
       if (charge && event.kind !== "damage") charge.hurt = false;
       return;
     }
-    if (event.abilityId !== AUTO_ATTACK && event.abilityId !== "powerStrike") return;
-    if (!BLOW_OUTCOMES.has(event.kind)) return;
-    const kind: HitKind = event.abilityId === "powerStrike" ? "heavy" : "auto";
-    // Power Strike: the weapon's blow and the extra damage are one impact (the heavy one).
+    const technique = TECHNIQUES[event.abilityId];
+    if (event.abilityId !== AUTO_ATTACK && !technique) return;
+    // (A poisoned blade only leaves its poison.)
+    const hurt = event.kind === "damage" || (event.abilityId === "poisonBlade" && event.kind === "debuff");
+    if (!hurt && !BLOW_OUTCOMES.has(event.kind)) return;
+    const kind: HitKind = technique?.kind ?? "auto";
+    // A technique: the weapon's blow and the extra damage are one impact (the technique's).
     const same = this.pending.find(
-      (p) => (p.kind === "auto" || p.kind === "heavy") && p.striker === source && p.target === target && p.age < SAME_BLOW,
+      (p) => p.kind !== "bash" && p.kind !== "charge" && (p.kind === "auto" || kind === "auto" || p.kind === kind) && p.striker === source && p.target === target && p.age < SAME_BLOW,
     );
     if (same) {
-      if (kind === "heavy") same.kind = "heavy";
-      same.hurt ||= event.kind === "damage";
+      if (kind !== "auto") same.kind = kind;
+      same.hurt ||= hurt;
       return;
     }
     const key = `${source.sessionId}:${target.sessionId}`;
     const last = this.lastBlows.get(key);
     const now = performance.now() / 1000;
     // Already landed (a fast contact) a moment ago: the same blow.
-    if (last !== undefined && now - last < SAME_BLOW) return;
+    if (last !== undefined && now - last < SAME_BLOW && kind !== "kick") return;
     this.lastBlows.set(key, now);
-    this.expect(kind, source, target, event.kind === "damage");
+    this.expect(kind, source, target, hurt);
   }
 
   // Shield Bash (in contact, its stun goes off now: the shield's blow follows) and the end of a Charge.
@@ -349,18 +401,24 @@ export class MeleeFx {
     if (abilityId === "shieldBash") this.expect("bash", caster, target, true);
     // It lands next frame: the outcome (Rampart: immune) follows the event at once.
     else if (abilityId === "chargeImpact") this.expect("charge", caster, target, true);
-    else if (abilityId === "powerStrike") {
+    else if (TECHNIQUES[abilityId]) {
       // The heavy blow's trail is longer and fuller (its outcome comes with the damage).
       const swinger = this.swingers.get(caster.sessionId);
-      if (swinger) swinger.heavyUntil = this.time + 0.9;
+      if (!swinger) return;
+      const { kind, swing } = TECHNIQUES[abilityId];
+      swinger.heavyUntil = this.time + swing;
+      swinger.strikesUntil = swinger.heavyUntil;
+      swinger.venomUntil = LOOKS[kind].venom ? swinger.heavyUntil : 0;
     }
   }
 
   lights(out: SpellLight[]) {
     for (const swinger of this.swingers.values()) {
-      const head = swinger.samples[swinger.samples.length - 1];
-      if (head && head.strength > 0.3) {
-        out.push({ x: head.tip.x, y: head.tip.y, z: head.tip.z, radius: TRAIL_LIGHT.radius, intensity: TRAIL_LIGHT.intensity * head.strength, color: STEEL });
+      // One light, of the fastest blade.
+      const head = swinger.trails.map(newest).reduce<Sample | undefined>((best, one) => (one && one.strength > (best?.strength ?? 0.3) ? one : best), undefined);
+      if (head) {
+        const color = this.time < swinger.venomUntil ? VENOM : STEEL;
+        out.push({ x: head.tip.x, y: head.tip.y, z: head.tip.z, radius: TRAIL_LIGHT.radius, intensity: TRAIL_LIGHT.intensity * head.strength, color });
       }
       const run = swinger.run[swinger.run.length - 1];
       if (run && swinger.actor.state.charging) {
@@ -370,7 +428,7 @@ export class MeleeFx {
     }
     for (const flash of this.flashes) {
       const fade = 1 - flash.age / FLASH_TIME;
-      out.push({ x: flash.at.x, y: flash.at.y, z: flash.at.z, radius: flash.radius, intensity: flash.intensity * fade * fade, color: STEEL });
+      out.push({ x: flash.at.x, y: flash.at.y, z: flash.at.z, radius: flash.radius, intensity: flash.intensity * fade * fade, color: flash.color });
     }
   }
 
@@ -390,16 +448,23 @@ export class MeleeFx {
     this.clear();
   }
 
-  // --- The blade ---
+  // --- The blades ---
 
-  private sampleBlade(swinger: Swinger, dt: number) {
-    const weapons = this.weaponsOf(swinger.actor.character!);
-    const blade = weapons.blade;
-    const samples = swinger.samples;
+  private sampleBlades(swinger: Swinger, dt: number) {
+    const { blades } = this.weaponsOf(swinger.actor.character!);
+    while (swinger.trails.length < blades.length) swinger.trails.push({ samples: [], ribbon: this.ribbon(swinger.actor.camp, false), tipSpeed: 0 });
+    // (Another character for the same player.)
+    for (const extra of swinger.trails.splice(blades.length)) this.dropRibbon(extra.ribbon);
+    swinger.trails.forEach((trail, i) => this.sampleBlade(swinger, trail, blades[i], dt));
+    swinger.lastRoot = (swinger.lastRoot ?? new Vector3()).copyFrom(swinger.actor.root.getAbsolutePosition());
+  }
+
+  private sampleBlade(swinger: Swinger, trail: Trail, blade: Blade, dt: number) {
+    const samples = trail.samples;
     // Samples too old go (the oldest first).
     const keep = this.time < swinger.heavyUntil ? HEAVY_TRAIL_TIME : TRAIL_TIME;
     while (samples.length && this.time - samples[0].time > keep) samples.shift();
-    if (blade && !blade.node.isDisposed() && blade.node.isEnabled() && swinger.actor.isAlive) {
+    if (!blade.node.isDisposed() && blade.node.parent === blade.hand && blade.node.isEnabled() && swinger.actor.isAlive) {
       const world = blade.node.computeWorldMatrix(true);
       const base = Vector3.TransformCoordinates(blade.base, world);
       const tip = Vector3.TransformCoordinates(blade.tip, world);
@@ -414,15 +479,16 @@ export class MeleeFx {
           tip.z - last.tip.z - (root.z - swinger.lastRoot.z),
         ) / dt;
       }
-      swinger.lastRoot = (swinger.lastRoot ?? new Vector3()).copyFrom(root);
       // Smoothed a little: a frame slower than the others does not cut the trail.
-      swinger.tipSpeed += (speed - swinger.tipSpeed) * 0.6;
+      trail.tipSpeed += (speed - trail.tipSpeed) * 0.6;
       const heavy = this.time < swinger.heavyUntil ? 1.3 : 1;
-      const strength = Math.min(1, smooth(SPEED_MIN, SPEED_FULL, swinger.tipSpeed) * heavy);
+      const shown = swinger.trails.length < 2 || this.time < swinger.strikesUntil;
+      const strength = !shown ? 0 : Math.min(1, smooth(SPEED_MIN, SPEED_FULL, trail.tipSpeed) * heavy);
       samples.push({ base, tip, time: this.time, strength });
       if (samples.length > TRAIL_SAMPLES) samples.shift();
     }
-    this.lay(swinger.trail, samples);
+    trail.ribbon.material.setColor3("color", this.time < swinger.venomUntil ? VENOM : STEEL);
+    this.lay(trail.ribbon, samples);
   }
 
   // The Charge: the ground behind the Guardian as it runs.
@@ -529,11 +595,14 @@ export class MeleeFx {
   }
 
   private dropSwinger(swinger: Swinger) {
-    for (const ribbon of [swinger.trail, swinger.ground]) {
-      if (!ribbon) continue;
-      ribbon.mesh.dispose();
-      ribbon.material.dispose();
+    for (const ribbon of [...swinger.trails.map((trail) => trail.ribbon), swinger.ground]) {
+      if (ribbon) this.dropRibbon(ribbon);
     }
+  }
+
+  private dropRibbon(ribbon: Ribbon) {
+    ribbon.mesh.dispose();
+    ribbon.material.dispose();
   }
 
   // The shape of a character's shield (null without one, or while it is not in its hand: knocked away, or the
@@ -552,21 +621,29 @@ export class MeleeFx {
     return out.set(p.x, p.y + BODY_CENTER, p.z);
   }
 
-  // The blade and the shield of a character, measured once: the blade is the weapon in the right hand, from near its
-  // grip to the far end of its longest side; the shield, the one on the left arm.
+  // The blade and the shield of a character, measured once: a blade is the weapon in the right hand, from near its
+  // grip to the far end of its longest side, or a long one in the left hand; the shield, another on the left arm.
   private weaponsOf(character: CharacterInstance): Weapons {
     const known = this.weapons.get(character);
     if (known) return known;
-    const weapons: Weapons = { blade: null, shield: null };
+    const weapons: Weapons = { blades: [], shield: null, feet: [] };
     for (const node of character.weapons) {
-      const bone = (node.parent as TransformNode | null)?.name ?? "";
+      const hand = node.parent as TransformNode | null;
+      const bone = hand?.name ?? "";
+      // (Made in code: its length is known, its box changes as it opens.)
+      const made = (node.metadata as { bladeTip?: number } | null)?.bladeTip;
+      if (made) {
+        weapons.blades.push({ node, hand, base: new Vector3(0, made * BLADE_START, 0), tip: new Vector3(0, made, 0) });
+        continue;
+      }
       const mesh = largestMesh(node);
       if (!mesh) continue;
       const box = mesh.getBoundingInfo().boundingBox;
       const toNode = node.computeWorldMatrix(true).clone().invert();
       const meshWorld = mesh.computeWorldMatrix(true);
       const inNode = (local: Vector3) => Vector3.TransformCoordinates(Vector3.TransformCoordinates(local, meshWorld), toNode);
-      if (bone.endsWith("_r") && !weapons.blade) {
+      const sides = [0, 1, 2].map((i) => box.maximum.asArray()[i] - box.minimum.asArray()[i]).sort((a, b) => b - a);
+      if (bone.endsWith("_r") ? !weapons.blades.length : bone.endsWith("_l") && sides[0] > sides[1] * BLADE_SHAPE) {
         // Ends of the longest side of its box; the tip is the one farther from the grip (the node's origin).
         const size = box.maximum.subtract(box.minimum);
         const axis = size.x >= size.y && size.x >= size.z ? 0 : size.y >= size.z ? 1 : 2;
@@ -579,7 +656,7 @@ export class MeleeFx {
           return inNode(end);
         });
         const [near, far] = ends[0].length() < ends[1].length() ? ends : [ends[1], ends[0]];
-        weapons.blade = { node, base: Vector3.Lerp(near, far, BLADE_START), tip: far };
+        weapons.blades.push({ node, hand, base: Vector3.Lerp(near, far, BLADE_START), tip: far });
       } else if (bone.endsWith("_l") && !weapons.shield) {
         // Its box's corners in the node: the extent along each of the node's axes.
         const min = new Vector3(Infinity, Infinity, Infinity);
@@ -608,15 +685,23 @@ export class MeleeFx {
         weapons.shield = { node, center, frame };
       }
     }
-    this.weapons.set(character, weapons);
+    // (Not kept while one flies, out of its hand: measured again once back.)
+    if (character.weapons.every((node) => node.parent)) this.weapons.set(character, weapons);
     return weapons;
+  }
+
+  private feetOf(striker: MeleeActor, weapons: Weapons): TransformNode[] {
+    if (!weapons.feet.length) weapons.feet = striker.root.getDescendants(false, (node) => /^foot_[lr]$/.test(node.name)) as TransformNode[];
+    return weapons.feet;
   }
 
   // --- The blows ---
 
   private expect(kind: HitKind, striker: MeleeActor, target: MeleeActor, hurt: boolean) {
+    const own = this.swingers.get(striker.sessionId);
+    if (own && kind !== "kick") own.strikesUntil = Math.max(own.strikesUntil, this.time + AUTO_SWING);
     this.pending.push({ kind, striker, target, age: 0, hurt, closest: Infinity, point: null, armed: false, start: NaN });
-    if (kind === "heavy") {
+    if (kind !== "auto" && kind !== "bash" && kind !== "charge" && kind !== "kick") {
       const swinger = this.swingers.get(striker.sessionId);
       if (swinger) swinger.heavyUntil = Math.max(swinger.heavyUntil, this.time + 0.6);
     }
@@ -640,14 +725,26 @@ export class MeleeFx {
         point = Vector3.TransformCoordinates(shield.center, shield.node.computeWorldMatrix(true));
         distance = horizontal(point, chest);
       }
+    } else if (pending.kind === "kick") {
+      for (const foot of weapons ? this.feetOf(striker, weapons) : []) {
+        const at = foot.getAbsolutePosition();
+        if (at.y - striker.root.getAbsolutePosition().y < FOOT_UP) continue;
+        pending.armed = true;
+        if (horizontal(at, chest) >= distance) continue;
+        point = at.clone();
+        distance = horizontal(at, chest);
+      }
     } else {
-      const swinger = this.swingers.get(striker.sessionId);
-      const head = swinger?.samples[swinger.samples.length - 1];
-      if (head) {
-        point = closestOnSegment(head.base, head.tip, chest, new Vector3());
-        distance = horizontal(point, chest);
-        // The blade swings: it is fast.
+      // The right hand strikes: the left one only swings through as it draws back.
+      const trails = this.swingers.get(striker.sessionId)?.trails ?? [];
+      for (const [i, blade] of (weapons?.blades ?? []).entries()) {
+        const head = trails[i] && blade.hand?.name.endsWith("_r") ? newest(trails[i]) : undefined;
+        if (!head) continue;
+        // It swings: it is fast.
         if (head.strength > ARMED) pending.armed = true;
+        const near = closestOnSegment(head.base, head.tip, chest, new Vector3());
+        point = near;
+        distance = horizontal(near, chest);
       }
     }
     // The shield goes forward: it came nearer the target than where it started.
@@ -660,7 +757,8 @@ export class MeleeFx {
       this.land("charge", striker, target, pending.hurt, null);
       return;
     }
-    const wait = pending.kind === "bash" ? HIT_WAIT.bash : HIT_WAIT.blade;
+    const wait = LOOKS[pending.kind].wait ?? (pending.kind === "bash" ? HIT_WAIT.bash : HIT_WAIT.blade);
+    if (pending.age < (LOOKS[pending.kind].from ?? 0)) return;
     if (!pending.armed) {
       if (pending.age < wait) return;
       distance = Infinity;
@@ -685,33 +783,41 @@ export class MeleeFx {
     if (incoming.lengthSquared() < 1e-4) incoming.set(0, 0, 1);
     incoming.normalize();
     const center = at?.clone() ?? new Vector3(feet.x, feet.y + BODY_CENTER, feet.z).subtract(incoming.scale(IMPACT_FRONT));
+    // (The Blade's long blades pass over the head as they come down: on the body.)
+    if (look.from) center.y = Math.min(center.y, feet.y + BODY_TOP);
     // Not inside the body: at least in front of its axis.
     const toCenter = center.subtract(new Vector3(feet.x, center.y, feet.z));
     if (Vector3.Dot(toCenter, incoming) > -0.2) center.subtractInPlace(incoming.scale(0.2 + Math.max(0, Vector3.Dot(toCenter, incoming))));
     const scale = hurt ? look.burst : look.burst * SOFT_HIT;
-    this.bolts.burst(PALETTE, center, incoming, scale);
+    const color = look.venom ? VENOM : STEEL;
+    this.bolts.burst(look.venom ? VENOM_PALETTE : PALETTE, center, incoming, scale);
     if (!hurt) return;
-    this.flashes.push({ at: center.clone(), age: 0, ...look.light });
+    this.flashes.push({ at: center.clone(), age: 0, ...look.light, color });
     const edge = CAMP_EDGES[striker.camp] ?? STEEL;
     if (look.ring > 0) {
-      const mark = this.marks.take("fxRing", STEEL, edge);
+      const mark = this.marks.take("fxRing", color, edge);
       mark.mesh.position.set(feet.x, terrainHeight(feet.x, feet.z) + 0.04, feet.z);
       mark.mesh.scaling.set(look.ring, 1, look.ring);
       this.rings.push({ mark, age: 0, life: RING_LIFE });
     }
-    if (kind === "bash") this.bashFlare(striker, center, incoming, edge);
+    if (kind === "bash") this.bashFlare(striker);
+    if (look.upright) this.uprightRing(center, incoming, edge);
     if (look.stop > 0) {
       striker.hitStop?.(look.stop);
       target.hitStop?.(look.stop);
     }
   }
 
-  // The face of the shield flares, and an upright ring bursts from it towards the target.
-  private bashFlare(striker: MeleeActor, center: Vector3, incoming: Vector3, edge: Color3) {
+  // The face of the shield flares.
+  private bashFlare(striker: MeleeActor) {
     const shield = striker.character ? this.weaponsOf(striker.character).shield : null;
     const halo = this.bolts.takePiece("halo", PALETTE);
     if (halo && shield) this.flares.push({ mesh: halo, node: shield.node, center: shield.center, age: 0 });
     else if (halo) this.bolts.givePiece(halo);
+  }
+
+  // A ring bursts from the blow towards the target.
+  private uprightRing(center: Vector3, incoming: Vector3, edge: Color3) {
     const mark = this.marks.take("fxRing", STEEL, edge);
     mark.mesh.position.copyFrom(center);
     // Upright, facing along the blow.
@@ -737,6 +843,8 @@ export class MeleeFx {
 
 // Outcomes of a blow that show it: it hit, or a shield, a guard or a dodge stopped it.
 const BLOW_OUTCOMES = new Set<CombatEvent["kind"]>(["damage", "blocked", "evaded", "absorbed", "intercepted", "missed"]);
+
+const newest = (trail: Trail): Sample | undefined => trail.samples[trail.samples.length - 1];
 
 function smooth(from: number, to: number, value: number): number {
   const t = Math.max(0, Math.min(1, (value - from) / (to - from)));

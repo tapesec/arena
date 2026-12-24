@@ -26,7 +26,7 @@ import { HOLY_SPELLS, HolyFx } from "./holyFx";
 import { FIREBALL_PALETTES, FIREBALL_SPELLS, FireballFx } from "./fireballFx";
 import { FROST_NOVA_SPELLS, FrostNovaFx } from "./frostNovaFx";
 import { FxMarks } from "./fxMarks";
-import { CAMP_EDGES, MELEE_SPELLS, MeleeFx, STEEL } from "./meleeFx";
+import { CAMP_EDGES, MELEE_SPELLS, MeleeFx, STEEL, VENOM } from "./meleeFx";
 import type { SpellLight } from "./spellLights";
 import { AFFLICTIONS, AREA_REVIVE, BODY_CENTER, OWN_AFFLICTION, VISUALS, type CodeVisual } from "./codeVisuals";
 
@@ -187,7 +187,7 @@ export class SpellEffects {
     this.grapples = new GrappleFx(scene);
     const guardPalettes = Object.fromEntries(GUARD_PALETTES.map((name, camp) => [name, CAMP_EDGES[camp]]));
     const spells = campPalettes({ ...BOLT_COLORS, ...FIREBALL_PALETTES }, CAMP_EDGES, BOLT_LOOKS);
-    this.bolts = new BoltFx(scene, { ...spells.colors, acier: STEEL, ...guardPalettes }, spells.looks);
+    this.bolts = new BoltFx(scene, { ...spells.colors, acier: STEEL, venin: VENOM, ...guardPalettes }, spells.looks);
     this.fxMarks = new FxMarks(scene);
     this.holy = new HolyFx(this.bolts, this.fxMarks);
     this.fireball = new FireballFx(scene, this.bolts, this.fxMarks);
@@ -292,7 +292,7 @@ export class SpellEffects {
     if (target && target !== caster) markHit(target);
     // The Priest's Smite, Light Step and Holy Shockwave are drawn by HolyFx, lights included.
     if (HOLY_SPELLS.has(abilityId)) return;
-    // The Guardian's blows are drawn by MeleeFx, its Guard by GuardFx, lights included.
+    // The blows of the Guardian and of the Blade are drawn by MeleeFx, the Guard by GuardFx, lights included.
     if (MELEE_SPELLS.has(abilityId) || GUARD_SPELLS.has(abilityId)) return;
     if (FIREBALL_SPELLS.has(abilityId) || FROST_NOVA_SPELLS.has(abilityId)) return;
     if (ownImpact) {

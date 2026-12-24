@@ -163,6 +163,18 @@ de réglage des animations les montre aussi.
 Ces techniques sont dessinées en entier par `MeleeFx`. Leurs réglages ne gardent que les gestes, les sons et la
 réaction de la cible. La Charge remplace Bond protecteur dans la barre de départ du 3v3.
 
+### Les coups de la Lame (2026-12-24, `meleeFx.ts`)
+
+Même système que le Gardien, à la place des anciens croissants lumineux (retirés des réglages) :
+
+- **Une traînée par arme** : les deux sabres, ou les deux parapluies. Acier, bord à la couleur du camp.
+- **Attaque dans le dos, Attaque de flanc** : étoile et bouffées d'acier au contact, arrêt de 0,05 s.
+- **Lame empoisonnée, Gangrène** : traînée et éclat **vert venin** (palette `venin`) ; la Gangrène a son anneau au sol.
+- **Coup de pied** : l'éclat part du pied, avec un anneau debout comme le Coup de bouclier.
+- **Brise armure** : comme le Coup puissant.
+- L'impact attend le vrai coup (`from` dans `LOOKS`) : la mise en garde est rapide aussi et le faisait partir trop tôt.
+- Pas repris : les effets qui durent (poison sur la cible, Rage, Évasion).
+
 ## La Garde (2026-12-20, `guardFx.ts`)
 
 Nouvelle règle le même jour : une zone de 8 m autour du Gardien (4 m au premier jet) pendant 5 s, où tous les coups au corps à corps sur

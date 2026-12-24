@@ -36,6 +36,7 @@ import {
 } from "./appearance";
 import { spreadArms } from "./armSpread";
 import { twistWrists } from "./wristTwist";
+import { HAIR_SWAYS, mountHairSway } from "./hairSway";
 import { LOOK_UPS, lookUp } from "./lookUp";
 import { getClass } from "@arena/shared";
 import { CAST_LOOP, playedAnimations, relaxedAnimations } from "./CharacterAnimator";
@@ -51,6 +52,8 @@ import { ITEM_GLOWS, TURNING_HEADS, mountItemGlow, mountTurningHead, type ItemGl
 import { lightAsCharacter } from "./halfLight";
 import { rideClips } from "./riding";
 import { CLOUD_SWAYS, mountCloudSway } from "./cloudSway";
+import { UMBRELLA_BEARERS, UMBRELLA_KEY, mountUmbrellas } from "./heldUmbrellas";
+import { PAIRED_BLADES, aimPair, closeLeftHand, type FollowsClips } from "./pairedBlades";
 import { BACK_MOONS, mountBackMoon, type BackMoon } from "./backMoon";
 import { mountStarHorn, starPart, type StarHorn } from "./starHorn";
 import { holdItems, type Side } from "./heldItems";
@@ -73,6 +76,9 @@ const NO_SHADOW_PIECES = /^(Eyes|Eyebrows|Hair_(Beard|Moustache|MuttonChops))|_A
 // l'échelle du maillage (bâtons FBX à 0,0065, armes réduites…).
 const OUTLINE_COLOR = Color3.FromHexString("#1d1410");
 const OUTLINE_WIDTH = 0.014;
+// Thin ribs side by side: a full line would blacken them (share of the width of the others, under the pointer too).
+const UMBRELLA_OUTLINE = 0.3;
+const outlineShares = new WeakMap<AbstractMesh, number>();
 export function outline(meshes: AbstractMesh[], color: Color3 = OUTLINE_COLOR, width = OUTLINE_WIDTH) {
   const scale = new Vector3();
   for (const mesh of meshes) {
@@ -80,7 +86,7 @@ export function outline(meshes: AbstractMesh[], color: Color3 = OUTLINE_COLOR, w
     mesh.computeWorldMatrix(true).decompose(scale);
     mesh.renderOutline = true;
     mesh.outlineColor = color;
-    mesh.outlineWidth = width / Math.max(1e-4, Math.abs(scale.x));
+    mesh.outlineWidth = (width * (outlineShares.get(mesh) ?? 1)) / Math.max(1e-4, Math.abs(scale.x));
   }
 }
 
@@ -942,10 +948,38 @@ export class CharacterAssets {
       if (headNode) lights.push(mountTurningHead(this.scene, turningHead, headNode as TransformNode));
     });
 
+    // Its pair of umbrellas, made in code.
+    const umbrellaDef = UMBRELLA_BEARERS[model];
+    // The long blades it holds in both hands, umbrellas or not.
+    let paired: FollowsClips | null = null;
+    if (umbrellaDef) {
+      const holder = (side: Side) => {
+        const node = new TransformNode(`attach-${UMBRELLA_KEY}`, this.scene);
+        const { bone, position, rotation } = grip(side);
+        node.parent = nodes.get(bone) ?? root;
+        node.position.set(...position);
+        node.rotation.set(...rotation);
+        node.scaling.setAll(umbrellaDef.scale);
+        attachments.push({ key: `${UMBRELLA_KEY}@${side === "r" ? "right" : "left"}`, node });
+        return node;
+      };
+      const umbrellas = mountUmbrellas(this.scene, { l: holder("l"), r: holder("r") }, parent);
+      for (const mesh of umbrellas.meshes) outlineShares.set(mesh, UMBRELLA_OUTLINE);
+      meshes.push(...umbrellas.meshes);
+      paired = umbrellas;
+    }
+    const inHand = (side: string) => attachments.find((a) => a.key === `${PAIRED_BLADES[model]}@${side}`)?.node;
+    const [left, right] = [inHand("left"), inHand("right")];
+    if (left && right) paired = aimPair(this.scene, { l: left, r: right }, parent);
+    if (paired) lights.push(paired);
+
     // The living cloud of its hair or beard.
     const swayDef = CLOUD_SWAYS[model];
     const sway = swayDef ? mountCloudSway(this.scene, swayDef, nodes, bodyMeshes, parent) : null;
     if (sway) lights.push(sway);
+    const hairDef = HAIR_SWAYS[model];
+    const stopHair = hairDef && mountHairSway(this.scene, hairDef, nodes, parent);
+    if (stopHair) cleanup.push(stopHair);
     // The moon on its back: its strap is lit and outlined with the character, the moon shines by itself.
     const moonDef = BACK_MOONS[model];
     const moonBone = moonDef && nodes.get(moonDef.bone);
@@ -1041,6 +1075,7 @@ export class CharacterAssets {
     const carry = STAFF_CARRIES[model];
     if (carry && this.fighters) carryStaff(this.scene, animations, bones, root, relaxedAnimations(set.idle), set.idle, model);
     // Hands closed on their weapon, the shield following its arm. (A staff that goes onto the back leaves its hand free.)
+    if (paired) closeLeftHand(this.scene, animations, bones, appearance.model, set.idle);
     if (!monster && this.fighters) {
       const held = attachments.flatMap(({ key, node }) => {
         const side: Side | null = /@right$/.test(key) ? "r" : /@left$/.test(key) ? "l" : null;
@@ -1065,6 +1100,7 @@ export class CharacterAssets {
     const removeTwist = twistWrists(this.scene, bones, validWristTwist(appearance.wristRight) ?? 0, validWristTwist(appearance.wristLeft) ?? 0);
     if (removeTwist) cleanup.push(removeTwist);
 
+    paired?.follow(animations, editSources);
     this.shadows?.cast(meshes.filter((mesh) => !NO_SHADOW_PIECES.test(mesh.name)));
     outline(meshes);
     if (this.fighters) lightAsCharacter(meshes);

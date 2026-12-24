@@ -95,7 +95,7 @@ test("les visuels du code nomment des effets qui existent", () => {
   ];
   for (const name of names) assert.ok(name in CODE_RECIPES, `effet du code introuvable : « ${name} »`);
   // Les objets nommés par les conversions d'impact (estafilade, rayon, sphère, éclair).
-  for (const ability of ["backstab", "resurrect", "guard", "shieldBash", "instantHeal"]) {
+  for (const ability of ["cripplingStrike", "resurrect", "guard", "shieldBash", "instantHeal"]) {
     for (const effect of codeImpact(ability).effects) {
       if (effect.type === "object") assert.ok(effect.recipe in BUILTIN_OBJECTS, `objet du code introuvable : « ${effect.recipe} »`);
     }
