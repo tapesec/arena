@@ -7,8 +7,7 @@
 
 - Branche **`guardian-catalogue`** : 3v3 seul à l'accueil, une apparence par classe et par camp, ménage du code
   (2026-12-24). Pas de PR ouverte ; `main` est la branche des PR.
-- **Assets** : **bucket de développement pas encore à jour** (session AWS expirée le 2026-12-24) : `aws login --profile
-  lionnel-perso`, puis `npm run assets:push`. **Reste aussi le CDN de production** :
+- **Assets** : bucket de développement à jour (`npm run assets:push`, 2026-12-24). **Reste le CDN de production** :
   `npm run deploy-assets` puis commiter `assets-manifest.json`, quand on publiera (pas encore approuvé) ; d'ici là, le
   test client « Manifeste des assets » échoue.
 - Serveurs de dev : `npm run dev:server` (2567) et `npm run dev:client` (5173). Labo des sorts :
