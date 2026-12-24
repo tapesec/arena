@@ -5,10 +5,10 @@
 
 ## Où en est le dépôt
 
-- Branche **`guardian-catalogue`** : 3v3 seul à l'accueil, une apparence par classe et par camp, ménage du code
-  (2026-12-24). PR #92 vers `main`, fusion approuvée par le concepteur.
-- **Assets** : bucket de développement et CDN de production à jour (2026-12-24, 296 fichiers). Le jeu en ligne change à
-  la fusion dans `main`.
+- `main` : 3v3 seul à l'accueil, une apparence par classe et par camp (PR #92, fusionnée et en ligne le 2026-12-24).
+- Branche **`character-recipe`** (locale, pas poussée) : `recette-personnages.md` complétée et contrôle automatique d'un
+  personnage, `scripts/check-character.mjs` (page de développement `character-check.html`).
+- **Assets** : bucket de développement et CDN de production à jour (2026-12-24, 296 fichiers).
 - Serveurs de dev : `npm run dev:server` (2567) et `npm run dev:client` (5173). Labo des sorts :
   `http://localhost:5173/animation-lab.html`.
 - Tests : serveur 334/334, client 156/156, shared 42/42 (`npm test -w packages/<paquet>`).
@@ -28,6 +28,14 @@
 
 ## Dernière session (2026-12-24)
 
+- **Contrôle des personnages** : passé sur les dix (rapports dans `~/devProject/tripo-out/controles/`, avant/après dans
+  `avant-apres.jpg`). Prêtre d'Ombre et les deux Gardiens retouchés aux épaules et aux poignets (`animationEdits.json`).
+  Défauts de 6 cm et plus, hors poses rares : 16 → 2, 46 → 3 ou 4, 19 → 4 environ (à une unité près d'un passage à l'autre).
+  - Reste sur eux : frappe puissante des deux Gardiens (8 à 10 cm), riposte du Gardien d'Ombre (7), impact de charge et
+    course gauche du Gardien des Nuées (8), soin de groupe et course arrière droite du Prêtre d'Ombre (8).
+  - Pas touchés : Prêtre des Nuées (crosse dans l'âne à la course, 11 à 13 cm ; avant-bras gauche sous son drapé, 11, ne
+    se voit pas), Arcaniste des Nuées (avant-bras dans la tête sur deux sorts, 12 à 13), Lame et Barde (épée dans la tête
+    à la course). Ni les poses rares (roulade, coups reçus, mort).
 - **Accueil** : seul le bouton « Arène 3v3 » ; nouvelle illustration (`home-art.webp`, `home-art-portrait.webp` pour un
   fenêtre plus haute que large ; un téléphone tenu droit affiche « Tourne ton téléphone »). Face-à-face validé par le concepteur ; les autres propositions restent dans `~/devProject/tripo-out/accueil-3v3/gen/`.
 - **8v8 et tutoriel** : code gardé, sans bouton. En développement, `?8v8` et `?tutorial` ; un lien d'invitation 8v8 marche.

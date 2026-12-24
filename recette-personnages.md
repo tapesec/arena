@@ -221,12 +221,21 @@ les met en défaut. On **adapte la pose au modèle**, dans cet ordre :
   les sorts ni les coups (là, l'onglet Retouche) ; 0 si le modèle est déjà bon. Trop écartés, ils font raides.
 - **Une seule animation qui cloche** : l'onglet Retouche de `animation-lab.html`, image par image, pour ce modèle seulement.
 - **Une démarche ridicule** se voit à la course : la regarder de face et de haut avant tout le reste.
-- **Mesurer** la distance entre l'arme et le corps sur **tous** les déplacements et les sorts, pas seulement le repos.
-  Viser plus de 0 partout ; 2 à 5 cm dans un pan de manteau sur un pas de côté ne se voient pas.
+- **Mesurer**, sur toutes les animations et pas seulement au repos : `node scripts/check-character.mjs <classe> <1|2>`
+  (1 : Aube, 2 : Crépuscule), avec `npm run dev:client` lancé, après `npm run build-appearances`. Une demi-minute à une
+  minute par personnage ; `all` les fait tous. Dans `~/devProject/tripo-out/controles/<classe>-<camp>/` :
+  `poses.jpg` (chaque animation à son pire moment, avec un gros plan du défaut), `tour.jpg` (toutes ses faces, les deux
+  mains, la taille en jeu) et `rapport.md` (de combien l'arme ou l'avant-bras entre dans le corps ; les poses rares à part).
+  - Rouge à partir de 6 cm, jaune à partir de 3 cm. **Le chiffre dit où regarder, l'image décide** : une main posée sous
+    une manche ou un drapé compte, sans se voir ; une épée dans la tête à la course se voit toujours.
+  - Il ne mesure pas les passages d'une animation à l'autre, ni les doigts, le tissu étiré ou l'allure. Il ne voit pas
+    non plus une arme ou un bouclier traversé par le bras qui le tient : après une retouche de poignet, regarder le bouclier
+    de face (un avant-bras ressortait par l'avant, 2026-12-24).
 
 ## 8. Ce qui se vérifie en jeu
 
 - [ ] **Reconnu en une seconde** à la caméra du jeu : classe, camp, et pas confondu avec un autre.
+- [ ] `check-character.mjs` (§ 7) : chaque ligne rouge est corrigée, ou acceptée après avoir regardé l'image.
 - [ ] Repos, course, pas de côté, recul, chaque sort, attaque de base, garde, mort : rien ne traverse, rien ne s'étire.
 - [ ] Les deux mains en gros plan, arme en main, de deux côtés.
 - [ ] Le visage visible d'en haut.
