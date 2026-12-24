@@ -72,13 +72,13 @@ export const STAFF_CARRIES: Record<string, StaffCarry> = {
     stow: { tilt: (64 * Math.PI) / 180, down: 0.06, back: 0.36 },
   },
   // Rides a donkey, turned to its left (see turn in mount.ts; these are read the way its hips face): the crook upright on
-  // the donkey's right, clear of its side.
+  // the donkey's right, clear of its side; its foot out on the move, when the donkey turns towards it.
   Nuee_Pretre: {
     axis: [0, 0, 1],
     rest: { hand: [0.66, 0.88, 0.04], staff: [0.1, 1, -0.02] },
-    moving: { hand: [0.66, 0.92, 0.04], staff: [0.14, 1, 0.02] },
-    left: { hand: [0.66, 0.92, 0.04], staff: [0.14, 1, 0.02] },
-    right: { hand: [0.66, 0.92, 0.04], staff: [0.14, 1, 0.02] },
+    moving: { hand: [0.72, 0.96, 0], staff: [-0.2, 1, 0.1] },
+    left: { hand: [0.72, 0.96, 0], staff: [-0.2, 1, 0.1] },
+    right: { hand: [0.72, 0.96, 0], staff: [-0.2, 1, 0.1] },
     // Brandished: its other arm hangs in most of the spells' clips.
     casting: { hand: [0.62, 1.2, 0.12], staff: [0.12, 1, 0.1] },
     steady: true,

@@ -4,16 +4,51 @@ La marche à suivre complète, de l'idée au personnage en jeu, telle qu'elle a 
 (2026-12-23 et 24). Le **style** est dans `direction-artistique.md`, les **effets de sorts** dans
 `direction-artistique-sorts.md` ; ici, la **méthode**. À tenir à jour à chaque personnage.
 
+## L'essentiel
+
+1. **Une silhouette exagérée selon la classe**, pensée pour la caméra du jeu (§ 1).
+2. **Une grande idée et une couleur de lumière**, visibles d'en haut (§ 1).
+3. **Une image propre** : de face, pose en A, mains vides, arme à part (§ 2).
+4. **Des mains justes** : l'erreur la plus fréquente de Tripo (§ 6 ter).
+5. **La lumière peinte dans la texture** : creux sombres, arêtes claires, tête plus claire que les pieds (§ 5).
+6. **Le visage tourné vers le haut** : automatique en jeu (§ 6).
+7. **Des poses adaptées à ce modèle** : ni bras ni arme dans le corps, dans aucune animation (§ 7).
+8. **Une arme longue au manche fin**, tenue dans le poing (§ 4 et 6).
+9. **Des sorts qui partent d'un endroit à lui** : sa lune, sa crosse, la corne de sa monture (§ 6 quater).
+10. **Jugé en jeu**, à la taille réelle, de jour, de nuit, à côté des autres (§ 8).
+
+**Trois points d'arrêt.** On ne passe à la suite que si c'est bon, car corriger après coûte beaucoup plus cher :
+
+| Arrêt | On vérifie |
+|---|---|
+| Avant Tripo | L'image réduite à 100 px de haut : classe et camp reconnus ? proportions bonnes ? mains vides ? vide entre bras et corps ? |
+| Avant de peindre | Le modèle aligné, de face, de dos, de dessus : ni trou, ni main tournée, ni vêtement qui suit les mains |
+| Avant de livrer | La liste du § 8, en entier |
+
 ## 1. Ce que l'image doit déjà avoir
 
 La caméra du jeu regarde d'en haut (46° de la verticale), de loin. Un personnage se juge donc à cette vue.
 
-- **Exagérer la silhouette de la classe**, pas la même pour tous : Arcaniste grand, mince, élancé ; Gardien en
-  triangle, larges épaules ; Prêtre rond et trapu, ou très droit. Coiffe, mains et armes environ 40 % plus grosses.
+- **Exagérer la silhouette de la classe**, pas la même pour tous. Grosse tête et larges épaules partout tasseraient tout le
+  monde : l'Arcaniste trapu a été refusé. On choisit **une ou deux** zones à grossir, le reste reste simple.
+
+  | Classe | On grossit | On garde fin | Repères des modèles en jeu |
+  |---|---|---|---|
+  | Gardien | épaules, avant-bras, mains, arme | taille | écart des épaules 27 à 31 % de la hauteur |
+  | Arcaniste | coiffe (chapeau, cheveux), bas du manteau, bâton | épaules, taille | épaules 10 à 12 % ; coiffe large de 27 à 41 % |
+  | Prêtre | tête, col, mains | jambes, courtes | épaules jusqu'à 46 % ; hanches à 31 % de la hauteur |
+  | Lame, Barde | à refaire dans ce style | | épaules 21 à 25 %, tête large de 24 % |
+
+  (Épaules : distance entre les deux articulations, sans l'armure. Mesuré le 2026-12-24.)
+- **Mains et armes** plus grosses que nature pour tous, d'environ 40 %.
 - **Une grande idée par personnage**, lisible d'en haut (la lune dans le dos, le planétaire, la crête). Peu de détails.
-- **Une couleur de lumière par classe** chez les Ombres ; des cheveux de nuage, en une masse pleine, chez les Nuées.
+- **Trois ou quatre couleurs**, et du contraste avec le **sable clair** de l'arène comme avec la nuit.
+- **Une couleur de lumière par classe** chez les Ombres ; des cheveux de nuage, en une masse pleine, chez les Nuées. Ce qui
+  brille se voit **d'en haut** : rien sous un bord de chapeau ni au fond d'une capuche.
+- **Pas de jumeau** : posé à côté du même rôle dans l'autre camp et des autres classes du sien, on ne le confond pas.
 - Pas de cape ni de chose qui pend ou flotte dans l'image : une cape, une lune, une flamme se font **en code**.
 - **L'arme est une image à part**, bâton bien droit et vertical.
+- **Partir de deux ou trois propositions** sur une même planche et faire choisir le concepteur avant de modéliser.
 
 ## 2. L'image propre (ElevenLabs)
 
@@ -23,6 +58,20 @@ La caméra du jeu regarde d'en haut (46° de la verticale), de loin. Un personna
    lumière plate, fond uni, aucun texte, aucun objet dans le dos.
 3. Si le PNG a de la transparence, l'aplatir sur du blanc (seuil alpha 200) : sinon Tripo voit du noir.
 4. Recadrer en carré de 1024. **Vérifier les proportions ici** : après, il est trop tard.
+
+**Consigne qui a marché** (en anglais ; remplacer ce qui est entre crochets) :
+
+> Redraw this exact character as a clean model sheet for 3D modelling, same design, same colours, same hand-painted stylized
+> look: [description, silhouette of the class]. CHANGES: remove [the weapon and whatever floats or hangs] completely; both hands
+> are empty and relaxed. Pose: standing straight, facing the viewer exactly from the front, symmetrical A-pose, arms straight
+> and held 40 degrees away from the body with a clear gap between arms and body, legs slightly apart with a clear gap between
+> them. The face is tilted slightly up. Proportions exaggerated to read from above: [the one or two areas of the class]. Few
+> details, big simple shapes, flat even light, matte. Whole body visible with margins, plain light grey background, no shadow,
+> no text, one character only.
+
+- Pour changer la **carrure** en gardant le personnage : deux références, la première pour le dessin, la seconde pour les
+  proportions, en le disant clairement (« The second image only gives the body proportions and the pose »).
+- Ce qui doit rester se dit aussi (« Keep EXACTLY the same hairstyle ») : sinon le modèle d'image le réinvente.
 
 ## 3. Le modèle (Tripo Studio)
 
@@ -44,11 +93,13 @@ Regarder ensuite le modèle sous toutes ses faces, de dessus aussi.
 ## 4. L'arme
 
 ```sh
-node scripts/prepare-tripo-weapon.mjs tripo.glb sortie.glb <hammer|shield|staff|ladle> <taille> [options]
+node scripts/prepare-tripo-weapon.mjs tripo.glb sortie.glb <hammer|shield|staff> <taille> [options]
 ```
 
 - `haft` : redresse le **manche** quand une tête de travers fait pencher l'ensemble. `grip=` : où est la main.
 - `stretch=A:B:F` : allonge une partie du manche. Une arme doit **dépasser** du personnage : trop courte, elle disparaît.
+- **Longueurs finales** en jeu, par rapport au personnage : bâton 95 à 125 %, masse ou marteau 65 à 80 %, bouclier 40 à 45 %
+  (de large ou de haut). La tête de l'arme est grosse, le manche fin.
 - `depth=` : épaisseur d'un bouclier (Tripo le fait deux fois trop épais).
 - `noglow` : l'or et le bois ne sont pas des braises, rien ne brille.
 - `turning=H` : ce qui est au-dessus de cette part de la hauteur devient une pièce qui **tourne** (`TURNING_HEADS`).
@@ -62,6 +113,19 @@ Dans cet ordre, toujours depuis l'original **non peint** (gardé dans `tripo-out
 2. Contraste : `node scripts/paint-light.mjs out.glb final.glb` (armes : `size=512 feet=0.85 head=1.15`). Creux sombres
    et froids, arêtes claires, tête plus claire que les pieds. Ne coûte rien à l'affichage.
 
+**Ne pas repeindre un fichier déjà peint** : le contraste s'ajoute à lui-même. Garder une copie à chaque étape. Ordre complet :
+
+1. `decode-meshopt.mjs` ;
+2. au besoin `gauntlet-fists.mjs` (mains, § 6 ter) ou `seat-rider.mjs` (cavalier, § 6 bis) ;
+3. `align-tripo-skeleton.mjs`, avec `clean-arms` et `level-hands` s'il le faut ;
+4. lumière propre, puis contraste ;
+5. `cloud-hair-bones.mjs` en dernier.
+
+`level-hand.mjs` ne sert qu'à rattraper un modèle déjà fini.
+
+**Luminosité en jeu** : `brightness` dans `appearances.json` (1 à 1,15 pour les Nuées, 1,2 à 1,7 pour les Ombres, plus
+sombres). À régler de jour **et** de nuit, à côté des autres.
+
 ## 6. L'entrée dans le jeu
 
 1. Fichiers dans `packages/client/public/dev-models/appearance/custom/` et `…/weapons/TwilightRift/` (hors git).
@@ -73,7 +137,8 @@ Dans cet ordre, toujours depuis l'original **non peint** (gardé dans `tripo-out
 Un personnage ne reçoit que les animations que sa classe joue (`classClips` dans `characterAssets.ts`) : un nouveau geste passe par
 `CLASS_ANIMATIONS` ou par le réglage du labo, sinon il manque en jeu (test « animation catalog »).
 
-**Le visage vers le haut** est automatique (`lookUp.ts`) : buste +6°, tête +14° de plus.
+**Le visage vers le haut** est automatique au repos et en déplacement (`lookUp.ts`) : buste +6°, tête +14° de plus, les bras gardant leur angle.
+`LOOK_UPS` pour un modèle qui en demande plus (24° pour la tête de l'ermite, basse sur sa barbe), et `always: true` pour l'avoir aussi pendant les sorts.
 
 ### Un manche tient dans une main
 
@@ -114,7 +179,7 @@ l'apparence change : même vitesse, même zone touchée que les autres.
      et le pouce se tord. Le script affiche de combien il les a tournées ; près de 0, elle ne sert à rien.
    - **Barbe** (`cloud-hair-bones.mjs`) : elle suit le cou d'un bloc (`whole`), s'arrête aux genoux et ses bords sont
      adoucis (`eased`), sinon elle entraîne la robe.
-4. **En jeu** : `MOUNT_FILES` (`mountFiles.ts`), `MOUNTS` (`mount.ts` : place de la selle, petit soleil, auréole),
+4. **En jeu** : `MOUNT_FILES` (`mountFiles.ts`), `MOUNTS` (`mount.ts` : place de la selle, corne, yeux, auréole),
    `steady: true` dans `STAFF_CARRIES`. Le pas et le galop sont calculés d'après la vitesse
    réelle (`mountGait.ts`) ; à la mort, la monture se couche et le cavalier s'affaisse sur elle.
 
@@ -132,21 +197,71 @@ livrer. Dans nos poses, bras en croix, la paume est vers le sol et l'index devan
 - **Main libre** : entrouverte au repos et en déplacement pour qui porte un grand bâton (`staffCarry.ts`), le coude un peu
   plié (`animationEdits.json`) : poing serré et bras droit font raide.
 
+## 6 quater. D'où partent ses sorts
+
+Un sort qui sort d'une main vide est le même pour tous. Donner au personnage **sa** source, visible d'en haut, qui réagit
+pendant l'incantation (couleur, taille, lumière) puis lance : la lune du Prêtre d'Ombre, le soleil de la crosse et la corne de
+l'âne pour l'ermite, le planétaire qui s'emballe. Lire `direction-artistique-sorts.md` avant. L'effet montre le sort, il n'en
+change ni la durée ni la portée.
+
 ## 7. L'arme ne traverse jamais le corps
+
+Les animations sont communes à la classe et faites pour un corps moyen : un corps large, un manteau évasé ou un grand bâton
+les met en défaut. On **adapte la pose au modèle**, dans cet ordre :
+
 
 - **Bâton plus grand que le personnage** : une entrée dans `STAFF_CARRIES` (`staffCarry.ts`) place la main et la
   direction du bâton au repos, en déplacement, et pour les pas de côté. `side: "l"` pour un bâton en main gauche.
+- **Nom de l'arme** : seule une arme nommée « Baton », « Staff » ou « Scythe » peut se ranger dans le dos (`STOWED_ITEMS`).
 - **Pendant un sort** : `stow` (dans le dos, l'Arcaniste lance de la main du bâton) ou `casting` (il reste planté,
   l'autre main lance). La main qui le tient garde le poing du repos dans toutes ces animations (les sorts l'ouvrent).
 - **Gaucher** : `LEFT_HANDED` (`mirrorClips.ts`) retourne les gestes des sorts, l'attaque de base part de la main droite.
+- **Mains qui tiennent** : `heldItems.ts` garde le poing du repos sur une arme dans toutes les animations (sauf un bâton qui se range dans le dos), et le poignet du
+  bouclier dans celles qui le tordent (`BENT`). Rien à régler par personnage ; la pose de repos doit donc être bonne.
 - **Marteau et bouclier** : poignets retouchés dans `animationEdits.json` ; au repos le marteau est parallèle au sol.
-- **Mesurer** la distance entre l'arme et le corps sur **tous** les déplacements et les sorts, pas seulement le repos.
-  Viser plus de 0 partout ; 2 à 5 cm dans un pan de manteau sur un pas de côté ne se voient pas.
+- **Bras dans un corps large** : `armSpread` (`appearances.json`) écarte les bras au repos et en déplacement, pas pendant
+  les sorts ni les coups (là, l'onglet Retouche) ; 0 si le modèle est déjà bon. Trop écartés, ils font raides.
+- **Une seule animation qui cloche** : l'onglet Retouche de `animation-lab.html`, image par image, pour ce modèle seulement.
+- **Une démarche ridicule** se voit à la course : la regarder de face et de haut avant tout le reste.
+- **Mesurer**, sur toutes les animations et pas seulement au repos : `node scripts/check-character.mjs <classe> <1|2>`
+  (1 : Aube, 2 : Crépuscule), avec `npm run dev:client` lancé, après `npm run build-appearances`. Une demi-minute à une
+  minute par personnage ; `all` les fait tous. Dans `~/devProject/tripo-out/controles/<classe>-<camp>/` :
+  `poses.jpg` (chaque animation à son pire moment, avec un gros plan du défaut), `tour.jpg` (toutes ses faces, les deux
+  mains, la taille en jeu) et `rapport.md` (de combien l'arme ou l'avant-bras entre dans le corps ; les poses rares à part).
+  - Rouge à partir de 6 cm, jaune à partir de 3 cm. **Le chiffre dit où regarder, l'image décide** : une main posée sous
+    une manche ou un drapé compte, sans se voir ; une épée dans la tête à la course se voit toujours.
+  - `membres.jpg` (s'il y a lieu) : coude ou genou replié, poignet cassé ou vrillé, main ouverte sur son arme, bouclier
+    traversé par le bras qui le tient. À regarder seulement : beaucoup de poignets très tournés passent bien à l'image.
+  - Il ne mesure pas les passages d'une animation à l'autre, la forme des doigts, le tissu étiré ni l'allure.
 
 ## 8. Ce qui se vérifie en jeu
 
-Repos, course, pas de côté, chaque sort, attaque de base, de face, de dos et à la caméra du jeu ; de jour et de nuit ;
-à côté des autres personnages pour la taille ; au salon. Puis types, tests, revue par un agent, documentation.
+- [ ] **Reconnu en une seconde** à la caméra du jeu : classe, camp, et pas confondu avec un autre.
+- [ ] `check-character.mjs` (§ 7) : chaque ligne rouge est corrigée, ou acceptée après avoir regardé l'image.
+- [ ] Repos, course, pas de côté, recul, chaque sort, attaque de base, garde, mort : rien ne traverse, rien ne s'étire.
+- [ ] Les deux mains en gros plan, arme en main, de deux côtés.
+- [ ] Le visage visible d'en haut.
+- [ ] De jour et de nuit, sur le sable et dans l'ombre des murs.
+- [ ] La taille, à côté des cinq autres. Elle ne change que l'apparence, jamais les règles.
+- [ ] Les lumières faites en code (`ITEM_GLOWS`, lune, nuage, monture) s'éteignent à la mort, celle de l'arme aussi quand elle
+      est rangée. La lumière peinte dans la texture, elle, reste.
+- [ ] Le salon, sur ordinateur et sur téléphone (vignette et buste).
+- [ ] Le poids : environ 12 000 triangles et une texture de 1024 (2048 si le visage le demande) ; une arme, 6 000 au plus.
+- [ ] Types, tests, revue par un agent, `npm run assets:push`, documentation. En production, `npm run deploy-assets`
+      puis le commit de `assets-manifest.json`, **avant** de fusionner, avec l'accord du concepteur.
+
+## Les erreurs déjà faites
+
+| Ce qu'on voit | La cause | Ce qu'on fait |
+|---|---|---|
+| Le personnage paraît tassé, sans allure | mêmes proportions exagérées pour tous | § 1, une ou deux zones par classe |
+| Doigts tordus, pouce à l'envers | os de la main mal placés par Tripo | § 6 ter |
+| Le manteau suit les mains | poids des bras sur le tissu | `clean-arms` (§ 3) |
+| Barbe ou robe vrillée | maillage tordu pour tourner le buste | tourner les os, pas le maillage (§ 6 bis) |
+| Épaule déboîtée | main clouée, corps qui se balance | `follow` (§ 6) |
+| Lumière invisible en jeu | sous un bord ou dans une capuche | `brim=`, `band=`, `tip=` (§ 5) |
+| Arme qui disparaît | trop courte ou cachée par le corps | l'allonger, l'écarter (§ 4 et 7) |
+| Bouclier ou manche trop épais | Tripo double les épaisseurs | `depth=`, `reshape-weapon.mjs` |
 
 ## Exemples
 
@@ -156,5 +271,8 @@ Repos, course, pas de côté, chaque sort, attaque de base, de face, de dos et �
 | Arcaniste des Nuées | 2.4 | aucune | `staff 2.25 grip=0.45 haft noglow turning=0.705` |
 | Prêtre des Nuées | 1.5 assis, âne à l'échelle 1.7 | aucune | `staff 1.9 grip=0.45 haft noglow` |
 | Gardien des Nuées | 2.3 | aucune | `hammer 1.2 grip=0.22 haft noglow`, `shield 1.05 depth=0.13 noglow` |
+
+La taille donnée est celle de la première commande : le marteau (1,54 m), la crosse (2,2 m) et le bâton noueux (2,15 m) ont
+ensuite été allongés avec `reshape-weapon.mjs`.
 
 Pour les Ombres précédentes (chapeau, capuche, crête), les réglages sont dans `direction-artistique.md`.

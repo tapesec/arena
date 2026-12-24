@@ -1,10 +1,10 @@
-# Direction artistique des personnages — Win or Wipe
+# Direction artistique des personnages — Twilight Rift
 
 Choix validés en novembre 2026 sur le casting des 10 personnages (5 classes × 2 camps). À relire **avant de générer tout nouveau personnage**, pour qu'il appartienne au même jeu que les autres.
 
 ## Le principe : un même jeu, des personnages singuliers
 
-Tous les personnages partagent le **même style et les mêmes proportions**, mais chacun doit être **reconnaissable au premier coup d'œil** par sa **classe** (sa silhouette) et par son **camp** (son peuple et sa palette). Un nouveau personnage ne doit jamais être une variante de couleur d'un autre : il doit avoir sa propre identité.
+Tous les personnages partagent le **même style**, mais chacun doit être **reconnaissable au premier coup d'œil** par sa **classe** (sa silhouette) et par son **camp** (son peuple et sa palette). Un nouveau personnage ne doit jamais être une variante de couleur d'un autre : il doit avoir sa propre identité.
 
 En vue de dessus, en pleine mêlée, un joueur doit savoir **qui est quoi** et **dans quel camp** sans lire de nom.
 
@@ -14,7 +14,8 @@ En vue de dessus, en pleine mêlée, un joueur doit savoir **qui est quoi** et *
 - Très peu de petits détails, pas de textures bruitées : seules les grandes formes comptent en vue de dessus.
 - Palette limitée à 3 ou 4 couleurs par personnage.
 - Équipement surdimensionné et lisible (casques, épaulières, chapeaux, cols).
-- Proportions semi-réalistes un peu stylisées, **les mêmes pour tous** :
+- Proportions **exagérées selon la classe** depuis le 2026-12-23 (voir `recette-personnages.md`, § 1). Celles d'avant, encore
+  celles du Barde et de la Lame, étaient les mêmes pour tous :
   - jambes courtes, environ un tiers de la hauteur (entrejambe vers 63 % depuis le haut de la tête) ;
   - mains et bottes un peu grosses, tête un peu grosse mais pas « chibi » ;
   - personnages jeunes (ados ou jeunes adultes) côté camp 1.
@@ -143,7 +144,7 @@ dépôt. Les principaux dossiers :
 
 ## Contraintes techniques des modèles
 
-- Pose A : bras tendus vers le bas, écartés d'environ 30°, jambes un peu écartées, vue de face à hauteur des yeux, fond blanc, sans ombre.
+- Pose A : bras tendus vers le bas, écartés d'environ 40°, jambes un peu écartées, vue de face à hauteur des yeux, fond uni clair, sans ombre (consigne complète : `recette-personnages.md`, § 2).
 - **Mains vides** : les armes sont des objets séparés, ajoutés et placés dans l'éditeur d'apparence.
 - Les accessoires collés au corps passent (petites ailes repliées contre le dos), tout ce qui flotte ou pend ne passe pas.
 
@@ -191,7 +192,7 @@ dépôt. Les principaux dossiers :
 - **Nuées** (Aube) : cheveux en une seule masse pleine, dans le modèle (ni fumée ni transparence). Depuis le 2026-12-24 ils **vivent** : ils penchent derrière le mouvement, reviennent en souplesse, respirent, avec une lumière douce à l'intérieur (plus forte la nuit) et de rares éclats. Discret : c'est un nuage, pas une lampe.
   - **Arcaniste** (2026-12-24) : fine et élancée comme celle du Crépuscule, chignon de nuage mauve et rose, manteau violet à liseré d'or, sans planètes autour d'elle. **Bâton planétaire** : long manche sombre, un planétaire en tête qui **tourne**, plus vite pendant un sort. Fichiers `nuees/arcaniste/`.
   - **Gardien** : trapu, crinière et barbe de cumulus dorés, armure crème et or, Marteau et Bouclier au soleil. Fichiers `nuees/gardien/`.
-  - **Prêtre** (2026-12-24) : le vieil ermite à longue barbe de cumulus, crème et or, une auréole de nuage dressée derrière le crâne (elle laisse la tête visible de dessus). Il **monte en amazone** un petit âne couleur de nuit qui vire à l'aube, crinière et queue de nuage rose, oreilles en croissants d'or, un petit soleil qui flotte et tourne entre elles. L'âne marche, galope oreilles en arrière, remue la queue au repos et se couche à la mort. **Crosse** de bois à soleil suspendu, brandie pendant les sorts. Fichiers `nuees/pretre-ane/`.
+  - **Prêtre** (2026-12-24) : le vieil ermite à longue barbe de cumulus, crème et or, une auréole de nuage dressée derrière le crâne (elle laisse la tête visible de dessus). Il **monte en amazone** un petit âne couleur de nuit qui vire à l'aube, crinière et queue de nuage rose, oreilles en croissants d'or, une corne d'or au front. L'âne marche, galope oreilles en arrière, remue la queue au repos et se couche à la mort. **Crosse** de bois à soleil suspendu, brandie pendant les sorts. Fichiers `nuees/pretre-ane/`.
 
 Les spectateurs de l'arène sont vus de loin et nombreux : une fois alignés, `node scripts/lighten-spectators.mjs <modèle.glb>…` les ramène à 3 000 triangles et une texture de 512 px (un modèle déjà allégé est laissé tel quel).
 
