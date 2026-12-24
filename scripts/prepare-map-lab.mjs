@@ -39,6 +39,9 @@ const LIBRARIES = [
   })),
   { pack: "kk-hex", dir: "kaykit-hex", ext: ".gltf", scale: 4, kaykit: true },
   { pack: "lp-env", dir: "lowpoly-env", ext: ".glb", opaque: true },
+  // Structure of the 3v3 sky arena (seating, walls, pillar, starting pen), modelled to exact sizes by
+  // scripts/build-arena-kit.py, which writes them in assets-source/arena-kit/.
+  { pack: "arena-kit", dir: "arena-kit", ext: ".glb", arena: true },
   // Décors générés avec Tripo AI (tripo-out/, copiés dans assets-source/tripo-decor/ sous le nom de la pièce) : modèles
   // d'environ 1 m, centrés sur leur pivot. « tripo » : posés sur le sol (pivot ramené sous la pièce), taille réglée dans
   // l'éditeur ; un pont se marche dessus.
@@ -172,6 +175,18 @@ function kaykitCategory(folder, name) {
 
 const round = (v) => Math.round(v * 1000) / 1000;
 
+// Pieces whose own box would block too much: their blocking parts instead (centre and turn in the frame of the piece,
+// corners before the size of the decor; see mapWalk.ts, decorBoxes). The starting pen of the arena kit is open to the
+// sand: its two side walls, along the edges of its 30° sector, and its back wall (figures from build-arena-kit.py:
+// TRACK 12, PEN_ANGLE 30°, PEN_WALL 0.5, outer wall from 16.06 to 16.66).
+const PEN_EDGE = (15 * Math.PI) / 180;
+const COLLISION_PARTS = {
+  "arena-kit/Enclos_Depart": [
+    ...[-1, 1].map((side) => ({ x: round(side * 3.468), z: -1.906, ry: round(-side * PEN_EDGE), min: [-0.25, 0, -2.33], max: [0.25, 3.18, 2.33] })),
+    { x: 0, z: 0, ry: 0, min: [-4.312, 0, -4.66], max: [4.312, 3.18, -4] },
+  ],
+};
+
 // Regroupe le contenu d'une scène sous un nœud portant le nom de la pièce (comme build-assets.mjs).
 function wrapScene(doc, scene, name) {
   const node = doc.createNode(name);
@@ -183,7 +198,7 @@ function wrapScene(doc, scene, name) {
   return node;
 }
 
-async function buildLibrary({ pack, dir, hearthfold, ext, scale = 1, opaque, kaykit, tripo, textureSize = TEXTURE_SIZE, quality = 90 }) {
+async function buildLibrary({ pack, dir, hearthfold, ext, scale = 1, opaque, kaykit, tripo, arena, textureSize = TEXTURE_SIZE, quality = 90 }) {
   const files = (await readdir(path.join(SOURCE, dir), { recursive: true }))
     .filter((f) => f.endsWith(ext ?? (hearthfold ? ".glb" : ".gltf")))
     .sort();
@@ -216,7 +231,9 @@ async function buildLibrary({ pack, dir, hearthfold, ext, scale = 1, opaque, kay
     };
     const size = bounds.max.map((v, i) => round(v - bounds.min[i]));
     const folder = path.dirname(file);
-    let category = tripo
+    let category = arena
+      ? "arène"
+      : tripo
       ? "créations Tripo"
       : kaykit
       ? kaykitCategory(folder, name)
@@ -238,7 +255,8 @@ async function buildLibrary({ pack, dir, hearthfold, ext, scale = 1, opaque, kay
       category,
       min: bounds.min.map(round),
       max: bounds.max.map(round),
-      collision: defaultCollision(name, category, size, bounds.min, bounds.max, hearthfold, kaykit || opaque || tripo),
+      collision: defaultCollision(name, category, size, bounds.min, bounds.max, hearthfold, kaykit || opaque || tripo || arena),
+      ...(COLLISION_PARTS[`${pack}/${name}`] && { parts: COLLISION_PARTS[`${pack}/${name}`] }),
     });
     if (!doc) {
       doc = part;

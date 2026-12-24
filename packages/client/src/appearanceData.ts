@@ -1,6 +1,7 @@
 import catalogJson from "./appearanceCatalog.json";
 import {
   validArmSpread,
+  validWristTwist,
   validBrightness,
   PAIRED_SOCKETS,
   WEAPON_SLOTS,
@@ -24,7 +25,7 @@ import {
 // Catalogue des modèles de l'éditeur d'apparence (scripts/prepare-appearance-lab.mjs), lu seulement par
 // animation-lab.html : le jeu n'embarque pas cette liste.
 
-export interface CatalogBody {
+interface CatalogBody {
   id: string;
   race: string;
   gender: string;
@@ -32,7 +33,7 @@ export interface CatalogBody {
   skinMaterial?: string;
   skins?: string[];
 }
-export interface CatalogPart {
+interface CatalogPart {
   id: string;
   gender: string;
   outfit: string;
@@ -44,14 +45,14 @@ export interface ColorZone {
   id: string;
   color: string;
 }
-export interface CatalogWeapon {
+interface CatalogWeapon {
   id: string;
   pack: string;
   name: string;
   file: string;
   colors: ColorZone[];
 }
-export interface CatalogAccessory {
+interface CatalogAccessory {
   id: string;
   socket: Socket;
   file: string;
@@ -112,6 +113,8 @@ export function sanitizedAppearance(appearance: Appearance): Appearance {
     itemColors: Object.keys(itemColors).length ? itemColors : undefined,
     brightness: validBrightness(appearance.brightness),
     armSpread: validArmSpread(appearance.armSpread),
+    wristRight: validWristTwist(appearance.wristRight),
+    wristLeft: validWristTwist(appearance.wristLeft),
   };
 }
 

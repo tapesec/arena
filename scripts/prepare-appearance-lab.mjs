@@ -43,6 +43,8 @@ const WEAPON_PACKS = [
   { pack: "Medieval Weapons", dir: "weapons-fbx/medieval-weapons", ext: ".fbx" },
   { pack: "RPG Asset Pack", dir: "weapons-fbx/rpg-asset-pack", ext: ".fbx" },
   { pack: "Ultimate RPG Items", dir: "weapons-fbx/ultimate-rpg-items", ext: ".fbx" },
+  // Nos armes modélisées avec Tripo (scripts/prepare-tripo-weapon.mjs), tenues comme celles du jeu.
+  { pack: "Twilight Rift", dir: "weapons-tripo", ext: ".glb" },
 ];
 // Objets du pack Hearthfold qui ne se tiennent pas en main (posés au sol).
 const NOT_HELD = /Sword_InStone|Bolts_Bundle|Quiver_Full|Scabbard/;

@@ -1,6 +1,9 @@
 import { CONTROL_RULES } from "./controlRules";
 import { BOSS_RANGE_MAX } from "./controlZones";
-import { MELEE_RANGE, NEAR_SIGHT_FACTOR, SNARE_SLOW, SPELL_RANGE, type ResourceType } from "./combat";
+import { MELEE_RANGE, NEAR_SIGHT_FACTOR, SNARE_SLOW, SPELL_RANGE, type AbilityNature } from "./combat";
+import { PLAYER_RADIUS } from "./constants";
+import { forwardOf, type Position } from "./movement";
+import type { SummonId } from "./classes";
 
 // À qui s'applique la compétence :
 // - enemy : la cible actuelle, qui doit être un ennemi vivant
@@ -31,20 +34,33 @@ export type AbilityEffect =
   | { type: "resurrect"; hpRatio: number }
   // Buff permanent, jusqu'à la mort du lanceur ou de la cible ; sans cumul.
   | { type: "buff"; buff: "buffHp" | "buffStrength" | "buffDexterity" }
-  | { type: "status"; status: "evasion" | "rage" | "concentration" | "bubble" | "arcanePower" | "sprint"; duration: number }
-  // Silence : la cible ne peut plus lancer de sort (compétences à mana) ; son incantation est interrompue (sauf
+  | {
+      type: "status";
+      status: "evasion" | "rage" | "concentration" | "bubble" | "arcanePower" | "sprint" | "spellReflect";
+      duration: number;
+    }
+  // Silence : la cible ne peut plus lancer de sort (compétences magiques) ; son incantation est interrompue (sauf
   // Concentration). Ni cassé par les dégâts, ni retiré par le Réveil, pas d'immunité ensuite.
   | { type: "silence"; duration: number }
   // Affaiblissement de la cible : soins reçus réduits (Gangrène), dégâts de mêlée reçus augmentés (Brise armure).
   | { type: "debuff"; debuff: "gangrene" | "armorBroken"; duration: number }
   // Vision réduite : portée des sorts de la cible réduite (voir NEAR_SIGHT_FACTOR).
   | { type: "nearSight"; duration: number }
-  // Oubli : le prochain sort de la cible (fini pendant l'effet) n'a aucun effet ; mana dépensé, recharge lancée.
+  // Oubli : le prochain sort de la cible (fini pendant l'effet) n'a aucun effet ; recharge lancée.
   | { type: "oblivion"; duration: number }
   // Ballade rythmée : tous les alliés, quelle que soit leur distance, courent plus vite et sont immunisés aux effets
   // de mobilité (root, snare), retirés au passage ; chacun la perd dès qu'il agit (se déplacer ne compte pas).
   | { type: "ballad"; duration: number }
-  | { type: "guard" }
+  // Guard (rule of 2026-12-20): for duration seconds, every melee hit on an ally (not the Guardian) within radius meters
+  // of the Guardian is blocked, moving or not.
+  | { type: "guardZone"; radius: number; duration: number }
+  // Ice Wall (2026-12-20): a straight wall of ice raised in front of the caster, from "from" meters ahead of its feet
+  // to "from + length", "thickness" meters thick, for duration seconds. Nobody walks or charges through it; leaps,
+  // throws and teleports go over it (see iceWalls.ts).
+  | { type: "iceWall"; from: number; length: number; thickness: number; duration: number }
+  // Summons count units of a kind next to the caster for duration seconds: they rush to the caster's target, follow it
+  // and attack it (see server/src/combat/Summons.ts). Any hit kills one.
+  | { type: "summon"; unit: SummonId; count: number; duration: number }
   | { type: "intercept"; duration: number }
   // Active ou coupe le chant (un seul à la fois par Barde : en lancer un coupe l'autre).
   | { type: "toggleSong" }
@@ -53,7 +69,47 @@ export type AbilityEffect =
   | { type: "taunt"; duration: number }
   // Immunité aux contrôles magiques (et retrait de ceux déjà en place).
   | { type: "rallyCry"; duration: number }
-  | { type: "rampart"; duration: number };
+  | { type: "rampart"; duration: number }
+  // --- Priest catalogue for the 3v3 format (2026-12-17) ---
+  // The caster's next spell with a cast time, within duration seconds, is instant.
+  | { type: "quicken"; duration: number }
+  // count hits of amount damage each, interval seconds apart (the first at once).
+  | { type: "strikes"; count: number; amount: number; interval: number }
+  // Shield on an ally: absorbs amount damage, for duration seconds at most.
+  | { type: "absorb"; amount: number; duration: number }
+  // The zone bursts delay seconds after the cast, where the target stood (it can be walked out of): damage, and the
+  // enemies caught are thrown height meters up for airTime seconds.
+  | { type: "eruption"; delay: number; damage: number; height: number; airTime: number }
+  // The target misses its weapon hits.
+  | { type: "blind"; duration: number }
+  // The target can move but neither attack nor cast; damage does not end it.
+  | { type: "pacify"; duration: number }
+  // Hauls an ally to the caster in a bell-shaped arc; it lands stop meters from the caster.
+  | { type: "rescue"; stop: number; height: number; airTime: number }
+  // Teleports the caster distance meters the way it is moving (the way it faces when standing still).
+  | { type: "blink"; distance: number }
+  // A halo left on the ground where the caster stands: it heals the allies within radius meters by amount, now and
+  // then every interval seconds, for duration seconds in all (so duration / interval times).
+  | { type: "haloHeal"; amount: number; radius: number; duration: number; interval: number }
+  // --- Guardian catalogue for the 3v3 format (2026-12-16) ---
+  // Throws the target straight away from the caster, in a bell-shaped arc: distance meters back, height meters up at
+  // the top, in airTime seconds (see knockbackArc). Against a wall or a pillar, a short stun.
+  | { type: "knockback"; distance: number; height: number; airTime: number; wallStun: number }
+  // A grappling hook flies flight seconds to the target, then drags it to the caster in tugs jerks over duration
+  // seconds; the target ends stop meters from the caster (see pullProgress).
+  | { type: "pull"; flight: number; stop: number; tugs: number; duration: number }
+  // The caster jumps to the targeted ally in a bell-shaped arc (height meters up at the top, airTime seconds) and lands
+  // landing meters short of it, facing it (see leapArc).
+  | { type: "leap"; landing: number; height: number; airTime: number }
+  // Once landed, for duration seconds: a cone in front of the caster (angle degrees wide, length meters long, turning
+  // with the caster). Every melee hit on an ally whose body is in the cone, even partly, is blocked (see inGuardCone).
+  | { type: "guardCone"; angle: number; length: number; duration: number }
+  // The caster takes this share of the damage dealt to the target, in its place.
+  | { type: "sacrifice"; share: number; duration: number }
+  // The target's hand-held weapons are knocked distance meters behind it (away from the attacker): no weapon hit nor
+  // technique until it walks within pickupRadius meters of them, or they come back by themselves after duration
+  // seconds (see disarmDrop, reachesWeapons).
+  | { type: "disarm"; duration: number; distance: number; pickupRadius: number };
 
 export interface AbilityDef {
   id: string;
@@ -62,8 +118,9 @@ export interface AbilityDef {
   description: string;
   // Temps d'incantation en secondes ; 0 = instantané.
   castTime: number;
-  resource: ResourceType;
-  cost: number;
+  // Nature of the ability: magic (spells: silence, Oblivion, Rally Cry…) or physical. Abilities cost nothing: only
+  // their cooldown and the global cooldown pace them.
+  nature: AbilityNature;
   range: number;
   // Distance minimale à la cible (Charge).
   minRange?: number;
@@ -72,8 +129,8 @@ export interface AbilityDef {
   target: AbilityTarget;
   // Compétence ultime (une par classe, longue recharge), signalée sur l'écran de choix.
   ultimate?: boolean;
-  // Technique de mêlée : elle part à l'appui (dès le contact si la cible est loin), en plus des coups d'arme ; une
-  // recharge commune (TECHNIQUE_GCD) espace les techniques. Peut être esquivée, bloquée, et profite du buff de force
+  // Technique de mêlée : elle part à l'appui (dès le contact si la cible est loin), en plus des coups d'arme ; le
+  // global cooldown espace les techniques. Peut être esquivée, bloquée, et profite du buff de force
   // et des critiques.
   melee?: boolean;
   // Position exigée par rapport à la cible.
@@ -90,6 +147,20 @@ export interface AbilityDef {
   // Zone d'effet : autour de la cible pour une compétence visant un ennemi, autour du lanceur sinon. Une compétence
   // qui ressuscite touche les alliés morts de la zone.
   radius?: number;
+  // Reactive technique: only usable within REACTIVE_WINDOW seconds of a block by the caster (its own shield, or its
+  // guard cone).
+  reactive?: "block";
+  // Seconds between the use of the ability and its effects (a thrown weapon leaves at the end of the gesture): the
+  // cost and the cooldown are taken at once. Kept equal to the length of its gesture (see visualTuning.test.ts).
+  release?: number;
+  // Aimed by the player (the Ice Wall, since 2026-12-20): a direction drawn from the caster before casting (held thumb
+  // on mobile, a click on desktop), sent with the ability; without one, straight ahead.
+  aimed?: boolean;
+  // Needs the weapon in hand: refused while disarmed (melee techniques are too).
+  weapon?: boolean;
+  // Draft: defined so the editor lists it and its icon, texts, animations and effects can be worked on, but its rules
+  // are not written on the server yet: the server refuses it (see CombatSystem.useAbility).
+  draft?: boolean;
   effects: AbilityEffect[];
 }
 
@@ -100,23 +171,22 @@ const list: AbilityDef[] = [
   {
     id: "guard",
     name: "Garde",
-    description:
-      "75 % de chances de bloquer les attaques de mêlée visant l'allié protégé (à 4 m au plus), quand l'allié et le Gardien sont immobiles. Relancer sur le même allié retire la protection.",
+    description: "Pendant 5 s, le Gardien bloque tous les coups au corps à corps portés aux alliés à 8 m de lui, même en mouvement.",
     castTime: 0,
-    resource: "endurance",
-    cost: 15,
-    range: 10,
-    cooldown: 0,
-    target: "otherAlly",
-    effects: [{ type: "guard" }],
+    nature: "physical",
+    range: 0,
+    // Values of 2026-12-20 (was: a lasting guard on one ally, 75 % of blocks, both standing still; the zone went from
+    // 4 to 8 m the same day), provisional.
+    cooldown: 20,
+    target: "self",
+    effects: [{ type: "guardZone", radius: 8, duration: 5 }],
   },
   {
     id: "intercept",
     name: "Interception",
     description: "Encaisse à la place d'un allié le prochain coup qui le vise (10 s, à 4 m au plus).",
     castTime: 0,
-    resource: "endurance",
-    cost: 25,
+    nature: "physical",
     range: 20,
     cooldown: 10,
     target: "otherAlly",
@@ -127,8 +197,7 @@ const list: AbilityDef[] = [
     name: "Coup de bouclier",
     description: "Stun 2 s. Technique de mêlée : part aussitôt.",
     castTime: 0,
-    resource: "endurance",
-    cost: 40,
+    nature: "physical",
     range: MELEE_RANGE,
     cooldown: 10,
     target: "enemy",
@@ -141,8 +210,7 @@ const list: AbilityDef[] = [
     description:
       "Fonce sur un ennemi entre 10 et 30 m. À l'arrivée : 100 dégâts et stun 4 s, impossibles à esquiver ou bloquer, même sur une cible immunisée au stun.",
     castTime: 0,
-    resource: "endurance",
-    cost: 30,
+    nature: "physical",
     range: SPELL_RANGE,
     minRange: 10,
     cooldown: 20,
@@ -154,10 +222,9 @@ const list: AbilityDef[] = [
     name: "Coup puissant",
     description: "100 dégâts, en plus du coup d'arme, quelle que soit la position. Technique de mêlée : part aussitôt.",
     castTime: 0,
-    resource: "endurance",
-    cost: 20,
+    nature: "physical",
     range: MELEE_RANGE,
-    cooldown: 0,
+    cooldown: 3,
     target: "enemy",
     melee: true,
     effects: [{ type: "damage", amount: 100 }],
@@ -168,8 +235,7 @@ const list: AbilityDef[] = [
     description:
       "Pendant 6 s, la cible inflige 50 % de dégâts en moins à tout autre que le Gardien. Sur le coup, elle s'arrête net, son incantation est interrompue, son attaque s'arrête et elle se tourne vers le Gardien.",
     castTime: 0,
-    resource: "endurance",
-    cost: 30,
+    nature: "physical",
     range: SPELL_RANGE,
     cooldown: 20,
     target: "enemy",
@@ -180,8 +246,7 @@ const list: AbilityDef[] = [
     name: "Cri de ralliement",
     description: "Le Gardien et les alliés à 20 m sont immunisés aux contrôles magiques pendant 6 s ; ceux déjà en place sont retirés.",
     castTime: 0,
-    resource: "endurance",
-    cost: 30,
+    nature: "physical",
     range: 0,
     cooldown: 60,
     target: "self",
@@ -193,10 +258,9 @@ const list: AbilityDef[] = [
     name: "Frappe handicapante",
     description: "100 dégâts, en plus du coup d'arme, et snare pendant 8 s. Dans le dos de la cible. Technique de mêlée : part aussitôt.",
     castTime: 0,
-    resource: "endurance",
-    cost: 15,
+    nature: "physical",
     range: MELEE_RANGE,
-    cooldown: 0,
+    cooldown: 5,
     target: "enemy",
     melee: true,
     position: "back",
@@ -212,21 +276,120 @@ const list: AbilityDef[] = [
     description:
       "Pendant 10 s, le Gardien et les alliés à 30 m de lui ne subissent aucune attaque de mêlée. Le Gardien ne peut plus rien faire ; l'effet s'arrête s'il meurt ou s'il est mez ou stun.",
     castTime: 0,
-    resource: "endurance",
-    cost: 50,
+    nature: "physical",
     range: 0,
     cooldown: 180,
     target: "self",
     effects: [{ type: "rampart", duration: 10 }],
   },
+  // Guardian catalogue for the 3v3 format (2026-12-16, see gdd-3v3.md): to unlock, not on its bar yet; every value
+  // is provisional.
+  {
+    id: "batteringRam",
+    name: "Coup de bélier",
+    description:
+      "50 dégâts, projette la cible en l'air 8 m en arrière et interrompt son incantation. Contre un mur ou un pilier : stun 1,5 s.",
+    castTime: 0,
+    nature: "physical",
+    range: MELEE_RANGE,
+    cooldown: 15,
+    target: "enemy",
+    meleeStrike: true,
+    effects: [
+      { type: "damage", amount: 50 },
+      { type: "knockback", distance: 8, height: 3, airTime: 0.8, wallStun: 1.5 },
+    ],
+  },
+  {
+    id: "chainPull",
+    name: "Chaîne",
+    description: "Lance un grappin sur un ennemi entre 6 et 20 m et le ramène par à-coups jusqu'au Gardien.",
+    castTime: 0,
+    nature: "physical",
+    range: 20,
+    minRange: 6,
+    cooldown: 30,
+    target: "enemy",
+    effects: [{ type: "pull", flight: 0.3, stop: 2, tugs: 3, duration: 0.9 }],
+  },
+  {
+    id: "protectiveLeap",
+    name: "Bond protecteur",
+    description:
+      "Saute vers un allié et atterrit à côté de lui. Pendant 5 s, le Gardien bloque tous les coups au corps à corps portés aux alliés qui se tiennent dans le cône devant lui.",
+    castTime: 0,
+    nature: "physical",
+    range: 20,
+    cooldown: 15,
+    target: "otherAlly",
+    effects: [
+      { type: "leap", landing: 1.5, height: 2.5, airTime: 0.7 },
+      { type: "guardCone", angle: 90, length: 5, duration: 5 },
+    ],
+  },
+  {
+    id: "spellReflect",
+    name: "Renvoi de sort",
+    description: "Pendant 5 s, tout sort qui vise le Gardien repart sur son lanceur, dégâts et effets négatifs compris.",
+    castTime: 0,
+    nature: "physical",
+    range: 0,
+    cooldown: 30,
+    target: "self",
+    effects: [{ type: "status", status: "spellReflect", duration: 5 }],
+  },
+  {
+    id: "sacrificeLink",
+    name: "Lien de sacrifice",
+    description: "Pendant 8 s, le Gardien subit à la place d'un allié 30 % des dégâts qu'il reçoit.",
+    castTime: 0,
+    nature: "physical",
+    range: 20,
+    cooldown: 30,
+    target: "otherAlly",
+    effects: [{ type: "sacrifice", share: 0.3, duration: 8 }],
+  },
+  {
+    id: "riposte",
+    name: "Riposte",
+    description:
+      "Après un blocage au bouclier : 120 dégâts et désarme la cible. Ses armes volent 3 m derrière elle : ni coup d'arme ni technique tant qu'elle n'a pas marché dessus, ou pendant 5 s. Technique de mêlée : part aussitôt.",
+    castTime: 0,
+    nature: "physical",
+    range: MELEE_RANGE,
+    cooldown: 5,
+    target: "enemy",
+    melee: true,
+    reactive: "block",
+    effects: [
+      { type: "damage", amount: 120 },
+      { type: "disarm", duration: 5, distance: 3, pickupRadius: 1 },
+    ],
+  },
+  {
+    id: "weaponThrow",
+    name: "Lancer d'arme",
+    description: "Lance son arme sur un ennemi à 20 m au plus, sans incantation : 200 dégâts et snare 4 s.",
+    castTime: 0,
+    nature: "physical",
+    range: 20,
+    cooldown: 12,
+    target: "enemy",
+    release: 1.33,
+    weapon: true,
+    effects: [
+      { type: "damage", amount: 200 },
+      { type: "snare", slow: SNARE_SLOW, duration: 4 },
+    ],
+  },
   // --- Arcaniste ---
   {
     id: "firebolt",
-    name: "Trait de feu",
+    // "Fireball" since 2026-12-20 (the 3v3 bar of the Arcanist; redrawn in the style of the spells).
+    name: "Boule de feu",
     description: "Projectile de feu : 250 dégâts.",
-    castTime: 2,
-    resource: "mana",
-    cost: 100,
+    castTime: 1.5,
+    nature: "magic",
     range: SPELL_RANGE,
     cooldown: 0,
     target: "enemy",
@@ -238,10 +401,9 @@ const list: AbilityDef[] = [
     name: "Déflagration",
     description: "Explosion autour de soi, sans cible : 450 dégâts au centre, jusqu'à 100 au bord, sur les ennemis à 7 m.",
     castTime: 2,
-    resource: "mana",
-    cost: 150,
+    nature: "magic",
     range: 0,
-    cooldown: 0,
+    cooldown: 5,
     target: "enemiesAround",
     radius: 7,
     school: "fire",
@@ -250,10 +412,9 @@ const list: AbilityDef[] = [
   {
     id: "concentration",
     name: "Concentration",
-    description: "Le prochain sort ne peut pas être interrompu.",
+    description: "Le prochain sort ne peut pas être interrompu, et les coups ne font pas reculer son incantation.",
     castTime: 0,
-    resource: "mana",
-    cost: 0,
+    nature: "magic",
     range: 0,
     // 30 s (au lieu de 90, décidé le 2026-11-19) : un lanceur pris pour cible peut s'en servir à chaque combat.
     cooldown: 30,
@@ -265,10 +426,9 @@ const list: AbilityDef[] = [
     name: "Trait de givre",
     description: "Projectile de givre : 150 dégâts, et ralentit la cible de 40 % pendant 4 s.",
     castTime: 2,
-    resource: "mana",
-    cost: 100,
+    nature: "magic",
     range: SPELL_RANGE,
-    cooldown: 0,
+    cooldown: 3,
     target: "enemy",
     school: "frost",
     effects: [
@@ -281,10 +441,9 @@ const list: AbilityDef[] = [
     name: "Near sight",
     description: `Pendant 15 s, la portée des sorts de la cible est réduite de ${Math.round((1 - NEAR_SIGHT_FACTOR) * 100)} %.`,
     castTime: 1.5,
-    resource: "mana",
-    cost: 100,
+    nature: "magic",
     range: SPELL_RANGE,
-    cooldown: 0,
+    cooldown: 12,
     target: "enemy",
     effects: [{ type: "nearSight", duration: 15 }],
   },
@@ -293,10 +452,9 @@ const list: AbilityDef[] = [
     name: "Brûlure",
     description: "La cible brûle : 400 dégâts en 10 s (40 par seconde). Libère du mez et du root, mais n'interrompt pas l'incantation.",
     castTime: 2,
-    resource: "mana",
-    cost: 200,
+    nature: "magic",
     range: SPELL_RANGE,
-    cooldown: 0,
+    cooldown: 8,
     target: "enemy",
     school: "fire",
     effects: [{ type: "dot", amount: 400, duration: 10 }],
@@ -304,14 +462,17 @@ const list: AbilityDef[] = [
   {
     id: "frostNova",
     name: "Nova de givre",
-    description: "Enracine 12 s les ennemis à 15 m autour de soi : ils repartent lentement, puis à pleine vitesse. Les dégâts les libèrent.",
-    castTime: 1.5,
-    resource: "mana",
-    cost: 200,
+    description: "Instantanée : enracine 12 s les ennemis à 7 m autour de soi ; ils repartent lentement, puis à pleine vitesse. Les dégâts les libèrent.",
+    // Instant since 2026-12-20 (was 1.5 s of cast).
+    castTime: 0,
+    // The roots take hold when the hands strike (the end of the gesture, see animationTuning.json).
+    release: 0.39,
+    nature: "magic",
     range: 0,
-    cooldown: 60,
+    cooldown: 30,
     target: "enemiesAround",
-    radius: 15,
+    // 7 m since 2026-12-20 (was 15 m, then 10 m).
+    radius: 7,
     school: "frost",
     effects: [{ type: "cc", cc: "root", duration: 12 }],
   },
@@ -321,8 +482,7 @@ const list: AbilityDef[] = [
     name: "Puissance arcanique",
     description: "Pendant 15 s, tous les sorts de dégâts de l'Arcaniste sont critiques (× 1,5).",
     castTime: 0,
-    resource: "mana",
-    cost: 400,
+    nature: "magic",
     range: 0,
     cooldown: 180,
     target: "self",
@@ -334,13 +494,45 @@ const list: AbilityDef[] = [
     name: "Gel",
     description: "Enracine la cible 10 s : elle repart lentement, puis à pleine vitesse. Les dégâts la libèrent.",
     castTime: 1.5,
-    resource: "mana",
-    cost: 60,
+    nature: "magic",
     range: SPELL_RANGE,
-    cooldown: 0,
+    cooldown: 12,
     target: "enemy",
     school: "frost",
     effects: [{ type: "cc", cc: "root", duration: 10 }],
+  },
+  // --- Arcanist catalogue for the 3v3 format (2026-12-20) ---
+  // Ice Wall: the staff strikes the ground and a wall of ice runs straight ahead of the Arcanist. release: the moment
+  // the staff hits the ground in its gesture.
+  {
+    id: "iceWall",
+    name: "Mur de glace",
+    description:
+      "Instantané : le bâton frappe le sol et un mur de glace de 10 m se dresse droit devant soi pendant 10 s. Personne ne le traverse en marchant ni en chargeant ; on le franchit en sautant, projeté ou téléporté.",
+    castTime: 0,
+    nature: "magic",
+    range: 0,
+    cooldown: 30,
+    target: "self",
+    school: "frost",
+    release: 0.36,
+    aimed: true,
+    effects: [{ type: "iceWall", from: 0.5, length: 10, thickness: 0.8, duration: 10 }],
+  },
+  // Fire Elementals: three little flying balls of fire rush to the target, follow it and throw fireballs at it from up
+  // close (see the fireElemental unit and elementalBolt). Any hit kills one.
+  {
+    id: "fireElementals",
+    name: "Élémentaires de feu",
+    description:
+      "Invoque trois élémentaires de feu pour 20 s : ils foncent sur la cible, la suivent et lui lancent des boules de feu à 5 m au plus (30 dégâts chacune). N'importe quel coup en tue un.",
+    castTime: 1.5,
+    nature: "magic",
+    range: SPELL_RANGE,
+    cooldown: 45,
+    target: "enemy",
+    school: "fire",
+    effects: [{ type: "summon", unit: "fireElemental", count: 3, duration: 20 }],
   },
   // Bulle (comme le bladeturn de DAoC) : absorbe entièrement le prochain coup de mêlée, puis disparaît.
   {
@@ -348,8 +540,7 @@ const list: AbilityDef[] = [
     name: "Bulle",
     description: "Sur soi : absorbe entièrement le prochain coup de mêlée, effets compris, puis disparaît. Ne protège pas des sorts.",
     castTime: 2,
-    resource: "mana",
-    cost: 80,
+    nature: "magic",
     range: 0,
     cooldown: 10,
     target: "self",
@@ -361,10 +552,9 @@ const list: AbilityDef[] = [
     name: "Soin",
     description: "Rend 300 points de vie à un allié (à soi, sans allié ciblé).",
     castTime: 2,
-    resource: "mana",
-    cost: 80,
+    nature: "magic",
     range: SPELL_RANGE,
-    cooldown: 0,
+    cooldown: 2,
     target: "ally",
     effects: [{ type: "heal", amount: 300 }],
   },
@@ -373,8 +563,7 @@ const list: AbilityDef[] = [
     name: "Soin instantané",
     description: "Rend aussitôt 200 points de vie à un allié.",
     castTime: 0,
-    resource: "mana",
-    cost: 60,
+    nature: "magic",
     range: SPELL_RANGE,
     cooldown: 180,
     target: "ally",
@@ -386,10 +575,9 @@ const list: AbilityDef[] = [
     description:
       "Rend 900 points de vie répartis entre les alliés à 30 m (Prêtre compris), selon les points de vie qui manquent à chacun. Le surplus est perdu.",
     castTime: 3,
-    resource: "mana",
-    cost: 300,
+    nature: "magic",
     range: 0,
-    cooldown: 0,
+    cooldown: 10,
     target: "self",
     radius: 30,
     effects: [{ type: "splitHeal", amount: 900 }],
@@ -399,8 +587,7 @@ const list: AbilityDef[] = [
     name: "Buff de vie",
     description: "+200 points de vie maximum, jusqu'à la mort du Prêtre ou de la cible.",
     castTime: 2,
-    resource: "mana",
-    cost: 50,
+    nature: "magic",
     range: SPELL_RANGE,
     cooldown: 0,
     target: "ally",
@@ -411,8 +598,7 @@ const list: AbilityDef[] = [
     name: "Buff de puissance",
     description: "+15 % de dégâts (mêlée et sorts) et de soins, jusqu'à la mort du Prêtre ou de la cible.",
     castTime: 2,
-    resource: "mana",
-    cost: 50,
+    nature: "magic",
     range: SPELL_RANGE,
     cooldown: 0,
     target: "ally",
@@ -423,10 +609,9 @@ const list: AbilityDef[] = [
     name: "Résurrection",
     description: "Relève un allié mort à 50 % de vie, sans aucun buff.",
     castTime: 4,
-    resource: "mana",
-    cost: 300,
+    nature: "magic",
     range: SPELL_RANGE,
-    cooldown: 0,
+    cooldown: 10,
     target: "deadAlly",
     effects: [{ type: "resurrect", hpRatio: 0.5 }],
   },
@@ -436,10 +621,9 @@ const list: AbilityDef[] = [
     description:
       "Rend 500 points de vie en 10 s à un allié, un tic par seconde. Relancé, il repart de zéro ; ceux de plusieurs Prêtres se cumulent.",
     castTime: 2,
-    resource: "mana",
-    cost: 100,
+    nature: "magic",
     range: SPELL_RANGE,
-    cooldown: 0,
+    cooldown: 4,
     target: "ally",
     effects: [{ type: "hot", amount: 500, duration: 10 }],
   },
@@ -449,24 +633,123 @@ const list: AbilityDef[] = [
     name: "Intervention divine",
     description: "Relève tous les alliés morts à 30 m à 50 % de vie, sans aucun buff.",
     castTime: 5,
-    resource: "mana",
-    cost: 500,
+    nature: "magic",
     range: 0,
     cooldown: 180,
     target: "self",
     radius: 30,
     effects: [{ type: "resurrect", hpRatio: 0.5 }],
   },
+  // Priest catalogue for the 3v3 format (2026-12-17, see gdd-3v3.md): damage, control and movement. To unlock,
+  // not on its bar yet; every value is provisional.
+  {
+    id: "smite",
+    name: "Châtiment",
+    description: "Trois éclairs frappent la cible : 120 dégâts chacun. Le prochain sort lancé dans les 5 s est instantané.",
+    castTime: 2,
+    nature: "magic",
+    range: 25,
+    cooldown: 6,
+    target: "enemy",
+    effects: [
+      { type: "strikes", count: 3, amount: 120, interval: 0.3 },
+      { type: "quicken", duration: 5 },
+    ],
+  },
+  {
+    id: "divineShield",
+    name: "Bouclier divin",
+    description: "Pose sur un allié un bouclier qui absorbe 500 points de dégâts, pendant 10 s au plus.",
+    castTime: 0,
+    nature: "magic",
+    range: SPELL_RANGE,
+    cooldown: 20,
+    target: "ally",
+    effects: [{ type: "absorb", amount: 500, duration: 10 }],
+  },
+  {
+    id: "lightPillar",
+    name: "Colonne de lumière",
+    description:
+      "Marque le sol sous un ennemi : 1,2 s plus tard, une colonne de lumière y éclate sur 4 m. 250 dégâts, et les ennemis touchés sont projetés en l'air.",
+    castTime: 1,
+    nature: "magic",
+    range: 25,
+    cooldown: 15,
+    target: "enemy",
+    radius: 4,
+    effects: [{ type: "eruption", delay: 1.2, damage: 250, height: 2.5, airTime: 0.8 }],
+  },
+  {
+    id: "blind",
+    name: "Aveuglement",
+    description: "Éclair aveuglant : la cible rate ses coups d'arme et ses traits pendant 3 s.",
+    castTime: 0,
+    nature: "magic",
+    range: 20,
+    cooldown: 20,
+    target: "enemy",
+    effects: [{ type: "blind", duration: 3 }],
+  },
+  {
+    id: "wordOfRest",
+    name: "Mot de repos",
+    description: "Pacifie un ennemi 4 s : il peut se déplacer, mais ni attaquer ni lancer de sort. Les dégâts ne le réveillent pas.",
+    castTime: 1,
+    nature: "magic",
+    range: 20,
+    cooldown: 25,
+    target: "enemy",
+    effects: [{ type: "pacify", duration: 4 }],
+  },
+  {
+    id: "holyShockwave",
+    name: "Onde de choc sacrée",
+    description: "Repousse de 12 m tous les ennemis à 5 m autour du Prêtre et interrompt leurs incantations.",
+    castTime: 0,
+    nature: "magic",
+    range: 0,
+    cooldown: 20,
+    target: "enemiesAround",
+    radius: 5,
+    // 12 m since 2026-12-20 (6 m did not throw far enough), a longer and higher flight to keep its pace.
+    effects: [{ type: "knockback", distance: 12, height: 2.5, airTime: 0.8, wallStun: 0 }],
+  },
+  {
+    id: "faithCall",
+    name: "Appel de la foi",
+    description: "Attire un allié jusqu'au Prêtre, en cloche : il atterrit à 2 m de lui.",
+    castTime: 1.2,
+    nature: "magic",
+    range: 20,
+    cooldown: 30,
+    target: "otherAlly",
+    effects: [{ type: "rescue", stop: 2, height: 2.5, airTime: 0.7 }],
+  },
+  {
+    id: "lightStep",
+    name: "Pas de lumière",
+    description: "Téléporte le Prêtre 8 m dans la direction de son déplacement. Un halo reste 3 s au départ : 50 points de vie par seconde aux alliés à 5 m.",
+    castTime: 0,
+    nature: "magic",
+    range: 0,
+    cooldown: 15,
+    target: "self",
+    effects: [
+      { type: "haloHeal", amount: 50, radius: 5, duration: 3, interval: 1 },
+      { type: "blink", distance: 8 },
+    ],
+  },
+
   // --- Barde ---
   {
     id: "mez",
     name: "Mez ciblé",
     description: "Endort la cible 10 s. Les dégâts la réveillent.",
     castTime: 2,
-    resource: "mana",
-    cost: 100,
+    nature: "magic",
     range: SPELL_RANGE,
-    cooldown: 0,
+    cooldown: 8,
     target: "enemy",
     effects: [{ type: "cc", cc: "mez", duration: 10 }],
   },
@@ -475,10 +758,9 @@ const list: AbilityDef[] = [
     name: "Réveil",
     description: "Retire le mez d'un allié (pas le stun).",
     castTime: 1,
-    resource: "mana",
-    cost: 50,
+    nature: "magic",
     range: SPELL_RANGE,
-    cooldown: 0,
+    cooldown: 4,
     target: "otherAlly",
     effects: [{ type: "cleanse" }],
   },
@@ -487,10 +769,9 @@ const list: AbilityDef[] = [
     name: "Mez de zone",
     description: "Endort 10 s la cible et les ennemis à 10 m d'elle. Les dégâts les réveillent.",
     castTime: 2,
-    resource: "mana",
-    cost: 100,
+    nature: "magic",
     range: SPELL_RANGE,
-    cooldown: 0,
+    cooldown: 15,
     target: "enemy",
     radius: 10,
     effects: [{ type: "cc", cc: "mez", duration: 10 }],
@@ -498,12 +779,11 @@ const list: AbilityDef[] = [
   {
     id: "silence",
     name: "Oubli",
-    description: "Pendant 10 s, le prochain sort de la cible n'a aucun effet (mana dépensé, recharge lancée).",
+    description: "Pendant 10 s, le prochain sort de la cible n'a aucun effet (recharge lancée).",
     castTime: 1,
-    resource: "mana",
-    cost: 40,
+    nature: "magic",
     range: SPELL_RANGE,
-    cooldown: 0,
+    cooldown: 10,
     target: "enemy",
     effects: [{ type: "oblivion", duration: 10 }],
   },
@@ -512,8 +792,7 @@ const list: AbilityDef[] = [
     name: "Chant de vitesse",
     description: "Active ou coupe le chant : +100 % de vitesse de course aux alliés à 30 m. Un seul chant à la fois.",
     castTime: 0,
-    resource: "mana",
-    cost: 50,
+    nature: "magic",
     range: 0,
     cooldown: 0,
     target: "self",
@@ -522,10 +801,9 @@ const list: AbilityDef[] = [
   {
     id: "secondWind",
     name: "Chant de second souffle",
-    description: "Active ou coupe le chant : +50 mana et +5 endurance par seconde aux alliés à 30 m. Un seul chant à la fois.",
+    description: "Active ou coupe le chant : les recharges des alliés à 30 m avancent 30 % plus vite. Un seul chant à la fois.",
     castTime: 0,
-    resource: "mana",
-    cost: 50,
+    nature: "magic",
     range: 0,
     cooldown: 0,
     target: "self",
@@ -536,8 +814,7 @@ const list: AbilityDef[] = [
     name: "Buff dextérité",
     description: "Coups de mêlée et incantations 15 % plus rapides, jusqu'à la mort du Barde ou de la cible.",
     castTime: 2,
-    resource: "mana",
-    cost: 50,
+    nature: "magic",
     range: SPELL_RANGE,
     cooldown: 0,
     target: "ally",
@@ -550,8 +827,7 @@ const list: AbilityDef[] = [
     description:
       "Pendant 10 s, tous les alliés courent 100 % plus vite et sont immunisés aux root et snares (ceux en place sont retirés). Chacun la perd dès qu'il agit.",
     castTime: 0,
-    resource: "mana",
-    cost: 200,
+    nature: "magic",
     range: 0,
     cooldown: 180,
     target: "self",
@@ -563,10 +839,9 @@ const list: AbilityDef[] = [
     name: "Attaque dans le dos",
     description: "270 dégâts, en plus du coup d'arme. Dans le dos de la cible. Technique de mêlée : part aussitôt.",
     castTime: 0,
-    resource: "endurance",
-    cost: 25,
+    nature: "physical",
     range: MELEE_RANGE,
-    cooldown: 0,
+    cooldown: 4,
     target: "enemy",
     melee: true,
     position: "back",
@@ -577,10 +852,9 @@ const list: AbilityDef[] = [
     name: "Attaque de flanc",
     description: "190 dégâts, en plus du coup d'arme, et ralentit de 40 % pendant 8 s. Sur le flanc de la cible. Technique de mêlée : part aussitôt.",
     castTime: 0,
-    resource: "endurance",
-    cost: 20,
+    nature: "physical",
     range: MELEE_RANGE,
-    cooldown: 0,
+    cooldown: 4,
     target: "enemy",
     melee: true,
     position: "side",
@@ -594,8 +868,7 @@ const list: AbilityDef[] = [
     name: "Évasion",
     description: "75 % de chances d'esquiver les attaques de mêlée pendant 8 s.",
     castTime: 0,
-    resource: "endurance",
-    cost: 20,
+    nature: "physical",
     range: 0,
     cooldown: 60,
     target: "self",
@@ -607,8 +880,7 @@ const list: AbilityDef[] = [
     description:
       "50 dégâts et silence 10 s : la cible ne peut plus lancer de sort, et son incantation est interrompue. Attaque de mêlée instantanée (peut être esquivée ou bloquée).",
     castTime: 0,
-    resource: "endurance",
-    cost: 20,
+    nature: "physical",
     range: MELEE_RANGE,
     cooldown: 60,
     target: "enemy",
@@ -624,8 +896,7 @@ const list: AbilityDef[] = [
     name: "Sprint",
     description: "Vitesse de course doublée pendant 10 s (ne se cumule pas avec le Chant de vitesse).",
     castTime: 0,
-    resource: "endurance",
-    cost: 25,
+    nature: "physical",
     range: 0,
     cooldown: 60,
     target: "self",
@@ -637,10 +908,9 @@ const list: AbilityDef[] = [
     description:
       "Combo, dans les 3 s après une Attaque dans le dos qui a porté (même case) : 300 dégâts de poison en 10 s. Technique de mêlée : part aussitôt.",
     castTime: 0,
-    resource: "endurance",
-    cost: 20,
+    nature: "physical",
     range: MELEE_RANGE,
-    cooldown: 0,
+    cooldown: 6,
     target: "enemy",
     melee: true,
     after: "backstab",
@@ -652,10 +922,9 @@ const list: AbilityDef[] = [
     description:
       "Combo, dans les 3 s après une Lame empoisonnée qui a porté (même case) : 350 dégâts, et la cible reçoit 50 % de soins en moins pendant 10 s. Technique de mêlée : part aussitôt.",
     castTime: 0,
-    resource: "endurance",
-    cost: 10,
+    nature: "physical",
     range: MELEE_RANGE,
-    cooldown: 0,
+    cooldown: 3,
     target: "enemy",
     melee: true,
     after: "poisonBlade",
@@ -670,10 +939,9 @@ const list: AbilityDef[] = [
     description:
       "Combo, dans les 3 s après une Attaque de flanc qui a porté (même case) : 250 dégâts, et la cible subit 25 % de dégâts de mêlée en plus pendant 10 s. Technique de mêlée : part aussitôt.",
     castTime: 0,
-    resource: "endurance",
-    cost: 10,
+    nature: "physical",
     range: MELEE_RANGE,
-    cooldown: 0,
+    cooldown: 3,
     target: "enemy",
     melee: true,
     after: "flankStrike",
@@ -688,8 +956,7 @@ const list: AbilityDef[] = [
     name: "Rage",
     description: "Tous les coups sont critiques pendant 10 s.",
     castTime: 0,
-    resource: "endurance",
-    cost: 0,
+    nature: "physical",
     range: 0,
     cooldown: 180,
     target: "self",
@@ -703,12 +970,23 @@ const list: AbilityDef[] = [
     description:
       "Le Kraken se dresse : des ronds se forment dans l'eau au pied de chaque ennemi proche de lui (au corps à corps ou tout près), puis une colonne d'eau jaillit sous chacun, les projette en l'air (étourdis) et les blesse. Quittez les ronds.",
     castTime: CONTROL_RULES.bossSlamWarning,
-    resource: "mana",
-    cost: 0,
+    nature: "magic",
     range: 0,
     cooldown: 0,
     target: "self",
     effects: [],
+  },
+  {
+    id: "elementalBolt",
+    name: "Boule de feu d'élémentaire",
+    description: "L'attaque d'un élémentaire de feu : une petite boule de feu, à 5 m au plus.",
+    castTime: 0,
+    nature: "magic",
+    range: 5,
+    cooldown: 1,
+    target: "enemy",
+    school: "fire",
+    effects: [{ type: "damage", amount: 30 }],
   },
   {
     id: "krakenBolt",
@@ -716,8 +994,7 @@ const list: AbilityDef[] = [
     description:
       "Son attaque à distance : par salves de trois, une tentacule lance un bolt de poison sur sa cible, dans le cercle de sa portée d'aggro (réglée sur la carte) : dégâts à l'impact, puis poison sur la durée.",
     castTime: 0,
-    resource: "mana",
-    cost: 0,
+    nature: "magic",
     range: BOSS_RANGE_MAX,
     cooldown: 0,
     target: "enemy",
@@ -760,16 +1037,157 @@ export function chainSteps(classAbilities: readonly string[], rootId: string): s
   }
 }
 
-// Sort magique (lancé avec du mana, hors technique de mêlée) : ses contrôles sont « magiques » et le Cri de
-// ralliement en protège. Les techniques et compétences d'endurance sont physiques.
+// Sort magique (nature magique, hors technique de mêlée) : ses contrôles sont « magiques » et le Cri de
+// ralliement en protège. Les techniques et compétences physiques ne le sont pas.
 export function isMagic(ability: AbilityDef): boolean {
-  return !ability.melee && ability.resource === "mana";
+  return !ability.melee && ability.nature === "magic";
 }
 
 // Portée d'une compétence pour un lanceur sous Near sight ou non : celle des sorts est réduite (NEAR_SIGHT_FACTOR).
 // Seule définition de la règle, pour le serveur, les bots et le ciblage automatique du client.
 export function spellRange(ability: AbilityDef, nearSighted: boolean): number {
   return nearSighted && isMagic(ability) ? ability.range * NEAR_SIGHT_FACTOR : ability.range;
+}
+
+// Halo left on the ground by an ability (Step of Light), if it has one.
+export function haloOf(ability: AbilityDef | undefined): Extract<AbilityEffect, { type: "haloHeal" }> | undefined {
+  return ability?.effects.find((effect): effect is Extract<AbilityEffect, { type: "haloHeal" }> => effect.type === "haloHeal");
+}
+
+// Radius of the zone an ability draws on the ground: its area, or the halo it leaves; 0 without either.
+export function zoneRadius(ability: AbilityDef | undefined): number {
+  return ability?.radius ?? haloOf(ability)?.radius ?? 0;
+}
+
+// Several strikes one after the other (Smite): each one that lands shows its own impact on the client.
+export function strikesOf(ability: AbilityDef | undefined): Extract<AbilityEffect, { type: "strikes" }> | undefined {
+  return ability?.effects.find((effect): effect is Extract<AbilityEffect, { type: "strikes" }> => effect.type === "strikes");
+}
+
+// Knockback of an ability, if it has one.
+export function knockbackOf(ability: AbilityDef | undefined): Extract<AbilityEffect, { type: "knockback" }> | undefined {
+  return ability?.effects.find((effect): effect is Extract<AbilityEffect, { type: "knockback" }> => effect.type === "knockback");
+}
+
+// Where a knocked back target is, elapsed seconds after the hit: meters travelled away from the caster (at a steady
+// pace) and height above the ground (a parabola that peaks at mid-flight). Landed after airTime.
+export function knockbackArc(
+  knockback: { distance: number; height: number; airTime: number },
+  elapsed: number,
+): { travelled: number; height: number } {
+  const progress = knockback.airTime > 0 ? Math.min(1, Math.max(0, elapsed / knockback.airTime)) : 1;
+  return { travelled: knockback.distance * progress, height: 4 * knockback.height * progress * (1 - progress) };
+}
+
+type Disarm = Extract<AbilityEffect, { type: "disarm" }>;
+
+// Disarm of an ability, if it has one.
+export function disarmOf(ability: AbilityDef | undefined): Disarm | undefined {
+  return ability?.effects.find((effect): effect is Disarm => effect.type === "disarm");
+}
+
+// Where the weapons of a disarmed target land: distance meters behind it, straight away from the attacker (behind
+// its back when both stand on the same spot).
+export function disarmDrop(attacker: Position, target: Position & { facing: number }, disarm: { distance: number }): Position {
+  const dx = target.x - attacker.x;
+  const dz = target.z - attacker.z;
+  const gap = Math.hypot(dx, dz);
+  const back = forwardOf(target.facing);
+  const away = gap > 1e-6 ? { x: dx / gap, z: dz / gap } : { x: -back.x, z: -back.z };
+  return { x: target.x + away.x * disarm.distance, z: target.z + away.z * disarm.distance };
+}
+
+// Whether a disarmed character has walked onto its weapons and takes them back.
+export function reachesWeapons(character: Position, drop: Position, disarm: { pickupRadius: number }): boolean {
+  return Math.hypot(character.x - drop.x, character.z - drop.z) <= disarm.pickupRadius;
+}
+
+type Pull = Extract<AbilityEffect, { type: "pull" }>;
+
+// Pull of an ability, if it has one.
+export function pullOf(ability: AbilityDef | undefined): Pull | undefined {
+  return ability?.effects.find((effect): effect is Pull => effect.type === "pull");
+}
+
+// Share of the way a pulled target has covered (0 where the hook caught it, 1 arrived), elapsed seconds after the
+// hook caught it: one jerk per tug, a fast haul then a short halt before the next.
+export function pullProgress(pull: { tugs: number; duration: number }, elapsed: number): number {
+  if (pull.duration <= 0 || elapsed >= pull.duration) return 1;
+  if (elapsed <= 0) return 0;
+  const tugs = Math.max(1, Math.round(pull.tugs));
+  const position = (elapsed / pull.duration) * tugs;
+  const tug = Math.floor(position);
+  // The haul takes the first half of the jerk, slowing down; the rest is the halt.
+  const haul = Math.min(1, (position - tug) / 0.5);
+  return (tug + 1 - (1 - haul) * (1 - haul)) / tugs;
+}
+
+type Leap = Extract<AbilityEffect, { type: "leap" }>;
+type GuardCone = Extract<AbilityEffect, { type: "guardCone" }>;
+type GuardZone = Extract<AbilityEffect, { type: "guardZone" }>;
+
+type IceWall = Extract<AbilityEffect, { type: "iceWall" }>;
+
+// Ice wall of an ability, if it has one.
+export function iceWallOf(ability: AbilityDef | undefined): IceWall | undefined {
+  return ability?.effects.find((effect): effect is IceWall => effect.type === "iceWall");
+}
+
+// Guard zone of an ability, if it has one.
+export function guardZoneOf(ability: AbilityDef | undefined): GuardZone | undefined {
+  return ability?.effects.find((effect): effect is GuardZone => effect.type === "guardZone");
+}
+
+// Leap of an ability, if it has one.
+export function leapOf(ability: AbilityDef | undefined): Leap | undefined {
+  return ability?.effects.find((effect): effect is Leap => effect.type === "leap");
+}
+
+// Guard cone of an ability, if it has one.
+export function guardConeOf(ability: AbilityDef | undefined): GuardCone | undefined {
+  return ability?.effects.find((effect): effect is GuardCone => effect.type === "guardCone");
+}
+
+// Where a leaping caster is, elapsed seconds after taking off towards an ally gap meters away: meters travelled
+// (it lands landing meters short of the ally; no step back when already closer) and height above the ground.
+export function leapArc(leap: { landing: number; height: number; airTime: number }, gap: number, elapsed: number): { travelled: number; height: number } {
+  const progress = leap.airTime > 0 ? Math.min(1, Math.max(0, elapsed / leap.airTime)) : 1;
+  return { travelled: Math.max(0, gap - leap.landing) * progress, height: 4 * leap.height * progress * (1 - progress) };
+}
+
+// Whether a body (a disc of bodyRadius meters around its position) is in the guard cone of a guardian, wholly or
+// partly: the cone starts at the guardian and opens in front of it.
+export function inGuardCone(
+  guardian: Position & { facing: number },
+  cone: { angle: number; length: number },
+  body: Position,
+  bodyRadius = PLAYER_RADIUS,
+): boolean {
+  const forward = forwardOf(guardian.facing);
+  const dx = body.x - guardian.x;
+  const dz = body.z - guardian.z;
+  const distance = Math.hypot(dx, dz);
+  if (distance <= bodyRadius) return true;
+  if (distance > cone.length + bodyRadius) return false;
+  const half = (cone.angle * Math.PI) / 360;
+  // Angle between the guardian's front and the body's center (0 straight ahead, π behind).
+  const off = Math.abs(Math.atan2(dx * forward.z - dz * forward.x, dx * forward.x + dz * forward.z));
+  if (off <= half) return true;
+  // Center outside the cone: the body still counts when it overlaps the nearest edge.
+  const along = Math.min(cone.length, Math.max(0, distance * Math.cos(off - half)));
+  return distance * distance + along * along - 2 * distance * along * Math.cos(off - half) <= bodyRadius * bodyRadius;
+}
+
+// A reactive technique (AbilityDef.reactive) can be used this long after the block that opens it (seconds).
+export const REACTIVE_WINDOW = 5;
+
+// Movements the server imposes on a character: thrown back, hauled in by a chain, leaping.
+// "escort": walked somewhere by the server, on the ground (3v3: out of its pen before the gates come down).
+export type ForcedMoveKind = "knockback" | "pull" | "leap" | "toss" | "rescue" | "escort";
+
+// Spell with a cast time: the fervour of Smite makes the next one instant.
+export function quickenable(ability: AbilityDef): boolean {
+  return ability.castTime > 0 && isMagic(ability);
 }
 
 // Rayon autour du Gardien protégé par le Rempart.

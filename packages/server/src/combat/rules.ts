@@ -1,12 +1,9 @@
-// Règles de combat pures, sans état du système : régénération, coûts, facteurs de buff, combo, partage des soins,
+// Règles de combat pures, sans état du système : recharges hâtées, facteurs de buff, combo, partage des soins,
 // atténuation des zones.
 
 import {
   DEXTERITY_FACTOR,
-  ENDURANCE_REGEN,
-  MANA_REGEN,
-  SECOND_WIND_ENDURANCE_REGEN,
-  SECOND_WIND_MANA_REGEN,
+  SECOND_WIND_COOLDOWN_SPEED,
   STRENGTH_BUFF_BONUS,
   distance,
   type AbilityDef,
@@ -15,22 +12,17 @@ import {
 } from "@arena/shared";
 import type { PlayerRuntime } from "../PlayerRuntime";
 
-export function updateRegen(player: PlayerRuntime, dt: number) {
-  const state = player.state;
-  // Chant de second souffle d'un Barde proche : régénération en plus.
-  const song = player.has("secondWind");
-  if (state.maxMana > 0) {
-    state.mana = Math.min(state.maxMana, state.mana + (MANA_REGEN + (song ? SECOND_WIND_MANA_REGEN : 0)) * dt);
+// Song of Second Wind of a Bard nearby: the running cooldowns of the player end sooner (they run
+// SECOND_WIND_COOLDOWN_SPEED faster). Returns true when a cooldown changed (the player's bar is to be told).
+export function hastenCooldowns(player: PlayerRuntime, now: number, dt: number): boolean {
+  if (!player.has("secondWind")) return false;
+  let changed = false;
+  for (const [id, readyAt] of player.cooldowns) {
+    if (readyAt <= now) continue;
+    player.cooldowns.set(id, Math.max(now, readyAt - dt * SECOND_WIND_COOLDOWN_SPEED));
+    changed = true;
   }
-  if (state.maxEndurance > 0) {
-    const regen = ENDURANCE_REGEN + (song ? SECOND_WIND_ENDURANCE_REGEN : 0);
-    state.endurance = Math.min(state.maxEndurance, state.endurance + regen * dt);
-  }
-}
-
-// Couper son chant ne coûte rien : seule l'activation se paie.
-export function costOf(caster: PlayerRuntime, ability: AbilityDef): number {
-  return stopsSong(caster, ability) ? 0 : ability.cost;
+  return changed;
 }
 
 export function stopsSong(caster: PlayerRuntime, ability: AbilityDef): boolean {

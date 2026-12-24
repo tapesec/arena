@@ -1,4 +1,6 @@
-// Écran d'accueil : pseudo, langue, bouton Jouer, crédits (et liens des outils en développement).
+// Home screen: nickname, language, the button of the 3v3 arena, credits (and the links to the tools in development).
+// The 8v8 battle and its tutorial are no longer offered here (decided on 2026-12-24): an invite link still joins its 8v8
+// match, and in development ?8v8 and ?tutorial open them.
 import { currentVisitor, measureRefused, refuseMeasure } from "../visitor";
 import { homeClicked, homeHidden, homeShown } from "../homeEvents";
 import { useEffect, useState } from "react";
@@ -9,11 +11,6 @@ import { LanguageMenu } from "../LanguageMenu";
 import { UI_SOUNDS } from "../game/commonSounds";
 import { quote, t } from "../i18n";
 import { useHudStore } from "../store";
-import { trainingDone } from "./TrainingBar";
-
-// Première visite : le tutoriel est lancé d'office, une seule fois par chargement de la page (un retour à l'accueil, par
-// exemple serveur injoignable, n'y renvoie pas en boucle).
-let trainingOffered = false;
 
 export function HomeScreen() {
   const joinGame = useHudStore((s) => s.joinGame);
@@ -22,6 +19,9 @@ export function HomeScreen() {
   const invited = useHudStore((s) => !!s.invite);
   const notice = useHudStore((s) => s.homeNotice);
   const startTraining = useHudStore((s) => s.startTraining);
+  const joinSkirmish = useHudStore((s) => s.joinSkirmish);
+  const xp = useHudStore((s) => s.xp);
+  const start = invited ? joinGame : joinSkirmish;
   const play = () => {
     if (!playerName) return;
     // Retenu par le navigateur, même s'il s'agit du pseudo proposé par défaut.
@@ -31,27 +31,21 @@ export function HomeScreen() {
     audio.play(UI_SOUNDS.click);
     // Le visiteur naît à ce clic (voir network.ts joinArena) : l'événement le porte déjà.
     homeClicked("play", currentVisitor());
-    joinGame();
+    start();
   };
   // Direct play link ("?jouer" or "?play", for shared links and game portals): skips the home screen with the suggested
   // nickname. The parameter is removed from the address so a reload or a copied link does not chain games.
-  // First visit, without a direct play link or an invite (the player came to join someone): straight into the tutorial.
   useEffect(() => {
     const url = new URL(window.location.href);
-    const direct = ["jouer", "play"].filter((key) => url.searchParams.has(key));
-    const firstVisit = !trainingOffered && !trainingDone() && !invited;
-    trainingOffered = true;
-    homeShown(firstVisit && !direct.length ? "training" : direct.length && playerName ? "play" : "none");
-    if (firstVisit && !direct.length) {
-      startTraining("first");
-      window.addEventListener("pointerdown", () => enterMobileFullscreen(), { once: true });
-      return;
-    }
-    if (!direct.length || !playerName) return;
-    for (const key of direct) url.searchParams.delete(key);
+    const has = (key: string) => url.searchParams.has(key);
+    const old = import.meta.env.DEV ? (has("8v8") ? joinGame : has("tutorial") ? () => startTraining("button") : null) : null;
+    const direct = !!playerName && (has("jouer") || has("play") || !!old);
+    homeShown(direct ? "play" : "none");
+    if (!direct) return;
+    for (const key of ["jouer", "play", "8v8", "tutorial"]) url.searchParams.delete(key);
     window.history.replaceState(null, "", url.toString());
     setPlayerName(playerName);
-    joinGame();
+    (old ?? start)();
     // Mobile fullscreen needs a user gesture: on the first tap in the game.
     window.addEventListener("pointerdown", () => enterMobileFullscreen(), { once: true });
     // Once, on the first render of the home screen.
@@ -104,21 +98,9 @@ export function HomeScreen() {
         {notice && <p className="hud-error home-notice">{notice}</p>}
         {invited && <p className="home-invited">{t("invite.received")}</p>}
         <button type="submit" className="primary-button" disabled={!playerName}>
-          {t("home.play")}
+          {t(invited ? "invite.join" : "home.skirmish")}
         </button>
-        <button
-          type="button"
-          className="secondary-button home-training"
-          onClick={() => {
-            enterMobileFullscreen();
-            audio.unlock();
-            audio.play(UI_SOUNDS.click);
-            homeClicked("training");
-            startTraining("button");
-          }}
-        >
-          {t("home.training")}
-        </button>
+        <p className="home-xp">{t("home.xp", { xp })}</p>
       </form>
       <button
         type="button"
@@ -144,7 +126,7 @@ export function HomeScreen() {
             soundimage.org
           </a>
           <br />
-          {t("home.creditsIcons")} Lorc, Delapouite, Zeromancer, Sbed, Felbrigg, Skoll {t("home.and")} DarkZaitzev,{" "}
+          {t("home.creditsIcons")} Lorc, Delapouite, Zeromancer, Sbed, Felbrigg, Skoll, Willdabeast {t("home.and")} DarkZaitzev,{" "}
           <a href="https://game-icons.net" target="_blank" rel="noreferrer">
             game-icons.net
           </a>{" "}

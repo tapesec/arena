@@ -37,7 +37,7 @@ Deux personnages de classes différentes ne doivent pas avoir la même silhouett
 
 | | Camp 1 | Camp 2 |
 |---|---|---|
-| Peuple | Héros humains et elfes, d'après l'illustration de la page d'accueil | Monstres et barbares : viking, cultiste, gobelins, diablotin |
+| Peuple | Les **Nuées** (cheveux de nuage) ; Barde et Lame encore humains | Les **Ombres** (peau bleu-noir, yeux ronds lumineux) ; Barde et Lame encore gobelins et diablotin |
 | Ton | Jeune, héroïque, avenant | Sauvage, inquiétant, rusé |
 | Couleurs | Franches et nobles : bleu, violet, rouge, crème, or | Sourdes et sauvages : peaux vertes ou violettes, os, fourrure, vert mousse, sarcelle, cuir sombre |
 
@@ -45,15 +45,101 @@ Casting actuel :
 
 | Classe | Camp 1 | Camp 2 |
 |---|---|---|
-| Gardien | Chevalier au casque arrondi, tabard bleu | Viking à casque à cornes, cotte de mailles, kilt rouge |
-| Arcaniste | Jeune femme, chapeau pointu et manteau court violets | Cultiste au masque de crâne de bouc, robe couleur os, mantelet de fourrure noire |
+| Gardien | **Nuée** : trapu, crinière et barbe de cumulus dorés | **Ombre** : colosse à crête blanche, lune noire |
+| Arcaniste | **Nuée** : élancée, chignon de nuage mauve, bâton planétaire | **Ombre** : élancée, grand chapeau à éclipse violette |
 | Lame | Ado au chapeau à plume, foulard rouge, tunique violette | Gobelin au casque cabossé, cuir et capuche-écharpe |
-| Prêtre | Jeune elfe, robe bleu roi et or, col de fourrure blanche | Chaman gobelin, coiffe en crâne et plumes, poncho de feuilles |
+| Prêtre | **Nuée** : vieil ermite sur son âne couleur de nuit | **Ombre** : trapu, lune sarcelle sur le dos |
 | Barde | Ado blond, tunique crème brodée de vert, écharpe rouge | Diablotin violet à capuche sarcelle, petites ailes repliées |
+
+Depuis le 2026-12-24, chaque classe n'a plus qu'**une apparence par camp**. Retirés du jeu : les tenues d'origine du Gardien, du Prêtre et de l'Arcaniste, le Moulin, le Brasero, le Bocal, le Phare et l'Arcaniste d'Ombre à capuche (modèles gardés dans `~/devProject/tripo-out/` et dans l'historique).
+
+**Illustration d'accueil** (2026-12-24) : les deux équipes 3v3 face à face dans l'arène (`home-art.webp`) ; dans une fenêtre plus haute que large, le choc des deux Gardiens (`home-art-portrait.webp`). Troisième proposition, l'arène vue d'en haut, avec les sources dans `tripo-out/accueil-3v3/gen/`.
 
 Un nouveau personnage du camp 1 doit pouvoir figurer dans l'illustration d'accueil ; un nouveau du camp 2 doit avoir l'air d'en être l'adversaire.
 
 Sur la carte, le camp 1 est l'**Aube** (soleil, ordre et lumière) et le camp 2 le **Crépuscule** (lune, ruine et obscurité), séparés par la rivière : voir « Le lore de la nouvelle arène » dans `gdd.md`. Les décors de chaque rive suivent ces identités (Aube : pavés, bâtiments bleus, fermes et chemins entretenus ; Crépuscule : chapelle en ruine, cimetière, dalles d'ardoise, arbres morts, bannières rouges).
+
+## Les spectateurs de l'arène 3v3
+
+Choix de décembre 2026, d'après trois planches de concepts (une pour l'Aube, deux pour le Crépuscule). Les planches sont gardées dans `~/devProject/tripo-out/spectateurs/planches/` (`aube.jpg`, `crepuscule-nuit.jpg`, `crepuscule-sauvage.jpg`). Les gradins de l'arène des dieux accueillent des **civils des deux camps** : même style et mêmes proportions que les combattants, mais **habits de tous les jours**, sans arme, armure ni casque.
+
+Principe de fabrication : **un personnage de base par peuple**, puis on fait seulement **varier les tenues et la corpulence** (gros, maigres, grands, petits, enfants). Un peuple se reconnaît à sa tête et à sa peau, pas à son costume.
+
+Contraintes communes : celles des combattants (pose A, mains vides, rien qui pende dans le dos), palette de 3 ou 4 couleurs, petit emblème du camp (soleil ou croissant de lune). Chaque peuple doit passer par le squelette et les animations communs : les sabots, antennes, oreilles et ailes repliées restent collés au corps.
+
+### Peuples de l'Aube
+
+Palette : bleu roi, violet, rouge, crème, or, bruns chauds. Ton : avenant, soigné, bourgeois ou artisan.
+
+| Peuple | Description |
+|---|---|
+| **Humains** | Le peuple des combattants de l'Aube. Citadins et artisans : boulangère grande et maigre en tablier et foulard, marchand très gros à large ceinture et petit bonnet, fillette à tresses en robe crème et écharpe rouge. |
+| **Solfaunes** (nouveau) | Faunes du soleil : trapus, petites cornes de bélier dorées, oreilles pointues et velues, bas des jambes couvert de poils et terminé par des sabots. Tunique courte qui laisse voir les jambes. Peau hâlée, poil fauve, touches d'or. |
+| **Nains** (nouveau) | Petits, larges et barbus, artisans de la cité : tablier de cuir, manches retroussées, grosses mains. Bruns chauds et cuir, une touche de bleu ou de rouge. |
+
+### Peuples du Crépuscule
+
+Deux familles se partagent les gradins : les **peuples de la nuit**, qui donnent au camp ses couleurs (bleu nuit, indigo, violet sombre, ardoise, argent, blanc lunaire, quelques touches cyan lumineuses), et les **peuples sauvages**, ceux des combattants (peaux vertes, os, fourrure, vert mousse, cuir sombre, rouge terne). Ton : étrange, calme, un peu inquiétant.
+
+| Peuple | Famille | Description |
+|---|---|---|
+| **Sélènes** (nouveau) | Nuit | Les « touchés par la lune » : peau blanc lunaire ou gris-bleu pâle, deux petites cornes en croissant. Deux corpulences vues : très gros, placide, crâne rond et chauve ; très grand et très maigre, longs cheveux blancs. Tuniques ou robes bleu sombre ou sarcelle, écharpe d'argent. |
+| **Vespertins** (nouveau) | Nuit | Peuple chauve-souris : petits et secs, très grandes oreilles, nez plat, pelage ras indigo, petits crocs, petites ailes repliées serrées contre le dos. Veste courte violette et pantalon. |
+| **Phalènes** (nouveau) | Nuit | Peuple papillon de nuit : élancés, peau duveteuse gris-bleu, col de fourrure pâle, deux antennes plumeuses, grands yeux sombres. Robe bleu poussiéreux à motifs pâles en forme d'ocelles. |
+| **Ombres** (nouveau) | Nuit | Ombres vivantes : larges et lourds, peau noir-bleu mate et lisse, pour tout visage deux yeux ronds cyan lumineux. Tunique d'ouvrier ardoise et ceinture, très simples. |
+| **Mycéliens** (nouveau) | Sauvage | Peuple champignon : petits et trapus, large chapeau de champignon tacheté en guise de sommet de tête, peau pâle, tout petits yeux sombres. Tunique de toile de sac. |
+| **Ogres** (nouveau) | Sauvage | Énormes et gras, peau vert mousse, petites défenses, gros ventre rond. Gilet de fourrure rapiécé et pantalon court. |
+| **Gobelins** | Sauvage | Le peuple de la Lame et du Prêtre du Crépuscule. Gobeline en robe rapiécée et foulard ; enfant minuscule aux oreilles trop grandes, tunique trop grande. |
+| **Barbares** | Sauvage | Humains du Crépuscule, le peuple du Gardien. Costauds, tresses rousses, col de fourrure, kilt de laine. |
+
+### Peuples écartés
+
+- **Peuple alouette** (Aube) et **peuple chouette** (Crépuscule) : les têtes d'oiseau ne plaisent pas.
+- **Nyctes** (Crépuscule) : les « peau-de-nuit », peau bleu nuit étoilée, cheveux argentés et oreilles pointues ; trop proches d'elfes.
+
+### Méthode des planches
+
+Planches générées avec le modèle nano-banana-3, la planche du casting des dix combattants (`tripo-out/casting/planche-casting.png`) en seule référence de style, et le bloc de prompt habituel adapté à une rangée de sept personnages. Les planches servent à choisir les peuples ; chaque personnage de base sera ensuite généré seul, selon la méthode ci-dessous.
+
+## Les élémentaires de feu de l'Arcaniste (2026-12-20)
+
+Invocation de l'Arcaniste (3v3). Design retenu : le n° 4 de la planche
+(`~/devProject/tripo-out/elementaires-feu/planche-1.jpg`, image de face `elementaire-4.jpg`) : **une boule de feu
+ronde et renfrognée**, sourcils épais en V, petits bras trapus, **minuscules ailes de flamme** dans le dos, une
+crinière de flammes qui part vers l'arrière. Il vole à hauteur de poitrine et tourne autour de sa cible.
+
+Deux versions à comparer :
+- **dessinée en code** (`elementalModel.ts`, par défaut), avec les pièces des sorts : le corps est la tête d'un trait
+  (cœur pâle, bord de feu, halo), une couronne de flammes qui vacillent, deux bras en boules de feu, deux ailes de
+  flamme qui battent vite, le visage renfrogné en aplats sombres ; il ondule, penche dans sa course, éclaire le sol
+  autour de lui et éclate en flammes à sa mort ;
+- **modèle Tripo Studio** (HD v3.1, 8000 faces, `models/summons/fire-elemental.glb`, à publier), affiché avec
+  `?elemental=tripo` dans l'adresse. Pas encore animé : modélisation des ailes et animation à faire ensuite.
+
+## Où sont les planches et les images générées
+
+Tout ce qui a été généré (images, planches, modèles, rigs) est rangé dans `~/devProject/tripo-out/<travail>/`, hors du
+dépôt. Les principaux dossiers :
+
+- `casting/planche-casting.png` : la planche du casting des dix combattants, **référence de style de toutes les
+  générations suivantes** ; un dossier par combattant généré (`barde-camp1/`, `pretre-camp1/`, `arcaniste-camp2/`,
+  `gardien-camp2/`, `lame-camp2/`, `barde-camp2/`, `pretre-camp2/` : image générée, aperçu, rig) et
+  `editeur-5-nouveaux.png`.
+- `arcaniste-da/`, `gardien-da/`, `lame-da/` : les personnages de base de l'Aube dans la DA actuelle (`image*/` pour
+  les images, `modele/`, `rig/`) ; `lame-da/reference-accueil.png`.
+- `cartes-classes/` : les illustrations des cartes de classe, `planche-pied.png` et `planche-buste.png`, les références
+  par camp et par classe dans `references/` (`aube-arcaniste.png`… `crepuscule-pretre.png`, `planche.png`), un
+  dossier par carte.
+- `spectateurs/planches/` : les planches des peuples (`aube.jpg`, `crepuscule-nuit.jpg`, `crepuscule-sauvage.jpg`), les
+  planches de contrôle (`controle-serie-1.jpg` à `3`, `controle-modeles-1.jpg`) et les découpes par peuple
+  (`*-crop.png`) ; un dossier par spectateur (`nain/`, `gobeline/`, `ogre/`…).
+- `peuple-ombre/` : recherche du 2026-12-23 sur les **Ombres** en combattants du Crépuscule et sur deux peuples de l'Aube,
+  les **Nuées** (cheveux de nuage, retenues) et les **Réparés** (porcelaine et or). Voir « Les Ombres et les Nuées ». Mood board : `moodboard/index.html` ; images : `planches/`.
+- `elementaires-feu/` : `planche-1.jpg`, le design retenu `elementaire-4.jpg` et les modèles.
+- Autres : `boss-kraken/`, `avatar-troll/`, `essai-style/`, les décors (`chateau-aube/`, `forteresse-crepuscule/`,
+  `pont-aube-crepuscule/`, `stele-*`), les insignes (`insigne-aube/`, `insigne-crepuscule/`), l'accueil et itch.io
+  (`accueil-aube-crepuscule/`, `references-accueil/`, `itch-banniere/`, `itch-fond/`), `animations-studio/`, les
+  anciens essais d'Arcaniste (`arcaniste*/`).
 
 ## Contraintes techniques des modèles
 
@@ -62,6 +148,8 @@ Sur la carte, le camp 1 est l'**Aube** (soleil, ordre et lumière) et le camp 2 
 - Les accessoires collés au corps passent (petites ailes repliées contre le dos), tout ce qui flotte ou pend ne passe pas.
 
 ## Méthode de génération (Tripo)
+
+> La marche à suivre actuelle, pas à pas, est dans **`recette-personnages.md`**. Ce qui suit garde l'historique et les réglages.
 
 1. **Image** : génération image à partir d'images (modèle banana_pro), avec en références de style le Gardien, l'Arcaniste et la Lame du camp 1 (image[1] à image[3]), plus une image d'inspiration pour le design (image[4]). Le prompt commence toujours par le même bloc :
 
@@ -75,5 +163,36 @@ Sur la carte, le camp 1 est l'**Aube** (soleil, ordre et lumière) et le camp 2 
 3. **3D** : image_to_3d v3.1, smart low poly, 12 000 faces, texture v3.5, éclairage retiré.
 4. **Squelette** : rig v3.0, biped, spécification unreal, puis `node scripts/align-tripo-skeleton.mjs <rig> <corps de référence> <sortie> <hauteur>`.
 5. **Dans l'éditeur d'apparence**, en Vue de jeu : armes et placements, luminosité, écart des bras. Puis « applique ».
+
+**Variante avec le compte Tripo Studio** (utilisée pour la deuxième série de spectateurs) : l'image est générée ailleurs (nano-banana-3, avec une planche des personnages déjà faits en référence de style), envoyée à Studio, puis image_to_model HD v3.1 à 12 000 faces avec texture et éclairage retiré, rig biped unreal, export GLB. L'export Studio est compressé : `node scripts/decode-meshopt.mjs <export>.glb <sortie>.glb` avant `align-tripo-skeleton.mjs`.
+
+**Lumière peinte et regard vers la caméra** (décidé le 2026-12-23, d'après ce que fait Riot pour League of Legends) :
+
+- Dernière étape pour chaque personnage, une fois aligné et sa lumière propre faite : `node scripts/paint-light.mjs <entrée>.glb <sortie>.glb`. Les textures de Tripo sont molles et plates ; le script assombrit les creux (vers le bleu), éclaircit les arêtes et ce qui regarde le ciel, durcit les détails peints, et éclaircit du bas vers la tête, où l'œil doit aller. La luminosité moyenne et ce qui brille ne changent pas. Toujours repartir du fichier **non peint** (gardés dans `tripo-out/avant-peinture/`), jamais d'un fichier déjà peint.
+- Réglages par défaut pour tous, franchement contrastés, sauf le Gardien d'Ombre (`texture=…/gardien/rig-2048.glb`, l'export Tripo 2048, plus net).
+- Le jeu relève de lui-même le buste (6°) et la tête (14° de plus) au repos et en déplacement (`game/lookUp.ts`), les bras gardant leur angle : le visage se voit d'en haut. `LOOK_UPS` pour un modèle qui demande un autre angle.
+- **Armes** (2026-12-24) : repeintes aussi, originaux dans `tripo-out/avant-peinture/armes/`. Celles de Tripo : `feet=0.85 head=1.15` (et `size=512` pour les trois armes d'Ombre). Celles à palette de couleurs (Hearthfold, Quaternius) n'ont pas de texture à elles : `vertex feet=0.8 head=1.2` peint la lumière sur leurs sommets. Pas faites (fichiers FBX) : la faux, les deux haches, le livre et le sabre doré.
+
+
+**Personnages « objets »** (tour, phare, bocal) : le rig de Tripo plie leur corps rigide et étire la matière entre les bras et le tronc. On rend donc le corps rigide et on en détache les membres, avec des bouchons aux coupes : `scripts/split-rigid-limbs.py` quand les membres sont rigides eux aussi (le Phare), `scripts/split-soft-limbs.py` quand ils restent souples (manches et jambes du Bocal). Le second passe **avant** `align-tripo-skeleton.mjs`, dans la pose d'origine : la mise en T entraînerait sinon la mante et le ventre avec les bras. Commandes en tête des scripts.
+
+**Vignettes du salon** : `public/cards/<classe>-<camp>.webp` (432×592) et `-buste` (300×354). Faites par ElevenLabs (`gemini-nano-banana-3`) d'après une capture du jeu et une carte existante pour le style.
+
+**Les Ombres et les Nuées** (choix du concepteur, 2026-12-23) : depuis le 2026-12-24, ce sont **les** personnages du Gardien, du Prêtre et de l'Arcaniste.
+- **Une couleur de lumière par classe** chez les Ombres (cheveux, yeux, liserés) : blanc Gardien, violet Arcaniste, cramoisi Lame, vert d'eau Prêtre, ambre Barde. Peau bleu-noir mate, pas de bouche, yeux parfaitement ronds.
+- **Proportions exagérées** pour la vue d'en haut : on exagère **la silhouette de la classe**, pas la même recette pour tous (retour du concepteur, 2026-12-23 : l'Arcaniste trapu perdait son allure). Partout : coiffe, mains et armes plus grosses d'environ 40 %, très peu de détails. La caméra (46° de la verticale) laisse voir 72 % des hauteurs : les longues jambes se lisent bien.
+  - **Arcaniste** : grand, mince, longues jambes, taille fine, chapeau ou col très large, long manteau évasé (6 têtes, 2,05 à 2,1 m avec la coiffe).
+  - **Gardien** : colosse en triangle, épaules deux fois plus larges que les hanches (4,5 têtes, 2,35 m avec la crête, aligné à 2,25 m : à 1,95 m il paraissait petit à côté du Gardien de l’Aube, dont le casque et les épaules sont plus gros).
+  - Planches : `planches/ombre-6-elances.jpg` (retenue), `ombre-5-exageres.jpg` (trapue, écartée sauf le Prêtre).
+- **La lumière doit se voir d'en haut** : sous un bord de chapeau ou dans une capuche, elle est invisible en jeu. `scripts/paint-shadow-glow.mjs` la peint dans la texture (sans lampe, sans coût) : `brim=` pour un bord de chapeau, `band=` et `tip=` pour une capuche.
+- **Arcaniste d'Ombre** (au chapeau ; l'essai à capuche est retiré du jeu), avec le **Bâton éclipse** de la planche `ombre-3-armes.jpg` (anneau ouvert à pointes, lune au centre, lumière violette de la classe ; `peuple-ombre/baton-eclipse/` ; `staff 2.37 stretch=0.12:0.29:2.2 stretch=0.54:0.66:2.8 grip=0.415`, soit 50 % de plus que le Bâton croissant, lumière `235 300 from=0.6 full=0.8 gain=0.95`) ; tenue dans `staffCarry.ts` : bras écarté et bâton planté au repos, dressé en course (l'attaque de base part de la main libre), en travers du dos sous le chapeau pendant un sort ; fichiers `peuple-ombre/arcaniste-chapeau/` et `arcaniste-capuche/`. Les premiers essais trapus sont gardés dans leurs dossiers `trapu/`. Long manteau : `align-tripo-skeleton.mjs … clean-arms` obligatoire, sinon les pans suivent les mains. Lumière : `250 330 gain=0.75 brim=1.68:0.86:0.24` (0.24 : la pente du bord, sinon l'anneau coupe le chapeau en son milieu) et `250 330 from=0.47 full=0.62 gain=0.9 band=1.84:1.9 tip=-0.2:1.79`.
+- **Gardien d'Ombre** : un **homme**, crête punk blanche, épaulières en éclipse, Bouclier éclipse et Masse lune noire ; pas de disque dans le dos. Fichiers `peuple-ombre/gardien/` ; crête agrandie pour la vue de haut (`grow-crest.mjs … 1.94 2.06 1.45 1.4`, après l'alignement) ; lumière `0 360 white=0.25 from=0.68 full=0.85 gain=0.9` (corps), armes : masse ronde craquelée à petites pointes et manche fin, celle de la planche `ombre-3-armes.jpg` (`hammer 1.755 stretch=0.34:0.58:2.25`, manche allongé de 40 cm, lumière `150 210 from=0.6 full=0.8 gain=0.95`), bouclier `shield 0.95 depth=0.15` (Tripo le fait deux fois trop épais ; lumière `0 360 white=0.45 from=0.62 full=0.8 gain=0.95`). Au repos, la masse est tenue parallèle au sol, ouverte de 35° vers l'extérieur pour passer à côté du bouclier : poignet retouché dans `animationEdits.json` (`Idle_Shield_Loop`, `hand_r`) ; en course (les huit `Jog_*_Loop` et `Sprint_Loop`) elle part devant et vers l'extérieur, pour ne pas cacher le visage ni toucher le bouclier.
+- **Prêtre d'Ombre à la lune** (2026-12-24) : trapu, tête nue bleu-noir, yeux vert d'eau, col de fourrure, manteau matelassé sarcelle, d'après `planches/ombre-5-exageres.jpg`. Il porte sur le dos une **lune faite en code** (`game/backMoon.ts`), tenue par une sangle : elle prend la couleur du sort et grossit pendant l'incantation ; le sort en sort (voir `direction-artistique-sorts.md`). Simple **bâton de bois noueux** dans la main **gauche**, jamais rangé ; l'attaque de base part de la main droite. Fichiers `peuple-ombre/pretre-lune/`.
+- **Nuées** (Aube) : cheveux en une seule masse pleine, dans le modèle (ni fumée ni transparence). Depuis le 2026-12-24 ils **vivent** : ils penchent derrière le mouvement, reviennent en souplesse, respirent, avec une lumière douce à l'intérieur (plus forte la nuit) et de rares éclats. Discret : c'est un nuage, pas une lampe.
+  - **Arcaniste** (2026-12-24) : fine et élancée comme celle du Crépuscule, chignon de nuage mauve et rose, manteau violet à liseré d'or, sans planètes autour d'elle. **Bâton planétaire** : long manche sombre, un planétaire en tête qui **tourne**, plus vite pendant un sort. Fichiers `nuees/arcaniste/`.
+  - **Gardien** : trapu, crinière et barbe de cumulus dorés, armure crème et or, Marteau et Bouclier au soleil. Fichiers `nuees/gardien/`.
+  - **Prêtre** (2026-12-24) : le vieil ermite à longue barbe de cumulus, crème et or, une auréole de nuage dressée derrière le crâne (elle laisse la tête visible de dessus). Il **monte en amazone** un petit âne couleur de nuit qui vire à l'aube, crinière et queue de nuage rose, oreilles en croissants d'or, un petit soleil qui flotte et tourne entre elles. L'âne marche, galope oreilles en arrière, remue la queue au repos et se couche à la mort. **Crosse** de bois à soleil suspendu, brandie pendant les sorts. Fichiers `nuees/pretre-ane/`.
+
+Les spectateurs de l'arène sont vus de loin et nombreux : une fois alignés, `node scripts/lighten-spectators.mjs <modèle.glb>…` les ramène à 3 000 triangles et une texture de 512 px (un modèle déjà allégé est laissé tel quel).
 
 Les modèles générés ne sont pas versionnés (dépôt public) : ils vont dans le bucket S3 des assets.

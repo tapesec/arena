@@ -1,11 +1,11 @@
 // Mode jeu de l'éditeur de carte : les décors qui bloquent le passage (collision « move » ou « both ») vus comme des
 // boîtes tournées autour de la verticale, à la taille de la pièce du catalogue, et le personnage (un disque) repoussé
 // hors de ces boîtes (les inclinaisons rx et rz, que rien ne règle aujourd'hui, ne sont pas prises en compte). Sans 3D : testé par mapWalk.test.ts.
-import type { MapObject, Position } from "@arena/shared";
+import type { MapBox, MapObject, Position } from "@arena/shared";
 
 // Rayon du personnage (m), celui du jeu, et hauteur au-dessus des pieds en deçà de laquelle un décor le gêne.
 export const WALK_RADIUS = 0.5;
-export const WALK_HEIGHT = 1.8;
+const WALK_HEIGHT = 1.8;
 
 export interface WalkObstacle {
   // Centre de l'ancre, rotation (cosinus et sinus de ry).
@@ -25,32 +25,68 @@ export interface WalkObstacle {
   reach: number;
 }
 
-// Boîtes du catalogue : coins min et max dans le repère de l'ancre, avant la taille du décor.
-export type Bounds = (asset: string) => { min: number[]; max: number[] } | undefined;
+// A blocking part of a piece whose own box would block too much (the starting pen of the arena is open: its two side
+// walls and its back wall): centre and turn in the frame of the piece, corners before the size of the decor.
+export interface CollisionPart {
+  x: number;
+  z: number;
+  ry: number;
+  min: number[];
+  max: number[];
+}
 
-export function walkObstacles(objects: Iterable<MapObject>, bounds: Bounds): WalkObstacle[] {
+// Boîtes du catalogue : coins min et max dans le repère de l'ancre, avant la taille du décor.
+export type Bounds = (asset: string) => { min: number[]; max: number[]; parts?: CollisionPart[] } | undefined;
+
+// Boxes of a decor that blocks the way or the view (see MapBox): the box of its piece at its size, or one per part when
+// the piece lists them. None for a decor without collision, nor for a gate that lifts (MapObject.lift: the game opens
+// it, see the 3v3 arena).
+export function decorBoxes(object: MapObject, bounds: Bounds): MapBox[] {
+  if (object.collision === "none" || object.lift) return [];
+  const item = bounds(object.asset);
+  if (!item) return [];
+  const s = object.scale;
+  const cos = Math.cos(object.ry);
+  const sin = Math.sin(object.ry);
+  const parts = item.parts ?? [{ x: 0, z: 0, ry: 0, min: item.min, max: item.max }];
+  return parts.map((part) => ({
+    // Rotation de Babylon autour de y : x local vers (cos, -sin), z local vers (sin, cos).
+    x: object.x + (part.x * cos + part.z * sin) * s,
+    z: object.z + (-part.x * sin + part.z * cos) * s,
+    ry: object.ry + part.ry,
+    minX: part.min[0] * s,
+    maxX: part.max[0] * s,
+    minZ: part.min[2] * s,
+    maxZ: part.max[2] * s,
+    bottom: object.y + part.min[1] * s,
+    top: object.y + part.max[1] * s,
+    move: object.collision === "move" || object.collision === "both",
+    sight: object.collision === "sight" || object.collision === "both",
+  }));
+}
+
+// lifting: the gates that lift instead (MapObject.lift), for the play mode of the editor, which shuts and opens them.
+export function walkObstacles(objects: Iterable<MapObject>, bounds: Bounds, lifting = false): WalkObstacle[] {
   const obstacles: WalkObstacle[] = [];
   for (const object of objects) {
     // Un décor praticable arrête le passage par ses formes (voir MapPlayer), pas par sa boîte.
-    if (object.walkable || (object.collision !== "move" && object.collision !== "both")) continue;
-    const box = bounds(object.asset);
-    if (!box) continue;
-    const s = object.scale;
-    const [minX, minY, minZ] = box.min.map((v) => v * s);
-    const [maxX, maxY, maxZ] = box.max.map((v) => v * s);
-    obstacles.push({
-      x: object.x,
-      z: object.z,
-      cos: Math.cos(object.ry),
-      sin: Math.sin(object.ry),
-      minX,
-      maxX,
-      minZ,
-      maxZ,
-      bottom: object.y + minY,
-      top: object.y + maxY,
-      reach: Math.hypot(Math.max(-minX, maxX), Math.max(-minZ, maxZ)),
-    });
+    if (object.walkable || !!object.lift !== lifting) continue;
+    for (const box of decorBoxes(lifting ? { ...object, lift: undefined } : object, bounds)) {
+      if (!box.move) continue;
+      obstacles.push({
+        x: box.x,
+        z: box.z,
+        cos: Math.cos(box.ry),
+        sin: Math.sin(box.ry),
+        minX: box.minX,
+        maxX: box.maxX,
+        minZ: box.minZ,
+        maxZ: box.maxZ,
+        bottom: box.bottom,
+        top: box.top,
+        reach: Math.hypot(Math.max(-box.minX, box.maxX), Math.max(-box.minZ, box.maxZ)),
+      });
+    }
   }
   return obstacles;
 }

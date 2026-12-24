@@ -127,7 +127,7 @@ export function canHaveProjectile(abilityId: string): boolean {
 // Réaction de la cible à l'impact : la portion start → end (secondes dans l'animation) jouée à la vitesse rate.
 export type TargetReaction = AbilityClip;
 
-export interface ImpactVisual {
+interface ImpactVisual {
   reaction?: TargetReaction;
   effects: AnimationEffect[];
 }
@@ -170,6 +170,9 @@ export interface AnimationEffect {
   // Marque, objet ou affichage 2D : couleur du camp de celui qui le porte (bleu dans le camp du joueur, rouge chez
   // l'adversaire), à la place de tint.
   teamColor?: boolean;
+  // Only played when the caster's character belongs to this camp (0: Dawn, 1: Dusk); unset, for both. Lets an
+  // ability look different in each camp (a sun for the Dawn Priest, moons for the Dusk one).
+  camp?: 0 | 1;
 }
 
 export interface EffectKey {
@@ -326,7 +329,15 @@ export function statusKindsOf(abilityId: string): string[] {
     else if (effect.type === "rallyCry") kinds.push("magicImmune");
     else if (effect.type === "rampart") kinds.push("rampart");
     else if (effect.type === "charge") kinds.push("stun");
-    else if (effect.type === "guard") kinds.push("guarded");
+    else if (effect.type === "guardZone") kinds.push("guardZone");
+    else if (effect.type === "absorb") kinds.push("divineShield");
+    else if (effect.type === "blind") kinds.push("blinded");
+    else if (effect.type === "pacify") kinds.push("pacified");
+    // Guardian drafts: the wall stun of the knockback, the shared damage, the disarm.
+    else if (effect.type === "knockback" && effect.wallStun > 0) kinds.push("stun");
+    else if (effect.type === "sacrifice") kinds.push("sacrificeLink");
+    else if (effect.type === "disarm") kinds.push("disarmed");
+    else if (effect.type === "guardCone") kinds.push("guardCone");
   }
   return kinds;
 }
@@ -337,6 +348,7 @@ export function statusDurationOf(abilityId: string): number {
   for (const effect of getAbility(abilityId)?.effects ?? []) {
     if (effect.type === "buff") longest = Infinity;
     else if (effect.type === "charge") longest = Math.max(longest, effect.stun);
+    else if (effect.type === "knockback") longest = Math.max(longest, effect.wallStun);
     else if ("duration" in effect) longest = Math.max(longest, effect.duration);
   }
   return longest;

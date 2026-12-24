@@ -1,10 +1,10 @@
-import { MAX_ENDURANCE, MAX_MANA, type ResourceType } from "./combat";
 import { getAbility } from "./abilities";
 
 export type ClassId = "gardien" | "arcaniste" | "pretre" | "barde" | "lame";
 // Boss neutres (troisième camp, voir BOSS_TEAM) : pas jouables, absents de l'écran de choix.
 export type BossId = "kraken";
-export type UnitClassId = ClassId | BossId;
+// Units summoned by a player (2026-12-20): on its team, for a while (see server/src/combat/Summons.ts).
+export type SummonId = "fireElemental";
 
 export type Passive = "shieldBlock";
 
@@ -15,9 +15,10 @@ export interface ClassDef {
   // Une phrase pour présenter la classe à un nouveau joueur (écran de choix ; reprise du GDD).
   summary: string;
   maxHp: number;
-  resource: ResourceType;
   // Attaque automatique de mêlée (valeurs provisoires, non fixées par le GDD).
-  autoAttack: { damage: number; interval: number };
+  // Basic attack, repeated while the attack is on: a weapon hit in melee, or, with a range (m), a bolt thrown by the free
+  // hand, also on the run (the casters, decided on 2026-12-20). Every ability pushes the next one back (global cooldown).
+  autoAttack: { damage: number; interval: number; range?: number };
   // Compétences dans l'ordre de la barre (touches 1, 2, 3…), sur deux rangées de 4 (décidé le 2026-11-19) : 1 à 4, ce
   // qu'on enchaîne pour attaquer ou soigner, dans l'ordre d'usage (combos côte à côte) ; 5 à 7, contrôle, défense et
   // soutien ; 8, l'ultime.
@@ -36,11 +37,20 @@ const list: ClassDef[] = [
     role: "Tank",
     summary: "Protège les alliés vulnérables et tient la ligne de front.",
     maxHp: 1600,
-    resource: "endurance",
     autoAttack: { damage: 55, interval: 2 },
     abilities: ["powerStrike", "shieldBash", "cripplingStrike", "charge", "guard", "taunt", "rallyCry", "rampart"],
     // Interception : retirée de la barre (8 compétences par classe), gardée pour plus tard.
-    unlockable: ["intercept"],
+    // Then the catalogue for the 3v3 format (2026-12-16): resolved by the server, but not on a bar yet (to unlock).
+    unlockable: [
+      "intercept",
+      "batteringRam",
+      "chainPull",
+      "protectiveLeap",
+      "spellReflect",
+      "sacrificeLink",
+      "riposte",
+      "weaponThrow",
+    ],
     passives: ["shieldBlock"],
   },
   {
@@ -49,10 +59,10 @@ const list: ClassDef[] = [
     role: "Dégâts magiques",
     summary: "Gros dégâts à distance, à condition d'être protégé.",
     maxHp: 900,
-    resource: "mana",
-    autoAttack: { damage: 30, interval: 2.5 },
+    autoAttack: { damage: 40, interval: 2, range: 25 },
     abilities: ["firebolt", "burn", "frostbolt", "blast", "frostNova", "nearSight", "concentration", "arcanePower"],
-    unlockable: ["freeze", "bubble"],
+    // The 3v3 catalogue (2026-12-20): Ice Wall and Fire Elementals.
+    unlockable: ["freeze", "bubble", "iceWall", "fireElementals"],
     passives: [],
   },
   {
@@ -61,9 +71,10 @@ const list: ClassDef[] = [
     role: "Healer",
     summary: "Garde le groupe en vie, relève les morts et le renforce.",
     maxHp: 1100,
-    resource: "mana",
-    autoAttack: { damage: 30, interval: 2.5 },
+    autoAttack: { damage: 40, interval: 2, range: 25 },
     abilities: ["heal", "renew", "instantHeal", "groupHeal", "buffHp", "buffStrength", "resurrect", "divineIntervention"],
+    // The catalogue for the 3v3 format (2026-12-17): resolved by the server, but not on a bar yet (to unlock).
+    unlockable: ["smite", "divineShield", "lightPillar", "blind", "wordOfRest", "holyShockwave", "faithCall", "lightStep"],
     passives: [],
   },
   {
@@ -72,8 +83,7 @@ const list: ClassDef[] = [
     role: "Contrôle de foule",
     summary: "Neutralise le groupe adverse et contrôle le rythme du combat.",
     maxHp: 1000,
-    resource: "mana",
-    autoAttack: { damage: 30, interval: 2.5 },
+    autoAttack: { damage: 40, interval: 2, range: 25 },
     abilities: ["mez", "aoeMez", "silence", "awaken", "speedSong", "secondWind", "buffDexterity", "ballad"],
     passives: [],
   },
@@ -83,7 +93,6 @@ const list: ClassDef[] = [
     role: "Dégâts mêlée",
     summary: "Traque et élimine les cibles fragiles, en priorité les casters.",
     maxHp: 1300,
-    resource: "endurance",
     autoAttack: { damage: 70, interval: 2 },
     abilities: ["backstab", "poisonBlade", "gangrene", "flankStrike", "kick", "evasion", "sprint", "rage"],
     unlockable: ["armorBreak"],
@@ -110,7 +119,6 @@ export const BOSSES: Record<BossId, BossDef> = {
     role: "Boss",
     summary: "Monstre des profondeurs : le camp qui l'achève reçoit sa faveur et frappe plus fort pour un temps.",
     maxHp: 15000,
-    resource: "mana",
     // Pas d'attaque de mêlée : il ne bouge pas et tire son Jet des abysses (BossBrain).
     autoAttack: { damage: 0, interval: 2.5 },
     abilities: ["krakenSlam", "krakenBolt"],
@@ -122,8 +130,37 @@ export function getClass(id: string): ClassDef | undefined {
   return Object.prototype.hasOwnProperty.call(CLASSES, id) ? CLASSES[id as ClassId] : undefined;
 }
 
+// The Arcanist's fire elementals (2026-12-20): little flying balls of fire with a grumpy face. One hit point: any hit
+// kills one. They fly a little faster than a runner (speed, a multiplier of the run speed) and throw elementalBolt.
+export type SummonDef = Omit<ClassDef, "id"> & { id: SummonId; speed: number; attack: string; height: number };
+export const SUMMONS: Record<SummonId, SummonDef> = {
+  fireElemental: {
+    id: "fireElemental",
+    name: "Élémentaire de feu",
+    role: "Invocation",
+    summary: "Petite boule de feu volante invoquée par l'Arcaniste : elle suit sa cible et lui lance des boules de feu.",
+    maxHp: 1,
+    autoAttack: { damage: 0, interval: 1 },
+    abilities: ["elementalBolt"],
+    passives: [],
+    speed: 1.3,
+    attack: "elementalBolt",
+    // How high it flies (m, its centre above the ground): the client draws it there.
+    height: 1.6,
+  },
+};
+
+export function isSummon(id: string): id is SummonId {
+  return Object.prototype.hasOwnProperty.call(SUMMONS, id);
+}
+
 export function isBoss(id: string): id is BossId {
   return Object.prototype.hasOwnProperty.call(BOSSES, id);
+}
+
+// Every ability of a class: its bar, then the ones to unlock (the catalogue the editor lists).
+export function classCatalogue(classDef: ClassDef): string[] {
+  return [...classDef.abilities, ...(classDef.unlockable ?? [])];
 }
 
 // Compétences qui ont une case sur la barre : toutes, sauf les suites de combo (elles s'enchaînent sur la case de la
@@ -132,6 +169,3 @@ export function barAbilities(classDef: ClassDef): string[] {
   return classDef.abilities.filter((id) => !getAbility(id)?.after);
 }
 
-export function maxResource(resource: ResourceType): number {
-  return resource === "mana" ? MAX_MANA : MAX_ENDURANCE;
-}

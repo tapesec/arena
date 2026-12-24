@@ -189,11 +189,9 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
 
   messages = {
     input: (client: Client, message: unknown) => {
-      const seq = (message as { seq?: unknown } | null)?.seq;
-      const validSeq = typeof seq === "number" && Number.isInteger(seq) && seq >= 0 && seq <= 0xffffffff ? seq : undefined;
       const input = sanitizeInput(message);
       if (this.inMatch) this.actions.move(client.sessionId, input);
-      this.combat.setInput(client.sessionId, input, validSeq);
+      this.combat.setInput(client.sessionId, input, inputSeq(message));
     },
     target: (client: Client, message: unknown) => {
       const targetId = (message as { targetId?: unknown } | null)?.targetId;
@@ -219,10 +217,10 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       for (const reply of dispatchOrder(order, issuer, this.bots, this.combat.players, visible, chosen)) client.send("botReply", reply);
     },
     cast: (client: Client, message: unknown) => {
-      const abilityId = (message as { abilityId?: unknown } | null)?.abilityId;
+      const { abilityId, aim } = (message ?? {}) as { abilityId?: unknown; aim?: unknown };
       if (typeof abilityId !== "string" || this.paused) return;
       this.countAction(client.sessionId);
-      this.combat.useAbility(client.sessionId, abilityId);
+      this.combat.useAbility(client.sessionId, abilityId, false, typeof aim === "number" ? aim : null);
     },
     // Roulade (retirée le 2026-12-11) : un onglet ouvert avant la mise en ligne l'envoie encore sur Espace. Ignorée, au
     // lieu de déconnecter le joueur (ce que fait Colyseus d'un message sans destinataire).
@@ -1439,6 +1437,12 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     while (used.has(index)) index++;
     return index;
   }
+}
+
+// Number of a move input, for the client's prediction (undefined: missing or invalid).
+export function inputSeq(message: unknown): number | undefined {
+  const seq = (message as { seq?: unknown } | null)?.seq;
+  return typeof seq === "number" && Number.isInteger(seq) && seq >= 0 && seq <= 0xffffffff ? seq : undefined;
 }
 
 // Ne jamais faire confiance au client : on reconstruit un input propre.

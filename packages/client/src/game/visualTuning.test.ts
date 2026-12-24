@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { getAbility } from "@arena/shared";
+import { ABILITIES, getAbility, zoneRadius } from "@arena/shared";
 import { canHaveProjectile, clipAt, normalizeAbilityAnimation, normalizeTuning, sequenceLength, statusKindsOf, type AbilityAnimation, type AnimationEffect } from "./abilityAnimations";
 import { BUILTIN_DEFS, CODE_RECIPES } from "./particleDefs";
 import { AFFLICTIONS, AREA_REVIVE, STATUS_CODE, VISUALS, codeImpact } from "./codeVisuals";
@@ -61,12 +61,24 @@ test("chaque effet utilisé par une compétence existe", () => {
   }
 });
 
+test("an ability released at the end of its gesture waits on the server as long as the gesture lasts", () => {
+  // The weapon leaves the hand on screen when the tuned gesture ends (see spellFx.launchDelay): the server applies
+  // the effects after AbilityDef.release. Retuning the gesture means changing release with it.
+  for (const ability of Object.values(ABILITIES)) {
+    if (!ability.release) continue;
+    const entry = Object.values(tuning).map((entries) => entries[ability.id]).find(Boolean);
+    assert.ok(entry, `${ability.id}: no tuned gesture`);
+    const length = sequenceLength(entry);
+    assert.ok(Math.abs(length - ability.release) <= 0.05, `${ability.id}: gesture of ${length} s, release of ${ability.release} s`);
+  }
+});
+
 test("les moments réglés correspondent à la compétence", () => {
   for (const [classId, entries] of Object.entries(tuning)) {
     for (const [abilityId, entry] of Object.entries(entries)) {
       const ability = getAbility(abilityId);
       if (abilityId !== "chargeImpact") assert.ok(ability, `${classId}/${abilityId} : compétence inconnue`);
-      if (entry.zone) assert.ok(ability?.radius, `${classId}/${abilityId} : zone réglée sur une compétence sans zone`);
+      if (entry.zone) assert.ok(zoneRadius(ability), `${classId}/${abilityId} : zone réglée sur une compétence sans zone`);
       if (entry.projectile?.enabled) assert.ok(canHaveProjectile(abilityId), `${classId}/${abilityId} : projectile sur une compétence sans autre cible que son lanceur`);
       if (entry.status) assert.ok(statusKindsOf(abilityId).length, `${classId}/${abilityId} : état réglé sur une compétence qui n'en laisse pas`);
       const reaction = entry.impact?.reaction;

@@ -9,7 +9,7 @@ import { GAME_SOUND } from "./soundEdits";
 import { readItem, writeItem } from "../storage";
 
 // Groupe de sons enregistrés (voir samples.json).
-export type SampleId = keyof typeof samples.groups;
+type SampleId = keyof typeof samples.groups;
 // Un son du jeu : généré (sounds.ts) ou enregistré (samples.json).
 export type SoundName = SoundId | SampleId;
 
@@ -75,7 +75,7 @@ interface Variant {
   start: number;
 }
 
-export interface PlayOptions {
+interface PlayOptions {
   volume?: number;
   // Vitesse de lecture (1 = normale ; plus rapide = plus aigu).
   rate?: number;
@@ -89,7 +89,7 @@ export interface PlayOptions {
 
 // Joue les sons du catalogue dans un circuit audio commun : volume général, sourdine,
 // limite de sons simultanés et anti-répétition.
-export class AudioManager {
+class AudioManager {
   private context: AudioContext = ZZFX.audioContext;
   private master: GainNode;
   // Limiteur des musiques : la musique de la finale passe au-dessus de 1 (MUSIC_LEVELS.final) sans saturer.
@@ -582,30 +582,9 @@ export class AudioManager {
     track.gain.connect(this.musicLimiter);
     this.music = track;
 
-    // A failed index is forgotten, so the next track asks for it again.
-    this.musicIndex ??= fetch(assetUrl(`${MUSIC_URL}index.json`))
-      .then((r) => {
-        if (!r.ok) throw new Error(`music index: HTTP ${r.status}`);
-        return r.json() as Promise<Record<string, { duration: number }>>;
-      })
-      .catch((error: unknown) => {
-        this.musicIndex = null;
-        throw error;
-      });
-    let index: Record<string, { duration: number }>;
-    let buffer: AudioBuffer;
+    let loaded: { buffer: AudioBuffer; loopEnd: number };
     try {
-      [index, buffer] = await Promise.all([
-        this.musicIndex,
-        // Not while a game is loading: several megabytes that would slow its loading screen down (see loadGate.ts).
-        afterLoadingScreen()
-          .then(() => fetch(assetUrl(`${MUSIC_URL}${id}.m4a`)))
-          .then((r) => {
-            if (!r.ok) throw new Error(`music ${id}: HTTP ${r.status}`);
-            return r.arrayBuffer();
-          })
-          .then((data) => this.context.decodeAudioData(data)),
-      ]);
+      loaded = await this.loadMusic(id);
     } catch {
       // Network failure or blocked download (Sentry ARENA-2): silence until the next track is asked for. The failed
       // track is dropped, so asking for it again downloads it again.
@@ -616,16 +595,91 @@ export class AudioManager {
     // Un autre morceau a été demandé pendant le chargement.
     if (this.music !== track) return;
     const source = this.context.createBufferSource();
-    source.buffer = buffer;
-    // Boucle sur la durée utile : l'encodeur peut ajouter quelques millisecondes de silence, et un morceau
-    // complet se termine par un silence qu'on ne veut pas entendre.
+    source.buffer = loaded.buffer;
     source.loop = true;
     source.loopStart = 0;
-    source.loopEnd = Math.min(index[id]?.duration ?? buffer.duration, buffer.duration);
+    source.loopEnd = loaded.loopEnd;
     source.connect(track.gain);
     source.start();
     track.source = source;
     this.setMusicLevel(this.musicLevel);
+  }
+
+  // A music file (public/music) and where its loop ends: on its useful length, as the encoder may add a few
+  // milliseconds of silence, and a whole piece ends with a silence nobody wants to hear.
+  private async loadMusic(id: string): Promise<{ buffer: AudioBuffer; loopEnd: number }> {
+    // A failed index is forgotten, so the next track asks for it again.
+    this.musicIndex ??= fetch(assetUrl(`${MUSIC_URL}index.json`))
+      .then((r) => {
+        if (!r.ok) throw new Error(`music index: HTTP ${r.status}`);
+        return r.json() as Promise<Record<string, { duration: number }>>;
+      })
+      .catch((error: unknown) => {
+        this.musicIndex = null;
+        throw error;
+      });
+    const [index, buffer] = await Promise.all([
+      this.musicIndex,
+      // Not while a game is loading: several megabytes that would slow its loading screen down (see loadGate.ts).
+      afterLoadingScreen()
+        .then(() => fetch(assetUrl(`${MUSIC_URL}${id}.m4a`)))
+        .then((r) => {
+          if (!r.ok) throw new Error(`music ${id}: HTTP ${r.status}`);
+          return r.arrayBuffer();
+        })
+        .then((data) => this.context.decodeAudioData(data)),
+    ]);
+    return { buffer, loopEnd: Math.min(index[id]?.duration ?? buffer.duration, buffer.duration) };
+  }
+
+  // A loop of playMusicLoop, loaded and decoded once (it comes back each round); a failed load is forgotten, to be
+  // asked for again. Called ahead to have it ready when it first plays.
+  loadMusicLoop(id: string): Promise<{ buffer: AudioBuffer; loopEnd: number }> {
+    let loading = this.musicLoops.get(id);
+    if (!loading) {
+      loading = this.loadMusic(id).catch((error: unknown) => {
+        this.musicLoops.delete(id);
+        throw error;
+      });
+      this.musicLoops.set(id, loading);
+    }
+    return loading;
+  }
+  private musicLoops = new Map<string, Promise<{ buffer: AudioBuffer; loopEnd: number }>>();
+
+  // A music file played in a loop beside the music (the war drums of a 3v3 round), faded in, on the music's output
+  // (its volume and its limiter). Gives how to stop it (faded out), or null if it could not be loaded.
+  async playMusicLoop(id: string, volume: number, fade = 1.5): Promise<{ stop(fade?: number): void } | null> {
+    let loaded: { buffer: AudioBuffer; loopEnd: number };
+    try {
+      loaded = await this.loadMusicLoop(id);
+    } catch {
+      return null;
+    }
+    const source = this.context.createBufferSource();
+    source.buffer = loaded.buffer;
+    source.loop = true;
+    source.loopStart = 0;
+    source.loopEnd = loaded.loopEnd;
+    const gain = this.context.createGain();
+    const now = this.context.currentTime;
+    gain.gain.setValueAtTime(0, now);
+    gain.gain.linearRampToValueAtTime(volume, now + fade);
+    source.connect(gain).connect(this.musicLimiter);
+    source.start();
+    let stopped = false;
+    return {
+      stop: (out = 1.5) => {
+        if (stopped) return;
+        stopped = true;
+        const at = this.context.currentTime;
+        gain.gain.cancelScheduledValues(at);
+        gain.gain.setValueAtTime(gain.gain.value, at);
+        gain.gain.linearRampToValueAtTime(0, at + out);
+        source.stop(at + out + 0.05);
+        source.onended = () => gain.disconnect();
+      },
+    };
   }
 
   // Monte ou baisse la musique en cours, en fondu.

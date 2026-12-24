@@ -3,11 +3,14 @@
 // eau, zones de départ), partagée par le serveur et le client.
 import arene from "./maps/arene.json";
 import entrainement from "./maps/entrainement.json";
+import arene3v3 from "./maps/arene3v3.json";
 import { encodeBase64, encodeHeights, type GameMap, type MapBox } from "./gameMap";
 import { MapGeometry } from "./mapGeometry";
 
 export const MATCH_MAP = arene as unknown as GameMap;
 export const TRAINING_MAP = entrainement as unknown as GameMap;
+// The gladiator arena of the 3v3 format (see skirmish.ts).
+export const SKIRMISH_MAP = arene3v3 as unknown as GameMap;
 
 export interface StartZone {
   x: number;
@@ -39,6 +42,15 @@ export function useMap(map: GameMap) {
   ARENA = geometry;
   ARENA_SIZE = map.size;
   START_ZONES = startZones(map);
+}
+
+// The published client starts with a light copy of the 8v8 map, without its ground, relief and decor (see lightMatchMap in
+// packages/client/vite.config.ts): this fills it in once the whole map has been downloaded. The object stays the same.
+export function completeMatchMap(map: GameMap) {
+  Object.assign(MATCH_MAP, map);
+  const geometry = new MapGeometry(MATCH_MAP);
+  geometries.set(MATCH_MAP, geometry);
+  if (ARENA_MAP === MATCH_MAP) ARENA = geometry;
 }
 
 // Exécute fn sur cette carte, puis revient à la précédente. Le serveur n'a qu'une carte en vigueur pour toutes ses

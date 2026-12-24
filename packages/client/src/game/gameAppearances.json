@@ -128,166 +128,133 @@
   "gardien": [
     {
       "appearance": {
-        "model": "custom:Gardien_DA",
+        "model": "custom:Nuee_Gardien",
         "parts": [],
         "hair": [],
         "weapons": [
           {
-            "item": "Hearthfold/HF_Wep_Shield_Tower_01",
+            "item": "TwilightRift/Bouclier_Soleil",
             "slot": "left"
           },
           {
-            "item": "Hearthfold/HF_Wep_Sword_Great_Crude_01",
+            "item": "TwilightRift/Marteau_Soleil",
             "slot": "right"
           }
         ],
         "accessories": [],
-        "brightness": 1.75,
-        "armSpread": 10
+        "brightness": 1.15
       },
       "body": "appearances/gardien-1.glb",
       "items": [
         {
-          "key": "Hearthfold/HF_Wep_Shield_Tower_01@left",
-          "file": "appearances/items/weapons/Hearthfold/HF_Wep_Shield_Tower_01.glb",
+          "key": "TwilightRift/Bouclier_Soleil@left",
+          "file": "appearances/items/weapons/TwilightRift/Bouclier_Soleil.glb",
           "socket": {
             "bone": "hand_l"
           }
         },
         {
-          "key": "Hearthfold/HF_Wep_Sword_Great_Crude_01@right",
-          "file": "appearances/items/weapons/Hearthfold/HF_Wep_Sword_Great_Crude_01.glb",
+          "key": "TwilightRift/Marteau_Soleil@right",
+          "file": "appearances/items/weapons/TwilightRift/Marteau_Soleil.glb",
           "socket": {
             "bone": "hand_r"
           }
         }
       ],
       "mounts": {
-        "Hearthfold/HF_Wep_Shield_Tower_01@left": {
+        "TwilightRift/Bouclier_Soleil@left": {
           "bone": "hand_l",
           "position": [
-            -0.0892,
-            0.1425,
-            0.0311
+            -0.15,
+            0.12,
+            -0.1
           ],
           "rotation": [
-            -0.021,
-            -1.3424,
-            -1.5708
+            -0.0941,
+            -1.5187,
+            -1.5916
           ],
-          "scale": 0.9157
+          "scale": 1
         },
-        "Hearthfold/HF_Wep_Sword_Great_Crude_01@right": {
+        "TwilightRift/Marteau_Soleil@right": {
           "bone": "hand_r",
           "position": [
-            -0.0446,
-            0.1487,
-            -0.0754
+            -0.079,
+            0.162,
+            0.046
           ],
           "rotation": [
-            0,
             1.5708,
-            1.5708
+            0,
+            0
           ],
-          "scale": 1.4506
+          "scale": 1
         }
       }
     },
     {
       "appearance": {
-        "model": "custom:Viking_DA",
+        "model": "custom:Ombre_Gardien",
         "parts": [],
         "hair": [],
         "weapons": [
           {
-            "item": "Hearthfold/HF_Wep_Shield_Kite_01",
+            "item": "TwilightRift/Bouclier_Eclipse",
             "slot": "left"
           },
           {
-            "item": "UltimateRPGItems/Axe_Double",
+            "item": "TwilightRift/Masse_Lune_noire",
             "slot": "right"
-          },
-          {
-            "item": "UltimateRPGItems/Axe_small",
-            "slot": "back"
           }
         ],
         "accessories": [],
-        "brightness": 1.7,
-        "armSpread": 5
+        "brightness": 1.7
       },
       "body": "appearances/gardien-2.glb",
       "items": [
         {
-          "key": "Hearthfold/HF_Wep_Shield_Kite_01@left",
-          "file": "appearances/items/weapons/Hearthfold/HF_Wep_Shield_Kite_01.glb",
+          "key": "TwilightRift/Bouclier_Eclipse@left",
+          "file": "appearances/items/weapons/TwilightRift/Bouclier_Eclipse.glb",
           "socket": {
             "bone": "hand_l"
           }
         },
         {
-          "key": "UltimateRPGItems/Axe_Double@right",
-          "file": "appearances/items/weapons/UltimateRPGItems/Axe_Double.fbx",
+          "key": "TwilightRift/Masse_Lune_noire@right",
+          "file": "appearances/items/weapons/TwilightRift/Masse_Lune_noire.glb",
           "socket": {
             "bone": "hand_r"
-          },
-          "colors": {
-            "m:Steel": "#d8d7d5"
-          }
-        },
-        {
-          "key": "UltimateRPGItems/Axe_small@back",
-          "file": "appearances/items/weapons/UltimateRPGItems/Axe_small.fbx",
-          "socket": {
-            "bone": "spine_03"
-          },
-          "colors": {
-            "m:Steel": "#b1aca4"
           }
         }
       ],
       "mounts": {
-        "Hearthfold/HF_Wep_Shield_Kite_01@left": {
+        "TwilightRift/Bouclier_Eclipse@left": {
           "bone": "hand_l",
           "position": [
-            -0.0921,
-            0.1509,
-            0
+            -0.265,
+            0.1255,
+            -0.0049
           ],
           "rotation": [
-            -0.2984,
-            -1.5708,
-            -1.5708
+            -0.0941,
+            -1.5187,
+            -1.5916
           ],
-          "scale": 1.1999
+          "scale": 1.15
         },
-        "UltimateRPGItems/Axe_Double@right": {
+        "TwilightRift/Masse_Lune_noire@right": {
           "bone": "hand_r",
           "position": [
-            -0.0672,
-            0.0844,
-            0.0725
+            -0.058,
+            0.132,
+            -0.005
           ],
           "rotation": [
-            0,
             1.5708,
-            1.5708
-          ],
-          "scale": 0.007
-        },
-        "UltimateRPGItems/Axe_small@back": {
-          "bone": "spine_03",
-          "position": [
             0,
-            -0.0286,
-            -0.3435
+            0
           ],
-          "rotation": [
-            0.2265,
-            0,
-            -0.7896
-          ],
-          "scale": 0.0065
+          "scale": 1
         }
       }
     }
@@ -295,121 +262,82 @@
   "arcaniste": [
     {
       "appearance": {
-        "model": "custom:Arcaniste_DA",
+        "model": "custom:Nuee_Arcaniste",
         "parts": [],
         "hair": [],
         "weapons": [
           {
-            "item": "UltimateRPGItems/Book1_Open",
-            "slot": "left"
-          },
-          {
-            "item": "Hearthfold/HF_Wep_Staff_Legendary_01",
+            "item": "TwilightRift/Baton_Planetaire",
             "slot": "right"
           }
         ],
-        "accessories": [],
-        "brightness": 1.75,
-        "armSpread": 11
+        "accessories": []
       },
       "body": "appearances/arcaniste-1.glb",
       "items": [
         {
-          "key": "UltimateRPGItems/Book1_Open@left",
-          "file": "appearances/items/weapons/UltimateRPGItems/Book1_Open.fbx",
-          "socket": {
-            "bone": "hand_l"
-          }
-        },
-        {
-          "key": "Hearthfold/HF_Wep_Staff_Legendary_01@right",
-          "file": "appearances/items/weapons/Hearthfold/HF_Wep_Staff_Legendary_01.glb",
+          "key": "TwilightRift/Baton_Planetaire@right",
+          "file": "appearances/items/weapons/TwilightRift/Baton_Planetaire.glb",
           "socket": {
             "bone": "hand_r"
           }
         }
       ],
       "mounts": {
-        "Hearthfold/HF_Wep_Staff_Legendary_01@right": {
+        "TwilightRift/Baton_Planetaire@right": {
           "bone": "hand_r",
           "position": [
-            -0.0226,
-            0.0838,
-            0.0415
+            -0.03,
+            0.075,
+            -0.09
           ],
           "rotation": [
             0,
             1.5708,
             1.5708
           ],
-          "scale": 1.0267
-        },
-        "UltimateRPGItems/Book1_Open@left": {
-          "bone": "hand_l",
-          "position": [
-            0.066,
-            0.1942,
-            0.0255
-          ],
-          "rotation": [
-            -0.0506,
-            2.9824,
-            1.7728
-          ],
-          "scale": 0.0037
+          "scale": 1
         }
       }
     },
     {
       "appearance": {
-        "model": "custom:Cultiste_DA",
+        "model": "custom:Ombre_Arcaniste_Chapeau",
         "parts": [],
         "hair": [],
         "weapons": [
           {
-            "item": "MedievalWeapons/Scythe",
+            "item": "TwilightRift/Baton_Eclipse",
             "slot": "right"
-          },
-          {
-            "item": "Hearthfold/HF_Wep_Staff_Crude_01",
-            "slot": "left"
           }
         ],
         "accessories": [],
-        "brightness": 1.4,
-        "armSpread": 7
+        "brightness": 1.2
       },
       "body": "appearances/arcaniste-2.glb",
       "items": [
         {
-          "key": "MedievalWeapons/Scythe@right",
-          "file": "appearances/items/weapons/MedievalWeapons/Scythe.fbx",
+          "key": "TwilightRift/Baton_Eclipse@right",
+          "file": "appearances/items/weapons/TwilightRift/Baton_Eclipse.glb",
           "socket": {
             "bone": "hand_r"
-          }
-        },
-        {
-          "key": "Hearthfold/HF_Wep_Staff_Crude_01@left",
-          "file": "appearances/items/weapons/Hearthfold/HF_Wep_Staff_Crude_01.glb",
-          "socket": {
-            "bone": "hand_l"
           }
         }
       ],
       "mounts": {
-        "MedievalWeapons/Scythe@right": {
+        "TwilightRift/Baton_Eclipse@right": {
           "bone": "hand_r",
           "position": [
             -0.03,
-            0.0821,
-            0
+            0.075,
+            -0.09
           ],
           "rotation": [
             0,
             1.5708,
             1.5708
           ],
-          "scale": 0.0025
+          "scale": 1
         }
       }
     }
@@ -417,98 +345,78 @@
   "pretre": [
     {
       "appearance": {
-        "model": "custom:Pretre_DA",
+        "model": "custom:Nuee_Pretre",
         "parts": [],
         "hair": [],
         "weapons": [
           {
-            "item": "Hearthfold/HF_Wep_Mace_Legendary_01",
+            "item": "TwilightRift/Crosse_Soleil",
             "slot": "right"
           }
         ],
         "accessories": [],
-        "brightness": 1.4,
-        "armSpread": 10
+        "brightness": 1.05
       },
       "body": "appearances/pretre-1.glb",
       "items": [
         {
-          "key": "Hearthfold/HF_Wep_Mace_Legendary_01@right",
-          "file": "appearances/items/weapons/Hearthfold/HF_Wep_Mace_Legendary_01.glb",
+          "key": "TwilightRift/Crosse_Soleil@right",
+          "file": "appearances/items/weapons/TwilightRift/Crosse_Soleil.glb",
           "socket": {
             "bone": "hand_r"
-          }
-        }
-      ],
-      "mounts": {}
-    },
-    {
-      "appearance": {
-        "model": "custom:Chaman_DA",
-        "parts": [],
-        "hair": [],
-        "weapons": [
-          {
-            "item": "Hearthfold/HF_Wep_Wand_Oak_01",
-            "slot": "right"
-          },
-          {
-            "item": "Hearthfold/HF_Wep_Sword_Short_Steel_01",
-            "slot": "left"
-          },
-          {
-            "item": "Hearthfold/HF_Wep_Staff_Crude_01",
-            "slot": "back"
-          }
-        ],
-        "accessories": [],
-        "brightness": 1.35,
-        "armSpread": 16
-      },
-      "body": "appearances/pretre-2.glb",
-      "items": [
-        {
-          "key": "Hearthfold/HF_Wep_Wand_Oak_01@right",
-          "file": "appearances/items/weapons/Hearthfold/HF_Wep_Wand_Oak_01.glb",
-          "socket": {
-            "bone": "hand_r"
-          }
-        },
-        {
-          "key": "Hearthfold/HF_Wep_Sword_Short_Steel_01@left",
-          "file": "appearances/items/weapons/Hearthfold/HF_Wep_Sword_Short_Steel_01.glb",
-          "socket": {
-            "bone": "hand_l"
-          }
-        },
-        {
-          "key": "Hearthfold/HF_Wep_Staff_Crude_01@back",
-          "file": "appearances/items/weapons/Hearthfold/HF_Wep_Staff_Crude_01.glb",
-          "socket": {
-            "bone": "spine_03"
           }
         }
       ],
       "mounts": {
-        "Hearthfold/HF_Wep_Staff_Crude_01@back": {
-          "bone": "spine_03",
-          "position": [
-            0,
-            0.2076,
-            -0.2373
-          ],
-          "rotation": [
-            -0.027,
-            0,
-            0.3673
-          ],
-          "scale": 1
-        },
-        "Hearthfold/HF_Wep_Wand_Oak_01@right": {
+        "TwilightRift/Crosse_Soleil@right": {
           "bone": "hand_r",
           "position": [
-            -0.0395,
-            0.0674,
+            -0.027,
+            0.075,
+            -0.27
+          ],
+          "rotation": [
+            0,
+            1.5708,
+            1.5708
+          ],
+          "scale": 1
+        }
+      },
+      "extras": [
+        "appearances/custom/Nuee_Pretre_Ane.glb"
+      ]
+    },
+    {
+      "appearance": {
+        "model": "custom:Ombre_Pretre_Lune",
+        "parts": [],
+        "hair": [],
+        "weapons": [
+          {
+            "item": "TwilightRift/Baton_Bois_noueux",
+            "slot": "left"
+          }
+        ],
+        "accessories": [],
+        "brightness": 1.4
+      },
+      "body": "appearances/pretre-2.glb",
+      "items": [
+        {
+          "key": "TwilightRift/Baton_Bois_noueux@left",
+          "file": "appearances/items/weapons/TwilightRift/Baton_Bois_noueux.glb",
+          "socket": {
+            "bone": "hand_l"
+          }
+        }
+      ],
+      "mounts": {
+        "TwilightRift/Baton_Bois_noueux@left": {
+          "bone": "hand_l",
+          "position": [
+            0.045,
+            0.105,
             0
           ],
           "rotation": [
@@ -516,7 +424,7 @@
             1.5708,
             1.5708
           ],
-          "scale": 0.9923
+          "scale": 1
         }
       }
     }

@@ -19,8 +19,6 @@ export type GameErrorCode =
   | "alreadyCasting"
   | "silenced"
   | "cooldown"
-  | "noMana"
-  | "noEndurance"
   | "castWhileMoving"
   | "outOfRange"
   | "outOfRangeNearSight"
@@ -34,7 +32,13 @@ export type GameErrorCode =
   // Protection de retour (finale) : ni touché, ni frappant, quelques secondes après être revenu au pied d'une zone.
   | "respawnProtected"
   // Combo : ne part que juste après une autre technique (son identifiant est envoyé avec le code).
-  | "combo";
+  | "combo"
+  // Disarmed: no melee technique, no ability that needs the weapon.
+  | "disarmed"
+  // Reactive technique (Riposte): only right after a block.
+  | "needBlock"
+  // Pacified (Word of Rest): neither attack nor ability.
+  | "pacified";
 
 // Contenu du message "error" envoyé au joueur.
 export interface GameErrorMessage {

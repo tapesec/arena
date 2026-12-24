@@ -42,6 +42,8 @@ const MUSIC = {
   valhallaAwaits: { source: "music/Valhalla_Awaits_Battle_Ambient.mp3" },
   // Tutoriel, arène d'entraînement (2026-12-11) : Pixabay, « Medieval Music » (Kiravale).
   medievalMusic: { source: "music/kiravale-medieval-music-593694.mp3", trim: true },
+  // War drums under the fight of a 3v3 round (2026-12-20, in the place of the arena's music): ElevenLabs, a loop.
+  warDrums: { source: "music/War_Drums_ElevenLabs.wav" },
 };
 // Seuil sous lequel la fin d'un morceau est considérée comme du silence.
 const SILENCE = 0.002;
@@ -88,6 +90,8 @@ for (const name of [
 ]) used.add(name);
 // Et les pas dans l'eau de la carte (MapStage.updateWading : Footstep_Water_00 à 07, tirés au hasard).
 for (let i = 0; i < 8; i++) used.add(`Footstep_Water_0${i}`);
+// And the chain of the great trapdoor of the 3v3 arena (MapStage.setTrapdoor).
+used.add("chaine_ancre_deroule");
 // Vérifiés avant de toucher à quoi que ce soit (un nom inconnu arrêterait sinon le script à mi-chemin).
 for (const name of used) {
   if (!soundCatalog.some((s) => s.name === name)) throw new Error(`Son de compétence introuvable dans le catalogue : ${name}`);

@@ -1,4 +1,4 @@
-import { ARENA, ARENA_SIZE, PLAYER_RADIUS, WATER_SLOW, hasClearPath, isInsideObstacle, type MapGeometry, type Position } from "@arena/shared";
+import { ARENA, ARENA_SIZE, PLAYER_RADIUS, WATER_SLOW, hasClearPath, isInsideObstacle, touchesWall, wallBlocks, type MapGeometry, type Position, type WallLine } from "@arena/shared";
 
 // Grille de navigation de la carte (cases bloquées, passages entre cases voisines) : la même pour toutes les salles,
 // calculée une fois.
@@ -47,6 +47,10 @@ export class Pathfinder {
   private readonly closedStamp: Uint32Array;
   private search = 0;
   private readonly open = new MinHeap();
+  // The ice walls standing during the search under way (they come and go: not in the grid).
+  private walls: readonly WallLine[] = [];
+  // The cells they take, worked out once per set of walls.
+  private walledCells = new Set<number>();
 
   constructor() {
     let grid = navGrids.get(ARENA);
@@ -90,20 +94,52 @@ export class Pathfinder {
   }
 
   // Liste de points de passage jusqu'à la destination (sans le point de départ), ou null si impossible.
-  findPath(from: Position, to: Position): Position[] | null {
+  // walls: the ice walls standing, gone round like the decor.
+  findPath(from: Position, to: Position, walls: readonly WallLine[] = []): Position[] | null {
+    if (walls !== this.walls) {
+      this.walls = walls;
+      this.walledCells = this.cellsUnder(walls);
+    }
     // Tout droit si rien ne bloque et qu'on ne traverse pas d'eau (sinon l'A* cherche le pont ou un gué).
-    if (hasClearPath(from, to, MARGIN) && waterLength(from, to) === 0) return [to];
+    if (this.clear(from, to) && waterLength(from, to) === 0) return [to];
 
     const start = this.nearestFreeCell(from);
     const goal = this.nearestFreeCell(to);
     if (start === null || goal === null) return null;
 
     const cells = this.aStar(start, goal);
-    if (!cells) return hasClearPath(from, to, MARGIN) ? [to] : null;
+    if (!cells) return this.clear(from, to) ? [to] : null;
     const points = cells.map((cell) => this.cellCenter(cell % this.size, Math.floor(cell / this.size)));
     // On termine sur la destination exacte si elle est accessible depuis la dernière case.
-    if (hasClearPath(points[points.length - 1], to, MARGIN)) points.push(to);
+    if (this.clear(points[points.length - 1], to)) points.push(to);
     return this.smooth(from, points);
+  }
+
+  // Straight ahead, without decor nor ice wall in the way (a walker held against a wall is not in its own way).
+  private clear(a: Position, b: Position): boolean {
+    return !this.walls.some((wall) => wallBlocks(a, b, wall, PLAYER_RADIUS)) && hasClearPath(a, b, MARGIN);
+  }
+
+  // A cell an ice wall takes.
+  private walled(col: number, row: number): boolean {
+    return this.walledCells.size > 0 && this.walledCells.has(row * this.size + col);
+  }
+
+  private cellsUnder(walls: readonly WallLine[]): Set<number> {
+    const cells = new Set<number>();
+    for (const wall of walls) {
+      const reach = wall.half + MARGIN + CELL_SIZE;
+      const [col1, row1] = this.cellOf({ x: Math.min(wall.x1, wall.x2) - reach, z: Math.min(wall.z1, wall.z2) - reach });
+      const [col2, row2] = this.cellOf({ x: Math.max(wall.x1, wall.x2) + reach, z: Math.max(wall.z1, wall.z2) + reach });
+      for (let row = row1; row <= row2; row++)
+        for (let col = col1; col <= col2; col++) if (touchesWall(this.cellCenter(col, row), wall, MARGIN)) cells.add(row * this.size + col);
+    }
+    return cells;
+  }
+
+  // No ice wall between two points.
+  pastWalls(a: Position, b: Position, walls: readonly WallLine[]): boolean {
+    return !walls.some((wall) => wallBlocks(a, b, wall, PLAYER_RADIUS));
   }
 
   private aStar(start: number, goal: number): number[] | null {
@@ -141,7 +177,7 @@ export class Pathfinder {
           const z = cz + dz;
           if (x < 0 || z < 0 || x >= n || z >= n) continue;
           const next = z * n + x;
-          if (this.blocked[next] || closedStamp[next] === search) continue;
+          if (this.blocked[next] || closedStamp[next] === search || this.walled(x, z)) continue;
           // En diagonale, on ne coupe pas le coin d'un obstacle.
           if (dx !== 0 && dz !== 0 && (this.blocked[cz * n + x] || this.blocked[z * n + cx])) continue;
 
@@ -178,7 +214,7 @@ export class Pathfinder {
       for (let j = points.length - 1; j > index; j--) {
         let wet = waterLength(anchor, points[index]);
         for (let k = index; k < j; k++) wet += waterLength(points[k], points[k + 1]);
-        if (hasClearPath(anchor, points[j], MARGIN) && waterLength(anchor, points[j]) <= wet + 0.5) {
+        if (this.clear(anchor, points[j]) && waterLength(anchor, points[j]) <= wet + 0.5) {
           furthest = j;
           break;
         }
@@ -218,6 +254,8 @@ export class Pathfinder {
   // Case libre la plus proche (un personnage collé à un obstacle peut être sur une case bloquée).
   private nearestFreeCell(pos: Position): number | null {
     const [col, row] = this.cellOf(pos);
+    // One it can walk straight to rather than one behind the corner of an ice wall.
+    let behind: number | null = null;
     for (let radius = 0; radius < 6; radius++) {
       let best: number | null = null;
       let bestDist = Infinity;
@@ -228,8 +266,12 @@ export class Pathfinder {
           if (x < 0 || z < 0 || x >= this.size || z >= this.size) continue;
           const cell = z * this.size + x;
           // Une case libre sans aucun passage vers ses voisines (îlot, haut d'un parapet) est un piège.
-          if (this.blocked[cell] || !this.links[cell]) continue;
+          if (this.blocked[cell] || !this.links[cell] || this.walled(x, z)) continue;
           const center = this.cellCenter(x, z);
+          if (!this.pastWalls(pos, center, this.walls)) {
+            behind ??= cell;
+            continue;
+          }
           const dist = Math.hypot(center.x - pos.x, center.z - pos.z);
           if (dist < bestDist) {
             bestDist = dist;
@@ -239,7 +281,7 @@ export class Pathfinder {
       }
       if (best !== null) return best;
     }
-    return null;
+    return behind;
   }
 }
 

@@ -1,0 +1,645 @@
+// Bots of the 3v3 format (SkirmishRoom), decided 2026-12-19: the same decision by scores as the bots of the 8v8
+// (BotBrain.choose: each possible action gets a note, the best one that can be done is done), with other notes. The
+// strategy is simpler: wipe out the other team and keep one's own alive. Every bot reads the same team reading
+// (skirmishReading.ts): the enemy the team strikes together, the ally in danger, and how much the team should press on
+// rather than save (offense). Each note exists only if the ability behind it is on the bot's bar: a Guardian without
+// Protective Leap cannot save an ally from afar and leans to the attack, a Priest without Light Step stands further
+// back. Levels (see SkirmishBotLevel): the opponents play at the skill of the players they face (skirmishBotLevel).
+import { MELEE_RANGE, getAbility, guardZoneOf, hasLineOfSight, iceWallOf, spellRange } from "@arena/shared";
+import type { CombatSystem } from "../CombatSystem";
+import type { PlayerRuntime } from "../PlayerRuntime";
+import { BotBrain, HUMAN_ERRORS, WRONG_TARGET_MAX, isMelee } from "./BotBrain";
+import type { Pathfinder } from "./Pathfinder";
+import type { TeamReading } from "./skirmishReading";
+
+// How well a bot plays. errors multiplies its reaction delays and hesitations (BotBrain.errors), and above 1 makes it
+// stray onto a random enemy for a round (SkirmishBot.strays); pace
+// multiplies the time between its decisions; reflexes is the chance its urgent decisions still go through when it
+// hesitates; focus is how often it strikes the team's target rather than the nearest enemy; care weighs its notes for
+// saving an ally; misjudge (0 to 1) is how badly it carries out a decision: scores shuffled (up to 25 points), Ice
+// Wall aimed off (up to 30 degrees), Frost Nova and Holy Shockwave thrown from too far (up to 1.6 times their reach), a
+// dying ally seen as urgent later, Charge distances misread (a bias per enemy and per round) and Charge sometimes on
+// another enemy, Light Step sometimes taken without turning away from the melee.
+export interface SkirmishBotLevel {
+  errors: number;
+  pace: number;
+  reflexes: number;
+  misjudge: number;
+  focus: number;
+  care: number;
+}
+
+export const SKIRMISH_BOT_LEVELS = {
+  normal: { errors: 1, pace: 1, reflexes: 1, misjudge: 0, focus: 1, care: 1 },
+} satisfies Record<string, SkirmishBotLevel>;
+
+// The level of the bots facing players of this skill (0 to 1, see SKIRMISH_SKILL): at 1 the bots at their best; lower,
+// slower to react and to think, more hesitant (urgencies included), more often on the wrong target, later to save their
+// own. Made much steeper on 2026-12-20 (the designer needed 16 rounds to beat skill 0.1): the curve falls fast from the
+// top, so that the middle levels are already clumsy and the low ones easy (at skill 0.1, about 6 times the errors of the
+// best, 1.9 to 5 s to notice an enemy, a decision every 0.6 s, three in four hesitated, and in half of those it is
+// distracted: even its auto-attack stops, a melee swing about 2 s; 6 rounds in 10 on a random enemy).
+export function skirmishBotLevel(skill: number): SkirmishBotLevel {
+  const s = Math.max(0, Math.min(1, skill));
+  const low = (1 - s) ** 1.3;
+  return {
+    errors: 1 + 6 * low,
+    pace: 1 + 1.5 * low,
+    reflexes: 1 - 0.6 * low,
+    misjudge: Math.min(1, low),
+    focus: 0.15 + 0.85 * s,
+    care: 0.3 + 0.7 * s,
+  };
+}
+
+// Shrinking zone of the round (see SkirmishRoom.updateShrink): a bot keeps this far inside its edge (meters).
+const SHRINK_MARGIN = 3;
+// Allies further than this from the bot (meters), with no enemy near: it rejoins them.
+const REGROUP_DISTANCE = 12;
+// Guardian: Protective Leap is worth it from this far (meters; closer, it walks).
+const LEAP_MIN = 6;
+// Distances from which the Guardian charges (m).
+const CHARGE_REACH = { min: getAbility("charge")?.minRange ?? 10, max: getAbility("charge")?.range ?? 30 };
+// Priest: distance kept from the enemies (meters), reach to heal and the distance it closes to when out of it.
+const PRIEST_MIN_DISTANCE = 12;
+const HEAL_REACH = 28;
+const HEAL_APPROACH = 22;
+// Priest: a melee enemy this close (meters), or a blow just taken, makes it step away.
+const PRIEST_DANGER_RADIUS = 5;
+// Priest: reach of Holy Shockwave around it (meters).
+const SHOCKWAVE_RADIUS = getAbility("holyShockwave")?.radius ?? 5;
+// Guardian: the zone of its Guard around it (meters), and how long after a melee blow an ally counts as struck
+// (seconds).
+const GUARD_RADIUS = guardZoneOf(getAbility("guard"))?.radius ?? 8;
+const STRUCK_FOR = 1.5;
+// Priest: an ally dying in less than this (seconds) is the one to heal first; one dying later can wait for Smite's
+// fervour (the next heal then needs no cast).
+const HEAL_URGENT = 5;
+const HEAL_SOON = 12;
+
+// Arcanist: distance kept from the enemies (meters), a melee enemy this close makes it step away, and Frost Nova stops a
+// melee enemy coming within this distance.
+const ARCANIST_MIN_DISTANCE = 12;
+const ARCANIST_DANGER_RADIUS = 5;
+// The Nova roots the enemies this close (its radius, a little less), and is worth it on a melee enemy this near.
+const NOVA_RADIUS = (getAbility("frostNova")?.radius ?? 7) - 1;
+const NOVA_REACH = NOVA_RADIUS;
+// Misjudgement at its worst (SkirmishBotLevel.misjudge 1): score noise (points), Ice Wall aim error (radians), how much
+// farther than its reach the Nova may be thrown (share of the reach).
+const SCORE_NOISE = 25;
+const WALL_AIM_ERROR = Math.PI / 6;
+const NOVA_OVERREACH = 0.6;
+// More misjudgement at its worst: error on the distances it reads for Charge (share of the distance, both ways), chance
+// to charge another enemy within reach than the one chosen, how much farther than its reach Holy Shockwave may be
+// thrown (share of the reach), chance to Light Step without turning away first (it blinks the way it was going).
+const CHARGE_DISTANCE_ERROR = 0.3;
+const CHARGE_WRONG_TARGET = 0.35;
+const SHOCKWAVE_OVERREACH = 0.6;
+const BLINK_UNTURNED = 0.5;
+// Ice Wall: its shape (it starts this far ahead of the feet and runs this long), and the melee enemies it is raised
+// against: between this many meters of the ally they run at (closer, at blows, the wall raised between them parts them;
+// further, there is time).
+const ICE_WALL = iceWallOf(getAbility("iceWall")) ?? { from: 0.5, length: 10, thickness: 0.8 };
+const WALL_PATH = { min: 1.2, max: 16 };
+// The Arcanist walks this far (meters) to the spot from which its wall would cut the way.
+const WALL_STEPS = 9;
+// How well a wall must cut the path to be worth it: the sine of the angle it makes with the path, times the shorter
+// way around it (meters).
+const WALL_MIN_CUT = 1.6;
+// Enemy elementals (any blow kills one): those this close to the bot, or chasing an ally this close to it, are shot
+// down (a caster's auto-attack reaches this far, a melee bot walks this far for one).
+const ELEMENTAL_SHOT = 22;
+const ELEMENTAL_WALK = 9;
+
+// An Ice Wall raised from `from` across the way from a melee enemy to the ally it runs at: the direction to raise it
+// (radians, like facing) and how well it cuts the way (the sine of its angle with the path times the shorter way
+// around it, meters), at the best of a few points between them; undefined when no wall from there cuts it well.
+export function wallCut(from: { x: number; z: number }, enemy: { x: number; z: number }, ally: { x: number; z: number }): { aim: number; cut: number } | undefined {
+  const px = ally.x - enemy.x;
+  const pz = ally.z - enemy.z;
+  const gap = Math.hypot(px, pz);
+  if (gap < WALL_PATH.min || gap > WALL_PATH.max) return undefined;
+  let best: { aim: number; cut: number } | undefined;
+  for (const t of [0.2, 0.35, 0.5, 0.65]) {
+    const x = enemy.x + px * t;
+    const z = enemy.z + pz * t;
+    const d = Math.hypot(x - from.x, z - from.z);
+    if (d < ICE_WALL.from + 1 || d > ICE_WALL.from + ICE_WALL.length - 1) continue;
+    const square = Math.abs(((x - from.x) * pz - (z - from.z) * px) / (d * gap));
+    const cut = square * Math.min(d, ICE_WALL.from + ICE_WALL.length - d);
+    if (cut >= WALL_MIN_CUT && (!best || cut > best.cut)) best = { aim: Math.atan2(x - from.x, z - from.z), cut };
+  }
+  return best;
+}
+
+// The spot beside the way from a melee enemy to an ally from which an Ice Wall cuts it square, in its middle: on the
+// side of `from`, half a wall away from the way. undefined when the way is too short or too long.
+export function wallSpot(from: { x: number; z: number }, enemy: { x: number; z: number }, ally: { x: number; z: number }): { x: number; z: number } | undefined {
+  const px = ally.x - enemy.x;
+  const pz = ally.z - enemy.z;
+  const gap = Math.hypot(px, pz);
+  if (gap < WALL_PATH.min || gap > WALL_PATH.max) return undefined;
+  const cx = enemy.x + px * 0.45;
+  const cz = enemy.z + pz * 0.45;
+  // Across the way, towards `from`.
+  let nx = -pz / gap;
+  let nz = px / gap;
+  if ((from.x - cx) * nx + (from.z - cz) * nz < 0) {
+    nx = -nx;
+    nz = -nz;
+  }
+  const off = ICE_WALL.from + ICE_WALL.length / 2;
+  return { x: cx + nx * off, z: cz + nz * off };
+}
+
+export function createSkirmishBrain(player: PlayerRuntime, combat: CombatSystem, pathfinder: Pathfinder): SkirmishBot {
+  if (player.classDef.id === "pretre") return new SkirmishPretre(player, combat, pathfinder);
+  if (player.classDef.id === "arcaniste") return new SkirmishArcaniste(player, combat, pathfinder);
+  return new SkirmishGardien(player, combat, pathfinder);
+}
+
+export abstract class SkirmishBot extends BotBrain {
+  // Set by the room before each decision.
+  reading: TeamReading | null = null;
+  // Radius of the shrinking zone (0: none yet).
+  shrinkRadius = 0;
+  protected level: SkirmishBotLevel = SKIRMISH_BOT_LEVELS.normal;
+  // Whether this bot strikes the team's target for this round (drawn per round from its level).
+  private followsFocus = true;
+  // A clumsy bot may strike, this round, an enemy drawn at random instead of the right one (drawn per round from its
+  // errors: never at its best).
+  private strays = false;
+  private strayId: string | null = null;
+  // How a clumsy bot misreads its distance to each enemy this round (factor, drawn the first time it is needed).
+  private distanceBias = new Map<string, number>();
+  protected misreadDistance(enemy: PlayerRuntime, error: number): number {
+    const misjudge = this.level.misjudge;
+    if (misjudge <= 0) return this.distanceTo(enemy);
+    let bias = this.distanceBias.get(enemy.id);
+    if (bias === undefined) {
+      bias = 1 + (Math.random() * 2 - 1) * error * misjudge;
+      this.distanceBias.set(enemy.id, bias);
+    }
+    return this.distanceTo(enemy) * bias;
+  }
+
+  setLevel(level: SkirmishBotLevel) {
+    this.level = level;
+    this.errors = level.errors;
+    this.pace = level.pace;
+    this.reflexes = level.reflexes;
+    this.judgement = SCORE_NOISE * level.misjudge;
+  }
+
+  // A new round: everyone in the pens, nothing to do until the fight.
+  protected prepare() {
+    this.stop();
+    this.followsFocus = Math.random() < this.level.focus;
+    this.strays = HUMAN_ERRORS.enabled && Math.random() < Math.min(WRONG_TARGET_MAX, HUMAN_ERRORS.wrongTarget * (this.level.errors - 1));
+    this.strayId = null;
+    this.distanceBias.clear();
+    // Each round, the enemies are noticed afresh when the gates rise (reaction delay of its level).
+    this.forgetNoticed();
+  }
+
+  protected think() {
+    // An elemental it shot down is gone: back on the enemy to strike (the auto-attack stopped with its death).
+    const aimed = this.self.targetId ? this.world.players.get(this.self.targetId) : undefined;
+    if (aimed?.owner && !aimed.alive) this.combat.setTarget(this.self.id, this.target()?.id ?? null);
+    this.decide(false);
+  }
+
+  protected thinkUrgent() {
+    this.decide(true);
+  }
+
+  protected abstract decide(urgentOnly: boolean): void;
+
+  // --- Reading of the team ---
+
+  protected player_(id: string | null | undefined): PlayerRuntime | undefined {
+    const p = id ? this.world.players.get(id) : undefined;
+    return p?.alive ? p : undefined;
+  }
+
+  // The enemy players (not their elementals, which are only shot down: see elemental()).
+  protected foes(): PlayerRuntime[] {
+    return this.enemies().filter((e) => !e.owner);
+  }
+
+  // The enemy to strike: the team's target, or for a bot that does not follow it (clumsy), the nearest; a bot that
+  // strays this round keeps an enemy drawn at random while it is in sight (another is drawn when it is gone).
+  protected target(): PlayerRuntime | undefined {
+    const foes = this.foes();
+    if (this.strays && foes.length > 0) {
+      let stray = foes.find((f) => f.id === this.strayId);
+      if (!stray) {
+        stray = foes[Math.floor(Math.random() * foes.length)];
+        this.strayId = stray.id;
+      }
+      return stray;
+    }
+    const focus = this.player_(this.reading?.focus);
+    if (focus && this.followsFocus && this.foes().includes(focus)) return focus;
+    return this.nearest(this.foes()) ?? focus;
+  }
+
+  // The ally in danger (not oneself), and how pressing it is (0 to 1).
+  protected danger(): { ally: PlayerRuntime; urgency: number } | undefined {
+    const ally = this.player_(this.reading?.danger);
+    if (!ally) return undefined;
+    const time = this.reading?.deathTime.get(ally.id) ?? Infinity;
+    return { ally, urgency: Math.max(0, Math.min(1, 1 - time / 10)) * this.level.care };
+  }
+
+  protected get offense(): number {
+    return this.reading?.offense ?? 1;
+  }
+
+  // Outside the zone that closes in, or about to be: back towards the centre.
+  protected outsideZone(): boolean {
+    if (this.shrinkRadius <= 0) return false;
+    return Math.hypot(this.self.state.x, this.self.state.z) > this.shrinkRadius - SHRINK_MARGIN;
+  }
+
+  protected backInside(): boolean {
+    this.moveTo({ x: 0, z: 0 }, Math.max(1, this.shrinkRadius - SHRINK_MARGIN * 2));
+    return true;
+  }
+
+  // Far from the rest of the team, no enemy around: back to it.
+  protected strayed(): PlayerRuntime | undefined {
+    const others = this.otherAllies();
+    if (others.length === 0 || this.foes().some((e) => this.distanceTo(e) < REGROUP_DISTANCE)) return undefined;
+    const nearest = this.nearest(others);
+    return nearest && this.distanceTo(nearest) > REGROUP_DISTANCE ? nearest : undefined;
+  }
+
+  // --- Fire elementals (enemy summons: any blow kills one) ---
+
+  // The enemy elemental worth killing within reach: the nearest of those close to the bot, or chasing it or an ally
+  // near it. threat: how pressing (it strikes the bot itself, or an ally in danger).
+  protected elemental(reach: number): { imp: PlayerRuntime; threat: number } | undefined {
+    const danger = this.reading?.danger;
+    const imps = this.enemies().filter((e) => {
+      if (!e.owner || this.distanceTo(e) > reach) return false;
+      const chased = this.player_(e.targetId);
+      return this.distanceTo(e) <= ELEMENTAL_WALK || (!!chased && chased.state.team === this.self.state.team);
+    });
+    const imp = this.nearest(imps);
+    if (!imp) return undefined;
+    const threat = imp.targetId === this.self.id || (danger && imp.targetId === danger) ? 1 : 0;
+    return { imp, threat };
+  }
+
+  // A caster shoots it down with its auto-attack (a bolt kills it): the target changes, the bolt goes at the next
+  // swing; closer when it is out of reach or out of sight.
+  protected shoot(imp: PlayerRuntime): boolean {
+    const reach = (this.self.classDef.autoAttack.range ?? MELEE_RANGE) - 1;
+    if (this.distanceTo(imp) > reach || !hasLineOfSight(this.self.state, imp.state)) {
+      this.moveTo(imp.state, Math.min(reach - 2, 8));
+      return true;
+    }
+    this.combat.setTarget(this.self.id, imp.id);
+    this.combat.faceTarget(this.self.id);
+    if (!this.self.state.attacking) this.combat.toggleAttack(this.self.id);
+    return true;
+  }
+
+  // No enemy to strike in sight: towards the team's target, else the nearest enemy, else the centre.
+  protected advance() {
+    const enemy = this.player_(this.reading?.focus) ?? this.nearest([...this.world.players.values()].filter((p) => p.alive && p.state.team !== this.self.state.team));
+    this.moveTo(enemy ? enemy.state : { x: 0, z: 0 }, enemy ? MELEE_RANGE - 1 : 2);
+  }
+}
+
+// --- Guardian: the front line. Strikes the team's target, stuns whoever is killing an ally, leaps to the ally in
+// danger, cuts the enemy's heals. ---
+
+class SkirmishGardien extends SkirmishBot {
+  protected decide(urgentOnly: boolean) {
+    const enemies = this.enemies();
+    const offense = this.offense;
+    const target = this.target();
+    const danger = this.danger();
+    const saving = danger && danger.ally !== this.self ? danger : undefined;
+    // Whoever strikes the ally in danger, the nearest of them.
+    const attackers = (this.reading?.dangerAttackers ?? []).map((id) => this.player_(id)).filter((p): p is PlayerRuntime => !!p && enemies.includes(p));
+    const attacker = saving ? this.nearest(attackers) : undefined;
+    // An enemy casting a heal within a few steps: Shield Bash cuts it.
+    const healer = this.player_(this.reading?.healing);
+    const cut = healer && this.canBash(healer) && this.distanceTo(healer) <= MELEE_RANGE + 2 ? healer : undefined;
+    const care = saving ? saving.urgency : 0;
+    const stray = this.strayed();
+    // Guard (a zone around the Guardian): raised as soon as an ally within it is struck in the melee, the more allies
+    // and the more pressing, the better.
+    const struck = this.canGuard() ? this.otherAllies().filter((a) => this.combat.now - a.lastMeleeHitAt < STRUCK_FOR && this.distanceTo(a) <= GUARD_RADIUS) : [];
+    // An enemy elemental at hand: one blow and it is gone.
+    const pest = this.elemental(ELEMENTAL_WALK);
+    this.choose(
+      [
+        this.outsideZone() && { name: "rentre dans la zone", score: 95, urgent: true, act: () => this.backInside() },
+        pest && { name: "écrase un élémentaire", score: 52 + 20 * pest.threat, act: () => {
+            this.meleeAttack(pest.imp);
+            return true;
+          } },
+        cut && { name: "coupe un soin", score: 82, urgent: true, act: () => this.bash(cut) },
+        struck.length > 0 && { name: "garde les alliés frappés", score: 70 + 10 * struck.length + 15 * care, act: () => this.tryUse("guard") },
+        // Saving an ally: the more pressing, the more it passes before the attack.
+        attacker && this.canBash(attacker) && { name: "assomme qui tue un allié", score: 50 + 40 * care, act: () => this.bash(attacker) },
+        // Charge: from afar, straight into whoever strikes the ally in danger, or onto the team's target (it closes the
+        // distance and stuns).
+        attacker && this.canCharge(attacker) && { name: "charge qui tue un allié", score: 48 + 42 * care, act: () => this.charge(attacker) },
+        target && this.canCharge(target) && { name: "charge la cible commune", score: 50 + 40 * offense, act: () => this.charge(target) },
+        saving && this.has("protectiveLeap") && this.isReady("protectiveLeap") && this.distanceTo(saving.ally) >= LEAP_MIN && { name: "bondit vers l'allié en danger", score: 45 + 45 * care, act: () => this.useAside("protectiveLeap", saving.ally) },
+        attacker && { name: "frappe qui tue un allié", score: 40 + 40 * care, act: () => this.fight(attacker) },
+        // Pressing on: the team's target, all the more as the team has the upper hand.
+        target && { name: "attaque la cible commune", score: 45 + 40 * offense, act: () => this.fight(target) },
+        stray && { name: "rejoint son équipe", score: 20, act: () => this.moveTo(stray.state, 4) },
+        { name: "avance", score: 10, act: () => this.advance() },
+      ],
+      urgentOnly,
+    );
+  }
+
+  // Guard is on the bar and ready, and not already up (from this Guardian).
+  private canGuard(): boolean {
+    return this.has("guard") && this.isReady("guard") && !this.self.has("guardZone");
+  }
+
+  // Charge is on the bar and ready, the enemy within its reach (not too close), and not out of reach of melee
+  // (Rampart: neither damage nor stun).
+  // A clumsy Guardian misreads the distance, the same way for an enemy all the round: it misses charges it could make,
+  // or tries one from too close or too far, which the server refuses.
+  private canCharge(enemy: PlayerRuntime): boolean {
+    if (!this.has("charge") || !this.isReady("charge") || enemy.has("meleeImmune")) return false;
+    const distance = this.misreadDistance(enemy, CHARGE_DISTANCE_ERROR);
+    return distance >= CHARGE_REACH.min && distance <= CHARGE_REACH.max;
+  }
+
+  // A clumsy Guardian sometimes charges another enemy within reach than the one it meant.
+  private charge(enemy: PlayerRuntime): boolean {
+    const misjudge = this.level.misjudge;
+    if (misjudge > 0 && Math.random() < CHARGE_WRONG_TARGET * misjudge) {
+      const others = this.foes().filter((e) => e !== enemy && !e.has("meleeImmune") && this.distanceTo(e) >= CHARGE_REACH.min && this.distanceTo(e) <= CHARGE_REACH.max);
+      if (others.length > 0) return this.tryUse("charge", others[Math.floor(Math.random() * others.length)]) || this.fumbled();
+    }
+    return this.tryUse("charge", enemy) || this.fumbled();
+  }
+
+  // A refused charge (misread distance, no line of sight): a clumsy Guardian loses this decision standing there, as a
+  // player whose key did nothing; at its best it goes on to its next choice.
+  private fumbled(): boolean {
+    if (this.level.misjudge <= 0) return false;
+    this.stop();
+    return true;
+  }
+
+  // Shield Bash is on the bar, ready, affordable, and the enemy can be stunned.
+  private canBash(enemy: PlayerRuntime): boolean {
+    return this.has("shieldBash") && this.isReady("shieldBash") && !enemy.has("stun") && !enemy.has("immuneStun");
+  }
+
+  // Into contact, then Shield Bash.
+  private bash(enemy: PlayerRuntime): boolean {
+    this.meleeAttack(enemy);
+    if (this.distanceTo(enemy) <= MELEE_RANGE) this.tryUse("shieldBash", enemy);
+    return true;
+  }
+
+  // In contact: the weapon, and Power Strike whenever it is ready.
+  private fight(enemy: PlayerRuntime): boolean {
+    this.meleeAttack(enemy);
+    if (this.distanceTo(enemy) > MELEE_RANGE || this.self.state.queuedAbility) return true;
+    this.tryUse("powerStrike", enemy);
+    return true;
+  }
+}
+
+// --- Priest: keeps the team alive. Heals the ally who will die first, smites the team's target when nobody needs it
+// (the fervour of Smite makes the next heal instant: worth it before a heal is needed), steps out of the melee. ---
+
+class SkirmishPretre extends SkirmishBot {
+  protected decide(urgentOnly: boolean) {
+    const self = this.self;
+    // A spell under way goes to its end (moving would cut it).
+    if (this.isCasting) return;
+    const enemies = this.foes();
+    const recentlyHit = this.combat.now - self.lastMeleeHitAt < 1.5;
+    const threats = enemies.filter((e) => isMelee(e) && (this.distanceTo(e) <= PRIEST_DANGER_RADIUS || (recentlyHit && e.id === self.lastMeleeAttackerId)));
+    const danger = this.danger();
+    const deathTime = danger ? (this.reading?.deathTime.get(danger.ally.id) ?? Infinity) : Infinity;
+    const hurt = this.mostHurt();
+    const target = this.target();
+    const quickened = self.has("quickened");
+    const offense = this.offense;
+    // Smite now so that the coming heal needs no cast: an ally will need one soon, but not yet.
+    const prepares = !!danger && deathTime > HEAL_URGENT && deathTime < HEAL_SOON && !quickened;
+    const closest = this.nearest(enemies);
+    const stray = this.strayed();
+    // Holy Shockwave: the melee stuck to the Priest, or an enemy casting within its reach.
+    const shockwave = this.has("holyShockwave") && this.isReady("holyShockwave");
+    // A clumsy Priest misjudges the reach of its Shockwave: it may throw it at enemies still out of it.
+    const waveReach = this.level.misjudge > 0 ? SHOCKWAVE_RADIUS * (1 + SHOCKWAVE_OVERREACH * this.level.misjudge * Math.random()) : SHOCKWAVE_RADIUS;
+    const pressed = shockwave && threats.some((e) => this.distanceTo(e) <= waveReach);
+    const caster = shockwave && enemies.some((e) => e.state.castAbility !== "" && this.distanceTo(e) <= waveReach);
+    // An enemy elemental after the team: shot down with the auto-attack (heals pass first when they press).
+    const pest = this.elemental(ELEMENTAL_SHOT);
+    this.choose(
+      [
+        this.outsideZone() && { name: "rentre dans la zone", score: 95, urgent: true, act: () => this.backInside() },
+        // Pushed away rather than fled: the Priest keeps its place, Light Step kept for when the wave is spent.
+        pressed && { name: "repousse la mêlée d'une Onde", score: 90, urgent: true, act: () => this.tryUse("holyShockwave") },
+        caster && { name: "interrompt d'une Onde", score: 80, urgent: true, act: () => this.tryUse("holyShockwave") },
+        // Struck in the melee: out of it in one step if Light Step is on the bar, its halo left to the allies.
+        // Only a threat at hand: one just thrown back by the Shockwave still counts as a threat for a moment.
+        threats.some((e) => this.distanceTo(e) <= PRIEST_DANGER_RADIUS && !e.forced) && this.has("lightStep") && this.isReady("lightStep") && !self.immobilized && { name: "s'échappe d'un Pas de lumière", score: 88, urgent: true, act: () => this.lightStepAway(threats) },
+        // A hit only sets a heal back (it no longer cuts it): an ally close to death is healed under the blows, the
+        // Priest steps away otherwise.
+        threats.length > 0 && { name: "fuit la mêlée", score: 60 + 20 * (1 - this.hpRatio(self)), urgent: true, act: () => this.flee(threats) },
+        // The ally who will die first, before anything else when it is close.
+        danger && { name: "soigne l'allié en danger", score: 55 + 40 * danger.urgency, urgent: deathTime < HEAL_URGENT * (1 - 0.7 * this.level.misjudge), act: () => this.heal(danger.ally) },
+        hurt && { name: "soigne un blessé", score: 30 + 40 * (1 - this.hpRatio(hurt)), act: () => this.heal(hurt) },
+        pest && { name: "abat un élémentaire", score: 45 + 25 * pest.threat, act: () => this.shoot(pest.imp) },
+        target && prepares && this.canSmite() && { name: "châtie pour soigner vite", score: 60, act: () => this.smite(target) },
+        target && this.canSmite() && { name: "châtie la cible commune", score: 25 + 40 * offense, act: () => this.smite(target) },
+        closest && this.distanceTo(closest) < PRIEST_MIN_DISTANCE && { name: "garde ses distances", score: 22, act: () => this.flee([closest]) },
+        stray && { name: "rejoint son équipe", score: 20, act: () => this.moveTo(stray.state, 6) },
+        { name: "suit son équipe", score: 10, act: () => this.keepBehind() },
+      ],
+      urgentOnly,
+    );
+  }
+
+  // Light Step away from the melee: it turns away first and blinks that way; a clumsy Priest sometimes blinks the way it
+  // was already going, towards the enemy as like as not.
+  private lightStepAway(threats: PlayerRuntime[]): boolean {
+    const misjudge = this.level.misjudge;
+    const unturned = misjudge > 0 && Math.random() < BLINK_UNTURNED * misjudge;
+    if (!unturned && !this.fleeNow(threats)) return false;
+    return this.tryUse("lightStep");
+  }
+
+  // The ally (oneself included) missing the most life, under 80 %.
+  private mostHurt(): PlayerRuntime | undefined {
+    return this.allies()
+      .filter((a) => this.hpRatio(a) < 0.8)
+      .sort((a, b) => this.hpRatio(a) - this.hpRatio(b))[0];
+  }
+
+  private canSmite(): boolean {
+    return this.has("smite") && this.isReady("smite");
+  }
+
+  // Heals an ally, coming closer when it is out of reach or out of sight.
+  private heal(ally: PlayerRuntime): boolean {
+    if (!this.has("heal")) return false;
+    const self = this.self;
+    if (this.distanceTo(ally) > HEAL_REACH) {
+      this.moveTo(ally.state, HEAL_APPROACH);
+      return true;
+    }
+    if (ally !== self && !hasLineOfSight(self.state, ally.state)) {
+      this.moveTo(ally.state, 1);
+      return true;
+    }
+    this.stop();
+    return this.tryUse("heal", ally);
+  }
+
+  // Smites an enemy, coming closer when it is out of reach or out of sight.
+  private smite(enemy: PlayerRuntime): boolean {
+    const reach = spellRange(getAbility("smite")!, false) - 1;
+    if (this.distanceTo(enemy) > reach) {
+      this.moveTo(enemy.state, reach - 2);
+      return true;
+    }
+    // Hidden by an obstacle: closer until it is in sight (stopping at reach would stand still behind the pillar).
+    if (!hasLineOfSight(this.self.state, enemy.state)) {
+      this.moveTo(enemy.state, 1);
+      return true;
+    }
+    this.stop();
+    return this.tryUse("smite", enemy);
+  }
+
+  // Behind the melee of its team, out of reach of the enemy's.
+  private keepBehind(): boolean {
+    const front = this.nearest(this.otherAllies().filter((a) => isMelee(a)));
+    const enemy = this.nearest(this.foes());
+    if (front && enemy) {
+      // A few meters behind the front, on the side away from the enemy.
+      const dx = front.state.x - enemy.state.x;
+      const dz = front.state.z - enemy.state.z;
+      const d = Math.hypot(dx, dz) || 1;
+      this.moveTo({ x: front.state.x + (dx / d) * 6, z: front.state.z + (dz / d) * 6 }, 2);
+      return true;
+    }
+    if (front) {
+      this.moveTo(front.state, 5);
+      return true;
+    }
+    this.advance();
+    return true;
+  }
+}
+
+// --- Arcanist (2026-12-20): the damage from afar. Fireballs on the team's target; its fire elementals rather on the
+// enemy casters (a Guardian swats them); Frost Nova on the melee that comes for it or that strikes an ally in danger
+// near it; Ice Wall across the way of a melee enemy running at an ally in danger or at an allied caster; enemy
+// elementals shot down with its auto-attack; and away from the melee. ---
+
+class SkirmishArcaniste extends SkirmishBot {
+  protected decide(urgentOnly: boolean) {
+    const self = this.self;
+    // A spell under way goes to its end (moving would cut it).
+    if (this.isCasting) return;
+    const enemies = this.foes();
+    const recentlyHit = this.combat.now - self.lastMeleeHitAt < 1.5;
+    const threats = enemies.filter((e) => isMelee(e) && (this.distanceTo(e) <= ARCANIST_DANGER_RADIUS || (recentlyHit && e.id === self.lastMeleeAttackerId)));
+    const target = this.target();
+    const danger = this.danger();
+    const offense = this.offense;
+    // The melee coming for the Arcanist, or striking the ally in danger within the Nova's reach: held in place.
+    const rootable = (e: PlayerRuntime) => !e.has("root") && !e.has("immuneRoot");
+    // A clumsy Arcanist misjudges distances: it may throw the Nova at a melee enemy still out of its reach.
+    const novaReach = this.level.misjudge > 0 ? NOVA_REACH * (1 + NOVA_OVERREACH * this.level.misjudge * Math.random()) : NOVA_REACH;
+    const coming = this.nearest(enemies.filter((e) => isMelee(e) && rootable(e) && this.distanceTo(e) <= novaReach));
+    const attackers = (this.reading?.dangerAttackers ?? []).map((id) => this.player_(id)).filter((p): p is PlayerRuntime => !!p && enemies.includes(p));
+    const striker = danger && danger.ally !== self ? this.nearest(attackers.filter((e) => rootable(e) && this.distanceTo(e) <= NOVA_RADIUS)) : undefined;
+    const canNova = this.has("frostNova") && this.isReady("frostNova");
+    // Enemy elementals after the team: one bolt each is enough.
+    const pest = this.elemental(ELEMENTAL_SHOT);
+    // Its elementals: on an enemy caster (the team's target if it is one), else on the target.
+    const casters = enemies.filter((e) => !isMelee(e));
+    const summoned = target && casters.includes(target) ? target : (this.nearest(casters) ?? target);
+    const canSummon = !!summoned && this.has("fireElementals") && this.isReady("fireElementals");
+    // Ice Wall across the way of the melee.
+    const wall = this.has("iceWall") && this.isReady("iceWall") ? this.wallAcross(enemies, danger) : undefined;
+    const closest = this.nearest(enemies);
+    const stray = this.strayed();
+    this.choose(
+      [
+        this.outsideZone() && { name: "rentre dans la zone", score: 95, urgent: true, act: () => this.backInside() },
+        canNova && coming && { name: "nova sur la mêlée qui arrive", score: 85, urgent: true, act: () => this.tryUse("frostNova") },
+        canNova && striker && { name: "nova sur qui tue un allié", score: 55 + 35 * danger!.urgency, urgent: true, act: () => this.tryUse("frostNova") },
+        threats.length > 0 && { name: "fuit la mêlée", score: 60 + 25 * (1 - this.hpRatio(self)), urgent: true, act: () => this.flee(threats) },
+        wall && "aim" in wall && { name: "coupe la route de la mêlée d'un Mur", score: wall.score, urgent: true, act: () => this.tryUse("iceWall", undefined, wall.aim + (this.level.misjudge > 0 ? (Math.random() * 2 - 1) * WALL_AIM_ERROR * this.level.misjudge : 0)) },
+        wall && "spot" in wall && { name: "se place pour couper la route d'un Mur", score: wall.score, act: () => this.moveTo(wall.spot, 0.8) },
+        pest && { name: "abat un élémentaire", score: 48 + 25 * pest.threat, act: () => this.shoot(pest.imp) },
+        canSummon && { name: "lâche ses élémentaires", score: (casters.includes(summoned!) ? 65 : 40) + 25 * offense, act: () => this.cast("fireElementals", summoned!) },
+        target && { name: "boule de feu sur la cible commune", score: 35 + 40 * offense, act: () => this.cast("firebolt", target) },
+        closest && this.distanceTo(closest) < ARCANIST_MIN_DISTANCE && { name: "garde ses distances", score: 22, act: () => this.flee([closest]) },
+        stray && { name: "rejoint son équipe", score: 20, act: () => this.moveTo(stray.state, 6) },
+        { name: "avance", score: 10, act: () => this.advance() },
+      ],
+      urgentOnly,
+    );
+  }
+
+  // Where to raise the Ice Wall: across the way of a melee enemy running at an ally in danger, or at an allied caster
+  // it targets (not at the Arcanist itself: a wall from its own feet is walked around at once). The wall runs from the
+  // Arcanist's feet: from where it stands, it cuts the way or not (wallCut); when it does not, the spot beside the way
+  // from which it would (spot), if the Arcanist can get there in a few steps.
+  private wallAcross(
+    enemies: PlayerRuntime[],
+    danger: { ally: PlayerRuntime; urgency: number } | undefined,
+  ): { aim: number; score: number } | { spot: { x: number; z: number }; score: number } | undefined {
+    const self = this.self.state;
+    let best: { aim: number; score: number } | undefined;
+    let move: { spot: { x: number; z: number }; score: number } | undefined;
+    for (const ally of this.otherAllies()) {
+      const endangered = danger?.ally === ally;
+      for (const enemy of enemies) {
+        if (!isMelee(enemy) || enemy.has("root") || enemy.immobilized) continue;
+        if (!endangered && (isMelee(ally) || enemy.targetId !== ally.id)) continue;
+        const urgency = endangered ? danger!.urgency : 0.3;
+        const cut = wallCut(self, enemy.state, ally.state);
+        if (cut) {
+          const score = 50 + 35 * urgency + 2 * Math.min(cut.cut, 5);
+          if (!best || score > best.score) best = { aim: cut.aim, score };
+          continue;
+        }
+        // Stepping aside for it (no damage meanwhile): only for the ally in danger.
+        const spot = endangered ? wallSpot(self, enemy.state, ally.state) : undefined;
+        if (spot && Math.hypot(spot.x - self.x, spot.z - self.z) <= WALL_STEPS && !move) move = { spot, score: 45 + 35 * urgency };
+      }
+    }
+    return best ?? move;
+  }
+
+  // A spell on an enemy, coming closer when it is out of reach or out of sight.
+  private cast(abilityId: string, enemy: PlayerRuntime): boolean {
+    if (!this.has(abilityId)) return false;
+    const reach = Math.min(spellRange(getAbility(abilityId)!, this.self.has("nearSight")), 28) - 1;
+    if (this.distanceTo(enemy) > reach) {
+      this.moveTo(enemy.state, reach - 2);
+      return true;
+    }
+    if (!hasLineOfSight(this.self.state, enemy.state)) {
+      this.moveTo(enemy.state, 1);
+      return true;
+    }
+    return this.tryUse(abilityId, enemy);
+  }
+}

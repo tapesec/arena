@@ -29,9 +29,11 @@ import {
   type MountedItem,
   type Recolor,
   validArmSpread,
+  validWristTwist,
   validBrightness,
 } from "../packages/client/src/game/appearance";
 import { paintPixels, tintPixels } from "../packages/client/src/game/textureTint";
+import { MOUNT_FILES } from "../packages/client/src/game/mountFiles";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const PUBLIC = path.join(ROOT, "packages/client/public");
@@ -152,8 +154,8 @@ async function buildItem(item: MountedItem): Promise<MountedItem> {
   return result;
 }
 
-async function buildCharacter(file: AppearanceFile, classId: string, camp: number, appearance: Appearance): Promise<GameAppearance> {
-  const body = `${TARGET}/${classId}-${camp + 1}.glb`;
+// body: the file of the built body, relative to public/models/.
+async function buildCharacter(file: AppearanceFile, appearance: Appearance, body: string): Promise<GameAppearance> {
   if (isMonster(appearance.model) || isCustom(appearance.model)) await copyFile(path.join(EDITOR, modelFile(appearance)), path.join(MODELS, body));
   else await buildBody(appearance, recolorsOf(appearance), body);
   const items: MountedItem[] = [];
@@ -162,12 +164,20 @@ async function buildCharacter(file: AppearanceFile, classId: string, camp: numbe
   const used = new Set(items.flatMap((item) => [item.key, ...(item.playKey ? [item.playKey] : [])]));
   const modelMounts = file.mounts[appearance.model] ?? {};
   const mounts = Object.fromEntries(Object.entries(modelMounts).filter(([key]) => used.has(key)));
+  // What it rides: copied next to the characters, at the path the game asks for (appearances/<its file in the editor>).
+  const ridden = isCustom(appearance.model) ? MOUNT_FILES[appearance.model.slice("custom:".length)] : undefined;
+  const extras = ridden ? [`${TARGET}/${ridden}`] : [];
+  if (ridden) {
+    await mkdir(path.dirname(path.join(MODELS, extras[0])), { recursive: true });
+    await copyFile(path.join(EDITOR, ridden), path.join(MODELS, extras[0]));
+  }
   return {
     // Tenue, coiffures et couleurs sont dans le corps : il ne reste que le modèle et les objets.
-    appearance: { model: appearance.model, headOnly: appearance.headOnly, parts: [], hair: [], weapons: appearance.weapons, accessories: appearance.accessories, brightness: validBrightness(appearance.brightness), armSpread: validArmSpread(appearance.armSpread) },
+    appearance: { model: appearance.model, headOnly: appearance.headOnly, parts: [], hair: [], weapons: appearance.weapons, accessories: appearance.accessories, brightness: validBrightness(appearance.brightness), armSpread: validArmSpread(appearance.armSpread), wristRight: validWristTwist(appearance.wristRight), wristLeft: validWristTwist(appearance.wristLeft) },
     body,
     items,
     mounts,
+    ...(extras.length ? { extras } : {}),
   };
 }
 
@@ -182,7 +192,7 @@ async function main() {
     result[classId] = [];
     for (let camp = 0; camp < 2; camp++) {
       const appearance = variants[camp];
-      result[classId].push(appearance ? await buildCharacter(file, classId, camp, appearance) : null);
+      result[classId].push(appearance ? await buildCharacter(file, appearance, `${TARGET}/${classId}-${camp + 1}.glb`) : null);
       if (appearance) console.log(`${classId} camp ${camp + 1} : ${appearance.model}, ${result[classId][camp]!.items.length} objet(s)`);
     }
   }

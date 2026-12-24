@@ -1,10 +1,12 @@
-import { StrictMode, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
+import { StrictMode, useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
 import { createRoot } from "react-dom/client";
 import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
 import { Engine } from "@babylonjs/core/Engines/engine";
 import { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
 import { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
+import { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTexture";
+import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { Color3, Color4 } from "@babylonjs/core/Maths/math.color";
 import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
@@ -13,7 +15,7 @@ import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { AnimationGroup } from "@babylonjs/core/Animations/animationGroup";
 import { Scene } from "@babylonjs/core/scene";
-import { CLASS_LIST, CLASSES, EFFECTS, getAbility, type ClassId, type EffectKind } from "@arena/shared";
+import { CLASS_LIST, CLASSES, EFFECTS, classCatalogue, getAbility, haloOf, strikesOf, zoneRadius, type CombatEvent, guardConeOf, guardZoneOf, knockbackArc, knockbackOf, leapArc, leapOf, pullOf, pullProgress, type ClassId, type EffectKind } from "@arena/shared";
 import {
   MAX_RATE,
   MIN_RATE,
@@ -49,9 +51,14 @@ import {
   type TargetReaction,
 } from "./game/abilityAnimations";
 import { CharacterAnimator, framesPerSecond, type AnimationInput } from "./game/CharacterAnimator";
-import { ABILITY_FX, PROJECTILE_TRAVEL_TIME, isProjectile, setProjectileLookup } from "./game/spellFx";
+import { ABILITY_FX, PROJECTILE_TRAVEL_TIME, isProjectile, shootsBolts, launchDelay, projectileDelay, setGestureLengthLookup, setProjectileLookup } from "./game/spellFx";
 import { SpellEffects } from "./game/SpellEffects";
-import { codeImpact, codeProjectile, codeSoundTracks, codeStatus, codeZone } from "./game/codeVisuals";
+import { GUARD_SPELLS, type GuardActor } from "./game/guardFx";
+import { HOLY_SPELLS, type HolyActor } from "./game/holyFx";
+import { FIREBALL_SPELLS, type FireballActor } from "./game/fireballFx";
+import { MELEE_SPELLS, type MeleeActor } from "./game/meleeFx";
+import { SHOT_CLIP, createShotGesture, liveBonePosition, setShotTimeScale, type ShotGesture } from "./game/shotGesture";
+import { BODY_CENTER, codeImpact, codeProjectile, codeSoundTracks, codeStatus, codeZone } from "./game/codeVisuals";
 import { ABILITY_SOUNDS, type Cue } from "./game/codeSounds";
 import { COMMON_SOUND_CHOICES, audio, type CommonSoundChoice } from "./audio/AudioManager";
 import samples from "./audio/samples.json";
@@ -101,7 +108,9 @@ import {
   PlacementPanel,
   placementAppearance,
   placementFor,
+  charactersOf,
   placementKey,
+  wearerOf,
   type PlacementSelection,
 } from "./appearanceLab";
 import { mountedItems, recolorsOf, sanitizedAppearance } from "./appearanceData";
@@ -114,7 +123,11 @@ import { NpcLab } from "./npcLab";
 audio.useMutedKey("arena.lab.muted");
 soundPlayer.setMuted(audio.settings.muted);
 import type { PlayerVisual } from "./game/PlayerVisual";
-import { CHARACTERS, CharacterAssets, INSTRUMENT_ANIMATIONS, outline, usedAnimations, type CharacterAnimationSet, type CharacterInstance } from "./game/characterAssets";
+import { gameCharacter } from "./game/gameAppearances";
+import { ANIMATION_EDITS, type AnimationEditFile } from "./game/animationEdits";
+import { RetouchSession } from "./retouchSession";
+import { RetouchPanel } from "./retouchLab";
+import { CLASS_ANIMATIONS, CharacterAssets, INSTRUMENT_ANIMATIONS, outline, usedAnimations, type CharacterAnimationSet, type CharacterInstance } from "./game/characterAssets";
 import { GAME_CAMERA } from "./game/CameraController";
 import { applyLighting, GAME_LIGHTING, type Lighting } from "./game/gameLighting";
 import { AbilityEffectPlayer, EFFECT_ANCHORS, effectPosition, type EffectTrack } from "./game/abilityEffects";
@@ -133,6 +146,7 @@ import { MarkEditor, MarkList } from "./markLab";
 import { ParticleFactory, type Recipe } from "./game/particles";
 import type { ParticleSystem } from "@babylonjs/core/Particles/particleSystem";
 import catalog from "./animationCatalog.json";
+import { loadMatchMap } from "./matchMap";
 import "./styles.css";
 import { rebaseDraft, readStorage, useDevFileDraft, writeStorage, type DevFileDraft, type StoredDraft } from "./labDrafts";
 import { enableToonStyle, toonStyleRequested } from "./game/toonStyle";
@@ -153,7 +167,7 @@ const OVERLAYS_DRAFT_KEY = "arena.animationLab.overlaysDraft";
 const SOUNDS_DRAFT_KEY = "arena.animationLab.soundsDraft";
 const COMMON_DRAFT_KEY = "arena.animationLab.commonSoundsDraft";
 const SOUNDS = soundCatalog as CatalogSound[];
-type Tab = "animations" | "effets" | "sol" | "objets" | "2d" | "sons" | "communs" | "apparence" | "placement" | "carte" | "mode" | "npc";
+type Tab = "animations" | "effets" | "sol" | "objets" | "2d" | "sons" | "communs" | "apparence" | "placement" | "retouche" | "carte" | "mode" | "npc";
 // Pause dans la pose normale entre deux lectures « comme en jeu ».
 const IDLE_PAUSE = 0.8;
 // Pas de la timeline : une image d'animation à 60 images/s.
@@ -188,11 +202,136 @@ const AREA_ALPHA_WITH_PARTICLES = 0.22;
 // Sol de la scène : gris neutre, ou couleur de la terre de l'arène en vue de jeu (banc de comparaison).
 const LAB_FLOOR = new Color3(0.15, 0.16, 0.19);
 const ARENA_GROUND = Color3.FromHexString("#3a2618");
+
+// Preview of a guard cone on the ground: opacity.
+const GUARD_CONE_ALPHA = 0.28;
+
+// Preview of a knockback: time the thrown target stays where it landed before the next loop (seconds).
+const KNOCKBACK_REST = 0.6;
+
+// The two camps, in the order of the appearances (the Appearance tab calls them Camp 1 and Camp 2).
+const CAMP_NAMES = ["Aube (camp 1)", "Crépuscule (camp 2)"];
+
+// Floor detail (pebbles, grass tufts, darker patches): landmarks that show how far a character moves (charge, leap,
+// knockback). One tile of FLOOR_TILE meters, drawn once and repeated over the floor disc (FLOOR_RADIUS); the floor
+// color tints it.
+const FLOOR_RADIUS = 40;
+const FLOOR_TILE = 8;
+const FLOOR_PIXELS = 1024;
+// Shade of the bare ground in the tile: the tint is raised by as much, so the floor keeps its color.
+const FLOOR_BASE = 0.72;
+
+function floorTint(color: Color3): Color3 {
+  return color.scale(1 / FLOOR_BASE);
+}
+
+function floorTexture(scene: Scene): DynamicTexture {
+  const texture = new DynamicTexture("floor-detail", FLOOR_PIXELS, scene, true);
+  const context = texture.getContext() as unknown as CanvasRenderingContext2D;
+  const size = FLOOR_PIXELS;
+  const meter = size / FLOOR_TILE;
+  // Always the same floor: a small seeded generator instead of Math.random.
+  let seed = 20261216;
+  const random = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+  const gray = (shade: number) => `rgb(${Math.round(shade * 255)},${Math.round(shade * 255)},${Math.round(shade * 255)})`;
+  // Drawn nine times, shifted by one tile in each direction: what crosses an edge comes back on the other side, so
+  // the tile repeats without a seam.
+  const wrapped = (draw: () => void) => {
+    for (const dx of [-size, 0, size]) {
+      for (const dy of [-size, 0, size]) {
+        context.save();
+        context.translate(dx, dy);
+        draw();
+        context.restore();
+      }
+    }
+  };
+  context.fillStyle = gray(FLOOR_BASE);
+  context.fillRect(0, 0, size, size);
+  // Soft patches, darker or lighter, about a meter wide.
+  for (let i = 0; i < 26; i++) {
+    const x = random() * size;
+    const y = random() * size;
+    const radius = (0.5 + random() * 0.9) * meter;
+    const shade = random() < 0.6 ? "0,0,0" : "255,255,255";
+    const strength = 0.1 + random() * 0.1;
+    wrapped(() => {
+      const patch = context.createRadialGradient(x, y, 0, x, y, radius);
+      patch.addColorStop(0, `rgba(${shade},${strength})`);
+      patch.addColorStop(1, `rgba(${shade},0)`);
+      context.fillStyle = patch;
+      context.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+    });
+  }
+  // Pebbles, 4 to 14 cm, light with a darker underside; a few in small groups.
+  for (let i = 0; i < 46; i++) {
+    const groupX = random() * size;
+    const groupY = random() * size;
+    const count = random() < 0.3 ? 3 : 1;
+    for (let j = 0; j < count; j++) {
+      const x = groupX + (random() - 0.5) * 0.4 * meter * (count - 1);
+      const y = groupY + (random() - 0.5) * 0.4 * meter * (count - 1);
+      const width = (0.04 + random() * 0.1) * meter;
+      const height = width * (0.6 + random() * 0.3);
+      const angle = random() * Math.PI;
+      const shade = 0.86 + random() * 0.14;
+      wrapped(() => {
+        context.fillStyle = "rgba(0,0,0,0.35)";
+        context.beginPath();
+        context.ellipse(x + width * 0.12, y + width * 0.16, width / 2, height / 2, angle, 0, Math.PI * 2);
+        context.fill();
+        context.fillStyle = gray(shade);
+        context.beginPath();
+        context.ellipse(x, y, width / 2, height / 2, angle, 0, Math.PI * 2);
+        context.fill();
+      });
+    }
+  }
+  // Grass tufts: a few short blades fanning out from one point.
+  context.lineCap = "round";
+  for (let i = 0; i < 34; i++) {
+    const x = random() * size;
+    const y = random() * size;
+    const blades = 5 + Math.floor(random() * 5);
+    const green = 150 + Math.floor(random() * 70);
+    const strokes: [number, number, number][] = [];
+    for (let j = 0; j < blades; j++) strokes.push([random() * Math.PI * 2, (0.08 + random() * 0.12) * meter, 1.5 + random() * 2]);
+    wrapped(() => {
+      context.strokeStyle = `rgb(${Math.round(green * 0.55)},${green},${Math.round(green * 0.4)})`;
+      for (const [angle, length, width] of strokes) {
+        context.lineWidth = width;
+        context.beginPath();
+        context.moveTo(x, y);
+        context.lineTo(x + Math.cos(angle) * length, y + Math.sin(angle) * length);
+        context.stroke();
+      }
+    });
+  }
+  texture.update();
+  // A dynamic texture clamps at its edges by default: it has to wrap to repeat.
+  texture.wrapU = texture.wrapV = Texture.WRAP_ADDRESSMODE;
+  texture.uScale = texture.vScale = (FLOOR_RADIUS * 2) / FLOOR_TILE;
+  texture.anisotropicFilteringLevel = 8;
+  return texture;
+}
+// Night of the comparison bench: the sky and the sun dimmed by these factors.
+const NIGHT_DIM = { sky: 0.3, sun: 0.12 };
+
 // Éclairage de l'éditeur (plus fort que celui du jeu, pour voir les détails) ; la Vue de jeu prend celui du jeu.
 const LAB_LIGHTING: Lighting = {
   sky: { direction: new Vector3(0, 1, 0.3), intensity: 0.9, diffuse: Color3.White(), groundColor: Color3.Black() },
   sun: { direction: new Vector3(-0.4, -1, -0.6), intensity: 1.6, diffuse: Color3.White() },
 };
+
+// Speed (m/s) of the run played in place under the preview of a caster's bolt: the forward jog.
+const BOLT_PREVIEW_RUN = 5.36;
+// Radius of the run round a circle of the comparison bench (m).
+const CIRCLE_RADIUS = 2.5;
+// Slow motion of the bolt's preview (a quarter of the speed).
+const BOLT_PREVIEW_SLOW = 0.25;
 
 class Stage {
   private engine: Engine;
@@ -290,11 +429,13 @@ class Stage {
     camera.upperRadiusLimit = 60;
     camera.wheelPrecision = 40;
     camera.attachControl(canvas, true);
-    const floor = CreateDisc("floor", { radius: 40, tessellation: 96 }, this.scene);
+    this.cameraKeys = { up: camera.keysUp, down: camera.keysDown, left: camera.keysLeft, right: camera.keysRight };
+    const floor = CreateDisc("floor", { radius: FLOOR_RADIUS, tessellation: 96 }, this.scene);
     floor.rotation.x = Math.PI / 2;
     const material = new StandardMaterial("floor", this.scene);
     this.floorMaterial = material;
-    material.diffuseColor = LAB_FLOOR;
+    material.diffuseTexture = floorTexture(this.scene);
+    material.diffuseColor = floorTint(LAB_FLOOR);
     material.specularColor = Color3.Black();
     floor.material = material;
     this.holder = new TransformNode("holder", this.scene);
@@ -302,7 +443,13 @@ class Stage {
     this.targetHolder = new TransformNode("targetHolder", this.scene);
     this.targetHolder.rotation.y = Math.PI;
     this.targetHolder.position.z = 6;
+    // Point aimed at by the preview of a caster's bolt at a target behind it (no dummy there).
+    this.behindPoint = new TransformNode("behindPoint", this.scene);
+    this.behindPoint.position.set(1.5, 0, -8);
     this.assets = new CharacterAssets(this.scene, LIBRARIES);
+    // « Retouche » tab: the characters keep their clips as they were before their touch-ups, which come from the tab.
+    this.assets.keepEditSources = true;
+    this.assets.editsOf = (model) => this.edits.models[model];
     this.fx = new ParticleFactory(this.scene);
     // Le sol de la page est plat.
     this.codeFx = new SpellEffects(this.scene, () => 0);
@@ -312,6 +459,8 @@ class Stage {
     this.projectileFx = new AbilityEffectPlayer(this.fx, this.codeFx.scenery);
     // Un état réglé dans le brouillon remplace les particules d'état du code.
     this.codeFx.statuses.isTuned = () => this.entry?.status !== undefined;
+    // The source of the target's states (sacrifice link, disarm) is the caster shown.
+    this.codeFx.statuses.linkSource = () => this.holder;
     // Sons des pistes : joués au centre, un peu à gauche ou à droite selon leur place devant la caméra.
     this.codeFx.scenery.sounds = {
       play: (recipe, at, { volume, rate, loop, offset }) => {
@@ -353,8 +502,56 @@ class Stage {
 
   private resize = () => this.engine.resize();
 
+  // Touch-ups of the animations being made (« Retouche » tab), used by the characters created from now on.
+  edits: AnimationEditFile = ANIMATION_EDITS;
+  // « Retouche » tab: the clip played by hand and the skeleton (see RetouchSession), remade for each character.
+  retouch: RetouchSession | null = null;
+  private retouchPick: ((bone: string) => void) | null = null;
+  // Where the tab was (clip, moment, bone…), found again when it is reopened or the character is created again.
+  // Class the state was left on: another class starts on its own rest pose.
+  private retouchClass = "";
+  private retouchState: Partial<Pick<RetouchSession, "clip" | "time" | "playing" | "speed" | "boneMode" | "showFingers" | "ik" | "look" | "body" | "selected">> = {};
+
+  startRetouch(onPick: (bone: string) => void) {
+    this.retouchPick = onPick;
+    this.placeCaster(null);
+    if (!this.retouch && this.instance) this.openRetouch(this.instance);
+  }
+
+  stopRetouch() {
+    this.retouchPick = null;
+    this.closeRetouch();
+    if (this.instance) this.restart();
+  }
+
+  private openRetouch(instance: CharacterInstance) {
+    const session = new RetouchSession(this.scene, instance, this.engine.getRenderingCanvas()!, this.retouchPick ?? (() => undefined));
+    const { clip: kept, ...rest } = this.retouchState;
+    const clip = this.retouchClass === this.classId ? kept : undefined;
+    // Else the rest pose of the class, paused (not the last pose left by another tab).
+    const idle = CLASS_ANIMATIONS[this.classId].idle;
+    const reopened = !!clip && instance.animations.has(clip);
+    if (reopened) session.open(clip);
+    else if (idle && instance.animations.has(idle)) session.open(idle);
+    Object.assign(session, reopened ? rest : { ...rest, playing: false, time: 0 });
+    this.retouch = session;
+  }
+
+  private closeRetouch() {
+    const r = this.retouch;
+    if (r) this.retouchClass = this.classId;
+    if (r) this.retouchState = { clip: r.clip, time: r.time, playing: r.playing, speed: r.speed, boneMode: r.boneMode, showFingers: r.showFingers, ik: r.ik, look: r.look, body: r.body, selected: r.selected };
+    r?.dispose();
+    this.retouch = null;
+  }
+
   async load(classId: string): Promise<CharacterInstance | null> {
     const build = ++this.build;
+    this.closeRetouch();
+    this.classId = classId;
+    this.shot?.dispose();
+    this.shot = null;
+    this.shotOf = null;
     this.effects.stopAll();
     this.targetFx.stopAll();
     this.stopFx();
@@ -365,9 +562,11 @@ class Stage {
     this.instance?.dispose();
     this.instance = null;
     const appearance = this.appearance && sanitizedAppearance(this.appearance);
+    // The appearance being edited (Appearance and Placement tabs), else the character the game shows for this class
+    // and camp; the old model of the class only serves when a camp has no appearance yet.
     const custom = appearance
       ? { appearance, items: mountedItems(appearance), mounts: this.mounts[appearance.model] ?? {}, recolors: recolorsOf(appearance) }
-      : undefined;
+      : gameCharacter(classId, this.camp);
     const instance = await this.assets.create(classId, this.holder, undefined, custom);
     if (build !== this.build) {
       instance?.dispose();
@@ -377,19 +576,24 @@ class Stage {
     this.instance = instance;
     this.refreshBench();
     this.restart();
+    if (this.retouchPick) this.openRetouch(instance);
     return instance;
   }
 
-  // Mannequin cible, de la classe choisie, dans l'autre camp.
-  async loadTarget(classId: string): Promise<void> {
+  // Camp of the caster (0 or 1), as chosen in the class menu: the target dummy wears the other camp's appearance.
+  camp = 0;
+
+  // Target dummy, of the chosen class: in the other camp, or in the caster's for an ability cast on an ally.
+  async loadTarget(classId: string, ally = false): Promise<void> {
     const build = ++this.targetBuild;
     this.targetFx.stopAll();
     this.targetAnimator = null;
     this.targetFrozen = null;
     this.restoreMatte();
+    if (this.target) this.codeFx.disarms.restore(this.target);
     this.target?.dispose();
     this.target = null;
-    const instance = await this.assets.create(classId, this.targetHolder);
+    const instance = await this.assets.create(classId, this.targetHolder, undefined, gameCharacter(classId, ally ? this.camp : 1 - this.camp));
     if (build !== this.targetBuild) {
       instance?.dispose();
       return;
@@ -403,8 +607,73 @@ class Stage {
   }
 
   setDistance(distance: number) {
-    this.targetHolder.position.z = distance;
-    if (this.moment !== "caster") this.frameMoment();
+    this.distance = distance;
+    this.placeTarget(null);
+    if (this.moment !== "caster" || leapOf(getAbility(this.abilityId))) this.frameMoment();
+  }
+
+  // Distance between the caster and the target at rest (meters).
+  private distance = 6;
+
+  // Puts the caster where it is sinceRelease seconds after the ability left: at rest (null, or an ability without
+  // leap), else along its jump towards the target, then landed next to it. The guard cone shows on the ground in
+  // front of the caster from the landing on.
+  private placeCaster(sinceRelease: number | null) {
+    const ability = getAbility(this.abilityId);
+    const leap = sinceRelease !== null && sinceRelease >= 0 ? leapOf(ability) : undefined;
+    const arc = leap ? leapArc(leap, this.distance, sinceRelease!) : { travelled: 0, height: 0 };
+    // A blink (Light Step): the caster is there at once, a moment after the release (as the server moves it).
+    const blink = ability?.effects.find((effect) => effect.type === "blink");
+    const blinked = blink && sinceRelease !== null && sinceRelease >= BLINK_PREVIEW_DELAY && sinceRelease < BLINK_PREVIEW_STAY ? blink.distance : 0;
+    // The Guard's preview: the Guardian stands where it was moved to (see moveGuardian); at rest (Appearance,
+    // Placement) and in the workshop tabs, at its place.
+    const moved = GUARD_SPELLS.has(this.abilityId) && !this.resting && !this.workshop;
+    const spot = moved ? this.guardSpot : Vector3.ZeroReadOnly;
+    if (!moved) this.holder.rotation.y = 0;
+    this.holder.position.x = spot.x;
+    this.holder.position.z = spot.z + arc.travelled + blinked;
+    this.holder.position.y = arc.height;
+    const cone = leap && sinceRelease! >= leap.airTime ? guardConeOf(ability) : undefined;
+    if (cone) {
+      const key = `${cone.angle}/${cone.length}`;
+      if (this.coneKey !== key) {
+        this.coneMesh?.dispose(false, true);
+        // A slice of disc laid on the ground, centered on the caster's front (+z).
+        const mesh = CreateDisc("guardCone", { radius: cone.length, tessellation: 48, arc: cone.angle / 360 }, this.scene);
+        mesh.rotation.x = Math.PI / 2;
+        mesh.rotation.z = Math.PI / 2 - (cone.angle * Math.PI) / 360;
+        mesh.position.y = 0.04;
+        mesh.parent = this.holder;
+        mesh.isPickable = false;
+        const material = new StandardMaterial("guardCone", this.scene);
+        material.disableLighting = true;
+        material.backFaceCulling = false;
+        // Blue, as in game (PlayerVisual.updateGuardCone).
+        material.emissiveColor = new Color3(0.25, 0.55, 1);
+        material.alpha = GUARD_CONE_ALPHA;
+        mesh.material = material;
+        this.coneMesh = mesh;
+        this.coneKey = key;
+      }
+    }
+    if (this.coneMesh) this.coneMesh.isVisible = !!cone;
+  }
+
+  private coneMesh: Mesh | null = null;
+  private coneKey = "";
+
+  // Puts the target where it is sinceImpact seconds after the hit: at rest (null, or an ability without knockback),
+  // else thrown back along its arc, then lying where it landed until the sequence ends (see knockbackArc).
+  private placeTarget(sinceImpact: number | null) {
+    const knockback = sinceImpact !== null && sinceImpact >= 0 && !targetsSelf(this.abilityId) ? knockbackOf(getAbility(this.abilityId)) : undefined;
+    const arc = knockback ? knockbackArc(knockback, sinceImpact!) : { travelled: 0, height: 0 };
+    // A pulled target: hauled towards the caster in jerks once the hook has caught it.
+    const pull = sinceImpact !== null && sinceImpact >= 0 ? pullOf(getAbility(this.abilityId)) : undefined;
+    const hauled = pull ? Math.max(0, this.distance - pull.stop) * pullProgress(pull, sinceImpact!) : 0;
+    // Guard: the dummy is an ally standing in its zone.
+    const rest = GUARD_SPELLS.has(this.abilityId) ? Math.min(this.distance, LAB_GUARD_ALLY) : this.distance;
+    this.targetHolder.position.z = rest + arc.travelled - hauled;
+    this.targetHolder.position.y = arc.height;
   }
 
   setStatusShown(seconds: number) {
@@ -434,6 +703,18 @@ class Stage {
     if (switched) {
       this.updateTargetVisibility();
       this.frameMoment();
+      // A Guard raised in the preview does not outlive it, and the Guardian goes back to its place.
+      this.guardUntil = null;
+      this.guardBlocks = [];
+      this.guardSpot.setAll(0);
+      this.guardKeys.clear();
+      const guard = GUARD_SPELLS.has(abilityId);
+      this.camera.keysUp = guard ? [] : this.cameraKeys.up;
+      this.camera.keysDown = guard ? [] : this.cameraKeys.down;
+      this.camera.keysLeft = guard ? [] : this.cameraKeys.left;
+      this.camera.keysRight = guard ? [] : this.cameraKeys.right;
+      this.holder.rotation.y = 0;
+      this.placeCaster(null);
     }
     if (this.mode === "scrub") this.showFrame();
     else if (changed) this.restart();
@@ -447,6 +728,305 @@ class Stage {
   }
 
   // Arrête la boucle de la compétence : le personnage reste dans sa pose d'attente.
+  // Caster's basic attack (Animations tab, in the waiting pose): the gesture of the free hand and the bolt, at the
+  // target dummy in front or at a point behind (the torso turns towards it).
+  private classId = "";
+  private behindPoint: TransformNode;
+  private shot: ShotGesture | null = null;
+  private shotOf: CharacterInstance | null = null;
+  // The caster runs in place meanwhile.
+  boltRunning = false;
+  // Slow motion of the gesture and the bolt (the run keeps its pace).
+  setBoltSlow(slow: boolean) {
+    const scale = slow ? BOLT_PREVIEW_SLOW : 1;
+    setShotTimeScale(scale);
+    this.codeFx.bolts.timeScale = scale;
+    this.codeFx.fireball.timeScale = scale;
+  }
+  playBolt(behind: boolean) {
+    const instance = this.instance;
+    if (!instance || !shootsBolts(this.classId)) return;
+    this.ensureShot(instance);
+    const target = behind ? this.behindPoint : this.targetHolder;
+    const aim = new Vector3();
+    this.shot?.play(() => aim.copyFrom(target.getAbsolutePosition()));
+    const hand = this.shot?.hand;
+    // Without a hand bone, from the caster's chest (as in the game).
+    const chest = () => this.holder.getAbsolutePosition().add(new Vector3(0, BODY_CENTER, 0));
+    this.codeFx.basicBolt(this.classId, () => (hand ? liveBonePosition(hand) : chest()), target, this.camp);
+  }
+
+  private ensureShot(instance: CharacterInstance) {
+    if (this.shotOf === instance) return;
+    this.shot?.dispose();
+    this.shot = createShotGesture(this.scene, this.holder, instance.bones, instance.animations.get(SHOT_CLIP), instance.throwsWith, instance.chestAside);
+    this.shotOf = instance;
+  }
+
+  // The Priest's Smite and Light Step (HolyFx; in a match the game drives it): the caster and the dummy stand for its
+  // characters, and the outcomes the server would send are played at their times.
+  private holyCast: { elapsed: number; duration: number } | null = null;
+  private holyActors: { caster: HolyActor & FireballActor; target: HolyActor & FireballActor } | null = null;
+  private holyEvents: { at: number; event: CombatEvent }[] = [];
+  private holyClock = 0;
+  // When the last Holy Shockwave went off (its target is shown thrown for the flight).
+  private holyThrownAt: number | null = null;
+  // Number of the cast shown (one more at each cast), as the server's castSeq.
+  holySeq = 0;
+
+  private holy(): { caster: HolyActor & FireballActor; target: HolyActor & FireballActor } {
+    if (this.holyActors) return this.holyActors;
+    const lab = this;
+    const caster: HolyActor & FireballActor = {
+      get camp() {
+        return lab.camp;
+      },
+      sessionId: "lab-caster",
+      root: this.holder,
+      isAlive: true,
+      get state() {
+        const cast = lab.holyCast && (HOLY_SPELLS.has(lab.abilityId) || lab.instance?.moon || lab.instance?.starHorn || FIREBALL_SPELLS.has(lab.abilityId)) ? lab.holyCast : null;
+        return { castAbility: cast ? lab.abilityId : "", castElapsed: cast?.elapsed ?? 0, castDuration: cast?.duration ?? 0, castTarget: cast ? CODE_DUMMY : "", castSeq: lab.holySeq, team: 0, forced: "" };
+      },
+      hasEffect: () => false,
+      handPosition: (out, which = "free") => {
+        if (this.instance && which === "free") this.ensureShot(this.instance);
+        const hand = which === "free" ? this.shot?.hand : this.instance?.bones.get(this.instance.throwsWith === "r" ? "hand_l" : "hand_r");
+        if (hand && !hand.isDisposed()) return out.copyFrom(liveBonePosition(hand));
+        return out.copyFrom(this.holder.getAbsolutePosition()).addInPlaceFromFloats(0, BODY_CENTER, 0);
+      },
+      moonTop: (out) => this.instance?.moon?.top(out) ?? null,
+      spellSource: (which, out) => this.instance?.starHorn?.[which](out) ?? null,
+    };
+    const target: HolyActor & FireballActor = {
+      camp: 1,
+      sessionId: CODE_DUMMY,
+      root: this.targetHolder,
+      isAlive: true,
+      // Thrown by a Shockwave for its flight after the release (the server would say so).
+      get state() {
+        const knockback = getAbility(lab.abilityId)?.effects.find((effect) => effect.type === "knockback");
+        const flying = knockback?.type === "knockback" && lab.holyThrownAt !== null && lab.holyClock - lab.holyThrownAt < knockback.airTime;
+        return { castAbility: "", castElapsed: 0, castDuration: 0, castTarget: "", castSeq: 0, team: 1, forced: flying ? "knockback" : "" };
+      },
+      hasEffect: () => false,
+      handPosition: (out) => out.copyFrom(this.targetHolder.getAbsolutePosition()).addInPlaceFromFloats(0, BODY_CENTER, 0),
+    };
+    this.holyActors = { caster, target };
+    return this.holyActors;
+  }
+
+  // The Guardian's blows (MeleeFx; in a match the game drives it): the caster's weapon leaves its trail, and its blows
+  // land on the dummy as the server's outcomes would.
+  private meleeActors(): { caster: MeleeActor; target: MeleeActor } {
+    const lab = this;
+    return {
+      caster: {
+        sessionId: "lab-caster",
+        root: this.holder,
+        isAlive: true,
+        get camp() {
+          return lab.camp;
+        },
+        get character() {
+          return lab.instance;
+        },
+        get state() {
+          return { classId: lab.classId, charging: false };
+        },
+      },
+      target: { sessionId: CODE_DUMMY, root: this.targetHolder, isAlive: true, camp: 1, character: null, state: { classId: "", charging: false } },
+    };
+  }
+
+  // The Guard (GuardFx; in a match the game drives it): the dummy is an ally in its zone, struck by an enemy Blade.
+  private guardActors(): { caster: GuardActor; ally: GuardActor; striker: GuardActor } {
+    const lab = this;
+    this.guardStriker ??= new TransformNode("labGuardStriker", this.scene);
+    const up = () => lab.guardUntil !== null && lab.holyClock < lab.guardUntil;
+    return {
+      caster: {
+        sessionId: "lab-caster",
+        root: this.holder,
+        isAlive: true,
+        get camp() {
+          return lab.camp;
+        },
+        get character() {
+          return lab.instance;
+        },
+        state: { team: 0 },
+        hasEffect: () => up(),
+      },
+      ally: { sessionId: CODE_DUMMY, root: this.targetHolder, isAlive: true, camp: this.camp, character: null, state: { team: 0 }, hasEffect: () => false },
+      striker: { sessionId: "lab-striker", root: this.guardStriker, isAlive: true, camp: 1, character: null, state: { team: 1 }, hasEffect: () => false },
+    };
+  }
+  private guardStriker: TransformNode | null = null;
+  private guardUntil: number | null = null;
+  private guardBlocks: number[] = [];
+
+  private releaseGuard() {
+    const { caster } = this.guardActors();
+    const zone = guardZoneOf(getAbility("guard"));
+    this.guardUntil = this.holyClock + (zone?.duration ?? 5);
+    this.codeFx.guard.onAbility("guard", caster);
+  }
+
+  // The Guard's preview: the Guardian is moved with the arrows (or WASD / ZQSD), within LAB_GUARD_ROAM meters of its
+  // place, to see allies come into its zone and leave it.
+  private guardSpot = new Vector3();
+  // The camera's arrow keys, taken from it while the Guard is shown (the arrows move the Guardian then).
+  private cameraKeys: { up: number[]; down: number[]; left: number[]; right: number[] };
+  private guardKeys = new Set<string>();
+  private guardMoving = false;
+
+  // A key pressed (down) or released; true when it moves the Guardian. A release always counts (it may come after a
+  // change of tab or of focus).
+  guardKey(code: string, down: boolean): boolean {
+    if (!down) return this.guardKeys.delete(code);
+    if (!GUARD_SPELLS.has(this.abilityId) || !(code in GUARD_MOVE_KEYS)) return false;
+    this.guardKeys.add(code);
+    return true;
+  }
+
+  // Every key let go (the window lost the focus: their release will not come).
+  releaseGuardKeys() {
+    this.guardKeys.clear();
+  }
+
+  // Another tab: no key held, and the Guardian at its place there (or back where it was moved to, back here).
+  tabChanged() {
+    this.guardKeys.clear();
+    this.placeCaster(null);
+  }
+
+  // Moves the Guardian along the keys held, relative to the camera, facing where it goes.
+  private moveGuardian(dt: number) {
+    let forward = 0;
+    let right = 0;
+    for (const code of this.guardKeys) {
+      const [f, r] = GUARD_MOVE_KEYS[code];
+      forward += f;
+      right += r;
+    }
+    this.guardMoving = GUARD_SPELLS.has(this.abilityId) && this.mode === "play" && !this.resting && !this.workshop && (forward !== 0 || right !== 0);
+    if (!this.guardMoving) return;
+    const camera = this.camera.getForwardRay().direction;
+    const ahead = new Vector3(camera.x, 0, camera.z).normalize();
+    const side = new Vector3(ahead.z, 0, -ahead.x);
+    const step = ahead.scale(forward).addInPlace(side.scale(right)).normalize();
+    this.guardSpot.addInPlace(step.scale(LAB_GUARD_SPEED * dt));
+    const far = Math.hypot(this.guardSpot.x, this.guardSpot.z);
+    if (far > LAB_GUARD_ROAM) this.guardSpot.scaleInPlace(LAB_GUARD_ROAM / far);
+    this.holder.rotation.y = Math.atan2(step.x, step.z);
+    this.holder.position.x = this.guardSpot.x;
+    this.holder.position.z = this.guardSpot.z;
+  }
+
+  // The enemy Blade striking the ally in the Guard's preview (in the other camp), loaded once per camp.
+  private striker: CharacterInstance | null = null;
+  private strikerAnimator: CharacterAnimator | null = null;
+  private strikerCamp = -1;
+  private strikerBuild = 0;
+  private nextStrike = 0;
+
+  private ensureStriker(root: TransformNode) {
+    const camp = 1 - this.camp;
+    if (this.strikerCamp === camp) return;
+    this.strikerCamp = camp;
+    const build = ++this.strikerBuild;
+    this.striker?.dispose();
+    this.striker = null;
+    this.strikerAnimator = null;
+    void this.assets
+      .create("lame", root, undefined, gameCharacter("lame", camp))
+      .then((instance) => {
+        if (!instance) return;
+        // The camp changed meanwhile: another one is on its way.
+        if (build !== this.strikerBuild || root.isDisposed()) {
+          instance.dispose();
+          return;
+        }
+        this.striker = instance;
+        this.strikerAnimator = new CharacterAnimator(instance.animations, instance.set, {});
+        this.refreshBench();
+      })
+      .catch(() => undefined);
+  }
+
+  // The Guard's preview: an enemy Blade behind the ally strikes it every LAB_STRIKE_EVERY seconds; while the Guard is
+  // up its blows are blocked (as the server would say), else the ally takes them.
+  private tickGuard(dt: number) {
+    const { caster, ally, striker } = this.guardActors();
+    const shown = GUARD_SPELLS.has(this.abilityId) && !this.workshop;
+    striker.root.setEnabled(shown);
+    if (shown) {
+      this.ensureStriker(striker.root);
+      const p = this.targetHolder.getAbsolutePosition();
+      // On the ally's side, facing it (in view, not between it and the camera).
+      striker.root.position.set(p.x + LAB_STRIKER_SIDE, 0, p.z + LAB_STRIKER_BACK);
+      striker.root.rotation.y = Math.atan2(-LAB_STRIKER_SIDE, -LAB_STRIKER_BACK);
+      this.strikerAnimator?.update(this.idleInput());
+      // Blows only while the preview plays (not on a frozen frame, nor at rest in the Appearance or Placement tab).
+      if (this.strikerAnimator && this.mode === "play" && !this.resting && this.holyClock >= this.nextStrike) {
+        this.strikerAnimator.attack();
+        this.guardBlocks.push(this.holyClock + LAB_STRIKE_CONTACT);
+        this.nextStrike = this.holyClock + LAB_STRIKE_EVERY;
+      }
+    }
+    for (let i = this.guardBlocks.length - 1; i >= 0; i--) {
+      if (this.guardBlocks[i] > this.holyClock) continue;
+      this.guardBlocks.splice(i, 1);
+      if (!shown) continue;
+      if (this.guardUntil !== null && this.holyClock < this.guardUntil) {
+        const event: CombatEvent = { kind: "blocked", sourceId: striker.sessionId, targetId: ally.sessionId, abilityId: "auto", detail: caster.sessionId };
+        this.codeFx.guard.onCombat(event, striker, ally, (id) => (id === caster.sessionId ? caster : undefined));
+      } else this.targetAnimator?.react("light");
+    }
+    this.codeFx.guard.update(dt, shown ? [caster, ally] : []);
+  }
+
+  private releaseMelee() {
+    const { caster, target } = this.meleeActors();
+    this.codeFx.melee.onAbility(this.abilityId, caster, target);
+    if (this.abilityId === "powerStrike") {
+      this.codeFx.melee.onCombat({ kind: "damage", sourceId: caster.sessionId, targetId: target.sessionId, abilityId: "powerStrike", amount: 1, melee: true }, caster, target);
+    }
+  }
+
+  private tickHoly(dt: number) {
+    const melee = this.meleeActors();
+    this.codeFx.melee.update(dt, [melee.caster]);
+    this.holyClock += dt;
+    const { caster, target } = this.holy();
+    const byId = (id: string) => (id === caster.sessionId ? caster : id === target.sessionId ? target : undefined);
+    for (let i = this.holyEvents.length - 1; i >= 0; i--) {
+      const due = this.holyEvents[i];
+      if (due.at > this.holyClock) continue;
+      this.holyEvents.splice(i, 1);
+      this.codeFx.holy.onCombat(due.event, byId(due.event.sourceId), byId(due.event.targetId));
+    }
+    this.codeFx.holy.update(dt, [caster, target], byId);
+    this.codeFx.fireball.update(dt, [caster, target]);
+    this.tickGuard(dt);
+  }
+
+  // The spell goes off: what the server would send next (Smite's strikes, Light Step's heals on the caster).
+  private releaseHoly() {
+    const { caster, target } = this.holy();
+    const ability = getAbility(this.abilityId);
+    // (The hermit throws its heals: to the dummy, to see them fly.)
+    const onTarget = this.abilityId === "smite" || (!!this.instance?.starHorn && !HOLY_SPELLS.has(this.abilityId));
+    this.holyThrownAt = this.holyClock;
+    this.codeFx.holy.onAbility(this.abilityId, caster, onTarget ? target : caster, [target]);
+    const strikes = strikesOf(ability);
+    const halo = haloOf(ability);
+    const event = (kind: CombatEvent["kind"]): CombatEvent => ({ kind, sourceId: caster.sessionId, targetId: onTarget ? target.sessionId : caster.sessionId, abilityId: this.abilityId, amount: 1 });
+    if (strikes) for (let i = 0; i < strikes.count; i++) this.holyEvents.push({ at: this.holyClock + i * strikes.interval, event: event("damage") });
+    if (halo) for (let t = 0; t < halo.duration - 1e-3; t += halo.interval) this.holyEvents.push({ at: this.holyClock + BLINK_PREVIEW_DELAY + t, event: event("heal") });
+  }
+
   rest() {
     if (this.resting) return;
     this.mode = "play";
@@ -512,7 +1092,9 @@ class Stage {
   // Banc de comparaison de la direction artistique (onglets Apparence et Placement, remis à zéro ailleurs) : vue de la
   // caméra de jeu (même angle, champ et distance qu'en partie, sol couleur de l'arène, éclairage du jeu), contour des
   // personnages, matériaux forcés en mat. Appliqué au personnage et à la cible d'en face.
-  readonly bench = { gameView: false, outline: true, matte: false };
+  // run: the character at rest runs in place, at the speed of the game; circle: it runs round a small circle.
+  readonly bench = { gameView: false, outline: true, matte: false, night: false, run: false, circle: false };
+  private circleAngle = 0;
   // Caméra de l'éditeur avant la Vue de jeu, rendue en la quittant (le zoom choisi n'est pas perdu).
   private labView = { fov: 0.8, beta: 1.25, radius: 5.5 };
   private sky: HemisphericLight;
@@ -523,7 +1105,12 @@ class Stage {
   // Contour et Mat ne touchent pas à la caméra ; seule l'entrée dans la Vue de jeu (ou sa sortie) la change.
   setBench(changes: Partial<Stage["bench"]>) {
     const wasGameView = this.bench.gameView;
+    const wasNight = this.bench.night;
+    const wasCircling = this.bench.circle;
     Object.assign(this.bench, changes);
+    // Back to its place, facing the camera.
+    if (wasCircling && !this.bench.circle) this.placeCaster(null);
+    if (!wasCircling && this.bench.circle) this.circleAngle = 0;
     if (this.bench.gameView && !wasGameView) {
       const { fov, beta, radius } = this.camera;
       this.labView = { fov, beta, radius };
@@ -533,13 +1120,14 @@ class Stage {
       this.applyGameView();
     }
     if (!this.bench.gameView && wasGameView) {
-      this.floorMaterial.diffuseColor = LAB_FLOOR;
-      applyLighting(this.sky, this.sun, LAB_LIGHTING);
+      this.floorMaterial.diffuseColor = floorTint(LAB_FLOOR);
+      this.applyBenchLighting();
       this.frameMoment();
       this.camera.fov = this.labView.fov;
       this.camera.beta = this.labView.beta;
       this.camera.radius = this.labView.radius;
     }
+    if (this.bench.night !== wasNight) this.applyBenchLighting();
     this.refreshBench();
   }
 
@@ -548,8 +1136,17 @@ class Stage {
   private applyGameView() {
     if (!this.bench.gameView) return;
     this.camera.target.y = 0;
-    this.floorMaterial.diffuseColor = ARENA_GROUND;
-    applyLighting(this.sky, this.sun, GAME_LIGHTING);
+    this.floorMaterial.diffuseColor = floorTint(ARENA_GROUND);
+    this.applyBenchLighting();
+  }
+
+  // Night: the light dimmed (not the color of the arenas' night, only enough to see what glows), and what shows the
+  // night on the characters (see refreshBench).
+  private applyBenchLighting() {
+    applyLighting(this.sky, this.sun, this.bench.gameView ? GAME_LIGHTING : LAB_LIGHTING);
+    if (!this.bench.night) return;
+    this.sky.intensity *= NIGHT_DIM.sky;
+    this.sun.intensity *= NIGHT_DIM.sun;
   }
 
   // Remet les matériaux d'origine (avant de créer un personnage : ses copies de couleur partent des vraies valeurs).
@@ -564,8 +1161,9 @@ class Stage {
   // Contour et mat sur le personnage et la cible, selon le banc.
   private refreshBench() {
     this.restoreMatte();
-    for (const instance of [this.instance, this.target]) {
+    for (const instance of [this.instance, this.target, this.striker]) {
       if (!instance) continue;
+      instance.setNight(this.bench.night ? 1 : 0);
       if (this.bench.outline) outline(instance.meshes);
       else for (const mesh of instance.meshes) mesh.renderOutline = false;
       if (!this.bench.matte) continue;
@@ -707,11 +1305,18 @@ class Stage {
 
   // Personnage qui subit la compétence : le mannequin, ou le lanceur pour une compétence sur soi.
   private targetCharacter(): CharacterInstance | null {
-    return targetsSelf(this.abilityId) ? this.instance : this.target;
+    return this.onCaster() ? this.instance : this.target;
+  }
+
+  // The impact and the state hang on the caster: an ability cast on oneself, or a guard cone (the state is the
+  // Guardian's, landed next to the ally it jumped to).
+  private onCaster(): boolean {
+    return targetsSelf(this.abilityId) || !!guardConeOf(getAbility(this.abilityId));
   }
 
   private updateTargetVisibility() {
-    this.targetHolder.setEnabled(!this.workshop && !targetsSelf(this.abilityId));
+    // The Guard shows the dummy as an ally in its zone.
+    this.targetHolder.setEnabled(!this.workshop && (!targetsSelf(this.abilityId) || GUARD_SPELLS.has(this.abilityId)));
   }
 
   // Centre de la zone d'effet : la cible d'un sort offensif, sinon le lanceur.
@@ -726,19 +1331,32 @@ class Stage {
     const kept = this.bench.gameView ? { alpha: this.camera.alpha, beta: this.camera.beta, radius: this.camera.radius } : null;
     const moment = this.workshop ? "caster" : this.moment;
     if (moment === "zone") {
-      const radius = getAbility(this.abilityId)?.radius ?? 5;
+      const radius = zoneRadius(getAbility(this.abilityId)) || 5;
       this.camera.setTarget(this.zoneCenter(new Vector3()).addInPlace(new Vector3(0, 1, 0)));
       this.camera.radius = Math.max(8, radius * 2.2);
     } else if (moment === "projectile") {
       // Tout le trajet, vu de côté.
-      const distance = this.targetHolder.position.z;
+      const distance = this.distance;
       this.camera.setTarget(new Vector3(0, 1.4, distance / 2));
       this.camera.radius = Math.max(6, distance * 1.3);
+    } else if (moment === "caster" && leapOf(getAbility(this.abilityId))) {
+      // A leaping caster: the whole jump in view, from the take-off to the ally.
+      this.camera.setTarget(new Vector3(0, 1.4, this.distance / 2));
+      this.camera.radius = Math.max(6, this.distance * 1.3);
     } else if (moment === "caster" || targetsSelf(this.abilityId)) {
       this.camera.setTarget(new Vector3(0, 1.1, 0));
       this.camera.radius = 5.5;
+    } else if (knockbackOf(getAbility(this.abilityId))) {
+      // A thrown target: its whole flight in view, from where it stands to where it lands, up to the top of the arc.
+      const knockback = knockbackOf(getAbility(this.abilityId))!;
+      this.camera.setTarget(new Vector3(0, 1.1 + knockback.height / 3, this.distance + knockback.distance / 2));
+      this.camera.radius = Math.max(5.5, knockback.distance * 1.5, knockback.height * 3);
+    } else if (pullOf(getAbility(this.abilityId))) {
+      // A pulled target: the whole haul in view, from where the hook catches it to the caster.
+      this.camera.setTarget(new Vector3(0, 1.2, this.distance / 2));
+      this.camera.radius = Math.max(6, this.distance * 1.3);
     } else {
-      this.camera.setTarget(new Vector3(0, 1.1, this.targetHolder.position.z));
+      this.camera.setTarget(new Vector3(0, 1.1, this.distance));
       this.camera.radius = 5.5;
     }
     if (kept) {
@@ -808,12 +1426,20 @@ class Stage {
   }
 
   private restart() {
+    // The Priest's spells shown by HolyFx stop with the rest: no cast left on, no strike still to come.
+    this.holyCast = null;
+    this.holyEvents = [];
+    this.guardUntil = null;
+    this.guardBlocks = [];
+    this.holyThrownAt = null;
     const instance = this.instance;
     if (!instance) return;
     this.effects.stopAll();
     this.targetFx.stopAll();
     this.zoneFx.stopAll();
     this.sequence = null;
+    this.placeTarget(null);
+    this.placeCaster(null);
     this.codeFx.clearTransient();
     cancelCues();
     this.projectileFx.stopAll();
@@ -880,6 +1506,9 @@ class Stage {
 
   // Pose de la cible figée dans sa réaction, à l'instant montré de l'impact.
   private showTargetFrame() {
+    this.placeTarget(this.moment === "impact" ? this.scrubTimes.impact : null);
+    // The caster of a leap: along its jump on the caster and impact moments, landed while the state lasts.
+    this.placeCaster(this.moment === "caster" ? this.scrubTimes.caster : this.moment === "impact" ? this.scrubTimes.impact : this.moment === "status" ? Infinity : null);
     const target = this.target;
     const reaction = this.entry?.impact?.reaction;
     const group = reaction && target?.animations.get(reaction.animation);
@@ -904,6 +1533,7 @@ class Stage {
   private tick(dt: number) {
     this.fx.update();
     this.codeFx.update(dt);
+    this.tickHoly(dt);
     this.codeFx.updateScenery(dt);
     this.tickCodeStatus(dt, this.mode === "play" && !this.workshop && this.sequence ? this.sequence.time : null);
     this.clock += dt;
@@ -911,6 +1541,12 @@ class Stage {
     const animator = this.animator;
     const entry = this.entry;
     if (!this.targetFrozen) this.targetAnimator?.update(this.idleInput());
+    // « Retouche » tab: the clip is played by hand, nothing else moves the character.
+    if (this.retouch) {
+      this.retouch.update(dt);
+      this.onFrame?.({ playhead: null, cast: null });
+      return;
+    }
     if (this.workshop) {
       if (!instance || !animator) return;
       animator.update(this.idleInput());
@@ -931,7 +1567,17 @@ class Stage {
         this.onFrame?.({ playhead: null, cast: null });
         return;
       }
-      animator.update(this.idleInput());
+      // At rest the staff is in the hand (and the model learns which end is its top, see watchTop).
+      instance.setStowed(false);
+      // Round a small circle (comparison bench): the character goes round its place, facing the way it runs.
+      if (this.bench.circle) {
+        this.circleAngle += (BOLT_PREVIEW_RUN / CIRCLE_RADIUS) * dt;
+        const a = this.circleAngle;
+        this.holder.position.set(CIRCLE_RADIUS * Math.cos(a), 0, CIRCLE_RADIUS * Math.sin(a));
+        this.holder.rotation.y = Math.atan2(-Math.sin(a), Math.cos(a));
+      }
+      // Preview of a caster's bolt on the run, or the run of the comparison bench: the run plays in place.
+      animator.update(this.boltRunning || this.bench.run || this.bench.circle ? { ...this.idleInput(), forward: BOLT_PREVIEW_RUN } : this.idleInput());
       this.onFrame?.({ playhead: null, cast: null });
       return;
     }
@@ -940,7 +1586,7 @@ class Stage {
       // Pose figée : le luth est aussitôt à sa place (pas de retour en douceur).
       instance.setPlaying(this.frozenPlaying, true);
       const time = this.scrubTimes[this.moment];
-      if (this.moment === "caster" && this.frozen) this.effects.update(instance, { abilityId: this.abilityId, entry, time }, true, true);
+      if (this.moment === "caster" && this.frozen) this.effects.update(instance, { abilityId: this.abilityId, entry, time }, true, true, this.camp);
       else this.effects.stopAll();
       this.showMoments(this.moment === "caster" || this.moment === "projectile" ? null : time, this.moment);
       // Trajet : le projectile à l'instant montré, et sa ligne.
@@ -969,7 +1615,17 @@ class Stage {
         zone: entry.zone !== undefined,
         zoneParticles: !!entry.zone?.length,
       };
-      this.codeFx.play(this.abilityId, this.holder, target, tuned);
+      this.codeFx.play(this.abilityId, this.holder, target, tuned, undefined, this.instance);
+      // The moon on its caster's back sends the heals too.
+      this.instance?.moon?.release(this.abilityId);
+      this.instance?.starHorn?.release(this.abilityId);
+      if (HOLY_SPELLS.has(this.abilityId) || this.instance?.moon || this.instance?.starHorn) this.releaseHoly();
+      if (FIREBALL_SPELLS.has(this.abilityId)) {
+        const actors = this.holy();
+        this.codeFx.fireball.onAbility(this.abilityId, actors.caster, actors.target);
+      }
+      if (MELEE_SPELLS.has(this.abilityId)) this.releaseMelee();
+      if (GUARD_SPELLS.has(this.abilityId)) this.releaseGuard();
       // Résurrection de zone : le mannequin fait l'allié relevé (en jeu, à la réception de son événement de combat).
       this.codeFx.revived(this.abilityId, target, tuned.impact);
       if (getAbility(this.abilityId)?.effects.some((effect) => effect.type === "damage")) this.codeFx.magicHit(this.abilityId, target, tuned.impact);
@@ -979,7 +1635,7 @@ class Stage {
       const hasSound = (effects: AnimationEffect[] | undefined) => !!effects?.some((effect) => effect.type === "sound");
       if (code?.cast && !hasSound(entry.effects)) for (const cue of code.cast) playCue(cue, 0);
       if (code?.impact && entry.impact === undefined) {
-        for (const cue of code.impact) playCue(cue, isProjectile(this.abilityId) ? PROJECTILE_TRAVEL_TIME : 0);
+        for (const cue of code.impact) playCue(cue, isProjectile(this.abilityId) ? projectileDelay(this.abilityId) : 0);
       }
     };
     if (cycle.phase === "idle" && cycle.time >= IDLE_PAUSE) {
@@ -993,14 +1649,20 @@ class Stage {
       cycle.phase = "idle";
       cycle.time = 0;
       this.sequence = null;
+      this.placeTarget(null);
+      this.placeCaster(null);
       this.targetFx.stopAll();
       this.zoneFx.stopAll();
     }
     const casting = cycle.phase === "cast";
-    animator.update({ ...this.idleInput(), castAbility: casting ? this.abilityId : "", castElapsed: casting ? cycle.time : 0, castDuration: castTime });
+    if (casting && !this.holyCast) this.holySeq++;
+    this.holyCast = casting ? { elapsed: cycle.time, duration: castTime } : null;
+    for (const light of [instance.moon, instance.starHorn]) light?.update(casting ? this.abilityId : "", castTime > 0 ? cycle.time / castTime : 0, "");
+    this.moveGuardian(dt);
+    animator.update({ ...this.idleInput(), forward: this.guardMoving ? 1 : 0, castAbility: casting ? this.abilityId : "", castElapsed: casting ? cycle.time : 0, castDuration: castTime });
     instance.setStowed(casting || animator.performingAbility);
     instance.setPlaying(animator.performingAbility && INSTRUMENT_ANIMATIONS.has(animator.currentAnimation));
-    this.effects.update(instance, animator.playingAbility(), true);
+    this.effects.update(instance, animator.playingAbility(), true, false, this.camp);
     const impactTime = this.tickSequence(dt);
     if (this.moment === "caster") {
       // Temps du geste (secondes depuis son début) : l'horloge de l'animateur.
@@ -1026,34 +1688,44 @@ class Stage {
     const sequence = this.sequence;
     if (!sequence) return null;
     sequence.time += dt;
-    const travel = isProjectile(this.abilityId) ? PROJECTILE_TRAVEL_TIME : 0;
+    const travel = isProjectile(this.abilityId) ? projectileDelay(this.abilityId) : 0;
     const time = sequence.time - travel;
-    if (sequence.from && time < 0) this.showFlight(sequence.time, sequence.from, sequence.seed);
+    // Since the projectile left: a thrown weapon waits for the end of the gesture.
+    const flown = sequence.time - launchDelay(this.abilityId);
+    if (sequence.from && time < 0 && flown >= 0) this.showFlight(flown, sequence.from, sequence.seed);
     else this.projectileFx.stopAll();
     if (time >= 0) {
       const reaction = this.entry?.impact?.reaction;
       if (!sequence.reacted && reaction && !targetsSelf(this.abilityId)) this.targetAnimator?.reactTuned(reaction);
       sequence.reacted = true;
     }
+    this.placeTarget(time);
+    this.placeCaster(sequence.time);
     // L'état est posé par le serveur dès le départ du sort, sans attendre le projectile.
-    this.showMoments(time, null, sequence.time);
+    this.showMoments(time, null, flown);
     return time >= 0 ? time : null;
   }
 
   private sequenceDone(): boolean {
     const sequence = this.sequence;
     if (!sequence) return true;
-    const travel = isProjectile(this.abilityId) ? PROJECTILE_TRAVEL_TIME : 0;
+    const travel = isProjectile(this.abilityId) ? projectileDelay(this.abilityId) : 0;
     return sequence.time - travel > this.sequenceLength();
   }
 
   // Durée de ce qui suit l'impact dans la lecture comme en jeu.
   private sequenceLength(): number {
     const entry = this.entry;
-    const radius = getAbility(this.abilityId)?.radius ?? 0;
+    const radius = zoneRadius(getAbility(this.abilityId));
+    const knockback = knockbackOf(getAbility(this.abilityId));
+    const pull = pullOf(getAbility(this.abilityId));
     return Math.max(
       momentLength(this.impactEffects(), entry?.impact?.reaction),
       momentLength(this.zoneEffects()),
+      // A thrown target has to land, and stays down a moment, before the next loop.
+      knockback ? knockback.airTime + KNOCKBACK_REST : 0,
+      leapOf(getAbility(this.abilityId))?.airTime ?? 0,
+      pull ? pull.duration + KNOCKBACK_REST : 0,
       // L'état part du départ du sort, avant l'impact.
       statusKindsOf(this.abilityId).length ? this.statusShown - (isProjectile(this.abilityId) ? PROJECTILE_TRAVEL_TIME : 0) : 0,
       radius ? AREA_DURATION : 0,
@@ -1093,6 +1765,7 @@ class Stage {
         time,
         point: { center: this.flightAt, yaw: 0, aim: p.align ? this.flightAim : null },
         ally: true,
+        camp: this.camp,
         silent: this.mode === "scrub",
       },
     ]);
@@ -1135,7 +1808,7 @@ class Stage {
   // dans la lecture (statusTime : depuis son début, null hors état).
   private tickCodeStatus(dt: number, statusTime: number | null) {
     const kinds = statusKindsOf(this.abilityId);
-    const self = targetsSelf(this.abilityId);
+    const self = this.onCaster();
     const target = self ? this.instance : this.target;
     const root = self ? this.holder : this.targetHolder;
     if (statusTime === null || statusTime < 0 || statusTime >= this.statusShown || !kinds.length || !target) {
@@ -1161,7 +1834,7 @@ class Stage {
     const target = this.targetCharacter();
     const tracks: EffectTrack[] = [];
     const zoneTracks: EffectTrack[] = [];
-    const radius = getAbility(this.abilityId)?.radius ?? 0;
+    const radius = zoneRadius(getAbility(this.abilityId));
     let disc = 0;
     if (time !== null && entry) {
       // En lecture, les moments pas encore réglés sont joués par le code lui-même (codeFx) ; en pose figée, ils sont
@@ -1170,14 +1843,22 @@ class Stage {
       const status = only ? this.statusEffects() : (entry.status ?? []);
       const zoneEffects = only ? this.zoneEffects() : (entry.zone ?? []);
       if ((!only || only === "impact") && time >= 0 && time <= momentLength(impact, entry.impact?.reaction)) {
-        tracks.push({ id: "impact", effects: impact, time, ally: this.targetAlly(), silent: !!only });
+        tracks.push({ id: "impact", effects: impact, time, ally: this.targetAlly(), silent: !!only, camp: this.camp });
+      }
+      // Several strikes (Smite): in play, the impact is repeated for each of the following ones, as in the game.
+      const strikes = only ? undefined : strikesOf(getAbility(this.abilityId));
+      for (let i = 1; i < (strikes?.count ?? 0); i++) {
+        const strikeTime = time - i * strikes!.interval;
+        if (strikeTime >= 0 && strikeTime <= momentLength(impact)) {
+          tracks.push({ id: `impact#${i}`, effects: impact, time: strikeTime, ally: this.targetAlly(), camp: this.camp });
+        }
       }
       if ((!only || only === "status") && status.length && statusTime !== null && (only || statusTime < this.statusShown)) {
-        tracks.push({ id: "status", effects: status, time: statusTime, ally: this.targetAlly(), silent: !!only });
+        tracks.push({ id: "status", effects: status, time: statusTime, ally: this.targetAlly(), silent: !!only, camp: this.camp });
       }
       if ((!only || only === "zone") && radius && time >= 0) {
         const zone = { center: this.zoneCenter(new Vector3()), yaw: 0, radius };
-        if (zoneEffects.length && (only || time <= momentLength(zoneEffects))) zoneTracks.push({ id: "zone", effects: zoneEffects, time, zone, ally: true, silent: !!only });
+        if (zoneEffects.length && (only || time <= momentLength(zoneEffects))) zoneTracks.push({ id: "zone", effects: zoneEffects, time, zone, ally: true, silent: !!only, camp: this.camp });
         // Le disque de portée en pose figée (en lecture, c'est celui du jeu), plus discret avec des particules.
         if (only) {
           disc = zoneEffects.length ? AREA_ALPHA_WITH_PARTICLES : AREA_ALPHA;
@@ -1197,11 +1878,14 @@ class Stage {
   disposed = false;
   dispose() {
     this.disposed = true;
+    this.closeRetouch();
     this.build++;
     this.targetBuild++;
+    this.strikerBuild++;
     window.removeEventListener("resize", this.resize);
     this.instance?.dispose();
     this.target?.dispose();
+    this.striker?.dispose();
     this.codeFx.dispose();
     this.fx.dispose();
     this.engine.dispose();
@@ -1250,16 +1934,40 @@ const MARK_HOLD = 2.5;
 
 // Identifiant du mannequin pour les visuels d'état du code.
 const CODE_DUMMY = "lab-target";
+// Light Step in preview: the caster is moved this many seconds after the release, and back after BLINK_PREVIEW_STAY.
+const BLINK_PREVIEW_DELAY = 0.05;
+// Guard preview: where the ally dummy stands at most (m, inside the 8 m zone); the enemy Blade striking it, on its side
+// and a little behind (m), a blow every LAB_STRIKE_EVERY seconds, landing LAB_STRIKE_CONTACT seconds into it.
+const LAB_GUARD_ALLY = 7.5;
+// The Guardian moved in the Guard's preview: how far from its place (m), how fast (m/s), and the keys (forward, right),
+// by their position on the keyboard (WASD is ZQSD on a French one).
+const LAB_GUARD_ROAM = 10;
+const LAB_GUARD_SPEED = 4.5;
+const GUARD_MOVE_KEYS: Record<string, [number, number]> = {
+  ArrowUp: [1, 0],
+  ArrowDown: [-1, 0],
+  ArrowLeft: [0, -1],
+  ArrowRight: [0, 1],
+  KeyW: [1, 0],
+  KeyS: [-1, 0],
+  KeyA: [0, -1],
+  KeyD: [0, 1],
+};
+const LAB_STRIKER_SIDE = 1.2;
+const LAB_STRIKER_BACK = 0.2;
+const LAB_STRIKE_EVERY = 1.4;
+const LAB_STRIKE_CONTACT = 0.35;
+const BLINK_PREVIEW_STAY = 3.5;
 
 // Instant de l'animation de réaction (secondes dans l'animation) à un instant après l'impact.
 function reactionClipTime(reaction: TargetReaction, time: number): number {
   return Math.min(reaction.end, reaction.start + Math.max(0, time) * reaction.rate);
 }
 
-// Compétences d'une classe, dans l'ordre de sa barre, puis celles qui n'y sont pas mais ont une animation (la
-// Bulle, l'impact de la Charge).
+// Abilities of a class, in the order of its bar, then the ones to unlock (its catalogue), then the ones that are in
+// neither but have an animation (the impact of the Charge).
 function abilityIds(classId: ClassId, set: CharacterAnimationSet | null): string[] {
-  const ids = [...CLASSES[classId].abilities];
+  const ids = classCatalogue(CLASSES[classId]);
   if (set) {
     for (const id of [...Object.keys(set.castGestures ?? {}), ...Object.keys(set.abilities)]) {
       if (id !== "default" && !ids.includes(id)) ids.push(id);
@@ -1271,6 +1979,19 @@ function abilityIds(classId: ClassId, set: CharacterAnimationSet | null): string
 function abilityName(id: string): string {
   if (id === "chargeImpact") return "Charge (impact à l'arrivée)";
   return getAbility(id)?.name ?? id;
+}
+
+// What the ability does, shown when hovering its line in the list: its description, then range and cooldown.
+function abilityTooltip(id: string): string | undefined {
+  const ability = getAbility(id);
+  if (!ability) return undefined;
+  const details: string[] = [];
+  if (ability.draft) details.push("en préparation, pas encore jouable");
+  if (ability.target === "self" || ability.target === "enemiesAround") details.push(ability.radius ? `autour de soi, ${ability.radius} m` : "sur soi");
+  else if (ability.minRange) details.push(`portée ${ability.minRange} à ${ability.range} m`);
+  else details.push(ability.melee || ability.meleeStrike ? "au contact" : `portée ${ability.range} m`);
+  if (ability.cooldown > 0) details.push(`recharge ${ability.cooldown} s`);
+  return `${ability.description}\n${details.join(" · ")}`;
 }
 
 // Compétences jouées par une posture tenue pendant tout l'effet (course de la Charge, garde du Rempart).
@@ -1307,7 +2028,7 @@ function momentLabel(moment: Moment, abilityId: string): string {
   if (moment === "caster") return "Lanceur";
   if (moment === "projectile") return `Trajet (${seconds(PROJECTILE_TRAVEL_TIME)})`;
   if (moment === "impact") return targetsSelf(abilityId) ? "Impact (sur soi)" : "Impact sur la cible";
-  if (moment === "zone") return `Zone (${getAbility(abilityId)?.radius ?? 0} m)`;
+  if (moment === "zone") return `Zone (${zoneRadius(getAbility(abilityId))} m)`;
   const kinds = statusKindsOf(abilityId).map((kind) => EFFECTS[kind as EffectKind]?.label ?? kind);
   const duration = statusDurationOf(abilityId);
   return `Pendant l'état : ${kinds.join(", ")}${Number.isFinite(duration) ? `, ${seconds(duration)}` : ", permanent"}`;
@@ -1379,6 +2100,7 @@ function roundEffect(effect: AnimationEffect): AnimationEffect {
     ...(effect.fitZone && { fitZone: true }),
     ...(effect.tint && { tint: effect.tint }),
     ...(effect.teamColor && { teamColor: true }),
+    ...(effect.camp !== undefined && { camp: effect.camp }),
     ...(effect.volume !== undefined && { volume: round(effect.volume) }),
     ...(effect.rate !== undefined && { rate: round(effect.rate) }),
     ...(effect.loop && { loop: true }),
@@ -1488,7 +2210,9 @@ function AnimationLab() {
     fxAnchor?: EffectAnchor;
     moment?: Moment;
     targetClass?: ClassId;
+    retouchModel?: string;
     distance?: number;
+    camp?: number;
   }>(SELECTION_KEY);
   const [tab, setTab] = useState<Tab>(initial?.tab ?? "animations");
   const [muted, setMuted] = useState(audio.settings.muted);
@@ -1524,6 +2248,9 @@ function AnimationLab() {
   const [fxCompare, setFxCompare] = useState(false);
   const [requests, setRequests] = useState<ParticleRequest[]>([]);
   const [classId, setClassId] = useState<ClassId>(initial?.classId ?? "arcaniste");
+  // Preview of a caster's bolt on the run (see Stage.playBolt).
+  const [boltRunning, setBoltRunning] = useState(false);
+  const [boltSlow, setBoltSlow] = useState(false);
   const [abilityId, setAbilityId] = useState(initial?.abilityId ?? "firebolt");
   const [instance, setInstance] = useState<CharacterInstance | null>(null);
   const [saved, setSaved] = useState<AnimationTuning | null>(null);
@@ -1546,7 +2273,7 @@ function AnimationLab() {
   // Onglets Apparence et Placement : apparences et placements (appearances.json), camp montré, objet placé.
   const [appearancesSaved, setAppearancesSaved] = useState<AppearanceFile | null>(null);
   const [appearances, setAppearances] = useState<AppearanceFile>(EMPTY_APPEARANCES);
-  const [camp, setCamp] = useState(0);
+  const [camp, setCamp] = useState(initial?.camp === 1 ? 1 : 0);
   const [placement, setPlacement] = useState<PlacementSelection>(DEFAULT_PLACEMENT);
   const [reloads, setReloads] = useState(0);
   // Compétence à jouer dès qu'elle est choisie (boutons des onglets Apparence et Placement).
@@ -1554,17 +2281,55 @@ function AnimationLab() {
   // Personnage composé pour la classe et le camp affichés : montré dans l'onglet Apparence, et repris dans l'onglet
   // Placement quand on y règle son modèle.
   const campAppearance = appearances.variants[classId]?.[camp] ?? null;
-  const shownAppearance = tab === "apparence" ? campAppearance : tab === "placement" ? placementAppearance(placement, campAppearance) : null;
+  // « Retouche » tab: the touch-ups by model (animationEdits.json), and the model they are made on (worn by the
+  // character of the class and camp shown, with its weapons).
+  const [editsSaved, setEditsSaved] = useState<AnimationEditFile | null>(null);
+  const [edits, setEdits] = useState<AnimationEditFile>(ANIMATION_EDITS);
+  const [retouchModel, setRetouchModel] = useState<string>(initial?.retouchModel ?? "custom:Nuee_Gardien");
+  const editsUnsaved = editsSaved !== null && JSON.stringify(edits) !== JSON.stringify(editsSaved);
+  useEffect(() => {
+    void fetch("/__dev-file/animationEdits")
+      .then((r) => r.json())
+      .then((file: AnimationEditFile | null) => {
+        const value = { models: {}, ...file };
+        setEditsSaved(value);
+        setEdits(value);
+      })
+      .catch(() => setMessage("Impossible de lire animationEdits.json : l'onglet Retouche ne peut pas enregistrer."));
+  }, []);
+  const saveEdits = async () => {
+    const response = await fetch("/__dev-file/animationEdits", { method: "POST", body: JSON.stringify(edits, null, 2) });
+    if (response.ok) setEditsSaved(edits);
+    setMessage(response.ok ? "Retouches enregistrées." : `Échec de l'enregistrement : ${await response.text()}`);
+    setTimeout(() => setMessage(null), 4000);
+  };
+  // Placement tab: the character of the game that has the model, with its real weapons.
+  const placedAppearance = useMemo(() => {
+    const wearer = wearerOf(appearances, placement.model, classId, camp);
+    return wearer && sanitizedAppearance(wearer);
+  }, [appearances, placement.model, classId, camp]);
+  const shownAppearance =
+    tab === "apparence"
+      ? campAppearance
+      : tab === "placement"
+        ? placementAppearance(placement, placedAppearance)
+        : tab === "retouche" && campAppearance
+          ? // The character of the game made on that model (its weapons), else the class's own on that model.
+            (wearerOf(appearances, retouchModel, classId, camp) ?? { ...campAppearance, model: retouchModel })
+          : null;
   const appearanceKey = JSON.stringify(shownAppearance);
   // Onglet Placement : on y règle les objets du personnage de la classe et du camp affichés (voir placementFor). La
   // sélection change avec l'onglet ou la classe, dans le même rendu (un seul chargement du personnage).
   const goToPlacement = () => {
-    setPlacement((current) => placementFor(current, campAppearance));
+    // Back from another tab: the character being placed is kept, unless the Appearance tab was editing its own.
+    const kept = tab === "apparence" ? undefined : charactersOf(appearances, classId).find((c) => c.camp === camp && c.appearance.model === placement.model);
+    setPlacement((current) => placementFor(current, kept?.appearance ?? campAppearance));
     setTab("placement");
   };
-  const changeClass = (next: ClassId) => {
-    if (tab === "placement") setPlacement((current) => placementFor(current, appearances.variants[next]?.[camp] ?? null));
+  const changeClass = (next: ClassId, nextCamp = camp) => {
+    if (tab === "placement") setPlacement((current) => placementFor(current, appearances.variants[next]?.[nextCamp] ?? null));
     setClassId(next);
+    setCamp(nextCamp);
   };
   // Page rouverte sur l'onglet Placement : la sélection se fait à l'arrivée du fichier des apparences.
   const placementReady = useRef(false);
@@ -1683,6 +2448,12 @@ function AnimationLab() {
   useEffect(() => setGroundMarkDefs(marksDraft), [marksDraft]);
   // Projectile réglé (ou retiré) dans le brouillon : durée du vol et impact dans la lecture.
   useEffect(() => setProjectileLookup((id) => tuningOf(draft, id)?.projectile?.enabled), [draft]);
+  useEffect(() => {
+    setGestureLengthLookup((id) => {
+      const tuned = tuningOf(draft, id);
+      return tuned ? sequenceLength(tuned) : 0;
+    });
+  }, [draft]);
   useEffect(() => setObjectDefs(objectsDraft), [objectsDraft]);
   useEffect(() => setOverlayDefs(overlaysDraft), [overlaysDraft]);
   const soundsUnsaved = soundsSaved !== null && !sameEdits(soundsDraft, soundsSaved);
@@ -1709,8 +2480,8 @@ function AnimationLab() {
   }, [draft, saved]);
 
   useEffect(
-    () => writeStorage(SELECTION_KEY, { classId, abilityId, tab, fxId, fxAnchor, moment, targetClass, distance, markId, objectId, objectAnchor, overlayId, overlayAnchor, soundName }),
-    [classId, abilityId, tab, fxId, fxAnchor, moment, targetClass, distance, markId, objectId, objectAnchor, overlayId, overlayAnchor, soundName],
+    () => writeStorage(SELECTION_KEY, { classId, abilityId, tab, fxId, fxAnchor, moment, targetClass, distance, camp, markId, objectId, objectAnchor, overlayId, overlayAnchor, soundName, retouchModel }),
+    [classId, abilityId, tab, fxId, fxAnchor, moment, targetClass, distance, camp, markId, objectId, objectAnchor, overlayId, overlayAnchor, soundName, retouchModel],
   );
 
   // Effets à particules : ceux du jeu convertis en réglages, puis ceux créés ici.
@@ -1929,12 +2700,29 @@ function AnimationLab() {
   useEffect(() => stageRef.current?.setMounts(appearances.mounts), [appearances.mounts]);
 
   // Onglets Apparence et Placement : on attend le fichier (ses placements) avant de charger le personnage.
-  const waitingAppearances = (tab === "apparence" || tab === "placement") && appearancesSaved === null;
+  const waitingAppearances = (tab === "apparence" || tab === "placement" || tab === "retouche") && appearancesSaved === null;
+  // Touch-ups made in the « Retouche » tab: there the clips are rebuilt as they are made; elsewhere the character is
+  // created again with them.
+  useEffect(() => {
+    if (stageRef.current) stageRef.current.edits = edits;
+  }, [edits, stage]);
+  const editsKey = tab === "retouche" ? "live" : JSON.stringify(edits);
+  // The clip played by hand and the skeleton, while the tab is open.
+  const retouchSession = useCallback(() => stageRef.current?.retouch ?? null, []);
+  useEffect(() => {
+    const current = stageRef.current;
+    if (!current) return;
+    if (tab === "retouche") current.startRetouch(() => undefined);
+    else if (current.retouch) current.stopRetouch();
+  }, [tab, stage, instance]);
   useEffect(() => {
     if (waitingAppearances) return;
     setInstance(null);
     const stage = stageRef.current;
-    if (stage) stage.appearance = appearanceKey === "null" ? null : (JSON.parse(appearanceKey) as Appearance);
+    if (stage) {
+      stage.appearance = appearanceKey === "null" ? null : (JSON.parse(appearanceKey) as Appearance);
+      stage.camp = camp;
+    }
     void stage?.load(classId).then(
       (loaded) => loaded && setInstance(loaded),
       // Un chargement abandonné (scène fermée, classe changée) n'est pas une erreur.
@@ -1943,17 +2731,20 @@ function AnimationLab() {
         !stage?.disposed &&
         setError("Bibliothèques complètes introuvables : lancez « node scripts/build-animation-catalog.mjs » à la racine du projet."),
     );
-  }, [classId, appearanceKey, reloads, waitingAppearances]);
+  }, [classId, camp, appearanceKey, reloads, waitingAppearances, editsKey]);
 
+  // An ability cast on an ally: the dummy wears the caster's camp.
+  const targetIsAlly = !isOffensiveTarget(abilityId);
   useEffect(() => {
     const stage = stageRef.current;
-    void stage?.loadTarget(targetClass).catch(() => undefined);
-  }, [targetClass]);
+    if (stage) stage.camp = camp;
+    void stage?.loadTarget(targetClass, targetIsAlly).catch(() => undefined);
+  }, [targetClass, camp, targetIsAlly]);
   useEffect(() => stageRef.current?.setDistance(distance), [distance]);
 
   // Lues dans la définition de la classe (pas dans le personnage chargé) : justes dès le changement de classe, même
   // vers une compétence qui n'existe que par ses animations (« Dupliquer vers… » la Charge, impact à l'arrivée).
-  const ids = useMemo(() => abilityIds(classId, CHARACTERS[classId]?.animations ?? null), [classId]);
+  const ids = useMemo(() => abilityIds(classId, CLASS_ANIMATIONS[classId] ?? null), [classId]);
   // Une compétence d'une autre classe (classe changée) : on prend la première de la nouvelle.
   useEffect(() => {
     if (!ids.includes(abilityId)) setAbilityId(ids[0]);
@@ -1987,7 +2778,7 @@ function AnimationLab() {
     ...(canHaveProjectile(abilityId) && !stance ? (["projectile"] as const) : []),
     ...(!stance ? (["impact"] as const) : []),
     ...(statusKinds.length ? (["status"] as const) : []),
-    ...(ability?.radius ? (["zone"] as const) : []),
+    ...(zoneRadius(ability) ? (["zone"] as const) : []),
   ];
   const shownMoment: Moment = moments.includes(moment) ? moment : "caster";
   const [statusShown, setStatusShown] = useState(4);
@@ -2061,14 +2852,14 @@ function AnimationLab() {
         if (stageRef.current) stageRef.current.zoom = radius;
       },
       bench: () => stageRef.current?.bench ?? null,
-      setBench: (changes: { gameView?: boolean; outline?: boolean; matte?: boolean }) => stageRef.current?.setBench(changes),
+      setBench: (changes: { gameView?: boolean; outline?: boolean; matte?: boolean; night?: boolean; run?: boolean; circle?: boolean }) => stageRef.current?.setBench(changes),
     }),
     [],
   );
   // Place « joué » d'un instrument : le personnage tient la pose de jeu.
   // Banc de comparaison : seulement dans Apparence et Placement (ailleurs, la vue et les matériaux normaux).
   useEffect(() => {
-    if (tab !== "apparence" && tab !== "placement") stageRef.current?.setBench({ gameView: false, matte: false, outline: true });
+    if (tab !== "apparence" && tab !== "placement") stageRef.current?.setBench({ gameView: false, matte: false, outline: true, night: false, run: false, circle: false });
   }, [tab, stage]);
   const playPose = tab === "placement" && placement.kind === "weapon" && placement.slot === PLAY_SLOT;
   useEffect(() => stageRef.current?.setPlayPose(playPose), [playPose, stage]);
@@ -2113,7 +2904,7 @@ function AnimationLab() {
     const [targetClass, targetId] = target.split("/") as [ClassId, string];
     if (draft[targetClass]?.[targetId] && !window.confirm(`Remplacer le réglage de « ${abilityName(targetId)} » (${CLASSES[targetClass].name}) ?`)) return;
     const source: AbilityAnimation = structuredClone(entry);
-    const targetSet = CHARACTERS[targetClass]?.animations ?? null;
+    const targetSet = CLASS_ANIMATIONS[targetClass] ?? null;
     const targetStance = isStance(targetSet, targetId);
     const gesture: AbilityAnimation | null = targetStance
       ? { clips: [] }
@@ -2125,7 +2916,7 @@ function AnimationLab() {
     if (source.projectile && canHaveProjectile(targetId) && !targetStance) copy.projectile = source.projectile;
     if (source.impact && !targetStance) copy.impact = source.impact;
     if (source.status && statusKindsOf(targetId).length) copy.status = source.status;
-    if (source.zone && getAbility(targetId)?.radius) copy.zone = source.zone;
+    if (source.zone && zoneRadius(getAbility(targetId))) copy.zone = source.zone;
     // Effets du lanceur gardés dans la timeline de la cible (ses animations, son incantation, et CASTER_AFTER).
     const maxTime = Math.max(sequenceLength(copy), castTimeOf(targetId)) + CASTER_AFTER;
     const clamped = roundEntry(clampAbilityAnimation(copy, clipLength, maxTime));
@@ -2213,6 +3004,30 @@ function AnimationLab() {
     else current.play();
     setPlaying(current.playing);
   };
+
+  // The Guard's preview: the arrows (or WASD / ZQSD) move the Guardian.
+  useEffect(() => stageRef.current?.tabChanged(), [tab]);
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const down = event.type === "keydown";
+      // A shortcut (Cmd+S…): no move; macOS sends no release of the letter held with Cmd, so its release clears all.
+      if (event.metaKey || event.ctrlKey || event.altKey || event.key === "Meta") {
+        stageRef.current?.releaseGuardKeys();
+        return;
+      }
+      if (down && (tab !== "animations" || (event.target as HTMLElement).closest?.("input, select, textarea"))) return;
+      if (stageRef.current?.guardKey(event.code, down) && down) event.preventDefault();
+    };
+    const onBlur = () => stageRef.current?.releaseGuardKeys();
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("keyup", onKey);
+    window.addEventListener("blur", onBlur);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("keyup", onKey);
+      window.removeEventListener("blur", onBlur);
+    };
+  });
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -2312,6 +3127,9 @@ function AnimationLab() {
           <button className={tab === "placement" ? "lab-tab-active" : ""} onClick={goToPlacement}>
             Placement
           </button>
+          <button className={tab === "retouche" ? "lab-tab-active" : ""} onClick={() => setTab("retouche")}>
+            Retouche
+          </button>
           <button className={tab === "carte" ? "lab-tab-active" : ""} onClick={() => setTab("carte")}>
             Carte
           </button>
@@ -2327,11 +3145,22 @@ function AnimationLab() {
         </button>
         <label>
           Classe
-          <select value={classId} onChange={(e) => changeClass(e.target.value as ClassId)}>
+          {/* One entry per class and camp: the characters of the game, as players see them. */}
+          <select
+            value={`${classId}/${camp}`}
+            onChange={(e) => {
+              const [nextClass, nextCamp] = e.target.value.split("/");
+              changeClass(nextClass as ClassId, Number(nextCamp));
+            }}
+          >
             {CLASS_LIST.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
+              <optgroup key={c.id} label={c.name}>
+                {CAMP_NAMES.map((label, i) => (
+                  <option key={i} value={`${c.id}/${i}`}>
+                    {c.name} · {label}
+                  </option>
+                ))}
+              </optgroup>
             ))}
           </select>
         </label>
@@ -2346,7 +3175,7 @@ function AnimationLab() {
             ← Retour à {abilityName(abilityId)}
           </button>
         )}
-        {!["sons", "communs", "carte", "mode", "npc"].includes(tab) && <span className="lab-hint">{IS_TOUCH ? "Un doigt : tourner autour · deux doigts : zoom" : "Souris : tourner autour · molette : zoom · espace : lecture"}</span>}
+        {!["sons", "communs", "carte", "mode", "npc"].includes(tab) && <span className="lab-hint">{IS_TOUCH ? "Un doigt : tourner autour · deux doigts : zoom" : `Souris : tourner autour · molette : zoom · espace : lecture${tab === "animations" && GUARD_SPELLS.has(abilityId) ? " · flèches ou ZQSD : déplacer le Gardien" : ""}`}</span>}
         <span className="anim-pages">
           {message && <span className="lab-message">{message}</span>}
           <button
@@ -2426,6 +3255,7 @@ function AnimationLab() {
                   key={id}
                   className={`lab-ability ${id === abilityId ? "lab-ability-selected" : ""} ${isStance(set, id) ? "lab-ability-stance" : ""}`}
                   onClick={() => setAbilityId(id)}
+                  title={abilityTooltip(id)}
                 >
                   <span>{abilityName(id)}</span>
                   <small>
@@ -2482,6 +3312,22 @@ function AnimationLab() {
           {!instance && !error && <div className="lab-loading">Chargement des animations…</div>}
           {error && <div className="anim-error">{error}</div>}
         </div>
+        {tab === "retouche" && (
+          <RetouchPanel
+            classId={classId}
+            camp={camp}
+            campNames={CAMP_NAMES}
+            setClass={changeClass}
+            session={retouchSession}
+            instance={instance}
+            model={retouchModel}
+            setModel={setRetouchModel}
+            edits={edits}
+            setEdits={setEdits}
+            unsaved={editsUnsaved}
+            onSave={() => void saveEdits()}
+          />
+        )}
         {tab === "apparence" && (
           <AppearancePanel
             classId={classId}
@@ -2508,7 +3354,10 @@ function AnimationLab() {
             reload={() => setReloads((n) => n + 1)}
             abilities={abilityButtons}
             zoom={zoom}
-            base={campAppearance}
+            classId={classId}
+            camp={camp}
+            setCamp={setCamp}
+            base={placedAppearance}
           />
         )}
         {tab === "2d" && overlayDefShown && (
@@ -2631,6 +3480,35 @@ function AnimationLab() {
       </div>
       {tab === "animations" && (
         <div className="lab-panel">
+          {shootsBolts(classId) && (
+            <div className="lab-moments">
+              <span>Trait de base :</span>
+              <button onClick={() => (rest(), stageRef.current?.playBolt(false))}>▶ Cible devant</button>
+              <button onClick={() => (rest(), stageRef.current?.playBolt(true))}>▶ Cible derrière</button>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={boltRunning}
+                  onChange={(event) => {
+                    setBoltRunning(event.target.checked);
+                    if (stageRef.current) stageRef.current.boltRunning = event.target.checked;
+                  }}
+                />{" "}
+                En courant
+              </label>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={boltSlow}
+                  onChange={(event) => {
+                    setBoltSlow(event.target.checked);
+                    stageRef.current?.setBoltSlow(event.target.checked);
+                  }}
+                />{" "}
+                Ralenti ×4
+              </label>
+            </div>
+          )}
           {entry ? (
             <>
               <div className="lab-moments">
@@ -2699,7 +3577,7 @@ function AnimationLab() {
                       <option value="">Dupliquer vers…</option>
                       {CLASS_LIST.map((cls) => (
                         <optgroup key={cls.id} label={cls.name}>
-                          {abilityIds(cls.id, CHARACTERS[cls.id]?.animations ?? null)
+                          {abilityIds(cls.id, CLASS_ANIMATIONS[cls.id] ?? null)
                             .filter((id) => cls.id !== classId || id !== abilityId)
                             .map((id) => (
                               <option key={id} value={`${cls.id}/${id}`}>
@@ -3246,17 +4124,23 @@ const GAME_TRACK_SOUNDS = [
 ];
 const CATALOG_PACKS = [...new Set(SOUNDS.map((sound) => sound.pack))].sort((a, b) => a.localeCompare(b));
 
-function soundChoices(filter: string, current: string): { group: string; options: { id: string; label: string }[] }[] {
+const GAME_SOUNDS_GROUP = "Sons du jeu";
+
+// library: only this group ("Sons du jeu" or a pack of the catalogue), all of them when empty. The sound of the track
+// stays listed whatever the filters.
+function soundChoices(filter: string, current: string, library = ""): { group: string; options: { id: string; label: string }[] }[] {
   const text = filter.trim().toLowerCase();
   const keep = (option: { id: string; label: string }) => !text || option.label.toLowerCase().includes(text) || option.id === current;
-  const groups = [{ group: "Sons du jeu", options: GAME_TRACK_SOUNDS.filter(keep) }];
+  const groups = [{ group: GAME_SOUNDS_GROUP, options: GAME_TRACK_SOUNDS.filter(keep) }];
   for (const pack of CATALOG_PACKS) {
     const options = SOUNDS.filter((sound) => sound.pack === pack && !sound.split)
       .map((sound) => ({ id: sound.name, label: sound.name }))
       .filter(keep);
     if (options.length) groups.push({ group: pack, options });
   }
-  return groups.filter((group) => group.options.length);
+  return groups
+    .map((group) => (!library || group.group === library ? group : { ...group, options: group.options.filter((option) => option.id === current) }))
+    .filter((group) => group.options.length);
 }
 
 function soundLabel(recipe: string): string {
@@ -3314,6 +4198,7 @@ function EffectsPanel(props: {
 }) {
   const { kind, length, bounds, addSpan, effects, codeSounds, selected, onSelect, cursor, playing, onChange, onScrub, onEdit } = props;
   const [soundFilter, setSoundFilter] = useState("");
+  const [soundLibrary, setSoundLibrary] = useState("");
   const tracks = useRef<(HTMLDivElement | null)[]>([]);
   const [selectedKey, setSelectedKey] = useState(0);
   const percent = (time: number) => `${(time / Math.max(length, 1e-3)) * 100}%`;
@@ -3496,6 +4381,14 @@ function EffectsPanel(props: {
           })()}
           {current.type === "sound" ? (
             <>
+              <select value={soundLibrary} onChange={(e) => setSoundLibrary(e.target.value)} title="Librairie de sons">
+                <option value="">Toutes les librairies</option>
+                {[GAME_SOUNDS_GROUP, ...CATALOG_PACKS].map((library) => (
+                  <option key={library} value={library}>
+                    {library}
+                  </option>
+                ))}
+              </select>
               <input type="search" placeholder="Chercher un son" value={soundFilter} onChange={(e) => setSoundFilter(e.target.value)} />
               <label>
                 Son
@@ -3503,7 +4396,7 @@ function EffectsPanel(props: {
                   value={current.recipe}
                   onChange={(e) => replace(index, { ...current, recipe: e.target.value, end: current.loop ? current.end : current.start + soundDuration(e.target.value) })}
                 >
-                  {soundChoices(soundFilter, current.recipe).map(({ group, options }) => (
+                  {soundChoices(soundFilter, current.recipe, soundLibrary).map(({ group, options }) => (
                     <optgroup key={group} label={group}>
                       {options.map(({ id, label }) => (
                         <option key={id} value={id}>
@@ -3617,6 +4510,22 @@ function EffectsPanel(props: {
                   {label}
                 </option>
               ))}
+            </select>
+          </label>
+          <label title="Joué seulement quand le lanceur est un personnage de ce camp (changer le camp dans le menu de la classe pour voir l'autre)">
+            Camp du lanceur
+            <select
+              value={current.camp ?? ""}
+              onChange={(e) => {
+                const next: AnimationEffect = { ...current };
+                if (e.target.value === "") delete next.camp;
+                else next.camp = e.target.value === "1" ? 1 : 0;
+                replace(index, next);
+              }}
+            >
+              <option value="">Les deux</option>
+              <option value="0">Aube seulement</option>
+              <option value="1">Crépuscule seulement</option>
             </select>
           </label>
           {(current.type === "ground" || current.type === "object" || current.type === "overlay") && (
@@ -3778,8 +4687,11 @@ function EffectsPanel(props: {
   );
 }
 
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <AnimationLab />
-  </StrictMode>,
+// These pages use the 8v8 map, which the game only loads for a match.
+void loadMatchMap().then(() =>
+  createRoot(document.getElementById("root")!).render(
+    <StrictMode>
+      <AnimationLab />
+    </StrictMode>,
+  ),
 );

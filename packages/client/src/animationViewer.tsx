@@ -12,8 +12,9 @@ import { CreateDisc } from "@babylonjs/core/Meshes/Builders/discBuilder";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
 import { CLASS_LIST } from "@arena/shared";
-import { CharacterAssets, hasCharacterModel, type CharacterInstance } from "./game/characterAssets";
+import { CharacterAssets, hasCharacterModel, usedAnimations, type CharacterInstance } from "./game/characterAssets";
 import catalog from "./animationCatalog.json";
+import { loadMatchMap } from "./matchMap";
 import "./styles.css";
 
 // Page de visualisation des animations (http://localhost:5173/animations.html), en développement seulement :
@@ -30,7 +31,11 @@ interface AnimationEntry {
   usedFor: string;
 }
 // Triées par nom : les variantes (Sword_Heavy_A, Sword_Heavy_A_Rec…) se suivent.
-const ANIMATIONS = (catalog as AnimationEntry[]).slice().sort((a, b) => a.name.localeCompare(b.name));
+// « Dans le jeu » : marquées dans le catalogue ou employées par une classe ou un réglage (comme dans le labo).
+const USED = new Set(usedAnimations());
+const ANIMATIONS = (catalog as AnimationEntry[])
+  .map((a) => (a.inGame || !USED.has(a.name) ? a : { ...a, inGame: true }))
+  .sort((a, b) => a.name.localeCompare(b.name));
 const CATEGORIES = [...new Set(ANIMATIONS.map((a) => a.category))];
 const LIBRARIES = ["/dev-models/animations/UAL1.glb", "/dev-models/animations/UAL2.glb"];
 
@@ -363,8 +368,11 @@ function AnimationViewer() {
   );
 }
 
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <AnimationViewer />
-  </StrictMode>,
+// These pages use the 8v8 map, which the game only loads for a match.
+void loadMatchMap().then(() =>
+  createRoot(document.getElementById("root")!).render(
+    <StrictMode>
+      <AnimationViewer />
+    </StrictMode>,
+  ),
 );

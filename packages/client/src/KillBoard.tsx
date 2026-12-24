@@ -62,11 +62,13 @@ function useAnnounced(): KillFrame | null {
 export function KillBoard() {
   const phase = useHudStore((s) => s.match?.phase);
   const final = useHudStore((s) => isFinal(s.match?.control));
+  // 3v3 format: six players in all, the count of survivors is obvious (decided on 2026-12-20).
+  const skirmish = useHudStore((s) => s.skirmish);
   if (!inFight(phase)) return null;
   return (
     <>
-      {final && <KillScore />}
-      <KillAnnouncements />
+      {final && !skirmish && <KillScore />}
+      <KillAnnouncements skirmish={skirmish} />
     </>
   );
 }
@@ -130,7 +132,8 @@ function KillScore() {
   );
 }
 
-function KillAnnouncements() {
+// skirmish: the 3v3 format, whose score of the rounds alone holds the top of the screen (the announcement comes higher).
+function KillAnnouncements({ skirmish }: { skirmish: boolean }) {
   const latest = useHudStore((s) => s.kills[0]);
   const alliesAlive = useHudStore((s) => s.match?.alliesAlive ?? 0);
   const enemiesAlive = useHudStore((s) => s.match?.enemiesAlive ?? 0);
@@ -175,11 +178,13 @@ function KillAnnouncements() {
   }, [last]);
 
   // … sauf si son équipe repasse à plusieurs (résurrection).
-  const standingStill = last && (last.ally ? alliesAlive : enemiesAlive) <= 1;
+  // 3v3: the round is over, its result takes the middle of the screen.
+  const roundOver = useHudStore((s) => !!s.match?.round?.result);
+  const standingStill = last && !roundOver && (last.ally ? alliesAlive : enemiesAlive) <= 1;
 
   return (
     <>
-      {shown && <KillAnnouncement key={shown.id} kill={shown} />}
+      {shown && <KillAnnouncement key={shown.id} kill={shown} high={skirmish} />}
       {standingStill && (
         <div className="kill-last" key={last.name} aria-hidden="true">
           <div className="kill-last-kicker">{t("kill.lastStanding")}</div>
@@ -197,13 +202,13 @@ function KillAnnouncements() {
 // Annonce au centre, « Sceau brisé » : un sceau à la couleur de la victime, frappé de l'icône de sa classe, s'écrase et
 // se fend en deux ; dessous, « Kerra tombe » (il rétrécit si le nom est long, pour ne pas passer sur les cadres en haut
 // à gauche), puis le tueur et la compétence qui a achevé.
-function KillAnnouncement({ kill }: { kill: KillFrame }) {
+function KillAnnouncement({ kill, high }: { kill: KillFrame; high: boolean }) {
   const fell = kill.victimAlly ? "ally-fell" : "enemy-fell";
   const move = <span className="kill-by-icon" dangerouslySetInnerHTML={{ __html: killIcon(kill.abilityId) }} />;
   const half = (part: string) => <div className={`kill-seal-half ${part}`} dangerouslySetInnerHTML={{ __html: classIcon(kill.victimClass) }} />;
   return (
     <div
-      className={`kill-announce kill-seal-announce ${fell}`}
+      className={`kill-announce kill-seal-announce ${fell}${high ? " kill-announce-high" : ""}`}
       aria-hidden="true"
       style={{ "--kill-name-length": Math.max(12, kill.victimName.length + t("kill.falls").length + 1) } as CSSProperties}
     >

@@ -37,8 +37,8 @@ export interface RimEdge {
 
 // La rivière qui sort ne va pas jusqu'au fond de la couronne : elle se perd entre les collines entre RIVER_FADE m du
 // bord (où elle commence à se resserrer) et RIVER_END m (où il n'en reste rien).
-export const RIVER_FADE = 10;
-export const RIVER_END = 22;
+const RIVER_FADE = 10;
+const RIVER_END = 22;
 
 // Part d'eau en (x, z) hors de la carte : celle du bord le plus proche, qui s'efface en s'éloignant.
 export function rimWet(x: number, z: number, half: number, edge: RimEdge): number {
@@ -48,11 +48,11 @@ export function rimWet(x: number, z: number, half: number, edge: RimEdge): numbe
 
 // Les chemins qui sortent de la carte continuent dans la couronne et se perdent dans la forêt entre PATH_FADE et
 // PATH_END m du bord.
-export const PATH_FADE = 14;
-export const PATH_END = 26;
+const PATH_FADE = 14;
+const PATH_END = 26;
 
 // Part de chemin en (x, z) hors de la carte.
-export function rimPath(x: number, z: number, half: number, edge: RimEdge): number {
+function rimPath(x: number, z: number, half: number, edge: RimEdge): number {
   const { cx, cz, d } = nearestEdge(x, z, half);
   return edge.path(cx, cz).share * (1 - smooth(PATH_FADE, PATH_END, d));
 }

@@ -3,7 +3,7 @@ import { getAbility, revivesInArea, type CombatEvent, type MatchPhase } from "@a
 import { audio, type SoundName } from "../audio/AudioManager";
 import type { CameraController } from "./CameraController";
 import type { PlayerVisual } from "./PlayerVisual";
-import { PROJECTILE_TRAVEL_TIME, isProjectile } from "./spellFx";
+import { PROJECTILE_TRAVEL_TIME, isProjectile, shootsBolts } from "./spellFx";
 import { ABILITY_SOUNDS, type Cue } from "./codeSounds";
 import { tuningOf } from "./abilityAnimations";
 import { TUNING } from "./tuning";
@@ -74,10 +74,21 @@ interface Tracked {
 }
 
 // Traduit les événements de la partie en sons, spatialisés par rapport à la caméra.
+// Bolt of a caster's basic attack: thrown, and landing (light, it comes back every 2 s).
+const BOLT_CAST: Cue[] = [{ sound: "spellGeneric", volume: 0.35, rate: 1.6 }];
+// A class's own throw, in place of the common one.
+const BOLT_CAST_OF: Record<string, Cue[]> = {
+  arcaniste: [{ sound: "traitLanceur", volume: 0.55 }],
+  pretre: [{ sound: "traitLanceur", volume: 0.55 }],
+};
+const BOLT_HIT: Cue[] = [{ sound: "spellFantasy1", volume: 0.45, rate: 1.5 }];
+
 export class GameAudio {
   private tracked = new Map<string, Tracked>();
   private heartbeatTimer = 0;
   private lastPhase: MatchPhase | null = null;
+  // The retro horn at the start of the fight (off in the 3v3 arena: its rounds have their own, see ArenaAudio).
+  fightStartSound = true;
   private lastCountdown = -1;
   private timers = new Set<ReturnType<typeof setTimeout>>();
 
@@ -90,6 +101,7 @@ export class GameAudio {
   dispose() {
     for (const timer of this.timers) clearTimeout(timer);
     this.timers.clear();
+    this.readyTimers.clear();
     audio.stopSounds(END_KEEP);
   }
 
@@ -108,15 +120,23 @@ export class GameAudio {
     }
   }
 
+  // A caster throws the bolt of its basic attack: a short whisper of magic from its hand.
+  onShot(caster: PlayerVisual) {
+    this.playCues(BOLT_CAST_OF[caster.state.classId] ?? BOLT_CAST, caster.root.position);
+  }
+
   onCombat(event: CombatEvent, source: PlayerVisual | undefined, target: PlayerVisual | undefined) {
     if (!target) return;
     const position = target.root.position;
     const isSelf = event.targetId === this.selfId;
-    const melee = isMeleeBlow(event);
+    // A caster's bolt (basic attack from afar) is not a blow: no weapon swing, a magic hit instead.
+    const bolt = event.abilityId === "auto" && ((event.kind === "damage" && !event.melee) || (!!source && shootsBolts(source.state.classId)));
+    const melee = isMeleeBlow(event) && !bolt;
     // Auto-attaque : le geste de l'arme, quel que soit le résultat (les compétences le jouent à leur lancement).
-    if (event.abilityId === "auto" && source && event.kind !== "heal") this.swing(source);
+    if (event.abilityId === "auto" && source && event.kind !== "heal" && !bolt) this.swing(source);
     switch (event.kind) {
       case "damage": {
+        if (bolt && !event.killed) this.playCues(BOLT_HIT, position);
         // A killing melee blow has its own sound, in place of the usual hit (a tuned impact track included, silenced by
         // TargetVisuals).
         if (melee && event.killed) this.playCues([{ track: this.pick("meleeKill") }], position, HIT_DELAY);
@@ -176,15 +196,38 @@ export class GameAudio {
   }
   private lastPick = new Map<string, number>();
 
-  // Signale le retour d'une compétence à longue recharge.
-  onCooldown(duration: number) {
-    if (duration < READY_SOUND_MIN_COOLDOWN) return;
-    this.later(() => audio.play(ALERTS.abilityReady, { priority: true }), duration);
+  // Signale le retour d'une compétence à longue recharge. resync : une recharge en cours avancée (Chant de second
+  // souffle) : le signal déjà prévu est déplacé, pas doublé.
+  onCooldown(abilityId: string, duration: number, resync = false) {
+    const pending = this.readyTimers.get(abilityId);
+    if (resync && !pending) return;
+    if (pending) {
+      clearTimeout(pending);
+      this.timers.delete(pending);
+      this.readyTimers.delete(abilityId);
+    }
+    if (!resync && duration < READY_SOUND_MIN_COOLDOWN) return;
+    const timer = this.later(() => {
+      this.readyTimers.delete(abilityId);
+      audio.play(ALERTS.abilityReady, { priority: true });
+    }, duration);
+    this.readyTimers.set(abilityId, timer);
+  }
+  private readyTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+  // Cooldowns reset (new round): no "ready" sound left to come.
+  clearReadySounds() {
+    for (const timer of this.readyTimers.values()) {
+      clearTimeout(timer);
+      this.timers.delete(timer);
+    }
+    this.readyTimers.clear();
   }
 
   update(dt: number, players: Iterable<PlayerVisual>, self: PlayerVisual | undefined, phase: MatchPhase, timeLeft: number, winner: number) {
     for (const player of players) {
-      this.footsteps(player, player === self, dt);
+      // (The summoned elementals fly: no steps.)
+      if (!player.state.owner) this.footsteps(player, player === self, dt);
     }
 
     // Battement de cœur quand la vie est basse.
@@ -267,7 +310,7 @@ export class GameAudio {
       this.lastCountdown = second;
     }
     if (phase !== this.lastPhase) {
-      if (phase === "fighting" && this.lastPhase === "preparation") audio.play(ALERTS.fightStart, { priority: true });
+      if (phase === "fighting" && this.lastPhase === "preparation" && this.fightStartSound) audio.play(ALERTS.fightStart, { priority: true });
       // End of the match: the sounds of the fight stop, but not the blow that ends it (it lands a moment later, see
       // HIT_DELAY), then the jingle.
       if (phase === "ended") audio.stopSounds(END_KEEP);
@@ -301,6 +344,7 @@ export class GameAudio {
       action();
     }, seconds * 1000);
     this.timers.add(timer);
+    return timer;
   }
 
   // Sons des pistes de compétence réglées (voir AbilityEffectPlayer), placés dans l'espace comme les autres.
@@ -343,17 +387,7 @@ export class GameAudio {
 
   // Son placé dans l'espace : à gauche ou à droite selon l'écran, plus faible au loin.
   private playAt(id: SoundName, position: Vector3, volume = 1, rate = 1, priority = false) {
-    const listener = this.camera.listener;
-    const dx = position.x - listener.x;
-    const dz = position.z - listener.z;
-    const distance = Math.hypot(dx, dz);
-    const attenuation =
-      distance <= FULL_VOLUME_DISTANCE
-        ? 1
-        : Math.max(MIN_DISTANT_VOLUME, 1 - (distance - FULL_VOLUME_DISTANCE) / FADE_DISTANCE);
-    // Composante horizontale à l'écran : projection sur l'axe "droite" de la caméra.
-    const view = this.camera.camera.getViewMatrix().m;
-    const screenX = dx * view[0] + dz * view[8];
-    audio.play(id, { volume: volume * attenuation, pan: screenX / PAN_WIDTH, rate, priority });
+    const { attenuation, pan } = this.placement(position);
+    audio.play(id, { volume: volume * attenuation, pan, rate, priority });
   }
 }

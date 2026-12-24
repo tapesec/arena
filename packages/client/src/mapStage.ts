@@ -1,6 +1,6 @@
 import type { Camera } from "@babylonjs/core/Cameras/camera";
 import { IS_TOUCH, LOW_POWER } from "./touch";
-import { mergeStaticDecor, type MergeItem } from "./decorMerge";
+import { HideablePieces, mergeStaticDecor, type HideablePiece, type MergeItem } from "./decorMerge";
 import { mapDecorLibraries, mapDecorPath } from "./mapAssets";
 import { zoneCounterpart } from "./zonePlants";
 import { UniversalCamera } from "@babylonjs/core/Cameras/universalCamera";
@@ -17,6 +17,7 @@ import { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTextur
 import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import { RawTexture } from "@babylonjs/core/Materials/Textures/rawTexture";
 import { Color3, Color4 } from "@babylonjs/core/Maths/math.color";
+import { Axis } from "@babylonjs/core/Maths/math.axis";
 import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
@@ -41,18 +42,23 @@ import { ARENA, BOSS_INTRO_SECONDS, BOLT_GAP, BOLTS_PER_VOLLEY, bossFacing, BOSS
 import catalogJson from "./mapCatalog.json";
 import { assetUrl } from "./assets";
 import { createLights, createSky, GROUND_TEXTURES } from "./game/environment";
-import { GROUND_PAINT_TEXTURES, GroundPaintMaterial, type GroundLamp } from "./game/groundPaintMaterial";
+import { GROUND_LAMPS, GROUND_PAINT_TEXTURES, GroundPaintMaterial, type GroundLamp } from "./game/groundPaintMaterial";
 import { GroundPaintGrid, unionRect, type Brush, type PaintPatch, type PaintRect } from "./groundPaint";
 import { rimScatterItems, scatter } from "./scatter";
-import { HeightGrid, MAX_HEIGHT, unionHeightRect, type HeightPatch, type HeightRect, type SculptBrush } from "./terrainSculpt";
+import { HeightGrid, MAX_HEIGHT, type HeightPatch, type HeightRect, type SculptBrush } from "./terrainSculpt";
 import { centerOf, MapDocument, round, type Change, type MapDraft } from "./mapEditing";
 import { CharacterAssets } from "./game/characterAssets";
 import { applyBankLight, BANK, bankAt, computeBanks } from "./bankLighting";
+import { HOUR_SUNSET, LEVEL_HOURS, applySkyArenaLight, darkness, hourGrade, type SkyHours } from "./game/skyHour";
+import { enableHalfLight, type HalfGrade } from "./game/halfLight";
+import type { SpellLight } from "./game/spellLights";
 import { Ambience, type AmbienceSource } from "./ambience";
 import { digRiverBed, riverField, type RiverField } from "./riverWater";
 import { BANK_ASSETS, bankProps, paintBanks, shoreDistance, waterCells } from "./riverBanks";
 import { extendPaint, nearestEdge, RIM_WIDTH, rimHeight, rimPaintWeight, rimProps, rimWet, type RimEdge, type RimPaint } from "./mapRim";
 import { AmbienceAudio, BankMusic } from "./ambienceAudio";
+import { Spectators } from "./spectators";
+import { TrapSand } from "./trapSand";
 import { audio } from "./audio/AudioManager";
 import type { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
 import { CreatePlane } from "@babylonjs/core/Meshes/Builders/planeBuilder";
@@ -60,7 +66,7 @@ import { PointLight } from "@babylonjs/core/Lights/pointLight";
 import { Light } from "@babylonjs/core/Lights/light";
 import { Shadows } from "./game/shadows";
 import { MapPlayer } from "./mapPlay";
-import { walkObstacles } from "./mapWalk";
+import { decorBoxes, walkObstacles, WALK_RADIUS, type CollisionPart, type WalkObstacle } from "./mapWalk";
 import { paintPath, pathProps, type PathPoint, type PathStyle } from "./pathTrace";
 import { CreateLines } from "@babylonjs/core/Meshes/Builders/linesBuilder";
 import type { LinesMesh } from "@babylonjs/core/Meshes/linesMesh";
@@ -79,6 +85,8 @@ export interface CatalogItem {
   min: number[];
   max: number[];
   collision: string;
+  // Blocking parts, for a piece whose own box would block too much (see mapWalk.ts).
+  parts?: CollisionPart[];
 }
 interface DecorCatalog {
   libraries: { pack: string; file: string }[];
@@ -91,7 +99,7 @@ const WALL_NORMAL_Y = 0.5;
 const CHARACTER_LAMPS = 4;
 // Volume d'un pas dans l'eau (réglette « Pas dans l'eau » : multiplicateur).
 const WADE_VOLUME = 0.5;
-export const EMITTER_LABELS: Record<MapEmitterKind, string> = { smoke: "fumée", embers: "braises", leaves: "feuilles mortes", spray: "bruine" };
+export const EMITTER_LABELS: Record<MapEmitterKind, string> = { smoke: "fumée", embers: "braises", ashes: "cendres ardentes", leaves: "feuilles mortes", spray: "bruine" };
 // Force des lampes sur le personnage (au plus fort, la nuit), contre la lune et le ciel.
 const LAMP_ON_CHARACTER = 2.4;
 // Deux clics plus rapprochés (ms) : un double-clic.
@@ -100,6 +108,27 @@ const TOUCH_EVENTS = ["pointerdown", "pointermove", "pointerup", "pointercancel"
 
 // Partie d'un décor placée par rapport à lui (lumière, émetteur de particules).
 type HandlePart = "light" | "emitter";
+
+// Glow of a decor that burns: its width, in widths of its flame.
+const FLAME_GLOW = 3.4;
+
+// Phase of the flicker of a decor that burns, from its place: neighbors do not waver together.
+function flamePhase(object: MapObject): number {
+  return ((object.x * 12.9898 + object.z * 78.233) % 1) * 40;
+}
+
+// Wavering of a fire, between 0 and 1: slow swells with quicker shivers.
+function flameFlicker(time: number, phase: number): number {
+  const t = time + phase;
+  return 0.5 + 0.28 * Math.sin(t * 5.3) + 0.14 * Math.sin(t * 11.7 + 1.3) + 0.08 * Math.sin(t * 23.1 + 0.4);
+}
+
+// Colors of the particles of an emitter that has its own: that color and a paler one.
+function emitterColors(color: string | undefined): Color3[] | undefined {
+  if (!color || !/^#[0-9a-f]{6}$/i.test(color)) return undefined;
+  const base = Color3.FromHexString(color);
+  return [base, Color3.Lerp(base, Color3.White(), 0.45)];
+}
 
 // Position de la lumière d'un décor allumé : décalage (x, hauteur, z) dans les axes du décor (il tourne avec lui).
 function lampPosition(object: MapObject): { x: number; y: number; z: number } {
@@ -156,6 +185,7 @@ export const PACK_LABELS: Record<string, string> = {
   "hf-dungeon": "Donjon (Hearthfold)",
   "kk-hex": "Médiéval hexagonal (KayKit)",
   tripo: "Créations (Tripo)",
+  "arena-kit": "Arène (structure)",
   "lp-env": "Nature low poly (LowPoly Environment)",
 };
 
@@ -199,8 +229,12 @@ const TOUCH_DELAY = 120;
 const TOUCH_LOOK = 0.004;
 // Décalage des copies faites par « Dupliquer » (m).
 const DUPLICATE_OFFSET = 2;
-// Carte ouverte dans l'éditeur : l'arène, ou celle de l'entraînement du tutoriel (?carte=entrainement).
-export const EDITED_MAP = new URLSearchParams(window.location.search).get("carte") === "entrainement" ? "entrainement" : "arene";
+// Maps the editor can open: the arena (by default), the training arena of the tutorial (?carte=entrainement) and the
+// small arena of the 3v3 format (?carte=arene3v3). Each has its file in packages/shared/src/maps.
+export const EDITABLE_MAPS = { arene: "Arène", entrainement: "Entraînement", arene3v3: "Arène 3v3" } as const;
+export type EditableMap = keyof typeof EDITABLE_MAPS;
+const askedMap = new URLSearchParams(window.location.search).get("carte") ?? "";
+export const EDITED_MAP: EditableMap = Object.hasOwn(EDITABLE_MAPS, askedMap) ? (askedMap as EditableMap) : "arene";
 // Brouillon d'édition gardé dans le navigateur, un par carte.
 export const DRAFT_KEY = EDITED_MAP === "arene" ? "arena.mapDraft" : `arena.mapDraft.${EDITED_MAP}`;
 export const MAP_FILE = `/__dev-file/${EDITED_MAP}`;
@@ -271,6 +305,47 @@ const ZONE_TINTS: [number, number, number][] = [
 ];
 // Scène hôte (le jeu) : la carte s'y affiche en lecture seule (voir MapStage, mode « viewer »), avec ses lumières et
 // ses ombres.
+import { createSkyArena, type PlatformShape, type SkyArenaScenery } from "./skyArena";
+import { Flames } from "./flames";
+
+// Hours of a sky arena (see game/skyHour.ts): how fast they move towards those asked (share per second, the light
+// takes a few seconds to change between two rounds), and the half width of the blend between the halves (m).
+const HOUR_RATE = 0.5;
+const HALF_BLEND = 5;
+// Where the stands of a sky arena begin, inwards from the edge of its platform (m), and over how much the change shows.
+const STANDS_INSET = 9;
+// Decors that cast a shadow: up to this far behind the wall of the track (m).
+const SHADING_DEPTH = 1.5;
+// Height of what receives shadows there: the stands and what stands on them (m).
+const SHADED_HEIGHT = 14;
+const STANDS_BLEND = 1.6;
+// Ground lamps kept for the light of spells (the others go to the nearest lamps of the map), and how much a spell
+// lights the ground by day and at night.
+const SPELL_LAMPS = 6;
+const SPELL_GLOW_DAY = 0.35;
+const SPELL_GLOW_NIGHT = 1.1;
+// Bank of a map without banks (a sky arena), for the particles: that of none of them.
+const NO_BANK = -2;
+// Tint of the ground under the night half of a sky arena: the one given to the decors of Dusk on its map.
+const SKY_ARENA_NIGHT_TINT = "#756c9e";
+// Great trapdoor: seconds its leaves take to slide open or shut, and how far the cut in the ground goes beyond the
+// opening of the pit, to the outer edge of its curb (m, for a decor at scale 1).
+const TRAPDOOR_TIME = 3.5;
+const TRAPDOOR_SOUND = "chaine_ancre_deroule";
+// Part of a windlass that turns (a node of the piece, see MapObject.winch).
+const WINCH_PART = /_Treuil$/;
+const PIT_MARGIN = 0.298;
+// Strength of the lamps of a sky arena (glows, halos on the ground, light on the characters): by day, and added at
+// night.
+const SKY_ARENA_LAMPS_DAY = 0.3;
+const SKY_ARENA_LAMPS_NIGHT = 0.75;
+
+// Color multiplied to a decor: its brightness (shade) times its tint.
+function decorColor(shade: number, tint?: string): [number, number, number] {
+  const color = tint && /^#[0-9a-f]{6}$/i.test(tint) ? Color3.FromHexString(tint) : null;
+  return color ? [color.r * shade, color.g * shade, color.b * shade] : [shade, shade, shade];
+}
+
 export interface MapStageHost {
   scene: Scene;
   sun: DirectionalLight;
@@ -371,15 +446,54 @@ export class MapStage {
   bankLighting = true;
   // Part de nuit imposée (tutoriel : la nuit du Crépuscule tombe sur l'arène d'entraînement), null : celle des rives.
   forcedNight: number | null = null;
+  // Sky arena: the hour of each half asked (see game/skyHour.ts; the game sets it from the score, null: both at sunset),
+  // and the hours shown, which move towards them.
+  skyHours: SkyHours | null = null;
+  hours: SkyHours = { ...LEVEL_HOURS };
+  // Light of each half (see halfLight.ts), read by the materials at each frame; and the darkness of each half.
+  private halfGrade: HalfGrade = { axis: { x: 1, z: 0 }, blend: HALF_BLEND, dawn: [1, 1, 1], dusk: [1, 1, 1] };
+  private halfNight = { dawn: darkness(HOUR_SUNSET), dusk: darkness(HOUR_SUNSET) };
+  private stopHalfLight: (() => void) | null = null;
+  // Light of the spells under way (given by the game each frame): pools of light on the ground.
+  spellLights: SpellLight[] = [];
+  private spellLampsShown = false;
   private lightApplied = false;
   // Lampes qui éclairent le sol (les plus proches du point regardé), recalculées si les décors changent ou si l'on bouge.
-  private lamps: GroundLamp[] = [];
+  // flicker: the phase of a lamp that burns with a flame (its halo wavers), absent for a steady one.
+  private lamps: (GroundLamp & { flicker?: number })[] = [];
+  // Glows of the decors that burn: they waver around their base size.
+  private flickers = new Map<string, { glow: Mesh; base: number; phase: number }>();
+  private flickerTime = 0;
+  // Great trapdoor: the decors with a pit (the first one cuts the ground), its leaves (decors that slide), whether
+  // it is asked open, how far it is (0 closed, 1 open) and the travel last given to the leaves.
+  private pits = new Set<string>();
+  private sliders = new Set<string>();
+  private trapOpen = false;
+  private trapTravel = 0;
+  private trapApplied = -1;
+  // Sand covers the trapdoor until it has opened once: the ground is then cut only over the gap between the leaves,
+  // and sand pours from its edges (see TrapSand). sandAgain: asked to be covered again, once shut (editor).
+  private trapSanded = true;
+  private sandAgain = false;
+  private spectators: Spectators | null = null;
+  private trapSand: TrapSand | null = null;
+  private trapChain: { stop(): void } | null = null;
+  // Gates of the starting pens (decors that are hauled up): whether they are asked open, how far they are (0 down,
+  // 1 up) and the travel last given to them.
+  private lifters = new Set<string>();
+  // Their windlasses (decors with a part that turns as the gates move).
+  private winches = new Set<string>();
+  private gatesOpen = false;
+  private gatesTravel = 0;
+  private gatesApplied = -1;
+  private gatesChain: { stop(): void } | null = null;
   private lampsAt: { x: number; z: number } | null = null;
   private lampsStale = true;
   private lampsDirty = true;
   private lampStrength = -1;
   // Lueurs des lampes (un panneau tourné vers la caméra par décor allumé), et leurs matériaux par couleur.
   private glows = new Map<string, Mesh>();
+  private flames: Flames | null = null;
   private glowMaterials = new Map<string, StandardMaterial>();
   private glowTexture: DynamicTexture | null = null;
   // Particules d'ambiance des rives (pollen, papillons, lucioles, brume…), autour du point regardé.
@@ -592,9 +706,25 @@ export class MapStage {
     if (this.disposed) return;
     // Peinture reprise d'un brouillon : elle diffère du fichier, le brouillon suivant doit la garder.
     if (draft?.paint) this.paintRevision = 1;
+    if (map.skyArena) {
+      // Nothing around the map: no surroundings to compute, and the usual sky gives way to the split one.
+      this.rimEnabled = false;
+      this.rimStale = false;
+      this.scene.getMeshByName("sky")?.setEnabled(false);
+      this.skyArena = createSkyArena(this.scene);
+      this.skyArena.setAxis(this.starts[0], this.starts[1]);
+      this.halfGrade.axis = this.skyAxis();
+      this.stopHalfLight = enableHalfLight(this.scene, this.halfGrade);
+      this.skyArena.setEdge(map.size, (x, z) => mapHeight(grids, x, z), this.platformShape());
+      // Overview of the whole platform from the side: the day on one hand, the night on the other.
+      if (!this.viewer) {
+        this.camera.position.set(-map.size * 0.8, map.size * 0.5, 0);
+        this.camera.setTarget(new Vector3(0, 0, 0));
+      }
+    }
     this.buildGround(map, grids);
     this.buildWater(map);
-    if (!this.viewer) this.buildFog(map, grids);
+    if (!this.viewer && !map.skyArena) this.buildFog(map, grids);
     await this.loadTemplates();
     if (this.disposed) return;
     // Brouillon repris : la carte en cours d'édition, marquée comme non enregistrée (l'historique d'annulation, lui, ne
@@ -604,27 +734,37 @@ export class MapStage {
     for (const object of objects) this.createAnchor(object);
     this.rebuildScatter();
     if (!this.viewer) this.drawStarts();
+    // In game the starts are not drawn: the ground of a sky arena is cut and shaded here.
+    else if (this.skyArena) this.applySkyGround();
     // Camps des zones reçus pendant le chargement (contrôle de zones) : appliqués maintenant que tout est là.
     if (this.zoneOwners.some((owner) => owner !== null)) this.previewZones(this.zoneOwners);
     if (this.viewer && MERGE_DECOR) this.mergeDecor();
+    // The stands of a sky arena fill with spectators.
+    if (map.skyArena) this.spectators = new Spectators(this.scene, objects);
     this.onEdit();
   }
 
   // En jeu : le décor qui ne bouge ni ne change jamais est fusionné (voir decorMerge). Restent à part : les décors
-  // praticables (ponts), ceux qui s'estompent devant le personnage (voir buildFaders) et les plantes qui changent avec
-  // le camp qui tient leur zone (voir previewZones).
+  // praticables (ponts), ceux qui bougent (trappe, grilles, treuils) et les plantes qui changent avec le camp qui tient
+  // leur zone (voir previewZones). Those that fade in front of the character are merged too, tagged by their fader
+  // (see buildFaders): their triangles are hidden in the merged decor while their transparent copy stands in.
+  // A sky arena, small and all of it in view, is merged in one piece per material (no squares).
+  private hideable: HideablePieces | null = null;
   private mergeDecor() {
     const items: MergeItem[] = [];
     for (const object of this.doc?.list() ?? []) {
-      if (object.walkable || fades(object)) continue;
+      if (object.walkable || object.slide || object.pit || object.lift || object.winch) continue;
       if (zoneCounterpart(object.asset, 0, object.id) || zoneCounterpart(object.asset, 1, object.id)) continue;
       const anchor = this.anchors.get(object.id);
       if (!anchor?.isEnabled()) continue;
-      items.push({ meshes: anchor.getChildMeshes(false), x: object.x, z: object.z, shade: object.shade ?? 1, castsShadow: castsShadow(anchor) });
+      const tag = fades(object) ? faderKey(object) : undefined;
+      items.push({ meshes: anchor.getChildMeshes(false), x: object.x, z: object.z, color: decorColor(object.shade ?? 1, object.tint), castsShadow: this.casts(anchor, object), tag });
     }
-    const { merged, casters } = mergeStaticDecor(this.scene, items);
+    const { merged, casters, hideable } = mergeStaticDecor(this.scene, items, this.skyArena ? Infinity : undefined);
+    this.hideable = hideable;
     this.shadows.cast(casters);
-    this.releaseDecorData(merged);
+    this.releaseDecorData(merged.filter((mesh) => !hideable.has(mesh)));
+    hideable.releaseVertices();
   }
 
   // Mémoire (2026-12-01) : en jeu, le décor ne change plus une fois chargé. La copie JavaScript de ses maillages (environ
@@ -684,7 +824,7 @@ export class MapStage {
     this.riverCheck = 0;
     this.heardNight = this.night;
     this.wading.clear();
-    this.ambienceAudio = new AmbienceAudio(audio.output);
+    this.ambienceAudio = new AmbienceAudio(audio.output, !!this.map?.skyArena);
     this.bankMusic = new BankMusic(audio.musicOutput, this.music);
     this.ambienceAudio.setMix(this.soundMix);
     this.bankMusic.setMix(this.soundMix);
@@ -737,6 +877,8 @@ export class MapStage {
   // d'une zone ; dans l'éditeur : l'aperçu « Essai : zones prises ».
   previewZones(owners: (0 | 1 | null)[]) {
     this.zoneOwners = [...owners];
+    // A sky arena has no zones: its ground keeps the tint of its night half (see shadeNightHalf).
+    if (this.skyArena) return;
     const f = this.zoneFrame();
     if (!f) return;
     const tints = this.zoneOwners.map((owner) => ZONE_TINTS[owner === null ? 2 : owner]);
@@ -770,7 +912,7 @@ export class MapStage {
       }
       if (!swap || swap.asset !== target) {
         swap?.node.dispose();
-        const node = this.createVisual(target, `${object.id}-zone`, object.shade ?? 1);
+        const node = this.createVisual(target, `${object.id}-zone`, object.shade ?? 1, object.tint);
         if (!node) continue;
         node.parent = this.holder;
         placeAnchor(node, object);
@@ -795,20 +937,26 @@ export class MapStage {
   // Décors hauts qui coupent la vue (maisons, châteaux, murs) : quand l'un d'eux se trouve entre la caméra et le
   // personnage, il devient transparent. Les décors sont des instances (une transparence commune à toutes les copies) :
   // le décor caché est remplacé, le temps du fondu, par des copies ordinaires de ses pièces.
-  private faders: { meshes: InstancedMesh[]; ghosts: Mesh[] | null; opacity: number }[] = [];
+  // meshes: its pieces still drawn as copies; merged: its pieces merged into the decor (see mergeDecor), hidden there
+  // by key while it is faded; shades: its copies cast a shadow, as it does (see casts).
+  private faders: { key: string; meshes: InstancedMesh[]; merged: HideablePiece[]; ghosts: Mesh[] | null; opacity: number; hidden: boolean; shades: boolean }[] = [];
   private occluderRay = new Ray(Vector3.Zero(), Vector3.Forward(), 1);
 
   private buildFaders() {
     this.faders = [];
     const groups = new Map<string, InstancedMesh[]>();
+    const shading = new Set<string>();
     for (const object of this.doc?.list() ?? []) {
       if (!fades(object)) continue;
+      if (!this.behindStands(object)) shading.add(faderKey(object));
       const meshes = (this.anchors.get(object.id)?.getChildMeshes(false) ?? []).filter((m): m is InstancedMesh => m instanceof InstancedMesh);
-      if (!meshes.length) continue;
-      const key = object.group ?? object.id;
+      const key = faderKey(object);
       groups.set(key, [...(groups.get(key) ?? []), ...meshes]);
     }
-    for (const meshes of groups.values()) this.faders.push({ meshes, ghosts: null, opacity: 1 });
+    for (const [key, meshes] of groups) {
+      const merged = this.hideable?.pieces.get(key) ?? [];
+      if (meshes.length || merged.length) this.faders.push({ key, meshes, merged, ghosts: null, opacity: 1, hidden: false, shades: shading.has(key) });
+    }
   }
 
   // eye : position de la caméra ; focus : le personnage (à hauteur de poitrine), ou null (rien n'est estompé).
@@ -824,7 +972,7 @@ export class MapStage {
     for (const fader of this.faders) {
       // Décor caché (plante remplacée par celle du camp qui tient la zone) : rien à estomper, ses copies de fondu
       // disparaissent avec lui.
-      if (fader.meshes.every((mesh) => mesh.parent && !mesh.parent.isEnabled())) {
+      if (!fader.merged.length && fader.meshes.every((mesh) => mesh.parent && !mesh.parent.isEnabled())) {
         if (fader.ghosts) for (const ghost of fader.ghosts) ghost.setEnabled(false);
         if (fader.opacity !== 1) for (const mesh of fader.meshes) mesh.setEnabled(true);
         fader.opacity = 1;
@@ -833,33 +981,52 @@ export class MapStage {
       // Boîte en coordonnées du monde (intersectsBox lit la boîte dans le repère de la pièce).
       const hides =
         !!focus &&
-        fader.meshes.some((mesh) => {
+        (fader.meshes.some((mesh) => {
           const box = mesh.getBoundingInfo().boundingBox;
-          // Seulement entre la caméra et le personnage (pas derrière lui) : le centre de la boîte avant lui sur le rayon.
-          const c = box.centerWorld;
-          const along = (c.x - ray.origin.x) * ray.direction.x + (c.y - ray.origin.y) * ray.direction.y + (c.z - ray.origin.z) * ray.direction.z;
-          return along < ray.length && ray.intersectsBoxMinMax(box.minimumWorld, box.maximumWorld);
-        });
+          return this.occludes(box.minimumWorld, box.maximumWorld);
+        }) ||
+          fader.merged.some((piece) => this.occludes(piece.min, piece.max)));
       const target = hides ? FADED : 1;
       if (Math.abs(target - fader.opacity) < 1e-3 && (target === 1 ? !fader.ghosts?.[0]?.isEnabled() : true)) continue;
       fader.opacity += (target - fader.opacity) * step;
       const faded = fader.opacity < 0.99;
-      if (faded && !fader.ghosts) fader.ghosts = fader.meshes.map((mesh) => this.ghostOf(mesh));
+      if (faded && !fader.ghosts) {
+        fader.ghosts = [
+          ...fader.meshes.map((mesh) => this.ghostOf(mesh.sourceMesh, mesh.computeWorldMatrix(true), mesh.name, fader.shades)),
+          ...fader.merged.map((piece) => this.ghostOf(piece.source, piece.world, `${fader.key}-${piece.source.name}`, fader.shades)),
+        ];
+      }
       for (const mesh of fader.meshes) mesh.setEnabled(!faded);
+      if (faded !== fader.hidden) {
+        fader.hidden = faded;
+        this.hideable?.setHidden(fader.key, faded);
+      }
       for (const ghost of fader.ghosts ?? []) {
         ghost.setEnabled(faded);
         ghost.visibility = fader.opacity;
       }
     }
+    this.hideable?.flush();
   }
 
-  // Copie ordinaire d'une pièce instanciée, à sa place (pour la rendre transparente seule).
-  private ghostOf(mesh: InstancedMesh): Mesh {
-    const ghost = mesh.sourceMesh.clone(`${mesh.name}-fade`, null, true, false);
+  // Whether a box (in the world) is between the camera and the character, along occluderRay: only in front of the
+  // character (not behind him), the centre of the box before him on the ray.
+  private occludes(min: Vector3, max: Vector3): boolean {
+    const ray = this.occluderRay;
+    const cx = (min.x + max.x) / 2 - ray.origin.x;
+    const cy = (min.y + max.y) / 2 - ray.origin.y;
+    const cz = (min.z + max.z) / 2 - ray.origin.z;
+    const along = cx * ray.direction.x + cy * ray.direction.y + cz * ray.direction.z;
+    return along < ray.length && ray.intersectsBoxMinMax(min, max);
+  }
+
+  // Copie ordinaire d'une pièce (copie légère ou fusionnée), à sa place (pour la rendre transparente seule).
+  private ghostOf(source: Mesh, world: Matrix, name: string, shades: boolean): Mesh {
+    const ghost = source.clone(`${name}-fade`, null, true, false);
     const scaling = new Vector3();
     const rotation = new Quaternion();
     const position = new Vector3();
-    mesh.computeWorldMatrix(true).decompose(scaling, rotation, position);
+    world.decompose(scaling, rotation, position);
     ghost.parent = null;
     ghost.position.copyFrom(position);
     ghost.rotationQuaternion = rotation;
@@ -868,8 +1035,8 @@ export class MapStage {
     ghost.receiveShadows = true;
     // Matériau transparent (ceux du chargeur glTF sont réglés opaques : visibility n'y ferait rien), et l'ombre gardée
     // pendant le fondu (l'instance, cachée, n'en projette plus).
-    ghost.material = this.fadeMaterial(mesh.sourceMesh.material);
-    this.shadows.cast([ghost]);
+    ghost.material = this.fadeMaterial(source.material);
+    if (shades) this.shadows.cast([ghost]);
     ghost.setEnabled(false);
     return ghost;
   }
@@ -1030,10 +1197,12 @@ export class MapStage {
     // Peinture du sol : jusqu'à 8 textures mêlées case par case.
     const paint = this.paint!;
     this.groundMaterial = new GroundPaintMaterial(this.scene, size, paint.side, paint.layers, paint.mix);
+    if (map.skyArena) this.groundMaterial.setHalfGrade(this.halfGrade);
     ground.material = this.groundMaterial.material;
 
     // Sol plat autour de la carte (quatre bandes, sans recouvrir la carte), au niveau moyen de son bord ; remplacé par la
     // couronne hors-jeu quand elle est construite.
+    if (map.skyArena) return;
     const outsideMaterial = new StandardMaterial("map-outside-material", this.scene);
     // Texture de fond de la carte (première couche de la peinture), comme le sol qui la borde.
     const background = GROUND_PAINT_TEXTURES[paint.layers[0]] ?? { file: GROUND_TEXTURES.grass, tile: GRASS_TILE };
@@ -1056,6 +1225,8 @@ export class MapStage {
     }
   }
   private outsideBands: Mesh[] = [];
+  // Sky and underside of a sky arena (GameMap.skyArena), null on the other maps.
+  private skyArena: SkyArenaScenery | null = null;
 
   // --- Couronne hors-jeu (voir mapRim.ts) ---
 
@@ -1073,6 +1244,7 @@ export class MapStage {
   private rimContext: { edge: RimEdge; half: number; seed: number } | null = null;
 
   setRim(enabled: boolean) {
+    if (this.skyArena) return;
     this.rimEnabled = enabled;
     for (const mesh of this.rimMeshes) mesh.setEnabled(enabled);
     for (const tree of this.rimTrees) tree.setEnabled(enabled);
@@ -1167,6 +1339,7 @@ export class MapStage {
   // Sol et forêt de la couronne (refaits à la demande ; pas enregistrés dans la carte).
   private rebuildRim() {
     this.rimStale = false;
+    if (this.skyArena) return;
     // Bandes seules : leur matériau (la peinture prolongée) est gardé et mis à jour.
     for (const mesh of this.rimMeshes) mesh.dispose();
     this.rimWater?.dispose();
@@ -1716,6 +1889,7 @@ export class MapStage {
       removed.set(object.id, object);
       this.anchors.get(object.id)?.setEnabled(false);
       this.glows.get(object.id)?.setEnabled(false);
+      this.flames?.setEnabled(object.id, false);
     }
   }
 
@@ -1790,7 +1964,7 @@ export class MapStage {
     if (!sculpting || !at || !this.heightGrid || dt <= 0) return;
     let brush = this.sculptBrush;
     if (sculpting.invert && (brush.mode === "raise" || brush.mode === "lower")) brush = { ...brush, mode: brush.mode === "raise" ? "lower" : "raise" };
-    sculpting.rect = unionHeightRect(sculpting.rect, this.heightGrid.sculpt(at.x, at.z, brush, dt, sculpting.target));
+    sculpting.rect = unionRect(sculpting.rect, this.heightGrid.sculpt(at.x, at.z, brush, dt, sculpting.target));
     this.markRelief();
   }
 
@@ -1845,6 +2019,7 @@ export class MapStage {
     }
     const edge = edgeHeight(grids, map.size);
     for (const band of this.outsideBands) band.position.y = edge;
+    this.skyArena?.setEdge(map.size, (x, z) => mapHeight(grids, x, z), this.platformShape());
     // Anneaux des zones : redessinés une fois le geste fini (pas à chaque image d'un modelage). Le tracé de chemin en cours
     // suit le relief lui aussi.
     this.startsStale = true;
@@ -2203,9 +2378,79 @@ export class MapStage {
     this.drawControl(grids);
   }
 
+  // Outline of the platform of a sky arena (GameMap.skyPlatform), stretched along the line of the starts; null when
+  // the map has none (its whole square is ground).
+  private platformShape(): PlatformShape | null {
+    const platform = this.map?.skyPlatform;
+    const [first, second] = this.starts;
+    if (!platform || !first || !second) return null;
+    const length = Math.hypot(second.x - first.x, second.z - first.z);
+    if (length < 0.01) return null;
+    return { ux: (second.x - first.x) / length, uz: (second.z - first.z) / length, radius: platform.radius, stretch: platform.stretch };
+  }
+
+  // Ground of a sky arena: cut along its platform, its night half shaded.
+  // Darkness at a point (0 day, 1 night): in a sky arena that of its half, blended across the middle; elsewhere that of
+  // the point looked at.
+  nightAt(x: number, z: number): number {
+    if (!this.skyArena) return this.night;
+    const { axis, blend } = this.halfGrade;
+    const t = Math.min(1, Math.max(0, ((x * axis.x + z * axis.z) / blend + 1) / 2));
+    const side = t * t * (3 - 2 * t);
+    return this.halfNight.dawn + (this.halfNight.dusk - this.halfNight.dawn) * side;
+  }
+
+  // Sky arena: from the first start (Dawn) towards the second (Dusk), on the ground, unit.
+  private skyAxis(): { x: number; z: number } {
+    const [first, second] = this.starts;
+    if (!first || !second) return { x: 1, z: 0 };
+    const length = Math.hypot(second.x - first.x, second.z - first.z);
+    return length < 0.01 ? { x: 1, z: 0 } : { x: (second.x - first.x) / length, z: (second.z - first.z) / length };
+  }
+
+  private applySkyGround() {
+    this.shadeNightHalf();
+    const platform = this.platformShape();
+    this.groundMaterial?.setClip(platform);
+    if (platform) {
+      const center = new Vector3(0, this.grids ? mapHeight(this.grids, 0, 0) : 0, 0);
+      this.shadows.fitTo({ center, ux: platform.ux, uz: platform.uz, along: platform.stretch + platform.radius, across: platform.radius, height: SHADED_HEIGHT });
+    } else this.shadows.fitTo(null);
+    // Its floor: the emblem around the middle, the sand drifted against the walls of the track.
+    this.groundMaterial?.setFloor(platform && { walls: platform.radius - STANDS_INSET, stretch: platform.stretch });
+  }
+
+  // Sky arena: the ground of the half under the night sky (that of the second start) takes the slate tint of the
+  // decors of Dusk, blended over a few meters across the middle. It borrows the tints of the control zones, which a
+  // sky arena does not have: no cost of its own.
+  private shadeNightHalf() {
+    const [first, second] = this.starts;
+    if (!first || !second) return;
+    const length = Math.hypot(second.x - first.x, second.z - first.z);
+    if (length < 0.01) return;
+    const night = Color3.FromHexString(SKY_ARENA_NIGHT_TINT);
+    const tint: [number, number, number] = [night.r, night.g, night.b];
+    // Across the middle of the map, as the platform and the rock under it.
+    const axis: [number, number, number, number] = [0, 0, (second.x - first.x) / length, (second.z - first.z) / length];
+    const zones = { axis, cuts: [0, 0] as [number, number], blend: 2.5, tints: [[1, 1, 1], tint, tint] as [number, number, number][] };
+    this.groundMaterial?.setZones(zones);
+    this.rimGround?.setZones(zones);
+  }
+
   // Zones de contrôle (seulement dans l'éditeur, comme les zones de préparation) : les deux limites, tracées d'un bord à
   // l'autre de la carte, et chaque stèle (un poteau et le cercle de prise), aux couleurs de sa zone.
   private drawControl(grids: MapGrids) {
+    // A sky arena has neither zones nor objectives; its sky follows the starts.
+    this.skyArena?.setAxis(this.starts[0], this.starts[1]);
+    // The sun and the moon stand along the axis between the starts: their light follows, and the halves.
+    this.halfGrade.axis = this.skyAxis();
+    this.lightApplied = false;
+    if (this.skyArena) {
+      // The starts may have moved: the platform and the night follow their line.
+      this.applySkyGround();
+      this.skyArena.setEdge(this.map?.size ?? 0, (x, z) => mapHeight(grids, x, z), this.platformShape());
+      return;
+    }
     const frame = this.zoneFrame();
     const size = this.map?.size ?? 0;
     if (!frame || !size) return;
@@ -2790,7 +3035,9 @@ export class MapStage {
   // Pièces sources qui viennent de recevoir un tampon de couleur (luminosité) : matériau à recompiler.
   private shadedSources = new Map<Mesh, number>();
 
-  private createVisual(asset: string, name: string, shade = 1): TransformNode | null {
+  private createVisual(asset: string, name: string, shade = 1, tint?: string): TransformNode | null {
+    const [r, g, b] = decorColor(shade, tint);
+    const colored = r < 1 || g < 1 || b < 1;
     const template = this.templates.get(asset);
     if (!template) return null;
     const anchor = new TransformNode(name, this.scene);
@@ -2808,20 +3055,35 @@ export class MapStage {
       if (mesh instanceof InstancedMesh) {
         const source = mesh.sourceMesh;
         const registered = !!source.instancedBuffers?.[VertexBuffer.ColorInstanceKind];
-        if (shade < 1 && !registered) {
+        if (colored && !registered) {
           source.registerInstancedBuffer(VertexBuffer.ColorInstanceKind, 4);
           source.instancedBuffers[VertexBuffer.ColorInstanceKind] = new Color4(1, 1, 1, 1);
           for (const other of source.instances) other.instancedBuffers[VertexBuffer.ColorInstanceKind] = new Color4(1, 1, 1, 1);
           this.shadedSources.set(source, SHADE_REFRESH_FRAMES);
         }
-        if (shade < 1 || registered) mesh.instancedBuffers[VertexBuffer.ColorInstanceKind] = new Color4(shade, shade, shade, 1);
+        if (colored || registered) mesh.instancedBuffers[VertexBuffer.ColorInstanceKind] = new Color4(r, g, b, 1);
       }
     }
     return anchor;
   }
 
+  // Sky arena: what stands behind the stands (statues, pillars, awnings, outer wall) casts no shadow. The low sun laid
+  // them in great blocks across the sand, over the emblem and the fighters (2026-12-23).
+  private casts(anchor: TransformNode, object: MapObject): boolean {
+    return !this.behindStands(object) && castsShadow(anchor);
+  }
+
+  private behindStands(object: MapObject): boolean {
+    if (!this.map?.skyArena || !this.map.skyPlatform) return false;
+    const { radius, stretch } = this.map.skyPlatform;
+    const axis = this.skyAxis();
+    const along = object.x * axis.x + object.z * axis.z;
+    const across = object.z * axis.x - object.x * axis.z;
+    return Math.hypot(across, Math.max(Math.abs(along) - stretch, 0)) > radius - STANDS_INSET + SHADING_DEPTH;
+  }
+
   private createAnchor(object: MapObject) {
-    const anchor = this.createVisual(object.asset, object.id, object.shade ?? 1);
+    const anchor = this.createVisual(object.asset, object.id, object.shade ?? 1, object.tint);
     if (!anchor) return;
     anchor.parent = this.holder;
     anchor.metadata = { objectId: object.id };
@@ -2832,7 +3094,7 @@ export class MapStage {
       mesh.isPickable = !this.viewer;
       mesh.metadata = { objectId: object.id };
     }
-    if (castsShadow(anchor)) this.shadows.cast(meshes);
+    if (this.casts(anchor, object)) this.shadows.cast(meshes);
     // Ombres reçues : réglées sur la pièce source (une copie légère ne peut pas les recevoir à part).
     for (const mesh of meshes) {
       const source = mesh instanceof InstancedMesh ? mesh.sourceMesh : mesh;
@@ -2841,13 +3103,246 @@ export class MapStage {
     if (this.showCollisions && object.collision !== "none") this.addBox(anchor, object, `collision-${object.collision}`);
     this.anchors.set(object.id, anchor);
     this.createGlow(object);
+    this.createFlame(object);
     this.lampsStale = true;
     this.lampsDirty = true;
     this.litCache = null;
     this.emitterCache = null;
     this.emittersStale = true;
+    if (object.pit) {
+      this.pits.add(object.id);
+      this.trapApplied = -1;
+    }
+    if (object.slide) {
+      // A leaf of the trapdoor moves: its matrices stay free.
+      this.sliders.add(object.id);
+      this.trapApplied = -1;
+      return;
+    }
+    if (object.lift || object.winch) {
+      // So does a gate that is hauled up, and the windlass that hauls it.
+      (object.lift ? this.lifters : this.winches).add(object.id);
+      this.gatesApplied = -1;
+      return;
+    }
     // Les décors ne bougent pas : matrices figées, moins de calculs à chaque image.
     freeze(anchor, true);
+  }
+
+  // Opens or closes the great trapdoor of the map: its leaves slide away over a few seconds.
+  setTrapdoor(open: boolean) {
+    if (open === this.trapOpen) return;
+    this.trapOpen = open;
+    // Opened again before the sand asked for was laid: that request is over.
+    if (open) this.sandAgain = false;
+    // Whoever stands on the leaves rolls out of the way as they start to move; so does who is on the stairs when
+    // they shut.
+    const feet = this.player?.root.position;
+    const exit = feet && this.sliders.size ? this.pitExit(feet.x, feet.z) : null;
+    if (exit) this.player?.rollTo(exit.x, exit.z);
+    // The chain that hauls the leaves, slowed down to last as long as they move; one at a time (a reversal cuts
+    // the one still running).
+    this.trapChain?.stop();
+    this.trapChain = null;
+    if (!this.sliders.size) return;
+    const started = audio.playTrack(TRAPDOOR_SOUND, { volume: 0.9, rate: 0.6 });
+    void started.then((chain) => {
+      if (!this.disposed && this.trapOpen === open && !this.trapChain) this.trapChain = chain;
+      else chain?.stop();
+    });
+  }
+
+  // Raises or lowers the gates of the starting pens, hauled by their chains over a few seconds.
+  setGates(open: boolean) {
+    if (open === this.gatesOpen) return;
+    this.gatesOpen = open;
+    // The same chain as the trapdoor, one at a time (a reversal cuts the one still running).
+    this.gatesChain?.stop();
+    this.gatesChain = null;
+    if (!this.lifters.size) return;
+    const started = audio.playTrack(TRAPDOOR_SOUND, { volume: 0.9, rate: 0.6 });
+    void started.then((chain) => {
+      if (!this.disposed && this.gatesOpen === open && !this.gatesChain) this.gatesChain = chain;
+      else chain?.stop();
+    });
+  }
+
+  // Gates of the pens, at every frame: on their way up or down, slow to start and to stop. A gate rises inside its
+  // anchor (its "frame" moves), so that the anchor stays where the map says, as for the leaves of the trapdoor.
+  private updateGates(dt: number) {
+    if (!this.lifters.size) return;
+    const target = this.gatesOpen ? 1 : 0;
+    if (this.gatesTravel !== target) this.gatesTravel = Math.max(0, Math.min(1, this.gatesTravel + Math.sign(target - this.gatesTravel) * (dt / TRAPDOOR_TIME)));
+    if (this.gatesTravel === this.gatesApplied) return;
+    this.gatesApplied = this.gatesTravel;
+    const eased = this.gatesTravel * this.gatesTravel * (3 - 2 * this.gatesTravel);
+    // The windlasses turn with the chains: the side the chains hang from goes up as the gates rise.
+    for (const id of this.winches) {
+      const turns = this.doc?.get(id)?.winch ?? 0;
+      // The node of the part (its meshes, one per material, hang from it).
+      for (const node of (this.anchors.get(id)?.getDescendants(false) ?? []) as TransformNode[]) {
+        if (WINCH_PART.test(node.name)) node.rotationQuaternion = Quaternion.RotationAxis(Axis.X, -turns * 2 * Math.PI * eased);
+      }
+    }
+    for (const id of this.lifters) {
+      const object = this.doc?.get(id);
+      const anchor = this.anchors.get(id);
+      const frame = anchor?.getChildren((node) => node.name === "frame", true)[0] as TransformNode | undefined;
+      if (!object?.lift || !anchor || !frame) continue;
+      frame.position.y = object.lift.height * eased;
+      if (object.lift.cap === undefined) continue;
+      // What has gone wholly above the cap is no longer shown: the chains, wound in as the gate rises.
+      const cap = anchor.getAbsolutePosition().y + object.lift.cap * object.scale - 0.01;
+      for (const mesh of anchor.getChildMeshes(false)) {
+        if (!mesh.metadata?.objectId) continue;
+        mesh.computeWorldMatrix(true);
+        mesh.setEnabled(mesh.getBoundingInfo().boundingBox.minimumWorld.y < cap);
+      }
+    }
+  }
+
+  // For who walks there: the trapdoor is shut (or the map has no pit: one walks over it), wide open (its stairs
+  // are used; so is a pit without leaves), or its leaves are moving (nobody steps on its opening).
+  private trapState(): "shut" | "moving" | "open" {
+    if (!this.pits.size) return "shut";
+    if (!this.sliders.size || this.trapTravel === 1) return "open";
+    return this.trapOpen || this.trapTravel > 0 ? "moving" : "shut";
+  }
+
+  // The pit that cuts the ground: the first decor that has one.
+  private pitObject(): MapObject | null {
+    for (const id of this.pits) {
+      const pit = this.doc?.get(id);
+      if (pit?.pit) return pit;
+    }
+    return null;
+  }
+
+  // Open trapdoor: how far below the ground one stands at (x, z), on the stairs of its pit (0 outside its opening
+  // and when it is shut). The stairs go down from the -x end of the decor on the map (the loader mirrors the +x of
+  // the kit); past the steps one may reach, the last of them.
+  private pitDrop(x: number, z: number): number {
+    if (this.trapState() !== "open") return 0;
+    const pit = this.pitObject();
+    const stairs = pit?.pit?.stairs;
+    if (!pit?.pit || !stairs) return 0;
+    const cos = Math.cos(pit.ry);
+    const sin = Math.sin(pit.ry);
+    const lx = ((x - pit.x) * cos - (z - pit.z) * sin) / pit.scale;
+    const lz = ((x - pit.x) * sin + (z - pit.z) * cos) / pit.scale;
+    if (Math.abs(lx) > pit.pit.length / 2 || Math.abs(lz) > pit.pit.width / 2) return 0;
+    const step = Math.min(stairs.reach, Math.floor((pit.pit.length / 2 + lx) / stairs.tread) + 1);
+    return step * stairs.rise * pit.scale;
+  }
+
+  // Where a character standing at (x, z) goes to clear the trapdoor: just past the nearest side of its opening
+  // (null: it is not on it).
+  private pitExit(x: number, z: number): { x: number; z: number } | null {
+    const pit = this.pitObject();
+    if (!pit?.pit) return null;
+    const cos = Math.cos(pit.ry);
+    const sin = Math.sin(pit.ry);
+    const halfL = (pit.pit.length / 2) * pit.scale + WALK_RADIUS;
+    const halfW = (pit.pit.width / 2) * pit.scale + WALK_RADIUS;
+    let lx = (x - pit.x) * cos - (z - pit.z) * sin;
+    let lz = (x - pit.x) * sin + (z - pit.z) * cos;
+    if (Math.abs(lx) >= halfL || Math.abs(lz) >= halfW) return null;
+    const clear = 0.25;
+    if (halfW - Math.abs(lz) <= halfL - Math.abs(lx)) lz = (lz < 0 ? -1 : 1) * (halfW + clear);
+    else lx = (lx < 0 ? -1 : 1) * (halfL + clear);
+    return { x: pit.x + lx * cos + lz * sin, z: pit.z - lx * sin + lz * cos };
+  }
+
+  // Open trapdoor: what stops the passage around its pit. Its two long sides and the end at the foot of the stairs
+  // (one does not fall in), and the stairs themselves beyond the steps one may reach; the end at their top is free.
+  private pitObstacles(): WalkObstacle[] {
+    const pit = this.pitObject();
+    if (!pit?.pit) return [];
+    const s = pit.scale;
+    const halfL = (pit.pit.length / 2) * s;
+    const halfW = (pit.pit.width / 2) * s;
+    const stairs = pit.pit.stairs;
+    // Without stairs, or while the leaves move, the whole opening is closed off.
+    const deep = stairs && this.trapState() === "open" ? halfL - stairs.reach * stairs.tread * s - WALK_RADIUS : halfL;
+    const wall = 0.05;
+    const boxes = [
+      { minX: -halfL, maxX: halfL, minZ: halfW - wall, maxZ: halfW + wall },
+      { minX: -halfL, maxX: halfL, minZ: -halfW - wall, maxZ: -halfW + wall },
+      { minX: Math.min(halfL - wall, -deep), maxX: halfL + wall, minZ: -halfW, maxZ: halfW },
+    ];
+    return boxes.map((box) => ({
+      ...box,
+      x: pit.x,
+      z: pit.z,
+      cos: Math.cos(pit.ry),
+      sin: Math.sin(pit.ry),
+      bottom: pit.y - 100,
+      top: pit.y + 100,
+      reach: Math.hypot(halfL + wall, halfW + wall),
+    }));
+  }
+
+  // Editor: shuts the trapdoor and covers it with sand again, as before its first opening.
+  sandTrapdoor() {
+    this.setTrapdoor(false);
+    this.sandAgain = true;
+  }
+
+  // Great trapdoor, at every frame: the ground cut over its pit (the pit may have moved in the editor), and its
+  // leaves on their way, slow to start and to stop. A leaf slides inside its anchor (its "frame" moves, in the axes
+  // of the decor), so that the anchor stays where the map says: the editor reads it to move, turn and save the decor.
+  private updateTrapdoor(dt: number) {
+    if (this.sliders.size) {
+      const target = this.trapOpen ? 1 : 0;
+      if (this.trapTravel !== target) this.trapTravel = Math.max(0, Math.min(1, this.trapTravel + Math.sign(target - this.trapTravel) * (dt / TRAPDOOR_TIME)));
+      // Wide open: its sand has all fallen. Shut again in the editor: covered anew if asked.
+      if (this.trapTravel === 1) this.trapSanded = false;
+      if (this.trapTravel === 0 && this.sandAgain) {
+        this.sandAgain = false;
+        this.trapSanded = true;
+        this.trapApplied = -1;
+      }
+    }
+    // A pit without leaves has nothing to hold sand.
+    const sanded = this.trapSanded && this.sliders.size > 0;
+    const eased = this.trapTravel * this.trapTravel * (3 - 2 * this.trapTravel);
+    if (this.pits.size) {
+      let hole: Parameters<GroundPaintMaterial["setHole"]>[0] = null;
+      for (const id of this.pits) {
+        const pit = this.doc?.get(id);
+        if (!pit?.pit) continue;
+        // Under its sand, the ground is cut only over the gap between the leaves.
+        const open = sanded ? eased : 1;
+        const length = (pit.pit.length + 2 * PIT_MARGIN) * pit.scale * open;
+        const width = (pit.pit.width + 2 * PIT_MARGIN) * pit.scale;
+        const ux = Math.cos(pit.ry);
+        const uz = -Math.sin(pit.ry);
+        hole = { x: pit.x, z: pit.z, length, width, ux, uz };
+        const pouring = sanded && this.trapOpen && this.trapTravel > 0;
+        if (pouring) this.trapSand ??= new TrapSand(this.scene);
+        this.trapSand?.update({ x: pit.x, y: pit.y, z: pit.z, half: length / 2, width: (pit.pit.width / 2) * pit.scale, ux, uz }, pouring);
+        break;
+      }
+      this.groundMaterial?.setHole(hole);
+    }
+    if (this.trapTravel === this.trapApplied) return;
+    this.trapApplied = this.trapTravel;
+    // In play, what the sand hides is not drawn: so close under the ground, it would flicker through it. The whole
+    // trapdoor while it is shut under its sand, and its leaves once they have slid away. The editor keeps them, to
+    // pick and move them.
+    const playing = this.viewer || !!this.player;
+    const buried = playing && sanded && this.trapTravel === 0;
+    for (const id of this.pits) this.anchors.get(id)?.setEnabled(!buried);
+    for (const id of this.sliders) this.anchors.get(id)?.setEnabled(!buried && !(playing && this.trapTravel === 1));
+    for (const id of this.sliders) {
+      const slide = this.doc?.get(id)?.slide;
+      const anchor = this.anchors.get(id);
+      const frame = anchor?.getChildren((node) => node.name === "frame", true)[0] as TransformNode | undefined;
+      if (!slide || !anchor || !frame) continue;
+      frame.position.set(slide.x * eased, 0, slide.z * eased);
+      // Under the sand, a leaf is not picked through it.
+      if (!this.viewer) for (const mesh of anchor.getChildMeshes(false)) if (mesh.metadata?.objectId) mesh.isPickable = this.trapTravel === 0;
+    }
   }
 
   private removeAnchor(id: string) {
@@ -2855,6 +3350,16 @@ export class MapStage {
     this.anchors.delete(id);
     this.glows.get(id)?.dispose();
     this.glows.delete(id);
+    this.flickers.delete(id);
+    this.flames?.remove(id);
+    this.sliders.delete(id);
+    this.lifters.delete(id);
+    this.winches.delete(id);
+    this.trapApplied = -1;
+    if (this.pits.delete(id) && !this.pits.size) {
+      this.groundMaterial?.setHole(null);
+      this.trapSand?.stop();
+    }
     this.lampsStale = true;
     this.lampsDirty = true;
     this.litCache = null;
@@ -2863,6 +3368,16 @@ export class MapStage {
   }
 
   // --- Lumière des rives et lampes ---
+
+  // Flame of a decor that burns (see flames.ts): its foot above that of the decor, both sized with it.
+  private createFlame(object: MapObject) {
+    const flame = object.flame;
+    if (!flame || !/^#[0-9a-f]{6}$/i.test(flame.color)) return;
+    const item = CATALOG_ITEMS.get(object.asset);
+    const height = flame.height ?? (item ? item.max[1] * 0.9 : 1);
+    this.flames ??= new Flames(this.scene);
+    this.flames.set(object.id, { x: object.x, y: object.y + height * object.scale, z: object.z, color: flame.color, size: (flame.size ?? 1) * object.scale });
+  }
 
   // Lueur d'un décor allumé : un panneau tourné vers la caméra, dégradé radial additif, à la hauteur de la lampe.
   private createGlow(object: MapObject) {
@@ -2898,6 +3413,12 @@ export class MapStage {
     const at = lampPosition(object);
     glow.position.set(at.x, at.y, at.z);
     this.glows.set(object.id, glow);
+    // A decor that burns: its glow is sized with its flame, and wavers (see updateFlicker).
+    if (object.flame) {
+      const base = ((object.flame.size ?? 1) * object.scale * FLAME_GLOW) / 1.4;
+      glow.scaling.setAll(base);
+      this.flickers.set(object.id, { glow, base, phase: flamePhase(object) });
+    }
   }
 
   // Lumières qui éclairent le personnage du mode jeu : posées chaque image sur les lampes les plus proches de lui ; elles
@@ -2974,8 +3495,12 @@ export class MapStage {
     }
     const at = this.player ? { x: this.player.root.position.x, z: this.player.root.position.z } : this.focus;
     let target = this.night;
+    this.skyArena?.update(dt);
+    this.flames?.update(dt);
     if (!this.bankLighting) target = 0;
     else if (this.forcedNight !== null) target = this.forcedNight;
+    // Sky arena: both halves are in view at once, so the light does not switch from day to night with the point
+    // looked at; it stays that of a clear day, slightly dimmed (the stone of the half of Dusk is dark by itself).
     else if (this.banks && at) {
       // Contrôle de zones : une zone tenue prend la lumière de son camp (jour de l'Aube, nuit du Crépuscule) ; une zone
       // neutre garde celle de sa rive.
@@ -2984,14 +3509,40 @@ export class MapStage {
       if (owner !== null && owner !== undefined) target = owner;
       else if (bank !== BANK.water) target = bank === BANK.crepuscule ? 1 : 0;
     }
-    if (!this.lightApplied || Math.abs(target - this.night) > 1e-3) {
+    if (this.skyArena) {
+      const asked = this.skyHours ?? LEVEL_HOURS;
+      if (!this.lightApplied || Math.abs(asked.dawn - this.hours.dawn) > 1e-3 || Math.abs(asked.dusk - this.hours.dusk) > 1e-3) {
+        // Each half moves at a steady pace (at most HOUR_RATE per second), eased at the end.
+        const toward = (from: number, to: number) => {
+          const step = (to - from) * (1 - Math.exp(-3 * dt));
+          return from + Math.sign(step) * Math.min(Math.abs(step), HOUR_RATE * dt);
+        };
+        this.hours = this.lightApplied ? { dawn: toward(this.hours.dawn, asked.dawn), dusk: toward(this.hours.dusk, asked.dusk) } : { ...asked };
+        // The scene is lit by the sunset (its low sun, its long shadows); each half is graded towards its hour.
+        if (!this.lightApplied) applySkyArenaLight(this.scene, this.skyLight, this.sun, HOUR_SUNSET, this.skyAxis());
+        this.lightApplied = true;
+        this.halfGrade.dawn = hourGrade(this.hours.dawn);
+        this.halfGrade.dusk = hourGrade(this.hours.dusk);
+        this.halfNight = { dawn: darkness(this.hours.dawn), dusk: darkness(this.hours.dusk) };
+        this.halfGrade.night = this.halfNight;
+        const platform = this.platformShape();
+        const from = platform ? platform.radius - STANDS_INSET : 0;
+        this.halfGrade.stands = platform ? { from, to: from + STANDS_BLEND, stretch: platform.stretch } : undefined;
+        this.skyArena.setHours(this.hours.dawn, this.hours.dusk);
+        // The halos of the lamps follow the darkness of their half.
+        this.lampsDirty = true;
+      }
+      // The darkness where one looks (the lamps on one's character, the halos of the spells, the particles).
+      this.night = at ? this.nightAt(at.x, at.z) : (this.halfNight.dawn + this.halfNight.dusk) / 2;
+    } else if (!this.lightApplied || Math.abs(target - this.night) > 1e-3) {
       this.lightApplied = true;
       this.night += (target - this.night) * (1 - Math.exp(-1.8 * dt));
       applyBankLight(this.scene, this.skyLight, this.sun, this.night);
     }
     // Lampes les plus proches du point regardé : leur halo au sol, plus fort de nuit. La liste n'est refaite que si les
     // décors ont changé ou si le point regardé a bougé de plus de 2 m.
-    const strength = 0.25 + 0.75 * this.night;
+    // In a sky arena the light is steady and rather bright: the fires keep a strength of their own.
+    const strength = this.skyArena ? SKY_ARENA_LAMPS_DAY + SKY_ARENA_LAMPS_NIGHT * this.night : 0.25 + 0.75 * this.night;
     const moved = at && (!this.lampsAt || Math.hypot(at.x - this.lampsAt.x, at.z - this.lampsAt.z) > 2);
     if (this.lampsStale || moved) {
       this.lampsStale = false;
@@ -3000,9 +3551,9 @@ export class MapStage {
       if (at) lit.sort((a, b) => Math.hypot(lampPosition(a).x - at.x, lampPosition(a).z - at.z) - Math.hypot(lampPosition(b).x - at.x, lampPosition(b).z - at.z));
       // Nouvelles lampes : leurs halos sont renvoyés au sol ci-dessous (avec leur intensité).
       this.lampsDirty = true;
-      this.lamps = lit.slice(0, 16).map((o) => {
+      this.lamps = lit.slice(0, GROUND_LAMPS).map((o) => {
         const p = lampPosition(o);
-        return { x: p.x, z: p.z, radius: o.light!.radius, intensity: 0, color: Color3.FromHexString(o.light!.color) };
+        return { x: p.x, z: p.z, radius: o.light!.radius, intensity: 0, color: Color3.FromHexString(o.light!.color), flicker: o.flame ? flamePhase(o) : undefined };
       });
     }
     this.mark("rives·lumière");
@@ -3022,31 +3573,55 @@ export class MapStage {
       const onEdge = (v: number) => Math.max(-size, Math.min(size, v));
       this.ambience.update(at, dt, this.night, {
         height: (x, z) => (rim && outside(x, z) ? rimHeight(x, z, rim.half, rim.edge, rim.seed) : mapHeight(grids, x, z)),
-        bank: (x, z) => (rim && outside(x, z) ? (rimWet(x, z, rim.half, rim.edge) > 0.05 ? BANK.water : rim.edge.bank(onEdge(x), onEdge(z))) : banks ? bankAt(banks, map.size, x, z) : BANK.aube),
+        // A sky arena has no banks: none of their particles (pollen, butterflies, fireflies, mist).
+        bank: (x, z) => (this.skyArena ? NO_BANK : rim && outside(x, z) ? (rimWet(x, z, rim.half, rim.edge) > 0.05 ? BANK.water : rim.edge.bank(onEdge(x), onEdge(z))) : banks ? bankAt(banks, map.size, x, z) : BANK.aube),
         // Rivière peinte, ou plan d'eau de la carte s'il y en a un.
         waterSurface: (x, z) => Math.max(this.waterSurface(x, z), map.waterLevel > NO_WATER ? map.waterLevel : -Infinity),
         half: rim ? size + 18 : size,
       });
     }
     this.mark("rives·particules");
-    if (Math.abs(strength - this.lampStrength) > 1e-3 || this.lampsDirty) {
+    this.updateTrapdoor(dt);
+    this.updateGates(dt);
+    this.spectators?.update(dt);
+    // Fires waver: their glow at every frame, and their halo on the ground with it.
+    this.flickerTime += dt;
+    for (const flicker of this.flickers.values()) flicker.glow.scaling.setAll(flicker.base * (0.9 + 0.2 * flameFlicker(this.flickerTime, flicker.phase)));
+    const wavering = this.lamps.some((lamp) => lamp.flicker !== undefined);
+    const spells = this.spellLights.length > 0;
+    if (Math.abs(strength - this.lampStrength) > 1e-3 || this.lampsDirty || wavering || spells || this.spellLampsShown) {
       this.lampStrength = strength;
       this.lampsDirty = false;
-      for (const lamp of this.lamps) lamp.intensity = 0.55 * strength;
-      this.groundMaterial.setLamps(this.lamps);
-      this.rimGround?.setLamps(this.lamps);
+      this.spellLampsShown = spells;
+      // A sky arena: each lamp as strong as its half is dark.
+      for (const lamp of this.lamps) {
+        const own = this.skyArena ? SKY_ARENA_LAMPS_DAY + SKY_ARENA_LAMPS_NIGHT * this.nightAt(lamp.x, lamp.z) : strength;
+        lamp.intensity = 0.55 * own * (lamp.flicker === undefined ? 1 : 0.8 + 0.4 * flameFlicker(this.flickerTime, lamp.flicker));
+      }
+      // The spells under way, the strongest first, light the ground more where it is dark.
+      const glow = (x: number, z: number) => SPELL_GLOW_DAY + (SPELL_GLOW_NIGHT - SPELL_GLOW_DAY) * this.nightAt(x, z);
+      const lit = spells
+        ? this.spellLights
+            .sort((a, b) => b.intensity - a.intensity)
+            .slice(0, SPELL_LAMPS)
+            .map((light) => ({ x: light.x, z: light.z, radius: light.radius, intensity: light.intensity * glow(light.x, light.z), color: light.color }))
+        : [];
+      // Spells take the places of the farthest lamps of the map, only while they shine.
+      const lamps = lit.length ? [...this.lamps.slice(0, GROUND_LAMPS - lit.length), ...lit] : this.lamps;
+      this.groundMaterial.setLamps(lamps);
+      this.rimGround?.setLamps(lamps);
       for (const material of this.glowMaterials.values()) material.alpha = strength;
     }
   }
 
   // Émetteurs posés sur les décors, dans le monde (gardés tant que les décors ne changent pas).
   private emitterSources(): AmbienceSource[] {
-    this.emitterCache ??= (this.doc?.list() ?? []).filter((o) => o.emitter).map((o) => ({ kind: o.emitter!.kind, ...partPosition(o, "emitter") }));
+    this.emitterCache ??= (this.doc?.list() ?? []).filter((o) => o.emitter).map((o) => ({ kind: o.emitter!.kind, colors: emitterColors(o.emitter!.color), ...partPosition(o, "emitter") }));
     return this.emitterCache;
   }
 
   // Personnages dans l'eau : un rond autour des jambes de temps en temps à l'arrêt, à la suite en marchant (le sillage),
-  // et des éclaboussures à chaque pas en courant ; le bruit du pas dans l'eau pour son propre personnage seulement (les
+  // et des éclaboussures à chaque pas en courant ; sur le sable sec, du sable remué et un peu de poussière à chaque pas ; le bruit du pas dans l'eau pour son propre personnage seulement (les
   // autres ont leurs pas, voir GameAudio). En jeu, les autres personnages vivants sont donnés par le jeu (waders).
   waders: { id: string; position: { x: number; y: number; z: number } }[] = [];
   private wading = new Map<string, { last: { x: number; z: number } | null; ring: number; step: number; speed: number }>();
@@ -3060,6 +3635,13 @@ export class MapStage {
     for (const id of this.wading.keys()) if (!seen.has(id)) this.wading.delete(id);
   }
 
+  // Sand under the feet at (x, z): painted there, and not the stairs of the open trapdoor.
+  onSand(x: number, z: number): boolean {
+    const paint = this.paint;
+    const layer = paint?.layers.indexOf("flat-sand") ?? -1;
+    return !!paint && layer >= 0 && paint.weightSum(x, z, [layer]) > 127 && this.pitDrop(x, z) === 0;
+  }
+
   private wade(id: string, p: { x: number; y: number; z: number }, own: boolean, dt: number, ambience: Ambience, seen: Set<string>) {
     seen.add(id);
     let state = this.wading.get(id);
@@ -3070,13 +3652,21 @@ export class MapStage {
     const level = this.map && this.map.waterLevel > NO_WATER ? this.map.waterLevel : -Infinity;
     const surface = Math.max(this.waterSurface(p.x, p.z), level);
     // Les pieds sous l'eau (pas sur le pont, pas sur la berge).
-    if (!(p.y < surface - 0.05)) {
-      state.ring = state.step = state.speed = 0;
-      return;
-    }
     const speed = last ? Math.hypot(p.x - last.x, p.z - last.z) / dt : 0;
     state.speed += (Math.min(speed, 20) - state.speed) * (1 - Math.exp(-6 * dt));
     const moving = state.speed > 0.5;
+    if (!(p.y < surface - 0.05)) {
+      state.ring = 0;
+      // On dry sand (the arena): each step stirs the sand and kicks up a few grains.
+      state.step -= dt;
+      if (moving && state.step <= 0 && this.onSand(p.x, p.z)) {
+        state.step = 0.3;
+        ambience.emit("sand-print", p.x, p.y + 0.03, p.z);
+        ambience.emit("sand-kick", p.x, p.y + 0.05, p.z, 7);
+        // (Its dust is the puffs of SandDust, at each real step.)
+      }
+      return;
+    }
     // En se mettant à marcher : le prochain rond ne se fait pas attendre.
     if (moving) state.ring = Math.min(state.ring, 0.28);
     state.ring -= dt;
@@ -3093,6 +3683,12 @@ export class MapStage {
       const volume = WADE_VOLUME * Math.max(0, this.soundMix.wade ?? 1);
       void audio.playTrack(`Footstep_Water_0${Math.floor(Math.random() * 8)}`, { volume, rate: 0.94 + Math.random() * 0.12 });
     }
+  }
+
+  // A fighter fell: the spectators of a sky arena roar.
+  crowdCheer() {
+    this.ambienceAudio?.cheer();
+    this.spectators?.cheer();
   }
 
   // Ce que le personnage entend : nuit, distance à l'eau (refaite 3 fois par seconde), fontaine et brasero les plus
@@ -3115,10 +3711,10 @@ export class MapStage {
       this.riverDistance = best;
     }
     const right = camera.getDirection(Vector3.Right());
-    const nearest = (kind: string) => {
+    const nearest = (...kinds: string[]) => {
       let found = { distance: Infinity, pan: 0 };
       for (const source of this.emitterSources()) {
-        if (source.kind !== kind) continue;
+        if (!kinds.includes(source.kind)) continue;
         const dx = source.x - p.x;
         const dz = source.z - p.z;
         const distance = Math.hypot(dx, dz);
@@ -3137,7 +3733,7 @@ export class MapStage {
       night: this.heardNight,
       river: mute ? this.riverDistance : Infinity,
       fountain: mute ? nearest("spray") : far,
-      brazier: mute ? nearest("embers") : far,
+      brazier: mute ? nearest("embers", "ashes") : far,
       volume: mute,
     });
   }
@@ -3290,7 +3886,8 @@ export class MapStage {
       anchor.setParent(this.holder);
       const object = this.doc?.get(id);
       if (object) placeAnchor(anchor, object);
-      freeze(anchor, true);
+      // A leaf of the trapdoor keeps moving.
+      if (!this.sliders.has(id) && !this.lifters.has(id) && !this.winches.has(id)) freeze(anchor, true);
     }
     this.selection.clear();
     this.gizmos.attachToNode(null);
@@ -3858,7 +4455,8 @@ export class MapStage {
     if (this.scatterRules.length) saved.scatter = this.scatterRules;
     else delete saved.scatter;
     saved.starts = this.starts;
-    saved.control = this.control;
+    if (saved.skyArena) delete saved.control;
+    else saved.control = this.control;
     if (this.music.aube || this.music.crepuscule) saved.music = this.music;
     else delete saved.music;
     if (Object.keys(this.soundMix).length) saved.soundMix = this.soundMix;
@@ -3907,20 +4505,7 @@ export class MapStage {
         play.walk.push({ x: x0, z: z0, width, depth, heights: encodeBase64(new Uint8Array(heights.buffer)) });
         continue;
       }
-      if (o.collision === "none") continue;
-      play.boxes.push({
-        x: o.x,
-        z: o.z,
-        ry: o.ry,
-        minX: box.min[0] * s,
-        maxX: box.max[0] * s,
-        minZ: box.min[2] * s,
-        maxZ: box.max[2] * s,
-        bottom: o.y + box.min[1] * s,
-        top: o.y + box.max[1] * s,
-        move: o.collision === "move" || o.collision === "both",
-        sight: o.collision === "sight" || o.collision === "both",
-      });
+      play.boxes.push(...decorBoxes(o, (asset) => CATALOG_ITEMS.get(asset)));
     }
     return play;
   }
@@ -4043,8 +4628,8 @@ export class MapStage {
       return ray.intersectsMeshes(walkable);
     };
     const world = {
-      height: (x: number, z: number) => mapHeight(grids, x, z),
-      obstacles: walkObstacles(this.doc.list(), (asset) => CATALOG_ITEMS.get(asset)),
+      height: (x: number, z: number) => mapHeight(grids, x, z) - this.pitDrop(x, z),
+      obstacles: [] as readonly WalkObstacle[],
       half,
       surface: (x: number, z: number, top: number) => {
         if (!walkable.length) return null;
@@ -4056,6 +4641,16 @@ export class MapStage {
         walkable.length > 0 && cast(x, y, z, dx, 0, dz, length).some((hit) => Math.abs(hit.getNormal(true)?.y ?? 0) < WALL_NORMAL_Y),
       water: (x: number, z: number) => waterLayer >= 0 && paint.weightSum(x, z, [waterLayer]) > 127,
     };
+    // The trapdoor, once open, adds its own obstacles to those of the decors.
+    // So do the gates of the pens, until they are all the way up.
+    const bounds = (asset: string) => CATALOG_ITEMS.get(asset);
+    const decorObstacles = walkObstacles(this.doc.list(), bounds);
+    const gateObstacles = walkObstacles(this.doc.list(), bounds, true);
+    Object.defineProperty(world, "obstacles", {
+      get: () => [...decorObstacles, ...(this.gatesTravel === 1 ? [] : gateObstacles), ...(this.trapState() === "shut" ? [] : this.pitObstacles())],
+    });
+    // In play, what the sand buries is not drawn (see updateTrapdoor).
+    this.trapApplied = -1;
     this.player = new MapPlayer(this.scene, canvas, this.characters, classId, camp, start, world, onExit, onLoaded);
     // Sons d'ambiance (le clic sur « Jouer » autorise le son).
     audio.unlock();
@@ -4064,7 +4659,7 @@ export class MapStage {
     this.riverCheck = 0;
     this.heardNight = this.night;
     this.wading.clear();
-    this.ambienceAudio = new AmbienceAudio(audio.output);
+    this.ambienceAudio = new AmbienceAudio(audio.output, !!this.map?.skyArena);
     this.bankMusic = new BankMusic(audio.musicOutput, this.music);
     this.ambienceAudio.setMix(this.soundMix);
     this.bankMusic.setMix(this.soundMix);
@@ -4081,6 +4676,7 @@ export class MapStage {
     const player = this.player;
     if (!player) return;
     this.player = null;
+    this.trapApplied = -1;
     const camera = player.camera;
     this.camera.position.copyFrom(camera.globalPosition);
     this.camera.setTarget(player.root.position.clone());
@@ -4113,8 +4709,15 @@ export class MapStage {
   }
 
   dispose() {
+    this.skyArena?.dispose();
+    this.stopHalfLight?.();
+    this.flames?.dispose();
+    this.trapSand?.dispose();
+    this.spectators?.dispose();
     this.bossHandle = null;
     this.disposed = true;
+    this.trapChain?.stop();
+    this.gatesChain?.stop();
     this.bossPreview?.model.dispose();
     this.bossPreview = null;
     if (this.viewer) {
@@ -4188,7 +4791,14 @@ function placeAnchor(anchor: TransformNode, object: MapObject) {
 }
 
 // Décor haut qui coupe la vue : estompé quand il cache le personnage (voir buildFaders).
+// Decors faded together: those of a group, or one alone.
+function faderKey(object: MapObject): string {
+  return object.group ?? object.id;
+}
+
 function fades(object: MapObject): boolean {
+  // A gate that is hauled up shows and hides its own parts as it moves: it never fades.
+  if (object.lift) return false;
   if (object.collision !== "sight" && object.collision !== "both") return false;
   const item = CATALOG_ITEMS.get(object.asset);
   return !!item && (item.max[1] - item.min[1]) * object.scale >= FADE_MIN_HEIGHT;

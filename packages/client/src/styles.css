@@ -68,16 +68,13 @@ body,
   background: #3fae4f;
 }
 
-.bar-mana .bar-fill {
-  background: #3f6fd0;
-}
-
-.bar-endurance .bar-fill {
-  background: #c9a227;
-}
-
 .bar-cast .bar-fill {
   background: #b07ad6;
+}
+
+/* Cast set back by a hit (see CastBar). */
+.bar-cast.bar-pushed .bar-fill {
+  background: #f0d6ff;
 }
 
 .bar-text {
@@ -165,15 +162,16 @@ body,
   width: 52px;
   height: 52px;
   box-sizing: border-box;
-  background: rgba(10, 12, 16, 0.8);
-  border: 1px solid #555;
+  background: linear-gradient(180deg, rgba(34, 29, 22, 0.88), rgba(10, 9, 8, 0.88));
+  border: 1px solid rgba(214, 190, 134, 0.3);
   border-radius: 6px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
   cursor: pointer;
   user-select: none;
 }
 
 .slot:hover {
-  border-color: #aaa;
+  border-color: #ffe7a0;
 }
 
 .slot-icon {
@@ -191,8 +189,7 @@ body,
   position: absolute;
   top: 1px;
   left: 4px;
-  font-size: 11px;
-  font-weight: 700;
+  font: 700 11px/1.3 "Cinzel", Georgia, serif;
   color: #ffd76a;
   text-shadow: 0 0 2px #000, 0 0 3px #000;
 }
@@ -218,18 +215,13 @@ body,
   align-items: center;
   justify-content: center;
   border-radius: 5px;
-  font-size: 15px;
-  font-weight: 700;
+  font: 900 16px/1 "Cinzel", Georgia, serif;
   color: #fff;
   text-shadow: 0 0 3px #000;
 }
 
 /* États : ressource manquante (pâlie), hors de portée ou de vue (voile rouge), mauvaise position (bord rouge),
    pas de cible ou neutralisé (grisée). */
-.slot-unaffordable .slot-icon {
-  opacity: 0.35;
-}
-
 .slot-range::after {
   content: "";
   position: absolute;
@@ -1424,6 +1416,17 @@ body,
   gap: 4px;
 }
 
+/* One's own cast, dressed as the frames below it. */
+.combat-center .self-cast .bar {
+  border: 1px solid rgba(255, 215, 106, 0.4);
+  background: rgba(10, 9, 8, 0.86);
+}
+.combat-center .self-cast .bar-text {
+  font: 700 11px/16px "Cinzel", Georgia, serif;
+  letter-spacing: 0.04em;
+  text-shadow: 0 1px 2px #000, 0 0 2px #000;
+}
+
 .combat-center .self-cast {
   width: 240px;
 }
@@ -1434,10 +1437,12 @@ body,
   align-items: center;
   gap: 10px;
   padding: 7px 11px 7px 7px;
-  background: rgba(12, 15, 13, 0.78);
-  border: 1px solid rgba(255, 215, 106, 0.18);
+  background: linear-gradient(180deg, rgba(30, 25, 18, 0.86), rgba(10, 9, 8, 0.86));
+  border: 1px solid rgba(255, 215, 106, 0.38);
   border-radius: 34px 7px 7px 34px;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5);
+  box-shadow:
+    0 4px 14px rgba(0, 0, 0, 0.5),
+    inset 0 1px 0 rgba(255, 241, 196, 0.12);
   font-size: 13px;
   line-height: 1.25;
   /* Les cadres arrêtent la souris : un clic dessus ne cible pas un personnage derrière. */
@@ -1474,8 +1479,11 @@ body,
   align-items: center;
   justify-content: center;
   min-height: 74px;
-  color: #9ba59d;
-  border-style: dashed;
+  color: #b9ad92;
+  font: 700 12px/1 "Cinzel", Georgia, serif;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  border-color: rgba(255, 215, 106, 0.18);
   opacity: 0.6;
 }
 
@@ -1599,9 +1607,19 @@ body,
   overflow: hidden;
 }
 
+/* Light on the top of the bar, shade at its foot: over any of its colors. */
+.frame-bar::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.22), transparent 45%, rgba(0, 0, 0, 0.28));
+  pointer-events: none;
+}
+
 .frame-bar-text {
   position: absolute;
   inset: 0;
+  z-index: 1;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1638,8 +1656,13 @@ body,
   grid-template-columns: 150px 150px;
   gap: 4px;
   padding: 5px;
-  background: rgba(12, 15, 13, 0.78);
+  /* Dressed as the combat frames at the bottom (see .unit-card). */
+  background: linear-gradient(180deg, rgba(30, 25, 18, 0.86), rgba(10, 9, 8, 0.86));
+  border: 1px solid rgba(255, 215, 106, 0.38);
   border-radius: 7px;
+  box-shadow:
+    0 4px 14px rgba(0, 0, 0, 0.5),
+    inset 0 1px 0 rgba(255, 241, 196, 0.12);
   pointer-events: auto;
 }
 
@@ -1653,15 +1676,15 @@ body,
   border-radius: 5px;
   overflow: hidden;
   background: rgba(0, 0, 0, 0.55);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(214, 190, 134, 0.3);
   cursor: pointer;
   user-select: none;
   font-size: 11px;
   line-height: 14px;
 }
 
-.group-tile:hover {
-  border-color: rgba(255, 255, 255, 0.35);
+.group-tile:hover:not(.group-tile-target) {
+  border-color: #ffe7a0;
 }
 
 .group-tile-self {
@@ -1689,7 +1712,9 @@ body,
   position: absolute;
   inset: 0 auto 0 0;
   background: #3fae4f;
-  opacity: 0.55;
+  /* Light at the top, shade at the foot, as on the bars. */
+  box-shadow: inset 0 9px 10px -6px rgba(255, 255, 255, 0.45), inset 0 -12px 12px -6px rgba(0, 0, 0, 0.5);
+  opacity: 0.6;
   transition: width 0.1s linear;
 }
 
@@ -1715,7 +1740,7 @@ body,
 }
 
 .group-tile-name {
-  font-weight: 600;
+  font: 700 11px/14px "Cinzel", Georgia, serif;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1729,8 +1754,8 @@ body,
 
 .group-tile-key {
   margin-left: auto;
-  color: rgba(255, 255, 255, 0.6);
-  font-size: 9px;
+  color: rgba(255, 231, 160, 0.75);
+  font: 700 9px/14px "Cinzel", Georgia, serif;
   flex-shrink: 0;
 }
 
@@ -1747,7 +1772,8 @@ body,
   position: relative;
   align-self: end;
   margin-bottom: 2px;
-  font-size: 10px;
+  font-size: 11px;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
   text-shadow: 0 1px 2px #000;
   white-space: nowrap;
@@ -1758,15 +1784,6 @@ body,
 
 .group-tile-cast {
   color: #d9b8ff;
-}
-
-.group-tile-resource {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 4px;
-  background: rgba(0, 0, 0, 0.6);
 }
 
 /* En bas à droite, sous la rangée des buffs (sans la chevaucher). */
@@ -1813,6 +1830,10 @@ body,
     grid-template-columns: 120px 120px;
   }
 
+  .group-tile-name {
+    font-size: 10px;
+  }
+
   /* Le nom de classe laisse la place au nom et aux étiquettes. */
   .unit-card .unit-class {
     display: none;
@@ -1821,7 +1842,7 @@ body,
 
 .slot-active {
   border-color: #ffd76a;
-  box-shadow: 0 0 6px #ffd76a;
+  box-shadow: 0 0 9px #ffd76a, inset 0 0 6px rgba(255, 215, 106, 0.5);
 }
 
 /* Case qui enchaîne un combo (chaîne sur un bouton) : elle pulse en cyan, son icône apparaît d'un saut, et une barre
@@ -1886,9 +1907,21 @@ body,
 .game-view {
   position: absolute;
   inset: 0;
+  /* The z-index of its layers stays inside, under the HUD. */
+  isolation: isolate;
+}
+
+/* Darker corners, under every text and the whole HUD: the eye stays on the fight. A still layer, no filter to redo. */
+.game-view::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse 75% 75% at 50% 48%, transparent 55%, rgba(12, 6, 24, 0.42) 100%);
 }
 
 .world-overlay {
+  z-index: 1;
   position: absolute;
   inset: 0;
   overflow: hidden;
@@ -1913,17 +1946,15 @@ body,
   position: absolute;
   left: 0;
   top: 0;
-  font-size: 15px;
-  font-weight: 800;
+  /* The lettering of the end screen (decided on 2026-12-23), cut out by a dark outline (--ink). */
+  font: 900 17px/1.2 "Cinzel", Georgia, serif;
   white-space: nowrap;
-  text-shadow:
-    0 0 3px #000,
-    0 1px 2px #000;
+  text-shadow: var(--ink);
   will-change: transform, opacity;
 }
 
 .float-big {
-  font-size: 22px;
+  font-size: 24px;
 }
 
 .float-damageDealt {
@@ -1933,15 +1964,10 @@ body,
 /* The local player's own hits: bigger and brighter than its allies' (with a pop, see WorldOverlay). */
 .float-damageMine {
   color: #ffe066;
-  font-size: 21px;
-  font-weight: 900;
-  text-shadow:
-    0 0 3px #000,
-    0 1px 2px #000,
-    0 0 8px rgba(255, 150, 40, 0.55);
+  font-size: 23px;
 }
 .float-damageMine.float-big {
-  font-size: 30px;
+  font-size: 32px;
   color: #ffb43a;
 }
 
@@ -1954,12 +1980,16 @@ body,
 }
 
 .float-info {
-  color: #d6d6d6;
+  color: #e6dfcf;
   font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
 }
 
 .float-control {
   color: #d58bff;
+  font-size: 15px;
+  letter-spacing: 0.04em;
 }
 
 .status-indicator {
@@ -2091,11 +2121,9 @@ body,
 }
 
 .nameplate-label {
-  font-size: 13px;
-  font-weight: 700;
-  text-shadow:
-    0 0 3px #000,
-    0 1px 2px #000;
+  font: 700 13px/1.2 "Cinzel", Georgia, serif;
+  letter-spacing: 0.02em;
+  text-shadow: var(--ink);
 }
 
 .nameplate-ally .nameplate-label {
@@ -2103,7 +2131,7 @@ body,
 }
 
 .nameplate-enemy .nameplate-label {
-  color: #ff5a52;
+  color: #ff7468;
 }
 
 /* Incantation d'un ennemi sous son nom (décidé le 2026-11-21) : l'icône du sort et une barre à sa couleur. */
@@ -2264,7 +2292,11 @@ body,
 .float-text,
 .speech-bubble { z-index: 3; }
 /* Its own layer: these z-indexes stay inside the overlay, under the HUD drawn after it. */
-.world-overlay { isolation: isolate; }
+.world-overlay {
+  isolation: isolate;
+  /* Dark outline of its lettering, in shadows: text-stroke covers the letters in browsers without paint-order. */
+  --ink: 1px 0 #0c0906, -1px 0 #0c0906, 0 1px #0c0906, 0 -1px #0c0906, 0 0 3px #0c0906, 0 2px 3px rgba(0, 0, 0, 0.7);
+}
 
 .nameplate-dead {
   opacity: 0.35;
@@ -2566,8 +2598,14 @@ body,
 .home-screen {
   justify-content: space-between;
   padding: 5vh 16px 3vh;
-  /* Cadrage un peu haut : en portrait, le château et le choc central restent dans l'image. */
   background: #1d3a5c url("/home-art.webp") 50% 40% / cover no-repeat;
+}
+
+/* Held upright, only the middle of the picture shows: another one, with the clash there. */
+@media (orientation: portrait) {
+  .home-screen {
+    background-image: url("/home-art-portrait.webp");
+  }
 }
 
 /* La langue reste en haut à droite, même sur téléphone (ailleurs, elle repasse dans le flux sous 480 px). */
@@ -2686,13 +2724,6 @@ body,
 
 .home-dev-tools a {
   color: #f0b44c;
-}
-
-/* Tutoriel : sous Jouer, plus discret. */
-.home-card .home-training {
-  min-width: 200px;
-  margin-top: 4px;
-  background: rgba(12, 16, 26, 0.6);
 }
 
 /* Tutoriel en cours : le passer, en haut à droite (à la place du fil des éliminations et de l'aide). */
@@ -3145,7 +3176,12 @@ html.training-spotlight :is(.unit-card, .slot, .combat-afflictions, .group-tile,
   line-height: 18px;
 }
 
+/* The editing panel never takes more than 45% of the window: with many tracks it scrolls, and the 3D view keeps
+   its room. */
 .lab-panel {
+  flex: none;
+  max-height: 45vh;
+  overflow-y: auto;
   padding: 10px 14px 14px;
   background: rgba(10, 12, 16, 0.9);
   border-top: 1px solid rgba(255, 255, 255, 0.15);
@@ -3587,13 +3623,18 @@ html.training-spotlight :is(.unit-card, .slot, .combat-afflictions, .group-tile,
 }
 
 /* Moments d'une compétence (lanceur, impact, état, zone) */
+/* Stays at the top of the panel while it scrolls: the play button and the moments are always at hand. */
 .lab-moments {
+  position: sticky;
+  top: -10px;
+  z-index: 5;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 12px;
-  margin-bottom: 10px;
-  padding-bottom: 8px;
+  margin: -10px -14px 10px;
+  padding: 10px 14px 8px;
+  background: #0c0e13;
   border-bottom: 1px solid rgba(255, 255, 255, 0.1);
 }
 
@@ -4140,8 +4181,23 @@ html.training-spotlight :is(.unit-card, .slot, .combat-afflictions, .group-tile,
 
 .appearance-variants {
   display: inline-flex;
+  flex-wrap: wrap;
   gap: 4px;
   align-items: center;
+  min-width: 0;
+}
+
+/* The bench buttons (Compare row) keep their label on one line and wrap as a whole. */
+.appearance-variants > button {
+  white-space: nowrap;
+}
+
+/* An active bench mode is lit, so one sees which are on. */
+.appearance-variants > button.lab-tab-active,
+.appearance-abilities > button.lab-tab-active {
+  background: #3a3f4c;
+  border-color: #ffd76a;
+  color: #ffd76a;
 }
 
 .appearance-swatch {
@@ -4733,11 +4789,6 @@ html.training-spotlight :is(.unit-card, .slot, .combat-afflictions, .group-tile,
     border-left: none;
   }
 
-  .lab-panel {
-    max-height: 45vh;
-    overflow-y: auto;
-  }
-
   /* Sons communs : une ligne du tableau devient un bloc (moment, sons, détail l'un sous l'autre). */
   .common-sounds table,
   .common-sounds tbody,
@@ -5042,6 +5093,8 @@ html.touch .hud-frames { left: calc((12px + 130px + 12px) / var(--hud-scale, 1))
 
 /* Joystick flottant (voir game/TouchJoystick.ts) : la moitié gauche de l'écran, sous le reste de l'interface. */
 .joystick-zone {
+  /* Over the texts of the scene and the dark corners. */
+  z-index: 2;
   position: absolute;
   left: 0;
   top: 0;
@@ -5567,4 +5620,278 @@ html.touch .training-map {
   45% { transform: translateX(-34px); opacity: 1; }
   75% { transform: translateX(34px); opacity: 1; }
   90% { opacity: 0; }
+}
+
+/* 3v3 format: lobby (camp, class, ready). */
+.skirmish-step {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+}
+.skirmish-step h2 {
+  margin: 0;
+  font-size: 15px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  opacity: 0.8;
+}
+.skirmish-camps {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 14px;
+}
+.skirmish-camp {
+  display: grid;
+  gap: 4px;
+  min-width: 190px;
+  padding: 12px 20px;
+  color: inherit;
+  font: inherit;
+  background: rgba(10, 9, 8, 0.72);
+  border: 2px solid rgba(255, 255, 255, 0.18);
+  border-radius: 8px;
+  cursor: pointer;
+}
+.skirmish-camp strong {
+  font-size: 19px;
+}
+.skirmish-camp span {
+  font-size: 13px;
+  opacity: 0.8;
+}
+.skirmish-camp-0 strong {
+  color: #ffd76a;
+}
+.skirmish-camp-1 strong {
+  color: #b9a4ff;
+}
+.skirmish-camp-mine.skirmish-camp-0 {
+  border-color: #ffd76a;
+  background: rgba(70, 52, 12, 0.8);
+}
+.skirmish-camp-mine.skirmish-camp-1 {
+  border-color: #b9a4ff;
+  background: rgba(38, 28, 78, 0.8);
+}
+.skirmish-camp:disabled:not(.skirmish-camp-mine) {
+  opacity: 0.45;
+  cursor: default;
+}
+.skirmish-level {
+  display: grid;
+  gap: 6px;
+  margin-top: 12px;
+  text-align: center;
+}
+.skirmish-level h3 {
+  margin: 0;
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  opacity: 0.8;
+}
+.skirmish-level-choices {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+.skirmish-level-choice {
+  padding: 5px 10px;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  background: rgba(10, 9, 8, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 6px;
+  cursor: pointer;
+}
+.skirmish-level-mine {
+  border-color: #ffd76a;
+  background: rgba(70, 52, 12, 0.8);
+}
+.skirmish-level-choice:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.skirmish-level-hint {
+  margin: 0;
+  font-size: 12px;
+  opacity: 0.75;
+}
+.skirmish-starter {
+  margin: 0;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  opacity: 0.7;
+}
+/* Three narrow cards side by side on a phone. */
+html.touch .skirmish-cards .class-name { font-size: 11px; }
+html.touch .skirmish-starter {
+  font-size: 9px;
+  letter-spacing: 0;
+  text-align: center;
+}
+.skirmish-cards .lobby-abilities {
+  justify-content: center;
+}
+
+/* 3v3 format, in the match: score of the rounds, and the calls in the middle of the screen. */
+.round-score {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.round-score strong {
+  font-size: 20px;
+}
+.round-shrink {
+  margin-left: 8px;
+  color: #ff9a7a;
+}
+.round-call {
+  position: absolute;
+  top: 24%;
+  left: 50%;
+  transform: translateX(-50%);
+  font: 900 54px/1.2 "Cinzel", Georgia, serif;
+  letter-spacing: 0.06em;
+  color: #fff3d0;
+  text-shadow:
+    0 2px 0 rgba(0, 0, 0, 0.7),
+    0 0 26px rgba(0, 0, 0, 0.85);
+  white-space: nowrap;
+  pointer-events: none;
+  animation: round-call-in 0.28s ease-out;
+}
+.round-call-count {
+  font-size: 120px;
+  color: #ffd76a;
+}
+.round-call-fight,
+.round-call-won {
+  color: #ffd76a;
+}
+.round-call-lost {
+  color: #ff8d7a;
+}
+@keyframes round-call-in {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) scale(1.5);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-50%) scale(1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .round-call {
+    animation: none;
+  }
+}
+
+/* Home: the 3v3 format and the experience earned in it. */
+.home-xp {
+  margin: 6px 0 0;
+  font-size: 13px;
+  text-align: center;
+  opacity: 0.85;
+}
+.end-xp .end-big {
+  color: #ffd76a;
+}
+/* At the top of the screen: the 3v3 format has no count of survivors (decided on 2026-12-20). */
+.phase-banner.round-score {
+  padding: 4px 14px;
+  font: 700 14px/1.4 "Cinzel", Georgia, serif;
+  background: linear-gradient(180deg, rgba(30, 25, 18, 0.86), rgba(10, 9, 8, 0.86));
+  border: 1px solid rgba(255, 215, 106, 0.38);
+}
+/* 3v3: the announcement of a death right under the score of the rounds (it ends about 142 px lower), and the result
+   of the round under it, so the two never overlap (the last death of a round and its result come together). */
+.kill-announce.kill-announce-high {
+  top: 54px;
+}
+.round-call-won,
+.round-call-lost,
+.round-call-draw {
+  top: max(24%, 216px);
+}
+/* The whole lobby in one screen: smaller portraits than in the 8v8 choice. */
+.skirmish-cards {
+  grid-template-columns: repeat(3, minmax(0, 190px));
+  justify-content: center;
+}
+.skirmish-lobby.lobby-screen {
+  gap: 10px;
+}
+.skirmish-lobby .lobby-body {
+  gap: 12px;
+}
+
+/* Retouche: the points of change, one row per bone under the time bar. */
+.retouch-keys {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 4px 0;
+  max-height: 180px;
+  overflow-y: auto;
+}
+.retouch-keys-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.retouch-keys-bone {
+  flex: none;
+  width: 118px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+  font-size: 11px;
+  padding: 1px 4px;
+}
+.retouch-keys-selected .retouch-keys-bone {
+  background: #3a3f4c;
+  border-color: #ffd76a;
+  color: #ffd76a;
+}
+.retouch-keys-track {
+  position: relative;
+  flex: 1;
+  height: 14px;
+  background: #22252d;
+  border-radius: 3px;
+}
+.retouch-keys-now {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: #ffffff66;
+  pointer-events: none;
+}
+.retouch-keys-point {
+  position: absolute;
+  top: 3px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #5bd0ff;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.retouch-keys-selected .retouch-keys-point {
+  background: #ffcc33;
+}
+.retouch-keys-point:hover {
+  outline: 2px solid #fff;
 }

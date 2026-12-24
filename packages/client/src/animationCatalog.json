@@ -1064,11 +1064,11 @@
  {
   "name": "Sword_Heavy_B",
   "pack": "UAL2 (Source)",
-  "inGame": false,
+  "inGame": true,
   "loop": false,
   "category": "Combat",
   "description": "Coup d'épée lourd (variante).",
-  "usedFor": ""
+  "usedFor": "Attaque auto du Gardien du Crépuscule (brasero)"
  },
  {
   "name": "Sword_Heavy_B_Rec",
@@ -2427,6 +2427,519 @@
   "loop": false,
   "category": "Combat",
   "description": "Lance un sort à deux mains, debout (Mixamo : Standing 2H Magic Attack 01).",
+  "usedFor": ""
+ },
+ {
+  "name": "Tripo_Bow",
+  "pack": "Tripo (catalogue)",
+  "inGame": false,
+  "loop": false,
+  "category": "Attente / émote",
+  "description": "Salue en s'inclinant (Tripo : Bow).",
+  "usedFor": ""
+ },
+ {
+  "name": "Tripo_Box01",
+  "pack": "Tripo (catalogue)",
+  "inGame": false,
+  "loop": false,
+  "category": "Combat",
+  "description": "Enchaînement de coups de poing, garde de boxe (Tripo : Box 01).",
+  "usedFor": ""
+ },
+ {
+  "name": "Tripo_Box02",
+  "pack": "Tripo (catalogue)",
+  "inGame": false,
+  "loop": false,
+  "category": "Combat",
+  "description": "Autre enchaînement de boxe (Tripo : Box 02).",
+  "usedFor": ""
+ },
+ {
+  "name": "Tripo_CastASpell",
+  "pack": "Tripo (catalogue)",
+  "inGame": false,
+  "loop": false,
+  "category": "Sort / action",
+  "description": "Lance un sort (Tripo : Cast a Spell).",
+  "usedFor": ""
+ },
+ {
+  "name": "Tripo_Cheer",
+  "pack": "Tripo (catalogue)",
+  "inGame": true,
+  "loop": false,
+  "category": "Attente / émote",
+  "description": "Acclame, bras levés (Tripo : Cheer).",
+  "usedFor": "Spectateurs de l'arène"
+ },
+ {
+  "name": "Tripo_Chop",
+  "pack": "Tripo (catalogue)",
+  "inGame": false,
+  "loop": false,
+  "category": "Combat",
+  "description": "Coup de taille de haut en bas, comme à la hache (Tripo : Chop).",
+  "usedFor": ""
+ },
+ {
+  "name": "Tripo_Defeat02",
+  "pack": "Tripo (catalogue)",
+  "inGame": false,
+  "loop": false,
+  "category": "Réaction",
+  "description": "Abattu par la défaite (Tripo : Defeat 02).",
+  "usedFor": ""
+ },
+ {
+  "name": "Tripo_Dive",
+  "pack": "Tripo (catalogue)",
+  "inGame": false,
+  "loop": false,
+  "category": "Déplacement",
+  "description": "Plonge en avant (Tripo : Dive).",
+  "usedFor": ""
+ },
+ {
+  "name": "Tripo_Fall",
+  "pack": "Tripo (catalogue)",
+  "inGame": false,
+  "loop": false,
+  "category": "Réaction",
+  "description": "Tombe (Tripo : Fall).",
+  "usedFor": ""
+ },
+ {
+  "name": "Tripo_Fire",
+  "pack": "Tripo (catalogue)",
+  "inGame": false,
+  "loop": false,
+  "category": "Combat",
+  "description": "Tire avec une arme à feu (Tripo : Fire).",
+  "usedFor": ""
+ },
+ {
+  "name": "Tripo_Flee01",
+  "pack": "Tripo (catalogue)",
+  "inGame": false,
+  "loop": false,
+  "category": "Déplacement",
+  "description": "S'enfuit en courant (Tripo : Flee 01).",
+  "usedFor": ""
+ },
+ {
+  "name": "Tripo_Frightened",
+  "pack": "Tripo (catalogue)",
+  "inGame": false,
+  "loop": false,
+  "category": "Réaction",
+  "description": "Recule, effrayé (Tripo : Frightened).",
+  "usedFor": ""
+ },
+ {
+  "name": "Tripo_FrontKick01",
+  "pack": "Tripo (catalogue)",
+  "inGame": false,
+  "loop": false,
+  "category": "Combat",
+  "description": "Coup de pied de face (Tripo : Front Kick 01).",
+  "usedFor": ""
+ },
+ {
+  "name": "Tripo_HitToBody01",
+  "pack": "Tripo (catalogue)",
+  "inGame": false,
+  "loop": false,
+  "category": "Réaction",
+  "description": "Encaisse un coup au corps (Tripo : Hit to Body 01).",
+  "usedFor": ""
+ },
+ {
+  "name": "Tripo_HitToHead",
+  "pack": "Tripo (catalogue)",
+  "inGame": false,
+  "loop": false,
+  "category": "Réaction",
+  "description": "Encaisse un coup à la tête (Tripo : Hit to Head).",
+  "usedFor": ""
+ },
+ {
+  "name": "Tripo_HitToSide",
+  "pack": "Tripo (catalogue)",
+  "inGame": false,
+  "loop": false,
+  "category": "Réaction",
+  "description": "Encaisse un coup sur le côté (Tripo : Hit to Side).",
+  "usedFor": ""
+ },
+ {
+  "name": "Tripo_HitToStomach",
+  "pack": "Tripo (catalogue)",
+  "inGame": false,
+  "loop": false,
+  "category": "Réaction",
+  "description": "Encaisse un coup au ventre (Tripo : Hit to Stomach).",
+  "usedFor": ""
+ },
+ {
+  "name": "Tripo_Hurt",
+  "pack": "Tripo (catalogue)",
+  "inGame": false,
+  "loop": false,
+  "category": "Réaction",
+  "description": "Blessé, se tient en souffrant (Tripo : Hurt).",
+  "usedFor": ""
+ },
+ {
+  "name": "Tripo_Idle",
+  "pack": "Tripo (catalogue)",
+  "inGame": false,
+  "loop": true,
+  "category": "Attente / émote",
+  "description": "Attente debout (Tripo : Idle).",
+  "usedFor": ""
+ },
+ {
+  "name": "Tripo_Jump",
+  "pack": "Tripo (catalogue)",
+  "inGame": false,
+  "loop": false,
+  "category": "Déplacement",
+  "description": "Saute (Tripo : Jump).",
+  "usedFor": ""
+ },
+ {
+  "name": "Tripo_Run",
+  "pack": "Tripo (catalogue)",
+  "inGame": false,
+  "loop": true,
+  "category": "Déplacement",
+  "description": "Court (Tripo : Run).",
+  "usedFor": ""
+ },
+ {
+  "name": "Tripo_Shoot",
+  "pack": "Tripo (catalogue)",
+  "inGame": false,
+  "loop": false,
+  "category": "Combat",
+  "description": "Tire, arme pointée (Tripo : Shoot).",
+  "usedFor": ""
+ },
+ {
+  "name": "Tripo_Slash",
+  "pack": "Tripo (catalogue)",
+  "inGame": false,
+  "loop": false,
+  "category": "Combat",
+  "description": "Coup de taille en travers (Tripo : Slash).",
+  "usedFor": ""
+ },
+ {
+  "name": "Tripo_Swagger",
+  "pack": "Tripo (catalogue)",
+  "inGame": false,
+  "loop": true,
+  "category": "Déplacement",
+  "description": "Marche en roulant des épaules (Tripo : Swagger).",
+  "usedFor": ""
+ },
+ {
+  "name": "Tripo_VictoryCelebration",
+  "pack": "Tripo (catalogue)",
+  "inGame": false,
+  "loop": false,
+  "category": "Attente / émote",
+  "description": "Célèbre une victoire (Tripo : Victory Celebration).",
+  "usedFor": ""
+ },
+ {
+  "name": "Arcaniste_RevMain",
+  "pack": "Tripo (Arcaniste)",
+  "inGame": false,
+  "loop": false,
+  "category": "Sort / action",
+  "description": "Geste de l'Arcaniste généré par texte : revers de la main.",
+  "usedFor": ""
+ },
+ {
+  "name": "Arcaniste_PointeBaton",
+  "pack": "Tripo (Arcaniste)",
+  "inGame": false,
+  "loop": false,
+  "category": "Sort / action",
+  "description": "Geste de l'Arcaniste généré par texte : pointe le bâton vers l'avant.",
+  "usedFor": ""
+ },
+ {
+  "name": "Arcaniste_PaumePoussee",
+  "pack": "Tripo (Arcaniste)",
+  "inGame": false,
+  "loop": false,
+  "category": "Sort / action",
+  "description": "Geste de l'Arcaniste généré par texte : pousse la paume vers l'avant.",
+  "usedFor": ""
+ },
+ {
+  "name": "Arcaniste_Balayage",
+  "pack": "Tripo (Arcaniste)",
+  "inGame": false,
+  "loop": false,
+  "category": "Sort / action",
+  "description": "Geste de l'Arcaniste généré par texte : balaie devant lui avec le bâton.",
+  "usedFor": ""
+ },
+ {
+  "name": "Arcaniste_BatonSol",
+  "pack": "Tripo (Arcaniste)",
+  "inGame": false,
+  "loop": false,
+  "category": "Sort / action",
+  "description": "Geste de l'Arcaniste généré par texte : frappe le sol du bâton.",
+  "usedFor": ""
+ },
+ {
+  "name": "Arcaniste_Concentration",
+  "pack": "Tripo (Arcaniste)",
+  "inGame": false,
+  "loop": false,
+  "category": "Sort / action",
+  "description": "Geste de l'Arcaniste généré par texte : se concentre.",
+  "usedFor": ""
+ },
+ {
+  "name": "Arcaniste_GenouSol",
+  "pack": "Tripo (Arcaniste)",
+  "inGame": false,
+  "loop": false,
+  "category": "Sort / action",
+  "description": "Geste de l'Arcaniste généré par texte : pose un genou au sol.",
+  "usedFor": ""
+ },
+ {
+  "name": "Arcaniste_CercleAbaisse",
+  "pack": "Tripo (Arcaniste)",
+  "inGame": false,
+  "loop": false,
+  "category": "Sort / action",
+  "description": "Geste de l'Arcaniste généré par texte : trace un cercle et l'abaisse.",
+  "usedFor": ""
+ },
+ {
+  "name": "Arcaniste_PousseChargee",
+  "pack": "Tripo (Arcaniste)",
+  "inGame": false,
+  "loop": false,
+  "category": "Sort / action",
+  "description": "Geste de l'Arcaniste généré par texte : charge puis pousse vers l'avant.",
+  "usedFor": ""
+ },
+ {
+  "name": "Arcaniste_AppelCiel",
+  "pack": "Tripo (Arcaniste)",
+  "inGame": false,
+  "loop": false,
+  "category": "Sort / action",
+  "description": "Geste de l'Arcaniste généré par texte : appelle le ciel, bras levés.",
+  "usedFor": ""
+ },
+ {
+  "name": "KI_CastingDamage01",
+  "pack": "Kevin Iglesias",
+  "inGame": false,
+  "loop": false,
+  "category": "Réaction",
+  "description": "Touché pendant une incantation (Kevin Iglesias : Casting Damage 01).",
+  "usedFor": ""
+ },
+ {
+  "name": "KI_CastingEnter01",
+  "pack": "Kevin Iglesias",
+  "inGame": false,
+  "loop": false,
+  "category": "Sort / action",
+  "description": "Entre en posture d'incantation (Kevin Iglesias : Casting Enter 01).",
+  "usedFor": ""
+ },
+ {
+  "name": "KI_CastingExit01",
+  "pack": "Kevin Iglesias",
+  "inGame": false,
+  "loop": false,
+  "category": "Sort / action",
+  "description": "Sort de la posture d'incantation (Kevin Iglesias : Casting Exit 01).",
+  "usedFor": ""
+ },
+ {
+  "name": "KI_CastingIdle01",
+  "pack": "Kevin Iglesias",
+  "inGame": false,
+  "loop": true,
+  "category": "Sort / action",
+  "description": "Incantation tenue (Kevin Iglesias : Casting Idle 01).",
+  "usedFor": ""
+ },
+ {
+  "name": "KI_Idle01",
+  "pack": "Kevin Iglesias",
+  "inGame": false,
+  "loop": true,
+  "category": "Attente / émote",
+  "description": "Attente debout (Kevin Iglesias : Idle 01).",
+  "usedFor": ""
+ },
+ {
+  "name": "KI_Idle02",
+  "pack": "Kevin Iglesias",
+  "inGame": false,
+  "loop": true,
+  "category": "Attente / émote",
+  "description": "Attente debout, variante (Kevin Iglesias : Idle 02).",
+  "usedFor": ""
+ },
+ {
+  "name": "KI_Idle03",
+  "pack": "Kevin Iglesias",
+  "inGame": false,
+  "loop": true,
+  "category": "Attente / émote",
+  "description": "Attente debout, variante (Kevin Iglesias : Idle 03).",
+  "usedFor": ""
+ },
+ {
+  "name": "KI_MagicAttackCall1H01_L",
+  "pack": "Kevin Iglesias",
+  "inGame": false,
+  "loop": false,
+  "category": "Sort / action",
+  "description": "Appel magique de la main gauche : charge et lancement enchaînés (Kevin Iglesias : Magic Attack Call 1H 01 L).",
+  "usedFor": ""
+ },
+ {
+  "name": "KI_MagicAttackCall1H01_L_Cast",
+  "pack": "Kevin Iglesias",
+  "inGame": true,
+  "loop": false,
+  "category": "Sort / action",
+  "description": "Appel magique de la main gauche : le lancement seul.",
+  "usedFor": "Appel de la foi (Prêtre)"
+ },
+ {
+  "name": "KI_MagicAttackCall1H01_L_Load",
+  "pack": "Kevin Iglesias",
+  "inGame": true,
+  "loop": false,
+  "category": "Sort / action",
+  "description": "Appel magique de la main gauche : la charge seule.",
+  "usedFor": "Appel de la foi (Prêtre)"
+ },
+ {
+  "name": "KI_MagicAttackDirect1H01_L",
+  "pack": "Kevin Iglesias",
+  "inGame": false,
+  "loop": false,
+  "category": "Sort / action",
+  "description": "Sort direct de la main gauche : charge et lancement enchaînés (Kevin Iglesias : Magic Attack Direct 1H 01 L).",
+  "usedFor": ""
+ },
+ {
+  "name": "KI_MagicAttackDirect1H01_L_Cast",
+  "pack": "Kevin Iglesias",
+  "inGame": false,
+  "loop": false,
+  "category": "Sort / action",
+  "description": "Sort direct de la main gauche : le lancement seul.",
+  "usedFor": ""
+ },
+ {
+  "name": "KI_MagicAttackDirect1H01_L_Load",
+  "pack": "Kevin Iglesias",
+  "inGame": false,
+  "loop": false,
+  "category": "Sort / action",
+  "description": "Sort direct de la main gauche : la charge seule.",
+  "usedFor": ""
+ },
+ {
+  "name": "KI_MagicAttackDirect1H01_R",
+  "pack": "Kevin Iglesias",
+  "inGame": false,
+  "loop": false,
+  "category": "Sort / action",
+  "description": "Sort direct de la main droite : charge et lancement enchaînés (Kevin Iglesias : Magic Attack Direct 1H 01 R).",
+  "usedFor": ""
+ },
+ {
+  "name": "KI_MagicAttackDirect1H01_R_Cast",
+  "pack": "Kevin Iglesias",
+  "inGame": false,
+  "loop": false,
+  "category": "Sort / action",
+  "description": "Sort direct de la main droite : le lancement seul.",
+  "usedFor": ""
+ },
+ {
+  "name": "KI_MagicAttackDirect1H01_R_Load",
+  "pack": "Kevin Iglesias",
+  "inGame": false,
+  "loop": false,
+  "category": "Sort / action",
+  "description": "Sort direct de la main droite : la charge seule.",
+  "usedFor": ""
+ },
+ {
+  "name": "KI_MagicAttackDirect2H01",
+  "pack": "Kevin Iglesias",
+  "inGame": true,
+  "loop": false,
+  "category": "Sort / action",
+  "description": "Sort direct à deux mains : charge et lancement enchaînés (Kevin Iglesias : Magic Attack Direct 2H 01).",
+  "usedFor": "Colonne de lumière (Prêtre)"
+ },
+ {
+  "name": "KI_MagicAttackDirect2H01_Cast",
+  "pack": "Kevin Iglesias",
+  "inGame": false,
+  "loop": false,
+  "category": "Sort / action",
+  "description": "Sort direct à deux mains : le lancement seul.",
+  "usedFor": ""
+ },
+ {
+  "name": "KI_MagicAttackDirect2H01_Load",
+  "pack": "Kevin Iglesias",
+  "inGame": false,
+  "loop": false,
+  "category": "Sort / action",
+  "description": "Sort direct à deux mains : la charge seule.",
+  "usedFor": ""
+ },
+ {
+  "name": "KI_MagicAttackOmni01",
+  "pack": "Kevin Iglesias",
+  "inGame": false,
+  "loop": false,
+  "category": "Sort / action",
+  "description": "Sort tout autour de soi : charge et lancement enchaînés (Kevin Iglesias : Magic Attack Omni 01).",
+  "usedFor": ""
+ },
+ {
+  "name": "KI_MagicAttackOmni01_Cast",
+  "pack": "Kevin Iglesias",
+  "inGame": true,
+  "loop": false,
+  "category": "Sort / action",
+  "description": "Sort tout autour de soi : le lancement seul.",
+  "usedFor": "Onde de choc sacrée (Prêtre)"
+ },
+ {
+  "name": "KI_MagicAttackOmni01_Load",
+  "pack": "Kevin Iglesias",
+  "inGame": false,
+  "loop": false,
+  "category": "Sort / action",
+  "description": "Sort tout autour de soi : la charge seule.",
   "usedFor": ""
  }
 ]

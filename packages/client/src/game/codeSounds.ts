@@ -14,7 +14,7 @@ export interface GameCue extends CueTuning {
   sound: SoundName;
   track?: undefined;
 }
-export interface TrackCue extends CueTuning {
+interface TrackCue extends CueTuning {
   track: string;
   sound?: undefined;
 }
@@ -48,13 +48,20 @@ export const ABILITY_SOUNDS: Record<string, { cast?: Cue[]; impact?: Cue[] }> = 
   resurrect: { impact: [{ sound: "spellFantasy3" }] },
   renew: { impact: [{ sound: "spellHeal", volume: 0.7 }] },
   divineIntervention: { cast: [{ sound: "spellHeal" }], impact: [{ sound: "spellFantasy3" }] },
+  smite: { impact: [{ sound: "spellFantasy1" }] },
+  divineShield: { impact: [{ sound: "spellFantasy0" }] },
+  lightPillar: { cast: [{ sound: "spellFantasy0" }], impact: [{ sound: "spellFantasy3" }] },
+  blind: { impact: [{ sound: "spellFantasy1", rate: 1.3 }] },
+  wordOfRest: { impact: [{ sound: "spellFantasy0", rate: 0.8 }] },
+  holyShockwave: { cast: [{ sound: "spellFantasy3", rate: 1.2 }] },
+  faithCall: { impact: [{ sound: "spellHeal", rate: 1.2 }] },
+  lightStep: { cast: [{ sound: "spellFantasy1", rate: 1.4 }] },
   // Barde
   awaken: { impact: [{ sound: "spellFantasy4" }] },
   speedSong: { cast: [{ sound: "song" }] },
   secondWind: { cast: [{ sound: "song", rate: 0.85 }] },
   buffDexterity: { impact: [{ sound: "spellFantasy0" }] },
   ballad: { cast: [{ sound: "song", rate: 1.2 }] },
-  guard: { impact: [{ sound: "hitWood" }] },
   intercept: { impact: [{ sound: "hitWood" }] },
   // Shield bash (decided 2026-12-13): one heavy swing ending on a thud, instead of wood and soft hits.
   shieldBash: { impact: [{ track: "SWSH_SWING_IMPACTS_Quick_Heavy_Weapon_Swing_To_Thud_Impact_Var_01_part1" }] },
@@ -66,4 +73,12 @@ export const ABILITY_SOUNDS: Record<string, { cast?: Cue[]; impact?: Cue[] }> = 
   taunt: { cast: [{ sound: "provocation_face_me_coward_1" }] },
   rallyCry: { cast: [{ sound: "ralliement_hold_the_line" }] },
   rampart: { cast: [{ sound: "hitPlateHeavy", rate: 0.8 }, { sound: "spellFire", rate: 0.6, volume: 0.7 }] },
+  // Guardian drafts (2026-12-16): placeholders from the existing sounds, until theirs are chosen.
+  batteringRam: { cast: [{ sound: "swingHeavy" }], impact: [{ sound: "hitPlateHeavy" }] },
+  chainPull: { cast: [{ sound: "swingHeavy", rate: 1.2 }], impact: [{ sound: "hitPlateHeavy", rate: 1.2, volume: 0.8 }] },
+  protectiveLeap: { cast: [{ sound: "swingHeavy", rate: 0.8 }], impact: [{ sound: "hitWood" }] },
+  spellReflect: { cast: [{ sound: "spellFantasy1", rate: 1.3 }] },
+  sacrificeLink: { impact: [{ sound: "spellFantasy0" }] },
+  riposte: { impact: [{ sound: "hitPlateHeavy", rate: 1.2 }] },
+  weaponThrow: { cast: [{ sound: "swingHeavy", rate: 1.2 }], impact: [{ sound: "hitPlateHeavy" }] },
 };

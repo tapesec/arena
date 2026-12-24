@@ -98,4 +98,4 @@ export function followHumansAtStart(bots: readonly BotBrain[], players: Readonly
 }
 
 // Équipe sans joueur humain : temps d'attente après la préparation avant de partir explorer (secondes).
-export const BOT_TEAM_START_DELAY = 5;
+const BOT_TEAM_START_DELAY = 5;

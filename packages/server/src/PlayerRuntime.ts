@@ -1,4 +1,4 @@
-import { NO_INPUT, emptyStats, isIncapacitated, maxResource, movesBody, type ClassDef, type EffectKind, type MoveInput } from "@arena/shared";
+import { NO_INPUT, emptyStats, isIncapacitated, movesBody, type ClassDef, type EffectKind, type ForcedMoveKind, type MoveInput, type Position } from "@arena/shared";
 import type { EffectState, PlayerState } from "./state";
 
 export interface ActiveEffect {
@@ -11,7 +11,7 @@ export interface ActiveEffect {
   sourceId: string;
   // Valeur propre à l'effet, par exemple le pourcentage de ralentissement.
   value: number;
-  // Posé par un sort magique (mana) : le Cri de ralliement le retire et en protège.
+  // Posé par un sort magique : le Cri de ralliement le retire et en protège.
   magic: boolean;
   // Dégâts ou soin sur la durée (Brûlure, Renouveau) : compétence d'origine, tics déjà faits et nombre total, dégâts
   // ou soin ; value = montant par tic.
@@ -20,15 +20,38 @@ export interface ActiveEffect {
   view: EffectState;
 }
 
-// PV et ressource de départ d'un joueur selon sa classe : tout plein (mana pour les lanceurs, endurance sinon).
+// Movement imposed by the server (thrown back, hauled in by a chain, leaping): the character follows a straight line
+// at the pace given by progress, whatever its input.
+export interface ForcedMove {
+  kind: ForcedMoveKind;
+  // Top of the bell the character draws in the air (meters; 0: it stays on the ground).
+  height: number;
+  // Flat unit vector of the movement.
+  direction: { x: number; z: number };
+  elapsed: number;
+  duration: number;
+  // Meters covered along the direction after elapsed seconds, and those already asked of the character.
+  progress: (elapsed: number) => number;
+  travelled: number;
+  // Who caused it and with which ability.
+  sourceId: string;
+  abilityId: string;
+  // Knockback: seconds of stun when an obstacle stops the flight (0: none).
+  wallStun: number;
+  // Called when the movement ends by itself (a leap lands).
+  onEnd?: () => void;
+}
+
+// Starting life of a player, from its class (abilities cost nothing: only cooldowns pace them).
 export function initVitals(state: PlayerState, classDef: ClassDef) {
   state.hp = state.maxHp = classDef.maxHp;
-  if (classDef.resource === "mana") state.mana = state.maxMana = maxResource("mana");
-  else state.endurance = state.maxEndurance = maxResource("endurance");
 }
 
 // Tout ce que le serveur sait d'un joueur, y compris ce qui n'est jamais envoyé aux clients.
 export class PlayerRuntime {
+  // A summoned unit (the Arcanist's fire elementals): who summoned it. It is not a player: not counted among the
+  // standing, not announced when it dies, its damage counts for its summoner.
+  owner: string | null = null;
   input: MoveInput = NO_INPUT;
   targetId: string | null = null;
   // Temps restant avant le prochain coup d'attaque automatique.
@@ -37,10 +60,19 @@ export class PlayerRuntime {
   castTargetId: string | null = null;
   // Incantation protégée par Concentration : ni les dégâts ni le Silence ne l'interrompent.
   castProtected = false;
+  // Hits taken during the current cast, each setting it back a little less (see castPushback).
+  castPushbacks = 0;
   // Le combo se perd si la technique suivante ne part pas avant cet instant (temps de la partie, voir COMBO_WINDOW).
   comboExpiresAt = 0;
-  // Fin de la recharge commune des techniques de mêlée (voir TECHNIQUE_GCD).
-  techniqueReadyAt = 0;
+  // End of the global cooldown (game time, seconds): no other ability before it (see CombatSystem.globalCooldown).
+  globalReadyAt = 0;
+  // Ability pressed during the global cooldown, used as soon as it ends (the last press wins).
+  queuedAfterGlobal = "";
+  queuedAfterGlobalAt = 0;
+  // The direction (radians, like facing) of an aimed ability pressed during the global cooldown, and that of the
+  // last aimed ability used (what its effects follow at their release, see AbilityDef.aimed).
+  queuedAim: number | null = null;
+  aim: number | null = null;
   // Cible visée à l'appui de la technique en attente (state.queuedAbility) : en changer l'abandonne.
   queuedTargetId: string | null = null;
   // Dernière fois (temps de la partie) où il a été touché ou a agi : le Chant de vitesse ne l'accélère qu'après
@@ -48,6 +80,10 @@ export class PlayerRuntime {
   lastEngagedAt = -Infinity;
   // Instant (temps de la partie, en secondes) où chaque compétence redevient disponible.
   cooldowns = new Map<string, number>();
+  // When the cooldowns hastened by Second Wind were last told to the player (see CombatSystem.resyncCooldowns).
+  cooldownsSentAt = -Infinity;
+  // Its cooldowns were hastened by Second Wind at the last tick.
+  cooldownsHastened = false;
 
   // Compétence rechargée à l'instant now.
   isReady(abilityId: string, now: number): boolean {
@@ -62,6 +98,12 @@ export class PlayerRuntime {
   stickMoving = false;
   // Charge en cours : cible, temps écoulé, temps passé bloqué, dégâts et stun à l'arrivée.
   charge: { targetId: string; elapsed: number; stuck: number; damage: number; stun: number } | null = null;
+  // Forced movement in progress (see ForcedMove), null: none.
+  forced: ForcedMove | null = null;
+  // Last time (game time) a hit was blocked by its shield or its guard cone: opens the reactive techniques (Riposte).
+  lastBlockAt = -Infinity;
+  // Disarmed: where its weapons lie, and how close it has to come to take them back.
+  droppedWeapons: (Position & { pickupRadius: number }) | null = null;
   // Bilan de la partie (récap de l'écran de fin).
   stats = emptyStats();
   // Zone protégée autour de la zone de départ de son équipe (contrôle de zones), null : aucune protection.

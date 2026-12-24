@@ -1,4 +1,6 @@
 import { Color3 } from "@babylonjs/core/Maths/math.color";
+import { getClass } from "@arena/shared";
+import type { BoltLook } from "./boltFx";
 
 // Couleurs par "école" de magie.
 const FIRE = new Color3(1, 0.45, 0.1);
@@ -13,7 +15,7 @@ const RAGE = new Color3(1, 0.2, 0.15);
 // - projectile : une sphère lumineuse voyage du lanceur à la cible
 // - pulse : une sphère qui grossit et s'estompe sur la cible (soin, buff…)
 // - melee : un éclair bref à l'impact d'un coup spécial
-export type FxShape = "projectile" | "pulse" | "melee";
+type FxShape = "projectile" | "pulse" | "melee";
 
 export interface AbilityFx {
   color: Color3;
@@ -36,6 +38,14 @@ export const ABILITY_FX: Record<string, AbilityFx> = {
   rallyCry: { color: HOLY, shape: "pulse", area: true },
   cripplingStrike: { color: PHYSICAL, shape: "melee" },
   rampart: { color: RAGE, shape: "pulse" },
+  // Guardian drafts (2026-12-16): starting points, to tune on the animation page.
+  batteringRam: { color: PHYSICAL, shape: "melee" },
+  chainPull: { color: PHYSICAL, shape: "projectile" },
+  protectiveLeap: { color: HOLY, shape: "pulse" },
+  spellReflect: { color: ARCANE, shape: "pulse" },
+  sacrificeLink: { color: RAGE, shape: "pulse" },
+  riposte: { color: PHYSICAL, shape: "melee" },
+  weaponThrow: { color: PHYSICAL, shape: "projectile" },
   // Arcaniste
   firebolt: { color: FIRE, shape: "projectile" },
   blast: { color: FIRE, shape: "pulse", area: true },
@@ -56,6 +66,14 @@ export const ABILITY_FX: Record<string, AbilityFx> = {
   resurrect: { color: HOLY, shape: "pulse" },
   renew: { color: NATURE, shape: "pulse" },
   divineIntervention: { color: HOLY, shape: "pulse", area: true },
+  smite: { color: HOLY, shape: "pulse" },
+  divineShield: { color: HOLY, shape: "pulse" },
+  lightPillar: { color: HOLY, shape: "pulse", area: true },
+  blind: { color: HOLY, shape: "projectile" },
+  wordOfRest: { color: HOLY, shape: "projectile" },
+  holyShockwave: { color: HOLY, shape: "pulse", area: true },
+  faithCall: { color: HOLY, shape: "pulse" },
+  lightStep: { color: HOLY, shape: "pulse" },
   // Barde
   mez: { color: ARCANE, shape: "projectile" },
   awaken: { color: HOLY, shape: "pulse" },
@@ -77,6 +95,29 @@ export const ABILITY_FX: Record<string, AbilityFx> = {
   rage: { color: RAGE, shape: "pulse" },
 };
 
+// Bolt of the casters' ranged basic attack, by class (decided on 2026-12-20): yellow for the Priest, violet for the
+// Arcanist, pink for the Bard.
+export const BOLT_COLORS: Record<string, Color3> = {
+  pretre: new Color3(1, 0.85, 0.25),
+  arcaniste: new Color3(0.68, 0.32, 1),
+  barde: new Color3(1, 0.42, 0.75),
+  // Spells' own palettes: the frost of the Arcanist's Ice Wall (iceWallFx.ts), the fire of its elementals
+  // (elementalFx.ts).
+  glace: new Color3(0.45, 0.82, 1),
+  flamme: new Color3(1, 0.45, 0.1),
+  // The heals that fall from the sky (moonFx.ts).
+  soin: new Color3(0.25, 0.95, 0.45),
+  // The body of a fire elemental: deeper than its bolts, which must stand out from it.
+  elementaire: new Color3(1, 0.42, 0.08),
+};
+// Near white like a bolt's head, a body that stays on screen outshone everything (calmed on 2026-12-23).
+export const BOLT_LOOKS: Record<string, BoltLook> = { elementaire: { pale: 0.45 } };
+
+// The class throws bolts as its basic attack (see ClassDef.autoAttack.range), instead of weapon hits.
+export function shootsBolts(classId: string): boolean {
+  return !!getClass(classId)?.autoAttack.range;
+}
+
 // Durée de vol d'un projectile, en secondes : les chiffres de dégâts attendent son arrivée.
 export const PROJECTILE_TRAVEL_TIME = 0.3;
 
@@ -85,6 +126,27 @@ let tunedProjectile: (abilityId: string) => boolean | undefined = () => undefine
 
 export function setProjectileLookup(lookup: (abilityId: string) => boolean | undefined) {
   tunedProjectile = lookup;
+}
+
+// Abilities whose projectile is the caster's own weapon (see thrownWeaponFx.ts): it leaves the hand at the end of the
+// throwing gesture, not when the ability is cast.
+export const WEAPON_THROWS = new Set(["weaponThrow"]);
+
+// Length of an ability's gesture (seconds), from the tuning in use: the game's, or the tuning page's draft.
+let gestureLength: (abilityId: string) => number = () => 0;
+
+export function setGestureLengthLookup(lookup: (abilityId: string) => number) {
+  gestureLength = lookup;
+}
+
+// Seconds between the cast and the departure of the projectile: none, but for a thrown weapon (its whole gesture).
+export function launchDelay(abilityId: string): number {
+  return WEAPON_THROWS.has(abilityId) ? gestureLength(abilityId) : 0;
+}
+
+// Seconds between the cast and the arrival of the projectile: what happens on the target waits for it.
+export function projectileDelay(abilityId: string): number {
+  return launchDelay(abilityId) + PROJECTILE_TRAVEL_TIME;
 }
 
 // La compétence envoie un projectile (son effet et ses dégâts attendent son arrivée).

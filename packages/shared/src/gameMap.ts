@@ -29,9 +29,30 @@ export interface MapObject {
   walkable?: boolean;
   // Luminosité (0 à 1, absente : 1) : couleurs de la pièce assombries d'autant (une même pièce plus sombre ici).
   shade?: number;
+  // Tint: color "#rrggbb" multiplied to those of the piece (absent: its own colors), as the pale stone of the arena
+  // turned to dark slate on the side of Dusk.
+  tint?: string;
   // Lumière (lanterne, brasero) : couleur « #rrggbb » et rayon du halo au sol (m) ; plus visible de nuit (rive du
   // Crépuscule). Position de la lueur par rapport au décor (voir MapLight).
   light?: MapLight;
+  // Flame that burns on the decor (a brazier): see MapFlame.
+  flame?: MapFlame;
+  // Pit under the decor (the great trapdoor of the arena): the ground is cut over this opening, centered on the
+  // decor, "length" meters along its x axis and "width" across, for a decor at scale 1. One per map.
+  // stairs: its steps, that go down from the -x end of the opening over its whole width (rise and tread of a step
+  // in meters, at scale 1) and how many of them a character may walk down ("reach"); once the trapdoor is open, the
+  // opening is entered by these stairs only, its other sides stop the passage.
+  pit?: { length: number; width: number; stairs?: { rise: number; tread: number; reach: number } };
+  // Leaf of a trapdoor: where it goes when the trapdoor opens, in meters along its own x and z axes, for a decor at
+  // scale 1 (it slides there, and back when the trapdoor closes).
+  slide?: { x: number; z: number };
+  // Gate hauled up (the portcullis of a starting pen): how far it rises when the gates open, in meters, for a decor
+  // at scale 1. cap: height (from its foot, at scale 1) above which a part of it is no longer shown as it rises (its
+  // chains, wound in the beam they go into). Raised, it no longer stops the passage.
+  lift?: { height: number; cap?: number };
+  // Windlass of such a gate (its gantry): how many turns its turning part makes while the gates open (the mesh
+  // named "…_Treuil" of the piece, around its own x axis).
+  winch?: number;
   // Émetteur de particules posé sur le décor (fumée d'une cheminée, braises d'un brasero…), visible près du point
   // regardé. Position comme celle de la lumière.
   emitter?: MapEmitter;
@@ -42,6 +63,23 @@ export interface MapObject {
 // Rivière : part de la vitesse perdue les pieds dans l'eau (peinte en « Eau ») ; sans cumul avec un snare, le plus fort
 // compte ; pas sur le pont (décidé le 2026-11-28, voir gdd.md).
 export const WATER_SLOW = 0.4;
+
+// Outline of the platform of a sky arena, around the middle of the map: a stadium, two half circles of this radius
+// whose centers are "stretch" meters from the middle, along the line of the two starts, joined by straight sides.
+// Beyond it there is no ground: rock hangs under its edge.
+export interface SkyPlatform {
+  radius: number;
+  stretch: number;
+}
+
+// Flame that burns on a decor, a small volume the shader brings to life (see flames.ts of the client): its color "#rrggbb", its width in meters for a decor at
+// scale 1 (absent: 1; it is 1.7 times as tall), and the height of its foot above that of the decor, at scale 1 too
+// (absent: nine tenths of the height of the decor).
+export interface MapFlame {
+  color: string;
+  size?: number;
+  height?: number;
+}
 
 export interface MapLight {
   color: string;
@@ -54,11 +92,14 @@ export interface MapLight {
 }
 
 // Sortes d'émetteurs : fumée qui monte, braises qui s'envolent, feuilles mortes qui tombent, bruine d'une fontaine.
-export const MAP_EMITTER_KINDS = ["smoke", "embers", "leaves", "spray"] as const;
+// "ashes": the glowing ashes of a big fire, more of them, that fly higher and drift away.
+export const MAP_EMITTER_KINDS = ["smoke", "embers", "ashes", "leaves", "spray"] as const;
 export type MapEmitterKind = (typeof MAP_EMITTER_KINDS)[number];
 
 export interface MapEmitter {
   kind: MapEmitterKind;
+  // Color "#rrggbb" of its particles (absent: those of the kind), as the violet ashes of the fires of Dusk.
+  color?: string;
   // Position par rapport au pied du décor, dans ses axes, en mètres (comme MapLight ; height absente : son sommet).
   x?: number;
   height?: number;
@@ -143,6 +184,11 @@ export interface GameMap {
   zones: string;
   // Zones de départ ; les équipes en changent d'une partie à l'autre.
   starts: MapStart[];
+  // Sky arena (the small arena of the 3v3 format): the map is a platform floating in a sky half day, half night (day
+  // on the side of the first start), with nothing around it, and it has neither control zones, objectives nor fog of war.
+  skyArena?: boolean;
+  // Platform of a sky arena (absent: the whole square of the map): see SkyPlatform.
+  skyPlatform?: SkyPlatform;
   // Zones de contrôle et leurs stèles (absentes : DEFAULT_CONTROL).
   control?: MapControl;
   // Végétation dispersée (absente : aucune).
@@ -196,7 +242,8 @@ export const WALK_RESOLUTION = 4;
 export const WALK_NONE = -32768;
 
 // Volumes de l'ambiance sonore : multiplicateurs du volume prévu (1 : inchangé, 0 : muet, 2 : double).
-export const SOUND_MIX_KEYS = ["music", "bed", "river", "fountain", "brazier", "calls", "wade"] as const;
+// "crowd": the spectators of a sky arena, which has neither banks, river nor fountain.
+export const SOUND_MIX_KEYS = ["music", "bed", "river", "fountain", "brazier", "calls", "wade", "crowd"] as const;
 export type MapSoundMix = Partial<Record<(typeof SOUND_MIX_KEYS)[number], number>>;
 
 // Musiques des rives : identifiants des morceaux du jeu (public/music, voir scripts/build-sounds.mjs).
@@ -211,16 +258,6 @@ export const NO_WATER = -10;
 // Nombre de points par côté des grilles.
 export function gridSide(map: Pick<GameMap, "size">): number {
   return map.size + 1;
-}
-
-// Indice du point de grille le plus proche de (x, z), ou -1 hors de la carte.
-export function gridIndex(map: Pick<GameMap, "size">, x: number, z: number): number {
-  const half = map.size / 2;
-  const ix = Math.round(x + half);
-  const iz = Math.round(z + half);
-  const side = gridSide(map);
-  if (ix < 0 || iz < 0 || ix >= side || iz >= side) return -1;
-  return iz * side + ix;
 }
 
 // Grilles décodées d'une carte, prêtes à interroger.
@@ -262,14 +299,6 @@ export function mapHeight(grids: MapGrids, x: number, z: number): number {
   return (h00 * (1 - fx) + h10 * fx) * (1 - fz) + (h01 * (1 - fx) + h11 * fx) * fz;
 }
 
-// Drapeaux de zone au point de grille le plus proche (0 hors de la carte).
-export function mapZone(grids: MapGrids, x: number, z: number): number {
-  const ix = Math.round(x + grids.half);
-  const iz = Math.round(z + grids.half);
-  if (ix < 0 || iz < 0 || ix >= grids.side || iz >= grids.side) return 0;
-  return grids.zones[iz * grids.side + ix];
-}
-
 // Texte du fichier de carte : JSON indenté, un objet par ligne (fichier lisible, différences claires dans git). Écrit par
 // le bouton Enregistrer de l'éditeur.
 export function formatGameMap(map: GameMap): string {
@@ -277,11 +306,6 @@ export function formatGameMap(map: GameMap): string {
   const head = JSON.stringify(rest, null, 2).replace(/\n}$/, "");
   const body = objects.map((o) => `    ${JSON.stringify(o)}`).join(",\n");
   return `${head},\n  "objects": [\n${body}${objects.length ? "\n" : ""}  ]\n}\n`;
-}
-
-// Côté (en cases) de la peinture du sol.
-export function paintSide(map: Pick<GameMap, "size">): number {
-  return map.size * GROUND_PAINT_RESOLUTION;
 }
 
 // Poids de la peinture, couche par couche (plans de side² octets mis bout à bout), compressés (deflate) : une carte

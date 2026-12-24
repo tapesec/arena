@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { ARENA_MAP, PLAYER_RADIUS, START_ZONES, directionToInput, hasClearPath, inputToDirection, isInsideObstacle, spawnPosition, type Position } from "@arena/shared";
+import { ARENA_MAP, PLAYER_RADIUS, START_ZONES, directionToInput, hasClearPath, inputToDirection, isInsideObstacle, spawnPosition, wallBlocks, type Position } from "@arena/shared";
 import { Pathfinder } from "./Pathfinder";
 
 const pathfinder = new Pathfinder();
@@ -41,6 +41,25 @@ describe("Recherche de chemin", () => {
     const path = pathfinder.findPath(from, to)!;
     assert.ok(path, "aucun chemin trouvé");
     assertWalkable(from, path);
+  });
+
+  it("goes round an ice wall, from anywhere along it", () => {
+    const at = spawnPosition(START_ZONES[0], 0, 8);
+    const wall = { x1: at.x - 5, z1: at.z, x2: at.x + 5, z2: at.z, half: 0.4 };
+    for (const x of [-5.4, -3, 0, 2, 5.4]) {
+      const from = { x: at.x + x, z: at.z - 0.9 };
+      const to = { x: at.x + x, z: at.z + 1.5 };
+      if (!hasClearPath(from, to, PLAYER_RADIUS + 0.3)) continue;
+      const path = pathfinder.findPath(from, to, [wall])!;
+      assert.ok(path && path.length >= 2);
+      let previous: Position = from;
+      for (const point of path) {
+        assert.ok(!wallBlocks(previous, point, wall, PLAYER_RADIUS), JSON.stringify(point));
+        previous = point;
+      }
+      assert.deepEqual(path.at(-1), to);
+      assert.deepEqual(pathfinder.findPath(from, to), [to]);
+    }
   });
 });
 

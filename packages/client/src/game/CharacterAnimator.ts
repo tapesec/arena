@@ -1,5 +1,5 @@
 import type { AnimationGroup } from "@babylonjs/core/Animations/animationGroup";
-import { normalizeAngle } from "@arena/shared";
+import { CAST_PUSHBACK, normalizeAngle } from "@arena/shared";
 import { casterLength, castTimeOf, clipAt, legacyCastGesture, type AbilityAnimation, type ClassAnimationTuning, type TargetReaction } from "./abilityAnimations";
 import type { PlayingAbility } from "./abilityEffects";
 import type { CharacterAnimationSet } from "./characterAssets";
@@ -37,7 +37,99 @@ const WALK: Record<number, Gait> = {
 // où ses bras pendent librement (voir armSpread.ts).
 export function relaxedAnimations(idle: string): Set<string> {
   const gaits = [...Object.values(RUN), ...Object.values(WALK), SPRINT].map((g) => g.name);
-  return new Set([idle, ...gaits, ROOT_WALK]);
+  return new Set([idle, ...gaits, ROOT_WALK, PACIFIED_RUN]);
+}
+
+// The clips a class plays in the game, by theme, each with what it is played for (for the editor's « Retouche »
+// tab). abilityName gives the name shown for an ability id.
+interface UsedClip {
+  clip: string;
+  uses: string[];
+}
+export interface ClipTheme {
+  theme: string;
+  clips: UsedClip[];
+}
+export interface UsedAnimationsOptions {
+  // Name shown for an ability id.
+  abilityName?: (id: string) => string;
+  // The abilities of the class (its kit), the gestures tuned on the tuning page for this class, and for every class
+  // (their impact reactions play on anyone hit).
+  classAbilities?: readonly string[];
+  tuning?: ClassAnimationTuning;
+  allTuning?: Record<string, ClassAnimationTuning>;
+  // Ranged auto-attack: the shot gesture over the pose (shotGesture.ts).
+  shotClip?: string;
+}
+export function playedAnimations(set: CharacterAnimationSet, options: UsedAnimationsOptions = {}): ClipTheme[] {
+  const name = options.abilityName ?? ((id: string) => id);
+  const tuning = options.tuning ?? {};
+  // Each clip once, in the theme where it is first met, with all its uses.
+  const themeOf = new Map<string, string>();
+  const themes = new Map<string, Map<string, string[]>>();
+  for (const theme of ["Repos", "Déplacement", "Combat", "Sorts", "Réactions", "États"]) themes.set(theme, new Map());
+  const add = (theme: string, clip: string | undefined, use: string) => {
+    if (!clip) return;
+    const home = themeOf.get(clip) ?? theme;
+    themeOf.set(clip, home);
+    const clips = themes.get(home)!;
+    const uses = clips.get(clip) ?? [];
+    if (!uses.includes(use)) uses.push(use);
+    clips.set(clip, uses);
+  };
+  add("Repos", set.idle, "pose de repos");
+  const directions = ["avant", "avant droite", "droite", "arrière droite", "arrière", "arrière gauche", "gauche", "avant gauche"];
+  const sector = (k: number) => directions[(k + 8) % 8];
+  for (const [k, gait] of Object.entries(RUN)) add("Déplacement", gait.name, `course ${sector(Number(k))}`);
+  for (const [k, gait] of Object.entries(WALK)) add("Déplacement", gait.name, `marche ${sector(Number(k))}`);
+  add("Déplacement", SPRINT.name, "sprint");
+  if (options.shotClip) add("Combat", options.shotClip, "auto-attaque (tir)");
+  else for (const clip of set.attacks) add("Combat", clip, "auto-attaque");
+  // Abilities: the tuned gesture first (what the game plays), else the one declared with the class.
+  const ids = new Set([...(options.classAbilities ?? []), ...Object.keys(set.abilities), ...Object.keys(tuning)]);
+  ids.delete("default");
+  ids.delete("chargeImpact");
+  let fallback = false;
+  let commonCast = false;
+  for (const id of ids) {
+    const castTime = castTimeOf(id);
+    const theme = castTime > 0 ? "Sorts" : "Combat";
+    const tuned = tuning[id];
+    if (tuned) {
+      tuned.clips.forEach((clip, i) => add(theme, clip.animation, tuned.clips.length > 1 ? `${name(id)} (${i + 1})` : name(id)));
+      continue;
+    }
+    const gesture = castTime > 0 ? set.castGestures?.[id] : undefined;
+    if (gesture) {
+      add("Sorts", gesture.animation, name(id));
+      continue;
+    }
+    if (castTime > 0) {
+      if (set.casts?.[id]) add("Sorts", set.casts[id], `incantation : ${name(id)}`);
+      else commonCast = true;
+    }
+    if (set.abilities[id]) add(theme, set.abilities[id], name(id));
+    else if (set.abilities[id] === undefined) fallback = true;
+  }
+  if (set.abilities.chargeImpact) add("Combat", set.abilities.chargeImpact, `${name("charge")} (impact)`);
+  if (fallback) add("Combat", set.abilities.default, "compétence sans geste propre");
+  add("Combat", set.stances?.charge, `${name("charge")} (course)`);
+  add("Combat", set.stances?.rampart, `${name("rampart")} (garde)`);
+  add("Combat", ROLL_CLIP, "roulade");
+  if (commonCast) add("Sorts", CAST_LOOP, "incantation commune");
+  const reactions: Record<Reaction, string> = { light: "coup léger reçu", heavy: "coup lourd reçu", stun: "projeté (étourdi)", block: "coup paré" };
+  for (const [reaction, clip] of Object.entries(REACTIONS)) add("Réactions", clip, reactions[reaction as Reaction]);
+  for (const entries of Object.values(options.allTuning ?? {})) {
+    for (const [id, entry] of Object.entries(entries)) add("Réactions", entry.impact?.reaction?.animation, `${name(id)} (reçu)`);
+  }
+  add("Réactions", DEATH, "mort");
+  add("États", STUN_GETUP, "étourdi : se relève");
+  add("États", STUN_LOOP, "étourdi");
+  add("États", ROOT_WALK, "entravé (marche)");
+  add("États", PACIFIED_RUN, "apaisé (course)");
+  return [...themes]
+    .filter(([, clips]) => clips.size)
+    .map(([theme, clips]) => ({ theme, clips: [...clips].map(([clip, uses]) => ({ clip, uses })) }));
 }
 
 // Bonus de vitesse en avançant tout droit : au-delà de SPRINT_THRESHOLD (m/s), le personnage sprinte (même mesure).
@@ -57,7 +149,7 @@ const MOVING_SPEED = 0.6;
 const BLENDING_SPEED = 0.12;
 
 // Incantation par défaut ; une classe peut en donner une autre pour certains sorts (CharacterAnimationSet.casts).
-const CAST_LOOP = "Spell_Simple_Idle_Loop";
+export const CAST_LOOP = "Spell_Simple_Idle_Loop";
 // Vitesse de lecture de la course de Charge (le personnage va six fois plus vite qu'en courant).
 const CHARGE_RUN_RATE = 1.6;
 const DEATH = "Death01";
@@ -74,6 +166,10 @@ const STUN_LOOP = "Zombie_Idle_Loop";
 // Root : marche entravée tant que la vitesse n'est pas revenue (vitesse d'enregistrement mesurée comme la marche).
 const ROOT_WALK = "Zombie_Walk_Fwd_Loop";
 const ROOT_WALK_SPEED = 1.6;
+// Pacified (Word of Rest): staggering run whenever the character moves, whatever the direction (played backwards to
+// back away). Its pace is not slowed: recorded speed taken as the forward jog's.
+const PACIFIED_RUN = "Zombie_Run_Fwd_Loop";
+const PACIFIED_RUN_SPEED = 5.36;
 
 // Réactions aux coups reçus.
 export type Reaction = "light" | "heavy" | "stun" | "block";
@@ -92,8 +188,12 @@ export interface AnimationInput {
   castAbility: string;
   castElapsed: number;
   castDuration: number;
+  // Number of the cast (see the server's castSeq); without it (labs), a big drop of the elapsed time means a new cast.
+  castSeq?: number;
   stunned: boolean;
   rooted: boolean;
+  // Under Word of Rest: staggering run while moving.
+  pacified?: boolean;
   // Charge du Gardien : course rapide.
   charging: boolean;
   // Rempart du Gardien : en garde derrière le bouclier pendant tout l'effet.
@@ -103,8 +203,15 @@ export interface AnimationInput {
   right: number;
 }
 
+// Seconds of its gesture a cast-time spell plays when it leaves without a cast seen before.
+const INSTANT_GESTURE = 0.6;
+
 // Choisit l'animation à jouer selon l'état du personnage, avec un fondu entre deux animations.
 // Les actions ponctuelles (coup, compétence) passent devant tant qu'elles durent, même en mouvement.
+// Roll of the animation library, and how long it lasts (s).
+const ROLL_CLIP = "Roll";
+export const ROLL_SECONDS = 1.467;
+
 export class CharacterAnimator {
   private current: AnimationGroup | null = null;
   private currentKey = "";
@@ -142,7 +249,7 @@ export class CharacterAnimator {
   } | null = null;
   private runs = 0;
   // Incantation vue à la mise à jour précédente, pour reconnaître une nouvelle incantation du même sort.
-  private lastCast = { abilityId: "", elapsed: 0 };
+  private lastCast: { abilityId: string; elapsed: number; seq?: number } = { abilityId: "", elapsed: 0 };
   // When the cast clock last moved (performance clock, seconds).
   private castMovedAt = 0;
 
@@ -156,6 +263,11 @@ export class CharacterAnimator {
       group.enableBlending = true;
       group.blendingSpeed = BLENDING_SPEED;
     }
+  }
+
+  // A roll out of the way (the trapdoor of the arena opens under the feet), the same for every class.
+  roll(rate = 1) {
+    this.playAction(ROLL_CLIP, "ability", rate);
   }
 
   // Coup d'auto-attaque : les animations du set défilent à tour de rôle.
@@ -198,7 +310,9 @@ export class CharacterAnimator {
       // soit visible), il reprend à l'instant du départ du sort.
       const sequence = this.sequence;
       if (sequence && sequence.abilityId === abilityId && !sequence.released) sequence.released = true;
-      else this.startSequence(abilityId, gesture, now - castTime, true);
+      // No cast seen either when the spell was instant (fervour of Smite): the end of the gesture is played, long
+      // enough to be read.
+      else this.startSequence(abilityId, gesture, now - Math.max(0, castTime - INSTANT_GESTURE), true);
       return;
     }
     const tuned = castTime > 0 ? undefined : this.tuning[abilityId];
@@ -240,12 +354,13 @@ export class CharacterAnimator {
 
   // Reaction tuned on the tuning page for an ability's impact: same rules as a hit taken, except that a stunned
   // character keeps its stance.
-  reactTuned(reaction: TargetReaction) {
+  // each: the reaction of one strike among several close ones (Smite): it restarts, whatever the last one.
+  reactTuned(reaction: TargetReaction, each = false) {
     const now = performance.now() / 1000;
     if (this.stunned) return;
     if (this.action?.isPlaying && this.actionKind === "ability") return;
     if (this.performingAbility) return;
-    if (now - this.lastReaction < REACTION_INTERVAL) return;
+    if (!each && now - this.lastReaction < REACTION_INTERVAL) return;
     this.lastReaction = now;
     this.playAction(reaction.animation, "reaction", reaction.rate, reaction.start, reaction.end);
   }
@@ -318,6 +433,14 @@ export class CharacterAnimator {
       if (this.sector === -4) this.sector = 4;
     }
     const sector = this.sector;
+    if (input.pacified && this.animations.has(PACIFIED_RUN)) {
+      this.sprinting = false;
+      // Never slower than half its pace: a slow stagger would look like the rooted walk.
+      const rate = this.set.mounted ? 1 : Math.min(Math.max(speed / PACIFIED_RUN_SPEED, 0.5), MAX_GAIT_RATE);
+      if (Math.abs(sector) >= 3) this.play(PACIFIED_RUN, true, -rate, `${PACIFIED_RUN}:backward`);
+      else this.play(PACIFIED_RUN, true, rate);
+      return;
+    }
     const run = RUN[sector];
     // Même marge entre marche et course.
     const threshold = run.speed * RUN_THRESHOLD * (this.walking ? 1 + GAIT_MARGIN : 1 - GAIT_MARGIN);
@@ -325,7 +448,7 @@ export class CharacterAnimator {
     // Rooté et encore lent, en avançant ou en reculant : marche entravée (jouée à l'envers pour reculer).
     if (walking && input.rooted && Math.abs(sector) !== 2) {
       const backward = Math.abs(sector) >= 3;
-      const rate = Math.min(speed / ROOT_WALK_SPEED, MAX_GAIT_RATE);
+      const rate = this.set.mounted ? 1 : Math.min(speed / ROOT_WALK_SPEED, MAX_GAIT_RATE);
       if (backward) this.play(ROOT_WALK, true, -rate, `${ROOT_WALK}:backward`);
       else this.play(ROOT_WALK, true, rate);
       return;
@@ -334,7 +457,7 @@ export class CharacterAnimator {
     const sprintThreshold = SPRINT_THRESHOLD * (this.sprinting ? 1 - GAIT_MARGIN : 1 + GAIT_MARGIN);
     this.sprinting = sector === 0 && speed > sprintThreshold;
     const gait = walking ? WALK[sector] : this.sprinting ? SPRINT : run;
-    this.play(gait.name, true, Math.min(speed / gait.speed, MAX_GAIT_RATE), gait.name, true);
+    this.play(gait.name, true, this.set.mounted ? 1 : Math.min(speed / gait.speed, MAX_GAIT_RATE), gait.name, true);
   }
 
   dispose() {}
@@ -345,13 +468,16 @@ export class CharacterAnimator {
     const now = performance.now() / 1000;
     const casting = input.alive ? input.castAbility : "";
     const entry = casting ? this.castGesture(casting) : null;
-    // Nouvelle incantation : un autre sort, ou le même relancé (son temps écoulé repart de zéro).
-    const fresh = casting !== this.lastCast.abilityId || input.castElapsed + 0.05 < this.lastCast.elapsed;
+    // New cast: another spell, or the same one cast again (its elapsed time back to zero). A hit sets a cast back by
+    // at most CAST_PUSHBACK: a smaller step back is the same cast going on (the gesture re-syncs below).
+    const fresh =
+      casting !== this.lastCast.abilityId ||
+      (input.castSeq !== undefined ? input.castSeq !== this.lastCast.seq : input.castElapsed + CAST_PUSHBACK + 0.05 < this.lastCast.elapsed);
     // The cast clock stops when the server does (finale announcement, Kraken intro): the gesture then holds where the
     // cast is instead of re-syncing back again and again (its sounds restarting).
     if (fresh || input.castElapsed !== this.lastCast.elapsed) this.castMovedAt = now;
     const frozen = !!casting && now - this.castMovedAt > CAST_FROZEN_AFTER;
-    this.lastCast = { abilityId: casting, elapsed: input.castElapsed };
+    this.lastCast = { abilityId: casting, elapsed: input.castElapsed, seq: input.castSeq };
     // Le temps d'incantation reçu peut différer du temps normal : l'horloge suit la progression de l'incantation.
     const castClock = input.castElapsed * (castTimeOf(casting) / Math.max(input.castDuration, 0.1));
     if (entry && fresh) this.startSequence(casting, entry, now - castClock, false);

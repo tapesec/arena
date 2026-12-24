@@ -666,6 +666,13 @@
         "ElevenLabs/provocation_face_me_coward_1.mp3"
       ]
     },
+    "traitLanceur": {
+      "label": "Trait de l'Arcaniste et du Prêtre (attaque de base, ElevenLabs)",
+      "category": "Sorts",
+      "files": [
+        "ElevenLabs/arcaniste_trait.mp3"
+      ]
+    },
     "ralliement_hold_the_line": {
       "label": "« Hold the line! » (Cri de ralliement, ElevenLabs)",
       "category": "Voix Gardien",
@@ -700,6 +707,27 @@
       "category": "Sorts",
       "files": [
         "Sonniss GDC 2026/Epic Stock Media - Elemental Mutation Whooshes and Impacts/FIREWhsh_Whoosh Fire Deep Growl Monster Saturated Crisp 03_ESM_EMWI.wav"
+      ]
+    },
+    "fanfareAube": {
+      "label": "Début d'une manche 3v3 pour l'Aube (fanfare, ElevenLabs)",
+      "category": "Interface et partie",
+      "files": [
+        "ElevenLabs/fanfare_aube.mp3"
+      ]
+    },
+    "fanfareCrepuscule": {
+      "label": "Début d'une manche 3v3 pour le Crépuscule (ElevenLabs)",
+      "category": "Interface et partie",
+      "files": [
+        "ElevenLabs/fanfare_crepuscule.mp3"
+      ]
+    },
+    "corDeGuerre": {
+      "label": "Cor de guerre, de temps en temps pendant une manche 3v3 (ElevenLabs)",
+      "category": "Interface et partie",
+      "files": [
+        "ElevenLabs/cor_de_guerre.mp3"
       ]
     }
   }

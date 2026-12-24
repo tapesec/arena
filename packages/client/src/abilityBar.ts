@@ -19,12 +19,11 @@ export function abilityColor(abilityId: string): string {
   return ABILITY_FX[abilityId]?.color.toHexString() ?? "#ffffff";
 }
 
-// Lignes de détail de l'infobulle : coût, temps d'incantation, portée, recharge.
-// self : pour le chant en cours (couper est gratuit) et le Buff dextérité (incantation plus rapide).
+// Lignes de détail de l'infobulle : temps d'incantation, portée, recharge.
+// self : pour le chant en cours et le Buff dextérité (incantation plus rapide).
 export function abilityDetails(ability: AbilityDef, self?: SelfFrame): string[] {
   const details: string[] = [];
   if (self?.song === ability.id) details.push(t("ability.stopSong"));
-  else if (ability.cost > 0) details.push(t("ability.cost", { cost: ability.cost, resource: t(ability.resource === "mana" ? "ability.costMana" : "ability.costEndurance") }));
   const dexterity = self?.effects.some((e) => e.kind === "buffDexterity") ? DEXTERITY_FACTOR : 1;
   const castTime = Math.round(ability.castTime * dexterity * 100) / 100;
   details.push(ability.melee ? t("ability.nextSwing") : ability.castTime > 0 ? t("ability.castTime", { seconds: format(castTime) }) : t("ability.instant"));

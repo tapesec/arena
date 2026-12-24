@@ -38,6 +38,19 @@ export interface OverlayDef {
   count: number;
   radius: number;
   speed: number;
+  // Ronde, a drawing that flies (the dove of Word of Rest): mirrored so that it faces the way it travels on screen
+  // (faceTravel; facesLeft: the drawing looks left), and its height squeezed in time like a wing beat (flap: share of
+  // the height, flapSpeed: beats per second).
+  faceTravel: boolean;
+  facesLeft: boolean;
+  flap: number;
+  flapSpeed: number;
+  // Meters it rises while it fades out (the dove flies away).
+  leaveRise: number;
+  // Ronde: each one shrinks and dims in turn, out of step with the others (twinkle: share of its size lost at the
+  // lowest, twinkleSpeed: times per second), like sparks of light that blink.
+  twinkle: number;
+  twinkleSpeed: number;
   // Monte : un nouveau toutes les interval secondes, qui vit life secondes en montant de rise mètres par seconde,
   // en ondulant de drift mètres sur le côté, et grandit jusqu'à growth fois sa taille.
   interval: number;
@@ -74,6 +87,13 @@ export const DEFAULT_OVERLAY: OverlayDef = {
   count: 3,
   radius: 0.45,
   speed: 4,
+  faceTravel: false,
+  facesLeft: false,
+  flap: 0,
+  flapSpeed: 3,
+  leaveRise: 0,
+  twinkle: 0,
+  twinkleSpeed: 2,
   interval: 0.5,
   life: 1.5,
   rise: 0.4,
@@ -162,6 +182,67 @@ export const BUILTIN_OVERLAYS: Record<string, OverlayDef> = {
     rise: 0.45,
     drift: 0.25,
     growth: 1.2,
+  },
+  // Disarmed (the Guardian's Riposte): a sword in a red "forbidden" sign above the head (icons/disarmed.svg).
+  disarmed: {
+    ...DEFAULT_OVERLAY,
+    label: "Désarmé (épée barrée)",
+    text: "icon:disarmed",
+    color: "#ff4a3a",
+    outline: "#1a0605",
+    outlineWidth: 0.07,
+    size: 34,
+    screen: true,
+    bob: 0.05,
+    bobSpeed: 1.4,
+    pulse: 0.12,
+    pulseSpeed: 1.4,
+  },
+  // Pacified (the Priest's Word of Rest): a white dove gliding in a circle above the head, that flies away when the
+  // effect ends (icons/wordOfRest.svg).
+  peaceDove: {
+    ...DEFAULT_OVERLAY,
+    label: "Colombe qui plane",
+    text: "icon:wordOfRest",
+    color: "#ffffff",
+    outline: "#b8892a",
+    outlineWidth: 0.05,
+    size: 0.4,
+    layout: "orbit",
+    count: 1,
+    radius: 0.4,
+    speed: 1.8,
+    faceTravel: true,
+    flap: 0.22,
+    flapSpeed: 2.6,
+    leaveRise: 1.4,
+    appear: 0.3,
+    appearScale: 0.3,
+    fadeIn: 0.2,
+    fadeOut: 0.7,
+    bob: 0.06,
+    bobSpeed: 0.7,
+  },
+  // Blinded (the Priest's Blind): three white sparks of light that blink in turn above the head, like the spots left
+  // by a flash. Unlike the stars of the stun: white, four-pointed, nearly still.
+  dazzle: {
+    ...DEFAULT_OVERLAY,
+    label: "Éclats éblouissants",
+    text: "✦",
+    color: "#ffffff",
+    outline: "#ffd86a",
+    outlineWidth: 0.06,
+    size: 0.3,
+    layout: "orbit",
+    count: 3,
+    radius: 0.3,
+    speed: 0.6,
+    twinkle: 0.75,
+    twinkleSpeed: 1.6,
+    appear: 0.12,
+    appearScale: 0.2,
+    fadeIn: 0.08,
+    fadeOut: 0.3,
   },
   question: {
     ...DEFAULT_OVERLAY,
@@ -297,7 +378,11 @@ export class Overlays2D {
     const fadeIn = def.fadeIn > 0 ? Math.min(1, age / def.fadeIn) : 1;
     const fadeOut = live.fading === null ? 1 : Math.max(0, 1 - live.fading / Math.max(def.fadeOut, 1e-3));
     const pulse = 1 - def.pulse * (0.5 - 0.5 * Math.cos(age * def.pulseSpeed * Math.PI * 2));
-    const bob = def.bob * Math.sin(age * def.bobSpeed * Math.PI * 2) + def.lift;
+    // Flying away: it rises as it fades out, most of the way while it is still well visible.
+    const leaving = def.leaveRise * (1 - fadeOut ** 2);
+    const bob = def.bob * Math.sin(age * def.bobSpeed * Math.PI * 2) + def.lift + leaving;
+    // Wing beat: the height squeezed in time.
+    const beat = 1 - def.flap * (0.5 - 0.5 * Math.cos(age * def.flapSpeed * Math.PI * 2));
     const visibility = Math.min(fadeIn, def.layout === "rise" ? 1 : fadeOut) * pulse;
     const at = live.overlay.at;
 
@@ -325,23 +410,35 @@ export class Overlays2D {
       }
       return;
     }
+    // Screen right, on the ground plane: which way a drawing that faces its travel must look.
+    const camera = def.faceTravel ? this.scene.activeCamera : null;
+    const right = camera ? camera.getDirection(Vector3.RightReadOnly) : null;
     live.items.forEach((item) => {
+      let mirror = 1;
       if (def.layout === "orbit") {
         // Tournés vers la caméra, ils sont placés un à un sur leur cercle, avec une légère ondulation.
         const angle = item.phase * Math.PI * 2 + age * def.speed;
+        if (right) {
+          // Travel along the circle, seen from the camera: to the right of the screen or to the left.
+          const toRight = (-Math.sin(angle) * right.x + Math.cos(angle) * right.z) * Math.sign(def.speed || 1) >= 0;
+          mirror = toRight === def.facesLeft ? -1 : 1;
+        }
         this.position.set(
           at.x + Math.cos(angle) * def.radius * appear,
           at.y + Math.sin(angle * 2) * 0.05 + bob,
           at.z + Math.sin(angle) * def.radius * appear,
         );
       } else this.position.set(at.x, at.y + bob, at.z);
-      this.place(item, def, this.position, appear);
-      item.mesh.visibility = visibility;
+      // Each one blinks in turn: smaller and dimmer at its lowest.
+      const low = def.twinkle * (0.5 - 0.5 * Math.cos((age * def.twinkleSpeed + item.phase) * Math.PI * 2));
+      this.place(item, def, this.position, appear * (1 - low), mirror, beat);
+      item.mesh.visibility = visibility * (1 - low * 0.6);
     });
   }
 
   // Pose un exemplaire, à sa taille en mètres, ou à sa taille à l'écran (selon sa distance à la caméra).
-  private place(item: Item, def: OverlayDef, position: Vector3, scale: number) {
+  // mirror: -1 flips the drawing left to right; squeeze: share of its height kept (wing beat).
+  private place(item: Item, def: OverlayDef, position: Vector3, scale: number, mirror = 1, squeeze = 1) {
     item.mesh.position.copyFrom(position);
     let height = def.size;
     if (def.screen) {
@@ -355,7 +452,8 @@ export class Overlays2D {
       }
     }
     // La hauteur réglée est celle des lettres : la texture est plus haute (marges, police à 80 %, majuscule à ~70 %).
-    item.mesh.scaling.setAll(height * scale * LETTER_TO_BOX * item.box);
+    const side = height * scale * LETTER_TO_BOX * item.box;
+    item.mesh.scaling.set(side * mirror, side * squeeze, side);
   }
 
   private dropItem(live: Live, item: Item) {
@@ -403,13 +501,50 @@ export class Overlays2D {
   }
 }
 
+// An overlay shows an icon of the game instead of a text when its text is "icon:<name>" (the name of a file of
+// src/icons, without .svg): same color, outline and size settings. The icons are handed over by the page (see
+// overlayIcons.ts), since this module is also loaded by the tests, outside a browser.
+let iconLookup: (name: string) => string | null = () => null;
+export function setOverlayIcons(lookup: (name: string) => string | null) {
+  iconLookup = lookup;
+}
+const ICON_TEXT = /^icon:([\w-]+)$/;
+
+// A path of an icon: its own color when the file gives one (currentColor: the overlay's), and where it stands.
+interface IconPath {
+  d: string;
+  fill: string | null;
+  x: number;
+  y: number;
+  scale: number;
+}
+
+// Paths of an icon and the side of its square view box, or null when the text names no known icon.
+function iconOf(text: string): { paths: IconPath[]; side: number } | null {
+  const name = ICON_TEXT.exec(text.trim())?.[1];
+  const svg = name ? iconLookup(name) : null;
+  if (!svg) return null;
+  const paths = [...svg.matchAll(/<path\s([^>]*)>/g)].flatMap(([, attributes]) => {
+    const d = /(?:^|\s)d="([^"]+)"/.exec(attributes)?.[1];
+    if (!d) return [];
+    const fill = /(?:^|\s)fill="([^"]+)"/.exec(attributes)?.[1];
+    // The only placement the icons use: transform="translate(x y) scale(s)".
+    const placed = /transform="translate\(([\d.-]+) ([\d.-]+)\) scale\(([\d.]+)\)"/.exec(attributes);
+    const [x, y, scale] = placed ? [Number(placed[1]), Number(placed[2]), Number(placed[3])] : [0, 0, 1];
+    return [{ d, fill: fill && fill !== "currentColor" ? fill : null, x, y, scale }];
+  });
+  const side = Number(/viewBox="0 0 ([\d.]+)/.exec(svg)?.[1] ?? 512);
+  return paths.length ? { paths, side } : null;
+}
+
 // Texte dessiné sur une texture transparente, à la hauteur TEXT_HEIGHT, avec son contour.
 function drawText(scene: Scene, def: OverlayDef, text: string): { texture: DynamicTexture; aspect: number; box: number } {
+  const icon = iconOf(text);
   const font = `${def.bold ? "800" : "500"} ${TEXT_HEIGHT * 0.8}px system-ui, "Apple Symbols", "Segoe UI Symbol", sans-serif`;
   const outline = def.outlineWidth * TEXT_HEIGHT;
   const measure = document.createElement("canvas").getContext("2d")!;
   measure.font = font;
-  const width = Math.ceil(measure.measureText(text || " ").width + outline * 2 + 8);
+  const width = Math.ceil((icon ? TEXT_HEIGHT : measure.measureText(text || " ").width) + outline * 2 + 8);
   // Marge en haut et en bas pour le contour et les symboles plus hauts que les lettres.
   const pad = Math.ceil(outline + TEXT_HEIGHT * 0.15);
   const height = TEXT_HEIGHT + pad * 2;
@@ -425,14 +560,34 @@ function drawText(scene: Scene, def: OverlayDef, text: string): { texture: Dynam
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.globalAlpha = def.alpha;
-  if (outline > 0) {
-    ctx.lineJoin = "round";
-    ctx.lineWidth = outline * 2;
-    ctx.strokeStyle = def.outline;
-    ctx.strokeText(text, width / 2, height / 2);
-  }
+  ctx.lineJoin = "round";
+  ctx.strokeStyle = def.outline;
   ctx.fillStyle = def.color;
-  ctx.fillText(text, width / 2, height / 2);
+  if (icon) {
+    // The icon fills a square of TEXT_HEIGHT, centered; its outline keeps the thickness asked in text units.
+    const zoom = TEXT_HEIGHT / icon.side;
+    ctx.translate((width - TEXT_HEIGHT) / 2, (height - TEXT_HEIGHT) / 2);
+    ctx.scale(zoom, zoom);
+    ctx.lineWidth = (outline * 2) / zoom;
+    for (const part of icon.paths) {
+      const path = new Path2D(part.d);
+      ctx.save();
+      ctx.translate(part.x, part.y);
+      ctx.scale(part.scale, part.scale);
+      ctx.lineWidth = (outline * 2) / zoom / part.scale;
+      ctx.fillStyle = part.fill ?? def.color;
+      // Only the parts in the overlay's color are outlined: the others are details drawn inside them.
+      if (outline > 0 && part.fill === null) ctx.stroke(path);
+      ctx.fill(path);
+      ctx.restore();
+    }
+  } else {
+    if (outline > 0) {
+      ctx.lineWidth = outline * 2;
+      ctx.strokeText(text, width / 2, height / 2);
+    }
+    ctx.fillText(text, width / 2, height / 2);
+  }
   ctx.restore();
   texture.hasAlpha = true;
   texture.update();

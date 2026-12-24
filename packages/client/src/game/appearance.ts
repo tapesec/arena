@@ -6,7 +6,7 @@ import { UAL_TO_MIXAMO } from "./mixamo";
 // appearances.json ; le jeu ne les lit pas encore (les modèles du jeu seront construits d'après eux).
 // Les modèles viennent de public/dev-models/appearance/ (scripts/prepare-appearance-lab.mjs).
 
-export type Vec3 = [number, number, number];
+type Vec3 = [number, number, number];
 
 export type Socket = "head" | "chest" | "neck" | "shoulder" | "wrist" | "hip" | "foot" | "back" | "cape";
 
@@ -65,7 +65,7 @@ export interface HeldWeapon {
 }
 
 export interface Appearance {
-  // Corps d'une race (« Elf_Male »), monstre (« monster:GoblinWarrior ») ou modèle complet (« custom:Arcaniste_DA »).
+  // Corps d'une race (« Elf_Male »), monstre (« monster:GoblinWarrior ») ou modèle complet (« custom:Nuee_Arcaniste »).
   model: string;
   // Corps d'une race : seulement la tête et le cou (les pièces de tenue couvrent le reste), ou le corps entier.
   headOnly?: boolean;
@@ -96,6 +96,10 @@ export interface Appearance {
   // Écart des bras (degrés) au repos et en déplacement : les bras s'éloignent du corps (un bâton ou un livre tenu ne
   // le traverse plus) ; il s'efface pendant les sorts et autres actions. Absent ou 0 : bras de l'animation.
   armSpread?: number;
+  // Turn of each wrist (degrees) about its forearm, in every animation: what the hand holds turns with it (a sword or
+  // a shield kept out of the body). Absent or 0: the hand of the animation.
+  wristRight?: number;
+  wristLeft?: number;
 }
 
 // Bornes du réglage de luminosité.
@@ -117,6 +121,15 @@ export function validArmSpread(value: unknown): number | undefined {
   return spread || undefined;
 }
 
+// Range of the turn of the wrists, in degrees.
+export const WRIST_TWIST_RANGE = { min: -90, max: 90 };
+
+// Turn of a wrist of an appearance: a number in the range, otherwise (or 0) none.
+export function validWristTwist(value: unknown): number | undefined {
+  if (typeof value !== "number" || !Number.isFinite(value) || value === 0) return undefined;
+  return Math.min(WRIST_TWIST_RANGE.max, Math.max(WRIST_TWIST_RANGE.min, value)) || undefined;
+}
+
 // Contenu de appearances.json : deux variantes par classe (une par camp), et les placements réglés par modèle
 // (corps ou monstre) puis par objet (clé de weaponKey ou accessoryKey).
 export interface AppearanceFile {
@@ -132,6 +145,8 @@ export interface GameAppearance {
   body: string;
   items: MountedItem[];
   mounts: Record<string, Mount>;
+  // Other files the model needs (its turning part), relative to public/models/: listed for prefetch and deployment.
+  extras?: string[];
 }
 
 export const EMPTY_APPEARANCES: AppearanceFile = { variants: {}, mounts: {} };
@@ -196,16 +211,59 @@ export function monsterModel(id: string): string {
 // proportions) sauf celui du bassin. Pas de tenue ni de coiffure.
 const CUSTOM = "custom:";
 export const CUSTOM_MODELS: Record<string, string> = {
-  Gardien_DA: "Gardien",
-  Arcaniste_DA: "Arcaniste",
+  // The people of shadow (Dusk): 2026-12-23.
+  Ombre_Arcaniste_Chapeau: "Arcaniste d’Ombre (chapeau éclipse)",
+  Ombre_Gardien: "Gardien d’Ombre (crête)",
+  Ombre_Pretre_Lune: "Prêtre d’Ombre (lune)",
+  // The cloud people (Dawn, 2026-12-24).
+  Nuee_Arcaniste: "Arcaniste des Nuées",
+  Nuee_Gardien: "Gardien des Nuées",
+  Nuee_Pretre: "Prêtre des Nuées (sur son âne)",
   Lame_DA: "Lame",
-  Pretre_DA: "Prêtre",
   Barde_DA: "Barde",
-  Viking_DA: "Gardien viking",
-  Cultiste_DA: "Arcaniste cultiste",
   Gobelin_DA: "Lame gobelin",
-  Chaman_DA: "Prêtre chaman gobelin",
   Diablotin_DA: "Barde diablotin",
+  Spectateur_Solfaune: "Spectateur solfaune",
+  Spectateur_Marchand: "Spectateur marchand",
+  Spectateur_Nain: "Spectateur nain",
+  Spectateur_Selene: "Spectateur sélène",
+  Spectateur_Vespertin: "Spectateur vespertin",
+  Spectateur_Phalene: "Spectateur phalène",
+  Spectateur_Ombre: "Spectateur ombre",
+  Spectateur_Ogre: "Spectateur ogre",
+  Spectateur_Gobeline: "Spectateur gobeline",
+  Spectateur_SolfauneFemme: "Spectatrice solfaune",
+  Spectateur_SolfauneArtisan: "Spectateur solfaune artisan",
+  Spectateur_SolfauneEnfant: "Spectateur enfant solfaune",
+  Spectateur_Boulangere: "Spectatrice boulangère",
+  Spectateur_Naine: "Spectatrice naine",
+  Spectateur_Fillette: "Spectatrice fillette",
+  Spectateur_SeleneFemme: "Spectatrice sélène",
+  Spectateur_Ogresse: "Spectatrice ogresse",
+  Spectateur_Vespertine: "Spectatrice vespertine",
+  Spectateur_Mycelien: "Spectateur mycélien",
+  Spectateur_Barbare: "Spectatrice barbare",
+  Spectateur_GobelinEnfant: "Spectateur enfant gobelin",
+  Spectateur_SolfauneChasseur: "Spectateur solfaune chasseur",
+  Spectateur_SolfauneDame: "Spectatrice dame solfaune",
+  Spectateur_Garde: "Spectateur garde",
+  Spectateur_Paysanne: "Spectatrice paysanne",
+  Spectateur_Noble: "Spectateur noble",
+  Spectateur_NainForgeron: "Spectateur nain forgeron",
+  Spectateur_NainAncien: "Spectateur nain ancien",
+  Spectateur_NaineMarchande: "Spectatrice naine marchande",
+  Spectateur_Garcon: "Spectateur garçon",
+  Spectateur_SolfauneFillette: "Spectatrice fillette solfaune",
+  Spectateur_SeleneMage: "Spectateur sélène mage",
+  Spectateur_SeleneEclaireuse: "Spectatrice sélène éclaireuse",
+  Spectateur_OgreForgeron: "Spectateur ogre forgeron",
+  Spectateur_OgresseChasseuse: "Spectatrice ogresse chasseuse",
+  Spectateur_VespertinMarchand: "Spectateur vespertin marchand",
+  Spectateur_VespertineDanseuse: "Spectatrice vespertine danseuse",
+  Spectateur_GobelinArtisan: "Spectateur gobelin artisan",
+  Spectateur_GobelineSorciere: "Spectatrice gobeline sorcière",
+  Spectateur_PhaleneDame: "Spectatrice dame phalène",
+  Spectateur_BarbareHomme: "Spectateur barbare",
 };
 export function isCustom(model: string): boolean {
   return model.startsWith(CUSTOM);

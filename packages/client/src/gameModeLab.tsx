@@ -15,6 +15,11 @@ interface Field {
 
 const SECTIONS: { title: string; note?: string; fields: Field[] }[] = [
   {
+    title: "Réglages généraux des combats",
+    note: "Valent pour tous les modes (8v8 et arène 3v3), joueurs et bots. Après une compétence, les autres attendent le global cooldown ; couper un chant ne le lance pas, et une technique de mêlée l'attend avant de partir.",
+    fields: [{ key: "globalCooldown", label: "Délai entre deux compétences (global cooldown)", unit: "s" }],
+  },
+  {
     title: "Prise des zones",
     note: "On prend une zone en restant près de sa stèle sans ennemi dans le cercle. Une zone adverse se ramène d'abord à neutre, puis se prend. Une prise abandonnée retombe au rythme où un joueur seul la fait avancer.",
     fields: [

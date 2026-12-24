@@ -7,13 +7,16 @@
 // quelle que soit la taille de l'écran. Chaque bouton suit son propre doigt (événements pointer) : un pouce peut rester
 // sur le joystick pendant que l'autre lance.
 // Compétences : un toucher la lance (au relâché) ; un appui long (LONG_PRESS_MS) montre son infobulle sans la lancer.
+// A skill aimed by the player (the Ice Wall, 2026-12-20): the thumb held on its button and dragged draws its trace
+// from the character in the direction of the drag; lifting it casts it that way (a tap casts it straight ahead).
 // Attaque et boutons de cible partent dès l'appui.
 import { type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from "react";
-import { barAbilities, chainStep, chainSteps, getAbility, getClass } from "@arena/shared";
+import { barAbilities, chainStep, chainSteps, getAbility } from "@arena/shared";
+import type { GameActions } from "../store";
 import { abilityStatus } from "../abilityStatus";
 import { ATTACK_SWORDS_SVG } from "../attackIcon";
 import { t } from "../i18n";
-import { useHudStore } from "../store";
+import { playedClass, useHudStore } from "../store";
 import { AbilityTooltip } from "./AbilityTooltip";
 import { AbilitySlot, useAttackHidden, useCooldownClock, useShownAbilities } from "./Hotbar";
 
@@ -44,18 +47,28 @@ function press(action: () => void) {
 }
 
 // Appui sur une compétence : toucher = lancer, appui long = infobulle (affichée tant que le doigt reste posé).
-function useAbilityPress(cast: (abilityId: string) => void) {
+// A thumb dragged this far (px) from the button of an aimed skill is aiming it (no tooltip then).
+const AIM_DRAG = 14;
+
+function useAbilityPress(cast: (abilityId: string) => void, actions: GameActions | null | undefined) {
   const [tooltip, setTooltip] = useState<string | null>(null);
-  const press = useRef<{ abilityId: string; pointerId: number; timer: ReturnType<typeof setTimeout>; long: boolean } | null>(null);
+  const press = useRef<{ abilityId: string; pointerId: number; timer: ReturnType<typeof setTimeout>; long: boolean; aimed: boolean; x: number; y: number; dragging: boolean } | null>(null);
   useEffect(() => () => clearTimeout(press.current?.timer), []);
   const handlers = (abilityId: string) => ({
     onPointerDown: (event: ReactPointerEvent) => {
       event.preventDefault();
       event.stopPropagation();
       if (press.current) return;
+      const aimed = !!getAbility(abilityId)?.aimed;
+      // The thumb's moves come to the button even once it has left it.
+      if (aimed) (event.currentTarget as Element).setPointerCapture?.(event.pointerId);
       const current = {
         abilityId,
         pointerId: event.pointerId,
+        aimed,
+        x: event.clientX,
+        y: event.clientY,
+        dragging: false,
         long: false,
         timer: setTimeout(() => {
           current.long = true;
@@ -63,6 +76,19 @@ function useAbilityPress(cast: (abilityId: string) => void) {
         }, LONG_PRESS_MS),
       };
       press.current = current;
+      if (aimed) actions?.aimStart(abilityId);
+    },
+    onPointerMove: (event: ReactPointerEvent) => {
+      const current = press.current;
+      if (!current?.aimed || current.pointerId !== event.pointerId) return;
+      const dx = event.clientX - current.x;
+      const dy = event.clientY - current.y;
+      if (!current.dragging && Math.hypot(dx, dy) >= AIM_DRAG) {
+        current.dragging = true;
+        clearTimeout(current.timer);
+        setTooltip(null);
+      }
+      actions?.aimDrag(dx, dy);
     },
     onPointerUp: (event: ReactPointerEvent) => {
       const current = press.current;
@@ -70,7 +96,19 @@ function useAbilityPress(cast: (abilityId: string) => void) {
       clearTimeout(current.timer);
       press.current = null;
       setTooltip(null);
-      if (!current.long) cast(current.abilityId);
+      // An aimed skill: cast where it was dragged (straight ahead after a tap), not after a long press showing its
+      // tooltip.
+      if (current.aimed) actions?.aimEnd(current.dragging || !current.long);
+      else if (!current.long) cast(current.abilityId);
+    },
+    // The button went away under the thumb (or lost it): like a cancel.
+    onLostPointerCapture: (event: ReactPointerEvent) => {
+      const current = press.current;
+      if (!current?.aimed || current.pointerId !== event.pointerId) return;
+      clearTimeout(current.timer);
+      press.current = null;
+      setTooltip(null);
+      actions?.aimEnd(false);
     },
     onPointerCancel: (event: ReactPointerEvent) => {
       const current = press.current;
@@ -78,6 +116,7 @@ function useAbilityPress(cast: (abilityId: string) => void) {
       clearTimeout(current.timer);
       press.current = null;
       setTooltip(null);
+      if (current.aimed) actions?.aimEnd(false);
     },
   });
   return { tooltip, handlers };
@@ -89,10 +128,10 @@ export function TouchActionPad() {
   const hasTarget = !!target;
   const actions = useHudStore((s) => s.actions);
   const now = useCooldownClock();
-  const { tooltip, handlers } = useAbilityPress((abilityId) => actions?.castAbility(abilityId));
+  const { tooltip, handlers } = useAbilityPress((abilityId) => actions?.castAbility(abilityId), actions);
   const shownAbilities = useShownAbilities();
   const attackHidden = useAttackHidden();
-  const classDef = self ? getClass(self.classId) : undefined;
+  const classDef = self ? playedClass(self.classId) : undefined;
   // Classe posée sur <html> tant que les boutons sont affichés (styles.css : le son monte en haut à droite). Pas de
   // sélecteur :has, absent avant iOS 15.4.
   const shown = !!self && !!classDef;

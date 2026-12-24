@@ -26,7 +26,10 @@ HUMAN_ERRORS.enabled = false;
 
 // Petite arène de test : système de combat sans réseau, bots et joueurs passifs.
 class Sim {
-  combat = new CombatSystem({ broadcast: () => {}, sendTo: () => {} });
+  combat = Object.assign(new CombatSystem({ broadcast: () => {}, sendTo: () => {} }), {
+    // The decisions are tested, not their pace (the global cooldown is tested in CombatSystem.test.ts).
+    globalCooldown: 0,
+  });
   bots: BotBrain[] = [];
   // Le Kraken, s'il est de la partie (voir kraken()), et les coups annoncés que les bots doivent éviter.
   boss: BossBrain | null = null;
@@ -244,7 +247,7 @@ describe("Bots : comportement par classe", () => {
     sim.combat.setTarget(lame.id, arcaniste.id);
     sim.combat.toggleAttack(lame.id);
     sim.run(3);
-    assert.equal(arcaniste.getEffect("guarded")?.sourceId, gardien.id);
+    assert.ok(gardien.has("guardZone"), "Guard raised over the ward struck in the melee");
     assert.ok(distance(gardien.state, arcaniste.state) <= 4, "le Gardien doit rester près de son protégé");
     assert.equal(gardien.targetId, lame.id);
   });
@@ -274,9 +277,9 @@ describe("Bots : Gardien", () => {
       sim.combat.toggleAttack(lame.id);
       if (id === "l1") sim.run(1.5);
     }
-    assert.equal(a.getEffect("guarded")?.sourceId, gardien.id);
+    assert.ok(distance(gardien.state, a.state) <= 4);
     sim.run(1.5);
-    assert.equal(a.getEffect("guarded")?.sourceId, gardien.id, "la Garde reste sur le premier protégé");
+    assert.ok(distance(gardien.state, a.state) <= 4, "the Guardian stays by its first ward");
   });
 
   it("charge un lanceur de sorts ennemi quand son protégé est tranquille", () => {
@@ -308,8 +311,8 @@ describe("Bots : Gardien", () => {
     const gardien = sim.spawn("g", "gardien", 0, 5, -10, 0, true);
     const a1 = sim.spawn("a1", "pretre", 0, 7, -10);
     const a2 = sim.spawn("a2", "arcaniste", 0, 3, -10);
-    // À 9 m : trop près pour que le Gardien charge l'Arcaniste.
-    const arcaniste = sim.spawn("e", "arcaniste", 1, 5, -1, Math.PI);
+    // À 5 m : dans la Nova (7 m) pour les deux alliés, trop près pour que le Gardien charge l'Arcaniste.
+    const arcaniste = sim.spawn("e", "arcaniste", 1, 5, -5, Math.PI);
     sim.combat.useAbility(arcaniste.id, "frostNova");
     sim.run(4, () => gardien.has("magicImmune"));
     // Le root a bien été posé (immunité au root), puis retiré par le cri.
@@ -499,7 +502,8 @@ describe("Bots : décisions par scores", () => {
     const hp = mourant.state.hp;
     sim2.combat.setTarget(joueur.id, cible.id);
     sim2.order("assist", joueur);
-    sim2.run(4);
+    // Only until that target falls: a quick kill leaves time to turn to the dying one, as it should.
+    sim2.run(4, () => !cible.alive);
     assert.ok(cible.state.hp < cible.state.maxHp, "la cible du joueur n'a pas été frappée");
     assert.equal(mourant.state.hp, hp);
   });
@@ -663,18 +667,18 @@ describe("Bots : ordres", () => {
     assert.deepEqual(sim.order("awaken", joueur), [{ botId: "b", reply: "notMezzed" }]);
   });
 
-  it("J'ai besoin de mana : le Barde passe au Chant de second souffle, puis reprend le Chant de vitesse", () => {
+  it("Accélère mes recharges : le Barde passe au Chant de second souffle, puis reprend le Chant de vitesse", () => {
     const sim = new Sim();
     const barde = sim.spawn("b", "barde", 0, 0, 0, 0, true);
     const joueur = sim.spawn("j", "arcaniste", 0, 5, 0);
     sim.run(1);
     assert.equal(barde.state.song, "speedSong");
-    joueur.state.mana = 100;
-    assert.deepEqual(sim.order("resource", joueur), [{ botId: "b", reply: "resource" }]);
+    joueur.cooldowns.set("freeze", sim.combat.now + 6);
+    assert.deepEqual(sim.order("hasten", joueur), [{ botId: "b", reply: "hasten" }]);
     // Le Barde finit d'abord l'incantation en cours (Buff dextérité sur le joueur).
     sim.run(4, () => barde.state.song === "secondWind");
     assert.equal(barde.state.song, "secondWind");
-    joueur.state.mana = joueur.state.maxMana;
+    joueur.cooldowns.clear();
     sim.run(4, () => barde.state.song === "speedSong");
     assert.equal(barde.state.song, "speedSong");
   });
@@ -685,8 +689,8 @@ describe("Bots : ordres", () => {
     sim.spawn("a", "arcaniste", 0, 1, 0);
     const joueur = sim.spawn("j", "lame", 0, 6, 0);
     assert.deepEqual(sim.order("protect", joueur), [{ botId: "g", reply: "protect" }]);
-    sim.run(5, () => joueur.getEffect("guarded")?.sourceId === gardien.id);
-    assert.equal(joueur.getEffect("guarded")?.sourceId, gardien.id);
+    sim.run(5, () => distance(gardien.state, joueur.state) <= 4);
+    assert.ok(distance(gardien.state, joueur.state) <= 4, "the Guardian stands by the player");
   });
 
   it("Assistez-moi : les Lames attaquent la cible du joueur, pas leur cible préférée ; sans cible, « quelle cible ? »", () => {
@@ -736,6 +740,9 @@ describe("Bots : ordres", () => {
 
   it("Début du combat : les bots suivent d'office le chef d'équipe humain, pas ceux d'une équipe sans humain", () => {
     const sim = new Sim();
+    // The game's pace: without a global cooldown, the Lame chains its techniques on the enemy that comes at the team
+    // and stays in that fight, far from its leader.
+    sim.combat.globalCooldown = 0.75;
     const lame = sim.spawn("l", "lame", 0, 0, 0, 0, true);
     const autre = sim.spawn("a", "arcaniste", 0, 3, 0);
     const chef = sim.spawn("j", "barde", 0, 0, 2);

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 // Instances légères (végétation dispersée) : ajoute thinInstanceSetBuffer aux maillages.
 import "@babylonjs/core/Meshes/thinInstanceMesh";
+import { skyArenaHours } from "./game/skyHour";
 import { BOSS_HEIGHT_MAX, BOSS_HEIGHT_MIN, BOSS_RANGE_MAX, BOSS_RANGE_MIN, CONTROL_RULES, MAP_EMITTER_KINDS, type MapMusic, type MapSoundMix, type MapEmitterKind, type MapStart, type MapControl, DEFAULT_CONTROL, NO_WATER, type ScatterRule, type GameMap, type MapCollision, type MapObject } from "@arena/shared";
 import { assetUrl } from "./assets";
 import { IS_TOUCH } from "./touch";
@@ -12,9 +13,9 @@ import { fingerprint, round, type MapDraft } from "./mapEditing";
 import { MAX_DEPTH } from "./riverWater";
 import { availableMusic, MUSIC_TRACKS } from "./ambienceAudio";
 import { PATH_STYLES, type PathStyle } from "./pathTrace";
-import { MapStage, BRUSH_MIN, BRUSH_MAX, PACK_LABELS, DRAFT_KEY, type EditState, COLLISION_LABELS, CATALOG, scatterKey, MAP_FILE, EDITED_MAP, CLASS_LIST, CATALOG_ITEMS, type MapStats, wrapAngle, START_RADIUS, START_COLORS, CONTROL_COLORS, type MapTool, type GizmoMode, FOG_MIN, FOG_MAX, FOG_DEFAULT, EMITTER_LABELS, DEFAULT_SCULPT, DEFAULT_BRUSH, type CatalogItem } from "./mapStage";
+import { MapStage, BRUSH_MIN, BRUSH_MAX, PACK_LABELS, DRAFT_KEY, type EditState, COLLISION_LABELS, CATALOG, scatterKey, MAP_FILE, EDITED_MAP, EDITABLE_MAPS, type EditableMap, CLASS_LIST, CATALOG_ITEMS, type MapStats, wrapAngle, START_RADIUS, START_COLORS, CONTROL_COLORS, type MapTool, type GizmoMode, FOG_MIN, FOG_MAX, FOG_DEFAULT, EMITTER_LABELS, DEFAULT_SCULPT, DEFAULT_BRUSH, type CatalogItem } from "./mapStage";
 
-export function readDraft(): MapDraft | null {
+function readDraft(): MapDraft | null {
   try {
     const text = window.localStorage.getItem(DRAFT_KEY);
     return text ? (JSON.parse(text) as MapDraft) : null;
@@ -90,6 +91,12 @@ export function MapEditor() {
   const [bankLight, setBankLight] = useState(true);
   const [ambience, setAmbience] = useState(true);
   const [rim, setRim] = useState(true);
+  // Sky arena (3v3): no surroundings, zones or objectives to edit.
+  const [skyArena, setSkyArena] = useState(false);
+  const [trapdoor, setTrapdoor] = useState(false);
+  // Score shown by a sky arena (see game/skyHour.ts): level, Dawn ahead or Dusk ahead.
+  const [skyLead, setSkyLead] = useState(0);
+  const [gates, setGates] = useState(false);
   const [edit, setEdit] = useState<EditState>(EMPTY_EDIT);
   const [mode, setMode] = useState<GizmoMode>("position");
   const [tool, setTool] = useState<MapTool>("decor");
@@ -136,6 +143,7 @@ export function MapEditor() {
         if (!map) throw new Error(`carte introuvable (packages/shared/src/maps/${EDITED_MAP}.json)`);
         if (cancelled) return;
         setMapName(map.name);
+        setSkyArena(!!map.skyArena);
         const base = fingerprint(map.objects, map.paint.data + map.heights + map.waterLevel + scatterKey(map));
         baseRef.current = base;
         const draft = readDraft();
@@ -177,6 +185,11 @@ export function MapEditor() {
   useEffect(() => stageRef.current?.setHaze(haze), [haze]);
   useEffect(() => stageRef.current?.setShadows(shadows), [shadows]);
   useEffect(() => stageRef.current?.setBankLighting(bankLight), [bankLight]);
+  useEffect(() => stageRef.current?.setTrapdoor(trapdoor), [trapdoor]);
+  useEffect(() => {
+    if (stageRef.current) stageRef.current.skyHours = skyArenaHours(skyLead > 0 ? { wins0: 1 } : skyLead < 0 ? { wins1: 1 } : {});
+  }, [skyLead]);
+  useEffect(() => stageRef.current?.setGates(gates), [gates]);
   useEffect(() => stageRef.current?.setAmbience(ambience), [ambience]);
   useEffect(() => stageRef.current?.setRim(rim), [rim]);
   useEffect(() => stageRef.current?.setGizmoMode(mode), [mode]);
@@ -351,8 +364,14 @@ export function MapEditor() {
       >
         <div className="map-head">
           <strong>{mapName || "Carte"}</strong>
-          {/* L'autre carte du jeu : l'arène, ou l'arène d'entraînement du tutoriel. */}
-          <a href={EDITED_MAP === "arene" ? "?carte=entrainement" : "?"}>{EDITED_MAP === "arene" ? "Entraînement" : "Arène"}</a>
+          {/* The other maps of the game. */}
+          {(Object.keys(EDITABLE_MAPS) as EditableMap[])
+            .filter((key) => key !== EDITED_MAP)
+            .map((key) => (
+              <a key={key} href={key === "arene" ? "?" : `?carte=${key}`}>
+                {EDITABLE_MAPS[key]}
+              </a>
+            ))}
           <button className={edit.dirty ? "lab-save" : ""} disabled={!edit.dirty || saving} onClick={() => void save()} title="Ctrl + S">
             {saving ? "Enregistrement…" : edit.dirty ? "Enregistrer" : "Tout est enregistré"}
           </button>
@@ -385,8 +404,8 @@ export function MapEditor() {
           </button>
         </div>
         {IS_TOUCH && <p className="lab-note">Le mode jeu se commande au clavier : il n'est pas disponible au doigt.</p>}
-        {stage && <SoundMixPanel stage={stage} mix={edit.soundMix} playing={playing} />}
-        {stage && <ZoneTrialPanel stage={stage} />}
+        {stage && <SoundMixPanel stage={stage} mix={edit.soundMix} playing={playing} skyArena={skyArena} />}
+        {stage && !skyArena && <ZoneTrialPanel stage={stage} />}
         {playing && (
           <p className="lab-note">
             {playLoading ? "Chargement du personnage… " : ""}
@@ -513,15 +532,17 @@ export function MapEditor() {
         )}
 
         {stage && <StartsPanel stage={stage} starts={edit.starts} />}
-        {stage && <NpcPanel stage={stage} control={edit.control} />}
-        {stage && <ControlPanel stage={stage} control={edit.control} />}
+        {stage && !skyArena && <NpcPanel stage={stage} control={edit.control} />}
+        {stage && !skyArena && <ControlPanel stage={stage} control={edit.control} />}
         {stage && <MusicPanel stage={stage} music={edit.music} />}
         <SelectionPanel stage={stage} edit={edit} />
         <DecorMenu stage={stage} placing={edit.placing} placeScale={placeScale} setPlaceScale={setPlaceScale} />
         </>
         )}
 
-        <h4>Brouillard de guerre</h4>
+        <h4>{skyArena ? "Affichage" : "Brouillard de guerre"}</h4>
+        {/* A sky arena has no fog of war, and nothing far enough for the haze of the horizon. */}
+        {!skyArena && (<>
         <label className="appearance-row">
           <input type="checkbox" checked={fogEnabled} onChange={(e) => setFogEnabled(e.target.checked)} />
           Afficher
@@ -536,18 +557,37 @@ export function MapEditor() {
           <input type="checkbox" checked={haze} onChange={(e) => setHaze(e.target.checked)} />
           Brume de l'horizon (comme en jeu, à partir de 90 m)
         </label>
-        <label className="appearance-row" title="Soleil du matin sur la rive de l'Aube, clair de lune sur celle du Crépuscule, selon la rive du point regardé">
+        </>)}
+        {skyArena && <label className="appearance-row" title="Lumière de l'arène selon le score : à égalité, coucher du soleil partout ; le camp qui mène prend sa moitié du ciel (le jour pour l'Aube, la nuit pour le Crépuscule), l'autre moitié reste au coucher du soleil">
+          Score
+          <select value={skyLead} onChange={(e) => setSkyLead(Number(e.target.value))}>
+            <option value={0}>égalité (coucher du soleil)</option>
+            <option value={1}>l'Aube mène (jour de son côté)</option>
+            <option value={-1}>le Crépuscule mène (nuit de son côté)</option>
+          </select>
+        </label>}
+        {skyArena && <label className="appearance-row" title="Les deux vantaux de la trappe du centre coulissent sous le sable et découvrent l'escalier">
+          <input type="checkbox" checked={trapdoor} onChange={(e) => setTrapdoor(e.target.checked)} />
+          Trappe ouverte
+        </label>}
+        {skyArena && <label className="appearance-row" title="Les grilles des deux enclos de départ sont hissées par leurs chaînes, et redescendent quand la case est décochée">
+          <input type="checkbox" checked={gates} onChange={(e) => setGates(e.target.checked)} />
+          Grilles des enclos levées
+        </label>}
+        {skyArena && <button type="button" title="Referme la trappe et la recouvre de sable, comme avant sa première ouverture" onClick={() => { setTrapdoor(false); stageRef.current?.sandTrapdoor(); }}>Remettre le sable sur la trappe</button>}
+        {skyArena && <button type="button" title="Les spectateurs réagissent comme quand un combattant tombe (et la foule rugit, en mode jeu)" onClick={() => stageRef.current?.crowdCheer()}>Faire réagir les spectateurs (kill)</button>}
+        {!skyArena && <label className="appearance-row" title="Soleil du matin sur la rive de l'Aube, clair de lune sur celle du Crépuscule, selon la rive du point regardé">
           <input type="checkbox" checked={bankLight} onChange={(e) => setBankLight(e.target.checked)} />
           Lumière des rives (jour à l'Aube, nuit au Crépuscule)
-        </label>
+        </label>}
         <label className="appearance-row" title="Pollen, papillons et reflets sur l'eau à l'Aube ; lucioles et brume basse au Crépuscule">
           <input type="checkbox" checked={ambience} onChange={(e) => setAmbience(e.target.checked)} />
           Ambiance des rives (particules)
         </label>
-        <label className="appearance-row" title="Au-delà du bord : sol qui remonte en collines et forêt selon la rive (hors-jeu, calculés, pas enregistrés dans la carte)">
+        {!skyArena && <label className="appearance-row" title="Au-delà du bord : sol qui remonte en collines et forêt selon la rive (hors-jeu, calculés, pas enregistrés dans la carte)">
           <input type="checkbox" checked={rim} onChange={(e) => setRim(e.target.checked)} />
           Couronne hors-jeu (collines et forêt autour de la carte)
-        </label>
+        </label>}
         <label className="appearance-row">
           <input type="checkbox" checked={shadows} onChange={(e) => setShadows(e.target.checked)} />
           Ombres (comme en jeu, sur 86 m autour du point regardé)
@@ -905,6 +945,7 @@ function SelectionPanel({ stage, edit }: { stage: MapStage | null; edit: EditSta
   const walkables = new Set(selection.map((o) => !!o.walkable));
   // Luminosité affichée : la plus sombre de la sélection (taper une autre valeur l'applique à toutes).
   const shades = new Set(selection.map((o) => o.shade ?? 1));
+  const tints = new Set(selection.map((o) => o.tint ?? "#ffffff"));
   const item = single ? CATALOG_ITEMS.get(single.asset) : null;
   const set = (change: Partial<MapObject>) => stage.editSelected((o) => ({ ...o, ...change }));
   const emitterKinds = new Set(selection.map((o) => o.emitter?.kind ?? "none"));
@@ -959,6 +1000,17 @@ function SelectionPanel({ stage, edit }: { stage: MapStage | null; edit: EditSta
           onChange={(v) => set({ shade: v >= 1 ? undefined : round(Math.max(0.1, v)) })}
         />
       </div>
+      <label className="appearance-row" title="Couleur multipliée à celles de la pièce (blanc : ses couleurs d'origine)">
+        Teinte
+        <ColorField value={tints.size === 1 ? [...tints][0] : "#ffffff"} onChange={(v) => set({ tint: v.toLowerCase() === "#ffffff" ? undefined : v })} />
+        {tints.size > 1 && (
+          <>
+            <span>(différentes)</span>
+            {/* The field shows white for a mixed selection, so picking white there changes nothing: a button resets it. */}
+            <button onClick={() => set({ tint: undefined })}>Retirer</button>
+          </>
+        )}
+      </label>
       <label className="appearance-row" title="Lanterne, brasero… : une lueur et un halo au sol, plus visibles de nuit (rive du Crépuscule)">
         <input
           type="checkbox"
@@ -1107,7 +1159,10 @@ const SOUND_MIX_LABELS: Record<keyof MapSoundMix, string> = {
   brazier: "Brasero",
   calls: "Cris (chouette, corbeau, cloche)",
   wade: "Pas dans l'eau",
+  crowd: "Foule",
 };
+// A sky arena has neither banks, river nor fountain: only these are heard there.
+const SKY_ARENA_MIX: (keyof MapSoundMix)[] = ["crowd", "brazier"];
 // Essai des zones de contrôle : qui tient chaque zone (aperçu de la végétation, rien n'est enregistré).
 const ZONE_NAMES = ["Zone A (côté Aube)", "Zone B (centre)", "Zone C (côté Crépuscule)"];
 function ZoneTrialPanel({ stage }: { stage: MapStage }) {
@@ -1136,7 +1191,7 @@ function ZoneTrialPanel({ stage }: { stage: MapStage }) {
   );
 }
 
-function SoundMixPanel({ stage, mix, playing }: { stage: MapStage; mix: MapSoundMix; playing: boolean }) {
+function SoundMixPanel({ stage, mix, playing, skyArena }: { stage: MapStage; mix: MapSoundMix; playing: boolean; skyArena: boolean }) {
   const set = (key: keyof MapSoundMix, percent: number) => {
     const next = { ...mix };
     if (percent === 100) delete next[key];
@@ -1153,7 +1208,7 @@ function SoundMixPanel({ stage, mix, playing }: { stage: MapStage; mix: MapSound
     <>
       <h4>Volumes de l'ambiance</h4>
       <p className="lab-note">{playing ? "Le son change pendant que tu bouges la réglette." : "Lance le mode jeu pour entendre les réglages en direct."} 100 % : le volume prévu.</p>
-      {(Object.keys(SOUND_MIX_LABELS) as (keyof MapSoundMix)[]).map((key) => {
+      {(skyArena ? SKY_ARENA_MIX : (Object.keys(SOUND_MIX_LABELS) as (keyof MapSoundMix)[]).filter((key) => key !== "crowd")).map((key) => {
         const percent = Math.round((mix[key] ?? 1) * 100);
         return (
           <label key={key} className="appearance-row">

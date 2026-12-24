@@ -10,7 +10,7 @@ import type { PlannerZone } from "./zonePlanner";
 // jeu, « Commandant des bots »). Module sans état réseau ni combat : testé seul (commander.test.ts), branché par la
 // salle (ArenaRoom.updateBotPlans).
 
-export type TaskKind = "capture" | "defend" | "hold" | "collect" | "boss";
+type TaskKind = "capture" | "defend" | "hold" | "collect" | "boss";
 
 export interface CommanderBot {
   id: string;
@@ -25,7 +25,7 @@ export interface CommanderBot {
   detached?: boolean;
 }
 
-export type CommanderRules = Pick<
+type CommanderRules = Pick<
   ControlRules,
   | "crowdFull"
   | "botScoreCapture"

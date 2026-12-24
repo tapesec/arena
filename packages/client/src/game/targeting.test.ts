@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { bestCandidate, rankEnemies } from "./targeting";
+import { bestCandidate, rankEnemies, tabTarget } from "./targeting";
 
 test("ciblage à la souris : un vivant avant un mort, un ennemi avant un allié, puis le plus proche", () => {
   const ally = { id: "allié", alive: true, enemy: false, distance: 1 };
@@ -43,4 +43,16 @@ test("ciblage automatique : à portée, puis devant soi, avant le plus proche", 
   const derriere = enemy("derrière", 3, { inFront: false });
   const devant = enemy("devant", 10);
   assert.deepEqual(rankEnemies([horsPortee, derriere, devant], { preferInRange: true, preferFront: true }), ["devant", "derrière", "hors"]);
+});
+
+test("Tab: nearest first after a pause, down the list when chained", () => {
+  const ranked = ["a", "b", "c"];
+  assert.equal(tabTarget(ranked, null, false), "a");
+  assert.equal(tabTarget(ranked, "c", false), "a", "a pause goes back to the nearest");
+  assert.equal(tabTarget(ranked, "a", false), "b", "the nearest already targeted: the next one");
+  assert.equal(tabTarget(ranked, "b", true), "c");
+  assert.equal(tabTarget(ranked, "c", true), "a", "the chain wraps around");
+  assert.equal(tabTarget(ranked, "gone", true), "a");
+  assert.equal(tabTarget(["a"], "a", false), "a");
+  assert.equal(tabTarget([], "a", false), undefined);
 });

@@ -12,6 +12,7 @@ import {
   GENDERS,
   PAIRED_SOCKETS,
   ARM_SPREAD_RANGE,
+  WRIST_TWIST_RANGE,
   BRIGHTNESS_RANGE,
   PART_SLOTS,
   PLAY_FRAME,
@@ -144,19 +145,22 @@ export interface ZoomControl {
   setBench?: (changes: Partial<BenchState>) => void;
 }
 
-export interface BenchState {
+interface BenchState {
   gameView: boolean;
   outline: boolean;
   matte: boolean;
+  night: boolean;
+  run: boolean;
+  circle: boolean;
 }
 
-const BENCH_LABELS: Record<keyof BenchState, string> = { gameView: "Vue de jeu", outline: "Contour", matte: "Mat" };
+const BENCH_LABELS: Record<keyof BenchState, string> = { gameView: "Vue de jeu", outline: "Contour", matte: "Mat", night: "Nuit", run: "Course", circle: "Ronde" };
 
 // Interrupteurs du banc de comparaison (sous la réglette de zoom).
 function BenchToggles({ zoom }: { zoom: ZoomControl }) {
   // État lu dans la scène (qui peut ne pas être prête au premier affichage, ou remettre le banc à zéro) : relu
   // régulièrement, comme la réglette de zoom.
-  const read = () => ({ ...(zoom.bench?.() ?? { gameView: false, outline: true, matte: false }) });
+  const read = () => ({ ...(zoom.bench?.() ?? { gameView: false, outline: true, matte: false, night: false, run: false, circle: false }) });
   const [state, setState] = useState<BenchState>(read);
   useEffect(() => {
     const timer = setInterval(() => setState(read()), 300);
@@ -468,6 +472,24 @@ export function AppearancePanel(props: {
             format={(value) => `${value}°`}
             onCommit={(value) => patch({ armSpread: value === 0 ? undefined : value })}
           />
+          {(
+            [
+              ["wristRight", "Poignet droit"],
+              ["wristLeft", "Poignet gauche"],
+            ] as const
+          ).map(([field, label]) => (
+            <SettingSlider
+              key={`${field}-${classId}-${camp}`}
+              label={label}
+              title="Main tournée sur l'axe de l'avant-bras, dans toutes les animations : l'arme ou le bouclier tenu tourne avec elle (pour qu'il ne traverse pas le corps)"
+              value={appearance[field] ?? 0}
+              neutral={0}
+              range={WRIST_TWIST_RANGE}
+              step={1}
+              format={(value) => `${value}°`}
+              onCommit={(value) => patch({ [field]: value === 0 ? undefined : value })}
+            />
+          ))}
 
           <h4>Armes</h4>
           {appearance.weapons.map((weapon, i) => (
@@ -938,8 +960,26 @@ export function placementAppearance(selection: PlacementSelection, base?: Appear
   };
 }
 
+// The characters a class can be in the game: its own look in each camp.
+export function charactersOf(file: AppearanceFile, classId: string): { label: string; camp: number; appearance: Appearance }[] {
+  return (file.variants[classId] ?? []).flatMap((appearance, camp) => (appearance ? [{ label: "de base", camp, appearance }] : []));
+}
+
+// The character that wears this model, with its real weapons: the class and camp shown first, then the rest of the class,
+// then the other classes. Null: no character of the game has it.
+export function wearerOf(file: AppearanceFile, model: string, classId: string, camp: number): Appearance | null {
+  const own = charactersOf(file, classId).filter((c) => c.appearance.model === model);
+  const found = own.find((c) => c.camp === camp) ?? own[0];
+  if (found) return found.appearance;
+  for (const other of Object.keys(file.variants)) {
+    const wearer = charactersOf(file, other).find((c) => c.appearance.model === model);
+    if (wearer) return wearer.appearance;
+  }
+  return null;
+}
+
 // Objets d'une apparence, à régler un par un dans l'onglet Placement (une paire : chaque côté).
-export function placementItems(appearance: Appearance): { selection: PlacementSelection; label: string }[] {
+function placementItems(appearance: Appearance): { selection: PlacementSelection; label: string }[] {
   const items: { selection: PlacementSelection; label: string }[] = [];
   for (const weapon of appearance.weapons) {
     items.push({
@@ -1005,7 +1045,11 @@ export function PlacementPanel(props: {
   reload: () => void;
   abilities: AbilityButtonsProps;
   zoom: ZoomControl;
-  // Personnage de l'onglet Apparence (classe et camp affichés), montré tel quel s'il a le modèle choisi.
+  // Classe et camp affichés.
+  classId: string;
+  camp: number;
+  setCamp: (camp: number) => void;
+  // Personnage du jeu qui a le modèle choisi (voir wearerOf), montré tel quel ; null : le modèle nu.
   base: Appearance | null;
 }) {
   const { selection, setSelection, file, onChange, node, scene } = props;
@@ -1025,6 +1069,8 @@ export function PlacementPanel(props: {
   // Placement lu sur l'objet, gardé seulement s'il est à la place réglée : un instrument entre les mains (chant en
   // cours) ne change pas sa place habituelle, ni l'inverse.
   const storeFrom = (target: TransformNode) => {
+    // A staff stowed on the back during a spell's preview is not where it is held.
+    if ((target.metadata as { stowed?: boolean } | null)?.stowed) return;
     const mount = readMount(target);
     if ((mount.bone === PLAY_FRAME) === latest.current.key.endsWith(`@${PLAY_SLOT}`)) store(mount);
   };
@@ -1086,6 +1132,12 @@ export function PlacementPanel(props: {
       ? { ...WEAPON_SLOTS, [PLAY_SLOT]: PLAY_LABEL }
       : WEAPON_SLOTS;
   const playing = selection.kind === "weapon" && selection.slot === PLAY_SLOT;
+  const characters = charactersOf(file, props.classId);
+  // A character of the game comes with its own weapons, the first one ready to be placed.
+  const showModel = (model: string) => {
+    const wearer = wearerOf(file, model, props.classId, props.camp);
+    setSelection(wearer ? placementFor(selection, sanitizedAppearance(wearer)) : { ...selection, model });
+  };
   const placedCount = Object.keys(file.mounts[selection.model] ?? {}).length;
 
   return (
@@ -1099,9 +1151,24 @@ export function PlacementPanel(props: {
       <ZoomSlider zoom={props.zoom} />
       <BenchToggles zoom={props.zoom} />
       <AbilityButtons {...props.abilities} />
+      <h4>Personnages de la classe</h4>
+      <div className="appearance-abilities">
+        {characters.map(({ label, camp, appearance }) => (
+          <button
+            key={`${camp}-${label}`}
+            className={appearance.model === selection.model ? "lab-tab-active" : ""}
+            onClick={() => {
+              props.setCamp(camp);
+              setSelection(placementFor(selection, sanitizedAppearance(appearance)));
+            }}
+          >
+            {`${camp === 0 ? "Aube" : "Crépuscule"} · ${label}`}
+          </button>
+        ))}
+      </div>
       <label className="appearance-row">
         Modèle
-        <select value={selection.model} onChange={(e) => setSelection({ ...selection, model: e.target.value })}>
+        <select value={selection.model} onChange={(e) => showModel(e.target.value)}>
           {models.map((m) => (
             <option key={m.id} value={m.id}>
               {m.label}
@@ -1112,7 +1179,7 @@ export function PlacementPanel(props: {
       <p className="lab-note">{placedCount} objet(s) déjà placé(s) sur ce modèle.</p>
       {props.base?.model === selection.model && (
         <>
-          <p className="lab-note">Personnage de l'onglet Apparence (classe et camp affichés), avec sa tenue et tous ses objets.</p>
+          <p className="lab-note">Personnage du jeu, avec sa tenue et tous ses objets.</p>
           <div className="appearance-abilities">
             {placementItems(props.base).map(({ selection: item, label }, i) => (
               <button

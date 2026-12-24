@@ -22,8 +22,9 @@ export const EFFECTS_EN: Record<EffectKind, string> = {
   evasion: "Evasion",
   rage: "Rage",
   concentration: "Concentration",
-  guarded: "Guarded",
+  guardZone: "Guard",
   intercept: "Intercept",
+  guardCone: "Protective Leap",
   buffHp: "Health buff",
   buffStrength: "Strength buff",
   speed: "Speed",
@@ -37,6 +38,13 @@ export const EFFECTS_EN: Record<EffectKind, string> = {
   magicImmune: "Magic immunity",
   rampart: "Rampart",
   meleeImmune: "Protected (Rampart)",
+  spellReflect: "Spell Reflect",
+  sacrificeLink: "Sacrifice Link",
+  disarmed: "Disarmed",
+  quickened: "Fervour",
+  divineShield: "Divine Shield",
+  blinded: "Blinded",
+  pacified: "Pacified",
   nearSight: "Nearsighted",
   burning: "Burning",
   arcanePower: "Arcane Power",
@@ -56,7 +64,7 @@ export const ABILITIES_EN: Record<string, { name: string; description: string }>
   guard: {
     name: "Guard",
     description:
-      "75% chance to block melee attacks aimed at the protected ally (within 4 m), while both the ally and the Guardian stand still. Recast on the same ally to remove the protection.",
+      "For 5 s, the Guardian blocks every melee hit on the allies within 8 m of it, even on the move.",
   },
   intercept: {
     name: "Intercept",
@@ -91,9 +99,37 @@ export const ABILITIES_EN: Record<string, { name: string; description: string }>
     description:
       "For 10 s, the Guardian and allies within 30 m take no melee attacks. The Guardian can't do anything else; the effect ends if they die or are mezzed or stunned.",
   },
+  // Guardian catalogue drafted on 2026-12-16 (not playable yet).
+  batteringRam: {
+    name: "Battering Ram",
+    description: "50 damage, throws the target into the air 8 m back and interrupts its cast. Against a wall or a pillar: stun 1.5 s.",
+  },
+  chainPull: { name: "Chain", description: "Throws a grappling hook at an enemy between 6 and 20 m away and hauls them to the Guardian in jerks." },
+  protectiveLeap: {
+    name: "Protective Leap",
+    description:
+      "Jumps to an ally and lands next to them. For 5 s, the Guardian blocks every melee hit on allies standing in the cone in front of them.",
+  },
+  spellReflect: {
+    name: "Spell Reflect",
+    description: "For 5 s, every spell aimed at the Guardian goes back to its caster, damage and negative effects included.",
+  },
+  sacrificeLink: {
+    name: "Sacrifice Link",
+    description: "For 8 s, the Guardian takes 30% of the damage dealt to an ally in their place.",
+  },
+  riposte: {
+    name: "Riposte",
+    description:
+      "After a shield block: 120 damage and disarms the target. Its weapons fly 3 m behind it: no weapon hit, no melee style until it walks onto them, or for 5 s. Melee style: fires at once.",
+  },
+  weaponThrow: {
+    name: "Weapon Throw",
+    description: "Throws his weapon at an enemy within 20 m, with no cast time: 200 damage and a 4 s snare.",
+  },
 
   // --- Arcaniste ---
-  firebolt: { name: "Fire Bolt", description: "Fire projectile: 250 damage." },
+  firebolt: { name: "Fireball", description: "Fire projectile: 250 damage." },
   blast: {
     name: "Blast",
     description: "Explosion around you, no target needed: 450 damage at the center, down to 100 at the edge, to enemies within 7 m.",
@@ -107,10 +143,19 @@ export const ABILITIES_EN: Record<string, { name: string; description: string }>
   },
   frostNova: {
     name: "Frost Nova",
-    description: "Roots enemies within 15 m of you for 12 s: they start moving again slowly, then at full speed. Damage frees them.",
+    description: "Instant: roots enemies within 15 m of you for 12 s; they start moving again slowly, then at full speed. Damage frees them.",
   },
   arcanePower: { name: "Arcane Power", description: "For 15 s, all of the Arcanist's damage spells are critical hits (× 1.5)." },
   freeze: { name: "Freeze", description: "Roots the target for 10 s: it starts moving again slowly, then at full speed. Damage frees it." },
+  iceWall: {
+    name: "Ice Wall",
+    description: "Instant: raises a wall of ice 10 m long straight ahead, for 10 s. Nobody walks through it; a teleport, a leap or being thrown carries over it.",
+  },
+  fireElementals: {
+    name: "Fire Elementals",
+    description: "Summons 3 fire elementals that rush the target and follow it, throwing small fireballs from up to 5 m (30 damage each). They last 20 s; any blow kills one.",
+  },
+  elementalBolt: { name: "Elemental Fireball", description: "Small fireball of a fire elemental: 30 damage." },
   bubble: {
     name: "Bubble",
     description: "On yourself: fully absorbs the next melee hit, effects included, then fades. Doesn't protect against spells.",
@@ -131,6 +176,23 @@ export const ABILITIES_EN: Record<string, { name: string; description: string }>
     name: "Renew",
     description: "Restores 500 health to an ally over 10 s, one tick per second. Recasting restarts it; Renews from several Priests stack.",
   },
+  smite: { name: "Smite", description: "Three bolts of lightning strike the target: 120 damage each. The next spell cast within 5 s is instant." },
+  divineShield: { name: "Divine Shield", description: "Places a shield on an ally that absorbs 500 damage, for 10 s at most." },
+  lightPillar: {
+    name: "Pillar of Light",
+    description: "Marks the ground under an enemy: after 1.2 s, a pillar of light bursts there over 4 m. 250 damage, and the enemies caught are thrown into the air.",
+  },
+  blind: { name: "Blind", description: "A blinding flash: the target misses its weapon hits and bolts for 3 s." },
+  wordOfRest: {
+    name: "Word of Rest",
+    description: "Pacifies an enemy for 4 s: they can move, but neither attack nor cast. Damage does not end it.",
+  },
+  holyShockwave: { name: "Holy Shockwave", description: "Pushes every enemy within 5 m of the Priest 12 m back and interrupts their casts." },
+  faithCall: { name: "Call of Faith", description: "Hauls an ally to the Priest in an arc: they land 2 m from the Priest." },
+  lightStep: {
+    name: "Step of Light",
+    description: "Teleports the Priest 8 m the way they are moving. A halo stays behind for 3 s: 50 health per second to allies within 5 m.",
+  },
   divineIntervention: {
     name: "Divine Intervention",
     description: "Raises every dead ally within 30 m at 50% health, without any buffs.",
@@ -142,7 +204,7 @@ export const ABILITIES_EN: Record<string, { name: string; description: string }>
   aoeMez: { name: "Mass Mesmerize", description: "Puts the target and enemies within 10 m of it to sleep for 10 s. Damage wakes them up." },
   silence: {
     name: "Oblivion",
-    description: "For 10 s, the target's next spell has no effect (mana spent, cooldown started).",
+    description: "For 10 s, the target's next spell has no effect (cooldown started).",
   },
   speedSong: {
     name: "Song of Speed",
@@ -150,7 +212,7 @@ export const ABILITIES_EN: Record<string, { name: string; description: string }>
   },
   secondWind: {
     name: "Song of Second Wind",
-    description: "Toggles the song: +50 mana and +5 endurance per second for allies within 30 m. Only one song at a time.",
+    description: "Toggles the song: the cooldowns of allies within 30 m run 30% faster. Only one song at a time.",
   },
   buffDexterity: {
     name: "Dexterity Buff",

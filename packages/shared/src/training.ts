@@ -66,7 +66,7 @@ export const TRAINING_STEPS = [
   { id: "shieldBash", kind: "action", classId: "gardien", ability: "shieldBash" },
   { id: "stunned", kind: "explain", classId: "gardien" },
   { id: "targetFrame", kind: "explain", classId: "gardien" },
-  // Arcaniste : l'incantation, le root et ce qui le casse, l'interruption par les coups, la Concentration (activée puis
+  // Arcaniste : l'incantation, le root et ce qui le casse, le recul de l'incantation sous les coups, la Concentration (activée puis
   // suivie d'un Trait de feu, dans la même étape).
   { id: "arcanist", kind: "explain", classId: "arcaniste" },
   { id: "firebolt", kind: "action", classId: "arcaniste", ability: "firebolt" },

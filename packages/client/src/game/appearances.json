@@ -43,128 +43,99 @@
     ],
     "gardien": [
       {
-        "model": "custom:Gardien_DA",
+        "model": "custom:Nuee_Gardien",
         "parts": [],
         "hair": [],
         "weapons": [
           {
-            "item": "Hearthfold/HF_Wep_Shield_Tower_01",
+            "item": "TwilightRift/Bouclier_Soleil",
             "slot": "left"
           },
           {
-            "item": "Hearthfold/HF_Wep_Sword_Great_Crude_01",
+            "item": "TwilightRift/Marteau_Soleil",
             "slot": "right"
           }
         ],
         "accessories": [],
-        "brightness": 1.75,
-        "armSpread": 10
+        "armSpread": 0,
+        "brightness": 1.15
       },
       {
-        "model": "custom:Viking_DA",
+        "model": "custom:Ombre_Gardien",
         "parts": [],
         "hair": [],
         "weapons": [
           {
-            "item": "Hearthfold/HF_Wep_Shield_Kite_01",
+            "item": "TwilightRift/Bouclier_Eclipse",
             "slot": "left"
           },
           {
-            "item": "UltimateRPGItems/Axe_Double",
+            "item": "TwilightRift/Masse_Lune_noire",
             "slot": "right"
-          },
-          {
-            "item": "UltimateRPGItems/Axe_small",
-            "slot": "back"
           }
         ],
         "accessories": [],
-        "itemColors": {
-          "UltimateRPGItems/Axe_small": {
-            "m:Steel": "#b1aca4"
-          },
-          "UltimateRPGItems/Axe_Double": {
-            "m:Steel": "#d8d7d5"
-          }
-        },
-        "brightness": 1.7,
-        "armSpread": 5
+        "brightness": 1.7
       }
     ],
     "arcaniste": [
       {
-        "model": "custom:Arcaniste_DA",
+        "model": "custom:Nuee_Arcaniste",
         "parts": [],
         "hair": [],
         "weapons": [
           {
-            "item": "UltimateRPGItems/Book1_Open",
-            "slot": "left"
-          },
-          {
-            "item": "Hearthfold/HF_Wep_Staff_Legendary_01",
+            "item": "TwilightRift/Baton_Planetaire",
             "slot": "right"
           }
         ],
         "accessories": [],
-        "brightness": 1.75,
-        "armSpread": 11
+        "armSpread": 0,
+        "brightness": 1
       },
       {
-        "model": "custom:Cultiste_DA",
+        "model": "custom:Ombre_Arcaniste_Chapeau",
         "parts": [],
         "hair": [],
         "weapons": [
           {
-            "item": "MedievalWeapons/Scythe",
+            "item": "TwilightRift/Baton_Eclipse",
             "slot": "right"
-          },
-          {
-            "item": "Hearthfold/HF_Wep_Staff_Crude_01",
-            "slot": "left"
           }
         ],
         "accessories": [],
-        "armSpread": 7,
-        "brightness": 1.4
+        "armSpread": 0,
+        "brightness": 1.2
       }
     ],
     "pretre": [
       {
-        "model": "custom:Pretre_DA",
+        "model": "custom:Nuee_Pretre",
         "parts": [],
         "hair": [],
         "weapons": [
           {
-            "item": "Hearthfold/HF_Wep_Mace_Legendary_01",
+            "item": "TwilightRift/Crosse_Soleil",
             "slot": "right"
           }
         ],
         "accessories": [],
-        "armSpread": 10,
-        "brightness": 1.4
+        "armSpread": 0,
+        "brightness": 1.05
       },
       {
-        "model": "custom:Chaman_DA",
+        "model": "custom:Ombre_Pretre_Lune",
         "parts": [],
         "hair": [],
         "weapons": [
           {
-            "item": "Hearthfold/HF_Wep_Wand_Oak_01",
-            "slot": "right"
-          },
-          {
-            "item": "Hearthfold/HF_Wep_Sword_Short_Steel_01",
+            "item": "TwilightRift/Baton_Bois_noueux",
             "slot": "left"
-          },
-          {
-            "item": "Hearthfold/HF_Wep_Staff_Crude_01",
-            "slot": "back"
           }
         ],
         "accessories": [],
-        "brightness": 1.35,
-        "armSpread": 16
+        "armSpread": 0,
+        "brightness": 1.4
       }
     ],
     "barde": [
@@ -857,66 +828,6 @@
         "scale": 0.6718
       }
     },
-    "custom:Gardien_DA": {
-      "Hearthfold/HF_Wep_Shield_Tower_01@left": {
-        "bone": "hand_l",
-        "position": [
-          -0.0892,
-          0.1425,
-          0.0311
-        ],
-        "rotation": [
-          -0.021,
-          -1.3424,
-          -1.5708
-        ],
-        "scale": 0.9157
-      },
-      "Hearthfold/HF_Wep_Sword_Great_Crude_01@right": {
-        "bone": "hand_r",
-        "position": [
-          -0.0446,
-          0.1487,
-          -0.0754
-        ],
-        "rotation": [
-          0,
-          1.5708,
-          1.5708
-        ],
-        "scale": 1.4506
-      }
-    },
-    "custom:Arcaniste_DA": {
-      "Hearthfold/HF_Wep_Staff_Legendary_01@right": {
-        "bone": "hand_r",
-        "position": [
-          -0.0226,
-          0.0838,
-          0.0415
-        ],
-        "rotation": [
-          0,
-          1.5708,
-          1.5708
-        ],
-        "scale": 1.0267
-      },
-      "UltimateRPGItems/Book1_Open@left": {
-        "bone": "hand_l",
-        "position": [
-          0.066,
-          0.1942,
-          0.0255
-        ],
-        "rotation": [
-          -0.0506,
-          2.9824,
-          1.7728
-        ],
-        "scale": 0.0037
-      }
-    },
     "custom:Lame_DA": {
       "Hearthfold/HF_Wep_Shield_Buckler_Iron_01@left": {
         "bone": "hand_l",
@@ -931,222 +842,6 @@
           1.5708
         ],
         "scale": 1
-      }
-    },
-    "custom:Cultiste_DA": {
-      "MedievalWeapons/Scythe@right": {
-        "bone": "hand_r",
-        "position": [
-          -0.03,
-          0.0821,
-          0
-        ],
-        "rotation": [
-          0,
-          1.5708,
-          1.5708
-        ],
-        "scale": 0.0025
-      }
-    },
-    "custom:Viking_DA": {
-      "Hearthfold/HF_Wep_Shield_Kite_01@left": {
-        "bone": "hand_l",
-        "position": [
-          -0.0921,
-          0.1509,
-          0
-        ],
-        "rotation": [
-          -0.2984,
-          -1.5708,
-          -1.5708
-        ],
-        "scale": 1.1999
-      },
-      "Hearthfold/HF_Wep_Sword_Great_Crude_01@right": {
-        "bone": "hand_r",
-        "position": [
-          -0.03,
-          0.1,
-          0
-        ],
-        "rotation": [
-          0,
-          1.5708,
-          1.5708
-        ],
-        "scale": 1.13
-      },
-      "Hearthfold/HF_Wep_Hammer_War_Steel_01@back": {
-        "bone": "spine_03",
-        "position": [
-          0.9811,
-          0,
-          0
-        ],
-        "rotation": [
-          0.2265,
-          0,
-          0
-        ],
-        "scale": 1
-      },
-      "Hearthfold/HF_Wep_Hammer_War_Legendary_01@back": {
-        "bone": "spine_03",
-        "position": [
-          0,
-          0.3807,
-          0.0877
-        ],
-        "rotation": [
-          0.2265,
-          0,
-          0
-        ],
-        "scale": 1
-      },
-      "Hearthfold/HF_Wep_Mace_Legendary_01@back": {
-        "bone": "spine_03",
-        "position": [
-          0,
-          0.2578,
-          -1.1186
-        ],
-        "rotation": [
-          0.2265,
-          0,
-          0
-        ],
-        "scale": 1
-      },
-      "Hearthfold/HF_Wep_Mace_Steel_01@back": {
-        "bone": "spine_03",
-        "position": [
-          0,
-          0.159,
-          -0.69
-        ],
-        "rotation": [
-          0.2265,
-          0,
-          0
-        ],
-        "scale": 1
-      },
-      "Hearthfold/HF_Wep_Mace_Gold_01@back": {
-        "bone": "spine_03",
-        "position": [
-          0,
-          0.2252,
-          -0.9771
-        ],
-        "rotation": [
-          0.2265,
-          0,
-          0
-        ],
-        "scale": 1
-      },
-      "Hearthfold/HF_Wep_Halberd_01@back": {
-        "bone": "spine_03",
-        "position": [
-          0,
-          0.1066,
-          -0.4624
-        ],
-        "rotation": [
-          0.2265,
-          0,
-          0
-        ],
-        "scale": 1
-      },
-      "Hearthfold/HF_Wep_Crossbow_Crude_01@back": {
-        "bone": "spine_03",
-        "position": [
-          0,
-          -0.0714,
-          -0.388
-        ],
-        "rotation": [
-          0.2265,
-          0,
-          0
-        ],
-        "scale": 1
-      },
-      "Hearthfold/HF_Wep_Axe_Great_Legendary_01@right": {
-        "bone": "hand_r",
-        "position": [
-          -0.0805,
-          0.0844,
-          -0.2665
-        ],
-        "rotation": [
-          0,
-          1.5708,
-          1.5708
-        ],
-        "scale": 1.212
-      },
-      "UltimateRPGItems/Axe_Double@right": {
-        "bone": "hand_r",
-        "position": [
-          -0.0672,
-          0.0844,
-          0.0725
-        ],
-        "rotation": [
-          0,
-          1.5708,
-          1.5708
-        ],
-        "scale": 0.007
-      },
-      "UltimateRPGItems/Axe_small@back": {
-        "bone": "spine_03",
-        "position": [
-          0,
-          -0.0286,
-          -0.3435
-        ],
-        "rotation": [
-          0.2265,
-          0,
-          -0.7896
-        ],
-        "scale": 0.0065
-      }
-    },
-    "custom:Chaman_DA": {
-      "Hearthfold/HF_Wep_Staff_Crude_01@back": {
-        "bone": "spine_03",
-        "position": [
-          0,
-          0.2076,
-          -0.2373
-        ],
-        "rotation": [
-          -0.027,
-          0,
-          0.3673
-        ],
-        "scale": 1
-      },
-      "Hearthfold/HF_Wep_Wand_Oak_01@right": {
-        "bone": "hand_r",
-        "position": [
-          -0.0395,
-          0.0674,
-          0
-        ],
-        "rotation": [
-          0,
-          1.5708,
-          1.5708
-        ],
-        "scale": 0.9923
       }
     },
     "custom:Diablotin_DA": {
@@ -1279,6 +974,130 @@
           -1.5708
         ],
         "scale": 0.6786
+      }
+    },
+    "custom:Ombre_Arcaniste_Chapeau": {
+      "TwilightRift/Baton_Eclipse@right": {
+        "bone": "hand_r",
+        "position": [
+          -0.03,
+          0.075,
+          -0.09
+        ],
+        "rotation": [
+          0,
+          1.5708,
+          1.5708
+        ],
+        "scale": 1
+      }
+    },
+    "custom:Ombre_Gardien": {
+      "TwilightRift/Bouclier_Eclipse@left": {
+        "bone": "hand_l",
+        "position": [
+          -0.265,
+          0.1255,
+          -0.0049
+        ],
+        "rotation": [
+          -0.0941,
+          -1.5187,
+          -1.5916
+        ],
+        "scale": 1.15
+      },
+      "TwilightRift/Masse_Lune_noire@right": {
+        "bone": "hand_r",
+        "position": [
+          -0.058,
+          0.132,
+          -0.005
+        ],
+        "rotation": [
+          1.5708,
+          0,
+          0
+        ],
+        "scale": 1
+      }
+    },
+    "custom:Ombre_Pretre_Lune": {
+      "TwilightRift/Baton_Bois_noueux@left": {
+        "bone": "hand_l",
+        "position": [
+          0.045,
+          0.105,
+          0
+        ],
+        "rotation": [
+          0,
+          1.5708,
+          1.5708
+        ],
+        "scale": 1
+      }
+    },
+    "custom:Nuee_Arcaniste": {
+      "TwilightRift/Baton_Planetaire@right": {
+        "bone": "hand_r",
+        "position": [
+          -0.03,
+          0.075,
+          -0.09
+        ],
+        "rotation": [
+          0,
+          1.5708,
+          1.5708
+        ],
+        "scale": 1
+      }
+    },
+    "custom:Nuee_Gardien": {
+      "TwilightRift/Bouclier_Soleil@left": {
+        "bone": "hand_l",
+        "position": [
+          -0.15,
+          0.12,
+          -0.1
+        ],
+        "rotation": [
+          -0.0941,
+          -1.5187,
+          -1.5916
+        ],
+        "scale": 1
+      },
+      "TwilightRift/Marteau_Soleil@right": {
+        "bone": "hand_r",
+        "position": [
+          -0.079,
+          0.162,
+          0.046
+        ],
+        "rotation": [
+          1.5708,
+          0,
+          0
+        ],
+        "scale": 1
+      }
+    },
+    "custom:Nuee_Pretre": {
+      "TwilightRift/Crosse_Soleil@right": {
+        "bone": "hand_r",
+        "position": [
+          -0.027,
+          0.075,
+          -0.27
+        ],
+        "rotation": [
+          0,
+          1.5708,
+          1.5708
+        ],
+        "scale": 1
       }
     }
   }

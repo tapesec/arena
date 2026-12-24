@@ -1,5 +1,6 @@
 // Cadres du combat : le sien et celui de la cible, effets subis, barres d'incantation, grille du groupe.
 import { EFFECTS } from "@arena/shared";
+import { useEffect, useRef, useState } from "react";
 import { classIcon } from "../classIcons";
 import { effectIcon } from "../effectIcons";
 import { effectLabel, formatDecimal, t } from "../i18n";
@@ -14,8 +15,8 @@ import {
 
 // Son propre cadre : cliquable pour se cibler (F1 au clavier), par exemple pour se lancer un buff.
 // Cadres du combat (choisis le 2026-11-22, disposition « B · retenue ») : en bas, juste au-dessus de la barre d'action,
-// soi à gauche et sa cible à droite, en miroir. Chaque cadre porte un médaillon de classe, le nom, la vie, la mana ou
-// l'endurance, et ses buffs dedans ; ses contrôles et affaiblissements au-dessus, en grand. Sa propre incantation (et
+// soi à gauche et sa cible à droite, en miroir. Chaque cadre porte un médaillon de classe, le nom, la vie (et
+// l'incantation de la cible), et ses buffs dedans ; ses contrôles et affaiblissements au-dessus, en grand. Sa propre incantation (et
 // la jauge d'arme) au milieu, entre les deux rangées d'effets ; celle de la cible dans son cadre.
 export function CombatFrames() {
   const self = useHudStore((s) => s.self);
@@ -82,15 +83,6 @@ function Seal({ classId, side, badge }: { classId: string; side: "self" | "ally"
   );
 }
 
-function ResourceBars({ unit }: { unit: { mana: number; maxMana: number; endurance: number; maxEndurance: number } }) {
-  return (
-    <>
-      {unit.maxMana > 0 && <FrameBar value={unit.mana} max={unit.maxMana} kind="mana" />}
-      {unit.maxEndurance > 0 && <FrameBar value={unit.endurance} max={unit.maxEndurance} kind="endurance" />}
-    </>
-  );
-}
-
 function SelfCard({ self }: { self: SelfFrame }) {
   const actions = useHudStore((s) => s.actions);
   return (
@@ -105,7 +97,6 @@ function SelfCard({ self }: { self: SelfFrame }) {
           </span>
         </div>
         <FrameBar value={self.hp} max={self.maxHp} kind="hp" label={self.hp <= 0 ? t("frame.dead") : undefined} />
-        <ResourceBars unit={self} />
         {/* Ses immunités ne sont pas montrées (comme avant) : seulement ses buffs. */}
         <div className="unit-buffs">
           {buffsOf(self.effects, false).map((effect) => (
@@ -133,8 +124,8 @@ function TargetCard({ target }: { target: TargetFrame }) {
           <b className="unit-title">{target.name}</b>
         </div>
         <FrameBar value={target.hp} max={target.maxHp} kind="hp" label={target.hp <= 0 ? t("frame.dead") : undefined} />
-        {/* Son incantation prend la place de sa mana ou de son endurance. */}
-        {target.cast ? <FrameBar value={target.cast.progress} max={1} kind="cast" label={target.cast.abilityName} /> : <ResourceBars unit={target} />}
+        {/* Its cast, under its life. */}
+        {target.cast && <FrameBar value={target.cast.progress} max={1} kind="cast" label={target.cast.abilityName} />}
         {/* Ses immunités comptent (inutile de la mezzer) : avec ses buffs. */}
         <div className="unit-buffs">
           {buffsOf(target.effects, true).map((effect) => (
@@ -148,7 +139,7 @@ function TargetCard({ target }: { target: TargetFrame }) {
 
 // Fenêtre de groupe (choisie le 2026-11-22, « Grille ») : deux colonnes de tuiles, soi en premier (F1, liseré doré),
 // puis ses coéquipiers (F2 à F8), cliquables pour les cibler. La vie remplit la tuile ; buffs en petit au milieu,
-// contrôles et affaiblissements en grand en bas à droite ; fine barre de mana ou d'endurance en bas.
+// contrôles et affaiblissements en grand en bas à droite.
 export function GroupPanel() {
   const group = useHudStore((s) => s.group);
   const actions = useHudStore((s) => s.actions);
@@ -213,7 +204,6 @@ export function TouchGroupStrip() {
 function GroupTile({ member, hotkey, onSelect }: { member: GroupMemberFrame; hotkey: string; onSelect: () => void }) {
   const dead = member.hp <= 0;
   const ratio = member.maxHp > 0 ? Math.max(0, Math.min(1, member.hp / member.maxHp)) : 0;
-  const resource = member.maxMana > 0 ? { value: member.mana, max: member.maxMana, kind: "mana" } : { value: member.endurance, max: member.maxEndurance, kind: "endurance" };
   const classes = [
     "group-tile",
     member.isSelf && "group-tile-self",
@@ -239,11 +229,6 @@ function GroupTile({ member, hotkey, onSelect }: { member: GroupMemberFrame; hot
             ))}
           </div>
           {member.casting ? <span className="group-tile-cast">{member.casting}</span> : <span className="group-tile-hp">{member.hp}</span>}
-          {resource.max > 0 && (
-            <div className={`group-tile-resource bar-${resource.kind}`}>
-              <div className="bar-fill" style={{ width: `${Math.max(0, Math.min(1, resource.value / resource.max)) * 100}%` }} />
-            </div>
-          )}
           <div className="group-tile-afflictions">
             {member.effects.filter(isAffliction).map((effect) => (
               <EffectIcon key={effectKey(effect)} effect={effect} size="tileAffliction" />
@@ -302,9 +287,24 @@ function formatRemaining(seconds: number): string {
   return formatDecimal(seconds, 1);
 }
 
+// Flash of a bar set back by a hit (see castPushback), in milliseconds.
+const PUSHBACK_FLASH_MS = 250;
+
 function CastBar({ cast }: { cast: CastFrame }) {
+  // The bar went back on the same spell: a hit set it back, it flashes.
+  const last = useRef(cast);
+  const [pushedAt, setPushedAt] = useState(0);
+  useEffect(() => {
+    if (cast.seq === last.current.seq && cast.progress < last.current.progress - 0.01) setPushedAt(performance.now());
+    last.current = cast;
+  }, [cast]);
+  useEffect(() => {
+    if (!pushedAt) return;
+    const timer = setTimeout(() => setPushedAt(0), PUSHBACK_FLASH_MS);
+    return () => clearTimeout(timer);
+  }, [pushedAt]);
   return (
-    <div className="bar bar-cast">
+    <div className={pushedAt ? "bar bar-cast bar-pushed" : "bar bar-cast"}>
       <div className="bar-fill" style={{ width: `${cast.progress * 100}%` }} />
       <span className="bar-text">{cast.abilityName}</span>
     </div>

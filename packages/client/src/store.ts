@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { currentLanguage, setLanguage as applyLanguage, type Language } from "./i18n";
-import { cleanName, defaultPlayerName, type ClassId, type EffectKind, type MatchPhase, type MatchSummary, type OrderId, type RelativePosition, type TrainingEndReason, type TrainingOrigin, type TrainingStepId } from "@arena/shared";
+import { clampSkill, cleanName, defaultPlayerName, getClass, isSkirmishClass, isSkirmishDifficulty, nextSkill, skirmishClass, type SkirmishDifficulty, type ClassDef, type ClassId, type EffectKind, type MatchPhase, type MatchSummary, type OrderId, type RelativePosition, type TrainingEndReason, type TrainingOrigin, type XpEvent, type TrainingStepId } from "@arena/shared";
 import { readItem, writeItem } from "./storage";
 import { takeInviteFromUrl, type Invite } from "./invite";
 
@@ -24,6 +24,8 @@ export interface OrderWheelFrame {
 export interface CastFrame {
   abilityName: string;
   progress: number; // entre 0 et 1
+  // Number of the cast: the same one going back was set back by a hit.
+  seq: number;
 }
 
 export interface EffectFrame {
@@ -37,7 +39,7 @@ export interface EffectFrame {
   source: string;
 }
 
-export interface UnitFrame {
+interface UnitFrame {
   name: string;
   className: string;
   hp: number;
@@ -48,10 +50,6 @@ export interface UnitFrame {
 
 export interface SelfFrame extends UnitFrame {
   classId: ClassId | "";
-  mana: number;
-  maxMana: number;
-  endurance: number;
-  maxEndurance: number;
   attacking: boolean;
   // Chant du Barde en cours (id de la compétence, "" si aucun).
   song: string;
@@ -65,10 +63,6 @@ export interface SelfFrame extends UnitFrame {
 
 export interface TargetFrame extends UnitFrame {
   classId: ClassId | "";
-  mana: number;
-  maxMana: number;
-  endurance: number;
-  maxEndurance: number;
   isSelf: boolean;
   isAlly: boolean;
   distance: number;
@@ -76,6 +70,17 @@ export interface TargetFrame extends UnitFrame {
   inLineOfSight: boolean;
   // Où se trouve le joueur par rapport à la cible : devant, sur son flanc, dans son dos.
   position: RelativePosition;
+}
+
+// 3v3 format: the round being played, the rounds won by one's team and by the other, the result of the round once it
+// is over (null while it is played), and whether the camera is showing the gates.
+export interface RoundFrame {
+  number: number;
+  mine: number;
+  theirs: number;
+  result: "won" | "lost" | "draw" | null;
+  intro: boolean;
+  shrinking: boolean;
 }
 
 export interface MatchFrame {
@@ -94,6 +99,9 @@ export interface MatchFrame {
   winner: number;
   // Contrôle de zones, vu par son camp (absent avant le premier état reçu).
   control?: ControlFrame;
+  // 3v3 format: players of each team in the lobby, and the rounds.
+  humans?: [number, number];
+  round?: RoundFrame;
 }
 
 // Zone de contrôle vue par son camp : à qui elle est, qui la prend et où en est la prise (arrondie au vingtième).
@@ -133,14 +141,14 @@ export interface MinimapFrame {
 }
 
 // Annonce du Kraken (retour au fond, défaite) : texte, et couleur (ally : bonne nouvelle pour son camp).
-export interface BossNotice {
+interface BossNotice {
   text: string;
   tone: "ally" | "enemy" | "boss";
   at: number;
 }
 
 // Annonce d'une zone prise ou ramenée à neutre.
-export interface ZoneNotice {
+interface ZoneNotice {
   zone: number;
   // Prise (le camp « by » la tient désormais) ou neutralisée.
   taken: boolean;
@@ -156,10 +164,6 @@ export interface GroupMemberFrame {
   classId: ClassId | "";
   hp: number;
   maxHp: number;
-  mana: number;
-  maxMana: number;
-  endurance: number;
-  maxEndurance: number;
   // Nom du sort en cours d'incantation, ou null.
   casting: string | null;
   effects: EffectFrame[];
@@ -177,6 +181,8 @@ export interface TeammateFrame {
   isBot: boolean;
   // Chef d'équipe : il choisit la classe des bots.
   leader: boolean;
+  // 3v3 lobby: ready to start.
+  ready: boolean;
 }
 
 // Joueur sur l'écran de chargement (adversaires compris, sans leur classe).
@@ -193,6 +199,11 @@ export interface LoadingFrame {
 // Commandes que l'interface peut envoyer au serveur, fournies par le jeu une fois connecté.
 export interface GameActions {
   selectClass: (classId: ClassId) => void;
+  // 3v3 lobby: change camp, say one is ready (or not any more).
+  selectTeam: (team: number) => void;
+  setReady: (ready: boolean) => void;
+  // 3v3 lobby: the skill the opposing bots will play at (see SKIRMISH_SKILL).
+  setSkill: (skill: number) => void;
   forceStart: () => void;
   // Chef d'équipe : changer la classe d'un bot de son équipe.
   setBotClass: (botId: string, classId: ClassId) => void;
@@ -208,6 +219,11 @@ export interface GameActions {
   trainingEnd: (reason: TrainingEndReason) => void;
   // Lancer une compétence (clic sur la barre d'action).
   castAbility: (abilityId: string) => void;
+  // Aiming an aimed ability with the thumb (the Ice Wall, see TouchActionPad): pressed, dragged (px from where it
+  // pressed), lifted (cast, or given up).
+  aimStart: (abilityId: string) => void;
+  aimDrag: (dx: number, dy: number) => void;
+  aimEnd: (cast: boolean) => void;
   // Boutons du tactile (voir TouchActionPad) : attaque automatique (R), ennemi suivant (Tab), lâcher la cible
   // (Échap).
   toggleAttack: () => void;
@@ -250,6 +266,18 @@ interface HudState {
   training: boolean;
   // Comment le tutoriel a été lancé (pour l'entonnoir du tutoriel, voir server/src/TrainingRoom.ts).
   trainingOrigin: TrainingOrigin;
+  // The match is of the 3v3 format, in the gladiator arena (see server/src/SkirmishRoom.ts).
+  skirmish: boolean;
+  joinSkirmish: () => void;
+  // Experience, kept by the browser for now (no account yet): the total, and what the match that just ended brought.
+  xp: number;
+  xpGain: XpEvent | null;
+  gainXp: (event: XpEvent) => void;
+  // Difficulty of the opposing bots in the 3v3 format (see SKIRMISH_SKILL), kept by the browser: the level picked in
+  // the lobby ("auto" by default) and the adaptive skill, which follows the results of the matches played on auto.
+  skirmishDifficulty: SkirmishDifficulty;
+  skirmishSkill: number;
+  setSkirmishDifficulty: (difficulty: SkirmishDifficulty) => void;
   // Étape du tutoriel en cours (annoncée par la salle), null avant la première.
   trainingStep: TrainingStepId | null;
   // La flèche du tutoriel vise un point du monde (le soleil à ramasser) visible à l'écran ; sa position est posée par
@@ -275,7 +303,8 @@ interface HudState {
   // Message de l'accueil après un retour forcé (invitation refusée), null sinon.
   homeNotice: string | null;
   // Invitation refusée par le serveur : retour à l'accueil avec ce message.
-  inviteFailed: (message: string) => void;
+  // keep: the invite is still good (the map did not download), Join tries again.
+  inviteFailed: (message: string, keep?: boolean) => void;
   setPlayerName: (name: string) => void;
   // Langue de l'interface, choisie sur l'accueil (voir i18n).
   language: Language;
@@ -293,10 +322,12 @@ interface HudState {
   self: SelfFrame | null;
   target: TargetFrame | null;
   group: GroupMemberFrame[];
-  // Instant (performance.now()) de fin de recharge, par compétence, et durée de cette recharge en secondes (la
-  // recharge commune des techniques est plus courte que leur recharge propre, voir TECHNIQUE_GCD).
+  // Instant (performance.now()) de fin de recharge, par compétence, et durée de cette recharge en secondes (le global
+  // cooldown s'affiche sur les cases dont la recharge propre finit plus tôt).
   cooldownEnds: Record<string, number>;
   cooldownDurations: Record<string, number>;
+  // The dial shows the global cooldown, not the ability's own one.
+  cooldownShared: Record<string, boolean>;
   // Roue des ordres aux bots, ouverte tant que la molette est enfoncée (null si fermée).
   orderWheel: OrderWheelFrame | null;
   setOrderWheel: (wheel: OrderWheelFrame | null) => void;
@@ -307,7 +338,7 @@ interface HudState {
   setTutorialOpen: (open: boolean) => void;
   actions: GameActions | null;
   joinGame: () => void;
-  // Lance le tutoriel (bouton de l'accueil, ou d'office à la première visite).
+  // Lance le tutoriel (?tutorial en développement ; l'accueil ne le propose plus, voir HomeScreen).
   startTraining: (origin: TrainingOrigin) => void;
   leaveGame: () => void;
   setStatus: (status: ConnectionStatus, error?: string) => void;
@@ -334,7 +365,10 @@ interface HudState {
   // Récap envoyé par le serveur à la fin de la partie (null avant).
   summary: SummaryFrame | null;
   setSummary: (summary: SummaryFrame) => void;
-  startCooldown: (abilityId: string, durationSeconds: number) => void;
+  // resync: a running cooldown moved (hastened by Second Wind): only its end changes.
+  startCooldown: (abilityId: string, durationSeconds: number, resync?: boolean, shared?: boolean) => void;
+  // 3v3 format, new round: every ability is ready again.
+  clearCooldowns: () => void;
   flash: (message: string) => void;
   // Conseil affiché sous les messages d'erreur, une seule fois par navigateur : key le retient (stockage local, à
   // défaut pour la visite), un conseil déjà vu n'est plus montré.
@@ -363,6 +397,7 @@ const freshGame = {
   group: [],
   cooldownEnds: {},
   cooldownDurations: {},
+  cooldownShared: {},
   flashMessage: null,
   hint: null,
   orderWheel: null,
@@ -373,11 +408,50 @@ const freshGame = {
   minimapPing: null,
   minimap: null,
   summary: null,
+  xpGain: null,
   roomId: null,
 };
 
 // Le dernier pseudo saisi est retenu par le navigateur ; à la première visite, un pseudo par défaut est proposé.
 const NAME_STORAGE_KEY = "arena.playerName";
+
+// Experience earned in the 3v3 format.
+const XP_STORAGE_KEY = "arena.xp";
+// Difficulty of the 3v3 opponents: the level picked, and the adaptive skill.
+const DIFFICULTY_STORAGE_KEY = "arena.skirmishDifficulty";
+const SKILL_STORAGE_KEY = "arena.skirmishSkill";
+// Set while a 3v3 match is under way, cleared by its end (the "xp" message): still set when the player is back, they
+// left before the end (button, closed tab, lost connection), which counts as a defeat (and brings no experience).
+const PENDING_STORAGE_KEY = "arena.skirmishPending";
+// Where the current 3v3 match stands for that mark: "open" (not begun or marked yet), "marked", or "settled" (its end
+// came: a last frame of the fight arriving after the "xp" message must not mark it again).
+let skirmishMatch: "open" | "marked" | "settled" = "open";
+
+function initialDifficulty(): SkirmishDifficulty {
+  const stored = readItem(DIFFICULTY_STORAGE_KEY);
+  return isSkirmishDifficulty(stored) ? stored : "auto";
+}
+
+function storedSkill(): number {
+  const stored = readItem(SKILL_STORAGE_KEY);
+  return clampSkill(stored === null || stored === "" ? undefined : Number(stored));
+}
+
+// The adaptive skill, after the defeat of a match left before its end (on auto only).
+function settledSkill(difficulty: SkirmishDifficulty): number {
+  const skill = storedSkill();
+  if (readItem(PENDING_STORAGE_KEY) !== "1") return skill;
+  writeItem(PENDING_STORAGE_KEY, "");
+  if (difficulty !== "auto") return skill;
+  const lowered = nextSkill(skill, false);
+  writeItem(SKILL_STORAGE_KEY, String(lowered));
+  return lowered;
+}
+
+function initialXp(): number {
+  const xp = Number(readItem(XP_STORAGE_KEY) ?? 0);
+  return Number.isFinite(xp) && xp > 0 ? Math.floor(xp) : 0;
+}
 
 function initialPlayerName(): string {
   return cleanName(readItem(NAME_STORAGE_KEY) ?? "") || defaultPlayerName();
@@ -386,6 +460,31 @@ function initialPlayerName(): string {
 export const useHudStore = create<HudState>((set) => ({
   inGame: false,
   training: false,
+  skirmish: false,
+  xp: initialXp(),
+  gainXp: (event) =>
+    set((s) => {
+      const xp = s.xp + Math.max(0, Math.floor(event.gained));
+      writeItem(XP_STORAGE_KEY, String(xp));
+      // On auto, the opponents follow the results: easier after a defeat, harder after a victory.
+      // From the stored skill (another tab may have changed it since).
+      const skirmishSkill = s.skirmishDifficulty === "auto" ? nextSkill(storedSkill(), event.won) : storedSkill();
+      writeItem(SKILL_STORAGE_KEY, String(skirmishSkill));
+      writeItem(PENDING_STORAGE_KEY, "");
+      skirmishMatch = "settled";
+      return { xp, xpGain: event, skirmishSkill };
+    }),
+  skirmishDifficulty: initialDifficulty(),
+  skirmishSkill: settledSkill(initialDifficulty()),
+  setSkirmishDifficulty: (skirmishDifficulty) => {
+    writeItem(DIFFICULTY_STORAGE_KEY, skirmishDifficulty);
+    set({ skirmishDifficulty });
+  },
+  joinSkirmish: () =>
+    set((s) => {
+      skirmishMatch = "open";
+      return { ...freshGame, inGame: true, training: false, skirmish: true, homeNotice: null, gameKey: s.gameKey + 1 };
+    }),
   trainingOrigin: "button",
   setTrainingStep: (trainingStep) => set({ trainingStep }),
   setTrainingAim: (trainingAim) => set({ trainingAim }),
@@ -410,14 +509,22 @@ export const useHudStore = create<HudState>((set) => ({
   roomId: null,
   setRoomId: (roomId) => set({ roomId }),
   homeNotice: null,
-  inviteFailed: (message) => set({ ...freshGame, inGame: false, invite: null, homeNotice: message }),
-  joinGame: () => set((s) => ({ ...freshGame, inGame: true, training: false, homeNotice: null, gameKey: s.gameKey + 1 })),
-  startTraining: (trainingOrigin) => set((s) => ({ ...freshGame, inGame: true, training: true, trainingOrigin, homeNotice: null, gameKey: s.gameKey + 1 })),
+  inviteFailed: (message, keep = false) => set((s) => ({ ...freshGame, inGame: false, skirmish: false, invite: keep ? s.invite : null, homeNotice: message })),
+  joinGame: () => set((s) => ({ ...freshGame, inGame: true, training: false, skirmish: false, homeNotice: null, gameKey: s.gameKey + 1 })),
+  startTraining: (trainingOrigin) => set((s) => ({ ...freshGame, inGame: true, training: true, skirmish: false, trainingOrigin, homeNotice: null, gameKey: s.gameKey + 1 })),
   // L'invitation ne sert qu'à la première partie : ensuite, partie ordinaire.
-  leaveGame: () => set({ ...freshGame, inGame: false, training: false, invite: null }),
+  leaveGame: () => set((s) => ({ ...freshGame, inGame: false, training: false, skirmish: false, invite: null, skirmishSkill: settledSkill(s.skirmishDifficulty) })),
   // Remplacé par un bot : plus de partie (la musique revient à celle des menus).
   setStatus: (status, error) => set(status === "replaced" ? { status, error: null, match: null } : { status, error: error ?? null }),
-  setMatch: (match, teammates) => set({ match, teammates }),
+  setMatch: (match, teammates) =>
+    set((s) => {
+      // A 3v3 match has begun (past the lobby): left before its end, it will count as a defeat.
+      if (s.skirmish && skirmishMatch === "open" && (match.phase === "loading" || match.phase === "preparation" || match.phase === "fighting")) {
+        writeItem(PENDING_STORAGE_KEY, "1");
+        skirmishMatch = "marked";
+      }
+      return { match, teammates };
+    }),
   setSummary: (summary) => set({ summary }),
   setMinimap: (minimap) => set({ minimap }),
   setZoneNotice: (notice) => set({ zoneNotice: { ...notice, at: performance.now() } }),
@@ -431,12 +538,18 @@ export const useHudStore = create<HudState>((set) => ({
   setActions: (actions) => set({ actions }),
   setOrderWheel: (orderWheel) => set({ orderWheel }),
   // Une recharge plus courte (commune) ne raccourcit pas une recharge propre déjà en cours.
-  startCooldown: (abilityId, durationSeconds) =>
+  startCooldown: (abilityId, durationSeconds, resync, shared) =>
     set((s) => {
       const end = performance.now() + durationSeconds * 1000;
+      if (resync) return s.cooldownEnds[abilityId] ? { cooldownEnds: { ...s.cooldownEnds, [abilityId]: end } } : {};
       if ((s.cooldownEnds[abilityId] ?? 0) > end) return {};
-      return { cooldownEnds: { ...s.cooldownEnds, [abilityId]: end }, cooldownDurations: { ...s.cooldownDurations, [abilityId]: durationSeconds } };
+      return {
+        cooldownEnds: { ...s.cooldownEnds, [abilityId]: end },
+        cooldownDurations: { ...s.cooldownDurations, [abilityId]: durationSeconds },
+        cooldownShared: { ...s.cooldownShared, [abilityId]: !!shared },
+      };
     }),
+  clearCooldowns: () => set({ cooldownEnds: {}, cooldownDurations: {}, cooldownShared: {} }),
   showHint: (key, message) => {
     const storageKey = `arena.hint.${key}`;
     if (shownHints.has(key)) return;
@@ -454,3 +567,8 @@ export const useHudStore = create<HudState>((set) => ({
     errorTimeout = setTimeout(() => set({ flashMessage: null }), ERROR_DISPLAY_MS);
   },
 }));
+
+// The class as the local player plays it: in the 3v3 format its bar holds only what the player has (see skirmishClass).
+export function playedClass(classId: string): ClassDef | undefined {
+  return useHudStore.getState().skirmish && isSkirmishClass(classId) ? skirmishClass(classId) : getClass(classId);
+}

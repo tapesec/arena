@@ -3,13 +3,18 @@ import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import { CreateCapsule } from "@babylonjs/core/Meshes/Builders/capsuleBuilder";
 import { CreateCylinder } from "@babylonjs/core/Meshes/Builders/cylinderBuilder";
+import { CreateDisc } from "@babylonjs/core/Meshes/Builders/discBuilder";
 import "@babylonjs/core/Rendering/outlineRenderer"; // Effet de bord : active renderOutline (contour au survol).
-import type { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import type { AnimationGroup } from "@babylonjs/core/Animations/animationGroup";
 import type { Scene } from "@babylonjs/core/scene";
-import { ARENA_BOSS, isBoss, terrainHeight, type ClassId, type EffectKind } from "@arena/shared";
+import { ARENA_BOSS, getAbility, guardConeOf, isBoss, isSummon, terrainHeight, type ClassId, type EffectKind } from "@arena/shared";
+import type { BoltFx } from "./boltFx";
+import { ElementalModel } from "./elementalModel";
+import type { SpellLight } from "./spellLights";
 import { BOSS_FLINCH_EVERY, BossModel, type BossWater } from "./bossModel";
 import type { PredictedBody } from "./prediction";
 import { REDUCED_MOTION } from "./WorldOverlay";
@@ -17,11 +22,14 @@ import type { TargetReaction } from "./abilityAnimations";
 import type { PlayingAbility } from "./abilityEffects";
 import { TUNING } from "./tuning";
 import { CharacterAnimator, type Reaction } from "./CharacterAnimator";
-import { INSTRUMENT_ANIMATIONS, hasCharacterModel, outline, type CharacterAssets, type CharacterInstance } from "./characterAssets";
+import { INSTRUMENT_ANIMATIONS, classClips, hasCharacterModel, outline, type CharacterAssets, type CharacterInstance } from "./characterAssets";
 import { campOf, gameCharacter } from "./gameAppearances";
 import { ServerGlide } from "./glide";
+import { SHOT_CLIP, createShotGesture, liveBonePosition, type ShotGesture } from "./shotGesture";
+import { BODY_CENTER } from "./codeVisuals";
+import { shootsBolts } from "./spellFx";
 
-export interface EffectView {
+interface EffectView {
   kind: string;
   remaining: number;
   // Durée totale (-1 = permanent).
@@ -45,8 +53,11 @@ export interface PlayerView {
   name: string;
   isBot: boolean;
   leader: boolean;
+  ready?: boolean;
   // Vide tant que le joueur n'a pas de classe.
   classId: ClassId | "";
+  // A summoned unit's summoner (empty for the players).
+  owner?: string;
   team: number;
   x: number;
   z: number;
@@ -58,10 +69,6 @@ export interface PlayerView {
   respawnIn?: number;
   // Bot, en développement seulement : son objectif et l'action qu'il vient de choisir (affichés avec ?bots).
   intent?: string;
-  mana: number;
-  maxMana: number;
-  endurance: number;
-  maxEndurance: number;
   attacking: boolean;
   lock: string;
   song: string;
@@ -69,9 +76,20 @@ export interface PlayerView {
   comboAbility: string;
   comboTarget: string;
   charging: boolean;
+  // Movement imposed by the server ("knockback", "pull", "leap"; "" none).
+  forced: string;
+  // Arc of that movement: top of the bell (meters, 0 on the ground) and seconds in the air.
+  forcedHeight?: number;
+  forcedAirTime?: number;
+  // Disarmed: where its weapons lie.
+  weaponsX?: number;
+  weaponsZ?: number;
   castAbility: string;
   castElapsed: number;
   castDuration: number;
+  // Number of the cast (a new one at each cast started).
+  castSeq: number;
+  castTarget: string;
   // Prédiction du déplacement : dernière commande reçue par le serveur et temps passé depuis sous cette commande.
   inputSeq: number;
   inputTime: number;
@@ -112,6 +130,18 @@ const VELOCITY_SMOOTHING = 12;
 // avec un "nez" pour l'orientation ; un anneau au sol pour son propre personnage.
 // Au-delà de cet écart (m) avec la position du serveur, un personnage est replacé d'un coup (réapparition).
 const TELEPORT_DISTANCE = 12;
+// A teleport announced by its ability (Step of Light): the character is placed at once when the server position
+// jumps by more than this (m) within the window (ms) after the announcement.
+const BLINK_DISTANCE = 1.5;
+const BLINK_WINDOW = 400;
+
+// Protective Leap: the defence cone on the ground in front of the Guardian, while it protects (decided 2026-12-19:
+// blue). Its size is the ability's.
+const GUARD_CONE = guardConeOf(getAbility("protectiveLeap")) ?? { angle: 90, length: 5 };
+const GUARD_CONE_COLOR = new Color3(0.25, 0.55, 1);
+const GUARD_CONE_ALPHA = 0.32;
+// Height above the feet (no flickering with the ground).
+const GUARD_CONE_LIFT = 0.06;
 
 export class PlayerVisual {
   private static frame = 0;
@@ -137,11 +167,24 @@ export class PlayerVisual {
   get meshes() {
     return this.model?.meshes ?? [];
   }
+  // A summoned unit (the Arcanist's fire elementals): drawn in code with the spells' pieces (see elementalModel.ts).
+  private elemental: ElementalModel | null = null;
+  // The spells' pieces, given by the game (the elementals are made of them).
+  bolts: BoltFx | null = null;
   private animator: CharacterAnimator | null = null;
+  // Gesture of the caster's ranged basic attack (null for the other classes).
+  private shot: ShotGesture | null = null;
   private modelClass = "";
   // Camp du personnage chargé (voir campOf).
   private modelCamp = -1;
+  // Camp of the character shown (0: Dawn, 1: Dusk); Dawn until its model is known.
+  get camp(): number {
+    return Math.max(0, this.modelCamp);
+  }
   private loadToken = 0;
+  // Animations stopped by a heavy blow (hitStop), with their speed, until frozenUntil (performance.now()).
+  private frozen: { group: AnimationGroup; speed: number }[] = [];
+  private frozenUntil = 0;
   private disposed = false;
   // Vitesse mesurée à l'écran, dans le repère du personnage.
   private lastX: number;
@@ -166,6 +209,12 @@ export class PlayerVisual {
   water: BossWater | null = null;
   // Projection en l'air : durée (s, 0 : au sol) et fin (performance.now, ms).
   private liftLeft = 0;
+  // Top of the arc in progress (meters), and the forced movement whose arc was started.
+  private liftTop = LIFT_HEIGHT;
+  private forcedShown = "";
+  // The arc in progress is the one of a forced movement (it ends with it).
+  private liftForced = false;
+  private blinkUntil = 0;
   // Hauteur de la projection en cours (m) : la caméra et les repères au sol la retranchent (voir groundY).
   private liftHeight = 0;
   private liftEnd = 0;
@@ -246,6 +295,7 @@ export class PlayerVisual {
   // campSwap : tirage des personnages de la partie (voir campOf) ; localTeam : équipe du joueur local (null tant
   // qu'elle est inconnue).
   update(dt: number, smoothing: number, campSwap: boolean, localTeam: number | null) {
+    if (this.frozen.length && performance.now() >= this.frozenUntil) this.unfreeze();
     if (this.predicted) {
       // Recalage net : l'animation de course ne doit pas y voir un déplacement.
       if (this.predicted.snapped) {
@@ -258,7 +308,10 @@ export class PlayerVisual {
       this.glide.reset();
     } else {
       // Réapparition (ou autre saut) : le personnage est replacé net, sans glisser à travers la carte.
-      if (Math.hypot(this.state.x - this.root.position.x, this.state.z - this.root.position.z) > TELEPORT_DISTANCE) {
+      const jump = Math.hypot(this.state.x - this.root.position.x, this.state.z - this.root.position.z);
+      const blinked = performance.now() < this.blinkUntil && jump > BLINK_DISTANCE;
+      if (blinked) this.blinkUntil = 0;
+      if (jump > TELEPORT_DISTANCE || blinked) {
         this.root.position.x = this.lastX = this.state.x;
         this.root.position.z = this.lastZ = this.state.z;
       }
@@ -270,13 +323,27 @@ export class PlayerVisual {
     // Le personnage suit le relief ; le Kraken se place par rapport à la surface de l'eau (MapControl.boss.y).
     if (this.boss && this.surfaceAt) this.root.position.y = this.surfaceAt(this.root.position.x, this.root.position.z) + BOSS_DEPTH;
     else this.root.position.y = terrainHeight(this.root.position.x, this.root.position.z);
+    // Thrown back or leaping (forced movement): the arc starts when the server announces the movement.
+    const forced = this.state.forced ?? "";
+    if (forced !== this.forcedShown) {
+      this.forcedShown = forced;
+      const height = this.state.forcedHeight ?? 0;
+      if (forced && height > 0) {
+        this.lift(this.state.forcedAirTime ?? 0, height);
+        this.liftForced = true;
+      } else if (this.liftForced) {
+        // The flight ended (landed, or cut short by a wall): back on the ground.
+        this.liftLeft = 0;
+        this.liftForced = false;
+      }
+    }
     // Projeté en l'air (colonne d'eau du Kraken) : une parabole de LIFT_HEIGHT mètres sur la durée de l'étourdissement.
     this.liftHeight = 0;
     if (this.liftLeft > 0) {
       const now = performance.now();
       const t = Math.min(1, 1 - (this.liftEnd - now) / (this.liftLeft * 1000));
       if (t >= 1) this.liftLeft = 0;
-      else this.liftHeight = 4 * LIFT_HEIGHT * t * (1 - t);
+      else this.liftHeight = 4 * this.liftTop * t * (1 - t);
       this.root.position.y += this.liftHeight;
     }
 
@@ -345,8 +412,15 @@ export class PlayerVisual {
   }
 
   // Colonne d'eau du Kraken : le personnage part en l'air pendant « seconds » et retombe.
-  lift(seconds: number) {
+  // The character is about to teleport: its next jump of position is not glided.
+  expectBlink() {
+    this.blinkUntil = performance.now() + BLINK_WINDOW;
+  }
+
+  lift(seconds: number, height = LIFT_HEIGHT) {
     if (seconds <= 0) return;
+    this.liftForced = false;
+    this.liftTop = height;
     this.liftLeft = seconds;
     this.liftEnd = performance.now() + seconds * 1000;
   }
@@ -356,10 +430,72 @@ export class PlayerVisual {
     this.animator?.attack();
   }
 
+  // Bolt of the caster's basic attack thrown at target: the free hand's gesture, over the run, the torso turned towards
+  // it (not during an ability's gesture, which takes the whole body). Gives where the bolt leaves from, at its release.
+  playShot(target: PlayerVisual): () => Vector3 | null {
+    const aim = new Vector3();
+    if (this.isAlive && !this.animator?.performingAbility && !this.hasEffect("stun")) {
+      this.shot?.play(() => (target.root.isDisposed() ? null : aim.copyFrom(target.root.getAbsolutePosition())));
+    }
+    return () => {
+      const hand = this.shot?.hand;
+      if (hand && !hand.isDisposed()) return liveBonePosition(hand);
+      return this.root.getAbsolutePosition().add(new Vector3(0, BODY_CENTER, 0));
+    };
+  }
+
+  // A heavy blow lands (MeleeFx): its animations stop for a moment, then go on where they were.
+  hitStop(seconds: number) {
+    const model = this.model;
+    if (!model) return;
+    if (!this.frozen.length) {
+      for (const group of model.animations.values()) {
+        if (!group.isPlaying || group.speedRatio === 0) continue;
+        this.frozen.push({ group, speed: group.speedRatio });
+        group.speedRatio = 0;
+      }
+    }
+    this.frozenUntil = Math.max(this.frozenUntil, performance.now() + seconds * 1000);
+  }
+
+  private unfreeze() {
+    // A group started anew meanwhile has its own speed: only those still stopped get theirs back.
+    for (const { group, speed } of this.frozen) if (group.speedRatio === 0) group.speedRatio = speed;
+    this.frozen = [];
+  }
+
+  // Where a hand is now, or else its chest: the free one (that throws the bolts, the left but for the
+  // left-handed), or the one holding the staff (raised as a spell is cast).
+  handPosition(out: Vector3, which: "free" | "staff" = "free"): Vector3 {
+    const hand = which === "free" ? this.shot?.hand : this.model?.bones.get(this.model.throwsWith === "r" ? "hand_l" : "hand_r");
+    if (hand && !hand.isDisposed()) return out.copyFrom(liveBonePosition(hand));
+    return out.copyFrom(this.root.getAbsolutePosition()).addInPlaceFromFloats(0, BODY_CENTER, 0);
+  }
+
+  // The top of the moon it carries on its back, where its spells leave from (null: it has none).
+  moonTop(out: Vector3): Vector3 | null {
+    return this.model?.moon?.top(out) ?? null;
+  }
+
+  // The sun of its crook or its donkey's horn, where the hermit's spells leave from (null: it has none).
+  spellSource(which: "star" | "horn", out: Vector3): Vector3 | null {
+    return this.model?.starHorn?.[which](out) ?? null;
+  }
+
   playAbility(abilityId: string) {
     // Le Kraken tire d'une tentacule (elle fouette) : son projectile part de sa pointe (voir launchAnchor).
     if (this.boss && abilityId === "krakenBolt") this.boss.shoot();
     this.animator?.ability(abilityId);
+    if (this.isAlive) this.character?.moon?.release(abilityId);
+    if (this.isAlive) this.character?.starHorn?.release(abilityId);
+  }
+
+  // A fire elemental: where its fireballs leave from (null for the others), and its glow.
+  get elementalMouth(): Vector3 | null {
+    return this.elemental ? this.elemental.launchPoint : null;
+  }
+  elementalLights(out: SpellLight[]) {
+    this.elemental?.lights(out);
   }
 
   // Départ des projectiles de ce personnage : la pointe de la tentacule qui vient de tirer pour le Kraken, sinon son
@@ -398,14 +534,16 @@ export class PlayerVisual {
     if (this.isAlive) this.animator?.react(reaction);
   }
 
-  playTunedReaction(reaction: TargetReaction) {
-    if (this.isAlive) this.animator?.reactTuned(reaction);
+  playTunedReaction(reaction: TargetReaction, each = false) {
+    if (this.isAlive) this.animator?.reactTuned(reaction, each);
   }
 
   // Charge le personnage animé de la classe (la classe est choisie après l'arrivée du joueur).
   private loadModel(camp: number) {
     this.modelClass = this.state.classId;
     this.modelCamp = camp;
+    this.shot?.dispose();
+    this.shot = null;
     this.animator?.dispose();
     this.model?.dispose();
     this.model = null;
@@ -413,6 +551,15 @@ export class PlayerVisual {
     this.showCapsule(true);
     // Le contour de survol passe du modèle retiré à la capsule.
     if (this.hovered) this.setHovered(this.hovered);
+    this.elemental?.dispose();
+    this.elemental = null;
+    if (isSummon(this.modelClass)) {
+      if (!this.bolts) return;
+      this.elemental = new ElementalModel(this.scene, this.root, this.bolts, camp);
+      this.root.rotation.y = this.state.facing;
+      this.showCapsule(false);
+      return;
+    }
     if (isBoss(this.modelClass)) {
       this.boss?.dispose();
       this.boss = new BossModel(this.scene, this.root);
@@ -427,7 +574,7 @@ export class PlayerVisual {
     }
     if (!hasCharacterModel(this.modelClass)) return;
     const token = ++this.loadToken;
-    void this.assets.create(this.modelClass, this.root, undefined, gameCharacter(this.modelClass, camp)).then((model) => {
+    void this.assets.create(this.modelClass, this.root, classClips(this.modelClass), gameCharacter(this.modelClass, camp)).then((model) => {
       if (!model) return;
       // Le joueur a changé de classe ou a disparu pendant le chargement.
       if (token !== this.loadToken || this.disposed) {
@@ -440,6 +587,7 @@ export class PlayerVisual {
       if (this.hovered) this.setHovered(this.hovered);
       // Calage des animations de compétence réglé sur la page animation-lab.html.
       this.animator = new CharacterAnimator(model.animations, model.set, TUNING[this.modelClass]);
+      if (shootsBolts(this.modelClass)) this.shot = createShotGesture(this.scene, this.root, model.bones, model.animations.get(SHOT_CLIP), model.throwsWith, model.chestAside);
       this.showCapsule(false);
     }).catch((error: unknown) => {
       // Fichier introuvable ou illisible : le joueur garde sa capsule.
@@ -515,6 +663,13 @@ export class PlayerVisual {
   }
 
   private updateAnimation() {
+    if (this.elemental) {
+      const now = performance.now();
+      const dt = Math.max((now - this.lastTime) / 1000, 1e-3);
+      this.lastTime = now;
+      this.elemental.update(dt, this.isAlive);
+      return;
+    }
     if (this.boss) {
       const now = performance.now();
       const dt = Math.max((now - this.lastTime) / 1000, 1e-3);
@@ -538,19 +693,34 @@ export class PlayerVisual {
     const k = 1 - Math.exp(-VELOCITY_SMOOTHING * dt);
     this.forwardSpeed += (forward - this.forwardSpeed) * k;
     this.rightSpeed += (right - this.rightSpeed) * k;
+    // What it wears goes out when it dies (and lights up again when it comes back).
+    this.character?.setLit(this.isAlive);
     const casting = this.state.castAbility !== "";
+    this.character?.setCasting(this.isAlive && casting);
+    for (const light of [this.character?.moon, this.character?.starHorn]) light?.update(
+      this.isAlive ? this.state.castAbility : "",
+      this.state.castDuration > 0 ? this.state.castElapsed / this.state.castDuration : 0,
+      this.isAlive && this.hasEffect("quickened") ? "smite" : "",
+    );
+    this.updateGuardCone();
+    // Held by a heavy blow (hitStop): the animator would start walking or idling again.
+    if (performance.now() < this.frozenUntil) return;
     this.animator?.update({
       alive: this.isAlive,
       castAbility: this.isAlive ? this.state.castAbility : "",
       castElapsed: this.state.castElapsed,
       castDuration: this.state.castDuration,
+      castSeq: this.state.castSeq,
       stunned: this.hasEffect("stun"),
       charging: this.state.charging,
       rampart: this.hasEffect("rampart"),
       rooted: this.hasEffect("root"),
+      pacified: this.hasEffect("pacified"),
       forward: this.forwardSpeed,
       right: this.rightSpeed,
     });
+    // Pacified (Word of Rest): the weapons vanish for as long as it lasts.
+    this.model?.setArmed(!(this.isAlive && this.hasEffect("pacified")));
     // Le bâton passe dans le dos pendant l'incantation et le geste du sort, puis revient en main.
     this.model?.setStowed(this.isAlive && (casting || (this.animator?.performingAbility ?? false)));
     // Le Barde joue du luth : il le tient entre ses mains.
@@ -559,9 +729,34 @@ export class PlayerVisual {
     this.model?.setPlaying(this.isAlive && !!animator?.performingAbility && INSTRUMENT_ANIMATIONS.has(animator.currentAnimation), !this.isAlive);
   }
 
+  // The defence cone of Protective Leap, shown while its effect lasts (made the first time).
+  private guardCone: Mesh | null = null;
+  private updateGuardCone() {
+    const shown = this.isAlive && this.hasEffect("guardCone");
+    if (shown && !this.guardCone) {
+      // A slice of disc laid on the ground, centred on the character's front (+z), turning with it.
+      const mesh = CreateDisc(`guardCone-${this.root.name}`, { radius: GUARD_CONE.length, tessellation: 48, arc: GUARD_CONE.angle / 360 }, this.scene);
+      mesh.rotation.x = Math.PI / 2;
+      mesh.rotation.z = Math.PI / 2 - (GUARD_CONE.angle * Math.PI) / 360;
+      mesh.position.y = GUARD_CONE_LIFT;
+      mesh.parent = this.root;
+      mesh.isPickable = false;
+      const material = new StandardMaterial("guardCone", this.scene);
+      material.disableLighting = true;
+      material.backFaceCulling = false;
+      material.emissiveColor = GUARD_CONE_COLOR;
+      material.alpha = GUARD_CONE_ALPHA;
+      mesh.material = material;
+      this.guardCone = mesh;
+    }
+    if (this.guardCone) this.guardCone.isVisible = shown;
+  }
+
   dispose() {
     this.disposed = true;
+    this.elemental?.dispose();
     this.boss?.dispose();
+    this.shot?.dispose();
     this.animator?.dispose();
     this.model?.dispose();
     this.root.dispose(false, true);
@@ -569,7 +764,7 @@ export class PlayerVisual {
 
   // Un mort est couché au sol et grisé (le personnage animé joue sa propre animation de mort).
   private applyLifeState() {
-    if (this.model || this.boss) return;
+    if (this.model || this.boss || this.elemental) return;
     const alive = this.isAlive;
     this.body.rotation.x = alive ? 0 : Math.PI / 2;
     this.body.position.y = alive ? BODY_HEIGHT / 2 : 0.5;

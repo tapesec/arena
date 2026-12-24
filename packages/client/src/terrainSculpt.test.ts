@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { HeightGrid, MAX_HEIGHT, RAISE_SPEED, unionHeightRect } from "./terrainSculpt";
+import { HeightGrid, MAX_HEIGHT, RAISE_SPEED } from "./terrainSculpt";
+import { unionRect } from "./groundPaint";
 
 const flat = (size: number) => new HeightGrid(size, new Float32Array((size + 1) * (size + 1)));
 // Hauteur au point de grille le plus proche de (x, z).
@@ -40,7 +41,7 @@ describe("Modelage du relief", () => {
   it("une copie du rectangle rétablit le relief (annulation)", () => {
     const grid = flat(20);
     const start = grid.heights.slice();
-    const rect = unionHeightRect(
+    const rect = unionRect(
       grid.sculpt(-2, 0, { mode: "raise", radius: 3, hardness: 0.5, strength: 1 }, 0.3),
       grid.sculpt(9.8, 9.8, { mode: "lower", radius: 3, hardness: 0.5, strength: 1 }, 0.3),
     )!;

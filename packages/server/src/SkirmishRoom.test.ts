@@ -1,0 +1,89 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { ARENA_MAP, MATCH_MAP, ROUND_RUNNING, SKIRMISH, SKIRMISH_MAP, STARTER_ABILITIES, skirmishWinner, startZoneOf, withMap } from "@arena/shared";
+import { SkirmishRoom } from "./SkirmishRoom";
+
+const DT = 1 / 20;
+
+// A room without a server: bots only, time advanced by hand.
+function openRoom() {
+  const room = new SkirmishRoom() as any;
+  const sent: { type: string; message: any }[] = [];
+  let update: ((ms: number) => void) | null = null;
+  room.setSimulationInterval = (fn: (ms: number) => void) => (update = fn);
+  room.setPatchRate = () => {};
+  room.lock = async () => {};
+  room.broadcast = (type: string, message: unknown) => sent.push({ type, message });
+  room.disconnect = async () => {};
+  room.clock = { setTimeout: () => {}, setInterval: () => {}, clear: () => {} };
+  room.roomId = "test";
+  room.onCreate();
+  const step = (seconds: number, until?: () => boolean) => {
+    for (let t = 0; t < seconds; t += DT) {
+      update!(DT * 1000);
+      if (until?.()) return true;
+    }
+    return false;
+  };
+  return { room, state: room.state, sent, step };
+}
+
+test("the match goes to the first team two rounds ahead", () => {
+  assert.equal(skirmishWinner(1, 0), -1);
+  assert.equal(skirmishWinner(2, 0), 0);
+  assert.equal(skirmishWinner(2, 1), -1);
+  assert.equal(skirmishWinner(2, 4), 1);
+});
+
+test("a room of bots: pens, gates, rounds, and a winner two rounds ahead", () => {
+  const { room, state, sent, step } = openRoom();
+  assert.equal(state.players.size, 6);
+  for (const team of [0, 1]) {
+    const classes = [...state.players.values()].filter((p: any) => p.team === team).map((p: any) => p.classId).sort();
+    assert.deepEqual(classes, ["arcaniste", "gardien", "pretre"]);
+  }
+  // Lobby, then loading (bots have nothing to load), then the first round.
+  assert.ok(step(SKIRMISH.lobby + 5, () => state.phase === "preparation"));
+  assert.equal(state.round, 1);
+  assert.equal(state.intro, true);
+  assert.equal(state.gatesOpen, false);
+  // Everyone in the pen of their camp, with the starter bar only.
+  withMap(SKIRMISH_MAP, () => {
+    for (const runtime of room.combat.players.values()) {
+      const zone = startZoneOf(runtime.state.team, false);
+      assert.ok(Math.hypot(runtime.state.x - zone.x, runtime.state.z - zone.z) <= zone.radius + 0.01);
+      assert.deepEqual(runtime.classDef.abilities, STARTER_ABILITIES[runtime.classDef.id as "gardien"]);
+    }
+  });
+  step(SKIRMISH.gateDelay + 0.2);
+  assert.equal(state.gatesOpen, true);
+  assert.ok(step(SKIRMISH.intro, () => !state.intro));
+  assert.equal(state.phase, "preparation");
+  // Still confined during the countdown.
+  withMap(SKIRMISH_MAP, () => {
+    for (const runtime of room.combat.players.values()) {
+      const zone = startZoneOf(runtime.state.team, false);
+      assert.ok(Math.hypot(runtime.state.x - zone.x, runtime.state.z - zone.z) <= zone.radius + 0.01);
+    }
+  });
+  assert.ok(step(SKIRMISH.countdown + 1, () => state.phase === "fighting"));
+  // The bots fight: the round ends, by the shrinking zone at the latest.
+  assert.ok(step(SKIRMISH.roundSeconds + SKIRMISH.shrinkSeconds + 30, () => state.roundWinner !== ROUND_RUNNING));
+  const firstWinner = state.roundWinner;
+  assert.equal(state.wins0 + state.wins1, firstWinner === 2 ? 0 : 1);
+  // Next round: no camera on the gates, everyone alive again.
+  assert.ok(step(SKIRMISH.roundEnd + 1, () => state.phase === "preparation" || state.phase === "ended"));
+  if (state.phase === "preparation") {
+    assert.equal(state.round, 2);
+    assert.equal(state.intro, false);
+    assert.ok([...state.players.values()].every((p: any) => p.hp === p.maxHp));
+  }
+  // To the end of the match.
+  assert.ok(step(40 * 60, () => state.phase === "ended"));
+  assert.equal(Math.abs(state.wins0 - state.wins1), SKIRMISH.lead);
+  assert.equal(state.winner, state.wins0 > state.wins1 ? 0 : 1);
+  assert.ok(sent.some((entry) => entry.type === "summary"));
+  console.log(`rounds: ${state.round}, score ${state.wins0}-${state.wins1}`);
+  // The map in force for the other rooms was given back.
+  assert.equal(ARENA_MAP, MATCH_MAP);
+});

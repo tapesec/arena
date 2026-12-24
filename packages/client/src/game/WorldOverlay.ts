@@ -1,4 +1,5 @@
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { nameLifts, type NameBox } from "./nameLayout";
 import type { ScreenPoint, ScreenProjector } from "./screenProjection";
 import type { ClassId } from "@arena/shared";
 import RAMPART_ICON from "../icons/rampart.svg?raw";
@@ -29,10 +30,10 @@ const MAX_TEXTS = 60;
 const DUPLICATE_WINDOW = 0.5;
 const MERGE_WINDOW = 0.35;
 // Own damage numbers are larger (see .float-damageMine): the lines are spaced for them.
-const LINE_HEIGHT = 26;
+const LINE_HEIGHT = 30;
 const MAX_LINES = 6;
 const AMOUNT = /^([+-])(\d+)$/;
-// The local player's own damage numbers pop in: they start POP_SCALE times bigger and settle over POP_TIME seconds
+// The local player's own numbers pop in: they start POP_SCALE times bigger and settle over POP_TIME seconds
 // (again when a merged hit adds to them).
 const POP_SCALE = 1.7;
 const POP_TIME = 0.16;
@@ -41,6 +42,14 @@ export const REDUCED_MOTION = typeof matchMedia === "function" && matchMedia("(p
 // Health bar above the current target (Warcraft 3 style): just under its name, the cast bar of an enemy goes below it.
 const TARGET_BAR_OFFSET = 9;
 const TARGET_BAR_HEIGHT = 9;
+// A name takes half its height on each side of its point, more above with a chevron or swords; how fast it slides to
+// its place in a melee (per second).
+const NAME_HALF_HEIGHT = 8;
+const CHEVRON_HEIGHT = 22;
+const CONTROL_HEIGHT = 30;
+const NAME_SLIDE = 12;
+// The cast of an enemy under its name (its icon).
+const CAST_HEIGHT = 20;
 
 // "damageMine": damage dealt by the local player (bigger, with a pop), "damageDealt": by its allies.
 export type FloatingTextStyle = "damageMine" | "damageDealt" | "damageTaken" | "heal" | "info" | "control";
@@ -93,6 +102,17 @@ interface Badge {
   key: string;
   // Crossed swords over the name (auto attacked target): they stay, above a control indicator.
   attack: boolean;
+  // Its place among the names of a melee (see nameLayout.ts): the target first, then one's own; dead, it neither moves
+  // nor holds a place.
+  rank: number;
+  // When its character was first named: a steady order, or names would swap places.
+  order: number;
+  alive: boolean;
+  chevron: boolean;
+  // Half its width (px, measured once shown; 0: not yet), and how far it is raised now.
+  half: number;
+  lift: number;
+  box: NameBox;
 }
 
 // Incantation d'un ennemi, sous son nom (décidé le 2026-11-21) : on voit qui prépare quoi sans le cibler. La progression
@@ -104,6 +124,9 @@ interface CastPlate {
   abilityId: string;
   elapsed: number;
   duration: number;
+  // Number of the cast and the last elapsed time the server sent (the bar runs on its own in between).
+  seq: number;
+  served: number;
 }
 
 interface Bubble {
@@ -127,6 +150,8 @@ export class WorldOverlay {
   private pool: HTMLDivElement[] = [];
   private indicators = new Map<string, Indicator>();
   private badges = new Map<string, Badge>();
+  private orders = new Map<string, number>();
+  private nextOrder = 0;
   private bubbles = new Map<string, Bubble>();
   private casts = new Map<string, CastPlate>();
   private targetBar: TargetBar | null = null;
@@ -134,10 +159,18 @@ export class WorldOverlay {
   constructor(
     private container: HTMLElement,
     private projector: ScreenProjector,
-  ) {}
+  ) {
+    document.fonts?.addEventListener("loadingdone", this.measureAgain);
+  }
+
+  // The names' font has arrived: their widths have changed.
+  private measureAgain = () => {
+    for (const badge of this.badges.values()) badge.half = 0;
+  };
 
   // delay : secondes avant l'apparition (par exemple le temps de vol d'un projectile).
-  addText(anchor: TransformNode, text: string, style: FloatingTextStyle, big = false, delay = 0) {
+  // pop: a number of the local player (dealt, taken or healed); not those of the others, too many at once.
+  addText(anchor: TransformNode, text: string, style: FloatingTextStyle, big = false, delay = 0, pop = false) {
     const age = -delay;
     // Même tête, même moment (un texte qui attend un projectile ne se mêle pas à un texte immédiat).
     const near = (other: FloatingText, window: number) =>
@@ -152,8 +185,8 @@ export class WorldOverlay {
         merged.amount! += amount;
         merged.text = `${match![1]}${merged.amount}`;
         merged.element.textContent = merged.text;
-        // A new hit added to one of the local player's numbers: it pops again.
-        if (merged.popAt !== null && merged.age >= 0) merged.popAt = merged.age;
+        // Something of the local player's added to the number: it pops (again).
+        if (pop && !REDUCED_MOTION) merged.popAt = Math.max(0, merged.age);
         return;
       }
     } else if (!match && this.texts.some((other) => other.text === text && other.style === style && near(other, DUPLICATE_WINDOW))) {
@@ -172,7 +205,7 @@ export class WorldOverlay {
     element.textContent = text;
     this.container.appendChild(element);
     element.style.opacity = "0";
-    const popAt = style === "damageMine" && !REDUCED_MOTION ? Math.max(0, age) : null;
+    const popAt = pop && !REDUCED_MOTION ? Math.max(0, age) : null;
     this.texts.push({ element, anchor, age, offsetX: (Math.random() - 0.5) * 24, line, text, style, big, amount, popAt });
   }
 
@@ -218,6 +251,10 @@ export class WorldOverlay {
     const key = `${classId}|${label}|${side}|${alive}|${target}`;
     const current = this.badges.get(playerId);
     if (current?.key === key) return;
+    // Rebuilt in the place it had (no jump when it becomes the target).
+    const lift = current?.lift ?? 0;
+    let order = this.orders.get(playerId);
+    if (order === undefined) this.orders.set(playerId, (order = this.nextOrder++));
     current?.element.remove();
     this.badges.delete(playerId);
     if (!classId) return;
@@ -240,7 +277,19 @@ export class WorldOverlay {
     text.textContent = label;
     element.append(text);
     this.container.appendChild(element);
-    this.badges.set(playerId, { element, anchor, key, attack: alive && target === "attack" });
+    this.badges.set(playerId, {
+      element,
+      anchor,
+      key,
+      attack: alive && target === "attack",
+      rank: target ? 0 : side === "self" ? 1 : 2,
+      order,
+      alive,
+      chevron: alive && (!!target || side === "self"),
+      half: 0,
+      lift,
+      box: { x: 0, y: 0, half: 0, above: 0, below: 0 },
+    });
   }
 
   // Health bar above the current target (null to hide it), team coloured: "enemy" or "ally". Anchored like its name,
@@ -289,19 +338,17 @@ export class WorldOverlay {
   }
 
   // Affiche (ou retire, avec un abilityId vide) l'incantation d'un joueur sous son nom.
-  setCast(playerId: string, anchor: TransformNode, abilityId: string, elapsed: number, duration: number) {
+  setCast(playerId: string, anchor: TransformNode, abilityId: string, elapsed: number, duration: number, seq: number) {
     const current = this.casts.get(playerId);
     if (!abilityId || duration <= 0) {
       current?.element.remove();
       this.casts.delete(playerId);
       return;
     }
-    if (current?.abilityId === abilityId) {
-      // Recalage sur le serveur s'il est en avance, ou nettement en retard (nouvelle incantation du même sort).
-      // Une valeur proche de zéro alors que la barre est avancée : le sort a été relancé.
-      if (elapsed > current.elapsed || elapsed < current.elapsed - 0.3 || (elapsed < 0.1 && current.elapsed > 0.2)) {
-        current.elapsed = elapsed;
-      }
+    if (current?.abilityId === abilityId && current.seq === seq) {
+      // Re-synced when the server is ahead, or when its value went back (a hit set the cast back, see castPushback).
+      if (elapsed > current.elapsed || elapsed < current.served) current.elapsed = elapsed;
+      current.served = elapsed;
       current.duration = duration;
       return;
     }
@@ -322,7 +369,7 @@ export class WorldOverlay {
     bar.append(fill);
     element.append(icon, bar);
     this.container.appendChild(element);
-    this.casts.set(playerId, { element, fill, anchor, abilityId, elapsed, duration });
+    this.casts.set(playerId, { element, fill, anchor, abilityId, elapsed, duration, seq, served: elapsed });
   }
 
   // Bulle de parole au-dessus d'un joueur (un bot qui répond à un ordre, ou l'ordre lui-même au-dessus du joueur) :
@@ -343,6 +390,7 @@ export class WorldOverlay {
     this.indicators.delete(playerId);
     this.badges.get(playerId)?.element.remove();
     this.badges.delete(playerId);
+    this.orders.delete(playerId);
     this.bubbles.get(playerId)?.element.remove();
     this.bubbles.delete(playerId);
     this.casts.get(playerId)?.element.remove();
@@ -375,26 +423,24 @@ export class WorldOverlay {
       text.element.style.opacity = String(progress < 0.66 ? 1 : 1 - (progress - 0.66) / 0.34);
     }
 
+    this.placeNames(dt);
+
     for (const [playerId, indicator] of this.indicators) {
       // Under the crossed swords of an auto attacked target, right above the name: placed from the name, in pixels.
-      const swords = this.badges.get(playerId)?.attack;
+      const badge = this.badges.get(playerId);
+      const swords = badge?.attack;
       const screen = this.toScreen(indicator.anchor, swords ? BADGE_HEIGHT : INDICATOR_HEIGHT);
       indicator.element.style.opacity = screen ? "1" : "0";
-      if (screen) indicator.element.style.transform = `translate(${screen.x}px, ${screen.y - (swords ? INDICATOR_OVER_NAME : 0)}px) translate(-50%, -50%)`;
+      if (screen) indicator.element.style.transform = `translate(${screen.x}px, ${screen.y - (swords ? INDICATOR_OVER_NAME : 0) - (badge?.lift ?? 0)}px) translate(-50%, -50%)`;
     }
 
-    for (const badge of this.badges.values()) {
-      const screen = this.toScreen(badge.anchor, BADGE_HEIGHT);
-      badge.element.style.display = screen ? "" : "none";
-      if (screen) badge.element.style.transform = `translate(${screen.x}px, ${screen.y}px) translate(-50%, -50%)`;
-    }
 
     const bar = this.targetBar;
     if (bar?.playerId) {
       const badge = this.badges.get(bar.playerId);
       const screen = badge && this.toScreen(badge.anchor, BADGE_HEIGHT);
       bar.element.style.display = screen ? "" : "none";
-      if (screen) bar.element.style.transform = `translate(${screen.x}px, ${screen.y}px) translate(-50%, 0) translateY(${TARGET_BAR_OFFSET}px)`;
+      if (screen) bar.element.style.transform = `translate(${screen.x}px, ${screen.y - badge.lift}px) translate(-50%, 0) translateY(${TARGET_BAR_OFFSET}px)`;
     }
 
     for (const [playerId, cast] of this.casts) {
@@ -404,7 +450,7 @@ export class WorldOverlay {
       if (!screen) continue;
       // Just below the name (and below the target's health bar).
       const below = bar?.playerId === playerId ? TARGET_BAR_OFFSET + TARGET_BAR_HEIGHT : 0;
-      cast.element.style.transform = `translate(${screen.x}px, ${screen.y}px) translate(-50%, 0) translateY(${10 + below}px)`;
+      cast.element.style.transform = `translate(${screen.x}px, ${screen.y - (this.badges.get(playerId)?.lift ?? 0)}px) translate(-50%, 0) translateY(${10 + below}px)`;
       cast.fill.style.width = `${(cast.elapsed / cast.duration) * 100}%`;
     }
 
@@ -424,6 +470,7 @@ export class WorldOverlay {
   }
 
   dispose() {
+    document.fonts?.removeEventListener("loadingdone", this.measureAgain);
     for (const text of this.texts) text.element.remove();
     for (const indicator of this.indicators.values()) indicator.element.remove();
     for (const badge of this.badges.values()) badge.element.remove();
@@ -436,6 +483,45 @@ export class WorldOverlay {
     this.texts = [];
     this.indicators.clear();
     this.badges.clear();
+  }
+
+  // The names over the heads, those that would write over one another spread upwards (see nameLayout.ts).
+  private readonly placed: Badge[] = [];
+  private readonly boxes: NameBox[] = [];
+  private readonly lifts: number[] = [];
+  private placeNames(dt: number) {
+    const { placed, boxes } = this;
+    placed.length = boxes.length = 0;
+    for (const [playerId, badge] of this.badges) {
+      const screen = this.toScreen(badge.anchor, BADGE_HEIGHT);
+      badge.element.style.display = screen ? "" : "none";
+      if (!screen) continue;
+      const box = badge.box;
+      box.x = screen.x;
+      box.y = screen.y;
+      if (!badge.alive) {
+        badge.lift = 0;
+        badge.element.style.transform = `translate(${screen.x}px, ${screen.y}px) translate(-50%, -50%)`;
+        continue;
+      }
+      if (!badge.half) badge.half = badge.element.offsetWidth / 2;
+      box.half = badge.half;
+      // A control indicator (Zzz, stars) takes the chevron's place, under the swords of an auto attacked target.
+      const controlled = this.indicators.has(playerId);
+      box.above = NAME_HALF_HEIGHT + (controlled ? CONTROL_HEIGHT : 0) + (badge.chevron && (!controlled || badge.attack) ? CHEVRON_HEIGHT : 0);
+      const bar = this.targetBar?.playerId === playerId ? TARGET_BAR_HEIGHT : 0;
+      box.below = NAME_HALF_HEIGHT + bar + (this.casts.has(playerId) ? CAST_HEIGHT : 0);
+      box.raised = badge.lift > 1;
+      placed.push(badge);
+    }
+    placed.sort((a, b) => a.rank - b.rank || a.order - b.order);
+    for (const badge of placed) boxes.push(badge.box);
+    nameLifts(boxes, this.lifts);
+    const slide = 1 - Math.exp(-NAME_SLIDE * dt);
+    placed.forEach((badge, i) => {
+      badge.lift += (this.lifts[i] - badge.lift) * slide;
+      badge.element.style.transform = `translate(${badge.box.x}px, ${badge.box.y - badge.lift}px) translate(-50%, -50%)`;
+    });
   }
 
   // Position à l'écran (en pixels CSS) d'un point situé à "height" au-dessus de l'ancre, ou null s'il est hors champ.

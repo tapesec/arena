@@ -1,0 +1,769 @@
+import { Constants } from "@babylonjs/core/Engines/constants";
+import { Effect } from "@babylonjs/core/Materials/effect";
+import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
+import { Color3 } from "@babylonjs/core/Maths/math.color";
+import { Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
+import { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
+import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import type { Scene } from "@babylonjs/core/scene";
+import { terrainHeight, type CombatEvent } from "@arena/shared";
+import type { BoltFx } from "./boltFx";
+import type { CharacterInstance } from "./characterAssets";
+import { BODY_CENTER } from "./codeVisuals";
+import type { FxMark, FxMarks } from "./fxMarks";
+import type { SpellLight } from "./spellLights";
+
+// The Guardian's melee in the style of the casters' bolt (direction-artistique-sorts.md), decided on 2026-12-20:
+//
+// - its weapon leaves a trail: a flat ribbon swept by the blade itself (from near the grip to the tip), drawn only
+//   where the blade moves fast, so every swing of every animation has its own (basic attack, Power Strike, the blow
+//   at the end of the Charge) without tuning; flat tones: a white heart along the edge, steel, and the color of the
+//   Guardian's camp at the back;
+// - the impact comes when the blade (or the shield) really reaches the target, at the point of contact: the star and
+//   the puffs of the bolt, in steel; a ring on the ground and a short freeze of both bodies (hit-stop) for the heavy
+//   blows;
+// - Shield Bash: the face of the shield flares and an upright ring bursts from it towards the target;
+// - Charge: a ribbon along the ground behind the Guardian as it runs, and the heaviest impact on arrival.
+// Each gives off its light.
+
+// The abilities it draws whole (SpellEffects.play leaves them out).
+export const MELEE_SPELLS = new Set(["powerStrike", "shieldBash", "charge", "chargeImpact"]);
+// The classes whose weapon leaves a trail.
+const MELEE_CLASSES = new Set(["gardien"]);
+// The basic attack's id in the combat events.
+const AUTO_ATTACK = "auto";
+
+// Steel (the heart of the trail, the star and the puffs: BoltFx's palette "acier"), and the colors of the camps (their
+// banners and circles in the game: the gold of Dawn, the violet of Dusk) at the edge.
+export const STEEL = new Color3(1, 0.93, 0.8);
+export const CAMP_EDGES = [Color3.FromHexString("#ffc845"), Color3.FromHexString("#a874ff")];
+const PALETTE = "acier";
+
+// What it needs of a character (PlayerVisual).
+export interface MeleeActor {
+  sessionId: string;
+  root: TransformNode;
+  isAlive: boolean;
+  camp: number;
+  character: CharacterInstance | null;
+  state: { classId: string; charging: boolean };
+  // Freezes its animation for a moment (a heavy blow lands).
+  hitStop?(seconds: number): void;
+}
+
+Effect.ShadersStore.meleeTrailVertexShader = `
+precision highp float;
+attribute vec3 position;
+attribute vec2 uv;
+attribute float strength;
+uniform mat4 viewProjection;
+varying vec2 vUV;
+varying float vStrength;
+void main() {
+  vUV = uv;
+  vStrength = strength;
+  gl_Position = viewProjection * vec4(position, 1.0);
+}`;
+// across (uv.x): 0 at the back of the trail, 1 at its edge (the tip of the blade; centered: 1 in the middle of a
+// ribbon on the ground); along (uv.y): 0 the newest, 1 the oldest.
+Effect.ShadersStore.meleeTrailFragmentShader = `
+precision highp float;
+varying vec2 vUV;
+varying float vStrength;
+uniform vec3 color;
+uniform vec3 edge;
+uniform float centered;
+void main() {
+  float across = mix(vUV.x, 1.0 - abs(vUV.x * 2.0 - 1.0), centered);
+  float along = vUV.y;
+  float fade = vStrength * pow(1.0 - along, 1.3);
+  vec3 tone;
+  float alpha;
+  if (across > 0.8 + along * 0.15) {
+    tone = mix(color, vec3(1.0), 0.85);
+    alpha = fade;
+  } else if (across > 0.45) {
+    tone = color;
+    alpha = fade * 0.8;
+  } else {
+    tone = edge;
+    alpha = fade * smoothstep(0.0, 0.45, across) * 0.75;
+  }
+  gl_FragColor = vec4(tone, alpha);
+}`;
+
+type HitKind = "auto" | "heavy" | "bash" | "charge";
+
+interface HitLook {
+  burst: number;
+  ring: number;
+  light: { radius: number; intensity: number };
+  stop: number;
+}
+// How each blow lands: size of the star and puffs, diameter of the ring on the ground (0: none), its flash, and the
+// freeze of both bodies (s).
+const LOOKS: Record<HitKind, HitLook> = {
+  auto: { burst: 0.75, ring: 0, light: { radius: 3.5, intensity: 0.9 }, stop: 0 },
+  heavy: { burst: 1.4, ring: 3.2, light: { radius: 5, intensity: 1.8 }, stop: 0.06 },
+  bash: { burst: 1.1, ring: 0, light: { radius: 4.5, intensity: 1.6 }, stop: 0.07 },
+  charge: { burst: 1.8, ring: 5, light: { radius: 6, intensity: 2.2 }, stop: 0.07 },
+};
+// A blow that did not hurt (blocked, dodged, absorbed): a smaller star, no ring, no freeze.
+const SOFT_HIT = 0.5;
+
+// The weapon trail: seconds of blade it keeps (longer on a heavy blow), the speed of the tip (m/s) from which it
+// shows and at which it is whole; at most this many samples.
+const TRAIL_TIME = 0.12;
+const HEAVY_TRAIL_TIME = 0.2;
+const SPEED_MIN = 5;
+const SPEED_FULL = 11;
+const TRAIL_SAMPLES = 32;
+// Share of the blade from the grip where the trail starts.
+const BLADE_START = 0.25;
+const TRAIL_LIGHT = { radius: 2.5, intensity: 0.6 };
+// Contact: the blade (or shield) within this distance of the target's body axis; or it passed closest and goes away;
+// or, at the latest, this long after the server's event.
+const CONTACT = 0.75;
+const PASSED = 1.4;
+const HIT_WAIT = { blade: 0.6, bash: 0.45 };
+// Impact in front of the target, on the striker's side (m), when it comes without contact.
+const IMPACT_FRONT = 0.45;
+// The swing has begun when the trail is this strong; the shield, when it came this much nearer (m).
+const ARMED = 0.5;
+const SHIELD_FORWARD = 0.05;
+// Two outcomes of one blow (the weapon and Power Strike's extra damage, a shield broken) come within this time (s).
+const SAME_BLOW = 0.1;
+// Charge: seconds of run the ribbon on the ground keeps, its width and height, and its light.
+const RUN_TIME = 0.35;
+const RUN_WIDTH = 0.9;
+const RUN_LIFT = 0.08;
+const RUN_LIGHT = { radius: 3, intensity: 0.8 };
+// Ring on the ground: its life (s). Shield flare: its size, its life (s), the upright ring's diameter and life.
+const RING_LIFE = 0.45;
+const FLARE_SIZE = 1.6;
+const FLARE_LIFE = 0.22;
+const BASH_RING = 2.2;
+const BASH_RING_LIFE = 0.3;
+const FLASH_TIME = 0.3;
+
+interface Blade {
+  node: TransformNode;
+  // In the weapon's attach node: where the trail starts, and the tip.
+  base: Vector3;
+  tip: Vector3;
+}
+
+interface Weapons {
+  blade: Blade | null;
+  // The shield: its attach node, its middle in it, and its shape (see ShieldFrame).
+  shield: { node: TransformNode; center: Vector3; frame: ShieldFrame } | null;
+}
+
+// The shape of a shield in its attach node: the axis across its face (its thinnest), the one along its height (its
+// longest), its size along both (m), and its meshes.
+export interface ShieldFrame {
+  node: TransformNode;
+  // The bone it hangs from when measured (a Riposte knocks it away from there).
+  bone: TransformNode | null;
+  center: Vector3;
+  normal: Vector3;
+  // Along its width, and its height.
+  side: Vector3;
+  up: Vector3;
+  width: number;
+  height: number;
+  meshes: AbstractMesh[];
+}
+
+interface Sample {
+  base: Vector3;
+  tip: Vector3;
+  time: number;
+  strength: number;
+}
+
+// A ribbon of samples (the blade's sweep, or the run on the ground), its own mesh and material (its camp's edge).
+interface Ribbon {
+  mesh: Mesh;
+  material: ShaderMaterial;
+  positions: Float32Array;
+  strengths: Float32Array;
+}
+
+interface Swinger {
+  actor: MeleeActor;
+  samples: Sample[];
+  trail: Ribbon;
+  run: Sample[];
+  ground: Ribbon | null;
+  tipSpeed: number;
+  heavyUntil: number;
+  // Where the body was last frame: the speed of the tip is taken against it (running is not swinging).
+  lastRoot: Vector3 | null;
+  camp: number;
+}
+
+interface Pending {
+  kind: HitKind;
+  striker: MeleeActor;
+  target: MeleeActor;
+  age: number;
+  hurt: boolean;
+  closest: number;
+  point: Vector3 | null;
+  // The swing really began (the event comes as the gesture starts: the weapon is still at rest, or drawn back).
+  armed: boolean;
+  start: number;
+}
+
+interface Ring {
+  mark: FxMark;
+  age: number;
+  life: number;
+}
+
+interface Flare {
+  mesh: Mesh;
+  node: TransformNode;
+  center: Vector3;
+  age: number;
+}
+
+interface Flash {
+  at: Vector3;
+  age: number;
+  radius: number;
+  intensity: number;
+}
+
+const UP = new Vector3(0, 1, 0);
+
+export class MeleeFx {
+  private swingers = new Map<string, Swinger>();
+  private weapons = new WeakMap<CharacterInstance, Weapons>();
+  private pending: Pending[] = [];
+  private rings: Ring[] = [];
+  private flares: Flare[] = [];
+  private flashes: Flash[] = [];
+  private lastBlows = new Map<string, number>();
+  private time = 0;
+  private readonly a = new Vector3();
+  private readonly b = new Vector3();
+
+  constructor(
+    private scene: Scene,
+    private bolts: BoltFx,
+    private marks: FxMarks,
+  ) {}
+
+  // Each frame: the blades are followed, the blows wait for their contact.
+  update(dt: number, actors: Iterable<MeleeActor>) {
+    if (dt <= 0) return;
+    this.time += dt;
+    const seen = new Set<string>();
+    for (const actor of actors) {
+      if (!MELEE_CLASSES.has(actor.state.classId) || !actor.character) continue;
+      seen.add(actor.sessionId);
+      let swinger = this.swingers.get(actor.sessionId);
+      if (!swinger) {
+        swinger = {
+          actor,
+          samples: [],
+          trail: this.ribbon(actor.camp, false),
+          run: [],
+          ground: null,
+          tipSpeed: 0,
+          heavyUntil: 0,
+          lastRoot: null,
+          camp: actor.camp,
+        };
+        this.swingers.set(actor.sessionId, swinger);
+      }
+      swinger.actor = actor;
+      if (swinger.camp !== actor.camp) {
+        // Sides swapped at half-time: the edge takes the new camp's color.
+        swinger.camp = actor.camp;
+        const edge = CAMP_EDGES[actor.camp] ?? STEEL;
+        swinger.trail.material.setColor3("edge", edge);
+        swinger.ground?.material.setColor3("edge", edge);
+      }
+      this.sampleBlade(swinger, dt);
+      this.sampleRun(swinger);
+    }
+    for (const [id, swinger] of this.swingers) {
+      if (seen.has(id)) continue;
+      this.dropSwinger(swinger);
+      this.swingers.delete(id);
+    }
+    for (let i = this.pending.length - 1; i >= 0; i--) this.updatePending(this.pending[i], dt, i);
+    for (let i = this.rings.length - 1; i >= 0; i--) {
+      const ring = this.rings[i];
+      ring.age += dt;
+      if (ring.age >= ring.life) {
+        this.marks.give(ring.mark);
+        this.rings.splice(i, 1);
+      } else ring.mark.material.setFloat("life", ring.age / ring.life);
+    }
+    for (let i = this.flares.length - 1; i >= 0; i--) this.updateFlare(this.flares[i], dt, i);
+    for (let i = this.flashes.length - 1; i >= 0; i--) {
+      this.flashes[i].age += dt;
+      if (this.flashes[i].age >= FLASH_TIME) this.flashes.splice(i, 1);
+    }
+  }
+
+  // A blow of the basic attack or of Power Strike reached the target (the server's outcome).
+  onCombat(event: CombatEvent, source: MeleeActor | undefined, target: MeleeActor | undefined) {
+    if (!source || !target || event.dot || !MELEE_CLASSES.has(source.state.classId)) return;
+    if (event.abilityId === "charge") {
+      // The end of a Charge that did not hurt (Rampart): a small impact.
+      const charge = this.pending.find((p) => p.kind === "charge" && p.striker === source && p.target === target);
+      if (charge && event.kind !== "damage") charge.hurt = false;
+      return;
+    }
+    if (event.abilityId !== AUTO_ATTACK && event.abilityId !== "powerStrike") return;
+    if (!BLOW_OUTCOMES.has(event.kind)) return;
+    const kind: HitKind = event.abilityId === "powerStrike" ? "heavy" : "auto";
+    // Power Strike: the weapon's blow and the extra damage are one impact (the heavy one).
+    const same = this.pending.find(
+      (p) => (p.kind === "auto" || p.kind === "heavy") && p.striker === source && p.target === target && p.age < SAME_BLOW,
+    );
+    if (same) {
+      if (kind === "heavy") same.kind = "heavy";
+      same.hurt ||= event.kind === "damage";
+      return;
+    }
+    const key = `${source.sessionId}:${target.sessionId}`;
+    const last = this.lastBlows.get(key);
+    const now = performance.now() / 1000;
+    // Already landed (a fast contact) a moment ago: the same blow.
+    if (last !== undefined && now - last < SAME_BLOW) return;
+    this.lastBlows.set(key, now);
+    this.expect(kind, source, target, event.kind === "damage");
+  }
+
+  // Shield Bash (in contact, its stun goes off now: the shield's blow follows) and the end of a Charge.
+  onAbility(abilityId: string, caster: MeleeActor | undefined, target: MeleeActor | undefined) {
+    if (!caster || !target || !MELEE_CLASSES.has(caster.state.classId)) return;
+    if (abilityId === "shieldBash") this.expect("bash", caster, target, true);
+    // It lands next frame: the outcome (Rampart: immune) follows the event at once.
+    else if (abilityId === "chargeImpact") this.expect("charge", caster, target, true);
+    else if (abilityId === "powerStrike") {
+      // The heavy blow's trail is longer and fuller (its outcome comes with the damage).
+      const swinger = this.swingers.get(caster.sessionId);
+      if (swinger) swinger.heavyUntil = this.time + 0.9;
+    }
+  }
+
+  lights(out: SpellLight[]) {
+    for (const swinger of this.swingers.values()) {
+      const head = swinger.samples[swinger.samples.length - 1];
+      if (head && head.strength > 0.3) {
+        out.push({ x: head.tip.x, y: head.tip.y, z: head.tip.z, radius: TRAIL_LIGHT.radius, intensity: TRAIL_LIGHT.intensity * head.strength, color: STEEL });
+      }
+      const run = swinger.run[swinger.run.length - 1];
+      if (run && swinger.actor.state.charging) {
+        const p = run.tip;
+        out.push({ x: p.x, y: p.y + 0.5, z: p.z, radius: RUN_LIGHT.radius, intensity: RUN_LIGHT.intensity, color: CAMP_EDGES[swinger.actor.camp] ?? STEEL });
+      }
+    }
+    for (const flash of this.flashes) {
+      const fade = 1 - flash.age / FLASH_TIME;
+      out.push({ x: flash.at.x, y: flash.at.y, z: flash.at.z, radius: flash.radius, intensity: flash.intensity * fade * fade, color: STEEL });
+    }
+  }
+
+  clear() {
+    for (const swinger of this.swingers.values()) this.dropSwinger(swinger);
+    this.swingers.clear();
+    for (const ring of this.rings) this.marks.give(ring.mark);
+    for (const flare of this.flares) this.bolts.givePiece(flare.mesh);
+    this.pending = [];
+    this.rings = [];
+    this.flares = [];
+    this.flashes = [];
+    this.lastBlows.clear();
+  }
+
+  dispose() {
+    this.clear();
+  }
+
+  // --- The blade ---
+
+  private sampleBlade(swinger: Swinger, dt: number) {
+    const weapons = this.weaponsOf(swinger.actor.character!);
+    const blade = weapons.blade;
+    const samples = swinger.samples;
+    // Samples too old go (the oldest first).
+    const keep = this.time < swinger.heavyUntil ? HEAVY_TRAIL_TIME : TRAIL_TIME;
+    while (samples.length && this.time - samples[0].time > keep) samples.shift();
+    if (blade && !blade.node.isDisposed() && blade.node.isEnabled() && swinger.actor.isAlive) {
+      const world = blade.node.computeWorldMatrix(true);
+      const base = Vector3.TransformCoordinates(blade.base, world);
+      const tip = Vector3.TransformCoordinates(blade.tip, world);
+      const last = samples[samples.length - 1];
+      const root = swinger.actor.root.getAbsolutePosition();
+      // The tip's own move: without the body's (running, a Charge, a knockback, a correction from the server).
+      let speed = 0;
+      if (last && swinger.lastRoot) {
+        speed = Math.hypot(
+          tip.x - last.tip.x - (root.x - swinger.lastRoot.x),
+          tip.y - last.tip.y - (root.y - swinger.lastRoot.y),
+          tip.z - last.tip.z - (root.z - swinger.lastRoot.z),
+        ) / dt;
+      }
+      swinger.lastRoot = (swinger.lastRoot ?? new Vector3()).copyFrom(root);
+      // Smoothed a little: a frame slower than the others does not cut the trail.
+      swinger.tipSpeed += (speed - swinger.tipSpeed) * 0.6;
+      const heavy = this.time < swinger.heavyUntil ? 1.3 : 1;
+      const strength = Math.min(1, smooth(SPEED_MIN, SPEED_FULL, swinger.tipSpeed) * heavy);
+      samples.push({ base, tip, time: this.time, strength });
+      if (samples.length > TRAIL_SAMPLES) samples.shift();
+    }
+    this.lay(swinger.trail, samples);
+  }
+
+  // The Charge: the ground behind the Guardian as it runs.
+  private sampleRun(swinger: Swinger) {
+    const run = swinger.run;
+    while (run.length && this.time - run[0].time > RUN_TIME) run.shift();
+    if (swinger.actor.state.charging && swinger.actor.isAlive) {
+      const p = swinger.actor.root.getAbsolutePosition();
+      const at = new Vector3(p.x, terrainHeight(p.x, p.z) + RUN_LIFT, p.z);
+      const last = run[run.length - 1];
+      // Across the run, flat on the ground.
+      const side = last ? at.subtract(last.tip) : new Vector3(0, 0, 1);
+      side.y = 0;
+      if (side.lengthSquared() < 1e-6) side.set(0, 0, 1);
+      Vector3.CrossToRef(side.normalize(), UP, side);
+      side.scaleInPlace(RUN_WIDTH / 2);
+      // One edge in the sample's base, the middle in its tip (where its light is); the other edge is laid below.
+      run.push({ base: at.subtract(side), tip: at, time: this.time, strength: 1 });
+      if (run.length > TRAIL_SAMPLES) run.shift();
+      swinger.ground ??= this.ribbon(swinger.actor.camp, true);
+    }
+    if (!swinger.ground) return;
+    if (!run.length) {
+      swinger.ground.mesh.setEnabled(false);
+      return;
+    }
+    // Each sample: from one edge (base) to the other (the middle mirrored).
+    const edges = run.map((s) => ({ ...s, tip: s.tip.scale(2).subtract(s.base) }));
+    this.lay(swinger.ground, edges);
+  }
+
+  // Lays a ribbon along the samples, the newest first.
+  private lay(ribbon: Ribbon, samples: Sample[]) {
+    const count = samples.length;
+    const shown = count >= 2 && samples.some((s) => s.strength > 0.02);
+    ribbon.mesh.setEnabled(shown);
+    if (!shown) return;
+    const { positions, strengths } = ribbon;
+    for (let i = 0; i < TRAIL_SAMPLES; i++) {
+      // Past the samples: folded onto the oldest (nothing to draw).
+      const sample = samples[Math.max(0, count - 1 - i)];
+      const at = i * 6;
+      const base = sample.base;
+      positions[at] = base.x;
+      positions[at + 1] = base.y;
+      positions[at + 2] = base.z;
+      positions[at + 3] = sample.tip.x;
+      positions[at + 4] = sample.tip.y;
+      positions[at + 5] = sample.tip.z;
+      const strength = i < count ? sample.strength : 0;
+      strengths[i * 2] = strength;
+      strengths[i * 2 + 1] = strength;
+    }
+    // Its age along: the newest at 0, the oldest of the samples at 1.
+    ribbon.mesh.updateVerticesData("position", positions, false);
+    ribbon.mesh.updateVerticesData("strength", strengths, false);
+    const uvs = ribbon.mesh.getVerticesData("uv")!;
+    for (let i = 0; i < TRAIL_SAMPLES; i++) {
+      const along = count > 1 ? Math.min(1, i / (count - 1)) : 1;
+      uvs[i * 4 + 1] = along;
+      uvs[i * 4 + 3] = along;
+    }
+    ribbon.mesh.updateVerticesData("uv", uvs, false);
+    // Sorted among the other see-through effects by its box: where it is now.
+    ribbon.mesh.refreshBoundingInfo();
+  }
+
+  private ribbon(camp: number, ground: boolean): Ribbon {
+    const mesh = new Mesh("melee-trail", this.scene);
+    const positions = new Float32Array(TRAIL_SAMPLES * 6);
+    const strengths = new Float32Array(TRAIL_SAMPLES * 2);
+    const uvs: number[] = [];
+    const indices: number[] = [];
+    for (let i = 0; i < TRAIL_SAMPLES; i++) {
+      uvs.push(0, 0, 1, 0);
+      if (i < TRAIL_SAMPLES - 1) {
+        const a = i * 2;
+        indices.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
+      }
+    }
+    const data = new VertexData();
+    data.positions = positions;
+    data.uvs = uvs;
+    data.indices = indices;
+    data.applyToMesh(mesh, true);
+    mesh.setVerticesData("strength", strengths, true, 1);
+    const material = new ShaderMaterial("melee-trail", this.scene, { vertex: "meleeTrail", fragment: "meleeTrail" }, {
+      attributes: ["position", "uv", "strength"],
+      uniforms: ["viewProjection", "color", "edge", "centered"],
+      needAlphaBlending: true,
+    });
+    material.backFaceCulling = false;
+    material.disableDepthWrite = true;
+    material.alphaMode = Constants.ALPHA_COMBINE;
+    material.setColor3("color", STEEL);
+    material.setColor3("edge", CAMP_EDGES[camp] ?? STEEL);
+    material.setFloat("centered", ground ? 1 : 0);
+    mesh.material = material;
+    mesh.isPickable = false;
+    // Its vertices are already in the world, laid anew each frame.
+    mesh.alwaysSelectAsActiveMesh = true;
+    mesh.setEnabled(false);
+    return { mesh, material, positions, strengths };
+  }
+
+  private dropSwinger(swinger: Swinger) {
+    for (const ribbon of [swinger.trail, swinger.ground]) {
+      if (!ribbon) continue;
+      ribbon.mesh.dispose();
+      ribbon.material.dispose();
+    }
+  }
+
+  // The shape of a character's shield (null without one, or while it is not in its hand: knocked away, or the
+  // character pacified).
+  shieldFrame(character: CharacterInstance | null): ShieldFrame | null {
+    const shield = character ? this.weaponsOf(character).shield : null;
+    if (!shield || shield.node.isDisposed() || !shield.node.isEnabled(false) || shield.node.parent !== shield.frame.bone) return null;
+    return shield.frame;
+  }
+
+  // The middle of a character's shield in the world (its body's center when it holds none), in out.
+  shieldPoint(actor: Pick<MeleeActor, "root" | "character">, out: Vector3): Vector3 {
+    const frame = this.shieldFrame(actor.character);
+    if (frame) return Vector3.TransformCoordinatesToRef(frame.center, frame.node.computeWorldMatrix(true), out);
+    const p = actor.root.getAbsolutePosition();
+    return out.set(p.x, p.y + BODY_CENTER, p.z);
+  }
+
+  // The blade and the shield of a character, measured once: the blade is the weapon in the right hand, from near its
+  // grip to the far end of its longest side; the shield, the one on the left arm.
+  private weaponsOf(character: CharacterInstance): Weapons {
+    const known = this.weapons.get(character);
+    if (known) return known;
+    const weapons: Weapons = { blade: null, shield: null };
+    for (const node of character.weapons) {
+      const bone = (node.parent as TransformNode | null)?.name ?? "";
+      const mesh = largestMesh(node);
+      if (!mesh) continue;
+      const box = mesh.getBoundingInfo().boundingBox;
+      const toNode = node.computeWorldMatrix(true).clone().invert();
+      const meshWorld = mesh.computeWorldMatrix(true);
+      const inNode = (local: Vector3) => Vector3.TransformCoordinates(Vector3.TransformCoordinates(local, meshWorld), toNode);
+      if (bone.endsWith("_r") && !weapons.blade) {
+        // Ends of the longest side of its box; the tip is the one farther from the grip (the node's origin).
+        const size = box.maximum.subtract(box.minimum);
+        const axis = size.x >= size.y && size.x >= size.z ? 0 : size.y >= size.z ? 1 : 2;
+        const center = box.center;
+        const ends = [box.minimum, box.maximum].map((corner) => {
+          const end = center.clone();
+          if (axis === 0) end.x = corner.x;
+          else if (axis === 1) end.y = corner.y;
+          else end.z = corner.z;
+          return inNode(end);
+        });
+        const [near, far] = ends[0].length() < ends[1].length() ? ends : [ends[1], ends[0]];
+        weapons.blade = { node, base: Vector3.Lerp(near, far, BLADE_START), tip: far };
+      } else if (bone.endsWith("_l") && !weapons.shield) {
+        // Its box's corners in the node: the extent along each of the node's axes.
+        const min = new Vector3(Infinity, Infinity, Infinity);
+        const max = new Vector3(-Infinity, -Infinity, -Infinity);
+        for (const corner of box.vectors) {
+          const p = inNode(corner);
+          min.minimizeInPlace(p);
+          max.maximizeInPlace(p);
+        }
+        const size = max.subtract(min);
+        const sizes = [size.x, size.y, size.z];
+        const order = [0, 1, 2].sort((a, b) => sizes[a] - sizes[b]);
+        const axis = (index: number) => new Vector3(index === 0 ? 1 : 0, index === 1 ? 1 : 0, index === 2 ? 1 : 0);
+        const center = inNode(box.center);
+        const frame: ShieldFrame = {
+          node,
+          bone: node.parent as TransformNode | null,
+          center,
+          normal: axis(order[0]),
+          side: axis(order[1]),
+          up: axis(order[2]),
+          width: sizes[order[1]],
+          height: sizes[order[2]],
+          meshes: node.getChildMeshes(false),
+        };
+        weapons.shield = { node, center, frame };
+      }
+    }
+    this.weapons.set(character, weapons);
+    return weapons;
+  }
+
+  // --- The blows ---
+
+  private expect(kind: HitKind, striker: MeleeActor, target: MeleeActor, hurt: boolean) {
+    this.pending.push({ kind, striker, target, age: 0, hurt, closest: Infinity, point: null, armed: false, start: NaN });
+    if (kind === "heavy") {
+      const swinger = this.swingers.get(striker.sessionId);
+      if (swinger) swinger.heavyUntil = Math.max(swinger.heavyUntil, this.time + 0.6);
+    }
+  }
+
+  // Waits for the blade (or the shield) to reach the target: it lands at the point of contact.
+  private updatePending(pending: Pending, dt: number, index: number) {
+    pending.age += dt;
+    const { striker, target } = pending;
+    if (striker.root.isDisposed() || target.root.isDisposed()) {
+      this.pending.splice(index, 1);
+      return;
+    }
+    const weapons = striker.character ? this.weaponsOf(striker.character) : null;
+    const chest = this.a.copyFrom(target.root.getAbsolutePosition()).addInPlaceFromFloats(0, BODY_CENTER, 0);
+    let distance = Infinity;
+    let point: Vector3 | null = null;
+    if (pending.kind === "bash") {
+      const shield = weapons?.shield;
+      if (shield && !shield.node.isDisposed()) {
+        point = Vector3.TransformCoordinates(shield.center, shield.node.computeWorldMatrix(true));
+        distance = horizontal(point, chest);
+      }
+    } else {
+      const swinger = this.swingers.get(striker.sessionId);
+      const head = swinger?.samples[swinger.samples.length - 1];
+      if (head) {
+        point = closestOnSegment(head.base, head.tip, chest, new Vector3());
+        distance = horizontal(point, chest);
+        // The blade swings: it is fast.
+        if (head.strength > ARMED) pending.armed = true;
+      }
+    }
+    // The shield goes forward: it came nearer the target than where it started.
+    if (pending.kind === "bash" && Number.isFinite(distance)) {
+      if (Number.isNaN(pending.start)) pending.start = distance;
+      else if (distance < pending.start - SHIELD_FORWARD) pending.armed = true;
+    }
+    if (pending.kind === "charge") {
+      this.pending.splice(index, 1);
+      this.land("charge", striker, target, pending.hurt, null);
+      return;
+    }
+    const wait = pending.kind === "bash" ? HIT_WAIT.bash : HIT_WAIT.blade;
+    if (!pending.armed) {
+      if (pending.age < wait) return;
+      distance = Infinity;
+    }
+    const reached = distance < CONTACT;
+    const passed = pending.closest < PASSED && distance > pending.closest + 0.05;
+    if (distance < pending.closest && point) {
+      pending.closest = distance;
+      pending.point = point.clone();
+    }
+    if (!reached && !passed && pending.age < wait) return;
+    this.pending.splice(index, 1);
+    this.land(pending.kind, striker, target, pending.hurt, reached ? point : pending.closest < PASSED ? pending.point : null);
+  }
+
+  // The blow lands at `at` (null: in front of the target, on the striker's side).
+  private land(kind: HitKind, striker: MeleeActor, target: MeleeActor, hurt: boolean, at: Vector3 | null) {
+    const look = LOOKS[kind];
+    const feet = target.root.getAbsolutePosition();
+    const incoming = feet.subtract(striker.root.getAbsolutePosition());
+    incoming.y = 0;
+    if (incoming.lengthSquared() < 1e-4) incoming.set(0, 0, 1);
+    incoming.normalize();
+    const center = at?.clone() ?? new Vector3(feet.x, feet.y + BODY_CENTER, feet.z).subtract(incoming.scale(IMPACT_FRONT));
+    // Not inside the body: at least in front of its axis.
+    const toCenter = center.subtract(new Vector3(feet.x, center.y, feet.z));
+    if (Vector3.Dot(toCenter, incoming) > -0.2) center.subtractInPlace(incoming.scale(0.2 + Math.max(0, Vector3.Dot(toCenter, incoming))));
+    const scale = hurt ? look.burst : look.burst * SOFT_HIT;
+    this.bolts.burst(PALETTE, center, incoming, scale);
+    if (!hurt) return;
+    this.flashes.push({ at: center.clone(), age: 0, ...look.light });
+    const edge = CAMP_EDGES[striker.camp] ?? STEEL;
+    if (look.ring > 0) {
+      const mark = this.marks.take("fxRing", STEEL, edge);
+      mark.mesh.position.set(feet.x, terrainHeight(feet.x, feet.z) + 0.04, feet.z);
+      mark.mesh.scaling.set(look.ring, 1, look.ring);
+      this.rings.push({ mark, age: 0, life: RING_LIFE });
+    }
+    if (kind === "bash") this.bashFlare(striker, center, incoming, edge);
+    if (look.stop > 0) {
+      striker.hitStop?.(look.stop);
+      target.hitStop?.(look.stop);
+    }
+  }
+
+  // The face of the shield flares, and an upright ring bursts from it towards the target.
+  private bashFlare(striker: MeleeActor, center: Vector3, incoming: Vector3, edge: Color3) {
+    const shield = striker.character ? this.weaponsOf(striker.character).shield : null;
+    const halo = this.bolts.takePiece("halo", PALETTE);
+    if (halo && shield) this.flares.push({ mesh: halo, node: shield.node, center: shield.center, age: 0 });
+    else if (halo) this.bolts.givePiece(halo);
+    const mark = this.marks.take("fxRing", STEEL, edge);
+    mark.mesh.position.copyFrom(center);
+    // Upright, facing along the blow.
+    mark.mesh.rotationQuaternion = Quaternion.FromUnitVectorsToRef(UP, incoming, new Quaternion());
+    mark.mesh.scaling.set(BASH_RING, 1, BASH_RING);
+    this.rings.push({ mark, age: 0, life: BASH_RING_LIFE });
+  }
+
+  private updateFlare(flare: Flare, dt: number, index: number) {
+    flare.age += dt;
+    const share = flare.age / FLARE_LIFE;
+    if (share >= 1 || flare.node.isDisposed()) {
+      this.bolts.givePiece(flare.mesh);
+      this.flares.splice(index, 1);
+      return;
+    }
+    Vector3.TransformCoordinatesToRef(flare.center, flare.node.computeWorldMatrix(true), this.b);
+    const size = FLARE_SIZE * (share < 0.3 ? share / 0.3 : 1 - (share - 0.3) / 0.7);
+    flare.mesh.position.copyFrom(this.b);
+    flare.mesh.scaling.setAll(size);
+  }
+}
+
+// Outcomes of a blow that show it: it hit, or a shield, a guard or a dodge stopped it.
+const BLOW_OUTCOMES = new Set<CombatEvent["kind"]>(["damage", "blocked", "evaded", "absorbed", "intercepted", "missed"]);
+
+function smooth(from: number, to: number, value: number): number {
+  const t = Math.max(0, Math.min(1, (value - from) / (to - from)));
+  return t * t * (3 - 2 * t);
+}
+
+// Distance between two points, ignoring height (the body is a standing axis).
+function horizontal(a: Vector3, b: Vector3): number {
+  return Math.hypot(a.x - b.x, a.z - b.z);
+}
+
+function closestOnSegment(a: Vector3, b: Vector3, p: Vector3, out: Vector3): Vector3 {
+  const ab = b.subtract(a);
+  const t = Math.max(0, Math.min(1, Vector3.Dot(p.subtract(a), ab) / Math.max(1e-6, ab.lengthSquared())));
+  return out.copyFrom(a).addInPlace(ab.scaleInPlace(t));
+}
+
+function largestMesh(node: TransformNode): Mesh | null {
+  let best: Mesh | null = null;
+  let size = 0;
+  for (const mesh of node.getChildMeshes(false)) {
+    if (!(mesh instanceof Mesh) || mesh.getTotalVertices() === 0) continue;
+    const extent = mesh.getBoundingInfo().boundingBox.extendSize.length();
+    if (extent > size) {
+      size = extent;
+      best = mesh;
+    }
+  }
+  return best;
+}

@@ -1,4 +1,4 @@
-import { CLASSES, EFFECTS, getAbility, type ClassId, type EffectKind, BOSSES, isBoss } from "@arena/shared";
+import { CLASSES, EFFECTS, getAbility, type ClassId, type EffectKind, BOSSES, isBoss, SUMMONS, isSummon } from "@arena/shared";
 import { ABILITIES_EN, CLASSES_EN, EFFECTS_EN } from "./content.en";
 import { currentLanguage } from "./language";
 
@@ -20,9 +20,13 @@ export function effectLabel(kind: string): string {
   return EFFECTS[kind as EffectKind]?.label ?? kind;
 }
 
+const SUMMON_NAMES_EN = { fireElemental: "Fire elemental" };
+
 export function className(id: string): string {
   // Boss neutre : son nom (le même dans les deux langues).
   if (isBoss(id)) return BOSSES[id].name;
+  // Summoned units (the Arcanist's fire elementals).
+  if (isSummon(id)) return currentLanguage() === "en" ? SUMMON_NAMES_EN[id] : SUMMONS[id].name;
   if (currentLanguage() === "en") return CLASSES_EN[id as ClassId]?.name ?? id;
   return CLASSES[id as ClassId]?.name ?? id;
 }

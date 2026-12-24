@@ -11,8 +11,6 @@ import { useHudStore, type ControlFrame, type ControlZoneFrame, type FinalPhase 
 const ZONE_NAMES = ["A", "B", "C"];
 // Durée de l'annonce d'une zone (ms).
 const NOTICE_MS = 3500;
-// Durée de l'annonce de la finale (ms).
-const PHASE_NOTICE_MS = 5000;
 const SUN = "☀";
 
 // Temps restant, en minutes et secondes.

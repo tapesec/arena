@@ -28,7 +28,7 @@ export interface AmbienceWorld {
 }
 
 // Rayon de la bulle animée autour du point regardé (m).
-export const AMBIENCE_RADIUS = 30;
+const AMBIENCE_RADIUS = 30;
 
 type Shape = (ctx: CanvasRenderingContext2D, size: number) => void;
 
@@ -243,6 +243,28 @@ const KINDS: Kind[] = [
     blink: 2.5,
   },
   {
+    // Glowing ashes of a big fire: they fly high above it, drift with the wind and go out.
+    name: "ashes",
+    count: 170,
+    bank: -1,
+    source: "ashes",
+    shape: dot,
+    additive: true,
+    colors: [new Color3(1, 0.55, 0.15), new Color3(1, 0.8, 0.3)],
+    alpha: 1,
+    size: [0.07, 0.14],
+    life: [1.8, 3.6],
+    above: [0, 0],
+    speed: 0,
+    fade: 0.25,
+    spread: 0.5,
+    rise: 1.7,
+    scatter: 0.55,
+    wind: 0.7,
+    sway: 0.35,
+    blink: 2,
+  },
+  {
     name: "leaves",
     count: 40,
     bank: -1,
@@ -318,6 +340,45 @@ const KINDS: Kind[] = [
     spread: 0.25,
     rise: 1.9,
     scatter: 0.9,
+    gravity: 9,
+  },
+  // A character walking on sand (the arena): the sand stirred where the foot lands, and a few grains kicked up (its
+  // dust: game/sandDust.ts).
+  {
+    name: "sand-print",
+    count: 160,
+    bank: -1,
+    emitOnly: true,
+    shape: puff,
+    additive: false,
+    flat: true,
+    colors: [new Color3(0.66, 0.54, 0.36), new Color3(0.74, 0.62, 0.42)],
+    alpha: 0.5,
+    size: [0.4, 0.55],
+    life: [1.4, 2],
+    above: [0, 0],
+    speed: 0,
+    fade: 0.3,
+    spread: 0.1,
+    grow: 0.35,
+  },
+  {
+    name: "sand-kick",
+    count: 320,
+    bank: -1,
+    emitOnly: true,
+    shape: dot,
+    additive: false,
+    colors: [new Color3(0.9, 0.78, 0.56), new Color3(0.78, 0.66, 0.46)],
+    alpha: 0.9,
+    size: [0.04, 0.08],
+    life: [0.35, 0.55],
+    above: [0, 0],
+    speed: 0,
+    fade: 0.2,
+    spread: 0.15,
+    rise: 1.5,
+    scatter: 1,
     gravity: 9,
   },
   // Le Kraken dans l'étang (voir game/bossModel.ts) : grands ronds autour de son corps, couronne d'écume, gerbes (coups
@@ -561,6 +622,8 @@ const RAIN_WIND = 0.3;
 // Un émetteur posé sur un décor : sa sorte et sa position dans le monde.
 export interface AmbienceSource {
   kind: MapEmitterKind;
+  // Its own colors, in place of those of the kind.
+  colors?: Color3[];
   x: number;
   y: number;
   z: number;
@@ -807,7 +870,10 @@ export class Ambience {
           mote.life = Infinity;
         } else {
           const source = sources.length ? sources[Math.floor(Math.random() * sources.length)] : null;
-          if (source) launch(kind, mote, source.x, source.y, source.z);
+          if (source) {
+            launch(kind, mote, source.x, source.y, source.z);
+            if (source.colors) mote.color = source.colors[Math.floor(Math.random() * source.colors.length)];
+          }
           else {
             mote.alive = false;
             mote.age = 0;

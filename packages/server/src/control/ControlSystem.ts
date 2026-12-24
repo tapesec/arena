@@ -4,7 +4,7 @@ import { captureSpeed, CONTROL_ZONE_COUNT, controlZoneAt, type ControlFrame, typ
 // (revenu des zones tenues, éliminations, soleils et lunes ramassés au sol). Les camps sont ceux de la carte : 0 l'Aube,
 // 1 le Crépuscule (campOfTeam) ; -1 : personne.
 
-export type Camp = -1 | 0 | 1;
+type Camp = -1 | 0 | 1;
 
 export interface ControlZone {
   // Camp qui tient la zone.
@@ -35,7 +35,7 @@ export interface ControlPlayer {
 }
 
 // Distance (m) à laquelle on ramasse un soleil ou une lune.
-export const PICKUP_RADIUS = 1.5;
+const PICKUP_RADIUS = 1.5;
 
 export function newZone(): ControlZone {
   return { owner: -1, capturer: -1, progress: 0, contested: false };
@@ -85,7 +85,7 @@ export function stepZone(zone: ControlZone, present: readonly [number, number], 
   return true;
 }
 
-export interface ControlEvents {
+interface ControlEvents {
   // Une zone a changé de camp (prise, ou ramenée à neutre).
   zoneChanged?: (zone: number, owner: Camp, by: 0 | 1) => void;
   pickupAdded?: (pickup: Pickup) => void;

@@ -24,6 +24,11 @@ export function EndScreen() {
   const match = useHudStore((s) => s.match);
   const summary = useHudStore((s) => s.summary);
   const joinGame = useHudStore((s) => s.joinGame);
+  // 3v3 format: the rounds won by each team, the experience the match brought, and another match of the same format.
+  const skirmish = useHudStore((s) => s.skirmish);
+  const joinSkirmish = useHudStore((s) => s.joinSkirmish);
+  const xp = useHudStore((s) => s.xp);
+  const xpGain = useHudStore((s) => s.xpGain);
   const leaveGame = useHudStore((s) => s.leaveGame);
   const [shown, setShown] = useState(false);
   const newMatch = useRef<HTMLButtonElement>(null);
@@ -69,6 +74,25 @@ export function EndScreen() {
 
       <div className="end-recap">
         <div className="end-facts">
+          {match.round && (
+            <div className="end-fact">
+              <span className="end-fact-key">{t("end.score")}</span>
+              <span className="end-fact-value">
+                <span className="end-big kill-ally">{match.round.mine}</span>
+                {icon(SWORDS)}
+                <span className="end-big kill-enemy">{match.round.theirs}</span>
+              </span>
+            </div>
+          )}
+          {xpGain && (
+            <div className="end-fact end-xp">
+              <span className="end-fact-key">{t("home.skirmish")}</span>
+              <span className="end-fact-value">
+                <span className="end-big">{t("end.xpGained", { gained: xpGain.gained })}</span>
+              </span>
+              <span className="end-fact-note">{t("end.xpTotal", { total: xp })}</span>
+            </div>
+          )}
           <div className="end-fact">
             <span className="end-fact-key">{t("end.factSurvivors")}</span>
             <span className="end-fact-value">
@@ -118,7 +142,8 @@ export function EndScreen() {
           className="end-button"
           onClick={() => {
             audio.play(UI_SOUNDS.click);
-            joinGame();
+            if (skirmish) joinSkirmish();
+            else joinGame();
           }}
         >
           {t("end.newMatch")}

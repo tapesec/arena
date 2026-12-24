@@ -28,6 +28,8 @@ export function spreadArms(
   animations: Map<string, AnimationGroup>,
   relaxed: Set<string>,
   degrees: number,
+  // Other groups that may play (the editor's clips as they were before their touch-ups).
+  others?: ReadonlyMap<string, AnimationGroup>,
 ): (() => void) | null {
   const arm = (name: string, next: string, side: number): Arm | null => {
     const bone = bones.get(name);
@@ -40,7 +42,6 @@ export function spreadArms(
   const left = arm("upperarm_l", "lowerarm_l", -1);
   if (!right || !left) return null;
   const arms = [right, left];
-  const groups = [...animations.values()];
   const angle = (degrees * Math.PI) / 180;
   let weight = 0;
 
@@ -65,7 +66,8 @@ export function spreadArms(
     // l'éditeur).
     let started = false;
     let tense = false;
-    for (const group of groups) {
+    // Read each frame: the editor swaps clips in the map (touch-ups) while the character lives.
+    for (const group of [...animations.values(), ...(others?.values() ?? [])]) {
       if (!group.isStarted) continue;
       started = true;
       if (!relaxed.has(group.name)) tense = true;

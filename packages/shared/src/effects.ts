@@ -10,11 +10,12 @@ export type EffectKind =
   | "evasion"
   | "rage"
   | "concentration"
-  | "guarded"
+  | "guardZone"
   | "intercept"
+  | "guardCone"
   | "buffHp"
   | "buffStrength"
-  // Barde : chants (vitesse, régénération), buff dextérité, Oubli (prochain sort sans effet), Ballade rythmée.
+  // Barde : chants (vitesse, recharges hâtées), buff dextérité, Oubli (prochain sort sans effet), Ballade rythmée.
   | "speed"
   | "secondWind"
   | "buffDexterity"
@@ -30,6 +31,15 @@ export type EffectKind =
   // Rempart : le Gardien ne peut plus rien faire, son groupe proche est protégé de la mêlée.
   | "rampart"
   | "meleeImmune"
+  // Guardian drafts (2026-12-16): spells sent back, melee hits blocked in a cone, damage shared with an ally, no weapon hit.
+  | "spellReflect"
+  | "sacrificeLink"
+  | "disarmed"
+  // Priest catalogue (2026-12-17): next heal instant, damage absorbed, weapon hits missed, neither attack nor cast.
+  | "quickened"
+  | "divineShield"
+  | "blinded"
+  | "pacified"
   // Arcaniste : portée des sorts réduite, dot de feu, sorts critiques.
   | "nearSight"
   | "burning"
@@ -61,8 +71,9 @@ export const EFFECTS: Record<EffectKind, { label: string; category: EffectCatego
   evasion: { label: "Évasion", category: "buff" },
   rage: { label: "Rage", category: "buff" },
   concentration: { label: "Concentration", category: "buff" },
-  guarded: { label: "Gardé", category: "buff" },
+  guardZone: { label: "Garde", category: "buff" },
   intercept: { label: "Interception", category: "buff" },
+  guardCone: { label: "Bond protecteur", category: "buff" },
   buffHp: { label: "Buff vie", category: "buff" },
   buffStrength: { label: "Buff puissance", category: "buff" },
   speed: { label: "Vitesse", category: "buff" },
@@ -76,6 +87,13 @@ export const EFFECTS: Record<EffectKind, { label: string; category: EffectCatego
   magicImmune: { label: "Immunisé magie", category: "immunity" },
   rampart: { label: "Rempart", category: "buff" },
   meleeImmune: { label: "Protégé (Rempart)", category: "buff" },
+  spellReflect: { label: "Renvoi de sort", category: "buff" },
+  sacrificeLink: { label: "Lien de sacrifice", category: "buff" },
+  quickened: { label: "Ferveur", category: "buff" },
+  divineShield: { label: "Bouclier divin", category: "buff" },
+  blinded: { label: "Aveuglé", category: "debuff" },
+  pacified: { label: "Pacifié", category: "debuff" },
+  disarmed: { label: "Désarmé", category: "control" },
   nearSight: { label: "Vision réduite", category: "debuff" },
   burning: { label: "Brûlure", category: "debuff" },
   arcanePower: { label: "Puissance arcanique", category: "buff" },

@@ -2,10 +2,12 @@
 // notre Arcaniste, en gardant leurs positions : les animations Quaternius s'y branchent alors directement par nom,
 // comme sur nos personnages. Les matrices de liaison sont recalculées : le maillage ne bouge pas.
 // Usage : node scripts/align-tripo-skeleton.mjs <modèle Tripo riggé (squelette UE)>.glb <un de nos personnages>.glb
-//   packages/client/public/dev-models/appearance/custom/<Nom>.glb [hauteur totale en mètres] [cape-epaules]
+//   packages/client/public/dev-models/appearance/custom/<Nom>.glb [hauteur totale en mètres] [cape-epaules] [clean-arms]
 //   (options dans n'importe quel ordre ; puis ajouter <Nom> à CUSTOM_MODELS). Sans hauteur, le bassin est mis à la
 //   hauteur du nôtre.
 //   cape-epaules : la cape est rattachée aux épaules au lieu des bras (voir plus bas).
+//   level-hands : the hands are turned about the forearm so that their palms face down, as ours (see below).
+//   clean-arms : removes the hand and forearm weights Tripo leaves on the garment next to the hands (see below).
 import { NodeIO } from "@gltf-transform/core";
 import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
 import { getBounds, textureCompress } from "@gltf-transform/functions";
@@ -14,7 +16,7 @@ import sharp from "sharp";
 
 const [tripoPath, refPath, outPath, ...options] = process.argv.slice(2);
 // Options dans n'importe quel ordre : un nombre (hauteur totale), des drapeaux connus.
-const FLAGS = new Set(["cape-epaules"]);
+const FLAGS = new Set(["cape-epaules", "clean-arms", "level-hands"]);
 const heightArg = options.find((o) => o !== "" && !Number.isNaN(Number(o)));
 const flags = options.filter((o) => o !== heightArg);
 for (const flag of flags) if (!FLAGS.has(flag)) throw new Error(`Option inconnue : ${flag} (connues : ${[...FLAGS].join(", ")})`);
@@ -197,6 +199,73 @@ if (flags.includes("cape-epaules")) {
   if (!total) throw new Error("cape-epaules : aucune cape violette trouvée sous le cou");
   console.log({ capeAuxEpaules: total });
 }
+// clean-arms: in A-pose the hands hang beside the garment, and Tripo gives some of its points finger weights; the T-pose
+// then drags them up into spikes. A forearm or hand weight is kept only on the arms themselves: the points mostly held
+// by those bones and connected to the main such patch of their side, plus RINGS rows around them.
+// (Above the elbow, the upper arm loses its faint forearm weights too: a few millimeters in T-pose.)
+if (flags.includes("clean-arms")) {
+  const RINGS = 2;
+  const FOREARM = /^(lowerarm|hand|thumb|index|middle|ring|pinky)/i;
+  const names = skin.listJoints().map((j) => j.getName());
+  const pelvis = names.findIndex((n) => n.toLowerCase() === "pelvis");
+  let cleaned = 0;
+  for (const node of tripo.getRoot().listNodes()) {
+    if (node.getSkin() !== skin || !node.getMesh()) continue;
+    for (const primitive of node.getMesh().listPrimitives()) {
+      const pos = primitive.getAttribute("POSITION").getArray();
+      const jointsAcc = primitive.getAttribute("JOINTS_0"), weightsAcc = primitive.getAttribute("WEIGHTS_0");
+      const count = pos.length / 3;
+      const keys = new Map();
+      const pointOf = Array.from({ length: count }, (_, v) => {
+        const key = [0, 1, 2].map((a) => Math.round(pos[v * 3 + a] * 1e5)).join();
+        if (!keys.has(key)) keys.set(key, keys.size);
+        return keys.get(key);
+      });
+      const neighbours = Array.from({ length: keys.size }, () => new Set());
+      const indices = primitive.getIndices()?.getArray() ?? Uint32Array.from({ length: count }, (_, i) => i);
+      for (let i = 0; i < indices.length; i += 3) {
+        const tri = [0, 1, 2].map((k) => pointOf[indices[i + k]]);
+        for (const a of tri) for (const b of tri) if (a !== b) neighbours[a].add(b);
+      }
+      const J = jointsAcc.getArray().slice(), W = new Float32Array(count * 4), element = [0, 0, 0, 0];
+      for (let v = 0; v < count; v++) W.set(weightsAcc.getElement(v, element), v * 4);
+      for (const side of ["_l", "_r"]) {
+        const arm = (joint) => FOREARM.test(names[joint]) && names[joint].toLowerCase().endsWith(side);
+        const held = new Float32Array(keys.size);
+        for (let v = 0; v < count; v++) {
+          let sum = 0;
+          for (let k = 0; k < 4; k++) if (arm(J[v * 4 + k])) sum += W[v * 4 + k];
+          held[pointOf[v]] = sum;
+        }
+        let main = [];
+        const seen = new Set();
+        for (let start = 0; start < keys.size; start++) {
+          if (held[start] <= 0.5 || seen.has(start)) continue;
+          seen.add(start);
+          const patch = [start];
+          for (let i = 0; i < patch.length; i++) for (const n of neighbours[patch[i]]) if (held[n] > 0.5 && !seen.has(n)) { seen.add(n); patch.push(n); }
+          if (patch.length > main.length) main = patch;
+        }
+        const kept = new Set(main);
+        for (let ring = 0; ring < RINGS; ring++) for (const p of [...kept]) for (const n of neighbours[p]) kept.add(n);
+        for (let v = 0; v < count; v++) {
+          if (kept.has(pointOf[v]) || held[pointOf[v]] === 0) continue;
+          let rest = 0;
+          for (let k = 0; k < 4; k++) {
+            if (arm(J[v * 4 + k])) W[v * 4 + k] = 0;
+            rest += W[v * 4 + k];
+          }
+          if (rest > 0.01) for (let k = 0; k < 4; k++) W[v * 4 + k] /= rest;
+          else { J.set([pelvis, 0, 0, 0], v * 4); W.set([1, 0, 0, 0], v * 4); }
+          cleaned++;
+        }
+      }
+      jointsAcc.setArray(J);
+      weightsAcc.setNormalized(false).setArray(W);
+    }
+  }
+  console.log({ cleanedArmWeights: cleaned });
+}
 const joints = skin.listJoints();
 const jointSet = new Set(joints);
 
@@ -271,6 +340,28 @@ console.log("après : repère Tripo", frame(byName(tripo)));
         w = w.multiply(Matrix.Translation(-p.x, -p.y, -p.z)).multiply(rotation).multiply(Matrix.Translation(p.x, p.y, p.z));
         turned++;
       }
+    }
+    // level-hands: a hand modelled palm forward (open arms) has its knuckles upright where ours lie flat: the fingers of
+    // our clips then close sideways, and the thumb is wrung. Turned about the arm until its knuckles are as ours.
+    const hand = flags.includes("level-hands") && /^hand_([lr])$/.exec(node.getName().toLowerCase());
+    if (hand) {
+      const within = (name) => {
+        const bone = tripoNodes.get(name);
+        let m = Matrix.FromArray(bone.getMatrix());
+        for (let up = bone.getParentNode(); up !== node; up = up.getParentNode()) m = m.multiply(Matrix.FromArray(up.getMatrix()));
+        return position(m.multiply(w));
+      };
+      const [from, to] = [`pinky_01_${hand[1]}`, `index_01_${hand[1]}`];
+      const axis = within(`middle_01_${hand[1]}`).subtract(position(w)).normalize();
+      const flat = (v) => v.subtract(axis.scale(Vector3.Dot(v, axis))).normalize();
+      const have = flat(within(to).subtract(within(from)));
+      const want = flat(position(world(refNodes.get(to))).subtract(position(world(refNodes.get(from)))));
+      const angle = Math.atan2(Vector3.Dot(Vector3.Cross(have, want), axis), Vector3.Dot(have, want));
+      const p = position(w);
+      // (Babylon's matrices turn the same way as its cross product, whatever the hand of the frame.)
+      w = w.multiply(Matrix.Translation(-p.x, -p.y, -p.z)).multiply(Matrix.RotationAxis(axis, angle)).multiply(Matrix.Translation(p.x, p.y, p.z));
+      const off = Vector3.Dot(flat(within(to).subtract(within(from))), want);
+      console.log({ hand: hand[1], turned: Math.round((angle * 180) / Math.PI), aligned: +off.toFixed(3) });
     }
     posed.set(node, w);
     for (const c of node.listChildren()) pose(c, w);

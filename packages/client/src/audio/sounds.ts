@@ -7,7 +7,7 @@
 // trémolo, filtre. Un paramètre vide prend sa valeur par défaut.
 // Le "hasard" fait varier légèrement chaque lecture, pour qu'un même son ne soit pas répétitif.
 
-export type SoundCategory = "Magie" | "Mêlée" | "Soutien" | "Alertes" | "Interface et partie";
+type SoundCategory = "Magie" | "Mêlée" | "Soutien" | "Alertes" | "Interface et partie";
 
 export interface SoundStep {
   at: number;

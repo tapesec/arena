@@ -1,0 +1,176 @@
+// The 3v3 format (see gdd-3v3.md): two teams of three in the gladiator arena (maps/arene3v3.json), rounds to the
+// death without objective, and the first bases of the progression (experience, a bar of four abilities to start with).
+//
+// A match: lobby (each player picks a camp and a class, bots hold the other places), loading, then rounds. A round:
+// everyone back in the pen of their camp behind its gate, the gates rise, a countdown, the fight; the team that
+// eliminates the other wins the round. The match goes to the first team two rounds ahead.
+import { CLASSES, type ClassDef, type ClassId } from "./classes";
+import type { StartZone } from "./match";
+import type { Position } from "./movement";
+
+export const SKIRMISH_TEAM_SIZE = 3;
+
+// Classes one can play for now, in the order of the lobby.
+export const SKIRMISH_CLASSES: ClassId[] = ["gardien", "pretre", "arcaniste"];
+
+// The bar of a player who has unlocked nothing yet (choices provisional; three per class since 2026-12-19; Charge back in
+// the place of Protective Leap for the Guardian on 2026-12-20, Light Step for the Priest; a fourth on 2026-12-20: Guard
+// for the Guardian, Holy Shockwave for the Priest; the Arcanist on 2026-12-20: Fireball, Ice Wall, Fire Elementals,
+// and Frost Nova made instant).
+export const STARTER_ABILITIES: Partial<Record<ClassId, string[]>> = {
+  gardien: ["powerStrike", "charge", "shieldBash", "guard"],
+  pretre: ["heal", "smite", "lightStep", "holyShockwave"],
+  arcaniste: ["firebolt", "iceWall", "fireElementals", "frostNova"],
+};
+
+export function isSkirmishClass(id: string): id is ClassId {
+  return (SKIRMISH_CLASSES as string[]).includes(id);
+}
+
+// The class as it is played in the 3v3 format: its bar reduced to the abilities the player has (the starter ones, until
+// the catalogue to unlock exists). The server only lets a player use what is on this bar.
+export function skirmishClass(classId: ClassId): ClassDef {
+  const classDef = CLASSES[classId];
+  return { ...classDef, abilities: STARTER_ABILITIES[classId] ?? classDef.abilities, unlockable: [] };
+}
+
+export const SKIRMISH = {
+  // Lobby: it lasts at most this long (seconds); a newcomer always gets at least lobbyJoin to choose; the match starts
+  // as soon as every player there is ready.
+  lobby: 45,
+  lobbyJoin: 15,
+  // First round: the camera shows the gate of one's pen rising (seconds), the gates start to rise after gateDelay.
+  intro: 5.5,
+  gateDelay: 1,
+  // Other rounds: the number of the round, shown this long while the gates rise, before the countdown.
+  roundTitle: 1,
+  // Countdown before the fight: 3, 2, 1.
+  countdown: 3,
+  // Once the fight has started, the gates come down as soon as nobody alive is left in a pen; who has not left by
+  // exitGrace seconds is walked out, to exitBeyond meters past the gate.
+  exitGrace: 3,
+  exitBeyond: 3,
+  // After the last elimination of a round: its result stays on screen this long, the gates come down.
+  roundEnd: 4,
+  // Rounds ahead needed to win the match.
+  lead: 2,
+  // A round lasts at most this long (seconds); then the play zone shrinks to the centre in shrinkSeconds, from
+  // shrinkFrom meters, hurting whoever stays outside (percent of their life per second).
+  roundSeconds: 120,
+  shrinkSeconds: 30,
+  shrinkFrom: 24,
+  shrinkDamagePercent: 10,
+  // Experience at the end of a match.
+  xpWin: 100,
+  xpLoss: 40,
+} as const;
+
+// --- Difficulty of the opposing bots (decided 2026-12-20) ---
+// Each player has a skill from 0 (the clumsiest opponents) to 1 (the bots at their best). By default ("auto") it
+// follows their results: a lost match lowers it, a won one raises it, by small steps, kept by the browser. In the
+// lobby a player may instead pick a fixed level. The bots of a team play at the skill of the players they face (the
+// mean, when there are several); the bots beside a player always play at their best.
+export type SkirmishDifficulty = "auto" | "easy" | "normal" | "hard";
+export const SKIRMISH_DIFFICULTIES: readonly SkirmishDifficulty[] = ["auto", "easy", "normal", "hard"];
+
+export const SKIRMISH_SKILL = {
+  // Where a new player starts.
+  start: 0.3,
+  // Steps after a match: losing lowers it more than winning raises it, so that a player who loses often soon meets
+  // opponents they can beat. Halved on 2026-12-21: bots a tenth lower took only 20 to 40 %
+  // of the rounds against those above, too big a jump for one match. Kept on half levels of the display out of 10
+  // (SKILL_STEP): a win half a level, a loss a whole one.
+  win: 0.05,
+  loss: 0.1,
+  // The fixed levels of the lobby.
+  fixed: { easy: 0.1, normal: 0.5, hard: 1 } as Record<Exclude<SkirmishDifficulty, "auto">, number>,
+} as const;
+
+export function clampSkill(skill: unknown): number {
+  return typeof skill === "number" && Number.isFinite(skill) ? Math.max(0, Math.min(1, skill)) : SKIRMISH_SKILL.start;
+}
+
+// Half a level of the lobby's display (out of 10, shown as 6.5/10): the adaptive skill is kept on these steps, so that
+// floating-point sums never land between two displayed levels.
+export const SKILL_STEP = 0.05;
+
+// The adaptive skill after a match.
+export function nextSkill(skill: number, won: boolean): number {
+  const next = clampSkill(clampSkill(skill) + (won ? SKIRMISH_SKILL.win : -SKIRMISH_SKILL.loss));
+  return Math.round(next / SKILL_STEP) * SKILL_STEP;
+}
+
+// The skill the bots facing a player play at: the fixed level picked in the lobby, or their adaptive skill.
+export function effectiveSkill(difficulty: SkirmishDifficulty, adaptive: number): number {
+  return difficulty === "auto" ? clampSkill(adaptive) : SKIRMISH_SKILL.fixed[difficulty];
+}
+
+export function isSkirmishDifficulty(value: unknown): value is SkirmishDifficulty {
+  return typeof value === "string" && (SKIRMISH_DIFFICULTIES as readonly string[]).includes(value);
+}
+
+// Result of a round in the state of the match (ArenaState.roundWinner): -1 while it is played, the winning team, or a
+// draw (the last ones died together: nobody scores, the round is played again).
+export const ROUND_RUNNING = -1;
+export const ROUND_DRAW = 2;
+
+// Winner of the match from the rounds won by each team, or -1 while nobody is far enough ahead.
+export function skirmishWinner(wins0: number, wins1: number): number {
+  if (Math.abs(wins0 - wins1) < SKIRMISH.lead) return -1;
+  return wins0 > wins1 ? 0 : 1;
+}
+
+// Experience a player gets for a finished match.
+export function skirmishXp(won: boolean): number {
+  return won ? SKIRMISH.xpWin : SKIRMISH.xpLoss;
+}
+
+// Sent to each player at the end of a match ("xp"): what the match brought them.
+export interface XpEvent {
+  gained: number;
+  won: boolean;
+}
+
+// A pen, seen from its start zone: the gate stands at the edge of the zone towards the centre of the arena, the pen is
+// the room behind it (walled on the three other sides, wider at the back: its side walls are slanted). Sizes in
+// meters: half its width at the gate and behind it, its depth behind the centre of the zone, how far past the gate one
+// counts as out, and where a closed gate holds the characters.
+const PEN = { halfWidth: 4.5, backHalfWidth: 6, depth: 6, clear: 1, sill: 0.4 };
+
+// The point is within the outline of the pen, up to "front" meters along its axis.
+function withinPen(along: number, across: number, zone: StartZone, front: number): boolean {
+  const halfWidth = along < zone.radius ? PEN.backHalfWidth : PEN.halfWidth;
+  return along < front && along > -PEN.depth && Math.abs(across) < halfWidth;
+}
+
+// Coordinates of a point in a pen: along its axis (towards the centre of the arena, 0 at the centre of the zone) and
+// across it.
+function penCoordinates(pos: Position, zone: StartZone) {
+  const length = Math.hypot(zone.x, zone.z) || 1;
+  const axis = { x: -zone.x / length, z: -zone.z / length };
+  const dx = pos.x - zone.x;
+  const dz = pos.z - zone.z;
+  return { axis, along: dx * axis.x + dz * axis.z, across: dx * -axis.z + dz * axis.x };
+}
+
+// The point is in the pen, or still under its gate.
+export function insidePen(pos: Position, zone: StartZone): boolean {
+  const { along, across } = penCoordinates(pos, zone);
+  return withinPen(along, across, zone, zone.radius + PEN.clear);
+}
+
+// Gate down: a position that would enter the pen is held in front of the gate.
+export function keepOutOfPen(pos: Position, zone: StartZone): Position {
+  const { axis, along, across } = penCoordinates(pos, zone);
+  const limit = zone.radius + PEN.sill;
+  if (!withinPen(along, across, zone, limit)) return pos;
+  return { x: pos.x + axis.x * (limit - along), z: pos.z + axis.z * (limit - along) };
+}
+
+// Where a character left in a pen is walked to: past the gate, without crossing the pen sideways.
+export function penExit(pos: Position, zone: StartZone): Position {
+  const { axis, across } = penCoordinates(pos, zone);
+  const side = Math.max(-1.2, Math.min(1.2, across));
+  const along = zone.radius + SKIRMISH.exitBeyond;
+  return { x: zone.x + axis.x * along - axis.z * side, z: zone.z + axis.z * along + axis.x * side };
+}

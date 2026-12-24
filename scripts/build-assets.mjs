@@ -53,6 +53,14 @@ const ANIMATIONS = {
     "Hit_Head",
     "Death01",
     "Roll",
+    // Spectators of the 3v3 arena: seated in the stands, standing up to cheer.
+    "Sitting_Enter",
+    "Sitting_Exit",
+    "Sitting_Idle_Loop",
+    "Sitting_Idle02_Loop",
+    "Sitting_Idle03_Loop",
+    "Sitting_Nodding_Loop",
+    "Sitting_Talking_Loop",
     // Coup de pied de la Lame.
     "Kick",
     "Dance_Loop",
@@ -79,8 +87,15 @@ const ANIMATIONS = {
     "Idle_No_Loop",
     "Zombie_Idle_Loop",
     "Zombie_Walk_Fwd_Loop",
+    // Pacified (the Priest's Word of Rest): staggering run.
+    "Zombie_Run_Fwd_Loop",
     // Rage de la Lame.
     "MonsterTransformation",
+    // Guardian catalogue drafted on 2026-12-16 (characterAssets.ts): ram, leap, riposte, shield throw.
+    "Shield_Dash",
+    "Sword_Dash",
+    "Sword_UpperCut",
+    "OverhandThrow",
   ],
 };
 

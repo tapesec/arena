@@ -29,6 +29,28 @@ export interface MatchStateView {
   shrinkRadius?: number;
   // Annonce de la finale : secondes de pause qui restent (0 : le combat tourne).
   pauseLeft?: number;
+  // 3v3 format (see server/src/state.ts): round, rounds won, result of the round, camera on the gates, gates up,
+  // players of each team in the lobby.
+  round?: number;
+  wins0?: number;
+  wins1?: number;
+  roundWinner?: number;
+  intro?: boolean;
+  gatesOpen?: boolean;
+  humans0?: number;
+  humans1?: number;
   // Écran de chargement : progression de chaque joueur de la partie.
   loading?: Map<string, { name: string; team: number; isBot: boolean; progress: number }>;
+  // Ice walls standing (the Arcanist's Ice Wall), by number.
+  iceWalls?: Map<string, IceWallView>;
+}
+
+interface IceWallView {
+  x1: number;
+  z1: number;
+  x2: number;
+  z2: number;
+  half: number;
+  duration: number;
+  team: number;
 }

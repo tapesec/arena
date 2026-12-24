@@ -2,7 +2,7 @@
 // forêt de la couronne), les bibliothèques qui les contiennent, et les textures de sa peinture du sol. Sert au jeu
 // (bibliothèques réduites à publier, voir scripts/build-map-decor.ts) et à la liste des fichiers publiés
 // (productionAssets.ts).
-import { TRAINING_MAP, type GameMap } from "@arena/shared";
+import { SKIRMISH_MAP, TRAINING_MAP, type GameMap } from "@arena/shared";
 import catalogJson from "./mapCatalog.json";
 import { GROUND_PAINT_TEXTURES } from "./game/groundPaintMaterial";
 import { rimAssets } from "./mapRim";
@@ -31,7 +31,7 @@ export function mapDecorLibraries(map: GameMap): { pack: string; file: string }[
 // map, so the tutorial downloads only its own pieces, not the arena's. Matched by name, since the map shown may be a
 // copy of the shared one.
 export function mapDecorFolder(map: GameMap): string {
-  return map.name === TRAINING_MAP.name ? "training" : "arena";
+  return map.name === TRAINING_MAP.name ? "training" : map.name === SKIRMISH_MAP.name ? "arena3v3" : "arena";
 }
 
 // Path (in public/) of one of a map's decor libraries in the published game.

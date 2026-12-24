@@ -6,11 +6,13 @@ import {
   hasLineOfSight,
   isInMeleeRange,
   positionRelativeTo,
+  ROUND_DRAW,
+  ROUND_RUNNING,
   type EffectCategory,
   type EffectKind,
 } from "@arena/shared";
 import { abilityName, className } from "../i18n";
-import type { CastFrame, ControlFrame, EffectFrame, FinalPhase, GroupMemberFrame, LoadingFrame, MatchFrame, SelfFrame, TargetFrame, TeammateFrame } from "../store";
+import type { CastFrame, ControlFrame, EffectFrame, FinalPhase, GroupMemberFrame, LoadingFrame, MatchFrame, RoundFrame, SelfFrame, TargetFrame, TeammateFrame } from "../store";
 import { CONTROL_RULES } from "@arena/shared";
 import { campOf } from "./gameAppearances";
 import type { MatchStateView } from "./matchState";
@@ -25,10 +27,6 @@ export function buildSelfFrame(self: PlayerVisual, target: PlayerVisual | undefi
   return {
     ...unitFrame(self.state, nameOf),
     classId: self.state.classId,
-    mana: Math.floor(self.state.mana),
-    maxMana: self.state.maxMana,
-    endurance: Math.floor(self.state.endurance),
-    maxEndurance: self.state.maxEndurance,
     attacking: self.state.attacking,
     song: self.state.song,
     queuedAbility: self.state.queuedAbility,
@@ -42,10 +40,6 @@ export function buildTargetFrame(self: PlayerVisual, target: PlayerVisual, nameO
   return {
     ...unitFrame(target.state, nameOf),
     classId: target.state.classId,
-    mana: Math.floor(target.state.mana),
-    maxMana: target.state.maxMana,
-    endurance: Math.floor(target.state.endurance),
-    maxEndurance: target.state.maxEndurance,
     isSelf: target === self,
     isAlly: target.state.team === self.state.team,
     distance: Math.round(distance(self.state, target.state)),
@@ -64,10 +58,6 @@ export function buildGroup(self: PlayerVisual, members: PlayerVisual[], target: 
     classId: p.state.classId,
     hp: p.state.hp,
     maxHp: p.state.maxHp,
-    mana: Math.floor(p.state.mana),
-    maxMana: p.state.maxMana,
-    endurance: Math.floor(p.state.endurance),
-    maxEndurance: p.state.maxEndurance,
     casting: castFrame(p.state)?.abilityName ?? null,
     effects: sortAfflictionsFirst(effectFrames(p.state, nameOf, true)),
     inRange: p === self || (distance(self.state, p.state) <= SPELL_RANGE && hasLineOfSight(self.state, p.state)),
@@ -88,7 +78,23 @@ export function buildMatchFrame(state: MatchStateView, myTeam: number, respawnIn
     teamSize: state.teamSize,
     camp: campOf(myTeam, state.campSwap),
     winner: state.winner,
-    ...(state.zones && { control: buildControlFrame(state, campOf(myTeam, state.campSwap), respawnIn) }),
+    ...(state.zones?.length && { control: buildControlFrame(state, campOf(myTeam, state.campSwap), respawnIn) }),
+    humans: [state.humans0 ?? 0, state.humans1 ?? 0],
+    ...(state.round ? { round: buildRoundFrame(state, myTeam) } : {}),
+  };
+}
+
+// 3v3 format: the round, seen by one's team.
+function buildRoundFrame(state: MatchStateView, myTeam: number): RoundFrame {
+  const wins = [state.wins0 ?? 0, state.wins1 ?? 0];
+  const winner = state.roundWinner ?? ROUND_RUNNING;
+  return {
+    number: state.round ?? 0,
+    mine: wins[myTeam] ?? 0,
+    theirs: wins[1 - myTeam] ?? 0,
+    result: winner === ROUND_RUNNING ? null : winner === ROUND_DRAW ? "draw" : winner === myTeam ? "won" : "lost",
+    intro: !!state.intro,
+    shrinking: (state.shrinkRadius ?? 0) > 0,
   };
 }
 
@@ -131,7 +137,7 @@ export function buildControlFrame(state: MatchStateView, myCamp: number, respawn
 export function buildTeammates(self: PlayerVisual, players: Iterable<PlayerVisual>): TeammateFrame[] {
   return (
     [...players]
-      .filter((p) => p.state.team === self.state.team)
+      .filter((p) => p.state.team === self.state.team && !p.state.owner)
       .map((p) => ({
         id: p.sessionId,
         name: p.state.name,
@@ -139,6 +145,7 @@ export function buildTeammates(self: PlayerVisual, players: Iterable<PlayerVisua
         isSelf: p === self,
         isBot: p.state.isBot,
         leader: p.state.leader,
+        ready: !!p.state.ready,
       }))
       // Soi-même, puis les autres joueurs, puis les bots.
       .sort((a, b) => Number(b.isSelf) - Number(a.isSelf) || Number(a.isBot) - Number(b.isBot))
@@ -160,7 +167,7 @@ export function buildLoading(loadingState: MatchStateView["loading"], selfId: st
     : [];
 }
 
-export function unitFrame(state: PlayerView, nameOf: (id: string) => string) {
+function unitFrame(state: PlayerView, nameOf: (id: string) => string) {
   return {
     name: state.name,
     className: state.classId ? className(state.classId) : "",
@@ -174,15 +181,16 @@ export function unitFrame(state: PlayerView, nameOf: (id: string) => string) {
 // Les afflictions d'abord (ce qu'il faut purifier), puis les buffs, puis les immunités.
 const CATEGORY_ORDER: Record<EffectCategory, number> = { control: 0, debuff: 1, buff: 2, immunity: 3 };
 
-export function sortAfflictionsFirst(effects: EffectFrame[]): EffectFrame[] {
+function sortAfflictionsFirst(effects: EffectFrame[]): EffectFrame[] {
   return effects.sort((a, b) => CATEGORY_ORDER[EFFECTS[a.kind].category] - CATEGORY_ORDER[EFFECTS[b.kind].category]);
 }
 
-export function castFrame(state: PlayerView): CastFrame | null {
+function castFrame(state: PlayerView): CastFrame | null {
   if (!state.castAbility || state.castDuration <= 0) return null;
   return {
     abilityName: abilityName(state.castAbility),
     progress: Math.min(1, state.castElapsed / state.castDuration),
+    seq: state.castSeq,
   };
 }
 

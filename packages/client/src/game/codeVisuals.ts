@@ -69,7 +69,7 @@ export const VISUALS: Record<string, CodeVisual> = {
 export const AREA_REVIVE: CodeVisual = { ground: ["resurrectRain"], beam: true };
 
 // Visuel du code sur chaque cible touchée : pour une résurrection de zone, celui de chaque allié relevé.
-export function impactVisualOf(abilityId: string): CodeVisual | undefined {
+function impactVisualOf(abilityId: string): CodeVisual | undefined {
   const ability = getAbility(abilityId);
   return ability && revivesInArea(ability) ? AREA_REVIVE : VISUALS[abilityId];
 }
@@ -86,7 +86,7 @@ export const OWN_AFFLICTION = new Set(["burn"]);
 
 // Hauteur (au-dessus des pieds) du milieu du corps, où apparaissent les impacts, et de la tête des personnages.
 export const BODY_CENTER = 1.1;
-export const HEAD_HEIGHT = 2.35;
+const HEAD_HEIGHT = 2.35;
 // Hauteur des indicateurs du code (« Zzz », « !!! »), au-dessus du nom (WorldOverlay).
 const INDICATOR_HEIGHT = 3.1;
 
@@ -104,12 +104,17 @@ export const STATUS_CODE: Record<
     extras: string[];
   }
 > = {
+  // Disarmed (the Guardian's Riposte): a barred sword above the head (see updateDisarm in statusFx.ts).
+  disarmed: { particles: [], overlays: [{ id: "disarmed", height: INDICATOR_HEIGHT }], extras: [] },
   mez: { particles: [{ recipe: "mezHalo", at: "head" }], overlays: [{ id: "zzz", height: INDICATOR_HEIGHT }], extras: [] },
   stun: { particles: [], overlays: [{ id: "stunStars", height: HEAD_HEIGHT + 0.1 }], extras: [] },
   // La provocation est marquée par « !!! » pendant ses premières secondes.
   taunted: { particles: [], overlays: [{ id: "tauntMarks", height: INDICATOR_HEIGHT }], extras: [] },
   nearSight: { particles: [], extras: ["deux yeux fermés au-dessus de la tête (affichage du code)"] },
-  root: { particles: [{ recipe: "frostMist", at: "feet" }], objects: [{ id: "iceCrystals", at: "feet" }], extras: [] },
+  // Sacrifice link: drawn between two characters (see sacrificeLinkFx.ts), so not an effect to place on one.
+  sacrificeLink: { particles: [], extras: ["arc de sang en pointillé jusqu'au Gardien, deux gouttes et une flèche à double sens au sommet, pendant 2 s"] },
+  // Ice shackles round the ankles, drawn by the code (see updateRoot in statusFx.ts).
+  root: { particles: [], extras: ["entraves de glace aux chevilles : se referment, se fissurent la dernière seconde et demie, éclatent en givre à la libération"] },
   burning: {
     particles: [
       { recipe: "burning", at: "feet" },
@@ -135,7 +140,8 @@ export const STATUS_CODE: Record<
       { id: "bubbleRim", at: "body" },
     ],
     extras: [],
-  },
+  },  // Divine Shield: a golden bubble drawn by statusFx while the shield holds.
+  divineShield: { particles: [], extras: ["bulle dorée autour du personnage, tant que le bouclier tient"] },
 };
 
 // Durée donnée à un effet du code lancé une seule fois quand il devient un effet réglé : celle que le jeu lui laisse

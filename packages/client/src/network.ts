@@ -22,9 +22,16 @@ export function joinArena(name: string, invite: Invite | null): Promise<Room> {
   return invite ? client.joinById(invite.roomId, { ...options, team: invite.team }) : client.joinOrCreate("arena", options);
 }
 
+// The 3v3 format, in the gladiator arena (see server/src/SkirmishRoom.ts): the match waiting for players, or a new one.
+// skill: the level the opposing bots play at (see SKIRMISH_SKILL), from the difficulty the browser keeps.
+export function joinSkirmish(name: string, skill: number): Promise<Room> {
+  const visitor = currentVisitor();
+  return client.joinOrCreate("arena3v3", visitor ? { name, skill, visitor } : { name, skill });
+}
+
 // Tutoriel : une salle à soi, sur l'arène d'entraînement (voir server/src/TrainingRoom.ts).
 // En développement, ?step=<id> commence à cette étape (le serveur l'ignore en production). L'identifiant de visiteur et
-// l'origin (première visite ou bouton de l'accueil) servent à l'entonnoir du tutoriel.
+// l'origin (d'office ou par un bouton) servent à l'entonnoir du tutoriel.
 export function joinTraining(name: string, origin: TrainingOrigin): Promise<Room> {
   const step = import.meta.env.DEV ? new URLSearchParams(location.search).get("step") : null;
   const visitor = currentVisitor();

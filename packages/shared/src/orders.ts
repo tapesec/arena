@@ -1,10 +1,9 @@
-import { getAbility } from "./abilities";
 import type { ClassId } from "./classes";
 import type { EffectKind } from "./effects";
 
 // Ordres qu'un joueur donne aux bots de son équipe (roue de la molette), dans l'ordre de la roue en partant du haut,
 // dans le sens des aiguilles d'une montre.
-export const ORDERS = ["follow", "assist", "protect", "heal", "awaken", "resource", "speed", "buff", "takeA", "takeB", "takeC", "defend", "kraken"] as const;
+export const ORDERS = ["follow", "assist", "protect", "heal", "awaken", "hasten", "speed", "buff", "takeA", "takeB", "takeC", "defend", "kraken"] as const;
 export type OrderId = (typeof ORDERS)[number];
 
 // Ordres de zone (contrôle de zones) : prendre la zone A, B ou C, défendre une zone de son camp. Tous les bots de
@@ -23,7 +22,7 @@ export const ORDER_EXECUTORS: Record<OrderId, readonly ClassId[]> = {
   protect: ["gardien"],
   heal: ["pretre"],
   awaken: ["barde"],
-  resource: ["barde"],
+  hasten: ["barde"],
   speed: ["barde"],
   buff: ["pretre", "barde"],
   takeA: ["gardien", "arcaniste", "pretre", "barde", "lame"],
@@ -40,11 +39,12 @@ export const GARDIEN_ASSIST_DURATION = 10;
 // Réponse d'un bot à un ordre : il obéit (la réponse dépend de l'ordre) ou il dit pourquoi il ne peut pas.
 export type OrderReply =
   | OrderId
-  | "noMana"
   | "cooldown"
   | "noTarget"
   | "notMezzed"
   | "full"
+  // "Speed up my cooldowns" while none of them runs.
+  | "ready"
   | "alreadyBuffed"
   | "alreadySinging";
 
@@ -66,7 +66,6 @@ export function isOrderId(value: unknown): value is OrderId {
 
 export interface OrderBot {
   classId: ClassId;
-  mana: number;
   song: string;
   incapacitated: boolean;
 }
@@ -77,8 +76,8 @@ export interface OrderSituation {
     classId: ClassId;
     hurt: boolean;
     mezzed: boolean;
-    // Mana ou endurance, selon sa classe, au maximum.
-    resourceFull: boolean;
+    // One of its abilities is cooling down (the song of Second Wind would hasten it: "hasten" order).
+    cooling: boolean;
     // Effets en cours (pour les buffs qu'il a déjà).
     effects: ReadonlySet<string>;
   };
@@ -105,10 +104,8 @@ export const ORDER_BUFFS: Partial<Record<ClassId, readonly EffectKind[]>> = {
 export function orderAvailable(order: OrderId, situation: OrderSituation): boolean {
   const { issuer } = situation;
   const bots = situation.targetBot ? [situation.targetBot] : situation.bots;
-  // Bots qui peuvent exécuter l'ordre et agir (ni mezzés ni stunnés ; pour Suivez-moi, ils suivront après) ; ceux qui
-  // ont le mana de la compétence demandée.
+  // Bots qui peuvent exécuter l'ordre et agir (ni mezzés ni stunnés ; pour Suivez-moi, ils suivront après).
   const able = bots.filter((bot) => ORDER_EXECUTORS[order].includes(bot.classId) && (order === "follow" || !bot.incapacitated));
-  const withMana = (abilityId: string) => able.some((bot) => bot.mana >= (getAbility(abilityId)?.cost ?? 0));
   switch (order) {
     case "follow":
       return able.length > 0;
@@ -126,16 +123,16 @@ export function orderAvailable(order: OrderId, situation: OrderSituation): boole
     case "protect":
       return issuer.classId !== "gardien" && able.length > 0;
     case "heal":
-      return issuer.hurt && withMana("heal");
+      return issuer.hurt && able.length > 0;
     case "awaken":
-      return issuer.mezzed && withMana("awaken");
-    case "resource":
-      return !issuer.resourceFull && (able.some((bot) => bot.song === "secondWind") || withMana("secondWind"));
+      return issuer.mezzed && able.length > 0;
+    case "hasten":
+      return issuer.cooling && able.length > 0;
     case "speed":
       return able.some((bot) => bot.song !== "speedSong");
     case "buff":
       return able.some((bot) =>
-        (ORDER_BUFFS[bot.classId] ?? []).some((buff) => !issuer.effects.has(buff) && bot.mana >= (getAbility(buff)?.cost ?? 0)),
+        (ORDER_BUFFS[bot.classId] ?? []).some((buff) => !issuer.effects.has(buff)),
       );
   }
 }

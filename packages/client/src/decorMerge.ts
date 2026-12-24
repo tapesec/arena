@@ -22,24 +22,93 @@ export interface MergeItem {
   meshes: AbstractMesh[];
   x: number;
   z: number;
-  shade: number;
+  // Color multiplied to the piece: its brightness times its tint.
+  color: [number, number, number];
   castsShadow: boolean;
+  // Pieces that must still be hidden on their own once merged (a wall that fades in front of the character, see
+  // MapStage.updateOccluders): the name they are hidden by, the same for the pieces of a group.
+  tag?: string;
 }
 
 interface Piece {
   source: Mesh;
   world: Matrix;
-  shade: number;
+  // Color multiplied to the piece: its brightness times its tint.
+  color: [number, number, number];
+  tag?: string;
+}
+
+// A merged piece that can be hidden: where it was (its model and place, for a stand-in), and its box in the world.
+export interface HideablePiece {
+  source: Mesh;
+  world: Matrix;
+  min: Vector3;
+  max: Vector3;
+}
+
+// Pieces of the merged decor hidden on their own: their triangles are folded into degenerate ones (three times the
+// same vertex, which draw nothing) and put back. The index buffer is sent again only when one of its pieces changes.
+export class HideablePieces {
+  readonly pieces = new Map<string, HideablePiece[]>();
+  private parts = new Map<string, { mesh: Mesh; start: number; count: number }[]>();
+  private indices = new Map<Mesh, { original: Uint32Array; current: Uint32Array; dirty: boolean }>();
+
+  add(tag: string, piece: HideablePiece, mesh: Mesh, original: Uint32Array, start: number, count: number) {
+    this.pieces.set(tag, [...(this.pieces.get(tag) ?? []), piece]);
+    this.parts.set(tag, [...(this.parts.get(tag) ?? []), { mesh, start, count }]);
+    if (!this.indices.has(mesh)) this.indices.set(mesh, { original, current: original.slice(), dirty: false });
+  }
+
+  // Frees the JavaScript copy of the vertices of the merged meshes that hold such pieces (the graphics card keeps
+  // its own), as MapStage.releaseDecorData does for the others: their indices stay, sent again as pieces hide.
+  // Geometry.clearCachedData would empty the indices too, and the next updateIndices would then rebuild the submesh.
+  releaseVertices() {
+    for (const mesh of this.indices.keys()) {
+      for (const kind of mesh.getVerticesDataKinds()) {
+        const buffer = (mesh.getVertexBuffer(kind) as unknown as { _buffer?: { _data: unknown } } | null)?._buffer;
+        if (buffer) buffer._data = null;
+      }
+    }
+  }
+
+  has(mesh: Mesh): boolean {
+    return this.indices.has(mesh);
+  }
+
+  setHidden(tag: string, hidden: boolean) {
+    for (const { mesh, start, count } of this.parts.get(tag) ?? []) {
+      const data = this.indices.get(mesh)!;
+      if (hidden) data.current.fill(data.original[start], start, start + count);
+      else data.current.set(data.original.subarray(start, start + count), start);
+      data.dirty = true;
+    }
+  }
+
+  // Sends the index buffers changed since the last call.
+  flush() {
+    for (const [mesh, data] of this.indices) {
+      if (!data.dirty) continue;
+      data.dirty = false;
+      mesh.updateIndices(data.current, 0, true);
+    }
+  }
 }
 
 // Rend les maillages créés ; les pièces fusionnées sont détruites. Les pièces qui ne s'y prêtent pas restent telles
 // quelles (squelette, plusieurs matériaux, attributs particuliers).
-export function mergeStaticDecor(scene: Scene, items: MergeItem[]): { merged: Mesh[]; casters: Mesh[]; pieces: number } {
+// chunk: side of the squares the decor is cut into (meters); a small map, all of it in view, needs only one.
+export function mergeStaticDecor(
+  scene: Scene,
+  items: MergeItem[],
+  chunk = CHUNK,
+): { merged: Mesh[]; casters: Mesh[]; pieces: number; hideable: HideablePieces } {
   const groups = new Map<string, { material: Material; side: number; casts: boolean; pieces: Piece[] }>();
   const done: AbstractMesh[] = [];
+  const boxes = new Map<Piece, { min: Vector3; max: Vector3 }>();
   for (const item of items) {
-    const cx = Math.floor(item.x / CHUNK);
-    const cz = Math.floor(item.z / CHUNK);
+    // Floored as 0 (not -0) when the chunk is endless: one key.
+    const cx = Math.floor(item.x / chunk) || 0;
+    const cz = Math.floor(item.z / chunk) || 0;
     for (const mesh of item.meshes) {
       const source = mesh instanceof InstancedMesh ? mesh.sourceMesh : null;
       if (!source || !mergeable(source)) continue;
@@ -47,14 +116,27 @@ export function mergeStaticDecor(scene: Scene, items: MergeItem[]): { merged: Me
       const key = `${material.uniqueId}|${source.sideOrientation}|${source.isVerticesDataPresent(VertexBuffer.UVKind) ? 1 : 0}|${item.castsShadow ? 1 : 0}|${cx},${cz}`;
       let group = groups.get(key);
       if (!group) groups.set(key, (group = { material, side: source.sideOrientation, casts: item.castsShadow, pieces: [] }));
-      group.pieces.push({ source, world: mesh.computeWorldMatrix(true).clone(), shade: item.shade });
+      const piece: Piece = { source, world: mesh.computeWorldMatrix(true).clone(), color: item.color, tag: item.tag };
+      group.pieces.push(piece);
+      if (item.tag) {
+        const box = mesh.getBoundingInfo().boundingBox;
+        boxes.set(piece, { min: box.minimumWorld.clone(), max: box.maximumWorld.clone() });
+      }
       done.push(mesh);
     }
   }
   const merged: Mesh[] = [];
   const casters: Mesh[] = [];
+  const hideable = new HideablePieces();
   for (const [key, group] of groups) {
-    const mesh = buildMesh(scene, `decor-merged-${key}`, group.pieces);
+    const { mesh, indices, starts } = buildMesh(scene, `decor-merged-${key}`, group.pieces);
+    group.pieces.forEach((piece, i) => {
+      if (!piece.tag) return;
+      const { min, max } = boxes.get(piece)!;
+      const start = starts[i];
+      const end = i + 1 < starts.length ? starts[i + 1] : indices.length;
+      hideable.add(piece.tag, { source: piece.source, world: piece.world, min, max }, mesh, indices, start, end - start);
+    });
     mesh.material = group.material;
     // Même sens des faces que les pièces d'origine (le miroir de leur matrice est déjà reporté dans les triangles).
     mesh.sideOrientation = group.side;
@@ -65,7 +147,7 @@ export function mergeStaticDecor(scene: Scene, items: MergeItem[]): { merged: Me
     if (group.casts) casters.push(mesh);
   }
   for (const mesh of done) mesh.dispose();
-  return { merged, casters, pieces: done.length };
+  return { merged, casters, pieces: done.length, hideable };
 }
 
 function mergeable(source: Mesh): boolean {
@@ -90,7 +172,8 @@ interface SourceData {
   indices: ArrayLike<number>;
 }
 
-function buildMesh(scene: Scene, name: string, pieces: Piece[]): Mesh {
+// starts: where the triangles of each piece begin in indices.
+function buildMesh(scene: Scene, name: string, pieces: Piece[]): { mesh: Mesh; indices: Uint32Array; starts: number[] } {
   const cache = new Map<Mesh, SourceData>();
   const dataOf = (source: Mesh): SourceData => {
     let data = cache.get(source);
@@ -127,7 +210,9 @@ function buildMesh(scene: Scene, name: string, pieces: Piece[]): Mesh {
   const normalMatrix = new Matrix();
   let v = 0;
   let k = 0;
-  for (const { source, world, shade } of pieces) {
+  const starts: number[] = [];
+  for (const { source, world, color } of pieces) {
+    starts.push(k);
     const data = dataOf(source);
     const count = data.positions.length / 3;
     world.invertToRef(normalMatrix);
@@ -148,9 +233,9 @@ function buildMesh(scene: Scene, name: string, pieces: Piece[]): Mesh {
       }
       const c = data.colors;
       const size = data.colorSize;
-      colors[(v + i) * 4] = (c ? c[i * size] : 1) * shade;
-      colors[(v + i) * 4 + 1] = (c ? c[i * size + 1] : 1) * shade;
-      colors[(v + i) * 4 + 2] = (c ? c[i * size + 2] : 1) * shade;
+      colors[(v + i) * 4] = (c ? c[i * size] : 1) * color[0];
+      colors[(v + i) * 4 + 1] = (c ? c[i * size + 1] : 1) * color[1];
+      colors[(v + i) * 4 + 2] = (c ? c[i * size + 2] : 1) * color[2];
       colors[(v + i) * 4 + 3] = c && size === 4 ? c[i * size + 3] : 1;
     }
     // Copie en miroir (déterminant négatif, comme la racine des modèles glTF) : le moteur inversait le sens des faces
@@ -173,6 +258,9 @@ function buildMesh(scene: Scene, name: string, pieces: Piece[]): Mesh {
   vertexData.indices = indices;
   const mesh = new Mesh(name, scene);
   vertexData.applyToMesh(mesh, false);
+  // A mesh with pieces hidden on their own gets an index buffer that can be sent again (see HideablePieces); its
+  // vertices stay fixed.
+  if (pieces.some((piece) => piece.tag)) mesh.setIndices(indices, null, true);
   mesh.hasVertexAlpha = false;
-  return mesh;
+  return { mesh, indices, starts };
 }
