@@ -53,6 +53,7 @@ import { rideClips } from "./riding";
 import { CLOUD_SWAYS, mountCloudSway } from "./cloudSway";
 import { BACK_MOONS, mountBackMoon, type BackMoon } from "./backMoon";
 import { mountStarHorn, starPart, type StarHorn } from "./starHorn";
+import { holdItems, type Side } from "./heldItems";
 import { LEFT_HANDED, mirrorClips } from "./mirrorClips";
 import { ANIMATION_EDITS, applyAnimationEdits, restRotations, type ClipEdit, type RestRotations } from "./animationEdits";
 import { TUNING } from "./tuning";
@@ -1039,6 +1040,16 @@ export class CharacterAssets {
     // A staff taller than itself, carried away from its body.
     const carry = STAFF_CARRIES[model];
     if (carry && this.fighters) carryStaff(this.scene, animations, bones, root, relaxedAnimations(set.idle), set.idle, model);
+    // Hands closed on their weapon, the shield following its arm. (A staff that goes onto the back leaves its hand free.)
+    if (!monster && this.fighters) {
+      const held = attachments.flatMap(({ key, node }) => {
+        const side: Side | null = /@right$/.test(key) ? "r" : /@left$/.test(key) ? "l" : null;
+        return side && !instrumentNodes.has(node) ? [{ key, side }] : [];
+      });
+      const isShield = ({ key }: { key: string }) => /Bouclier|Shield/i.test(key);
+      const stays = ({ key }: { key: string }) => !STOWED_ITEMS.test(key) || !!moon || !!carry?.casting;
+      holdItems(this.scene, animations, set.idle, new Set(held.filter((item) => !isShield(item) && stays(item)).map((item) => item.side)), held.find(isShield)?.side ?? null, INSTRUMENT_ANIMATIONS);
+    }
     // Touch-ups of this model's clips, on top of the above.
     const editSources = this.keepEditSources ? new Map<string, AnimationGroup>() : undefined;
     const modelEdits = this.editsOf(appearance.model);

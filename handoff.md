@@ -6,12 +6,12 @@
 ## Où en est le dépôt
 
 - `main` : 3v3 seul à l'accueil, une apparence par classe et par camp (PR #92, fusionnée et en ligne le 2026-12-24).
-- Branche **`character-recipe`** (locale, pas poussée) : `recette-personnages.md` complétée et contrôle automatique d'un
+- Branche **`character-recipe`** (PR vers `main`, fusion approuvée par le concepteur si la CI est verte) : `recette-personnages.md` complétée et contrôle automatique d'un
   personnage, `scripts/check-character.mjs` (page de développement `character-check.html`).
 - **Assets** : bucket de développement et CDN de production à jour (2026-12-24, 296 fichiers).
 - Serveurs de dev : `npm run dev:server` (2567) et `npm run dev:client` (5173). Labo des sorts :
   `http://localhost:5173/animation-lab.html`.
-- Tests : serveur 334/334, client 156/156, shared 42/42 (`npm test -w packages/<paquet>`).
+- Tests : serveur 334/334, client 158/158, shared 42/42 (`npm test -w packages/<paquet>`).
 - Calibrage des bots du 3v3 : `npx tsx scripts/calibrate-skirmish-bots.mts <niveau> [matchs] [niveau adverse]`
   (20 matchs au moins par mesure, sinon c'est surtout du hasard).
 
@@ -33,8 +33,14 @@
   Défauts de 6 cm et plus, hors poses rares : 16 → 2, 46 → 3 ou 4, 19 → 4 environ (à une unité près d'un passage à l'autre).
   - Reste sur eux : frappe puissante des deux Gardiens (8 à 10 cm), riposte du Gardien d'Ombre (7), impact de charge et
     course gauche du Gardien des Nuées (8), soin de groupe et course arrière droite du Prêtre d'Ombre (8).
-  - Pas touchés : Prêtre des Nuées (crosse dans l'âne à la course, 11 à 13 cm ; avant-bras gauche sous son drapé, 11, ne
-    se voit pas), Arcaniste des Nuées (avant-bras dans la tête sur deux sorts, 12 à 13), Lame et Barde (épée dans la tête
+  - Prêtre des Nuées : crosse redressée en déplacement (`staffCarry.ts`), son pied entrait dans l'âne (13 cm). Son avant-bras
+    gauche sous le drapé (11) ne se voit pas.
+    Elle le touche encore pendant deux sorts (pas de lumière 10 à 11, appel de la foi 7).
+  - Mains et boucliers : poing fermé sur l'arme et bouclier qui suit le bras dans toutes les animations (`heldItems.ts`), sauf les
+    Arcanistes, dont le bâton passe dans le dos pendant les sorts.
+  - `membres.jpg`, à juger à l'œil : poignet du Prêtre d'Ombre (course avant droite, pilier de lumière), bras des Arcanistes
+    (mur de glace, bulle, trait de feu).
+  - Pas touchés : Arcaniste des Nuées (avant-bras dans la tête sur deux sorts, 12 à 13), Lame et Barde (épée dans la tête
     à la course). Ni les poses rares (roulade, coups reçus, mort).
 - **Accueil** : seul le bouton « Arène 3v3 » ; nouvelle illustration (`home-art.webp`, `home-art-portrait.webp` pour un
   fenêtre plus haute que large ; un téléphone tenu droit affiche « Tourne ton téléphone »). Face-à-face validé par le concepteur ; les autres propositions restent dans `~/devProject/tripo-out/accueil-3v3/gen/`.

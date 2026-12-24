@@ -216,6 +216,8 @@ les met en défaut. On **adapte la pose au modèle**, dans cet ordre :
 - **Pendant un sort** : `stow` (dans le dos, l'Arcaniste lance de la main du bâton) ou `casting` (il reste planté,
   l'autre main lance). La main qui le tient garde le poing du repos dans toutes ces animations (les sorts l'ouvrent).
 - **Gaucher** : `LEFT_HANDED` (`mirrorClips.ts`) retourne les gestes des sorts, l'attaque de base part de la main droite.
+- **Mains qui tiennent** : `heldItems.ts` garde le poing du repos sur une arme dans toutes les animations (sauf un bâton qui se range dans le dos), et le poignet du
+  bouclier dans celles qui le tordent (`BENT`). Rien à régler par personnage ; la pose de repos doit donc être bonne.
 - **Marteau et bouclier** : poignets retouchés dans `animationEdits.json` ; au repos le marteau est parallèle au sol.
 - **Bras dans un corps large** : `armSpread` (`appearances.json`) écarte les bras au repos et en déplacement, pas pendant
   les sorts ni les coups (là, l'onglet Retouche) ; 0 si le modèle est déjà bon. Trop écartés, ils font raides.
@@ -228,9 +230,9 @@ les met en défaut. On **adapte la pose au modèle**, dans cet ordre :
   mains, la taille en jeu) et `rapport.md` (de combien l'arme ou l'avant-bras entre dans le corps ; les poses rares à part).
   - Rouge à partir de 6 cm, jaune à partir de 3 cm. **Le chiffre dit où regarder, l'image décide** : une main posée sous
     une manche ou un drapé compte, sans se voir ; une épée dans la tête à la course se voit toujours.
-  - Il ne mesure pas les passages d'une animation à l'autre, ni les doigts, le tissu étiré ou l'allure. Il ne voit pas
-    non plus une arme ou un bouclier traversé par le bras qui le tient : après une retouche de poignet, regarder le bouclier
-    de face (un avant-bras ressortait par l'avant, 2026-12-24).
+  - `membres.jpg` (s'il y a lieu) : coude ou genou replié, poignet cassé ou vrillé, main ouverte sur son arme, bouclier
+    traversé par le bras qui le tient. À regarder seulement : beaucoup de poignets très tournés passent bien à l'image.
+  - Il ne mesure pas les passages d'une animation à l'autre, la forme des doigts, le tissu étiré ni l'allure.
 
 ## 8. Ce qui se vérifie en jeu
 

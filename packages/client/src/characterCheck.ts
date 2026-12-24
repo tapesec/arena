@@ -4,12 +4,14 @@ import { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
 import { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
 import type { AnimationGroup } from "@babylonjs/core/Animations/animationGroup";
 import { Color4 } from "@babylonjs/core/Maths/math.color";
-import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { Ray } from "@babylonjs/core/Culling/ray";
+import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
 import { getClass } from "@arena/shared";
+import { refreshWorld } from "./game/bones";
 import { CAST_LOOP, playedAnimations, relaxedAnimations } from "./game/CharacterAnimator";
 import { GAME_CAMERA } from "./game/CameraController";
 import { CLASS_ANIMATIONS, CharacterAssets, INSTRUMENT_ANIMATIONS, type CharacterInstance } from "./game/characterAssets";
@@ -41,6 +43,7 @@ interface PoseReport {
   uses: string[];
   // Seldom on screen: slowed walks, roll, hits taken, stun, death.
   rare: boolean;
+  strains: string[];
   findings: { what: string; where: string; depth: number }[];
 }
 
@@ -342,6 +345,98 @@ function measure(body: Skin[], weapons: Weapon[]): Finding[] {
   return findings;
 }
 
+// ---- Limbs bent the wrong way, weapons badly held.
+
+// From where it shows (degrees; the clips themselves twist an arm by up to 125 without harm, 2026-12-24), and how far
+// the nearest fingertip may be from what it holds (cm).
+const LIMITS = { elbow: 32, knee: 30, bend: 100, twist: 140, grip: 6 };
+
+interface Strain {
+  what: string;
+  // How far past its limit (1: just at it), to keep the worst.
+  excess: number;
+  at: Vector3;
+}
+
+type Rest = Map<string, Quaternion>;
+const JOINTS = ["l", "r"].flatMap((s) => [`lowerarm_${s}`, `hand_${s}`]);
+
+function restOf(instance: CharacterInstance): Rest {
+  return new Map(JOINTS.flatMap((name) => {
+    const bone = instance.bones.get(name);
+    return bone ? [[name, (bone.rotationQuaternion ?? Quaternion.FromEulerVector(bone.rotation)).clone()] as const] : [];
+  }));
+}
+
+function strains(instance: CharacterInstance, body: Skin[], weapons: Weapon[], rest: Rest): Strain[] {
+  const out: Strain[] = [];
+  const place = (name: string) => {
+    const bone = instance.bones.get(name);
+    return bone ? refreshWorld(bone).getTranslation() : null;
+  };
+  // Angle inside a joint: 180 straight, 0 folded flat.
+  const folded = (names: string[], limit: number, what: string) => {
+    const [a, b, c] = names.map(place);
+    if (!a || !b || !c) return;
+    const angle = (Math.acos(Math.max(-1, Math.min(1, Vector3.Dot(a.subtract(b).normalize(), c.subtract(b).normalize())))) * 180) / Math.PI;
+    if (angle < limit) out.push({ what: `${what} replié à ${Math.round(angle)}°`, excess: limit / Math.max(angle, 1), at: b });
+  };
+  for (const s of ["l", "r"] as const) {
+    const name = s === "l" ? "gauche" : "droit";
+    folded([`upperarm_${s}`, `lowerarm_${s}`, `hand_${s}`], LIMITS.elbow, `Coude ${name}`);
+    folded([`thigh_${s}`, `calf_${s}`, `foot_${s}`], LIMITS.knee, `Genou ${name}`);
+    for (const [joint, next, label] of [
+      [`lowerarm_${s}`, `hand_${s}`, "Avant-bras"],
+      [`hand_${s}`, `middle_01_${s}`, "Poignet"],
+    ]) {
+      const bone = instance.bones.get(joint);
+      const child = instance.bones.get(next);
+      const still = rest.get(joint);
+      if (!bone || !child || !still) continue;
+      // Its turn from the pose of the model, split in two: about its own length (twist), and the rest (bend).
+      const turn = Quaternion.Inverse(still).multiply(bone.rotationQuaternion ?? Quaternion.FromEulerVector(bone.rotation));
+      const along = child.position.clone().normalize();
+      const around = 2 * Math.atan2(turn.x * along.x + turn.y * along.y + turn.z * along.z, turn.w);
+      const twist = Math.abs((Math.atan2(Math.sin(around), Math.cos(around)) * 180) / Math.PI);
+      const bend = (Math.acos(Math.max(-1, Math.min(1, Vector3.Dot(along, along.applyRotationQuaternion(turn))))) * 180) / Math.PI;
+      const at = place(joint)!;
+      if (twist > LIMITS.twist) out.push({ what: `${label} ${name} vrillé de ${Math.round(twist)}°`, excess: twist / LIMITS.twist, at });
+      // An elbow bends far: see folded.
+      if (label === "Poignet" && bend > LIMITS.bend) out.push({ what: `${label} ${name} plié de ${Math.round(bend)}°`, excess: bend / LIMITS.bend, at });
+    }
+  }
+  for (const weapon of weapons) {
+    if (!weapon.node.isEnabled() || weapon.node.metadata?.stowed === true) continue;
+    const [elbow, wrist] = [place(`lowerarm_${weapon.hand}`), place(`hand_${weapon.hand}`)];
+    if (!elbow || !wrist) continue;
+    const way = wrist.subtract(elbow);
+    const ray = new Ray(elbow, way.normalizeToNew(), way.length() * 0.95);
+    if (weapon.meshes.some((mesh) => ray.intersectsMesh(mesh).hit)) out.push({ what: `${weapon.label} (main ${weapon.hand === "l" ? "gauche" : "droite"}) : traversé par le bras qui le tient`, excess: 2, at: wrist });
+    // A shield is strapped to the arm: its hand may be open.
+    if (SHIELD.test(weapon.key)) continue;
+    // The fingertip nearest to it.
+    const solid = weaponSolid(weapon);
+    let near = Infinity;
+    for (const skin of body) {
+      if (skin.mount || !skin.bone.some((bone) => FINGERTIP.test(bone))) continue;
+      const at = posed(skin.mesh);
+      skin.bone.forEach((bone, v) => {
+        if (!FINGERTIP.test(bone) || side(bone) !== weapon.hand) return;
+        const p = new Vector3(at[v * 3], at[v * 3 + 1], at[v * 3 + 2]);
+        for (const cell of solid.cells) {
+          if (Vector3.Distance(cell.center, p) - cell.radius >= near) continue;
+          for (const t of cell.triangles) near = Math.min(near, triangleDistance(solid.triangles, t, p));
+        }
+      });
+    }
+    const gap = (near / SCALE) * 100;
+    if (Number.isFinite(gap) && gap > LIMITS.grip) out.push({ what: `${weapon.label} (main ${weapon.hand === "l" ? "gauche" : "droite"}) : doigts à ${gap.toFixed(0)} cm, main ouverte`, excess: gap / LIMITS.grip, at: wrist });
+  }
+  return out;
+}
+const SHIELD = /Bouclier|Shield/i;
+const FINGERTIP = /^(index|middle|ring|pinky)_03/i;
+
 // ---- The pictures.
 
 const THUMB = { width: 300, height: 240 };
@@ -419,6 +514,7 @@ async function check(classId: string, camp: number, { look, fix }: Options) {
   if (!character || !set) throw new Error(`Aucun personnage « ${classId} », camp ${camp + 1}`);
   const parent = new TransformNode("checked", scene);
   const instance = (await new CharacterAssets(scene).create(classId, parent, undefined, character))!;
+  const rest = restOf(instance);
   const weapons = weaponsOf(instance);
   const body = skins(instance, new Set(weapons.flatMap((w) => w.meshes)));
   const shot3 = createShotGesture(scene, parent, instance.bones, shootsBolts(classId) ? instance.animations.get(SHOT_CLIP) : undefined, instance.throwsWith, instance.chestAside);
@@ -462,11 +558,11 @@ async function check(classId: string, camp: number, { look, fix }: Options) {
   const middle = (height = 1.15) => parent.position.add(new Vector3(0, height, 0));
   // As in a match (from a little closer), then its face, at the height of its chest.
   const above = 90 - (GAME_CAMERA.beta * 180) / Math.PI;
-  const views = (at: Vector3 | null) => {
+  const views = (at: Vector3 | null, around = false) => {
     const shots = [shot(middle(), 25, above, 7.5), shot(middle(1.3), 0, 8, 7.5)];
     // Close to the fault, from the side of the body it is on.
     if (at) {
-      shots.push(shot(at.add(parent.position), (Math.atan2(at.x, Math.max(at.z, 0.05)) * 180) / Math.PI, 20, 2.6));
+      shots.push(shot(at.add(parent.position), (Math.atan2(at.x, around ? at.z : Math.max(at.z, 0.05)) * 180) / Math.PI, 20, 2.6));
     }
     return shots;
   };
@@ -518,13 +614,25 @@ async function check(classId: string, camp: number, { look, fix }: Options) {
   // Clips its class should play that it does not have.
   const missing: string[] = [];
   const tiles: Tile[] = [];
+  const limbs: Tile[] = [];
   const color = (depth: number) => (depth >= fix ? "#ff7b72" : depth >= look ? "#ffd36a" : "#7ee787");
   const record = (clip: string, uses: string[], rare: boolean, worst: Map<string, Finding>, pictures: HTMLCanvasElement[]) => {
     const findings = [...worst.values()].sort((a, b) => b.depth - a.depth);
-    reports.push({ clip, uses, rare, findings: findings.map(({ what, where, depth }) => ({ what, where, depth })) });
+    reports.push({ clip, uses, rare, strains: [], findings: findings.map(({ what, where, depth }) => ({ what, where, depth })) });
     const seen = findings.filter((f) => f.depth >= look);
     const lines = seen.length ? seen.map((f) => ({ text: `${f.depth.toFixed(1)} cm : ${f.what} dans ${f.where}`, color: color(f.depth) })) : [{ text: "rien à signaler", color: color(0) }];
     tiles.push({ title: `${clip} · ${uses.join(", ")}`, lines, pictures });
+  };
+  type Strained = Map<string, Strain & { frame: number; pictures: HTMLCanvasElement[] }>;
+  // Keeps the worst of each; shoot: its pictures, taken at once for a gesture that cannot be replayed.
+  const strain = (kept: Strained, shoot: (at: Vector3) => HTMLCanvasElement[]) => {
+    for (const found of strains(instance, body, weapons, rest)) {
+      // The same one, whatever its figure.
+      const key = found.what.replace(/[0-9]+/g, "");
+      if (found.excess <= (kept.get(key)?.excess ?? 0)) continue;
+      const at = found.at.subtract(parent.position);
+      kept.set(key, { ...found, at, frame, pictures: shoot(at) });
+    }
   };
   // Keeps the worst of each pair, and the picture of the worst of all.
   // live: taken at once (a gesture that cannot be replayed); otherwise shoot() once back on the worst frame.
@@ -579,14 +687,23 @@ async function check(classId: string, camp: number, { look, fix }: Options) {
     const end = parts.length ? Math.max(...parts.map((p) => (p.end ?? Infinity) * fps)) : Infinity;
     const [from, to] = [group.from + start, Math.min(group.to, group.from + end)];
     const kept = collect(false);
+    const strained: Strained = new Map();
     for (let i = 0; i < SAMPLES; i++) {
       frame = from + ((to - from) * i) / (SAMPLES - 1);
       step(stowed, clip);
       kept.add(measure(body, weapons));
+      strain(strained, () => []);
       await wait(0);
     }
     kept.shoot(() => step(stowed, clip));
     record(clip, uses, rare, kept.worst, kept.pictures());
+    reports[reports.length - 1].strains = [...strained.values()].map((strain) => strain.what);
+    for (const strain of strained.values()) {
+      // From behind too: what is bent may be hidden from the front.
+      frame = strain.frame;
+      step(stowed, clip);
+      limbs.push({ title: `${clip} · ${uses.join(", ")}`, lines: [{ text: strain.what, color: "#ffd36a" }], pictures: views(strain.at, true).map(photograph) });
+    }
   }
   if (shot3) {
     for (const [clip, use] of [
@@ -597,6 +714,7 @@ async function check(classId: string, camp: number, { look, fix }: Options) {
       const group = playing! as AnimationGroup;
       const fps = group.targetedAnimations[0]?.animation.framePerSecond ?? 30;
       const kept = collect(true);
+      const strained: Strained = new Map();
       // Thrown at several moments of the stride.
       for (const phase of [0, 0.33, 0.66]) {
         shot3.play(() => parent.position.add(new Vector3(0, 0, 8)));
@@ -605,13 +723,18 @@ async function check(classId: string, camp: number, { look, fix }: Options) {
           frame = group.from + ((phase * (group.to - group.from) + (t / 1000) * fps) % (group.to - group.from));
           step(false, clip);
           kept.add(measure(body, weapons));
+          strain(strained, (at) => views(at, true).map(photograph));
           await wait(5);
         }
       }
       record(SHOT_CLIP, [use], false, kept.worst, kept.pictures());
+      reports[reports.length - 1].strains = [...strained.values()].map((s) => s.what);
+      for (const s of strained.values()) limbs.push({ title: `${SHOT_CLIP} · ${use}`, lines: [{ text: s.what, color: "#ffd36a" }], pictures: s.pictures });
     }
   }
-  return { model: character.appearance.model.replace(/^custom:/, ""), turnaround: sheet(turnaround, 4), poses: sheet(tiles, 3), reports, missing };
+  // A hand whose fingers follow no bone of their own cannot be told open from closed.
+  const ungauged = weapons.filter((w) => !SHIELD.test(w.key) && !body.some((skin) => !skin.mount && skin.bone.some((bone) => FINGERTIP.test(bone) && side(bone) === w.hand))).map((w) => w.label);
+  return { ungauged, model: character.appearance.model.replace(/^custom:/, ""), turnaround: sheet(turnaround, 4), poses: sheet(tiles, 3), limbs: limbs.length ? sheet(limbs, 3) : null, reports, missing };
 }
 
 Object.assign(window, { checkCharacter: check });

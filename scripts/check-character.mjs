@@ -4,7 +4,7 @@
 // Usage: node scripts/check-character.mjs <class> <1|2: camp> [more pairs...] | all  [look=3] [fix=6] [out=<folder>] [url=http://localhost:5173]
 //   look, fix: depths (cm) from which a pose is to be looked at, and to be corrected.
 // Needs the client's dev server (npm run dev:client) and Chrome (CHROME: its path, if it is elsewhere).
-// Writes <out>/<class>-<camp>/{tour,poses}.jpg and rapport.md; out: ~/devProject/tripo-out/controles unless told.
+// Writes <out>/<class>-<camp>/{tour,poses,membres}.jpg and rapport.md; out: ~/devProject/tripo-out/controles unless told.
 // Exits with 1 when a pose often on screen is to be corrected.
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -92,12 +92,14 @@ try {
       if (Date.now() > until) throw new Error(["The page did not start.", ...errors].join("\n"));
       await wait(100);
     }
-    const { model, turnaround, poses, reports, missing } = await run(`checkCharacter(${JSON.stringify(classId)}, ${Number(camp) - 1}, ${JSON.stringify({ look, fix })})`);
+    const { model, turnaround, poses, limbs, reports, missing, ungauged } = await run(`checkCharacter(${JSON.stringify(classId)}, ${Number(camp) - 1}, ${JSON.stringify({ look, fix })})`);
     const folder = path.join(set.out, `${classId}-${camp}`);
     mkdirSync(folder, { recursive: true });
     const jpeg = (name, url) => writeFileSync(path.join(folder, name), Buffer.from(url.split(",")[1], "base64"));
     jpeg("tour.jpg", turnaround);
     jpeg("poses.jpg", poses);
+    rmSync(path.join(folder, "membres.jpg"), { force: true });
+    if (limbs) jpeg("membres.jpg", limbs);
 
     const rows = reports.flatMap(({ clip, uses, rare, findings }) => findings.filter((f) => f.depth >= look).map((f) => ({ clip, rare, uses: uses.join(", "), ...f }))).sort((a, b) => b.depth - a.depth);
     const wrong = rows.filter((r) => r.depth >= fix && !r.rare);
@@ -110,11 +112,12 @@ try {
       const faults = Map.groupBy(list, (r) => `${r.what} dans ${r.where}`);
       return [...faults].map(([fault, poses]) => `- **${poses[0].depth.toFixed(1)} cm : ${fault}**\n${poses.map((r) => `  - ${r.depth.toFixed(1)} cm, \`${r.clip}\` (${r.uses})`).join("\n")}`).join("\n");
     };
+    const strained = reports.flatMap(({ clip, uses, rare, strains }) => strains.map((what) => `- ${what}, \`${clip}\` (${uses.join(", ")})${rare ? ", pose rare" : ""}`));
     writeFileSync(
       path.join(folder, "rapport.md"),
-      `# Contrôle : ${classId}, camp ${camp} (${model})\n\n${reports.length} animations mesurées. Images : \`tour.jpg\` (sous toutes ses faces, mains), \`poses.jpg\` (le pire moment de chacune).\n\n## À corriger (${fix} cm et plus)\n\n${table(wrong)}\n\n## À regarder (${look} à ${fix} cm)\n\n${table(small)}\n\n## Dans des poses rares (marche ralentie, roulade, coup reçu, étourdi, mort)\n\n${table(rare)}\n\nLes mains, le visage, les vêtements étirés et l'allure se jugent sur les images : le script ne mesure que ce qui entre dans le corps.\n`,
+      `# Contrôle : ${classId}, camp ${camp} (${model})\n\n${reports.length} animations mesurées. Images : \`tour.jpg\` (sous toutes ses faces, mains), \`poses.jpg\` (le pire moment de chacune).\n\n## À corriger (${fix} cm et plus)\n\n${table(wrong)}\n\n## À regarder (${look} à ${fix} cm)\n\n${table(small)}\n\n## Dans des poses rares (marche ralentie, roulade, coup reçu, étourdi, mort)\n\n${table(rare)}\n\n## Membres tordus et prise de l'arme, à regarder (\`membres.jpg\`)\n\n${strained.length ? strained.join("\n") : "Rien."}${ungauged.length ? `\n\nPrise non mesurée (doigts sans os) : ${ungauged.join(", ")}.` : ""}\n\nLes mains, le visage, les vêtements étirés et l'allure se jugent sur les images.\n`,
     );
-    console.log(`${classId} ${camp} (${model}) : ${wrong.length} à corriger, ${small.length} à regarder, ${rare.length} dans des poses rares, ${reports.length} animations, ${Math.round((Date.now() - started) / 1000)} s -> ${folder}`);
+    console.log(`${classId} ${camp} (${model}) : ${wrong.length} à corriger, ${small.length} à regarder, ${rare.length} dans des poses rares, ${strained.length} membres ou prises à regarder, ${reports.length} animations, ${Math.round((Date.now() - started) / 1000)} s -> ${folder}`);
     if (missing.length) console.log(`  Animations absentes, non mesurées : ${missing.join(", ")}`);
     for (const r of [...wrong, ...small].slice(0, 6)) console.log(`  ${r.depth.toFixed(1).padStart(5)} cm  ${r.what} dans ${r.where} · ${r.clip} (${r.uses})`);
   }
