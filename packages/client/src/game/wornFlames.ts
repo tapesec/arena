@@ -392,7 +392,7 @@ export const ITEM_GLOWS: Record<string, ItemGlowDef> = {
   // The moon in the open ring of the Shadow Arcanists' staff.
   "TwilightRift/Baton_Eclipse": { at: [0, 1.13, 0], depth: 0.12, radius: 0.09, size: 0.85, color: Color3.FromHexString("#a98aff") },
   // The sun hanging from the Cloud Priest's crook.
-  "TwilightRift/Crosse_Soleil": { at: [0.12, 0.57, 0.21], depth: 0.12, radius: 0.1, size: 0.7, color: Color3.FromHexString("#ffb84a") },
+  "TwilightRift/Crosse_Soleil": { at: [0.12, 0.87, 0.21], depth: 0.12, radius: 0.1, size: 0.7, color: Color3.FromHexString("#ffb84a") },
   // The sun in the middle of the Cloud Arcanist's planetarium.
   "TwilightRift/Baton_Planetaire": { at: [0, 0.86, 0], depth: 0.17, radius: 0.15, size: 0.95, color: Color3.FromHexString("#ffb84a") },
 };

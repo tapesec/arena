@@ -106,6 +106,9 @@ export function mountRider(scene: Scene, def: MountDef, asset: AssetContainer, n
     });
   }
   let ring: Mesh | undefined;
+  let ringAnchor: TransformNode | undefined;
+  const ringRest = new Quaternion();
+  const ringLean = new Quaternion();
   const ringBone = def.ring && nodes.get(def.ring.bone);
   if (def.ring && ringBone) {
     const anchor = new TransformNode("mount-ring", scene);
@@ -116,6 +119,8 @@ export function mountRider(scene: Scene, def: MountDef, asset: AssetContainer, n
     anchor.rotationQuaternion = Quaternion.RotationAxis(Vector3.RightReadOnly, HALO_TILT);
     anchor.computeWorldMatrix(true);
     anchor.setParent(ringBone);
+    ringAnchor = anchor;
+    ringRest.copyFrom(anchor.rotationQuaternion!);
     ring = cloudRing(scene, def.ring.radius);
     ring.parent = anchor;
     const material = new PBRMaterial("mount-ring", scene);
@@ -217,7 +222,10 @@ export function mountRider(scene: Scene, def: MountDef, asset: AssetContainer, n
     }
     if (ring) {
       ring.rotation.y = -time * 0.35;
-      ring.scaling.setAll(Math.max(0.01, alight));
+      ring.scaling.setAll(Math.max(0.01, alight) * (1 + 0.025 * Math.sin(time * 1.4)));
+      // A cloud: it floats behind the moves, and never quite still.
+      Quaternion.RotationAxisToRef(Vector3.RightReadOnly, -0.3 * Math.max(-1, Math.min(1, speed / 5.5)) + 0.05 * Math.sin(time * 1.1), ringLean);
+      ringRest.multiplyToRef(ringLean, ringAnchor!.rotationQuaternion!);
       ring.setEnabled(alight > 0.02);
     }
   });

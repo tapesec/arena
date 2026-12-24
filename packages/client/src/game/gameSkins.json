@@ -261,9 +261,9 @@
           "TwilightRift/Bouclier_Soleil@left": {
             "bone": "hand_l",
             "position": [
-              -0.265,
-              0.1255,
-              -0.0049
+              -0.215,
+              0.18,
+              0.05
             ],
             "rotation": [
               -0.0941,
@@ -275,9 +275,9 @@
           "TwilightRift/Marteau_Soleil@right": {
             "bone": "hand_r",
             "position": [
-              -0.058,
-              0.132,
-              -0.005
+              0,
+              0.055,
+              0.08
             ],
             "rotation": [
               1.5708,
@@ -370,8 +370,8 @@
           "TwilightRift/Baton_Eclipse@right": {
             "bone": "hand_r",
             "position": [
-              -0.045,
-              0.105,
+              -0.03,
+              0.075,
               -0.09
             ],
             "rotation": [
@@ -416,8 +416,8 @@
           "TwilightRift/Baton_Eclipse@right": {
             "bone": "hand_r",
             "position": [
-              -0.045,
-              0.105,
+              -0.03,
+              0.075,
               -0.09
             ],
             "rotation": [
@@ -461,8 +461,8 @@
           "TwilightRift/Baton_Planetaire@right": {
             "bone": "hand_r",
             "position": [
-              -0.045,
-              0.105,
+              -0.03,
+              0.075,
               -0.09
             ],
             "rotation": [
@@ -601,8 +601,8 @@
           "TwilightRift/Crosse_Soleil@right": {
             "bone": "hand_r",
             "position": [
-              -0.045,
-              0.105,
+              -0.027,
+              0.075,
               -0.27
             ],
             "rotation": [

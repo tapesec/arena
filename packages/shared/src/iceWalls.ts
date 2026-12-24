@@ -35,7 +35,7 @@ interface Local {
 }
 
 // Tolerance on the edges (m): rounding must not make a disc held against a wall count as inside it.
-const EDGE = 1e-4;
+const EDGE = 1e-3;
 
 function local(pos: Position, wall: WallLine): Local {
   const dx = wall.x2 - wall.x1;
@@ -66,24 +66,22 @@ export function holdBehindWalls(from: Position, to: Position, walls: Iterable<Wa
     const a = local(from, wall);
     const b = local(next, wall);
     const reach = wall.half + radius;
-    // (A disc held against a side stands exactly on its edge: not inside.)
-    const startedInside = a.along > -radius + EDGE && a.along < a.length + radius - EDGE && Math.abs(a.across) < reach - EDGE;
-    if (startedInside) {
+    const side = a.across >= 0 ? 1 : -1;
+    if (b.along <= -radius || b.along >= b.length + radius) continue;
+    // How far it stood off the wall's sides and off its ends (below 0: within them). The widest gap says which face it
+    // comes from: held exactly against an end, rounding must not make it a disc that stands beside the wall (it was
+    // then thrown to the side, back to the end the next step, and trembled there).
+    const besides = Math.abs(a.across) - reach;
+    const beyond = Math.max(-radius - a.along, a.along - a.length - radius);
+    if (besides < -EDGE && beyond < -EDGE) {
       // Already in it (it rose under the disc): let out on the side it stood, never through.
-      if (Math.abs(b.across) < reach && b.along > -radius && b.along < b.length + radius) next = pushOut(next, wall, radius, a.across >= 0 ? 1 : -1);
-      continue;
-    }
-    // Came from beside it: kept on that side (also when the step would jump over the middle line in one go).
-    const beside = a.along > -radius && a.along < a.length + radius;
-    if (beside) {
-      const side = a.across >= 0 ? 1 : -1;
-      const crossed = b.across * side < reach;
-      if (crossed && b.along > -radius && b.along < b.length + radius) next = toWorld(wall, b, b.along, side * reach);
-      continue;
-    }
-    // Came from beyond one of its ends: kept off that end.
-    if (Math.abs(b.across) < reach && b.along > -radius && b.along < b.length + radius) {
-      next = toWorld(wall, b, a.along <= 0 ? -radius : b.length + radius, b.across);
+      if (Math.abs(b.across) < reach) next = pushOut(next, wall, radius, side);
+    } else if (besides >= beyond) {
+      // Came from beside it: kept on that side (also when the step would jump over the middle line in one go).
+      if (b.across * side < reach) next = toWorld(wall, b, b.along, side * reach);
+    } else if (Math.abs(b.across) < reach) {
+      // Came from beyond one of its ends: kept off that end.
+      next = toWorld(wall, b, a.along <= a.length / 2 ? -radius : b.length + radius, b.across);
     }
   }
   return next;
@@ -97,25 +95,26 @@ export function pushOutOfWalls(pos: Position, walls: Iterable<WallLine>, radius:
   return next;
 }
 
-// A walker going straight from "from" to "to" would run into a wall: the point to head for first, past the wall's
-// nearer end and on the walker's side, to go round it (null when no wall is in the way). For the bots, whose paths
-// do not know the walls.
-export function wallDetour(from: Position, to: Position, walls: Iterable<WallLine>, radius: number): Position | null {
-  for (const wall of walls) {
-    const a = local(from, wall);
-    const b = local(to, wall);
-    const reach = wall.half + radius;
-    // On the same side (or already past an end on both points' line): not in the way.
-    if ((a.across >= reach && b.across >= reach) || (a.across <= -reach && b.across <= -reach)) continue;
-    const t = Math.abs(a.across - b.across) < 1e-6 ? 0 : a.across / (a.across - b.across);
-    const crossing = a.along + (b.along - a.along) * Math.min(1, Math.max(0, t));
-    if (crossing <= -radius || crossing >= a.length + radius) continue;
-    const side = a.across >= 0 ? 1 : -1;
-    const margin = radius + 0.7;
-    const along = crossing < a.length / 2 ? -margin : a.length + margin;
-    return toWorld(wall, a, along, side * (reach + 0.3));
+// A disc of this radius going straight from "from" to "to" would run into the wall.
+export function wallBlocks(from: Position, to: Position, wall: WallLine, radius: number): boolean {
+  const a = local(from, wall);
+  const b = local(to, wall);
+  // The part of the way within the ends, then within the sides (against an edge: not in the way).
+  let enter = 0;
+  let leave = 1;
+  for (const [p, q, low, high] of [
+    [a.along, b.along, -radius + EDGE, a.length + radius - EDGE],
+    [a.across, b.across, -wall.half - radius + EDGE, wall.half + radius - EDGE],
+  ]) {
+    if (Math.abs(q - p) < 1e-9) {
+      if (p <= low || p >= high) return false;
+      continue;
+    }
+    const [t1, t2] = [(low - p) / (q - p), (high - p) / (q - p)];
+    enter = Math.max(enter, Math.min(t1, t2));
+    leave = Math.min(leave, Math.max(t1, t2));
   }
-  return null;
+  return enter < leave;
 }
 
 // side: the side to leave by when it goes out sideways (else the one it is nearest).

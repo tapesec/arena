@@ -7,7 +7,6 @@ import {
   MOVE_SPEED,
   normalizeAngle,
   PLAYER_RADIUS,
-  wallDetour,
   START_ZONES,
   type StartZone,
   directionToInput,
@@ -24,6 +23,7 @@ import {
   type Position,
   isZoneOrder,
   ZONE_ORDER_DURATION,
+  type WallLine,
 } from "@arena/shared";
 import type { CombatSystem } from "../CombatSystem";
 import type { PlayerRuntime } from "../PlayerRuntime";
@@ -201,6 +201,8 @@ export class BotBrain {
   private path: Position[] = [];
   // La dernière recherche n'a trouvé aucun chemin.
   private pathMissing = false;
+  // The ice walls the path was worked out with.
+  private pathWalls: readonly WallLine[] | null = null;
   private repathTimer = 0;
   // Décalage aléatoire pour que les bots ne réfléchissent pas tous au même moment.
   private thinkTimer = Math.random() * THINK_INTERVAL;
@@ -1036,20 +1038,28 @@ export class BotBrain {
     }
 
     this.repathTimer -= dt;
+    // An ice wall raised or gone: another way.
+    if (this.combat.walls !== this.pathWalls) {
+      this.pathWalls = this.combat.walls;
+      // (Not all the bots in the same tick.)
+      this.repathTimer = Math.min(this.repathTimer, Math.random() * 0.2);
+    }
     // Sans chemin possible, on ne recherche pas à chaque tick (une recherche sans issue parcourt toute la grille) : on
     // avance tout droit et on réessaie au prochain recalcul.
     if (this.repathTimer <= 0 || (this.path.length === 0 && !this.pathMissing)) {
-      const path = this.pathfinder.findPath(pos, this.destination);
+      const path = this.pathfinder.findPath(pos, this.destination, this.combat.walls);
       this.path = path ?? [];
       this.pathMissing = !path;
       this.repathTimer = REPATH_INTERVAL;
     }
-    while (this.path.length > 1 && distance(pos, this.path[0]) < WAYPOINT_REACHED) this.path.shift();
+    // (Round the end of an ice wall, a waypoint is only reached once the way to the next one is clear.)
+    while (
+      this.path.length > 1 &&
+      distance(pos, this.path[0]) < (this.pathfinder.pastWalls(pos, this.path[1], this.combat.walls) ? WAYPOINT_REACHED : 0.15)
+    )
+      this.path.shift();
 
-    let next = this.path[0] ?? this.destination;
-    // An ice wall in the way (the paths do not know the walls): round its nearer end first.
-    const walls = this.combat.walls;
-    if (walls.length) next = wallDetour(pos, next, walls, PLAYER_RADIUS) ?? next;
+    const next = this.path[0] ?? this.destination;
     const dx = next.x - pos.x;
     const dz = next.z - pos.z;
     const length = Math.hypot(dx, dz);

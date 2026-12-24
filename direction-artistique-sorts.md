@@ -177,8 +177,9 @@ ses alliés sont bloqués, même en mouvement. Couleurs : cœur pâle, couleur d
   de vent entoure chaque allié protégé, large et détaché du corps (2 m de diamètre au pied, 2,6 m en haut) : quatre
   arcs presque à plat, chacun sur une partie du tour, montent du sol en tournant et s'effacent en haut (au premier
   jet, des volutes en diagonale collées au corps, retirées le même jour).
-- **Blocage (3C)** : un bouclier de lumière se dresse 0,32 s devant l'allié, du
-  côté du coup, avec des étincelles d'acier (l'étoile seule, sans les bouffées du trait) et un éclair. Le choc, large et vif, remonte le ruban en 0,28 s, et le bouclier du
+- **Blocage (3C)** : un grand bouclier de lumière (1,9 m, 0,65 s) jaillit devant l'allié et le suit, **toujours face à la
+  caméra** et décalé du côté du coup, avec un anneau de lumière qui s'ouvre autour (2026-12-24 : tourné vers l'attaquant et
+  plus petit, on le voyait souvent par la tranche ; assez peu blanc pour garder la couleur du camp et les runes), des étincelles d'acier (l'étoile seule, sans les bouffées du trait) et un éclair. Le choc, large et vif, remonte le ruban en 0,28 s, et le bouclier du
   Gardien (de lumière tant que la Garde dure) s'illumine à son arrivée.
 
 - **Bouclier de lumière** (décidé le même jour : le vrai bouclier, même allumé, ne brillait pas assez) : tant que la

@@ -50,6 +50,7 @@ import { BODY_FIRES, EYE_BEAMS, ITEM_FIRES, ITEM_GLOWS, LAMP_BEAMS, TURNING_HEAD
 import { lightAsCharacter } from "./halfLight";
 import { MODEL_MOTIONS, applyModelMotion, softLanding, withStrikeHolds, GLIDING_BONES, easeBones } from "./modelMotion";
 import { createLadleGesture, type LadleGesture } from "./ladleGesture";
+import { CLOUD_SWAYS, mountCloudSway } from "./cloudSway";
 import { BACK_MOONS, mountBackMoon, type BackMoon } from "./backMoon";
 import { LEFT_HANDED, mirrorClips } from "./mirrorClips";
 import { ANIMATION_EDITS, applyAnimationEdits, restRotations, type ClipEdit, type RestRotations } from "./animationEdits";
@@ -1150,7 +1151,8 @@ export class CharacterAssets {
 
     // Luminosité : couleur des matériaux du corps (tenue et cheveux compris) multipliée, sur une copie (matériaux partagés
     // avec les autres personnages du même fichier). Les armes et accessoires, accrochés plus loin, gardent la leur.
-    const brightness = validBrightness(appearance.brightness);
+    // (A living cloud lights up and goes out by itself: materials of its own too.)
+    const brightness = validBrightness(appearance.brightness) ?? (custom && CLOUD_SWAYS[appearance.model.slice("custom:".length)] ? 1 : undefined);
     if (brightness) {
       const brightened = new Map<PBRMaterial, PBRMaterial>();
       for (const mesh of meshes) {
@@ -1282,6 +1284,10 @@ export class CharacterAssets {
     const lampBone = lampDef && nodes.get(lampDef.bone);
     const lamp = lampDef && lampBone ? mountLampBeam(this.scene, lampDef, lampBone, root) : null;
     if (lamp) fires.push(lamp);
+    // The living cloud of its hair or beard.
+    const swayDef = custom ? CLOUD_SWAYS[appearance.model.slice("custom:".length)] : undefined;
+    const sway = swayDef ? mountCloudSway(this.scene, swayDef, nodes, bodyMeshes, parent) : null;
+    if (sway) fires.push(sway);
     // The moon on its back: its strap is lit and outlined with the character, the moon shines by itself.
     const moonDef = custom ? BACK_MOONS[appearance.model.slice("custom:".length)] : undefined;
     const moonBone = moonDef && nodes.get(moonDef.bone);

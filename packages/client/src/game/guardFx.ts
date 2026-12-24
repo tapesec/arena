@@ -26,8 +26,9 @@ import type { SpellLight } from "./spellLights";
 //   (decided the same day: the real one, even flaring, did not shine enough);
 // - while it lasts: a ribbon of light runs from the shield to the chest of each ally in the zone (one per ally, born and
 //   gone as they come and go), and a whirl of wind around each of them: arcs nearly flat, wide of the body, rising;
-// - a blow blocked: a shield of light stands for a moment in front of the ally, on the side of the blow, with steel
-//   sparks and a flash; the shock runs back up the ribbon to the Guardian, whose own shield flares.
+// - a blow blocked: a big shield of light springs up in front of the ally, always facing the camera (2026-12-24: turned
+//   to the striker, it was often seen from its edge) and leaning towards the side of the blow, with a ring of light that
+//   opens around it, steel sparks and a flash; the shock runs back up the ribbon to the Guardian, whose own shield flares.
 
 export const GUARD_SPELLS = new Set(["guard"]);
 
@@ -218,11 +219,11 @@ const CAST_FLASH = { radius: 6, intensity: 2, time: 0.35 };
 const RISE = { to: 2.9, size: 1.2, life: 0.8, fade: 0.35, light: { radius: 4, intensity: 1.6 } };
 // A blow blocked: the shield of light (its size, how long, how far in front of the ally), the sparks, the flash; the
 // echo's run back up the ribbon, and the flare of the Guardian's shield then.
-const BLOCK_SHIELD = 1.5;
-const BLOCK_LIFE = 0.32;
-const BLOCK_FRONT = 0.55;
-const BLOCK_SPARKS = 1.1;
-const BLOCK_FLASH = { radius: 4.5, intensity: 1.8, time: 0.3 };
+// (Bigger, brighter and twice as long since 2026-12-24.) It springs to a little over its size in GROW seconds, and fades
+// over the last FADE; front: towards the camera; side: towards the striker (m).
+const BLOCK = { size: 1.9, life: 0.65, grow: 0.09, fade: 0.3, front: 1, side: 0.3, halo: 1.1, bright: 0.62, ring: { size: 3.4, life: 0.4 } };
+const BLOCK_SPARKS = 1.4;
+const BLOCK_FLASH = { radius: 5.5, intensity: 2.4, time: 0.4 };
 // (Made bigger and slower on 2026-12-20: hardly seen at first.) When it arrives, the shield flares: its halo, a burst
 // of sparks, a light, and the shield of light itself swells and brightens for WARD_FLASH seconds.
 const ECHO_RUN = 0.28;
@@ -255,6 +256,17 @@ interface Rise {
   age: number;
   at: Vector3;
   color: Color3;
+}
+
+// The shield of light in front of an ally whose blow was blocked.
+interface Block {
+  ally: GuardActor;
+  mark: FxMark;
+  ring: FxMark;
+  halo: Mesh | null;
+  age: number;
+  // Towards the striker, on the ground.
+  towards: Vector3;
 }
 
 interface Ward {
@@ -320,6 +332,7 @@ export class GuardFx {
   private wards = new Map<string, Ward>();
   private pops: Pop[] = [];
   private rises: Rise[] = [];
+  private blocks: Block[] = [];
   private flashes: Flash[] = [];
   private time = 0;
   private windTemplate: Mesh | null = null;
@@ -407,6 +420,11 @@ export class GuardFx {
       this.dropRise(this.rises[i]);
       this.rises.splice(i, 1);
     }
+    for (let i = this.blocks.length - 1; i >= 0; i--) {
+      if (this.updateBlock(this.blocks[i], dt)) continue;
+      this.dropBlock(this.blocks[i]);
+      this.blocks.splice(i, 1);
+    }
     for (let i = this.flashes.length - 1; i >= 0; i--) {
       this.flashes[i].age += dt;
       if (this.flashes[i].age >= this.flashes[i].time) this.flashes.splice(i, 1);
@@ -456,14 +474,22 @@ export class GuardFx {
     incoming.y = 0;
     if (incoming.lengthSquared() < 1e-4) incoming.set(0, 0, 1);
     incoming.normalize();
-    const center = new Vector3(p.x, p.y + BODY_CENTER, p.z).subtract(incoming.scale(BLOCK_FRONT));
-    const shield = this.marks.take("guardShield", steel, color);
-    shield.mesh.position.copyFrom(center);
-    // Standing up, facing the striker: the plane's normal (its y) towards the blow's origin, its z (uv up) upwards.
-    const facing = incoming.scale(-1);
-    shield.mesh.rotationQuaternion = Quaternion.RotationQuaternionFromAxis(Vector3.Cross(facing, UP), facing, UP);
-    shield.mesh.scaling.set(BLOCK_SHIELD, 1, BLOCK_SHIELD);
-    this.pops.push({ mark: shield, age: 0, life: BLOCK_LIFE });
+    const center = new Vector3(p.x, p.y + BODY_CENTER, p.z).subtract(incoming.scale(BLOCK.side));
+    // Blows close together: the shield already up springs again.
+    const again = this.blocks.findIndex((block) => block.ally.sessionId === target.sessionId);
+    if (again >= 0) this.dropBlock(this.blocks.splice(again, 1)[0]);
+    const block: Block = {
+      ally: target,
+      mark: this.marks.take("guardShield", steel, color),
+      ring: this.marks.take("fxRing", color),
+      halo: this.bolts.takePiece("halo", palette),
+      age: 0,
+      towards: incoming.scale(-1),
+    };
+    block.mark.mesh.rotationQuaternion = new Quaternion();
+    block.ring.mesh.rotationQuaternion = new Quaternion();
+    if (this.updateBlock(block, 0)) this.blocks.push(block);
+    else this.dropBlock(block);
     this.bolts.burst(STEEL_PALETTE, center, incoming, BLOCK_SPARKS, false);
     this.flashes.push({ at: center, age: 0, ...BLOCK_FLASH, color: steel });
     const link = this.links.get(`${guardian.sessionId}:${target.sessionId}`);
@@ -495,6 +521,8 @@ export class GuardFx {
     this.flares = [];
     for (const rise of this.rises) this.dropRise(rise);
     this.rises = [];
+    for (const block of this.blocks) this.dropBlock(block);
+    this.blocks = [];
     for (const pop of this.pops) this.marks.give(pop.mark);
     this.pops = [];
     this.flashes = [];
@@ -754,6 +782,63 @@ export class GuardFx {
     return true;
   }
 
+  // Its face to the camera, its top as close to upwards as that allows (seen whole under the game's steep camera).
+  // Leaves the way to the camera in this.c, its right in this.a.
+  private faceCamera(at: Vector3, out: Quaternion) {
+    const camera = this.scene.activeCamera;
+    const facing = this.c;
+    if (camera) camera.globalPosition.subtractToRef(at, facing);
+    else facing.set(0, 0, -1);
+    if (facing.lengthSquared() < 1e-4) facing.set(0, 0, -1);
+    facing.normalize();
+    const up = this.b.copyFrom(UP).subtractInPlace(facing.scale(facing.y));
+    if (up.lengthSquared() < 1e-4) up.set(0, 0, 1);
+    up.normalize();
+    Vector3.CrossToRef(facing, up, this.a);
+    Quaternion.RotationQuaternionFromAxisToRef(this.a, facing, up, out);
+  }
+
+  // --- The shield of a blocked blow ---
+
+  // Keeps it in front of the ally, face to the camera; false once it has faded.
+  private updateBlock(block: Block, dt: number): boolean {
+    block.age += dt;
+    if (block.age >= BLOCK.life || block.ally.root.isDisposed() || !block.ally.root.isEnabled()) return false;
+    const body = block.ally.root.getAbsolutePosition();
+    const mesh = block.mark.mesh;
+    mesh.position.set(body.x, body.y + BODY_CENTER, body.z);
+    this.faceCamera(mesh.position, mesh.rotationQuaternion!);
+    mesh.position.addInPlace(this.c.scale(BLOCK.front)).addInPlace(block.towards.scale(BLOCK.side));
+    // Springs up a little too big, settles, then fades while it opens slightly.
+    const spring = block.age < BLOCK.grow ? 0.5 + 0.65 * (block.age / BLOCK.grow) : 1 + 0.15 * Math.exp(-(block.age - BLOCK.grow) * 16);
+    const alpha = Math.min(1, (BLOCK.life - block.age) / BLOCK.fade);
+    const size = BLOCK.size * spring * (1 + 0.12 * (1 - alpha));
+    mesh.scaling.set(size, 1, size);
+    const { material } = block.mark;
+    material.setFloat("pulse", 0.35 + 1.5 * Math.exp(-block.age * 9));
+    material.setFloat("life", 0);
+    // (Not whiter: the color of the camp and the runes must show.)
+    material.setFloat("alpha", alpha * BLOCK.bright);
+    const ring = block.ring;
+    const opened = Math.min(1, block.age / BLOCK.ring.life);
+    ring.mesh.setEnabled(opened < 1);
+    ring.mesh.position.copyFrom(mesh.position);
+    ring.mesh.rotationQuaternion!.copyFrom(mesh.rotationQuaternion!);
+    ring.mesh.scaling.set(BLOCK.ring.size, 1, BLOCK.ring.size);
+    ring.material.setFloat("life", opened);
+    if (block.halo) {
+      block.halo.position.copyFrom(mesh.position);
+      block.halo.scaling.setAll(BLOCK.halo * alpha * (1 + 0.6 * Math.exp(-block.age * 9)));
+    }
+    return true;
+  }
+
+  private dropBlock(block: Block) {
+    this.marks.give(block.mark);
+    this.marks.give(block.ring);
+    if (block.halo) this.bolts.givePiece(block.halo);
+  }
+
   // --- The shield rising above the head at the cast ---
 
   private riseAlpha(rise: { age: number }): number {
@@ -768,20 +853,9 @@ export class GuardFx {
     const ease = 1 - (1 - t) * (1 - t) * (1 - t);
     const body = rise.guardian.root.getAbsolutePosition();
     rise.at.set(body.x, body.y + BODY_CENTER + (RISE.to - BODY_CENTER) * ease, body.z);
-    // Its face to the camera, its top as close to upwards as that allows (seen whole under the game's steep camera).
-    const camera = this.scene.activeCamera;
-    const facing = this.c;
-    if (camera) camera.globalPosition.subtractToRef(rise.at, facing);
-    else facing.set(0, 0, -1);
-    if (facing.lengthSquared() < 1e-4) facing.set(0, 0, -1);
-    facing.normalize();
-    const up = this.b.copyFrom(UP).subtractInPlace(facing.scale(facing.y));
-    if (up.lengthSquared() < 1e-4) up.set(0, 0, 1);
-    up.normalize();
-    Vector3.CrossToRef(facing, up, this.a);
     const mesh = rise.mark.mesh;
     mesh.position.copyFrom(rise.at);
-    Quaternion.RotationQuaternionFromAxisToRef(this.a, facing, up, mesh.rotationQuaternion!);
+    this.faceCamera(rise.at, mesh.rotationQuaternion!);
     const size = RISE.size * (0.4 + 0.6 * Math.min(1, ease * 1.6));
     mesh.scaling.set(size, 1, size);
     const alpha = this.riseAlpha(rise);

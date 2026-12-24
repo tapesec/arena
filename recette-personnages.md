@@ -71,6 +71,21 @@ Dans cet ordre, toujours depuis l'original **non peint** (gardé dans `tripo-out
 
 **Le visage vers le haut** est automatique (`lookUp.ts`) : buste +6°, tête +14° de plus.
 
+### Un manche tient dans une main
+
+- Manche de **5 à 6 cm** (8 au plus pour une grosse main), et long : Tripo les fait presque toujours deux fois trop épais.
+  `scripts/reshape-weapon.mjs <arme> <sortie>` affiche les largeurs ; `thin=A:B:F` affine, `longer=A:B:M` allonge, sans
+  toucher à la texture peinte. Tout le manche d'un coup, pas seulement la poignée. Modèles d'avant : `tripo-out/avant-affinage/`.
+- Placement : le manche passe **dans** le poing, entre le pouce et les doigts. À vérifier de près et de deux côtés dans
+  l'onglet Placement ; le chiffre d'un autre personnage n'est qu'un départ (la main du Gardien des Nuées est bien plus grosse).
+- Une arme allongée déplace ce qui brille à son bout : reprendre `ITEM_GLOWS` (`wornFlames.ts`).
+
+### Nuages vivants (peuple des Nuées)
+
+`scripts/cloud-hair-bones.mjs` en **dernier**, sur le modèle peint : trois os dans la masse de cheveux (ou la barbe) et une
+carte de lumière. Le mouvement, la lumière et les éclats sont dans `cloudSway.ts` (`CLOUD_SWAYS`). Repeindre un personnage :
+repartir du modèle sans os (`tripo-out/avant-os-nuages/`), puis relancer le script.
+
 ## 6 bis. Un personnage sur une monture
 
 Exemple : le Prêtre des Nuées, en amazone sur son âne. **Trois modèles séparés** : la monture, le cavalier, l'arme. Seule
