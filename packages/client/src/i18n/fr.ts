@@ -10,6 +10,7 @@ export const fr: Record<TextKey, string> = {
   "home.nameHint": "Lettres, chiffres et @ · {max} caractères au plus",
   // The 3v3 format (lobby, rounds, experience).
   "home.skirmish": "Arène 3v3",
+  "home.mapFailed": "Le téléchargement de la carte a échoué. Vérifiez votre connexion et réessayez.",
   "home.xp": "Expérience\u00a0: {xp} XP",
   "skirmish.title": "Arène 3v3",
   "skirmish.pickCamp": "Choisissez votre camp",

@@ -14,6 +14,7 @@ import { Scene } from "@babylonjs/core/scene";
 import { CLASS_LIST } from "@arena/shared";
 import { CharacterAssets, hasCharacterModel, usedAnimations, type CharacterInstance } from "./game/characterAssets";
 import catalog from "./animationCatalog.json";
+import { loadMatchMap } from "./matchMap";
 import "./styles.css";
 
 // Page de visualisation des animations (http://localhost:5173/animations.html), en développement seulement :
@@ -367,8 +368,11 @@ function AnimationViewer() {
   );
 }
 
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <AnimationViewer />
-  </StrictMode>,
+// These pages use the 8v8 map, which the game only loads for a match.
+void loadMatchMap().then(() =>
+  createRoot(document.getElementById("root")!).render(
+    <StrictMode>
+      <AnimationViewer />
+    </StrictMode>,
+  ),
 );

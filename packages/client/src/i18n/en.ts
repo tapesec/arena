@@ -10,6 +10,7 @@ export const en = {
   "home.nameHint": "Letters, digits and @ · {max} characters max",
   // The 3v3 format (lobby, rounds, experience).
   "home.skirmish": "3v3 Arena",
+  "home.mapFailed": "The map could not be downloaded. Check your connection and try again.",
   "home.xp": "Experience: {xp} XP",
   "skirmish.title": "3v3 Arena",
   "skirmish.pickCamp": "Pick your camp",

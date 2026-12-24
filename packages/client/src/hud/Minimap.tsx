@@ -94,7 +94,7 @@ export function Minimap() {
   }, [ping]);
 
   useEffect(() => {
-    void minimapBackground().then(setBackground);
+    minimapBackground().then(setBackground).catch(() => undefined);
   }, []);
   // Clignotement d'une prise disputée.
   useEffect(() => {
@@ -320,7 +320,7 @@ export function TrainingMap() {
   const [background, setBackground] = useState<HTMLCanvasElement | null>(null);
   const [lit, setLit] = useState(0);
   useEffect(() => {
-    if (shown) void minimapBackground(MATCH_MAP).then(setBackground);
+    if (shown) minimapBackground(MATCH_MAP).then(setBackground).catch(() => undefined);
   }, [shown]);
   useEffect(() => {
     if (step !== "zones") return;

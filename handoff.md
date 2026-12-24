@@ -31,7 +31,7 @@
 ## Dernière session (2026-12-24)
 
 - **Accueil** : seul le bouton « Arène 3v3 » ; nouvelle illustration (`home-art.webp`, `home-art-portrait.webp` pour un
-  fenêtre plus haute que large ; un téléphone tenu droit affiche « Tourne ton téléphone »). Trois propositions dans `~/devProject/tripo-out/accueil-3v3/gen/`, à arbitrer.
+  fenêtre plus haute que large ; un téléphone tenu droit affiche « Tourne ton téléphone »). Face-à-face validé par le concepteur ; les autres propositions restent dans `~/devProject/tripo-out/accueil-3v3/gen/`.
 - **8v8 et tutoriel** : code gardé, sans bouton. En développement, `?8v8` et `?tutorial` ; un lien d'invitation 8v8 marche.
 - **Personnages** : Nuées (Aube) et Ombres (Crépuscule) pour Gardien, Prêtre et Arcaniste, dans `variants` de
   `appearances.json`. Skins, choix du salon et effets des anciens veilleurs retirés. Les modèles sources restent sur le poste
@@ -111,9 +111,9 @@
   et du public (os, nœuds, positions recalculées à chaque copie de maillage par Babylon).
 
 **Technique**
-- **Poids de l'accueil** : la carte du 8v8 (`maps/arene.json`) fait à elle seule environ la moitié du premier paquet JavaScript
-  (629 Ko compressés), alors que l'accueil n'y mène plus. La charger à part (seulement sur un lien d'invitation 8v8) : proposé, pas
-  fait, car `MATCH_MAP` est la carte par défaut de `arenaMap.ts`, partagée avec le serveur.
+- **Poids de l'accueil** (fait le 2026-12-24) : la carte du 8v8 n'est plus dans le premier paquet JavaScript (629 → 319 Ko
+  compressés). Le client part d'une version allégée (`lightMatchMap` dans `vite.config.ts`) et télécharge le reste
+  (`matchMap.ts`) pour un 8v8, la grande carte du tutoriel et les pages de réglage. Le serveur lit toujours le fichier entier.
 - Test instable côté serveur : « Lame : elle achève un ennemi presque mort tout près avant sa cible habituelle »
   échoue de temps en temps (aléatoire, sans lien avec les derniers changements).
 - Images du site (cartes, illustration d'accueil) à passer par le bucket S3 avec empreinte, plus tard.

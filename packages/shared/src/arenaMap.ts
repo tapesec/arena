@@ -44,6 +44,15 @@ export function useMap(map: GameMap) {
   START_ZONES = startZones(map);
 }
 
+// The published client starts with a light copy of the 8v8 map, without its ground, relief and decor (see lightMatchMap in
+// packages/client/vite.config.ts): this fills it in once the whole map has been downloaded. The object stays the same.
+export function completeMatchMap(map: GameMap) {
+  Object.assign(MATCH_MAP, map);
+  const geometry = new MapGeometry(MATCH_MAP);
+  geometries.set(MATCH_MAP, geometry);
+  if (ARENA_MAP === MATCH_MAP) ARENA = geometry;
+}
+
 // Exécute fn sur cette carte, puis revient à la précédente. Le serveur n'a qu'une carte en vigueur pour toutes ses
 // salles : la salle du tutoriel l'emprunte le temps de chacun de ses appels (sans attente : rien d'autre ne tourne
 // entre-temps), les parties gardent la leur.

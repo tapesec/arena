@@ -146,6 +146,7 @@ import { MarkEditor, MarkList } from "./markLab";
 import { ParticleFactory, type Recipe } from "./game/particles";
 import type { ParticleSystem } from "@babylonjs/core/Particles/particleSystem";
 import catalog from "./animationCatalog.json";
+import { loadMatchMap } from "./matchMap";
 import "./styles.css";
 import { rebaseDraft, readStorage, useDevFileDraft, writeStorage, type DevFileDraft, type StoredDraft } from "./labDrafts";
 import { enableToonStyle, toonStyleRequested } from "./game/toonStyle";
@@ -4686,8 +4687,11 @@ function EffectsPanel(props: {
   );
 }
 
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <AnimationLab />
-  </StrictMode>,
+// These pages use the 8v8 map, which the game only loads for a match.
+void loadMatchMap().then(() =>
+  createRoot(document.getElementById("root")!).render(
+    <StrictMode>
+      <AnimationLab />
+    </StrictMode>,
+  ),
 );

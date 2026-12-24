@@ -303,7 +303,8 @@ interface HudState {
   // Message de l'accueil après un retour forcé (invitation refusée), null sinon.
   homeNotice: string | null;
   // Invitation refusée par le serveur : retour à l'accueil avec ce message.
-  inviteFailed: (message: string) => void;
+  // keep: the invite is still good (the map did not download), Join tries again.
+  inviteFailed: (message: string, keep?: boolean) => void;
   setPlayerName: (name: string) => void;
   // Langue de l'interface, choisie sur l'accueil (voir i18n).
   language: Language;
@@ -508,7 +509,7 @@ export const useHudStore = create<HudState>((set) => ({
   roomId: null,
   setRoomId: (roomId) => set({ roomId }),
   homeNotice: null,
-  inviteFailed: (message) => set({ ...freshGame, inGame: false, skirmish: false, invite: null, homeNotice: message }),
+  inviteFailed: (message, keep = false) => set((s) => ({ ...freshGame, inGame: false, skirmish: false, invite: keep ? s.invite : null, homeNotice: message })),
   joinGame: () => set((s) => ({ ...freshGame, inGame: true, training: false, skirmish: false, homeNotice: null, gameKey: s.gameKey + 1 })),
   startTraining: (trainingOrigin) => set((s) => ({ ...freshGame, inGame: true, training: true, skirmish: false, trainingOrigin, homeNotice: null, gameKey: s.gameKey + 1 })),
   // L'invitation ne sert qu'à la première partie : ensuite, partie ordinaire.

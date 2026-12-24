@@ -7,6 +7,7 @@ import { Minimap, TrainingMap } from "./hud/Minimap";
 import { TRAINING_ORDERS, trainingStele } from "@arena/shared";
 import { MUSIC } from "./game/commonSounds";
 import { t } from "./i18n";
+import { loadMatchMap } from "./matchMap";
 import { useHudStore } from "./store";
 import { HomeScreen } from "./hud/HomeScreen";
 import { FlashMessage, HelpPanel, HintMessage, OrderWheelView, PhaseBanner, SoundControl, SpectatorBanner } from "./hud/HudWidgets";
@@ -41,14 +42,16 @@ export function App() {
     loadGameCanvas().catch(() => undefined);
   }, []);
   // Home screen shown: the first match's files go into the cache (see arenaPrefetch.ts), unless a direct link already
-  // started a match (HomeScreen's effect runs before this one): inGame is read again once the module is there. Not for
-  // an invited player, who goes to an 8v8 match.
+  // started a match (HomeScreen's effect runs before this one): inGame is read again once the module is there. An
+  // invited player goes to an 8v8 match: its map instead.
   useEffect(() => {
     if (inGame) return;
     import("./game/arenaPrefetch")
       .then((module) => {
         const { inGame: started, invite } = useHudStore.getState();
-        if (!started && !invite) module.prefetchFromHome();
+        if (started) return;
+        if (invite) return loadMatchMap();
+        module.prefetchFromHome();
       })
       .catch(() => undefined);
   }, [inGame]);

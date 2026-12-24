@@ -115,6 +115,25 @@ function excludeDevAssets(): Plugin {
   };
 }
 
+// The 8v8 map is half of the first script, and the home page no longer leads to it: the game imports it without its
+// ground, relief and decor. The rest comes with "arene.json?full" (see src/matchMap.ts), a chunk of its own. The server
+// and the scripts, which do not go through Vite, read the whole file.
+function lightMatchMap(): Plugin {
+  return {
+    name: "light-match-map",
+    enforce: "pre",
+    load(id) {
+      const [file, query] = id.split("?");
+      if (!file.endsWith("/shared/src/maps/arene.json")) return null;
+      this.addWatchFile(file);
+      const map = JSON.parse(readFileSync(file, "utf8")) as GameMap;
+      // Vite does not read a .json with a query as JSON: a small module instead (a parsed string starts faster).
+      if (query?.split("&").includes("full")) return `export default JSON.parse(${JSON.stringify(JSON.stringify(map))});`;
+      return JSON.stringify({ ...map, heights: "", zones: "", paint: { ...map.paint, data: "" }, play: { boxes: [], walk: [] }, objects: [] });
+    },
+  };
+}
+
 // Public address of the site, for the absolute URLs that link previews need (og:url, og:image). The VITE_SITE_URL
 // environment variable of the build (CI) overrides it, e.g. when the domain changes; a .env file is not read here.
 const SITE_URL = (process.env.VITE_SITE_URL ?? "https://twilightrift.io").replace(/\/$/, "");
@@ -131,7 +150,7 @@ const BUNDLED_DEV = process.env.BUNDLED_DEV === "1";
 const PAGES = readdirSync(new URL(".", import.meta.url)).filter((file) => file.endsWith(".html"));
 
 export default defineConfig(({ command, isPreview }) => ({
-  plugins: [react(), devFilesEndpoint(), excludeDevAssets(), sitePreview(), ...sentrySourceMaps()],
+  plugins: [react(), lightMatchMap(), devFilesEndpoint(), excludeDevAssets(), sitePreview(), ...sentrySourceMaps()],
   experimental: { bundledDev: BUNDLED_DEV && command === "serve" && !isPreview },
   // Navigateurs visés (2026-12-04) : iOS 15 et plus, au lieu de la cible par défaut de Vite (iOS 16.4) : une syntaxe
   // plus récente empêcherait le jeu de démarrer sur ces téléphones et tablettes (le code est réécrit pour eux).

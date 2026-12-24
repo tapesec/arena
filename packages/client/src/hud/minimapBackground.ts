@@ -1,5 +1,6 @@
-import { ARENA_MAP, type GameMap } from "@arena/shared";
+import { ARENA_MAP, MATCH_MAP, type GameMap } from "@arena/shared";
 import { GroundPaintGrid } from "../groundPaint";
+import { loadMatchMap } from "../matchMap";
 
 // Fond de la minicarte : la carte vue du dessus, dessinée une fois d'après la peinture du sol (une couleur par couche,
 // mélangées selon leurs poids) et les décors qui bloquent le passage. Nord en haut : x vers la droite, z vers le haut.
@@ -32,11 +33,17 @@ const cached = new Map<GameMap, Promise<HTMLCanvasElement>>();
 // parties).
 export function minimapBackground(map: GameMap = ARENA_MAP): Promise<HTMLCanvasElement> {
   let image = cached.get(map);
-  if (!image) cached.set(map, (image = build(map)));
+  if (!image) {
+    image = build(map);
+    cached.set(map, image);
+    // A failed download (see matchMap.ts) is tried again the next time.
+    image.catch(() => cached.delete(map));
+  }
   return image;
 }
 
 async function build(map: GameMap): Promise<HTMLCanvasElement> {
+  if (map === MATCH_MAP) await loadMatchMap();
   const grid = await GroundPaintGrid.fromMap(map.size, map.paint);
   const side = grid.side;
   const canvas = document.createElement("canvas");
