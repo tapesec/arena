@@ -144,10 +144,15 @@ test("the hand that holds the staff stays closed through the spells, the other o
   };
   clip("Idle", closed);
   clip("Spell_Test", open);
+  clip("Spell_Simple_Idle_Loop", open);
   carryStaff(scene, animations, bones, root, new Set(["Idle"]), "Idle", "test fist", STAFF_CARRIES.Ombre_Pretre_Lune);
   for (const [finger, value] of [[fingers[0], closed], [fingers[1], open]] as const) {
     const tracks = animations.get("Spell_Test")!.targetedAnimations.filter((t) => t.target === finger);
     assert.equal(tracks.length, 1);
     for (const frame of [0, 15, 30]) assert.ok(Math.abs(Quaternion.Dot(tracks[0].animation.evaluate(frame) as Quaternion, value)) > 0.9999);
   }
+  // At rest, the free hand is neither clenched nor flat.
+  const still = (finger: TransformNode) => (animations.get("Idle")!.targetedAnimations.find((t) => t.target === finger)!.animation.evaluate(0) as Quaternion).toEulerAngles().z;
+  assert.ok(Math.abs(still(fingers[0]) - 1.3) < 1e-3);
+  assert.ok(still(fingers[1]) > 0.3 && still(fingers[1]) < 1, `${still(fingers[1])}`);
 });

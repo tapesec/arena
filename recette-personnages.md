@@ -114,6 +114,20 @@ l'apparence change : même vitesse, même zone touchée que les autres.
    `rides: true` dans `MODEL_MOTIONS`, `steady: true` dans `STAFF_CARRIES`. Le pas et le galop sont calculés d'après la vitesse
    réelle (`mountGait.ts`) ; à la mort, la monture se couche et le cavalier s'affaisse sur elle.
 
+## 6 ter. Les mains, à vérifier sur chaque modèle
+
+Tripo se trompe souvent sur les os des mains, et rien ne le signale. Les regarder **en gros plan, arme en main**, avant de
+livrer. Dans nos poses, bras en croix, la paume est vers le sol et l'index devant l'auriculaire.
+
+- **Main tournée d'un quart de tour** (paume vers l'avant) : `align-tripo-skeleton.mjs … level-hands` ; sur un modèle déjà
+  fini dont l'autre main est bonne, `scripts/level-hand.mjs` (le Bocal).
+- **Os de la main n'importe où** (poignet au milieu de l'avant-bras, doigts emmêlés) sur un personnage qui ne lâche jamais
+  ses armes : `scripts/gauntlet-fists.mjs` (le Gardien des Nuées). Places relevées sur des rendus du modèle décodé ; il
+  referme les doigts autour d'un manche et fait de chaque main un seul bloc. Puis alignement avec `level-hands`.
+- **Bouclier** : si une poignée est modélisée au dos, le poing vient dessus.
+- **Main libre** : entrouverte au repos et en déplacement pour qui porte un grand bâton (`staffCarry.ts`), le coude un peu
+  plié (`animationEdits.json`) : poing serré et bras droit font raide.
+
 ## 7. L'arme ne traverse jamais le corps
 
 - **Bâton plus grand que le personnage** : une entrée dans `STAFF_CARRIES` (`staffCarry.ts`) place la main et la

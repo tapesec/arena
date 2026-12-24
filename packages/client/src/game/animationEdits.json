@@ -649,6 +649,54 @@
           ]
         }
       }
+    },
+    "custom:Nuee_Arcaniste": {
+      "Idle_Loop": {
+        "bones": {
+          "lowerarm_l": [
+            {
+              "t": 0,
+              "r": [
+                26,
+                0,
+                0
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "custom:Ombre_Arcaniste_Chapeau": {
+      "Idle_Loop": {
+        "bones": {
+          "lowerarm_l": [
+            {
+              "t": 0,
+              "r": [
+                26,
+                0,
+                0
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "custom:Ombre_Arcaniste_Capuche": {
+      "Idle_Loop": {
+        "bones": {
+          "lowerarm_l": [
+            {
+              "t": 0,
+              "r": [
+                26,
+                0,
+                0
+              ]
+            }
+          ]
+        }
+      }
     }
   }
 }

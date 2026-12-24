@@ -37,6 +37,7 @@
   Leurs cheveux de nuage bougent et luisent (`cloudSway.ts`). Manches affinés et allongés (`scripts/reshape-weapon.mjs`).
   L'ermite soigne depuis le soleil de sa crosse et châtie depuis la corne de son âne (`starHorn.ts`, `hermitFx.ts`).
   Remodelé le 24 sans torsion du buste : assis de biais d'un bloc, tête relevée, mains redressées, barbe d'un bloc.
+  Mains refaites aussi pour le Gardien des Nuées et la gauche du Bocal (« 6 ter » de la recette).
   Méthode dans `recette-personnages.md`, effets dans `direction-artistique-sorts.md` (« Les sorts de la lune »).
 - **Modèles pas envoyés au bucket de dev** : 4 personnages, l'âne et 5 armes, plus ceux repeints le 23 (`npm run assets:push`
   après accord ; production jamais approuvée).
