@@ -95,3 +95,30 @@ test("a staff put on the back for the spells leaves their clips alone", () => {
   carryStaff(scene, animations, bones, root, new Set(["Idle", "Run"]), "Idle", "test stowed", STAFF_CARRIES.Nuee_Arcaniste);
   assert.equal(animations.get("Spell_Test"), before);
 });
+
+test("an arm that goes with its shoulder bends the same way, whatever way the character faces when it is made", () => {
+  // Where the elbow and the hand are along a run whose chest twists, seen by the character.
+  const run = (facing: number) => {
+    const { scene, root, bones, animations } = character(false, "l");
+    root.rotation.y = facing;
+    const chest = bones.get("spine_03")!;
+    const other = new TransformNode("upperarm_r", scene);
+    other.parent = chest;
+    other.position.set(0.2, 0.2, 0);
+    bones.set("upperarm_r", other);
+    const track = new Animation("twist", "rotationQuaternion", 30, Animation.ANIMATIONTYPE_QUATERNION);
+    track.setKeys([0, 0.35, -0.35, 0].map((turn, i) => ({ frame: i * 10, value: Quaternion.FromEulerAngles(0, turn, 0) })));
+    const group = new AnimationGroup("Run", scene);
+    group.addTargetedAnimation(track, chest);
+    animations.set("Run", group);
+    carryStaff(scene, animations, bones, root, new Set(["Run"]), "Idle", `test facing ${facing}`, STAFF_CARRIES.Ombre_Pretre_Lune);
+    const inverse = root.computeWorldMatrix(true).clone().invert();
+    return [0, 5, 10, 15, 20, 25, 30].flatMap((frame) => {
+      for (const { animation, target } of animations.get("Run")!.targetedAnimations) (target as TransformNode).rotationQuaternion = (animation.evaluate(frame) as Quaternion).clone();
+      for (const n of ["spine_03", "upperarm_l", "lowerarm_l", "hand_l"]) bones.get(n)!.computeWorldMatrix(true);
+      return ["lowerarm_l", "hand_l"].map((n) => Vector3.TransformCoordinates(bones.get(n)!.getAbsolutePosition(), inverse));
+    });
+  };
+  const front = run(0);
+  for (const facing of [Math.PI / 2, Math.PI, -Math.PI / 2]) run(facing).forEach((at, i) => assert.ok(Vector3.Distance(at, front[i]) < 2e-3, `facing ${facing}, point ${i}: ${at} instead of ${front[i]}`));
+});

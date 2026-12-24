@@ -784,7 +784,7 @@ class Stage {
       root: this.holder,
       isAlive: true,
       get state() {
-        const cast = lab.holyCast && (HOLY_SPELLS.has(lab.abilityId) || lab.instance?.moon || FIREBALL_SPELLS.has(lab.abilityId)) ? lab.holyCast : null;
+        const cast = lab.holyCast && (HOLY_SPELLS.has(lab.abilityId) || lab.instance?.moon || lab.instance?.starHorn || FIREBALL_SPELLS.has(lab.abilityId)) ? lab.holyCast : null;
         return { castAbility: cast ? lab.abilityId : "", castElapsed: cast?.elapsed ?? 0, castDuration: cast?.duration ?? 0, castTarget: cast ? CODE_DUMMY : "", castSeq: lab.holySeq, team: 0, forced: "" };
       },
       hasEffect: () => false,
@@ -795,6 +795,7 @@ class Stage {
         return out.copyFrom(this.holder.getAbsolutePosition()).addInPlaceFromFloats(0, BODY_CENTER, 0);
       },
       moonTop: (out) => this.instance?.moon?.top(out) ?? null,
+      spellSource: (which, out) => this.instance?.starHorn?.[which](out) ?? null,
     };
     const target: HolyActor & FireballActor = {
       camp: 1,
@@ -1014,7 +1015,8 @@ class Stage {
   private releaseHoly() {
     const { caster, target } = this.holy();
     const ability = getAbility(this.abilityId);
-    const onTarget = this.abilityId === "smite";
+    // (The hermit throws its heals: to the dummy, to see them fly.)
+    const onTarget = this.abilityId === "smite" || (!!this.instance?.starHorn && !HOLY_SPELLS.has(this.abilityId));
     this.holyThrownAt = this.holyClock;
     this.codeFx.holy.onAbility(this.abilityId, caster, onTarget ? target : caster, [target]);
     const strikes = strikesOf(ability);
@@ -1615,7 +1617,8 @@ class Stage {
       this.codeFx.play(this.abilityId, this.holder, target, tuned, undefined, this.instance);
       // The moon on its caster's back sends the heals too.
       this.instance?.moon?.release(this.abilityId);
-      if (HOLY_SPELLS.has(this.abilityId) || this.instance?.moon) this.releaseHoly();
+      this.instance?.starHorn?.release(this.abilityId);
+      if (HOLY_SPELLS.has(this.abilityId) || this.instance?.moon || this.instance?.starHorn) this.releaseHoly();
       if (FIREBALL_SPELLS.has(this.abilityId)) {
         const actors = this.holy();
         this.codeFx.fireball.onAbility(this.abilityId, actors.caster, actors.target);
@@ -1653,7 +1656,7 @@ class Stage {
     const casting = cycle.phase === "cast";
     if (casting && !this.holyCast) this.holySeq++;
     this.holyCast = casting ? { elapsed: cycle.time, duration: castTime } : null;
-    instance.moon?.update(casting ? this.abilityId : "", castTime > 0 ? cycle.time / castTime : 0, "");
+    for (const light of [instance.moon, instance.starHorn]) light?.update(casting ? this.abilityId : "", castTime > 0 ? cycle.time / castTime : 0, "");
     this.moveGuardian(dt);
     animator.update({ ...this.idleInput(), forward: this.guardMoving ? 1 : 0, castAbility: casting ? this.abilityId : "", castElapsed: casting ? cycle.time : 0, castDuration: castTime });
     instance.setStowed(casting || animator.performingAbility);

@@ -318,6 +318,8 @@ export interface StreakOptions {
   fade?: number;
   // Zigzag (lightning): how far its elbows stray from the line (m); 0 straight.
   jag?: number;
+  // Thrown up in an arc: how far its middle rises above the line (m); 0 straight.
+  arc?: number;
   // It gives off the light of a bolt's head while it runs.
   light?: boolean;
   // Its head leaves fast and keeps its momentum (see easedProgress; 0: steady).
@@ -466,7 +468,7 @@ export class BoltFx {
     if (!this.colors[palette]) return;
     const ribbon = this.take("ribbon", palette);
     ribbon.setEnabled(true);
-    const options: Required<StreakOptions> = { width: RIBBON_WIDTH, tail: 0.55, hold: 0, fade: FADE, jag: 0, light: true, ease: 0, follow: null, wave: null, ...given };
+    const options: Required<StreakOptions> = { width: RIBBON_WIDTH, tail: 0.55, hold: 0, fade: FADE, jag: 0, arc: 0, light: true, ease: 0, follow: null, wave: null, ...given };
     const streak: Streak = {
       palette,
       age: 0,
@@ -540,7 +542,7 @@ export class BoltFx {
       const light = 1 - Math.max(0, (streak.age - streak.run) / Math.max(0.01, streak.options.hold + streak.options.fade));
       if (light <= 0) continue;
       const x = streak.from.x + (streak.to.x - streak.from.x) * t;
-      const y = streak.from.y + (streak.to.y - streak.from.y) * t;
+      const y = streak.from.y + (streak.to.y - streak.from.y) * t + streak.options.arc * 4 * t * (1 - t);
       const z = streak.from.z + (streak.to.z - streak.from.z) * t;
       out.push({ x, y, z, radius: HEAD_LIGHT.radius, intensity: HEAD_LIGHT.intensity * light, color: this.colors[streak.palette] });
     }
@@ -733,7 +735,7 @@ export class BoltFx {
   // A streak: its head runs to the end, its tail follows a little behind, then it draws to the end and is gone.
   private updateStreak(streak: Streak, dt: number) {
     streak.age += dt;
-    const { tail, hold, fade, jag, width, ease, follow, wave } = streak.options;
+    const { tail, hold, fade, jag, arc, width, ease, follow, wave } = streak.options;
     // Its end follows a moving target until the head is there.
     if (follow && streak.age < streak.run) {
       const end = follow();
@@ -766,6 +768,7 @@ export class BoltFx {
     for (let i = 0; i < RIBBON_POINTS; i++) {
       const share = ahead + (behind - ahead) * (i / (RIBBON_POINTS - 1));
       Vector3.LerpToRef(streak.from, streak.to, share, points[i]);
+      if (arc) points[i].y += arc * 4 * share * (1 - share);
       if (wave) {
         // Still where it leaves and right behind the head, swaying in between; the sway belongs to the place on the
         // line, and its waves run along it.

@@ -177,16 +177,20 @@ export class MoonFx {
         if (at) this.bolts.streak(HEALING, at.add(new Vector3(0, FALL_HEIGHT * 0.6, 0)), at, DROP_RUN, DROP);
       });
     }
-    this.after(wait + FALL_RUN, () => {
-      const at = feet();
-      if (!at || !target.root.isEnabled()) return;
+    this.after(wait + FALL_RUN, () => this.land(target));
+  }
+
+  // A heal lands on an ally: a star, a ring on the ground and its light (the hermit's too: see hermitFx.ts).
+  land(target: MoonActor) {
+      if (target.root.isDisposed() || !target.root.isEnabled()) return;
+      const p = target.root.getAbsolutePosition();
+      const at = new Vector3(p.x, p.y + 0.05, p.z);
       this.bolts.burst(HEALING, at.add(new Vector3(0, BODY_CENTER, 0)), DOWN, LANDING_BURST, false);
       const mark = this.marks.take("fxRing", this.bolts.colorOf(HEALING)!);
       mark.mesh.position.set(at.x, terrainHeight(at.x, at.z) + MARK_LIFT, at.z);
       mark.mesh.scaling.set(RING_SIZE, 1, RING_SIZE);
       this.rings.push({ mark, age: 0 });
       this.flashes.push({ at: at.add(new Vector3(0, 1.4, 0)), age: 0 });
-    });
   }
 
   private after(seconds: number, run: () => void) {

@@ -1061,7 +1061,15 @@ function ownShine(meshes: AbstractMesh[], liquid?: FireTint) {
 
 // Makes an item glow (carrier: its attachment node, its meshes already under it). It goes dark, the bright parts of its
 // texture included, when the character is dead and while the item is on its back (metadata.stowed, see stowItem).
-export function mountItemGlow(scene: Scene, def: ItemGlowDef, carrier: TransformNode): WornFire {
+export interface ItemGlow extends WornFire {
+  // Another color for a while, and brighter and wider with power (0: as made).
+  tint(color: Color3, power: number): void;
+  // How much of it shows (1: as made).
+  strength(share: number): void;
+  // The middle of what glows, now.
+  position(out: Vector3): Vector3;
+}
+export function mountItemGlow(scene: Scene, def: ItemGlowDef, carrier: TransformNode): ItemGlow {
   const anchor = new TransformNode("item-glow-at", scene);
   anchor.parent = carrier;
   anchor.position.set(...def.at);
@@ -1078,6 +1086,9 @@ export function mountItemGlow(scene: Scene, def: ItemGlowDef, carrier: Transform
   let told = false;
   let shown = false;
   let disposed = false;
+  let power = 0;
+  let share = 1;
+  const mixed = new Color3();
   const scale = new Vector3();
   const toCamera = new Vector3();
   const observer = scene.onBeforeRenderObservable.add(() => {
@@ -1089,7 +1100,7 @@ export function mountItemGlow(scene: Scene, def: ItemGlowDef, carrier: Transform
     if (!shown) return;
     anchor.computeWorldMatrix(true).decompose(scale);
     const unit = Math.abs(scale.y);
-    halo.scaling.setAll(def.size * unit);
+    halo.scaling.setAll(def.size * unit * (1 + 0.6 * power));
     halo.position.copyFrom(anchor.getAbsolutePosition());
     // In front of what glows, whatever side it is seen from: the halo lights it up too, not only what is around it.
     const camera = scene.activeCamera;
@@ -1098,9 +1109,21 @@ export function mountItemGlow(scene: Scene, def: ItemGlowDef, carrier: Transform
       halo.position.addInPlace(toCamera.scaleInPlace(def.depth * unit));
     }
     const breath = 0.9 + 0.1 * Math.sin(performance.now() / 600);
-    material.setFloat("strength", (GLOW_DAY + (GLOW_NIGHT - GLOW_DAY) * night) * glow * breath);
+    material.setFloat("strength", Math.min(1, (GLOW_DAY + (GLOW_NIGHT - GLOW_DAY) * night) * (1 + power)) * glow * breath * share);
   });
   return {
+    tint: (color, amount) => {
+      power = amount;
+      Color3.LerpToRef(def.color, color, Math.min(1, amount * 2), mixed);
+      material.setColor3("color", mixed);
+    },
+    strength: (value) => {
+      share = value;
+    },
+    position: (out) => {
+      refreshUp(anchor);
+      return out.copyFrom(anchor.getAbsolutePosition());
+    },
     shadowCasters: [],
     setNight: (value) => {
       night = Math.max(0, Math.min(1, value));
@@ -1196,4 +1219,11 @@ export function mountEyeBeams(scene: Scene, def: EyeBeamsDef, bone: TransformNod
       glowMaterial.dispose();
     },
   };
+}
+
+// World matrices up to date from the top of the chain.
+export function refreshUp(node: TransformNode) {
+  const parent = node.parent as TransformNode | null;
+  if (parent) refreshUp(parent);
+  node.computeWorldMatrix(true);
 }

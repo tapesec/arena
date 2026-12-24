@@ -40,6 +40,9 @@ export interface StaffCarry {
   casting?: CarryPose;
   // Held as at rest when hit, stunned or dead too (a rider: the clips of someone standing would lay it across the mount).
   steady?: boolean;
+  // How much of its shoulder's sway the hand goes with on the move (0 to 1; none unless told). Pinned beside a
+  // stout body that rolls as it runs, it stretched the arm and threw the elbow from front to back: out of joint.
+  follow?: number;
 }
 
 // Planted beside it, out of the hat's brim; on the move, off the ground and leaning forward.
@@ -83,9 +86,10 @@ export const STAFF_CARRIES: Record<string, StaffCarry> = {
     side: "l",
     axis: [0, 0, 1],
     rest: { hand: [0.68, 0.98, 0.3], staff: [0.05, 1, 0.02] },
-    moving: { hand: [0.74, 1.12, 0.28], staff: [-0.05, 1, 0.16] },
-    left: { hand: [0.8, 1.18, 0.4], staff: [-0.16, 1, -0.4] },
-    right: { hand: [0.86, 1.14, 0.2], staff: [0, 1, 0.2] },
+    moving: { hand: [0.68, 1.06, 0.34], staff: [-0.05, 1, 0.16] },
+    left: { hand: [0.72, 1.16, 0.4], staff: [-0.16, 1, -0.4] },
+    right: { hand: [0.76, 1.12, 0.24], staff: [0, 1, 0.2] },
+    follow: 0.85,
     casting: { hand: [0.86, 1.06, 0.18], staff: [0, 1, 0.06] },
   },
 };
@@ -158,8 +162,11 @@ export function carryStaff(
   // Towards the side that holds it.
   if (Vector3.Dot(aside, placeOf(right).subtract(placeOf(left))) < 0 !== (holding === "l")) aside.scaleInPlace(-1);
   const inWorld = ([x, y, z]: Triple) => aside.scale(x).addInPlace(forward.scale(z)).addInPlaceFromFloats(0, y * size, 0);
+  // The way the shoulders face, square to the character.
+  const across = holding === "l" ? aside.negate() : aside;
+  const square = Math.atan2(across.x, across.z);
+  const [leftArm, rightArm] = [bones.get("upperarm_l"), bones.get("upperarm_r")];
   const ground = worldOf(root).getTranslation();
-  const pole = inWorld(ELBOW);
   const axis = Vector3.FromArray(carry.axis);
   const casts = (name: string) => SPELLS.test(name) || (!!carry.steady && OTHER_SPELLS.test(name));
   const struck = (name: string) => !!carry.steady && STRUCK.test(name);
@@ -178,24 +185,36 @@ export function carryStaff(
       arm.forEach((bone, k) => bone.rotationQuaternion!.copyFrom(start[k]));
       for (const { animation, target } of tracks) (target as Record<string, unknown>)[animation.targetProperty] = (animation.evaluate(frame) as Vector3 | Quaternion).clone();
     };
-    const heights = frames.map((frame) => {
+    const heights: number[] = [];
+    const shoulders = frames.map((frame) => {
       setTo(frame);
-      return placeOf(chest).y;
+      heights.push(placeOf(chest).y);
+      return placeOf(upper);
     });
     const level = heights.reduce((sum, y) => sum + y, 0) / heights.length;
+    const middle = shoulders.reduce((sum, at) => sum.addInPlace(at), new Vector3()).scaleInPlace(1 / shoulders.length);
 
     const { hand: at, staff } = casts(name) ? (carry.casting ?? carry.rest) : name === idle || struck(name) ? carry.rest : awayFrom.test(name) ? carry.left : towards.test(name) ? carry.right : carry.moving;
 
     const planted = name === idle || casts(name) || struck(name);
+    const follow = planted ? 0 : (carry.follow ?? 0);
     const keys: IAnimationKey[][] = arm.map(() => []);
     frames.forEach((frame, i) => {
       setTo(frame);
       const wrist = ground.add(inWorld(at)).addInPlaceFromFloats(0, planted ? 0 : heights[i] - level, 0);
       const shoulder = placeOf(upper);
+      const pole = inWorld(ELBOW);
+      if (follow && leftArm && rightArm) {
+        const sway = shoulder.subtract(middle);
+        wrist.addInPlaceFromFloats(sway.x * follow, (sway.y - (heights[i] - level)) * follow, sway.z * follow);
+        const line = placeOf(rightArm).subtract(placeOf(leftArm));
+        const turn = Math.atan2(line.x, line.z) - square;
+        pole.applyRotationQuaternionInPlace(Quaternion.RotationAxis(Vector3.UpReadOnly, follow * Math.atan2(Math.sin(turn), Math.cos(turn))));
+      }
       const elbow = placeOf(lower);
       const [a, b] = [Vector3.Distance(shoulder, elbow), Vector3.Distance(elbow, placeOf(hand))];
       const way = wrist.subtract(shoulder);
-      const reach = Math.min(way.length(), (a + b) * 0.98);
+      const reach = Math.min(way.length(), (a + b) * (follow ? 0.9 : 0.98));
       way.normalize();
       // The elbow, on the side it should bend to.
       const along = (a * a - b * b + reach * reach) / (2 * reach);

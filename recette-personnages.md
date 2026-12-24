@@ -80,6 +80,11 @@ Dans cet ordre, toujours depuis l'original **non peint** (gardé dans `tripo-out
   l'onglet Placement ; le chiffre d'un autre personnage n'est qu'un départ (la main du Gardien des Nuées est bien plus grosse).
 - Une arme allongée déplace ce qui brille à son bout : reprendre `ITEM_GLOWS` (`wornFlames.ts`).
 
+- Une main clouée à côté d'un corps trapu qui se balance étire le bras (il semble déboîté) : `follow` dans `staffCarry.ts`
+  la fait suivre l'épaule.
+- Éclairer une seule partie d'une arme : `scripts/split-part.mjs` en fait un maillage à part (le soleil de la crosse,
+  `pendant`). Modèle d'avant : `tripo-out/avant-etoile/`. À relancer après une retouche de l'arme.
+
 ### Nuages vivants (peuple des Nuées)
 
 `scripts/cloud-hair-bones.mjs` en **dernier**, sur le modèle peint : trois os dans la masse de cheveux (ou la barbe) et une

@@ -645,7 +645,7 @@ const list: AbilityDef[] = [
   {
     id: "smite",
     name: "Châtiment",
-    description: "Trois éclairs tombent du ciel sur la cible : 120 dégâts chacun. Le prochain sort lancé dans les 5 s est instantané.",
+    description: "Trois éclairs frappent la cible : 120 dégâts chacun. Le prochain sort lancé dans les 5 s est instantané.",
     castTime: 2,
     nature: "magic",
     range: 25,

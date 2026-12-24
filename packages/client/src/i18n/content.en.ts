@@ -176,7 +176,7 @@ export const ABILITIES_EN: Record<string, { name: string; description: string }>
     name: "Renew",
     description: "Restores 500 health to an ally over 10 s, one tick per second. Recasting restarts it; Renews from several Priests stack.",
   },
-  smite: { name: "Smite", description: "Three bolts of lightning fall from the sky on the target: 120 damage each. The next spell cast within 5 s is instant." },
+  smite: { name: "Smite", description: "Three bolts of lightning strike the target: 120 damage each. The next spell cast within 5 s is instant." },
   divineShield: { name: "Divine Shield", description: "Places a shield on an ally that absorbs 500 damage, for 10 s at most." },
   lightPillar: {
     name: "Pillar of Light",

@@ -345,6 +345,18 @@ Le Prêtre d'Ombre ne lance pas ses sorts de la main : ils sortent de la **lune 
   quelques traits fins autour, puis étoile, anneau au sol et lumière. Le soin de groupe tombe sur chaque allié qui regagne de la vie.
 - Une incantation coupée dans le dernier quart de seconde montre un rayon qui n'amène rien : accepté.
 
+## Les sorts de l'ermite (2026-12-24, `hermitFx.ts` et `starHorn.ts`)
+
+Le Prêtre des Nuées, sur son âne, ne lance pas non plus ses sorts de la main. On doit voir d'où ils partent :
+- **Soins** (Soin, Renouveau, soin instantané, soin de groupe) : le **soleil pendu à sa crosse** passe du doré au vert,
+  se remplit et luit, puis lance une flamme verte **en cloche** jusqu'à l'allié (0,3 à 0,55 s). Étoile, anneau et lumière à
+  l'arrivée, comme les soins de la lune. Un soin incanté part un peu avant la fin, pour atterrir à l'heure du serveur.
+- **Châtiment** : il se canalise dans la **corne** de l'âne. La corne et les yeux s'allument, la tête se baisse pour viser,
+  de petits éclairs crépitent autour de la pointe. Puis chaque coup est un éclair **droit de la corne à la cible**, sans rayon
+  vers le ciel. Le cercle de runes sous la cible reste.
+- Les autres sorts du Prêtre donnent leur couleur au soleil. Pour les soins et Châtiment, les lueurs réglées sur ses mains sont retirées, pas les sons.
+- Le petit soleil qui flottait entre les oreilles de l'âne est retiré : la corne prend sa place.
+
 ## Pour un nouveau sort
 
 1. Partir des mêmes briques (flamme, tête Fresnel, halo, ruban, étoile, bouffées) plutôt que de nouvelles particules.

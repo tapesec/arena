@@ -1,3 +1,4 @@
+import { STAR_HORN_SPELLS } from "./starHorn";
 import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { ParticleSystem } from "@babylonjs/core/Particles/particleSystem";
@@ -207,11 +208,14 @@ export class AbilityEffectPlayer {
   update(character: CharacterInstance | null, playing: PlayingAbility | null, ally?: boolean, silent = false, camp?: number) {
     // Appelé à chaque image pour chaque joueur suivi : rien à faire sans geste ni effet en cours (le cas courant).
     if (!playing && this.running.size === 0) return;
+    // The hermit's heals and Smite leave from its crook and its donkey (starHorn.ts): only the sounds of the gesture.
+    const effects = playing?.entry.effects ?? [];
+    const shown = character?.starHorn && playing && STAR_HORN_SPELLS.has(playing.abilityId) ? effects.filter((effect) => effect.type === "sound") : effects;
     this.updateTracks(
       character,
       // Les temps du lanceur sont en secondes réelles.
       playing
-        ? [{ id: playing.run === undefined ? playing.abilityId : `${playing.abilityId}#${playing.run}`, effects: playing.entry.effects ?? [], time: playing.time, ally, silent, camp }]
+        ? [{ id: playing.run === undefined ? playing.abilityId : `${playing.abilityId}#${playing.run}`, effects: shown, time: playing.time, ally, silent, camp }]
         : [],
     );
   }

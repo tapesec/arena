@@ -488,12 +488,18 @@ export class PlayerVisual {
     return this.model?.moon?.top(out) ?? null;
   }
 
+  // The sun of its crook or its donkey's horn, where the hermit's spells leave from (null: it has none).
+  spellSource(which: "star" | "horn", out: Vector3): Vector3 | null {
+    return this.model?.starHorn?.[which](out) ?? null;
+  }
+
   playAbility(abilityId: string) {
     // Le Kraken tire d'une tentacule (elle fouette) : son projectile part de sa pointe (voir launchAnchor).
     if (this.boss && abilityId === "krakenBolt") this.boss.shoot();
     this.animator?.ability(abilityId);
     if (this.isAlive) this.character?.ladle?.release(abilityId, castTimeOf(abilityId) <= 0);
     if (this.isAlive) this.character?.moon?.release(abilityId);
+    if (this.isAlive) this.character?.starHorn?.release(abilityId);
   }
 
   // A fire elemental: where its fireballs leave from (null for the others), and its glow.
@@ -711,7 +717,7 @@ export class PlayerVisual {
       if (!this.isAlive || this.hasEffect("stun") || this.hasEffect("pacified")) ladle.cancel();
       else ladle.update(this.state.castAbility, this.state.castSeq, this.state.castElapsed, this.state.castDuration);
     }
-    this.character?.moon?.update(
+    for (const light of [this.character?.moon, this.character?.starHorn]) light?.update(
       this.isAlive ? this.state.castAbility : "",
       this.state.castDuration > 0 ? this.state.castElapsed / this.state.castDuration : 0,
       this.isAlive && this.hasEffect("quickened") ? "smite" : "",

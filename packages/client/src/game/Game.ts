@@ -1839,7 +1839,7 @@ export class Game {
       // A cast in progress: the caster's hands glow with the color of the spell, throbbing.
       // (Not the Priest's Smite: its flame in the hand gives its own light, see HolyFx.)
       const cast = player.state.castAbility;
-      const color = cast && !HOLY_CASTS.has(cast) && !FIREBALL_CASTS.has(cast) && !player.character?.moon && player.root.isEnabled() ? ABILITY_FX[cast]?.color : undefined;
+      const color = cast && !HOLY_CASTS.has(cast) && !FIREBALL_CASTS.has(cast) && !player.character?.moon && !player.character?.starHorn && player.root.isEnabled() ? ABILITY_FX[cast]?.color : undefined;
       if (color) {
         const p = player.root.position;
         const throb = 0.75 + 0.25 * Math.sin(performance.now() / 90);

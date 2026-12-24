@@ -7,6 +7,7 @@ import type { BoltFx } from "./boltFx";
 import type { FxMark, FxMarks } from "./fxMarks";
 import { BODY_CENTER } from "./codeVisuals";
 import type { SpellLight } from "./spellLights";
+import { HermitFx } from "./hermitFx";
 import { MoonFx } from "./moonFx";
 
 // The Priest's Smite and Light Step, drawn in the style of the casters' bolt (direction-artistique-sorts.md) out of
@@ -46,6 +47,8 @@ export interface HolyActor {
   handPosition(out: Vector3, which?: "free" | "staff"): Vector3;
   // The top of the moon on its back, which its spells leave from instead of its hands (null: it has none).
   moonTop?(out: Vector3): Vector3 | null;
+  // The sun of its crook (heals) or its donkey's horn (Smite), likewise (null: it has none).
+  spellSource?(which: "star" | "horn", out: Vector3): Vector3 | null;
 }
 
 // Circle of runes: an outer and an inner ring with a band of runes between them, drawn around up to progress (0 to
@@ -325,6 +328,8 @@ export class HolyFx {
   private time = 0;
   // The spells of the priest with a moon on its back.
   private readonly moon: MoonFx;
+  // Those of the hermit on its donkey.
+  private readonly hermit: HermitFx;
   private readonly point = new Vector3();
   private readonly other = new Vector3();
 
@@ -333,6 +338,7 @@ export class HolyFx {
     private marks: FxMarks,
   ) {
     this.moon = new MoonFx(bolts, marks);
+    this.hermit = new HermitFx(bolts, this.moon);
   }
 
   // Each frame: the hands, circles and marks follow the characters.
@@ -347,6 +353,7 @@ export class HolyFx {
     // (Gone through twice: the game gives an iterator, spent after one.)
     const all = [...actors];
     this.moon.update(dt, all);
+    this.hermit.update(dt, all);
     this.updateHands(dt, all);
     for (let i = this.circles.length - 1; i >= 0; i--) this.updateCircle(this.circles[i], dt, byId);
     for (let i = this.rings.length - 1; i >= 0; i--) this.updateRing(this.rings[i], dt);
@@ -367,6 +374,7 @@ export class HolyFx {
   onAbility(abilityId: string, caster: HolyActor | undefined, target: HolyActor | undefined, around: Iterable<HolyActor> = []) {
     if (!caster) return;
     if (caster.moonTop?.(this.point)) this.moon.onAbility(abilityId, caster, target);
+    this.hermit.onAbility(abilityId, caster, target);
     if (abilityId === "smite") this.released(caster, target);
     else if (abilityId === "lightStep") this.stepped(caster);
     else if (abilityId === "holyShockwave") this.shockwave(caster, around);
@@ -377,6 +385,7 @@ export class HolyFx {
   onCombat(event: CombatEvent, source: HolyActor | undefined, target: HolyActor | undefined) {
     if (!target || event.dot) return;
     this.moon.onCombat(event, source, target);
+    this.hermit.onCombat(event, source, target);
     if (event.abilityId === "smite" && strikesOf(getAbility("smite"))) {
       if (!STRIKE_OUTCOMES.has(event.kind)) return;
       // Wall-clock time: several outcomes reaching the same frame (after a hitch) are still told apart.
@@ -398,6 +407,7 @@ export class HolyFx {
   // The light the Priest's spells give off.
   lights(out: SpellLight[]) {
     this.moon.lights(out);
+    this.hermit.lights(out);
     const color = this.bolts.colorOf(PALETTE);
     if (!color) return;
     for (const hand of this.hands.values()) {
@@ -435,6 +445,7 @@ export class HolyFx {
 
   clear() {
     this.moon.clear();
+    this.hermit.clear();
     for (const hand of this.hands.values()) this.dropHand(hand);
     this.hands.clear();
     for (const circle of this.circles) this.giveMark(circle.mark);
@@ -473,8 +484,8 @@ export class HolyFx {
         } else if (actor.hasEffect("quickened")) {
           wanted = QUICK_SIZE * (1 + 0.15 * Math.sin(this.time * 7));
         }
-        // It fills the moon on its back instead.
-        if (wanted > 0 && actor.moonTop?.(this.point)) wanted = 0;
+        // It fills the moon on its back, or the horn of its donkey, instead.
+        if (wanted > 0 && (actor.moonTop?.(this.point) || actor.spellSource?.("horn", this.point))) wanted = 0;
       }
       let hand = this.hands.get(actor.sessionId);
       if (wanted <= 0 && !hand) continue;
@@ -569,8 +580,8 @@ export class HolyFx {
 
   // Smite goes off: the ray to the sky, and its circle waits for the strikes (drawn at once if it was not cast).
   private released(caster: HolyActor, target: HolyActor | undefined) {
-    // (Out of the moon on its back: see MoonFx.)
-    if (!caster.moonTop?.(this.point)) {
+    // (Out of the moon on its back: see MoonFx; straight from the horn: see strike.)
+    if (!caster.moonTop?.(this.point) && !caster.spellSource?.("horn", this.point)) {
       const hand = caster.handPosition(new Vector3(), "staff").addInPlaceFromFloats(0, HAND_LIFT, 0);
       this.bolts.streak(PALETTE, hand, hand.add(new Vector3(0, RAY_HEIGHT, 0)), RAY_RUN, { width: 0.32, tail: 0.8, hold: 0.05, fade: 0.2 });
       this.bolts.tonguesAt(PALETTE, hand, UP);
@@ -588,10 +599,12 @@ export class HolyFx {
   private strike(target: HolyActor, source: HolyActor | undefined) {
     const p = target.root.getAbsolutePosition();
     const ground = new Vector3(p.x, terrainHeight(p.x, p.z) + 0.05, p.z);
+    const horn = source?.root.isEnabled() ? source.spellSource?.("horn", this.other) : null;
+    if (horn) this.hermit.strike(horn.clone(), new Vector3(p.x, p.y + BODY_CENTER, p.z));
     const angle = Math.random() * Math.PI * 2;
     const skew = STRIKE_SKEW * (0.4 + 0.6 * Math.random());
     const top = ground.add(new Vector3(Math.cos(angle) * skew, STRIKE_HEIGHT, Math.sin(angle) * skew));
-    this.bolts.streak(PALETTE, top, ground, STRIKE_RUN, { width: STRIKE_WIDTH, tail: 1, hold: STRIKE_HOLD, fade: STRIKE_FADE, jag: STRIKE_JAG, light: false });
+    if (!horn) this.bolts.streak(PALETTE, top, ground, STRIKE_RUN, { width: STRIKE_WIDTH, tail: 1, hold: STRIKE_HOLD, fade: STRIKE_FADE, jag: STRIKE_JAG, light: false });
     // The impact in front of the target, on its caster's side (or else from above).
     const incoming = source ? p.subtract(source.root.getAbsolutePosition()) : new Vector3(0, -1, 0);
     incoming.y = 0;

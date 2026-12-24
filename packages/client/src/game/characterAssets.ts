@@ -46,12 +46,13 @@ import { MOUNTS, mountRider } from "./mount";
 import { SPINNING_PROPS, mountSpinningProp } from "./spinningProps";
 import { CAPES, mountCape } from "./swingingCape";
 import type { SpellLight } from "./spellLights";
-import { BODY_FIRES, EYE_BEAMS, ITEM_FIRES, ITEM_GLOWS, LAMP_BEAMS, TURNING_HEADS, mountEyeBeams, mountItemGlow, mountLampBeam, mountTurningHead, mountWornFire, type WornFire } from "./wornFlames";
+import { BODY_FIRES, EYE_BEAMS, ITEM_FIRES, ITEM_GLOWS, LAMP_BEAMS, TURNING_HEADS, mountEyeBeams, mountItemGlow, mountLampBeam, mountTurningHead, mountWornFire, type ItemGlow, type WornFire } from "./wornFlames";
 import { lightAsCharacter } from "./halfLight";
 import { MODEL_MOTIONS, applyModelMotion, softLanding, withStrikeHolds, GLIDING_BONES, easeBones } from "./modelMotion";
 import { createLadleGesture, type LadleGesture } from "./ladleGesture";
 import { CLOUD_SWAYS, mountCloudSway } from "./cloudSway";
 import { BACK_MOONS, mountBackMoon, type BackMoon } from "./backMoon";
+import { mountStarHorn, starPart, type StarHorn } from "./starHorn";
 import { LEFT_HANDED, mirrorClips } from "./mirrorClips";
 import { ANIMATION_EDITS, applyAnimationEdits, restRotations, type ClipEdit, type RestRotations } from "./animationEdits";
 import { TUNING } from "./tuning";
@@ -685,6 +686,8 @@ export interface CharacterInstance {
   ladle?: LadleGesture | null;
   // The moon on its back, which its spells come out of (see backMoon.ts).
   moon?: BackMoon | null;
+  // The sun of its crook and its donkey's horn, likewise (see starHorn.ts).
+  starHorn?: StarHorn | null;
   // The hand that throws the bolts of its basic attack (the left one unless told).
   throwsWith?: "l" | "r";
   // What stands on the ground, when the model's root hangs from something else (a rider: see mount.ts).
@@ -1186,6 +1189,7 @@ export class CharacterAssets {
     const attachments: { key: string; node: TransformNode }[] = [];
     // Fires carried by the items and the body (see wornFlames.ts).
     const fires: WornFire[] = [];
+    let star: { part: AbstractMesh; glow: ItemGlow } | undefined;
     let ladleFire: WornFire | undefined, jarFire: WornFire | undefined;
     const bodyMeshes = [...meshes];
     cleanup.push(() => fires.forEach((fire) => fire.dispose()));
@@ -1254,7 +1258,12 @@ export class CharacterAssets {
         ladleFire ??= fire;
       }
       const itemGlow = ITEM_GLOWS[item.key.replace(/@[^@]*$/, "")];
-      if (itemGlow) fires.push(mountItemGlow(this.scene, itemGlow, attach));
+      if (itemGlow) {
+        const glow = mountItemGlow(this.scene, itemGlow, attach);
+        fires.push(glow);
+        const part = starPart(attach);
+        if (part) star = { part, glow };
+      }
       const turningHead = TURNING_HEADS[item.key.replace(/@[^@]*$/, "")];
       const headNode = turningHead && attach.getDescendants(false).find((node) => node.name === "turning");
       if (headNode) fires.push(mountTurningHead(this.scene, turningHead, headNode as TransformNode));
@@ -1308,10 +1317,15 @@ export class CharacterAssets {
     }
 
     // What it rides, moved in code; the rider then hangs from its back.
+    let starHorn: StarHorn | null = null;
     if (mountDef && mountAsset) {
       const mounted = mountRider(this.scene, mountDef, mountAsset, nodes, root, parent, CHARACTER_SCALE);
       fires.push(mounted);
       meshes.push(...mounted.meshes);
+      if (mounted.horn && star) {
+        starHorn = mountStarHorn(this.scene, star.part, star.glow, mounted.horn);
+        fires.push(starHorn);
+      }
     }
 
     // A cape driven in code (the windmill Guardian's), hung at rest on its bone; the feet give the facing.
@@ -1470,6 +1484,7 @@ export class CharacterAssets {
         : undefined,
       ladle,
       moon,
+      starHorn,
       throwsWith: leftHanded ? "r" : "l",
       ground: mountAsset ? parent : undefined,
       glides: !!motion?.glide,
