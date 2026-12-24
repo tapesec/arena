@@ -7,12 +7,11 @@
 
 - Branche **`guardian-catalogue`** : 3v3 seul à l'accueil, une apparence par classe et par camp, ménage du code
   (2026-12-24). Pas de PR ouverte ; `main` est la branche des PR.
-- **Assets** : bucket de développement à jour (`npm run assets:push`, 2026-12-24). **Reste le CDN de production** :
-  `npm run deploy-assets` puis commiter `assets-manifest.json`, quand on publiera (pas encore approuvé) ; d'ici là, le
-  test client « Manifeste des assets » échoue.
+- **Assets** : bucket de développement et CDN de production à jour (2026-12-24, 296 fichiers). Le jeu en ligne ne change
+  qu'à la fusion dans `main`.
 - Serveurs de dev : `npm run dev:server` (2567) et `npm run dev:client` (5173). Labo des sorts :
   `http://localhost:5173/animation-lab.html`.
-- Tests : serveur 334/334, client 155/156 (le manifeste des assets, voir plus haut), shared 42/42 (`npm test -w packages/<paquet>`).
+- Tests : serveur 334/334, client 156/156, shared 42/42 (`npm test -w packages/<paquet>`).
   Un test de bot est aléatoire (« Lame : elle achève un ennemi presque mort », environ 1 échec sur 10, déjà avant le 24).
 - Calibrage des bots du 3v3 : `npx tsx scripts/calibrate-skirmish-bots.mts <niveau> [matchs] [niveau adverse]`
   (20 matchs au moins par mesure, sinon c'est surtout du hasard).
