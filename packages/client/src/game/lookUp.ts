@@ -14,12 +14,22 @@ export interface LookUp {
   // Degrees, each on top of what carries it: the head ends up turned by both.
   chest: number;
   head: number;
+  // To its right, each on top of what carries it: a rider whose hips are turned aside looks back to where it goes. The
+  // arms go with the chest.
+  chestTurn?: number;
+  headTurn?: number;
+  // The share of the head's angles that its neck takes (none unless told): a beard hangs from it.
+  neckShare?: number;
+  // In every clip, not only at rest and on the move.
+  always?: boolean;
 }
 
 export const LOOK_UP: LookUp = { chest: 6, head: 14 };
 
 // By full model (key of CUSTOM_MODELS), for those that need another angle.
 export const LOOK_UPS: Record<string, LookUp> = {
+  // Seated across its donkey (see turn in mount.ts), an old face low over its beard.
+  Nuee_Pretre: { chest: 6, head: 24, chestTurn: 20, headTurn: 16, neckShare: 0.55, always: true },
   // A tower in one piece, without a face: only its arms would move.
   Gardien_Aube: { chest: 0, head: 0 },
   Gardien_Aube_Pieces: { chest: 0, head: 0 },
@@ -33,6 +43,7 @@ export function loweredForLookUp([x, y, z]: readonly [number, number, number], {
 }
 
 const CHEST = "spine_03";
+const NECK = "neck_01";
 const HEAD = "Head";
 const ARMS = ["upperarm_l", "upperarm_r"];
 
@@ -46,7 +57,7 @@ export function lookUp(
   animations: Map<string, AnimationGroup>,
   bones: ReadonlyMap<string, TransformNode>,
   relaxed: ReadonlySet<string>,
-  { chest, head }: LookUp = LOOK_UP,
+  { chest, head, chestTurn = 0, headTurn = 0, neckShare = 0, always = false }: LookUp = LOOK_UP,
 ) {
   // The way it faces: both feet together (each one points a little outwards).
   const forward = new Vector3();
@@ -65,8 +76,10 @@ export function lookUp(
   const arms = new Map<TransformNode, TransformNode[]>();
   const chestBone = bones.get(CHEST);
   const headBone = bones.get(HEAD);
-  if (chestBone && chest) {
-    turns.set(chestBone, turnAbout(axis, chestBone, chest));
+  // Turned aside about the vertical, then up about its own axis.
+  const turnOf = (bone: TransformNode, aside: number, up: number) => turnAbout(Vector3.UpReadOnly, bone, aside).multiply(turnAbout(axis, bone, up));
+  if (chestBone && (chest || chestTurn)) {
+    turns.set(chestBone, turnOf(chestBone, chestTurn, chest));
     for (const name of ARMS) {
       const arm = bones.get(name);
       const between: TransformNode[] = [];
@@ -75,11 +88,14 @@ export function lookUp(
       if (arm && node) arms.set(arm, between);
     }
   }
-  if (headBone && head) turns.set(headBone, turnAbout(axis, headBone, head));
+  const neckBone = neckShare ? bones.get(NECK) : undefined;
+  const own = neckBone ? 1 - neckShare : 1;
+  if (neckBone) turns.set(neckBone, turnOf(neckBone, headTurn * neckShare, head * neckShare));
+  if (headBone && (head || headTurn)) turns.set(headBone, turnOf(headBone, headTurn * own, head * own));
   if (!turns.size) return;
-  const back = chestBone && turns.has(chestBone) ? Quaternion.Inverse(turns.get(chestBone)!) : null;
+  const back = chestBone && chest && turns.has(chestBone) ? Quaternion.Inverse(turnAbout(axis, chestBone, chest)) : null;
 
-  for (const name of relaxed) {
+  for (const name of always ? [...animations.keys()] : relaxed) {
     const source = animations.get(name);
     if (!source) continue;
     const next = new AnimationGroup(source.name, scene);

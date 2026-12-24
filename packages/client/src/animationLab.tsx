@@ -758,7 +758,7 @@ class Stage {
   private ensureShot(instance: CharacterInstance) {
     if (this.shotOf === instance) return;
     this.shot?.dispose();
-    this.shot = createShotGesture(this.scene, this.holder, instance.bones, instance.animations.get(SHOT_CLIP), instance.throwsWith);
+    this.shot = createShotGesture(this.scene, this.holder, instance.bones, instance.animations.get(SHOT_CLIP), instance.throwsWith, instance.chestAside);
     this.shotOf = instance;
   }
 

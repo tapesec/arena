@@ -21,6 +21,9 @@ export interface MountDef {
   file: string;
   // Where the rider's own ground is, from the mount's (meters of the model): up, and ahead, and to its right.
   seat: [number, number, number];
+  // How far the rider sits turned to its right (radians; side-saddle: to its left). Its chest and head come back towards
+  // the front (see LOOK_UPS): turned in the model itself, the beard and the robe were wrung.
+  turn?: number;
   // A unicorn's horn on its forehead (from its head's joint: its foot, the way it points, its length and radius), and
   // its eyes: both light up while the rider's Smite gathers there (see starHorn.ts).
   horn?: { at: [number, number, number]; way: [number, number, number]; length: number; radius: number; color: string };
@@ -35,6 +38,7 @@ export const MOUNTS: Record<string, MountDef> = {
   Nuee_Pretre: {
     file: MOUNT_FILES.Nuee_Pretre,
     seat: [-0.08, 0.47, 0.13],
+    turn: -0.65,
     horn: { at: [0.05, 0.05, 0.22], way: [0.2, 0.85, 0.62], length: 0.58, radius: 0.06, color: "#ffd257" },
     // (Its head is a little turned: see the two depths.)
     eyes: { at: [[-0.084, -0.073, 0.292], [0.16, -0.073, 0.198]], radius: 0.035 },
@@ -91,10 +95,13 @@ export function mountRider(scene: Scene, def: MountDef, asset: AssetContainer, n
 
   const seat = new TransformNode("mount-seat", scene);
   seat.parent = parent;
-  root.parent = seat;
+  const aside = new TransformNode("mount-aside", scene);
+  aside.parent = seat;
+  aside.rotation.y = def.turn ?? 0;
+  root.parent = aside;
   const place = new Vector3(...def.seat).scaleInPlace(unit);
   seat.position.copyFrom(place);
-  for (const node of [seat, root, ...root.getDescendants(false)]) (node as TransformNode).computeWorldMatrix?.(true);
+  for (const node of [seat, aside, root, ...root.getDescendants(false)]) (node as TransformNode).computeWorldMatrix?.(true);
 
   const own: (() => void)[] = [];
   // How much of a spell the horn holds, and how far the head is down to aim it.
@@ -303,7 +310,7 @@ export function mountRider(scene: Scene, def: MountDef, asset: AssetContainer, n
       observer.remove();
       for (const free of own) free();
       // (The rider is freed by its owner.)
-      if (root.parent === seat) root.parent = parent;
+      if (root.parent === aside) root.parent = parent;
       seat.dispose();
       ground.dispose(false, false);
       for (const skeleton of instance.skeletons) skeleton.dispose();

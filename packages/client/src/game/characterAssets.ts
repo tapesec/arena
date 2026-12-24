@@ -690,6 +690,8 @@ export interface CharacterInstance {
   starHorn?: StarHorn | null;
   // The hand that throws the bolts of its basic attack (the left one unless told).
   throwsWith?: "l" | "r";
+  // How far its chest is turned from its facing (radians, to its right): a rider sits aside.
+  chestAside?: number;
   // What stands on the ground, when the model's root hangs from something else (a rider: see mount.ts).
   ground?: TransformNode;
   // It glides over the ground: no footsteps.
@@ -1486,6 +1488,7 @@ export class CharacterAssets {
       moon,
       starHorn,
       throwsWith: leftHanded ? "r" : "l",
+      chestAside: (mountDef?.turn ?? 0) + (((custom && LOOK_UPS[appearance.model.slice("custom:".length)]?.chestTurn) || 0) * Math.PI) / 180,
       ground: mountAsset ? parent : undefined,
       glides: !!motion?.glide,
       setCasting: fires.length ? (casting) => fires.forEach((fire) => fire.setCasting?.(casting)) : undefined,

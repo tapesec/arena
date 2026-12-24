@@ -26,9 +26,14 @@ const KINDS = {
   // (Its beard is as cream as its robe: told by its place, narrower towards its end, and not the gold of the stole.)
   pretre: {
     parent: "neck_01",
-    heights: [1.06, 0.94, 0.8, 0.66],
-    moves: ([x, y, z], [r, , b]) => z > -0.01 && b > 0.75 * r && Math.abs(x - 0.02) < (y > 0.85 ? 0.21 : 0.16),
-    cloud: ([x, y, z], [r, , b]) => y > 0.6 && y < 1.3 && z > 0 && r > 170 && b > 0.75 * r && Math.abs(x - 0.02) < (y > 0.85 ? 0.21 : 0.16),
+    heights: [1.06, 0.96, 0.84, 0.72],
+    // All of it goes with its parent, up to here: pulled by the shoulders and the chest too, it folded under the chin.
+    whole: 1.24,
+    // Rounds of easing over its edge: it lies on the robe.
+    eased: 5,
+    // (Down to its lap: below, the robe and the legs.)
+    moves: ([x, y, z], [r, , b]) => y > 0.67 && z > -0.01 && b > 0.75 * r && Math.abs(x - 0.02) < (y > 0.85 ? 0.21 : 0.16),
+    cloud: ([x, y, z], [r, , b]) => y > 0.67 && y < 1.3 && z > 0 && r > 170 && b > 0.75 * r && Math.abs(x - 0.02) < (y > 0.85 ? 0.21 : 0.16),
   },
 };
 const MAP = 512;
@@ -88,13 +93,42 @@ skin.setInverseBindMatrices(doc.createAccessor().setType("MAT4").setArray(new Fl
 const count = position.getCount();
 const newJoints = new Uint8Array(count * 4), newWeights = new Float32Array(count * 4);
 let taken = 0;
+// 0: all its own bones; 1, 2, 3: all this cloud bone.
+const along = new Float32Array(count);
+// How much of what its own bones hold goes to the cloud's parent instead (see whole).
+const gathered = new Float32Array(count);
 for (let i = 0; i < count; i++) {
   const p = position.getElement(i, []);
-  let list = indices.getElement(i, []).map((j, k) => [j, weights.getElement(i, [])[k]]);
-  // 0: all its own bones; 1, 2, 3: all this cloud bone.
   let t = 0;
   for (let k = 0; k < 3; k++) t += Math.min(1, Math.max(0, (p[1] - kind.heights[k]) / (kind.heights[k + 1] - kind.heights[k])));
-  if (t > 0 && kind.moves(p, texel(...uv.getElement(i, [])))) {
+  const inside = (t > 0 || (kind.whole && p[1] < kind.whole)) && kind.moves(p, texel(...uv.getElement(i, [])));
+  if (inside) along[i] = t;
+  if (inside && kind.whole) gathered[i] = 1;
+}
+// Eased over the edge of the cloud, from point to point: cut sharp where it lies on the robe, the triangles in between
+// stretched as it swayed.
+if (kind.eased) {
+  const keys = new Map();
+  const pointOf = Array.from({ length: count }, (_, i) => {
+    const key = position.getElement(i, []).map((v) => Math.round(v * 1e4)).join();
+    if (!keys.has(key)) keys.set(key, keys.size);
+    return keys.get(key);
+  });
+  const near = Array.from({ length: keys.size }, () => new Set());
+  const triangles = prim.getIndices().getArray();
+  for (let t = 0; t < triangles.length; t += 3) for (const a of [0, 1, 2]) for (const b of [0, 1, 2]) if (a !== b) near[pointOf[triangles[t + a]]].add(pointOf[triangles[t + b]]);
+  for (const field of [along, gathered]) {
+    let value = new Float32Array(keys.size);
+    for (let i = 0; i < count; i++) value[pointOf[i]] = Math.max(value[pointOf[i]], field[i]);
+    for (let round = 0; round < kind.eased; round++) value = value.map((v, p) => (near[p].size ? 0.5 * v + (0.5 * [...near[p]].reduce((s, n) => s + value[n], 0)) / near[p].size : v));
+    for (let i = 0; i < count; i++) field[i] = value[pointOf[i]] < 0.02 ? 0 : value[pointOf[i]];
+  }
+}
+for (let i = 0; i < count; i++) {
+  let list = indices.getElement(i, []).map((j, k) => [j, weights.getElement(i, [])[k]]);
+  const t = along[i];
+  if (gathered[i]) list = [...list.map(([j, w]) => [j, w * (1 - gathered[i])]), [parent, gathered[i]]];
+  if (t > 0) {
     taken++;
     const low = Math.floor(t), f = t - low;
     const share = Math.min(1, t);
@@ -105,6 +139,8 @@ for (let i = 0; i < count; i++) {
       if (low < 3) list.push([joints.length + low, f]);
     }
   }
+  // (A bone listed twice: once, with both its shares.)
+  if (gathered[i]) list = [...list.reduce((sum, [j, w]) => sum.set(j, (sum.get(j) ?? 0) + w), new Map())];
   list = list.filter(([, w]) => w > 0).sort((a, b) => b[1] - a[1]).slice(0, 4);
   const sum = list.reduce((s, [, w]) => s + w, 0);
   list.forEach(([j, w], k) => {

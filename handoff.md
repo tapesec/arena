@@ -14,7 +14,7 @@
   de skins y manquent, dont les 2 du Phare ; plus les 2 du Bocal). Bocal envoyé aussi le 2026-12-23.
 - Serveurs de dev : `npm run dev:server` (2567) et `npm run dev:client` (5173). Labo des sorts :
   `http://localhost:5173/animation-lab.html`.
-- Tests : serveur 334/334, client 153/154 (le manifeste des assets, voir plus haut), shared 42/42 (`npm test -w packages/<paquet>`).
+- Tests : serveur 334/334, client 155/156 (le manifeste des assets, voir plus haut), shared 42/42 (`npm test -w packages/<paquet>`).
   Un test de bot est aléatoire (« Lame : elle achève un ennemi presque mort », environ 1 échec sur 10, déjà avant le 24).
 - Calibrage des bots du 3v3 : `npx tsx scripts/calibrate-skirmish-bots.mts <niveau> [matchs] [niveau adverse]`
   (20 matchs au moins par mesure, sinon c'est surtout du hasard).
@@ -36,6 +36,7 @@
   armes. Le Prêtre monte un âne en amazone (`mount.ts`, « 6 bis » de la recette).
   Leurs cheveux de nuage bougent et luisent (`cloudSway.ts`). Manches affinés et allongés (`scripts/reshape-weapon.mjs`).
   L'ermite soigne depuis le soleil de sa crosse et châtie depuis la corne de son âne (`starHorn.ts`, `hermitFx.ts`).
+  Remodelé le 24 sans torsion du buste : assis de biais d'un bloc, tête relevée, mains redressées, barbe d'un bloc.
   Méthode dans `recette-personnages.md`, effets dans `direction-artistique-sorts.md` (« Les sorts de la lune »).
 - **Modèles pas envoyés au bucket de dev** : 4 personnages, l'âne et 5 armes, plus ceux repeints le 23 (`npm run assets:push`
   après accord ; production jamais approuvée).

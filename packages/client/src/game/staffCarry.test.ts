@@ -122,3 +122,32 @@ test("an arm that goes with its shoulder bends the same way, whatever way the ch
   const front = run(0);
   for (const facing of [Math.PI / 2, Math.PI, -Math.PI / 2]) run(facing).forEach((at, i) => assert.ok(Vector3.Distance(at, front[i]) < 2e-3, `facing ${facing}, point ${i}: ${at} instead of ${front[i]}`));
 });
+
+test("the hand that holds the staff stays closed through the spells, the other one opens as in the clip", () => {
+  const { scene, root, bones, animations } = character(false, "l");
+  const [closed, open] = [Quaternion.FromEulerAngles(0, 0, 1.3), Quaternion.FromEulerAngles(0, 0, 0.1)];
+  const fingers = ["l", "r"].map((side) => {
+    const finger = new TransformNode(`index_02_${side}`, scene);
+    finger.parent = bones.get(`hand_${side}`) ?? root;
+    finger.rotationQuaternion = Quaternion.Identity();
+    bones.set(finger.name, finger);
+    return finger;
+  });
+  const clip = (name: string, value: Quaternion) => {
+    const group = new AnimationGroup(name, scene);
+    for (const finger of fingers) {
+      const track = new Animation("finger", "rotationQuaternion", 30, Animation.ANIMATIONTYPE_QUATERNION);
+      track.setKeys([0, 30].map((frame) => ({ frame, value: value.clone() })));
+      group.addTargetedAnimation(track, finger);
+    }
+    animations.set(name, group);
+  };
+  clip("Idle", closed);
+  clip("Spell_Test", open);
+  carryStaff(scene, animations, bones, root, new Set(["Idle"]), "Idle", "test fist", STAFF_CARRIES.Ombre_Pretre_Lune);
+  for (const [finger, value] of [[fingers[0], closed], [fingers[1], open]] as const) {
+    const tracks = animations.get("Spell_Test")!.targetedAnimations.filter((t) => t.target === finger);
+    assert.equal(tracks.length, 1);
+    for (const frame of [0, 15, 30]) assert.ok(Math.abs(Quaternion.Dot(tracks[0].animation.evaluate(frame) as Quaternion, value)) > 0.9999);
+  }
+});

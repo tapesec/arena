@@ -102,8 +102,14 @@ l'apparence change : même vitesse, même zone touchée que les autres.
 2. **Monture** : `rig_model` en `quadruped`. Tripo s'est trompé d'os (une patte arrière prise pour la queue) :
    `scripts/rig-mount.mjs` ne garde que ses poids de tête, d'oreilles et de queue et refait les pattes selon leur place. Ces
    places sont écrites pour l'âne : à revoir pour un autre animal. Le script allège aussi le modèle (8 000 triangles).
-3. **Cavalier** : `rig_model` en `biped`, puis `scripts/seat-rider.mjs` (poids des jambes au bassin, hanches tournées de côté
-   sous un buste qui regarde devant), puis `align-tripo-skeleton.mjs` **sans** `clean-arms` si les manches se trouent.
+3. **Cavalier** : `rig_model` en `biped`, puis `scripts/seat-rider.mjs … turn=0` (poids des jambes au bassin), puis
+   `align-tripo-skeleton.mjs` **sans** `clean-arms` si les manches se trouent. **Ne pas tordre le maillage** pour que le
+   buste regarde devant (`turn=45`) : la barbe et la robe se vrillaient. Le cavalier est assis de biais d'un bloc
+   (`turn` dans `MOUNTS`), et le haut du dos, le cou et la tête reviennent vers l'avant (`LOOK_UPS`).
+   - **Mains modélisées paume vers l'avant** (bras ouverts) : option `level-hands`, sinon les doigts se plient de travers
+     et le pouce se tord. Le script affiche de combien il les a tournées ; près de 0, elle ne sert à rien.
+   - **Barbe** (`cloud-hair-bones.mjs`) : elle suit le cou d'un bloc (`whole`), s'arrête aux genoux et ses bords sont
+     adoucis (`eased`), sinon elle entraîne la robe.
 4. **En jeu** : `MOUNT_FILES` (`spinningPropFiles.ts`), `MOUNTS` (`mount.ts` : place de la selle, petit soleil, auréole),
    `rides: true` dans `MODEL_MOTIONS`, `steady: true` dans `STAFF_CARRIES`. Le pas et le galop sont calculés d'après la vitesse
    réelle (`mountGait.ts`) ; à la mort, la monture se couche et le cavalier s'affaisse sur elle.
@@ -113,7 +119,7 @@ l'apparence change : même vitesse, même zone touchée que les autres.
 - **Bâton plus grand que le personnage** : une entrée dans `STAFF_CARRIES` (`staffCarry.ts`) place la main et la
   direction du bâton au repos, en déplacement, et pour les pas de côté. `side: "l"` pour un bâton en main gauche.
 - **Pendant un sort** : `stow` (dans le dos, l'Arcaniste lance de la main du bâton) ou `casting` (il reste planté,
-  l'autre main lance).
+  l'autre main lance). La main qui le tient garde le poing du repos dans toutes ces animations (les sorts l'ouvrent).
 - **Gaucher** : `LEFT_HANDED` (`mirrorClips.ts`) retourne les gestes des sorts, l'attaque de base part de la main droite.
 - **Marteau et bouclier** : poignets retouchés dans `animationEdits.json` ; au repos le marteau est parallèle au sol.
 - **Mesurer** la distance entre l'arme et le corps sur **tous** les déplacements et les sorts, pas seulement le repos.

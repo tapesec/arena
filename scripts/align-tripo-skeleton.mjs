@@ -6,6 +6,7 @@
 //   (options dans n'importe quel ordre ; puis ajouter <Nom> à CUSTOM_MODELS). Sans hauteur, le bassin est mis à la
 //   hauteur du nôtre.
 //   cape-epaules : la cape est rattachée aux épaules au lieu des bras (voir plus bas).
+//   level-hands : the hands are turned about the forearm so that their palms face down, as ours (see below).
 //   clean-arms : removes the hand and forearm weights Tripo leaves on the garment next to the hands (see below).
 import { NodeIO } from "@gltf-transform/core";
 import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
@@ -15,7 +16,7 @@ import sharp from "sharp";
 
 const [tripoPath, refPath, outPath, ...options] = process.argv.slice(2);
 // Options dans n'importe quel ordre : un nombre (hauteur totale), des drapeaux connus.
-const FLAGS = new Set(["cape-epaules", "clean-arms"]);
+const FLAGS = new Set(["cape-epaules", "clean-arms", "level-hands"]);
 const heightArg = options.find((o) => o !== "" && !Number.isNaN(Number(o)));
 const flags = options.filter((o) => o !== heightArg);
 for (const flag of flags) if (!FLAGS.has(flag)) throw new Error(`Option inconnue : ${flag} (connues : ${[...FLAGS].join(", ")})`);
@@ -339,6 +340,28 @@ console.log("après : repère Tripo", frame(byName(tripo)));
         w = w.multiply(Matrix.Translation(-p.x, -p.y, -p.z)).multiply(rotation).multiply(Matrix.Translation(p.x, p.y, p.z));
         turned++;
       }
+    }
+    // level-hands: a hand modelled palm forward (open arms) has its knuckles upright where ours lie flat: the fingers of
+    // our clips then close sideways, and the thumb is wrung. Turned about the arm until its knuckles are as ours.
+    const hand = flags.includes("level-hands") && /^hand_([lr])$/.exec(node.getName().toLowerCase());
+    if (hand) {
+      const within = (name) => {
+        const bone = tripoNodes.get(name);
+        let m = Matrix.FromArray(bone.getMatrix());
+        for (let up = bone.getParentNode(); up !== node; up = up.getParentNode()) m = m.multiply(Matrix.FromArray(up.getMatrix()));
+        return position(m.multiply(w));
+      };
+      const [from, to] = [`pinky_01_${hand[1]}`, `index_01_${hand[1]}`];
+      const axis = within(`middle_01_${hand[1]}`).subtract(position(w)).normalize();
+      const flat = (v) => v.subtract(axis.scale(Vector3.Dot(v, axis))).normalize();
+      const have = flat(within(to).subtract(within(from)));
+      const want = flat(position(world(refNodes.get(to))).subtract(position(world(refNodes.get(from)))));
+      const angle = Math.atan2(Vector3.Dot(Vector3.Cross(have, want), axis), Vector3.Dot(have, want));
+      const p = position(w);
+      // (Babylon's matrices turn the same way as its cross product, whatever the hand of the frame.)
+      w = w.multiply(Matrix.Translation(-p.x, -p.y, -p.z)).multiply(Matrix.RotationAxis(axis, angle)).multiply(Matrix.Translation(p.x, p.y, p.z));
+      const off = Vector3.Dot(flat(within(to).subtract(within(from))), want);
+      console.log({ hand: hand[1], turned: Math.round((angle * 180) / Math.PI), aligned: +off.toFixed(3) });
     }
     posed.set(node, w);
     for (const c of node.listChildren()) pose(c, w);

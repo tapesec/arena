@@ -67,8 +67,9 @@ export interface ShotGesture {
 }
 
 // root: the character's node (its rotation.y is its facing). side: the hand that throws (a left-handed character's clip
-// is turned round, see mirrorClips.ts). Null without the clip or the bones it needs.
-export function createShotGesture(scene: Scene, root: TransformNode, bones: Map<string, TransformNode>, clip: AnimationGroup | undefined, side: "l" | "r" = "l"): ShotGesture | null {
+// is turned round, see mirrorClips.ts). chestAside: how far its chest is turned from its facing already
+// (radians, to its right: a rider sits aside). Null without the clip or the bones it needs.
+export function createShotGesture(scene: Scene, root: TransformNode, bones: Map<string, TransformNode>, clip: AnimationGroup | undefined, side: "l" | "r" = "l", chestAside = 0): ShotGesture | null {
   const armRoot = bones.get(`${ARM_ROOT}_${side}`);
   if (!clip || !armRoot) return null;
   const arm = new Set<TransformNode>([armRoot, ...armRoot.getDescendants(false).filter((node): node is TransformNode => [...bones.values()].includes(node as TransformNode))]);
@@ -148,7 +149,7 @@ export function createShotGesture(scene: Scene, root: TransformNode, bones: Map<
     if (!point) return;
     const from = root.getAbsolutePosition();
     const bearing = Math.atan2(point.x - from.x, point.z - from.z);
-    const angle = normalizeAngle(bearing - root.rotation.y);
+    const angle = normalizeAngle(bearing - root.rotation.y - chestAside);
     const torsoTurn = Math.max(-MAX_TWIST, Math.min(MAX_TWIST, angle));
     for (const { bone, share } of twist) turn(bone, torsoTurn * share * weight);
     const rest = Math.max(-MAX_AIM, Math.min(MAX_AIM, angle - torsoTurn));

@@ -70,15 +70,16 @@ export const STAFF_CARRIES: Record<string, StaffCarry> = {
     // Across the back, the planets beside the shoulder, clear of the hair.
     stow: { tilt: (64 * Math.PI) / 180, down: 0.06, back: 0.36 },
   },
-  // Rides a donkey, its legs on the left: the crook upright on the right, clear of the donkey's side.
+  // Rides a donkey, turned to its left (see turn in mount.ts; these are read the way its hips face): the crook upright on
+  // the donkey's right, clear of its side.
   Nuee_Pretre: {
     axis: [0, 0, 1],
-    rest: { hand: [0.62, 0.86, 0.26], staff: [0.1, 1, 0.04] },
-    moving: { hand: [0.62, 0.9, 0.26], staff: [0.12, 1, 0.1] },
-    left: { hand: [0.62, 0.9, 0.26], staff: [0.12, 1, 0.1] },
-    right: { hand: [0.62, 0.9, 0.26], staff: [0.12, 1, 0.1] },
+    rest: { hand: [0.66, 0.88, 0.04], staff: [0.1, 1, -0.02] },
+    moving: { hand: [0.66, 0.92, 0.04], staff: [0.14, 1, 0.02] },
+    left: { hand: [0.66, 0.92, 0.04], staff: [0.14, 1, 0.02] },
+    right: { hand: [0.66, 0.92, 0.04], staff: [0.14, 1, 0.02] },
     // Brandished: its other arm hangs in most of the spells' clips.
-    casting: { hand: [0.6, 1.22, 0.32], staff: [0.06, 1, 0.16] },
+    casting: { hand: [0.62, 1.2, 0.12], staff: [0.12, 1, 0.1] },
     steady: true,
   },
   // A stout body and short arms, its crook in the left hand; never on its back, which carries a moon.
@@ -108,6 +109,8 @@ const SPELLS = /^(Spell_|Mixamo_Cast|Mixamo_Idle_03)/;
 const OTHER_SPELLS = /^(Mixamo_|KI_Magic)/;
 // Hit, stunned, dead.
 const STRUCK = /^(Hit_|Death01$|Sword_Block$|Idle_No_Loop$|Zombie_Idle_Loop$)/;
+// What closes on the staff: the spells' clips open the hand.
+const FINGER = /^(thumb|index|middle|ring|pinky)_/;
 const ARM = ["upperarm", "lowerarm", "hand"] as const;
 
 function worldOf(node: TransformNode): Matrix {
@@ -146,6 +149,15 @@ export function carryStaff(
   const [chest, left, right] = ["spine_03", "thigh_l", "thigh_r"].map((name) => bones.get(name));
   if (!upper || !lower || !hand || !chest || !left || !right) return;
   const arm = [upper, lower, hand];
+  // The fingers of that hand, closed as at rest in every clip where it holds the staff.
+  const resting = animations.get(idle);
+  const fist = new Map<TransformNode, Quaternion>();
+  for (const { animation, target } of resting?.targetedAnimations ?? []) {
+    const bone = target as TransformNode;
+    if (animation.targetProperty === "rotationQuaternion" && FINGER.test(bone.name) && bone.name.endsWith(`_${holding}`)) fist.set(bone, (animation.evaluate(resting!.from) as Quaternion).clone());
+  }
+  const fingers = [...fist.keys()];
+  const posing = [...arm, ...fingers];
   const [awayFrom, towards] = holding === "l" ? [LEFTWARDS_L, RIGHTWARDS_L] : [LEFTWARDS, RIGHTWARDS];
 
   // The character's own directions in the world, one meter of the model long.
@@ -235,7 +247,9 @@ export function carryStaff(
       node.rotationQuaternion = rotation;
       node.scaling = scaling;
     }
-    return arm.map((bone, k) => {
+    // (Held still through the clip.)
+    for (const bone of fingers) keys.push([source.from, source.to].map((frame) => ({ frame, value: fist.get(bone)!.clone() })));
+    return posing.map((bone, k) => {
       const track = new Animation(`${bone.name}-carry`, "rotationQuaternion", fps, Animation.ANIMATIONTYPE_QUATERNION, tracks[0].animation.loopMode);
       track.setKeys(keys[k]);
       return track;
@@ -249,12 +263,13 @@ export function carryStaff(
     const tracks = source.targetedAnimations;
     let known = made.get(tracks[0].animation);
     if (!known) made.set(tracks[0].animation, (known = new Map()));
-    let posed = known.get(`${model} ${name}`);
-    if (!posed) known.set(`${model} ${name}`, (posed = pose(name, source)));
+    const key = `${model} ${name} ${fingers.length}`;
+    let posed = known.get(key);
+    if (!posed) known.set(key, (posed = pose(name, source)));
 
     const next = new AnimationGroup(source.name, scene);
-    for (const { animation, target } of tracks) if (animation.targetProperty !== "rotationQuaternion" || !arm.includes(target as TransformNode)) next.addTargetedAnimation(animation, target);
-    arm.forEach((bone, k) => next.addTargetedAnimation(posed[k], bone));
+    for (const { animation, target } of tracks) if (animation.targetProperty !== "rotationQuaternion" || !posing.includes(target as TransformNode)) next.addTargetedAnimation(animation, target);
+    posing.forEach((bone, k) => next.addTargetedAnimation(posed[k], bone));
     source.stop();
     source.dispose();
     animations.set(name, next);

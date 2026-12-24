@@ -70,3 +70,23 @@ test("a look lowered for the head that turns up points where it did", () => {
   const [, y, z] = loweredForLookUp([0, 0, 1], { chest: 6, head: 14 });
   assert.ok(Math.abs((Math.atan2(y, z) * 180) / Math.PI + 20) < 1e-9);
 });
+
+test("a rider's chest and head turn aside too, in every clip, and its arms go with the chest", () => {
+  const { scene, bones, animations } = character(false);
+  const world = (name: string) => {
+    const chain: TransformNode[] = [];
+    for (let n: TransformNode | null = bones.get(name)!; n; n = n.parent as TransformNode | null) chain.unshift(n);
+    for (const n of chain) n.computeWorldMatrix(true);
+    return bones.get(name)!.getWorldMatrix().clone();
+  };
+  const names = ["spine_03", "Head", "upperarm_l"];
+  const before = new Map(names.map((name) => [name, world(name)]));
+  lookUp(scene, animations, bones, new Set(), { chest: 0, head: 0, chestTurn: 10, headTurn: 25, always: true });
+  for (const { animation, target } of animations.get("Idle")!.targetedAnimations) (target as TransformNode).rotationQuaternion = animation.getKeys()[0].value;
+  for (const [name, degrees] of [["spine_03", 10], ["Head", 35], ["upperarm_l", 10]] as const) {
+    const own = Vector3.TransformNormal(new Vector3(0, 0, 1), before.get(name)!.clone().invert());
+    const front = Vector3.TransformNormal(own, world(name));
+    // To its right.
+    assert.ok(Math.abs((Math.atan2(front.x, front.z) * 180) / Math.PI - degrees) < 0.1, `${name}: ${front}`);
+  }
+});
