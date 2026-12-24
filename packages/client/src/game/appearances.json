@@ -1506,6 +1506,68 @@
         ],
         "scale": 1
       }
+    },
+    "custom:Ombre_Pretre_Lune": {
+      "TwilightRift/Baton_Bois_noueux@left": {
+        "bone": "hand_l",
+        "position": [
+          0.045,
+          0.105,
+          0
+        ],
+        "rotation": [
+          0,
+          1.5708,
+          1.5708
+        ],
+        "scale": 1
+      }
+    },
+    "custom:Nuee_Arcaniste": {
+      "TwilightRift/Baton_Planetaire@right": {
+        "bone": "hand_r",
+        "position": [
+          -0.045,
+          0.105,
+          -0.09
+        ],
+        "rotation": [
+          0,
+          1.5708,
+          1.5708
+        ],
+        "scale": 1
+      }
+    },
+    "custom:Nuee_Gardien": {
+      "TwilightRift/Bouclier_Soleil@left": {
+        "bone": "hand_l",
+        "position": [
+          -0.265,
+          0.1255,
+          -0.0049
+        ],
+        "rotation": [
+          -0.0941,
+          -1.5187,
+          -1.5916
+        ],
+        "scale": 1
+      },
+      "TwilightRift/Marteau_Soleil@right": {
+        "bone": "hand_r",
+        "position": [
+          -0.058,
+          0.132,
+          -0.005
+        ],
+        "rotation": [
+          1.5708,
+          0,
+          0
+        ],
+        "scale": 1
+      }
     }
   },
   "skins": {
@@ -1577,6 +1639,29 @@
           "accessories": [],
           "brightness": 1.7
         }
+      },
+      {
+        "id": "nuee",
+        "name": "Nuée",
+        "camp": 0,
+        "appearance": {
+          "model": "custom:Nuee_Gardien",
+          "parts": [],
+          "hair": [],
+          "weapons": [
+            {
+              "item": "TwilightRift/Bouclier_Soleil",
+              "slot": "left"
+            },
+            {
+              "item": "TwilightRift/Marteau_Soleil",
+              "slot": "right"
+            }
+          ],
+          "accessories": [],
+          "armSpread": 0,
+          "brightness": 1.15
+        }
       }
     ],
     "arcaniste": [
@@ -1636,6 +1721,25 @@
           "armSpread": 0,
           "brightness": 1.2
         }
+      },
+      {
+        "id": "nuee",
+        "name": "Nuée",
+        "camp": 0,
+        "appearance": {
+          "model": "custom:Nuee_Arcaniste",
+          "parts": [],
+          "hair": [],
+          "weapons": [
+            {
+              "item": "TwilightRift/Baton_Planetaire",
+              "slot": "right"
+            }
+          ],
+          "accessories": [],
+          "armSpread": 0,
+          "brightness": 1
+        }
       }
     ],
     "pretre": [
@@ -1656,6 +1760,25 @@
           "accessories": [],
           "brightness": 1.25,
           "armSpread": 0
+        }
+      },
+      {
+        "id": "ombre-lune",
+        "name": "Ombre (lune)",
+        "camp": 1,
+        "appearance": {
+          "model": "custom:Ombre_Pretre_Lune",
+          "parts": [],
+          "hair": [],
+          "weapons": [
+            {
+              "item": "TwilightRift/Baton_Bois_noueux",
+              "slot": "left"
+            }
+          ],
+          "accessories": [],
+          "armSpread": 0,
+          "brightness": 1.4
         }
       }
     ]

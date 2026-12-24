@@ -11,7 +11,7 @@ import { STAFF_CARRIES, carryStaff } from "./staffCarry";
 const SIZE = 1.2;
 
 // A small skeleton facing +z (mirrored: -z), its bones turned any way, away from the middle of the world.
-function character(mirrored: boolean) {
+function character(mirrored: boolean, holding: "r" | "l" = "r") {
   const scene = new Scene(new NullEngine());
   const root = new TransformNode("root", scene);
   root.position.set(3, 0.5, -2);
@@ -27,15 +27,16 @@ function character(mirrored: boolean) {
   };
   const right = mirrored ? -1 : 1;
   const chest = bone("spine_03", root, [0, 1.3, 0]);
-  bone("hand_r", bone("lowerarm_r", bone("upperarm_r", chest, [0.2 * right, 0.2, 0], [0.4, 0.9, -0.3]), [0, 0.35, 0], [0.5, 0.2, 0.1]), [0, 0.35, 0], [0.3, 1, 0.2]);
+  const aside = holding === "l" ? -right : right;
+  bone(`hand_${holding}`, bone(`lowerarm_${holding}`, bone(`upperarm_${holding}`, chest, [0.2 * aside, 0.2, 0], [0.4, 0.9, -0.3]), [0, 0.35, 0], [0.5, 0.2, 0.1]), [0, 0.35, 0], [0.3, 1, 0.2]);
   for (const [side, x] of [["r", right], ["l", -right]] as const) {
     bone(`thigh_${side}`, root, [0.1 * x, 0.9, 0]);
     bone(`ball_${side}`, bone(`foot_${side}`, root, [0.1 * x, 0.1, 0]), [0, -0.05, 0.15]);
   }
   const animations = new Map<string, AnimationGroup>();
-  for (const name of ["Idle", "Run"]) {
+  for (const name of ["Idle", "Run", "Spell_Test"]) {
     const group = new AnimationGroup(name, scene);
-    for (const [target, turn] of [["upperarm_r", 1.2], ["spine_03", 0.3]] as const) {
+    for (const [target, turn] of [[`upperarm_${holding}`, 1.2], ["spine_03", 0.3]] as const) {
       const track = new Animation(target, "rotationQuaternion", 30, Animation.ANIMATIONTYPE_QUATERNION);
       const value = bones.get(target)!.rotationQuaternion!;
       track.setKeys([{ frame: 0, value: value.clone() }, { frame: 15, value: value.multiply(Quaternion.FromEulerAngles(turn, 0, 0)) }, { frame: 30, value: value.clone() }]);
@@ -70,3 +71,27 @@ for (const mirrored of [false, true]) {
     }
   });
 }
+
+test("a staff in the left hand is held on that side, and stays there during the spells", () => {
+  const { scene, root, bones, animations } = character(false, "l");
+  const carry = STAFF_CARRIES.Ombre_Pretre_Lune;
+  assert.equal(carry.side, "l");
+  carryStaff(scene, animations, bones, root, new Set(["Idle", "Run"]), "Idle", "test left", carry);
+  for (const [name, pose] of [["Idle", carry.rest], ["Run", carry.moving], ["Spell_Test", carry.casting!]] as const) {
+    for (const { animation, target } of animations.get(name)!.targetedAnimations) (target as TransformNode).rotationQuaternion = (animation.evaluate(0) as Quaternion).clone();
+    for (const n of ["spine_03", "upperarm_l", "lowerarm_l", "hand_l"]) bones.get(n)!.computeWorldMatrix(true);
+    const hand = bones.get("hand_l")!;
+    // To the left of a character facing +z: -x.
+    const wanted = new Vector3(-pose.staff[0], pose.staff[1], pose.staff[2]).normalize();
+    const staff = Vector3.TransformNormal(Vector3.FromArray(carry.axis), hand.getWorldMatrix()).normalize();
+    assert.ok(Vector3.Distance(staff, wanted) < 1e-3, `${name}: the staff points ${staff} instead of ${wanted}`);
+    assert.ok(hand.getAbsolutePosition().x < root.position.x - 0.3, `${name}: the hand is on the left`);
+  }
+});
+
+test("a staff put on the back for the spells leaves their clips alone", () => {
+  const { scene, root, bones, animations } = character(false);
+  const before = animations.get("Spell_Test");
+  carryStaff(scene, animations, bones, root, new Set(["Idle", "Run"]), "Idle", "test stowed", STAFF_CARRIES.Nuee_Arcaniste);
+  assert.equal(animations.get("Spell_Test"), before);
+});

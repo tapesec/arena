@@ -79,6 +79,7 @@ const SPELL_TINTS: Record<string, FireTint> = {
   lightStep: SKY, divineShield: SKY, faithCall: SKY,
   buffHp: LIFE, buffStrength: MIGHT, wordOfRest: DREAM,
 };
+export const spellTint = (abilityId: string): FireTint => SPELL_TINTS[abilityId] ?? HOLY;
 // Spells whose own movement leaves no time for the ladle: the color alone.
 const COLOR_ONLY = new Set(["lightStep"]);
 

@@ -391,7 +391,47 @@ export const ITEM_GLOWS: Record<string, ItemGlowDef> = {
   "TwilightRift/Baton_Croissant": { at: [0, 0.66, -0.045], depth: 0.12, radius: 0.09, size: 0.9, color: Color3.FromHexString("#a98aff") },
   // The moon in the open ring of the Shadow Arcanists' staff.
   "TwilightRift/Baton_Eclipse": { at: [0, 1.13, 0], depth: 0.12, radius: 0.09, size: 0.85, color: Color3.FromHexString("#a98aff") },
+  // The sun in the middle of the Cloud Arcanist's planetarium.
+  "TwilightRift/Baton_Planetaire": { at: [0, 0.86, 0], depth: 0.17, radius: 0.15, size: 0.95, color: Color3.FromHexString("#ffb84a") },
 };
+
+// Items with a head that turns (the part named "turning" in their file, see scripts/prepare-tripo-weapon.mjs): how fast,
+// and while a spell is cast (radians per second).
+export const TURNING_HEADS: Record<string, { speed: number; casting: number }> = {
+  "TwilightRift/Baton_Planetaire": { speed: 0.9, casting: 5 },
+};
+
+// Turns the head of an item around its haft; the flame-like interface lets it follow the casts and the death of its bearer.
+export function mountTurningHead(scene: Scene, def: { speed: number; casting: number }, head: TransformNode): WornFire {
+  const home = head.rotationQuaternion?.clone() ?? Quaternion.FromEulerVector(head.rotation);
+  const turn = new Quaternion();
+  head.rotationQuaternion = home.clone();
+  let angle = Math.random() * Math.PI * 2;
+  let speed = def.speed;
+  let casting = false;
+  let lit = true;
+  const observer = scene.onBeforeRenderObservable.add(() => {
+    const dt = Math.min(0.1, scene.getEngine().getDeltaTime() / 1000);
+    speed += ((lit ? (casting ? def.casting : def.speed) : 0) - speed) * (1 - Math.exp(-3 * dt));
+    angle = (angle + speed * dt) % (Math.PI * 2);
+    Quaternion.RotationAxisToRef(Vector3.UpReadOnly, angle, turn);
+    home.multiplyToRef(turn, head.rotationQuaternion!);
+  });
+  return {
+    shadowCasters: [],
+    setNight: () => {},
+    setLit: (value) => {
+      lit = value;
+    },
+    setCasting: (value) => {
+      casting = value;
+    },
+    lights: () => {},
+    dispose: () => {
+      observer.remove();
+    },
+  };
+}
 
 // By item (id of the editor's catalog): the hammer's cage of embers (cage from 0.56 to 0.78 up the haft, 0.16 wide).
 export const ITEM_FIRES: Record<string, WornFireDef> = {
@@ -441,7 +481,7 @@ const GO_OUT = 0.7;
 const LIGHT_UP = 0.4;
 
 // How lit a fire is (0 to 1), one step towards lit or out.
-function stepLit(value: number, lit: boolean, dt: number): number {
+export function stepLit(value: number, lit: boolean, dt: number): number {
   return lit ? Math.min(1, value + dt / LIGHT_UP) : Math.max(0, value - dt / GO_OUT);
 }
 
@@ -785,7 +825,7 @@ export function mountWornFire(scene: Scene, def: WornFireDef, carrier: Transform
 
 // A glow's own copy of the halo (it may hang under the character, which may be disposed with its materials: the shared
 // halo must not go with it).
-function glowMaterialOf(scene: Scene, color: Color3, shader = "wornFlameHalo"): ShaderMaterial {
+export function glowMaterialOf(scene: Scene, color: Color3, shader = "wornFlameHalo"): ShaderMaterial {
   const material = new ShaderMaterial("eye-beam-glow", scene, shader, {
     attributes: ["position", "uv"],
     uniforms: ["world", "viewProjection", "color", "strength", "inner"],

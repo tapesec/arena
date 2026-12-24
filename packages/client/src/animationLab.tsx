@@ -758,7 +758,7 @@ class Stage {
   private ensureShot(instance: CharacterInstance) {
     if (this.shotOf === instance) return;
     this.shot?.dispose();
-    this.shot = createShotGesture(this.scene, this.holder, instance.bones, instance.animations.get(SHOT_CLIP));
+    this.shot = createShotGesture(this.scene, this.holder, instance.bones, instance.animations.get(SHOT_CLIP), instance.throwsWith);
     this.shotOf = instance;
   }
 
@@ -784,16 +784,17 @@ class Stage {
       root: this.holder,
       isAlive: true,
       get state() {
-        const cast = lab.holyCast && (HOLY_SPELLS.has(lab.abilityId) || FIREBALL_SPELLS.has(lab.abilityId)) ? lab.holyCast : null;
+        const cast = lab.holyCast && (HOLY_SPELLS.has(lab.abilityId) || lab.instance?.moon || FIREBALL_SPELLS.has(lab.abilityId)) ? lab.holyCast : null;
         return { castAbility: cast ? lab.abilityId : "", castElapsed: cast?.elapsed ?? 0, castDuration: cast?.duration ?? 0, castTarget: cast ? CODE_DUMMY : "", castSeq: lab.holySeq, team: 0, forced: "" };
       },
       hasEffect: () => false,
       handPosition: (out, which = "free") => {
         if (this.instance && which === "free") this.ensureShot(this.instance);
-        const hand = which === "free" ? this.shot?.hand : this.instance?.bones.get("hand_r");
+        const hand = which === "free" ? this.shot?.hand : this.instance?.bones.get(this.instance.throwsWith === "r" ? "hand_l" : "hand_r");
         if (hand && !hand.isDisposed()) return out.copyFrom(liveBonePosition(hand));
         return out.copyFrom(this.holder.getAbsolutePosition()).addInPlaceFromFloats(0, BODY_CENTER, 0);
       },
+      moonTop: (out) => this.instance?.moon?.top(out) ?? null,
     };
     const target: HolyActor & FireballActor = {
       camp: 1,
@@ -1612,7 +1613,9 @@ class Stage {
         zoneParticles: !!entry.zone?.length,
       };
       this.codeFx.play(this.abilityId, this.holder, target, tuned, undefined, this.instance);
-      if (HOLY_SPELLS.has(this.abilityId)) this.releaseHoly();
+      // The moon on its caster's back sends the heals too.
+      this.instance?.moon?.release(this.abilityId);
+      if (HOLY_SPELLS.has(this.abilityId) || this.instance?.moon) this.releaseHoly();
       if (FIREBALL_SPELLS.has(this.abilityId)) {
         const actors = this.holy();
         this.codeFx.fireball.onAbility(this.abilityId, actors.caster, actors.target);
@@ -1650,6 +1653,7 @@ class Stage {
     const casting = cycle.phase === "cast";
     if (casting && !this.holyCast) this.holySeq++;
     this.holyCast = casting ? { elapsed: cycle.time, duration: castTime } : null;
+    instance.moon?.update(casting ? this.abilityId : "", castTime > 0 ? cycle.time / castTime : 0, "");
     this.moveGuardian(dt);
     animator.update({ ...this.idleInput(), forward: this.guardMoving ? 1 : 0, castAbility: casting ? this.abilityId : "", castElapsed: casting ? cycle.time : 0, castDuration: castTime });
     instance.setStowed(casting || animator.performingAbility);

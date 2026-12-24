@@ -26,9 +26,9 @@ const TWIST: [string, number][] = [
   ["spine_02", 0.35],
   ["spine_03", 0.4],
 ];
-const AIM_BONE = "upperarm_l";
+const AIM_BONE = "upperarm";
 // How much of the clip's pose each part takes: the whole throwing arm, half the torso and head (the run keeps its sway).
-const ARM_ROOT = "clavicle_l";
+const ARM_ROOT = "clavicle";
 const TORSO = ["spine_01", "spine_02", "spine_03", "neck_01", "head"];
 const TORSO_SHARE = 0.5;
 
@@ -66,9 +66,10 @@ export interface ShotGesture {
   dispose(): void;
 }
 
-// root: the character's node (its rotation.y is its facing). Null without the clip or the bones it needs.
-export function createShotGesture(scene: Scene, root: TransformNode, bones: Map<string, TransformNode>, clip: AnimationGroup | undefined): ShotGesture | null {
-  const armRoot = bones.get(ARM_ROOT);
+// root: the character's node (its rotation.y is its facing). side: the hand that throws (a left-handed character's clip
+// is turned round, see mirrorClips.ts). Null without the clip or the bones it needs.
+export function createShotGesture(scene: Scene, root: TransformNode, bones: Map<string, TransformNode>, clip: AnimationGroup | undefined, side: "l" | "r" = "l"): ShotGesture | null {
+  const armRoot = bones.get(`${ARM_ROOT}_${side}`);
   if (!clip || !armRoot) return null;
   const arm = new Set<TransformNode>([armRoot, ...armRoot.getDescendants(false).filter((node): node is TransformNode => [...bones.values()].includes(node as TransformNode))]);
   const torso = new Set(TORSO.map((name) => bones.get(name)).filter((bone): bone is TransformNode => !!bone));
@@ -80,7 +81,7 @@ export function createShotGesture(scene: Scene, root: TransformNode, bones: Map<
     if (share > 0) tracks.push({ bone, animation, share });
   }
   const twist = TWIST.map(([name, share]) => ({ bone: bones.get(name), share })).filter((t): t is { bone: TransformNode; share: number } => !!t.bone);
-  const aimBone = bones.get(AIM_BONE) ?? null;
+  const aimBone = bones.get(`${AIM_BONE}_${side}`) ?? null;
   const touched = [...new Set([...tracks.map((t) => t.bone), ...twist.map((t) => t.bone), ...(aimBone ? [aimBone] : [])])];
   for (const bone of touched) bone.rotationQuaternion ??= Quaternion.FromEulerVector(bone.rotation);
   // Rotation of each touched bone as the animation left it, put back before the next animation step (a bone without
@@ -155,7 +156,7 @@ export function createShotGesture(scene: Scene, root: TransformNode, bones: Map<
   });
 
   return {
-    hand: bones.get("hand_l") ?? null,
+    hand: bones.get(`hand_${side}`) ?? null,
     play(next) {
       aim = next;
       startedAt = performance.now() / 1000;

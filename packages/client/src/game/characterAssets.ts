@@ -45,10 +45,12 @@ import { STAFF_CARRIES, carryStaff, type StowPlace } from "./staffCarry";
 import { SPINNING_PROPS, mountSpinningProp } from "./spinningProps";
 import { CAPES, mountCape } from "./swingingCape";
 import type { SpellLight } from "./spellLights";
-import { BODY_FIRES, EYE_BEAMS, ITEM_FIRES, ITEM_GLOWS, LAMP_BEAMS, mountEyeBeams, mountItemGlow, mountLampBeam, mountWornFire, type WornFire } from "./wornFlames";
+import { BODY_FIRES, EYE_BEAMS, ITEM_FIRES, ITEM_GLOWS, LAMP_BEAMS, TURNING_HEADS, mountEyeBeams, mountItemGlow, mountLampBeam, mountTurningHead, mountWornFire, type WornFire } from "./wornFlames";
 import { lightAsCharacter } from "./halfLight";
 import { MODEL_MOTIONS, applyModelMotion, softLanding, withStrikeHolds, GLIDING_BONES, easeBones } from "./modelMotion";
 import { createLadleGesture, type LadleGesture } from "./ladleGesture";
+import { BACK_MOONS, mountBackMoon, type BackMoon } from "./backMoon";
+import { LEFT_HANDED, mirrorClips } from "./mirrorClips";
 import { ANIMATION_EDITS, applyAnimationEdits, restRotations, type ClipEdit, type RestRotations } from "./animationEdits";
 import { TUNING } from "./tuning";
 import { GLTFLoaderAnimationStartMode } from "@babylonjs/loaders/glTF/glTFFileLoader";
@@ -677,6 +679,10 @@ export interface CharacterInstance {
   setCasting?(casting: boolean): void;
   // The jar's own way of casting (see ladleGesture.ts).
   ladle?: LadleGesture | null;
+  // The moon on its back, which its spells come out of (see backMoon.ts).
+  moon?: BackMoon | null;
+  // The hand that throws the bolts of its basic attack (the left one unless told).
+  throwsWith?: "l" | "r";
   // It glides over the ground: no footsteps.
   glides?: boolean;
   // Shows the weapons (true) or makes them vanish (false: pacified). Call it before setPlaying, which hides some.
@@ -1240,6 +1246,9 @@ export class CharacterAssets {
       }
       const itemGlow = ITEM_GLOWS[item.key.replace(/@[^@]*$/, "")];
       if (itemGlow) fires.push(mountItemGlow(this.scene, itemGlow, attach));
+      const turningHead = TURNING_HEADS[item.key.replace(/@[^@]*$/, "")];
+      const headNode = turningHead && attach.getDescendants(false).find((node) => node.name === "turning");
+      if (headNode) fires.push(mountTurningHead(this.scene, turningHead, headNode as TransformNode));
       // (Their shadows: see after the body's fires.)
     });
 
@@ -1266,6 +1275,14 @@ export class CharacterAssets {
     const lampBone = lampDef && nodes.get(lampDef.bone);
     const lamp = lampDef && lampBone ? mountLampBeam(this.scene, lampDef, lampBone, root) : null;
     if (lamp) fires.push(lamp);
+    // The moon on its back: its strap is lit and outlined with the character, the moon shines by itself.
+    const moonDef = custom ? BACK_MOONS[appearance.model.slice("custom:".length)] : undefined;
+    const moonBone = moonDef && nodes.get(moonDef.bone);
+    const moon = moonDef && moonBone ? mountBackMoon(this.scene, moonDef, moonBone, root) : null;
+    if (moon) {
+      fires.push(moon);
+      meshes.push(moon.strap);
+    }
     // The flames cast their shadow (not outlined: they are not among the character's meshes).
     for (const fire of fires) this.shadows?.cast(fire.shadowCasters);
 
@@ -1360,6 +1377,9 @@ export class CharacterAssets {
     // Ways of moving of this model (the Dawn Guardian: a still tower body, runs as a trot).
     const motion = custom ? MODEL_MOTIONS[appearance.model.slice("custom:".length)] : undefined;
     const struck = motion ? applyModelMotion(this.scene, motion, animations, relaxedAnimations(def.animations.idle), def.animations.idle, def.animations.attacks) : [];
+    // A left-handed character casts and throws with its right hand.
+    const leftHanded = custom && LEFT_HANDED.has(appearance.model.slice("custom:".length));
+    if (leftHanded) mirrorClips(this.scene, animations, bones, appearance.model);
     // Its face and chest turned up towards the game's camera (before the touch-ups: made on what is shown).
     if (!monster && this.fighters) lookUp(this.scene, animations, bones, relaxedAnimations(def.animations.idle), custom ? LOOK_UPS[appearance.model.slice("custom:".length)] : undefined);
     // A staff taller than itself, carried away from its body.
@@ -1401,7 +1421,8 @@ export class CharacterAssets {
     // Staves and scythes held in a hand go onto the back during a spell, as with the class models (see staffStow).
     const stowSpine = bones.get("spine_03");
     // Monsters keep what they hold (their own animations, not the spells' gestures).
-    const stowable = stowSpine && !monster
+    // (Nor does a back that carries a moon take a staff.)
+    const stowable = stowSpine && !monster && !moon && !carry?.casting
       ? attachments.filter((a) => /@(right|left)$/.test(a.key) && STOWED_ITEMS.test(a.key) && !instrumentNodes.has(a.node)).map((a, i) => heldItem(a.node, i))
       : [];
     // Measured now, the character at rest (no animation has played yet).
@@ -1428,6 +1449,8 @@ export class CharacterAssets {
           }
         : undefined,
       ladle,
+      moon,
+      throwsWith: leftHanded ? "r" : "l",
       glides: !!motion?.glide,
       setCasting: fires.length ? (casting) => fires.forEach((fire) => fire.setCasting?.(casting)) : undefined,
       setLit: fires.length ? (lit) => fires.forEach((fire) => fire.setLit(lit)) : undefined,

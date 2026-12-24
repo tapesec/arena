@@ -7,7 +7,7 @@ import type { Scene } from "@babylonjs/core/scene";
 
 // How a character carries a staff taller than itself (decided on 2026-12-23 for the Shadow Arcanists): the clips let the
 // hand hang along the coat, where a long staff goes through the body whatever the turn of the wrist. In the relaxed
-// clips (rest, walks, runs), the right arm is posed instead: the hand at a set place beside the body, the staff in a set
+// clips (rest, walks, runs), the arm that holds it is posed instead: the hand at a set place beside the body, the staff in a set
 // direction. The arm no longer swings, it follows the rise and fall of the chest. (The basic attack is
 // thrown by the free hand, over these clips: see shotGesture.ts.)
 type Triple = readonly [number, number, number];
@@ -25,6 +25,8 @@ export interface StowPlace {
   back: number;
 }
 export interface StaffCarry {
+  // The hand that holds it (the right one unless told); its poses are then read towards that side.
+  side?: "l" | "r";
   // The staff's direction in the hand's own frame, towards its top (see its place in appearances.json).
   axis: Triple;
   rest: CarryPose;
@@ -33,7 +35,9 @@ export interface StaffCarry {
   // and ahead to the right (the other clips were measured clear of it).
   left: CarryPose;
   right: CarryPose;
-  stow: StowPlace;
+  // The spells: on the back, or still in hand, planted while the other arm casts.
+  stow?: StowPlace;
+  casting?: CarryPose;
 }
 
 // Planted beside it, out of the hat's brim; on the move, off the ground and leaning forward.
@@ -51,6 +55,26 @@ const TALL_STAFF: StaffCarry = {
 export const STAFF_CARRIES: Record<string, StaffCarry> = {
   Ombre_Arcaniste_Chapeau: TALL_STAFF,
   Ombre_Arcaniste_Capuche: TALL_STAFF,
+  // A planetarium that turns at its top, as wide as her hair is high: further out, leaning away from it.
+  Nuee_Arcaniste: {
+    axis: [0, 0, 1],
+    rest: { hand: [0.66, 1.1, 0.24], staff: [0.2, 1, 0.08] },
+    moving: { hand: [0.74, 1.26, 0.26], staff: [0.17, 1, 0.1] },
+    left: { hand: [0.74, 1.32, 0.4], staff: [0.22, 1, -0.3] },
+    right: { hand: [0.82, 1.34, 0.2], staff: [0.22, 1, 0.2] },
+    // Across the back, the planets beside the shoulder, clear of the hair.
+    stow: { tilt: (64 * Math.PI) / 180, down: 0.06, back: 0.36 },
+  },
+  // A stout body and short arms, its crook in the left hand; never on its back, which carries a moon.
+  Ombre_Pretre_Lune: {
+    side: "l",
+    axis: [0, 0, 1],
+    rest: { hand: [0.68, 0.98, 0.3], staff: [0.05, 1, 0.02] },
+    moving: { hand: [0.74, 1.12, 0.28], staff: [-0.05, 1, 0.16] },
+    left: { hand: [0.8, 1.18, 0.4], staff: [-0.16, 1, -0.4] },
+    right: { hand: [0.86, 1.14, 0.2], staff: [0, 1, 0.2] },
+    casting: { hand: [0.86, 1.06, 0.18], staff: [0, 1, 0.06] },
+  },
 };
 
 const SAMPLES_PER_SECOND = 20;
@@ -58,7 +82,12 @@ const SAMPLES_PER_SECOND = 20;
 const ELBOW: Triple = [0.7, -0.6, -0.5];
 const LEFTWARDS = /^(Jog_Left|Jog_Bwd_L|Walk_Bwd_L)_/;
 const RIGHTWARDS = /^((Jog|Walk)_Fwd_R|Walk_R)_/;
-const ARM = ["upperarm_r", "lowerarm_r", "hand_r"] as const;
+// The same moves for a staff held in the left hand.
+const LEFTWARDS_L = /^(Jog_Right|Jog_Bwd_R|Walk_Bwd_R)_/;
+const RIGHTWARDS_L = /^((Jog|Walk)_Fwd_L|Walk_L)_/;
+// The spells' clips, for a staff that stays in hand.
+const SPELLS = /^(Spell_|Mixamo_Cast|Mixamo_Idle_03)/;
+const ARM = ["upperarm", "lowerarm", "hand"] as const;
 
 function worldOf(node: TransformNode): Matrix {
   const chain: TransformNode[] = [];
@@ -90,11 +119,13 @@ export function carryStaff(
   model: string,
   carry = STAFF_CARRIES[model],
 ) {
-  const [upper, lower, hand] = ARM.map((name) => bones.get(name));
+  if (!carry) return;
+  const holding = carry.side ?? "r";
+  const [upper, lower, hand] = ARM.map((name) => bones.get(`${name}_${holding}`));
   const [chest, left, right] = ["spine_03", "thigh_l", "thigh_r"].map((name) => bones.get(name));
   if (!upper || !lower || !hand || !chest || !left || !right) return;
-  if (!carry) return;
   const arm = [upper, lower, hand];
+  const [awayFrom, towards] = holding === "l" ? [LEFTWARDS_L, RIGHTWARDS_L] : [LEFTWARDS, RIGHTWARDS];
 
   // The character's own directions in the world, one meter of the model long.
   const forward = new Vector3();
@@ -107,7 +138,8 @@ export function carryStaff(
   const size = Vector3.TransformNormal(Vector3.Right(), worldOf(hand)).length();
   forward.normalize().scaleInPlace(size);
   const aside = Vector3.Cross(Vector3.UpReadOnly, forward);
-  if (Vector3.Dot(aside, placeOf(right).subtract(placeOf(left))) < 0) aside.scaleInPlace(-1);
+  // Towards the side that holds it.
+  if (Vector3.Dot(aside, placeOf(right).subtract(placeOf(left))) < 0 !== (holding === "l")) aside.scaleInPlace(-1);
   const inWorld = ([x, y, z]: Triple) => aside.scale(x).addInPlace(forward.scale(z)).addInPlaceFromFloats(0, y * size, 0);
   const ground = worldOf(root).getTranslation();
   const pole = inWorld(ELBOW);
@@ -133,12 +165,13 @@ export function carryStaff(
     });
     const level = heights.reduce((sum, y) => sum + y, 0) / heights.length;
 
-    const { hand: at, staff } = name === idle ? carry.rest : LEFTWARDS.test(name) ? carry.left : RIGHTWARDS.test(name) ? carry.right : carry.moving;
+    const { hand: at, staff } = SPELLS.test(name) ? (carry.casting ?? carry.rest) : name === idle ? carry.rest : awayFrom.test(name) ? carry.left : towards.test(name) ? carry.right : carry.moving;
 
+    const planted = name === idle || SPELLS.test(name);
     const keys: IAnimationKey[][] = arm.map(() => []);
     frames.forEach((frame, i) => {
       setTo(frame);
-      const wrist = ground.add(inWorld(at)).addInPlaceFromFloats(0, name === idle ? 0 : heights[i] - level, 0);
+      const wrist = ground.add(inWorld(at)).addInPlaceFromFloats(0, planted ? 0 : heights[i] - level, 0);
       const shoulder = placeOf(upper);
       const elbow = placeOf(lower);
       const [a, b] = [Vector3.Distance(shoulder, elbow), Vector3.Distance(elbow, placeOf(hand))];
@@ -171,7 +204,8 @@ export function carryStaff(
     });
   };
 
-  for (const name of relaxed) {
+  const held = !carry.casting ? relaxed : new Set([...relaxed, ...[...animations.keys()].filter((name) => SPELLS.test(name))]);
+  for (const name of held) {
     const source = animations.get(name);
     if (!source || source.to <= source.from) continue;
     const tracks = source.targetedAnimations;

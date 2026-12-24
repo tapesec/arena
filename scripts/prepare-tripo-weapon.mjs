@@ -15,6 +15,10 @@
 //           grip: where it is held (0 to 1, as generated, default 0.4).
 //   ladle:  the haft (not the longest axis: it leaves the bowl at an angle) becomes +Y, the bowl up it, its opening
 //           turned towards +Z; the whole length = size, the grip as a staff's. Prints the bowl's middle.
+//   haft (staff, hammer): the haft itself upright, when a lopsided head makes the whole lean.
+//   noglow: nothing glows (gold passes for embers).
+//   turning=H: what is above that height (0 to 1, once made) becomes a part of its own, named "turning", its origin on
+//           the haft's axis: the game turns it (see TURNING_HEADS in wornFlames.ts).
 // Dusk Priest's ladle: ladle 0.95 grip=0.3
 // Dusk Arcanist's staff: staff 1.58 stretch=0.14:0.31:1.9 stretch=0.485:0.55:1.6 grip=0.4
 import { readFileSync } from "node:fs";
@@ -26,6 +30,9 @@ import sharp from "sharp";
 const [source, out, kind, ...rest] = process.argv.slice(2);
 // "flip": the shield's face the other way (its side is read from the sign of a nearly flat axis: check it in the editor).
 const flip = rest.includes("flip");
+const upright = rest.includes("haft");
+const noglow = rest.includes("noglow");
+const turning = Number(rest.find((a) => a.startsWith("turning="))?.slice(8) ?? 0);
 const sizeArg = rest.find((a) => /^[\d.]+$/.test(a));
 const stretches = rest.filter((a) => a.startsWith("stretch=")).map((a) => a.slice(8).split(":").map(Number));
 const grip = Number(rest.find((a) => a.startsWith("grip="))?.slice(5) ?? (kind === "staff" ? 0.4 : kind === "ladle" ? 0.3 : 0.18));
@@ -33,7 +40,7 @@ const depthArg = rest.find((a) => a.startsWith("depth="));
 const depth = depthArg && Number(depthArg.slice(6));
 if (depthArg && !(depth > 0)) throw new Error("depth is in meters, above 0");
 if (depthArg && kind !== "shield") throw new Error("depth is for a shield");
-const unknown = rest.find((a) => a !== "flip" && a !== sizeArg && a !== depthArg && !/^(stretch=[\d.]+:[\d.]+:[\d.]+|grip=[\d.]+)$/.test(a));
+const unknown = rest.find((a) => !["flip", "haft", "noglow"].includes(a) && a !== sizeArg && a !== depthArg && !/^(stretch=[\d.]+:[\d.]+:[\d.]+|(grip|turning)=[\d.]+)$/.test(a));
 if (unknown) throw new Error(`unknown option: ${unknown}`);
 const size = Number(sizeArg ?? ({ hammer: 0.95, shield: 0.75, staff: 1.58, ladle: 0.95 })[kind]);
 if (!(size > 0)) throw new Error(`size: ${sizeArg}`);
@@ -102,7 +109,7 @@ if (kind !== "shield") {
   if (spread(lo, lo + band) > spread(hi - band, hi)) Y = Y.map((v) => -v);
   // Keep the turn about the haft as Tripo modelled it: the source +Z, made perpendicular to the haft.
   let side = [0, 0, 1];
-  if (kind === "ladle") {
+  if (kind === "ladle" || upright) {
     // The haft alone: the line through the middles of two slices of it, away from the bowl.
     const at = points.map((p) => dot(p, Y));
     const [low, high] = [Math.min(...at), Math.max(...at)];
@@ -113,7 +120,7 @@ if (kind !== "shield") {
     const [a, b] = [middle(0.12, 0.25), middle(0.4, 0.55)];
     Y = norm(b.map((v, k) => v - a[k]));
     // Tripo keeps it as in the picture: the bowl open towards the sky.
-    side = [0, 1, 0];
+    if (kind === "ladle") side = [0, 1, 0];
   }
   Z = norm(side.map((v, k) => v - dot(side, Y) * Y[k]));
   X = norm(cross(Y, Z));
@@ -177,9 +184,43 @@ for (const node of root.listNodes()) {
   node.setTranslation([0, 0, 0]).setRotation([0, 0, 0, 1]).setScale([1, 1, 1]);
 }
 
+// The part that turns: its faces taken out of the whole, around the haft's axis.
+if (turning) {
+  for (const node of meshNodes) {
+    for (const prim of [...node.getMesh().listPrimitives()]) {
+      const pos = prim.getAttribute("POSITION");
+      const all = Array.from({ length: pos.getCount() }, (_, i) => pos.getElement(i, [])[1]);
+      const [low, high] = [Math.min(...all), Math.max(...all)];
+      const from = low + turning * (high - low);
+      const index = prim.getIndices().getArray();
+      const [still, moving] = [[], []];
+      for (let i = 0; i < index.length; i += 3) (Math.min(all[index[i]], all[index[i + 1]], all[index[i + 2]]) >= from ? moving : still).push(index[i], index[i + 1], index[i + 2]);
+      const own = new Map([...new Set(moving)].map((v, i) => [v, i]));
+      const part = doc.createPrimitive().setMaterial(prim.getMaterial());
+      const buffer = root.listBuffers()[0];
+      for (const name of prim.listSemantics()) {
+        const source = prim.getAttribute(name);
+        const array = new Float32Array(own.size * source.getElementSize());
+        for (const [v, i] of own) {
+          const value = source.getElement(v, []);
+          if (name === "POSITION") value[1] -= from;
+          array.set(value, i * source.getElementSize());
+        }
+        part.setAttribute(name, doc.createAccessor().setType(source.getType()).setArray(array).setBuffer(buffer));
+      }
+      part.setIndices(doc.createAccessor().setType("SCALAR").setArray(new Uint32Array(moving.map((v) => own.get(v)))).setBuffer(buffer));
+      prim.setIndices(doc.createAccessor().setType("SCALAR").setArray(new Uint32Array(still)).setBuffer(buffer));
+      const head = doc.createNode("turning").setMesh(doc.createMesh("turning").addPrimitive(part)).setTranslation([0, from, 0]);
+      root.listScenes()[0].addChild(head);
+      console.log(`turning: ${moving.length / 3} faces of ${index.length / 3}, from ${from.toFixed(3)} m above the grip`);
+    }
+  }
+}
+
 // Embers: the saturated orange of the base colour, kept as the emissive map (black elsewhere).
 for (const material of root.listMaterials()) {
   material.setDoubleSided(true);
+  if (noglow) continue;
   const texture = material.getBaseColorTexture();
   if (!texture) continue;
   const { data, info } = await sharp(Buffer.from(texture.getImage())).ensureAlpha().raw().toBuffer({ resolveWithObject: true });

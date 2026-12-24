@@ -7,6 +7,7 @@ import type { BoltFx } from "./boltFx";
 import type { FxMark, FxMarks } from "./fxMarks";
 import { BODY_CENTER } from "./codeVisuals";
 import type { SpellLight } from "./spellLights";
+import { MoonFx } from "./moonFx";
 
 // The Priest's Smite and Light Step, drawn in the style of the casters' bolt (direction-artistique-sorts.md) out of
 // its bricks (BoltFx: flame, halo, star and puffs, ribbon), plus three marks on the ground of their own shaders.
@@ -43,6 +44,8 @@ export interface HolyActor {
   hasEffect(kind: "quickened" | "respawnShield"): boolean;
   // A hand: the free one, or the one holding the staff (raised as a spell is cast).
   handPosition(out: Vector3, which?: "free" | "staff"): Vector3;
+  // The top of the moon on its back, which its spells leave from instead of its hands (null: it has none).
+  moonTop?(out: Vector3): Vector3 | null;
 }
 
 // Circle of runes: an outer and an inner ring with a band of runes between them, drawn around up to progress (0 to
@@ -320,13 +323,17 @@ export class HolyFx {
   onLanding: ((actor: HolyActor) => void) | null = null;
   private lastStrikes = new Map<string, number>();
   private time = 0;
+  // The spells of the priest with a moon on its back.
+  private readonly moon: MoonFx;
   private readonly point = new Vector3();
   private readonly other = new Vector3();
 
   constructor(
     private bolts: BoltFx,
     private marks: FxMarks,
-  ) {}
+  ) {
+    this.moon = new MoonFx(bolts, marks);
+  }
 
   // Each frame: the hands, circles and marks follow the characters.
   update(dt: number, actors: Iterable<HolyActor>, byId: (id: string) => HolyActor | undefined) {
@@ -337,7 +344,10 @@ export class HolyFx {
       this.later.splice(i, 1);
       due.run();
     }
-    this.updateHands(dt, actors);
+    // (Gone through twice: the game gives an iterator, spent after one.)
+    const all = [...actors];
+    this.moon.update(dt, all);
+    this.updateHands(dt, all);
     for (let i = this.circles.length - 1; i >= 0; i--) this.updateCircle(this.circles[i], dt, byId);
     for (let i = this.rings.length - 1; i >= 0; i--) this.updateRing(this.rings[i], dt);
     for (let i = this.halos.length - 1; i >= 0; i--) this.updateHalo(this.halos[i], dt);
@@ -356,6 +366,7 @@ export class HolyFx {
   // (it sends no outcome: the enemies in its reach are found here, as the server does, before their next move).
   onAbility(abilityId: string, caster: HolyActor | undefined, target: HolyActor | undefined, around: Iterable<HolyActor> = []) {
     if (!caster) return;
+    if (caster.moonTop?.(this.point)) this.moon.onAbility(abilityId, caster, target);
     if (abilityId === "smite") this.released(caster, target);
     else if (abilityId === "lightStep") this.stepped(caster);
     else if (abilityId === "holyShockwave") this.shockwave(caster, around);
@@ -365,6 +376,7 @@ export class HolyFx {
   // Light Step heals an ally.
   onCombat(event: CombatEvent, source: HolyActor | undefined, target: HolyActor | undefined) {
     if (!target || event.dot) return;
+    this.moon.onCombat(event, source, target);
     if (event.abilityId === "smite" && strikesOf(getAbility("smite"))) {
       if (!STRIKE_OUTCOMES.has(event.kind)) return;
       // Wall-clock time: several outcomes reaching the same frame (after a hitch) are still told apart.
@@ -373,7 +385,10 @@ export class HolyFx {
       const last = this.lastStrikes.get(key);
       if (last !== undefined && now - last < SAME_STRIKE) return;
       this.lastStrikes.set(key, now);
-      this.strike(target, source);
+      // (Not before the ray of the moon has reached the sky.)
+      const wait = source?.moonTop?.(this.point) ? this.moon.wait(source) : 0;
+      if (wait > 0) this.later.push({ at: this.time + wait, run: () => target.root.isDisposed() || this.strike(target, source) });
+      else this.strike(target, source);
     } else if (event.abilityId === "lightStep" && event.kind === "heal") {
       target.root.getAbsolutePosition().addToRef(new Vector3(0, BODY_CENTER, 0), this.point);
       this.bolts.burst(PALETTE, this.point, UP.scale(-1), GLINT);
@@ -382,6 +397,7 @@ export class HolyFx {
 
   // The light the Priest's spells give off.
   lights(out: SpellLight[]) {
+    this.moon.lights(out);
     const color = this.bolts.colorOf(PALETTE);
     if (!color) return;
     for (const hand of this.hands.values()) {
@@ -418,6 +434,7 @@ export class HolyFx {
   }
 
   clear() {
+    this.moon.clear();
     for (const hand of this.hands.values()) this.dropHand(hand);
     this.hands.clear();
     for (const circle of this.circles) this.giveMark(circle.mark);
@@ -456,6 +473,8 @@ export class HolyFx {
         } else if (actor.hasEffect("quickened")) {
           wanted = QUICK_SIZE * (1 + 0.15 * Math.sin(this.time * 7));
         }
+        // It fills the moon on its back instead.
+        if (wanted > 0 && actor.moonTop?.(this.point)) wanted = 0;
       }
       let hand = this.hands.get(actor.sessionId);
       if (wanted <= 0 && !hand) continue;
@@ -550,9 +569,12 @@ export class HolyFx {
 
   // Smite goes off: the ray to the sky, and its circle waits for the strikes (drawn at once if it was not cast).
   private released(caster: HolyActor, target: HolyActor | undefined) {
-    const hand = caster.handPosition(new Vector3(), "staff").addInPlaceFromFloats(0, HAND_LIFT, 0);
-    this.bolts.streak(PALETTE, hand, hand.add(new Vector3(0, RAY_HEIGHT, 0)), RAY_RUN, { width: 0.32, tail: 0.8, hold: 0.05, fade: 0.2 });
-    this.bolts.tonguesAt(PALETTE, hand, UP);
+    // (Out of the moon on its back: see MoonFx.)
+    if (!caster.moonTop?.(this.point)) {
+      const hand = caster.handPosition(new Vector3(), "staff").addInPlaceFromFloats(0, HAND_LIFT, 0);
+      this.bolts.streak(PALETTE, hand, hand.add(new Vector3(0, RAY_HEIGHT, 0)), RAY_RUN, { width: 0.32, tail: 0.8, hold: 0.05, fade: 0.2 });
+      this.bolts.tonguesAt(PALETTE, hand, UP);
+    }
     if (!target) return;
     let circle = this.circles.find((c) => c.casterId === caster.sessionId && c.targetId === target.sessionId && !c.released);
     if (!circle) circle = this.newCircle(caster.sessionId, target.sessionId, null);

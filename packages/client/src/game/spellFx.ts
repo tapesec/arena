@@ -105,6 +105,8 @@ export const BOLT_COLORS: Record<string, Color3> = {
   // (elementalFx.ts).
   glace: new Color3(0.45, 0.82, 1),
   flamme: new Color3(1, 0.45, 0.1),
+  // The heals that fall from the sky (moonFx.ts).
+  soin: new Color3(0.25, 0.95, 0.45),
   // The body of a fire elemental: deeper than its bolts, which must stand out from it.
   elementaire: new Color3(1, 0.42, 0.08),
 };

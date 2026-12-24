@@ -1,4 +1,4 @@
-# Passation — état au 2026-12-23
+# Passation — état au 2026-12-24
 
 > À lire en début de session, puis à **mettre à jour en fin de session** (supprimer ce qui est fait, ajouter ce qui
 > reste). Ce fichier ne décrit pas le jeu : il dit où en est le travail et renvoie aux vrais documents.
@@ -28,6 +28,16 @@
 | DA des sorts (méthode, briques, vidéos Candellum et PoE2) | `direction-artistique-sorts.md` |
 | DA des personnages, planches dans `~/devProject/tripo-out/` | `direction-artistique.md` |
 | Mise en ligne, assets, mesure des performances 3v3 contre 8v8 | `deploy/README.md` |
+
+## Ombres et Nuées en jeu (2026-12-24)
+
+- **Faits, en local** : Prêtre d'Ombre à la lune (`ombre-lune`), Arcaniste et Gardien des Nuées (`nuee`), avec leurs armes.
+  Méthode dans `recette-personnages.md`, effets dans `direction-artistique-sorts.md` (« Les sorts de la lune »).
+- **Modèles pas envoyés au bucket de dev** : 3 personnages et 4 armes, plus ceux repeints le 23 (`npm run assets:push`
+  après accord ; production jamais approuvée).
+- **En cours** : Prêtre des Nuées, l'ermite assis en amazone sur un âne fantastique (`tripo-out/nuees/pretre-ane/`).
+- **Restes** : cartes du salon des skins Ombre et Nuée ; 5 armes FBX pas repeintes ; la Frappe puissante du Gardien
+  d'Ombre amène la masse sur le bouclier dans quelques poses ; pas vu de nuit ni sur un vrai téléphone.
 
 ## Retouches de DA des trois veilleurs (2026-12-23)
 

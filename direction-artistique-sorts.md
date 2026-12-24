@@ -332,6 +332,18 @@ personnages.
   lentille pour qu'elle garde ses couleurs, plus fort autour. Il s'éteint, la
   partie lumineuse de la texture comprise, quand l'objet est rangé dans le dos.
 
+## Les sorts de la lune (2026-12-24, `moonFx.ts` et `backMoon.ts`)
+
+Le Prêtre d'Ombre ne lance pas ses sorts de la main : ils sortent de la **lune qu'il porte sur le dos**.
+- **Incantation** : la lune prend la couleur du sort (or pour Châtiment, vert pour les soins), grossit de 10 % et
+  s'éclaire, son halo avec elle. Ni flamme ni lueur dans les mains.
+- **Départ** : un rayon quitte le haut de la lune **droit vers le ciel**, 0,24 s avant la fin de l'incantation, pour que
+  la suite tombe à l'heure du serveur ; la lune a un éclat, puis revient à son vert d'eau.
+- **Châtiment** : la foudre s'abat (la même que celle des autres Prêtres), jamais avant que le rayon soit arrivé en haut.
+- **Soins** (Soin, Renouveau, soin instantané, soin de groupe) : une large traînée verte **retombe** sur l'allié, avec
+  quelques traits fins autour, puis étoile, anneau au sol et lumière. Le soin de groupe tombe sur chaque allié qui regagne de la vie.
+- Une incantation coupée dans le dernier quart de seconde montre un rayon qui n'amène rien : accepté.
+
 ## Pour un nouveau sort
 
 1. Partir des mêmes briques (flamme, tête Fresnel, halo, ruban, étoile, bouffées) plutôt que de nouvelles particules.

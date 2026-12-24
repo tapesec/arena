@@ -473,14 +473,19 @@ export class PlayerVisual {
     this.frozen = [];
   }
 
-  // Where a hand is now, or else its chest: the free one (that throws the bolts, the left), or the one holding the
-  // staff (the right, raised as a spell is cast).
+  // Where a hand is now, or else its chest: the free one (that throws the bolts, the left but for the
+  // left-handed), or the one holding the staff (raised as a spell is cast).
   handPosition(out: Vector3, which: "free" | "staff" = "free"): Vector3 {
     // The jar's spells leave from its ladle.
     if (which === "staff" && this.model?.ladle?.bowlPosition(out)) return out;
-    const hand = which === "free" ? this.shot?.hand : this.model?.bones.get("hand_r");
+    const hand = which === "free" ? this.shot?.hand : this.model?.bones.get(this.model.throwsWith === "r" ? "hand_l" : "hand_r");
     if (hand && !hand.isDisposed()) return out.copyFrom(liveBonePosition(hand));
     return out.copyFrom(this.root.getAbsolutePosition()).addInPlaceFromFloats(0, BODY_CENTER, 0);
+  }
+
+  // The top of the moon it carries on its back, where its spells leave from (null: it has none).
+  moonTop(out: Vector3): Vector3 | null {
+    return this.model?.moon?.top(out) ?? null;
   }
 
   playAbility(abilityId: string) {
@@ -488,6 +493,7 @@ export class PlayerVisual {
     if (this.boss && abilityId === "krakenBolt") this.boss.shoot();
     this.animator?.ability(abilityId);
     if (this.isAlive) this.character?.ladle?.release(abilityId, castTimeOf(abilityId) <= 0);
+    if (this.isAlive) this.character?.moon?.release(abilityId);
   }
 
   // A fire elemental: where its fireballs leave from (null for the others), and its glow.
@@ -590,7 +596,7 @@ export class PlayerVisual {
       if (this.hovered) this.setHovered(this.hovered);
       // Calage des animations de compétence réglé sur la page animation-lab.html.
       this.animator = new CharacterAnimator(model.animations, model.set, TUNING[this.modelClass]);
-      if (shootsBolts(this.modelClass)) this.shot = createShotGesture(this.scene, this.root, model.bones, model.animations.get(SHOT_CLIP));
+      if (shootsBolts(this.modelClass)) this.shot = createShotGesture(this.scene, this.root, model.bones, model.animations.get(SHOT_CLIP), model.throwsWith);
       this.showCapsule(false);
     }).catch((error: unknown) => {
       // Fichier introuvable ou illisible : le joueur garde sa capsule.
@@ -705,6 +711,11 @@ export class PlayerVisual {
       if (!this.isAlive || this.hasEffect("stun") || this.hasEffect("pacified")) ladle.cancel();
       else ladle.update(this.state.castAbility, this.state.castSeq, this.state.castElapsed, this.state.castDuration);
     }
+    this.character?.moon?.update(
+      this.isAlive ? this.state.castAbility : "",
+      this.state.castDuration > 0 ? this.state.castElapsed / this.state.castDuration : 0,
+      this.isAlive && this.hasEffect("quickened") ? "smite" : "",
+    );
     this.updateGuardCone();
     // Held by a heavy blow (hitStop): the animator would start walking or idling again.
     if (performance.now() < this.frozenUntil) return;

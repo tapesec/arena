@@ -241,6 +241,10 @@ export const CUSTOM_MODELS: Record<string, string> = {
   Ombre_Arcaniste_Chapeau: "Arcaniste d’Ombre (chapeau éclipse)",
   Ombre_Arcaniste_Capuche: "Arcaniste d’Ombre (capuche)",
   Ombre_Gardien: "Gardien d’Ombre (crête)",
+  Ombre_Pretre_Lune: "Prêtre d’Ombre (lune)",
+  // The cloud people (Dawn, 2026-12-24).
+  Nuee_Arcaniste: "Arcaniste des Nuées",
+  Nuee_Gardien: "Gardien des Nuées",
   Arcaniste_DA: "Arcaniste",
   Lame_DA: "Lame",
   Pretre_DA: "Prêtre",
