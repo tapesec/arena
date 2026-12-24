@@ -46,6 +46,9 @@ export interface ModelMotion {
   // Auto-attack played from another clip of the libraries, whole body (decided on 2026-12-22 for the brazier: a heavy
   // overhead hammer blow instead of the tower's still turn), sped up or slowed down by speed. Not with towerStrike.
   attackClip?: { clip: string; speed?: number };
+  // Rides (decided on 2026-12-24 for the Dawn Priest on its donkey, see mount.ts): at rest whatever its gait, the mount
+  // does the moving, and in every clip the hips and legs stay as the model sits: only the body above them plays.
+  rides?: boolean;
 }
 
 export interface ArmSwing {
@@ -71,6 +74,7 @@ const TOWER_MOTION: ModelMotion = {
 
 // By full model (key of CUSTOM_MODELS).
 export const MODEL_MOTIONS: Record<string, ModelMotion> = {
+  Nuee_Pretre: { rigidTorso: false, rides: true },
   Gardien_Aube: TOWER_MOTION,
   Gardien_Aube_Pieces: TOWER_MOTION,
   // The Dusk Guardian's brazier: the tower's strike, but it marches heavily (the trot of the tower looked silly on it).
@@ -86,6 +90,8 @@ export const MODEL_MOTIONS: Record<string, ModelMotion> = {
 const TORSO = new Set(["pelvis", "spine_01", "spine_02", "spine_03", "spine_04", "spine_05", "neck_01", "neck_02", "Head"]);
 const ARMS = /^(clavicle|upperarm|lowerarm|hand)_[lr]$/;
 const LEGS = new Set(["thigh_l", "thigh_r", "calf_l", "calf_r", "foot_l", "foot_r", "ball_l", "ball_r"]);
+// What a rider sits with.
+const SEATED = new Set(["root", "pelvis", ...LEGS]);
 // Runs (not the walks, already short steps): the jogs, the sprint (also the Charge's stance) and the pacified run.
 const RUNS = /Jog|Sprint|Run/;
 
@@ -100,6 +106,13 @@ export function applyModelMotion(
   idle: string,
   attacks: readonly string[] = [],
 ): string[] {
+  if (motion.rides) {
+    for (const name of relaxed) if (name !== idle) playedAs(scene, animations, name, idle);
+    slumped(scene, animations);
+    for (const group of animations.values()) {
+      for (const { animation, target } of [...group.targetedAnimations]) if (SEATED.has((target as { name?: string } | null)?.name ?? "")) group.removeTargetedAnimation(animation);
+    }
+  }
   if (motion.attackClip) for (const name of attacks) replaceClip(scene, animations, name, motion.attackClip.clip, motion.attackClip.speed ?? 1);
   // The strikes first: they read the idle as the class made it (its first frame is the same once rebuilt).
   const struck = motion.towerStrike ? attacks.filter((name) => towerStrike(scene, animations, name, idle, motion.towerStrike!)) : [];
@@ -626,6 +639,49 @@ function bobbed(keys: IAnimationKey[], up: Vector3, scale: number): IAnimationKe
   const heights = keys.map((key) => Vector3.Dot(key.value as Vector3, up));
   const mean = heights.reduce((a, b) => a + b, 0) / heights.length;
   return keys.map((key, i) => ({ ...key, value: (key.value as Vector3).add(up.scale((heights[i] - mean) * (scale - 1))), inTangent: undefined, outTangent: undefined }));
+}
+
+// Dead in the saddle: a rider folds over its mount's neck, as at the worst of a great blow, and stays so (the clip of
+// someone falling flat would leave it sitting up, arms in the air).
+const FOLDS = "Hit_Knockback";
+const FOLDED = 0.15;
+const FOLD_SECONDS = 0.7;
+// The tracks already made, by track of the blow (shared by the characters of a model, as what is worked out from them).
+const folds = new WeakMap<Animation, Animation>();
+// The clip name plays the very tracks of source.
+function playedAs(scene: Scene, animations: Map<string, AnimationGroup>, name: string, source: string) {
+  const group = animations.get(source), replaced = animations.get(name);
+  if (!group || !replaced) return;
+  const made = new AnimationGroup(name, scene);
+  for (const { animation, target } of group.targetedAnimations) if (target) made.addTargetedAnimation(animation, target);
+  replaced.stop();
+  replaced.dispose();
+  animations.set(name, made);
+}
+function slumped(scene: Scene, animations: Map<string, AnimationGroup>) {
+  const source = animations.get(FOLDS), replaced = animations.get("Death01");
+  if (!source || !replaced) return;
+  const made = new AnimationGroup("Death01", scene);
+  const steps = 14;
+  for (const { animation, target } of source.targetedAnimations) {
+    if (!target) continue;
+    let next = folds.get(animation);
+    if (next) {
+      made.addTargetedAnimation(next, target);
+      continue;
+    }
+    folds.set(animation, (next = new Animation(animation.name, animation.targetProperty, animation.framePerSecond, animation.dataType, animation.loopMode)));
+    next.setKeys(
+      Array.from({ length: steps + 1 }, (_, i) => ({
+        frame: (animation.framePerSecond * FOLD_SECONDS * i) / steps,
+        value: copy(animation.evaluate(source.from + (source.to - source.from) * FOLDED * (i / steps))),
+      })),
+    );
+    made.addTargetedAnimation(next, target);
+  }
+  replaced.stop();
+  replaced.dispose();
+  animations.set("Death01", made);
 }
 
 // The clip name played as the clip source instead (a copy: the source may be played as itself elsewhere), its keys

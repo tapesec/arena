@@ -71,6 +71,23 @@ Dans cet ordre, toujours depuis l'original **non peint** (gardé dans `tripo-out
 
 **Le visage vers le haut** est automatique (`lookUp.ts`) : buste +6°, tête +14° de plus.
 
+## 6 bis. Un personnage sur une monture
+
+Exemple : le Prêtre des Nuées, en amazone sur son âne. **Trois modèles séparés** : la monture, le cavalier, l'arme. Seule
+l'apparence change : même vitesse, même zone touchée que les autres.
+
+1. **Images** (à partir de la planche choisie) : la monture seule, de trois quarts, les quatre pattes bien séparées ; le
+   cavalier **déjà assis** (demander « cuisses à l'horizontale, genoux pliés » : sinon l'image le montre debout), bras écartés,
+   mains vides ; l'arme seule, verticale.
+2. **Monture** : `rig_model` en `quadruped`. Tripo s'est trompé d'os (une patte arrière prise pour la queue) :
+   `scripts/rig-mount.mjs` ne garde que ses poids de tête, d'oreilles et de queue et refait les pattes selon leur place. Ces
+   places sont écrites pour l'âne : à revoir pour un autre animal. Le script allège aussi le modèle (8 000 triangles).
+3. **Cavalier** : `rig_model` en `biped`, puis `scripts/seat-rider.mjs` (poids des jambes au bassin, hanches tournées de côté
+   sous un buste qui regarde devant), puis `align-tripo-skeleton.mjs` **sans** `clean-arms` si les manches se trouent.
+4. **En jeu** : `MOUNT_FILES` (`spinningPropFiles.ts`), `MOUNTS` (`mount.ts` : place de la selle, petit soleil, auréole),
+   `rides: true` dans `MODEL_MOTIONS`, `steady: true` dans `STAFF_CARRIES`. Le pas et le galop sont calculés d'après la vitesse
+   réelle (`mountGait.ts`) ; à la mort, la monture se couche et le cavalier s'affaisse sur elle.
+
 ## 7. L'arme ne traverse jamais le corps
 
 - **Bâton plus grand que le personnage** : une entrée dans `STAFF_CARRIES` (`staffCarry.ts`) place la main et la
@@ -93,6 +110,7 @@ Repos, course, pas de côté, chaque sort, attaque de base, de face, de dos et �
 |---|---|---|---|
 | Prêtre d'Ombre à la lune | 1.72 | `130 185 from=0.72 full=0.86 gain=0.55` | `staff 1.95 grip=0.5 haft noglow` |
 | Arcaniste des Nuées | 2.4 | aucune | `staff 2.25 grip=0.45 haft noglow turning=0.705` |
+| Prêtre des Nuées | 1.5 assis, âne à l'échelle 1.7 | aucune | `staff 1.9 grip=0.45 haft noglow` |
 | Gardien des Nuées | 2.3 | aucune | `hammer 1.2 grip=0.22 haft noglow`, `shield 1.05 depth=0.13 noglow` |
 
 Pour les Ombres précédentes (chapeau, capuche, crête), les réglages sont dans `direction-artistique.md`.

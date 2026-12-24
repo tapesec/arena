@@ -38,6 +38,8 @@ export interface StaffCarry {
   // The spells: on the back, or still in hand, planted while the other arm casts.
   stow?: StowPlace;
   casting?: CarryPose;
+  // Held as at rest when hit, stunned or dead too (a rider: the clips of someone standing would lay it across the mount).
+  steady?: boolean;
 }
 
 // Planted beside it, out of the hat's brim; on the move, off the ground and leaning forward.
@@ -65,6 +67,17 @@ export const STAFF_CARRIES: Record<string, StaffCarry> = {
     // Across the back, the planets beside the shoulder, clear of the hair.
     stow: { tilt: (64 * Math.PI) / 180, down: 0.06, back: 0.36 },
   },
+  // Rides a donkey, its legs on the left: the crook upright on the right, clear of the donkey's side.
+  Nuee_Pretre: {
+    axis: [0, 0, 1],
+    rest: { hand: [0.62, 0.86, 0.26], staff: [0.1, 1, 0.04] },
+    moving: { hand: [0.62, 0.9, 0.26], staff: [0.12, 1, 0.1] },
+    left: { hand: [0.62, 0.9, 0.26], staff: [0.12, 1, 0.1] },
+    right: { hand: [0.62, 0.9, 0.26], staff: [0.12, 1, 0.1] },
+    // Brandished: its other arm hangs in most of the spells' clips.
+    casting: { hand: [0.6, 1.22, 0.32], staff: [0.06, 1, 0.16] },
+    steady: true,
+  },
   // A stout body and short arms, its crook in the left hand; never on its back, which carries a moon.
   Ombre_Pretre_Lune: {
     side: "l",
@@ -87,6 +100,10 @@ const LEFTWARDS_L = /^(Jog_Right|Jog_Bwd_R|Walk_Bwd_R)_/;
 const RIGHTWARDS_L = /^((Jog|Walk)_Fwd_L|Walk_L)_/;
 // The spells' clips, for a staff that stays in hand.
 const SPELLS = /^(Spell_|Mixamo_Cast|Mixamo_Idle_03)/;
+// The other clips of a class's spells, which only a rider needs to hold it through.
+const OTHER_SPELLS = /^(Mixamo_|KI_Magic)/;
+// Hit, stunned, dead.
+const STRUCK = /^(Hit_|Death01$|Sword_Block$|Idle_No_Loop$|Zombie_Idle_Loop$)/;
 const ARM = ["upperarm", "lowerarm", "hand"] as const;
 
 function worldOf(node: TransformNode): Matrix {
@@ -144,6 +161,8 @@ export function carryStaff(
   const ground = worldOf(root).getTranslation();
   const pole = inWorld(ELBOW);
   const axis = Vector3.FromArray(carry.axis);
+  const casts = (name: string) => SPELLS.test(name) || (!!carry.steady && OTHER_SPELLS.test(name));
+  const struck = (name: string) => !!carry.steady && STRUCK.test(name);
 
   const pose = (name: string, source: AnimationGroup): Animation[] => {
     const tracks = source.targetedAnimations;
@@ -165,9 +184,9 @@ export function carryStaff(
     });
     const level = heights.reduce((sum, y) => sum + y, 0) / heights.length;
 
-    const { hand: at, staff } = SPELLS.test(name) ? (carry.casting ?? carry.rest) : name === idle ? carry.rest : awayFrom.test(name) ? carry.left : towards.test(name) ? carry.right : carry.moving;
+    const { hand: at, staff } = casts(name) ? (carry.casting ?? carry.rest) : name === idle || struck(name) ? carry.rest : awayFrom.test(name) ? carry.left : towards.test(name) ? carry.right : carry.moving;
 
-    const planted = name === idle || SPELLS.test(name);
+    const planted = name === idle || casts(name) || struck(name);
     const keys: IAnimationKey[][] = arm.map(() => []);
     frames.forEach((frame, i) => {
       setTo(frame);
@@ -204,7 +223,7 @@ export function carryStaff(
     });
   };
 
-  const held = !carry.casting ? relaxed : new Set([...relaxed, ...[...animations.keys()].filter((name) => SPELLS.test(name))]);
+  const held = !carry.casting ? relaxed : new Set([...relaxed, ...[...animations.keys()].filter((name) => casts(name) || struck(name))]);
   for (const name of held) {
     const source = animations.get(name);
     if (!source || source.to <= source.from) continue;

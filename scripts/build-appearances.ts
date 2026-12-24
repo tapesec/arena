@@ -34,7 +34,7 @@ import {
   validBrightness,
 } from "../packages/client/src/game/appearance";
 import { paintPixels, tintPixels } from "../packages/client/src/game/textureTint";
-import { SPINNING_PROP_FILES } from "../packages/client/src/game/spinningPropFiles";
+import { MOUNT_FILES, SPINNING_PROP_FILES } from "../packages/client/src/game/spinningPropFiles";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const PUBLIC = path.join(ROOT, "packages/client/public");
@@ -167,14 +167,15 @@ async function buildCharacter(file: AppearanceFile, appearance: Appearance, body
   const used = new Set(items.flatMap((item) => [item.key, ...(item.playKey ? [item.playKey] : [])]));
   const modelMounts = file.mounts[appearance.model] ?? {};
   const mounts = Object.fromEntries(Object.entries(modelMounts).filter(([key]) => used.has(key)));
-  // A part that turns on top of the model (the windmill's sails): copied next to the characters, at the path the game
+  // A part that turns on top of the model (the windmill's sails), what it rides: copied next to the characters, at the path the game
   // asks for (appearances/<its file in the editor>).
-  const spinning = isCustom(appearance.model) ? SPINNING_PROP_FILES[appearance.model.slice("custom:".length)] : undefined;
+  const custom = isCustom(appearance.model) ? appearance.model.slice("custom:".length) : "";
   const extras: string[] = [];
-  if (spinning) {
-    const target = `${TARGET}/${spinning}`;
+  for (const part of [SPINNING_PROP_FILES[custom], MOUNT_FILES[custom]]) {
+    if (!part) continue;
+    const target = `${TARGET}/${part}`;
     await mkdir(path.dirname(path.join(MODELS, target)), { recursive: true });
-    await copyFile(path.join(EDITOR, spinning), path.join(MODELS, target));
+    await copyFile(path.join(EDITOR, part), path.join(MODELS, target));
     extras.push(target);
   }
   return {

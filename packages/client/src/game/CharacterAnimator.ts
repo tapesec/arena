@@ -436,7 +436,7 @@ export class CharacterAnimator {
     if (input.pacified && this.animations.has(PACIFIED_RUN)) {
       this.sprinting = false;
       // Never slower than half its pace: a slow stagger would look like the rooted walk.
-      const rate = Math.min(Math.max(speed / PACIFIED_RUN_SPEED, 0.5), MAX_GAIT_RATE);
+      const rate = this.set.mounted ? 1 : Math.min(Math.max(speed / PACIFIED_RUN_SPEED, 0.5), MAX_GAIT_RATE);
       if (Math.abs(sector) >= 3) this.play(PACIFIED_RUN, true, -rate, `${PACIFIED_RUN}:backward`);
       else this.play(PACIFIED_RUN, true, rate);
       return;
@@ -448,7 +448,7 @@ export class CharacterAnimator {
     // Rooté et encore lent, en avançant ou en reculant : marche entravée (jouée à l'envers pour reculer).
     if (walking && input.rooted && Math.abs(sector) !== 2) {
       const backward = Math.abs(sector) >= 3;
-      const rate = Math.min(speed / ROOT_WALK_SPEED, MAX_GAIT_RATE);
+      const rate = this.set.mounted ? 1 : Math.min(speed / ROOT_WALK_SPEED, MAX_GAIT_RATE);
       if (backward) this.play(ROOT_WALK, true, -rate, `${ROOT_WALK}:backward`);
       else this.play(ROOT_WALK, true, rate);
       return;
@@ -457,7 +457,7 @@ export class CharacterAnimator {
     const sprintThreshold = SPRINT_THRESHOLD * (this.sprinting ? 1 - GAIT_MARGIN : 1 + GAIT_MARGIN);
     this.sprinting = sector === 0 && speed > sprintThreshold;
     const gait = walking ? WALK[sector] : this.sprinting ? SPRINT : run;
-    this.play(gait.name, true, Math.min(speed / gait.speed, MAX_GAIT_RATE), gait.name, true);
+    this.play(gait.name, true, this.set.mounted ? 1 : Math.min(speed / gait.speed, MAX_GAIT_RATE), gait.name, true);
   }
 
   dispose() {}

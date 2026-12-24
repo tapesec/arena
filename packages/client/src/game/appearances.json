@@ -1568,6 +1568,22 @@
         ],
         "scale": 1
       }
+    },
+    "custom:Nuee_Pretre": {
+      "TwilightRift/Crosse_Soleil@right": {
+        "bone": "hand_r",
+        "position": [
+          -0.045,
+          0.105,
+          -0.27
+        ],
+        "rotation": [
+          0,
+          1.5708,
+          1.5708
+        ],
+        "scale": 1
+      }
     }
   },
   "skins": {
@@ -1779,6 +1795,25 @@
           "accessories": [],
           "armSpread": 0,
           "brightness": 1.4
+        }
+      },
+      {
+        "id": "nuee",
+        "name": "Nuée",
+        "camp": 0,
+        "appearance": {
+          "model": "custom:Nuee_Pretre",
+          "parts": [],
+          "hair": [],
+          "weapons": [
+            {
+              "item": "TwilightRift/Crosse_Soleil",
+              "slot": "right"
+            }
+          ],
+          "accessories": [],
+          "armSpread": 0,
+          "brightness": 1.05
         }
       }
     ]

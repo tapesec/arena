@@ -286,7 +286,8 @@ export class SandDust {
       const bones = actor.character?.bones;
       const left = bones?.get("foot_l");
       const right = bones?.get("foot_r");
-      walker.feet = left && right ? [left, right].map((bone) => ({ bone, low: Infinity, down: true })) : null;
+      // (A rider's feet never touch the ground: steps every so often.)
+      walker.feet = left && right && !actor.character?.ground ? [left, right].map((bone) => ({ bone, low: Infinity, down: true })) : null;
     }
     const p = actor.root.getAbsolutePosition();
     const had = walker.last !== null;

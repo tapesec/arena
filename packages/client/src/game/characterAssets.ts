@@ -42,6 +42,7 @@ import { gameCharacterFilesByClass, hasBothCamps, raceBody } from "./gameAppeara
 import { paintCells, tintImage } from "./textureTint";
 import type { Shadows } from "./shadows";
 import { STAFF_CARRIES, carryStaff, type StowPlace } from "./staffCarry";
+import { MOUNTS, mountRider } from "./mount";
 import { SPINNING_PROPS, mountSpinningProp } from "./spinningProps";
 import { CAPES, mountCape } from "./swingingCape";
 import type { SpellLight } from "./spellLights";
@@ -125,6 +126,8 @@ type Placement = Pick<WeaponMount, "bone" | "position" | "rotation">;
 
 // Animations propres à une classe (les déplacements sont communs à tous).
 export interface CharacterAnimationSet {
+  // Its gaits are its idle (a rider: its mount moves for it): played at their own pace, whatever its speed.
+  mounted?: boolean;
   idle: string;
   // Coup d'auto-attaque (une seule animation par classe ; plusieurs seraient jouées à tour de rôle).
   attacks: string[];
@@ -683,6 +686,8 @@ export interface CharacterInstance {
   moon?: BackMoon | null;
   // The hand that throws the bolts of its basic attack (the left one unless told).
   throwsWith?: "l" | "r";
+  // What stands on the ground, when the model's root hangs from something else (a rider: see mount.ts).
+  ground?: TransformNode;
   // It glides over the ground: no footsteps.
   glides?: boolean;
   // Shows the weapons (true) or makes them vanish (false: pacified). Call it before setPlaying, which hides some.
@@ -1025,6 +1030,7 @@ export class CharacterAssets {
     const monster = isMonster(appearance.model);
     const custom = isCustom(appearance.model);
     const spinning = custom ? SPINNING_PROPS[appearance.model.slice("custom:".length)] : undefined;
+    const mountDef = custom ? MOUNTS[appearance.model.slice("custom:".length)] : undefined;
     const pieceFiles = monster || custom ? [] : [...appearance.parts.map((p) => `parts/${p}.glb`), ...appearance.hair.map((h) => `hair/${h}.glb`)];
     // Textures de couleur réservées dès le départ : rendues si la création échoue. Pour chaque objet dont des cases de
     // la palette Hearthfold sont repeintes, sa palette repeinte.
@@ -1054,12 +1060,13 @@ export class CharacterAssets {
         // A missing part only loses the part, not the character.
         // In the game, next to the characters (scripts/build-appearances.ts copies it there).
         spinning ? this.load(body ? `appearances/${spinning.file}` : appearanceUrl(spinning.file)).catch(() => null) : Promise.resolve(null),
+        mountDef ? this.load(url(body ? `appearances/${mountDef.file}` : mountDef.file)).catch(() => null) : Promise.resolve(null),
       ]);
     } catch (error) {
       releaseAll();
       throw error;
     }
-    const [textures, itemTextures, base, libraries, mixamo, pieces, held, spinningAsset] = loaded;
+    const [textures, itemTextures, base, libraries, mixamo, pieces, held, spinningAsset, mountAsset] = loaded;
 
     const entries = base.instantiateModelsToScene((name) => name, false, { doNotInstantiate: true });
     const root = entries.rootNodes[0] as TransformNode;
@@ -1294,6 +1301,13 @@ export class CharacterAssets {
       cleanup.push(() => spinningProp.dispose());
     }
 
+    // What it rides, moved in code; the rider then hangs from its back.
+    if (mountDef && mountAsset) {
+      const mounted = mountRider(this.scene, mountDef, mountAsset, nodes, root, parent, CHARACTER_SCALE);
+      fires.push(mounted);
+      meshes.push(...mounted.meshes);
+    }
+
     // A cape driven in code (the windmill Guardian's), hung at rest on its bone; the feet give the facing.
     const capeDef = custom ? CAPES[appearance.model.slice("custom:".length)] : undefined;
     const capeBone = capeDef && nodes.get(capeDef.bone);
@@ -1430,7 +1444,7 @@ export class CharacterAssets {
     if (frame) for (const item of stowable) measureItem(item, frame);
     return {
       root,
-      set: def.animations,
+      set: motion?.rides ? { ...def.animations, mounted: true } : def.animations,
       meshes,
       animations,
       weapons,
@@ -1451,6 +1465,7 @@ export class CharacterAssets {
       ladle,
       moon,
       throwsWith: leftHanded ? "r" : "l",
+      ground: mountAsset ? parent : undefined,
       glides: !!motion?.glide,
       setCasting: fires.length ? (casting) => fires.forEach((fire) => fire.setCasting?.(casting)) : undefined,
       setLit: fires.length ? (lit) => fires.forEach((fire) => fire.setLit(lit)) : undefined,

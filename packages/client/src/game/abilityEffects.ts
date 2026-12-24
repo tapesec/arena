@@ -96,7 +96,7 @@ export function effectPosition(character: CharacterInstance, effect: AnimationEf
 
 // Position du point d'accroche, puis le décalage (droite, haut, avant, en mètres, dans le repère du personnage).
 function anchorPosition(character: CharacterInstance, anchor: EffectAnchor, offset: readonly number[], out: Vector3): Vector3 {
-  const frame = (character.root.parent as TransformNode | null) ?? character.root;
+  const frame = character.ground ?? (character.root.parent as TransformNode | null) ?? character.root;
   if (anchor === "hands") {
     out.setAll(0);
     for (const hand of character.hands) out.addInPlace(hand.getAbsolutePosition());

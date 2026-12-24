@@ -245,6 +245,7 @@ export const CUSTOM_MODELS: Record<string, string> = {
   // The cloud people (Dawn, 2026-12-24).
   Nuee_Arcaniste: "Arcaniste des Nuées",
   Nuee_Gardien: "Gardien des Nuées",
+  Nuee_Pretre: "Prêtre des Nuées (sur son âne)",
   Arcaniste_DA: "Arcaniste",
   Lame_DA: "Lame",
   Pretre_DA: "Prêtre",

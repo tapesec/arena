@@ -568,6 +568,55 @@
           }
         }
       }
+    },
+    {
+      "id": "nuee",
+      "name": "Nuée",
+      "camp": 0,
+      "character": {
+        "appearance": {
+          "model": "custom:Nuee_Pretre",
+          "parts": [],
+          "hair": [],
+          "weapons": [
+            {
+              "item": "TwilightRift/Crosse_Soleil",
+              "slot": "right"
+            }
+          ],
+          "accessories": [],
+          "brightness": 1.05
+        },
+        "body": "appearances/pretre-1-nuee.glb",
+        "items": [
+          {
+            "key": "TwilightRift/Crosse_Soleil@right",
+            "file": "appearances/items/weapons/TwilightRift/Crosse_Soleil.glb",
+            "socket": {
+              "bone": "hand_r"
+            }
+          }
+        ],
+        "mounts": {
+          "TwilightRift/Crosse_Soleil@right": {
+            "bone": "hand_r",
+            "position": [
+              -0.045,
+              0.105,
+              -0.27
+            ],
+            "rotation": [
+              0,
+              1.5708,
+              1.5708
+            ],
+            "scale": 1
+          }
+        },
+        "extras": [
+          "appearances/custom/Nuee_Pretre_Ane.glb"
+        ]
+      }
     }
   ]
 }

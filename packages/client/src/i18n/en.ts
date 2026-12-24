@@ -232,6 +232,7 @@ export const en = {
   "skin.pretre.bocal": "Jar",
   "skin.pretre.ombre-lune": "Shadow (moon)",
   "skin.arcaniste.nuee": "Cloud",
+  "skin.pretre.nuee": "Cloud",
   "skin.gardien.nuee": "Cloud",
   "lobby.yourTeam": "Your team",
   "lobby.you": "you",

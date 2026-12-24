@@ -6477,6 +6477,18 @@
       ]
     },
     {
+      "id": "TwilightRift/Crosse_Soleil",
+      "pack": "Twilight Rift",
+      "name": "Crosse_Soleil",
+      "file": "weapons/TwilightRift/Crosse_Soleil.glb",
+      "colors": [
+        {
+          "id": "m:tripo_mat_01a2a55f-d34d-70f7-93c7-d6e519cea228",
+          "color": "#ffffff"
+        }
+      ]
+    },
+    {
       "id": "TwilightRift/Baton_Planetaire",
       "pack": "Twilight Rift",
       "name": "Baton_Planetaire",

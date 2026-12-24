@@ -227,6 +227,7 @@ export const fr: Record<TextKey, string> = {
   "skin.pretre.bocal": "Bocal",
   "skin.pretre.ombre-lune": "Ombre (lune)",
   "skin.arcaniste.nuee": "Nuée",
+  "skin.pretre.nuee": "Nuée",
   "skin.gardien.nuee": "Nuée",
   "lobby.yourTeam": "Votre équipe",
   "lobby.you": "vous",

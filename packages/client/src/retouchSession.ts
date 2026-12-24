@@ -183,10 +183,11 @@ export class RetouchSession {
     private onPick: (bone: string) => void,
   ) {
     const seen = new Set<TransformNode>();
+    // (Not the joints of what it rides, moved in code.)
     for (const mesh of instance.meshes) {
       for (const bone of mesh.skeleton?.bones ?? []) {
         const node = bone.getTransformNode();
-        if (node && !seen.has(node) && !HIDDEN_BONES.test(node.name)) seen.add(node);
+        if (node && instance.bones.get(node.name) === node && !seen.has(node) && !HIDDEN_BONES.test(node.name)) seen.add(node);
       }
     }
     this.bones = [...seen];

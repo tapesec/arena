@@ -14,7 +14,7 @@
   de skins y manquent, dont les 2 du Phare ; plus les 2 du Bocal). Bocal envoyé aussi le 2026-12-23.
 - Serveurs de dev : `npm run dev:server` (2567) et `npm run dev:client` (5173). Labo des sorts :
   `http://localhost:5173/animation-lab.html`.
-- Tests : serveur 333/333, client 135/135, shared 42/42 (`npm test -w packages/<paquet>`).
+- Tests : serveur 333/333, client 150/151 (le manifeste des assets, voir plus haut), shared 42/42 (`npm test -w packages/<paquet>`).
 - Calibrage des bots du 3v3 : `npx tsx scripts/calibrate-skirmish-bots.mts <niveau> [matchs] [niveau adverse]`
   (20 matchs au moins par mesure, sinon c'est surtout du hasard).
 
@@ -31,11 +31,11 @@
 
 ## Ombres et Nuées en jeu (2026-12-24)
 
-- **Faits, en local** : Prêtre d'Ombre à la lune (`ombre-lune`), Arcaniste et Gardien des Nuées (`nuee`), avec leurs armes.
+- **Faits, en local** : Prêtre d'Ombre à la lune (`ombre-lune`), Arcaniste, Gardien et Prêtre des Nuées (`nuee`), avec leurs
+  armes. Le Prêtre monte un âne en amazone (`mount.ts`, « 6 bis » de la recette).
   Méthode dans `recette-personnages.md`, effets dans `direction-artistique-sorts.md` (« Les sorts de la lune »).
-- **Modèles pas envoyés au bucket de dev** : 3 personnages et 4 armes, plus ceux repeints le 23 (`npm run assets:push`
+- **Modèles pas envoyés au bucket de dev** : 4 personnages, l'âne et 5 armes, plus ceux repeints le 23 (`npm run assets:push`
   après accord ; production jamais approuvée).
-- **En cours** : Prêtre des Nuées, l'ermite assis en amazone sur un âne fantastique (`tripo-out/nuees/pretre-ane/`).
 - **Restes** : cartes du salon des skins Ombre et Nuée ; 5 armes FBX pas repeintes ; la Frappe puissante du Gardien
   d'Ombre amène la masse sur le bouclier dans quelques poses ; pas vu de nuit ni sur un vrai téléphone.
 
