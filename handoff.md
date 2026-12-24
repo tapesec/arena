@@ -6,13 +6,12 @@
 ## Où en est le dépôt
 
 - Branche **`guardian-catalogue`** : 3v3 seul à l'accueil, une apparence par classe et par camp, ménage du code
-  (2026-12-24). Pas de PR ouverte ; `main` est la branche des PR.
-- **Assets** : bucket de développement et CDN de production à jour (2026-12-24, 296 fichiers). Le jeu en ligne ne change
-  qu'à la fusion dans `main`.
+  (2026-12-24). PR #92 vers `main`, fusion approuvée par le concepteur.
+- **Assets** : bucket de développement et CDN de production à jour (2026-12-24, 296 fichiers). Le jeu en ligne change à
+  la fusion dans `main`.
 - Serveurs de dev : `npm run dev:server` (2567) et `npm run dev:client` (5173). Labo des sorts :
   `http://localhost:5173/animation-lab.html`.
 - Tests : serveur 334/334, client 156/156, shared 42/42 (`npm test -w packages/<paquet>`).
-  Un test de bot est aléatoire (« Lame : elle achève un ennemi presque mort », environ 1 échec sur 10, déjà avant le 24).
 - Calibrage des bots du 3v3 : `npx tsx scripts/calibrate-skirmish-bots.mts <niveau> [matchs] [niveau adverse]`
   (20 matchs au moins par mesure, sinon c'est surtout du hasard).
 
@@ -113,7 +112,4 @@
 - **Poids de l'accueil** (fait le 2026-12-24) : la carte du 8v8 n'est plus dans le premier paquet JavaScript (629 → 319 Ko
   compressés). Le client part d'une version allégée (`lightMatchMap` dans `vite.config.ts`) et télécharge le reste
   (`matchMap.ts`) pour un 8v8, la grande carte du tutoriel et les pages de réglage. Le serveur lit toujours le fichier entier.
-- Test instable côté serveur : « Lame : elle achève un ennemi presque mort tout près avant sa cible habituelle »
-  échoue de temps en temps (aléatoire, sans lien avec les derniers changements).
 - Images du site (cartes, illustration d'accueil) à passer par le bucket S3 avec empreinte, plus tard.
-- Ouvrir la PR de `guardian-catalogue` quand le concepteur le demande.

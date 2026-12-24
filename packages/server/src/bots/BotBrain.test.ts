@@ -502,7 +502,8 @@ describe("Bots : décisions par scores", () => {
     const hp = mourant.state.hp;
     sim2.combat.setTarget(joueur.id, cible.id);
     sim2.order("assist", joueur);
-    sim2.run(4);
+    // Only until that target falls: a quick kill leaves time to turn to the dying one, as it should.
+    sim2.run(4, () => !cible.alive);
     assert.ok(cible.state.hp < cible.state.maxHp, "la cible du joueur n'a pas été frappée");
     assert.equal(mourant.state.hp, hp);
   });
