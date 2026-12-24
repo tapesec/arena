@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { barAbilities, getAbility, getClass, ORDERS, type ClassId } from "@arena/shared";
 import { abilityColor, abilityIcon } from "./abilityBar";
-import { abilityName, className, moveKeys, t, type TextKey } from "./i18n";
+import { abilityName, className, moveKeys, t } from "./i18n";
 import { OrderWheelGraphic } from "./OrderWheelGraphic";
 import { useHudStore } from "./store";
 import { readItem, writeItem } from "./storage";

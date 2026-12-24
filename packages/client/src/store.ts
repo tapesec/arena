@@ -39,7 +39,7 @@ export interface EffectFrame {
   source: string;
 }
 
-export interface UnitFrame {
+interface UnitFrame {
   name: string;
   className: string;
   hp: number;
@@ -141,14 +141,14 @@ export interface MinimapFrame {
 }
 
 // Annonce du Kraken (retour au fond, défaite) : texte, et couleur (ally : bonne nouvelle pour son camp).
-export interface BossNotice {
+interface BossNotice {
   text: string;
   tone: "ally" | "enemy" | "boss";
   at: number;
 }
 
 // Annonce d'une zone prise ou ramenée à neutre.
-export interface ZoneNotice {
+interface ZoneNotice {
   zone: number;
   // Prise (le camp « by » la tient désormais) ou neutralisée.
   taken: boolean;
@@ -337,7 +337,7 @@ interface HudState {
   setTutorialOpen: (open: boolean) => void;
   actions: GameActions | null;
   joinGame: () => void;
-  // Lance le tutoriel (bouton de l'accueil, ou d'office à la première visite).
+  // Lance le tutoriel (?tutorial en développement ; l'accueil ne le propose plus, voir HomeScreen).
   startTraining: (origin: TrainingOrigin) => void;
   leaveGame: () => void;
   setStatus: (status: ConnectionStatus, error?: string) => void;

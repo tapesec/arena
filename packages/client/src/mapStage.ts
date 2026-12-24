@@ -45,7 +45,7 @@ import { createLights, createSky, GROUND_TEXTURES } from "./game/environment";
 import { GROUND_LAMPS, GROUND_PAINT_TEXTURES, GroundPaintMaterial, type GroundLamp } from "./game/groundPaintMaterial";
 import { GroundPaintGrid, unionRect, type Brush, type PaintPatch, type PaintRect } from "./groundPaint";
 import { rimScatterItems, scatter } from "./scatter";
-import { HeightGrid, MAX_HEIGHT, unionHeightRect, type HeightPatch, type HeightRect, type SculptBrush } from "./terrainSculpt";
+import { HeightGrid, MAX_HEIGHT, type HeightPatch, type HeightRect, type SculptBrush } from "./terrainSculpt";
 import { centerOf, MapDocument, round, type Change, type MapDraft } from "./mapEditing";
 import { CharacterAssets } from "./game/characterAssets";
 import { applyBankLight, BANK, bankAt, computeBanks } from "./bankLighting";
@@ -322,8 +322,6 @@ const STANDS_BLEND = 1.6;
 // Ground lamps kept for the light of spells (the others go to the nearest lamps of the map), and how much a spell
 // lights the ground by day and at night.
 const SPELL_LAMPS = 6;
-// An ambient light farther than this from what the camera looks at (m) does not take the place of a lamp of the map.
-const AMBIENT_RANGE = 30;
 const SPELL_GLOW_DAY = 0.35;
 const SPELL_GLOW_NIGHT = 1.1;
 // Bank of a map without banks (a sky arena), for the particles: that of none of them.
@@ -1966,7 +1964,7 @@ export class MapStage {
     if (!sculpting || !at || !this.heightGrid || dt <= 0) return;
     let brush = this.sculptBrush;
     if (sculpting.invert && (brush.mode === "raise" || brush.mode === "lower")) brush = { ...brush, mode: brush.mode === "raise" ? "lower" : "raise" };
-    sculpting.rect = unionHeightRect(sculpting.rect, this.heightGrid.sculpt(at.x, at.z, brush, dt, sculpting.target));
+    sculpting.rect = unionRect(sculpting.rect, this.heightGrid.sculpt(at.x, at.z, brush, dt, sculpting.target));
     this.markRelief();
   }
 
@@ -3602,12 +3600,9 @@ export class MapStage {
       }
       // The spells under way, the strongest first, light the ground more where it is dark.
       const glow = (x: number, z: number) => SPELL_GLOW_DAY + (SPELL_GLOW_NIGHT - SPELL_GLOW_DAY) * this.nightAt(x, z);
-      // The ambient ones (a lighthouse's) after them, the nearest to what the camera looks at first.
-      const fromFocus = (light: SpellLight) => (this.lampsAt ? Math.hypot(light.x - this.lampsAt.x, light.z - this.lampsAt.z) : 0);
       const lit = spells
         ? this.spellLights
-            .filter((light) => !light.ambient || fromFocus(light) < AMBIENT_RANGE)
-            .sort((a, b) => Number(a.ambient ?? false) - Number(b.ambient ?? false) || (a.ambient ? fromFocus(a) - fromFocus(b) : b.intensity - a.intensity))
+            .sort((a, b) => b.intensity - a.intensity)
             .slice(0, SPELL_LAMPS)
             .map((light) => ({ x: light.x, z: light.z, radius: light.radius, intensity: light.intensity * glow(light.x, light.z), color: light.color }))
         : [];

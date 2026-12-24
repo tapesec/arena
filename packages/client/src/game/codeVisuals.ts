@@ -69,7 +69,7 @@ export const VISUALS: Record<string, CodeVisual> = {
 export const AREA_REVIVE: CodeVisual = { ground: ["resurrectRain"], beam: true };
 
 // Visuel du code sur chaque cible touchée : pour une résurrection de zone, celui de chaque allié relevé.
-export function impactVisualOf(abilityId: string): CodeVisual | undefined {
+function impactVisualOf(abilityId: string): CodeVisual | undefined {
   const ability = getAbility(abilityId);
   return ability && revivesInArea(ability) ? AREA_REVIVE : VISUALS[abilityId];
 }
@@ -86,7 +86,7 @@ export const OWN_AFFLICTION = new Set(["burn"]);
 
 // Hauteur (au-dessus des pieds) du milieu du corps, où apparaissent les impacts, et de la tête des personnages.
 export const BODY_CENTER = 1.1;
-export const HEAD_HEIGHT = 2.35;
+const HEAD_HEIGHT = 2.35;
 // Hauteur des indicateurs du code (« Zzz », « !!! »), au-dessus du nom (WorldOverlay).
 const INDICATOR_HEIGHT = 3.1;
 

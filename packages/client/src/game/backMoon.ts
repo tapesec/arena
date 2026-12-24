@@ -10,8 +10,9 @@ import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
-import { spellTint } from "./ladleGesture";
-import { glowMaterialOf, stepLit, type FireTint, type WornFire } from "./wornFlames";
+import { refreshWorld } from "./bones";
+import { spellTint, tintOf, type SpellTint } from "./spellTints";
+import { glowMaterialOf, stepLit, type WornLight } from "./wornLights";
 
 // The moon the Shadow Priest carries on its back, held by a leather strap (decided on 2026-12-24): its spells come out of
 // it, not out of its hands. While one is cast, the moon takes the color of the spell, swells and brightens; as it leaves,
@@ -25,14 +26,12 @@ export interface BackMoonDef {
   // How far the strap leans from level, across the back (radians).
   strap: number;
   // Its colors while no spell is cast.
-  tint: FireTint;
+  tint: SpellTint;
 }
-
-const tint = (color: string, deep: string, light: [number, number, number]): FireTint => ({ color: Color3.FromHexString(color), tip: Color3.FromHexString(deep), light: new Color3(...light) });
 
 // By full model (key of CUSTOM_MODELS).
 export const BACK_MOONS: Record<string, BackMoonDef> = {
-  Ombre_Pretre_Lune: { bone: "spine_03", at: [-0.2, 1.41, -0.64], radius: 0.44, strap: -0.5, tint: tint("#a8f0dc", "#4fae9d", [0.6, 1, 0.88]) },
+  Ombre_Pretre_Lune: { bone: "spine_03", at: [-0.2, 1.41, -0.64], radius: 0.44, strap: -0.5, tint: tintOf("#a8f0dc", "#4fae9d", [0.6, 1, 0.88]) },
 };
 
 Effect.ShadersStore.backMoonVertexShader = `
@@ -97,7 +96,7 @@ void main() {
   gl_FragColor = vec4(tone * (0.94 + 0.12 * lit), 1.0);
 }`;
 
-export interface BackMoon extends WornFire {
+export interface BackMoon extends WornLight {
   // The parts lit and outlined with the character (the strap), and the moon itself.
   readonly strap: AbstractMesh;
   readonly ball: AbstractMesh;
@@ -134,7 +133,7 @@ const STRAP_COLOR = Color3.FromHexString("#5b3a26").toLinearSpace();
 // The character at rest, its world matrices up to date; root: the model's root.
 export function mountBackMoon(scene: Scene, def: BackMoonDef, bone: TransformNode, root: TransformNode): BackMoon {
   const own = def.tint;
-  const now: FireTint = { color: own.color.clone(), tip: own.tip.clone(), light: own.light.clone() };
+  const now: SpellTint = { color: own.color.clone(), tip: own.tip.clone(), light: own.light.clone() };
   const anchor = new TransformNode("back-moon", scene);
   // Upright and turned as the character at rest, then rigid on the bone.
   anchor.parent = root;
@@ -217,7 +216,7 @@ export function mountBackMoon(scene: Scene, def: BackMoonDef, bone: TransformNod
     return Math.abs(scale.y);
   };
   const place = (out: Vector3) => {
-    for (const node of [bone, anchor]) refresh(node);
+    for (const node of [bone, anchor]) refreshWorld(node);
     return out.copyFrom(anchor.getAbsolutePosition());
   };
 
@@ -273,11 +272,4 @@ export function mountBackMoon(scene: Scene, def: BackMoonDef, bone: TransformNod
       strapMaterial.dispose();
     },
   };
-}
-
-// World matrices up to date from the top of the chain (see refreshChain in shotGesture.ts).
-function refresh(node: TransformNode) {
-  const parent = node.parent as TransformNode | null;
-  if (parent) refresh(parent);
-  node.computeWorldMatrix(true);
 }

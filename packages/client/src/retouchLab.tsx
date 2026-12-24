@@ -5,8 +5,8 @@ import { CLASS_LIST, CLASSES, getAbility, type ClassId } from "@arena/shared";
 import { SHOT_CLIP } from "./game/shotGesture";
 import { shootsBolts } from "./game/spellFx";
 import { TUNING } from "./game/tuning";
-import { usedAnimations } from "./game/CharacterAnimator";
-import { CHARACTERS, type CharacterInstance } from "./game/characterAssets";
+import { playedAnimations } from "./game/CharacterAnimator";
+import { CLASS_ANIMATIONS, type CharacterInstance } from "./game/characterAssets";
 import { BODY_BONE, FINGER_BONES, IK_ENDS, LOOK_BONES, type RetouchSession } from "./retouchSession";
 
 // « Retouche » tab of animation-lab.html: a clip of the chosen model played by hand, its bones turned at chosen
@@ -79,7 +79,7 @@ const BONE_NAMES: [RegExp, string, "m" | "f" | "p"][] = [
   [/^root$/, "racine", "f"],
 ];
 
-export function boneLabel(bone: string): string {
+function boneLabel(bone: string): string {
   const side = /_l$/.test(bone) ? "l" : /_r$/.test(bone) ? "r" : "";
   for (const [pattern, name, gender] of BONE_NAMES) {
     const match = bone.match(pattern);
@@ -134,10 +134,10 @@ export function RetouchPanel({ classId, camp, campNames, setClass, session, inst
   const clips = useMemo(() => (instance ? [...instance.animations.keys()].sort() : []), [instance]);
   const matches = (text: string) => text.toLowerCase().includes(filter.toLowerCase());
   const themes = useMemo(() => {
-    const set = CHARACTERS[classId]?.animations;
+    const set = CLASS_ANIMATIONS[classId];
     if (!set) return [];
     const has = new Set(clips);
-    return usedAnimations(set, {
+    return playedAnimations(set, {
       abilityName: (id) => getAbility(id)?.name ?? id,
       classAbilities: CLASSES[classId]?.abilities,
       tuning: TUNING[classId],
@@ -263,12 +263,8 @@ export function RetouchPanel({ classId, camp, campNames, setClass, session, inst
       writeClip(clip, { bones });
     };
     live.hooks = {
-      // A bone without points of its own may still be turned by the model (a strike holding the idle's touch-ups,
-      // see withStrikeHolds): its turn now is that one.
       current: (bone) => {
-        const own = keysOf(bone);
-        const clip = live.clip;
-        const keys = !own.length && clip && instance?.editFor ? (instance.editFor(clip, editsRef.current.models[model]?.[clip])?.bones[bone] ?? []) : own;
+        const keys = keysOf(bone);
         return keys.find((key) => Math.abs(key.t - live.time) < step / 2)?.r ?? editAnglesAt([...keys].sort((x, y) => x.t - y.t), live.time, live.length, looping());
       },
       write: (bone, r) => live.hooks?.writeMany([[bone, r]]),

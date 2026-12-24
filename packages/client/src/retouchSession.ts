@@ -11,6 +11,7 @@ import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { UtilityLayerRenderer } from "@babylonjs/core/Rendering/utilityLayerRenderer";
 import type { Scene } from "@babylonjs/core/scene";
+import { refreshWorld } from "./game/bones";
 import { clipTiming, editedClip, type ClipEdit } from "./game/animationEdits";
 import type { CharacterInstance } from "./game/characterAssets";
 
@@ -280,8 +281,7 @@ export class RetouchSession {
   }
 
   // The clip rebuilt with its touch-ups (none: the clip as it was). The clip as it was is kept in editSources.
-  setEdit(clip: string, written: ClipEdit | undefined) {
-    const edit = this.instance.editFor ? this.instance.editFor(clip, written) : written;
+  setEdit(clip: string, edit: ClipEdit | undefined) {
     const sources = this.instance.editSources;
     const current = this.instance.animations.get(clip);
     if (this.disposed || !sources || !current) return;
@@ -498,13 +498,6 @@ export class RetouchSession {
     return [drag.bone.name, angles];
   }
 
-  // World matrices of a node and its ancestors, from the top (a parent's cached matrix may hold an older pose).
-  private refresh(node: TransformNode) {
-    const chain: TransformNode[] = [];
-    for (let n: TransformNode | null = node; n; n = n.parent as TransformNode | null) chain.unshift(n);
-    for (const n of chain) n.computeWorldMatrix(true);
-  }
-
   // The arrows of the handle: what they move depends on the controller.
   private arrowsStart = () => {
     if (this.handleMode === "move") this.ikStart();
@@ -535,7 +528,7 @@ export class RetouchSession {
     const parent = upper?.parent as TransformNode | null;
     if (!upper || !lower || !parent) return null;
     this.holdFrame();
-    this.refresh(end);
+    refreshWorld(end);
     return {
       upper: this.dragBone(upper),
       lower: this.dragBone(lower),
@@ -639,7 +632,7 @@ export class RetouchSession {
     const neck = this.node("neck_01");
     const neckParent = neck?.parent as TransformNode | null;
     this.holdFrame();
-    this.refresh(head);
+    refreshWorld(head);
     const headPosition = head.getAbsolutePosition().clone();
     this.handle.position.copyFrom(this.lookTarget());
     this.handle.computeWorldMatrix(true);
@@ -687,7 +680,7 @@ export class RetouchSession {
     const parent = bone?.parent as TransformNode | null;
     if (!bone || !parent || !this.hooks || this.showOriginal || !this.clip) return;
     this.holdFrame();
-    this.refresh(bone);
+    refreshWorld(bone);
     this.handle.position.copyFrom(bone.getAbsolutePosition());
     this.handle.computeWorldMatrix(true);
     this.bodyDrag = { start: this.handle.position.clone(), offset: this.hooks.offset(bone.name), parentInverse: Matrix.Invert(parent.getWorldMatrix()) };
@@ -736,7 +729,7 @@ export class RetouchSession {
     if (!bone || !this.hooks || this.showOriginal || !this.clip) return;
     // The pose (and the handle) taken at the frame the point goes to.
     this.holdFrame();
-    this.refresh(bone);
+    refreshWorld(bone);
     const rotation = new Quaternion();
     bone.getWorldMatrix().decompose(undefined, rotation, this.handle.position);
     this.handle.rotationQuaternion!.copyFrom(rotation);

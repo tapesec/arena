@@ -6,7 +6,7 @@ import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
-import { loweredForLookUp, lookUp } from "./lookUp";
+import { lookUp } from "./lookUp";
 
 // A small skeleton facing +z (its bones turned any way, as real ones), under a mirrored root or not.
 function character(mirrored: boolean) {
@@ -65,11 +65,6 @@ for (const mirrored of [false, true]) {
     scene.getEngine().dispose();
   });
 }
-
-test("a look lowered for the head that turns up points where it did", () => {
-  const [, y, z] = loweredForLookUp([0, 0, 1], { chest: 6, head: 14 });
-  assert.ok(Math.abs((Math.atan2(y, z) * 180) / Math.PI + 20) < 1e-9);
-});
 
 test("a rider's chest and head turn aside too, in every clip, and its arms go with the chest", () => {
   const { scene, bones, animations } = character(false);

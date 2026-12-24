@@ -127,7 +127,7 @@ export function canHaveProjectile(abilityId: string): boolean {
 // Réaction de la cible à l'impact : la portion start → end (secondes dans l'animation) jouée à la vitesse rate.
 export type TargetReaction = AbilityClip;
 
-export interface ImpactVisual {
+interface ImpactVisual {
   reaction?: TargetReaction;
   effects: AnimationEffect[];
 }

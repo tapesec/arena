@@ -15,7 +15,7 @@ import { availableMusic, MUSIC_TRACKS } from "./ambienceAudio";
 import { PATH_STYLES, type PathStyle } from "./pathTrace";
 import { MapStage, BRUSH_MIN, BRUSH_MAX, PACK_LABELS, DRAFT_KEY, type EditState, COLLISION_LABELS, CATALOG, scatterKey, MAP_FILE, EDITED_MAP, EDITABLE_MAPS, type EditableMap, CLASS_LIST, CATALOG_ITEMS, type MapStats, wrapAngle, START_RADIUS, START_COLORS, CONTROL_COLORS, type MapTool, type GizmoMode, FOG_MIN, FOG_MAX, FOG_DEFAULT, EMITTER_LABELS, DEFAULT_SCULPT, DEFAULT_BRUSH, type CatalogItem } from "./mapStage";
 
-export function readDraft(): MapDraft | null {
+function readDraft(): MapDraft | null {
   try {
     const text = window.localStorage.getItem(DRAFT_KEY);
     return text ? (JSON.parse(text) as MapDraft) : null;

@@ -8,7 +8,7 @@ import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
-import type { WornFire } from "./wornFlames";
+import type { WornLight } from "./wornLights";
 
 // The clouds the people of the Clouds wear (hair, the old Priest's beard) are alive (2026-12-24): three bones of their
 // own, one above the other (scripts/cloud-hair-bones.mjs), lag behind the moves like something light and swell slowly;
@@ -111,7 +111,7 @@ void main() {
 }`;
 
 // Moves the cloud of a character and lights it. parent: what the game moves (its speed is read from it).
-export function mountCloudSway(scene: Scene, def: CloudSwayDef, nodes: ReadonlyMap<string, TransformNode>, body: readonly AbstractMesh[], parent: TransformNode): WornFire | null {
+export function mountCloudSway(scene: Scene, def: CloudSwayDef, nodes: ReadonlyMap<string, TransformNode>, body: readonly AbstractMesh[], parent: TransformNode): WornLight | null {
   const bones = [1, 2, 3].map((i) => nodes.get(`cloud_${i}`)).filter((bone): bone is TransformNode => !!bone);
   if (bones.length !== 3) return null;
   const chain = bones.map((bone) => {
@@ -200,7 +200,6 @@ export function mountCloudSway(scene: Scene, def: CloudSwayDef, nodes: ReadonlyM
   });
 
   return {
-    shadowCasters: [],
     setNight: (value) => {
       night = value;
     },
@@ -213,7 +212,6 @@ export function mountCloudSway(scene: Scene, def: CloudSwayDef, nodes: ReadonlyM
     setCasting: (value) => {
       casting = value;
     },
-    lights: () => {},
     dispose: () => {
       observer.remove();
       glints?.dispose(false, true);

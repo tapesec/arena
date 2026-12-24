@@ -3,9 +3,9 @@
 // Apart from Babylon, so that it can be tested.
 
 export const LEGS = ["front_l", "front_r", "hind_l", "hind_r"] as const;
-export type Leg = (typeof LEGS)[number];
+type Leg = (typeof LEGS)[number];
 
-export interface LegPose {
+interface LegPose {
   thigh: number;
   shin: number;
   hoof: number;

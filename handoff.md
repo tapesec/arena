@@ -5,13 +5,12 @@
 
 ## Où en est le dépôt
 
-- Branche **`guardian-catalogue`**, dernier commit : les skins du Gardien (Moulin, Brasero), **pas poussée**. `main`
-  est la branche des PR.
-- Copie de travail propre au moment de la passation.
-- **Assets** : le bucket de dev est à jour (`npm run assets:push` fait le 2026-12-23 : Moulin, Brasero, Phare, armes, `UAL2.glb`
-  avec `Sword_Heavy_B`). **Reste le CDN de production** : `npm run deploy-assets` puis commiter
-  `assets-manifest.json`, quand on publiera ; d'ici là, le test client « Manifeste des assets » échoue (7 fichiers
-  de skins y manquent, dont les 2 du Phare ; plus les 2 du Bocal). Bocal envoyé aussi le 2026-12-23.
+- Branche **`guardian-catalogue`** : 3v3 seul à l'accueil, une apparence par classe et par camp, ménage du code
+  (2026-12-24). Pas de PR ouverte ; `main` est la branche des PR.
+- **Assets** : **bucket de développement pas encore à jour** (session AWS expirée le 2026-12-24) : `aws login --profile
+  lionnel-perso`, puis `npm run assets:push`. **Reste aussi le CDN de production** :
+  `npm run deploy-assets` puis commiter `assets-manifest.json`, quand on publiera (pas encore approuvé) ; d'ici là, le
+  test client « Manifeste des assets » échoue.
 - Serveurs de dev : `npm run dev:server` (2567) et `npm run dev:client` (5173). Labo des sorts :
   `http://localhost:5173/animation-lab.html`.
 - Tests : serveur 334/334, client 155/156 (le manifeste des assets, voir plus haut), shared 42/42 (`npm test -w packages/<paquet>`).
@@ -30,85 +29,24 @@
 | DA des personnages, planches dans `~/devProject/tripo-out/` | `direction-artistique.md` |
 | Mise en ligne, assets, mesure des performances 3v3 contre 8v8 | `deploy/README.md` |
 
-## Ombres et Nuées en jeu (2026-12-24)
+## Dernière session (2026-12-24)
 
-- **Faits, en local** : Prêtre d'Ombre à la lune (`ombre-lune`), Arcaniste, Gardien et Prêtre des Nuées (`nuee`), avec leurs
-  armes. Le Prêtre monte un âne en amazone (`mount.ts`, « 6 bis » de la recette).
-  Leurs cheveux de nuage bougent et luisent (`cloudSway.ts`). Manches affinés et allongés (`scripts/reshape-weapon.mjs`).
-  L'ermite soigne depuis le soleil de sa crosse et châtie depuis la corne de son âne (`starHorn.ts`, `hermitFx.ts`).
-  Remodelé le 24 sans torsion du buste : assis de biais d'un bloc, tête relevée, mains redressées, barbe d'un bloc.
-  Mains refaites aussi pour le Gardien des Nuées et la gauche du Bocal (« 6 ter » de la recette).
-  Méthode dans `recette-personnages.md`, effets dans `direction-artistique-sorts.md` (« Les sorts de la lune »).
-- **Modèles pas envoyés au bucket de dev** : 4 personnages, l'âne et 5 armes, plus ceux repeints le 23 (`npm run assets:push`
-  après accord ; production jamais approuvée).
-- **Restes** : cartes du salon des skins Ombre et Nuée ; 5 armes FBX pas repeintes ; la Frappe puissante du Gardien
-  d'Ombre amène la masse sur le bouclier dans quelques poses ; pas vu de nuit ni sur un vrai téléphone.
+- **Accueil** : seul le bouton « Arène 3v3 » ; nouvelle illustration (`home-art.webp`, `home-art-portrait.webp` pour un
+  fenêtre plus haute que large ; un téléphone tenu droit affiche « Tourne ton téléphone »). Trois propositions dans `~/devProject/tripo-out/accueil-3v3/gen/`, à arbitrer.
+- **8v8 et tutoriel** : code gardé, sans bouton. En développement, `?8v8` et `?tutorial` ; un lien d'invitation 8v8 marche.
+- **Personnages** : Nuées (Aube) et Ombres (Crépuscule) pour Gardien, Prêtre et Arcaniste, dans `variants` de
+  `appearances.json`. Skins, choix du salon et effets des anciens veilleurs retirés. Les modèles sources restent sur le poste
+  (`dev-models/appearance/custom/`, non versionnés) et dans `tripo-out/`. **Ne pas lancer `prepare-appearance-lab.mjs` sans
+  sauvegarde** : il efface tout `dev-models/appearance/`.
+- **Performances** : un personnage ne reçoit que les animations de sa classe (`classClips`, 87 → 39 à 44). Création des six
+  personnages : 3,1 s → 1,0 s la première fois, 264 → 72 ms ensuite ; mémoire 513 → 482 Mo. L'accueil précharge
+  l'arène 3v3 et ses trois classes (`arenaPrefetch.ts`), plus la carte 8v8. Coût par image inchangé.
+- **Ménage** : `noUnusedLocals` activé dans `tsconfig.base.json` ; ancien chemin des modèles par classe retiré de
+  `characterAssets.ts` ; `bones.ts`, `labParts.tsx` et `inputSeq` réunissent des morceaux recopiés.
+- **Restes** : 5 armes FBX pas repeintes ; la Frappe puissante du Gardien d'Ombre amène la masse sur le bouclier dans
+  quelques poses ; bruits de sabots de l'âne ; rien vu sur un vrai téléphone.
 
-## Retouches de DA des trois veilleurs (2026-12-23)
-
-- Carte blanche du concepteur ; résumé dans `direction-artistique.md` (« Les trois veilleurs du Crépuscule »). Aucun remodelage Tripo.
-- **Modèles changés en local, pas encore envoyés au bucket de dev** : `gardien-2-brasero.glb`, `arcaniste-2-phare.glb`,
-  `pretre-2-bocal.glb`, `Louche_Braises.glb` (`npm run assets:push` après accord).
-- **Pour revenir en arrière** (`~/devProject/tripo-out/veilleurs-braise/`) : `bocal-tripo/Pretre_Bocal_ambre-jeu.glb`,
-  `arme-bocal/Louche_Braises_ambre-jeu.glb`, `phare-tripo/Arcaniste_Phare_pourpre.glb`, `brasero-tripo/Gardien_Braise.glb`.
-- **Deuxième lot** : geste de la louche et liquide à la couleur du sort (Bocal), nouvelle louche, Phare qui glisse, flammes et
-  marteau du Brasero recentrés, carte du Moulin ; voir « Gestes propres aux veilleurs » dans `direction-artistique.md`.
-  Ancienne louche verte : `arme-bocal/Louche_Braises_follet.glb`.
-- **Bâton des Arcanistes d'Ombre** (2026-12-24) : Bâton éclipse (planche des armes, 2,37 m), tenue calculée à la création
-  du personnage (`staffCarry.ts`), anneau du chapeau réparé, armes repeintes (`paint-light.mjs`, option `vertex`). Modèles
-  en local seulement, pas envoyés au bucket de développement.
-- **Lisibilité des personnages vus de haut** (2026-12-23, voir « Lumière peinte et regard vers la caméra » dans
-  `direction-artistique.md`) : buste et tête relevés (`game/lookUp.ts`), textures des 17 personnages repeintes avec des
-  volumes contrastés (`scripts/paint-light.mjs`). Vu en local ; modèles pas encore envoyés (`assets:push` à demander).
-  Originaux non peints dans `~/devProject/tripo-out/avant-peinture/`. Une texture 2048 ne se voyait pas à la distance
-  de jeu : on reste en 1024.
-- **Nouveaux peuples** (voir « Les Ombres et les Nuées » dans `direction-artistique.md`) : deux Arcanistes d'Ombre élancés
-  (skins `ombre-chapeau`, `ombre-capuche`) et le Gardien d'Ombre (`ombre-crete`), jouables en local. Manquent : leurs cartes du
-  salon, l'envoi des modèles dans le bucket. Ensuite : Prêtre à la lune, une première Nuée (`cloudHair.ts`).
-- À voir : geste de sort propre au Phare (encore celui de la classe), rendu sur un vrai téléphone.
-
-## Dernière session (2026-12-22)
-
-- **Skins du Gardien** (`appearances.json` → `skins`, `npm run build-appearances` → `gameSkins.json`) : choix dans le
-  salon. Aube : **Moulin** (tour, ailes qui tournent, cape bleue au soleil). Crépuscule : **Brasero** (panier de braises
-  sur la tête, bouclier porte de poêle, marteau brasero, cape violette en lambeaux).
-- **Feux portés** (`game/wornFlames.ts`) : flammes en aplats qui traînent derrière les mouvements, ombres au sol,
-  braises qui montent, yeux en phares ; décrits dans `direction-artistique-sorts.md`.
-- **Mouvements par modèle** (`game/modelMotion.ts`) : trot rigide de la tour ; marche lourde et attaque auto
-  `Sword_Heavy_B` (vitesse 0,85) du Brasero. Capes en code : `game/swingingCape.ts`.
-- **Retouche** des animations dans le labo (`retouchLab.tsx`, enregistrées dans `game/animationEdits.json`).
-
-- **Arcaniste du Crépuscule (Phare), en cours** : modèle `custom:Arcaniste_Phare` réparé (jambes et bras sans trous).
-  Options ajoutées : `clean-arms` (`align-tripo-skeleton.mjs`) et `hem`, `shoulder`, `elbow`, `elbow-joint`
-  (`split-rigid-limbs.py`, commande du Phare en tête du script). Ancien modèle et planches de contrôle dans
-  `~/devProject/tripo-out/veilleurs-braise/phare-tripo/`. Vu dans
-  l'onglet Retouche du labo et en 3v3 local. **Il glisse** (`glide`, entrée `Arcaniste_Phare` de
-  `MODEL_MOTIONS`) : le trot du Moulin, essayé puis jugé ridicule, est abandonné. Allure à valider par le concepteur.
-  **Projecteur tournant** (`LAMP_BEAMS`, `wornFlames.ts`) : deux faisceaux opposés et leurs taches au sol ; vus en 3v3 local (coût mesuré le 2026-12-23 : dans
-  le bruit sur Mac, 8 appels de dessin par Phare ; téléphone non mesuré) ; le labo ne montre pas la tache au sol. **Bâton-lentille** (`TwilightRift/Baton_Croissant`, main droite) :
-  croissant de fer et cristal bleu-violet lumineux ; images et modèle dans `tripo-out/veilleurs-braise/arme-phare/`,
-  préparé par `prepare-tripo-weapon.mjs` (type `staff`, commande en tête du script). **Petits faisceaux des yeux** (`EYE_BEAMS`) et **lueur violette de la
-  lentille** (`ITEM_GLOWS`, éteinte quand le bâton est dans le dos). **Cape violette du Brasero** (`CAPES`, taillée pour
-  la tour ; le bâton rangé se pose par-dessus) et **tunique pourpre** (`recolor-model-hues.mjs`, commande en tête du
-  script ; la version bleue reste `phare-tripo/Arcaniste_Phare.glb`, la pourpre `Arcaniste_Phare_pourpre.glb`). **Skin « Phare »** au choix dans le salon
-  (camp Crépuscule) ; le Cultiste reste l'apparence « Classique ». **Ne pas lancer
-  `prepare-appearance-lab.mjs` sans sauvegarde** : il efface tout `dev-models/appearance/`, dont `custom/` (modèles non
-  versionnés). Reste : placement du bâton à valider (au repos il passe devant le buste ; rangé dans le dos pendant la
-  Boule de feu), puis la
-  production comme en tête de ce fichier (deux fichiers nouveaux : `arcaniste-2-phare.glb`, `Baton_Croissant.glb`).
-
-- **Prêtre du Crépuscule (Bocal)** : modèle `custom:Pretre_Bocal` réparé par
-  `split-soft-limbs.py` (corps d'un bloc, bras et jambes souples détachés dans la pose d'origine), puis
-  `align-tripo-skeleton.mjs` (hauteur 1.7), puis `paint-ember-jar.mjs` (verre ambré tout autour, lit de braises dans
-  l'embouchure, carte lumineuse) ; commandes en tête des scripts. Ancien modèle :
-  `tripo-out/veilleurs-braise/bocal-tripo/Pretre_Bocal-avant-reparation.glb`. Démarche sautillante **à l'essai** (`trot.hop` de
-  `MODEL_MOTIONS` ; la première, dandinante, est notée en commentaire à côté ; un bond coupé par un
-  sort retombe en 0,16 s, `softLanding`),
-  feu dans l'embouchure (`BODY_FIRES`), cape courte bleu-gris, **louche à braises** (`TwilightRift/Louche_Braises`, main droite,
-  images et modèle dans `tripo-out/veilleurs-braise/arme-bocal/`). Les braises peintes (ventre, louche, marteau du
-  Brasero) s'éteignent à la mort avec le feu. **Skin « Bocal »** au salon ; le Chaman reste « Classique ». Vu dans le labo et en 3v3
-  local ; allure à valider par le concepteur, téléphone non mesuré. La copie de l'arme servie par le labo est réduite
-  à la main (textures 1024 en webp, comme `writeOptimized` de `prepare-appearance-lab.mjs`).
+## Essais d'image du 3v3 (2026-12-22 et 23)
 
 - **Personnages lisibles la nuit (3v3)** : `CHARACTER_LIGHT` dans `game/halfLight.ts`. Les combattants des
   deux camps ne prennent qu'un tiers de l'assombrissement du décor, et un liseré bleu pâle dessine leur silhouette dès
@@ -160,11 +98,6 @@
 - **Cadres de l'équipe adverse** (trois portraits ciblables) : proposé, non tranché.
 - **Barde et Lame** ne sont pas encore dans le 3v3.
 
-**Skins du Gardien, questions ouvertes**
-- Les retouches des bras de `Jog_Fwd_Loop` ont été faites pour l'ancien trot du Brasero (avant la marche lourde).
-- Ombre des flammes inscrite dans la carte d'ombres, pas encore vue à l'écran au soleil.
-- Feux et yeux du Brasero éteints en fondu à sa mort (`setLit`), rallumés s'il revient : pas encore vu en jeu.
-
 **Sorts et animations**
 - Les **sons de la Boule de feu** ne sont pas recalés sur le nouveau geste.
 - **Coup de bouclier et Coup de bélier** utilisent le même clip, `Shield_Dash` : à différencier si le Coup de bélier
@@ -175,10 +108,14 @@
 - Mesurer sur un vrai téléphone, et le temps du GPU (`EXT_disjoint_timer_query_webgl2`).
 - Pics d'appels de dessin et transparences des gros effets (Nova, Mur de glace, élémentaires) : premier poste à
   optimiser ; les craquelures et le blizzard de la Nova coûtent cher en pixels.
-- Mémoire JavaScript de 600 à 900 Mo dans les deux modes : à comprendre.
+- Mémoire JavaScript d'environ 480 Mo en 3v3 (développement, après ramasse-miettes) : un tiers vient des copies de personnages
+  et du public (os, nœuds, positions recalculées à chaque copie de maillage par Babylon).
 
 **Technique**
+- **Poids de l'accueil** : la carte du 8v8 (`maps/arene.json`) fait à elle seule environ la moitié du premier paquet JavaScript
+  (629 Ko compressés), alors que l'accueil n'y mène plus. La charger à part (seulement sur un lien d'invitation 8v8) : proposé, pas
+  fait, car `MATCH_MAP` est la carte par défaut de `arenaMap.ts`, partagée avec le serveur.
 - Test instable côté serveur : « Lame : elle achève un ennemi presque mort tout près avant sa cible habituelle »
   échoue de temps en temps (aléatoire, sans lien avec les derniers changements).
 - Images du site (cartes, illustration d'accueil) à passer par le bucket S3 avec empreinte, plus tard.
-- Pousser `guardian-catalogue` et ouvrir la PR quand le concepteur le demande.
+- Ouvrir la PR de `guardian-catalogue` quand le concepteur le demande.

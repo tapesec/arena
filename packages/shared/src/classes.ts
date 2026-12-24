@@ -5,7 +5,6 @@ export type ClassId = "gardien" | "arcaniste" | "pretre" | "barde" | "lame";
 export type BossId = "kraken";
 // Units summoned by a player (2026-12-20): on its team, for a while (see server/src/combat/Summons.ts).
 export type SummonId = "fireElemental";
-export type UnitClassId = ClassId | BossId | SummonId;
 
 export type Passive = "shieldBlock";
 

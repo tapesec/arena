@@ -77,8 +77,6 @@ const ANIMATIONS = {
     "Sword_Regular_A",
     "Sword_Regular_B",
     "Sword_Regular_C",
-    // Auto-attack of the Dusk Guardian's brazier skin (see modelMotion.ts): an overhead hammer blow.
-    "Sword_Heavy_B",
     "Sword_Heavy_C",
     "Sword_Heavy_D",
     "Sword_Block",

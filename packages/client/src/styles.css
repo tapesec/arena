@@ -683,32 +683,6 @@ body,
   inset: 5px;
 }
 
-/* Choice of a class's look (SkinPicker). */
-.lobby-skins {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  font-size: 12px;
-}
-.lobby-skins-label {
-  color: #aab;
-}
-.lobby-skin {
-  padding: 2px 8px;
-  border: 1px solid #556;
-  border-radius: 10px;
-  background: transparent;
-  color: #dde;
-  font-size: 12px;
-  cursor: pointer;
-}
-.lobby-skin-chosen {
-  border-color: #e2bb55;
-  color: #ffd877;
-}
-
 .lobby-class-summary {
   margin: 0;
   max-width: 220px;
@@ -2624,8 +2598,14 @@ body,
 .home-screen {
   justify-content: space-between;
   padding: 5vh 16px 3vh;
-  /* Cadrage un peu haut : en portrait, le château et le choc central restent dans l'image. */
   background: #1d3a5c url("/home-art.webp") 50% 40% / cover no-repeat;
+}
+
+/* Held upright, only the middle of the picture shows: another one, with the clash there. */
+@media (orientation: portrait) {
+  .home-screen {
+    background-image: url("/home-art-portrait.webp");
+  }
 }
 
 /* La langue reste en haut à droite, même sur téléphone (ailleurs, elle repasse dans le flux sous 480 px). */
@@ -2744,13 +2724,6 @@ body,
 
 .home-dev-tools a {
   color: #f0b44c;
-}
-
-/* Tutoriel : sous Jouer, plus discret. */
-.home-card .home-training {
-  min-width: 200px;
-  margin-top: 4px;
-  background: rgba(12, 16, 26, 0.6);
 }
 
 /* Tutoriel en cours : le passer, en haut à droite (à la place du fil des éliminations et de l'aide). */
@@ -5749,16 +5722,19 @@ html.touch .training-map {
   font-size: 12px;
   opacity: 0.75;
 }
-.skirmish-cards {
-  grid-template-columns: repeat(2, minmax(0, 250px));
-  justify-content: center;
-}
 .skirmish-starter {
   margin: 0;
   font-size: 12px;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   opacity: 0.7;
+}
+/* Three narrow cards side by side on a phone. */
+html.touch .skirmish-cards .class-name { font-size: 11px; }
+html.touch .skirmish-starter {
+  font-size: 9px;
+  letter-spacing: 0;
+  text-align: center;
 }
 .skirmish-cards .lobby-abilities {
   justify-content: center;
@@ -5848,7 +5824,8 @@ html.touch .training-map {
 }
 /* The whole lobby in one screen: smaller portraits than in the 8v8 choice. */
 .skirmish-cards {
-  grid-template-columns: repeat(2, minmax(0, 190px));
+  grid-template-columns: repeat(3, minmax(0, 190px));
+  justify-content: center;
 }
 .skirmish-lobby.lobby-screen {
   gap: 10px;

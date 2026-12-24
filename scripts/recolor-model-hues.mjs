@@ -3,8 +3,8 @@
 // was against the average of its rule. Grays (metal) and the other hues (leather, lantern) stay as they are.
 // Usage: node scripts/recolor-model-hues.mjs <in.glb> <out.glb> <from>-<to>=<#rrggbb> [more rules...]
 // Always from the original colors: run on its own output, it would pick the new ones too.
-// The Dusk Arcanist's lighthouse (its blue and violet tunic, in purples), in ~/devProject/tripo-out/veilleurs-braise/phare-tripo:
-//   node scripts/recolor-model-hues.mjs Arcaniste_Phare.glb Arcaniste_Phare_pourpre.glb "170-226=#704468" "226-310=#481f42"
+// A blue and violet tunic in purples:
+//   node scripts/recolor-model-hues.mjs in.glb out.glb "170-226=#704468" "226-310=#481f42"
 import { NodeIO } from "@gltf-transform/core";
 import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
 import sharp from "sharp";

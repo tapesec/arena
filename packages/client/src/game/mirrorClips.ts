@@ -12,7 +12,7 @@ import type { Scene } from "@babylonjs/core/scene";
 // By full model (key of CUSTOM_MODELS).
 export const LEFT_HANDED = new Set(["Ombre_Pretre_Lune"]);
 // The clips turned round: the gestures of the spells and of the basic attack.
-export const MIRRORED_CLIPS = /^(Spell_|Mixamo_Cast|Mixamo_Idle_03)/;
+const MIRRORED_CLIPS = /^(Spell_|Mixamo_Cast|Mixamo_Idle_03)/;
 
 const SAMPLES_PER_SECOND = 30;
 const across = (name: string) => name.replace(/_(l|r)$/, (_, side: string) => (side === "l" ? "_r" : "_l"));

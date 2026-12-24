@@ -4,14 +4,16 @@ import type { IAnimationKey } from "@babylonjs/core/Animations/animationKey";
 import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
+import { refreshWorld } from "./bones";
+import { CAST_LOOP } from "./CharacterAnimator";
 
-// How a character carries a staff taller than itself (decided on 2026-12-23 for the Shadow Arcanists): the clips let the
+// How a character carries a staff taller than itself (decided on 2026-12-23 for the Shadow Arcanist): the clips let the
 // hand hang along the coat, where a long staff goes through the body whatever the turn of the wrist. In the relaxed
 // clips (rest, walks, runs), the arm that holds it is posed instead: the hand at a set place beside the body, the staff in a set
 // direction. The arm no longer swings, it follows the rise and fall of the chest. (The basic attack is
 // thrown by the free hand, over these clips: see shotGesture.ts.)
 type Triple = readonly [number, number, number];
-export interface CarryPose {
+interface CarryPose {
   // Where the wrist is, from the ground under the character, and where the staff's top points: to its right, up,
   // forward. In meters of the model. A hand set further than the arm reaches goes as far as it can that way.
   hand: Triple;
@@ -59,7 +61,6 @@ const TALL_STAFF: StaffCarry = {
 // By full model (key of CUSTOM_MODELS).
 export const STAFF_CARRIES: Record<string, StaffCarry> = {
   Ombre_Arcaniste_Chapeau: TALL_STAFF,
-  Ombre_Arcaniste_Capuche: TALL_STAFF,
   // A planetarium that turns at its top, as wide as her hair is high: further out, leaning away from it.
   Nuee_Arcaniste: {
     axis: [0, 0, 1],
@@ -110,23 +111,17 @@ const OTHER_SPELLS = /^(Mixamo_|KI_Magic)/;
 // Hit, stunned, dead.
 const STRUCK = /^(Hit_|Death01$|Sword_Block$|Idle_No_Loop$|Zombie_Idle_Loop$)/;
 // The free hand at rest: this far (0 to 1) from the clenched fist of the clips to the open hand of that one.
-const OPEN_HAND = "Spell_Simple_Idle_Loop";
+const OPEN_HAND = CAST_LOOP;
 const OPEN = 0.6;
 // What closes on the staff: the spells' clips open the hand.
 const FINGER = /^(thumb|index|middle|ring|pinky)_/;
 const ARM = ["upperarm", "lowerarm", "hand"] as const;
 
-function worldOf(node: TransformNode): Matrix {
-  const chain: TransformNode[] = [];
-  for (let n: TransformNode | null = node; n; n = n.parent as TransformNode | null) chain.unshift(n);
-  for (const n of chain) n.computeWorldMatrix(true);
-  return node.getWorldMatrix();
-}
-const placeOf = (node: TransformNode) => worldOf(node).getTranslation();
+const placeOf = (node: TransformNode) => refreshWorld(node).getTranslation();
 
 // Turns a bone by the shortest way so that a direction of its own frame points towards one of the world.
 function point(bone: TransformNode, own: Vector3, towards: Vector3) {
-  const wanted = Vector3.TransformNormal(towards, Matrix.Invert(worldOf(bone))).normalize();
+  const wanted = Vector3.TransformNormal(towards, Matrix.Invert(refreshWorld(bone))).normalize();
   const turn = Quaternion.FromUnitVectorsToRef(own.normalizeToNew(), wanted, new Quaternion());
   bone.rotationQuaternion = bone.rotationQuaternion!.multiply(turn).normalize();
 }
@@ -180,7 +175,7 @@ export function carryStaff(
   }
   forward.y = 0;
   if (forward.lengthSquared() < 1e-8) return;
-  const size = Vector3.TransformNormal(Vector3.Right(), worldOf(hand)).length();
+  const size = Vector3.TransformNormal(Vector3.Right(), refreshWorld(hand)).length();
   forward.normalize().scaleInPlace(size);
   const aside = Vector3.Cross(Vector3.UpReadOnly, forward);
   // Towards the side that holds it.
@@ -190,7 +185,7 @@ export function carryStaff(
   const across = holding === "l" ? aside.negate() : aside;
   const square = Math.atan2(across.x, across.z);
   const [leftArm, rightArm] = [bones.get("upperarm_l"), bones.get("upperarm_r")];
-  const ground = worldOf(root).getTranslation();
+  const ground = refreshWorld(root).getTranslation();
   const axis = Vector3.FromArray(carry.axis);
   const casts = (name: string) => SPELLS.test(name) || (!!carry.steady && OTHER_SPELLS.test(name));
   const struck = (name: string) => !!carry.steady && STRUCK.test(name);

@@ -10,8 +10,8 @@ import data from "./animationEdits.json";
 // an extra angle that changes along the clip. Made in the « Retouche » tab of animation-lab.html, kept in
 // animationEdits.json (by hand too: plain bone names, seconds and degrees), applied when a character is created.
 //
-// A point of change: at t seconds from the start of the clip (as the model plays it, after its own ways of moving,
-// see modelMotion.ts), the bone is turned by r degrees about its own axes (x, y, z), on top of the clip's rotation.
+// A point of change: at t seconds from the start of the clip (as the model plays it, see riding.ts, mirrorClips.ts,
+// lookUp.ts and staffCarry.ts), the bone is turned by r degrees about its own axes (x, y, z), on top of the clip's rotation.
 // Between two points the turn goes smoothly from one to the other; before the first and after the last it holds,
 // except on a looping clip, where the last goes round to the first.
 // p (optional, the body controller): the bone moved by that much too, in the units of its parent's space (those of
@@ -26,7 +26,7 @@ export interface ClipEdit {
   bones: Record<string, EditKey[]>;
 }
 
-// By model (Appearance.model, e.g. « custom:Gardien_Aube »), then by clip.
+// By model (Appearance.model, e.g. « custom:Nuee_Gardien »), then by clip.
 export interface AnimationEditFile {
   models: Record<string, Record<string, ClipEdit>>;
 }
@@ -47,7 +47,7 @@ export function isLoopingClip(name: string): boolean {
 const DEG = Math.PI / 180;
 
 // The turn of the bone at time t (seconds) of a clip lasting length, its points sorted by time.
-export function editTurnAt(keys: readonly EditKey[], t: number, length: number, loop: boolean, out = new Quaternion()): Quaternion {
+function editTurnAt(keys: readonly EditKey[], t: number, length: number, loop: boolean, out = new Quaternion()): Quaternion {
   const [x, y, z] = editAnglesAt(keys, t, length, loop);
   return Quaternion.FromEulerAnglesToRef(x * DEG, y * DEG, z * DEG, out);
 }

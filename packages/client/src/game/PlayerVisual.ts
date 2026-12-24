@@ -22,15 +22,14 @@ import type { TargetReaction } from "./abilityAnimations";
 import type { PlayingAbility } from "./abilityEffects";
 import { TUNING } from "./tuning";
 import { CharacterAnimator, type Reaction } from "./CharacterAnimator";
-import { INSTRUMENT_ANIMATIONS, hasCharacterModel, outline, type CharacterAssets, type CharacterInstance } from "./characterAssets";
-import { campOf, chosenSkin, gameCharacter, skinVersion } from "./gameAppearances";
+import { INSTRUMENT_ANIMATIONS, classClips, hasCharacterModel, outline, type CharacterAssets, type CharacterInstance } from "./characterAssets";
+import { campOf, gameCharacter } from "./gameAppearances";
 import { ServerGlide } from "./glide";
-import { castTimeOf } from "./abilityAnimations";
 import { SHOT_CLIP, createShotGesture, liveBonePosition, type ShotGesture } from "./shotGesture";
 import { BODY_CENTER } from "./codeVisuals";
 import { shootsBolts } from "./spellFx";
 
-export interface EffectView {
+interface EffectView {
   kind: string;
   remaining: number;
   // Durée totale (-1 = permanent).
@@ -176,9 +175,6 @@ export class PlayerVisual {
   // Gesture of the caster's ranged basic attack (null for the other classes).
   private shot: ShotGesture | null = null;
   private modelClass = "";
-  // The skin choices it was built with (see skinVersion): a new choice in the lobby rebuilds it.
-  private modelSkins = 0;
-  private modelSkin: string | undefined;
   // Camp du personnage chargé (voir campOf).
   private modelCamp = -1;
   // Camp of the character shown (0: Dawn, 1: Dusk); Dawn until its model is known.
@@ -370,11 +366,6 @@ export class PlayerVisual {
 
     // Classe ou camp changé : le personnage de sa classe et de son camp.
     const camp = campOf(this.team, campSwap);
-    // A new skin choice (in the lobby) rebuilds only the characters whose look it changes.
-    if (skinVersion() !== this.modelSkins) {
-      this.modelSkins = skinVersion();
-      if (chosenSkin(this.modelClass, this.modelCamp)?.id !== this.modelSkin) this.modelClass = "";
-    }
     if (this.state.classId !== this.modelClass || camp !== this.modelCamp) this.loadModel(camp);
     this.updateAnimation();
     if (this.flashAt >= 0) this.updateHitFlash(performance.now());
@@ -476,8 +467,6 @@ export class PlayerVisual {
   // Where a hand is now, or else its chest: the free one (that throws the bolts, the left but for the
   // left-handed), or the one holding the staff (raised as a spell is cast).
   handPosition(out: Vector3, which: "free" | "staff" = "free"): Vector3 {
-    // The jar's spells leave from its ladle.
-    if (which === "staff" && this.model?.ladle?.bowlPosition(out)) return out;
     const hand = which === "free" ? this.shot?.hand : this.model?.bones.get(this.model.throwsWith === "r" ? "hand_l" : "hand_r");
     if (hand && !hand.isDisposed()) return out.copyFrom(liveBonePosition(hand));
     return out.copyFrom(this.root.getAbsolutePosition()).addInPlaceFromFloats(0, BODY_CENTER, 0);
@@ -497,7 +486,6 @@ export class PlayerVisual {
     // Le Kraken tire d'une tentacule (elle fouette) : son projectile part de sa pointe (voir launchAnchor).
     if (this.boss && abilityId === "krakenBolt") this.boss.shoot();
     this.animator?.ability(abilityId);
-    if (this.isAlive) this.character?.ladle?.release(abilityId, castTimeOf(abilityId) <= 0);
     if (this.isAlive) this.character?.moon?.release(abilityId);
     if (this.isAlive) this.character?.starHorn?.release(abilityId);
   }
@@ -528,7 +516,6 @@ export class PlayerVisual {
 
   // Incantation interrompue : le geste du sort s'arrête.
   interruptCast(byHit = false) {
-    this.character?.ladle?.cancel();
     if (this.isAlive) this.animator?.interruptCast(byHit);
     else this.animator?.interruptCast();
   }
@@ -555,8 +542,6 @@ export class PlayerVisual {
   private loadModel(camp: number) {
     this.modelClass = this.state.classId;
     this.modelCamp = camp;
-    this.modelSkins = skinVersion();
-    this.modelSkin = chosenSkin(this.modelClass, camp)?.id;
     this.shot?.dispose();
     this.shot = null;
     this.animator?.dispose();
@@ -589,7 +574,7 @@ export class PlayerVisual {
     }
     if (!hasCharacterModel(this.modelClass)) return;
     const token = ++this.loadToken;
-    void this.assets.create(this.modelClass, this.root, undefined, gameCharacter(this.modelClass, camp)).then((model) => {
+    void this.assets.create(this.modelClass, this.root, classClips(this.modelClass), gameCharacter(this.modelClass, camp)).then((model) => {
       if (!model) return;
       // Le joueur a changé de classe ou a disparu pendant le chargement.
       if (token !== this.loadToken || this.disposed) {
@@ -708,15 +693,10 @@ export class PlayerVisual {
     const k = 1 - Math.exp(-VELOCITY_SMOOTHING * dt);
     this.forwardSpeed += (forward - this.forwardSpeed) * k;
     this.rightSpeed += (right - this.rightSpeed) * k;
-    // Its fires go out when it dies (and light up again when it comes back).
-    this.character?.setLit?.(this.isAlive);
+    // What it wears goes out when it dies (and lights up again when it comes back).
+    this.character?.setLit(this.isAlive);
     const casting = this.state.castAbility !== "";
-    this.character?.setCasting?.(this.isAlive && casting);
-    const ladle = this.character?.ladle;
-    if (ladle) {
-      if (!this.isAlive || this.hasEffect("stun") || this.hasEffect("pacified")) ladle.cancel();
-      else ladle.update(this.state.castAbility, this.state.castSeq, this.state.castElapsed, this.state.castDuration);
-    }
+    this.character?.setCasting(this.isAlive && casting);
     for (const light of [this.character?.moon, this.character?.starHorn]) light?.update(
       this.isAlive ? this.state.castAbility : "",
       this.state.castDuration > 0 ? this.state.castElapsed / this.state.castDuration : 0,

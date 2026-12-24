@@ -31,7 +31,7 @@ export function joinSkirmish(name: string, skill: number): Promise<Room> {
 
 // Tutoriel : une salle à soi, sur l'arène d'entraînement (voir server/src/TrainingRoom.ts).
 // En développement, ?step=<id> commence à cette étape (le serveur l'ignore en production). L'identifiant de visiteur et
-// l'origin (première visite ou bouton de l'accueil) servent à l'entonnoir du tutoriel.
+// l'origin (d'office ou par un bouton) servent à l'entonnoir du tutoriel.
 export function joinTraining(name: string, origin: TrainingOrigin): Promise<Room> {
   const step = import.meta.env.DEV ? new URLSearchParams(location.search).get("step") : null;
   const visitor = currentVisitor();

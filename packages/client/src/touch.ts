@@ -10,7 +10,7 @@ export const IS_TOUCH =
 // deux à trois fois plus lents que ceux de Chrome sur le même travail (mesuré le 2026-12-06 avec ?bench et ?fps).
 // En développement, ?webkit le simule ailleurs. Hors de Vite (tests sous Node, qui a un navigator), import.meta.env
 // n'existe pas.
-export const IS_WEBKIT =
+const IS_WEBKIT =
   typeof navigator !== "undefined" &&
   ((/AppleWebKit/.test(navigator.userAgent) && !/Chrome|Chromium|Edg|OPR|Firefox/.test(navigator.userAgent)) ||
     /iPhone|iPad|iPod/.test(navigator.userAgent) ||

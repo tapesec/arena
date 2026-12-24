@@ -40,14 +40,15 @@ export function App() {
   useEffect(() => {
     loadGameCanvas().catch(() => undefined);
   }, []);
-  // Home screen shown: the first match's files go into the cache. Not on a first visit, which leaves the home screen
-  // for the tutorial in the same render (HomeScreen's effect runs before this one): inGame is read again once the
-  // module is there, and the tutorial does its own prefetch later (see arenaPrefetch.ts).
+  // Home screen shown: the first match's files go into the cache (see arenaPrefetch.ts), unless a direct link already
+  // started a match (HomeScreen's effect runs before this one): inGame is read again once the module is there. Not for
+  // an invited player, who goes to an 8v8 match.
   useEffect(() => {
     if (inGame) return;
     import("./game/arenaPrefetch")
       .then((module) => {
-        if (!useHudStore.getState().inGame) module.prefetchFromHome();
+        const { inGame: started, invite } = useHudStore.getState();
+        if (!started && !invite) module.prefetchFromHome();
       })
       .catch(() => undefined);
   }, [inGame]);

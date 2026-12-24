@@ -28,7 +28,7 @@ export interface Cohort {
 }
 
 // Source of developers' games ("?src=dev" links): never counted.
-export const DEV_SOURCE = "dev";
+const DEV_SOURCE = "dev";
 // Allowed gap between the browser's first-visit day and the first day seen by the server.
 const CLOCK_SLACK = 1;
 

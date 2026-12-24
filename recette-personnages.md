@@ -65,9 +65,13 @@ Dans cet ordre, toujours depuis l'original **non peint** (gardé dans `tripo-out
 ## 6. L'entrée dans le jeu
 
 1. Fichiers dans `packages/client/public/dev-models/appearance/custom/` et `…/weapons/TwilightRift/` (hors git).
-2. `CUSTOM_MODELS` (`game/appearance.ts`), l'arme dans `appearanceCatalog.json`, `mounts` (la prise) et `skins` dans
-   `game/appearances.json`, les noms `skin.<classe>.<id>` dans `i18n/fr.ts` et `en.ts`.
+2. `CUSTOM_MODELS` (`game/appearance.ts`), l'arme dans `appearanceCatalog.json`, `mounts` (la prise) et `variants` (une
+   apparence par classe et par camp) dans `game/appearances.json`. Il n'y a plus de choix de skin dans le salon.
 3. `npm run build-appearances`.
+4. La vignette du salon : `public/cards/<classe>-<camp>.webp` (432×592) et `-buste.webp` (300×354, téléphone).
+
+Un personnage ne reçoit que les animations que sa classe joue (`classClips` dans `characterAssets.ts`) : un nouveau geste passe par
+`CLASS_ANIMATIONS` ou par le réglage du labo, sinon il manque en jeu (test « animation catalog »).
 
 **Le visage vers le haut** est automatique (`lookUp.ts`) : buste +6°, tête +14° de plus.
 
@@ -78,7 +82,7 @@ Dans cet ordre, toujours depuis l'original **non peint** (gardé dans `tripo-out
   toucher à la texture peinte. Tout le manche d'un coup, pas seulement la poignée. Modèles d'avant : `tripo-out/avant-affinage/`.
 - Placement : le manche passe **dans** le poing, entre le pouce et les doigts. À vérifier de près et de deux côtés dans
   l'onglet Placement ; le chiffre d'un autre personnage n'est qu'un départ (la main du Gardien des Nuées est bien plus grosse).
-- Une arme allongée déplace ce qui brille à son bout : reprendre `ITEM_GLOWS` (`wornFlames.ts`).
+- Une arme allongée déplace ce qui brille à son bout : reprendre `ITEM_GLOWS` (`wornLights.ts`).
 
 - Une main clouée à côté d'un corps trapu qui se balance étire le bras (il semble déboîté) : `follow` dans `staffCarry.ts`
   la fait suivre l'épaule.
@@ -110,8 +114,8 @@ l'apparence change : même vitesse, même zone touchée que les autres.
      et le pouce se tord. Le script affiche de combien il les a tournées ; près de 0, elle ne sert à rien.
    - **Barbe** (`cloud-hair-bones.mjs`) : elle suit le cou d'un bloc (`whole`), s'arrête aux genoux et ses bords sont
      adoucis (`eased`), sinon elle entraîne la robe.
-4. **En jeu** : `MOUNT_FILES` (`spinningPropFiles.ts`), `MOUNTS` (`mount.ts` : place de la selle, petit soleil, auréole),
-   `rides: true` dans `MODEL_MOTIONS`, `steady: true` dans `STAFF_CARRIES`. Le pas et le galop sont calculés d'après la vitesse
+4. **En jeu** : `MOUNT_FILES` (`mountFiles.ts`), `MOUNTS` (`mount.ts` : place de la selle, petit soleil, auréole),
+   `steady: true` dans `STAFF_CARRIES`. Le pas et le galop sont calculés d'après la vitesse
    réelle (`mountGait.ts`) ; à la mort, la monture se couche et le cavalier s'affaisse sur elle.
 
 ## 6 ter. Les mains, à vérifier sur chaque modèle
@@ -120,7 +124,7 @@ Tripo se trompe souvent sur les os des mains, et rien ne le signale. Les regarde
 livrer. Dans nos poses, bras en croix, la paume est vers le sol et l'index devant l'auriculaire.
 
 - **Main tournée d'un quart de tour** (paume vers l'avant) : `align-tripo-skeleton.mjs … level-hands` ; sur un modèle déjà
-  fini dont l'autre main est bonne, `scripts/level-hand.mjs` (le Bocal).
+  fini dont l'autre main est bonne, `scripts/level-hand.mjs`.
 - **Os de la main n'importe où** (poignet au milieu de l'avant-bras, doigts emmêlés) sur un personnage qui ne lâche jamais
   ses armes : `scripts/gauntlet-fists.mjs` (le Gardien des Nuées). Places relevées sur des rendus du modèle décodé ; il
   referme les doigts autour d'un manche et fait de chaque main un seul bloc. Puis alignement avec `level-hands`.

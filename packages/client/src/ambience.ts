@@ -28,7 +28,7 @@ export interface AmbienceWorld {
 }
 
 // Rayon de la bulle animée autour du point regardé (m).
-export const AMBIENCE_RADIUS = 30;
+const AMBIENCE_RADIUS = 30;
 
 type Shape = (ctx: CanvasRenderingContext2D, size: number) => void;
 

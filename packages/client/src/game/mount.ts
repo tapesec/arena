@@ -9,13 +9,14 @@ import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
+import { refreshWorld } from "./bones";
 import { LEGS, gallopShare, mountPose, strideRate } from "./mountGait";
-import { MOUNT_FILES } from "./spinningPropFiles";
-import { mountItemGlow, refreshUp, stepLit, type ItemGlow, type WornFire } from "./wornFlames";
+import { MOUNT_FILES } from "./mountFiles";
+import { mountItemGlow, stepLit, type ItemGlow, type WornLight } from "./wornLights";
 
 // A character that rides (decided on 2026-12-24 for the Dawn Priest, an old hermit side-saddle on a donkey made of the
 // night sky). Only its looks: it goes as fast, and is hit as easily, as on foot. The rider and its mount are two
-// models: the rider's clips play above the waist only (see "rides" in modelMotion.ts), the mount is moved here in code, from how
+// models: the rider's clips play above the waist only (see riding.ts), the mount is moved here in code, from how
 // fast the character really goes over the ground. The rider's root hangs from a seat that follows the mount's back.
 export interface MountDef {
   file: string;
@@ -57,7 +58,7 @@ const HALO_TILT = 1.0;
 // How far its head goes down to point the horn ahead (radians).
 const AIM = 0.42;
 
-export interface Mounted extends WornFire {
+export interface Mounted extends WornLight {
   meshes: AbstractMesh[];
   horn?: MountHorn;
 }
@@ -148,7 +149,7 @@ export function mountRider(scene: Scene, def: MountDef, asset: AssetContainer, n
     }
     horn = {
       tip: (out) => {
-        refreshUp(tip);
+        refreshWorld(tip);
         return out.copyFrom(tip.getAbsolutePosition());
       },
       power: (value) => {
@@ -293,7 +294,6 @@ export function mountRider(scene: Scene, def: MountDef, asset: AssetContainer, n
   return {
     meshes,
     horn,
-    shadowCasters: [],
     setNight: (night) => glows.forEach(({ glow }) => glow.setNight(night)),
     setLit: (value) => {
       lit = value;
@@ -305,7 +305,6 @@ export function mountRider(scene: Scene, def: MountDef, asset: AssetContainer, n
       told = true;
       for (const { glow } of glows) glow.setLit(value);
     },
-    lights: () => {},
     dispose: () => {
       observer.remove();
       for (const free of own) free();

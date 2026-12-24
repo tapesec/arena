@@ -167,7 +167,7 @@ export function buildLoading(loadingState: MatchStateView["loading"], selfId: st
     : [];
 }
 
-export function unitFrame(state: PlayerView, nameOf: (id: string) => string) {
+function unitFrame(state: PlayerView, nameOf: (id: string) => string) {
   return {
     name: state.name,
     className: state.classId ? className(state.classId) : "",
@@ -181,11 +181,11 @@ export function unitFrame(state: PlayerView, nameOf: (id: string) => string) {
 // Les afflictions d'abord (ce qu'il faut purifier), puis les buffs, puis les immunités.
 const CATEGORY_ORDER: Record<EffectCategory, number> = { control: 0, debuff: 1, buff: 2, immunity: 3 };
 
-export function sortAfflictionsFirst(effects: EffectFrame[]): EffectFrame[] {
+function sortAfflictionsFirst(effects: EffectFrame[]): EffectFrame[] {
   return effects.sort((a, b) => CATEGORY_ORDER[EFFECTS[a.kind].category] - CATEGORY_ORDER[EFFECTS[b.kind].category]);
 }
 
-export function castFrame(state: PlayerView): CastFrame | null {
+function castFrame(state: PlayerView): CastFrame | null {
   if (!state.castAbility || state.castDuration <= 0) return null;
   return {
     abilityName: abilityName(state.castAbility),

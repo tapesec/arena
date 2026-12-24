@@ -1,6 +1,6 @@
-import { ANIMATION_LIBRARIES, CHARACTERS, mixamoTemplate, usedAnimations } from "./game/characterAssets";
+import { ANIMATION_LIBRARIES, MIXAMO_TEMPLATE, usedAnimations } from "./game/characterAssets";
 import { MUSIC } from "./game/commonSounds";
-import { gameCharacterFiles, hasBothCamps } from "./game/gameAppearances";
+import { gameCharacterFiles } from "./game/gameAppearances";
 import { GROUND_TEXTURES } from "./game/environment";
 import { MIXAMO_ANIMATIONS } from "./game/mixamo";
 import { MATCH_MAP, SKIRMISH_MAP, TRAINING_MAP } from "@arena/shared";
@@ -29,21 +29,12 @@ export function productionModels(): string[] {
   for (const [name, file] of Object.entries(MIXAMO_ANIMATIONS)) if (animations.has(name)) paths.add(`models/${file}`);
   // Personnages des deux camps (corps et objets), construits d'après l'éditeur d'apparence, et le gabarit des animations
   // Mixamo.
-  for (const file of gameCharacterFiles(true)) paths.add(`models/${file}`);
-  paths.add(`models/${mixamoTemplate()}`);
+  for (const file of gameCharacterFiles()) paths.add(`models/${file}`);
+  paths.add(`models/${MIXAMO_TEMPLATE}`);
   // Le Kraken, boss neutre (game/bossModel.ts).
   paths.add(KRAKEN_FILE);
   // Contrôle de zones : les stèles et les insignes des drapeaux (scripts/build-control-assets.mjs).
   for (const file of CONTROL_ASSET_FILES) paths.add(file);
-  for (const [classId, def] of Object.entries(CHARACTERS)) {
-    // Modèle de la classe : seulement si un camp n'a pas d'apparence (il le remplace).
-    if (hasBothCamps(classId)) continue;
-    for (const model of [def.model, ...def.weapons.map((weapon) => weapon.model)]) {
-      // Un chemin absolu désigne un fichier hors de public/models (pages de développement) : jamais en production.
-      if (model.startsWith("/")) throw new Error(`Modèle de ${classId} hors de public/models : ${model}`);
-      paths.add(`models/${model}`);
-    }
-  }
   return [...paths].sort();
 }
 

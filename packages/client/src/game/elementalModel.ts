@@ -21,7 +21,7 @@ import type { SpellLight } from "./spellLights";
 //   address, or localStorage "arena.elementalModel" set to "tripo".
 // At its death it bursts into flames and goes out.
 
-export const ELEMENTAL_FILE = "models/summons/fire-elemental.glb";
+const ELEMENTAL_FILE = "models/summons/fire-elemental.glb";
 const PALETTE = "flamme";
 const BODY_PALETTE = "elementaire";
 // Height of its body's centre above the ground (m), its body's size, and its bob.
@@ -31,7 +31,7 @@ const BOB = 0.12;
 const LIGHT = { radius: 3.2, intensity: 0.55, color: new Color3(1, 0.5, 0.15) };
 const FACE_COLOR = new Color3(0.22, 0.03, 0.0);
 
-export function elementalVersion(): "code" | "tripo" {
+function elementalVersion(): "code" | "tripo" {
   try {
     const query = new URLSearchParams(window.location.search).get("elemental");
     if (query === "tripo" || query === "code") return query;

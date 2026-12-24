@@ -32,7 +32,7 @@ import {
   type XpEvent,
   type CombatEvent,
 } from "@arena/shared";
-import { sanitizeInput } from "./ArenaRoom";
+import { inputSeq, sanitizeInput } from "./ArenaRoom";
 import { isCaster } from "./bots/BotBrain";
 import { SKIRMISH_BOT_LEVELS, createSkirmishBrain, skirmishBotLevel, type SkirmishBot } from "./bots/skirmishBots";
 import { CombatMeter, readTeam, type Fighter } from "./bots/skirmishReading";
@@ -113,9 +113,7 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
   messages = {
     input: (client: Client, message: unknown) =>
       this.onMap(() => {
-        const seq = (message as { seq?: unknown } | null)?.seq;
-        const validSeq = typeof seq === "number" && Number.isInteger(seq) && seq >= 0 && seq <= 0xffffffff ? seq : undefined;
-        this.combat.setInput(client.sessionId, sanitizeInput(message), validSeq);
+        this.combat.setInput(client.sessionId, sanitizeInput(message), inputSeq(message));
       }),
     target: (client: Client, message: unknown) =>
       this.onMap(() => {

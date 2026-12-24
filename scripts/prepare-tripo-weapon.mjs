@@ -18,7 +18,7 @@
 //   haft (staff, hammer): the haft itself upright, when a lopsided head makes the whole lean.
 //   noglow: nothing glows (gold passes for embers).
 //   turning=H: what is above that height (0 to 1, once made) becomes a part of its own, named "turning", its origin on
-//           the haft's axis: the game turns it (see TURNING_HEADS in wornFlames.ts).
+//           the haft's axis: the game turns it (see TURNING_HEADS in wornLights.ts).
 // Dusk Priest's ladle: ladle 0.95 grip=0.3
 // Dusk Arcanist's staff: staff 1.58 stretch=0.14:0.31:1.9 stretch=0.485:0.55:1.6 grip=0.4
 import { readFileSync } from "node:fs";

@@ -5,7 +5,7 @@ import type { MapBox, MapObject, Position } from "@arena/shared";
 
 // Rayon du personnage (m), celui du jeu, et hauteur au-dessus des pieds en deçà de laquelle un décor le gêne.
 export const WALK_RADIUS = 0.5;
-export const WALK_HEIGHT = 1.8;
+const WALK_HEIGHT = 1.8;
 
 export interface WalkObstacle {
   // Centre de l'ancre, rotation (cosinus et sinus de ry).

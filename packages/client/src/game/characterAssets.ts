@@ -36,20 +36,20 @@ import {
 } from "./appearance";
 import { spreadArms } from "./armSpread";
 import { twistWrists } from "./wristTwist";
-import { LOOK_UPS, loweredForLookUp, lookUp } from "./lookUp";
-import { relaxedAnimations } from "./CharacterAnimator";
-import { gameCharacterFilesByClass, hasBothCamps, raceBody } from "./gameAppearances";
+import { LOOK_UPS, lookUp } from "./lookUp";
+import { getClass } from "@arena/shared";
+import { CAST_LOOP, playedAnimations, relaxedAnimations } from "./CharacterAnimator";
+import { SHOT_CLIP } from "./shotGesture";
+import { shootsBolts } from "./spellFx";
+import { gameCharacter, gameCharacterFilesByClass } from "./gameAppearances";
 import { paintCells, tintImage } from "./textureTint";
 import type { Shadows } from "./shadows";
 import { STAFF_CARRIES, carryStaff, type StowPlace } from "./staffCarry";
 import { MOUNTS, mountRider } from "./mount";
-import { SPINNING_PROPS, mountSpinningProp } from "./spinningProps";
-import { CAPES, mountCape } from "./swingingCape";
 import type { SpellLight } from "./spellLights";
-import { BODY_FIRES, EYE_BEAMS, ITEM_FIRES, ITEM_GLOWS, LAMP_BEAMS, TURNING_HEADS, mountEyeBeams, mountItemGlow, mountLampBeam, mountTurningHead, mountWornFire, type ItemGlow, type WornFire } from "./wornFlames";
+import { ITEM_GLOWS, TURNING_HEADS, mountItemGlow, mountTurningHead, type ItemGlow, type WornLight } from "./wornLights";
 import { lightAsCharacter } from "./halfLight";
-import { MODEL_MOTIONS, applyModelMotion, softLanding, withStrikeHolds, GLIDING_BONES, easeBones } from "./modelMotion";
-import { createLadleGesture, type LadleGesture } from "./ladleGesture";
+import { rideClips } from "./riding";
 import { CLOUD_SWAYS, mountCloudSway } from "./cloudSway";
 import { BACK_MOONS, mountBackMoon, type BackMoon } from "./backMoon";
 import { mountStarHorn, starPart, type StarHorn } from "./starHorn";
@@ -70,7 +70,7 @@ const NO_SHADOW_PIECES = /^(Eyes|Eyebrows|Hair_(Beard|Moustache|MuttonChops))|_A
 // brassards, accessoires de tenue : NO_SHADOW_PIECES), que la coque du contour d'à côté noircirait. L'épaisseur est
 // donnée dans le monde (mètres) : le contour de Babylon gonfle le maillage dans son propre repère, elle est divisée par
 // l'échelle du maillage (bâtons FBX à 0,0065, armes réduites…).
-export const OUTLINE_COLOR = Color3.FromHexString("#1d1410");
+const OUTLINE_COLOR = Color3.FromHexString("#1d1410");
 const OUTLINE_WIDTH = 0.014;
 export function outline(meshes: AbstractMesh[], color: Color3 = OUTLINE_COLOR, width = OUTLINE_WIDTH) {
   const scale = new Vector3();
@@ -89,42 +89,15 @@ const METALLIC = 0.25;
 // Bibliothèques d'animations : un squelette sans maillage et ses animations.
 export const ANIMATION_LIBRARIES = ["animations/UAL1.glb", "animations/UAL2.glb"];
 
-// Arme tenue dans une main : os du squelette auquel elle est attachée, et placement dans la main
-// (position en mètres, rotation en radians, dans le repère de l'os).
-interface WeaponMount {
-  model: string;
-  bone: string;
-  position: [number, number, number];
-  rotation: [number, number, number];
-  // Échelle du modèle : certains packs ne sont pas à l'échelle réelle (FBX en centimètres, armes de pirate géantes).
-  scale?: number;
-  // Couleurs par nom de matériau, pour les modèles FBX dont Babylon ne lit pas les couleurs.
-  // Les matériaux listés dans glow brillent légèrement (gemme, glace).
-  colors?: Record<string, string>;
-  glow?: string[];
-  // Où ranger l'arme quand le personnage lance un sort (le bâton passe dans le dos).
-  stow?: Placement;
-  // Instrument (luth) : pendant une animation de jeu (INSTRUMENT_ANIMATIONS), il passe entre les mains (voir
-  // holdInstrument). hiddenWhilePlaying : arme cachée pendant ce temps (la dague de la main qui gratte).
-  instrument?: boolean;
-  hiddenWhilePlaying?: boolean;
-}
-
 // Animations où le Barde joue de son instrument : il le tient entre ses mains.
 export const INSTRUMENT_ANIMATIONS = new Set(["Mixamo_Guitar_Playing"]);
 
-// Luth tenu en main, dans le repère du modèle (caisse vers +y, manche vers -y, table vers +z, avant mise à
-// l'échelle) : point gratté par la main droite (bas de la caisse, entre la rosace et le chevalet), et recul des
-// cordes derrière la paume, vers le ventre.
-const LUTE_STRUM_POINT = new Vector3(0, 0.55, 0.03);
+// Recul des cordes du luth derrière la paume, vers le ventre (m).
 const LUTE_BEHIND_HAND = 0.05;
 // Fin du jeu : le luth suit encore les mains le temps que les bras finissent leur mouvement, puis glisse jusqu'à
 // sa place en bandoulière (secondes).
 const INSTRUMENT_FOLLOW = 0.2;
 const INSTRUMENT_RETURN = 0.35;
-
-// Placement d'une arme sur un os du squelette.
-type Placement = Pick<WeaponMount, "bone" | "position" | "rotation">;
 
 // Animations propres à une classe (les déplacements sont communs à tous).
 export interface CharacterAnimationSet {
@@ -148,17 +121,9 @@ export interface CharacterAnimationSet {
 
 // Geste joué dès le début de l'incantation, calé pour que son moment fort (release, en secondes dans l'animation)
 // tombe au départ du sort ; il s'arrête peu après (voir CharacterAnimator).
-export interface CastGesture {
+interface CastGesture {
   animation: string;
   release: number;
-}
-
-interface CharacterDef {
-  model: string;
-  // Teinte des cheveux et sourcils (leur texture est grise, faite pour être teintée).
-  hairColor?: string;
-  weapons: WeaponMount[];
-  animations: CharacterAnimationSet;
 }
 
 // Animations communes aux lanceurs de sorts : un coup de bâton ou de poing, et le sort qui part.
@@ -173,40 +138,17 @@ const GRIP_ROTATION: [number, number, number] = [0, Math.PI / 2, Math.PI / 2];
 // Centre du poing fermé dans le repère de l'os de la main : côté paume (x) et à mi-chemin des phalanges (y).
 const PALM = 0.03;
 const GRIP_HEIGHT = 0.1;
-// Recul le long de la poignée pour que la main tienne le milieu du manche, pas la garde (selon l'arme).
-const SWORD_HANDLE = 0.09;
-const DAGGER_HANDLE = 0.05;
-function grip(hand: "r" | "l", handle: number): Pick<WeaponMount, "bone" | "position" | "rotation"> {
-  return { bone: `hand_${hand}`, position: [hand === "r" ? -PALM : PALM, GRIP_HEIGHT, handle], rotation: GRIP_ROTATION };
+function grip(hand: "r" | "l"): Omit<Mount, "scale"> {
+  return { bone: `hand_${hand}`, position: [hand === "r" ? -PALM : PALM, GRIP_HEIGHT, 0], rotation: GRIP_ROTATION };
 }
 
-// Bâton des lanceurs de sorts : il traverse la paume et reste vertical dans la pose d'incantation (la main pend le
-// long du corps, elle n'est pas faite pour un bâton). UP_IN_HAND est la verticale du monde exprimée dans le repère
-// de l'os de la main pendant Spell_Simple_Idle_Loop ; la main tient le bâton un peu au-dessus de son milieu.
-const UP_IN_HAND: [number, number, number] = [0.506, -0.77, 0.388];
-function staffGrip(gripAboveMiddle: number): Placement {
-  const [ux, uy, uz] = UP_IN_HAND;
-  const g = gripAboveMiddle;
-  return { bone: "hand_r", position: [-PALM - ux * g, GRIP_HEIGHT - uy * g, -uz * g], rotation: alignModelY(UP_IN_HAND) };
-}
-
-// Bâton rangé dans le dos pendant un sort, en travers, le haut au-dessus de l'épaule droite. Repère du buste dans
-// l'os spine_03, mesuré sur la pose d'attente : le haut, l'avant et la droite du personnage.
-const TORSO_UP: [number, number, number] = [0, 0.97, -0.24];
-const TORSO_FORWARD: [number, number, number] = [0, 0.24, 0.97];
-const TORSO_RIGHT: [number, number, number] = [-1, 0, 0];
-// Inclinaison du bâton par rapport à la verticale, distance derrière le dos et décalage vers le bas.
+// A long weapon on the back during a spell: its tilt from upright (radians), how far behind the chest bone and below it
+// (m). A model may have its own place (see staffCarry.ts).
 const STOW_TILT = (30 * Math.PI) / 180;
 const STOW_BACK = 0.2;
 const STOW_DOWN = 0.05;
-// Over a cape driven in code (see swingingCape.ts): this far behind its top, clear of its fall at rest.
-const STOW_CAPE = 0.17;
-function staffStow(middle: number): Placement {
-  const axis = normalize(TORSO_UP.map((u, i) => u * Math.cos(STOW_TILT) + TORSO_RIGHT[i] * Math.sin(STOW_TILT)));
-  // Le milieu du bâton (middle, sur l'axe du modèle) se place derrière le dos.
-  const position = TORSO_FORWARD.map((f, i) => -f * STOW_BACK - TORSO_UP[i] * STOW_DOWN - axis[i] * middle);
-  return { bone: "spine_03", position: position as [number, number, number], rotation: alignModelY(axis) };
-}
+// The front of the chest in the frame of its bone (spine_03), measured on the idle pose.
+const TORSO_FORWARD: [number, number, number] = [0, 0.24, 0.97];
 
 // Items of an appearance that go onto the back during a spell (long weapons held in a hand).
 const STOWED_ITEMS = /Staff|Scythe|Baton/;
@@ -241,7 +183,7 @@ function heldItem(node: TransformNode, index: number): HeldItem {
     rotationQuaternion: node.rotationQuaternion?.clone() ?? null,
     scaling: node.scaling.clone(),
     // The model root's +x is the character's left (glTF turned for Babylon): -1 puts a single item's top over the right
-    // shoulder, as with the class models.
+    // shoulder.
     side: index % 2 === 0 ? -1 : 1,
     stowed: false,
     shape: null,
@@ -365,16 +307,6 @@ function unstowItem(item: HeldItem) {
   item.stowed = false;
 }
 
-// Luth entre les mains, recalculé à chaque image dans le repère de son os (le buste) : le point gratté sous la paume
-// droite, un peu vers le ventre ; le manche (-y du modèle) vers la paume gauche ; la table vers l'avant du personnage. Les mains
-// viennent de l'image précédente (une image de retard, invisible).
-function holdInstrument(attach: TransformNode, bones: Map<string, TransformNode>) {
-  if (!followHands(attach, bones, new Vector3(...TORSO_FORWARD))) return;
-  const face = new Vector3(0, 0, 1).applyRotationQuaternion(attach.rotationQuaternion!);
-  const strum = LUTE_STRUM_POINT.scale(attach.scaling.x).applyRotationQuaternion(attach.rotationQuaternion!);
-  attach.position.subtractInPlace(face.scale(LUTE_BEHIND_HAND)).subtractInPlace(strum);
-}
-
 // Repère qui suit les mains, dans celui de son parent : origine sur la paume droite, y de la paume gauche vers la droite,
 // z vers l'avant du buste (forward, dans le repère du parent). Mains confondues ou alignées sur l'avant du buste : pas
 // d'orientation possible, on garde celle de l'image précédente (et on rend false).
@@ -459,173 +391,95 @@ function palmOf(bones: Map<string, TransformNode>, side: "r" | "l"): Vector3 | n
   return Vector3.Center(wrist.getAbsolutePosition(), finger.getAbsolutePosition());
 }
 
-// Rotation (angles x et z, sans y) qui amène l'axe y du modèle sur la direction donnée.
-function alignModelY(direction: readonly number[]): [number, number, number] {
-  const [dx, dy, dz] = normalize(direction);
-  const z = Math.asin(-dx);
-  return [Math.atan2(dz / Math.cos(z), dy / Math.cos(z)), 0, z];
-}
-
-function normalize(v: readonly number[]): [number, number, number] {
-  const length = Math.hypot(...v);
-  return [v[0] / length, v[1] / length, v[2] / length];
-}
-
 // Accélération des gestes longs du Gardien (voir abilityRates).
 const GARDIEN_GESTURE_RATE = 2.33 / 1.5;
 
 // Une classe sans entrée ici reste affichée en capsule.
-export const CHARACTERS: Record<string, CharacterDef> = {
+export const CLASS_ANIMATIONS: Record<string, CharacterAnimationSet> = {
   gardien: {
-    model: "characters/gardien.glb",
-    weapons: [
-      { model: "weapons/sword.glb", ...grip("r", SWORD_HANDLE) },
-      {
-        model: "weapons/shield.glb",
-        bone: "lowerarm_l",
-        position: [0, 0.15, 0],
-        rotation: [0, -Math.PI / 2, 0],
-      },
-    ],
-    animations: {
-      idle: "Idle_Shield_Loop",
-      attacks: ["Sword_Regular_A"],
-      abilities: {
-        shieldBash: "Shield_Dash",
-        guard: "Sword_Block",
-        powerStrike: "Sword_Heavy_C",
-        cripplingStrike: "Sword_Heavy_D",
-        taunt: "Mixamo_Taunt_Chest_Thump",
-        rallyCry: "Mixamo_Waving",
-        // La Charge : course (posture), puis l'attaque sautée à l'arrivée.
-        charge: "",
-        chargeImpact: "Mixamo_Sword_Shield_Attack",
-        rampart: "",
-        // Catalogue drafted on 2026-12-16 (not playable yet): starting gestures picked in the animation catalogue,
-        // to tune on the animation page. No unpublished Mixamo file; four of them are not in the built libraries yet
-        // (listed in scripts/build-assets.mjs: rebuild with --animations before these abilities go live).
-        batteringRam: "Shield_Dash",
-        chainPull: "Spell_Simple_Shoot",
-        protectiveLeap: "Sword_Dash",
-        spellReflect: "Sword_Block",
-        sacrificeLink: "Mixamo_Cast_1H",
-        riposte: "Sword_UpperCut",
-        weaponThrow: "OverhandThrow",
-        default: "Yes",
-      },
-      // Trois gestes trop longs, accélérés d'autant : la Frappe handicapante (2,33 s) passe à 1,5 s, la plus courte ;
-      // la Provocation (2,83 s) à 1,8 s et le Cri de ralliement (3,17 s) à 2 s.
-      // The dash of the Protective Leap (1.57 s) is sped up to about 1 s.
-      abilityRates: {
-        cripplingStrike: GARDIEN_GESTURE_RATE,
-        taunt: GARDIEN_GESTURE_RATE,
-        rallyCry: GARDIEN_GESTURE_RATE,
-        protectiveLeap: GARDIEN_GESTURE_RATE,
-      },
-      stances: { charge: "Sprint_Loop", rampart: "Mixamo_Shield_Block_Idle" },
+    idle: "Idle_Shield_Loop",
+    attacks: ["Sword_Regular_A"],
+    abilities: {
+      shieldBash: "Shield_Dash",
+      guard: "Sword_Block",
+      powerStrike: "Sword_Heavy_C",
+      cripplingStrike: "Sword_Heavy_D",
+      taunt: "Mixamo_Taunt_Chest_Thump",
+      rallyCry: "Mixamo_Waving",
+      // La Charge : course (posture), puis l'attaque sautée à l'arrivée.
+      charge: "",
+      chargeImpact: "Mixamo_Sword_Shield_Attack",
+      rampart: "",
+      // Catalogue drafted on 2026-12-16 (not playable yet): starting gestures picked in the animation catalogue,
+      // to tune on the animation page. No unpublished Mixamo file; four of them are not in the built libraries yet
+      // (listed in scripts/build-assets.mjs: rebuild with --animations before these abilities go live).
+      batteringRam: "Shield_Dash",
+      chainPull: "Spell_Simple_Shoot",
+      protectiveLeap: "Sword_Dash",
+      spellReflect: "Sword_Block",
+      sacrificeLink: "Mixamo_Cast_1H",
+      riposte: "Sword_UpperCut",
+      weaponThrow: "OverhandThrow",
+      default: "Yes",
     },
+    // Trois gestes trop longs, accélérés d'autant : la Frappe handicapante (2,33 s) passe à 1,5 s, la plus courte ;
+    // la Provocation (2,83 s) à 1,8 s et le Cri de ralliement (3,17 s) à 2 s.
+    // The dash of the Protective Leap (1.57 s) is sped up to about 1 s.
+    abilityRates: {
+      cripplingStrike: GARDIEN_GESTURE_RATE,
+      taunt: GARDIEN_GESTURE_RATE,
+      rallyCry: GARDIEN_GESTURE_RATE,
+      protectiveLeap: GARDIEN_GESTURE_RATE,
+    },
+    stances: { charge: "Sprint_Loop", rampart: "Mixamo_Shield_Block_Idle" },
   },
   lame: {
-    model: "characters/lame.glb",
-    hairColor: "#3b2a1e",
-    weapons: [
-      { model: "weapons/dagger.glb", ...grip("r", DAGGER_HANDLE), scale: 0.35 },
-      { model: "weapons/dagger.glb", ...grip("l", DAGGER_HANDLE), scale: 0.35 },
-    ],
-    animations: {
-      idle: "Sword_Idle",
-      attacks: ["Sword_Regular_B"],
-      abilities: {
-        backstab: "Sword_Regular_C",
-        flankStrike: "Sword_Regular_B",
-        evasion: "Roll",
-        rage: "MonsterTransformation",
-        kick: "Kick",
-        poisonBlade: "Sword_Regular_A",
-        gangrene: "Sword_Regular_C",
-        armorBreak: "Sword_Heavy_C",
-        default: "Yes",
-      },
+    idle: "Sword_Idle",
+    attacks: ["Sword_Regular_B"],
+    abilities: {
+      backstab: "Sword_Regular_C",
+      flankStrike: "Sword_Regular_B",
+      evasion: "Roll",
+      rage: "MonsterTransformation",
+      kick: "Kick",
+      poisonBlade: "Sword_Regular_A",
+      gangrene: "Sword_Regular_C",
+      armorBreak: "Sword_Heavy_C",
+      default: "Yes",
     },
   },
   arcaniste: {
-    model: "characters/arcaniste.glb",
-    hairColor: "#7a2418",
-    weapons: [
-      {
-        model: "weapons/ice-staff.fbx",
-        ...staffGrip(0.15),
-        stow: staffStow(-0.03),
-        scale: 0.0065,
-        colors: { Ice: "#8fdcff", Staff: "#5b3d22" },
-        glow: ["Ice"],
-      },
-    ],
-    animations: {
-      idle: "Idle_Loop",
-      attacks: CASTER_ATTACKS,
-      // Sorts instantanés (Concentration, Puissance arcanique) : geste commun au lancement.
-      abilities: { default: CAST_RELEASE },
-      // Sorts incantés : un seul geste, de l'incantation au lancement (le bâton est rangé dans le dos pendant le sort,
-      // voir PlayerVisual). release : moment où les mains partent en avant ou frappent, mesuré dans chaque animation.
-      castGestures: {
-        firebolt: { animation: "Mixamo_Casting_Spell", release: 1.0 },
-        frostbolt: { animation: "Mixamo_Casting_Spell", release: 1.0 },
-        blast: { animation: "Mixamo_2H_Area_Attack_02", release: 1.8 },
-        frostNova: { animation: "Mixamo_2H_Area_Attack_02", release: 1.8 },
-        nearSight: { animation: "Mixamo_2H_Magic_Attack_05", release: 2.0 },
-        burn: { animation: "Mixamo_2H_Magic_Attack_04", release: 1.0 },
-        bubble: { animation: "Mixamo_2H_Cast_01", release: 1.3 },
-      },
+    idle: "Idle_Loop",
+    attacks: CASTER_ATTACKS,
+    // Sorts instantanés (Concentration, Puissance arcanique) : geste commun au lancement.
+    abilities: { default: CAST_RELEASE },
+    // Sorts incantés : un seul geste, de l'incantation au lancement (le bâton est rangé dans le dos pendant le sort,
+    // voir PlayerVisual). release : moment où les mains partent en avant ou frappent, mesuré dans chaque animation.
+    castGestures: {
+      firebolt: { animation: "Mixamo_Casting_Spell", release: 1.0 },
+      frostbolt: { animation: "Mixamo_Casting_Spell", release: 1.0 },
+      blast: { animation: "Mixamo_2H_Area_Attack_02", release: 1.8 },
+      frostNova: { animation: "Mixamo_2H_Area_Attack_02", release: 1.8 },
+      nearSight: { animation: "Mixamo_2H_Magic_Attack_05", release: 2.0 },
+      burn: { animation: "Mixamo_2H_Magic_Attack_04", release: 1.0 },
+      bubble: { animation: "Mixamo_2H_Cast_01", release: 1.3 },
     },
   },
   pretre: {
-    model: "characters/pretre.glb",
-    hairColor: "#d8b46a",
-    weapons: [
-      {
-        model: "weapons/staff.fbx",
-        // Son origine est plus basse que celle du bâton de glace : on le prend plus haut pour qu'il touche aussi le sol.
-        ...staffGrip(0.3),
-        stow: staffStow(0.125),
-        scale: 0.0065,
-        colors: { Wood: "#8a5a32", Gem: "#ffd966" },
-        glow: ["Gem"],
-      },
-    ],
-    animations: {
-      idle: "Idle_Loop",
-      attacks: CASTER_ATTACKS,
-      // Les buffs (animations Mixamo) : incantation Standing Idle 03, puis bras levé, bâton pointé vers l'allié.
-      abilities: { buffHp: "Mixamo_Cast_1H", buffStrength: "Mixamo_Cast_1H", default: CAST_RELEASE },
-      casts: { buffHp: "Mixamo_Idle_03", buffStrength: "Mixamo_Idle_03" },
-    },
+    idle: "Idle_Loop",
+    attacks: CASTER_ATTACKS,
+    // Les buffs (animations Mixamo) : incantation Standing Idle 03, puis bras levé, bâton pointé vers l'allié.
+    abilities: { buffHp: "Mixamo_Cast_1H", buffStrength: "Mixamo_Cast_1H", default: CAST_RELEASE },
+    casts: { buffHp: "Mixamo_Idle_03", buffStrength: "Mixamo_Idle_03" },
   },
-  barde: {
-    model: "characters/barde.glb",
-    hairColor: "#5a3a22",
-    weapons: [
-      { model: "weapons/dagger.glb", ...grip("r", DAGGER_HANDLE), scale: 0.35, hiddenWhilePlaying: true },
-      // Le luth est porté en bandoulière dans le dos, manche au-dessus de l'épaule ; il passe entre les mains quand le
-      // Barde en joue (instrument).
-      {
-        model: "weapons/lute.glb",
-        bone: "spine_03",
-        position: [0, 0.1, -0.18],
-        rotation: [(13 * Math.PI) / 12, (13 * Math.PI) / 12, Math.PI / 12],
-        scale: 0.6,
-        instrument: true,
-      },
-    ],
-    animations: { idle: "Idle_Loop", attacks: ["Sword_Attack"], abilities: { default: CAST_RELEASE } },
-  },
+  barde: { idle: "Idle_Loop", attacks: ["Sword_Attack"], abilities: { default: CAST_RELEASE } },
 };
 
 // Noms de toutes les animations attribuées aux classes (attente, coups, compétences, incantations), et de celles
 // choisies dans animation-lab.html (geste du lanceur, réaction de la cible).
 export function usedAnimations(): Set<string> {
   const names = new Set<string>();
-  for (const { animations: set } of Object.values(CHARACTERS)) {
+  for (const set of Object.values(CLASS_ANIMATIONS)) {
     names.add(set.idle);
     const lists = [
       set.attacks,
@@ -645,8 +499,26 @@ export function usedAnimations(): Set<string> {
   return names;
 }
 
+// The clips a class plays in the game: its characters are only given these (adapting and copying every clip of the
+// libraries to each character took most of the memory of a match).
+const clipsOfClass = new Map<string, ReadonlySet<string>>();
+export function classClips(classId: string): ReadonlySet<string> {
+  let clips = clipsOfClass.get(classId);
+  if (!clips) {
+    const set = CLASS_ANIMATIONS[classId];
+    const themes = set
+      ? playedAnimations(set, { classAbilities: getClass(classId)?.abilities, tuning: TUNING[classId], allTuning: TUNING, shotClip: shootsBolts(classId) ? SHOT_CLIP : undefined })
+      : [];
+    const names = themes.flatMap((theme) => theme.clips.map(({ clip }) => clip));
+    // What a gesture without a clip of its own falls back to, and the open hand the staff carriers borrow (staffCarry.ts).
+    clips = new Set([...names, ...(set ? [set.abilities.default, ...set.attacks] : []), CAST_LOOP]);
+    clipsOfClass.set(classId, clips);
+  }
+  return clips;
+}
+
 export function hasCharacterModel(classId: string): boolean {
-  return classId in CHARACTERS;
+  return classId in CLASS_ANIMATIONS;
 }
 
 // Un personnage instancié dans la scène : son maillage, ses armes et ses animations.
@@ -669,21 +541,16 @@ export interface CharacterInstance {
   // Clips as they were before their touch-ups (see animationEdits.ts), by name: kept for the editor only (see
   // CharacterAssets.keepEditSources), which plays and edits them again.
   editSources?: Map<string, AnimationGroup>;
-  // The touch-ups a clip is rebuilt with in the editor, from those written for it (adds what the model's ways of
-  // moving need, see withStrikeHolds).
-  editFor?: (clip: string, edit: ClipEdit | undefined) => ClipEdit | undefined;
   // Rotations of its bones at rest (the editor's touch-ups of a bone a clip does not move start from there).
   restRotations?: RestRotations;
-  // How deep the night is where the character stands (0 to 1), for what shows it (see spinningProps.ts).
-  setNight?(night: number, ground?: number): void;
-  // The light of the fires it carries (see wornFlames.ts), added to the spells' lights.
-  lights?(out: SpellLight[]): void;
-  // Lights its fires, or puts them out (dead): see wornFlames.ts.
-  setLit?(lit: boolean): void;
-  // A spell is being cast: its fires and lamp answer (see WornFire.setCasting).
-  setCasting?(casting: boolean): void;
-  // The jar's own way of casting (see ladleGesture.ts).
-  ladle?: LadleGesture | null;
+  // How deep the night is where the character stands (0 to 1).
+  setNight(night: number): void;
+  // The light of what it wears (see wornLights.ts), added to the spells' lights.
+  lights(out: SpellLight[]): void;
+  // Lights what it wears, or puts it out (dead).
+  setLit(lit: boolean): void;
+  // A spell is being cast: what it wears answers.
+  setCasting(casting: boolean): void;
   // The moon on its back, which its spells come out of (see backMoon.ts).
   moon?: BackMoon | null;
   // The sun of its crook and its donkey's horn, likewise (see starHorn.ts).
@@ -694,8 +561,6 @@ export interface CharacterInstance {
   chestAside?: number;
   // What stands on the ground, when the model's root hangs from something else (a rider: see mount.ts).
   ground?: TransformNode;
-  // It glides over the ground: no footsteps.
-  glides?: boolean;
   // Shows the weapons (true) or makes them vanish (false: pacified). Call it before setPlaying, which hides some.
   setArmed(armed: boolean): void;
   // Joue de son instrument (luth entre les mains, dague cachée) ou le remet en bandoulière. À appeler à chaque image :
@@ -704,11 +569,8 @@ export interface CharacterInstance {
   dispose(): void;
 }
 
-// Gabarit du reciblage Mixamo : un corps de race des personnages du jeu, sinon le modèle du Prêtre (tous partagent le
-// squelette de nos bibliothèques d'animations).
-export function mixamoTemplate(): string {
-  return raceBody() ?? CHARACTERS.pretre.model;
-}
+// The model the Mixamo animations are retargeted on (every character shares the skeleton of our animation libraries).
+export const MIXAMO_TEMPLATE = "characters/pretre.glb";
 
 // Personnage assemblé (voir CharacterAssets.create) : apparence, objets, placements et couleurs des tenues ; body : corps
 // déjà assemblé d'un personnage du jeu.
@@ -721,9 +583,6 @@ export class CharacterAssets {
   shadows: Shadows | null = null;
   // Attente avant tout téléchargement (jeu : l'écran de choix de classe passe d'abord, voir lobbyPriority).
   gate: Promise<void> | null = null;
-  // When set, full models are only given these clips (see customAnimationsOf): adapting every clip of the libraries
-  // to each model is slow. For an owner that always asks for the same clips, such as the crowd of spectators.
-  customClips: ReadonlySet<string> | null = null;
   // Touch-ups of the animations of a model (the editor gives the ones being made), and whether to keep the clips as
   // they were before (the editor: see CharacterInstance.editSources).
   editsOf: (model: string) => Record<string, ClipEdit> | undefined = (model) => ANIMATION_EDITS.models[model];
@@ -758,21 +617,10 @@ export class CharacterAssets {
   preload(track: <T>(task: Promise<T>, weight?: number) => Promise<T> = (task) => task, firstClasses?: ReadonlySet<string>) {
     for (const url of this.libraries) void track(this.load(url), 10);
     void track(this.loadMixamo(), 20);
-    for (const { file, classId } of this.characterFiles()) {
+    for (const { file, classId } of gameCharacterFilesByClass()) {
       if (firstClasses && !firstClasses.has(classId)) this.deferred.push(file);
       else void track(this.load(file), file.includes("/items/") ? 2 : 10);
     }
-  }
-
-  // Files of the characters, with the class they belong to: both camps (body and items); the model of a class only if
-  // it still serves.
-  private characterFiles(): { file: string; classId: string }[] {
-    const files = gameCharacterFilesByClass();
-    for (const [classId, def] of Object.entries(CHARACTERS)) {
-      if (hasBothCamps(classId)) continue;
-      files.push({ file: def.model, classId }, ...def.weapons.map((weapon) => ({ file: weapon.model, classId })));
-    }
-    return files;
   }
 
   // Characters left out of the loading screen: one file at a time, with a pause between two (parsing a model and
@@ -813,7 +661,7 @@ export class CharacterAssets {
   // le même squelette) reste caché ; les animations obtenues se clonent ensuite sur chaque personnage, par nom d'os.
   private loadMixamo(): Promise<AnimationGroup[]> {
     this.mixamo ??= (async () => {
-      const model = await this.load(mixamoTemplate());
+      const model = await this.load(MIXAMO_TEMPLATE);
       const template = model.instantiateModelsToScene((name) => name, false, { doNotInstantiate: true });
       const root = template.rootNodes[0] as TransformNode;
       root.setEnabled(false);
@@ -849,177 +697,9 @@ export class CharacterAssets {
   // custom : personnage assemblé dans l'éditeur d'apparence (développement), à la place du modèle de la classe, avec
   // ses objets à accrocher (voir mountedItems) et leurs placements réglés pour ce modèle (par clé) ; ou personnage du
   // jeu construit d'après lui (GameAppearance : corps préassemblé, voir scripts/build-appearances.ts).
-  async create(classId: string, parent: TransformNode, only?: ReadonlySet<string>, custom?: CustomCharacter): Promise<CharacterInstance | null> {
-    const def = CHARACTERS[classId];
-    if (!def) return null;
-    if (custom) return this.createCustom(def, custom, parent, only);
-    const [character, libraries, weaponContainers, mixamo] = await Promise.all([
-      this.load(def.model),
-      Promise.all(this.libraries.map((url) => this.load(url))),
-      Promise.all(def.weapons.map((w) => this.load(w.model))),
-      this.loadMixamo(),
-    ]);
-
-    // Les noms d'origine sont gardés : c'est par eux qu'on retrouve les os pour les animations.
-    const entries = character.instantiateModelsToScene((name) => name, false, { doNotInstantiate: true });
-    const root = entries.rootNodes[0] as TransformNode;
-    root.parent = parent;
-    // Agrandi pour la lisibilité vue de haut ; purement visuel, les portées et collisions ne changent pas.
-    root.scaling.scaleInPlace(CHARACTER_SCALE);
-
-    const bones = new Map<string, TransformNode>();
-    for (const node of root.getDescendants(false)) if (node instanceof TransformNode) bones.set(node.name, node);
-
-    // Toutes les animations partagent le même squelette (mêmes noms d'os) : on les rebranche sur ce personnage.
-    const animations = new Map<string, AnimationGroup>();
-    for (const library of libraries) {
-      for (const group of library.animationGroups) {
-        if (only && !only.has(group.name)) continue;
-        const clone = group.clone(group.name, (target: { name: string }) => bones.get(target.name) ?? null);
-        clone.stop();
-        animations.set(group.name, clone);
-      }
-    }
-    for (const group of mixamo) {
-      if (only && !only.has(group.name)) continue;
-      const clone = group.clone(group.name, (target: { name: string }) => bones.get(target.name) ?? null);
-      clone.stop();
-      animations.set(group.name, clone);
-    }
-
-    // Les armes sont accrochées aux os de la main ou de l'avant-bras et suivent leurs mouvements.
-    const weapons: TransformNode[] = [];
-    // Armes qui se rangent : leur attache, et où la mettre en main ou rangée.
-    const stowable: { attach: TransformNode; held: Placement; stowed: Placement }[] = [];
-    // Instrument (et sa place en bandoulière), armes cachées pendant qu'on en joue.
-    // releasedAt : instant (s) où l'on a cessé de jouer ; from : position tenue au début du retour en bandoulière.
-    const instruments: {
-      attach: TransformNode;
-      rest: Placement;
-      restPosition: Vector3;
-      restRotation: Quaternion;
-      releasedAt: number | null;
-      from: { position: Vector3; rotation: Quaternion } | null;
-    }[] = [];
-    const hiddenWhilePlaying: TransformNode[] = [];
-    let armed = true;
-    def.weapons.forEach((mount, i) => {
-      const bone = bones.get(mount.bone);
-      if (!bone) return;
-      const weapon = weaponContainers[i].instantiateModelsToScene((name) => name, false, { doNotInstantiate: true });
-      // Attache intermédiaire réglable ; le maillage de l'arme garde son orientation d'origine dessous.
-      const attach = new TransformNode(`attach-${mount.bone}`, this.scene);
-      attach.parent = bone;
-      attach.position.set(...mount.position);
-      attach.rotation.set(...mount.rotation);
-      attach.scaling.setAll(mount.scale ?? 1);
-      for (const node of weapon.rootNodes) {
-        if (node.name === "__root__" || node.name === "__fbx_root__") {
-          // Le nœud racine ajouté par le chargeur (glTF ou FBX) change de repère ; le squelette l'a déjà fait.
-          for (const child of node.getChildren()) (child as TransformNode).parent = attach;
-          node.dispose();
-        } else (node as TransformNode).parent = attach;
-      }
-      if (mount.colors) paintWeapon(attach, mount.colors, mount.glow ?? []);
-      if (mount.stow) stowable.push({ attach, held: mount, stowed: mount.stow });
-      if (mount.instrument) {
-        instruments.push({
-          attach,
-          rest: mount,
-          restPosition: new Vector3(...mount.position),
-          restRotation: Quaternion.FromEulerAngles(...mount.rotation),
-          releasedAt: null,
-          from: null,
-        });
-      }
-      if (mount.hiddenWhilePlaying) hiddenWhilePlaying.push(attach);
-      weapons.push(attach);
-    });
-
-    const meshes = root.getChildMeshes(false);
-    if (def.hairColor) {
-      const color = Color3.FromHexString(def.hairColor);
-      for (const mesh of meshes) {
-        const material = mesh.material as PBRMaterial | null;
-        if (material?.name.startsWith("MI_Hair")) material.albedoColor = color;
-      }
-    }
-    for (const attach of weapons) meshes.push(...attach.getChildMeshes(false));
-    // Les petites pièces posées sur le corps (yeux, accessoires, ceintures…) ne projettent pas d'ombre : vue du soleil,
-    // elles restent dans la silhouette du corps, et chacune coûterait un appel de dessin de plus à chaque image.
-    this.shadows?.cast(meshes.filter((mesh) => !NO_SHADOW_PIECES.test(mesh.name)));
-    outline(meshes);
-    if (this.fighters) lightAsCharacter(meshes);
-
-    return {
-      root,
-      set: def.animations,
-      meshes,
-      animations,
-      weapons,
-      hands: ["hand_r", "hand_l"].map((name) => bones.get(name)).filter((bone): bone is TransformNode => !!bone),
-      bones,
-      setArmed: (next) => {
-        if (next === armed) return;
-        armed = next;
-        for (const weapon of weapons) if (!weapon.isDisposed()) weapon.setEnabled(armed);
-      },
-      setStowed: (stowed) => {
-        for (const weapon of stowable) {
-          const placement = stowed ? weapon.stowed : weapon.held;
-          const bone = bones.get(placement.bone);
-          if (!bone || weapon.attach.parent === bone) continue;
-          weapon.attach.parent = bone;
-          weapon.attach.position.set(...placement.position);
-          weapon.attach.rotation.set(...placement.rotation);
-        }
-      },
-      setPlaying: (playing, instant = false) => {
-        const now = performance.now() / 1000;
-        let busy = playing;
-        for (const instrument of instruments) {
-          const { attach, rest } = instrument;
-          if (playing) {
-            instrument.releasedAt = null;
-            instrument.from = null;
-            holdInstrument(attach, bones);
-            continue;
-          }
-          // Déjà en bandoulière.
-          if (!attach.rotationQuaternion) continue;
-          instrument.releasedAt ??= now;
-          const elapsed = now - instrument.releasedAt;
-          if (!instant && elapsed < INSTRUMENT_FOLLOW) {
-            holdInstrument(attach, bones);
-            busy = true;
-            continue;
-          }
-          instrument.from ??= { position: attach.position.clone(), rotation: attach.rotationQuaternion.clone() };
-          const progress = instant ? 1 : Math.min(1, (elapsed - INSTRUMENT_FOLLOW) / INSTRUMENT_RETURN);
-          if (progress >= 1) {
-            attach.rotationQuaternion = null;
-            attach.position.set(...rest.position);
-            attach.rotation.set(...rest.rotation);
-            instrument.releasedAt = null;
-            instrument.from = null;
-            continue;
-          }
-          const eased = progress * progress * (3 - 2 * progress);
-          Vector3.LerpToRef(instrument.from.position, instrument.restPosition, eased, attach.position);
-          Quaternion.SlerpToRef(instrument.from.rotation, instrument.restRotation, eased, attach.rotationQuaternion);
-          busy = true;
-        }
-        // La dague revient en main une fois le luth rangé.
-        for (const attach of hiddenWhilePlaying) attach.setEnabled(armed && !busy);
-      },
-      // Matériaux et textures sont partagés par tous les personnages de la classe : on ne les libère pas.
-      dispose() {
-        for (const group of animations.values()) group.dispose();
-        for (const attach of weapons) attach.dispose(false, false);
-        root.dispose(false, false);
-        for (const skeleton of entries.skeletons) skeleton.dispose();
-      },
-    };
+  async create(classId: string, parent: TransformNode, only?: ReadonlySet<string>, custom = gameCharacter(classId, 0)): Promise<CharacterInstance | null> {
+    const set = CLASS_ANIMATIONS[classId];
+    return set && custom ? this.createCustom(set, custom, parent, only) : null;
   }
 
   // Personnage de l'éditeur d'apparence : corps d'une race et pièces de tenue (toutes sur le même squelette), ou
@@ -1027,7 +707,7 @@ export class CharacterAssets {
   // les animations de sa classe ; pas d'arme rangée. Avec body (personnage du jeu), le corps est ce fichier déjà
   // assemblé et les fichiers sont relatifs à public/models/ ; sinon, ce sont ceux de l'éditeur.
   private async createCustom(
-    def: CharacterDef,
+    set: CharacterAnimationSet,
     { appearance, items, mounts, recolors, body }: CustomCharacter,
     parent: TransformNode,
     only?: ReadonlySet<string>,
@@ -1035,8 +715,9 @@ export class CharacterAssets {
     const url = body ? (file: string) => file : appearanceUrl;
     const monster = isMonster(appearance.model);
     const custom = isCustom(appearance.model);
-    const spinning = custom ? SPINNING_PROPS[appearance.model.slice("custom:".length)] : undefined;
-    const mountDef = custom ? MOUNTS[appearance.model.slice("custom:".length)] : undefined;
+    // Key of CUSTOM_MODELS (none for the others: no table has an empty key).
+    const model = custom ? appearance.model.slice("custom:".length) : "";
+    const mountDef = MOUNTS[model];
     const pieceFiles = monster || custom ? [] : [...appearance.parts.map((p) => `parts/${p}.glb`), ...appearance.hair.map((h) => `hair/${h}.glb`)];
     // Textures de couleur réservées dès le départ : rendues si la création échoue. Pour chaque objet dont des cases de
     // la palette Hearthfold sont repeintes, sa palette repeinte.
@@ -1063,16 +744,14 @@ export class CharacterAssets {
       this.loadMixamo(),
       Promise.all(pieceFiles.map((file) => this.load(appearanceUrl(file)))),
         Promise.all(items.map((item) => this.load(url(item.file)))),
-        // A missing part only loses the part, not the character.
-        // In the game, next to the characters (scripts/build-appearances.ts copies it there).
-        spinning ? this.load(body ? `appearances/${spinning.file}` : appearanceUrl(spinning.file)).catch(() => null) : Promise.resolve(null),
+        // (A missing mount only loses the mount, not the character.)
         mountDef ? this.load(url(body ? `appearances/${mountDef.file}` : mountDef.file)).catch(() => null) : Promise.resolve(null),
       ]);
     } catch (error) {
       releaseAll();
       throw error;
     }
-    const [textures, itemTextures, base, libraries, mixamo, pieces, held, spinningAsset, mountAsset] = loaded;
+    const [textures, itemTextures, base, libraries, mixamo, pieces, held, mountAsset] = loaded;
 
     const entries = base.instantiateModelsToScene((name) => name, false, { doNotInstantiate: true });
     const root = entries.rootNodes[0] as TransformNode;
@@ -1157,7 +836,7 @@ export class CharacterAssets {
     // Luminosité : couleur des matériaux du corps (tenue et cheveux compris) multipliée, sur une copie (matériaux partagés
     // avec les autres personnages du même fichier). Les armes et accessoires, accrochés plus loin, gardent la leur.
     // (A living cloud lights up and goes out by itself: materials of its own too.)
-    const brightness = validBrightness(appearance.brightness) ?? (custom && CLOUD_SWAYS[appearance.model.slice("custom:".length)] ? 1 : undefined);
+    const brightness = validBrightness(appearance.brightness) ?? (CLOUD_SWAYS[model] ? 1 : undefined);
     if (brightness) {
       const brightened = new Map<PBRMaterial, PBRMaterial>();
       for (const mesh of meshes) {
@@ -1189,12 +868,11 @@ export class CharacterAssets {
     // Armes et accessoires, placés avant les animations : un placement par défaut se calcule sur la pose de repos.
     for (const node of [root, ...root.getDescendants(false)]) (node as TransformNode).computeWorldMatrix?.(true);
     const attachments: { key: string; node: TransformNode }[] = [];
-    // Fires carried by the items and the body (see wornFlames.ts).
-    const fires: WornFire[] = [];
+    // What shines or moves by itself on its body and items (see wornLights.ts).
+    const lights: WornLight[] = [];
     let star: { part: AbstractMesh; glow: ItemGlow } | undefined;
-    let ladleFire: WornFire | undefined, jarFire: WornFire | undefined;
     const bodyMeshes = [...meshes];
-    cleanup.push(() => fires.forEach((fire) => fire.dispose()));
+    cleanup.push(() => lights.forEach((light) => light.dispose()));
     items.forEach((item, i) => {
       const fbx = item.file.endsWith(".fbx");
       // Arme en main d'un corps Quaternius (ou d'un modèle complet, même squelette) : la prise des armes du jeu (lame vers le haut du modèle, poignée au point
@@ -1203,7 +881,7 @@ export class CharacterAssets {
       const mount =
         mounts[item.key] ??
         (hand
-          ? { ...grip(item.socket.bone.endsWith("r") ? "r" : "l", 0), scale: fbx ? 0.01 : 1 }
+          ? { ...grip(item.socket.bone.endsWith("r") ? "r" : "l"), scale: fbx ? 0.01 : 1 }
           : item.hang
             ? defaultHangMount(root, nodes, appearance.model, item.socket)
             : defaultMount(root, nodes, appearance.model, item.socket, fbx));
@@ -1251,103 +929,44 @@ export class CharacterAssets {
       }
       meshes.push(...attach.getChildMeshes(false));
       attachments.push({ key: item.key, node: attach });
-      // Fire carried by the item (the brazier hammer's embers), after its meshes: it is not one of them (no shadow,
-      // no outline).
-      const itemFire = ITEM_FIRES[item.key.replace(/@[^@]*$/, "")];
-      if (itemFire) {
-        const fire = mountWornFire(this.scene, itemFire, attach, undefined, attach.getChildMeshes(false));
-        fires.push(fire);
-        ladleFire ??= fire;
-      }
       const itemGlow = ITEM_GLOWS[item.key.replace(/@[^@]*$/, "")];
       if (itemGlow) {
         const glow = mountItemGlow(this.scene, itemGlow, attach);
-        fires.push(glow);
+        lights.push(glow);
         const part = starPart(attach);
         if (part) star = { part, glow };
       }
       const turningHead = TURNING_HEADS[item.key.replace(/@[^@]*$/, "")];
       const headNode = turningHead && attach.getDescendants(false).find((node) => node.name === "turning");
-      if (headNode) fires.push(mountTurningHead(this.scene, turningHead, headNode as TransformNode));
-      // (Their shadows: see after the body's fires.)
+      if (headNode) lights.push(mountTurningHead(this.scene, turningHead, headNode as TransformNode));
     });
 
-    // Fire on the body (the brazier on the Dusk Guardian's head), on its bone at rest like the items.
-    // The embers painted on the body (the jar's belly) go out with the first one.
-    for (const [i, bodyFire] of ((custom && BODY_FIRES[appearance.model.slice("custom:".length)]) || []).entries()) {
-      const bodyFireBone = bodyFire.bone ? nodes.get(bodyFire.bone) : undefined;
-      if (!bodyFireBone) continue;
-      const fire = mountWornFire(this.scene, bodyFire, bodyFireBone, root, i === 0 ? bodyMeshes : []);
-      fires.push(fire);
-      jarFire ??= fire;
-    }
-    // Beams out of its eyes (the brazier's, the lighthouse's), rigid on their bone: with the fires (night, disposal).
-    const beamsDef = custom ? EYE_BEAMS[appearance.model.slice("custom:".length)] : undefined;
-    const beamsBone = beamsDef && nodes.get(beamsDef.bone);
-    if (beamsDef && beamsBone) {
-      // The head will turn up (see lookUp.ts): they still look ahead.
-      const forward = this.fighters ? loweredForLookUp(beamsDef.forward, LOOK_UPS[appearance.model.slice("custom:".length)]) : beamsDef.forward;
-      const beams = mountEyeBeams(this.scene, { ...beamsDef, forward }, beamsBone, root);
-      fires.push({ shadowCasters: [], setNight: beams.setNight, setLit: beams.setLit, lights: () => {}, dispose: beams.dispose });
-    }
-    // The turning light of its lantern (the Dusk Arcanist's lighthouse).
-    const lampDef = custom ? LAMP_BEAMS[appearance.model.slice("custom:".length)] : undefined;
-    const lampBone = lampDef && nodes.get(lampDef.bone);
-    const lamp = lampDef && lampBone ? mountLampBeam(this.scene, lampDef, lampBone, root) : null;
-    if (lamp) fires.push(lamp);
     // The living cloud of its hair or beard.
-    const swayDef = custom ? CLOUD_SWAYS[appearance.model.slice("custom:".length)] : undefined;
+    const swayDef = CLOUD_SWAYS[model];
     const sway = swayDef ? mountCloudSway(this.scene, swayDef, nodes, bodyMeshes, parent) : null;
-    if (sway) fires.push(sway);
+    if (sway) lights.push(sway);
     // The moon on its back: its strap is lit and outlined with the character, the moon shines by itself.
-    const moonDef = custom ? BACK_MOONS[appearance.model.slice("custom:".length)] : undefined;
+    const moonDef = BACK_MOONS[model];
     const moonBone = moonDef && nodes.get(moonDef.bone);
     const moon = moonDef && moonBone ? mountBackMoon(this.scene, moonDef, moonBone, root) : null;
     if (moon) {
-      fires.push(moon);
+      lights.push(moon);
       meshes.push(moon.strap);
     }
-    // The flames cast their shadow (not outlined: they are not among the character's meshes).
-    for (const fire of fires) this.shadows?.cast(fire.shadowCasters);
-
-    // A part that turns on top of the model (the Dawn Guardian's sails), hung on its bone at rest like the items.
-    const spinningBone = spinning && nodes.get(spinning.bone);
-    const spinningProp = spinning && spinningAsset && spinningBone ? mountSpinningProp(this.scene, spinning, spinningAsset, spinningBone, root, parent) : null;
-    if (spinningProp) {
-      meshes.push(...spinningProp.meshes);
-      cleanup.push(() => spinningProp.dispose());
-    }
+    // Their shadows (not outlined: they are not among the character's meshes).
+    for (const light of lights) if (light.shadowCasters) this.shadows?.cast(light.shadowCasters);
 
     // What it rides, moved in code; the rider then hangs from its back.
     let starHorn: StarHorn | null = null;
     if (mountDef && mountAsset) {
       const mounted = mountRider(this.scene, mountDef, mountAsset, nodes, root, parent, CHARACTER_SCALE);
-      fires.push(mounted);
+      lights.push(mounted);
       meshes.push(...mounted.meshes);
       if (mounted.horn && star) {
         starHorn = mountStarHorn(this.scene, star.part, star.glow, mounted.horn);
-        fires.push(starHorn);
+        lights.push(starHorn);
       }
     }
-
-    // A cape driven in code (the windmill Guardian's), hung at rest on its bone; the feet give the facing.
-    const capeDef = custom ? CAPES[appearance.model.slice("custom:".length)] : undefined;
-    const capeBone = capeDef && nodes.get(capeDef.bone);
-    const foot = nodes.get("foot_r"), toes = nodes.get("ball_r");
-    if (capeDef && capeBone && foot && toes) {
-      const facing = toes.getAbsolutePosition().subtract(foot.getAbsolutePosition());
-      facing.y = 0;
-      if (facing.lengthSquared() > 1e-8) {
-        const cape = mountCape(this.scene, capeDef, capeBone, root, parent, facing.normalize());
-        meshes.push(...cape.meshes);
-        cleanup.push(() => cape.dispose());
-      }
-    }
-
-    // The jar dips its ladle into itself to cast.
-    const ladleAt = attachments.find((a) => a.key === "TwilightRift/Louche_Braises@right")?.node;
-    const ladle = custom && ladleAt && appearance.model === "custom:Pretre_Bocal" ? createLadleGesture(this.scene, root, nodes, ladleAt, jarFire, ladleFire) : null;
-    if (ladle) cleanup.push(() => ladle.dispose());
 
     // Instruments : pendant une animation de jeu, le luth quitte sa place (dans le dos) pour un repère qui suit les mains
     // (voir followHands), accroché au buste ; son placement « joué » s'y règle (onglet Placement, clé playKey). L'avant du
@@ -1392,7 +1011,7 @@ export class CharacterAssets {
     let sources = [...libraries.flatMap((library) => library.animationGroups), ...mixamo];
     if (monster || custom) {
       try {
-        sources = await (monster ? this.monsterAnimationsOf(appearance.model, base, sources) : this.customAnimationsOf(appearance.model, base, this.customClips ? sources.filter((group) => this.customClips!.has(group.name)) : sources));
+        sources = await (monster ? this.monsterAnimationsOf(appearance.model, base, sources) : this.customAnimationsOf(appearance.model, base, sources, only));
       } catch (error) {
         // Échec : tout ce qui a déjà été créé (pièces, capes et leur balancement, objets, corps) est libéré.
         for (const { node } of attachments) node.dispose(false, false);
@@ -1410,36 +1029,26 @@ export class CharacterAssets {
       animations.set(group.name, clone);
     }
 
-    // Ways of moving of this model (the Dawn Guardian: a still tower body, runs as a trot).
-    const motion = custom ? MODEL_MOTIONS[appearance.model.slice("custom:".length)] : undefined;
-    const struck = motion ? applyModelMotion(this.scene, motion, animations, relaxedAnimations(def.animations.idle), def.animations.idle, def.animations.attacks) : [];
+    // A rider sits through every clip.
+    if (mountDef) rideClips(this.scene, animations, relaxedAnimations(set.idle), set.idle);
     // A left-handed character casts and throws with its right hand.
-    const leftHanded = custom && LEFT_HANDED.has(appearance.model.slice("custom:".length));
+    const leftHanded = LEFT_HANDED.has(model);
     if (leftHanded) mirrorClips(this.scene, animations, bones, appearance.model);
     // Its face and chest turned up towards the game's camera (before the touch-ups: made on what is shown).
-    if (!monster && this.fighters) lookUp(this.scene, animations, bones, relaxedAnimations(def.animations.idle), custom ? LOOK_UPS[appearance.model.slice("custom:".length)] : undefined);
+    if (!monster && this.fighters) lookUp(this.scene, animations, bones, relaxedAnimations(set.idle), LOOK_UPS[model]);
     // A staff taller than itself, carried away from its body.
-    const carrier = appearance?.model.slice("custom:".length) ?? "";
-    const carry = custom ? STAFF_CARRIES[carrier] : undefined;
-    if (carry && this.fighters) carryStaff(this.scene, animations, bones, root, relaxedAnimations(def.animations.idle), def.animations.idle, carrier);
-    // Touch-ups of this model's clips, on top of its ways of moving.
+    const carry = STAFF_CARRIES[model];
+    if (carry && this.fighters) carryStaff(this.scene, animations, bones, root, relaxedAnimations(set.idle), set.idle, model);
+    // Touch-ups of this model's clips, on top of the above.
     const editSources = this.keepEditSources ? new Map<string, AnimationGroup>() : undefined;
-    const ownEdits = this.editsOf(appearance.model);
-    const modelEdits = motion ? withStrikeHolds(motion, ownEdits, animations, def.animations.idle, struck) : ownEdits;
-    // The editor rebuilds a clip with its touch-ups as they are made: with the holds of the strikes too.
-    const editFor = (clip: string, edit: ClipEdit | undefined) =>
-      motion ? withStrikeHolds(motion, { ...this.editsOf(appearance.model), [clip]: edit as ClipEdit }, animations, def.animations.idle, struck)?.[clip] : edit;
+    const modelEdits = this.editsOf(appearance.model);
     // Taken now, before any clip plays (only when needed: there are touch-ups, or the editor may make some).
     const rest = modelEdits || editSources ? restRotations(bones) : undefined;
     if (rest) applyAnimationEdits(this.scene, modelEdits, animations, bones, rest, editSources);
     if (editSources) cleanup.push(() => editSources.forEach((group) => group.dispose()));
-    const pelvis = bones.get("pelvis");
-    if (motion?.glide) cleanup.push(easeBones(this.scene, GLIDING_BONES.map((name) => bones.get(name)).filter((bone): bone is TransformNode => !!bone)));
-    if (motion?.trot?.hop && pelvis) cleanup.push(softLanding(this.scene, pelvis, animations.values()));
-
     // Écart des bras réglé dans l'éditeur, au repos et en déplacement.
     const armSpread = validArmSpread(appearance.armSpread);
-    const removeSpread = armSpread ? spreadArms(this.scene, bones, animations, relaxedAnimations(def.animations.idle), armSpread, editSources) : null;
+    const removeSpread = armSpread ? spreadArms(this.scene, bones, animations, relaxedAnimations(set.idle), armSpread, editSources) : null;
     if (removeSpread) cleanup.push(removeSpread);
     // Turn of the wrists, on top of the spread (its observers run after).
     const removeTwist = twistWrists(this.scene, bones, validWristTwist(appearance.wristRight) ?? 0, validWristTwist(appearance.wristLeft) ?? 0);
@@ -1454,7 +1063,7 @@ export class CharacterAssets {
     // What vanishes when the character is pacified: the items held in a hand or carried on the back, not the
     // accessories worn on the body (helmet, pauldrons).
     const arms = attachments.filter((a) => /@(right|left|back|play)$/.test(a.key)).map((a) => a.node);
-    // Staves and scythes held in a hand go onto the back during a spell, as with the class models (see staffStow).
+    // Staves and scythes held in a hand go onto the back during a spell (see stowItem).
     const stowSpine = bones.get("spine_03");
     // Monsters keep what they hold (their own animations, not the spells' gestures).
     // (Nor does a back that carries a moon take a staff.)
@@ -1462,11 +1071,11 @@ export class CharacterAssets {
       ? attachments.filter((a) => /@(right|left)$/.test(a.key) && STOWED_ITEMS.test(a.key) && !instrumentNodes.has(a.node)).map((a, i) => heldItem(a.node, i))
       : [];
     // Measured now, the character at rest (no animation has played yet).
-    const frame = stowSpine && stowable.length ? stowFrame(stowSpine, root, carry?.stow ?? { tilt: STOW_TILT, down: STOW_DOWN, back: capeDef ? Math.max(STOW_BACK, capeDef.back + STOW_CAPE) : STOW_BACK }) : null;
+    const frame = stowSpine && stowable.length ? stowFrame(stowSpine, root, carry?.stow ?? { tilt: STOW_TILT, down: STOW_DOWN, back: STOW_BACK }) : null;
     if (frame) for (const item of stowable) measureItem(item, frame);
     return {
       root,
-      set: motion?.rides ? { ...def.animations, mounted: true } : def.animations,
+      set: mountDef ? { ...set, mounted: true } : set,
       meshes,
       animations,
       weapons,
@@ -1478,35 +1087,24 @@ export class CharacterAssets {
         armed = next;
         for (const weapon of arms) if (!weapon.isDisposed()) weapon.setEnabled(armed);
       },
-      setNight: spinningProp || fires.length
-        ? (night, ground) => {
-            spinningProp?.setNight(night, ground);
-            for (const fire of fires) fire.setNight(night);
-          }
-        : undefined,
-      ladle,
+      setNight: (night) => lights.forEach((light) => light.setNight?.(night)),
       moon,
       starHorn,
       throwsWith: leftHanded ? "r" : "l",
-      chestAside: (mountDef?.turn ?? 0) + (((custom && LOOK_UPS[appearance.model.slice("custom:".length)]?.chestTurn) || 0) * Math.PI) / 180,
+      chestAside: (mountDef?.turn ?? 0) + ((LOOK_UPS[model]?.chestTurn ?? 0) * Math.PI) / 180,
       ground: mountAsset ? parent : undefined,
-      glides: !!motion?.glide,
-      setCasting: fires.length ? (casting) => fires.forEach((fire) => fire.setCasting?.(casting)) : undefined,
-      setLit: fires.length ? (lit) => fires.forEach((fire) => fire.setLit(lit)) : undefined,
-      // One light for all its fires (the characters get only a few, kept for the spells): the strongest, as bright as
-      // the brightest and as far-reaching as the widest. A turning lamp keeps its own, one per pool on the ground.
-      lights: fires.length
-        ? (out) => {
-            lamp?.lights(out);
-            const own: SpellLight[] = [];
-            for (const fire of fires) if (fire !== lamp) fire.lights(own);
-            if (!own.length) return;
-            const light = own.reduce((a, b) => (b.intensity > a.intensity ? b : a));
-            out.push({ ...light, radius: Math.max(...own.map((l) => l.radius)) });
-          }
-        : undefined,
+      setCasting: (casting) => lights.forEach((light) => light.setCasting?.(casting)),
+      setLit: (lit) => lights.forEach((light) => light.setLit(lit)),
+      // One light for all of them (the characters get only a few, kept for the spells): the strongest, as far-reaching
+      // as the widest.
+      lights: (out) => {
+        const own: SpellLight[] = [];
+        for (const light of lights) light.lights?.(own);
+        if (!own.length) return;
+        const light = own.reduce((a, b) => (b.intensity > a.intensity ? b : a));
+        out.push({ ...light, radius: Math.max(...own.map((l) => l.radius)) });
+      },
       editSources,
-      editFor,
       restRotations: rest,
       setStowed: (stowed) => {
         for (const item of stowable) {
@@ -1655,8 +1253,11 @@ export class CharacterAssets {
   // Modèle complet sur notre squelette (mêmes noms et axes d'os, autres proportions) : nos animations s'y branchent
   // telles quelles pour les rotations ; les déplacements d'os sont retirés, sauf celui du bassin, mis à l'échelle du
   // modèle (voir scaledHipsAnimation). Préparées une seule fois, sur un exemplaire caché.
-  private customAnimationsOf(model: string, base: AssetContainer, sources: AnimationGroup[]): Promise<AnimationGroup[]> {
-    let groups = this.monsterAnimations.get(model);
+  private customAnimationsOf(model: string, base: AssetContainer, all: AnimationGroup[], only?: ReadonlySet<string>): Promise<AnimationGroup[]> {
+    const sources = only ? all.filter((group) => only.has(group.name)) : all;
+    // Kept for the clips asked for: two owners may not want the same ones (a class, a page showing a single clip).
+    const key = [model, ...(only ? sources.map((group) => group.name) : [])].join(" ");
+    let groups = this.monsterAnimations.get(key);
     if (!groups) {
       const template = base.instantiateModelsToScene((name) => name, false, { doNotInstantiate: true });
       const root = template.rootNodes[0] as TransformNode;
@@ -1687,7 +1288,7 @@ export class CharacterAssets {
         return Promise.reject(error);
       }
       groups = Promise.resolve(adapted);
-      this.monsterAnimations.set(model, groups);
+      this.monsterAnimations.set(key, groups);
     }
     return groups;
   }
@@ -1773,22 +1374,6 @@ function disposePainted(copy: Material) {
   if (copy instanceof MultiMaterial) return copy.dispose(false, false, false);
   if (copy.metadata?.paintedPalette) (copy as PBRMaterial).albedoTexture = null;
   copy.dispose(false, true);
-}
-
-// Colore les matériaux d'une arme d'après leur nom (sous-matériaux compris).
-function paintWeapon(attach: TransformNode, colors: Record<string, string>, glow: string[]) {
-  for (const mesh of attach.getChildMeshes(false)) {
-    const material = mesh.material;
-    const materials = material instanceof MultiMaterial ? material.subMaterials : [material];
-    for (const sub of materials) {
-      const hex = sub && colors[sub.name];
-      if (!hex || !(sub instanceof StandardMaterial)) continue;
-      const color = Color3.FromHexString(hex);
-      sub.diffuseColor = color;
-      sub.specularColor = new Color3(0.15, 0.15, 0.15);
-      if (glow.includes(sub.name)) sub.emissiveColor = color.scale(0.45);
-    }
-  }
 }
 
 // Balancement des capes : angle d'envol vers l'arrière (radians) par unité du modèle par seconde du haut de la cape vers

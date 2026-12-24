@@ -331,7 +331,7 @@ export class GroundMarks {
 }
 
 // Dessine la marque sur une texture transparente (centre au milieu, rayon au bord).
-export function drawMark(scene: Scene, def: GroundMarkDef, size = TEXTURE_SIZE): DynamicTexture {
+function drawMark(scene: Scene, def: GroundMarkDef, size = TEXTURE_SIZE): DynamicTexture {
   const texture = new DynamicTexture("groundMark", size, scene, true);
   const ctx = texture.getContext() as CanvasRenderingContext2D;
   const c = size / 2;

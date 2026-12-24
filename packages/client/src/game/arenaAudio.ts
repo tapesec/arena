@@ -6,8 +6,8 @@ import { MUSIC } from "./commonSounds";
 // stinger of one's camp (a fanfare for Dawn, a darker one for Dusk); under the fight, war drums in a loop; now and
 // then, a war horn. All stop when the round is decided.
 // Written whole ("jeu:" is GAME_SOUND): scripts/deploy-assets.ts finds the sound groups the game uses by their quoted name.
-export const ARENA_STINGER: Record<number, string> = { 0: "jeu:fanfareAube", 1: "jeu:fanfareCrepuscule" };
-export const WAR_HORN = "jeu:corDeGuerre";
+const ARENA_STINGER: Record<number, string> = { 0: "jeu:fanfareAube", 1: "jeu:fanfareCrepuscule" };
+const WAR_HORN = "jeu:corDeGuerre";
 // Sound groups to load with the game (the drums are music, see MUSIC.warDrums).
 export const ARENA_SOUND_RECIPES = [...Object.values(ARENA_STINGER), WAR_HORN];
 const STINGER_VOLUME = 1;

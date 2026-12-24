@@ -9,7 +9,7 @@ import { GAME_SOUND } from "./soundEdits";
 import { readItem, writeItem } from "../storage";
 
 // Groupe de sons enregistrés (voir samples.json).
-export type SampleId = keyof typeof samples.groups;
+type SampleId = keyof typeof samples.groups;
 // Un son du jeu : généré (sounds.ts) ou enregistré (samples.json).
 export type SoundName = SoundId | SampleId;
 
@@ -75,7 +75,7 @@ interface Variant {
   start: number;
 }
 
-export interface PlayOptions {
+interface PlayOptions {
   volume?: number;
   // Vitesse de lecture (1 = normale ; plus rapide = plus aigu).
   rate?: number;
@@ -89,7 +89,7 @@ export interface PlayOptions {
 
 // Joue les sons du catalogue dans un circuit audio commun : volume général, sourdine,
 // limite de sons simultanés et anti-répétition.
-export class AudioManager {
+class AudioManager {
   private context: AudioContext = ZZFX.audioContext;
   private master: GainNode;
   // Limiteur des musiques : la musique de la finale passe au-dessus de 1 (MUSIC_LEVELS.final) sans saturer.

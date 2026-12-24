@@ -1,6 +1,6 @@
 # Game Design Document — Arène 3v3 (Twilight Rift)
 
-> Document de référence du mode 3v3, jouable depuis le 2026-12-19 (bouton « Arène 3v3 » de l'accueil). Il complète
+> Document de référence du mode 3v3, jouable depuis le 2026-12-19 (seul bouton de l'accueil depuis le 2026-12-24 : « Arène 3v3 » ; le 8v8 et le tutoriel n'y sont plus proposés). Il complète
 > `gdd.md`, qui décrit le 8v8 (Evenmark) et tout ce qui est commun aux deux modes (ciblage, contrôles, classes, état des
 > personnages…). Il sépare ce qui est **construit**, ce qui est **décidé mais pas encore construit**, ce qui est
 > **proposé sans être tranché** et ce qui reste **ouvert**. Les valeurs chiffrées sont provisoires.
@@ -61,7 +61,8 @@ totale à un autre joueur, rythme lent).
 ## Salle d'attente
 
 - Choix du camp (Aube ou Crépuscule, parmi les places encore tenues par des bots), de la classe (Gardien, Prêtre ou
-  Arcaniste) et bouton « Prêt ». La partie part quand tous les joueurs sont prêts, ou au bout de 45 s.
+  Arcaniste) et bouton « Prêt ». Une seule apparence par classe et par camp : Nuées pour l'Aube, Ombres pour le Crépuscule
+  (2026-12-24, le choix de skin est retiré). La partie part quand tous les joueurs sont prêts, ou au bout de 45 s.
 - Les bots d'une équipe prennent d'abord le Prêtre et l'Arcaniste qu'aucun de ses joueurs ne joue, puis des Gardiens
   (2026-12-20 : chaque camp a son Arcaniste).
 - Choix de la **difficulté des bots adverses** (voir Bots).

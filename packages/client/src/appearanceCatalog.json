@@ -6429,30 +6429,6 @@
       ]
     },
     {
-      "id": "TwilightRift/Baton_Croissant",
-      "pack": "Twilight Rift",
-      "name": "Baton_Croissant",
-      "file": "weapons/TwilightRift/Baton_Croissant.glb",
-      "colors": [
-        {
-          "id": "m:tripo_material_01a29f98-edbe-779b-b824-991c9491aa9e",
-          "color": "#ffffff"
-        }
-      ]
-    },
-    {
-      "id": "TwilightRift/Bouclier_Porte_de_poele",
-      "pack": "Twilight Rift",
-      "name": "Bouclier_Porte_de_poele",
-      "file": "weapons/TwilightRift/Bouclier_Porte_de_poele.glb",
-      "colors": [
-        {
-          "id": "m:tripo_material_01a29e6b-abc4-74de-a1af-6a4c1fb87d28",
-          "color": "#ffffff"
-        }
-      ]
-    },
-    {
       "id": "TwilightRift/Bouclier_Eclipse",
       "pack": "Twilight Rift",
       "name": "Bouclier_Eclipse",
@@ -6544,30 +6520,6 @@
       "colors": [
         {
           "id": "m:tripo_mat_01a2a4df-f4a6-7370-b8f6-ee196306e37f",
-          "color": "#ffffff"
-        }
-      ]
-    },
-    {
-      "id": "TwilightRift/Louche_Braises",
-      "pack": "Twilight Rift",
-      "name": "Louche_Braises",
-      "file": "weapons/TwilightRift/Louche_Braises.glb",
-      "colors": [
-        {
-          "id": "m:tripo_material_01a2a184-404e-73c9-af67-10c6e441a0e0",
-          "color": "#ffffff"
-        }
-      ]
-    },
-    {
-      "id": "TwilightRift/Marteau_Petit_brasero",
-      "pack": "Twilight Rift",
-      "name": "Marteau_Petit_brasero",
-      "file": "weapons/TwilightRift/Marteau_Petit_brasero.glb",
-      "colors": [
-        {
-          "id": "m:tripo_material_01a29e6b-b42e-7110-9ce0-6a88b7dfb88b",
           "color": "#ffffff"
         }
       ]

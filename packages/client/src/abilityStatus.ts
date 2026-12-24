@@ -8,7 +8,7 @@ import type { SelfFrame, TargetFrame } from "./store";
 // - noTarget : pas de cible qui convienne
 // - combo : technique qui ne part que juste après une autre (son ouverture n'a pas porté au dernier coup d'arme)
 // - disabled : personnage neutralisé, réduit au silence (sorts) ou mort
-export type AbilityState = "ready" | "range" | "position" | "noTarget" | "combo" | "disabled";
+type AbilityState = "ready" | "range" | "position" | "noTarget" | "combo" | "disabled";
 
 export interface AbilityStatus {
   state: AbilityState;

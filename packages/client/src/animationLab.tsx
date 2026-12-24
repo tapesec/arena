@@ -127,7 +127,7 @@ import { gameCharacter } from "./game/gameAppearances";
 import { ANIMATION_EDITS, type AnimationEditFile } from "./game/animationEdits";
 import { RetouchSession } from "./retouchSession";
 import { RetouchPanel } from "./retouchLab";
-import { CHARACTERS, CharacterAssets, INSTRUMENT_ANIMATIONS, outline, usedAnimations, type CharacterAnimationSet, type CharacterInstance } from "./game/characterAssets";
+import { CLASS_ANIMATIONS, CharacterAssets, INSTRUMENT_ANIMATIONS, outline, usedAnimations, type CharacterAnimationSet, type CharacterInstance } from "./game/characterAssets";
 import { GAME_CAMERA } from "./game/CameraController";
 import { applyLighting, GAME_LIGHTING, type Lighting } from "./game/gameLighting";
 import { AbilityEffectPlayer, EFFECT_ANCHORS, effectPosition, type EffectTrack } from "./game/abilityEffects";
@@ -528,7 +528,7 @@ class Stage {
     const { clip: kept, ...rest } = this.retouchState;
     const clip = this.retouchClass === this.classId ? kept : undefined;
     // Else the rest pose of the class, paused (not the last pose left by another tab).
-    const idle = CHARACTERS[this.classId]?.animations.idle;
+    const idle = CLASS_ANIMATIONS[this.classId].idle;
     const reopened = !!clip && instance.animations.has(clip);
     if (reopened) session.open(clip);
     else if (idle && instance.animations.has(idle)) session.open(idle);
@@ -1140,7 +1140,7 @@ class Stage {
   }
 
   // Night: the light dimmed (not the color of the arenas' night, only enough to see what glows), and what shows the
-  // night on the characters (the shadow print of the Dawn Guardian's sails, see refreshBench).
+  // night on the characters (see refreshBench).
   private applyBenchLighting() {
     applyLighting(this.sky, this.sun, this.bench.gameView ? GAME_LIGHTING : LAB_LIGHTING);
     if (!this.bench.night) return;
@@ -1162,7 +1162,7 @@ class Stage {
     this.restoreMatte();
     for (const instance of [this.instance, this.target, this.striker]) {
       if (!instance) continue;
-      instance.setNight?.(this.bench.night ? 1 : 0, 0);
+      instance.setNight(this.bench.night ? 1 : 0);
       if (this.bench.outline) outline(instance.meshes);
       else for (const mesh of instance.meshes) mesh.renderOutline = false;
       if (!this.bench.matte) continue;
@@ -2284,7 +2284,7 @@ function AnimationLab() {
   // character of the class and camp shown, with its weapons).
   const [editsSaved, setEditsSaved] = useState<AnimationEditFile | null>(null);
   const [edits, setEdits] = useState<AnimationEditFile>(ANIMATION_EDITS);
-  const [retouchModel, setRetouchModel] = useState<string>(initial?.retouchModel ?? "custom:Gardien_Aube");
+  const [retouchModel, setRetouchModel] = useState<string>(initial?.retouchModel ?? "custom:Nuee_Gardien");
   const editsUnsaved = editsSaved !== null && JSON.stringify(edits) !== JSON.stringify(editsSaved);
   useEffect(() => {
     void fetch("/__dev-file/animationEdits")
@@ -2302,7 +2302,7 @@ function AnimationLab() {
     setMessage(response.ok ? "Retouches enregistrées." : `Échec de l'enregistrement : ${await response.text()}`);
     setTimeout(() => setMessage(null), 4000);
   };
-  // Placement tab: the character of the game that has the model (a skin too), with its real weapons.
+  // Placement tab: the character of the game that has the model, with its real weapons.
   const placedAppearance = useMemo(() => {
     const wearer = wearerOf(appearances, placement.model, classId, camp);
     return wearer && sanitizedAppearance(wearer);
@@ -2313,14 +2313,14 @@ function AnimationLab() {
       : tab === "placement"
         ? placementAppearance(placement, placedAppearance)
         : tab === "retouche" && campAppearance
-          ? // The look of the class's skin made on that model (its weapons), else the class's own on that model.
-            (appearances.skins?.[classId]?.find((skin) => skin.camp === camp && skin.appearance.model === retouchModel)?.appearance ?? { ...campAppearance, model: retouchModel })
+          ? // The character of the game made on that model (its weapons), else the class's own on that model.
+            (wearerOf(appearances, retouchModel, classId, camp) ?? { ...campAppearance, model: retouchModel })
           : null;
   const appearanceKey = JSON.stringify(shownAppearance);
   // Onglet Placement : on y règle les objets du personnage de la classe et du camp affichés (voir placementFor). La
   // sélection change avec l'onglet ou la classe, dans le même rendu (un seul chargement du personnage).
   const goToPlacement = () => {
-    // Back from another tab: the character being placed is kept (a skin), unless the Appearance tab was editing its own.
+    // Back from another tab: the character being placed is kept, unless the Appearance tab was editing its own.
     const kept = tab === "apparence" ? undefined : charactersOf(appearances, classId).find((c) => c.camp === camp && c.appearance.model === placement.model);
     setPlacement((current) => placementFor(current, kept?.appearance ?? campAppearance));
     setTab("placement");
@@ -2743,7 +2743,7 @@ function AnimationLab() {
 
   // Lues dans la définition de la classe (pas dans le personnage chargé) : justes dès le changement de classe, même
   // vers une compétence qui n'existe que par ses animations (« Dupliquer vers… » la Charge, impact à l'arrivée).
-  const ids = useMemo(() => abilityIds(classId, CHARACTERS[classId]?.animations ?? null), [classId]);
+  const ids = useMemo(() => abilityIds(classId, CLASS_ANIMATIONS[classId] ?? null), [classId]);
   // Une compétence d'une autre classe (classe changée) : on prend la première de la nouvelle.
   useEffect(() => {
     if (!ids.includes(abilityId)) setAbilityId(ids[0]);
@@ -2903,7 +2903,7 @@ function AnimationLab() {
     const [targetClass, targetId] = target.split("/") as [ClassId, string];
     if (draft[targetClass]?.[targetId] && !window.confirm(`Remplacer le réglage de « ${abilityName(targetId)} » (${CLASSES[targetClass].name}) ?`)) return;
     const source: AbilityAnimation = structuredClone(entry);
-    const targetSet = CHARACTERS[targetClass]?.animations ?? null;
+    const targetSet = CLASS_ANIMATIONS[targetClass] ?? null;
     const targetStance = isStance(targetSet, targetId);
     const gesture: AbilityAnimation | null = targetStance
       ? { clips: [] }
@@ -3576,7 +3576,7 @@ function AnimationLab() {
                       <option value="">Dupliquer vers…</option>
                       {CLASS_LIST.map((cls) => (
                         <optgroup key={cls.id} label={cls.name}>
-                          {abilityIds(cls.id, CHARACTERS[cls.id]?.animations ?? null)
+                          {abilityIds(cls.id, CLASS_ANIMATIONS[cls.id] ?? null)
                             .filter((id) => cls.id !== classId || id !== abilityId)
                             .map((id) => (
                               <option key={id} value={`${cls.id}/${id}`}>

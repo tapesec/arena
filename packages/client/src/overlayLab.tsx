@@ -1,81 +1,22 @@
-import type { EffectAnchor } from "./game/abilityAnimations";
-import { EFFECT_ANCHORS } from "./game/abilityEffects";
 import { BUILTIN_OVERLAYS, LAYOUTS, type OverlayDef, type OverlayLayout } from "./game/overlays2d";
-import { Slider, type EffectStatus } from "./particleLab";
+import { PieceIdentity, PieceList, type PieceEditorProps, type PieceListProps } from "./labParts";
+import { Slider } from "./particleLab";
 
 // Onglet « Affichage 2D » de animation-lab.html : liste des affichages et réglages de celui choisi.
 
 // Symboles proposés en un clic.
 const SYMBOLS = ["★", "✦", "♥", "♪", "♫", "☾", "☀", "❄", "✚", "☠", "⚡", "!", "?", "Z", "💤"];
 
-export function OverlayList(props: {
-  ids: string[];
-  defs: Record<string, OverlayDef>;
-  selected: string;
-  status: (id: string) => EffectStatus;
-  onSelect: (id: string) => void;
-  onNew: () => void;
-}) {
-  const { ids, defs, selected, status, onSelect, onNew } = props;
-  return (
-    <div className="lab-abilities">
-      <button className="lab-ability lab-new" onClick={onNew}>
-        <span>+ Nouvel affichage</span>
-      </button>
-      {ids.map((id) => {
-        const state = status(id);
-        return (
-          <button key={id} className={`lab-ability ${id === selected ? "lab-ability-selected" : ""}`} onClick={() => onSelect(id)}>
-            <span>{defs[id]?.label ?? BUILTIN_OVERLAYS[id]?.label ?? id}</span>
-            <small>
-              {state === "code" && "affichage de départ"}
-              {state === "saved" && (id in BUILTIN_OVERLAYS ? "affichage de départ · modifié" : "créé")}
-              {state === "draft" && "modifications non enregistrées"}
-              {state === "new" && "nouveau, pas encore enregistré"}
-            </small>
-          </button>
-        );
-      })}
-    </div>
-  );
+export function OverlayList(props: PieceListProps<OverlayDef>) {
+  return <PieceList {...props} builtin={BUILTIN_OVERLAYS} words={{ add: "Nouvel affichage", builtin: "affichage de départ" }} />;
 }
 
-export function OverlayEditor(props: {
-  id: string;
-  def: OverlayDef;
-  onChange: (def: OverlayDef) => void;
-  anchor: EffectAnchor;
-  onAnchor: (anchor: EffectAnchor) => void;
-  canRevert: boolean;
-  onRevert: () => void;
-  canBackToStart: boolean;
-  onBackToStart: () => void;
-  onDuplicate: () => void;
-  canDelete: boolean;
-  onDelete: () => void;
-  usedBy: string[];
-}) {
+export function OverlayEditor(props: PieceEditorProps<OverlayDef>) {
   const { id, def, onChange } = props;
   const set = <K extends keyof OverlayDef>(key: K, value: OverlayDef[K]) => onChange({ ...def, [key]: value });
   return (
     <div className="fx-editor">
-      <div className="fx-group">
-        <label className="fx-field">
-          <span>Nom</span>
-          <input type="text" value={def.label} onChange={(e) => set("label", e.target.value)} />
-        </label>
-        <small className="lab-hint">Identifiant : {id} · aperçu rejoué en boucle</small>
-        <label className="fx-field">
-          <span>Aperçu accroché</span>
-          <select value={props.anchor} onChange={(e) => props.onAnchor(e.target.value as EffectAnchor)}>
-            {Object.entries(EFFECT_ANCHORS).map(([key, label]) => (
-              <option key={key} value={key}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
+      <PieceIdentity id={id} label={def.label} onLabel={(label) => set("label", label)} anchor={props.anchor} onAnchor={props.onAnchor} />
 
       <div className="fx-group">
         <h4>Texte</h4>

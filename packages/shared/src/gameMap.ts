@@ -260,16 +260,6 @@ export function gridSide(map: Pick<GameMap, "size">): number {
   return map.size + 1;
 }
 
-// Indice du point de grille le plus proche de (x, z), ou -1 hors de la carte.
-export function gridIndex(map: Pick<GameMap, "size">, x: number, z: number): number {
-  const half = map.size / 2;
-  const ix = Math.round(x + half);
-  const iz = Math.round(z + half);
-  const side = gridSide(map);
-  if (ix < 0 || iz < 0 || ix >= side || iz >= side) return -1;
-  return iz * side + ix;
-}
-
 // Grilles décodées d'une carte, prêtes à interroger.
 export interface MapGrids {
   side: number;
@@ -309,14 +299,6 @@ export function mapHeight(grids: MapGrids, x: number, z: number): number {
   return (h00 * (1 - fx) + h10 * fx) * (1 - fz) + (h01 * (1 - fx) + h11 * fx) * fz;
 }
 
-// Drapeaux de zone au point de grille le plus proche (0 hors de la carte).
-export function mapZone(grids: MapGrids, x: number, z: number): number {
-  const ix = Math.round(x + grids.half);
-  const iz = Math.round(z + grids.half);
-  if (ix < 0 || iz < 0 || ix >= grids.side || iz >= grids.side) return 0;
-  return grids.zones[iz * grids.side + ix];
-}
-
 // Texte du fichier de carte : JSON indenté, un objet par ligne (fichier lisible, différences claires dans git). Écrit par
 // le bouton Enregistrer de l'éditeur.
 export function formatGameMap(map: GameMap): string {
@@ -324,11 +306,6 @@ export function formatGameMap(map: GameMap): string {
   const head = JSON.stringify(rest, null, 2).replace(/\n}$/, "");
   const body = objects.map((o) => `    ${JSON.stringify(o)}`).join(",\n");
   return `${head},\n  "objects": [\n${body}${objects.length ? "\n" : ""}  ]\n}\n`;
-}
-
-// Côté (en cases) de la peinture du sol.
-export function paintSide(map: Pick<GameMap, "size">): number {
-  return map.size * GROUND_PAINT_RESOLUTION;
 }
 
 // Poids de la peinture, couche par couche (plans de side² octets mis bout à bout), compressés (deflate) : une carte

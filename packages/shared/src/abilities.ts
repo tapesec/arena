@@ -1127,16 +1127,10 @@ type GuardCone = Extract<AbilityEffect, { type: "guardCone" }>;
 type GuardZone = Extract<AbilityEffect, { type: "guardZone" }>;
 
 type IceWall = Extract<AbilityEffect, { type: "iceWall" }>;
-type Summon = Extract<AbilityEffect, { type: "summon" }>;
 
 // Ice wall of an ability, if it has one.
 export function iceWallOf(ability: AbilityDef | undefined): IceWall | undefined {
   return ability?.effects.find((effect): effect is IceWall => effect.type === "iceWall");
-}
-
-// Summon of an ability, if it has one.
-export function summonOf(ability: AbilityDef | undefined): Summon | undefined {
-  return ability?.effects.find((effect): effect is Summon => effect.type === "summon");
 }
 
 // Guard zone of an ability, if it has one.

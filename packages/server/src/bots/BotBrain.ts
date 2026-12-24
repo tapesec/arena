@@ -41,7 +41,7 @@ export interface BotWorld {
 }
 
 export const CASTER_CLASSES: ClassId[] = ["arcaniste", "pretre", "barde"];
-export const MELEE_CLASSES: ClassId[] = ["lame", "gardien"];
+const MELEE_CLASSES: ClassId[] = ["lame", "gardien"];
 // Combattant au contact, ou lanceur de sorts.
 export const isMelee = (p: PlayerRuntime): boolean => MELEE_CLASSES.includes(p.classDef.id);
 export const isCaster = (p: PlayerRuntime): boolean => CASTER_CLASSES.includes(p.classDef.id);

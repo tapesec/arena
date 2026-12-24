@@ -26,7 +26,7 @@ export interface HalfGrade {
 // The picture as a whole (decided on 2026-12-23), worked out in the materials rather than by a pass over the screen,
 // which phones would pay for: every color of the ground, decors and characters goes through it, the effects of spells
 // do not and stand out the more.
-export const LOOK = {
+const LOOK = {
   // Contrast, about a dark pivot (CONTRAST_PIVOT): the middle tones, the sand first, rise from the darks, which hardly
   // move (0: as lit). A plain S curve darkened the sand, and dark characters were lost on it again.
   contrast: 0.28,
@@ -39,12 +39,12 @@ const CONTRAST_PIVOT = 0.18;
 
 // The stands, their crowd and their cloths (and the rock under the platform) stay behind the fight: duller and darker than the sand (characters are
 // spared, in their pens too).
-export const STANDS = { saturation: 0.62, light: 0.74 };
+const STANDS = { saturation: 0.62, light: 0.74 };
 
 // The characters in the dark (decided on 2026-12-23: in their dark clothes, those of Dusk were lost on the sand but for
 // their flames): the night darkens them less than the decor, and a pale edge (wide enough to be read from the high camera) draws their outline. The same for
 // both camps, so that it does not read as the color of a team.
-export const CHARACTER_LIGHT = {
+const CHARACTER_LIGHT = {
   // How much of the night's darkening they are spared (0: as the decor, 1: none).
   spared: 0.65,
   // The edge: its strength at full night, its color, and the share of that strength it has at sunset already, where the

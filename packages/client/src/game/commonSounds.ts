@@ -29,7 +29,7 @@ export interface Voice {
   death: Cue;
   healed?: SoundName;
 }
-export const MALE: Voice = { pain: "malePain", death: { sound: "maleDeath" } };
+const MALE: Voice = { pain: "malePain", death: { sound: "maleDeath" } };
 export const VOICES: Record<string, Voice> = {
   gardien: MALE,
   lame: MALE,

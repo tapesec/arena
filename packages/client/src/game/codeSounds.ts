@@ -14,7 +14,7 @@ export interface GameCue extends CueTuning {
   sound: SoundName;
   track?: undefined;
 }
-export interface TrackCue extends CueTuning {
+interface TrackCue extends CueTuning {
   track: string;
   sound?: undefined;
 }

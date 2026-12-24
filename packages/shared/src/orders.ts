@@ -1,4 +1,3 @@
-import { getAbility } from "./abilities";
 import type { ClassId } from "./classes";
 import type { EffectKind } from "./effects";
 

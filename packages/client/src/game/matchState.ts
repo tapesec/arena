@@ -45,7 +45,7 @@ export interface MatchStateView {
   iceWalls?: Map<string, IceWallView>;
 }
 
-export interface IceWallView {
+interface IceWallView {
   x1: number;
   z1: number;
   x2: number;

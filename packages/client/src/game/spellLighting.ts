@@ -61,7 +61,6 @@ export class SpellLighting {
     }
     // The strongest spells, weighed by how near they are to what the camera looks at.
     const ranked = spells
-      .filter((spell) => !spell.ambient)
       .map((spell) => ({ spell, d: Math.hypot(spell.x - focus.x, spell.z - focus.z) }))
       .filter(({ d }) => d < FOCUS_RANGE)
       .sort((a, b) => b.spell.intensity / (1 + b.d / 10) - a.spell.intensity / (1 + a.d / 10));

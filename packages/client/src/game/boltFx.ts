@@ -398,7 +398,6 @@ export class BoltFx {
   // Pieces held by other effects (takePiece): the shaders keep their time while there are some.
   private held = 0;
   private readonly point = new Vector3();
-  private readonly backwards = new Vector3();
   private readonly samples = Array.from({ length: RIBBON_POINTS }, () => new Vector3());
   private readonly tangent = new Vector3();
   private readonly across = new Vector3();

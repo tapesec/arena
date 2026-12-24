@@ -6,13 +6,11 @@ import {
   chainStep,
   chainSteps,
   getAbility,
-  getClass,
-  isIncapacitated,
   TRAINING_STEPS,
   trainingAbilities,
 } from "@arena/shared";
 import { abilityColor, abilityIcon } from "../abilityBar";
-import { abilityStatus, errorText } from "../abilityStatus";
+import { abilityStatus } from "../abilityStatus";
 import { formatDecimal, t } from "../i18n";
 import { playedClass, useHudStore } from "../store";
 import { ATTACK_SWORDS_SVG } from "../attackIcon";

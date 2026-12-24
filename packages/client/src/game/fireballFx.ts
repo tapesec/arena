@@ -35,7 +35,6 @@ import type { SpellLight } from "./spellLights";
 
 // The spells this module draws whole (SpellEffects.play leaves them out), and the casts whose hand glow is its own.
 export const FIREBALL_SPELLS = new Set(["firebolt"]);
-export const FIREBALL_CASTS = FIREBALL_SPELLS;
 
 // Its colors (keys of BoltFx's palettes): orange for the body and the ribbon, red for the tongues licking back, gold
 // for the head (its heart is near white).
@@ -210,7 +209,6 @@ export class FireballFx {
   private rings: Ring[] = [];
   private flashes: Flash[] = [];
   private time = 0;
-  private readonly point = new Vector3();
   private readonly other = new Vector3();
   private readonly side = new Vector3();
   private readonly lift = new Vector3();

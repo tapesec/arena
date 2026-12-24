@@ -1,39 +1,29 @@
-// Tutoriel, sur l'arène d'entraînement (décidé le 2026-12-11) : lancé d'office à la première visite, puis par le bouton
-// « Faire le tutoriel » de l'accueil. La salle annonce l'étape en cours (voir server/src/TrainingRoom.ts) ; une bulle en
-// haut de l'écran l'explique, met en avant l'élément de l'interface dont elle parle et, pour une explication, propose
-// « Suivant ». Passé ou terminé, le tutoriel est retenu comme fait dans ce navigateur, et le joueur part aussitôt dans
-// la file d'attente d'une partie.
+// Tutorial, on the training arena (decided on 2026-12-11; no longer offered on the home screen since 2026-12-24, see
+// HomeScreen.tsx). The room announces the step under way (see server/src/TrainingRoom.ts); a bubble at the top of the
+// screen explains it, highlights the part of the interface it is about and, for an explanation, offers "Next". Skipped or
+// over, the player goes straight to a match.
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { TRAINING_ORDERS, TRAINING_STEPS, barAbilities, getClass, type TrainingEndReason, type TrainingStep, type TrainingStepId } from "@arena/shared";
 import { audio } from "../audio/AudioManager";
 import { UI_SOUNDS } from "../game/commonSounds";
 import { moveKeys, t, type TextKey } from "../i18n";
-import { readItem, writeItem } from "../storage";
 import { markSeen } from "../Tutorial";
 import { useHudStore } from "../store";
 import { IS_TOUCH } from "../touch";
 import { moveKeyOf } from "../game/KeyboardInput";
 
-const DONE_KEY = "arena.trainingDone";
-
 // Movement keys of the move step, in their on-screen cross order.
 type MoveKey = "up" | "left" | "down" | "right";
 const MOVE_KEY_ORDER: readonly MoveKey[] = ["up", "left", "down", "right"];
 
-// Déjà fait (ou passé) dans ce navigateur ; stockage indisponible : comme fait, pour ne pas l'imposer à chaque visite.
-export function trainingDone(): boolean {
-  return !!readItem(DONE_KEY, "1");
-}
-
 // Sortie par un bouton : la salle l'apprend avant que le joueur la quitte (entonnoir du tutoriel).
 // Fait jusqu'au bout : « Comment jouer ? » ne s'ouvre plus d'office à la première partie ; passé, il s'ouvre encore.
 function finishTraining(reason: TrainingEndReason) {
-  writeItem(DONE_KEY, "1");
   if (reason === "done") markSeen();
   audio.play(UI_SOUNDS.click);
   useHudStore.getState().actions?.trainingEnd(reason);
-  useHudStore.getState().joinGame();
+  useHudStore.getState().joinSkirmish();
 }
 
 // Élément de l'interface mis en avant à chaque étape (sélecteur CSS), en plus de la case de sa compétence.

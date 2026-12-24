@@ -1,59 +1,16 @@
-import type { EffectAnchor } from "./game/abilityAnimations";
-import { EFFECT_ANCHORS } from "./game/abilityEffects";
 import { BUILTIN_OBJECTS, FORMS, type ObjectDef, type ObjectForm } from "./game/objects3d";
-import { Slider, type EffectStatus } from "./particleLab";
+import { PieceIdentity, PieceList, type PieceEditorProps, type PieceListProps } from "./labParts";
+import { Slider } from "./particleLab";
 
 // Onglet « Objets 3D » de animation-lab.html : liste des objets et réglages de l'objet choisi.
 
-export function ObjectList(props: {
-  ids: string[];
-  defs: Record<string, ObjectDef>;
-  selected: string;
-  status: (id: string) => EffectStatus;
-  onSelect: (id: string) => void;
-  onNew: () => void;
-}) {
-  const { ids, defs, selected, status, onSelect, onNew } = props;
-  return (
-    <div className="lab-abilities">
-      <button className="lab-ability lab-new" onClick={onNew}>
-        <span>+ Nouvel objet</span>
-      </button>
-      {ids.map((id) => {
-        const state = status(id);
-        return (
-          <button key={id} className={`lab-ability ${id === selected ? "lab-ability-selected" : ""}`} onClick={() => onSelect(id)}>
-            <span>{defs[id]?.label ?? BUILTIN_OBJECTS[id]?.label ?? id}</span>
-            <small>
-              {state === "code" && "objet du jeu"}
-              {state === "saved" && (id in BUILTIN_OBJECTS ? "objet du jeu · modifié" : "créé")}
-              {state === "draft" && "modifications non enregistrées"}
-              {state === "new" && "nouveau, pas encore enregistré"}
-            </small>
-          </button>
-        );
-      })}
-    </div>
-  );
+export function ObjectList(props: PieceListProps<ObjectDef>) {
+  return <PieceList {...props} builtin={BUILTIN_OBJECTS} words={{ add: "Nouvel objet", builtin: "objet du jeu" }} />;
 }
 
 const AXES = ["x", "y", "z"] as const;
 
-export function ObjectEditor(props: {
-  id: string;
-  def: ObjectDef;
-  onChange: (def: ObjectDef) => void;
-  anchor: EffectAnchor;
-  onAnchor: (anchor: EffectAnchor) => void;
-  canRevert: boolean;
-  onRevert: () => void;
-  canBackToStart: boolean;
-  onBackToStart: () => void;
-  onDuplicate: () => void;
-  canDelete: boolean;
-  onDelete: () => void;
-  usedBy: string[];
-}) {
+export function ObjectEditor(props: PieceEditorProps<ObjectDef>) {
   const { id, def, onChange } = props;
   const set = <K extends keyof ObjectDef>(key: K, value: ObjectDef[K]) => onChange({ ...def, [key]: value });
   const setAxis = (key: "size" | "tilt", axis: number, value: number) => {
@@ -66,23 +23,7 @@ export function ObjectEditor(props: {
   const vertical = def.form === "cylinder" || def.form === "cone" || def.form === "crystal";
   return (
     <div className="fx-editor">
-      <div className="fx-group">
-        <label className="fx-field">
-          <span>Nom</span>
-          <input type="text" value={def.label} onChange={(e) => set("label", e.target.value)} />
-        </label>
-        <small className="lab-hint">Identifiant : {id} · aperçu rejoué en boucle</small>
-        <label className="fx-field">
-          <span>Aperçu accroché</span>
-          <select value={props.anchor} onChange={(e) => props.onAnchor(e.target.value as EffectAnchor)}>
-            {Object.entries(EFFECT_ANCHORS).map(([key, label]) => (
-              <option key={key} value={key}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
+      <PieceIdentity id={id} label={def.label} onLabel={(label) => set("label", label)} anchor={props.anchor} onAnchor={props.onAnchor} />
 
       <div className="fx-group">
         <h4>Forme</h4>

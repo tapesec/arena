@@ -1,6 +1,6 @@
 // Makes a rider that sits out of a rigged Tripo model already modelled sitting (the Dawn Priest on its donkey), before
 // align-tripo-skeleton.mjs. The clips of the game are those of someone standing: the legs must not follow them. All
-// the weights of the legs go to the pelvis (which the game holds still, see "rides" in modelMotion.ts), and the hips are turned
+// the weights of the legs go to the pelvis (which the game holds still, see riding.ts), and the hips are turned
 // aside under a chest that looks ahead: side-saddle.
 // Usage: node scripts/seat-rider.mjs <decoded>.glb <seated>.glb [turn=45] [from=0.6] [to=0.38]
 //   turn: degrees the hips turn to the rider's left. from, to: heights (shares of the whole) between which the body

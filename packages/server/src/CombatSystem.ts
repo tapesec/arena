@@ -124,7 +124,7 @@ const MAGIC_CONTROLS: EffectKind[] = ["mez", "stun", "root", "snare", "oblivion"
 const MOBILITY_EFFECTS: EffectKind[] = ["root", "snare"];
 
 // Identifiant des dégâts du resserrement (hors de la zone de jeu) dans les événements de combat et les éliminations.
-export const ZONE_DAMAGE_ID = "zone";
+const ZONE_DAMAGE_ID = "zone";
 
 // Toutes les règles de combat. La salle Colyseus ne fait que lui transmettre les commandes.
 // Comment une attaque de mêlée a été évitée (null : elle porte).

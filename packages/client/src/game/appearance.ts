@@ -6,7 +6,7 @@ import { UAL_TO_MIXAMO } from "./mixamo";
 // appearances.json ; le jeu ne les lit pas encore (les modèles du jeu seront construits d'après eux).
 // Les modèles viennent de public/dev-models/appearance/ (scripts/prepare-appearance-lab.mjs).
 
-export type Vec3 = [number, number, number];
+type Vec3 = [number, number, number];
 
 export type Socket = "head" | "chest" | "neck" | "shoulder" | "wrist" | "hip" | "foot" | "back" | "cape";
 
@@ -65,7 +65,7 @@ export interface HeldWeapon {
 }
 
 export interface Appearance {
-  // Corps d'une race (« Elf_Male »), monstre (« monster:GoblinWarrior ») ou modèle complet (« custom:Arcaniste_DA »).
+  // Corps d'une race (« Elf_Male »), monstre (« monster:GoblinWarrior ») ou modèle complet (« custom:Nuee_Arcaniste »).
   model: string;
   // Corps d'une race : seulement la tête et le cou (les pièces de tenue couvrent le reste), ou le corps entier.
   headOnly?: boolean;
@@ -135,24 +135,6 @@ export function validWristTwist(value: unknown): number | undefined {
 export interface AppearanceFile {
   variants: Record<string, (Appearance | null)[]>;
   mounts: Record<string, Record<string, Mount>>;
-  // Other looks a class may take in one camp, chosen by the player (see gameSkins in gameAppearances.ts).
-  skins?: Record<string, SkinSource[]>;
-}
-
-// An alternative look of a class in one camp: an appearance as the variants', with an id and a name for the choice.
-export interface SkinSource {
-  id: string;
-  name: string;
-  camp: number;
-  appearance: Appearance;
-}
-
-// A skin built for the game (gameSkins.json, by scripts/build-appearances.ts).
-export interface GameSkin {
-  id: string;
-  name: string;
-  camp: number;
-  character: GameAppearance;
 }
 
 // Personnage du jeu, construit d'après appearances.json par scripts/build-appearances.ts (gameAppearances.json) : corps
@@ -229,31 +211,17 @@ export function monsterModel(id: string): string {
 // proportions) sauf celui du bassin. Pas de tenue ni de coiffure.
 const CUSTOM = "custom:";
 export const CUSTOM_MODELS: Record<string, string> = {
-  Gardien_DA: "Gardien",
-  Gardien_Aube: "Gardien de l’Aube (moulin, pilote)",
-  // The same, built in Blender as rigid pieces (scripts/build-windmill-guardian.py): nothing stretches.
-  Gardien_Aube_Pieces: "Gardien de l’Aube (moulin en pièces)",
-  // The ember watchers of the Dusk (scripts/build-ember-watchers.py), rigid pieces.
-  Gardien_Braise: "Gardien du Crépuscule (brasero)",
-  Arcaniste_Phare: "Arcaniste du Crépuscule (phare)",
-  Pretre_Bocal: "Prêtre du Crépuscule (bocal de braises)",
-  // The people of shadow (Dusk): pilots of 2026-12-23.
+  // The people of shadow (Dusk): 2026-12-23.
   Ombre_Arcaniste_Chapeau: "Arcaniste d’Ombre (chapeau éclipse)",
-  Ombre_Arcaniste_Capuche: "Arcaniste d’Ombre (capuche)",
   Ombre_Gardien: "Gardien d’Ombre (crête)",
   Ombre_Pretre_Lune: "Prêtre d’Ombre (lune)",
   // The cloud people (Dawn, 2026-12-24).
   Nuee_Arcaniste: "Arcaniste des Nuées",
   Nuee_Gardien: "Gardien des Nuées",
   Nuee_Pretre: "Prêtre des Nuées (sur son âne)",
-  Arcaniste_DA: "Arcaniste",
   Lame_DA: "Lame",
-  Pretre_DA: "Prêtre",
   Barde_DA: "Barde",
-  Viking_DA: "Gardien viking",
-  Cultiste_DA: "Arcaniste cultiste",
   Gobelin_DA: "Lame gobelin",
-  Chaman_DA: "Prêtre chaman gobelin",
   Diablotin_DA: "Barde diablotin",
   Spectateur_Solfaune: "Spectateur solfaune",
   Spectateur_Marchand: "Spectateur marchand",

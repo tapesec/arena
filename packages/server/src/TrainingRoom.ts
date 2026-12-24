@@ -49,7 +49,7 @@ import { Pathfinder } from "./bots/Pathfinder";
 import { removeEffect } from "./combat/effectStore";
 import { PlayerRuntime, initVitals } from "./PlayerRuntime";
 import { ArenaState, ControlZoneState, LoadingState, PickupState, PlayerState } from "./state";
-import { sanitizeInput } from "./ArenaRoom";
+import { inputSeq, sanitizeInput } from "./ArenaRoom";
 import { reportError } from "./errorReporting";
 import { browserFamily, sanitizePerf, telemetry, visitorOf } from "./telemetry";
 
@@ -212,9 +212,7 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
   messages = {
     input: (client: Client, message: unknown) =>
       this.onMap(() => {
-        const seq = (message as { seq?: unknown } | null)?.seq;
-        const validSeq = typeof seq === "number" && Number.isInteger(seq) && seq >= 0 && seq <= 0xffffffff ? seq : undefined;
-        this.combat.setInput(client.sessionId, sanitizeInput(message), validSeq);
+        this.combat.setInput(client.sessionId, sanitizeInput(message), inputSeq(message));
       }),
     target: (client: Client, message: unknown) =>
       this.onMap(() => {

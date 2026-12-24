@@ -297,38 +297,11 @@ Le corps est fait des pièces du trait (tête, halo, flammes de `takePiece`, pal
 `direction-artistique.md`. Leur boule de feu est un trait de base (`basicBolt`, palette `flamme`) qui part de devant
 leur visage ; une bouffée de flammes à leur apparition et à leur mort.
 
-## Les flammes portées (2026-12-22, `wornFlames.ts`)
+## Les lumières portées (`wornLights.ts`)
 
-Le feu que porte un personnage : le panier sur la tête du Gardien Brasero (skin du Crépuscule) et la cage de son
-marteau (le Petit brasero). Même goutte et mêmes aplats que les braseros de l'arène (`flames.ts`) : cœur pâle face à
-la caméra, orange, pointe qui rougit, un halo doux (plus fort la nuit) et une lumière (`SpellLight`) sur le sol et les
-personnages.
+Ce qui luit sur un personnage ou son arme. (Les flammes, faisceaux et projecteurs des anciens veilleurs, Brasero, Bocal et
+Phare, ont été retirés avec eux le 2026-12-24 ; ils restent dans l'historique git, `wornFlames.ts` au commit `4318d5f`.)
 
-- **Toujours droit** : la flamme reste verticale quoi que fasse l'os ; seul son pied suit l'os ou l'objet.
-- **Elle ondule avec les mouvements** : chaque flamme mesure la vitesse de son pied, et sa pointe est tirée à
-  l'opposé (0,11 m par m/s, au plus 1,1 hauteur de flamme), par un ressort qui la fait dépasser un peu puis revenir.
-  Elle se couche en arrière à la course, fouette pendant un coup de marteau et se redresse en se balançant à l'arrêt.
-- Réglages par modèle (`BODY_FIRES`, points dans l'espace du modèle au repos) ou par objet du catalogue
-  (`ITEM_FIRES`, espace de l'objet) : pied et largeur de chaque flamme, taille du halo, portée et force de la lumière.
-- Le feu d'une arme disparaît avec elle (personnage pacifié). Pas de contour.
-- **Ombre** : les flammes projettent leur ombre au soleil, avec leur ondulation (`ShadowDepthWrapper` : la carte
-  d'ombres reprend leur propre shader).
-- **Braises** : quelques points incandescents (cœur blanc doré, bord orange puis rouge, lumière ajoutée) sortent des
-  flammes, montent en tourbillonnant, rapetissent en refroidissant et restent sur place quand le personnage bouge.
-  Des copies d'un même plan (une seule passe de dessin), pas un système de particules.
-- **Bocal de braises** (Prêtre du Crépuscule) : une petite flamme sort de l'embouchure, sur un lit de braises peint, et la louche
-  porte la sienne ; lumière basse et large, sans faisceaux aux yeux (un soigneur). Le verre du ventre luit par sa texture (carte
-  lumineuse) : il paraît plus fort la nuit. Les braises peintes s'éteignent avec le feu quand le personnage meurt.
-- **Yeux en phares** (`EYE_BEAMS`) : deux faisceaux partent tout droit des yeux du Brasero, pâles à l'œil, couleur du
-  feu, effacés sur leurs bords et le long de leurs 2,6 m ; plus nets la nuit ; une petite lueur à chaque œil.
-  Le Phare en a aussi, plus fins et plus courts (1,5 m), de l'or de sa lanterne.
-- **Projecteur de phare** (`LAMP_BEAMS`, Arcaniste du Crépuscule) : deux faisceaux dorés opposés sortent de la lanterne et font le
-  tour en 5 s, à la même allure quoi que fasse le personnage et sans suivre son balancement ; ils descendent jusqu'au sol à
-  3,6 m, où chacun pose une tache de lumière (c'est elle qui se lit de haut). Les taches n'éclairent que le sol et
-  ne prennent que les places laissées par les sorts (`SpellLight.ambient`). Ils s'éteignent à la mort.
-- **Couleur du feu** (`FireTint`) : `FIRE` orangé, `WISP` vert pour le Bocal et sa louche ; matériaux partagés par scène et par couleur.
-- **Pendant une incantation** (`setCasting`) : les feux grandissent et crachent plus de braises, les faisceaux du Phare se rassemblent vers l'avant.
-- **Faisceaux et porteur** : le shader efface les faisceaux du projecteur là où ils passeraient devant le corps (`bearer`, `body`), et ceux des yeux faiblissent face à la caméra ; sinon ils délavaient les couleurs du personnage.
 - **Lueur d'un objet** (`ITEM_GLOWS`, lentille du bâton du Phare) : un halo violet pâle qui respire lentement, retenu sur la
   lentille pour qu'elle garde ses couleurs, plus fort autour. Il s'éteint, la
   partie lumineuse de la texture comprise, quand l'objet est rangé dans le dos.

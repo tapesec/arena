@@ -356,7 +356,7 @@ export const objectChoices = objectDefs.choices;
 export const objectLabel = objectDefs.label;
 
 // Rayon d'un objet (mètres), pour l'étendre à une zone : celui de son cercle, sinon de sa forme.
-export function objectRadius(def: ObjectDef): number {
+function objectRadius(def: ObjectDef): number {
   // Arcs électriques : leur cercle, plus l'écart des coudes.
   if (def.form === "arcs") return def.ring * (1 + def.jag / 2);
   if (def.form === "bolt") return Math.max(def.size[0], 0.05);

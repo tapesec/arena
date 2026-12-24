@@ -10,7 +10,7 @@ import type { CharacterInstance } from "./characterAssets";
 const HAND_BONES = new Set(["hand_r", "hand_l"]);
 // Flight to the ground and flight back to the hands (seconds).
 const THROW_TIME = 0.45;
-export const DISARM_RETURN_TIME = 0.3;
+const DISARM_RETURN_TIME = 0.3;
 // Top of the flight above the straight line, turns made in the air, and height the weapon rests at (meters).
 const THROW_HEIGHT = 1.3;
 const THROW_TURNS = 2.25;

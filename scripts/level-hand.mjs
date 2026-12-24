@@ -1,5 +1,5 @@
 // Turns one hand of a finished character the right way up: modelled palm forward, its fingers closed sideways in our
-// clips (the ember jar's left hand). Its other hand, well made, is the example. For a model still at the start of the
+// clips. Its other hand, well made, is the example. For a model still at the start of the
 // recipe, use align-tripo-skeleton.mjs with level-hands instead: this one works on the finished model.
 // Usage: node scripts/level-hand.mjs <in>.glb <out>.glb <l|r: the hand to turn>
 import { NodeIO } from "@gltf-transform/core";

@@ -4,21 +4,21 @@ import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
-import { spellTint } from "./ladleGesture";
+import { spellTint } from "./spellTints";
 import type { MountHorn } from "./mount";
-import type { ItemGlow, WornFire } from "./wornFlames";
+import type { ItemGlow, WornLight } from "./wornLights";
 
 // Where the hermit's spells come from (decided on 2026-12-24 for the Cloud Priest on its donkey), not its hands: the sun
 // hanging from its crook takes the color of the spell and throws the heals; Smite gathers in the donkey's horn, its eyes
 // lit, and leaves from there. What flies: see hermitFx.ts.
 
 // The part of the crook that takes the color (see scripts/split-part.mjs).
-export const STAR_PART = "pendant";
+const STAR_PART = "pendant";
 const HORN_SPELL = "smite";
 // The spells drawn whole from there: the glows tuned on the caster's hands for them are left out (see abilityEffects.ts).
 export const STAR_HORN_SPELLS = new Set(["heal", "renew", "instantHeal", "groupHeal", HORN_SPELL]);
 
-export interface StarHorn extends WornFire {
+export interface StarHorn extends WornLight {
   // Each frame: the spell being cast ("" for none) and how far it is (0 to 1); held: a spell is kept ready.
   update(ability: string, share: number, held: string): void;
   // A spell leaves.
@@ -81,7 +81,6 @@ export function mountStarHorn(scene: Scene, star: AbstractMesh, glow: ItemGlow, 
     horn.power(hornPower);
   });
   return {
-    shadowCasters: [],
     update: (ability, share, held) => {
       const wanted = ability ? 0.35 + 0.65 * Math.max(0, Math.min(1, share)) : 0;
       if (ability === HORN_SPELL) {
@@ -104,7 +103,6 @@ export function mountStarHorn(scene: Scene, star: AbstractMesh, glow: ItemGlow, 
     },
     star: (out) => glow.position(out),
     horn: (out) => horn.tip(out),
-    setNight: () => {},
     setLit: (value) => {
       lit = value;
       if (!value) flash = stays = hornStays = 0;

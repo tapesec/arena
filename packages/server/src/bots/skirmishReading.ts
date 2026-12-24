@@ -119,7 +119,7 @@ export function barOutput(fighter: Pick<Fighter, "classDef" | "abilities" | "ran
 }
 
 // The ability heals an ally (worth interrupting while it is cast).
-export function isHealing(abilityId: string): boolean {
+function isHealing(abilityId: string): boolean {
   const ability = getAbility(abilityId);
   return !!ability && isMagic(ability) && ability.effects.some((e) => e.type === "heal");
 }

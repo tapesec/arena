@@ -12,7 +12,6 @@ import { CreateDashedLines } from "@babylonjs/core/Meshes/Builders/linesBuilder"
 import type { LinesMesh } from "@babylonjs/core/Meshes/linesMesh";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { CreateCylinder } from "@babylonjs/core/Meshes/Builders/cylinderBuilder";
-import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
 import { Callbacks, type Room } from "@colyseus/sdk";
 import {
@@ -116,7 +115,7 @@ import { GameAudio } from "./GameAudio";
 import { ABILITY_FX, PROJECTILE_TRAVEL_TIME, isProjectile, shootsBolts } from "./spellFx";
 import { skyArenaHours } from "./skyHour";
 import { HOLY_CASTS } from "./holyFx";
-import { FIREBALL_CASTS } from "./fireballFx";
+import { FIREBALL_SPELLS } from "./fireballFx";
 import { SandDust } from "./sandDust";
 import { SpellLighting } from "./spellLighting";
 import { ARENA_SOUND_RECIPES, ArenaAudio } from "./arenaAudio";
@@ -141,7 +140,7 @@ import {
   type EnemyRanking,
   type TargetCandidate,
 } from "./targeting";
-import { CharacterAssets } from "./characterAssets";
+import { CharacterAssets, classClips } from "./characterAssets";
 import { LoadingTracker } from "./loading";
 import { lobbyReady, waitForLobby } from "./lobbyPriority";
 import { prefetchArenaDecor } from "./arenaPrefetch";
@@ -488,7 +487,8 @@ export class Game {
     // compte dans le chargement : la barre n'atteint pas 100 % avant que le reste soit lancé (le serveur croirait sinon
     // que le joueur a fini).
     const lobbyFirst = waitForLobby(LOBBY_PRIORITY_MAX_MS).then(() => this.arenaTurn());
-    this.characterAssets = new CharacterAssets(this.scene);
+    // (3v3: only the Mixamo clips of its classes are decoded.)
+    this.characterAssets = new CharacterAssets(this.scene, undefined, this.skirmish ? new Set(SKIRMISH_CLASSES.flatMap((id) => [...classClips(id)])) : undefined);
     this.characterAssets.gate = lobbyFirst;
     void this.loading.track(
       lobbyFirst.then(() => {
@@ -1828,18 +1828,17 @@ export class Game {
     for (const player of this.players.values()) {
       // The dead too: taking a character out of the lights at its death would rebuild its shaders right then.
       for (const mesh of player.meshes) characters.push(mesh);
-      // What shows the night on a character (the shadow print of the Dawn Guardian's sails); none on the dead.
+      // What shows the night on a character (its glows, its moon); none on the dead.
       const at = player.root.position;
-      const nightThere = this.mapStage ? this.mapStage.nightAt(at.x, at.z) : night;
-      player.character?.setNight?.(player.isAlive ? nightThere : 0, this.mapStage?.surfaceAt(at.x, at.z) ?? terrainHeight(at.x, at.z));
+      player.character?.setNight(player.isAlive ? (this.mapStage ? this.mapStage.nightAt(at.x, at.z) : night) : 0);
       if (!player.isAlive) continue;
       player.elementalLights(lights);
-      // The fires it carries (the brazier Guardian's head and hammer).
-      player.character?.lights?.(lights);
+      // The light of what it wears (its moon, its crook).
+      player.character?.lights(lights);
       // A cast in progress: the caster's hands glow with the color of the spell, throbbing.
       // (Not the Priest's Smite: its flame in the hand gives its own light, see HolyFx.)
       const cast = player.state.castAbility;
-      const color = cast && !HOLY_CASTS.has(cast) && !FIREBALL_CASTS.has(cast) && !player.character?.moon && !player.character?.starHorn && player.root.isEnabled() ? ABILITY_FX[cast]?.color : undefined;
+      const color = cast && !HOLY_CASTS.has(cast) && !FIREBALL_SPELLS.has(cast) && !player.character?.moon && !player.character?.starHorn && player.root.isEnabled() ? ABILITY_FX[cast]?.color : undefined;
       if (color) {
         const p = player.root.position;
         const throb = 0.75 + 0.25 * Math.sin(performance.now() / 90);
@@ -2063,9 +2062,9 @@ export class Game {
     return [...this.players.values()].filter((p) => p !== self && p.state.team === self.state.team && !p.state.owner);
   }
 
-  // The characters walking (not the summoned elementals, who fly, nor those who glide).
+  // The characters walking (not the summoned elementals, who fly).
   private *walkers(): Iterable<PlayerVisual> {
-    for (const player of this.players.values()) if (!player.state.owner && !player.character?.glides) yield player;
+    for (const player of this.players.values()) if (!player.state.owner) yield player;
   }
 
   // The ice walls standing, as lines on the ground (what the predicted movement is held behind). Rebuilt only when the

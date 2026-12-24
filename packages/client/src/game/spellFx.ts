@@ -15,7 +15,7 @@ const RAGE = new Color3(1, 0.2, 0.15);
 // - projectile : une sphère lumineuse voyage du lanceur à la cible
 // - pulse : une sphère qui grossit et s'estompe sur la cible (soin, buff…)
 // - melee : un éclair bref à l'impact d'un coup spécial
-export type FxShape = "projectile" | "pulse" | "melee";
+type FxShape = "projectile" | "pulse" | "melee";
 
 export interface AbilityFx {
   color: Color3;

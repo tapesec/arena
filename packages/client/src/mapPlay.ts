@@ -18,7 +18,7 @@ const VELOCITY_SMOOTHING = 12;
 // Plus grand pas de déplacement d'un coup (m), sous le rayon du personnage.
 const MAX_SUBSTEP = 0.25;
 // Plus haute marche qu'on monte sans sauter (m), hauteur de la poitrine (m), pesanteur d'une chute (m/s²).
-export const STEP_UP = 0.6;
+const STEP_UP = 0.6;
 const CHEST = 1.4;
 const GRAVITY = 25;
 // Forced roll: speed of its animation, and the farthest one roll goes (m); beyond, two rolls.

@@ -145,7 +145,7 @@ export interface ZoomControl {
   setBench?: (changes: Partial<BenchState>) => void;
 }
 
-export interface BenchState {
+interface BenchState {
   gameView: boolean;
   outline: boolean;
   matte: boolean;
@@ -960,11 +960,9 @@ export function placementAppearance(selection: PlacementSelection, base?: Appear
   };
 }
 
-// The characters a class can be in the game: its own look in each camp, then its skins.
+// The characters a class can be in the game: its own look in each camp.
 export function charactersOf(file: AppearanceFile, classId: string): { label: string; camp: number; appearance: Appearance }[] {
-  const own = (file.variants[classId] ?? []).flatMap((appearance, camp) => (appearance ? [{ label: "de base", camp, appearance }] : []));
-  const skins = (file.skins?.[classId] ?? []).map(({ name, camp, appearance }) => ({ label: name, camp, appearance }));
-  return [...own, ...skins].sort((a, b) => a.camp - b.camp);
+  return (file.variants[classId] ?? []).flatMap((appearance, camp) => (appearance ? [{ label: "de base", camp, appearance }] : []));
 }
 
 // The character that wears this model, with its real weapons: the class and camp shown first, then the rest of the class,
@@ -973,8 +971,7 @@ export function wearerOf(file: AppearanceFile, model: string, classId: string, c
   const own = charactersOf(file, classId).filter((c) => c.appearance.model === model);
   const found = own.find((c) => c.camp === camp) ?? own[0];
   if (found) return found.appearance;
-  const others = new Set([...Object.keys(file.variants), ...Object.keys(file.skins ?? {})]);
-  for (const other of others) {
+  for (const other of Object.keys(file.variants)) {
     const wearer = charactersOf(file, other).find((c) => c.appearance.model === model);
     if (wearer) return wearer.appearance;
   }
@@ -982,7 +979,7 @@ export function wearerOf(file: AppearanceFile, model: string, classId: string, c
 }
 
 // Objets d'une apparence, à régler un par un dans l'onglet Placement (une paire : chaque côté).
-export function placementItems(appearance: Appearance): { selection: PlacementSelection; label: string }[] {
+function placementItems(appearance: Appearance): { selection: PlacementSelection; label: string }[] {
   const items: { selection: PlacementSelection; label: string }[] = [];
   for (const weapon of appearance.weapons) {
     items.push({

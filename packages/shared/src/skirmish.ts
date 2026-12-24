@@ -9,8 +9,6 @@ import type { StartZone } from "./match";
 import type { Position } from "./movement";
 
 export const SKIRMISH_TEAM_SIZE = 3;
-// Team of a camp: the player picks the camp, so teams are not drawn (0: Dawn, 1: Dusk; no campSwap).
-export const SKIRMISH_CAMPS = [0, 1] as const;
 
 // Classes one can play for now, in the order of the lobby.
 export const SKIRMISH_CLASSES: ClassId[] = ["gardien", "pretre", "arcaniste"];

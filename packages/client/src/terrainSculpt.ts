@@ -2,7 +2,7 @@
 // GameMap.heights) modifiée au pinceau, en continu tant que le clic est maintenu. Sans 3D : testé par
 // terrainSculpt.test.ts.
 
-export type SculptMode = "raise" | "lower" | "flatten" | "smooth";
+type SculptMode = "raise" | "lower" | "flatten" | "smooth";
 
 export interface SculptBrush {
   mode: SculptMode;
@@ -32,10 +32,10 @@ export interface HeightPatch {
 // Vitesses à pleine force, au centre du pinceau : monter ou creuser (m/s), aplanir et adoucir (part de l'écart rattrapée
 // par seconde).
 export const RAISE_SPEED = 3;
-export const FLATTEN_RATE = 6;
-export const SMOOTH_RATE = 6;
+const FLATTEN_RATE = 6;
+const SMOOTH_RATE = 6;
 // Hauteurs permises (m).
-export const MIN_HEIGHT = -20;
+const MIN_HEIGHT = -20;
 export const MAX_HEIGHT = 40;
 
 export class HeightGrid {
@@ -118,12 +118,6 @@ export class HeightGrid {
     const width = rect.x1 - rect.x0;
     for (let iz = rect.z0; iz < rect.z1; iz++) this.heights.set(data.subarray((iz - rect.z0) * width, (iz - rect.z0 + 1) * width), iz * this.side + rect.x0);
   }
-}
-
-export function unionHeightRect(a: HeightRect | null, b: HeightRect | null): HeightRect | null {
-  if (!a) return b;
-  if (!b) return a;
-  return { x0: Math.min(a.x0, b.x0), z0: Math.min(a.z0, b.z0), x1: Math.max(a.x1, b.x1), z1: Math.max(a.z1, b.z1) };
 }
 
 function smooth(t: number): number {

@@ -22,7 +22,7 @@ export function areEnemies(a: PlayerRuntime, b: PlayerRuntime): boolean {
 }
 
 // Dans une zone protégée (par défaut, celle de son équipe).
-export function insideHome(player: PlayerRuntime, home = player.homeZone): boolean {
+function insideHome(player: PlayerRuntime, home = player.homeZone): boolean {
   return !!home && Math.hypot(player.state.x - home.x, player.state.z - home.z) <= home.radius;
 }
 

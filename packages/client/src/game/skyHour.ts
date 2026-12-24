@@ -10,7 +10,7 @@ import type { Scene } from "@babylonjs/core/scene";
 // half staying at sunset. One number per half: 0 full day, 0.5 sunset, 1 night.
 export const HOUR_DAY = 0;
 export const HOUR_SUNSET = 0.5;
-export const HOUR_BLUE = 0.75;
+const HOUR_BLUE = 0.75;
 export const HOUR_NIGHT = 1;
 
 export interface SkyHours {

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { disarmDrop, disarmOf, getAbility, guardConeOf, inGuardCone, knockbackArc, knockbackOf, leapArc, leapOf, pullOf, pullProgress, reachesWeapons, spellRange } from "./abilities";
+import { disarmDrop, disarmOf, getAbility, inGuardCone, knockbackArc, knockbackOf, leapArc, leapOf, pullOf, pullProgress, reachesWeapons, spellRange } from "./abilities";
 import { CLASS_LIST, classCatalogue } from "./classes";
 import { NEAR_SIGHT_FACTOR } from "./combat";
 

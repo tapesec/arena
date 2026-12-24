@@ -2,6 +2,7 @@ import type { Animation } from "@babylonjs/core/Animations/animation";
 import type { AnimationGroup } from "@babylonjs/core/Animations/animationGroup";
 import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { refreshWorld } from "./bones";
 import type { Scene } from "@babylonjs/core/scene";
 import { AUTO_SHOT_RELEASE, normalizeAngle } from "@arena/shared";
 
@@ -14,7 +15,7 @@ export const SHOT_CLIP = "Spell_Simple_Shoot";
 // Moment of the clip (s) when the hand goes forward: played at AUTO_SHOT_RELEASE into the gesture, when the bolt leaves.
 const CLIP_RELEASE = 0.3;
 // Length of the gesture (s), and of its fades in and out.
-export const SHOT_LENGTH = AUTO_SHOT_RELEASE + 0.35;
+const SHOT_LENGTH = AUTO_SHOT_RELEASE + 0.35;
 const FADE_IN = 0.12;
 const FADE_OUT = 0.2;
 // Turn of the torso towards the target, at most a quarter turn, shared along the spine; the arm aims the rest, up to
@@ -44,17 +45,9 @@ interface Track {
   share: number;
 }
 
-// World matrix of a bone as posed now: the skeleton's nodes are only brought up to date when asked, from the top of
-// their chain (a node alone would use its parents' old matrices, the pose they had when loaded).
-export function refreshChain(node: TransformNode) {
-  const chain: TransformNode[] = [];
-  for (let at: TransformNode | null = node; at; at = at.parent as TransformNode | null) chain.push(at);
-  for (let i = chain.length - 1; i >= 0; i--) chain[i].computeWorldMatrix(true);
-}
-
 // Where a bone is now, in the world.
 export function liveBonePosition(bone: TransformNode): Vector3 {
-  refreshChain(bone);
+  refreshWorld(bone);
   return bone.getAbsolutePosition().clone();
 }
 
@@ -107,7 +100,7 @@ export function createShotGesture(scene: Scene, root: TransformNode, bones: Map<
     let sign = 1;
     if (parent) {
       // Its parent's frame as posed now (turned already when it is a bone of the spine turned before it).
-      refreshChain(parent);
+      refreshWorld(parent);
       const world = parent.getWorldMatrix();
       if (world.determinant() < 0) sign = -1;
       world.invertToRef(inverse);

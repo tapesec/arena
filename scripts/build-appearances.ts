@@ -26,7 +26,6 @@ import {
   type Appearance,
   type AppearanceFile,
   type GameAppearance,
-  type GameSkin,
   type MountedItem,
   type Recolor,
   validArmSpread,
@@ -34,7 +33,7 @@ import {
   validBrightness,
 } from "../packages/client/src/game/appearance";
 import { paintPixels, tintPixels } from "../packages/client/src/game/textureTint";
-import { MOUNT_FILES, SPINNING_PROP_FILES } from "../packages/client/src/game/spinningPropFiles";
+import { MOUNT_FILES } from "../packages/client/src/game/mountFiles";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const PUBLIC = path.join(ROOT, "packages/client/public");
@@ -43,8 +42,6 @@ const MODELS = path.join(PUBLIC, "models");
 // Dossier des personnages, relatif à public/models/.
 const TARGET = "appearances";
 const OUTPUT = path.join(ROOT, "packages/client/src/game/gameAppearances.json");
-// The skins (other looks a player may choose for a class in one camp).
-const SKINS_OUTPUT = path.join(ROOT, "packages/client/src/game/gameSkins.json");
 // Qualité des textures repeintes (comme celles des personnages, voir build-assets.mjs).
 const COLOR_QUALITY = 90;
 
@@ -167,16 +164,12 @@ async function buildCharacter(file: AppearanceFile, appearance: Appearance, body
   const used = new Set(items.flatMap((item) => [item.key, ...(item.playKey ? [item.playKey] : [])]));
   const modelMounts = file.mounts[appearance.model] ?? {};
   const mounts = Object.fromEntries(Object.entries(modelMounts).filter(([key]) => used.has(key)));
-  // A part that turns on top of the model (the windmill's sails), what it rides: copied next to the characters, at the path the game
-  // asks for (appearances/<its file in the editor>).
-  const custom = isCustom(appearance.model) ? appearance.model.slice("custom:".length) : "";
-  const extras: string[] = [];
-  for (const part of [SPINNING_PROP_FILES[custom], MOUNT_FILES[custom]]) {
-    if (!part) continue;
-    const target = `${TARGET}/${part}`;
-    await mkdir(path.dirname(path.join(MODELS, target)), { recursive: true });
-    await copyFile(path.join(EDITOR, part), path.join(MODELS, target));
-    extras.push(target);
+  // What it rides: copied next to the characters, at the path the game asks for (appearances/<its file in the editor>).
+  const ridden = isCustom(appearance.model) ? MOUNT_FILES[appearance.model.slice("custom:".length)] : undefined;
+  const extras = ridden ? [`${TARGET}/${ridden}`] : [];
+  if (ridden) {
+    await mkdir(path.dirname(path.join(MODELS, extras[0])), { recursive: true });
+    await copyFile(path.join(EDITOR, ridden), path.join(MODELS, extras[0]));
   }
   return {
     // Tenue, coiffures et couleurs sont dans le corps : il ne reste que le modèle et les objets.
@@ -205,17 +198,6 @@ async function main() {
   }
   await writeFile(OUTPUT, `${JSON.stringify(result, null, 2)}\n`);
   console.log(`Écrit : ${path.relative(ROOT, OUTPUT)}`);
-  const skins: Record<string, GameSkin[]> = {};
-  for (const [classId, sources] of Object.entries(file.skins ?? {})) {
-    skins[classId] = [];
-    for (const { id, name, camp, appearance } of sources) {
-      const character = await buildCharacter(file, appearance, `${TARGET}/${classId}-${camp + 1}-${id}.glb`);
-      skins[classId].push({ id, name, camp, character });
-      console.log(`${classId} camp ${camp + 1}, skin ${id} : ${appearance.model}, ${character.items.length} objet(s)`);
-    }
-  }
-  await writeFile(SKINS_OUTPUT, `${JSON.stringify(skins, null, 2)}\n`);
-  console.log(`Écrit : ${path.relative(ROOT, SKINS_OUTPUT)}`);
 }
 
 main().catch((error: unknown) => {

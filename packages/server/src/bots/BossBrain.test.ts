@@ -228,7 +228,7 @@ describe("Kraken", () => {
 
   it("une seconde Provocation, d'un autre Gardien, le met en tête de la table", () => {
     const g1 = spawn("g1", "gardien", 0, 0, 1.5);
-    const g2 = spawn("g2", "gardien", 1, 0, -1.5);
+    spawn("g2", "gardien", 1, 0, -1.5);
     brain.onDamaged(g1, 1000);
     combat.setTarget("g1", "kraken");
     combat.useAbility("g1", "taunt");
@@ -244,7 +244,7 @@ describe("Kraken", () => {
   it("ni Near sight ni silence ne le privent de ses tirs", () => {
     brain = new BossBrain(combat, kraken, { x: OX, z: 0 }, { ...DEFAULT_CONTROL_RULES, bossSlamInterval: 60, bossBoltInterval: 1 });
     const mage = spawn("m", "arcaniste", 0, 0, 20);
-    const bard = spawn("b", "barde", 0, 0, 8);
+    spawn("b", "barde", 0, 0, 8);
     combat.setTarget("m", "kraken");
     combat.useAbility("m", "nearSight");
     combat.setTarget("b", "kraken");
@@ -259,7 +259,7 @@ describe("Kraken", () => {
   });
 
   it("ne se contrôle pas", () => {
-    const bard = spawn("b", "barde", 0, 0, 5);
+    spawn("b", "barde", 0, 0, 5);
     combat.setTarget("b", "kraken");
     combat.useAbility("b", "mez");
     run(3);

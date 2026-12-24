@@ -42,7 +42,7 @@ export function relaxedAnimations(idle: string): Set<string> {
 
 // The clips a class plays in the game, by theme, each with what it is played for (for the editor's « Retouche »
 // tab). abilityName gives the name shown for an ability id.
-export interface UsedClip {
+interface UsedClip {
   clip: string;
   uses: string[];
 }
@@ -61,7 +61,7 @@ export interface UsedAnimationsOptions {
   // Ranged auto-attack: the shot gesture over the pose (shotGesture.ts).
   shotClip?: string;
 }
-export function usedAnimations(set: CharacterAnimationSet, options: UsedAnimationsOptions = {}): ClipTheme[] {
+export function playedAnimations(set: CharacterAnimationSet, options: UsedAnimationsOptions = {}): ClipTheme[] {
   const name = options.abilityName ?? ((id: string) => id);
   const tuning = options.tuning ?? {};
   // Each clip once, in the theme where it is first met, with all its uses.
@@ -149,7 +149,7 @@ const MOVING_SPEED = 0.6;
 const BLENDING_SPEED = 0.12;
 
 // Incantation par défaut ; une classe peut en donner une autre pour certains sorts (CharacterAnimationSet.casts).
-const CAST_LOOP = "Spell_Simple_Idle_Loop";
+export const CAST_LOOP = "Spell_Simple_Idle_Loop";
 // Vitesse de lecture de la course de Charge (le personnage va six fois plus vite qu'en courant).
 const CHARGE_RUN_RATE = 1.6;
 const DEATH = "Death01";

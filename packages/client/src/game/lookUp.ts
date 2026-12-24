@@ -4,6 +4,7 @@ import type { IAnimationKey } from "@babylonjs/core/Animations/animationKey";
 import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
+import { refreshWorld } from "./bones";
 
 // The camera looks down on the characters: their faces hid under their hair and hats. As Riot's animators do for
 // League of Legends (« angle everything slightly upwards like champion heads »), the chest and the head turn up a
@@ -24,23 +25,13 @@ export interface LookUp {
   always?: boolean;
 }
 
-export const LOOK_UP: LookUp = { chest: 6, head: 14 };
+const LOOK_UP: LookUp = { chest: 6, head: 14 };
 
 // By full model (key of CUSTOM_MODELS), for those that need another angle.
 export const LOOK_UPS: Record<string, LookUp> = {
   // Seated across its donkey (see turn in mount.ts), an old face low over its beard.
   Nuee_Pretre: { chest: 6, head: 24, chestTurn: 20, headTurn: 16, neckShare: 0.55, always: true },
-  // A tower in one piece, without a face: only its arms would move.
-  Gardien_Aube: { chest: 0, head: 0 },
-  Gardien_Aube_Pieces: { chest: 0, head: 0 },
 };
-
-// A direction of the head (in the model's own space at rest, facing +z), lowered by as much as the head will turn up: it
-// then points where it was meant to (the beams out of the eyes).
-export function loweredForLookUp([x, y, z]: readonly [number, number, number], { chest, head }: LookUp = LOOK_UP): [number, number, number] {
-  const angle = ((chest + head) * Math.PI) / 180;
-  return [x, y * Math.cos(angle) - z * Math.sin(angle), y * Math.sin(angle) + z * Math.cos(angle)];
-}
 
 const CHEST = "spine_03";
 const NECK = "neck_01";
@@ -63,7 +54,7 @@ export function lookUp(
   const forward = new Vector3();
   for (const side of ["r", "l"]) {
     const [foot, toes] = [bones.get(`foot_${side}`), bones.get(`ball_${side}`)];
-    if (foot && toes) forward.addInPlace(worldOf(toes).getTranslation().subtract(worldOf(foot).getTranslation()));
+    if (foot && toes) forward.addInPlace(refreshWorld(toes).getTranslation().subtract(refreshWorld(foot).getTranslation()));
   }
   forward.y = 0;
   if (forward.lengthSquared() < 1e-8) return;
@@ -117,17 +108,10 @@ export function lookUp(
   }
 }
 
-function worldOf(node: TransformNode): Matrix {
-  const chain: TransformNode[] = [];
-  for (let n: TransformNode | null = node; n; n = n.parent as TransformNode | null) chain.unshift(n);
-  for (const n of chain) n.computeWorldMatrix(true);
-  return node.getWorldMatrix();
-}
-
 // The turn about an axis of the world, in the bone's own frame at rest. A mirrored frame (imported glTF: root scaled by
 // -1) reverses the way round.
 function turnAbout(axis: Vector3, bone: TransformNode, degrees: number): Quaternion {
-  const world = worldOf(bone);
+  const world = refreshWorld(bone);
   const own = Vector3.TransformNormal(axis, Matrix.Invert(world)).normalize();
   return Quaternion.RotationAxis(own, ((world.determinant() < 0 ? -1 : 1) * degrees * Math.PI) / 180);
 }

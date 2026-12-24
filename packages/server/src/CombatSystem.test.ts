@@ -25,7 +25,7 @@ import {
 import { CombatSystem, type IceWall } from "./CombatSystem";
 import { Summons } from "./combat/Summons";
 import { PlayerRuntime, initVitals } from "./PlayerRuntime";
-import { EffectState, PlayerState } from "./state";
+import { PlayerState } from "./state";
 import { addEffect } from "./combat/effectStore";
 import { testArenaMap, useArena } from "@arena/shared";
 

@@ -226,8 +226,8 @@ export class GameAudio {
 
   update(dt: number, players: Iterable<PlayerVisual>, self: PlayerVisual | undefined, phase: MatchPhase, timeLeft: number, winner: number) {
     for (const player of players) {
-      // (The summoned elementals fly, the lighthouse glides: no steps.)
-      if (!player.state.owner && !player.character?.glides) this.footsteps(player, player === self, dt);
+      // (The summoned elementals fly: no steps.)
+      if (!player.state.owner) this.footsteps(player, player === self, dt);
     }
 
     // Battement de cœur quand la vie est basse.
@@ -387,17 +387,7 @@ export class GameAudio {
 
   // Son placé dans l'espace : à gauche ou à droite selon l'écran, plus faible au loin.
   private playAt(id: SoundName, position: Vector3, volume = 1, rate = 1, priority = false) {
-    const listener = this.camera.listener;
-    const dx = position.x - listener.x;
-    const dz = position.z - listener.z;
-    const distance = Math.hypot(dx, dz);
-    const attenuation =
-      distance <= FULL_VOLUME_DISTANCE
-        ? 1
-        : Math.max(MIN_DISTANT_VOLUME, 1 - (distance - FULL_VOLUME_DISTANCE) / FADE_DISTANCE);
-    // Composante horizontale à l'écran : projection sur l'axe "droite" de la caméra.
-    const view = this.camera.camera.getViewMatrix().m;
-    const screenX = dx * view[0] + dz * view[8];
-    audio.play(id, { volume: volume * attenuation, pan: screenX / PAN_WIDTH, rate, priority });
+    const { attenuation, pan } = this.placement(position);
+    audio.play(id, { volume: volume * attenuation, pan, rate, priority });
   }
 }
