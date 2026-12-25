@@ -54,6 +54,7 @@ import { enableHalfLight, type HalfGrade } from "./game/halfLight";
 import type { SpellLight } from "./game/spellLights";
 import { Ambience, type AmbienceSource } from "./ambience";
 import { digRiverBed, riverField, type RiverField } from "./riverWater";
+import { createArenaDressing } from "./game/arenaDressing";
 import { BANK_ASSETS, bankProps, paintBanks, shoreDistance, waterCells } from "./riverBanks";
 import { extendPaint, nearestEdge, RIM_WIDTH, rimHeight, rimPaintWeight, rimProps, rimWet, type RimEdge, type RimPaint } from "./mapRim";
 import { AmbienceAudio, BankMusic } from "./ambienceAudio";
@@ -474,6 +475,8 @@ export class MapStage {
   private trapSanded = true;
   private sandAgain = false;
   private spectators: Spectators | null = null;
+  // Fallen stones, plants and crystals at the foot of its walls.
+  private dressing: { meshes: Mesh[]; dispose(): void } | null = null;
   private trapSand: TrapSand | null = null;
   private trapChain: { stop(): void } | null = null;
   // Gates of the starting pens (decors that are hauled up): whether they are asked open, how far they are (0 down,
@@ -738,7 +741,11 @@ export class MapStage {
     if (this.zoneOwners.some((owner) => owner !== null)) this.previewZones(this.zoneOwners);
     if (this.viewer && MERGE_DECOR) this.mergeDecor();
     // The stands of a sky arena fill with spectators.
-    if (map.skyArena) this.spectators = new Spectators(this.scene, objects);
+    if (map.skyArena) {
+      this.spectators = new Spectators(this.scene, objects);
+      this.dressing = createArenaDressing(this.scene);
+      this.shadows.receive(this.dressing.meshes);
+    }
     this.onEdit();
   }
 
@@ -4700,6 +4707,7 @@ export class MapStage {
     this.flames?.dispose();
     this.trapSand?.dispose();
     this.spectators?.dispose();
+    this.dressing?.dispose();
     this.bossHandle = null;
     this.disposed = true;
     this.trapChain?.stop();

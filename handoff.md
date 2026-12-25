@@ -88,8 +88,12 @@
   - lot 3, fait, à l'essai : sol peint d'un seul tenant (`arenaFloor.webp`, versionné, fait par `paint-arena-floor.py` puis
     `pack-arena-light.mts`). Il remplace dans l'arène 3v3 les couches peintes de la carte : les peindre dans l'éditeur n'y change
     plus que les bruits de pas. `DUSK_SAND` a disparu, la couleur du Crépuscule est dans la peinture ;
-  - lot 4 : sable et dalles au pied des murs, variantes de mur, toiles qui bougent, auvents du premier plan estompés, public
-    allégé (environ 150 000 triangles à l'écran dans une vue de jeu, contre 60 000 pour le décor bâti).
+  - lot 4, fait, à l'essai : pierres, plantes et cristaux au pied des murs (`arenaDressing.ts`, construits dans le code, deux
+    appels de dessin, rien à publier sur le CDN), vent dans les tentures et les auvents, auvents du premier plan estompés
+    (`halfLight.ts` : les tissus sont reconnus au nom de leur matériau, `cloth_*`, et à leur place : **une tenture déplacée ou
+    ajoutée ne bougera pas** tant que `WIND_CODE` ne la connaît pas) ;
+  - restent : public allégé (environ 150 000 triangles à l'écran dans une vue de jeu, contre 60 000 pour le décor bâti ; demande
+    de régénérer et de publier des modèles), variantes de mur, mesure sur téléphone.
 
 - **Personnages lisibles la nuit (3v3)** : `CHARACTER_LIGHT` dans `game/halfLight.ts`. Les combattants des
   deux camps ne prennent qu'un tiers de l'assombrissement du décor, et un liseré bleu pâle dessine leur silhouette dès

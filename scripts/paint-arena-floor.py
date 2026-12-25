@@ -10,9 +10,10 @@ import os
 import tempfile
 import numpy as np
 
-# The same area as the light (m), 38 pixels a metre. x, z: those of the map, Dawn on the side of +z.
+# The same area as the light (m), painted half as large again as it is packed (1792 by 2508, 45 pixels a metre), so that
+# its edges come out smooth. x, z: those of the map, Dawn on the side of +z.
 HALF_X, HALF_Z = 20.0, 28.0
-WIDTH, HEIGHT = 1536, 2150
+WIDTH, HEIGHT = 2688, 3762
 STRETCH, WALL = 3.75, 18.0
 x, z = np.meshgrid((np.arange(WIDTH) + 0.5) / WIDTH * 2 * HALF_X - HALF_X, (np.arange(HEIGHT) + 0.5) / HEIGHT * 2 * HALF_Z - HALF_Z)
 x, z = x.astype(np.float32), z.astype(np.float32)
@@ -197,7 +198,7 @@ floor = mix(sand, paving, shown)
 floor *= (1 - 0.13 * burnt)[..., None]
 
 # Pebbles, gathered at the edges.
-for _ in range(900):
+for _ in range(480):
     a, r = rng.random() * 2 * math.pi, 17.7 - abs(rng.normal()) * 3.4
     if r < 7.5:
         continue
@@ -208,7 +209,7 @@ for _ in range(900):
     d = np.hypot((x[w] - cx) * (0.8 + rng.random() * 0.5), z[w] - cz)
     body, shade = smooth(size, size * 0.75, d), smooth(size * 1.5, size * 0.8, np.hypot(x[w] - cx, z[w] - cz + size * 0.6))
     floor[w] *= (1 - 0.28 * shade * (1 - body))[..., None]
-    grey = mix(np.array([196, 178, 156.0]), np.array([120, 126, 156.0]), dusk[w]) * (0.8 + 0.35 * rng.random())
+    grey = mix(np.array([196, 178, 156.0]), np.array([98, 118, 146.0]), dusk[w]) * (0.8 + 0.35 * rng.random())
     floor[w] = mix(floor[w], grey, body)
 
 raw = np.clip(np.round(floor), 0, 255).astype(np.uint8)

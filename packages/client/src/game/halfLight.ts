@@ -125,6 +125,37 @@ export function bindHalfGrade(uniformBuffer: UniformBuffer, grade: HalfGrade) {
   bindShade(uniformBuffer, "halfDuskShade", grade.night?.dusk ?? 0);
 }
 
+// GLSL, vertex: the cloths of the arena in a light wind (2026-12-25). The decor is merged by material, so what moves is told
+// by its material (halfWind: 2 a cloth, 1 the metal of the emblems, 0 the rest) and its place: the drapes hung on the wall
+// of the track, held by their top, their emblem with them; the awnings.
+const WIND_CODE = `
+if (halfStands.y > 0.0 && halfWind > 0.5) {
+  vec2 halfPlace = abs(worldPos.xz);
+  float halfDrape = min(min(distance(halfPlace, vec2(9.75, 18.76)), distance(halfPlace, vec2(14.19, 14.64))), distance(halfPlace, vec2(17.0, 9.29)));
+  if (halfDrape < 0.66 && worldPos.y < 3.1 && length(vec2(halfPlace.x, halfPlace.y - halfStands.z)) < 17.98) {
+    float halfFree = (3.1 - worldPos.y) / 2.9;
+    float halfBlow = 0.5 + 0.35 * sin(halfTime * 1.5 + worldPos.x * 0.7) + 0.15 * sin(halfTime * 3.7 + worldPos.y * 2.5 + worldPos.z);
+    worldPos.xz -= normalize(vec2(worldPos.x, worldPos.z - sign(worldPos.z) * halfStands.z)) * (0.3 * halfFree * halfFree * halfBlow);
+  }
+  if (halfWind > 1.5 && halfPlace.x > 7.0 && halfPlace.y > 6.0) {
+    worldPos.y += smoothstep(8.4, 9.6, worldPos.y) * (0.08 * sin(halfTime * 1.3 + worldPos.x * 0.9) + 0.05 * sin(halfTime * 2.1 + worldPos.z * 1.3));
+  }
+}
+`;
+
+// GLSL: the awnings on the side of the camera, great flat cloths over a corner of the picture, and what holds them, dissolve in a fine
+// pattern (no transparency to sort). How near is told as a share of the distance of the camera to the ground it looks at,
+// so that the zoom changes nothing.
+const NEAR_AWNINGS_CODE = `
+if (halfStands.y > 0.0 && halfSpared < 0.001 && vPositionW.y > 6.55 && abs(vPositionW.x) > 7.0 && abs(vPositionW.z) > 6.0 && distance(abs(vPositionW.xz), vec2(6.56, 28.24)) > 3.2) {
+  float halfNear = distance(vEyePosition.xyz, vPositionW) * 0.7 / max(vEyePosition.y, 1.0);
+  vec2 halfCell = mod(floor(gl_FragCoord.xy), 4.0);
+  vec2 halfPair = mod(halfCell, 2.0);
+  float halfGrain = (mod(2.0 * halfPair.x + 3.0 * halfPair.y, 4.0) * 4.0 + mod(2.0 * floor(halfCell.x * 0.5) + 3.0 * floor(halfCell.y * 0.5), 4.0) + 0.5) / 16.0;
+  if (smoothstep(0.76, 0.84, halfNear) < halfGrain) discard;
+}
+`;
+
 // GLSL: the same for a PBR material, which may be a character's (halfSpared and halfEdge at 0 otherwise).
 const MODEL_CODE = `
 float halfSide = smoothstep(-halfAxis.z, halfAxis.z, dot(vPositionW.xz, halfAxis.xy));
@@ -147,6 +178,8 @@ const MODEL_UNIFORMS = [
   { name: "halfSpared", size: 1, type: "float" },
   { name: "halfEdge", size: 2, type: "vec2" },
   { name: "halfEdgeColor", size: 3, type: "vec3" },
+  { name: "halfTime", size: 1, type: "float" },
+  { name: "halfWind", size: 1, type: "float" },
 ];
 
 class HalfLightPlugin extends MaterialPluginBase {
@@ -161,6 +194,12 @@ class HalfLightPlugin extends MaterialPluginBase {
     this.doNotSerialize = true;
   }
 
+  // What the wind does to this material (see WIND_CODE), by its name in the kit of the arena.
+  private get wind() {
+    const { name } = this._material;
+    return name.startsWith("cloth_") ? 2 : name === "gold" || name === "silver" ? 1 : 0;
+  }
+
   override getClassName() {
     return "HalfLightPlugin";
   }
@@ -171,7 +210,7 @@ class HalfLightPlugin extends MaterialPluginBase {
 
   override getUniforms() {
     const declarations = MODEL_UNIFORMS.map(({ name, type }) => `uniform ${type} ${name};\n`).join("");
-    return { ubo: [...HALF_GRADE_UNIFORMS, ...MODEL_UNIFORMS], fragment: HALF_GRADE_UNIFORM_DECLARATIONS + declarations };
+    return { ubo: [...HALF_GRADE_UNIFORMS, ...MODEL_UNIFORMS], fragment: HALF_GRADE_UNIFORM_DECLARATIONS + declarations, vertex: HALF_GRADE_UNIFORM_DECLARATIONS + declarations };
   }
 
   override bindForSubMesh(uniformBuffer: UniformBuffer) {
@@ -181,12 +220,17 @@ class HalfLightPlugin extends MaterialPluginBase {
     uniformBuffer.updateFloat("halfSpared", character ? CHARACTER_LIGHT.spared : 0);
     uniformBuffer.updateFloat2("halfEdge", character && night ? edgeStrength(night.dawn) : 0, character && night ? edgeStrength(night.dusk) : 0);
     uniformBuffer.updateFloat3("halfEdgeColor", ...CHARACTER_LIGHT.color);
+    // (Taken modulo an hour: a phone keeps few digits.)
+    uniformBuffer.updateFloat("halfTime", (performance.now() / 1000) % 3600);
+    uniformBuffer.updateFloat("halfWind", this.wind);
   }
 
   override getCustomCode(shaderType: string): { [pointName: string]: string } | null {
+    const model = this._material instanceof PBRMaterial;
+    if (shaderType === "vertex") return model ? { CUSTOM_VERTEX_UPDATE_WORLDPOS: WIND_CODE } : null;
     if (shaderType !== "fragment") return null;
     // The final color is named finalColor in a PBR material, color in a standard one.
-    return { CUSTOM_FRAGMENT_BEFORE_FRAGCOLOR: this._material instanceof PBRMaterial ? MODEL_CODE : halfGradeCode("color") };
+    return { CUSTOM_FRAGMENT_BEFORE_FRAGCOLOR: model ? NEAR_AWNINGS_CODE + MODEL_CODE : halfGradeCode("color") };
   }
 }
 

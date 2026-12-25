@@ -22,7 +22,7 @@ if (existsSync(LIGHT)) {
   console.log(`arenaLight.webp: ${Math.round(size / 1024)} KB`);
 }
 if (existsSync(FLOOR)) {
-  const { size } = await sharp(readFileSync(FLOOR), { raw: { width: 1536, height: 2150, channels: 3 } }).webp({ quality: 88, smartSubsample: true }).toFile(path.join(OUT, "arenaFloor.webp"));
+  const { size } = await sharp(readFileSync(FLOOR), { raw: { width: 2688, height: 3762, channels: 3 } }).resize(1792, 2508).webp({ quality: 88, smartSubsample: true }).toFile(path.join(OUT, "arenaFloor.webp"));
   rmSync(FLOOR);
   console.log(`arenaFloor.webp: ${Math.round(size / 1024)} KB`);
 }

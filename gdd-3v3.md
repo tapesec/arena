@@ -54,6 +54,9 @@ totale à un autre joueur, rythme lent).
   Le sol est **une seule grande peinture** (`scripts/paint-arena-floor.py`, 2026-12-25, à l'essai) : dalles usées à demi enfouies
   le long des murs et devant les portes, **emblème dallé** au centre, sur la trappe (soleil côté Aube, phases de la lune côté
   Crépuscule), sable de chaque camp qui se mêle au milieu, traces de combat. Calme au centre, plus riche aux bords.
+  Au pied des murs (`game/arenaDressing.ts`, sans collision, à l'essai) : pierres éboulées partout, lierre fleuri et herbes
+  sèches côté Aube, lianes et cristaux côté Crépuscule. Les tentures et les auvents bougent sous un vent léger ; les auvents
+  du premier plan s'effacent devant la caméra (`game/halfLight.ts`).
   Le sable du Crépuscule a sa propre couleur, un gris mauve (avant, un rouge sombre qui se confondait avec les murs) ;
   la nuit est un peu moins noire, et les ombres sur le sable sont plus claires et violettes, pour que celle de la grille
   attire moins l'œil (2026-12-25, à l'essai).
