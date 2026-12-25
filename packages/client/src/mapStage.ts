@@ -3623,7 +3623,7 @@ export class MapStage {
     this.mark("rives·particules");
     this.updateTrapdoor(dt);
     this.updateGates(dt);
-    this.spectators?.update(dt);
+    this.spectators?.update(dt, this.halfNight.dusk);
     // Fires waver: their glow at every frame, and their halo on the ground with it.
     this.flickerTime += dt;
     for (const flicker of this.flickers.values()) flicker.glow.scaling.setAll(flicker.base * (0.9 + 0.2 * flameFlicker(this.flickerTime, flicker.phase)));
@@ -3725,10 +3725,10 @@ export class MapStage {
     }
   }
 
-  // A fighter fell: the spectators of a sky arena roar.
-  crowdCheer() {
+  // A fighter fell: the spectators of a sky arena roar, those of the camp that struck (0 Dawn, 1 Dusk) most of all.
+  crowdCheer(camp?: number) {
     this.ambienceAudio?.cheer();
-    this.spectators?.cheer();
+    this.spectators?.cheer(camp);
   }
 
   // Ce que le personnage entend : nuit, distance à l'eau (refaite 3 fois par seconde), fontaine et brasero les plus

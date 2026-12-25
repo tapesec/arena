@@ -603,9 +603,6 @@ export class CharacterAssets {
   // they were before (the editor: see CharacterInstance.editSources).
   editsOf: (model: string) => Record<string, ClipEdit> | undefined = (model) => ANIMATION_EDITS.models[model];
   keepEditSources = false;
-  // When set, full models only keep the tracks of their clips it accepts (bone name, animated property): fewer tracks
-  // to play for an owner that shows many characters from afar.
-  customTracks: ((bone: string, property: string) => boolean) | null = null;
   // Animations Mixamo, reciblées une fois sur un personnage modèle invisible (voir mixamo.ts).
   private mixamo: Promise<AnimationGroup[]> | null = null;
   // Éditeur d'apparence : textures de couleur (variantes, teintes), chargées une fois par fichier et par teinte, avec le
@@ -706,9 +703,6 @@ export class CharacterAssets {
     })();
     return this.mixamo;
   }
-
-  // Fighters stand out in the dark (see lightAsCharacter); the crowd stays in the light of the decor.
-  fighters = true;
 
   // custom : personnage assemblé dans l'éditeur d'apparence (développement), à la place du modèle de la classe, avec
   // ses objets à accrocher (voir mountedItems) et leurs placements réglés pour ce modèle (par clé) ; ou personnage du
@@ -1080,13 +1074,13 @@ export class CharacterAssets {
     const leftHanded = LEFT_HANDED.has(model);
     if (leftHanded) mirrorClips(this.scene, animations, bones, appearance.model);
     // Its face and chest turned up towards the game's camera (before the touch-ups: made on what is shown).
-    if (!monster && this.fighters) lookUp(this.scene, animations, bones, relaxedAnimations(set.idle), LOOK_UPS[model]);
+    if (!monster) lookUp(this.scene, animations, bones, relaxedAnimations(set.idle), LOOK_UPS[model]);
     // A staff taller than itself, carried away from its body.
     const carry = STAFF_CARRIES[model];
-    if (carry && this.fighters) carryStaff(this.scene, animations, bones, root, relaxedAnimations(set.idle), set.idle, model);
+    if (carry) carryStaff(this.scene, animations, bones, root, relaxedAnimations(set.idle), set.idle, model);
     // Hands closed on their weapon, the shield following its arm. (A staff that goes onto the back leaves its hand free.)
     if (paired) closeLeftHand(this.scene, animations, bones, appearance.model, set.idle);
-    if (!monster && this.fighters) {
+    if (!monster) {
       const held = attachments.flatMap(({ key, node }) => {
         const side: Side | null = /@right$/.test(key) ? "r" : /@left$/.test(key) ? "l" : null;
         return side && !instrumentNodes.has(node) ? [{ key, side }] : [];
@@ -1113,7 +1107,8 @@ export class CharacterAssets {
     paired?.follow(animations, editSources);
     this.shadows?.cast(meshes.filter((mesh) => !NO_SHADOW_PIECES.test(mesh.name)));
     outline(meshes);
-    if (this.fighters) lightAsCharacter(meshes);
+    // They stand out in the dark.
+    lightAsCharacter(meshes);
     // Points d'accroche « arme » des effets : armes et accessoires tenus par un os, pas les capes (qui se balancent).
     const weapons = attachments.filter((a) => !items.find((item) => item.key === a.key)?.hang).map((a) => a.node);
     let armed = true;
@@ -1331,7 +1326,7 @@ export class CharacterAssets {
           for (const { animation, target } of group.targetedAnimations) {
             const name = (target as { name?: string }).name ?? "";
             const node = nodes.get(name);
-            if (!node || (this.customTracks && !this.customTracks(name, animation.targetProperty))) continue;
+            if (!node) continue;
             if (animation.targetProperty !== "position") copy.addTargetedAnimation(animation.clone(), node);
             else if (name === "pelvis") copy.addTargetedAnimation(scaledHipsAnimation(animation, target as TransformNode, node), node);
           }

@@ -1,125 +1,63 @@
-// Spectators of a sky arena: civilians of the two camps in the stands, most of them seated, a few standing on the
-// walkway of the first row. They watch, now and then raise a fist to cheer or clap; when a fighter falls, part of the
-// first row of seats stands up to cheer and the others cheer from their seat, then they applaud.
-import { AnimationGroup } from "@babylonjs/core/Animations/animationGroup";
-import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+// Spectators of a sky arena: civilians of the two camps in the stands, seated by small groups of one people. The camera
+// of a match never turns, so they are painted from its angle (scripts/pack-spectators.mjs) instead of modelled: two
+// poses each, calm and cheering, brought to life by swaying and jumping. The whole crowd is one mesh of two triangles
+// each and one draw call.
+import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
+import { Constants } from "@babylonjs/core/Engines/constants";
+import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
+import { Texture } from "@babylonjs/core/Materials/Textures/texture";
+import { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import type { Scene } from "@babylonjs/core/scene";
 import type { MapObject } from "@arena/shared";
-import { CharacterAssets, type CharacterInstance } from "./game/characterAssets";
-import { CLAP_BONES, clapAnimation } from "./spectatorClap";
-import { standSeats, type Seat } from "./spectatorSeats";
+import atlasFile from "./game/spectatorAtlas.json";
+import { storyPlaces } from "./game/arenaStories";
+import { PEOPLES, seatCrowd, type Placed } from "./spectatorSeats";
 
-// Models of each camp (full models of the appearance editor, see CUSTOM_MODELS) and the height of their pelvis at rest (m): Dawn, then Dusk.
-// The sitting animations are fitted to each model by that height, so it tells how far above its feet a model sits.
-const MODELS: { id: string; pelvis: number }[][] = [
-  [
-    { id: "Spectateur_SolfauneArtisan", pelvis: 0.831 },
-    { id: "Spectateur_Boulangere", pelvis: 0.777 },
-    { id: "Spectateur_Nain", pelvis: 0.534 },
-    { id: "Spectateur_SolfauneFemme", pelvis: 0.869 },
-    { id: "Spectateur_Marchand", pelvis: 0.757 },
-    { id: "Spectateur_Fillette", pelvis: 0.523 },
-    { id: "Spectateur_Naine", pelvis: 0.597 },
-    { id: "Spectateur_SolfauneEnfant", pelvis: 0.515 },
-    { id: "Spectateur_SolfauneChasseur", pelvis: 0.825 },
-    { id: "Spectateur_SolfauneDame", pelvis: 0.891 },
-    { id: "Spectateur_Garde", pelvis: 0.902 },
-    { id: "Spectateur_Paysanne", pelvis: 0.851 },
-    { id: "Spectateur_Noble", pelvis: 0.778 },
-    { id: "Spectateur_NainForgeron", pelvis: 0.534 },
-    { id: "Spectateur_NainAncien", pelvis: 0.45 },
-    { id: "Spectateur_NaineMarchande", pelvis: 0.597 },
-    { id: "Spectateur_Garcon", pelvis: 0.458 },
-    { id: "Spectateur_SolfauneFillette", pelvis: 0.507 },
-  ],
-  [
-    { id: "Spectateur_Selene", pelvis: 0.76 },
-    { id: "Spectateur_Ogresse", pelvis: 0.766 },
-    { id: "Spectateur_Vespertin", pelvis: 0.537 },
-    { id: "Spectateur_Phalene", pelvis: 0.927 },
-    { id: "Spectateur_Ombre", pelvis: 0.878 },
-    { id: "Spectateur_GobelinEnfant", pelvis: 0.389 },
-    { id: "Spectateur_SeleneFemme", pelvis: 0.972 },
-    { id: "Spectateur_Ogre", pelvis: 0.879 },
-    { id: "Spectateur_Vespertine", pelvis: 0.57 },
-    { id: "Spectateur_Barbare", pelvis: 0.968 },
-    { id: "Spectateur_Gobeline", pelvis: 0.634 },
-    { id: "Spectateur_Mycelien", pelvis: 0.368 },
-    { id: "Spectateur_SeleneMage", pelvis: 0.797 },
-    { id: "Spectateur_SeleneEclaireuse", pelvis: 0.961 },
-    { id: "Spectateur_OgreForgeron", pelvis: 0.892 },
-    { id: "Spectateur_OgresseChasseuse", pelvis: 0.978 },
-    { id: "Spectateur_VespertinMarchand", pelvis: 0.513 },
-    { id: "Spectateur_VespertineDanseuse", pelvis: 0.595 },
-    { id: "Spectateur_GobelinArtisan", pelvis: 0.642 },
-    { id: "Spectateur_GobelineSorciere", pelvis: 0.587 },
-    { id: "Spectateur_PhaleneDame", pelvis: 0.887 },
-    { id: "Spectateur_BarbareHomme", pelvis: 0.972 },
-  ],
-];
-// Height of the pelvis of the skeleton the animations were made for (m).
-const ANIMATED_PELVIS = 0.917;
-// Two spectators of the same model are kept at least this far apart when the choice allows it (m).
-const APART = 5;
-// Pelvis height under which a spectator is not put on the walkway (m).
-const WALKWAY_PELVIS = 0.6;
-// Class whose definition carries the spectators (no weapon, calm stance): only its skeleton animations matter.
-const CLASS = "pretre";
+const PICTURE_URL = new URL("./game/spectators.webp", import.meta.url).href;
+const GLOW_URL = new URL("./game/spectatorsGlow.webp", import.meta.url).href;
 
-const SEATED = ["Sitting_Idle_Loop", "Sitting_Idle02_Loop", "Sitting_Idle03_Loop", "Sitting_Nodding_Loop", "Sitting_Talking_Loop"];
-const SIT_DOWN = "Sitting_Enter";
-const STAND_UP = "Sitting_Exit";
-const STANDING = "Idle_Loop";
-const CHEER = "Tripo_Cheer";
-const CLIPS = new Set([...SEATED, SIT_DOWN, STAND_UP, STANDING, CHEER]);
-// Seated cheer: the arms, the chest and the head of the cheer over the legs of a seated pose.
-const UPPER = /^(spine_0[2-9]|clavicle|upperarm|lowerarm|hand|neck|head|thumb|index|middle|ring|pinky)/i;
+interface Pose {
+  u: number;
+  v: number;
+  du: number;
+  dv: number;
+  width: number;
+  height: number;
+  foot: number;
+}
+const ATLAS = atlasFile as Record<string, Pose[]>;
 
-// Height of the seat of the seated animations above the feet (m, at the size of the spectator).
-const SEAT_HEIGHT = 0.5;
-// How fast the feet come down to the row below when standing up, and back (m/s).
-const LIFT_SPEED = 1.6;
-// Share of the way to the new pose covered at each animated frame (the same for all: spectators of one model share it).
-const BLEND = 0.15;
-// The crowd is many characters seen from afar, so each one is only animated now and then, in turn: how often while
-// watching and while reacting (s). Between two of its turns a spectator keeps its pose, which costs nothing.
-const WATCH_STEP = 1 / 15;
-const REACT_STEP = 1 / 30;
-// Tracks of the clips left out for the crowd: fingers and toes are too small to be seen, and no clip changes the size of a bone.
-const SMALL_BONES = /^(thumb|index|middle|ring|pinky|ball)_/i;
+// Share of its height below the edge of the seat (the legs), and how far in front of it the picture stands (m).
+const LEGS = 0.4;
+const FORWARD = 0.12;
+// Drawn larger than life and lighter than the stands around them (duller than the sand all the same, see STANDS in
+// game/halfLight.ts), so that each people is recognized from the camera of a match.
+const SIZE = 1.28;
+const LIGHT = 1.45;
+// The people of Dusk are dark on dark stone: lighter still.
+const DUSK_LIGHT = 1.4;
+// Share of a camp that reacts when a fighter falls: the camp that struck, and the other.
+const WINNERS = 0.9;
+const LOSERS = 0.12;
+// Light of the skins and eyes of Dusk: by day, added at full night, and added while its stands cheer.
+const GLOW = 0.4;
+const GLOW_NIGHT = 0.6;
+const GLOW_CHEER = 1;
 
-// How many spectators for a first look, by row (0: standing on the walkway).
-const TRIAL = [6, 28, 14, 8];
-// Share of the first row of seats that stands up when a fighter falls, and of the other seats that cheer seated.
-const RISERS = 0.55;
-const SEATED_CHEERS = 0.6;
-
-type State = "watch" | "cheer" | "up" | "risen" | "down";
-
-interface Spectator {
-  seat: Seat;
-  node: TransformNode;
-  instance: CharacterInstance;
+interface Spectator extends Placed {
+  poses: Pose[];
+  // Its own rhythm: phase (0-1), size and shade.
+  phase: number;
   size: number;
-  // Seated cheer, built once (see UPPER): the upper body of the cheer, and the legs of a seated pose.
-  upper: AnimationGroup | null;
-  lower: AnimationGroup | null;
-  // Applause, built once for this body (see clapAnimation): the arms, and the pose kept by the rest of the body.
-  clap: AnimationGroup | null;
-  still: AnimationGroup | null;
-  // The same for one who stood up from its seat.
-  risenStill: AnimationGroup | null;
-  // Applause owed after the cheer under way (s).
-  applause: number;
-  // Animated at this frame (see WATCH_STEP), and one frame out of how many it is.
-  live: boolean;
-  period: number;
-  playing: AnimationGroup[];
-  state: State;
-  // Time left in the state (s), and time before a reaction asked for starts (s, negative: none).
-  timer: number;
+  shade: number;
+  // Time before it cheers (s, negative: not asked to), and time it still cheers (s).
   react: number;
-  riser: boolean;
+  cheering: number;
+  // Time before it next cheers by itself (s).
+  idle: number;
+  // What its corners of the picture show: pose and side (-1: nothing written yet).
+  drawn: number;
 }
 
 // Small deterministic generator: the same spectators at the same places on every load.
@@ -132,298 +70,154 @@ function random(seed: number) {
 }
 
 export class Spectators {
-  private assets: CharacterAssets;
-  private crowd: Spectator[] = [];
-  private disposed = false;
-  // Frame of the scene the crowd was last paced at, and the smoothed time between two frames (s).
-  private frame = -1;
-  private frameTime = 1 / 60;
+  private crowd: Spectator[];
+  private mesh: Mesh;
+  private material: PBRMaterial;
+  private positions: Float32Array;
+  private uvs: Float32Array;
+  private time = 0;
+  private excitement = 0;
 
-  constructor(private scene: Scene, objects: Iterable<MapObject>) {
-    this.assets = new CharacterAssets(scene, undefined, new Set([CHEER]));
-    // No shadow cast by the crowd: that would be as many more animated characters to draw into the shadows.
-    this.assets.fighters = false;
-    this.assets.customTracks = (bone, property) => property !== "scaling" && !SMALL_BONES.test(bone);
+  constructor(scene: Scene, objects: Iterable<MapObject>) {
     const rand = random(7);
-    const seats = standSeats(objects);
-    for (const [camp, models] of MODELS.entries()) {
-      if (!models.length) continue;
-      // Who sits where so far, and how many times each model was used.
-      const taken: { x: number; z: number; model: number }[] = [];
-      const used = models.map(() => 0);
-      for (const [row, count] of TRIAL.entries()) {
-        const free = seats.filter((seat) => seat.camp === camp && seat.row === row);
-        for (let i = 0; i < count && free.length; i++) {
-          const seat = free.splice(Math.floor(rand() * free.length), 1)[0];
-          // The model for this seat: one that nobody nearby has, and among those the least used so far, so that all
-          // of them show and no two alike sit together. When every model is nearby, the one whose twin is farthest.
-          // The smallest ones (children, mushroom folk) stay off the walkway, where the wall of the arena would hide them.
-          let pick = -1;
-          let pickFar = false;
-          let pickScore = -Infinity;
-          for (const [index, candidate] of models.entries()) {
-            if (seat.standing && candidate.pelvis < WALKWAY_PELVIS) continue;
-            let twin = Infinity;
-            for (const other of taken) if (other.model === index) twin = Math.min(twin, Math.hypot(other.x - seat.x, other.z - seat.z));
-            const far = twin >= APART;
-            // The draw only settles ties.
-            const score = far ? -used[index] + rand() * 0.5 : twin + rand() * 1e-3;
-            if (pick < 0 || (far && !pickFar) || (far === pickFar && score > pickScore)) {
-              pick = index;
-              pickFar = far;
-              pickScore = score;
-            }
-          }
-          if (pick < 0) continue;
-          const model = models[pick];
-          used[pick]++;
-          taken.push({ x: seat.x, z: seat.z, model: pick });
-          const scale = 0.9 + rand() * 0.2;
-          // Standing up puts the feet on the row below: only those whose hips then end up higher than when seated do it.
-          const tall = model.pelvis * scale > seat.seatY - seat.floorY;
-          void this.add(seat, model.id, scale * (model.pelvis / ANIMATED_PELVIS), scale, rand() < RISERS && tall, rand());
-        }
-      }
-    }
-  }
-
-  // size: how tall its legs are, as drawn, next to those of the seated animations (its seat is that much higher above its feet);
-  // scale: the model drawn a little bigger or smaller, for variety.
-  private async add(seat: Seat, model: string, size: number, scale: number, riser: boolean, phase: number) {
-    const node = new TransformNode("spectator", this.scene);
-    node.rotation.y = seat.facing;
-    node.scaling.setAll(scale);
-    let instance: CharacterInstance | null = null;
-    try {
-      instance = await this.assets.create(CLASS, node, CLIPS, {
-        appearance: { model: `custom:${model}`, parts: [], hair: [], weapons: [], accessories: [] },
-        items: [],
-        mounts: {},
-        recolors: [],
-      });
-    } catch (error) {
-      console.warn(`Spectator ${model}: not loaded`, error);
-    }
-    if (!instance || this.disposed) {
-      instance?.dispose();
-      node.dispose();
-      return;
-    }
-    for (const mesh of instance.meshes) {
-      mesh.isPickable = false;
-      // No outline either: it is a second drawing of each character, and the fighters stand out better without it.
-      mesh.renderOutline = false;
-    }
-    for (const group of instance.animations.values()) {
-      group.enableBlending = true;
-      group.blendingSpeed = BLEND;
-    }
-    const cheer = instance.animations.get(CHEER);
-    const sitting = instance.animations.get(SEATED[0]);
-    // Worked out now, while the body is at rest.
-    const clap = clapAnimation(this.scene, instance.bones);
-    const pose = instance.animations.get(seat.standing ? STANDING : SEATED[0]);
-    const spectator: Spectator = {
-      seat,
-      node,
-      instance,
-      size,
-      upper: cheer && sitting ? this.masked(cheer, UPPER, true) : null,
-      lower: cheer && sitting ? this.masked(sitting, UPPER, false) : null,
-      clap,
-      still: clap && pose ? this.masked(pose, CLAP_BONES, false) : null,
-      risenStill: null,
-      applause: 0,
-      playing: [],
-      state: "watch",
-      timer: 0,
+    this.crowd = seatCrowd(objects, PEOPLES, rand, storyPlaces()).map((placed) => ({
+      ...placed,
+      poses: ATLAS[placed.character],
+      phase: rand(),
+      size: SIZE * (0.94 + rand() * 0.12),
+      shade: (0.88 + rand() * 0.12) * (placed.seat.camp === 1 ? DUSK_LIGHT : 1),
       react: -1,
-      riser: riser && !seat.standing && seat.row === 1,
-      live: true,
-      period: 1,
-    };
-    // Its skeleton is only worked out on the frames it is animated.
-    for (const skeleton of new Set(instance.meshes.map((mesh) => mesh.skeleton))) {
-      if (!skeleton) continue;
-      const prepare = skeleton.prepare.bind(skeleton);
-      skeleton.prepare = (...args) => {
-        if (spectator.live) prepare(...args);
-      };
-    }
-    if (clap) {
-      clap.enableBlending = true;
-      clap.blendingSpeed = BLEND;
-      const standing = instance.animations.get(STANDING);
-      if (spectator.riser && standing) spectator.risenStill = this.masked(standing, CLAP_BONES, false);
-    }
-    node.position.set(seat.x, this.restY(spectator), seat.z);
-    this.crowd.push(spectator);
-    this.watch(spectator, phase);
+      cheering: 0,
+      idle: 4 + rand() * 40,
+      drawn: -1,
+    }));
+    const picture = new Texture(PICTURE_URL, scene, false, false, Constants.TEXTURE_TRILINEAR_SAMPLINGMODE);
+    picture.wrapU = picture.wrapV = Texture.CLAMP_ADDRESSMODE;
+    picture.hasAlpha = true;
+    const glow = new Texture(GLOW_URL, scene, false, false, Constants.TEXTURE_TRILINEAR_SAMPLINGMODE);
+    glow.wrapU = glow.wrapV = Texture.CLAMP_ADDRESSMODE;
+    this.material = new PBRMaterial("arena-spectators", scene);
+    this.material.albedoTexture = picture;
+    this.material.useAlphaFromAlbedoTexture = true;
+    this.material.transparencyMode = PBRMaterial.PBRMATERIAL_ALPHATEST;
+    this.material.alphaCutOff = 0.5;
+    this.material.emissiveTexture = glow;
+    this.material.albedoColor.set(LIGHT, LIGHT, LIGHT);
+    this.material.metallic = 0;
+    this.material.roughness = 1;
+    this.material.backFaceCulling = false;
+
+    const count = this.crowd.length;
+    this.positions = new Float32Array(count * 12);
+    this.uvs = new Float32Array(count * 8);
+    const data = new VertexData();
+    data.positions = this.positions;
+    data.uvs = this.uvs;
+    data.indices = this.crowd.flatMap((_, i) => [0, 1, 2, 0, 2, 3].map((k) => i * 4 + k));
+    // Lit as what faces the sky, all alike: their own light and shade are painted.
+    data.normals = this.crowd.flatMap(() => [0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0]);
+    data.colors = this.crowd.flatMap(({ shade }) => [0, 1, 2, 3].flatMap(() => [shade, shade, shade, 1]));
+    this.mesh = new Mesh("arena-spectators", scene);
+    data.applyToMesh(this.mesh, true);
+    this.mesh.material = this.material;
+    this.mesh.hasVertexAlpha = false;
+    this.mesh.isPickable = false;
+    // Its corners move at every frame: no bounds to keep up to date, the stands are nearly always in view.
+    this.mesh.alwaysSelectAsActiveMesh = true;
+    this.mesh.doNotSyncBoundingInfo = true;
+    this.update(0);
   }
 
-  // Part of an animation: the tracks of the bones that match, or all the others.
-  private masked(group: AnimationGroup, bones: RegExp, matching: boolean): AnimationGroup {
-    const part = new AnimationGroup(`${group.name}:${matching ? "only" : "without"}`, this.scene);
-    for (const { animation, target } of group.targetedAnimations) {
-      if (bones.test((target as { name: string }).name) === matching) part.addTargetedAnimation(animation, target);
-    }
-    part.enableBlending = true;
-    part.blendingSpeed = BLEND;
-    return part;
-  }
-
-  // Height of the feet at rest: on the floor when standing; seated, the seat of the animation level with the row.
-  private restY(spectator: Spectator): number {
-    const { seat, size } = spectator;
-    return seat.standing ? seat.floorY : Math.max(seat.floorY, seat.seatY - SEAT_HEIGHT * size);
-  }
-
-  private play(spectator: Spectator, names: (string | AnimationGroup | null)[], loop: boolean, onEnd?: () => void) {
-    for (const group of spectator.playing) group.stop();
-    spectator.playing = names.flatMap((name) => (typeof name === "string" ? (spectator.instance.animations.get(name) ?? []) : (name ?? [])));
-    for (const group of spectator.playing) {
-      group.speedRatio = 1;
-      group.blendingSpeed = BLEND;
-      group.start(loop);
-    }
-    // Started at full rate: update sets its turn again at the next frame.
-    spectator.period = 1;
-    spectator.live = true;
-    const first = spectator.playing[0];
-    if (!onEnd) return;
-    // Without its animation, the step is skipped.
-    if (!first) onEnd();
-    else first.onAnimationGroupEndObservable.addOnce(() => !this.disposed && spectator.playing[0] === first && onEnd());
-  }
-
-  // Watches: one of the seated poses (or standing still), for a while.
-  private watch(spectator: Spectator, phase = Math.random()) {
-    spectator.state = "watch";
-    spectator.timer = 5 + phase * 9;
-    this.play(spectator, [spectator.seat.standing ? STANDING : SEATED[Math.floor(phase * SEATED.length) % SEATED.length]], true);
-  }
-
-  // Cheers where it is: the whole body when standing, the arms only when seated.
-  private cheerInPlace(spectator: Spectator, seconds: number) {
-    // Without the cheer (its file is not on every workstation), it keeps watching.
-    if (!spectator.instance.animations.has(CHEER)) return;
-    spectator.state = "cheer";
-    spectator.timer = seconds;
-    if (spectator.seat.standing) this.play(spectator, [CHEER], true);
-    else if (spectator.upper) this.play(spectator, [spectator.lower, spectator.upper], true);
-  }
-
-  // Claps where it is, the rest of the body keeping its pose.
-  private applaud(spectator: Spectator, seconds: number) {
-    if (!spectator.clap) return;
-    spectator.state = "cheer";
-    spectator.timer = seconds;
-    this.play(spectator, [spectator.still, spectator.clap], true);
-  }
-
-  // Stands up, cheers then applauds standing, sits down again.
-  private rise(spectator: Spectator, seconds: number) {
-    spectator.state = "up";
-    this.play(spectator, [STAND_UP], false, () => {
-      spectator.state = "risen";
-      spectator.timer = seconds;
-      this.play(spectator, [spectator.instance.animations.has(CHEER) ? CHEER : STANDING], true);
-    });
-  }
-
-  // A fighter fell: part of the first row of seats stands up to cheer, most of the others cheer where they are, and
-  // all of those applaud afterwards.
-  cheer() {
+  // A fighter fell: the camp that struck (0 Dawn, 1 Dusk) leaps to its feet, hardly anyone in the other. Without a camp,
+  // both do.
+  cheer(camp?: number) {
     for (const spectator of this.crowd) {
-      if (spectator.state !== "watch" && spectator.state !== "cheer") continue;
-      if (spectator.riser || spectator.seat.standing || Math.random() < SEATED_CHEERS) spectator.react = Math.random() * 0.7;
+      const share = camp === undefined || spectator.seat.camp === camp ? WINNERS : LOSERS;
+      if (Math.random() < share) spectator.react = Math.random() * 0.6;
     }
   }
 
-  update(dt: number) {
-    // Paced once per frame drawn, whatever the number of updates in between.
-    const frame = this.scene.getFrameId();
-    const paced = frame !== this.frame;
-    if (paced) {
-      this.frame = frame;
-      const elapsed = this.scene.getEngine().getDeltaTime() / 1000;
-      if (elapsed > 0 && elapsed < 0.25) this.frameTime += (elapsed - this.frameTime) * 0.1;
-    }
-    for (const [index, spectator] of this.crowd.entries()) {
-      const { node, seat } = spectator;
-      if (paced) this.pace(spectator, index);
-      // Feet on the row below while up, back to the seat otherwise.
-      const up = spectator.state === "up" || spectator.state === "risen";
-      const target = up ? seat.floorY : this.restY(spectator);
-      const step = LIFT_SPEED * dt;
-      // Written only when it moves: a node touched at every frame would have the editor redraw its shadows for nothing.
-      if (Math.abs(target - node.position.y) > 1e-4) node.position.y += Math.max(-step, Math.min(step, target - node.position.y));
+  // night: darkness of the half of Dusk (0-1).
+  update(dt: number, night = 0) {
+    this.time += dt;
+    const camera = this.mesh.getScene().activeCamera;
+    if (!camera) return;
+    // Axes of the view: each picture stands square to it. (The picture is seen as painted in a match; from elsewhere, in
+    // the opening of the gates or the editor, it turns to the camera.)
+    const m = camera.getWorldMatrix().m;
+    const flat = Math.hypot(m[8], m[10]);
+    let loud = 0;
+    let dusk = 0;
+    let turned = false;
+    for (let i = 0; i < this.crowd.length; i++) {
+      const spectator = this.crowd[i];
+      const { seat, poses, phase, size } = spectator;
       if (spectator.react >= 0) {
         spectator.react -= dt;
-        if (spectator.react < 0 && (spectator.state === "watch" || spectator.state === "cheer")) {
-          spectator.applause = 2.5 + Math.random() * 2;
-          if (spectator.riser) this.rise(spectator, 1.8 + Math.random() * 1.2);
-          else if (spectator.instance.animations.has(CHEER)) this.cheerInPlace(spectator, 1.8 + Math.random() * 1.2);
-          else {
-            // Without the cheer, the applause right away.
-            this.applaud(spectator, spectator.applause);
-            spectator.applause = 0;
-          }
+        if (spectator.react < 0) spectator.cheering = 2.2 + Math.random() * 2.4;
+      } else if (spectator.cheering > 0) spectator.cheering -= dt;
+      else {
+        spectator.idle -= dt;
+        if (spectator.idle < 0) {
+          spectator.idle = 20 + Math.random() * 50;
+          spectator.cheering = 0.8 + Math.random();
         }
+      }
+      const cheers = spectator.cheering > 0;
+      if (seat.camp === 1) {
+        dusk++;
+        if (cheers) loud++;
+      }
+      const lookX = Math.sin(seat.facing);
+      const lookZ = Math.cos(seat.facing);
+      // Seen from behind (the near stands of a match), there is nothing painted to show: left out.
+      const shown = flat < 0.2 || lookX * m[8] + lookZ * m[10] < 0;
+      const p = i * 12;
+      if (!shown) {
+        this.positions.fill(0, p, p + 12);
         continue;
       }
-      if (spectator.state === "up" || spectator.state === "down") continue;
-      spectator.timer -= dt;
-      if (spectator.timer > 0) continue;
-      // The applause owed after a cheer: standing for those who stood up, from the seat for the others.
-      const applause = spectator.applause;
-      spectator.applause = 0;
-      if (applause > 0 && spectator.clap) {
-        // Standing for those who stood up (they stay "risen", and sit down after), from the seat for the others.
-        if (spectator.state === "risen") {
-          spectator.timer = applause;
-          this.play(spectator, [spectator.risenStill, spectator.clap], true);
-        } else this.applaud(spectator, applause);
-      } else if (spectator.state === "risen") {
-        spectator.state = "down";
-        this.play(spectator, [SIT_DOWN], false, () => this.watch(spectator));
-      } else if (spectator.state === "watch" && Math.random() < 0.3) {
-        if (Math.random() < 0.5) this.cheerInPlace(spectator, 2 + Math.random() * 1.5);
-        else this.applaud(spectator, 2 + Math.random() * 1.5);
+      const pose = poses[cheers ? 1 : 0];
+      const beat = this.time * (cheers ? 7.5 + phase * 2.5 : 1.1 + phase * 0.6) + phase * 40;
+      const jump = cheers ? Math.abs(Math.sin(beat)) * 0.2 : 0;
+      const stretch = cheers ? 1 + 0.05 * Math.sin(beat * 2) : 1 + 0.012 * Math.sin(beat);
+      const lean = (cheers ? 0.07 : 0.025) * Math.sin(beat * 0.5);
+      // Turned to the sand: the people of Dawn are painted looking right, those of Dusk looking left.
+      const side = lookX * m[0] + lookZ * m[2];
+      const flip = Math.abs(side) > 0.15 && side > 0 === (seat.camp === 1);
+      const foot = flip ? 1 - pose.foot : pose.foot;
+      const left = -foot * pose.width * size;
+      const right = (1 - foot) * pose.width * size;
+      const bottom = -LEGS * poses[0].height * size + jump;
+      const top = bottom + pose.height * size * stretch;
+      const x = seat.x + lookX * FORWARD;
+      const z = seat.z + lookZ * FORWARD;
+      // Bottom left, bottom right, top right, top left.
+      for (let k = 0; k < 4; k++) {
+        const across = (k === 0 || k === 3 ? left : right) + (k > 1 ? lean : 0);
+        const up = k > 1 ? top : bottom;
+        this.positions[p + k * 3] = x + across * m[0] + up * m[4];
+        this.positions[p + k * 3 + 1] = seat.seatY + across * m[1] + up * m[5];
+        this.positions[p + k * 3 + 2] = z + across * m[2] + up * m[6];
       }
-      else this.watch(spectator);
-    }
-  }
-
-  // Gives a spectator its turn to be animated: one frame out of a few, at a speed that makes up for the frames left
-  // out. The others keep their pose (animation paused, skeleton left as it is).
-  private pace(spectator: Spectator, index: number) {
-    const step = spectator.state === "watch" ? WATCH_STEP : REACT_STEP;
-    const period = Math.max(1, Math.min(8, Math.round(step / this.frameTime)));
-    const live = (this.frame + index) % period === 0;
-    if (period !== spectator.period) {
-      spectator.period = period;
-      for (const group of spectator.playing) {
-        group.speedRatio = period;
+      const drawn = (cheers ? 2 : 0) + (flip ? 1 : 0);
+      if (drawn === spectator.drawn) continue;
+      spectator.drawn = drawn;
+      turned = true;
+      for (let k = 0; k < 4; k++) {
+        this.uvs[i * 8 + k * 2] = pose.u + ((k === 0 || k === 3) === flip ? pose.du : 0);
+        this.uvs[i * 8 + k * 2 + 1] = pose.v + (k > 1 ? 0 : pose.dv);
       }
     }
-    if (live === spectator.live) return;
-    spectator.live = live;
-    for (const group of spectator.playing) {
-      if (!group.isStarted) continue;
-      if (live) group.play();
-      else group.pause();
-    }
+    this.mesh.updateVerticesData(VertexBuffer.PositionKind, this.positions);
+    if (turned) this.mesh.updateVerticesData(VertexBuffer.UVKind, this.uvs);
+    this.excitement += ((dusk ? loud / dusk : 0) - this.excitement) * (1 - Math.exp(-4 * dt));
+    const light = GLOW + GLOW_NIGHT * night + GLOW_CHEER * this.excitement + 0.08 * Math.sin(this.time * 1.3);
+    this.material.emissiveColor.set(light, light, light);
   }
 
   dispose() {
-    this.disposed = true;
-    for (const spectator of this.crowd) {
-      for (const group of spectator.playing) group.stop();
-      for (const group of [spectator.upper, spectator.lower, spectator.clap, spectator.still, spectator.risenStill]) group?.dispose();
-      spectator.instance.dispose();
-      spectator.node.dispose();
-    }
-    this.crowd = [];
+    this.mesh.dispose();
+    this.material.dispose(false, true);
   }
 }

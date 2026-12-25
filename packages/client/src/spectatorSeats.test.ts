@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { MapObject } from "@arena/shared";
 import arena from "../../shared/src/maps/arene3v3.json";
-import { standSeats } from "./spectatorSeats";
+import atlas from "./game/spectatorAtlas.json";
+import { PEOPLES as REAL, seatCrowd, standSeats } from "./spectatorSeats";
 
 const seats = standSeats((arena as unknown as { objects: MapObject[] }).objects);
 
@@ -37,4 +38,38 @@ test("Spectator seats: nobody hidden behind the gateways of the long sides", () 
   assert.equal(gates.length, 4);
   // Behind a gateway (4.5 m tall), only the top row shows.
   for (const gate of gates) for (const seat of seats) if (Math.abs(seat.z - gate.z) < 1.9 && Math.abs(seat.x - gate.x) < 5) assert.ok(seat.seatY > 4.5, `row ${seat.row}`);
+});
+
+// Two peoples of Dawn and one of Dusk, and a generator that repeats itself.
+const PEOPLES = [[["a1", "a2", "a3"], ["b1", "b2", "b3"]], [["c1", "c2", "c3", "c4"]]];
+function crowdOf(clear: { x: number; z: number }[] = []) {
+  let state = 7;
+  return seatCrowd((arena as unknown as { objects: MapObject[] }).objects, PEOPLES, () => (state = (state * 1664525 + 1013904223) >>> 0) / 0x100000000, clear);
+}
+
+test("Crowd: each camp has its own peoples, seated, one place each, all characters in the stands facing the camera", () => {
+  const crowd = crowdOf();
+  assert.ok(crowd.length > 110 && crowd.length < 200, `${crowd.length}`);
+  assert.equal(new Set(crowd.map(({ seat }) => `${seat.x} ${seat.z}`)).size, crowd.length);
+  for (const { seat, character } of crowd) {
+    assert.ok(!seat.standing);
+    assert.ok(PEOPLES[seat.camp].flat().includes(character));
+  }
+  for (const character of PEOPLES.flat(2)) assert.ok(crowd.some((one) => one.character === character && one.seat.x > 0), character);
+});
+
+test("Crowd: nobody on the places kept clear", () => {
+  const spot = crowdOf()[10].seat;
+  for (const { seat } of crowdOf([spot])) assert.ok(Math.hypot(seat.x - spot.x, seat.z - spot.z) >= 0.9);
+});
+
+test("Crowd: every painted character has its two poses inside the picture", () => {
+  assert.deepEqual(REAL.flat(2).sort(), Object.keys(atlas).sort());
+  for (const [name, poses] of Object.entries(atlas)) {
+    assert.equal(poses.length, 2, name);
+    for (const { u, v, du, dv, width, height, foot } of poses) {
+      assert.ok(u >= 0 && v >= 0 && u + du <= 1 && v + dv <= 1, name);
+      assert.ok(width > 0 && height > 0 && foot > 0 && foot < 1, name);
+    }
+  }
 });

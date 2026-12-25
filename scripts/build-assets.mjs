@@ -53,7 +53,7 @@ const ANIMATIONS = {
     "Hit_Head",
     "Death01",
     "Roll",
-    // Spectators of the 3v3 arena: seated in the stands, standing up to cheer.
+    // Of the former 3D spectators of the 3v3 arena (now painted, see spectators.ts): no longer played in a match.
     "Sitting_Enter",
     "Sitting_Exit",
     "Sitting_Idle_Loop",

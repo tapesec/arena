@@ -78,7 +78,8 @@ totale à un autre joueur, rythme lent).
   au pied des murs (`scripts/bake-arena-light.py`) ; celle de la grille glisse quand elle monte. Seuls les combattants ont une
   ombre en direct (2026-12-25, à l'essai). Le décor derrière les gradins ne projette rien : ses
   grands blocs sombres cachaient l'emblème (2026-12-23, à l'essai).
-- **Spectateurs** dans les gradins : civils des deux camps, voir `direction-artistique.md`.
+- **Spectateurs** dans les gradins : six peuples peints (Nuées, Réparés, Carats, Mirages ; Ombres, Nightrunners), voir
+  `direction-artistique.md`. Quand un combattant tombe, c'est le camp adverse qui exulte.
 
 ## Salle d'attente
 

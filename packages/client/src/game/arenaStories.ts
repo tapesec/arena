@@ -190,9 +190,18 @@ function turned(shapes: Shapes, x: number, y: number, z: number, rings: [number,
   }
 }
 
+// Places of the stands taken by a story: no spectator there, nor right behind the mushrooms (their legs would hide them).
+export function storyPlaces(): { x: number; z: number }[] {
+  const places: [boolean, number, number][] = [[true, 1, 14.7], [true, 1, 14.1], [true, 0, 14.6], [true, 2, 12.6], [false, 1, 8.6], [false, 2, 8.6], [false, 0, 13.2], [false, 1, 13.2], [false, 2, 13.4]];
+  return places.map(([dawn, row, along]) => {
+    const [x, , z] = atStand(dawn, true, row, along, 0);
+    return { x, z };
+  });
+}
+
 function refreshments({ matte, stands, toned }: Tools) {
   const [wood, hoop, foam, clay, straw] = ["#8a5a34", "#4a4448", "#f4ead2", "#a5563a", "#d8b45c"].map(toned);
-  // Against the foot of the next row, clear of the crowd as it is drawn today (see TRIAL in spectators.ts).
+  // Against the foot of the next row, kept clear by the crowd (see storyPlaces).
   const barrel = atStand(true, true, 1, 14.7, 0.95);
   matte.on(stands, barrel[0], barrel[2]);
   turned(matte, ...barrel, [[0.27, 0], [0.33, 0.2], [0.34, 0.25], [0.35, 0.45], [0.34, 0.5], [0.28, 0.75]], 10, [wood, hoop, wood, wood, hoop, wood]);
