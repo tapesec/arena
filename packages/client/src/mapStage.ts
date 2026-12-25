@@ -950,7 +950,7 @@ export class MapStage {
     const shading = new Set<string>();
     for (const object of this.doc?.list() ?? []) {
       if (!fades(object)) continue;
-      if (!this.behindStands(object)) shading.add(faderKey(object));
+      if (!this.behindStands(object) && !this.shadowDrawn(object)) shading.add(faderKey(object));
       const meshes = (this.anchors.get(object.id)?.getChildMeshes(false) ?? []).filter((m): m is InstancedMesh => m instanceof InstancedMesh);
       const key = faderKey(object);
       groups.set(key, [...(groups.get(key) ?? []), ...meshes]);
@@ -3070,9 +3070,13 @@ export class MapStage {
   // Sky arena: what stands behind the stands (statues, pillars, awnings, outer wall) casts no shadow. The low sun laid
   // them in great blocks across the sand, over the emblem and the fighters (2026-12-23).
   private casts(anchor: TransformNode, object: MapObject): boolean {
-    // In game the shadows of its decors are drawn on the sand (see arenaLight.ts).
-    if (this.viewer && this.map?.skyArena) return false;
-    return !this.behindStands(object) && castsShadow(anchor);
+    return !this.behindStands(object) && !this.shadowDrawn(object) && castsShadow(anchor);
+  }
+
+  // In game the shadows of the decors of the sky arena are drawn on its sand (see arenaLight.ts), but for the trapdoor,
+  // whose pit is shaded by its own walls once open.
+  private shadowDrawn(object: MapObject): boolean {
+    return this.viewer && !!this.map?.skyArena && !object.pit && !object.slide;
   }
 
   private behindStands(object: MapObject): boolean {

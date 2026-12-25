@@ -84,7 +84,8 @@
   - lot 2, fait, à l'essai : ombres et occlusion du décor précalculées sur le sable (`arenaLight.webp`, 31 Ko, versionné) et pied
     des murs assombri (`halfLight.ts`). **Un décor de l'arène déplacé : relancer `bake-arena-light.py` puis
     `pack-arena-light.mts`** (un test échoue sinon ; une pièce remodelée, elle, n'est pas détectée). L'éditeur de carte garde les
-    ombres en direct. Effet voulu : un combattant n'est plus assombri dans l'ombre des murs ;
+    ombres en direct. Effets voulus : l'ombre des murs n'assombrit plus les combattants, et les
+    décors ne se font plus d'ombre entre eux ;
   - lot 3 : sol peint unique, à la place des vagues répétées ;
   - lot 4 : sable et dalles au pied des murs, variantes de mur, toiles qui bougent, auvents du premier plan estompés, public
     allégé (environ 150 000 triangles à l'écran dans une vue de jeu, contre 60 000 pour le décor bâti).

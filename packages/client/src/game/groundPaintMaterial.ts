@@ -111,8 +111,8 @@ export interface GroundLamp {
 // seule lumière qui en projette). SHADOW_FLOOR : couleur gardée si l'ombre était totale ; avec l'obscurité des ombres du
 // jeu (0,35, voir Shadows), le sol garde environ 71 % de sa couleur dans l'ombre.
 const SHADOW_FLOOR = 0.55;
-// On the floor of the sky arena, paler and violet (2026-12-25): the shadow of a gate drew the eye more than the
-// fighters.
+// On the floor of the sky arena, paler and violet (2026-12-25): the live shadows, in game those of the fighters
+// (those of the decors: ARENA_LIGHT_CODE).
 const ARENA_SHADOW_FLOOR = "vec3(0.8, 0.79, 0.94)";
 const SHADOW_CODE = `
 #ifdef SHADOWS

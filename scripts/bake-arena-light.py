@@ -20,11 +20,12 @@ ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 KIT = os.path.join(ROOT, "assets-source", "arena-kit")
 MAP = json.load(open(os.path.join(ROOT, "packages/shared/src/maps/arene3v3.json")))
 
-# The area drawn, around the middle of the map (m), and its pixels. Keep in step with ARENA_LIGHT in arenaFloor.ts.
+# The area drawn, around the middle of the map (m), and its pixels. Keep in step with ARENA_LIGHT_CODE in arenaFloor.ts.
 HALF_X, HALF_Z = 20.0, 28.0
 WIDTH, HEIGHT = 320, 448
 # The sun at sunset: its height (HOUR_SUNSET in skyHour.ts), on the side of Dawn (+z), and its radius seen from the
 # ground (rad), far larger than the real one: a painted, soft edge.
+# (The height is also in GATE_SHADOW_SLIDE, arenaLight.ts.)
 SUN_HEIGHT, SUN_RADIUS = 0.5, 0.055
 # The same for the gates: their bars would melt away under the first.
 GATE_SUN_RADIUS = 0.02
@@ -56,7 +57,8 @@ def piece(name):
     bpy.context.view_layer.update()
     points, faces = [], []
     for obj in bpy.context.scene.objects:
-        if obj.type != "MESH":
+        # The chains of a gate are wound in as it rises: their shadow would slide on with it.
+        if obj.type != "MESH" or "_Chaine_" in obj.name or (obj.parent and "_Chaine_" in obj.parent.name):
             continue
         mesh = obj.data
         mesh.calc_loop_triangles()
@@ -134,12 +136,14 @@ values = np.where(known[..., None], picture, 0)
 
 
 def spread(v, w):
+    # (One pixel of nothing around: np.roll wraps from an edge to the other.)
+    v, w = np.pad(v, ((1, 1), (1, 1), (0, 0))), np.pad(w, 1)
     out, total = np.zeros_like(v), np.zeros_like(w, dtype=float)
     for dy, dx, k in [(0, 0, 4), (0, 1, 2), (0, -1, 2), (1, 0, 2), (-1, 0, 2), (1, 1, 1), (1, -1, 1), (-1, 1, 1), (-1, -1, 1)]:
         sw = np.roll(w, (dy, dx), (0, 1)) * k
         out += np.roll(v, (dy, dx), (0, 1)) * sw[..., None]
         total += sw
-    return out / np.maximum(total, 1e-9)[..., None], total > 0
+    return (out / np.maximum(total, 1e-9)[..., None])[1:-1, 1:-1], total[1:-1, 1:-1] > 0
 
 
 blurred, reached = spread(values, known.astype(float))
