@@ -72,6 +72,10 @@ combattants. Planches dans `~/devProject/tripo-out/spectateurs/`.
 - **Proposés, à choisir** (2026-12-25, `planches-4/`), Aube puis Crépuscule : Porte-soleil et Doubles d'ombre ; Vitraux et Tailleurs de
   nuit ; Géants de l'aurore et Moitiés d'ombre ; Lève-tôt et Veilleurs ; Danseurs de rayons et Cour du soir ; Marins du ciel et Mineurs
   de lune.
+  Lionnel les trouve intéressants **pour de futures classes** ; la recherche continue.
+- **Inspiration 40K et Star Wars, sans copier** (2026-12-25, `planches-5/`), Aube puis Crépuscule : Porteurs de cathédrale et Gardiens des
+  cloches ; Prêtres des lentilles et Forgerons d'éclipse ; Légion du levant et Légion creuse ; Ordre de l'horizon et Non-vus ; Nomades
+  du désert de verre et Contrebandiers d'ombre ; peuples du côté jour et du côté nuit.
 
 Ce qui suit décrit les spectateurs actuels.
 

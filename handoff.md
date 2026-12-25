@@ -105,7 +105,7 @@
     (`arenaStone.ts` : deux tours de blocs, alternés selon le numéro de la pièce, en jeu seulement) ; piliers, encadrements des portes,
     braseros, appliques et statues sont refaits dans le code avec une seule image (`arenaCarvings.ts`). Le Crépuscule y est peint
     dans ses couleurs : la teinte de la carte n'est pas ajoutée à ces pièces (`colorOf`, `decorMerge.ts`). Rien à publier sur le CDN ;
-  - **nouveaux spectateurs, en attente du choix de Lionnel** : Nuées, Porcelaine et Ombres retenus, douze peuples humanoïdes proposés (voir
+  - **nouveaux spectateurs, en attente du choix de Lionnel** : Nuées, Porcelaine et Ombres retenus, peuples humanoïdes proposés (`planches-4/` et `planches-5/`, aussi vivier de futures classes) (voir
     `direction-artistique.md`) ; rien n'est modélisé ;
   - pierre des murs : version D choisie par Lionnel (2026-12-25), joints doux qui se perdent par endroits, blocs de teintes proches ;
   - plus tard (vu avec Lionnel le 2026-12-25) : « Jouer » dans l'éditeur de carte prendrait le rendu du jeu (ombres précalculées,
