@@ -422,7 +422,7 @@ garder sur soi. Piège relevé : une équipe en tête a intérêt à ne pas ache
 
 - **La Lame du Crépuscule** : ses saignements brisent le root de la Nova de givre de son propre Arcaniste (tout dégât le
   brise). Et la Nuée toutes les 10 s : trop insaisissable ?
-- **La Lame de l'Aube** : un peu faible aux mains des bots contre l'équipe habituelle (44 %) ; trop forte aux mains d'un joueur qui
+- **La Lame de l'Aube** : 48 % contre l'équipe habituelle entre bots, mais 59 % contre la Lame du Crépuscule ; trop forte aux mains d'un joueur qui
   pare bien ?
 - **Le Gardien** : en élimination pure, personne n'est obligé de le frapper. Il doit peser par la protection d'un
   allié (Garde, Charge sur qui le frappe) et par ses contrôles (Coup de bouclier), sinon il sera délaissé.

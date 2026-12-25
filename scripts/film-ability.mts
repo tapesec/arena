@@ -1,0 +1,235 @@
+// Films abilities in a real 3v3 match, to judge an effect as the game draws it (its own server and page, headless Chrome:
+// the dev servers are left alone). The player's character stands before an enemy and uses each ability in turn; the
+// result is one image, a row per use, a column per moment.
+//
+//   npx tsx scripts/film-ability.mts <class> <0 Dawn|1 Dusk> <ability,ability…> [options]
+//   npx tsx scripts/film-ability.mts lame 1 lacerate,bite
+//   npx tsx scripts/film-ability.mts lame 0 parasol foe=pretre answer=smite gap=6
+//
+//   foe=<class>       the enemy in front (gardien)
+//   answer=<ability>  what the enemy does to the player 0.3 s later, at once whatever its cast time ("auto": a caster's bolt)
+//   gap=<m>           how far it stands (2)
+//   at=<ms,ms…>       the moments shown after the use (by default two during the cast, then 100 to 1700 ms after it)
+//   out=<file>        the image (~/devProject/tripo-out/controles/film.jpg)
+//
+// The ability is used as a player would: cast time, range and refusals included; an ability for an ally goes to one
+// standing 2 m aside. Everyone is put back in place at each use, at 60 % life; effects last until the list starts again (Lacerate
+// then Bite works, a second Frost Nova is not met by an immunity). Prints what the server resolved or refused, and the
+// page's errors. About 40 seconds, more with cast times; one at a time (fixed ports). A label is the time just before
+// the picture, which may be a tenth of a second later. A Guardian in front blocks a blow now and then.
+import { type ChildProcess, spawn } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { getAbility, isSkirmishClass, skirmishClass } from "../packages/shared/src/index";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const SERVER_PORT = 2584;
+const WEB_PORT = 5184;
+
+const [classId, camp, list, ...rest] = process.argv.slice(2);
+if (!classId || !/^[01]$/.test(camp ?? "") || !list) throw new Error("usage: film-ability.mts <class> <0|1> <ability,ability…> [foe=] [answer=] [gap=] [at=] [out=]");
+const options = Object.fromEntries(rest.map((option) => option.split("=") as [string, string]));
+const abilities = list.split(",");
+const foeClass = options.foe ?? "gardien";
+const gap = Number(options.gap ?? 2);
+if (!isSkirmishClass(classId, Number(camp)) || !isSkirmishClass(foeClass, 1 - Number(camp))) throw new Error(`${classId} or ${foeClass} is not played in 3v3 in its camp (see SKIRMISH_CLASSES)`);
+for (const id of abilities) if (!skirmishClass(classId, Number(camp)).abilities.includes(id)) throw new Error(`${id} is not on the 3v3 bar of ${classId} in this camp`);
+if (options.answer && options.answer !== "auto" && !getAbility(options.answer)) throw new Error(`no ability ${options.answer}`);
+// Between two uses (seconds).
+const every = 2.6 + Math.max(...abilities.map((id) => getAbility(id)!.castTime));
+
+if (process.env.FILM_SERVER) await serve();
+else await film();
+
+// The game server, whose fight is replaced by the scene.
+async function serve() {
+  const { SKIRMISH } = await import("../packages/shared/src/index");
+  const { SkirmishRoom } = await import("../packages/server/src/SkirmishRoom");
+  const { removeEffect } = await import("../packages/server/src/combat/effectStore");
+  Object.assign(SKIRMISH, { intro: 1.5, countdown: 1 });
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const room = SkirmishRoom.prototype as any;
+  const { humans, onJoin, assignBotClasses, startLoading, updateFight } = room;
+  let joining = false;
+  room.humans = function (team: number) {
+    return joining ? (team === Number(camp) ? 0 : 9) : humans.call(this, team);
+  };
+  room.onJoin = function (...args: unknown[]) {
+    joining = true;
+    try {
+      return onJoin.apply(this, args);
+    } finally {
+      joining = false;
+    }
+  };
+  room.startLoading = function () {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const players = [...this.state.players.values()] as any[];
+    const me = players.find((p) => !p.isBot);
+    if (me) me.classId = classId;
+    return startLoading.call(this);
+  };
+  // (The room deals the classes of the bots again as it starts loading.)
+  room.assignBotClasses = function () {
+    assignBotClasses.call(this);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const foes = ([...this.state.players.values()] as any[]).filter((p) => p.isBot && p.team !== Number(camp));
+    if (foes.length && !foes.some((p) => p.classId === foeClass)) foes[0].classId = foeClass;
+  };
+  room.updateShrink = () => {};
+  let clock = 0;
+  let next = 2;
+  let turn = 0;
+  let answerAt = Infinity;
+  room.updateFight = function (dt: number) {
+    const { combat } = this;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const all = [...combat.players.values()] as any[];
+    const me = all.find((p) => !p.state.isBot && !p.owner);
+    const foe = me && all.find((p) => p.state.team !== me.state.team && !p.owner && p.state.classId === foeClass);
+    if (!me || !foe) return updateFight.call(this, dt);
+    if (!combat.filmed) {
+      combat.filmed = true;
+      combat.globalCooldown = 0;
+      const refuse = combat.sendError.bind(combat);
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      combat.sendError = (player: any, code: string, ...more: unknown[]) => {
+        console.log("EVENT", clock.toFixed(2), player === me ? "player" : "enemy", "refused", code);
+        refuse(player, code, ...more);
+      };
+      const emit = combat.emit.bind(combat);
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      combat.emit = (event: any) => {
+        console.log("EVENT", clock.toFixed(2), event.sourceId === me.id ? "player" : "enemy", event.kind, event.abilityId, event.amount ?? "", event.detail ?? "");
+        emit(event);
+      };
+    }
+    clock += dt;
+    if (clock >= answerAt) {
+      answerAt = Infinity;
+      foe.cooldowns.clear();
+      if (options.answer === "auto") combat.shoot(foe, me);
+      else combat.resolveAbility(foe, getAbility(options.answer!), me.id);
+    }
+    if (clock >= next) {
+      next = clock + every;
+      const ally = all.find((p) => p !== me && p.state.team === me.state.team && !p.owner);
+      for (const p of all.filter((p) => !p.owner)) {
+        const at = p === me ? { x: 0, z: 6, facing: Math.PI } : p === foe ? { x: 0, z: 6 - gap, facing: 0 } : p === ally ? { x: 2, z: 6, facing: Math.PI } : { x: -14, z: -8 };
+        Object.assign(p.state, at, { hp: Math.round(p.state.maxHp * 0.6), attacking: false, lock: "", queuedAbility: "" });
+        p.cooldowns.clear();
+        if (turn % abilities.length === 0) for (const effect of [...p.state.effects]) removeEffect(p, effect);
+      }
+      const ability = getAbility(abilities[turn++ % abilities.length])!;
+      me.targetId = (/ally/i.test(ability.target) ? ally : foe).id;
+      if (options.answer) answerAt = clock + 0.3;
+      console.log("USE", ability.id, Date.now());
+      combat.useAbility(me.id, ability.id, false, Math.PI);
+    }
+    // (A melee technique also starts the weapon's own blows: not filmed.)
+    me.state.attacking = false;
+    this.summons.update(dt);
+    combat.tick(dt);
+  };
+  process.chdir(path.join(ROOT, "packages/server"));
+  await import("../packages/server/src/index");
+}
+
+async function film() {
+  const momentsOf = (id: string) => {
+    if (options.at) return options.at.split(",").map(Number);
+    const cast = getAbility(id)!.castTime * 1000;
+    return cast ? [cast * 0.4, cast * 0.85, ...[100, 250, 450, 700, 1100, 1700].map((t) => cast + t)] : [100, 250, 400, 550, 750, 1000, 1300, 1700];
+  };
+  const out = options.out ?? path.join(homedir(), "devProject/tripo-out/controles/film.jpg");
+  const profile = mkdtempSync(path.join(tmpdir(), "film-"));
+  const started: ChildProcess[] = [];
+  const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+  const bin = path.join(ROOT, "node_modules/.bin");
+  let log = "";
+  const stop = async () => {
+    started.forEach((child) => child.kill());
+    await wait(500);
+    rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  };
+  for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => void stop().then(() => process.exit(1)));
+  try {
+    const server = spawn(path.join(bin, "tsx"), [fileURLToPath(import.meta.url), ...process.argv.slice(2)], { env: { ...process.env, FILM_SERVER: "1", PORT: String(SERVER_PORT) } });
+    for (const stream of [server.stdout, server.stderr]) stream.on("data", (data) => (log += data));
+    const web = spawn(path.join(bin, "vite"), ["--port", String(WEB_PORT), "--strictPort"], { cwd: path.join(ROOT, "packages/client"), env: { ...process.env, GAME_SERVER_URL: `http://localhost:${SERVER_PORT}` }, stdio: "ignore" });
+    const chrome = spawn(
+      process.env.CHROME ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+      ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--window-size=900,640", "--mute-audio", "--no-first-run", "about:blank"],
+      { stdio: "ignore" },
+    );
+    started.push(server, web, chrome);
+    for (const child of started) child.on("error", (error) => (log += `${error}\n`));
+    const portFile = path.join(profile, "DevToolsActivePort");
+    for (let i = 0; i < 100 && !existsSync(portFile); i++) await wait(100);
+    await wait(2500);
+    if (server.exitCode !== null || !existsSync(portFile)) throw new Error(`the game server or Chrome did not start:\n${log}`);
+    const debug = readFileSync(portFile, "utf8").split("\n")[0];
+    const tab = (await (await fetch(`http://127.0.0.1:${debug}/json/new?about:blank`, { method: "PUT" })).json()) as { webSocketDebuggerUrl: string };
+    const socket = new WebSocket(tab.webSocketDebuggerUrl);
+    await new Promise((resolve) => (socket.onopen = resolve));
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const calls = new Map<number, (result: any) => void>();
+    const errors: string[] = [];
+    let count = 0;
+    socket.onmessage = ({ data }) => {
+      const message = JSON.parse(String(data));
+      if (message.id) calls.get(message.id)?.(message.result);
+      else if (message.method === "Runtime.exceptionThrown") errors.push(String(message.params.exceptionDetails.exception?.description).slice(0, 300));
+    };
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const send = (method: string, params: object = {}) => new Promise<any>((resolve) => (calls.set(++count, resolve), socket.send(JSON.stringify({ id: count, method, params }))));
+    const run = async (expression: string) => (await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true })).result?.value;
+    const until = async (expression: string, ms: number, what: string) => {
+      for (const end = Date.now() + ms; Date.now() < end; await wait(150)) if (await run(expression)) return console.log(`${what} (${process.uptime().toFixed(0)} s)`);
+      throw new Error(`${what}: nothing after ${ms / 1000} s\n${errors.join("\n")}\n${log.slice(-1500)}`);
+    };
+    const click = (label: string) => `(()=>{const b=[...document.querySelectorAll("button")].find(b=>${label}.test(b.innerText));b?.click();return !!b})()`;
+    await send("Runtime.enable");
+    await send("Page.enable");
+    await send("Page.navigate", { url: `http://localhost:${WEB_PORT}/` });
+    await until(click("/3v3/i"), 15_000, "home page");
+    await until(click("/^(ready|pr[êe]t)/i"), 20_000, "lobby");
+    const me = "[...players.values()].find(p=>!p.state.isBot&&!p.state.owner)";
+    await until(`window.players&&!!${me}?.model`, 25_000, "match");
+    for (let i = 0; i < 40 && !log.includes("USE"); i++) await wait(250);
+    if (!log.includes("USE")) throw new Error(`the scene did not start\n${log.slice(-1500)}`);
+    await run(`(()=>{const c=scene.activeCamera;Object.defineProperty(c,"fov",{get:()=>0.42,set(){}});c.getProjectionMatrix(true)})()`);
+
+    // Pictures one after the other, each with its time and where the middle of the scene is on it.
+    await send("Page.captureScreenshot", { format: "jpeg" }); // (the first one is slow)
+    const shots: { t: number; x: number; y: number; data: string }[] = [];
+    const length = Math.max(4, abilities.length) * every + 2;
+    for (const end = Date.now() + length * 1000; Date.now() < end; ) {
+      const at = await run(`(()=>{const v={x:0,y:${me}.root.position.y,z:${6 - gap / 2}},m=scene.getTransformMatrix().m,w=v.x*m[3]+(v.y+1)*m[7]+v.z*m[11]+m[15];return{t:Date.now(),x:((v.x*m[0]+(v.y+1)*m[4]+v.z*m[8]+m[12])/w+1)/2*innerWidth,y:(1-(v.x*m[1]+(v.y+1)*m[5]+v.z*m[9]+m[13])/w)/2*innerHeight}})()`);
+      shots.push({ ...at, data: (await send("Page.captureScreenshot", { format: "jpeg", quality: 85 })).data });
+    }
+    const uses = [...log.matchAll(/^USE (\S+) (\d+)$/gm)].map(([, id, t]) => ({ id, t: Number(t) })).filter(({ id, t }) => t > shots[0].t - 100 && t < shots.at(-1)!.t - momentsOf(id).at(-1)!);
+    if (!uses.length) throw new Error("no use of the ability on the pictures");
+    const cells = uses.flatMap((use, row) =>
+      momentsOf(use.id).map((moment, column) => {
+        const shot = shots.reduce((a, b) => (Math.abs(b.t - use.t - moment) < Math.abs(a.t - use.t - moment) ? b : a));
+        return { row, column, label: `${use.id} ${shot.t - use.t} ms`, ...shot };
+      }),
+    );
+    // Wide enough for the two of them and some room.
+    const zoom = Math.max(1.15, (gap + 3) / 5);
+    const image: string = await run(`(async()=>{const cells=${JSON.stringify(cells)};const W=300,H=266,c=document.createElement("canvas");Z=${zoom};c.width=W*${momentsOf(abilities[0]).length};c.height=H*${uses.length};const g=c.getContext("2d");
+      for(const k of cells){const i=new Image();i.src="data:image/jpeg;base64,"+k.data;await i.decode();g.drawImage(i,k.x-W*Z/2,k.y-H*Z*.6,W*Z,H*Z,k.column*W,k.row*H,W-3,H-3);g.fillStyle="#fff";g.font="13px sans-serif";g.fillText(k.label,k.column*W+5,k.row*H+15)}
+      return c.toDataURL("image/jpeg",.85).split(",")[1]})()`);
+    mkdirSync(path.dirname(out), { recursive: true });
+    writeFileSync(out, Buffer.from(image, "base64"));
+    console.log(log.split("\n").filter((line) => /^(USE|EVENT)/.test(line)).slice(0, 60).join("\n"));
+    console.log(`${uses.length} uses, ${shots.length} pictures, page errors: ${errors.length ? errors.join("\n") : "none"}\n${out}`);
+    socket.close();
+  } finally {
+    await stop();
+  }
+  process.exit(0);
+}

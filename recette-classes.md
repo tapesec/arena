@@ -1,0 +1,166 @@
+# Recette d'une classe jouable (3v3) — Twilight Rift
+
+De l'idée à la mise en ligne, telle que les deux Lames ont été faites (2026-12-24 et 25, PR #94 à #97). Le **personnage**
+(image, modèle, arme, poses) a sa propre recette, `recette-personnages.md` ; ici, les **compétences**, les règles, les bots,
+les effets et l'équilibrage. À tenir à jour à chaque classe.
+
+## Où on en est
+
+| Classe | Aube | Crépuscule |
+|---|---|---|
+| Gardien, Prêtre, Arcaniste | jouables, personnage refait | jouables, personnage refait ; **mêmes compétences dans les deux camps** |
+| Lame | jouable, compétences propres | jouable, compétences propres |
+| Barde | **à faire** : ancien personnage, compétences du 8v8 seulement | **à faire**, de même (lumière ambre prévue) |
+
+Trois travaux possibles, du plus court au plus long :
+
+1. **Un jeu de compétences par camp** pour une classe qui n'en a qu'un : `CAMP_ABILITIES`, le reste de la recette ne change pas.
+2. **Une classe qui existe hors du 3v3** (le Barde) : personnage, compétences, puis l'ajouter à `SKIRMISH_CLASSES`.
+3. **Une classe neuve** : en plus, un nouvel identifiant (§ 7). `gdd-3v3.md` (section 2) garde « les mêmes 5 classes pour le
+   moment » : en ajouter une sixième se décide avec le concepteur, et se note là-bas.
+
+Laquelle faire ensuite n'est pas décidé : le demander, avec une proposition.
+
+## 1. L'idée, avant tout code
+
+- **Quatre compétences**, plus l'attaque de base (décidé le 2026-12-24).
+- **Une phrase** dit comment elle se joue : « elle fait saigner, puis elle boit », « elle attend, puis elle punit ». Les quatre
+  compétences la servent : une qui **prépare**, une qui **récolte**, une qui **déplace ou protège**, une qui fait un **grand moment**.
+- **Les deux camps d'une même classe se jouent différemment**, et leur personnage l'annonce.
+- **Une faiblesse que l'adversaire peut apprendre** : le dos de l'Ombrelle, la Morsure refusée sans saignement.
+- **Ce qui se compte se voit** sur le personnage ou la cible (Éclats qui tournent, entailles), pas seulement dans une case.
+- **Proposer, puis faire choisir** : trois à cinq idées par compétence, en mots simples, avec ce que le joueur ressent. Le concepteur
+  tranche, remplace, renomme ; on ne code qu'après son accord.
+
+Règles fixées par le concepteur :
+
+- une compétence qui ne fait que **frapper** se recharge en **2 s au plus** ; on équilibre par les dégâts, pas par la recharge ;
+- les autres : 6 s pour la Morsure (10 était trop long), 8 à 16 s pour une défense ou un déplacement, 30 s et plus pour un grand moment ;
+- pas de secousse de l'image ;
+- pas de sort générique : la source, la forme et la couleur sont celles du personnage.
+
+## 2. L'ordre du travail
+
+1. Idée validée (§ 1), et personnage validé en image (`recette-personnages.md`, premier point d'arrêt).
+2. Règles sur le serveur et leurs tests (§ 3). Jouable tout de suite, sans effets.
+3. En parallèle, sans se gêner : le modèle 3D, les bots (§ 4), les effets et les sons (§ 5).
+4. Équilibrage entre bots (§ 6), puis essai du concepteur.
+5. Contrôles, revue par un agent, publication (§ 8).
+
+**Modèle à copier** : la Lame de l'Aube (ressource à accumuler, parade, bond) ou celle du Crépuscule (saignements, forme
+intouchable). Leur code entier : `git show cf8fbec` et `git show 13141ed`.
+
+## 3. Les règles (`packages/shared`, `packages/server`)
+
+| Fichier | Ce qu'on y met |
+|---|---|
+| `shared/src/abilities.ts` | la compétence (`AbilityDef`) ; un nouveau type dans `AbilityEffect` si aucun ne convient |
+| `shared/src/classes.ts` | son identifiant dans `unlockable` de la classe (barre du 8v8 inchangée) |
+| `shared/src/skirmish.ts` | la barre : `STARTER_ABILITIES` (deux camps) ou `CAMP_ABILITIES[classe][camp]` (0 Aube, 1 Crépuscule) |
+| `shared/src/effects.ts`, `errors.ts` | état laissé (libellé, bienfait ou méfait) ; raison d'un refus |
+| `shared/src/combat.ts`, `locomotion.ts` | constantes, événement de combat nouveau ; vitesse |
+| `server/src/CombatSystem.ts` | la résolution ; `PlayerRuntime.ts` pour ce qu'un combattant retient, `combat/targeting.ts` pour les cibles permises |
+| `server/src/<kit>.test.ts` | un fichier de tests par jeu de compétences, sur le modèle de `dawnBlade.test.ts` |
+
+- **Mettre la classe dans `SKIRMISH_CLASSES` avant de mesurer ou de filmer** : sinon la salle la remplace par un Gardien, sans rien dire.
+- `release` (moment où le coup part) doit suivre le geste réglé à 0,05 s près (`visualTuning.test.ts`).
+- **Un contrôle que les dégâts brisent** (mez, root) : aujourd'hui seule l'attaque de base des lanceurs évite une cible endormie. Les
+  compétences et la mêlée des bots alliés la réveilleraient : en tenir compte dans les notes et dans la cible commune.
+- Dans les tests et les outils, prendre `skirmishClass(id, camp)` : `CLASSES[id]` a la barre du **8v8**.
+- Tester aussi : la Garde, l'Ombrelle, l'esquive, la mort du lanceur ou de la cible en cours de route, la fin de manche, la zone qui rétrécit.
+- Un effet de contrôle ou de dégâts nouveau dit ce qu'il fait **contre l'Ombrelle** (`parried`, `strikesBack`) et contre la Garde.
+- Le client applique les mêmes refus pour griser la case : `client/src/abilityStatus.ts` (et son test).
+
+## 4. Les bots (`server/src/bots/`)
+
+- `skirmishBots.ts` : une classe `Skirmish…`, choisie dans `createSkirmishBrain` (deux camps différents se distinguent par leur barre).
+  Sans elle, une classe inconnue joue comme un Gardien.
+- Toujours des **actions notées** (`this.choose([{ name, score, urgent, act }], urgentOnly)`), jamais de liste « si… sinon ». Une demande
+  nouvelle devient une note, un bonus ou une condition d'un choix noté.
+- Chaque action n'existe que si la compétence est sur la barre (`this.has("…")`).
+- `skirmishReading.ts` : compter ses dégâts et ses soins, sinon l'équipe se trompe de cible.
+- `SkirmishRoom.assignBotClasses` : une équipe de bots joue toutes les classes de `SKIRMISH_CLASSES` sauf une, **trois places** seulement. À
+  cinq classes il en restera quatre et la dernière de la liste ne jouerait jamais : revoir le tirage, et son test dans `SkirmishRoom.test.ts`.
+  À côté d'un joueur, les bots alliés sont toujours Prêtre, Arcaniste, puis Gardien : décider avec le concepteur si la nouvelle y entre.
+
+## 5. Ce qu'on voit et ce qu'on entend (`packages/client/src`)
+
+Lire d'abord `direction-artistique-sorts.md`.
+
+| Fichier | Ce qu'on y met |
+|---|---|
+| `game/<nom>Fx.ts` | les effets propres au personnage (`dawnFx.ts`, `bloodFx.ts`) ; formes à plat : `spriteLayer.ts`, une seule passe de dessin |
+| `game/boltFx.ts`, `game/meleeFx.ts` | projectiles ; coups au contact (`MELEE_SPELLS`, ton, élan) |
+| `game/SpellEffects.ts`, `game/Game.ts` | brancher l'effet : création, mise à jour, lumières, événements, `clear`, `dispose` |
+| `game/spellFx.ts` | couleur et forme par défaut (`ABILITY_FX`) |
+| `game/characterAssets.ts` | le geste de chaque compétence (`CLASS_ANIMATIONS`) ; calage dans `animation-lab.html`, enregistré dans `animationTuning.json` |
+| `game/abilityAnimations.ts` | l'état laissé par un nouveau type d'effet |
+| `game/hudFrames.ts` | le nombre affiché sur l'icône d'un état qui se compte |
+| `icons/<compétence>.svg`, `icons/SOURCES.txt`, `effectIconMap.ts` | icône de game-icons.net, en `currentColor`, source notée |
+| `i18n/content.en.ts`, `fr.ts`, `en.ts` | textes anglais des compétences et des états, refus, mots flottants (le français des compétences est dans `shared`) |
+| `game/GameAudio.ts`, `commonSounds.ts` (`MELEE_ABILITIES`), `codeSounds.ts` | sons ; réglés dans `animation-lab.html`, puis `node scripts/build-sounds.mjs --tuned` |
+| `public/cards/<classe>-<camp>.webp` et `-buste.webp` | portraits du salon (432×592 et 300×354) |
+
+**Quand on invente plus qu'une compétence**, d'autres listes sont à compléter :
+
+- un **événement de combat** (comme `parried`) : `INFO_LABELS` et `SWING_EVENTS` (`Game.ts`), `MISSED` ou `LANDED` (`targetVisuals.ts`),
+  `STRIKE_OUTCOMES` (`holyFx.ts`), `BLOW_OUTCOMES` (`meleeFx.ts`), `GameAudio.ts` ; un **contrôle** : `FLOATING_EFFECTS` (`Game.ts`) ;
+- un **type de cible** (comme `otherAnyone`) : `targeting.ts`, `abilityStatus.ts`, le ciblage automatique de `Game.ts`,
+  `canHaveProjectile` (`abilityAnimations.ts`) ;
+- une couleur de trait de base : `BOLT_COLORS` (`spellFx.ts`), une par **classe** et non par camp ; une voix aussi (`VOICES`, `commonSounds.ts`).
+
+**Voir le résultat** dans un vrai match, sans toucher aux serveurs de développement (40 s, une seule prise à la fois) :
+
+```sh
+npx tsx scripts/film-ability.mts lame 1 lacerate,bite
+npx tsx scripts/film-ability.mts lame 0 parasol foe=pretre answer=smite gap=6
+```
+
+Une planche d'images dans `~/devProject/tripo-out/controles/film.jpg`, une ligne par lancer, et la liste de ce que le serveur a compté.
+Ce que l'image ne montre pas : le son, la fluidité, la lisibilité à six dans la mêlée. Là, c'est au concepteur de juger.
+
+## 6. L'équilibrage
+
+```sh
+npx tsx scripts/balance-skirmish-teams.mts gardien,pretre,arcaniste lame,pretre,arcaniste 28
+npx tsx scripts/balance-skirmish-teams.mts gardien,pretre,arcaniste lame,pretre,arcaniste 28 '{"bite":{"cooldown":8}}'
+```
+
+- Premier argument : l'équipe de l'Aube ; second : celle du Crépuscule. Une classe de mêlée se mesure à la place du Gardien, un lanceur
+  à la place de l'Arcaniste, un soutien à la place du Prêtre ; contre l'équipe habituelle, puis contre l'autre camp.
+- Le dernier argument **essaie des chiffres** sans modifier le code. Lancer quatre à six séries en même temps, pas plus.
+- Viser **45 à 55 %** des manches, sur **200 manches au moins** : en dessous, quelques points d'écart ne veulent rien dire.
+- Regarder aussi les dégâts, les soins et le nombre d'emplois par manche : une compétence jamais employée est un défaut du bot ou de l'idée.
+- Les bots ne valent pas des joueurs (ils frappent dans une Ombrelle ouverte) : le noter dans `gdd-3v3.md` avec le chiffre.
+- Chiffres du 2026-12-25 : Lame du Crépuscule 51 % et Lame de l'Aube 48 % contre l'équipe au Gardien ; Aube 59 % contre Crépuscule.
+
+## 7. En plus, pour une classe neuve
+
+- `ClassId` et la fiche dans `shared/src/classes.ts` : TypeScript signale ensuite les tables obligatoires (`CLASSES_EN`).
+- Ce qu'il ne signale pas : `SKIRMISH_CLASSES` ; `CLASS_ANIMATIONS` et les tables de `characterAssets.ts` ; `commonSounds.ts` (coup de base,
+  voix) ; `MELEE_CLASSES` dans `meleeFx.ts` et `BotBrain.ts` si elle se bat au contact, sinon `CASTER_CLASSES` (`BotBrain.ts`),
+  `BOLT_COLORS` et `STYLES` (`boltFx.ts`) ; `variants` dans `appearances.json` ;
+  `icons/classes/` ; `CLASSES` dans `scripts/check-character.mjs` ; ordres (`shared/src/orders.ts`).
+- Le 8v8, sans bouton à l'accueil, choisit ses bots dans des listes à lui (`bots/composition.ts`, `classBots.ts`) : ne pas l'y ajouter.
+- Retrouver tous les endroits : `grep -rn '"lame"\|lame:' packages/*/src scripts`.
+
+## 7 bis. Le Barde, à trancher d'abord avec le concepteur
+
+- **Son rôle à trois** : contrôle, soutien ou dégâts ? Ses chants (sans recharge) et son mez de 10 s, faits pour le 8v8, y ont-ils une place ?
+- **Son personnage** : quel peuple et quelle couleur à l'Aube (ambre prévu au Crépuscule ; son trait est rose aujourd'hui, dans les deux
+  camps) ? Quel instrument, et une arme en plus ?
+- **Bots** : prend-il la place d'un allié à côté d'un joueur ?
+- À savoir : seul l'objet `Weapon_Lute` est reconnu comme instrument (`isInstrument`) et n'est pris en main que pendant
+  `Mixamo_Guitar_Playing` ; un nouvel instrument demande les deux. Le guide du tutoriel a pour portrait `barde-0-buste.webp`. Cinq cartes
+  dans le salon sur téléphone : jamais vu.
+
+## 8. Avant de livrer
+
+- [ ] Tests et types des trois paquets, lancés en même temps ; `git diff --check`.
+- [ ] `film-ability.mts` sur chaque compétence, `check-character.mjs` sur le personnage.
+- [ ] Jouée en vrai dans les deux rôles : par le joueur, et en face par un bot. Salon sur ordinateur et sur téléphone.
+- [ ] Les textes disent les chiffres du code, dans les deux langues (un chiffre changé à l'équilibrage se corrige partout).
+- [ ] Revue par un agent, corrections.
+- [ ] `gdd-3v3.md` (règles, chiffres, bot, équilibrage), `direction-artistique-sorts.md`, `recette-personnages.md`, cette page, `handoff.md`.
+- [ ] Avec l'accord du concepteur : `npm run deploy-assets` et le commit de `assets-manifest.json` si des sons ou des modèles
+      sont nouveaux, **puis** la fusion, qui met en ligne.
