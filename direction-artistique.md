@@ -88,6 +88,9 @@ combattants. Planches dans `~/devProject/tripo-out/spectateurs/`.
   figurine. Nightrunners : col en croissant de lune et manteau évasé doublé de nuit. Mirages : éventail de voiles-miroirs plus large
   que le corps. Carats : corps rond, gros bijoux. À corriger pour les Carats : peau jaune, yeux plissés et drapé orange évoquent un moine
   bouddhiste, voire une caricature ; aller vers un or de métal, d'autres yeux et un autre habit.
+- **Nightrunners plus sombres** (Lionnel, 2026-12-25 : le rendu de `planches-7/` fait « beaucoup trop pixar ») : visages durs, noir, prune
+  et jade, une **peau qui luit la nuit**. Trois planches dans `planches-8/`, dont quatre façons de luire, à choisir. Idée proposée : le
+  manteau fermé cache leur lumière, ouvert il la montre.
 
 Ce qui suit décrit les spectateurs actuels.
 
