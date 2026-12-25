@@ -67,9 +67,11 @@ combattants. Planches dans `~/devProject/tripo-out/spectateurs/`.
 - **Retenus** : Nuées et Porcelaine (celle de la Lame) pour l'Aube, Ombres pour le Crépuscule.
 - **Écartés** : les objets, plantes ou aliments à la place de la tête, puis les humains dont seule la matière change (Marbre, Éclipse…) :
   Lionnel les trouve trop proches de l'existant.
-- **Proposés, à choisir** (2026-12-25, `planches-3/`), sans tenir compte de la DA, seulement du thème ombre et lumière : ombres portées et
-  surexposés, fenêtres de ciel, essaim et manteaux, prismes et marionnettes, pèlerins masqués, récif et abysses, monolithes flottants,
-  réveil et insomnie.
+- **Écartés aussi** : les créatures non humanoïdes de `planches-3/` (essaim, monolithes, fenêtres de ciel…). Lionnel veut des humanoïdes,
+  dans l'esprit des champions de LoL, sans les copier.
+- **Proposés, à choisir** (2026-12-25, `planches-4/`), Aube puis Crépuscule : Porte-soleil et Doubles d'ombre ; Vitraux et Tailleurs de
+  nuit ; Géants de l'aurore et Moitiés d'ombre ; Lève-tôt et Veilleurs ; Danseurs de rayons et Cour du soir ; Marins du ciel et Mineurs
+  de lune.
 
 Ce qui suit décrit les spectateurs actuels.
 
