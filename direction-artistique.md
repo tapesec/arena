@@ -84,6 +84,10 @@ combattants. Planches dans `~/devProject/tripo-out/spectateurs/`.
   désert de verre**, humains aux voiles-miroirs dans le dos, et le **Marchand doré** de la planche 6 (Aube). Le style de dessin de ces
   planches ne lui plaît pas. Creusés dans `planches-6/` : chaque peuple, quatre versions en combattant (1 à 6, au style des cartes de
   classe), puis un personnage de chaque dans quatre styles (7 à 9 : figurine, peint à contours, aplats, encre étirée). **Style à choisir.**
+- **À l'essai dans `planches-7/`** (2026-12-25) : une seule grande forme exagérée par peuple, corps aux proportions du jeu, rendu mat de
+  figurine. Nightrunners : col en croissant de lune et manteau évasé doublé de nuit. Mirages : éventail de voiles-miroirs plus large
+  que le corps. Carats : corps rond, gros bijoux. À corriger pour les Carats : peau jaune, yeux plissés et drapé orange évoquent un moine
+  bouddhiste, voire une caricature ; aller vers un or de métal, d'autres yeux et un autre habit.
 
 Ce qui suit décrit les spectateurs actuels.
 
