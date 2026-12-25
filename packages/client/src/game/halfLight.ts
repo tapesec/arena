@@ -162,7 +162,7 @@ if (halfStands.y > 0.0 && vPositionW.y > 6.55 && abs(vPositionW.x) > 7.0 && abs(
 #endif
 `;
 
-// GLSL: light and shadow painted on the plain colors of the arena (2026-12-26), told by the place as the wind is.
+// GLSL: light and shadow painted on the plain colors of the arena (2026-12-25), told by the place as the wind is.
 // The drapes of the wall of the track: folds deeper towards the hem, the shadow of the coping, a hem worn and dusty.
 const DRAPE_PAINT = `
 #ifdef HALF_CLOTH
@@ -205,9 +205,11 @@ if (halfStands.y > 0.0) {
     finalColor.rgb *= 1.0 - 0.34 * halfStreak * smoothstep(0.7, 2.9, vPositionW.y);
     finalColor.rgb *= mix(vec3(1.0), vec3(0.58, 0.53, 0.68), smoothstep(2.62, 2.92, vPositionW.y));
   }
-  // (Past the coping of the wall, which overhangs the first row.)
-  if (halfRay > 18.75 && halfRay < 24.0 && vPositionW.y > 1.6 && vPositionW.y < 4.8) {
-    float halfStep = (halfRay - 18.6) / 1.35;
+  // (Past the coping of the wall, which overhangs the first row, short of the outer wall, and not on the starting pens,
+  // which take 15 degrees on each side of the axis.)
+  if (halfRay > 18.75 && halfRay < 23.95 && abs(halfSpot.x) > 0.267 * halfRay && vPositionW.y > 1.6 && vPositionW.y < 4.8) {
+    // (A hair further, so that the front of a step is wholly on it.)
+    float halfStep = (halfRay - 18.59) / 1.35;
     float halfTread = fract(halfStep);
     // On a step: from its front edge to the foot of the next. On its front: from the foot up.
     float halfLevel = 2.4 + 0.75 * floor(halfStep);

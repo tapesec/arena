@@ -475,7 +475,7 @@ export class MapStage {
   private trapSanded = true;
   private sandAgain = false;
   private spectators: Spectators | null = null;
-  // Fallen stones, plants and crystals at the foot of its walls.
+  // Fallen stones, plants and crystals at the foot of its walls, their wear, and the seats of its stands.
   private dressing: ArenaDressing | null = null;
   private trapSand: TrapSand | null = null;
   private trapChain: { stop(): void } | null = null;
@@ -4797,10 +4797,11 @@ function placeAnchor(anchor: TransformNode, object: MapObject) {
   anchor.scaling.setAll(object.scale);
 }
 
-// Décor haut qui coupe la vue : estompé quand il cache le personnage (voir buildFaders).
-// Decors faded together: those of a group, or one alone.
+// The wall around the sand of a sky arena.
 const TRACK_WALL = /\/Mur_Piste_/;
 
+// Décor haut qui coupe la vue : estompé quand il cache le personnage (voir buildFaders).
+// Decors faded together: those of a group, or one alone.
 function faderKey(object: MapObject): string {
   return object.group ?? object.id;
 }

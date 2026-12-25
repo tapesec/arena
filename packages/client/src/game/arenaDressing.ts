@@ -222,6 +222,11 @@ const WALL_DUSK = ["#7f6c66", "#6d5f64", "#7d6a60", "#73687a"];
 const DRAPES = [0.314, 0.655, 0.995];
 const behindDrape = (turn: number, margin: number) => DRAPES.some((drape) => Math.abs(Math.min(turn, Math.PI - turn) - drape) < margin);
 
+// How far in front of the wall what is drawn on it stands (m): the wall is made of flat facets, whose middles come up to
+// 2 cm inside its circle.
+const CRACK = 0.034;
+const HOLLOW = 0.04;
+
 // Unevenness of the wall of the track: made of one repeated stone texture, it needs stones of its own.
 function wearWalls(shapes: Shapes, walls: Support[], pick: Pick) {
   const random = dice(57);
@@ -274,7 +279,7 @@ function wearWalls(shapes: Shapes, walls: Support[], pick: Pick) {
       const low = 0.7 + random() * 1.5;
       const high = low + 0.28 + random() * 0.16;
       const skew = () => (random() - 0.5) * 0.2;
-      const [a, b, c, d] = [at(turn - half, low + skew(), 0.022), at(turn + half, low + skew(), 0.022), at(turn + half * 0.9, high + skew(), 0.022), at(turn - half * 0.85, high + skew(), 0.022)];
+      const [a, b, c, d] = [at(turn - half, low + skew(), HOLLOW), at(turn + half, low + skew(), HOLLOW), at(turn + half * 0.9, high + skew(), HOLLOW), at(turn - half * 0.85, high + skew(), HOLLOW)];
       shapes.quad(a, b, c, d, dark, [1.5, 1.5, 0.55, 0.55]);
       shapes.quad([a[0], a[1] - 0.06, a[2]], [b[0], b[1] - 0.06, b[2]], b, a, pick(tones), 1.25);
     }
@@ -288,7 +293,7 @@ function wearWalls(shapes: Shapes, walls: Support[], pick: Pick) {
         const next = angle + ((random() - 0.5) * 0.36) / WALL;
         const down = y - 0.12 - random() * 0.2;
         const [wide, thin] = [(0.05 * (1 - i / steps)) / WALL, (0.05 * (1 - (i + 1) / steps)) / WALL];
-        shapes.quad(at(angle - wide, y, 0.018), at(angle + wide, y, 0.018), at(next + thin, down, 0.018), at(next - thin, down, 0.018), dark, 0.8);
+        shapes.quad(at(angle - wide, y, CRACK), at(angle + wide, y, CRACK), at(next + thin, down, CRACK), at(next - thin, down, CRACK), dark, 0.8);
         [angle, y] = [next, down];
       }
     }
@@ -367,19 +372,19 @@ function furnishStands(shapes: Shapes, stands: Support[], pick: Pick) {
             const start = from + random() * Math.max(0, to - from - wide);
             const [own, band] = [pick(rugs), pick(rugs)];
             const fall = level - 0.32 - random() * 0.2;
-            lay(start, start + wide, -0.105, 0.62, level + 0.02, level + 0.1, own, 1);
+            lay(start, start + wide, -0.086, 0.62, level + 0.02, level + 0.1, own, 1);
             // Two stripes across it.
             for (const share of [0.12, 0.76]) {
               const [p, q] = [start + wide * share, start + wide * (share + 0.12)];
-              shapes.quad(at(p, -0.105, level + 0.106), at(q, -0.105, level + 0.106), at(q, 0.62, level + 0.106), at(p, 0.62, level + 0.106), band, [1.1, 1.1, 0.8, 0.8]);
-              shapes.quad(at(p, -0.126, fall), at(q, -0.126, fall), at(q, -0.116, level + 0.1), at(p, -0.116, level + 0.1), band, [0.6, 0.6, 0.9, 0.9]);
+              shapes.quad(at(p, -0.086, level + 0.106), at(q, -0.086, level + 0.106), at(q, 0.62, level + 0.106), at(p, 0.62, level + 0.106), band, [1.1, 1.1, 0.8, 0.8]);
+              shapes.quad(at(p, -0.097, fall), at(q, -0.097, fall), at(q, -0.093, level + 0.1), at(p, -0.093, level + 0.1), band, [0.6, 0.6, 0.9, 0.9]);
             }
-            shapes.quad(at(start, -0.12, fall), at(start + wide, -0.12, fall), at(start + wide, -0.11, level + 0.06), at(start, -0.11, level + 0.06), own, [0.55, 0.7, 1, 0.9]);
-            shapes.quad(at(start, -0.125, fall), at(start + wide, -0.125, fall), at(start + wide, -0.125, fall + 0.1), at(start, -0.125, fall + 0.1), band, 0.85);
+            shapes.quad(at(start, -0.092, fall), at(start + wide, -0.092, fall), at(start + wide, -0.088, level + 0.06), at(start, -0.088, level + 0.06), own, [0.55, 0.7, 1, 0.9]);
+            shapes.quad(at(start, -0.096, fall), at(start + wide, -0.096, fall), at(start + wide, -0.096, fall + 0.1), at(start, -0.096, fall + 0.1), band, 0.85);
           } else if (random() < 0.2) {
             // A cushion.
             const start = from + random() * Math.max(0, to - from - 0.55);
-            lay(start, start + 0.55, 0, 0.55, level + 0.04, level + 0.2, pick(rugs), 0.9);
+            lay(start, start + 0.55, 0, 0.55, level + 0.04, level + 0.13, pick(rugs), 0.9);
           }
         }
       }

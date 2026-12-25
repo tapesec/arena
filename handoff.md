@@ -92,7 +92,7 @@
     appels de dessin, rien à publier sur le CDN), vent dans les tentures et les auvents, auvents du premier plan estompés
     (`halfLight.ts` : les tissus sont reconnus au nom de leur matériau, `cloth_*`, et à leur place : **une tenture déplacée ou
     ajoutée ne bougera pas** tant que `WIND_CODE` ne la connaît pas) ;
-  - lot 5, fait, à l'essai (2026-12-26) : mur varié et gradins meublés (`arenaDressing.ts` : `wearWalls`, `furnishStands`),
+  - lot 5, fait, à l'essai (2026-12-25) : mur varié et gradins meublés (`arenaDressing.ts` : `wearWalls`, `furnishStands`),
     ombres peintes par le shader sur les tentures, le mur et les marches (`halfLight.ts` : `DRAPE_PAINT`, `STONE_PAINT`,
     d'après la place : **à revoir si le mur, les gradins ou les tentures bougent**). Lierre, tentures et pierres s'effacent
     maintenant avec le mur qui les porte (en jeu ; pas dans l'éditeur) ;
