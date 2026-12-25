@@ -91,7 +91,7 @@
   - lot 4, fait, à l'essai : pierres, plantes et cristaux au pied des murs (`arenaDressing.ts`, construits dans le code, deux
     appels de dessin, rien à publier sur le CDN), auvents du premier plan estompés (`halfLight.ts`, `NEAR_CUT` :
     reconnus au nom de leur matériau et à leur place) ; le vent, essayé, est retiré ;
-  - lot 5, fait, à l'essai (2026-12-25) : mur varié et gradins meublés (`arenaDressing.ts` : `wearWalls`, `furnishStands`),
+  - lot 5, fait, à l'essai (2026-12-25) : gradins meublés (`arenaDressing.ts` : `furnishStands` ; l'usure du mur, plate, est retirée depuis que la pierre est peinte),
     ombres peintes par le shader sur le mur et les marches (`halfLight.ts` : `STONE_PAINT`, d'après la place : **à revoir si
     le mur ou les gradins bougent**). Lierre, tentures et pierres s'effacent
     maintenant avec le mur qui les porte (en jeu ; pas dans l'éditeur) ;
@@ -107,8 +107,7 @@
     dans ses couleurs : la teinte de la carte n'est pas ajoutée à ces pièces (`colorOf`, `decorMerge.ts`). Rien à publier sur le CDN ;
   - **nouveaux spectateurs, en attente du choix de Lionnel** : Nuées, Porcelaine et Ombres retenus, dix autres peuples proposés (voir
     `direction-artistique.md`) ; rien n'est modélisé ;
-  - **pierre des murs, en attente du choix de Lionnel** : quelque chose le gêne ; quatre versions comparées dans
-    `~/devProject/tripo-out/decor-3v3/pierre-variantes-ABCD.jpg` (A : en jeu ; le script des autres est dans `pierre-variantes/`) ;
+  - pierre des murs : version D choisie par Lionnel (2026-12-25), joints doux qui se perdent par endroits, blocs de teintes proches ;
   - plus tard (vu avec Lionnel le 2026-12-25) : « Jouer » dans l'éditeur de carte prendrait le rendu du jeu (ombres précalculées,
     auvents estompés), sauf si un décor a bougé depuis le dernier calcul ; l'édition garde les ombres en direct ;
   - restent : public allégé (environ 150 000 triangles à l'écran dans une vue de jeu, contre 60 000 pour le décor bâti ; demande

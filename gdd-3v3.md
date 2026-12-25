@@ -55,8 +55,8 @@ totale à un autre joueur, rythme lent).
   le long des murs et devant les portes, **emblème dallé** au centre, sur la trappe (soleil côté Aube, phases de la lune côté
   Crépuscule), sable de chaque camp qui se mêle au milieu, traces de combat. Calme au centre, plus riche aux bords.
   Au pied des murs (`game/arenaDressing.ts`, sans collision, à l'essai) : pierres éboulées partout, lierre fleuri et herbes
-  sèches côté Aube, lianes et cristaux côté Crépuscule. Le mur a son usure (soubassement, pierres remplacées ou tombées,
-  fissures, coulures de pluie), les gradins ont des assises claires qui détachent chaque rangée, avec tapis et coussins aux
+  sèches côté Aube, lianes et cristaux côté Crépuscule. L'usure du mur (fissures, mousse, joints qui se perdent)
+  est dans sa peinture, plus des coulures de pluie ; les gradins ont des assises claires qui détachent chaque rangée, avec tapis et coussins aux
   couleurs du camp ; les six tentures de la piste que la caméra regarde sont peintes une à une
   (`game/arenaDrapes.ts`, image faite par `scripts/paint-arena-drapes.py`), les six d'en face restent simples. Du côté que la caméra regarde, le décor raconte
   de petites histoires (`game/arenaStories.ts`) : deux mosaïques du même duel, où chaque camp montre son champion vainqueur ;

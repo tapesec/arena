@@ -10,13 +10,8 @@ import { atStand, atWall, CRACK, HOLLOW, type Point, type Random, type Shapes, t
 //  - Dusk: a spell still smouldering in the stone; its own count, and a sun crossed out;
 //    mushrooms that glow in the stands, and three at the foot of the wall.
 
-// Where the walls are kept free of other wear: angle from the side gate, half width.
-const MOSAIC = { turn: 0.825, half: 0.112 };
-const KEPT = {
-  dawn: [MOSAIC, { turn: 0.41, half: 0.045 }, { turn: 0.245, half: 0.03 }],
-  dusk: [MOSAIC, { turn: 0.25, half: 0.03 }, { turn: 0.585, half: 0.035 }],
-};
-export const keptForStories = (dawn: boolean, turn: number, half: number) => KEPT[dawn ? "dawn" : "dusk"].some((kept) => Math.abs(turn - kept.turn) < kept.half + half);
+// Angle from the side gate of the mosaics.
+const MOSAIC = { turn: 0.825 };
 
 interface Tools {
   matte: Shapes;

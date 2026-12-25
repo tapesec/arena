@@ -5,14 +5,14 @@ import type { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import type { Scene } from "@babylonjs/core/scene";
-import { keptForStories, tellStories } from "./arenaStories";
+import { tellStories } from "./arenaStories";
 import { seededRandom } from "./seededRandom";
 
 // What time left at the foot of the walls of the sky arena (2026-12-25): fallen stones all round; dry grass and ivy in
 // flower on the half of Dawn, crystals and dark creepers on that of Dusk. Organic or sharp shapes against the dressed
-// stone, all of it within reach of the walls, low and without collision: the fight has the sand to itself. The walls have
-// their own wear (a plinth, stones replaced or fallen, cracks), and the stands their seats: long pale slabs that tell one
-// row from the next, rugs and cushions of each camp. Built here, in two materials (two draws once merged with the
+// stone, all of it within reach of the walls, low and without collision: the fight has the sand to itself. The stands
+// have their seats: long pale slabs that tell one row from the next, rugs and cushions of each camp. (The wear of the walls
+// is in their picture, see arenaStone.ts.) Built here, in two materials (two draws once merged with the
 // decor), rather than modelled: nothing to download.
 
 // Inner face of the track wall, from the middle line of the stadium, and the stretch of the latter (m).
@@ -177,7 +177,6 @@ export function createArenaDressing(scene: Scene, walls: Support[], stands: Supp
 
   const draw = dice(11);
   const pick = (list: string[]) => toned(list[Math.floor(draw() * list.length)]);
-  wearWalls(matte, walls, pick);
   furnishStands(matte, stands, pick);
   tellStories({ matte, glowing, walls, stands, toned, random: dice(41) });
 
@@ -216,91 +215,10 @@ function dice(seed: number): Random {
   };
 }
 
-// Stones of the wall itself, in the shade of its texture.
-const WALL_DAWN = ["#8d7d6d", "#7b6e63", "#97866f", "#857a72"];
-const WALL_DUSK = ["#7f6c66", "#6d5f64", "#7d6a60", "#73687a"];
-
-// The drapes hung on the wall, as angles from the nearest side gate: nothing stands out of the wall behind them.
-const DRAPES = [0.314, 0.655, 0.995];
-const behindDrape = (turn: number, margin: number) => DRAPES.some((drape) => Math.abs(Math.min(turn, Math.PI - turn) - drape) < margin);
-
 // How far in front of the wall what is drawn on it stands (m): the wall is made of flat facets, whose middles come up to
 // 2 cm inside its circle.
 export const CRACK = 0.034;
 export const HOLLOW = 0.04;
-
-// Unevenness of the wall of the track: made of one repeated stone texture, it needs stones of its own.
-function wearWalls(shapes: Shapes, walls: Support[], pick: Pick) {
-  const random = dice(57);
-  for (const dawn of [true, false]) {
-    const tones = dawn ? WALL_DAWN : WALL_DUSK;
-    // A point of the wall: angle, height, and how far out of it.
-    const at = (turn: number, y: number, out: number): Point => {
-      const { x, z } = atWall(dawn, turn, out);
-      return [x, y, z];
-    };
-    const set = (turn: number) => {
-      const { x, z } = atWall(dawn, turn, 0);
-      shapes.on(walls, x, z);
-    };
-    // A dressed stone standing out of the wall, its edges cut.
-    const stone = (from: number, to: number, low: number, high: number, out: number, color: Color3) => {
-      const cut = Math.min(0.05, out);
-      const side = cut / WALL;
-      const [a, b, c, d] = [at(from + side, low + cut, out), at(to - side, low + cut, out), at(to - side, high - cut, out), at(from + side, high - cut, out)];
-      const [e, f, g, h] = [at(from, low, 0), at(to, low, 0), at(to, high, 0), at(from, high, 0)];
-      shapes.quad(a, b, c, d, color, [0.86, 0.86, 1.04, 1.04]);
-      shapes.quad(d, c, g, h, color, 1.35);
-      shapes.quad(e, f, b, a, color, 0.5);
-      shapes.quad(e, a, d, h, color, 0.95);
-      shapes.quad(b, f, g, c, color, 0.7);
-    };
-    // The plinth: a course of great stones at the foot, uneven, some gone.
-    for (let turn = 0.09; turn < Math.PI - 0.09; ) {
-      const long = (0.9 + random() * 1.1) / WALL;
-      if (clear(turn) && clear(turn + long) && random() > 0.1) {
-        set(turn + long / 2);
-        stone(turn + 0.001, turn + long - 0.001, -0.05, 0.4 + random() * 0.16, 0.07 + random() * 0.03, pick(tones));
-      }
-      turn += long;
-    }
-    // Stones replaced over time, a shade paler or darker, not quite in line.
-    for (const turn of spots(random, 24, 0.1)) {
-      const half = (0.36 + random() * 0.32) / WALL;
-      if (behindDrape(turn, 0.036 + half) || keptForStories(dawn, turn, half)) continue;
-      set(turn);
-      const low = 0.6 + random() * 1.75;
-      stone(turn - half, turn + half, low, low + 0.44 + random() * 0.12, 0.025 + random() * 0.035, pick(tones));
-    }
-    const dark = pick([dawn ? "#4a3b36" : "#26233d"]);
-    // Stones fallen out: a dark hollow, its lower edge catching the light.
-    for (const turn of spots(random, 9, 0.12)) {
-      const half = (0.2 + random() * 0.22) / WALL;
-      if (behindDrape(turn, 0.036 + half) || keptForStories(dawn, turn, half)) continue;
-      set(turn);
-      const low = 0.7 + random() * 1.5;
-      const high = low + 0.28 + random() * 0.16;
-      const skew = () => (random() - 0.5) * 0.2;
-      const [a, b, c, d] = [at(turn - half, low + skew(), HOLLOW), at(turn + half, low + skew(), HOLLOW), at(turn + half * 0.9, high + skew(), HOLLOW), at(turn - half * 0.85, high + skew(), HOLLOW)];
-      shapes.quad(a, b, c, d, dark, [1.5, 1.5, 0.55, 0.55]);
-      shapes.quad([a[0], a[1] - 0.06, a[2]], [b[0], b[1] - 0.06, b[2]], b, a, pick(tones), 1.25);
-    }
-    // Cracks, down from the coping.
-    for (const turn of spots(random, 8, 0.12)) {
-      if (behindDrape(turn, 0.07) || keptForStories(dawn, turn, 0.02)) continue;
-      set(turn);
-      let [angle, y] = [turn, 2.98];
-      const steps = 5 + Math.floor(random() * 6);
-      for (let i = 0; i < steps; i++) {
-        const next = angle + ((random() - 0.5) * 0.36) / WALL;
-        const down = y - 0.12 - random() * 0.2;
-        const [wide, thin] = [(0.05 * (1 - i / steps)) / WALL, (0.05 * (1 - (i + 1) / steps)) / WALL];
-        shapes.quad(at(angle - wide, y, CRACK), at(angle + wide, y, CRACK), at(next + thin, down, CRACK), at(next - thin, down, CRACK), dark, 0.8);
-        [angle, y] = [next, down];
-      }
-    }
-  }
-}
 
 // The rows of seats (see seating_profile in scripts/build-arena-kit.py, at the scale of the map).
 const ROWS = 4;
