@@ -51,8 +51,9 @@ totale à un autre joueur, rythme lent).
   le même pour tous, dessine leur silhouette dès le coucher du soleil (2026-12-23, à l'essai).
   Les gradins, leur public et leurs tentures sont plus ternes et plus sombres que le sable, pour que l'œil reste sur
   le combat (2026-12-23, à l'essai).
-  Le sable porte un vieil **emblème dallé** autour de la trappe, à demi enfoui (rayons du soleil côté Aube, phases de la
-  lune côté Crépuscule), des plaques de sable tassé et du sable clair accumulé contre les murs (2026-12-23, à l'essai).
+  Le sol est **une seule grande peinture** (`scripts/paint-arena-floor.py`, 2026-12-25, à l'essai) : dalles usées à demi enfouies
+  le long des murs et devant les portes, **emblème dallé** au centre, sur la trappe (soleil côté Aube, phases de la lune côté
+  Crépuscule), sable de chaque camp qui se mêle au milieu, traces de combat. Calme au centre, plus riche aux bords.
   Le sable du Crépuscule a sa propre couleur, un gris mauve (avant, un rouge sombre qui se confondait avec les murs) ;
   la nuit est un peu moins noire, et les ombres sur le sable sont plus claires et violettes, pour que celle de la grille
   attire moins l'œil (2026-12-25, à l'essai).

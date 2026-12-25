@@ -326,10 +326,6 @@ const SPELL_GLOW_DAY = 0.35;
 const SPELL_GLOW_NIGHT = 1.1;
 // Bank of a map without banks (a sky arena), for the particles: that of none of them.
 const NO_BANK = -2;
-// The sand of the half of Dusk (sky arena), as a factor of the painted one: a mauve grey under the orange sun, no bluer
-// nor paler, or the violet edges of the spells of Dusk fade into it. Not
-// the slate of its decors (#756c9e), which turned the orange sand to a dark wine red as dark as the walls (2026-12-25).
-const DUSK_SAND: [number, number, number] = [0.53, 0.71, 0.98];
 // Great trapdoor: seconds its leaves take to slide open or shut, and how far the cut in the ground goes beyond the
 // opening of the pit, to the outer edge of its curb (m, for a decor at scale 1).
 const TRAPDOOR_TIME = 3.5;
@@ -879,7 +875,7 @@ export class MapStage {
   // d'une zone ; dans l'éditeur : l'aperçu « Essai : zones prises ».
   previewZones(owners: (0 | 1 | null)[]) {
     this.zoneOwners = [...owners];
-    // A sky arena has no zones: its ground keeps the tint of its night half (see shadeNightHalf).
+    // A sky arena has no zones: its floor is painted whole (see arenaFloor.ts).
     if (this.skyArena) return;
     const f = this.zoneFrame();
     if (!f) return;
@@ -2411,30 +2407,13 @@ export class MapStage {
   }
 
   private applySkyGround() {
-    this.shadeNightHalf();
     const platform = this.platformShape();
     this.groundMaterial?.setClip(platform);
     if (platform) {
       const center = new Vector3(0, this.grids ? mapHeight(this.grids, 0, 0) : 0, 0);
       this.shadows.fitTo({ center, ux: platform.ux, uz: platform.uz, along: platform.stretch + platform.radius, across: platform.radius, height: SHADED_HEIGHT });
     } else this.shadows.fitTo(null);
-    // Its floor: the emblem around the middle, the sand drifted against the walls of the track.
-    this.groundMaterial?.setFloor(platform && { walls: platform.radius - STANDS_INSET, stretch: platform.stretch, baked: this.viewer });
-  }
-
-  // Sky arena: the ground of the half under the night sky (that of the second start) has a sand of its own
-  // (DUSK_SAND), blended over a few meters across the middle. It borrows the tints of the control zones, which a
-  // sky arena does not have: no cost of its own.
-  private shadeNightHalf() {
-    const [first, second] = this.starts;
-    if (!first || !second) return;
-    const length = Math.hypot(second.x - first.x, second.z - first.z);
-    if (length < 0.01) return;
-    // Across the middle of the map, as the platform and the rock under it.
-    const axis: [number, number, number, number] = [0, 0, (second.x - first.x) / length, (second.z - first.z) / length];
-    const zones = { axis, cuts: [0, 0] as [number, number], blend: 2.5, tints: [[1, 1, 1], DUSK_SAND, DUSK_SAND] as [number, number, number][] };
-    this.groundMaterial?.setZones(zones);
-    this.rimGround?.setZones(zones);
+    this.groundMaterial?.setFloor(platform && { baked: this.viewer });
   }
 
   // Zones de contrôle (seulement dans l'éditeur, comme les zones de préparation) : les deux limites, tracées d'un bord à

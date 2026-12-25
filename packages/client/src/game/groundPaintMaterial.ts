@@ -1,5 +1,5 @@
 import type { Engine } from "@babylonjs/core/Engines/engine";
-import { ARENA_FLOOR_CODE, ARENA_LIGHT_CODE, createArenaFloor, FLOOR_SIZE } from "./arenaFloor";
+import { ARENA_FLOOR_CODE, ARENA_LIGHT_CODE, createArenaFloor } from "./arenaFloor";
 import { ARENA_LIGHT_URL, GATE_SHADOW_SLIDE } from "./arenaLight";
 import { bindHalfGrade, HALF_GRADE_UNIFORM_DECLARATIONS, HALF_GRADE_UNIFORMS, halfGradeCode, NEUTRAL_GRADE, type HalfGrade } from "./halfLight";
 import type { MaterialDefines } from "@babylonjs/core/Materials/materialDefines";
@@ -56,13 +56,14 @@ const FLOOR_SAMPLER = "groundFloorMap";
 const LIGHT_SAMPLER = "groundLightMap";
 const CHANNELS = ["x", "y", "z", "w"];
 const FRAGMENT_CODE = `
+#ifdef ARENA_FLOOR${ARENA_FLOOR_CODE}#else
 vec2 gpUV = (vPositionW.xz + groundPaintInfo.x) / groundPaintInfo.y;
 vec4 gpW0 = texture2D(groundMix0, gpUV);
 vec4 gpW1 = texture2D(groundMix1, gpUV);
 vec3 gpColor = vec3(0.0);
 ${LAYER_SAMPLERS.map((name, i) => `gpColor += texture2D(${name}, vPositionW.xz / groundTiles${i >> 2}.${CHANNELS[i & 3]}).rgb * gpW${i >> 2}.${CHANNELS[i & 3]};`).join("\n")}
 baseColor.rgb = gpColor / max(dot(gpW0, vec4(1.0)) + dot(gpW1, vec4(1.0)), 0.001);
-#ifdef ARENA_FLOOR${ARENA_FLOOR_CODE}#endif
+#endif
 // Platform of a sky arena: no ground beyond its outline, a stadium along groundClip.xy (radius z, stretch w).
 if (groundClip.z > 0.0) {
   float gpAlong = dot(vPositionW.xz, groundClip.xy);
@@ -162,10 +163,9 @@ class GroundPaintPlugin extends MaterialPluginBase {
   // Light of the two halves of a sky arena (see halfLight.ts), before the halos of the lamps; neutral elsewhere.
   grade: HalfGrade = { axis: { x: 1, z: 0 }, blend: 1, dawn: NEUTRAL_GRADE, dusk: NEUTRAL_GRADE };
 
-  // Floor of the sky arena (see arenaFloor.ts; null: none, and nothing of it in the shader): its drawing, the distance
-  // of the walls from the middle line, the stretch of the stadium and the side of the emblem's square (m); light: that of
-  // the fixed decor (see arenaLight.ts), null in the editor, where the decors move and cast live shadows.
-  floor: { texture: BaseTexture; light: BaseTexture | null; walls: number; stretch: number; size: number } | null = null;
+  // Floor of the sky arena (see arenaFloor.ts; null: none, and nothing of it in the shader): its painting, and the light
+  // of the fixed decor (see arenaLight.ts), null in the editor, where the decors move and cast live shadows.
+  floor: { texture: BaseTexture; light: BaseTexture | null } | null = null;
 
   // How far the shadow of the gates has slid as they rise (m), see ARENA_LIGHT_CODE.
   gateSlide = 0;
@@ -236,7 +236,7 @@ class GroundPaintPlugin extends MaterialPluginBase {
     z.tints.forEach((t, i) => uniformBuffer.updateFloat4(`zoneTint${i}`, t[0], t[1], t[2], 1));
     bindHalfGrade(uniformBuffer, this.grade);
     const floor = this.floor;
-    uniformBuffer.updateFloat4("groundFloor", floor?.walls ?? 0, floor?.stretch ?? 0, floor?.size ?? 1, floor?.light?.isReady() ? 1 : 0);
+    uniformBuffer.updateFloat4("groundFloor", floor?.texture.isReady() ? 1 : 0, 0, 0, floor?.light?.isReady() ? 1 : 0);
     if (floor) {
       uniformBuffer.setTexture(FLOOR_SAMPLER, floor.texture);
       uniformBuffer.setTexture(LIGHT_SAMPLER, floor.light?.isReady() ? floor.light : floor.texture);
@@ -333,9 +333,9 @@ export class GroundPaintMaterial {
     this.plugin.gateSlide = rise * GATE_SHADOW_SLIDE;
   }
 
-  // Floor of the sky arena (see arenaFloor.ts), walls `walls` m from the middle line of a stadium stretched by `stretch`;
-  // null: none. baked: under the light worked out for its fixed decor (see arenaLight.ts).
-  setFloor(shape: { walls: number; stretch: number; baked: boolean } | null) {
+  // Floor of the sky arena (see arenaFloor.ts); null: none. baked: under the light worked out for its fixed decor (see
+  // arenaLight.ts).
+  setFloor(shape: { baked: boolean } | null) {
     const known = this.plugin.floor;
     if (!shape) {
       this.plugin.floor = null;
@@ -344,12 +344,12 @@ export class GroundPaintMaterial {
       if (known) this.plugin.markAllDefinesAsDirty();
       return;
     }
-    const { walls, stretch, baked } = shape;
+    const { baked } = shape;
     const scene = this.material.getScene();
     // (Not turned over: its first row is the far end of the half of Dusk, as in the shader.)
     const light = known?.light ?? (baked ? new Texture(ARENA_LIGHT_URL, scene, true, false) : null);
     if (light) light.wrapU = light.wrapV = Texture.CLAMP_ADDRESSMODE;
-    this.plugin.floor = { texture: known?.texture ?? createArenaFloor(scene), light, walls, stretch, size: FLOOR_SIZE };
+    this.plugin.floor = { texture: known?.texture ?? createArenaFloor(scene), light };
     if (!known) this.plugin.markAllDefinesAsDirty();
   }
 
