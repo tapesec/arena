@@ -96,6 +96,8 @@
     ombres peintes par le shader sur les tentures, le mur et les marches (`halfLight.ts` : `DRAPE_PAINT`, `STONE_PAINT`,
     d'après la place : **à revoir si le mur, les gradins ou les tentures bougent**). Lierre, tentures et pierres s'effacent
     maintenant avec le mur qui les porte (en jeu ; pas dans l'éditeur) ;
+  - lot 6, fait, à l'essai (2026-12-25) : détails racontés, chacun à une place choisie (`arenaStories.ts`, liste en tête de
+    fichier ; vécu des tentures dans `DRAPE_PAINT` ; pas dans le sable dans `paint-arena-floor.py`) ;
   - plus tard (vu avec Lionnel le 2026-12-25) : « Jouer » dans l'éditeur de carte prendrait le rendu du jeu (ombres précalculées,
     auvents estompés), sauf si un décor a bougé depuis le dernier calcul ; l'édition garde les ombres en direct ;
   - restent : public allégé (environ 150 000 triangles à l'écran dans une vue de jeu, contre 60 000 pour le décor bâti ; demande

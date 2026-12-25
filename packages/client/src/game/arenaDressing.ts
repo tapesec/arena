@@ -5,6 +5,7 @@ import type { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import type { Scene } from "@babylonjs/core/scene";
+import { keptForStories, tellStories } from "./arenaStories";
 import { seededRandom } from "./seededRandom";
 
 // What time left at the foot of the walls of the sky arena (2026-12-25): fallen stones all round; dry grass and ivy in
@@ -15,12 +16,12 @@ import { seededRandom } from "./seededRandom";
 // decor), rather than modelled: nothing to download.
 
 // Inner face of the track wall, from the middle line of the stadium, and the stretch of the latter (m).
-const WALL = 18;
+export const WALL = 18;
 const STRETCH = 3.75;
 const WALL_TOP = 2.9;
 
-type Point = [number, number, number];
-type Random = () => number;
+export type Point = [number, number, number];
+export type Random = () => number;
 
 const STONE_DAWN = ["#b9a88f", "#a8967e", "#c7b79c"];
 const STONE_DUSK = ["#7d7a9c", "#6c6a8c", "#8d8aa8"];
@@ -39,7 +40,7 @@ export interface Support {
 }
 
 // Triangles gathered with their colors, flat shaded, apart for each support.
-class Shapes {
+export class Shapes {
   private parts = new Map<string, { positions: number[]; colors: number[] }>();
   private part = this.open("");
 
@@ -102,7 +103,7 @@ class Shapes {
 
 // A place at the foot of the wall: the point `off` metres in front of it, and the unit vector towards the sand. turn: the
 // angle around the half circle of its camp, from one side gate (0) to the other (π).
-function atWall(dawn: boolean, turn: number, off: number) {
+export function atWall(dawn: boolean, turn: number, off: number) {
   const side = dawn ? 1 : -1;
   const x = Math.cos(turn);
   const z = Math.sin(turn) * side;
@@ -178,6 +179,7 @@ export function createArenaDressing(scene: Scene, walls: Support[], stands: Supp
   const pick = (list: string[]) => toned(list[Math.floor(draw() * list.length)]);
   wearWalls(matte, walls, pick);
   furnishStands(matte, stands, pick);
+  tellStories({ matte, glowing, walls, stands, toned, random: dice(41) });
 
   const leaves = new PBRMaterial("arena-dressing", scene);
   leaves.metallic = 0;
@@ -224,8 +226,8 @@ const behindDrape = (turn: number, margin: number) => DRAPES.some((drape) => Mat
 
 // How far in front of the wall what is drawn on it stands (m): the wall is made of flat facets, whose middles come up to
 // 2 cm inside its circle.
-const CRACK = 0.034;
-const HOLLOW = 0.04;
+export const CRACK = 0.034;
+export const HOLLOW = 0.04;
 
 // Unevenness of the wall of the track: made of one repeated stone texture, it needs stones of its own.
 function wearWalls(shapes: Shapes, walls: Support[], pick: Pick) {
@@ -265,7 +267,7 @@ function wearWalls(shapes: Shapes, walls: Support[], pick: Pick) {
     // Stones replaced over time, a shade paler or darker, not quite in line.
     for (const turn of spots(random, 24, 0.1)) {
       const half = (0.36 + random() * 0.32) / WALL;
-      if (behindDrape(turn, 0.036 + half)) continue;
+      if (behindDrape(turn, 0.036 + half) || keptForStories(dawn, turn, half)) continue;
       set(turn);
       const low = 0.6 + random() * 1.75;
       stone(turn - half, turn + half, low, low + 0.44 + random() * 0.12, 0.025 + random() * 0.035, pick(tones));
@@ -274,7 +276,7 @@ function wearWalls(shapes: Shapes, walls: Support[], pick: Pick) {
     // Stones fallen out: a dark hollow, its lower edge catching the light.
     for (const turn of spots(random, 9, 0.12)) {
       const half = (0.2 + random() * 0.22) / WALL;
-      if (behindDrape(turn, 0.036 + half)) continue;
+      if (behindDrape(turn, 0.036 + half) || keptForStories(dawn, turn, half)) continue;
       set(turn);
       const low = 0.7 + random() * 1.5;
       const high = low + 0.28 + random() * 0.16;
@@ -285,7 +287,7 @@ function wearWalls(shapes: Shapes, walls: Support[], pick: Pick) {
     }
     // Cracks, down from the coping.
     for (const turn of spots(random, 8, 0.12)) {
-      if (behindDrape(turn, 0.07)) continue;
+      if (behindDrape(turn, 0.07) || keptForStories(dawn, turn, 0.02)) continue;
       set(turn);
       let [angle, y] = [turn, 2.98];
       const steps = 5 + Math.floor(random() * 6);
@@ -316,6 +318,17 @@ const SEATS_DUSK = ["#7a7690", "#6b6884", "#87829a", "#75708a"];
 const RUGS_DAWN = ["#c98a2e", "#b5532f", "#c4a873", "#96602a"];
 const RUGS_DUSK = ["#5b3f9a", "#3b4f9e", "#7a4a9c", "#2f6a8a"];
 
+// A place on a row: along it (m, at its front edge, from the middle of the arena: the straight side, then the curve) and
+// back from its edge; right: on the side of x > 0.
+export function atStand(dawn: boolean, right: boolean, row: number, along: number, back: number, y = FIRST_HEIGHT + row * RISE): Point {
+  const front = FIRST_SEAT + row * TREAD;
+  const turn = Math.max(0, along - STRETCH) / front;
+  const r = front + back;
+  const x = Math.cos(turn) * r;
+  const z = Math.sin(turn) * r + Math.min(along, STRETCH);
+  return [right ? x : -x, y, dawn ? z : -z];
+}
+
 function furnishStands(shapes: Shapes, stands: Support[], pick: Pick) {
   const random = dice(83);
   for (const dawn of [true, false]) {
@@ -323,15 +336,8 @@ function furnishStands(shapes: Shapes, stands: Support[], pick: Pick) {
       for (let row = 0; row < ROWS; row++) {
         const front = FIRST_SEAT + row * TREAD;
         const level = FIRST_HEIGHT + row * RISE;
-        // Along the row (m, at its front edge): the straight side from the middle of the arena, then the curve.
         const end = STRETCH + PEN * front;
-        const at = (along: number, back: number, y: number): Point => {
-          const turn = Math.max(0, along - STRETCH) / front;
-          const r = front + back;
-          const x = Math.cos(turn) * r;
-          const z = Math.sin(turn) * r + Math.min(along, STRETCH);
-          return [right ? x : -x, y, dawn ? z : -z];
-        };
+        const at = (along: number, back: number, y: number) => atStand(dawn, right, row, along, back, y);
         const stairs = STRETCH + STAIRS.turn * front;
         const free = (from: number, to: number) => to < stairs - STAIRS.half || from > stairs + STAIRS.half;
         // A sheet or slab laid on the front of the step: top, front and ends.

@@ -183,6 +183,45 @@ if (halfStands.y > 0.0 && vPositionW.y < 3.4) {
     vec3 halfPaint = mix(vec3(1.0), mix(vec3(0.6, 0.53, 0.72), vec3(1.14, 1.1, 1.02), halfTurned), halfDeep);
     halfPaint *= mix(vec3(0.5, 0.45, 0.62), vec3(1.0), smoothstep(0.02, 0.2, halfV));
     halfPaint *= mix(vec3(1.0), vec3(0.72, 0.62, 0.6), smoothstep(0.62, 1.0, halfV + 0.07 * sin(halfU * 9.0)));
+    // The six that face the camera have each lived their own life (Dawn, then Dusk, from the pens to the side gate).
+    if (vPositionW.x > 0.0) {
+      bool halfDawnSide = vPositionW.z > 0.0;
+      float halfGrit = sin(halfU * 13.0 + vPositionW.y * 7.0) * 0.5 + sin(halfU * 29.0 - vPositionW.y * 17.0) * 0.25;
+      if (halfHung.x < 10.0 && halfDawnSide) {
+        // Burnt at a corner: gone, then charred, then browned.
+        float halfFire = distance(vec2(halfU * 0.54, vPositionW.y), vec2(0.6, 0.35)) + 0.07 * halfGrit;
+        if (halfFire < 0.55) discard;
+        halfPaint *= mix(vec3(0.1, 0.07, 0.07), mix(vec3(0.6, 0.38, 0.22), vec3(1.0), smoothstep(0.75, 1.15, halfFire)), smoothstep(0.58, 0.78, halfFire));
+        halfPaint += vec3(1.6, 0.5, 0.1) * (1.0 - smoothstep(0.55, 0.585, halfFire));
+      } else if (halfHung.x < 15.0 && halfDawnSide) {
+        // Patched with what was at hand, in large stitches.
+        vec2 halfSewn = abs(vec2(halfU * 0.54 + 0.16, vPositionW.y - 0.95) * mat2(0.97, 0.24, -0.24, 0.97)) - vec2(0.2, 0.23);
+        float halfRim = max(halfSewn.x, halfSewn.y);
+        if (halfRim < 0.0) halfPaint *= vec3(0.86, 0.42, 0.26) * (0.9 + 0.2 * step(0.0, sin(vPositionW.y * 60.0)));
+        if (abs(halfRim) < 0.02 && sin((halfU * 0.54 + vPositionW.y) * 70.0) > 0.0) halfPaint *= 0.25;
+      } else if (halfDawnSide) {
+        // Bleached by the sun, but where another cloth long hung.
+        halfPaint = mix(halfPaint, vec3(1.12, 1.03, 0.86), 0.45 * smoothstep(-0.2, 0.3, halfU + 0.6 * halfV - 0.3 + 0.15 * halfGrit));
+      } else if (halfHung.x < 10.0) {
+        // Slashed three times.
+        float halfAcross = halfU * 0.54 + (vPositionW.y - 1.25) * 0.45;
+        float halfCut = min(min(abs(halfAcross + 0.24), abs(halfAcross)), abs(halfAcross - 0.24)) - 0.035 * (1.0 - pow(abs(vPositionW.y - 1.25) / 0.72, 2.0));
+        if (halfCut < 0.0) discard;
+        halfPaint *= mix(vec3(0.45), vec3(1.0), smoothstep(0.0, 0.035, halfCut));
+      } else if (halfHung.x < 15.0) {
+        // Mended with silver thread: stars sewn over the holes.
+        vec2 halfSky = vec2(halfU * 0.54, vPositionW.y);
+        float halfStar = 9.0;
+        vec2 halfRay2 = abs(halfSky - vec2(-0.27, 2.35)); halfStar = min(halfStar, pow(halfRay2.x, 0.5) + pow(halfRay2.y, 0.5));
+        halfRay2 = abs(halfSky - vec2(0.28, 2.05)); halfStar = min(halfStar, 1.25 * (pow(halfRay2.x, 0.5) + pow(halfRay2.y, 0.5)));
+        halfRay2 = abs(halfSky - vec2(-0.2, 0.85)); halfStar = min(halfStar, 1.1 * (pow(halfRay2.x, 0.5) + pow(halfRay2.y, 0.5)));
+        halfRay2 = abs(halfSky - vec2(0.22, 0.95)); halfStar = min(halfStar, 1.5 * (pow(halfRay2.x, 0.5) + pow(halfRay2.y, 0.5)));
+        finalColor.rgb = mix(finalColor.rgb, vec3(0.62, 0.66, 0.85), 1.0 - smoothstep(0.38, 0.42, halfStar));
+      } else if (vPositionW.y < 0.75 + 0.4 * abs(sin(halfU * 7.0 + 0.6)) * (0.6 + 0.4 * sin(halfU * 3.0)) + 0.06 * halfGrit) {
+        // Its hem in rags.
+        discard;
+      }
+    }
     finalColor.rgb *= halfPaint;
   }
 }

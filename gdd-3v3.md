@@ -57,7 +57,15 @@ totale à un autre joueur, rythme lent).
   Au pied des murs (`game/arenaDressing.ts`, sans collision, à l'essai) : pierres éboulées partout, lierre fleuri et herbes
   sèches côté Aube, lianes et cristaux côté Crépuscule. Le mur a son usure (soubassement, pierres remplacées ou tombées,
   fissures, coulures de pluie), les gradins ont des assises claires qui détachent chaque rangée, avec tapis et coussins aux
-  couleurs du camp ; plis et ombres sont peints sur les tentures de la piste. Les tentures et les auvents bougent sous un vent léger ; les auvents
+  couleurs du camp ; plis et ombres sont peints sur les tentures de la piste. Du côté que la caméra regarde, le décor raconte
+  de petites histoires (`game/arenaStories.ts`) : deux mosaïques du même duel, où chaque camp montre son champion vainqueur ;
+  le compte des victoires gravé par les supporters (le Crépuscule s'en donne une de plus) ; une lame brisée, des griffes, un
+  impact de sort qui couve ; six tentures qui ont chacune vécu ; des traces de pas ; une fleur. Un détail fort par zone, rien
+  de lumineux sur le sable du combat. Du côté que la caméra regarde, le décor raconte
+  de petites histoires (`game/arenaStories.ts`) : deux mosaïques du même duel, où chaque camp montre son champion vainqueur ;
+  le compte des victoires gravé par les supporters (chaque camp s'en donne plus que l'autre ne lui en compte) ; une lame
+  brisée, des griffes, un impact de sort qui couve ; six tentures qui ont chacune vécu ; des traces de pas ; une fleur. Un
+  détail fort par zone, rien de lumineux sur le sable. Les tentures et les auvents bougent sous un vent léger ; les auvents
   du premier plan s'effacent devant la caméra (`game/halfLight.ts`).
   Le sable du Crépuscule a sa propre couleur, un gris bleuté (avant, un rouge sombre qui se confondait avec les murs) ;
   la nuit est un peu moins noire, et les ombres sur le sable sont plus claires et violettes, pour que celle de la grille

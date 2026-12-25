@@ -171,6 +171,25 @@ burnt = np.zeros_like(x)
 for cx, cz, r in [(-8.5, 9.5, 1.5), (9.8, -6.0, 1.7), (7.2, 12.4, 1.1), (-10.6, -9.8, 1.3), (-11.5, 2.2, 1.0), (4.2, -14.2, 1.2)]:
     burnt = np.maximum(burnt, smooth(1.0, 0.25, np.hypot(x - cx, z - cz) / r + (middle - 0.5) * 1.5))
 
+# Footsteps: those who came in by each gate, and left the paving for the sand.
+for side in (1, -1):
+    for x0, z0, x1, z1 in [(3.0, 15.8, 9.5, 5.2), (-3.1, 14.6, -7.0, 3.6), (3.2, 12.0, 6.3, 7.4)]:
+        length = math.hypot(x1 - x0, z1 - z0)
+        count_steps = int(length / 0.62)
+        for i in range(count_steps):
+            t = i / count_steps
+            sway = math.sin(t * 5 + x0) * 0.5
+            heading = math.atan2(z1 - z0, x1 - x0) + math.cos(t * 5 + x0) * 0.2
+            left = 0.17 if i % 2 else -0.17
+            cx = x0 + (x1 - x0) * t - math.sin(heading) * (left + sway)
+            cz = z0 + (z1 - z0) * t + math.cos(heading) * (left + sway)
+            w = window(cx, cz * side, 0.5)
+            u = (x[w] - cx) * math.cos(heading) + (z[w] * side - cz) * math.sin(heading)
+            v = (z[w] * side - cz) * math.cos(heading) - (x[w] - cx) * math.sin(heading)
+            print_ = np.minimum(np.hypot((u - 0.06) / 0.17, v / 0.085), np.hypot((u + 0.17) / 0.085, v / 0.07))
+            fresh = 0.9 - 0.6 * t
+            sand[w] *= (1 - 0.24 * fresh * smooth(1.05, 0.7, print_) + 0.09 * fresh * smooth(1.55, 1.2, print_) * smooth(1.0, 1.2, print_))[..., None]
+
 # Stone: a shade for each slab, stains, cracks across some, a pale edge towards the sun and a dark one away from it.
 own, own2 = pick(slab, 1), pick(slab, 2)
 stone_dawn, stone_dusk = np.array([178, 160, 138.0]), np.array([82, 106, 142.0])
