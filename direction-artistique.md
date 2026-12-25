@@ -62,12 +62,13 @@ Sur la carte, le camp 1 est l'**Aube** (soleil, ordre et lumière) et le camp 2 
 
 ## Les spectateurs de l'arène 3v3
 
-**À remplacer** (Lionnel, 2026-12-25 : ils ne vont plus avec les nouveaux combattants). Propositions, à choisir, dans
-`~/devProject/tripo-out/spectateurs/planches-2/` ; ces civils pourront inspirer de futurs combattants :
-- Aube : Nuées, Tournesols, Cloches, Rosée, Pains (`aube-1.jpg`) ; Porcelaines, Montgolfières, Moulins à vent de papier, Miels,
-  Origamis (`aube-2.jpg`) ;
-- Crépuscule : Ombres, Lunes, Lampions, Réverbères, Braises (`crepuscule-1.jpg`) ; Géodes, Champignons lumineux, Citrouilles,
-  Masques, Encres (`crepuscule-2.jpg`).
+**À remplacer** (Lionnel, 2026-12-25 : ils ne vont plus avec les nouveaux combattants). Ces civils pourront inspirer de futurs
+combattants. Planches dans `~/devProject/tripo-out/spectateurs/planches-2/`.
+- **Retenus** : Nuées et Porcelaine (celle de la Lame) pour l'Aube, Ombres pour le Crépuscule.
+- **Proposés, à choisir** : Marbre, Rayons, Soie, Givre, Bronze doré (`aube-3.jpg`) ; Obsidienne, Brume, Éclipse, Masques d'argent,
+  Cendre (`crepuscule-3.jpg`).
+- **Ce qui plaît** : un corps et un visage humains, une peau et des cheveux faits d'une seule matière. Les premières propositions (objets,
+  plantes ou aliments à la place de la tête) sont écartées.
 
 Ce qui suit décrit les spectateurs actuels.
 
