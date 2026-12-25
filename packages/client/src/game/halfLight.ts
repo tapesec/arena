@@ -1,4 +1,5 @@
 import type { Material } from "@babylonjs/core/Materials/material";
+import type { MaterialDefines } from "@babylonjs/core/Materials/materialDefines";
 import { MaterialPluginBase } from "@babylonjs/core/Materials/materialPluginBase";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import type { UniformBuffer } from "@babylonjs/core/Materials/uniformBuffer";
@@ -21,6 +22,8 @@ export interface HalfGrade {
   night?: { dawn: number; dusk: number };
   // The stands of the arena (see STANDS): where they begin across the arena, a stadium stretched along the axis (m).
   stands?: { from: number; to: number; stretch: number };
+  // In play: the awnings close to the camera dissolve (see NEAR_AWNINGS_CODE); the editor shows them all.
+  nearCut?: boolean;
 }
 
 // The picture as a whole (decided on 2026-12-23), worked out in the materials rather than by a pass over the screen,
@@ -143,17 +146,20 @@ if (halfStands.y > 0.0 && halfWind > 0.5) {
 }
 `;
 
-// GLSL: the awnings on the side of the camera, great flat cloths over a corner of the picture, and what holds them, dissolve in a fine
+// GLSL: the awnings on the side of the camera, great flat cloths over a corner of the picture, dissolve with what holds them, in a fine
 // pattern (no transparency to sort). How near is told as a share of the distance of the camera to the ground it looks at,
-// so that the zoom changes nothing.
+// so that the zoom changes nothing. Only in play, and only in the shader of these materials: a discard costs phones the
+// early depth test.
 const NEAR_AWNINGS_CODE = `
-if (halfStands.y > 0.0 && halfSpared < 0.001 && vPositionW.y > 6.55 && abs(vPositionW.x) > 7.0 && abs(vPositionW.z) > 6.0 && distance(abs(vPositionW.xz), vec2(6.56, 28.24)) > 3.2) {
+#ifdef HALF_NEAR_CUT
+if (halfStands.y > 0.0 && vPositionW.y > 6.55 && abs(vPositionW.x) > 7.0 && abs(vPositionW.z) > 6.0 && distance(abs(vPositionW.xz), vec2(6.56, 28.24)) > 3.2) {
   float halfNear = distance(vEyePosition.xyz, vPositionW) * 0.7 / max(vEyePosition.y, 1.0);
   vec2 halfCell = mod(floor(gl_FragCoord.xy), 4.0);
   vec2 halfPair = mod(halfCell, 2.0);
   float halfGrain = (mod(2.0 * halfPair.x + 3.0 * halfPair.y, 4.0) * 4.0 + mod(2.0 * floor(halfCell.x * 0.5) + 3.0 * floor(halfCell.y * 0.5), 4.0) + 0.5) / 16.0;
   if (smoothstep(0.76, 0.84, halfNear) < halfGrain) discard;
 }
+#endif
 `;
 
 // GLSL: the same for a PBR material, which may be a character's (halfSpared and halfEdge at 0 otherwise).
@@ -164,7 +170,7 @@ finalColor.rgb *= mix(halfLit, max(halfLit, vec3(1.0)), halfSpared);
 // The foot of the walls of the arena, less lit than their top (the sand has its own dark along them, see arenaLight.ts).
 if (halfStands.y > 0.0 && halfSpared < 0.001) {
   float halfOut = length(vec2(dot(vPositionW.xz, vec2(-halfAxis.y, halfAxis.x)), max(abs(dot(vPositionW.xz, halfAxis.xy)) - halfStands.z, 0.0)));
-  finalColor.rgb *= mix(vec3(1.0), mix(vec3(0.6, 0.56, 0.7), vec3(1.0), smoothstep(-0.2, 2.2, vPositionW.y)), step(halfStands.x - 1.2, halfOut));
+  finalColor.rgb *= mix(vec3(1.0), mix(vec3(0.6, 0.56, 0.7), vec3(1.0), smoothstep(-0.2, 2.2, vPositionW.y)), smoothstep(halfStands.x - 1.9, halfStands.x - 0.5, halfOut));
 }
 ${lookCode("finalColor", "(1.0 - step(0.001, halfSpared))")}
 #ifdef NORMAL
@@ -182,16 +188,23 @@ const MODEL_UNIFORMS = [
   { name: "halfWind", size: 1, type: "float" },
 ];
 
+// The awnings, their gallows and fittings, and the arcades that hold them, by the names of their materials in the kit of the arena.
+const NEAR_CUT = /^(cloth_.*|wood|iron|gold|silver|stone.*)$/;
+
 class HalfLightPlugin extends MaterialPluginBase {
   constructor(
     material: Material,
     private grade: HalfGrade,
   ) {
     // After the toon test style (200), so its bands are taken before the grade.
-    super(material, "HalfLight", 250, undefined, true, true);
+    super(material, "HalfLight", 250, { HALF_NEAR_CUT: false }, true, true);
     // Not carried by a clone (Babylon would look for the class by its name, and fail): the clone, a new material of the
     // scene, is graded again by enableHalfLight.
     this.doNotSerialize = true;
+  }
+
+  override prepareDefines(defines: MaterialDefines) {
+    defines.HALF_NEAR_CUT = !!this.grade.nearCut && NEAR_CUT.test(this._material.name);
   }
 
   // What the wind does to this material (see WIND_CODE), by its name in the kit of the arena.

@@ -198,7 +198,7 @@ class GroundPaintPlugin extends MaterialPluginBase {
         { name: "groundLampColors", size: 4, type: "vec4", arraySize: GROUND_LAMPS },
         { name: "zoneAxis", size: 4, type: "vec4" },
         { name: "groundClip", size: 4, type: "vec4" },
-        { name: "groundFloor", size: 4, type: "vec4" },
+        { name: "groundFloor", size: 2, type: "vec2" },
         { name: "groundHole", size: 4, type: "vec4" },
         { name: "groundHoleAxis", size: 4, type: "vec4" },
         { name: "zoneCuts", size: 4, type: "vec4" },
@@ -207,7 +207,7 @@ class GroundPaintPlugin extends MaterialPluginBase {
         { name: "zoneTint2", size: 4, type: "vec4" },
         ...HALF_GRADE_UNIFORMS,
       ],
-      fragment: `uniform vec4 groundPaintInfo;\nuniform vec4 groundBrush;\nuniform vec4 groundTiles0;\nuniform vec4 groundTiles1;\nuniform vec4 groundLamps[${GROUND_LAMPS}];\nuniform vec4 groundLampColors[${GROUND_LAMPS}];\nuniform vec4 zoneAxis;\nuniform vec4 groundClip;\nuniform vec4 groundFloor;\nuniform vec4 groundHole;\nuniform vec4 groundHoleAxis;\nuniform vec4 zoneCuts;\nuniform vec4 zoneTint0;\nuniform vec4 zoneTint1;\nuniform vec4 zoneTint2;\n${HALF_GRADE_UNIFORM_DECLARATIONS}`,
+      fragment: `uniform vec4 groundPaintInfo;\nuniform vec4 groundBrush;\nuniform vec4 groundTiles0;\nuniform vec4 groundTiles1;\nuniform vec4 groundLamps[${GROUND_LAMPS}];\nuniform vec4 groundLampColors[${GROUND_LAMPS}];\nuniform vec4 zoneAxis;\nuniform vec4 groundClip;\nuniform vec2 groundFloor;\nuniform vec4 groundHole;\nuniform vec4 groundHoleAxis;\nuniform vec4 zoneCuts;\nuniform vec4 zoneTint0;\nuniform vec4 zoneTint1;\nuniform vec4 zoneTint2;\n${HALF_GRADE_UNIFORM_DECLARATIONS}`,
     };
   }
 
@@ -236,7 +236,7 @@ class GroundPaintPlugin extends MaterialPluginBase {
     z.tints.forEach((t, i) => uniformBuffer.updateFloat4(`zoneTint${i}`, t[0], t[1], t[2], 1));
     bindHalfGrade(uniformBuffer, this.grade);
     const floor = this.floor;
-    uniformBuffer.updateFloat4("groundFloor", floor?.texture.isReady() ? 1 : 0, 0, 0, floor?.light?.isReady() ? 1 : 0);
+    uniformBuffer.updateFloat2("groundFloor", floor?.texture.isReady() ? 1 : 0, floor?.light?.isReady() ? 1 : 0);
     if (floor) {
       uniformBuffer.setTexture(FLOOR_SAMPLER, floor.texture);
       uniformBuffer.setTexture(LIGHT_SAMPLER, floor.light?.isReady() ? floor.light : floor.texture);
@@ -278,6 +278,7 @@ class GroundPaintPlugin extends MaterialPluginBase {
 export class GroundPaintMaterial {
   readonly material: StandardMaterial;
   private plugin: GroundPaintPlugin;
+  private loadLayers: () => Texture[];
 
   constructor(scene: Scene, size: number, side: number, layers: string[], mix: [Uint8Array, Uint8Array]) {
     const known = layers.map((id) => {
@@ -297,7 +298,8 @@ export class GroundPaintMaterial {
       texture.wrapU = texture.wrapV = Texture.CLAMP_ADDRESSMODE;
       return texture;
     });
-    this.plugin.layers = known.map((t) => new Texture(assetUrl(`models/ground/${t.file}`), scene));
+    this.loadLayers = () => known.map((t) => new Texture(assetUrl(`models/ground/${t.file}`), scene));
+    this.plugin.layers = this.loadLayers();
   }
 
   // Light of the two halves of a sky arena (see halfLight.ts): the object is kept and read at each frame.
@@ -341,7 +343,10 @@ export class GroundPaintMaterial {
       this.plugin.floor = null;
       known?.texture.dispose();
       known?.light?.dispose();
-      if (known) this.plugin.markAllDefinesAsDirty();
+      if (known) {
+        this.plugin.layers = this.loadLayers();
+        this.plugin.markAllDefinesAsDirty();
+      }
       return;
     }
     const { baked } = shape;
@@ -350,7 +355,11 @@ export class GroundPaintMaterial {
     const light = known?.light ?? (baked ? new Texture(ARENA_LIGHT_URL, scene, true, false) : null);
     if (light) light.wrapU = light.wrapV = Texture.CLAMP_ADDRESSMODE;
     this.plugin.floor = { texture: known?.texture ?? createArenaFloor(scene), light };
-    if (!known) this.plugin.markAllDefinesAsDirty();
+    if (known) return;
+    // The painting takes the place of the layers: not kept in memory.
+    for (const layer of this.plugin.layers) layer.dispose();
+    this.plugin.layers = [];
+    this.plugin.markAllDefinesAsDirty();
   }
 
   // Pit of a trapdoor: no ground over this rectangle (its length along (ux, uz)); null: none.

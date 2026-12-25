@@ -715,6 +715,7 @@ export class MapStage {
       this.skyArena = createSkyArena(this.scene);
       this.skyArena.setAxis(this.starts[0], this.starts[1]);
       this.halfGrade.axis = this.skyAxis();
+      this.halfGrade.nearCut = this.viewer;
       this.stopHalfLight = enableHalfLight(this.scene, this.halfGrade);
       this.skyArena.setEdge(map.size, (x, z) => mapHeight(grids, x, z), this.platformShape());
       // Overview of the whole platform from the side: the day on one hand, the night on the other.

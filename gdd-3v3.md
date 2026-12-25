@@ -57,7 +57,7 @@ totale à un autre joueur, rythme lent).
   Au pied des murs (`game/arenaDressing.ts`, sans collision, à l'essai) : pierres éboulées partout, lierre fleuri et herbes
   sèches côté Aube, lianes et cristaux côté Crépuscule. Les tentures et les auvents bougent sous un vent léger ; les auvents
   du premier plan s'effacent devant la caméra (`game/halfLight.ts`).
-  Le sable du Crépuscule a sa propre couleur, un gris mauve (avant, un rouge sombre qui se confondait avec les murs) ;
+  Le sable du Crépuscule a sa propre couleur, un gris bleuté (avant, un rouge sombre qui se confondait avec les murs) ;
   la nuit est un peu moins noire, et les ombres sur le sable sont plus claires et violettes, pour que celle de la grille
   attire moins l'œil (2026-12-25, à l'essai).
   Réglage « Score » dans l'éditeur de carte (arène 3v3) pour juger les trois cas.

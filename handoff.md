@@ -92,6 +92,7 @@
     appels de dessin, rien à publier sur le CDN), vent dans les tentures et les auvents, auvents du premier plan estompés
     (`halfLight.ts` : les tissus sont reconnus au nom de leur matériau, `cloth_*`, et à leur place : **une tenture déplacée ou
     ajoutée ne bougera pas** tant que `WIND_CODE` ne la connaît pas) ;
+  - connu : quand un mur devient transparent devant le joueur, le lierre et les tentures restent opaques ;
   - restent : public allégé (environ 150 000 triangles à l'écran dans une vue de jeu, contre 60 000 pour le décor bâti ; demande
     de régénérer et de publier des modèles), variantes de mur, mesure sur téléphone.
 

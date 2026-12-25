@@ -22,13 +22,13 @@ baseColor.rgb = mix(vec3(0.76, 0.68, 0.58), texture2D(groundFloorMap, vPositionW
 `;
 
 // GLSL, on the lit color of the ground: the shadow and the hidden sky of the fixed decor (see arenaLight.ts), drawn
-// over the area HALF_X by HALF_Z of scripts/bake-arena-light.py; groundFloor.w is 0 until the picture is there,
+// over the area HALF_X by HALF_Z of scripts/bake-arena-light.py; groundFloor.y is 0 until the picture is there,
 // groundHoleAxis.z how far the shadow of the gates has slid away from Dawn (m). The live shadows, those of the fighters, are
 // already in the color.
 export const ARENA_LIGHT_CODE = `
 {
-  vec2 gfLight = mix(vec2(1.0), texture2D(groundLightMap, vPositionW.xz / vec2(40.0, 56.0) + 0.5).rg, groundFloor.w);
-  float gfGate = mix(1.0, texture2D(groundLightMap, vec2(vPositionW.x, vPositionW.z + groundHoleAxis.z) / vec2(40.0, 56.0) + 0.5).b, groundFloor.w);
+  vec2 gfLight = mix(vec2(1.0), texture2D(groundLightMap, vPositionW.xz / vec2(40.0, 56.0) + 0.5).rg, groundFloor.y);
+  float gfGate = mix(1.0, texture2D(groundLightMap, vec2(vPositionW.x, vPositionW.z + groundHoleAxis.z) / vec2(40.0, 56.0) + 0.5).b, groundFloor.y);
   color.rgb *= mix(vec3(0.52, 0.52, 0.72), vec3(1.0), min(gfLight.r, mix(0.3, 1.0, gfGate))) * mix(vec3(0.42, 0.38, 0.52), vec3(1.0), gfLight.g);
 }
 `;

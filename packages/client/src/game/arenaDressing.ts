@@ -166,7 +166,7 @@ function block(shapes: Shapes, random: Random, x: number, z: number, size: numbe
     }
   }
   const [a, b, c, d, e, f, g, h] = corners;
-  // Faces wound outwards; the top paler, as the coping of the walls.
+  // The top paler, as the coping of the walls.
   shapes.quad(e, h, g, f, color, 1.25);
   shapes.quad(a, e, f, b, color);
   shapes.quad(b, f, g, c, color, 0.9);
@@ -236,7 +236,7 @@ function crystal(shapes: Shapes, random: Random, x: number, z: number, nx: numbe
   for (let k = 0; k < 6; k++) {
     // A shade for each facet: read as cut, whatever the light.
     const light = [1.3, 0.8, 1.05, 0.65, 1.15, 0.75][k];
-    shapes.quad(ring(-0.05, 0.8, k), ring(shoulder, 1, k), ring(shoulder, 1, k + 1), ring(-0.05, 0.8, k + 1), color, light);
-    shapes.triangle(ring(shoulder, 1, k), tip, ring(shoulder, 1, k + 1), color, light * 1.35);
+    shapes.quad(ring(-0.05, 0.8, k), ring(-0.05, 0.8, k + 1), ring(shoulder, 1, k + 1), ring(shoulder, 1, k), color, light);
+    shapes.triangle(ring(shoulder, 1, k), ring(shoulder, 1, k + 1), tip, color, light * 1.35);
   }
 }
