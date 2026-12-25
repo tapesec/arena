@@ -62,6 +62,15 @@ Sur la carte, le camp 1 est l'**Aube** (soleil, ordre et lumière) et le camp 2 
 
 ## Les spectateurs de l'arène 3v3
 
+**À remplacer** (Lionnel, 2026-12-25 : ils ne vont plus avec les nouveaux combattants). Propositions, à choisir, dans
+`~/devProject/tripo-out/spectateurs/planches-2/` ; ces civils pourront inspirer de futurs combattants :
+- Aube : Nuées, Tournesols, Cloches, Rosée, Pains (`aube-1.jpg`) ; Porcelaines, Montgolfières, Moulins à vent de papier, Miels,
+  Origamis (`aube-2.jpg`) ;
+- Crépuscule : Ombres, Lunes, Lampions, Réverbères, Braises (`crepuscule-1.jpg`) ; Géodes, Champignons lumineux, Citrouilles,
+  Masques, Encres (`crepuscule-2.jpg`).
+
+Ce qui suit décrit les spectateurs actuels.
+
 Choix de décembre 2026, d'après trois planches de concepts (une pour l'Aube, deux pour le Crépuscule). Les planches sont gardées dans `~/devProject/tripo-out/spectateurs/planches/` (`aube.jpg`, `crepuscule-nuit.jpg`, `crepuscule-sauvage.jpg`). Les gradins de l'arène des dieux accueillent des **civils des deux camps** : même style et mêmes proportions que les combattants, mais **habits de tous les jours**, sans arme, armure ni casque.
 
 Principe de fabrication : **un personnage de base par peuple**, puis on fait seulement **varier les tenues et la corpulence** (gros, maigres, grands, petits, enfants). Un peuple se reconnaît à sa tête et à sa peau, pas à son costume.

@@ -66,6 +66,10 @@ totale à un autre joueur, rythme lent).
   Rien ne bouge au vent, ni tentures ni auvents (décision 2026-12-25). Les auvents, leurs poteaux et leurs pointes sont peints
   eux aussi (`game/arenaAwnings.ts`, image faite par `scripts/paint-arena-awnings.py`) ; ceux du premier plan s'effacent
   devant la caméra (`game/halfLight.ts`).
+  La pierre est peinte à la main elle aussi (2026-12-25, à l'essai). Murs, gradins et escaliers restent **sobres**, pour la lecture des
+  combats (`game/arenaStone.ts`, `scripts/paint-arena-stone.py`). La richesse va aux piliers, aux arches des portes, aux
+  braseros et aux deux statues (`game/arenaCarvings.ts`, `scripts/paint-arena-carvings.py`) : soleils levants et or
+  côté Aube, phases de lune et étoiles d'argent côté Crépuscule ; les clés de voûte portent les deux emblèmes, coupés par la frontière.
   Le sable du Crépuscule a sa propre couleur, un gris bleuté (avant, un rouge sombre qui se confondait avec les murs) ;
   la nuit est un peu moins noire, et les ombres sur le sable sont plus claires et violettes, pour que celle de la grille
   attire moins l'œil (2026-12-25, à l'essai).

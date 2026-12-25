@@ -3,9 +3,9 @@ import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
-import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
+import { type Area, type Corner, Faces, type Shade } from "./arenaFaces";
 
 // The awnings over the stands of the 3v3 arena and what holds them (gallows, crossbeams, spikes), painted by hand
 // (2026-12-25): one picture for all, made by scripts/paint-arena-awnings.py, so one draw once merged with the decor. They
@@ -25,8 +25,7 @@ const FALL = 1.115;
 const POST = 2.67;
 const ARM = 0.97;
 
-// Places in the picture, in its pixels: x, y, width, height.
-type Area = [number, number, number, number];
+// Places in the picture.
 const CLOTHS = ["Toile_Blanche", "Toile_Or", "Toile_Violette", "Toile_Bleue"];
 const SPIKES = ["Pointe_Or", "Pointe_Argent"];
 const IRON: Area = [302, 878, 92, 140];
@@ -35,7 +34,6 @@ const WOOD_LENGTH = 3.6;
 
 // Multiplied to the picture: the stands are graded darker and duller than the sand (see STANDS in halfLight.ts), what
 // crowns them must still shine.
-type Shade = [number, number, number];
 const ABOVE: Shade = [1.5, 1.45, 1.4];
 const UNDER: Shade = [0.7, 0.58, 0.8];
 const SHINE: Shade[] = [[1.9, 1.6, 1.1], [1.6, 1.6, 1.7]];
@@ -85,61 +83,12 @@ export function createArenaAwnings(scene: Scene): ArenaAwnings {
 }
 
 function build(piece: string): Faces {
-  const faces = new Faces();
+  const faces = new Faces(PICTURE, PICTURE);
   if (CLOTHS.includes(piece)) cloth(faces, CLOTHS.indexOf(piece));
   else if (SPIKES.includes(piece)) spike(faces, SPIKES.indexOf(piece));
   else if (piece === "Potence") gallows(faces);
   else crossbeam(faces);
   return faces;
-}
-
-interface Corner {
-  at: Vector3;
-  // In the picture, in its pixels.
-  u: number;
-  v: number;
-  normal?: Vector3;
-}
-
-// Triangles seen from one side. Axes of the anchor: y up, z towards the sand.
-class Faces {
-  private positions: number[] = [];
-  private normals: number[] = [];
-  private uvs: number[] = [];
-  private colors: number[] = [];
-
-  // A flat face, or one with a normal at each corner, that looks towards out; shade: multiplied to the picture.
-  face(corners: Corner[], out: Vector3, shade: Shade = [1, 1, 1]) {
-    for (let i = 1; i + 1 < corners.length; i++) {
-      let [a, b, c] = [corners[0], corners[i], corners[i + 1]];
-      // (The engine shows the side this product points to.)
-      let flat = Vector3.Cross(a.at.subtract(b.at), c.at.subtract(b.at));
-      if (flat.lengthSquared() < 1e-12) continue;
-      if (Vector3.Dot(flat, out) < 0) {
-        [b, c] = [c, b];
-        flat = flat.negate();
-      }
-      flat.normalize();
-      for (const { at, u, v, normal } of [a, b, c]) {
-        this.positions.push(at.x, at.y, at.z);
-        const n = normal ?? flat;
-        const side = Vector3.Dot(n, flat) < 0 ? -1 : 1;
-        this.normals.push(n.x * side, n.y * side, n.z * side);
-        this.uvs.push(u / PICTURE, v / PICTURE);
-        this.colors.push(...shade, 1);
-      }
-    }
-  }
-
-  toData(): VertexData {
-    const data = new VertexData();
-    data.positions = this.positions;
-    data.normals = this.normals;
-    data.uvs = this.uvs;
-    data.colors = this.colors;
-    data.indices = Array.from({ length: this.positions.length / 3 }, (_, i) => i);
-    return data;
-  }
 }
 
 // How far the valance comes down: four scallops (the script paints its cord along the same line).

@@ -31,6 +31,8 @@ export interface MergeItem {
   // Added to where its parts of this material read their picture, across (whole turns: a picture that holds several, see
   // arenaStone.ts).
   shift?: (material: Material) => number;
+  // Whether its parts of this material are painted in their own colors: color is left out.
+  untinted?: (material: Material) => boolean;
 }
 
 interface Piece {
@@ -120,7 +122,7 @@ export function mergeStaticDecor(
       const key = `${material.uniqueId}|${source.sideOrientation}|${source.isVerticesDataPresent(VertexBuffer.UVKind) ? 1 : 0}|${item.castsShadow ? 1 : 0}|${cx},${cz}`;
       let group = groups.get(key);
       if (!group) groups.set(key, (group = { material, side: source.sideOrientation, casts: item.castsShadow, pieces: [] }));
-      const piece: Piece = { source, world: mesh.computeWorldMatrix(true).clone(), color: item.color, tag: item.tag, shift: item.shift?.(material) ?? 0 };
+      const piece: Piece = { source, world: mesh.computeWorldMatrix(true).clone(), color: item.untinted?.(material) ? [1, 1, 1] : item.color, tag: item.tag, shift: item.shift?.(material) ?? 0 };
       group.pieces.push(piece);
       if (item.tag) {
         const box = mesh.getBoundingInfo().boundingBox;

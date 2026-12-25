@@ -1,4 +1,4 @@
-# Brushes shared by the painters of the 3v3 arena's cloths (paint-arena-drapes.py, paint-arena-awnings.py): numpy only.
+# Brushes shared by the painters of the 3v3 arena (paint-arena-drapes.py, -awnings.py, -stone.py, -carvings.py): numpy only.
 import math
 import numpy as np
 

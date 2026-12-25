@@ -1,6 +1,6 @@
-// Second half of scripts/bake-arena-light.py, scripts/paint-arena-floor.py, paint-arena-drapes.py, paint-arena-awnings.py
-// and paint-arena-stone.py: packs the raw
-// pictures they left, one or several, into the game's sources.
+// Second half of scripts/bake-arena-light.py, scripts/paint-arena-floor.py, paint-arena-drapes.py, paint-arena-awnings.py,
+// paint-arena-stone.py and paint-arena-carvings.py: packs the raw pictures they left, one or several, into the game's
+// sources.
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -18,6 +18,7 @@ const AWNINGS = path.join(tmpdir(), "arena-awnings.raw");
 const PICTURES = [
   { from: "arena-stone", to: "arenaStone", painted: [2048, 1024], packed: [1536, 768] },
   { from: "arena-slab", to: "arenaSlab", painted: [512, 512], packed: [512, 512] },
+  { from: "arena-carvings", to: "arenaCarvings", painted: [3072, 2048], packed: [1536, 1024] },
 ].map((picture) => ({ ...picture, file: path.join(tmpdir(), `${picture.from}.raw`) }));
 if (![LIGHT, FLOOR, DRAPES, AWNINGS, ...PICTURES.map(({ file }) => file)].some((file) => existsSync(file))) throw new Error("nothing to pack: run one of the Blender scripts first");
 

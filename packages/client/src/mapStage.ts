@@ -51,6 +51,7 @@ import { CharacterAssets } from "./game/characterAssets";
 import { applyBankLight, BANK, bankAt, computeBanks } from "./bankLighting";
 import { HOUR_SUNSET, LEVEL_HOURS, applySkyArenaLight, darkness, hourGrade, type SkyHours } from "./game/skyHour";
 import { type ArenaAwnings, createArenaAwnings, isPaintedAwning } from "./game/arenaAwnings";
+import { type ArenaCarvings, createArenaCarvings, isCarved, isCarving, keptByCarving } from "./game/arenaCarvings";
 import { type ArenaStone, createArenaStone, stoneTurn } from "./game/arenaStone";
 import { type ArenaDrapes, createArenaDrapes, PAINTED_DRAPES } from "./game/arenaDrapes";
 import { enableHalfLight, type HalfGrade } from "./game/halfLight";
@@ -483,6 +484,7 @@ export class MapStage {
   private drapes: ArenaDrapes | null = null;
   private awnings: ArenaAwnings | null = null;
   private stone: ArenaStone | null = null;
+  private carvings: ArenaCarvings | null = null;
   private trapSand: TrapSand | null = null;
   private trapChain: { stop(): void } | null = null;
   // Gates of the starting pens (decors that are hauled up): whether they are asked open, how far they are (0 down,
@@ -774,7 +776,7 @@ export class MapStage {
       // A drape hung on the wall of the track fades with it.
       const bearer = /\/Drape_/.test(object.asset) ? this.wallBehind(object) : object;
       const tag = bearer && fades(bearer) ? faderKey(bearer) : undefined;
-      items.push({ meshes: anchor.getChildMeshes(false), x: object.x, z: object.z, color: decorColor(object.shade ?? 1, object.tint), castsShadow: this.casts(anchor, object), tag, shift: this.stone ? (material) => stoneTurn(object.id, material) : undefined });
+      items.push({ meshes: anchor.getChildMeshes(false), x: object.x, z: object.z, color: decorColor(object.shade ?? 1, object.tint), castsShadow: this.casts(anchor, object), tag, shift: this.stone ? (material) => stoneTurn(object.id, material) : undefined, untinted: isCarving });
     }
     // The dressing of a sky arena, each part with the wall or the seats that carry it.
     for (const { key, mesh } of this.dressing?.parts ?? []) items.push({ meshes: [mesh], x: 0, z: 0, color: [1, 1, 1], castsShadow: false, tag: key || undefined });
@@ -3111,6 +3113,11 @@ export class MapStage {
       for (const mesh of anchor.getChildMeshes(false)) mesh.dispose();
       (this.awnings ??= createArenaAwnings(this.scene)).hang(object.asset, anchor);
     }
+    // So are its pillars, the surrounds of its gates, its braziers and its statues; the grilles and the blocks of the gates stay.
+    if (this.map?.skyArena && isCarved(object.asset)) {
+      for (const mesh of anchor.getChildMeshes(false)) if (!keptByCarving(object.asset, mesh.material?.name ?? "")) mesh.dispose();
+      (this.carvings ??= createArenaCarvings(this.scene)).hang(object.asset, anchor, object.z < 0);
+    }
     const meshes = anchor.getChildMeshes(false);
     for (const mesh of meshes) {
       // En jeu, les décors ne se choisissent pas à la souris (pas de recherche inutile à chaque clic).
@@ -4742,6 +4749,7 @@ export class MapStage {
     this.drapes?.dispose();
     this.awnings?.dispose();
     this.stone?.dispose();
+    this.carvings?.dispose();
     this.bossHandle = null;
     this.disposed = true;
     this.trapChain?.stop();
