@@ -98,7 +98,7 @@
   - lot 6, fait, à l'essai (2026-12-25) : détails racontés, chacun à une place choisie (`arenaStories.ts`, liste en tête de
     fichier ; pas dans le sable dans `paint-arena-floor.py`) ;
   - tentures peintes, à l'essai (2026-12-25) : une image pour les six que la caméra regarde (`arenaDrapes.ts`, repérées par
-    leur identifiant sur la carte ; `paint-arena-drapes.py` puis `pack-arena-light.mts`) ; ni vent ni plis calculés ;
+    leur identifiant sur la carte : une tenture dupliquée ou ajoutée garde le modèle simple ; `paint-arena-drapes.py` puis `pack-arena-light.mts`) ; ni vent ni plis calculés ;
   - plus tard (vu avec Lionnel le 2026-12-25) : « Jouer » dans l'éditeur de carte prendrait le rendu du jeu (ombres précalculées,
     auvents estompés), sauf si un décor a bougé depuis le dernier calcul ; l'édition garde les ombres en direct ;
   - restent : public allégé (environ 150 000 triangles à l'écran dans une vue de jeu, contre 60 000 pour le décor bâti ; demande

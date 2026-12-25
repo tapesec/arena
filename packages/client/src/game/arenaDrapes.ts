@@ -23,7 +23,9 @@ const SCALE = 1.5;
 // What the mesh covers: the cloth ends inside, cut out by the picture.
 const HALF = 0.55;
 const COLUMNS = 14;
-const ROWS = [-0.79, -0.4, -0.06, 0, ...Array.from({ length: 12 }, (_, i) => ((i + 1) / 12) * 3.06)];
+// (BEND: past the lip of the coping, which would show through a cloth that fell before it.)
+const BEND = -0.02;
+const ROWS = [-0.79, -0.4, -0.06, BEND, 0, ...Array.from({ length: 12 }, (_, i) => ((i + 1) / 12) * 3.06)];
 
 export interface ArenaDrapes {
   // Hangs one of the six (its rank) under its anchor.
@@ -81,7 +83,7 @@ function cloth(rank: number): VertexData {
       // The long folds of the picture.
       const seed = rank + 1;
       const fold = Math.sin(2 * Math.PI * (2.5 * (across / 1.08 + 0.5) + 0.13 * Math.sin(2.2 * fall + seed)) + 1.7 * seed);
-      const out = down < 0 ? 0.1 + down : 0.14 + 0.05 * fall * (1 + fold) + 0.03 * Math.sin(Math.min(1, fall) * Math.PI);
+      const out = down === BEND ? 0.128 : down < 0 ? 0.1 + down : 0.14 + 0.05 * fall * (1 + fold) + 0.03 * Math.sin(Math.min(1, fall) * Math.PI);
       // (Seen from the sand, the left of the picture is on the side of +x.)
       positions.push(-across / SCALE, (down < 0 ? 0.021 : -0.042 - down) / SCALE, out / SCALE);
       uvs.push((rank + across / WIDE + 0.5) / PAINTED_DRAPES.length, (down - TOP) / (BOTTOM - TOP));
