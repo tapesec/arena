@@ -2419,7 +2419,7 @@ export class MapStage {
       this.shadows.fitTo({ center, ux: platform.ux, uz: platform.uz, along: platform.stretch + platform.radius, across: platform.radius, height: SHADED_HEIGHT });
     } else this.shadows.fitTo(null);
     // Its floor: the emblem around the middle, the sand drifted against the walls of the track.
-    this.groundMaterial?.setFloor(platform && { walls: platform.radius - STANDS_INSET, stretch: platform.stretch });
+    this.groundMaterial?.setFloor(platform && { walls: platform.radius - STANDS_INSET, stretch: platform.stretch, baked: this.viewer });
   }
 
   // Sky arena: the ground of the half under the night sky (that of the second start) has a sand of its own
@@ -3070,6 +3070,8 @@ export class MapStage {
   // Sky arena: what stands behind the stands (statues, pillars, awnings, outer wall) casts no shadow. The low sun laid
   // them in great blocks across the sand, over the emblem and the fighters (2026-12-23).
   private casts(anchor: TransformNode, object: MapObject): boolean {
+    // In game the shadows of its decors are drawn on the sand (see arenaLight.ts).
+    if (this.viewer && this.map?.skyArena) return false;
     return !this.behindStands(object) && castsShadow(anchor);
   }
 
@@ -3190,6 +3192,7 @@ export class MapStage {
       const frame = anchor?.getChildren((node) => node.name === "frame", true)[0] as TransformNode | undefined;
       if (!object?.lift || !anchor || !frame) continue;
       frame.position.y = object.lift.height * eased;
+      this.groundMaterial?.setGatesRise(object.lift.height * object.scale * eased);
       if (object.lift.cap === undefined) continue;
       // What has gone wholly above the cap is no longer shown: the chains, wound in as the gate rises.
       const cap = anchor.getAbsolutePosition().y + object.lift.cap * object.scale - 0.01;

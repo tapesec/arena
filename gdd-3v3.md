@@ -57,7 +57,9 @@ totale à un autre joueur, rythme lent).
   la nuit est un peu moins noire, et les ombres sur le sable sont plus claires et violettes, pour que celle de la grille
   attire moins l'œil (2026-12-25, à l'essai).
   Réglage « Score » dans l'éditeur de carte (arène 3v3) pour juger les trois cas.
-  Le mur, la grille et les combattants projettent leur ombre sur le sable ; le décor derrière les gradins, non : ses
+  L'ombre des murs, du portique et de la grille est calculée d'avance, avec des bords doux, comme l'assombrissement du sable
+  au pied des murs (`scripts/bake-arena-light.py`) ; celle de la grille glisse quand elle monte. Seuls les combattants ont une
+  ombre en direct (2026-12-25, à l'essai). Le décor derrière les gradins ne projette rien : ses
   grands blocs sombres cachaient l'emblème (2026-12-23, à l'essai).
 - **Spectateurs** dans les gradins : civils des deux camps, voir `direction-artistique.md`.
 

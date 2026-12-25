@@ -79,10 +79,12 @@
 ## Essais d'image du 3v3 (2026-12-22 et 23)
 
 - **Décor du 3v3, lot 1 : couleurs et ombres, à l'essai** (2026-12-25, branche `arena-light`, pas poussée) : `DUSK_SAND`
-  (`mapStage.ts`), `GRADE_NIGHT` (`skyHour.ts`), `ARENA_SHADOW_FLOOR` (`groundPaintMaterial.ts`). Avant/après :
-  `~/devProject/tripo-out/decor-3v3/lumiere-avant-apres.jpg`. Suite proposée, après comparaison avec LoL :
-  - lot 2 : occlusion et ombres du décor fixe précalculées (possible : le soleil de la scène reste au couchant, seule la
-    teinte de chaque moitié change) ;
+  (`mapStage.ts`), `GRADE_NIGHT` (`skyHour.ts`), `ARENA_SHADOW_FLOOR` (`groundPaintMaterial.ts`). Avant/après
+  (lots 1 et 2) : `~/devProject/tripo-out/decor-3v3/lumiere-avant-apres.jpg`. Suite proposée, après comparaison avec LoL :
+  - lot 2, fait, à l'essai : ombres et occlusion du décor précalculées sur le sable (`arenaLight.webp`, 31 Ko, versionné) et pied
+    des murs assombri (`halfLight.ts`). **Un décor de l'arène déplacé : relancer `bake-arena-light.py` puis
+    `pack-arena-light.mts`** (un test échoue sinon ; une pièce remodelée, elle, n'est pas détectée). L'éditeur de carte garde les
+    ombres en direct. Effet voulu : un combattant n'est plus assombri dans l'ombre des murs ;
   - lot 3 : sol peint unique, à la place des vagues répétées ;
   - lot 4 : sable et dalles au pied des murs, variantes de mur, toiles qui bougent, auvents du premier plan estompés, public
     allégé (environ 150 000 triangles à l'écran dans une vue de jeu, contre 60 000 pour le décor bâti).

@@ -130,6 +130,11 @@ const MODEL_CODE = `
 float halfSide = smoothstep(-halfAxis.z, halfAxis.z, dot(vPositionW.xz, halfAxis.xy));
 vec3 halfLit = mix(halfDawn, halfDusk, halfSide);
 finalColor.rgb *= mix(halfLit, max(halfLit, vec3(1.0)), halfSpared);
+// The foot of the walls of the arena, less lit than their top (the sand has its own dark along them, see arenaLight.ts).
+if (halfStands.y > 0.0 && halfSpared < 0.001) {
+  float halfOut = length(vec2(dot(vPositionW.xz, vec2(-halfAxis.y, halfAxis.x)), max(abs(dot(vPositionW.xz, halfAxis.xy)) - halfStands.z, 0.0)));
+  finalColor.rgb *= mix(vec3(1.0), mix(vec3(0.6, 0.56, 0.7), vec3(1.0), smoothstep(-0.2, 2.2, vPositionW.y)), step(halfStands.x - 1.2, halfOut));
+}
 ${lookCode("finalColor", "(1.0 - step(0.001, halfSpared))")}
 #ifdef NORMAL
 if (halfEdge.x + halfEdge.y > 0.0) {
