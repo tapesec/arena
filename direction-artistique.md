@@ -65,6 +65,10 @@ Sur la carte, le camp 1 est l'**Aube** (soleil, ordre et lumière) et le camp 2 
 **À remplacer** (Lionnel, 2026-12-25 : ils ne vont plus avec les nouveaux combattants). Ces civils pourront inspirer de futurs
 combattants. Planches dans `~/devProject/tripo-out/spectateurs/`.
 - **Retenus** : Nuées et Porcelaine (celle de la Lame) pour l'Aube, Ombres pour le Crépuscule.
+- **Noms des peuples** (Lionnel, 2026-12-25). Aube : **Nuées** (cheveux de nuage), **Carats** (marchands chauves à la peau dorée),
+  **Mirages** (nomades aux voiles-miroirs). Crépuscule : **Ombres**, **Nightrunners** (contrebandiers à la peau verte). Le peuple de
+  porcelaine n'a qu'un nom de travail, les **Réparés** (2026-12-23), à confirmer. En anglais, Carats et Mirages ne changent pas ;
+  proposés, à confirmer : Cloudborn (Nuées), Shades (Ombres), the Mended (Réparés).
 - **Écartés** : les objets, plantes ou aliments à la place de la tête, puis les humains dont seule la matière change (Marbre, Éclipse…) :
   Lionnel les trouve trop proches de l'existant.
 - **Écartés aussi** : les créatures non humanoïdes de `planches-3/` (essaim, monolithes, fenêtres de ciel…). Lionnel veut des humanoïdes,
