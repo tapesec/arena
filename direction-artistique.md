@@ -64,8 +64,11 @@ Sur la carte, le camp 1 est l'**Aube** (soleil, ordre et lumière) et le camp 2 
 
 **Remplacés le 2026-12-25** par les six peuples ci-dessous (Aube : Nuées, Réparés, Carats, Mirages ; Crépuscule : Ombres,
 Nightrunners), **peints** et non modélisés : la caméra d'un match ne tourne jamais, chaque spectateur est donc une image dans son
-angle, avec une pose calme et une pose de fête (22 personnages, hommes, femmes et enfants). Fabrication : `recette-personnages.md`.
-- Assis par petits groupes d'un même peuple ; ils se balancent, sautent, lèvent les bras. Quand un combattant tombe, le camp qui
+angle. **Chacun est unique** : 74 personnages (hommes, femmes, enfants, vieillards), tous avec leurs habits, leurs accessoires
+(chapeaux, lunettes, foulards, livre, éventail, lanterne…) et trois attitudes : calme, et deux façons d'acclamer. Fabrication : `recette-personnages.md`.
+- Personne n'est assis deux fois dans le gradin que montre un match ; plutôt une place vide qu'un double.
+- Assis par petits groupes d'un même peuple. Ils se lèvent pour acclamer (certains restent assis), sautent, se balancent ou battent la
+  mesure ; entre deux exploits, quelques-uns se lèvent d'eux-mêmes. Quand un combattant tombe, le camp qui
   marque exulte, presque personne en face ; les voiles des Mirages s'ouvrent, les nuages des Nuées gonflent, la peau des
   Nightrunners et les yeux des Ombres s'éclairent (un peu plus la nuit aussi).
 - Plus grands que nature (28 %) et plus clairs que la pierre, pour être reconnus de loin, mais plus ternes que le sable.

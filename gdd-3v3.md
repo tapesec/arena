@@ -79,7 +79,7 @@ totale à un autre joueur, rythme lent).
   ombre en direct (2026-12-25, à l'essai). Le décor derrière les gradins ne projette rien : ses
   grands blocs sombres cachaient l'emblème (2026-12-23, à l'essai).
 - **Spectateurs** dans les gradins : six peuples peints (Nuées, Réparés, Carats, Mirages ; Ombres, Nightrunners), voir
-  `direction-artistique.md`. Quand un combattant tombe, c'est le camp adverse qui exulte.
+  `direction-artistique.md`. Quand un combattant tombe, c'est le camp adverse qui exulte : beaucoup se lèvent, chacun à sa façon.
 
 ## Salle d'attente
 

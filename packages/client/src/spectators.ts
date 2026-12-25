@@ -1,7 +1,7 @@
 // Spectators of a sky arena: civilians of the two camps in the stands, seated by small groups of one people. The camera
-// of a match never turns, so they are painted from its angle (scripts/pack-spectators.mjs) instead of modelled: two
-// poses each, calm and cheering, brought to life by swaying and jumping. The whole crowd is one mesh of two triangles
-// each and one draw call.
+// of a match never turns, so they are painted from its angle (scripts/pack-spectators.mjs) instead of modelled: three
+// attitudes each, all their own (calm, and two ways to cheer, most of them on their feet), brought to life by rising,
+// jumping, swaying and clapping. The whole crowd is one mesh of two triangles each and one draw call.
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { Constants } from "@babylonjs/core/Engines/constants";
 import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
@@ -25,12 +25,23 @@ interface Pose {
   width: number;
   height: number;
   foot: number;
+  // 1: standing.
+  up: number;
 }
 const ATLAS = atlasFile as Record<string, Pose[]>;
 
 // Share of its height below the edge of the seat (the legs), and how far in front of it the picture stands (m).
 const LEGS = 0.4;
 const FORWARD = 0.12;
+// Standing: in front of its seat, on the row below. Time to rise or sit down (s), and height at which the rise starts.
+const FORWARD_UP = 0.35;
+const RISE = 0.22;
+const CROUCHED = 0.75;
+// How much nearer to the camera than its place each picture is drawn (m), at the same spot of the screen: at the ends of
+// the stands the picture crosses the row sat on, whose stone would hide half of the legs.
+const NEARER = 0.9;
+// Share of the cheers in the last of its poses, an attitude nobody else has; for many, the second is only both arms up.
+const OWN_CHEER = 0.85;
 // Drawn larger than life and lighter than the stands around them (duller than the sand all the same, see STANDS in
 // game/halfLight.ts), so that each people is recognized from the camera of a match.
 const SIZE = 1.28;
@@ -45,6 +56,13 @@ const GLOW = 0.4;
 const GLOW_NIGHT = 0.6;
 const GLOW_CHEER = 1;
 
+// Ways to move while cheering.
+enum Move {
+  Jump,
+  Sway,
+  Beat,
+}
+
 interface Spectator extends Placed {
   poses: Pose[];
   // Its own rhythm: phase (0-1), size and shade.
@@ -54,6 +72,10 @@ interface Spectator extends Placed {
   // Time before it cheers (s, negative: not asked to), and time it still cheers (s).
   react: number;
   cheering: number;
+  // Pose shown, how far it has risen from its seat (0-1), and its way of moving in this cheer.
+  pose: number;
+  raised: number;
+  move: Move;
   // Time before it next cheers by itself (s).
   idle: number;
   // What its corners of the picture show: pose and side (-1: nothing written yet).
@@ -88,7 +110,10 @@ export class Spectators {
       shade: (0.88 + rand() * 0.12) * (placed.seat.camp === 1 ? DUSK_LIGHT : 1),
       react: -1,
       cheering: 0,
-      idle: 4 + rand() * 40,
+      pose: 0,
+      raised: 0,
+      move: Move.Jump,
+      idle: 2 + rand() * 40,
       drawn: -1,
     }));
     const picture = new Texture(PICTURE_URL, scene, false, false, Constants.TEXTURE_TRILINEAR_SAMPLINGMODE);
@@ -137,6 +162,12 @@ export class Spectators {
     }
   }
 
+  private start(spectator: Spectator, time: number) {
+    spectator.cheering = time;
+    spectator.pose = Math.random() < OWN_CHEER ? 2 : 1;
+    spectator.move = Math.floor(Math.random() * 3);
+  }
+
   // night: darkness of the half of Dusk (0-1).
   update(dt: number, night = 0) {
     this.time += dt;
@@ -154,13 +185,16 @@ export class Spectators {
       const { seat, poses, phase, size } = spectator;
       if (spectator.react >= 0) {
         spectator.react -= dt;
-        if (spectator.react < 0) spectator.cheering = 2.2 + Math.random() * 2.4;
-      } else if (spectator.cheering > 0) spectator.cheering -= dt;
-      else {
+        if (spectator.react < 0) this.start(spectator, 2.4 + Math.random() * 3);
+      } else if (spectator.cheering > 0) {
+        spectator.cheering -= dt;
+        if (spectator.cheering <= 0) spectator.pose = 0;
+      } else {
         spectator.idle -= dt;
         if (spectator.idle < 0) {
-          spectator.idle = 20 + Math.random() * 50;
-          spectator.cheering = 0.8 + Math.random();
+          // Between two feats, a few get up by themselves.
+          spectator.idle = 20 + Math.random() * 45;
+          this.start(spectator, 1.5 + Math.random() * 3);
         }
       }
       const cheers = spectator.cheering > 0;
@@ -177,30 +211,45 @@ export class Spectators {
         this.positions.fill(0, p, p + 12);
         continue;
       }
-      const pose = poses[cheers ? 1 : 0];
-      const beat = this.time * (cheers ? 7.5 + phase * 2.5 : 1.1 + phase * 0.6) + phase * 40;
-      const jump = cheers ? Math.abs(Math.sin(beat)) * 0.2 : 0;
-      const stretch = cheers ? 1 + 0.05 * Math.sin(beat * 2) : 1 + 0.012 * Math.sin(beat);
-      const lean = (cheers ? 0.07 : 0.025) * Math.sin(beat * 0.5);
+      const pose = poses[spectator.pose];
+      spectator.raised = Math.min(1, Math.max(0, spectator.raised + (pose.up ? dt : -dt) / RISE));
+      const raised = spectator.raised * spectator.raised * (3 - 2 * spectator.raised);
+      const beat = this.time * (cheers ? 6.5 + phase * 3 : 1.1 + phase * 0.6) + phase * 40;
+      let jump = 0;
+      let stretch = 1 + 0.012 * Math.sin(beat);
+      let lean = 0.025 * Math.sin(beat * 0.5);
+      if (cheers) {
+        // Those who stay seated hardly leave their seat.
+        if (spectator.move === Move.Jump) jump = Math.abs(Math.sin(beat)) * (pose.up ? 0.22 * raised : 0.07);
+        stretch = 1 + (spectator.move === Move.Beat ? 0.045 : 0.025) * Math.sin(beat * 2);
+        lean = (spectator.move === Move.Sway ? 0.2 : 0.06) * Math.sin(beat * 0.5);
+      }
+      if (pose.up) stretch *= CROUCHED + (1 - CROUCHED) * raised;
       // Turned to the sand: the people of Dawn are painted looking right, those of Dusk looking left.
       const side = lookX * m[0] + lookZ * m[2];
       const flip = Math.abs(side) > 0.15 && side > 0 === (seat.camp === 1);
       const foot = flip ? 1 - pose.foot : pose.foot;
       const left = -foot * pose.width * size;
       const right = (1 - foot) * pose.width * size;
-      const bottom = -LEGS * poses[0].height * size + jump;
+      const seated = -LEGS * poses[0].height * size;
+      const bottom = seated + (seat.floorY - seat.seatY - seated) * raised + jump;
       const top = bottom + pose.height * size * stretch;
-      const x = seat.x + lookX * FORWARD;
-      const z = seat.z + lookZ * FORWARD;
+      const forward = FORWARD + (FORWARD_UP - FORWARD) * raised;
+      const x = seat.x + lookX * forward;
+      const z = seat.z + lookZ * forward;
+      const nearer = NEARER / Math.max(NEARER * 2, Math.hypot(m[12] - x, m[13] - seat.seatY, m[14] - z));
       // Bottom left, bottom right, top right, top left.
       for (let k = 0; k < 4; k++) {
         const across = (k === 0 || k === 3 ? left : right) + (k > 1 ? lean : 0);
         const up = k > 1 ? top : bottom;
-        this.positions[p + k * 3] = x + across * m[0] + up * m[4];
-        this.positions[p + k * 3 + 1] = seat.seatY + across * m[1] + up * m[5];
-        this.positions[p + k * 3 + 2] = z + across * m[2] + up * m[6];
+        const px = x + across * m[0] + up * m[4];
+        const py = seat.seatY + across * m[1] + up * m[5];
+        const pz = z + across * m[2] + up * m[6];
+        this.positions[p + k * 3] = px + (m[12] - px) * nearer;
+        this.positions[p + k * 3 + 1] = py + (m[13] - py) * nearer;
+        this.positions[p + k * 3 + 2] = pz + (m[14] - pz) * nearer;
       }
-      const drawn = (cheers ? 2 : 0) + (flip ? 1 : 0);
+      const drawn = spectator.pose * 2 + (flip ? 1 : 0);
       if (drawn === spectator.drawn) continue;
       spectator.drawn = drawn;
       turned = true;

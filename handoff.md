@@ -16,7 +16,7 @@
   (`npm run assets:push` à passer pour les nouveaux sons).
 - Serveurs de dev : `npm run dev:server` (2567) et `npm run dev:client` (5173). Labo des sorts :
   `http://localhost:5173/animation-lab.html`.
-- Tests : serveur 378, client 179, shared 42 (`npm test -w packages/<paquet>`).
+- Tests : serveur 378, client 180, shared 42 (`npm test -w packages/<paquet>`).
 - Calibrage des bots du 3v3 : `npx tsx scripts/calibrate-skirmish-bots.mts <niveau> [matchs] [niveau adverse]`
   (20 matchs au moins par mesure, sinon c'est surtout du hasard). Équilibre entre deux compositions :
   `npx tsx scripts/balance-skirmish-teams.mts <aube> <crépuscule> [matchs] [chiffres à essayer]`. Filmer une compétence dans un vrai
@@ -105,8 +105,9 @@
     (`arenaStone.ts` : deux tours de blocs, alternés selon le numéro de la pièce, en jeu seulement) ; piliers, encadrements des portes,
     braseros, appliques et statues sont refaits dans le code avec une seule image (`arenaCarvings.ts`). Le Crépuscule y est peint
     dans ses couleurs : la teinte de la carte n'est pas ajoutée à ces pièces (`colorOf`, `decorMerge.ts`). Rien à publier sur le CDN ;
-  - **nouveaux spectateurs peints, à valider par Lionnel** (2026-12-25) : six peuples, 22 personnages, deux poses (`spectators.ts`,
-    `pack-spectators.mjs`) ; environ 300 triangles au lieu de 150 000. Des modèles 3D restent possibles (les planches sont prêtes, le
+  - **spectateurs peints** (2026-12-25) : premier jet validé par Lionnel, puis variété demandée, **à valider** : 74 personnages de six
+    peuples, trois attitudes chacun, dont une debout au moins ; personne n'est deux fois dans le gradin que montre un match
+    (`spectators.ts`, `spectatorSeats.ts`, `pack-spectators.mjs`) ; environ 300 triangles au lieu de 150 000, image de 2 Mo. Des modèles 3D restent possibles (les planches sont prêtes, le
     compte Tripo est à court de crédits). Les anciens modèles et leur script sont gardés. Rien à publier sur le CDN ;
   - pierre des murs : version D choisie par Lionnel (2026-12-25), joints doux qui se perdent par endroits, blocs de teintes proches ;
   - plus tard (vu avec Lionnel le 2026-12-25) : « Jouer » dans l'éditeur de carte prendrait le rendu du jeu (ombres précalculées,

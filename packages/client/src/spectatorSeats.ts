@@ -91,18 +91,11 @@ export function standSeats(objects: Iterable<MapObject>): Seat[] {
   return seats;
 }
 
-// Characters of each people, by camp: Dawn, then Dusk.
+// Characters of each people (scripts/pack-spectators.mjs), by camp: Dawn, then Dusk.
+const people = (name: string, count: number) => Array.from({ length: count }, (_, i) => `${name}${String(i + 1).padStart(2, "0")}`);
 export const PEOPLES: string[][][] = [
-  [
-    ["CloudMan", "CloudWoman", "CloudChild"],
-    ["CaratMan", "CaratWoman", "CaratChild"],
-    ["MendedMan", "MendedWoman", "MendedChild"],
-    ["MirageMan", "MirageWoman", "MirageChild"],
-  ],
-  [
-    ["NightrunnerMan", "NightrunnerWoman", "NightrunnerChild", "NightrunnerBruiser", "NightrunnerElder"],
-    ["ShadeMan", "ShadeWoman", "ShadeChild", "ShadeSmith", "ShadeElder"],
-  ],
+  [people("Cloud", 9), people("Carat", 9), people("Mended", 9), people("Mirage", 9)],
+  [people("Nightrunner", 19), people("Shade", 19)],
 ];
 
 export interface Placed {
@@ -115,9 +108,12 @@ export interface Placed {
 const GROUP = 5;
 const TAKEN = 0.62;
 const CLEAR = 0.9;
+// Two places closer than this can be seen together from the gates of one end (m).
+const TOGETHER = 16;
 
-// Who sits where, the walkway left empty: along the stands, one people after the other, its characters all different as
-// far as possible. clear: places of the stands kept free.
+// Who sits where, the walkway left empty: along the stands, one people after the other. The camera of a match only shows
+// the stand of x > 0: nobody is there twice (a camp leaves places empty when it has no one else to seat), and the other
+// stand takes those seated far from its places. clear: places of the stands kept free.
 export function seatCrowd(objects: Iterable<MapObject>, peoples: string[][][], rand: () => number, clear: { x: number; z: number }[] = []): Placed[] {
   const placed: Placed[] = [];
   // From one end of a side to the other: along the straight, then around the half circles (18 m, centers at z = 3.75).
@@ -125,20 +121,30 @@ export function seatCrowd(objects: Iterable<MapObject>, peoples: string[][][], r
     const straight = Math.max(-3.75, Math.min(3.75, seat.z));
     return straight + 18 * Math.atan2(seat.z - straight, Math.abs(seat.x));
   };
-  const seats = standSeats(objects).filter((seat) => !seat.standing && !clear.some((c) => Math.hypot(c.x - seat.x, c.z - seat.z) < CLEAR));
-  seats.sort((a, b) => along(a) - along(b) || a.row - b.row);
-  const used = new Map<string, number>();
+  const free = standSeats(objects).filter((seat) => !seat.standing && rand() < TAKEN && !clear.some((c) => Math.hypot(c.x - seat.x, c.z - seat.z) < CLEAR));
+  const seats = peoples.flatMap((camp, side) => {
+    const shown = free.filter((seat) => seat.camp === side && seat.x > 0);
+    while (shown.length > camp.flat().length) shown.splice(Math.floor(rand() * shown.length), 1);
+    return [...shown, ...free.filter((seat) => seat.camp === side && seat.x <= 0)];
+  });
+  seats.sort((a, b) => Number(b.x > 0) - Number(a.x > 0) || along(a) - along(b) || a.row - b.row);
   for (const seat of seats) {
-    if (rand() > TAKEN) continue;
     const camp = peoples[seat.camp];
-    const people = camp[Math.floor(Math.abs(along(seat)) / GROUP + (seat.x > 0 ? 0 : 1)) % camp.length];
-    // The one used the least among those not already seated close by.
-    const near = new Set(placed.filter((other) => Math.hypot(other.seat.x - seat.x, other.seat.z - seat.z) < 2.2).map((other) => other.character));
-    const free = people.filter((character) => !near.has(character));
-    const draw = (free.length ? free : people).map((character) => ({ character, score: (used.get(character) ?? 0) + rand() }));
-    const { character } = draw.reduce((best, one) => (one.score < best.score ? one : best));
-    used.set(character, (used.get(character) ?? 0) + 1);
-    placed.push({ seat, character });
+    const own = camp[Math.floor(Math.abs(along(seat)) / GROUP + (seat.x > 0 ? 0 : 1)) % camp.length];
+    let best = own[0];
+    let least = Infinity;
+    for (const character of camp.flat()) {
+      // Already in the same stand is the worst, then in view of this place, then from another people than its neighbors.
+      let score = rand() + (own.includes(character) ? 0 : 1);
+      for (const other of placed) {
+        if (other.character !== character) continue;
+        const distance = Math.hypot(other.seat.x - seat.x, other.seat.z - seat.z);
+        if (other.seat.x > 0 === seat.x > 0) score += 100;
+        if (distance < TOGETHER) score += 10 + TOGETHER - distance;
+      }
+      if (score < least) [best, least] = [character, score];
+    }
+    placed.push({ seat, character: best });
   }
   return placed;
 }
