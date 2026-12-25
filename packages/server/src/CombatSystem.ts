@@ -30,6 +30,11 @@ import {
   disarmDrop,
   guardConeOf,
   guardZoneOf,
+  parasolOf,
+  GLINTS_MAX,
+  GLINT_DURATION,
+  PUNISH_WINDOW,
+  angleToTarget,
   inGuardCone,
   knockbackArc,
   leapArc,
@@ -111,6 +116,7 @@ const LINKED_EFFECTS: EffectKind[] = ["buffHp", "buffStrength", "buffDexterity",
 // Hastened cooldowns (Second Wind) are told to the player at most this often (seconds).
 const COOLDOWN_RESYNC = 0.5;
 const GUARD_CONE = guardConeOf(getAbility("protectiveLeap")) ?? { angle: 90, length: 5 };
+const PARASOL_ANGLE = parasolOf(getAbility("parasol"))?.angle ?? 150;
 const GUARD_ZONE = guardZoneOf(getAbility("guard")) ?? { radius: 8, duration: 5 };
 // A forced movement is stopped by an obstacle when the character covers less than this share of a step along its line.
 const FORCED_BLOCKED_SHARE = 0.85;
@@ -129,7 +135,7 @@ const ZONE_DAMAGE_ID = "zone";
 
 // Toutes les règles de combat. La salle Colyseus ne fait que lui transmettre les commandes.
 // Comment une attaque de mêlée a été évitée (null : elle porte).
-type Avoidance = "evaded" | "absorbed" | "blocked" | "immune" | "missed" | null;
+type Avoidance = "evaded" | "parried" | "absorbed" | "blocked" | "immune" | "missed" | null;
 
 export class CombatSystem {
   readonly players = new Map<string, PlayerRuntime>();
@@ -499,7 +505,8 @@ export class CombatSystem {
     }
     this.fireQueuedTechnique(attacker);
     // La technique a pu achever la cible. Pendant une incantation, les mains sont prises.
-    if (!target.alive || attacker.swingTimer > 0 || attacker.state.castAbility) return;
+    // Behind her open umbrellas, the Dawn Blade does not strike.
+    if (!target.alive || attacker.swingTimer > 0 || attacker.has("parasol") || attacker.state.castAbility) return;
     const range = attacker.classDef.autoAttack.range;
     if (range) {
       // A bolt, thrown in any direction, also on the run (the body turns towards the target, see the client). Like a
@@ -521,6 +528,7 @@ export class CombatSystem {
     const interval = attacker.classDef.autoAttack.interval * dexterityFactor(attacker);
     attacker.swingTimer = interval;
     this.noteAction(attacker);
+    attacker.lastStrikeAt = this.time;
     if (range) return this.shoot(attacker, target);
     this.dealDamage(attacker, target, attacker.classDef.autoAttack.damage, "auto", { melee: true });
   }
@@ -543,6 +551,7 @@ export class CombatSystem {
           hit.lastEngagedAt = this.time;
           return this.emit({ kind: "missed", sourceId: caster.id, targetId: hit.id, abilityId: "auto" });
         }
+        if (this.parried(caster, hit, "auto")) return;
         this.dealDamage(caster, hit, caster.classDef.autoAttack.damage, "auto");
       },
     });
@@ -568,8 +577,8 @@ export class CombatSystem {
       return;
     }
     if (this.time < caster.globalReadyAt || caster.incapacitated || caster.charge || caster.forced) return;
-    if (!isInMeleeRange(caster.state, target.state) || !hasLineOfSight(caster.state, target.state) || !isFacing(caster.state, target.state)) return;
     const queued = this.chainedAbility(caster, pressed);
+    if (distance(caster.state, target.state) > queued.range || !hasLineOfSight(caster.state, target.state) || !isFacing(caster.state, target.state)) return;
     // Still recharging: it waits, stuck to the enemy.
     if (!caster.isReady(queued.id, this.time)) return;
     caster.state.queuedAbility = "";
@@ -628,6 +637,7 @@ export class CombatSystem {
     if (ability.reactive === "block" && this.time - caster.lastBlockAt > REACTIVE_WINDOW) return "needBlock";
     if (ability.effects.some((e) => e.type === "charge" || e.type === "blink") && caster.has("root")) return "rooted";
     if (caster.state.castAbility) return "alreadyCasting";
+    if (ability.needsGlint && !caster.has("glint")) return "needGlint";
     if (caster.has("silenced") && isMagic(ability)) return "silenced";
     // Before the cooldown: a melee technique still recharging is kept (see useAbility), never while pacified.
     if (caster.has("pacified")) return "pacified";
@@ -672,6 +682,10 @@ export class CombatSystem {
     }
     const used: AbilityUsedEvent = { casterId: caster.id, abilityId: ability.id, targetId };
     this.out.broadcast("ability", used, [caster.id, targetId]);
+    caster.lastStrikeAt = this.time;
+    // Acting closes the umbrellas.
+    const parasol = caster.getEffect("parasol");
+    if (parasol) removeEffect(caster, parasol);
     // The gesture starts now, its effects come at its end (a thrown weapon).
     // A reactive technique spends the block that opened it.
     if (ability.reactive) caster.lastBlockAt = -Infinity;
@@ -757,10 +771,14 @@ export class CombatSystem {
     const meleeAttack = !!ability.melee || !!ability.meleeStrike;
     let landed = false;
     const offensive = isOffensive(ability);
+    // A Charge is stopped when it arrives (see its impact); summoned creatures are not thrown at her: only their blows are stopped.
+    const parriable = offensive && !meleeAttack && !ability.effects.some((effect) => effect.type === "charge" || effect.type === "summon");
     for (const reached of affected) {
       let target = reached;
       // Pris pour cible par une attaque ou un effet hostile, même évité : le Chant de vitesse attend le calme.
       if (offensive) target.lastEngagedAt = this.time;
+      // The Dawn Blade's umbrellas stop whatever comes from the front, zones included (blows: see avoidMelee).
+      if (parriable && this.parried(caster, target, ability.id)) continue;
       // Spell Reflect: a spell aimed at the Guardian (not a zone) goes back to its caster, damage and negative
       // effects included; the Guardian is then its source.
       if (offensive && isMagic(ability) && !ability.radius && target !== caster && target.has("spellReflect") && this.areEnemies(caster, target)) {
@@ -837,6 +855,22 @@ export class CombatSystem {
     target.lastMeleeHitAt = this.time;
     target.lastMeleeAttackerId = source.id;
     return this.avoidMelee(source, target, abilityId);
+  }
+
+  // Stopped by the open umbrellas of the target, if the source stands in front of it: it gains a Glint.
+  private parried(source: PlayerRuntime, target: PlayerRuntime, abilityId: string): boolean {
+    if (!target.has("parasol") || target.incapacitated || !this.areEnemies(source, target) || spawnShielded(source, target)) return false;
+    if (angleToTarget(target.state, source.state) > (PARASOL_ANGLE * Math.PI) / 360) return false;
+    target.lastEngagedAt = this.time;
+    this.emit({ kind: "parried", sourceId: source.id, targetId: target.id, abilityId });
+    this.gainGlint(target);
+    return true;
+  }
+
+  // One more Glint, up to GLINTS_MAX: they all last their whole time again.
+  private gainGlint(blade: PlayerRuntime) {
+    const count = Math.min(GLINTS_MAX, (blade.getEffect("glint")?.value ?? 0) + 1);
+    addEffect(blade, "glint", GLINT_DURATION, blade.id, { value: count });
   }
 
   // One more bleed of the source on the target: the duration of all of them starts again, without losing the part of a
@@ -954,6 +988,46 @@ export class CombatSystem {
         addEffect(target, "nearSight", effect.duration, caster.id);
         this.emit({ kind: "debuff", sourceId: caster.id, targetId: target.id, abilityId: ability.id, detail: "nearSight" });
         break;
+      case "punish":
+        // Caught in the act.
+        if (target.state.castAbility || this.time - target.lastStrikeAt <= PUNISH_WINDOW) this.gainGlint(caster);
+        break;
+      case "parasol": {
+        // Straight at the enemy she targets, if any: they shelter less than what counts as facing (see turnTowardsEnemy).
+        const enemy = caster.targetId ? this.players.get(caster.targetId) : undefined;
+        if (enemy?.alive && this.areEnemies(caster, enemy) && distance(caster.state, enemy.state) > 1e-6) {
+          caster.state.facing = facingTowards(caster.state, enemy.state);
+          if (caster.input.steer) caster.input = { ...caster.input, yaw: caster.state.facing };
+        }
+        // A technique still waiting would close them at once.
+        caster.state.queuedAbility = "";
+        addEffect(caster, "parasol", effect.duration, caster.id);
+        this.emit({ kind: "buff", sourceId: caster.id, targetId: caster.id, abilityId: ability.id, detail: "parasol" });
+        break;
+      }
+      case "spendGlints": {
+        const glints = caster.getEffect("glint");
+        if (!glints) break;
+        const count = glints.value;
+        removeEffect(caster, glints);
+        this.dealDamage(caster, target, effect.amount * count, ability.id, { melee: true, avoidanceDone });
+        if (count >= GLINTS_MAX && target.alive) this.applyEffect(caster, ability, target, { type: "blind", duration: effect.blind });
+        break;
+      }
+      case "landingSnare": {
+        const slow = () => {
+          if (!caster.alive) return;
+          for (const enemy of this.players.values()) {
+            if (!enemy.alive || !this.areEnemies(caster, enemy) || spawnShielded(caster, enemy)) continue;
+            if (distance(caster.state, enemy.state) > effect.radius || !hasLineOfSight(caster.state, enemy.state)) continue;
+            enemy.lastEngagedAt = this.time;
+            this.applySnare(caster, enemy, effect.slow, effect.duration, ability.id);
+          }
+        };
+        if (caster.forced?.kind === "leap") caster.forced.onEnd = slow;
+        else slow();
+        break;
+      }
       case "heal":
         this.heal(caster, target, effect.amount, ability.id);
         break;
@@ -1111,7 +1185,7 @@ export class CombatSystem {
             casterId: caster.id,
             targetId: target.id,
             run: (striker, struck) => {
-              if (!spawnShielded(striker, struck)) this.dealDamage(striker, struck, effect.amount, ability.id);
+              if (!spawnShielded(striker, struck) && !this.parried(striker, struck, ability.id)) this.dealDamage(striker, struck, effect.amount, ability.id);
             },
           });
         }
@@ -1370,6 +1444,7 @@ export class CombatSystem {
       this.emit({ kind: "immune", ...base, detail: "melee" });
       return "immune";
     }
+    if (this.parried(source, target, abilityId)) return "parried";
     const free = !target.incapacitated;
     if (free && target.has("evasion") && this.random() < EVASION_CHANCE) {
       this.emit({ kind: "evaded", ...base });
@@ -1815,6 +1890,7 @@ export class CombatSystem {
       this.emit({ kind: "immune", sourceId: player.id, targetId: target.id, abilityId: "charge", detail: "melee" });
       return;
     }
+    if (this.parried(player, target, "charge")) return;
     this.dealDamage(player, target, charge.damage, "charge", { melee: true, avoidanceDone: true });
     if (target.alive && !spawnShielded(player, target)) this.applyControl(player, target, "stun", charge.stun, "charge", { ignoreImmunity: true });
   }
@@ -1886,7 +1962,7 @@ export class CombatSystem {
       this.endForced(player);
       player.state.song = "";
       // (Effects no longer run out during the pause: the Blade would stay a flock of bats.)
-      for (const effect of [...player.effects]) if (effect.kind === "batSwarm") removeEffect(player, effect);
+      for (const effect of [...player.effects]) if (effect.kind === "batSwarm" || effect.kind === "parasol") removeEffect(player, effect);
       player.swarm = null;
     }
     this.pending = [];

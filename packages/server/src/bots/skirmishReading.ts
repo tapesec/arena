@@ -113,10 +113,13 @@ export function barOutput(fighter: Pick<Fighter, "classDef" | "abilities" | "ran
       else if (effect.type === "bleed") damage += effect.amount;
       // (About two bleeds to drink each time.)
       else if (effect.type === "drinkBleeds") damage += effect.amount * 2;
+      // (About two Glints to spend each time.)
+      else if (effect.type === "spendGlints") damage += effect.amount * 2;
       else if (effect.type === "strikes") damage += effect.amount * effect.count;
       else if (effect.type === "charge") damage += effect.damage;
     }
-    if (damage > 0) abilities += damage / Math.max(3, ability.cooldown, ability.castTime);
+    // (A melee technique goes off as often as it is ready; spells are not chained that fast.)
+    if (damage > 0) abilities += damage / Math.max(ability.melee ? 2 : 3, ability.cooldown, ability.castTime);
   }
   return weapon + abilities;
 }

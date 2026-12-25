@@ -41,6 +41,8 @@ export const EFFECT_ABILITIES: Partial<Record<EffectKind, string>> = {
   bleeding: "lacerate",
   batSwarm: "batSwarm",
   bloodMoon: "bloodMoon",
+  glint: "sunstroke",
+  parasol: "parasol",
   poisoned: "poisonBlade",
   gangrene: "gangrene",
   armorBroken: "armorBreak",

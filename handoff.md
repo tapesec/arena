@@ -1,4 +1,4 @@
-# Passation — état au 2026-12-24
+# Passation — état au 2026-12-25
 
 > À lire en début de session, puis à **mettre à jour en fin de session** (supprimer ce qui est fait, ajouter ce qui
 > reste). Ce fichier ne décrit pas le jeu : il dit où en est le travail et renvoie aux vrais documents.
@@ -7,12 +7,15 @@
 
 - `main` : 3v3 seul à l'accueil, une apparence par classe et par camp (PR #92, fusionnée et en ligne le 2026-12-24).
 - PR #93 (`recette-personnages.md`, contrôle automatique `scripts/check-character.mjs`) : fusionnée et en ligne.
-- Branche **`blades`** (PR #94, 2026-12-25) : les deux Lames et leurs coups (commit `f9ccc67`), puis les
-  quatre compétences de la Lame du Crépuscule, jouable en 3v3 dans ce camp. Les gradins du 3v3 (essai) sont à part, branche `stands-items`.
-- **Assets** : bucket de développement et CDN de production à jour (2026-12-24, 296 fichiers).
+- PR #94 (les deux Lames, et celle du Crépuscule jouable en 3v3) : fusionnée et en ligne le 2026-12-25.
+- Branche **`dawn-blade`** (PR ouverte le 2026-12-25, mise en ligne à la fusion) : la Lame de l'Aube jouable en 3v3,
+  l'équipe adverse de bots alterne entre les 4 classes, frappes pures à 2 s de recharge (voir `gdd-3v3.md`). Sons envoyés
+  sur le CDN, manifeste versionné. Les gradins du 3v3 (essai) sont à part, branche `stands-items`.
+- **Assets** : CDN de production à jour (2026-12-25, 299 fichiers) ; bucket de développement au 2026-12-24
+  (`npm run assets:push` à passer pour les nouveaux sons).
 - Serveurs de dev : `npm run dev:server` (2567) et `npm run dev:client` (5173). Labo des sorts :
   `http://localhost:5173/animation-lab.html`.
-- Tests : serveur 351, client 174, shared 42 (`npm test -w packages/<paquet>`).
+- Tests : serveur 372, client 174, shared 42 (`npm test -w packages/<paquet>`).
 - Calibrage des bots du 3v3 : `npx tsx scripts/calibrate-skirmish-bots.mts <niveau> [matchs] [niveau adverse]`
   (20 matchs au moins par mesure, sinon c'est surtout du hasard). Équilibre entre deux compositions :
   `npx tsx scripts/balance-skirmish-teams.mts <aube> <crépuscule> [matchs]`.
@@ -28,12 +31,17 @@
 | DA des personnages, planches dans `~/devProject/tripo-out/` | `direction-artistique.md` |
 | Mise en ligne, assets, mesure des performances 3v3 contre 8v8 | `deploy/README.md` |
 
-## Dernière session (2026-12-24)
+## Dernière session (2026-12-25)
+
+- **Lame de l'Aube** : Estoc, Ombrelle, Coup de soleil, Envol (règles, chiffres et équilibrage dans `gdd-3v3.md`, effets `dawnFx.ts`, bot
+  `SkirmishDawnLame`, tests `dawnBlade.test.ts`), portrait du salon refait.
+- **Bots d'en face** : une équipe entièrement de bots joue trois des quatre classes, la manquante change à chaque partie (`SkirmishRoom.assignBotClasses`).
+  - À trancher (Lame de l'Aube) : l'Ombrelle abrite-t-elle aussi les alliés derrière elle ?
+
+## Session du 2026-12-24
 
 - **Lame du Crépuscule** : Entaille, Morsure, Nuée de chauves-souris, Lune de sang (règles et chiffres dans `gdd-3v3.md`, effets
   `bloodFx.ts`, bot `SkirmishLame`, tests `duskBlade.test.ts`). Modèles envoyés sur le CDN et dans le bucket de développement le 2026-12-25.
-  - Reste : la Lame de l'Aube (proposition à trancher, `gdd-3v3.md` section 3) et son portrait `lame-0` (ancien personnage, pas
-    montré tant qu'elle n'est pas jouable).
 
 - **Contrôle des personnages** : passé sur les dix (rapports dans `~/devProject/tripo-out/controles/`, avant/après dans
   `avant-apres.jpg`). Prêtre d'Ombre et les deux Gardiens retouchés aux épaules et aux poignets (`animationEdits.json`).

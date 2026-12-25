@@ -18,7 +18,7 @@ import { isMeleeBlow } from "./commonSounds";
 const LANDED = new Set<CombatEvent["kind"]>(["damage", "heal", "cc", "buff", "debuff", "cleanse", "resurrect", "taunt", "absorbed", "blocked"]);
 // Événements qui montrent qu'une compétence à cible unique a manqué sa cible : l'impact annoncé n'a pas lieu (une
 // attaque de mêlée bloquée est annulée en entier, comme une esquive : ni effets ni son d'impact).
-const MISSED = new Set<CombatEvent["kind"]>(["evaded", "immune", "absorbed", "blocked", "missed"]);
+const MISSED = new Set<CombatEvent["kind"]>(["evaded", "parried", "immune", "absorbed", "blocked", "missed"]);
 // Un impact peut encore être annulé tant qu'il n'a pas commencé, ou à peine (compétence instantanée : l'issue
 // arrive juste après le départ du sort).
 const CANCEL_GRACE = 0.05;

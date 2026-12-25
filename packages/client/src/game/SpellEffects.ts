@@ -28,6 +28,7 @@ import { FROST_NOVA_SPELLS, FrostNovaFx } from "./frostNovaFx";
 import { FxMarks } from "./fxMarks";
 import { CAMP_EDGES, MELEE_SPELLS, MeleeFx, STEEL, VENOM } from "./meleeFx";
 import { BLOOD, BLOOD_PALETTE, BLOOD_SPELLS, BloodFx } from "./bloodFx";
+import { DAWN_SPELLS, DawnFx, SUN, SUN_PALETTE } from "./dawnFx";
 import type { SpellLight } from "./spellLights";
 import { AFFLICTIONS, AREA_REVIVE, BODY_CENTER, OWN_AFFLICTION, VISUALS, type CodeVisual } from "./codeVisuals";
 
@@ -158,6 +159,8 @@ export class SpellEffects {
   readonly guard: GuardFx;
   // The Dusk Blade's bleeds, bite, bats and red moon (driven by the game: they follow the characters).
   readonly blood: BloodFx;
+  // The Dawn Blade's glints, umbrellas of light, suns and landings (driven by the game too).
+  readonly dawn: DawnFx;
   // Flat marks of the spells drawn in the bolt's style (rings, circles, halos), shared by HolyFx and MeleeFx.
   readonly fxMarks: FxMarks;
   // Weapons knocked out of a disarmed character's hands (the Guardian's Riposte).
@@ -190,7 +193,7 @@ export class SpellEffects {
     this.grapples = new GrappleFx(scene);
     const guardPalettes = Object.fromEntries(GUARD_PALETTES.map((name, camp) => [name, CAMP_EDGES[camp]]));
     const spells = campPalettes({ ...BOLT_COLORS, ...FIREBALL_PALETTES }, CAMP_EDGES, BOLT_LOOKS);
-    this.bolts = new BoltFx(scene, { ...spells.colors, acier: STEEL, venin: VENOM, [BLOOD_PALETTE]: BLOOD, ...guardPalettes }, { ...spells.looks, [BLOOD_PALETTE]: { pale: 0.35 } });
+    this.bolts = new BoltFx(scene, { ...spells.colors, acier: STEEL, venin: VENOM, [BLOOD_PALETTE]: BLOOD, [SUN_PALETTE]: SUN, ...guardPalettes }, { ...spells.looks, [BLOOD_PALETTE]: { pale: 0.35 } });
     this.fxMarks = new FxMarks(scene);
     this.holy = new HolyFx(this.bolts, this.fxMarks);
     this.fireball = new FireballFx(scene, this.bolts, this.fxMarks);
@@ -204,6 +207,7 @@ export class SpellEffects {
       (actor) => this.melee.shieldFrame(actor.character),
     );
     this.blood = new BloodFx(scene, this.bolts, heightAt, CAMP_EDGES);
+    this.dawn = new DawnFx(scene, this.bolts, heightAt);
     this.disarms = new DisarmFx(heightAt);
     this.particles.ground = heightAt;
     this.particles.prewarm(P.RECIPES);
@@ -296,8 +300,8 @@ export class SpellEffects {
     if (target && target !== caster) markHit(target);
     // The Priest's Smite, Light Step and Holy Shockwave are drawn by HolyFx, lights included.
     if (HOLY_SPELLS.has(abilityId)) return;
-    // The blows of the Guardian and of the Blade are drawn by MeleeFx, the Guard by GuardFx, the Blade's swarm and moon by BloodFx, lights included.
-    if (MELEE_SPELLS.has(abilityId) || GUARD_SPELLS.has(abilityId) || BLOOD_SPELLS.has(abilityId)) return;
+    // The blows of the Guardian and of the Blade are drawn by MeleeFx, the Guard by GuardFx, the Blades' own spells by BloodFx and DawnFx, lights included.
+    if (MELEE_SPELLS.has(abilityId) || GUARD_SPELLS.has(abilityId) || BLOOD_SPELLS.has(abilityId) || DAWN_SPELLS.has(abilityId)) return;
     if (FIREBALL_SPELLS.has(abilityId) || FROST_NOVA_SPELLS.has(abilityId)) return;
     if (ownImpact) {
       if (fx.shape !== "melee") this.flash(fx.color, anchor);
@@ -322,6 +326,7 @@ export class SpellEffects {
     this.melee.lights(out);
     this.guard.lights(out);
     this.blood.lights(out);
+    this.dawn.lights(out);
     this.objects.lights(out);
     for (const effect of this.effects) {
       const light = effect.light;
@@ -518,6 +523,7 @@ export class SpellEffects {
     this.melee.clear();
     this.guard.clear();
     this.blood.clear();
+    this.dawn.clear();
     this.bolts.clear();
     this.disarms.clear();
     this.thrownWeapons.clear();
@@ -536,6 +542,7 @@ export class SpellEffects {
     this.melee.dispose();
     this.guard.dispose();
     this.blood.dispose();
+    this.dawn.dispose();
     this.fxMarks.dispose();
     this.bolts.dispose();
     this.disarms.clear();

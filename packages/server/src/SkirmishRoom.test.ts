@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ARENA_MAP, MATCH_MAP, ROUND_RUNNING, SKIRMISH, SKIRMISH_MAP, STARTER_ABILITIES, skirmishWinner, startZoneOf, withMap } from "@arena/shared";
+import { ARENA_MAP, MATCH_MAP, ROUND_RUNNING, SKIRMISH, SKIRMISH_MAP, SKIRMISH_CLASSES, skirmishClass, skirmishWinner, startZoneOf, withMap } from "@arena/shared";
 import { SkirmishRoom } from "./SkirmishRoom";
 
 const DT = 1 / 20;
@@ -28,6 +28,23 @@ function openRoom() {
   return { room, state: room.state, sent, step };
 }
 
+const classesOf = (state: any, team: number): string[] => [...state.players.values()].filter((p: any) => p.team === team).map((p: any) => p.classId);
+
+test("a team of bots goes without another class from match to match; beside a player, the usual ones", () => {
+  const benched = SKIRMISH_CLASSES.map(() => {
+    const { room, state } = openRoom();
+    room.onJoin({ sessionId: "me" }, { name: "Me" });
+    const team = state.players.get("me").team;
+    assert.deepEqual(classesOf(state, team).sort(), ["arcaniste", "gardien", "pretre"]);
+    const foes = classesOf(state, 1 - team);
+    // Changing one's mind in the lobby does not change them.
+    room.lobbyChanged();
+    assert.deepEqual(classesOf(state, 1 - team), foes);
+    return SKIRMISH_CLASSES.filter((c) => !foes.includes(c)).join();
+  });
+  assert.deepEqual(benched.sort(), [...SKIRMISH_CLASSES].sort());
+});
+
 test("the match goes to the first team two rounds ahead", () => {
   assert.equal(skirmishWinner(1, 0), -1);
   assert.equal(skirmishWinner(2, 0), 0);
@@ -39,8 +56,7 @@ test("a room of bots: pens, gates, rounds, and a winner two rounds ahead", () =>
   const { room, state, sent, step } = openRoom();
   assert.equal(state.players.size, 6);
   for (const team of [0, 1]) {
-    const classes = [...state.players.values()].filter((p: any) => p.team === team).map((p: any) => p.classId).sort();
-    assert.deepEqual(classes, ["arcaniste", "gardien", "pretre"]);
+    assert.equal(new Set(classesOf(state, team)).size, 3);
   }
   // Lobby, then loading (bots have nothing to load), then the first round.
   assert.ok(step(SKIRMISH.lobby + 5, () => state.phase === "preparation"));
@@ -52,7 +68,7 @@ test("a room of bots: pens, gates, rounds, and a winner two rounds ahead", () =>
     for (const runtime of room.combat.players.values()) {
       const zone = startZoneOf(runtime.state.team, false);
       assert.ok(Math.hypot(runtime.state.x - zone.x, runtime.state.z - zone.z) <= zone.radius + 0.01);
-      assert.deepEqual(runtime.classDef.abilities, STARTER_ABILITIES[runtime.classDef.id as "gardien"]);
+      assert.deepEqual(runtime.classDef.abilities, skirmishClass(runtime.classDef.id, runtime.state.team).abilities);
     }
   });
   step(SKIRMISH.gateDelay + 0.2);

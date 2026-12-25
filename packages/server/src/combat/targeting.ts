@@ -73,9 +73,10 @@ export function validateTarget(players: ReadonlyMap<string, PlayerRuntime>, cast
 
   const enemy = areEnemies(caster, target);
   if (ability.target === "enemy" && !enemy) return "notHostile";
-  if (ability.target !== "enemy" && enemy) return "hostile";
+  if (ability.target !== "enemy" && ability.target !== "otherAnyone" && enemy) return "hostile";
   if (enemy && spawnShielded(caster, target)) return shieldError(caster, target);
   if (ability.target === "otherAlly" && target === caster) return "needOtherAlly";
+  if (ability.target === "otherAnyone" && target === caster) return "noTarget";
   if (ability.target === "deadAlly") {
     if (target.alive) return "targetNotDead";
   } else if (!target.alive) {

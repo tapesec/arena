@@ -1,4 +1,4 @@
-import { isIncapacitated, isMagic, spellRange, type AbilityDef, type GameErrorCode } from "@arena/shared";
+import { MELEE_RANGE, isIncapacitated, isMagic, spellRange, type AbilityDef, type GameErrorCode } from "@arena/shared";
 import { abilityName, quote, t, type TextKey } from "./i18n";
 import type { SelfFrame, TargetFrame } from "./store";
 
@@ -42,6 +42,8 @@ export function abilityStatus(ability: AbilityDef, self: SelfFrame, target: Targ
     return refused("combo", "combo", ability.after);
   }
 
+  if (ability.needsGlint && !self.effects.some((e) => e.kind === "glint")) return refused("disabled", "needGlint");
+
   switch (ability.target) {
     case "self":
     case "enemiesAround":
@@ -52,6 +54,9 @@ export function abilityStatus(ability: AbilityDef, self: SelfFrame, target: Targ
       return reach(ability, self, target);
     case "otherAlly":
       if (!target || !target.isAlly || target.isSelf || target.hp <= 0) return refused("noTarget", "needOtherAlly");
+      return reach(ability, self, target);
+    case "otherAnyone":
+      if (!target || target.isSelf || target.hp <= 0) return refused("noTarget", "noTarget");
       return reach(ability, self, target);
     case "deadAlly":
       if (!target || !target.isAlly || target.hp > 0) return refused("noTarget", "needDeadAlly");
@@ -72,7 +77,8 @@ export function abilityStatus(ability: AbilityDef, self: SelfFrame, target: Targ
 
 function reach(ability: AbilityDef, self: SelfFrame, target: TargetFrame): AbilityStatus {
   if (ability.melee || ability.meleeStrike) {
-    if (!target.inMeleeRange) return refused("range", "outOfRange");
+    // (The Dawn Blade's Thrust reaches further than the others.)
+    if (ability.range > MELEE_RANGE ? target.distanceUp > ability.range : !target.inMeleeRange) return refused("range", "outOfRange");
   } else {
     // Near sight : la portée des sorts est réduite, comme sur le serveur (spellRange).
     const nearSighted = self.effects.some((e) => e.kind === "nearSight");

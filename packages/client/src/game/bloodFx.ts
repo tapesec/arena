@@ -1,19 +1,17 @@
-import { Constants } from "@babylonjs/core/Engines/constants";
 import { Effect } from "@babylonjs/core/Materials/effect";
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
-import { CreatePlane } from "@babylonjs/core/Meshes/Builders/planeBuilder";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import { getAbility, type CombatEvent } from "@arena/shared";
-import "@babylonjs/core/Meshes/thinInstanceMesh";
 import type { BoltFx } from "./boltFx";
 import type { CharacterInstance } from "./characterAssets";
 import { BODY_CENTER } from "./codeVisuals";
 import type { SpellLight } from "./spellLights";
+import { SpriteLayer } from "./spriteLayer";
 
 // The blood of the Dusk Blade (2026-12-24), in the style of the spells (direction-artistique-sorts.md): flat tones and
 // glow, no particle system.
@@ -49,23 +47,6 @@ const FANG = 3;
 const MOON = 4;
 const RING = 5;
 
-Effect.ShadersStore.bloodSpriteVertexShader = `
-precision highp float;
-attribute vec3 position;
-attribute vec2 uv;
-attribute vec4 world0;
-attribute vec4 world1;
-attribute vec4 world2;
-attribute vec4 world3;
-attribute vec4 look;
-uniform mat4 viewProjection;
-varying vec2 vUV;
-varying vec4 vLook;
-void main() {
-  vUV = uv * 2.0 - 1.0;
-  vLook = look;
-  gl_Position = viewProjection * mat4(world0, world1, world2, world3) * vec4(position, 1.0);
-}`;
 // look: shape, alpha, heat (0 to 1: how much its heart whitens), seed.
 Effect.ShadersStore.bloodSpriteFragmentShader = `
 precision highp float;
@@ -290,24 +271,18 @@ export class BloodFx {
   private jaws: Jaw[] = [];
   private flocks: Flock[] = [];
   private delayed: { at: number; run: () => void }[] = [];
-  private sprites: Mesh | null = null;
-  private material: ShaderMaterial | null = null;
-  private matrices = new Float32Array(SPRITES_MAX * 16);
-  private looks = new Float32Array(SPRITES_MAX * 4);
-  private count = 0;
+  private sprites: SpriteLayer;
   private time = 0;
   private seen = new Set<string>();
-  // The camera's axes this frame.
-  private right = new Vector3(1, 0, 0);
-  private up = new Vector3(0, 1, 0);
-  private back = new Vector3(0, 0, -1);
 
   constructor(
     private scene: Scene,
     private bolts: BoltFx,
     private heightAt: (x: number, z: number) => number,
     private edges: Color3[],
-  ) {}
+  ) {
+    this.sprites = new SpriteLayer(scene, "blood", "bloodSprite", BLOOD, SPRITES_MAX);
+  }
 
   // --- What happens in the fight ---
 
@@ -334,12 +309,12 @@ export class BloodFx {
       const across = (Math.random() - 0.5) * 0.5;
       this.spawn(
         DROP,
-        p.x + this.right.x * across + this.back.x * DROP_FRONT,
+        p.x + this.sprites.right.x * across + this.sprites.back.x * DROP_FRONT,
         this.chestY(target) - 0.1 + Math.random() * 0.25,
-        p.z + this.right.z * across + this.back.z * DROP_FRONT,
-        this.right.x * across * 3 + this.back.x * Math.random(),
+        p.z + this.sprites.right.z * across + this.sprites.back.z * DROP_FRONT,
+        this.sprites.right.x * across * 3 + this.sprites.back.x * Math.random(),
         0.6 + Math.random() * 1.4,
-        this.right.z * across * 3 + this.back.z * Math.random(),
+        this.sprites.right.z * across * 3 + this.sprites.back.z * Math.random(),
         DROP_SIZE * (0.8 + Math.random() * 0.6),
       );
     }
@@ -374,8 +349,7 @@ export class BloodFx {
 
   update(dt: number, actors: Iterable<BloodActor>) {
     this.time += dt;
-    this.count = 0;
-    this.readCamera();
+    this.sprites.begin();
     for (let i = this.delayed.length - 1; i >= 0; i--) {
       if (this.delayed[i].at > this.time) continue;
       const [due] = this.delayed.splice(i, 1);
@@ -411,7 +385,7 @@ export class BloodFx {
     }
     this.updateParticles(dt);
     this.updateJaws(dt);
-    this.flush();
+    this.sprites.flush(this.time);
   }
 
   lights(out: SpellLight[]) {
@@ -440,8 +414,7 @@ export class BloodFx {
     for (const particle of this.particles) particle.alive = false;
     this.jaws = [];
     this.delayed = [];
-    this.count = 0;
-    this.flush();
+    this.sprites.clear();
   }
 
   dispose() {
@@ -451,9 +424,7 @@ export class BloodFx {
       flock.material.dispose();
     }
     this.flocks = [];
-    this.sprites?.dispose();
-    this.material?.dispose();
-    this.sprites = null;
+    this.sprites.dispose();
   }
 
   // --- Bleeding ---
@@ -487,11 +458,11 @@ export class BloodFx {
       const y = cos * off;
       const heat = Math.max(flare, 1 - (this.time - follow.opened[i]) / 0.35, 0);
       const size = GASH_SIZE * (i === 1 || n === 1 ? 1 : 0.86) * (1 + 0.12 * flare);
-      this.facing(
+      this.sprites.facing(
         GASH,
-        p.x + this.right.x * x + this.up.x * y + this.back.x * GASH_FRONT,
-        chest + this.right.y * x + this.up.y * y + this.back.y * GASH_FRONT,
-        p.z + this.right.z * x + this.up.z * y + this.back.z * GASH_FRONT,
+        p.x + this.sprites.right.x * x + this.sprites.up.x * y + this.sprites.back.x * GASH_FRONT,
+        chest + this.sprites.right.y * x + this.sprites.up.y * y + this.sprites.back.y * GASH_FRONT,
+        p.z + this.sprites.right.z * x + this.sprites.up.z * y + this.sprites.back.z * GASH_FRONT,
         size * open,
         size * 0.5,
         GASH_TILT,
@@ -557,7 +528,7 @@ export class BloodFx {
     const p = follow.actor.root.getAbsolutePosition();
     if (follow.ring > 0) {
       const size = RING_SIZE * (0.6 + 0.4 * smooth(follow.ring)) * (1 + 0.03 * Math.sin(this.time * 5));
-      this.flat(RING, p.x, this.heightAt(p.x, p.z) + 0.05, p.z, size, this.time * 0.5, smooth(follow.ring), 0, 0);
+      this.sprites.flat(RING, p.x, this.heightAt(p.x, p.z) + 0.05, p.z, size, this.time * 0.5, smooth(follow.ring), 0, 0);
     }
     if (follow.moonAge < 0) return;
     follow.moonAge += dt;
@@ -568,7 +539,7 @@ export class BloodFx {
     const rise = 1 - Math.pow(1 - Math.min(1, follow.moonAge / MOON_RISE), 3);
     const shown = this.moonShown(follow);
     // Behind her, seen from the camera.
-    this.facing(MOON, p.x - this.back.x * 0.6, p.y + 0.8 + (MOON_HEIGHT - 0.8) * rise, p.z - this.back.z * 0.6, MOON_SIZE * (0.5 + 0.5 * rise), MOON_SIZE * (0.5 + 0.5 * rise), 0, shown, 0, 0);
+    this.sprites.facing(MOON, p.x - this.sprites.back.x * 0.6, p.y + 0.8 + (MOON_HEIGHT - 0.8) * rise, p.z - this.sprites.back.z * 0.6, MOON_SIZE * (0.5 + 0.5 * rise), MOON_SIZE * (0.5 + 0.5 * rise), 0, shown, 0, 0);
   }
 
   // --- Drops, stains, fangs ---
@@ -603,7 +574,7 @@ export class BloodFx {
           continue;
         }
         const spread = 0.5 + 0.5 * smooth(drop.age / 0.12);
-        this.flat(STAIN, drop.x, drop.y, drop.z, drop.size * spread, drop.seed, 0.85 * (1 - smooth((drop.age - STAIN_LIFE * 0.4) / (STAIN_LIFE * 0.6))), 0, drop.seed);
+        this.sprites.flat(STAIN, drop.x, drop.y, drop.z, drop.size * spread, drop.seed, 0.85 * (1 - smooth((drop.age - STAIN_LIFE * 0.4) / (STAIN_LIFE * 0.6))), 0, drop.seed);
         continue;
       }
       drop.vy -= GRAVITY * dt;
@@ -618,7 +589,7 @@ export class BloodFx {
         drop.size *= 2.6;
         continue;
       }
-      this.facing(DROP, drop.x, drop.y, drop.z, drop.size, drop.size * 1.7, 0, 1, 0, 0);
+      this.sprites.facing(DROP, drop.x, drop.y, drop.z, drop.size, drop.size * 1.7, 0, 1, 0, 0);
     }
   }
 
@@ -634,113 +605,19 @@ export class BloodFx {
       const shut = Math.min(1, jaw.age / JAW_SHUT);
       const gap = JAW_OPEN * (1 - shut * shut);
       const alpha = Math.min(1, jaw.age / 0.04) * (1 - smooth((jaw.age - JAW_SHUT - JAW_HOLD) / JAW_FADE));
-      const cx = p.x + this.back.x * JAW_FRONT;
-      const cy = this.chestY(jaw.actor) + 0.1 + this.back.y * JAW_FRONT;
-      const cz = p.z + this.back.z * JAW_FRONT;
+      const cx = p.x + this.sprites.back.x * JAW_FRONT;
+      const cy = this.chestY(jaw.actor) + 0.1 + this.sprites.back.y * JAW_FRONT;
+      const cz = p.z + this.sprites.back.z * JAW_FRONT;
       for (const fang of FANGS) {
         for (let row = 1; row >= -1; row -= 2) {
           const size = row > 0 ? fang.size : fang.size * LOWER;
           // The two rows cross a little once shut (the lower one between the teeth of the upper).
           const x = row > 0 ? fang.x : fang.x * 0.62;
           const y = row * (gap + size * 0.36);
-          this.facing(FANG, cx + this.right.x * x + this.up.x * y, cy + this.right.y * x + this.up.y * y, cz + this.right.z * x + this.up.z * y, size * 0.55, size * row, 0, alpha, 0, fang.bend);
+          this.sprites.facing(FANG, cx + this.sprites.right.x * x + this.sprites.up.x * y, cy + this.sprites.right.y * x + this.sprites.up.y * y, cz + this.sprites.right.z * x + this.sprites.up.z * y, size * 0.55, size * row, 0, alpha, 0, fang.bend);
         }
       }
     }
-  }
-
-  // --- The sprites ---
-
-  private readCamera() {
-    const camera = this.scene.activeCamera;
-    if (!camera) return;
-    // The rows of the camera's world matrix are its axes.
-    const m = camera.getWorldMatrix().m;
-    this.right.set(m[0], m[1], m[2]).normalize();
-    this.up.set(m[4], m[5], m[6]).normalize();
-    this.back.set(-m[8], -m[9], -m[10]).normalize();
-  }
-
-  // A sprite turned to the camera, `width` by `height`, tilted by `angle`.
-  private facing(shape: number, x: number, y: number, z: number, width: number, height: number, angle: number, alpha: number, heat: number, seed: number) {
-    const c = Math.cos(angle);
-    const s = Math.sin(angle);
-    const { right, up } = this;
-    this.write(
-      shape, x, y, z, alpha, heat, seed,
-      (right.x * c + up.x * s) * width, (right.y * c + up.y * s) * width, (right.z * c + up.z * s) * width,
-      (up.x * c - right.x * s) * height, (up.y * c - right.y * s) * height, (up.z * c - right.z * s) * height,
-    );
-  }
-
-  // A sprite laid on the ground.
-  private flat(shape: number, x: number, y: number, z: number, size: number, angle: number, alpha: number, heat: number, seed: number) {
-    const c = Math.cos(angle) * size;
-    const s = Math.sin(angle) * size;
-    this.write(shape, x, y, z, alpha, heat, seed, c, 0, s, -s, 0, c);
-  }
-
-  private write(shape: number, x: number, y: number, z: number, alpha: number, heat: number, seed: number, ax: number, ay: number, az: number, bx: number, by: number, bz: number) {
-    if (this.count >= SPRITES_MAX || alpha <= 0.01) return;
-    const m = this.matrices;
-    const at = this.count * 16;
-    m[at] = ax;
-    m[at + 1] = ay;
-    m[at + 2] = az;
-    m[at + 3] = 0;
-    m[at + 4] = bx;
-    m[at + 5] = by;
-    m[at + 6] = bz;
-    m[at + 7] = 0;
-    m[at + 8] = 0;
-    m[at + 9] = 0;
-    m[at + 10] = 1;
-    m[at + 11] = 0;
-    m[at + 12] = x;
-    m[at + 13] = y;
-    m[at + 14] = z;
-    m[at + 15] = 1;
-    const look = this.count * 4;
-    this.looks[look] = shape;
-    this.looks[look + 1] = alpha;
-    this.looks[look + 2] = heat;
-    this.looks[look + 3] = seed;
-    this.count++;
-  }
-
-  private flush() {
-    if (!this.sprites && this.count) this.makeSprites();
-    const mesh = this.sprites;
-    if (!mesh) return;
-    // (With no instance at all, the mesh itself would be drawn at the origin.)
-    mesh.isVisible = this.count > 0;
-    if (!this.count) return;
-    mesh.thinInstanceCount = this.count;
-    mesh.thinInstanceBufferUpdated("matrix");
-    mesh.thinInstanceBufferUpdated("look");
-    this.material!.setFloat("time", this.time);
-  }
-
-  private makeSprites() {
-    const mesh = CreatePlane("blood", { size: 1 }, this.scene);
-    const material = new ShaderMaterial("blood", this.scene, { vertex: "bloodSprite", fragment: "bloodSprite" }, {
-      attributes: ["position", "uv", "look"],
-      uniforms: ["viewProjection", "color", "time"],
-      needAlphaBlending: true,
-    });
-    material.alphaMode = Constants.ALPHA_COMBINE;
-    material.backFaceCulling = false;
-    material.disableDepthWrite = true;
-    material.zOffset = -2;
-    material.setColor3("color", BLOOD);
-    material.setFloat("time", 0);
-    mesh.material = material;
-    mesh.isPickable = false;
-    mesh.alwaysSelectAsActiveMesh = true;
-    mesh.thinInstanceSetBuffer("matrix", this.matrices, 16, false);
-    mesh.thinInstanceSetBuffer("look", this.looks, 4, false);
-    this.sprites = mesh;
-    this.material = material;
   }
 
   // --- The flock ---

@@ -264,7 +264,7 @@ const STRIKE_FLASH = { radius: 7, intensity: 2.6, time: 0.35 };
 // Two outcomes of one strike (a shield broken, then the damage left) come within this many seconds: one impact.
 const SAME_STRIKE = 0.05;
 // Outcomes of a strike that show its bolt: it hit, a shield or a bubble took it, or the target dodged it.
-const STRIKE_OUTCOMES = new Set<CombatEvent["kind"]>(["damage", "absorbed", "evaded", "immune"]);
+const STRIKE_OUTCOMES = new Set<CombatEvent["kind"]>(["damage", "absorbed", "evaded", "parried", "immune"]);
 // The ray rising from the hand at the release.
 const RAY_HEIGHT = 14;
 const RAY_RUN = 0.12;

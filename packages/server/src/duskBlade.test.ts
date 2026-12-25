@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { beforeEach, describe, it } from "node:test";
-import { CLASSES, NO_INPUT, SKIRMISH_CLASSES, getAbility, isSkirmishClass, skirmishClass, skirmishClasses, type ClassId, type CombatEvent } from "@arena/shared";
+import { CLASSES, NO_INPUT, getAbility, skirmishClass, type ClassId, type CombatEvent } from "@arena/shared";
 import { CombatSystem } from "./CombatSystem";
 import { PlayerRuntime, initVitals } from "./PlayerRuntime";
 import { addEffect } from "./combat/effectStore";
@@ -57,22 +57,12 @@ beforeEach(() => {
 });
 const lost = () => 10_000 - prey.state.hp;
 
-describe("the Blade in the 3v3 format", () => {
-  it("is played in Dusk only, with its own bar", () => {
-    assert.ok(isSkirmishClass("lame", 1));
-    assert.ok(!isSkirmishClass("lame", 0));
-    assert.deepEqual(skirmishClasses(0), ["gardien", "pretre", "arcaniste"]);
-    assert.deepEqual(skirmishClasses(1), SKIRMISH_CLASSES);
-    assert.deepEqual(skirmishClass("lame", 1).abilities, ["lacerate", "bite", "batSwarm", "bloodMoon"]);
-  });
-});
-
 describe("Lacerate and its bleeds", () => {
   it("strikes, then bleeds for its whole amount", () => {
     world.strike(blade, "lacerate", prey);
-    assert.equal(lost(), 100);
+    assert.equal(lost(), 70);
     world.run(6.2);
-    assert.equal(lost(), 100 + 150);
+    assert.equal(lost(), 70 + 150);
     assert.ok(!prey.has("bleeding"));
   });
 
@@ -205,10 +195,10 @@ describe("Blood Moon", () => {
     blade.state.hp = 500;
     world.strike(blade, "bloodMoon");
     world.strike(blade, "lacerate", prey);
-    assert.equal(blade.state.hp, 550);
+    assert.equal(blade.state.hp, 535);
     world.run(1.05);
     // (25, half rounded up.)
-    assert.equal(blade.state.hp, 563);
+    assert.equal(blade.state.hp, 548);
     world.run(6);
     assert.ok(!blade.has("bloodMoon"));
   });

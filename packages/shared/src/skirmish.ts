@@ -14,9 +14,9 @@ export const SKIRMISH_TEAM_SIZE = 3;
 export const SKIRMISH_CLASSES: ClassId[] = ["gardien", "pretre", "arcaniste", "lame"];
 
 // Abilities of a class that differ from one camp to the other (0: Dawn, 1: Dusk). A class listed here is only played
-// in the camps that have a bar: the Blade in Dusk for now (2026-12-24), Dawn's own bar comes later.
+// in the camps that have a bar.
 export const CAMP_ABILITIES: Partial<Record<ClassId, Partial<Record<number, string[]>>>> = {
-  lame: { 1: ["lacerate", "bite", "batSwarm", "bloodMoon"] },
+  lame: { 0: ["thrust", "parasol", "sunstroke", "soar"], 1: ["lacerate", "bite", "batSwarm", "bloodMoon"] },
 };
 
 // The bar of a player who has unlocked nothing yet (choices provisional; three per class since 2026-12-19; Charge back in

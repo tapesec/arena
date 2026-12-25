@@ -95,8 +95,8 @@ const list: ClassDef[] = [
     maxHp: 1300,
     autoAttack: { damage: 70, interval: 2 },
     abilities: ["backstab", "poisonBlade", "gangrene", "flankStrike", "kick", "evasion", "sprint", "rage"],
-    // Then the Dusk Blade's bar in the 3v3 format (see CAMP_ABILITIES).
-    unlockable: ["armorBreak", "lacerate", "bite", "batSwarm", "bloodMoon"],
+    // Then the bars of the two Blades in the 3v3 format (see CAMP_ABILITIES).
+    unlockable: ["armorBreak", "lacerate", "bite", "batSwarm", "bloodMoon", "thrust", "parasol", "sunstroke", "soar"],
     passives: [],
   },
 ];

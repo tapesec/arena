@@ -11,8 +11,9 @@ import type { SummonId } from "./classes";
 // - otherAlly : la cible actuelle, qui doit être un autre allié vivant
 // - deadAlly : la cible actuelle, qui doit être un allié mort
 // - self : le lanceur
+// - otherAnyone: the current target, a living enemy or another living ally
 // - enemiesAround : les ennemis autour du lanceur, sans cible ni ligne de vue (zone d'effet centrée sur soi)
-export type AbilityTarget = "enemy" | "ally" | "otherAlly" | "deadAlly" | "self" | "enemiesAround";
+export type AbilityTarget = "enemy" | "ally" | "otherAlly" | "deadAlly" | "otherAnyone" | "self" | "enemiesAround";
 
 export type CrowdControl = "mez" | "stun" | "root";
 
@@ -31,6 +32,16 @@ export type AbilityEffect =
   // The caster scatters into bats for duration seconds: no enemy can touch it and it does nothing else, it runs faster
   // (BAT_SWARM_SPEED), roots and snares fall off, and each enemy within radius meters on its way bleeds once.
   | { type: "batSwarm"; duration: number; radius: number; bleed: { amount: number; duration: number; stacks: number } }
+  // --- The Dawn Blade's kit for the 3v3 format (2026-12-25): she waits, then she punishes ---
+  // One Glint for the caster if the target is casting, or has struck or cast within PUNISH_WINDOW seconds.
+  | { type: "punish" }
+  // For duration seconds, whatever an enemy standing within angle degrees in front of the caster throws at it, blow or
+  // spell, is stopped whole and gives a Glint. No weapon hit meanwhile, and acting closes it.
+  | { type: "parasol"; angle: number; duration: number }
+  // Spends all the caster's Glints: amount damage for each; with GLINTS_MAX of them, the target is blinded.
+  | { type: "spendGlints"; amount: number; blind: number }
+  // Once the caster's leap has landed, the enemies within radius meters are slowed.
+  | { type: "landingSnare"; radius: number; slow: number; duration: number }
   | { type: "heal"; amount: number }
   // Soin réparti entre les personnes touchées au prorata des points de vie qui leur manquent (le surplus est perdu).
   | { type: "splitHeal"; amount: number }
@@ -167,6 +178,8 @@ export interface AbilityDef {
   aimed?: boolean;
   // Only on a target bleeding from the caster (Bite).
   needsBleed?: boolean;
+  // Only with a Glint at least (Sunstroke).
+  needsGlint?: boolean;
   // Needs the weapon in hand: refused while disarmed (melee techniques are too).
   weapon?: boolean;
   // Draft: defined so the editor lists it and its icon, texts, animations and effects can be worked on, but its rules
@@ -234,14 +247,14 @@ const list: AbilityDef[] = [
   {
     id: "powerStrike",
     name: "Coup puissant",
-    description: "100 dégâts, en plus du coup d'arme, quelle que soit la position. Technique de mêlée : part aussitôt.",
+    description: "65 dégâts, en plus du coup d'arme, quelle que soit la position. Technique de mêlée : part aussitôt.",
     castTime: 0,
     nature: "physical",
     range: MELEE_RANGE,
-    cooldown: 3,
+    cooldown: 2,
     target: "enemy",
     melee: true,
-    effects: [{ type: "damage", amount: 100 }],
+    effects: [{ type: "damage", amount: 65 }],
   },
   {
     id: "taunt",
@@ -965,19 +978,19 @@ const list: AbilityDef[] = [
     ],
   },
   // The Dusk Blade's bar in the 3v3 format (2026-12-24). Numbers measured between bots: her
-  // team wins 45 % of the rounds in the Guardian's place (scripts/balance-skirmish-teams.mts).
+  // team wins 47 % of the rounds in the Guardian's place (scripts/balance-skirmish-teams.mts).
   {
     id: "lacerate",
     name: "Entaille",
     description:
-      "100 dégâts, et la cible saigne : 150 dégâts en 6 s. Le saignement se cumule 3 fois, et chaque Entaille le relance. Technique de mêlée : part aussitôt.",
+      "70 dégâts, et la cible saigne : 150 dégâts en 6 s. Le saignement se cumule 3 fois, et chaque Entaille le relance. Technique de mêlée : part aussitôt.",
     castTime: 0,
     nature: "physical",
     range: MELEE_RANGE,
-    cooldown: 3,
+    cooldown: 2,
     target: "enemy",
     melee: true,
-    effects: [{ type: "damage", amount: 100 }, { type: "bleed", ...BLEED }],
+    effects: [{ type: "damage", amount: 70 }, { type: "bleed", ...BLEED }],
   },
   {
     id: "bite",
@@ -1016,6 +1029,64 @@ const list: AbilityDef[] = [
     cooldown: 30,
     target: "self",
     effects: [{ type: "status", status: "bloodMoon", duration: 6 }],
+  },
+  // The Dawn Blade's bar in the 3v3 format (2026-12-25).
+  {
+    id: "thrust",
+    name: "Estoc",
+    description:
+      "170 dégâts, à 5 m. Si la cible incante, ou vient de frapper ou de lancer un sort, vous gagnez un Éclat (3 au plus, 12 s). Technique de mêlée : part aussitôt.",
+    castTime: 0,
+    nature: "physical",
+    range: 5,
+    cooldown: 2,
+    target: "enemy",
+    melee: true,
+    effects: [{ type: "punish" }, { type: "damage", amount: 170 }],
+  },
+  {
+    id: "parasol",
+    name: "Ombrelle",
+    description:
+      "Pendant 1,5 s, vos ombrelles arrêtent les coups et les sorts qui viennent de devant ; chacun vous donne un Éclat. Votre dos reste découvert, et agir les referme.",
+    castTime: 0,
+    nature: "physical",
+    range: 0,
+    cooldown: 10,
+    target: "self",
+    weapon: true,
+    effects: [{ type: "parasol", angle: 150, duration: 1.5 }],
+  },
+  {
+    id: "sunstroke",
+    ultimate: true,
+    name: "Coup de soleil",
+    description:
+      "Dépense tous vos Éclats : 200 dégâts pour chacun. Avec 3 Éclats, la cible est aussi aveuglée 2 s : ses coups d'arme ratent. Technique de mêlée : part aussitôt.",
+    castTime: 0,
+    nature: "physical",
+    range: MELEE_RANGE,
+    cooldown: 8,
+    target: "enemy",
+    melee: true,
+    needsGlint: true,
+    effects: [{ type: "spendGlints", amount: 200, blind: 2 }],
+  },
+  {
+    id: "soar",
+    name: "Envol",
+    description:
+      "Suspendue à votre ombrelle, vous bondissez jusqu'à un ennemi ou un allié, à 12 m au plus. À l'arrivée, les ennemis à moins de 4 m sont ralentis de 40 % pendant 2,5 s.",
+    castTime: 0,
+    nature: "physical",
+    range: 12,
+    cooldown: 16,
+    target: "otherAnyone",
+    weapon: true,
+    effects: [
+      { type: "leap", landing: 1.5, height: 3, airTime: 0.8 },
+      { type: "landingSnare", radius: 4, slow: 0.4, duration: 2.5 },
+    ],
   },
   {
     id: "rage",
@@ -1211,6 +1282,16 @@ export function iceWallOf(ability: AbilityDef | undefined): IceWall | undefined 
 // Guard zone of an ability, if it has one.
 export function guardZoneOf(ability: AbilityDef | undefined): GuardZone | undefined {
   return ability?.effects.find((effect): effect is GuardZone => effect.type === "guardZone");
+}
+
+// Umbrellas opened by an ability, if it opens them.
+export function parasolOf(ability: AbilityDef | undefined): Extract<AbilityEffect, { type: "parasol" }> | undefined {
+  return ability?.effects.find((effect) => effect.type === "parasol");
+}
+
+// What a Sunstroke deals for each Glint spent, and its blinding.
+export function spendGlintsOf(ability: AbilityDef | undefined): Extract<AbilityEffect, { type: "spendGlints" }> | undefined {
+  return ability?.effects.find((effect) => effect.type === "spendGlints");
 }
 
 // Leap of an ability, if it has one.

@@ -2481,6 +2481,155 @@
       "impact": {
         "effects": []
       }
+    },
+    "thrust": {
+      "clips": [
+        {
+          "animation": "Sword_Dash",
+          "start": 0.2,
+          "end": 1.15,
+          "rate": 1.8
+        }
+      ],
+      "effects": [
+        {
+          "type": "sound",
+          "recipe": "WEAPSwrd_SwordStabwWhoosh_HoveAud_SwordCombat_11",
+          "start": 0,
+          "end": 1.55,
+          "anchor": "chest",
+          "offset": [
+            0,
+            0,
+            0
+          ]
+        }
+      ],
+      "impact": {
+        "reaction": {
+          "animation": "Hit_Chest",
+          "start": 0,
+          "rate": 1,
+          "end": 0.25
+        },
+        "effects": [
+          {
+            "type": "sound",
+            "recipe": "WEAPSwrd_SwordStab_HoveAud_SwordCombat_17",
+            "start": 0,
+            "end": 1.53,
+            "anchor": "chest",
+            "offset": [
+              0,
+              0,
+              0
+            ]
+          }
+        ]
+      }
+    },
+    "parasol": {
+      "clips": [
+        {
+          "animation": "Sword_Block",
+          "start": 0.1,
+          "end": 1.1,
+          "rate": 0.67
+        }
+      ],
+      "effects": [
+        {
+          "type": "sound",
+          "recipe": "Bright_Airy_Whoosh_Short_01",
+          "start": 0,
+          "end": 1.49,
+          "anchor": "chest",
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "full": true
+        }
+      ],
+      "impact": {
+        "effects": []
+      }
+    },
+    "sunstroke": {
+      "clips": [
+        {
+          "animation": "Sword_GroundPound",
+          "start": 0.1,
+          "end": 1.167,
+          "rate": 1.5
+        }
+      ],
+      "effects": [
+        {
+          "type": "sound",
+          "recipe": "WHSH_Whoosh_HoveAud_SwordCombat_07",
+          "start": 0,
+          "end": 1.28,
+          "anchor": "chest",
+          "offset": [
+            0,
+            0,
+            0
+          ]
+        }
+      ],
+      "impact": {
+        "reaction": {
+          "animation": "Hit_Head",
+          "start": 0,
+          "rate": 1,
+          "end": 0.433
+        },
+        "effects": [
+          {
+            "type": "sound",
+            "recipe": "Arcane_Bright_Light_02",
+            "start": 0,
+            "end": 2.27,
+            "anchor": "chest",
+            "offset": [
+              0,
+              0,
+              0
+            ],
+            "full": true
+          }
+        ]
+      }
+    },
+    "soar": {
+      "clips": [
+        {
+          "animation": "Sword_UpperCut",
+          "start": 0.08,
+          "end": 0.26,
+          "rate": 0.22
+        }
+      ],
+      "effects": [
+        {
+          "type": "sound",
+          "recipe": "Bright_Airy_Whoosh_02",
+          "start": 0,
+          "end": 2.98,
+          "anchor": "chest",
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "full": true
+        }
+      ],
+      "impact": {
+        "effects": []
+      }
     }
   },
   "pretre": {

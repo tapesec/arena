@@ -52,7 +52,7 @@ import { ITEM_GLOWS, TURNING_HEADS, mountItemGlow, mountTurningHead, type ItemGl
 import { lightAsCharacter } from "./halfLight";
 import { rideClips } from "./riding";
 import { CLOUD_SWAYS, mountCloudSway } from "./cloudSway";
-import { UMBRELLA_BEARERS, UMBRELLA_KEY, mountUmbrellas } from "./heldUmbrellas";
+import { UMBRELLA_BEARERS, UMBRELLA_KEY, mountUmbrellas, type HeldUmbrellas } from "./heldUmbrellas";
 import { PAIRED_BLADES, aimPair, closeLeftHand, type FollowsClips } from "./pairedBlades";
 import { BACK_MOONS, mountBackMoon, type BackMoon } from "./backMoon";
 import { mountStarHorn, starPart, type StarHorn } from "./starHorn";
@@ -455,6 +455,10 @@ export const CLASS_ANIMATIONS: Record<string, CharacterAnimationSet> = {
       lacerate: "Sword_Regular_B",
       bite: "Sword_Regular_C",
       bloodMoon: "MonsterTransformation",
+      thrust: "Sword_Dash",
+      parasol: "Sword_Block",
+      sunstroke: "Sword_GroundPound",
+      soar: "Sword_UpperCut",
       default: "Yes",
     },
   },
@@ -565,6 +569,8 @@ export interface CharacterInstance {
   moon?: BackMoon | null;
   // The sun of its crook and its donkey's horn, likewise (see starHorn.ts).
   starHorn?: StarHorn | null;
+  // The pair of umbrellas in its hands (see heldUmbrellas.ts).
+  umbrellas?: HeldUmbrellas | null;
   // The hand that throws the bolts of its basic attack (the left one unless told).
   throwsWith?: "l" | "r";
   // How far its chest is turned from its facing (radians, to its right): a rider sits aside.
@@ -955,6 +961,7 @@ export class CharacterAssets {
     const umbrellaDef = UMBRELLA_BEARERS[model];
     // The long blades it holds in both hands, umbrellas or not.
     let paired: FollowsClips | null = null;
+    let umbrellas: HeldUmbrellas | null = null;
     if (umbrellaDef) {
       const holder = (side: Side) => {
         const node = new TransformNode(`attach-${UMBRELLA_KEY}`, this.scene);
@@ -966,7 +973,7 @@ export class CharacterAssets {
         attachments.push({ key: `${UMBRELLA_KEY}@${side === "r" ? "right" : "left"}`, node });
         return node;
       };
-      const umbrellas = mountUmbrellas(this.scene, { l: holder("l"), r: holder("r") }, parent);
+      umbrellas = mountUmbrellas(this.scene, { l: holder("l"), r: holder("r") }, parent);
       for (const mesh of umbrellas.meshes) outlineShares.set(mesh, UMBRELLA_OUTLINE);
       meshes.push(...umbrellas.meshes);
       paired = umbrellas;
@@ -1140,6 +1147,7 @@ export class CharacterAssets {
       setNight: (night) => lights.forEach((light) => light.setNight?.(night)),
       moon,
       starHorn,
+      umbrellas,
       throwsWith: leftHanded ? "r" : "l",
       chestAside: (mountDef?.turn ?? 0) + ((LOOK_UPS[model]?.chestTurn ?? 0) * Math.PI) / 180,
       ground: mountAsset ? parent : undefined,

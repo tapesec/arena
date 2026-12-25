@@ -31,7 +31,6 @@ import {
   isOffensive,
   spellRange,
   type AbilityDef,
-  MELEE_RANGE,
   forwardOf,
   inputToDirection,
   rightOf,
@@ -177,6 +176,7 @@ const FLOATING_EFFECTS = new Set(["mez", "stun", "root", "nearSight", "silenced"
 const INFO_LABELS: Partial<Record<CombatEvent["kind"], TextKey>> = {
   blocked: "float.blocked",
   evaded: "float.evaded",
+  parried: "float.parried",
   absorbed: "float.absorbed",
   intercepted: "float.intercepted",
   reflected: "float.reflected",
@@ -301,7 +301,7 @@ const TRAINING_FLAG = { x: 0, z: 17.6 };
 const BOSS_MUSIC_LEAVE = 20;
 const BOSS_MUSIC_LEAVE_SECONDS = 3;
 // Issues possibles d'un coup d'auto-attaque (le coup est porté, qu'il touche ou non).
-const SWING_EVENTS = new Set<CombatEvent["kind"]>(["damage", "blocked", "evaded", "absorbed", "intercepted", "missed"]);
+const SWING_EVENTS = new Set<CombatEvent["kind"]>(["damage", "blocked", "parried", "evaded", "absorbed", "intercepted", "missed"]);
 // Point visé pour savoir si une maison cache le joueur : le milieu de son corps.
 // Au-delà de ces dégâts (ou sur un critique), la réaction est plus marquée.
 const HEAVY_HIT = 200;
@@ -1322,6 +1322,7 @@ export class Game {
       this.spellEffects.melee.onCombat(event, this.players.get(event.sourceId), this.players.get(event.targetId));
       this.spellEffects.guard.onCombat(event, this.players.get(event.sourceId), this.players.get(event.targetId), (id) => this.players.get(id));
       this.spellEffects.blood.onCombat(event, this.players.get(event.sourceId), this.players.get(event.targetId));
+      this.spellEffects.dawn.onCombat(event, this.players.get(event.sourceId), this.players.get(event.targetId));
       this.playReaction(event);
       // La bulle de l'Arcaniste absorbe un coup : elle éclate. A Divine Shield only bursts once used up.
       if (event.kind === "absorbed" && event.detail !== "shield") {
@@ -1460,6 +1461,7 @@ export class Game {
       this.spellEffects.melee.onAbility(event.abilityId, casterPlayer, targetPlayer);
       this.spellEffects.guard.onAbility(event.abilityId, casterPlayer);
       this.spellEffects.blood.onAbility(event.abilityId, casterPlayer);
+      this.spellEffects.dawn.onAbility(event.abilityId, casterPlayer, targetPlayer);
       if (event.abilityId === "chargeImpact" && casterPlayer) this.sandDust.chargeEnd(casterPlayer, this.sandAt());
       this.gameAudio.onAbility(event.abilityId, this.players.get(event.casterId), this.players.get(event.targetId));
     });
@@ -2009,11 +2011,13 @@ export class Game {
     const self = this.self;
     // A melee technique still recharging waits for its end stuck to the enemy (see CombatSystem.useAbility): it picks
     // one all the same.
-    if (!ability || !self || ability.target !== "enemy" || !this.canStart(ability, !!ability.melee)) return;
+    if (!ability || !self || (ability.target !== "enemy" && ability.target !== "otherAnyone") || !this.canStart(ability, !!ability.melee)) return;
     const current = this.targetId ? this.players.get(this.targetId) : undefined;
+    // An ability for an enemy or an ally: the ally chosen is kept.
+    if (ability.target === "otherAnyone" && current && current !== self && current.isAlive) return;
     if (current && current.isAlive && current.state.team !== self.state.team) return;
     // Near sight : la portée des sorts est réduite (comme sur le serveur).
-    const range = ability.melee ? MELEE_RANGE : spellRange(ability, self.hasEffect("nearSight"));
+    const range = spellRange(ability, self.hasEffect("nearSight"));
     const best = this.bestEnemy({ preferFree: true, preferInRange: true, preferFront: true }, range, ability.minRange ?? 0);
     if (!best) return;
     this.setTarget(best);
@@ -2166,6 +2170,7 @@ export class Game {
     this.spellEffects.melee.update(dt, this.players.values());
     this.spellEffects.guard.update(dt, this.players.values());
     this.spellEffects.blood.update(dt, this.players.values());
+    this.spellEffects.dawn.update(dt, this.players.values());
     // Les effets d'état réglés d'abord : ils décident si les particules d'état du code sont jouées.
     this.spellEffects.targets.update(dt, this.players, this.self?.state.team ?? null);
     this.spellEffects.statuses.update(dt, this.players.values(), this.self?.state.team ?? null);

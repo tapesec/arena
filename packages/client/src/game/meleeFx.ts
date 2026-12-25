@@ -14,6 +14,7 @@ import type { CharacterInstance } from "./characterAssets";
 import { BODY_CENTER } from "./codeVisuals";
 import type { FxMark, FxMarks } from "./fxMarks";
 import { BLOOD, BLOOD_PALETTE } from "./bloodFx";
+import { SUN, SUN_PALETTE } from "./dawnFx";
 import type { SpellLight } from "./spellLights";
 
 // The melee of the Guardian and of the Blade in the style of the casters' bolt (direction-artistique-sorts.md), decided
@@ -32,7 +33,7 @@ import type { SpellLight } from "./spellLights";
 // Each gives off its light.
 
 // The abilities it draws whole (SpellEffects.play leaves them out).
-export const MELEE_SPELLS = new Set(["powerStrike", "shieldBash", "charge", "chargeImpact", "backstab", "flankStrike", "poisonBlade", "gangrene", "armorBreak", "kick", "lacerate", "bite"]);
+export const MELEE_SPELLS = new Set(["powerStrike", "shieldBash", "charge", "chargeImpact", "backstab", "flankStrike", "poisonBlade", "gangrene", "armorBreak", "kick", "lacerate", "bite", "thrust", "sunstroke"]);
 // The classes whose weapon leaves a trail.
 const MELEE_CLASSES = new Set(["gardien", "lame"]);
 // The basic attack's id in the combat events.
@@ -45,11 +46,12 @@ export const CAMP_EDGES = [Color3.FromHexString("#ffc845"), Color3.FromHexString
 const PALETTE = "acier";
 // The poison of the Blade, in place of the steel, and its palette in BoltFx.
 export const VENOM = new Color3(0.5, 0.95, 0.2);
-type Tone = "steel" | "venom" | "blood";
+type Tone = "steel" | "venom" | "blood" | "sun";
 const TONES: Record<Tone, { color: Color3; palette: string }> = {
   steel: { color: STEEL, palette: PALETTE },
   venom: { color: VENOM, palette: "venin" },
   blood: { color: BLOOD, palette: BLOOD_PALETTE },
+  sun: { color: SUN, palette: SUN_PALETTE },
 };
 
 // What it needs of a character (PlayerVisual).
@@ -105,7 +107,7 @@ void main() {
   gl_FragColor = vec4(tone, alpha);
 }`;
 
-type HitKind = "auto" | "heavy" | "bash" | "charge" | "stab" | "poison" | "gangrene" | "kick" | "lacerate" | "bite";
+type HitKind = "auto" | "heavy" | "bash" | "charge" | "stab" | "poison" | "gangrene" | "kick" | "lacerate" | "bite" | "thrust" | "sunstroke";
 
 interface HitLook {
   burst: number;
@@ -134,6 +136,9 @@ const LOOKS: Record<HitKind, HitLook> = {
   // The Dusk Blade's: in blood. (The bite's fangs and ribbons are BloodFx's.)
   lacerate: { burst: 1.2, ring: 0, light: { radius: 3.5, intensity: 0.45 }, stop: 0.05, tone: "blood", from: 0.3, wait: 0.6 },
   bite: { burst: 0.8, ring: 3.2, light: { radius: 4, intensity: 0.5 }, stop: 0.07, tone: "blood" },
+  // The Dawn Blade's: in sunlight. (The streak of the thrust and the sun that bursts are DawnFx's.)
+  thrust: { burst: 1, ring: 0, light: { radius: 3.5, intensity: 0.35 }, stop: 0.05, tone: "sun", upright: true, from: 0.2, wait: 0.3 },
+  sunstroke: { burst: 1.3, ring: 3.6, light: { radius: 4, intensity: 0.35 }, stop: 0.07, tone: "sun", from: 0.15, wait: 0.5 },
   kick: { burst: 1, ring: 0, light: { radius: 4, intensity: 1 }, stop: 0.05, upright: true },
 };
 // The techniques struck with the weapon (or the foot), and how long their trail stays longer and fuller (s).
@@ -148,6 +153,8 @@ const TECHNIQUES: Record<string, { kind: HitKind; swing: number }> = {
   kick: { kind: "kick", swing: 0 },
   lacerate: { kind: "lacerate", swing: 1 },
   bite: { kind: "bite", swing: 0.9 },
+  thrust: { kind: "thrust", swing: 0.7 },
+  sunstroke: { kind: "sunstroke", swing: 0.9 },
 };
 // A blow that did not hurt (blocked, dodged, absorbed): a smaller star, no ring, no freeze.
 const SOFT_HIT = 0.5;
@@ -431,7 +438,7 @@ export class MeleeFx {
       const head = swinger.trails.map(newest).reduce<Sample | undefined>((best, one) => (one && one.strength > (best?.strength ?? 0.3) ? one : best), undefined);
       if (head) {
         const color = this.toneOf(swinger);
-        out.push({ x: head.tip.x, y: head.tip.y, z: head.tip.z, radius: TRAIL_LIGHT.radius, intensity: TRAIL_LIGHT.intensity * head.strength * (color === BLOOD ? 0.5 : 1), color });
+        out.push({ x: head.tip.x, y: head.tip.y, z: head.tip.z, radius: TRAIL_LIGHT.radius, intensity: TRAIL_LIGHT.intensity * head.strength * (color === BLOOD || color === SUN ? 0.5 : 1), color });
       }
       const run = swinger.run[swinger.run.length - 1];
       if (run && swinger.actor.state.charging) {
@@ -859,7 +866,7 @@ export class MeleeFx {
 }
 
 // Outcomes of a blow that show it: it hit, or a shield, a guard or a dodge stopped it.
-const BLOW_OUTCOMES = new Set<CombatEvent["kind"]>(["damage", "blocked", "evaded", "absorbed", "intercepted", "missed"]);
+const BLOW_OUTCOMES = new Set<CombatEvent["kind"]>(["damage", "blocked", "parried", "evaded", "absorbed", "intercepted", "missed"]);
 
 const newest = (trail: Trail): Sample | undefined => trail.samples[trail.samples.length - 1];
 

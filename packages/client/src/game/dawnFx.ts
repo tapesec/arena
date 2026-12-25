@@ -1,0 +1,477 @@
+import { Effect } from "@babylonjs/core/Materials/effect";
+import { Color3 } from "@babylonjs/core/Maths/math.color";
+import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import type { Scene } from "@babylonjs/core/scene";
+import { GLINTS_MAX, getAbility, parasolOf, type CombatEvent } from "@arena/shared";
+import type { BoltFx } from "./boltFx";
+import type { CharacterInstance } from "./characterAssets";
+import { BODY_CENTER } from "./codeVisuals";
+import { PROJECTILE_TRAVEL_TIME, isProjectile } from "./spellFx";
+import type { SpellLight } from "./spellLights";
+import { SpriteLayer } from "./spriteLayer";
+
+// The light of the Dawn Blade (2026-12-25), in the style of the spells (direction-artistique-sorts.md): flat tones and
+// glow, no particle system. Her porcelain is mended with gold: what she wins is a glint of it.
+//
+// - Glints: one golden splinter each, turning around her (their number reads at a glance); a new one flashes;
+// - Parasol: a wheel of light, ribbed like her umbrellas, stands before her, facing the camera, and the sheltered side is drawn on the
+//   ground, bright at its rim; each blow or spell stopped lights a star on the wheel;
+// - Thrust: a straight streak of light along the blow (its reach);
+// - Sunstroke: her splinters fly into the target, then a sun bursts there, bigger the more of them; whole, its rays
+//   shoot far (the target is blinded);
+// - Soar: paper petals trail from her umbrella, a ring opens where she lands, as wide as what it slows.
+//
+// All but the streaks is one mesh (see SpriteLayer): one draw call.
+
+export const SUN = new Color3(1, 0.7, 0.2);
+export const SUN_PALETTE = "soleil";
+// The abilities it draws whole (SpellEffects.play leaves them out).
+export const DAWN_SPELLS = new Set(["parasol", "soar"]);
+
+// What it needs of a character (PlayerVisual).
+export interface DawnActor {
+  sessionId: string;
+  root: TransformNode;
+  isAlive: boolean;
+  character: CharacterInstance | null;
+  state: { forced?: string; classId: string; effects: Iterable<{ kind: string; value: number }> };
+}
+
+// Shapes of the sprites (the shader's `look.x`).
+const SPLINTER = 0;
+const WHEEL = 1;
+const SECTOR = 2;
+const STAR = 3;
+const SUNBURST = 4;
+const RING = 5;
+const PETAL_SHAPE = 6;
+
+// look: shape, alpha, heat (0 to 1: how bright it flares; the age of a burst), seed.
+Effect.ShadersStore.dawnSpriteFragmentShader = `
+precision highp float;
+varying vec2 vUV;
+varying vec4 vLook;
+uniform vec3 color;
+uniform float time;
+void main() {
+  vec2 p = vUV;
+  float shape = vLook.x;
+  float heat = vLook.z;
+  float seed = vLook.w;
+  vec3 deep = color * vec3(0.85, 0.5, 0.3);
+  vec3 pale = mix(color, vec3(1.0, 0.97, 0.86), 0.8);
+  vec3 tone = color;
+  float alpha = 0.0;
+  float r = length(p);
+  if (shape < 0.5) {
+    // A splinter of porcelain: a long lozenge in two facets, gold at its rim, a halo around.
+    float d = abs(p.x) / 0.3 + abs(p.y) / 0.78;
+    alpha = d < 1.0 ? 1.0 : 0.0;
+    tone = d > 0.72 ? color : (p.x * (p.y > 0.12 ? 1.0 : -1.0) > 0.0 ? pale : mix(pale, color, 0.45));
+    if (alpha < 0.5) {
+      float glow = max(0.0, 1.0 - r);
+      tone = color;
+      alpha = glow * glow * (0.5 + 0.5 * heat);
+    }
+  } else if (shape < 1.5) {
+    // The wheel of light: sixteen ribs, a bright scalloped rim, see-through paper that a flare fills.
+    float a = atan(p.y, p.x) + seed;
+    float rib = abs(fract(a * 16.0 / 6.28318) - 0.5) * 2.0;
+    float rim = 0.93 - 0.05 * (1.0 - rib);
+    alpha = r > rim ? 0.0 : (r > rim - 0.06 ? 1.0 : 0.0);
+    tone = r > rim - 0.03 ? pale : color;
+    if (r <= rim - 0.06) {
+      float line = smoothstep(0.86, 0.97, rib) * step(0.1, r);
+      float band = step(0.62, r) * 0.16;
+      alpha = max(line * 0.6, 0.1 + band + 0.4 * heat * r);
+      tone = line > 0.5 ? pale : color;
+    }
+  } else if (shape < 2.5) {
+    // The sheltered side on the ground: seed is its half angle; bright at its rim, transparent inside.
+    float a = abs(atan(p.x, p.y));
+    float side = (seed - a) * r;
+    if (side > 0.0 && r < 0.97) {
+      bool edge = r > 0.92 || (side < 0.025 && r > 0.18);
+      alpha = edge ? 0.95 : (0.05 + 0.35 * heat) * smoothstep(0.2, 0.92, r) + 0.12 * step(0.8, r);
+      tone = edge ? pale : color;
+    }
+  } else if (shape < 3.5) {
+    // A star: four sharp branches, thin as it dies.
+    float s = pow(abs(p.x), 0.5) + pow(abs(p.y), 0.5);
+    float size = 1.0 - 0.6 * heat;
+    alpha = s < size ? 1.0 : 0.0;
+    tone = s < size * 0.75 ? vec3(1.0, 0.98, 0.9) : color;
+    if (alpha < 0.5) {
+      float glow = max(0.0, 1.0 - r);
+      alpha = glow * glow * 0.6 * (1.0 - heat);
+    }
+  } else if (shape < 4.5) {
+    // The sun that bursts: a disc, and pointed flames that shoot out as it ages (heat), curling one way.
+    float a = atan(p.y, p.x) + seed;
+    float grow = 1.0 - (1.0 - heat) * (1.0 - heat);
+    float turned = a + r * 0.9;
+    float ray = 1.0 - abs(fract(turned * 9.0 / 6.28318) - 0.5) * 2.0;
+    float disc = 0.36 * (0.6 + 0.4 * grow) * (1.0 - smoothstep(0.6, 1.0, heat));
+    float reach = disc + 0.06 + (0.92 - disc) * grow;
+    float hollow = smoothstep(0.35, 1.0, heat) * reach;
+    float along = clamp((r - disc) / max(0.01, reach - disc), 0.0, 1.0);
+    if (r < disc) { alpha = 1.0; tone = r < disc * 0.8 ? vec3(1.0, 0.96, 0.82) : color; }
+    else if (r < reach && r > hollow && ray > 0.16 + 0.84 * along) { alpha = 1.0; tone = ray > 0.45 + 0.55 * along ? pale : color; }
+    else { float glow = max(0.0, 1.0 - r); alpha = glow * glow * 0.55 * (1.0 - heat); tone = deep; }
+  } else if (shape < 5.5) {
+    // The ring of a landing, widening with its age (heat); petals cut in its band.
+    float radius = 0.3 + 0.62 * sqrt(heat);
+    float a = atan(p.y, p.x) + seed;
+    float wave = 0.03 * abs(sin(a * 8.0));
+    float d = r - radius;
+    float width = 0.12 * (1.0 - 0.6 * heat);
+    if (d < wave && d > -width) { alpha = d > wave - 0.035 ? 1.0 : 0.45 * (1.0 + d / width); tone = d > wave - 0.035 ? pale : color; }
+  } else {
+    // A paper petal: a drop, half in the light.
+    float w = 0.62 * sqrt(max(0.0, 1.0 - p.y * p.y)) * (0.55 + 0.45 * p.y);
+    alpha = abs(p.x) < w ? 1.0 : 0.0;
+    tone = p.x > 0.0 ? pale : (seed > 3.0 ? vec3(0.9, 0.3, 0.16) : color);
+  }
+  alpha *= vLook.y;
+  if (alpha < 0.01) discard;
+  gl_FragColor = vec4(tone, alpha);
+}`;
+
+const SPRITES_MAX = 120;
+// Her splinters: size, how far around her and how high (m), turns a second; a new one flares this long (s).
+const SPLINTER_SIZE = 0.8;
+const ORBIT = { radius: 0.85, height: 1.35, turn: 0.28 };
+const SPLINTER_FLARE = 0.5;
+// The wheel: how far before her and how high, its diameter (m), its spin (radians a second); it opens in this time (s).
+const WHEEL_AT = { front: 0.85, height: 1.05, size: 2.7, spin: 0.9 };
+const WHEEL_OPEN = 0.12;
+const WHEEL_FLARE = 0.3;
+// The sheltered side on the ground: how far it is drawn (m, radius), and its half angle.
+const SECTOR_RADIUS = 2.3;
+const SECTOR_HALF = ((parasolOf(getAbility("parasol"))?.angle ?? 150) * Math.PI) / 360;
+const STAR_LIFE = 0.28;
+const STAR_SIZE = 1.7;
+// The streak of a Thrust, and of each splinter thrown by a Sunstroke; the sun waits for them.
+const THRUST_STREAK = { run: 0.1, width: 0.42 };
+const THRUST_AT = 0.2;
+const THROW = { run: 0.13, every: 0.04, width: 0.26 };
+// The sun that bursts: its life (s), its diameter for one Glint, and for each more (m).
+const SUN_LIFE = 0.5;
+const SUN_SIZE = { one: 2.2, more: 0.9 };
+const SUN_FRONT = 0.9;
+// Glints gone this long ago (s) still count for the Sunstroke that spent them (the state may come before the event).
+const SPENT_FOR = 0.6;
+// Soar: a petal every so often in the air (s), their fall (m/s) and life (s); the ring where she lands.
+const PETAL_EVERY = 0.035;
+const PETAL = { life: 1, fall: 1.3, size: 0.26 } as const;
+const LANDING_LIFE = 0.55;
+const landing = getAbility("soar")?.effects.find((e) => e.type === "landingSnare");
+const LANDING_SIZE = ((landing?.type === "landingSnare" ? landing.radius : 4) * 2) / 0.92;
+
+const GLINT_LIGHT = { radius: 2, intensity: 0.1 };
+const WHEEL_LIGHT = { radius: 3, intensity: 0.22 };
+const SUN_LIGHT = { radius: 4.5, intensity: 0.45 };
+
+interface Follow {
+  actor: DawnActor;
+  glints: number;
+  gained: number[];
+  // How many she had, and when she lost them.
+  had: number;
+  hadAt: number;
+  // Her umbrellas: how much they are open (0 to 1), and the last stop.
+  open: number;
+  stopped: number;
+  soaring: boolean;
+  petalAt: number;
+}
+
+interface Burst {
+  shape: number;
+  x: number;
+  y: number;
+  z: number;
+  size: number;
+  life: number;
+  age: number;
+  seed: number;
+  light: number;
+}
+
+interface Petal {
+  x: number;
+  y: number;
+  z: number;
+  age: number;
+  seed: number;
+}
+
+const smooth = (t: number) => {
+  const c = Math.min(1, Math.max(0, t));
+  return c * c * (3 - 2 * c);
+};
+
+export class DawnFx {
+  private follows = new Map<string, Follow>();
+  private bursts: Burst[] = [];
+  private petals: Petal[] = [];
+  private delayed: { at: number; run: () => unknown }[] = [];
+  private sprites: SpriteLayer;
+  private time = 0;
+  private seen = new Set<string>();
+
+  constructor(
+    scene: Scene,
+    private bolts: BoltFx,
+    private heightAt: (x: number, z: number) => number,
+  ) {
+    this.sprites = new SpriteLayer(scene, "dawn", "dawnSprite", SUN, SPRITES_MAX);
+  }
+
+  // --- What happens in the fight ---
+
+  onAbility(abilityId: string, caster: DawnActor | undefined, target: DawnActor | undefined) {
+    if (abilityId !== "thrust" || !caster || !target) return;
+    this.delayed.push({
+      at: this.time + THRUST_AT,
+      run: () => {
+        if (caster.root.isDisposed() || target.root.isDisposed()) return;
+        this.bolts.streak(SUN_PALETTE, this.chest(caster), this.chest(target), THRUST_STREAK.run, { width: THRUST_STREAK.width, tail: 0.9, fade: 0.14 });
+      },
+    });
+  }
+
+  onCombat(event: CombatEvent, source: DawnActor | undefined, target: DawnActor | undefined) {
+    if (!target) return;
+    if (event.kind === "parried") {
+      // (A projectile is still on its way.)
+      const wait = isProjectile(event.abilityId) ? PROJECTILE_TRAVEL_TIME : 0;
+      this.delayed.push({ at: this.time + wait, run: () => !target.root.isDisposed() && this.stop(target, source) });
+    } else if (event.kind === "damage" && event.abilityId === "sunstroke" && source) this.sunstroke(source, target);
+  }
+
+  // A blow or a spell stopped: the wheel flares, and a star lights on it, on the side it came from.
+  private stop(blade: DawnActor, source: DawnActor | undefined) {
+    const follow = this.followOf(blade);
+    follow.stopped = this.time;
+    const p = blade.root.getAbsolutePosition();
+    const from = source && !source.root.isDisposed() ? source.root.getAbsolutePosition() : undefined;
+    let dx = from ? from.x - p.x : Math.sin(blade.root.rotation.y);
+    let dz = from ? from.z - p.z : Math.cos(blade.root.rotation.y);
+    const far = Math.hypot(dx, dz) || 1;
+    dx /= far;
+    dz /= far;
+    this.burst(STAR, p.x + dx * 1.1, p.y + BODY_CENTER + 0.2, p.z + dz * 1.1, STAR_SIZE, STAR_LIFE, 0.5);
+  }
+
+  private sunstroke(source: DawnActor, target: DawnActor) {
+    const follow = this.followOf(source);
+    const count = Math.max(1, Math.min(GLINTS_MAX, follow.glints || (this.time - follow.hadAt < SPENT_FOR ? follow.had : 1)));
+    for (let i = 0; i < count; i++) {
+      this.delayed.push({
+        at: this.time + i * THROW.every,
+        run: () => {
+          if (source.root.isDisposed() || target.root.isDisposed()) return;
+          const from = source.root.getAbsolutePosition().add(new Vector3(0, ORBIT.height + 0.5, 0));
+          const angle = (i / count) * Math.PI * 2;
+          from.addInPlaceFromFloats(Math.cos(angle) * ORBIT.radius, 0, Math.sin(angle) * ORBIT.radius);
+          this.bolts.streak(SUN_PALETTE, from, this.chest(target), THROW.run, { width: THROW.width, tail: 0.8, fade: 0.12, light: false });
+        },
+      });
+    }
+    this.delayed.push({
+      at: this.time + THROW.run + (count - 1) * THROW.every,
+      run: () => {
+        if (target.root.isDisposed()) return;
+        const p = this.chest(target);
+        const { back } = this.sprites;
+        this.burst(SUNBURST, p.x + back.x * SUN_FRONT, p.y + back.y * SUN_FRONT, p.z + back.z * SUN_FRONT, SUN_SIZE.one + SUN_SIZE.more * (count - 1), SUN_LIFE * (count >= GLINTS_MAX ? 1.25 : 1), count / GLINTS_MAX);
+      },
+    });
+  }
+
+  private burst(shape: number, x: number, y: number, z: number, size: number, life: number, light: number) {
+    if (this.bursts.length < SPRITES_MAX / 4) this.bursts.push({ shape, x, y, z, size, life, age: 0, seed: Math.random() * 6.28, light });
+  }
+
+  // --- Each frame ---
+
+  update(dt: number, actors: Iterable<DawnActor>) {
+    this.time += dt;
+    this.sprites.begin();
+    for (let i = this.delayed.length - 1; i >= 0; i--) {
+      if (this.delayed[i].at > this.time) continue;
+      const [due] = this.delayed.splice(i, 1);
+      due.run();
+    }
+    this.seen.clear();
+    for (const actor of actors) {
+      if (actor.state.classId !== "lame") continue;
+      this.seen.add(actor.sessionId);
+      let glints = 0;
+      let sheltered = false;
+      if (actor.isAlive) {
+        for (const effect of actor.state.effects) {
+          if (effect.kind === "glint") glints = Math.min(GLINTS_MAX, Math.max(1, effect.value));
+          else if (effect.kind === "parasol") sheltered = true;
+        }
+      }
+      // (Only the Dawn Blade has umbrellas.)
+      const soaring = actor.isAlive && actor.state.forced === "leap" && !!actor.character?.umbrellas;
+      let follow = this.follows.get(actor.sessionId);
+      if (!follow) {
+        if (!glints && !sheltered && !soaring) continue;
+        follow = this.followOf(actor);
+      }
+      follow.actor = actor;
+      actor.character?.umbrellas?.setPose(sheltered ? "shelter" : soaring ? "soar" : null);
+      this.updateGlints(follow, glints);
+      this.updateWheel(follow, sheltered, dt);
+      this.updateSoar(follow, soaring);
+    }
+    for (const id of this.follows.keys()) if (!this.seen.has(id)) this.follows.delete(id);
+    this.updateBursts(dt);
+    this.updatePetals(dt);
+    this.sprites.flush(this.time);
+  }
+
+  lights(out: SpellLight[]) {
+    for (const follow of this.follows.values()) {
+      if (!follow.glints && follow.open <= 0) continue;
+      const p = follow.actor.root.getAbsolutePosition();
+      if (follow.open > 0) {
+        const flare = Math.max(0, 1 - (this.time - follow.stopped) / WHEEL_FLARE);
+        out.push({ x: p.x, y: p.y + WHEEL_AT.height, z: p.z, radius: WHEEL_LIGHT.radius, intensity: WHEEL_LIGHT.intensity * follow.open * (1 + flare), color: SUN });
+      } else out.push({ x: p.x, y: p.y + ORBIT.height, z: p.z, radius: GLINT_LIGHT.radius, intensity: GLINT_LIGHT.intensity * follow.glints, color: SUN });
+    }
+    for (const burst of this.bursts) {
+      if (!burst.light) continue;
+      const fade = 1 - burst.age / burst.life;
+      out.push({ x: burst.x, y: burst.y, z: burst.z, radius: SUN_LIGHT.radius, intensity: SUN_LIGHT.intensity * burst.light * fade * fade, color: SUN });
+    }
+  }
+
+  clear() {
+    for (const follow of this.follows.values()) follow.actor.character?.umbrellas?.setPose(null);
+    this.follows.clear();
+    this.bursts = [];
+    this.petals = [];
+    this.delayed = [];
+    this.sprites.clear();
+  }
+
+  dispose() {
+    this.clear();
+    this.sprites.dispose();
+  }
+
+  // --- Her own ---
+
+  private chest(actor: DawnActor): Vector3 {
+    return actor.root.getAbsolutePosition().add(new Vector3(0, BODY_CENTER, 0));
+  }
+
+  private updateGlints(follow: Follow, glints: number) {
+    if (glints < follow.glints) {
+      follow.had = follow.glints;
+      follow.hadAt = this.time;
+    }
+    while (follow.gained.length > glints) follow.gained.pop();
+    while (follow.gained.length < glints) follow.gained.push(this.time);
+    follow.glints = glints;
+    const p = follow.actor.root.getAbsolutePosition();
+    for (let i = 0; i < glints; i++) {
+      const age = this.time - follow.gained[i];
+      const angle = (this.time * ORBIT.turn + i / GLINTS_MAX) * Math.PI * 2;
+      const born = smooth(age / 0.18);
+      const flare = Math.max(0, 1 - age / SPLINTER_FLARE);
+      const size = SPLINTER_SIZE * born * (1 + 0.7 * flare);
+      const reach = ORBIT.radius * (1 + 0.4 * flare);
+      const x = p.x + Math.cos(angle) * reach;
+      const y = p.y + ORBIT.height + 0.1 * Math.sin(this.time * 2.4 + i * 2.1);
+      const z = p.z + Math.sin(angle) * reach;
+      this.sprites.facing(SPLINTER, x, y, z, size, size, 0.25 * Math.sin(this.time * 1.7 + i), 1, flare, i);
+    }
+  }
+
+  private updateWheel(follow: Follow, sheltered: boolean, dt: number) {
+    follow.open = Math.min(1, Math.max(0, follow.open + (sheltered ? dt : -dt) / WHEEL_OPEN));
+    if (follow.open <= 0) return;
+    const { root } = follow.actor;
+    const p = root.getAbsolutePosition();
+    const facing = root.rotation.y;
+    const open = smooth(follow.open);
+    const flare = Math.max(0, 1 - (this.time - follow.stopped) / WHEEL_FLARE);
+    this.sprites.flat(SECTOR, p.x, this.heightAt(p.x, p.z) + 0.05, p.z, SECTOR_RADIUS * 2 * (0.7 + 0.3 * open), -facing, open, flare, SECTOR_HALF);
+    // (Turned to the camera: across her way, it was often seen from its edge.)
+    this.sprites.facing(
+      WHEEL,
+      p.x + Math.sin(facing) * WHEEL_AT.front,
+      p.y + WHEEL_AT.height,
+      p.z + Math.cos(facing) * WHEEL_AT.front,
+      WHEEL_AT.size * open * (1 + 0.08 * flare),
+      WHEEL_AT.size * open * (1 + 0.08 * flare),
+      0,
+      open,
+      flare,
+      this.time * WHEEL_AT.spin,
+    );
+  }
+
+  private updateSoar(follow: Follow, soaring: boolean) {
+    const p = follow.actor.root.getAbsolutePosition();
+    if (follow.soaring && !soaring && follow.actor.isAlive) {
+      this.burst(RING, p.x, this.heightAt(p.x, p.z) + 0.06, p.z, LANDING_SIZE, LANDING_LIFE, 0.4);
+    }
+    follow.soaring = soaring;
+    if (!soaring || this.time < follow.petalAt || this.petals.length >= SPRITES_MAX / 3) return;
+    follow.petalAt = this.time + PETAL_EVERY;
+    // (Lifted by her flight: the body, not the root.)
+    const bone = follow.actor.character?.bones.get("spine_03");
+    const y = bone && !bone.isDisposed() ? bone.getAbsolutePosition().y : p.y + BODY_CENTER;
+    this.petals.push({ x: p.x + (Math.random() - 0.5) * 0.9, y: y + Math.random() * 0.9, z: p.z + (Math.random() - 0.5) * 0.9, age: 0, seed: Math.random() * 6.28 });
+  }
+
+  // --- Bursts and petals ---
+
+  private updateBursts(dt: number) {
+    for (let i = this.bursts.length - 1; i >= 0; i--) {
+      const burst = this.bursts[i];
+      burst.age += dt;
+      const share = burst.age / burst.life;
+      if (share >= 1) {
+        this.bursts.splice(i, 1);
+        continue;
+      }
+      const alpha = 1 - smooth((share - 0.7) / 0.3);
+      if (burst.shape === RING) this.sprites.flat(RING, burst.x, burst.y, burst.z, burst.size, 0, alpha, share, burst.seed);
+      else this.sprites.facing(burst.shape, burst.x, burst.y, burst.z, burst.size, burst.size, 0, alpha, share, burst.shape === STAR ? 0 : burst.seed);
+    }
+  }
+
+  private updatePetals(dt: number) {
+    for (let i = this.petals.length - 1; i >= 0; i--) {
+      const petal = this.petals[i];
+      petal.age += dt;
+      if (petal.age >= PETAL.life) {
+        this.petals.splice(i, 1);
+        continue;
+      }
+      const ground = this.heightAt(petal.x, petal.z) + 0.05;
+      petal.y = Math.max(ground, petal.y - PETAL.fall * dt);
+      const sway = Math.sin(petal.age * 5 + petal.seed);
+      const size = PETAL.size * smooth(petal.age / 0.1);
+      this.sprites.facing(PETAL_SHAPE, petal.x + sway * 0.12, petal.y, petal.z, size, size, petal.seed + sway * 0.8, 1 - smooth((petal.age - 0.6) / 0.4), 0, petal.seed);
+    }
+  }
+
+  private followOf(actor: DawnActor): Follow {
+    let follow = this.follows.get(actor.sessionId);
+    if (!follow) {
+      follow = { actor, glints: 0, gained: [], had: 0, hadAt: -10, open: 0, stopped: -10, soaring: false, petalAt: 0 };
+      this.follows.set(actor.sessionId, follow);
+    }
+    return follow;
+  }
+}

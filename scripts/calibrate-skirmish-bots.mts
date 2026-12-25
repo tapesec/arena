@@ -33,6 +33,13 @@ for (let g = 0; g < games; g++) {
     bot.setLevel(skirmishBotLevel(runtime.state.team === 0 ? skill : other));
     return bot;
   };
+  // Always the same classes: only the skill is measured (the room changes those of its bots from match to match).
+  room.assignBotClasses = () => {
+    for (const team of [0, 1]) {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      [...room.state.players.values()].filter((p: any) => p.team === team).forEach((p: any, i: number) => (p.classId = ["gardien", "pretre", "arcaniste"][i]));
+    }
+  };
   room.clock = { setTimeout: () => {} };
   room.roomId = `calibration-${g}`;
   room.onCreate();
