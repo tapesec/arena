@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import "@babylonjs/core/Culling/ray";
 import { GizmoManager } from "@babylonjs/core/Gizmos/gizmoManager";
 import { UtilityLayerRenderer } from "@babylonjs/core/Rendering/utilityLayerRenderer";
+import type { Quaternion } from "@babylonjs/core/Maths/math.vector";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import { CATALOG, colorZones, genderOf, hairFor, outfitTexture, outfitsOf, sanitizedAppearance, type ColorZone } from "./appearanceData";
@@ -1020,7 +1021,9 @@ export function placementKey(selection: PlacementSelection): string {
 }
 
 function readMount(node: TransformNode): Mount {
-  const rotation = node.rotationQuaternion ? node.rotationQuaternion.toEulerAngles() : node.rotation;
+  // (A long blade that the game turns in the fist: as held, without that turn, see FistAim.)
+  const turned = (node.metadata as { unaimed?: () => Quaternion } | null)?.unaimed?.() ?? node.rotationQuaternion;
+  const rotation = turned ? turned.toEulerAngles() : node.rotation;
   const round = (v: number) => Math.round(v * 10000) / 10000;
   return {
     // Une cape garde le nom de son os dans ses métadonnées (son parent direct est le cadre qui la tient droite).

@@ -274,6 +274,7 @@ function EffectIcon({ effect, size }: { effect: EffectFrame; size: EffectSize })
           <span className="aura-icon aura-fallback">{label.slice(0, 3)}</span>
         )}
         {elapsed > 0 && <span className="aura-clock" style={{ background: `conic-gradient(rgba(0, 0, 0, 0.65) ${elapsed * 360}deg, transparent 0)` }} />}
+        {effect.count !== undefined && <span className="aura-count">{effect.count}</span>}
       </span>
     </span>
   );

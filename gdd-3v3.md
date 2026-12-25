@@ -99,7 +99,8 @@ totale à un autre joueur, rythme lent).
 
 ## Classes et barres
 
-Trois classes jouables en 3v3 : **Gardien, Prêtre, Arcaniste**. Chacune a **quatre compétences**, plus son attaque de
+Trois classes jouables dans les deux camps du 3v3 : **Gardien, Prêtre, Arcaniste** ; une quatrième, la **Lame**, au
+Crépuscule seulement (2026-12-24, voir plus bas). Chacune a **quatre compétences**, plus son attaque de
 base (2026-12-19 à trois, deux au premier jet ; la quatrième le 2026-12-20). Pas encore de choix de barre : c'est la
 barre de départ pour tous.
 
@@ -131,6 +132,26 @@ barre de départ pour tous.
   - *Élémentaires* : renvoyés si l'Arcaniste meurt et à la fin de la manche ; ni annonce de mort ni comptés parmi les
     vivants de la manche ; leurs dégâts comptent pour l'Arcaniste. Sans cible, ils prennent celle de l'Arcaniste, ou
     l'ennemi le plus proche de lui (20 m).
+
+### La Lame du Crépuscule : « elle fait saigner, puis elle boit » (2026-12-24)
+
+Les deux Lames auront des compétences différentes. Celle du Crépuscule est construite ; celle de l'Aube n'est que
+proposée (section 3), donc **l'Aube n'a pas encore de Lame** : le salon ne l'offre qu'au Crépuscule
+(`CAMP_ABILITIES`, `skirmishClasses(team)` dans `shared/src/skirmish.ts`), et qui change de camp avec elle reprend le Gardien.
+
+| Compétence | Effet | Recharge |
+|---|---|---|
+| **Entaille** (`lacerate`) | 100 dégâts, et un saignement : 150 dégâts en 6 s. Jusqu'à 3 saignements ; chaque nouveau relance la durée de tous. | 3 s |
+| **Morsure** (`bite`) | Boit tous ses saignements sur la cible : pour chacun, 120 dégâts d'un coup et 120 points de vie rendus. Refusée si la cible ne saigne pas d'elle. | 10 s |
+| **Nuée de chauves-souris** (`batSwarm`) | 1,5 s : rien ne la touche, 1,6 fois plus rapide, sort des roots et des ralentissements. Chaque ennemi traversé (2 m) saigne une fois. Elle ne peut rien lancer pendant ce temps. | 10 s |
+| **Lune de sang** (`bloodMoon`) | 6 s : la moitié de ses dégâts la soigne, saignements compris ; 20 % plus rapide. | 30 s |
+
+- La **Garde** n'arrête pas un saignement déjà ouvert ; elle bloque l'Entaille et la Morsure (bloquée, celle-ci laisse
+  les saignements en place).
+- La zone qui rétrécit blesse aussi la nuée, et le Mur de glace l'arrête.
+- **Équilibrage entre bots** (`scripts/balance-skirmish-teams.mts`, près de 600 manches) : à la place du Gardien, son équipe
+  gagne 45 % des manches contre l'équipe habituelle. Les premiers chiffres (60, 90 et 80) donnaient 15 à 20 %. À revoir avec
+  de vrais joueurs.
 
 ## Bots
 
@@ -224,7 +245,8 @@ Décidée le 2026-12-20 (remplace la règle des 500 XP) : chaque joueur a un niv
   des armes.
 - **Apparences** (skins) : **cosmétiques**, elles remplacent le **personnage entier** (un nouvel asset complet, comme
   dans League of Legends), pas une pièce d'armure isolée.
-- **Classes** : **on garde les mêmes 5 classes pour le moment** (le Barde et la Lame ne sont pas encore dans le 3v3).
+- **Classes** : **on garde les mêmes 5 classes pour le moment** (le Barde n'est pas encore dans le 3v3 ; la Lame y est au Crépuscule depuis le
+  2026-12-24).
   Leur catalogue s'étoffe, en commençant par le Gardien.
 - **Contrôles** : les **immunités** seront plutôt **raccourcies** qu'allongées, et les durées (le stun de 4 s de la
   Charge, par exemple) s'ajusteront au fur et à mesure des essais.
@@ -331,6 +353,14 @@ de lumière et Onde de choc sacrée sont sur la barre du 3v3** (section 1) ; les
 
 # 3. Proposé, non tranché
 
+- **La Lame de l'Aube : « elle attend, puis elle punit »** (2026-12-24, premiers chiffres).
+  1. *Estoc* (4 s) : 110 dégâts à 5 m ; donne un **Éclat** (3 au plus) si la cible attaque ou incante.
+  2. *Ombrelle* (10 s) : ses parapluies s'ouvrent 1,5 s et arrêtent coups **et** sorts de face, un Éclat par arrêt. La
+     parade : passer dans son dos, ou attendre.
+  3. *Coup de soleil* (8 s) : dépense les Éclats, 110 dégâts chacun ; à 3, aveugle aussi 2 s.
+  4. *Envol* (16 s) : suspendue à l'ombrelle, un bond de 12 m au plus, ennemis ralentis à l'arrivée ; peut viser un allié.
+     Variante, *Midi* : 5 s d'une zone de lumière où chaque parade renvoie les dégâts.
+
 - **Cadres de l'équipe adverse en 3v3.** Trois portraits ennemis, en miroir de la fenêtre de groupe : un appui (ou une
   touche) cible directement l'ennemi voulu, et le cadre montre sa vie, son incantation et ses contrôles. Avec 3
   ennemis, c'est plus rapide et plus sûr que de parcourir. C'est ce que font les cadres d'arène de WoW et les
@@ -370,6 +400,8 @@ garder sur soi. Piège relevé : une équipe en tête a intérêt à ne pas ache
 
 ## À surveiller en jeu
 
+- **La Lame du Crépuscule** : ses saignements brisent le root de la Nova de givre de son propre Arcaniste (tout dégât le
+  brise). Et la Nuée toutes les 10 s : trop insaisissable ?
 - **Le Gardien** : en élimination pure, personne n'est obligé de le frapper. Il doit peser par la protection d'un
   allié (Garde, Charge sur qui le frappe) et par ses contrôles (Coup de bouclier), sinon il sera délaissé.
 - **Le Prêtre** : une équipe qui en a un contre une équipe qui n'en a pas.

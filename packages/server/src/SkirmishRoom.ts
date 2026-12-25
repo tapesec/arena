@@ -143,7 +143,7 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
     selectClass: (client: Client, message: unknown) => {
       const classId = (message as { classId?: unknown } | null)?.classId;
       const player = this.state.players.get(client.sessionId);
-      if (this.phase !== "classSelect" || !player || typeof classId !== "string" || !isSkirmishClass(classId)) return;
+      if (this.phase !== "classSelect" || !player || typeof classId !== "string" || !isSkirmishClass(classId, player.team)) return;
       player.classId = classId;
       this.assignBotClasses();
     },
@@ -157,6 +157,8 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
       this.state.players.delete(bot[0]);
       const left = player.team;
       player.team = team;
+      // A class this camp does not have (the Blade in Dawn): the first of the lobby.
+      if (!isSkirmishClass(player.classId, team)) player.classId = SKIRMISH_CLASSES[0];
       player.ready = false;
       this.addBot(left);
       this.lobbyChanged();
@@ -375,7 +377,7 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
     telemetry("match_start", { room: this.roomId, mode: "3v3", humans: this.humansAtStart, bots: this.state.players.size - this.humansAtStart });
     this.pathfinder = new Pathfinder();
     this.state.players.forEach((player, id) => {
-      const classDef = skirmishClass(isSkirmishClass(player.classId) ? player.classId : SKIRMISH_CLASSES[0]);
+      const classDef = skirmishClass(isSkirmishClass(player.classId, player.team) ? player.classId : SKIRMISH_CLASSES[0], player.team);
       player.classId = classDef.id;
       initVitals(player, classDef);
       const runtime = new PlayerRuntime(id, player, classDef);

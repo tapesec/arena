@@ -27,6 +27,7 @@ export function buildSelfFrame(self: PlayerVisual, target: PlayerVisual | undefi
   return {
     ...unitFrame(self.state, nameOf),
     classId: self.state.classId,
+    id: self.sessionId,
     attacking: self.state.attacking,
     song: self.state.song,
     queuedAbility: self.state.queuedAbility,
@@ -209,5 +210,6 @@ export function effectFrames(state: PlayerView, nameOf: (id: string) => string, 
     duration: e.remaining === PERMANENT || !(e.duration > 0) ? null : e.duration,
     sourceId: e.source,
     source: nameOf(e.source),
+    ...(e.kind === "bleeding" && { count: e.value }),
   }));
 }

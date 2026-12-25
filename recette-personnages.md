@@ -102,6 +102,7 @@ node scripts/prepare-tripo-weapon.mjs tripo.glb sortie.glb <hammer|shield|staff>
   (de large ou de haut). La tête de l'arme est grosse, le manche fin.
 - `depth=` : épaisseur d'un bouclier (Tripo le fait deux fois trop épais).
 - `noglow` : l'or et le bois ne sont pas des braises, rien ne brille.
+- **Épée** : `staff <taille> grip=0.13 haft noglow`, puis `scripts/flatten-blade.mjs` (Tripo fait la lame aussi épaisse que large).
 - `turning=H` : ce qui est au-dessus de cette part de la hauteur devient une pièce qui **tourne** (`TURNING_HEADS`).
 
 ## 5. La lumière peinte dans la texture
@@ -218,6 +219,9 @@ les met en défaut. On **adapte la pose au modèle**, dans cet ordre :
 - **Gaucher** : `LEFT_HANDED` (`mirrorClips.ts`) retourne les gestes des sorts, l'attaque de base part de la main droite.
 - **Mains qui tiennent** : `heldItems.ts` garde le poing du repos sur une arme dans toutes les animations (sauf un bâton qui se range dans le dos), et le poignet du
   bouclier dans celles qui le tordent (`BENT`). Rien à régler par personnage ; la pose de repos doit donc être bonne.
+- **Deux armes** : les animations n'ont qu'une épée, la main gauche y est ouverte. `closeLeftHand` (`pairedBlades.ts`) lui donne le
+  poing de la droite, et `aimOf` fait pivoter les armes dans le poing hors des coups (sinon elles traversent un grand chapeau).
+- **Longue queue-de-cheval** : `scripts/ponytail-bones.mjs` en dernier (os le long de la mèche), réglages dans `HAIR_SWAYS` (`hairSway.ts`). Le bout que Tripo a collé au dos est reconnu à sa couleur (`lock`) : vérifier qu'aucun point ne reste tenu par la tête ou le corps.
 - **Marteau et bouclier** : poignets retouchés dans `animationEdits.json` ; au repos le marteau est parallèle au sol.
 - **Bras dans un corps large** : `armSpread` (`appearances.json`) écarte les bras au repos et en déplacement, pas pendant
   les sorts ni les coups (là, l'onglet Retouche) ; 0 si le modèle est déjà bon. Trop écartés, ils font raides.
@@ -267,6 +271,8 @@ les met en défaut. On **adapte la pose au modèle**, dans cet ordre :
 
 | Personnage | Hauteur | Lumière propre | Arme |
 |---|---|---|---|
+| Lame d'Ombre | 2.0 | `340 12 from=0.7 full=0.95 gain=0.22` | sabre `staff 1.45 grip=0.13 haft noglow`, `flatten-blade from=0.2 thick=0.024` |
+| Lame de l'Aube | 2.02 | aucune | parapluies en code |
 | Prêtre d'Ombre à la lune | 1.72 | `130 185 from=0.72 full=0.86 gain=0.55` | `staff 1.95 grip=0.5 haft noglow` |
 | Arcaniste des Nuées | 2.4 | aucune | `staff 2.25 grip=0.45 haft noglow turning=0.705` |
 | Prêtre des Nuées | 1.5 assis, âne à l'échelle 1.7 | aucune | `staff 1.9 grip=0.45 haft noglow` |

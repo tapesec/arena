@@ -403,6 +403,8 @@ export const fr: Record<TextKey, string> = {
   "error.tooClose": "Cible trop proche",
   "error.noLineOfSight": "Cible hors de vue",
   "error.spawnProtected": "Zone de départ protégée : rien ne passe sa limite",
+  "error.needBleed": "La cible ne saigne pas : ouvrez d'abord une Entaille",
+  "error.scattered": "La cible s'est dispersée en chauves-souris",
   "error.respawnProtected": "Protection de retour : personne ne frappe ni n'est touché",
   "error.notFacing": "Vous devez faire face à la cible",
   "error.needBack": "Placez-vous dans le dos de la cible",

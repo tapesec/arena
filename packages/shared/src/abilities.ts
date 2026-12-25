@@ -22,6 +22,15 @@ export type AbilityEffect =
   // Dégâts sur la durée (dot) : amount au total, en tics d'une seconde pendant duration. effect : l'état posé
   // (Brûlure par défaut, Poison de la Lame empoisonnée). Relancé, il repart de zéro.
   | { type: "dot"; amount: number; duration: number; effect?: "burning" | "poisoned" }
+  // --- The Dusk Blade's kit for the 3v3 format (2026-12-24): she makes her prey bleed, then drinks ---
+  // One bleed of the caster on the target: amount damage over duration seconds, one tick a second. They stack up to
+  // stacks times, and each new one starts the duration of all of them again. Not a melee hit: no guard stops its ticks.
+  | { type: "bleed"; amount: number; duration: number; stacks: number }
+  // Uses up all the caster's bleeds on the target: for each, amount damage at once and heal for the caster.
+  | { type: "drinkBleeds"; amount: number; heal: number }
+  // The caster scatters into bats for duration seconds: no enemy can touch it and it does nothing else, it runs faster
+  // (BAT_SWARM_SPEED), roots and snares fall off, and each enemy within radius meters on its way bleeds once.
+  | { type: "batSwarm"; duration: number; radius: number; bleed: { amount: number; duration: number; stacks: number } }
   | { type: "heal"; amount: number }
   // Soin réparti entre les personnes touchées au prorata des points de vie qui leur manquent (le surplus est perdu).
   | { type: "splitHeal"; amount: number }
@@ -36,7 +45,7 @@ export type AbilityEffect =
   | { type: "buff"; buff: "buffHp" | "buffStrength" | "buffDexterity" }
   | {
       type: "status";
-      status: "evasion" | "rage" | "concentration" | "bubble" | "arcanePower" | "sprint" | "spellReflect";
+      status: "evasion" | "rage" | "concentration" | "bubble" | "arcanePower" | "sprint" | "spellReflect" | "bloodMoon";
       duration: number;
     }
   // Silence : la cible ne peut plus lancer de sort (compétences magiques) ; son incantation est interrompue (sauf
@@ -156,6 +165,8 @@ export interface AbilityDef {
   // Aimed by the player (the Ice Wall, since 2026-12-20): a direction drawn from the caster before casting (held thumb
   // on mobile, a click on desktop), sent with the ability; without one, straight ahead.
   aimed?: boolean;
+  // Only on a target bleeding from the caster (Bite).
+  needsBleed?: boolean;
   // Needs the weapon in hand: refused while disarmed (melee techniques are too).
   weapon?: boolean;
   // Draft: defined so the editor lists it and its icon, texts, animations and effects can be worked on, but its rules
@@ -165,6 +176,9 @@ export interface AbilityDef {
 }
 
 const INFINITE = Number.POSITIVE_INFINITY;
+
+// One bleed of the Dusk Blade: the same from her Lacerate and from her swarm.
+const BLEED = { amount: 150, duration: 6, stacks: 3 };
 
 const list: AbilityDef[] = [
   // --- Gardien ---
@@ -950,6 +964,59 @@ const list: AbilityDef[] = [
       { type: "debuff", debuff: "armorBroken", duration: 10 },
     ],
   },
+  // The Dusk Blade's bar in the 3v3 format (2026-12-24). Numbers measured between bots: her
+  // team wins 45 % of the rounds in the Guardian's place (scripts/balance-skirmish-teams.mts).
+  {
+    id: "lacerate",
+    name: "Entaille",
+    description:
+      "100 dégâts, et la cible saigne : 150 dégâts en 6 s. Le saignement se cumule 3 fois, et chaque Entaille le relance. Technique de mêlée : part aussitôt.",
+    castTime: 0,
+    nature: "physical",
+    range: MELEE_RANGE,
+    cooldown: 3,
+    target: "enemy",
+    melee: true,
+    effects: [{ type: "damage", amount: 100 }, { type: "bleed", ...BLEED }],
+  },
+  {
+    id: "bite",
+    name: "Morsure",
+    description:
+      "Boit tous vos saignements sur la cible : pour chacun, 120 dégâts d'un coup et 120 points de vie rendus. Seulement sur une cible qui saigne. Technique de mêlée : part aussitôt.",
+    castTime: 0,
+    nature: "physical",
+    range: MELEE_RANGE,
+    cooldown: 10,
+    target: "enemy",
+    melee: true,
+    needsBleed: true,
+    effects: [{ type: "drinkBleeds", amount: 120, heal: 120 }],
+  },
+  {
+    id: "batSwarm",
+    name: "Nuée de chauves-souris",
+    description:
+      "Pendant 1,5 s, vous vous dispersez en chauves-souris : intouchable, plus rapide, libérée des ralentissements et des immobilisations. Chaque ennemi traversé saigne.",
+    castTime: 0,
+    nature: "physical",
+    range: 0,
+    cooldown: 10,
+    target: "self",
+    effects: [{ type: "batSwarm", duration: 1.5, radius: 2, bleed: BLEED }],
+  },
+  {
+    id: "bloodMoon",
+    ultimate: true,
+    name: "Lune de sang",
+    description: "Pendant 6 s, tous vos dégâts vous soignent de la moitié de leur montant, saignements compris, et vous courez 20 % plus vite.",
+    castTime: 0,
+    nature: "physical",
+    range: 0,
+    cooldown: 30,
+    target: "self",
+    effects: [{ type: "status", status: "bloodMoon", duration: 6 }],
+  },
   {
     id: "rage",
     ultimate: true,
@@ -1050,6 +1117,14 @@ export function spellRange(ability: AbilityDef, nearSighted: boolean): number {
 }
 
 // Halo left on the ground by an ability (Step of Light), if it has one.
+export function batSwarmOf(ability: AbilityDef | undefined): Extract<AbilityEffect, { type: "batSwarm" }> | undefined {
+  return ability?.effects.find((e): e is Extract<AbilityEffect, { type: "batSwarm" }> => e.type === "batSwarm");
+}
+
+export function drinkBleedsOf(ability: AbilityDef | undefined): Extract<AbilityEffect, { type: "drinkBleeds" }> | undefined {
+  return ability?.effects.find((e): e is Extract<AbilityEffect, { type: "drinkBleeds" }> => e.type === "drinkBleeds");
+}
+
 export function haloOf(ability: AbilityDef | undefined): Extract<AbilityEffect, { type: "haloHeal" }> | undefined {
   return ability?.effects.find((effect): effect is Extract<AbilityEffect, { type: "haloHeal" }> => effect.type === "haloHeal");
 }

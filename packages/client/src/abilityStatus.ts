@@ -64,6 +64,7 @@ export function abilityStatus(ability: AbilityDef, self: SelfFrame, target: Targ
       if (ability.position && target.position !== ability.position) {
         return refused("position", ability.position === "back" ? "needBack" : "needSide");
       }
+      if (ability.needsBleed && !target.effects.some((e) => e.kind === "bleeding" && e.sourceId === self.id)) return refused("noTarget", "needBleed");
       return READY;
     }
   }

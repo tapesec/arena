@@ -136,6 +136,22 @@ dépôt. Les principaux dossiers :
   (`*-crop.png`) ; un dossier par spectateur (`nain/`, `gobeline/`, `ogre/`…).
 - `peuple-ombre/` : recherche du 2026-12-23 sur les **Ombres** en combattants du Crépuscule et sur deux peuples de l'Aube,
   les **Nuées** (cheveux de nuage, retenues) et les **Réparés** (porcelaine et or). Voir « Les Ombres et les Nuées ». Mood board : `moodboard/index.html` ; images : `planches/`.
+- `lame-etude/` (2026-12-24) : la **Lame** dans le nouveau style. Retenus : pour l'Ombre, la femme à longue queue-de-cheval rouge lumineuse et ses deux
+  grandes lames courbes rougeoyantes (`ombre-choisie.png`) ; pour l'Aube, la porcelaine fêlée d'or en tunique rouge (première
+  de `aube-persos.png`), sans cheveux, coiffée du chapeau conique (à gauche de `aube-coiffes-1.png`). Armes : deux
+  parapluies de papier huilé (yóuzhǐsǎn) qui s'ouvrent et se ferment selon l'animation, à la place des lames ailées : gestes dans
+  `aube-yuzhisan-poses.png`, objet dans `aube-yuzhisan-papier.png`. Couleurs choisies (`aube-couleurs.png`, à droite) :
+  rouge vermillon dominant, **safran et bleu canard** en second, porcelaine et or. Image de face pour Tripo : `aube-face.png`.
+  Parapluie construit en code (`game/umbrella.ts`, page `umbrella-lab.html`), pas avec Tripo : la lame du sommet et la pointe
+  de chaque baleine doivent rester visibles **ouvert comme fermé** (testé). Lumière et ombres peintes dessus (demande du
+  2026-12-24, « ça fait plat ») : dégradés, creux entre les baleines, traits de pinceau, facettes de la lame ; les mêmes tout autour, car il tourne.
+  Modèle fait le 2026-12-24 (`Aube_Lame`, 1,98 m, fichiers dans `lame-etude/aube-modele/`). Gestes dans `game/heldUmbrellas.ts` : parade derrière
+  l'un, roulade et rage avec les deux, dernier coup de la Gangrène en tournant.
+  **Tenue refaite le même jour** (l'armure ne plaisait qu'à moitié) : jupe plissée courte sur collant bleu canard, escarpins ouverts
+  (`aube-jupe.png` à gauche, `aube-escarpins-face.png`, fichiers dans `aube-escarpins-modele/`) ; l'ancienne est dans `aube-modele/`.
+  Tête bien plus levée que les autres (`LOOK_UPS`, 58° au total) : son grand chapeau cachait tout le visage à la caméra du jeu.
+  **Lame du Crépuscule** modélisée (`Ombre_Lame`, 2,0 m, `ombre-modele/`) : deux sabres `Sabre_Ombre` de 1,45 m, tête levée (`LOOK_UPS`),
+  queue-de-cheval qui flotte à la course et fouette pendant les coups (`game/hairSway.ts`, demande du concepteur).
 - `elementaires-feu/` : `planche-1.jpg`, le design retenu `elementaire-4.jpg` et les modèles.
 - Autres : `boss-kraken/`, `avatar-troll/`, `essai-style/`, les décors (`chateau-aube/`, `forteresse-crepuscule/`,
   `pont-aube-crepuscule/`, `stele-*`), les insignes (`insigne-aube/`, `insigne-crepuscule/`), l'accueil et itch.io

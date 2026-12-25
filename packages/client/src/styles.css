@@ -1300,6 +1300,22 @@ body,
   pointer-events: none;
 }
 
+/* How many of the same effect (bleeds). */
+.aura-count {
+  position: absolute;
+  right: 1px;
+  bottom: -1px;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1;
+  text-shadow: 0 0 2px #000, 0 0 3px #000, 0 1px 2px #000;
+}
+.aura-size-tileBuff .aura-count,
+.aura-size-tileAffliction .aura-count {
+  font-size: 10px;
+}
+
 .aura-control .aura-box {
   border-color: #ff4d6d;
   box-shadow: 0 0 5px rgba(255, 77, 109, 0.8);
@@ -5824,7 +5840,7 @@ html.touch .skirmish-starter {
 }
 /* The whole lobby in one screen: smaller portraits than in the 8v8 choice. */
 .skirmish-cards {
-  grid-template-columns: repeat(3, minmax(0, 190px));
+  grid-template-columns: repeat(var(--classes, 3), minmax(0, 190px));
   justify-content: center;
 }
 .skirmish-lobby.lobby-screen {

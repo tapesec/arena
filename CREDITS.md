@@ -12,7 +12,7 @@ importées par `scripts/import-assets.sh`.
   d'accueil du jeu.
 
 - **Icônes de la barre d'action et des classes** — [game-icons.net](https://game-icons.net), licence [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) : Lorc,
-  Delapouite, Zeromancer, Sbed, Felbrigg, Skoll et DarkZaitzev. Fond retiré et couleur adaptée. Détail par compétence
+  Delapouite, Zeromancer, Sbed, Felbrigg, Skoll et DarkZaitzev. Fond retiré et couleur adaptée ; quelques-unes recomposées. Détail par compétence
   et par classe dans `packages/client/src/icons/SOURCES.txt`. Crédit affiché sur l'écran d'accueil du jeu.
 
 - **Sons « Elemental Magic: Fire Attacks »** — © 2024 Last Day Dreaming ([lastdaydreaming.uwu.ai](https://lastdaydreaming.uwu.ai)),

@@ -11,7 +11,13 @@ import type { Position } from "./movement";
 export const SKIRMISH_TEAM_SIZE = 3;
 
 // Classes one can play for now, in the order of the lobby.
-export const SKIRMISH_CLASSES: ClassId[] = ["gardien", "pretre", "arcaniste"];
+export const SKIRMISH_CLASSES: ClassId[] = ["gardien", "pretre", "arcaniste", "lame"];
+
+// Abilities of a class that differ from one camp to the other (0: Dawn, 1: Dusk). A class listed here is only played
+// in the camps that have a bar: the Blade in Dusk for now (2026-12-24), Dawn's own bar comes later.
+export const CAMP_ABILITIES: Partial<Record<ClassId, Partial<Record<number, string[]>>>> = {
+  lame: { 1: ["lacerate", "bite", "batSwarm", "bloodMoon"] },
+};
 
 // The bar of a player who has unlocked nothing yet (choices provisional; three per class since 2026-12-19; Charge back in
 // the place of Protective Leap for the Guardian on 2026-12-20, Light Step for the Priest; a fourth on 2026-12-20: Guard
@@ -23,15 +29,26 @@ export const STARTER_ABILITIES: Partial<Record<ClassId, string[]>> = {
   arcaniste: ["firebolt", "iceWall", "fireElementals", "frostNova"],
 };
 
-export function isSkirmishClass(id: string): id is ClassId {
-  return (SKIRMISH_CLASSES as string[]).includes(id);
+// The class can be played in this camp.
+export function isSkirmishClass(id: string, team: number): id is ClassId {
+  if (!(SKIRMISH_CLASSES as string[]).includes(id)) return false;
+  const byCamp = CAMP_ABILITIES[id as ClassId];
+  return !byCamp || !!byCamp[team];
+}
+
+// The classes of a camp, in the order of the lobby.
+export function skirmishClasses(team: number): ClassId[] {
+  return SKIRMISH_CLASSES.filter((id) => isSkirmishClass(id, team));
+}
+
+export function starterAbilities(classId: ClassId, team: number): string[] {
+  return CAMP_ABILITIES[classId]?.[team] ?? STARTER_ABILITIES[classId] ?? CLASSES[classId].abilities;
 }
 
 // The class as it is played in the 3v3 format: its bar reduced to the abilities the player has (the starter ones, until
 // the catalogue to unlock exists). The server only lets a player use what is on this bar.
-export function skirmishClass(classId: ClassId): ClassDef {
-  const classDef = CLASSES[classId];
-  return { ...classDef, abilities: STARTER_ABILITIES[classId] ?? classDef.abilities, unlockable: [] };
+export function skirmishClass(classId: ClassId, team: number): ClassDef {
+  return { ...CLASSES[classId], abilities: starterAbilities(classId, team), unlockable: [] };
 }
 
 export const SKIRMISH = {

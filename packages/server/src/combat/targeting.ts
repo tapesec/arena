@@ -14,7 +14,12 @@ import {
   type AbilityDef,
   type GameErrorCode,
 } from "@arena/shared";
-import type { PlayerRuntime } from "../PlayerRuntime";
+import type { ActiveEffect, PlayerRuntime } from "../PlayerRuntime";
+
+// The bleeds of this source on the target (one effect, its value: how many).
+export function bleedOf(source: PlayerRuntime, target: PlayerRuntime): ActiveEffect | undefined {
+  return target.effects.find((e) => e.kind === "bleeding" && e.sourceId === source.id);
+}
 
 // Équipes opposées.
 export function areEnemies(a: PlayerRuntime, b: PlayerRuntime): boolean {
@@ -32,13 +37,16 @@ function insideHome(player: PlayerRuntime, home = player.homeZone): boolean {
 // ni frappant.
 export function spawnShielded(source: PlayerRuntime, target: PlayerRuntime): boolean {
   if (!areEnemies(source, target)) return false;
+  // The Dusk Blade scattered into bats: nothing hostile reaches her (her bleeds go on).
+  if (target.has("batSwarm")) return true;
   if (target.has("respawnShield") || source.has("respawnShield")) return true;
   if (insideHome(target)) return true;
   return insideHome(source) && !insideHome(target, source.homeZone);
 }
 
 // Message d'un coup bloqué par spawnShielded : la protection de retour de l'un ou de l'autre, sinon une zone de départ.
-export function shieldError(source: PlayerRuntime, target: PlayerRuntime): "respawnProtected" | "spawnProtected" {
+export function shieldError(source: PlayerRuntime, target: PlayerRuntime): "respawnProtected" | "spawnProtected" | "scattered" {
+  if (target.has("batSwarm")) return "scattered";
   return source.has("respawnShield") || target.has("respawnShield") ? "respawnProtected" : "spawnProtected";
 }
 
@@ -82,6 +90,7 @@ export function validateTarget(players: ReadonlyMap<string, PlayerRuntime>, cast
     if (ability.minRange && distance(caster.state, target.state) < ability.minRange) return "tooClose";
     if (!hasLineOfSight(caster.state, target.state)) return "noLineOfSight";
   }
+  if (ability.needsBleed && !bleedOf(caster, target)) return "needBleed";
   if (isOffensive(ability) && !isFacing(caster.state, target.state)) return "notFacing";
   if (ability.position && positionRelativeTo(target.state, caster.state) !== ability.position) {
     return ability.position === "back" ? "needBack" : "needSide";

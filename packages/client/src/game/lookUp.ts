@@ -31,6 +31,10 @@ const LOOK_UP: LookUp = { chest: 6, head: 14 };
 export const LOOK_UPS: Record<string, LookUp> = {
   // Seated across its donkey (see turn in mount.ts), an old face low over its beard.
   Nuee_Pretre: { chest: 6, head: 24, chestTurn: 20, headTurn: 16, neckShare: 0.55, always: true },
+  // Under a wide hat.
+  Aube_Lame: { chest: 10, head: 48, neckShare: 0.45 },
+  // Low on its guard, under a heavy fringe.
+  Ombre_Lame: { chest: 8, head: 30, neckShare: 0.35 },
 };
 
 const CHEST = "spine_03";

@@ -6,14 +6,16 @@
 ## Où en est le dépôt
 
 - `main` : 3v3 seul à l'accueil, une apparence par classe et par camp (PR #92, fusionnée et en ligne le 2026-12-24).
-- Branche **`character-recipe`** (PR vers `main`, fusion approuvée par le concepteur si la CI est verte) : `recette-personnages.md` complétée et contrôle automatique d'un
-  personnage, `scripts/check-character.mjs` (page de développement `character-check.html`).
+- PR #93 (`recette-personnages.md`, contrôle automatique `scripts/check-character.mjs`) : fusionnée et en ligne.
+- Branche **`blades`** (PR #94, 2026-12-25) : les deux Lames et leurs coups (commit `f9ccc67`), puis les
+  quatre compétences de la Lame du Crépuscule, jouable en 3v3 dans ce camp. Les gradins du 3v3 (essai) sont à part, branche `stands-items`.
 - **Assets** : bucket de développement et CDN de production à jour (2026-12-24, 296 fichiers).
 - Serveurs de dev : `npm run dev:server` (2567) et `npm run dev:client` (5173). Labo des sorts :
   `http://localhost:5173/animation-lab.html`.
-- Tests : serveur 334/334, client 158/158, shared 42/42 (`npm test -w packages/<paquet>`).
+- Tests : serveur 351, client 174, shared 42 (`npm test -w packages/<paquet>`).
 - Calibrage des bots du 3v3 : `npx tsx scripts/calibrate-skirmish-bots.mts <niveau> [matchs] [niveau adverse]`
-  (20 matchs au moins par mesure, sinon c'est surtout du hasard).
+  (20 matchs au moins par mesure, sinon c'est surtout du hasard). Équilibre entre deux compositions :
+  `npx tsx scripts/balance-skirmish-teams.mts <aube> <crépuscule> [matchs]`.
 
 ## Où lire quoi
 
@@ -27,6 +29,11 @@
 | Mise en ligne, assets, mesure des performances 3v3 contre 8v8 | `deploy/README.md` |
 
 ## Dernière session (2026-12-24)
+
+- **Lame du Crépuscule** : Entaille, Morsure, Nuée de chauves-souris, Lune de sang (règles et chiffres dans `gdd-3v3.md`, effets
+  `bloodFx.ts`, bot `SkirmishLame`, tests `duskBlade.test.ts`). Modèles envoyés sur le CDN et dans le bucket de développement le 2026-12-25.
+  - Reste : la Lame de l'Aube (proposition à trancher, `gdd-3v3.md` section 3) et son portrait `lame-0` (ancien personnage, pas
+    montré tant qu'elle n'est pas jouable).
 
 - **Contrôle des personnages** : passé sur les dix (rapports dans `~/devProject/tripo-out/controles/`, avant/après dans
   `avant-apres.jpg`). Prêtre d'Ombre et les deux Gardiens retouchés aux épaules et aux poignets (`animationEdits.json`).
@@ -97,6 +104,7 @@
 ## Fils ouverts
 
 **À essayer en jeu par le concepteur (priorité)**
+- **Lame** : les deux sont en 3D (`Aube_Lame` en jupe plissée avec ses parapluies, `Ombre_Lame` avec ses sabres et ses cheveux au vent ; `game/pairedBlades.ts`, `heldUmbrellas.ts`, `hairSway.ts`). Leurs coups passent par `meleeFx.ts`, comme ceux du Gardien.
 - **Nova de givre de jour** : flash et sol gelé allégés le 2026-12-23 ; en plein jour (heure forcée en 3v3), le sol
   reste très clair le temps du flash, combattants lisibles ; pas revu en 8v8.
 
@@ -107,7 +115,7 @@
 - **Catalogue du Gardien** : avant qu'il soit jouable, reconstruire les bibliothèques d'animations
   (`node scripts/build-assets.mjs --animations`) et publier les assets.
 - **Cadres de l'équipe adverse** (trois portraits ciblables) : proposé, non tranché.
-- **Barde et Lame** ne sont pas encore dans le 3v3.
+- **Barde** : pas encore dans le 3v3 ; **Lame** : au Crépuscule seulement.
 
 **Sorts et animations**
 - Les **sons de la Boule de feu** ne sont pas recalés sur le nouveau geste.

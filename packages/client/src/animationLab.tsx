@@ -990,9 +990,8 @@ class Stage {
   private releaseMelee() {
     const { caster, target } = this.meleeActors();
     this.codeFx.melee.onAbility(this.abilityId, caster, target);
-    if (this.abilityId === "powerStrike") {
-      this.codeFx.melee.onCombat({ kind: "damage", sourceId: caster.sessionId, targetId: target.sessionId, abilityId: "powerStrike", amount: 1, melee: true }, caster, target);
-    }
+    // (Only the techniques struck with a weapon or a foot wait for this.)
+    this.codeFx.melee.onCombat({ kind: "damage", sourceId: caster.sessionId, targetId: target.sessionId, abilityId: this.abilityId, amount: 1, melee: true }, caster, target);
   }
 
   private tickHoly(dt: number) {

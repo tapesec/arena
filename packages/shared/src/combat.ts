@@ -70,6 +70,11 @@ export const SECOND_WIND_COOLDOWN_SPEED = 0.3;
 export const DEXTERITY_FACTOR = 0.85;
 // Sprint de la Lame : vitesse doublée (ne se cumule pas avec le chant ni la Ballade du Barde : le plus fort compte).
 export const SPRINT_SPEED_MULTIPLIER = 2;
+// The Dusk Blade: run speed as bats and under the Blood Moon (the strongest of the speed bonuses counts), and share of
+// her damage the Blood Moon heals her for.
+export const BAT_SWARM_SPEED = 1.6;
+export const BLOOD_MOON_SPEED = 1.2;
+export const BLOOD_MOON_LEECH = 0.5;
 // Gangrène : soins reçus multipliés par ce facteur.
 export const GANGRENE_HEAL_FACTOR = 0.5;
 // Brise armure : dégâts de mêlée reçus augmentés de ce bonus.
