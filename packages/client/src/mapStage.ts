@@ -50,6 +50,7 @@ import { centerOf, MapDocument, round, type Change, type MapDraft } from "./mapE
 import { CharacterAssets } from "./game/characterAssets";
 import { applyBankLight, BANK, bankAt, computeBanks } from "./bankLighting";
 import { HOUR_SUNSET, LEVEL_HOURS, applySkyArenaLight, darkness, hourGrade, type SkyHours } from "./game/skyHour";
+import { type ArenaDrapes, createArenaDrapes, PAINTED_DRAPES } from "./game/arenaDrapes";
 import { enableHalfLight, type HalfGrade } from "./game/halfLight";
 import type { SpellLight } from "./game/spellLights";
 import { Ambience, type AmbienceSource } from "./ambience";
@@ -477,6 +478,7 @@ export class MapStage {
   private spectators: Spectators | null = null;
   // Fallen stones, plants and crystals at the foot of its walls, their wear, and the seats of its stands.
   private dressing: ArenaDressing | null = null;
+  private drapes: ArenaDrapes | null = null;
   private trapSand: TrapSand | null = null;
   private trapChain: { stop(): void } | null = null;
   // Gates of the starting pens (decors that are hauled up): whether they are asked open, how far they are (0 down,
@@ -3093,6 +3095,12 @@ export class MapStage {
     anchor.parent = this.holder;
     anchor.metadata = { objectId: object.id };
     placeAnchor(anchor, object);
+    // The drapes of the 3v3 arena that face the camera are painted: a cloth of their own instead of the model.
+    const painted = this.map?.skyArena && /\/Drape_/.test(object.asset) ? PAINTED_DRAPES.indexOf(object.id) : -1;
+    if (painted >= 0) {
+      for (const mesh of anchor.getChildMeshes(false)) mesh.dispose();
+      (this.drapes ??= createArenaDrapes(this.scene)).hang(painted, anchor);
+    }
     const meshes = anchor.getChildMeshes(false);
     for (const mesh of meshes) {
       // En jeu, les décors ne se choisissent pas à la souris (pas de recherche inutile à chaque clic).
@@ -4721,6 +4729,7 @@ export class MapStage {
     this.trapSand?.dispose();
     this.spectators?.dispose();
     this.dressing?.dispose();
+    this.drapes?.dispose();
     this.bossHandle = null;
     this.disposed = true;
     this.trapChain?.stop();

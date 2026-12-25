@@ -1,5 +1,5 @@
-// Second half of scripts/bake-arena-light.py and scripts/paint-arena-floor.py: packs the raw pictures they left, one or
-// both, into the game's sources.
+// Second half of scripts/bake-arena-light.py, scripts/paint-arena-floor.py and scripts/paint-arena-drapes.py: packs the raw
+// pictures they left, one or several, into the game's sources.
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -11,7 +11,8 @@ import { SKIRMISH_MAP } from "../packages/shared/src/index";
 const OUT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../packages/client/src/game");
 const LIGHT = path.join(tmpdir(), "arena-light.raw");
 const FLOOR = path.join(tmpdir(), "arena-floor.raw");
-if (!existsSync(LIGHT) && !existsSync(FLOOR)) throw new Error("nothing to pack: run one of the two Blender scripts first");
+const DRAPES = path.join(tmpdir(), "arena-drapes.raw");
+if (![LIGHT, FLOOR, DRAPES].some((file) => existsSync(file))) throw new Error("nothing to pack: run one of the Blender scripts first");
 
 // (Same sizes as in the Blender scripts.)
 if (existsSync(LIGHT)) {
@@ -25,4 +26,10 @@ if (existsSync(FLOOR)) {
   const { size } = await sharp(readFileSync(FLOOR), { raw: { width: 2688, height: 3762, channels: 3 } }).resize(1792, 2508).webp({ quality: 88, smartSubsample: true }).toFile(path.join(OUT, "arenaFloor.webp"));
   rmSync(FLOOR);
   console.log(`arenaFloor.webp: ${Math.round(size / 1024)} KB`);
+}
+if (existsSync(DRAPES)) {
+  // (exact: the color is kept where the cloth is cut out, or its edge would turn dark from afar.)
+  const { size } = await sharp(readFileSync(DRAPES), { raw: { width: 3072, height: 1664, channels: 4 } }).resize(1536, 832).webp({ quality: 88, smartSubsample: true, exact: true }).toFile(path.join(OUT, "arenaDrapes.webp"));
+  rmSync(DRAPES);
+  console.log(`arenaDrapes.webp: ${Math.round(size / 1024)} KB`);
 }

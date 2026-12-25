@@ -128,22 +128,14 @@ export function bindHalfGrade(uniformBuffer: UniformBuffer, grade: HalfGrade) {
   bindShade(uniformBuffer, "halfDuskShade", grade.night?.dusk ?? 0);
 }
 
-// GLSL, vertex: the cloths of the arena in a light wind (2026-12-25). The decor is merged by material, so what moves is told
-// by its material (halfWind: 2 a cloth, 1 the metal of the emblems, 0 the rest) and its place: the drapes hung on the wall
-// of the track, held by their top, their emblem with them; the awnings.
+// GLSL, vertex: the awnings of the arena in a light wind (2026-12-25; the drapes hang still). The decor is merged by
+// material, so what moves is told by its material (HALF_CLOTH) and its place.
 const WIND_CODE = `
-if (halfStands.y > 0.0 && halfWind > 0.5) {
-  vec2 halfPlace = abs(worldPos.xz);
-  float halfDrape = min(min(distance(halfPlace, vec2(9.75, 18.76)), distance(halfPlace, vec2(14.19, 14.64))), distance(halfPlace, vec2(17.0, 9.29)));
-  if (halfDrape < 0.66 && worldPos.y < 3.1 && length(vec2(halfPlace.x, halfPlace.y - halfStands.z)) < 17.98) {
-    float halfFree = (3.1 - worldPos.y) / 2.9;
-    float halfBlow = 0.5 + 0.35 * sin(halfTime * 1.5 + worldPos.x * 0.7) + 0.15 * sin(halfTime * 3.7 + worldPos.y * 2.5 + worldPos.z);
-    worldPos.xz -= normalize(vec2(worldPos.x, worldPos.z - sign(worldPos.z) * halfStands.z)) * (0.3 * halfFree * halfFree * halfBlow);
-  }
-  if (halfWind > 1.5 && halfPlace.x > 7.0 && halfPlace.y > 6.0) {
-    worldPos.y += smoothstep(8.4, 9.6, worldPos.y) * (0.08 * sin(halfTime * 1.3 + worldPos.x * 0.9) + 0.05 * sin(halfTime * 2.1 + worldPos.z * 1.3));
-  }
+#ifdef HALF_CLOTH
+if (halfStands.y > 0.0 && abs(worldPos.x) > 7.0 && abs(worldPos.z) > 6.0) {
+  worldPos.y += smoothstep(8.4, 9.6, worldPos.y) * (0.08 * sin(halfTime * 1.3 + worldPos.x * 0.9) + 0.05 * sin(halfTime * 2.1 + worldPos.z * 1.3));
 }
+#endif
 `;
 
 // GLSL: the awnings on the side of the camera, great flat cloths over a corner of the picture, dissolve with what holds them, in a fine
@@ -162,73 +154,7 @@ if (halfStands.y > 0.0 && vPositionW.y > 6.55 && abs(vPositionW.x) > 7.0 && abs(
 #endif
 `;
 
-// GLSL: light and shadow painted on the plain colors of the arena (2026-12-25), told by the place as the wind is.
-// The drapes of the wall of the track: folds deeper towards the hem, the shadow of the coping, a hem worn and dusty.
-const DRAPE_PAINT = `
-#ifdef HALF_CLOTH
-if (halfStands.y > 0.0 && vPositionW.y < 3.4) {
-  vec2 halfPlace = abs(vPositionW.xz);
-  vec2 halfHung = vec2(9.75, 18.76);
-  if (distance(halfPlace, vec2(14.19, 14.64)) < distance(halfPlace, halfHung)) halfHung = vec2(14.19, 14.64);
-  if (distance(halfPlace, vec2(17.0, 9.29)) < distance(halfPlace, halfHung)) halfHung = vec2(17.0, 9.29);
-  if (distance(halfPlace, halfHung) < 0.9 && length(vec2(halfPlace.x, halfPlace.y - halfStands.z)) < 18.0) {
-    vec2 halfOutwards = normalize(halfHung - vec2(0.0, halfStands.z));
-    float halfU = dot(halfPlace - halfHung, vec2(-halfOutwards.y, halfOutwards.x)) / 0.54;
-    float halfV = clamp((3.15 - vPositionW.y) / 2.9, 0.0, 1.0);
-    // Folds that wander as they fall: a soft hollow with one hard side, as a brush would leave it.
-    float halfFold = sin(halfU * 5.6 + 0.9 * sin(halfV * 2.6 + halfHung.x) + halfHung.y);
-    float halfTurned = smoothstep(-0.25, 0.1, halfFold) - 0.55 * smoothstep(0.35, 1.0, halfFold);
-    // (Less deep on the metal of the emblems.)
-    float halfDeep = (0.35 + 0.65 * halfV) * (0.2 + 0.4 * halfWind);
-    vec3 halfPaint = mix(vec3(1.0), mix(vec3(0.6, 0.53, 0.72), vec3(1.14, 1.1, 1.02), halfTurned), halfDeep);
-    halfPaint *= mix(vec3(0.5, 0.45, 0.62), vec3(1.0), smoothstep(0.02, 0.2, halfV));
-    halfPaint *= mix(vec3(1.0), vec3(0.72, 0.62, 0.6), smoothstep(0.62, 1.0, halfV + 0.07 * sin(halfU * 9.0)));
-    // The six that face the camera have each lived their own life (Dawn, then Dusk, from the pens to the side gate).
-    if (vPositionW.x > 0.0) {
-      bool halfDawnSide = vPositionW.z > 0.0;
-      float halfGrit = sin(halfU * 13.0 + vPositionW.y * 7.0) * 0.5 + sin(halfU * 29.0 - vPositionW.y * 17.0) * 0.25;
-      if (halfHung.x < 10.0 && halfDawnSide) {
-        // Burnt at a corner: gone, then charred, then browned.
-        float halfFire = distance(vec2(halfU * 0.54, vPositionW.y), vec2(0.6, 0.35)) + 0.07 * halfGrit;
-        if (halfFire < 0.55) discard;
-        halfPaint *= mix(vec3(0.1, 0.07, 0.07), mix(vec3(0.6, 0.38, 0.22), vec3(1.0), smoothstep(0.75, 1.15, halfFire)), smoothstep(0.58, 0.78, halfFire));
-        halfPaint += vec3(1.6, 0.5, 0.1) * (1.0 - smoothstep(0.55, 0.585, halfFire));
-      } else if (halfHung.x < 15.0 && halfDawnSide) {
-        // Patched with what was at hand, in large stitches.
-        vec2 halfSewn = abs(vec2(halfU * 0.54 + 0.16, vPositionW.y - 0.95) * mat2(0.97, 0.24, -0.24, 0.97)) - vec2(0.2, 0.23);
-        float halfRim = max(halfSewn.x, halfSewn.y);
-        if (halfRim < 0.0) halfPaint *= vec3(0.86, 0.42, 0.26) * (0.9 + 0.2 * step(0.0, sin(vPositionW.y * 60.0)));
-        if (abs(halfRim) < 0.02 && sin((halfU * 0.54 + vPositionW.y) * 70.0) > 0.0) halfPaint *= 0.25;
-      } else if (halfDawnSide) {
-        // Bleached by the sun, but where another cloth long hung.
-        halfPaint = mix(halfPaint, vec3(1.12, 1.03, 0.86), 0.45 * smoothstep(-0.2, 0.3, halfU + 0.6 * halfV - 0.3 + 0.15 * halfGrit));
-      } else if (halfHung.x < 10.0) {
-        // Slashed three times.
-        float halfAcross = halfU * 0.54 + (vPositionW.y - 1.25) * 0.45;
-        float halfCut = min(min(abs(halfAcross + 0.24), abs(halfAcross)), abs(halfAcross - 0.24)) - 0.035 * (1.0 - pow(abs(vPositionW.y - 1.25) / 0.72, 2.0));
-        if (halfCut < 0.0) discard;
-        halfPaint *= mix(vec3(0.45), vec3(1.0), smoothstep(0.0, 0.035, halfCut));
-      } else if (halfHung.x < 15.0) {
-        // Mended with silver thread: stars sewn over the holes.
-        vec2 halfSky = vec2(halfU * 0.54, vPositionW.y);
-        float halfStar = 9.0;
-        vec2 halfRay2 = abs(halfSky - vec2(-0.27, 2.35)); halfStar = min(halfStar, pow(halfRay2.x, 0.5) + pow(halfRay2.y, 0.5));
-        halfRay2 = abs(halfSky - vec2(0.28, 2.05)); halfStar = min(halfStar, 1.25 * (pow(halfRay2.x, 0.5) + pow(halfRay2.y, 0.5)));
-        halfRay2 = abs(halfSky - vec2(-0.2, 0.85)); halfStar = min(halfStar, 1.1 * (pow(halfRay2.x, 0.5) + pow(halfRay2.y, 0.5)));
-        halfRay2 = abs(halfSky - vec2(0.22, 0.95)); halfStar = min(halfStar, 1.5 * (pow(halfRay2.x, 0.5) + pow(halfRay2.y, 0.5)));
-        finalColor.rgb = mix(finalColor.rgb, vec3(0.62, 0.66, 0.85), 1.0 - smoothstep(0.38, 0.42, halfStar));
-      } else if (vPositionW.y < 0.75 + 0.4 * abs(sin(halfU * 7.0 + 0.6)) * (0.6 + 0.4 * sin(halfU * 3.0)) + 0.06 * halfGrit) {
-        // Its hem in rags.
-        discard;
-      }
-    }
-    finalColor.rgb *= halfPaint;
-  }
-}
-#endif
-`;
-
-// The stone of the arena: on the wall of the track, the shadow under the coping, rain streaks and broad patches of
+// GLSL: light and shadow painted on the plain stone of the arena (2026-12-25), told by the place as the wind is: on the wall of the track, the shadow under the coping, rain streaks and broad patches of
 // warmer and colder stone; on the stands, the foot of each step in the dark, so that the rows read one behind the other.
 const STONE_PAINT = `
 #ifdef HALF_STONE
@@ -285,7 +211,6 @@ const MODEL_UNIFORMS = [
   { name: "halfEdge", size: 2, type: "vec2" },
   { name: "halfEdgeColor", size: 3, type: "vec3" },
   { name: "halfTime", size: 1, type: "float" },
-  { name: "halfWind", size: 1, type: "float" },
 ];
 
 // The awnings, their gallows and fittings, and the arcades that hold them, by the names of their materials in the kit of the arena.
@@ -305,19 +230,13 @@ class HalfLightPlugin extends MaterialPluginBase {
 
   override prepareDefines(defines: MaterialDefines) {
     defines.HALF_NEAR_CUT = !!this.grade.nearCut && NEAR_CUT.test(this.part);
-    defines.HALF_CLOTH = this.wind > 0;
+    defines.HALF_CLOTH = this.part.startsWith("cloth_");
     defines.HALF_STONE = this.part.startsWith("stone");
   }
 
   // Its name in the kit of the arena, also for the transparent copy of a wall that fades (see MapStage.fadeMaterial).
   private get part() {
     return this._material.name.replace(/-fade$/, "");
-  }
-
-  // What the wind does to this material (see WIND_CODE).
-  private get wind() {
-    const name = this.part;
-    return name.startsWith("cloth_") ? 2 : name === "gold" || name === "silver" ? 1 : 0;
   }
 
   override getClassName() {
@@ -342,7 +261,6 @@ class HalfLightPlugin extends MaterialPluginBase {
     uniformBuffer.updateFloat3("halfEdgeColor", ...CHARACTER_LIGHT.color);
     // (Taken modulo an hour: a phone keeps few digits.)
     uniformBuffer.updateFloat("halfTime", (performance.now() / 1000) % 3600);
-    uniformBuffer.updateFloat("halfWind", this.wind);
   }
 
   override getCustomCode(shaderType: string): { [pointName: string]: string } | null {
@@ -350,7 +268,7 @@ class HalfLightPlugin extends MaterialPluginBase {
     if (shaderType === "vertex") return model ? { CUSTOM_VERTEX_UPDATE_WORLDPOS: WIND_CODE } : null;
     if (shaderType !== "fragment") return null;
     // The final color is named finalColor in a PBR material, color in a standard one.
-    return { CUSTOM_FRAGMENT_BEFORE_FRAGCOLOR: model ? NEAR_AWNINGS_CODE + DRAPE_PAINT + STONE_PAINT + MODEL_CODE : halfGradeCode("color") };
+    return { CUSTOM_FRAGMENT_BEFORE_FRAGCOLOR: model ? NEAR_AWNINGS_CODE + STONE_PAINT + MODEL_CODE : halfGradeCode("color") };
   }
 }
 

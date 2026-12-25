@@ -2,8 +2,8 @@ import type { Color3 } from "@babylonjs/core/Maths/math.color";
 import { atStand, atWall, CRACK, HOLLOW, type Point, type Random, type Shapes, type Support, WALL } from "./arenaDressing";
 
 // Small stories told by the decor of the sky arena (2026-12-25), each in a place chosen for it, one strong detail to a
-// zone: on the walls that face the camera (x > 0) and in the stands above them. The drapes have theirs in halfLight.ts
-// (DRAPE_PAINT), the sand its footprints in scripts/paint-arena-floor.py.
+// zone: on the walls that face the camera (x > 0) and in the stands above them. The drapes have theirs in their
+// picture (scripts/paint-arena-drapes.py), the sand its footprints (scripts/paint-arena-floor.py).
 //  - Two mosaics, one to a camp, of the same duel: in each, the champion of the house stands and the other is down.
 //  - Dawn: a blade broken off in the wall; the count of its wins scratched by its supporters, and a moon crossed out;
 //    a barrel and mugs in the stands; one flower grown between two slabs.
