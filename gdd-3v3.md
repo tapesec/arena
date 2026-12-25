@@ -59,7 +59,7 @@ totale à un autre joueur, rythme lent).
   fissures, coulures de pluie), les gradins ont des assises claires qui détachent chaque rangée, avec tapis et coussins aux
   couleurs du camp ; plis et ombres sont peints sur les tentures de la piste. Du côté que la caméra regarde, le décor raconte
   de petites histoires (`game/arenaStories.ts`) : deux mosaïques du même duel, où chaque camp montre son champion vainqueur ;
-  le compte des victoires gravé par les supporters (le Crépuscule s'en donne une de plus) ; une lame brisée, des griffes, un
+  le compte des victoires gravé par les supporters (le Crépuscule s'en donne une de plus) ; une lame brisée, un
   impact de sort qui couve ; six tentures qui ont chacune vécu ; des traces de pas ; une fleur. Un détail fort par zone, rien
   de lumineux sur le sable du combat.
   Les tentures et les auvents bougent sous un vent léger ; les auvents

@@ -7,14 +7,14 @@ import { atStand, atWall, CRACK, HOLLOW, type Point, type Random, type Shapes, t
 //  - Two mosaics, one to a camp, of the same duel: in each, the champion of the house stands and the other is down.
 //  - Dawn: a blade broken off in the wall; the count of its wins scratched by its supporters, and a moon crossed out;
 //    a barrel and mugs in the stands; one flower grown between two slabs.
-//  - Dusk: the claws of a beast; a spell still smouldering in the stone; its own count, and a sun crossed out;
+//  - Dusk: a spell still smouldering in the stone; its own count, and a sun crossed out;
 //    mushrooms that glow in the stands, and three at the foot of the wall.
 
 // Where the walls are kept free of other wear: angle from the side gate, half width.
 const MOSAIC = { turn: 0.825, half: 0.112 };
 const KEPT = {
   dawn: [MOSAIC, { turn: 0.41, half: 0.045 }, { turn: 0.245, half: 0.03 }],
-  dusk: [MOSAIC, { turn: 0.388, half: 0.045 }, { turn: 0.25, half: 0.03 }, { turn: 0.585, half: 0.035 }],
+  dusk: [MOSAIC, { turn: 0.25, half: 0.03 }, { turn: 0.585, half: 0.035 }],
 };
 export const keptForStories = (dawn: boolean, turn: number, half: number) => KEPT[dawn ? "dawn" : "dusk"].some((kept) => Math.abs(turn - kept.turn) < kept.half + half);
 
@@ -30,7 +30,6 @@ interface Tools {
 export function tellStories(tools: Tools) {
   for (const dawn of [true, false]) mosaic(tools, dawn);
   brokenBlade(tools, 0.41);
-  claws(tools, 0.388);
   smoulder(tools, 0.25);
   count(tools, true, 0.245);
   count(tools, false, 0.585);
@@ -127,19 +126,6 @@ function brokenBlade(tools: Tools, turn: number) {
   const along = (share: number, side: number, lift: number): Point => point(0.4 * share + 1.5 * side, 0.5 * share + 1.5 * lift, root + (end - root) * share);
   matte.quad(along(0, -0.1, 0), along(1, -0.08, 0.08), along(0.93, 0, 0.05), along(0, 0, 0.05), steel, [0.55, 1.25, 1.35, 0.6]);
   matte.quad(along(0, 0, 0.05), along(0.93, 0, 0.05), along(0.84, 0.08, -0.05), along(0, 0.1, 0), steel, [0.4, 0.85, 0.8, 0.4]);
-}
-
-// Four furrows, deep, their lower lip catching the light.
-function claws(tools: Tools, turn: number) {
-  const { toned } = tools;
-  const { stroke } = board(tools, false, turn, 1.5);
-  const [dark, lip] = [toned("#1f1a2c"), toned("#a58d86")];
-  for (let i = 0; i < 4; i++) {
-    const [u, long] = [(i - 1.5) * 0.2, [0.75, 1, 0.95, 0.62][i]];
-    const [u0, v0, u1, v1] = [u + 0.32 * long, 0.75 * long, u - 0.32 * long, -0.75 * long];
-    stroke(u0 + 0.035, v0 - 0.03, u1 + 0.035, v1 - 0.03, 0.13, lip, 1, CRACK);
-    stroke(u0, v0, u1, v1, 0.12, dark);
-  }
 }
 
 // Where a spell struck: scorched stone, and splinters of it that still burn violet.

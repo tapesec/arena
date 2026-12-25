@@ -112,9 +112,9 @@ export function atWall(dawn: boolean, turn: number, off: number) {
 
 // The pens open in the middle of each half circle: nothing there.
 const clear = (turn: number) => Math.abs(turn - Math.PI / 2) > 0.34;
-// Where plants climb: between the drapes hung on the wall (at 0.314, 0.655 and 0.995 from each side gate), not in every
-// gap, so that they do not read as a pattern.
-const PLANTS = [0.17, 0.485, 1.115, Math.PI - 0.825, Math.PI - 0.485, Math.PI - 1.13];
+// Where plants climb: between the drapes hung on the wall (at 0.314, 0.655 and 0.995 from each side gate). Few of them
+// (2026-12-25: one on each wall the camera faces, one on each of the others), not at the same place in the two camps.
+const PLANTS = { dawn: [0.485, Math.PI - 0.825], dusk: [1.115, Math.PI - 0.485] };
 
 export interface ArenaDressing {
   // Copies to merge with the decor, by the key of what carries them ("": nothing).
@@ -146,7 +146,7 @@ export function createArenaDressing(scene: Scene, walls: Support[], stands: Supp
       }
     }
     // Climbing plants, down from the top of the wall or up from its foot.
-    for (const turn of PLANTS) {
+    for (const turn of dawn ? PLANTS.dawn : PLANTS.dusk) {
       const falls = random() < 0.6;
       const root = atWall(dawn, turn, 0);
       matte.on(walls, root.x, root.z);
@@ -164,7 +164,7 @@ export function createArenaDressing(scene: Scene, walls: Support[], stands: Supp
         }
       }
     } else {
-      for (const turn of spots(random, 9, 0.05)) {
+      for (const turn of spots(random, 4, 0.12)) {
         const shards = 4 + Math.floor(random() * 4);
         for (let i = 0; i < shards; i++) {
           const at = atWall(false, turn + (random() - 0.5) * 0.07, 0.2 + random() * 0.65);
