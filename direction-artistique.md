@@ -91,6 +91,9 @@ combattants. Planches dans `~/devProject/tripo-out/spectateurs/`.
 - **Nightrunners plus sombres** (Lionnel, 2026-12-25 : le rendu de `planches-7/` fait « beaucoup trop pixar ») : visages durs, noir, prune
   et jade, une **peau qui luit la nuit**. Trois planches dans `planches-8/`, dont quatre façons de luire, à choisir. Idée proposée : le
   manteau fermé cache leur lumière, ouvert il la montre.
+- **Choix de Lionnel (2026-12-25)** : lueur 1 (toute la peau luit doucement), avec parfois des taches noires sur le corps ; un foulard sur
+  la bouche et le nez, comme les braqueurs de banque des westerns. Pour l'instant ces peuples ne servent qu'au **public des gradins**, pas
+  à des classes.
 
 Ce qui suit décrit les spectateurs actuels.
 
