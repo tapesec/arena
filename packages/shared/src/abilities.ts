@@ -37,6 +37,7 @@ export type AbilityEffect =
   | { type: "punish" }
   // For duration seconds, whatever an enemy standing within angle degrees in front of the caster throws at it, blow or
   // spell, is stopped whole and gives a Glint. No weapon hit meanwhile, and acting closes it.
+  // The direct damage of what is stopped goes back to its author.
   | { type: "parasol"; angle: number; duration: number }
   // Spends all the caster's Glints: amount damage for each; with GLINTS_MAX of them, the target is blinded.
   | { type: "spendGlints"; amount: number; blind: number }
@@ -1048,7 +1049,7 @@ const list: AbilityDef[] = [
     id: "parasol",
     name: "Ombrelle",
     description:
-      "Pendant 1,5 s, vos ombrelles arrêtent les coups et les sorts qui viennent de devant ; chacun vous donne un Éclat. Votre dos reste découvert, et agir les referme.",
+      "Pendant 1,5 s, vos ombrelles arrêtent les coups et les sorts qui viennent de devant, et renvoient leurs dégâts à leur auteur ; chacun vous donne un Éclat. Votre dos reste découvert, et agir les referme.",
     castTime: 0,
     nature: "physical",
     range: 0,
@@ -1062,7 +1063,7 @@ const list: AbilityDef[] = [
     ultimate: true,
     name: "Coup de soleil",
     description:
-      "Dépense tous vos Éclats : 200 dégâts pour chacun. Avec 3 Éclats, la cible est aussi aveuglée 2 s : ses coups d'arme ratent. Technique de mêlée : part aussitôt.",
+      "Dépense tous vos Éclats : 170 dégâts pour chacun. Avec 3 Éclats, la cible est aussi aveuglée 2 s : ses coups d'arme ratent. Technique de mêlée : part aussitôt.",
     castTime: 0,
     nature: "physical",
     range: MELEE_RANGE,
@@ -1070,7 +1071,7 @@ const list: AbilityDef[] = [
     target: "enemy",
     melee: true,
     needsGlint: true,
-    effects: [{ type: "spendGlints", amount: 200, blind: 2 }],
+    effects: [{ type: "spendGlints", amount: 170, blind: 2 }],
   },
   {
     id: "soar",
@@ -1208,6 +1209,13 @@ export function zoneRadius(ability: AbilityDef | undefined): number {
 // Several strikes one after the other (Smite): each one that lands shows its own impact on the client.
 export function strikesOf(ability: AbilityDef | undefined): Extract<AbilityEffect, { type: "strikes" }> | undefined {
   return ability?.effects.find((effect): effect is Extract<AbilityEffect, { type: "strikes" }> => effect.type === "strikes");
+}
+
+// The strikes the Dawn Blade's umbrellas send back out of the damage they stopped (Smite): they hit their author one
+// after the other, the first one an interval after the parry. Null: not made of strikes.
+export function strikesBack(ability: AbilityDef | undefined, amount: number): { count: number; interval: number } | null {
+  const strikes = strikesOf(ability);
+  return strikes ? { count: Math.max(1, Math.round(amount / strikes.amount)), interval: strikes.interval } : null;
 }
 
 // Knockback of an ability, if it has one.

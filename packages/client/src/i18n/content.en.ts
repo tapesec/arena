@@ -266,12 +266,12 @@ export const ABILITIES_EN: Record<string, { name: string; description: string }>
   parasol: {
     name: "Parasol",
     description:
-      "For 1.5 s your umbrellas stop the blows and spells coming from the front; each one gives you a Glint. Your back stays open, and acting closes them.",
+      "For 1.5 s your umbrellas stop the blows and spells coming from the front, and send their damage back; each one gives you a Glint. Your back stays open, and acting closes them.",
   },
   sunstroke: {
     name: "Sunstroke",
     description:
-      "Spends all your Glints: 200 damage for each. With 3 Glints, the target is also blinded for 2 s: its weapon hits miss. Melee technique: strikes at once.",
+      "Spends all your Glints: 170 damage for each. With 3 Glints, the target is also blinded for 2 s: its weapon hits miss. Melee technique: strikes at once.",
   },
   soar: {
     name: "Soar",

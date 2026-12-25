@@ -48,7 +48,7 @@ bite ← lorc/bestial-fangs
 batSwarm ← delapouite/moon-bats (ses deux chauves-souris, sans la lune, trois fois)
 bloodMoon ← delapouite/moon-bats (son croissant) + lorc/drop
 thrust ← delapouite/umbrella-bayonet
-parasol ← lorc/umbrella
+parasol ← lorc/umbrella (modifiée : inclinée, avec une flèche qui rebondit dessus)
 sunstroke ← lorc/sun
 soar ← lorc/umbrella + delapouite/sunrise (sa flèche, deux fois)
 armorBreak ← delapouite/armor-downgrade

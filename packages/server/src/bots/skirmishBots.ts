@@ -107,7 +107,7 @@ const SWARM_REACH = { min: 6, max: 15 };
 const SWARM_FLEE_HP = 0.35;
 // Dawn Blade: what Sunstroke deals for each Glint, the reach of her Thrust, how far she soars to a target (meters: closer,
 // she walks) and to an ally in danger; her umbrellas open for a spell about to land on her (seconds left of its cast).
-const SUNSTROKE = spendGlintsOf(getAbility("sunstroke"))?.amount ?? 200;
+const SUNSTROKE = spendGlintsOf(getAbility("sunstroke"))?.amount ?? 170;
 const THRUST_REACH = getAbility("thrust")?.range ?? 5;
 const SOAR_REACH = { min: 6, max: getAbility("soar")?.range ?? 12 };
 const PARRY_CAST = 1.1;

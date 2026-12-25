@@ -187,6 +187,100 @@ describe("Parasol", () => {
     assert.equal(lost(blade), 0);
   });
 
+  it("sends the damage of a blow back to its author, not its control", () => {
+    world.use(blade, "parasol", foe);
+    world.use(foe, "powerStrike", blade);
+    world.run(0.1);
+    assert.equal(lost(foe), 65);
+    world.use(foe, "shieldBash", blade);
+    world.run(0.1);
+    assert.equal(lost(foe), 65);
+    assert.ok(!foe.has("stun"));
+    const [hit] = world.events.filter((e) => e.kind === "damage");
+    assert.deepEqual([hit.sourceId, hit.targetId, hit.abilityId], [blade.id, foe.id, "parasol"]);
+  });
+
+  it("sends back a plain weapon hit, and a Charge", () => {
+    world.combat.setTarget(foe.id, blade.id);
+    world.combat.toggleAttack(foe.id);
+    world.use(blade, "parasol", foe);
+    world.run(0.2);
+    assert.equal(lost(blade), 0);
+    assert.equal(lost(foe), foe.classDef.autoAttack.damage);
+    world.combat.remove(foe.id);
+    world.run(10);
+    const knight = world.spawn("k", "gardien", 1, 0, 11, Math.PI);
+    world.use(blade, "parasol");
+    world.use(knight, "charge", blade);
+    // (It goes on with its weapon as it arrives.)
+    knight.swingTimer = 1e9;
+    world.run(1.4);
+    assert.equal(lost(knight), 100);
+  });
+
+  it("sends a caster's bolt back, that takes its time to return", () => {
+    const mage = world.spawn("m", "arcaniste", 1, 0, 12, Math.PI);
+    world.combat.setTarget(mage.id, blade.id);
+    world.combat.toggleAttack(mage.id);
+    world.use(blade, "parasol", foe);
+    world.run(0.8);
+    mage.state.attacking = false;
+    assert.equal(glints(), 1);
+    assert.equal(lost(mage), 0);
+    world.run(0.5);
+    assert.equal(lost(mage), mage.classDef.autoAttack.damage);
+    assert.equal(lost(blade), 0);
+  });
+
+  it("sends a Fireball back once it has flown both ways, and a Smite strike by strike", () => {
+    const mage = world.spawn("m", "arcaniste", 1, 0, 12, Math.PI);
+    world.use(mage, "firebolt", blade);
+    world.run(1.4);
+    world.use(blade, "parasol", foe);
+    world.run(0.3);
+    assert.equal(glints(), 1);
+    assert.equal(lost(mage), 0);
+    world.run(0.6);
+    assert.equal(lost(mage), 250);
+    const priest = world.spawn("p", "pretre", 1, 0, 8, Math.PI);
+    priest.classDef.abilities = skirmishClass("pretre", 1).abilities;
+    world.run(10);
+    world.use(priest, "smite", blade);
+    world.run(1.8);
+    world.use(blade, "parasol", foe);
+    world.run(0.4);
+    assert.equal(lost(priest), 0);
+    // One strike after the other.
+    world.run(0.3);
+    assert.equal(lost(priest), 120);
+    world.run(0.7);
+    assert.equal(lost(priest), 360);
+    assert.equal(lost(blade), 0);
+  });
+
+  it("sends back only the strikes of a Smite that fall once it is open", () => {
+    const priest = world.spawn("p", "pretre", 1, 0, 8, Math.PI);
+    priest.classDef.abilities = skirmishClass("pretre", 1).abilities;
+    world.use(priest, "smite", blade);
+    for (let i = 0; i < 60 && !lost(blade); i++) world.run(DT);
+    assert.equal(lost(blade), 120);
+    world.use(blade, "parasol", foe);
+    world.run(1.4);
+    assert.equal(lost(blade), 120);
+    assert.equal(lost(priest), 240);
+    assert.equal(glints(), 2);
+  });
+
+  it("can kill who strikes it", () => {
+    foe.state.hp = 10;
+    world.use(blade, "parasol", foe);
+    world.use(foe, "powerStrike", blade);
+    assert.ok(foe.alive);
+    world.run(0.1);
+    assert.ok(!foe.alive);
+    assert.ok(blade.alive);
+  });
+
   it("leaves her back open", () => {
     const behind = world.spawn("g", "gardien", 1, 0, -2, 0);
     world.use(blade, "parasol", foe);
@@ -240,13 +334,13 @@ describe("Sunstroke", () => {
   it("spends them all, and blinds with three", () => {
     give(2);
     world.use(blade, "sunstroke", foe);
-    assert.equal(lost(foe), 400);
+    assert.equal(lost(foe), 340);
     assert.equal(glints(), 0);
     assert.ok(!foe.has("blinded"));
     world.run(8.1);
     give(3);
     world.use(blade, "sunstroke", foe);
-    assert.equal(lost(foe), 400 + 600);
+    assert.equal(lost(foe), 340 + 510);
     assert.ok(foe.has("blinded"));
     world.run(2.1);
     assert.ok(!foe.has("blinded"));

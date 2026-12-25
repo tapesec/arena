@@ -30,6 +30,8 @@ import {
   disarmDrop,
   guardConeOf,
   guardZoneOf,
+  flightBack,
+  strikesBack,
   parasolOf,
   GLINTS_MAX,
   GLINT_DURATION,
@@ -132,6 +134,19 @@ const MOBILITY_EFFECTS: EffectKind[] = ["root", "snare"];
 
 // Identifiant des dégâts du resserrement (hors de la zone de jeu) dans les événements de combat et les éliminations.
 const ZONE_DAMAGE_ID = "zone";
+
+// Damage an ability deals at once to this target, before any bonus: not its bleeds and burns.
+function directDamage(caster: PlayerRuntime, target: PlayerRuntime, ability: AbilityDef, center: PlayerRuntime): number {
+  let total = 0;
+  for (const given of ability.effects) {
+    const effect = withFalloff(given, ability, center, target);
+    if (effect.type === "damage") total += effect.amount;
+    else if (effect.type === "strikes") total += effect.amount * effect.count;
+    else if (effect.type === "drinkBleeds") total += effect.amount * (bleedOf(caster, target)?.value ?? 0);
+    else if (effect.type === "spendGlints") total += effect.amount * (caster.getEffect("glint")?.value ?? 0);
+  }
+  return total;
+}
 
 // Toutes les règles de combat. La salle Colyseus ne fait que lui transmettre les commandes.
 // Comment une attaque de mêlée a été évitée (null : elle porte).
@@ -551,7 +566,7 @@ export class CombatSystem {
           hit.lastEngagedAt = this.time;
           return this.emit({ kind: "missed", sourceId: caster.id, targetId: hit.id, abilityId: "auto" });
         }
-        if (this.parried(caster, hit, "auto")) return;
+        if (this.parried(caster, hit, "auto", caster.classDef.autoAttack.damage)) return;
         this.dealDamage(caster, hit, caster.classDef.autoAttack.damage, "auto");
       },
     });
@@ -778,7 +793,7 @@ export class CombatSystem {
       // Pris pour cible par une attaque ou un effet hostile, même évité : le Chant de vitesse attend le calme.
       if (offensive) target.lastEngagedAt = this.time;
       // The Dawn Blade's umbrellas stop whatever comes from the front, zones included (blows: see avoidMelee).
-      if (parriable && this.parried(caster, target, ability.id)) continue;
+      if (parriable && this.parried(caster, target, ability.id, directDamage(caster, target, ability, center))) continue;
       // Spell Reflect: a spell aimed at the Guardian (not a zone) goes back to its caster, damage and negative
       // effects included; the Guardian is then its source.
       if (offensive && isMagic(ability) && !ability.radius && target !== caster && target.has("spellReflect") && this.areEnemies(caster, target)) {
@@ -798,7 +813,7 @@ export class CombatSystem {
         const intercepted = struck !== target;
         target = struck;
         if (spawnShielded(caster, target)) continue;
-        if (this.meleeAvoidance(caster, target, ability.id)) continue;
+        if (this.meleeAvoidance(caster, target, ability.id, directDamage(caster, target, ability, center))) continue;
         // Un coup intercepté n'ouvre pas de combo : il n'a pas porté sur sa cible.
         if (!intercepted) landed = true;
       }
@@ -851,19 +866,38 @@ export class CombatSystem {
   }
 
   // Évitement d'une attaque spéciale de mêlée (cible déjà remplacée par son intercepteur), avant ses effets.
-  private meleeAvoidance(source: PlayerRuntime, target: PlayerRuntime, abilityId: string): Avoidance {
+  private meleeAvoidance(source: PlayerRuntime, target: PlayerRuntime, abilityId: string, amount: number): Avoidance {
     target.lastMeleeHitAt = this.time;
     target.lastMeleeAttackerId = source.id;
-    return this.avoidMelee(source, target, abilityId);
+    return this.avoidMelee(source, target, abilityId, amount);
   }
 
-  // Stopped by the open umbrellas of the target, if the source stands in front of it: it gains a Glint.
-  private parried(source: PlayerRuntime, target: PlayerRuntime, abilityId: string): boolean {
+  // Stopped by the open umbrellas of the target, if the source stands in front of it: it gains a Glint, and the damage
+  // (amount, before any bonus) goes back to the source, at the end of its flight for a projectile, one after the other for strikes.
+  private parried(source: PlayerRuntime, target: PlayerRuntime, abilityId: string, amount: number): boolean {
     if (!target.has("parasol") || target.incapacitated || !this.areEnemies(source, target) || spawnShielded(source, target)) return false;
     if (angleToTarget(target.state, source.state) > (PARASOL_ANGLE * Math.PI) / 360) return false;
     target.lastEngagedAt = this.time;
-    this.emit({ kind: "parried", sourceId: source.id, targetId: target.id, abilityId });
+    this.emit({ kind: "parried", sourceId: source.id, targetId: target.id, abilityId, ...(amount > 0 && { amount }) });
     this.gainGlint(target);
+    if (amount > 0) {
+      const flight = flightBack(abilityId, !!source.classDef.autoAttack.range, distance(source.state, target.state));
+      const strikes = strikesBack(getAbility(abilityId), amount);
+      const count = strikes?.count ?? 1;
+      for (let i = 0; i < count; i++) {
+        this.pending.push({
+          // Never within the blow itself: its author could die in the middle of it.
+          at: this.time + (strikes ? (i + 1) * strikes.interval : flight ? flight.wait + flight.flight : 0),
+          casterId: target.id,
+          targetId: source.id,
+          run: (blade, author) => {
+            // Like any bolt, lost on a target gone behind cover.
+            if (flight && !hasLineOfSight(blade.state, author.state)) return;
+            this.dealDamage(blade, author, amount / count, "parasol");
+          },
+        });
+      }
+    }
     return true;
   }
 
@@ -1185,7 +1219,7 @@ export class CombatSystem {
             casterId: caster.id,
             targetId: target.id,
             run: (striker, struck) => {
-              if (!spawnShielded(striker, struck) && !this.parried(striker, struck, ability.id)) this.dealDamage(striker, struck, effect.amount, ability.id);
+              if (!spawnShielded(striker, struck) && !this.parried(striker, struck, ability.id, effect.amount)) this.dealDamage(striker, struck, effect.amount, ability.id);
             },
           });
         }
@@ -1329,13 +1363,14 @@ export class CombatSystem {
     // Le Gardien qui intercepte peut être, lui, protégé (ou hors d'atteinte depuis une zone protégée).
     if (spawnShielded(source, target)) return;
 
+    const plain = amount;
     if (shared) melee = false;
     else amount = this.increasedDamage(source, target, amount, melee);
     let crit = false;
     if (melee) {
       target.lastMeleeHitAt = this.time;
       target.lastMeleeAttackerId = source.id;
-      if (!avoidanceDone && this.avoidMelee(source, target, abilityId)) return;
+      if (!avoidanceDone && this.avoidMelee(source, target, abilityId, plain)) return;
       crit = source.has("rage") || this.random() < CRIT_CHANCE;
       if (crit) amount *= CRIT_MULTIPLIER;
     } else if (!shared && source.has("arcanePower")) {
@@ -1432,7 +1467,8 @@ export class CombatSystem {
   // Esquive, bulle, bouclier puis garde. Retourne vrai si le coup est évité.
   // Un personnage neutralisé (mez, stun) n'esquive pas et ne bloque pas ; la bulle et la Garde d'un autre
   // Gardien le protègent toujours.
-  private avoidMelee(source: PlayerRuntime, target: PlayerRuntime, abilityId: string): Avoidance {
+  // amount: its damage before any bonus, for what sends it back.
+  private avoidMelee(source: PlayerRuntime, target: PlayerRuntime, abilityId: string, amount: number): Avoidance {
     const base = { sourceId: source.id, targetId: target.id, abilityId };
     // Blinded: the weapon hit misses, effects included.
     if (source.has("blinded")) {
@@ -1444,7 +1480,7 @@ export class CombatSystem {
       this.emit({ kind: "immune", ...base, detail: "melee" });
       return "immune";
     }
-    if (this.parried(source, target, abilityId)) return "parried";
+    if (this.parried(source, target, abilityId, amount)) return "parried";
     const free = !target.incapacitated;
     if (free && target.has("evasion") && this.random() < EVASION_CHANCE) {
       this.emit({ kind: "evaded", ...base });
@@ -1890,7 +1926,7 @@ export class CombatSystem {
       this.emit({ kind: "immune", sourceId: player.id, targetId: target.id, abilityId: "charge", detail: "melee" });
       return;
     }
-    if (this.parried(player, target, "charge")) return;
+    if (this.parried(player, target, "charge", charge.damage)) return;
     this.dealDamage(player, target, charge.damage, "charge", { melee: true, avoidanceDone: true });
     if (target.alive && !spawnShielded(player, target)) this.applyControl(player, target, "stun", charge.stun, "charge", { ignoreImmunity: true });
   }

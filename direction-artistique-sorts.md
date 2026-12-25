@@ -198,7 +198,9 @@ unique (`spriteLayer.ts` : on lui donne un shader de formes et une couleur).
 - **Éclats** : un losange de porcelaine cerné d'or par Éclat, qui tourne autour d'elle ; un nouveau flambe.
 - **Ombrelle** : ses deux parapluies s'ouvrent devant elle, une roue de lumière à baleines s'affiche face à la caméra (en
   travers d'elle, on la voyait souvent par la tranche), et le secteur abrité est tracé au sol, bord vif et centre transparent. Chaque arrêt y
-  allume une étoile du côté d'où vient le coup.
+  allume une étoile du côté d'où vient le coup. Ce qu'elle renvoie se voit : un projectile fait demi-tour avec sa propre forme, bordé de la
+  couleur de son camp à elle ; un coup, ou un sort sans projectile, revient en trait de soleil. La Boule de feu n'éclate pas sur elle. Les éclairs
+  du Châtiment repartent de l'ombrelle en ligne droite sur le Prêtre, jamais par le ciel (décidé le 2026-12-25).
 - **Estoc** : un trait de lumière droit, de la poitrine à la cible : il montre la portée.
 - **Coup de soleil** : les Éclats partent dans la cible, puis un soleil à flammes courbes y éclate, plus grand avec leur nombre.
 - **Envol** : pendue au parapluie droit, des pétales de papier derrière elle ; à l'arrivée, un anneau aussi large que le ralentissement.

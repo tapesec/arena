@@ -337,6 +337,8 @@ interface Bolt {
   classId: string;
   age: number;
   hand: () => Vector3 | null;
+  // Thrown back: it leaves a point at once, no flame there.
+  bare: boolean;
   target: TransformNode;
   flame: Mesh;
   handHalo: Mesh;
@@ -411,12 +413,14 @@ export class BoltFx {
 
   // A caster of classId throws a bolt at target: hand gives where its throwing hand is (null: the target's chest,
   // which callers avoid by falling back to the caster's). onArrive is called when the bolt reaches the target.
-  shoot(classId: string, hand: () => Vector3 | null, target: TransformNode, onArrive?: () => void) {
+  // bare: it leaves at once, without the flame that grows in the hand (a bolt thrown back).
+  shoot(classId: string, hand: () => Vector3 | null, target: TransformNode, onArrive?: () => void, bare = false) {
     if (!this.colors[classId]) return;
     this.bolts.push({
       classId,
-      age: 0,
+      age: bare ? AUTO_SHOT_RELEASE : 0,
       hand,
+      bare,
       target,
       flame: this.take("flame", classId),
       handHalo: this.take("halo", classId),
@@ -590,7 +594,7 @@ export class BoltFx {
       size = HAND_KEPT * (1 + 0.18 * Math.sin((bolt.age - AUTO_SHOT_RELEASE) * 26));
       if (bolt.arrivedAt !== null) size *= Math.max(0, 1 - (bolt.age - bolt.arrivedAt) / FADE);
     }
-    const shown = !!hand && size > 0;
+    const shown = !!hand && size > 0 && !bolt.bare;
     bolt.flame.setEnabled(shown);
     bolt.handHalo.setEnabled(shown);
     if (hand && shown) {

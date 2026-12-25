@@ -158,16 +158,21 @@ Les deux Lames ont des compétences différentes, choisies par le camp (`CAMP_AB
 | Compétence | Effet | Recharge |
 |---|---|---|
 | **Estoc** (`thrust`) | 170 dégâts à 5 m. Donne un **Éclat** si la cible incante, ou a frappé ou lancé un sort depuis moins d'une seconde. | 2 s |
-| **Ombrelle** (`parasol`) | 1,5 s : ses parapluies arrêtent les coups **et** les sorts venus de face (150°), un Éclat par arrêt. | 10 s |
-| **Coup de soleil** (`sunstroke`) | Dépense tous ses Éclats : 200 dégâts pour chacun ; avec 3, aveugle aussi la cible 2 s. Refusé sans Éclat. | 8 s |
+| **Ombrelle** (`parasol`) | 1,5 s : ses parapluies arrêtent les coups **et** les sorts venus de face (150°) et **renvoient leurs dégâts** à leur auteur ; un Éclat par arrêt. | 10 s |
+| **Coup de soleil** (`sunstroke`) | Dépense tous ses Éclats : 170 dégâts pour chacun ; avec 3, aveugle aussi la cible 2 s. Refusé sans Éclat. | 8 s |
 | **Envol** (`soar`) | Un bond de 12 m au plus vers un ennemi **ou un allié** ; à l'arrivée, les ennemis à 4 m sont ralentis de 40 % pendant 2,5 s. | 16 s |
 
 - **Éclats** : 3 au plus, 12 s ; chaque nouveau relance la durée. Ils se voient : autant de losanges d'or tournent autour d'elle.
+- **Renvoi** (2026-12-25) : l'auteur reçoit les dégâts directs que son coup aurait faits, sans critique ni esquive ; ni les
+  contrôles, ni les saignements ne sont renvoyés. Un coup de mêlée revient aussitôt. Un projectile (trait de base, Boule de feu, boule des
+  Élémentaires) **fait demi-tour**, et ses dégâts tombent quand il atteint son lanceur ; il se perd si celui-ci est passé derrière
+  un obstacle, ou si elle meurt avant. Les trois éclairs du Châtiment repartent un par un, en ligne droite, sur le Prêtre (120 chacun). Élimination et dégâts comptent pour elle, au nom de l'Ombrelle.
 - **Contre l'Ombrelle** : passer dans son dos, ou attendre. Agir la referme, et elle ne donne pas de coup d'arme pendant ce
   temps. Elle n'arrête ni les saignements et poisons déjà posés, ni ce qui surgit sous ses pieds, ni l'invocation des Élémentaires
   (leurs coups, si). Une Charge est arrêtée à l'arrivée.
-- **Équilibrage entre bots** (environ 300 manches par mesure) : à la place du Gardien, son équipe gagne 55 % des manches contre
-  celle de la Lame du Crépuscule et 44 % contre l'équipe habituelle. Un joueur pare sans doute mieux qu'un bot.
+- **Équilibrage entre bots** (plus de 200 manches par mesure, avec le renvoi) : à la place du Gardien, son équipe gagne 48 % des
+  manches contre l'équipe habituelle et 63 % contre celle de la Lame du Crépuscule (55 % avant le renvoi ; Coup de soleil baissé de
+  200 à 170 pour compenser). Les bots frappent dans l'Ombrelle ouverte sans se retenir : un joueur attendra.
 
 ## Bots
 
