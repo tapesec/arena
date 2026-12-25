@@ -44,6 +44,7 @@ export function buildTargetFrame(self: PlayerVisual, target: PlayerVisual, nameO
     isSelf: target === self,
     isAlly: target.state.team === self.state.team,
     distance: Math.round(distance(self.state, target.state)),
+    distanceUp: Math.ceil(distance(self.state, target.state)),
     inMeleeRange: isInMeleeRange(self.state, target.state),
     inLineOfSight: hasLineOfSight(self.state, target.state),
     position: positionRelativeTo(target.state, self.state),
@@ -210,6 +211,6 @@ export function effectFrames(state: PlayerView, nameOf: (id: string) => string, 
     duration: e.remaining === PERMANENT || !(e.duration > 0) ? null : e.duration,
     sourceId: e.source,
     source: nameOf(e.source),
-    ...(e.kind === "bleeding" && { count: e.value }),
+    ...((e.kind === "bleeding" || e.kind === "glint") && { count: e.value }),
   }));
 }

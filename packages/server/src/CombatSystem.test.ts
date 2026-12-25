@@ -1961,11 +1961,11 @@ describe("Gardien : nouvelles compétences", () => {
     assert.ok(enemy.has("immuneStun"));
   });
 
-  it("Coup puissant : 100 dégâts quelle que soit la position", () => {
+  it("Coup puissant : 65 dégâts quelle que soit la position", () => {
     const gardien = world.spawn("g", "gardien", 0, 0, 0, 0);
     const enemy = world.spawn("e", "barde", 1, 0, 2, Math.PI); // face au Gardien
     world.strike(gardien, "powerStrike", enemy);
-    assert.equal(enemy.state.hp, enemy.state.maxHp - 100);
+    assert.equal(enemy.state.hp, enemy.state.maxHp - 65);
   });
 
   it("Frappe handicapante : dans le dos, 100 dégâts et snare de 40 %", () => {

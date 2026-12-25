@@ -127,7 +127,7 @@ Protège les alliés vulnérables et tient la ligne de front.
 
 | Compétence | Effet | Incantation | Recharge |
 |---|---|---|---|
-| Coup puissant | 100 dégâts, toutes positions. Technique de mêlée. | Prochain coup | 3 s |
+| Coup puissant | 65 dégâts, toutes positions. Technique de mêlée. | Prochain coup | 2 s |
 | Coup de bouclier | Stun de 2 s au contact. Technique de mêlée. | Prochain coup | 10 s |
 | Frappe handicapante | 100 dégâts et snare 8 s, dans le dos. Technique de mêlée. | Prochain coup | 5 s |
 | Charge | Fonce sur un ennemi entre 10 et 30 m (vitesse +500 %), s'arrête au contact : 100 dégâts et stun 4 s, impossibles à esquiver ou bloquer, même sur une cible immunisée au stun (l'immunité est quand même donnée). Impossible rooté. | Instantané | 20 s |

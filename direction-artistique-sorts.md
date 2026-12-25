@@ -190,6 +190,20 @@ dans **un seul maillage** (un carré répété, sa forme choisie par exemplaire 
   fin revient vers elle quand elle blesse.
 - **Lumières** : faibles. Le rouge sature vite le sable orangé ; les premiers réglages, deux fois plus forts, le noyaient.
 
+## La lumière de la Lame de l'Aube (2026-12-25, `dawnFx.ts`)
+
+Or du soleil (`SUN`, palette `soleil`) : la porcelaine réparée à l'or. Même méthode que le sang, dont elle partage le maillage
+unique (`spriteLayer.ts` : on lui donne un shader de formes et une couleur).
+
+- **Éclats** : un losange de porcelaine cerné d'or par Éclat, qui tourne autour d'elle ; un nouveau flambe.
+- **Ombrelle** : ses deux parapluies s'ouvrent devant elle, une roue de lumière à baleines s'affiche face à la caméra (en
+  travers d'elle, on la voyait souvent par la tranche), et le secteur abrité est tracé au sol, bord vif et centre transparent. Chaque arrêt y
+  allume une étoile du côté d'où vient le coup.
+- **Estoc** : un trait de lumière droit, de la poitrine à la cible : il montre la portée.
+- **Coup de soleil** : les Éclats partent dans la cible, puis un soleil à flammes courbes y éclate, plus grand avec leur nombre.
+- **Envol** : pendue au parapluie droit, des pétales de papier derrière elle ; à l'arrivée, un anneau aussi large que le ralentissement.
+- **Lumières** : très faibles. L'or sature le sable orangé encore plus vite que le rouge.
+
 ## La Garde (2026-12-20, `guardFx.ts`)
 
 Nouvelle règle le même jour : une zone de 8 m autour du Gardien (4 m au premier jet) pendant 5 s, où tous les coups au corps à corps sur

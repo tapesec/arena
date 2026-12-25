@@ -165,6 +165,10 @@ export class GameAudio {
       case "blocked":
         this.playCues([{ sound: BLOCK_SOUND }], position, melee ? HIT_DELAY : 0);
         break;
+      case "parried":
+        // Paper and bamboo rather than a shield.
+        this.playCues([{ sound: "hitWood", rate: 1.35 }], position, isProjectile(event.abilityId) ? PROJECTILE_TRAVEL_TIME : 0);
+        break;
       case "evaded":
         this.playAt(EVADE_SOUND, position);
         break;

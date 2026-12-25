@@ -41,6 +41,7 @@ function enemy(overrides: Partial<TargetFrame> = {}): TargetFrame {
     isSelf: false,
     isAlly: false,
     distance: 10,
+    distanceUp: 10,
     inMeleeRange: false,
     inLineOfSight: true,
     position: "front",

@@ -5,7 +5,7 @@
 // rather than save (offense). Each note exists only if the ability behind it is on the bot's bar: a Guardian without
 // Protective Leap cannot save an ally from afar and leans to the attack, a Priest without Light Step stands further
 // back. Levels (see SkirmishBotLevel): the opponents play at the skill of the players they face (skirmishBotLevel).
-import { MELEE_RANGE, drinkBleedsOf, getAbility, guardZoneOf, hasLineOfSight, iceWallOf, spellRange } from "@arena/shared";
+import { GLINTS_MAX, MELEE_RANGE, PUNISH_WINDOW, drinkBleedsOf, getAbility, guardZoneOf, hasLineOfSight, iceWallOf, spendGlintsOf, spellRange } from "@arena/shared";
 import type { CombatSystem } from "../CombatSystem";
 import type { PlayerRuntime } from "../PlayerRuntime";
 import { BotBrain, HUMAN_ERRORS, WRONG_TARGET_MAX, isMelee } from "./BotBrain";
@@ -105,6 +105,12 @@ const BITE = drinkBleedsOf(getAbility("bite")) ?? { amount: 120, heal: 120 };
 const PREY = { caster: 30, bleed: 6, weak: 25, focus: 8, kept: 8, meter: 1.2 };
 const SWARM_REACH = { min: 6, max: 15 };
 const SWARM_FLEE_HP = 0.35;
+// Dawn Blade: what Sunstroke deals for each Glint, the reach of her Thrust, how far she soars to a target (meters: closer,
+// she walks) and to an ally in danger; her umbrellas open for a spell about to land on her (seconds left of its cast).
+const SUNSTROKE = spendGlintsOf(getAbility("sunstroke"))?.amount ?? 200;
+const THRUST_REACH = getAbility("thrust")?.range ?? 5;
+const SOAR_REACH = { min: 6, max: getAbility("soar")?.range ?? 12 };
+const PARRY_CAST = 1.1;
 // Ice Wall: its shape (it starts this far ahead of the feet and runs this long), and the melee enemies it is raised
 // against: between this many meters of the ally they run at (closer, at blows, the wall raised between them parts them;
 // further, there is time).
@@ -164,6 +170,8 @@ export function wallSpot(from: { x: number; z: number }, enemy: { x: number; z: 
 export function createSkirmishBrain(player: PlayerRuntime, combat: CombatSystem, pathfinder: Pathfinder): SkirmishBot {
   if (player.classDef.id === "pretre") return new SkirmishPretre(player, combat, pathfinder);
   if (player.classDef.id === "arcaniste") return new SkirmishArcaniste(player, combat, pathfinder);
+  // (Each camp has its own Blade: known by its bar.)
+  if (player.classDef.abilities.includes("thrust")) return new SkirmishDawnLame(player, combat, pathfinder);
   if (player.classDef.id === "lame") return new SkirmishLame(player, combat, pathfinder);
   return new SkirmishGardien(player, combat, pathfinder);
 }
@@ -661,7 +669,11 @@ class SkirmishArcaniste extends SkirmishBot {
 class SkirmishLame extends SkirmishBot {
   // Her prey, noted like her actions: a caster before the front line (at her blows it runs instead of casting), whom
   // she already bled, whoever is close, weak, or struck by the team. A clumsy one takes whom any clumsy bot would.
-  private prey(): PlayerRuntime | undefined {
+  protected quarry(): string | null {
+    return this.self.targetId;
+  }
+
+  protected prey(): PlayerRuntime | undefined {
     const usual = this.target();
     if (this.level.misjudge > 0 && Math.random() < this.level.misjudge) return usual;
     let best: PlayerRuntime | undefined;
@@ -672,7 +684,7 @@ class SkirmishLame extends SkirmishBot {
         PREY.bleed * (bleedOf(this.self, foe)?.value ?? 0) +
         PREY.weak * (1 - this.hpRatio(foe)) +
         (foe === usual ? PREY.focus : 0) +
-        (foe.id === this.self.targetId ? PREY.kept : 0) -
+        (foe.id === this.quarry() ? PREY.kept : 0) -
         PREY.meter * this.distanceTo(foe);
       if (note > bestNote) {
         best = foe;
@@ -754,6 +766,143 @@ class SkirmishLame extends SkirmishBot {
     this.meleeAttack(enemy);
     if (this.distanceTo(enemy) > MELEE_RANGE || this.self.state.queuedAbility) return true;
     this.tryUse("lacerate", enemy);
+    return true;
+  }
+}
+
+// --- Dawn Blade (2026-12-25): she waits, then she punishes. Her umbrellas open when a spell is about to land on her or
+// when she is struck; Thrust when the target gives itself away (it casts, it has just struck); Sunstroke with three
+// Glints, or sooner to kill or before they fade; Soar to reach the target or whoever is killing an ally, or, losing,
+// to an ally far from the enemies. ---
+
+class SkirmishDawnLame extends SkirmishLame {
+  // Her prey as last chosen: behind her umbrellas she targets whom she stops, and comes back to it.
+  private hunted: string | null = null;
+  protected quarry(): string | null {
+    return this.hunted;
+  }
+
+  protected decide(urgentOnly: boolean) {
+    const self = this.self;
+    const now = this.combat.now;
+    const offense = this.offense;
+    const target = this.prey();
+    this.hunted = target?.id ?? null;
+    const enemies = this.foes();
+    const danger = this.danger();
+    const saving = danger && danger.ally !== self ? danger : undefined;
+    const attackers = (this.reading?.dangerAttackers ?? []).map((id) => this.player_(id)).filter((p): p is PlayerRuntime => !!p && enemies.includes(p));
+    const attacker = saving ? this.nearest(attackers) : undefined;
+    const life = this.hpRatio(self);
+    const glints = self.getEffect("glint")?.value ?? 0;
+    const threat = this.threat(enemies);
+    if (self.has("parasol")) {
+      return this.choose(
+        [
+          this.outsideZone() && { name: "rentre dans la zone", score: 95, urgent: true, act: () => this.backInside() },
+          { name: "tient ses ombrelles", score: 80, urgent: true, act: () => this.hold(threat?.from ?? target) },
+        ],
+        urgentOnly,
+      );
+    }
+    const parasol = !!threat && this.has("parasol") && this.isReady("parasol");
+    const struck = this.has("sunstroke") && this.isReady("sunstroke") && glints > 0 ? this.sunstruck(enemies, target) : undefined;
+    const soar = this.has("soar") && this.isReady("soar");
+    const reach = (p: PlayerRuntime) => this.distanceTo(p) >= SOAR_REACH.min && this.distanceTo(p) <= SOAR_REACH.max && hasLineOfSight(self.state, p.state);
+    const losing = life < SWARM_FLEE_HP && now - self.lastMeleeHitAt < STRUCK_FOR;
+    // Whoever is furthest from the enemies, to land beside.
+    const refuge = soar && losing ? this.otherAllies().filter(reach).sort((a, b) => this.clear(b, enemies) - this.clear(a, enemies))[0] : undefined;
+    const pest = this.elemental(ELEMENTAL_WALK);
+    const stray = this.strayed();
+    this.choose(
+      [
+        this.outsideZone() && { name: "rentre dans la zone", score: 95, urgent: true, act: () => this.backInside() },
+        struck && { name: "frappe d'un coup de soleil", score: this.sunstrokeScore(struck, glints), act: () => this.tryUse("sunstroke", struck) },
+        parasol && { name: "ouvre ses ombrelles", score: 58 + 10 * threat.weight + 4 * (GLINTS_MAX - glints) + 15 * (1 - life), urgent: true, act: () => this.open(threat.from) },
+        refuge && { name: "s'envole vers un allié", score: 84, urgent: true, act: () => this.useAside("soar", refuge) },
+        soar && attacker && reach(attacker) && { name: "s'envole sur qui tue un allié", score: 45 + 45 * saving!.urgency, act: () => this.tryUse("soar", attacker) },
+        soar && target && reach(target) && { name: "s'envole sur la cible", score: 48 + 40 * offense, act: () => this.tryUse("soar", target) },
+        pest && { name: "écrase un élémentaire", score: 44 + 20 * pest.threat, act: () => {
+            this.meleeAttack(pest.imp);
+            return true;
+          } },
+        attacker && { name: "frappe qui tue un allié", score: 38 + 40 * saving!.urgency, act: () => this.punish(attacker, glints) },
+        target && { name: "attaque la cible commune", score: 47 + 40 * offense, act: () => this.punish(target, glints) },
+        stray && { name: "rejoint son équipe", score: 20, act: () => this.moveTo(stray.state, 4) },
+        { name: "avance", score: 10, act: () => this.advance() },
+      ],
+      urgentOnly,
+    );
+  }
+
+  // What is about to fall on her, from whom, and how much it weighs: spells whose cast ends soon, blows of those at
+  // hand who strike her, elementals that harry her.
+  private threat(enemies: PlayerRuntime[]): { from: PlayerRuntime; weight: number } | undefined {
+    const self = this.self;
+    let from: PlayerRuntime | undefined;
+    let heaviest = 0;
+    let weight = 0;
+    for (const foe of [...enemies, ...this.enemies().filter((e) => e.owner)]) {
+      const { castAbility, castTarget, castDuration, castElapsed, attacking } = foe.state;
+      let note = 0;
+      if (castAbility && castTarget === self.id && castDuration - castElapsed <= PARRY_CAST) note = 2;
+      else if (foe.owner) note = foe.targetId === self.id && this.distanceTo(foe) < ELEMENTAL_SHOT ? 0.5 : 0;
+      else if (isMelee(foe) && attacking && foe.targetId === self.id && this.distanceTo(foe) <= MELEE_RANGE + 1) note = 1;
+      if (!note) continue;
+      weight += note;
+      if (note > heaviest) {
+        heaviest = note;
+        from = foe;
+      }
+    }
+    return from && { from, weight };
+  }
+
+  // Turned towards whom she must stop.
+  private open(from: PlayerRuntime): boolean {
+    this.combat.setTarget(this.self.id, from.id);
+    this.combat.faceTarget(this.self.id);
+    return this.tryUse("parasol");
+  }
+
+  // Behind her umbrellas: she walks up to the threat, and lets nothing else go (acting closes them).
+  private hold(from: PlayerRuntime | undefined): boolean {
+    if (!from) {
+      this.stop();
+      return true;
+    }
+    this.combat.setTarget(this.self.id, from.id);
+    // (Walking to it, she faces it.)
+    if (this.distanceTo(from) > MELEE_RANGE) this.moveTo(from.state, MELEE_RANGE - 1);
+    else this.stop();
+    this.combat.faceTarget(this.self.id);
+    return true;
+  }
+
+  private clear(ally: PlayerRuntime, enemies: PlayerRuntime[]): number {
+    return Math.min(...enemies.map((e) => Math.hypot(e.state.x - ally.state.x, e.state.z - ally.state.z)));
+  }
+
+  // The enemy at hand for Sunstroke: the one it kills, else her target.
+  private sunstruck(enemies: PlayerRuntime[], target: PlayerRuntime | undefined): PlayerRuntime | undefined {
+    const glints = this.self.getEffect("glint")!.value;
+    const near = enemies.filter((e) => this.distanceTo(e) <= MELEE_RANGE);
+    return near.find((e) => e.state.hp <= glints * SUNSTROKE) ?? near.find((e) => e === target) ?? near[0];
+  }
+
+  private sunstrokeScore(enemy: PlayerRuntime, glints: number): number {
+    if (enemy.state.hp <= glints * SUNSTROKE) return 94;
+    if (glints >= GLINTS_MAX) return 90;
+    return this.self.getEffect("glint")!.remaining < 1.5 ? 88 : 5;
+  }
+
+  // At blows: the weapon, and Thrust once the enemy gives itself away (at once when it does nothing at all, or when no
+  // Glint is missing).
+  private punish(enemy: PlayerRuntime, glints: number): boolean {
+    this.meleeAttack(enemy);
+    if (this.distanceTo(enemy) > THRUST_REACH || this.self.state.queuedAbility) return true;
+    const caught = !!enemy.state.castAbility || this.combat.now - enemy.lastStrikeAt <= PUNISH_WINDOW;
+    if (caught || !enemy.state.attacking || glints >= GLINTS_MAX) this.tryUse("thrust", enemy);
     return true;
   }
 }

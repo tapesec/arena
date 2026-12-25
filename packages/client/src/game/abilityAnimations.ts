@@ -121,7 +121,7 @@ export function normalizeTuning(raw: unknown): AnimationTuning {
 // La compétence peut avoir un projectile : elle vise quelqu'un d'autre que son lanceur (un ennemi, un allié…).
 export function canHaveProjectile(abilityId: string): boolean {
   const target = getAbility(abilityId)?.target;
-  return target === "enemy" || target === "ally" || target === "otherAlly" || target === "deadAlly";
+  return target === "enemy" || target === "ally" || target === "otherAlly" || target === "otherAnyone" || target === "deadAlly";
 }
 
 // Réaction de la cible à l'impact : la portion start → end (secondes dans l'animation) jouée à la vitesse rate.
@@ -338,6 +338,9 @@ export function statusKindsOf(abilityId: string): string[] {
     else if (effect.type === "sacrifice") kinds.push("sacrificeLink");
     else if (effect.type === "disarm") kinds.push("disarmed");
     else if (effect.type === "guardCone") kinds.push("guardCone");
+    else if (effect.type === "parasol") kinds.push("parasol");
+    else if (effect.type === "spendGlints") kinds.push("blinded");
+    else if (effect.type === "landingSnare") kinds.push("snare");
   }
   return kinds;
 }

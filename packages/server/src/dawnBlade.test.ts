@@ -1,0 +1,290 @@
+import assert from "node:assert/strict";
+import { beforeEach, describe, it } from "node:test";
+import { CLASSES, GLINT_DURATION, SKIRMISH_CLASSES, isSkirmishClass, skirmishClass, skirmishClasses, type ClassId, type CombatEvent } from "@arena/shared";
+import { CombatSystem } from "./CombatSystem";
+import { PlayerRuntime, initVitals } from "./PlayerRuntime";
+import { addEffect } from "./combat/effectStore";
+import { PlayerState } from "./state";
+
+const DT = 1 / 20;
+// Clear of the decor of the map in force.
+const X = 0;
+const Z = 20;
+
+class World {
+  events: CombatEvent[] = [];
+  errors: string[] = [];
+  combat = new CombatSystem(
+    {
+      broadcast: (type, message) => void (type === "combat" && this.events.push(message as CombatEvent)),
+      sendTo: (_id, type, message) => void (type === "error" && this.errors.push((message as { code: string }).code)),
+    },
+    () => 0.99,
+  );
+  constructor() {
+    this.combat.lastStandRule = false;
+    this.combat.globalCooldown = 0;
+  }
+  spawn(id: string, classId: ClassId, team: number, x: number, z: number, facing = 0) {
+    const classDef = classId === "lame" ? skirmishClass("lame", team) : { ...CLASSES[classId], passives: [] };
+    const state = new PlayerState();
+    Object.assign(state, { team, classId, x: X + x, z: Z + z, facing });
+    initVitals(state, classDef);
+    state.maxHp = state.hp = 10_000;
+    const player = new PlayerRuntime(id, state, classDef);
+    this.combat.add(player);
+    return player;
+  }
+  run(seconds: number) {
+    for (let t = 0; t < seconds - 1e-9; t += DT) this.combat.tick(DT);
+  }
+  // The weapon kept at rest: only the ability counts.
+  use(caster: PlayerRuntime, abilityId: string, target?: PlayerRuntime) {
+    caster.swingTimer = 1e9;
+    if (target) this.combat.setTarget(caster.id, target.id);
+    this.combat.useAbility(caster.id, abilityId);
+  }
+}
+
+let world: World;
+let blade: PlayerRuntime;
+let foe: PlayerRuntime;
+beforeEach(() => {
+  world = new World();
+  blade = world.spawn("b", "lame", 0, 0, 0);
+  foe = world.spawn("f", "gardien", 1, 0, 2, Math.PI);
+});
+const lost = (player: PlayerRuntime) => 10_000 - player.state.hp;
+const glints = () => blade.getEffect("glint")?.value ?? 0;
+const give = (count: number) => addEffect(blade, "glint", GLINT_DURATION, blade.id, { value: count });
+
+describe("the Blades in the 3v3 format", () => {
+  it("are played in both camps, each with its own bar", () => {
+    for (const team of [0, 1]) {
+      assert.ok(isSkirmishClass("lame", team));
+      assert.deepEqual(skirmishClasses(team), SKIRMISH_CLASSES);
+    }
+    assert.deepEqual(skirmishClass("lame", 0).abilities, ["thrust", "parasol", "sunstroke", "soar"]);
+    assert.deepEqual(skirmishClass("lame", 1).abilities, ["lacerate", "bite", "batSwarm", "bloodMoon"]);
+  });
+});
+
+describe("Thrust", () => {
+  it("strikes from five meters, and gives no Glint on a target at rest", () => {
+    foe.state.z = Z + 4.9;
+    world.use(blade, "thrust", foe);
+    assert.equal(lost(foe), 170);
+    assert.equal(glints(), 0);
+  });
+
+  it("waits for its reach further away", () => {
+    foe.state.z = Z + 7;
+    world.use(blade, "thrust", foe);
+    assert.equal(lost(foe), 0);
+    assert.equal(blade.state.queuedAbility, "thrust");
+  });
+
+  it("gives a Glint on a target that casts", () => {
+    foe.state.castAbility = "heal";
+    world.use(blade, "thrust", foe);
+    assert.equal(glints(), 1);
+    assert.equal(blade.getEffect("glint")!.view.value, 1);
+  });
+
+  it("gives a Glint on a target that has just finished a heal", () => {
+    const priest = world.spawn("p", "pretre", 1, 0, 3, Math.PI);
+    priest.state.hp = 5_000;
+    world.use(priest, "heal", priest);
+    for (let i = 0; i < 100 && priest.state.castAbility; i++) world.run(DT);
+    assert.ok(priest.state.hp > 5_000);
+    world.use(blade, "thrust", priest);
+    assert.equal(glints(), 1);
+  });
+
+  it("gives a Glint on a target that has just struck, not once it has stopped", () => {
+    world.use(foe, "powerStrike", blade);
+    world.run(0.5);
+    world.use(blade, "thrust", foe);
+    assert.equal(glints(), 1);
+    foe.state.attacking = false;
+    world.run(3.1);
+    world.use(blade, "thrust", foe);
+    assert.equal(lost(foe), 340);
+    assert.equal(glints(), 1);
+  });
+
+  it("gives none when it is evaded", () => {
+    foe.state.castAbility = "heal";
+    addEffect(foe, "bubble", 5, foe.id);
+    world.use(blade, "thrust", foe);
+    assert.equal(lost(foe), 0);
+    assert.equal(glints(), 0);
+  });
+});
+
+describe("Parasol", () => {
+  it("stops a blow from the front, its effects too, and gives a Glint", () => {
+    world.use(blade, "parasol", foe);
+    world.use(foe, "shieldBash", blade);
+    assert.equal(lost(blade), 0);
+    assert.ok(!blade.has("stun"));
+    assert.equal(glints(), 1);
+    assert.ok(world.events.some((e) => e.kind === "parried" && e.targetId === blade.id));
+  });
+
+  it("stops spells and zones from the front", () => {
+    const mage = world.spawn("m", "arcaniste", 1, 0, 5, Math.PI);
+    world.use(blade, "parasol", foe);
+    world.use(mage, "frostNova", blade);
+    world.run(0.1);
+    assert.equal(lost(blade), 0);
+    assert.ok(!blade.has("root"));
+  });
+
+  it("stops the bolt of a caster in flight, and a charge", () => {
+    const mage = world.spawn("m", "arcaniste", 1, 0, 6, Math.PI);
+    world.combat.setTarget(mage.id, blade.id);
+    world.combat.toggleAttack(mage.id);
+    world.run(0.1);
+    world.use(blade, "parasol", foe);
+    world.run(1);
+    assert.equal(lost(blade), 0);
+    assert.equal(glints(), 1);
+    mage.state.attacking = false;
+    world.combat.remove(foe.id);
+    const knight = world.spawn("k", "gardien", 1, 0, 11, Math.PI);
+    world.run(10);
+    world.use(knight, "charge", blade);
+    world.use(blade, "parasol");
+    world.run(1.4);
+    assert.equal(lost(blade), 0);
+    assert.ok(!blade.has("stun"));
+  });
+
+  it("stops a Charge thrown at open umbrellas when it arrives, not when it leaves", () => {
+    world.combat.remove(foe.id);
+    const knight = world.spawn("k", "gardien", 1, 0, 11, Math.PI);
+    world.use(blade, "parasol");
+    world.use(knight, "charge", blade);
+    world.run(1.4);
+    assert.ok(knight.state.z < Z + 5);
+    assert.equal(lost(blade), 0);
+    assert.ok(!blade.has("stun"));
+    assert.equal(glints(), 1);
+  });
+
+  it("opens straight at her target, and a waiting Thrust does not close it", () => {
+    blade.state.facing = (80 * Math.PI) / 180;
+    world.use(blade, "thrust", foe);
+    world.run(1.5);
+    blade.state.facing = (80 * Math.PI) / 180;
+    world.combat.useAbility(blade.id, "thrust");
+    assert.equal(blade.state.queuedAbility, "thrust");
+    world.use(blade, "parasol", foe);
+    world.run(1);
+    assert.ok(blade.has("parasol"));
+    world.use(foe, "powerStrike", blade);
+    assert.equal(lost(blade), 0);
+  });
+
+  it("leaves her back open", () => {
+    const behind = world.spawn("g", "gardien", 1, 0, -2, 0);
+    world.use(blade, "parasol", foe);
+    world.use(behind, "powerStrike", blade);
+    assert.ok(lost(blade) > 0);
+    assert.equal(glints(), 0);
+  });
+
+  it("closes after its time, and as soon as she acts", () => {
+    world.use(blade, "parasol", foe);
+    world.run(1.4);
+    assert.ok(blade.has("parasol"));
+    world.run(0.2);
+    assert.ok(!blade.has("parasol"));
+    world.run(10);
+    world.use(blade, "parasol", foe);
+    world.use(blade, "thrust", foe);
+    assert.ok(!blade.has("parasol"));
+  });
+
+  it("holds her weapon meanwhile", () => {
+    world.use(blade, "parasol", foe);
+    blade.swingTimer = 0;
+    blade.state.attacking = true;
+    world.run(1);
+    assert.equal(lost(foe), 0);
+  });
+
+  it("gives three Glints at most, renewed together", () => {
+    for (let i = 0; i < 4; i++) {
+      addEffect(blade, "parasol", 1.5, blade.id);
+      foe.cooldowns.clear();
+      world.use(foe, "powerStrike", blade);
+      world.run(1);
+    }
+    assert.equal(glints(), 3);
+    world.run(GLINT_DURATION - 2);
+    assert.equal(glints(), 3);
+    world.run(1.5);
+    assert.equal(glints(), 0);
+  });
+});
+
+describe("Sunstroke", () => {
+  it("is refused without a Glint", () => {
+    world.use(blade, "sunstroke", foe);
+    assert.deepEqual(world.errors, ["needGlint"]);
+    assert.equal(lost(foe), 0);
+  });
+
+  it("spends them all, and blinds with three", () => {
+    give(2);
+    world.use(blade, "sunstroke", foe);
+    assert.equal(lost(foe), 400);
+    assert.equal(glints(), 0);
+    assert.ok(!foe.has("blinded"));
+    world.run(8.1);
+    give(3);
+    world.use(blade, "sunstroke", foe);
+    assert.equal(lost(foe), 400 + 600);
+    assert.ok(foe.has("blinded"));
+    world.run(2.1);
+    assert.ok(!foe.has("blinded"));
+  });
+
+  it("keeps them when the blow is absorbed", () => {
+    give(3);
+    addEffect(foe, "bubble", 5, foe.id);
+    world.use(blade, "sunstroke", foe);
+    assert.equal(lost(foe), 0);
+    assert.equal(glints(), 3);
+  });
+});
+
+describe("Soar", () => {
+  it("lands by an enemy and slows those around", () => {
+    foe.state.z = Z + 11;
+    const near = world.spawn("n", "pretre", 1, 2, 11);
+    const far = world.spawn("o", "pretre", 1, 0, 17);
+    world.use(blade, "soar", foe);
+    assert.equal(blade.state.forced, "leap");
+    assert.ok(!foe.has("snare"));
+    world.run(0.9);
+    assert.equal(blade.state.forced, "");
+    assert.ok(Math.abs(blade.state.z - (Z + 9.5)) < 0.2);
+    assert.ok(foe.has("snare") && near.has("snare") && !far.has("snare"));
+  });
+
+  it("lands by an ally too, not on herself nor beyond twelve meters", () => {
+    const friend = world.spawn("a", "pretre", 0, 10, 0);
+    world.use(blade, "soar", friend);
+    world.run(0.9);
+    assert.ok(Math.abs(blade.state.x - (X + 8.5)) < 0.2);
+    assert.ok(!friend.has("snare"));
+    world.run(16);
+    world.use(blade, "soar", blade);
+    foe.state.z = Z + 20;
+    world.use(blade, "soar", foe);
+    assert.deepEqual(world.errors, ["noTarget", "outOfRange"]);
+  });
+});

@@ -35,8 +35,17 @@ export const OPENINGS: Record<string, Opening> = {
   Roll: { sides: ["l", "r"], from: 0.55, to: 0.95, whirl: 1.5, aim: [0.45, 0.4, 0.8] },
   // Gangrene: the last strikes of the combo whirl.
   Sword_Regular_Combo: { sides: ["r"], from: 0.45, to: 0.85, whirl: 2.5 },
+  // Sunstroke: both open as they come down.
+  Sword_GroundPound: { sides: ["l", "r"], from: 0.45, to: 0.95, whirl: 2.5 },
   // Rage.
   MonsterTransformation: { sides: ["l", "r"], from: 0.3, to: 0.85, whirl: 2 },
+};
+
+// Held a certain way for as long as something lasts, whatever the clip: before her (her Parasol), or overhead (her Soar).
+export type UmbrellaPose = "shelter" | "soar";
+export const POSES: Record<UmbrellaPose, Omit<Opening, "from" | "to">> = {
+  shelter: { sides: ["l", "r"], whirl: 0.5, aim: [0.2, 0.2, 1] },
+  soar: { sides: ["r"], aim: [0, 1, 0.1] },
 };
 
 // Whether this hand's umbrella is open, this far into the clip (0 to 1), and how fast it whirls.
@@ -53,13 +62,15 @@ function umbrellaAim(clip: string, side: Side): Aim | null {
 }
 
 export interface HeldUmbrellas extends FollowsClips {
+  // null: as the clip has them.
+  setPose(pose: UmbrellaPose | null): void;
   readonly meshes: AbstractMesh[];
 }
 
 // holders: the node at the grip of each hand, turned as the hand holds it; body: turned as the character, its face
 // towards +z, at rest.
 export function mountUmbrellas(scene: Scene, holders: Record<Side, TransformNode>, body: TransformNode): HeldUmbrellas {
-  const held = (["l", "r"] as const).map((side) => {
+  const pair = (["l", "r"] as const).map((side) => {
     const umbrella = new Umbrella(scene, `umbrella-${side}`);
     umbrella.root.parent = holders[side];
     // (For the trail it leaves, see MeleeFx.)
@@ -68,14 +79,17 @@ export function mountUmbrellas(scene: Scene, holders: Record<Side, TransformNode
   });
   let clips: ReadonlyMap<string, AnimationGroup>[] = [];
   let alive = true;
+  let posed: Omit<Opening, "from" | "to"> | null = null;
   const observer = scene.onBeforeRenderObservable.add(() => {
     const dt = Math.min(0.1, scene.getEngine().getDeltaTime() / 1000);
     const clip = playingClip(clips);
     const share = clip ? ((clip.animatables[0]?.masterFrame ?? clip.from) - clip.from) / (clip.to - clip.from) : 0;
-    for (const one of held) {
+    for (const one of pair) {
       // (Knocked out of the hand, it flies closed, moved by DisarmFx.)
-      const { open, whirl } = openingAt(alive && one.fist.inHand ? (clip?.name ?? "") : "", share, one.side);
-      if (clip) one.fist.turn(umbrellaAim(clip.name, one.side), dt);
+      const held = alive && one.fist.inHand;
+      const pose = held && posed?.sides.includes(one.side) ? posed : null;
+      const { open, whirl } = pose ? { open: true, whirl: pose.whirl ?? 0 } : openingAt(held ? (clip?.name ?? "") : "", share, one.side);
+      if (pose || clip) one.fist.turn(pose?.aim ?? umbrellaAim(clip?.name ?? "", one.side), dt);
       one.umbrella.setOpen(open);
       one.umbrella.update(dt);
       // It slows down as it closes.
@@ -84,9 +98,12 @@ export function mountUmbrellas(scene: Scene, holders: Record<Side, TransformNode
     }
   });
   return {
-    meshes: held.flatMap(({ umbrella }) => umbrella.meshes),
+    meshes: pair.flatMap(({ umbrella }) => umbrella.meshes),
     follow: (animations, originals) => {
       clips = originals ? [animations, originals] : [animations];
+    },
+    setPose: (pose) => {
+      posed = pose && POSES[pose];
     },
     // (Dead: they close.)
     setLit: (lit) => {
@@ -94,7 +111,7 @@ export function mountUmbrellas(scene: Scene, holders: Record<Side, TransformNode
     },
     dispose: () => {
       observer.remove();
-      for (const { umbrella } of held) umbrella.dispose();
+      for (const { umbrella } of pair) umbrella.dispose();
     },
   };
 }

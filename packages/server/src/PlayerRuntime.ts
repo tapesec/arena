@@ -96,6 +96,8 @@ export class PlayerRuntime {
   lastMeleeAttackerId: string | null = null;
   // Le stick fait avancer le personnage vers sa cible pendant ce tick.
   stickMoving = false;
+  // When it last struck or used an ability, whatever it is (the Dawn Blade punishes it).
+  lastStrikeAt = -Infinity;
   // Scattered into bats (the Dusk Blade): the enemies already made to bleed on the way, and how it does.
   swarm: { bled: Set<string>; effect: Extract<AbilityEffect, { type: "batSwarm" }>; abilityId: string } | null = null;
   // Charge en cours : cible, temps écoulé, temps passé bloqué, dégâts et stun à l'arrivée.

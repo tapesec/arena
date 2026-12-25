@@ -60,11 +60,12 @@ totale à un autre joueur, rythme lent).
 
 ## Salle d'attente
 
-- Choix du camp (Aube ou Crépuscule, parmi les places encore tenues par des bots), de la classe (Gardien, Prêtre ou
-  Arcaniste) et bouton « Prêt ». Une seule apparence par classe et par camp : Nuées pour l'Aube, Ombres pour le Crépuscule
+- Choix du camp (Aube ou Crépuscule, parmi les places encore tenues par des bots), de la classe (Gardien, Prêtre,
+  Arcaniste ou Lame) et bouton « Prêt ». Une seule apparence par classe et par camp : Nuées pour l'Aube, Ombres pour le Crépuscule
   (2026-12-24, le choix de skin est retiré). La partie part quand tous les joueurs sont prêts, ou au bout de 45 s.
 - Les bots d'une équipe prennent d'abord le Prêtre et l'Arcaniste qu'aucun de ses joueurs ne joue, puis des Gardiens
-  (2026-12-20 : chaque camp a son Arcaniste).
+  (2026-12-20 : chaque camp a son Arcaniste). Une équipe **entièrement de bots** joue trois des quatre classes, et celle qui manque
+  change à chaque partie (2026-12-25) : la Lame est donc en face trois fois sur quatre, et une fois sur quatre il n'y a pas de Prêtre.
 - Choix de la **difficulté des bots adverses** (voir Bots).
 
 ## Manches et victoire
@@ -99,13 +100,15 @@ totale à un autre joueur, rythme lent).
 
 ## Classes et barres
 
-Trois classes jouables dans les deux camps du 3v3 : **Gardien, Prêtre, Arcaniste** ; une quatrième, la **Lame**, au
-Crépuscule seulement (2026-12-24, voir plus bas). Chacune a **quatre compétences**, plus son attaque de
+Quatre classes jouables dans les deux camps du 3v3 : **Gardien, Prêtre, Arcaniste** et **Lame** (au Crépuscule le
+2026-12-24, à l'Aube le 2026-12-25 ; ses compétences changent avec le camp, voir plus bas). Chacune a **quatre compétences**, plus son attaque de
 base (2026-12-19 à trois, deux au premier jet ; la quatrième le 2026-12-20). Pas encore de choix de barre : c'est la
 barre de départ pour tous.
 
 - **Gardien** : Coup puissant, Charge, Coup de bouclier (geste `Shield_Dash`), Garde (une zone autour de lui). La
   Charge a repris le 2026-12-20 la place du Bond protecteur, qui l'avait remplacée la veille.
+- **Coups de base** (décision du 2026-12-25) : une compétence qui ne fait que frapper ne se recharge **jamais en plus de 2 s** ; on
+  équilibre par les dégâts. Coup puissant 100 → 65, Entaille 100 → 70 (saignement inchangé), Estoc 220 → 170, tous de 3 s à 2 s.
 - **Prêtre** : Soin, Châtiment, Pas de lumière, Onde de choc sacrée (règles détaillées au catalogue du Prêtre,
   section 2).
 - **Arcaniste** (entré dans le 3v3 le 2026-12-20) : Boule de feu, Mur de glace, Élémentaires de feu, Nova de givre,
@@ -135,13 +138,11 @@ barre de départ pour tous.
 
 ### La Lame du Crépuscule : « elle fait saigner, puis elle boit » (2026-12-24)
 
-Les deux Lames auront des compétences différentes. Celle du Crépuscule est construite ; celle de l'Aube n'est que
-proposée (section 3), donc **l'Aube n'a pas encore de Lame** : le salon ne l'offre qu'au Crépuscule
-(`CAMP_ABILITIES`, `skirmishClasses(team)` dans `shared/src/skirmish.ts`), et qui change de camp avec elle reprend le Gardien.
+Les deux Lames ont des compétences différentes, choisies par le camp (`CAMP_ABILITIES` dans `shared/src/skirmish.ts`).
 
 | Compétence | Effet | Recharge |
 |---|---|---|
-| **Entaille** (`lacerate`) | 100 dégâts, et un saignement : 150 dégâts en 6 s. Jusqu'à 3 saignements ; chaque nouveau relance la durée de tous. | 3 s |
+| **Entaille** (`lacerate`) | 70 dégâts, et un saignement : 150 dégâts en 6 s. Jusqu'à 3 saignements ; chaque nouveau relance la durée de tous. | 2 s |
 | **Morsure** (`bite`) | Boit tous ses saignements sur la cible : pour chacun, 120 dégâts d'un coup et 120 points de vie rendus. Refusée si la cible ne saigne pas d'elle. | 10 s |
 | **Nuée de chauves-souris** (`batSwarm`) | 1,5 s : rien ne la touche, 1,6 fois plus rapide, sort des roots et des ralentissements. Chaque ennemi traversé (2 m) saigne une fois. Elle ne peut rien lancer pendant ce temps. | 10 s |
 | **Lune de sang** (`bloodMoon`) | 6 s : la moitié de ses dégâts la soigne, saignements compris ; 20 % plus rapide. | 30 s |
@@ -149,9 +150,24 @@ proposée (section 3), donc **l'Aube n'a pas encore de Lame** : le salon ne l'of
 - La **Garde** n'arrête pas un saignement déjà ouvert ; elle bloque l'Entaille et la Morsure (bloquée, celle-ci laisse
   les saignements en place).
 - La zone qui rétrécit blesse aussi la nuée, et le Mur de glace l'arrête.
-- **Équilibrage entre bots** (`scripts/balance-skirmish-teams.mts`, près de 600 manches) : à la place du Gardien, son équipe
-  gagne 45 % des manches contre l'équipe habituelle. Les premiers chiffres (60, 90 et 80) donnaient 15 à 20 %. À revoir avec
-  de vrais joueurs.
+- **Équilibrage entre bots** (`scripts/balance-skirmish-teams.mts`, 240 manches) : à la place du Gardien, son équipe gagne 47 % des
+  manches contre l'équipe habituelle. À revoir avec de vrais joueurs.
+
+### La Lame de l'Aube : « elle attend, puis elle punit » (2026-12-25)
+
+| Compétence | Effet | Recharge |
+|---|---|---|
+| **Estoc** (`thrust`) | 170 dégâts à 5 m. Donne un **Éclat** si la cible incante, ou a frappé ou lancé un sort depuis moins d'une seconde. | 2 s |
+| **Ombrelle** (`parasol`) | 1,5 s : ses parapluies arrêtent les coups **et** les sorts venus de face (150°), un Éclat par arrêt. | 10 s |
+| **Coup de soleil** (`sunstroke`) | Dépense tous ses Éclats : 200 dégâts pour chacun ; avec 3, aveugle aussi la cible 2 s. Refusé sans Éclat. | 8 s |
+| **Envol** (`soar`) | Un bond de 12 m au plus vers un ennemi **ou un allié** ; à l'arrivée, les ennemis à 4 m sont ralentis de 40 % pendant 2,5 s. | 16 s |
+
+- **Éclats** : 3 au plus, 12 s ; chaque nouveau relance la durée. Ils se voient : autant de losanges d'or tournent autour d'elle.
+- **Contre l'Ombrelle** : passer dans son dos, ou attendre. Agir la referme, et elle ne donne pas de coup d'arme pendant ce
+  temps. Elle n'arrête ni les saignements et poisons déjà posés, ni ce qui surgit sous ses pieds, ni l'invocation des Élémentaires
+  (leurs coups, si). Une Charge est arrêtée à l'arrivée.
+- **Équilibrage entre bots** (environ 300 manches par mesure) : à la place du Gardien, son équipe gagne 55 % des manches contre
+  celle de la Lame du Crépuscule et 44 % contre l'équipe habituelle. Un joueur pare sans doute mieux qu'un bot.
 
 ## Bots
 
@@ -171,6 +187,10 @@ proposée (section 3), donc **l'Aube n'a pas encore de Lame** : le salon ne l'of
   coupe la route d'un ennemi de mêlée qui court vers l'allié en danger, ou vers un allié lanceur de sorts qu'il vise.
   Le mur part de ses pieds, donc l'Arcaniste se place d'abord sur le côté du chemin (`wallSpot`), puis le lève en
   travers (`wallCut`), en coupant le chemin au plus droit et avec le plus long détour.
+- **Lame de l'Aube** (`SkirmishDawnLame`) : elle garde l'Estoc pour le moment où l'ennemi frappe ou incante (elle le donne tout de suite
+  s'il ne fait rien, ou si elle a déjà 3 Éclats), ouvre l'Ombrelle face à ce qui arrive et avance derrière, dépense ses Éclats à 3, pour
+  achever ou avant qu'ils ne s'éteignent. L'Envol la porte sur sa cible, sur qui tue un allié, ou, blessée, près d'un allié loin
+  des ennemis.
 - **Les élémentaires ennemis** sont abattus par tous les bots (2026-12-20) : le Prêtre et l'Arcaniste à l'attaque
   automatique (un trait suffit), le Gardien d'un coup. Ils visent ceux qui sont proches ou qui poursuivent leur équipe,
   d'autant plus vite qu'ils frappent le bot ou l'allié en danger ; les soins urgents passent avant. Dans les matchs
@@ -245,7 +265,7 @@ Décidée le 2026-12-20 (remplace la règle des 500 XP) : chaque joueur a un niv
   des armes.
 - **Apparences** (skins) : **cosmétiques**, elles remplacent le **personnage entier** (un nouvel asset complet, comme
   dans League of Legends), pas une pièce d'armure isolée.
-- **Classes** : **on garde les mêmes 5 classes pour le moment** (le Barde n'est pas encore dans le 3v3 ; la Lame y est au Crépuscule depuis le
+- **Classes** : **on garde les mêmes 5 classes pour le moment** (le Barde n'est pas encore dans le 3v3 ; la Lame y est depuis le
   2026-12-24).
   Leur catalogue s'étoffe, en commençant par le Gardien.
 - **Contrôles** : les **immunités** seront plutôt **raccourcies** qu'allongées, et les durées (le stun de 4 s de la
@@ -353,13 +373,8 @@ de lumière et Onde de choc sacrée sont sur la barre du 3v3** (section 1) ; les
 
 # 3. Proposé, non tranché
 
-- **La Lame de l'Aube : « elle attend, puis elle punit »** (2026-12-24, premiers chiffres).
-  1. *Estoc* (4 s) : 110 dégâts à 5 m ; donne un **Éclat** (3 au plus) si la cible attaque ou incante.
-  2. *Ombrelle* (10 s) : ses parapluies s'ouvrent 1,5 s et arrêtent coups **et** sorts de face, un Éclat par arrêt. La
-     parade : passer dans son dos, ou attendre.
-  3. *Coup de soleil* (8 s) : dépense les Éclats, 110 dégâts chacun ; à 3, aveugle aussi 2 s.
-  4. *Envol* (16 s) : suspendue à l'ombrelle, un bond de 12 m au plus, ennemis ralentis à l'arrivée ; peut viser un allié.
-     Variante, *Midi* : 5 s d'une zone de lumière où chaque parade renvoie les dégâts.
+- **Variante de l'Envol de la Lame de l'Aube, *Midi*** : 5 s d'une zone de lumière où chaque parade renvoie les dégâts.
+- **Ombrelle qui abrite aussi les alliés** placés derrière elle (idée, 2026-12-25).
 
 - **Cadres de l'équipe adverse en 3v3.** Trois portraits ennemis, en miroir de la fenêtre de groupe : un appui (ou une
   touche) cible directement l'ennemi voulu, et le cadre montre sa vie, son incantation et ses contrôles. Avec 3
@@ -368,7 +383,7 @@ de lumière et Onde de choc sacrée sont sur la barre du 3v3** (section 1) ; les
 - **Plus tard, si le besoin se confirme : « cibler celui qui me frappe »**, comme le « dernier attaquant » de DAoC.
 - **Armes propres à chaque classe, reliques communes à toutes** : la relique porte l'autonomie (esquive, purge, petit
   soin) qui rend une classe spécialisée viable à trois.
-- **Soigneur** : le remplissage par bots met un Prêtre en face dès qu'une équipe en a un ; la zone qui rétrécit borne
+- **Soigneur** : depuis le 2026-12-25, une équipe de bots se passe de Prêtre une partie sur quatre ; la zone qui rétrécit borne
   les manches.
 - **Changement d'artefact entre deux manches**, pour s'adapter à la composition adverse.
 - **Techniques réactives** (après une parade, une esquive, un blocage), pour qu'une défense réussie ouvre une attaque.
@@ -402,6 +417,8 @@ garder sur soi. Piège relevé : une équipe en tête a intérêt à ne pas ache
 
 - **La Lame du Crépuscule** : ses saignements brisent le root de la Nova de givre de son propre Arcaniste (tout dégât le
   brise). Et la Nuée toutes les 10 s : trop insaisissable ?
+- **La Lame de l'Aube** : un peu faible aux mains des bots contre l'équipe habituelle (44 %) ; trop forte aux mains d'un joueur qui
+  pare bien ?
 - **Le Gardien** : en élimination pure, personne n'est obligé de le frapper. Il doit peser par la protection d'un
   allié (Garde, Charge sur qui le frappe) et par ses contrôles (Coup de bouclier), sinon il sera délaissé.
 - **Le Prêtre** : une équipe qui en a un contre une équipe qui n'en a pas.

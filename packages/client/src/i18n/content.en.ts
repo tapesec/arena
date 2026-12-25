@@ -53,6 +53,8 @@ export const EFFECTS_EN: Record<EffectKind, string> = {
   bleeding: "Bleeding",
   batSwarm: "Bat Swarm",
   bloodMoon: "Blood Moon",
+  glint: "Glint",
+  parasol: "Parasol",
   sprint: "Sprint",
   poisoned: "Poison",
   gangrene: "Gangrene",
@@ -81,7 +83,7 @@ export const ABILITIES_EN: Record<string, { name: string; description: string }>
   },
   powerStrike: {
     name: "Power Strike",
-    description: "100 damage on top of the weapon hit, from any position. Melee style: fires at once.",
+    description: "65 damage on top of the weapon hit, from any position. Melee style: fires at once.",
   },
   taunt: {
     name: "Taunt",
@@ -245,7 +247,7 @@ export const ABILITIES_EN: Record<string, { name: string; description: string }>
   },
   lacerate: {
     name: "Lacerate",
-    description: "100 damage, and the target bleeds: 150 damage over 6 s. Bleeds stack 3 times, and each Lacerate renews them. Melee technique: strikes at once.",
+    description: "70 damage, and the target bleeds: 150 damage over 6 s. Bleeds stack 3 times, and each Lacerate renews them. Melee technique: strikes at once.",
   },
   bite: {
     name: "Bite",
@@ -256,6 +258,25 @@ export const ABILITIES_EN: Record<string, { name: string; description: string }>
     description: "For 1.5 s you scatter into bats: untouchable, faster, freed from slows and roots. Each enemy you pass through bleeds.",
   },
   bloodMoon: { name: "Blood Moon", description: "For 6 s, all your damage heals you for half of it, bleeds included, and you run 20% faster." },
+  thrust: {
+    name: "Thrust",
+    description:
+      "170 damage, from 5 m. If the target is casting, or has just struck or cast, you gain a Glint (3 at most, 12 s). Melee technique: strikes at once.",
+  },
+  parasol: {
+    name: "Parasol",
+    description:
+      "For 1.5 s your umbrellas stop the blows and spells coming from the front; each one gives you a Glint. Your back stays open, and acting closes them.",
+  },
+  sunstroke: {
+    name: "Sunstroke",
+    description:
+      "Spends all your Glints: 200 damage for each. With 3 Glints, the target is also blinded for 2 s: its weapon hits miss. Melee technique: strikes at once.",
+  },
+  soar: {
+    name: "Soar",
+    description: "Hanging from your umbrella, you leap to an enemy or an ally, up to 12 m away. Where you land, enemies within 4 m are slowed by 40% for 2.5 s.",
+  },
   sprint: { name: "Sprint", description: "Doubles run speed for 10 s (doesn't stack with Song of Speed)." },
   poisonBlade: {
     name: "Poisoned Blade",

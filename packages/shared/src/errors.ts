@@ -34,6 +34,8 @@ export type GameErrorCode =
   // The Dusk Blade: her target does not bleed (Bite); an enemy scattered into bats.
   | "needBleed"
   | "scattered"
+  // The Dawn Blade: no Glint to spend (Sunstroke).
+  | "needGlint"
   // Combo : ne part que juste après une autre technique (son identifiant est envoyé avec le code).
   | "combo"
   // Disarmed: no melee technique, no ability that needs the weapon.

@@ -75,6 +75,11 @@ export const SPRINT_SPEED_MULTIPLIER = 2;
 export const BAT_SWARM_SPEED = 1.6;
 export const BLOOD_MOON_SPEED = 1.2;
 export const BLOOD_MOON_LEECH = 0.5;
+// The Dawn Blade: Glints she can hold and how long they last (each new one renews them all), and how long after its last
+// blow or spell a target is still caught in the act.
+export const GLINTS_MAX = 3;
+export const GLINT_DURATION = 12;
+export const PUNISH_WINDOW = 1;
 // Gangrène : soins reçus multipliés par ce facteur.
 export const GANGRENE_HEAL_FACTOR = 0.5;
 // Brise armure : dégâts de mêlée reçus augmentés de ce bonus.
@@ -117,7 +122,7 @@ export function facingTowards(from: Position, to: Position): number {
 }
 
 // Angle (en radians, entre 0 et π) entre le regard de l'observateur et la direction de la cible.
-function angleToTarget(observer: Position & { facing: number }, target: Position): number {
+export function angleToTarget(observer: Position & { facing: number }, target: Position): number {
   const dx = target.x - observer.x;
   const dz = target.z - observer.z;
   const length = Math.hypot(dx, dz);
@@ -148,6 +153,7 @@ export type CombatEventKind =
   | "heal"
   | "blocked" // bloqué par le bouclier ou par la garde d'un Gardien (detail = id du bloqueur)
   | "evaded"
+  | "parried" // a blow or a spell stopped by the Dawn Blade's umbrellas
   | "absorbed" // absorbé par la bulle de l'Arcaniste
   | "intercepted" // un Gardien prend le coup à la place de sa cible (detail = id de la cible d'origine)
   | "missed" // a weapon hit that misses (the attacker is blinded)

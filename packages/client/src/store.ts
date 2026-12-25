@@ -69,6 +69,8 @@ export interface TargetFrame extends UnitFrame {
   isSelf: boolean;
   isAlly: boolean;
   distance: number;
+  // The same rounded up: at most a range only when really within it.
+  distanceUp: number;
   inMeleeRange: boolean;
   inLineOfSight: boolean;
   // Où se trouve le joueur par rapport à la cible : devant, sur son flanc, dans son dos.
