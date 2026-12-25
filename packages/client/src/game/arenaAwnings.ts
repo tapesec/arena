@@ -213,8 +213,8 @@ function spike(faces: Faces, metal: number) {
       const quad = [
         { at: around(i, r0, y0), u: x + 2, v: 876 + v0 },
         { at: around(i + 1, r0, y0), u: x + 62, v: 876 + v0 },
-        { at: around(i + 1, r1, y1), u: x + 62, v: 876 + v1 },
-        { at: around(i, r1, y1), u: x + 2, v: 876 + v1 },
+        { at: around(i + 1, r1, y1), u: r1 ? x + 62 : x + 32, v: 876 + v1 },
+        { at: around(i, r1, y1), u: r1 ? x + 2 : x + 32, v: 876 + v1 },
       ];
       faces.face(quad, look, SHINE[metal]);
     }
@@ -269,6 +269,6 @@ function crossbeam(faces: Faces) {
   bar(faces, p(-end), p(end), 0.12, 0.12, undefined, false);
   for (const side of [-1, 1]) {
     bar(faces, p(side * (end - 0.04)), p(side * (end + 0.04)), 0.16, 0.16, IRON);
-    bar(faces, p(side * (HALF - 0.32)), p(side * (HALF - 0.12)), 0.145, 0.145, ROPE);
+    bar(faces, p(side * (HALF - 0.32)), p(side * (HALF - 0.12)), 0.13, 0.13, ROPE);
   }
 }

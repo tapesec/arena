@@ -19,7 +19,10 @@ SIZE, FINE = 1024, 2
 canvas = np.zeros((SIZE * FINE, SIZE * FINE, 3))
 
 
-def place(x, y, wide, tall, paint):
+def place(x, y, wide, tall, paint, around=0):
+    """around: how far the paint goes on past its edges, for the smaller sizes of the picture, which mix them in."""
+    paint = np.pad(paint, ((around * FINE,) * 2, (around * FINE,) * 2, (0, 0)), mode="edge")
+    x, y, wide, tall = x - around, y - around, wide + 2 * around, tall + 2 * around
     canvas[y * FINE : (y + tall) * FINE, x * FINE : (x + wide) * FINE] = paint
 
 
@@ -189,7 +192,7 @@ for m, shades in enumerate(METALS):
             paint = over(paint, np.array(shades[0]) * 0.7, 0.8 * smooth(2.5, 1.0, np.abs(np.abs(py - at) - 7)))
             paint = over(paint, np.array(shades[0]) * 0.8, 0.8 * smooth(2.4, 1.4, np.abs(px % 16 - 8) + np.abs(py - at)))
         paint = over(paint, paint * 0.55, 0.8 * smooth(118, 142, py))
-        place(4 + 72 * (2 * m + dark), 876, 64, 144, paint)
+        place(4 + 72 * (2 * m + dark), 876, 64, 144, paint, 4)
 
 # Iron, hammered; and rope, turn upon turn.
 px, py = area(96, 144)
@@ -200,12 +203,12 @@ for cx in (16, 80):
         far = np.hypot(px - cx, py - cy)
         iron = over(iron, (28, 26, 40), smooth(9, 7, far))
         iron = over(iron, (168, 172, 196), smooth(6, 4, np.hypot(px - cx + 1, py - cy + 1)))
-place(300, 876, 96, 144, iron)
+place(300, 876, 96, 144, iron, 4)
 turns = (py + 0.16 * px) / 18
 strand = np.abs((turns % 1) - 0.42)
 tone = 0.85 - 1.5 * strand + 0.18 * np.sin((px * 0.9 - py * 0.5) * 0.9) + 0.2 * (noise(px, py, 8, 4, 201) - 0.5)
 rope = over(tones([(84, 50, 44), (188, 144, 90), (240, 208, 146)], tone), (48, 26, 32), smooth(0.4, 0.5, strand))
-place(404, 876, 96, 144, rope)
+place(404, 876, 96, 144, rope, 4)
 
 raw = np.clip(np.round(canvas), 0, 255).astype(np.uint8)
 target = os.path.join(tempfile.gettempdir(), "arena-awnings.raw")
