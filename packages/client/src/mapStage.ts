@@ -326,8 +326,9 @@ const SPELL_GLOW_DAY = 0.35;
 const SPELL_GLOW_NIGHT = 1.1;
 // Bank of a map without banks (a sky arena), for the particles: that of none of them.
 const NO_BANK = -2;
-// Tint of the ground under the night half of a sky arena: the one given to the decors of Dusk on its map.
-const SKY_ARENA_NIGHT_TINT = "#756c9e";
+// The sand of the half of Dusk (sky arena), as a factor of the painted one: a pale mauve grey under the orange sun. Not
+// the slate of its decors (#756c9e), which turned the orange sand to a dark wine red as dark as the walls (2026-12-25).
+const DUSK_SAND: [number, number, number] = [0.63, 0.78, 1.2];
 // Great trapdoor: seconds its leaves take to slide open or shut, and how far the cut in the ground goes beyond the
 // opening of the pit, to the outer edge of its curb (m, for a decor at scale 1).
 const TRAPDOOR_TIME = 3.5;
@@ -2420,19 +2421,17 @@ export class MapStage {
     this.groundMaterial?.setFloor(platform && { walls: platform.radius - STANDS_INSET, stretch: platform.stretch });
   }
 
-  // Sky arena: the ground of the half under the night sky (that of the second start) takes the slate tint of the
-  // decors of Dusk, blended over a few meters across the middle. It borrows the tints of the control zones, which a
+  // Sky arena: the ground of the half under the night sky (that of the second start) has a sand of its own
+  // (DUSK_SAND), blended over a few meters across the middle. It borrows the tints of the control zones, which a
   // sky arena does not have: no cost of its own.
   private shadeNightHalf() {
     const [first, second] = this.starts;
     if (!first || !second) return;
     const length = Math.hypot(second.x - first.x, second.z - first.z);
     if (length < 0.01) return;
-    const night = Color3.FromHexString(SKY_ARENA_NIGHT_TINT);
-    const tint: [number, number, number] = [night.r, night.g, night.b];
     // Across the middle of the map, as the platform and the rock under it.
     const axis: [number, number, number, number] = [0, 0, (second.x - first.x) / length, (second.z - first.z) / length];
-    const zones = { axis, cuts: [0, 0] as [number, number], blend: 2.5, tints: [[1, 1, 1], tint, tint] as [number, number, number][] };
+    const zones = { axis, cuts: [0, 0] as [number, number], blend: 2.5, tints: [[1, 1, 1], DUSK_SAND, DUSK_SAND] as [number, number, number][] };
     this.groundMaterial?.setZones(zones);
     this.rimGround?.setZones(zones);
   }

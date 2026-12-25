@@ -109,10 +109,17 @@ export interface GroundLamp {
 // seule lumière qui en projette). SHADOW_FLOOR : couleur gardée si l'ombre était totale ; avec l'obscurité des ombres du
 // jeu (0,35, voir Shadows), le sol garde environ 71 % de sa couleur dans l'ombre.
 const SHADOW_FLOOR = 0.55;
+// On the floor of the sky arena, paler and violet (2026-12-25): the shadow of a gate was the strongest shape on the sand,
+// ahead of the fighters.
+const ARENA_SHADOW_FLOOR = "vec3(0.8, 0.79, 0.94)";
 const SHADOW_CODE = `
 #ifdef SHADOWS
 float gpSun = clamp(aggShadow * numLights - (numLights - 1.0), 0.0, 1.0);
+#ifdef ARENA_FLOOR
+color.rgb *= mix(${ARENA_SHADOW_FLOOR}, vec3(1.0), gpSun);
+#else
 color.rgb *= mix(${SHADOW_FLOOR.toFixed(2)}, 1.0, gpSun);
+#endif
 #endif
 ${halfGradeCode("color")}${"" /* Halos des lampes (lanternes, braseros) : de la lumière ajoutée au sol, en fondu jusqu'au rayon. */}
 vec3 gpLight = vec3(0.0);

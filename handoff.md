@@ -78,6 +78,15 @@
 
 ## Essais d'image du 3v3 (2026-12-22 et 23)
 
+- **Décor du 3v3, lot 1 : couleurs et ombres, à l'essai** (2026-12-25, branche `arena-light`, pas poussée) : `DUSK_SAND`
+  (`mapStage.ts`), `GRADE_NIGHT` (`skyHour.ts`), `ARENA_SHADOW_FLOOR` (`groundPaintMaterial.ts`). Avant/après :
+  `~/devProject/tripo-out/decor-3v3/lumiere-avant-apres.jpg`. Suite proposée, après comparaison avec LoL :
+  - lot 2 : occlusion et ombres du décor fixe précalculées (possible : le soleil de la scène reste au couchant, seule la
+    teinte de chaque moitié change) ;
+  - lot 3 : sol peint unique, à la place des vagues répétées ;
+  - lot 4 : sable et dalles au pied des murs, variantes de mur, toiles qui bougent, auvents du premier plan estompés, public
+    allégé (environ 150 000 triangles, contre 60 000 pour le décor bâti).
+
 - **Personnages lisibles la nuit (3v3)** : `CHARACTER_LIGHT` dans `game/halfLight.ts`. Les combattants des
   deux camps ne prennent qu'un tiers de l'assombrissement du décor, et un liseré bleu pâle dessine leur silhouette dès
   le coucher du soleil ; rien en plein jour, rien pour les spectateurs. Coût dans le bruit sur Mac. Le 8v8 n'est pas concerné.
