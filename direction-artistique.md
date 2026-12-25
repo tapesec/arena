@@ -76,6 +76,10 @@ combattants. Planches dans `~/devProject/tripo-out/spectateurs/`.
 - **Inspiration 40K et Star Wars, sans copier** (2026-12-25, `planches-5/`), Aube puis Crépuscule : Porteurs de cathédrale et Gardiens des
   cloches ; Prêtres des lentilles et Forgerons d'éclipse ; Légion du levant et Légion creuse ; Ordre de l'horizon et Non-vus ; Nomades
   du désert de verre et Contrebandiers d'ombre ; peuples du côté jour et du côté nuit.
+- **Aimés par Lionnel dans `planches-5/`** (2026-12-25) : les **Contrebandiers d'ombre à la peau verte** (Crépuscule), les **Nomades du
+  désert de verre**, humains aux voiles-miroirs dans le dos, et le **Marchand doré** de la planche 6 (Aube). Le style de dessin de ces
+  planches ne lui plaît pas. Creusés dans `planches-6/` : chaque peuple, quatre versions en combattant (1 à 6, au style des cartes de
+  classe), puis un personnage de chaque dans quatre styles (7 à 9 : figurine, peint à contours, aplats, encre étirée). **Style à choisir.**
 
 Ce qui suit décrit les spectateurs actuels.
 
