@@ -979,7 +979,7 @@ const list: AbilityDef[] = [
     ],
   },
   // The Dusk Blade's bar in the 3v3 format (2026-12-24). Numbers measured between bots: her
-  // team wins 47 % of the rounds in the Guardian's place (scripts/balance-skirmish-teams.mts).
+  // team wins 51 % of the rounds in the Guardian's place (scripts/balance-skirmish-teams.mts).
   {
     id: "lacerate",
     name: "Entaille",
@@ -1001,7 +1001,7 @@ const list: AbilityDef[] = [
     castTime: 0,
     nature: "physical",
     range: MELEE_RANGE,
-    cooldown: 10,
+    cooldown: 6,
     target: "enemy",
     melee: true,
     needsBleed: true,
