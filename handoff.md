@@ -93,6 +93,8 @@
     (`halfLight.ts` : les tissus sont reconnus au nom de leur matériau, `cloth_*`, et à leur place : **une tenture déplacée ou
     ajoutée ne bougera pas** tant que `WIND_CODE` ne la connaît pas) ;
   - connu : quand un mur devient transparent devant le joueur, le lierre et les tentures restent opaques ;
+  - plus tard (vu avec Lionnel le 2026-12-25) : « Jouer » dans l'éditeur de carte prendrait le rendu du jeu (ombres précalculées,
+    auvents estompés), sauf si un décor a bougé depuis le dernier calcul ; l'édition garde les ombres en direct ;
   - restent : public allégé (environ 150 000 triangles à l'écran dans une vue de jeu, contre 60 000 pour le décor bâti ; demande
     de régénérer et de publier des modèles), variantes de mur, mesure sur téléphone.
 
