@@ -1,3 +1,4 @@
+import { AWNING_MATERIAL } from "./arenaAwnings";
 import type { Material } from "@babylonjs/core/Materials/material";
 import type { MaterialDefines } from "@babylonjs/core/Materials/materialDefines";
 import { MaterialPluginBase } from "@babylonjs/core/Materials/materialPluginBase";
@@ -128,16 +129,6 @@ export function bindHalfGrade(uniformBuffer: UniformBuffer, grade: HalfGrade) {
   bindShade(uniformBuffer, "halfDuskShade", grade.night?.dusk ?? 0);
 }
 
-// GLSL, vertex: the awnings of the arena in a light wind (2026-12-25; the drapes hang still). The decor is merged by
-// material, so what moves is told by its material (HALF_CLOTH) and its place.
-const WIND_CODE = `
-#ifdef HALF_CLOTH
-if (halfStands.y > 0.0 && abs(worldPos.x) > 7.0 && abs(worldPos.z) > 6.0) {
-  worldPos.y += smoothstep(8.4, 9.6, worldPos.y) * (0.08 * sin(halfTime * 1.3 + worldPos.x * 0.9) + 0.05 * sin(halfTime * 2.1 + worldPos.z * 1.3));
-}
-#endif
-`;
-
 // GLSL: the awnings on the side of the camera, great flat cloths over a corner of the picture, dissolve with what holds them, in a fine
 // pattern (no transparency to sort). How near is told as a share of the distance of the camera to the ground it looks at,
 // so that the zoom changes nothing. Only in play, and only in the shader of these materials: a discard costs phones the
@@ -154,7 +145,8 @@ if (halfStands.y > 0.0 && vPositionW.y > 6.55 && abs(vPositionW.x) > 7.0 && abs(
 #endif
 `;
 
-// GLSL: light and shadow painted on the plain stone of the arena (2026-12-25), told by the place as the wind is: on the wall of the track, the shadow under the coping, rain streaks and broad patches of
+// GLSL: light and shadow painted on the plain stone of the arena (2026-12-25), told by
+// the place: on the wall of the track, the shadow under the coping, rain streaks and broad patches of
 // warmer and colder stone; on the stands, the foot of each step in the dark, so that the rows read one behind the other.
 const STONE_PAINT = `
 #ifdef HALF_STONE
@@ -210,11 +202,10 @@ const MODEL_UNIFORMS = [
   { name: "halfSpared", size: 1, type: "float" },
   { name: "halfEdge", size: 2, type: "vec2" },
   { name: "halfEdgeColor", size: 3, type: "vec3" },
-  { name: "halfTime", size: 1, type: "float" },
 ];
 
-// The awnings, their gallows and fittings, and the arcades that hold them, by the names of their materials in the kit of the arena.
-const NEAR_CUT = /^(cloth_.*|wood|iron|gold|silver|stone.*)$/;
+// The awnings with their gallows and spikes (see arenaAwnings.ts), and the arcades that hold them, by the names of their materials.
+const NEAR_CUT = new RegExp(`^(${AWNING_MATERIAL}|stone.*)$`);
 
 class HalfLightPlugin extends MaterialPluginBase {
   constructor(
@@ -222,7 +213,7 @@ class HalfLightPlugin extends MaterialPluginBase {
     private grade: HalfGrade,
   ) {
     // After the toon test style (200), so its bands are taken before the grade.
-    super(material, "HalfLight", 250, { HALF_NEAR_CUT: false, HALF_CLOTH: false, HALF_STONE: false }, true, true);
+    super(material, "HalfLight", 250, { HALF_NEAR_CUT: false, HALF_STONE: false }, true, true);
     // Not carried by a clone (Babylon would look for the class by its name, and fail): the clone, a new material of the
     // scene, is graded again by enableHalfLight.
     this.doNotSerialize = true;
@@ -230,7 +221,6 @@ class HalfLightPlugin extends MaterialPluginBase {
 
   override prepareDefines(defines: MaterialDefines) {
     defines.HALF_NEAR_CUT = !!this.grade.nearCut && NEAR_CUT.test(this.part);
-    defines.HALF_CLOTH = this.part.startsWith("cloth_");
     defines.HALF_STONE = this.part.startsWith("stone");
   }
 
@@ -249,7 +239,7 @@ class HalfLightPlugin extends MaterialPluginBase {
 
   override getUniforms() {
     const declarations = MODEL_UNIFORMS.map(({ name, type }) => `uniform ${type} ${name};\n`).join("");
-    return { ubo: [...HALF_GRADE_UNIFORMS, ...MODEL_UNIFORMS], fragment: HALF_GRADE_UNIFORM_DECLARATIONS + declarations, vertex: HALF_GRADE_UNIFORM_DECLARATIONS + declarations };
+    return { ubo: [...HALF_GRADE_UNIFORMS, ...MODEL_UNIFORMS], fragment: HALF_GRADE_UNIFORM_DECLARATIONS + declarations };
   }
 
   override bindForSubMesh(uniformBuffer: UniformBuffer) {
@@ -259,13 +249,10 @@ class HalfLightPlugin extends MaterialPluginBase {
     uniformBuffer.updateFloat("halfSpared", character ? CHARACTER_LIGHT.spared : 0);
     uniformBuffer.updateFloat2("halfEdge", character && night ? edgeStrength(night.dawn) : 0, character && night ? edgeStrength(night.dusk) : 0);
     uniformBuffer.updateFloat3("halfEdgeColor", ...CHARACTER_LIGHT.color);
-    // (Taken modulo an hour: a phone keeps few digits.)
-    uniformBuffer.updateFloat("halfTime", (performance.now() / 1000) % 3600);
   }
 
   override getCustomCode(shaderType: string): { [pointName: string]: string } | null {
     const model = this._material instanceof PBRMaterial;
-    if (shaderType === "vertex") return model ? { CUSTOM_VERTEX_UPDATE_WORLDPOS: WIND_CODE } : null;
     if (shaderType !== "fragment") return null;
     // The final color is named finalColor in a PBR material, color in a standard one.
     return { CUSTOM_FRAGMENT_BEFORE_FRAGCOLOR: model ? NEAR_AWNINGS_CODE + STONE_PAINT + MODEL_CODE : halfGradeCode("color") };

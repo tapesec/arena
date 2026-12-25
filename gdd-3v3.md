@@ -63,7 +63,9 @@ totale à un autre joueur, rythme lent).
   le compte des victoires gravé par les supporters (le Crépuscule s'en donne une de plus) ; une lame brisée, un
   impact de sort qui couve ; six tentures qui ont chacune vécu ; des traces de pas ; une fleur. Un détail fort par zone, rien
   de lumineux sur le sable du combat.
-  Les auvents bougent sous un vent léger, pas les tentures (décision 2026-12-25) ; les auvents du premier plan s'effacent devant la caméra (`game/halfLight.ts`).
+  Rien ne bouge au vent, ni tentures ni auvents (décision 2026-12-25). Les auvents, leurs poteaux et leurs pointes sont peints
+  eux aussi (`game/arenaAwnings.ts`, image faite par `scripts/paint-arena-awnings.py`) ; ceux du premier plan s'effacent
+  devant la caméra (`game/halfLight.ts`).
   Le sable du Crépuscule a sa propre couleur, un gris bleuté (avant, un rouge sombre qui se confondait avec les murs) ;
   la nuit est un peu moins noire, et les ombres sur le sable sont plus claires et violettes, pour que celle de la grille
   attire moins l'œil (2026-12-25, à l'essai).

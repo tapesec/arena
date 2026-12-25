@@ -89,8 +89,8 @@
     `pack-arena-light.mts`). Il remplace dans l'arène 3v3 les couches peintes de la carte : les peindre dans l'éditeur n'y change
     plus que les bruits de pas. `DUSK_SAND` a disparu, la couleur du Crépuscule est dans la peinture ;
   - lot 4, fait, à l'essai : pierres, plantes et cristaux au pied des murs (`arenaDressing.ts`, construits dans le code, deux
-    appels de dessin, rien à publier sur le CDN), vent dans les auvents, auvents du premier plan estompés
-    (`halfLight.ts` : les tissus sont reconnus au nom de leur matériau, `cloth_*`, et à leur place) ;
+    appels de dessin, rien à publier sur le CDN), auvents du premier plan estompés (`halfLight.ts`, `NEAR_CUT` :
+    reconnus au nom de leur matériau et à leur place) ; le vent, essayé, est retiré ;
   - lot 5, fait, à l'essai (2026-12-25) : mur varié et gradins meublés (`arenaDressing.ts` : `wearWalls`, `furnishStands`),
     ombres peintes par le shader sur le mur et les marches (`halfLight.ts` : `STONE_PAINT`, d'après la place : **à revoir si
     le mur ou les gradins bougent**). Lierre, tentures et pierres s'effacent
@@ -99,6 +99,8 @@
     fichier ; pas dans le sable dans `paint-arena-floor.py`) ;
   - tentures peintes, à l'essai (2026-12-25) : une image pour les six que la caméra regarde (`arenaDrapes.ts`, repérées par
     leur identifiant sur la carte : une tenture dupliquée ou ajoutée garde le modèle simple ; `paint-arena-drapes.py` puis `pack-arena-light.mts`) ; ni vent ni plis calculés ;
+  - auvents, poteaux, barres et pointes peints, à l'essai (2026-12-25) : une image, une géométrie faite dans le code qui prend
+    la place des modèles du kit dans l'arène (`arenaAwnings.ts`, `paint-arena-awnings.py`) ;
   - plus tard (vu avec Lionnel le 2026-12-25) : « Jouer » dans l'éditeur de carte prendrait le rendu du jeu (ombres précalculées,
     auvents estompés), sauf si un décor a bougé depuis le dernier calcul ; l'édition garde les ombres en direct ;
   - restent : public allégé (environ 150 000 triangles à l'écran dans une vue de jeu, contre 60 000 pour le décor bâti ; demande

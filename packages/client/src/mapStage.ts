@@ -50,6 +50,7 @@ import { centerOf, MapDocument, round, type Change, type MapDraft } from "./mapE
 import { CharacterAssets } from "./game/characterAssets";
 import { applyBankLight, BANK, bankAt, computeBanks } from "./bankLighting";
 import { HOUR_SUNSET, LEVEL_HOURS, applySkyArenaLight, darkness, hourGrade, type SkyHours } from "./game/skyHour";
+import { type ArenaAwnings, createArenaAwnings, isPaintedAwning } from "./game/arenaAwnings";
 import { type ArenaDrapes, createArenaDrapes, PAINTED_DRAPES } from "./game/arenaDrapes";
 import { enableHalfLight, type HalfGrade } from "./game/halfLight";
 import type { SpellLight } from "./game/spellLights";
@@ -479,6 +480,7 @@ export class MapStage {
   // Fallen stones, plants and crystals at the foot of its walls, their wear, and the seats of its stands.
   private dressing: ArenaDressing | null = null;
   private drapes: ArenaDrapes | null = null;
+  private awnings: ArenaAwnings | null = null;
   private trapSand: TrapSand | null = null;
   private trapChain: { stop(): void } | null = null;
   // Gates of the starting pens (decors that are hauled up): whether they are asked open, how far they are (0 down,
@@ -3101,6 +3103,11 @@ export class MapStage {
       for (const mesh of anchor.getChildMeshes(false)) mesh.dispose();
       (this.drapes ??= createArenaDrapes(this.scene)).hang(painted, anchor);
     }
+    // So are its awnings, with all that holds them.
+    if (this.map?.skyArena && isPaintedAwning(object.asset)) {
+      for (const mesh of anchor.getChildMeshes(false)) mesh.dispose();
+      (this.awnings ??= createArenaAwnings(this.scene)).hang(object.asset, anchor);
+    }
     const meshes = anchor.getChildMeshes(false);
     for (const mesh of meshes) {
       // En jeu, les décors ne se choisissent pas à la souris (pas de recherche inutile à chaque clic).
@@ -4730,6 +4737,7 @@ export class MapStage {
     this.spectators?.dispose();
     this.dressing?.dispose();
     this.drapes?.dispose();
+    this.awnings?.dispose();
     this.bossHandle = null;
     this.disposed = true;
     this.trapChain?.stop();

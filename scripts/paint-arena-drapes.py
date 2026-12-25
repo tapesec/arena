@@ -7,8 +7,13 @@
 #   npx tsx scripts/pack-arena-light.mts
 import math
 import os
+import sys
 import tempfile
 import numpy as np
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from arena_brushes import moon, noise, over, smooth, star, sun, tones  # noqa: E402
 
 # One drape (m): X across from its middle, D down from the edge of the wall (less than 0: laid on top of it). Painted
 # twice as large as it is packed (256 by 832 each). Same sizes in game/arenaDrapes.ts.
@@ -17,26 +22,6 @@ W, H = 512, 1664
 HALF, HEM, POINT = 0.54, 2.61, 0.42
 X, D = np.meshgrid((np.arange(W) + 0.5) / W * WIDE - WIDE / 2, (np.arange(H) + 0.5) / H * (BOTTOM - TOP) + TOP)
 STUD = 0.36
-
-
-def smooth(a, b, v):
-    t = np.clip((v - a) / (b - a), 0, 1)
-    return t * t * (3 - 2 * t)
-
-
-def over(under, color, cover):
-    return under + (np.asarray(color, dtype=float) - under) * np.asarray(cover)[..., None]
-
-
-def noise(x, y, cx, cy, seed):
-    """Value noise, 0 to 1, features of cx by cy metres."""
-    grid = np.random.default_rng(seed).random((128, 128))
-    u, v = x / cx + 40.3, y / cy + 40.7
-    i, j = np.floor(u).astype(int), np.floor(v).astype(int)
-    a, b = u - i, v - j
-    a, b = a * a * (3 - 2 * a), b * b * (3 - 2 * b)
-    g = lambda m, n: grid[(j + n) % 128, (i + m) % 128]
-    return (g(0, 0) * (1 - a) + g(1, 0) * a) * (1 - b) + (g(0, 1) * (1 - a) + g(1, 1) * a) * b
 
 
 def folds(seed):
@@ -55,39 +40,6 @@ def folds(seed):
         height += (0.02 - 0.004 * i) * np.exp(-(((sag - at) / 0.05) ** 2)) * smooth(STUD + 0.08, STUD - 0.12, np.abs(X))
     # Soft dents, laid on the wall as well.
     return height + 0.012 * (noise(X, D, 0.4, 0.6, 7 + seed) - 0.5) * smooth(0.2, -0.1, D)
-
-
-def tones(shades, tone):
-    """Three frank tones, with the edge a loaded brush leaves, and a stroke of light on the crests."""
-    dark, mid, light = (np.array(c, dtype=float) for c in shades)
-    paint = over(np.broadcast_to(dark, tone.shape + (3,)), mid, 0.65 * smooth(0.33, 0.39, tone) + 0.35 * smooth(0.12, 0.55, tone))
-    paint = over(paint, light, 0.65 * smooth(0.62, 0.67, tone) + 0.35 * smooth(0.5, 0.95, tone))
-    return over(paint, light * 0.4 + 153, 0.55 * smooth(0.86, 0.9, tone))
-
-
-def star(x, y, size, points=4, waist=0.3, turn=0.0):
-    """Less than 0 inside a star."""
-    r, a = np.hypot(x, y), np.arctan2(x, -y) + turn
-    k = np.abs(((a * points / (2 * math.pi)) + 0.5) % 1 - 0.5) * 2
-    return r - size / (1 + (1 / waist - 1) * k)
-
-
-def sun(x, y):
-    r, a = np.hypot(x, y), np.arctan2(x, -y)
-    rays = star(x, y, 0.38, 8, 0.4)
-    short = star(x, y, 0.29, 8, 0.55, math.pi / 8)
-    shape = np.minimum(np.minimum(rays, short), r - 0.17)
-    # Cut in it: a ring between the disc and the rays, a spiral in the middle.
-    ring = np.abs(r - 0.18) - 0.011
-    spiral = np.where(r < 0.13, np.abs(((r / 0.052 - a / (2 * math.pi)) % 1) - 0.5) * 0.052 - 0.007, 1.0)
-    return shape, np.minimum(ring, spiral)
-
-
-def moon(x, y):
-    shape = np.maximum(np.hypot(x + 0.02, y) - 0.31, 0.25 - np.hypot(x - 0.1, y + 0.035))
-    shape = np.minimum(shape, star(x - 0.13, y + 0.04, 0.12, 4, 0.25))
-    inner = np.abs(np.hypot(x - 0.03, y + 0.01) - 0.285) - 0.006
-    return shape, np.where(np.hypot(x + 0.02, y) < 0.285, inner, 1.0)
 
 
 DAWN = dict(field=[(158, 136, 176), (232, 220, 200), (255, 250, 234)], braid=[(118, 62, 44), (206, 138, 48), (255, 212, 112)], thread=[(118, 50, 26), (206, 116, 22), (250, 188, 66)], line=(78, 36, 44))
