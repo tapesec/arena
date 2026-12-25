@@ -211,8 +211,8 @@ function turned(shapes: Shapes, x: number, y: number, z: number, rings: [number,
 
 function refreshments({ matte, stands, toned }: Tools) {
   const [wood, hoop, foam, clay, straw] = ["#8a5a34", "#4a4448", "#f4ead2", "#a5563a", "#d8b45c"].map(toned);
-  // Against the foot of the next row, where nobody sits: along the row (m), row.
-  const barrel = atStand(true, true, 1, 9.2, 1.0);
+  // Against the foot of the next row, clear of the crowd as it is drawn today (see TRIAL in spectators.ts).
+  const barrel = atStand(true, true, 1, 14.7, 0.95);
   matte.on(stands, barrel[0], barrel[2]);
   turned(matte, ...barrel, [[0.27, 0], [0.33, 0.2], [0.34, 0.25], [0.35, 0.45], [0.34, 0.5], [0.28, 0.75]], 10, [wood, hoop, wood, wood, hoop, wood]);
   const mug = (along: number, row: number, back: number, lift = 0) => {
@@ -220,8 +220,8 @@ function refreshments({ matte, stands, toned }: Tools) {
     matte.on(stands, x, z);
     turned(matte, x, y + lift, z, [[0.11, 0], [0.12, 0.22], [0.1, 0.26]], 7, [clay, foam, foam]);
   };
-  mug(9.2, 1, 1.0, 0.75);
-  mug(9.75, 1, 0.92);
+  mug(14.7, 1, 0.95, 0.75);
+  mug(14.1, 1, 0.9);
   mug(14.6, 0, 0.9);
   // A straw hat left on the seat.
   const hat = atStand(true, true, 2, 12.6, 0.35);
@@ -237,7 +237,7 @@ function mushroom({ matte, glowing, toned }: Tools, [x, y, z]: Point, size: numb
 
 function mushrooms(tools: Tools) {
   const { matte, glowing, stands, random } = tools;
-  for (const [row, along, count] of [[1, 8.6, 5], [0, 15.2, 4], [2, 13.4, 5]]) {
+  for (const [row, along, count] of [[1, 8.6, 5], [0, 13.2, 4], [2, 13.4, 5]]) {
     for (let i = 0; i < count; i++) {
       const at = atStand(false, true, row, along + (i - count / 2) * 0.24, 1.08 + (random() - 0.5) * 0.3);
       for (const shapes of [matte, glowing]) shapes.on(stands, at[0], at[2]);
@@ -252,9 +252,10 @@ function mushrooms(tools: Tools) {
   }
 }
 
-// One flower, at the edge of the paving before the gate.
+// One flower, in a joint of the slabs along the wall, by the pen of Dawn (on the open sand it would be in the way of
+// the fight).
 function flower({ matte, toned }: Tools) {
-  const [x, z] = [3.3, 13.5];
+  const { x, z } = atWall(true, 1.19, 1.05);
   matte.on([], 0, 0);
   const [green, petal, heart] = ["#6f8f3c", "#fff3d6", "#f2a62c"].map(toned);
   const top = 0.4;
