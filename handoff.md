@@ -9,8 +9,9 @@
 - PR #93 (`recette-personnages.md`, contrôle automatique `scripts/check-character.mjs`) : fusionnée et en ligne.
 - PR #94 (les deux Lames, et celle du Crépuscule jouable en 3v3) : fusionnée et en ligne le 2026-12-25.
 - PR #95 (Lame de l'Aube, bots qui alternent entre les 4 classes, frappes pures à 2 s) : fusionnée et en ligne le 2026-12-25.
-- Branche **`parasol-reflect`** (PR ouverte le 2026-12-25, mise en ligne à la fusion) : l'Ombrelle renvoie les dégâts et les projectiles (voir `gdd-3v3.md`). Aucun nouvel
-  asset. Les gradins du 3v3 (essai) sont à part, branche `stands-items`.
+- PR #96 (l'Ombrelle renvoie les dégâts et les projectiles, voir `gdd-3v3.md`) : fusionnée le 2026-12-25.
+- Branche **`bite-cooldown`** (PR ouverte le 2026-12-25, mise en ligne à la fusion) : Morsure à 6 s de recharge au lieu de 10. Les gradins du 3v3 (essai) sont à part,
+  branche `stands-items`.
 - **Assets** : CDN de production à jour (2026-12-25, 299 fichiers) ; bucket de développement au 2026-12-24
   (`npm run assets:push` à passer pour les nouveaux sons).
 - Serveurs de dev : `npm run dev:server` (2567) et `npm run dev:client` (5173). Labo des sorts :

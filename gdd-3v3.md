@@ -143,14 +143,14 @@ Les deux Lames ont des compétences différentes, choisies par le camp (`CAMP_AB
 | Compétence | Effet | Recharge |
 |---|---|---|
 | **Entaille** (`lacerate`) | 70 dégâts, et un saignement : 150 dégâts en 6 s. Jusqu'à 3 saignements ; chaque nouveau relance la durée de tous. | 2 s |
-| **Morsure** (`bite`) | Boit tous ses saignements sur la cible : pour chacun, 120 dégâts d'un coup et 120 points de vie rendus. Refusée si la cible ne saigne pas d'elle. | 10 s |
+| **Morsure** (`bite`) | Boit tous ses saignements sur la cible : pour chacun, 120 dégâts d'un coup et 120 points de vie rendus. Refusée si la cible ne saigne pas d'elle. | 6 s |
 | **Nuée de chauves-souris** (`batSwarm`) | 1,5 s : rien ne la touche, 1,6 fois plus rapide, sort des roots et des ralentissements. Chaque ennemi traversé (2 m) saigne une fois. Elle ne peut rien lancer pendant ce temps. | 10 s |
 | **Lune de sang** (`bloodMoon`) | 6 s : la moitié de ses dégâts la soigne, saignements compris ; 20 % plus rapide. | 30 s |
 
 - La **Garde** n'arrête pas un saignement déjà ouvert ; elle bloque l'Entaille et la Morsure (bloquée, celle-ci laisse
   les saignements en place).
 - La zone qui rétrécit blesse aussi la nuée, et le Mur de glace l'arrête.
-- **Équilibrage entre bots** (`scripts/balance-skirmish-teams.mts`, 240 manches) : à la place du Gardien, son équipe gagne 47 % des
+- **Équilibrage entre bots** (`scripts/balance-skirmish-teams.mts`, plus de 300 manches, Morsure à 6 s au lieu de 10 depuis le 2026-12-25) : à la place du Gardien, son équipe gagne 51 % des
   manches contre l'équipe habituelle. À revoir avec de vrais joueurs.
 
 ### La Lame de l'Aube : « elle attend, puis elle punit » (2026-12-25)
@@ -171,7 +171,7 @@ Les deux Lames ont des compétences différentes, choisies par le camp (`CAMP_AB
   temps. Elle n'arrête ni les saignements et poisons déjà posés, ni ce qui surgit sous ses pieds, ni l'invocation des Élémentaires
   (leurs coups, si). Une Charge est arrêtée à l'arrivée.
 - **Équilibrage entre bots** (plus de 200 manches par mesure, avec le renvoi) : à la place du Gardien, son équipe gagne 48 % des
-  manches contre l'équipe habituelle et 63 % contre celle de la Lame du Crépuscule (55 % avant le renvoi ; Coup de soleil baissé de
+  manches contre l'équipe habituelle et 59 % contre celle de la Lame du Crépuscule (Morsure à 6 s ; avec Morsure à 10 s, 63 %, et 55 % avant le renvoi ; Coup de soleil baissé de
   200 à 170 pour compenser). Les bots frappent dans l'Ombrelle ouverte sans se retenir : un joueur attendra.
 
 ## Bots
