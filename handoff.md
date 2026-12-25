@@ -92,11 +92,14 @@
     appels de dessin, rien à publier sur le CDN), vent dans les tentures et les auvents, auvents du premier plan estompés
     (`halfLight.ts` : les tissus sont reconnus au nom de leur matériau, `cloth_*`, et à leur place : **une tenture déplacée ou
     ajoutée ne bougera pas** tant que `WIND_CODE` ne la connaît pas) ;
-  - connu : quand un mur devient transparent devant le joueur, le lierre et les tentures restent opaques ;
+  - lot 5, fait, à l'essai (2026-12-26) : mur varié et gradins meublés (`arenaDressing.ts` : `wearWalls`, `furnishStands`),
+    ombres peintes par le shader sur les tentures, le mur et les marches (`halfLight.ts` : `DRAPE_PAINT`, `STONE_PAINT`,
+    d'après la place : **à revoir si le mur, les gradins ou les tentures bougent**). Lierre, tentures et pierres s'effacent
+    maintenant avec le mur qui les porte (en jeu ; pas dans l'éditeur) ;
   - plus tard (vu avec Lionnel le 2026-12-25) : « Jouer » dans l'éditeur de carte prendrait le rendu du jeu (ombres précalculées,
     auvents estompés), sauf si un décor a bougé depuis le dernier calcul ; l'édition garde les ombres en direct ;
   - restent : public allégé (environ 150 000 triangles à l'écran dans une vue de jeu, contre 60 000 pour le décor bâti ; demande
-    de régénérer et de publier des modèles), variantes de mur, mesure sur téléphone.
+    de régénérer et de publier des modèles), mesure sur téléphone.
 
 - **Personnages lisibles la nuit (3v3)** : `CHARACTER_LIGHT` dans `game/halfLight.ts`. Les combattants des
   deux camps ne prennent qu'un tiers de l'assombrissement du décor, et un liseré bleu pâle dessine leur silhouette dès

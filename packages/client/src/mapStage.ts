@@ -54,7 +54,7 @@ import { enableHalfLight, type HalfGrade } from "./game/halfLight";
 import type { SpellLight } from "./game/spellLights";
 import { Ambience, type AmbienceSource } from "./ambience";
 import { digRiverBed, riverField, type RiverField } from "./riverWater";
-import { createArenaDressing } from "./game/arenaDressing";
+import { createArenaDressing, type ArenaDressing } from "./game/arenaDressing";
 import { BANK_ASSETS, bankProps, paintBanks, shoreDistance, waterCells } from "./riverBanks";
 import { extendPaint, nearestEdge, RIM_WIDTH, rimHeight, rimPaintWeight, rimProps, rimWet, type RimEdge, type RimPaint } from "./mapRim";
 import { AmbienceAudio, BankMusic } from "./ambienceAudio";
@@ -476,7 +476,7 @@ export class MapStage {
   private sandAgain = false;
   private spectators: Spectators | null = null;
   // Fallen stones, plants and crystals at the foot of its walls.
-  private dressing: { meshes: Mesh[]; dispose(): void } | null = null;
+  private dressing: ArenaDressing | null = null;
   private trapSand: TrapSand | null = null;
   private trapChain: { stop(): void } | null = null;
   // Gates of the starting pens (decors that are hauled up): whether they are asked open, how far they are (0 down,
@@ -740,12 +740,14 @@ export class MapStage {
     else if (this.skyArena) this.applySkyGround();
     // Camps des zones reçus pendant le chargement (contrôle de zones) : appliqués maintenant que tout est là.
     if (this.zoneOwners.some((owner) => owner !== null)) this.previewZones(this.zoneOwners);
+    if (map.skyArena) {
+      const supports = (piece: RegExp) => objects.filter((object) => piece.test(object.asset)).map((object) => ({ key: faderKey(object), x: object.x, z: object.z }));
+      this.dressing = createArenaDressing(this.scene, supports(TRACK_WALL), supports(/\/Gradin_/));
+    }
     if (this.viewer && MERGE_DECOR) this.mergeDecor();
     // The stands of a sky arena fill with spectators.
     if (map.skyArena) {
       this.spectators = new Spectators(this.scene, objects);
-      this.dressing = createArenaDressing(this.scene);
-      this.shadows.receive(this.dressing.meshes);
     }
     this.onEdit();
   }
@@ -763,14 +765,24 @@ export class MapStage {
       if (zoneCounterpart(object.asset, 0, object.id) || zoneCounterpart(object.asset, 1, object.id)) continue;
       const anchor = this.anchors.get(object.id);
       if (!anchor?.isEnabled()) continue;
-      const tag = fades(object) ? faderKey(object) : undefined;
+      // A drape hung on the wall of the track fades with it.
+      const bearer = /\/Drape_/.test(object.asset) ? this.wallBehind(object) : object;
+      const tag = bearer && fades(bearer) ? faderKey(bearer) : undefined;
       items.push({ meshes: anchor.getChildMeshes(false), x: object.x, z: object.z, color: decorColor(object.shade ?? 1, object.tint), castsShadow: this.casts(anchor, object), tag });
     }
+    // The dressing of a sky arena, each part with the wall or the seats that carry it.
+    for (const { key, mesh } of this.dressing?.parts ?? []) items.push({ meshes: [mesh], x: 0, z: 0, color: [1, 1, 1], castsShadow: false, tag: key || undefined });
     const { merged, casters, hideable } = mergeStaticDecor(this.scene, items, this.skyArena ? Infinity : undefined);
     this.hideable = hideable;
     this.shadows.cast(casters);
     this.releaseDecorData(merged.filter((mesh) => !hideable.has(mesh)));
     hideable.releaseVertices();
+  }
+
+  private wallBehind(object: MapObject): MapObject | undefined {
+    const far = (wall: MapObject) => Math.hypot(wall.x - object.x, wall.z - object.z);
+    const walls = (this.doc?.list() ?? []).filter((other) => TRACK_WALL.test(other.asset));
+    return walls.reduce<MapObject | undefined>((best, wall) => (!best || far(wall) < far(best) ? wall : best), undefined);
   }
 
   // Mémoire (2026-12-01) : en jeu, le décor ne change plus une fois chargé. La copie JavaScript de ses maillages (environ
@@ -4787,6 +4799,8 @@ function placeAnchor(anchor: TransformNode, object: MapObject) {
 
 // Décor haut qui coupe la vue : estompé quand il cache le personnage (voir buildFaders).
 // Decors faded together: those of a group, or one alone.
+const TRACK_WALL = /\/Mur_Piste_/;
+
 function faderKey(object: MapObject): string {
   return object.group ?? object.id;
 }

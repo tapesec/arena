@@ -1,5 +1,7 @@
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
+import type { Material } from "@babylonjs/core/Materials/material";
+import type { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import type { Scene } from "@babylonjs/core/scene";
@@ -7,8 +9,10 @@ import { seededRandom } from "./seededRandom";
 
 // What time left at the foot of the walls of the sky arena (2026-12-25): fallen stones all round; dry grass and ivy in
 // flower on the half of Dawn, crystals and dark creepers on that of Dusk. Organic or sharp shapes against the dressed
-// stone, all of it within reach of the walls, low and without collision: the fight has the sand to itself. Built here,
-// in two meshes (two draws), rather than modelled: nothing to download.
+// stone, all of it within reach of the walls, low and without collision: the fight has the sand to itself. The walls have
+// their own wear (a plinth, stones replaced or fallen, cracks), and the stands their seats: long pale slabs that tell one
+// row from the next, rugs and cushions of each camp. Built here, in two materials (two draws once merged with the
+// decor), rather than modelled: nothing to download.
 
 // Inner face of the track wall, from the middle line of the stadium, and the stretch of the latter (m).
 const WALL = 18;
@@ -27,33 +31,72 @@ const CREEPER = ["#5266a8", "#465a98", "#6f68b8"];
 const BUDS = ["#8fd0ff", "#b79bff"];
 const CRYSTAL = ["#7d5cff", "#9a7bff", "#5f7dff"];
 
-// Triangles gathered with their colors, flat shaded.
+// A decor of the map that carries some of the dressing: what is set on it fades with it (see MapStage.buildFaders).
+export interface Support {
+  key: string;
+  x: number;
+  z: number;
+}
+
+// Triangles gathered with their colors, flat shaded, apart for each support.
 class Shapes {
-  private positions: number[] = [];
-  private colors: number[] = [];
+  private parts = new Map<string, { positions: number[]; colors: number[] }>();
+  private part = this.open("");
 
-  triangle(a: Point, b: Point, c: Point, color: Color3, light = 1) {
-    this.positions.push(...a, ...b, ...c);
-    for (let i = 0; i < 3; i++) this.colors.push(color.r * light, color.g * light, color.b * light, 1);
+  private open(key: string) {
+    let part = this.parts.get(key);
+    if (!part) this.parts.set(key, (part = { positions: [], colors: [] }));
+    return part;
   }
 
-  quad(a: Point, b: Point, c: Point, d: Point, color: Color3, light = 1) {
-    this.triangle(a, b, c, color, light);
-    this.triangle(a, c, d, color, light);
+  // What follows is set on the nearest of these supports (none: on the ground, it never fades).
+  on(supports: Support[], x: number, z: number) {
+    let best: Support | null = null;
+    let far = Infinity;
+    for (const support of supports) {
+      const distance = Math.hypot(support.x - x, support.z - z);
+      if (distance < far) [best, far] = [support, distance];
+    }
+    this.part = this.open(best?.key ?? "");
   }
 
-  mesh(name: string, scene: Scene): Mesh {
-    const data = new VertexData();
-    data.positions = this.positions;
-    data.colors = this.colors;
-    data.indices = this.positions.map((_, i) => i).slice(0, this.positions.length / 3);
-    data.normals = [];
-    VertexData.ComputeNormals(data.positions, data.indices, data.normals);
-    const mesh = new Mesh(name, scene);
-    data.applyToMesh(mesh);
-    mesh.isPickable = false;
-    mesh.freezeWorldMatrix();
-    return mesh;
+  // lights: how bright each corner is, a gradient painted over the face.
+  triangle(a: Point, b: Point, c: Point, color: Color3, light: number | [number, number, number] = 1) {
+    this.part.positions.push(...a, ...b, ...c);
+    for (let i = 0; i < 3; i++) {
+      const l = typeof light === "number" ? light : light[i];
+      this.part.colors.push(color.r * l, color.g * l, color.b * l, 1);
+    }
+  }
+
+  quad(a: Point, b: Point, c: Point, d: Point, color: Color3, light: number | [number, number, number, number] = 1) {
+    const [la, lb, lc, ld] = typeof light === "number" ? [light, light, light, light] : light;
+    this.triangle(a, b, c, color, [la, lb, lc]);
+    this.triangle(a, c, d, color, [la, lc, ld]);
+  }
+
+  // One model per support, and its copy in place (what the merge of the decor takes, see decorMerge.ts).
+  build(name: string, material: Material, scene: Scene): { key: string; model: Mesh; mesh: InstancedMesh }[] {
+    const built = [];
+    for (const [key, { positions, colors }] of this.parts) {
+      if (!positions.length) continue;
+      const data = new VertexData();
+      data.positions = positions;
+      data.colors = colors;
+      data.indices = Array.from({ length: positions.length / 3 }, (_, i) => i);
+      data.normals = [];
+      VertexData.ComputeNormals(data.positions, data.indices, data.normals);
+      const model = new Mesh(`${name}-${key}`, scene);
+      data.applyToMesh(model);
+      model.material = material;
+      model.isPickable = false;
+      model.receiveShadows = true;
+      const mesh = model.createInstance(`${name}-${key}`);
+      mesh.isPickable = false;
+      model.setEnabled(false);
+      built.push({ key, model, mesh });
+    }
+    return built;
   }
 }
 
@@ -72,17 +115,24 @@ const clear = (turn: number) => Math.abs(turn - Math.PI / 2) > 0.34;
 // gap, so that they do not read as a pattern.
 const PLANTS = [0.17, 0.485, 1.115, Math.PI - 0.825, Math.PI - 0.485, Math.PI - 1.13];
 
-export function createArenaDressing(scene: Scene): { meshes: Mesh[]; dispose(): void } {
+export interface ArenaDressing {
+  // Copies to merge with the decor, by the key of what carries them ("": nothing).
+  parts: { key: string; mesh: InstancedMesh }[];
+  dispose(): void;
+}
+
+// walls, stands: the pieces of the map around the sand, and those of the rows of seats.
+export function createArenaDressing(scene: Scene, walls: Support[], stands: Support[]): ArenaDressing {
   const random = seededRandom(29);
   const matte = new Shapes();
   const glowing = new Shapes();
   // (Vertex colors are read as linear ones.)
   const colors = new Map<string, Color3>();
-  const color = (list: string[]) => {
-    const hex = list[Math.floor(random() * list.length)];
+  const toned = (hex: string) => {
     if (!colors.has(hex)) colors.set(hex, Color3.FromHexString(hex).toLinearSpace());
     return colors.get(hex)!;
   };
+  const color = (list: string[]) => toned(list[Math.floor(random() * list.length)]);
 
   for (const dawn of [true, false]) {
     // Fallen stones, by heaps: a large one or two and smaller ones around.
@@ -97,10 +147,13 @@ export function createArenaDressing(scene: Scene): { meshes: Mesh[]; dispose(): 
     // Climbing plants, down from the top of the wall or up from its foot.
     for (const turn of PLANTS) {
       const falls = random() < 0.6;
+      const root = atWall(dawn, turn, 0);
+      matte.on(walls, root.x, root.z);
       for (let strand = 0; strand < 7; strand++) {
         climber(matte, random, dawn, turn + (strand - 3) * 0.017 + (random() - 0.5) * 0.012, falls, () => color(dawn ? IVY : CREEPER), () => color(dawn ? FLOWERS : BUDS));
       }
     }
+    matte.on([], 0, 0);
     if (dawn) {
       for (const turn of spots(random, 20, 0.02)) {
         const tufts = 2 + Math.floor(random() * 4);
@@ -121,6 +174,11 @@ export function createArenaDressing(scene: Scene): { meshes: Mesh[]; dispose(): 
     }
   }
 
+  const draw = dice(11);
+  const pick = (list: string[]) => toned(list[Math.floor(draw() * list.length)]);
+  wearWalls(matte, walls, pick);
+  furnishStands(matte, stands, pick);
+
   const leaves = new PBRMaterial("arena-dressing", scene);
   leaves.metallic = 0;
   leaves.roughness = 1;
@@ -131,16 +189,202 @@ export function createArenaDressing(scene: Scene): { meshes: Mesh[]; dispose(): 
   crystals.roughness = 0.35;
   // Lit from within: still seen at night, when the grade of the half darkens everything.
   crystals.emissiveColor = new Color3(0.2, 0.12, 0.55);
-  const plain = matte.mesh("arena-dressing", scene);
-  plain.material = leaves;
-  const shining = glowing.mesh("arena-crystals", scene);
-  shining.material = crystals;
+  const parts = [...matte.build("arena-dressing", leaves, scene), ...glowing.build("arena-crystals", crystals, scene)];
   return {
-    meshes: [plain, shining],
+    parts,
     dispose() {
-      for (const mesh of [plain, shining]) mesh.dispose(false, true);
+      for (const { model } of parts) model.dispose();
+      leaves.dispose();
+      crystals.dispose();
     },
   };
+}
+
+type Pick = (list: string[]) => Color3;
+
+// Draws from 0 to 1, the same at every load, where several in a row decide on one thing (those of seededRandom follow
+// each other too closely for that: the rows of seats came out with hardly a rug).
+function dice(seed: number): Random {
+  let state = seed;
+  return () => {
+    state = (state + 0x6d2b79f5) | 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// Stones of the wall itself, in the shade of its texture.
+const WALL_DAWN = ["#8d7d6d", "#7b6e63", "#97866f", "#857a72"];
+const WALL_DUSK = ["#7f6c66", "#6d5f64", "#7d6a60", "#73687a"];
+
+// The drapes hung on the wall, as angles from the nearest side gate: nothing stands out of the wall behind them.
+const DRAPES = [0.314, 0.655, 0.995];
+const behindDrape = (turn: number, margin: number) => DRAPES.some((drape) => Math.abs(Math.min(turn, Math.PI - turn) - drape) < margin);
+
+// Unevenness of the wall of the track: made of one repeated stone texture, it needs stones of its own.
+function wearWalls(shapes: Shapes, walls: Support[], pick: Pick) {
+  const random = dice(57);
+  for (const dawn of [true, false]) {
+    const tones = dawn ? WALL_DAWN : WALL_DUSK;
+    // A point of the wall: angle, height, and how far out of it.
+    const at = (turn: number, y: number, out: number): Point => {
+      const { x, z } = atWall(dawn, turn, out);
+      return [x, y, z];
+    };
+    const set = (turn: number) => {
+      const { x, z } = atWall(dawn, turn, 0);
+      shapes.on(walls, x, z);
+    };
+    // A dressed stone standing out of the wall, its edges cut.
+    const stone = (from: number, to: number, low: number, high: number, out: number, color: Color3) => {
+      const cut = Math.min(0.05, out);
+      const side = cut / WALL;
+      const [a, b, c, d] = [at(from + side, low + cut, out), at(to - side, low + cut, out), at(to - side, high - cut, out), at(from + side, high - cut, out)];
+      const [e, f, g, h] = [at(from, low, 0), at(to, low, 0), at(to, high, 0), at(from, high, 0)];
+      shapes.quad(a, b, c, d, color, [0.86, 0.86, 1.04, 1.04]);
+      shapes.quad(d, c, g, h, color, 1.35);
+      shapes.quad(e, f, b, a, color, 0.5);
+      shapes.quad(e, a, d, h, color, 0.95);
+      shapes.quad(b, f, g, c, color, 0.7);
+    };
+    // The plinth: a course of great stones at the foot, uneven, some gone.
+    for (let turn = 0.09; turn < Math.PI - 0.09; ) {
+      const long = (0.9 + random() * 1.1) / WALL;
+      if (clear(turn) && clear(turn + long) && random() > 0.1) {
+        set(turn + long / 2);
+        stone(turn + 0.001, turn + long - 0.001, -0.05, 0.4 + random() * 0.16, 0.07 + random() * 0.03, pick(tones));
+      }
+      turn += long;
+    }
+    // Stones replaced over time, a shade paler or darker, not quite in line.
+    for (const turn of spots(random, 24, 0.1)) {
+      const half = (0.36 + random() * 0.32) / WALL;
+      if (behindDrape(turn, 0.036 + half)) continue;
+      set(turn);
+      const low = 0.6 + random() * 1.75;
+      stone(turn - half, turn + half, low, low + 0.44 + random() * 0.12, 0.025 + random() * 0.035, pick(tones));
+    }
+    const dark = pick([dawn ? "#4a3b36" : "#26233d"]);
+    // Stones fallen out: a dark hollow, its lower edge catching the light.
+    for (const turn of spots(random, 9, 0.12)) {
+      const half = (0.2 + random() * 0.22) / WALL;
+      if (behindDrape(turn, 0.036 + half)) continue;
+      set(turn);
+      const low = 0.7 + random() * 1.5;
+      const high = low + 0.28 + random() * 0.16;
+      const skew = () => (random() - 0.5) * 0.2;
+      const [a, b, c, d] = [at(turn - half, low + skew(), 0.022), at(turn + half, low + skew(), 0.022), at(turn + half * 0.9, high + skew(), 0.022), at(turn - half * 0.85, high + skew(), 0.022)];
+      shapes.quad(a, b, c, d, dark, [1.5, 1.5, 0.55, 0.55]);
+      shapes.quad([a[0], a[1] - 0.06, a[2]], [b[0], b[1] - 0.06, b[2]], b, a, pick(tones), 1.25);
+    }
+    // Cracks, down from the coping.
+    for (const turn of spots(random, 8, 0.12)) {
+      if (behindDrape(turn, 0.07)) continue;
+      set(turn);
+      let [angle, y] = [turn, 2.98];
+      const steps = 5 + Math.floor(random() * 6);
+      for (let i = 0; i < steps; i++) {
+        const next = angle + ((random() - 0.5) * 0.36) / WALL;
+        const down = y - 0.12 - random() * 0.2;
+        const [wide, thin] = [(0.05 * (1 - i / steps)) / WALL, (0.05 * (1 - (i + 1) / steps)) / WALL];
+        shapes.quad(at(angle - wide, y, 0.018), at(angle + wide, y, 0.018), at(next + thin, down, 0.018), at(next - thin, down, 0.018), dark, 0.8);
+        [angle, y] = [next, down];
+      }
+    }
+  }
+}
+
+// The rows of seats (see seating_profile in scripts/build-arena-kit.py, at the scale of the map).
+const ROWS = 4;
+const FIRST_SEAT = 18.6;
+const TREAD = 1.35;
+const FIRST_HEIGHT = 2.4;
+const RISE = 0.75;
+// The stairs up the stands: angle from the side gate, half width (m).
+const STAIRS = { turn: 0.655, half: 1.4 };
+const PEN = 1.31;
+
+// Slabs of the seats, worn and dusty.
+const SEATS_DAWN = ["#a39382", "#93867a", "#ae9b83", "#8d8278"];
+const SEATS_DUSK = ["#7a7690", "#6b6884", "#87829a", "#75708a"];
+const RUGS_DAWN = ["#c98a2e", "#b5532f", "#c4a873", "#96602a"];
+const RUGS_DUSK = ["#5b3f9a", "#3b4f9e", "#7a4a9c", "#2f6a8a"];
+
+function furnishStands(shapes: Shapes, stands: Support[], pick: Pick) {
+  const random = dice(83);
+  for (const dawn of [true, false]) {
+    for (const right of [true, false]) {
+      for (let row = 0; row < ROWS; row++) {
+        const front = FIRST_SEAT + row * TREAD;
+        const level = FIRST_HEIGHT + row * RISE;
+        // Along the row (m, at its front edge): the straight side from the middle of the arena, then the curve.
+        const end = STRETCH + PEN * front;
+        const at = (along: number, back: number, y: number): Point => {
+          const turn = Math.max(0, along - STRETCH) / front;
+          const r = front + back;
+          const x = Math.cos(turn) * r;
+          const z = Math.sin(turn) * r + Math.min(along, STRETCH);
+          return [right ? x : -x, y, dawn ? z : -z];
+        };
+        const stairs = STRETCH + STAIRS.turn * front;
+        const free = (from: number, to: number) => to < stairs - STAIRS.half || from > stairs + STAIRS.half;
+        // A sheet or slab laid on the front of the step: top, front and ends.
+        const lay = (from: number, to: number, first: number, last: number, low: number, high: number, color: Color3, bright: number) => {
+          const [a, b, c, d] = [at(from, first, high), at(to, first, high), at(to, last, high), at(from, last, high)];
+          const [e, f, g, h] = [at(from, first, low), at(to, first, low), at(to, last, low), at(from, last, low)];
+          // Worn pale along the front, dusty towards the back.
+          // In three lengths, each corner a little apart: broad stains, as a brush would leave them.
+          const wear = () => 0.88 + random() * 0.24;
+          let [frontLight, backLight] = [1.18 * wear(), 0.8 * wear()];
+          for (let i = 0; i < 3; i++) {
+            const [p, q] = [from + ((to - from) * i) / 3, from + ((to - from) * (i + 1)) / 3];
+            const [nextFront, nextBack] = [1.18 * wear(), 0.8 * wear()];
+            shapes.quad(at(p, first, high), at(q, first, high), at(q, last, high), at(p, last, high), color, [frontLight * bright, nextFront * bright, nextBack * bright, backLight * bright]);
+            [frontLight, backLight] = [nextFront, nextBack];
+          }
+          shapes.quad(e, f, b, a, color, [0.55 * bright, 0.55 * bright, 0.85 * bright, 0.85 * bright]);
+          shapes.quad(e, a, d, h, color, 0.7 * bright);
+          shapes.quad(f, g, c, b, color, 0.7 * bright);
+        };
+        for (let along = 0.05; along < end - 0.5; ) {
+          const long = Math.min(end - along, 1.5 + random() * 1.2);
+          const [from, to] = [along + 0.03, along + long - 0.03];
+          along += long;
+          if (!free(from, to)) continue;
+          const middle = at((from + to) / 2, 0.5, 0);
+          shapes.on(stands, middle[0], middle[2]);
+          const kind = random();
+          if (kind > 0.07) {
+            // Now and then one is broken short.
+            const stop = kind < 0.16 ? from + (to - from) * 0.6 : to;
+            lay(from, stop, -0.08, 0.6 + random() * 0.06, level - 0.09, level + 0.05 + random() * 0.03, pick(dawn ? SEATS_DAWN : SEATS_DUSK), 0.88 + random() * 0.24);
+          }
+          const rugs = dawn ? RUGS_DAWN : RUGS_DUSK;
+          if (random() < 0.3) {
+            // A rug over the seat, falling down its front, with a band along its hem.
+            const wide = 0.75 + random() * 0.6;
+            const start = from + random() * Math.max(0, to - from - wide);
+            const [own, band] = [pick(rugs), pick(rugs)];
+            const fall = level - 0.32 - random() * 0.2;
+            lay(start, start + wide, -0.105, 0.62, level + 0.02, level + 0.1, own, 1);
+            // Two stripes across it.
+            for (const share of [0.12, 0.76]) {
+              const [p, q] = [start + wide * share, start + wide * (share + 0.12)];
+              shapes.quad(at(p, -0.105, level + 0.106), at(q, -0.105, level + 0.106), at(q, 0.62, level + 0.106), at(p, 0.62, level + 0.106), band, [1.1, 1.1, 0.8, 0.8]);
+              shapes.quad(at(p, -0.126, fall), at(q, -0.126, fall), at(q, -0.116, level + 0.1), at(p, -0.116, level + 0.1), band, [0.6, 0.6, 0.9, 0.9]);
+            }
+            shapes.quad(at(start, -0.12, fall), at(start + wide, -0.12, fall), at(start + wide, -0.11, level + 0.06), at(start, -0.11, level + 0.06), own, [0.55, 0.7, 1, 0.9]);
+            shapes.quad(at(start, -0.125, fall), at(start + wide, -0.125, fall), at(start + wide, -0.125, fall + 0.1), at(start, -0.125, fall + 0.1), band, 0.85);
+          } else if (random() < 0.2) {
+            // A cushion.
+            const start = from + random() * Math.max(0, to - from - 0.55);
+            lay(start, start + 0.55, 0, 0.55, level + 0.04, level + 0.2, pick(rugs), 0.9);
+          }
+        }
+      }
+    }
+  }
 }
 
 // Angles spread around a half circle, unevenly, away from the pen.

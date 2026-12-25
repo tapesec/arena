@@ -55,7 +55,9 @@ totale à un autre joueur, rythme lent).
   le long des murs et devant les portes, **emblème dallé** au centre, sur la trappe (soleil côté Aube, phases de la lune côté
   Crépuscule), sable de chaque camp qui se mêle au milieu, traces de combat. Calme au centre, plus riche aux bords.
   Au pied des murs (`game/arenaDressing.ts`, sans collision, à l'essai) : pierres éboulées partout, lierre fleuri et herbes
-  sèches côté Aube, lianes et cristaux côté Crépuscule. Les tentures et les auvents bougent sous un vent léger ; les auvents
+  sèches côté Aube, lianes et cristaux côté Crépuscule. Le mur a son usure (soubassement, pierres remplacées ou tombées,
+  fissures, coulures de pluie), les gradins ont des assises claires qui détachent chaque rangée, avec tapis et coussins aux
+  couleurs du camp ; plis et ombres sont peints sur les tentures de la piste. Les tentures et les auvents bougent sous un vent léger ; les auvents
   du premier plan s'effacent devant la caméra (`game/halfLight.ts`).
   Le sable du Crépuscule a sa propre couleur, un gris bleuté (avant, un rouge sombre qui se confondait avec les murs) ;
   la nuit est un peu moins noire, et les ombres sur le sable sont plus claires et violettes, pour que celle de la grille

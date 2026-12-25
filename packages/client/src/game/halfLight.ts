@@ -162,6 +162,65 @@ if (halfStands.y > 0.0 && vPositionW.y > 6.55 && abs(vPositionW.x) > 7.0 && abs(
 #endif
 `;
 
+// GLSL: light and shadow painted on the plain colors of the arena (2026-12-26), told by the place as the wind is.
+// The drapes of the wall of the track: folds deeper towards the hem, the shadow of the coping, a hem worn and dusty.
+const DRAPE_PAINT = `
+#ifdef HALF_CLOTH
+if (halfStands.y > 0.0 && vPositionW.y < 3.4) {
+  vec2 halfPlace = abs(vPositionW.xz);
+  vec2 halfHung = vec2(9.75, 18.76);
+  if (distance(halfPlace, vec2(14.19, 14.64)) < distance(halfPlace, halfHung)) halfHung = vec2(14.19, 14.64);
+  if (distance(halfPlace, vec2(17.0, 9.29)) < distance(halfPlace, halfHung)) halfHung = vec2(17.0, 9.29);
+  if (distance(halfPlace, halfHung) < 0.9 && length(vec2(halfPlace.x, halfPlace.y - halfStands.z)) < 18.0) {
+    vec2 halfOutwards = normalize(halfHung - vec2(0.0, halfStands.z));
+    float halfU = dot(halfPlace - halfHung, vec2(-halfOutwards.y, halfOutwards.x)) / 0.54;
+    float halfV = clamp((3.15 - vPositionW.y) / 2.9, 0.0, 1.0);
+    // Folds that wander as they fall: a soft hollow with one hard side, as a brush would leave it.
+    float halfFold = sin(halfU * 5.6 + 0.9 * sin(halfV * 2.6 + halfHung.x) + halfHung.y);
+    float halfTurned = smoothstep(-0.25, 0.1, halfFold) - 0.55 * smoothstep(0.35, 1.0, halfFold);
+    // (Less deep on the metal of the emblems.)
+    float halfDeep = (0.35 + 0.65 * halfV) * (0.2 + 0.4 * halfWind);
+    vec3 halfPaint = mix(vec3(1.0), mix(vec3(0.6, 0.53, 0.72), vec3(1.14, 1.1, 1.02), halfTurned), halfDeep);
+    halfPaint *= mix(vec3(0.5, 0.45, 0.62), vec3(1.0), smoothstep(0.02, 0.2, halfV));
+    halfPaint *= mix(vec3(1.0), vec3(0.72, 0.62, 0.6), smoothstep(0.62, 1.0, halfV + 0.07 * sin(halfU * 9.0)));
+    finalColor.rgb *= halfPaint;
+  }
+}
+#endif
+`;
+
+// The stone of the arena: on the wall of the track, the shadow under the coping, rain streaks and broad patches of
+// warmer and colder stone; on the stands, the foot of each step in the dark, so that the rows read one behind the other.
+const STONE_PAINT = `
+#ifdef HALF_STONE
+if (halfStands.y > 0.0) {
+  vec2 halfSpot = vec2(vPositionW.x, sign(vPositionW.z) * max(abs(vPositionW.z) - halfStands.z, 0.0));
+  float halfRay = length(halfSpot);
+  // Around the arena (m), without a jump where it is seen.
+  float halfRound = atan(abs(vPositionW.z), abs(vPositionW.x)) * 18.0 + (vPositionW.x > 0.0 ? 0.0 : 41.0) + (vPositionW.z > 0.0 ? 0.0 : 87.0);
+  float halfPatch = sin(halfRound * 0.55 + 1.7 * sin(vPositionW.y * 0.9 + halfRound * 0.21)) * 0.5 + 0.5 * sin(halfRound * 0.23 + halfRay * 1.3);
+  if (halfRay > 17.7 && halfRay < 18.07 && vPositionW.y < 3.02) {
+    float halfStreak = smoothstep(0.3, 1.0, 0.55 * sin(halfRound * 2.1 + 2.0 * sin(halfRound * 0.7)) + 0.45 * sin(halfRound * 5.7 + 1.3));
+    finalColor.rgb *= mix(vec3(1.08, 1.03, 0.94), vec3(0.84, 0.86, 0.98), smoothstep(-0.35, 0.35, halfPatch));
+    finalColor.rgb *= 1.0 - 0.34 * halfStreak * smoothstep(0.7, 2.9, vPositionW.y);
+    finalColor.rgb *= mix(vec3(1.0), vec3(0.58, 0.53, 0.68), smoothstep(2.62, 2.92, vPositionW.y));
+  }
+  // (Past the coping of the wall, which overhangs the first row.)
+  if (halfRay > 18.75 && halfRay < 24.0 && vPositionW.y > 1.6 && vPositionW.y < 4.8) {
+    float halfStep = (halfRay - 18.6) / 1.35;
+    float halfTread = fract(halfStep);
+    // On a step: from its front edge to the foot of the next. On its front: from the foot up.
+    float halfLevel = 2.4 + 0.75 * floor(halfStep);
+    float halfFlat = 1.0 - smoothstep(0.02, 0.06, abs(vPositionW.y - halfLevel));
+    float halfRiser = clamp(fract((vPositionW.y - 1.65) / 0.75), 0.0, 1.0);
+    vec3 halfDeepStone = vec3(0.46, 0.41, 0.55);
+    finalColor.rgb *= mix(mix(halfDeepStone, vec3(0.8, 0.77, 0.86), smoothstep(0.0, 0.8, halfRiser)), mix(vec3(1.0), halfDeepStone, smoothstep(0.4, 0.98, halfTread)), halfFlat);
+    finalColor.rgb *= mix(vec3(1.06, 1.02, 0.95), vec3(0.86, 0.87, 0.97), smoothstep(-0.35, 0.35, halfPatch));
+  }
+}
+#endif
+`;
+
 // GLSL: the same for a PBR material, which may be a character's (halfSpared and halfEdge at 0 otherwise).
 const MODEL_CODE = `
 float halfSide = smoothstep(-halfAxis.z, halfAxis.z, dot(vPositionW.xz, halfAxis.xy));
@@ -197,19 +256,26 @@ class HalfLightPlugin extends MaterialPluginBase {
     private grade: HalfGrade,
   ) {
     // After the toon test style (200), so its bands are taken before the grade.
-    super(material, "HalfLight", 250, { HALF_NEAR_CUT: false }, true, true);
+    super(material, "HalfLight", 250, { HALF_NEAR_CUT: false, HALF_CLOTH: false, HALF_STONE: false }, true, true);
     // Not carried by a clone (Babylon would look for the class by its name, and fail): the clone, a new material of the
     // scene, is graded again by enableHalfLight.
     this.doNotSerialize = true;
   }
 
   override prepareDefines(defines: MaterialDefines) {
-    defines.HALF_NEAR_CUT = !!this.grade.nearCut && NEAR_CUT.test(this._material.name);
+    defines.HALF_NEAR_CUT = !!this.grade.nearCut && NEAR_CUT.test(this.part);
+    defines.HALF_CLOTH = this.wind > 0;
+    defines.HALF_STONE = this.part.startsWith("stone");
   }
 
-  // What the wind does to this material (see WIND_CODE), by its name in the kit of the arena.
+  // Its name in the kit of the arena, also for the transparent copy of a wall that fades (see MapStage.fadeMaterial).
+  private get part() {
+    return this._material.name.replace(/-fade$/, "");
+  }
+
+  // What the wind does to this material (see WIND_CODE).
   private get wind() {
-    const { name } = this._material;
+    const name = this.part;
     return name.startsWith("cloth_") ? 2 : name === "gold" || name === "silver" ? 1 : 0;
   }
 
@@ -243,7 +309,7 @@ class HalfLightPlugin extends MaterialPluginBase {
     if (shaderType === "vertex") return model ? { CUSTOM_VERTEX_UPDATE_WORLDPOS: WIND_CODE } : null;
     if (shaderType !== "fragment") return null;
     // The final color is named finalColor in a PBR material, color in a standard one.
-    return { CUSTOM_FRAGMENT_BEFORE_FRAGCOLOR: model ? NEAR_AWNINGS_CODE + MODEL_CODE : halfGradeCode("color") };
+    return { CUSTOM_FRAGMENT_BEFORE_FRAGCOLOR: model ? NEAR_AWNINGS_CODE + DRAPE_PAINT + STONE_PAINT + MODEL_CODE : halfGradeCode("color") };
   }
 }
 
