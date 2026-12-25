@@ -51,6 +51,7 @@ import { CharacterAssets } from "./game/characterAssets";
 import { applyBankLight, BANK, bankAt, computeBanks } from "./bankLighting";
 import { HOUR_SUNSET, LEVEL_HOURS, applySkyArenaLight, darkness, hourGrade, type SkyHours } from "./game/skyHour";
 import { type ArenaAwnings, createArenaAwnings, isPaintedAwning } from "./game/arenaAwnings";
+import { type ArenaStone, createArenaStone, stoneTurn } from "./game/arenaStone";
 import { type ArenaDrapes, createArenaDrapes, PAINTED_DRAPES } from "./game/arenaDrapes";
 import { enableHalfLight, type HalfGrade } from "./game/halfLight";
 import type { SpellLight } from "./game/spellLights";
@@ -481,6 +482,7 @@ export class MapStage {
   private dressing: ArenaDressing | null = null;
   private drapes: ArenaDrapes | null = null;
   private awnings: ArenaAwnings | null = null;
+  private stone: ArenaStone | null = null;
   private trapSand: TrapSand | null = null;
   private trapChain: { stop(): void } | null = null;
   // Gates of the starting pens (decors that are hauled up): whether they are asked open, how far they are (0 down,
@@ -772,7 +774,7 @@ export class MapStage {
       // A drape hung on the wall of the track fades with it.
       const bearer = /\/Drape_/.test(object.asset) ? this.wallBehind(object) : object;
       const tag = bearer && fades(bearer) ? faderKey(bearer) : undefined;
-      items.push({ meshes: anchor.getChildMeshes(false), x: object.x, z: object.z, color: decorColor(object.shade ?? 1, object.tint), castsShadow: this.casts(anchor, object), tag });
+      items.push({ meshes: anchor.getChildMeshes(false), x: object.x, z: object.z, color: decorColor(object.shade ?? 1, object.tint), castsShadow: this.casts(anchor, object), tag, shift: this.stone ? (material) => stoneTurn(object.id, material) : undefined });
     }
     // The dressing of a sky arena, each part with the wall or the seats that carry it.
     for (const { key, mesh } of this.dressing?.parts ?? []) items.push({ meshes: [mesh], x: 0, z: 0, color: [1, 1, 1], castsShadow: false, tag: key || undefined });
@@ -3027,6 +3029,7 @@ export class MapStage {
           this.detachedTemplates.push(mesh);
         }
         // Les pièces sont les enfants directs de la racine (un nœud intérieur peut porter le même nom).
+        if (this.map?.skyArena && pack === "arena-kit") (this.stone ??= createArenaStone(this.scene)).repaint(container.materials);
         for (const node of root.getChildren()) this.templates.set(`${pack}/${node.name}`, { node: node as TransformNode, root });
       }),
     );
@@ -4738,6 +4741,7 @@ export class MapStage {
     this.dressing?.dispose();
     this.drapes?.dispose();
     this.awnings?.dispose();
+    this.stone?.dispose();
     this.bossHandle = null;
     this.disposed = true;
     this.trapChain?.stop();

@@ -1,4 +1,5 @@
-// Second half of scripts/bake-arena-light.py, scripts/paint-arena-floor.py, paint-arena-drapes.py and paint-arena-awnings.py: packs the raw
+// Second half of scripts/bake-arena-light.py, scripts/paint-arena-floor.py, paint-arena-drapes.py, paint-arena-awnings.py
+// and paint-arena-stone.py: packs the raw
 // pictures they left, one or several, into the game's sources.
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -13,7 +14,12 @@ const LIGHT = path.join(tmpdir(), "arena-light.raw");
 const FLOOR = path.join(tmpdir(), "arena-floor.raw");
 const DRAPES = path.join(tmpdir(), "arena-drapes.raw");
 const AWNINGS = path.join(tmpdir(), "arena-awnings.raw");
-if (![LIGHT, FLOOR, DRAPES, AWNINGS].some((file) => existsSync(file))) throw new Error("nothing to pack: run one of the Blender scripts first");
+// The others, with nothing particular to them: name in the game, size painted, size packed.
+const PICTURES = [
+  { from: "arena-stone", to: "arenaStone", painted: [2048, 1024], packed: [1536, 768] },
+  { from: "arena-slab", to: "arenaSlab", painted: [512, 512], packed: [512, 512] },
+].map((picture) => ({ ...picture, file: path.join(tmpdir(), `${picture.from}.raw`) }));
+if (![LIGHT, FLOOR, DRAPES, AWNINGS, ...PICTURES.map(({ file }) => file)].some((file) => existsSync(file))) throw new Error("nothing to pack: run one of the Blender scripts first");
 
 // (Same sizes as in the Blender scripts.)
 if (existsSync(LIGHT)) {
@@ -38,4 +44,10 @@ if (existsSync(AWNINGS)) {
   const { size } = await sharp(readFileSync(AWNINGS), { raw: { width: 2048, height: 2048, channels: 3 } }).resize(1024, 1024).webp({ quality: 86, smartSubsample: true }).toFile(path.join(OUT, "arenaAwnings.webp"));
   rmSync(AWNINGS);
   console.log(`arenaAwnings.webp: ${Math.round(size / 1024)} KB`);
+}
+for (const { file, to, painted, packed } of PICTURES) {
+  if (!existsSync(file)) continue;
+  const { size } = await sharp(readFileSync(file), { raw: { width: painted[0], height: painted[1], channels: 3 } }).resize(packed[0], packed[1]).webp({ quality: 86, smartSubsample: true }).toFile(path.join(OUT, `${to}.webp`));
+  rmSync(file);
+  console.log(`${to}.webp: ${Math.round(size / 1024)} KB`);
 }

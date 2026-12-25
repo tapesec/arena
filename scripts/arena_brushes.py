@@ -54,3 +54,22 @@ def moon(x, y):
     shape = np.minimum(shape, star(x - 0.13, y + 0.04, 0.12, 4, 0.25))
     inner = np.abs(np.hypot(x - 0.03, y + 0.01) - 0.285) - 0.006
     return shape, np.where(np.hypot(x + 0.02, y) < 0.285, inner, 1.0)
+
+
+def blur(field, reach, wrap=False):
+    """Mean over a square of about reach pixels on each side."""
+    for axis in (0, 1):
+        pad = [(0, 0), (0, 0)]
+        pad[axis] = (reach + 1, reach)
+        total = np.cumsum(np.pad(field, pad, mode="wrap" if wrap else "edge"), axis=axis)
+        size = 2 * reach + 1
+        field = (np.take(total, range(size, total.shape[axis]), axis) - np.take(total, range(0, total.shape[axis] - size), axis)) / size
+    return field
+
+
+def carved(height, base=0.56, strength=1.0, hollow=7, wrap=False):
+    """The tone (see tones) of a surface from its height, in painted pixels: lit from above, from the left; dark where it
+    is lower than what surrounds it."""
+    around = np.pad(height, 1, mode="wrap" if wrap else "edge")
+    across, down = (around[1:-1, 2:] - around[1:-1, :-2]) / 2, (around[2:, 1:-1] - around[:-2, 1:-1]) / 2
+    return base + strength * (0.55 * np.tanh(across) + 0.75 * np.tanh(down)) - 0.09 * np.clip(blur(height, hollow, wrap) - height, -1.2, 5)
