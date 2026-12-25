@@ -31,6 +31,9 @@ export type GameErrorCode =
   | "spawnProtected"
   // Protection de retour (finale) : ni touché, ni frappant, quelques secondes après être revenu au pied d'une zone.
   | "respawnProtected"
+  // The Dusk Blade: her target does not bleed (Bite); an enemy scattered into bats.
+  | "needBleed"
+  | "scattered"
   // Combo : ne part que juste après une autre technique (son identifiant est envoyé avec le code).
   | "combo"
   // Disarmed: no melee technique, no ability that needs the weapon.

@@ -12,6 +12,7 @@ const ability = (id: string): AbilityDef => {
 
 function self(overrides: Partial<SelfFrame> = {}, effects: EffectKind[] = []): SelfFrame {
   return {
+    id: "me",
     name: "Moi",
     className: "",
     hp: 1000,

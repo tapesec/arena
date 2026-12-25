@@ -1,5 +1,7 @@
 import {
   BALLAD_SPEED_MULTIPLIER,
+  BAT_SWARM_SPEED,
+  BLOOD_MOON_SPEED,
   SONG_SPEED_MULTIPLIER,
   SPRINT_SPEED_MULTIPLIER,
   STICK_DISTANCE,
@@ -119,6 +121,8 @@ export function simulateMovement(body: MovementBody, input: MoveInput, dt: numbe
       findEffect(effects, "speed") ? SONG_SPEED_MULTIPLIER : 1,
       findEffect(effects, "ballad") ? BALLAD_SPEED_MULTIPLIER : 1,
       findEffect(effects, "sprint") ? SPRINT_SPEED_MULTIPLIER : 1,
+      findEffect(effects, "batSwarm") ? BAT_SWARM_SPEED : 1,
+      findEffect(effects, "bloodMoon") ? BLOOD_MOON_SPEED : 1,
     ) *
     // Eau (rivière, étang) : ralentit comme un snare, sans cumul avec lui, le plus fort compte ; pas sur le pont.
     (1 - Math.max(snare ? snare.value : 0, ARENA.water(body.x, body.z) ? WATER_SLOW : 0)) *

@@ -10,6 +10,7 @@ const NATURE = new Color3(0.4, 1, 0.5);
 const HOLY = new Color3(1, 0.88, 0.4);
 const PHYSICAL = new Color3(1, 1, 1);
 const RAGE = new Color3(1, 0.2, 0.15);
+const BLOOD = new Color3(1, 0.09, 0.13);
 
 // Forme de l'effet visuel :
 // - projectile : une sphère lumineuse voyage du lanceur à la cible
@@ -93,6 +94,10 @@ export const ABILITY_FX: Record<string, AbilityFx> = {
   gangrene: { color: NATURE, shape: "melee" },
   armorBreak: { color: PHYSICAL, shape: "melee" },
   rage: { color: RAGE, shape: "pulse" },
+  lacerate: { color: BLOOD, shape: "melee" },
+  bite: { color: BLOOD, shape: "melee" },
+  batSwarm: { color: BLOOD, shape: "pulse" },
+  bloodMoon: { color: BLOOD, shape: "pulse" },
 };
 
 // Bolt of the casters' ranged basic attack, by class (decided on 2026-12-20): yellow for the Priest, violet for the

@@ -1,8 +1,8 @@
 // Lobby of the 3v3 format (see server/src/SkirmishRoom.ts): the camp, among the places bots still hold, the class among
 // those of the format with the abilities one starts with, and a "ready" button (the match starts when every player is
 // ready, or when the countdown ends).
-import { useEffect } from "react";
-import { SKIRMISH_CLASSES, SKIRMISH_DIFFICULTIES, SKIRMISH_TEAM_SIZE, SKILL_STEP, STARTER_ABILITIES, effectiveSkill, getClass, type ClassId } from "@arena/shared";
+import { useEffect, type CSSProperties } from "react";
+import { SKIRMISH_DIFFICULTIES, SKIRMISH_TEAM_SIZE, SKILL_STEP, effectiveSkill, getClass, skirmishClasses, starterAbilities, type ClassId } from "@arena/shared";
 import { audio } from "../audio/AudioManager";
 import { classIcon } from "../classIcons";
 import { UI_SOUNDS } from "../game/commonSounds";
@@ -71,8 +71,8 @@ export function SkirmishLobby() {
         </section>
         <section className="skirmish-step" aria-labelledby="skirmish-class">
           <h2 id="skirmish-class">{t("skirmish.pickClass")}</h2>
-          <div className={`lobby-cards skirmish-cards lobby-cards-camp-${team}`}>
-            {SKIRMISH_CLASSES.map((id) => {
+          <div className={`lobby-cards skirmish-cards lobby-cards-camp-${team}`} style={{ "--classes": skirmishClasses(team).length } as CSSProperties}>
+            {skirmishClasses(team).map((id) => {
               const selected = self?.classId === id;
               return (
                 <div key={id} className={`lobby-card ${selected ? "lobby-card-selected" : ""}`}>
@@ -96,7 +96,7 @@ export function SkirmishLobby() {
                   {!IS_TOUCH && <p className="lobby-class-summary">{classSummary(id)}</p>}
                   <p className="skirmish-starter">{t("skirmish.starter")}</p>
                   <div className="lobby-abilities">
-                    {(STARTER_ABILITIES[id] ?? []).map((abilityId, slot) => (
+                    {starterAbilities(id, team).map((abilityId, slot) => (
                       <LobbyAbility key={abilityId} abilityId={abilityId} slot={slot} chain={[]} />
                     ))}
                   </div>

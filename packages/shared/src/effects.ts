@@ -53,6 +53,11 @@ export type EffectKind =
   | "poisoned"
   | "gangrene"
   | "armorBroken"
+  // The Dusk Blade (3v3): bleeding (value: how many bleeds, one effect per Blade), scattered into bats (nobody touches
+  // her), her damage heals her.
+  | "bleeding"
+  | "batSwarm"
+  | "bloodMoon"
   // Kraken : bonus de dégâts du camp qui l'a achevé.
   | "krakenBlessing"
   // Finale : protection de quelques secondes d'un joueur revenu au pied d'une zone (ni touché, ni frappant).
@@ -102,6 +107,9 @@ export const EFFECTS: Record<EffectKind, { label: string; category: EffectCatego
   sprint: { label: "Sprint", category: "buff" },
   poisoned: { label: "Poison", category: "debuff" },
   gangrene: { label: "Gangrène", category: "debuff" },
+  bleeding: { label: "Saignement", category: "debuff" },
+  batSwarm: { label: "Nuée", category: "buff" },
+  bloodMoon: { label: "Lune de sang", category: "buff" },
   krakenBlessing: { label: "Aura du Kraken", category: "buff" },
   respawnShield: { label: "Protection de retour", category: "immunity" },
   armorBroken: { label: "Armure brisée", category: "debuff" },

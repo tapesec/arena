@@ -50,6 +50,9 @@ export const EFFECTS_EN: Record<EffectKind, string> = {
   arcanePower: "Arcane Power",
   renew: "Renew",
   silenced: "Silence",
+  bleeding: "Bleeding",
+  batSwarm: "Bat Swarm",
+  bloodMoon: "Blood Moon",
   sprint: "Sprint",
   poisoned: "Poison",
   gangrene: "Gangrene",
@@ -240,6 +243,19 @@ export const ABILITIES_EN: Record<string, { name: string; description: string }>
     description:
       "50 damage and a 10 s silence: the target can't cast spells, and its cast is interrupted. Instant melee attack (can be evaded or blocked).",
   },
+  lacerate: {
+    name: "Lacerate",
+    description: "100 damage, and the target bleeds: 150 damage over 6 s. Bleeds stack 3 times, and each Lacerate renews them. Melee technique: strikes at once.",
+  },
+  bite: {
+    name: "Bite",
+    description: "Drinks all your bleeds on the target: for each, 120 damage at once and 120 health back to you. Only on a bleeding target. Melee technique: strikes at once.",
+  },
+  batSwarm: {
+    name: "Bat Swarm",
+    description: "For 1.5 s you scatter into bats: untouchable, faster, freed from slows and roots. Each enemy you pass through bleeds.",
+  },
+  bloodMoon: { name: "Blood Moon", description: "For 6 s, all your damage heals you for half of it, bleeds included, and you run 20% faster." },
   sprint: { name: "Sprint", description: "Doubles run speed for 10 s (doesn't stack with Song of Speed)." },
   poisonBlade: {
     name: "Poisoned Blade",

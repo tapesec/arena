@@ -13,6 +13,7 @@ import type { BoltFx } from "./boltFx";
 import type { CharacterInstance } from "./characterAssets";
 import { BODY_CENTER } from "./codeVisuals";
 import type { FxMark, FxMarks } from "./fxMarks";
+import { BLOOD, BLOOD_PALETTE } from "./bloodFx";
 import type { SpellLight } from "./spellLights";
 
 // The melee of the Guardian and of the Blade in the style of the casters' bolt (direction-artistique-sorts.md), decided
@@ -31,7 +32,7 @@ import type { SpellLight } from "./spellLights";
 // Each gives off its light.
 
 // The abilities it draws whole (SpellEffects.play leaves them out).
-export const MELEE_SPELLS = new Set(["powerStrike", "shieldBash", "charge", "chargeImpact", "backstab", "flankStrike", "poisonBlade", "gangrene", "armorBreak", "kick"]);
+export const MELEE_SPELLS = new Set(["powerStrike", "shieldBash", "charge", "chargeImpact", "backstab", "flankStrike", "poisonBlade", "gangrene", "armorBreak", "kick", "lacerate", "bite"]);
 // The classes whose weapon leaves a trail.
 const MELEE_CLASSES = new Set(["gardien", "lame"]);
 // The basic attack's id in the combat events.
@@ -44,7 +45,12 @@ export const CAMP_EDGES = [Color3.FromHexString("#ffc845"), Color3.FromHexString
 const PALETTE = "acier";
 // The poison of the Blade, in place of the steel, and its palette in BoltFx.
 export const VENOM = new Color3(0.5, 0.95, 0.2);
-const VENOM_PALETTE = "venin";
+type Tone = "steel" | "venom" | "blood";
+const TONES: Record<Tone, { color: Color3; palette: string }> = {
+  steel: { color: STEEL, palette: PALETTE },
+  venom: { color: VENOM, palette: "venin" },
+  blood: { color: BLOOD, palette: BLOOD_PALETTE },
+};
 
 // What it needs of a character (PlayerVisual).
 export interface MeleeActor {
@@ -99,14 +105,15 @@ void main() {
   gl_FragColor = vec4(tone, alpha);
 }`;
 
-type HitKind = "auto" | "heavy" | "bash" | "charge" | "stab" | "poison" | "gangrene" | "kick";
+type HitKind = "auto" | "heavy" | "bash" | "charge" | "stab" | "poison" | "gangrene" | "kick" | "lacerate" | "bite";
 
 interface HitLook {
   burst: number;
   ring: number;
   light: { radius: number; intensity: number };
   stop: number;
-  venom?: boolean;
+  // Drawn in another tone than the steel.
+  tone?: Tone;
   // An upright ring bursts from it towards the target.
   upright?: boolean;
   // The gesture draws back first, fast too: it cannot land before this (s).
@@ -122,8 +129,11 @@ const LOOKS: Record<HitKind, HitLook> = {
   bash: { burst: 1.1, ring: 0, light: { radius: 4.5, intensity: 1.6 }, stop: 0.07, upright: true },
   charge: { burst: 1.8, ring: 5, light: { radius: 6, intensity: 2.2 }, stop: 0.07 },
   stab: { burst: 1.2, ring: 0, light: { radius: 4, intensity: 1.1 }, stop: 0.05, from: 0.44, wait: 0.75 },
-  poison: { burst: 1.2, ring: 0, light: { radius: 4, intensity: 0.8 }, stop: 0.05, venom: true, from: 0.36, wait: 0.75 },
-  gangrene: { burst: 1.4, ring: 3.2, light: { radius: 4.5, intensity: 1 }, stop: 0.06, venom: true, from: 0.25, wait: 0.75 },
+  poison: { burst: 1.2, ring: 0, light: { radius: 4, intensity: 0.8 }, stop: 0.05, tone: "venom", from: 0.36, wait: 0.75 },
+  gangrene: { burst: 1.4, ring: 3.2, light: { radius: 4.5, intensity: 1 }, stop: 0.06, tone: "venom", from: 0.25, wait: 0.75 },
+  // The Dusk Blade's: in blood. (The bite's fangs and ribbons are BloodFx's.)
+  lacerate: { burst: 1.2, ring: 0, light: { radius: 3.5, intensity: 0.45 }, stop: 0.05, tone: "blood", from: 0.3, wait: 0.6 },
+  bite: { burst: 0.8, ring: 3.2, light: { radius: 4, intensity: 0.5 }, stop: 0.07, tone: "blood" },
   kick: { burst: 1, ring: 0, light: { radius: 4, intensity: 1 }, stop: 0.05, upright: true },
 };
 // The techniques struck with the weapon (or the foot), and how long their trail stays longer and fuller (s).
@@ -136,6 +146,8 @@ const TECHNIQUES: Record<string, { kind: HitKind; swing: number }> = {
   gangrene: { kind: "gangrene", swing: 2.6 },
   armorBreak: { kind: "heavy", swing: 1.2 },
   kick: { kind: "kick", swing: 0 },
+  lacerate: { kind: "lacerate", swing: 1 },
+  bite: { kind: "bite", swing: 0.9 },
 };
 // A blow that did not hurt (blocked, dodged, absorbed): a smaller star, no ring, no freeze.
 const SOFT_HIT = 0.5;
@@ -245,7 +257,8 @@ interface Swinger {
   ground: Ribbon | null;
   heavyUntil: number;
   // Its trail is of poison until then.
-  venomUntil: number;
+  // The tone of its trail, until heavyUntil.
+  tone: Tone;
   // It strikes until then: a pair of long blades swings fast in a run too, without a trail.
   strikesUntil: number;
   // Where the body was last frame: the speed of the tip is taken against it (running is not swinging).
@@ -323,7 +336,7 @@ export class MeleeFx {
           run: [],
           ground: null,
           heavyUntil: 0,
-          venomUntil: 0,
+          tone: "steel",
           strikesUntil: 0,
           lastRoot: null,
           camp: actor.camp,
@@ -390,7 +403,7 @@ export class MeleeFx {
     const last = this.lastBlows.get(key);
     const now = performance.now() / 1000;
     // Already landed (a fast contact) a moment ago: the same blow.
-    if (last !== undefined && now - last < SAME_BLOW && kind !== "kick") return;
+    if (last !== undefined && now - last < SAME_BLOW && kind !== "kick" && kind !== "bite") return;
     this.lastBlows.set(key, now);
     this.expect(kind, source, target, hurt);
   }
@@ -408,7 +421,7 @@ export class MeleeFx {
       const { kind, swing } = TECHNIQUES[abilityId];
       swinger.heavyUntil = this.time + swing;
       swinger.strikesUntil = swinger.heavyUntil;
-      swinger.venomUntil = LOOKS[kind].venom ? swinger.heavyUntil : 0;
+      swinger.tone = LOOKS[kind].tone ?? "steel";
     }
   }
 
@@ -417,8 +430,8 @@ export class MeleeFx {
       // One light, of the fastest blade.
       const head = swinger.trails.map(newest).reduce<Sample | undefined>((best, one) => (one && one.strength > (best?.strength ?? 0.3) ? one : best), undefined);
       if (head) {
-        const color = this.time < swinger.venomUntil ? VENOM : STEEL;
-        out.push({ x: head.tip.x, y: head.tip.y, z: head.tip.z, radius: TRAIL_LIGHT.radius, intensity: TRAIL_LIGHT.intensity * head.strength, color });
+        const color = this.toneOf(swinger);
+        out.push({ x: head.tip.x, y: head.tip.y, z: head.tip.z, radius: TRAIL_LIGHT.radius, intensity: TRAIL_LIGHT.intensity * head.strength * (color === BLOOD ? 0.5 : 1), color });
       }
       const run = swinger.run[swinger.run.length - 1];
       if (run && swinger.actor.state.charging) {
@@ -449,6 +462,10 @@ export class MeleeFx {
   }
 
   // --- The blades ---
+
+  private toneOf(swinger: Swinger): Color3 {
+    return this.time < swinger.heavyUntil ? TONES[swinger.tone].color : STEEL;
+  }
 
   private sampleBlades(swinger: Swinger, dt: number) {
     const { blades } = this.weaponsOf(swinger.actor.character!);
@@ -487,7 +504,7 @@ export class MeleeFx {
       samples.push({ base, tip, time: this.time, strength });
       if (samples.length > TRAIL_SAMPLES) samples.shift();
     }
-    trail.ribbon.material.setColor3("color", this.time < swinger.venomUntil ? VENOM : STEEL);
+    trail.ribbon.material.setColor3("color", this.toneOf(swinger));
     this.lay(trail.ribbon, samples);
   }
 
@@ -789,8 +806,8 @@ export class MeleeFx {
     const toCenter = center.subtract(new Vector3(feet.x, center.y, feet.z));
     if (Vector3.Dot(toCenter, incoming) > -0.2) center.subtractInPlace(incoming.scale(0.2 + Math.max(0, Vector3.Dot(toCenter, incoming))));
     const scale = hurt ? look.burst : look.burst * SOFT_HIT;
-    const color = look.venom ? VENOM : STEEL;
-    this.bolts.burst(look.venom ? VENOM_PALETTE : PALETTE, center, incoming, scale);
+    const { color, palette } = TONES[look.tone ?? "steel"];
+    this.bolts.burst(palette, center, incoming, scale);
     if (!hurt) return;
     this.flashes.push({ at: center.clone(), age: 0, ...look.light, color });
     const edge = CAMP_EDGES[striker.camp] ?? STEEL;

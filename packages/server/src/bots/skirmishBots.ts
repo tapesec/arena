@@ -5,10 +5,11 @@
 // rather than save (offense). Each note exists only if the ability behind it is on the bot's bar: a Guardian without
 // Protective Leap cannot save an ally from afar and leans to the attack, a Priest without Light Step stands further
 // back. Levels (see SkirmishBotLevel): the opponents play at the skill of the players they face (skirmishBotLevel).
-import { MELEE_RANGE, getAbility, guardZoneOf, hasLineOfSight, iceWallOf, spellRange } from "@arena/shared";
+import { MELEE_RANGE, drinkBleedsOf, getAbility, guardZoneOf, hasLineOfSight, iceWallOf, spellRange } from "@arena/shared";
 import type { CombatSystem } from "../CombatSystem";
 import type { PlayerRuntime } from "../PlayerRuntime";
 import { BotBrain, HUMAN_ERRORS, WRONG_TARGET_MAX, isMelee } from "./BotBrain";
+import { bleedOf } from "../combat/targeting";
 import type { Pathfinder } from "./Pathfinder";
 import type { TeamReading } from "./skirmishReading";
 
@@ -96,6 +97,14 @@ const CHARGE_DISTANCE_ERROR = 0.3;
 const CHARGE_WRONG_TARGET = 0.35;
 const SHOCKWAVE_OVERREACH = 0.6;
 const BLINK_UNTURNED = 0.5;
+// Blade: how many bleeds make Bite worth it, and what it deals for each; her swarm takes her to a target this far
+// (meters: further she runs first, closer she walks), and out of a fight under this share of her life.
+const BLEEDS_FULL = 3;
+const BITE = drinkBleedsOf(getAbility("bite")) ?? { amount: 120, heal: 120 };
+// Whom she hunts (points; meter: lost for each meter away).
+const PREY = { caster: 30, bleed: 6, weak: 25, focus: 8, kept: 8, meter: 1.2 };
+const SWARM_REACH = { min: 6, max: 15 };
+const SWARM_FLEE_HP = 0.35;
 // Ice Wall: its shape (it starts this far ahead of the feet and runs this long), and the melee enemies it is raised
 // against: between this many meters of the ally they run at (closer, at blows, the wall raised between them parts them;
 // further, there is time).
@@ -155,6 +164,7 @@ export function wallSpot(from: { x: number; z: number }, enemy: { x: number; z: 
 export function createSkirmishBrain(player: PlayerRuntime, combat: CombatSystem, pathfinder: Pathfinder): SkirmishBot {
   if (player.classDef.id === "pretre") return new SkirmishPretre(player, combat, pathfinder);
   if (player.classDef.id === "arcaniste") return new SkirmishArcaniste(player, combat, pathfinder);
+  if (player.classDef.id === "lame") return new SkirmishLame(player, combat, pathfinder);
   return new SkirmishGardien(player, combat, pathfinder);
 }
 
@@ -641,5 +651,109 @@ class SkirmishArcaniste extends SkirmishBot {
       return true;
     }
     return this.tryUse(abilityId, enemy);
+  }
+}
+
+// --- Blade (2026-12-24, the Dusk Blade's bar): makes the team's target bleed, then drinks. Lacerate whenever it is
+// ready; Bite at three bleeds, or sooner to kill, to live, or before the bleeds run dry; the swarm to reach a target
+// or to get out of a fight she is losing; the Blood Moon once at the blows, all the more as she is hurt. ---
+
+class SkirmishLame extends SkirmishBot {
+  // Her prey, noted like her actions: a caster before the front line (at her blows it runs instead of casting), whom
+  // she already bled, whoever is close, weak, or struck by the team. A clumsy one takes whom any clumsy bot would.
+  private prey(): PlayerRuntime | undefined {
+    const usual = this.target();
+    if (this.level.misjudge > 0 && Math.random() < this.level.misjudge) return usual;
+    let best: PlayerRuntime | undefined;
+    let bestNote = -Infinity;
+    for (const foe of this.foes()) {
+      const note =
+        (isMelee(foe) ? 0 : PREY.caster) +
+        PREY.bleed * (bleedOf(this.self, foe)?.value ?? 0) +
+        PREY.weak * (1 - this.hpRatio(foe)) +
+        (foe === usual ? PREY.focus : 0) +
+        (foe.id === this.self.targetId ? PREY.kept : 0) -
+        PREY.meter * this.distanceTo(foe);
+      if (note > bestNote) {
+        best = foe;
+        bestNote = note;
+      }
+    }
+    return best ?? usual;
+  }
+
+  protected decide(urgentOnly: boolean) {
+    const self = this.self;
+    const offense = this.offense;
+    const target = this.prey();
+    const danger = this.danger();
+    const saving = danger && danger.ally !== self ? danger : undefined;
+    const enemies = this.foes();
+    const attackers = (this.reading?.dangerAttackers ?? []).map((id) => this.player_(id)).filter((p): p is PlayerRuntime => !!p && enemies.includes(p));
+    const attacker = saving ? this.nearest(attackers) : undefined;
+    const life = this.hpRatio(self);
+    const beaten = this.combat.now - self.lastMeleeHitAt < STRUCK_FOR || (this.reading?.danger === self.id);
+    const losing = beaten && life < SWARM_FLEE_HP;
+    // Scattered: through the target, or away from the blows (the lower her life, the more: even at SWARM_FLEE_HP).
+    if (self.has("batSwarm")) {
+      return this.choose(
+        [
+          this.outsideZone() && { name: "rentre dans la zone", score: 95, urgent: true, act: () => this.backInside() },
+          { name: "fuit en nuée", score: 80 * (1 - life / (2 * SWARM_FLEE_HP)), urgent: true, act: () => this.flee(enemies) },
+          target && { name: "traverse sa cible en nuée", score: 40, urgent: true, act: () => this.moveTo(target.state, 0.5) },
+        ],
+        urgentOnly,
+      );
+    }
+    const swarm = this.has("batSwarm") && this.isReady("batSwarm");
+    // Whom to bite: the enemy at hand who bleeds the most.
+    const bitten = this.has("bite") && this.isReady("bite") ? this.mostBleeding(enemies) : undefined;
+    const contact = !!target && this.distanceTo(target) <= MELEE_RANGE;
+    const moon = this.has("bloodMoon") && this.isReady("bloodMoon") && contact && !self.has("root");
+    const pest = this.elemental(ELEMENTAL_WALK);
+    const stray = this.strayed();
+    const gap = target ? this.distanceTo(target) : Infinity;
+    this.choose(
+      [
+        this.outsideZone() && { name: "rentre dans la zone", score: 95, urgent: true, act: () => this.backInside() },
+        swarm && losing && { name: "s'échappe en nuée", score: 88, urgent: true, act: () => this.tryUse("batSwarm") },
+        bitten && { name: "mord", score: this.biteScore(bitten, life), act: () => this.tryUse("bite", bitten) },
+        moon && { name: "appelle la Lune de sang", score: 50 + 25 * offense + 20 * (1 - life), act: () => this.tryUse("bloodMoon") },
+        // (Rooted away from her target: the swarm frees her.)
+        swarm && target && gap >= (self.has("root") ? MELEE_RANGE : SWARM_REACH.min) && gap <= SWARM_REACH.max && { name: "fond sur la cible en nuée", score: 48 + 40 * offense, act: () => this.tryUse("batSwarm") },
+        pest && { name: "écrase un élémentaire", score: 44 + 20 * pest.threat, act: () => {
+            this.meleeAttack(pest.imp);
+            return true;
+          } },
+        attacker && { name: "frappe qui tue un allié", score: 38 + 40 * saving!.urgency, act: () => this.fight(attacker) },
+        target && { name: "attaque la cible commune", score: 47 + 40 * offense, act: () => this.fight(target) },
+        stray && { name: "rejoint son équipe", score: 20, act: () => this.moveTo(stray.state, 4) },
+        { name: "avance", score: 10, act: () => this.advance() },
+      ],
+      urgentOnly,
+    );
+  }
+
+  private mostBleeding(enemies: PlayerRuntime[]): PlayerRuntime | undefined {
+    const bleeds = (e: PlayerRuntime) => bleedOf(this.self, e)?.value ?? 0;
+    return enemies.filter((e) => bleeds(e) > 0 && this.distanceTo(e) <= MELEE_RANGE).sort((a, b) => bleeds(b) - bleeds(a) || a.state.hp - b.state.hp)[0];
+  }
+
+  // Worth it when full, when it kills, when she needs the life it gives, or just before the bleeds end.
+  private biteScore(enemy: PlayerRuntime, life: number): number {
+    const bleed = bleedOf(this.self, enemy)!;
+    if (enemy.state.hp <= bleed.value * BITE.amount) return 94;
+    if (bleed.value >= BLEEDS_FULL) return 90;
+    const missing = this.self.state.maxHp - this.self.state.hp;
+    if (bleed.value >= 2 && (bleed.remaining < 1 || (life < 0.4 && missing >= bleed.value * BITE.heal))) return 88;
+    return 5;
+  }
+
+  // In contact: the weapon, and Lacerate whenever it is ready.
+  private fight(enemy: PlayerRuntime): boolean {
+    this.meleeAttack(enemy);
+    if (this.distanceTo(enemy) > MELEE_RANGE || this.self.state.queuedAbility) return true;
+    this.tryUse("lacerate", enemy);
+    return true;
   }
 }

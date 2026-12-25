@@ -1,6 +1,7 @@
 import {
   normalizeAngle,
   ARMOR_BREAK_BONUS,
+  BLOOD_MOON_LEECH,
   CHARGE_MAX_DURATION,
   CHARGE_SPEED_MULTIPLIER,
   CRIT_CHANCE,
@@ -75,7 +76,7 @@ import {
 } from "@arena/shared";
 import { initVitals, type ActiveEffect, type ForcedMove, type PlayerRuntime } from "./PlayerRuntime";
 import { addEffect, removeEffect } from "./combat/effectStore";
-import { affectedBy, areEnemies, areaCenter, pickTarget, shieldError, spawnShielded, validateTarget } from "./combat/targeting";
+import { affectedBy, areEnemies, areaCenter, bleedOf, pickTarget, shieldError, spawnShielded, validateTarget } from "./combat/targeting";
 import { comboError, dexterityFactor, hastenCooldowns, isSong, powerFactor, splitHealShares, stopsSong, withFalloff } from "./combat/rules";
 
 // Ce dont le système de combat a besoin pour communiquer avec les clients.
@@ -311,7 +312,6 @@ export class CombatSystem {
     // refused (the last press wins).
     if (this.waitsForGlobal(caster, ability)) {
       caster.queuedAfterGlobal = pressed.id;
-      caster.queuedAfterGlobalAt = this.time;
       caster.queuedAim = aim;
       return;
     }
@@ -397,8 +397,8 @@ export class CombatSystem {
       if (!p.alive || !p.queuedAfterGlobal || this.time < p.globalReadyAt) continue;
       const queued = p.queuedAfterGlobal;
       p.queuedAfterGlobal = "";
-      // A press from before a death is forgotten.
-      if (this.time - p.queuedAfterGlobalAt <= this.globalCooldown + 0.2) this.useAbility(p.id, queued, true, p.queuedAim);
+      // A press from before a death is forgotten (the cooldown it waited for ended long ago).
+      if (this.time - p.globalReadyAt <= 0.2) this.useAbility(p.id, queued, true, p.queuedAim);
     }
     for (const p of alive) {
       this.updateMovement(p, dt);
@@ -407,6 +407,7 @@ export class CombatSystem {
       if (hastened || p.cooldownsHastened) this.resyncCooldowns(p, !hastened);
       p.cooldownsHastened = hastened;
     }
+    for (const p of alive) if (p.alive) this.updateSwarm(p);
     this.resolvePending();
     // Les actions sont résolues après tous les déplacements, sur des positions à jour.
     for (const p of alive) {
@@ -838,6 +839,37 @@ export class CombatSystem {
     return this.avoidMelee(source, target, abilityId);
   }
 
+  // One more bleed of the source on the target: the duration of all of them starts again, without losing the part of a
+  // second already run towards the next tick.
+  private bleed(source: PlayerRuntime, target: PlayerRuntime, bleed: { amount: number; duration: number; stacks: number }, abilityId: string) {
+    if (!target.alive) return;
+    const running = bleedOf(source, target);
+    const count = Math.min(bleed.stacks, (running?.value ?? 0) + 1);
+    const begun = running?.ticks ? Math.max(0, Math.min(DOT_INTERVAL - 1e-3, running.duration - running.remaining - running.ticks.done * DOT_INTERVAL)) : 0;
+    const total = Math.round(bleed.duration / DOT_INTERVAL);
+    const effect = addEffect(target, "bleeding", bleed.duration, source.id, { value: count, perSource: true });
+    effect.remaining -= begun;
+    effect.ticks = { abilityId, done: 0, total, kind: "damage", amount: (bleed.amount / total) * count };
+    this.emit({ kind: "debuff", sourceId: source.id, targetId: target.id, abilityId, detail: "bleeding" });
+  }
+
+  // Scattered into bats: each enemy on the way bleeds, once. Not a blow: neither dodged nor blocked.
+  private updateSwarm(player: PlayerRuntime) {
+    const swarm = player.swarm;
+    if (!swarm) return;
+    if (!player.has("batSwarm")) {
+      player.swarm = null;
+      return;
+    }
+    for (const enemy of this.players.values()) {
+      if (!enemy.alive || !this.areEnemies(player, enemy) || swarm.bled.has(enemy.id)) continue;
+      if (distance(player.state, enemy.state) > swarm.effect.radius || spawnShielded(player, enemy) || !hasLineOfSight(player.state, enemy.state)) continue;
+      swarm.bled.add(enemy.id);
+      enemy.lastEngagedAt = this.time;
+      this.bleed(player, enemy, swarm.effect.bleed, swarm.abilityId);
+    }
+  }
+
   private applyEffect(
     caster: PlayerRuntime,
     ability: AbilityDef,
@@ -860,6 +892,28 @@ export class CombatSystem {
         if (effect.effect === "poisoned") this.emit({ kind: "debuff", sourceId: caster.id, targetId: target.id, abilityId: ability.id, detail: "poisoned" });
         break;
       }
+      case "bleed":
+        this.bleed(caster, target, effect, ability.id);
+        break;
+      case "drinkBleeds": {
+        const bleed = bleedOf(caster, target);
+        if (!bleed) break;
+        const count = bleed.value;
+        removeEffect(target, bleed);
+        this.dealDamage(caster, target, effect.amount * count, ability.id, { melee: true, avoidanceDone });
+        if (caster.alive) this.restoreHp(caster, caster, effect.heal * count, ability.id);
+        break;
+      }
+      case "batSwarm":
+        // Out of what holds her; nothing else until she is whole again (the global cooldown lasts as long: what is
+        // pressed at the end waits for it).
+        for (const active of [...caster.effects]) if (MOBILITY_EFFECTS.includes(active.kind)) removeEffect(caster, active);
+        addEffect(caster, "batSwarm", effect.duration, caster.id);
+        caster.swarm = { bled: new Set(), effect, abilityId: ability.id };
+        caster.globalReadyAt = Math.max(caster.globalReadyAt, this.time + effect.duration);
+        caster.swingTimer = Math.max(caster.swingTimer, effect.duration);
+        this.sendSharedCooldowns(caster);
+        break;
       case "silence":
         // Contrôle physique quand il vient d'une compétence physique (Coup de pied) : le Cri de ralliement n'en
         // protège pas. Ni immunité ensuite, ni cassé par les dégâts ; relancé, il repart de sa durée.
@@ -1253,6 +1307,11 @@ export class CombatSystem {
     if (killed && enemy) credited.stats.kills++;
     this.emit({ kind: "damage", sourceId: source.id, targetId: target.id, abilityId, amount, crit, killed, ...((dot || shared) && { dot: true }), ...(melee && { melee }) });
 
+    // Blood Moon: half of what she really takes comes back to her.
+    if (source !== target && source.alive && source.has("bloodMoon") && source.state.hp < source.state.maxHp && hpBefore > state.hp) {
+      this.restoreHp(source, source, (hpBefore - state.hp) * BLOOD_MOON_LEECH, "bloodMoon");
+    }
+
     if (killed) {
       this.handleDeath(target);
       // A summoned unit dies without an announcement.
@@ -1470,6 +1529,7 @@ export class CombatSystem {
     this.clearCombo(player);
     this.stopCharge(player);
     this.endForced(player);
+    player.swarm = null;
     player.droppedWeapons = null;
     this.endCast(player);
     for (const effect of [...player.effects]) removeEffect(player, effect);
@@ -1510,7 +1570,7 @@ export class CombatSystem {
       if (ticks.kind === "heal") {
         // Un tic qui ne soigne rien (cible pleine) n'est pas annoncé : pas de « +0 » flottant ni de voix.
         if (player.state.hp < player.state.maxHp) this.heal(source, player, effect.value, ticks.abilityId);
-      } else this.dealDamage(source, player, effect.value, ticks.abilityId, { dot: true });
+      } else this.dealDamage(source, player, ticks.amount ?? effect.value, ticks.abilityId, { dot: true });
     }
   }
 
@@ -1825,6 +1885,9 @@ export class CombatSystem {
       if (player.charge) this.stopCharge(player);
       this.endForced(player);
       player.state.song = "";
+      // (Effects no longer run out during the pause: the Blade would stay a flock of bats.)
+      for (const effect of [...player.effects]) if (effect.kind === "batSwarm") removeEffect(player, effect);
+      player.swarm = null;
     }
     this.pending = [];
   }

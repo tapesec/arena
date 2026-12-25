@@ -1,4 +1,4 @@
-import { NO_INPUT, emptyStats, isIncapacitated, movesBody, type ClassDef, type EffectKind, type ForcedMoveKind, type MoveInput, type Position } from "@arena/shared";
+import { NO_INPUT, emptyStats, isIncapacitated, movesBody, type AbilityEffect, type ClassDef, type EffectKind, type ForcedMoveKind, type MoveInput, type Position } from "@arena/shared";
 import type { EffectState, PlayerState } from "./state";
 
 export interface ActiveEffect {
@@ -15,7 +15,8 @@ export interface ActiveEffect {
   magic: boolean;
   // Dégâts ou soin sur la durée (Brûlure, Renouveau) : compétence d'origine, tics déjà faits et nombre total, dégâts
   // ou soin ; value = montant par tic.
-  ticks?: { abilityId: string; done: number; total: number; kind: "damage" | "heal" };
+  // amount: what a tick deals, when value says something else (the number of bleeds).
+  ticks?: { abilityId: string; done: number; total: number; kind: "damage" | "heal"; amount?: number };
   // Copie synchronisée vers les clients.
   view: EffectState;
 }
@@ -68,7 +69,6 @@ export class PlayerRuntime {
   globalReadyAt = 0;
   // Ability pressed during the global cooldown, used as soon as it ends (the last press wins).
   queuedAfterGlobal = "";
-  queuedAfterGlobalAt = 0;
   // The direction (radians, like facing) of an aimed ability pressed during the global cooldown, and that of the
   // last aimed ability used (what its effects follow at their release, see AbilityDef.aimed).
   queuedAim: number | null = null;
@@ -96,6 +96,8 @@ export class PlayerRuntime {
   lastMeleeAttackerId: string | null = null;
   // Le stick fait avancer le personnage vers sa cible pendant ce tick.
   stickMoving = false;
+  // Scattered into bats (the Dusk Blade): the enemies already made to bleed on the way, and how it does.
+  swarm: { bled: Set<string>; effect: Extract<AbilityEffect, { type: "batSwarm" }>; abilityId: string } | null = null;
   // Charge en cours : cible, temps écoulé, temps passé bloqué, dégâts et stun à l'arrivée.
   charge: { targetId: string; elapsed: number; stuck: number; damage: number; stun: number } | null = null;
   // Forced movement in progress (see ForcedMove), null: none.

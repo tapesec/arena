@@ -159,7 +159,8 @@ export class GameAudio {
       }
       case "heal":
         // Un soin qui ne rend rien (cible pleine, touchée par le Soin de groupe) ne fait pas soupirer.
-        if (event.amount !== 0) this.healed(target);
+        // (Nor the Blood Moon, that heals at each blow.)
+        if (event.amount !== 0 && event.abilityId !== "bloodMoon") this.healed(target);
         break;
       case "blocked":
         this.playCues([{ sound: BLOCK_SOUND }], position, melee ? HIT_DELAY : 0);

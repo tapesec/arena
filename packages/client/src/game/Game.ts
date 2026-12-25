@@ -1321,6 +1321,7 @@ export class Game {
       this.spellEffects.holy.onCombat(event, this.players.get(event.sourceId), this.players.get(event.targetId));
       this.spellEffects.melee.onCombat(event, this.players.get(event.sourceId), this.players.get(event.targetId));
       this.spellEffects.guard.onCombat(event, this.players.get(event.sourceId), this.players.get(event.targetId), (id) => this.players.get(id));
+      this.spellEffects.blood.onCombat(event, this.players.get(event.sourceId), this.players.get(event.targetId));
       this.playReaction(event);
       // La bulle de l'Arcaniste absorbe un coup : elle éclate. A Divine Shield only bursts once used up.
       if (event.kind === "absorbed" && event.detail !== "shield") {
@@ -1458,6 +1459,7 @@ export class Game {
       this.spellEffects.fireball.onAbility(event.abilityId, casterPlayer, targetPlayer);
       this.spellEffects.melee.onAbility(event.abilityId, casterPlayer, targetPlayer);
       this.spellEffects.guard.onAbility(event.abilityId, casterPlayer);
+      this.spellEffects.blood.onAbility(event.abilityId, casterPlayer);
       if (event.abilityId === "chargeImpact" && casterPlayer) this.sandDust.chargeEnd(casterPlayer, this.sandAt());
       this.gameAudio.onAbility(event.abilityId, this.players.get(event.casterId), this.players.get(event.targetId));
     });
@@ -2163,6 +2165,7 @@ export class Game {
     this.spellEffects.fireball.update(dt, this.players.values());
     this.spellEffects.melee.update(dt, this.players.values());
     this.spellEffects.guard.update(dt, this.players.values());
+    this.spellEffects.blood.update(dt, this.players.values());
     // Les effets d'état réglés d'abord : ils décident si les particules d'état du code sont jouées.
     this.spellEffects.targets.update(dt, this.players, this.self?.state.team ?? null);
     this.spellEffects.statuses.update(dt, this.players.values(), this.self?.state.team ?? null);

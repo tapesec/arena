@@ -43,6 +43,10 @@ kick ← delapouite/high-kick
 sprint ← lorc/sprint
 poisonBlade ← lorc/dripping-blade
 gangrene ← lorc/virus
+lacerate ← lorc/ragged-wound
+bite ← lorc/bestial-fangs
+batSwarm ← delapouite/moon-bats (ses deux chauves-souris, sans la lune, trois fois)
+bloodMoon ← delapouite/moon-bats (son croissant) + lorc/drop
 armorBreak ← delapouite/armor-downgrade
 batteringRam ← delapouite/ram-profile
 chainPull ← lorc/meat-hook

@@ -175,6 +175,21 @@ Même système que le Gardien, à la place des anciens croissants lumineux (reti
 - L'impact attend le vrai coup (`from` dans `LOOKS`) : la mise en garde est rapide aussi et le faisait partir trop tôt.
 - Pas repris : les effets qui durent (poison sur la cible, Rage, Évasion).
 
+## Le sang de la Lame du Crépuscule (2026-12-24, `bloodFx.ts`)
+
+Rouge sang (`BLOOD`, palette `sang`), aplats et lueur, aucun système de particules. Tout, sauf les chauves-souris, tient
+dans **un seul maillage** (un carré répété, sa forme choisie par exemplaire dans le shader) : un seul appel de dessin.
+
+- **Saignement** : une **entaille lumineuse par saignement** en travers du buste (1, 2 ou 3 : on compte d'un coup d'œil), face à
+  la caméra. À chaque battement elles flambent, des gouttes plates tombent et laissent de petites taches qui s'effacent en 2,6 s.
+  Dessinées 1,1 m vers la caméra : au même endroit à l'écran, mais hors du corps, montures comprises.
+- **Morsure** : deux rangées de crocs, cernés de sombre, claquent sur la proie ; un ruban rouge par saignement bu revient à la Lame.
+- **Nuée** : le personnage disparaît, 26 chauves-souris noires au bord de la couleur du camp tournent autour de sa place
+  (battement d'ailes dans le shader).
+- **Lune de sang** : une lune rouge se lève derrière elle un instant, puis un anneau reste à ses pieds, centre transparent. Un ruban
+  fin revient vers elle quand elle blesse.
+- **Lumières** : faibles. Le rouge sature vite le sable orangé ; les premiers réglages, deux fois plus forts, le noyaient.
+
 ## La Garde (2026-12-20, `guardFx.ts`)
 
 Nouvelle règle le même jour : une zone de 8 m autour du Gardien (4 m au premier jet) pendant 5 s, où tous les coups au corps à corps sur

@@ -37,6 +37,8 @@ export interface EffectFrame {
   // Celui qui l'a posé : identifiant (clé d'affichage, un Renouveau par Prêtre) et nom (infobulle).
   sourceId: string;
   source: string;
+  // How many of them (bleeds), for the number on the icon.
+  count?: number;
 }
 
 interface UnitFrame {
@@ -49,6 +51,7 @@ interface UnitFrame {
 }
 
 export interface SelfFrame extends UnitFrame {
+  id: string;
   classId: ClassId | "";
   attacking: boolean;
   // Chant du Barde en cours (id de la compétence, "" si aucun).
@@ -570,5 +573,6 @@ export const useHudStore = create<HudState>((set) => ({
 
 // The class as the local player plays it: in the 3v3 format its bar holds only what the player has (see skirmishClass).
 export function playedClass(classId: string): ClassDef | undefined {
-  return useHudStore.getState().skirmish && isSkirmishClass(classId) ? skirmishClass(classId) : getClass(classId);
+  const team = useHudStore.getState().match?.team ?? 0;
+  return useHudStore.getState().skirmish && isSkirmishClass(classId, team) ? skirmishClass(classId, team) : getClass(classId);
 }

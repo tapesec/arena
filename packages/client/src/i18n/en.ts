@@ -419,6 +419,8 @@ export const en = {
   "error.tooClose": "Target too close",
   "error.noLineOfSight": "Target not in line of sight",
   "error.spawnProtected": "Protected start zone: nothing crosses its edge",
+  "error.needBleed": "Your target isn't bleeding: land a Lacerate first",
+  "error.scattered": "Your target has scattered into bats",
   "error.respawnProtected": "Respawn protection: no one hits or gets hit",
   "error.notFacing": "You must face your target",
   "error.needBack": "You must be behind your target",
