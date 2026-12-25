@@ -9,9 +9,9 @@
 - PR #93 (`recette-personnages.md`, contrôle automatique `scripts/check-character.mjs`) : fusionnée et en ligne.
 - PR #94 (les deux Lames, et celle du Crépuscule jouable en 3v3) : fusionnée et en ligne le 2026-12-25.
 - PR #95 (Lame de l'Aube, bots qui alternent entre les 4 classes, frappes pures à 2 s) : fusionnée et en ligne le 2026-12-25.
-- PR #96 (l'Ombrelle renvoie les dégâts et les projectiles, voir `gdd-3v3.md`) : fusionnée le 2026-12-25.
-- Branche **`bite-cooldown`** (PR ouverte le 2026-12-25, mise en ligne à la fusion) : Morsure à 6 s de recharge au lieu de 10. Les gradins du 3v3 (essai) sont à part,
-  branche `stands-items`.
+- PR #96 (l'Ombrelle renvoie les dégâts et les projectiles) et PR #97 (Morsure à 6 s) : fusionnées et en ligne le 2026-12-25.
+- Branche `class-recipe` (PR ouverte et fusionnée le 2026-12-25, documents et outils seulement) : `recette-classes.md`, `scripts/film-ability.mts`, essais de chiffres dans
+  `balance-skirmish-teams.mts`. Les gradins du 3v3 (essai) sont à part, branche `stands-items`.
 - **Assets** : CDN de production à jour (2026-12-25, 299 fichiers) ; bucket de développement au 2026-12-24
   (`npm run assets:push` à passer pour les nouveaux sons).
 - Serveurs de dev : `npm run dev:server` (2567) et `npm run dev:client` (5173). Labo des sorts :
@@ -19,7 +19,8 @@
 - Tests : serveur 378, client 174, shared 42 (`npm test -w packages/<paquet>`).
 - Calibrage des bots du 3v3 : `npx tsx scripts/calibrate-skirmish-bots.mts <niveau> [matchs] [niveau adverse]`
   (20 matchs au moins par mesure, sinon c'est surtout du hasard). Équilibre entre deux compositions :
-  `npx tsx scripts/balance-skirmish-teams.mts <aube> <crépuscule> [matchs]`.
+  `npx tsx scripts/balance-skirmish-teams.mts <aube> <crépuscule> [matchs] [chiffres à essayer]`. Filmer une compétence dans un vrai
+  match : `npx tsx scripts/film-ability.mts <classe> <0|1> <compétences>`.
 
 ## Où lire quoi
 
@@ -28,6 +29,8 @@
 | Règles du projet (Terraform, revue, conventions) | `CLAUDE.md` |
 | Mode 3v3 : construit, décidé, proposé, ouvert | `gdd-3v3.md` |
 | 8v8 et ce qui est commun aux modes | `gdd.md` |
+| Fabriquer un personnage (image, modèle, arme, poses) | `recette-personnages.md` |
+| Fabriquer une classe jouable (compétences, bots, effets, équilibrage) | `recette-classes.md` |
 | DA des sorts (méthode, briques, vidéos Candellum et PoE2) | `direction-artistique-sorts.md` |
 | DA des personnages, planches dans `~/devProject/tripo-out/` | `direction-artistique.md` |
 | Mise en ligne, assets, mesure des performances 3v3 contre 8v8 | `deploy/README.md` |
@@ -124,7 +127,11 @@
 - **Catalogue du Gardien** : avant qu'il soit jouable, reconstruire les bibliothèques d'animations
   (`node scripts/build-assets.mjs --animations`) et publier les assets.
 - **Cadres de l'équipe adverse** (trois portraits ciblables) : proposé, non tranché.
-- **Barde** : pas encore dans le 3v3 ; **Lame** : au Crépuscule seulement.
+- **Barde** : pas encore dans le 3v3, personnage à refaire dans les deux camps. **Gardien, Prêtre, Arcaniste** : mêmes compétences dans
+  les deux camps, contrairement à la Lame. Voir `recette-classes.md`, « Où on en est ».
+- **À surveiller, Lames** : la Nuée toutes les 10 s ; un saignement brise la Nova de givre d'un allié ; l'Aube devant le Crépuscule entre
+  bots (59 %) ; les bots frappent dans l'Ombrelle ouverte (leur apprendre à se retenir : proposé). Jamais vus à l'écran : le retour des boules
+  d'élémentaires, la nouvelle icône d'Ombrelle en jeu.
 
 **Sorts et animations**
 - Les **sons de la Boule de feu** ne sont pas recalés sur le nouveau geste.

@@ -2,7 +2,7 @@
 
 La marche à suivre complète, de l'idée au personnage en jeu, telle qu'elle a servi pour les Ombres et les Nuées
 (2026-12-23 et 24). Le **style** est dans `direction-artistique.md`, les **effets de sorts** dans
-`direction-artistique-sorts.md` ; ici, la **méthode**. À tenir à jour à chaque personnage.
+`direction-artistique-sorts.md`, les **compétences, bots et équilibrage** dans `recette-classes.md` ; ici, la **méthode**. À tenir à jour à chaque personnage.
 
 ## L'essentiel
 
@@ -37,7 +37,8 @@ La caméra du jeu regarde d'en haut (46° de la verticale), de loin. Un personna
   | Gardien | épaules, avant-bras, mains, arme | taille | écart des épaules 27 à 31 % de la hauteur |
   | Arcaniste | coiffe (chapeau, cheveux), bas du manteau, bâton | épaules, taille | épaules 10 à 12 % ; coiffe large de 27 à 41 % |
   | Prêtre | tête, col, mains | jambes, courtes | épaules jusqu'à 46 % ; hanches à 31 % de la hauteur |
-  | Lame, Barde | à refaire dans ce style | | épaules 21 à 25 %, tête large de 24 % |
+  | Lame | cheveux ou coiffe, armes (deux) | taille, bras, jambes | Aube 2,02 m (porcelaine), Crépuscule 2 m ; voir `direction-artistique.md` |
+  | Barde | à refaire dans ce style | | ancien modèle : épaules 21 à 25 %, tête large de 24 % |
 
   (Épaules : distance entre les deux articulations, sans l'armure. Mesuré le 2026-12-24.)
 - **Mains et armes** plus grosses que nature pour tous, d'environ 40 %.
@@ -137,6 +138,8 @@ sombres). À régler de jour **et** de nuit, à côté des autres.
 
 Un personnage ne reçoit que les animations que sa classe joue (`classClips` dans `characterAssets.ts`) : un nouveau geste passe par
 `CLASS_ANIMATIONS` ou par le réglage du labo, sinon il manque en jeu (test « animation catalog »).
+Un clip du catalogue qui n'a encore jamais servi doit aussi entrer dans les fichiers du jeu : `node scripts/build-assets.mjs --animations`,
+puis `deploy-assets` à la publication. Aucun test ne le signale : regarder le geste en jeu.
 
 **Le visage vers le haut** est automatique au repos et en déplacement (`lookUp.ts`) : buste +6°, tête +14° de plus, les bras gardant leur angle.
 `LOOK_UPS` pour un modèle qui en demande plus (24° pour la tête de l'ermite, basse sur sa barbe), et `always: true` pour l'avoir aussi pendant les sorts.

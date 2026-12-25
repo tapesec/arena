@@ -2,15 +2,35 @@
 // each camp, and prints the rounds won, their length, and per class the damage and healing of a round and how often it
 // is alive at the end. Under a hundred rounds is mostly noise (about 5 points either way at 400).
 //
-//   npx tsx scripts/balance-skirmish-teams.mts <dawn classes> <dusk classes> [matches=20]
+//   npx tsx scripts/balance-skirmish-teams.mts <dawn classes> <dusk classes> [matches=20] [changes]
 //   npx tsx scripts/balance-skirmish-teams.mts gardien,pretre,arcaniste lame,pretre,arcaniste 40
-import { ROUND_RUNNING } from "../packages/shared/src/index";
-import { SkirmishRoom } from "../packages/server/src/SkirmishRoom";
+//
+// changes: numbers to try without touching the code, as JSON by ability (effects by their rank):
+//   npx tsx scripts/balance-skirmish-teams.mts gardien,pretre,arcaniste lame,pretre,arcaniste 28 '{"bite":{"cooldown":8,"effects":{"0":{"amount":100}}}}'
+// (Set before the bots are loaded: they read some numbers once, as they start. A bleed is written twice, in lacerate
+// and in batSwarm: change both.) Several runs of 28 matches at the same
+// time make a reliable measure in well under a minute.
+import { ABILITIES, ROUND_RUNNING, isSkirmishClass } from "../packages/shared/src/index";
+
+type Changes = { [key: string]: Changes | number };
+function change(target: Record<string, unknown>, changes: Changes, path = "") {
+  for (const [key, value] of Object.entries(changes)) {
+    if (!(key in target)) throw new Error(`nothing called ${path}${key}`);
+    if (typeof value === "object") change(target[key] as Record<string, unknown>, value, `${path}${key}.`);
+    else target[key] = value;
+  }
+}
+change(ABILITIES as unknown as Record<string, unknown>, JSON.parse(process.argv[5] ?? "{}"));
+const { SkirmishRoom } = await import("../packages/server/src/SkirmishRoom");
 
 const DT = 1 / 20;
 const teams = [process.argv[2], process.argv[3]].map((list) => (list ?? "").split(","));
 const games = Number(process.argv[4] ?? 20);
-if (teams.some((t) => t.length !== 3)) throw new Error("usage: balance-skirmish-teams.mts <class,class,class> <class,class,class> [matches]");
+if (teams.some((t) => t.length !== 3) || !Number.isInteger(games)) throw new Error("usage: balance-skirmish-teams.mts <class,class,class> <class,class,class> [matches] [changes]");
+// (The room would play a Guardian in its place, without a word.)
+teams.forEach((team, camp) => team.forEach((id) => {
+  if (!isSkirmishClass(id, camp)) throw new Error(`${id} is not played in 3v3 in camp ${camp} (see SKIRMISH_CLASSES)`);
+}));
 
 const rounds = [0, 0, 0];
 let seconds = 0;

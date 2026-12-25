@@ -15,7 +15,7 @@ En vue de dessus, en pleine mêlée, un joueur doit savoir **qui est quoi** et *
 - Palette limitée à 3 ou 4 couleurs par personnage.
 - Équipement surdimensionné et lisible (casques, épaulières, chapeaux, cols).
 - Proportions **exagérées selon la classe** depuis le 2026-12-23 (voir `recette-personnages.md`, § 1). Celles d'avant, encore
-  celles du Barde et de la Lame, étaient les mêmes pour tous :
+  celles du Barde, étaient les mêmes pour tous :
   - jambes courtes, environ un tiers de la hauteur (entrejambe vers 63 % depuis le haut de la tête) ;
   - mains et bottes un peu grosses, tête un peu grosse mais pas « chibi » ;
   - personnages jeunes (ados ou jeunes adultes) côté camp 1.
@@ -38,9 +38,9 @@ Deux personnages de classes différentes ne doivent pas avoir la même silhouett
 
 | | Camp 1 | Camp 2 |
 |---|---|---|
-| Peuple | Les **Nuées** (cheveux de nuage) ; Barde et Lame encore humains | Les **Ombres** (peau bleu-noir, yeux ronds lumineux) ; Barde et Lame encore gobelins et diablotin |
+| Peuple | Les **Nuées** (cheveux de nuage) ; Lame de porcelaine ; Barde encore humain | Les **Ombres** (peau bleu-noir, yeux ronds lumineux) ; Barde encore diablotin |
 | Ton | Jeune, héroïque, avenant | Sauvage, inquiétant, rusé |
-| Couleurs | Franches et nobles : bleu, violet, rouge, crème, or | Sourdes et sauvages : peaux vertes ou violettes, os, fourrure, vert mousse, sarcelle, cuir sombre |
+| Couleurs | Franches et nobles : bleu, violet, rouge, crème, or | Peau bleu-noir mate, une couleur de lumière par classe. (Peaux vertes, os et fourrure : l'ancien style, gardé pour les spectateurs.) |
 
 Casting actuel :
 
@@ -48,7 +48,7 @@ Casting actuel :
 |---|---|---|
 | Gardien | **Nuée** : trapu, crinière et barbe de cumulus dorés | **Ombre** : colosse à crête blanche, lune noire |
 | Arcaniste | **Nuée** : élancée, chignon de nuage mauve, bâton planétaire | **Ombre** : élancée, grand chapeau à éclipse violette |
-| Lame | Ado au chapeau à plume, foulard rouge, tunique violette | Gobelin au casque cabossé, cuir et capuche-écharpe |
+| Lame | Porcelaine fêlée d'or, chapeau conique, jupe plissée vermillon, deux parapluies de papier huilé | **Ombre** : femme à longue queue-de-cheval rouge lumineuse, deux sabres courbes |
 | Prêtre | **Nuée** : vieil ermite sur son âne couleur de nuit | **Ombre** : trapu, lune sarcelle sur le dos |
 | Barde | Ado blond, tunique crème brodée de vert, écharpe rouge | Diablotin violet à capuche sarcelle, petites ailes repliées |
 
@@ -80,7 +80,7 @@ Palette : bleu roi, violet, rouge, crème, or, bruns chauds. Ton : avenant, soig
 
 ### Peuples du Crépuscule
 
-Deux familles se partagent les gradins : les **peuples de la nuit**, qui donnent au camp ses couleurs (bleu nuit, indigo, violet sombre, ardoise, argent, blanc lunaire, quelques touches cyan lumineuses), et les **peuples sauvages**, ceux des combattants (peaux vertes, os, fourrure, vert mousse, cuir sombre, rouge terne). Ton : étrange, calme, un peu inquiétant.
+Deux familles se partagent les gradins : les **peuples de la nuit**, qui donnent au camp ses couleurs (bleu nuit, indigo, violet sombre, ardoise, argent, blanc lunaire, quelques touches cyan lumineuses), et les **peuples sauvages**, ceux des anciens combattants (peaux vertes, os, fourrure, vert mousse, cuir sombre, rouge terne). Ton : étrange, calme, un peu inquiétant.
 
 | Peuple | Famille | Description |
 |---|---|---|
@@ -90,8 +90,8 @@ Deux familles se partagent les gradins : les **peuples de la nuit**, qui donnent
 | **Ombres** (nouveau) | Nuit | Ombres vivantes : larges et lourds, peau noir-bleu mate et lisse, pour tout visage deux yeux ronds cyan lumineux. Tunique d'ouvrier ardoise et ceinture, très simples. |
 | **Mycéliens** (nouveau) | Sauvage | Peuple champignon : petits et trapus, large chapeau de champignon tacheté en guise de sommet de tête, peau pâle, tout petits yeux sombres. Tunique de toile de sac. |
 | **Ogres** (nouveau) | Sauvage | Énormes et gras, peau vert mousse, petites défenses, gros ventre rond. Gilet de fourrure rapiécé et pantalon court. |
-| **Gobelins** | Sauvage | Le peuple de la Lame et du Prêtre du Crépuscule. Gobeline en robe rapiécée et foulard ; enfant minuscule aux oreilles trop grandes, tunique trop grande. |
-| **Barbares** | Sauvage | Humains du Crépuscule, le peuple du Gardien. Costauds, tresses rousses, col de fourrure, kilt de laine. |
+| **Gobelins** | Sauvage | Spectateurs seulement (les combattants sont des Ombres). Gobeline en robe rapiécée et foulard ; enfant minuscule aux oreilles trop grandes, tunique trop grande. |
+| **Barbares** | Sauvage | Spectateurs seulement. Humains du Crépuscule. Costauds, tresses rousses, col de fourrure, kilt de laine. |
 
 ### Peuples écartés
 
@@ -145,7 +145,7 @@ dépôt. Les principaux dossiers :
   Parapluie construit en code (`game/umbrella.ts`, page `umbrella-lab.html`), pas avec Tripo : la lame du sommet et la pointe
   de chaque baleine doivent rester visibles **ouvert comme fermé** (testé). Lumière et ombres peintes dessus (demande du
   2026-12-24, « ça fait plat ») : dégradés, creux entre les baleines, traits de pinceau, facettes de la lame ; les mêmes tout autour, car il tourne.
-  Modèle fait le 2026-12-24 (`Aube_Lame`, 1,98 m, fichiers dans `lame-etude/aube-modele/`). Gestes dans `game/heldUmbrellas.ts` : parade derrière
+  Modèle fait le 2026-12-24 (`Aube_Lame`, 2,02 m, fichiers dans `lame-etude/aube-modele/`). Gestes dans `game/heldUmbrellas.ts` : parade derrière
   l'un, roulade et rage avec les deux, dernier coup de la Gangrène en tournant.
   **Tenue refaite le même jour** (l'armure ne plaisait qu'à moitié) : jupe plissée courte sur collant bleu canard, escarpins ouverts
   (`aube-jupe.png` à gauche, `aube-escarpins-face.png`, fichiers dans `aube-escarpins-modele/`) ; l'ancienne est dans `aube-modele/`.
