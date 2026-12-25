@@ -85,7 +85,7 @@
     teinte de chaque moitié change) ;
   - lot 3 : sol peint unique, à la place des vagues répétées ;
   - lot 4 : sable et dalles au pied des murs, variantes de mur, toiles qui bougent, auvents du premier plan estompés, public
-    allégé (environ 150 000 triangles, contre 60 000 pour le décor bâti).
+    allégé (environ 150 000 triangles à l'écran dans une vue de jeu, contre 60 000 pour le décor bâti).
 
 - **Personnages lisibles la nuit (3v3)** : `CHARACTER_LIGHT` dans `game/halfLight.ts`. Les combattants des
   deux camps ne prennent qu'un tiers de l'assombrissement du décor, et un liseré bleu pâle dessine leur silhouette dès

@@ -326,9 +326,10 @@ const SPELL_GLOW_DAY = 0.35;
 const SPELL_GLOW_NIGHT = 1.1;
 // Bank of a map without banks (a sky arena), for the particles: that of none of them.
 const NO_BANK = -2;
-// The sand of the half of Dusk (sky arena), as a factor of the painted one: a pale mauve grey under the orange sun. Not
+// The sand of the half of Dusk (sky arena), as a factor of the painted one: a mauve grey under the orange sun, no bluer
+// nor paler, or the violet edges of the spells of Dusk fade into it. Not
 // the slate of its decors (#756c9e), which turned the orange sand to a dark wine red as dark as the walls (2026-12-25).
-const DUSK_SAND: [number, number, number] = [0.63, 0.78, 1.2];
+const DUSK_SAND: [number, number, number] = [0.53, 0.71, 0.98];
 // Great trapdoor: seconds its leaves take to slide open or shut, and how far the cut in the ground goes beyond the
 // opening of the pit, to the outer edge of its curb (m, for a decor at scale 1).
 const TRAPDOOR_TIME = 3.5;

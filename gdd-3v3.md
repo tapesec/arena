@@ -53,9 +53,9 @@ totale à un autre joueur, rythme lent).
   le combat (2026-12-23, à l'essai).
   Le sable porte un vieil **emblème dallé** autour de la trappe, à demi enfoui (rayons du soleil côté Aube, phases de la
   lune côté Crépuscule), des plaques de sable tassé et du sable clair accumulé contre les murs (2026-12-23, à l'essai).
-  Le sable du Crépuscule a sa propre couleur, un mauve clair (avant, un rouge sombre qui se confondait avec les murs) ;
-  la nuit est un peu moins noire, et les ombres sur le sable sont plus claires et violettes, pour que celle de la grille ne
-  passe pas avant les combattants (2026-12-25, à l'essai).
+  Le sable du Crépuscule a sa propre couleur, un gris mauve (avant, un rouge sombre qui se confondait avec les murs) ;
+  la nuit est un peu moins noire, et les ombres sur le sable sont plus claires et violettes, pour que celle de la grille
+  attire moins l'œil (2026-12-25, à l'essai).
   Réglage « Score » dans l'éditeur de carte (arène 3v3) pour juger les trois cas.
   Le mur, la grille et les combattants projettent leur ombre sur le sable ; le décor derrière les gradins, non : ses
   grands blocs sombres cachaient l'emblème (2026-12-23, à l'essai).
