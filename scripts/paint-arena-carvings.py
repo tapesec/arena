@@ -214,7 +214,7 @@ def plinth(look, dawn, seed):
 
 
 def voussoirs(look, dawn, seed):
-    """The stones of an arch, ten along (see archStones in arenaCarvings.ts), a line cut along their inner side."""
+    """The stones of an arch, ten along (see gate() in arenaCarvings.ts), a line cut along their inner side."""
     w, h = 560, 64
     x, y = area(w, h)
     step = w / 10

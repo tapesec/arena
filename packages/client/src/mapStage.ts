@@ -15,6 +15,7 @@ import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Material } from "@babylonjs/core/Materials/material";
 import { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTexture";
 import { Texture } from "@babylonjs/core/Materials/Textures/texture";
+import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { RawTexture } from "@babylonjs/core/Materials/Textures/rawTexture";
 import { Color3, Color4 } from "@babylonjs/core/Maths/math.color";
 import { Axis } from "@babylonjs/core/Maths/math.axis";
@@ -776,7 +777,7 @@ export class MapStage {
       // A drape hung on the wall of the track fades with it.
       const bearer = /\/Drape_/.test(object.asset) ? this.wallBehind(object) : object;
       const tag = bearer && fades(bearer) ? faderKey(bearer) : undefined;
-      items.push({ meshes: anchor.getChildMeshes(false), x: object.x, z: object.z, color: decorColor(object.shade ?? 1, object.tint), castsShadow: this.casts(anchor, object), tag, shift: this.stone ? (material) => stoneTurn(object.id, material) : undefined, untinted: isCarving });
+      items.push({ meshes: anchor.getChildMeshes(false), x: object.x, z: object.z, color: decorColor(object.shade ?? 1, object.tint), castsShadow: this.casts(anchor, object), tag, shift: this.stone ? (material) => stoneTurn(object.id, material) : undefined, colorOf: (material) => (isCarving(material) ? decorColor(object.shade ?? 1, undefined) : undefined) });
     }
     // The dressing of a sky arena, each part with the wall or the seats that carry it.
     for (const { key, mesh } of this.dressing?.parts ?? []) items.push({ meshes: [mesh], x: 0, z: 0, color: [1, 1, 1], castsShadow: false, tag: key || undefined });
@@ -1019,7 +1020,7 @@ export class MapStage {
       if (faded && !fader.ghosts) {
         fader.ghosts = [
           ...fader.meshes.map((mesh) => this.ghostOf(mesh.sourceMesh, mesh.computeWorldMatrix(true), mesh.name, fader.shades)),
-          ...fader.merged.map((piece) => this.ghostOf(piece.source, piece.world, `${fader.key}-${piece.source.name}`, fader.shades)),
+          ...fader.merged.map((piece) => this.ghostOf(piece.source, piece.world, `${fader.key}-${piece.source.name}`, fader.shades, this.skyArena ? piece : undefined)),
         ];
       }
       for (const mesh of fader.meshes) mesh.setEnabled(!faded);
@@ -1046,8 +1047,9 @@ export class MapStage {
     return along < ray.length && ray.intersectsBoxMinMax(min, max);
   }
 
-  // Copie ordinaire d'une pièce (copie légère ou fusionnée), à sa place (pour la rendre transparente seule).
-  private ghostOf(source: Mesh, world: Matrix, name: string, shades: boolean): Mesh {
+  // Copie ordinaire d'une pièce (copie légère ou fusionnée), à sa place (pour la rendre transparente seule). look: how the
+  // piece was merged, so that its copy looks the same (see MergeItem); on a sky arena, whose few tints ask for few materials.
+  private ghostOf(source: Mesh, world: Matrix, name: string, shades: boolean, look?: { shift: number; color: [number, number, number] }): Mesh {
     const ghost = source.clone(`${name}-fade`, null, true, false);
     const scaling = new Vector3();
     const rotation = new Quaternion();
@@ -1061,22 +1063,29 @@ export class MapStage {
     ghost.receiveShadows = true;
     // Matériau transparent (ceux du chargeur glTF sont réglés opaques : visibility n'y ferait rien), et l'ombre gardée
     // pendant le fondu (l'instance, cachée, n'en projette plus).
-    ghost.material = this.fadeMaterial(source.material);
+    ghost.material = this.fadeMaterial(source.material, look?.shift, look?.color);
     if (shades) this.shadows.cast([ghost]);
     ghost.setEnabled(false);
     return ghost;
   }
 
-  private fadeMaterials = new Map<Material, Material>();
-  private fadeMaterial(material: Material | null): Material | null {
+  private fadeMaterials = new Map<string, Material>();
+  private fadeMaterial(material: Material | null, shift = 0, color: [number, number, number] = [1, 1, 1]): Material | null {
     if (!material) return null;
-    let faded = this.fadeMaterials.get(material);
+    const key = `${material.uniqueId}|${shift}|${color}`;
+    let faded = this.fadeMaterials.get(key);
     if (!faded) {
       faded = material.clone(`${material.name}-fade`) ?? material;
       (faded as Material & { transparencyMode: number | null }).transparencyMode = Material.MATERIAL_ALPHABLEND;
       // Profondeur d'abord : on ne voit pas les faces intérieures du bâtiment à travers lui.
       faded.needDepthPrePass = true;
-      this.fadeMaterials.set(material, faded);
+      if (faded instanceof PBRMaterial && faded !== material) {
+        faded.albedoColor = faded.albedoColor.multiply(new Color3(...color));
+        const picture = faded.albedoTexture;
+        // (Its own copy of the texture, not that of the wall.)
+        if (shift && picture instanceof Texture && picture !== (material as PBRMaterial).albedoTexture) picture.uOffset += shift * picture.uScale;
+      }
+      this.fadeMaterials.set(key, faded);
     }
     return faded;
   }

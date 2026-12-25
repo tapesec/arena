@@ -104,7 +104,7 @@
   - pierre peinte, à l'essai (2026-12-25) : les images des murs, gradins et escaliers du kit sont remplacées au chargement
     (`arenaStone.ts` : deux tours de blocs, alternés selon le numéro de la pièce, en jeu seulement) ; piliers, encadrements des portes,
     braseros, appliques et statues sont refaits dans le code avec une seule image (`arenaCarvings.ts`). Le Crépuscule y est peint
-    dans ses couleurs : la teinte de la carte n'est pas ajoutée à ces pièces (`untinted`, `decorMerge.ts`). Rien à publier sur le CDN ;
+    dans ses couleurs : la teinte de la carte n'est pas ajoutée à ces pièces (`colorOf`, `decorMerge.ts`). Rien à publier sur le CDN ;
   - **nouveaux spectateurs, en attente du choix de Lionnel** : quatre planches de vingt peuples de civils dans
     `~/devProject/tripo-out/spectateurs/planches-2/` (voir `direction-artistique.md`) ; rien n'est modélisé ;
   - plus tard (vu avec Lionnel le 2026-12-25) : « Jouer » dans l'éditeur de carte prendrait le rendu du jeu (ombres précalculées,

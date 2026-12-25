@@ -11,9 +11,12 @@ const BLOCKS_URL = new URL("./arenaStone.webp", import.meta.url).href;
 const SLAB_URL = new URL("./arenaSlab.webp", import.meta.url).href;
 
 // The picture of the blocks holds two turns of the kit's side by side, which follow each other in any order: a piece of
-// the arena takes one or the other (told by its number, so that neighbours differ; see MergeItem.shift).
+// the arena takes one or the other (told by its number, whichever way they are numbered: one by one or two by two; see MergeItem.shift).
 const ofBlocks = (material: Material) => /^stone/.test(material.name);
-export const stoneTurn = (id: string, material: Material) => (ofBlocks(material) ? Number(id.replace(/\D/g, "") || 0) % 2 : 0);
+export const stoneTurn = (id: string, material: Material) => {
+  const number = Number(id.replace(/\D/g, "") || 0);
+  return ofBlocks(material) ? (number + (number >> 1)) % 2 : 0;
+};
 
 export interface ArenaStone {
   // Repaints those of these materials that are of stone.
@@ -28,9 +31,7 @@ export function createArenaStone(scene: Scene): ArenaStone {
     return texture;
   };
   const blocks = load(BLOCKS_URL);
-  // (Scaled around its middle: moved back so that a turn starts where it did.)
   blocks.uScale = 0.5;
-  blocks.uOffset = -0.25;
   const slab = load(SLAB_URL);
   return {
     repaint(materials) {

@@ -52,6 +52,10 @@ export class Faces {
     }
   }
 
+  get empty() {
+    return !this.positions.length;
+  }
+
   toData(): VertexData {
     const data = new VertexData();
     data.positions = this.positions;

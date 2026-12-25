@@ -16,8 +16,10 @@ const PICTURE_URL = new URL("./arenaCarvings.webp", import.meta.url).href;
 const [WIDE, TALL] = [1536, 1024];
 
 const CARVING_MATERIAL = "arena-carvings";
+// (Embers light themselves up, the night does not darken them.)
+const EMBER_MATERIAL = "arena-embers";
 // (Each camp is painted in its own colors: the tint of the map, meant for the plain models, must not be added.)
-export const isCarving = (material: Material) => material.name === CARVING_MATERIAL;
+export const isCarving = (material: Material) => material.name === CARVING_MATERIAL || material.name === EMBER_MATERIAL;
 
 // Places in the picture, for Dawn; those of Dusk are half a picture further.
 const SHAFT: Area = [4, 4, 184, 760];
@@ -34,8 +36,8 @@ const STONE: Area = [74, 970, 48, 46];
 const SOOT: Area = [140, 970, 48, 46];
 const COALS: Area = [680, 782, 84, 84];
 
-// Embers light themselves up; the great statues, far behind the stands that dim all (see STANDS in halfLight.ts), must shine.
-const EMBER: Shade = [2.4, 2.2, 2];
+// The great statues, far behind the stands that dim all (see STANDS in halfLight.ts), must shine.
+const EMBER: Shade = [1.3, 1.2, 1.15];
 const GLORY: Shade = [1.4, 1.35, 1.3];
 const SHINE: Shade[] = [[2.3, 1.85, 1.25], [1.75, 1.75, 1.85]];
 
@@ -62,32 +64,42 @@ export function createArenaCarvings(scene: Scene): ArenaCarvings {
   material.albedoTexture = picture;
   material.metallic = 0;
   material.roughness = 1;
-  const models = new Map<string, Mesh>();
+  const embers = new PBRMaterial(EMBER_MATERIAL, scene);
+  embers.albedoTexture = picture;
+  embers.unlit = true;
+  const models = new Map<string, Mesh[]>();
   return {
     hang(asset, anchor, dusk) {
       const [, , camp] = PIECE.exec(asset) ?? [];
       const half = (camp ? /Crepuscule|Lune/.test(camp) : dusk) ? 1 : 0;
       const key = `${asset}-${half}`;
-      let model = models.get(key);
-      if (!model) {
-        model = new Mesh(`arena-carving-${key}`, scene);
-        carve(asset, half).toData().applyToMesh(model);
-        model.material = material;
-        model.receiveShadows = true;
-        model.setEnabled(false);
-        models.set(key, model);
+      let parts = models.get(key);
+      if (!parts) {
+        const { faces, coals } = carve(asset, half);
+        parts = [];
+        for (const [part, look] of [[faces, material], [coals, embers]] as const) {
+          if (part.empty) continue;
+          const model = new Mesh(`${look.name}-${key}`, scene);
+          part.toData().applyToMesh(model);
+          model.material = look;
+          model.receiveShadows = look === material;
+          model.setEnabled(false);
+          parts.push(model);
+        }
+        models.set(key, parts);
       }
-      model.createInstance(model.name).parent = anchor;
+      for (const model of parts) model.createInstance(model.name).parent = anchor;
     },
     dispose() {
-      for (const model of models.values()) model.dispose();
+      for (const model of [...models.values()].flat()) model.dispose();
       material.dispose();
+      embers.dispose();
       picture.dispose();
     },
   };
 }
 
-function carve(asset: string, half: number): Faces {
+function carve(asset: string, half: number): Carver {
   const [, piece] = PIECE.exec(asset) ?? [];
   // (The great pillars stand at the back too.)
   const carver = new Carver(half, piece === "Pilier" ? GLORY : undefined);
@@ -96,17 +108,17 @@ function carve(asset: string, half: number): Faces {
   else if (piece === "Applique") sconce(carver);
   else if (piece === "Statue") statue(carver);
   else gate(carver, piece.endsWith("_B"), piece.startsWith("Porte_Exterieure"));
-  return carver.faces;
+  return carver;
 }
 
 const v3 = (x: number, y: number, z: number) => new Vector3(x, y, z);
 
-// A step of a squared or round piece, from the bottom up: how far out it is, how high, and where that is down the area of
-// the span that ends there (0: its top).
+// A step of a squared or round piece, from the bottom up: how far out it is, and how high.
 type Step = [out: number, y: number];
 
 class Carver {
   readonly faces = new Faces(WIDE, TALL);
+  readonly coals = new Faces(WIDE, TALL);
   // Where the pieces that follow go.
   origin = Vector3.Zero();
 
@@ -150,7 +162,7 @@ class Carver {
     this.faces.face([[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => this.corner(area, (a + 1) / 2, (b + 1) / 2, v3(a * x, y, b * z))), up, this.shade);
   }
 
-  // Turned on a wheel: area goes once around, wrapping turns times what it holds.
+  // Turned on a wheel: area goes once around, or the part of it that wide says.
   turned(steps: Step[], area: Area, sides: number, wide = 1, shade?: Shade) {
     const walked = [0];
     for (let i = 1; i < steps.length; i++) walked.push(walked[i - 1] + Math.hypot(steps[i][0] - steps[i - 1][0], steps[i][1] - steps[i - 1][1]));
@@ -176,14 +188,14 @@ class Carver {
   }
 
   // A heap of coals seen from above, uneven.
-  coals(radius: number, y: number, heap: number) {
+  embers(radius: number, y: number, heap: number) {
     const [sides, rings] = [12, 3];
     const at = (s: number, ring: number) => {
       const [angle, r] = [(s / sides) * 2 * Math.PI, ring / rings];
-      const bump = ring && ring < rings ? 0.35 * Math.sin(s * 2.6 + ring * 1.9) : 0;
+      const bump = ring && ring < rings ? 0.35 * Math.sin((s % sides) * 2.6 + ring * 1.9) : 0;
       return this.corner(COALS, 0.5 + Math.sin(angle) * r * 0.49, 0.5 + Math.cos(angle) * r * 0.49, v3(Math.sin(angle) * r * radius, y + heap * (1 - r * r + bump), Math.cos(angle) * r * radius));
     };
-    for (let s = 0; s < sides; s++) for (let ring = 0; ring < rings; ring++) this.faces.face([at(s, ring), at(s + 1, ring), at(s + 1, ring + 1), at(s, ring + 1)], v3(0, 1, 0), EMBER);
+    for (let s = 0; s < sides; s++) for (let ring = 0; ring < rings; ring++) this.coals.face([at(s, ring), at(s + 1, ring), at(s + 1, ring + 1), at(s, ring + 1)], v3(0, 1, 0), EMBER);
   }
 }
 
@@ -276,7 +288,8 @@ function gate(carver: Carver, mirrored: boolean, outer: boolean) {
     const half = 0.24 + 0.12 * ((y - low) / (high - low));
     return carver.corner(KEY, side, 1 - (y - low) / (high - low), at(middle - side * half, y, out));
   };
-  const proud = 0.27;
+  // (That of the outer gate hides the one of the kit, in the same iron as its grille, which stays.)
+  const proud = outer ? 0.35 : 0.27;
   carver.faces.face([key(0, low, proud - 0.05), key(1, low, proud - 0.05), key(1, high, proud), key(0, high, proud)], v3(0, 0, front));
   carver.faces.face([key(1, low, 0), key(1, high, 0), key(1, high, proud), key(1, low, proud - 0.05)], v3(-toMiddle, 0, 0));
   carver.faces.face([key(0, low, 0), key(1, low, 0), key(1, low, proud - 0.05), key(0, low, proud - 0.05)], v3(0, -1, 0));
@@ -297,16 +310,16 @@ function brazier(carver: Carver) {
   carver.turned([[0.16, 0.44], [0.32, 0.49], [0.48, 0.57], [0.59, 0.68], [0.635, 0.79]], BOWL, 20);
   carver.turned([[0.635, 0.78], [0.69, 0.79], [0.71, 0.855], [0.69, 0.92], [0.62, 0.925]], BAND, 20, 1, GLORY);
   carver.turned([[0.62, 0.925], [0.57, 0.88], [0.54, 0.78]], SOOT, 20);
-  carver.coals(0.56, 0.81, 0.09);
+  carver.embers(0.56, 0.81, 0.09);
 }
 
 // (Its arm and its plate are of iron: those of the kit.)
 function sconce(carver: Carver) {
-  carver.turned([[0.0, -0.02], [0.05, 0], [0.09, 0.03]], METAL, 12);
-  carver.turned([[0.09, 0.03], [0.17, 0.07], [0.225, 0.14], [0.25, 0.225]], BOWL, 14);
+  carver.turned([[0, -0.03], [0.075, -0.01], [0.105, 0.045]], METAL, 12);
+  carver.turned([[0.105, 0.045], [0.18, 0.08], [0.225, 0.14], [0.25, 0.225]], BOWL, 14);
   carver.turned([[0.25, 0.22], [0.28, 0.225], [0.29, 0.262], [0.28, 0.3], [0.24, 0.302]], BAND, 14, 0.5);
   carver.turned([[0.24, 0.302], [0.215, 0.28], [0.2, 0.23]], SOOT, 14);
-  carver.coals(0.215, 0.25, 0.04);
+  carver.embers(0.215, 0.25, 0.04);
 }
 
 // Half the side of what its picture covers (m), as in the script.
