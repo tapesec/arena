@@ -136,7 +136,8 @@ export class GameAudio {
     if (event.abilityId === "auto" && source && event.kind !== "heal" && !bolt) this.swing(source);
     switch (event.kind) {
       case "damage": {
-        if (bolt && !event.killed) this.playCues(BOLT_HIT, position);
+        // (What the umbrellas send back lands like a bolt.)
+        if ((bolt || event.abilityId === "parasol") && !event.killed) this.playCues(BOLT_HIT, position);
         // A killing melee blow has its own sound, in place of the usual hit (a tuned impact track included, silenced by
         // TargetVisuals).
         if (melee && event.killed) this.playCues([{ track: this.pick("meleeKill") }], position, HIT_DELAY);

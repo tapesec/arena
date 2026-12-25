@@ -99,6 +99,8 @@ const MOTE_KIND = { size: MOTE.size, life: MOTE.life, gravity: -0.4, drag: 1.5 }
 // The impact: how far in front of the target, the bolt's star (scale), the shell of fire and its flakes (below), the
 // halo's flash (size, seconds), the ring on the ground (size, seconds).
 const IMPACT_FRONT = 0.6;
+// How far in front of the Dawn Blade her open umbrellas stand (m).
+const UMBRELLA_FRONT = 0.95;
 const BURST = 1.3;
 // The shell: its diameter (m) when swollen, how long it takes to swell, then to fade while growing a little more.
 const SHELL = { size: 2.8, swell: 0.1, fade: 0.34, grow: 1.18 };
@@ -137,6 +139,8 @@ interface Charge {
 interface Shot {
   caster: FireballActor;
   target: FireballActor;
+  // Seconds it flies.
+  flight: number;
   age: number;
   from: Vector3;
   to: Vector3;
@@ -147,6 +151,8 @@ interface Shot {
   outer: Mesh;
   mote: number;
   landed: boolean;
+  // Stopped by the Dawn Blade's umbrellas: it does not burst on her, it flies back to its caster.
+  sentBack: boolean;
 }
 
 interface Ember {
@@ -264,7 +270,18 @@ export class FireballFx {
       charge.out = 1e-3;
       return;
     }
-    const from = charge.at.clone();
+    charge.thrown = this.throwBall(caster, target, charge.at.clone());
+  }
+
+  // The umbrellas of its target stop the last ball of this caster: it will fly back.
+  onParried(abilityId: string, caster: FireballActor | undefined, blade: FireballActor | undefined) {
+    if (!FIREBALL_SPELLS.has(abilityId) || !caster || !blade) return;
+    const shot = this.shots.filter((s) => s.caster === caster && s.target === blade).pop();
+    if (shot) shot.sentBack = true;
+  }
+
+  // The ball leaves a point for its target, in the colors of whoever throws it.
+  private throwBall(caster: FireballActor, target: FireballActor, from: Vector3, flight = PROJECTILE_TRAVEL_TIME): Shot {
     const to = this.chestOf(target, new Vector3());
     const direction = to.subtract(from);
     if (direction.lengthSquared() < 1e-6) direction.copyFrom(FORWARD);
@@ -272,6 +289,7 @@ export class FireballFx {
     const shot: Shot = {
       caster,
       target,
+      flight,
       age: 0,
       from,
       to,
@@ -282,15 +300,15 @@ export class FireballFx {
       outer: this.bolts.takePiece("flame", BODY)!,
       mote: 0,
       landed: false,
+      sentBack: false,
     };
-    charge.thrown = shot;
     this.shots.push(shot);
     // The push: tongues of fire and a star burst forward out of the hands; the ribbon leaves with the head.
     this.bolts.tonguesAt(BODY, from, direction);
     this.bolts.tonguesAt(RED, from, direction);
     this.bolts.burst(CORE, from.add(direction.scale(0.3)), direction, 0.6, false);
     const distance = Vector3.Distance(from, to);
-    this.bolts.streak(campPalette(BODY, caster.camp), from, to, PROJECTILE_TRAVEL_TIME, {
+    this.bolts.streak(campPalette(BODY, caster.camp), from, to, flight, {
       width: RIBBON.width,
       tail: Math.min(1, RIBBON.length / Math.max(distance, 0.01)),
       hold: RIBBON.hold,
@@ -301,6 +319,7 @@ export class FireballFx {
       follow: () => (target.root.isDisposed() ? null : this.chestOf(target, this.aim)),
     });
     this.updateShot(shot, 0);
+    return shot;
   }
 
   // The light of the charges, the balls in flight and the impacts.
@@ -468,14 +487,19 @@ export class FireballFx {
     const distance = shot.direction.length();
     if (distance < 1e-3) shot.direction.copyFrom(FORWARD);
     else shot.direction.scaleInPlace(1 / distance);
-    const share = shot.age / PROJECTILE_TRAVEL_TIME;
-    if (share >= 1) {
-      this.land(shot, distance);
+    const share = shot.age / shot.flight;
+    const ahead = easedProgress(share, EASE);
+    const back = shot.sentBack && target.isAlive && !shot.caster.root.isDisposed();
+    // (Sent back: it turns round on the umbrellas, before it reaches her.)
+    if (share >= 1 || (back && (1 - ahead) * distance <= UMBRELLA_FRONT)) {
+      if (!back) this.land(shot, distance);
+      shot.landed = true;
       this.dropShot(shot);
       this.shots.splice(this.shots.indexOf(shot), 1);
+      // (What it did not fly to her is added to its way back: it lands with its damage.)
+      if (back) this.throwBall(target, shot.caster, shot.to.subtract(shot.direction.scale(Math.min(UMBRELLA_FRONT, distance))), PROJECTILE_TRAVEL_TIME + Math.max(0, shot.flight - shot.age));
       return;
     }
-    const ahead = easedProgress(share, EASE);
     const head = shot.head;
     Vector3.LerpToRef(shot.from, shot.to, ahead, head.position);
     // The frame of the flight: its direction, two sides across it.

@@ -16,6 +16,17 @@ const AUTO_SHOT_MIN_FLIGHT = 0.1;
 export function autoShotFlight(distance: number): number {
   return Math.max(AUTO_SHOT_MIN_FLIGHT, distance / AUTO_SHOT_SPEED);
 }
+// Seconds of flight of a spell's projectile. Only shown: the server resolves the spell when it leaves.
+export const SPELL_FLIGHT = 0.3;
+// What the Dawn Blade's umbrellas throw back flies to whoever sent it: seconds before it leaves her (the rest of its way
+// to her, once the server has resolved it), then seconds back. Null: not a projectile, its damage comes back at once (strike by strike for a Smite, see strikesBack).
+// bolt: a caster's basic attack, resolved when it arrives.
+export function flightBack(abilityId: string, bolt: boolean, distance: number): { wait: number; flight: number } | null {
+  if (abilityId === "auto") return bolt ? { wait: 0, flight: autoShotFlight(distance) } : null;
+  if (abilityId === "elementalBolt") return { wait: AUTO_SHOT_RELEASE + autoShotFlight(distance), flight: autoShotFlight(distance) };
+  if (abilityId === "firebolt") return { wait: SPELL_FLIGHT, flight: SPELL_FLIGHT };
+  return null;
+}
 // Combo : la technique suivante d'un enchaînement doit partir dans les COMBO_WINDOW secondes qui suivent la précédente.
 export const COMBO_WINDOW = 3;
 
@@ -153,7 +164,7 @@ export type CombatEventKind =
   | "heal"
   | "blocked" // bloqué par le bouclier ou par la garde d'un Gardien (detail = id du bloqueur)
   | "evaded"
-  | "parried" // a blow or a spell stopped by the Dawn Blade's umbrellas
+  | "parried" // a blow or a spell stopped by the Dawn Blade's umbrellas (amount = the damage they send back, if any)
   | "absorbed" // absorbé par la bulle de l'Arcaniste
   | "intercepted" // un Gardien prend le coup à la place de sa cible (detail = id de la cible d'origine)
   | "missed" // a weapon hit that misses (the attacker is blinded)

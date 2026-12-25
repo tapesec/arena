@@ -2,7 +2,7 @@ import { Effect } from "@babylonjs/core/Materials/effect";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
-import { BOSS_TEAM, getAbility, haloOf, strikesOf, terrainHeight, type CombatEvent } from "@arena/shared";
+import { BOSS_TEAM, getAbility, haloOf, strikesBack, strikesOf, terrainHeight, type CombatEvent } from "@arena/shared";
 import type { BoltFx } from "./boltFx";
 import type { FxMark, FxMarks } from "./fxMarks";
 import { BODY_CENTER } from "./codeVisuals";
@@ -265,6 +265,10 @@ const STRIKE_FLASH = { radius: 7, intensity: 2.6, time: 0.35 };
 const SAME_STRIKE = 0.05;
 // Outcomes of a strike that show its bolt: it hit, a shield or a bubble took it, or the target dodged it.
 const STRIKE_OUTCOMES = new Set<CombatEvent["kind"]>(["damage", "absorbed", "evaded", "parried", "immune"]);
+// A strike sent back by the Dawn Blade's umbrellas: how far in front of her they stand (m); wider and longer to go
+// out than one from the sky, its light on the sand low: seen from above over bright ground, it was lost in its own flash.
+const UMBRELLA_FRONT = 0.95;
+const BACK = { width: 1.3, jag: 0.45, hold: 0.17, flash: 0.7 };
 // The ray rising from the hand at the release.
 const RAY_HEIGHT = 14;
 const RAY_RUN = 0.12;
@@ -392,12 +396,18 @@ export class HolyFx {
       const now = performance.now() / 1000;
       const key = `${event.sourceId}:${event.targetId}`;
       const last = this.lastStrikes.get(key);
-      if (last !== undefined && now - last < SAME_STRIKE) return;
+      // (A parry stops a strike whole: each one is a strike of its own.)
+      if (event.kind !== "parried" && last !== undefined && now - last < SAME_STRIKE) return;
       this.lastStrikes.set(key, now);
       // (Not before the ray of the moon has reached the sky.)
       const wait = source?.moonTop?.(this.point) ? this.moon.wait(source) : 0;
       if (wait > 0) this.later.push({ at: this.time + wait, run: () => target.root.isDisposed() || this.strike(target, source) });
       else this.strike(target, source);
+      // Stopped by the Dawn Blade's umbrellas: the strikes go back to the Priest, one after the other.
+      const back = event.kind === "parried" && event.amount ? strikesBack(getAbility("smite"), event.amount) : null;
+      for (let i = 1; source && back && i <= back.count; i++) {
+        this.later.push({ at: this.time + i * back.interval, run: () => source.root.isDisposed() || !source.isAlive || target.root.isDisposed() || !target.isAlive || this.strikeBack(target, source) });
+      }
     } else if (event.abilityId === "lightStep" && event.kind === "heal") {
       target.root.getAbsolutePosition().addToRef(new Vector3(0, BODY_CENTER, 0), this.point);
       this.bolts.burst(PALETTE, this.point, UP.scale(-1), GLINT);
@@ -595,6 +605,20 @@ export class HolyFx {
     circle.strikes = (strikes ? (strikes.count - 1) * strikes.interval : 0) + 0.6;
   }
 
+  // A strike the umbrellas send back: the same lightning, straight from them to the Priest.
+  private strikeBack(blade: HolyActor, priest: HolyActor) {
+    const from = blade.root.getAbsolutePosition().add(new Vector3(0, BODY_CENTER, 0));
+    const p = priest.root.getAbsolutePosition();
+    const to = new Vector3(p.x, p.y + BODY_CENTER, p.z);
+    const direction = to.subtract(from);
+    const distance = direction.length();
+    if (distance < 1e-3) return;
+    direction.scaleInPlace(1 / distance);
+    from.addInPlace(direction.scale(Math.min(UMBRELLA_FRONT, distance / 2)));
+    this.bolts.streak(PALETTE, from, to, STRIKE_RUN, { width: BACK.width, tail: 1, hold: BACK.hold, fade: STRIKE_FADE, jag: BACK.jag, light: false });
+    this.land(p, direction, BACK.flash);
+  }
+
   // One strike: a bolt falls on the target, a star and puffs in front of it, a ring on the ground, a flash.
   private strike(target: HolyActor, source: HolyActor | undefined) {
     const p = target.root.getAbsolutePosition();
@@ -610,6 +634,12 @@ export class HolyFx {
     incoming.y = 0;
     if (incoming.lengthSquared() < 1e-4) incoming.set(0, -1, 0);
     incoming.normalize();
+    this.land(p, incoming);
+  }
+
+  // The impact of a strike on whoever stands at p: its burst on the side it comes from, the ring on the ground, the flash.
+  private land(p: Vector3, incoming: Vector3, flash = STRIKE_FLASH.intensity) {
+    const ground = new Vector3(p.x, terrainHeight(p.x, p.z) + 0.05, p.z);
     const center = new Vector3(p.x, p.y + BODY_CENTER, p.z).subtract(incoming.scale(0.45));
     this.bolts.burst(PALETTE, center, incoming, STRIKE_BURST);
     const ring = this.takeMark("fxRing");
@@ -617,7 +647,7 @@ export class HolyFx {
     ring.mesh.scaling.set(RING_SIZE, 1, RING_SIZE);
     ring.material.setFloat("life", 0);
     this.rings.push({ mark: ring, age: 0 });
-    this.flashes.push({ at: new Vector3(p.x, p.y + 1.6, p.z), age: 0, ...STRIKE_FLASH });
+    this.flashes.push({ at: new Vector3(p.x, p.y + 1.6, p.z), age: 0, ...STRIKE_FLASH, intensity: flash });
   }
 
   private updateRing(ring: Ring, dt: number) {

@@ -1322,6 +1322,7 @@ export class Game {
       this.spellEffects.melee.onCombat(event, this.players.get(event.sourceId), this.players.get(event.targetId));
       this.spellEffects.guard.onCombat(event, this.players.get(event.sourceId), this.players.get(event.targetId), (id) => this.players.get(id));
       this.spellEffects.blood.onCombat(event, this.players.get(event.sourceId), this.players.get(event.targetId));
+      if (event.kind === "parried") this.spellEffects.fireball.onParried(event.abilityId, this.players.get(event.sourceId), this.players.get(event.targetId));
       this.spellEffects.dawn.onCombat(event, this.players.get(event.sourceId), this.players.get(event.targetId));
       this.playReaction(event);
       // La bulle de l'Arcaniste absorbe un coup : elle éclate. A Divine Shield only bursts once used up.

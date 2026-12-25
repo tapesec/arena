@@ -8,14 +8,14 @@
 - `main` : 3v3 seul à l'accueil, une apparence par classe et par camp (PR #92, fusionnée et en ligne le 2026-12-24).
 - PR #93 (`recette-personnages.md`, contrôle automatique `scripts/check-character.mjs`) : fusionnée et en ligne.
 - PR #94 (les deux Lames, et celle du Crépuscule jouable en 3v3) : fusionnée et en ligne le 2026-12-25.
-- Branche **`dawn-blade`** (PR ouverte le 2026-12-25, mise en ligne à la fusion) : la Lame de l'Aube jouable en 3v3,
-  l'équipe adverse de bots alterne entre les 4 classes, frappes pures à 2 s de recharge (voir `gdd-3v3.md`). Sons envoyés
-  sur le CDN, manifeste versionné. Les gradins du 3v3 (essai) sont à part, branche `stands-items`.
+- PR #95 (Lame de l'Aube, bots qui alternent entre les 4 classes, frappes pures à 2 s) : fusionnée et en ligne le 2026-12-25.
+- Branche **`parasol-reflect`** (PR ouverte le 2026-12-25, mise en ligne à la fusion) : l'Ombrelle renvoie les dégâts et les projectiles (voir `gdd-3v3.md`). Aucun nouvel
+  asset. Les gradins du 3v3 (essai) sont à part, branche `stands-items`.
 - **Assets** : CDN de production à jour (2026-12-25, 299 fichiers) ; bucket de développement au 2026-12-24
   (`npm run assets:push` à passer pour les nouveaux sons).
 - Serveurs de dev : `npm run dev:server` (2567) et `npm run dev:client` (5173). Labo des sorts :
   `http://localhost:5173/animation-lab.html`.
-- Tests : serveur 372, client 174, shared 42 (`npm test -w packages/<paquet>`).
+- Tests : serveur 378, client 174, shared 42 (`npm test -w packages/<paquet>`).
 - Calibrage des bots du 3v3 : `npx tsx scripts/calibrate-skirmish-bots.mts <niveau> [matchs] [niveau adverse]`
   (20 matchs au moins par mesure, sinon c'est surtout du hasard). Équilibre entre deux compositions :
   `npx tsx scripts/balance-skirmish-teams.mts <aube> <crépuscule> [matchs]`.

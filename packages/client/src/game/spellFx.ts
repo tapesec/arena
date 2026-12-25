@@ -1,5 +1,5 @@
 import { Color3 } from "@babylonjs/core/Maths/math.color";
-import { getClass } from "@arena/shared";
+import { SPELL_FLIGHT, getClass } from "@arena/shared";
 import type { BoltLook } from "./boltFx";
 
 // Couleurs par "école" de magie.
@@ -129,7 +129,7 @@ export function shootsBolts(classId: string): boolean {
 }
 
 // Durée de vol d'un projectile, en secondes : les chiffres de dégâts attendent son arrivée.
-export const PROJECTILE_TRAVEL_TIME = 0.3;
+export const PROJECTILE_TRAVEL_TIME = SPELL_FLIGHT;
 
 // Projectile réglé sur la page de réglage (true, false), sinon undefined : le jeu garde celui du code.
 let tunedProjectile: (abilityId: string) => boolean | undefined = () => undefined;
