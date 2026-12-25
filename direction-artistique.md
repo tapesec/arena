@@ -63,12 +63,13 @@ Sur la carte, le camp 1 est l'**Aube** (soleil, ordre et lumière) et le camp 2 
 ## Les spectateurs de l'arène 3v3
 
 **À remplacer** (Lionnel, 2026-12-25 : ils ne vont plus avec les nouveaux combattants). Ces civils pourront inspirer de futurs
-combattants. Planches dans `~/devProject/tripo-out/spectateurs/planches-2/`.
+combattants. Planches dans `~/devProject/tripo-out/spectateurs/`.
 - **Retenus** : Nuées et Porcelaine (celle de la Lame) pour l'Aube, Ombres pour le Crépuscule.
-- **Proposés, à choisir** : Marbre, Rayons, Soie, Givre, Bronze doré (`aube-3.jpg`) ; Obsidienne, Brume, Éclipse, Masques d'argent,
-  Cendre (`crepuscule-3.jpg`).
-- **Ce qui plaît** : un corps et un visage humains, une peau et des cheveux faits d'une seule matière. Les premières propositions (objets,
-  plantes ou aliments à la place de la tête) sont écartées.
+- **Écartés** : les objets, plantes ou aliments à la place de la tête, puis les humains dont seule la matière change (Marbre, Éclipse…) :
+  Lionnel les trouve trop proches de l'existant.
+- **Proposés, à choisir** (2026-12-25, `planches-3/`), sans tenir compte de la DA, seulement du thème ombre et lumière : ombres portées et
+  surexposés, fenêtres de ciel, essaim et manteaux, prismes et marionnettes, pèlerins masqués, récif et abysses, monolithes flottants,
+  réveil et insomnie.
 
 Ce qui suit décrit les spectateurs actuels.
 
