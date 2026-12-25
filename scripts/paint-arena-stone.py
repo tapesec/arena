@@ -88,7 +88,8 @@ def blocks(variant):
     dents = smooth(0.8, 0.95, grain(46, 60, 14 + variant)) * smooth(50, 18, edge)
     # The joints are drawn softly, and nearly lost here and there: as strong all around every block, they made a grid of
     # the wall (2026-12-25). The blocks are close in color for the same reason.
-    lost = smooth(0.42, 0.62, 0.6 * grain(5, 5, 77 + 3 * variant) + 0.4 * grain(11, 13, 78 + 3 * variant))
+    # (At the same places in both variants, which share the joints around the blocks across the ends.)
+    lost = smooth(0.42, 0.62, 0.6 * grain(5, 5, 77) + 0.4 * grain(11, 13, 78))
     joint = 0.62 * (1 - 0.75 * lost)
     shade, warm = shade * 0.45, warm * 0.4
     face = 1 - (1 - face) * joint
@@ -101,8 +102,7 @@ def blocks(variant):
     paint = paint * (1 + np.stack([0.045 * warm, 0.0 * warm, -0.05 * warm], axis=-1))
     paint = over(paint, (104, 82, 98), 0.62 * joint * smooth(5.5, 1, edge))
     paint = over(paint, (92, 72, 92), 0.6 * crack * face)
-    # A light on the upper edge of each block, as a brush would run along it.
-    # (Moss, here and there in the joints.)
+    # Moss, here and there in the joints.
     moss = smooth(0.66, 0.8, grain(9, 9, 12 + 5 * variant)) * smooth(20, 4, edge) * smooth(0.35, 0.6, grain(60, 60, 13))
     paint = over(paint, tones([(66, 74, 62), (120, 130, 84), (168, 172, 110)], tone + 0.1), 0.65 * moss)
     return paint, ends
