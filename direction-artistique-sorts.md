@@ -84,6 +84,10 @@ Ces lumières vont à deux endroits :
 **Plus il fait sombre, plus les sorts éclairent** : force et halos suivent l'obscurité de l'endroit (la moitié nuit de
 l'arène 3v3, voir `gdd-3v3.md`). De jour, l'effet reste discret ; la nuit, il porte la scène, comme dans Candellum.
 
+Dans l'arène 3v3, **sur ordinateur seulement**, les sorts ont en plus une lueur floue qui suit leur forme
+(`spellGlow.ts`, 2026-12-26). Un nouvel effet la reçoit par le nom de son matériau (`bolt-…`, `fx-…`, `dawn`…) ; ce qui reste
+longtemps à l'écran (élémentaires, givre du mur, boucliers) n'en a pas. L'effet doit rester beau sans elle : le téléphone ne l'a pas.
+
 ## Le cœur dit l'élément, le bord dit le camp (2026-12-23, à l'essai)
 
 Dans une mêlée, il faut savoir d'un coup d'œil de quel camp vient un sort. Le cœur et le corps gardent la couleur de
@@ -345,6 +349,10 @@ leur visage ; une bouffée de flammes à leur apparition et à leur mort.
 Ce qui luit sur un personnage ou son arme. (Les flammes, faisceaux et projecteurs des anciens veilleurs, Brasero, Bocal et
 Phare, ont été retirés avec eux le 2026-12-24 ; ils restent dans l'historique git, `wornFlames.ts` au commit `4318d5f`.)
 
+- **Reflet de lune** (`BLADE_MOONS`, `game/bladeMoon.ts`, sabres de la Lame du Crépuscule) : de l'acier, et magique. Un éclat argenté
+  court de la garde à la pointe, y finit en petite étoile ; derrière lui la magie se réveille, des courants rouges clairs qui
+  montent et s'éteignent en 1,3 s. De temps en temps et à chaque coup, plus fort la nuit ; plus discret qu'un sort. Une
+  seconde peau de la lame, avancée de 6 cm vers la caméra : la coque du contour sombre la cacherait.
 - **Lueur d'un objet** (`ITEM_GLOWS`, lentille du bâton du Phare) : un halo violet pâle qui respire lentement, retenu sur la
   lentille pour qu'elle garde ses couleurs, plus fort autour. Il s'éteint, la
   partie lumineuse de la texture comprise, quand l'objet est rangé dans le dos.

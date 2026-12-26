@@ -16,7 +16,7 @@
   (`npm run assets:push` à passer pour les nouveaux sons).
 - Serveurs de dev : `npm run dev:server` (2567) et `npm run dev:client` (5173). Labo des sorts :
   `http://localhost:5173/animation-lab.html`.
-- Tests : serveur 378, client 174, shared 42 (`npm test -w packages/<paquet>`).
+- Tests : serveur 378, client 180, shared 42 (`npm test -w packages/<paquet>`).
 - Calibrage des bots du 3v3 : `npx tsx scripts/calibrate-skirmish-bots.mts <niveau> [matchs] [niveau adverse]`
   (20 matchs au moins par mesure, sinon c'est surtout du hasard). Équilibre entre deux compositions :
   `npx tsx scripts/balance-skirmish-teams.mts <aube> <crépuscule> [matchs] [chiffres à essayer]`. Filmer une compétence dans un vrai
@@ -78,6 +78,42 @@
 
 ## Essais d'image du 3v3 (2026-12-22 et 23)
 
+- **Décor du 3v3, lot 1 : couleurs et ombres, à l'essai** (2026-12-25, branche `arena-light`, pas poussée) : `GRADE_NIGHT` (`skyHour.ts`), `ARENA_SHADOW_FLOOR` (`groundPaintMaterial.ts`). Avant/après
+  (lots 1 et 2) : `~/devProject/tripo-out/decor-3v3/lumiere-avant-apres.jpg`. Suite proposée, après comparaison avec LoL :
+  - lot 2, fait, à l'essai : ombres et occlusion du décor précalculées sur le sable (`arenaLight.webp`, 31 Ko, versionné) et pied
+    des murs assombri (`halfLight.ts`). **Un décor de l'arène déplacé : relancer `bake-arena-light.py` puis
+    `pack-arena-light.mts`** (un test échoue sinon ; une pièce remodelée, elle, n'est pas détectée). L'éditeur de carte garde les
+    ombres en direct. Effets voulus : l'ombre des murs n'assombrit plus les combattants, et les
+    décors ne se font plus d'ombre entre eux ;
+  - lot 3, fait, à l'essai : sol peint d'un seul tenant (`arenaFloor.webp`, versionné, fait par `paint-arena-floor.py` puis
+    `pack-arena-light.mts`). Il remplace dans l'arène 3v3 les couches peintes de la carte : les peindre dans l'éditeur n'y change
+    plus que les bruits de pas. `DUSK_SAND` a disparu, la couleur du Crépuscule est dans la peinture ;
+  - lot 4, fait, à l'essai : pierres, plantes et cristaux au pied des murs (`arenaDressing.ts`, construits dans le code, deux
+    appels de dessin, rien à publier sur le CDN), auvents et arcades effacés là où ils cachent le sable (`halfLight.ts`, `NEAR_CUT` :
+    reconnus au nom de leur matériau et à leur place) ; le vent, essayé, est retiré ;
+  - lot 5, fait, à l'essai (2026-12-25) : gradins meublés (`arenaDressing.ts` : `furnishStands` ; l'usure du mur, plate, est retirée depuis que la pierre est peinte),
+    ombres peintes par le shader sur le mur et les marches (`halfLight.ts` : `STONE_PAINT`, d'après la place : **à revoir si
+    le mur ou les gradins bougent**). Lierre, tentures et pierres s'effacent
+    maintenant avec le mur qui les porte (en jeu ; pas dans l'éditeur) ;
+  - lot 6, fait, à l'essai (2026-12-25) : détails racontés, chacun à une place choisie (`arenaStories.ts`, liste en tête de
+    fichier ; pas dans le sable dans `paint-arena-floor.py`) ;
+  - tentures peintes, à l'essai (2026-12-25) : une image pour les six que la caméra regarde (`arenaDrapes.ts`, repérées par
+    leur identifiant sur la carte : une tenture dupliquée ou ajoutée garde le modèle simple ; `paint-arena-drapes.py` puis `pack-arena-light.mts`) ; ni vent ni plis calculés ;
+  - auvents, poteaux, barres et pointes peints, à l'essai (2026-12-25) : une image, une géométrie faite dans le code qui prend
+    la place des modèles du kit dans l'arène (`arenaAwnings.ts`, `paint-arena-awnings.py`) ;
+  - pierre peinte, à l'essai (2026-12-25) : les images des murs, gradins et escaliers du kit sont remplacées au chargement
+    (`arenaStone.ts` : deux tours de blocs, alternés selon le numéro de la pièce, en jeu seulement) ; piliers, encadrements des portes,
+    braseros, appliques et statues sont refaits dans le code avec une seule image (`arenaCarvings.ts`). Le Crépuscule y est peint
+    dans ses couleurs : la teinte de la carte n'est pas ajoutée à ces pièces (`colorOf`, `decorMerge.ts`). Rien à publier sur le CDN ;
+  - **spectateurs peints** (2026-12-25) : premier jet validé par Lionnel, puis variété demandée, **à valider** : 74 personnages de six
+    peuples, trois attitudes chacun, dont une debout au moins ; personne n'est deux fois dans le gradin d'en face ; 42 peints aussi de dos pour le gradin proche
+    (`spectators.ts`, `spectatorSeats.ts`, `pack-spectators.mjs`) ; environ 300 triangles au lieu de 150 000, image de 2 Mo. Des modèles 3D restent possibles (les planches sont prêtes, le
+    compte Tripo est à court de crédits). Les anciens modèles et leur script sont gardés. Rien à publier sur le CDN ;
+  - pierre des murs : version D choisie par Lionnel (2026-12-25), joints doux qui se perdent par endroits, blocs de teintes proches ;
+  - plus tard (vu avec Lionnel le 2026-12-25) : « Jouer » dans l'éditeur de carte prendrait le rendu du jeu (ombres précalculées,
+    auvents estompés), sauf si un décor a bougé depuis le dernier calcul ; l'édition garde les ombres en direct ;
+  - reste : mesure sur téléphone.
+
 - **Personnages lisibles la nuit (3v3)** : `CHARACTER_LIGHT` dans `game/halfLight.ts`. Les combattants des
   deux camps ne prennent qu'un tiers de l'assombrissement du décor, et un liseré bleu pâle dessine leur silhouette dès
   le coucher du soleil ; rien en plein jour, rien pour les spectateurs. Coût dans le bruit sur Mac. Le 8v8 n'est pas concerné.
@@ -85,11 +121,17 @@
 - **Image du 3v3 (DA), à l'essai** : gradins, public et tentures plus ternes et plus sombres que le sable (`STANDS`),
   contraste et teinte des ombres par ambiance (`LOOK`, tous deux dans `game/halfLight.ts` : calculés dans les
   matériaux, pas de filtre plein écran) ; coins assombris (`.game-view::after`, tous les modes) ; anneaux du joueur et de la cible
-  plus fins (tous les modes). Halo sur les lumières : laissé de côté tant qu'un
-  téléphone n'a pas été mesuré.
-- **Sol de l'arène 3v3, à l'essai** (`game/arenaFloor.ts`) : emblème dallé, sable tassé, sable contre les murs ; une texture
-  dessinée au démarrage, code du shader derrière le `define` `ARENA_FLOOR` (absent des autres cartes). Coût dans le bruit
-  sur Mac, téléphone non mesuré.
+  plus fins (tous les modes).
+- **Lueur autour des lumières du 3v3** (choix du 2026-12-26, `game/arenaGlow.ts`) : halos peints autour des flammes et des
+  cristaux (un seul dessin), et lueur des sorts seuls (`game/spellGlow.ts` : redessinés dans une petite image floutée posée
+  par-dessus ; le sable ne brûle pas, contrairement au bloom essayé puis retiré). **Sur ordinateur seulement** : rien sur
+  téléphone ni tablette (`IS_TOUCH`). Coût sur Mac : environ 1 ms par image en plein combat. Force de la lueur des sorts : 0,8
+  (`STRENGTH`), choisie en jouant.
+- **Reflet de lune sur les sabres de la Lame du Crépuscule** (2026-12-26, `game/bladeMoon.ts`) : armes magiques en acier. Un éclat
+  argenté monte de la garde à la pointe (0,6 s, toutes les 3,6 s, un sabre après l'autre ; plus vite à chaque coup), y finit en
+  étoile, et réveille derrière lui des courants rouges. Plus fort la nuit, présent aussi sur téléphone (coût non mesuré). Validé le 2026-12-26.
+- **Branche `arena-light`** (2026-12-26) : décor du 3v3, public, lueurs et reflet des sabres, terminés et validés, en local seulement. Reste à la
+  pousser et à ouvrir la PR vers `main` (accord à demander), et à essayer un 3v3 sur un vrai téléphone avant la mise en ligne.
 - **Bords des sorts à la couleur du camp, à l'essai** (`campPalette`, `BoltLook` dans `game/boltFx.ts`) : traits de base,
   Boule de feu, élémentaires (corps moins blanc). Le concepteur ne veut pas l'étendre aux autres sorts (2026-12-23).
 - **Interface de combat dans le style de l'écran de fin, à l'essai** (tous les modes) : noms, chiffres, cadres, cases, barre

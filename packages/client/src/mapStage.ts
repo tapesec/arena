@@ -15,6 +15,7 @@ import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Material } from "@babylonjs/core/Materials/material";
 import { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTexture";
 import { Texture } from "@babylonjs/core/Materials/Textures/texture";
+import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { RawTexture } from "@babylonjs/core/Materials/Textures/rawTexture";
 import { Color3, Color4 } from "@babylonjs/core/Maths/math.color";
 import { Axis } from "@babylonjs/core/Maths/math.axis";
@@ -50,14 +51,20 @@ import { centerOf, MapDocument, round, type Change, type MapDraft } from "./mapE
 import { CharacterAssets } from "./game/characterAssets";
 import { applyBankLight, BANK, bankAt, computeBanks } from "./bankLighting";
 import { HOUR_SUNSET, LEVEL_HOURS, applySkyArenaLight, darkness, hourGrade, type SkyHours } from "./game/skyHour";
+import { type ArenaAwnings, createArenaAwnings, isPaintedAwning } from "./game/arenaAwnings";
+import { type ArenaCarvings, createArenaCarvings, isCarved, isCarving, keptByCarving } from "./game/arenaCarvings";
+import { type ArenaStone, createArenaStone, stoneTurn } from "./game/arenaStone";
+import { type ArenaDrapes, createArenaDrapes, PAINTED_DRAPES } from "./game/arenaDrapes";
 import { enableHalfLight, type HalfGrade } from "./game/halfLight";
 import type { SpellLight } from "./game/spellLights";
 import { Ambience, type AmbienceSource } from "./ambience";
 import { digRiverBed, riverField, type RiverField } from "./riverWater";
+import { createArenaDressing, type ArenaDressing } from "./game/arenaDressing";
 import { BANK_ASSETS, bankProps, paintBanks, shoreDistance, waterCells } from "./riverBanks";
 import { extendPaint, nearestEdge, RIM_WIDTH, rimHeight, rimPaintWeight, rimProps, rimWet, type RimEdge, type RimPaint } from "./mapRim";
 import { AmbienceAudio, BankMusic } from "./ambienceAudio";
 import { Spectators } from "./spectators";
+import { lightArena, type HaloSpot } from "./game/arenaGlow";
 import { TrapSand } from "./trapSand";
 import { audio } from "./audio/AudioManager";
 import type { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
@@ -326,8 +333,6 @@ const SPELL_GLOW_DAY = 0.35;
 const SPELL_GLOW_NIGHT = 1.1;
 // Bank of a map without banks (a sky arena), for the particles: that of none of them.
 const NO_BANK = -2;
-// Tint of the ground under the night half of a sky arena: the one given to the decors of Dusk on its map.
-const SKY_ARENA_NIGHT_TINT = "#756c9e";
 // Great trapdoor: seconds its leaves take to slide open or shut, and how far the cut in the ground goes beyond the
 // opening of the pit, to the outer edge of its curb (m, for a decor at scale 1).
 const TRAPDOOR_TIME = 3.5;
@@ -476,6 +481,13 @@ export class MapStage {
   private trapSanded = true;
   private sandAgain = false;
   private spectators: Spectators | null = null;
+  private stopGlow: (() => void) | null = null;
+  // Fallen stones, plants and crystals at the foot of its walls, their wear, and the seats of its stands.
+  private dressing: ArenaDressing | null = null;
+  private drapes: ArenaDrapes | null = null;
+  private awnings: ArenaAwnings | null = null;
+  private stone: ArenaStone | null = null;
+  private carvings: ArenaCarvings | null = null;
   private trapSand: TrapSand | null = null;
   private trapChain: { stop(): void } | null = null;
   // Gates of the starting pens (decors that are hauled up): whether they are asked open, how far they are (0 down,
@@ -714,6 +726,7 @@ export class MapStage {
       this.skyArena = createSkyArena(this.scene);
       this.skyArena.setAxis(this.starts[0], this.starts[1]);
       this.halfGrade.axis = this.skyAxis();
+      this.halfGrade.nearCut = this.viewer;
       this.stopHalfLight = enableHalfLight(this.scene, this.halfGrade);
       this.skyArena.setEdge(map.size, (x, z) => mapHeight(grids, x, z), this.platformShape());
       // Overview of the whole platform from the side: the day on one hand, the night on the other.
@@ -738,9 +751,17 @@ export class MapStage {
     else if (this.skyArena) this.applySkyGround();
     // Camps des zones reçus pendant le chargement (contrôle de zones) : appliqués maintenant que tout est là.
     if (this.zoneOwners.some((owner) => owner !== null)) this.previewZones(this.zoneOwners);
+    if (map.skyArena) {
+      const supports = (piece: RegExp) => objects.filter((object) => piece.test(object.asset)).map((object) => ({ key: faderKey(object), x: object.x, z: object.z }));
+      this.dressing = createArenaDressing(this.scene, supports(TRACK_WALL), supports(/\/Gradin_/));
+    }
     if (this.viewer && MERGE_DECOR) this.mergeDecor();
     // The stands of a sky arena fill with spectators.
-    if (map.skyArena) this.spectators = new Spectators(this.scene, objects);
+    if (map.skyArena) {
+      this.spectators = new Spectators(this.scene, objects);
+      // Light around the flames, the crystals and the spells: on computers only.
+      if (this.viewer && !IS_TOUCH) this.stopGlow = lightArena(this.scene, this.haloSpots());
+    }
     this.onEdit();
   }
 
@@ -757,14 +778,24 @@ export class MapStage {
       if (zoneCounterpart(object.asset, 0, object.id) || zoneCounterpart(object.asset, 1, object.id)) continue;
       const anchor = this.anchors.get(object.id);
       if (!anchor?.isEnabled()) continue;
-      const tag = fades(object) ? faderKey(object) : undefined;
-      items.push({ meshes: anchor.getChildMeshes(false), x: object.x, z: object.z, color: decorColor(object.shade ?? 1, object.tint), castsShadow: this.casts(anchor, object), tag });
+      // A drape hung on the wall of the track fades with it.
+      const bearer = /\/Drape_/.test(object.asset) ? this.wallBehind(object) : object;
+      const tag = bearer && fades(bearer) ? faderKey(bearer) : undefined;
+      items.push({ meshes: anchor.getChildMeshes(false), x: object.x, z: object.z, color: decorColor(object.shade ?? 1, object.tint), castsShadow: this.casts(anchor, object), tag, shift: this.stone ? (material) => stoneTurn(object.id, material) : undefined, colorOf: (material) => (isCarving(material) ? decorColor(object.shade ?? 1, undefined) : undefined) });
     }
+    // The dressing of a sky arena, each part with the wall or the seats that carry it.
+    for (const { key, mesh } of this.dressing?.parts ?? []) items.push({ meshes: [mesh], x: 0, z: 0, color: [1, 1, 1], castsShadow: false, tag: key || undefined });
     const { merged, casters, hideable } = mergeStaticDecor(this.scene, items, this.skyArena ? Infinity : undefined);
     this.hideable = hideable;
     this.shadows.cast(casters);
     this.releaseDecorData(merged.filter((mesh) => !hideable.has(mesh)));
     hideable.releaseVertices();
+  }
+
+  private wallBehind(object: MapObject): MapObject | undefined {
+    const far = (wall: MapObject) => Math.hypot(wall.x - object.x, wall.z - object.z);
+    const walls = (this.doc?.list() ?? []).filter((other) => TRACK_WALL.test(other.asset));
+    return walls.reduce<MapObject | undefined>((best, wall) => (!best || far(wall) < far(best) ? wall : best), undefined);
   }
 
   // Mémoire (2026-12-01) : en jeu, le décor ne change plus une fois chargé. La copie JavaScript de ses maillages (environ
@@ -877,7 +908,7 @@ export class MapStage {
   // d'une zone ; dans l'éditeur : l'aperçu « Essai : zones prises ».
   previewZones(owners: (0 | 1 | null)[]) {
     this.zoneOwners = [...owners];
-    // A sky arena has no zones: its ground keeps the tint of its night half (see shadeNightHalf).
+    // A sky arena has no zones: its floor is painted whole (see arenaFloor.ts).
     if (this.skyArena) return;
     const f = this.zoneFrame();
     if (!f) return;
@@ -948,7 +979,7 @@ export class MapStage {
     const shading = new Set<string>();
     for (const object of this.doc?.list() ?? []) {
       if (!fades(object)) continue;
-      if (!this.behindStands(object)) shading.add(faderKey(object));
+      if (!this.behindStands(object) && !this.shadowDrawn(object)) shading.add(faderKey(object));
       const meshes = (this.anchors.get(object.id)?.getChildMeshes(false) ?? []).filter((m): m is InstancedMesh => m instanceof InstancedMesh);
       const key = faderKey(object);
       groups.set(key, [...(groups.get(key) ?? []), ...meshes]);
@@ -993,7 +1024,7 @@ export class MapStage {
       if (faded && !fader.ghosts) {
         fader.ghosts = [
           ...fader.meshes.map((mesh) => this.ghostOf(mesh.sourceMesh, mesh.computeWorldMatrix(true), mesh.name, fader.shades)),
-          ...fader.merged.map((piece) => this.ghostOf(piece.source, piece.world, `${fader.key}-${piece.source.name}`, fader.shades)),
+          ...fader.merged.map((piece) => this.ghostOf(piece.source, piece.world, `${fader.key}-${piece.source.name}`, fader.shades, this.skyArena ? piece : undefined)),
         ];
       }
       for (const mesh of fader.meshes) mesh.setEnabled(!faded);
@@ -1020,8 +1051,9 @@ export class MapStage {
     return along < ray.length && ray.intersectsBoxMinMax(min, max);
   }
 
-  // Copie ordinaire d'une pièce (copie légère ou fusionnée), à sa place (pour la rendre transparente seule).
-  private ghostOf(source: Mesh, world: Matrix, name: string, shades: boolean): Mesh {
+  // Copie ordinaire d'une pièce (copie légère ou fusionnée), à sa place (pour la rendre transparente seule). look: how the
+  // piece was merged, so that its copy looks the same (see MergeItem); on a sky arena, whose few tints ask for few materials.
+  private ghostOf(source: Mesh, world: Matrix, name: string, shades: boolean, look?: { shift: number; color: [number, number, number] }): Mesh {
     const ghost = source.clone(`${name}-fade`, null, true, false);
     const scaling = new Vector3();
     const rotation = new Quaternion();
@@ -1035,22 +1067,29 @@ export class MapStage {
     ghost.receiveShadows = true;
     // Matériau transparent (ceux du chargeur glTF sont réglés opaques : visibility n'y ferait rien), et l'ombre gardée
     // pendant le fondu (l'instance, cachée, n'en projette plus).
-    ghost.material = this.fadeMaterial(source.material);
+    ghost.material = this.fadeMaterial(source.material, look?.shift, look?.color);
     if (shades) this.shadows.cast([ghost]);
     ghost.setEnabled(false);
     return ghost;
   }
 
-  private fadeMaterials = new Map<Material, Material>();
-  private fadeMaterial(material: Material | null): Material | null {
+  private fadeMaterials = new Map<string, Material>();
+  private fadeMaterial(material: Material | null, shift = 0, color: [number, number, number] = [1, 1, 1]): Material | null {
     if (!material) return null;
-    let faded = this.fadeMaterials.get(material);
+    const key = `${material.uniqueId}|${shift}|${color}`;
+    let faded = this.fadeMaterials.get(key);
     if (!faded) {
       faded = material.clone(`${material.name}-fade`) ?? material;
       (faded as Material & { transparencyMode: number | null }).transparencyMode = Material.MATERIAL_ALPHABLEND;
       // Profondeur d'abord : on ne voit pas les faces intérieures du bâtiment à travers lui.
       faded.needDepthPrePass = true;
-      this.fadeMaterials.set(material, faded);
+      if (faded instanceof PBRMaterial && faded !== material) {
+        faded.albedoColor = faded.albedoColor.multiply(new Color3(...color));
+        const picture = faded.albedoTexture;
+        // (Its own copy of the texture, not that of the wall.)
+        if (shift && picture instanceof Texture && picture !== (material as PBRMaterial).albedoTexture) picture.uOffset += shift * picture.uScale;
+      }
+      this.fadeMaterials.set(key, faded);
     }
     return faded;
   }
@@ -2409,32 +2448,13 @@ export class MapStage {
   }
 
   private applySkyGround() {
-    this.shadeNightHalf();
     const platform = this.platformShape();
     this.groundMaterial?.setClip(platform);
     if (platform) {
       const center = new Vector3(0, this.grids ? mapHeight(this.grids, 0, 0) : 0, 0);
       this.shadows.fitTo({ center, ux: platform.ux, uz: platform.uz, along: platform.stretch + platform.radius, across: platform.radius, height: SHADED_HEIGHT });
     } else this.shadows.fitTo(null);
-    // Its floor: the emblem around the middle, the sand drifted against the walls of the track.
-    this.groundMaterial?.setFloor(platform && { walls: platform.radius - STANDS_INSET, stretch: platform.stretch });
-  }
-
-  // Sky arena: the ground of the half under the night sky (that of the second start) takes the slate tint of the
-  // decors of Dusk, blended over a few meters across the middle. It borrows the tints of the control zones, which a
-  // sky arena does not have: no cost of its own.
-  private shadeNightHalf() {
-    const [first, second] = this.starts;
-    if (!first || !second) return;
-    const length = Math.hypot(second.x - first.x, second.z - first.z);
-    if (length < 0.01) return;
-    const night = Color3.FromHexString(SKY_ARENA_NIGHT_TINT);
-    const tint: [number, number, number] = [night.r, night.g, night.b];
-    // Across the middle of the map, as the platform and the rock under it.
-    const axis: [number, number, number, number] = [0, 0, (second.x - first.x) / length, (second.z - first.z) / length];
-    const zones = { axis, cuts: [0, 0] as [number, number], blend: 2.5, tints: [[1, 1, 1], tint, tint] as [number, number, number][] };
-    this.groundMaterial?.setZones(zones);
-    this.rimGround?.setZones(zones);
+    this.groundMaterial?.setFloor(platform && { baked: this.viewer });
   }
 
   // Zones de contrôle (seulement dans l'éditeur, comme les zones de préparation) : les deux limites, tracées d'un bord à
@@ -3024,6 +3044,7 @@ export class MapStage {
           this.detachedTemplates.push(mesh);
         }
         // Les pièces sont les enfants directs de la racine (un nœud intérieur peut porter le même nom).
+        if (this.map?.skyArena && pack === "arena-kit") (this.stone ??= createArenaStone(this.scene)).repaint(container.materials);
         for (const node of root.getChildren()) this.templates.set(`${pack}/${node.name}`, { node: node as TransformNode, root });
       }),
     );
@@ -3070,7 +3091,13 @@ export class MapStage {
   // Sky arena: what stands behind the stands (statues, pillars, awnings, outer wall) casts no shadow. The low sun laid
   // them in great blocks across the sand, over the emblem and the fighters (2026-12-23).
   private casts(anchor: TransformNode, object: MapObject): boolean {
-    return !this.behindStands(object) && castsShadow(anchor);
+    return !this.behindStands(object) && !this.shadowDrawn(object) && castsShadow(anchor);
+  }
+
+  // In game the shadows of the decors of the sky arena are drawn on its sand (see arenaLight.ts), but for the trapdoor,
+  // whose pit is shaded by its own walls once open.
+  private shadowDrawn(object: MapObject): boolean {
+    return this.viewer && !!this.map?.skyArena && !object.pit && !object.slide;
   }
 
   private behindStands(object: MapObject): boolean {
@@ -3088,6 +3115,22 @@ export class MapStage {
     anchor.parent = this.holder;
     anchor.metadata = { objectId: object.id };
     placeAnchor(anchor, object);
+    // The drapes of the 3v3 arena that face the camera are painted: a cloth of their own instead of the model.
+    const painted = this.map?.skyArena && /\/Drape_/.test(object.asset) ? PAINTED_DRAPES.indexOf(object.id) : -1;
+    if (painted >= 0) {
+      for (const mesh of anchor.getChildMeshes(false)) mesh.dispose();
+      (this.drapes ??= createArenaDrapes(this.scene)).hang(painted, anchor);
+    }
+    // So are its awnings, with all that holds them.
+    if (this.map?.skyArena && isPaintedAwning(object.asset)) {
+      for (const mesh of anchor.getChildMeshes(false)) mesh.dispose();
+      (this.awnings ??= createArenaAwnings(this.scene)).hang(object.asset, anchor);
+    }
+    // So are its pillars, the surrounds of its gates, its braziers and its statues; the grilles and the blocks of the gates stay.
+    if (this.map?.skyArena && isCarved(object.asset)) {
+      for (const mesh of anchor.getChildMeshes(false)) if (!keptByCarving(object.asset, mesh.material?.name ?? "")) mesh.dispose();
+      (this.carvings ??= createArenaCarvings(this.scene)).hang(object.asset, anchor, object.z < 0);
+    }
     const meshes = anchor.getChildMeshes(false);
     for (const mesh of meshes) {
       // En jeu, les décors ne se choisissent pas à la souris (pas de recherche inutile à chaque clic).
@@ -3190,6 +3233,7 @@ export class MapStage {
       const frame = anchor?.getChildren((node) => node.name === "frame", true)[0] as TransformNode | undefined;
       if (!object?.lift || !anchor || !frame) continue;
       frame.position.y = object.lift.height * eased;
+      this.groundMaterial?.setGatesRise(object.lift.height * object.scale * eased);
       if (object.lift.cap === undefined) continue;
       // What has gone wholly above the cap is no longer shown: the chains, wound in as the gate rises.
       const cap = anchor.getAbsolutePosition().y + object.lift.cap * object.scale - 0.01;
@@ -3377,6 +3421,13 @@ export class MapStage {
     const height = flame.height ?? (item ? item.max[1] * 0.9 : 1);
     this.flames ??= new Flames(this.scene);
     this.flames.set(object.id, { x: object.x, y: object.y + height * object.scale, z: object.z, color: flame.color, size: (flame.size ?? 1) * object.scale });
+  }
+
+  // Where the painted halos of a sky arena go (see game/arenaGlow.ts): its flames, and its crystals.
+  private haloSpots(): HaloSpot[] {
+    const flames = [...(this.flames?.spots.values() ?? [])].map(({ x, y, z, color, size }) => ({ x, y: y + size * 0.7, z, color: HALO_TONES[color] ?? color, size: size * 6.5, power: 0.75 }));
+    const crystals = (this.dressing?.crystals ?? []).map(({ x, z }) => ({ x, y: 0.4, z, color: "#7d5cff", size: 3.4, power: 0.8 }));
+    return [...flames, ...crystals];
   }
 
   // Lueur d'un décor allumé : un panneau tourné vers la caméra, dégradé radial additif, à la hauteur de la lampe.
@@ -3583,7 +3634,7 @@ export class MapStage {
     this.mark("rives·particules");
     this.updateTrapdoor(dt);
     this.updateGates(dt);
-    this.spectators?.update(dt);
+    this.spectators?.update(dt, this.halfNight.dusk);
     // Fires waver: their glow at every frame, and their halo on the ground with it.
     this.flickerTime += dt;
     for (const flicker of this.flickers.values()) flicker.glow.scaling.setAll(flicker.base * (0.9 + 0.2 * flameFlicker(this.flickerTime, flicker.phase)));
@@ -3685,10 +3736,10 @@ export class MapStage {
     }
   }
 
-  // A fighter fell: the spectators of a sky arena roar.
-  crowdCheer() {
+  // A fighter fell: the spectators of a sky arena roar, those of the camp that struck (0 Dawn, 1 Dusk) most of all.
+  crowdCheer(camp?: number) {
     this.ambienceAudio?.cheer();
-    this.spectators?.cheer();
+    this.spectators?.cheer(camp);
   }
 
   // Ce que le personnage entend : nuit, distance à l'eau (refaite 3 fois par seconde), fontaine et brasero les plus
@@ -4714,6 +4765,12 @@ export class MapStage {
     this.flames?.dispose();
     this.trapSand?.dispose();
     this.spectators?.dispose();
+    this.stopGlow?.();
+    this.dressing?.dispose();
+    this.drapes?.dispose();
+    this.awnings?.dispose();
+    this.stone?.dispose();
+    this.carvings?.dispose();
     this.bossHandle = null;
     this.disposed = true;
     this.trapChain?.stop();
@@ -4790,6 +4847,9 @@ function placeAnchor(anchor: TransformNode, object: MapObject) {
   anchor.scaling.setAll(object.scale);
 }
 
+// The wall around the sand of a sky arena.
+const TRACK_WALL = /\/Mur_Piste_/;
+
 // Décor haut qui coupe la vue : estompé quand il cache le personnage (voir buildFaders).
 // Decors faded together: those of a group, or one alone.
 function faderKey(object: MapObject): string {
@@ -4803,6 +4863,9 @@ function fades(object: MapObject): boolean {
   const item = CATALOG_ITEMS.get(object.asset);
   return !!item && (item.max[1] - item.min[1]) * object.scale >= FADE_MIN_HEIGHT;
 }
+
+// Halo of a golden flame: more orange than the flame, or its sum with the sand turns yellow.
+const HALO_TONES: Record<string, string> = { "#ffa52e": "#ff7a1a" };
 
 // Fusion du décor en jeu (voir decorMerge) ; ?nomerge dans l'adresse la désactive, pour comparer.
 const MERGE_DECOR = typeof window === "undefined" || !new URLSearchParams(window.location.search).has("nomerge");

@@ -51,12 +51,36 @@ totale à un autre joueur, rythme lent).
   le même pour tous, dessine leur silhouette dès le coucher du soleil (2026-12-23, à l'essai).
   Les gradins, leur public et leurs tentures sont plus ternes et plus sombres que le sable, pour que l'œil reste sur
   le combat (2026-12-23, à l'essai).
-  Le sable porte un vieil **emblème dallé** autour de la trappe, à demi enfoui (rayons du soleil côté Aube, phases de la
-  lune côté Crépuscule), des plaques de sable tassé et du sable clair accumulé contre les murs (2026-12-23, à l'essai).
+  Le sol est **une seule grande peinture** (`scripts/paint-arena-floor.py`, 2026-12-25, à l'essai) : dalles usées à demi enfouies
+  le long des murs et devant les portes, **emblème dallé** au centre, sur la trappe (soleil côté Aube, phases de la lune côté
+  Crépuscule), sable de chaque camp qui se mêle au milieu, traces de combat. Calme au centre, plus riche aux bords.
+  Au pied des murs (`game/arenaDressing.ts`, sans collision, à l'essai) : pierres éboulées partout, lierre fleuri et herbes
+  sèches côté Aube, lianes et cristaux côté Crépuscule. L'usure du mur (fissures, mousse, joints qui se perdent)
+  est dans sa peinture, plus des coulures de pluie ; les gradins ont des assises claires qui détachent chaque rangée, avec tapis et coussins aux
+  couleurs du camp ; les six tentures de la piste que la caméra regarde sont peintes une à une
+  (`game/arenaDrapes.ts`, image faite par `scripts/paint-arena-drapes.py`), les six d'en face restent simples. Du côté que la caméra regarde, le décor raconte
+  de petites histoires (`game/arenaStories.ts`) : deux mosaïques du même duel, où chaque camp montre son champion vainqueur ;
+  le compte des victoires gravé par les supporters (le Crépuscule s'en donne une de plus) ; une lame brisée, un
+  impact de sort qui couve ; six tentures qui ont chacune vécu ; des traces de pas ; une fleur. Un détail fort par zone, rien
+  de lumineux sur le sable du combat.
+  Rien ne bouge au vent, ni tentures ni auvents (décision 2026-12-25). Les auvents, leurs poteaux et leurs pointes sont peints
+  eux aussi (`game/arenaAwnings.ts`, image faite par `scripts/paint-arena-awnings.py`) ; avec les
+  arcades, ils s'effacent seulement là où ils cacheraient un combattant, et restent pleins devant les gradins (2026-12-26,
+  `game/halfLight.ts`).
+  La pierre est peinte à la main elle aussi (2026-12-25, à l'essai). Murs, gradins et escaliers restent **sobres**, pour la lecture des
+  combats (`game/arenaStone.ts`, `scripts/paint-arena-stone.py`). La richesse va aux piliers, aux arches des portes, aux
+  braseros et aux deux statues (`game/arenaCarvings.ts`, `scripts/paint-arena-carvings.py`) : soleils levants et or
+  côté Aube, phases de lune et étoiles d'argent côté Crépuscule ; les clés de voûte portent les deux emblèmes, coupés par la frontière.
+  Le sable du Crépuscule a sa propre couleur, un gris bleuté (avant, un rouge sombre qui se confondait avec les murs) ;
+  la nuit est un peu moins noire, et les ombres sur le sable sont plus claires et violettes, pour que celle de la grille
+  attire moins l'œil (2026-12-25, à l'essai).
   Réglage « Score » dans l'éditeur de carte (arène 3v3) pour juger les trois cas.
-  Le mur, la grille et les combattants projettent leur ombre sur le sable ; le décor derrière les gradins, non : ses
+  L'ombre des murs, du portique et de la grille est calculée d'avance, avec des bords doux, comme l'assombrissement du sable
+  au pied des murs (`scripts/bake-arena-light.py`) ; celle de la grille glisse quand elle monte. Seuls les combattants ont une
+  ombre en direct (2026-12-25, à l'essai). Le décor derrière les gradins ne projette rien : ses
   grands blocs sombres cachaient l'emblème (2026-12-23, à l'essai).
-- **Spectateurs** dans les gradins : civils des deux camps, voir `direction-artistique.md`.
+- **Spectateurs** dans les gradins : six peuples peints (Nuées, Réparés, Carats, Mirages ; Ombres, Nightrunners), voir
+  `direction-artistique.md`. Quand un combattant tombe, c'est le camp adverse qui exulte : beaucoup se lèvent, chacun à sa façon.
 
 ## Salle d'attente
 

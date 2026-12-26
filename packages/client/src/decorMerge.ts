@@ -28,6 +28,11 @@ export interface MergeItem {
   // Pieces that must still be hidden on their own once merged (a wall that fades in front of the character, see
   // MapStage.updateOccluders): the name they are hidden by, the same for the pieces of a group.
   tag?: string;
+  // Added to where its parts of this material read their picture, across (whole turns: a picture that holds several, see
+  // arenaStone.ts).
+  shift?: (material: Material) => number;
+  // Another color for its parts of this material (those painted in the colors of their camp take no tint).
+  colorOf?: (material: Material) => [number, number, number] | undefined;
 }
 
 interface Piece {
@@ -36,12 +41,15 @@ interface Piece {
   // Color multiplied to the piece: its brightness times its tint.
   color: [number, number, number];
   tag?: string;
+  shift: number;
 }
 
 // A merged piece that can be hidden: where it was (its model and place, for a stand-in), and its box in the world.
 export interface HideablePiece {
   source: Mesh;
   world: Matrix;
+  color: [number, number, number];
+  shift: number;
   min: Vector3;
   max: Vector3;
 }
@@ -116,7 +124,7 @@ export function mergeStaticDecor(
       const key = `${material.uniqueId}|${source.sideOrientation}|${source.isVerticesDataPresent(VertexBuffer.UVKind) ? 1 : 0}|${item.castsShadow ? 1 : 0}|${cx},${cz}`;
       let group = groups.get(key);
       if (!group) groups.set(key, (group = { material, side: source.sideOrientation, casts: item.castsShadow, pieces: [] }));
-      const piece: Piece = { source, world: mesh.computeWorldMatrix(true).clone(), color: item.color, tag: item.tag };
+      const piece: Piece = { source, world: mesh.computeWorldMatrix(true).clone(), color: item.colorOf?.(material) ?? item.color, tag: item.tag, shift: item.shift?.(material) ?? 0 };
       group.pieces.push(piece);
       if (item.tag) {
         const box = mesh.getBoundingInfo().boundingBox;
@@ -135,7 +143,7 @@ export function mergeStaticDecor(
       const { min, max } = boxes.get(piece)!;
       const start = starts[i];
       const end = i + 1 < starts.length ? starts[i + 1] : indices.length;
-      hideable.add(piece.tag, { source: piece.source, world: piece.world, min, max }, mesh, indices, start, end - start);
+      hideable.add(piece.tag, { source: piece.source, world: piece.world, color: piece.color, shift: piece.shift, min, max }, mesh, indices, start, end - start);
     });
     mesh.material = group.material;
     // Même sens des faces que les pièces d'origine (le miroir de leur matrice est déjà reporté dans les triangles).
@@ -211,7 +219,7 @@ function buildMesh(scene: Scene, name: string, pieces: Piece[]): { mesh: Mesh; i
   let v = 0;
   let k = 0;
   const starts: number[] = [];
-  for (const { source, world, color } of pieces) {
+  for (const { source, world, color, shift } of pieces) {
     starts.push(k);
     const data = dataOf(source);
     const count = data.positions.length / 3;
@@ -228,7 +236,7 @@ function buildMesh(scene: Scene, name: string, pieces: Piece[]): { mesh: Mesh; i
       normals[(v + i) * 3 + 1] = normal.y;
       normals[(v + i) * 3 + 2] = normal.z;
       if (uvs && data.uvs) {
-        uvs[(v + i) * 2] = data.uvs[i * 2];
+        uvs[(v + i) * 2] = data.uvs[i * 2] + shift;
         uvs[(v + i) * 2 + 1] = data.uvs[i * 2 + 1];
       }
       const c = data.colors;

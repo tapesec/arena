@@ -1,4 +1,6 @@
+import { AWNING_MATERIAL } from "./arenaAwnings";
 import type { Material } from "@babylonjs/core/Materials/material";
+import type { MaterialDefines } from "@babylonjs/core/Materials/materialDefines";
 import { MaterialPluginBase } from "@babylonjs/core/Materials/materialPluginBase";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import type { UniformBuffer } from "@babylonjs/core/Materials/uniformBuffer";
@@ -21,6 +23,8 @@ export interface HalfGrade {
   night?: { dawn: number; dusk: number };
   // The stands of the arena (see STANDS): where they begin across the arena, a stadium stretched along the axis (m).
   stands?: { from: number; to: number; stretch: number };
+  // In play: the awnings dissolve where they hide the sand (see NEAR_AWNINGS_CODE); the editor shows them all.
+  nearCut?: boolean;
 }
 
 // The picture as a whole (decided on 2026-12-23), worked out in the materials rather than by a pass over the screen,
@@ -125,11 +129,72 @@ export function bindHalfGrade(uniformBuffer: UniformBuffer, grade: HalfGrade) {
   bindShade(uniformBuffer, "halfDuskShade", grade.night?.dusk ?? 0);
 }
 
+// GLSL: the awnings and what holds them dissolve where they stand between the camera and the sand, so that they never
+// hide a fight, and stay whole over the stands, whose spectators seen from behind are better hidden (2026-12-26). In a
+// fine pattern (no transparency to sort). What is behind is told where the line of sight passes the top of the wall of
+// the track (3 m, at 18 m from the middle): inside, it goes on to the sand. They stop on the
+// coping of that wall: half a metre further, only the hair of a character beside it still showed. Only in play, and only
+// in the shader of these materials: a discard costs phones the early depth test.
+const NEAR_AWNINGS_CODE = `
+#ifdef HALF_NEAR_CUT
+if (halfStands.y > 0.0 && vPositionW.y > 6.55 && abs(vPositionW.x) > 7.0 && abs(vPositionW.z) > 6.0 && distance(abs(vPositionW.xz), vec2(6.56, 28.24)) > 3.2) {
+  vec2 halfBehind = mix(vEyePosition.xz, vPositionW.xz, (vEyePosition.y - 3.0) / max(vEyePosition.y - vPositionW.y, 0.01));
+  float halfOver = length(vec2(halfBehind.x, max(abs(halfBehind.y) - halfStands.z, 0.0)));
+  vec2 halfCell = mod(floor(gl_FragCoord.xy), 4.0);
+  vec2 halfPair = mod(halfCell, 2.0);
+  float halfGrain = (mod(2.0 * halfPair.x + 3.0 * halfPair.y, 4.0) * 4.0 + mod(2.0 * floor(halfCell.x * 0.5) + 3.0 * floor(halfCell.y * 0.5), 4.0) + 0.5) / 16.0;
+  // (Or in a starting pen, past each end of the sand, where the fighters wait.)
+  bool halfPen = abs(halfBehind.x) < 5.0 && abs(abs(halfBehind.y) - 24.5) < 3.5;
+  if (vEyePosition.y > vPositionW.y && (halfPen || smoothstep(17.9, 18.15, halfOver) < halfGrain)) discard;
+}
+#endif
+`;
+
+// GLSL: light and shadow painted on the plain stone of the arena (2026-12-25), told by
+// the place: on the wall of the track, the shadow under the coping, rain streaks and broad patches of
+// warmer and colder stone; on the stands, the foot of each step in the dark, so that the rows read one behind the other.
+const STONE_PAINT = `
+#ifdef HALF_STONE
+if (halfStands.y > 0.0) {
+  vec2 halfSpot = vec2(vPositionW.x, sign(vPositionW.z) * max(abs(vPositionW.z) - halfStands.z, 0.0));
+  float halfRay = length(halfSpot);
+  // Around the arena (m), without a jump where it is seen.
+  float halfRound = atan(abs(vPositionW.z), abs(vPositionW.x)) * 18.0 + (vPositionW.x > 0.0 ? 0.0 : 41.0) + (vPositionW.z > 0.0 ? 0.0 : 87.0);
+  float halfPatch = sin(halfRound * 0.55 + 1.7 * sin(vPositionW.y * 0.9 + halfRound * 0.21)) * 0.5 + 0.5 * sin(halfRound * 0.23 + halfRay * 1.3);
+  if (halfRay > 17.7 && halfRay < 18.07 && vPositionW.y < 3.02) {
+    float halfStreak = smoothstep(0.3, 1.0, 0.55 * sin(halfRound * 2.1 + 2.0 * sin(halfRound * 0.7)) + 0.45 * sin(halfRound * 5.7 + 1.3));
+    finalColor.rgb *= mix(vec3(1.08, 1.03, 0.94), vec3(0.84, 0.86, 0.98), smoothstep(-0.35, 0.35, halfPatch));
+    finalColor.rgb *= 1.0 - 0.34 * halfStreak * smoothstep(0.7, 2.9, vPositionW.y);
+    finalColor.rgb *= mix(vec3(1.0), vec3(0.58, 0.53, 0.68), smoothstep(2.62, 2.92, vPositionW.y));
+  }
+  // (Past the coping of the wall, which overhangs the first row, short of the outer wall, and not on the starting pens,
+  // which take 15 degrees on each side of the axis.)
+  if (halfRay > 18.75 && halfRay < 23.95 && abs(halfSpot.x) > 0.267 * halfRay && vPositionW.y > 1.6 && vPositionW.y < 4.8) {
+    // (A hair further, so that the front of a step is wholly on it.)
+    float halfStep = (halfRay - 18.59) / 1.35;
+    float halfTread = fract(halfStep);
+    // On a step: from its front edge to the foot of the next. On its front: from the foot up.
+    float halfLevel = 2.4 + 0.75 * floor(halfStep);
+    float halfFlat = 1.0 - smoothstep(0.02, 0.06, abs(vPositionW.y - halfLevel));
+    float halfRiser = clamp(fract((vPositionW.y - 1.65) / 0.75), 0.0, 1.0);
+    vec3 halfDeepStone = vec3(0.46, 0.41, 0.55);
+    finalColor.rgb *= mix(mix(halfDeepStone, vec3(0.8, 0.77, 0.86), smoothstep(0.0, 0.8, halfRiser)), mix(vec3(1.0), halfDeepStone, smoothstep(0.4, 0.98, halfTread)), halfFlat);
+    finalColor.rgb *= mix(vec3(1.06, 1.02, 0.95), vec3(0.86, 0.87, 0.97), smoothstep(-0.35, 0.35, halfPatch));
+  }
+}
+#endif
+`;
+
 // GLSL: the same for a PBR material, which may be a character's (halfSpared and halfEdge at 0 otherwise).
 const MODEL_CODE = `
 float halfSide = smoothstep(-halfAxis.z, halfAxis.z, dot(vPositionW.xz, halfAxis.xy));
 vec3 halfLit = mix(halfDawn, halfDusk, halfSide);
 finalColor.rgb *= mix(halfLit, max(halfLit, vec3(1.0)), halfSpared);
+// The foot of the walls of the arena, less lit than their top (the sand has its own dark along them, see arenaLight.ts).
+if (halfStands.y > 0.0 && halfSpared < 0.001) {
+  float halfOut = length(vec2(dot(vPositionW.xz, vec2(-halfAxis.y, halfAxis.x)), max(abs(dot(vPositionW.xz, halfAxis.xy)) - halfStands.z, 0.0)));
+  finalColor.rgb *= mix(vec3(1.0), mix(vec3(0.6, 0.56, 0.7), vec3(1.0), smoothstep(-0.2, 2.2, vPositionW.y)), smoothstep(halfStands.x - 1.9, halfStands.x - 0.5, halfOut));
+}
 ${lookCode("finalColor", "(1.0 - step(0.001, halfSpared))")}
 #ifdef NORMAL
 if (halfEdge.x + halfEdge.y > 0.0) {
@@ -144,16 +209,29 @@ const MODEL_UNIFORMS = [
   { name: "halfEdgeColor", size: 3, type: "vec3" },
 ];
 
+// The awnings with their gallows and spikes (see arenaAwnings.ts), and the arcades that hold them, by the names of their materials.
+const NEAR_CUT = new RegExp(`^(${AWNING_MATERIAL}|stone.*)$`);
+
 class HalfLightPlugin extends MaterialPluginBase {
   constructor(
     material: Material,
     private grade: HalfGrade,
   ) {
     // After the toon test style (200), so its bands are taken before the grade.
-    super(material, "HalfLight", 250, undefined, true, true);
+    super(material, "HalfLight", 250, { HALF_NEAR_CUT: false, HALF_STONE: false }, true, true);
     // Not carried by a clone (Babylon would look for the class by its name, and fail): the clone, a new material of the
     // scene, is graded again by enableHalfLight.
     this.doNotSerialize = true;
+  }
+
+  override prepareDefines(defines: MaterialDefines) {
+    defines.HALF_NEAR_CUT = !!this.grade.nearCut && NEAR_CUT.test(this.part);
+    defines.HALF_STONE = this.part.startsWith("stone");
+  }
+
+  // Its name in the kit of the arena, also for the transparent copy of a wall that fades (see MapStage.fadeMaterial).
+  private get part() {
+    return this._material.name.replace(/-fade$/, "");
   }
 
   override getClassName() {
@@ -179,9 +257,10 @@ class HalfLightPlugin extends MaterialPluginBase {
   }
 
   override getCustomCode(shaderType: string): { [pointName: string]: string } | null {
+    const model = this._material instanceof PBRMaterial;
     if (shaderType !== "fragment") return null;
     // The final color is named finalColor in a PBR material, color in a standard one.
-    return { CUSTOM_FRAGMENT_BEFORE_FRAGCOLOR: this._material instanceof PBRMaterial ? MODEL_CODE : halfGradeCode("color") };
+    return { CUSTOM_FRAGMENT_BEFORE_FRAGCOLOR: model ? NEAR_AWNINGS_CODE + STONE_PAINT + MODEL_CODE : halfGradeCode("color") };
   }
 }
 

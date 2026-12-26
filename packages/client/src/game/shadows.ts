@@ -36,6 +36,7 @@ export interface ShadedPlace {
 }
 
 // Ombres portées du soleil : personnages et décor bâti les projettent ; le sol et le décor les reçoivent.
+// (En jeu, le décor de l'arène 3v3 n'en projette pas : son ombre est dessinée sur le sable, voir arenaLight.ts.)
 // La nature (des milliers de copies) et les effets n'en projettent pas : ils coûteraient trop cher.
 export class Shadows {
   private generator: ShadowGenerator;

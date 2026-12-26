@@ -285,3 +285,21 @@ La taille donnée est celle de la première commande : le marteau (1,54 m), la c
 ensuite été allongés avec `reshape-weapon.mjs`.
 
 Pour les Ombres précédentes (chapeau, capuche, crête), les réglages sont dans `direction-artistique.md`.
+
+## Public des gradins (images peintes, pas de 3D)
+
+La caméra du 3v3 ne tourne jamais : un spectateur est une image dans son angle, deux triangles au lieu de 3 000.
+1. Une planche de référence par groupe de 2 ou 3 personnages (style des cartes de classe).
+2. Une planche de poses par groupe, sur fond transparent (`gpt-image-2.5-sunburst`, 3:2, `background: transparent`, la planche de
+   référence en entrée) : une colonne par personnage, trois rangées (assis calme, assis excité, debout qui acclame) ; assis sur un
+   banc invisible, vus d'en haut à 40°, tournés vers la droite pour l'Aube, vers la gauche pour le Crépuscule. Décrire **une attitude
+   propre à chaque figure**, sinon tous lèvent les bras pareil. Demander de larges vides : une botte qui touche le chapeau du dessous
+   se sépare à la main (`CUTS` dans le script).
+   De dos (`<planche>-back.png`, deux rangées : calme, acclamation) : planche de face en entrée, tournés aux trois quarts vers le
+   fond, sans jambes (cachées par le banc) ; ajouter leurs noms à `BACKS` (`spectatorSeats.ts`).
+3. `node scripts/pack-spectators.mjs <dossier des planches>` : découpe, met à l'échelle (les rangées du bas sont dessinées plus
+   petites, le script le rattrape) et range tout dans `game/spectators.webp`, `game/spectatorsGlow.webp` (ce qui luit) et
+   `game/spectatorAtlas.json`. Un nouveau groupe s'ajoute dans `PEOPLES` du script (nom de la planche, tailles assis), puis le nombre de
+   personnages du peuple change dans `PEOPLES` de `spectatorSeats.ts` (un test compare les deux).
+
+Planches actuelles : `~/devProject/tripo-out/spectateurs/serie-4/poses/`.

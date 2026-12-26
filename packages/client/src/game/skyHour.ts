@@ -31,7 +31,7 @@ export function skyArenaHours(match: { wins0?: number; wins1?: number }): SkyHou
 // Grade of a half at its hour (see halfLight.ts): the scene is lit by the sunset, the color is multiplied by this.
 // Day: whiter and brighter (the blue the orange sun lacks); night: dark and blue, as under the moon.
 const GRADE_DAY: [number, number, number] = [1.2, 1.45, 1.7];
-const GRADE_NIGHT: [number, number, number] = [0.34, 0.44, 0.82];
+const GRADE_NIGHT: [number, number, number] = [0.43, 0.54, 0.8];
 export function hourGrade(hour: number): [number, number, number] {
   const h = Math.min(1, Math.max(0, hour));
   const [from, t] = h < HOUR_SUNSET ? [GRADE_DAY, 1 - h / HOUR_SUNSET] : [GRADE_NIGHT, (h - HOUR_SUNSET) / (1 - HOUR_SUNSET)];
