@@ -122,12 +122,11 @@
   contraste et teinte des ombres par ambiance (`LOOK`, tous deux dans `game/halfLight.ts` : calculés dans les
   matériaux, pas de filtre plein écran) ; coins assombris (`.game-view::after`, tous les modes) ; anneaux du joueur et de la cible
   plus fins (tous les modes).
-- **Lueur autour des lumières du 3v3, à départager** (2026-12-26, `game/arenaGlow.ts`) : rien par défaut ; `?glow=halos`
-  (halos peints autour des flammes et des cristaux, un seul dessin, et lueur des sorts seuls, `game/spellGlow.ts` : redessinés
-  dans une petite image floutée posée par-dessus ; le concepteur aimait le bloom sur les sorts, en moins fort ;
-  `&spells=0` à `3` règle sa force, 1,2 d'office), `?glow=soft` et `?glow=strong` (bloom sur toute
-  l'image, `game/arenaBloom.ts`, chargé à la demande). Le concepteur choisit en jouant ; ensuite retirer les perdants. Sur
-  Mac en 3200×1800 : 5,5 ms par image sans rien, 5,8 halos, 10,3 bloom doux, 12,6 bloom fort. Téléphone non mesuré.
+- **Lueur autour des lumières du 3v3** (choix du 2026-12-26, `game/arenaGlow.ts`) : halos peints autour des flammes et des
+  cristaux (un seul dessin), et lueur des sorts seuls (`game/spellGlow.ts` : redessinés dans une petite image floutée posée
+  par-dessus ; le sable ne brûle pas, contrairement au bloom essayé puis retiré). **Sur ordinateur seulement** : rien sur
+  téléphone ni tablette (`IS_TOUCH`). Coût sur Mac : environ 1 ms par image en plein combat. Force des sorts 1,2 ;
+  `?spells=0` à `3` dans l'adresse en essaie une autre (le concepteur ne l'a pas encore arrêtée).
 - **Bords des sorts à la couleur du camp, à l'essai** (`campPalette`, `BoltLook` dans `game/boltFx.ts`) : traits de base,
   Boule de feu, élémentaires (corps moins blanc). Le concepteur ne veut pas l'étendre aux autres sorts (2026-12-23).
 - **Interface de combat dans le style de l'écran de fin, à l'essai** (tous les modes) : noms, chiffres, cadres, cases, barre

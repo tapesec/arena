@@ -84,6 +84,10 @@ Ces lumières vont à deux endroits :
 **Plus il fait sombre, plus les sorts éclairent** : force et halos suivent l'obscurité de l'endroit (la moitié nuit de
 l'arène 3v3, voir `gdd-3v3.md`). De jour, l'effet reste discret ; la nuit, il porte la scène, comme dans Candellum.
 
+Dans l'arène 3v3, **sur ordinateur seulement**, les sorts ont en plus une lueur floue qui suit leur forme
+(`spellGlow.ts`, 2026-12-26). Un nouvel effet la reçoit par le nom de son matériau (`bolt-…`, `fx-…`, `dawn`…) ; ce qui reste
+longtemps à l'écran (élémentaires, givre du mur, boucliers) n'en a pas. L'effet doit rester beau sans elle : le téléphone ne l'a pas.
+
 ## Le cœur dit l'élément, le bord dit le camp (2026-12-23, à l'essai)
 
 Dans une mêlée, il faut savoir d'un coup d'œil de quel camp vient un sort. Le cœur et le corps gardent la couleur de

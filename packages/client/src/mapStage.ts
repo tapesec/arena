@@ -64,7 +64,7 @@ import { BANK_ASSETS, bankProps, paintBanks, shoreDistance, waterCells } from ".
 import { extendPaint, nearestEdge, RIM_WIDTH, rimHeight, rimPaintWeight, rimProps, rimWet, type RimEdge, type RimPaint } from "./mapRim";
 import { AmbienceAudio, BankMusic } from "./ambienceAudio";
 import { Spectators } from "./spectators";
-import { askedGlow, lightArena, type HaloSpot } from "./game/arenaGlow";
+import { lightArena, type HaloSpot } from "./game/arenaGlow";
 import { TrapSand } from "./trapSand";
 import { audio } from "./audio/AudioManager";
 import type { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
@@ -759,8 +759,8 @@ export class MapStage {
     // The stands of a sky arena fill with spectators.
     if (map.skyArena) {
       this.spectators = new Spectators(this.scene, objects);
-      const glow = this.viewer ? askedGlow(window.location.search) : null;
-      if (glow) this.stopGlow = lightArena(this.scene, glow, this.haloSpots());
+      // Light around the flames, the crystals and the spells: on computers only.
+      if (this.viewer && !IS_TOUCH) this.stopGlow = lightArena(this.scene, this.haloSpots());
     }
     this.onEdit();
   }

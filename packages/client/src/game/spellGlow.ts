@@ -7,9 +7,10 @@ import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { BlurPostProcess } from "@babylonjs/core/PostProcesses/blurPostProcess";
 import type { Scene } from "@babylonjs/core/scene";
 
-// The spells glow, and they alone (on trial, 2026-12-26, see arenaGlow.ts): their pieces are drawn a second time in a
-// small picture of their own, blurred, then laid over the game (even where a character stands in front of the spell). Unlike the bloom, the sand they light never burns out,
-// and the picture of the game itself goes through no filter. Nothing is drawn while no spell is under way.
+// The spells glow, and they alone (2026-12-26, see arenaGlow.ts): their pieces are drawn a second time in a small
+// picture of their own, blurred, then laid over the game (even where a character stands in front of the spell). Unlike
+// a bloom over the whole picture, the sand they light never burns out, and the picture of the game itself goes through
+// no filter. Nothing is drawn while no spell is under way.
 
 // Height of that picture (pixels), whatever the screen: its cost stays the same on a dense one.
 const HEIGHT = 270;
@@ -22,7 +23,7 @@ const MATERIALS = /^(bolt-(flame|halo|head|star|ribbon)|fireball|frost-nova|fx-|
 const SHAPES = new Set(["projectile", "melee", "pulse", "slash", "beam", "bubblePop"]);
 // The fire elementals, the frost of the Ice Wall and the Guardian's shields stay for a long time: they would glow without
 // end.
-const LASTING = /elementaire|iceWallFrost|guardShield/;
+const LASTING = /elementaire|iceWallFrost|guardShield|halo:garde/;
 
 export function isSpellPiece(mesh: string, material: string): boolean {
   return material === "fx" ? SHAPES.has(mesh) : MATERIALS.test(material) && !LASTING.test(material);

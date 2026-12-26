@@ -6,17 +6,11 @@ import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import type { Scene } from "@babylonjs/core/scene";
 
-// Light spilling around what shines in the arena of the 3v3, on trial (2026-12-26): ?glow=halos paints a soft halo around
-// each flame and heap of crystals, and makes the spells glow (see spellGlow.ts); ?glow=soft and ?glow=strong blur the bright parts of the whole picture instead
-// (bloom, see arenaBloom.ts). Nothing without it, until one is chosen.
-export type Glow = "halos" | "soft" | "strong";
+// Light around what shines in the arena of the 3v3 (chosen on 2026-12-26 over a bloom, which burnt out the sand in the
+// sun): a soft halo around each flame and heap of crystals, and the spells glow (see spellGlow.ts). On computers only:
+// phones and tablets keep the picture without it, for their frame rate.
 
-export function askedGlow(search: string): Glow | null {
-  const asked = new URLSearchParams(search).get("glow");
-  return asked === "halos" || asked === "soft" || asked === "strong" ? asked : null;
-}
-
-// Strength of the glow of the spells with ?glow=halos: &spells=0 to 3 tries another.
+// Strength of the glow of the spells: ?spells=0 to 3 in the address tries another.
 const SPELL_GLOW = 1.2;
 
 export function askedSpellGlow(search: string): number {
@@ -101,20 +95,21 @@ export function createHalos(scene: Scene, spots: HaloSpot[]): Mesh {
   return mesh;
 }
 
-// Lights the arena as the address asks; returns what takes it away.
-export function lightArena(scene: Scene, glow: Glow, spots: HaloSpot[]): () => void {
-  const halos = glow === "halos" ? createHalos(scene, spots) : null;
+// Lights the arena; returns what takes it away.
+export function lightArena(scene: Scene, spots: HaloSpot[]): () => void {
+  const halos = createHalos(scene, spots);
   const strength = askedSpellGlow(window.location.search);
   let gone = false;
   let stop: (() => void) | null = null;
-  // Loaded only when asked: the game carries none of it otherwise.
-  const start = glow === "halos" ? import("./spellGlow").then(({ startSpellGlow }) => () => (strength > 0 ? startSpellGlow(scene, strength) : null)) : import("./arenaBloom").then(({ startBloom }) => () => startBloom(scene, glow));
-  void start.then((begin) => {
-    if (!gone && !scene.isDisposed) stop = begin();
-  });
+  // Loaded apart: phones do without it.
+  if (strength > 0) {
+    void import("./spellGlow").then(({ startSpellGlow }) => {
+      if (!gone && !scene.isDisposed) stop = startSpellGlow(scene, strength);
+    });
+  }
   return () => {
     gone = true;
     stop?.();
-    halos?.dispose();
+    halos.dispose();
   };
 }
