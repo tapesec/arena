@@ -2,7 +2,7 @@
 // with one character per column and one attitude per row, on a transparent background.
 // Writes spectators.webp and spectatorsGlow.webp (what glows by itself) in public/pictures/arena, and game/spectatorAtlas.json.
 // Usage: node scripts/pack-spectators.mjs <folder of the sheets (png)>
-import { existsSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import sharp from "sharp";
@@ -11,6 +11,7 @@ const folder = process.argv[2];
 if (!folder) throw new Error("Usage: node scripts/pack-spectators.mjs <folder of the sheets>");
 const OUT = fileURLToPath(new URL("../packages/client/src/game/", import.meta.url));
 const PICTURES = fileURLToPath(new URL("../packages/client/public/pictures/arena/", import.meta.url));
+mkdirSync(PICTURES, { recursive: true });
 const WIDTH = 4096;
 const HEIGHT = 2048;
 const GAP = 4;

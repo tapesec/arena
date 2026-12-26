@@ -1,7 +1,7 @@
 // Second half of scripts/bake-arena-light.py, scripts/paint-arena-floor.py, paint-arena-drapes.py, paint-arena-awnings.py,
 // paint-arena-stone.py and paint-arena-carvings.py: packs the raw pictures they left, one or several, into the game's
 // sources.
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -12,6 +12,7 @@ import { SKIRMISH_MAP } from "../packages/shared/src/index";
 const OUT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../packages/client/src/game");
 // The pictures: out of git, published by npm run deploy-assets.
 const PUBLISHED = path.resolve(OUT, "../../public/pictures/arena");
+mkdirSync(PUBLISHED, { recursive: true });
 const LIGHT = path.join(tmpdir(), "arena-light.raw");
 const FLOOR = path.join(tmpdir(), "arena-floor.raw");
 const DRAPES = path.join(tmpdir(), "arena-drapes.raw");

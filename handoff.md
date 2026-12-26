@@ -80,12 +80,12 @@
 
 - **Décor du 3v3, lot 1 : couleurs et ombres, à l'essai** (2026-12-25, branche `arena-light`, pas poussée) : `GRADE_NIGHT` (`skyHour.ts`), `ARENA_SHADOW_FLOOR` (`groundPaintMaterial.ts`). Avant/après
   (lots 1 et 2) : `~/devProject/tripo-out/decor-3v3/lumiere-avant-apres.jpg`. Suite proposée, après comparaison avec LoL :
-  - lot 2, fait, à l'essai : ombres et occlusion du décor précalculées sur le sable (`arenaLight.webp`, 31 Ko, versionné) et pied
+  - lot 2, fait, à l'essai : ombres et occlusion du décor précalculées sur le sable (`arenaLight.webp`, 31 Ko, sur le CDN) et pied
     des murs assombri (`halfLight.ts`). **Un décor de l'arène déplacé : relancer `bake-arena-light.py` puis
     `pack-arena-light.mts`** (un test échoue sinon ; une pièce remodelée, elle, n'est pas détectée). L'éditeur de carte garde les
     ombres en direct. Effets voulus : l'ombre des murs n'assombrit plus les combattants, et les
     décors ne se font plus d'ombre entre eux ;
-  - lot 3, fait, à l'essai : sol peint d'un seul tenant (`arenaFloor.webp`, versionné, fait par `paint-arena-floor.py` puis
+  - lot 3, fait, à l'essai : sol peint d'un seul tenant (`arenaFloor.webp`, sur le CDN, fait par `paint-arena-floor.py` puis
     `pack-arena-light.mts`). Il remplace dans l'arène 3v3 les couches peintes de la carte : les peindre dans l'éditeur n'y change
     plus que les bruits de pas. `DUSK_SAND` a disparu, la couleur du Crépuscule est dans la peinture ;
   - lot 4, fait, à l'essai : pierres, plantes et cristaux au pied des murs (`arenaDressing.ts`, construits dans le code, deux
