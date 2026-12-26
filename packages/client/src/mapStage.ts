@@ -64,6 +64,7 @@ import { BANK_ASSETS, bankProps, paintBanks, shoreDistance, waterCells } from ".
 import { extendPaint, nearestEdge, RIM_WIDTH, rimHeight, rimPaintWeight, rimProps, rimWet, type RimEdge, type RimPaint } from "./mapRim";
 import { AmbienceAudio, BankMusic } from "./ambienceAudio";
 import { Spectators } from "./spectators";
+import { askedGlow, lightArena, type HaloSpot } from "./game/arenaGlow";
 import { TrapSand } from "./trapSand";
 import { audio } from "./audio/AudioManager";
 import type { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
@@ -480,6 +481,7 @@ export class MapStage {
   private trapSanded = true;
   private sandAgain = false;
   private spectators: Spectators | null = null;
+  private stopGlow: (() => void) | null = null;
   // Fallen stones, plants and crystals at the foot of its walls, their wear, and the seats of its stands.
   private dressing: ArenaDressing | null = null;
   private drapes: ArenaDrapes | null = null;
@@ -757,6 +759,8 @@ export class MapStage {
     // The stands of a sky arena fill with spectators.
     if (map.skyArena) {
       this.spectators = new Spectators(this.scene, objects);
+      const glow = this.viewer ? askedGlow(window.location.search) : null;
+      if (glow) this.stopGlow = lightArena(this.scene, glow, this.haloSpots());
     }
     this.onEdit();
   }
@@ -3419,6 +3423,13 @@ export class MapStage {
     this.flames.set(object.id, { x: object.x, y: object.y + height * object.scale, z: object.z, color: flame.color, size: (flame.size ?? 1) * object.scale });
   }
 
+  // Where the painted halos of a sky arena go (see game/arenaGlow.ts): its flames, and its crystals.
+  private haloSpots(): HaloSpot[] {
+    const flames = [...(this.flames?.spots.values() ?? [])].map(({ x, y, z, color, size }) => ({ x, y: y + size * 0.7, z, color: HALO_TONES[color] ?? color, size: size * 6.5, power: 0.75 }));
+    const crystals = (this.dressing?.crystals ?? []).map(({ x, z }) => ({ x, y: 0.4, z, color: "#7d5cff", size: 3.4, power: 0.8 }));
+    return [...flames, ...crystals];
+  }
+
   // Lueur d'un décor allumé : un panneau tourné vers la caméra, dégradé radial additif, à la hauteur de la lampe.
   private createGlow(object: MapObject) {
     const light = object.light;
@@ -4754,6 +4765,7 @@ export class MapStage {
     this.flames?.dispose();
     this.trapSand?.dispose();
     this.spectators?.dispose();
+    this.stopGlow?.();
     this.dressing?.dispose();
     this.drapes?.dispose();
     this.awnings?.dispose();
@@ -4851,6 +4863,9 @@ function fades(object: MapObject): boolean {
   const item = CATALOG_ITEMS.get(object.asset);
   return !!item && (item.max[1] - item.min[1]) * object.scale >= FADE_MIN_HEIGHT;
 }
+
+// Halo of a golden flame: more orange than the flame, or its sum with the sand turns yellow.
+const HALO_TONES: Record<string, string> = { "#ffa52e": "#ff7a1a" };
 
 // Fusion du décor en jeu (voir decorMerge) ; ?nomerge dans l'adresse la désactive, pour comparer.
 const MERGE_DECOR = typeof window === "undefined" || !new URLSearchParams(window.location.search).has("nomerge");

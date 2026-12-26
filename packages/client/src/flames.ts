@@ -114,6 +114,7 @@ export class Flames {
   private materials = new Map<string, ShaderMaterial>();
   private flames = new Map<string, Mesh>();
   private shape: VertexData | null = null;
+  readonly spots = new Map<string, FlameSpot>();
 
   constructor(private scene: Scene) {}
 
@@ -139,11 +140,13 @@ export class Flames {
     flame.scaling.setAll(spot.size);
     flame.position.set(spot.x, spot.y, spot.z);
     this.flames.set(id, flame);
+    this.spots.set(id, spot);
   }
 
   remove(id: string) {
     this.flames.get(id)?.dispose();
     this.flames.delete(id);
+    this.spots.delete(id);
   }
 
   setEnabled(id: string, enabled: boolean) {
@@ -160,6 +163,7 @@ export class Flames {
     for (const flame of this.flames.values()) flame.dispose();
     for (const material of this.materials.values()) material.dispose();
     this.flames.clear();
+    this.spots.clear();
     this.materials.clear();
   }
 }

@@ -119,6 +119,8 @@ const PLANTS = { dawn: [0.485, Math.PI - 0.825], dusk: [1.115, Math.PI - 0.485] 
 export interface ArenaDressing {
   // Copies to merge with the decor, by the key of what carries them ("": nothing).
   parts: { key: string; mesh: InstancedMesh }[];
+  // Middle of each heap of crystals.
+  crystals: { x: number; z: number }[];
   dispose(): void;
 }
 
@@ -127,6 +129,7 @@ export function createArenaDressing(scene: Scene, walls: Support[], stands: Supp
   const random = seededRandom(29);
   const matte = new Shapes();
   const glowing = new Shapes();
+  const heaps: { x: number; z: number }[] = [];
   // (Vertex colors are read as linear ones.)
   const colors = new Map<string, Color3>();
   const toned = (hex: string) => {
@@ -166,6 +169,7 @@ export function createArenaDressing(scene: Scene, walls: Support[], stands: Supp
     } else {
       for (const turn of spots(random, 4, 0.12)) {
         const shards = 4 + Math.floor(random() * 4);
+        heaps.push(atWall(false, turn, 0.5));
         for (let i = 0; i < shards; i++) {
           const at = atWall(false, turn + (random() - 0.5) * 0.07, 0.2 + random() * 0.65);
           const height = i === 0 ? 0.95 + random() * 0.45 : 0.25 + random() * 0.5;
@@ -193,6 +197,7 @@ export function createArenaDressing(scene: Scene, walls: Support[], stands: Supp
   const parts = [...matte.build("arena-dressing", leaves, scene), ...glowing.build("arena-crystals", crystals, scene)];
   return {
     parts,
+    crystals: heaps,
     dispose() {
       for (const { model } of parts) model.dispose();
       leaves.dispose();
