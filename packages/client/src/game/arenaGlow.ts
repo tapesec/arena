@@ -7,13 +7,22 @@ import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import type { Scene } from "@babylonjs/core/scene";
 
 // Light spilling around what shines in the arena of the 3v3, on trial (2026-12-26): ?glow=halos paints a soft halo around
-// each flame and heap of crystals; ?glow=soft and ?glow=strong blur the bright parts of the whole picture instead
+// each flame and heap of crystals, and makes the spells glow (see spellGlow.ts); ?glow=soft and ?glow=strong blur the bright parts of the whole picture instead
 // (bloom, see arenaBloom.ts). Nothing without it, until one is chosen.
 export type Glow = "halos" | "soft" | "strong";
 
 export function askedGlow(search: string): Glow | null {
   const asked = new URLSearchParams(search).get("glow");
   return asked === "halos" || asked === "soft" || asked === "strong" ? asked : null;
+}
+
+// Strength of the glow of the spells with ?glow=halos: &spells=0 to 3 tries another.
+const SPELL_GLOW = 1.2;
+
+export function askedSpellGlow(search: string): number {
+  const asked = new URLSearchParams(search).get("spells");
+  const strength = asked ? Number(asked.replace(",", ".")) : NaN;
+  return strength >= 0 && strength <= 3 ? strength : SPELL_GLOW;
 }
 
 // Middle of the light, its color "#rrggbb", the width of the halo (m) and its strength (0-1).
@@ -53,7 +62,8 @@ varying vec2 vAt;
 varying vec4 vTone;
 void main() {
   float away = max(1.0 - length(vAt), 0.0);
-  gl_FragColor = vec4(vTone.rgb, min(away * away, 0.5) * vTone.a);
+  float strength = min(away * away, 0.5) * vTone.a;
+  gl_FragColor = vec4(vTone.rgb * strength, strength);
 }`;
 
 // All the halos in one mesh: a single draw.
@@ -80,7 +90,8 @@ export function createHalos(scene: Scene, spots: HaloSpot[]): Mesh {
   const mesh = new Mesh("arena-halos", scene);
   data.applyToMesh(mesh);
   const material = new ShaderMaterial("arena-halos", scene, "arenaHalo", { attributes: ["position", "uv", "color"], uniforms: ["view", "projection"], needAlphaBlending: true });
-  material.alphaMode = Constants.ALPHA_ADD;
+  // Screen, not a sum: the nearer to white, the less it adds.
+  material.alphaMode = Constants.ALPHA_SCREENMODE;
   material.disableDepthWrite = true;
   material.backFaceCulling = false;
   mesh.material = material;
@@ -92,18 +103,18 @@ export function createHalos(scene: Scene, spots: HaloSpot[]): Mesh {
 
 // Lights the arena as the address asks; returns what takes it away.
 export function lightArena(scene: Scene, glow: Glow, spots: HaloSpot[]): () => void {
-  if (glow === "halos") {
-    const halos = createHalos(scene, spots);
-    return () => halos.dispose();
-  }
+  const halos = glow === "halos" ? createHalos(scene, spots) : null;
+  const strength = askedSpellGlow(window.location.search);
   let gone = false;
   let stop: (() => void) | null = null;
-  // Loaded only when asked: the game carries no full-screen filter otherwise.
-  void import("./arenaBloom").then(({ startBloom }) => {
-    if (!gone && !scene.isDisposed) stop = startBloom(scene, glow);
+  // Loaded only when asked: the game carries none of it otherwise.
+  const start = glow === "halos" ? import("./spellGlow").then(({ startSpellGlow }) => () => (strength > 0 ? startSpellGlow(scene, strength) : null)) : import("./arenaBloom").then(({ startBloom }) => () => startBloom(scene, glow));
+  void start.then((begin) => {
+    if (!gone && !scene.isDisposed) stop = begin();
   });
   return () => {
     gone = true;
     stop?.();
+    halos?.dispose();
   };
 }

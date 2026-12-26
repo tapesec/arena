@@ -123,7 +123,9 @@
   matériaux, pas de filtre plein écran) ; coins assombris (`.game-view::after`, tous les modes) ; anneaux du joueur et de la cible
   plus fins (tous les modes).
 - **Lueur autour des lumières du 3v3, à départager** (2026-12-26, `game/arenaGlow.ts`) : rien par défaut ; `?glow=halos`
-  (halos peints autour des flammes et des cristaux, un seul dessin), `?glow=soft` et `?glow=strong` (bloom sur toute
+  (halos peints autour des flammes et des cristaux, un seul dessin, et lueur des sorts seuls, `game/spellGlow.ts` : redessinés
+  dans une petite image floutée posée par-dessus ; le concepteur aimait le bloom sur les sorts, en moins fort ;
+  `&spells=0` à `3` règle sa force, 1,2 d'office), `?glow=soft` et `?glow=strong` (bloom sur toute
   l'image, `game/arenaBloom.ts`, chargé à la demande). Le concepteur choisit en jouant ; ensuite retirer les perdants. Sur
   Mac en 3200×1800 : 5,5 ms par image sans rien, 5,8 halos, 10,3 bloom doux, 12,6 bloom fort. Téléphone non mesuré.
 - **Bords des sorts à la couleur du camp, à l'essai** (`campPalette`, `BoltLook` dans `game/boltFx.ts`) : traits de base,
