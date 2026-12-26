@@ -7,7 +7,7 @@
 
 ## Vision
 
-**Win or Wipe** (site : winorwipe.com, nom choisi le 2026-11-13) : un jeu de combat PvP en groupes, inspiré du combat de groupe de Dark Age of Camelot. Nouveau titre choisi le 2026-11-30 : **Twilight Rift** (la faille du crépuscule, la rivière entre l'Aube et le Crépuscule), en anglais d'abord, pour des joueurs anglophones ; son adoption (domaine, marque, site) reste à faire. Slogan de l'écran d'accueil (choisi le même jour, sur le lore plutôt que sur les règles) : « *The sun and the moon cannot share Evenmark.* » (« Le soleil et la lune ne peuvent pas se partager Evenmark. »).
+**Win or Wipe** (site : winorwipe.com, nom choisi le 2026-11-13) : un jeu de combat PvP en groupes. Nouveau titre choisi le 2026-11-30 : **Twilight Rift** (la faille du crépuscule, la rivière entre l'Aube et le Crépuscule), en anglais d'abord, pour des joueurs anglophones ; son adoption (domaine, marque, site) reste à faire. Slogan de l'écran d'accueil (choisi le même jour, sur le lore plutôt que sur les règles) : « *The sun and the moon cannot share Evenmark.* » (« Le soleil et la lune ne peuvent pas se partager Evenmark. »).
 
 - **Plateforme** : navigateur d'abord, puis client lourd (Electron/Tauri) pour Steam.
 - **Vue** : 3D isométrique.

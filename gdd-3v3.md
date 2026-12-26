@@ -18,11 +18,11 @@ Un format plus accessible que le 8v8 (8 compétences par personnage, zones à pr
 une carte plus petite**, avec peu de boutons et un combat plus dynamique. Le joueur gagne de l'expérience en jouant,
 débloque des compétences et des artefacts, et arrive au 8v8.
 
-Le jeu vise un mélange : la **profondeur tactique de DAoC** (rôles, synergie de groupe, interruptions, contrôles), avec
+Le jeu vise un mélange : la **profondeur tactique du combat de groupe** (rôles, synergie de groupe, interruptions, contrôles), avec
 un **catalogue de compétences à la WoW ou à la Guild Wars**, dans lequel on choisit un nombre limité de compétences.
 
-**Public visé** : d'abord les joueurs qui aiment le combat de groupe à la DAoC, joignables par leurs communautés. Le
-tab-target et les rôles marqués sont gardés ; ce qui a vieilli est modernisé (pertes de contrôle longues, dépendance
+**Public visé** : d'abord les joueurs qui aiment le combat de groupe tactique, avec des rôles marqués (2026-12-26 : DAoC n'est
+plus qu'une inspiration parmi d'autres, ni le modèle du jeu ni son public de départ). Le tab-target et les rôles marqués sont gardés ; ce qui a vieilli est modernisé (pertes de contrôle longues, dépendance
 totale à un autre joueur, rythme lent).
 
 ---
