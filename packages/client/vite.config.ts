@@ -6,6 +6,7 @@ import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import { sentryVitePlugin } from "@sentry/vite-plugin";
 import { parseSoundKey } from "./src/audio/scramble";
+import { publishedUrl } from "./src/assets";
 import { formatGameMap, type GameMap } from "../shared/src/gameMap";
 
 // Serveur de jeu Colyseus vers lequel Vite redirige les requêtes /colyseus.
@@ -96,7 +97,7 @@ function devFilesEndpoint(): Plugin {
 const PUBLISHED = Object.keys(JSON.parse(readFileSync(new URL("./src/assets-manifest.json", import.meta.url), "utf8")) as object).length > 0;
 // Essai local de la version compilée (npm run preview:mobile) : les assets restent servis par Vite.
 const LOCAL_PREVIEW = process.env.VITE_LOCAL_PREVIEW === "1";
-const DEV_ONLY_PUBLIC = ["dev-models", "dev-sounds", ...(PUBLISHED && !LOCAL_PREVIEW ? ["models", "sounds", "music"] : [])];
+const DEV_ONLY_PUBLIC = ["dev-models", "dev-sounds", ...(PUBLISHED && !LOCAL_PREVIEW ? ["models", "sounds", "music", "pictures"] : [])];
 function excludeDevAssets(): Plugin {
   let outDir = "";
   return {
@@ -112,6 +113,28 @@ function excludeDevAssets(): Plugin {
     async closeBundle() {
       for (const folder of DEV_ONLY_PUBLIC) await rm(resolve(outDir, folder), { recursive: true, force: true });
     },
+  };
+}
+
+// index.html and styles.css name pictures by their path in public/ (« /pictures/home-art.webp »): the published game gets
+// their address on the CDN. One that was not published stops the build.
+function publishedPictures(): Plugin {
+  let base: string | undefined;
+  const publish = (text: string) =>
+    text.replace(/\/(pictures\/[\w./-]+)/g, (_, file: string) => {
+      const url = publishedUrl(file, base);
+      if (!url) throw new Error(`${file} is not in the assets manifest: run npm run deploy-assets`);
+      return url;
+    });
+  return {
+    name: "published-pictures",
+    enforce: "pre",
+    apply: (_, { command, isPreview }) => command === "build" && !isPreview && PUBLISHED && !LOCAL_PREVIEW,
+    configResolved(config) {
+      base = config.env.VITE_ASSETS_URL;
+    },
+    transform: (code, id) => (id.split("?")[0].endsWith(".css") ? publish(code) : null),
+    transformIndexHtml: { order: "pre", handler: publish },
   };
 }
 
@@ -150,7 +173,7 @@ const BUNDLED_DEV = process.env.BUNDLED_DEV === "1";
 const PAGES = readdirSync(new URL(".", import.meta.url)).filter((file) => file.endsWith(".html"));
 
 export default defineConfig(({ command, isPreview }) => ({
-  plugins: [react(), lightMatchMap(), devFilesEndpoint(), excludeDevAssets(), sitePreview(), ...sentrySourceMaps()],
+  plugins: [react(), lightMatchMap(), devFilesEndpoint(), excludeDevAssets(), publishedPictures(), sitePreview(), ...sentrySourceMaps()],
   experimental: { bundledDev: BUNDLED_DEV && command === "serve" && !isPreview },
   // Navigateurs visés (2026-12-04) : iOS 15 et plus, au lieu de la cible par défaut de Vite (iOS 16.4) : une syntaxe
   // plus récente empêcherait le jeu de démarrer sur ces téléphones et tablettes (le code est réécrit pour eux).

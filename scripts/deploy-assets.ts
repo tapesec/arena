@@ -1,4 +1,4 @@
-// Envoie les assets de production (modèles, sons, musique) dans le bucket servi par Cloudflare, puis écrit
+// Envoie les assets de production (modèles, images, sons, musique) dans le bucket servi par Cloudflare, puis écrit
 // packages/client/src/assets-manifest.json (à commiter) : le jeu publié les y charge (voir src/assets.ts).
 //
 // Seuls les fichiers que le jeu utilise partent : les modèles et musiques d'après les données du jeu
@@ -26,6 +26,7 @@ import { brotliCompressSync, constants as zlib } from "node:zlib";
 import { type Document, Logger, NodeIO, PropertyType } from "@gltf-transform/core";
 import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
 import { prune, quantize } from "@gltf-transform/functions";
+import { productionPictures } from "../packages/client/src/pictures";
 import { productionAmbience, productionModels, productionMusic } from "../packages/client/src/productionAssets";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -150,6 +151,7 @@ function collect(): { assets: Asset[]; unusedSounds: string[]; unusedModels: str
   const assets: Asset[] = [];
   const models = productionModels();
   for (const file of models) assets.push(readPublic(file));
+  for (const file of productionPictures()) assets.push(readPublic(file));
 
   for (const id of productionMusic()) assets.push(readPublic(`music/${id}.m4a`));
   assets.push(readPublic("music/index.json"));

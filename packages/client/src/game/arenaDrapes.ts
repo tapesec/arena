@@ -1,3 +1,4 @@
+import { arenaPicture } from "../pictures";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { Constants } from "@babylonjs/core/Engines/constants";
 import { Texture } from "@babylonjs/core/Materials/Textures/texture";
@@ -10,7 +11,7 @@ import type { Scene } from "@babylonjs/core/scene";
 // six, made by scripts/paint-arena-drapes.py, on a cloth with real folds. They take the place of the model of the kit, in
 // its anchor: the editor moves them as any decor, and they fade with their wall. The six across, seen from
 // behind, keep the plain model.
-const PICTURE_URL = new URL("./arenaDrapes.webp", import.meta.url).href;
+const PICTURE_URL = arenaPicture("arenaDrapes");
 
 // Their decors on the map, in the order of the picture: Dawn then Dusk, from the starting pen to the side gate.
 export const PAINTED_DRAPES = ["a284", "a285", "a286", "a290", "a291", "a292"];

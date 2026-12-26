@@ -134,7 +134,7 @@ sombres). À régler de jour **et** de nuit, à côté des autres.
 2. `CUSTOM_MODELS` (`game/appearance.ts`), l'arme dans `appearanceCatalog.json`, `mounts` (la prise) et `variants` (une
    apparence par classe et par camp) dans `game/appearances.json`. Il n'y a plus de choix de skin dans le salon.
 3. `npm run build-appearances`.
-4. La vignette du salon : `public/cards/<classe>-<camp>.webp` (432×592) et `-buste.webp` (300×354, téléphone).
+4. La vignette du salon : `public/pictures/cards/<classe>-<camp>.webp` (432×592) et `-buste.webp` (300×354, téléphone).
 
 Un personnage ne reçoit que les animations que sa classe joue (`classClips` dans `characterAssets.ts`) : un nouveau geste passe par
 `CLASS_ANIMATIONS` ou par le réglage du labo, sinon il manque en jeu (test « animation catalog »).
@@ -298,7 +298,7 @@ La caméra du 3v3 ne tourne jamais : un spectateur est une image dans son angle,
    De dos (`<planche>-back.png`, deux rangées : calme, acclamation) : planche de face en entrée, tournés aux trois quarts vers le
    fond, sans jambes (cachées par le banc) ; ajouter leurs noms à `BACKS` (`spectatorSeats.ts`).
 3. `node scripts/pack-spectators.mjs <dossier des planches>` : découpe, met à l'échelle (les rangées du bas sont dessinées plus
-   petites, le script le rattrape) et range tout dans `game/spectators.webp`, `game/spectatorsGlow.webp` (ce qui luit) et
+   petites, le script le rattrape) et range tout dans `public/pictures/arena/spectators.webp`, `spectatorsGlow.webp` (ce qui luit) et
    `game/spectatorAtlas.json`. Un nouveau groupe s'ajoute dans `PEOPLES` du script (nom de la planche, tailles assis), puis le nombre de
    personnages du peuple change dans `PEOPLES` de `spectatorSeats.ts` (un test compare les deux).
 

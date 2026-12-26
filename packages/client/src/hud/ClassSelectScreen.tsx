@@ -140,7 +140,7 @@ function InviteButton({ team }: { team: number | undefined }) {
 
 // Les classes en cartes (portrait peint d'après l'illustration d'accueil, dans l'apparence du camp du joueur), avec le
 // nom, le rôle, le résumé et les compétences (infobulle au survol, la même qu'en jeu). Un clic sur la carte choisit la
-// classe. Portraits : public/cards/<classe>-<camp>.webp (en pied) et <classe>-<camp>-buste.webp (tête et épaules, sur
+// classe. Portraits : public/pictures/cards/<classe>-<camp>.webp (en pied) et <classe>-<camp>-buste.webp (tête et épaules, sur
 // téléphone et tablette ; voir ClassPortrait). Remplace les personnages en 3D (2026-11-30) : plus léger, et le jeu charge ses modèles
 // pendant le choix au lieu d'attendre l'écran.
 function ClassCards({ camp, selected, onSelect }: { camp: number; selected: string; onSelect: (classId: ClassId) => void }) {

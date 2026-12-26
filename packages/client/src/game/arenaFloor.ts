@@ -1,3 +1,4 @@
+import { arenaPicture } from "../pictures";
 import { Constants } from "@babylonjs/core/Engines/constants";
 import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import type { Scene } from "@babylonjs/core/scene";
@@ -6,7 +7,7 @@ import type { Scene } from "@babylonjs/core/scene";
 // the painted layers of the map, a wavy sand, with an emblem drawn over it): worn paving along the walls and before the
 // gates, the emblem of the two camps in the middle, the sand of each. It takes the place of the layers, whatever the map
 // paints there: the shader reads one texture instead of eight.
-const FLOOR_URL = new URL("./arenaFloor.webp", import.meta.url).href;
+const FLOOR_URL = arenaPicture("arenaFloor");
 
 export function createArenaFloor(scene: Scene): Texture {
   // (Not turned over, as the light below: its first row is the far end of the half of Dusk.)

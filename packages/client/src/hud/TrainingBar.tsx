@@ -2,6 +2,7 @@
 // HomeScreen.tsx). The room announces the step under way (see server/src/TrainingRoom.ts); a bubble at the top of the
 // screen explains it, highlights the part of the interface it is about and, for an explanation, offers "Next". Skipped or
 // over, the player goes straight to a match.
+import { cardPicture } from "../pictures";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { TRAINING_ORDERS, TRAINING_STEPS, barAbilities, getClass, type TrainingEndReason, type TrainingStep, type TrainingStepId } from "@arena/shared";
@@ -59,7 +60,7 @@ const STEP_ARROW: Partial<Record<TrainingStepId, string>> = {
   orderTake: IS_TOUCH ? ".touch-orders" : ALLY_TILE,
 };
 // Le barde, qui parle au joueur pendant tout le tutoriel (portrait du camp de l'Aube).
-const GUIDE_PORTRAIT = "/cards/barde-0-buste.webp";
+const GUIDE_PORTRAIT = cardPicture("barde", 0, true);
 
 // Flèche dorée vers l'élément mis en avant : au-dessus de lui, pointée vers le bas ; sous lui s'il est en haut de
 // l'écran.

@@ -1,3 +1,4 @@
+import { arenaPicture } from "../pictures";
 import { Constants } from "@babylonjs/core/Engines/constants";
 import type { Material } from "@babylonjs/core/Materials/material";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
@@ -12,7 +13,7 @@ import { type Area, type Corner, Faces, type Shade } from "./arenaFaces";
 // its great sun and moon. One picture for all, made by scripts/paint-arena-carvings.py, so one draw once merged with
 // the decor. They take the place of the plain models of the kit, piece for piece and at the same sizes (see
 // scripts/build-arena-kit.py), in the anchors of the map: the editor moves them as any decor.
-const PICTURE_URL = new URL("./arenaCarvings.webp", import.meta.url).href;
+const PICTURE_URL = arenaPicture("arenaCarvings");
 const [WIDE, TALL] = [1536, 1024];
 
 const CARVING_MATERIAL = "arena-carvings";

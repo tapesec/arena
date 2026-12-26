@@ -1,3 +1,4 @@
+import { arenaPicture } from "../pictures";
 import { Constants } from "@babylonjs/core/Engines/constants";
 import type { Material } from "@babylonjs/core/Materials/material";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
@@ -7,8 +8,8 @@ import type { Scene } from "@babylonjs/core/scene";
 // The stone of the 3v3 arena painted by hand (2026-12-25), in the place of the pictures of its kit: the dressed blocks of
 // the walls and stands, the smooth slabs of the stairs (scripts/paint-arena-stone.py). The models keep their layout and the
 // shade of each material (see COLORS in scripts/build-arena-kit.py).
-const BLOCKS_URL = new URL("./arenaStone.webp", import.meta.url).href;
-const SLAB_URL = new URL("./arenaSlab.webp", import.meta.url).href;
+const BLOCKS_URL = arenaPicture("arenaStone");
+const SLAB_URL = arenaPicture("arenaSlab");
 
 // The picture of the blocks holds two turns of the kit's side by side, which follow each other in any order: a piece of
 // the arena takes one or the other (told by its number, whichever way they are numbered: one by one or two by two; see MergeItem.shift).

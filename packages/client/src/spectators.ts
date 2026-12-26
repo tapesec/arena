@@ -2,6 +2,7 @@
 // of a match never turns, so they are painted from its angle (scripts/pack-spectators.mjs) instead of modelled: three
 // attitudes each, all their own (calm, and two ways to cheer, most of them on their feet), brought to life by rising,
 // jumping, swaying and clapping; those of the near stand, seen from behind, have two more. The whole crowd is one mesh of two triangles each and one draw call.
+import { arenaPicture } from "./pictures";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { Constants } from "@babylonjs/core/Engines/constants";
 import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
@@ -14,8 +15,8 @@ import atlasFile from "./game/spectatorAtlas.json";
 import { storyPlaces } from "./game/arenaStories";
 import { PEOPLES, seatCrowd, type Placed } from "./spectatorSeats";
 
-const PICTURE_URL = new URL("./game/spectators.webp", import.meta.url).href;
-const GLOW_URL = new URL("./game/spectatorsGlow.webp", import.meta.url).href;
+const PICTURE_URL = arenaPicture("spectators");
+const GLOW_URL = arenaPicture("spectatorsGlow");
 
 interface Pose {
   u: number;

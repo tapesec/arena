@@ -1,3 +1,4 @@
+import { krakenPicture } from "./pictures";
 import { useEffect, useRef, useState } from "react";
 import { FINAL_PAUSE } from "@arena/shared";
 import { currentLanguage, t } from "./i18n";
@@ -170,7 +171,7 @@ export function FinalAnnouncement() {
 
 // Arrivée du Kraken (décidée le 2026-12-08, proposition « portrait ») : son illustration en grand à gauche, le texte à
 // droite, halo et bulles vertes (la couleur de son poison), pendant les premières secondes de la pause (voir
-// game/bossIntro.ts). Image détourée : public/kraken-illu.webp.
+// game/bossIntro.ts). Image détourée : public/pictures/kraken-illu.webp.
 export function BossAnnouncement() {
   const shown = useHudStore((s) => s.bossAnnounce);
   if (!shown) return null;
@@ -183,7 +184,7 @@ export function BossAnnouncement() {
         <i />
         <i />
       </div>
-      <img className="boss-announce-art" src="/kraken-illu.webp" alt="" />
+      <img className="boss-announce-art" src={krakenPicture()} alt="" />
       <div className="boss-announce-band">
         <div className="boss-announce-eyebrow">{t("boss.announce.eyebrow")}</div>
         <div className="boss-announce-title">{t("boss.announce.title")}</div>
