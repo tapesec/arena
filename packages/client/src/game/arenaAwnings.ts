@@ -1,3 +1,4 @@
+import { arenaPicture } from "../pictures";
 import { Constants } from "@babylonjs/core/Engines/constants";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { Texture } from "@babylonjs/core/Materials/Textures/texture";
@@ -11,7 +12,7 @@ import { type Area, type Corner, Faces, type Shade } from "./arenaFaces";
 // (2026-12-25): one picture for all, made by scripts/paint-arena-awnings.py, so one draw once merged with the decor. They
 // take the place of the plain models of the kit, piece for piece and at the same sizes (see "awning" in
 // scripts/build-arena-kit.py), in the anchors of the map: the editor moves them as any decor.
-const PICTURE_URL = new URL("./arenaAwnings.webp", import.meta.url).href;
+const PICTURE_URL = arenaPicture("arenaAwnings");
 const PICTURE = 1024;
 
 // (Also the name that lets them dissolve before the sand, see NEAR_CUT in halfLight.ts.)

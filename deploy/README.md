@@ -1,6 +1,6 @@
 # Mise en ligne
 
-Le jeu tourne sur un serveur EC2 (eu-west-3) derrière Cloudflare ; ses assets (modèles, sons, musique) sont dans le
+Le jeu tourne sur un serveur EC2 (eu-west-3) derrière Cloudflare ; ses assets (modèles, images, sons, musique) sont dans le
 bucket S3 `assets.winorwipe.com`, servis par Cloudflare. L'infrastructure est décrite en Terraform :
 
 - `infra/bootstrap` : socle (bucket de l'état, accès OIDC de GitHub Actions, alerte de budget), appliqué à la main

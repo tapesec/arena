@@ -7,6 +7,8 @@ packages/client/public/models
 packages/client/public/sounds
 packages/client/public/music
 packages/client/public/ambience
+# Images du jeu (public/pictures) : à nous, mais publiées par le même chemin ; copie de travail par npm run assets:push / pull
+packages/client/public/pictures
 
 # Variables locales (clé des sons protégés VITE_SOUND_KEY…)
 .env.local

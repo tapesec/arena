@@ -1,7 +1,7 @@
 // Envoie dans un bucket S3 privé, ou en récupère, les dossiers d'assets que git ne suit pas, pour les retrouver depuis
 // n'importe quel poste de développement :
 //   - assets-source (assets bruts extraits des archives téléchargées, environ 5 Go) ;
-//   - packages/client/public, sans les fichiers que git suit déjà (icônes, cartes, illustrations : ils viennent avec le
+//   - packages/client/public, sans les fichiers que git suit déjà (icônes, aperçu des liens : ils viennent avec le
 //     dépôt, et une copie plus ancienne du bucket ne doit pas les écraser).
 // Ce sont des assets sous licence : le bucket est privé (infra/main/dev_assets.tf), ce n'est pas celui des assets de
 // production que sert Cloudflare (npm run deploy-assets).

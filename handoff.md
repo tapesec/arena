@@ -80,12 +80,12 @@
 
 - **Décor du 3v3, lot 1 : couleurs et ombres, à l'essai** (2026-12-25, branche `arena-light`, pas poussée) : `GRADE_NIGHT` (`skyHour.ts`), `ARENA_SHADOW_FLOOR` (`groundPaintMaterial.ts`). Avant/après
   (lots 1 et 2) : `~/devProject/tripo-out/decor-3v3/lumiere-avant-apres.jpg`. Suite proposée, après comparaison avec LoL :
-  - lot 2, fait, à l'essai : ombres et occlusion du décor précalculées sur le sable (`arenaLight.webp`, 31 Ko, versionné) et pied
+  - lot 2, fait, à l'essai : ombres et occlusion du décor précalculées sur le sable (`arenaLight.webp`, 31 Ko, sur le CDN) et pied
     des murs assombri (`halfLight.ts`). **Un décor de l'arène déplacé : relancer `bake-arena-light.py` puis
     `pack-arena-light.mts`** (un test échoue sinon ; une pièce remodelée, elle, n'est pas détectée). L'éditeur de carte garde les
     ombres en direct. Effets voulus : l'ombre des murs n'assombrit plus les combattants, et les
     décors ne se font plus d'ombre entre eux ;
-  - lot 3, fait, à l'essai : sol peint d'un seul tenant (`arenaFloor.webp`, versionné, fait par `paint-arena-floor.py` puis
+  - lot 3, fait, à l'essai : sol peint d'un seul tenant (`arenaFloor.webp`, sur le CDN, fait par `paint-arena-floor.py` puis
     `pack-arena-light.mts`). Il remplace dans l'arène 3v3 les couches peintes de la carte : les peindre dans l'éditeur n'y change
     plus que les bruits de pas. `DUSK_SAND` a disparu, la couleur du Crépuscule est dans la peinture ;
   - lot 4, fait, à l'essai : pierres, plantes et cristaux au pied des murs (`arenaDressing.ts`, construits dans le code, deux
@@ -130,8 +130,10 @@
 - **Reflet de lune sur les sabres de la Lame du Crépuscule** (2026-12-26, `game/bladeMoon.ts`) : armes magiques en acier. Un éclat
   argenté monte de la garde à la pointe (0,6 s, toutes les 3,6 s, un sabre après l'autre ; plus vite à chaque coup), y finit en
   étoile, et réveille derrière lui des courants rouges. Plus fort la nuit, présent aussi sur téléphone (coût non mesuré). Validé le 2026-12-26.
-- **Branche `arena-light`** (2026-12-26) : décor du 3v3, public, lueurs et reflet des sabres, terminés et validés, en local seulement. Reste à la
-  pousser et à ouvrir la PR vers `main` (accord à demander), et à essayer un 3v3 sur un vrai téléphone avant la mise en ligne.
+- **En ligne le 2026-12-26** (PR 99) : décor du 3v3, public en images, lueurs, reflet des sabres. Reste à essayer un 3v3 sur un vrai téléphone.
+- **Images du jeu sur le CDN** (2026-12-26, branche `pictures-on-cdn`) : décor peint et public du 3v3, cartes des classes, accueil et Kraken
+  sont dans `public/pictures/`, hors git, nommées par `src/pictures.ts`. Après en avoir changé une : `npm run deploy-assets` (commiter le
+  manifeste) et `npm run assets:push -- --only public` (copie de travail). Restent dans git : icônes et `og-image.jpg` (aperçu des liens).
 - **Bords des sorts à la couleur du camp, à l'essai** (`campPalette`, `BoltLook` dans `game/boltFx.ts`) : traits de base,
   Boule de feu, élémentaires (corps moins blanc). Le concepteur ne veut pas l'étendre aux autres sorts (2026-12-23).
 - **Interface de combat dans le style de l'écran de fin, à l'essai** (tous les modes) : noms, chiffres, cadres, cases, barre

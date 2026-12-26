@@ -1,3 +1,4 @@
+import { krakenPicture } from "../pictures";
 import "@babylonjs/core/Culling/ray"; // Effet de bord : active scene.pick() pour le ciblage au clic.
 import { Engine } from "@babylonjs/core/Engines/engine";
 import { PointerEventTypes, type PointerInfo } from "@babylonjs/core/Events/pointerEvents";
@@ -456,7 +457,7 @@ export class Game {
     this.scene = new Scene(this.engine);
     this.renderScale.attachScene(this.scene);
     // Illustration de l'encadré d'arrivée du Kraken : chargée d'avance (l'encadré ne dure que quelques secondes).
-    new Image().src = "/kraken-illu.webp";
+    new Image().src = krakenPicture();
     // Banc de mesure des performances (?bench) : résultats envoyés au serveur pour la télémétrie.
     if (new URLSearchParams(location.search).has("bench")) {
       this.perfBench = new PerfBench(this.engine, this.scene, canvas, (results) => this.room.send("bench", { results }));

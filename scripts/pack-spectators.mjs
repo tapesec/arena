@@ -1,8 +1,8 @@
 // Packs the painted spectators of the 3v3 arena into one picture (see packages/client/src/spectators.ts), from sheets
 // with one character per column and one attitude per row, on a transparent background.
-// Writes game/spectators.webp, game/spectatorsGlow.webp (what glows by itself) and game/spectatorAtlas.json.
+// Writes spectators.webp and spectatorsGlow.webp (what glows by itself) in public/pictures/arena, and game/spectatorAtlas.json.
 // Usage: node scripts/pack-spectators.mjs <folder of the sheets (png)>
-import { existsSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import sharp from "sharp";
@@ -10,6 +10,8 @@ import sharp from "sharp";
 const folder = process.argv[2];
 if (!folder) throw new Error("Usage: node scripts/pack-spectators.mjs <folder of the sheets>");
 const OUT = fileURLToPath(new URL("../packages/client/src/game/", import.meta.url));
+const PICTURES = fileURLToPath(new URL("../packages/client/public/pictures/arena/", import.meta.url));
+mkdirSync(PICTURES, { recursive: true });
 const WIDTH = 4096;
 const HEIGHT = 2048;
 const GAP = 4;
@@ -201,9 +203,9 @@ for (let pass = 0; pass < GAP / 2; pass++) {
   }
 }
 const raw = { width: WIDTH, height: HEIGHT, channels: 4 };
-await sharp(page, { raw }).webp({ quality: 74, alphaQuality: 90, exact: true }).toFile(path.join(OUT, "spectators.webp"));
+await sharp(page, { raw }).webp({ quality: 74, alphaQuality: 90, exact: true }).toFile(path.join(PICTURES, "spectators.webp"));
 const dark = await sharp({ create: { width: WIDTH, height: HEIGHT, channels: 3, background: "#000" } }).composite(glows).png().toBuffer();
-await sharp(dark).resize(WIDTH / 4).webp({ quality: 80 }).toFile(path.join(OUT, "spectatorsGlow.webp"));
+await sharp(dark).resize(WIDTH / 4).webp({ quality: 80 }).toFile(path.join(PICTURES, "spectatorsGlow.webp"));
 
 // Each pose: its place in the picture (shares of it, from the top left), its size (m) and where it sits across its width.
 const round = (v) => Math.round(v * 1e5) / 1e5;

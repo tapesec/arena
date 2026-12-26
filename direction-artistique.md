@@ -240,7 +240,7 @@ dépôt. Les principaux dossiers :
 
 **Personnages « objets »** (tour, phare, bocal) : le rig de Tripo plie leur corps rigide et étire la matière entre les bras et le tronc. On rend donc le corps rigide et on en détache les membres, avec des bouchons aux coupes : `scripts/split-rigid-limbs.py` quand les membres sont rigides eux aussi (le Phare), `scripts/split-soft-limbs.py` quand ils restent souples (manches et jambes du Bocal). Le second passe **avant** `align-tripo-skeleton.mjs`, dans la pose d'origine : la mise en T entraînerait sinon la mante et le ventre avec les bras. Commandes en tête des scripts.
 
-**Vignettes du salon** : `public/cards/<classe>-<camp>.webp` (432×592) et `-buste` (300×354). Faites par ElevenLabs (`gemini-nano-banana-3`) d'après une capture du jeu et une carte existante pour le style.
+**Vignettes du salon** : `public/pictures/cards/<classe>-<camp>.webp` (432×592) et `-buste` (300×354). Faites par ElevenLabs (`gemini-nano-banana-3`) d'après une capture du jeu et une carte existante pour le style.
 
 **Les Ombres et les Nuées** (choix du concepteur, 2026-12-23) : depuis le 2026-12-24, ce sont **les** personnages du Gardien, du Prêtre et de l'Arcaniste.
 - **Une couleur de lumière par classe** chez les Ombres (cheveux, yeux, liserés) : blanc Gardien, violet Arcaniste, cramoisi Lame, vert d'eau Prêtre, ambre Barde. Peau bleu-noir mate, pas de bouche, yeux parfaitement ronds.

@@ -99,7 +99,7 @@ Lire d'abord `direction-artistique-sorts.md`.
 | `icons/<compétence>.svg`, `icons/SOURCES.txt`, `effectIconMap.ts` | icône de game-icons.net, en `currentColor`, source notée |
 | `i18n/content.en.ts`, `fr.ts`, `en.ts` | textes anglais des compétences et des états, refus, mots flottants (le français des compétences est dans `shared`) |
 | `game/GameAudio.ts`, `commonSounds.ts` (`MELEE_ABILITIES`), `codeSounds.ts` | sons ; réglés dans `animation-lab.html`, puis `node scripts/build-sounds.mjs --tuned` |
-| `public/cards/<classe>-<camp>.webp` et `-buste.webp` | portraits du salon (432×592 et 300×354) |
+| `public/pictures/cards/<classe>-<camp>.webp` et `-buste.webp` | portraits du salon (432×592 et 300×354) |
 
 **Quand on invente plus qu'une compétence**, d'autres listes sont à compléter :
 
