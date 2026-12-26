@@ -5,7 +5,7 @@
 # Usage, after moving or remodelling decors of the arena (needs assets-source/arena-kit):
 #   /Applications/Blender.app/Contents/MacOS/Blender -b --python scripts/bake-arena-light.py
 #   npx tsx scripts/pack-arena-light.mts
-# This one writes the raw picture in a temporary file, the second packs it into packages/client/src/game/.
+# This one writes the raw picture in a temporary file, the second packs it into packages/client/public/pictures/arena/.
 import json
 import math
 import os

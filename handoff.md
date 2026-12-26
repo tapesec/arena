@@ -78,7 +78,7 @@
 
 ## Essais d'image du 3v3 (2026-12-22 et 23)
 
-- **Décor du 3v3, lot 1 : couleurs et ombres, à l'essai** (2026-12-25, branche `arena-light`, pas poussée) : `GRADE_NIGHT` (`skyHour.ts`), `ARENA_SHADOW_FLOOR` (`groundPaintMaterial.ts`). Avant/après
+- **Décor du 3v3, lot 1 : couleurs et ombres, en ligne** (2026-12-25 ; méthode : `direction-artistique-decors.md`) : `GRADE_NIGHT` (`skyHour.ts`), `ARENA_SHADOW_FLOOR` (`groundPaintMaterial.ts`). Avant/après
   (lots 1 et 2) : `~/devProject/tripo-out/decor-3v3/lumiere-avant-apres.jpg`. Suite proposée, après comparaison avec LoL :
   - lot 2, fait, à l'essai : ombres et occlusion du décor précalculées sur le sable (`arenaLight.webp`, 31 Ko, sur le CDN) et pied
     des murs assombri (`halfLight.ts`). **Un décor de l'arène déplacé : relancer `bake-arena-light.py` puis
@@ -104,11 +104,11 @@
   - pierre peinte, à l'essai (2026-12-25) : les images des murs, gradins et escaliers du kit sont remplacées au chargement
     (`arenaStone.ts` : deux tours de blocs, alternés selon le numéro de la pièce, en jeu seulement) ; piliers, encadrements des portes,
     braseros, appliques et statues sont refaits dans le code avec une seule image (`arenaCarvings.ts`). Le Crépuscule y est peint
-    dans ses couleurs : la teinte de la carte n'est pas ajoutée à ces pièces (`colorOf`, `decorMerge.ts`). Rien à publier sur le CDN ;
+    dans ses couleurs : la teinte de la carte n'est pas ajoutée à ces pièces (`colorOf`, `decorMerge.ts`).
   - **spectateurs peints** (2026-12-25) : premier jet validé par Lionnel, puis variété demandée, **à valider** : 74 personnages de six
     peuples, trois attitudes chacun, dont une debout au moins ; personne n'est deux fois dans le gradin d'en face ; 42 peints aussi de dos pour le gradin proche
     (`spectators.ts`, `spectatorSeats.ts`, `pack-spectators.mjs`) ; environ 300 triangles au lieu de 150 000, image de 2 Mo. Des modèles 3D restent possibles (les planches sont prêtes, le
-    compte Tripo est à court de crédits). Les anciens modèles et leur script sont gardés. Rien à publier sur le CDN ;
+    compte Tripo est à court de crédits). Les anciens modèles et leur script sont gardés.
   - pierre des murs : version D choisie par Lionnel (2026-12-25), joints doux qui se perdent par endroits, blocs de teintes proches ;
   - plus tard (vu avec Lionnel le 2026-12-25) : « Jouer » dans l'éditeur de carte prendrait le rendu du jeu (ombres précalculées,
     auvents estompés), sauf si un décor a bougé depuis le dernier calcul ; l'édition garde les ombres en direct ;
@@ -131,7 +131,7 @@
   argenté monte de la garde à la pointe (0,6 s, toutes les 3,6 s, un sabre après l'autre ; plus vite à chaque coup), y finit en
   étoile, et réveille derrière lui des courants rouges. Plus fort la nuit, présent aussi sur téléphone (coût non mesuré). Validé le 2026-12-26.
 - **En ligne le 2026-12-26** (PR 99) : décor du 3v3, public en images, lueurs, reflet des sabres. Reste à essayer un 3v3 sur un vrai téléphone.
-- **Images du jeu sur le CDN** (2026-12-26, branche `pictures-on-cdn`) : décor peint et public du 3v3, cartes des classes, accueil et Kraken
+- **Images du jeu sur le CDN** (2026-12-26, PR 100) : décor peint et public du 3v3, cartes des classes, accueil et Kraken
   sont dans `public/pictures/`, hors git, nommées par `src/pictures.ts`. Après en avoir changé une : `npm run deploy-assets` (commiter le
   manifeste) et `npm run assets:push -- --only public` (copie de travail). Restent dans git : icônes et `og-image.jpg` (aperçu des liens).
 - **Bords des sorts à la couleur du camp, à l'essai** (`campPalette`, `BoltLook` dans `game/boltFx.ts`) : traits de base,
