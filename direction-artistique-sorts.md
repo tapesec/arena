@@ -349,6 +349,10 @@ leur visage ; une bouffée de flammes à leur apparition et à leur mort.
 Ce qui luit sur un personnage ou son arme. (Les flammes, faisceaux et projecteurs des anciens veilleurs, Brasero, Bocal et
 Phare, ont été retirés avec eux le 2026-12-24 ; ils restent dans l'historique git, `wornFlames.ts` au commit `4318d5f`.)
 
+- **Reflet de lune** (`BLADE_MOONS`, `game/bladeMoon.ts`, sabres de la Lame du Crépuscule) : de l'acier, et magique. Un éclat argenté
+  court de la garde à la pointe, y finit en petite étoile ; derrière lui la magie se réveille, des courants rouges clairs qui
+  montent et s'éteignent en 1,3 s. De temps en temps et à chaque coup, plus fort la nuit ; plus discret qu'un sort. Une
+  seconde peau de la lame, avancée de 6 cm vers la caméra : la coque du contour sombre la cacherait.
 - **Lueur d'un objet** (`ITEM_GLOWS`, lentille du bâton du Phare) : un halo violet pâle qui respire lentement, retenu sur la
   lentille pour qu'elle garde ses couleurs, plus fort autour. Il s'éteint, la
   partie lumineuse de la texture comprise, quand l'objet est rangé dans le dos.

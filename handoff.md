@@ -127,6 +127,9 @@
   par-dessus ; le sable ne brûle pas, contrairement au bloom essayé puis retiré). **Sur ordinateur seulement** : rien sur
   téléphone ni tablette (`IS_TOUCH`). Coût sur Mac : environ 1 ms par image en plein combat. Force de la lueur des sorts : 0,8
   (`STRENGTH`), choisie en jouant.
+- **Reflet de lune sur les sabres de la Lame du Crépuscule** (2026-12-26, `game/bladeMoon.ts`) : armes magiques en acier. Un éclat
+  argenté monte de la garde à la pointe (0,6 s, toutes les 3,6 s, un sabre après l'autre ; plus vite à chaque coup), y finit en
+  étoile, et réveille derrière lui des courants rouges. Plus fort la nuit, présent aussi sur téléphone. À faire juger en jeu.
 - **Bords des sorts à la couleur du camp, à l'essai** (`campPalette`, `BoltLook` dans `game/boltFx.ts`) : traits de base,
   Boule de feu, élémentaires (corps moins blanc). Le concepteur ne veut pas l'étendre aux autres sorts (2026-12-23).
 - **Interface de combat dans le style de l'écran de fin, à l'essai** (tous les modes) : noms, chiffres, cadres, cases, barre

@@ -53,6 +53,7 @@ import { lightAsCharacter } from "./halfLight";
 import { rideClips } from "./riding";
 import { CLOUD_SWAYS, mountCloudSway } from "./cloudSway";
 import { UMBRELLA_BEARERS, UMBRELLA_KEY, mountUmbrellas, type HeldUmbrellas } from "./heldUmbrellas";
+import { BLADE_MOONS, mountBladeMoon } from "./bladeMoon";
 import { PAIRED_BLADES, aimPair, closeLeftHand, type FollowsClips } from "./pairedBlades";
 import { BACK_MOONS, mountBackMoon, type BackMoon } from "./backMoon";
 import { mountStarHorn, starPart, type StarHorn } from "./starHorn";
@@ -946,6 +947,8 @@ export class CharacterAssets {
         const part = starPart(attach);
         if (part) star = { part, glow };
       }
+      const bladeMoon = BLADE_MOONS[item.key.replace(/@[^@]*$/, "")];
+      if (bladeMoon) lights.push(mountBladeMoon(this.scene, bladeMoon, attach, parent, item.key.endsWith("@left")));
       const turningHead = TURNING_HEADS[item.key.replace(/@[^@]*$/, "")];
       const headNode = turningHead && attach.getDescendants(false).find((node) => node.name === "turning");
       if (headNode) lights.push(mountTurningHead(this.scene, turningHead, headNode as TransformNode));
