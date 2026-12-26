@@ -14,8 +14,9 @@ import type { Scene } from "@babylonjs/core/scene";
 
 // Height of that picture (pixels), whatever the screen: its cost stays the same on a dense one.
 const HEIGHT = 270;
-// Spread of the glow, in pixels of that picture.
+// Spread of the glow, in pixels of that picture, and its strength (1: as bright as the blurred spells; chosen by playing).
 const SPREAD = 32;
+const STRENGTH = 0.8;
 
 // What spells are made of, by the names of their materials; the flat shapes of SpellEffects share theirs ("fx") with the
 // rings under the characters, so they go by the name of the mesh.
@@ -29,8 +30,7 @@ export function isSpellPiece(mesh: string, material: string): boolean {
   return material === "fx" ? SHAPES.has(mesh) : MATERIALS.test(material) && !LASTING.test(material);
 }
 
-// strength: 0 none, 1 as bright as the blurred spells.
-export function startSpellGlow(scene: Scene, strength: number): () => void {
+export function startSpellGlow(scene: Scene): () => void {
   const engine = scene.getEngine();
   const size = () => ({ width: Math.max(1, Math.round((HEIGHT * engine.getRenderWidth()) / Math.max(1, engine.getRenderHeight()))), height: HEIGHT });
   const picture = new RenderTargetTexture("spell-glow", size(), scene, { generateMipMaps: false, generateDepthBuffer: true });
@@ -42,7 +42,7 @@ export function startSpellGlow(scene: Scene, strength: number): () => void {
   for (const direction of [new Vector2(1, 0), new Vector2(0, 1)]) {
     picture.addPostProcess(new BlurPostProcess("spell-glow-blur", direction, SPREAD, 1, null, Constants.TEXTURE_BILINEAR_SAMPLINGMODE, engine));
   }
-  const layer = new Layer("spell-glow", null, scene, false, new Color4(strength, strength, strength, 1));
+  const layer = new Layer("spell-glow", null, scene, false, new Color4(STRENGTH, STRENGTH, STRENGTH, 1));
   layer.texture = picture;
   // Screen, not a sum: the nearer to white, the less it adds.
   layer.alphaBlendingMode = Constants.ALPHA_SCREENMODE;

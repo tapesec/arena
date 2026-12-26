@@ -10,15 +10,6 @@ import type { Scene } from "@babylonjs/core/scene";
 // sun): a soft halo around each flame and heap of crystals, and the spells glow (see spellGlow.ts). On computers only:
 // phones and tablets keep the picture without it, for their frame rate.
 
-// Strength of the glow of the spells: ?spells=0 to 3 in the address tries another.
-const SPELL_GLOW = 1.2;
-
-export function askedSpellGlow(search: string): number {
-  const asked = new URLSearchParams(search).get("spells");
-  const strength = asked ? Number(asked.replace(",", ".")) : NaN;
-  return strength >= 0 && strength <= 3 ? strength : SPELL_GLOW;
-}
-
 // Middle of the light, its color "#rrggbb", the width of the halo (m) and its strength (0-1).
 export interface HaloSpot {
   x: number;
@@ -98,15 +89,12 @@ export function createHalos(scene: Scene, spots: HaloSpot[]): Mesh {
 // Lights the arena; returns what takes it away.
 export function lightArena(scene: Scene, spots: HaloSpot[]): () => void {
   const halos = createHalos(scene, spots);
-  const strength = askedSpellGlow(window.location.search);
   let gone = false;
   let stop: (() => void) | null = null;
   // Loaded apart: phones do without it.
-  if (strength > 0) {
-    void import("./spellGlow").then(({ startSpellGlow }) => {
-      if (!gone && !scene.isDisposed) stop = startSpellGlow(scene, strength);
-    });
-  }
+  void import("./spellGlow").then(({ startSpellGlow }) => {
+    if (!gone && !scene.isDisposed) stop = startSpellGlow(scene);
+  });
   return () => {
     gone = true;
     stop?.();

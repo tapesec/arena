@@ -125,8 +125,8 @@
 - **Lueur autour des lumières du 3v3** (choix du 2026-12-26, `game/arenaGlow.ts`) : halos peints autour des flammes et des
   cristaux (un seul dessin), et lueur des sorts seuls (`game/spellGlow.ts` : redessinés dans une petite image floutée posée
   par-dessus ; le sable ne brûle pas, contrairement au bloom essayé puis retiré). **Sur ordinateur seulement** : rien sur
-  téléphone ni tablette (`IS_TOUCH`). Coût sur Mac : environ 1 ms par image en plein combat. Force des sorts 1,2 ;
-  `?spells=0` à `3` dans l'adresse en essaie une autre (le concepteur ne l'a pas encore arrêtée).
+  téléphone ni tablette (`IS_TOUCH`). Coût sur Mac : environ 1 ms par image en plein combat. Force de la lueur des sorts : 0,8
+  (`STRENGTH`), choisie en jouant.
 - **Bords des sorts à la couleur du camp, à l'essai** (`campPalette`, `BoltLook` dans `game/boltFx.ts`) : traits de base,
   Boule de feu, élémentaires (corps moins blanc). Le concepteur ne veut pas l'étendre aux autres sorts (2026-12-23).
 - **Interface de combat dans le style de l'écran de fin, à l'essai** (tous les modes) : noms, chiffres, cadres, cases, barre
