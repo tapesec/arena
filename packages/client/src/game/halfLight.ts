@@ -23,7 +23,7 @@ export interface HalfGrade {
   night?: { dawn: number; dusk: number };
   // The stands of the arena (see STANDS): where they begin across the arena, a stadium stretched along the axis (m).
   stands?: { from: number; to: number; stretch: number };
-  // In play: the awnings close to the camera dissolve (see NEAR_AWNINGS_CODE); the editor shows them all.
+  // In play: the awnings dissolve where they hide the sand (see NEAR_AWNINGS_CODE); the editor shows them all.
   nearCut?: boolean;
 }
 
@@ -129,18 +129,23 @@ export function bindHalfGrade(uniformBuffer: UniformBuffer, grade: HalfGrade) {
   bindShade(uniformBuffer, "halfDuskShade", grade.night?.dusk ?? 0);
 }
 
-// GLSL: the awnings on the side of the camera, great flat cloths over a corner of the picture, dissolve with what holds them, in a fine
-// pattern (no transparency to sort). How near is told as a share of the distance of the camera to the ground it looks at,
-// so that the zoom changes nothing. Only in play, and only in the shader of these materials: a discard costs phones the
-// early depth test.
+// GLSL: the awnings and what holds them dissolve where they stand between the camera and the sand, so that they never
+// hide a fight, and stay whole over the stands, whose spectators seen from behind are better hidden (2026-12-26). In a
+// fine pattern (no transparency to sort). What is behind is told where the line of sight passes the top of the wall of
+// the track (3 m, at 18 m from the middle): inside, it goes on to the sand. They stop on the
+// coping of that wall: half a metre further, only the hair of a character beside it still showed. Only in play, and only
+// in the shader of these materials: a discard costs phones the early depth test.
 const NEAR_AWNINGS_CODE = `
 #ifdef HALF_NEAR_CUT
 if (halfStands.y > 0.0 && vPositionW.y > 6.55 && abs(vPositionW.x) > 7.0 && abs(vPositionW.z) > 6.0 && distance(abs(vPositionW.xz), vec2(6.56, 28.24)) > 3.2) {
-  float halfNear = distance(vEyePosition.xyz, vPositionW) * 0.7 / max(vEyePosition.y, 1.0);
+  vec2 halfBehind = mix(vEyePosition.xz, vPositionW.xz, (vEyePosition.y - 3.0) / max(vEyePosition.y - vPositionW.y, 0.01));
+  float halfOver = length(vec2(halfBehind.x, max(abs(halfBehind.y) - halfStands.z, 0.0)));
   vec2 halfCell = mod(floor(gl_FragCoord.xy), 4.0);
   vec2 halfPair = mod(halfCell, 2.0);
   float halfGrain = (mod(2.0 * halfPair.x + 3.0 * halfPair.y, 4.0) * 4.0 + mod(2.0 * floor(halfCell.x * 0.5) + 3.0 * floor(halfCell.y * 0.5), 4.0) + 0.5) / 16.0;
-  if (smoothstep(0.76, 0.84, halfNear) < halfGrain) discard;
+  // (Or in a starting pen, past each end of the sand, where the fighters wait.)
+  bool halfPen = abs(halfBehind.x) < 5.0 && abs(abs(halfBehind.y) - 24.5) < 3.5;
+  if (vEyePosition.y > vPositionW.y && (halfPen || smoothstep(17.9, 18.15, halfOver) < halfGrain)) discard;
 }
 #endif
 `;

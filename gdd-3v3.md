@@ -64,8 +64,9 @@ totale à un autre joueur, rythme lent).
   impact de sort qui couve ; six tentures qui ont chacune vécu ; des traces de pas ; une fleur. Un détail fort par zone, rien
   de lumineux sur le sable du combat.
   Rien ne bouge au vent, ni tentures ni auvents (décision 2026-12-25). Les auvents, leurs poteaux et leurs pointes sont peints
-  eux aussi (`game/arenaAwnings.ts`, image faite par `scripts/paint-arena-awnings.py`) ; ceux du premier plan s'effacent
-  devant la caméra (`game/halfLight.ts`).
+  eux aussi (`game/arenaAwnings.ts`, image faite par `scripts/paint-arena-awnings.py`) ; avec les
+  arcades, ils s'effacent seulement là où ils cacheraient un combattant, et restent pleins devant les gradins (2026-12-26,
+  `game/halfLight.ts`).
   La pierre est peinte à la main elle aussi (2026-12-25, à l'essai). Murs, gradins et escaliers restent **sobres**, pour la lecture des
   combats (`game/arenaStone.ts`, `scripts/paint-arena-stone.py`). La richesse va aux piliers, aux arches des portes, aux
   braseros et aux deux statues (`game/arenaCarvings.ts`, `scripts/paint-arena-carvings.py`) : soleils levants et or

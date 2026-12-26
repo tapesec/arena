@@ -3,7 +3,8 @@ import test from "node:test";
 import type { MapObject } from "@arena/shared";
 import arena from "../../shared/src/maps/arene3v3.json";
 import atlas from "./game/spectatorAtlas.json";
-import { PEOPLES, seatCrowd, standSeats } from "./spectatorSeats";
+import { storyPlaces } from "./game/arenaStories";
+import { BACKS, PEOPLES, seatCrowd, standSeats } from "./spectatorSeats";
 
 const seats = standSeats((arena as unknown as { objects: MapObject[] }).objects);
 
@@ -62,19 +63,20 @@ test("Crowd: nobody on the places kept clear", () => {
 });
 
 test("Crowd: nobody twice in the stand shown by a match, nor side by side elsewhere", () => {
-  const crowd = crowdOf();
+  const crowd = crowdOf(storyPlaces());
   const shown = crowd.filter(({ seat }) => seat.x > 0).map(({ character }) => character);
   assert.ok(shown.length > 60, `${shown.length}`);
   assert.equal(new Set(shown).size, shown.length);
+  for (const { seat, character } of crowd) assert.ok(seat.x > 0 || BACKS.has(character), character);
   for (const one of crowd) for (const other of crowd) {
-    if (one !== other && one.character === other.character) assert.ok(Math.hypot(one.seat.x - other.seat.x, one.seat.z - other.seat.z) > 8, one.character);
+    if (one !== other && one.character === other.character) assert.ok(Math.hypot(one.seat.x - other.seat.x, one.seat.z - other.seat.z) > 12, one.character);
   }
 });
 
-test("Crowd: every painted character has its three poses inside the picture", () => {
+test("Crowd: every painted character has its three poses, and two more from behind for the near stand, inside the picture", () => {
   assert.deepEqual(PEOPLES.flat(2).sort(), Object.keys(atlas).sort());
   for (const [name, poses] of Object.entries(atlas)) {
-    assert.equal(poses.length, 3, name);
+    assert.equal(poses.length, BACKS.has(name) ? 5 : 3, name);
     // Calm on its seat, and at least one attitude standing up.
     assert.deepEqual([poses[0].up, poses[2].up], [0, 1], name);
     for (const { u, v, du, dv, width, height, foot } of poses) {

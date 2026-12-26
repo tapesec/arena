@@ -1,7 +1,7 @@
 // Spectators of a sky arena: civilians of the two camps in the stands, seated by small groups of one people. The camera
 // of a match never turns, so they are painted from its angle (scripts/pack-spectators.mjs) instead of modelled: three
 // attitudes each, all their own (calm, and two ways to cheer, most of them on their feet), brought to life by rising,
-// jumping, swaying and clapping. The whole crowd is one mesh of two triangles each and one draw call.
+// jumping, swaying and clapping; those of the near stand, seen from behind, have two more. The whole crowd is one mesh of two triangles each and one draw call.
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { Constants } from "@babylonjs/core/Engines/constants";
 import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
@@ -40,6 +40,11 @@ const CROUCHED = 0.75;
 // How much nearer to the camera than its place each picture is drawn (m), at the same spot of the screen: at the ends of
 // the stands the picture crosses the row sat on, whose stone would hide half of the legs.
 const NEARER = 0.9;
+// Places in the list of poses of those seen from behind: calm, cheering. They sit a little back from the edge (m): only
+// what shows above the seat is painted.
+const BACK = 3;
+const BACK_CHEER = 4;
+const FORWARD_BACK = -0.3;
 // Share of the cheers in the last of its poses, an attitude nobody else has; for many, the second is only both arms up.
 const OWN_CHEER = 0.85;
 // Drawn larger than life and lighter than the stands around them (duller than the sand all the same, see STANDS in
@@ -72,7 +77,7 @@ interface Spectator extends Placed {
   // Time before it cheers (s, negative: not asked to), and time it still cheers (s).
   react: number;
   cheering: number;
-  // Pose shown, how far it has risen from its seat (0-1), and its way of moving in this cheer.
+  // Pose shown from the front, how far it has risen from its seat (0-1), and its way of moving in this cheer.
   pose: number;
   raised: number;
   move: Move;
@@ -204,15 +209,16 @@ export class Spectators {
       }
       const lookX = Math.sin(seat.facing);
       const lookZ = Math.cos(seat.facing);
-      // Seen from behind (the near stands of a match), there is nothing painted to show: left out.
-      const shown = flat < 0.2 || lookX * m[8] + lookZ * m[10] < 0;
+      // Seen from behind (the near stand of a match), those without such a picture are left out.
+      const behind = flat >= 0.2 && lookX * m[8] + lookZ * m[10] >= 0;
       const p = i * 12;
-      if (!shown) {
+      if (behind && !poses[BACK]) {
         this.positions.fill(0, p, p + 12);
         continue;
       }
-      const pose = poses[spectator.pose];
-      spectator.raised = Math.min(1, Math.max(0, spectator.raised + (pose.up ? dt : -dt) / RISE));
+      const shown = behind ? (cheers ? BACK_CHEER : BACK) : spectator.pose;
+      const pose = poses[shown];
+      spectator.raised = behind ? 0 : Math.min(1, Math.max(0, spectator.raised + (pose.up ? dt : -dt) / RISE));
       const raised = spectator.raised * spectator.raised * (3 - 2 * spectator.raised);
       const beat = this.time * (cheers ? 6.5 + phase * 3 : 1.1 + phase * 0.6) + phase * 40;
       let jump = 0;
@@ -231,10 +237,10 @@ export class Spectators {
       const foot = flip ? 1 - pose.foot : pose.foot;
       const left = -foot * pose.width * size;
       const right = (1 - foot) * pose.width * size;
-      const seated = -LEGS * poses[0].height * size;
+      const seated = behind ? 0 : -LEGS * poses[0].height * size;
       const bottom = seated + (seat.floorY - seat.seatY - seated) * raised + jump;
       const top = bottom + pose.height * size * stretch;
-      const forward = FORWARD + (FORWARD_UP - FORWARD) * raised;
+      const forward = behind ? FORWARD_BACK : FORWARD + (FORWARD_UP - FORWARD) * raised;
       const x = seat.x + lookX * forward;
       const z = seat.z + lookZ * forward;
       const nearer = NEARER / Math.max(NEARER * 2, Math.hypot(m[12] - x, m[13] - seat.seatY, m[14] - z));
@@ -249,7 +255,7 @@ export class Spectators {
         this.positions[p + k * 3 + 1] = py + (m[13] - py) * nearer;
         this.positions[p + k * 3 + 2] = pz + (m[14] - pz) * nearer;
       }
-      const drawn = spectator.pose * 2 + (flip ? 1 : 0);
+      const drawn = shown * 2 + (flip ? 1 : 0);
       if (drawn === spectator.drawn) continue;
       spectator.drawn = drawn;
       turned = true;

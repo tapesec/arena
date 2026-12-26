@@ -14,7 +14,7 @@ import { type Area, type Corner, Faces, type Shade } from "./arenaFaces";
 const PICTURE_URL = new URL("./arenaAwnings.webp", import.meta.url).href;
 const PICTURE = 1024;
 
-// (Also the name that lets the near ones dissolve, see NEAR_CUT in halfLight.ts.)
+// (Also the name that lets them dissolve before the sand, see NEAR_CUT in halfLight.ts.)
 export const AWNING_MATERIAL = "arena-awnings";
 
 // Half the width of a cloth, how far it reaches and how far it comes down (sizes of the kit; the map sets them at 1.5).

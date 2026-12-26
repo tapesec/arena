@@ -89,7 +89,7 @@
     `pack-arena-light.mts`). Il remplace dans l'arène 3v3 les couches peintes de la carte : les peindre dans l'éditeur n'y change
     plus que les bruits de pas. `DUSK_SAND` a disparu, la couleur du Crépuscule est dans la peinture ;
   - lot 4, fait, à l'essai : pierres, plantes et cristaux au pied des murs (`arenaDressing.ts`, construits dans le code, deux
-    appels de dessin, rien à publier sur le CDN), auvents du premier plan estompés (`halfLight.ts`, `NEAR_CUT` :
+    appels de dessin, rien à publier sur le CDN), auvents et arcades effacés là où ils cachent le sable (`halfLight.ts`, `NEAR_CUT` :
     reconnus au nom de leur matériau et à leur place) ; le vent, essayé, est retiré ;
   - lot 5, fait, à l'essai (2026-12-25) : gradins meublés (`arenaDressing.ts` : `furnishStands` ; l'usure du mur, plate, est retirée depuis que la pierre est peinte),
     ombres peintes par le shader sur le mur et les marches (`halfLight.ts` : `STONE_PAINT`, d'après la place : **à revoir si
@@ -106,7 +106,7 @@
     braseros, appliques et statues sont refaits dans le code avec une seule image (`arenaCarvings.ts`). Le Crépuscule y est peint
     dans ses couleurs : la teinte de la carte n'est pas ajoutée à ces pièces (`colorOf`, `decorMerge.ts`). Rien à publier sur le CDN ;
   - **spectateurs peints** (2026-12-25) : premier jet validé par Lionnel, puis variété demandée, **à valider** : 74 personnages de six
-    peuples, trois attitudes chacun, dont une debout au moins ; personne n'est deux fois dans le gradin que montre un match
+    peuples, trois attitudes chacun, dont une debout au moins ; personne n'est deux fois dans le gradin d'en face ; 42 peints aussi de dos pour le gradin proche
     (`spectators.ts`, `spectatorSeats.ts`, `pack-spectators.mjs`) ; environ 300 triangles au lieu de 150 000, image de 2 Mo. Des modèles 3D restent possibles (les planches sont prêtes, le
     compte Tripo est à court de crédits). Les anciens modèles et leur script sont gardés. Rien à publier sur le CDN ;
   - pierre des murs : version D choisie par Lionnel (2026-12-25), joints doux qui se perdent par endroits, blocs de teintes proches ;

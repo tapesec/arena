@@ -98,6 +98,17 @@ export const PEOPLES: string[][][] = [
   [people("Nightrunner", 19), people("Shade", 19)],
 ];
 
+const some = (name: string, ...numbers: number[]) => people(name, 99).filter((_, i) => numbers.includes(i + 1));
+// Those also painted from behind, for the stand on the side of the camera.
+export const BACKS = new Set([
+  ...some("Cloud", 1, 2, 3, 7, 8, 9),
+  ...some("Mended", 4, 5, 6, 7, 8, 9),
+  ...some("Mirage", 4, 5, 6),
+  ...some("Carat", 4, 5, 6, 7, 8, 9),
+  ...some("Nightrunner", 6, 7, 8, 11, 12, 13, 14, 15, 16, 17, 18, 19),
+  ...some("Shade", 6, 7, 8, 11, 12, 13, 14, 15, 16),
+]);
+
 export interface Placed {
   seat: Seat;
   character: string;
@@ -109,11 +120,13 @@ const GROUP = 5;
 const TAKEN = 0.62;
 const CLEAR = 0.9;
 // Two places closer than this can be seen together from the gates of one end (m).
-const TOGETHER = 16;
+const TOGETHER = 20;
+// Where the ends of the stands begin, on each side of the gates (m from the middle).
+const ENDS = 15;
 
 // Who sits where, the walkway left empty: along the stands, one people after the other. The camera of a match only shows
-// the stand of x > 0: nobody is there twice (a camp leaves places empty when it has no one else to seat), and the other
-// stand takes those seated far from its places. clear: places of the stands kept free.
+// the stand of x > 0 from the front: nobody is there twice (a camp leaves places empty when it has no one else to seat), and the other
+// stand takes those painted from behind (BACKS), copies far apart. clear: places of the stands kept free.
 export function seatCrowd(objects: Iterable<MapObject>, peoples: string[][][], rand: () => number, clear: { x: number; z: number }[] = []): Placed[] {
   const placed: Placed[] = [];
   // From one end of a side to the other: along the straight, then around the half circles (18 m, centers at z = 3.75).
@@ -127,20 +140,25 @@ export function seatCrowd(objects: Iterable<MapObject>, peoples: string[][][], r
     while (shown.length > camp.flat().length) shown.splice(Math.floor(rand() * shown.length), 1);
     return [...shown, ...free.filter((seat) => seat.camp === side && seat.x <= 0)];
   });
-  seats.sort((a, b) => Number(b.x > 0) - Number(a.x > 0) || along(a) - along(b) || a.row - b.row);
+  // From the gates to the middle: the ends of the two stands, seen together as the gates open, have the first choice.
+  seats.sort((a, b) => Number(b.x > 0) - Number(a.x > 0) || Math.abs(along(b)) - Math.abs(along(a)) || a.row - b.row);
   for (const seat of seats) {
     const camp = peoples[seat.camp];
     const own = camp[Math.floor(Math.abs(along(seat)) / GROUP + (seat.x > 0 ? 0 : 1)) % camp.length];
     let best = own[0];
     let least = Infinity;
     for (const character of camp.flat()) {
-      // Already in the same stand is the worst, then in view of this place, then from another people than its neighbors.
+      // Already in view from the gates is the worst, then in the same stand (the nearer, the worse), then from another
+      // people than its neighbors.
       let score = rand() + (own.includes(character) ? 0 : 1);
+      if (seat.x <= 0 && !BACKS.has(character)) score += 1000;
+      // At the ends of the far stand, rather those the near one cannot take.
+      if (seat.x > 0 && Math.abs(seat.z) > ENDS && BACKS.has(character)) score += 3;
       for (const other of placed) {
         if (other.character !== character) continue;
         const distance = Math.hypot(other.seat.x - seat.x, other.seat.z - seat.z);
-        if (other.seat.x > 0 === seat.x > 0) score += 100;
-        if (distance < TOGETHER) score += 10 + TOGETHER - distance;
+        if (other.seat.x > 0 === seat.x > 0) score += 100 + Math.max(0, 40 - distance);
+        if (distance < TOGETHER) score += 300;
       }
       if (score < least) [best, least] = [character, score];
     }

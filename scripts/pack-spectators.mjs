@@ -15,7 +15,8 @@ const HEIGHT = 2048;
 const GAP = 4;
 // Peoples, their groups of characters, and how tall each sits, from the feet to the top of the head (m). The sheets of
 // a group: <name>.png has three rows (calm, seated and excited, standing), or only the first two when there is also a
-// <name>-up.png (standing: arms up, then clapping); <name>-own.png, if any: calm and standing, in attitudes of its own.
+// <name>-up.png (standing: arms up, then clapping); <name>-own.png, if any: calm and standing, in attitudes of its own;
+// <name>-back.png, if any: seen from behind, down to the seat, calm and cheering.
 const PEOPLES = {
   Nightrunner: { "night-a": [1.5, 1.55, 1.12], "night-b": [1.75, 1.3], "night-c": [1.6, 1.6, 1.15], "night-d": [1.7, 1.65], "night-e": [1.55, 1.6, 1.12], "night-f": [1.65, 1.5, 1.4], "night-g": [1.6, 1.55, 1.4] },
   Shade: { "ombre-a": [1.55, 1.55, 1.1], "ombre-b": [1.75, 1.5], "ombre-c": [1.6, 1.5, 1.25], "ombre-d": [1.6, 1.7], "ombre-e": [1.55, 1.6, 1.12], "ombre-f": [1.55, 1.35, 1.4], "ombre-g": [1.55, 1.6, 1.08] },
@@ -114,6 +115,8 @@ async function sheet(name, columns, count) {
 const SAILS = 1.14;
 // Those standing are made a little taller than that, to be seen rising.
 const TALLER = 1.1;
+// Share of the height of a seated figure above its seat, all that is painted from behind.
+const ABOVE_SEAT = 0.62;
 const median = (list) => [...list].sort((a, b) => a - b)[list.length >> 1];
 // How much larger a row looks than the calm one, all its characters together (square root of the painted area).
 const growth = (row, calm) => median(row.map((figure, i) => Math.sqrt(figure.area / calm[i].area)));
@@ -129,6 +132,7 @@ for (const [people, groups] of Object.entries(PEOPLES)) {
     const up = has("up") ? await sheet(`${name}-up`, n, 2) : null;
     if (up && !own) throw new Error(`${name}: a sheet of three rows, or an -own sheet with the -up one`);
     const rows = await sheet(name, n, up ? 2 : 3);
+    const back = has("back") ? await sheet(`${name}-back`, n, 2) : null;
     for (const [i, tall] of talls.entries()) {
       // A figure of a row, with its pixels per metre: those of the calm one of its column, corrected.
       const drawn = (row, calm, standing) => ({ ...row[i], metre: ((calm[i].tall / tall) * (row === calm ? 1 : growth(row, calm))) / (row === calm || row === up?.[1] ? 1 : open) / (standing ? TALLER : 1), up: standing });
@@ -137,6 +141,10 @@ for (const [people, groups] of Object.entries(PEOPLES)) {
         // Its other cheer: seated with the arms up, standing with the arms up or clapping, in turn.
         const others = up ? [poses[1], drawn(up[0], own[0], 1), drawn(up[1], own[0], 1)] : [poses[1], poses[2]];
         poses = [drawn(own[0], own[0], 0), others[number % others.length], drawn(own[1], own[0], 1)];
+      }
+      if (back) {
+        const metre = back[0][i].tall / (tall * ABOVE_SEAT);
+        poses.push({ ...back[0][i], metre, up: 0 }, { ...back[1][i], metre, up: 0 });
       }
       number++;
       for (const [pose, figure] of poses.entries()) sprites.push({ name: `${people}${String(number).padStart(2, "0")}`, pose, box: { w: figure.w, h: figure.h }, cut: figure.cut, metre: figure.metre, foot: figure.foot, up: figure.up, dusk: people === "Nightrunner" || people === "Shade" });
@@ -174,7 +182,7 @@ for (const s of sprites) {
     let light = 0;
     if (s.name.startsWith("Night")) light = g === max && g - r > 28 ? Math.min(1, (g - 95) / 80) : 0;
     // (Eyes: bright in the middle of a dark face, unlike the hair.)
-    else if (((i / s.w) | 0) < s.h * 0.45) light = Math.min(1, Math.max(0, (max / 255 - 0.6) * 4)) * Math.min(1, Math.max(0, (118 - around[i]) / 25));
+    else if (s.pose < 3 && ((i / s.w) | 0) < s.h * 0.45) light = Math.min(1, Math.max(0, (max / 255 - 0.6) * 4)) * Math.min(1, Math.max(0, (118 - around[i]) / 25));
     if (a < 128) light = 0;
     for (let k = 0; k < 3; k++) glow[i * 3 + k] = Math.max(0, light) * [r, g, b][k];
   }

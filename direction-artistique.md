@@ -72,7 +72,8 @@ angle. **Chacun est unique** : 74 personnages (hommes, femmes, enfants, vieillar
   marque exulte, presque personne en face ; les voiles des Mirages s'ouvrent, les nuages des Nuées gonflent, la peau des
   Nightrunners et les yeux des Ombres s'éclairent (un peu plus la nuit aussi).
 - Plus grands que nature (28 %) et plus clairs que la pierre, pour être reconnus de loin, mais plus ternes que le sable.
-- Vus de dos (gradins proches de la caméra), ils ne sont pas dessinés.
+- Dans le gradin du côté de la caméra, on les voit **de dos** (2026-12-26) : 42 des 74 personnages ont deux images de dos, calme et
+  acclamation, toujours assis pour ne pas cacher le combat. Chacun peut y être deux fois, loin l'un de l'autre.
 
 Recherche, planches dans `~/devProject/tripo-out/spectateurs/` :
 - **Retenus** : Nuées et Porcelaine (celle de la Lame) pour l'Aube, Ombres pour le Crépuscule.
