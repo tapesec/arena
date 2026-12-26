@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Accueil, mort et résultat</title>
+<style>
+/*FONTS*/
+/*SHELL*/
+/*BASE*/
+/*CSSC*/
+.seg[hidden]{display:none}
+.h{font-family:"Cinzel",serif;font-weight:600;line-height:1}
+.fig{position:absolute;width:1100px;height:1120px;pointer-events:none}
+.gold{filter:none}
+#stage .field{display:block;width:100%;height:64px;padding:0 20px;font:400 26px/64px "Barlow Semi Condensed",sans-serif;color:var(--ink);background:rgba(0,0,0,.28);border:1px solid var(--mid);border-radius:3px;user-select:text;-webkit-user-select:text}
+#stage[data-c="0"] .field{background:rgba(255,255,255,.72);border-color:#a98a5c}
+#stage .field:focus{outline:2px solid var(--tl);outline-offset:2px}
+.C{--al:#8db9e0;--fo:#ff8a7e}.C[data-c="0"]{--al:#1f5c93;--fo:#a52f25}
+.C .link{color:var(--bi);font-size:21px;text-decoration:underline;text-underline-offset:5px;text-decoration-thickness:1px}
+.C .link:hover{text-decoration-thickness:3px}
+.C .ready{white-space:nowrap}
+.grey{filter:grayscale(1) brightness(.62)}
+.tb{width:100%;table-layout:fixed;border-collapse:collapse;font-size:23px;color:var(--t1);font-variant-numeric:tabular-nums}
+.tb th{font-weight:400;font-size:18px;color:var(--t2);text-align:right;padding:0 0 8px}
+.tb th:first-child,.tb td:first-child{text-align:left}
+.tb th:first-child{width:45%}
+.tb td{text-align:right;padding:9px 0;border-top:1px solid color-mix(in srgb,var(--t2) 35%,transparent)}
+.tb td b{color:var(--tl);font-weight:600}
+.who{display:flex;align-items:center;gap:14px}
+.who .bust{border-radius:3px}
+.tag{font-size:16px;padding:1px 9px;border-radius:2px;color:#1c140a;background:linear-gradient(180deg,var(--lit),var(--mid))}
+
+.mb{height:26px;background:color-mix(in srgb,var(--t2) 22%,transparent);position:relative}
+.mb b{position:absolute;top:0;bottom:0;transition:width .35s}
+.pick{font-size:23px;color:var(--t2);padding:10px 22px}
+.pick[aria-pressed=true]{color:#14110c;background:linear-gradient(180deg,var(--lit),var(--mid))}
+.pick:hover:not([aria-pressed=true]){color:var(--t1)}
+@media(prefers-reduced-motion:reduce){#stage *{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>Accueil, mort, résultat et stats, en nacre et obsidienne</h1>
+  <p class="muted">Quatre écrans, deux ou trois propositions chacun. La matière suit le camp du joueur. Sur téléphone, passe en plein écran et tourne-le.</p>
+  <div class="bar" style="display:flex">
+    <div class="seg" role="group" aria-label="Écran" id="se"></div>
+    <div class="seg" role="group" aria-label="Proposition" id="sp"></div>
+    <div class="seg" role="group" aria-label="Camp" id="sc"></div>
+    <div class="seg" role="group" aria-label="Issue" id="sw"></div>
+    <button class="pbtn" id="full">Plein écran</button>
+  </div>
+  <div id="frame"><div id="stage"></div></div><button id="close" aria-label="Quitter le plein écran">✕</button>
+  <div class="notes" id="notes" aria-live="polite"></div>
+  <p id="pick"></p>
+  <div class="foot">
+    <h2>Ce qui existe déjà et ce qui manque</h2>
+    <p>L'accueil, le résultat et les stats n'utilisent que des informations déjà connues du jeu. Le détail des derniers coups reçus (Mort, proposition Le duel) n'existe pas encore : le jeu reçoit déjà chaque coup, il reste à garder les derniers et à les montrer.</p>
+    <p class="muted">Les pseudos, scores et chiffres sont des exemples. Les personnages sont des images fixes de tes modèles 3D, et le fond du combat est une vraie capture du jeu, prise avant toute mort : on y voit encore les six joueurs. Les boutons de jeu ne lancent rien.</p>
+  </div>
+</div>
+<script>
+const IMG=/*IMG*/{};
+/*CL*/
+const $=q=>document.querySelector(q),stage=$("#stage"),P=on=>`aria-pressed="${!!on}"`,fmt=n=>n.toLocaleString("fr-FR");
+const E={
+ accueil:{n:"Accueil",p:[
+  ["Face à face","Le nom du jeu est coupé en deux par la faille : Twilight dans le marbre, Rift dans l'obsidienne. On comprend les deux camps avant de lire.","C'est la plus mémorable, et la seule qui dit de quoi parle le jeu en une image."],
+  ["Le héros","Un seul personnage en grand, dans la matière de son camp. On clique une vignette pour en voir un autre.","C'est exactement la mise en page du lobby : le passage de l'un à l'autre se fait sans rupture. Mais on ne voit qu'un camp à la fois."],
+  ["La troupe","Les huit personnages alignés, l'Aube à gauche, le Crépuscule à droite, et une seule barre pour jouer.","Elle montre toute la variété. Elle se remplira vite quand tu ajouteras des classes."]]},
+ mort:{n:"Mort",p:[
+  ["Le bandeau","Le monde perd ses couleurs, une plaque dit qui t'a éliminé et avec quoi. Le combat reste visible.","La plus discrète, pour suivre tes alliés. Elle n'explique pas ta mort en détail."],
+  ["Le duel","Celui qui t'a éliminé apparaît en grand, avec tes derniers coups reçus.","C'est elle qui répond à la question de ton GDD : après une défaite, le joueur sait-il ce qu'il aurait pu faire ? Le jeu reçoit déjà ces coups : il reste à les garder et à les montrer."],
+  ["La chute","Ton personnage s'éteint en gris au milieu de l'écran.","La plus forte à l'image. Elle cache le combat : à montrer une seconde ou deux, puis passer au bandeau."]]},
+ resultat:{n:"Résultat",p:[
+  ["Le podium","Ton équipe pose, le héros de la partie au centre. En défaite, la lumière baisse et les couleurs s'éteignent.","Elle récompense l'équipe et donne envie de rejouer. Les stats sont à un clic."],
+  ["La faille avance","La matière du camp gagnant envahit l'écran et repousse l'autre.","On sait qui gagne sans lire. Elle fait écho à l'accueil Face à face."]]},
+ stats:{n:"Stats",p:[
+  ["Le tableau","Toutes les stats des six joueurs d'un coup, la meilleure de chaque colonne en couleur.","La plus complète : c'est ton tableau actuel, en plus lisible."],
+  ["Le face à face","Une stat à la fois, chaque joueur face à son rival. Clique Dégâts, Soins, Contrôles ou Éliminations.","La plus parlante pour voir où la partie s'est jouée. Il faut cliquer pour tout voir."]]}};
+let S={e:"accueil",p:0,c:0,w:1,k:"gardien",st:"damage",nick:"Isolde337"},esc=t=>t.replace(/[&"<]/g,x=>`&#${x.charCodeAt(0)};`);
+const N={gardien:"g",pretre:"p",arcaniste:"a",lame:"l"},CAMP=["L'Aube","Le Crépuscule"];
+const hero=(k,c)=>IMG[N[k]+c],tall=k=>k==="lame"?1.28:1;
+function bust(k,c,w,h,m=1.1,x=""){if(k==="arcaniste"&&!c)m*=.82;const[fx,fy]=CL[k].f[c],s=w/(CL[k].z[c]*m);return `<span class="bust" style="flex:none;width:${w}px;height:${h}px;background-image:url(${hero(k,c)});background-size:${1100*s}px auto;background-position:${w/2-fx*s}px ${h*.5-fy*s}px;${x}"></span>`}
+const fig=(k,c,x,y,s,st="")=>{const b=CL[k].b[c];return `<img class="fig" src="${hero(k,c)}" alt="" style="left:${x-550}px;top:${y-b}px;transform-origin:50% ${b}px;transform:scale(${s*tall(k)});${st}">`};
+const shadow=(x,y,w)=>`<div class="abs" style="left:${x-w/2}px;top:${y-26}px;width:${w}px;height:52px;border-radius:50%;background:radial-gradient(closest-side,rgba(0,0,0,.55),transparent)"></div>`;
+const ico=(id,z=58)=>`<span class="ico sqi" style="width:${z}px;height:${z}px;background-image:url(${IMG["i-"+id]})"></span>`;
+const btn=(t,st)=>`<button class="ready h plate" style="${st}"><span>${t}</span></button>`;
+const room=(c,calm)=>c?`radial-gradient(760px 640px at 50% 44%,rgba(158,148,228,.34),transparent),linear-gradient(#17181c,#08090b)`:`radial-gradient(620px 100px at 50% 85%,rgba(255,240,212,${calm?0:.5}),transparent),radial-gradient(860px 700px at 50% ${calm?"50%,#b99b70":"42%,#d3b88f"},${calm?"#80664a 46%":"#957959 48%"},transparent),linear-gradient(#66523f,#403227)`;
+const corner=(col="var(--bi)")=>`<button class="abs link" style="left:40px;bottom:34px;color:${col}">Crédits</button><button class="abs" style="right:40px;top:34px;font-size:21px;color:${col==="var(--bi)"?col:"#e8e4f6"}">Français</button>`;
+const SUB="Le soleil et la lune ne peuvent pas se partager Evenmark.";
+/* équipes : le joueur est toujours Gardien */
+const team=(c,me)=>c?[[me?"Isolde337":"Kerra","gardien"],["Bedwyr","pretre"],["Cadoc","lame"]]:[[me?"Isolde337":"Kerra","gardien"],["Mira","pretre"],["Tamsin","arcaniste"]];
+const WIN=[[1,1980,0,4],[1,1640,2410,0],[4,5120,0,3]],LOSE=[[0,1320,0,3],[0,980,1260,0],[2,3410,0,1]],ALIVE=[1,0,1];
+const rows=mine=>{const c=mine?S.c:1-S.c,won=mine?S.w:!S.w;return team(c,mine).map(([n,k],i)=>{const[kills,damage,healing,controls]=(won?WIN:LOSE)[i];return{n,k,c,kills,damage,healing:k==="lame"?(won?720:360):healing,controls:k==="lame"?0:controls,alive:won&&ALIVE[i],me:mine&&!i,hero:won&&i===2}})};
+const final=()=>{const a=rows(!!S.w)[2],v=rows(!S.w)[1];return{a,v,m:a.k==="lame"?"Morsure":"Boule de feu",i:a.k==="lame"?"bite":"firebolt"}};
+const score=(z=60)=>`<span class="h" style="font-size:${z}px;white-space:nowrap"><span style="color:var(--al)">${S.w?2:0}</span><span style="font-size:${z*.5}px;margin:0 ${z*.3}px;vertical-align:${z*.12}px;color:inherit">à</span><span style="color:var(--fo)">${S.w?0:2}</span></span>`;
+const acts=(x,y,st)=>btn("Nouvelle partie",`left:${x}px;top:${y}px;width:360px;height:92px;font-size:29px`)+`<div class="abs" style="left:${x+396}px;top:${y+31}px;display:flex;gap:34px">${st?`<button class="link" data-go="stats">Voir les stats</button>`:`<button class="link" data-go="resultat">Retour au résultat</button>`}<button class="link" data-go="accueil">Accueil</button></div>`;
+
+const V={
+accueil:[
+()=>`
+ <div class="fill" style="background:linear-gradient(90deg,rgba(74,48,20,.5),rgba(150,110,60,.12) 34%,rgba(255,226,170,.25)),radial-gradient(560px 420px at 24% 60%,rgba(120,84,44,.42),transparent),linear-gradient(0deg,rgba(70,46,22,.55),transparent 34%),var(--nacre) center/1700px"></div>
+ <div class="fill" style="clip-path:polygon(56% 0,100% 0,100% 100%,44% 100%);background:radial-gradient(620px 520px at 78% 52%,rgba(150,138,226,.42),transparent),linear-gradient(0deg,rgba(0,0,0,.7),transparent 34%),var(--obsidian) center/1700px"></div>
+ <svg class="fill" viewBox="0 0 1600 900" aria-hidden="true"><defs><filter id="fl" x="-20%" width="140%"><feGaussianBlur stdDeviation="13"/></filter><linearGradient id="se1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff6df"/><stop offset=".55" stop-color="#fff"/><stop offset="1" stop-color="#cdc3ff"/></linearGradient></defs><path d="M896 -10L704 910" stroke="#ffe4ae" stroke-width="26" filter="url(#fl)"/><path d="M896 -10L704 910" stroke="url(#se1)" stroke-width="5"/></svg>
+ ${shadow(200,790,270)}${shadow(425,832,400)}${shadow(1440,790,270)}${shadow(1200,832,400)}
+ ${fig("arcaniste",0,234,782,.42,"filter:brightness(.9)")}${fig("gardien",0,425,828,.56)}${fig("arcaniste",1,1465,786,.45,"filter:brightness(.85)")}${fig("gardien",1,1190,828,.56)}
+ <div class="abs h" style="right:${1600-838}px;top:70px;font-size:104px;color:#5e350a;text-shadow:0 1px 0 #fff">Twilight</div><div class="abs h" style="left:898px;top:70px;font-size:104px;color:#e4defd;text-shadow:0 0 34px rgba(150,138,226,.9)">Rift</div>
+ <div class="plate" style="left:590px;top:548px;width:420px;height:312px"><div style="padding:28px 32px"><label for="nom" style="display:block;font-size:20px;color:var(--t2);margin-bottom:8px">Pseudo</label><input id="nom" class="field" value="${esc(S.nick)}" maxlength="15" autocomplete="off"><div style="height:134px"></div><div style="text-align:center;font-size:20px;color:var(--t2)">1 200 XP</div></div></div>
+ <button class="ready h plate" style="left:622px;top:702px;width:356px;height:88px;background:linear-gradient(90deg,#fff3d2,#fff,#dcd6ff)"><span class="fill" style="inset:2px;position:absolute;background:linear-gradient(90deg,#f0c56f,#f7e3b6 46%,#d9d2fb 54%,#9d90e0);line-height:84px;font-size:33px">Arène 3v3</span></button>
+ ${corner("#fff8e8")}`,
+()=>{const k=S.k,c=S.c;return `
+ <div class="fill" style="background:${room(c).replaceAll("at 50%","at 69%")}"></div><div class="fill" style="background:linear-gradient(90deg,${c?"rgba(6,7,9,.8)":"rgba(52,38,26,.72)"},transparent 52%)"></div>
+ ${shadow(1100,770,440)}${fig(k,c,1100,766,.68)}
+ <div class="abs h" style="left:84px;top:104px;font-size:112px;line-height:1.02;color:${c?"#e4defd":"#fff1d2"};text-shadow:0 2px 18px rgba(0,0,0,.45)">Twilight<br>Rift</div>
+ <div class="abs" style="left:88px;top:352px;width:470px;font-size:25px;line-height:1.35;color:var(--bi)">Arène PvP multijoueur<br><span style="color:var(--bd);font-size:22px">${SUB}</span></div>
+ <div class="plate" style="left:84px;top:482px;width:470px;height:158px"><div style="padding:24px 28px"><label for="nom" style="display:flex;justify-content:space-between;font-size:20px;color:var(--t2);margin-bottom:9px"><span>Pseudo</span><span>1 200 XP</span></label><input id="nom" class="field" value="${esc(S.nick)}" maxlength="15" autocomplete="off"></div></div>
+ ${btn("Arène 3v3","left:84px;top:656px;width:470px;height:100px")}
+ <div class="abs" style="left:730px;top:796px;display:flex;gap:9px">${[0,1].map(cc=>Object.keys(N).map(kk=>`<button class="plate row ${kk===k&&cc===c?"on":""}" data-hero="${kk}${cc}" ${P(kk===k&&cc===c)} aria-label="${CL[kk].n}, ${CAMP[cc]}" style="position:relative;--x:8px;width:88px;height:76px${cc&&kk==="gardien"?";margin-left:20px":""}">${bust(kk,cc,84,72,1.25,"position:absolute;right:auto;left:2px;top:2px;-webkit-mask:none;mask:none")}</button>`).join("")).join("")}</div>
+ ${corner()}`},
+()=>{const T=[[["arcaniste",194,.36],["lame",326,.36],["pretre",482,.39],["gardien",680,.5]],[["lame",150,.36],["pretre",316,.38],["arcaniste",490,.42],["gardien",676,.5]]],X=(c,x)=>c?1600-x:x;return `
+ <div class="fill" style="background:radial-gradient(760px 520px at 26% 56%,rgba(224,164,82,.5),transparent),radial-gradient(760px 520px at 74% 56%,rgba(138,124,222,.5),transparent),linear-gradient(#131318,#0a0a0d)"></div>
+ <div class="abs" style="left:796px;top:190px;width:8px;height:520px;background:linear-gradient(transparent,#fff 40%,#fff 70%,transparent);filter:blur(5px)"></div>
+ ${T.map((t,c)=>t.map(([,x],i)=>shadow(X(c,x),700+i*8,280)).join("")).join("")}
+ ${[0,1,2,3].map(i=>T.map((t,c)=>fig(t[i][0],c,X(c,t[i][1]),696+i*8,t[i][2])).join("")).join("")}
+ <div class="abs h" style="left:0;right:0;top:44px;text-align:center;font-size:108px"><span style="color:#ffe0a4">Twilight</span> <span style="color:#d6cffb">Rift</span></div>
+ <div class="abs" style="left:0;right:0;top:162px;text-align:center;font-size:23px;color:#ddd8e4">${SUB}</div>
+ <div class="plate" style="left:350px;top:758px;width:560px;height:102px"><div style="display:flex;gap:22px;align-items:center;height:102px;padding:0 26px"><label for="nom" style="font-size:20px;color:var(--t2)">Pseudo</label><input id="nom" class="field" style="flex:1;min-width:0" value="${esc(S.nick)}" maxlength="15" autocomplete="off"><span style="font-size:20px;color:var(--t2)">1 200 XP</span></div></div>
+ <button class="ready h plate" style="left:926px;top:758px;width:324px;height:102px;line-height:102px"><span class="fill" style="position:absolute;inset:2px;background:linear-gradient(90deg,#f0c56f,#f7e3b6 46%,#d9d2fb 54%,#9d90e0);line-height:98px;font-size:33px">Arène 3v3</span></button>
+ ${corner("#e8e4f6")}`}],
+mort:[
+()=>{const d=death();return `${field(.85,.72)}${allies()}
+ <div class="plate" style="left:380px;top:690px;width:840px;height:138px"><div style="display:flex;align-items:center;gap:24px;height:138px;padding:0 26px">${bust(d.k,1-S.c,96,96)}<div style="flex:1"><div style="font-size:21px;color:var(--t2)">Éliminé par</div><div class="h" style="font-size:36px;margin-top:6px;color:var(--fo)">${d.n}</div></div>${ico(d.i,66)}<div style="font-size:23px;line-height:1.25;color:var(--t1)">${d.m}<br><span style="color:var(--t2);font-size:20px">${CL[d.k].n}</span></div><div style="width:1px;height:78px;background:var(--t2);opacity:.45;margin:0 6px"></div><div style="font-size:21px;line-height:1.3;width:190px;color:var(--t1)">Vous revenez à la prochaine manche</div></div></div>
+ ${spec()}`},
+()=>{const d=death(),sum=d.l.reduce((a,x)=>a+x[3],0),mx=Math.max(...d.l.map(x=>x[3]));return `${field(1,.5)}<div class="fill" style="background:linear-gradient(90deg,transparent 30%,rgba(6,6,9,.82) 68%)"></div>${allies()}
+ ${shadow(d.k==="arcaniste"?1425:1370,812,420)}${fig(d.k,1-S.c,d.k==="arcaniste"?1425:1375,806,d.k==="lame"?.6:.64)}
+ <div class="plate" style="left:480px;top:206px;width:590px;height:462px"><div style="padding:30px 34px"><div style="font-size:21px;color:var(--t2)">Éliminé par</div><div class="h" style="font-size:52px;margin:8px 0 6px;color:var(--fo)">${d.n}</div><div style="font-size:22px;color:var(--t1);margin-bottom:22px">${CL[d.k].n}, avec ${d.m}</div>
+ <div style="display:flex;justify-content:space-between;font-size:19px;color:var(--t2);padding-bottom:8px"><span>Vos derniers coups reçus</span><span>${fmt(sum)} dégâts</span></div>
+ ${d.l.map(([i,m,n,v],j)=>`<div style="display:flex;align-items:center;gap:16px;padding:8px 0">${ico(i,48)}<div style="width:190px;font-size:21px;line-height:1.15;color:var(--t1)">${m}<br><span style="font-size:18px;color:var(--t2)">${n}</span></div><div class="mb" style="flex:1;height:14px"><b style="left:0;width:${v/mx*100}%;background:linear-gradient(90deg,#b8443a,#e5685c)"></b></div><b style="width:52px;text-align:right;font-size:23px;color:var(--t1)">${v}</b></div>`).join("")}</div></div>
+ ${spec()}`},
+()=>{const d=death();return `${field(1,.32)}<div class="fill" style="background:radial-gradient(620px 520px at 50% 50%,${S.c?"rgba(158,148,228,.3)":"rgba(236,190,112,.3)"},transparent 70%),radial-gradient(1000px 640px at 50% 50%,transparent,rgba(4,4,6,.86))"></div>
+ ${fig("gardien",S.c,800,770,.66,"filter:grayscale(1) brightness(.72) contrast(1.1);-webkit-mask:linear-gradient(#000 52%,transparent 88%);mask:linear-gradient(#000 52%,transparent 88%)")}
+ <div class="abs h" style="left:0;right:0;top:612px;text-align:center;font-size:104px;color:#fff;text-shadow:0 0 34px #000,0 3px 12px #000">Éliminé</div>
+ <div class="abs" style="left:0;right:0;top:732px;text-align:center;font-size:27px;color:#ece8ef;text-shadow:0 0 8px #000,0 1px 3px #000">par <b style="color:#ff9d92">${d.n}</b>, avec ${d.m}</div>
+ ${spec()}`}],
+resultat:[
+()=>{const t=rows(true),c=S.c,w=S.w,o=[t[1],t[2],t[0]],xs=[430,800,1170],f=w?"":"filter:saturate(.35) brightness(.6)";return `
+ <div class="fill" style="background:${room(c,1)};${w?"":"filter:saturate(.35) brightness(.5)"}"></div>
+ ${o.map((p,i)=>shadow(xs[i],i===1?680:668,380)).join("")}${[0,2,1].map(i=>fig(o[i].k,c,xs[i],i===1?676:664,i===1?.57:.5,f)).join("")}
+ <div class="abs h" style="left:0;right:0;top:32px;text-align:center;font-size:96px;color:${w?(c?"#e4defd":"#fff1d2"):"#e5dfe2"};text-shadow:0 2px 22px rgba(0,0,0,.6)">${w?"Victoire":"Défaite"}</div>
+ <div class="plate" style="left:64px;top:46px;width:270px;height:92px"><div style="display:flex;align-items:center;justify-content:center;gap:18px;height:92px;color:var(--t1);font-size:20px">Manches ${score(46)}</div></div>
+ <div class="plate" style="right:64px;top:46px;width:270px;height:92px"><div style="text-align:center;padding-top:14px;color:var(--t1)"><div class="h" style="font-size:36px;color:var(--tl)">+${XP()} XP</div><div style="font-size:19px;color:var(--t2);margin-top:5px">${fmt(1200+XP())} XP au total</div></div></div>
+ ${o.map((p,i)=>`<div class="plate ${p.me?"on":""}" style="left:${xs[i]-150}px;top:690px;width:300px;height:76px"><div style="text-align:center;padding-top:11px"><div style="font-size:24px;line-height:1.1;color:${p.me?"var(--tl)":"var(--t1)"}">${p.n}</div><div style="font-size:19px;color:var(--t2);margin-top:3px">${p.hero?"Héros de la partie":CL[p.k].n}</div></div></div>`).join("")}
+ ${acts(500,786,1)}`},
+()=>{const w=S.w,wc=w?S.c:1-S.c,W=rows(!!w),L=rows(!w),dawn=wc===0,edge=dawn?[84,66]:[30,12],h=W[2],x=dawn?430:1275,lx=dawn?1345:190;return `
+ <div class="fill" style="background:radial-gradient(700px 560px at 30% 50%,rgba(150,104,50,.38),transparent),linear-gradient(0deg,rgba(70,46,22,.5),transparent 40%),var(--nacre) center/1700px"></div>
+ <div class="fill" style="clip-path:polygon(${edge[0]}% 0,100% 0,100% 100%,${edge[1]}% 100%);background:radial-gradient(700px 560px at 72% 50%,rgba(150,138,226,.42),transparent),var(--obsidian) center/1700px"></div>
+ <svg class="fill" viewBox="0 0 1600 900" aria-hidden="true"><defs><filter id="fl" x="-40%" width="180%"><feGaussianBlur stdDeviation="14"/></filter></defs><path d="M${edge[0]*16} -10L${edge[1]*16} 910" stroke="${dawn?"#ffcf7a":"#a99bff"}" stroke-width="30" filter="url(#fl)"/><path d="M${edge[0]*16} -10L${edge[1]*16} 910" stroke="#fff" stroke-width="5"/></svg>
+ ${shadow(lx,770,300)}${fig(L[0].k,1-wc,lx,766,.4,"filter:grayscale(.8) brightness(.55)")}
+ ${shadow(x,810,460)}${fig(h.k,wc,x,806,.66)}
+ <div class="abs" style="left:${dawn?690:420}px;top:96px;width:480px;text-align:${dawn?"left":"right"};color:${dawn?"#3b2712":"#ece8fb"}">
+  <div class="h" style="font-size:90px;color:${dawn?"#5e350a":"#e4defd"}">${w?"Victoire":"Défaite"}</div><div style="font-size:28px;margin:14px 0 26px">${dawn?"L'Aube":"Le Crépuscule"} l'emporte</div>
+  <div style="--al:${dawn?"#1f5c93":"#8db9e0"};--fo:${dawn?"#a52f25":"#ff8a7e"}">${score(92)}</div>
+  <div style="font-size:25px;line-height:1.55;margin-top:24px">+${XP()} XP, ${fmt(1200+XP())} au total<br>Héros : <b>${h.n}</b>, ${h.kills} éliminations</div></div>
+ ${btn("Nouvelle partie",`left:${dawn?690:540}px;top:590px;width:360px;height:92px;font-size:29px`)}
+ <div class="abs" style="--bi:${dawn?"#3b2712":"#f3f0ff"};left:${dawn?690:540}px;width:360px;top:706px;display:flex;gap:34px;justify-content:center"><button class="link" data-go="stats">Voir les stats</button><button class="link" data-go="accueil">Accueil</button></div>`}],
+stats:[
+()=>{const f=final(),A=rows(true),B=rows(false),all=[...A,...B],best=k=>Math.max(...all.map(p=>p[k])),K=["kills","damage","healing","controls"];
+ const tab=(R,t,col,x)=>`<div class="plate" style="left:${x}px;top:270px;width:728px;height:404px"><div style="padding:26px 30px"><div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:18px"><span class="h" style="font-size:31px;color:${col}">${t}</span><span style="font-size:20px;color:var(--t2)">${CAMP[R[0].c]}</span></div><table class="tb"><thead><tr><th scope="col">Joueur</th><th scope="col">Élim.</th><th scope="col">Dégâts</th><th scope="col">Soins</th><th scope="col">Contrôles</th></tr></thead><tbody>${R.map(p=>`<tr><td><span class="who">${bust(p.k,p.c,66,66,1.1,p.alive?"":"filter:grayscale(1) sepia(.3) brightness(.66)")}<span style="line-height:1.2"><span style="${p.me?"color:var(--tl);font-weight:600":""}">${p.n}</span>${p.hero?` <span class="tag">Héros</span>`:""}<br><span style="font-size:18px;color:var(--t2)">${CL[p.k].n}${p.alive?"":", mort"}</span></span></span></td>${K.map(k=>`<td>${p[k]===best(k)?`<b>${fmt(p[k])}</b>`:fmt(p[k])}</td>`).join("")}</tr>`).join("")}</tbody></table></div></div>`;
+ const fact=(x,w,t,v,n)=>`<div class="plate" style="left:${x}px;top:134px;width:${w}px;height:118px"><div style="text-align:center;padding-top:11px"><div style="font-size:19px;color:var(--t2)">${t}</div><div class="h" style="font-size:35px;margin:2px 0 1px;color:var(--t1)">${v}</div><div style="font-size:19px;color:var(--t2)">${n}</div></div></div>`;
+ return `<div class="fill" style="background:${room(S.c,1)};${S.w?"":"filter:saturate(.4) brightness(.6)"}"></div>
+ <div class="abs h" style="left:64px;top:44px;font-size:62px;color:var(--bi)">${S.w?"Victoire":"Défaite"}</div>
+ ${fact(64,270,"Manches",score(35),"2 manches jouées")}${fact(350,270,"Arène 3v3",`<span style="color:var(--tl)">+${XP()} XP</span>`,fmt(1200+XP())+" au total")}${fact(636,270,"Durée","3:24","8 éliminations")}${fact(922,230,"Survivants",score(35),"dernière manche")}
+ <div class="plate" style="left:1168px;top:134px;width:368px;height:118px"><div style="display:flex;align-items:center;gap:16px;height:118px;padding:0 22px">${ico(f.i,64)}<div style="line-height:1.25;font-size:22px;color:var(--t1)"><span style="font-size:19px;color:var(--t2)">Coup final</span><br><b style="color:${S.w?"var(--al)":"var(--fo)"}">${f.a.n}</b> sur <b style="color:${S.w?"var(--fo)":"var(--al)"}">${f.v.n}</b><br><span style="font-size:19px;color:var(--t2)">${f.m}</span></div></div></div>
+ ${tab(A,"Votre équipe","var(--al)",64)}${tab(B,"Adversaires","var(--fo)",808)}${acts(482,744,0)}`},
+()=>{const A=rows(true),B=rows(false),k=S.st,all=[...A,...B],mx=Math.max(...all.map(p=>p[k])),sum=R=>R.reduce((a,p)=>a+p[k],0),T=[["damage","Dégâts"],["healing","Soins"],["controls","Contrôles"],["kills","Éliminations"]];
+ const side=(p,r)=>`<div style="flex:1;display:flex;align-items:center;gap:18px;flex-direction:${r?"row-reverse":"row"}">${bust(p.k,p.c,112,112,1.1,p.alive?"":"filter:grayscale(1) sepia(.3) brightness(.66)")}<div style="width:140px;text-align:${r?"right":"left"};line-height:1.25;font-size:24px;color:${p.me?"var(--tl)":"var(--t1)"}">${p.n}<br><span style="font-size:19px;color:var(--t2)">${CL[p.k].n}</span></div><div class="mb" style="flex:1"><b style="${r?"left":"right"}:0;width:${mx?p[k]/mx*100:0}%;background:${r?"linear-gradient(90deg,#b8443a,#e5685c)":"linear-gradient(270deg,#3f77a8,#8db9e0)"}"></b></div><span class="h" style="width:92px;text-align:${r?"left":"right"};font-size:27px;color:var(--t1)">${fmt(p[k])}</span></div>`;
+ return `<div class="fill" style="background:${room(S.c,1)};${S.w?"":"filter:saturate(.4) brightness(.6)"}"></div>
+ <div class="abs h" style="left:64px;top:44px;font-size:62px;color:var(--bi)">${S.w?"Victoire":"Défaite"}</div>
+ <div class="plate" style="left:64px;top:134px;width:1472px;height:540px;--sz:1560px"><div style="padding:26px 34px"><div style="display:flex;align-items:center;justify-content:space-between"><span class="h" style="font-size:30px;color:var(--al);width:400px">Votre équipe ${fmt(sum(A))}</span><span style="display:flex">${T.map(([v,l])=>`<button class="pick" data-st="${v}" ${P(v===k)}>${l}</button>`).join("")}</span><span class="h" style="font-size:30px;color:var(--fo);width:400px;text-align:right">${fmt(sum(B))} Adversaires</span></div>
+ ${A.map((p,i)=>`<div style="display:flex;gap:44px;margin-top:${i?28:42}px">${side(p,0)}${side(B[i],1)}</div>`).join("")}</div></div>${acts(482,744,0)}`}]};
+/* mort */
+const XP=()=>S.w?100:XPL,XPL=40;
+function death(){return S.c?{n:"Tamsin",k:"arcaniste",m:"Boule de feu",i:"firebolt",l:[["smite","Châtiment","Mira",360],["fireElementals","Élémentaires de feu","Tamsin",180],["firebolt","Boule de feu","Tamsin",250]]}:{n:"Cadoc",k:"lame",m:"Morsure",i:"bite",l:[["smite","Châtiment","Bedwyr",360],["lacerate","Entaille","Cadoc",220],["bite","Morsure","Cadoc",360]]}}
+const field=(g,b)=>`<div class="fill fight" style="filter:grayscale(${g}) brightness(${b})"></div><div class="fill" style="background:linear-gradient(0deg,rgba(4,4,6,.72),transparent 17%)"></div>`;
+const allies=()=>`<div class="abs" style="left:40px;top:34px">${team(S.c,true).slice(1).map(([n,k],i)=>`<div class="plate" style="position:relative;width:290px;height:84px;margin-bottom:12px"><div style="display:flex;gap:14px;align-items:center;height:84px;padding:0 12px">${bust(k,S.c,62,62)}<div style="flex:1"><div style="display:flex;justify-content:space-between;font-size:21px;color:var(--t1);margin-bottom:7px"><span>${n}</span><span>${[860,520][i]}</span></div><div class="mb" style="height:12px"><b style="left:0;width:${[78,k==="lame"?40:58][i]}%;background:#5f9bcf"></b></div></div></div></div>`).join("")}</div><div class="abs h" style="left:0;right:0;top:34px;text-align:center;font-size:42px;color:#fff;text-shadow:0 0 12px #000,0 2px 6px #000">2 contre 3</div>`;
+const spec=()=>`<div class="abs" style="left:0;right:0;bottom:26px;text-align:center;font-size:21px;color:#f2eff5;text-shadow:0 0 7px #000,0 1px 3px #000"><b>Mode spectateur</b> : Z Q S D déplace la caméra, V revient à votre corps</div>`;
+
+function seg(el,items,cur,fn,hide){$(el).hidden=!!hide;$(el).innerHTML=items.map(([v,l])=>`<button data-v="${v}" aria-pressed="${v==cur}">${l}</button>`).join("");$(el).onclick=e=>{const b=e.target.closest("button");if(b){fn(b.dataset.v);go();$(el).querySelector(`[data-v="${b.dataset.v}"]`)?.focus()}}}
+function render(){const e=E[S.e],p=e.p[S.p],mixed=S.e==="accueil"&&S.p!==1;
+ stage.className="C";stage.dataset.c=mixed?1:S.c;stage.innerHTML=V[S.e][S.p]();stage.querySelectorAll("img").forEach(i=>i.draggable=false);
+ seg("#se",Object.entries(E).map(([k,v])=>[k,v.n]),S.e,v=>{S.e=v;S.p=0});
+ seg("#sp",e.p.map((x,i)=>[i,x[0]]),S.p,v=>S.p=+v);
+ seg("#sc",[[0,"L'Aube"],[1,"Le Crépuscule"]],S.c,v=>S.c=+v,mixed);
+ seg("#sw",[[1,"Victoire"],[0,"Défaite"]],S.w,v=>S.w=+v,!/resultat|stats/.test(S.e));
+ $("#notes").innerHTML=`<div><h2>${p[0]}</h2><p>${p[1].replace(/ ([:;!?])/g," $1")}</p></div><div><h2>Mon avis</h2><p>${p[2].replace(/ ([:;!?])/g," $1")}</p></div>`;
+ $("#pick").innerHTML=`<button hidden class="pbtn primary" data-amp-action="send" data-amp-message="Pour l'écran ${e.n}, je choisis « ${p[0]} ».">Choisir ${p[0]}</button>`}
+function go(){const h=`${S.e}-${S.p+1}-${S.c?"crepuscule":"aube"}${/resultat|stats/.test(S.e)&&!S.w?"-defaite":""}`;if(location.hash.slice(1)!==h)history.replaceState(null,"","#"+h);render()}
+function read(){const m=location.hash.slice(1).match(/^(accueil|mort|resultat|stats)-([123])-(aube|crepuscule)(-defaite)?$/);if(m&&V[m[1]][m[2]-1]){S.e=m[1];S.p=m[2]-1;S.c=m[3]==="aube"?0:1;S.w=m[4]?0:1}render()}
+stage.oninput=e=>{if(e.target.id==="nom")S.nick=e.target.value};
+stage.onclick=e=>{const b=e.target.closest("button");if(!b)return;const v=b.dataset;let q;
+ if(v.hero){S.k=v.hero.slice(0,-1);S.c=+v.hero.slice(-1);q=`[data-hero="${v.hero}"]`}else if(v.st){S.st=v.st;q=`[data-st="${v.st}"]`}else if(v.go){S.p=v.go==="accueil"?0:Math.min(S.p,1);S.e=v.go;q="button"}else return;
+ go();q&&stage.querySelector(q)?.focus({preventScroll:true})};
+addEventListener("keydown",e=>{if(e.key==="Escape")full(false)});
+/*FIT*/
+stage.style.setProperty("--fight",`url(${IMG.fight})`);stage.style.setProperty("--nacre",`url(${IMG.nacre})`);stage.style.setProperty("--obsidian",`url(${IMG.obsidian})`);
+new ResizeObserver(fit).observe(fr);addEventListener("resize",fit);addEventListener("hashchange",read);read();fit();
+</script>
+</body>
+</html>

@@ -1,4 +1,4 @@
-# Passation — état au 2026-12-25
+# Passation — état au 2026-12-26
 
 > À lire en début de session, puis à **mettre à jour en fin de session** (supprimer ce qui est fait, ajouter ce qui
 > reste). Ce fichier ne décrit pas le jeu : il dit où en est le travail et renvoie aux vrais documents.
@@ -32,10 +32,30 @@
 | Fabriquer un personnage (image, modèle, arme, poses) | `recette-personnages.md` |
 | Fabriquer une classe jouable (compétences, bots, effets, équilibrage) | `recette-classes.md` |
 | DA des sorts (méthode, briques, vidéos Candellum et PoE2) | `direction-artistique-sorts.md` |
+| Maquettes de l'interface, comment les modifier | `maquettes/README.md` |
 | DA des personnages, planches dans `~/devProject/tripo-out/` | `direction-artistique.md` |
 | Mise en ligne, assets, mesure des performances 3v3 contre 8v8 | `deploy/README.md` |
 
-## Dernière session (2026-12-25)
+## Dernière session (2026-12-26)
+
+- **Refonte de l'interface** : rien n'est codé dans le jeu. Quatre maquettes HTML dans `maquettes/` (ouvrir dans un navigateur ;
+  `maquettes/README.md` dit comment les modifier). Branche `interface-maquettes`.
+  - **Style retenu : Obsidienne**, avec des plaques de nacre et de marbre quand on joue l'Aube, d'obsidienne pour le Crépuscule.
+    Lobby : `interface-eclipse-3d.html#obsidienne-salon-aube`. Prévu jusqu'à 10 classes (deux colonnes de cinq).
+  - **À choisir par Lionel**, dans `ecrans-nacre-obsidienne.html` (entre parenthèses, la proposition recommandée) :
+    accueil (Face à face), mort (Le duel), résultat (La faille avance), stats (Le tableau).
+  - Le combat n'a été dessiné qu'en Éclipse dans la maquette 3 ; à refaire en nacre et obsidienne si le style est confirmé partout.
+  - Six icônes peintes montrent un autre personnage que celui du jeu (Estoc, Ombrelle, Envol, Charge, Garde, Pas de lumière) :
+    à repeindre.
+  - « Le duel » liste les derniers coups reçus : le client les reçoit déjà (message `combat`), il reste à les garder et à les
+    afficher. Les coups des élémentaires ont l'élémentaire pour source, à rattacher à l'Arcaniste.
+  - Contraintes de Lionel : aucun motif propre à une arène, jeu de lumière et d'obscurité, moins cartoon, vrais personnages du jeu.
+  - Les maquettes 1 (`interface-lumiere-obscurite.html`, portraits peints) et 2 (`interface-raccord.html`) restent pour mémoire.
+  - Suite : une fois les écrans choisis, coder le style commun (plaques, boutons, polices), puis l'accueil, le lobby, la mort et la fin.
+- `gdd.md` et `gdd-3v3.md` : DAoC n'est plus qu'une inspiration parmi d'autres.
+- Progression (niveaux, monnaie, tutoriel, PvE) : discutée, rien de décidé, sauf que le jeu reste PvP d'abord.
+
+## Session du 2026-12-25
 
 - **Lame de l'Aube** : Estoc, Ombrelle, Coup de soleil, Envol (règles, chiffres et équilibrage dans `gdd-3v3.md`, effets `dawnFx.ts`, bot
   `SkirmishDawnLame`, tests `dawnBlade.test.ts`), portrait du salon refait.

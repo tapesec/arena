@@ -1,0 +1,12 @@
+{
+  "name": "maquettes-interface",
+  "private": true,
+  "dependencies": {
+    "@fontsource/alegreya-sans": "^6.0.0",
+    "@fontsource/barlow": "^6.0.0",
+    "@fontsource/barlow-semi-condensed": "^6.0.0",
+    "@fontsource/cinzel": "^6.0.0",
+    "@fontsource/cormorant": "^6.0.0",
+    "@fontsource/marcellus": "^6.0.0"
+  }
+}

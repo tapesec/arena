@@ -1,0 +1,331 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Interface lumière et obscurité</title>
+<style>
+/*FONTS*/
+:root{color-scheme:light dark;--bg:light-dark(#fff,#131314);--soft:light-dark(#f2f2f1,#222224);--text:light-dark(#1b1b1c,#ececea);--muted:light-dark(#5f5f62,#a6a6a8);--line:light-dark(#dcdcda,#38383b);--accent:light-dark(#8a5a12,#e3bd7c)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 system-ui,sans-serif}
+.page{max-width:1400px;margin:0 auto;padding:1.25rem 1.25rem 3rem}
+h1{font-size:1.3rem;line-height:1.3;margin:0 0 .25rem;font-weight:600;text-wrap:balance}
+h2{font-size:1.05rem;margin:0 0 .3rem;font-weight:600}
+.page p{margin:0 0 .75rem;max-width:68ch}
+.muted{color:var(--muted)}
+.bar{display:flex;flex-wrap:wrap;gap:.5rem 1.25rem;margin:.9rem 0 .75rem;align-items:center}
+.seg{display:flex;border:1px solid var(--line);border-radius:.45rem;overflow:hidden}
+.seg button{all:unset;box-sizing:border-box;cursor:pointer;padding:.3rem .8rem;min-height:2rem;font-size:.875rem;font-weight:500;color:var(--muted);display:flex;align-items:center}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button[aria-pressed=true]{background:var(--text);color:var(--bg)}
+.seg button:focus-visible,.pbtn:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.pbtn{font:inherit;font-size:.875rem;font-weight:500;color:inherit;background:none;border:1px solid var(--line);border-radius:.45rem;padding:.3rem .8rem;min-height:2rem;cursor:pointer}
+.pbtn.primary{background:var(--text);color:var(--bg);border-color:var(--text)}
+@media(pointer:coarse){.seg button,.pbtn{min-height:2.75rem}}
+.notes{display:grid;grid-template-columns:repeat(auto-fit,minmax(17rem,1fr));gap:1rem 2rem;margin:1.25rem 0 1.5rem}
+.notes p{margin:0}
+.foot{border-top:1px solid var(--line);padding-top:1rem}
+#frame{position:relative;width:100%;overflow:hidden;background:#050506;border-radius:4px}
+#stage{position:absolute;left:0;top:0;width:1600px;height:900px;transform-origin:0 0;overflow:hidden;user-select:none;-webkit-user-select:none}
+#frame.full{position:fixed;inset:0;z-index:50;border-radius:0;height:auto!important}
+#close{display:none;position:fixed;left:10px;top:50%;margin-top:-22px;z-index:60;background:rgba(10,10,12,.8);color:#eee;border:1px solid #666;border-radius:99px;width:44px;height:44px;font-size:20px;cursor:pointer}
+#frame.full+#close{display:block}
+
+@media(orientation:portrait){#close{left:50%;top:10px;margin:0 0 0 -22px}}
+
+/* ---------- commun aux maquettes ---------- */
+#stage{--ink:#ece8df;--dim:#a8a39a;--ally:#8db9e0;--foe:#e0655a;color:var(--ink)}
+#stage[data-c="0"]{--lit:#f6dfae;--mid:#cf9f55;--deep:#5d431d;--g:236,190,112}
+#stage[data-c="1"]{--lit:#dedaf6;--mid:#958dcb;--deep:#37325c;--g:158,148,228}
+:where(#stage) button{all:unset;cursor:pointer}
+#stage button:focus-visible{outline:2px solid var(--lit);outline-offset:4px}
+#stage *{box-sizing:border-box}
+.abs{position:absolute}
+.fill{position:absolute;inset:0}
+.fight{background:#000 var(--fight) center/cover}
+.bust{background-repeat:no-repeat;display:block}
+.ico{display:block;background-size:cover;position:relative}
+.np{position:absolute;transform:translate(-50%,-100%);text-align:center;font-size:17px;line-height:1;white-space:nowrap;text-shadow:0 0 4px #000,0 1px 3px #000,0 0 10px rgba(0,0,0,.8)}
+.np i{display:block;width:76px;height:6px;margin:6px auto 0;background:rgba(6,6,8,.8);padding:1px;box-shadow:0 0 0 1px rgba(0,0,0,.55)}
+.np i b{display:block;height:100%}
+.np.a{color:#c3dcf3}.np.a b{background:var(--ally)}
+.np.f{color:#ffc2ba}.np.f b{background:var(--foe)}
+.np.me{color:var(--lit)}.np.me b{background:var(--lit)}
+.cdn{position:absolute;inset:0;display:grid;place-items:center;font-size:28px;text-shadow:0 0 6px #000,0 2px 4px #000;z-index:3}
+.gear{width:26px;height:26px;color:var(--dim)}
+
+/* ---------- A. Éclipse ---------- */
+.A{font-family:"Barlow",sans-serif;background:#040405}
+.A .t{font-family:"Marcellus",serif;font-weight:400}
+.A .num{font-family:"Barlow",sans-serif;font-weight:600}
+.A .sky{background:var(--eclipse) center/cover}
+.A .sky.v{transition:opacity .5s}
+.A .v0{background:linear-gradient(90deg,rgba(4,4,5,0) 38%,rgba(4,4,5,.93) 66%)}
+.A .v1{background:linear-gradient(270deg,rgba(4,4,5,0) 38%,rgba(4,4,5,.93) 66%)}
+.A .hero{left:50%;top:62px;height:760px;transform:translateX(-50%);-webkit-mask:linear-gradient(#000 66%,transparent 92%);mask:linear-gradient(#000 66%,transparent 92%)}
+.A .camp{top:52px;color:#96918a;transition:color .3s}
+.A .camp .t{font-size:42px;line-height:1.1;display:block}
+.A .camp small{font-size:18px}
+.A .camp[aria-pressed=true]{color:var(--lit);text-shadow:0 0 28px rgba(var(--g),.6)}
+.A .camp[aria-pressed=true] small{color:var(--ink);text-shadow:none}
+.A .disc{border-radius:50%;position:relative;transition:.25s}
+.A .disc .bust{border-radius:50%;filter:brightness(.42) saturate(.5);transition:.25s}
+.A .disc::after{content:"";position:absolute;inset:-3px;border-radius:50%;border:1px solid #4a4743}
+.A [aria-pressed=true] .disc .bust,.A button:hover .disc .bust{filter:none}
+.A [aria-pressed=true] .disc::after{border:2px solid var(--lit);box-shadow:0 0 22px rgba(var(--g),.75),inset 0 0 12px rgba(var(--g),.5)}
+.A .cls{display:block;text-align:center;font-size:19px;color:#a8a39a}
+.A .cls[aria-pressed=true]{color:var(--lit)}
+.A .ab .ico,.A .slot .ico{border-radius:50%}
+.A .ab{display:flex;align-items:center;gap:18px;width:100%;padding:9px 0;font-size:21px;color:var(--dim)}
+.A .ab .ico{width:62px;height:62px;filter:brightness(.7);box-shadow:0 0 0 1px #4a4743}
+.A .ab[aria-pressed=true]{color:var(--lit)}
+.A .ab[aria-pressed=true] .ico{filter:none;box-shadow:0 0 0 2px var(--lit),0 0 20px rgba(var(--g),.6)}
+.A .ready{width:330px;height:86px;text-align:center;font-size:36px;line-height:80px;color:var(--lit);background:radial-gradient(50% 95% at 50% 100%,rgba(var(--g),.62),rgba(var(--g),.12) 55%,transparent 75%);transition:.25s;text-shadow:0 0 18px rgba(0,0,0,.7)}
+.A .ready::after{content:"";position:absolute;left:0;right:0;bottom:0;height:2px;background:linear-gradient(90deg,transparent,var(--lit) 30%,#fff 50%,var(--lit) 70%,transparent)}
+.A .ready:hover{background:radial-gradient(56% 120% at 50% 100%,rgba(var(--g),.95),rgba(var(--g),.2) 60%,transparent 80%)}
+.A .lv button{border-bottom:2px solid transparent;font-size:19px;padding:5px 0;margin-right:22px;color:var(--dim)}
+.A .lv button[aria-pressed=true]{color:var(--lit);border-bottom-color:var(--lit)}
+.A .ring{border-radius:50%;position:absolute;inset:0;-webkit-mask:radial-gradient(closest-side,transparent calc(100% - 7px),#000 calc(100% - 6px));mask:radial-gradient(closest-side,transparent calc(100% - 7px),#000 calc(100% - 6px))}
+.A .unit{border-radius:50%;background:#08080a;box-shadow:0 0 0 2px rgba(0,0,0,.6),0 4px 22px rgba(0,0,0,.6)}
+.A .slot{position:relative;width:78px;height:78px;border-radius:50%;box-shadow:0 0 0 2px #0a0a0c,0 0 0 3.5px rgba(var(--g),.75),0 4px 18px rgba(0,0,0,.7)}
+.A .slot .ico{width:100%;height:100%}
+.A .slot .in{position:absolute;inset:0;border-radius:50%;overflow:hidden}
+.A .moon{position:absolute;inset:-2px;border-radius:50%;background:radial-gradient(circle,#050507 70%,#111015);box-shadow:0 0 14px 2px rgba(var(--g),.95)}
+.A .key,.B .key,.C .key{position:absolute;z-index:4;font-weight:600;font-size:16px;line-height:22px;text-align:center}
+.A .key{left:50%;bottom:-11px;width:24px;height:24px;margin-left:-12px;border-radius:50%;background:#0b0b0d;color:var(--lit);box-shadow:0 0 0 1px rgba(var(--g),.6)}
+.A .shade{background:radial-gradient(760px 250px at 50% 100%,rgba(4,4,6,.88),rgba(4,4,6,.62) 50%,transparent 100%),radial-gradient(420px 330px at 0 0,rgba(4,4,6,.72),transparent),radial-gradient(330px 150px at 50% 0,rgba(4,4,6,.8),transparent),radial-gradient(400px 190px at 100% 0,rgba(4,4,6,.7),transparent)}
+
+/* ---------- B. Clair-obscur ---------- */
+.B{font-family:"Alegreya Sans",sans-serif;background:#060607}
+.B .t{font-family:"Cormorant",serif;font-weight:600;font-variant-numeric:lining-nums}
+.B .beam{transition:.5s;mix-blend-mode:screen;filter:blur(16px)}
+.B .fig{bottom:206px;height:560px;transform:translateX(-50%);transition:filter .4s,opacity .4s}
+.B .fig img{height:100%;display:block;transition:filter .4s;filter:brightness(.2) saturate(.35) drop-shadow(0 0 1px rgba(220,220,235,.5))}
+.B .fig:hover img{filter:brightness(.55) saturate(.6)}
+.B .fig[aria-pressed=true] img{filter:brightness(1.12) drop-shadow(0 0 30px rgba(var(--g),.22))}
+.B .fig[aria-pressed=true]{z-index:2;height:600px}
+.B .pool{height:80px;width:520px;border-radius:50%;background:radial-gradient(closest-side,rgba(var(--g),.42),transparent);transform:translateX(-50%);transition:left .5s}
+.B .camp{font-size:36px;line-height:1;color:#918c84}
+.B .camp[aria-pressed=true]{color:var(--lit)}
+.B .sq{display:block;width:84px;height:84px;filter:brightness(.62)}
+.B .abx{width:128px;text-align:center;font-size:18px;line-height:1.15;color:var(--dim)}
+.B .abx .sq{margin:0 auto 9px}
+.B .abx[aria-pressed=true]{color:var(--ink)}
+.B .abx[aria-pressed=true] .sq{filter:none;box-shadow:0 12px 34px -4px rgba(var(--g),.6)}
+.B .ready{font-size:76px;line-height:1;color:var(--lit);text-shadow:0 0 44px rgba(var(--g),.85);transition:.25s}
+.B .ready:hover{color:#fff}
+.B .lv button{font-size:20px;margin-left:20px;color:var(--dim)}
+.B .lv button[aria-pressed=true]{color:var(--lit)}
+.B .shade{background:linear-gradient(0deg,rgba(4,4,6,.95),rgba(4,4,6,.72) 13%,transparent 29%),linear-gradient(180deg,rgba(4,4,6,.82),transparent 16%),linear-gradient(90deg,rgba(4,4,6,.66),transparent 24%)}
+.B .lin{height:5px;background:rgba(255,255,255,.16)}
+.B .lin b{display:block;height:100%}
+.B .slot{position:relative;width:78px;height:78px}
+.B .slot .ico{width:100%;height:100%}
+.B .slot .in{position:absolute;inset:0;overflow:hidden}
+.B .moon{position:absolute;left:0;right:0;top:0;background:rgba(5,5,7,.86);box-shadow:0 1px 0 var(--lit),0 3px 12px rgba(var(--g),.9)}
+.B .key{left:0;right:0;bottom:-25px;color:var(--ink);font-size:18px;text-shadow:0 0 5px #000}
+
+/* ---------- C. Obsidienne ---------- */
+.C{font-family:"Barlow Semi Condensed",sans-serif;background:#070809}
+.C .t{font-family:"Cinzel",serif;font-weight:600}
+.C .plate{--x:14px;clip-path:polygon(var(--x) 0,calc(100% - var(--x)) 0,100% var(--x),100% calc(100% - var(--x)),calc(100% - var(--x)) 100%,var(--x) 100%,0 calc(100% - var(--x)),0 var(--x));background:linear-gradient(var(--a,135deg),#77736c 0%,#2f3033 22%,#1b1c1f 60%,#3b3b40 100%);position:absolute}
+.C[data-c="0"] .plate{--a:125deg}.C[data-c="1"] .plate{--a:235deg}
+.C .plate::before{content:"";position:absolute;inset:1.5px;clip-path:inherit;background:linear-gradient(180deg,rgba(255,255,255,.055),transparent 34%,rgba(0,0,0,.35)),var(--obsidian) center/1500px;box-shadow:inset 0 0 0 1px #000}
+.C .plate>*{position:relative}
+.C .plate.on{background:linear-gradient(var(--a),#fff 0%,var(--lit) 14%,var(--mid) 40%,var(--deep) 100%)}
+.C .plate.on::before{background:linear-gradient(var(--a),rgba(var(--g),.42),rgba(var(--g),.08) 50%,transparent),var(--obsidian) center/1500px}
+.C .row{left:0;width:100%;height:142px;display:block}
+.C .row .bust{position:absolute;right:3px;top:3px;-webkit-mask:linear-gradient(90deg,transparent 12%,#000 62%);mask:linear-gradient(90deg,transparent 12%,#000 62%);filter:brightness(.5) saturate(.5);transition:.25s}
+.C .row.on .bust,.C .row:hover .bust{filter:none}
+.C .sqi{width:66px;height:66px;flex:none;box-shadow:0 0 0 1px #000,0 0 0 2px #55534f}
+.C .ab{display:flex;gap:18px;align-items:center;width:100%;padding:11px 28px;font-size:23px;color:#c9c4ba}
+.C .ab[aria-pressed=true]{color:var(--lit);background:linear-gradient(90deg,rgba(var(--g),.2),transparent)}
+.C .ab[aria-pressed=true] .sqi{box-shadow:0 0 0 1px #000,0 0 0 3px var(--mid)}
+.C .ready.plate{background:linear-gradient(180deg,#fff,var(--mid))}
+.C .ready.plate::before{background:linear-gradient(180deg,var(--lit),var(--mid) 58%,var(--deep) 130%)}
+.C .ready{color:#14110c;font-size:36px;text-align:center;line-height:92px}
+.C .ready:hover::before{filter:brightness(1.14)}
+.C .lv{display:flex;gap:0}
+.C .lv button{font-size:19px;padding:7px 15px;color:var(--dim)}
+.C .lv button[aria-pressed=true]{color:#14110c;background:linear-gradient(180deg,var(--lit),var(--mid))}
+.C .hp{height:24px;background:#050506;box-shadow:0 0 0 1px #000,0 0 0 2px #4c4a47,inset 0 2px 5px #000;position:relative}
+.C .hp b{display:block;height:100%;box-shadow:inset 0 1px 0 rgba(255,255,255,.5),inset 0 -7px 9px rgba(0,0,0,.35)}
+.C .hp span{position:absolute;inset:0;text-align:center;line-height:23px;font-size:18px;font-weight:600;text-shadow:0 1px 2px #000,0 0 4px #000;color:#fff}
+.C .slot{position:relative;width:78px;height:78px;box-shadow:0 0 0 1px #000,0 0 0 3px #65625c,0 0 0 4px #000}
+.C .slot .ico{width:100%;height:100%}
+.C .slot .in{position:absolute;inset:0;overflow:hidden}
+.C .moon{position:absolute;inset:0}
+.C .key{left:-3px;top:-3px;width:24px;height:24px;background:#0b0c0e;color:var(--lit);line-height:24px;clip-path:polygon(0 0,100% 0,100% 60%,60% 100%,0 100%)}
+@media(prefers-reduced-motion:reduce){#stage *{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>Trois interfaces bâties sur la lumière et l'ombre, sans rien qui dépende d'une arène</h1>
+  <p class="muted">Je recommande Éclipse. Change de camp ou de classe dans l'image ; en combat, clique une compétence pour voir sa recharge.</p>
+  <div class="bar">
+    <div class="seg" role="group" aria-label="Direction" id="sd"></div>
+    <div class="seg" role="group" aria-label="Écran" id="ss"></div>
+    <div class="seg" role="group" aria-label="Camp" id="sc"></div>
+    <button class="pbtn" id="full">Plein écran</button>
+  </div>
+  <div id="frame"><div id="stage"></div></div><button id="close" aria-label="Quitter le plein écran">✕</button>
+  <div class="notes" id="notes" aria-live="polite"></div>
+  <p id="pick"></p>
+  <div class="foot">
+    <h2>À savoir avant de choisir</h2>
+    <p>Les portraits et les icônes sont des essais. J'ai repeint les huit portraits du 3v3 avec une lumière plus dure et sans contour noir, et remplacé les pictogrammes par de petites peintures. Les personnages en jeu, eux, ne changent pas : le fond du combat est une vraie capture de ton arène.</p>
+    <p class="muted">Les pseudos, points de vie et scores sont des exemples. Le téléphone, l'accueil et l'écran de fin restent à dessiner, une fois la direction choisie.</p>
+  </div>
+</div>
+<script>
+const IMG=/*IMG*/{};
+const AB=/*AB*/{};
+const CL={
+ gardien:{n:"Gardien",r:"Tank",s:"Protège les alliés vulnérables et tient la ligne de front.",k:"g",ab:["powerStrike","charge","shieldBash","guard"],f:[[500,440],[515,280]]},
+ pretre:{n:"Prêtre",r:"Healer",s:"Garde le groupe en vie, relève les morts et le renforce.",k:"p",ab:["heal","smite","lightStep","holyShockwave"],f:[[485,300],[500,430]]},
+ arcaniste:{n:"Arcaniste",r:"Dégâts magiques",s:"Gros dégâts à distance, à condition d'être protégé.",k:"a",ab:["firebolt","iceWall","fireElementals","frostNova"],f:[[575,470],[580,420]]},
+ lame:{n:"Lame",r:"Dégâts mêlée",s:"Traque et élimine les cibles fragiles, en priorité les casters.",k:"l",ab2:[["thrust","parasol","sunstroke","soar"],["lacerate","bite","batSwarm","bloodMoon"]],f:[[500,270],[555,240]]}};
+const CAMP=["L'Aube","Le Crépuscule"],LV=["Auto","Facile","Normal","Difficile"];
+const D={A:{n:"Éclipse",id:"eclipse",
+  x:["L'idée","Tout est noir, sauf un fin cercle de lumière. L'Aube l'éclaire à gauche en or, le Crépuscule à droite en argent violet. Choisir son camp, c'est choisir d'où vient la lumière."],
+  y:["En combat","Une ombre ronde couvre la compétence utilisée, puis se retire pendant la recharge. Les points de vie entourent les portraits. Le cadre de la cible disparaît quand tu n'en as pas."],
+  z:["Le risque","Les cercles prennent plus de place que des carrés. Avec plus de cinq boutons, comme en 8v8, il faudra les réduire."]},
+ B:{n:"Clair-obscur",id:"clair-obscur",
+  x:["L'idée","Aucun cadre. Les quatre classes attendent dans le noir et un rai de lumière tombe sur celle que tu choisis. La typographie fait le reste."],
+  y:["En combat","C'est la plus discrète : des lignes fines posées sur un dégradé sombre. La lumière redescend sur l'icône à mesure que la compétence se recharge."],
+  z:["Le risque","Sans cadre, la lisibilité dépend du dégradé derrière le texte. Sur une arène très claire, il faudra l'assombrir davantage."]},
+ C:{n:"Obsidienne",id:"obsidienne",
+  x:["L'idée","Des plaques de pierre noire polie aux coins coupés. La lumière du camp en accroche les arêtes, à gauche pour l'Aube, à droite pour le Crépuscule."],
+  y:["En combat","C'est la plus lisible et la plus classique : tout est rangé sur des plaques opaques, et la recharge tourne comme une horloge."],
+  z:["Le risque","C'est aussi la moins personnelle : beaucoup de jeux fantasy ont des panneaux de ce genre."]}};
+let S={d:"A",s:"salon",c:0,k:"gardien",a:0,l:0,ready:false},cd={},foc=null;
+const $=q=>document.querySelector(q),stage=$("#stage");
+const abs=()=>CL[S.k].ab||CL[S.k].ab2[S.c];
+const hero=(k,c)=>IMG[CL[k].k+c];
+const ico=(id,cls="")=>`<span class="ico ${cls}" style="background-image:url(${IMG["i-"+id]})"></span>`;
+function bust(k,c,w,h,z=430){const[fx,fy]=CL[k].f[c],s=w/z;return `<span class="bust" style="width:${w}px;height:${h}px;background-image:url(${hero(k,c)});background-size:${1024*s}px auto;background-position:${w/2-fx*s}px ${h/2-fy*s}px"></span>`}
+const P=(on)=>`aria-pressed="${!!on}"`;
+const camp=(i,extra="",sub=true)=>`<button class="camp abs" data-camp="${i}" ${P(S.c===i)} style="${extra}"><span class="t">${CAMP[i]}</span>${sub?`<small>${S.c===i?"Votre camp":"3 places libres"}</small>`:""}</button>`;
+const cdt=id=>AB[id].cd?`Recharge ${AB[id].cd} s`:"Sans recharge";
+const lv=()=>`<div class="lv">${LV.map((l,i)=>`<button data-lv="${i}" ${P(S.l===i)}>${l}</button>`).join("")}</div>`;
+const ready=(st)=>`<button class="ready t abs${S.d==="C"?" plate":""}" data-ready style="${st}"><span>${S.ready?"Pas prêt":"Prêt"}</span></button>`;
+const GEAR=`<svg class="gear" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M18.7 5.3l-2.1 2.1M7.4 16.6l-2.1 2.1"/></svg>`;
+const mates=()=>[["Isolde337",S.k,1],...["pretre","arcaniste","gardien"].filter(k=>k!==S.k).slice(0,2).map((k,i)=>[["Mira","Tamsin"][i],k,0])];
+
+const salon={
+A(){const a=abs(),x=AB[a[S.a]],c=CL[S.k];return `
+ <div class="fill sky"></div><div class="fill sky v v0" style="opacity:${S.c?0:1}"></div><div class="fill sky v v1" style="opacity:${S.c?1:0}"></div>
+ <img class="hero abs" src="${hero(S.k,S.c)}" alt="">
+ <div class="fill" style="pointer-events:none;background:linear-gradient(0deg,#040405 3%,rgba(4,4,5,.8) 15%,transparent 30%)"></div>
+ ${camp(0,"left:84px")}${camp(1,"right:84px;text-align:right")}
+ <div class="abs" style="right:74px;width:330px;bottom:134px;text-align:center;font-size:19px;color:var(--dim)">La partie commence dans <b style="font-size:24px;color:var(--ink);margin-left:4px">41 s</b></div>
+ <div class="abs" style="left:84px;top:300px;width:300px"><div class="t" style="font-size:68px;line-height:1;color:var(--lit)">${c.n}</div><div style="font-size:22px;margin:12px 0 14px">${c.r}</div><div style="font-size:21px;line-height:1.4;color:#c4bfb5">${c.s}</div></div>
+ <div class="abs" style="left:84px;top:590px;width:360px;font-size:20px"><div style="color:var(--dim);margin-bottom:10px">Votre équipe</div>${mates().map(m=>`<div style="display:flex;justify-content:space-between;width:300px;line-height:1.75;${m[2]?"color:var(--lit)":""}"><span>${m[0]}</span><span style="color:var(--dim)">${CL[m[1]].n}</span></div>`).join("")}</div>
+ <div class="abs" style="right:64px;top:176px;width:350px">${a.map((id,i)=>`<button class="ab" data-ab="${i}" ${P(i===S.a)}>${ico(id)}<span>${AB[id].n}</span></button>`).join("")}<div style="font-size:19px;line-height:1.42;margin-top:12px;color:#d6d1c7">${x.d}<div style="color:var(--dim);margin-top:5px">${cdt(a[S.a])}</div></div></div>
+ <div class="abs" style="left:0;right:0;bottom:26px;display:flex;justify-content:center;gap:40px;pointer-events:none">${Object.keys(CL).map(k=>`<button class="cls" data-k="${k}" ${P(k===S.k)} style="pointer-events:auto"><span class="disc" style="display:block;width:98px;margin:0 auto 11px">${bust(k,S.c,98,98)}</span>${CL[k].n}</button>`).join("")}</div>
+ <div class="abs" style="left:84px;bottom:36px;font-size:20px"><div style="color:var(--dim);margin-bottom:4px">Bots adverses</div>${lv()}</div>
+ ${ready("right:74px;bottom:34px")}`},
+B(){const a=abs(),x=AB[a[S.a]],c=CL[S.k],ks=Object.keys(CL),xs=[290,630,970,1310],hx=xs[ks.indexOf(S.k)],src=S.c?1640:-40;return `
+ <svg class="fill beam" viewBox="0 0 1600 900" style="width:1600px;height:900px"><defs><linearGradient id="bg" gradientUnits="userSpaceOnUse" x1="${src}" y1="-60" x2="${hx}" y2="700"><stop offset="0" stop-color="rgb(${S.c?"158,148,228":"236,190,112"})" stop-opacity=".6"/><stop offset="1" stop-color="rgb(${S.c?"158,148,228":"236,190,112"})" stop-opacity=".1"/></linearGradient></defs><polygon points="${src},-90 ${src+(S.c?-70:70)},-90 ${hx+(S.c?-210:210)},715 ${hx+(S.c?190:-190)},715" fill="url(#bg)"/></svg>
+ <div class="pool abs" style="left:${hx}px;top:655px"></div>
+ ${ks.map((k,i)=>`<button class="fig abs" data-k="${k}" ${P(k===S.k)} aria-label="${CL[k].n}" style="left:${xs[i]}px"><img src="${hero(k,S.c)}" alt=""></button>`).join("")}
+ <div class="fill" style="pointer-events:none;z-index:3;background:linear-gradient(0deg,#060607 22%,rgba(6,6,7,.75) 27%,transparent 38%)"></div>
+ <div class="abs" style="z-index:4;left:0;right:0;top:34px;display:flex;justify-content:center;align-items:center;gap:30px">
+  <button class="camp t" data-camp="0" ${P(!S.c)} style="width:230px;text-align:right">${CAMP[0]}</button><span style="width:220px;height:2px;background:linear-gradient(${S.c?270:90}deg,var(--lit),rgba(var(--g),.12));box-shadow:0 0 14px rgba(var(--g),.7)"></span><button class="camp t" data-camp="1" ${P(S.c)} style="width:230px">${CAMP[1]}</button></div>
+ <div class="abs" style="z-index:4;left:64px;top:34px;font-size:20px;line-height:1.55">${mates().map(m=>`<div style="${m[2]?"color:var(--lit)":""}">${m[0]} <span style="color:var(--dim)">${CL[m[1]].n}</span></div>`).join("")}</div>
+ <div class="abs" style="z-index:4;right:64px;top:34px;text-align:right;font-size:20px"><div style="color:var(--dim);margin-bottom:4px">Bots adverses</div>${lv()}</div>
+ <div class="abs" style="z-index:4;left:64px;bottom:52px;width:440px"><div class="t" style="font-size:104px;line-height:.9;color:var(--ink)">${c.n}</div><div style="font-size:22px;line-height:1.35;margin-top:14px;color:#c4bfb5">${c.s}</div></div>
+ <div class="abs" style="z-index:4;left:540px;top:684px;width:600px"><div style="display:flex;gap:16px">${a.map((id,i)=>`<button class="abx" data-ab="${i}" ${P(i===S.a)}>${ico(id,"sq")}${AB[id].n}</button>`).join("")}</div></div>
+ <div class="abs" style="z-index:4;left:553px;top:826px;width:720px;font-size:17px;line-height:1.28;color:#d6d1c7">${x.d}</div>
+ <div class="abs" style="z-index:4;right:64px;bottom:52px;text-align:right">${ready("position:static").replace("abs","")}<div style="font-size:20px;color:var(--dim);margin-top:12px">La partie commence dans <span style="color:var(--ink)">41 s</span></div></div>`},
+C(){const a=abs(),c=CL[S.k];return `
+ <div class="fill" style="background:radial-gradient(520px 560px at ${S.c?"60% 40%":"40% 40%"},rgba(var(--g),.3),transparent),radial-gradient(900px 700px at 50% 50%,#17181c,#060708)"></div>
+ <div class="abs" style="left:800px;top:744px;width:520px;height:70px;border-radius:50%;transform:translateX(-50%);background:radial-gradient(closest-side,rgba(var(--g),.28),transparent)"></div>
+ <img class="abs" src="${hero(S.k,S.c)}" alt="" style="left:770px;top:122px;height:654px;transform:translateX(-50%)">
+ <div class="abs" style="left:470px;top:30px;width:600px;height:76px">${[0,1].map(i=>`<button class="plate ${S.c===i?"on":""}" data-camp="${i}" ${P(S.c===i)} style="left:${i*304}px;top:0;width:296px;height:76px;text-align:center"><span class="t" style="display:block;font-size:25px;line-height:1;margin-top:15px;color:${S.c===i?"var(--lit)":"#b1aca2"}">${CAMP[i]}</span><span style="font-size:18px;color:var(--dim)">${S.c===i?"Votre camp":"3 places libres"}</span></button>`).join("")}</div>
+ <div class="abs" style="left:40px;top:30px;font-size:20px;color:var(--dim);line-height:76px">La partie commence dans <b class="t" style="font-size:30px;color:var(--ink);margin-left:6px">41 s</b></div>
+ <div class="abs" style="left:40px;top:122px;width:360px;height:620px">${Object.keys(CL).map((k,i)=>`<button class="plate row ${k===S.k?"on":""}" data-k="${k}" ${P(k===S.k)} style="top:${i*156}px">${bust(k,S.c,240,136,470)}<span class="t abs" style="position:absolute;left:24px;top:42px;font-size:27px;line-height:1.1;color:${k===S.k?"var(--lit)":"#d3cec4"}">${CL[k].n}</span><span class="abs" style="position:absolute;left:24px;top:78px;font-size:19px;color:#b1aca2">${CL[k].r}</span></button>`).join("")}</div>
+ <div class="plate" style="left:1130px;top:30px;width:430px;height:702px"><div style="padding:28px 28px 18px"><div class="t" style="font-size:44px;line-height:1;color:var(--lit)">${c.n}</div><div style="font-size:21px;line-height:1.35;margin-top:14px;color:#c9c4ba">${c.s}</div></div>${a.map((id,i)=>`<button class="ab" data-ab="${i}" ${P(i===S.a)}>${ico(id,"sqi")}<span>${AB[id].n}<br><span style="font-size:18px;color:var(--dim)">${cdt(id)}</span></span></button>`).join("")}<div style="padding:16px 28px;font-size:19px;line-height:1.35;color:#d6d1c7">${AB[a[S.a]].d}</div></div>
+ <div class="plate" style="left:40px;top:766px;width:1070px;height:100px"><div style="display:flex;align-items:center;height:100px;padding:0 22px;gap:20px">${mates().map(m=>`<div style="display:flex;gap:13px;align-items:center;width:192px">${bust(m[1],S.c,64,64)}<div style="font-size:20px;line-height:1.2;color:${m[2]?"var(--lit)":"var(--ink)"}">${m[0]}<br><span style="font-size:18px;color:var(--dim)">${CL[m[1]].n}</span></div></div>`).join("")}<div style="margin-left:auto;font-size:18px"><div style="color:var(--dim);margin:0 0 5px 15px">Bots adverses</div>${lv()}</div></div></div>
+ ${ready("left:1130px;top:766px;width:430px;height:100px")}`}};
+
+/* combat : positions relevées sur la capture */
+const POS={g0:[565,358],p0:[466,362],a0:[748,342],g1:[924,352],l1:[1136,366],p1:[1344,340]};
+function units(){const d=S.c===0;return{me:{n:"Isolde337",k:"gardien",hp:1452,m:1600,p:d?"g0":"g1"},al:d?[{n:"Mira",k:"pretre",hp:860,m:1100,p:"p0"},{n:"Tamsin",k:"arcaniste",hp:520,m:900,p:"a0"}]:[{n:"Bedwyr",k:"pretre",hp:640,m:1100,p:"p1"},{n:"Cadoc",k:"lame",hp:910,m:1100,p:"l1"}],
+ fo:d?[{n:"Gardien",hp:1010,m:1600,p:"g1"},{n:"Lame",hp:480,m:1100,p:"l1"},{n:"Prêtre",k:"pretre",hp:704,m:1100,p:"p1",cast:"Châtiment"}]:[{n:"Gardien",hp:1180,m:1600,p:"g0"},{n:"Prêtre",hp:900,m:1100,p:"p0"},{n:"Arcaniste",k:"arcaniste",hp:520,m:900,p:"a0",cast:"Boule de feu"}]}}
+const pc=u=>u.hp/u.m*100,fmt=n=>n.toLocaleString("fr-FR");
+const np=(u,t)=>`<div class="np ${t}" style="left:${POS[u.p][0]}px;top:${POS[u.p][1]}px">${u.n}<i><b style="width:${pc(u)}%"></b></i></div>`;
+const plates=u=>u.al.map(x=>np(x,"a")).join("")+u.fo.map(x=>np(x,"f")).join("")+np(u.me,"me");
+const slots=()=>["attack",...CL.gardien.ab].map((id,i)=>`<button class="slot" data-use="${id}" aria-label="${id==="attack"?"Attaque":AB[id].n}"><span class="in">${ico(id)}<span class="moon" hidden></span></span><span class="cdn" hidden></span><span class="key">${i?i:"R"}</span></button>`).join("");
+const feed=(u)=>`<span style="color:var(--ally)">${u.al[1].n}</span> <span style="color:var(--dim)">élimine</span> <span style="color:var(--foe)">${S.c?"Tamsin":"Cadoc"}</span>`;
+const ring=(p,col)=>`<span class="ring" style="background:conic-gradient(${col} ${p}%,#2b2a2c 0)"></span>`;
+const combat={
+A(){const u=units(),t=u.fo[2],un=(x,c,s,col)=>`<div class="unit" style="position:relative;width:${s}px;height:${s}px;flex:none"><div style="position:absolute;inset:10px;border-radius:50%;overflow:hidden">${bust(x.k,c,s-20,s-20)}</div>${ring(pc(x),col)}</div>`;return `
+ <div class="fill fight"></div><div class="fill shade"></div>${plates(u)}
+ <div class="abs" style="left:30px;top:26px">${u.al.map(x=>`<div style="display:flex;gap:16px;align-items:center;margin-bottom:16px">${un(x,S.c,82,"var(--ally)")}<div style="font-size:21px;line-height:1.25;text-shadow:0 1px 4px #000">${x.n}<br><span style="color:#cfe2f3">${fmt(x.hp)}</span></div></div>`).join("")}</div>
+ <div class="abs num" style="left:50%;top:14px;transform:translateX(-50%);display:flex;align-items:center;gap:26px;font-size:46px;line-height:1"><span style="color:var(--ally)">1</span><span style="width:74px;height:74px;border-radius:50%;background:#050506;box-shadow:${S.c?"":"-"}2px 0 0 1px var(--lit),0 0 20px rgba(var(--g),.8);display:grid;place-items:center;font-size:17px;text-align:center;line-height:1.05;color:var(--ink)"><span>Manche<br><span style="font-size:26px">2</span></span></span><span style="color:var(--foe)">0</span></div>
+ <div class="abs" style="right:30px;top:26px;display:flex;gap:22px;align-items:center;font-size:20px;text-shadow:0 0 5px #000,0 1px 3px #000">${feed(u)}${GEAR}</div>
+ <div class="abs" style="left:256px;bottom:28px;width:290px;display:flex;gap:20px;align-items:center;justify-content:flex-end"><div style="text-align:right"><div style="font-size:21px;color:var(--lit)">Isolde337</div><div class="num" style="font-size:40px;line-height:1.1">${fmt(u.me.hp)}</div></div>${un(u.me,S.c,132,"var(--lit)")}</div>
+ <div class="abs" style="left:50%;bottom:52px;transform:translateX(-50%);display:flex;gap:17px">${slots()}</div>
+ <div class="abs" style="left:1054px;bottom:28px;width:330px;display:flex;gap:20px;align-items:center">${un(t,1-S.c,132,"var(--foe)")}<div><div style="font-size:21px;color:#ffc2ba">${t.n}</div><div class="num" style="font-size:40px;line-height:1.1">${fmt(t.hp)}</div><div style="font-size:18px;margin-top:3px;white-space:nowrap">${t.cast}<span style="display:block;height:4px;width:140px;margin-top:4px;background:#333"><b style="display:block;height:100%;width:62%;background:#f1c96f"></b></span></div></div></div>`},
+B(){const u=units(),t=u.fo[2],lin=(p,col,g)=>`<div class="lin"><b style="width:${p}%;background:${col};box-shadow:0 0 14px ${g||col}"></b></div>`;return `
+ <div class="fill fight"></div><div class="fill shade"></div>${plates(u)}
+ <div class="abs" style="left:40px;top:34px;width:210px">${u.al.map(x=>`<div style="margin-bottom:24px"><div style="display:flex;justify-content:space-between;font-size:22px;line-height:1.4;text-shadow:0 1px 4px #000"><span>${x.n}</span><span style="color:#cfe2f3">${fmt(x.hp)}</span></div>${lin(pc(x),"var(--ally)")}</div>`).join("")}</div>
+ <div class="abs t" style="left:0;right:0;top:16px;text-align:center;font-size:62px;line-height:1"><span style="color:#b9d6f0">1</span><span style="font-size:24px;margin:0 22px;vertical-align:12px;color:var(--ink)">Manche 2</span><span style="color:#ff9d92">0</span></div>
+ <div class="abs" style="right:40px;top:30px;display:flex;gap:22px;align-items:center;font-size:21px;text-shadow:0 0 5px #000,0 1px 3px #000">${feed(u)}${GEAR}</div>
+ <div class="abs" style="left:90px;bottom:50px;width:430px"><div style="display:flex;justify-content:space-between;align-items:baseline"><span style="font-size:24px;color:var(--lit)">Isolde337</span><span class="t" style="font-size:58px;line-height:1.1">${fmt(u.me.hp)}</span></div>${lin(pc(u.me),"var(--lit)","rgba(var(--g),.9)")}</div>
+ <div class="abs" style="left:50%;bottom:50px;transform:translateX(-50%);display:flex;gap:9px">${slots()}</div>
+ <div class="abs" style="right:90px;bottom:50px;width:430px"><div style="display:flex;justify-content:space-between;align-items:baseline"><span class="t" style="font-size:58px;line-height:1.1">${fmt(t.hp)}</span><span style="font-size:24px;color:#ffb3aa">${t.n}</span></div><div style="transform:scaleX(-1)">${lin(pc(t),"var(--foe)")}</div><div style="position:absolute;right:0;top:calc(100% + 9px);font-size:19px;color:#f1c96f">Incante ${t.cast}</div></div>`},
+C(){const u=units(),t=u.fo[2],hp=(x,col,h)=>`<div class="hp" ${h?`style="height:${h}px"`:""}><b style="width:${pc(x)}%;background:${col}"></b>${h?"":`<span>${fmt(x.hp)} / ${fmt(x.m)}</span>`}</div>`;return `
+ <div class="fill fight"></div><div class="fill" style="background:linear-gradient(0deg,rgba(4,4,6,.5),transparent 20%)"></div>${plates(u)}
+ ${u.al.map((x,i)=>`<div class="plate" style="left:24px;top:${22+i*98}px;width:290px;height:88px"><div style="display:flex;gap:14px;padding:12px">${bust(x.k,S.c,64,64)}<div style="flex:1;font-size:21px;line-height:1.2"><div style="display:flex;justify-content:space-between;margin:3px 6px 10px 0"><span>${x.n}</span><span style="color:#cfe2f3">${fmt(x.hp)}</span></div><div style="padding-right:6px">${hp(x,"linear-gradient(#a9cdec,#5f93c0)",13)}</div></div></div></div>`).join("")}
+ <div class="plate" style="left:655px;top:14px;width:290px;height:72px"><div class="t" style="display:flex;justify-content:center;gap:28px;align-items:center;height:72px;font-size:38px"><span style="color:var(--ally)">1</span><span style="font-size:20px;color:var(--ink)">Manche 2</span><span style="color:var(--foe)">0</span></div></div>
+ <div class="plate" style="right:24px;top:22px;width:340px;height:50px;--x:9px"><div style="display:flex;justify-content:space-between;align-items:center;height:50px;padding:0 16px;font-size:20px"><span>${feed(u)}</span>${GEAR}</div></div>
+ <div class="plate" style="left:176px;top:764px;width:398px;height:116px"><div style="display:flex;gap:18px;padding:13px">${bust("gardien",S.c,90,90)}<div style="flex:1;padding:6px 8px 0 0"><div class="t" style="font-size:23px;color:var(--lit);margin-bottom:12px">Isolde337</div>${hp(u.me,"linear-gradient(var(--lit),var(--mid))")}</div></div></div>
+ <div class="plate" style="left:564px;top:752px;width:472px;height:128px"><div style="display:flex;gap:12px;justify-content:center;padding-top:25px">${slots()}</div></div>
+ <div class="plate" style="left:1026px;top:764px;width:398px;height:116px"><div style="display:flex;gap:18px;padding:13px"><div style="flex:1;padding:6px 0 0 10px"><div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px"><span class="t" style="font-size:23px;color:#ffb3aa">${t.n}</span><span style="font-size:18px;color:#f1c96f">${t.cast}</span></div>${hp(t,"linear-gradient(#ee8a80,#a93a31)")}<div style="height:6px;margin-top:8px;background:#050506"><b style="display:block;height:100%;width:62%;background:#f1c96f"></b></div></div>${bust(t.k,1-S.c,90,90)}</div></div>`}};
+
+function seg(el,items,cur,fn){$(el).innerHTML=items.map(([v,l])=>`<button data-v="${v}" aria-pressed="${v==cur}">${l}</button>`).join("");$(el).onclick=e=>{const b=e.target.closest("button");if(b){fn(b.dataset.v);go();$(el).querySelector(`[data-v="${b.dataset.v}"]`).focus()}}}
+function render(){
+ stage.className=S.d;stage.dataset.c=S.c;stage.innerHTML=(S.s==="salon"?salon:combat)[S.d]();
+ stage.querySelectorAll("img").forEach(i=>i.draggable=false);
+ seg("#sd",Object.entries(D).map(([k,v])=>[k,v.n]),S.d,v=>S.d=v);
+ seg("#ss",[["salon","Salon"],["combat","Combat"]],S.s,v=>S.s=v);
+ seg("#sc",[[0,"L'Aube"],[1,"Le Crépuscule"]],S.c,v=>S.c=+v);
+ const d=D[S.d];$("#notes").innerHTML=[d.x,d.y,d.z].map(([h,p])=>`<div><h2>${h}</h2><p>${p}</p></div>`).join("");
+ $("#pick").innerHTML=`<button hidden class="pbtn primary" data-amp-action="send" data-amp-message="Je choisis la direction ${d.n} pour l'interface. Décline-la sur l'accueil, le combat et l'écran de fin.">Choisir ${d.n}</button>`;
+ paint();
+}
+function go(){const h=`${D[S.d].id}-${S.s}-${S.c?"crepuscule":"aube"}`;if(location.hash.slice(1)!==h)history.replaceState(null,"","#"+h);render()}
+function read(){const m=location.hash.slice(1).match(/^(eclipse|clair-obscur|obsidienne)-(salon|combat)-(aube|crepuscule)$/);if(m){S.d=Object.keys(D).find(k=>D[k].id===m[1]);S.s=m[2];S.c=m[3]==="aube"?0:1}render()}
+stage.onclick=e=>{const b=e.target.closest("button");if(!b)return;const v=b.dataset;
+ let key=null;for(const k of["camp","k","ab","lv","use"])if(v[k]!==undefined)key=`[data-${k}="${v[k]}"]`;
+ if(v.use){if(!cd[v.use]&&v.use!=="attack")cd[v.use]={t:performance.now(),n:Math.min(AB[v.use].cd,20)};tick();return}
+ if(v.camp!==undefined){S.c=+v.camp;S.a=0}else if(v.k){S.k=v.k;S.a=0}else if(v.ab!==undefined)S.a=+v.ab;else if(v.lv!==undefined)S.l=+v.lv;else if(v.ready!==undefined){S.ready=!S.ready;key="[data-ready]"}
+ go();key&&stage.querySelector(key)?.focus({preventScroll:true})};
+/* recharges */
+cd={charge:{t:performance.now()-9000,n:20,hold:true}};
+function paint(){const now=performance.now();stage.querySelectorAll("[data-use]").forEach(b=>{const id=b.dataset.use,c=cd[id],m=b.querySelector(".moon"),n=b.querySelector(".cdn");
+ if(!c){m.hidden=n.hidden=true;return}
+ const p=c.hold?.5:(now-c.t)/1000/c.n;if(p>=1){delete cd[id];m.hidden=n.hidden=true;return}
+ m.hidden=n.hidden=false;n.textContent=Math.ceil(c.n*(1-p));
+ if(S.d==="A")m.style.transform=`translateX(${(S.c?-1:1)*p*100}%)`;
+ else if(S.d==="B")m.style.height=(1-p)*100+"%",m.style.bottom="0",m.style.top="auto";
+ else m.style.background=`conic-gradient(rgba(0,0,0,0) ${p*360}deg,var(--lit) ${p*360}deg ${p*360+3}deg,rgba(5,5,7,.8) ${p*360+3}deg)`})}
+let raf=0;function tick(){if(raf)return;const f=()=>{paint();raf=Object.values(cd).some(c=>!c.hold)?requestAnimationFrame(f):0};raf=requestAnimationFrame(f)}
+addEventListener("keydown",e=>{if(e.key==="Escape")full(false);if(S.s==="combat"&&/^[1-4]$/.test(e.key)&&!e.ctrlKey&&!e.metaKey&&!/INPUT|TEXTAREA/.test(e.target.tagName))stage.querySelectorAll("[data-use]")[+e.key].click()});
+/* taille */
+const fr=$("#frame");
+function fit(){const f=fr.classList.contains("full"),W=f?innerWidth:fr.clientWidth,H=innerHeight;
+ if(!f){fr.style.height=W*9/16+"px";stage.style.transform=`scale(${W/1600})`;return}
+ if(H>W){const s=Math.min(H/1600,W/900);stage.style.transform=`translate(${(W+900*s)/2}px,${(H-1600*s)/2}px) rotate(90deg) scale(${s})`}
+ else{const s=Math.min(W/1600,H/900);stage.style.transform=`translate(${(W-1600*s)/2}px,${(H-900*s)/2}px) scale(${s})`}}
+function full(on){if(fr.classList.contains("full")===on)return;fr.classList.toggle("full",on);document.body.style.overflow=on?"hidden":"";fit();(on?$("#close"):$("#full")).focus()}
+$("#full").onclick=()=>full(true);$("#close").onclick=()=>full(false);
+stage.style.setProperty("--fight",`url(${IMG.fight})`);stage.style.setProperty("--eclipse",`url(${IMG.eclipse})`);stage.style.setProperty("--obsidian",`url(${IMG.obsidian})`);
+new ResizeObserver(fit).observe(fr);addEventListener("resize",fit);addEventListener("hashchange",read);read();fit();
+</script>
+</body>
+</html>
