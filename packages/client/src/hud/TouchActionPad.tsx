@@ -15,27 +15,30 @@ import { type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } f
 import { barAbilities, chainStep, chainSteps, getAbility } from "@arena/shared";
 import type { GameActions } from "../store";
 import { abilityStatus } from "../abilityStatus";
-import { ATTACK_SWORDS_SVG } from "../attackIcon";
 import { t } from "../i18n";
 import { playedClass, useHudStore } from "../store";
 import { AbilityTooltip } from "./AbilityTooltip";
-import { AbilitySlot, useAttackHidden, useCooldownClock, useShownAbilities } from "./Hotbar";
+import { AbilitySlot, AttackIcon, useAttackHidden, useCooldownClock, useShownAbilities } from "./Hotbar";
 
 // Durée d'appui au-delà de laquelle une compétence montre son infobulle au lieu de partir.
 const LONG_PRESS_MS = 400;
 
 // Distances au centre de l'attaque (px) et angles (degrés, 180 = à gauche, 270 = au-dessus).
 const INNER_RADIUS = 98;
+// (Times --pad, a pixel except on a tablet in the 3v3 format, see eclipse.css.)
 const INNER_ANGLES = [180, 210, 240, 270];
 const OUTER_RADIUS = 158;
 // Compétences 5 à 8.
 const OUTER_ANGLES = [196, 216, 236, 256];
 const UTILITY_RADIUS = 218;
 const UTILITY_ANGLES = { next: 240, clear: 258 };
+// 3v3 format: four abilities, so both fit left of them, near the thumb.
+const SKIRMISH_UTILITY = { next: at(160, 175), clear: at(153, 196) };
 
 function at(radius: number, degrees: number) {
   const a = (degrees * Math.PI) / 180;
-  return { left: `${Math.round(radius * Math.cos(a))}px`, top: `${Math.round(radius * Math.sin(a))}px` };
+  const length = (px: number) => `calc(${Math.round(px)} * var(--pad, 1px))`;
+  return { left: length(radius * Math.cos(a)), top: length(radius * Math.sin(a)) };
 }
 
 // L'appui ne doit ni sélectionner, ni produire de clic souris émulé, ni atteindre le jeu dessous.
@@ -151,6 +154,7 @@ export function TouchActionPad() {
   const self = useHudStore((s) => s.self);
   const target = useHudStore((s) => s.target);
   const hasTarget = !!target;
+  const skirmish = useHudStore((s) => s.skirmish);
   const actions = useHudStore((s) => s.actions);
   const now = useCooldownClock();
   const explain = useHudStore((s) => s.training || s.match?.phase !== "fighting");
@@ -186,7 +190,7 @@ export function TouchActionPad() {
         className={`touch-attack${self.attacking ? " touch-attack-on" : ""}${attackHidden ? " slot-hidden" : ""}`}
         onPointerDown={press(() => actions?.toggleAttack())}
       >
-        <span className="touch-attack-icon" dangerouslySetInnerHTML={{ __html: ATTACK_SWORDS_SVG }} />
+        <AttackIcon className="touch-attack-icon" />
       </button>
       {abilities.map((abilityId, index) => {
         const inner = index < INNER_ANGLES.length;
@@ -207,7 +211,7 @@ export function TouchActionPad() {
         type="button"
         aria-label={t("touch.nextTarget")}
         className="touch-utility touch-next"
-        style={at(UTILITY_RADIUS, UTILITY_ANGLES.next)}
+        style={skirmish ? SKIRMISH_UTILITY.next : at(UTILITY_RADIUS, UTILITY_ANGLES.next)}
         onPointerDown={press(() => actions?.nextTarget())}
       >
         <svg aria-hidden="true" viewBox="0 0 24 24">
@@ -220,7 +224,7 @@ export function TouchActionPad() {
           type="button"
           aria-label={t("touch.clearTarget")}
           className="touch-utility touch-small"
-          style={at(UTILITY_RADIUS, UTILITY_ANGLES.clear)}
+          style={skirmish ? SKIRMISH_UTILITY.clear : at(UTILITY_RADIUS, UTILITY_ANGLES.clear)}
           onPointerDown={press(() => actions?.clearTarget())}
         >
           <svg aria-hidden="true" viewBox="0 0 14 14">

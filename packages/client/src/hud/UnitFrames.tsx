@@ -51,11 +51,22 @@ function buffsOf(effects: EffectFrame[], immunities: boolean): EffectFrame[] {
 const effectKey = (effect: EffectFrame) => `${effect.kind}:${effect.sourceId}`;
 
 // Contrôles et affaiblissements au-dessus d'un cadre (côté intérieur : vers le centre pour la cible).
-function Afflictions({ effects, mirror = false }: { effects: EffectFrame[]; mirror?: boolean }) {
+export function Afflictions({ effects, mirror = false }: { effects: EffectFrame[]; mirror?: boolean }) {
   return (
     <div className={`combat-afflictions${mirror ? " combat-afflictions-mirror" : ""}`}>
       {effects.filter(isAffliction).map((effect) => (
         <EffectIcon key={effectKey(effect)} effect={effect} size="affliction" />
+      ))}
+    </div>
+  );
+}
+
+// Buffs with a duration first, then the permanent ones, then the immunities (if shown).
+export function Buffs({ effects, immunities }: { effects: EffectFrame[]; immunities: boolean }) {
+  return (
+    <div className="unit-buffs">
+      {buffsOf(effects, immunities).map((effect) => (
+        <EffectIcon key={effectKey(effect)} effect={effect} size="frameBuff" />
       ))}
     </div>
   );
@@ -98,11 +109,7 @@ function SelfCard({ self }: { self: SelfFrame }) {
         </div>
         <FrameBar value={self.hp} max={self.maxHp} kind="hp" label={self.hp <= 0 ? t("frame.dead") : undefined} />
         {/* Ses immunités ne sont pas montrées (comme avant) : seulement ses buffs. */}
-        <div className="unit-buffs">
-          {buffsOf(self.effects, false).map((effect) => (
-            <EffectIcon key={effectKey(effect)} effect={effect} size="frameBuff" />
-          ))}
-        </div>
+        <Buffs effects={self.effects} immunities={false} />
       </div>
     </div>
   );
@@ -127,11 +134,7 @@ function TargetCard({ target }: { target: TargetFrame }) {
         {/* Its cast, under its life. */}
         {target.cast && <FrameBar value={target.cast.progress} max={1} kind="cast" label={target.cast.abilityName} />}
         {/* Ses immunités comptent (inutile de la mezzer) : avec ses buffs. */}
-        <div className="unit-buffs">
-          {buffsOf(target.effects, true).map((effect) => (
-            <EffectIcon key={effectKey(effect)} effect={effect} size="frameBuff" />
-          ))}
-        </div>
+        <Buffs effects={target.effects} immunities />
       </div>
     </div>
   );
@@ -312,7 +315,7 @@ function CastBar({ cast }: { cast: CastFrame }) {
   );
 }
 
-function SelfCastBar() {
+export function SelfCastBar() {
   const cast = useHudStore((s) => s.self?.cast ?? null);
   return <div className="self-cast">{cast && <CastBar cast={cast} />}</div>;
 }

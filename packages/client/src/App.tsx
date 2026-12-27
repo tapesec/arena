@@ -12,7 +12,7 @@ import { useHudStore } from "./store";
 import { HomeScreen } from "./hud/HomeScreen";
 import { FlashMessage, HelpPanel, HintMessage, OrderWheelView, PhaseBanner, SoundControl, SpectatorBanner } from "./hud/HudWidgets";
 import { ErrorScreen, LoadingScreen, ReplacedScreen } from "./hud/StatusScreens";
-import { RoundBanner } from "./hud/RoundBanner";
+import { SkirmishHud } from "./hud/skirmish/SkirmishHud";
 import { SkirmishLobby } from "./hud/SkirmishLobby";
 import { ClassSelectScreen } from "./hud/ClassSelectScreen";
 import { CombatFrames, GroupPanel, TouchGroupStrip } from "./hud/UnitFrames";
@@ -147,6 +147,14 @@ function Hud() {
   // Un joueur qui n'a pas fini de charger reste sur l'écran de chargement pendant la préparation.
   if (phase === "loading" || (phase === "preparation" && !loaded)) return <LoadingScreen />;
 
+  if (skirmish) {
+    return (
+      <>
+        <SkirmishHud />
+        {phase === "ended" && <EndScreen />}
+      </>
+    );
+  }
   return (
     <>
       {/* Calque de l'interface en partie : réduit à la taille de l'écran sur téléphone et tablette (--hud-scale, voir
@@ -157,7 +165,7 @@ function Hud() {
             <GroupPanel />
           </div>
         )}
-        {!training && (skirmish ? <RoundBanner /> : <PhaseBanner />)}
+        {!training && <PhaseBanner />}
         {!training && <KillBoard />}
         {(!training || trainingControl) && <ControlBar />}
         <SpectatorBanner />
@@ -184,9 +192,9 @@ function Hud() {
       {/* Tactile : le groupe en rangée de cases sous ses cadres, hors du calque réduit (cases à la taille du doigt). */}
       {IS_TOUCH && <TouchGroupStrip />}
       {IS_TOUCH && <TouchActionPad />}
-      {IS_TOUCH && !skirmish && (!training || trainingOrders) && <TouchOrderButton />}
-      {!training && !skirmish && <Minimap />}
-      {!skirmish && (!training || trainingOrders) && <OrderWheelView />}
+      {IS_TOUCH && (!training || trainingOrders) && <TouchOrderButton />}
+      {!training && <Minimap />}
+      {(!training || trainingOrders) && <OrderWheelView />}
       {training && <TrainingMap />}
       {phase === "ended" && <EndScreen />}
     </>

@@ -36,12 +36,14 @@ export function RoundBanner() {
 
   return (
     <>
-      <div className="phase-banner round-score" aria-live="polite">
-        <span>{t("skirmish.round", { round: round.number })}</span>
-        <strong className="kill-ally">{round.mine}</strong>
-        <span aria-hidden="true">–</span>
-        <strong className="kill-enemy">{round.theirs}</strong>
-        {round.shrinking && !round.result && <span className="round-shrink">{t("skirmish.shrink")}</span>}
+      <div className="ec-score" aria-live="polite">
+        <span className="ec-mine">{round.mine}</span>
+        <span className="ec-round">
+          {t("skirmish.roundWord")}
+          <b>{round.number}</b>
+        </span>
+        <span className="ec-theirs">{round.theirs}</span>
+        {round.shrinking && !round.result && <span className="ec-shrink">{t("skirmish.shrink")}</span>}
       </div>
       {call && (
         // The key restarts the entrance at every change (each second of the countdown).

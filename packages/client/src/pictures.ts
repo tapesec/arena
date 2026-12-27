@@ -1,4 +1,4 @@
-import { CLASSES } from "@arena/shared";
+import { CLASSES, SKIRMISH_CLASSES, skirmishClasses, starterAbilities } from "@arena/shared";
 import { assetUrl } from "./assets";
 
 // The pictures of the game, made for it: public/pictures/, out of git like the models and the sounds, and published with
@@ -14,6 +14,18 @@ const arenaPath = (name: string) => `pictures/arena/${name}.webp`;
 // Full body, or head and shoulders (bust: phones).
 const cardPath = (classId: string, camp: number, bust: boolean) => `pictures/cards/${classId}-${camp}${bust ? "-buste" : ""}.webp`;
 
+// 3v3 interface (scripts/pack-interface.mjs): head of a character for the round portraits, whole character, painted icon of
+// an ability ("attack": the auto attack).
+const facePath = (classId: string, camp: number) => `pictures/faces/${classId}-${camp}.webp`;
+const fighterPath = (classId: string, camp: number) => `pictures/fighters/${classId}-${camp}.webp`;
+const abilityPath = (id: string) => `pictures/abilities/${id}.webp`;
+const PAINTED_CLASSES = new Set<string>(SKIRMISH_CLASSES);
+const PAINTED_ABILITIES = new Set(["attack", ...[0, 1].flatMap((camp) => skirmishClasses(camp).flatMap((id) => starterAbilities(id, camp)))]);
+
+export const facePicture = (classId: string, camp: number) => (PAINTED_CLASSES.has(classId) ? assetUrl(facePath(classId, camp)) : undefined);
+export const fighterPicture = (classId: string, camp: number) => assetUrl(fighterPath(classId, camp));
+export const abilityPicture = (id: string) => (PAINTED_ABILITIES.has(id) ? assetUrl(abilityPath(id)) : undefined);
+
 export const arenaPicture = (name: (typeof ARENA)[number]) => assetUrl(arenaPath(name));
 export const cardPicture = (classId: string, camp: number, bust: boolean) => assetUrl(cardPath(classId, camp, bust));
 export const krakenPicture = () => assetUrl(KRAKEN);
@@ -21,5 +33,6 @@ export const krakenPicture = () => assetUrl(KRAKEN);
 // All of them (paths in public/), for scripts/deploy-assets.ts.
 export function productionPictures(): string[] {
   const cards = Object.keys(CLASSES).flatMap((id) => [0, 1].flatMap((camp) => [cardPath(id, camp, false), cardPath(id, camp, true)]));
-  return [...ARENA.map(arenaPath), ...SITE.map((file) => `pictures/${file}`), KRAKEN, ...cards].sort();
+  const people = SKIRMISH_CLASSES.flatMap((id) => [0, 1].flatMap((camp) => [facePath(id, camp), fighterPath(id, camp)]));
+  return [...people, ...[...PAINTED_ABILITIES].map(abilityPath), ...ARENA.map(arenaPath), ...SITE.map((file) => `pictures/${file}`), KRAKEN, ...cards].sort();
 }

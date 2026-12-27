@@ -5,7 +5,12 @@ import { CrashBoundary } from "./CrashBoundary";
 // Police des titres (Cinzel, licence OFL), hébergée avec le jeu : pas d'appel à Google Fonts (RGPD).
 import "@fontsource/cinzel/latin-700.css";
 import "@fontsource/cinzel/latin-900.css";
+// 3v3 interface: titles (Marcellus) and texts (Barlow), both OFL.
+import "@fontsource/marcellus/latin-400.css";
+import "@fontsource/barlow/latin-400.css";
+import "@fontsource/barlow/latin-600.css";
 import "./styles.css";
+import "./hud/skirmish/eclipse.css";
 import { setupTouchDevice } from "./touch";
 import { startErrorReporting } from "./errorReporting";
 import { expireVisitor } from "./visitor";

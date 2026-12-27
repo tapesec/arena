@@ -35,6 +35,7 @@ export const fr: Record<TextKey, string> = {
   "skirmish.level.fixedHint": "Niveau fixe, quels que soient tes résultats.",
   "skirmish.rules": "Des manches à mort\u00a0: la première équipe à deux manches d'avance gagne.",
   "skirmish.round": "Manche {round}",
+  "skirmish.roundWord": "Manche",
   "skirmish.roundWon": "Manche gagnée",
   "skirmish.roundLost": "Manche perdue",
   "skirmish.roundDraw": "Manche nulle",

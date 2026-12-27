@@ -35,6 +35,7 @@ export const en = {
   "skirmish.level.fixedHint": "Fixed level, whatever your results.",
   "skirmish.rules": "Rounds to the death: the first team two rounds ahead wins.",
   "skirmish.round": "Round {round}",
+  "skirmish.roundWord": "Round",
   "skirmish.roundWon": "Round won",
   "skirmish.roundLost": "Round lost",
   "skirmish.roundDraw": "Round drawn",

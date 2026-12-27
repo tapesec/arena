@@ -14,6 +14,7 @@ import { abilityStatus } from "../abilityStatus";
 import { formatDecimal, t } from "../i18n";
 import { playedClass, useHudStore } from "../store";
 import { ATTACK_SWORDS_SVG } from "../attackIcon";
+import { abilityPicture } from "../pictures";
 import { AbilityTooltip } from "./AbilityTooltip";
 
 // Tutoriel : la barre ne montre que les compétences déjà présentées (null : toutes ; aucune pendant le titre d'arrivée,
@@ -75,10 +76,25 @@ function AttackSlot({ attacking, hidden, onClick }: { attacking: boolean; hidden
       className={`slot slot-attack${attacking ? " slot-attack-on" : ""}${hidden ? " slot-hidden" : ""}`}
       onClick={onClick}
     >
-      <span className="slot-icon" dangerouslySetInnerHTML={{ __html: ATTACK_SWORDS_SVG }} />
+      <AttackIcon className="slot-icon" />
       <span className="slot-key">R</span>
     </div>
   );
+}
+
+// Icon of an ability: painted in the 3v3 format, a drawing in the colour of its school in the others.
+function AbilityIcon({ abilityId, svg, className }: { abilityId: string; svg: string; className: string }) {
+  const picture = useHudStore((s) => (s.skirmish ? abilityPicture(abilityId) : undefined));
+  if (!picture) return <span className={className} dangerouslySetInnerHTML={{ __html: svg }} />;
+  return (
+    <span className={className}>
+      <img className="ec-ability" src={picture} alt="" draggable={false} />
+    </span>
+  );
+}
+
+export function AttackIcon({ className }: { className: string }) {
+  return <AbilityIcon abilityId="attack" svg={ATTACK_SWORDS_SVG} className={className} />;
 }
 
 // Case d'une compétence : icône (couleur de son école), touche, recharge en cadran, état. Reprise par les boutons
@@ -103,6 +119,9 @@ export function AbilitySlot({
   const target = useHudStore((s) => s.target);
   const cooldownEnds = useHudStore((s) => s.cooldownEnds);
   const cooldownDurations = useHudStore((s) => s.cooldownDurations);
+  const shared = useHudStore((s) => s.cooldownShared[abilityId]);
+  const skirmish = useHudStore((s) => s.skirmish);
+  const camp = useHudStore((s) => s.match?.camp ?? 0);
   if (!self) return null;
   // Chaîne sur un bouton : la case montre l'étape suivante de l'enchaînement quand la précédente vient de porter sur
   // la cible (voir chainStep) ; l'appui envoie toujours la case, le serveur choisit l'étape.
@@ -126,12 +145,21 @@ export function AbilitySlot({
   return (
     <div className={classes.filter(Boolean).join(" ")} data-ability={abilityId} style={{ color: abilityColor(shownId), ...style }} {...handlers}>
       {/* Remontée à chaque étape de l'enchaînement pour rejouer son apparition. */}
-      <span key={shownId} className="slot-icon" dangerouslySetInnerHTML={{ __html: abilityIcon(shownId) ?? "" }} />
+      <AbilityIcon key={shownId} abilityId={shownId} svg={abilityIcon(shownId) ?? ""} className="slot-icon" />
       {comboReady && <span key={`timer-${shownId}`} className="slot-combo-timer" style={{ animationDuration: `${COMBO_WINDOW}s` }} />}
       <span className="slot-key">{(index + 1) % 10}</span>
       {chain.length > 1 && <span className="slot-chain">{chain.indexOf(shownId) + 1}/{chain.length}</span>}
       {ability.position && <PositionBadge position={ability.position} wrong={status.state === "position"} />}
-      {remaining > 0 && (
+      {skirmish && remaining > 0 && (
+        <>
+          <span className="ec-eclipse">
+            <span className="ec-moon" style={{ transform: `translateX(${(camp === 0 ? 1 : -1) * (elapsed / 360) * 100}%)` }} />
+          </span>
+          {/* No number for the global cooldown: too short to be read. */}
+          {!shared && <span className="ec-seconds">{Math.ceil(remaining)}</span>}
+        </>
+      )}
+      {!skirmish && remaining > 0 && (
         <span className="slot-cooldown" style={{ background: `conic-gradient(transparent ${elapsed}deg, rgba(0, 0, 0, 0.72) 0)` }}>
           {formatCooldown(remaining)}
         </span>
