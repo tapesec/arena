@@ -16,6 +16,7 @@ import { createLights, createSky } from "./environment";
 import { gameCharacter } from "./gameAppearances";
 import { decodeImagesOffThread } from "./imageDecoding";
 import { gameSounds } from "./gameSounds";
+import { checkMaterialTable } from "./materialTable";
 import { cpuSpeed } from "./renderScale";
 import { Shadows } from "./shadows";
 import { SpellLighting } from "./spellLighting";
@@ -70,6 +71,24 @@ export class ArenaKit {
     createSky(this.scene);
     const skyLight = this.scene.lights.find((light) => light.getClassName() === "HemisphericLight") as HemisphericLight;
     this.stage = new MapStage({ scene: this.scene, sun, skyLight, shadows: this.shadows });
+    this.checkTable();
+    // (Babylon decodes it again as it draws.)
+    this.engine.onContextRestoredObservable.add(() => {
+      let frames = 0;
+      const drawn = this.scene.onAfterRenderObservable.add(() => {
+        if (++frames < 2) return;
+        drawn.remove();
+        this.checkTable();
+      });
+    });
+  }
+
+  // Everything is plain white with an empty table: checked as the arena is made, and again when a game takes it, however
+  // long it waited. The materials take what is put back in it.
+  private checkTable() {
+    checkMaterialTable(this.scene)
+      .then((good) => good || this.disposed || console.warn("No table for the materials"))
+      .catch((error) => this.disposed || console.warn("Table of the materials", error));
   }
 
   loadMap(): Promise<void> {
@@ -127,6 +146,7 @@ export class ArenaKit {
   take(): this {
     this.taken = true;
     this.settle();
+    this.checkTable();
     return this;
   }
 

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { PERMANENT } from "@arena/shared";
-import { buildLoading, buildMatchFrame, buildTeammates, effectFrames, finalPhase, roundRemaining } from "./hudFrames";
+import { buildFoes, buildLoading, buildMatchFrame, buildTeammates, effectFrames, finalPhase, roundRemaining } from "./hudFrames";
 import type { MatchStateView } from "./matchState";
 import type { PlayerView, PlayerVisual } from "./PlayerVisual";
 
@@ -39,6 +39,14 @@ test("équipe : soi d'abord, puis les joueurs, puis les bots ; les adversaires n
     self,
   ];
   assert.deepEqual(buildTeammates(self, players).map((m) => m.id), ["me", "mate", "bot"]);
+});
+
+test("opposing team: neither one's own side nor what it summons, always in the same order", () => {
+  const at = (id: string, team: number, more: Partial<PlayerView> = {}) => player(id, { team, name: id, classId: "pretre", hp: 10, maxHp: 20, x: 0, z: 0, effects: [] as unknown as PlayerView["effects"], ...more });
+  const self = at("me", 0);
+  const players = [at("foe2", 1), self, at("foe1", 1, { hp: 0 }), at("imp", 1, { owner: "foe1" }), at("mate", 0)];
+  const foes = buildFoes(self, players, players[2], (id) => id);
+  assert.deepEqual(foes.map((foe) => [foe.id, foe.hp, foe.isTarget, foe.isSelf]), [["foe2", 10, false, false], ["foe1", 0, true, false]]);
 });
 
 test("chargement : sa propre progression vient du suivi local", () => {

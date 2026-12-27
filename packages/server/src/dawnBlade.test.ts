@@ -281,12 +281,36 @@ describe("Parasol", () => {
     assert.ok(blade.alive);
   });
 
-  it("leaves her back open", () => {
+  it("covers her back too: a blow and a bolt from behind go back to their authors", () => {
     const behind = world.spawn("g", "gardien", 1, 0, -2, 0);
+    const mage = world.spawn("m", "arcaniste", 1, 0, -8, 0);
+    world.combat.setTarget(mage.id, blade.id);
+    world.combat.toggleAttack(mage.id);
+    world.run(0.1);
     world.use(blade, "parasol", foe);
     world.use(behind, "powerStrike", blade);
-    assert.ok(lost(blade) > 0);
-    assert.equal(glints(), 0);
+    world.use(foe, "powerStrike", blade);
+    mage.state.attacking = false;
+    world.run(1.4);
+    assert.equal(lost(blade), 0);
+    assert.deepEqual([lost(behind), lost(foe), lost(mage)], [65, 65, mage.classDef.autoAttack.damage]);
+    assert.equal(glints(), 3);
+  });
+
+  it("leaves her sides open: 75 degrees each way from the front, and as much from the back", () => {
+    const at = (degrees: number) => {
+      const angle = (degrees * Math.PI) / 180;
+      foe.state.x = X + 2 * Math.sin(angle);
+      foe.state.z = Z + 2 * Math.cos(angle);
+      foe.state.facing = angle + Math.PI;
+      foe.cooldowns.clear();
+      blade.state.hp = 10_000;
+      blade.state.facing = 0;
+      addEffect(blade, "parasol", 1.5, blade.id);
+      world.use(foe, "powerStrike", blade);
+      return lost(blade) === 0;
+    };
+    assert.deepEqual([0, 70, 80, 100, 110, 180, -70, -90, -110].map(at), [true, true, false, false, true, true, true, false, true]);
   });
 
   it("closes after its time, and as soon as she acts", () => {

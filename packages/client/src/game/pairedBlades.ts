@@ -85,7 +85,8 @@ export class FistAim {
     return this.holder.parent === this.hand;
   }
 
-  turn(wanted: Aim | null, dt: number) {
+  // swift: as many times faster (a pose that must be there at once: outside of a strike, no trail shows, see meleeFx.ts).
+  turn(wanted: Aim | null, dt: number, swift = 1) {
     if (!this.inHand) return;
     const { way, back, goal, aim } = this;
     const shown = this.holder.rotationQuaternion!;
@@ -100,7 +101,7 @@ export class FistAim {
       Quaternion.FromUnitVectorsToRef(this.own, way.normalize(), goal);
     } else goal.copyFromFloats(0, 0, 0, 1);
     const angle = 2 * Math.acos(Math.min(1, Math.abs(Quaternion.Dot(aim, goal))));
-    if (angle > 1e-4) Quaternion.SlerpToRef(aim, goal, Math.min(1 - Math.exp(-AIM_EASE * dt), (AIM_SPEED * dt) / angle), aim);
+    if (angle > 1e-4) Quaternion.SlerpToRef(aim, goal, Math.min(1 - Math.exp(-AIM_EASE * swift * dt), (AIM_SPEED * swift * dt) / angle), aim);
     else aim.copyFrom(goal);
     aim.multiplyToRef(this.home, shown);
     this.set.copyFrom(shown);

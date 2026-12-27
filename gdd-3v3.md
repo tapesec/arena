@@ -97,7 +97,8 @@ Refaite le 2026-12-27 d'après des maquettes validées (retirées depuis) ; le 8
   adversaires par leur nom seulement (le serveur ne donne pas encore leur classe).
 - **Réglages** (accueil, ordinateur seulement) : touches des quatre compétences, de l'attaque automatique, du ciblage le plus
   proche et de la roue des ordres (celle-ci ne sert qu'en 8v8). Gardées par le navigateur (`keyBindings.ts`).
-- **Combat**, style Éclipse : portraits ronds, barre ronde, score des manches en haut. Pas de journal des éliminations, pas
+- **Combat**, style Éclipse : portraits ronds, barre ronde, score des manches en haut. Ses alliés en haut à gauche, l'équipe adverse
+  en miroir en haut à droite (2026-12-27) : vie, incantation, effets ; un clic ou un appui cible. Pas de journal des éliminations, pas
   d'annonce du dernier survivant.
 - **Élimination** : le portrait du vaincu se fend et s'éteint, avec qui l'a tué et avec quoi.
 - **Mort** : un bandeau dit qui, avec quoi, les trois derniers coups reçus et leur part des dégâts, et les PV soignés dans la manche.
@@ -206,7 +207,7 @@ Les deux Lames ont des compétences différentes, choisies par le camp (`CAMP_AB
 | Compétence | Effet | Recharge |
 |---|---|---|
 | **Estoc** (`thrust`) | 170 dégâts à 5 m. Donne un **Éclat** si la cible incante, ou a frappé ou lancé un sort depuis moins d'une seconde. | 2 s |
-| **Ombrelle** (`parasol`) | 1,5 s : ses parapluies arrêtent les coups **et** les sorts venus de face (150°) et **renvoient leurs dégâts** à leur auteur ; un Éclat par arrêt. | 10 s |
+| **Ombrelle** (`parasol`) | 1,5 s : ses deux parapluies, l'un devant et l'autre dans le dos (150° chacun, décidé le 2026-12-27), arrêtent les coups **et** les sorts et **renvoient leurs dégâts** à leur auteur ; un Éclat par arrêt. Seuls ses flancs restent découverts (30° de chaque côté). | 10 s |
 | **Coup de soleil** (`sunstroke`) | Dépense tous ses Éclats : 170 dégâts pour chacun ; avec 3, aveugle aussi la cible 2 s. Refusé sans Éclat. | 8 s |
 | **Envol** (`soar`) | Un bond de 12 m au plus vers un ennemi **ou un allié** ; à l'arrivée, les ennemis à 4 m sont ralentis de 40 % pendant 2,5 s. | 16 s |
 
@@ -215,12 +216,14 @@ Les deux Lames ont des compétences différentes, choisies par le camp (`CAMP_AB
   contrôles, ni les saignements ne sont renvoyés. Un coup de mêlée revient aussitôt. Un projectile (trait de base, Boule de feu, boule des
   Élémentaires) **fait demi-tour**, et ses dégâts tombent quand il atteint son lanceur ; il se perd si celui-ci est passé derrière
   un obstacle, ou si elle meurt avant. Les trois éclairs du Châtiment repartent un par un, en ligne droite, sur le Prêtre (120 chacun). Élimination et dégâts comptent pour elle, au nom de l'Ombrelle.
-- **Contre l'Ombrelle** : passer dans son dos, ou attendre. Agir la referme, et elle ne donne pas de coup d'arme pendant ce
+- **L'Ombrelle n'abrite pas les alliés** placés derrière elle (décidé le 2026-12-27) : la seconde protège son dos.
+- **Contre l'Ombrelle** : frapper son flanc, ou attendre. Agir la referme, et elle ne donne pas de coup d'arme pendant ce
   temps. Elle n'arrête ni les saignements et poisons déjà posés, ni ce qui surgit sous ses pieds, ni l'invocation des Élémentaires
   (leurs coups, si). Une Charge est arrêtée à l'arrivée.
 - **Équilibrage entre bots** (plus de 200 manches par mesure, avec le renvoi) : à la place du Gardien, son équipe gagne 48 % des
   manches contre l'équipe habituelle et 59 % contre celle de la Lame du Crépuscule (Morsure à 6 s ; avec Morsure à 10 s, 63 %, et 55 % avant le renvoi ; Coup de soleil baissé de
   200 à 170 pour compenser). Les bots frappent dans l'Ombrelle ouverte sans se retenir : un joueur attendra.
+  Avec l'ombrelle dans le dos (2026-12-27, environ 200 à 250 manches par mesure) : 46 % et 60 %, soit pas de changement mesurable.
 
 ## Bots
 
@@ -427,12 +430,7 @@ de lumière et Onde de choc sacrée sont sur la barre du 3v3** (section 1) ; les
 # 3. Proposé, non tranché
 
 - **Variante de l'Envol de la Lame de l'Aube, *Midi*** : 5 s d'une zone de lumière où chaque parade renvoie les dégâts.
-- **Ombrelle qui abrite aussi les alliés** placés derrière elle (idée, 2026-12-25).
 
-- **Cadres de l'équipe adverse en 3v3.** Trois portraits ennemis, en miroir de la fenêtre de groupe : un appui (ou une
-  touche) cible directement l'ennemi voulu, et le cadre montre sa vie, son incantation et ses contrôles. Avec 3
-  ennemis, c'est plus rapide et plus sûr que de parcourir. C'est ce que font les cadres d'arène de WoW et les
-  portraits de Wild Rift.
 - **Plus tard, si le besoin se confirme : « cibler celui qui me frappe »**, comme le « dernier attaquant » de DAoC.
 - **Armes propres à chaque classe, reliques communes à toutes** : la relique porte l'autonomie (esquive, purge, petit
   soin) qui rend une classe spécialisée viable à trois.

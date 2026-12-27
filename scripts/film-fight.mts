@@ -156,7 +156,7 @@ async function film() {
     await send("Emulation.setDeviceMetricsOverride", { width: 1920, height: 1080, deviceScaleFactor: 1, mobile: false });
     await send("Browser.setDownloadBehavior", { behavior: "allow", downloadPath: downloads });
     await send("Page.navigate", { url: `http://localhost:${WEB_PORT}/?tournage` });
-    await until(click("/3v3/i"), 15_000, "home page");
+    await until(click("/^(play|jouer)$/i"), 15_000, "home page");
     await until(click("/^(ready|pr[êe]t)/i"), 20_000, "lobby");
     await until("window.players&&[...players.values()].filter(p=>p.model&&p.state.isBot).length>=6&&!!scene.activeCamera", 30_000, "match");
     for (let i = 0; i < 80 && !/EVENT \d+ (damage|cast)/.test(log); i++) await wait(100);
