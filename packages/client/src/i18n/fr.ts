@@ -192,7 +192,7 @@ export const fr: Record<TextKey, string> = {
   "training.shieldBash.text": "Appuie sur {key} pour lancer Coup de bouclier, qui étourdit l'ennemi (stun).",
   "training.shieldBash.touch": "Touche le bouton en surbrillance pour lancer Coup de bouclier, qui étourdit l'ennemi (stun).",
   "training.stunned.title": "Étourdi\u00a0!",
-  "training.stunned.text": "Un ennemi étourdi ne peut rien faire pendant 2 secondes. Des étoiles tournent au-dessus de sa tête.",
+  "training.stunned.text": "Un ennemi étourdi ne peut rien faire pendant 3 secondes. Des étoiles tournent au-dessus de sa tête.",
   "training.arcanist.title": "Place à un lanceur de sorts",
   "training.arcanist.text": "Tu es maintenant Arcaniste. Les sorts frappent fort et de loin, mais la plupart demandent un temps d'incantation.",
   "training.firebolt.title": "Lance un sort",

@@ -1,4 +1,4 @@
-import { NO_INPUT, emptyStats, isIncapacitated, movesBody, type AbilityEffect, type ClassDef, type EffectKind, type ForcedMoveKind, type MoveInput, type Position } from "@arena/shared";
+import { NO_INPUT, emptyStats, isIncapacitated, movesBody, type AbilityEffect, type ClassDef, type CrowdControl, type EffectKind, type ForcedMoveKind, type MoveInput, type Position } from "@arena/shared";
 import type { EffectState, PlayerState } from "./state";
 
 export interface ActiveEffect {
@@ -91,6 +91,8 @@ export class PlayerRuntime {
   }
 
   effects: ActiveEffect[] = [];
+  // Controls taken lately, by kind: how many, and until when (game time) they count (see CombatSystem.applyControl).
+  controls: Partial<Record<CrowdControl, { count: number; until: number }>> = {};
   // Dernier coup de mêlée reçu (temps de la partie) et son auteur : sert aux bots pour fuir ou protéger.
   lastMeleeHitAt = -Infinity;
   lastMeleeAttackerId: string | null = null;

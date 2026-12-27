@@ -194,7 +194,7 @@ export const en = {
   "training.shieldBash.text": "Press {key} to use Shield Bash, which stuns the enemy.",
   "training.shieldBash.touch": "Tap the highlighted button to use Shield Bash, which stuns the enemy.",
   "training.stunned.title": "Stunned!",
-  "training.stunned.text": "A stunned enemy can't do anything for 2 seconds. Stars spin above his head.",
+  "training.stunned.text": "A stunned enemy can't do anything for 3 seconds. Stars spin above his head.",
   "training.arcanist.title": "Now, a spellcaster",
   "training.arcanist.text": "You're now an Arcanist. Spells hit hard and from afar, but most of them take time to cast.",
   "training.firebolt.title": "Cast a spell",

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { beforeEach, describe, it } from "node:test";
-import { CLASSES, NO_INPUT, getAbility, skirmishClass, type ClassId, type CombatEvent } from "@arena/shared";
+import { BAT_SWARM_SPEED, BLOOD_MOON_SPEED, CLASSES, MOVE_SPEED, NO_INPUT, getAbility, skirmishClass, type ClassId, type CombatEvent } from "@arena/shared";
 import { CombatSystem } from "./CombatSystem";
 import { PlayerRuntime, initVitals } from "./PlayerRuntime";
 import { addEffect } from "./combat/effectStore";
@@ -145,8 +145,7 @@ describe("Bat Swarm", () => {
     world.run(1.4);
     assert.equal(blade.state.hp, blade.state.maxHp);
     assert.equal(bleedOf(blade, prey)!.value, 1);
-    // 6 m/s, 1.6 times faster.
-    assert.ok(Math.abs(blade.state.z - from - 1.4 * 6 * 1.6) < 0.7, `${blade.state.z - from} m`);
+    assert.ok(Math.abs(blade.state.z - from - 1.4 * MOVE_SPEED * BAT_SWARM_SPEED) < 0.7, `${blade.state.z - from} m`);
     world.run(0.3);
     assert.ok(!blade.has("batSwarm"));
   });
@@ -209,7 +208,7 @@ describe("Blood Moon", () => {
     const from = blade.state.z;
     world.combat.setInput("b", { ...NO_INPUT, up: true });
     world.run(1);
-    assert.ok(Math.abs(blade.state.z - from - 7.2) < 0.4, `${blade.state.z - from} m`);
+    assert.ok(Math.abs(blade.state.z - from - MOVE_SPEED * BLOOD_MOON_SPEED) < 0.4, `${blade.state.z - from} m`);
   });
 
   it("does not heal a dead Blade", () => {

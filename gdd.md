@@ -106,7 +106,7 @@
   - **Root** : la cible est arrêtée net, puis sa vitesse remonte régulièrement jusqu'à la normale à la fin de l'effet (à mi-durée, elle avance à 50 %). Elle peut agir. Cassé par les dégâts, qui rendent aussitôt la pleine vitesse. Recevoir un root interrompt l'incantation en cours, sauf sous Concentration (décidé le 2026-11-21). Elle garde son suivi de cible (C) : tournée vers sa cible, elle avance vers elle dès que sa vitesse remonte.
   - **Snare** : ralentissement de 40 % (tous les snares). Un seul snare à la fois : le plus puissant reste jusqu'à la fin de son effet, un snare plus faible reçu entre-temps est ignoré (pas mis en attente) ; à puissance égale, on garde celui qui dure le plus longtemps. Pas d'immunité.
 - **Ballade rythmée** : immunité aux effets de mobilité (root, snare) ; ceux en place sont retirés. Les autres contrôles (stun, mez, silence…) passent.
-- **Immunités** : dès qu'un mez, un stun ou un root est appliqué, la cible devient immunisée contre ce même type de contrôle, pendant la durée du contrôle plus 30 s. Relancer un contrôle ne peut donc pas le prolonger.
+- **Contrôles répétés** (2026-12-27, tous les modes) : chaque mez, stun ou root d'un même type reçu tient moitié moins que le précédent ; après le 3e, immunité de 15 s, puis le cycle recommence (détail dans `gdd-3v3.md`).
 - **Roulade** : retirée le 2026-12-11 (personne ne s'en servait). Elle était commune à toutes les classes (touche Espace) : 4 m tout droit en 0,4 s, invulnérable pendant la roulade, recharge de 8 s.
 
 ## Classes
@@ -128,10 +128,10 @@ Protège les alliés vulnérables et tient la ligne de front.
 | Compétence | Effet | Incantation | Recharge |
 |---|---|---|---|
 | Coup puissant | 65 dégâts, toutes positions. Technique de mêlée. | Prochain coup | 2 s |
-| Coup de bouclier | Stun de 2 s au contact. Technique de mêlée. | Prochain coup | 10 s |
+| Coup de bouclier | Stun de 3 s au contact. Technique de mêlée. | Prochain coup | 10 s |
 | Frappe handicapante | 100 dégâts et snare 8 s, dans le dos. Technique de mêlée. | Prochain coup | 5 s |
-| Charge | Fonce sur un ennemi entre 10 et 30 m (vitesse +500 %), s'arrête au contact : 100 dégâts et stun 4 s, impossibles à esquiver ou bloquer, même sur une cible immunisée au stun (l'immunité est quand même donnée). Impossible rooté. | Instantané | 20 s |
-| Garde | Pendant 5 s, bloque tous les coups au corps à corps portés aux alliés à 8 m du Gardien (lui excepté), même en mouvement (règle du 2026-12-20, zone portée de 4 à 8 m le même jour ; avant : 75 % sur un seul allié, les deux immobiles). | Instantané | 20 s |
+| Charge | Fonce sur un ennemi entre 10 et 30 m (vitesse +500 %), s'arrête au contact : 100 dégâts et stun 3 s, impossibles à esquiver ou bloquer. Impossible rooté. | Instantané | 15 s |
+| Garde | Pendant 4 s, bloque tous les coups au corps à corps portés aux alliés à 8 m du Gardien (lui excepté), même en mouvement (règle du 2026-12-20, zone portée de 4 à 8 m le même jour ; avant : 75 % sur un seul allié, les deux immobiles). | Instantané | 15 s |
 | Provocation | 6 s : la cible inflige 50 % de dégâts en moins (mêlée et sorts) à tout autre que le Gardien. Sur le coup : arrêt net 0,5 s, incantation interrompue, attaque automatique arrêtée, cible tournée vers le Gardien. Pas d'immunité. Portée 30 m. | Instantané | 20 s |
 | Cri de ralliement | Le Gardien et les alliés à 20 m sont immunisés aux contrôles magiques 6 s ; ceux déjà en place sont retirés. Contrôle magique = venu d'un sort (compétence magique, hors technique de mêlée). | Instantané | 1 min |
 | Rempart (ultime) | 10 s : le Gardien et les alliés à 30 m (y compris ceux qui arrivent) ne subissent aucune attaque de mêlée. Le Gardien ne peut plus rien faire ; l'effet s'arrête s'il meurt ou s'il est mez ou stun. | Instantané | 3 min |
@@ -148,7 +148,7 @@ Gros dégâts à distance, à condition d'être protégé.
 | Brûlure | Dot de feu : 400 dégâts en 10 s, un tic par seconde. Comme dans DAoC, chaque tic libère du mez et du root mais n'interrompt pas l'incantation (et n'est pas intercepté). Relancée, elle repart de zéro. | 2 s | 8 s |
 | Trait de givre | 150 dégâts de givre et snare 4 s (contrôle magique). | 2 s | 3 s |
 | Déflagration | Explosion autour du lanceur, sans cible ni ligne de vue : touche tous les ennemis à 7 m (pas les alliés), 450 dégâts au centre, décroissant jusqu'à 100 au bord. | 2 s | 5 s |
-| Nova de givre | Root 12 s sur les ennemis à 7 m autour du lanceur, sans cible. | 1,5 s | 1 min |
+| Nova de givre | Root 8 s sur les ennemis à 7 m autour du lanceur, sans cible. | Instantané | 15 s |
 | Near sight | 15 s : la portée des sorts de la cible est réduite de 75 % (30 m → 7,5 m) ; une incantation en cours échoue si la cible est trop loin à la fin. Pas un contrôle magique : le Cri de ralliement ne l'empêche ni ne le retire. | 1,5 s | 12 s |
 | Concentration | Le prochain sort ne peut pas être interrompu ni ralenti (pas de recul sous les coups ; ni silence, provocation ou root ; un mez ou un stun l'interrompent toujours). | Instantané | 30 s |
 | Puissance arcanique (ultime) | 15 s : tous les sorts de dégâts de l'Arcaniste sont critiques (× 1,5), tics de la Brûlure compris. | Instantané | 3 min |
@@ -185,7 +185,7 @@ Neutralise le groupe adverse et contrôle le rythme du combat.
 | Mez ciblé | Mez de 10 s sur une cible. | 2 s | 8 s |
 | Mez de zone | Mez de 10 s sur la cible et les ennemis à 10 m d'elle. | 2 s | 15 s |
 | Oubli | Pendant 10 s, le prochain sort de la cible n'a aucun effet (voir Oubli). | 1 s | 10 s |
-| Réveil | Retire le mez d'un autre allié (pas le stun ; l'immunité reste). | 1 s | 4 s |
+| Réveil | Retire le mez d'un autre allié (pas le stun ; il compte toujours pour les suivants). | 1 s | 4 s |
 | Chant de vitesse | Active ou coupe le chant : +100 % de vitesse de course aux alliés à 30 m (ne se cumule ni avec le Sprint ni avec la Ballade : le plus fort compte). Un bénéficiaire touché (attaque ou effet hostile, même esquivé, bloqué ou absorbé) ou qui agit (attaquer, lancer ou incanter une compétence ; ni se déplacer, ni lancer ou couper un chant) le perd, et ne le retrouve qu'après 5 s consécutives sans être touché ni agir. | Instantané | — |
 | Chant de second souffle | Active ou coupe le chant : les recharges des alliés à 30 m, Barde compris, avancent 30 % plus vite (décidé le 2026-12-20). | Instantané | — |
 | Buff dextérité | Intervalle d'attaque et temps d'incantation × 0,85. Dure jusqu'à la mort du Barde ou de la cible ; sans cumul. | 2 s | — |

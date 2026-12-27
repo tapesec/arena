@@ -1,7 +1,7 @@
 // Units summoned by a player (2026-12-20): the Arcanist's fire elementals. They are units of the combat (on the
 // summoner's team, one hit point: any hit kills one), moved and made to attack here rather than by a player's input:
 // they fly to their target, hover around it a few meters away and throw their bolt (elementalBolt) at it. They leave
-// when their time is up, when their summoner dies or leaves, and at the end of a round.
+// when their time is up, when their target or their summoner dies or leaves, and at the end of a round.
 import {
   MOVE_SPEED,
   PLAYER_RADIUS,
@@ -31,7 +31,7 @@ interface Summoned {
   runtime: PlayerRuntime;
   kind: SummonId;
   until: number;
-  targetId: string | null;
+  targetId: string;
   // Its place in the ring around the target (radians), so that they do not crowd on one spot.
   slot: number;
   // A dead one stays this long (game time) before it leaves, for its death to be seen.
@@ -42,8 +42,6 @@ interface Summoned {
 const HOVER = 3;
 // They come out around the caster, this far from it.
 const SPAWN_RING = 1.2;
-// Without a target left, they look for the nearest enemy within this distance of their summoner.
-const SEEK = 20;
 // A dead one is taken away after this long (s).
 const CORPSE = 0.6;
 // The ring turns slowly (radians per second): they do not stand still.
@@ -96,14 +94,13 @@ export class Summons {
         if (now >= unit.goneAt) this.dismiss(id);
         continue;
       }
-      if (now >= unit.until || !owner?.alive) {
+      const target = this.combat.players.get(unit.targetId);
+      if (now >= unit.until || !owner?.alive || !target?.alive) {
         this.dismiss(id);
         continue;
       }
-      const target = this.pickTarget(unit, owner);
       unit.slot += ORBIT * dt;
-      this.move(unit, target ? this.hoverPoint(unit, target.state) : this.besidePoint(unit, owner.state), dt);
-      if (!target) continue;
+      this.move(unit, this.hoverPoint(unit, target.state), dt);
       this.combat.setTarget(id, target.id);
       runtime.state.facing = facingTowards(runtime.state, target.state);
       const bolt = SUMMONS[unit.kind].attack;
@@ -128,35 +125,8 @@ export class Summons {
     this.host.removeState(id);
   }
 
-  // Its target while it lives; then its summoner's target if that is an enemy, else the nearest enemy around its
-  // summoner.
-  private pickTarget(unit: Summoned, owner: PlayerRuntime): PlayerRuntime | null {
-    const alive = (id: string | null) => {
-      const p = id ? this.combat.players.get(id) : undefined;
-      return p?.alive && p.state.team !== unit.runtime.state.team ? p : null;
-    };
-    let target = alive(unit.targetId) ?? alive(owner.targetId);
-    if (!target) {
-      let best = SEEK;
-      for (const p of this.combat.players.values()) {
-        if (!p.alive || p.owner || p.state.team === unit.runtime.state.team) continue;
-        const d = distance(p.state, owner.state);
-        if (d < best) {
-          best = d;
-          target = p;
-        }
-      }
-    }
-    unit.targetId = target?.id ?? null;
-    return target;
-  }
-
   private hoverPoint(unit: Summoned, at: Position): Position {
     return { x: at.x + Math.sin(unit.slot) * HOVER, z: at.z + Math.cos(unit.slot) * HOVER };
-  }
-
-  private besidePoint(unit: Summoned, at: Position): Position {
-    return { x: at.x + Math.sin(unit.slot) * SPAWN_RING * 1.5, z: at.z + Math.cos(unit.slot) * SPAWN_RING * 1.5 };
   }
 
   private move(unit: Summoned, to: Position, dt: number) {

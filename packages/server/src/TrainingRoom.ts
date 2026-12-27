@@ -430,6 +430,7 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
     if (npc) {
       // Ni immunité aux contrôles pour Brakk : un stun ou un root fini, le joueur peut le refaire aussitôt.
       for (const effect of [...npc.effects]) if (NPC_IMMUNITIES.includes(effect.kind)) removeEffect(npc, effect);
+      npc.controls = {};
       // Le root à briser n'expire pas : le joueur a le temps de lire, puis d'incanter son Trait de feu.
       const root = this.step.id === "breakRoot" ? npc.getEffect("root") : undefined;
       if (root) root.remaining = Math.max(root.remaining, ROOT_HELD);

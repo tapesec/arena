@@ -1,5 +1,5 @@
 import type { AnimationGroup } from "@babylonjs/core/Animations/animationGroup";
-import { CAST_PUSHBACK, normalizeAngle } from "@arena/shared";
+import { CAST_PUSHBACK, MOVE_SPEED, normalizeAngle } from "@arena/shared";
 import { casterLength, castTimeOf, clipAt, legacyCastGesture, type AbilityAnimation, type ClassAnimationTuning, type TargetReaction } from "./abilityAnimations";
 import type { PlayingAbility } from "./abilityEffects";
 import type { CharacterAnimationSet } from "./characterAssets";
@@ -132,14 +132,16 @@ export function playedAnimations(set: CharacterAnimationSet, options: UsedAnimat
     .map(([theme, clips]) => ({ theme, clips: [...clips].map(([clip, uses]) => ({ clip, uses })) }));
 }
 
-// Bonus de vitesse en avançant tout droit : au-delà de SPRINT_THRESHOLD (m/s), le personnage sprinte (même mesure).
+// Bonus de vitesse en avançant tout droit : au-delà de SPRINT_THRESHOLD (m/s), le personnage sprinte (même mesure). Au-dessus
+// de la course de la Lune de sang (1,2 fois la vitesse de base).
 const SPRINT: Gait = { name: "Sprint_Loop", speed: 6.6 };
-const SPRINT_THRESHOLD = 8;
+const SPRINT_THRESHOLD = (MOVE_SPEED * 4) / 3;
 // En dessous de cette part de la vitesse de course, le personnage marche plutôt que de courir au ralenti.
 const RUN_THRESHOLD = 0.47;
 // Au-delà, une animation accélérée devient ridicule (bonus de vitesse en pas de côté) : on accepte que les pieds
 // glissent un peu.
-const MAX_GAIT_RATE = 2.5;
+// (A plain side step, recorded at 2.5 m/s, needs 2.88 at the pace of a run.)
+const MAX_GAIT_RATE = 2.9;
 // Marge (radians) avant de changer de direction, et part de la vitesse avant de passer de la marche à la course.
 const SECTOR_MARGIN = 0.15;
 const GAIT_MARGIN = 0.1;

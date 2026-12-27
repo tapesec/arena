@@ -51,6 +51,11 @@ Quand un retour est en ligne dans le jeu : `retours.py done "<titre>" "<réponse
   à décider.
 - Idée proposée, pas décidée : le même bouton sur l'écran de fin de partie.
 
+- **Recharges et vitesse** (branche `cooldowns`, pas encore en ligne) : 15 s de recharge au plus, course +20 %, Nuée au-dessus du Mur de glace,
+  élémentaires 10 s et partis avec leur cible. Chiffres et mesures dans `gdd-3v3.md`. À essayer en vrai ; retours Discord « Some cooldowns are
+  too long » et « Increase movement speed » à marquer une fois en ligne. Contrôles répétés (moitié
+  moins à chaque fois, immunité après le 3e) à la place de l'immunité de 30 s : répond à « Remove crowd control immunity ».
+
 ## Finitions du combat (2026-12-27, branche `fight-finishes`, fusionnée et en ligne)
 
 - **8v8 laissé de côté** (décision du 2026-12-27) : il n'est plus à niveau ; ne rien proposer dessus.

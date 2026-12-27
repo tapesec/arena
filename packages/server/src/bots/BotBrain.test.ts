@@ -302,7 +302,7 @@ describe("Bots : Gardien", () => {
     sim.run(2.5, () => lame.has("taunted"));
     assert.equal(lame.getEffect("taunted")?.sourceId, gardien.id);
     sim.run(8);
-    assert.ok(lame.has("immuneStun"), "Coup de bouclier");
+    assert.ok(lame.controls.stun, "Coup de bouclier");
     assert.ok(gardien.cooldowns.has("shieldBash"));
   });
 
@@ -315,8 +315,8 @@ describe("Bots : Gardien", () => {
     const arcaniste = sim.spawn("e", "arcaniste", 1, 5, -5, Math.PI);
     sim.combat.useAbility(arcaniste.id, "frostNova");
     sim.run(4, () => gardien.has("magicImmune"));
-    // Le root a bien été posé (immunité au root), puis retiré par le cri.
-    assert.ok(a1.has("immuneRoot") && a2.has("immuneRoot"), "la Nova de givre devait rooter les deux alliés");
+    // Le root a bien été posé (il compte encore), puis retiré par le cri.
+    assert.ok(a1.controls.root && a2.controls.root, "la Nova de givre devait rooter les deux alliés");
     assert.ok(gardien.has("magicImmune"), "pas de Cri de ralliement");
     assert.ok(!a1.has("root") && !a2.has("root") && a1.has("magicImmune"));
   });
@@ -756,7 +756,8 @@ describe("Bots : ordres", () => {
     assert.ok(autre && adverse);
     chef.state.x += 12;
     sim.run(5);
-    assert.ok(distance(lame.state, chef.state) <= 5.5, `Lame à ${distance(lame.state, chef.state).toFixed(1)} m`);
+    // (Left alone, she would stand 12 m away; she may be a few steps off, at the enemy who came.)
+    assert.ok(distance(lame.state, chef.state) <= 7.5, `Lame à ${distance(lame.state, chef.state).toFixed(1)} m`);
   });
 
   it("Début du combat : une équipe sans humain attend 5 s, puis suit son Gardien qui explore", (t) => {

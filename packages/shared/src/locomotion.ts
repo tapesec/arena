@@ -129,7 +129,8 @@ export function simulateMovement(body: MovementBody, input: MoveInput, dt: numbe
     rootFactor *
     inputSpeedFactor(input);
   let next = stepMovement(body, direction, dt, Math.min(speed, stickLimit));
-  if (context.walls?.length) {
+  // Scattered into bats: over the ice walls.
+  if (context.walls?.length && !findEffect(effects, "batSwarm")) {
     // Twice, for two walls that cross (held back by one into the other); then the slide along a wall goes through the
     // decor again (it must not take the character into a pillar or off the map).
     const held = holdBehindWalls(body, holdBehindWalls(body, next, context.walls, PLAYER_RADIUS), context.walls, PLAYER_RADIUS);
