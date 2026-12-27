@@ -3,24 +3,10 @@
 > À lire en début de session, puis à **mettre à jour en fin de session** (supprimer ce qui est fait, ajouter ce qui
 > reste). Ce fichier ne décrit pas le jeu : il dit où en est le travail et renvoie aux vrais documents.
 
-## Retours du premier test (2026-12-27, 4 personnes, 1 h 15)
+## Retours des joueurs
 
-Publiés en anglais dans le forum Discord `game-feedbacks`, un sujet par retour. **Quand un retour est traité et en ligne**, le dire là-bas :
-`python3 -I ~/devProject/tripo-out/discord/sources/retours.py done "<titre>" "<réponse en anglais>"` (étiquette « Done » et réponse),
-après avoir montré la réponse au concepteur.
-
-- [ ] Remove crowd control immunity : enlever les immunités après un contrôle
-- [ ] Let us rotate Ice Wall : pouvoir poser le Mur de glace dans l'autre sens, comme dans Brawl Stars
-- [ ] Some cooldowns are too long : le saut de la Lame du Crépuscule, la Nova de givre
-- [ ] Add obstacles to the map
-- [ ] Increase movement speed
-- [x] Show enemy health bars in the top right (PR 104)
-- [ ] New abilities before new characters : de nouvelles compétences au choix avant de nouveaux personnages
-- [ ] CS:GO-style economy : de l'argent en cours de partie pour des potions, armes ou améliorations
-- [ ] Melee hits lack impact : coups au corps à corps peu ressentis (avis partagé)
-- [ ] Lobby is very laggy : les personnages 3D du lobby rament fortement
-- [ ] Add private lobbies : salons privés
-- Non publié, à la demande du concepteur : l'interface fait « fabriquée par IA », pas le combat.
+Ils sont dans le forum `game-feedbacks` du serveur Discord, pas ici. Les lire : `python3 -I ~/devProject/tripo-out/discord/sources/retours.py list`.
+Quand un retour est en ligne dans le jeu : `retours.py done "<titre>" "<réponse en anglais>"`, après avoir montré la réponse au concepteur.
 
 ## Où en est le dépôt
 
