@@ -44,10 +44,23 @@ export function classSummary(id: string): string {
 // What each class of the 3v3 format does, in a few words (lobby); the role for the others.
 const CLASS_LINES: Partial<Record<string, { fr: string; en: string }>> = {
   gardien: { fr: "Encaisse et protège", en: "Takes hits and protects" },
-  pretre: { fr: "Soigne et relève", en: "Heals and revives" },
+  pretre: { fr: "Soigne et repousse", en: "Heals and repels" },
   arcaniste: { fr: "Frappe de loin", en: "Strikes from afar" },
   lame: { fr: "Frappe de près", en: "Strikes up close" },
 };
+
+// Sheet of the class in the lobby of the 3v3 format, when its bar there does not do what the summary of the class says:
+// the Priest has neither Resurrection nor its buffs.
+const SKIRMISH_SUMMARIES: Partial<Record<string, { fr: string; en: string }>> = {
+  pretre: {
+    fr: "Garde l'équipe en vie, foudroie ses cibles et repousse les ennemis trop proches.",
+    en: "Keeps the team alive, smites targets and pushes back enemies who get too close.",
+  },
+};
+
+export function skirmishSummary(id: string): string {
+  return SKIRMISH_SUMMARIES[id]?.[currentLanguage()] ?? classSummary(id);
+}
 
 export function classLine(id: string): string {
   return CLASS_LINES[id]?.[currentLanguage()] ?? classRole(id);
