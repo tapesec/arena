@@ -394,43 +394,6 @@ body,
   cursor: default;
 }
 
-.name-form {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  margin-top: 8px;
-}
-
-.name-label {
-  color: #8a93a3;
-  font-size: 13px;
-}
-
-.name-input {
-  width: 220px;
-  max-width: 100%;
-  padding: 8px 12px;
-  border: 1px solid #555;
-  border-radius: 8px;
-  background: #1b2027;
-  color: #e8e8e8;
-  font: inherit;
-  font-size: 16px;
-  text-align: center;
-}
-
-.name-input:focus {
-  outline: none;
-  border-color: #ffd76a;
-}
-
-.name-hint {
-  margin: 0 0 4px;
-  color: #8a93a3;
-  font-size: 12px;
-}
-
 .link-button {
   background: none;
   border: none;
@@ -2610,104 +2573,12 @@ body,
   }
 }
 
-/* --- Page d'accueil : illustration en plein écran, titre en logo dans le ciel, carte de jeu sur l'herbe --- */
-.home-screen {
-  justify-content: space-between;
-  padding: 5vh 16px 3vh;
-  background: #1d3a5c url("/pictures/home-art.webp") 50% 40% / cover no-repeat;
-}
-
-/* Held upright, only the middle of the picture shows: another one, with the clash there. */
-@media (orientation: portrait) {
-  .home-screen {
-    background-image: url("/pictures/home-art-portrait.webp");
-  }
-}
-
-/* La langue reste en haut à droite, même sur téléphone (ailleurs, elle repasse dans le flux sous 480 px). */
-.home-screen .language-menu {
-  position: absolute;
-}
-
-/* Téléphone : place sous la carte pour le lien des crédits et le volume ; crédits sur toute la largeur. */
-@media (max-width: 480px) {
-  .home-screen {
-    padding-bottom: 56px;
-  }
-
-  .screen .home-credits {
-    right: 16px;
-    max-width: none;
-  }
-}
-
-/* Voiles : un peu d'ombre en haut pour le titre, plus en bas pour la carte. */
-.home-screen::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background:
-    linear-gradient(to bottom, rgba(8, 16, 32, 0.45), rgba(8, 16, 32, 0) 32%),
-    linear-gradient(to top, rgba(8, 12, 20, 0.7), rgba(8, 12, 20, 0) 38%);
-  pointer-events: none;
-}
-
-.home-screen > * {
-  position: relative;
-}
-
-.home-title {
-  text-align: center;
-}
-
-.screen h1.home-logo {
-  margin: 0;
-  font-family: "Cinzel", Georgia, serif;
-  font-size: clamp(44px, 8vw, 96px);
-  font-weight: 900;
-  line-height: 1;
-  letter-spacing: 0.04em;
-  background: linear-gradient(180deg, #fff6c8 0%, #ffd76a 45%, #d8902a 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  filter: drop-shadow(0 3px 0 #5a3410) drop-shadow(0 6px 12px rgba(0, 0, 0, 0.55));
-}
-
-.home-tagline {
-  margin: 10px 0 0;
-  color: #fff;
-  font-size: clamp(16px, 2vw, 22px);
-  font-weight: 700;
-  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.8);
-}
-
-.home-punchline {
-  margin: 4px 0 0;
-  color: #ffe9a8;
-  font-size: clamp(14px, 1.6vw, 18px);
-  font-style: italic;
-  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.8);
-}
-
-.home-card {
+/* Crash screen (CrashBoundary.tsx): the interface hit an error it cannot recover from. */
+.crash-card {
   padding: 16px 22px 18px;
   border: 1px solid rgba(255, 215, 106, 0.45);
   border-radius: 14px;
   background: rgba(12, 16, 26, 0.72);
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
-  backdrop-filter: blur(4px);
-}
-
-.home-card .primary-button {
-  min-width: 200px;
-  padding: 12px 28px;
-  font-size: 20px;
-  box-shadow: 0 0 18px rgba(255, 215, 106, 0.55);
-}
-
-/* Crash screen (CrashBoundary.tsx): the interface hit an error it cannot recover from. */
-.crash-card {
   max-width: 420px;
   color: #fff;
   text-align: center;
@@ -2726,6 +2597,7 @@ body,
 
 /* Liens vers les outils de réglage (développement seulement). */
 .home-dev-tools {
+  z-index: 5;
   position: absolute;
   top: 12px;
   left: 16px;
@@ -2924,34 +2796,6 @@ html.training-spotlight :is(.unit-card, .slot, .combat-afflictions, .group-tile,
 .slot.slot-hidden,
 .touch-attack.slot-hidden {
   visibility: hidden;
-}
-
-.home-credits-toggle {
-  position: absolute;
-  left: 16px;
-  bottom: 14px;
-  border: none;
-  background: none;
-  color: #e6e9ef;
-  font: inherit;
-  font-size: 13px;
-  text-decoration: underline;
-  text-shadow: 0 1px 3px #000;
-  cursor: pointer;
-}
-
-.screen .home-credits {
-  position: absolute;
-  left: 16px;
-  bottom: 40px;
-  /* Moitié gauche de l'écran : ne passe pas sur la carte de jeu, centrée. */
-  max-width: max(260px, min(560px, calc(50vw - 200px)));
-  margin: 0;
-  padding: 10px 14px;
-  border-radius: 8px;
-  background: rgba(10, 12, 18, 0.88);
-  color: #c9ced8;
-  text-align: left;
 }
 
 /* Crédits sous le bouton de l'écran d'accueil. */
@@ -5533,17 +5377,6 @@ html.touch .tutorial-nav .secondary-button { padding: 6px 14px; font-size: 13px;
   justify-content: center;
   gap: 8px;
 }
-.home-notice,
-.home-invited {
-  margin: 8px 0 0;
-  max-width: 280px;
-  font-size: 14px;
-  text-align: center;
-}
-.home-invited {
-  color: #ffd76a;
-}
-
 /* Tutoriel : la carte des parties en grand (étapes camps et zones), à droite de la bulle. */
 .training-map {
   position: fixed;
@@ -5638,137 +5471,7 @@ html.touch .training-map {
   90% { opacity: 0; }
 }
 
-/* 3v3 format: lobby (camp, class, ready). */
-.skirmish-step {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-}
-.skirmish-step h2 {
-  margin: 0;
-  font-size: 15px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  opacity: 0.8;
-}
-.skirmish-camps {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 14px;
-}
-.skirmish-camp {
-  display: grid;
-  gap: 4px;
-  min-width: 190px;
-  padding: 12px 20px;
-  color: inherit;
-  font: inherit;
-  background: rgba(10, 9, 8, 0.72);
-  border: 2px solid rgba(255, 255, 255, 0.18);
-  border-radius: 8px;
-  cursor: pointer;
-}
-.skirmish-camp strong {
-  font-size: 19px;
-}
-.skirmish-camp span {
-  font-size: 13px;
-  opacity: 0.8;
-}
-.skirmish-camp-0 strong {
-  color: #ffd76a;
-}
-.skirmish-camp-1 strong {
-  color: #b9a4ff;
-}
-.skirmish-camp-mine.skirmish-camp-0 {
-  border-color: #ffd76a;
-  background: rgba(70, 52, 12, 0.8);
-}
-.skirmish-camp-mine.skirmish-camp-1 {
-  border-color: #b9a4ff;
-  background: rgba(38, 28, 78, 0.8);
-}
-.skirmish-camp:disabled:not(.skirmish-camp-mine) {
-  opacity: 0.45;
-  cursor: default;
-}
-.skirmish-level {
-  display: grid;
-  gap: 6px;
-  margin-top: 12px;
-  text-align: center;
-}
-.skirmish-level h3 {
-  margin: 0;
-  font-size: 13px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  opacity: 0.8;
-}
-.skirmish-level-choices {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 6px;
-}
-.skirmish-level-choice {
-  padding: 5px 10px;
-  color: inherit;
-  font: inherit;
-  font-size: 13px;
-  background: rgba(10, 9, 8, 0.72);
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  border-radius: 6px;
-  cursor: pointer;
-}
-.skirmish-level-mine {
-  border-color: #ffd76a;
-  background: rgba(70, 52, 12, 0.8);
-}
-.skirmish-level-choice:disabled {
-  opacity: 0.55;
-  cursor: default;
-}
-.skirmish-level-hint {
-  margin: 0;
-  font-size: 12px;
-  opacity: 0.75;
-}
-.skirmish-starter {
-  margin: 0;
-  font-size: 12px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  opacity: 0.7;
-}
-/* Three narrow cards side by side on a phone. */
-html.touch .skirmish-cards .class-name { font-size: 11px; }
-html.touch .skirmish-starter {
-  font-size: 9px;
-  letter-spacing: 0;
-  text-align: center;
-}
-.skirmish-cards .lobby-abilities {
-  justify-content: center;
-}
-
 /* 3v3 format, in the match: score of the rounds, and the calls in the middle of the screen. */
-.round-score {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-}
-.round-score strong {
-  font-size: 20px;
-}
-.round-shrink {
-  margin-left: 8px;
-  color: #ff9a7a;
-}
 .round-call {
   position: absolute;
   top: 24%;
@@ -5788,12 +5491,8 @@ html.touch .skirmish-starter {
   font-size: 120px;
   color: #ffd76a;
 }
-.round-call-fight,
-.round-call-won {
+.round-call-fight {
   color: #ffd76a;
-}
-.round-call-lost {
-  color: #ff8d7a;
 }
 @keyframes round-call-in {
   from {
@@ -5809,45 +5508,6 @@ html.touch .skirmish-starter {
   .round-call {
     animation: none;
   }
-}
-
-/* Home: the 3v3 format and the experience earned in it. */
-.home-xp {
-  margin: 6px 0 0;
-  font-size: 13px;
-  text-align: center;
-  opacity: 0.85;
-}
-.end-xp .end-big {
-  color: #ffd76a;
-}
-/* At the top of the screen: the 3v3 format has no count of survivors (decided on 2026-12-20). */
-.phase-banner.round-score {
-  padding: 4px 14px;
-  font: 700 14px/1.4 "Cinzel", Georgia, serif;
-  background: linear-gradient(180deg, rgba(30, 25, 18, 0.86), rgba(10, 9, 8, 0.86));
-  border: 1px solid rgba(255, 215, 106, 0.38);
-}
-/* 3v3: the announcement of a death right under the score of the rounds (it ends about 142 px lower), and the result
-   of the round under it, so the two never overlap (the last death of a round and its result come together). */
-.kill-announce.kill-announce-high {
-  top: 54px;
-}
-.round-call-won,
-.round-call-lost,
-.round-call-draw {
-  top: max(24%, 216px);
-}
-/* The whole lobby in one screen: smaller portraits than in the 8v8 choice. */
-.skirmish-cards {
-  grid-template-columns: repeat(var(--classes, 3), minmax(0, 190px));
-  justify-content: center;
-}
-.skirmish-lobby.lobby-screen {
-  gap: 10px;
-}
-.skirmish-lobby .lobby-body {
-  gap: 12px;
 }
 
 /* Retouche: the points of change, one row per bone under the time bar. */

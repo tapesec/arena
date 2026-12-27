@@ -35,6 +35,8 @@ export interface MatchStateView {
   wins0?: number;
   wins1?: number;
   roundWinner?: number;
+  // Id of its best player ("" while it is played).
+  roundBest?: string;
   intro?: boolean;
   gatesOpen?: boolean;
   humans0?: number;

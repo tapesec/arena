@@ -6,13 +6,16 @@ import { BossAnnouncement, ControlBar, FinalAnnouncement } from "./ControlBar";
 import { Minimap, TrainingMap } from "./hud/Minimap";
 import { TRAINING_ORDERS, trainingStele } from "@arena/shared";
 import { MUSIC } from "./game/commonSounds";
+import { afterFilm, savesData } from "./game/homeWarmup";
+import { preloadFightPictures, preloadLobbyPictures } from "./pictures";
 import { t } from "./i18n";
 import { loadMatchMap } from "./matchMap";
 import { useHudStore } from "./store";
 import { HomeScreen } from "./hud/HomeScreen";
 import { FlashMessage, HelpPanel, HintMessage, OrderWheelView, PhaseBanner, SoundControl, SpectatorBanner } from "./hud/HudWidgets";
 import { ErrorScreen, LoadingScreen, ReplacedScreen } from "./hud/StatusScreens";
-import { RoundBanner } from "./hud/RoundBanner";
+import { MatchEnd } from "./hud/skirmish/MatchEnd";
+import { SkirmishHud } from "./hud/skirmish/SkirmishHud";
 import { SkirmishLobby } from "./hud/SkirmishLobby";
 import { ClassSelectScreen } from "./hud/ClassSelectScreen";
 import { CombatFrames, GroupPanel, TouchGroupStrip } from "./hud/UnitFrames";
@@ -24,6 +27,22 @@ import { TrainingBar } from "./hud/TrainingBar";
 // The game itself (Babylon, the scene, the loaders) is a chunk of its own: the home screen shows without waiting for
 // it. The chunk is asked for as soon as the home screen is drawn (see preloadGame), so a click on Play finds it.
 const loadGameCanvas = () => import("./GameCanvas");
+
+// Home screen: once its film plays without stopping, the files of the first match go into the cache, then the arena is
+// made ready behind the page (see arenaKit.ts). Published game only (and its local preview): in development, the home
+// screen is reloaded all the time.
+async function warmUp(prefetch: () => Promise<void>) {
+  if (savesData()) return;
+  await afterFilm();
+  // The pictures of the lobby and of the fight, light: first.
+  preloadLobbyPictures();
+  preloadFightPictures();
+  await prefetch();
+  if (!import.meta.env.PROD) return;
+  const { warmArena } = await loadGameCanvas();
+  if (!useHudStore.getState().inGame) await warmArena();
+}
+
 const GameCanvas = lazy(() => loadGameCanvas().then((module) => ({ default: module.GameCanvas })));
 
 export function App() {
@@ -51,7 +70,7 @@ export function App() {
         const { inGame: started, invite } = useHudStore.getState();
         if (started) return;
         if (invite) return loadMatchMap();
-        module.prefetchFromHome();
+        return warmUp(module.prefetchFromHome);
       })
       .catch(() => undefined);
   }, [inGame]);
@@ -147,6 +166,14 @@ function Hud() {
   // Un joueur qui n'a pas fini de charger reste sur l'écran de chargement pendant la préparation.
   if (phase === "loading" || (phase === "preparation" && !loaded)) return <LoadingScreen />;
 
+  if (skirmish) {
+    return (
+      <>
+        <SkirmishHud />
+        {phase === "ended" && <MatchEnd />}
+      </>
+    );
+  }
   return (
     <>
       {/* Calque de l'interface en partie : réduit à la taille de l'écran sur téléphone et tablette (--hud-scale, voir
@@ -157,7 +184,7 @@ function Hud() {
             <GroupPanel />
           </div>
         )}
-        {!training && (skirmish ? <RoundBanner /> : <PhaseBanner />)}
+        {!training && <PhaseBanner />}
         {!training && <KillBoard />}
         {(!training || trainingControl) && <ControlBar />}
         <SpectatorBanner />
@@ -184,9 +211,9 @@ function Hud() {
       {/* Tactile : le groupe en rangée de cases sous ses cadres, hors du calque réduit (cases à la taille du doigt). */}
       {IS_TOUCH && <TouchGroupStrip />}
       {IS_TOUCH && <TouchActionPad />}
-      {IS_TOUCH && !skirmish && (!training || trainingOrders) && <TouchOrderButton />}
-      {!training && !skirmish && <Minimap />}
-      {!skirmish && (!training || trainingOrders) && <OrderWheelView />}
+      {IS_TOUCH && (!training || trainingOrders) && <TouchOrderButton />}
+      {!training && <Minimap />}
+      {(!training || trainingOrders) && <OrderWheelView />}
       {training && <TrainingMap />}
       {phase === "ended" && <EndScreen />}
     </>

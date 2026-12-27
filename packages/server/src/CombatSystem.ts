@@ -1120,6 +1120,7 @@ export class CombatSystem {
         target.state.hp = Math.round(target.state.maxHp * effect.hpRatio);
         // Les points de vie rendus par la résurrection comptent dans les soins du récap.
         caster.stats.healing += target.state.hp;
+        target.stats.healingReceived += target.state.hp;
         this.emit({ kind: "resurrect", sourceId: caster.id, targetId: target.id, abilityId: ability.id });
         break;
       case "buff":
@@ -1412,6 +1413,7 @@ export class CombatSystem {
     const credited = (source.owner && this.players.get(source.owner)) || source;
     const enemy = source.state.team !== state.team && source.state.team !== BOSS_TEAM && state.team !== BOSS_TEAM && !target.owner;
     if (enemy) credited.stats.damage += hpBefore - state.hp;
+    target.stats.damageTaken += hpBefore - state.hp;
     this.onDamage?.(source, target, hpBefore - state.hp);
     if (killed && enemy) credited.stats.kills++;
     this.emit({ kind: "damage", sourceId: source.id, targetId: target.id, abilityId, amount, crit, killed, ...((dot || shared) && { dot: true }), ...(melee && { melee }) });
@@ -1532,6 +1534,7 @@ export class CombatSystem {
     const healed = Math.min(Math.round(amount), target.state.maxHp - target.state.hp);
     target.state.hp += healed;
     source.stats.healing += healed;
+    target.stats.healingReceived += healed;
     this.onHeal?.(source, target, healed);
     this.emit({ kind: "heal", sourceId: source.id, targetId: target.id, abilityId, amount: healed });
   }
@@ -1618,7 +1621,9 @@ export class CombatSystem {
     const player = this.players.get(id);
     if (!player?.alive || amount <= 0) return;
     const state = player.state;
+    const hpBefore = state.hp;
     state.hp = Math.max(0, state.hp - Math.round(amount));
+    player.stats.damageTaken += hpBefore - state.hp;
     this.emit({ kind: "damage", sourceId: id, targetId: id, abilityId: ZONE_DAMAGE_ID, amount: Math.round(amount), crit: false, killed: state.hp === 0, dot: true });
     if (state.hp > 0) return;
     this.handleDeath(player);

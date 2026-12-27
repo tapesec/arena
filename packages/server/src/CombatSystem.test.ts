@@ -742,13 +742,19 @@ describe("Bilan de la partie", () => {
     gardien.state.hp = gardien.state.maxHp - 50;
     world.cast(pretre, "instantHeal", gardien);
     assert.equal(pretre.stats.healing, 50);
+    assert.equal(gardien.stats.healingReceived, 50);
 
     // Coup fatal sur une cible à 1 point de vie : 1 point de dégâts, une élimination.
     const lame = world.spawn("l", "lame", 1, 3, -2);
     pretre.state.hp = 1;
     world.cast(lame, "backstab", pretre);
     assert.ok(!pretre.alive);
-    assert.deepEqual(lame.stats, { kills: 1, damage: 1, healing: 0, controls: 0 });
+    assert.deepEqual(lame.stats, { ...emptyStats(), kills: 1, damage: 1 });
+    assert.equal(pretre.stats.damageTaken, 1);
+
+    // The shrinking zone has no killer, but what it takes is damage taken.
+    world.combat.zoneDamage(gardien.id, 30);
+    assert.equal(gardien.stats.damageTaken, 30);
   });
 });
 

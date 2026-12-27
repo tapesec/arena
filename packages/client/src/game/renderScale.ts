@@ -135,7 +135,7 @@ export class RenderScale {
   // serveur » (rien n'y bouge).
   attachScene(scene: Scene) {
     this.scene = scene;
-    this.cpuMs = cpuBenchmark();
+    this.cpuMs = cpuSpeed();
     void detectWebGpu().then((found) => (this.webgpu = found ? 1 : 0));
     if (this.devBox) {
       // Pour l'analyse depuis la console (?stats seulement) : window.arenaScene.
@@ -295,6 +295,10 @@ function currentDpr(): number {
 function average(values: number[]): number {
   return values.reduce((sum, v) => sum + v, 0) / values.length;
 }
+
+// Measured once per page (it holds it for 300 ms): on the home screen when the arena is made ready there.
+let measuredSpeed: number | null = null;
+export const cpuSpeed = () => (measuredSpeed ??= cpuBenchmark());
 
 // Petit calcul fixe (boucles, racines, tableaux : le genre du brouillard de guerre), chronométré : compare la vitesse de
 // calcul de deux appareils. Environ 2 ms sur un Mac récent ; beaucoup plus quand le navigateur n'a pas de compilateur

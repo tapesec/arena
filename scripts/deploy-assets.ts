@@ -49,6 +49,7 @@ const CONTENT_TYPES: Record<string, string> = {
   ".glb": "model/gltf-binary",
   ".fbx": "application/octet-stream",
   ".webp": "image/webp",
+  ".mp4": "video/mp4",
   ".m4a": "audio/mp4",
   ".mp3": "audio/mpeg",
   ".json": "application/json",

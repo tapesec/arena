@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { stopArenaPrefetch } from "./game/arenaPrefetch";
+import { takeArena, warmArena } from "./game/arenaKit";
 import { Game } from "./game/Game";
 import { MATCH_MAP, SKIRMISH_MAP, TEAM_FULL_ERROR, TRAINING_MAP, effectiveSkill, useMap } from "@arena/shared";
 import { loadMatchMap } from "./matchMap";
@@ -7,10 +8,13 @@ import { joinArena, joinSkirmish, joinTraining } from "./network";
 import { t } from "./i18n";
 import { useHudStore } from "./store";
 
+// (For the home screen, which already has this chunk: see App.tsx.)
+export { warmArena };
+
 // Monte le canvas et démarre le jeu. React ne touche plus à la scène ensuite :
 // toute la boucle de rendu vit dans la classe Game.
 export function GameCanvas() {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const viewRef = useRef<HTMLDivElement>(null);
   const overlayRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -46,7 +50,10 @@ export function GameCanvas() {
             return;
           }
           setRoomId(room.roomId);
-          game = new Game(canvasRef.current!, overlayRef.current!, room, training, skirmish);
+          // The canvas comes with its engine and its scene, sometimes ready since the home screen (see arenaKit.ts).
+          const kit = takeArena(skirmish);
+          viewRef.current!.prepend(kit.canvas);
+          game = new Game(kit, overlayRef.current!, room, training, skirmish);
           setStatus("connected");
         })
         .catch((error: unknown) => {
@@ -68,8 +75,7 @@ export function GameCanvas() {
 
   // La couche "world-overlay" reçoit les textes flottants et indicateurs, gérés par le jeu (pas par React).
   return (
-    <div className="game-view">
-      <canvas ref={canvasRef} className="game-canvas" />
+    <div ref={viewRef} className="game-view">
       <div ref={overlayRef} className="world-overlay" />
     </div>
   );

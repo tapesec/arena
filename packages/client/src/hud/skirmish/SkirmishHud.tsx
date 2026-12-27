@@ -1,0 +1,162 @@
+// Interface of the 3v3 fight, in the Éclipse style (mockup validated on 2026-12-27):
+// teammates at the top left, the score of the rounds in the middle, one's own portrait and the target's on both sides of
+// the bar. Everything is sized in --u (a pixel of the 1600 x 900 mockup, see eclipse.css), so it follows the screen.
+import { type ReactNode, useEffect } from "react";
+import { KillBoard } from "../../KillBoard";
+import { t } from "../../i18n";
+import { type EffectFrame, type GroupMemberFrame, type SelfFrame, type TargetFrame, useHudStore } from "../../store";
+import { IS_TOUCH } from "../../touch";
+import { Hotbar } from "../Hotbar";
+import { FlashMessage, HelpPanel, HintMessage } from "../HudWidgets";
+import { RoundBanner } from "../RoundBanner";
+import { TouchActionPad } from "../TouchActionPad";
+import { Afflictions, Buffs, SelfCastBar } from "../UnitFrames";
+import { DeathBand } from "./DeathBand";
+import { formatNumber } from "./format";
+import { Portrait } from "./Portrait";
+
+export function SkirmishHud() {
+  const camp = useHudStore((s) => s.match?.camp ?? 0);
+  const fallen = useHudStore((s) => !!s.self && s.self.hp <= 0);
+  // On <html>: what is not inside this layer (sound, ping, joystick) follows too.
+  useEffect(() => {
+    document.documentElement.classList.add("skirmish");
+    return () => document.documentElement.classList.remove("skirmish");
+  }, []);
+  return (
+    // (No browser menu on a long press: it would cancel the cast under the thumb.)
+    <div className="eclipse" data-camp={camp} onContextMenu={(event) => event.preventDefault()}>
+      <div className="ec-shade" />
+      <Team camp={camp} />
+      <RoundBanner />
+      <KillBoard />
+      <FlashMessage />
+      <HintMessage />
+      {fallen ? <DeathBand camp={camp} /> : <Fighters camp={camp} />}
+      {IS_TOUCH && !fallen && <TouchActionPad />}
+      <HelpPanel />
+    </div>
+  );
+}
+
+function Team({ camp }: { camp: number }) {
+  const group = useHudStore((s) => s.group);
+  const actions = useHudStore((s) => s.actions);
+  return (
+    <div className="ec-team">
+      {group.map((member, index) =>
+        member.isSelf ? null : <Mate key={member.id} member={member} camp={camp} hotkey={`F${index + 1}`} onSelect={() => actions?.selectTarget(member.id)} />,
+      )}
+    </div>
+  );
+}
+
+function Mate({ member, camp, hotkey, onSelect }: { member: GroupMemberFrame; camp: number; hotkey: string; onSelect: () => void }) {
+  const dead = member.hp <= 0;
+  const classes = ["ec-mate", member.isTarget && "ec-targeted", !dead && !member.inRange && "ec-far"];
+  return (
+    <div
+      role="button"
+      aria-label={member.name}
+      title={`${member.name} (${hotkey})`}
+      className={classes.filter(Boolean).join(" ")}
+      // The keyboard stays with the game; under a thumb, no wait for the click.
+      onPointerDown={(event) => {
+        if (event.button !== 0) return;
+        event.preventDefault();
+        onSelect();
+      }}
+    >
+      <Portrait classId={member.classId} camp={camp} hp={member.hp} maxHp={member.maxHp} tone="ally" />
+      <div className="ec-words">
+        <div>
+          {member.name} {!IS_TOUCH && <kbd className="ec-hotkey">{hotkey}</kbd>}
+        </div>
+        <div className="ec-mate-life">{dead ? t("frame.dead") : member.casting || formatNumber(member.hp)}</div>
+      </div>
+      <Effects effects={member.effects} />
+    </div>
+  );
+}
+
+// Controls and weaknesses in large, the rest in small.
+function Effects({ effects, immunities = true }: { effects: EffectFrame[]; immunities?: boolean }) {
+  return (
+    <div className="ec-effects">
+      <Afflictions effects={effects} />
+      <Buffs effects={effects} immunities={immunities} />
+    </div>
+  );
+}
+
+function Fighters({ camp }: { camp: number }) {
+  const self = useHudStore((s) => s.self);
+  const target = useHudStore((s) => s.target);
+  if (!self) return null;
+  return (
+    <div className="ec-fighters">
+      <Self self={self} camp={camp} />
+      <div className="ec-middle">
+        <SelfCastBar />
+        {!IS_TOUCH && <Hotbar />}
+      </div>
+      {target && <Target target={target} camp={camp} />}
+    </div>
+  );
+}
+
+function Self({ self, camp }: { self: SelfFrame; camp: number }) {
+  const actions = useHudStore((s) => s.actions);
+  return (
+    <Fighter
+      className="ec-self"
+      name={self.name}
+      life={self.hp <= 0 ? t("frame.dead") : formatNumber(self.hp)}
+      title={`${self.name} (F1)`}
+      onSelect={() => actions?.selectSelf()}
+      portrait={<Portrait classId={self.classId} camp={camp} hp={self.hp} maxHp={self.maxHp} tone="self" />}
+      // One's own immunities are not shown.
+      effects={<Effects effects={self.effects} immunities={false} />}
+    />
+  );
+}
+
+function Target({ target, camp }: { target: TargetFrame; camp: number }) {
+  const tone = target.isSelf ? "self" : target.isAlly ? "ally" : "foe";
+  const blocked = !target.isSelf && !target.inLineOfSight;
+  const where = target.isSelf ? t("frame.you") : !target.inLineOfSight ? t("frame.outOfSight") : target.inMeleeRange ? t("frame.inMelee") : `${target.distance} m`;
+  return (
+    <Fighter
+      className={`ec-target ec-target-${tone}`}
+      name={target.name}
+      life={target.hp <= 0 ? t("frame.dead") : formatNumber(target.hp)}
+      portrait={<Portrait classId={target.classId} camp={target.isAlly ? camp : 1 - camp} hp={target.hp} maxHp={target.maxHp} tone={tone} />}
+      effects={<Effects effects={target.effects} />}
+    >
+      {target.cast ? (
+        <div className="ec-cast">
+          {target.cast.abilityName} <span className={blocked ? "ec-blocked" : "ec-where-cast"}>{where}</span>
+          <span className="ec-cast-bar">
+            <b style={{ width: `${target.cast.progress * 100}%` }} />
+          </span>
+        </div>
+      ) : (
+        <div className={`ec-where${blocked ? " ec-blocked" : ""}`}>{where}</div>
+      )}
+    </Fighter>
+  );
+}
+
+function Fighter(props: { className: string; name: string; life: string; title?: string; onSelect?: () => void; portrait: ReactNode; effects: ReactNode; children?: ReactNode }) {
+  return (
+    <div className={`ec-fighter ${props.className}`} title={props.title} onClick={props.onSelect}>
+      {props.portrait}
+      <div className="ec-words">
+        <div className="ec-name">{props.name}</div>
+        <div className="ec-life">{props.life}</div>
+        {props.children}
+      </div>
+      {props.effects}
+    </div>
+  );
+}

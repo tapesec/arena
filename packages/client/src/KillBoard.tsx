@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { lastStandBonus } from "@arena/shared";
 import { audio } from "./audio/AudioManager";
-import { abilityIcon } from "./abilityBar";
 import { SWORDS, classIcon } from "./classIcons";
 import { ALERTS } from "./game/commonSounds";
-import { abilityName, t } from "./i18n";
+import { killIcon, killMove } from "./hud/killMove";
+import { KillSeal } from "./hud/skirmish/KillSeal";
+import { t } from "./i18n";
 import { useHudStore, type ControlFrame, type KillFrame } from "./store";
 
 // Annonces d'élimination (décidées le 2026-11-21, décompte en chiffres) : en haut, les survivants de chaque équipe ; au
@@ -26,20 +27,6 @@ const FEED_SIZE = 5;
 const LAST_STANDING_DELAY_MS = 1500;
 const LAST_STANDING_MS = 3600;
 const LAST_STANDING_BELL_MS = 250;
-
-// Identifiant de l'attaque automatique dans les événements de combat.
-const AUTO_ATTACK_ID = "auto";
-
-export function killIcon(abilityId: string): string {
-  return (abilityId !== AUTO_ATTACK_ID && abilityIcon(abilityId)) || SWORDS;
-}
-
-export function killMove(abilityId: string): string {
-  return abilityId === AUTO_ATTACK_ID ? t("kill.auto") : abilityId === ZONE_DAMAGE_ID ? t("kill.zone") : abilityName(abilityId);
-}
-
-// Mort hors de la zone de jeu qui se resserre : pas de tueur (voir server CombatSystem.zoneDamage).
-const ZONE_DAMAGE_ID = "zone";
 
 const side = (ally: boolean) => (ally ? "kill-ally" : "kill-enemy");
 
@@ -132,7 +119,7 @@ function KillScore() {
   );
 }
 
-// skirmish: the 3v3 format, whose score of the rounds alone holds the top of the screen (the announcement comes higher).
+// skirmish: the 3v3 format has its own look, and no "last one standing" (six players in all: it is obvious).
 function KillAnnouncements({ skirmish }: { skirmish: boolean }) {
   const latest = useHudStore((s) => s.kills[0]);
   const alliesAlive = useHudStore((s) => s.match?.alliesAlive ?? 0);
@@ -178,13 +165,11 @@ function KillAnnouncements({ skirmish }: { skirmish: boolean }) {
   }, [last]);
 
   // … sauf si son équipe repasse à plusieurs (résurrection).
-  // 3v3: the round is over, its result takes the middle of the screen.
-  const roundOver = useHudStore((s) => !!s.match?.round?.result);
-  const standingStill = last && !roundOver && (last.ally ? alliesAlive : enemiesAlive) <= 1;
+  const standingStill = last && (last.ally ? alliesAlive : enemiesAlive) <= 1;
 
   return (
     <>
-      {shown && <KillAnnouncement key={shown.id} kill={shown} high={skirmish} />}
+      {shown && (skirmish ? <KillSeal key={shown.id} kill={shown} /> : <KillAnnouncement key={shown.id} kill={shown} />)}
       {standingStill && (
         <div className="kill-last" key={last.name} aria-hidden="true">
           <div className="kill-last-kicker">{t("kill.lastStanding")}</div>
@@ -202,13 +187,13 @@ function KillAnnouncements({ skirmish }: { skirmish: boolean }) {
 // Annonce au centre, « Sceau brisé » : un sceau à la couleur de la victime, frappé de l'icône de sa classe, s'écrase et
 // se fend en deux ; dessous, « Kerra tombe » (il rétrécit si le nom est long, pour ne pas passer sur les cadres en haut
 // à gauche), puis le tueur et la compétence qui a achevé.
-function KillAnnouncement({ kill, high }: { kill: KillFrame; high: boolean }) {
+function KillAnnouncement({ kill }: { kill: KillFrame }) {
   const fell = kill.victimAlly ? "ally-fell" : "enemy-fell";
   const move = <span className="kill-by-icon" dangerouslySetInnerHTML={{ __html: killIcon(kill.abilityId) }} />;
   const half = (part: string) => <div className={`kill-seal-half ${part}`} dangerouslySetInnerHTML={{ __html: classIcon(kill.victimClass) }} />;
   return (
     <div
-      className={`kill-announce kill-seal-announce ${fell}${high ? " kill-announce-high" : ""}`}
+      className={`kill-announce kill-seal-announce ${fell}`}
       aria-hidden="true"
       style={{ "--kill-name-length": Math.max(12, kill.victimName.length + t("kill.falls").length + 1) } as CSSProperties}
     >

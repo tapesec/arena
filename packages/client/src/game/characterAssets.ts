@@ -637,6 +637,20 @@ export class CharacterAssets {
     }
   }
 
+  // Home screen: everything the characters of these classes need, one file at a time (turn: see ArenaKit.warm). False when
+  // told to stop. A file that fails is asked for again by the match.
+  async warm(classes: readonly string[], turn: () => Promise<boolean>): Promise<boolean> {
+    const animations = Object.entries(MIXAMO_ANIMATIONS).flatMap(([name, file]) => (this.mixamoOnly?.has(name) ? [file] : []));
+    const files = gameCharacterFilesByClass().flatMap(({ file, classId }) => (classes.includes(classId) ? [file] : []));
+    for (const file of new Set([...this.libraries, MIXAMO_TEMPLATE, ...animations, ...files])) {
+      if (!(await turn())) return false;
+      await this.load(file);
+    }
+    if (!(await turn())) return false;
+    await this.loadMixamo();
+    return true;
+  }
+
   // Characters left out of the loading screen: one file at a time, with a pause between two (parsing a model and
   // sending it to the graphics card takes the main thread; all at once would make the game stutter). A character that
   // appears before its turn loads at once (create waits for its own files).

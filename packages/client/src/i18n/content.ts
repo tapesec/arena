@@ -40,3 +40,15 @@ export function classSummary(id: string): string {
   if (currentLanguage() === "en") return CLASSES_EN[id as ClassId]?.summary ?? "";
   return CLASSES[id as ClassId]?.summary ?? "";
 }
+
+// What each class of the 3v3 format does, in a few words (lobby); the role for the others.
+const CLASS_LINES: Partial<Record<string, { fr: string; en: string }>> = {
+  gardien: { fr: "Encaisse et protège", en: "Takes hits and protects" },
+  pretre: { fr: "Soigne et relève", en: "Heals and revives" },
+  arcaniste: { fr: "Frappe de loin", en: "Strikes from afar" },
+  lame: { fr: "Frappe de près", en: "Strikes up close" },
+};
+
+export function classLine(id: string): string {
+  return CLASS_LINES[id]?.[currentLanguage()] ?? classRole(id);
+}

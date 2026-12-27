@@ -20,7 +20,7 @@ export class CrashBoundary extends Component<{ children: ReactNode }, { crashed:
     if (!this.state.crashed) return this.props.children;
     return (
       <div className="screen crash-screen" role="alert">
-        <div className="home-card crash-card">
+        <div className="crash-card">
           <h2>{t("crash.title")}</h2>
           <p>{t("crash.text")}</p>
           <button type="button" className="primary-button" onClick={() => location.reload()}>
