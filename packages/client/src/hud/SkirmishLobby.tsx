@@ -1,22 +1,57 @@
-// Lobby of the 3v3 format (see server/src/SkirmishRoom.ts): the camp, among the places bots still hold, the class among
-// those of the format with the abilities one starts with, and a "ready" button (the match starts when every player is
-// ready, or when the countdown ends).
-import { useEffect, type CSSProperties } from "react";
-import { SKIRMISH_DIFFICULTIES, SKIRMISH_TEAM_SIZE, SKILL_STEP, effectiveSkill, getClass, skirmishClasses, starterAbilities, type ClassId } from "@arena/shared";
+// Lobby of the 3v3 format (see server/src/SkirmishRoom.ts; mockup validated on 2026-12-27, maquettes/sources/lobby.js).
+// Three steps in reading order: the camp, the class, Ready. One sentence at the top says what to do now; the rest (team,
+// abilities, level of the bots) informs or can be set, but is not a step. The match starts when every player is ready,
+// or when the countdown ends.
+import { useEffect, useState } from "react";
+import { SKIRMISH_DIFFICULTIES, SKIRMISH_TEAM_SIZE, effectiveSkill, getAbility, skirmishClasses, starterAbilities, type ClassId } from "@arena/shared";
 import { audio } from "../audio/AudioManager";
-import { classIcon } from "../classIcons";
 import { UI_SOUNDS } from "../game/commonSounds";
 import { lobbyReady } from "../game/lobbyPriority";
-import { className, classRole, classSummary, currentLanguage, t } from "../i18n";
-import { useHudStore } from "../store";
+import { abilityDescription, abilityName, className, classLine, classSummary, t, type TextKey } from "../i18n";
+import { lobbyPicture } from "../pictures";
+import { useHudStore, type TeammateFrame } from "../store";
 import { IS_TOUCH } from "../touch";
-import { LobbyAbility } from "./ClassSelectScreen";
-import { ClassPortrait } from "./ClassPortrait";
+import { Bust, Standing } from "./lobby/Fighter";
+import { Hexagon, Plate, type Box } from "./lobby/Plate";
+import { Stage } from "./lobby/Stage";
 
 const CAMPS = [
-  { team: 0, name: "skirmish.dawn" },
-  { team: 1, name: "skirmish.dusk" },
+  { team: 0, name: "skirmish.dawn", kind: "dawn" },
+  { team: 1, name: "skirmish.dusk", kind: "dusk" },
 ] as const;
+// Seconds left under which the countdown turns red.
+const LATE = 10;
+
+const box = (left: number, top: number, width: number, height: number): Box => ({ left, top, width, height });
+
+// Places on the stage: computer, then phone.
+const PLACES = IS_TOUCH
+  ? {
+      feet: { sides: [628, 1004], self: 816, y: [540, 562], height: [330, 410] },
+      say: box(500, 18, 632, 0),
+      steps: [[112, 14], [112, 168], [1148, 590]],
+      camps: [box(112, 64, 136, 90), box(256, 64, 228, 90)],
+      row: (i: number, many: boolean) => (many ? box(112 + (i % 2) * 190, 220 + (i >> 1) * 106, 182, 99) : box(112, 220 + i * 133, 372, 125)),
+      mate: (i: number) => box(512 + i * 206, 572, 196, 80),
+      sheet: box(1148, 18, 446, 560),
+      go: box(1148, 642, 446, 104),
+    }
+  : {
+      feet: { sides: [566, 1012], self: 789, y: [712, 734], height: [430, 560] },
+      say: box(430, 26, 718, 0),
+      steps: [[40, 28], [40, 176], [1180, 742]],
+      camps: [box(40, 74, 138, 76), box(186, 74, 214, 76)],
+      row: (i: number, many: boolean) => (many ? box(40 + (i % 2) * 184, 222 + (i >> 1) * 106, 176, 98) : box(40, 222 + i * 132, 360, 122)),
+      mate: (i: number) => box(412 + i * 256, 762, 242, 76),
+      sheet: box(1180, 30, 380, 690),
+      go: box(1180, 786, 380, 88),
+    };
+
+const Check = () => (
+  <svg className="lb-check" viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M4.5 12.5l5 5 10-11" />
+  </svg>
+);
 
 export function SkirmishLobby() {
   const match = useHudStore((s) => s.match);
@@ -25,120 +60,205 @@ export function SkirmishLobby() {
   const leaveGame = useHudStore((s) => s.leaveGame);
   // Nothing in 3D here: the game may preload its models at once (see lobbyPriority).
   useEffect(() => lobbyReady(), []);
-  const self = teammates.find((mate) => mate.isSelf);
-  const team = match?.team ?? 0;
+  // The class was picked (even the one already proposed): the second step is done.
+  const [picked, setPicked] = useState(false);
+  const [shown, setShown] = useState(0);
+
+  const camp = match?.team ?? 0;
   const humans = match?.humans ?? [0, 0];
   const timeLeft = match?.timeLeft ?? 0;
+  const self = teammates.find((mate) => mate.isSelf);
+  const mates = teammates.filter((mate) => !mate.isSelf);
+  const classId = self?.classId || skirmishClasses(camp)[0];
   const ready = !!self?.ready;
+  const step = ready ? 0 : picked ? 3 : 2;
+  const classes = skirmishClasses(camp);
+  const abilities = starterAbilities(classId, camp);
+  const shownAbility = abilities[shown] ?? abilities[0];
   const click = () => audio.play(UI_SOUNDS.click);
+  const pickClass = (id: string) => {
+    audio.play(UI_SOUNDS.classSelect);
+    setPicked(true);
+    setShown(0);
+    if (id !== classId) actions?.selectClass(id as ClassId);
+  };
 
+  const [title, text] = saying({ timeLeft, ready, picked, name: className(classId), mates });
+  const backdrop = <div key={camp} className="lb-backdrop" style={{ backgroundImage: `url("${lobbyPicture(camp === 0 ? "dawn" : "dusk")}")` }} />;
   return (
-    <div className="screen lobby-screen themed-screen skirmish-lobby">
-      <header className="lobby-header">
-        <h1>{t("skirmish.title")}</h1>
-        <div className={`lobby-timer ${timeLeft <= 10 ? "lobby-timer-urgent" : ""}`}>
-          <span className="lobby-timer-label">{t("lobby.startsIn")}</span>
-          <strong className="lobby-countdown">{timeLeft} s</strong>
-        </div>
-        <p className="screen-hint">{t("skirmish.rules")}</p>
-      </header>
-      <div className="lobby-body">
-        <section className="skirmish-step" aria-labelledby="skirmish-camp">
-          <h2 id="skirmish-camp">{t("skirmish.pickCamp")}</h2>
-          <div className="skirmish-camps">
-            {CAMPS.map((camp) => {
-              const mine = camp.team === team;
-              const free = SKIRMISH_TEAM_SIZE - (humans[camp.team] ?? 0);
-              return (
-                <button
-                  key={camp.team}
-                  type="button"
-                  className={`skirmish-camp skirmish-camp-${camp.team} ${mine ? "skirmish-camp-mine" : ""}`}
-                  aria-pressed={mine}
-                  disabled={!mine && (free <= 0 || ready)}
-                  onClick={() => {
-                    if (mine) return;
-                    click();
-                    actions?.selectTeam(camp.team);
-                  }}
-                >
-                  <strong>{t(camp.name)}</strong>
-                  <span>{mine ? t("skirmish.yourCamp") : free <= 0 ? t("skirmish.campFull") : t(free === 1 ? "skirmish.place1" : "skirmish.placeN", { count: free })}</span>
-                </button>
-              );
-            })}
-          </div>
-        </section>
-        <section className="skirmish-step" aria-labelledby="skirmish-class">
-          <h2 id="skirmish-class">{t("skirmish.pickClass")}</h2>
-          <div className={`lobby-cards skirmish-cards lobby-cards-camp-${team}`} style={{ "--classes": skirmishClasses(team).length } as CSSProperties}>
-            {skirmishClasses(team).map((id) => {
-              const selected = self?.classId === id;
-              return (
-                <div key={id} className={`lobby-card ${selected ? "lobby-card-selected" : ""}`}>
-                  <button
-                    type="button"
-                    className="lobby-card-pick"
-                    aria-pressed={selected}
-                    disabled={ready}
-                    onClick={() => {
-                      audio.play(UI_SOUNDS.classSelect);
-                      actions?.selectClass(id as ClassId);
-                    }}
-                  >
-                    <ClassPortrait classId={id} camp={team} />
-                    <span className="lobby-card-title">
-                      <span className="lobby-card-emblem" aria-hidden="true" dangerouslySetInnerHTML={{ __html: classIcon(id) }} />
-                      <span className="class-name">{className(id)}</span>
-                      <span className="class-role">{classRole(id)}</span>
-                    </span>
-                  </button>
-                  {!IS_TOUCH && <p className="lobby-class-summary">{classSummary(id)}</p>}
-                  <p className="skirmish-starter">{t("skirmish.starter")}</p>
-                  <div className="lobby-abilities">
-                    {starterAbilities(id, team).map((abilityId, slot) => (
-                      <LobbyAbility key={abilityId} abilityId={abilityId} slot={slot} chain={[]} />
-                    ))}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </section>
-        <aside className="roster">
-          <h2>{t("lobby.yourTeam")}</h2>
-          <div className="roster-lines">
-            {teammates.map((mate) => (
-              <div key={mate.id} className={`roster-line ${mate.isSelf ? "roster-self" : ""}`}>
-                <span className="roster-name">
-                  {mate.name}
-                  {mate.isSelf && <span className="roster-tag">{t("lobby.you")}</span>}
-                  {mate.isBot && <span className="roster-tag roster-bot">{t("lobby.bot")}</span>}
-                  {!mate.isBot && mate.ready && <span className="roster-tag roster-leader">{t("skirmish.ready")}</span>}
-                </span>
-                <strong className="roster-class">{getClass(mate.classId) ? className(mate.classId) : ""}</strong>
-              </div>
-            ))}
-          </div>
-          <p className="screen-hint">{t("skirmish.hint")}</p>
-          <OpponentsLevel disabled={ready} />
-        </aside>
+    <Stage camp={camp} className="lb-lobby" backdrop={backdrop}>
+      {mates.slice(0, 2).map((mate, i) => (
+        <Standing key={mate.id} classId={mate.classId} camp={camp} x={PLACES.feet.sides[i]} y={PLACES.feet.y[0]} height={PLACES.feet.height[0]} />
+      ))}
+      <Standing classId={classId} camp={camp} x={PLACES.feet.self} y={PLACES.feet.y[1]} height={PLACES.feet.height[1]} front />
+
+      <div className="lb-say" style={PLACES.say} role="status">
+        <div className="lb-title">{title}</div>
+        <div>{text}</div>
       </div>
-      <button
-        type="button"
-        className={ready ? "secondary-button" : "primary-button"}
-        onClick={() => {
-          click();
-          actions?.setReady(!ready);
+
+      <Step number={1} now={step} ready={ready} label={t("skirmish.yourCamp")} />
+      {CAMPS.map(({ team, name, kind }) => {
+        const mine = team === camp;
+        const free = SKIRMISH_TEAM_SIZE - (humans[team] ?? 0);
+        return (
+          <Plate
+            key={team}
+            kind={kind}
+            camp={camp}
+            box={PLACES.camps[team]}
+            hot={mine}
+            className={ready ? "lb-locked" : ""}
+            button={{
+              "aria-pressed": mine,
+              disabled: ready || (!mine && free <= 0),
+              onClick: () => {
+                if (mine) return;
+                click();
+                setPicked(false);
+                setShown(0);
+                actions?.selectTeam(team);
+              },
+            }}
+          >
+            <span className="lb-camp">
+              <span className="lb-title">{t(name)}</span>
+              <span>{mine ? t("skirmish.campPicked") : free <= 0 ? t("skirmish.campFull") : t(free === 1 ? "skirmish.freeOne" : "skirmish.freeMany", { count: free })}</span>
+            </span>
+          </Plate>
+        );
+      })}
+
+      <Step number={2} now={step} ready={ready} label={t("skirmish.yourClass")} />
+      {classes.map((id, i) => {
+        const many = classes.length > 4;
+        const place = PLACES.row(i, many);
+        return (
+          <Plate
+            key={id}
+            kind="class"
+            camp={camp}
+            box={place}
+            hot={id === classId}
+            className={`${many ? "lb-row-mini" : ""}${ready ? " lb-locked" : ""}`}
+            picture={<Bust classId={id} camp={camp} width={many ? place.width * 0.86 : place.height * 1.55} height={place.height - 6} />}
+            button={{ "aria-pressed": id === classId, disabled: ready, onClick: () => pickClass(id) }}
+          >
+            <span className="lb-row">
+              <span className="lb-title">{className(id)}</span>
+              {!many && <span className="lb-row-line">{classLine(id)}</span>}
+            </span>
+          </Plate>
+        );
+      })}
+
+      <OpponentsLevel disabled={ready} />
+      {[mates[0], self, mates[1]].map((mate, i) => mate && <Mate key={mate.id} mate={mate} camp={camp} place={PLACES.mate(i)} />)}
+
+      <Plate kind="panel" camp={camp} box={PLACES.sheet} className="lb-sheet">
+        <div className="lb-sheet-head">
+          <div className="lb-title">{className(classId)}</div>
+          <div>{IS_TOUCH ? classLine(classId) : classSummary(classId)}</div>
+        </div>
+        {!IS_TOUCH && <div className="lb-sheet-abilities">{t("skirmish.abilities")}</div>}
+        <div className="lb-abilities">
+          {abilities.map((id, i) => (
+            <button key={id} type="button" className="lb-ability" aria-pressed={id === shownAbility} aria-label={abilityName(id)} onClick={() => setShown(i)}>
+              <Hexagon abilityId={id} camp={camp} hot={id === shownAbility} size={IS_TOUCH ? 100 : 78} />
+              {!IS_TOUCH && (
+                <span>
+                  {abilityName(id)}
+                  <small>{recharge(id)}</small>
+                </span>
+              )}
+            </button>
+          ))}
+        </div>
+        <div className="lb-ability-text">
+          {IS_TOUCH && (
+            <>
+              <div className="lb-ability-name">{abilityName(shownAbility)}</div>
+              <small>{recharge(shownAbility)}</small>
+            </>
+          )}
+          {abilityDescription(shownAbility)}
+        </div>
+      </Plate>
+
+      <Step number={3} now={step} ready={ready} label={t(ready ? "skirmish.stepWaiting" : "skirmish.stepFight")} />
+      <div className="lb-clock">
+        {t("skirmish.departure")} <b className={timeLeft <= LATE ? "lb-late" : ""}>{timeLeft} s</b>
+      </div>
+      <Plate
+        kind="button"
+        camp={camp}
+        box={PLACES.go}
+        className={`lb-go lb-title${ready ? " lb-go-off" : step === 3 ? " lb-go-now" : ""}`}
+        button={{
+          onClick: () => {
+            click();
+            setPicked(true);
+            actions?.setReady(!ready);
+          },
         }}
       >
-        {t(ready ? "skirmish.cancelReady" : "skirmish.ready")}
+        {t(ready ? "skirmish.change" : "skirmish.ready")}
+      </Plate>
+      <button type="button" className="lb-quit" onClick={leaveGame}>
+        {t("skirmish.leave")}
       </button>
-      {ready && <p className="screen-hint">{t("skirmish.waiting")}</p>}
-      <button className="link-button" onClick={leaveGame}>
-        {t("lobby.leave")}
-      </button>
+    </Stage>
+  );
+}
+
+const recharge = (abilityId: string) => {
+  const cooldown = getAbility(abilityId)?.cooldown ?? 0;
+  return cooldown > 0 ? t("ability.cooldownSec", { seconds: cooldown }) : t("skirmish.noCooldown");
+};
+
+// What to do now, or what one waits for.
+function saying({ timeLeft, ready, picked, name, mates }: { timeLeft: number; ready: boolean; picked: boolean; name: string; mates: TeammateFrame[] }): [string, string] {
+  if (timeLeft <= 0) return [t("skirmish.say.go"), t("skirmish.say.goText")];
+  if (ready) {
+    const waited = mates.find((mate) => !mate.isBot && !mate.ready);
+    return [t("skirmish.say.ready"), waited ? t("skirmish.say.waitingFor", { name: waited.name }) : t("skirmish.say.waiting")];
+  }
+  if (timeLeft <= LATE) return [t("skirmish.say.late"), t("skirmish.say.lateText", { name })];
+  if (picked) return [t("skirmish.say.picked", { name }), t("skirmish.say.pickedText")];
+  return [t("skirmish.pickClass"), t("skirmish.say.pickText")];
+}
+
+function Step({ number, now, ready, label }: { number: number; now: number; ready: boolean; label: string }) {
+  const done = ready || number < now;
+  const [left, top] = PLACES.steps[number - 1];
+  return (
+    <div className={`lb-step${number === now ? " lb-step-now" : ""}`} style={{ left, top }} aria-current={number === now ? "step" : undefined}>
+      <i>{done ? <Check /> : number}</i>
+      <b className="lb-title">{label}</b>
+      {done && <span className="sr-only">{t("skirmish.stepDone")}</span>}
     </div>
+  );
+}
+
+function Mate({ mate, camp, place }: { mate: TeammateFrame; camp: number; place: Box }) {
+  const done = mate.isBot || mate.ready;
+  const state: TextKey = done ? "skirmish.mateReady" : mate.isSelf ? "skirmish.yourTurn" : "skirmish.choosing";
+  return (
+    <Plate kind="bar" camp={camp} box={place} hot={mate.isSelf}>
+      <div className="lb-mate">
+        <div className={`lb-mate-name${mate.isSelf ? " lb-lit" : ""}`}>
+          <span>{mate.name}</span>
+          {!IS_TOUCH && <em>{t(mate.isSelf ? "skirmish.tagYou" : mate.isBot ? "skirmish.tagBot" : "skirmish.tagPlayer")}</em>}
+        </div>
+        <div>
+          {!IS_TOUCH && mate.classId && `${className(mate.classId)}, `}
+          <span className={done ? "lb-done" : ""}>
+            {done && <Check />}
+            {t(state)}
+          </span>
+        </div>
+      </div>
+    </Plate>
   );
 }
 
@@ -151,29 +271,32 @@ function OpponentsLevel({ disabled }: { disabled: boolean }) {
   const setDifficulty = useHudStore((s) => s.setSkirmishDifficulty);
   const effective = effectiveSkill(difficulty, skill);
   useEffect(() => actions?.setSkill(effective), [actions, effective]);
+  const pick = (level: (typeof SKIRMISH_DIFFICULTIES)[number]) => {
+    audio.play(UI_SOUNDS.click);
+    setDifficulty(level);
+  };
+  // Phone: one button, which goes through the levels.
+  if (IS_TOUCH) {
+    const next = SKIRMISH_DIFFICULTIES[(SKIRMISH_DIFFICULTIES.indexOf(difficulty) + 1) % SKIRMISH_DIFFICULTIES.length];
+    return (
+      <button type="button" className="lb-level" disabled={disabled} onClick={() => pick(next)}>
+        {t("skirmish.opponents")} <b>{t(`skirmish.level.${difficulty}`)}</b>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M9 5l7 7-7 7" />
+        </svg>
+      </button>
+    );
+  }
   return (
-    <div className="skirmish-level" role="group" aria-labelledby="skirmish-level">
-      <h3 id="skirmish-level">{t("skirmish.opponents")}</h3>
-      <div className="skirmish-level-choices">
+    <div className="lb-level" role="group" aria-labelledby="lb-level">
+      <span id="lb-level">{t("skirmish.opponentsLevel")}</span>
+      <div className="lb-level-choices">
         {SKIRMISH_DIFFICULTIES.map((level) => (
-          <button
-            key={level}
-            type="button"
-            className={`skirmish-level-choice${level === difficulty ? " skirmish-level-mine" : ""}`}
-            aria-pressed={level === difficulty}
-            disabled={disabled}
-            onClick={() => {
-              audio.play(UI_SOUNDS.click);
-              setDifficulty(level);
-            }}
-          >
+          <button key={level} type="button" aria-pressed={level === difficulty} disabled={disabled} onClick={() => pick(level)}>
             {t(`skirmish.level.${level}`)}
           </button>
         ))}
       </div>
-      <p className="skirmish-level-hint">
-        {difficulty === "auto" ? t("skirmish.level.autoHint", { level: (Math.round(skill / SKILL_STEP) / 2).toLocaleString(currentLanguage(), { maximumFractionDigits: 1 }) }) : t("skirmish.level.fixedHint")}
-      </p>
     </div>
   );
 }

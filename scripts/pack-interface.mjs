@@ -1,9 +1,9 @@
 // Pictures of the 3v3 interface, from those painted for the mockups (maquettes/sources/w3) to public/pictures, out of
-// git: faces/ (head of each character, square, for the round portraits of the fight), fighters/ (the whole character)
-// and abilities/ (painted icons). Then npm run deploy-assets publishes them.
+// git: faces/ (head of each character, square, for the round portraits of the fight), fighters/ (the whole character),
+// abilities/ (painted icons) and lobby/ (backdrops and materials). Then npm run deploy-assets publishes them.
 //
 //   node scripts/pack-interface.mjs
-import { copyFileSync, mkdirSync } from "node:fs";
+import { copyFileSync, mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import sharp from "sharp";
@@ -13,21 +13,19 @@ const FROM = path.join(ROOT, "maquettes/sources/w3");
 const TO = path.join(ROOT, "packages/client/public/pictures");
 const FACE_SIZE = 256;
 
-// Middle of the face in the picture and width of the square around it, for each camp (0: Dawn, 1: Dusk).
-const FACES = {
-  gardien: [[487, 420, 440], [565, 320, 430]],
-  pretre: [[574, 290, 430], [544, 420, 470]],
-  arcaniste: [[540, 370, 380], [580, 355, 380]],
-  lame: [[558, 400, 330], [560, 450, 360]],
-};
+// Where the face is in each picture, for each camp (0: Dawn, 1: Dusk).
+const FIGHTERS = JSON.parse(readFileSync(path.join(ROOT, "packages/client/src/hud/lobby/fighters.json"), "utf8"));
 const ABILITIES = [
   "attack", "batSwarm", "bite", "bloodMoon", "charge", "fireElementals", "firebolt", "frostNova", "guard", "heal", "holyShockwave",
   "iceWall", "lacerate", "lightStep", "parasol", "powerStrike", "shieldBash", "smite", "soar", "sunstroke", "thrust",
 ];
 
-for (const folder of ["faces", "fighters", "abilities"]) mkdirSync(path.join(TO, folder), { recursive: true });
-for (const [classId, camps] of Object.entries(FACES)) {
-  for (const [camp, [x, y, size]] of camps.entries()) {
+const LOBBY = { dawn: "fond-aube", dusk: "fond-crepuscule", nacre: "nacre", obsidian: "obsidian" };
+
+for (const folder of ["faces", "fighters", "abilities", "lobby"]) mkdirSync(path.join(TO, folder), { recursive: true });
+for (const [classId, { face, size: sizes }] of Object.entries(FIGHTERS)) {
+  for (const [camp, [x, y]] of face.entries()) {
+    const size = sizes[camp];
     const picture = path.join(FROM, `${classId[0]}${camp}.webp`);
     copyFileSync(picture, path.join(TO, "fighters", `${classId}-${camp}.webp`));
     await sharp(picture)
@@ -37,4 +35,5 @@ for (const [classId, camps] of Object.entries(FACES)) {
       .toFile(path.join(TO, "faces", `${classId}-${camp}.webp`));
   }
 }
+for (const [name, picture] of Object.entries(LOBBY)) copyFileSync(path.join(FROM, `${picture}.webp`), path.join(TO, "lobby", `${name}.webp`));
 for (const id of ABILITIES) copyFileSync(path.join(FROM, `i-${id}.webp`), path.join(TO, "abilities", `${id}.webp`));

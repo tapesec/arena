@@ -18,6 +18,7 @@
     "@babylonjs/materials": "^9.35.0",
     "@colyseus/sdk": "^0.18.9",
     "@fontsource/barlow": "^6.0.1",
+    "@fontsource/barlow-semi-condensed": "^6.0.1",
     "@fontsource/cinzel": "^5.3.0",
     "@fontsource/marcellus": "^6.0.0",
     "@sentry/browser": "11.16.0",

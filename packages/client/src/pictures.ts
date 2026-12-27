@@ -22,6 +22,11 @@ const abilityPath = (id: string) => `pictures/abilities/${id}.webp`;
 const PAINTED_CLASSES = new Set<string>(SKIRMISH_CLASSES);
 const PAINTED_ABILITIES = new Set(["attack", ...[0, 1].flatMap((camp) => skirmishClasses(camp).flatMap((id) => starterAbilities(id, camp)))]);
 
+// Lobby: the painted backdrop of each camp, and the material of its plates.
+const LOBBY = ["dawn", "dusk", "nacre", "obsidian"] as const;
+const lobbyPath = (name: string) => `pictures/lobby/${name}.webp`;
+export const lobbyPicture = (name: (typeof LOBBY)[number]) => assetUrl(lobbyPath(name));
+
 export const facePicture = (classId: string, camp: number) => (PAINTED_CLASSES.has(classId) ? assetUrl(facePath(classId, camp)) : undefined);
 export const fighterPicture = (classId: string, camp: number) => assetUrl(fighterPath(classId, camp));
 export const abilityPicture = (id: string) => (PAINTED_ABILITIES.has(id) ? assetUrl(abilityPath(id)) : undefined);
@@ -34,5 +39,5 @@ export const krakenPicture = () => assetUrl(KRAKEN);
 export function productionPictures(): string[] {
   const cards = Object.keys(CLASSES).flatMap((id) => [0, 1].flatMap((camp) => [cardPath(id, camp, false), cardPath(id, camp, true)]));
   const people = SKIRMISH_CLASSES.flatMap((id) => [0, 1].flatMap((camp) => [facePath(id, camp), fighterPath(id, camp)]));
-  return [...people, ...[...PAINTED_ABILITIES].map(abilityPath), ...ARENA.map(arenaPath), ...SITE.map((file) => `pictures/${file}`), KRAKEN, ...cards].sort();
+  return [...people, ...LOBBY.map(lobbyPath), ...[...PAINTED_ABILITIES].map(abilityPath), ...ARENA.map(arenaPath), ...SITE.map((file) => `pictures/${file}`), KRAKEN, ...cards].sort();
 }
