@@ -121,7 +121,8 @@ import { SpellLighting } from "./spellLighting";
 import { ARENA_SOUND_RECIPES, ArenaAudio } from "./arenaAudio";
 import type { SpellLight } from "./spellLights";
 import { errorText } from "../abilityStatus";
-import { abilityName, className, effectLabel, t, type TextKey } from "../i18n";
+import { abilityName, className, effectLabel, keyLabel, t, type TextKey } from "../i18n";
+import { keyBindings } from "../keyBindings";
 import { KeyboardInput, type KeyAction } from "./KeyboardInput";
 import { TouchJoystick, type StickVector } from "./TouchJoystick";
 import { IS_TOUCH } from "../touch";
@@ -1996,7 +1997,7 @@ export class Game {
     if (!best) return;
     this.setTarget(best);
     // La première fois, en combat : comment choisir soi-même sa cible.
-    if (this.matchState.phase === "fighting") useHudStore.getState().showHint("autoTarget", t(IS_TOUCH ? "hint.autoTargetTouch" : "hint.autoTarget"));
+    if (this.matchState.phase === "fighting") useHudStore.getState().showHint("autoTarget", t(IS_TOUCH ? "hint.autoTargetTouch" : "hint.autoTarget", { key: keyLabel(keyBindings().nextTarget) }));
   }
 
   // Vrai si rien chez le joueur n'empêche la compétence de partir (la cible mise à part).

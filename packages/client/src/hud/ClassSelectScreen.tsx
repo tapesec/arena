@@ -6,7 +6,7 @@ import { abilityColor, abilityIcon } from "../abilityBar";
 import { UI_SOUNDS } from "../game/commonSounds";
 import { Tutorial, tutorialSeen } from "../Tutorial";
 import { lobbyReady } from "../game/lobbyPriority";
-import { abilityName, className, classRole, classSummary, t } from "../i18n";
+import { abilityName, className, classRole, classSummary, slotLabel, t } from "../i18n";
 import { useHudStore } from "../store";
 import { AbilityTooltip } from "./AbilityTooltip";
 import { PositionBadge } from "./Hotbar";
@@ -182,14 +182,14 @@ export function LobbyAbility({ abilityId, slot, chain }: { abilityId: string; sl
       className={`slot lobby-ability ${ability.ultimate ? "lobby-ability-ultimate" : ""}`}
       style={{ color: abilityColor(abilityId) }}
       tabIndex={0}
-      aria-label={`${(slot + 1) % 10} · ${abilityName(abilityId)}${ability.ultimate ? ` · ${t("lobby.ultimate")}` : ""}`}
+      aria-label={`${slotLabel(slot)} · ${abilityName(abilityId)}${ability.ultimate ? ` · ${t("lobby.ultimate")}` : ""}`}
       onMouseEnter={() => setShown(true)}
       onMouseLeave={() => setShown(false)}
       onFocus={() => setShown(true)}
       onBlur={() => setShown(false)}
     >
       <span className="slot-icon" dangerouslySetInnerHTML={{ __html: abilityIcon(abilityId) ?? "" }} />
-      <span className="slot-key">{(slot + 1) % 10}</span>
+      <span className="slot-key">{slotLabel(slot)}</span>
       {ability.ultimate && <span className="lobby-ultimate-star" aria-hidden="true">★</span>}
       {ability.position && <PositionBadge position={ability.position} wrong={false} />}
       {shown && <AbilityTooltip ability={ability} tag={ability.ultimate ? t("lobby.ultimate") : undefined} chain={chain} />}

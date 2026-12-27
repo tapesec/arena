@@ -3,6 +3,7 @@ import { MUSIC } from "./game/commonSounds";
 import { gameCharacterFiles } from "./game/gameAppearances";
 import { GROUND_TEXTURES } from "./game/environment";
 import { MIXAMO_ANIMATIONS } from "./game/mixamo";
+import { saluteClips } from "./hud/lobby/salutes";
 import { MATCH_MAP, SKIRMISH_MAP, TRAINING_MAP } from "@arena/shared";
 import { mapDecorLibraries, mapDecorPath, mapGroundTextures } from "./mapAssets";
 import { AMBIENCE_FILES } from "./ambienceFiles";
@@ -16,7 +17,7 @@ import { KRAKEN_FILE } from "./game/bossModel";
 // scripts/deploy-assets.ts, qui n'envoie en production que ces fichiers (les animations Mixamo non attribuées à une
 // classe, les modèles des pages de développement… restent sur le poste).
 export function productionModels(): string[] {
-  const animations = usedAnimations();
+  const animations = new Set([...usedAnimations(), ...saluteClips()]);
   const paths = new Set<string>();
   // The maps (the arena and the tutorial's): their decor libraries (reduced to each map's own pieces, see
   // scripts/build-map-decor.ts) and the textures of their ground paint.

@@ -88,7 +88,15 @@ Refaite le 2026-12-27 d'après des maquettes validées (retirées depuis) ; le 8
 
 - **Accueil** : un vrai combat filmé dans l'arène, sans interface ni son, derrière le titre ; un pseudo et un seul bouton, « Jouer ».
 - **Salle d'attente** : trois étapes guidées (camp, classe, Prêt), une phrase qui dit quoi faire maintenant, son équipe au
-  milieu, compétences en hexagone ; nacre pour l'Aube, obsidienne pour le Crépuscule.
+  milieu, compétences en hexagone ; nacre pour l'Aube, obsidienne pour le Crépuscule. Les personnages y sont en 3D, au
+  repos, et font **un geste quand on choisit leur classe** (un par classe et par camp : `hud/lobby/salutes.ts`) : le Gardien
+  de l'Aube se frappe la poitrine, celui du Crépuscule défie, bras ouverts ; le Prêtre de l'Aube bénit, celui du Crépuscule danse
+  sous sa lune ; l'Arcaniste de l'Aube appelle ses planètes, celle du Crépuscule flotte ; la Lame de l'Aube ouvre ses deux
+  ombrelles, celle du Crépuscule danse avec ses sabres. Sur téléphone, seul le sien est en 3D (mémoire), ses alliés sont des images.
+- **Chargement** : les deux camps face à face, chaque joueur avec sa barre ; le sien à gauche avec les portraits, les
+  adversaires par leur nom seulement (le serveur ne donne pas encore leur classe).
+- **Réglages** (accueil, ordinateur seulement) : touches des quatre compétences, de l'attaque automatique, du ciblage le plus
+  proche et de la roue des ordres (celle-ci ne sert qu'en 8v8). Gardées par le navigateur (`keyBindings.ts`).
 - **Combat**, style Éclipse : portraits ronds, barre ronde, score des manches en haut. Pas de journal des éliminations, pas
   d'annonce du dernier survivant.
 - **Élimination** : le portrait du vaincu se fend et s'éteint, avec qui l'a tué et avec quoi.
@@ -97,7 +105,7 @@ Refaite le 2026-12-27 d'après des maquettes validées (retirées depuis) ; le 8
 - **Fin de partie** : manches gagnées et perdues, puis pour les six joueurs éliminations, dégâts infligés et subis, soins reçus.
   Tout est sur les côtés, le centre de l'arène reste libre. L'XP gagnée n'y est pas encore.
 - **Infobulle d'une compétence** au doigt : dans la salle d'attente et avant le combat seulement, jamais pendant.
-- **Chargement** : dès l'accueil, une fois la vidéo lancée, l'arène se prépare en arrière-plan (fichiers, carte, shaders ; voir
+- **Préparation** : dès l'accueil, une fois la vidéo lancée, l'arène se prépare en arrière-plan (fichiers, carte, shaders ; voir
   `game/arenaKit.ts`).
 
 ## Salle d'attente

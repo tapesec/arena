@@ -37,6 +37,7 @@ import {
 import { spreadArms } from "./armSpread";
 import { twistWrists } from "./wristTwist";
 import { HAIR_SWAYS, mountHairSway } from "./hairSway";
+import { levelFeet } from "./levelFeet";
 import { LOOK_UPS, lookUp } from "./lookUp";
 import { getClass } from "@arena/shared";
 import { CAST_LOOP, playedAnimations, relaxedAnimations } from "./CharacterAnimator";
@@ -1090,6 +1091,8 @@ export class CharacterAssets {
     // A left-handed character casts and throws with its right hand.
     const leftHanded = LEFT_HANDED.has(model);
     if (leftHanded) mirrorClips(this.scene, animations, bones, appearance.model);
+    // Its soles flat on the ground.
+    levelFeet(this.scene, animations, bones, model);
     // Its face and chest turned up towards the game's camera (before the touch-ups: made on what is shown).
     if (!monster) lookUp(this.scene, animations, bones, relaxedAnimations(set.idle), LOOK_UPS[model]);
     // A staff taller than itself, carried away from its body.

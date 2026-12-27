@@ -35,6 +35,18 @@
 | DA des personnages, planches dans `~/devProject/tripo-out/` | `direction-artistique.md` |
 | Mise en ligne, assets, mesure des performances 3v3 contre 8v8 | `deploy/README.md` |
 
+## En cours : branche `lobby-vivant` (2026-12-27)
+
+- Fait : personnages du lobby en 3D (repos et geste au choix), pieds à plat (en combat aussi), écran de
+  chargement du 3v3, page Réglages (touches), images des personnages refaites (anciennes dans `interface-3v3/avant-pieds/`).
+- Assets publiés le 2026-12-27 (`deploy-assets` et bucket de développement), manifeste dans la même PR ; 190 tests client.
+- Visage du Gardien de l'Aube repeint (`scripts/paint-guardian-face.mjs`) : mèches, sourcils foncés, yeux plus grands, nez adouci.
+- Personnages du lobby vus **tout blancs une fois** : table des matériaux de Babylon vide (image reproduite en la vidant), contrôlée et refaite depuis
+  (`Heroes.makeTable`). Ce qui l'a vidée n'est pas connu ; le moteur du combat n'a pas ce contrôle.
+- **À surveiller** : une erreur de shader (`halfAxis` non déclaré, `game/halfLight.ts`) vue une fois au chargement en développement, pas revue dans
+  les parties relancées ensuite ; Babylon se rabat seul sur une version plus simple. Cause non trouvée.
+- Rien n'a été essayé sur un vrai téléphone.
+
 ## Dernière session (2026-12-27)
 
 - **Interface du 3v3 refaite dans le jeu**, d'après les maquettes validées (combat, élimination, mort, résultat, fin, salle d'attente,

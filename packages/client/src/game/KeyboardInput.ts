@@ -1,4 +1,5 @@
 import { NO_INPUT, type MoveInput } from "@arena/shared";
+import { boundAction } from "../keyBindings";
 import { useHudStore } from "../store";
 
 // event.code désigne la touche physique, indépendamment de la disposition :
@@ -29,16 +30,15 @@ export type KeyAction =
   | `group${number}`
   | `slot${number}`;
 
+// The other keys (abilities 1 to 4, auto attack, next target, order wheel) are the player's choice: see keyBindings.ts.
 const ACTION_BINDINGS: Record<string, KeyAction> = {
-  Tab: "nextTarget",
   Escape: "clearTarget",
-  KeyR: "toggleAttack",
   KeyV: "resetCamera",
   F1: "targetSelf",
   // F2 à F8 : membres du groupe, dans l'ordre de la fenêtre de groupe.
   ...Object.fromEntries([2, 3, 4, 5, 6, 7, 8].map((n) => [`F${n}`, `group${n - 1}` as KeyAction])),
   // Rangée des chiffres (touches &, é, "… sur un clavier AZERTY) : barre de compétences, 0 pour la dixième.
-  ...Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => [`Digit${n}`, `slot${n}` as KeyAction])),
+  ...Object.fromEntries([5, 6, 7, 8, 9].map((n) => [`Digit${n}`, `slot${n}` as KeyAction])),
   Digit0: "slot10",
 };
 
@@ -64,14 +64,17 @@ export class KeyboardInput {
   }
 
   private handleKeyDown = (event: KeyboardEvent) => {
-    // Partie finie : le clavier sert aux boutons de l'écran de fin (Tab, Entrée), plus au personnage.
-    if (useHudStore.getState().match?.phase === "ended") return;
-    const action = ACTION_BINDINGS[event.code];
+    // Partie finie, ou salle d'attente : le clavier sert aux boutons de l'écran (Tab, Entrée), plus au personnage.
+    const phase = useHudStore.getState().match?.phase;
+    if (phase === "ended" || (phase === "classSelect" && !useHudStore.getState().tutorialOpen)) return;
+    const bound = boundAction(event.code);
+    // (The wheel listens to its own key, see OrderWheel.)
+    const action = bound === "orderWheel" ? undefined : (bound ?? ACTION_BINDINGS[event.code]);
     // Didacticiel ouvert : flèches, Échap et Entrée sont à lui, le personnage ne bouge plus. Les touches du jeu restent
     // retenues pour le navigateur (Tab ne sort pas du didacticiel, F5 ne recharge pas la page…). Les relâchements de
     // touche passent toujours (handleKeyUp) : rien ne reste enfoncé.
     if (useHudStore.getState().tutorialOpen) {
-      if (action && event.key !== "Escape") event.preventDefault();
+      if ((action || bound) && event.key !== "Escape") event.preventDefault();
       return;
     }
     if (action) {
@@ -80,6 +83,8 @@ export class KeyboardInput {
       if (!event.repeat) this.onAction(action);
       return;
     }
+    // Space and Tab do something in a page (Tab even when it is no key of the game any more).
+    if (bound || event.code === "Tab") event.preventDefault();
     if (event.repeat) return;
     this.setMove(event.code, true);
   };
