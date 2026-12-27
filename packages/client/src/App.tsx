@@ -37,6 +37,8 @@ async function warmUp(prefetch: () => Promise<void>) {
   // The pictures of the lobby and of the fight, light: first.
   preloadLobbyPictures();
   preloadFightPictures();
+  // (Play was pressed meanwhile: the match loads what it needs.)
+  if (useHudStore.getState().inGame) return;
   await prefetch();
   if (!import.meta.env.PROD) return;
   const { warmArena } = await loadGameCanvas();

@@ -87,6 +87,10 @@
 .lb-fighter { max-width: none; pointer-events: none; filter: brightness(0.74) saturate(0.85); }
 .lb-fighter-front { filter: drop-shadow(0 0 26px rgba(var(--glow), 0.5)); }
 .lb-heroes { pointer-events: none; }
+.lb-heroes canvas { display: block; width: 100%; height: 100%; }
+.lb-heroes-on { animation: lb-in 0.25s ease-out; }
+.lb-awaited { translate: -50% -50%; pointer-events: none; font-size: 19px; color: var(--on-sky); text-shadow: var(--sky-shadow); white-space: nowrap; animation: lb-in 0.25s ease-out 0.35s backwards; }
+.lb-awaited-front { font-size: 26px; }
 .lb-bust { position: absolute; right: 3px; top: 3px; background-repeat: no-repeat; -webkit-mask: linear-gradient(90deg, transparent 12%, #000 62%); mask: linear-gradient(90deg, transparent 12%, #000 62%); transition: filter 0.25s; }
 [data-camp="0"] .lb-bust { filter: saturate(0.6) opacity(0.72); }
 [data-camp="1"] .lb-bust { filter: brightness(0.5) saturate(0.5); }

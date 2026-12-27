@@ -40,6 +40,7 @@ export const en = {
   "skirmish.dawn": "Dawn",
   "skirmish.dusk": "Dusk",
   "skirmish.campFull": "Full",
+  "skirmish.loadingCharacter": "Loading…",
   "skirmish.ready": "Ready",
   "skirmish.opponents": "Opposing bots",
   "skirmish.level.auto": "Auto",

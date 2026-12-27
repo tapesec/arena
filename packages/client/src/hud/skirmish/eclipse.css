@@ -169,6 +169,9 @@ html.touch .ec-shade {
 .ec-fighter .ec-effects { position: absolute; bottom: calc(100% + var(--u) * 14); left: 0; }
 .ec-fighter.ec-self .ec-effects { left: auto; right: 0; flex-direction: row-reverse; }
 .eclipse .aura-box { border-radius: 50%; overflow: hidden; }
+/* A disc on the edge of the round icon. */
+.eclipse .aura-count { right: -4px; bottom: -4px; box-sizing: border-box; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px; background: #17110d; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.55); font-size: 13px; line-height: 18px; text-align: center; text-shadow: none; }
+.eclipse .aura-size-frameBuff .aura-count { min-width: 14px; height: 14px; padding: 0 3px; font-size: 11px; line-height: 14px; }
 /* On a phone, icons in proportion with the portraits. */
 html.touch .eclipse .aura-size-affliction .aura-box { width: calc(var(--u) * 48); height: calc(var(--u) * 48); }
 html.touch .eclipse .aura-size-frameBuff .aura-box { width: calc(var(--u) * 30); height: calc(var(--u) * 30); }

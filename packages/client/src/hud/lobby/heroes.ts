@@ -17,12 +17,29 @@ import { IS_TOUCH } from "../../touch";
 import { SALUTES, saluteLength, shareAt, type Salute } from "./salutes";
 
 // The characters of the lobby in 3D, alive: at rest, and a salute once when the player picks theirs. Drawn on a
-// transparent canvas over the painted backdrop, lit as the pictures they replace (see Fighter.tsx, shown meanwhile).
+// transparent canvas over the painted backdrop, lit as the pictures they replace (see Fighter.tsx, shown where they do not come).
 
 // Metres to pixels of the stage for a character drawn at its usual size, as in the pictures (1050 px standing).
 const PIXELS = 336 / 1050;
 const FOV = 0.4;
 const FADE = 0.25;
+
+// Lighter and lighter, for a graphics card that does not keep up (seen on the images a second): fewer pixels, then
+// half the images; below that, the pictures. Kept for the next lobbies of the page.
+const LEVELS = [
+  { density: 2, shadows: 2048, gap: 12 },
+  { density: 1, shadows: 1024, gap: 12 },
+  { density: 0.75, shadows: 512, gap: 28 },
+];
+const KEEPS_UP = 45;
+const GIVES_UP = 20;
+// Images a second are judged over this long (milliseconds), once every character is there.
+const JUDGED = 1500;
+let level = 0;
+// Images a second before fewer pixels: no better after, the browser holds them back (battery saver, 30 a second), not
+// the graphics card. The pixels are given back, and nothing is judged any more.
+let before = 0;
+let held = false;
 
 type Beam = [direction: [number, number, number], intensity: number, color: string];
 // Chiaroscuro, by camp (0: Dawn, 1: Dusk).
@@ -67,14 +84,15 @@ export class Heroes {
   private wanted: string[] = [];
   private disposed = false;
 
-  // width, height: of the canvas, in pixels of the stage. onReady: these characters are drawn (keys: see keyOf).
+  // width, height: of the canvas, in pixels of the stage. onChange: who is drawn, and who will not be (keys: see keyOf).
   constructor(
     private canvas: HTMLCanvasElement,
     private camp: number,
     private width: number,
     private height: number,
-    private onReady: (keys: string[]) => void,
+    private onChange: (ready: string[], missing: string[]) => void,
   ) {
+    if (level >= LEVELS.length) throw new Error("Too slow for characters in 3D");
     this.engine = new Engine(canvas, true, { alpha: true, premultipliedAlpha: true, stencil: true });
     decodeImagesOffThread(this.engine);
     if (IS_TOUCH) this.engine.getCaps().maxTextureSize = 1024;
@@ -104,7 +122,7 @@ export class Heroes {
     fill.groundColor = Color3.FromHexString(light.fill[2]);
     scene.imageProcessingConfiguration.contrast = light.contrast;
     scene.imageProcessingConfiguration.exposure = light.exposure;
-    this.shadows = new ShadowGenerator(IS_TOUCH ? 1024 : 2048, key);
+    this.shadows = new ShadowGenerator(shadowSize(), key);
     this.shadows.usePercentageCloserFiltering = true;
     this.shadows.bias = 0.004;
     this.shadows.normalBias = 0.02;
@@ -133,8 +151,42 @@ export class Heroes {
 
   // Size of a pixel of the stage on the screen (see Stage.tsx), for a sharp picture.
   resize(scale: number) {
-    const density = scale * Math.min(devicePixelRatio || 1, 2);
+    this.scale = scale;
+    if (level >= LEVELS.length) return;
+    // (The canvas comes out empty: drawn at once.)
+    this.redraw = true;
+    const density = scale * Math.min(devicePixelRatio || 1, LEVELS[level].density);
     this.engine.setSize(Math.round(this.width * density), Math.round(this.height * density));
+  }
+
+  private scale = 1;
+
+  // Images counted, and since when (null: not judged for now).
+  private judged: { images: number; since: number } | null = null;
+  private judge(now: number, gap: number) {
+    // Still loading, or back from another tab.
+    if (held || gap > 1000 || this.lost || !this.wanted.length || this.wanted.some((key) => !this.ready.has(key) && !this.missing.has(key))) return void (this.judged = null);
+    if (!this.judged) return void (this.judged = { images: 0, since: now });
+    this.judged.images++;
+    const time = now - this.judged.since;
+    if (time < JUDGED) return;
+    const rate = (this.judged.images * 1000) / time;
+    this.judged = null;
+    if (rate >= (level === LEVELS.length - 1 ? GIVES_UP : KEEPS_UP)) return void (before = 0);
+    const capped = (r: number) => r > 27 && r < 33;
+    // (On an ordinary screen the first step has as many pixels: it says nothing.)
+    if (level === 1 && devicePixelRatio > 1 && capped(rate) && capped(before)) {
+      held = true;
+      level = 0;
+    } else level++;
+    before = rate;
+    if (level < LEVELS.length) {
+      this.shadows.mapSize = shadowSize();
+      this.resize(this.scale);
+    } else {
+      this.engine.stopRenderLoop();
+      this.lose(true);
+    }
   }
 
   // Who stands where. A character stays when only its place changes.
@@ -177,9 +229,10 @@ export class Heroes {
 
   private async add(key: string, place: Place) {
     const { classId } = place;
+    this.missing.delete(key);
     const salute = SALUTES[classId]?.[this.camp];
     const look = gameCharacter(classId, this.camp);
-    if (!salute || !look) return;
+    if (!salute || !look) return this.miss(key);
     const parent = new TransformNode(key, this.scene);
     // Out of sight until it is ready: it would show its bare pose.
     parent.position.y = -1000;
@@ -187,11 +240,12 @@ export class Heroes {
     const idleName = salute.idle ?? stance;
     const clips = new Set([stance, idleName, salute.clip]);
     const model = await this.table.then(() => this.assets.create(classId, parent, clips, look)).catch((error: unknown) => {
-      // The picture stays.
+      // Its picture instead.
       console.warn(`Lobby character ${classId}`, error);
       return null;
     });
     const idle = model?.animations.get(idleName);
+    if (!model || !idle) this.miss(key);
     if (!model || !idle || this.disposed || !this.wanted.includes(key) || this.heroes.has(key)) {
       model?.dispose();
       parent.dispose();
@@ -224,14 +278,21 @@ export class Heroes {
   }
 
   private ready = new Set<string>();
+  private missing = new Set<string>();
+  private miss(key: string) {
+    if (this.disposed) return;
+    this.missing.add(key);
+    this.tell();
+  }
   private lost = false;
   private lose(lost: boolean) {
-    if (this.disposed) return;
+    if (this.disposed || (!lost && level >= LEVELS.length)) return;
     this.lost = lost;
     this.tell();
   }
   private tell() {
-    this.onReady(this.lost ? [] : this.wanted.filter((key) => this.ready.has(key)));
+    if (this.lost) this.onChange([], this.wanted);
+    else this.onChange(this.wanted.filter((key) => this.ready.has(key)), this.wanted.filter((key) => this.missing.has(key)));
   }
 
   private remove(key: string, hero: Hero) {
@@ -267,8 +328,19 @@ export class Heroes {
     return clip ? (((salute.to ?? 1) - (salute.from ?? 0)) * (clip.to - clip.from)) / fps / (salute.speed ?? 1) : 0;
   }
 
+  // Of the last image of the page, and of the last one drawn.
+  private seenAt = 0;
+  private drawnAt = 0;
+  private redraw = false;
   private draw() {
-    const dt = Math.min(0.1, this.engine.getDeltaTime() / 1000);
+    const now = performance.now();
+    this.judge(now, now - this.seenAt);
+    this.seenAt = now;
+    // (No more than about 60 images a second, on a screen that shows 120.)
+    if (!this.redraw && now - this.drawnAt < LEVELS[Math.min(level, LEVELS.length - 1)].gap) return;
+    const dt = Math.min(0.1, (now - this.drawnAt) / 1000);
+    this.drawnAt = now;
+    this.redraw = false;
     for (const hero of this.heroes.values()) {
       const { salute, model, idle } = hero;
       const clip = model.animations.get(salute.clip);
@@ -320,4 +392,5 @@ export class Heroes {
   }
 }
 
+const shadowSize = () => Math.min(LEVELS[level].shadows, IS_TOUCH ? 1024 : 2048);
 const smooth = (x: number) => x * x * (3 - 2 * x);

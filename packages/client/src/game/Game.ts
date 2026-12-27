@@ -143,6 +143,7 @@ import {
 } from "./targeting";
 import { CharacterAssets } from "./characterAssets";
 import { LoadingTracker } from "./loading";
+import { prefetchFromLobby, stopArenaPrefetch } from "./arenaPrefetch";
 import { lobbyReady, waitForLobby } from "./lobbyPriority";
 import { prefetchArenaDecor } from "./arenaPrefetch";
 import { TrainingWaypoints } from "./trainingWaypoints";
@@ -475,7 +476,12 @@ export class Game {
     // aussi les personnages des joueurs déjà connus (bots, coéquipiers), qui passent par les mêmes fichiers. L'attente
     // compte dans le chargement : la barre n'atteint pas 100 % avant que le reste soit lancé (le serveur croirait sinon
     // que le joueur a fini).
-    const lobbyFirst = waitForLobby(LOBBY_PRIORITY_MAX_MS).then(() => this.arenaTurn());
+    const lobbyFirst = waitForLobby(LOBBY_PRIORITY_MAX_MS).then(async () => {
+      if (this.skirmish && !this.disposed && this.matchState.phase === "classSelect") void prefetchFromLobby();
+      await this.arenaTurn();
+      // (A game already left must not stop the download of the home screen, or of the next lobby.)
+      if (this.skirmish && !this.disposed) stopArenaPrefetch();
+    });
     this.characterAssets = kit.assets;
     this.characterAssets.gate = lobbyFirst;
     void this.loading.track(
@@ -2083,8 +2089,11 @@ export class Game {
         const go =
           this.disposed ||
           (!!state.phase && state.phase !== "classSelect") ||
+          // (3v3: only then. Parsing the arena froze the lobby for 2 s on a fast computer, 8 s on a slow one, right after
+          // a pick; its files are downloaded meanwhile, see arenaPrefetch.)
+          (!this.skirmish && (
           (state.phaseTimeLeft ?? Infinity) <= ARENA_LATEST_SECONDS ||
-          (chosenAt !== null && now - chosenAt >= ARENA_AFTER_CHOICE_MS);
+          (chosenAt !== null && now - chosenAt >= ARENA_AFTER_CHOICE_MS)));
         if (!go) return;
         clearInterval(timer);
         resolve();
