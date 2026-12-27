@@ -1,6 +1,6 @@
 // Pictures of the 3v3 interface, from those painted for the mockups (maquettes/sources/w3) to public/pictures, out of
 // git: faces/ (head of each character, square, for the round portraits of the fight), fighters/ (the whole character),
-// abilities/ (painted icons) and lobby/ (backdrops and materials). Then npm run deploy-assets publishes them.
+// abilities/ (painted icons, lobby/ (backdrops and materials) and home/ (the film and its poster). Then npm run deploy-assets publishes them.
 //
 //   node scripts/pack-interface.mjs
 import { copyFileSync, mkdirSync, readFileSync } from "node:fs";
@@ -22,7 +22,7 @@ const ABILITIES = [
 
 const LOBBY = { dawn: "fond-aube", dusk: "fond-crepuscule", nacre: "nacre", obsidian: "obsidian" };
 
-for (const folder of ["faces", "fighters", "abilities", "lobby"]) mkdirSync(path.join(TO, folder), { recursive: true });
+for (const folder of ["faces", "fighters", "abilities", "lobby", "home"]) mkdirSync(path.join(TO, folder), { recursive: true });
 for (const [classId, { face, size: sizes }] of Object.entries(FIGHTERS)) {
   for (const [camp, [x, y]] of face.entries()) {
     const size = sizes[camp];
@@ -36,4 +36,6 @@ for (const [classId, { face, size: sizes }] of Object.entries(FIGHTERS)) {
   }
 }
 for (const [name, picture] of Object.entries(LOBBY)) copyFileSync(path.join(FROM, `${picture}.webp`), path.join(TO, "lobby", `${name}.webp`));
+copyFileSync(path.join(FROM, "accueil-affiche.webp"), path.join(TO, "home/fight.webp"));
+copyFileSync(path.join(ROOT, "maquettes/accueil-combat.mp4"), path.join(TO, "home/fight.mp4"));
 for (const id of ABILITIES) copyFileSync(path.join(FROM, `i-${id}.webp`), path.join(TO, "abilities", `${id}.webp`));

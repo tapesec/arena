@@ -13,10 +13,22 @@ const fit = () => Math.min(window.innerWidth / STAGE.width, window.innerHeight /
 export function Stage({ camp, className = "", backdrop, children }: { camp: number; className?: string; backdrop: ReactNode; children: ReactNode }) {
   const [scale, setScale] = useState(fit);
   useEffect(() => {
-    const resize = () => setScale(fit());
+    let width = window.innerWidth;
+    const resize = () => {
+      // The keyboard of a phone only takes height: the page keeps its size behind it.
+      if (document.activeElement instanceof HTMLInputElement && window.innerWidth === width) return;
+      width = window.innerWidth;
+      setScale(fit());
+    };
+    // Back to the whole height once the keyboard is gone.
+    const later = () => setTimeout(resize, 300);
     resize();
     window.addEventListener("resize", resize);
-    return () => window.removeEventListener("resize", resize);
+    window.addEventListener("focusout", later);
+    return () => {
+      window.removeEventListener("resize", resize);
+      window.removeEventListener("focusout", later);
+    };
   }, []);
   const materials = { "--nacre": `url("${lobbyPicture("nacre")}")`, "--obsidian": `url("${lobbyPicture("obsidian")}")` } as CSSProperties;
   return (

@@ -9,9 +9,11 @@ export const en = {
   "home.name": "Player name",
   "home.nameHint": "Letters, digits and @ · {max} characters max",
   // The 3v3 format (lobby, rounds, experience).
-  "home.skirmish": "3v3 Arena",
+  "home.play": "Play",
   "home.mapFailed": "The map could not be downloaded. Check your connection and try again.",
-  "home.xp": "Experience: {xp} XP",
+  "home.xp": "{xp} XP",
+  "home.filmPlay": "Play the background video",
+  "home.filmPause": "Pause the background video",
   "skirmish.pickClass": "Pick your class",
   "skirmish.dawn": "Dawn",
   "skirmish.dusk": "Dusk",

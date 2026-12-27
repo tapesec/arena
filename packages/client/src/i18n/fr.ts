@@ -9,9 +9,11 @@ export const fr: Record<TextKey, string> = {
   "home.name": "Pseudo",
   "home.nameHint": "Lettres, chiffres et @ · {max} caractères au plus",
   // The 3v3 format (lobby, rounds, experience).
-  "home.skirmish": "Arène 3v3",
+  "home.play": "Jouer",
   "home.mapFailed": "Le téléchargement de la carte a échoué. Vérifiez votre connexion et réessayez.",
-  "home.xp": "Expérience\u00a0: {xp} XP",
+  "home.xp": "{xp} XP",
+  "home.filmPlay": "Lancer la vidéo de fond",
+  "home.filmPause": "Mettre la vidéo de fond en pause",
   "skirmish.pickClass": "Choisissez votre classe",
   "skirmish.dawn": "L'Aube",
   "skirmish.dusk": "Le Crépuscule",

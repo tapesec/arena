@@ -8,7 +8,7 @@ import { audio } from "../audio/AudioManager";
 import { UI_SOUNDS } from "../game/commonSounds";
 import { lobbyReady } from "../game/lobbyPriority";
 import { abilityDescription, abilityName, className, classLine, classSummary, t, type TextKey } from "../i18n";
-import { lobbyPicture } from "../pictures";
+import { lobbyPicture, preloadFightPictures } from "../pictures";
 import { useHudStore, type TeammateFrame } from "../store";
 import { IS_TOUCH } from "../touch";
 import { Bust, Standing } from "./lobby/Fighter";
@@ -59,7 +59,10 @@ export function SkirmishLobby() {
   const actions = useHudStore((s) => s.actions);
   const leaveGame = useHudStore((s) => s.leaveGame);
   // Nothing in 3D here: the game may preload its models at once (see lobbyPriority).
-  useEffect(() => lobbyReady(), []);
+  useEffect(() => {
+    lobbyReady();
+    preloadFightPictures();
+  }, []);
   // The class was picked (even the one already proposed): the second step is done.
   const [picked, setPicked] = useState(false);
   const [shown, setShown] = useState(0);

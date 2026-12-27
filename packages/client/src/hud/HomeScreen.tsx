@@ -1,16 +1,24 @@
-// Home screen: nickname, language, the button of the 3v3 arena, credits (and the links to the tools in development).
+// Home screen (mockup validated on 2026-12-27): a real fight filmed in the 3v3 arena behind the title, the nickname and
+// the button that joins a 3v3 match; language, credits (and the links to the tools in development).
 // The 8v8 battle and its tutorial are no longer offered here (decided on 2026-12-24): an invite link still joins its 8v8
 // match, and in development ?8v8 and ?tutorial open them.
 import { currentVisitor, measureRefused, refuseMeasure } from "../visitor";
 import { homeClicked, homeHidden, homeShown } from "../homeEvents";
 import { useEffect, useState } from "react";
-import { enterMobileFullscreen } from "../touch";
 import { NAME_MAX_LENGTH, cleanName } from "@arena/shared";
 import { audio } from "../audio/AudioManager";
 import { LanguageMenu } from "../LanguageMenu";
 import { UI_SOUNDS } from "../game/commonSounds";
 import { quote, t } from "../i18n";
 import { useHudStore } from "../store";
+import { IS_TOUCH, enterMobileFullscreen } from "../touch";
+import { FilmButton, HomeFilm, useHomeFilm } from "./lobby/HomeFilm";
+import { Plate } from "./lobby/Plate";
+import { Stage } from "./lobby/Stage";
+
+// Place of the button in its form.
+const PLAY = { left: 0, top: 128, width: 500, height: 112 };
+const PLAY_TOUCH = { left: 0, top: 146, width: 560, height: 124 };
 
 export function HomeScreen() {
   const joinGame = useHudStore((s) => s.joinGame);
@@ -57,8 +65,11 @@ export function HomeScreen() {
   const [credits, setCredits] = useState(false);
   // Audience measurement opt-out (see visitor.ts).
   const [audienceRefused, setAudienceRefused] = useState(measureRefused);
-  return (
-    <div className="screen home-screen">
+  const film = useHomeFilm();
+  const backdrop = (
+    <>
+      <HomeFilm film={film} />
+      <div className="lb-home-veil" />
       <LanguageMenu />
       {/* Outils de réglage, en développement seulement (pages absentes de la version de production). */}
       {import.meta.env.DEV && (
@@ -68,13 +79,21 @@ export function HomeScreen() {
           <a href="/soundboard.html">Sons</a>
         </nav>
       )}
-      <header className="home-title">
-        <h1 className="home-logo">Twilight Rift</h1>
-        <p className="home-tagline">{t("home.tagline")}</p>
-        <p className="home-punchline">{t("home.punchline")}</p>
-      </header>
+    </>
+  );
+  return (
+    <Stage camp={1} className="lb-home" backdrop={backdrop}>
+      <h1 className="lb-logo" aria-label="Twilight Rift">
+        <span>Twilight</span>
+        <span>Rift</span>
+      </h1>
+      <div className="lb-pitch">
+        {t("home.tagline")}
+        <br />
+        <span>{t("home.punchline")}</span>
+      </div>
       <form
-        className="name-form home-card"
+        className="lb-join"
         onSubmit={(event) => {
           event.preventDefault();
           // Téléphone, tablette : plein écran et paysage, demandés pendant l'appui sur Jouer (le navigateur l'exige).
@@ -82,41 +101,48 @@ export function HomeScreen() {
           play();
         }}
       >
-        <label className="name-label" htmlFor="player-name">
-          {t("home.name")}
+        <label htmlFor="player-name">
+          <span>{t("home.name")}</span>
+          <span>{t("home.xp", { xp })}</span>
         </label>
         {/* Seuls les lettres sans accent, les chiffres et le @ passent, 15 au plus (cleanName) ; le reste est ignoré. */}
         <input
           id="player-name"
-          className="name-input"
           value={playerName}
           autoComplete="off"
           spellCheck={false}
+          aria-describedby="player-name-hint"
           onChange={(event) => setPlayerName(cleanName(event.target.value))}
         />
-        <p className="name-hint">{t("home.nameHint", { max: NAME_MAX_LENGTH })}</p>
-        {notice && <p className="hud-error home-notice">{notice}</p>}
-        {invited && <p className="home-invited">{t("invite.received")}</p>}
-        <button type="submit" className="primary-button" disabled={!playerName}>
-          {t(invited ? "invite.join" : "home.skirmish")}
-        </button>
-        <p className="home-xp">{t("home.xp", { xp })}</p>
+        <span id="player-name-hint" className="sr-only">
+          {t("home.nameHint", { max: NAME_MAX_LENGTH })}
+        </span>
+        <Plate kind="button" camp={1} box={IS_TOUCH ? PLAY_TOUCH : PLAY} className="lb-play lb-title" button={{ type: "submit", disabled: !playerName }}>
+          {t(invited ? "invite.join" : "home.play")}
+        </Plate>
+        {(notice || invited) && (
+          <p className="lb-notice" role="status">
+            {notice ?? t("invite.received")}
+          </p>
+        )}
       </form>
-      <button
-        type="button"
-        className="home-credits-toggle"
-        aria-expanded={credits}
-        aria-controls="home-credits"
-        onClick={() => {
-          if (!credits) homeClicked("credits");
-          setCredits(!credits);
-        }}
-        onKeyDown={(event) => event.key === "Escape" && setCredits(false)}
-      >
-        {t("home.credits")}
-      </button>
+      <div className="lb-corner">
+        <button
+          type="button"
+          aria-expanded={credits}
+          aria-controls="home-credits"
+          onClick={() => {
+            if (!credits) homeClicked("credits");
+            setCredits(!credits);
+          }}
+          onKeyDown={(event) => event.key === "Escape" && setCredits(false)}
+        >
+          {t("home.credits")}
+        </button>
+        <FilmButton film={film} />
+      </div>
       {credits && (
-        <p id="home-credits" className="credits home-credits">
+        <p id="home-credits" className="lb-credits">
           {t("home.creditsMusic")} {quote("Woodland Fantasy")}, Matthew Pablo,{" "}
           <a href="https://www.matthewpablo.com" target="_blank" rel="noreferrer">
             matthewpablo.com
@@ -156,6 +182,6 @@ export function HomeScreen() {
           </label>
         </p>
       )}
-    </div>
+    </Stage>
   );
 }
