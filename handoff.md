@@ -35,7 +35,7 @@
 | DA des personnages, planches dans `~/devProject/tripo-out/` | `direction-artistique.md` |
 | Mise en ligne, assets, mesure des performances 3v3 contre 8v8 | `deploy/README.md` |
 
-## En cours : branche `fight-finishes` (2026-12-27)
+## Finitions du combat (2026-12-27, branche `fight-finishes`, fusionnée et en ligne)
 
 - **8v8 laissé de côté** (décision du 2026-12-27) : il n'est plus à niveau ; ne rien proposer dessus.
 - **Ombrelle des deux côtés** : un parapluie devant, un dans le dos (150° chacun), les flancs restent ouverts. Équilibre entre bots inchangé
@@ -44,7 +44,7 @@
   sur ordinateur ; sur téléphone, portraits sous le son et l'aide.
 - **Six icônes repeintes** (Estoc, Ombrelle, Envol, Charge, Garde, Pas de lumière) : sources et anciennes dans
   `~/devProject/tripo-out/interface-3v3/icones-2026-12-27/`. Celles que les deux camps partagent ne montrent plus de personnage.
-  **À publier** : `npm run deploy-assets` (commiter le manifeste) et `npm run assets:push -- --only public`.
+  Publiées le 2026-12-27 (CDN et bucket de développement).
 - **Personnages tout blancs** : le contrôle de la table des matériaux sert aussi au combat (`game/materialTable.ts`), à la création de
   l'arène, quand la partie la prend, et quand la carte graphique revient. Essayé en vidant la table en plein combat. Ce qui l'a vidée n'est pas connu.
 - **Erreur `halfAxis`** : cause trouvée. Babylon ajoutait le code de lumière à des shaders encore en préparation, qui n'en déclarent pas les
