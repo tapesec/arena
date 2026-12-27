@@ -121,8 +121,6 @@ html.touch .ec-shade {
 .ec-foes .ec-mate,
 .ec-foes .ec-effects { flex-direction: row-reverse; }
 .ec-foes .ec-mate { text-align: right; }
-/* (Their corner on a computer: the help button goes above the sound.) */
-html.skirmish:not(.touch) .eclipse .help-toggle { top: auto; bottom: 52px; }
 .ec-foes .ec-mate-life { color: #ffc2ba; }
 .ec-foes .ec-mate:hover .ec-portrait,
 .ec-foes .ec-targeted .ec-portrait { box-shadow: 0 0 0 calc(var(--u) * 2) #050506, 0 0 0 calc(var(--u) * 4.5) var(--ink), 0 0 calc(var(--u) * 18) var(--foe); }
@@ -333,7 +331,7 @@ html.touch .eclipse .hint-message { bottom: calc(env(safe-area-inset-bottom) + v
 /* --- Phone and tablet, from the mockup's landscape phone --- */
 html.touch .eclipse { font-size: calc(var(--u) * 26); }
 html.touch .ec-team { left: max(env(safe-area-inset-left) + var(--u) * 16, var(--u) * 40); top: calc(env(safe-area-inset-top) + var(--u) * 22); gap: calc(var(--u) * 10); }
-/* (Under the sound and help buttons, above the pad.) */
+/* (Under the sound button, above the pad.) */
 html.touch .ec-team.ec-foes { left: auto; right: max(env(safe-area-inset-right) + var(--u) * 16, var(--u) * 40); top: calc(env(safe-area-inset-top) + max(46px, var(--u) * 96)); gap: calc(var(--u) * 8); }
 html.touch .ec-mate { gap: calc(var(--u) * 14); }
 html.touch .ec-team .ec-portrait { --z: 88; }

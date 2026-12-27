@@ -7,7 +7,7 @@ import { t } from "../../i18n";
 import { type EffectFrame, type GroupMemberFrame, type SelfFrame, type TargetFrame, useHudStore } from "../../store";
 import { IS_TOUCH } from "../../touch";
 import { Hotbar } from "../Hotbar";
-import { FlashMessage, HelpPanel, HintMessage } from "../HudWidgets";
+import { FlashMessage, HintMessage } from "../HudWidgets";
 import { RoundBanner } from "../RoundBanner";
 import { TouchActionPad } from "../TouchActionPad";
 import { Afflictions, Buffs, SelfCastBar } from "../UnitFrames";
@@ -35,7 +35,6 @@ export function SkirmishHud() {
       <HintMessage />
       {fallen ? <DeathBand camp={camp} /> : <Fighters camp={camp} />}
       {IS_TOUCH && !fallen && <TouchActionPad />}
-      <HelpPanel />
     </div>
   );
 }

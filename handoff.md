@@ -42,11 +42,13 @@ Quand un retour est en ligne dans le jeu : `retours.py done "<titre>" "<réponse
 | DA des personnages, planches dans `~/devProject/tripo-out/` | `direction-artistique.md` |
 | Mise en ligne, assets, mesure des performances 3v3 contre 8v8 | `deploy/README.md` |
 
-## Retours de la communauté (2026-12-27, branche `home-discord-link`)
+## Retours de la communauté (2026-12-27, PR #107 et branche `priest-description`)
 
 - **Bouton Discord à l'accueil** (plaque d'obsidienne, en bas à droite) : invitation permanente `DmHTTNBtA9`, qui arrive sur `game-feedbacks`
   (adresse dans `HomeScreen.tsx`). Clics comptés dans `home_click` (`discord`), une fois le serveur mis à jour.
-- Une fois en ligne : marquer « Add a Discord link to the home page » comme fait (`retours.py done`).
+- **Description du Prêtre** corrigée dans le salon 3v3 (il promettait la résurrection et des renforcements, absents de sa barre).
+- **Bouton d'aide « i » retiré du 3v3** : il ouvrait l'aide du 8v8 (réapparitions, barre du 8v8, roue des ordres). Une aide propre au 3v3 reste
+  à décider.
 - Idée proposée, pas décidée : le même bouton sur l'écran de fin de partie.
 
 ## Finitions du combat (2026-12-27, branche `fight-finishes`, fusionnée et en ligne)
@@ -54,8 +56,7 @@ Quand un retour est en ligne dans le jeu : `retours.py done "<titre>" "<réponse
 - **8v8 laissé de côté** (décision du 2026-12-27) : il n'est plus à niveau ; ne rien proposer dessus.
 - **Ombrelle des deux côtés** : un parapluie devant, un dans le dos (150° chacun), les flancs restent ouverts. Équilibre entre bots inchangé
   (46 % et 60 %). Validée en jeu par le concepteur le 2026-12-27.
-- **Portraits de l'équipe adverse** en haut à droite, en miroir de la sienne ; un clic ou un appui cible. Bouton d'aide déplacé au-dessus du son
-  sur ordinateur ; sur téléphone, portraits sous le son et l'aide.
+- **Portraits de l'équipe adverse** en haut à droite, en miroir de la sienne ; un clic ou un appui cible. Sur téléphone, portraits sous le son.
 - **Six icônes repeintes** (Estoc, Ombrelle, Envol, Charge, Garde, Pas de lumière) : sources et anciennes dans
   `~/devProject/tripo-out/interface-3v3/icones-2026-12-27/`. Celles que les deux camps partagent ne montrent plus de personnage.
   Publiées le 2026-12-27 (CDN et bucket de développement).

@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { SKIRMISH_DIFFICULTIES, SKIRMISH_TEAM_SIZE, effectiveSkill, getAbility, skirmishClasses, starterAbilities, type ClassId } from "@arena/shared";
 import { audio } from "../audio/AudioManager";
 import { UI_SOUNDS } from "../game/commonSounds";
-import { abilityDescription, abilityName, className, classLine, classSummary, t, type TextKey } from "../i18n";
+import { abilityDescription, abilityName, className, classLine, skirmishSummary, t, type TextKey } from "../i18n";
 import { lobbyPicture, preloadFightPictures } from "../pictures";
 import { useHudStore, type TeammateFrame } from "../store";
 import { IS_TOUCH } from "../touch";
@@ -168,7 +168,7 @@ export function SkirmishLobby() {
       <Plate kind="panel" camp={camp} box={PLACES.sheet} className="lb-sheet">
         <div className="lb-sheet-head">
           <div className="lb-title">{className(classId)}</div>
-          <div>{IS_TOUCH ? classLine(classId) : classSummary(classId)}</div>
+          <div>{IS_TOUCH ? classLine(classId) : skirmishSummary(classId)}</div>
         </div>
         {!IS_TOUCH && <div className="lb-sheet-abilities">{t("skirmish.abilities")}</div>}
         <div className="lb-abilities">
