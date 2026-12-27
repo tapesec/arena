@@ -1,7 +1,7 @@
 // The fight behind the home screen: a silent loop, on top of its poster (its own first image, so nothing jumps). Not
 // downloaded when the device saves data or reduces motion, until its button is pressed.
 import { useEffect, useRef, useState, type RefObject } from "react";
-import { filmReady } from "../../game/homeWarmup";
+import { filmReady, savesData } from "../../game/homeWarmup";
 import { t } from "../../i18n";
 import { homeFilm, homePoster } from "../../pictures";
 
@@ -13,7 +13,7 @@ interface Film {
 }
 
 const startsAlone = () =>
-  !matchMedia("(prefers-reduced-motion: reduce)").matches && !(navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
+  !matchMedia("(prefers-reduced-motion: reduce)").matches && !savesData();
 
 export function useHomeFilm(): Film {
   const video = useRef<HTMLVideoElement>(null);

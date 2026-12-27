@@ -40,11 +40,15 @@ export const cardPicture = (classId: string, camp: number, bust: boolean) => ass
 export const krakenPicture = () => assetUrl(KRAKEN);
 
 // Faces and icons of the fight, from the lobby on: the portrait of an enemy is otherwise first asked for when they fall.
-let kept: HTMLImageElement[] = [];
+const kept = new Map<string, HTMLImageElement>();
+const preload = (files: string[]) => {
+  for (const file of files) if (!kept.has(file)) kept.set(file, Object.assign(new Image(), { src: assetUrl(file) }));
+};
 export function preloadFightPictures() {
-  if (kept.length) return;
-  const files = [...SKIRMISH_CLASSES.flatMap((id) => [facePath(id, 0), facePath(id, 1)]), ...[...PAINTED_ABILITIES].map(abilityPath)];
-  kept = files.map((file) => Object.assign(new Image(), { src: assetUrl(file) }));
+  preload([...SKIRMISH_CLASSES.flatMap((id) => [facePath(id, 0), facePath(id, 1)]), ...[...PAINTED_ABILITIES].map(abilityPath)]);
+}
+export function preloadLobbyPictures() {
+  preload([...LOBBY.map(lobbyPath), ...SKIRMISH_CLASSES.flatMap((id) => [fighterPath(id, 0), fighterPath(id, 1)])]);
 }
 
 // All of them (paths in public/), for scripts/deploy-assets.ts.

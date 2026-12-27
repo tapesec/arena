@@ -1,5 +1,12 @@
 // The film of the home screen comes first: what the home prepares for the match in the background waits for it.
 
+type NetworkInformation = { saveData?: boolean; effectiveType?: string };
+// The device saves data, or is on a very slow connection: nothing is fetched before it is needed.
+export function savesData(): boolean {
+  const connection = (navigator as Navigator & { connection?: NetworkInformation }).connection;
+  return !!connection?.saveData || connection?.effectiveType === "slow-2g" || connection?.effectiveType === "2g";
+}
+
 // Longest wait for a film that does not come.
 const FILM_MAX_MS = 6000;
 

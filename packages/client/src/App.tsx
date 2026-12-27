@@ -6,6 +6,8 @@ import { BossAnnouncement, ControlBar, FinalAnnouncement } from "./ControlBar";
 import { Minimap, TrainingMap } from "./hud/Minimap";
 import { TRAINING_ORDERS, trainingStele } from "@arena/shared";
 import { MUSIC } from "./game/commonSounds";
+import { afterFilm, savesData } from "./game/homeWarmup";
+import { preloadFightPictures, preloadLobbyPictures } from "./pictures";
 import { t } from "./i18n";
 import { loadMatchMap } from "./matchMap";
 import { useHudStore } from "./store";
@@ -25,6 +27,21 @@ import { TrainingBar } from "./hud/TrainingBar";
 // The game itself (Babylon, the scene, the loaders) is a chunk of its own: the home screen shows without waiting for
 // it. The chunk is asked for as soon as the home screen is drawn (see preloadGame), so a click on Play finds it.
 const loadGameCanvas = () => import("./GameCanvas");
+
+// Home screen: once its film plays without stopping, the files of the first match go into the cache, then the arena is
+// made ready behind the page (see arenaKit.ts). Published game only (and its local preview): in development, the home
+// screen is reloaded all the time.
+async function warmUp(prefetch: () => Promise<void>) {
+  await afterFilm();
+  // The pictures of the lobby and of the fight, light: first.
+  preloadLobbyPictures();
+  preloadFightPictures();
+  await prefetch();
+  if (!import.meta.env.PROD || savesData()) return;
+  const { warmArena } = await loadGameCanvas();
+  if (!useHudStore.getState().inGame) await warmArena();
+}
+
 const GameCanvas = lazy(() => loadGameCanvas().then((module) => ({ default: module.GameCanvas })));
 
 export function App() {
@@ -52,7 +69,7 @@ export function App() {
         const { inGame: started, invite } = useHudStore.getState();
         if (started) return;
         if (invite) return loadMatchMap();
-        module.prefetchFromHome();
+        return warmUp(module.prefetchFromHome);
       })
       .catch(() => undefined);
   }, [inGame]);

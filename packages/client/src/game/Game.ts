@@ -70,7 +70,6 @@ import { ControlVisuals } from "./controlVisuals";
 import { playedClass, useHudStore } from "../store";
 import { CameraController } from "./CameraController";
 import { REDUCED_MOTION, WorldOverlay, type StatusIndicator, type TargetMark } from "./WorldOverlay";
-import { enableToonStyle, toonStyleRequested } from "./toonStyle";
 import { ScreenProjector } from "./screenProjection";
 import type { MatchStateView } from "./matchState";
 import {
@@ -87,11 +86,11 @@ import { PerfBench } from "./perfBench";
 import { BossIntro } from "./bossIntro";
 import { KrakenSpouts } from "./krakenSpout";
 import { CATALOG_SOUNDS, FINAL_STINGER_VOLUMES, FINAL_STINGERS, KRAKEN_SOUND_VOLUMES, KRAKEN_SOUNDS, MUSIC, PING_GAP, PING_REPEAT } from "./commonSounds";
-import { trackCueRecipes } from "./codeSounds";
-import { createLights, createSky } from "./environment";
-import { COMMON_SOUND_CHOICES, audio, choiceRecipes } from "../audio/AudioManager";
+import { audio } from "../audio/AudioManager";
 import { Shadows } from "./shadows";
-import { MapStage } from "../mapStage";
+import type { ArenaKit } from "./arenaKit";
+import { gameSounds } from "./gameSounds";
+import type { MapStage } from "../mapStage";
 import { BANK } from "../bankLighting";
 import { StartMarkers } from "./startMarkers";
 import { CampFlag } from "./campFlag";
@@ -108,7 +107,6 @@ import {
   trainingStele,
   type TrainingStepId,
 } from "@arena/shared";
-import type { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
 import { FogOfWar, type FogWatcher } from "./FogOfWar";
 import { SpellEffects } from "./SpellEffects";
 import { IceWallFx } from "./iceWallFx";
@@ -125,7 +123,6 @@ import type { SpellLight } from "./spellLights";
 import { errorText } from "../abilityStatus";
 import { abilityName, className, effectLabel, t, type TextKey } from "../i18n";
 import { KeyboardInput, type KeyAction } from "./KeyboardInput";
-import { installStaticCulling } from "./staticCulling";
 import { TouchJoystick, type StickVector } from "./TouchJoystick";
 import { IS_TOUCH } from "../touch";
 import { flyToScore } from "../hud/resourceFlight";
@@ -142,36 +139,22 @@ import {
   type EnemyRanking,
   type TargetCandidate,
 } from "./targeting";
-import { CharacterAssets, classClips } from "./characterAssets";
+import { CharacterAssets } from "./characterAssets";
 import { LoadingTracker } from "./loading";
 import { lobbyReady, waitForLobby } from "./lobbyPriority";
 import { prefetchArenaDecor } from "./arenaPrefetch";
 import { TrainingWaypoints } from "./trainingWaypoints";
 import { MovementPredictor, VelocityTracker } from "./prediction";
-import { TUNING } from "./tuning";
 import { PlayerVisual, type PlayerView } from "./PlayerVisual";
 import { preloadKraken } from "./bossModel";
 import { holdBackgroundDownloads } from "./loadGate";
 import { RenderScale } from "./renderScale";
-import { decodeImagesOffThread } from "./imageDecoding";
 
 // Tab presses closer than this (ms) go on down the list of enemies instead of starting again from the nearest (3v3).
 const TAB_CHAIN_MS = 1500;
 
 // Distance au bord de l'écran de la flèche vers une cible hors champ, au doigt (48 px à la souris, voir TargetPointer).
 const TOUCH_EDGE_MARGIN = 80;
-
-// Mémoire sur téléphone et tablette (2026-12-01) : iOS fermait l'onglet (écran blanc puis rechargement), parfois dès la
-// première partie. Les textures pesaient environ 550 Mo dans la carte graphique (des dizaines en 1024 et 2048 pixels),
-// en plus d'environ 500 Mo de JavaScript. Au doigt, elles sont réduites à TOUCH_MAX_TEXTURE à leur envoi (Babylon les
-// redimensionne quand elles dépassent la taille maximale annoncée) : sur un petit écran, la différence ne se voit pas.
-// La carte d'ombres n'est pas concernée (cible de rendu, voir shadows.ts).
-const TOUCH_MAX_TEXTURE = 512;
-function limitTextureSize(engine: Engine) {
-  if (!IS_TOUCH) return;
-  const caps = engine.getCaps();
-  caps.maxTextureSize = Math.min(caps.maxTextureSize, TOUCH_MAX_TEXTURE);
-}
 
 // Textes flottants des événements de combat : contrôles et affaiblissements affichés (nom de l'effet), et
 // issues d'un coup. Pas de texte pour l'Oubli : la cible ne doit pas le voir venir.
@@ -322,7 +305,6 @@ const AIM_DEAD_ZONE = 14;
 export class Game {
   private engine: Engine;
   private scene: Scene;
-  private removeStaticCulling: () => void;
   private camera: CameraController;
   private overlay: WorldOverlay;
   private projector: ScreenProjector;
@@ -437,8 +419,11 @@ export class Game {
   private hoverCheck = { x: NaN, y: NaN, at: 0, active: false };
   private pointerInside = false;
 
+  private canvas: HTMLCanvasElement;
+
   constructor(
-    private canvas: HTMLCanvasElement,
+    // Canvas, engine, scene, map, characters: possibly made ready on the home screen (see arenaKit.ts).
+    private kit: ArenaKit,
     overlayElement: HTMLElement,
     private room: Room,
     // Tutoriel, sur l'arène d'entraînement : ni contrôle de zones, ni Kraken, ni brouillard de guerre (le joueur et le PNJ
@@ -448,15 +433,16 @@ export class Game {
     // Kraken, no fog of war (everyone sees everyone), no orders to the bots.
     private skirmish = false,
   ) {
-    this.engine = new Engine(canvas, true);
-    decodeImagesOffThread(this.engine);
-    limitTextureSize(this.engine);
+    const canvas = (this.canvas = kit.canvas);
+    this.engine = kit.engine;
+    // The canvas was not in the page until now.
+    this.engine.resize();
     this.renderScale = new RenderScale(this.engine, () => {
       const phase = this.matchState.phase;
       // Pas derrière l'écran de chargement : l'arène n'y est presque pas dessinée, les images/s n'y voudraient rien dire.
       return (phase === "preparation" && this.loading.progress >= 1) || phase === "fighting";
     });
-    this.scene = new Scene(this.engine);
+    this.scene = kit.scene;
     this.renderScale.attachScene(this.scene);
     // Illustration de l'encadré d'arrivée du Kraken : chargée d'avance (l'encadré ne dure que quelques secondes).
     new Image().src = krakenPicture();
@@ -464,8 +450,6 @@ export class Game {
     if (new URLSearchParams(location.search).has("bench")) {
       this.perfBench = new PerfBench(this.engine, this.scene, canvas, (results) => this.room.send("bench", { results }));
     }
-    this.removeStaticCulling = installStaticCulling(this.scene);
-    if (toonStyleRequested()) enableToonStyle(this.scene);
     // Le chargement commence dès la salle d'attente ; le serveur attend que chacun ait fini avant la préparation.
     this.loading = new LoadingTracker(() => this.sendLoadProgress());
     this.releaseBackgroundDownloads = holdBackgroundDownloads();
@@ -478,7 +462,7 @@ export class Game {
     // Marques des sorts posées sur le sol, ou sur l'eau qui le recouvre.
     this.spellEffects = new SpellEffects(this.scene, (x, z) => this.mapStage?.surfaceAt(x, z) ?? terrainHeight(x, z));
     this.iceWalls = new IceWallFx(this.scene, this.spellEffects.bolts, this.spellEffects.fxMarks);
-    this.spellLighting = new SpellLighting(this.scene);
+    this.spellLighting = kit.spellLighting;
     this.sandDust = new SandDust(this.scene);
     // An enemy thrown back by a Holy Shockwave lands: its crown of dust.
     this.spellEffects.holy.onLanding = (actor) => {
@@ -490,8 +474,7 @@ export class Game {
     // compte dans le chargement : la barre n'atteint pas 100 % avant que le reste soit lancé (le serveur croirait sinon
     // que le joueur a fini).
     const lobbyFirst = waitForLobby(LOBBY_PRIORITY_MAX_MS).then(() => this.arenaTurn());
-    // (3v3: only the Mixamo clips of its classes are decoded.)
-    this.characterAssets = new CharacterAssets(this.scene, undefined, this.skirmish ? new Set(SKIRMISH_CLASSES.flatMap((id) => [...classClips(id)])) : undefined);
+    this.characterAssets = kit.assets;
     this.characterAssets.gate = lobbyFirst;
     void this.loading.track(
       lobbyFirst.then(() => {
@@ -506,14 +489,7 @@ export class Game {
           // tutorial has no Kraken: neither its sounds nor its music.
           () =>
             audio.preloadGame(
-              new Set([
-                ...soundRecipes(TUNING),
-                ...Object.values(COMMON_SOUND_CHOICES).flatMap(choiceRecipes),
-                ...trackCueRecipes(),
-                ...CATALOG_SOUNDS.meleeKill,
-                ...CATALOG_SOUNDS.pickup,
-                ...(this.skirmish ? ARENA_SOUND_RECIPES : []),
-              ]),
+              gameSounds(this.skirmish ? ARENA_SOUND_RECIPES : []),
               [],
               track,
             ),
@@ -641,28 +617,24 @@ export class Game {
     this.canvas.removeEventListener("pointerleave", this.handlePointerLeave);
     this.keyboard.dispose();
     this.joystick?.dispose();
-    this.removeStaticCulling();
     this.orderWheel.dispose();
     this.camera.dispose();
     this.overlay.dispose();
     this.projector.dispose();
     this.iceWalls.dispose();
     this.spellEffects.dispose();
-    this.spellLighting.dispose();
     this.sandDust.dispose();
     this.fog.dispose();
-    this.mapStage?.dispose();
     this.startMarkers?.dispose();
     this.controlVisuals?.dispose();
     this.trainingFlag?.dispose();
     this.trainingWaypoints?.dispose();
-    this.shadows?.dispose();
     this.gameAudio.dispose();
     this.arenaAudio?.dispose();
     this.sendPerf();
     this.room.leave();
     this.renderScale.dispose();
-    this.engine.dispose();
+    this.kit.dispose();
   }
 
   private renderScale: RenderScale;
@@ -701,6 +673,7 @@ export class Game {
   private loadLater() {
     if (this.loadedLater || this.disposed) return;
     this.loadedLater = true;
+    this.kit.releaseModels();
     this.releaseBackgroundDownloads();
     // A failed download is not an error here: the sound or the music is asked for again when it plays.
     const quiet = <T>(task: Promise<T>) => {
@@ -1146,12 +1119,8 @@ export class Game {
   }
 
   private createEnvironment() {
-    const sun = createLights(this.scene);
-    this.shadows = new Shadows(sun);
-    this.characterAssets.shadows = this.shadows;
-    createSky(this.scene);
-    const skyLight = this.scene.lights.find((light) => light.getClassName() === "HemisphericLight") as HemisphericLight;
-    this.mapStage = new MapStage({ scene: this.scene, sun, skyLight, shadows: this.shadows });
+    this.shadows = this.kit.shadows;
+    this.mapStage = this.kit.stage;
     if (this.training) {
       this.trainingWaypoints = new TrainingWaypoints(this.scene, (x, z) => this.mapStage?.surfaceAt(x, z) ?? terrainHeight(x, z));
       // Same circles as the room's (the tutorial map is the current one, see GameCanvas).
@@ -1169,7 +1138,7 @@ export class Game {
   private async loadMap() {
     const stage = this.mapStage;
     if (!stage) return;
-    await stage.load(ARENA_MAP, null);
+    await this.kit.loadMap();
     if (this.disposed) return;
     this.gameAudio.groundAt = (x, z) => stage.groundKind(x, z);
     // La rivière (sa surface) se calcule aux images suivantes : le voile passera au-dessus de l'eau quand elle sera là,
@@ -2505,19 +2474,4 @@ export class Game {
     this.minimapKey = key;
     useHudStore.getState().setMinimap(frame);
   }
-}
-
-// Sons des pistes de compétence réglées (animationTuning.json), à charger avant la partie.
-function soundRecipes(tuning: unknown): Set<string> {
-  const recipes = new Set<string>();
-  const visit = (value: unknown) => {
-    if (Array.isArray(value)) value.forEach(visit);
-    else if (value && typeof value === "object") {
-      const item = value as { type?: unknown; recipe?: unknown };
-      if (item.type === "sound" && typeof item.recipe === "string") recipes.add(item.recipe);
-      Object.values(value).forEach(visit);
-    }
-  };
-  visit(tuning);
-  return recipes;
 }
