@@ -1,5 +1,5 @@
 // Interface of the 3v3 fight, in the Éclipse style (mockup validated on 2026-12-27):
-// teammates at the top left, the score of the rounds in the middle, one's own portrait and the target's on both sides of
+// teammates at the top left, the opposing team at the top right, the score of the rounds in the middle, one's own portrait and the target's on both sides of
 // the bar. Everything is sized in --u (a pixel of the 1600 x 900 mockup, see eclipse.css), so it follows the screen.
 import { type ReactNode, useEffect } from "react";
 import { KillBoard } from "../../KillBoard";
@@ -28,6 +28,7 @@ export function SkirmishHud() {
     <div className="eclipse" data-camp={camp} onContextMenu={(event) => event.preventDefault()}>
       <div className="ec-shade" />
       <Team camp={camp} />
+      <Foes camp={1 - camp} />
       <RoundBanner />
       <KillBoard />
       <FlashMessage />
@@ -51,14 +52,27 @@ function Team({ camp }: { camp: number }) {
   );
 }
 
-function Mate({ member, camp, hotkey, onSelect }: { member: GroupMemberFrame; camp: number; hotkey: string; onSelect: () => void }) {
+// The opposing team, as a mirror of one's own: a click or a tap targets.
+function Foes({ camp }: { camp: number }) {
+  const foes = useHudStore((s) => s.foes);
+  const actions = useHudStore((s) => s.actions);
+  return (
+    <div className="ec-team ec-foes">
+      {foes.map((foe) => (
+        <Mate key={foe.id} member={foe} camp={camp} tone="foe" onSelect={() => actions?.selectTarget(foe.id)} />
+      ))}
+    </div>
+  );
+}
+
+function Mate({ member, camp, hotkey, tone = "ally", onSelect }: { member: GroupMemberFrame; camp: number; hotkey?: string; tone?: "ally" | "foe"; onSelect: () => void }) {
   const dead = member.hp <= 0;
   const classes = ["ec-mate", member.isTarget && "ec-targeted", !dead && !member.inRange && "ec-far"];
   return (
     <div
       role="button"
       aria-label={member.name}
-      title={`${member.name} (${hotkey})`}
+      title={hotkey ? `${member.name} (${hotkey})` : member.name}
       className={classes.filter(Boolean).join(" ")}
       // The keyboard stays with the game; under a thumb, no wait for the click.
       onPointerDown={(event) => {
@@ -67,10 +81,10 @@ function Mate({ member, camp, hotkey, onSelect }: { member: GroupMemberFrame; ca
         onSelect();
       }}
     >
-      <Portrait classId={member.classId} camp={camp} hp={member.hp} maxHp={member.maxHp} tone="ally" />
+      <Portrait classId={member.classId} camp={camp} hp={member.hp} maxHp={member.maxHp} tone={tone} />
       <div className="ec-words">
         <div>
-          {member.name} {!IS_TOUCH && <kbd className="ec-hotkey">{hotkey}</kbd>}
+          {member.name} {hotkey && !IS_TOUCH && <kbd className="ec-hotkey">{hotkey}</kbd>}
         </div>
         <div className="ec-mate-life">{dead ? t("frame.dead") : member.casting || formatNumber(member.hp)}</div>
       </div>

@@ -330,6 +330,8 @@ interface HudState {
   self: SelfFrame | null;
   target: TargetFrame | null;
   group: GroupMemberFrame[];
+  // 3v3 format: the opposing team (empty in the others).
+  foes: GroupMemberFrame[];
   // Instant (performance.now()) de fin de recharge, par compétence, et durée de cette recharge en secondes (le global
   // cooldown s'affiche sur les cases dont la recharge propre finit plus tôt).
   cooldownEnds: Record<string, number>;
@@ -352,7 +354,7 @@ interface HudState {
   setStatus: (status: ConnectionStatus, error?: string) => void;
   setMatch: (match: MatchFrame, teammates: TeammateFrame[]) => void;
   setLoading: (loading: LoadingFrame[], loaded: boolean) => void;
-  setFrames: (self: SelfFrame | null, target: TargetFrame | null, group: GroupMemberFrame[]) => void;
+  setFrames: (self: SelfFrame | null, target: TargetFrame | null, group: GroupMemberFrame[], foes: GroupMemberFrame[]) => void;
   setActions: (actions: GameActions | null) => void;
   // Éliminations de la partie, la plus récente en premier (annonce au centre et fil à droite).
   kills: KillFrame[];
@@ -406,6 +408,7 @@ const freshGame = {
   self: null,
   target: null,
   group: [],
+  foes: [],
   cooldownEnds: {},
   cooldownDurations: {},
   cooldownShared: {},
@@ -547,7 +550,7 @@ export const useHudStore = create<HudState>((set) => ({
   addKill: (kill) => set((s) => ({ kills: [{ ...kill, id: (s.kills[0]?.id ?? 0) + 1, at: performance.now() }, ...s.kills].slice(0, KILLS_KEPT) })),
   setLoading: (loading, loaded) => set({ loading, loaded }),
   setPing: (ping) => set({ ping }),
-  setFrames: (self, target, group) => set({ self, target, group }),
+  setFrames: (self, target, group, foes) => set({ self, target, group, foes }),
   setActions: (actions) => set({ actions }),
   setOrderWheel: (orderWheel) => set({ orderWheel }),
   // Une recharge plus courte (commune) ne raccourcit pas une recharge propre déjà en cours.

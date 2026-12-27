@@ -35,8 +35,8 @@ export type AbilityEffect =
   // --- The Dawn Blade's kit for the 3v3 format (2026-12-25): she waits, then she punishes ---
   // One Glint for the caster if the target is casting, or has struck or cast within PUNISH_WINDOW seconds.
   | { type: "punish" }
-  // For duration seconds, whatever an enemy standing within angle degrees in front of the caster throws at it, blow or
-  // spell, is stopped whole and gives a Glint. No weapon hit meanwhile, and acting closes it.
+  // For duration seconds, whatever an enemy standing within angle degrees in front of the caster, or as much behind it, throws at it,
+  // blow or spell (one umbrella each way: only the sides stay open), is stopped whole and gives a Glint. No weapon hit meanwhile, and acting closes it.
   // The direct damage of what is stopped goes back to its author.
   | { type: "parasol"; angle: number; duration: number }
   // Spends all the caster's Glints: amount damage for each; with GLINTS_MAX of them, the target is blinded.
@@ -1049,7 +1049,7 @@ const list: AbilityDef[] = [
     id: "parasol",
     name: "Ombrelle",
     description:
-      "Pendant 1,5 s, vos ombrelles arrêtent les coups et les sorts qui viennent de devant, et renvoient leurs dégâts à leur auteur ; chacun vous donne un Éclat. Votre dos reste découvert, et agir les referme.",
+      "Pendant 1,5 s, vos deux ombrelles, l'une devant et l'autre dans le dos, arrêtent les coups et les sorts, et renvoient leurs dégâts à leur auteur ; chacun vous donne un Éclat. Vos flancs restent découverts, et agir les referme.",
     castTime: 0,
     nature: "physical",
     range: 0,
@@ -1290,6 +1290,13 @@ export function iceWallOf(ability: AbilityDef | undefined): IceWall | undefined 
 // Guard zone of an ability, if it has one.
 export function guardZoneOf(ability: AbilityDef | undefined): GuardZone | undefined {
   return ability?.effects.find((effect): effect is GuardZone => effect.type === "guardZone");
+}
+
+// Which of the two umbrellas is between their bearer and an enemy seen at this angle from straight ahead (0 to PI): one
+// is held in front, one at the back, each over angle degrees. Null: in between, on a side.
+export function umbrellaFacing(away: number, angle: number): "front" | "back" | null {
+  const half = (angle * Math.PI) / 360;
+  return away <= half ? "front" : Math.PI - away <= half ? "back" : null;
 }
 
 // Umbrellas opened by an ability, if it opens them.

@@ -55,7 +55,16 @@ type PlayerOf = (id: string) => { name: string; classId: string; team: number } 
 
 // Soi en premier (F1), puis les coéquipiers dans l'ordre de leurs touches (F2 à F8).
 export function buildGroup(self: PlayerVisual, members: PlayerVisual[], target: PlayerVisual | undefined, nameOf: NameOf): GroupMemberFrame[] {
-  return [self, ...members].map((p) => ({
+  return [self, ...members].map((p) => memberFrame(self, p, target, nameOf));
+}
+
+// 3v3 format: the opposing team, in an order that does not move during the match.
+export function buildFoes(self: PlayerVisual, players: Iterable<PlayerVisual>, target: PlayerVisual | undefined, nameOf: NameOf): GroupMemberFrame[] {
+  return [...players].filter((p) => p.state.team !== self.state.team && !p.state.owner).map((p) => memberFrame(self, p, target, nameOf));
+}
+
+function memberFrame(self: PlayerVisual, p: PlayerVisual, target: PlayerVisual | undefined, nameOf: NameOf): GroupMemberFrame {
+  return {
     id: p.sessionId,
     isSelf: p === self,
     name: p.state.name,
@@ -66,7 +75,7 @@ export function buildGroup(self: PlayerVisual, members: PlayerVisual[], target: 
     effects: sortAfflictionsFirst(effectFrames(p.state, nameOf, true)),
     inRange: p === self || (distance(self.state, p.state) <= SPELL_RANGE && hasLineOfSight(self.state, p.state)),
     isTarget: p === target,
-  }));
+  };
 }
 
 // respawnIn : secondes avant son retour, s'il est mort (contrôle de zones).

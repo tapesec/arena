@@ -33,6 +33,7 @@ import {
   flightBack,
   strikesBack,
   parasolOf,
+  umbrellaFacing,
   GLINTS_MAX,
   GLINT_DURATION,
   PUNISH_WINDOW,
@@ -792,7 +793,7 @@ export class CombatSystem {
       let target = reached;
       // Pris pour cible par une attaque ou un effet hostile, même évité : le Chant de vitesse attend le calme.
       if (offensive) target.lastEngagedAt = this.time;
-      // The Dawn Blade's umbrellas stop whatever comes from the front, zones included (blows: see avoidMelee).
+      // The Dawn Blade's umbrellas stop whatever comes from the front or the back, zones included (blows: see avoidMelee).
       if (parriable && this.parried(caster, target, ability.id, directDamage(caster, target, ability, center))) continue;
       // Spell Reflect: a spell aimed at the Guardian (not a zone) goes back to its caster, damage and negative
       // effects included; the Guardian is then its source.
@@ -872,11 +873,11 @@ export class CombatSystem {
     return this.avoidMelee(source, target, abilityId, amount);
   }
 
-  // Stopped by the open umbrellas of the target, if the source stands in front of it: it gains a Glint, and the damage
+  // Stopped by the open umbrellas of the target, if the source stands in front of it or behind it, not on a side: it gains a Glint, and the damage
   // (amount, before any bonus) goes back to the source, at the end of its flight for a projectile, one after the other for strikes.
   private parried(source: PlayerRuntime, target: PlayerRuntime, abilityId: string, amount: number): boolean {
     if (!target.has("parasol") || target.incapacitated || !this.areEnemies(source, target) || spawnShielded(source, target)) return false;
-    if (angleToTarget(target.state, source.state) > (PARASOL_ANGLE * Math.PI) / 360) return false;
+    if (!umbrellaFacing(angleToTarget(target.state, source.state), PARASOL_ANGLE)) return false;
     target.lastEngagedAt = this.time;
     this.emit({ kind: "parried", sourceId: source.id, targetId: target.id, abilityId, ...(amount > 0 && { amount }) });
     this.gainGlint(target);

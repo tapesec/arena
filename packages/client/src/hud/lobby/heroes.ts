@@ -8,11 +8,11 @@ import "@babylonjs/core/Lights/Shadows/shadowGeneratorSceneComponent";
 import { Color3, Color4 } from "@babylonjs/core/Maths/math.color";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
-import { GetEnvironmentBRDFTexture } from "@babylonjs/core/Misc/brdfTextureTools";
 import { Scene } from "@babylonjs/core/scene";
 import { CLASS_ANIMATIONS, CharacterAssets, type CharacterInstance } from "../../game/characterAssets";
 import { gameCharacter } from "../../game/gameAppearances";
 import { decodeImagesOffThread } from "../../game/imageDecoding";
+import { checkMaterialTable } from "../../game/materialTable";
 import { IS_TOUCH } from "../../touch";
 import { SALUTES, saluteLength, shareAt, type Salute } from "./salutes";
 
@@ -116,38 +116,17 @@ export class Heroes {
     this.engine.runRenderLoop(() => this.draw());
   }
 
-  // The table all the materials share, which Babylon decodes on the graphics card. It was seen to come out empty, once:
-  // every character is then plain white. So it is checked, and made again, before any character is loaded.
+  // Checked before any character is loaded (see materialTable.ts): with an empty one, they are plain white.
   private table: Promise<void>;
   private async makeTable() {
-    for (let tries = 0; tries < 3 && !this.disposed; tries++) {
-      const table = GetEnvironmentBRDFTexture(this.scene);
-      const good = await this.decoded();
-      if (this.disposed) break;
-      if (good) return;
-      table.dispose();
-      this.scene.environmentBRDFTexture = null!;
-    }
-    throw new Error("No table for the materials");
-  }
-
-  private async decoded(): Promise<boolean> {
-    for (let i = 0; i < 250 && !this.disposed; i++) {
-      const table = this.scene.environmentBRDFTexture;
-      if (table?.isReady()) {
-        const pixels = (await table.readPixels()) as unknown as ArrayLike<number> | null;
-        return !!pixels && Array.from(pixels).some((value, k) => k % 4 === 1 && value > 0);
-      }
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    }
-    return false;
+    if (!(await checkMaterialTable(this.scene)) && !this.disposed) throw new Error("No table for the materials");
   }
 
   // The graphics card is back: the characters too, once their table is.
   private async restore() {
     // (Babylon decodes it again as it draws.)
     for (let i = 0; i < 2; i++) await new Promise<void>((resolve) => this.scene.onAfterRenderObservable.addOnce(() => resolve()));
-    if (!(await this.decoded()) || this.disposed) return;
+    if (!(await checkMaterialTable(this.scene)) || this.disposed) return;
     await this.scene.whenReadyAsync();
     this.lose(false);
   }

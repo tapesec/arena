@@ -27,7 +27,7 @@ Laquelle faire ensuite n'est pas décidé : le demander, avec une proposition.
 - **Une phrase** dit comment elle se joue : « elle fait saigner, puis elle boit », « elle attend, puis elle punit ». Les quatre
   compétences la servent : une qui **prépare**, une qui **récolte**, une qui **déplace ou protège**, une qui fait un **grand moment**.
 - **Les deux camps d'une même classe se jouent différemment**, et leur personnage l'annonce.
-- **Une faiblesse que l'adversaire peut apprendre** : le dos de l'Ombrelle, la Morsure refusée sans saignement.
+- **Une faiblesse que l'adversaire peut apprendre** : les flancs de l'Ombrelle, la Morsure refusée sans saignement.
 - **Ce qui se compte se voit** sur le personnage ou la cible (Éclats qui tournent, entailles), pas seulement dans une case.
 - **Proposer, puis faire choisir** : trois à cinq idées par compétence, en mots simples, avec ce que le joueur ressent. Le concepteur
   tranche, remplace, renomme ; on ne code qu'après son accord.

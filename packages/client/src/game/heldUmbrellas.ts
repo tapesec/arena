@@ -41,12 +41,16 @@ export const OPENINGS: Record<string, Opening> = {
   MonsterTransformation: { sides: ["l", "r"], from: 0.3, to: 0.85, whirl: 2 },
 };
 
-// Held a certain way for as long as something lasts, whatever the clip: before her (her Parasol), or overhead (her Soar).
+// Held a certain way for as long as something lasts, whatever the clip: one before her and one at her back (her Parasol), or overhead (her Soar).
 export type UmbrellaPose = "shelter" | "soar";
-export const POSES: Record<UmbrellaPose, Omit<Opening, "from" | "to">> = {
-  shelter: { sides: ["l", "r"], whirl: 0.5, aim: [0.2, 0.2, 1] },
-  soar: { sides: ["r"], aim: [0, 1, 0.1] },
+export const POSES: Record<UmbrellaPose, { whirl?: number; aims: Partial<Record<Side, Aim>> }> = {
+  // (As the arms of Sword_Block are: the right one ahead, the left one back.)
+  shelter: { whirl: 0.5, aims: { l: [0.2, 0.2, -1], r: [0.1, 0.2, 1] } },
+  soar: { aims: { r: [0, 1, 0.1] } },
 };
+
+// How much faster they turn for a pose, and for how long after it (s).
+const POSE_SWIFT = { times: 5, time: 0.4 };
 
 // Whether this hand's umbrella is open, this far into the clip (0 to 1), and how fast it whirls.
 export function openingAt(clip: string, share: number, side: Side): { open: boolean; whirl: number } {
@@ -75,11 +79,11 @@ export function mountUmbrellas(scene: Scene, holders: Record<Side, TransformNode
     umbrella.root.parent = holders[side];
     // (For the trail it leaves, see MeleeFx.)
     holders[side].metadata = { ...holders[side].metadata, bladeTip: UMBRELLA.hinge + UMBRELLA.blade };
-    return { side, umbrella, fist: new FistAim(holders[side], body), whirl: 0 };
+    return { side, umbrella, fist: new FistAim(holders[side], body), whirl: 0, swift: 0 };
   });
   let clips: ReadonlyMap<string, AnimationGroup>[] = [];
   let alive = true;
-  let posed: Omit<Opening, "from" | "to"> | null = null;
+  let posed: (typeof POSES)[UmbrellaPose] | null = null;
   const observer = scene.onBeforeRenderObservable.add(() => {
     const dt = Math.min(0.1, scene.getEngine().getDeltaTime() / 1000);
     const clip = playingClip(clips);
@@ -87,9 +91,11 @@ export function mountUmbrellas(scene: Scene, holders: Record<Side, TransformNode
     for (const one of pair) {
       // (Knocked out of the hand, it flies closed, moved by DisarmFx.)
       const held = alive && one.fist.inHand;
-      const pose = held && posed?.sides.includes(one.side) ? posed : null;
+      const pose = held && posed?.aims[one.side] ? posed : null;
       const { open, whirl } = pose ? { open: true, whirl: pose.whirl ?? 0 } : openingAt(held ? (clip?.name ?? "") : "", share, one.side);
-      if (pose || clip) one.fist.turn(pose?.aim ?? umbrellaAim(clip?.name ?? "", one.side), dt);
+      // Into a pose and out of it, in a flash: from front to back is half a turn.
+      one.swift = pose ? POSE_SWIFT.time : Math.max(0, one.swift - dt);
+      if (pose || clip) one.fist.turn(pose?.aims[one.side] ?? umbrellaAim(clip?.name ?? "", one.side), dt, one.swift > 0 ? POSE_SWIFT.times : 1);
       one.umbrella.setOpen(open);
       one.umbrella.update(dt);
       // It slows down as it closes.

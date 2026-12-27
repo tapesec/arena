@@ -16,8 +16,8 @@ import { SpriteLayer } from "./spriteLayer";
 // glow, no particle system. Her porcelain is mended with gold: what she wins is a glint of it.
 //
 // - Glints: one golden splinter each, turning around her (their number reads at a glance); a new one flashes;
-// - Parasol: a wheel of light, ribbed like her umbrellas, stands before her, facing the camera, and the sheltered side is drawn on the
-//   ground, bright at its rim; each blow or spell stopped lights a star on the wheel;
+// - Parasol: two wheels of light, ribbed like her umbrellas, stand before her and at her back, facing the camera, and the two sheltered sides
+//   are drawn on the ground, bright at their rim (between them, her open flanks); each blow or spell stopped lights a star on its wheel;
 //   what it stops goes back to its author: a bolt turns round, a blow comes back as a streak of sun;
 // - Thrust: a straight streak of light along the blow (its reach);
 // - Sunstroke: her splinters fly into the target, then a sun bursts there, bigger the more of them; whole, its rays
@@ -146,8 +146,8 @@ const SPRITES_MAX = 120;
 const SPLINTER_SIZE = 0.8;
 const ORBIT = { radius: 0.85, height: 1.35, turn: 0.28 };
 const SPLINTER_FLARE = 0.5;
-// The wheel: how far before her and how high, its diameter (m), its spin (radians a second); it opens in this time (s).
-const WHEEL_AT = { front: 0.85, height: 1.05, size: 2.7, spin: 0.9 };
+// The wheels: how far from her (they leave her in sight between them) and how high, its diameter (m), its spin (radians a second); it opens in this time (s).
+const WHEEL_AT = { front: 1.3, height: 1.05, size: 2.3, spin: 0.9 };
 const WHEEL_OPEN = 0.12;
 const WHEEL_FLARE = 0.3;
 // The sheltered side on the ground: how far it is drawn (m, radius), and its half angle.
@@ -183,9 +183,10 @@ interface Follow {
   // How many she had, and when she lost them.
   had: number;
   hadAt: number;
-  // Her umbrellas: how much they are open (0 to 1), and the last stop.
+  // Her umbrellas: how much they are open (0 to 1), and the last stop of each.
   open: number;
-  stopped: number;
+  // (The front one, then the one at her back.)
+  stopped: [number, number];
   soaring: boolean;
   petalAt: number;
 }
@@ -277,7 +278,6 @@ export class DawnFx {
   // A blow or a spell stopped: the wheel flares, and a star lights on it, on the side it came from.
   private stop(blade: DawnActor, source: DawnActor | undefined) {
     const follow = this.followOf(blade);
-    follow.stopped = this.time;
     const p = blade.root.getAbsolutePosition();
     const from = source && !source.root.isDisposed() ? source.root.getAbsolutePosition() : undefined;
     let dx = from ? from.x - p.x : Math.sin(blade.root.rotation.y);
@@ -285,6 +285,8 @@ export class DawnFx {
     const far = Math.hypot(dx, dz) || 1;
     dx /= far;
     dz /= far;
+    const ahead = dx * Math.sin(blade.root.rotation.y) + dz * Math.cos(blade.root.rotation.y) >= 0;
+    follow.stopped[ahead ? 0 : 1] = this.time;
     this.burst(STAR, p.x + dx * 1.1, p.y + BODY_CENTER + 0.2, p.z + dz * 1.1, STAR_SIZE, STAR_LIFE, 0.5);
   }
 
@@ -364,7 +366,7 @@ export class DawnFx {
       if (!follow.glints && follow.open <= 0) continue;
       const p = follow.actor.root.getAbsolutePosition();
       if (follow.open > 0) {
-        const flare = Math.max(0, 1 - (this.time - follow.stopped) / WHEEL_FLARE);
+        const flare = Math.max(0, 1 - (this.time - Math.max(...follow.stopped)) / WHEEL_FLARE);
         out.push({ x: p.x, y: p.y + WHEEL_AT.height, z: p.z, radius: WHEEL_LIGHT.radius, intensity: WHEEL_LIGHT.intensity * follow.open * (1 + flare), color: SUN });
       } else out.push({ x: p.x, y: p.y + ORBIT.height, z: p.z, radius: GLINT_LIGHT.radius, intensity: GLINT_LIGHT.intensity * follow.glints, color: SUN });
     }
@@ -423,23 +425,25 @@ export class DawnFx {
     if (follow.open <= 0) return;
     const { root } = follow.actor;
     const p = root.getAbsolutePosition();
-    const facing = root.rotation.y;
     const open = smooth(follow.open);
-    const flare = Math.max(0, 1 - (this.time - follow.stopped) / WHEEL_FLARE);
-    this.sprites.flat(SECTOR, p.x, this.heightAt(p.x, p.z) + 0.05, p.z, SECTOR_RADIUS * 2 * (0.7 + 0.3 * open), -facing, open, flare, SECTOR_HALF);
-    // (Turned to the camera: across her way, it was often seen from its edge.)
-    this.sprites.facing(
-      WHEEL,
-      p.x + Math.sin(facing) * WHEEL_AT.front,
-      p.y + WHEEL_AT.height,
-      p.z + Math.cos(facing) * WHEEL_AT.front,
-      WHEEL_AT.size * open * (1 + 0.08 * flare),
-      WHEEL_AT.size * open * (1 + 0.08 * flare),
-      0,
-      open,
-      flare,
-      this.time * WHEEL_AT.spin,
-    );
+    for (const [i, stopped] of follow.stopped.entries()) {
+      const way = root.rotation.y + i * Math.PI;
+      const flare = Math.max(0, 1 - (this.time - stopped) / WHEEL_FLARE);
+      this.sprites.flat(SECTOR, p.x, this.heightAt(p.x, p.z) + 0.05, p.z, SECTOR_RADIUS * 2 * (0.7 + 0.3 * open), -way, open, flare, SECTOR_HALF);
+      // (Turned to the camera: across her way, it was often seen from its edge.)
+      this.sprites.facing(
+        WHEEL,
+        p.x + Math.sin(way) * WHEEL_AT.front,
+        p.y + WHEEL_AT.height,
+        p.z + Math.cos(way) * WHEEL_AT.front,
+        WHEEL_AT.size * open * (1 + 0.08 * flare),
+        WHEEL_AT.size * open * (1 + 0.08 * flare),
+        0,
+        open,
+        flare,
+        this.time * WHEEL_AT.spin,
+      );
+    }
   }
 
   private updateSoar(follow: Follow, soaring: boolean) {
@@ -492,7 +496,7 @@ export class DawnFx {
   private followOf(actor: DawnActor): Follow {
     let follow = this.follows.get(actor.sessionId);
     if (!follow) {
-      follow = { actor, glints: 0, gained: [], had: 0, hadAt: -10, open: 0, stopped: -10, soaring: false, petalAt: 0 };
+      follow = { actor, glints: 0, gained: [], had: 0, hadAt: -10, open: 0, stopped: [-10, -10], soaring: false, petalAt: 0 };
       this.follows.set(actor.sessionId, follow);
     }
     return follow;

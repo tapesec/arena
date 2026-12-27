@@ -62,7 +62,7 @@ function bearer() {
     return Vector3.TransformNormal(world, Matrix.Invert(body.computeWorldMatrix(true)));
   };
   const frames = (count: number) => { for (let i = 0; i < count; i++) scene.render(); };
-  return { body, holders, pointing, frames };
+  return { body, holders, umbrellas, pointing, frames };
 }
 
 test("running, both point ahead, each a little to its own side, and get there without a swing", () => {
@@ -94,5 +94,17 @@ test("knocked out of the hands, they are left to their fall, then aim again", ()
   assert.ok(holders.l.rotationQuaternion!.equals(falling));
   disarm.restore(character);
   frames(60);
+  assert.ok(pointing("l").z > 0.9);
+});
+
+test("sheltered, one umbrella is before her and the other at her back", () => {
+  const { umbrellas, pointing, frames } = bearer();
+  frames(60);
+  umbrellas.setPose("shelter");
+  // (In place within a quarter of a second: it lasts 1.5 s.)
+  frames(16);
+  assert.ok(pointing("r").z > 0.9 && pointing("l").z < -0.9, `${pointing("l")} ${pointing("r")}`);
+  umbrellas.setPose(null);
+  frames(90);
   assert.ok(pointing("l").z > 0.9);
 });

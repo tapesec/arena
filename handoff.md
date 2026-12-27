@@ -35,17 +35,36 @@
 | DA des personnages, planches dans `~/devProject/tripo-out/` | `direction-artistique.md` |
 | Mise en ligne, assets, mesure des performances 3v3 contre 8v8 | `deploy/README.md` |
 
-## En cours : branche `lobby-vivant` (2026-12-27)
+## En cours : branche `fight-finishes` (2026-12-27)
 
-- Fait : personnages du lobby en 3D (repos et geste au choix), pieds à plat (en combat aussi), écran de
-  chargement du 3v3, page Réglages (touches), images des personnages refaites (anciennes dans `interface-3v3/avant-pieds/`).
-- Assets publiés le 2026-12-27 (`deploy-assets` et bucket de développement), manifeste dans la même PR ; 190 tests client.
-- Visage du Gardien de l'Aube repeint (`scripts/paint-guardian-face.mjs`) : mèches, sourcils foncés, yeux plus grands, nez adouci.
-- Personnages du lobby vus **tout blancs une fois** : table des matériaux de Babylon vide (image reproduite en la vidant), contrôlée et refaite depuis
-  (`Heroes.makeTable`). Ce qui l'a vidée n'est pas connu ; le moteur du combat n'a pas ce contrôle.
-- **À surveiller** : une erreur de shader (`halfAxis` non déclaré, `game/halfLight.ts`) vue une fois au chargement en développement, pas revue dans
-  les parties relancées ensuite ; Babylon se rabat seul sur une version plus simple. Cause non trouvée.
+- **8v8 laissé de côté** (décision du 2026-12-27) : il n'est plus à niveau ; ne rien proposer dessus.
+- **Ombrelle des deux côtés** : un parapluie devant, un dans le dos (150° chacun), les flancs restent ouverts. Équilibre entre bots inchangé
+  (46 % et 60 %). À essayer en jeu.
+- **Portraits de l'équipe adverse** en haut à droite, en miroir de la sienne ; un clic ou un appui cible. Bouton d'aide déplacé au-dessus du son
+  sur ordinateur ; sur téléphone, portraits sous le son et l'aide.
+- **Six icônes repeintes** (Estoc, Ombrelle, Envol, Charge, Garde, Pas de lumière) : sources et anciennes dans
+  `~/devProject/tripo-out/interface-3v3/icones-2026-12-27/`. Celles que les deux camps partagent ne montrent plus de personnage.
+  **À publier** : `npm run deploy-assets` (commiter le manifeste) et `npm run assets:push -- --only public`.
+- **Personnages tout blancs** : le contrôle de la table des matériaux sert aussi au combat (`game/materialTable.ts`), à la création de
+  l'arène, quand la partie la prend, et quand la carte graphique revient. Essayé en vidant la table en plein combat. Ce qui l'a vidée n'est pas connu.
+- **Erreur `halfAxis`** : cause trouvée. Babylon ajoutait le code de lumière à des shaders encore en préparation, qui n'en déclarent pas les
+  variables ; ce code a maintenant sa propre condition (`HALF_LIGHT`), test dans `halfLight.test.ts`.
+- `film-ability.mts` et `film-fight.mts` passent de nouveau l'accueil ; `film-ability.mts` a une option `zoom`.
 - Rien n'a été essayé sur un vrai téléphone.
+
+## Lobby vivant (2026-12-27, PR #103, en ligne)
+
+- Personnages du lobby en 3D (repos et geste au choix), pieds à plat (en combat aussi), écran de chargement du 3v3, page Réglages (touches),
+  visage du Gardien de l'Aube repeint (`scripts/paint-guardian-face.mjs`).
+- Kit Discord prêt dans `~/devProject/tripo-out/discord/`, pas encore utilisé.
+
+## Gros chantiers, pour plus tard
+
+- **Inviter ses amis en 3v3** (indispensable pour un tournoi).
+- **Progression** : XP en fin de partie, relique et compétences à débloquer ; il faut d'abord des comptes et une base de données.
+- **Barde en 3v3** : personnage à refaire dans les deux camps.
+- **Compétences propres à chaque camp** pour le Gardien, le Prêtre et l'Arcaniste, comme pour la Lame.
+- **Animation des ambulanciers** en fin de partie.
 
 ## Dernière session (2026-12-27)
 
@@ -61,9 +80,6 @@
 - **Vidéo de l'accueil** : 18 s, 1280x720, 4,1 Mo, angle du jeu à 25 m ; filmée par `scripts/film-fight.mts`, montée par
   `scripts/edit-home-film.sh`.
 - **Bug corrigé** : sur téléphone, l'infobulle d'une compétence pouvait s'ouvrir en combat et rester toute la partie.
-- **À faire plus tard** : l'XP gagnée en fin de partie ; l'animation des ambulanciers qui tirent les corps hors de l'arène (le centre
-  de l'écran de fin est libre pour cela) ; six icônes peintes qui montrent un autre personnage que celui du jeu (Estoc, Ombrelle,
-  Envol, Charge, Garde, Pas de lumière).
 - Contraintes de Lionel : aucun motif propre à une arène, jeu de lumière et d'obscurité, moins cartoon, vrais personnages du jeu.
 - `gdd.md` et `gdd-3v3.md` : DAoC n'est plus qu'une inspiration parmi d'autres.
 - Progression (niveaux, monnaie, tutoriel, PvE) : discutée, rien de décidé, sauf que le jeu reste PvP d'abord.
@@ -73,7 +89,6 @@
 - **Lame de l'Aube** : Estoc, Ombrelle, Coup de soleil, Envol (règles, chiffres et équilibrage dans `gdd-3v3.md`, effets `dawnFx.ts`, bot
   `SkirmishDawnLame`, tests `dawnBlade.test.ts`), portrait du salon refait.
 - **Bots d'en face** : une équipe entièrement de bots joue trois des quatre classes, la manquante change à chaque partie (`SkirmishRoom.assignBotClasses`).
-  - À trancher (Lame de l'Aube) : l'Ombrelle abrite-t-elle aussi les alliés derrière elle ?
 
 ## Session du 2026-12-24
 
@@ -203,12 +218,11 @@
 - **Catalogue du Prêtre** : décider quelles compétences actuelles les nouvelles remplacent dans le choix du joueur.
 - **Catalogue du Gardien** : avant qu'il soit jouable, reconstruire les bibliothèques d'animations
   (`node scripts/build-assets.mjs --animations`) et publier les assets.
-- **Cadres de l'équipe adverse** (trois portraits ciblables) : proposé, non tranché.
 - **Barde** : pas encore dans le 3v3, personnage à refaire dans les deux camps. **Gardien, Prêtre, Arcaniste** : mêmes compétences dans
   les deux camps, contrairement à la Lame. Voir `recette-classes.md`, « Où on en est ».
 - **À surveiller, Lames** : la Nuée toutes les 10 s ; un saignement brise la Nova de givre d'un allié ; l'Aube devant le Crépuscule entre
   bots (59 %) ; les bots frappent dans l'Ombrelle ouverte (leur apprendre à se retenir : proposé). Jamais vus à l'écran : le retour des boules
-  d'élémentaires, la nouvelle icône d'Ombrelle en jeu.
+  d'élémentaires.
 
 **Sorts et animations**
 - Les **sons de la Boule de feu** ne sont pas recalés sur le nouveau geste.

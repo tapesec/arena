@@ -10,6 +10,7 @@
 //   answer=<ability>  what the enemy does to the player 0.3 s later, at once whatever its cast time ("auto": a caster's bolt)
 //   gap=<m>           how far it stands (2)
 //   at=<ms,ms…>       the moments shown after the use (by default two during the cast, then 100 to 1700 ms after it)
+//   zoom=<times>      closer than usual, to look at the hands (1)
 //   out=<file>        the image (~/devProject/tripo-out/controles/film.jpg)
 //
 // The ability is used as a player would: cast time, range and refusals included; an ability for an ally goes to one
@@ -194,13 +195,13 @@ async function film() {
     await send("Runtime.enable");
     await send("Page.enable");
     await send("Page.navigate", { url: `http://localhost:${WEB_PORT}/` });
-    await until(click("/3v3/i"), 15_000, "home page");
+    await until(click("/^(play|jouer)$/i"), 15_000, "home page");
     await until(click("/^(ready|pr[êe]t)/i"), 20_000, "lobby");
     const me = "[...players.values()].find(p=>!p.state.isBot&&!p.state.owner)";
-    await until(`window.players&&!!${me}?.model`, 25_000, "match");
+    await until(`window.players&&!!${me}?.model`, 40_000, "match");
     for (let i = 0; i < 40 && !log.includes("USE"); i++) await wait(250);
     if (!log.includes("USE")) throw new Error(`the scene did not start\n${log.slice(-1500)}`);
-    await run(`(()=>{const c=scene.activeCamera;Object.defineProperty(c,"fov",{get:()=>0.42,set(){}});c.getProjectionMatrix(true)})()`);
+    await run(`(()=>{const c=scene.activeCamera;Object.defineProperty(c,"fov",{get:()=>${0.42 / Number(options.zoom ?? 1)},set(){}});c.getProjectionMatrix(true)})()`);
 
     // Pictures one after the other, each with its time and where the middle of the scene is on it.
     await send("Page.captureScreenshot", { format: "jpeg" }); // (the first one is slow)

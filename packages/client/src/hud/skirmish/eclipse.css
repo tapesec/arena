@@ -37,6 +37,7 @@ html.touch.skirmish {
   background:
     radial-gradient(calc(var(--u) * 760) calc(var(--u) * 250) at 50% 100%, rgba(4, 4, 6, 0.88), rgba(4, 4, 6, 0.62) 50%, transparent 100%),
     radial-gradient(calc(var(--u) * 420) calc(var(--u) * 330) at 0 0, rgba(4, 4, 6, 0.72), transparent),
+    radial-gradient(calc(var(--u) * 420) calc(var(--u) * 430) at 100% 0, rgba(4, 4, 6, 0.72), transparent),
     radial-gradient(calc(var(--u) * 330) calc(var(--u) * 150) at 50% 0, rgba(4, 4, 6, 0.8), transparent);
 }
 html.touch .ec-shade {
@@ -115,6 +116,16 @@ html.touch .ec-shade {
 .ec-mate:hover .ec-portrait,
 .ec-targeted .ec-portrait { box-shadow: 0 0 0 calc(var(--u) * 2) #050506, 0 0 0 calc(var(--u) * 4.5) var(--ink), 0 0 calc(var(--u) * 18) var(--ally); }
 .ec-far { opacity: 0.55; }
+/* The opposing team, top right: the same, seen in a mirror. */
+.ec-team.ec-foes { left: auto; right: calc(env(safe-area-inset-right) + var(--u) * 30); justify-items: end; }
+.ec-foes .ec-mate,
+.ec-foes .ec-effects { flex-direction: row-reverse; }
+.ec-foes .ec-mate { text-align: right; }
+/* (Their corner on a computer: the help button goes above the sound.) */
+html.skirmish:not(.touch) .eclipse .help-toggle { top: auto; bottom: 52px; }
+.ec-foes .ec-mate-life { color: #ffc2ba; }
+.ec-foes .ec-mate:hover .ec-portrait,
+.ec-foes .ec-targeted .ec-portrait { box-shadow: 0 0 0 calc(var(--u) * 2) #050506, 0 0 0 calc(var(--u) * 4.5) var(--ink), 0 0 calc(var(--u) * 18) var(--foe); }
 
 /* --- Oneself, the bar, the target: the bar stays in the middle whatever the names --- */
 .ec-fighters {
@@ -322,8 +333,11 @@ html.touch .eclipse .hint-message { bottom: calc(env(safe-area-inset-bottom) + v
 /* --- Phone and tablet, from the mockup's landscape phone --- */
 html.touch .eclipse { font-size: calc(var(--u) * 26); }
 html.touch .ec-team { left: max(env(safe-area-inset-left) + var(--u) * 16, var(--u) * 40); top: calc(env(safe-area-inset-top) + var(--u) * 22); gap: calc(var(--u) * 10); }
+/* (Under the sound and help buttons, above the pad.) */
+html.touch .ec-team.ec-foes { left: auto; right: max(env(safe-area-inset-right) + var(--u) * 16, var(--u) * 40); top: calc(env(safe-area-inset-top) + max(46px, var(--u) * 96)); gap: calc(var(--u) * 8); }
 html.touch .ec-mate { gap: calc(var(--u) * 14); }
 html.touch .ec-team .ec-portrait { --z: 88; }
+html.touch .ec-foes .ec-portrait { --z: 80; }
 html.touch .ec-score { font-size: calc(var(--u) * 50); }
 html.touch .ec-round { width: calc(var(--u) * 100); height: calc(var(--u) * 100); font-size: calc(var(--u) * 24); }
 html.touch .ec-round b { font-size: calc(var(--u) * 30); }

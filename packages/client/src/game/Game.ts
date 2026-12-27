@@ -73,6 +73,7 @@ import { REDUCED_MOTION, WorldOverlay, type StatusIndicator, type TargetMark } f
 import { ScreenProjector } from "./screenProjection";
 import type { MatchStateView } from "./matchState";
 import {
+  buildFoes,
   buildGroup,
   buildLoading,
   buildControlFrame,
@@ -2438,17 +2439,18 @@ export class Game {
     const targetFrame = self && target ? buildTargetFrame(self, target, nameOf) : null;
     // Soi en premier (F1), puis les coéquipiers dans l'ordre de leurs touches (F2 à F8).
     const group = self ? buildGroup(self, this.groupMembers(), target, nameOf) : [];
+    const foes = self && this.skirmish ? buildFoes(self, this.players.values(), target, nameOf) : [];
     const matchFrame = buildMatchFrame(this.matchState, self?.state.team ?? 0, self?.state.respawnIn ?? 0, (id) => this.players.get(id)?.state);
     const teammates = self ? buildTeammates(self, this.players.values()) : [];
     const loading = buildLoading(this.matchState.loading, this.room.sessionId, this.sentLoadPercent);
     const loaded = this.loading.progress >= 1;
 
     // On ne prévient React que si quelque chose a réellement changé.
-    const snapshot = JSON.stringify([selfFrame, targetFrame, group, matchFrame, teammates, loading, loaded]);
+    const snapshot = JSON.stringify([selfFrame, targetFrame, group, foes, matchFrame, teammates, loading, loaded]);
     if (snapshot === this.lastHudSnapshot) return;
     this.lastHudSnapshot = snapshot;
     const hud = useHudStore.getState();
-    hud.setFrames(selfFrame, targetFrame, group);
+    hud.setFrames(selfFrame, targetFrame, group, foes);
     // Premier combo ouvert : quelle case appuyer pour enchaîner (une seule fois, voir showHint).
     const combo = selfFrame?.comboAbility;
     if (combo && self && getClass(self.state.classId)?.abilities.some((id) => getAbility(id)?.after === combo)) {

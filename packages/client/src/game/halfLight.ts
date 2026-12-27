@@ -218,13 +218,14 @@ class HalfLightPlugin extends MaterialPluginBase {
     private grade: HalfGrade,
   ) {
     // After the toon test style (200), so its bands are taken before the grade.
-    super(material, "HalfLight", 250, { HALF_NEAR_CUT: false, HALF_STONE: false }, true, true);
+    super(material, "HalfLight", 250, { HALF_LIGHT: false, HALF_NEAR_CUT: false, HALF_STONE: false }, true, true);
     // Not carried by a clone (Babylon would look for the class by its name, and fail): the clone, a new material of the
     // scene, is graded again by enableHalfLight.
     this.doNotSerialize = true;
   }
 
   override prepareDefines(defines: MaterialDefines) {
+    defines.HALF_LIGHT = true;
     defines.HALF_NEAR_CUT = !!this.grade.nearCut && NEAR_CUT.test(this.part);
     defines.HALF_STONE = this.part.startsWith("stone");
   }
@@ -260,7 +261,9 @@ class HalfLightPlugin extends MaterialPluginBase {
     const model = this._material instanceof PBRMaterial;
     if (shaderType !== "fragment") return null;
     // The final color is named finalColor in a PBR material, color in a standard one.
-    return { CUSTOM_FRAGMENT_BEFORE_FRAGCOLOR: model ? NEAR_AWNINGS_CODE + STONE_PAINT + MODEL_CODE : halfGradeCode("color") };
+    // Under its own define: Babylon also adds this code to the shaders of the material that were still being prepared when
+    // the grade came, and those do not declare its uniforms (seen on 2026-12-27: « halfAxis: undeclared identifier »).
+    return { CUSTOM_FRAGMENT_BEFORE_FRAGCOLOR: `#ifdef HALF_LIGHT\n${model ? NEAR_AWNINGS_CODE + STONE_PAINT + MODEL_CODE : halfGradeCode("color")}\n#endif\n` };
   }
 }
 
