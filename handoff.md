@@ -39,7 +39,7 @@
 
 - **8v8 laissé de côté** (décision du 2026-12-27) : il n'est plus à niveau ; ne rien proposer dessus.
 - **Ombrelle des deux côtés** : un parapluie devant, un dans le dos (150° chacun), les flancs restent ouverts. Équilibre entre bots inchangé
-  (46 % et 60 %). À essayer en jeu.
+  (46 % et 60 %). Validée en jeu par le concepteur le 2026-12-27.
 - **Portraits de l'équipe adverse** en haut à droite, en miroir de la sienne ; un clic ou un appui cible. Bouton d'aide déplacé au-dessus du son
   sur ordinateur ; sur téléphone, portraits sous le son et l'aide.
 - **Six icônes repeintes** (Estoc, Ombrelle, Envol, Charge, Garde, Pas de lumière) : sources et anciennes dans
