@@ -45,13 +45,27 @@ async function makeGood(scene: Scene): Promise<boolean> {
 
 async function filled(scene: Scene, table: BaseTexture): Promise<boolean> {
   for (let i = 0; i < WAITS && !scene.isDisposed; i++) {
-    if (table.isReady()) {
+    // (Its picture back after a lost context, Babylon only starts to decode it as it next draws: looked at again then.)
+    if (table.isReady() && (await drawn(scene), !scene.isDisposed && table.isReady())) {
       const pixels = (await table.readPixels()) as unknown as ArrayLike<number> | null;
       return !!pixels && hasContent(pixels);
     }
     await new Promise((resolve) => setTimeout(resolve, 20));
   }
   return false;
+}
+
+// The next image of the scene; a scene that does not draw yet is not waited for long.
+function drawn(scene: Scene): Promise<void> {
+  return new Promise((resolve) => {
+    const done = () => {
+      clearTimeout(timer);
+      image.remove();
+      resolve();
+    };
+    const timer = setTimeout(done, 100);
+    const image = scene.onAfterRenderObservable.add(done);
+  });
 }
 
 // Four values a pixel; the second one is above 0 nearly everywhere in a good table.

@@ -216,6 +216,7 @@ Les deux Lames ont des compétences différentes, choisies par le camp (`CAMP_AB
   contrôles, ni les saignements ne sont renvoyés. Un coup de mêlée revient aussitôt. Un projectile (trait de base, Boule de feu, boule des
   Élémentaires) **fait demi-tour**, et ses dégâts tombent quand il atteint son lanceur ; il se perd si celui-ci est passé derrière
   un obstacle, ou si elle meurt avant. Les trois éclairs du Châtiment repartent un par un, en ligne droite, sur le Prêtre (120 chacun). Élimination et dégâts comptent pour elle, au nom de l'Ombrelle.
+- **L'Ombrelle n'abrite pas les alliés** placés derrière elle (décidé le 2026-12-27) : la seconde protège son dos.
 - **Contre l'Ombrelle** : frapper son flanc, ou attendre. Agir la referme, et elle ne donne pas de coup d'arme pendant ce
   temps. Elle n'arrête ni les saignements et poisons déjà posés, ni ce qui surgit sous ses pieds, ni l'invocation des Élémentaires
   (leurs coups, si). Une Charge est arrêtée à l'arrivée.
@@ -429,7 +430,6 @@ de lumière et Onde de choc sacrée sont sur la barre du 3v3** (section 1) ; les
 # 3. Proposé, non tranché
 
 - **Variante de l'Envol de la Lame de l'Aube, *Midi*** : 5 s d'une zone de lumière où chaque parade renvoie les dégâts.
-- **Ombrelle qui abrite aussi les alliés** placés derrière elle : refusé (2026-12-27), la seconde ombrelle protège son dos.
 
 - **Plus tard, si le besoin se confirme : « cibler celui qui me frappe »**, comme le « dernier attaquant » de DAoC.
 - **Armes propres à chaque classe, reliques communes à toutes** : la relique porte l'autonomie (esquive, purge, petit
