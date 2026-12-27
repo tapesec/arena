@@ -158,6 +158,32 @@ barre de départ pour tous.
   Charge a repris le 2026-12-20 la place du Bond protecteur, qui l'avait remplacée la veille.
 - **Coups de base** (décision du 2026-12-25) : une compétence qui ne fait que frapper ne se recharge **jamais en plus de 2 s** ; on
   équilibre par les dégâts. Coup puissant 100 → 65, Entaille 100 → 70 (saignement inchangé), Estoc 220 → 170, tous de 3 s à 2 s.
+- **Recharges** (décision du 2026-12-27, demande des joueurs) : **aucune compétence des barres du 3v3 au-dessus de 15 s**. Baissées ce jour-là, avec
+  un effet réduit quand il serait devenu presque permanent : Charge 20 → 15 s (stun 4 → 3 s), Garde 20 → 15 s (5 → 4 s), Onde de choc
+  sacrée 20 → 15 s, Envol 16 → 12 s, Lune de sang 30 → 15 s (6 → 4 s), Nova de givre 30 → 15 s (root 12 → 8 s), Mur de glace 30 → 15 s
+  (toujours 10 s : contourné, il ne gêne plus), Élémentaires 45 → 15 s (20 → 10 s).
+- **Vitesse de course** (2026-12-27, demande des joueurs) : 6 → 7,2 m/s (+20 %, `MOVE_SPEED`, tous les modes) ; Charge, Nuée, Lune de sang et
+  élémentaires, qui la multiplient, accélèrent d'autant.
+- **Contrôles répétés** (décision du 2026-12-27, à la place de l'immunité de 30 s) : pour chaque type (stun, root, mez), chaque contrôle reçu tient
+  **moitié moins** que le précédent, qui que ce soit qui le lance ; après le **3e**, la cible est **immunisée 15 s**, puis le cycle recommence. Il
+  recommence aussi après 15 s sans contrôle de ce type (depuis la fin réelle du dernier, brisé ou non). Un contrôle plus court n'écourte
+  jamais celui en place, mais il compte. `CONTROL_STEPS` et `CONTROL_RESPITE` dans `combat.ts`, `applyControl` dans `CombatSystem.ts`.
+- **Une seule durée par type de contrôle**, quels que soient la compétence et le personnage (même jour) : **stun 3 s** (3, 1,5, 0,75 s), **root 8 s**
+  (8, 4, 2 s), `STUN_DURATION` et `ROOT_DURATION`. On équilibre par la recharge, la portée, l'incantation ou une condition ; une exception se
+  justifie. La Charge n'ignore plus l'immunité (elle garde ses dégâts et son déplacement). Hors des barres de départ, Coup de bélier (1,5 s) et
+  Gel (10 s) sont à aligner quand ils y entreront. Projections, ralentissements et aveuglements : sans limite.
+- **Équilibre entre bots** du 2026-12-27 (victoires de l'équipe du Crépuscule ; environ 300 manches par case ou plus, à 6 points près ; Prêtre et
+  Arcaniste dans chaque équipe). « Après » : recharges, vitesse et contrôles.
+
+  | Aube contre Crépuscule | Avant | Après, stun 2 s | Après, stun 3 s (retenu) |
+  |---|---|---|---|
+  | Gardien contre Lame | 53 % | 72 % | 52 % |
+  | Lame contre Gardien | 50 % | 49 % | 55 % |
+  | Lame contre Lame | 39 % | 56 % | 55 % |
+
+  Le Gardien vit de ses stuns : à 2 s, baisser les dégâts de la Lame du Crépuscule ne suffisait pas. Sans Prêtre, une équipe perd plus
+  souvent contre une équipe complète (68 %, contre 58 %).
+
 - **Prêtre** : Soin, Châtiment, Pas de lumière, Onde de choc sacrée (règles détaillées au catalogue du Prêtre,
   section 2).
 - **Arcaniste** (entré dans le 3v3 le 2026-12-20) : Boule de feu, Mur de glace, Élémentaires de feu, Nova de givre,
@@ -166,9 +192,9 @@ barre de départ pour tous.
 | Compétence | Effet | Recharge | Geste |
 |---|---|---|---|
 | **Boule de feu** (`firebolt`, ex-« Trait de feu ») | 1,5 s d’incantation (2 s jusqu’au 2026-12-20), 250 dégâts. Effet redessiné dans la DA des sorts (`fireballFx.ts`) ; bâton rangé dans le dos, boule préparée puis lancée de la main droite. | — | `KI_MagicAttackDirect1H01_R_Load` puis `_R_Cast` |
-| **Mur de glace** (`iceWall`) | Instantané, **visé** : un mur de 10 m part à 50 cm devant les pieds de l'Arcaniste, dans la direction tracée, pour 10 s (0,8 m d'épaisseur). Personne ne le traverse en marchant (les bots le contournent : il entre dans leur recherche de chemin) ; une téléportation, un bond ou une projection passent par-dessus. | 30 s | `Sword_GroundPound` (le mur sort à l'impact, 0,36 s) |
-| **Élémentaires de feu** (`fireElementals`) | 1,5 s d'incantation : 3 élémentaires foncent sur la cible, la suivent en tournant autour d'elle à 3 m et lui lancent des boules de feu (5 m au plus, 30 dégâts, une par seconde). Ils durent 20 s ; un coup quelconque tue un élémentaire. | 45 s | `Mixamo_2H_Magic_Attack_04` |
-| **Nova de givre** (`frostNova`) | Instantanée depuis le 2026-12-20 : root 12 s des ennemis à 7 m (15 m, puis 10 m, jusqu’au 2026-12-20), les dégâts le brisent ; les racines prennent quand les mains frappent (0,39 s). Effet refait dans la DA (`frostNovaFx.ts`). | 30 s (60 s jusqu’au 2026-12-20) | fin de `Mixamo_2H_Area_Attack_02` |
+| **Mur de glace** (`iceWall`) | Instantané, **visé** : un mur de 10 m part à 50 cm devant les pieds de l'Arcaniste, dans la direction tracée, pour 10 s (0,8 m d'épaisseur). Personne ne le traverse en marchant (les bots le contournent : il entre dans leur recherche de chemin) ; une téléportation, un bond, une projection ou la Nuée de chauves-souris passent par-dessus. | 15 s | `Sword_GroundPound` (le mur sort à l'impact, 0,36 s) |
+| **Élémentaires de feu** (`fireElementals`) | 1,5 s d'incantation : 3 élémentaires foncent sur la cible, la suivent en tournant autour d'elle à 3 m et lui lancent des boules de feu (5 m au plus, 30 dégâts, une par seconde). Ils durent 10 s et disparaissent si leur cible meurt ; un coup quelconque tue un élémentaire. | 15 s | `Mixamo_2H_Magic_Attack_04` |
+| **Nova de givre** (`frostNova`) | Instantanée depuis le 2026-12-20 : root 8 s des ennemis à 7 m (15 m, puis 10 m, jusqu’au 2026-12-20) : arrêt net, puis la vitesse remonte régulièrement (la moitié à 4 s, 80 % à 6,4 s) ; les dégâts le brisent ; les racines prennent quand les mains frappent (0,39 s). Effet refait dans la DA (`frostNovaFx.ts`). | 15 s | fin de `Mixamo_2H_Area_Attack_02` |
 
 - **Visée du Mur de glace** : sur ordinateur, la touche (ou la case) trace le mur au sol depuis l'Arcaniste vers la
   souris ; un clic gauche (ou la touche à nouveau) le lance, Échap renonce. Sur mobile, le pouce posé sur le bouton et
@@ -193,12 +219,12 @@ Les deux Lames ont des compétences différentes, choisies par le camp (`CAMP_AB
 |---|---|---|
 | **Entaille** (`lacerate`) | 70 dégâts, et un saignement : 150 dégâts en 6 s. Jusqu'à 3 saignements ; chaque nouveau relance la durée de tous. | 2 s |
 | **Morsure** (`bite`) | Boit tous ses saignements sur la cible : pour chacun, 120 dégâts d'un coup et 120 points de vie rendus. Refusée si la cible ne saigne pas d'elle. | 6 s |
-| **Nuée de chauves-souris** (`batSwarm`) | 1,5 s : rien ne la touche, 1,6 fois plus rapide, sort des roots et des ralentissements. Chaque ennemi traversé (2 m) saigne une fois. Elle ne peut rien lancer pendant ce temps. | 10 s |
-| **Lune de sang** (`bloodMoon`) | 6 s : la moitié de ses dégâts la soigne, saignements compris ; 20 % plus rapide. | 30 s |
+| **Nuée de chauves-souris** (`batSwarm`) | 1,5 s : rien ne la touche, 1,6 fois plus rapide, sort des roots et des ralentissements. Elle passe au-dessus des murs de glace. Chaque ennemi traversé (2 m) saigne une fois. Elle ne peut rien lancer pendant ce temps. | 10 s |
+| **Lune de sang** (`bloodMoon`) | 4 s : la moitié de ses dégâts la soigne, saignements compris ; 20 % plus rapide. | 15 s |
 
 - La **Garde** n'arrête pas un saignement déjà ouvert ; elle bloque l'Entaille et la Morsure (bloquée, celle-ci laisse
   les saignements en place).
-- La zone qui rétrécit blesse aussi la nuée, et le Mur de glace l'arrête.
+- La zone qui rétrécit blesse aussi la nuée ; le Mur de glace ne l'arrête plus (2026-12-27).
 - **Équilibrage entre bots** (`scripts/balance-skirmish-teams.mts`, plus de 300 manches, Morsure à 6 s au lieu de 10 depuis le 2026-12-25) : à la place du Gardien, son équipe gagne 51 % des
   manches contre l'équipe habituelle. À revoir avec de vrais joueurs.
 
@@ -209,7 +235,7 @@ Les deux Lames ont des compétences différentes, choisies par le camp (`CAMP_AB
 | **Estoc** (`thrust`) | 170 dégâts à 5 m. Donne un **Éclat** si la cible incante, ou a frappé ou lancé un sort depuis moins d'une seconde. | 2 s |
 | **Ombrelle** (`parasol`) | 1,5 s : ses deux parapluies, l'un devant et l'autre dans le dos (150° chacun, décidé le 2026-12-27), arrêtent les coups **et** les sorts et **renvoient leurs dégâts** à leur auteur ; un Éclat par arrêt. Seuls ses flancs restent découverts (30° de chaque côté). | 10 s |
 | **Coup de soleil** (`sunstroke`) | Dépense tous ses Éclats : 170 dégâts pour chacun ; avec 3, aveugle aussi la cible 2 s. Refusé sans Éclat. | 8 s |
-| **Envol** (`soar`) | Un bond de 12 m au plus vers un ennemi **ou un allié** ; à l'arrivée, les ennemis à 4 m sont ralentis de 40 % pendant 2,5 s. | 16 s |
+| **Envol** (`soar`) | Un bond de 12 m au plus vers un ennemi **ou un allié** ; à l'arrivée, les ennemis à 4 m sont ralentis de 40 % pendant 2,5 s. | 12 s |
 
 - **Éclats** : 3 au plus, 12 s ; chaque nouveau relance la durée. Ils se voient : autant de losanges d'or tournent autour d'elle.
 - **Renvoi** (2026-12-25) : l'auteur reçoit les dégâts directs que son coup aurait faits, sans critique ni esquive ; ni les
@@ -275,7 +301,7 @@ Décidée le 2026-12-20 (remplace la règle des 500 XP) : chaque joueur a un niv
   sur un ennemi tiré au hasard.
 - **Erreurs d'exécution** (2026-12-21, `misjudge`, de 0 au mieux à presque 1 à 0,1) : les notes de ses
   décisions sont brouillées (jusqu'à 25 points, il choisit parfois une action moins bonne), le Mur de glace part de
-  travers (jusqu'à 30°), la Nova part sur une mêlée encore hors de portée (jusqu'à 1,6 fois sa portée, et 30 s de
+  travers (jusqu'à 30°), la Nova part sur une mêlée encore hors de portée (jusqu'à 1,6 fois sa portée, et 15 s de
   recharge perdues), et le Prêtre voit plus tard qu'un allié meurt (urgence ramenée de 5 s à 1,5 s environ). Depuis le
   2026-12-21 aussi : le Gardien lit mal la distance pour sa Charge (jusqu'à 30 % d'erreur, la même pour un ennemi
   toute la manche : il manque des charges possibles, ou en tente une de trop près ou de trop loin, refusée, et reste
@@ -324,8 +350,8 @@ Décidée le 2026-12-20 (remplace la règle des 500 XP) : chaque joueur a un niv
 - **Classes** : **on garde les mêmes 5 classes pour le moment** (le Barde n'est pas encore dans le 3v3 ; la Lame y est depuis le
   2026-12-24).
   Leur catalogue s'étoffe, en commençant par le Gardien.
-- **Contrôles** : les **immunités** seront plutôt **raccourcies** qu'allongées, et les durées (le stun de 4 s de la
-  Charge, par exemple) s'ajusteront au fur et à mesure des essais.
+- **Contrôles** : les **immunités** seront plutôt **raccourcies** qu'allongées, et les durées (le stun de la
+  Charge, passé de 4 à 3 s le 2026-12-27, par exemple) s'ajusteront au fur et à mesure des essais.
 
 ## Ciblage (2026-12-16)
 
@@ -402,7 +428,7 @@ de lumière et Onde de choc sacrée sont sur la barre du 3v3** (section 1) ; les
 | **Colonne de lumière** (`lightPillar`) | Incantation de 1 s : marque le sol sous un ennemi (25 m) ; 1,2 s plus tard la colonne éclate sur 4 m : 250 dégâts, ennemis projetés en l'air 0,8 s. On peut en sortir. | 15 s | `Spell_Double_Enter` puis `Spell_Double_Exit` |
 | **Aveuglement** (`blind`) | Instantané, 20 m : la cible rate ses coups d'arme et ses traits pendant 3 s. | 20 s | `Spell_Simple_Shoot` |
 | **Mot de repos** (`wordOfRest`) | 1 s d'incantation, 20 m : pacifie 4 s (déplacement possible, ni attaque ni sort) ; les dégâts ne le réveillent pas. | 25 s | `Mixamo_Cast_1H` |
-| **Onde de choc sacrée** (`holyShockwave`) | Instantanée : repousse de 12 m (6 m avant le 2026-12-20) les ennemis à 5 m autour du Prêtre, interrompt. | 20 s | `Mixamo_2H_Cast_01` |
+| **Onde de choc sacrée** (`holyShockwave`) | Instantanée : repousse de 12 m (6 m avant le 2026-12-20) les ennemis à 5 m autour du Prêtre, interrompt. | 15 s | `Mixamo_2H_Cast_01` |
 | **Appel de la foi** (`faithCall`) | Incantation de 1,2 s : attire un allié (20 m) en cloche jusqu'à 2 m du Prêtre. | 30 s | `Mixamo_Cast_1H` |
 | **Pas de lumière** (`lightStep`) | Instantané : téléportation de 8 m dans la direction du déplacement ; un halo reste 3 s au départ et rend 50 points de vie par seconde aux alliés à 5 m (150 en tout). | 15 s | `Jump_Start` puis `Jump_Land` |
 

@@ -69,17 +69,17 @@ export const ABILITIES_EN: Record<string, { name: string; description: string }>
   guard: {
     name: "Guard",
     description:
-      "For 5 s, the Guardian blocks every melee hit on the allies within 8 m of it, even on the move.",
+      "For 4 s, the Guardian blocks every melee hit on the allies within 8 m of it, even on the move.",
   },
   intercept: {
     name: "Intercept",
     description: "Takes the next hit aimed at an ally in their place (10 s, within 4 m).",
   },
-  shieldBash: { name: "Shield Bash", description: "Stun 2 s. Melee style: fires at once." },
+  shieldBash: { name: "Shield Bash", description: "Stun 3 s. Melee style: fires at once." },
   charge: {
     name: "Charge",
     description:
-      "Rush an enemy between 10 and 30 m away. On arrival: 100 damage and a 4 s stun, neither of which can be evaded or blocked, even on a stun-immune target.",
+      "Rush an enemy between 10 and 30 m away. On arrival: 100 damage and a 3 s stun, neither of which can be evaded or blocked.",
   },
   powerStrike: {
     name: "Power Strike",
@@ -148,17 +148,17 @@ export const ABILITIES_EN: Record<string, { name: string; description: string }>
   },
   frostNova: {
     name: "Frost Nova",
-    description: "Instant: roots enemies within 15 m of you for 12 s; they start moving again slowly, then at full speed. Damage frees them.",
+    description: "Instant: roots enemies within 7 m of you for 8 s; they start moving again slowly, then at full speed. Damage frees them.",
   },
   arcanePower: { name: "Arcane Power", description: "For 15 s, all of the Arcanist's damage spells are critical hits (× 1.5)." },
   freeze: { name: "Freeze", description: "Roots the target for 10 s: it starts moving again slowly, then at full speed. Damage frees it." },
   iceWall: {
     name: "Ice Wall",
-    description: "Instant: raises a wall of ice 10 m long straight ahead, for 10 s. Nobody walks through it; a teleport, a leap or being thrown carries over it.",
+    description: "Instant: raises a wall of ice 10 m long straight ahead, for 10 s. Nobody walks through it; a teleport, a leap, a swarm of bats or being thrown carries over it.",
   },
   fireElementals: {
     name: "Fire Elementals",
-    description: "Summons 3 fire elementals that rush the target and follow it, throwing small fireballs from up to 5 m (30 damage each). They last 20 s; any blow kills one.",
+    description: "Summons 3 fire elementals that rush the target and follow it, throwing small fireballs from up to 5 m (30 damage each). They last 10 s, and vanish if the target dies; any blow kills one.",
   },
   elementalBolt: { name: "Elemental Fireball", description: "Small fireball of a fire elemental: 30 damage." },
   bubble: {
@@ -255,9 +255,9 @@ export const ABILITIES_EN: Record<string, { name: string; description: string }>
   },
   batSwarm: {
     name: "Bat Swarm",
-    description: "For 1.5 s you scatter into bats: untouchable, faster, freed from slows and roots. Each enemy you pass through bleeds.",
+    description: "For 1.5 s you scatter into bats: untouchable, faster, freed from slows and roots. You fly over ice walls. Each enemy you pass through bleeds.",
   },
-  bloodMoon: { name: "Blood Moon", description: "For 6 s, all your damage heals you for half of it, bleeds included, and you run 20% faster." },
+  bloodMoon: { name: "Blood Moon", description: "For 4 s, all your damage heals you for half of it, bleeds included, and you run 20% faster." },
   thrust: {
     name: "Thrust",
     description:

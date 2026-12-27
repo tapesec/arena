@@ -272,7 +272,7 @@ class ArcanisteBot extends CasterBot {
     const self = this.self;
     const enemies = this.enemies();
     const closeEnemies = enemies.filter((e) => this.distanceTo(e) <= BLAST_REACH);
-    const rootable = this.meleeThreats(NOVA_REACH).filter((e) => !e.has("immuneRoot") && !e.has("magicImmune"));
+    const rootable = this.meleeThreats(NOVA_REACH).filter((e) => !e.has("root") && !e.has("immuneRoot") && !e.has("magicImmune"));
     const threats = this.meleeThreats(CASTER_DANGER_RADIUS);
     const approaching = enemies.find((e) => isMelee(e) && this.distanceTo(e) <= 15 && !e.has("snare") && !e.has("root"));
     const reach = spellRange(getAbility("firebolt")!, self.has("nearSight"));
@@ -367,7 +367,7 @@ class ArcanisteBot extends CasterBot {
       if ((!meleeContact || protectedBlast || this.self.has("root")) && this.tryUse("blast")) return;
     }
     // La mêlée arrive : Nova de givre (protégée par Concentration au contact) pour s'en débarrasser.
-    const rootable = this.meleeThreats(NOVA_REACH).filter((e) => !e.has("immuneRoot") && !e.has("magicImmune"));
+    const rootable = this.meleeThreats(NOVA_REACH).filter((e) => !e.has("root") && !e.has("immuneRoot") && !e.has("magicImmune"));
     if (rootable.length > 0 && !this.isCasting && this.isReady("frostNova")) {
       const contact = rootable.some((e) => this.distanceTo(e) <= MELEE_RANGE + 0.5);
       if (contact && this.isReady("concentration") && this.tryUse("concentration") && this.tryUse("frostNova")) return;
@@ -641,7 +641,7 @@ class BardeBot extends CasterBot {
     const order = this.order?.kind === "hasten" || this.order?.kind === "awaken" || this.order?.kind === "buff";
     const mezzed = allies.find((a) => a !== self && a.has("mez") && this.distanceTo(a) <= SUPPORT_REACH);
     const hindered = allies.filter((a) => a.has("root") || a.has("snare")).length;
-    const mezGroup = this.bestGroup(AOE_MEZ_RADIUS, (e) => !e.has("immuneMez"));
+    const mezGroup = this.bestGroup(AOE_MEZ_RADIUS, (e) => !e.has("mez") && !e.has("immuneMez"));
     const hitters = this.casterHitters(allies);
     // Ennemis qui incantent, celui qui vise l'allié le plus entamé d'abord.
     const aimedHp = (e: PlayerRuntime) => {
@@ -698,8 +698,8 @@ class BardeBot extends CasterBot {
     // 2. Ballade rythmée : au moins trois alliés rootés ou ralentis.
     if (allies.filter((a) => a.has("root") || a.has("snare")).length >= 3 && this.tryUse("ballad")) return;
 
-    // 3. Mez de zone sur au moins deux ennemis non immunisés (un ennemi mezzé est aussi immunisé).
-    const mezGroup = this.bestGroup(AOE_MEZ_RADIUS, (e) => !e.has("immuneMez"));
+    // 3. Mez de zone sur au moins deux ennemis ni mezzés ni immunisés.
+    const mezGroup = this.bestGroup(AOE_MEZ_RADIUS, (e) => !e.has("mez") && !e.has("immuneMez"));
     if (mezGroup.size >= 2 && this.tryUse("aoeMez", mezGroup.center)) return;
 
     // 4. Dégager un lanceur de sorts allié : Mez sur la mêlée qui le frappe (il se casse aux dégâts, mais il gagne du
@@ -780,10 +780,10 @@ class BardeBot extends CasterBot {
     return this.tryUse(order.kind === "awaken" ? "awaken" : "buffDexterity", issuer);
   }
 
-  // Un Mez ciblé qui tiendra : pas sur un ennemi immunisé, stun, ou qu'un allié frappe déjà (le mez casserait aussitôt,
-  // et l'immunité qui suit, 40 s, le rendrait insensible au mez de zone).
+  // Un Mez ciblé qui tiendra : pas sur un ennemi mezzé, immunisé, stun, ou qu'un allié frappe déjà (le mez casserait aussitôt,
+  // et le suivant tiendrait moitié moins).
   private worthMezzing(enemy: PlayerRuntime): boolean {
-    if (enemy.has("immuneMez") || enemy.has("stun")) return false;
+    if (enemy.has("mez") || enemy.has("immuneMez") || enemy.has("stun")) return false;
     return !this.allies().some(
       (a) => a.targetId === enemy.id && a.state.attacking && distance(a.state, enemy.state) <= MELEE_RANGE + 1,
     );

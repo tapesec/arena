@@ -191,6 +191,11 @@ export interface AbilityDef {
 
 const INFINITE = Number.POSITIVE_INFINITY;
 
+// One length for each kind of control (s), whoever casts it (decided on 2026-12-27): with controls that halve when
+// repeated (see CONTROL_STEPS), a short one first would waste the longer one that follows.
+export const STUN_DURATION = 3;
+export const ROOT_DURATION = 8;
+
 // One bleed of the Dusk Blade: the same from her Lacerate and from her swarm.
 const BLEED = { amount: 150, duration: 6, stacks: 3 };
 
@@ -199,15 +204,15 @@ const list: AbilityDef[] = [
   {
     id: "guard",
     name: "Garde",
-    description: "Pendant 5 s, le Gardien bloque tous les coups au corps à corps portés aux alliés à 8 m de lui, même en mouvement.",
+    description: "Pendant 4 s, le Gardien bloque tous les coups au corps à corps portés aux alliés à 8 m de lui, même en mouvement.",
     castTime: 0,
     nature: "physical",
     range: 0,
     // Values of 2026-12-20 (was: a lasting guard on one ally, 75 % of blocks, both standing still; the zone went from
     // 4 to 8 m the same day), provisional.
-    cooldown: 20,
+    cooldown: 15,
     target: "self",
-    effects: [{ type: "guardZone", radius: 8, duration: 5 }],
+    effects: [{ type: "guardZone", radius: 8, duration: 4 }],
   },
   {
     id: "intercept",
@@ -223,27 +228,27 @@ const list: AbilityDef[] = [
   {
     id: "shieldBash",
     name: "Coup de bouclier",
-    description: "Stun 2 s. Technique de mêlée : part aussitôt.",
+    description: "Stun 3 s. Technique de mêlée : part aussitôt.",
     castTime: 0,
     nature: "physical",
     range: MELEE_RANGE,
     cooldown: 10,
     target: "enemy",
     melee: true,
-    effects: [{ type: "cc", cc: "stun", duration: 2 }],
+    effects: [{ type: "cc", cc: "stun", duration: STUN_DURATION }],
   },
   {
     id: "charge",
     name: "Charge",
     description:
-      "Fonce sur un ennemi entre 10 et 30 m. À l'arrivée : 100 dégâts et stun 4 s, impossibles à esquiver ou bloquer, même sur une cible immunisée au stun.",
+      "Fonce sur un ennemi entre 10 et 30 m. À l'arrivée : 100 dégâts et stun 3 s, impossibles à esquiver ou bloquer.",
     castTime: 0,
     nature: "physical",
     range: SPELL_RANGE,
     minRange: 10,
-    cooldown: 20,
+    cooldown: 15,
     target: "enemy",
-    effects: [{ type: "charge", damage: 100, stun: 4 }],
+    effects: [{ type: "charge", damage: 100, stun: STUN_DURATION }],
   },
   {
     id: "powerStrike",
@@ -490,19 +495,19 @@ const list: AbilityDef[] = [
   {
     id: "frostNova",
     name: "Nova de givre",
-    description: "Instantanée : enracine 12 s les ennemis à 7 m autour de soi ; ils repartent lentement, puis à pleine vitesse. Les dégâts les libèrent.",
+    description: "Instantanée : enracine 8 s les ennemis à 7 m autour de soi ; ils repartent lentement, puis à pleine vitesse. Les dégâts les libèrent.",
     // Instant since 2026-12-20 (was 1.5 s of cast).
     castTime: 0,
     // The roots take hold when the hands strike (the end of the gesture, see animationTuning.json).
     release: 0.39,
     nature: "magic",
     range: 0,
-    cooldown: 30,
+    cooldown: 15,
     target: "enemiesAround",
     // 7 m since 2026-12-20 (was 15 m, then 10 m).
     radius: 7,
     school: "frost",
-    effects: [{ type: "cc", cc: "root", duration: 12 }],
+    effects: [{ type: "cc", cc: "root", duration: ROOT_DURATION }],
   },
   {
     id: "arcanePower",
@@ -536,11 +541,11 @@ const list: AbilityDef[] = [
     id: "iceWall",
     name: "Mur de glace",
     description:
-      "Instantané : le bâton frappe le sol et un mur de glace de 10 m se dresse droit devant soi pendant 10 s. Personne ne le traverse en marchant ni en chargeant ; on le franchit en sautant, projeté ou téléporté.",
+      "Instantané : le bâton frappe le sol et un mur de glace de 10 m se dresse droit devant soi pendant 10 s. Personne ne le traverse en marchant ni en chargeant ; on le franchit en sautant, projeté, téléporté ou dispersé en chauves-souris.",
     castTime: 0,
     nature: "magic",
     range: 0,
-    cooldown: 30,
+    cooldown: 15,
     target: "self",
     school: "frost",
     release: 0.36,
@@ -553,14 +558,14 @@ const list: AbilityDef[] = [
     id: "fireElementals",
     name: "Élémentaires de feu",
     description:
-      "Invoque trois élémentaires de feu pour 20 s : ils foncent sur la cible, la suivent et lui lancent des boules de feu à 5 m au plus (30 dégâts chacune). N'importe quel coup en tue un.",
+      "Invoque trois élémentaires de feu pour 10 s : ils foncent sur la cible, la suivent et lui lancent des boules de feu à 5 m au plus (30 dégâts chacune). Ils disparaissent si elle meurt. N'importe quel coup en tue un.",
     castTime: 1.5,
     nature: "magic",
     range: SPELL_RANGE,
-    cooldown: 45,
+    cooldown: 15,
     target: "enemy",
     school: "fire",
-    effects: [{ type: "summon", unit: "fireElemental", count: 3, duration: 20 }],
+    effects: [{ type: "summon", unit: "fireElemental", count: 3, duration: 10 }],
   },
   // Bulle (comme le bladeturn de DAoC) : absorbe entièrement le prochain coup de mêlée, puis disparaît.
   {
@@ -737,7 +742,7 @@ const list: AbilityDef[] = [
     castTime: 0,
     nature: "magic",
     range: 0,
-    cooldown: 20,
+    cooldown: 15,
     target: "enemiesAround",
     radius: 5,
     // 12 m since 2026-12-20 (6 m did not throw far enough), a longer and higher flight to keep its pace.
@@ -1011,7 +1016,7 @@ const list: AbilityDef[] = [
     id: "batSwarm",
     name: "Nuée de chauves-souris",
     description:
-      "Pendant 1,5 s, vous vous dispersez en chauves-souris : intouchable, plus rapide, libérée des ralentissements et des immobilisations. Chaque ennemi traversé saigne.",
+      "Pendant 1,5 s, vous vous dispersez en chauves-souris : intouchable, plus rapide, libérée des ralentissements et des immobilisations. Vous passez au-dessus des murs de glace. Chaque ennemi traversé saigne.",
     castTime: 0,
     nature: "physical",
     range: 0,
@@ -1023,13 +1028,13 @@ const list: AbilityDef[] = [
     id: "bloodMoon",
     ultimate: true,
     name: "Lune de sang",
-    description: "Pendant 6 s, tous vos dégâts vous soignent de la moitié de leur montant, saignements compris, et vous courez 20 % plus vite.",
+    description: "Pendant 4 s, tous vos dégâts vous soignent de la moitié de leur montant, saignements compris, et vous courez 20 % plus vite.",
     castTime: 0,
     nature: "physical",
     range: 0,
-    cooldown: 30,
+    cooldown: 15,
     target: "self",
-    effects: [{ type: "status", status: "bloodMoon", duration: 6 }],
+    effects: [{ type: "status", status: "bloodMoon", duration: 4 }],
   },
   // The Dawn Blade's bar in the 3v3 format (2026-12-25).
   {
@@ -1081,7 +1086,7 @@ const list: AbilityDef[] = [
     castTime: 0,
     nature: "physical",
     range: 12,
-    cooldown: 16,
+    cooldown: 12,
     target: "otherAnyone",
     weapon: true,
     effects: [

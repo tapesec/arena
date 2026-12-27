@@ -10,6 +10,8 @@ import {
   SECOND_WIND_COOLDOWN_SPEED,
   CLASSES,
   MOVE_SPEED,
+  ROOT_DURATION,
+  STUN_DURATION,
   NO_INPUT,
   STICK_DISTANCE,
   COMBO_WINDOW,
@@ -313,19 +315,17 @@ describe("Gardien", () => {
     assert.equal(world.eventsOf("damage").length, 0);
   });
 
-  it("Coup de bouclier étourdit 2 s, puis immunise contre le stun", () => {
+  it("Coup de bouclier étourdit 3 s, puis moitié moins la fois suivante", () => {
     const gardien = world.spawn("g", "gardien", 0, 0, 0, 0);
     const enemy = world.spawn("e", "lame", 1, 0, 2, Math.PI);
     world.cast(gardien, "shieldBash", enemy);
     assert.ok(enemy.has("stun"));
-    world.run(2.1);
+    world.run(3.1);
     assert.ok(!enemy.has("stun"));
-    assert.ok(enemy.has("immuneStun"));
-    // Après la recharge (10 s), le Coup de bouclier part au prochain coup d'arme.
-    world.run(8);
+    // Après la recharge (10 s).
+    world.run(7);
     world.cast(gardien, "shieldBash", enemy);
-    world.run(2);
-    assert.equal(world.eventsOf("immune").length, 1);
+    assert.equal(enemy.getEffect("stun")?.duration, 1.5);
   });
 
   it("un blocage au bouclier arrête l'attaque entière : le Coup de bouclier ne stun pas", () => {
@@ -597,14 +597,14 @@ describe("Arcaniste", () => {
     assert.ok(!lame.has("root"));
   });
 
-  it("Nova de givre : root 12 s sur les ennemis à 7 m, sans cible", () => {
+  it("Nova de givre : root 8 s sur les ennemis à 7 m, sans cible", () => {
     const arcaniste = world.spawn("a", "arcaniste", 0, 0, 0, 0);
     const near = world.spawn("n", "lame", 1, 0, 6);
     const far = world.spawn("f", "lame", 1, 0, -8);
     world.cast(arcaniste, "frostNova");
     // Instant since 2026-12-20: the roots take hold when the hands strike (release).
     world.run(0.45);
-    assert.ok(Math.abs(near.getEffect("root")!.remaining - 12) < 0.1);
+    assert.ok(Math.abs(near.getEffect("root")!.remaining - 8) < 0.1);
     assert.ok(!far.has("root"));
   });
 
@@ -949,13 +949,13 @@ describe("Barde", () => {
     const arcaniste = world.spawn("a", "arcaniste", 0, 0, 5, 0);
     world.cast(arcaniste, "firebolt", near1);
     world.run(2.6);
-    assert.ok(!near1.has("mez") && near1.has("immuneMez"));
+    assert.ok(!near1.has("mez") && near1.controls.mez);
     assert.ok(near2.has("mez"));
     world.run(7.4);
     assert.ok(!near2.has("mez"), "mez de 10 s");
   });
 
-  it("le Réveil retire le mez d'un allié et laisse l'immunité, pas le stun", () => {
+  it("le Réveil retire le mez d'un allié, qui compte encore, pas le stun", () => {
     const barde = world.spawn("b", "barde", 0, 0, 0);
     const ally = world.spawn("x", "lame", 0, 3, 0);
     const enemy = world.spawn("e", "barde", 1, 3, 15, Math.PI);
@@ -965,7 +965,7 @@ describe("Barde", () => {
     world.cast(barde, "awaken", ally);
     world.run(1.05);
     assert.ok(!ally.has("mez"));
-    assert.ok(ally.has("immuneMez"));
+    assert.equal(ally.controls.mez?.count, 1);
     // Awaken's cooldown keeps it from being cast again on the stun below: start it over.
     barde.cooldowns.clear();
 
@@ -1409,7 +1409,7 @@ describe("Lame", () => {
     const enemy = world.spawn("e", "barde", 1, 0, 0, 0);
     enemy.state.hp = enemy.state.maxHp = 5000;
     world.cast(lame, "backstab", enemy);
-    enemy.state.z += 20; // la cible s'éloigne
+    enemy.state.z += 30; // la cible s'éloigne
     lame.cooldowns.delete("backstab");
     world.cast(lame, "backstab", enemy); // en attente du contact, combo encore actif
     assert.equal(lame.state.queuedAbility, "backstab");
@@ -1589,31 +1589,75 @@ describe("Lame", () => {
 });
 
 describe("Immunités aux contrôles", () => {
-  it("relancer un mez sur une cible déjà mezzée échoue : on ne peut pas prolonger le contrôle", () => {
+  it("relancer un mez sur une cible déjà mezzée ne le prolonge pas", () => {
     const barde = world.spawn("b", "barde", 0, 0, 0, 0);
     const enemy = world.spawn("e", "lame", 1, 0, 15, Math.PI);
     world.cast(barde, "mez", enemy);
     world.run(2.1);
-    assert.ok(enemy.has("mez") && enemy.has("immuneMez"));
+    assert.ok(enemy.has("mez"));
     barde.cooldowns.clear(); // the mez cooldown is not what is tested
     world.cast(barde, "mez", enemy);
     world.run(2.1);
-    assert.equal(world.eventsOf("immune").length, 1);
     // Appliqué à t = 2 s, le mez se termine à t = 22 s, sans avoir été rafraîchi par le second.
     world.run(18);
     assert.ok(!enemy.has("mez"));
   });
 
-  it("le root rend immunisé au root pendant sa durée plus 30 s", () => {
+  // Control the target this many times, each once the one before has ended; the lengths held.
+  const repeat = (caster: PlayerRuntime, target: PlayerRuntime, abilityId: string, kind: "root" | "stun", wait: number, times: number) => {
+    const held: number[] = [];
+    for (let i = 0; i < times; i++) {
+      target.effects.filter((e) => e.kind === "bleeding").forEach((e) => (e.remaining = 0));
+      caster.cooldowns.clear();
+      world.cast(caster, abilityId, target);
+      world.run(0.5);
+      const effect = target.getEffect(kind);
+      held.push(effect ? effect.duration : 0);
+      world.run(wait - 0.5);
+    }
+    return held;
+  };
+
+  it("each root holds half as long as the one before; after three, immune for 15 s, then it starts over", () => {
     const arcaniste = world.spawn("a", "arcaniste", 0, 0, 0, 0);
-    const enemy = world.spawn("e", "lame", 1, 0, 15, Math.PI);
-    world.cast(arcaniste, "freeze", enemy);
-    world.run(1.6);
-    assert.ok(enemy.has("root") && enemy.has("immuneRoot"));
-    world.run(10 + 25);
-    assert.ok(!enemy.has("root") && enemy.has("immuneRoot"));
-    world.run(6);
-    assert.ok(!enemy.has("immuneRoot"));
+    const enemy = world.spawn("e", "lame", 1, 0, 6, Math.PI);
+    // At 0, 15, 30, 45 and 60 s: the pace of Frost Nova.
+    assert.deepEqual(repeat(arcaniste, enemy, "frostNova", "root", 15, 5), [ROOT_DURATION, ROOT_DURATION / 2, ROOT_DURATION / 4, 0, ROOT_DURATION]);
+    assert.equal(world.eventsOf("immune").length, 1);
+  });
+
+  it("after 15 s without a control, the next one holds its whole length again", () => {
+    const arcaniste = world.spawn("a", "arcaniste", 0, 0, 0, 0);
+    const enemy = world.spawn("e", "lame", 1, 0, 6, Math.PI);
+    assert.deepEqual(repeat(arcaniste, enemy, "frostNova", "root", ROOT_DURATION + 15.5, 3), [ROOT_DURATION, ROOT_DURATION, ROOT_DURATION]);
+  });
+
+  it("a root does not shorten the stun that follows, and a second caster does not start the count again", () => {
+    const arcaniste = world.spawn("a", "arcaniste", 0, 0, 0, 0);
+    const other = world.spawn("b", "arcaniste", 0, 1, 0, 0);
+    const gardien = world.spawn("g", "gardien", 0, 0, 4, 0);
+    const enemy = world.spawn("e", "barde", 1, 0, 6, Math.PI);
+    assert.deepEqual(repeat(arcaniste, enemy, "frostNova", "root", 9, 1), [ROOT_DURATION]);
+    assert.deepEqual(repeat(other, enemy, "frostNova", "root", 5, 1), [ROOT_DURATION / 2]);
+    world.combat.setTarget("g", "e");
+    world.rolls = [1, 1, 1, 1, 1, 1];
+    assert.deepEqual(repeat(gardien, enemy, "shieldBash", "stun", 1, 1), [STUN_DURATION]);
+  });
+
+  it("a root broken early counts from the moment it broke", () => {
+    const arcaniste = world.spawn("a", "arcaniste", 0, 0, 0, 0);
+    const enemy = world.spawn("e", "lame", 1, 0, 6, Math.PI);
+    repeat(arcaniste, enemy, "frostNova", "root", 1, 1);
+    enemy.getEffect("root")!.remaining = 0.01;
+    world.run(15.3);
+    assert.deepEqual(repeat(arcaniste, enemy, "frostNova", "root", 1, 1), [ROOT_DURATION]);
+  });
+
+  it("a shorter control does not cut short the one in place", () => {
+    const arcaniste = world.spawn("a", "arcaniste", 0, 0, 0, 0);
+    const enemy = world.spawn("e", "lame", 1, 0, 6, Math.PI);
+    repeat(arcaniste, enemy, "frostNova", "root", 1, 2);
+    assert.ok(Math.abs(enemy.getEffect("root")!.remaining - (ROOT_DURATION - 2)) < 0.6, `${enemy.getEffect("root")!.remaining} s left`);
   });
 });
 
@@ -1954,7 +1998,7 @@ describe("Gardien : nouvelles compétences", () => {
     assert.ok(!gardien.state.charging);
   });
 
-  it("la Charge passe l'esquive et l'immunité au stun, et donne l'immunité", () => {
+  it("la Charge passe l'esquive ; sur une cible immunisée au stun, elle ne fait que ses dégâts", () => {
     const gardien = world.spawn("g", "gardien", 0, 0, 0, 0);
     const enemy = world.spawn("e", "lame", 1, 0, 15, Math.PI);
     world.cast(enemy, "evasion");
@@ -1962,9 +2006,9 @@ describe("Gardien : nouvelles compétences", () => {
     world.rolls = [0, 0, 0, 0];
     world.cast(gardien, "charge", enemy);
     world.run(1);
-    assert.equal(world.eventsOf("evaded").length, 0);
-    assert.ok(enemy.has("stun"));
-    assert.ok(enemy.has("immuneStun"));
+    assert.equal(world.eventsOf("evaded").filter((e) => e.abilityId === "charge").length, 0);
+    assert.ok(!enemy.has("stun"));
+    assert.equal(world.eventsOf("damage").filter((e) => e.abilityId === "charge").length, 1);
   });
 
   it("Coup puissant : 65 dégâts quelle que soit la position", () => {
@@ -2716,6 +2760,23 @@ describe("Arcanist 3v3 catalogue (2026-12-20)", () => {
     assert.ok(lame.state.z > 1, `through at ${lame.state.z.toFixed(2)}`);
   });
 
+  it("Bat Swarm goes over an Ice Wall, and a Blade whole again above one is set down beside it", () => {
+    const arcaniste = world.spawn("a", "arcaniste", 0, 0, 0, Math.PI / 2);
+    world.cast(arcaniste, "iceWall");
+    world.run(0.65);
+    const over = world.spawn("l", "lame", 1, 5, -3, 0);
+    world.cast(over, "batSwarm");
+    walk(over, 1);
+    assert.ok(over.state.z > 1, `over at ${over.state.z.toFixed(2)}`);
+    const above = world.spawn("m", "lame", 1, 7, -3, 0);
+    world.cast(above, "batSwarm");
+    above.state.z = 0.1;
+    world.run(0.5);
+    assert.ok(Math.abs(above.state.z - 0.1) < 1e-6, "left alone while scattered");
+    world.run(1.2);
+    assert.ok(!above.has("batSwarm") && Math.abs(above.state.z) >= 0.4 + 0.5 - 1e-6, `down at ${above.state.z.toFixed(2)}`);
+  });
+
   it("Ice Wall follows the direction drawn by the player, even if the Arcanist turns before it rises", () => {
     // Facing +z, aimed towards +x.
     const arcaniste = world.spawn("a", "arcaniste", 0, 0, 0, 0);
@@ -2735,7 +2796,7 @@ describe("Arcanist 3v3 catalogue (2026-12-20)", () => {
     assert.ok(Math.abs(lame.state.z) >= 0.4 + 0.5 - 1e-6, `out at ${lame.state.z.toFixed(2)}`);
   });
 
-  it("Fire Elementals: three units after the cast, they fly to the target and burn it, any hit kills one, gone after 20 s", () => {
+  it("Fire Elementals: three units after the cast, they fly to the target and burn it, any hit kills one, gone after 10 s", () => {
     const arcaniste = world.spawn("a", "arcaniste", 0, 0, 0, 0);
     const enemy = world.spawn("e", "gardien", 1, 0, 15, Math.PI);
     world.cast(arcaniste, "fireElementals", enemy);
@@ -2756,8 +2817,20 @@ describe("Arcanist 3v3 catalogue (2026-12-20)", () => {
     assert.equal(world.kills.length, 0);
     world.run(1);
     assert.equal([...world.combat.players.values()].filter((p) => p.owner === "a").length, 2, "the dead one is taken away");
-    world.run(15);
-    assert.equal([...world.combat.players.values()].filter((p) => p.owner === "a").length, 0, "gone after 20 s");
+    world.run(3);
+    assert.equal([...world.combat.players.values()].filter((p) => p.owner === "a").length, 0, "gone after 10 s");
+    assert.equal(world.units.size, 0);
+  });
+
+  it("the elementals leave when their target dies, even with another enemy at hand", () => {
+    const arcaniste = world.spawn("a", "arcaniste", 0, 0, 0, 0);
+    const enemy = world.spawn("e", "gardien", 1, 0, 15, Math.PI);
+    world.spawn("o", "gardien", 1, 3, 15, Math.PI);
+    world.cast(arcaniste, "fireElementals", enemy);
+    world.run(1.6);
+    assert.equal(world.units.size, 3);
+    enemy.state.hp = 0;
+    world.run(0.1);
     assert.equal(world.units.size, 0);
   });
 

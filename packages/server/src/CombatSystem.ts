@@ -10,7 +10,8 @@ import {
   EVASION_CHANCE,
   GANGRENE_HEAL_FACTOR,
   HOT_INTERVAL,
-  IMMUNITY_DURATION,
+  CONTROL_RESPITE,
+  CONTROL_STEPS,
   INTERCEPT_RANGE,
   MOVE_SPEED,
   PLAYER_RADIUS,
@@ -928,6 +929,8 @@ export class CombatSystem {
     if (!swarm) return;
     if (!player.has("batSwarm")) {
       player.swarm = null;
+      // Whole again above an ice wall: down beside it.
+      this.leaveWalls(player);
       return;
     }
     for (const enemy of this.players.values()) {
@@ -1540,15 +1543,15 @@ export class CombatSystem {
     this.emit({ kind: "heal", sourceId: source.id, targetId: target.id, abilityId, amount: healed });
   }
 
-  // magic : contrôle venu d'un sort (le Cri de ralliement en protège). ignoreImmunity : passe outre l'immunité à ce
-  // contrôle (stun de la Charge), tout en la donnant comme d'habitude.
+  // magic: a control that comes from a spell (Rally Cry protects from it). Each one of a kind holds half as long as the
+  // one before, then the target is immune for a while (see CONTROL_STEPS).
   private applyControl(
     source: PlayerRuntime,
     target: PlayerRuntime,
     cc: CrowdControl,
     duration: number,
     abilityId: string,
-    options: { magic?: boolean; ignoreImmunity?: boolean } = {},
+    options: { magic?: boolean } = {},
   ) {
     if (options.magic && this.resistsMagic(source, target, abilityId)) return;
     if (cc === "root" && this.resistsMobility(source, target, abilityId)) return;
@@ -1558,19 +1561,26 @@ export class CombatSystem {
       return;
     }
     const immunity = IMMUNITY_EFFECTS[cc];
-    if (target.has(immunity) && !options.ignoreImmunity) {
+    if (target.has(immunity)) {
       this.emit({ kind: "immune", sourceId: source.id, targetId: target.id, abilityId, detail: cc });
       return;
     }
-    addEffect(target, cc, duration, source.id, { magic: options.magic });
+    const past = target.controls[cc];
+    const count = past && this.time < past.until ? past.count : 0;
+    // A shorter one never cuts short the one in place, but its grip is fresh: a root that was fading stops again.
+    const held = Math.max(duration / 2 ** count, target.getEffect(cc)?.remaining ?? 0);
+    addEffect(target, cc, held, source.id, { magic: options.magic });
+    const quiet = held + CONTROL_RESPITE;
+    if (count + 1 < CONTROL_STEPS) target.controls[cc] = { count: count + 1, until: this.time + quiet };
+    else {
+      delete target.controls[cc];
+      addEffect(target, immunity, quiet, source.id);
+    }
     source.stats.controls++;
     // Un Gardien mez ou stun perd son Rempart.
     const rampart = cc !== "root" ? target.getEffect("rampart") : undefined;
     if (rampart) removeEffect(target, rampart);
     if (target.charge) this.stopCharge(target);
-    // L'immunité démarre dès l'application : impossible de prolonger le contrôle en le relançant.
-    // Elle couvre la durée du contrôle, puis IMMUNITY_DURATION de répit après sa fin normale.
-    addEffect(target, immunity, duration + IMMUNITY_DURATION, source.id);
     // Mez et stun interrompent toujours ; un root aussi (décidé le 2026-11-21), sauf sous Concentration.
     if (target.state.castAbility && (cc !== "root" || !target.castProtected)) this.interrupt(target, "cc");
     this.emit({ kind: "cc", sourceId: source.id, targetId: target.id, abilityId, detail: cc });
@@ -1649,6 +1659,7 @@ export class CombatSystem {
     player.swarm = null;
     player.droppedWeapons = null;
     this.endCast(player);
+    player.controls = {};
     for (const effect of [...player.effects]) removeEffect(player, effect);
     this.removeLinkedEffects(player);
   }
@@ -1672,6 +1683,21 @@ export class CombatSystem {
       if (!player.effects.includes(effect)) continue;
       if (effect.remaining <= 0 || (effect.ticks && effect.ticks.done >= effect.ticks.total)) removeEffect(player, effect);
       else effect.view.remaining = effect.remaining;
+    }
+    this.shortenRespites(player);
+  }
+
+  // A control over before its time (a root broken by damage): what counts from its end counts from now.
+  private shortenRespites(player: PlayerRuntime) {
+    for (const cc of ["mez", "stun", "root"] as const) {
+      if (player.has(cc)) continue;
+      const past = player.controls[cc];
+      if (past) past.until = Math.min(past.until, this.time + CONTROL_RESPITE);
+      const immunity = player.getEffect(IMMUNITY_EFFECTS[cc]);
+      if (immunity && immunity.remaining > CONTROL_RESPITE) {
+        immunity.remaining = CONTROL_RESPITE;
+        immunity.view.remaining = CONTROL_RESPITE;
+      }
     }
   }
 
@@ -1813,7 +1839,7 @@ export class CombatSystem {
     this.iceWalls.push({ id: ++this.wallSeq, line, raisedAt: this.time, until: this.time + effect.duration, casterId: caster.id });
     this.wallLines = this.iceWalls.map((w) => w.line);
     // Who stood where it rises is let out (those in the air come down out of it when they land).
-    for (const p of this.players.values()) if (p.alive && !p.forced && touchesWall(p.state, line, PLAYER_RADIUS)) this.leaveWalls(p);
+    for (const p of this.players.values()) if (p.alive && !p.forced && !p.has("batSwarm") && touchesWall(p.state, line, PLAYER_RADIUS)) this.leaveWalls(p);
     this.out.walls?.(this.iceWalls);
   }
 
@@ -1919,7 +1945,7 @@ export class CombatSystem {
     }
   }
 
-  // Arrivée de la Charge : dégâts et stun, sans esquive ni blocage, même sur une cible immunisée au stun.
+  // Arrivée de la Charge : dégâts et stun, sans esquive ni blocage.
   // Seul le Rempart protège (aucune attaque de mêlée ne porte).
   private chargeImpact(player: PlayerRuntime, target: PlayerRuntime, charge: NonNullable<PlayerRuntime["charge"]>) {
     this.stopCharge(player);
@@ -1934,7 +1960,7 @@ export class CombatSystem {
     }
     if (this.parried(player, target, "charge", charge.damage)) return;
     this.dealDamage(player, target, charge.damage, "charge", { melee: true, avoidanceDone: true });
-    if (target.alive && !spawnShielded(player, target)) this.applyControl(player, target, "stun", charge.stun, "charge", { ignoreImmunity: true });
+    if (target.alive && !spawnShielded(player, target)) this.applyControl(player, target, "stun", charge.stun, "charge");
   }
 
   // Provocation : la cible s'arrête net, son incantation est interrompue, son attaque s'arrête et elle se tourne vers

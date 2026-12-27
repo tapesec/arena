@@ -67,6 +67,7 @@ const MOTION_SMOOTHING = 0.5;
 const CHASER_MARGIN = 2;
 // Recalcul régulier du chemin, la destination pouvant bouger (cible en mouvement).
 const REPATH_INTERVAL = 1;
+const NO_WALLS: readonly WallLine[] = [];
 // Distance à partir de laquelle un point de passage est considéré comme atteint.
 const WAYPOINT_REACHED = 0.6;
 // Temps sans avancer avant de considérer le bot comme bloqué et de recalculer son chemin.
@@ -1038,16 +1039,17 @@ export class BotBrain {
     }
 
     this.repathTimer -= dt;
-    // An ice wall raised or gone: another way.
-    if (this.combat.walls !== this.pathWalls) {
-      this.pathWalls = this.combat.walls;
+    // An ice wall raised or gone: another way. (Scattered into bats, a Blade goes over them.)
+    const walls = this.player.has("batSwarm") ? NO_WALLS : this.combat.walls;
+    if (walls !== this.pathWalls) {
+      this.pathWalls = walls;
       // (Not all the bots in the same tick.)
       this.repathTimer = Math.min(this.repathTimer, Math.random() * 0.2);
     }
     // Sans chemin possible, on ne recherche pas à chaque tick (une recherche sans issue parcourt toute la grille) : on
     // avance tout droit et on réessaie au prochain recalcul.
     if (this.repathTimer <= 0 || (this.path.length === 0 && !this.pathMissing)) {
-      const path = this.pathfinder.findPath(pos, this.destination, this.combat.walls);
+      const path = this.pathfinder.findPath(pos, this.destination, walls);
       this.path = path ?? [];
       this.pathMissing = !path;
       this.repathTimer = REPATH_INTERVAL;
@@ -1055,7 +1057,7 @@ export class BotBrain {
     // (Round the end of an ice wall, a waypoint is only reached once the way to the next one is clear.)
     while (
       this.path.length > 1 &&
-      distance(pos, this.path[0]) < (this.pathfinder.pastWalls(pos, this.path[1], this.combat.walls) ? WAYPOINT_REACHED : 0.15)
+      distance(pos, this.path[0]) < (this.pathfinder.pastWalls(pos, this.path[1], walls) ? WAYPOINT_REACHED : 0.15)
     )
       this.path.shift();
 

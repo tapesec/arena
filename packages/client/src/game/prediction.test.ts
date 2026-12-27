@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { NO_INPUT, simulateMovement, type MoveInput, type MovementEffect } from "@arena/shared";
+import { MOVE_SPEED, NO_INPUT, simulateMovement, type MoveInput, type MovementEffect } from "@arena/shared";
 import { MovementPredictor, VelocityTracker, type ServerBody } from "./prediction";
 
 // Serveur simulé : reçoit les commandes avec un délai, avance par tics de 50 ms avec le même calcul que le vrai.
@@ -89,15 +89,15 @@ test("prédiction : tient compte d'un ralentissement", () => {
   const snare: MovementEffect = { kind: "snare", remaining: 10, duration: 10, value: 0.5 };
   const { shown, server } = play(0.12, [{ at: 0.1, input: FORWARD }, { at: 1.1, input: NO_INPUT }], 3, [snare]);
   assert.ok(Math.hypot(shown.x - server.x, shown.z - server.z) < 0.05);
-  // Une seconde à mi-vitesse : environ 3 m (vitesse normale 6 m/s).
-  assert.ok(server.z > 2.5 && server.z < 3.5, `z = ${server.z}`);
+  // One second at half speed.
+  assert.ok(Math.abs(server.z - MOVE_SPEED / 2) < 0.5, `z = ${server.z}`);
 });
 
 // The server applies a command for a whole step as soon as it has it, even received at the very end of that step:
 // on a fast connection it has then moved the character for longer than the player has held the key. Whenever the key
 // is pressed, and however the server steps fall between the images, the character must run at an even pace.
 test("prediction: runs at an even pace when the server is ahead of the time the key has been held", () => {
-  const pace = 6 / 60;
+  const pace = MOVE_SPEED / 60;
   for (const latency of [0, 0.01, 0.03]) {
     for (const serverStep of [0.05, 0.051]) {
       for (const pressedAt of [0.101, 0.113, 0.127, 0.139, 0.148]) {
@@ -117,7 +117,7 @@ test("prediction: runs at an even pace when the server is ahead of the time the 
 // The first update that names a command must not pull the character back: until then the command was replayed from
 // the image before it left, and the first reading of how far the server has got has to start from there too.
 test("prediction: at full pace from the first steps, on a slower connection too", () => {
-  const pace = 6 / 60;
+  const pace = MOVE_SPEED / 60;
   for (const latency of [0.03, 0.08]) {
     for (const pressedAt of [0.101, 0.127, 0.148]) {
       const { steps } = play(latency, [{ at: pressedAt, input: FORWARD }], 1, [], 0.051);
@@ -133,7 +133,7 @@ test("prediction: at full pace from the first steps, on a slower connection too"
 // another command, applied for one server step: taken one update at a time, that says too little about how far the
 // server has got (see the top of prediction.ts), and the character ran in jerks of a quarter of its pace.
 test("prediction: runs at an even pace while the direction keeps changing", () => {
-  const pace = 6 / 60;
+  const pace = MOVE_SPEED / 60;
   for (const latency of [0, 0.02, 0.06]) {
     const commands: { at: number; input: MoveInput }[] = [];
     for (let at = 0.11; at < 3; at += 4 / 60) commands.push({ at, input: { ...FORWARD, steer: true, yaw: at * 0.05 } });

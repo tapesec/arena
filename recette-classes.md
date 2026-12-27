@@ -34,8 +34,9 @@ Laquelle faire ensuite n'est pas décidé : le demander, avec une proposition.
 
 Règles fixées par le concepteur :
 
+- **aucune recharge au-dessus de 15 s**, et une seule durée par type de contrôle (stun 3 s, root 8 s : `gdd-3v3.md`, « Contrôles répétés ») ;
 - une compétence qui ne fait que **frapper** se recharge en **2 s au plus** ; on équilibre par les dégâts, pas par la recharge ;
-- les autres : 6 s pour la Morsure (10 était trop long), 8 à 16 s pour une défense ou un déplacement, 30 s et plus pour un grand moment ;
+- les autres : 6 s pour la Morsure (10 était trop long), 8 à 15 s pour une défense ou un déplacement, 15 s pour un grand moment ;
 - pas de secousse de l'image ;
 - pas de sort générique : la source, la forme et la couleur sont celles du personnage.
 

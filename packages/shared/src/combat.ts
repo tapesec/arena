@@ -40,9 +40,12 @@ export const TAB_TARGET_RANGE = 40;
 
 // --- Règles de combat (valeurs du GDD, provisoires) ---
 
-// Répit après la fin normale d'un contrôle (mez, stun, root) : l'immunité démarre dès l'application
-// et dure le temps du contrôle plus cette valeur.
-export const IMMUNITY_DURATION = 30;
+// Controls (stun, root, mez), decided on 2026-12-27: each one of a kind on the same target, whoever casts it, holds half
+// as long as the one before. After CONTROL_STEPS of them the target is immune to that kind for CONTROL_RESPITE seconds
+// (from the end of the last one), then it starts over; it also does after as long without any. The same number counts
+// both.
+export const CONTROL_STEPS = 3;
+export const CONTROL_RESPITE = 15;
 
 // Gardien
 export const SHIELD_BLOCK_CHANCE = 0.3;

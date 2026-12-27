@@ -391,6 +391,8 @@ class SkirmishGardien extends SkirmishBot {
   // or tries one from too close or too far, which the server refuses.
   private canCharge(enemy: PlayerRuntime): boolean {
     if (!this.has("charge") || !this.isReady("charge") || enemy.has("meleeImmune")) return false;
+    // Already stunned: its stun would be wasted, and the next one halved.
+    if (enemy.has("stun")) return false;
     const distance = this.misreadDistance(enemy, CHARGE_DISTANCE_ERROR);
     return distance >= CHARGE_REACH.min && distance <= CHARGE_REACH.max;
   }
