@@ -42,7 +42,7 @@ Quand un retour est en ligne dans le jeu : `retours.py done "<titre>" "<réponse
 | DA des personnages, planches dans `~/devProject/tripo-out/` | `direction-artistique.md` |
 | Mise en ligne, assets, mesure des performances 3v3 contre 8v8 | `deploy/README.md` |
 
-## Retours de la communauté (2026-12-27, PR #107 et branche `priest-description`)
+## Retours de la communauté (2026-12-27, PR #107, #108 et #109)
 
 - **Bouton Discord à l'accueil** (plaque d'obsidienne, en bas à droite) : invitation permanente `DmHTTNBtA9`, qui arrive sur `game-feedbacks`
   (adresse dans `HomeScreen.tsx`). Clics comptés dans `home_click` (`discord`), une fois le serveur mis à jour.
@@ -51,10 +51,16 @@ Quand un retour est en ligne dans le jeu : `retours.py done "<titre>" "<réponse
   à décider.
 - Idée proposée, pas décidée : le même bouton sur l'écran de fin de partie.
 
-- **Recharges et vitesse** (branche `cooldowns`, pas encore en ligne) : 15 s de recharge au plus, course +20 %, Nuée au-dessus du Mur de glace,
-  élémentaires 10 s et partis avec leur cible. Chiffres et mesures dans `gdd-3v3.md`. À essayer en vrai ; retours Discord « Some cooldowns are
-  too long » et « Increase movement speed » à marquer une fois en ligne. Contrôles répétés (moitié
-  moins à chaque fois, immunité après le 3e) à la place de l'immunité de 30 s : répond à « Remove crowd control immunity ».
+- **Recharges, vitesse et contrôles** (PR #109, en ligne) : 15 s de recharge au plus, course +20 %, contrôles répétés moitié moins longs puis
+  immunité après le 3e, Nuée au-dessus du Mur de glace, élémentaires 10 s et partis avec leur cible. Règles et mesures dans `gdd-3v3.md`.
+- **Discord** : six retours traités marqués « Done », premier message publié dans `news` (journal des changements, écrit à la première personne).
+  Restent : orienter le Mur de glace, obstacles, nouvelles compétences, économie façon CS:GO, impact des coups de mêlée, lobby qui rame, salons privés.
+
+- **Lobby fluide** (branche `smooth-lobby`) : l'arène du 3v3 ne se prépare plus derrière le lobby (gel de 2 à 8 s après le choix
+  d'une classe) mais sur l'écran de chargement ; ses fichiers se téléchargent pendant le lobby. Personnages 3D allégés d'eux-mêmes si
+  l'image ralentit, images peintes en dernier recours (`hud/lobby/heroes.ts`). Compteur d'un effet sorti de son icône ronde.
+  « Chargement… » à la place d'un personnage pas encore là (l'image et la 3D ne se superposent pas). Un canvas neuf à chaque montage :
+  partagé, il donnait en développement une table des matériaux vide et pas de 3D.
 
 ## Finitions du combat (2026-12-27, branche `fight-finishes`, fusionnée et en ligne)
 

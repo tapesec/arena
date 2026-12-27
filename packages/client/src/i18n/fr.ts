@@ -40,6 +40,7 @@ export const fr: Record<TextKey, string> = {
   "skirmish.dawn": "L'Aube",
   "skirmish.dusk": "Le Crépuscule",
   "skirmish.campFull": "Complet",
+  "skirmish.loadingCharacter": "Chargement…",
   "skirmish.ready": "Prêt",
   "skirmish.opponents": "Bots adverses",
   "skirmish.level.auto": "Auto",
