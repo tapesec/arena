@@ -1,7 +1,8 @@
 // Round portrait of a fighter, ringed by their life (Éclipse style of the 3v3 interface, see eclipse.css).
 import type { CSSProperties } from "react";
 import { classIcon } from "../../classIcons";
-import { facePicture } from "../../pictures";
+import { abilityPicture, facePicture } from "../../pictures";
+import { AUTO_ATTACK_ID, killIcon } from "../killMove";
 
 export type Tone = "self" | "ally" | "foe";
 
@@ -24,4 +25,20 @@ export function Portrait({ classId, camp, hp, maxHp, tone }: { classId: string; 
       <span className="ec-ring" />
     </span>
   );
+}
+
+// Portrait in a plain ring, without life: a name to remember (best player, killer, results).
+export function Medallion({ classId, camp, ally }: { classId: string; camp: number; ally: boolean }) {
+  return (
+    <span className={`ec-medallion ec-${ally ? "ally" : "foe"}`} aria-hidden="true">
+      <Face classId={classId} camp={camp} />
+    </span>
+  );
+}
+
+// Icon of what struck: painted if there is a picture, else the drawing of the other formats.
+export function MoveIcon({ abilityId }: { abilityId: string }) {
+  const picture = abilityPicture(abilityId === AUTO_ATTACK_ID ? "attack" : abilityId);
+  if (picture) return <img className="ec-move" src={picture} alt="" draggable={false} />;
+  return <span className="ec-move ec-move-icon" aria-hidden="true" dangerouslySetInnerHTML={{ __html: killIcon(abilityId) }} />;
 }

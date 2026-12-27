@@ -12,6 +12,7 @@ import { useHudStore } from "./store";
 import { HomeScreen } from "./hud/HomeScreen";
 import { FlashMessage, HelpPanel, HintMessage, OrderWheelView, PhaseBanner, SoundControl, SpectatorBanner } from "./hud/HudWidgets";
 import { ErrorScreen, LoadingScreen, ReplacedScreen } from "./hud/StatusScreens";
+import { MatchEnd } from "./hud/skirmish/MatchEnd";
 import { SkirmishHud } from "./hud/skirmish/SkirmishHud";
 import { SkirmishLobby } from "./hud/SkirmishLobby";
 import { ClassSelectScreen } from "./hud/ClassSelectScreen";
@@ -151,7 +152,7 @@ function Hud() {
     return (
       <>
         <SkirmishHud />
-        {phase === "ended" && <EndScreen />}
+        {phase === "ended" && <MatchEnd />}
       </>
     );
   }

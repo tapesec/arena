@@ -3,20 +3,21 @@
 // the bar. Everything is sized in --u (a pixel of the 1600 x 900 mockup, see eclipse.css), so it follows the screen.
 import { type ReactNode, useEffect } from "react";
 import { KillBoard } from "../../KillBoard";
-import { currentLanguage, t } from "../../i18n";
+import { t } from "../../i18n";
 import { type EffectFrame, type GroupMemberFrame, type SelfFrame, type TargetFrame, useHudStore } from "../../store";
 import { IS_TOUCH } from "../../touch";
 import { Hotbar } from "../Hotbar";
-import { FlashMessage, HelpPanel, HintMessage, SpectatorBanner } from "../HudWidgets";
+import { FlashMessage, HelpPanel, HintMessage } from "../HudWidgets";
 import { RoundBanner } from "../RoundBanner";
 import { TouchActionPad } from "../TouchActionPad";
 import { Afflictions, Buffs, SelfCastBar } from "../UnitFrames";
+import { DeathBand } from "./DeathBand";
+import { formatNumber } from "./format";
 import { Portrait } from "./Portrait";
-
-export const formatNumber = (n: number) => n.toLocaleString(currentLanguage() === "fr" ? "fr-FR" : "en-US");
 
 export function SkirmishHud() {
   const camp = useHudStore((s) => s.match?.camp ?? 0);
+  const fallen = useHudStore((s) => !!s.self && s.self.hp <= 0);
   // On <html>: what is not inside this layer (sound, ping, joystick) follows too.
   useEffect(() => {
     document.documentElement.classList.add("skirmish");
@@ -28,11 +29,10 @@ export function SkirmishHud() {
       <Team camp={camp} />
       <RoundBanner />
       <KillBoard />
-      <SpectatorBanner />
       <FlashMessage />
       <HintMessage />
-      <Fighters camp={camp} />
-      {IS_TOUCH && <TouchActionPad />}
+      {fallen ? <DeathBand camp={camp} /> : <Fighters camp={camp} />}
+      {IS_TOUCH && !fallen && <TouchActionPad />}
       <HelpPanel />
     </div>
   );

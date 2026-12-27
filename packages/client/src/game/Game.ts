@@ -1,4 +1,6 @@
 import { krakenPicture } from "../pictures";
+import { ZONE_DAMAGE_ID } from "../hud/killMove";
+import { addBlow, noWounds } from "./wounds";
 import "@babylonjs/core/Culling/ray"; // Effet de bord : active scene.pick() pour le ciblage au clic.
 import { Engine } from "@babylonjs/core/Engines/engine";
 import { PointerEventTypes, type PointerInfo } from "@babylonjs/core/Events/pointerEvents";
@@ -154,6 +156,8 @@ import { RenderScale } from "./renderScale";
 import { decodeImagesOffThread } from "./imageDecoding";
 
 // Tab presses closer than this (ms) go on down the list of enemies instead of starting again from the nearest (3v3).
+// Ability that summons the elementals: what their blows are called.
+const ELEMENTALS_ID = "fireElementals";
 const TAB_CHAIN_MS = 1500;
 
 // Distance au bord de l'écran de la flèche vers une cible hors champ, au doigt (48 px à la souris, voir TargetPointer).
@@ -1311,6 +1315,7 @@ export class Game {
       // On frappe le Kraken : son combat commence (sa musique).
       // (Pas les tics d'un effet sur la durée : posé de près, il continuerait de relancer la musique de loin.)
       if (event.targetId === BOSS_ID && event.sourceId === this.room.sessionId && !event.dot) this.engageBoss();
+      if (this.skirmish && event.targetId === this.room.sessionId) this.noteWound(event);
       this.showCombatText(event);
       this.gameAudio.onCombat(event, this.players.get(event.sourceId), this.players.get(event.targetId));
       // Auto-attaque : le personnage qui frappe joue son coup (a caster's bolt played its gesture when thrown).
@@ -2432,6 +2437,28 @@ export class Game {
     this.fog.update(dt, watchers);
   }
 
+  // 3v3 format: what one's character goes through in the round, told once it has fallen.
+  private noteWound(event: CombatEvent) {
+    if ((event.kind !== "damage" && event.kind !== "heal") || !event.amount) return;
+    const hud = useHudStore.getState();
+    const round = this.matchState.round ?? 0;
+    const wounds = hud.wounds?.round === round ? hud.wounds : noWounds(round);
+    if (event.kind === "heal") return hud.setWounds({ ...wounds, healed: wounds.healed + Math.round(event.amount) });
+    const source = event.abilityId === ZONE_DAMAGE_ID ? undefined : this.players.get(event.sourceId)?.state;
+    // The blows of the elementals are their Arcanist's.
+    const striker = source?.owner ? this.players.get(source.owner)?.state : source;
+    hud.setWounds(
+      addBlow(wounds, {
+        name: striker?.name ?? "",
+        classId: striker?.classId ?? "",
+        ally: !!striker && striker.team === this.self?.state.team,
+        abilityId: source?.owner ? ELEMENTALS_ID : event.abilityId,
+        amount: Math.round(event.amount),
+        dot: !!event.dot,
+      }),
+    );
+  }
+
   private refreshHud(self: PlayerVisual | undefined, target: PlayerVisual | undefined) {
     const now = performance.now();
     if (now - this.lastHudRefresh < HUD_REFRESH_MS) return;
@@ -2443,7 +2470,7 @@ export class Game {
     const targetFrame = self && target ? buildTargetFrame(self, target, nameOf) : null;
     // Soi en premier (F1), puis les coéquipiers dans l'ordre de leurs touches (F2 à F8).
     const group = self ? buildGroup(self, this.groupMembers(), target, nameOf) : [];
-    const matchFrame = buildMatchFrame(this.matchState, self?.state.team ?? 0, self?.state.respawnIn ?? 0);
+    const matchFrame = buildMatchFrame(this.matchState, self?.state.team ?? 0, self?.state.respawnIn ?? 0, (id) => this.players.get(id)?.state);
     const teammates = self ? buildTeammates(self, this.players.values()) : [];
     const loading = buildLoading(this.matchState.loading, this.room.sessionId, this.sentLoadPercent);
     const loaded = this.loading.progress >= 1;

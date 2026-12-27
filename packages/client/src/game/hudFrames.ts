@@ -51,6 +51,8 @@ export function buildTargetFrame(self: PlayerVisual, target: PlayerVisual, nameO
   };
 }
 
+type PlayerOf = (id: string) => { name: string; classId: string; team: number } | undefined;
+
 // Soi en premier (F1), puis les coéquipiers dans l'ordre de leurs touches (F2 à F8).
 export function buildGroup(self: PlayerVisual, members: PlayerVisual[], target: PlayerVisual | undefined, nameOf: NameOf): GroupMemberFrame[] {
   return [self, ...members].map((p) => ({
@@ -68,7 +70,8 @@ export function buildGroup(self: PlayerVisual, members: PlayerVisual[], target: 
 }
 
 // respawnIn : secondes avant son retour, s'il est mort (contrôle de zones).
-export function buildMatchFrame(state: MatchStateView, myTeam: number, respawnIn = 0): MatchFrame {
+// playerOf: the player of that id (best player of a 3v3 round).
+export function buildMatchFrame(state: MatchStateView, myTeam: number, respawnIn = 0, playerOf?: PlayerOf): MatchFrame {
   return {
     phase: state.phase,
     timeLeft: Math.ceil(state.phaseTimeLeft),
@@ -82,12 +85,13 @@ export function buildMatchFrame(state: MatchStateView, myTeam: number, respawnIn
     winner: state.winner,
     ...(state.zones?.length && { control: buildControlFrame(state, campOf(myTeam, state.campSwap), respawnIn) }),
     humans: [state.humans0 ?? 0, state.humans1 ?? 0],
-    ...(state.round ? { round: buildRoundFrame(state, myTeam) } : {}),
+    ...(state.round ? { round: buildRoundFrame(state, myTeam, playerOf) } : {}),
   };
 }
 
 // 3v3 format: the round, seen by one's team.
-function buildRoundFrame(state: MatchStateView, myTeam: number): RoundFrame {
+function buildRoundFrame(state: MatchStateView, myTeam: number, playerOf?: PlayerOf): RoundFrame {
+  const best = state.roundBest ? playerOf?.(state.roundBest) : undefined;
   const wins = [state.wins0 ?? 0, state.wins1 ?? 0];
   const winner = state.roundWinner ?? ROUND_RUNNING;
   return {
@@ -95,6 +99,7 @@ function buildRoundFrame(state: MatchStateView, myTeam: number): RoundFrame {
     mine: wins[myTeam] ?? 0,
     theirs: wins[1 - myTeam] ?? 0,
     result: winner === ROUND_RUNNING ? null : winner === ROUND_DRAW ? "draw" : winner === myTeam ? "won" : "lost",
+    best: best ? { name: best.name, classId: best.classId, ally: best.team === myTeam } : null,
     intro: !!state.intro,
     shrinking: (state.shrinkRadius ?? 0) > 0,
   };

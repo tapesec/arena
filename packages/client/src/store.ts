@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import type { Wounds } from "./game/wounds";
 import { currentLanguage, setLanguage as applyLanguage, type Language } from "./i18n";
 import { clampSkill, cleanName, defaultPlayerName, getClass, isSkirmishClass, isSkirmishDifficulty, nextSkill, skirmishClass, type SkirmishDifficulty, type ClassDef, type ClassId, type EffectKind, type MatchPhase, type MatchSummary, type OrderId, type RelativePosition, type TrainingEndReason, type TrainingOrigin, type XpEvent, type TrainingStepId } from "@arena/shared";
 import { readItem, writeItem } from "./storage";
@@ -84,6 +85,8 @@ export interface RoundFrame {
   mine: number;
   theirs: number;
   result: "won" | "lost" | "draw" | null;
+  // Best player of the round just over, both teams together (null: nobody did anything).
+  best: { name: string; classId: string; ally: boolean } | null;
   intro: boolean;
   shrinking: boolean;
 }
@@ -368,6 +371,9 @@ interface HudState {
   minimapPing: { x: number; z: number; at: number } | null;
   setMinimapPing: (ping: { x: number; z: number }) => void;
   // Récap envoyé par le serveur à la fin de la partie (null avant).
+  // 3v3 format: the last blows received in the round, and the life given back (see game/wounds.ts).
+  wounds: Wounds | null;
+  setWounds: (wounds: Wounds) => void;
   summary: SummaryFrame | null;
   setSummary: (summary: SummaryFrame) => void;
   // resync: a running cooldown moved (hastened by Second Wind): only its end changes.
@@ -413,6 +419,7 @@ const freshGame = {
   minimapPing: null,
   minimap: null,
   summary: null,
+  wounds: null,
   xpGain: null,
   roomId: null,
 };
@@ -531,6 +538,7 @@ export const useHudStore = create<HudState>((set) => ({
       return { match, teammates };
     }),
   setSummary: (summary) => set({ summary }),
+  setWounds: (wounds) => set({ wounds }),
   setMinimap: (minimap) => set({ minimap }),
   setZoneNotice: (notice) => set({ zoneNotice: { ...notice, at: performance.now() } }),
   setBossNotice: (notice) => set({ bossNotice: { ...notice, at: performance.now() } }),

@@ -5757,18 +5757,6 @@ html.touch .skirmish-starter {
 }
 
 /* 3v3 format, in the match: score of the rounds, and the calls in the middle of the screen. */
-.round-score {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-}
-.round-score strong {
-  font-size: 20px;
-}
-.round-shrink {
-  margin-left: 8px;
-  color: #ff9a7a;
-}
 .round-call {
   position: absolute;
   top: 24%;
@@ -5788,12 +5776,8 @@ html.touch .skirmish-starter {
   font-size: 120px;
   color: #ffd76a;
 }
-.round-call-fight,
-.round-call-won {
+.round-call-fight {
   color: #ffd76a;
-}
-.round-call-lost {
-  color: #ff8d7a;
 }
 @keyframes round-call-in {
   from {
@@ -5817,26 +5801,6 @@ html.touch .skirmish-starter {
   font-size: 13px;
   text-align: center;
   opacity: 0.85;
-}
-.end-xp .end-big {
-  color: #ffd76a;
-}
-/* At the top of the screen: the 3v3 format has no count of survivors (decided on 2026-12-20). */
-.phase-banner.round-score {
-  padding: 4px 14px;
-  font: 700 14px/1.4 "Cinzel", Georgia, serif;
-  background: linear-gradient(180deg, rgba(30, 25, 18, 0.86), rgba(10, 9, 8, 0.86));
-  border: 1px solid rgba(255, 215, 106, 0.38);
-}
-/* 3v3: the announcement of a death right under the score of the rounds (it ends about 142 px lower), and the result
-   of the round under it, so the two never overlap (the last death of a round and its result come together). */
-.kill-announce.kill-announce-high {
-  top: 54px;
-}
-.round-call-won,
-.round-call-lost,
-.round-call-draw {
-  top: max(24%, 216px);
 }
 /* The whole lobby in one screen: smaller portraits than in the 8v8 choice. */
 .skirmish-cards {
