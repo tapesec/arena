@@ -86,7 +86,11 @@ function useAbilityPress(cast: (abilityId: string) => void, actions: GameActions
   cancelNow.current = cancel;
   useEffect(() => () => clearTimeout(press.current?.timer), []);
   useEffect(() => {
-    if (!explain) setTooltip(null);
+    if (explain) return;
+    setTooltip(null);
+    // A press begun just before the fight casts like the others.
+    clearTimeout(press.current?.timer);
+    if (press.current) press.current.long = false;
   }, [explain]);
   // Safety net, should the browser never tell that the thumb was lifted (notification, call, other app): no finger left
   // on the screen, or the page left, ends the press.

@@ -24,7 +24,8 @@ export function SkirmishHud() {
     return () => document.documentElement.classList.remove("skirmish");
   }, []);
   return (
-    <div className="eclipse" data-camp={camp}>
+    // (No browser menu on a long press: it would cancel the cast under the thumb.)
+    <div className="eclipse" data-camp={camp} onContextMenu={(event) => event.preventDefault()}>
       <div className="ec-shade" />
       <Team camp={camp} />
       <RoundBanner />
@@ -61,6 +62,7 @@ function Mate({ member, camp, hotkey, onSelect }: { member: GroupMemberFrame; ca
       className={classes.filter(Boolean).join(" ")}
       // The keyboard stays with the game; under a thumb, no wait for the click.
       onPointerDown={(event) => {
+        if (event.button !== 0) return;
         event.preventDefault();
         onSelect();
       }}
@@ -121,6 +123,7 @@ function Self({ self, camp }: { self: SelfFrame; camp: number }) {
 
 function Target({ target, camp }: { target: TargetFrame; camp: number }) {
   const tone = target.isSelf ? "self" : target.isAlly ? "ally" : "foe";
+  const blocked = !target.isSelf && !target.inLineOfSight;
   const where = target.isSelf ? t("frame.you") : !target.inLineOfSight ? t("frame.outOfSight") : target.inMeleeRange ? t("frame.inMelee") : `${target.distance} m`;
   return (
     <Fighter
@@ -132,13 +135,13 @@ function Target({ target, camp }: { target: TargetFrame; camp: number }) {
     >
       {target.cast ? (
         <div className="ec-cast">
-          {target.cast.abilityName}
+          {target.cast.abilityName} <span className={blocked ? "ec-blocked" : "ec-where-cast"}>{where}</span>
           <span className="ec-cast-bar">
             <b style={{ width: `${target.cast.progress * 100}%` }} />
           </span>
         </div>
       ) : (
-        <div className={`ec-where${target.inLineOfSight || target.isSelf ? "" : " ec-blocked"}`}>{where}</div>
+        <div className={`ec-where${blocked ? " ec-blocked" : ""}`}>{where}</div>
       )}
     </Fighter>
   );

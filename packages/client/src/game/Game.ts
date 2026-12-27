@@ -1,5 +1,5 @@
 import { krakenPicture } from "../pictures";
-import { ZONE_DAMAGE_ID } from "../hud/killMove";
+import { ZONE_DAMAGE_ID, strikeOf } from "../hud/killMove";
 import { addBlow, noWounds } from "./wounds";
 import "@babylonjs/core/Culling/ray"; // Effet de bord : active scene.pick() pour le ciblage au clic.
 import { Engine } from "@babylonjs/core/Engines/engine";
@@ -156,8 +156,6 @@ import { RenderScale } from "./renderScale";
 import { decodeImagesOffThread } from "./imageDecoding";
 
 // Tab presses closer than this (ms) go on down the list of enemies instead of starting again from the nearest (3v3).
-// Ability that summons the elementals: what their blows are called.
-const ELEMENTALS_ID = "fireElementals";
 const TAB_CHAIN_MS = 1500;
 
 // Distance au bord de l'écran de la flèche vers une cible hors champ, au doigt (48 px à la souris, voir TargetPointer).
@@ -1359,7 +1357,7 @@ export class Game {
         victimClass: event.victimClass,
         killerName: event.killerName,
         killerAlly: event.killerTeam === myTeam,
-        abilityId: event.abilityId,
+        abilityId: this.skirmish ? strikeOf(event.abilityId) : event.abilityId,
         ...(event.lastStanding && !this.skirmish && { lastStanding: { name: event.lastStanding, ally: event.victimTeam === myTeam } }),
       });
     });
@@ -2452,7 +2450,7 @@ export class Game {
         name: striker?.name ?? "",
         classId: striker?.classId ?? "",
         ally: !!striker && striker.team === this.self?.state.team,
-        abilityId: source?.owner ? ELEMENTALS_ID : event.abilityId,
+        abilityId: strikeOf(event.abilityId),
         amount: Math.round(event.amount),
         dot: !!event.dot,
       }),

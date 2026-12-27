@@ -146,7 +146,8 @@ html.touch .ec-shade {
 .ec-life { font-size: calc(var(--u) * 40); font-weight: 600; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .ec-where,
 .ec-cast { font-size: calc(var(--u) * 18); margin-top: calc(var(--u) * 3); }
-.ec-where { color: var(--dim); }
+.ec-where,
+.ec-where-cast { color: var(--dim); }
 .ec-blocked { color: #ffb46a; }
 .ec-cast-bar { display: block; height: calc(var(--u) * 5); width: calc(var(--u) * 140); margin-top: calc(var(--u) * 4); background: #333; }
 .ec-cast-bar b { display: block; height: 100%; background: #f1c96f; }
@@ -159,6 +160,18 @@ html.touch .ec-shade {
 .ec-fighter .ec-effects { position: absolute; bottom: calc(100% + var(--u) * 14); left: 0; }
 .ec-fighter.ec-self .ec-effects { left: auto; right: 0; flex-direction: row-reverse; }
 .eclipse .aura-box { border-radius: 50%; overflow: hidden; }
+/* On a phone, icons in proportion with the portraits. */
+html.touch .eclipse .aura-size-affliction .aura-box { width: calc(var(--u) * 48); height: calc(var(--u) * 48); }
+html.touch .eclipse .aura-size-frameBuff .aura-box { width: calc(var(--u) * 30); height: calc(var(--u) * 30); }
+/* Messages: above the cast bar, clear of the announcements of a death and of a round. */
+.eclipse .flash-message,
+.eclipse .hint-message { top: auto; bottom: calc(env(safe-area-inset-bottom) + var(--u) * 268); font-size: max(13px, calc(var(--u) * 22)); }
+html.touch .eclipse .flash-message,
+html.touch .eclipse .hint-message { bottom: calc(env(safe-area-inset-bottom) + var(--u) * 300); }
+/* The pictures are not the browser's to select, drag or save: the buttons they stand on take the finger. */
+.eclipse img { pointer-events: none; }
+.ec-mate,
+.ec-fighter .ec-portrait { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; touch-action: none; }
 
 /* --- Bar --- */
 .ec-middle { grid-column: 2; display: grid; justify-items: center; gap: calc(var(--u) * 16); padding-bottom: calc(var(--u) * 24); }
@@ -497,7 +510,8 @@ html.skirmish:has(.ec-result) .nameplate { opacity: 0; }
 
 /* ---------- One's character has fallen: the arena loses its colours, a band takes the place of the bar ---------- */
 html.fallen canvas { filter: grayscale(0.85) brightness(0.72); }
-html.fallen .sound-control { visibility: hidden; }
+/* The sound stays within reach, away from the band. */
+html.fallen .sound-control { top: 8px; bottom: auto; right: calc(env(safe-area-inset-right) + 48px); }
 .ec-death {
   position: absolute;
   z-index: 5;

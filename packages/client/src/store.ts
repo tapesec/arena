@@ -370,10 +370,10 @@ interface HudState {
   // Ping rouge sur la minicarte (arrivée du Kraken) : où, et quand (performance.now).
   minimapPing: { x: number; z: number; at: number } | null;
   setMinimapPing: (ping: { x: number; z: number }) => void;
-  // Récap envoyé par le serveur à la fin de la partie (null avant).
   // 3v3 format: the last blows received in the round, and the life given back (see game/wounds.ts).
   wounds: Wounds | null;
   setWounds: (wounds: Wounds) => void;
+  // Récap envoyé par le serveur à la fin de la partie (null avant).
   summary: SummaryFrame | null;
   setSummary: (summary: SummaryFrame) => void;
   // resync: a running cooldown moved (hastened by Second Wind): only its end changes.

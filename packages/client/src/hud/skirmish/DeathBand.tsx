@@ -9,6 +9,7 @@ import { Medallion, MoveIcon } from "./Portrait";
 
 export function DeathBand({ camp }: { camp: number }) {
   const wounds = useHudStore((s) => s.wounds);
+  const over = useHudStore((s) => s.match?.phase === "ended");
   // On <html>: the arena loses its colours.
   useEffect(() => {
     document.documentElement.classList.add("fallen");
@@ -56,7 +57,8 @@ export function DeathBand({ camp }: { camp: number }) {
           </div>
         </>
       )}
-      <div className="ec-back">{t("death.back")}</div>
+      {/* The last death of the match: there is no next round. */}
+      {!over && <div className="ec-back">{t("death.back")}</div>}
     </div>
   );
 }

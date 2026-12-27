@@ -8,6 +8,9 @@ export const AUTO_ATTACK_ID = "auto";
 // Death outside the shrinking play zone: nobody's kill (see server CombatSystem.zoneDamage).
 export const ZONE_DAMAGE_ID = "zone";
 
+// The bolts of the elementals bear the name and the icon of the ability that summons them.
+export const strikeOf = (abilityId: string) => (abilityId === "elementalBolt" ? "fireElementals" : abilityId);
+
 export function killIcon(abilityId: string): string {
   return (abilityId !== AUTO_ATTACK_ID && abilityIcon(abilityId)) || SWORDS;
 }
