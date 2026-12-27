@@ -6,6 +6,7 @@ export const en = {
   "home.punchline": "The sun and the moon cannot share Evenmark.",
   "home.credits": "Credits",
   "home.settings": "Settings",
+  "home.discord": "Join our Discord",
   "settings.title": "Settings",
   "settings.keys": "Keys of the fight. Click a key to change it.",
   "settings.slot1": "Ability 1",

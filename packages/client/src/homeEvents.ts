@@ -7,7 +7,7 @@ import { DEV_SOURCE, knownVisitor, measureRefused, sourceOf, type Visitor } from
 // avec le reste. Rien si le joueur a refusé la mesure d'audience. « session » : tirée au hasard à l'ouverture de la
 // page, gardée en mémoire seulement ; le visiteur (visitor.ts) n'existe qu'après la première partie ou le premier
 // tutoriel.
-export type HomeButton = "play" | "language" | "credits";
+export type HomeButton = "play" | "language" | "credits" | "discord";
 // Ce que l'accueil a fait de lui-même : partie lancée par un lien direct.
 export type HomeAuto = "play" | "none";
 

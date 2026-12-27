@@ -42,6 +42,13 @@ Quand un retour est en ligne dans le jeu : `retours.py done "<titre>" "<réponse
 | DA des personnages, planches dans `~/devProject/tripo-out/` | `direction-artistique.md` |
 | Mise en ligne, assets, mesure des performances 3v3 contre 8v8 | `deploy/README.md` |
 
+## Retours de la communauté (2026-12-27, branche `home-discord-link`)
+
+- **Bouton Discord à l'accueil** (plaque d'obsidienne, en bas à droite) : invitation permanente `DmHTTNBtA9`, qui arrive sur `game-feedbacks`
+  (adresse dans `HomeScreen.tsx`). Clics comptés dans `home_click` (`discord`), une fois le serveur mis à jour.
+- Une fois en ligne : marquer « Add a Discord link to the home page » comme fait (`retours.py done`).
+- Idée proposée, pas décidée : le même bouton sur l'écran de fin de partie.
+
 ## Finitions du combat (2026-12-27, branche `fight-finishes`, fusionnée et en ligne)
 
 - **8v8 laissé de côté** (décision du 2026-12-27) : il n'est plus à niveau ; ne rien proposer dessus.
