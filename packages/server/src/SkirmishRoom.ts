@@ -15,10 +15,12 @@ import {
   TICK_RATE,
   cleanName,
   confineToZone,
+  emptyStats,
   insidePen,
   keepOutOfPen,
   penExit,
   isSkirmishClass,
+  bestPlayer,
   pickHero,
   skirmishClass,
   skirmishWinner,
@@ -26,10 +28,12 @@ import {
   spawnPosition,
   startFacingOf,
   startZoneOf,
+  statsSince,
   withMap,
   type ClassId,
   type MatchPhase,
   type MatchSummary,
+  type PlayerStats,
   type XpEvent,
   type CombatEvent,
 } from "@arena/shared";
@@ -107,6 +111,9 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
   private elapsedMs = 0;
   private matchStartedAt: number | null = null;
   private fightSeconds = 0;
+  // Winner of each round played, and what everyone had done when the current one began.
+  private rounds: number[] = [];
+  private statsBefore = new Map<string, PlayerStats>();
   private humansAtStart = 0;
   // Seconds of fight in the round being played, of pause left after its last elimination, and since its preparation
   // started.
@@ -426,6 +433,8 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
     const state = this.state;
     state.round++;
     state.roundWinner = ROUND_RUNNING;
+    state.roundBest = "";
+    this.statsBefore = new Map([...this.combat.players.values()].map((p) => [p.id, { ...p.stats }]));
     state.phase = "preparation";
     state.shrinkRadius = 0;
     const first = state.round === 1;
@@ -618,6 +627,8 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
     this.combat.clearWalls();
     const winner = alive[0] === 0 && alive[1] === 0 ? ROUND_DRAW : alive[0] > 0 ? 0 : 1;
     state.roundWinner = winner;
+    state.roundBest = this.bestOfRound();
+    this.rounds.push(winner);
     if (winner === 0) state.wins0++;
     if (winner === 1) state.wins1++;
     this.combat.stopActions();
@@ -632,6 +643,11 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
     // (A survivor still in a pen: its gate stays up, a closed one would push it into the gate.)
     if (this.inPens().length === 0) this.closeGates();
     this.roundPause = SKIRMISH.roundEnd;
+  }
+
+  private bestOfRound(): string {
+    const fighters = [...this.combat.players.values()].filter((p) => !p.owner);
+    return bestPlayer(fighters.map((p) => ({ id: p.id, ...statsSince(p.stats, this.statsBefore.get(p.id) ?? emptyStats()) }))) ?? "";
   }
 
   private endMatch(winner: number) {
@@ -675,6 +691,7 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
       players,
       heroId: pickHero(players, winner),
       finalKill: lastKill && lastKill.time === this.combat.now ? lastKill.event : null,
+      rounds: this.rounds,
     };
   }
 

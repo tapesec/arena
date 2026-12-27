@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ARENA_MAP, MATCH_MAP, ROUND_RUNNING, SKIRMISH, SKIRMISH_MAP, SKIRMISH_CLASSES, skirmishClass, skirmishWinner, startZoneOf, withMap } from "@arena/shared";
+import { ARENA_MAP, bestPlayer, MATCH_MAP, ROUND_RUNNING, SKIRMISH, SKIRMISH_MAP, SKIRMISH_CLASSES, skirmishClass, skirmishWinner, startZoneOf, withMap } from "@arena/shared";
 import { SkirmishRoom } from "./SkirmishRoom";
 
 const DT = 1 / 20;
@@ -87,18 +87,28 @@ test("a room of bots: pens, gates, rounds, and a winner two rounds ahead", () =>
   assert.ok(step(SKIRMISH.roundSeconds + SKIRMISH.shrinkSeconds + 30, () => state.roundWinner !== ROUND_RUNNING));
   const firstWinner = state.roundWinner;
   assert.equal(state.wins0 + state.wins1, firstWinner === 2 ? 0 : 1);
+  // Its best player, of either team; nobody any more once the next round begins.
+  const statsOf = (id: string) => room.combat.players.get(id).stats;
+  assert.equal(state.roundBest, bestPlayer([...state.players.keys()].map((id) => ({ id, ...statsOf(id) }))));
   // Next round: no camera on the gates, everyone alive again.
   assert.ok(step(SKIRMISH.roundEnd + 1, () => state.phase === "preparation" || state.phase === "ended"));
   if (state.phase === "preparation") {
     assert.equal(state.round, 2);
     assert.equal(state.intro, false);
+    assert.equal(state.roundBest, "");
     assert.ok([...state.players.values()].every((p: any) => p.hp === p.maxHp));
   }
   // To the end of the match.
   assert.ok(step(40 * 60, () => state.phase === "ended"));
   assert.equal(Math.abs(state.wins0 - state.wins1), SKIRMISH.lead);
   assert.equal(state.winner, state.wins0 > state.wins1 ? 0 : 1);
-  assert.ok(sent.some((entry) => entry.type === "summary"));
+  const summary = sent.find((entry) => entry.type === "summary")!.message;
+  assert.equal(summary.rounds.length, state.round);
+  assert.deepEqual([0, 1].map((team) => summary.rounds.filter((winner: number) => winner === team).length), [state.wins0, state.wins1]);
+  // What a team took, its opponents dealt (apart from the shrinking zone); what is given back was received.
+  const total = (key: string) => summary.players.reduce((sum: number, p: any) => sum + p[key], 0);
+  assert.ok(total("damageTaken") >= total("damage"));
+  assert.ok(total("damage") > 0);
   console.log(`rounds: ${state.round}, score ${state.wins0}-${state.wins1}`);
   // The map in force for the other rooms was given back.
   assert.equal(ARENA_MAP, MATCH_MAP);

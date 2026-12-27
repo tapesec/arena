@@ -188,6 +188,8 @@ export const ArenaState = schema(
     wins0: t.uint8().default(0),
     wins1: t.uint8().default(0),
     roundWinner: t.int8().default(-1),
+    // Best player of the round that has just ended, both teams together ("" while it is played, or if nobody did anything).
+    roundBest: t.string().default(""),
     intro: t.boolean().default(false),
     gatesOpen: t.boolean().default(false),
     humans0: t.uint8().default(0),

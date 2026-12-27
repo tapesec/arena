@@ -209,14 +209,25 @@ export interface KillEvent {
 
 // Bilan d'un joueur pendant la partie (récap de l'écran de fin) : éliminations (coup fatal), dégâts infligés aux
 // ennemis (points de vie réellement perdus), soins (points de vie réellement rendus) et contrôles posés (mez, stun, root).
+// damageTaken: life really lost, whatever took it (the shrinking zone too); healingReceived: life really given back, by
+// anyone, oneself included.
 export interface PlayerStats {
   kills: number;
   damage: number;
   healing: number;
   controls: number;
+  damageTaken: number;
+  healingReceived: number;
 }
 
-export const emptyStats = (): PlayerStats => ({ kills: 0, damage: 0, healing: 0, controls: 0 });
+export const emptyStats = (): PlayerStats => ({ kills: 0, damage: 0, healing: 0, controls: 0, damageTaken: 0, healingReceived: 0 });
+
+// What was done between two readings of the same stats (a round of the 3v3 format).
+export function statsSince(now: PlayerStats, before: PlayerStats): PlayerStats {
+  const since = emptyStats();
+  for (const key of Object.keys(since) as (keyof PlayerStats)[]) since[key] = now[key] - before[key];
+  return since;
+}
 
 // Héros de la partie : le joueur de l'équipe gagnante qui a le plus de points (décidé le 2026-11-22). Une élimination
 // vaut 1000 points, un point de dégâts ou de soin 1 point, un contrôle 150 points. À égalité, le plus d'éliminations
@@ -248,13 +259,20 @@ export interface MatchSummary {
   heroId: string | null;
   // Élimination qui a terminé la partie, null si elle a fini autrement (départs).
   finalKill: KillEvent | null;
+  // 3v3 format: the winner of each round, in order (a team, or ROUND_DRAW).
+  rounds?: number[];
 }
 
 export function pickHero(players: MatchSummaryPlayer[], winner: number): string | null {
-  const [hero] = players
-    .filter((p) => p.team === winner && heroScore(p) > 0)
+  return bestPlayer(players.filter((p) => p.team === winner));
+}
+
+// The one with the most points, null if nobody has any.
+export function bestPlayer(players: (PlayerStats & { id: string })[]): string | null {
+  const [best] = players
+    .filter((p) => heroScore(p) > 0)
     .sort((a, b) => heroScore(b) - heroScore(a) || b.kills - a.kills || b.damage - a.damage);
-  return hero?.id ?? null;
+  return best?.id ?? null;
 }
 
 export type InterruptReason = "move" | "silence" | "cc" | "taunt";
