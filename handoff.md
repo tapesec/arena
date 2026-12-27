@@ -1,4 +1,4 @@
-# Passation — état au 2026-12-26
+# Passation — état au 2026-12-27
 
 > À lire en début de session, puis à **mettre à jour en fin de session** (supprimer ce qui est fait, ajouter ce qui
 > reste). Ce fichier ne décrit pas le jeu : il dit où en est le travail et renvoie aux vrais documents.
@@ -12,7 +12,7 @@
 - PR #96 (l'Ombrelle renvoie les dégâts et les projectiles) et PR #97 (Morsure à 6 s) : fusionnées et en ligne le 2026-12-25.
 - Branche `class-recipe` (PR ouverte et fusionnée le 2026-12-25, documents et outils seulement) : `recette-classes.md`, `scripts/film-ability.mts`, essais de chiffres dans
   `balance-skirmish-teams.mts`. Les gradins du 3v3 (essai) sont à part, branche `stands-items`.
-- **Assets** : CDN de production à jour (2026-12-25, 299 fichiers) ; bucket de développement au 2026-12-24
+- **Assets** : CDN de production à jour (2026-12-25, 299 fichiers ; images et vidéo de l'interface ajoutées le 2026-12-27) ; bucket de développement au 2026-12-24
   (`npm run assets:push` à passer pour les nouveaux sons).
 - Serveurs de dev : `npm run dev:server` (2567) et `npm run dev:client` (5173). Labo des sorts :
   `http://localhost:5173/animation-lab.html`.
@@ -32,26 +32,27 @@
 | Fabriquer un personnage (image, modèle, arme, poses) | `recette-personnages.md` |
 | Fabriquer une classe jouable (compétences, bots, effets, équilibrage) | `recette-classes.md` |
 | DA des sorts (méthode, briques, vidéos Candellum et PoE2) | `direction-artistique-sorts.md` |
-| Maquettes de l'interface, comment les modifier | `maquettes/README.md` |
 | DA des personnages, planches dans `~/devProject/tripo-out/` | `direction-artistique.md` |
 | Mise en ligne, assets, mesure des performances 3v3 contre 8v8 | `deploy/README.md` |
 
-## Dernière session (2026-12-26)
+## Dernière session (2026-12-27)
 
-- **Refonte de l'interface** : rien n'est codé dans le jeu. Quatre maquettes HTML dans `maquettes/` (ouvrir dans un navigateur ;
-  `maquettes/README.md` dit comment les modifier). Branche `interface-maquettes`.
-  - **Style retenu : Obsidienne**, avec des plaques de nacre et de marbre quand on joue l'Aube, d'obsidienne pour le Crépuscule.
-    Lobby : `interface-eclipse-3d.html#obsidienne-salon-aube`. Prévu jusqu'à 10 classes (deux colonnes de cinq).
-  - **À choisir par Lionel**, dans `ecrans-nacre-obsidienne.html` (entre parenthèses, la proposition recommandée) :
-    accueil (Face à face), mort (Le duel), résultat (La faille avance), stats (Le tableau).
-  - Le combat n'a été dessiné qu'en Éclipse dans la maquette 3 ; à refaire en nacre et obsidienne si le style est confirmé partout.
-  - Six icônes peintes montrent un autre personnage que celui du jeu (Estoc, Ombrelle, Envol, Charge, Garde, Pas de lumière) :
-    à repeindre.
-  - « Le duel » liste les derniers coups reçus : le client les reçoit déjà (message `combat`), il reste à les garder et à les
-    afficher. Les coups des élémentaires ont l'élémentaire pour source, à rattacher à l'Arcaniste.
-  - Contraintes de Lionel : aucun motif propre à une arène, jeu de lumière et d'obscurité, moins cartoon, vrais personnages du jeu.
-  - Les maquettes 1 (`interface-lumiere-obscurite.html`, portraits peints) et 2 (`interface-raccord.html`) restent pour mémoire.
-  - Suite : une fois les écrans choisis, coder le style commun (plaques, boutons, polices), puis l'accueil, le lobby, la mort et la fin.
+- **Interface du 3v3 refaite dans le jeu**, d'après les maquettes validées (combat, élimination, mort, résultat, fin, salle d'attente,
+  accueil), PR #102, fusionnée le 2026-12-27. Les maquettes sont supprimées : le jeu fait référence. Ce que chaque écran montre : `gdd-3v3.md`, section Interface. Code :
+  `hud/skirmish/` (combat), `hud/lobby/` et `SkirmishLobby.tsx`, `HomeScreen.tsx`.
+- **Chargement préparé depuis l'accueil** (`game/arenaKit.ts`, `homeWarmup.ts`) : la partie reprend le canvas, la scène, la carte et les
+  shaders déjà prêts. Mesuré sur le Mac, fichiers en local, version compilée : 3,4 s → 2,1 s (dont environ 2 s imposées par le serveur) ;
+  processeur ralenti 4 fois, 20 s → 2,5 s ; vidéo de l'accueil sans image perdue (1 sur 664 au ralenti). Un téléphone ne prépare pas les
+  personnages, et seulement avant la première partie (mémoire). Rien n'a été essayé sur un vrai téléphone.
+- **Images de l'interface** : `node scripts/pack-interface.mjs` les fabrique à partir de
+  `~/devProject/tripo-out/interface-3v3/` (hors git, dans `public/pictures/`), puis `npm run deploy-assets` les publie.
+- **Vidéo de l'accueil** : 18 s, 1280x720, 4,1 Mo, angle du jeu à 25 m ; filmée par `scripts/film-fight.mts`, montée par
+  `scripts/edit-home-film.sh`.
+- **Bug corrigé** : sur téléphone, l'infobulle d'une compétence pouvait s'ouvrir en combat et rester toute la partie.
+- **À faire plus tard** : l'XP gagnée en fin de partie ; l'animation des ambulanciers qui tirent les corps hors de l'arène (le centre
+  de l'écran de fin est libre pour cela) ; six icônes peintes qui montrent un autre personnage que celui du jeu (Estoc, Ombrelle,
+  Envol, Charge, Garde, Pas de lumière).
+- Contraintes de Lionel : aucun motif propre à une arène, jeu de lumière et d'obscurité, moins cartoon, vrais personnages du jeu.
 - `gdd.md` et `gdd-3v3.md` : DAoC n'est plus qu'une inspiration parmi d'autres.
 - Progression (niveaux, monnaie, tutoriel, PvE) : discutée, rien de décidé, sauf que le jeu reste PvP d'abord.
 
@@ -81,7 +82,7 @@
     (mur de glace, bulle, trait de feu).
   - Pas touchés : Arcaniste des Nuées (avant-bras dans la tête sur deux sorts, 12 à 13), Lame et Barde (épée dans la tête
     à la course). Ni les poses rares (roulade, coups reçus, mort).
-- **Accueil** : seul le bouton « Arène 3v3 » ; nouvelle illustration (`home-art.webp`, `home-art-portrait.webp` pour un
+- **Accueil** (remplacé le 2026-12-27) : seul le bouton « Arène 3v3 » ; nouvelle illustration (`home-art.webp`, `home-art-portrait.webp` pour un
   fenêtre plus haute que large ; un téléphone tenu droit affiche « Tourne ton téléphone »). Face-à-face validé par le concepteur ; les autres propositions restent dans `~/devProject/tripo-out/accueil-3v3/gen/`.
 - **8v8 et tutoriel** : code gardé, sans bouton. En développement, `?8v8` et `?tutorial` ; un lien d'invitation 8v8 marche.
 - **Personnages** : Nuées (Aube) et Ombres (Crépuscule) pour Gardien, Prêtre et Arcaniste, dans `variants` de

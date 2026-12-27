@@ -1,4 +1,4 @@
-// Lobby of the 3v3 format (see server/src/SkirmishRoom.ts; mockup validated on 2026-12-27, maquettes/sources/lobby.js).
+// Lobby of the 3v3 format (see server/src/SkirmishRoom.ts; mockup validated on 2026-12-27).
 // Three steps in reading order: the camp, the class, Ready. One sentence at the top says what to do now; the rest (team,
 // abilities, level of the bots) informs or can be set, but is not a step. The match starts when every player is ready,
 // or when the countdown ends.

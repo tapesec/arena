@@ -52,5 +52,3 @@ packages/server/release.txt
 # Python
 __pycache__/
 
-# Maquettes : page intermédiaire écrite par maquettes/sources/mix.py
-maquettes/sources/page3.html

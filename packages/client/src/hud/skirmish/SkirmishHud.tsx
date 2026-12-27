@@ -1,4 +1,4 @@
-// Interface of the 3v3 fight, in the Éclipse style (mockup validated on 2026-12-27, maquettes/interface-eclipse-3d.html):
+// Interface of the 3v3 fight, in the Éclipse style (mockup validated on 2026-12-27):
 // teammates at the top left, the score of the rounds in the middle, one's own portrait and the target's on both sides of
 // the bar. Everything is sized in --u (a pixel of the 1600 x 900 mockup, see eclipse.css), so it follows the screen.
 import { type ReactNode, useEffect } from "react";

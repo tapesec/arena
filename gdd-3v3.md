@@ -84,7 +84,7 @@ totale à un autre joueur, rythme lent).
 
 ## Interface
 
-Refaite le 2026-12-27 d'après les maquettes validées (`maquettes/README.md`) ; le 8v8 et le tutoriel gardent l'ancienne.
+Refaite le 2026-12-27 d'après des maquettes validées (retirées depuis) ; le 8v8 et le tutoriel gardent l'ancienne.
 
 - **Accueil** : un vrai combat filmé dans l'arène, sans interface ni son, derrière le titre ; un pseudo et un seul bouton, « Jouer ».
 - **Salle d'attente** : trois étapes guidées (camp, classe, Prêt), une phrase qui dit quoi faire maintenant, son équipe au

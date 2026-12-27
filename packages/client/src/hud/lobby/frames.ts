@@ -1,4 +1,4 @@
-// Cut frames of the lobby and home plates (mockup validated on 2026-12-27, maquettes/sources/cadres.js): the outline and
+// Cut frames of the lobby and home plates (mockup validated on 2026-12-27): the outline and
 // the metal are computed for the size of each plate, the material (mother-of-pearl, obsidian) stays in the CSS.
 // One shape per role: panel and bar (stepped notches), class (a point towards the character), camp (each points to its
 // side), button (a cartouche with two points).

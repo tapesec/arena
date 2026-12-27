@@ -1,15 +1,16 @@
-// Pictures of the 3v3 interface, from those painted for the mockups (maquettes/sources/w3) to public/pictures, out of
-// git: faces/ (head of each character, square, for the round portraits of the fight), fighters/ (the whole character),
+// Pictures of the 3v3 interface, from their sources (on the designer's computer, ~/devProject/tripo-out/interface-3v3) to
+// public/pictures, out of git: faces/ (head of each character, square, for the round portraits of the fight), fighters/ (the whole character),
 // abilities/ (painted icons), lobby/ (backdrops and materials) and home/ (the film and its poster). Then npm run deploy-assets publishes them.
 //
 //   node scripts/pack-interface.mjs
 import { copyFileSync, mkdirSync, readFileSync } from "node:fs";
+import { homedir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import sharp from "sharp";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const FROM = path.join(ROOT, "maquettes/sources/w3");
+const FROM = path.join(homedir(), "devProject/tripo-out/interface-3v3");
 const TO = path.join(ROOT, "packages/client/public/pictures");
 const FACE_SIZE = 256;
 
@@ -37,5 +38,5 @@ for (const [classId, { face, size: sizes }] of Object.entries(FIGHTERS)) {
 }
 for (const [name, picture] of Object.entries(LOBBY)) copyFileSync(path.join(FROM, `${picture}.webp`), path.join(TO, "lobby", `${name}.webp`));
 copyFileSync(path.join(FROM, "accueil-affiche.webp"), path.join(TO, "home/fight.webp"));
-copyFileSync(path.join(ROOT, "maquettes/accueil-combat.mp4"), path.join(TO, "home/fight.mp4"));
+copyFileSync(path.join(FROM, "accueil-combat.mp4"), path.join(TO, "home/fight.mp4"));
 for (const id of ABILITIES) copyFileSync(path.join(FROM, `i-${id}.webp`), path.join(TO, "abilities", `${id}.webp`));

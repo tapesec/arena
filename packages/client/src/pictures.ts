@@ -8,7 +8,7 @@ import { assetUrl } from "./assets";
 // Painted decor and audience of the 3v3 arena (scripts/pack-arena-light.mts, scripts/pack-spectators.mjs).
 const ARENA = ["arenaAwnings", "arenaCarvings", "arenaDrapes", "arenaFloor", "arenaLight", "arenaSlab", "arenaStone", "spectators", "spectatorsGlow"] as const;
 const SITE = ["home-art-blur.webp", "home/fight.webp"];
-// Home: a fight filmed in the 3v3 arena (scripts/film-fight.mts, maquettes/sources/montage.sh); its poster is its first image.
+// Home: a fight filmed in the 3v3 arena (scripts/film-fight.mts, scripts/edit-home-film.sh); its poster is its first image.
 const HOME_FILM = "pictures/home/fight.mp4";
 export const homeFilm = () => assetUrl(HOME_FILM);
 export const homePoster = () => assetUrl("pictures/home/fight.webp");
