@@ -201,7 +201,7 @@ html.touch:has(.lb-lobby) .sound-control { left: calc(50% + 24px); bottom: calc(
 .lb-pitch { left: 90px; top: 446px; width: 600px; font-size: 26px; line-height: 1.35; color: #f4efe6; text-shadow: 0 1px 4px #000; }
 .lb-pitch span { color: #d5cfdf; font-size: 23px; }
 .lb-join { left: 84px; top: 568px; width: 500px; }
-.lb-join label { display: flex; justify-content: space-between; margin: 0 4px 9px; font-size: 21px; line-height: 1.3; color: #ded8e6; text-shadow: 0 1px 3px #000; }
+.lb-join-head { display: flex; justify-content: space-between; margin: 0 4px 9px; font-size: 21px; line-height: 1.3; color: #ded8e6; text-shadow: 0 1px 3px #000; }
 .lb-join input { box-sizing: border-box; display: block; width: 100%; height: 68px; padding: 0 22px; font: 400 27px/1.2 "Barlow Semi Condensed", sans-serif; color: #fff; background: rgba(9, 7, 16, 0.66); border: 1px solid #958dcb; border-radius: 3px; -webkit-user-select: text; user-select: text; }
 .lb-join input:focus { outline: 2px solid #fff; outline-offset: 2px; }
 .lb-play { position: absolute; font-size: 42px; }
@@ -219,7 +219,7 @@ html.touch:has(.lb-lobby) .sound-control { left: calc(50% + 24px); bottom: calc(
 .lb-touch .lb-pitch { left: 138px; top: 330px; width: 700px; font-size: 28px; }
 .lb-touch .lb-pitch span { font-size: 25px; }
 .lb-touch .lb-join { left: 132px; top: 436px; width: 560px; }
-.lb-touch .lb-join label { font-size: 25px; margin-bottom: 8px; }
+.lb-touch .lb-join-head { font-size: 25px; margin-bottom: 8px; }
 .lb-touch .lb-join input { height: 88px; font-size: 32px; }
 .lb-touch .lb-play { font-size: 46px; }
 .lb-touch .lb-notice { left: 600px; right: auto; top: 160px; width: 500px; font-size: 25px; }

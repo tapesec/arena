@@ -50,6 +50,7 @@ export const fr: Record<TextKey, string> = {
   "skirmish.say.ready": "C'est noté",
   "skirmish.say.waitingFor": "En attente de {name}. La partie commence dès que tous les joueurs sont prêts.",
   "skirmish.say.waiting": "La partie va commencer.",
+  "skirmish.say.waitingOthers": "La partie commence dès que les joueurs d'en face sont prêts aussi.",
   "skirmish.say.late": "Départ imminent",
   "skirmish.say.lateText": "{name} sera votre classe, même sans appuyer sur Prêt.",
   "skirmish.say.picked": "{name}, bon choix",

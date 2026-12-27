@@ -1,6 +1,6 @@
 // Pictures of the 3v3 interface, from those painted for the mockups (maquettes/sources/w3) to public/pictures, out of
 // git: faces/ (head of each character, square, for the round portraits of the fight), fighters/ (the whole character),
-// abilities/ (painted icons, lobby/ (backdrops and materials) and home/ (the film and its poster). Then npm run deploy-assets publishes them.
+// abilities/ (painted icons), lobby/ (backdrops and materials) and home/ (the film and its poster). Then npm run deploy-assets publishes them.
 //
 //   node scripts/pack-interface.mjs
 import { copyFileSync, mkdirSync, readFileSync } from "node:fs";

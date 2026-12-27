@@ -54,7 +54,7 @@ Casting actuel :
 
 Depuis le 2026-12-24, chaque classe n'a plus qu'**une apparence par camp**. Retirés du jeu : les tenues d'origine du Gardien, du Prêtre et de l'Arcaniste, le Moulin, le Brasero, le Bocal, le Phare et l'Arcaniste d'Ombre à capuche (modèles gardés dans `~/devProject/tripo-out/` et dans l'historique).
 
-**Illustration d'accueil** (2026-12-24) : les deux équipes 3v3 face à face dans l'arène (`home-art.webp`) ; dans une fenêtre plus haute que large, le choc des deux Gardiens (`home-art-portrait.webp`). Troisième proposition, l'arène vue d'en haut, avec les sources dans `tripo-out/accueil-3v3/gen/`.
+**Illustration d'accueil** (2026-12-24, remplacée le 2026-12-27 par un combat filmé, voir `gdd-3v3.md`, Interface) : les deux équipes 3v3 face à face dans l'arène (`home-art.webp`) ; dans une fenêtre plus haute que large, le choc des deux Gardiens (`home-art-portrait.webp`). Troisième proposition, l'arène vue d'en haut, avec les sources dans `tripo-out/accueil-3v3/gen/`.
 
 Un nouveau personnage du camp 1 doit pouvoir figurer dans l'illustration d'accueil ; un nouveau du camp 2 doit avoir l'air d'en être l'adversaire.
 

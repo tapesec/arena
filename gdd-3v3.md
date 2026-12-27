@@ -1,6 +1,6 @@
 # Game Design Document — Arène 3v3 (Twilight Rift)
 
-> Document de référence du mode 3v3, jouable depuis le 2026-12-19 (seul bouton de l'accueil depuis le 2026-12-24 : « Arène 3v3 » ; le 8v8 et le tutoriel n'y sont plus proposés). Il complète
+> Document de référence du mode 3v3, jouable depuis le 2026-12-19 (seul bouton de l'accueil depuis le 2026-12-24, « Jouer » depuis le 2026-12-27 ; le 8v8 et le tutoriel n'y sont plus proposés). Il complète
 > `gdd.md`, qui décrit le 8v8 (Evenmark) et tout ce qui est commun aux deux modes (ciblage, contrôles, classes, état des
 > personnages…). Il sépare ce qui est **construit**, ce qui est **décidé mais pas encore construit**, ce qui est
 > **proposé sans être tranché** et ce qui reste **ouvert**. Les valeurs chiffrées sont provisoires.
@@ -82,6 +82,24 @@ totale à un autre joueur, rythme lent).
 - **Spectateurs** dans les gradins : six peuples peints (Nuées, Réparés, Carats, Mirages ; Ombres, Nightrunners), voir
   `direction-artistique.md`. Quand un combattant tombe, c'est le camp adverse qui exulte : beaucoup se lèvent, chacun à sa façon.
 
+## Interface
+
+Refaite le 2026-12-27 d'après les maquettes validées (`maquettes/README.md`) ; le 8v8 et le tutoriel gardent l'ancienne.
+
+- **Accueil** : un vrai combat filmé dans l'arène, sans interface ni son, derrière le titre ; un pseudo et un seul bouton, « Jouer ».
+- **Salle d'attente** : trois étapes guidées (camp, classe, Prêt), une phrase qui dit quoi faire maintenant, son équipe au
+  milieu, compétences en hexagone ; nacre pour l'Aube, obsidienne pour le Crépuscule.
+- **Combat**, style Éclipse : portraits ronds, barre ronde, score des manches en haut. Pas de journal des éliminations, pas
+  d'annonce du dernier survivant.
+- **Élimination** : le portrait du vaincu se fend et s'éteint, avec qui l'a tué et avec quoi.
+- **Mort** : un bandeau dit qui, avec quoi, les trois derniers coups reçus et leur part des dégâts, et les PV soignés dans la manche.
+- **Entre deux manches** : gagnée ou perdue, le score, le meilleur joueur des deux équipes ; rien d'autre.
+- **Fin de partie** : manches gagnées et perdues, puis pour les six joueurs éliminations, dégâts infligés et subis, soins reçus.
+  Tout est sur les côtés, le centre de l'arène reste libre. L'XP gagnée n'y est pas encore.
+- **Infobulle d'une compétence** au doigt : dans la salle d'attente et avant le combat seulement, jamais pendant.
+- **Chargement** : dès l'accueil, une fois la vidéo lancée, l'arène se prépare en arrière-plan (fichiers, carte, shaders ; voir
+  `game/arenaKit.ts`).
+
 ## Salle d'attente
 
 - Choix du camp (Aube ou Crépuscule, parmi les places encore tenues par des bots), de la classe (Gardien, Prêtre,
@@ -113,9 +131,7 @@ totale à un autre joueur, rythme lent).
   (fanfare pour l'Aube, thème plus sombre pour le Crépuscule), puis des tambours de guerre en boucle sous le combat et,
   de temps en temps, un cor de guerre (le premier entre 18 et 30 s, puis toutes les 25 à 50 s). Tout s'arrête dès que
   la manche est jouée. Les sons viennent d'ElevenLabs.
-- **Haut de l'écran** (2026-12-20) : le score des manches tout en haut ; l'annonce d'une mort juste dessous ; le
-  résultat de la manche (« Manche gagnée / perdue / nulle ») sous l'annonce, sans jamais la chevaucher. Le bandeau
-  « Dernier survivant » s'efface quand la manche est finie.
+- **Haut de l'écran** : le score des manches ; l'annonce d'une mort, puis le résultat de la manche, dessous (voir Interface).
 - **Expérience** : 100 XP à l'équipe gagnante, 40 à la perdante, pour qui est encore là à la fin. Le total est gardé
   par le navigateur en attendant les comptes : il ne débloque encore rien.
 - **Quitter un match commencé avant sa fin** (bouton, onglet fermé, connexion perdue, remplacé par un bot) compte comme

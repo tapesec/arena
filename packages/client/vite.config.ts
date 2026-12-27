@@ -116,7 +116,7 @@ function excludeDevAssets(): Plugin {
   };
 }
 
-// index.html and styles.css name pictures by their path in public/ (« /pictures/home-art.webp »): the published game gets
+// index.html and styles.css name pictures by their path in public/ (« /pictures/home/fight.webp »): the published game gets
 // their address on the CDN. One that was not published stops the build.
 function publishedPictures(): Plugin {
   let base: string | undefined;

@@ -27,11 +27,21 @@ export function useHomeFilm(): Film {
       return;
     }
     if (!element.src) element.src = homeFilm();
+    // The download had failed: again.
+    else if (element.error) element.load();
     element.play().catch((error: unknown) => {
       // Unmounted, or paused meanwhile: not a refusal.
       if (error instanceof DOMException && error.name === "AbortError") return;
       setPlaying(false);
     });
+  }, [playing]);
+  // A phone stops the film when its browser goes to the background: it goes on at the return.
+  useEffect(() => {
+    const back = () => {
+      if (!document.hidden && playing) video.current?.play().catch(() => undefined);
+    };
+    document.addEventListener("visibilitychange", back);
+    return () => document.removeEventListener("visibilitychange", back);
   }, [playing]);
   // Leaving the home: its decoder and its memory go back to the game at once.
   useEffect(() => {

@@ -101,10 +101,10 @@ export function HomeScreen() {
           play();
         }}
       >
-        <label htmlFor="player-name">
-          <span>{t("home.name")}</span>
+        <div className="lb-join-head">
+          <label htmlFor="player-name">{t("home.name")}</label>
           <span>{t("home.xp", { xp })}</span>
-        </label>
+        </div>
         {/* Seuls les lettres sans accent, les chiffres et le @ passent, 15 au plus (cleanName) ; le reste est ignoré. */}
         <input
           id="player-name"

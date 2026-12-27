@@ -32,12 +32,13 @@ const loadGameCanvas = () => import("./GameCanvas");
 // made ready behind the page (see arenaKit.ts). Published game only (and its local preview): in development, the home
 // screen is reloaded all the time.
 async function warmUp(prefetch: () => Promise<void>) {
+  if (savesData()) return;
   await afterFilm();
   // The pictures of the lobby and of the fight, light: first.
   preloadLobbyPictures();
   preloadFightPictures();
   await prefetch();
-  if (!import.meta.env.PROD || savesData()) return;
+  if (!import.meta.env.PROD) return;
   const { warmArena } = await loadGameCanvas();
   if (!useHudStore.getState().inGame) await warmArena();
 }

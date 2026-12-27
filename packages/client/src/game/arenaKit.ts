@@ -7,6 +7,7 @@ import { Scene } from "@babylonjs/core/scene";
 import { ARENA_MAP, SKIRMISH_CLASSES, SKIRMISH_MAP, useMap } from "@arena/shared";
 import { audio } from "../audio/AudioManager";
 import { MapStage } from "../mapStage";
+import { useHudStore } from "../store";
 import { IS_TOUCH } from "../touch";
 import { ARENA_SOUND_RECIPES } from "./arenaAudio";
 import { GAME_CAMERA } from "./CameraController";
@@ -54,6 +55,7 @@ export class ArenaKit {
   // (The map in force must be the match's: see useMap.)
   constructor(skirmish: boolean) {
     this.engine = new Engine(this.canvas, true);
+    this.engine.onContextLostObservable.add(() => (this.lost = true));
     decodeImagesOffThread(this.engine);
     limitTextureSize(this.engine);
     this.scene = new Scene(this.engine);
@@ -134,9 +136,9 @@ export class ArenaKit {
     for (const model of this.models.splice(0)) model.dispose();
   }
 
-  get lost(): boolean {
-    return !!this.engine._gl?.isContextLost();
-  }
+  // The graphics card dropped its content while the arena waited (computer asleep, tab in the background): Babylon puts
+  // back what it can, but the map has let go of its own copy (see MapStage.releaseDecorData).
+  lost = false;
 
   dispose() {
     if (this.disposed) return;
@@ -159,33 +161,41 @@ const MIN_MEMORY = 4;
 const INPUTS = ["pointerdown", "keydown", "touchstart"] as const;
 
 let kit: ArenaKit | null = null;
+// Changes when a game starts or the arena is dropped: a preparation under way stops there, even one still waiting to begin.
+let round = 0;
+let warmedOnce = false;
 
 // Home screen, once its film plays and the files are in the cache: the 3v3 arena is made ready.
 export async function warmArena() {
   const memory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
   if (kit || (memory !== undefined && memory < MIN_MEMORY)) return;
+  // Phones and tablets: only before the first match. Safari does not tell its memory, and an arena rebuilt right after the
+  // previous one, next to the film, could close the tab (see limitTextureSize).
+  if (IS_TOUCH && warmedOnce) return;
+  const started = round;
   let lastInput = -Infinity;
   const noted = () => (lastInput = performance.now());
   for (const name of INPUTS) window.addEventListener(name, noted, { capture: true, passive: true });
-  let mine: ArenaKit | null = null;
+  const wanted = () => round === started && !useHudStore.getState().inGame;
   const turn = async () => {
     do {
       await new Promise((resolve) => setTimeout(resolve, 60));
       await new Promise<void>((resolve) => ("requestIdleCallback" in window ? requestIdleCallback(() => resolve(), { timeout: 1000 }) : resolve()));
-    } while (kit === mine && (document.hidden || performance.now() - lastInput < QUIET_MS));
-    return kit === mine;
+    } while (wanted() && (document.hidden || performance.now() - lastInput < QUIET_MS));
+    return wanted();
   };
   try {
     if (!(await turn())) return;
     useMap(SKIRMISH_MAP);
-    kit = mine = new ArenaKit(true);
-    await mine.warm(turn);
+    warmedOnce = true;
+    kit = new ArenaKit(true);
+    await kit.warm(turn);
     // Then the sounds, small and many.
     if (await turn()) audio.preloadGame(gameSounds(ARENA_SOUND_RECIPES), [], (task) => (task.catch(() => undefined), task));
   } catch (error) {
     // Network failure…: the match loads everything itself.
     console.warn("Arena warm-up", error);
-    if (mine && kit === mine) dropArena();
+    if (round === started) dropArena();
   } finally {
     for (const name of INPUTS) window.removeEventListener(name, noted, true);
   }
@@ -193,6 +203,7 @@ export async function warmArena() {
 
 // The arena made ready is not for the match that starts.
 export function dropArena() {
+  round++;
   const mine = kit;
   kit = null;
   mine?.dispose();
@@ -200,6 +211,7 @@ export function dropArena() {
 
 // For a game that starts: the arena made ready (as far as it went), or a new one.
 export function takeArena(skirmish: boolean): ArenaKit {
+  round++;
   if (!skirmish || kit?.lost) dropArena();
   const mine = kit ?? new ArenaKit(skirmish);
   kit = null;

@@ -50,6 +50,7 @@ export const en = {
   "skirmish.say.ready": "All set",
   "skirmish.say.waitingFor": "Waiting for {name}. The match starts as soon as every player is ready.",
   "skirmish.say.waiting": "The match is about to start.",
+  "skirmish.say.waitingOthers": "The match starts as soon as the players opposite are ready too.",
   "skirmish.say.late": "Starting soon",
   "skirmish.say.lateText": "{name} will be your class, even without pressing Ready.",
   "skirmish.say.picked": "{name}, good choice",

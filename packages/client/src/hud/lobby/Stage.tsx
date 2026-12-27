@@ -16,7 +16,7 @@ export function Stage({ camp, className = "", backdrop, children }: { camp: numb
     let width = window.innerWidth;
     const resize = () => {
       // The keyboard of a phone only takes height: the page keeps its size behind it.
-      if (document.activeElement instanceof HTMLInputElement && window.innerWidth === width) return;
+      if (IS_TOUCH && document.activeElement instanceof HTMLInputElement && window.innerWidth === width) return;
       width = window.innerWidth;
       setScale(fit());
     };

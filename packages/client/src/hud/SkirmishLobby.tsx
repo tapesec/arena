@@ -86,7 +86,7 @@ export function SkirmishLobby() {
     if (id !== classId) actions?.selectClass(id as ClassId);
   };
 
-  const [title, text] = saying({ timeLeft, ready, picked, name: className(classId), mates });
+  const [title, text] = saying({ timeLeft, ready, picked, name: className(classId), mates, opponents: (humans[1 - camp] ?? 0) > 0 });
   const backdrop = <div key={camp} className="lb-backdrop" style={{ backgroundImage: `url("${lobbyPicture(camp === 0 ? "dawn" : "dusk")}")` }} />;
   return (
     <Stage camp={camp} className="lb-lobby" backdrop={backdrop}>
@@ -220,11 +220,12 @@ const recharge = (abilityId: string) => {
 };
 
 // What to do now, or what one waits for.
-function saying({ timeLeft, ready, picked, name, mates }: { timeLeft: number; ready: boolean; picked: boolean; name: string; mates: TeammateFrame[] }): [string, string] {
+function saying({ timeLeft, ready, picked, name, mates, opponents }: { timeLeft: number; ready: boolean; picked: boolean; name: string; mates: TeammateFrame[]; opponents: boolean }): [string, string] {
   if (timeLeft <= 0) return [t("skirmish.say.go"), t("skirmish.say.goText")];
   if (ready) {
+    // (Whether the players of the other camp are ready is not sent.)
     const waited = mates.find((mate) => !mate.isBot && !mate.ready);
-    return [t("skirmish.say.ready"), waited ? t("skirmish.say.waitingFor", { name: waited.name }) : t("skirmish.say.waiting")];
+    return [t("skirmish.say.ready"), waited ? t("skirmish.say.waitingFor", { name: waited.name }) : t(opponents ? "skirmish.say.waitingOthers" : "skirmish.say.waiting")];
   }
   if (timeLeft <= LATE) return [t("skirmish.say.late"), t("skirmish.say.lateText", { name })];
   if (picked) return [t("skirmish.say.picked", { name }), t("skirmish.say.pickedText")];
