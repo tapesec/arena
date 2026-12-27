@@ -56,6 +56,14 @@ Depuis le 2026-12-24, chaque classe n'a plus qu'**une apparence par camp**. Reti
 
 **Illustration d'accueil** (2026-12-24, remplacée le 2026-12-27 par un combat filmé, voir `gdd-3v3.md`, Interface) : les deux équipes 3v3 face à face dans l'arène (`home-art.webp`) ; dans une fenêtre plus haute que large, le choc des deux Gardiens (`home-art-portrait.webp`). Troisième proposition, l'arène vue d'en haut, avec les sources dans `tripo-out/accueil-3v3/gen/`.
 
+**Illustration peinte de référence** (2026-12-27, style aimé par le concepteur) : l'aperçu des liens partagés
+(`packages/client/public/link-preview.jpg`, 1200×630), les deux trios au moment du choc, la faille entre les deux mondes. À reprendre
+pour toute nouvelle illustration : peinture 2D aux coups de pinceau visibles, silhouettes fortes, diagonales, lumière d'or à gauche et
+violette à droite. Faite par ElevenLabs (`gpt-image-2.5-sunburst`, 16:9, 675 crédits) avec deux références : une planche des modèles
+actuels sur fond gris et les deux fonds du lobby. Le titre est posé ensuite (Cinzel 700), jamais demandé au modèle. Sources dans
+`tripo-out/interface-3v3/partage/` (sans titre : `illustration-1.png` ; l'ancienne : `avant/`). Changer le nom du fichier à chaque
+nouvelle image : Discord et les autres sites gardent l'ancienne en mémoire.
+
 Un nouveau personnage du camp 1 doit pouvoir figurer dans l'illustration d'accueil ; un nouveau du camp 2 doit avoir l'air d'en être l'adversaire.
 
 Sur la carte, le camp 1 est l'**Aube** (soleil, ordre et lumière) et le camp 2 le **Crépuscule** (lune, ruine et obscurité), séparés par la rivière : voir « Le lore de la nouvelle arène » dans `gdd.md`. Les décors de chaque rive suivent ces identités (Aube : pavés, bâtiments bleus, fermes et chemins entretenus ; Crépuscule : chapelle en ruine, cimetière, dalles d'ardoise, arbres morts, bannières rouges).

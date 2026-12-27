@@ -181,7 +181,7 @@
 - **En ligne le 2026-12-26** (PR 99) : décor du 3v3, public en images, lueurs, reflet des sabres. Reste à essayer un 3v3 sur un vrai téléphone.
 - **Images du jeu sur le CDN** (2026-12-26, branche `pictures-on-cdn`) : décor peint et public du 3v3, cartes des classes, accueil et Kraken
   sont dans `public/pictures/`, hors git, nommées par `src/pictures.ts`. Après en avoir changé une : `npm run deploy-assets` (commiter le
-  manifeste) et `npm run assets:push -- --only public` (copie de travail). Restent dans git : icônes et `og-image.jpg` (aperçu des liens).
+  manifeste) et `npm run assets:push -- --only public` (copie de travail). Restent dans git : icônes et `link-preview.jpg` (aperçu des liens).
 - **Bords des sorts à la couleur du camp, à l'essai** (`campPalette`, `BoltLook` dans `game/boltFx.ts`) : traits de base,
   Boule de feu, élémentaires (corps moins blanc). Le concepteur ne veut pas l'étendre aux autres sorts (2026-12-23).
 - **Interface de combat dans le style de l'écran de fin, à l'essai** (tous les modes) : noms, chiffres, cadres, cases, barre
