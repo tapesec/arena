@@ -2,7 +2,8 @@ import { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { barAbilities, getAbility, getClass, ORDERS, type ClassId } from "@arena/shared";
 import { abilityColor, abilityIcon } from "./abilityBar";
-import { abilityName, className, moveKeys, t } from "./i18n";
+import { abilityName, className, keyLabel, moveKeys, slotLabel, t } from "./i18n";
+import { keyBindings, useKeyBindings } from "./keyBindings";
 import { OrderWheelGraphic } from "./OrderWheelGraphic";
 import { useHudStore } from "./store";
 import { readItem, writeItem } from "./storage";
@@ -131,6 +132,7 @@ function Key({ label, wide, accent }: { label: string; wide?: boolean; accent?: 
 // 2. Les commandes : touches de déplacement (celles du clavier du joueur), Tab, 1 à 8, R, et la souris.
 function ControlsSlide() {
   const keys = moveKeys();
+  const bound = useKeyBindings();
   return (
     <>
       <h2>{t("tutorial.controls.title")}</h2>
@@ -139,7 +141,7 @@ function ControlsSlide() {
           <div className="tutorial-keygroup">
             <div className="tutorial-keys">
               {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => (
-                <Key key={n} label={String(n)} accent />
+                <Key key={n} label={slotLabel(n - 1)} accent />
               ))}
             </div>
             <span>{t("tutorial.controls.abilities")}</span>
@@ -157,11 +159,11 @@ function ControlsSlide() {
               <span>{t("tutorial.controls.move")}</span>
             </div>
             <div className="tutorial-keygroup">
-              <Key label="Tab" wide />
+              <Key label={keyLabel(bound.nextTarget)} wide />
               <span>{t("tutorial.controls.tab")}</span>
             </div>
             <div className="tutorial-keygroup">
-              <Key label="R" />
+              <Key label={keyLabel(bound.toggleAttack)} />
               <span>{t("tutorial.controls.attack")}</span>
             </div>
           </div>
@@ -294,7 +296,7 @@ function ClassSlide({ classId }: { classId: ClassId | "" }) {
             <MouseArt highlight="wheel" />
           )}
           <ul className="tutorial-points small">
-            <li>{t(IS_TOUCH ? "tutorial.class.wheel1Touch" : "tutorial.class.wheel1")}</li>
+            <li>{t(IS_TOUCH ? "tutorial.class.wheel1Touch" : "tutorial.class.wheel1", { key: keyLabel(keyBindings().orderWheel) })}</li>
             <li>{t(IS_TOUCH ? "tutorial.class.wheel2Touch" : "tutorial.class.wheel2")}</li>
             <li>{t(IS_TOUCH ? "tutorial.class.wheel3Touch" : "tutorial.class.wheel3")}</li>
           </ul>

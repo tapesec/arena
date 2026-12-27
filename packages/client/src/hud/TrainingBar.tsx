@@ -8,7 +8,8 @@ import { createPortal } from "react-dom";
 import { TRAINING_ORDERS, TRAINING_STEPS, barAbilities, getClass, type TrainingEndReason, type TrainingStep, type TrainingStepId } from "@arena/shared";
 import { audio } from "../audio/AudioManager";
 import { UI_SOUNDS } from "../game/commonSounds";
-import { moveKeys, t, type TextKey } from "../i18n";
+import { keyLabel, moveKeys, slotLabel, t, type TextKey } from "../i18n";
+import { useKeyBindings } from "../keyBindings";
 import { markSeen } from "../Tutorial";
 import { useHudStore } from "../store";
 import { IS_TOUCH } from "../touch";
@@ -78,11 +79,11 @@ function arrowTo(el: Element | null): Arrow | null {
 }
 const FOCUS_CLASS = "training-focus";
 
-// Touche (1 à 8) de cette compétence sur la barre du joueur.
+// Touche de cette compétence sur la barre du joueur.
 function abilityKey(classId: string, abilityId: string): string {
   const classDef = getClass(classId);
   const index = classDef ? barAbilities(classDef).indexOf(abilityId) : -1;
-  return index >= 0 ? String((index + 1) % 10) : "";
+  return index >= 0 ? slotLabel(index) : "";
 }
 
 export function TrainingBar() {
@@ -186,10 +187,11 @@ export function TrainingBar() {
     return () => window.removeEventListener("keydown", onKey);
   }, [explain, last, actions, intro]);
 
+  const bound = useKeyBindings();
   const text = (): string => {
     if (!step || !info) return "";
     const ability = info.ability;
-    const params = { ...moveKeys(), key: ability ? abilityKey(classId, ability) : "", fire: abilityKey(classId, "firebolt") };
+    const params = { ...moveKeys(), key: ability ? abilityKey(classId, ability) : "", fire: abilityKey(classId, "firebolt"), tabKey: keyLabel(bound.nextTarget), attackKey: keyLabel(bound.toggleAttack), wheelKey: keyLabel(bound.orderWheel) };
     if (keysPhase) return t("training.move.keys", params);
     const touchKey = `training.${step}.touch` as TextKey;
     const touch = IS_TOUCH && t(touchKey) !== touchKey;

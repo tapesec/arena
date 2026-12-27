@@ -1,4 +1,5 @@
 import type { OrderId } from "@arena/shared";
+import { keyBindings } from "../keyBindings";
 import { useHudStore, type OrderWheelFrame } from "../store";
 
 // Trou au centre de la roue (rayon en pixels) : la souris n'y pointe aucun ordre, relâcher la molette ne donne rien.
@@ -14,15 +15,12 @@ export function wheelSlot(dx: number, dy: number, count: number): number | null 
   return ((slot % count) + count) % count;
 }
 
-// Touche qui ouvre aussi la roue, tant qu'elle est tenue (sans souris : pavé tactile d'un portable).
-const WHEEL_KEY = "KeyT";
-
 // Au doigt (voir openTouch) : rayon de la roue avec ses textes (px, avant réduction), pour la faire tenir dans l'écran.
 const WHEEL_EXTENT = 250;
 // Déplacement du doigt (px à l'écran) en dessous duquel un appui sur le bouton est un simple toucher.
 const TAP_SLOP = 12;
 
-// Roue des ordres aux bots : molette enfoncée (ou touche T tenue), elle s'ouvre là où est la souris ; on pointe un
+// Roue des ordres aux bots : molette enfoncée (ou touche des réglages tenue, T d'origine : pavé tactile d'un portable), elle s'ouvre là où est la souris ; on pointe un
 // ordre et on relâche pour le donner. L'interface (App.tsx) l'affiche d'après le store.
 export class OrderWheel {
   private pointerId: number | null = null;
@@ -118,7 +116,7 @@ export class OrderWheel {
 
   // T tenue : la roue s'ouvre au pointeur (au centre de l'écran s'il n'est pas encore passé sur le jeu).
   private handleKeyDown = (event: KeyboardEvent) => {
-    if (event.code !== WHEEL_KEY || event.repeat || this.keyHeld || this.pointerId !== null) return;
+    if (event.code !== keyBindings().orderWheel || event.repeat || this.keyHeld || this.pointerId !== null) return;
     // Pas pendant la saisie d'un texte, ni quand le didacticiel est ouvert.
     if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement || useHudStore.getState().tutorialOpen) return;
     const items = this.items();
@@ -131,7 +129,7 @@ export class OrderWheel {
   };
 
   private handleKeyUp = (event: KeyboardEvent) => {
-    if (event.code !== WHEEL_KEY || !this.keyHeld) return;
+    if (event.code !== keyBindings().orderWheel || !this.keyHeld) return;
     const wheel = useHudStore.getState().orderWheel;
     const order = wheel && wheel.selected !== null ? wheel.items[wheel.selected].id : null;
     this.close();

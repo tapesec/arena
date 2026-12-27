@@ -1,6 +1,7 @@
 // Écrans d'état de la connexion et du chargement : erreur, remplacé par un bot, chargement de la partie.
 import { t } from "../i18n";
 import { useHudStore } from "../store";
+import { SkirmishLoading } from "./SkirmishLoading";
 
 export function ErrorScreen({ message }: { message: string | null }) {
   const leaveGame = useHudStore((s) => s.leaveGame);
@@ -31,6 +32,10 @@ export function ReplacedScreen() {
 // Écran de chargement : les joueurs des deux équipes (son équipe à gauche), chacun avec sa barre. La partie part quand
 // tout le monde a fini, ou au bout d'une minute ; un joueur en retard continue de charger pendant la préparation.
 export function LoadingScreen() {
+  return useHudStore((s) => s.skirmish) ? <SkirmishLoading /> : <ThemedLoading />;
+}
+
+function ThemedLoading() {
   const match = useHudStore((s) => s.match);
   const loading = useHudStore((s) => s.loading);
   const team = loading.find((p) => p.isSelf)?.team ?? match?.team ?? 0;

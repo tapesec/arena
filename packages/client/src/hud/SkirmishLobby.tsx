@@ -6,14 +6,14 @@ import { useEffect, useState } from "react";
 import { SKIRMISH_DIFFICULTIES, SKIRMISH_TEAM_SIZE, effectiveSkill, getAbility, skirmishClasses, starterAbilities, type ClassId } from "@arena/shared";
 import { audio } from "../audio/AudioManager";
 import { UI_SOUNDS } from "../game/commonSounds";
-import { lobbyReady } from "../game/lobbyPriority";
 import { abilityDescription, abilityName, className, classLine, classSummary, t, type TextKey } from "../i18n";
 import { lobbyPicture, preloadFightPictures } from "../pictures";
 import { useHudStore, type TeammateFrame } from "../store";
 import { IS_TOUCH } from "../touch";
-import { Bust, Standing } from "./lobby/Fighter";
+import { Bust } from "./lobby/Fighter";
+import { LobbyHeroes } from "./lobby/LobbyHeroes";
 import { Hexagon, Plate, type Box } from "./lobby/Plate";
-import { Stage } from "./lobby/Stage";
+import { Stage, useStageScale } from "./lobby/Stage";
 
 const CAMPS = [
   { team: 0, name: "skirmish.dawn", kind: "dawn" },
@@ -28,6 +28,7 @@ const box = (left: number, top: number, width: number, height: number): Box => (
 const PLACES = IS_TOUCH
   ? {
       feet: { sides: [628, 1004], self: 816, y: [540, 562], height: [330, 410] },
+      heroes: box(420, 0, 780, 640),
       say: box(500, 18, 632, 0),
       steps: [[112, 14], [112, 168], [1148, 590]],
       camps: [box(112, 64, 136, 90), box(256, 64, 228, 90)],
@@ -38,6 +39,7 @@ const PLACES = IS_TOUCH
     }
   : {
       feet: { sides: [566, 1012], self: 789, y: [712, 734], height: [430, 560] },
+      heroes: box(300, 20, 980, 800),
       say: box(430, 26, 718, 0),
       steps: [[40, 28], [40, 176], [1180, 742]],
       camps: [box(40, 74, 138, 76), box(186, 74, 214, 76)],
@@ -58,14 +60,12 @@ export function SkirmishLobby() {
   const teammates = useHudStore((s) => s.teammates);
   const actions = useHudStore((s) => s.actions);
   const leaveGame = useHudStore((s) => s.leaveGame);
-  // Nothing in 3D here: the game may preload its models at once (see lobbyPriority).
-  useEffect(() => {
-    lobbyReady();
-    preloadFightPictures();
-  }, []);
+  useEffect(preloadFightPictures, []);
   // The class was picked (even the one already proposed): the second step is done.
   const [picked, setPicked] = useState(false);
   const [shown, setShown] = useState(0);
+  const [salute, setSalute] = useState<{ classId: string; n: number } | null>(null);
+  const scale = useStageScale();
 
   const camp = match?.team ?? 0;
   const humans = match?.humans ?? [0, 0];
@@ -83,6 +83,7 @@ export function SkirmishLobby() {
     audio.play(UI_SOUNDS.classSelect);
     setPicked(true);
     setShown(0);
+    setSalute({ classId: id, n: (salute?.n ?? 0) + 1 });
     if (id !== classId) actions?.selectClass(id as ClassId);
   };
 
@@ -90,10 +91,16 @@ export function SkirmishLobby() {
   const backdrop = <div key={camp} className="lb-backdrop" style={{ backgroundImage: `url("${lobbyPicture(camp === 0 ? "dawn" : "dusk")}")` }} />;
   return (
     <Stage camp={camp} className="lb-lobby" backdrop={backdrop}>
-      {mates.slice(0, 2).map((mate, i) => (
-        <Standing key={mate.id} classId={mate.classId} camp={camp} x={PLACES.feet.sides[i]} y={PLACES.feet.y[0]} height={PLACES.feet.height[0]} />
-      ))}
-      <Standing classId={classId} camp={camp} x={PLACES.feet.self} y={PLACES.feet.y[1]} height={PLACES.feet.height[1]} front />
+      <LobbyHeroes
+        camp={camp}
+        box={PLACES.heroes}
+        scale={scale}
+        salute={salute}
+        places={[
+          ...mates.slice(0, 2).map((mate, i) => ({ id: mate.id, classId: mate.classId, x: PLACES.feet.sides[i], y: PLACES.feet.y[0], height: PLACES.feet.height[0], behind: true })),
+          { id: "self", classId, x: PLACES.feet.self, y: PLACES.feet.y[1], height: PLACES.feet.height[1], behind: false },
+        ]}
+      />
 
       <div className="lb-say" style={PLACES.say} role="status">
         <div className="lb-title">{title}</div>

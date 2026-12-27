@@ -125,6 +125,10 @@ Dans cet ordre, toujours depuis l'original **non peint** (gardé dans `tripo-out
 
 `level-hand.mjs` ne sert qu'à rattraper un modèle déjà fini.
 
+**Visage du Gardien de l'Aube** : `node scripts/paint-guardian-face.mjs <fini>.glb <non peint>.glb <sortie>.glb`, tout à la fin (mèches,
+sourcils, yeux, nez, peints selon la place sur le modèle). Avant/après dans `tripo-out/gardien-aube/visage/` ; toujours repartir de
+`Nuee_Gardien-avant.glb`. Puis `npm run build-appearances` : le jeu charge `models/appearances/`, pas le fichier de l'éditeur.
+
 **Luminosité en jeu** : `brightness` dans `appearances.json` (1 à 1,15 pour les Nuées, 1,2 à 1,7 pour les Ombres, plus
 sombres). À régler de jour **et** de nuit, à côté des autres.
 
@@ -248,6 +252,10 @@ les met en défaut. On **adapte la pose au modèle**, dans cet ordre :
 - [ ] Repos, course, pas de côté, recul, chaque sort, attaque de base, garde, mort : rien ne traverse, rien ne s'étire.
 - [ ] Les deux mains en gros plan, arme en main, de deux côtés.
 - [ ] Le visage visible d'en haut.
+- [ ] **Les semelles à plat** : les modèles sortent avec les pieds qui versent vers l'extérieur (7 à 22° sur les sept debout, 2026-12-27).
+      Mesurer l'inclinaison des faces du dessous au repos et l'inscrire dans `FOOT_ROLLS` (`game/levelFeet.ts`).
+- [ ] La salle d'attente du 3v3 : son geste (`hud/lobby/salutes.ts`), puis ses images : `node scripts/shoot-fighters.mjs`, vérifier
+      le cadre du visage dans `fighters.json`, `node scripts/pack-interface.mjs`.
 - [ ] De jour et de nuit, sur le sable et dans l'ombre des murs.
 - [ ] La taille, à côté des cinq autres. Elle ne change que l'apparence, jamais les règles.
 - [ ] Les lumières faites en code (`ITEM_GLOWS`, lune, nuage, monture) s'éteignent à la mort, celle de l'arme aussi quand elle

@@ -4,7 +4,7 @@
 // match, and in development ?8v8 and ?tutorial open them.
 import { currentVisitor, measureRefused, refuseMeasure } from "../visitor";
 import { homeClicked, homeHidden, homeShown } from "../homeEvents";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { NAME_MAX_LENGTH, cleanName } from "@arena/shared";
 import { audio } from "../audio/AudioManager";
 import { LanguageMenu } from "../LanguageMenu";
@@ -15,6 +15,7 @@ import { IS_TOUCH, enterMobileFullscreen } from "../touch";
 import { FilmButton, HomeFilm, useHomeFilm } from "./lobby/HomeFilm";
 import { Plate } from "./lobby/Plate";
 import { Stage } from "./lobby/Stage";
+import { SettingsPage } from "./SettingsPage";
 
 // Place of the button in its form.
 const PLAY = { left: 0, top: 128, width: 500, height: 112 };
@@ -66,6 +67,13 @@ export function HomeScreen() {
   // Audience measurement opt-out (see visitor.ts).
   const [audienceRefused, setAudienceRefused] = useState(measureRefused);
   const film = useHomeFilm();
+  const [settings, setSettings] = useState(false);
+  // (The focus goes back to the button that opened them.)
+  const closed = useRef(false);
+  const closeSettings = useCallback(() => {
+    closed.current = true;
+    setSettings(false);
+  }, []);
   const backdrop = (
     <>
       <HomeFilm film={film} />
@@ -81,6 +89,12 @@ export function HomeScreen() {
       )}
     </>
   );
+  if (settings)
+    return (
+      <Stage camp={1} className="lb-home" backdrop={backdrop}>
+        <SettingsPage onClose={closeSettings} />
+      </Stage>
+    );
   return (
     <Stage camp={1} className="lb-home" backdrop={backdrop}>
       <h1 className="lb-logo" aria-label="Twilight Rift">
@@ -127,6 +141,12 @@ export function HomeScreen() {
         )}
       </form>
       <div className="lb-corner">
+        {/* The keys of a keyboard. */}
+        {!IS_TOUCH && (
+          <button type="button" autoFocus={closed.current} onClick={() => setSettings(true)}>
+            {t("home.settings")}
+          </button>
+        )}
         <button
           type="button"
           aria-expanded={credits}

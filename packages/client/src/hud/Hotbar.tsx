@@ -11,7 +11,8 @@ import {
 } from "@arena/shared";
 import { abilityColor, abilityIcon } from "../abilityBar";
 import { abilityStatus } from "../abilityStatus";
-import { formatDecimal, t } from "../i18n";
+import { formatDecimal, keyLabel, slotLabel, t } from "../i18n";
+import { useKeyBindings } from "../keyBindings";
 import { playedClass, useHudStore } from "../store";
 import { ATTACK_SWORDS_SVG } from "../attackIcon";
 import { abilityPicture } from "../pictures";
@@ -67,17 +68,18 @@ export function Hotbar() {
 
 // Auto attack toggle (R), left of the abilities: lit while the auto attack is on, so it reads apart from a mere target.
 function AttackSlot({ attacking, hidden, onClick }: { attacking: boolean; hidden: boolean; onClick: () => void }) {
+  const key = keyLabel(useKeyBindings().toggleAttack);
   return (
     <div
       role="button"
       aria-pressed={attacking}
       aria-label={t("touch.attack")}
-      title={`${t("touch.attack")} (R)`}
+      title={`${t("touch.attack")} (${key})`}
       className={`slot slot-attack${attacking ? " slot-attack-on" : ""}${hidden ? " slot-hidden" : ""}`}
       onClick={onClick}
     >
       <AttackIcon className="slot-icon" />
-      <span className="slot-key">R</span>
+      <span className="slot-key">{key}</span>
     </div>
   );
 }
@@ -122,6 +124,7 @@ export function AbilitySlot({
   const shared = useHudStore((s) => s.cooldownShared[abilityId]);
   const skirmish = useHudStore((s) => s.skirmish);
   const camp = useHudStore((s) => s.match?.camp ?? 0);
+  useKeyBindings();
   if (!self) return null;
   // Chaîne sur un bouton : la case montre l'étape suivante de l'enchaînement quand la précédente vient de porter sur
   // la cible (voir chainStep) ; l'appui envoie toujours la case, le serveur choisit l'étape.
@@ -147,7 +150,7 @@ export function AbilitySlot({
       {/* Remontée à chaque étape de l'enchaînement pour rejouer son apparition. */}
       <AbilityIcon key={shownId} abilityId={shownId} svg={abilityIcon(shownId) ?? ""} className="slot-icon" />
       {comboReady && <span key={`timer-${shownId}`} className="slot-combo-timer" style={{ animationDuration: `${COMBO_WINDOW}s` }} />}
-      <span className="slot-key">{(index + 1) % 10}</span>
+      <span className="slot-key">{slotLabel(index)}</span>
       {chain.length > 1 && <span className="slot-chain">{chain.indexOf(shownId) + 1}/{chain.length}</span>}
       {ability.position && <PositionBadge position={ability.position} wrong={status.state === "position"} />}
       {skirmish && remaining > 0 && (

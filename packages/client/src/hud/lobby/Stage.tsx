@@ -9,8 +9,8 @@ export const STAGE = IS_TOUCH ? { width: 1688, height: 780 } : { width: 1600, he
 
 const fit = () => Math.min(window.innerWidth / STAGE.width, window.innerHeight / STAGE.height);
 
-// camp: the look, mother-of-pearl for the Dawn (0), obsidian for the Dusk (1). backdrop: behind, over the whole screen.
-export function Stage({ camp, className = "", backdrop, children }: { camp: number; className?: string; backdrop: ReactNode; children: ReactNode }) {
+// Pixels of the screen for one of the stage.
+export function useStageScale(): number {
   const [scale, setScale] = useState(fit);
   useEffect(() => {
     let width = window.innerWidth;
@@ -30,6 +30,12 @@ export function Stage({ camp, className = "", backdrop, children }: { camp: numb
       window.removeEventListener("focusout", later);
     };
   }, []);
+  return scale;
+}
+
+// camp: the look, mother-of-pearl for the Dawn (0), obsidian for the Dusk (1); none: given by its parts (lb-side). backdrop: behind, over the whole screen.
+export function Stage({ camp, className = "", backdrop, children }: { camp?: number; className?: string; backdrop: ReactNode; children: ReactNode }) {
+  const scale = useStageScale();
   const materials = { "--nacre": `url("${lobbyPicture("nacre")}")`, "--obsidian": `url("${lobbyPicture("obsidian")}")` } as CSSProperties;
   return (
     <div className={`lb ${className}${IS_TOUCH ? " lb-touch" : ""}`} data-camp={camp} style={materials}>
