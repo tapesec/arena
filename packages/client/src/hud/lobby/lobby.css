@@ -50,7 +50,7 @@
 .lb-stage > * { position: absolute; }
 :where(.lb-stage) button { all: unset; box-sizing: border-box; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 :where(.lb-stage) button:disabled { cursor: default; }
-.lb-stage button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; box-shadow: 0 0 0 3px #2a1a08; }
+.lb-stage button:focus-visible, .lb-discord:focus-visible { outline: 3px solid #fff; outline-offset: 3px; box-shadow: 0 0 0 3px #2a1a08; }
 .lb-title { font-family: "Cinzel", serif; font-weight: 600; }
 .lb-backdrop { position: absolute; inset: 0; background: center / cover no-repeat; animation: lb-in 0.6s ease-out; }
 .lb-backdrop::after {
@@ -255,10 +255,17 @@ html.touch:has(.lb-lobby) .sound-control { left: calc(50% + 24px); bottom: calc(
 .lb-notice { position: absolute; left: 4px; right: 0; top: 258px; margin: 0; font-size: 21px; line-height: 1.3; color: #ffd9a0; text-shadow: 0 1px 3px #000; }
 .lb-corner { right: 36px; bottom: 28px; display: flex; align-items: center; gap: 14px; font-size: 21px; color: #f1ecf6; text-shadow: 0 1px 4px #000; }
 .lb-corner button { padding: 10px; }
+/* The one link of the corner that must be noticed: a lit plate of obsidian, like the ones of the lobby. */
+.lb-discord { margin-right: 10px; color: #f6f2ff; text-decoration: none; transition: transform 0.15s ease-out; }
+.lb-discord .lb-plate { position: relative; display: flex; align-items: center; justify-content: center; gap: 13px; font-size: 22px; white-space: nowrap; }
+.lb-discord .lb-plate.lb-hot::before { background: radial-gradient(75% 190% at 14% 50%, rgba(148, 122, 255, 0.85), rgba(98, 74, 206, 0.5) 45%, transparent), linear-gradient(180deg, rgba(120, 98, 226, 0.3), rgba(58, 40, 130, 0.45)), var(--obsidian) var(--part) / 1500px; transition: filter 0.15s ease-out; }
+.lb-discord-logo { flex: none; width: 34px; height: 34px; fill: #fff; filter: drop-shadow(0 0 7px rgba(var(--glow), 0.9)); }
+.lb-discord:hover { transform: translateY(-2px); }
+.lb-discord:hover .lb-plate::before { filter: brightness(1.25); }
 .lb-corner button:hover { text-decoration: underline; text-underline-offset: 5px; }
 .lb-corner .lb-film-button { width: 52px; height: 52px; padding: 0; border-radius: 50%; display: grid; place-items: center; background: rgba(9, 7, 16, 0.6); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.35); }
 .lb-film-button svg { width: 22px; height: 22px; fill: currentColor; }
-.lb-credits { right: 36px; bottom: 100px; width: 620px; margin: 0; padding: 18px 22px; border-radius: 4px; background: rgba(9, 7, 16, 0.93); box-shadow: 0 0 0 1px rgba(149, 141, 203, 0.5); font-size: 17px; line-height: 1.4; color: #d5cfdf; }
+.lb-credits { right: 36px; bottom: 114px; width: 620px; margin: 0; padding: 18px 22px; border-radius: 4px; background: rgba(9, 7, 16, 0.93); box-shadow: 0 0 0 1px rgba(149, 141, 203, 0.5); font-size: 17px; line-height: 1.4; color: #d5cfdf; }
 .lb-credits a { color: #fff; }
 .lb-touch .lb-logo { left: 132px; top: 70px; font-size: 124px; }
 .lb-touch .lb-pitch { left: 138px; top: 330px; width: 700px; font-size: 28px; }
@@ -270,9 +277,11 @@ html.touch:has(.lb-lobby) .sound-control { left: calc(50% + 24px); bottom: calc(
 .lb-touch .lb-notice { left: 600px; right: auto; top: 160px; width: 500px; font-size: 25px; }
 .lb-touch .lb-corner { right: 40px; bottom: 30px; font-size: 26px; }
 .lb-touch .lb-corner button { min-height: 88px; padding: 0 22px; }
+.lb-touch .lb-discord .lb-plate { font-size: 24px; }
+.lb-touch .lb-discord-logo { width: 42px; height: 42px; }
 .lb-touch .lb-corner .lb-film-button { width: 88px; height: 88px; padding: 0; }
 .lb-touch .lb-film-button svg { width: 36px; height: 36px; }
-.lb-touch .lb-credits { right: 40px; bottom: 130px; width: 900px; font-size: 23px; }
+.lb-touch .lb-credits { right: 40px; bottom: 136px; width: 900px; font-size: 23px; }
 /* Sound button: the other corner is the film's. */
 html:has(.lb-home) .sound-control { left: calc(env(safe-area-inset-left) + 3.6%); right: auto; bottom: 2%; background: none; }
 html.touch:has(.lb-home) .sound-control { left: auto; right: calc(50% - 40px); }

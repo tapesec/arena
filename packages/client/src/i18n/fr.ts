@@ -6,6 +6,7 @@ export const fr: Record<TextKey, string> = {
   "home.punchline": "Le soleil et la lune ne peuvent pas se partager Evenmark.",
   "home.credits": "Crédits",
   "home.settings": "Réglages",
+  "home.discord": "Rejoindre le Discord",
   "settings.title": "Réglages",
   "settings.keys": "Touches du combat. Cliquez sur une touche pour la changer.",
   "settings.slot1": "Compétence 1",
