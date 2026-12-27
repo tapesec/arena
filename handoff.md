@@ -17,11 +17,12 @@ Quand un retour est en ligne dans le jeu : `retours.py done "<titre>" "<réponse
 - PR #96 (l'Ombrelle renvoie les dégâts et les projectiles) et PR #97 (Morsure à 6 s) : fusionnées et en ligne le 2026-12-25.
 - Branche `class-recipe` (PR ouverte et fusionnée le 2026-12-25, documents et outils seulement) : `recette-classes.md`, `scripts/film-ability.mts`, essais de chiffres dans
   `balance-skirmish-teams.mts`. Les gradins du 3v3 (essai) sont à part, branche `stands-items`.
+- PR #104 (Ombrelle des deux côtés, portraits adverses) et PR #105 (nouvelle image des liens partagés) : fusionnées et en ligne le 2026-12-27.
 - **Assets** : CDN de production à jour (2026-12-25, 299 fichiers ; images et vidéo de l'interface ajoutées le 2026-12-27) ; bucket de développement au 2026-12-24
   (`npm run assets:push` à passer pour les nouveaux sons).
 - Serveurs de dev : `npm run dev:server` (2567) et `npm run dev:client` (5173). Labo des sorts :
   `http://localhost:5173/animation-lab.html`.
-- Tests : serveur 378, client 180, shared 42 (`npm test -w packages/<paquet>`).
+- Tests : serveur 379, client 194, shared 42 (`npm test -w packages/<paquet>`).
 - Calibrage des bots du 3v3 : `npx tsx scripts/calibrate-skirmish-bots.mts <niveau> [matchs] [niveau adverse]`
   (20 matchs au moins par mesure, sinon c'est surtout du hasard). Équilibre entre deux compositions :
   `npx tsx scripts/balance-skirmish-teams.mts <aube> <crépuscule> [matchs] [chiffres à essayer]`. Filmer une compétence dans un vrai
@@ -36,6 +37,7 @@ Quand un retour est en ligne dans le jeu : `retours.py done "<titre>" "<réponse
 | 8v8 et ce qui est commun aux modes | `gdd.md` |
 | Fabriquer un personnage (image, modèle, arme, poses) | `recette-personnages.md` |
 | Fabriquer une classe jouable (compétences, bots, effets, équilibrage) | `recette-classes.md` |
+| Illustrations peintes (méthode, prompt) | `illustrations.md` |
 | DA des sorts (méthode, briques, vidéos Candellum et PoE2) | `direction-artistique-sorts.md` |
 | DA des personnages, planches dans `~/devProject/tripo-out/` | `direction-artistique.md` |
 | Mise en ligne, assets, mesure des performances 3v3 contre 8v8 | `deploy/README.md` |
@@ -61,7 +63,10 @@ Quand un retour est en ligne dans le jeu : `retours.py done "<titre>" "<réponse
 
 - Personnages du lobby en 3D (repos et geste au choix), pieds à plat (en combat aussi), écran de chargement du 3v3, page Réglages (touches),
   visage du Gardien de l'Aube repeint (`scripts/paint-guardian-face.mjs`).
-- Kit Discord prêt dans `~/devProject/tripo-out/discord/`, pas encore utilisé.
+- **Serveur Discord ouvert** (kit dans `~/devProject/tripo-out/discord/`, en anglais) : salons, emojis, autocollants, rôles, bienvenue et règles
+  en place. Reste : annonce d'ouverture dans `news` (vérifier d'abord le son de la vidéo et ses droits), première soirée 3v3 (date à choisir).
+- **Suite proposée** après le premier test à 4 joueurs (1 h 15, retours plutôt positifs) : le lobby qui rame (appareils concernés à demander),
+  puis les réglages rapides (recharges, vitesse, immunités), puis les salons privés. Pas encore validée par le concepteur.
 
 ## Gros chantiers, pour plus tard
 
