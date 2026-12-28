@@ -2667,7 +2667,8 @@ html.touch .game-view {
     display: flex;
     flex-direction: column;
     align-items: center;
-    justify-content: center;
+    justify-content: safe center;
+    overflow-y: auto;
     gap: 6px;
     padding: 24px;
     background: #111418;
@@ -2681,6 +2682,10 @@ html.touch .game-view {
   .rotate-hint-button { display: grid; place-items: center; box-sizing: border-box; width: 100%; min-height: 50px; margin-top: 4px; padding: 0 18px; border: 1px solid #c79a4b; border-radius: 4px; background: #241d14; color: #ffd36a; font: inherit; font-weight: 600; font-size: 18px; text-decoration: none; }
   .rotate-hint-link { box-sizing: border-box; width: 100%; min-height: 50px; padding: 0 12px; border: 1px solid #c79a4b; border-radius: 4px; background: #0b0d10; color: #fff; font: inherit; -webkit-user-select: text; user-select: text; }
   .rotate-hint-title { font: 700 22px/1.2 "Cinzel", Georgia, serif; color: #ffd36a; }
+}
+@media (orientation: portrait) and (pointer: coarse) and (max-height: 600px) {
+  .rotate-hint-icon { font-size: 40px; }
+  .rotate-hint-stuck { margin-top: 10px; padding-top: 12px; }
 }
 @keyframes rotate-hint-turn {
   0%, 30% { transform: rotate(0deg); }
