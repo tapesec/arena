@@ -61,7 +61,7 @@ export class Party {
   match: RunningMatch | null = null;
   emptySince: number;
   // Number in the list of rooms.
-  readonly id = `r${++partyCount}`;
+  readonly id = `r${STARTED}${++partyCount}`;
   // Asked of those who come from the list ("": open to all). The link is enough: a room opened by a link starts closed.
   password = newPassword();
   // Since when someone is there, and the last sign of life in its lobby.
@@ -139,9 +139,14 @@ export class Party {
   }
 
   // Shown in the list, and offered by "Play".
-  listed(now: number): boolean {
+  // Someone is there, or expected back in a moment.
+  present(now: number): boolean {
     this.sweep(now);
-    return this.members.size > 0 && (this.match !== null || now - this.activeAt < UNLISTED_AFTER_MS);
+    return this.members.size > 0;
+  }
+
+  listed(now: number): boolean {
+    return this.present(now) && (this.match !== null || now - this.activeAt < UNLISTED_AFTER_MS);
   }
 
   // Places taken in a camp, by those in the lobby and by those still in the match or gone for a moment: everyone finds
@@ -186,6 +191,8 @@ export class Party {
   }
 }
 
+// Rooms of an earlier start of the server are not mistaken for those of this one.
+const STARTED = `${Date.now().toString(36)}-`;
 let partyCount = 0;
 const parties = new Map<string, Party>();
 
@@ -198,6 +205,8 @@ export function openParty(code: string, now = Date.now()): Party {
 }
 
 export const findParty = (code: string) => parties.get(code);
+// By its number, even out of the list (nobody has touched its lobby for a while).
+export const partyById = (id: unknown) => [...parties.values()].find((party) => party.id === id);
 
 // The fullest rooms first, then the oldest; those without a place left at the end.
 const listedParties = (now: number) =>

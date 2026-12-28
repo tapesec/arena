@@ -453,7 +453,11 @@ export const useHudStore = create<HudState>((set) => ({
     }),
   watching: null,
   // (Its code stays in the address: the page reloaded asks for a place again.)
-  watch: (watching) => set((s) => ({ ...freshGame, party: null, matchSeat: null, watching, inGame: true, gameKey: s.gameKey + 1 })),
+  watch: (watching) =>
+    set((s) => {
+      showPartyInAddress(watching.code ?? null);
+      return { ...freshGame, party: null, matchSeat: null, watching, inGame: true, gameKey: s.gameKey + 1 };
+    }),
   watchedRoom: (id) => set((s) => (s.watching && s.watching.id !== id ? { watching: { ...s.watching, id } } : {})),
   gameKey: 0,
   playerName: initialPlayerName(),

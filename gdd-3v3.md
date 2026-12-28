@@ -182,6 +182,7 @@ La salle `arena3v3`, à compte à rebours, n'est plus proposée par le jeu : ell
 - **Entrer dans la partie** : « Rejoindre », s'il y a une place. Il faut le mot de passe, sauf si l'on est venu par le lien.
 - **Entre deux matchs**, un écran d'attente ; le match suivant s'affiche seul. De l'écran de fin, on y passe après 20 s.
 - **12 au plus par partie** (`MAX_WATCHERS`). Mesuré en local : 72 spectateurs sur 6 matchs ajoutent moins de 4 % d'un cœur.
+- **Plus aucun joueur** dans le match : il s'arrête, les spectateurs ne le font pas durer.
 - Code : `rooms.ts` (`watchRoom`), `SkirmishRoom.ts` (`receiveWatcher`), `hud/Watching.tsx`, `spectatorSeats.ts` (`watcherPlaces`).
 
 ## Manches et victoire

@@ -1127,6 +1127,11 @@ export class Game {
     // Turned out by its host, or closed: nobody had touched anything for a while.
     this.room.onMessage("kicked", () => this.stopBehind("kicked"));
     this.room.onMessage("idle", () => this.stopBehind("idle"));
+    // The last player has left the match one watches: on to the next one, or the news that they are gone.
+    this.room.onMessage("abandoned", () => {
+      const { watching, watch } = useHudStore.getState();
+      if (!this.disposed && watching) watch(watching);
+    });
     // In the lobby, the server is told that someone is there.
     let told = 0;
     const active = () => {

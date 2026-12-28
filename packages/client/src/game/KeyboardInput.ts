@@ -59,6 +59,8 @@ export class KeyboardInput {
   }
 
   private handleKeyDown = (event: KeyboardEvent) => {
+    // Typing in a field (the password asked of who watches): the keys are letters. (Not the volume, a slider.)
+    if ((event.target as Partial<Element> | null)?.closest?.("input:not([type=range]), textarea")) return;
     // Partie finie, ou salle d'attente : le clavier sert aux boutons de l'écran (Tab, Entrée), plus au personnage.
     const phase = useHudStore.getState().match?.phase;
     if (phase === "ended" || phase === "classSelect") return;

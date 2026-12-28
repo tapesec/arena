@@ -1,7 +1,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { cleanName, cleanPartyCode, cleanPassword, type EnterRefusal, type WatchRefusal } from "@arena/shared";
 import { addressOf } from "./address";
-import { cleanToken, findParty, openRooms, partyToPlay, roomById, type Party, type RunningMatch } from "./party";
+import { cleanToken, findParty, openRooms, partyById, partyToPlay, roomById, type Party, type RunningMatch } from "./party";
 
 // The list of rooms, and the ways in (gdd-3v3.md, "Salons"). A room is entered with its code, as with an invitation; the
 // list never gives it: it is asked for here, with the password if there is one.
@@ -56,8 +56,8 @@ type WatchAnswer = { id: string; seat: Awaited<NonNullable<ReturnType<RunningMat
 // Watching asks for no password, and gives neither the code nor a place of a player.
 export async function watchRoom(request: { id?: unknown; code?: unknown; name?: unknown }, token: string, address: string, now = Date.now()): Promise<WatchAnswer> {
   const code = cleanPartyCode(request.code);
-  const party = code ? findParty(code) : roomById(request.id, now);
-  if (!party || (code && !party.listed(now))) return { error: "gone" };
+  const party = code ? findParty(code) : partyById(request.id);
+  if (!party?.present(now)) return { error: "gone" };
   const { id } = party;
   if (party.isKicked(token, address)) return { id, error: "kicked" };
   if (!party.match) return { id, error: "waiting" };
