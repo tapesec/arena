@@ -205,3 +205,12 @@ test("a party left by all is forgotten after a while, its places after the grace
   // (Even if no other party was opened meanwhile.)
   assert.notEqual(openParty(code, 3 * 3_600_000), party);
 });
+
+test("a party whose last players closed their tab is forgotten too, even if nothing happened since", () => {
+  const code = newPartyCode();
+  const party = openParty(code, 0);
+  party.enter(token(1), "s", "r");
+  party.leave(token(1), "s", true, 0);
+  assert.equal(openParty(code, 20 * 60_000), party);
+  assert.notEqual(openParty(code, 3 * 3_600_000), party);
+});

@@ -879,7 +879,8 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
 export class PartyRoom extends SkirmishRoom {
   protected override readonly isPrivate = true;
 
-  // Before a seat is reserved: without a code, Colyseus would offer any private room.
+  // Before a seat is reserved: without a code, Colyseus would offer any private room. (Returns true, nothing else: with
+  // anything else, Colyseus skips the onAuth of the instance.)
   static async onAuth(_token: string, options: { code?: unknown; token?: unknown } | undefined) {
     const code = cleanPartyCode(options?.code);
     if (!code || code !== options?.code || !cleanToken(options?.token)) throw new ServerError(REFUSED, "badLink");

@@ -80,9 +80,9 @@ export class Party {
     this.remove(member.token, now);
   }
 
-  // Frees the places kept long enough.
+  // Frees the places kept long enough, as of when they were (nobody may have looked since).
   sweep(now: number) {
-    for (const member of [...this.members.values()]) if (member.sessions.size === 0 && now >= member.keptUntil) this.remove(member.token, now);
+    for (const member of [...this.members.values()]) if (member.sessions.size === 0 && now >= member.keptUntil) this.remove(member.token, member.keptUntil);
   }
 
   get host(): Member | null {
