@@ -34,10 +34,22 @@ const measure = () => ({ upright: matchMedia(UPRIGHT).matches, scale: Math.min(w
 export function RotateHint() {
   const [{ upright, scale }, setScreen] = useState(measure);
   useEffect(() => {
-    const update = () => setScreen(measure());
+    const query = matchMedia(UPRIGHT);
+    let later: ReturnType<typeof setTimeout>;
+    // (Measured again a little later: some browsers tell before they have finished turning.)
+    const update = () => {
+      setScreen(measure());
+      clearTimeout(later);
+      later = setTimeout(() => setScreen(measure()), 300);
+    };
     update();
     window.addEventListener("resize", update);
-    return () => window.removeEventListener("resize", update);
+    query.addEventListener("change", update);
+    return () => {
+      clearTimeout(later);
+      window.removeEventListener("resize", update);
+      query.removeEventListener("change", update);
+    };
   }, []);
   return upright ? <Upright scale={scale} /> : null;
 }

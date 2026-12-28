@@ -2657,8 +2657,8 @@ html.touch .game-view {
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.55);
 }
 
-/* "Turn your phone" (hud/RotateHint.tsx), in the style of the lobby (hud/lobby/lobby.css). */
-.rotate-hint { position: fixed; z-index: 1000; }
+/* "Turn your phone" (hud/RotateHint.tsx), in the style of the lobby (hud/lobby/lobby.css, loaded after this file). */
+.lb.rotate-hint { position: fixed; z-index: 1000; }
 .rotate-hint .lb-stage > * { margin: 0; }
 .rotate-hint .lb-plate { position: absolute; }
 .rotate-hint-phone { left: 120px; top: 22px; width: 150px; height: 150px; fill: none; stroke: #f0c56f; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; overflow: visible; filter: drop-shadow(0 3px 8px rgba(0, 0, 0, 0.7)); }
@@ -2677,7 +2677,7 @@ html.touch .game-view {
 .rotate-hint-out .lb-plate, .rotate-hint-copy.lb-plate-button { font-size: 21px; }
 .rotate-hint-copy { font-size: 20px; text-align: center; color: var(--title); }
 .rotate-hint-locked { left: 48px; right: 48px; text-align: center; text-wrap: balance; font-size: 16px; line-height: 1.3; color: var(--soft); }
-.rotate-hint .lb-party-link { font-size: 17px; }
+.lb.rotate-hint .lb-party-link { font-size: 17px; }
 @keyframes rotate-hint-turn {
   0%, 25% { transform: rotate(0deg); }
   55%, 100% { transform: rotate(90deg); }
