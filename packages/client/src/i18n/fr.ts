@@ -36,7 +36,7 @@ export const fr: Record<TextKey, string> = {
   "home.filmPause": "Mettre la vidéo de fond en pause",
   // Private rooms.
   "party.withFriends": "Jouer avec des amis",
-  "party.join": "Rejoindre vos amis",
+  "party.join": "Rejoindre le salon",
   "party.public": "Partie publique",
   "party.invited": "On vous attend dans un salon privé.",
   "party.invite": "Inviter",
@@ -86,7 +86,7 @@ export const fr: Record<TextKey, string> = {
   "party.announce.onOthers": "Annoncé sur Discord",
   "party.announce.wait": "Discord\u00a0: réessayez bientôt",
   "party.announce.waitShort": "Bientôt",
-  "party.announce.hint": "Le lien du salon devient visible de tout le serveur Discord.",
+  "party.announce.hint": "Votre pseudo et le lien du salon deviennent visibles de tout le serveur Discord.",
   "party.entering.loading": "Chargement de l'arène…",
   "party.entering.next": "Vous entrez à la prochaine manche",
   "party.entering.look": "Déplacez la vue avec les touches de déplacement.",

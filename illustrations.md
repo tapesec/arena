@@ -40,3 +40,9 @@ Painting: visible confident brush strokes, simplified background, strong silhoue
 
 Composition: characters fill the lower two thirds. The upper third is calm sky with no character, weapon or bright effect in its middle, reserved for a title added later. All six characters fully recognisable, none cut at the head. Exactly six characters. No text, no letters, no logo, no frame, no blood.
 ```
+
+## Bandeaux des annonces de salons (2026-12-28)
+
+Un duel par classe, or à gauche, violet à droite, le choc au centre : `~/devProject/tripo-out/discord/13-annonces-salons/`. Même recette, avec une
+planche par duel (`sources/cast-*.jpg`, deux vues par personnage, en grand) et cette consigne en plus : garder visages, armes et choc dans les deux
+tiers du milieu, car l'image est recadrée en bandeau (1200 × 450, WebP). Réussis du premier coup ; seul le gardien de l'Aube a perdu son bouclier.
