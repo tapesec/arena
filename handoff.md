@@ -42,7 +42,7 @@ Quand un retour est en ligne dans le jeu : `retours.py done "<titre>" "<réponse
 | DA des personnages, planches dans `~/devProject/tripo-out/` | `direction-artistique.md` |
 | Mise en ligne, assets, mesure des performances | `deploy/README.md` |
 
-## Salons privés (2026-12-28, branche `private-rooms`)
+## Salons privés (2026-12-28, PR 116)
 
 - **Lot 1 construit** : « Jouer avec des amis », lien unique, hôte qui lance, « Rejouer » dans le même salon, score de la soirée. Règles dans
   `gdd-3v3.md`, « Salons privés ». Le salon public n'a pas changé. Suite validée par le concepteur, dans l'ordre : « Jouer entre amis, la suite ».
@@ -54,6 +54,7 @@ Quand un retour est en ligne dans le jeu : `retours.py done "<titre>" "<réponse
   (`game/departure.ts`). S'il ne revient pas à temps, un bot le remplace et un bouton le ramène au salon. Sur téléphone, un onglet caché peut
   être suspendu par le navigateur : pas de signal.
 - Une mise en ligne coupe les salons ouverts et oublie leur score ; le même lien les rouvre.
+- **Icône** : le « W » est remplacé par le soleil et la lune du serveur Discord, simplifiés pour l'onglet (`favicon.svg`), tels quels sur téléphone.
 - Retour Discord « Add private lobbies » : à marquer « Done » une fois en ligne, réponse à montrer au concepteur d'abord.
 
 ## 8v8 et tutoriel retirés (2026-12-28, branche `remove-8v8`)
