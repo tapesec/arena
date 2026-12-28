@@ -2,6 +2,7 @@ import { CloseCode, Room, ServerError, matchMaker, type AuthContext, type Client
 import { StateView } from "@colyseus/schema";
 import {
   LOADING_DURATION,
+  MAX_WATCHERS,
   cleanPartyCode,
   cleanPassword,
   NO_INPUT,
@@ -52,7 +53,7 @@ import { addressOf } from "./address";
 import { CLOSED_AFTER_MS, PARTY_PLACES, cleanToken, findParty, newPassword, openParty, type Member, type Party } from "./party";
 import { PlayerRuntime, initVitals } from "./PlayerRuntime";
 import { envNumber } from "./settings";
-import { ArenaState, EntrantState, LoadingState, PartyMemberState, PlayerState } from "./state";
+import { ArenaState, EntrantState, LoadingState, PartyMemberState, PlayerState, WatcherState } from "./state";
 import { browserFamily, telemetry, trackRoom, untrackRoom, visitorOf } from "./telemetry";
 
 const IS_DEV = process.env.NODE_ENV !== "production";
@@ -145,6 +146,13 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
   private swaps = new Map<string, { to: string; until: number }>();
   // Members on their way from this lobby to the match being played: they keep their place in the party.
   private entering = new Set<string>();
+  // Token of those who watch from the stands.
+  private watcherTokens = new Map<string, string>();
+  // Seats in the stands held and not taken yet, by token: they count, and asking again gives the same one.
+  private heldSeats = new Map<string, { seat: ReturnType<typeof matchMaker.reserveSeatFor>; until: number }>();
+  // Until when a member may still come from the lobby.
+  private expectedUntil = 0;
+  private abandoned = false;
   // And the refusals just received.
   private refusals = new Map<string, { by: string; until: number }>();
 
@@ -432,7 +440,7 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
     for (const id of [...state.partyMembers.keys()]) if (!shown.has(id)) state.partyMembers.delete(id);
     [state.partyWins0, state.partyWins1] = party.wins;
     state.partyAnnounce = announcements.stateOf(party);
-    state.partyPassword = party.password;
+    state.partyPassword = this.phase === "classSelect" ? party.password : "";
     state.partyHost = party.host?.id ?? "";
     const running = party.match?.score();
     state.partyRound = running ? Math.max(1, running.round) : 0;
@@ -456,7 +464,9 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
     if (this.phase === "classSelect" && humans.length > 0 && humans.every((p) => p.ready)) this.startLoading();
   }
 
-  onJoin(client: Client, options?: { name?: unknown; skill?: unknown; code?: unknown; token?: unknown }) {
+  onJoin(client: Client, options?: { name?: unknown; skill?: unknown; code?: unknown; token?: unknown; watch?: unknown }) {
+    // (Only from a seat held by watchRoom: the room of a match is closed to everything else.)
+    if (this.party && this.phase !== "classSelect" && options?.watch === true) return this.receiveWatcher(client, options);
     if (this.phase !== "classSelect") return this.receiveEntrant(client, options);
     const token = this.party ? this.admit(options) : null;
     const known = token ? this.party?.members.get(token) : undefined;
@@ -507,6 +517,58 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
     this.party.enter(token, client.sessionId, this.roomId, this.addresses.get(client.sessionId));
     this.skills.set(client.sessionId, clampSkill(options?.skill));
     client.view = new StateView();
+  }
+
+  // Someone who only watches: a seat in the stands, the same for everyone.
+  private receiveWatcher(client: Client, options: { name?: unknown; token?: unknown }) {
+    const token = cleanToken(options.token);
+    if (!token || this.phase === "ended") throw new ServerError(4000, "ended");
+    // (Removed by the host since the seat was given.)
+    if (this.party!.isKicked(token, this.addresses.get(client.sessionId) ?? "")) throw new ServerError(4000, "kicked");
+    // Already there (page reloaded, second tab): the last one in takes over.
+    for (const other of this.clients.filter((c) => this.watcherTokens.get(c.sessionId) === token)) {
+      this.dropWatcher(other.sessionId);
+      other.send("elsewhere");
+      other.leave(CloseCode.CONSENTED);
+    }
+    this.heldSeats.delete(token);
+    if (this.state.watchers.size >= MAX_WATCHERS) throw new ServerError(4000, "full");
+    const taken = new Set([...this.state.watchers.values()].map((w) => w.place));
+    const watcher = new WatcherState();
+    watcher.name = cleanName(typeof options.name === "string" ? options.name : "");
+    while (taken.has(watcher.place)) watcher.place++;
+    this.state.watchers.set(client.sessionId, watcher);
+    this.watcherTokens.set(client.sessionId, token);
+    client.view = new StateView();
+    telemetry("watch", { room: this.roomId, mode: "3v3", watchers: this.state.watchers.size, ...(this.browsers.get(client.sessionId) ?? browserFamily(undefined)) });
+  }
+
+  private holdWatcherSeat(token: string, name: string, reserve: (options: Record<string, unknown>) => ReturnType<typeof matchMaker.reserveSeatFor>) {
+    const now = Date.now();
+    for (const [key, held] of this.heldSeats) if (now >= held.until) this.heldSeats.delete(key);
+    const held = this.heldSeats.get(token);
+    if (held) return held.seat;
+    // (Someone already there takes their own place again.)
+    const there = new Set([...this.watcherTokens.values(), ...this.heldSeats.keys()]);
+    if (!there.has(token) && there.size >= MAX_WATCHERS) return null;
+    const seat = reserve({ token, name, watch: true });
+    this.heldSeats.set(token, { seat, until: now + SEAT_SECONDS * 1000 });
+    seat.catch(() => this.heldSeats.delete(token));
+    return seat;
+  }
+
+  // Nobody plays any more: the match does not go on for those who watch. (Without them, the room closes by itself.)
+  private closeIfAbandoned() {
+    if (!this.party || this.abandoned || this.watcherTokens.size === 0 || this.tokens.size > 0 || Date.now() < this.expectedUntil) return;
+    this.abandoned = true;
+    this.releaseParty();
+    this.broadcast("abandoned");
+    void this.disconnect();
+  }
+
+  private dropWatcher(id: string) {
+    this.state.watchers.delete(id);
+    this.watcherTokens.delete(id);
   }
 
   private botsOf(team: number): [string, PlayerState][] {
@@ -594,6 +656,7 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
     }
     this.entering.delete(id);
     this.state.entrants.delete(id);
+    this.dropWatcher(id);
     this.loadProgress.delete(id);
     this.browsers.delete(id);
     this.addresses.delete(id);
@@ -685,13 +748,14 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
         this.updateFight(dt);
         break;
     }
+    if (this.inMatch || this.phase === "loading") this.closeIfAbandoned();
     this.updateViews();
   }
 
-  // Private room: everyone connected here with this token leaves. (From the lobby, at once: a connection that no longer
+  // Private room: everyone connected here with this token leaves, the stands included. (From the lobby, at once: a connection that no longer
   // answers takes a while to close, and the place would stay taken.)
   private expel(token: string, why = "kicked") {
-    for (const client of this.clients.filter((c) => this.tokens.get(c.sessionId) === token)) {
+    for (const client of this.clients.filter((c) => (this.tokens.get(c.sessionId) ?? this.watcherTokens.get(c.sessionId)) === token)) {
       if (this.phase === "classSelect") {
         this.dropFromLobby(client.sessionId);
         this.tokens.delete(client.sessionId);
@@ -756,11 +820,21 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
       const leader = this.clients.find((c) => this.leads(c));
       this.partySkill = (leader && this.skills.get(leader.sessionId)) ?? SKIRMISH_SKILL.start;
       this.party.lobbyId = null;
+      // From now on some may only watch: the state no longer says how to come in.
+      this.state.party = "-";
+      this.state.partyPassword = "";
+      // (Twice the stands: a page reloaded holds a second seat for a moment. Players always have room.)
+      this.maxClients = PARTY_PLACES * 2 + MAX_WATCHERS * 2;
+      const seat = (options: Record<string, unknown>) => matchMaker.reserveSeatFor({ roomId: this.roomId, name: this.roomName, processId: matchMaker.processId } as Parameters<typeof matchMaker.reserveSeatFor>[0], options);
       this.party.match = {
         roomId: this.roomId,
         score: () => ({ round: this.state.round, wins0: this.state.wins0, wins1: this.state.wins1 }),
         expel: (token) => this.expel(token),
-        reserve: (options) => matchMaker.reserveSeatFor({ roomId: this.roomId, name: this.roomName, processId: matchMaker.processId } as Parameters<typeof matchMaker.reserveSeatFor>[0], options),
+        reserve: (options) => {
+          this.expectedUntil = Date.now() + SEAT_SECONDS * 1000;
+          return seat(options);
+        },
+        watch: ({ token, name }) => this.holdWatcherSeat(token, name, seat),
       };
     }
     this.state.phase = "loading";

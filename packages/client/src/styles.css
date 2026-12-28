@@ -891,6 +891,13 @@ body,
 /* Layers over the characters: control indicators, then names and crossed swords, then damage and other floating texts
    on top of everything. */
 .status-indicator { z-index: 1; }
+/* Those who watch, above their head in the stands: small and pale, the fight comes first. */
+.watcher-name { position: absolute; left: 0; top: 0; z-index: 1; padding-bottom: 3px; white-space: nowrap; pointer-events: none; will-change: transform; font: 600 13px/1.2 "Barlow", system-ui, sans-serif; color: #efeaf5; opacity: 0.9; text-shadow: var(--ink); }
+.watcher-own { color: #ffd98a; font-weight: 700; opacity: 1; }
+html.match-over .watcher-name { display: none; }
+/* From the stands: each camp in its own colour. */
+html.watching .nameplate-ally .nameplate-label { color: #ffd98a; }
+html.watching .nameplate-enemy .nameplate-label { color: #c3b9ff; }
 .nameplate { z-index: 2; }
 .float-text { z-index: 3; }
 /* Its own layer: these z-indexes stay inside the overlay, under the HUD drawn after it. */

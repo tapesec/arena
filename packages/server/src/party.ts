@@ -47,6 +47,8 @@ export interface RunningMatch {
   expel: (token: string) => void;
   // Holds a connection for a member who comes from the lobby, to take the place of a bot (see SkirmishRoom, entrants).
   reserve: (options: { code: string; token: string; name: string; skill?: number }) => ReturnType<typeof matchMaker.reserveSeatFor>;
+  // The same in the stands, or null if they are full.
+  watch: (options: { token: string; name: string }) => ReturnType<typeof matchMaker.reserveSeatFor> | null;
 }
 
 export class Party {
@@ -59,7 +61,7 @@ export class Party {
   match: RunningMatch | null = null;
   emptySince: number;
   // Number in the list of rooms.
-  readonly id = `r${++partyCount}`;
+  readonly id = `r${STARTED}${++partyCount}`;
   // Asked of those who come from the list ("": open to all). The link is enough: a room opened by a link starts closed.
   password = newPassword();
   // Since when someone is there, and the last sign of life in its lobby.
@@ -82,10 +84,14 @@ export class Party {
     this.emptySince = this.openedAt = this.activeAt = now;
   }
 
+  isKicked(token: string, address = ""): boolean {
+    return this.kickedTokens.has(token) || (!this.members.has(token) && this.kickedAddresses.has(address));
+  }
+
   // Why this player cannot come in, or null.
   refusal(token: string, now: number, address = ""): Refusal | null {
     this.sweep(now);
-    if (this.kickedTokens.has(token) || (!this.members.has(token) && this.kickedAddresses.has(address))) return "kicked";
+    if (this.isKicked(token, address)) return "kicked";
     return !this.members.has(token) && this.members.size >= PARTY_PLACES ? "full" : null;
   }
 
@@ -132,10 +138,15 @@ export class Party {
     this.touch(member, now);
   }
 
+  // Someone is there, or expected back in a moment.
+  present(now: number): boolean {
+    this.sweep(now);
+    return this.members.size > 0;
+  }
+
   // Shown in the list, and offered by "Play".
   listed(now: number): boolean {
-    this.sweep(now);
-    return this.members.size > 0 && (this.match !== null || now - this.activeAt < UNLISTED_AFTER_MS);
+    return this.present(now) && (this.match !== null || now - this.activeAt < UNLISTED_AFTER_MS);
   }
 
   // Places taken in a camp, by those in the lobby and by those still in the match or gone for a moment: everyone finds
@@ -180,6 +191,8 @@ export class Party {
   }
 }
 
+// Rooms of an earlier start of the server are not mistaken for those of this one.
+const STARTED = `${Date.now().toString(36)}-`;
 let partyCount = 0;
 const parties = new Map<string, Party>();
 
@@ -192,6 +205,8 @@ export function openParty(code: string, now = Date.now()): Party {
 }
 
 export const findParty = (code: string) => parties.get(code);
+// By its number, even out of the list (nobody has touched its lobby for a while).
+export const partyById = (id: unknown) => [...parties.values()].find((party) => party.id === id);
 
 // The fullest rooms first, then the oldest; those without a place left at the end.
 const listedParties = (now: number) =>

@@ -26,12 +26,13 @@ export function useResultTold(result: RoundFrame["result"]): boolean {
 
 export function RoundResult({ round, result }: { round: RoundFrame; result: NonNullable<RoundFrame["result"]> }) {
   const camp = useHudStore((s) => s.match?.camp ?? 0);
+  const watching = useHudStore((s) => !!s.match?.watching);
   const best = round.best;
   return (
     <div className={`ec-result ec-result-${result}`} role="status">
       <div className="ec-result-top">
         <b className={`ec-mine${result === "won" ? " ec-up" : ""}`}>{round.mine}</b>
-        <span className="ec-title">{t(TITLES[result])}</span>
+        <span className="ec-title">{t(watching && result !== "draw" ? (result === "won" ? "watch.roundDawn" : "watch.roundDusk") : TITLES[result])}</span>
         <b className={`ec-theirs${result === "lost" ? " ec-up" : ""}`}>{round.theirs}</b>
       </div>
       {best && (

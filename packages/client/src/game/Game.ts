@@ -72,7 +72,7 @@ import {
   buildMatchFrame,
   buildSelfFrame,
   buildTargetFrame,
-  buildTeammates,
+  buildTeammates, buildWatched,
 } from "./hudFrames";
 import { PerfBench } from "./perfBench";
 import { audio } from "../audio/AudioManager";
@@ -174,6 +174,8 @@ const SKIRMISH_FIRST_CLASSES: ReadonlySet<string> = new Set(SKIRMISH_CLASSES);
 const LAUNCH_VOLUME = 0.75;
 // Private room: least time between two bells for requests of the same player.
 const SWAP_BELL_MS = 10_000;
+// Who watches: the camera on their seat (s), then on its way to the arena.
+const SEAT_SHOT = { hold: 2.2, slide: 1.4 };
 // Lobby: a sign of life at most this often.
 const ACTIVE_EVERY_MS = 10_000;
 // How often the wait for the end of the lobby looks again (ms, see arenaTurn).
@@ -670,7 +672,17 @@ export class Game {
     return this.matchState.entrants?.get(this.room.sessionId);
   }
 
-  // One's team, that of one's character or the one it will come in.
+  // One only watches, from the stands.
+  private get watcher() {
+    return this.matchState.watchers?.get(this.room.sessionId);
+  }
+
+  // Without a character in the match: come in the middle of it, or only to watch.
+  private get visiting(): boolean {
+    return !!this.entrant || !!this.watcher;
+  }
+
+  // One's team, that of one's character or the one it will come in (none for who watches).
   private get team(): number | undefined {
     return this.self?.state.team ?? this.entrant?.team;
   }
@@ -683,7 +695,7 @@ export class Game {
   // Mort pendant le combat : la caméra devient libre.
   private get isSpectating(): boolean {
     const self = this.self;
-    if (!self) return !!this.entrant;
+    if (!self) return this.visiting;
     return !!self && (FILMING || (!self.isAlive && this.matchState.phase === "fighting"));
   }
 
@@ -734,7 +746,7 @@ export class Game {
   // Suit son personnage, ou en mode spectateur un point que l'on déplace avec ZQSD.
   private updateCamera(dt: number) {
     const self = this.self;
-    if (!self && !this.entrant) return;
+    if (!self && !this.visiting) return;
     // Fixed camera, alive or spectating, set every frame. The arena is seen from the side, the same for both camps: each
     // has the other as far across the screen (Dawn on the left, Dusk on the right), so neither sees further ahead than
     // the other.
@@ -762,6 +774,7 @@ export class Game {
       this.spectatorFocus = self ? this.camera.camera.target.clone() : Vector3.Zero();
       this.framingOffset.setAll(0);
     }
+    if (this.showOwnSeat(dt)) return;
     const dir = this.moveDirection();
     const limit = ARENA_SIZE / 2;
     if (FILMING) this.followAction(this.spectatorFocus, dt);
@@ -769,6 +782,27 @@ export class Game {
     this.spectatorFocus.z = Math.max(-limit, Math.min(limit, this.spectatorFocus.z + dir.z * SPECTATOR_SPEED * dt));
     this.spectatorFocus.y = terrainHeight(this.spectatorFocus.x, this.spectatorFocus.z);
     this.camera.follow(this.spectatorFocus);
+  }
+
+  // Who comes to watch first sees their seat in the stands, then the camera slides to the arena. True meanwhile.
+  private seatShot = 0;
+  private showOwnSeat(dt: number): boolean {
+    if (!this.watcher || this.seatShot >= SEAT_SHOT.hold + SEAT_SHOT.slide || this.arenaHidden(this.matchState.phase)) return false;
+    const head = this.mapStage?.watcherHead(this.watcher.place);
+    if (!head) return false;
+    // (The first images of the arena are slow: they do not count for more.)
+    this.seatShot += Math.min(dt, 0.05);
+    const away = Math.min(1, Math.max(0, (this.seatShot - SEAT_SHOT.hold) / SEAT_SHOT.slide));
+    this.camera.follow(Vector3.Lerp(new Vector3(head.x, head.y - 1, head.z), this.spectatorFocus!, away * away * (3 - 2 * away)));
+    return true;
+  }
+
+  // Names of those who watch, above their seats.
+  private updateWatchers() {
+    const { watchers } = this.matchState;
+    const painted = !!this.mapStage?.crowdPainted;
+    this.overlay.keepWatchers(watchers);
+    watchers?.forEach(({ name, place }, id) => this.overlay.setWatcher(id, name, id === this.room.sessionId, (painted && this.mapStage?.watcherHead(place)) || null));
   }
 
   // 3v3 arena: near a pen, at an end of the arena, a camera centred on the character would show as much sky as sand. The
@@ -936,7 +970,7 @@ export class Game {
   private bindMessages() {
     const hud = useHudStore.getState();
     // Come during the match, the arena still loading: the fight is neither seen nor heard.
-    const behindLoading = () => !!this.entrant && this.loading.progress < 1;
+    const behindLoading = () => this.visiting && this.loading.progress < 1;
     this.room.onMessage("combat", (event: CombatEvent) => {
       if (behindLoading()) return;
       if (event.targetId === this.room.sessionId) this.noteWound(event);
@@ -976,7 +1010,7 @@ export class Game {
     this.room.onMessage("kill", (event: KillEvent) => {
       if (behindLoading()) return;
       this.mapStage?.crowdCheer(1 - event.victimTeam);
-      const myTeam = this.team;
+      const myTeam = this.team ?? (this.watcher ? 0 : undefined);
       if (myTeam === undefined) return;
       hud.addKill({
         victimName: event.victimName,
@@ -1093,6 +1127,11 @@ export class Game {
     // Turned out by its host, or closed: nobody had touched anything for a while.
     this.room.onMessage("kicked", () => this.stopBehind("kicked"));
     this.room.onMessage("idle", () => this.stopBehind("idle"));
+    // The last player has left the match one watches: on to the next one, or the news that they are gone.
+    this.room.onMessage("abandoned", () => {
+      const { watching, watch } = useHudStore.getState();
+      if (!this.disposed && watching) watch(watching);
+    });
     // In the lobby, the server is told that someone is there.
     let told = 0;
     const active = () => {
@@ -1659,18 +1698,20 @@ export class Game {
     this.predictSelf(dt);
     const currentTarget = this.targetId ? this.players.get(this.targetId) : undefined;
     const targetBlocked = this.targetBlocked(this.self, currentTarget);
+    const watching = !!this.watcher;
     for (const player of this.players.values()) {
       player.update(dt, smoothing, this.team ?? null);
       const enemy = this.isEnemy(player);
       const classId = player.state.classId;
       // Un allié se reconnaît à son pseudo, un ennemi à sa classe.
       const name = enemy ? (classId ? className(classId) : "") : player.state.name;
-      const side = enemy ? "enemy" : player === this.self ? "self" : "ally";
+      // (From the stands: each camp in its colour, see html.watching in styles.css.)
+      const side = enemy || (watching && player.state.team === 1) ? "enemy" : player === this.self ? "self" : "ally";
       // A summoned elemental, of either side: no nameplate (three of them would hide the fight), unless it is our target.
       const quiet = !!player.state.owner && player.sessionId !== this.targetId;
       this.overlay.setBadge(player.sessionId, player.root, quiet ? "" : classId, name, side, player.isAlive, player.sessionId === this.targetId ? this.targetMark(player, targetBlocked) : null);
       // Incantation d'un ennemi, sous son nom (la sienne et celle d'un allié se lisent dans les cadres).
-      const casting = enemy && player.isAlive ? player.state.castAbility : "";
+      const casting = (enemy || watching) && player.isAlive ? player.state.castAbility : "";
       this.overlay.setCast(player.sessionId, player.root, casting, player.state.castElapsed, player.state.castDuration, player.state.castSeq);
     }
     this.updateTargetBar(currentTarget);
@@ -1737,7 +1778,7 @@ export class Game {
     // Arrivée après le choix de classe (pas d'écran de choix) : le préchargement n'a rien à attendre.
     if (match.phase && match.phase !== "classSelect") lobbyReady();
     this.gameAudio.update(dt, this.players.values(), this.self, match.phase, match.phaseTimeLeft, match.winner);
-    this.arenaAudio.update(dt, this.entrant && this.loading.progress < 1 ? "loading" : match.phase, match.roundWinner ?? ROUND_RUNNING, this.team ?? 0);
+    this.arenaAudio.update(dt, this.visiting && this.loading.progress < 1 ? "loading" : match.phase, match.roundWinner ?? ROUND_RUNNING, this.team ?? 0);
     this.perfBench?.update(dt, match.phase === "fighting");
 
     t = perf.time("zones", t);
@@ -1747,6 +1788,7 @@ export class Game {
     // Names, bars and floating texts, once the camera is where this image will be drawn from: placed before, they
     // trailed one image behind the characters (a name shook above a running character whenever its pace changed).
     this.overlay.update(dt);
+    this.updateWatchers();
     t = perf.time("étiquettes", t);
 
     const target = this.targetId ? this.players.get(this.targetId) : undefined;
@@ -1769,7 +1811,7 @@ export class Game {
 
   // Écrans opaques au-dessus du canvas : choix de classe, chargement (et préparation tant que tout n'est pas chargé).
   private arenaHidden(phase: MatchPhase): boolean {
-    return phase === "classSelect" || phase === "loading" || ((phase === "preparation" || !!this.entrant) && this.loading.progress < 1);
+    return phase === "classSelect" || phase === "loading" || ((phase === "preparation" || this.visiting) && this.loading.progress < 1);
   }
 
   // Marque de la cible au-dessus de son pseudo (même couleur que son anneau).
@@ -1942,8 +1984,9 @@ export class Game {
     const selfFrame = self ? buildSelfFrame(self, target, nameOf) : null;
     const targetFrame = self && target ? buildTargetFrame(self, target, nameOf) : null;
     // Soi en premier (F1), puis les coéquipiers dans l'ordre de leurs touches (F2 à F8).
-    const group = self ? buildGroup(self, this.groupMembers(), target, nameOf) : [];
-    const foes = self ? buildFoes(self, this.players.values(), target, nameOf) : [];
+    const watched = (team: number) => (this.watcher ? buildWatched(this.players.values(), team, nameOf) : []);
+    const group = self ? buildGroup(self, this.groupMembers(), target, nameOf) : watched(0);
+    const foes = self ? buildFoes(self, this.players.values(), target, nameOf) : watched(1);
     const matchFrame = buildMatchFrame(this.matchState, this.team ?? 0, (id) => this.players.get(id)?.state, this.room.sessionId);
     const teammates = self ? buildTeammates(self, this.players.values()) : [];
     const loading = buildLoading(this.matchState.loading, this.room.sessionId, this.sentLoadPercent);

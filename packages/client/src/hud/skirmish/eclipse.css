@@ -588,6 +588,21 @@ html.touch .ec-blows { gap: calc(var(--u) * 22); }
 .ec-entering .ec-killer::after { display: none; }
 .ec-entering .ec-killer .ec-title { color: var(--ally-text, #fff); }
 
+/* Watching from the stands (Watching.tsx): gold for the Dawn, violet for the Dusk. */
+html.watching .eclipse, html.watching .ec-end { --ally: #e6b45c; --foe: #9c8ff0; --ally-text: #ffd98a; --foe-text: #c9c0ff; }
+.ec-watch { position: absolute; left: 50%; bottom: calc(env(safe-area-inset-bottom) + var(--u) * 26); translate: -50% 0; display: flex; align-items: center; gap: calc(var(--u) * 26); padding: calc(var(--u) * 12) calc(var(--u) * 70); white-space: nowrap; pointer-events: auto; background: linear-gradient(90deg, transparent, rgba(4, 4, 6, 0.8) 14%, rgba(4, 4, 6, 0.8) 86%, transparent); }
+.ec-watch-text .ec-title { display: block; font-size: 1.25em; }
+.watch-join { position: relative; }
+.watch-join form { display: flex; align-items: center; gap: 10px; }
+.watch-join input { box-sizing: border-box; width: 9em; height: 2.2em; padding: 0 0.6em; font: inherit; color: #fff; background: rgba(9, 7, 16, 0.8); border: 1px solid var(--mid); border-radius: 3px; -webkit-user-select: text; user-select: text; }
+.watch-join input:focus { outline: 2px solid #fff; outline-offset: 1px; }
+.watch-error { position: absolute; left: 0; bottom: calc(100% + 0.9em); padding: 0.1em 0.5em; white-space: nowrap; color: #ffb38a; background: rgba(4, 4, 6, 0.8); }
+.ec-watch-button { min-width: 6.5em; height: 2.2em; padding: 0 1em; border: 0; border-radius: 6px; cursor: pointer; font: inherit; font-weight: 600; color: #14110c; background: linear-gradient(180deg, var(--lit), var(--mid)); }
+.ec-watch-button:hover { filter: brightness(1.1); }
+.ec-watch-button:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+html.touch .ec-watch { left: calc(50% + var(--u) * 120); font-size: calc(var(--u) * 26); }
+html.touch .ec-watch-button, html.touch .watch-join input { height: calc(var(--u) * 88); }
+
 /* ---------- End of the match ---------- */
 html.match-over .eclipse > *,
 html.match-over .nameplate,

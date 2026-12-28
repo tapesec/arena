@@ -12,6 +12,7 @@ import { MatchEnd } from "./hud/skirmish/MatchEnd";
 import { SkirmishHud } from "./hud/skirmish/SkirmishHud";
 import { SkirmishLobby } from "./hud/SkirmishLobby";
 import { SkirmishLoading } from "./hud/SkirmishLoading";
+import { WaitingToWatch } from "./hud/Watching";
 import { RotateHint } from "./hud/RotateHint";
 
 // The game itself (Babylon, the scene, the loaders) is a chunk of its own: the home screen shows without waiting for
@@ -123,16 +124,17 @@ function Hud() {
   const error = useHudStore((s) => s.error);
   const phase = useHudStore((s) => s.match?.phase);
   const loaded = useHudStore((s) => s.loaded);
-  const entering = useHudStore((s) => !!s.match?.entering);
+  const visiting = useHudStore((s) => !!s.match?.entering || !!s.match?.watching);
 
   if (status === "connecting") return <WaitingScreen text={t("connect.server")} />;
+  if (status === "waiting") return <WaitingToWatch />;
   if (status === "error") return <ErrorScreen message={error} />;
   if (status === "replaced") return <ReplacedScreen />;
   if (isPartyLeft(status)) return <PartyLeftScreen why={status} />;
   if (!phase) return <WaitingScreen text={t("connect.match")} />;
   if (phase === "classSelect") return <SkirmishLobby />;
-  // Come during the match: the fight goes on behind, seen once the arena is loaded.
-  if (entering && (!loaded || phase === "loading")) return <WaitingScreen text={t("party.entering.loading")} />;
+  // Come during the match, or to watch it: the fight goes on behind, seen once the arena is loaded.
+  if (visiting && (!loaded || phase === "loading")) return <WaitingScreen text={t("party.entering.loading")} />;
   // Un joueur qui n'a pas fini de charger reste sur l'écran de chargement pendant la préparation.
   if (phase === "loading" || (phase === "preparation" && !loaded)) return <SkirmishLoading />;
 

@@ -85,8 +85,8 @@ totale à un autre joueur, rythme lent).
 
 Refaite le 2026-12-27 d'après des maquettes validées (retirées depuis).
 
-- **Accueil** : un vrai combat filmé dans l'arène, sans interface ni son, derrière le titre ; un pseudo, « Jouer » et, à côté, « Jouer avec des
-  amis » et la liste des parties ouvertes (voir Salons). Son et langue en haut à droite.
+- **Accueil** : un vrai combat filmé dans l'arène, sans interface ni son, derrière le titre ; un pseudo, « Jouer » et, à côté, « Créer une
+  partie » et la liste des parties ouvertes (voir Salons). Son et langue en haut à droite.
 - **Salle d'attente** : les deux camps en haut, une phrase qui dit quoi faire maintenant, son équipe au
   milieu, compétences en hexagone ; nacre pour l'Aube, obsidienne pour le Crépuscule. Les personnages y sont en 3D, au
   repos, et font **un geste quand on choisit leur classe** (un par classe et par camp : `hud/lobby/salutes.ts`) : le Gardien
@@ -130,10 +130,11 @@ La salle `arena3v3`, à compte à rebours, n'est plus proposée par le jeu : ell
 
 - **Jouer** entre dans le salon sans mot de passe, avec une place libre, qui a le plus de joueurs ; à égalité, le plus ancien. Un match en
   cours compte aussi. Aucun : il en crée un, ouvert à tous, où sont aussi envoyés ceux qui appuient dans les 15 s.
-- **Jouer avec des amis** ouvre un salon avec un mot de passe tiré au hasard, et son lien (`/?party=CODE`). Le lien suffit pour entrer, sans mot de passe.
-  Un vieux lien rouvre le salon.
+- **Créer une partie**, à l'accueil et dans la liste, ouvre toujours la sienne, dont on est l'hôte, ouverte à tous au départ (2026-12-28 : remplace « Jouer avec des
+  amis », dont le nom laissait croire à un mode à part). Son lien (`/?party=CODE`) suffit pour entrer, même s'il y a un mot de passe. Un vieux lien rouvre le
+  salon, avec un mot de passe tiré au hasard.
 - **Liste** (bouton « Parties (n) » à l'accueil, s'il y en a) : hôte, places par camp, état et score, cadenas. Les plus remplis d'abord, les complets en bas. Elle ne
-  donne jamais le code d'un salon. « Créer une partie » en ouvre une à tous. Code : `hud/RoomList.tsx`.
+  donne jamais le code d'un salon. Code : `hud/RoomList.tsx`.
 - **Mot de passe** : l'hôte le met, l'enlève ou le change en salle d'attente (`hud/lobby/RoomAccess.tsx`). Sur téléphone, il ne peut que le mettre ou l'enlever. Lettres et chiffres, sans tenir compte des accents ni des majuscules.
   Essais limités, en mémoire : 20 erreurs en 10 min sur un salon, refus 10 min ; 5 depuis une adresse, 1 min d'attente.
 - **Exclure** : l'hôte, depuis la salle d'attente, même un joueur encore au combat. Son onglet et son adresse internet sont refusés tant que le salon existe ; l'adresse
@@ -170,6 +171,19 @@ La salle `arena3v3`, à compte à rebours, n'est plus proposée par le jeu : ell
   quand le salon se vide, après 3 h, ou à l'arrêt du serveur. Un salon n'est jamais annoncé sans cette demande. Une minute entre deux annonces d'un
   même salon, cinq salons annoncés à la fois et dix annonces par 10 min pour tout le jeu. Code : `packages/server/src/announcements.ts`.
 - **Victoires** : parties gagnées par chaque camp, dans le tableau des équipes et à la fin de la partie. Oublié 30 min après le départ du dernier, ou au redémarrage du serveur.
+
+## Spectateurs (construits le 2026-12-28)
+
+- **Regarder** une partie en combat depuis la liste, sans mot de passe, ou depuis l'écran « complet » d'un lien. Un joueur exclu ne peut pas regarder. Voir les deux camps
+  n'est pas un risque de triche : l'arène est petite, tout le monde s'y voit. L'état d'un match ne contient ni le code ni le mot de passe du salon.
+- **Dans les gradins** : le spectateur prend la place d'un personnage du public (premiers rangs, stand vu de face), avec son pseudo au-dessus, petit et pâle, doré pour soi. La place est la
+  même sur tous les écrans. À l'arrivée, la caméra montre sa place puis glisse vers l'arène.
+- **Caméra libre**, celle d'un joueur mort. Pas de vue derrière un joueur (jeu isométrique) ni depuis les gradins. L'Aube est en or, le Crépuscule en violet.
+- **Entrer dans la partie** : « Rejoindre », s'il y a une place. Il faut le mot de passe, sauf si l'on est venu par le lien.
+- **Entre deux matchs**, un écran d'attente ; le match suivant s'affiche seul. De l'écran de fin, on y passe après 20 s.
+- **12 au plus par partie** (`MAX_WATCHERS`). Mesuré en local : 72 spectateurs sur 6 matchs ajoutent moins de 4 % d'un cœur.
+- **Plus aucun joueur** dans le match : il s'arrête, les spectateurs ne le font pas durer.
+- Code : `rooms.ts` (`watchRoom`), `SkirmishRoom.ts` (`receiveWatcher`), `hud/Watching.tsx`, `spectatorSeats.ts` (`watcherPlaces`).
 
 ## Manches et victoire
 
@@ -393,7 +407,7 @@ Décidée le 2026-12-20 (remplace la règle des 500 XP) : chaque joueur a un niv
 Dans l'ordre, après les salons par lien (section 1) :
 
 1. **Tout devient un salon**, avec la liste et le mot de passe : construit, voir « Salons ».
-2. **Spectateurs dans les gradins**.
+2. **Spectateurs dans les gradins** : construit, voir « Spectateurs ».
 3. **Chat du salon**, pendant le choix du camp et de la classe.
 
 ## Barre, catalogue et artefacts (2026-12-16)

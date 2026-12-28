@@ -1,13 +1,14 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { cleanPassword, type EnterRefusal } from "@arena/shared";
+import { cleanName, cleanPartyCode, cleanPassword, type EnterRefusal, type WatchRefusal } from "@arena/shared";
 import { addressOf } from "./address";
-import { cleanToken, openRooms, partyToPlay, roomById, type Party } from "./party";
+import { cleanToken, findParty, openRooms, partyById, partyToPlay, roomById, type Party, type RunningMatch } from "./party";
 
 // The list of rooms, and the ways in (gdd-3v3.md, "Salons"). A room is entered with its code, as with an invitation; the
 // list never gives it: it is asked for here, with the password if there is one.
 //   GET  /rooms                              { rooms }
 //   POST /rooms/play   { token, create? }     { code }  the best room open to all, or a new one
 //   POST /rooms/enter  { token, id, password? }  { code } or { error }
+//   POST /rooms/watch  { token, name, id | code }  { id, seat } or { id?, error }  a seat in the stands of its match
 
 const MAX_BODY = 1024;
 
@@ -50,6 +51,26 @@ export function enterRoom(request: { id?: unknown; password?: unknown }, token: 
   return { code: party.code };
 }
 
+type WatchAnswer = { id: string; seat: Awaited<NonNullable<ReturnType<RunningMatch["watch"]>>> } | { id?: string; error: WatchRefusal };
+
+// Watching asks for no password, and gives neither the code nor a place of a player.
+export async function watchRoom(request: { id?: unknown; code?: unknown; name?: unknown }, token: string, address: string, now = Date.now()): Promise<WatchAnswer> {
+  const code = cleanPartyCode(request.code);
+  const party = code ? findParty(code) : partyById(request.id);
+  if (!party?.present(now)) return { error: "gone" };
+  const { id } = party;
+  if (party.isKicked(token, address)) return { id, error: "kicked" };
+  if (!party.match) return { id, error: "waiting" };
+  const name = cleanName(typeof request.name === "string" ? request.name : "") || "?";
+  try {
+    const seat = await party.match.watch({ token, name });
+    return seat ? { id, seat } : { id, error: "full" };
+  } catch {
+    // The match has just ended.
+    return { id, error: "waiting" };
+  }
+}
+
 async function readJson(req: IncomingMessage): Promise<Record<string, unknown> | null> {
   let body = "";
   req.setEncoding("utf8");
@@ -72,14 +93,14 @@ export function roomsHandler(req: IncomingMessage, res: ServerResponse, next: ()
     res.end(JSON.stringify(body));
   };
   if (path === "/rooms" && req.method === "GET") return answer(200, { rooms: openRooms() });
-  if (req.method !== "POST" || (path !== "/rooms/play" && path !== "/rooms/enter")) return next();
+  if (req.method !== "POST" || !["/rooms/play", "/rooms/enter", "/rooms/watch"].includes(path ?? "")) return next();
   void readJson(req)
-    .then((body) => {
+    .then(async (body) => {
       const token = cleanToken(body?.token);
       if (!body || !token) return answer(400, { error: "badRequest" });
       const address = addressOf(req.headers["x-forwarded-for"], req.socket.remoteAddress);
       if (path === "/rooms/play") return answer(200, { code: partyToPlay(token, address, body.create === true).code });
-      answer(200, enterRoom(body, token, address));
+      answer(200, path === "/rooms/watch" ? await watchRoom(body, token, address) : enterRoom(body, token, address));
     })
     // (Connection cut while it was read.)
     .catch(() => res.destroy());

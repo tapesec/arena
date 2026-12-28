@@ -53,10 +53,11 @@ interface RoomListProps {
   rooms: OpenRoom[];
   onEnter: (code: string) => void;
   onCreate: () => void;
+  onWatch: (id: string) => void;
   onClose: () => void;
 }
 
-export function RoomList({ rooms, onEnter, onCreate, onClose }: RoomListProps) {
+export function RoomList({ rooms, onEnter, onCreate, onWatch, onClose }: RoomListProps) {
   // The room whose password is asked for, and what the last try gave.
   const [asking, setAsking] = useState<string | null>(null);
   const [refusal, setRefusal] = useState<{ id: string; why: EnterRefusal | "network" } | null>(null);
@@ -168,8 +169,13 @@ export function RoomList({ rooms, onEnter, onCreate, onClose }: RoomListProps) {
                       <span className="lb-room-count" aria-hidden="true">
                         {dawn + dusk}/{SKIRMISH_TEAM_SIZE * 2}
                       </span>
+                      {room.match && (
+                        <button type="button" className="lb-key lb-room-watch" aria-label={t("watch.buttonName", { name: room.host })} onClick={() => onWatch(room.id)}>
+                          {t("watch.button")}
+                        </button>
+                      )}
                       {full ? (
-                        <span className="lb-room-none">{t("rooms.full")}</span>
+                        !room.match && <span className="lb-room-none">{t("rooms.full")}</span>
                       ) : (
                         <button
                           type="button"

@@ -11,7 +11,7 @@ import { readItem, writeItem } from "./storage";
 // replaced : un bot a pris la place du joueur, qui n'avait pas fini de charger au début du combat.
 // elsewhere: another tab took this place in it. lost: connection lost in
 // a private room (lobby or match).
-export type ConnectionStatus = "connecting" | "connected" | "error" | "replaced" | PartyLeft;
+export type ConnectionStatus = "connecting" | "connected" | "waiting" | "error" | "replaced" | PartyLeft;
 // Out of the room without having asked for it.
 export const PARTY_LEFT = ["elsewhere", "lost", "kicked", "idle"] as const;
 export type PartyLeft = (typeof PARTY_LEFT)[number];
@@ -120,6 +120,12 @@ export interface PartyFrame {
   running: { round: number; wins: [number, number] } | null;
 }
 
+// The room one watches from the stands: its number in the list, and its code for who came with the link.
+export interface Watching {
+  id?: string;
+  code?: string;
+}
+
 export type MatchSeat = Parameters<Client["consumeSeatReservation"]>[0];
 
 export interface MatchFrame {
@@ -134,6 +140,8 @@ export interface MatchFrame {
   winner: number;
   // Private room, come during the match: one takes the place of a bot at the next round, and watches meanwhile.
   entering?: { classId: string };
+  // One only watches, from the stands (team, camp: Dawn, on the left).
+  watching?: boolean;
   // 3v3 format: players of each team in the lobby, and the rounds.
   humans?: [number, number];
   round?: RoundFrame;
@@ -255,6 +263,10 @@ interface HudState {
   // Private room: from its lobby into the match being played, with the seat held there (null: the lobby).
   matchSeat: MatchSeat | null;
   enterMatch: (seat: MatchSeat) => void;
+  // Watching a room without playing (null: one plays). Status "waiting": until its next match.
+  watching: Watching | null;
+  watch: (room: Watching) => void;
+  watchedRoom: (id: string) => void;
   // Experience, kept by the browser for now (no account yet): the total, and what the match that just ended brought.
   xp: number;
   xpGain: XpEvent | null;
@@ -418,8 +430,8 @@ export const useHudStore = create<HudState>((set) => ({
   play: (create = false) =>
     set((s) => {
       skirmishMatch = "open";
-      if (s.party) showPartyInAddress(null);
-      return { ...freshGame, party: null, createsRoom: create, matchSeat: null, inGame: true, gameKey: s.gameKey + 1 };
+      if (s.party || s.watching?.code) showPartyInAddress(null);
+      return { ...freshGame, party: null, createsRoom: create, matchSeat: null, watching: null, inGame: true, gameKey: s.gameKey + 1 };
     }),
   createsRoom: false,
   enteredRoom: (party) => {
@@ -431,7 +443,7 @@ export const useHudStore = create<HudState>((set) => ({
     set((s) => {
       skirmishMatch = "open";
       showPartyInAddress(code);
-      return { ...freshGame, party: code, matchSeat: null, inGame: true, gameKey: s.gameKey + 1 };
+      return { ...freshGame, party: code, matchSeat: null, watching: null, inGame: true, gameKey: s.gameKey + 1 };
     }),
   matchSeat: null,
   enterMatch: (matchSeat) =>
@@ -439,6 +451,14 @@ export const useHudStore = create<HudState>((set) => ({
       skirmishMatch = "open";
       return { ...freshGame, matchSeat, gameKey: s.gameKey + 1 };
     }),
+  watching: null,
+  // (Its code stays in the address: the page reloaded asks for a place again.)
+  watch: (watching) =>
+    set((s) => {
+      showPartyInAddress(watching.code ?? null);
+      return { ...freshGame, party: null, matchSeat: null, watching, inGame: true, gameKey: s.gameKey + 1 };
+    }),
+  watchedRoom: (id) => set((s) => (s.watching && s.watching.id !== id ? { watching: { ...s.watching, id } } : {})),
   gameKey: 0,
   playerName: initialPlayerName(),
   language: currentLanguage(),
@@ -454,8 +474,8 @@ export const useHudStore = create<HudState>((set) => ({
   ...freshGame,
   leaveGame: () =>
     set((s) => {
-      if (s.party) showPartyInAddress(null);
-      return { ...freshGame, party: null, matchSeat: null, inGame: false, skirmishSkill: settledSkill(s.skirmishDifficulty) };
+      if (s.party || s.watching?.code) showPartyInAddress(null);
+      return { ...freshGame, party: null, matchSeat: null, watching: null, inGame: false, skirmishSkill: settledSkill(s.skirmishDifficulty) };
     }),
   // Remplacé par un bot : plus de partie (la musique revient à celle des menus).
   setStatus: (status, error) => set(status === "replaced" || isPartyLeft(status) ? { status, error: null, match: null } : { status, error: error ?? null }),
@@ -463,7 +483,7 @@ export const useHudStore = create<HudState>((set) => ({
     set((s) => {
       // A 3v3 match has begun (past the lobby): left before its end, it will count as a defeat.
       // (Not while one only watches it, waiting to come in.)
-      if (skirmishMatch === "open" && !match.entering && (match.phase === "loading" || match.phase === "preparation" || match.phase === "fighting")) {
+      if (skirmishMatch === "open" && !match.entering && !match.watching && (match.phase === "loading" || match.phase === "preparation" || match.phase === "fighting")) {
         writeItem(PENDING_STORAGE_KEY, "1");
         skirmishMatch = "marked";
       }

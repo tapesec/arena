@@ -1,6 +1,6 @@
 import { Client, type Room } from "@colyseus/sdk";
 import type { MatchSeat } from "./store";
-import { PARTY_ROOM, type EnterRefusal, type OpenRoom } from "@arena/shared";
+import { PARTY_ROOM, type EnterRefusal, type OpenRoom, type WatchRefusal } from "@arena/shared";
 import { partyToken } from "./party";
 import { currentVisitor } from "./visitor";
 
@@ -21,11 +21,11 @@ export async function fetchRooms(): Promise<OpenRoom[]> {
   return ((await response.json()) as { rooms: OpenRoom[] }).rooms;
 }
 
-async function askRoom(path: "play" | "enter", request: Record<string, unknown>): Promise<{ code?: string; error?: EnterRefusal }> {
+async function askRoom<Answer = { code?: string; error?: EnterRefusal }>(path: "play" | "enter" | "watch", request: Record<string, unknown>): Promise<Answer> {
   // (Plain text: no preliminary request when the server has another address than the page.)
   const response = await fetch(`${serverUrl}/rooms/${path}`, { method: "POST", body: JSON.stringify({ token: partyToken(), ...request }) });
   if (!response.ok) throw new Error(`rooms/${path}: ${response.status}`);
-  return (await response.json()) as { code?: string; error?: EnterRefusal };
+  return (await response.json()) as Answer;
 }
 
 // Code of a room of the list, which lets one in, or why not.
@@ -44,6 +44,33 @@ export async function playRoom(create: boolean, name: string, skill: number, onR
       // Someone else took its last place meanwhile: the next one.
       if (tries <= 1 || !(error instanceof Error) || error.message !== "full") throw error;
     }
+  }
+}
+
+// Watching a room (its number in the list, or its code): the match being played, from the stands. Without a match, asked
+// again until one starts. onRoom: told its number; onWait: no match for now.
+const WATCH_AGAIN_MS = 3000;
+export async function watchRoom(room: { id?: string; code?: string }, name: string, events: { stopped: () => boolean; onRoom: (id: string) => void; onWait: () => void }): Promise<Room | null> {
+  let waiting = false;
+  for (;;) {
+    // (A hidden tab asks nothing: the match it would load is not seen.)
+    if (!document.hidden || !waiting) {
+      const answer = await askRoom<{ id?: string; seat?: MatchSeat; error?: WatchRefusal }>("watch", { ...room, name }).catch((error: unknown) => {
+        if (!waiting) throw error;
+        return { id: undefined, seat: undefined, error: "waiting" as const };
+      });
+      if (events.stopped()) return null;
+      if (answer.id) events.onRoom(answer.id);
+      if (answer.seat) {
+        const watched = await client.consumeSeatReservation(answer.seat).catch(() => null);
+        if (watched) return watched;
+      } else if (answer.error && answer.error !== "waiting") throw new Error(`watch.${answer.error}`);
+      if (events.stopped()) return null;
+      waiting = true;
+      events.onWait();
+    }
+    await new Promise((resolve) => setTimeout(resolve, WATCH_AGAIN_MS));
+    if (events.stopped()) return null;
   }
 }
 

@@ -11,6 +11,7 @@ import { FlashMessage, HintMessage } from "../HudWidgets";
 import { RoundBanner } from "../RoundBanner";
 import { TouchActionPad } from "../TouchActionPad";
 import { Afflictions, Buffs, SelfCastBar } from "../UnitFrames";
+import { WatchBand } from "../Watching";
 import { DeathBand } from "./DeathBand";
 import { EnteringBand } from "./EnteringBand";
 import { formatNumber } from "./format";
@@ -20,6 +21,13 @@ export function SkirmishHud() {
   const camp = useHudStore((s) => s.match?.camp ?? 0);
   const fallen = useHudStore((s) => !!s.self && s.self.hp <= 0);
   const entering = useHudStore((s) => s.match?.entering);
+  const watching = useHudStore((s) => !!s.match?.watching);
+  // From the stands, each camp has its own colour (gold, violet) instead of allies and enemies.
+  useEffect(() => {
+    if (!watching) return;
+    document.documentElement.classList.add("watching");
+    return () => document.documentElement.classList.remove("watching");
+  }, [watching]);
   // On <html>: what is not inside this layer (sound, ping, joystick) follows too.
   useEffect(() => {
     document.documentElement.classList.add("skirmish");
@@ -35,8 +43,8 @@ export function SkirmishHud() {
       <KillBoard />
       <FlashMessage />
       <HintMessage />
-      {entering ? <EnteringBand classId={entering.classId} camp={camp} /> : fallen ? <DeathBand camp={camp} /> : <Fighters camp={camp} />}
-      {IS_TOUCH && !fallen && !entering && <TouchActionPad />}
+      {watching ? <WatchBand /> : entering ? <EnteringBand classId={entering.classId} camp={camp} /> : fallen ? <DeathBand camp={camp} /> : <Fighters camp={camp} />}
+      {IS_TOUCH && !fallen && !entering && !watching && <TouchActionPad />}
     </div>
   );
 }
@@ -44,10 +52,11 @@ export function SkirmishHud() {
 function Team({ camp }: { camp: number }) {
   const group = useHudStore((s) => s.group);
   const actions = useHudStore((s) => s.actions);
+  const watching = useHudStore((s) => !!s.match?.watching);
   return (
     <div className="ec-team">
       {group.map((member, index) =>
-        member.isSelf ? null : <Mate key={member.id} member={member} camp={camp} hotkey={`F${index + 1}`} onSelect={() => actions?.selectTarget(member.id)} />,
+        member.isSelf ? null : <Mate key={member.id} member={member} camp={camp} hotkey={watching ? undefined : `F${index + 1}`} onSelect={() => actions?.selectTarget(member.id)} />,
       )}
     </div>
   );

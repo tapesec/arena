@@ -1,6 +1,6 @@
 // Where the spectators of a sky arena sit: the places of its stands, worked out from the stand pieces of the map
 // (arena-kit, see scripts/build-arena-kit.py for their shape). No 3D here: tested by spectatorSeats.test.ts.
-import type { MapObject } from "@arena/shared";
+import { MAX_WATCHERS, type MapObject } from "@arena/shared";
 
 // Shape of the stands in the kit, at scale 1 (m): inner radius of the seating, depth and height of a row, height of
 // the first one, number of rows, angle of a curved piece and length of a straight one.
@@ -123,6 +123,26 @@ const CLEAR = 0.9;
 const TOGETHER = 20;
 // Where the ends of the stands begin, on each side of the gates (m from the middle).
 const ENDS = 15;
+
+// Seats given to those who watch a match, first come first served: in the stand seen from the front (x > 0), near the
+// middle, each as far as possible from those already given so that their names do not overlap. Same crowd on every
+// screen, so same seats.
+// The first rows only: the others are above the screen in most of a fight.
+const WATCHED_HALF = 13;
+const WATCHED_ROWS = 2;
+export function watcherPlaces(seats: Pick<Seat, "x" | "z" | "row">[], count = MAX_WATCHERS): number[] {
+  const left = seats.flatMap((seat, i) => (seat.x > 0 && Math.abs(seat.z) <= WATCHED_HALF && seat.row <= WATCHED_ROWS ? [i] : []));
+  // (Across the screen a name is wide: along the stand counts, rows help a little.)
+  const gap = (a: number, b: number) => Math.hypot(seats[a].z - seats[b].z, (seats[a].row - seats[b].row) * 1.5);
+  const places: number[] = [];
+  while (places.length < count && left.length) {
+    const score = (i: number) => (places.length ? Math.min(...places.map((p) => gap(i, p))) : -Math.abs(seats[i].z) - seats[i].row);
+    const best = left.reduce((a, b) => (score(b) > score(a) ? b : a));
+    places.push(best);
+    left.splice(left.indexOf(best), 1);
+  }
+  return places;
+}
 
 // Who sits where, the walkway left empty: along the stands, one people after the other. The camera of a match only shows
 // the stand of x > 0 from the front: nobody is there twice (a camp leaves places empty when it has no one else to seat), and the other

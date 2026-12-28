@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { newPartyCode } from "@arena/shared";
+import { MAX_WATCHERS, newPartyCode } from "@arena/shared";
 import { addressOf } from "./address";
 import { CLOSED_AFTER_MS, openParty, openRooms, partyToPlay } from "./party";
-import { enterRoom } from "./rooms";
+import { enterRoom, watchRoom } from "./rooms";
 import { PartyRoom } from "./SkirmishRoom";
 
 const MINUTE = 60_000;
@@ -39,7 +39,7 @@ function lobby(code: string, opener: number) {
   };
   const idOf = (client: any) => [...room.state.partyMembers].find(([, m]: any) => m.session === client.sessionId)?.[0];
   const host = () => room.state.partyMembers.get(room.state.partyHost)?.name;
-  return { room, state: room.state, join, idOf, host, tick: () => update(50) };
+  return { room, state: room.state, join, idOf, host, clients, tick: () => update(50) };
 }
 const fill = (code: string, players: number[], now: number, open = true) => {
   const party = openParty(code, now);
@@ -233,4 +233,108 @@ test("addresses: the first one given by nginx, a whole network in IPv6", () => {
   assert.equal(addressOf("2a01:0e0a:12::1"), addressOf("2A01:E0A:12:0:ffff:1:2:3"));
   assert.notEqual(addressOf("2a01:e0a:12:1::1"), addressOf("2a01:e0a:12:2::1"));
   assert.equal(addressOf(null, undefined), "");
+});
+
+test("watching: no password, a seat for each, nothing that lets one in, never for a removed player", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: morning() });
+  const code = newPartyCode();
+  const { room, state, join, idOf, clients } = lobby(code, 1);
+  const host = join(1);
+  const removed = join(2);
+  const { id } = openRooms()[0];
+  const ask = (n: number, request: Record<string, unknown> = { id }, address = `10.1.0.${n}`) => watchRoom({ name: `W${n}`, ...request }, token(n), address);
+  assert.deepEqual(await ask(50), { id, error: "waiting" });
+  assert.deepEqual(await ask(50, { id: "r999999" }), { error: "gone" });
+  room.messages.kick(host, { id: idOf(removed) });
+  room.messages.launch(host);
+  const held: any[] = [];
+  // (Without a server, no seat is held for real.)
+  const match = room.party.match;
+  match.watch = ({ token: who, name }: any) => room.holdWatcherSeat(who, name, async (options: any) => (held.push(options), { sessionId: "s" }));
+  assert.deepEqual(await ask(2, { id }, "10.9.9.9"), { id, error: "kicked" });
+  assert.deepEqual(await ask(51, { id }, "10.0.0.2"), { id, error: "kicked" });
+  assert.equal(held.length, 0);
+  // Nor with a seat given just before.
+  assert.throws(() => room.onJoin({ sessionId: "late", send: () => {} }, { token: token(2), name: "P2", watch: true }), /kicked/);
+
+  // The state of the match no longer says how to come in, nor when it is over.
+  assert.ok(state.party && state.party !== code);
+  assert.equal(state.partyPassword, "");
+  assert.ok(!JSON.stringify(state.toJSON()).includes(code));
+
+  const watch = async (n: number) => {
+    const answer: any = await ask(n);
+    if (!answer.seat) return answer.error;
+    const client: any = { sessionId: `w${held.length}`, received: [] as string[], send: (type: string) => client.received.push(type) };
+    client.leave = (reason: number) => {
+      clients.splice(clients.indexOf(client), 1);
+      room.onLeave(client, reason);
+    };
+    room.onJoin(client, held.at(-1));
+    clients.push(client);
+    return client;
+  };
+  const players = state.players.size;
+  const first = await watch(60);
+  const second = await watch(61);
+  assert.deepEqual([...state.watchers.values()].map((w: any) => [w.name, w.place]), [["W60", 0], ["W61", 1]]);
+  // Neither a player nor a member of the room.
+  assert.equal(state.players.size, players);
+  assert.equal(room.party.members.size, 1);
+  for (const type of ["enterMatch", "kick", "access", "ready", "selectClass", "toggleAttack", "input"]) await room.messages[type](first, {});
+  assert.equal(state.watchers.size, 2);
+  // A second tab takes over; a seat left is given again.
+  const again = await watch(60);
+  assert.deepEqual(first.received, ["elsewhere"]);
+  assert.equal(state.watchers.get(again.sessionId).place, 0);
+  second.leave(4000);
+  assert.equal(state.watchers.size, 1);
+  assert.equal(state.watchers.get((await watch(62)).sessionId).place, 1);
+  for (let n = 63; state.watchers.size < MAX_WATCHERS; n++) await watch(n);
+  assert.equal(await watch(90), "full");
+  // Seats held count: asking again gives the same one, and they are free again if nobody comes.
+  clients.find((c) => c.sessionId === again.sessionId).leave(4000);
+  const before = held.length;
+  assert.ok(((await ask(92)) as any).seat && ((await ask(92)) as any).seat);
+  assert.equal(held.length, before + 1);
+  assert.equal(await watch(93), "full");
+  t.mock.timers.tick(16_000);
+  await watch(93);
+  assert.equal(state.watchers.size, MAX_WATCHERS);
+  // Removed by the host: out of the stands too.
+  match.expel(token(93));
+  assert.equal(state.watchers.size, MAX_WATCHERS - 1);
+
+
+  room.endMatch(0);
+  assert.equal(state.partyPassword, "");
+  assert.deepEqual(await ask(91), { id, error: "waiting" });
+});
+
+test("watching: a match its last player has left does not go on, and an idle lobby is still there for who waits", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: morning() });
+  const { room, join, clients, tick } = lobby(newPartyCode(), 1);
+  const host = join(1);
+  const { id } = openRooms()[0];
+  t.mock.timers.tick(11 * 60_000);
+  assert.ok(!openRooms().some((r) => r.id === id));
+  assert.deepEqual(await watchRoom({ id }, token(50), "10.1.0.50"), { id, error: "waiting" });
+
+  room.messages.launch(host);
+  let closed = 0;
+  const told: string[] = [];
+  room.disconnect = async () => closed++;
+  room.broadcast = (type: string) => told.push(type);
+  const client: any = { sessionId: "w", send: () => {}, leave: () => {} };
+  room.onJoin(client, { token: token(50), name: "W", watch: true });
+  clients.push(client);
+  tick();
+  assert.equal(closed, 0);
+  host.leave(4000);
+  tick();
+  tick();
+  assert.equal(closed, 1);
+  assert.deepEqual(told.filter((type) => type === "abandoned"), ["abandoned"]);
+  assert.equal(room.party.match, null);
+  assert.deepEqual(await watchRoom({ id }, token(50), "10.1.0.50"), { error: "gone" });
 });

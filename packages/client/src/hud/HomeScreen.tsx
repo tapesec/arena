@@ -3,7 +3,7 @@
 import { currentVisitor, measureRefused, refuseMeasure } from "../visitor";
 import { homeClicked, homeHidden, homeShown, type HomeButton } from "../homeEvents";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { NAME_MAX_LENGTH, cleanName, newPartyCode } from "@arena/shared";
+import { NAME_MAX_LENGTH, cleanName } from "@arena/shared";
 import { audio } from "../audio/AudioManager";
 import { LanguageMenu } from "../LanguageMenu";
 import { UI_SOUNDS } from "../game/commonSounds";
@@ -37,6 +37,7 @@ export function HomeScreen() {
   const playerName = useHudStore((s) => s.playerName);
   const setPlayerName = useHudStore((s) => s.setPlayerName);
   const play = useHudStore((s) => s.play);
+  const watch = useHudStore((s) => s.watch);
   const xp = useHudStore((s) => s.xp);
   // Opened by an invitation: the main button leads to that room, the other one to any other.
   const invitation = useHudStore((s) => s.party);
@@ -128,7 +129,7 @@ export function HomeScreen() {
   if (listing)
     return (
       <Stage camp={1} className="lb-home lb-own-sound" backdrop={backdrop}>
-        <RoomList rooms={rooms} onEnter={(code) => start("join", () => joinParty(code))} onCreate={() => start("create", () => play(true))} onClose={closeList} />
+        <RoomList rooms={rooms} onEnter={(code) => start("join", () => joinParty(code))} onCreate={() => start("create", () => play(true))} onWatch={(id) => start("watch", () => watch({ id }))} onClose={closeList} />
       </Stage>
     );
   if (settings)
@@ -182,10 +183,10 @@ export function HomeScreen() {
           className="lb-friends lb-title"
           button={{
             disabled: !playerName,
-            onClick: () => (invitation ? startAny() : start("friends", () => joinParty(newPartyCode()))),
+            onClick: () => (invitation ? startAny() : start("create", () => play(true))),
           }}
         >
-          <span>{t(invitation ? "party.public" : "party.withFriends")}</span>
+          <span>{t(invitation ? "party.public" : "rooms.create")}</span>
         </Plate>
         {rooms.length > 0 && (
           <Plate kind="bar" camp={1} box={IS_TOUCH ? ROOMS_TOUCH : ROOMS} className="lb-friends lb-title" button={{ disabled: !playerName, autoFocus: listClosed.current, onClick: () => openList(true) }}>
