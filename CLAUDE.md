@@ -17,6 +17,8 @@ Le jeu s'appelle **Twilight Rift** (« Win or Wipe » est l'ancien nom). Domaine
 - Mode 3v3 : avant d'y toucher (règles, manches, barres, bots, catalogues), lire `gdd-3v3.md`, et le tenir à jour
   (construit / décidé / proposé / ouvert). `gdd.md` décrit le 8v8 et ce qui est commun aux modes.
 - Illustrations (annonces, aperçu des liens, bannières) : suivre `illustrations.md` (style peint validé, méthode, prompt).
+- Textes publics (dev blog, itch.io, annonces, Discord) : avant d'écrire, lire `communication.md` (style, contenu, formats), et y ajouter
+  chaque nouvelle consigne.
 - Sorts : avant d'en créer ou d'en modifier l'effet, lire `direction-artistique-sorts.md` (DA « à la Candellum » du trait
   de base, base de tous les sorts : méthode, briques, éclairage).
 

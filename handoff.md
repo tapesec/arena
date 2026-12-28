@@ -1,4 +1,4 @@
-# Passation — état au 2026-12-27
+# Passation — état au 2026-12-28
 
 > À lire en début de session, puis à **mettre à jour en fin de session** (supprimer ce qui est fait, ajouter ce qui
 > reste). Ce fichier ne décrit pas le jeu : il dit où en est le travail et renvoie aux vrais documents.
@@ -18,8 +18,7 @@ Quand un retour est en ligne dans le jeu : `retours.py done "<titre>" "<réponse
 - Branche `class-recipe` (PR ouverte et fusionnée le 2026-12-25, documents et outils seulement) : `recette-classes.md`, `scripts/film-ability.mts`, essais de chiffres dans
   `balance-skirmish-teams.mts`. Les gradins du 3v3 (essai) sont à part, branche `stands-items`.
 - PR #104 (Ombrelle des deux côtés, portraits adverses) et PR #105 (nouvelle image des liens partagés) : fusionnées et en ligne le 2026-12-27.
-- **Assets** : CDN de production à jour (2026-12-25, 299 fichiers ; images et vidéo de l'interface ajoutées le 2026-12-27) ; bucket de développement au 2026-12-24
-  (`npm run assets:push` à passer pour les nouveaux sons).
+- **Assets** : CDN de production à jour (2026-12-25, 299 fichiers ; images et vidéo de l'interface ajoutées le 2026-12-27) ; bucket de développement à jour (2026-12-28).
 - Serveurs de dev : `npm run dev:server` (2567) et `npm run dev:client` (5173). Labo des sorts :
   `http://localhost:5173/animation-lab.html`.
 - Tests : serveur 379, client 194, shared 42 (`npm test -w packages/<paquet>`).
@@ -38,6 +37,7 @@ Quand un retour est en ligne dans le jeu : `retours.py done "<titre>" "<réponse
 | Fabriquer un personnage (image, modèle, arme, poses) | `recette-personnages.md` |
 | Fabriquer une classe jouable (compétences, bots, effets, équilibrage) | `recette-classes.md` |
 | Illustrations peintes (méthode, prompt) | `illustrations.md` |
+| Textes publics : dev blog, itch.io, Discord | `communication.md` |
 | DA des sorts (méthode, briques, vidéos Candellum et PoE2) | `direction-artistique-sorts.md` |
 | DA des personnages, planches dans `~/devProject/tripo-out/` | `direction-artistique.md` |
 | Mise en ligne, assets, mesure des performances 3v3 contre 8v8 | `deploy/README.md` |
@@ -64,6 +64,9 @@ Quand un retour est en ligne dans le jeu : `retours.py done "<titre>" "<réponse
   l'Arcaniste : bouton, annonce d'élimination, récapitulatif de mort. Source : `~/devProject/tripo-out/interface-3v3/icones-2026-12-28/`. La première version, sombre, a été refusée.
 - **Dev blog itch.io** (2026-12-28) : article sur la refonte de l'arène et captures sans HUD dans `~/devProject/arena-community-manager/2026-12-28/`,
   à coller par le concepteur.
+- **Page itch.io** (2026-12-28) : nouvelles images, GIF, description 3v3 et page de lancement (`twilight-rift-itch.zip`) dans
+  `~/devProject/arena-community-manager/2026-12-28/itch-page/` ; à mettre en ligne par le concepteur. Le cadre de jeu fait 960 × 540 et
+  itch.io n'y réduit pas l'image de fond.
 
 - **Lobby fluide** (PR #110, en ligne) : l'arène du 3v3 ne se prépare plus derrière le lobby (gel de 2 à 8 s après le choix
   d'une classe) mais sur l'écran de chargement ; ses fichiers se téléchargent pendant le lobby. Personnages 3D allégés d'eux-mêmes si
