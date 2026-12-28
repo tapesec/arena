@@ -1,7 +1,8 @@
+import type { Client } from "@colyseus/sdk";
 import { create } from "zustand";
 import type { Wounds } from "./game/wounds";
 import { currentLanguage, setLanguage as applyLanguage, type Language } from "./i18n";
-import { clampSkill, cleanName, defaultPlayerName, getClass, isSkirmishClass, isSkirmishDifficulty, nextSkill, skirmishClass, type SkirmishDifficulty, type ClassDef, type ClassId, type EffectKind, type MatchPhase, type MatchSummary, type PartyPlace, type RelativePosition, type XpEvent } from "@arena/shared";
+import { clampSkill, cleanName, defaultPlayerName, getClass, isSkirmishClass, isSkirmishDifficulty, nextSkill, skirmishClass, type SkirmishDifficulty, type ClassDef, type ClassId, type EffectKind, type MatchPhase, type MatchSummary, type PartyAnnounce, type PartyPlace, type RelativePosition, type XpEvent } from "@arena/shared";
 import { partyInAddress, showPartyInAddress } from "./party";
 import { readItem, writeItem } from "./storage";
 
@@ -9,7 +10,7 @@ import { readItem, writeItem } from "./storage";
 // et uniquement quand elles changent, jamais à chaque frame.
 // replaced : un bot a pris la place du joueur, qui n'avait pas fini de charger au début du combat.
 // elsewhere: another tab took this place in it. lost: connection lost in
-// the lobby of a private room.
+// a private room (lobby or match).
 export type ConnectionStatus = "connecting" | "connected" | "error" | "replaced" | "elsewhere" | "lost";
 
 export interface CastFrame {
@@ -103,11 +104,17 @@ export interface PartyFrame {
   members: PartyMemberFrame[];
   // One decides here: starts the match, sets the level of the bots.
   leading: boolean;
+  // Its announcement on Discord.
+  announce: PartyAnnounce;
+  // One is its host (leading: or stands in for them), the only one who may ask for it.
+  hosting: boolean;
   // Matches won by the Dawn and by the Dusk since the room opened.
   wins: [number, number];
   // The match still being played while the next one is prepared.
   running: { round: number; wins: [number, number] } | null;
 }
+
+export type MatchSeat = Parameters<Client["consumeSeatReservation"]>[0];
 
 export interface MatchFrame {
   // Private room (absent: public match).
@@ -119,6 +126,8 @@ export interface MatchFrame {
   // Its camp (0: Dawn, 1: Dusk): that of its team.
   camp: number;
   winner: number;
+  // Private room, come during the match: one takes the place of a bot at the next round, and watches meanwhile.
+  entering?: { classId: string };
   // 3v3 format: players of each team in the lobby, and the rounds.
   humans?: [number, number];
   round?: RoundFrame;
@@ -170,6 +179,10 @@ export interface GameActions {
   setReady: (ready: boolean) => void;
   // Private room, for the one who leads it: start the match.
   launch: () => void;
+  // Private room, for its host: announce it on Discord, or not any more.
+  announce: (on: boolean) => void;
+  // Private room: go into the match being played, in the place of a bot.
+  enterMatch: () => void;
   // Private room: ask a player of the other camp to trade places (null: never mind), and answer such a request.
   askSwap: (memberId: string | null) => void;
   answerSwap: (memberId: string, accept: boolean) => void;
@@ -228,6 +241,9 @@ interface HudState {
   // Private room: its code, from the link that opened the page or once in it (null: public match), and joining one.
   party: string | null;
   joinParty: (code: string) => void;
+  // Private room: from its lobby into the match being played, with the seat held there (null: the lobby).
+  matchSeat: MatchSeat | null;
+  enterMatch: (seat: MatchSeat) => void;
   // Experience, kept by the browser for now (no account yet): the total, and what the match that just ended brought.
   xp: number;
   xpGain: XpEvent | null;
@@ -392,14 +408,20 @@ export const useHudStore = create<HudState>((set) => ({
     set((s) => {
       skirmishMatch = "open";
       if (s.party) showPartyInAddress(null);
-      return { ...freshGame, party: null, inGame: true, gameKey: s.gameKey + 1 };
+      return { ...freshGame, party: null, matchSeat: null, inGame: true, gameKey: s.gameKey + 1 };
     }),
   party: partyInAddress(),
   joinParty: (code) =>
     set((s) => {
       skirmishMatch = "open";
       showPartyInAddress(code);
-      return { ...freshGame, party: code, inGame: true, gameKey: s.gameKey + 1 };
+      return { ...freshGame, party: code, matchSeat: null, inGame: true, gameKey: s.gameKey + 1 };
+    }),
+  matchSeat: null,
+  enterMatch: (matchSeat) =>
+    set((s) => {
+      skirmishMatch = "open";
+      return { ...freshGame, matchSeat, gameKey: s.gameKey + 1 };
     }),
   gameKey: 0,
   playerName: initialPlayerName(),
@@ -417,14 +439,15 @@ export const useHudStore = create<HudState>((set) => ({
   leaveGame: () =>
     set((s) => {
       if (s.party) showPartyInAddress(null);
-      return { ...freshGame, party: null, inGame: false, skirmishSkill: settledSkill(s.skirmishDifficulty) };
+      return { ...freshGame, party: null, matchSeat: null, inGame: false, skirmishSkill: settledSkill(s.skirmishDifficulty) };
     }),
   // Remplacé par un bot : plus de partie (la musique revient à celle des menus).
   setStatus: (status, error) => set(status === "replaced" || status === "elsewhere" || status === "lost" ? { status, error: null, match: null } : { status, error: error ?? null }),
   setMatch: (match, teammates) =>
     set((s) => {
       // A 3v3 match has begun (past the lobby): left before its end, it will count as a defeat.
-      if (skirmishMatch === "open" && (match.phase === "loading" || match.phase === "preparation" || match.phase === "fighting")) {
+      // (Not while one only watches it, waiting to come in.)
+      if (skirmishMatch === "open" && !match.entering && (match.phase === "loading" || match.phase === "preparation" || match.phase === "fighting")) {
         writeItem(PENDING_STORAGE_KEY, "1");
         skirmishMatch = "marked";
       }

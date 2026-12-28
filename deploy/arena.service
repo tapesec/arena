@@ -17,6 +17,8 @@ Environment=PORT=2567
 # Événements de jeu pour l'observabilité (packages/server/src/telemetry.ts), envoyés à CloudWatch par l'agent.
 Environment=TELEMETRY_FILE=/var/log/arena/events.log
 LogsDirectory=arena
+# Secrets (address of the Discord webhook), written by install.sh from SSM. Optional.
+EnvironmentFile=-/etc/arena/secrets.env
 ExecStart=/usr/bin/node-22 /opt/arena/current/node_modules/tsx/dist/cli.mjs src/start.ts
 Restart=always
 RestartSec=2

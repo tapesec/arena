@@ -55,6 +55,10 @@ Quand un retour est en ligne dans le jeu : `retours.py done "<titre>" "<réponse
   être suspendu par le navigateur : pas de signal.
 - Une mise en ligne coupe les salons ouverts et oublie leur score ; le même lien les rouvre.
 - **Icône** : le « W » est remplacé par le soleil et la lune du serveur Discord, simplifiés pour l'onglet (`favicon.svg`), tels quels sur téléphone.
+- **Entrer en cours de partie** (branche `join-running-match`) : à la place d'un bot, à la manche suivante (`entrants`, `seatEntrants` dans `SkirmishRoom.ts`,
+  `EnteringBand.tsx`). Le mode « je regarde en attendant » (caméra libre sans personnage) est la base des spectateurs (étape 4).
+- **Annonce sur Discord** (même branche) : construite, mais le webhook de `pvp-meetups` et le paramètre SSM `/arena/discord/rooms-webhook` restent à créer
+  (`deploy/README.md`) ; sans eux, le bouton n'apparaît pas.
 - Retour Discord « Add private lobbies » : à marquer « Done » une fois en ligne, réponse à montrer au concepteur d'abord.
 
 ## 8v8 et tutoriel retirés (2026-12-28, branche `remove-8v8`)

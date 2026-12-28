@@ -62,6 +62,18 @@ mv /etc/nginx/arena/origin.pem.new /etc/nginx/arena/origin.pem
 mv /etc/nginx/arena/origin.key.new /etc/nginx/arena/origin.key
 umask 022
 
+echo "== Webhook Discord des salons (facultatif : /arena/discord/rooms-webhook)"
+install -d -m 700 /etc/arena
+REASON=$(mktemp)
+if WEBHOOK=$(param /arena/discord/rooms-webhook 2>"$REASON"); then
+  (umask 077; printf 'DISCORD_ROOMS_WEBHOOK=%s\n' "$WEBHOOK" > /etc/arena/secrets.env)
+else
+  echo "Pas d'annonces sur Discord : $(grep -oE '\([A-Za-z]+\)' "$REASON" | head -n 1 || echo "paramètre illisible")"
+  rm -f /etc/arena/secrets.env
+fi
+rm -f "$REASON"
+unset WEBHOOK
+
 echo "== Certificat client de Cloudflare (Authenticated Origin Pulls)"
 openssl x509 -noout -in "$RELEASE_DIR/origin-pull.pem" || { echo "origin-pull.pem absent ou invalide"; exit 1; }
 install -m 644 "$RELEASE_DIR/origin-pull.pem" /etc/nginx/arena/origin-pull.pem

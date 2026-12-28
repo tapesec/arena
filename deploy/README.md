@@ -34,7 +34,7 @@ Journaux : `journalctl -u dnf-automatic -u arena-maintenance` (Session Manager).
 ## Observabilité
 
 Le serveur écrit ses événements de jeu (`packages/server/src/telemetry.ts`) dans `/var/log/arena/events.log`, une ligne
-JSON par événement : `join` (clic sur « Jouer »), `match_start`, `match_end`, et `snapshot` chaque minute (joueurs connectés et en
+JSON par événement : `join` (clic sur « Jouer »), `match_start`, `match_end`, `enter_match` (salon privé : à la place d'un bot en cours de partie), et `snapshot` chaque minute (joueurs connectés et en
 partie). **`player_result` n'est pas écrit** par le 3v3. Les tableaux et la métrique `ActivePlayers`
 qui le lisent restent vides, et `npm run retention` ne voit pas les parties finies. Ni IP, ni pseudo : la famille de navigateur et, pour mesurer le retour des joueurs, un
 identifiant tiré au hasard dans le navigateur (voir `visitorOf` dans `telemetry.ts`).
@@ -90,6 +90,13 @@ aws ssm put-parameter --profile lionnel-perso --region eu-west-3 --type SecureSt
 ```
 
 puis supprimer les deux fichiers du poste.
+
+### Webhook Discord des salons privés (facultatif)
+
+L'hôte d'un salon privé peut l'annoncer dans `pvp-meetups` (`packages/server/src/announcements.ts`). L'adresse du webhook de ce salon est un
+**secret** : qui l'a peut écrire dans le salon. Elle est dans le paramètre SSM chiffré `/arena/discord/rooms-webhook`, lu à chaque déploiement
+et remis au service par `/etc/arena/secrets.env`. Sans ce paramètre, le bouton n'apparaît pas. Pour changer d'adresse : supprimer le webhook dans
+Discord, en créer un autre, remplacer le paramètre, redéployer.
 
 ### Jetons d'API Cloudflare
 

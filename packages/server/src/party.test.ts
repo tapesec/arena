@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { PARTY_GRACE, cleanPartyCode, newPartyCode } from "@arena/shared";
+import { announcements } from "./announcements";
 import { openParty } from "./party";
 import { PartyRoom, SkirmishRoom } from "./SkirmishRoom";
 
@@ -316,4 +317,159 @@ test("a party whose last players closed their tab is forgotten too, even if noth
   party.leave(token(1), "s", true, 0);
   assert.equal(openParty(code, 20 * 60_000), party);
   assert.notEqual(openParty(code, 3 * 3_600_000), party);
+});
+
+// A match under way with P1 (Dawn), and the lobby of the next one, whose players can go into it.
+function runningMatch() {
+  const code = newPartyCode();
+  const match = openRoom(code);
+  const host = match.join(1);
+  match.room.messages.launch(host);
+  match.room.messages.loadProgress(host, { progress: 100 });
+  match.step(60, () => match.state.phase === "fighting");
+  const party = openParty(code);
+  party.match!.reserve = async (options) => ({ options }) as never;
+  const lobby = openRoom(code, 2);
+  // Goes from the lobby to the match, as the client does: out of the lobby, then into the match.
+  const enter = async (client: any, n: number) => {
+    await lobby.room.messages.enterMatch(client);
+    assert.ok(client.received.includes("matchSeat"));
+    lobby.leave(client);
+    assert.ok(openParty(code).members.has(token(n)));
+    return match.join(n);
+  };
+  // Ends the round being played: `loser` falls.
+  const endRound = (loser: number) => {
+    match.state.players.forEach((p: any) => p.team === loser && (p.hp = 0));
+    const round = match.state.round;
+    match.step(60, () => match.state.phase === "ended" || (match.state.round > round && match.state.phase === "fighting"));
+  };
+  const team = (t: number) => [...match.state.players.entries()].filter(([, p]: any) => p.team === t);
+  return { match, lobby, host, party, enter, endRound, team };
+}
+
+test("a match under way: who comes takes the place of a bot when the next round begins, with their camp and class", async () => {
+  const { match, lobby, party, enter, endRound, team } = runningMatch();
+  const late = lobby.join(2);
+  lobby.room.messages.selectClass(late, { classId: "arcaniste" });
+  const camp = lobby.state.players.get(late.sessionId).team;
+  assert.equal(camp, 1);
+  const entrant = await enter(late, 2);
+  const id = entrant.sessionId;
+  assert.equal(match.state.players.has(id), false);
+  assert.deepEqual({ ...match.state.entrants.get(id).toJSON() }, { name: "P2", team: 1, classId: "arcaniste" });
+  assert.equal(party.members.size, 2);
+  match.room.messages.loadProgress(entrant, { progress: 100 });
+  // Commands sent meanwhile do nothing.
+  match.room.messages.cast(entrant, { abilityId: "firebolt" });
+  match.room.messages.input(entrant, { up: true, seq: 1 });
+  match.step(1);
+  assert.equal(match.state.players.has(id), false);
+  endRound(0);
+  const player = match.state.players.get(id);
+  assert.equal(match.state.entrants.size, 0);
+  assert.deepEqual([player.name, player.team, player.classId, player.isBot], ["P2", 1, "arcaniste", false]);
+  assert.ok(player.hp > 0 && player.hp === player.maxHp);
+  assert.deepEqual([team(0).length, team(1).length], [3, 3]);
+  assert.equal(match.room.combat.players.size, 6);
+  assert.equal(match.room.bots.length, 4);
+  // Left on purpose: a bot takes over, the place is free again.
+  match.leave(entrant);
+  assert.equal(player.isBot, true);
+  assert.equal(match.room.bots.length, 5);
+  assert.equal(party.members.size, 1);
+});
+
+test("a match under way: who has not loaded the arena yet waits for another round", async () => {
+  const { match, lobby, enter, endRound } = runningMatch();
+  const entrant = await enter(lobby.join(2), 2);
+  match.room.messages.loadProgress(entrant, { progress: 60 });
+  endRound(0);
+  assert.equal(match.state.players.has(entrant.sessionId), false);
+  match.room.messages.loadProgress(entrant, { progress: 100 });
+  endRound(1);
+  assert.equal(match.state.players.has(entrant.sessionId), true);
+});
+
+test("a match under way: five come in, every bot gives way, and a team never has more than three", async () => {
+  const { match, lobby, enter, endRound, team } = runningMatch();
+  const inLobby = [2, 3, 4, 5, 6].map((n) => [n, lobby.join(n)] as const);
+  for (const [n, client] of inLobby) match.room.messages.loadProgress(await enter(client, n), { progress: 100 });
+  assert.equal(match.state.entrants.size, 5);
+  endRound(0);
+  assert.equal(match.state.entrants.size, 0);
+  assert.equal(match.room.bots.length, 0);
+  for (const camp of [0, 1]) assert.deepEqual(team(camp).map(([, p]: any) => p.isBot), [false, false, false]);
+});
+
+test("a match under way: one who lost the connection comes back into it, and the same tab never plays twice", async () => {
+  const { match, lobby, host, party, enter, endRound } = runningMatch();
+  match.leave(host, LOST);
+  assert.equal(match.room.bots.length, 6);
+  const back = await enter(lobby.join(1), 1);
+  match.room.messages.loadProgress(back, { progress: 100 });
+  endRound(0);
+  assert.equal(match.state.players.get(back.sessionId).isBot, false);
+  assert.equal(party.members.size, 1);
+  // Again, from another tab opened with the same secret, while the first one still plays.
+  const twice = match.join(1);
+  assert.ok(back.received.includes("elsewhere"));
+  assert.equal(match.state.entrants.size, 1);
+  assert.equal([...match.state.players.values()].filter((p: any) => !p.isBot).length, 0);
+  assert.equal(party.members.size, 1);
+  assert.ok(twice);
+});
+
+test("a match under way: a stranger, or a public match, takes no one", async () => {
+  const { match } = runningMatch();
+  assert.throws(() => match.join(9), /started/);
+  const open = openRoom();
+  open.room.messages.ready(open.join(1), { ready: true });
+  assert.throws(() => open.join(2), /started/);
+});
+
+test("a match that ends before the next round: who waited keeps their place in the room", async () => {
+  const { match, lobby, party, enter, endRound } = runningMatch();
+  endRound(1);
+  const entrant = await enter(lobby.join(2), 2);
+  endRound(1);
+  assert.equal(match.state.phase, "ended");
+  assert.ok(entrant.received.includes("xp") === false);
+  match.leave(entrant);
+  assert.equal(party.members.size, 2);
+});
+
+test("page reloaded while the match loads, in a team of three players: their old place is free at once", () => {
+  const code = newPartyCode();
+  const { room, state, join } = openRoom(code);
+  const clients = [1, 2, 3, 4, 5, 6].map(join);
+  room.messages.launch(clients[0]);
+  // The old connection only closes later.
+  clients[2].leave = () => {};
+  const back = join(3);
+  assert.equal(state.entrants.has(back.sessionId), true);
+  assert.equal(state.players.size, 6);
+  assert.equal([...state.players.values()].filter((p: any) => p.isBot).length, 1);
+  assert.equal(state.loading.size, 6);
+});
+
+test("only the host may have the room announced, not who stands in for them", () => {
+  const { match, lobby, host, party } = runningMatch();
+  const guest = lobby.join(2);
+  assert.equal(party.leader()?.name, "P2");
+  assert.equal(lobby.state.partyHost, "m1");
+  const asked: string[] = [];
+  const { open, close } = announcements;
+  announcements.open = () => void asked.push("open");
+  announcements.close = async () => void asked.push("close");
+  try {
+    lobby.room.messages.announce(guest, { on: true });
+    lobby.room.messages.announce(guest, { on: false });
+    assert.deepEqual(asked, []);
+    match.leave(host);
+    lobby.room.messages.announce(guest, { on: true });
+    assert.deepEqual(asked, ["open"]);
+  } finally {
+    Object.assign(announcements, { open, close });
+  }
 });

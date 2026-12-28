@@ -1,4 +1,4 @@
-import { CloseCode, Room, ServerError, type AuthContext, type Client, type RoomException, type RoomMethodName } from "colyseus";
+import { CloseCode, Room, ServerError, matchMaker, type AuthContext, type Client, type RoomException, type RoomMethodName } from "colyseus";
 import { StateView } from "@colyseus/schema";
 import {
   LOADING_DURATION,
@@ -41,6 +41,7 @@ import { isCaster } from "./bots/BotBrain";
 import { SKIRMISH_BOT_LEVELS, createSkirmishBrain, skirmishBotLevel, type SkirmishBot } from "./bots/skirmishBots";
 import { CombatMeter, readTeam, type Fighter } from "./bots/skirmishReading";
 import { Pathfinder } from "./bots/Pathfinder";
+import { announcements } from "./announcements";
 import { CombatSystem } from "./CombatSystem";
 import { Summons } from "./combat/Summons";
 import { syncWalls } from "./combat/walls";
@@ -49,7 +50,7 @@ import { claimName, nameKey, randomName } from "./names";
 import { PARTY_PLACES, cleanToken, openParty, type Member, type Party } from "./party";
 import { PlayerRuntime, initVitals } from "./PlayerRuntime";
 import { envNumber } from "./settings";
-import { ArenaState, LoadingState, PartyMemberState, PlayerState } from "./state";
+import { ArenaState, EntrantState, LoadingState, PartyMemberState, PlayerState } from "./state";
 import { browserFamily, telemetry, trackRoom, untrackRoom, visitorOf } from "./telemetry";
 
 const IS_DEV = process.env.NODE_ENV !== "production";
@@ -64,6 +65,8 @@ const SWAP_ASKED_MS = 20_000;
 const SWAP_REFUSED_MS = 10_000;
 // A finished match closes its room after this delay if the players have not left by themselves.
 const ENDED_ROOM_LIFETIME_MS = 2 * 60 * 1000;
+// A seat held by Colyseus and not taken is lost after this delay (its default).
+const SEAT_SECONDS = 15;
 const TEAMS = [0, 1] as const;
 // Refusal while a room is being opened: answered over HTTP, so an HTTP status (Colyseus fails on any other).
 const REFUSED = 409;
@@ -132,6 +135,8 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
   private partySkill: number = SKIRMISH_SKILL.start;
   // Requests to trade places, by the number of the member who asks.
   private swaps = new Map<string, { to: string; until: number }>();
+  // Members on their way from this lobby to the match being played: they keep their place in the party.
+  private entering = new Set<string>();
   // And the refusals just received.
   private refusals = new Map<string, { by: string; until: number }>();
 
@@ -232,6 +237,31 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
       else this.refusals.set(other.id, { by: self.id, until: this.elapsedMs + SWAP_REFUSED_MS });
       this.syncParty();
     },
+    // Private room: its host (not who stands in for them) has it announced on Discord, or takes the announcement away.
+    announce: (client: Client, message: unknown) => {
+      if (!this.party || this.phase !== "classSelect" || this.party.host !== this.memberOf(client)) return;
+      if ((message as { on?: unknown } | null)?.on === true) announcements.open(this.party);
+      else void announcements.close(this.party);
+      this.syncParty();
+    },
+    // Private room: go into the match being played, in the place of a bot, with the camp and the class picked here.
+    enterMatch: async (client: Client) => {
+      const id = client.sessionId;
+      const member = this.memberOf(client);
+      const match = this.party?.match;
+      if (!member || !match || this.phase !== "classSelect" || this.entering.has(id)) return;
+      this.entering.add(id);
+      this.updatePartyLobby();
+      try {
+        const seat = await match.reserve({ code: this.party!.code, token: member.token, name: member.name, skill: this.skills.get(id) });
+        client.send("matchSeat", seat);
+        // (Still here after the seat has expired: they may ask again.)
+        this.clock.setTimeout(() => this.entering.delete(id), SEAT_SECONDS * 1000);
+      } catch {
+        // The match has just ended: the lobby says so.
+        this.entering.delete(id);
+      }
+    },
     forceStart: () => {
       if (IS_DEV && this.phase === "classSelect") this.startLoading();
     },
@@ -264,7 +294,7 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
   // code, token: of the player who opens a private room.
   onCreate(options?: { code?: unknown; token?: unknown }) {
     if (this.isPrivate) this.joinParty(options?.code, options?.token);
-    trackRoom(this.roomId, () => ({ humans: this.humans(), inMatch: this.inMatch }));
+    trackRoom(this.roomId, () => ({ humans: this.humans() + this.state.entrants.size, inMatch: this.inMatch }));
     this.state.phaseTimeLeft = LOBBY_SECONDS;
     for (const team of TEAMS) for (let i = 0; i < SKIRMISH_TEAM_SIZE; i++) this.addBot(team);
     this.assignBotClasses();
@@ -362,6 +392,8 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
     }
     for (const id of [...state.partyMembers.keys()]) if (!shown.has(id)) state.partyMembers.delete(id);
     [state.partyWins0, state.partyWins1] = party.wins;
+    state.partyAnnounce = announcements.stateOf(party);
+    state.partyHost = party.host?.id ?? "";
     const running = party.match?.score();
     state.partyRound = running ? Math.max(1, running.round) : 0;
     state.partyRoundWins0 = running?.wins0 ?? 0;
@@ -382,8 +414,7 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
   }
 
   onJoin(client: Client, options?: { name?: unknown; skill?: unknown; code?: unknown; token?: unknown }) {
-    // A seat reserved just before the room was locked: the match has started without this player.
-    if (this.phase !== "classSelect") throw new ServerError(4000, "started");
+    if (this.phase !== "classSelect") return this.receiveEntrant(client, options);
     const token = this.party ? this.admit(options) : null;
     const known = token ? this.party?.members.get(token) : undefined;
     const botOf = (camp: number) => [...this.state.players.entries()].find(([, p]) => p.isBot && p.team === camp);
@@ -417,6 +448,58 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
     telemetry("join", { room: this.roomId, mode: "3v3", private: !!this.party, ...(this.browsers.get(client.sessionId) ?? browserFamily(undefined)) });
   }
 
+  // The match is on. In a private room, a member takes the place of a bot when the next round begins, once their arena is
+  // loaded (see seatEntrants); until then, they watch.
+  private receiveEntrant(client: Client, options?: { skill?: unknown; code?: unknown; token?: unknown }) {
+    const member = this.party?.members.get(cleanToken(options?.token) ?? "");
+    // (Anyone else: a seat reserved just before the room was locked, the match has started without them.)
+    if (!this.party || !member || member.team < 0 || this.phase === "ended") throw new ServerError(4000, "started");
+    const token = this.admit(options);
+    const waiting = [...this.state.entrants.values()].filter((e) => e.team === member.team).length;
+    if (this.botsOf(member.team).length <= waiting) throw new ServerError(4000, "started");
+    const entrant = new EntrantState();
+    Object.assign(entrant, { name: member.name, team: member.team, classId: member.classId });
+    this.state.entrants.set(client.sessionId, entrant);
+    this.tokens.set(client.sessionId, token);
+    this.party.enter(token, client.sessionId, this.roomId);
+    this.skills.set(client.sessionId, clampSkill(options?.skill));
+    client.view = new StateView();
+  }
+
+  private botsOf(team: number): [string, PlayerState][] {
+    return [...this.state.players.entries()].filter(([, p]) => p.isBot && !p.owner && p.team === team);
+  }
+
+  // A round begins: those who wait, and have loaded the arena, each take the place of a bot of their camp.
+  private seatEntrants() {
+    let seated = false;
+    for (const [id, { name, team, classId }] of [...this.state.entrants]) {
+      if ((this.loadProgress.get(id) ?? 0) < 100) continue;
+      const bots = this.botsOf(team);
+      // The bot of the same class; otherwise the team keeps its Priest and its Arcanist if it can.
+      const bot = bots.find(([, p]) => p.classId === classId) ?? bots.find(([, p]) => p.classId !== "pretre" && p.classId !== "arcaniste") ?? bots[0];
+      if (!bot) continue;
+      const [botId, { colorIndex }] = bot;
+      this.combat.remove(botId);
+      this.bots = this.bots.filter((b) => b.player.id !== botId);
+      this.state.players.delete(botId);
+      this.state.loading.delete(botId);
+      this.state.entrants.delete(id);
+      const player = new PlayerState();
+      const classDef = skirmishClass(isSkirmishClass(classId, team) ? classId : SKIRMISH_CLASSES[0], team);
+      Object.assign(player, { name: claimName(name, [...this.state.players.values()]), colorIndex, team, classId: classDef.id });
+      initVitals(player, classDef);
+      this.state.players.set(id, player);
+      this.combat.add(new PlayerRuntime(id, player, classDef));
+      seated = true;
+      telemetry("enter_match", { room: this.roomId, mode: "3v3", round: this.state.round });
+    }
+    if (!seated) return;
+    // The bots may now face someone, or someone else.
+    for (const bot of this.bots) bot.setLevel(this.botLevel(bot.player.state.team));
+    this.lobbyChanged();
+  }
+
   // Private room: whether this player may take a place; returns their token.
   private admit(options: { code?: unknown; token?: unknown } | undefined): string {
     const party = this.party!;
@@ -425,9 +508,12 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
     if (!token || cleanPartyCode(options?.code) !== party.code) throw new ServerError(4000, "badLink");
     const refusal = party.refusal(token, Date.now());
     if (refusal) throw new ServerError(4000, refusal);
-    // Already in this lobby (page reloaded, second tab): the last one in takes over.
+    // Already in this room (page reloaded, second tab): the last one in takes over.
     for (const client of this.clients.filter((c) => this.tokens.get(c.sessionId) === token)) {
-      this.dropFromLobby(client.sessionId);
+      if (this.phase === "classSelect") this.dropFromLobby(client.sessionId);
+      else if (this.phase === "loading") this.dropFromLoading(client.sessionId);
+      else this.handToBot(client.sessionId);
+      this.state.entrants.delete(client.sessionId);
       this.tokens.delete(client.sessionId);
       party.leave(token, client.sessionId, true, Date.now());
       client.send("elsewhere");
@@ -444,6 +530,15 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
     this.addBot(player.team);
   }
 
+  // The same on the loading screen: the bot keeps the class.
+  private dropFromLoading(id: string) {
+    const player = this.state.players.get(id);
+    if (!player) return;
+    this.state.players.delete(id);
+    this.state.loading.delete(id);
+    this.addLoadingEntry(this.addBot(player.team, player.classId as ClassId));
+  }
+
   onLeave(client: Client, code?: number) {
     const id = client.sessionId;
     const token = this.tokens.get(id);
@@ -451,9 +546,11 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
     if (token) {
       // Leaving on purpose frees the place at once. Not from the end screen ("Play again" goes through there), nor after
       // too long a loading.
-      const keep = code !== CloseCode.CONSENTED || this.phase === "ended" || this.replacedByBot.has(id);
+      const keep = code !== CloseCode.CONSENTED || this.phase === "ended" || this.replacedByBot.has(id) || this.entering.has(id);
       this.party?.leave(token, id, keep, Date.now());
     }
+    this.entering.delete(id);
+    this.state.entrants.delete(id);
     this.loadProgress.delete(id);
     this.browsers.delete(id);
     this.skills.delete(id);
@@ -464,11 +561,10 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
     if (this.inMatch) {
       // During the match, a bot takes over the character: a team does not play a round short of a fighter.
       this.handToBot(id);
+    } else if (this.phase === "loading") {
+      this.dropFromLoading(id);
     } else if (this.phase !== "ended") {
-      this.state.players.delete(id);
-      this.state.loading.delete(id);
-      const bot = this.addBot(player.team, this.phase === "loading" ? (player.classId as ClassId) : undefined);
-      if (this.phase === "loading") this.addLoadingEntry(bot);
+      this.dropFromLobby(id);
     }
     this.lobbyChanged();
     this.startIfAllReady();
@@ -573,7 +669,11 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
       const leader = this.clients.find((c) => this.leads(c));
       this.partySkill = (leader && this.skills.get(leader.sessionId)) ?? SKIRMISH_SKILL.start;
       this.party.lobbyId = null;
-      this.party.match = { roomId: this.roomId, score: () => ({ round: this.state.round, wins0: this.state.wins0, wins1: this.state.wins1 }) };
+      this.party.match = {
+        roomId: this.roomId,
+        score: () => ({ round: this.state.round, wins0: this.state.wins0, wins1: this.state.wins1 }),
+        reserve: (options) => matchMaker.reserveSeatFor({ roomId: this.roomId, name: this.roomName, processId: matchMaker.processId } as Parameters<typeof matchMaker.reserveSeatFor>[0], options),
+      };
     }
     this.state.phase = "loading";
     this.state.phaseTimeLeft = LOADING_SECONDS;
@@ -599,8 +699,6 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
 
   private startMatch() {
     this.matchStartedAt = this.elapsedMs;
-    this.humansAtStart = this.humans();
-    telemetry("match_start", { room: this.roomId, mode: "3v3", private: !!this.party, humans: this.humansAtStart, bots: this.state.players.size - this.humansAtStart });
     this.pathfinder = new Pathfinder();
     this.state.players.forEach((player, id) => {
       const classDef = skirmishClass(isSkirmishClass(player.classId, player.team) ? player.classId : SKIRMISH_CLASSES[0], player.team);
@@ -611,6 +709,9 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
       if (player.isBot) this.bots.push(this.botBrain(runtime));
     });
     this.beginRound();
+    // (After it: some may have come in while the others were loading.)
+    this.humansAtStart = this.humans();
+    telemetry("match_start", { room: this.roomId, mode: "3v3", private: !!this.party, humans: this.humansAtStart, bots: this.state.players.size - this.humansAtStart });
   }
 
   private botBrain(runtime: PlayerRuntime): SkirmishBot {
@@ -645,6 +746,7 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
     state.round++;
     state.roundWinner = ROUND_RUNNING;
     state.roundBest = "";
+    this.seatEntrants();
     this.statsBefore = new Map([...this.combat.players.values()].map((p) => [p.id, { ...p.stats }]));
     state.phase = "preparation";
     state.shrinkRadius = 0;
@@ -909,9 +1011,9 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
     for (const client of this.clients) {
       const self = this.state.players.get(client.sessionId);
       const view = client.view;
-      if (!self || !view) continue;
+      if (!view || (lobby && !self)) continue;
       this.state.players.forEach((p) => {
-        const shown = !lobby || p.team === self.team;
+        const shown = !lobby || p.team === self?.team;
         if (shown && !view.has(p)) view.add(p);
         else if (!shown && view.has(p)) view.remove(p);
       });

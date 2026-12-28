@@ -12,12 +12,14 @@ import { RoundBanner } from "../RoundBanner";
 import { TouchActionPad } from "../TouchActionPad";
 import { Afflictions, Buffs, SelfCastBar } from "../UnitFrames";
 import { DeathBand } from "./DeathBand";
+import { EnteringBand } from "./EnteringBand";
 import { formatNumber } from "./format";
 import { Portrait } from "./Portrait";
 
 export function SkirmishHud() {
   const camp = useHudStore((s) => s.match?.camp ?? 0);
   const fallen = useHudStore((s) => !!s.self && s.self.hp <= 0);
+  const entering = useHudStore((s) => s.match?.entering);
   // On <html>: what is not inside this layer (sound, ping, joystick) follows too.
   useEffect(() => {
     document.documentElement.classList.add("skirmish");
@@ -33,8 +35,8 @@ export function SkirmishHud() {
       <KillBoard />
       <FlashMessage />
       <HintMessage />
-      {fallen ? <DeathBand camp={camp} /> : <Fighters camp={camp} />}
-      {IS_TOUCH && !fallen && <TouchActionPad />}
+      {entering ? <EnteringBand classId={entering.classId} camp={camp} /> : fallen ? <DeathBand camp={camp} /> : <Fighters camp={camp} />}
+      {IS_TOUCH && !fallen && !entering && <TouchActionPad />}
     </div>
   );
 }

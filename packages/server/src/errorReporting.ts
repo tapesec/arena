@@ -11,6 +11,14 @@ const DSN = "https://eb21ea45aed8a997c800687c8b824f01@o235698.ingest.us.sentry.i
 // Empreinte du commit déployé, écrite par la CI (voir .github/workflows/deploy.yml).
 const RELEASE_FILE = new URL("../release.txt", import.meta.url);
 
+// What never leaves with an error. The requests the server makes are not noted either: the address of the Discord webhook
+// (see announcements.ts) is a secret.
+export const PRIVACY = {
+  dataCollection: { userInfo: false, cookies: false, httpHeaders: false, httpBodies: [], urlQueryParams: false },
+  integrations: [Sentry.nativeNodeFetchIntegration({ breadcrumbs: false })],
+  beforeBreadcrumb: (crumb) => (crumb.category === "http" || crumb.category === "fetch" ? null : crumb),
+} satisfies Sentry.NodeOptions;
+
 let started = false;
 
 export function startErrorReporting() {
@@ -24,12 +32,7 @@ export function startErrorReporting() {
     release = undefined;
   }
   if (!release) return;
-  Sentry.init({
-    dsn: DSN,
-    release,
-    environment: "production",
-    dataCollection: { userInfo: false, cookies: false, httpHeaders: false, httpBodies: [], urlQueryParams: false },
-  });
+  Sentry.init({ ...PRIVACY, dsn: DSN, release, environment: "production" });
   started = true;
 }
 

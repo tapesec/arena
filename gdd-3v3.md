@@ -148,8 +148,15 @@ d'une partie à l'autre. Code : `packages/server/src/party.ts` (membres, hôte, 
 - **Trois membres au plus par camp**, en comptant ceux qui sont encore au combat : chacun retrouve son camp à la partie suivante.
 - **Au lancement**, un cor de guerre sonne et, pour qui est sur un autre onglet, l'onglet l'appelle jusqu'à son retour : titre changé, icône rouge qui clignote.
 - **Rejouer** ramène au même salon, avec le même camp et la même classe.
-- **Partie en cours** : qui arrive attend dans la salle d'attente de la partie suivante, où le score des manches s'affiche. On ne la lance pas
-  avant la fin de la partie en cours.
+- **Partie en cours** (2026-12-28) : qui arrive passe par la salle d'attente, où le score des manches s'affiche, choisit son camp et sa classe,
+  puis « Entrer ». Il charge l'arène, regarde le combat avec une caméra libre, et **prend la place d'un bot de son camp au début de la manche
+  suivante**, à neuf (statistiques à zéro). Le bot remplacé est celui de la même classe, sinon l'équipe garde si possible son Prêtre et son
+  Arcaniste. Arène pas encore chargée : à la manche d'après. Partie finie avant : il voit le résultat, puis « Rejouer ». C'est aussi le chemin de retour
+  après une connexion perdue ou une page rechargée. On ne lance pas la partie suivante avant la fin de celle en cours.
+- **Annonce sur Discord** (2026-12-28) : l'hôte, et lui seul, peut annoncer son salon dans `pvp-meetups`, et retirer l'annonce. Le message donne les places
+  prises par camp, l'état de la partie et le lien, **jamais de pseudo** (texte libre). Il se met à jour, perd son lien quand le salon est plein, et disparaît
+  quand le salon se vide, après 3 h, ou à l'arrêt du serveur. Un salon n'est jamais annoncé sans cette demande. Une minute entre deux annonces d'un
+  même salon, cinq salons annoncés à la fois et dix annonces par 10 min pour tout le jeu. Code : `packages/server/src/announcements.ts`.
 - **Score de la soirée** : parties gagnées par chaque camp, dans le tableau des équipes et à la fin de la partie. Oublié 30 min après le départ du dernier, ou au redémarrage du serveur.
 
 ## Manches et victoire
@@ -373,11 +380,10 @@ Décidée le 2026-12-20 (remplace la règle des 500 XP) : chaque joueur a un niv
 
 Dans l'ordre, après les salons par lien (section 1) :
 
-1. **Prendre la place d'un bot en cours de partie**, à la manche suivante ; puis l'**annonce des salons ouverts sur Discord**.
-2. **Liste des salons** avec mot de passe, nombre de joueurs et statut (en attente, plein, en combat avec le score) ; affichée seulement
+1. **Liste des salons** avec mot de passe, nombre de joueurs et statut (en attente, plein, en combat avec le score) ; affichée seulement
    s'il y a des salons ouverts. Un lien d'invitation évite le mot de passe.
-3. **Spectateurs dans les gradins**.
-4. **Chat du salon**, pendant le choix du camp et de la classe.
+2. **Spectateurs dans les gradins**.
+3. **Chat du salon**, pendant le choix du camp et de la classe.
 
 ## Barre, catalogue et artefacts (2026-12-16)
 

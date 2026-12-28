@@ -583,6 +583,11 @@ html.touch .ec-killer { --z: calc(var(--u) * 112); }
 html.touch .ec-killer::after { right: calc(var(--u) * -38); }
 html.touch .ec-blows { gap: calc(var(--u) * 22); }
 
+/* Come during the match (EnteringBand): the same band, in one's own colours. */
+.ec-entering { grid-template-columns: auto; }
+.ec-entering .ec-killer::after { display: none; }
+.ec-entering .ec-killer .ec-title { color: var(--ally-text, #fff); }
+
 /* ---------- End of the match ---------- */
 html.match-over .eclipse > *,
 html.match-over .nameplate,

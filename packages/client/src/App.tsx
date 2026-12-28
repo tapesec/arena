@@ -136,6 +136,7 @@ function Hud() {
   const error = useHudStore((s) => s.error);
   const phase = useHudStore((s) => s.match?.phase);
   const loaded = useHudStore((s) => s.loaded);
+  const entering = useHudStore((s) => !!s.match?.entering);
 
   if (status === "connecting") return <WaitingScreen text={t("connect.server")} />;
   if (status === "error") return <ErrorScreen message={error} />;
@@ -143,6 +144,8 @@ function Hud() {
   if (status === "elsewhere" || status === "lost") return <PartyLeftScreen why={status} />;
   if (!phase) return <WaitingScreen text={t("connect.match")} />;
   if (phase === "classSelect") return <SkirmishLobby />;
+  // Come during the match: the fight goes on behind, seen once the arena is loaded.
+  if (entering && (!loaded || phase === "loading")) return <WaitingScreen text={t("party.entering.loading")} />;
   // Un joueur qui n'a pas fini de charger reste sur l'écran de chargement pendant la préparation.
   if (phase === "loading" || (phase === "preparation" && !loaded)) return <SkirmishLoading />;
 
