@@ -3,7 +3,7 @@
 // over the lobby; the field is at the top of the screen as soon as the keyboard is there, which covers the rest.
 import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type FormEvent, type KeyboardEvent, type PointerEvent } from "react";
 import { flushSync } from "react-dom";
-import { CHAT_MAX_LENGTH, CHAT_PHRASES } from "@arena/shared";
+import { CHAT_MAX_LENGTH, CHAT_PHRASES, cutChat } from "@arena/shared";
 import { audio } from "../../audio/AudioManager";
 import { UI_SOUNDS } from "../../game/commonSounds";
 import { t } from "../../i18n";
@@ -19,6 +19,8 @@ const hold = (event: PointerEvent) => event.preventDefault();
 
 function Line({ line, onName }: { line: ChatLine; onName?: (line: ChatLine) => void }) {
   const name = <b data-side={line.camp}>{line.name}</b>;
+  // (Written from right to left, it does not turn the rest of the line around.)
+  const text = <bdi>{line.phrase ? t(`chat.phrase.${line.phrase}`) : line.text}</bdi>;
   return (
     <>
       {line.team && <span className="lb-chat-team">{t("chat.team")}</span>}
@@ -29,7 +31,7 @@ function Line({ line, onName }: { line: ChatLine; onName?: (line: ChatLine) => v
       ) : (
         name
       )}{" "}
-      {line.phrase ? t(`chat.phrase.${line.phrase}`) : line.text}
+      {text}
     </>
   );
 }
@@ -100,7 +102,7 @@ function Thread({ lines, selfId, onName }: { lines: ChatLine[]; selfId?: string;
 export function LobbyChat({ party, camp }: { party: PartyFrame; camp: number }) {
   const actions = useHudStore((s) => s.actions);
   const all = useHudStore((s) => (s.chatParty === s.party ? s.chat : NONE));
-  const muted = useHudStore((s) => s.chatMuted);
+  const muted = useHudStore((s) => (s.chatParty === s.party ? s.chatMuted : NOBODY));
   const toTeam = useHudStore((s) => s.chatToTeam);
   const seen = useHudStore((s) => s.chatSeen);
   const slow = useHudStore((s) => s.chatSlow);
@@ -145,7 +147,7 @@ export function LobbyChat({ party, camp }: { party: PartyFrame; camp: number }) 
       if (event.key === "Tab") byKeyboard = true;
       if (event.key !== "Enter" || event.repeat || event.isComposing) return;
       const active = document.activeElement;
-      if (active instanceof HTMLInputElement || root.current?.contains(active) || (byKeyboard && active !== document.body)) return;
+      if (active instanceof HTMLInputElement || (active instanceof HTMLButtonElement && root.current?.contains(active)) || (byKeyboard && active !== document.body)) return;
       event.preventDefault();
       input.current?.focus();
     };
@@ -175,6 +177,8 @@ export function LobbyChat({ party, camp }: { party: PartyFrame; camp: number }) 
   };
   const setTeam = (team: boolean) => useHudStore.setState({ chatToTeam: team });
   const onKeyDown = (event: KeyboardEvent) => {
+    // (Choosing among the words an input method proposes.)
+    if (event.nativeEvent.isComposing) return;
     if (event.key === "Escape") {
       event.stopPropagation();
       close();
@@ -203,6 +207,19 @@ export function LobbyChat({ party, camp }: { party: PartyFrame; camp: number }) 
     // (The iPhone leaves the page where it had slid.)
     window.scrollTo(0, 0);
   };
+  // (Android closes the keyboard with its back button and leaves the focus in the field.)
+  useEffect(() => {
+    const view = window.visualViewport;
+    if (!typing || !view) return;
+    const full = view.height;
+    let lowest = full;
+    const resize = () => {
+      lowest = Math.min(lowest, view.height);
+      if (lowest < full * 0.8 && view.height > full * 0.9) input.current?.blur();
+    };
+    view.addEventListener("resize", resize);
+    return () => view.removeEventListener("resize", resize);
+  }, [typing]);
   const askMute = (line: ChatLine) => {
     click();
     setMuting(line);
@@ -226,13 +243,11 @@ export function LobbyChat({ party, camp }: { party: PartyFrame; camp: number }) 
     <input
       ref={input}
       value={draft}
-      // (Cut by the server, in characters: an emoji counts for one there, for several here.)
-      maxLength={CHAT_MAX_LENGTH * 2}
       placeholder={t(IS_TOUCH ? "chat.writeTouch" : "chat.write")}
       aria-label={t("chat.write")}
       autoComplete="off"
       enterKeyHint="send"
-      onChange={(event) => setDraft(event.target.value)}
+      onChange={(event) => setDraft(cutChat(event.target.value))}
       onBlur={IS_TOUCH ? doneTyping : undefined}
     />
   );
@@ -274,7 +289,7 @@ export function LobbyChat({ party, camp }: { party: PartyFrame; camp: number }) 
   const shownAgain = hidden.map((m) => (
     <div key={m.id} className="lb-chat-ask">
       <span>{t("chat.muted", { name: m.name })}</span>
-      <button type="button" onClick={() => (click(), useHudStore.getState().muteChat(m.id, false))}>
+      <button type="button" onClick={() => (click(), useHudStore.getState().muteChat(m.id, false), input.current?.focus())}>
         {t("chat.unmute")}
       </button>
     </div>
@@ -340,7 +355,8 @@ export function LobbyChat({ party, camp }: { party: PartyFrame; camp: number }) 
 
   // (Opened by the focus, closed when it leaves the chat.)
   const leave = (event: FocusEvent) => {
-    if (!event.currentTarget.contains(event.relatedTarget)) close();
+    // (Another window or tab: the field still has the focus here.)
+    if (document.activeElement !== event.target && !event.currentTarget.contains(event.relatedTarget)) close();
   };
   return (
     <div ref={root} className="lb-chat" data-side={camp} onKeyDown={onKeyDown} onFocus={() => setOpen(true)} onBlur={leave}>
@@ -362,3 +378,4 @@ export function LobbyChat({ party, camp }: { party: PartyFrame; camp: number }) 
   );
 }
 const NONE: ChatLine[] = [];
+const NOBODY: string[] = [];

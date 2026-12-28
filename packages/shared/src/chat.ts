@@ -15,6 +15,9 @@ export const CHAT_PHRASES = [
 ] as const;
 export type ChatPhrase = (typeof CHAT_PHRASES)[number]["id"];
 
+// What the field takes: as many characters as the server keeps.
+export const cutChat = (text: string): string => [...text].slice(0, CHAT_MAX_LENGTH).join("");
+
 export interface ChatMessage {
   // Number of the member (see PartyMemberState), their name and camp when they wrote.
   from: string;
@@ -34,21 +37,21 @@ export function cleanChatText(value: unknown): string {
   const text = value
     .slice(0, CHAT_MAX_LENGTH * 8)
     .replace(/\s+/g, " ")
-    .replace(/[\p{Cc}\p{Co}\p{Cs}\u00ad\u061c\u115f\u1160\u180e\u200b\u200c\u200e\u200f\u2028-\u202e\u2060-\u206f\u3164\ufeff\uffa0]/gu, "")
+    .replace(/[\p{Cc}\p{Co}\p{Cs}\u00ad\u061c\u115f\u1160\u180e\u200b\u200c\u200e\u200f\u2028-\u202e\u2060-\u206f\u3164\ufeff\uffa0\u2800\ufff9-\ufffb\u{1d173}-\u{1d17a}]/gu, "")
     .replace(/(\p{M}{2})\p{M}+/gu, "$1")
     .trim();
   const cut = [...text].slice(0, CHAT_MAX_LENGTH).join("").trim();
-  return /[^\s\p{M}\u200d]/u.test(cut) ? cut : "";
+  return /[^\s\p{M}\p{Cf}]/u.test(cut) ? cut : "";
 }
 
 // The commonest insults, French and English, as whole words: enough for a passing temper, not for who wants around it.
-// (Without those that are an everyday word in the other language: "con", "retard", "negro".)
+// (Without those that are also an everyday word or a first name: "con", "retard", "negro", "nique", "tapette", "chink", "Kike".)
 const INSULTS = new Set(
   (
-    "connard connards connasse connasses pute putes salope salopes salaud salauds encule encules enculer batard batards petasse pouffiasse fdp ntm nique niquer " +
-    "tapette tapettes tarlouze tafiole pede pedes gouine gouines negre negres bougnoule bougnoules youpin youpins bicot bicots trouduc " +
-    "fuck fucks fucker fuckers fucking fucked motherfucker motherfuckers bitch bitches cunt cunts asshole assholes faggot faggots fag fags nigger niggers nigga niggas " +
-    "whore whores slut sluts retarded tranny trannies kike kikes chink chinks wanker wankers twat twats kys rapist"
+    "connard connards connasse connasses pute putes salope salopes salaud salauds encule encules enculer batard batards petasse pouffiasse fdp ntm " +
+    "tarlouze tafiole pede pedes gouine gouines negre negres bougnoule bougnoules youpin youpins bicot bicots trouduc " +
+    "fuck fucks fucker fuckers fucking fucked motherfucker motherfuckers bitch bitches cunt cunts asshole assholes faggot faggots nigger niggers nigga niggas " +
+    "whore whores slut sluts retarded tranny trannies kikes wanker wankers twat twats kys rapist"
   ).split(" "),
 );
 const LOOKALIKES: Record<string, string> = { "0": "o", "1": "i", "3": "e", "4": "a", "5": "s", "7": "t", "@": "a", $: "s" };

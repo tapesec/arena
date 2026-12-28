@@ -498,6 +498,7 @@ export const useHudStore = create<HudState>((set) => ({
   chatSeen: 0,
   chatSlow: 0,
   addChat: (message) =>
+    // (Those of another room do not follow, nor whom one had muted there: the numbers start again.)
     set((s) => {
       const same = s.chatParty === s.party;
       const line = { ...message, n: ++chatCount, at: Date.now() };
