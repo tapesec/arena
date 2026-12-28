@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { MapObject } from "@arena/shared";
+import { MAX_WATCHERS, type MapObject } from "@arena/shared";
 import arena from "../../shared/src/maps/arene3v3.json";
 import atlas from "./game/spectatorAtlas.json";
 import { storyPlaces } from "./game/arenaStories";
-import { BACKS, PEOPLES, seatCrowd, standSeats } from "./spectatorSeats";
+import { BACKS, PEOPLES, seatCrowd, standSeats, watcherPlaces } from "./spectatorSeats";
 
 const seats = standSeats((arena as unknown as { objects: MapObject[] }).objects);
 
@@ -84,4 +84,16 @@ test("Crowd: every painted character has its three poses, and two more from behi
       assert.ok(width > 0 && height > 0 && foot > 0 && foot < 1, name);
     }
   }
+});
+
+test("Those who watch: a seat for each, in view from the arena, apart from one another", () => {
+  // (The crowd of Spectators, with its own draw.)
+  let state = 7;
+  const rand = () => (state = (state * 1664525 + 1013904223) >>> 0) / 0x100000000;
+  const crowd = seatCrowd((arena as unknown as { objects: MapObject[] }).objects, PEOPLES, rand, storyPlaces()).map(({ seat }) => seat);
+  const places = watcherPlaces(crowd);
+  assert.equal(places.length, MAX_WATCHERS);
+  assert.equal(new Set(places).size, MAX_WATCHERS);
+  for (const i of places) assert.ok(crowd[i].x > 0);
+  for (const a of places) for (const b of places) if (a !== b) assert.ok(Math.hypot(crowd[a].x - crowd[b].x, crowd[a].z - crowd[b].z) > 1);
 });

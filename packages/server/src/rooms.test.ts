@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { newPartyCode } from "@arena/shared";
+import { MAX_WATCHERS, newPartyCode } from "@arena/shared";
 import { addressOf } from "./address";
 import { CLOSED_AFTER_MS, openParty, openRooms, partyToPlay } from "./party";
-import { enterRoom } from "./rooms";
+import { enterRoom, watchRoom } from "./rooms";
 import { PartyRoom } from "./SkirmishRoom";
 
 const MINUTE = 60_000;
@@ -39,7 +39,7 @@ function lobby(code: string, opener: number) {
   };
   const idOf = (client: any) => [...room.state.partyMembers].find(([, m]: any) => m.session === client.sessionId)?.[0];
   const host = () => room.state.partyMembers.get(room.state.partyHost)?.name;
-  return { room, state: room.state, join, idOf, host, tick: () => update(50) };
+  return { room, state: room.state, join, idOf, host, clients, tick: () => update(50) };
 }
 const fill = (code: string, players: number[], now: number, open = true) => {
   const party = openParty(code, now);
@@ -233,4 +233,64 @@ test("addresses: the first one given by nginx, a whole network in IPv6", () => {
   assert.equal(addressOf("2a01:0e0a:12::1"), addressOf("2A01:E0A:12:0:ffff:1:2:3"));
   assert.notEqual(addressOf("2a01:e0a:12:1::1"), addressOf("2a01:e0a:12:2::1"));
   assert.equal(addressOf(null, undefined), "");
+});
+
+test("watching: no password, a seat for each, nothing that lets one in, never for a removed player", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: morning() });
+  const code = newPartyCode();
+  const { room, state, join, idOf, clients } = lobby(code, 1);
+  const host = join(1);
+  const removed = join(2);
+  const { id } = openRooms()[0];
+  const ask = (n: number, request: Record<string, unknown> = { id }, address = `10.1.0.${n}`) => watchRoom({ name: `W${n}`, ...request }, token(n), address);
+  assert.deepEqual(await ask(50), { id, error: "waiting" });
+  assert.deepEqual(await ask(50, { id: "r999999" }), { error: "gone" });
+  room.messages.kick(host, { id: idOf(removed) });
+  room.messages.launch(host);
+  const held: any[] = [];
+  // (Without a server, no seat is held for real.)
+  room.party.match.watch = async (options: object) => (held.push({ ...options, watch: true }), { sessionId: "s" });
+  assert.deepEqual(await ask(2, { id }, "10.9.9.9"), { id, error: "kicked" });
+  assert.deepEqual(await ask(51, { id }, "10.0.0.2"), { id, error: "kicked" });
+  assert.equal(held.length, 0);
+
+  // The state of the match no longer says how to come in, nor when it is over.
+  assert.ok(state.party && state.party !== code);
+  assert.equal(state.partyPassword, "");
+  assert.ok(!JSON.stringify(state.toJSON()).includes(code));
+
+  const watch = async (n: number) => {
+    const answer: any = await ask(n);
+    if (!answer.seat) return answer.error;
+    const client: any = { sessionId: `w${held.length}`, received: [] as string[], send: (type: string) => client.received.push(type) };
+    client.leave = (reason: number) => {
+      clients.splice(clients.indexOf(client), 1);
+      room.onLeave(client, reason);
+    };
+    room.onJoin(client, held.at(-1));
+    clients.push(client);
+    return client;
+  };
+  const players = state.players.size;
+  const first = await watch(60);
+  const second = await watch(61);
+  assert.deepEqual([...state.watchers.values()].map((w: any) => [w.name, w.place]), [["W60", 0], ["W61", 1]]);
+  // Neither a player nor a member of the room.
+  assert.equal(state.players.size, players);
+  assert.equal(room.party.members.size, 1);
+  for (const type of ["enterMatch", "kick", "access", "ready", "selectClass", "toggleAttack", "input"]) await room.messages[type](first, {});
+  assert.equal(state.watchers.size, 2);
+  // A second tab takes over; a seat left is given again.
+  const again = await watch(60);
+  assert.deepEqual(first.received, ["elsewhere"]);
+  assert.equal(state.watchers.get(again.sessionId).place, 0);
+  second.leave(4000);
+  assert.equal(state.watchers.size, 1);
+  assert.equal(state.watchers.get((await watch(62)).sessionId).place, 1);
+  for (let n = 63; state.watchers.size < MAX_WATCHERS; n++) await watch(n);
+  await assert.rejects(watch(90), /full/);
+
+  room.endMatch(0);
+  assert.equal(state.partyPassword, "");
+  assert.deepEqual(await ask(91), { id, error: "waiting" });
 });

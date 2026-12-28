@@ -172,6 +172,18 @@ La salle `arena3v3`, à compte à rebours, n'est plus proposée par le jeu : ell
   même salon, cinq salons annoncés à la fois et dix annonces par 10 min pour tout le jeu. Code : `packages/server/src/announcements.ts`.
 - **Victoires** : parties gagnées par chaque camp, dans le tableau des équipes et à la fin de la partie. Oublié 30 min après le départ du dernier, ou au redémarrage du serveur.
 
+## Spectateurs (construits le 2026-12-28)
+
+- **Regarder** une partie en combat depuis la liste, sans mot de passe, ou depuis l'écran « complet » d'un lien. Un joueur exclu ne peut pas regarder. Voir les deux camps
+  n'est pas un risque de triche : l'arène est petite, tout le monde s'y voit. L'état d'un match ne contient ni le code ni le mot de passe du salon.
+- **Dans les gradins** : le spectateur prend la place d'un personnage du public (premiers rangs, stand vu de face), avec son pseudo au-dessus, petit et pâle, doré pour soi. La place est la
+  même sur tous les écrans. À l'arrivée, la caméra montre sa place puis glisse vers l'arène.
+- **Caméra libre**, celle d'un joueur mort. Pas de vue derrière un joueur (jeu isométrique) ni depuis les gradins. L'Aube est en or, le Crépuscule en violet.
+- **Entrer dans la partie** : « Rejoindre », s'il y a une place. Il faut le mot de passe, sauf si l'on est venu par le lien.
+- **Entre deux matchs**, un écran d'attente ; le match suivant s'affiche seul. De l'écran de fin, on y passe après 20 s.
+- **12 au plus par partie** (`MAX_WATCHERS`). Mesuré en local : 72 spectateurs sur 6 matchs ajoutent moins de 4 % d'un cœur.
+- Code : `rooms.ts` (`watchRoom`), `SkirmishRoom.ts` (`receiveWatcher`), `hud/Watching.tsx`, `spectatorSeats.ts` (`watcherPlaces`).
+
 ## Manches et victoire
 
 - **Des manches en match à mort**, sans objectif à prendre. Une manche se gagne en éliminant toute l'équipe adverse ;
@@ -394,12 +406,7 @@ Décidée le 2026-12-20 (remplace la règle des 500 XP) : chaque joueur a un niv
 Dans l'ordre, après les salons par lien (section 1) :
 
 1. **Tout devient un salon**, avec la liste et le mot de passe : construit, voir « Salons ».
-2. **Spectateurs dans les gradins** (règles décidées le 2026-12-28, pas construit).
-   - On regarde sans mot de passe. Pour prendre une place de joueur, il faut le mot de passe ou le lien d'invitation. Voir les deux camps n'est pas un risque de
-     triche : l'arène est petite, tout le monde s'y voit.
-   - Caméra libre, la même que celle d'un joueur mort. Pas de vue derrière un joueur (jeu isométrique) ni à la première personne depuis les gradins.
-   - Le spectateur est représenté dans l'arène, son pseudo au-dessus de la tête.
-   - Proposé : il prend la place d'un personnage du public ; un joueur exclu ne peut pas regarder ; nombre maximum à mesurer.
+2. **Spectateurs dans les gradins** : construit, voir « Spectateurs ».
 3. **Chat du salon**, pendant le choix du camp et de la classe.
 
 ## Barre, catalogue et artefacts (2026-12-16)

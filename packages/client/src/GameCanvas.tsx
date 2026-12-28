@@ -3,7 +3,7 @@ import { stopArenaPrefetch } from "./game/arenaPrefetch";
 import { takeArena, warmArena } from "./game/arenaKit";
 import { Game } from "./game/Game";
 import { effectiveSkill } from "@arena/shared";
-import { joinParty, playRoom, takeMatchSeat } from "./network";
+import { joinParty, playRoom, takeMatchSeat, watchRoom } from "./network";
 import { useHudStore } from "./store";
 
 // (For the home screen, which already has this chunk: see App.tsx.)
@@ -18,7 +18,7 @@ export function GameCanvas() {
   useEffect(() => {
     let disposed = false;
     let game: Game | null = null;
-    const { setStatus, playerName, skirmishDifficulty, skirmishSkill, party, createsRoom, enteredRoom, matchSeat } = useHudStore.getState();
+    const { setStatus, playerName, skirmishDifficulty, skirmishSkill, party, createsRoom, enteredRoom, matchSeat, watching, watchedRoom } = useHudStore.getState();
     // A match loads the arena decor itself: the background download starts no new file from now on.
     stopArenaPrefetch();
 
@@ -29,9 +29,11 @@ export function GameCanvas() {
     // simulé annule le délai avant que la connexion parte.
     const start = setTimeout(() => {
       const skill = effectiveSkill(skirmishDifficulty, skirmishSkill);
-      (party ? (matchSeat ? takeMatchSeat(matchSeat, party, playerName, skill) : joinParty(party, playerName, skill)) : playRoom(createsRoom, playerName, skill, (code) => !disposed && enteredRoom(code)))
+      const watched = watching && watchRoom(watching, playerName, { stopped: () => disposed, onRoom: watchedRoom, onWait: () => setStatus("waiting") });
+      (watched ? watched : party ? (matchSeat ? takeMatchSeat(matchSeat, party, playerName, skill) : joinParty(party, playerName, skill)) : playRoom(createsRoom, playerName, skill, (code) => !disposed && enteredRoom(code)))
         .then((room) => {
           // Le composant a pu être démonté pendant la connexion.
+          if (!room) return;
           if (disposed) {
             room.leave();
             return;

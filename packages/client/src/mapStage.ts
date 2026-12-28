@@ -1852,6 +1852,15 @@ export class MapStage {
     return !!paint && layer >= 0 && paint.weightSum(x, z, [layer]) > 127 && this.pitDrop(x, z) === 0;
   }
 
+  get crowdPainted(): boolean {
+    return !!this.spectators?.painted;
+  }
+
+  // Head of the one who sits in this place given to a viewer (see Spectators.headOf).
+  watcherHead(place: number) {
+    return this.spectators?.headOf(place) ?? null;
+  }
+
   // A fighter fell: the spectators of a sky arena roar, those of the camp that struck (0 Dawn, 1 Dusk) most of all.
   crowdCheer(camp?: number) {
     this.ambienceAudio?.cheer();

@@ -136,6 +136,10 @@ export const EntrantState = schema(
 );
 export type EntrantState = SchemaType<typeof EntrantState>;
 
+// Someone who watches the match from the stands: their name, and which seat (see client/src/spectators.ts, places).
+export const WatcherState = schema({ name: t.string().default(""), place: t.uint8().default(0) }, "WatcherState");
+export type WatcherState = SchemaType<typeof WatcherState>;
+
 export const ArenaState = schema(
   {
     // Phase de la partie (voir MatchPhase) et secondes restantes avant la suivante.
@@ -169,6 +173,7 @@ export const ArenaState = schema(
     iceWalls: t.map(IceWallState),
     // Private room: its code ("" in a public match), its members, the matches won by each camp since it opened, and the
     // match still being played while this one is prepared (partyRound: 0 if there is none).
+    // (During the match, neither the code nor the password: those who watch did not need them.)
     party: t.string().default(""),
     partyMembers: t.map(PartyMemberState),
     partyWins0: t.uint16().default(0),
@@ -184,6 +189,8 @@ export const ArenaState = schema(
     partyHost: t.string().default(""),
     // During the match, by session: those who wait for a round to begin.
     entrants: t.map(EntrantState),
+    // During the match, by session: those who only watch.
+    watchers: t.map(WatcherState),
   },
   "ArenaState",
 );

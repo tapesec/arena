@@ -40,6 +40,8 @@ export interface MatchStateView {
   partyHost?: string;
   // Come during the match, by session: they take the place of a bot when a round begins.
   entrants?: Map<string, { name: string; team: number; classId: string }>;
+  // Those who only watch, by session: name, and seat in the stands.
+  watchers?: Map<string, { name: string; place: number }>;
 }
 
 interface IceWallView {

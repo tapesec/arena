@@ -37,6 +37,7 @@ export function HomeScreen() {
   const playerName = useHudStore((s) => s.playerName);
   const setPlayerName = useHudStore((s) => s.setPlayerName);
   const play = useHudStore((s) => s.play);
+  const watch = useHudStore((s) => s.watch);
   const xp = useHudStore((s) => s.xp);
   // Opened by an invitation: the main button leads to that room, the other one to any other.
   const invitation = useHudStore((s) => s.party);
@@ -128,7 +129,7 @@ export function HomeScreen() {
   if (listing)
     return (
       <Stage camp={1} className="lb-home lb-own-sound" backdrop={backdrop}>
-        <RoomList rooms={rooms} onEnter={(code) => start("join", () => joinParty(code))} onCreate={() => start("create", () => play(true))} onClose={closeList} />
+        <RoomList rooms={rooms} onEnter={(code) => start("join", () => joinParty(code))} onCreate={() => start("create", () => play(true))} onWatch={(id) => start("watch", () => watch({ id }))} onClose={closeList} />
       </Stage>
     );
   if (settings)

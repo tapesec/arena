@@ -61,7 +61,12 @@ export function buildFoes(self: PlayerVisual, players: Iterable<PlayerVisual>, t
   return [...players].filter((p) => p.state.team !== self.state.team && !p.state.owner).map((p) => memberFrame(self, p, target, nameOf));
 }
 
-function memberFrame(self: PlayerVisual, p: PlayerVisual, target: PlayerVisual | undefined, nameOf: NameOf): GroupMemberFrame {
+// From the stands: one camp, everyone alike.
+export function buildWatched(players: Iterable<PlayerVisual>, team: number, nameOf: NameOf): GroupMemberFrame[] {
+  return [...players].filter((p) => p.state.team === team && !p.state.owner).map((p) => memberFrame(undefined, p, undefined, nameOf));
+}
+
+function memberFrame(self: PlayerVisual | undefined, p: PlayerVisual, target: PlayerVisual | undefined, nameOf: NameOf): GroupMemberFrame {
   return {
     id: p.sessionId,
     isSelf: p === self,
@@ -71,7 +76,7 @@ function memberFrame(self: PlayerVisual, p: PlayerVisual, target: PlayerVisual |
     maxHp: p.state.maxHp,
     casting: castFrame(p.state)?.abilityName ?? null,
     effects: sortAfflictionsFirst(effectFrames(p.state, nameOf, true)),
-    inRange: p === self || (distance(self.state, p.state) <= SPELL_RANGE && hasLineOfSight(self.state, p.state)),
+    inRange: !self || p === self || (distance(self.state, p.state) <= SPELL_RANGE && hasLineOfSight(self.state, p.state)),
     isTarget: p === target,
   };
 }
@@ -85,6 +90,7 @@ export function buildMatchFrame(state: MatchStateView, myTeam: number, playerOf?
     team: myTeam,
     camp: myTeam,
     winner: state.winner,
+    ...(state.watchers?.has(selfId) && { watching: true }),
     ...(entrant && { entering: { classId: entrant.classId } }),
     humans: [state.humans0 ?? 0, state.humans1 ?? 0],
     ...(state.round ? { round: buildRoundFrame(state, myTeam, playerOf) } : {}),

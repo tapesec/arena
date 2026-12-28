@@ -47,6 +47,8 @@ export interface RunningMatch {
   expel: (token: string) => void;
   // Holds a connection for a member who comes from the lobby, to take the place of a bot (see SkirmishRoom, entrants).
   reserve: (options: { code: string; token: string; name: string; skill?: number }) => ReturnType<typeof matchMaker.reserveSeatFor>;
+  // The same in the stands, or null if they are full.
+  watch: (options: { token: string; name: string }) => ReturnType<typeof matchMaker.reserveSeatFor> | null;
 }
 
 export class Party {
@@ -82,10 +84,14 @@ export class Party {
     this.emptySince = this.openedAt = this.activeAt = now;
   }
 
+  isKicked(token: string, address = ""): boolean {
+    return this.kickedTokens.has(token) || (!this.members.has(token) && this.kickedAddresses.has(address));
+  }
+
   // Why this player cannot come in, or null.
   refusal(token: string, now: number, address = ""): Refusal | null {
     this.sweep(now);
-    if (this.kickedTokens.has(token) || (!this.members.has(token) && this.kickedAddresses.has(address))) return "kicked";
+    if (this.isKicked(token, address)) return "kicked";
     return !this.members.has(token) && this.members.size >= PARTY_PLACES ? "full" : null;
   }
 

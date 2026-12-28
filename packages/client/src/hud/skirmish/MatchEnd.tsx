@@ -11,6 +11,8 @@ import { Medallion } from "./Portrait";
 
 // The announcement of the last death plays first.
 const END_DELAY_MS = 2000;
+// Who watches goes on to the next match by themselves after this delay.
+const WATCH_ON_MS = 20_000;
 
 const COLUMNS = [
   { key: "kills", label: "end.kills", best: true },
@@ -31,6 +33,13 @@ export function MatchEnd() {
   const party = useHudStore((s) => s.party);
   const joinParty = useHudStore((s) => s.joinParty);
   const leaveGame = useHudStore((s) => s.leaveGame);
+  const watching = useHudStore((s) => s.watching);
+  const watch = useHudStore((s) => s.watch);
+  useEffect(() => {
+    if (!watching) return;
+    const timer = setTimeout(() => watch(watching), WATCH_ON_MS);
+    return () => clearTimeout(timer);
+  }, [watching, watch]);
   const [shown, setShown] = useState(false);
   const again = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -56,7 +65,7 @@ export function MatchEnd() {
     const rows = players.filter((p) => (p.team === match.team) === ally).sort((a, b) => rank(a) - rank(b));
     return (
       <section className={`ec-end-team ec-end-${ally ? "mine" : "theirs"}`}>
-        <h2 className="ec-title">{t(ally ? "end.yourTeam" : "end.opponents")}</h2>
+        <h2 className="ec-title">{t(watching ? (ally ? "skirmish.dawn" : "skirmish.dusk") : ally ? "end.yourTeam" : "end.opponents")}</h2>
         <div className="ec-end-columns" aria-hidden="true">
           {COLUMNS.map(({ key, label }) => (
             <span key={key}>{t(label)}</span>
@@ -85,8 +94,8 @@ export function MatchEnd() {
   return (
     <div className="ec-end" role="dialog" aria-modal="true" aria-labelledby="ec-end-title">
       <div className="ec-end-head">
-        <h1 id="ec-end-title" className={`ec-title ec-end-${outcome}`}>
-          {t(`end.${outcome}`)}
+        <h1 id="ec-end-title" className={`ec-title ec-end-${watching && match.winner !== -1 ? "victory" : outcome}`}>
+          {watching && match.winner !== -1 ? t(match.winner === 0 ? "watch.wonDawn" : "watch.wonDusk") : t(`end.${outcome}`)}
         </h1>
         <div className="ec-end-score">
           <span className="ec-mine">{mine}</span>
@@ -99,9 +108,9 @@ export function MatchEnd() {
             </i>
           ))}
         </div>
-        <div>
+        {!watching && <div>
           {t(isOne(mine) ? "end.roundsWon1" : "end.roundsWonN", { count: mine })}, {t(isOne(theirs) ? "end.roundsLost1" : "end.roundsLostN", { count: theirs })}
-        </div>
+        </div>}
       </div>
       {summary && team(true)}
       {summary && team(false)}
@@ -113,11 +122,12 @@ export function MatchEnd() {
           onClick={() => {
             audio.play(UI_SOUNDS.click);
             // Private room: back to its lobby, with the same players.
-            if (party) joinParty(party);
+            if (watching) watch(watching);
+            else if (party) joinParty(party);
             else play();
           }}
         >
-          {t(party ? "party.again" : "end.newMatch")}
+          {t(watching ? "watch.next" : party ? "party.again" : "end.newMatch")}
         </button>
         <button className="ec-link" onClick={leaveGame}>
           {t("end.homeShort")}

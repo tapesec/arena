@@ -13,7 +13,7 @@ import type { Scene } from "@babylonjs/core/scene";
 import type { MapObject } from "@arena/shared";
 import atlasFile from "./game/spectatorAtlas.json";
 import { storyPlaces } from "./game/arenaStories";
-import { PEOPLES, seatCrowd, type Placed } from "./spectatorSeats";
+import { PEOPLES, seatCrowd, watcherPlaces, type Placed } from "./spectatorSeats";
 
 const PICTURE_URL = arenaPicture("spectators");
 const GLOW_URL = arenaPicture("spectatorsGlow");
@@ -105,6 +105,8 @@ export class Spectators {
   private uvs: Float32Array;
   private time = 0;
   private excitement = 0;
+  // Seats of those who watch the match, in the order they are given (index in the crowd).
+  private places: number[];
 
   constructor(scene: Scene, objects: Iterable<MapObject>) {
     const rand = random(7);
@@ -122,6 +124,7 @@ export class Spectators {
       idle: 2 + rand() * 40,
       drawn: -1,
     }));
+    this.places = watcherPlaces(this.crowd.map(({ seat }) => seat));
     const picture = new Texture(PICTURE_URL, scene, false, false, Constants.TEXTURE_TRILINEAR_SAMPLINGMODE);
     picture.wrapU = picture.wrapV = Texture.CLAMP_ADDRESSMODE;
     picture.hasAlpha = true;
@@ -166,6 +169,19 @@ export class Spectators {
       const share = camp === undefined || spectator.seat.camp === camp ? WINNERS : LOSERS;
       if (Math.random() < share) spectator.react = Math.random() * 0.6;
     }
+  }
+
+  // The crowd shows (its picture has come).
+  get painted(): boolean {
+    return !!this.material.albedoTexture?.isReady();
+  }
+
+  // Top of the head of the one in this place, as drawn now (it jumps, it stands up), or null without such a place.
+  headOf(place: number): { x: number; y: number; z: number } | null {
+    const index = this.places[place];
+    if (index === undefined) return null;
+    const at = (k: number) => (this.positions[index * 12 + 6 + k] + this.positions[index * 12 + 9 + k]) / 2;
+    return { x: at(0), y: at(1), z: at(2) };
   }
 
   private start(spectator: Spectator, time: number) {

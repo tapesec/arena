@@ -41,6 +41,10 @@ export interface OpenRoom {
 }
 // Why one does not come in from the list: room gone, no place left, excluded by its host, wrong password, too many tries.
 export type EnterRefusal = "gone" | "full" | "kicked" | "wrong" | "wait";
+// Why one cannot watch it: gone, no match yet (ask again a little later), no seat left in the stands, excluded by its host.
+export type WatchRefusal = "gone" | "waiting" | "full" | "kicked";
+// Seats for those who watch a match.
+export const MAX_WATCHERS = 12;
 
 // Where a member of a private room is: in its lobby, in the match being played, or gone for a moment.
 export type PartyPlace = "lobby" | "match" | "away";

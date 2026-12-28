@@ -144,6 +144,7 @@ export class WorldOverlay {
   private nextOrder = 0;
   private casts = new Map<string, CastPlate>();
   private targetBar: TargetBar | null = null;
+  private watchers = new Map<string, HTMLDivElement>();
 
   constructor(
     private container: HTMLElement,
@@ -359,6 +360,30 @@ export class WorldOverlay {
     element.append(icon, bar);
     this.container.appendChild(element);
     this.casts.set(playerId, { element, fill, anchor, abilityId, elapsed, duration, seq, served: elapsed });
+  }
+
+  // Name of someone who watches, above their head in the stands (at: null, not in sight).
+  setWatcher(id: string, name: string, own: boolean, at: { x: number; y: number; z: number } | null) {
+    let element = this.watchers.get(id);
+    if (!element) {
+      element = document.createElement("div");
+      element.className = `watcher-name${own ? " watcher-own" : ""}`;
+      element.textContent = name;
+      this.container.appendChild(element);
+      this.watchers.set(id, element);
+    }
+    const screen = at && this.projector.project(at.x, at.y, at.z);
+    element.style.display = screen?.visible ? "" : "none";
+    if (screen?.visible) element.style.transform = `translate(${screen.x}px, ${screen.y}px) translate(-50%, -100%)`;
+  }
+
+  // Those who have left.
+  keepWatchers(present: { has(id: string): boolean } | undefined) {
+    for (const [id, element] of this.watchers) {
+      if (present?.has(id)) continue;
+      element.remove();
+      this.watchers.delete(id);
+    }
   }
 
   // Les textes rattachés à un joueur disparu sont retirés à la prochaine mise à jour.
