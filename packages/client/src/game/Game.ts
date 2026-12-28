@@ -59,7 +59,7 @@ import {
   type XpEvent,
 } from "@arena/shared";
 import { ROUND_RUNNING } from "@arena/shared";
-import { playedClass, useHudStore } from "../store";
+import { playedClass, useHudStore, type ConnectionStatus } from "../store";
 import { CameraController } from "./CameraController";
 import { REDUCED_MOTION, WorldOverlay, type StatusIndicator, type TargetMark } from "./WorldOverlay";
 import { ScreenProjector } from "./screenProjection";
@@ -447,6 +447,8 @@ export class Game {
       selectClass: (classId) => this.room.send("selectClass", { classId }),
       selectTeam: (team) => this.room.send("selectTeam", { team }),
       setReady: (ready) => this.room.send("ready", { ready }),
+      launch: () => this.room.send("launch"),
+      kick: (id) => this.room.send("kick", { id }),
       setSkill: (skill) => this.room.send("skill", { skill }),
       forceStart: () => this.room.send("forceStart"),
       selectTarget: (playerId) => this.setTarget(playerId),
@@ -1010,18 +1012,30 @@ export class Game {
     });
     this.room.onMessage("error", (event: GameErrorMessage) => hud.flash(errorText(event.code, event.abilityId)));
     // Chargement trop long : un bot a pris notre place, le serveur nous déconnecte. Le jeu s'arrête derrière l'écran.
-    this.room.onMessage("replacedByBot", () => {
-      this.disposed = true;
-      // The loading never ends: what waited for it (the menu music) goes on.
-      this.releaseBackgroundDownloads();
-      clearInterval(this.pingTimer);
-      this.renderScale.dispose();
-      hud.setPing(null);
-      this.engine.stopRenderLoop();
-      this.keyboard.dispose();
-      this.joystick?.dispose();
-      hud.setStatus("replaced");
+    this.room.onMessage("replacedByBot", () => this.stopBehind("replaced"));
+    // Private room: removed by its host, or the same place taken from another tab.
+    this.room.onMessage("kicked", () => this.stopBehind("kicked"));
+    this.room.onMessage("elsewhere", () => this.stopBehind("elsewhere"));
+    // Its lobby can stay open for long: a lost connection must show (the link opens it again).
+    this.room.onLeave(() => {
+      if (!this.disposed && this.matchState.party && this.matchState.phase === "classSelect") this.stopBehind("lost");
     });
+  }
+
+  // The match goes on without us, or not at all: everything stops behind the screen that says why.
+  private stopBehind(status: ConnectionStatus) {
+    if (this.disposed) return;
+    this.disposed = true;
+    // The loading never ends: what waited for it (the menu music) goes on.
+    this.releaseBackgroundDownloads();
+    clearInterval(this.pingTimer);
+    this.renderScale.dispose();
+    const hud = useHudStore.getState();
+    hud.setPing(null);
+    this.engine.stopRenderLoop();
+    this.keyboard.dispose();
+    this.joystick?.dispose();
+    hud.setStatus(status);
   }
 
   // Indicateur au-dessus de la tête. Le stun est montré en 3D (étoiles autour de la tête, voir StatusFx) ; le mez
@@ -1840,7 +1854,7 @@ export class Game {
     // Soi en premier (F1), puis les coéquipiers dans l'ordre de leurs touches (F2 à F8).
     const group = self ? buildGroup(self, this.groupMembers(), target, nameOf) : [];
     const foes = self ? buildFoes(self, this.players.values(), target, nameOf) : [];
-    const matchFrame = buildMatchFrame(this.matchState, self?.state.team ?? 0, (id) => this.players.get(id)?.state);
+    const matchFrame = buildMatchFrame(this.matchState, self?.state.team ?? 0, (id) => this.players.get(id)?.state, this.room.sessionId);
     const teammates = self ? buildTeammates(self, this.players.values()) : [];
     const loading = buildLoading(this.matchState.loading, this.room.sessionId, this.sentLoadPercent);
     const loaded = this.loading.progress >= 1;

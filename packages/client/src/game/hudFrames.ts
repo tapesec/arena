@@ -12,7 +12,7 @@ import {
   type EffectKind,
 } from "@arena/shared";
 import { abilityName, className } from "../i18n";
-import type { CastFrame, EffectFrame, GroupMemberFrame, LoadingFrame, MatchFrame, RoundFrame, SelfFrame, TargetFrame, TeammateFrame } from "../store";
+import type { CastFrame, EffectFrame, GroupMemberFrame, LoadingFrame, MatchFrame, PartyFrame, RoundFrame, SelfFrame, TargetFrame, TeammateFrame } from "../store";
 import type { MatchStateView } from "./matchState";
 import type { PlayerView, PlayerVisual } from "./PlayerVisual";
 
@@ -77,7 +77,7 @@ function memberFrame(self: PlayerVisual, p: PlayerVisual, target: PlayerVisual |
 }
 
 // playerOf: the player of that id (best player of a 3v3 round).
-export function buildMatchFrame(state: MatchStateView, myTeam: number, playerOf?: PlayerOf): MatchFrame {
+export function buildMatchFrame(state: MatchStateView, myTeam: number, playerOf?: PlayerOf, selfId = ""): MatchFrame {
   return {
     phase: state.phase,
     timeLeft: Math.ceil(state.phaseTimeLeft),
@@ -86,6 +86,26 @@ export function buildMatchFrame(state: MatchStateView, myTeam: number, playerOf?
     winner: state.winner,
     humans: [state.humans0 ?? 0, state.humans1 ?? 0],
     ...(state.round ? { round: buildRoundFrame(state, myTeam, playerOf) } : {}),
+    ...(state.party ? { party: buildPartyFrame(state, state.party, selfId) } : {}),
+  };
+}
+
+function buildPartyFrame(state: MatchStateView, code: string, selfId: string): PartyFrame {
+  const members = [...(state.partyMembers ?? [])].map(([id, m]) => ({
+    id,
+    name: m.name,
+    team: m.team,
+    ready: m.ready,
+    leader: m.leader,
+    isSelf: m.session !== "" && m.session === selfId,
+    place: m.place,
+  }));
+  return {
+    code,
+    members,
+    leading: members.some((m) => m.isSelf && m.leader),
+    wins: [state.partyWins0 ?? 0, state.partyWins1 ?? 0],
+    running: state.partyRound ? { round: state.partyRound, wins: [state.partyRoundWins0 ?? 0, state.partyRoundWins1 ?? 0] } : null,
   };
 }
 

@@ -7,7 +7,7 @@ import { t } from "./i18n";
 import { useHudStore } from "./store";
 import { HomeScreen } from "./hud/HomeScreen";
 import { SoundControl } from "./hud/HudWidgets";
-import { ErrorScreen, ReplacedScreen } from "./hud/StatusScreens";
+import { ErrorScreen, PartyLeftScreen, ReplacedScreen } from "./hud/StatusScreens";
 import { MatchEnd } from "./hud/skirmish/MatchEnd";
 import { SkirmishHud } from "./hud/skirmish/SkirmishHud";
 import { SkirmishLobby } from "./hud/SkirmishLobby";
@@ -140,6 +140,7 @@ function Hud() {
   if (status === "connecting") return <div className="screen">{t("connect.server")}</div>;
   if (status === "error") return <ErrorScreen message={error} />;
   if (status === "replaced") return <ReplacedScreen />;
+  if (status === "kicked" || status === "elsewhere" || status === "lost") return <PartyLeftScreen why={status} />;
   if (!phase) return <div className="screen">{t("connect.match")}</div>;
   if (phase === "classSelect") return <SkirmishLobby />;
   // Un joueur qui n'a pas fini de charger reste sur l'écran de chargement pendant la préparation.

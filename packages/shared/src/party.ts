@@ -1,0 +1,28 @@
+// Private rooms of the 3v3 (gdd-3v3.md, "Salons privés"): a code shared as a link gathers friends from match to match.
+
+// Where the link carries the code: https://twilightrift.io/?party=CODE
+export const PARTY_PARAM = "party";
+// Name of the private rooms on the server.
+export const PARTY_ROOM = "party3v3";
+// A player gone without leaving (closed tab, lost connection, end screen) keeps their place this long (seconds).
+export const PARTY_GRACE = 60;
+
+// Without the letters and digits read one for another (0/O, 1/I/L).
+const ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
+const CODE_LENGTH = 8;
+const CODE = new RegExp(`^[${ALPHABET}]{${CODE_LENGTH}}$`);
+
+export function newPartyCode(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(CODE_LENGTH));
+  return [...bytes].map((byte) => ALPHABET[byte % ALPHABET.length]).join("");
+}
+
+// The code as typed or read from a link, or null.
+export function cleanPartyCode(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const code = value.trim().toUpperCase();
+  return CODE.test(code) ? code : null;
+}
+
+// Where a member of a private room is: in its lobby, in the match being played, or gone for a moment.
+export type PartyPlace = "lobby" | "match" | "away";

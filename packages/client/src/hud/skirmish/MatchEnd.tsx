@@ -28,6 +28,8 @@ export function MatchEnd() {
   const match = useHudStore((s) => s.match);
   const summary = useHudStore((s) => s.summary);
   const joinSkirmish = useHudStore((s) => s.joinSkirmish);
+  const party = useHudStore((s) => s.party);
+  const joinParty = useHudStore((s) => s.joinParty);
   const leaveGame = useHudStore((s) => s.leaveGame);
   const [shown, setShown] = useState(false);
   const again = useRef<HTMLButtonElement>(null);
@@ -104,15 +106,18 @@ export function MatchEnd() {
       {summary && team(true)}
       {summary && team(false)}
       <div className="ec-end-actions">
+        {match.party && <div>{t("party.series", { dawn: match.party.wins[0], dusk: match.party.wins[1] })}</div>}
         <button
           ref={again}
           className="ec-button ec-title"
           onClick={() => {
             audio.play(UI_SOUNDS.click);
-            joinSkirmish();
+            // Private room: back to its lobby, with the same players.
+            if (party) joinParty(party);
+            else joinSkirmish();
           }}
         >
-          {t("end.newMatch")}
+          {t(party ? "party.again" : "end.newMatch")}
         </button>
         <button className="ec-link" onClick={leaveGame}>
           {t("end.homeShort")}

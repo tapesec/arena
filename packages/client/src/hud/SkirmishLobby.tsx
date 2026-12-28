@@ -8,10 +8,11 @@ import { audio } from "../audio/AudioManager";
 import { UI_SOUNDS } from "../game/commonSounds";
 import { abilityDescription, abilityName, className, classLine, skirmishSummary, t, type TextKey } from "../i18n";
 import { lobbyPicture, preloadFightPictures } from "../pictures";
-import { useHudStore, type TeammateFrame } from "../store";
+import { useHudStore, type PartyFrame, type TeammateFrame } from "../store";
 import { IS_TOUCH } from "../touch";
 import { Bust } from "./lobby/Fighter";
 import { LobbyHeroes } from "./lobby/LobbyHeroes";
+import { PartyBar } from "./lobby/PartyBar";
 import { Hexagon, Plate, type Box } from "./lobby/Plate";
 import { Stage, useStageScale } from "./lobby/Stage";
 
@@ -69,11 +70,15 @@ export function SkirmishLobby() {
 
   const camp = match?.team ?? 0;
   const humans = match?.humans ?? [0, 0];
-  const timeLeft = match?.timeLeft ?? 0;
+  // (A private room has no countdown: its leader starts the match.)
+  const party = match?.party;
+  const timeLeft = party ? Infinity : (match?.timeLeft ?? 0);
+  const leading = !!party?.leading;
   const self = teammates.find((mate) => mate.isSelf);
   const mates = teammates.filter((mate) => !mate.isSelf);
   const classId = self?.classId || skirmishClasses(camp)[0];
-  const ready = !!self?.ready;
+  // (Who leads a private room starts the match instead of being ready.)
+  const ready = !!self?.ready && !leading;
   const step = ready ? 0 : picked ? 3 : 2;
   const classes = skirmishClasses(camp);
   const abilities = starterAbilities(classId, camp);
@@ -87,7 +92,7 @@ export function SkirmishLobby() {
     if (id !== classId) actions?.selectClass(id as ClassId);
   };
 
-  const [title, text] = saying({ timeLeft, ready, picked, name: className(classId), mates, opponents: (humans[1 - camp] ?? 0) > 0 });
+  const [title, text] = party ? partySaying(party, ready) : saying({ timeLeft, ready, picked, name: className(classId), mates, opponents: (humans[1 - camp] ?? 0) > 0 });
   const backdrop = <div key={camp} className="lb-backdrop" style={{ backgroundImage: `url("${lobbyPicture(camp === 0 ? "dawn" : "dusk")}")` }} />;
   return (
     <Stage camp={camp} className="lb-lobby" backdrop={backdrop}>
@@ -106,6 +111,8 @@ export function SkirmishLobby() {
         <div className="lb-title">{title}</div>
         <div>{text}</div>
       </div>
+
+      {party && <PartyBar party={party} camp={camp} />}
 
       <Step number={1} now={step} ready={ready} label={t("skirmish.yourCamp")} />
       {CAMPS.map(({ team, name, kind }) => {
@@ -162,8 +169,8 @@ export function SkirmishLobby() {
         );
       })}
 
-      <OpponentsLevel disabled={ready} />
-      {[mates[0], self, mates[1]].map((mate, i) => mate && <Mate key={mate.id} mate={mate} camp={camp} place={PLACES.mate(i)} />)}
+      {(!party || leading) && <OpponentsLevel disabled={ready} />}
+      {[mates[0], self, mates[1]].map((mate, i) => mate && <Mate key={mate.id} mate={mate} host={!!party && party.members.some((m) => m.leader && m.name === mate.name)} camp={camp} place={PLACES.mate(i)} />)}
 
       <Plate kind="panel" camp={camp} box={PLACES.sheet} className="lb-sheet">
         <div className="lb-sheet-head">
@@ -196,29 +203,50 @@ export function SkirmishLobby() {
       </Plate>
 
       <Step number={3} now={step} ready={ready} label={t(ready ? "skirmish.stepWaiting" : "skirmish.stepFight")} />
-      <div className="lb-clock">
-        {t("skirmish.departure")} <b className={timeLeft <= LATE ? "lb-late" : ""}>{timeLeft} s</b>
-      </div>
+      {!party && (
+        <div className="lb-clock">
+          {t("skirmish.departure")} <b className={timeLeft <= LATE ? "lb-late" : ""}>{timeLeft} s</b>
+        </div>
+      )}
       <Plate
         kind="button"
         camp={camp}
         box={PLACES.go}
-        className={`lb-go lb-title${ready ? " lb-go-off" : step === 3 ? " lb-go-now" : ""}`}
+        className={`lb-go lb-title${ready || (leading && party?.running) ? " lb-go-off" : step === 3 ? " lb-go-now" : ""}`}
         button={{
+          disabled: leading && !!party?.running,
           onClick: () => {
             click();
             setPicked(true);
+            if (leading) return actions?.launch();
             actions?.setReady(!ready);
           },
         }}
       >
-        {t(ready ? "skirmish.change" : "skirmish.ready")}
+        {t(leading ? "party.launch" : ready ? "skirmish.change" : "skirmish.ready")}
       </Plate>
       <button type="button" className="lb-quit" onClick={leaveGame}>
         {t("skirmish.leave")}
       </button>
     </Stage>
   );
+}
+
+// Private room: who is awaited, and what for.
+function partySaying(party: PartyFrame, ready: boolean): [string, string] {
+  const others = party.members.filter((m) => !m.isSelf);
+  const leader = party.members.find((m) => m.leader)?.name ?? "";
+  if (party.running) {
+    const [dawn, dusk] = party.running.wins;
+    return [t("party.say.running", { round: party.running.round, dawn, dusk }), t("party.say.runningText")];
+  }
+  if (others.length === 0) return [t("party.say.alone"), t("party.say.aloneText")];
+  if (party.leading) {
+    const waited = others.filter((m) => m.place !== "lobby" || !m.ready);
+    if (waited.length === 0) return [t("party.say.allReady"), t("party.say.allReadyText")];
+    return [t("party.say.leading"), t("party.say.leadingText", { names: waited.map((m) => m.name).join(", ") })];
+  }
+  return ready ? [t("skirmish.say.ready"), t("party.say.waitingLeader", { name: leader })] : [t("skirmish.pickClass"), t("party.say.pickText", { name: leader })];
 }
 
 const recharge = (abilityId: string) => {
@@ -251,9 +279,10 @@ function Step({ number, now, ready, label }: { number: number; now: number; read
   );
 }
 
-function Mate({ mate, camp, place }: { mate: TeammateFrame; camp: number; place: Box }) {
-  const done = mate.isBot || mate.ready;
-  const state: TextKey = done ? "skirmish.mateReady" : mate.isSelf ? "skirmish.yourTurn" : "skirmish.choosing";
+// host: leads the private room (starts the match rather than being ready).
+function Mate({ mate, camp, place, host }: { mate: TeammateFrame; camp: number; host: boolean; place: Box }) {
+  const done = mate.isBot || mate.ready || (host && !mate.isSelf);
+  const state: TextKey = host && !mate.isSelf ? "party.leader" : done ? "skirmish.mateReady" : mate.isSelf ? "skirmish.yourTurn" : "skirmish.choosing";
   return (
     <Plate kind="bar" camp={camp} box={place} hot={mate.isSelf}>
       <div className="lb-mate">

@@ -1,13 +1,16 @@
 import { create } from "zustand";
 import type { Wounds } from "./game/wounds";
 import { currentLanguage, setLanguage as applyLanguage, type Language } from "./i18n";
-import { clampSkill, cleanName, defaultPlayerName, getClass, isSkirmishClass, isSkirmishDifficulty, nextSkill, skirmishClass, type SkirmishDifficulty, type ClassDef, type ClassId, type EffectKind, type MatchPhase, type MatchSummary, type RelativePosition, type XpEvent } from "@arena/shared";
+import { clampSkill, cleanName, defaultPlayerName, getClass, isSkirmishClass, isSkirmishDifficulty, nextSkill, skirmishClass, type SkirmishDifficulty, type ClassDef, type ClassId, type EffectKind, type MatchPhase, type MatchSummary, type PartyPlace, type RelativePosition, type XpEvent } from "@arena/shared";
+import { partyInAddress, showPartyInAddress } from "./party";
 import { readItem, writeItem } from "./storage";
 
 // Pont entre le jeu et React : seules les infos utiles à l'interface passent ici,
 // et uniquement quand elles changent, jamais à chaque frame.
 // replaced : un bot a pris la place du joueur, qui n'avait pas fini de charger au début du combat.
-type ConnectionStatus = "connecting" | "connected" | "error" | "replaced";
+// kicked: removed from a private room by its host. elsewhere: another tab took this place in it. lost: connection lost in
+// the lobby of a private room.
+export type ConnectionStatus = "connecting" | "connected" | "error" | "replaced" | "kicked" | "elsewhere" | "lost";
 
 export interface CastFrame {
   abilityName: string;
@@ -78,7 +81,31 @@ export interface RoundFrame {
   shrinking: boolean;
 }
 
+// A private room (see server/src/party.ts), seen by its members.
+export interface PartyMemberFrame {
+  id: string;
+  name: string;
+  team: number;
+  ready: boolean;
+  leader: boolean;
+  isSelf: boolean;
+  place: PartyPlace;
+}
+
+export interface PartyFrame {
+  code: string;
+  members: PartyMemberFrame[];
+  // One decides here: starts the match, sets the level of the bots, removes a member.
+  leading: boolean;
+  // Matches won by the Dawn and by the Dusk since the room opened.
+  wins: [number, number];
+  // The match still being played while the next one is prepared.
+  running: { round: number; wins: [number, number] } | null;
+}
+
 export interface MatchFrame {
+  // Private room (absent: public match).
+  party?: PartyFrame;
   phase: MatchPhase;
   // Secondes restantes dans la phase, arrondies.
   timeLeft: number;
@@ -135,6 +162,9 @@ export interface GameActions {
   // 3v3 lobby: change camp, say one is ready (or not any more).
   selectTeam: (team: number) => void;
   setReady: (ready: boolean) => void;
+  // Private room, for the one who leads it: start the match, remove a member.
+  launch: () => void;
+  kick: (memberId: string) => void;
   // 3v3 lobby: the skill the opposing bots will play at (see SKIRMISH_SKILL).
   setSkill: (skill: number) => void;
   forceStart: () => void;
@@ -187,6 +217,11 @@ interface HudState {
   inGame: boolean;
   // Joins a 3v3 match, in the gladiator arena (see server/src/SkirmishRoom.ts).
   joinSkirmish: () => void;
+  // Private room: its code, from the link that opened the page or once in it (null: public match), and joining one.
+  party: string | null;
+  joinParty: (code: string) => void;
+  // Home screen: the invitation is turned down.
+  forgetParty: () => void;
   // Experience, kept by the browser for now (no account yet): the total, and what the match that just ended brought.
   xp: number;
   xpGain: XpEvent | null;
@@ -350,8 +385,20 @@ export const useHudStore = create<HudState>((set) => ({
   joinSkirmish: () =>
     set((s) => {
       skirmishMatch = "open";
-      return { ...freshGame, inGame: true, gameKey: s.gameKey + 1 };
+      if (s.party) showPartyInAddress(null);
+      return { ...freshGame, party: null, inGame: true, gameKey: s.gameKey + 1 };
     }),
+  party: partyInAddress(),
+  joinParty: (code) =>
+    set((s) => {
+      skirmishMatch = "open";
+      showPartyInAddress(code);
+      return { ...freshGame, party: code, inGame: true, gameKey: s.gameKey + 1 };
+    }),
+  forgetParty: () => {
+    showPartyInAddress(null);
+    set({ party: null });
+  },
   gameKey: 0,
   playerName: initialPlayerName(),
   language: currentLanguage(),
@@ -365,9 +412,13 @@ export const useHudStore = create<HudState>((set) => ({
   },
   actions: null,
   ...freshGame,
-  leaveGame: () => set((s) => ({ ...freshGame, inGame: false, skirmishSkill: settledSkill(s.skirmishDifficulty) })),
+  leaveGame: () =>
+    set((s) => {
+      if (s.party) showPartyInAddress(null);
+      return { ...freshGame, party: null, inGame: false, skirmishSkill: settledSkill(s.skirmishDifficulty) };
+    }),
   // Remplacé par un bot : plus de partie (la musique revient à celle des menus).
-  setStatus: (status, error) => set(status === "replaced" ? { status, error: null, match: null } : { status, error: error ?? null }),
+  setStatus: (status, error) => set(status === "replaced" || status === "kicked" || status === "elsewhere" || status === "lost" ? { status, error: null, match: null } : { status, error: error ?? null }),
   setMatch: (match, teammates) =>
     set((s) => {
       // A 3v3 match has begun (past the lobby): left before its end, it will count as a defeat.

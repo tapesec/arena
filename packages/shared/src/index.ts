@@ -16,3 +16,4 @@ export * from "./mapGeometry";
 export * from "./arenaMap";
 export * from "./skirmish";
 export * from "./iceWalls";
+export * from "./party";

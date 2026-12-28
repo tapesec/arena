@@ -1,4 +1,4 @@
-import type { MatchPhase } from "@arena/shared";
+import type { MatchPhase, PartyPlace } from "@arena/shared";
 
 // Ce que le client lit de l'état de la partie synchronisé par le serveur (voir server/src/state.ts). Avant le premier
 // état reçu, les champs sont encore absents (phase comprise) : ce type décrit l'état une fois reçu, d'où les tests
@@ -27,6 +27,14 @@ export interface MatchStateView {
   loading?: Map<string, { name: string; team: number; isBot: boolean; progress: number }>;
   // Ice walls standing (the Arcanist's Ice Wall), by number.
   iceWalls?: Map<string, IceWallView>;
+  // Private room (party "": public match), see server/src/state.ts.
+  party?: string;
+  partyMembers?: Map<string, { name: string; team: number; session: string; ready: boolean; leader: boolean; place: PartyPlace }>;
+  partyWins0?: number;
+  partyWins1?: number;
+  partyRound?: number;
+  partyRoundWins0?: number;
+  partyRoundWins1?: number;
 }
 
 interface IceWallView {

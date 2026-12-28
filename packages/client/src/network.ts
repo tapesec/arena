@@ -1,4 +1,6 @@
 import { Client, type Room } from "@colyseus/sdk";
+import { PARTY_ROOM } from "@arena/shared";
+import { partyToken } from "./party";
 import { currentVisitor } from "./visitor";
 
 // Par défaut, on passe par la même adresse que la page : en développement, Vite redirige /colyseus vers le serveur de
@@ -17,4 +19,17 @@ export const EVENTS_URL = `${serverUrl}/events`;
 export function joinSkirmish(name: string, skill: number): Promise<Room> {
   const visitor = currentVisitor();
   return client.joinOrCreate("arena3v3", visitor ? { name, skill, visitor } : { name, skill });
+}
+
+// A private room (see server/src/party.ts): its lobby, opened if it is not.
+export async function joinParty(code: string, name: string, skill: number): Promise<Room> {
+  const visitor = currentVisitor();
+  const options = { code, token: partyToken(), name, skill, ...(visitor && { visitor }) };
+  try {
+    return await client.joinOrCreate(PARTY_ROOM, options);
+  } catch (error) {
+    // Its match started just before we came in: the lobby of the next one.
+    if (error instanceof Error && error.message === "started") return client.joinOrCreate(PARTY_ROOM, options);
+    throw error;
+  }
 }
