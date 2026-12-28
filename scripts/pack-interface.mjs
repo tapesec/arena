@@ -18,7 +18,7 @@ const FACE_SIZE = 256;
 const FIGHTERS = JSON.parse(readFileSync(path.join(ROOT, "packages/client/src/hud/lobby/fighters.json"), "utf8"));
 const ABILITIES = [
   "attack", "batSwarm", "bite", "bloodMoon", "charge", "fireElementals", "firebolt", "frostNova", "guard", "heal", "holyShockwave",
-  "iceWall", "lacerate", "lightStep", "parasol", "powerStrike", "shieldBash", "smite", "soar", "sunstroke", "thrust",
+  "iceWall", "lacerate", "lightStep", "parasol", "powerStrike", "shieldBash", "smite", "soar", "spellAttack", "sunstroke", "thrust",
 ];
 
 const LOBBY = { dawn: "fond-aube", dusk: "fond-crepuscule", nacre: "nacre", obsidian: "obsidian" };

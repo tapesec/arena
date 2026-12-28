@@ -35,6 +35,7 @@ import {
   type ClassId,
   type CombatEvent,
   type ControlRules,
+  readAim,
   type EffectKind,
   type TrainingEndReason,
   type TrainingStep,
@@ -227,8 +228,8 @@ export class TrainingRoom extends Room<{ state: ArenaState }> {
       this.onMap(() => this.state.phase === "fighting" && !this.introUntilMs && this.combat.toggleAttack(client.sessionId)),
     cast: (client: Client, message: unknown) =>
       this.onMap(() => {
-        const { abilityId, aim } = (message ?? {}) as { abilityId?: unknown; aim?: unknown };
-        if (typeof abilityId === "string" && this.acting) this.combat.useAbility(client.sessionId, abilityId, false, typeof aim === "number" ? aim : null);
+        const { abilityId } = (message ?? {}) as { abilityId?: unknown };
+        if (typeof abilityId === "string" && this.acting) this.combat.useAbility(client.sessionId, abilityId, false, readAim(message));
       }),
     // Roue d'ordres, aux étapes qui la font utiliser : seulement l'ordre demandé (la roue grise les autres).
     order: (client: Client, message: unknown) =>

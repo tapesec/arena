@@ -204,6 +204,8 @@ export interface KillEvent {
   // Classe de la victime : son icône sur le sceau de l'annonce.
   victimClass: string;
   killerName: string;
+  // Absent when nobody killed them (the shrinking zone).
+  killerClass?: string;
   killerTeam: number;
   abilityId: string;
   // Pseudo du seul survivant de l'équipe de la victime, s'il n'en reste qu'un (bandeau « Dernier survivant »).

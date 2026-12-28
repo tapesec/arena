@@ -53,10 +53,17 @@ Quand un retour est en ligne dans le jeu : `retours.py done "<titre>" "<réponse
 
 - **Recharges, vitesse et contrôles** (PR #109, en ligne) : 15 s de recharge au plus, course +20 %, contrôles répétés moitié moins longs puis
   immunité après le 3e, Nuée au-dessus du Mur de glace, élémentaires 10 s et partis avec leur cible. Règles et mesures dans `gdd-3v3.md`.
-- **Discord** : six retours traités marqués « Done », premier message publié dans `news` (journal des changements, écrit à la première personne).
-  Restent : orienter le Mur de glace, obstacles, nouvelles compétences, économie façon CS:GO, impact des coups de mêlée, lobby qui rame, salons privés.
+- **Discord** : sept retours traités marqués « Done », premier message publié dans `news` (journal des changements, écrit à la première personne).
+  Restent : obstacles, nouvelles compétences, économie façon CS:GO, impact des coups de mêlée, salons privés.
 
-- **Lobby fluide** (branche `smooth-lobby`) : l'arène du 3v3 ne se prépare plus derrière le lobby (gel de 2 à 8 s après le choix
+- **Mur de glace posé en travers** (2026-12-28, branche `ice-wall-placement`, pas encore en ligne) : visée refaite (`gdd-3v3.md`, « Visée du Mur de
+  glace »), bots compris. À essayer par le concepteur, et sur un vrai téléphone. Une fois en ligne : répondre au retour
+  « Let us rotate Ice Wall » (`retours.py done`), réponse à lui montrer d'abord.
+
+- **Icône d'attaque des lanceurs de sorts** (2026-12-28, même branche) : une main qui canalise (`spellAttack`) à la place des épées pour le Prêtre et
+  l'Arcaniste : bouton, annonce d'élimination, récapitulatif de mort. Source : `~/devProject/tripo-out/interface-3v3/icones-2026-12-28/`.
+
+- **Lobby fluide** (PR #110, en ligne) : l'arène du 3v3 ne se prépare plus derrière le lobby (gel de 2 à 8 s après le choix
   d'une classe) mais sur l'écran de chargement ; ses fichiers se téléchargent pendant le lobby. Personnages 3D allégés d'eux-mêmes si
   l'image ralentit, images peintes en dernier recours (`hud/lobby/heroes.ts`). Compteur d'un effet sorti de son icône ronde.
   « Chargement… » à la place d'un personnage pas encore là (l'image et la 3D ne se superposent pas). Un canvas neuf à chaque montage :

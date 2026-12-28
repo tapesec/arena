@@ -8,12 +8,13 @@ import type { Scene } from "@babylonjs/core/scene";
 import type { BoltFx } from "./boltFx";
 import type { FxMark, FxMarks } from "./fxMarks";
 import type { SpellLight } from "./spellLights";
+import { WallAimFx, type WallAim } from "./wallAim";
 
 // The Arcanist's Ice Wall (decided on 2026-12-20), drawn in the spells' style (direction-artistique-sorts.md): flat
 // tones and glow, few draws, no particle system.
-// - the strike: when the staff hits the ground, a crack of frost runs straight ahead along the wall's line;
-// - the rise: a hedge of ice crystals bursts out of the crack one after the other from the Arcanist's side to the far
-//   end, overshooting a little and settling, each flashing white as it comes out; puffs of frost burst at both ends;
+// - the strike: when the staff hits the ground, a crack of frost opens from the middle of the wall to both ends;
+// - the rise: a hedge of ice crystals bursts out of the crack one after the other from its middle to both ends,
+//   overshooting a little and settling, each flashing white as it comes out; puffs of frost burst at both ends;
 // - standing: the crystals in flat tones (deep blue in the shade, pale cyan, white rims and tips), a glint running
 //   along them now and then, a cold glow on the ground at their foot and a blue light on the ground and the
 //   characters around;
@@ -39,7 +40,7 @@ varying float vHeight;
 varying float vAlong;
 varying float vPop;
 void main() {
-  // uv.x: where the shard stands along the wall (0 at the Arcanist, 1 at the far end); uv.y: 0 at its foot, 1 at its tip.
+  // uv.x: the shard's moment of rising (for the wall: 0 at its middle, 1 at its ends); uv.y: 0 at its foot, 1 at its tip.
   float start = uv.x * 0.6;
   float t = clamp((rise - start) / 0.4, 0.0, 1.0);
   // Out with an overshoot, then settled.
@@ -102,10 +103,10 @@ uniform float time;
 uniform float alpha;
 uniform float progress;
 void main() {
-  // vUV.x along the wall (0 at the Arcanist), vUV.y across it.
+  // vUV.x along the wall, vUV.y across it.
   float across = abs(vUV.y - 0.5) * 2.0;
-  // The crack runs ahead first (progress 0 to 1 along the wall).
-  float reached = 1.0 - smoothstep(progress - 0.04, progress, vUV.x);
+  // The crack opens first (progress 0 to 1 from the middle to the ends).
+  float reached = 1.0 - smoothstep(progress - 0.04, progress, abs(vUV.x - 0.5) * 2.0);
   float ends = smoothstep(0.0, 0.03, vUV.x) * smoothstep(1.0, 0.97, vUV.x);
   float crack = 1.0 - smoothstep(0.02, 0.09, across + sin(vUV.x * 70.0) * 0.025 + sin(vUV.x * 23.0 + 1.7) * 0.03);
   float pool = pow(max(0.0, 1.0 - across), 2.2) * 0.55;
@@ -157,6 +158,7 @@ export class IceWallFx {
   // Walls already sunk here that the server still lists (its removal comes a moment later): never raised again.
   private sunk = new Set<string>();
   private base: ShaderMaterial;
+  private aim: WallAimFx;
   private time = 0;
 
   constructor(
@@ -165,6 +167,7 @@ export class IceWallFx {
     private marks: FxMarks,
   ) {
     this.base = iceCrystalMaterial(scene, "ice-wall");
+    this.aim = new WallAimFx(scene);
   }
 
   // The walls standing, as the server has them (by id): new ones rise, those gone sink.
@@ -203,27 +206,14 @@ export class IceWallFx {
     const from = new Vector3(shown.x1, mesh.position.y, shown.z1);
     const to = new Vector3(shown.x2, mesh.position.y, shown.z2);
     this.walls.set(id, { id, mesh, frost, center, from, to, length, age: 0, duration: shown.duration, leftAt: -1, burstAtEnd: true });
-    // Frost bursting at the near end at the strike.
-    this.bolts.burst("glace", from.add(new Vector3(0, 0.5, 0)), to.subtract(from).normalize(), 0.9);
+    // Frost bursting out of its middle at the strike.
+    this.bolts.burst("glace", center.add(new Vector3(0, 0.5, 0)), Vector3.Up(), 0.9);
   }
 
-  // The trace of a wall being aimed (see Game: aiming the Ice Wall): its frost on the ground where it would rise, from
-  // `from` (the caster's feet) towards angle (radians, like facing), throbbing; null hides it.
-  showAim(aim: { from: Vector3; angle: number; start: number; length: number } | null) {
-    if (!aim) {
-      if (this.aimMark) this.marks.give(this.aimMark);
-      this.aimMark = null;
-      return;
-    }
-    const mark = (this.aimMark ??= this.marks.take("iceWallFrost", ICE, ICE_EDGE));
-    const middle = aim.start + aim.length / 2;
-    mark.mesh.position.set(aim.from.x + Math.sin(aim.angle) * middle, aim.from.y + 0.05, aim.from.z + Math.cos(aim.angle) * middle);
-    mark.mesh.rotation.y = aim.angle - Math.PI / 2;
-    mark.mesh.scaling.set(aim.length + 0.8, 1, FROST_WIDTH * 0.8);
-    mark.material.setFloat("progress", 1.05);
-    mark.material.setFloat("alpha", 1.1 + 0.3 * Math.sin(this.time * 7));
+  // The wall being aimed by the player (see Game: aiming the Ice Wall); null hides it.
+  showAim(aim: WallAim | null) {
+    this.aim.show(aim, this.time);
   }
-  private aimMark: FxMark | null = null;
 
   update(dt: number) {
     this.time += dt;
@@ -240,10 +230,12 @@ export class IceWallFx {
       material.setFloat("glow", 1 + 0.35 * Math.max(0, 1 - (wall.age - CRACK) / 0.6));
       wall.frost.material.setFloat("progress", Math.min(1.05, wall.age / CRACK));
       wall.frost.material.setFloat("alpha", (1 - sink) * (0.8 + 0.6 * Math.max(0, 1 - wall.age / 0.8)));
-      // The far end bursts when the hedge reaches it.
+      // The ends burst when the hedge reaches them.
       if (wall.burstAtEnd && wall.age > CRACK + RISE * 0.9) {
         wall.burstAtEnd = false;
-        this.bolts.burst("glace", wall.to.add(new Vector3(0, 0.5, 0)), wall.to.subtract(wall.from).normalize(), 0.8);
+        const along = wall.to.subtract(wall.from).normalize();
+        this.bolts.burst("glace", wall.to.add(new Vector3(0, 0.5, 0)), along, 0.7);
+        this.bolts.burst("glace", wall.from.add(new Vector3(0, 0.5, 0)), along.negate(), 0.7);
       }
       if (sink >= 1) {
         this.bolts.burst("glace", wall.center.add(new Vector3(0, 0.3, 0)), Vector3.Up(), 0.7);
@@ -286,6 +278,7 @@ export class IceWallFx {
 
   dispose() {
     this.clear();
+    this.aim.dispose();
     this.base.dispose();
   }
 }
@@ -313,7 +306,7 @@ function buildHedge(scene: Scene, id: string, length: number, half: number): Mes
       const ends = Math.min(along, length - along);
       const taper = Math.min(1, 0.55 + ends / 2.5);
       const height = HEIGHT * taper * (0.7 + random() * 0.45);
-      const u = along / length;
+      const u = Math.abs(along / length - 0.5) * 2;
       crystal(along, (random() - 0.5) * half * 0.6, 0.2 + random() * 0.12, height, (random() - 0.5) * 0.25, (random() - 0.5) * 0.2, u);
       // Lower crystals on the sides, leaning outwards.
       if (random() < 0.8) {

@@ -1,4 +1,4 @@
-import { CLASSES, SKIRMISH_CLASSES, skirmishClasses, starterAbilities } from "@arena/shared";
+import { CLASSES, getClass, SKIRMISH_CLASSES, skirmishClasses, starterAbilities } from "@arena/shared";
 import { assetUrl } from "./assets";
 
 // The pictures of the game, made for it: public/pictures/, out of git like the models and the sounds, and published with
@@ -19,12 +19,12 @@ const arenaPath = (name: string) => `pictures/arena/${name}.webp`;
 const cardPath = (classId: string, camp: number, bust: boolean) => `pictures/cards/${classId}-${camp}${bust ? "-buste" : ""}.webp`;
 
 // 3v3 interface (scripts/pack-interface.mjs): head of a character for the round portraits, whole character, painted icon of
-// an ability ("attack": the auto attack).
+// an ability ("attack": the auto attack; "spellAttack": that of the casters, who throw bolts).
 const facePath = (classId: string, camp: number) => `pictures/faces/${classId}-${camp}.webp`;
 const fighterPath = (classId: string, camp: number) => `pictures/fighters/${classId}-${camp}.webp`;
 const abilityPath = (id: string) => `pictures/abilities/${id}.webp`;
 const PAINTED_CLASSES = new Set<string>(SKIRMISH_CLASSES);
-const PAINTED_ABILITIES = new Set(["attack", ...[0, 1].flatMap((camp) => skirmishClasses(camp).flatMap((id) => starterAbilities(id, camp)))]);
+const PAINTED_ABILITIES = new Set(["attack", "spellAttack", ...[0, 1].flatMap((camp) => skirmishClasses(camp).flatMap((id) => starterAbilities(id, camp)))]);
 
 // Lobby: the painted backdrop of each camp, and the material of its plates.
 const LOBBY = ["dawn", "dusk", "nacre", "obsidian"] as const;
@@ -34,6 +34,9 @@ export const lobbyPicture = (name: (typeof LOBBY)[number]) => assetUrl(lobbyPath
 export const facePicture = (classId: string, camp: number) => (PAINTED_CLASSES.has(classId) ? assetUrl(facePath(classId, camp)) : undefined);
 export const fighterPicture = (classId: string, camp: number) => assetUrl(fighterPath(classId, camp));
 export const abilityPicture = (id: string) => (PAINTED_ABILITIES.has(id) ? assetUrl(abilityPath(id)) : undefined);
+
+// The picture of a class's auto attack: crossed swords, or a hand channelling a spell for those who throw bolts.
+export const attackPictureId = (classId: string) => (getClass(classId)?.autoAttack.range ? "spellAttack" : "attack");
 
 export const arenaPicture = (name: (typeof ARENA)[number]) => assetUrl(arenaPath(name));
 export const cardPicture = (classId: string, camp: number, bust: boolean) => assetUrl(cardPath(classId, camp, bust));

@@ -1,5 +1,4 @@
 import {
-  normalizeAngle,
   ARMOR_BREAK_BONUS,
   BLOOD_MOON_LEECH,
   CHARGE_MAX_DURATION,
@@ -61,6 +60,10 @@ import {
   lockReleased,
   holdBehindWalls,
   iceWallLine,
+  iceWallOf,
+  keepAhead,
+  wallCenter,
+  type GroundAim,
   pushOutOfWalls,
   touchesWall,
   type WallLine,
@@ -116,6 +119,9 @@ const IMMUNITY_EFFECTS: Record<CrowdControl, EffectKind> = { mez: "immuneMez", s
 
 // Effets posés par un joueur sur d'autres, qui disparaissent à sa mort ou à son départ.
 const LINKED_EFFECTS: EffectKind[] = ["buffHp", "buffStrength", "buffDexterity", "intercept", "taunted", "sacrificeLink"];
+// A wall may be raised this much further than its reach (m): the player aims from where its own screen shows it, a
+// little ahead of the server.
+const AIM_SLACK = 1;
 // Cone in front of a Guardian under Protective Leap: melee hits on the allies standing in it are blocked.
 // Hastened cooldowns (Second Wind) are told to the player at most this often (seconds).
 const COOLDOWN_RESYNC = 0.5;
@@ -311,8 +317,8 @@ export class CombatSystem {
   }
 
   // fromQueue: pressed during the global cooldown, going off at its end.
-  // aim: the direction drawn by the player for an aimed ability (radians, like facing; see AbilityDef.aimed).
-  useAbility(casterId: string, abilityId: string, fromQueue = false, aim: number | null = null) {
+  // aim: what the player aims an aimed ability at (see AbilityDef.aimed).
+  useAbility(casterId: string, abilityId: string, fromQueue = false, aim: GroundAim | null = null) {
     const caster = this.players.get(casterId);
     const pressed = getAbility(abilityId);
     // A draft has no rules yet (see AbilityDef.draft): refused even if a class lists it.
@@ -375,11 +381,10 @@ export class CombatSystem {
     const quickened = quickenable(ability) ? caster.getEffect("quickened") : undefined;
     if (quickened) removeEffect(caster, quickened);
     if (!stopsSong(caster, ability)) this.startGlobalCooldown(caster);
-    // An aimed ability: the caster turns that way, and its effects follow that direction even if it turns again.
+    // An aimed ability: the caster turns that way, and its effects follow that aim even if it turns or walks on.
     if (ability.aimed) {
-      const direction = aim !== null && Number.isFinite(aim) ? normalizeAngle(aim) : caster.state.facing;
-      caster.aim = direction;
-      caster.state.facing = direction;
+      caster.aim = this.settleAim(caster, ability, aim);
+      caster.state.facing = caster.aim.angle;
     }
     if (ability.castTime === 0 || quickened) {
       this.resolveAbility(caster, ability, targetId, !!quickened);
@@ -1436,6 +1441,7 @@ export class CombatSystem {
         victimTeam: state.team,
         victimClass: state.classId,
         killerName: credited.state.name,
+        killerClass: credited.state.classId,
         killerTeam: source.state.team,
         abilityId,
       };
@@ -1834,8 +1840,18 @@ export class CombatSystem {
 
   // --- Ice walls (the Arcanist's Ice Wall) ---
 
+  // The aim kept for an aimed ability as it is used: straight ahead without one, and its point brought within reach
+  // now (what the player was shown), not when the effect comes.
+  private settleAim(caster: PlayerRuntime, ability: AbilityDef, aim: GroundAim | null): GroundAim {
+    const settled = aim ?? { angle: caster.state.facing, at: null };
+    const wall = iceWallOf(ability);
+    return wall ? { angle: settled.angle, at: wallCenter(caster.state, settled, wall.reach, AIM_SLACK) } : settled;
+  }
+
   private raiseWall(caster: PlayerRuntime, effect: Extract<AbilityEffect, { type: "iceWall" }>) {
-    const line = iceWallLine(caster.state, caster.aim ?? caster.state.facing, effect);
+    const aim = caster.aim ?? { angle: caster.state.facing, at: null };
+    const center = keepAhead(caster.state, aim.at ?? wallCenter(caster.state, aim, effect.reach), aim.angle, effect.reach.min);
+    const line = iceWallLine(center, aim.angle, effect);
     this.iceWalls.push({ id: ++this.wallSeq, line, raisedAt: this.time, until: this.time + effect.duration, casterId: caster.id });
     this.wallLines = this.iceWalls.map((w) => w.line);
     // Who stood where it rises is let out (those in the air come down out of it when they land).

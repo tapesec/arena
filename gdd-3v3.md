@@ -192,15 +192,20 @@ barre de départ pour tous.
 | Compétence | Effet | Recharge | Geste |
 |---|---|---|---|
 | **Boule de feu** (`firebolt`, ex-« Trait de feu ») | 1,5 s d’incantation (2 s jusqu’au 2026-12-20), 250 dégâts. Effet redessiné dans la DA des sorts (`fireballFx.ts`) ; bâton rangé dans le dos, boule préparée puis lancée de la main droite. | — | `KI_MagicAttackDirect1H01_R_Load` puis `_R_Cast` |
-| **Mur de glace** (`iceWall`) | Instantané, **visé** : un mur de 10 m part à 50 cm devant les pieds de l'Arcaniste, dans la direction tracée, pour 10 s (0,8 m d'épaisseur). Personne ne le traverse en marchant (les bots le contournent : il entre dans leur recherche de chemin) ; une téléportation, un bond, une projection ou la Nuée de chauves-souris passent par-dessus. | 15 s | `Sword_GroundPound` (le mur sort à l'impact, 0,36 s) |
+| **Mur de glace** (`iceWall`) | Instantané, **visé** : un mur de 10 m se dresse **en travers** de la visée, là où le joueur le pose (de 1,5 à 10 m de lui), pour 10 s (0,8 m d'épaisseur). (Jusqu'au 2026-12-28, il partait des pieds, droit devant.) Personne ne le traverse en marchant (les bots le contournent : il entre dans leur recherche de chemin) ; une téléportation, un bond, une projection ou la Nuée de chauves-souris passent par-dessus. | 15 s | `Sword_GroundPound` (le mur sort à l'impact, 0,36 s) |
 | **Élémentaires de feu** (`fireElementals`) | 1,5 s d'incantation : 3 élémentaires foncent sur la cible, la suivent en tournant autour d'elle à 3 m et lui lancent des boules de feu (5 m au plus, 30 dégâts, une par seconde). Ils durent 10 s et disparaissent si leur cible meurt ; un coup quelconque tue un élémentaire. | 15 s | `Mixamo_2H_Magic_Attack_04` |
 | **Nova de givre** (`frostNova`) | Instantanée depuis le 2026-12-20 : root 8 s des ennemis à 7 m (15 m, puis 10 m, jusqu’au 2026-12-20) : arrêt net, puis la vitesse remonte régulièrement (la moitié à 4 s, 80 % à 6,4 s) ; les dégâts le brisent ; les racines prennent quand les mains frappent (0,39 s). Effet refait dans la DA (`frostNovaFx.ts`). | 15 s | fin de `Mixamo_2H_Area_Attack_02` |
 
-- **Visée du Mur de glace** : sur ordinateur, la touche (ou la case) trace le mur au sol depuis l'Arcaniste vers la
-  souris ; un clic gauche (ou la touche à nouveau) le lance, Échap renonce. Sur mobile, le pouce posé sur le bouton et
-  glissé trace la direction (comme les sorts visés des MOBA sur téléphone), le relâcher lance ; un simple toucher le
-  lance droit devant. Le serveur reçoit la direction avec la compétence (`aimed`) et le mur la suit même si
-  l'Arcaniste se tourne avant qu'il sorte.
+- **Visée du Mur de glace** (refaite le 2026-12-28, retour Discord « Let us rotate Ice Wall ») : le mur est toujours en travers, le
+  joueur choisit la direction et la distance, 10 m au plus. L'emprise du mur s'allume au sol et une ligne en cloche y mène
+  depuis l'Arcaniste ; lui seul les voit. Sur ordinateur, la touche (ou la case) ouvre la visée, la souris place le mur, un
+  clic gauche (ou la touche à nouveau) le pose, Échap renonce. Sur mobile, le pouce reste posé sur le bouton et glisse :
+  plus il va loin, plus le mur est loin (10 m à 95 px) ; le relâcher le pose. Un simple toucher le pose droit devant, à 4 m.
+  Le serveur reçoit la direction (`aim`) et le point (`at`), le ramène à portée (1 m de marge pour le retard du réseau), et
+  le mur sort à cet endroit même si l'Arcaniste se tourne ou marche avant ; s'il l'a dépassé en courant, le mur
+  sort 1,5 m devant lui, jamais sur lui ni dans son dos.
+  La visée s'ouvre dès 0,5 s avant la fin de la recharge et pendant une incantation ; plus tôt, un message dit pourquoi, et rien
+  ne part. Validée trop tôt, le serveur refuse le mur sans dépenser sa recharge.
 - **Le Gel** reste tel qu'il était (incantation de 1,5 s, root 10 s), hors de la barre du 3v3.
 - **Les élémentaires** existent en deux versions : dessinés en code dans la DA des sorts (par défaut), ou le modèle
   Tripo Studio (`?elemental=tripo` dans l'adresse). Voir `direction-artistique.md`.
@@ -267,8 +272,10 @@ Les deux Lames ont des compétences différentes, choisies par le camp (`CAMP_AB
   sort, moins 1 m), fuite de la mêlée, Boule de feu sur la cible commune. Ses **élémentaires** vont plutôt sur un
   lanceur de sorts ennemi (la cible commune si c'en est un) : un Gardien les écrase d'un coup. Le **Mur de glace**
   coupe la route d'un ennemi de mêlée qui court vers l'allié en danger, ou vers un allié lanceur de sorts qu'il vise.
-  Le mur part de ses pieds, donc l'Arcaniste se place d'abord sur le côté du chemin (`wallSpot`), puis le lève en
-  travers (`wallCut`), en coupant le chemin au plus droit et avec le plus long détour.
+  Depuis le 2026-12-28, aussi devant lui-même, quand un ennemi de mêlée le vise à 11 m ou moins. Le mur est toujours en travers de
+  sa visée : il coupe un chemin vu dans l'axe, pas de côté (`wallCut`, au moins 3,4 m devant un ennemi qui court) ; sinon
+  l'Arcaniste va se placer derrière l'allié en danger (`wallSpot`). Équilibre entre bots inchangé (environ 3 500 manches avant
+  et après, contre une équipe avec la Lame), pour deux à cinq fois plus de murs levés.
 - **Lame de l'Aube** (`SkirmishDawnLame`) : elle garde l'Estoc pour le moment où l'ennemi frappe ou incante (elle le donne tout de suite
   s'il ne fait rien, ou si elle a déjà 3 Éclats), ouvre l'Ombrelle face à ce qui arrive et avance derrière, dépense ses Éclats à 3, pour
   achever ou avant qu'ils ne s'éteignent. L'Envol la porte sur sa cible, sur qui tue un allié, ou, blessée, près d'un allié loin

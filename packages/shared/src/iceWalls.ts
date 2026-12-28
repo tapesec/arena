@@ -1,7 +1,8 @@
-// The Arcanist's Ice Wall (2026-12-20): a straight wall of ice raised in front of the caster for a few seconds. Nobody
+// The Arcanist's Ice Wall (2026-12-20; placed across the aim since 2026-12-28): a straight wall of ice raised for a few
+// seconds where the caster aims, a few meters away, always across the line from the caster to it. Nobody
 // walks or charges through it (the server and one's own predicted character use the same calculation); leaps, throws
 // and teleports go over it, and whoever ends one inside it is pushed out. It does not block the line of sight.
-import { forwardOf, type Position } from "./movement";
+import { forwardOf, normalizeAngle, type Position } from "./movement";
 
 // A wall on the ground: from (x1, z1) to (x2, z2), along its middle line, half meters thick on each side.
 export interface WallLine {
@@ -12,15 +13,63 @@ export interface WallLine {
   half: number;
 }
 
-// The wall raised by a caster standing at "at", facing "facing": from "from" meters ahead of its feet, length meters
-// long, straight ahead.
-export function iceWallLine(at: Position, facing: number, wall: { from: number; length: number; thickness: number }): WallLine {
-  const f = forwardOf(facing);
+// What a player aims an ability at: a direction (radians, like facing) and, when it was given, a point on the ground.
+export interface GroundAim {
+  angle: number;
+  at: Position | null;
+}
+
+// No map reaches this far (m): a point beyond makes no sense.
+const FARTHEST = 10_000;
+
+// The aim of a "cast" message (untrusted), null when there is none that makes sense.
+export function readAim(message: unknown): GroundAim | null {
+  const { aim, at } = (message ?? {}) as { aim?: unknown; at?: { x?: unknown; z?: unknown } | null };
+  if (typeof aim !== "number" || !Number.isFinite(aim)) return null;
+  const x = at?.x;
+  const z = at?.z;
+  const point = typeof x === "number" && typeof z === "number" && Math.abs(x) < FARTHEST && Math.abs(z) < FARTHEST ? { x, z } : null;
+  return { angle: normalizeAngle(aim), at: point };
+}
+
+// How far a wall may be raised from the caster, and how far without a distance drawn (meters, to its middle line).
+export interface WallReach {
+  min: number;
+  max: number;
+  usual: number;
+}
+
+// The middle of a wall aimed from "from": the point aimed at, brought back within its reach (slack: meters allowed
+// beyond, for a caster the server sees a little behind where its player does); without a point, the usual distance.
+export function wallCenter(from: Position, aim: GroundAim, reach: WallReach, slack = 0): Position {
+  const f = forwardOf(aim.angle);
+  if (!aim.at) return { x: from.x + f.x * reach.usual, z: from.z + f.z * reach.usual };
+  const dx = aim.at.x - from.x;
+  const dz = aim.at.z - from.z;
+  const d = Math.hypot(dx, dz);
+  // (On the caster itself, no direction: the one aimed.)
+  const [ux, uz] = d > 1e-6 ? [dx / d, dz / d] : [f.x, f.z];
+  const kept = Math.min(reach.max + slack, Math.max(reach.min, d));
+  return { x: from.x + ux * kept, z: from.z + uz * kept };
+}
+
+// The middle of a wall as it rises: where it was aimed, unless the caster has run past it since (or up to it), then
+// pushed along the aim to stand at least "least" meters ahead: it never rises on the caster nor behind it.
+export function keepAhead(caster: Position, center: Position, angle: number, least: number): Position {
+  const f = forwardOf(angle);
+  const short = least - ((center.x - caster.x) * f.x + (center.z - caster.z) * f.z);
+  return short > 0 ? { x: center.x + f.x * short, z: center.z + f.z * short } : center;
+}
+
+// The wall whose middle is at "center", across the direction "angle" (radians, like facing).
+export function iceWallLine(center: Position, angle: number, wall: { length: number; thickness: number }): WallLine {
+  const f = forwardOf(angle);
+  const half = wall.length / 2;
   return {
-    x1: at.x + f.x * wall.from,
-    z1: at.z + f.z * wall.from,
-    x2: at.x + f.x * (wall.from + wall.length),
-    z2: at.z + f.z * (wall.from + wall.length),
+    x1: center.x - f.z * half,
+    z1: center.z + f.x * half,
+    x2: center.x + f.z * half,
+    z2: center.z - f.x * half,
     half: wall.thickness / 2,
   };
 }

@@ -8,8 +8,9 @@
 // sur le joystick pendant que l'autre lance.
 // Compétences : un toucher la lance (au relâché) ; hors du combat (préparation, tutoriel), un appui long
 // (LONG_PRESS_MS) montre son infobulle sans la lancer.
-// A skill aimed by the player (the Ice Wall, 2026-12-20): the thumb held on its button and dragged draws its trace
-// from the character in the direction of the drag; lifting it casts it that way (a tap casts it straight ahead).
+// A skill aimed by the player (the Ice Wall, 2026-12-20): the thumb held on its button and dragged shows where it
+// would rise, in the direction of the drag and further for a longer one; lifting it casts it there (a tap casts it
+// straight ahead, a few meters away).
 // Attaque et boutons de cible partent dès l'appui.
 import { type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from "react";
 import { barAbilities, chainStep, chainSteps, getAbility } from "@arena/shared";
@@ -194,7 +195,7 @@ export function TouchActionPad() {
         className={`touch-attack${self.attacking ? " touch-attack-on" : ""}${attackHidden ? " slot-hidden" : ""}`}
         onPointerDown={press(() => actions?.toggleAttack())}
       >
-        <AttackIcon className="touch-attack-icon" />
+        <AttackIcon classId={self.classId} className="touch-attack-icon" />
       </button>
       {abilities.map((abilityId, index) => {
         const inner = index < INNER_ANGLES.length;

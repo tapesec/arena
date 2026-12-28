@@ -1,4 +1,4 @@
-import { NO_INPUT, emptyStats, isIncapacitated, movesBody, type AbilityEffect, type ClassDef, type CrowdControl, type EffectKind, type ForcedMoveKind, type MoveInput, type Position } from "@arena/shared";
+import { NO_INPUT, emptyStats, isIncapacitated, movesBody, type AbilityEffect, type ClassDef, type CrowdControl, type EffectKind, type ForcedMoveKind, type GroundAim, type MoveInput, type Position } from "@arena/shared";
 import type { EffectState, PlayerState } from "./state";
 
 export interface ActiveEffect {
@@ -69,10 +69,10 @@ export class PlayerRuntime {
   globalReadyAt = 0;
   // Ability pressed during the global cooldown, used as soon as it ends (the last press wins).
   queuedAfterGlobal = "";
-  // The direction (radians, like facing) of an aimed ability pressed during the global cooldown, and that of the
-  // last aimed ability used (what its effects follow at their release, see AbilityDef.aimed).
-  queuedAim: number | null = null;
-  aim: number | null = null;
+  // The aim of an aimed ability pressed during the global cooldown, and that of the last aimed ability used (what its
+  // effects follow at their release, see AbilityDef.aimed).
+  queuedAim: GroundAim | null = null;
+  aim: GroundAim | null = null;
   // Cible visée à l'appui de la technique en attente (state.queuedAbility) : en changer l'abandonne.
   queuedTargetId: string | null = null;
   // Dernière fois (temps de la partie) où il a été touché ou a agi : le Chant de vitesse ne l'accélère qu'après
