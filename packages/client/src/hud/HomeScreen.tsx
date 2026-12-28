@@ -96,6 +96,10 @@ export function HomeScreen() {
     setListing(open);
   }, []);
   const listClosed = useRef(false);
+  // (Given back once: a button that appears later must not take it from someone typing.)
+  useEffect(() => {
+    if (!settings && !listing) closed.current = listClosed.current = false;
+  }, [settings, listing]);
   const closeList = useCallback(() => {
     listClosed.current = true;
     openList(false);

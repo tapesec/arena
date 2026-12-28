@@ -61,7 +61,8 @@ export function RoomList({ rooms, onEnter, onCreate, onClose }: RoomListProps) {
   const [asking, setAsking] = useState<string | null>(null);
   const [refusal, setRefusal] = useState<{ id: string; why: EnterRefusal | "network" } | null>(null);
   const busy = useRef(false);
-  const gone = useRef(false);
+  // The try under way (closing its field or the list gives it up).
+  const current = useRef(0);
   // Its "Join" takes the focus back when its password is no longer asked for.
   const asked = useRef<string | null>(null);
   // Nothing moves under the pointer: the order of the opening stays, new rooms go to the end.
@@ -69,15 +70,20 @@ export function RoomList({ rooms, onEnter, onCreate, onClose }: RoomListProps) {
   for (const { id } of rooms) if (!order.current.includes(id)) order.current.push(id);
   const shown = order.current.flatMap((id) => rooms.find((room) => room.id === id) ?? []);
   useEffect(() => {
-    gone.current = false;
-    return () => void (gone.current = true);
-  }, []);
+    if (!asking) asked.current = null;
+  }, [asking]);
+  const giveUp = () => {
+    current.current++;
+    busy.current = false;
+  };
+  useEffect(() => giveUp, []);
   const title = useRef<HTMLHeadingElement>(null);
   useEffect(() => title.current?.focus(), []);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       // (The open language menu takes it first.)
       if (event.key !== "Escape" || event.repeat || document.querySelector('.language-menu [aria-expanded="true"]')) return;
+      giveUp();
       if (asking) setAsking(null);
       else onClose();
     };
@@ -88,19 +94,19 @@ export function RoomList({ rooms, onEnter, onCreate, onClose }: RoomListProps) {
   const enter = async (id: string, password = "") => {
     if (busy.current) return;
     busy.current = true;
+    const mine = ++current.current;
     audio.unlock();
     audio.play(UI_SOUNDS.click);
     setRefusal(null);
     try {
       const { code, error } = await enterRoom(id, password);
-      // (The list was closed meanwhile: one no longer wants to go in.)
-      if (gone.current) return;
+      if (mine !== current.current) return;
       if (code) return onEnter(code);
       setRefusal({ id, why: error ?? "network" });
     } catch {
-      setRefusal({ id, why: "network" });
+      if (mine === current.current) setRefusal({ id, why: "network" });
     } finally {
-      busy.current = false;
+      if (mine === current.current) busy.current = false;
     }
   };
 

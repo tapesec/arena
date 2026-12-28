@@ -183,6 +183,9 @@ test("a stand-in who does nothing gives way, and the host finds their role again
   assert.equal(party.host, host);
   enter(1);
   assert.equal(party.leader(), host);
+  party.leave(token(1), "s1", true, now);
+  party.sweep(now);
+  assert.notEqual(party.leader(), third);
 });
 
 test("a lobby nobody touches leaves the list, then closes", (t) => {

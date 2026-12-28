@@ -1,6 +1,6 @@
 // Who may come in from the list of rooms, set by the host: everyone, or those who know the password. (The invitation link
 // always lets in.)
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { PASSWORD_MAX_LENGTH, cleanPassword } from "@arena/shared";
 import { audio } from "../../audio/AudioManager";
 import { UI_SOUNDS } from "../../game/commonSounds";
@@ -13,6 +13,9 @@ export function RoomAccess({ password }: { password: string }) {
   const [editing, setEditing] = useState(false);
   // The password takes the focus back after the keyboard closed its field.
   const typed = useRef(false);
+  useEffect(() => {
+    if (!editing) typed.current = false;
+  }, [editing]);
   const set = (locked: boolean) => {
     audio.play(UI_SOUNDS.click);
     setEditing(false);
@@ -53,15 +56,16 @@ export function RoomAccess({ password }: { password: string }) {
               defaultValue={password}
               aria-label={t("party.access.password")}
               onFocus={(event) => event.target.select()}
-              onBlur={(event) => save(event.target.value)}
+              // (Another tab or window: still being typed.)
+              onBlur={(event) => document.activeElement !== event.target && save(event.target.value)}
               onKeyDown={(event) => {
-                typed.current = true;
+                typed.current = event.key === "Enter" || event.key === "Escape";
                 if (event.key === "Enter") save(event.currentTarget.value);
                 if (event.key === "Escape") setEditing(false);
               }}
             />
           ) : (
-            <button type="button" className="lb-password" autoFocus={typed.current} title={t("party.access.edit")} aria-label={`${t("party.access.edit")} (${password})`} onClick={() => ((typed.current = false), setEditing(true))}>
+            <button type="button" className="lb-password" autoFocus={typed.current} title={t("party.access.edit")} aria-label={`${t("party.access.edit")} (${password})`} onClick={() => setEditing(true)}>
               {password}
             </button>
           ))}

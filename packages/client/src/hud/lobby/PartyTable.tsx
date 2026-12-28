@@ -50,8 +50,11 @@ export function PartyTable({ party, camp, teammates, onMove }: { party: PartyFra
   const bots = teammates.filter((mate) => mate.isBot);
   // The host is asked to confirm before a member is turned out.
   const [kicking, setKicking] = useState<string | null>(null);
-  // Its cross takes the focus back after "No".
+  // Its cross takes the focus back after "No", once.
   const asked = useRef<string | null>(null);
+  useEffect(() => {
+    if (!kicking) asked.current = null;
+  }, [kicking]);
 
   // A member's row, with the host's cross at its end.
   const withKick = (m: PartyMemberFrame, row: ReactNode) => {

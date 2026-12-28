@@ -99,6 +99,8 @@ export class Party {
     }
     this.hostToken ??= token;
     member.sessions.set(sessionId, roomId);
+    // The host is back: next time they are away, the oldest one there decides again.
+    if (token === this.hostToken && roomId === this.lobbyId) this.standInToken = null;
     member.address = address;
     this.touch(member, now);
     return member;
