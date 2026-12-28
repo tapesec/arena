@@ -86,7 +86,7 @@ export const en = {
   "party.announce.onOthers": "Announced on Discord",
   "party.announce.wait": "Discord: try again soon",
   "party.announce.waitShort": "Soon",
-  "party.announce.hint": "The link to this room becomes visible to the whole Discord server.",
+  "party.announce.hint": "Your name and the link to this room become visible to the whole Discord server.",
   "party.entering.loading": "Loading the arena…",
   "party.entering.next": "You're in next round",
   "party.entering.look": "Use your movement keys to look around.",

@@ -2,7 +2,7 @@ import { PARTY_PARAM, SKIRMISH_TEAM_SIZE, type PartyAnnounce } from "@arena/shar
 import { PARTY_PLACES, type Party } from "./party";
 
 // Private rooms open to the players of the Discord server, when their host asks for it: one message per room in the
-// channel of the webhook, kept up to date, taken away when the room empties. No name is shown (names are free text).
+// channel of the webhook, kept up to date, taken away when the room empties. The only name shown is that of the host.
 
 const REFRESH_MS = 5_000;
 const TIMEOUT_MS = 10_000;
@@ -14,10 +14,19 @@ const MAX_PER_WINDOW = 10;
 const MAX_AT_ONCE = 5;
 // A lobby forgotten in a tab does not stay announced for ever.
 const LIFETIME_MS = 3 * 60 * 60_000;
-const COLOUR = 0xe9b44c;
+const COLOURS = { lobby: 0xe9b44c, playing: 0x8f7bea, full: 0x4e5058 };
+const COMPONENTS_V2 = 1 << 15;
+// Emojis of the Discord server of the game.
+const EMOJI = { go: { name: "go", id: "1586784768693895210" }, threes: { name: "3v3", id: "1586784770820546642" } };
+// Painted banners, one drawn for each announcement: published with the pictures of the game (npm run deploy-assets), under
+// the names of packages/client/src/assets-manifest.json, which the server does not have.
+export const ANNOUNCEMENT_PICTURES = ["arcanist.02781163a4c1537c", "blade.c3a519490fb90737", "guardian.b47a7a1aa7226439", "priest.d072641382fc26c3"].map(
+  (name) => `https://assets.winorwipe.com/pictures/announcements/${name}.webp`,
+);
 
 interface Post {
   since: number;
+  picture: string;
   messageId: string | null;
   // Last text sent.
   sent: string;
@@ -39,6 +48,7 @@ export class Announcements {
   // Discord asked to wait.
   private pausedUntil = 0;
   private stopping = false;
+  private lastPicture = "";
 
   constructor(
     // Secret: whoever has it can write in the channel. null: no announcements.
@@ -59,7 +69,7 @@ export class Announcements {
     if (this.stateOf(party, now) !== "ready") return;
     this.recent.push(now);
     this.last.set(party, now);
-    this.posts.set(party, { since: now, messageId: null, sent: "", gone: false, work: null });
+    this.posts.set(party, { since: now, picture: this.draw(), messageId: null, sent: "", gone: false, work: null });
     void this.refresh(now);
   }
 
@@ -104,6 +114,12 @@ export class Announcements {
     if (this.webhook) setInterval(() => void this.refresh(), REFRESH_MS).unref();
   }
 
+  // Never the same twice in a row.
+  private draw(): string {
+    const others = ANNOUNCEMENT_PICTURES.filter((picture) => picture !== this.lastPicture);
+    return (this.lastPicture = others[Math.floor(Math.random() * others.length)]);
+  }
+
   private leave(party: Party, post: Post) {
     post.gone = true;
     this.leaving.set(post, party);
@@ -127,7 +143,7 @@ export class Announcements {
     // (undefined: no answer.)
     let status: number | undefined;
     try {
-      const answer = await this.send(first ? "POST" : "PATCH", first ? "?wait=true" : `/messages/${post.messageId}`, text);
+      const answer = await this.send(first ? "POST" : "PATCH", first ? "?wait=true&with_components=true" : `/messages/${post.messageId}?with_components=true`, text);
       status = answer.status;
       if (status === 429) return this.pause(answer);
       if (answer.ok) {
@@ -166,21 +182,34 @@ export class Announcements {
     return this.request(this.webhook + path, { method, body, headers: { "Content-Type": "application/json" }, signal: AbortSignal.timeout(TIMEOUT_MS) });
   }
 
+  // Laid out with the message components of Discord (docs.discord.com, "Components"): its numbers name the kinds.
   private message(party: Party, post: Post) {
-    const taken = party.members.size;
-    const full = taken >= PARTY_PLACES;
-    const url = `${this.site}/?${PARTY_PARAM}=${party.code}`;
+    const free = PARTY_PLACES - party.members.size;
     const score = party.match?.score();
-    const camps = `Dawn ${party.count(0)}/${SKIRMISH_TEAM_SIZE} · Dusk ${party.count(1)}/${SKIRMISH_TEAM_SIZE}`;
-    const status = score ? `Round ${Math.max(1, score.round)}, Dawn ${score.wins0} - ${score.wins1} Dusk.${full ? "" : " Come in and you're in next round."}` : "In the lobby, about to play.";
+    const text = (content: string) => ({ type: 10, content });
+    const camp = (team: 0 | 1, player: string) => player.repeat(party.count(team)) + "🤖".repeat(Math.max(0, SKIRMISH_TEAM_SIZE - party.count(team)));
+    // (Names are letters, digits and @: only a mention to break.)
+    const host = party.host?.name.replaceAll("@", "@\u200b");
+    const status = score
+      ? `Round ${Math.max(1, score.round)} is on, **Dawn ${score.wins0} - ${score.wins1} Dusk**. ${free > 0 ? "Join now and you take a bot's place next round." : "The door opens again if someone leaves."}`
+      : free > 0
+        ? "The match is about to start."
+        : "The match is about to start. The door opens again if someone leaves.";
+    const join = { type: 2, style: 5, label: "Join the room", emoji: EMOJI.go, url: `${this.site}/?${PARTY_PARAM}=${party.code}` };
     return {
+      flags: COMPONENTS_V2,
       allowed_mentions: { parse: [] },
-      embeds: [
+      components: [
         {
-          title: full ? `Room full · ${taken}/${PARTY_PLACES}` : `Looking for players · ${taken}/${PARTY_PLACES}`,
-          ...(!full && { url }),
-          description: [status, camps, ...(full ? [] : [`**[Join the room](${url})**`]), `-# Opened <t:${Math.floor(post.since / 1000)}:R>`].join("\n"),
-          color: COLOUR,
+          type: 17,
+          accent_color: free <= 0 ? COLOURS.full : score ? COLOURS.playing : COLOURS.lobby,
+          components: [
+            { type: 12, items: [{ media: { url: post.picture }, description: "Dawn and Dusk clash in the arena" }] },
+            text(`## ${free > 0 ? `Room for ${free} more` : "Full house"} <:${EMOJI.threes.name}:${EMOJI.threes.id}>\n${host ? `**${host}** ${free > 0 ? "invites you" : "is hosting"}. ` : ""}${status}`),
+            text(`☀️ **Dawn** ${camp(0, "🟡")}\u2003🌙 **Dusk** ${camp(1, "🟣")}`),
+            ...(free > 0 ? [{ type: 1, components: [join] }] : []),
+            text(`-# Opened <t:${Math.floor(post.since / 1000)}:R>`),
+          ],
         },
       ],
     };

@@ -8,6 +8,8 @@ import { assetUrl } from "./assets";
 // Painted decor and audience of the 3v3 arena (scripts/pack-arena-light.mts, scripts/pack-spectators.mjs).
 const ARENA = ["arenaAwnings", "arenaCarvings", "arenaDrapes", "arenaFloor", "arenaLight", "arenaSlab", "arenaStone", "spectators", "spectatorsGlow"] as const;
 const SITE = ["home/fight.webp"];
+// Banners of the private rooms announced on Discord: named by the server (ANNOUNCEMENT_PICTURES, announcements.ts).
+const ANNOUNCEMENTS = ["arcanist", "blade", "guardian", "priest"].map((name) => `pictures/announcements/${name}.webp`);
 // Home: a fight filmed in the 3v3 arena (scripts/film-fight.mts, scripts/edit-home-film.sh); its poster is its first image.
 const HOME_FILM = "pictures/home/fight.mp4";
 export const homeFilm = () => assetUrl(HOME_FILM);
@@ -52,5 +54,5 @@ export function preloadLobbyPictures() {
 // All of them (paths in public/), for scripts/deploy-assets.ts.
 export function productionPictures(): string[] {
   const people = SKIRMISH_CLASSES.flatMap((id) => [0, 1].flatMap((camp) => [facePath(id, camp), fighterPath(id, camp)]));
-  return [...people, ...LOBBY.map(lobbyPath), ...[...PAINTED_ABILITIES].map(abilityPath), ...ARENA.map(arenaPath), ...SITE.map((file) => `pictures/${file}`), HOME_FILM].sort();
+  return [...people, ...LOBBY.map(lobbyPath), ...[...PAINTED_ABILITIES].map(abilityPath), ...ARENA.map(arenaPath), ...SITE.map((file) => `pictures/${file}`), ...ANNOUNCEMENTS, HOME_FILM].sort();
 }

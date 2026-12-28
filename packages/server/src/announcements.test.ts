@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { PARTY_GRACE } from "@arena/shared";
-import { Announcements, cleanWebhook } from "./announcements";
+import { ANNOUNCEMENT_PICTURES, Announcements, cleanWebhook } from "./announcements";
 import { Party } from "./party";
 
 const HOOK = "https://discord.com/api/webhooks/1/secret";
@@ -23,24 +24,27 @@ function setup(webhook: string | null = HOOK) {
 
 test("a room announced: one message, updated only when something changed, gone with the last player", async () => {
   const { announcements, calls, party, enter } = setup();
-  enter(1, "RudeName");
+  enter(1, "@everyone");
   assert.equal(announcements.stateOf(party, 0), "ready");
   announcements.open(party, 0);
   assert.equal(announcements.stateOf(party, 0), "on");
   await settle();
-  assert.deepEqual([calls.length, calls[0].method, calls[0].path], [1, "POST", "?wait=true"]);
+  assert.deepEqual([calls.length, calls[0].method, calls[0].path], [1, "POST", "?wait=true&with_components=true"]);
   const text = JSON.stringify(calls[0].body);
-  assert.match(text, /1\/6/);
+  assert.match(text, /Room for 5 more/);
+  assert.match(text, /🤖🤖🤖.*🟣🤖🤖/);
   assert.match(text, /https:\/\/game\.test\/\?party=ABCDEFGH/);
-  assert.doesNotMatch(text, /RudeName/);
+  // The host is named, and cannot call everyone.
+  assert.match(text, /everyone\*\* invites you/);
+  assert.doesNotMatch(text, /@everyone/);
   assert.deepEqual(calls[0].body.allowed_mentions, { parse: [] });
   await announcements.refresh(1000);
   assert.equal(calls.length, 1);
   for (let n = 2; n <= 6; n++) enter(n);
   await announcements.refresh(2000);
-  assert.deepEqual([calls[1].method, calls[1].path], ["PATCH", "/messages/42"]);
+  assert.deepEqual([calls[1].method, calls[1].path], ["PATCH", "/messages/42?with_components=true"]);
   // Full: nothing to click any more.
-  assert.match(JSON.stringify(calls[1].body), /full/);
+  assert.match(JSON.stringify(calls[1].body), /Full house/);
   assert.doesNotMatch(JSON.stringify(calls[1].body), /party=/);
   for (let n = 1; n <= 6; n++) party.leave(`t${n}`, `s${n}`, true, 3000);
   await announcements.refresh(4000);
@@ -191,4 +195,22 @@ test("the server stops: no new announcement, and no endless wait when Discord do
   release();
   await settle();
   assert.deepEqual(calls.map((c) => c.method), ["POST", "DELETE"]);
+});
+
+test("the banners are published, and each room keeps its own, other than the last one", async () => {
+  const manifest = JSON.parse(readFileSync(new URL("../../client/src/assets-manifest.json", import.meta.url), "utf8")) as Record<string, string>;
+  const published = Object.entries(manifest).filter(([file]) => file.startsWith("pictures/announcements/"));
+  assert.deepEqual(ANNOUNCEMENT_PICTURES, published.map(([, name]) => `https://assets.winorwipe.com/${name}`).sort());
+  const { announcements, calls, party, enter } = setup();
+  enter(1);
+  const banner = (call: number) => calls[call].body.components[0].components[0].items[0].media.url as string;
+  announcements.open(party, 0);
+  await settle();
+  enter(2);
+  await announcements.refresh(1000);
+  assert.equal(banner(1), banner(0));
+  await announcements.close(party, 2000);
+  announcements.open(party, 70_000);
+  await settle();
+  assert.notEqual(banner(3), banner(0));
 });
