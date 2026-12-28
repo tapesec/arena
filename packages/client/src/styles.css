@@ -2657,39 +2657,30 @@ html.touch .game-view {
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.55);
 }
 
-/* « Tourne ton téléphone » : seulement en portrait, sur écran tactile (voir RotateHint dans App.tsx). */
-.rotate-hint { display: none; }
-@media (orientation: portrait) and (pointer: coarse) {
-  .rotate-hint {
-    position: fixed;
-    inset: 0;
-    z-index: 1000;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: safe center;
-    overflow-y: auto;
-    gap: 6px;
-    padding: 24px;
-    background: #111418;
-    color: #e8e2d6;
-    text-align: center;
-    font-size: 16px;
-  }
-  .rotate-hint p { margin: 0; }
-  .rotate-hint-icon { font-size: 64px; animation: rotate-hint-turn 2s ease-in-out infinite; }
-  .rotate-hint-stuck { display: grid; gap: 10px; justify-items: center; width: min(100%, 340px); margin-top: 28px; padding-top: 22px; border-top: 1px solid rgba(232, 226, 214, 0.22); }
-  .rotate-hint-button { display: grid; place-items: center; box-sizing: border-box; width: 100%; min-height: 50px; margin-top: 4px; padding: 0 18px; border: 1px solid #c79a4b; border-radius: 4px; background: #241d14; color: #ffd36a; font: inherit; font-weight: 600; font-size: 18px; text-decoration: none; }
-  .rotate-hint-link { box-sizing: border-box; width: 100%; min-height: 50px; padding: 0 12px; border: 1px solid #c79a4b; border-radius: 4px; background: #0b0d10; color: #fff; font: inherit; -webkit-user-select: text; user-select: text; }
-  .rotate-hint-title { font: 700 22px/1.2 "Cinzel", Georgia, serif; color: #ffd36a; }
-}
-@media (orientation: portrait) and (pointer: coarse) and (max-height: 600px) {
-  .rotate-hint-icon { font-size: 40px; }
-  .rotate-hint-stuck { margin-top: 10px; padding-top: 12px; }
+/* "Turn your phone" (hud/RotateHint.tsx). */
+.rotate-hint { position: fixed; inset: 0; z-index: 1000; display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 14px; overflow-y: auto; padding: 24px; background: #08080b; color: #c9c6d2; text-align: center; font: 400 18px/1.4 "Barlow Semi Condensed", system-ui, sans-serif; }
+.rotate-hint > * { flex: none; box-sizing: border-box; margin: 0; }
+.rotate-hint-phone { width: min(250px, 40vh); height: min(250px, 40vh); overflow: visible; }
+.rotate-hint-turn { animation: rotate-hint-turn 4s ease-in-out infinite; }
+.rotate-hint h1 { color: #fff; white-space: nowrap; font: 600 min(25px, 6vw)/1.2 "Cinzel", Georgia, serif; }
+.rotate-hint p { max-width: 320px; margin-bottom: 10px; text-wrap: balance; }
+.rotate-hint-button { display: grid; place-items: center; width: min(100%, 320px); height: 52px; padding: 0 16px; border: 1px solid #45424f; border-radius: 12px; background: none; color: #e9e6f2; font: inherit; font-weight: 600; font-size: 19px; text-decoration: none; -webkit-tap-highlight-color: transparent; }
+.rotate-hint-main { border-color: transparent; background: #7a5cf0; color: #fff; }
+.rotate-hint-link { font-weight: 400; font-size: 17px; -webkit-user-select: text; user-select: text; }
+.rotate-hint-button:active { filter: brightness(1.2); }
+@media (max-height: 560px) {
+  .rotate-hint { gap: 9px; padding: 12px 20px; font-size: 16px; }
+  .rotate-hint-phone { width: 32vh; height: 32vh; }
+  .rotate-hint p { margin-bottom: 2px; }
+  .rotate-hint-button { height: 46px; }
 }
 @keyframes rotate-hint-turn {
-  0%, 30% { transform: rotate(0deg); }
-  60%, 100% { transform: rotate(-90deg); }
+  0%, 22% { transform: rotate(0deg); }
+  45%, 85% { transform: rotate(90deg); }
+  100% { transform: rotate(0deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rotate-hint-turn { animation: none; transform: rotate(90deg); }
 }
 
 /* Boutons de combat au doigt (voir hud/TouchActionPad.tsx) : le calque est posé au centre de l'attaque automatique,

@@ -234,11 +234,10 @@ export const en = {
   "sound.mute": "Mute",
   "sound.volume": "Volume",
   "rotate.title": "Turn your phone",
-  "rotate.text": "Twilight Rift is played in landscape.",
-  "rotate.stuck": "Not turning?",
-  "rotate.stuckText": "Check that rotation isn't locked. Some apps, like Discord, block it. Copy the link and paste it into Safari or Chrome.",
+  "rotate.stuck": "Still upright? Unlock screen rotation or, if you came from Discord, open the game in your browser.",
   "rotate.copy": "Copy the link",
   "rotate.chrome": "Open in Chrome",
+  "rotate.safari": "Open in Safari",
 
   // Boutons du tactile (voir TouchActionPad)
   "touch.attack": "Auto attack",
