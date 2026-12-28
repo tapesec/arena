@@ -2,7 +2,11 @@ import { CloseCode, Room, ServerError, matchMaker, type AuthContext, type Client
 import { StateView } from "@colyseus/schema";
 import {
   LOADING_DURATION,
+  CHAT_PHRASES,
   MAX_WATCHERS,
+  cleanChatText,
+  maskInsults,
+  type ChatMessage,
   cleanPartyCode,
   cleanPassword,
   NO_INPUT,
@@ -72,6 +76,9 @@ const HOST_IDLE_MS = 60_000;
 const ENDED_ROOM_LIFETIME_MS = 2 * 60 * 1000;
 // A seat held by Colyseus and not taken is lost after this delay (its default).
 const SEAT_SECONDS = 15;
+// Chat: this many messages in a row, then one each time this delay has passed.
+const CHAT_BURST = 4;
+const CHAT_EVERY_MS = 2000;
 const TEAMS = [0, 1] as const;
 // Refusal while a room is being opened: answered over HTTP, so an HTTP status (Colyseus fails on any other).
 const REFUSED = 409;
@@ -153,6 +160,8 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
   // Until when a member may still come from the lobby.
   private expectedUntil = 0;
   private abandoned = false;
+  // Chat: when each member (by token) will have all their messages again.
+  private chatFullAt = new Map<string, number>();
   // And the refusals just received.
   private refusals = new Map<string, { by: string; until: number }>();
 
@@ -283,6 +292,26 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
       this.expel(member.token);
       party.match?.expel(member.token);
       this.syncParty();
+    },
+    // Lobby: a message to those there, or to one's camp only (a sentence of the list goes where the list says).
+    chat: (client: Client, message: unknown) => {
+      const member = this.memberOf(client);
+      const player = this.state.players.get(client.sessionId);
+      if (!member || !player || this.phase !== "classSelect") return;
+      const { text, phrase, team } = (message ?? {}) as { text?: unknown; phrase?: unknown; team?: unknown };
+      const ready = CHAT_PHRASES.find((p) => p.id === phrase);
+      const written = ready ? "" : maskInsults(cleanChatText(text));
+      if (!ready && !written) return;
+      const now = Date.now();
+      const fullAt = Math.max(now, this.chatFullAt.get(member.token) ?? 0) + CHAT_EVERY_MS;
+      if (fullAt - now > CHAT_BURST * CHAT_EVERY_MS) return client.send("chatSlow");
+      this.chatFullAt.set(member.token, fullAt);
+      this.touch(client);
+      const sent: ChatMessage = { from: member.id, name: player.name, camp: player.team, team: ready ? ready.team : team === true, ...(ready ? { phrase: ready.id } : { text: written }) };
+      for (const other of this.clients) {
+        const reader = this.memberOf(other) && this.state.players.get(other.sessionId);
+        if (reader && (!sent.team || reader.team === player.team)) other.send("chat", sent);
+      }
     },
     // Private room: go into the match being played, in the place of a bot, with the camp and the class picked here.
     enterMatch: async (client: Client) => {

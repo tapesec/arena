@@ -2,7 +2,7 @@ import type { Client } from "@colyseus/sdk";
 import { create } from "zustand";
 import type { Wounds } from "./game/wounds";
 import { currentLanguage, setLanguage as applyLanguage, type Language } from "./i18n";
-import { clampSkill, cleanName, defaultPlayerName, getClass, isSkirmishClass, isSkirmishDifficulty, nextSkill, skirmishClass, type SkirmishDifficulty, type ClassDef, type ClassId, type EffectKind, type MatchPhase, type MatchSummary, type PartyAnnounce, type PartyPlace, type RelativePosition, type XpEvent } from "@arena/shared";
+import { CHAT_KEPT, type ChatMessage, type ChatPhrase, clampSkill, cleanName, defaultPlayerName, getClass, isSkirmishClass, isSkirmishDifficulty, nextSkill, skirmishClass, type SkirmishDifficulty, type ClassDef, type ClassId, type EffectKind, type MatchPhase, type MatchSummary, type PartyAnnounce, type PartyPlace, type RelativePosition, type XpEvent } from "@arena/shared";
 import { partyInAddress, showPartyInAddress } from "./party";
 import { readItem, writeItem } from "./storage";
 
@@ -186,6 +186,13 @@ export interface LoadingFrame {
 }
 
 // Commandes que l'interface peut envoyer au serveur, fournies par le jeu une fois connecté.
+// n: its number, from the first one this page received. at: when (ms).
+export interface ChatLine extends ChatMessage {
+  n: number;
+  at: number;
+}
+let chatCount = 0;
+
 export interface GameActions {
   selectClass: (classId: ClassId) => void;
   // 3v3 lobby: change camp, say one is ready (or not any more).
@@ -198,6 +205,8 @@ export interface GameActions {
   // Its host only: who may come in (password "": one drawn by the server), and a member turned out.
   setAccess: (locked: boolean, password?: string) => void;
   kick: (memberId: string) => void;
+  // Lobby: a message to all, or to one's camp only.
+  chat: (message: { text: string; team: boolean } | { phrase: ChatPhrase }) => void;
   // Private room: go into the match being played, in the place of a bot.
   enterMatch: () => void;
   // Private room: ask a player of the other camp to trade places (null: never mind), and answer such a request.
@@ -308,6 +317,17 @@ interface HudState {
   // Message bref affiché au centre de l'écran ("Cible hors de portée"...).
   flashMessage: string | null;
   actions: GameActions | null;
+  // Chat of the lobby: the last messages received, kept from match to match (chatParty: the room they come from).
+  chat: ChatLine[];
+  chatParty: string | null;
+  chatMuted: string[];
+  // Written to one's camp only, by default: the last choice.
+  chatToTeam: boolean;
+  // Number of the last message seen, and of refusals for writing too fast.
+  chatSeen: number;
+  chatSlow: number;
+  addChat: (message: ChatMessage) => void;
+  muteChat: (member: string, muted: boolean) => void;
   leaveGame: () => void;
   setStatus: (status: ConnectionStatus, error?: string) => void;
   setMatch: (match: MatchFrame, teammates: TeammateFrame[]) => void;
@@ -471,6 +491,20 @@ export const useHudStore = create<HudState>((set) => ({
     set({ playerName: name });
   },
   actions: null,
+  chat: [],
+  chatParty: null,
+  chatMuted: [],
+  chatToTeam: false,
+  chatSeen: 0,
+  chatSlow: 0,
+  addChat: (message) =>
+    // (Those of another room do not follow, nor whom one had muted there: the numbers start again.)
+    set((s) => {
+      const same = s.chatParty === s.party;
+      const line = { ...message, n: ++chatCount, at: Date.now() };
+      return { chatParty: s.party, chatMuted: same ? s.chatMuted : [], chat: [...(same ? s.chat : []), line].slice(-CHAT_KEPT) };
+    }),
+  muteChat: (member, muted) => set((s) => ({ chatMuted: muted ? [...s.chatMuted, member] : s.chatMuted.filter((id) => id !== member) })),
   ...freshGame,
   leaveGame: () =>
     set((s) => {

@@ -10,6 +10,7 @@ import { lobbyPicture, preloadFightPictures } from "../pictures";
 import { useHudStore, type PartyFrame } from "../store";
 import { IS_TOUCH } from "../touch";
 import { PingDisplay, SoundButton } from "./HudWidgets";
+import { LobbyChat } from "./lobby/LobbyChat";
 import { Bust } from "./lobby/Fighter";
 import { LobbyHeroes } from "./lobby/LobbyHeroes";
 import { PartyAnnounce, PartyInvite, PartyTable } from "./lobby/PartyTable";
@@ -171,12 +172,14 @@ export function SkirmishLobby() {
         {t(party.running ? "party.enter" : leading ? "party.launch" : ready ? "skirmish.change" : "skirmish.ready")}
       </Plate>
       <div className="lb-foot">
-        <PingDisplay />
+        {/* (Phone: the button of the chat takes its room, see LobbyChat.) */}
+        {!IS_TOUCH && <PingDisplay />}
         <button type="button" className="lb-quit" onClick={leaveGame}>
           {t("skirmish.leave")}
         </button>
         <SoundButton />
       </div>
+      <LobbyChat party={party} camp={camp} />
     </Stage>
   );
 }

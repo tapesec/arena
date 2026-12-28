@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { MAX_WATCHERS, newPartyCode } from "@arena/shared";
+import { CHAT_MAX_LENGTH, MAX_WATCHERS, newPartyCode } from "@arena/shared";
 import { addressOf } from "./address";
 import { CLOSED_AFTER_MS, openParty, openRooms, partyToPlay } from "./party";
 import { enterRoom, watchRoom } from "./rooms";
@@ -337,4 +337,52 @@ test("watching: a match its last player has left does not go on, and an idle lob
   assert.deepEqual(told.filter((type) => type === "abandoned"), ["abandoned"]);
   assert.equal(room.party.match, null);
   assert.deepEqual(await watchRoom({ id }, token(50), "10.1.0.50"), { error: "gone" });
+});
+
+test("chat: to all or to one's camp, whose sentences never reach the other one; cut, masked and slowed down", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: morning() });
+  const { room, state, join } = lobby(newPartyCode(), 1);
+  const [a, b, c] = [join(1), join(2), join(3)];
+  const inbox = new Map<any, any[]>([[a, []], [b, []], [c, []]]);
+  for (const [client, got] of inbox) client.send = (type: string, message: unknown) => (type === "chat" || type === "chatSlow") && got.push(message ?? type);
+  const team = (client: any) => state.players.get(client.sessionId).team;
+  const mates = [a, b, c].filter((x) => team(x) === team(a));
+  const [foe] = [a, b, c].filter((x) => team(x) !== team(a));
+  assert.ok(foe && mates.length > 0);
+  const say = (message: unknown, from = a) => {
+    t.mock.timers.tick(10_000);
+    for (const got of inbox.values()) got.length = 0;
+    room.messages.chat(from, message);
+  };
+
+  say({ text: " Salut  connard ", team: false });
+  for (const got of inbox.values()) assert.deepEqual(got.map((m) => [m.name, m.camp, m.team, m.text]), [["P1", team(a), false, "Salut ***"]]);
+  say({ text: "Je prends le Gardien", team: true });
+  assert.equal(inbox.get(foe)!.length, 0);
+  for (const mate of mates) assert.equal(inbox.get(mate)!.length, 1);
+  // Its list says where a sentence goes, not who sends it.
+  say({ phrase: "iHeal", team: false, text: "x" });
+  assert.equal(inbox.get(foe)!.length, 0);
+  assert.deepEqual([inbox.get(a)![0].phrase, inbox.get(a)![0].team, inbox.get(a)![0].text], ["iHeal", true, undefined]);
+  for (const nothing of [null, {}, { text: "  " }, { text: 3 }, { phrase: "nope" }]) {
+    say(nothing);
+    assert.equal(inbox.get(a)!.length, 0);
+  }
+  say({ text: "a".repeat(5000) });
+  assert.equal(inbox.get(foe)![0].text.length, CHAT_MAX_LENGTH);
+
+  // Four in a row, then one every two seconds.
+  say({ text: "1" });
+  for (let i = 0; i < 5; i++) room.messages.chat(a, { text: "again" });
+  assert.equal(inbox.get(foe)!.length, 4);
+  assert.deepEqual(inbox.get(a)!.slice(4), ["chatSlow", "chatSlow"]);
+  t.mock.timers.tick(2000);
+  room.messages.chat(a, { text: "later" });
+  assert.equal(inbox.get(foe)!.length, 5);
+
+  // Nothing is kept, and nothing passes once the match has begun.
+  assert.ok(!JSON.stringify(state.toJSON()).includes("later"));
+  room.messages.launch(a);
+  say({ text: "too late" });
+  assert.equal(inbox.get(foe)!.length, 0);
 });

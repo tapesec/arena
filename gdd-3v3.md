@@ -185,6 +185,16 @@ La salle `arena3v3`, à compte à rebours, n'est plus proposée par le jeu : ell
 - **Plus aucun joueur** dans le match : il s'arrête, les spectateurs ne le font pas durer.
 - Code : `rooms.ts` (`watchRoom`), `SkirmishRoom.ts` (`receiveWatcher`), `hud/Watching.tsx`, `spectatorSeats.ts` (`watcherPlaces`).
 
+## Chat du salon (construit le 2026-12-28)
+
+- **Dans le salon seulement** : pas en combat, ni pour les spectateurs.
+- **Tous ou Équipe** : le choix est collé au champ (Tab passe de l'un à l'autre), « Tous » au départ, puis le dernier choix. Le serveur n'envoie pas les messages d'équipe à l'autre camp.
+- **Phrases toutes prêtes**, lues par chacun dans sa langue. Celles qui disent ce qu'on joue partent toujours à l'équipe, quel que soit le choix.
+- **Rien n'est gardé par le serveur.** Chaque navigateur conserve les 50 derniers messages reçus, même entre deux matchs ; ils se perdent en rechargeant la page, et qui arrive ne voit pas ce qui s'est dit avant.
+- **Ordinateur** : champ sous les personnages (Entrée), les 3 derniers messages au-dessus pendant 12 s, tout le fil quand on écrit, à remonter à la molette. **Téléphone** : bouton bulle avec les non-lus, à la place du ping.
+- **Contre les abus** : 120 caractères, 4 messages de suite puis un toutes les 2 s, pas de lien cliquable, insultes courantes masquées (français et anglais, mots entiers), un clic sur un pseudo masque ses messages, exclusion par l'hôte.
+- Code : `shared/src/chat.ts` (règles, phrases, insultes), `SkirmishRoom.ts` (`chat`), `hud/lobby/LobbyChat.tsx`.
+
 ## Manches et victoire
 
 - **Des manches en match à mort**, sans objectif à prendre. Une manche se gagne en éliminant toute l'équipe adverse ;
@@ -408,7 +418,7 @@ Dans l'ordre, après les salons par lien (section 1) :
 
 1. **Tout devient un salon**, avec la liste et le mot de passe : construit, voir « Salons ».
 2. **Spectateurs dans les gradins** : construit, voir « Spectateurs ».
-3. **Chat du salon**, pendant le choix du camp et de la classe.
+3. **Chat du salon** : construit, voir « Chat du salon ».
 
 ## Barre, catalogue et artefacts (2026-12-16)
 
