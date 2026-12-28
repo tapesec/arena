@@ -18,10 +18,10 @@ Quand un retour est en ligne dans le jeu : `retours.py done "<titre>" "<réponse
 - Branche `class-recipe` (PR ouverte et fusionnée le 2026-12-25, documents et outils seulement) : `recette-classes.md`, `scripts/film-ability.mts`, essais de chiffres dans
   `balance-skirmish-teams.mts`. Les gradins du 3v3 (essai) sont à part, branche `stands-items`.
 - PR #104 (Ombrelle des deux côtés, portraits adverses) et PR #105 (nouvelle image des liens partagés) : fusionnées et en ligne le 2026-12-27.
-- **Assets** : CDN de production à jour (2026-12-25, 299 fichiers ; images et vidéo de l'interface ajoutées le 2026-12-27) ; bucket de développement à jour (2026-12-28).
+- **Assets** : CDN de production à jour (2026-12-28, 293 fichiers) ; bucket de développement à jour (2026-12-28).
 - Serveurs de dev : `npm run dev:server` (2567) et `npm run dev:client` (5173). Labo des sorts :
   `http://localhost:5173/animation-lab.html`.
-- Tests : serveur 251, client 189, shared 33 (`npm test -w packages/<paquet>`).
+- Tests : serveur 251, client 158, shared 31 (`npm test -w packages/<paquet>`).
 - Calibrage des bots du 3v3 : `npx tsx scripts/calibrate-skirmish-bots.mts <niveau> [matchs] [niveau adverse]`
   (20 matchs au moins par mesure, sinon c'est surtout du hasard). Équilibre entre deux compositions :
   `npx tsx scripts/balance-skirmish-teams.mts <aube> <crépuscule> [matchs] [chiffres à essayer]`. Filmer une compétence dans un vrai
@@ -57,9 +57,8 @@ Quand un retour est en ligne dans le jeu : `retours.py done "<titre>" "<réponse
   déconnecte un client dont le message n'a pas de gestionnaire) ; à retirer après quelques mises en ligne.
 - **Simplifications proposées, pas commencées** : couper `mapStage.ts` en deux (arène du jeu, éditeur) ; remplacer la peinture du sol par
   une grille de matières ; fusionner `BotBrain` et `SkirmishBot`. À décider : retirer ou non le Barde.
-- **Assets** : modèles, images, décors et musiques du 8v8 sont encore dans le manifeste ; le prochain `npm run deploy-assets` les en
-  retire (les fichiers restent dans le bucket). Pour ses sons (Kraken, minicarte), lancer d'abord `node scripts/build-sounds.mjs --tuned`
-  sur le Mac : tout ce qui est dans `public/sounds/tuned` est publié.
+- **Assets du 8v8** retirés du manifeste (2026-12-28, 376 → 293 fichiers), sons compris. Vérifié en match : aucun fichier retiré n'est
+  encore demandé. Ils restent dans le bucket, pour les versions du jeu encore ouvertes.
 
 ## Retours de la communauté (2026-12-27, PR #107, #108 et #109)
 
