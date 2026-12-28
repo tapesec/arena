@@ -2657,30 +2657,27 @@ html.touch .game-view {
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.55);
 }
 
-/* "Turn your phone" (hud/RotateHint.tsx), in the style of the lobby (hud/lobby/lobby.css, loaded after this file). */
-.lb.rotate-hint { position: fixed; z-index: 1000; }
-.rotate-hint .lb-stage > * { margin: 0; }
-.rotate-hint .lb-plate { position: absolute; }
-.rotate-hint-phone { left: 120px; top: 22px; width: 150px; height: 150px; fill: none; stroke: #f0c56f; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; overflow: visible; filter: drop-shadow(0 3px 8px rgba(0, 0, 0, 0.7)); }
-.rotate-hint-turn { animation: rotate-hint-turn 3s ease-in-out infinite; }
-.rotate-hint-turn rect { fill: rgba(16, 13, 26, 0.9); }
-.rotate-hint-sun { fill: #f0c56f; stroke: none; }
-.rotate-hint-moon { fill: #b6abf0; stroke: none; }
-.rotate-hint-arrow { stroke: #dedaf6; stroke-width: 3.5; }
-.rotate-hint-title, .rotate-hint-text { left: 0; right: 0; text-align: center; color: var(--on-sky); text-shadow: var(--sky-shadow); }
-.rotate-hint-title { top: 190px; font-size: 24px; line-height: 1.2; white-space: nowrap; }
-.rotate-hint-text { top: 224px; font-size: 20px; }
-.rotate-hint-stuck { padding: 32px 30px 0; text-align: center; text-wrap: balance; color: var(--text); }
-.rotate-hint-stuck h2 { margin: 0 0 6px; font-size: 22px; line-height: 1.2; color: var(--title); }
-.rotate-hint-stuck p { margin: 0; font-size: 18px; line-height: 1.3; }
-.rotate-hint-out { color: inherit; text-decoration: none; -webkit-tap-highlight-color: transparent; }
-.rotate-hint-out .lb-plate, .rotate-hint-copy.lb-plate-button { font-size: 21px; }
-.rotate-hint-copy { font-size: 20px; text-align: center; color: var(--title); }
-.rotate-hint-locked { left: 48px; right: 48px; text-align: center; text-wrap: balance; font-size: 16px; line-height: 1.3; color: var(--soft); }
-.lb.rotate-hint .lb-party-link { font-size: 17px; }
+/* "Turn your phone" (hud/RotateHint.tsx). */
+.rotate-hint { position: fixed; inset: 0; z-index: 1000; display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 14px; overflow-y: auto; padding: 24px; background: #08080b; color: #c9c6d2; text-align: center; font: 400 18px/1.4 "Barlow Semi Condensed", system-ui, sans-serif; }
+.rotate-hint > * { flex: none; box-sizing: border-box; margin: 0; }
+.rotate-hint-phone { width: min(250px, 40vh); height: min(250px, 40vh); overflow: visible; }
+.rotate-hint-turn { animation: rotate-hint-turn 4s ease-in-out infinite; }
+.rotate-hint h1 { color: #fff; white-space: nowrap; font: 600 min(25px, 6vw)/1.2 "Cinzel", Georgia, serif; }
+.rotate-hint p { max-width: 320px; margin-bottom: 10px; text-wrap: balance; }
+.rotate-hint-button { display: grid; place-items: center; width: min(100%, 320px); height: 52px; padding: 0 16px; border: 1px solid #45424f; border-radius: 12px; background: none; color: #e9e6f2; font: inherit; font-weight: 600; font-size: 19px; text-decoration: none; -webkit-tap-highlight-color: transparent; }
+.rotate-hint-main { border-color: transparent; background: #7a5cf0; color: #fff; }
+.rotate-hint-link { font-weight: 400; font-size: 17px; -webkit-user-select: text; user-select: text; }
+.rotate-hint-button:active { filter: brightness(1.2); }
+@media (max-height: 560px) {
+  .rotate-hint { gap: 9px; padding: 12px 20px; font-size: 16px; }
+  .rotate-hint-phone { width: 32vh; height: 32vh; }
+  .rotate-hint p { margin-bottom: 2px; }
+  .rotate-hint-button { height: 46px; }
+}
 @keyframes rotate-hint-turn {
-  0%, 25% { transform: rotate(0deg); }
-  55%, 100% { transform: rotate(90deg); }
+  0%, 22% { transform: rotate(0deg); }
+  45%, 85% { transform: rotate(90deg); }
+  100% { transform: rotate(0deg); }
 }
 @media (prefers-reduced-motion: reduce) {
   .rotate-hint-turn { animation: none; transform: rotate(90deg); }
