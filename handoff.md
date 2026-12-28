@@ -53,15 +53,17 @@ Quand un retour est en ligne dans le jeu : `retours.py done "<titre>" "<réponse
 
 - **Recharges, vitesse et contrôles** (PR #109, en ligne) : 15 s de recharge au plus, course +20 %, contrôles répétés moitié moins longs puis
   immunité après le 3e, Nuée au-dessus du Mur de glace, élémentaires 10 s et partis avec leur cible. Règles et mesures dans `gdd-3v3.md`.
-- **Discord** : sept retours traités marqués « Done », premier message publié dans `news` (journal des changements, écrit à la première personne).
+- **Discord** : huit retours traités marqués « Done », premier message publié dans `news` (journal des changements, écrit à la première personne).
   Restent : obstacles, nouvelles compétences, économie façon CS:GO, impact des coups de mêlée, salons privés.
 
-- **Mur de glace posé en travers** (2026-12-28, branche `ice-wall-placement`, pas encore en ligne) : visée refaite (`gdd-3v3.md`, « Visée du Mur de
-  glace »), bots compris. À essayer par le concepteur, et sur un vrai téléphone. Une fois en ligne : répondre au retour
-  « Let us rotate Ice Wall » (`retours.py done`), réponse à lui montrer d'abord.
+- **Mur de glace posé en travers** (2026-12-28, PR #111, en ligne) : visée refaite (`gdd-3v3.md`, « Visée du Mur de
+  glace »), bots compris. Reste à essayer sur un vrai téléphone, et la visée pendant
+  une incantation. Retour Discord répondu et marqué « Done ».
 
-- **Icône d'attaque des lanceurs de sorts** (2026-12-28, même branche) : une main qui canalise (`spellAttack`) à la place des épées pour le Prêtre et
-  l'Arcaniste : bouton, annonce d'élimination, récapitulatif de mort. Source : `~/devProject/tripo-out/interface-3v3/icones-2026-12-28/`.
+- **Icône d'attaque des lanceurs de sorts** (2026-12-28, en ligne) : une main et une boule d'énergie violette (`spellAttack`) à la place des épées pour le Prêtre et
+  l'Arcaniste : bouton, annonce d'élimination, récapitulatif de mort. Source : `~/devProject/tripo-out/interface-3v3/icones-2026-12-28/`. La première version, sombre, a été refusée.
+- **Dev blog itch.io** (2026-12-28) : article sur la refonte de l'arène et captures sans HUD dans `~/devProject/arena-community-manager/2026-12-28/`,
+  à coller par le concepteur.
 
 - **Lobby fluide** (PR #110, en ligne) : l'arène du 3v3 ne se prépare plus derrière le lobby (gel de 2 à 8 s après le choix
   d'une classe) mais sur l'écran de chargement ; ses fichiers se téléchargent pendant le lobby. Personnages 3D allégés d'eux-mêmes si
