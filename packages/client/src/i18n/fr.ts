@@ -66,7 +66,6 @@ export const fr: Record<TextKey, string> = {
   "rooms.error.full": "Plus de place",
   "rooms.error.kicked": "L'hôte vous a exclu",
   "rooms.error.network": "Le serveur ne répond pas",
-  "party.withFriends": "Jouer avec des amis",
   "party.join": "Rejoindre la partie",
   "party.public": "Autre partie",
   "party.invited": "On vous attend dans une partie.",

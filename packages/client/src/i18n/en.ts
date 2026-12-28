@@ -66,7 +66,6 @@ export const en = {
   "rooms.error.full": "No spots left",
   "rooms.error.kicked": "The host removed you",
   "rooms.error.network": "The server isn't responding",
-  "party.withFriends": "Play with friends",
   "party.join": "Join the game",
   "party.public": "Another game",
   "party.invited": "Your friends are waiting for you.",
