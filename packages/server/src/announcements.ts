@@ -36,7 +36,9 @@ export class Announcements {
   // When each room was last announced or taken away.
   private readonly last = new WeakMap<Party, number>();
   private recent: number[] = [];
+  // Discord asked to wait.
   private pausedUntil = 0;
+  private stopping = false;
 
   constructor(
     // Secret: whoever has it can write in the channel. null: no announcements.
@@ -48,6 +50,7 @@ export class Announcements {
   stateOf(party: Party, now = Date.now()): PartyAnnounce {
     if (!this.webhook) return "";
     if (this.posts.has(party)) return "on";
+    if (this.stopping) return "wait";
     this.recent = this.recent.filter((at) => now - at < WINDOW_MS);
     return this.posts.size >= MAX_AT_ONCE || this.recent.length >= MAX_PER_WINDOW || now - (this.last.get(party) ?? -Infinity) < AGAIN_AFTER_MS ? "wait" : "ready";
   }
@@ -67,7 +70,7 @@ export class Announcements {
     this.last.set(party, now);
     this.leave(party, post);
     await post.work;
-    await this.sync(party, post);
+    await this.sync(party, post, now);
   }
 
   // Every message up to date with its room.
@@ -77,18 +80,24 @@ export class Announcements {
       if (party.members.size === 0 || now - post.since >= LIFETIME_MS) void this.close(party, now);
     }
     if (now < this.pausedUntil) return;
-    await Promise.all([...[...this.posts].map(([party, post]) => this.sync(party, post)), ...[...this.leaving].map(([post, party]) => this.sync(party, post))]);
+    await Promise.all([...[...this.posts].map(([party, post]) => this.sync(party, post, now)), ...[...this.leaving].map(([post, party]) => this.sync(party, post, now))]);
   }
 
   // The server stops, its rooms close with it: what is still shown goes, as far as Discord answers in time. (After a crash,
   // a message stays: its link opens the room again, empty.)
   async closeAll(patience = SHUTDOWN_MS) {
+    this.stopping = true;
     const deadline = Date.now() + patience;
-    await Promise.all([...this.posts.keys()].map((party) => this.close(party)));
-    while (this.leaving.size > 0 && Date.now() < deadline) {
-      await new Promise((done) => setTimeout(done, Math.min(500, patience)));
-      await this.refresh();
-    }
+    const work = async () => {
+      await Promise.all([...this.posts.keys()].map((party) => this.close(party)));
+      while (this.leaving.size > 0 && Date.now() < deadline) {
+        await new Promise((done) => setTimeout(done, Math.min(500, patience)));
+        await this.refresh();
+      }
+    };
+    let timer: NodeJS.Timeout | undefined;
+    await Promise.race([work(), new Promise((done) => (timer = setTimeout(done, patience)))]);
+    clearTimeout(timer);
   }
 
   start() {
@@ -101,13 +110,13 @@ export class Announcements {
   }
 
   // One request at a time for a message; one taken away while it was being sent is deleted right after.
-  private sync(party: Party, post: Post): Promise<void> {
-    return (post.work ??= this.step(party, post).finally(() => (post.work = null)));
+  private sync(party: Party, post: Post, now: number): Promise<void> {
+    return (post.work ??= this.step(party, post, now).finally(() => (post.work = null)));
   }
 
-  private async step(party: Party, post: Post) {
-    if (!post.gone) await this.write(party, post);
-    if (post.gone && post.messageId) await this.erase(post);
+  private async step(party: Party, post: Post, now: number) {
+    if (!post.gone && now >= this.pausedUntil) await this.write(party, post);
+    if (post.gone && post.messageId && now >= this.pausedUntil) await this.erase(post);
     if (post.gone && !post.messageId) this.leaving.delete(post);
   }
 

@@ -158,3 +158,37 @@ test("five rooms announced at once at most", () => {
   rooms.forEach((room, i) => (Object.assign(room.enter(`t${i}`, `s${i}`, "lobby"), { team: 0 }), announcements.open(room, 0)));
   assert.deepEqual(rooms.map((room) => announcements.stateOf(room, 0)), ["on", "on", "on", "on", "on", "wait"]);
 });
+
+test("Discord asks to wait: nothing is sent meanwhile, not even to take a message away", async () => {
+  const { announcements, calls, party, enter, setStatus } = setup();
+  enter(1);
+  announcements.open(party, Date.now());
+  await settle();
+  enter(2);
+  setStatus(429);
+  await announcements.refresh();
+  setStatus(200);
+  await announcements.close(party);
+  assert.deepEqual(calls.map((c) => c.method), ["POST", "PATCH"]);
+  await announcements.refresh(Date.now() + 10_000);
+  assert.deepEqual(calls.map((c) => c.method), ["POST", "PATCH", "DELETE"]);
+});
+
+test("the server stops: no new announcement, and no endless wait when Discord does not answer", async () => {
+  const { announcements, calls, party, enter, setHold } = setup();
+  enter(1);
+  announcements.open(party, Date.now());
+  await settle();
+  let release = () => {};
+  setHold(new Promise<void>((done) => (release = done)));
+  const start = Date.now();
+  const stopped = announcements.closeAll(100);
+  const late = new Party("LATEROOM", 0);
+  announcements.open(late);
+  assert.equal(announcements.stateOf(late), "wait");
+  await stopped;
+  assert.ok(Date.now() - start < 1000);
+  release();
+  await settle();
+  assert.deepEqual(calls.map((c) => c.method), ["POST", "DELETE"]);
+});
