@@ -36,7 +36,7 @@ export const fr: Record<TextKey, string> = {
   "home.filmPause": "Mettre la vidéo de fond en pause",
   // Private rooms.
   "party.withFriends": "Jouer avec des amis",
-  "party.join": "Rejoindre vos amis",
+  "party.join": "Rejoindre le salon",
   "party.public": "Partie publique",
   "party.invited": "On vous attend dans un salon privé.",
   "party.invite": "Inviter",

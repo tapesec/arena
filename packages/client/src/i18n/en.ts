@@ -36,7 +36,7 @@ export const en = {
   "home.filmPause": "Pause the background video",
   // Private rooms.
   "party.withFriends": "Play with friends",
-  "party.join": "Join your friends",
+  "party.join": "Join the room",
   "party.public": "Public match",
   "party.invited": "You're invited to a private room.",
   "party.invite": "Invite",

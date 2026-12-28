@@ -58,7 +58,7 @@ Quand un retour est en ligne dans le jeu : `retours.py done "<titre>" "<réponse
 - **Entrer en cours de partie** (PR 117, en ligne) : à la place d'un bot, à la manche suivante (`entrants`, `seatEntrants` dans `SkirmishRoom.ts`,
   `EnteringBand.tsx`). Le mode « je regarde en attendant » (caméra libre sans personnage) est la base des spectateurs (étape 4).
 - **Annonce sur Discord** (PR 117) : en ligne. Webhook « Twilight Rift » dans `pvp-meetups`, adresse dans le paramètre SSM `/arena/discord/rooms-webhook`.
-  Le bot n'a plus le droit de gérer les webhooks (retiré exprès). Présentation refaite (branche `announcement-look`) : composants Discord,
+  Le bot n'a plus le droit de gérer les webhooks (retiré exprès). Présentation refaite (PR 118), essayée et acceptée par le vrai Discord : composants Discord,
   peintures `pictures/announcements/` ; en remplacer une oblige à mettre son nouveau nom dans `ANNOUNCEMENT_PICTURES` (`announcements.ts`, un test le vérifie).
 - Retour Discord « Add private lobbies » : à marquer « Done » une fois en ligne, réponse à montrer au concepteur d'abord.
 
