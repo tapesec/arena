@@ -169,6 +169,27 @@ test("a new host has their own minute, even if someone was already waiting", (t)
   assert.equal(host(), "P3");
 });
 
+test("a removed player frees the place even if the connection does not close; acting in the lobby counts as being there", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: morning() });
+  const { room, state, join, idOf, host, tick } = lobby(newPartyCode(), 1);
+  const first = join(1);
+  const stuck = join(2);
+  room.messages.ready(join(3), { ready: true });
+  stuck.leave = () => {};
+  room.messages.kick(first, { id: idOf(stuck) });
+  assert.equal(state.players.has(stuck.sessionId), false);
+  assert.equal(state.humans0 + state.humans1, 2);
+  assert.equal(state.players.size, 6);
+  // An older tab, which never says "active".
+  for (let i = 0; i < 90; i++) {
+    t.mock.timers.tick(1000);
+    if (i % 20 === 0) room.messages.selectClass(first, { classId: "mage" });
+    if (i % 20 === 0) room.messages.access(first, { locked: true });
+    tick();
+  }
+  assert.equal(host(), "P1");
+});
+
 test("a stand-in who does nothing gives way, and the host finds their role again", () => {
   const now = morning();
   const party = fill(newPartyCode(), [1], now);

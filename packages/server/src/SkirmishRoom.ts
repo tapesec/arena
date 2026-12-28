@@ -180,6 +180,7 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
       const player = this.state.players.get(client.sessionId);
       if (this.phase !== "classSelect" || !player || typeof classId !== "string" || !isSkirmishClass(classId, player.team)) return;
       player.classId = classId;
+      this.touch(client);
       this.assignBotClasses();
     },
     // Lobby: change camp, if a bot still holds a place in the other one (that bot leaves, another takes the place left).
@@ -190,6 +191,7 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
       const bot = [...this.state.players.entries()].find(([, p]) => p.isBot && p.team === team);
       // (Private room: the bot may be holding the place of a member who comes back.)
       if (!bot || (this.party && this.party.count(team) >= SKIRMISH_TEAM_SIZE)) return;
+      this.touch(client);
       this.state.players.delete(bot[0]);
       const left = player.team;
       player.team = team;
@@ -210,6 +212,7 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
       const player = this.state.players.get(client.sessionId);
       if (this.phase !== "classSelect" || !player) return;
       player.ready = (message as { ready?: unknown } | null)?.ready !== false;
+      this.touch(client);
       this.startIfAllReady();
     },
     // Private room: its leader starts the match, whether or not everyone is ready, once the one before is over.
@@ -222,6 +225,7 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
       const self = this.memberOf(client);
       if (!self || this.phase !== "classSelect") return;
       const id = (message as { id?: unknown } | null)?.id;
+      this.touch(client);
       this.swaps.delete(self.id);
       const other = this.memberById(id);
       this.pruneSwaps();
@@ -253,13 +257,11 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
       this.syncParty();
     },
     // Sent from time to time by a player who moves or touches something: they are there.
-    active: (client: Client) => {
-      const member = this.memberOf(client);
-      if (member) this.party!.touch(member, Date.now());
-    },
+    active: (client: Client) => this.touch(client),
     // Its host opens the room to all, or asks for a password (theirs, or one drawn here).
     access: (client: Client, message: unknown) => {
       if (!this.party || this.phase !== "classSelect" || this.party.host !== this.memberOf(client)) return;
+      this.touch(client);
       const { locked, password } = (message ?? {}) as { locked?: unknown; password?: unknown };
       this.party.password = locked === true ? cleanPassword(password) || this.party.password || newPassword() : "";
       this.syncParty();
@@ -354,6 +356,12 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
   private leads(client: Client): boolean {
     const leader = this.party?.leader();
     return !!leader && leader.token === this.tokens.get(client.sessionId);
+  }
+
+  // This player is there. (A tab from before "active" existed shows it by what it does in the lobby.)
+  private touch(client: Client) {
+    const member = this.memberOf(client);
+    if (member) this.party!.touch(member, Date.now());
   }
 
   private memberOf(client: Client): Member | undefined {
@@ -680,9 +688,16 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
     this.updateViews();
   }
 
-  // Private room: everyone connected here with this token leaves.
+  // Private room: everyone connected here with this token leaves. (From the lobby, at once: a connection that no longer
+  // answers takes a while to close, and the place would stay taken.)
   private expel(token: string, why = "kicked") {
     for (const client of this.clients.filter((c) => this.tokens.get(c.sessionId) === token)) {
+      if (this.phase === "classSelect") {
+        this.dropFromLobby(client.sessionId);
+        this.tokens.delete(client.sessionId);
+        this.party!.leave(token, client.sessionId, false, Date.now());
+        this.lobbyChanged();
+      }
       client.send(why);
       client.leave(CloseCode.CONSENTED);
     }

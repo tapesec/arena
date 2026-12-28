@@ -60,7 +60,11 @@ export function RoomAccess({ password }: { password: string }) {
               onBlur={(event) => document.activeElement !== event.target && save(event.target.value)}
               onKeyDown={(event) => {
                 typed.current = event.key === "Enter" || event.key === "Escape";
-                if (event.key === "Enter") save(event.currentTarget.value);
+                if (event.key === "Enter") {
+                  // (Otherwise the same press would also click the button that takes the focus.)
+                  event.preventDefault();
+                  save(event.currentTarget.value);
+                }
                 if (event.key === "Escape") setEditing(false);
               }}
             />

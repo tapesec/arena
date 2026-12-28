@@ -180,6 +180,7 @@ export function RoomList({ rooms, onEnter, onCreate, onClose }: RoomListProps) {
                             if (!room.locked) return void enter(room.id);
                             audio.play(UI_SOUNDS.click);
                             setRefusal(null);
+                            giveUp();
                             asked.current = room.id;
                             setAsking(room.id);
                           }}
