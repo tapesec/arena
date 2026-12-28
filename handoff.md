@@ -42,7 +42,11 @@ Quand un retour est en ligne dans le jeu : `retours.py done "<titre>" "<réponse
 | DA des personnages, planches dans `~/devProject/tripo-out/` | `direction-artistique.md` |
 | Mise en ligne, assets, mesure des performances | `deploy/README.md` |
 
-## Spectateurs (2026-12-28, étape 4, branche `create-a-game`)
+## Chat du salon (2026-12-28, étape 5, branche `lobby-chat`)
+
+- Règles dans `gdd-3v3.md`, « Chat du salon ». Pas encore essayé sur un vrai téléphone (clavier de l'iPhone à vérifier).
+
+## Spectateurs (2026-12-28, étape 4, PR 122, en ligne)
 
 - Règles dans `gdd-3v3.md`, « Spectateurs ». Même branche : « Créer une partie » remplace « Jouer avec des amis » à l'accueil (partie ouverte à tous au départ).
 - Pendant un combat, la caméra au centre ne montre pas les gradins : on voit les spectateurs quand elle remonte. Applaudir ou se lever à la demande : idée pour plus tard.
@@ -53,7 +57,7 @@ Quand un retour est en ligne dans le jeu : `retours.py done "<titre>" "<réponse
   Règles dans `gdd-3v3.md`, « Salons ». Maquette validée : https://claude.ai/artifact/1PtMXPsKReNPEutUS5A2NW. En ligne (PR 121). Essayé avec quatre navigateurs simulés, pas entre vrais joueurs.
 - L'ancienne salle publique (`arena3v3`) n'est plus dans l'interface ; le serveur la garde pour les scripts.
 - Bouton du son refait (`SoundButton` dans `HudWidgets.tsx`) : rond, volume au survol, rangé avec les boutons de chaque écran.
-- **Reste** : répondre au retour Discord « Add private lobbies » (le concepteur veut le faire à la toute fin), puis chat (étape 5).
+- **Reste** : répondre au retour Discord « Add private lobbies » (le concepteur veut le faire à la toute fin, après le chat).
 
 ## Salons privés (2026-12-28, PR 116)
 

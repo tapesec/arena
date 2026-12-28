@@ -58,7 +58,7 @@ import {
   type WallLine,
   type XpEvent,
 } from "@arena/shared";
-import { ROUND_RUNNING } from "@arena/shared";
+import { ROUND_RUNNING, type ChatMessage } from "@arena/shared";
 import { type MatchSeat, playedClass, useHudStore, type ConnectionStatus } from "../store";
 import { CameraController } from "./CameraController";
 import { REDUCED_MOTION, WorldOverlay, type StatusIndicator, type TargetMark } from "./WorldOverlay";
@@ -468,6 +468,7 @@ export class Game {
       announce: (on) => this.room.send("announce", { on }),
       setAccess: (locked, password) => this.room.send("access", { locked, password }),
       kick: (id) => this.room.send("kick", { id }),
+      chat: (message) => this.room.send("chat", message),
       enterMatch: () => this.room.send("enterMatch"),
       askSwap: (id) => this.room.send("askSwap", { id: id ?? "" }),
       answerSwap: (id, accept) => this.room.send("answerSwap", { id, accept }),
@@ -1122,6 +1123,14 @@ export class Game {
     this.room.onMessage("matchSeat", (seat: MatchSeat) => {
       if (!this.disposed) hud.enterMatch(seat);
     });
+    // Lobby: a message, or one of ours refused, sent too soon after the others.
+    this.room.onMessage("chat", (message: ChatMessage) => {
+      if (this.disposed) return;
+      hud.addChat(message);
+      const own = this.matchState.partyMembers?.get(message.from)?.session === this.room.sessionId;
+      if (!own && !useHudStore.getState().chatMuted.includes(message.from)) audio.play(UI_SOUNDS.click, { volume: 0.5 });
+    });
+    this.room.onMessage("chatSlow", () => useHudStore.setState((s) => ({ chatSlow: s.chatSlow + 1 })));
     // Private room: the same place taken from another tab.
     this.room.onMessage("elsewhere", () => this.stopBehind("elsewhere"));
     // Turned out by its host, or closed: nobody had touched anything for a while.
