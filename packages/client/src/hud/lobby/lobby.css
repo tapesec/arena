@@ -359,7 +359,7 @@ button.lb-announce:disabled { text-decoration: none; cursor: default; }
 .lb-touch .lb-discord-logo { width: 42px; height: 42px; }
 .lb-touch .lb-corner .lb-film-button { width: 88px; height: 88px; padding: 0; }
 .lb-touch .lb-film-button svg { width: 36px; height: 36px; }
-.lb-touch .lb-credits { right: 40px; bottom: 136px; width: 900px; font-size: 23px; }
+.lb-touch .lb-credits { right: 40px; bottom: 160px; width: 900px; font-size: 23px; }
 
 /* ---------- Rooms that are open ---------- */
 .lb-rooms { padding: 42px 52px 0; color: var(--text); }
