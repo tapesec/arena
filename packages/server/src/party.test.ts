@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { PARTY_GRACE, cleanPartyCode, newPartyCode } from "@arena/shared";
 import { Party, openParty } from "./party";
-import { SkirmishRoom } from "./SkirmishRoom";
+import { PartyRoom, SkirmishRoom } from "./SkirmishRoom";
 
 const CONSENTED = 4000;
 const LOST = 1006;
@@ -11,7 +11,7 @@ let rooms = 0;
 
 // A room without a server, time advanced by hand; code: a private one, opened by the player `opener`.
 function openRoom(code?: string, opener = 1) {
-  const room = new SkirmishRoom() as any;
+  const room = new (code ? PartyRoom : SkirmishRoom)() as any;
   let update: (ms: number) => void = () => {};
   room.setSimulationInterval = (fn: (ms: number) => void) => (update = fn);
   room.setPatchRate = () => {};
@@ -22,7 +22,7 @@ function openRoom(code?: string, opener = 1) {
   room.roomId = `room${++rooms}`;
   const clients: any[] = [];
   Object.defineProperty(room, "clients", { value: Object.assign(clients, { getById: (id: string) => clients.find((c) => c.sessionId === id) }) });
-  room.onCreate(code ? { isParty: true, code, token: token(opener) } : {});
+  room.onCreate(code ? { code, token: token(opener) } : { isPrivate: true, isParty: true, code: newPartyCode(), token: token(opener) });
   const leave = (client: any, reason = CONSENTED) => {
     clients.splice(clients.indexOf(client), 1);
     room.onLeave(client, reason);
@@ -84,11 +84,14 @@ test("private room: no countdown, only the host starts, ready or not", () => {
 
 test("six places: a seventh is refused, one who left on purpose frees theirs, one who lost the connection keeps it", () => {
   const code = newPartyCode();
-  const { join, leave, state } = openRoom(code);
+  const { room, join, leave, state } = openRoom(code);
   const clients = [1, 2, 3, 4, 5, 6].map(join);
   assert.throws(() => join(7), /full/);
-  // Colyseus closes a full room to newcomers and would open another one with the same code.
+  // Never a second lobby with the same code.
   assert.throws(() => openRoom(code, 7), /full/);
+  // Full, but the page of a member is reloaded before their old connection is seen as lost.
+  assert.ok(room.maxClients > 6);
+  clients[5] = join(6);
   leave(clients[5], LOST);
   assert.throws(() => join(7), /full/);
   join(6);
@@ -104,6 +107,12 @@ test("the link alone opens a private room: a wrong code or no token is refused",
   assert.throws(() => room.onJoin(client, { code: newPartyCode(), token: token(9) }), /badLink/);
   assert.throws(() => room.onJoin(client, { code }), /badLink/);
   assert.throws(() => openRoom("nope"), /badLink/);
+});
+
+test("without its code, no seat is even reserved in a private room", async () => {
+  const code = newPartyCode();
+  assert.equal(await PartyRoom.onAuth("", { code, token: token(1) }), true);
+  for (const options of [undefined, {}, { code }, { token: token(1) }, { code: code.toLowerCase(), token: token(1) }]) await assert.rejects(PartyRoom.onAuth("", options), /badLink/);
 });
 
 test("page reloaded: the last connection takes the place, the first one goes", () => {

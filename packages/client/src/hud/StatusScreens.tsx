@@ -8,10 +8,17 @@ const REFUSALS: Record<string, TextKey> = { full: "party.refused.full", kicked: 
 export function ErrorScreen({ message }: { message: string | null }) {
   const leaveGame = useHudStore((s) => s.leaveGame);
   const party = useHudStore((s) => s.party);
+  const joinParty = useHudStore((s) => s.joinParty);
   const refusal = party && message ? REFUSALS[message] : undefined;
   return (
     <div className="screen">
       <p className="hud-error">{refusal ? t(refusal) : t("connect.error", { message: message ?? "" })}</p>
+      {/* (A place may be free by now.) */}
+      {party && (!refusal || message === "full") && (
+        <button className="primary-button" onClick={() => joinParty(party)}>
+          {t("party.retry")}
+        </button>
+      )}
       <button className="primary-button" onClick={leaveGame}>
         {t("connect.back")}
       </button>

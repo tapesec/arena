@@ -220,8 +220,6 @@ interface HudState {
   // Private room: its code, from the link that opened the page or once in it (null: public match), and joining one.
   party: string | null;
   joinParty: (code: string) => void;
-  // Home screen: the invitation is turned down.
-  forgetParty: () => void;
   // Experience, kept by the browser for now (no account yet): the total, and what the match that just ended brought.
   xp: number;
   xpGain: XpEvent | null;
@@ -395,10 +393,6 @@ export const useHudStore = create<HudState>((set) => ({
       showPartyInAddress(code);
       return { ...freshGame, party: code, inGame: true, gameKey: s.gameKey + 1 };
     }),
-  forgetParty: () => {
-    showPartyInAddress(null);
-    set({ party: null });
-  },
   gameKey: 0,
   playerName: initialPlayerName(),
   language: currentLanguage(),

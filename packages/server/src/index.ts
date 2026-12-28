@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { defineRoom, defineServer, listen } from "colyseus";
 import { PARTY_ROOM, SERVER_PORT } from "@arena/shared";
 import { homeEventsHandler } from "./homeEvents";
-import { SkirmishRoom } from "./SkirmishRoom";
+import { PartyRoom, SkirmishRoom } from "./SkirmishRoom";
 import { CLIENT_DIST, createClientServer } from "./staticClient";
 import { startSnapshots } from "./telemetry";
 
@@ -20,7 +20,7 @@ const server = defineServer({
     // The 3v3 format, in the gladiator arena.
     arena3v3: defineRoom(SkirmishRoom),
     // The same between friends: one lobby at a time for each code (see party.ts).
-    [PARTY_ROOM]: defineRoom(SkirmishRoom, { isParty: true }).filterBy(["code"]),
+    [PARTY_ROOM]: defineRoom(PartyRoom).filterBy(["code"]),
   },
   // Événements de l'accueil (POST /events, voir homeEvents.ts) ; en production, la page du jeu.
   express: (app) => {

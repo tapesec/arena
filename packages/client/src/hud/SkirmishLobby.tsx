@@ -238,13 +238,13 @@ function partySaying(party: PartyFrame, ready: boolean): [string, string] {
   const leader = party.members.find((m) => m.leader)?.name ?? "";
   if (party.running) {
     const [dawn, dusk] = party.running.wins;
-    return [t("party.say.running", { round: party.running.round, dawn, dusk }), t("party.say.runningText")];
+    return [t("party.say.running", { round: party.running.round }), t("party.say.runningText", { dawn, dusk })];
   }
   if (others.length === 0) return [t("party.say.alone"), t("party.say.aloneText")];
   if (party.leading) {
     const waited = others.filter((m) => m.place !== "lobby" || !m.ready);
     if (waited.length === 0) return [t("party.say.allReady"), t("party.say.allReadyText")];
-    return [t("party.say.leading"), t("party.say.leadingText", { names: waited.map((m) => m.name).join(", ") })];
+    return [t("party.say.leading"), t("party.say.leadingText", { names: waited.slice(0, 2).map((m) => m.name).join(", ") + (waited.length > 2 ? ` +${waited.length - 2}` : "") })];
   }
   return ready ? [t("skirmish.say.ready"), t("party.say.waitingLeader", { name: leader })] : [t("skirmish.pickClass"), t("party.say.pickText", { name: leader })];
 }

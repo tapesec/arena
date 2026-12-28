@@ -46,7 +46,7 @@ import { Summons } from "./combat/Summons";
 import { syncWalls } from "./combat/walls";
 import { reportError } from "./errorReporting";
 import { claimName, nameKey, randomName } from "./names";
-import { cleanToken, openParty, type Party } from "./party";
+import { PARTY_PLACES, cleanToken, openParty, type Party } from "./party";
 import { PlayerRuntime, initVitals } from "./PlayerRuntime";
 import { envNumber } from "./settings";
 import { ArenaState, LoadingState, PartyMemberState, PlayerState } from "./state";
@@ -236,9 +236,12 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
     return true;
   }
 
-  // isParty: set by the server for the private rooms (see index.ts); code and token come from the player who opens it.
-  onCreate(options?: { isParty?: unknown; code?: unknown; token?: unknown }) {
-    if (options?.isParty === true) this.joinParty(options.code, options.token);
+  // A private room (PartyRoom, below): never decided by what the client sends.
+  protected readonly isPrivate: boolean = false;
+
+  // code, token: of the player who opens a private room.
+  onCreate(options?: { code?: unknown; token?: unknown }) {
+    if (this.isPrivate) this.joinParty(options?.code, options?.token);
     trackRoom(this.roomId, () => ({ humans: this.humans(), inMatch: this.inMatch }));
     this.state.phaseTimeLeft = LOBBY_SECONDS;
     for (const team of TEAMS) for (let i = 0; i < SKIRMISH_TEAM_SIZE; i++) this.addBot(team);
@@ -260,6 +263,9 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
     party.lobbyId = this.roomId;
     this.party = party;
     this.state.party = code;
+    // The six places are the party's to give (see admit). Colyseus must not lock the room before: a member whose old
+    // connection is not known to be dead yet would find it closed.
+    this.maxClients = PARTY_PLACES * 2;
   }
 
   private leads(client: Client): boolean {
@@ -864,6 +870,18 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
         humans_start: this.humansAtStart,
       });
     }
+  }
+}
+
+// The same between friends (see party.ts).
+export class PartyRoom extends SkirmishRoom {
+  protected override readonly isPrivate = true;
+
+  // Before a seat is reserved: without a code, Colyseus would offer any private room.
+  static async onAuth(_token: string, options: { code?: unknown; token?: unknown } | undefined) {
+    const code = cleanPartyCode(options?.code);
+    if (!code || code !== options?.code || !cleanToken(options?.token)) throw new ServerError(REFUSED, "badLink");
+    return true;
   }
 }
 
