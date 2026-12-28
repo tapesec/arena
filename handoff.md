@@ -42,7 +42,7 @@ Quand un retour est en ligne dans le jeu : `retours.py done "<titre>" "<réponse
 | DA des personnages, planches dans `~/devProject/tripo-out/` | `direction-artistique.md` |
 | Mise en ligne, assets, mesure des performances | `deploy/README.md` |
 
-## Chat du salon (2026-12-28, étape 5, branche `lobby-chat`)
+## Chat du salon (2026-12-28, étape 5, PR 123, en ligne)
 
 - Règles dans `gdd-3v3.md`, « Chat du salon ». Pas encore essayé sur un vrai téléphone (clavier de l'iPhone à vérifier).
 
@@ -57,7 +57,7 @@ Quand un retour est en ligne dans le jeu : `retours.py done "<titre>" "<réponse
   Règles dans `gdd-3v3.md`, « Salons ». Maquette validée : https://claude.ai/artifact/1PtMXPsKReNPEutUS5A2NW. En ligne (PR 121). Essayé avec quatre navigateurs simulés, pas entre vrais joueurs.
 - L'ancienne salle publique (`arena3v3`) n'est plus dans l'interface ; le serveur la garde pour les scripts.
 - Bouton du son refait (`SoundButton` dans `HudWidgets.tsx`) : rond, volume au survol, rangé avec les boutons de chaque écran.
-- **Reste** : répondre au retour Discord « Add private lobbies » (le concepteur veut le faire à la toute fin, après le chat).
+- Retour Discord « Add private lobbies » : répondu et marqué « Done » le 2026-12-28. Les cinq étapes sont en ligne.
 
 ## Salons privés (2026-12-28, PR 116)
 
@@ -79,7 +79,6 @@ Quand un retour est en ligne dans le jeu : `retours.py done "<titre>" "<réponse
   peintures `pictures/announcements/` ; en remplacer une oblige à mettre son nouveau nom dans `ANNOUNCEMENT_PICTURES` (`announcements.ts`, un test le vérifie).
 - **Lien ouvert dans Discord sur téléphone** : son navigateur intégré ne tourne pas (constaté par le concepteur, iPhone). L'écran « Tournez votre téléphone »
   (`hud/RotateHint.tsx`, volontairement sobre : version dans le style du salon jugée trop chargée) propose de copier le lien, d'ouvrir Safari sur iPhone (`x-safari-https`, essayé depuis Discord) et Chrome sur Android (ce bouton n'a jamais été essayé sur un vrai Android).
-- Retour Discord « Add private lobbies » : à marquer « Done » une fois en ligne, réponse à montrer au concepteur d'abord.
 
 ## 8v8 et tutoriel retirés (2026-12-28, branche `remove-8v8`)
 
