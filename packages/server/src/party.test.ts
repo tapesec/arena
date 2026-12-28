@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { PARTY_GRACE, cleanPartyCode, newPartyCode } from "@arena/shared";
-import { Party, openParty } from "./party";
+import { openParty } from "./party";
 import { PartyRoom, SkirmishRoom } from "./SkirmishRoom";
 
 const CONSENTED = 4000;
@@ -202,7 +202,6 @@ test("a party left by all is forgotten after a while, its places after the grace
   party.sweep(PARTY_GRACE * 1000);
   assert.equal(party.members.size, 0);
   assert.equal(openParty(code, 60_000), party);
-  openParty(newPartyCode(), 3 * 3_600_000);
-  assert.ok(openParty(code, 3 * 3_600_000) instanceof Party);
+  // (Even if no other party was opened meanwhile.)
   assert.notEqual(openParty(code, 3 * 3_600_000), party);
 });

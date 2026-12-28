@@ -118,7 +118,7 @@ const parties = new Map<string, Party>();
 
 // The party of this code, opened if it is not: an old link works again.
 export function openParty(code: string, now = Date.now()): Party {
-  for (const [key, party] of parties) if (key !== code && party.forgotten(now)) parties.delete(key);
+  for (const [key, party] of parties) if (party.forgotten(now)) parties.delete(key);
   let party = parties.get(code);
   if (!party) parties.set(code, (party = new Party(code, now)));
   return party;
