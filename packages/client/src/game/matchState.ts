@@ -29,7 +29,7 @@ export interface MatchStateView {
   iceWalls?: Map<string, IceWallView>;
   // Private room (party "": public match), see server/src/state.ts.
   party?: string;
-  partyMembers?: Map<string, { name: string; team: number; session: string; ready: boolean; leader: boolean; place: PartyPlace }>;
+  partyMembers?: Map<string, { name: string; team: number; session: string; ready: boolean; leader: boolean; place: PartyPlace; asks: string; refusedBy: string }>;
   partyWins0?: number;
   partyWins1?: number;
   partyRound?: number;

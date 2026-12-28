@@ -46,6 +46,8 @@ Quand un retour est en ligne dans le jeu : `retours.py done "<titre>" "<réponse
 
 - **Lot 1 construit** : « Jouer avec des amis », lien unique, hôte qui lance, « Rejouer » dans le même salon, score de la soirée. Règles dans
   `gdd-3v3.md`, « Salons privés ». Le salon public n'a pas changé. Suite validée par le concepteur, dans l'ordre : « Jouer entre amis, la suite ».
+- **Tableau des équipes** (maquette B de https://claude.ai/artifact/7cUQfD9HUbD6GyEzcaSJWU) : remplace les boutons et la liste ; bouton « Inviter »
+  unique, échange de places entre camps complets, exclusion retirée. Une demande d'échange ne se voit pas depuis un onglet caché.
 - Essayé avec deux navigateurs et six clients réseau, revue par un agent et corrigé ; pas encore sur un vrai téléphone ni entre vrais joueurs.
 - **Onglet caché** au lancement (le joueur est sur Discord) : un cor de guerre et le titre de l'onglet qui clignote le rappellent
   (`game/departure.ts`). S'il ne revient pas à temps, un bot le remplace et un bouton le ramène au salon. Sur téléphone, un onglet caché peut

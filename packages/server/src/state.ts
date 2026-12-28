@@ -30,7 +30,8 @@ export const LoadingState = schema(
 export type LoadingState = SchemaType<typeof LoadingState>;
 
 // A member of a private room (see party.ts), seen by all of them, whatever their camp. session: theirs in this room ("" if
-// they are not in it); place: a PartyPlace.
+// they are not in it); place: a PartyPlace; asks: number of the member of the other camp they want to trade places with, or "";
+// refusedBy: the one who has just said no.
 export const PartyMemberState = schema(
   {
     name: t.string().default(""),
@@ -39,6 +40,8 @@ export const PartyMemberState = schema(
     ready: t.boolean().default(false),
     leader: t.boolean().default(false),
     place: t.string().default("lobby"),
+    asks: t.string().default(""),
+    refusedBy: t.string().default(""),
   },
   "PartyMemberState",
 );

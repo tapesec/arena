@@ -8,7 +8,7 @@ export const PARTY_PLACES = SKIRMISH_TEAM_SIZE * 2;
 // A party nobody is in any more is forgotten after this delay (its score with it).
 const FORGOTTEN_AFTER_MS = 30 * 60 * 1000;
 
-export type Refusal = "full" | "kicked";
+export type Refusal = "full";
 
 export interface Member {
   // Number shown to the other members: the token stays secret, it is what gives the place back.
@@ -38,7 +38,6 @@ export class Party {
   match: RunningMatch | null = null;
   emptySince: number;
   private hostToken: string | null = null;
-  private readonly kicked = new Set<string>();
   private memberCount = 0;
 
   constructor(
@@ -51,7 +50,6 @@ export class Party {
   // Why this player cannot come in, or null.
   refusal(token: string, now: number): Refusal | null {
     this.sweep(now);
-    if (this.kicked.has(token)) return "kicked";
     return !this.members.has(token) && this.members.size >= PARTY_PLACES ? "full" : null;
   }
 
@@ -75,9 +73,10 @@ export class Party {
     else this.remove(token, now);
   }
 
-  kick(member: Member, now: number) {
-    this.kicked.add(member.token);
-    this.remove(member.token, now);
+  // Places taken in a camp, by those in the lobby and by those still in the match or gone for a moment: everyone finds
+  // their camp again.
+  count(team: number): number {
+    return [...this.members.values()].filter((m) => m.team === team).length;
   }
 
   // Frees the places kept long enough, as of when they were (nobody may have looked since).

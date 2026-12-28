@@ -140,7 +140,7 @@ function Hud() {
   if (status === "connecting") return <div className="screen">{t("connect.server")}</div>;
   if (status === "error") return <ErrorScreen message={error} />;
   if (status === "replaced") return <ReplacedScreen />;
-  if (status === "kicked" || status === "elsewhere" || status === "lost") return <PartyLeftScreen why={status} />;
+  if (status === "elsewhere" || status === "lost") return <PartyLeftScreen why={status} />;
   if (!phase) return <div className="screen">{t("connect.match")}</div>;
   if (phase === "classSelect") return <SkirmishLobby />;
   // Un joueur qui n'a pas fini de charger reste sur l'écran de chargement pendant la préparation.

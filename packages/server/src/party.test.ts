@@ -125,18 +125,121 @@ test("page reloaded: the last connection takes the place, the first one goes", (
   assert.equal(members().length, 1);
 });
 
-test("removed by the host: gone at once, and for good; nobody else can do it", () => {
-  const { room, state, join, members } = openRoom(newPartyCode());
-  const host = join(1);
-  const guest = join(2);
-  const [hostId, guestId] = [...state.partyMembers.keys()];
-  room.messages.kick(guest, { id: hostId });
-  assert.equal(members().length, 2);
-  room.messages.kick(host, { id: guestId });
-  assert.deepEqual(guest.received, ["kicked"]);
-  assert.equal(members().length, 1);
-  assert.equal(state.players.size, 6);
-  assert.throws(() => join(2), /kicked/);
+// Six players, three in each camp; ask(a, b): a wants the place of b.
+function fullRoom() {
+  const it = openRoom(newPartyCode());
+  const clients = [1, 2, 3, 4, 5, 6].map(it.join);
+  const memberId = (client: any) => [...it.state.partyMembers].find(([, m]: any) => m.session === client.sessionId)![0];
+  const team = (client: any) => it.state.players.get(client.sessionId).team;
+  return {
+    ...it,
+    dawn: clients.filter((c) => team(c) === 0),
+    dusk: clients.filter((c) => team(c) === 1),
+    team,
+    memberId,
+    ask: (from: any, to: any) => it.room.messages.askSwap(from, { id: to ? memberId(to) : "" }),
+    answer: (client: any, from: any, accept: boolean) => it.room.messages.answerSwap(client, { id: memberId(from), accept }),
+    asks: (client: any) => it.state.partyMembers.get(memberId(client)).asks,
+  };
+}
+
+test("full room: two players trade places when the one asked accepts, and keep their class", () => {
+  const { room, state, dawn, dusk, team, memberId, ask, answer, asks } = fullRoom();
+  assert.deepEqual([dawn.length, dusk.length], [3, 3]);
+  const [a, b] = [dawn[1], dusk[1]];
+  room.messages.selectTeam(a, { team: 1 });
+  assert.equal(team(a), 0);
+  room.messages.selectClass(a, { classId: "arcaniste" });
+  room.messages.ready(a, { ready: true });
+  ask(a, b);
+  assert.equal(asks(a), memberId(b));
+  // Only the player asked can answer.
+  answer(dusk[2], a, true);
+  answer(a, a, true);
+  assert.equal(team(a), 0);
+  answer(b, a, true);
+  assert.deepEqual([team(a), team(b)], [1, 0]);
+  assert.equal(state.players.get(a.sessionId).classId, "arcaniste");
+  assert.equal(state.players.get(a.sessionId).ready, false);
+  assert.equal(asks(a), "");
+  assert.deepEqual([state.humans0, state.humans1, state.players.size], [3, 3, 6]);
+  // (Answered: nothing left to accept.)
+  answer(b, a, true);
+  assert.deepEqual([team(a), team(b)], [1, 0]);
+});
+
+test("a request to trade places: refused, taken back, replaced, too old, or asked by both", () => {
+  const { state, step, dawn, dusk, team, memberId, ask, answer, asks } = fullRoom();
+  const [a, b, c] = [dawn[0], dusk[0], dusk[1]];
+  ask(a, b);
+  answer(b, a, false);
+  assert.deepEqual([asks(a), team(a)], ["", 0]);
+  // Refused: told so, and not the same one again for a while.
+  const refusedBy = () => state.partyMembers.get(memberId(a)).refusedBy;
+  assert.equal(refusedBy(), memberId(b));
+  ask(a, b);
+  assert.equal(asks(a), "");
+  ask(a, c);
+  assert.equal(asks(a), memberId(c));
+  step(11);
+  assert.equal(refusedBy(), "");
+  ask(a, b);
+  ask(a, null);
+  answer(b, a, true);
+  assert.equal(team(a), 0);
+  ask(a, b);
+  ask(a, c);
+  assert.equal(asks(a), memberId(c));
+  answer(b, a, true);
+  assert.equal(team(a), 0);
+  step(21);
+  assert.equal(asks(a), "");
+  answer(c, a, true);
+  assert.equal(team(a), 0);
+  // Not with one's own camp.
+  ask(a, dawn[1]);
+  assert.equal(asks(a), "");
+  ask(a, b);
+  ask(b, a);
+  assert.deepEqual([team(a), team(b), asks(a), asks(b)], [1, 0, "", ""]);
+});
+
+test("a request to trade places is dropped when a place gets free, or when the match starts", () => {
+  const { room, state, leave, step, dawn, dusk, team, ask, answer, asks } = fullRoom();
+  const [a, b] = [dawn[1], dusk[1]];
+  ask(a, b);
+  leave(dusk[2]);
+  step(0.1);
+  assert.equal(asks(a), "");
+  ask(a, b);
+  assert.equal(asks(a), "");
+  room.messages.selectTeam(a, { team: 1 });
+  assert.equal(team(a), 1);
+  ask(dawn[0], b);
+  room.messages.launch(dawn[0]);
+  assert.equal(state.phase, "loading");
+  assert.equal(asks(dawn[0]), "");
+  answer(b, dawn[0], true);
+  assert.equal(team(b), 1);
+});
+
+test("three members at most in each camp, those still in the match included", () => {
+  const code = newPartyCode();
+  const first = openRoom(code);
+  const host = first.join(1);
+  first.join(2);
+  first.room.messages.selectTeam(host, { team: 1 });
+  first.join(3);
+  first.step(0.1);
+  first.room.messages.launch(host);
+  // The Dusk: two of its three places are held by players in the match.
+  const second = openRoom(code, 4);
+  const [d, e, f] = [4, 5, 6].map(second.join);
+  const team = (client: any) => second.state.players.get(client.sessionId).team;
+  assert.deepEqual([d, e, f].map(team).sort(), [0, 0, 1]);
+  const dawn = [d, e].find((c) => team(c) === 0) ?? f;
+  second.room.messages.selectTeam(dawn, { team: 1 });
+  assert.equal(team(dawn), 0);
 });
 
 test("the host gone, the oldest member takes over", () => {

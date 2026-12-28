@@ -8,9 +8,9 @@ import { readItem, writeItem } from "./storage";
 // Pont entre le jeu et React : seules les infos utiles à l'interface passent ici,
 // et uniquement quand elles changent, jamais à chaque frame.
 // replaced : un bot a pris la place du joueur, qui n'avait pas fini de charger au début du combat.
-// kicked: removed from a private room by its host. elsewhere: another tab took this place in it. lost: connection lost in
+// elsewhere: another tab took this place in it. lost: connection lost in
 // the lobby of a private room.
-export type ConnectionStatus = "connecting" | "connected" | "error" | "replaced" | "kicked" | "elsewhere" | "lost";
+export type ConnectionStatus = "connecting" | "connected" | "error" | "replaced" | "elsewhere" | "lost";
 
 export interface CastFrame {
   abilityName: string;
@@ -90,12 +90,18 @@ export interface PartyMemberFrame {
   leader: boolean;
   isSelf: boolean;
   place: PartyPlace;
+  // Its player in the lobby (teammates have the same id), "" if they are not there.
+  session: string;
+  // Id of the member of the other camp they ask to trade places with, or "".
+  asks: string;
+  // Id of the one who has just refused.
+  refusedBy: string;
 }
 
 export interface PartyFrame {
   code: string;
   members: PartyMemberFrame[];
-  // One decides here: starts the match, sets the level of the bots, removes a member.
+  // One decides here: starts the match, sets the level of the bots.
   leading: boolean;
   // Matches won by the Dawn and by the Dusk since the room opened.
   wins: [number, number];
@@ -162,9 +168,11 @@ export interface GameActions {
   // 3v3 lobby: change camp, say one is ready (or not any more).
   selectTeam: (team: number) => void;
   setReady: (ready: boolean) => void;
-  // Private room, for the one who leads it: start the match, remove a member.
+  // Private room, for the one who leads it: start the match.
   launch: () => void;
-  kick: (memberId: string) => void;
+  // Private room: ask a player of the other camp to trade places (null: never mind), and answer such a request.
+  askSwap: (memberId: string | null) => void;
+  answerSwap: (memberId: string, accept: boolean) => void;
   // 3v3 lobby: the skill the opposing bots will play at (see SKIRMISH_SKILL).
   setSkill: (skill: number) => void;
   forceStart: () => void;
@@ -412,7 +420,7 @@ export const useHudStore = create<HudState>((set) => ({
       return { ...freshGame, party: null, inGame: false, skirmishSkill: settledSkill(s.skirmishDifficulty) };
     }),
   // Remplacé par un bot : plus de partie (la musique revient à celle des menus).
-  setStatus: (status, error) => set(status === "replaced" || status === "kicked" || status === "elsewhere" || status === "lost" ? { status, error: null, match: null } : { status, error: error ?? null }),
+  setStatus: (status, error) => set(status === "replaced" || status === "elsewhere" || status === "lost" ? { status, error: null, match: null } : { status, error: error ?? null }),
   setMatch: (match, teammates) =>
     set((s) => {
       // A 3v3 match has begun (past the lobby): left before its end, it will count as a defeat.

@@ -99,6 +99,9 @@ function buildPartyFrame(state: MatchStateView, code: string, selfId: string): P
     leader: m.leader,
     isSelf: m.session !== "" && m.session === selfId,
     place: m.place,
+    session: m.session,
+    asks: m.asks,
+    refusedBy: m.refusedBy,
   }));
   return {
     code,

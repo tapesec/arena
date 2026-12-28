@@ -46,7 +46,7 @@ import { Summons } from "./combat/Summons";
 import { syncWalls } from "./combat/walls";
 import { reportError } from "./errorReporting";
 import { claimName, nameKey, randomName } from "./names";
-import { PARTY_PLACES, cleanToken, openParty, type Party } from "./party";
+import { PARTY_PLACES, cleanToken, openParty, type Member, type Party } from "./party";
 import { PlayerRuntime, initVitals } from "./PlayerRuntime";
 import { envNumber } from "./settings";
 import { ArenaState, LoadingState, PartyMemberState, PlayerState } from "./state";
@@ -58,6 +58,10 @@ const LOBBY_SECONDS = envNumber("SKIRMISH_LOBBY", SKIRMISH.lobby);
 const LOADING_SECONDS = envNumber("LOADING_DURATION", LOADING_DURATION);
 // The loading screen stays at least this long, even if everyone had finished in the lobby.
 const LOADING_MIN_SECONDS = 2;
+// Private room: a request to trade places nobody answers is dropped after this delay.
+const SWAP_ASKED_MS = 20_000;
+// After a refusal, the same player cannot be asked again for a while (they are told meanwhile).
+const SWAP_REFUSED_MS = 10_000;
 // A finished match closes its room after this delay if the players have not left by themselves.
 const ENDED_ROOM_LIFETIME_MS = 2 * 60 * 1000;
 const TEAMS = [0, 1] as const;
@@ -126,6 +130,10 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
   private tokens = new Map<string, string>();
   // Level of the opposing bots of a private room, that of its leader when the match starts.
   private partySkill: number = SKIRMISH_SKILL.start;
+  // Requests to trade places, by the number of the member who asks.
+  private swaps = new Map<string, { to: string; until: number }>();
+  // And the refusals just received.
+  private refusals = new Map<string, { by: string; until: number }>();
 
   messages = {
     input: (client: Client, message: unknown) => {
@@ -167,7 +175,8 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
       const player = this.state.players.get(client.sessionId);
       if (this.phase !== "classSelect" || !player || (team !== 0 && team !== 1) || team === player.team) return;
       const bot = [...this.state.players.entries()].find(([, p]) => p.isBot && p.team === team);
-      if (!bot) return;
+      // (Private room: the bot may be holding the place of a member who comes back.)
+      if (!bot || (this.party && this.party.count(team) >= SKIRMISH_TEAM_SIZE)) return;
       this.state.players.delete(bot[0]);
       const left = player.team;
       player.team = team;
@@ -194,20 +203,33 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
     launch: (client: Client) => {
       if (this.party && !this.party.match && this.leads(client)) this.startLoading();
     },
-    // Private room: its leader removes a member (never the host), who cannot come back.
-    kick: (client: Client, message: unknown) => {
-      const party = this.party;
-      if (!party || this.phase !== "classSelect" || !this.leads(client)) return;
+    // Private room: ask a player of the other camp, full, to trade places (id: their number; "": never mind). One request
+    // at a time.
+    askSwap: (client: Client, message: unknown) => {
+      const self = this.memberOf(client);
+      if (!self || this.phase !== "classSelect") return;
       const id = (message as { id?: unknown } | null)?.id;
-      const member = [...party.members.values()].find((m) => m.id === id);
-      if (!member || member === party.host || member.token === this.tokens.get(client.sessionId)) return;
-      // (In the match being played, they finish it.)
-      const here = this.clients.filter((c) => this.tokens.get(c.sessionId) === member.token);
-      party.kick(member, Date.now());
-      for (const kicked of here) {
-        kicked.send("kicked");
-        kicked.leave(CloseCode.CONSENTED);
+      this.swaps.delete(self.id);
+      const other = this.memberById(id);
+      this.pruneSwaps();
+      if (other && this.canSwap(self, other) && this.refusals.get(self.id)?.by !== other.id) {
+        // Each wants the place of the other.
+        if (this.swaps.get(other.id)?.to === self.id) this.swapPlaces(self, other);
+        else this.swaps.set(self.id, { to: other.id, until: this.elapsedMs + SWAP_ASKED_MS });
       }
+      this.syncParty();
+    },
+    // Private room: the answer to the member who asked (id: their number).
+    answerSwap: (client: Client, message: unknown) => {
+      const self = this.memberOf(client);
+      if (!self || this.phase !== "classSelect") return;
+      const { id, accept } = (message ?? {}) as { id?: unknown; accept?: unknown };
+      this.pruneSwaps();
+      const other = this.memberById(id);
+      if (!other || this.swaps.get(other.id)?.to !== self.id) return;
+      this.swaps.delete(other.id);
+      if (accept === true) this.swapPlaces(self, other);
+      else this.refusals.set(other.id, { by: self.id, until: this.elapsedMs + SWAP_REFUSED_MS });
       this.syncParty();
     },
     forceStart: () => {
@@ -273,24 +295,70 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
     return !!leader && leader.token === this.tokens.get(client.sessionId);
   }
 
+  private memberOf(client: Client): Member | undefined {
+    return this.party?.members.get(this.tokens.get(client.sessionId) ?? "");
+  }
+
+  private memberById(id: unknown): Member | undefined {
+    return [...(this.party?.members.values() ?? [])].find((m) => m.id === id);
+  }
+
+  private sessionOf(member: Member): string {
+    return [...member.sessions].find(([, roomId]) => roomId === this.roomId)?.[0] ?? "";
+  }
+
+  // Both in this lobby, in opposite camps, and no free place in the other one (it would be taken at once, see selectTeam).
+  private canSwap(from: Member, to: Member): boolean {
+    const [a, b] = [from, to].map((m) => this.state.players.get(this.sessionOf(m)));
+    return !!a && !!b && a.team !== b.team && this.party!.count(to.team) >= SKIRMISH_TEAM_SIZE;
+  }
+
+  private swapPlaces(one: Member, other: Member) {
+    const players = [one, other].map((m) => this.state.players.get(this.sessionOf(m)));
+    const [a, b] = players;
+    if (!a || !b) return;
+    for (const { id } of [one, other]) {
+      this.swaps.delete(id);
+      this.refusals.delete(id);
+    }
+    [a.team, b.team] = [b.team, a.team];
+    for (const player of [a, b]) {
+      if (!isSkirmishClass(player.classId, player.team)) player.classId = SKIRMISH_CLASSES[0];
+      player.ready = false;
+    }
+    this.lobbyChanged();
+  }
+
+  // Requests without an answer, or that make no sense any more (someone left, changed camp, a place is free).
+  private pruneSwaps() {
+    for (const [id, { until }] of [...this.refusals]) if (this.elapsedMs >= until) this.refusals.delete(id);
+    for (const [id, { to, until }] of [...this.swaps]) {
+      const [from, other] = [this.memberById(id), this.memberById(to)];
+      if (this.phase !== "classSelect" || this.elapsedMs >= until || !from || !other || !this.canSwap(from, other)) this.swaps.delete(id);
+    }
+  }
+
   // What the members see of their party.
   private syncParty() {
     const { party, state } = this;
     if (!party) return;
     party.sweep(Date.now());
+    this.pruneSwaps();
     const leader = party.leader();
     const shown = new Set<string>();
     for (const member of party.members.values()) {
       shown.add(member.id);
       let entry = state.partyMembers.get(member.id);
       if (!entry) state.partyMembers.set(member.id, (entry = new PartyMemberState()));
-      const session = [...member.sessions].find(([, roomId]) => roomId === this.roomId)?.[0] ?? "";
+      const session = this.sessionOf(member);
       entry.name = member.name;
       entry.team = Math.max(0, member.team);
       entry.session = session;
       entry.ready = !!state.players.get(session)?.ready;
       entry.leader = member === leader;
       entry.place = party.placeOf(member);
+      entry.asks = this.swaps.get(member.id)?.to ?? "";
+      entry.refusedBy = this.refusals.get(member.id)?.by ?? "";
     }
     for (const id of [...state.partyMembers.keys()]) if (!shown.has(id)) state.partyMembers.delete(id);
     [state.partyWins0, state.partyWins1] = party.wins;
@@ -321,7 +389,8 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
     const botOf = (camp: number) => [...this.state.players.entries()].find(([, p]) => p.isBot && p.team === camp);
     // The camp with the fewest players (the newcomer may change it in the lobby), in the place of one of its bots. A member
     // of a private room finds the camp and the class of the match before again.
-    const smallest = this.humans(0) <= this.humans(1) ? 0 : 1;
+    const taken = (camp: number) => (this.party ? this.party.count(camp) : this.humans(camp));
+    const smallest = taken(0) <= taken(1) ? 0 : 1;
     const team = known && known.team >= 0 && botOf(known.team) ? known.team : smallest;
     const replaced = botOf(team);
     if (!replaced) throw new ServerError(4000, "full");
@@ -497,6 +566,7 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
     this.assignBotClasses();
     void this.lock();
     if (this.party) {
+      this.swaps.clear();
       this.updatePartyLobby();
       // Calls back those who wait on another tab.
       this.broadcast("launch");

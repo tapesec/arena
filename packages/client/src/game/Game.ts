@@ -453,7 +453,8 @@ export class Game {
       selectTeam: (team) => this.room.send("selectTeam", { team }),
       setReady: (ready) => this.room.send("ready", { ready }),
       launch: () => this.room.send("launch"),
-      kick: (id) => this.room.send("kick", { id }),
+      askSwap: (id) => this.room.send("askSwap", { id: id ?? "" }),
+      answerSwap: (id, accept) => this.room.send("answerSwap", { id, accept }),
       setSkill: (skill) => this.room.send("skill", { skill }),
       forceStart: () => this.room.send("forceStart"),
       selectTarget: (playerId) => this.setTarget(playerId),
@@ -1024,8 +1025,7 @@ export class Game {
       void audio.playTrack(WAR_HORN, { volume: LAUNCH_VOLUME, priority: true });
       this.stopCalling = callBack(t("party.starting"));
     });
-    // Private room: removed by its host, or the same place taken from another tab.
-    this.room.onMessage("kicked", () => this.stopBehind("kicked"));
+    // Private room: the same place taken from another tab.
     this.room.onMessage("elsewhere", () => this.stopBehind("elsewhere"));
     // Its lobby can stay open for long: a lost connection must show (the link opens it again).
     this.room.onLeave(() => {

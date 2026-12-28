@@ -151,28 +151,61 @@
 [data-camp="1"] .lb-go-off.lb-plate::before { background: linear-gradient(180deg, #5b5870, #34324a); }
 .lb-quit { left: 789px; top: 852px; translate: -50% 0; font-size: 20px; color: var(--on-sky); text-shadow: var(--sky-shadow); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 5px; }
 
-/* Private room: link to share, members. */
-.lb-party-button { text-align: center; font-size: 21px; color: var(--text); white-space: nowrap; }
-.lb-party-button.lb-hot { color: var(--title); }
-.lb-party { z-index: 3; }
-.lb-party-in { padding: 34px 40px; color: var(--text); }
-.lb-party-score { text-align: center; font-size: 24px; color: var(--title); }
-.lb-party ul { list-style: none; margin: 12px 0 0; padding: 0; }
-.lb-party li { display: grid; grid-template-columns: 1.3fr 0.9fr 1.1fr auto; align-items: center; gap: 12px; min-height: 48px; font-size: 19px; color: var(--soft); border-bottom: 1px solid color-mix(in srgb, var(--mid) 35%, transparent); }
-.lb-party li b { font-weight: 600; font-size: 21px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.lb-party li b.lb-lit { color: var(--title); }
-.lb-party li .lb-done { color: var(--done); }
-.lb-party li button { padding: 8px; text-decoration: underline; text-underline-offset: 4px; }
-.lb-party-link { box-sizing: border-box; width: 100%; margin-top: 10px; padding: 8px 12px; font: inherit; font-size: 19px; color: #fff; background: rgba(9, 7, 16, 0.75); border: 1px solid var(--mid); border-radius: 3px; -webkit-user-select: text; user-select: text; }
+/* --- Private room: both camps at the top --- */
+.lb-roster { left: 411px; top: 22px; width: 756px; }
+.lb-roster-camp { position: absolute; top: 0; width: 304px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
+.lb-roster-camp[data-side="0"] { left: 0; --bar: rgba(66, 40, 14, 0.84); --edge: #b98a45; --bright: #ffd98a; }
+.lb-roster-camp[data-side="1"] { right: 0; --bar: rgba(24, 19, 44, 0.86); --edge: #7d72bd; --bright: #d3ccff; }
+.lb-roster h2 { display: flex; justify-content: space-between; align-items: baseline; margin: 0; height: 36px; font-size: 25px; line-height: 1.2; color: var(--on-sky); text-shadow: var(--sky-shadow); white-space: nowrap; }
+.lb-roster h2 small { font: 400 18px/1 "Barlow Semi Condensed", sans-serif; }
+.lb-roster-row { position: relative; box-sizing: border-box; width: 100%; height: 58px; padding: 0 16px; display: grid; grid-template-columns: minmax(0, 1fr); align-content: center; background: var(--bar); border-bottom: 1px solid var(--edge); color: #fff; text-align: left; white-space: nowrap; }
+.lb-roster-row > b { overflow: hidden; text-overflow: ellipsis; font-weight: 600; font-size: 22px; line-height: 1.2; }
+.lb-roster-row > .lb-roster-self { color: var(--bright); }
+.lb-roster-row > span { font-size: 18px; line-height: 1.2; color: #ded3c0; }
+.lb-roster-free > b { font-weight: 400; color: #ded3c0; }
+button.lb-roster-row { padding: 0 48px 0 16px; }
+button.lb-roster-row > b { color: #fff; }
+button.lb-roster-row:hover { box-shadow: inset 0 0 0 1px var(--bright); }
+.lb-icon { width: 0.95em; height: 0.95em; vertical-align: -0.12em; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.lb-icon-filled { fill: currentColor; stroke: none; }
+.lb-roster-row > .lb-icon { position: absolute; right: 14px; top: calc(50% - 11px); width: 22px; height: 22px; stroke-width: 2; color: var(--bright); }
+.lb-roster-ready { color: #a9e8a4; }
+.lb-roster-host { color: var(--bright); }
+.lb-roster-asked, .lb-roster-asking { box-shadow: inset 0 0 0 2px var(--bright); }
+.lb-roster-asking { padding-right: 128px; animation: lb-asking 1.4s ease-in-out infinite; }
+@keyframes lb-asking { 50% { box-shadow: inset 0 0 0 2px var(--bright), 0 0 16px var(--bright); } }
+.lb-roster-answer { position: absolute; right: 8px; top: 0; bottom: 0; display: flex; align-items: center; gap: 6px; }
+.lb-roster-answer button { min-width: 54px; height: 44px; border-radius: 3px; text-align: center; font-size: 20px; color: #fff; box-shadow: inset 0 0 0 1px var(--bright); }
+.lb-roster-answer button:first-child { color: #14110c; background: var(--bright); }
+.lb-roster-score { position: absolute; left: 304px; right: 304px; top: 64px; text-align: center; font-size: 18px; line-height: 1.2; color: var(--on-sky); text-shadow: var(--sky-shadow); }
+.lb-roster-score .lb-title { font-size: 50px; line-height: 1.1; white-space: nowrap; }
+.lb-roster-score i { font-style: normal; color: #ffd98a; }
+.lb-roster-score i + i { color: #d3ccff; }
+.lb-invite { display: grid; place-items: center; text-align: center; font-size: 22px; color: var(--title); white-space: nowrap; }
+.lb-party-link { box-sizing: border-box; padding: 8px 12px; font: inherit; font-size: 19px; color: #fff; background: rgba(9, 7, 16, 0.85); border: 1px solid var(--mid); border-radius: 3px; -webkit-user-select: text; user-select: text; }
+.lb-party-class { left: 40px; top: 26px; margin: 0; font-size: 25px; line-height: 1.2; color: var(--on-sky); text-shadow: var(--sky-shadow); }
+.lb-lobby-party .lb-say { font-size: 20px; line-height: 1.2; }
+.lb-lobby-party .lb-say .lb-title { font-size: 34px; margin-bottom: 4px; }
 
 /* --- Phone (twice its size in pixels) --- */
-.lb-touch .lb-party-button { font-size: 26px; }
-.lb-touch .lb-party-in { padding: 24px 28px; }
-.lb-touch .lb-party li { font-size: 24px; min-height: 54px; }
-.lb-touch .lb-party li b { font-size: 26px; }
-.lb-touch .lb-party li button { min-height: 54px; }
+.lb-touch .lb-roster { left: 498px; top: 8px; width: 636px; }
+.lb-touch .lb-roster-camp { width: 254px; }
+.lb-touch .lb-roster h2 { height: 34px; font-size: 27px; }
+.lb-touch .lb-roster-row { height: 78px; padding: 0 14px; }
+.lb-touch .lb-roster-row > b { font-size: 27px; }
+.lb-touch .lb-roster-row > span { font-size: 24px; }
+.lb-touch button.lb-roster-row { padding-right: 46px; }
+.lb-touch .lb-roster-row > .lb-icon { right: 12px; top: calc(50% - 14px); width: 28px; height: 28px; }
+.lb-touch .lb-roster-asking { padding-right: 134px; }
+.lb-touch .lb-roster-answer { right: 4px; gap: 4px; }
+.lb-touch .lb-roster-answer button { min-width: 62px; height: 70px; font-size: 26px; }
+.lb-touch .lb-roster-score { left: 254px; right: 254px; top: 60px; font-size: 24px; }
+.lb-touch .lb-roster-score .lb-title { font-size: 40px; }
+.lb-touch .lb-invite, .lb-touch .lb-party-link { font-size: 28px; }
 .lb-touch .lb-say { font-size: 25px; }
 .lb-touch .lb-say .lb-title { font-size: 38px; }
+.lb-touch.lb-lobby-party .lb-say { font-size: 24px; }
+.lb-touch.lb-lobby-party .lb-say .lb-title { font-size: 30px; }
 .lb-touch .lb-step i { width: 42px; height: 42px; font-size: 25px; }
 .lb-touch .lb-step b { font-size: 28px; }
 .lb-touch .lb-camp { font-size: 24px; line-height: 28px; }
@@ -200,7 +233,8 @@
 .lb-touch .lb-go-off { font-size: 30px; }
 @media (prefers-reduced-motion: reduce) {
   .lb-backdrop,
-  .lb-go-now { animation: none; }
+  .lb-go-now,
+  .lb-roster-asking { animation: none; }
 }
 /* Sound button: beside "Leave", its usual corner is the Ready button's. */
 html:has(.lb-lobby) .sound-control { left: calc(50% + 34px); right: auto; bottom: max(4px, calc(50% - min(50vw * 0.5625, 50vh) * 0.985)); background: none; }

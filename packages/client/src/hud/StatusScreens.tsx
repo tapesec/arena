@@ -3,7 +3,7 @@ import { t, type TextKey } from "../i18n";
 import { useHudStore } from "../store";
 
 // Refusals of a private room (see server/src/party.ts).
-const REFUSALS: Record<string, TextKey> = { full: "party.refused.full", kicked: "party.refused.kicked", badLink: "party.refused.badLink" };
+const REFUSALS: Record<string, TextKey> = { full: "party.refused.full", badLink: "party.refused.badLink" };
 
 export function ErrorScreen({ message }: { message: string | null }) {
   const leaveGame = useHudStore((s) => s.leaveGame);
@@ -46,8 +46,8 @@ export function ReplacedScreen() {
   );
 }
 
-// Private room: removed by its host, place taken from another tab, or connection lost in the lobby.
-export function PartyLeftScreen({ why }: { why: "kicked" | "elsewhere" | "lost" }) {
+// Private room: place taken from another tab, or connection lost in the lobby.
+export function PartyLeftScreen({ why }: { why: "elsewhere" | "lost" }) {
   const leaveGame = useHudStore((s) => s.leaveGame);
   const party = useHudStore((s) => s.party);
   const joinParty = useHudStore((s) => s.joinParty);

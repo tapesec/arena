@@ -133,13 +133,22 @@ d'une partie à l'autre. Code : `packages/server/src/party.ts` (membres, hôte, 
 - **Départ** : quitter exprès (salle d'attente ou combat) libère la place aussitôt ; onglet fermé, connexion perdue ou écran de fin, elle est
   gardée 60 s.
 - **L'hôte** (le premier arrivé) lance la partie quand il veut, sans compte à rebours, même si tous ne sont pas prêts. Il règle le niveau des
-  bots et peut exclure un joueur, qui ne peut plus revenir avec le même onglet. S'il part, le plus ancien prend sa suite ; s'il
+  bots. Pas d'exclusion : sans compte, rien n'empêche de revenir par le même lien (décidé le 2026-12-28). S'il part, le plus ancien prend sa suite ; s'il
   est seulement absent de la salle d'attente, le plus ancien présent décide en attendant.
+- **Tableau des équipes** (maquette B, choisie le 2026-12-28), en haut de la salle d'attente : les deux camps côte à côte, le score de la
+  soirée au milieu. Chez les alliés, pseudo, classe et état ; en face, pseudo et état seulement, jamais la classe. Code :
+  `hud/lobby/PartyTable.tsx`.
+- **Inviter** : un seul bouton pour tout le salon, visible tant qu'il reste une place, dans l'un ou l'autre camp.
+- **Changer de camp**, c'est cliquer en face : une place libre se prend aussitôt (« Rejoindre ») ; si le camp est complet, on propose à
+  un joueur d'échanger les places. Il répond Oui ou Non ; sans réponse, la demande tombe après 20 s ou au lancement. Après un Non, on ne redemande pas
+  au même joueur pendant 10 s. Une seule
+  demande à la fois. Chacun garde sa classe et doit se remettre prêt.
+- **Trois membres au plus par camp**, en comptant ceux qui sont encore au combat : chacun retrouve son camp à la partie suivante.
 - **Au lancement**, un cor de guerre sonne et, pour qui est sur un autre onglet, le titre du jeu clignote jusqu'à son retour.
 - **Rejouer** ramène au même salon, avec le même camp et la même classe.
 - **Partie en cours** : qui arrive attend dans la salle d'attente de la partie suivante, où le score des manches s'affiche. On ne la lance pas
   avant la fin de la partie en cours.
-- **Score de la soirée** : parties gagnées par chaque camp, dans la liste des joueurs et à la fin de la partie. Oublié 30 min après le départ du dernier, ou au redémarrage du serveur.
+- **Score de la soirée** : parties gagnées par chaque camp, dans le tableau des équipes et à la fin de la partie. Oublié 30 min après le départ du dernier, ou au redémarrage du serveur.
 
 ## Manches et victoire
 
