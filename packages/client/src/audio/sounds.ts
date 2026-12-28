@@ -173,6 +173,12 @@ export const SOUNDS = {
     category: "Alertes",
     steps: one([0.5, 0, 1000, 0, 0.01, 0.05]),
   },
+  // Two clear strikes, far from the low bells of the eliminations: heard from another tab.
+  callBell: {
+    label: "Demande d'échange de places (deux coups de cloche)",
+    category: "Alertes",
+    steps: [...bell(740, 0.3, 0.55), ...bell(988, 0.4, 0.55).map((step) => ({ ...step, at: step.at + 0.24 }))],
+  },
   // --- Interface et partie ---
   click: {
     label: "Clic",

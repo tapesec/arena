@@ -141,11 +141,12 @@ d'une partie à l'autre. Code : `packages/server/src/party.ts` (membres, hôte, 
 - **Inviter** : un seul bouton pour tout le salon, visible tant qu'il reste une place, dans l'un ou l'autre camp.
 - **Changer de camp**, c'est cliquer en face : une place libre se prend aussitôt (« Rejoindre ») ; si le camp est complet, on propose à
   un joueur d'échanger les places. Il répond Oui ou Non ; sans réponse, la demande tombe après 20 s ou au lancement. Après un Non, on ne redemande pas
-  au même joueur pendant 10 s. Reçue sur un autre onglet, elle
-  fait clignoter le titre du jeu jusqu'au retour du joueur ou à la fin de la demande. Une seule
+  au même joueur pendant 10 s. Une cloche l'annonce. Reçue sur un
+  autre onglet, ou dans un autre programme, elle change aussi le titre du jeu et fait clignoter son icône en rouge, et la cloche se répète, jusqu'au retour du joueur ou à la
+  fin de la demande. Une seule
   demande à la fois. Chacun garde sa classe et doit se remettre prêt.
 - **Trois membres au plus par camp**, en comptant ceux qui sont encore au combat : chacun retrouve son camp à la partie suivante.
-- **Au lancement**, un cor de guerre sonne et, pour qui est sur un autre onglet, le titre du jeu clignote jusqu'à son retour.
+- **Au lancement**, un cor de guerre sonne et, pour qui est sur un autre onglet, l'onglet l'appelle jusqu'à son retour : titre changé, icône rouge qui clignote.
 - **Rejouer** ramène au même salon, avec le même camp et la même classe.
 - **Partie en cours** : qui arrive attend dans la salle d'attente de la partie suivante, où le score des manches s'affiche. On ne la lance pas
   avant la fin de la partie en cours.

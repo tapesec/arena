@@ -1,39 +1,66 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { callBack } from "./departure";
+import { CALLING_ICON, callBack } from "./departure";
 
-function page(hidden: boolean) {
+function page(hidden: boolean, focused = !hidden) {
   const target = new EventTarget();
-  return { hidden, title: "Game", addEventListener: target.addEventListener.bind(target), removeEventListener: target.removeEventListener.bind(target), show: () => target.dispatchEvent(new Event("visibilitychange")) };
+  const icon = { href: "/favicon.svg", getAttribute: () => icon.href, setAttribute: (_name: string, href: string) => (icon.href = href) };
+  return {
+    hidden,
+    focused,
+    hasFocus() {
+      return this.focused;
+    },
+    defaultView: new EventTarget(),
+    title: "Game",
+    icon,
+    querySelector: () => icon,
+    addEventListener: target.addEventListener.bind(target),
+    removeEventListener: target.removeEventListener.bind(target),
+    show: () => target.dispatchEvent(new Event("visibilitychange")),
+  };
 }
 
-test("the title blinks while the tab is hidden, and is itself again once it is shown", (t) => {
+test("title and icon blink while the tab is hidden, and are themselves again once it is shown", (t) => {
   t.mock.timers.enable({ apis: ["setInterval"] });
   const p = page(true);
-  callBack("Come", p as never);
-  assert.equal(p.title, "Come");
+  let rings = 0;
+  callBack("Come", () => rings++, p as never);
+  assert.deepEqual([p.title, p.icon.href], ["🔔 Come", CALLING_ICON]);
   t.mock.timers.tick(1000);
-  assert.equal(p.title, "Game");
+  assert.deepEqual([p.title, p.icon.href], ["🔴 Come", "/favicon.svg"]);
   t.mock.timers.tick(1000);
-  assert.equal(p.title, "Come");
+  assert.deepEqual([p.title, p.icon.href], ["🔔 Come", CALLING_ICON]);
+  assert.equal(rings, 0);
+  t.mock.timers.tick(12_000);
+  assert.equal(rings, 2);
   p.hidden = false;
+  p.focused = true;
   p.show();
-  assert.equal(p.title, "Game");
-  t.mock.timers.tick(5000);
-  assert.equal(p.title, "Game");
+  t.mock.timers.tick(20_000);
+  assert.deepEqual([p.title, p.icon.href, rings], ["Game", "/favicon.svg", 2]);
 });
 
-test("already on the game: the title does not move", () => {
+test("already on the game: nothing moves", () => {
   const p = page(false);
-  callBack("Come", p as never)();
-  assert.equal(p.title, "Game");
+  callBack("Come", undefined, p as never)();
+  assert.deepEqual([p.title, p.icon.href], ["Game", "/favicon.svg"]);
 });
 
 test("stopped twice: a title changed in between is kept", () => {
   const p = page(true);
-  const stop = callBack("Come", p as never);
+  const stop = callBack("Come", undefined, p as never);
   stop();
   p.title = "Other";
   stop();
   assert.equal(p.title, "Other");
+});
+
+test("the tab in sight but another program in use: called too, until the game has the focus", () => {
+  const p = page(false, false);
+  callBack("Come", undefined, p as never);
+  assert.equal(p.title, "🔔 Come");
+  p.focused = true;
+  p.defaultView.dispatchEvent(new Event("focus"));
+  assert.deepEqual([p.title, p.icon.href], ["Game", "/favicon.svg"]);
 });

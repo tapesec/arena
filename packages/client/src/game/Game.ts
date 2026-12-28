@@ -91,6 +91,7 @@ import { FIREBALL_SPELLS } from "./fireballFx";
 import { SandDust } from "./sandDust";
 import { SpellLighting } from "./spellLighting";
 import { ARENA_SOUND_RECIPES, ArenaAudio, WAR_HORN } from "./arenaAudio";
+import { UI_SOUNDS } from "./commonSounds";
 import { callBack } from "./departure";
 import type { SpellLight } from "./spellLights";
 import { errorText } from "../abilityStatus";
@@ -171,6 +172,8 @@ const GATE_SHOT_RETURN = 1.1;
 const SKIRMISH_FIRST_CLASSES: ReadonlySet<string> = new Set(SKIRMISH_CLASSES);
 // War horn at the start of a match in a private room.
 const LAUNCH_VOLUME = 0.75;
+// Private room: least time between two bells for requests of the same player.
+const SWAP_BELL_MS = 10_000;
 // How often the wait for the end of the lobby looks again (ms, see arenaTurn).
 const ARENA_CHECK_MS = 250;
 
@@ -315,6 +318,8 @@ export class Game {
   private stopCalling = () => {};
   // Names of the players who ask to trade places with us (private room).
   private swapAskers: string[] = [];
+  // When the bell last rang for each of them (ms).
+  private swapRang = new Map<string, number>();
   private readonly onVisibility = () => {
     if (document.visibilityState === "hidden" && this.loading.progress < 1) this.hiddenWhileLoading = true;
   };
@@ -1039,7 +1044,15 @@ export class Game {
       this.stopCalling();
       // The one who has just asked, or one still waiting.
       const name = names.find((n) => !before.includes(n)) ?? names[0];
-      if (name) this.stopCalling = callBack(t("party.swapCall", { name }));
+      if (!name) return;
+      const ring = () => audio.play(UI_SOUNDS.call, { priority: true });
+      // (Not for one still waiting, nor for one who asks again and again.)
+      const now = performance.now();
+      if (!before.includes(name) && now - (this.swapRang.get(name) ?? -Infinity) >= SWAP_BELL_MS) {
+        this.swapRang.set(name, now);
+        ring();
+      }
+      this.stopCalling = callBack(t("party.swapCall", { name }), ring);
     });
     // Private room: the same place taken from another tab.
     this.room.onMessage("elsewhere", () => this.stopBehind("elsewhere"));

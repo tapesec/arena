@@ -102,6 +102,7 @@ function sections(): Section[] {
       rows: [
         { when: "Clic sur un bouton", sounds: [{ sound: C.UI_SOUNDS.click }] },
         { when: "Choix d'une classe", sounds: [{ sound: C.UI_SOUNDS.classSelect }] },
+        { when: "Demande d'échange de places (salon privé)", sounds: [{ sound: C.UI_SOUNDS.call }] },
       ],
       rules: [
         `Musique des menus : « ${C.MUSIC.menu} » (volume ${percent(MUSIC_LEVELS.normal)}).`,
