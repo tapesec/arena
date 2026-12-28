@@ -16,8 +16,6 @@ const MAX_AT_ONCE = 5;
 const LIFETIME_MS = 3 * 60 * 60_000;
 const COLOURS = { lobby: 0xe9b44c, playing: 0x8f7bea, full: 0x4e5058 };
 const COMPONENTS_V2 = 1 << 15;
-// Emojis of the Discord server of the game.
-const EMOJI = { go: { name: "go", id: "1586784768693895210" }, threes: { name: "3v3", id: "1586784770820546642" } };
 // Painted banners, one drawn for each announcement: published with the pictures of the game (npm run deploy-assets), under
 // the names of packages/client/src/assets-manifest.json, which the server does not have.
 export const ANNOUNCEMENT_PICTURES = ["arcanist.02781163a4c1537c", "blade.c3a519490fb90737", "guardian.b47a7a1aa7226439", "priest.d072641382fc26c3"].map(
@@ -198,7 +196,7 @@ export class Announcements {
       : free > 0
         ? "The match is about to start."
         : "The match is about to start. The door opens again if someone leaves.";
-    const join = { type: 2, style: 5, label: "Join the room", emoji: EMOJI.go, url: `${this.site}/?${PARTY_PARAM}=${party.code}` };
+    const join = { type: 2, style: 5, label: "Join the room", url: `${this.site}/?${PARTY_PARAM}=${party.code}` };
     return {
       flags: COMPONENTS_V2,
       allowed_mentions: { parse: [] },
@@ -208,7 +206,7 @@ export class Announcements {
           accent_color: free <= 0 ? COLOURS.full : score ? COLOURS.playing : COLOURS.lobby,
           components: [
             { type: 12, items: [{ media: { url: post.picture }, description: "Dawn and Dusk clash in the arena" }] },
-            text(`## ${free > 0 ? `Room for ${free} more` : "Full house"} <:${EMOJI.threes.name}:${EMOJI.threes.id}>\n${host ? `**${host}** ${free > 0 ? "invites you" : "is hosting"}. ` : ""}${status}`),
+            text(`## ⚔️ ${free > 0 ? `Room for ${free} more` : "Full house"}\n${host ? `**${host}** ${free > 0 ? "invites you" : "is hosting"}. ` : ""}${status}`),
             text(`☀️ **Dawn** ${camp(0, "🟡")}\u2003🌙 **Dusk** ${camp(1, "🟣")}`),
             ...(free > 0 ? [{ type: 1, components: [join] }] : []),
             text(`-# Opened <t:${Math.floor(post.since / 1000)}:R>`),
