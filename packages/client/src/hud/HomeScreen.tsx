@@ -31,7 +31,10 @@ const ROOMS = { left: 516, top: 37, width: 270, height: 67 };
 const ROOMS_TOUCH = { left: 576, top: 41, width: 286, height: 88 };
 // Plate of the Discord link, in the corner.
 const DISCORD = { left: 0, top: 0, width: 372, height: 72 };
-const DISCORD_TOUCH = { left: 0, top: 0, width: 400, height: 92 };
+const DISCORD_TOUCH = { left: 0, top: 0, width: 372, height: 92 };
+// Icon of the settings.
+const GEAR =
+  "M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-2.8 1.17V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-2.88-1.18l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 3.09 14H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.18-2.88l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 10 3.09V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 2.88 1.18l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 20.91 10H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z";
 
 export function HomeScreen() {
   const playerName = useHudStore((s) => s.playerName);
@@ -84,10 +87,10 @@ export function HomeScreen() {
   const film = useHomeFilm();
   const [settings, setSettings] = useState(false);
   // (The focus goes back to the button that opened them.)
-  const closed = useRef(false);
+  const gear = useRef<HTMLButtonElement>(null);
   const closeSettings = useCallback(() => {
-    closed.current = true;
     setSettings(false);
+    gear.current?.focus();
   }, []);
   const openList = useCallback((open: boolean) => {
     if (open) {
@@ -99,8 +102,8 @@ export function HomeScreen() {
   const listClosed = useRef(false);
   // (Given back once: a button that appears later must not take it from someone typing.)
   useEffect(() => {
-    if (!settings && !listing) closed.current = listClosed.current = false;
-  }, [settings, listing]);
+    if (!listing) listClosed.current = false;
+  }, [listing]);
   const closeList = useCallback(() => {
     listClosed.current = true;
     openList(false);
@@ -112,6 +115,27 @@ export function HomeScreen() {
       {/* (On a phone, the list of rooms takes the whole screen.) */}
       {!(IS_TOUCH && listing) && (
         <div className="lb-home-top">
+          {/* The keys of a keyboard. */}
+          {!IS_TOUCH && (
+            <div className="sound-round">
+              <button
+                ref={gear}
+                type="button"
+                aria-label={t("home.settings")}
+                title={t("home.settings")}
+                aria-expanded={settings}
+                onClick={() => {
+                  setListing(false);
+                  setSettings(!settings);
+                }}
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <circle cx="12" cy="12" r="3" />
+                  <path strokeLinejoin="round" d={GEAR} />
+                </svg>
+              </button>
+            </div>
+          )}
           <SoundButton />
           <LanguageMenu />
         </div>
@@ -203,12 +227,6 @@ export function HomeScreen() {
             <span>{t("home.discord")}</span>
           </Plate>
         </a>
-        {/* The keys of a keyboard. */}
-        {!IS_TOUCH && (
-          <button type="button" autoFocus={closed.current} onClick={() => setSettings(true)}>
-            {t("home.settings")}
-          </button>
-        )}
         <button
           type="button"
           aria-expanded={credits}
