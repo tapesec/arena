@@ -90,6 +90,14 @@ export function buildMatchFrame(state: MatchStateView, myTeam: number, playerOf?
   };
 }
 
+// Private room, in the lobby: names of the members who ask this player to trade places.
+export function askingUs(state: Pick<MatchStateView, "phase" | "party" | "partyMembers">, selfId: string): string[] {
+  if (!state.party || state.phase !== "classSelect") return [];
+  const members = [...(state.partyMembers ?? [])];
+  const self = members.find(([, m]) => m.session === selfId)?.[0];
+  return self ? members.filter(([, m]) => m.asks === self).map(([, m]) => m.name) : [];
+}
+
 function buildPartyFrame(state: MatchStateView, code: string, selfId: string): PartyFrame {
   const members = [...(state.partyMembers ?? [])].map(([id, m]) => ({
     id,

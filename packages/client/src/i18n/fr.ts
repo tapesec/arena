@@ -66,6 +66,7 @@ export const fr: Record<TextKey, string> = {
   "party.say.swapText": "Vous prendriez sa place en face, en gardant votre classe.",
   "party.launch": "Lancer",
   "party.again": "Rejouer",
+  "party.swapCall": "🔁 {name} veut échanger",
   "party.starting": "⚔️ La partie commence\u00a0!",
   "party.retry": "Réessayer",
   "party.rejoin": "Retour au salon",

@@ -66,6 +66,7 @@ export const en = {
   "party.say.swapText": "You'd take their place on the other side and keep your class.",
   "party.launch": "Start",
   "party.again": "Play again",
+  "party.swapCall": "🔁 {name} wants to trade",
   "party.starting": "⚔️ The match is starting!",
   "party.retry": "Try again",
   "party.rejoin": "Back to the room",

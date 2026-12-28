@@ -28,3 +28,12 @@ test("already on the game: the title does not move", () => {
   callBack("Come", p as never)();
   assert.equal(p.title, "Game");
 });
+
+test("stopped twice: a title changed in between is kept", () => {
+  const p = page(true);
+  const stop = callBack("Come", p as never);
+  stop();
+  p.title = "Other";
+  stop();
+  assert.equal(p.title, "Other");
+});

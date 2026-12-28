@@ -65,6 +65,7 @@ import { REDUCED_MOTION, WorldOverlay, type StatusIndicator, type TargetMark } f
 import { ScreenProjector } from "./screenProjection";
 import type { MatchStateView } from "./matchState";
 import {
+  askingUs,
   buildFoes,
   buildGroup,
   buildLoading,
@@ -312,6 +313,8 @@ export class Game {
   private hiddenWhileLoading = typeof document !== "undefined" && document.visibilityState === "hidden";
   // Private room: stops the title of the tab from calling the player back.
   private stopCalling = () => {};
+  // Names of the players who ask to trade places with us (private room).
+  private swapAskers: string[] = [];
   private readonly onVisibility = () => {
     if (document.visibilityState === "hidden" && this.loading.progress < 1) this.hiddenWhileLoading = true;
   };
@@ -1023,7 +1026,20 @@ export class Game {
     // Private room: its host starts the match. Heard and seen from another tab too.
     this.room.onMessage("launch", () => {
       void audio.playTrack(WAR_HORN, { volume: LAUNCH_VOLUME, priority: true });
+      this.stopCalling();
+      this.swapAskers = [];
       this.stopCalling = callBack(t("party.starting"));
+    });
+    // Private room: someone asks to trade places with us. (Read here, as the display stops in a hidden tab.)
+    this.room.onStateChange(() => {
+      const names = this.disposed ? [] : askingUs(this.matchState, this.room.sessionId);
+      const before = this.swapAskers;
+      if (names.join() === before.join()) return;
+      this.swapAskers = names;
+      this.stopCalling();
+      // The one who has just asked, or one still waiting.
+      const name = names.find((n) => !before.includes(n)) ?? names[0];
+      if (name) this.stopCalling = callBack(t("party.swapCall", { name }));
     });
     // Private room: the same place taken from another tab.
     this.room.onMessage("elsewhere", () => this.stopBehind("elsewhere"));

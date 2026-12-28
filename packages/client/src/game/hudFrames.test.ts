@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { PERMANENT } from "@arena/shared";
-import { buildFoes, buildLoading, buildMatchFrame, buildTeammates, effectFrames, roundRemaining } from "./hudFrames";
+import { buildFoes, buildLoading, buildMatchFrame, buildTeammates, effectFrames, roundRemaining, askingUs } from "./hudFrames";
 import type { MatchStateView } from "./matchState";
 import type { PlayerView, PlayerVisual } from "./PlayerVisual";
 
@@ -56,4 +56,14 @@ test("chargement : sa propre progression vient du suivi local", () => {
   ]);
   assert.deepEqual(buildLoading(loading, "me", 55).map((l) => [l.id, l.progress, l.isSelf]), [["me", 55, true], ["bot", 100, false]]);
   assert.deepEqual(buildLoading(undefined, "me", 55), []);
+});
+
+test("trading places: only the player asked is called, and only in the lobby", () => {
+  const member = (name: string, session: string, asks = "") => ({ name, session, asks, refusedBy: "", team: 0, ready: false, leader: false, place: "lobby" as const });
+  const state = { phase: "classSelect" as const, party: "CODE", partyMembers: new Map([["m1", member("A", "s1")], ["m2", member("B", "s2", "m1")], ["m3", member("C", "")]]) };
+  assert.deepEqual(askingUs(state, "s1"), ["B"]);
+  assert.deepEqual(askingUs(state, "s2"), []);
+  assert.deepEqual(askingUs(state, "unknown"), []);
+  assert.deepEqual(askingUs({ ...state, phase: "loading" }, "s1"), []);
+  assert.deepEqual(askingUs({ ...state, party: "" }, "s1"), []);
 });
