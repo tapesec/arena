@@ -224,8 +224,12 @@ export const fr: Record<TextKey, string> = {
   "sound.unmute": "Réactiver le son",
   "sound.mute": "Couper le son",
   "sound.volume": "Volume",
-  "rotate.title": "Tourne ton téléphone",
+  "rotate.title": "Tournez votre téléphone",
   "rotate.text": "Twilight Rift se joue en mode paysage.",
+  "rotate.stuck": "Ça ne tourne pas\u00a0?",
+  "rotate.stuckText": "Vérifiez que la rotation n'est pas verrouillée. Certaines applications, comme Discord, la bloquent. Copiez le lien, puis collez-le dans Safari ou Chrome.",
+  "rotate.copy": "Copier le lien",
+  "rotate.chrome": "Ouvrir dans Chrome",
 
   "touch.attack": "Attaque automatique",
   "touch.nextTarget": "Ennemi suivant",

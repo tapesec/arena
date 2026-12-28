@@ -60,6 +60,8 @@ Quand un retour est en ligne dans le jeu : `retours.py done "<titre>" "<réponse
 - **Annonce sur Discord** (PR 117) : en ligne. Webhook « Twilight Rift » dans `pvp-meetups`, adresse dans le paramètre SSM `/arena/discord/rooms-webhook`.
   Le bot n'a plus le droit de gérer les webhooks (retiré exprès). Présentation refaite (PR 118), essayée et acceptée par le vrai Discord : composants Discord,
   peintures `pictures/announcements/` ; en remplacer une oblige à mettre son nouveau nom dans `ANNOUNCEMENT_PICTURES` (`announcements.ts`, un test le vérifie).
+- **Lien ouvert dans Discord sur téléphone** : son navigateur intégré ne tourne pas (constaté par le concepteur, iPhone). L'écran « Tournez votre téléphone »
+  (`hud/RotateHint.tsx`) propose de copier le lien, et d'ouvrir Chrome sur Android (ce bouton n'a jamais été essayé sur un vrai Android).
 - Retour Discord « Add private lobbies » : à marquer « Done » une fois en ligne, réponse à montrer au concepteur d'abord.
 
 ## 8v8 et tutoriel retirés (2026-12-28, branche `remove-8v8`)

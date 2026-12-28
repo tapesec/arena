@@ -12,6 +12,7 @@ import { MatchEnd } from "./hud/skirmish/MatchEnd";
 import { SkirmishHud } from "./hud/skirmish/SkirmishHud";
 import { SkirmishLobby } from "./hud/SkirmishLobby";
 import { SkirmishLoading } from "./hud/SkirmishLoading";
+import { RotateHint } from "./hud/RotateHint";
 
 // The game itself (Babylon, the scene, the loaders) is a chunk of its own: the home screen shows without waiting for
 // it. The chunk is asked for as soon as the home screen is drawn (see preloadGame), so a click on Play finds it.
@@ -115,20 +116,6 @@ function useMusic(phase: string | undefined) {
     if (phase === "preparation" || phase === "fighting" || phase === "ended") audio.stopMusic();
     else void audio.playMusic(MUSIC.menu, "normal");
   }, [phase, unlocked]);
-}
-
-// Téléphone tenu en portrait : le jeu se joue en paysage (affiché seulement en portrait sur écran tactile, voir CSS).
-// Utile là où le navigateur ne sait pas verrouiller l'orientation (iPhone, iPad).
-function RotateHint() {
-  return (
-    <div className="rotate-hint" aria-live="polite">
-      <div className="rotate-hint-icon" aria-hidden="true">
-        📱
-      </div>
-      <p className="rotate-hint-title">{t("rotate.title")}</p>
-      <p>{t("rotate.text")}</p>
-    </div>
-  );
 }
 
 function Hud() {
