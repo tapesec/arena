@@ -4,6 +4,7 @@ import { defineRoom, defineServer, listen } from "colyseus";
 import { PARTY_ROOM, SERVER_PORT } from "@arena/shared";
 import { announcements } from "./announcements";
 import { homeEventsHandler } from "./homeEvents";
+import { roomsHandler } from "./rooms";
 import { PartyRoom, SkirmishRoom } from "./SkirmishRoom";
 import { CLIENT_DIST, createClientServer } from "./staticClient";
 import { startSnapshots } from "./telemetry";
@@ -26,6 +27,7 @@ const server = defineServer({
   // Événements de l'accueil (POST /events, voir homeEvents.ts) ; en production, la page du jeu.
   express: (app) => {
     app.use(homeEventsHandler);
+    app.use(roomsHandler);
     if (PRODUCTION) app.use(createClientServer());
   },
 });

@@ -5,7 +5,7 @@ import { audio } from "../audio/AudioManager";
 import { UI_SOUNDS } from "../game/commonSounds";
 import { t, type TextKey } from "../i18n";
 import { lobbyPicture } from "../pictures";
-import { useHudStore } from "../store";
+import { useHudStore, type PartyLeft } from "../store";
 import { IS_TOUCH } from "../touch";
 import { Plate, type Box } from "./lobby/Plate";
 import { STAGE, Stage } from "./lobby/Stage";
@@ -55,6 +55,7 @@ function Notice({ title, text, action, onAction }: { title: string; text: string
 // Refusals of a private room (see server/src/party.ts).
 const REFUSALS: Record<string, [title: TextKey, text: TextKey]> = {
   full: ["party.refused.full", "party.refused.fullText"],
+  kicked: ["party.left.kicked", "party.left.kickedText"],
   badLink: ["party.refused.badLink", "party.refused.badLinkText"],
 };
 
@@ -78,9 +79,9 @@ export function ReplacedScreen() {
   return <Notice title={t("loading.replaced")} text={t("loading.replacedText")} {...(party ? { action: t("party.rejoin"), onAction: () => joinParty(party) } : {})} />;
 }
 
-// Private room: place taken from another tab, or connection lost in the lobby.
-export function PartyLeftScreen({ why }: { why: "elsewhere" | "lost" }) {
+// Out of the room: place taken from another tab, connection lost, turned out by its host, or closed for want of a sign of life.
+export function PartyLeftScreen({ why }: { why: PartyLeft }) {
   const party = useHudStore((s) => s.party);
   const joinParty = useHudStore((s) => s.joinParty);
-  return <Notice title={t(`party.left.${why}`)} text={t(`party.left.${why}Text`)} {...(party && why === "lost" ? { action: t("party.rejoin"), onAction: () => joinParty(party) } : {})} />;
+  return <Notice title={t(`party.left.${why}`)} text={t(`party.left.${why}Text`)} {...(party && (why === "lost" || why === "idle") ? { action: t("party.rejoin"), onAction: () => joinParty(party) } : {})} />;
 }

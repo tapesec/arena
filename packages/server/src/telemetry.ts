@@ -128,7 +128,7 @@ export function startSnapshots(): void {
 // au hasard à chaque ouverture de la page, gardé en mémoire seulement ; le visiteur (visitorOf) n'existe qu'après la
 // première partie.
 const HOME_EVENTS = new Set(["home_view", "home_click", "home_leave"]);
-const HOME_BUTTONS = new Set(["play", "language", "credits", "discord", "friends"]);
+const HOME_BUTTONS = new Set(["play", "language", "credits", "discord", "friends", "rooms", "join", "create"]);
 const HOME_AUTO = new Set(["play", "none"]);
 const LANGUAGE = /^[a-z]{2}$/;
 export function sanitizeHomeEvent(message: unknown, userAgent: string | undefined, today: number): Fields | null {

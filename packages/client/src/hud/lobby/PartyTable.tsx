@@ -1,7 +1,7 @@
 // Private room, in the lobby: both camps side by side, who is in each and how far they are, with the score of the evening
 // between them. One's allies show their class; the other camp only says who is there. To change camp, one clicks the
 // other side: a free place is taken at once, a player is asked to trade places.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { SKIRMISH_TEAM_SIZE } from "@arena/shared";
 import { audio } from "../../audio/AudioManager";
 import { UI_SOUNDS } from "../../game/commonSounds";
@@ -48,17 +48,60 @@ export function PartyTable({ party, camp, teammates, onMove }: { party: PartyFra
   const actions = useHudStore((s) => s.actions);
   const self = party.members.find((m) => m.isSelf);
   const bots = teammates.filter((mate) => mate.isBot);
+  // The host is asked to confirm before a member is turned out.
+  const [kicking, setKicking] = useState<string | null>(null);
+  // Its cross takes the focus back after "No", once.
+  const asked = useRef<string | null>(null);
+  useEffect(() => {
+    if (!kicking) asked.current = null;
+  }, [kicking]);
+
+  // A member's row, with the host's cross at its end.
+  const withKick = (m: PartyMemberFrame, row: ReactNode) => {
+    if (!party.hosting || m.isSelf) return row;
+    if (kicking !== m.id)
+      return (
+        <div key={m.id} className="lb-roster-kickable">
+          {row}
+          <button type="button" className="lb-roster-kick" autoFocus={asked.current === m.id} title={t("party.kick", { name: m.name })} aria-label={t("party.kick", { name: m.name })} onClick={() => (click(), (asked.current = m.id), setKicking(m.id))}>
+            <Icon path={CROSS} />
+          </button>
+        </div>
+      );
+    const answer = (yes: boolean) => () => {
+      click();
+      setKicking(null);
+      if (yes) actions?.kick(m.id);
+    };
+    return (
+      <div key={m.id} className="lb-roster-row lb-roster-asked lb-roster-confirm">
+        <b>{m.name}</b>
+        <span>{t("party.kickAsk")}</span>
+        <div className="lb-roster-answer" role="group" aria-label={t("party.kick", { name: m.name })}>
+          <button type="button" onClick={answer(true)}>
+            {t("party.accept")}
+          </button>
+          <button type="button" autoFocus onClick={answer(false)}>
+            {t("party.refuse")}
+          </button>
+        </div>
+      </div>
+    );
+  };
 
   const ally = (m: PartyMemberFrame) => {
     const classId = m.place === "lobby" && teammates.find((mate) => mate.id === m.session)?.classId;
-    return (
+    // (On a phone, the cross takes the room of the state, unless it says more than "choosing".)
+    const short = IS_TOUCH && party.hosting && !m.isSelf && m.place === "lobby" && !m.ready;
+    return withKick(
+      m,
       <div key={m.id} className="lb-roster-row">
         <b className={m.isSelf ? "lb-roster-self" : ""}>{m.name}</b>
         <span>
-          {classId && `${className(classId)}, `}
-          <State member={m} />
+          {classId && (short ? className(classId) : `${className(classId)}, `)}
+          {!(classId && short) && <State member={m} />}
         </span>
-      </div>
+      </div>,
     );
   };
 
@@ -93,13 +136,15 @@ export function PartyTable({ party, camp, teammates, onMove }: { party: PartyFra
     );
     // (Elsewhere, they could not answer; and not again right after a refusal.)
     if (!full || refused || m.place !== "lobby")
-      return (
+      return withKick(
+        m,
         <div key={m.id} className="lb-roster-row">
           {content}
-        </div>
+        </div>,
       );
     const label = t(asked ? "party.cancelSwap" : "party.swapWith", { name: m.name });
-    return (
+    return withKick(
+      m,
       <button
         key={m.id}
         type="button"
@@ -112,7 +157,7 @@ export function PartyTable({ party, camp, teammates, onMove }: { party: PartyFra
       >
         {content}
         <Icon path={asked ? CROSS : TRADE} />
-      </button>
+      </button>,
     );
   };
 

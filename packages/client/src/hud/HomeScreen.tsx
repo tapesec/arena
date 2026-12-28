@@ -1,7 +1,7 @@
 // Home screen (mockup validated on 2026-12-27): a real fight filmed in the 3v3 arena behind the title, the nickname and
 // the button that joins a 3v3 match; language, credits (and the links to the tools in development).
 import { currentVisitor, measureRefused, refuseMeasure } from "../visitor";
-import { homeClicked, homeHidden, homeShown } from "../homeEvents";
+import { homeClicked, homeHidden, homeShown, type HomeButton } from "../homeEvents";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { NAME_MAX_LENGTH, cleanName, newPartyCode } from "@arena/shared";
 import { audio } from "../audio/AudioManager";
@@ -13,6 +13,8 @@ import { IS_TOUCH, enterMobileFullscreen } from "../touch";
 import { FilmButton, HomeFilm, useHomeFilm } from "./lobby/HomeFilm";
 import { Plate } from "./lobby/Plate";
 import { Stage } from "./lobby/Stage";
+import { SoundButton } from "./HudWidgets";
+import { RoomList, useOpenRooms } from "./RoomList";
 import { SettingsPage } from "./SettingsPage";
 
 // Permanent invite to the community's Discord server.
@@ -21,33 +23,40 @@ const DISCORD_URL = "https://discord.gg/DmHTTNBtA9";
 // Place of the button in its form.
 const PLAY = { left: 0, top: 128, width: 500, height: 112 };
 const PLAY_TOUCH = { left: 0, top: 146, width: 560, height: 124 };
-// Plate of the Discord link, in the corner.
-// Private room, beside it.
+// Room of one's own, beside it.
 const FRIENDS = { left: 516, top: 128, width: 270, height: 112 };
 const FRIENDS_TOUCH = { left: 576, top: 146, width: 286, height: 124 };
+// Rooms open now, above it, beside the nickname.
+const ROOMS = { left: 516, top: 37, width: 270, height: 67 };
+const ROOMS_TOUCH = { left: 576, top: 41, width: 286, height: 88 };
+// Plate of the Discord link, in the corner.
 const DISCORD = { left: 0, top: 0, width: 372, height: 72 };
 const DISCORD_TOUCH = { left: 0, top: 0, width: 400, height: 92 };
 
 export function HomeScreen() {
   const playerName = useHudStore((s) => s.playerName);
   const setPlayerName = useHudStore((s) => s.setPlayerName);
-  const joinSkirmish = useHudStore((s) => s.joinSkirmish);
+  const play = useHudStore((s) => s.play);
   const xp = useHudStore((s) => s.xp);
-  // Opened by an invitation: the main button leads to the friends' room, the other one to a public match.
+  // Opened by an invitation: the main button leads to that room, the other one to any other.
   const invitation = useHudStore((s) => s.party);
   const joinParty = useHudStore((s) => s.joinParty);
-  const start = (friends: boolean) => {
+  const rooms = useOpenRooms();
+  const [listing, setListing] = useState(false);
+  const start = (button: HomeButton, go: () => void) => {
     if (!playerName) return;
     // Retenu par le navigateur, même s'il s'agit du pseudo proposé par défaut.
     setPlayerName(playerName);
     // Premier clic : le navigateur autorise alors le son.
     audio.unlock();
     audio.play(UI_SOUNDS.click);
-    // Le visiteur naît à ce clic (voir network.ts joinSkirmish) : l'événement le porte déjà.
-    homeClicked(friends ? "friends" : "play", currentVisitor());
-    if (friends) joinParty(invitation ?? newPartyCode());
-    else joinSkirmish();
+    // Téléphone, tablette : plein écran et paysage, demandés pendant l'appui (le navigateur l'exige).
+    enterMobileFullscreen();
+    // Le visiteur naît à ce clic : l'événement le porte déjà.
+    homeClicked(button, currentVisitor());
+    go();
   };
+  const startAny = () => start("play", () => play());
   // Direct play link ("?jouer" or "?play", for shared links and game portals): skips the home screen with the suggested
   // nickname. The parameter is removed from the address so a reload or a copied link does not chain games.
   useEffect(() => {
@@ -59,7 +68,7 @@ export function HomeScreen() {
     for (const key of ["jouer", "play"]) url.searchParams.delete(key);
     window.history.replaceState(null, "", url.toString());
     setPlayerName(playerName);
-    joinSkirmish();
+    play();
     // Mobile fullscreen needs a user gesture: on the first tap in the game.
     window.addEventListener("pointerdown", () => enterMobileFullscreen(), { once: true });
     // Once, on the first render of the home screen.
@@ -79,11 +88,33 @@ export function HomeScreen() {
     closed.current = true;
     setSettings(false);
   }, []);
+  const openList = useCallback((open: boolean) => {
+    if (open) {
+      audio.play(UI_SOUNDS.click);
+      homeClicked("rooms");
+    }
+    setListing(open);
+  }, []);
+  const listClosed = useRef(false);
+  // (Given back once: a button that appears later must not take it from someone typing.)
+  useEffect(() => {
+    if (!settings && !listing) closed.current = listClosed.current = false;
+  }, [settings, listing]);
+  const closeList = useCallback(() => {
+    listClosed.current = true;
+    openList(false);
+  }, [openList]);
   const backdrop = (
     <>
       <HomeFilm film={film} />
       <div className="lb-home-veil" />
-      <LanguageMenu />
+      {/* (On a phone, the list of rooms takes the whole screen.) */}
+      {!(IS_TOUCH && listing) && (
+        <div className="lb-home-top">
+          <SoundButton />
+          <LanguageMenu />
+        </div>
+      )}
       {/* Outils de réglage, en développement seulement (pages absentes de la version de production). */}
       {import.meta.env.DEV && (
         <nav className="home-dev-tools" aria-label="Outils de développement">
@@ -94,14 +125,20 @@ export function HomeScreen() {
       )}
     </>
   );
+  if (listing)
+    return (
+      <Stage camp={1} className="lb-home lb-own-sound" backdrop={backdrop}>
+        <RoomList rooms={rooms} onEnter={(code) => start("join", () => joinParty(code))} onCreate={() => start("create", () => play(true))} onClose={closeList} />
+      </Stage>
+    );
   if (settings)
     return (
-      <Stage camp={1} className="lb-home" backdrop={backdrop}>
+      <Stage camp={1} className="lb-home lb-own-sound" backdrop={backdrop}>
         <SettingsPage onClose={closeSettings} />
       </Stage>
     );
   return (
-    <Stage camp={1} className="lb-home" backdrop={backdrop}>
+    <Stage camp={1} className="lb-home lb-own-sound" backdrop={backdrop}>
       <h1 className="lb-logo" aria-label="Twilight Rift">
         <span>Twilight</span>
         <span>Rift</span>
@@ -115,9 +152,8 @@ export function HomeScreen() {
         className="lb-join"
         onSubmit={(event) => {
           event.preventDefault();
-          // Téléphone, tablette : plein écran et paysage, demandés pendant l'appui sur Jouer (le navigateur l'exige).
-          enterMobileFullscreen();
-          start(!!invitation);
+          if (invitation) start("friends", () => joinParty(invitation));
+          else startAny();
         }}
       >
         <div className="lb-join-head">
@@ -146,14 +182,16 @@ export function HomeScreen() {
           className="lb-friends lb-title"
           button={{
             disabled: !playerName,
-            onClick: () => {
-              enterMobileFullscreen();
-              start(!invitation);
-            },
+            onClick: () => (invitation ? startAny() : start("friends", () => joinParty(newPartyCode()))),
           }}
         >
           <span>{t(invitation ? "party.public" : "party.withFriends")}</span>
         </Plate>
+        {rooms.length > 0 && (
+          <Plate kind="bar" camp={1} box={IS_TOUCH ? ROOMS_TOUCH : ROOMS} className="lb-friends lb-title" button={{ disabled: !playerName, autoFocus: listClosed.current, onClick: () => openList(true) }}>
+            <span>{t("rooms.button", { count: rooms.length })}</span>
+          </Plate>
+        )}
       </form>
       <div className="lb-corner">
         <a className="lb-discord" href={DISCORD_URL} target="_blank" rel="noreferrer" onClick={() => homeClicked("discord")}>

@@ -36,6 +36,7 @@ export interface MatchStateView {
   partyRoundWins0?: number;
   partyRoundWins1?: number;
   partyAnnounce?: PartyAnnounce;
+  partyPassword?: string;
   partyHost?: string;
   // Come during the match, by session: they take the place of a bot when a round begins.
   entrants?: Map<string, { name: string; team: number; classId: string }>;

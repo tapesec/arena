@@ -42,10 +42,18 @@ Quand un retour est en ligne dans le jeu : `retours.py done "<titre>" "<réponse
 | DA des personnages, planches dans `~/devProject/tripo-out/` | `direction-artistique.md` |
 | Mise en ligne, assets, mesure des performances | `deploy/README.md` |
 
+## Parties ouvertes (2026-12-28, étape 3)
+
+- **Tout est un salon** : « Jouer » entre dans le meilleur salon ouvert ou en crée un, liste à l'accueil, mot de passe, exclusion, hôte absent remplacé, onglet oublié fermé.
+  Règles dans `gdd-3v3.md`, « Salons ». Maquette validée : https://claude.ai/artifact/1PtMXPsKReNPEutUS5A2NW. Essayé avec quatre navigateurs simulés, pas entre vrais joueurs.
+- L'ancienne salle publique (`arena3v3`) n'est plus dans l'interface ; le serveur la garde pour les scripts.
+- Bouton du son refait (`SoundButton` dans `HudWidgets.tsx`) : rond, volume au survol, rangé avec les boutons de chaque écran.
+- **Reste** : répondre au retour Discord « Add private lobbies » (le concepteur veut le faire à la toute fin), puis spectateurs (étape 4) et chat (étape 5).
+
 ## Salons privés (2026-12-28, PR 116)
 
 - **Lot 1 construit** : « Jouer avec des amis », lien unique, hôte qui lance, « Rejouer » dans le même salon, score de la soirée. Règles dans
-  `gdd-3v3.md`, « Salons privés ». Le salon public n'a pas changé. Suite validée par le concepteur, dans l'ordre : « Jouer entre amis, la suite ».
+  `gdd-3v3.md`, « Salons privés ». (Le salon public a disparu à l'étape 3.) Suite validée par le concepteur, dans l'ordre : « Jouer entre amis, la suite ».
 - **Tableau des équipes** (maquette B de https://claude.ai/artifact/7cUQfD9HUbD6GyEzcaSJWU) : remplace les boutons et la liste ; bouton « Inviter »
   unique, échange de places entre camps complets, exclusion retirée. Une demande d'échange sonne (cloche) et
   appelle un onglet caché : titre, icône rouge qui clignote, cloche répétée. Écrans d'état refaits dans la DA (`hud/StatusScreens.tsx`).

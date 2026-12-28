@@ -24,6 +24,24 @@ export function cleanPartyCode(value: unknown): string | null {
   return CODE.test(code) ? code : null;
 }
 
+// Password of a room: letters and digits, without accents nor capitals, so it can be said aloud.
+export const PASSWORD_MAX_LENGTH = 16;
+export const cleanPassword = (value: unknown): string =>
+  typeof value !== "string" ? "" : value.slice(0, 64).normalize("NFD").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, PASSWORD_MAX_LENGTH);
+
+// A room of the list (GET /rooms). id: a number, never its code, which is enough to come in.
+export interface OpenRoom {
+  id: string;
+  host: string;
+  // Places taken in each camp.
+  camps: [number, number];
+  locked: boolean;
+  // The match being played: its round, and the rounds won by each camp.
+  match: { round: number; wins: [number, number] } | null;
+}
+// Why one does not come in from the list: room gone, no place left, excluded by its host, wrong password, too many tries.
+export type EnterRefusal = "gone" | "full" | "kicked" | "wrong" | "wait";
+
 // Where a member of a private room is: in its lobby, in the match being played, or gone for a moment.
 export type PartyPlace = "lobby" | "match" | "away";
 

@@ -1039,36 +1039,19 @@ body,
   border-color: #ffd76a;
 }
 
-/* Contrôle du volume, en bas à droite. */
-.sound-control {
-  position: absolute;
-  right: 12px;
-  bottom: 12px;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 8px;
-  background: rgba(0, 0, 0, 0.55);
-  border-radius: 6px;
-}
-
-.sound-toggle {
-  background: none;
-  border: none;
-  font-size: 16px;
-  cursor: pointer;
-  padding: 0;
-}
-
-.sound-control input {
-  width: 90px;
-}
-
-@media (max-width: 1100px) {
-  .sound-control input {
-    display: none;
-  }
-}
+/* Sound (HudWidgets.tsx): bottom right, with the ping; hidden on the screens that have the button among their own. */
+.sound-control { position: absolute; right: 14px; bottom: 12px; display: flex; align-items: center; gap: 10px; }
+html:has(.lb-own-sound) .sound-control { display: none; }
+.sound-round { position: relative; flex: none; }
+.sound-round > button { box-sizing: border-box; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; color: #f1ecf6; background: rgba(9, 7, 16, 0.6); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.35); cursor: pointer; }
+html.touch .sound-round > button { width: 44px; height: 44px; }
+.sound-round > button:hover { background: rgba(48, 40, 78, 0.85); }
+.sound-round svg { width: 56%; height: 56%; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.sound-round .sound-speaker { fill: currentColor; stroke-linejoin: round; stroke-width: 1; }
+/* The padding below joins it to the button: the mouse goes from one to the other. */
+.sound-volume { position: absolute; left: 50%; bottom: 100%; translate: -50% 0; padding-bottom: 10px; visibility: hidden; opacity: 0; transition: opacity 0.12s, visibility 0.12s; }
+.sound-round:hover .sound-volume, .sound-round:has(:focus-visible) .sound-volume { visibility: visible; opacity: 1; }
+.sound-volume input { box-sizing: border-box; display: block; width: 40px; height: 140px; margin: 0; padding: 14px 0; writing-mode: vertical-lr; direction: rtl; accent-color: #a597ea; background: rgba(9, 7, 16, 0.88); border-radius: 20px; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.25); cursor: pointer; }
 
 /* Crash screen (CrashBoundary.tsx): the interface hit an error it cannot recover from. */
 .crash-card {
