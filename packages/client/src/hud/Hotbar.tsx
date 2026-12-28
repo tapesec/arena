@@ -15,7 +15,7 @@ import { formatDecimal, keyLabel, slotLabel, t } from "../i18n";
 import { useKeyBindings } from "../keyBindings";
 import { playedClass, useHudStore } from "../store";
 import { ATTACK_SWORDS_SVG } from "../attackIcon";
-import { abilityPicture } from "../pictures";
+import { abilityPicture, attackPictureId } from "../pictures";
 import { AbilityTooltip } from "./AbilityTooltip";
 
 // Tutoriel : la barre ne montre que les compétences déjà présentées (null : toutes ; aucune pendant le titre d'arrivée,
@@ -48,7 +48,7 @@ export function Hotbar() {
 
   return (
     <div className="hotbar">
-      <AttackSlot attacking={self.attacking} hidden={attackHidden} onClick={() => actions?.toggleAttack()} />
+      <AttackSlot classId={self.classId} attacking={self.attacking} hidden={attackHidden} onClick={() => actions?.toggleAttack()} />
       {barAbilities(classDef).map((abilityId, index) => (
         <AbilitySlot
           key={abilityId}
@@ -67,7 +67,7 @@ export function Hotbar() {
 }
 
 // Auto attack toggle (R), left of the abilities: lit while the auto attack is on, so it reads apart from a mere target.
-function AttackSlot({ attacking, hidden, onClick }: { attacking: boolean; hidden: boolean; onClick: () => void }) {
+function AttackSlot({ classId, attacking, hidden, onClick }: { classId: string; attacking: boolean; hidden: boolean; onClick: () => void }) {
   const key = keyLabel(useKeyBindings().toggleAttack);
   return (
     <div
@@ -78,7 +78,7 @@ function AttackSlot({ attacking, hidden, onClick }: { attacking: boolean; hidden
       className={`slot slot-attack${attacking ? " slot-attack-on" : ""}${hidden ? " slot-hidden" : ""}`}
       onClick={onClick}
     >
-      <AttackIcon className="slot-icon" />
+      <AttackIcon classId={classId} className="slot-icon" />
       <span className="slot-key">{key}</span>
     </div>
   );
@@ -95,8 +95,8 @@ function AbilityIcon({ abilityId, svg, className }: { abilityId: string; svg: st
   );
 }
 
-export function AttackIcon({ className }: { className: string }) {
-  return <AbilityIcon abilityId="attack" svg={ATTACK_SWORDS_SVG} className={className} />;
+export function AttackIcon({ classId, className }: { classId: string; className: string }) {
+  return <AbilityIcon abilityId={attackPictureId(classId)} svg={ATTACK_SWORDS_SVG} className={className} />;
 }
 
 // Case d'une compétence : icône (couleur de son école), touche, recharge en cadran, état. Reprise par les boutons

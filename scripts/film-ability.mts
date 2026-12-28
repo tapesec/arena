@@ -127,7 +127,7 @@ async function serve() {
       me.targetId = (/ally/i.test(ability.target) ? ally : foe).id;
       if (options.answer) answerAt = clock + 0.3;
       console.log("USE", ability.id, Date.now());
-      combat.useAbility(me.id, ability.id, false, Math.PI);
+      combat.useAbility(me.id, ability.id, false, { angle: Math.PI, at: null });
     }
     // (A melee technique also starts the weapon's own blows: not filmed.)
     me.state.attacking = false;

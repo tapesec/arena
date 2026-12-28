@@ -262,6 +262,7 @@ export interface KillFrame {
   victimAlly: boolean;
   victimClass: string;
   killerName: string;
+  killerClass: string;
   killerAlly: boolean;
   abilityId: string;
   lastStanding?: { name: string; ally: boolean };

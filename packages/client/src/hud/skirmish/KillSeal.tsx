@@ -33,7 +33,7 @@ export function KillSeal({ kill }: { kill: KillFrame }) {
             {t("kill.by")} <span className={side(kill.killerAlly)}>{kill.killerName}</span>
           </span>
         )}
-        <MoveIcon abilityId={kill.abilityId} />
+        <MoveIcon abilityId={kill.abilityId} classId={kill.killerClass} />
         <span>{killMove(kill.abilityId)}</span>
       </div>
     </div>

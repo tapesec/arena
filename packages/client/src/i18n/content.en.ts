@@ -154,7 +154,7 @@ export const ABILITIES_EN: Record<string, { name: string; description: string }>
   freeze: { name: "Freeze", description: "Roots the target for 10 s: it starts moving again slowly, then at full speed. Damage frees it." },
   iceWall: {
     name: "Ice Wall",
-    description: "Instant: raises a wall of ice 10 m long straight ahead, for 10 s. Nobody walks through it; a teleport, a leap, a swarm of bats or being thrown carries over it.",
+    description: "Instant: raises a wall of ice 10 m long across your aim, where you point (up to 10 m away), for 10 s. Nobody walks through it; a teleport, a leap, a swarm of bats or being thrown carries over it.",
   },
   fireElementals: {
     name: "Fire Elementals",

@@ -2,6 +2,7 @@ import { CONTROL_RULES } from "./controlRules";
 import { BOSS_RANGE_MAX } from "./controlZones";
 import { MELEE_RANGE, NEAR_SIGHT_FACTOR, SNARE_SLOW, SPELL_RANGE, type AbilityNature } from "./combat";
 import { PLAYER_RADIUS } from "./constants";
+import type { WallReach } from "./iceWalls";
 import { forwardOf, type Position } from "./movement";
 import type { SummonId } from "./classes";
 
@@ -75,10 +76,9 @@ export type AbilityEffect =
   // Guard (rule of 2026-12-20): for duration seconds, every melee hit on an ally (not the Guardian) within radius meters
   // of the Guardian is blocked, moving or not.
   | { type: "guardZone"; radius: number; duration: number }
-  // Ice Wall (2026-12-20): a straight wall of ice raised in front of the caster, from "from" meters ahead of its feet
-  // to "from + length", "thickness" meters thick, for duration seconds. Nobody walks or charges through it; leaps,
-  // throws and teleports go over it (see iceWalls.ts).
-  | { type: "iceWall"; from: number; length: number; thickness: number; duration: number }
+  // Raises a wall of ice (length x thickness meters) across the caster's aim, its middle within reach of the caster,
+  // for duration seconds: nobody walks or charges through it; leaps, throws and teleports go over it (see iceWalls.ts).
+  | { type: "iceWall"; reach: WallReach; length: number; thickness: number; duration: number }
   // Summons count units of a kind next to the caster for duration seconds: they rush to the caster's target, follow it
   // and attack it (see server/src/combat/Summons.ts). Any hit kills one.
   | { type: "summon"; unit: SummonId; count: number; duration: number }
@@ -174,8 +174,8 @@ export interface AbilityDef {
   // Seconds between the use of the ability and its effects (a thrown weapon leaves at the end of the gesture): the
   // cost and the cooldown are taken at once. Kept equal to the length of its gesture (see visualTuning.test.ts).
   release?: number;
-  // Aimed by the player (the Ice Wall, since 2026-12-20): a direction drawn from the caster before casting (held thumb
-  // on mobile, a click on desktop), sent with the ability; without one, straight ahead.
+  // Aimed by the player (the Ice Wall): a point on the ground chosen before casting (held thumb on mobile, a click on
+  // desktop), sent with the ability; without one, straight ahead at its usual distance.
   aimed?: boolean;
   // Only on a target bleeding from the caster (Bite).
   needsBleed?: boolean;
@@ -535,13 +535,14 @@ const list: AbilityDef[] = [
     effects: [{ type: "cc", cc: "root", duration: 10 }],
   },
   // --- Arcanist catalogue for the 3v3 format (2026-12-20) ---
-  // Ice Wall: the staff strikes the ground and a wall of ice runs straight ahead of the Arcanist. release: the moment
+  // Ice Wall: the staff strikes the ground and a wall of ice rises where the Arcanist aims, across its aim (it ran
+  // straight ahead from its feet until 2026-12-28). reach.min: it never rises on the Arcanist itself. release: the moment
   // the staff hits the ground in its gesture.
   {
     id: "iceWall",
     name: "Mur de glace",
     description:
-      "Instantané : le bâton frappe le sol et un mur de glace de 10 m se dresse droit devant soi pendant 10 s. Personne ne le traverse en marchant ni en chargeant ; on le franchit en sautant, projeté, téléporté ou dispersé en chauves-souris.",
+      "Instantané : le bâton frappe le sol et un mur de glace de 10 m se dresse en travers, là où l’on vise (à 10 m au plus), pendant 10 s. Personne ne le traverse en marchant ni en chargeant ; on le franchit en sautant, projeté, téléporté ou dispersé en chauves-souris.",
     castTime: 0,
     nature: "magic",
     range: 0,
@@ -550,7 +551,7 @@ const list: AbilityDef[] = [
     school: "frost",
     release: 0.36,
     aimed: true,
-    effects: [{ type: "iceWall", from: 0.5, length: 10, thickness: 0.8, duration: 10 }],
+    effects: [{ type: "iceWall", reach: { min: 1.5, max: 10, usual: 4 }, length: 10, thickness: 0.8, duration: 10 }],
   },
   // Fire Elementals: three little flying balls of fire rush to the target, follow it and throw fireballs at it from up
   // close (see the fireElemental unit and elementalBolt). Any hit kills one.

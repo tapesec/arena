@@ -5,7 +5,7 @@
 // rather than save (offense). Each note exists only if the ability behind it is on the bot's bar: a Guardian without
 // Protective Leap cannot save an ally from afar and leans to the attack, a Priest without Light Step stands further
 // back. Levels (see SkirmishBotLevel): the opponents play at the skill of the players they face (skirmishBotLevel).
-import { GLINTS_MAX, MELEE_RANGE, PUNISH_WINDOW, drinkBleedsOf, getAbility, guardZoneOf, hasLineOfSight, iceWallOf, spendGlintsOf, spellRange } from "@arena/shared";
+import { GLINTS_MAX, MELEE_RANGE, PUNISH_WINDOW, drinkBleedsOf, getAbility, guardZoneOf, hasLineOfSight, iceWallOf, spendGlintsOf, spellRange, type Position } from "@arena/shared";
 import type { CombatSystem } from "../CombatSystem";
 import type { PlayerRuntime } from "../PlayerRuntime";
 import { BotBrain, HUMAN_ERRORS, WRONG_TARGET_MAX, isMelee } from "./BotBrain";
@@ -111,60 +111,58 @@ const SUNSTROKE = spendGlintsOf(getAbility("sunstroke"))?.amount ?? 170;
 const THRUST_REACH = getAbility("thrust")?.range ?? 5;
 const SOAR_REACH = { min: 6, max: getAbility("soar")?.range ?? 12 };
 const PARRY_CAST = 1.1;
-// Ice Wall: its shape (it starts this far ahead of the feet and runs this long), and the melee enemies it is raised
-// against: between this many meters of the ally they run at (closer, at blows, the wall raised between them parts them;
-// further, there is time).
-const ICE_WALL = iceWallOf(getAbility("iceWall")) ?? { from: 0.5, length: 10, thickness: 0.8 };
+// Ice Wall: its shape, and the melee enemies it is raised against: between this many meters of the ally they run at
+// (closer, at blows, the wall raised between them parts them; further, there is time).
+const ICE_WALL = iceWallOf(getAbility("iceWall"))!;
 const WALL_PATH = { min: 1.2, max: 16 };
+// Coming for the Arcanist itself: from closer only (further, its spells do more).
+const WALL_SELF_PATH = 11;
+// Under this distance to the ally they are at blows, standing; from further they run, and the wall must rise at least
+// this far ahead of them (meters, what they run while the staff strikes, and their own width).
+const WALL_BLOWS = 3;
+const WALL_LEAD = 3.4;
 // The Arcanist walks this far (meters) to the spot from which its wall would cut the way.
 const WALL_STEPS = 9;
-// How well a wall must cut the path to be worth it: the sine of the angle it makes with the path, times the shorter
-// way around it (meters).
-const WALL_MIN_CUT = 1.6;
+// How well a wall must cut the path to be worth it: the sine of the angle it makes with the path, times the way around
+// it (half its length, meters).
+const WALL_MIN_CUT = 3;
 // Enemy elementals (any blow kills one): those this close to the bot, or chasing an ally this close to it, are shot
 // down (a caster's auto-attack reaches this far, a melee bot walks this far for one).
 const ELEMENTAL_SHOT = 22;
 const ELEMENTAL_WALK = 9;
 
-// An Ice Wall raised from `from` across the way from a melee enemy to the ally it runs at: the direction to raise it
-// (radians, like facing) and how well it cuts the way (the sine of its angle with the path times the shorter way
-// around it, meters), at the best of a few points between them; undefined when no wall from there cuts it well.
-export function wallCut(from: { x: number; z: number }, enemy: { x: number; z: number }, ally: { x: number; z: number }): { aim: number; cut: number } | undefined {
+// An Ice Wall raised by an Arcanist at `from` across the way from a melee enemy to the ally it runs at (the Arcanist
+// itself, maybe): the point to raise it at and how well it cuts the way (the sine of its angle with the path times the
+// way around it, meters), at the best of a few points between them; undefined when no wall within reach cuts it well.
+// The wall is always across the line from the Arcanist to it: it cuts a way it looks along, not one it looks across.
+export function wallCut(from: Position, enemy: Position, ally: Position): { at: Position; cut: number } | undefined {
   const px = ally.x - enemy.x;
   const pz = ally.z - enemy.z;
   const gap = Math.hypot(px, pz);
   if (gap < WALL_PATH.min || gap > WALL_PATH.max) return undefined;
-  let best: { aim: number; cut: number } | undefined;
-  for (const t of [0.2, 0.35, 0.5, 0.65]) {
-    const x = enemy.x + px * t;
-    const z = enemy.z + pz * t;
-    const d = Math.hypot(x - from.x, z - from.z);
-    if (d < ICE_WALL.from + 1 || d > ICE_WALL.from + ICE_WALL.length - 1) continue;
-    const square = Math.abs(((x - from.x) * pz - (z - from.z) * px) / (d * gap));
-    const cut = square * Math.min(d, ICE_WALL.from + ICE_WALL.length - d);
-    if (cut >= WALL_MIN_CUT && (!best || cut > best.cut)) best = { aim: Math.atan2(x - from.x, z - from.z), cut };
+  let best: { at: Position; cut: number } | undefined;
+  for (const t of gap <= WALL_BLOWS ? [0.5] : [0.35, 0.5, 0.65, 0.8]) {
+    if (gap > WALL_BLOWS && gap * t < WALL_LEAD) continue;
+    const at = { x: enemy.x + px * t, z: enemy.z + pz * t };
+    const dx = at.x - from.x;
+    const dz = at.z - from.z;
+    const d = Math.hypot(dx, dz);
+    if (d < ICE_WALL.reach.min || d > ICE_WALL.reach.max) continue;
+    const cut = (Math.abs(dx * px + dz * pz) / (d * gap)) * (ICE_WALL.length / 2);
+    if (cut >= WALL_MIN_CUT && (!best || cut > best.cut)) best = { at, cut };
   }
   return best;
 }
 
-// The spot beside the way from a melee enemy to an ally from which an Ice Wall cuts it square, in its middle: on the
-// side of `from`, half a wall away from the way. undefined when the way is too short or too long.
-export function wallSpot(from: { x: number; z: number }, enemy: { x: number; z: number }, ally: { x: number; z: number }): { x: number; z: number } | undefined {
+// The spot behind an ally from which an Ice Wall cuts square the way of a melee enemy to it. undefined when no
+// wall from there would (the way too short or too long).
+export function wallSpot(enemy: Position, ally: Position): Position | undefined {
   const px = ally.x - enemy.x;
   const pz = ally.z - enemy.z;
   const gap = Math.hypot(px, pz);
   if (gap < WALL_PATH.min || gap > WALL_PATH.max) return undefined;
-  const cx = enemy.x + px * 0.45;
-  const cz = enemy.z + pz * 0.45;
-  // Across the way, towards `from`.
-  let nx = -pz / gap;
-  let nz = px / gap;
-  if ((from.x - cx) * nx + (from.z - cz) * nz < 0) {
-    nx = -nx;
-    nz = -nz;
-  }
-  const off = ICE_WALL.from + ICE_WALL.length / 2;
-  return { x: cx + nx * off, z: cz + nz * off };
+  const spot = { x: ally.x + (px / gap) * 1.5, z: ally.z + (pz / gap) * 1.5 };
+  return wallCut(spot, enemy, ally) ? spot : undefined;
 }
 
 export function createSkirmishBrain(player: PlayerRuntime, combat: CombatSystem, pathfinder: Pathfinder): SkirmishBot {
@@ -604,8 +602,8 @@ class SkirmishArcaniste extends SkirmishBot {
         canNova && coming && { name: "nova sur la mêlée qui arrive", score: 85, urgent: true, act: () => this.tryUse("frostNova") },
         canNova && striker && { name: "nova sur qui tue un allié", score: 55 + 35 * danger!.urgency, urgent: true, act: () => this.tryUse("frostNova") },
         threats.length > 0 && { name: "fuit la mêlée", score: 60 + 25 * (1 - this.hpRatio(self)), urgent: true, act: () => this.flee(threats) },
-        wall && "aim" in wall && { name: "coupe la route de la mêlée d'un Mur", score: wall.score, urgent: true, act: () => this.tryUse("iceWall", undefined, wall.aim + (this.level.misjudge > 0 ? (Math.random() * 2 - 1) * WALL_AIM_ERROR * this.level.misjudge : 0)) },
-        wall && "spot" in wall && { name: "se place pour couper la route d'un Mur", score: wall.score, act: () => this.moveTo(wall.spot, 0.8) },
+        wall && "at" in wall && { name: "coupe la route de la mêlée d'un Mur", score: wall.score, urgent: true, act: () => this.raiseWall(wall.at) },
+        wall && "spot" in wall && { name: "se place pour couper la route d'un Mur", score: wall.score, act: () => this.moveTo(wall.spot, 0.3) },
         pest && { name: "abat un élémentaire", score: 48 + 25 * pest.threat, act: () => this.shoot(pest.imp) },
         canSummon && { name: "lâche ses élémentaires", score: (casters.includes(summoned!) ? 65 : 40) + 25 * offense, act: () => this.cast("fireElementals", summoned!) },
         target && { name: "boule de feu sur la cible commune", score: 35 + 40 * offense, act: () => this.cast("firebolt", target) },
@@ -617,35 +615,42 @@ class SkirmishArcaniste extends SkirmishBot {
     );
   }
 
-  // Where to raise the Ice Wall: across the way of a melee enemy running at an ally in danger, or at an allied caster
-  // it targets (not at the Arcanist itself: a wall from its own feet is walked around at once). The wall runs from the
-  // Arcanist's feet: from where it stands, it cuts the way or not (wallCut); when it does not, the spot beside the way
-  // from which it would (spot), if the Arcanist can get there in a few steps.
+  // Where to raise the Ice Wall: across the way of a melee enemy running at the Arcanist itself, at an ally in danger,
+  // or at an allied caster it targets. From where the Arcanist stands, it cuts the way or not (wallCut); when it does
+  // not, the spot behind the ally from which it would (spot), if the Arcanist can get there in a few steps.
   private wallAcross(
     enemies: PlayerRuntime[],
     danger: { ally: PlayerRuntime; urgency: number } | undefined,
-  ): { aim: number; score: number } | { spot: { x: number; z: number }; score: number } | undefined {
-    const self = this.self.state;
-    let best: { aim: number; score: number } | undefined;
-    let move: { spot: { x: number; z: number }; score: number } | undefined;
-    for (const ally of this.otherAllies()) {
+  ): { at: Position; score: number } | { spot: Position; score: number } | undefined {
+    const self = this.self;
+    let best: { at: Position; score: number } | undefined;
+    let move: { spot: Position; score: number } | undefined;
+    for (const ally of [self, ...this.otherAllies()]) {
       const endangered = danger?.ally === ally;
       for (const enemy of enemies) {
         if (!isMelee(enemy) || enemy.has("root") || enemy.immobilized) continue;
-        if (!endangered && (isMelee(ally) || enemy.targetId !== ally.id)) continue;
-        const urgency = endangered ? danger!.urgency : 0.3;
-        const cut = wallCut(self, enemy.state, ally.state);
+        if (ally === self ? enemy.targetId !== self.id || this.distanceTo(enemy) > WALL_SELF_PATH : !endangered && (isMelee(ally) || enemy.targetId !== ally.id)) continue;
+        const urgency = Math.max(endangered ? danger!.urgency : 0.3, ally === self ? 1 - this.hpRatio(self) : 0);
+        const cut = wallCut(self.state, enemy.state, ally.state);
         if (cut) {
-          const score = 50 + 35 * urgency + 2 * Math.min(cut.cut, 5);
-          if (!best || score > best.score) best = { aim: cut.aim, score };
+          const score = 50 + 35 * urgency + 2 * cut.cut;
+          if (!best || score > best.score) best = { at: cut.at, score };
           continue;
         }
         // Stepping aside for it (no damage meanwhile): only for the ally in danger.
-        const spot = endangered ? wallSpot(self, enemy.state, ally.state) : undefined;
-        if (spot && Math.hypot(spot.x - self.x, spot.z - self.z) <= WALL_STEPS && !move) move = { spot, score: 45 + 35 * urgency };
+        const spot = endangered && ally !== self ? wallSpot(enemy.state, ally.state) : undefined;
+        if (spot && Math.hypot(spot.x - self.state.x, spot.z - self.state.z) <= WALL_STEPS && !move) move = { spot, score: 45 + 35 * urgency };
       }
     }
     return best ?? move;
+  }
+
+  // Raises it there, a clumsy Arcanist off to a side.
+  private raiseWall(at: Position): boolean {
+    const { x, z } = this.self.state;
+    const angle = Math.atan2(at.x - x, at.z - z) + (Math.random() * 2 - 1) * WALL_AIM_ERROR * Math.max(0, this.level.misjudge);
+    const d = Math.hypot(at.x - x, at.z - z);
+    return this.tryUse("iceWall", undefined, { angle, at: { x: x + Math.sin(angle) * d, z: z + Math.cos(angle) * d } });
   }
 
   // A spell on an enemy, coming closer when it is out of reach or out of sight.

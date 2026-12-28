@@ -722,6 +722,7 @@ describe("Annonce des éliminations", () => {
         victimTeam: 0,
         victimClass: "pretre",
         killerName: "Lorcan",
+        killerClass: "lame",
         killerTeam: 1,
         abilityId: "backstab",
         lastStanding: "Hald",
@@ -2734,15 +2735,21 @@ describe("Arcanist 3v3 catalogue (2026-12-20)", () => {
     assert.equal(arcaniste.state.castAbility, "");
   });
 
-  it("Ice Wall rises at the staff's strike, straight ahead from half a meter, and holds walkers for 10 s", () => {
-    // The Arcanist faces +x: the wall runs from x+0.5 to x+10.5 along z = 0.
-    const arcaniste = world.spawn("a", "arcaniste", 0, 0, 0, Math.PI / 2);
-    world.cast(arcaniste, "iceWall");
+  // An Arcanist 8 m south raises its wall along z = 0, x from 0 to 10.
+  const wallAlongX = (id = "a") => {
+    const arcaniste = world.spawn(id, "arcaniste", 0, 5, -8, 0);
+    world.combat.useAbility(id, "iceWall", false, { angle: 0, at: { x: OFFSET_X + 5, z: 0 } });
+    return arcaniste;
+  };
+
+  it("Ice Wall rises at the staff's strike, across the aim where it points, and holds walkers for 10 s", () => {
+    wallAlongX();
     assert.equal(world.walls.length, 0, "not before the staff strikes the ground");
     world.run(0.65);
     assert.equal(world.walls.length, 1);
     const line = world.walls[0].line;
-    assert.ok(Math.abs(line.x1 - (OFFSET_X + 0.5)) < 1e-6 && Math.abs(line.x2 - (OFFSET_X + 10.5)) < 1e-6 && Math.abs(line.z1) < 1e-6);
+    assert.ok(Math.abs(Math.min(line.x1, line.x2) - OFFSET_X) < 1e-6 && Math.abs(Math.max(line.x1, line.x2) - (OFFSET_X + 10)) < 1e-6);
+    assert.ok(Math.abs(line.z1) < 1e-6 && Math.abs(line.z2) < 1e-6);
     // Someone walking across it from z = -3 towards +z stops against it, on its side.
     const lame = world.spawn("l", "lame", 1, 5, -3, 0);
     walk(lame, 1.5);
@@ -2761,8 +2768,7 @@ describe("Arcanist 3v3 catalogue (2026-12-20)", () => {
   });
 
   it("Bat Swarm goes over an Ice Wall, and a Blade whole again above one is set down beside it", () => {
-    const arcaniste = world.spawn("a", "arcaniste", 0, 0, 0, Math.PI / 2);
-    world.cast(arcaniste, "iceWall");
+    wallAlongX();
     world.run(0.65);
     const over = world.spawn("l", "lame", 1, 5, -3, 0);
     world.cast(over, "batSwarm");
@@ -2777,21 +2783,44 @@ describe("Arcanist 3v3 catalogue (2026-12-20)", () => {
     assert.ok(!above.has("batSwarm") && Math.abs(above.state.z) >= 0.4 + 0.5 - 1e-6, `down at ${above.state.z.toFixed(2)}`);
   });
 
-  it("Ice Wall follows the direction drawn by the player, even if the Arcanist turns before it rises", () => {
-    // Facing +z, aimed towards +x.
+  const middle = (line: { x1: number; z1: number; x2: number; z2: number }) => ({ x: (line.x1 + line.x2) / 2 - OFFSET_X, z: (line.z1 + line.z2) / 2 });
+
+  it("Ice Wall stays where the player placed it, even if the Arcanist turns and walks before it rises", () => {
+    // Facing +z, aimed 6 m towards +x.
     const arcaniste = world.spawn("a", "arcaniste", 0, 0, 0, 0);
-    world.combat.useAbility("a", "iceWall", false, Math.PI / 2);
+    world.combat.useAbility("a", "iceWall", false, { angle: Math.PI / 2, at: { x: OFFSET_X + 6, z: 0 } });
     assert.ok(Math.abs(arcaniste.state.facing - Math.PI / 2) < 1e-9, "turned that way");
     arcaniste.state.facing = Math.PI;
+    arcaniste.state.z = -2;
     world.run(0.45);
     const line = world.walls[0].line;
-    assert.ok(Math.abs(line.x1 - (OFFSET_X + 0.5)) < 1e-6 && Math.abs(line.x2 - (OFFSET_X + 10.5)) < 1e-6 && Math.abs(line.z2) < 1e-6);
+    const at = middle(line);
+    assert.ok(Math.abs(at.x - 6) < 1e-6 && Math.abs(at.z) < 1e-6, `${at.x} ${at.z}`);
+    assert.ok(Math.abs(line.x1 - line.x2) < 1e-6 && Math.abs(Math.abs(line.z1 - line.z2) - 10) < 1e-6, "across the aim, 10 m");
+  });
+
+  it("Ice Wall rises ahead of an Arcanist that has run past where it aimed", () => {
+    const arcaniste = world.spawn("a", "arcaniste", 0, 0, 0, 0);
+    world.combat.useAbility("a", "iceWall", false, { angle: 0, at: { x: OFFSET_X, z: 2 } });
+    arcaniste.state.z = 3;
+    world.run(0.45);
+    assert.ok(Math.abs(middle(world.walls[0].line).z - 4.5) < 1e-6 && Math.abs(arcaniste.state.z - 3) < 1e-6);
+  });
+
+  it("Ice Wall goes no further than its reach, no closer than its foot, and a few meters ahead without a point", () => {
+    for (const [i, [at, expected]] of ([[40, 11], [0.2, 1.5], [null, 4]] as const).entries()) {
+      const id = `a${i}`;
+      world.spawn(id, "arcaniste", 0, 0, 0, Math.PI / 2);
+      world.combat.useAbility(id, "iceWall", false, at === null ? null : { angle: Math.PI / 2, at: { x: OFFSET_X + at, z: 0 } });
+      world.run(0.45);
+      const x = middle(world.walls[i].line).x;
+      assert.ok(Math.abs(x - expected) < 1e-6, `aimed at ${at}: ${x}`);
+    }
   });
 
   it("whoever stands where the wall rises is let out of it", () => {
-    const arcaniste = world.spawn("a", "arcaniste", 0, 0, 0, Math.PI / 2);
     const lame = world.spawn("l", "lame", 1, 4, 0.2, 0);
-    world.cast(arcaniste, "iceWall");
+    wallAlongX();
     world.run(0.65);
     assert.ok(Math.abs(lame.state.z) >= 0.4 + 0.5 - 1e-6, `out at ${lame.state.z.toFixed(2)}`);
   });

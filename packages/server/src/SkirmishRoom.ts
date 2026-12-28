@@ -32,6 +32,7 @@ import {
   withMap,
   type ClassId,
   type MatchPhase,
+  readAim,
   type MatchSummary,
   type PlayerStats,
   type XpEvent,
@@ -136,8 +137,8 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
     toggleAttack: (client: Client) => this.onMap(() => this.acting && this.combat.toggleAttack(client.sessionId)),
     cast: (client: Client, message: unknown) =>
       this.onMap(() => {
-        const { abilityId, aim } = (message ?? {}) as { abilityId?: unknown; aim?: unknown };
-        if (typeof abilityId === "string" && this.acting) this.combat.useAbility(client.sessionId, abilityId, false, typeof aim === "number" ? aim : null);
+        const { abilityId } = (message ?? {}) as { abilityId?: unknown };
+        if (typeof abilityId === "string" && this.acting) this.combat.useAbility(client.sessionId, abilityId, false, readAim(message));
       }),
     // Sent by clients of the 8v8 format (orders to bots, roll, performance): nothing to do with them here.
     order: () => {},

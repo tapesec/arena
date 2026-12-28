@@ -8,6 +8,7 @@ import {
   normalizeAngle,
   PLAYER_RADIUS,
   START_ZONES,
+  type GroundAim,
   type StartZone,
   directionToInput,
   distance,
@@ -601,8 +602,8 @@ export class BotBrain {
   // --- Actions ---
 
   // Tente d'utiliser une compétence (sur la cible donnée, ou sans cible). Retourne vrai si c'est parti.
-  // aim: the direction (radians, like facing) of an ability aimed by the player (the Ice Wall).
-  protected tryUse(abilityId: string, target?: PlayerRuntime, aim: number | null = null): boolean {
+  // aim: what an aimed ability is aimed at (the Ice Wall).
+  protected tryUse(abilityId: string, target?: PlayerRuntime, aim: GroundAim | null = null): boolean {
     const ability = getAbility(abilityId);
     // Compétence absente de la barre (à débloquer) : rien à tenter, et la cible ne change pas.
     if (!ability || !this.player.classDef.abilities.includes(abilityId)) return false;

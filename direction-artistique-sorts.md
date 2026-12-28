@@ -296,9 +296,9 @@ elles prennent la lumière de la scène (ciel, soleil désaturé, la nuit) et ce
 ## Le Mur de glace (2026-12-20, `iceWallFx.ts`)
 
 - **Le geste** : l'Arcaniste saute et frappe le sol (`Sword_GroundPound`) ; le mur sort à l'impact (0,36 s).
-- **La fissure** : une lueur de givre file droit devant au sol sur toute la longueur (0,18 s), une marque `FxMarks`
+- **La fissure** : une lueur de givre s'ouvre au sol du milieu du mur vers ses deux bouts (0,18 s), une marque `FxMarks`
   étirée sur le mur (cœur pâle, frange givrée, éclats de lumière en travers).
-- **La montée** : une haie de cristaux jaillit de la fissure, l'un après l'autre de l'Arcaniste vers le bout (0,55 s),
+- **La montée** : une haie de cristaux jaillit de la fissure, l'un après l'autre du milieu vers les deux bouts (0,55 s),
   en dépassant un peu avant de se poser ; chaque cristal sort blanc et prend sa couleur. Des bouffées de givre
   éclatent aux deux bouts (`burst` de la palette `glace`).
 - **Debout** : cristaux en aplats (bleu profond à l'ombre, cyan pâle, bords et pointes blancs), un reflet qui court le
@@ -307,7 +307,9 @@ elles prennent la lumière de la scène (ciel, soleil désaturé, la nuit) et ce
 - **La fin** : la haie rentre dans le sol en 0,9 s, sa lueur s'éteint, une dernière bouffée de givre.
 - Les cristaux forment un seul mesh par mur, tiré du numéro du mur : tout le monde voit la même haie.
 
-- **La visée** : pendant qu'on vise, la lueur de givre du mur est posée au sol là où il sortirait, et palpite.
+- **La visée** (`wallAim.ts`, refaite le 2026-12-28) : l'emprise du mur, bleue bordée de blanc, est posée au sol là où il
+  sortirait, et une ligne en cloche en pointillés de lumière y va depuis les mains. Toutes deux sont peintes par-dessus
+  l'image, avec un bord sombre, et non ajoutées à elle : une lumière ajoutée se perdrait sur le sable clair.
 
 ## La Nova de givre (2026-12-20, `frostNovaFx.ts`, redessinée le même jour)
 

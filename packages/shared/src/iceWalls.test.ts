@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { holdBehindWalls, wallBlocks, type WallLine } from "./iceWalls";
+import { holdBehindWalls, readAim, wallBlocks, type WallLine } from "./iceWalls";
 
 // A wall along x from 0 to 10, 0.8 m thick, at z = 0.
 const WALL: WallLine = { x1: 0, z1: 0, x2: 10, z2: 0, half: 0.4 };
@@ -27,5 +27,15 @@ describe("ice walls", () => {
     assert.equal(wallBlocks({ x: -3, z: -3 }, { x: -3, z: 3 }, WALL, 0.5), false);
     // Held against it, going along it.
     assert.equal(wallBlocks({ x: 2, z: -0.9 }, { x: 8, z: -0.9 }, WALL, 0.5), false);
+  });
+});
+
+describe("readAim", () => {
+  it("keeps only finite numbers from the message", () => {
+    assert.equal(readAim(null), null);
+    assert.equal(readAim({ aim: "1" }), null);
+    assert.equal(readAim({ aim: Infinity, at: { x: 0, z: 0 } }), null);
+    assert.deepEqual(readAim({ aim: 1, at: { x: NaN, z: 0 } }), { angle: 1, at: null });
+    assert.deepEqual(readAim({ aim: 1, at: { x: 2, z: 3, y: 9 } }), { angle: 1, at: { x: 2, z: 3 } });
   });
 });

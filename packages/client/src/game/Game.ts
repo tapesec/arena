@@ -45,6 +45,7 @@ import {
   type AbilityUsedEvent,
   type CombatEvent,
   type CooldownEvent,
+  type GameErrorCode,
   type GameErrorMessage,
   type InterruptEvent,
   type KillEvent,
@@ -62,6 +63,7 @@ import {
   keepOutOfPen,
   type Position,
   iceWallOf,
+  type GroundAim,
   type WallLine,
   type XpEvent,
 } from "@arena/shared";
@@ -304,6 +306,10 @@ const OCCLUDER_FOCUS_HEIGHT = new Vector3(0, 1.2, 0);
 
 // A thumb dragged less than this (px) from where it pressed an aimed ability casts it straight ahead.
 const AIM_DEAD_ZONE = 14;
+// Dragged this far (px) or more, it is cast as far as it goes.
+const AIM_FULL_DRAG = 95;
+// Aiming may begin this long before the end of the cooldown (ms).
+const AIM_EARLY_MS = 500;
 
 export class Game {
   private engine: Engine;
@@ -1333,6 +1339,7 @@ export class Game {
         victimAlly: event.victimTeam === myTeam,
         victimClass: event.victimClass,
         killerName: event.killerName,
+        killerClass: event.killerClass ?? "",
         killerAlly: event.killerTeam === myTeam,
         abilityId: this.skirmish ? strikeOf(event.abilityId) : event.abilityId,
         ...(event.lastStanding && !this.skirmish && { lastStanding: { name: event.lastStanding, ally: event.victimTeam === myTeam } }),
@@ -1840,9 +1847,9 @@ export class Game {
   }
 
   // Touche de la barre ou clic sur une case : ciblage automatique si besoin, puis lancement.
-  private castAbility(abilityId: string, aim: number | null = null) {
-    // An aimed ability (the Ice Wall) pressed on the keyboard or the bar: its trace is drawn first, a click (or the key
-    // again) casts it that way (see startAim). On a touch screen the button is dragged instead (aimStart…).
+  private castAbility(abilityId: string, aim: GroundAim | null = null) {
+    // An aimed ability (the Ice Wall) pressed on the keyboard or the bar: where it would rise is shown first, a click (or the
+    // key again) casts it there (see startAim). On a touch screen the button is dragged instead (aimStart…).
     if (aim === null && getAbility(abilityId)?.aimed && !this.aiming?.touch) {
       if (this.aiming?.abilityId === abilityId) this.confirmAim();
       else this.startAim(abilityId, false);
@@ -1859,19 +1866,19 @@ export class Game {
     // Le personnage fera face à cette cible pendant toute l'incantation, même après un Tab (le serveur
     // vérifie à la fin qu'il fait face à la cible du début). Pas pour un sort sur un allié.
     if (ability && ability.castTime > 0) this.castTargetId = ability.target === "enemy" ? this.targetId : null;
-    this.room.send("cast", aim === null ? { abilityId } : { abilityId, aim });
+    this.room.send("cast", aim === null ? { abilityId } : { abilityId, aim: aim.angle, at: aim.at });
     this.restoreMove();
   }
 
   // --- Aiming (the Ice Wall, decided on 2026-12-20) ---
-  // On desktop, the key (or the bar) draws the wall's trace on the ground from the character towards the mouse; a left
-  // click (or the key again) casts it that way, Escape gives up. On a touch screen, the thumb held
-  // on the button drags the trace (like the skill shots of the mobile MOBAs), lifting it casts; a tap without
-  // dragging casts it straight ahead.
-  // dragged: the thumb has left the dead zone at least once (then lifting it casts at the last direction, even back
-  // over the button). stage: the phase and round it began in (a new one gives it up).
-  private aiming: { abilityId: string; angle: number; touch: { dx: number; dy: number; dragged: boolean } | null; stage: string } | null = null;
-  private readonly aimTrace = { from: new Vector3(), angle: 0, start: 0.5, length: 10 };
+  // The wall always stands across the aim; the player chooses how far, up to its reach (2026-12-28). On desktop, the
+  // key (or the bar) shows its footprint under the mouse and the line curving to it; a left click (or the key again)
+  // casts it there, Escape gives up. On a touch screen, the thumb held on the button drags it, further for a longer
+  // drag, lifting it casts; a tap without dragging casts it straight ahead, a few meters away.
+  // at: where its middle would be. dragged: the thumb has left the dead zone at least once (then lifting it casts at
+  // the last direction, even back over the button). stage: the phase and round it began in (a new one gives it up).
+  private aiming: { abilityId: string; angle: number; at: Position; touch: { dx: number; dy: number; dragged: boolean } | null; stage: string } | null = null;
+  private readonly aimTrace = { from: new Vector3(), at: new Vector3(), angle: 0, length: 10, thickness: 0.8 };
   private readonly aimRay = new Ray(Vector3.Zero(), Vector3.Forward(), 1);
   private readonly identity = Matrix.Identity();
 
@@ -1883,22 +1890,34 @@ export class Game {
     const self = this.self;
     const ability = getAbility(abilityId);
     if (!self?.isAlive || !ability) return;
-    // Not ready (its cooldown, a stun…): sent at once, the server says why it does not go off.
-    if (!this.canStart(ability)) {
-      this.castAbility(abilityId, self.root.rotation.y);
-      return;
-    }
-    this.aiming = { abilityId, angle: self.root.rotation.y, touch: touch ? { dx: 0, dy: 0, dragged: false } : null, stage: this.aimStage() };
+    // Not ready (its cooldown, a stun…): said here, never sent. The server may already have it ready, and would raise the
+    // wall straight ahead before the player has aimed it.
+    const refusal = this.aimRefusal(ability);
+    if (refusal) return useHudStore.getState().flash(errorText(refusal));
+    this.aiming = { abilityId, angle: self.root.rotation.y, at: { x: self.root.position.x, z: self.root.position.z }, touch: touch ? { dx: 0, dy: 0, dragged: false } : null, stage: this.aimStage() };
     this.updateAim();
   }
 
+  // Why an ability cannot be aimed yet (null: it can). It can a little early, and during a cast: the time to place it,
+  // it will be ready; confirmed too soon, the server refuses it and nothing is spent.
+  private aimRefusal(ability: AbilityDef): GameErrorCode | null {
+    const self = this.self;
+    if (!self || self.hasEffect("mez") || self.hasEffect("stun") || self.hasEffect("rampart")) return "incapacitated";
+    if (isMagic(ability) && self.hasEffect("silenced")) return "silenced";
+    const { cooldownEnds, cooldownShared } = useHudStore.getState();
+    const left = cooldownShared[ability.id] ? 0 : (cooldownEnds[ability.id] ?? 0) - performance.now();
+    return left > AIM_EARLY_MS ? "cooldown" : null;
+  }
+
   private confirmAim() {
+    // (The mouse or the thumb may have moved since the last frame.)
+    this.updateAim();
     const aiming = this.aiming;
     if (!aiming) return;
     this.cancelAim();
-    // A tap without dragging: straight ahead.
-    const dragged = !aiming.touch || aiming.touch.dragged;
-    this.castAbility(aiming.abilityId, dragged ? aiming.angle : (this.self?.root.rotation.y ?? aiming.angle));
+    // A tap without dragging: no point, the server takes the usual distance from where the character is then.
+    const tapped = aiming.touch && !aiming.touch.dragged;
+    this.castAbility(aiming.abilityId, { angle: aiming.angle, at: tapped ? null : aiming.at });
   }
 
   private cancelAim() {
@@ -1906,36 +1925,42 @@ export class Game {
     this.iceWalls.showAim(null);
   }
 
-  // The direction of the trace (from the mouse, or from the thumb's drag), and the trace itself.
+  // Where the wall would rise (from the mouse, or from the thumb's drag), and what shows it.
   private updateAim() {
     const aiming = this.aiming;
     if (!aiming) return;
     const self = this.self;
     // Dead, or the round (or the phase) has moved on since: given up.
     if (!self?.isAlive || aiming.stage !== this.aimStage()) return this.cancelAim();
+    const wall = iceWallOf(getAbility(aiming.abilityId));
+    if (!wall) return this.cancelAim();
     const from = self.root.position;
-    let x = this.scene.pointerX;
-    let y = this.scene.pointerY;
-    if (aiming.touch) {
+    let distance = wall.reach.usual;
+    if (!aiming.touch) {
+      const point = this.groundUnder(this.scene.pointerX, this.scene.pointerY, from.y);
+      // (Above the horizon: as far as it goes.)
+      distance = point ? Math.hypot(point.x - from.x, point.z - from.z) : wall.reach.max;
+      if (point && distance > 0.3) aiming.angle = Math.atan2(point.x - from.x, point.z - from.z);
+    } else if (aiming.touch.dragged) {
       const { dx, dy } = aiming.touch;
-      const length = Math.hypot(dx, dy);
-      if (length >= AIM_DEAD_ZONE) {
+      const drag = Math.hypot(dx, dy);
+      distance = wall.reach.min + (wall.reach.max - wall.reach.min) * Math.max(0, (drag - AIM_DEAD_ZONE) / (AIM_FULL_DRAG - AIM_DEAD_ZONE));
+      if (drag >= AIM_DEAD_ZONE) {
         const center = this.projector.project(from.x, from.y, from.z);
-        x = center.x + (dx / length) * 120;
-        y = center.y + (dy / length) * 120;
-      } else {
-        x = Number.NaN;
+        const point = this.groundUnder(center.x + (dx / drag) * 120, center.y + (dy / drag) * 120, from.y);
+        if (point) aiming.angle = Math.atan2(point.x - from.x, point.z - from.z);
       }
+    } else {
+      aiming.angle = self.root.rotation.y;
     }
-    const point = Number.isNaN(x) ? null : this.groundUnder(x, y, from.y);
-    if (point && Math.hypot(point.x - from.x, point.z - from.z) > 0.3) aiming.angle = Math.atan2(point.x - from.x, point.z - from.z);
-    const ability = getAbility(aiming.abilityId);
-    const wall = ability && iceWallOf(ability);
+    const kept = Math.min(wall.reach.max, Math.max(wall.reach.min, distance));
+    aiming.at = { x: from.x + Math.sin(aiming.angle) * kept, z: from.z + Math.cos(aiming.angle) * kept };
     const trace = this.aimTrace;
     trace.from.copyFrom(from);
+    trace.at.set(aiming.at.x, this.mapStage?.surfaceAt(aiming.at.x, aiming.at.z) ?? terrainHeight(aiming.at.x, aiming.at.z), aiming.at.z);
     trace.angle = aiming.angle;
-    trace.start = wall?.from ?? 0.5;
-    trace.length = wall?.length ?? 10;
+    trace.length = wall.length;
+    trace.thickness = wall.thickness;
     this.iceWalls.showAim(trace);
   }
 
