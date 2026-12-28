@@ -1,4 +1,5 @@
 import { Client, type Room } from "@colyseus/sdk";
+import type { MatchSeat } from "./store";
 import { PARTY_ROOM } from "@arena/shared";
 import { partyToken } from "./party";
 import { currentVisitor } from "./visitor";
@@ -31,5 +32,15 @@ export async function joinParty(code: string, name: string, skill: number): Prom
     // Its match started just before we came in: the lobby of the next one.
     if (error instanceof Error && error.message === "started") return client.joinOrCreate(PARTY_ROOM, options);
     throw error;
+  }
+}
+
+// From the lobby of a private room into its match being played: the seat its server holds (message "matchSeat"). The match
+// may have ended meanwhile: back to the lobby.
+export async function takeMatchSeat(seat: MatchSeat, code: string, name: string, skill: number): Promise<Room> {
+  try {
+    return await client.consumeSeatReservation(seat);
+  } catch {
+    return joinParty(code, name, skill);
   }
 }

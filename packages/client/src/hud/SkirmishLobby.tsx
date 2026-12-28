@@ -235,18 +235,19 @@ export function SkirmishLobby() {
         kind="button"
         camp={camp}
         box={places.go}
-        className={`lb-go lb-title${ready || (leading && party?.running) ? " lb-go-off" : step === 3 ? " lb-go-now" : ""}`}
+        className={`lb-go lb-title${party?.running ? " lb-go-now" : ready ? " lb-go-off" : step === 3 ? " lb-go-now" : ""}`}
         button={{
-          disabled: leading && !!party?.running,
           onClick: () => {
             click();
             setPicked(true);
+            // Its match is being played: come in, in the place of a bot.
+            if (party?.running) return actions?.enterMatch();
             if (leading) return actions?.launch();
             actions?.setReady(!ready);
           },
         }}
       >
-        {t(leading ? "party.launch" : ready ? "skirmish.change" : "skirmish.ready")}
+        {t(party?.running ? "party.enter" : leading ? "party.launch" : ready ? "skirmish.change" : "skirmish.ready")}
       </Plate>
       <button type="button" className="lb-quit" onClick={leaveGame}>
         {t("skirmish.leave")}

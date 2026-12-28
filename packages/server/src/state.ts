@@ -125,6 +125,17 @@ export const PlayerState = schema(
 );
 export type PlayerState = SchemaType<typeof PlayerState>;
 
+// Private room: a member who came during the match, and takes the place of a bot when a round begins.
+export const EntrantState = schema(
+  {
+    name: t.string().default(""),
+    team: t.uint8().default(0),
+    classId: t.string().default(""),
+  },
+  "EntrantState",
+);
+export type EntrantState = SchemaType<typeof EntrantState>;
+
 export const ArenaState = schema(
   {
     // Phase de la partie (voir MatchPhase) et secondes restantes avant la suivante.
@@ -165,6 +176,8 @@ export const ArenaState = schema(
     partyRound: t.uint8().default(0),
     partyRoundWins0: t.uint8().default(0),
     partyRoundWins1: t.uint8().default(0),
+    // During the match, by session: those who wait for a round to begin.
+    entrants: t.map(EntrantState),
   },
   "ArenaState",
 );

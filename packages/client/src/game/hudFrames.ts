@@ -78,12 +78,14 @@ function memberFrame(self: PlayerVisual, p: PlayerVisual, target: PlayerVisual |
 
 // playerOf: the player of that id (best player of a 3v3 round).
 export function buildMatchFrame(state: MatchStateView, myTeam: number, playerOf?: PlayerOf, selfId = ""): MatchFrame {
+  const entrant = state.entrants?.get(selfId);
   return {
     phase: state.phase,
     timeLeft: Math.ceil(state.phaseTimeLeft),
     team: myTeam,
     camp: myTeam,
     winner: state.winner,
+    ...(entrant && { entering: { classId: entrant.classId } }),
     humans: [state.humans0 ?? 0, state.humans1 ?? 0],
     ...(state.round ? { round: buildRoundFrame(state, myTeam, playerOf) } : {}),
     ...(state.party ? { party: buildPartyFrame(state, state.party, selfId) } : {}),

@@ -59,7 +59,7 @@ import {
   type XpEvent,
 } from "@arena/shared";
 import { ROUND_RUNNING } from "@arena/shared";
-import { playedClass, useHudStore, type ConnectionStatus } from "../store";
+import { type MatchSeat, playedClass, useHudStore, type ConnectionStatus } from "../store";
 import { CameraController } from "./CameraController";
 import { REDUCED_MOTION, WorldOverlay, type StatusIndicator, type TargetMark } from "./WorldOverlay";
 import { ScreenProjector } from "./screenProjection";
@@ -353,7 +353,7 @@ export class Game {
     this.renderScale = new RenderScale(this.engine, () => {
       const phase = this.matchState.phase;
       // Pas derrière l'écran de chargement : l'arène n'y est presque pas dessinée, les images/s n'y voudraient rien dire.
-      return (phase === "preparation" && this.loading.progress >= 1) || phase === "fighting";
+      return (phase === "preparation" || phase === "fighting") && this.loading.progress >= 1;
     });
     this.scene = kit.scene;
     this.renderScale.attachScene(this.scene);
@@ -461,6 +461,7 @@ export class Game {
       selectTeam: (team) => this.room.send("selectTeam", { team }),
       setReady: (ready) => this.room.send("ready", { ready }),
       launch: () => this.room.send("launch"),
+      enterMatch: () => this.room.send("enterMatch"),
       askSwap: (id) => this.room.send("askSwap", { id: id ?? "" }),
       answerSwap: (id, accept) => this.room.send("answerSwap", { id, accept }),
       setSkill: (skill) => this.room.send("skill", { skill }),
@@ -657,9 +658,25 @@ export class Game {
     wall.scaling.set(radius, 1, radius);
   }
 
+  // Private room, come during the match: one watches until the next round.
+  private get entrant() {
+    return this.matchState.entrants?.get(this.room.sessionId);
+  }
+
+  // One's team, that of one's character or the one it will come in.
+  private get team(): number | undefined {
+    return this.self?.state.team ?? this.entrant?.team;
+  }
+
+  private isEnemy(player: PlayerVisual): boolean {
+    const team = this.team;
+    return team !== undefined && player.state.team !== team;
+  }
+
   // Mort pendant le combat : la caméra devient libre.
   private get isSpectating(): boolean {
     const self = this.self;
+    if (!self) return !!this.entrant;
     return !!self && (FILMING || (!self.isAlive && this.matchState.phase === "fighting"));
   }
 
@@ -710,13 +727,13 @@ export class Game {
   // Suit son personnage, ou en mode spectateur un point que l'on déplace avec ZQSD.
   private updateCamera(dt: number) {
     const self = this.self;
-    if (!self) return;
+    if (!self && !this.entrant) return;
     // Fixed camera, alive or spectating, set every frame. The arena is seen from the side, the same for both camps: each
     // has the other as far across the screen (Dawn on the left, Dusk on the right), so neither sees further ahead than
     // the other.
     this.camera.faceTowards(SIDE_VIEW);
-    if (this.updateGateShot(self, dt)) return;
-    if (!this.isSpectating) {
+    if (self && this.updateGateShot(self, dt)) return;
+    if (self && !this.isSpectating) {
       // Retour à la vie (Résurrection) : la caméra revient sur le personnage et les touches lui sont rendues.
       if (this.spectatorFocus) {
         this.spectatorFocus = null;
@@ -734,7 +751,8 @@ export class Game {
     // Le cadrage de combat ne sert plus : le point libre part de là où regardait la caméra (pas de saut), et le
     // décalage est oublié (pas de retour vers l'ancienne cible à la résurrection).
     if (!this.spectatorFocus) {
-      this.spectatorFocus = this.camera.camera.target.clone();
+      // (Who waits to come in: the middle of the arena.)
+      this.spectatorFocus = self ? this.camera.camera.target.clone() : Vector3.Zero();
       this.framingOffset.setAll(0);
     }
     const dir = this.moveDirection();
@@ -910,7 +928,10 @@ export class Game {
 
   private bindMessages() {
     const hud = useHudStore.getState();
+    // Come during the match, the arena still loading: the fight is neither seen nor heard.
+    const behindLoading = () => !!this.entrant && this.loading.progress < 1;
     this.room.onMessage("combat", (event: CombatEvent) => {
+      if (behindLoading()) return;
       if (event.targetId === this.room.sessionId) this.noteWound(event);
       this.showCombatText(event);
       this.gameAudio.onCombat(event, this.players.get(event.sourceId), this.players.get(event.targetId));
@@ -946,8 +967,9 @@ export class Game {
       }
     });
     this.room.onMessage("kill", (event: KillEvent) => {
+      if (behindLoading()) return;
       this.mapStage?.crowdCheer(1 - event.victimTeam);
-      const myTeam = this.self?.state.team;
+      const myTeam = this.team;
       if (myTeam === undefined) return;
       hud.addKill({
         victimName: event.victimName,
@@ -967,6 +989,7 @@ export class Game {
       caster?.interruptCast();
     });
     this.room.onMessage("ability", (event: AbilityUsedEvent) => {
+      if (behindLoading()) return;
       // A caster's basic attack: the bolt leaves its free hand (not an ability: no ability gesture, effect or mark).
       if (event.abilityId === AUTO_ATTACK_ID) {
         const shooter = this.players.get(event.casterId);
@@ -989,7 +1012,7 @@ export class Game {
       if (event.abilityId === "bubble") this.spellEffects.statuses.bubbleWasApplied(event.casterId);
       const casterPlayer = this.players.get(event.casterId);
       const targetPlayer = this.players.get(event.targetId);
-      const myTeam = this.self?.state.team;
+      const myTeam = this.team;
       // Repère des sorts ennemis : leurs zones, et leurs sorts (pas les coups de mêlée) qui atteignent un allié.
       const enemyCaster = !!casterPlayer && myTeam !== undefined && casterPlayer.state.team !== myTeam;
       const ability = getAbility(event.abilityId);
@@ -1054,11 +1077,15 @@ export class Game {
       }
       this.stopCalling = callBack(t("party.swapCall", { name }), ring);
     });
+    // Private room: the way into the match being played.
+    this.room.onMessage("matchSeat", (seat: MatchSeat) => {
+      if (!this.disposed) hud.enterMatch(seat);
+    });
     // Private room: the same place taken from another tab.
     this.room.onMessage("elsewhere", () => this.stopBehind("elsewhere"));
-    // Its lobby can stay open for long: a lost connection must show (the link opens it again).
+    // A lost connection must show: the link opens the lobby again, and leads back into the match.
     this.room.onLeave(() => {
-      if (!this.disposed && this.matchState.party && this.matchState.phase === "classSelect") this.stopBehind("lost");
+      if (!this.disposed && this.matchState.party && this.matchState.phase !== "ended") this.stopBehind("lost");
     });
   }
 
@@ -1087,7 +1114,7 @@ export class Game {
   private indicatorOf(player: PlayerVisual): StatusIndicator | null {
     if (!player.isAlive) return null;
     const own = (kind: string) => this.spellEffects.targets.hasTunedStatus(player.sessionId, kind);
-    const enemy = !!this.self && player.state.team !== this.self.state.team;
+    const enemy = this.isEnemy(player);
     const taunted = player.effectRemaining("taunted") > TAUNT_DURATION - TAUNT_MARK_DURATION;
     if (player.hasEffect("mez")) return own("mez") ? null : "mez";
     if (taunted) return own("taunted") ? null : "taunt";
@@ -1124,7 +1151,7 @@ export class Game {
     switch (event.kind) {
       case "damage": {
         // Rouge quand ça touche son équipe, clair quand ça touche l'adversaire.
-        const ally = target.state.team === this.self?.state.team;
+        const ally = target.state.team === this.team;
         // The local player's own hits stand out: bigger, with a pop (see WorldOverlay).
         const mine = event.sourceId === this.room.sessionId;
         this.overlay.addText(anchor, `-${event.amount}`, ally ? "damageTaken" : mine ? "damageMine" : "damageDealt", event.crit, delay, own);
@@ -1543,6 +1570,8 @@ export class Game {
 
   // Le serveur ignore une cible sur soi-même : sans cible, soins et buffs s'appliquent au lanceur.
   private setTarget(targetId: string | null) {
+    // (Without a character yet, the server would not know the target once in play.)
+    if (targetId && !this.self) return;
     this.targetId = targetId;
     this.room.send("target", { targetId: targetId === this.room.sessionId ? null : targetId });
   }
@@ -1611,8 +1640,8 @@ export class Game {
     const currentTarget = this.targetId ? this.players.get(this.targetId) : undefined;
     const targetBlocked = this.targetBlocked(this.self, currentTarget);
     for (const player of this.players.values()) {
-      player.update(dt, smoothing, this.self?.state.team ?? null);
-      const enemy = !!this.self && player.state.team !== this.self.state.team;
+      player.update(dt, smoothing, this.team ?? null);
+      const enemy = this.isEnemy(player);
       const classId = player.state.classId;
       // Un allié se reconnaît à son pseudo, un ennemi à sa classe.
       const name = enemy ? (classId ? className(classId) : "") : player.state.name;
@@ -1640,8 +1669,8 @@ export class Game {
     this.spellEffects.blood.update(dt, this.players.values());
     this.spellEffects.dawn.update(dt, this.players.values());
     // Les effets d'état réglés d'abord : ils décident si les particules d'état du code sont jouées.
-    this.spellEffects.targets.update(dt, this.players, this.self?.state.team ?? null);
-    this.spellEffects.statuses.update(dt, this.players.values(), this.self?.state.team ?? null);
+    this.spellEffects.targets.update(dt, this.players, this.team ?? null);
+    this.spellEffects.statuses.update(dt, this.players.values(), this.team ?? null);
     // Marques, objets et affichages 2D après les effets qui les déplacent (sinon ils suivent avec une image de retard).
     this.spellEffects.updateScenery(dt);
     // Indicateurs au-dessus des têtes, après les effets réglés (un état réglé a son propre affichage).
@@ -1688,7 +1717,7 @@ export class Game {
     // Arrivée après le choix de classe (pas d'écran de choix) : le préchargement n'a rien à attendre.
     if (match.phase && match.phase !== "classSelect") lobbyReady();
     this.gameAudio.update(dt, this.players.values(), this.self, match.phase, match.phaseTimeLeft, match.winner);
-    this.arenaAudio.update(dt, match.phase, match.roundWinner ?? ROUND_RUNNING, this.self?.state.team ?? 0);
+    this.arenaAudio.update(dt, this.entrant && this.loading.progress < 1 ? "loading" : match.phase, match.roundWinner ?? ROUND_RUNNING, this.team ?? 0);
     this.perfBench?.update(dt, match.phase === "fighting");
 
     t = perf.time("zones", t);
@@ -1720,7 +1749,7 @@ export class Game {
 
   // Écrans opaques au-dessus du canvas : choix de classe, chargement (et préparation tant que tout n'est pas chargé).
   private arenaHidden(phase: MatchPhase): boolean {
-    return phase === "classSelect" || phase === "loading" || (phase === "preparation" && this.loading.progress < 1);
+    return phase === "classSelect" || phase === "loading" || ((phase === "preparation" || !!this.entrant) && this.loading.progress < 1);
   }
 
   // Marque de la cible au-dessus de son pseudo (même couleur que son anneau).
@@ -1895,7 +1924,7 @@ export class Game {
     // Soi en premier (F1), puis les coéquipiers dans l'ordre de leurs touches (F2 à F8).
     const group = self ? buildGroup(self, this.groupMembers(), target, nameOf) : [];
     const foes = self ? buildFoes(self, this.players.values(), target, nameOf) : [];
-    const matchFrame = buildMatchFrame(this.matchState, self?.state.team ?? 0, (id) => this.players.get(id)?.state, this.room.sessionId);
+    const matchFrame = buildMatchFrame(this.matchState, this.team ?? 0, (id) => this.players.get(id)?.state, this.room.sessionId);
     const teammates = self ? buildTeammates(self, this.players.values()) : [];
     const loading = buildLoading(this.matchState.loading, this.room.sessionId, this.sentLoadPercent);
     const loaded = this.loading.progress >= 1;

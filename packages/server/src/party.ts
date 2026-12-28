@@ -1,3 +1,4 @@
+import type { matchMaker } from "colyseus";
 import { PARTY_GRACE, SKIRMISH_TEAM_SIZE, type PartyPlace } from "@arena/shared";
 
 // Private rooms of the 3v3 (gdd-3v3.md, "Salons privés"). A Colyseus room is one match; a party is what lasts from one to
@@ -26,6 +27,8 @@ export interface Member {
 export interface RunningMatch {
   roomId: string;
   score: () => { round: number; wins0: number; wins1: number };
+  // Holds a connection for a member who comes from the lobby, to take the place of a bot (see SkirmishRoom, entrants).
+  reserve: (options: { code: string; token: string; name: string; skill?: number }) => ReturnType<typeof matchMaker.reserveSeatFor>;
 }
 
 export class Party {
