@@ -71,6 +71,8 @@ export class Party {
   private readonly kickedTokens = new Set<string>();
   private readonly kickedAddresses = new Set<string>();
   private hostToken: string | null = null;
+  // Decides while the host is elsewhere, instead of the oldest member there, who did nothing.
+  private standInToken: string | null = null;
   private memberCount = 0;
 
   constructor(
@@ -121,8 +123,10 @@ export class Party {
     if (member.address && ![...this.members.values()].some((m) => m.address === member.address)) this.kickedAddresses.add(member.address);
   }
 
+  // The one who decides does nothing: another takes over. (A host who is elsewhere remains the host.)
   handOver(member: Member, now: number) {
-    this.hostToken = member.token;
+    if (this.leader() === this.host) this.hostToken = member.token;
+    else this.standInToken = member.token;
     this.touch(member, now);
   }
 
@@ -151,6 +155,8 @@ export class Party {
   leader(): Member | null {
     const host = this.host;
     if (host && this.placeOf(host) === "lobby") return host;
+    const standIn = this.standInToken === null ? undefined : this.members.get(this.standInToken);
+    if (standIn && this.placeOf(standIn) === "lobby") return standIn;
     return [...this.members.values()].find((m) => this.placeOf(m) === "lobby") ?? null;
   }
 

@@ -6,7 +6,7 @@ import { DEV_SOURCE, knownVisitor, measureRefused, sourceOf, type Visitor } from
 // l'accueil, avec le temps écoulé. Envoyés au serveur de jeu (server/src/homeEvents.ts), qui les écrit dans CloudWatch
 // avec le reste. Rien si le joueur a refusé la mesure d'audience. « session » : tirée au hasard à l'ouverture de la
 // page, gardée en mémoire seulement ; le visiteur (visitor.ts) n'existe qu'après la première partie.
-export type HomeButton = "play" | "language" | "credits" | "discord" | "friends" | "rooms" | "create";
+export type HomeButton = "play" | "language" | "credits" | "discord" | "friends" | "rooms" | "join" | "create";
 // Ce que l'accueil a fait de lui-même : partie lancée par un lien direct.
 export type HomeAuto = "play" | "none";
 
@@ -38,7 +38,7 @@ export function homeShown(auto: HomeAuto) {
   send("home_view", { auto, first: !knownVisitor() });
 }
 
-// Bouton de l'accueil touché. « Jouer » : le visiteur, créé à ce moment (voir network.ts joinSkirmish), est passé par
+// Bouton de l'accueil touché. « Jouer » : le visiteur, créé à ce moment (voir network.ts), est passé par
 // l'appelant.
 export function homeClicked(button: HomeButton, visitor?: Visitor | null) {
   send("home_click", { button, seconds: seconds() }, visitor === undefined ? knownVisitor() : visitor);

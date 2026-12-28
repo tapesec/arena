@@ -138,6 +138,7 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
   private addresses = new Map<string, string>();
   // Since when someone ready waits for the host to start (ms).
   private waitingSince: number | null = null;
+  private waitedFor: Member | null = null;
   // Level of the opposing bots of a private room, that of its leader when the match starts.
   private partySkill: number = SKIRMISH_SKILL.start;
   // Requests to trade places, by the number of the member who asks.
@@ -700,6 +701,9 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
       return;
     }
     const leader = party.leader();
+    // Someone else decides now: they have their own minute.
+    if (leader !== this.waitedFor) this.waitingSince = null;
+    this.waitedFor = leader;
     const next = [...party.members.values()].find((m) => m !== leader && this.state.players.get(this.sessionOf(m))?.ready);
     if (!leader || !next) this.waitingSince = null;
     else {

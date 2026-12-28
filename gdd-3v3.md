@@ -134,11 +134,12 @@ La salle `arena3v3`, à compte à rebours, n'est plus proposée par le jeu : ell
   Un vieux lien rouvre le salon.
 - **Liste** (bouton « Parties (n) » à l'accueil, s'il y en a) : hôte, places par camp, état et score, cadenas. Les plus remplis d'abord, les complets en bas. Elle ne
   donne jamais le code d'un salon. « Créer une partie » en ouvre une à tous. Code : `hud/RoomList.tsx`.
-- **Mot de passe** : l'hôte le met, l'enlève ou le change en salle d'attente (`hud/lobby/RoomAccess.tsx`). Lettres et chiffres, sans tenir compte des accents ni des majuscules.
+- **Mot de passe** : l'hôte le met, l'enlève ou le change en salle d'attente (`hud/lobby/RoomAccess.tsx`). Sur téléphone, il ne peut que le mettre ou l'enlever. Lettres et chiffres, sans tenir compte des accents ni des majuscules.
   Essais limités, en mémoire : 20 erreurs en 10 min sur un salon, refus 10 min ; 5 depuis une adresse, 1 min d'attente.
 - **Exclure** : l'hôte, depuis la salle d'attente, même un joueur encore au combat. Son onglet et son adresse internet sont refusés tant que le salon existe ; l'adresse
   seulement si aucun joueur resté ne la partage.
 - **Pas de compte à rebours** : l'hôte attend du monde ou lance. S'il ne fait rien pendant 60 s alors qu'un autre joueur est prêt, celui-ci (le plus ancien) devient l'hôte.
+  Si l'hôte est encore sur l'écran de fin, seul son remplaçant change : il retrouve son rôle en revenant.
 - **Onglet oublié** : 10 min sans une action en salle d'attente, le salon sort de la liste ; 30 min, il se ferme.
 - **6 places** : un joueur garde la sienne jusqu'à ce qu'il parte, un bot cède toujours la sienne. Un septième est refusé.
 - **Départ** : quitter exprès (salle d'attente ou combat) libère la place aussitôt ; onglet fermé, connexion perdue ou écran de fin, elle est

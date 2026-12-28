@@ -50,6 +50,8 @@ export function PartyTable({ party, camp, teammates, onMove }: { party: PartyFra
   const bots = teammates.filter((mate) => mate.isBot);
   // The host is asked to confirm before a member is turned out.
   const [kicking, setKicking] = useState<string | null>(null);
+  // Its cross takes the focus back after "No".
+  const asked = useRef<string | null>(null);
 
   // A member's row, with the host's cross at its end.
   const withKick = (m: PartyMemberFrame, row: ReactNode) => {
@@ -58,7 +60,7 @@ export function PartyTable({ party, camp, teammates, onMove }: { party: PartyFra
       return (
         <div key={m.id} className="lb-roster-kickable">
           {row}
-          <button type="button" className="lb-roster-kick" title={t("party.kick", { name: m.name })} aria-label={t("party.kick", { name: m.name })} onClick={() => (click(), setKicking(m.id))}>
+          <button type="button" className="lb-roster-kick" autoFocus={asked.current === m.id} title={t("party.kick", { name: m.name })} aria-label={t("party.kick", { name: m.name })} onClick={() => (click(), (asked.current = m.id), setKicking(m.id))}>
             <Icon path={CROSS} />
           </button>
         </div>
@@ -72,11 +74,11 @@ export function PartyTable({ party, camp, teammates, onMove }: { party: PartyFra
       <div key={m.id} className="lb-roster-row lb-roster-asked lb-roster-confirm">
         <b>{m.name}</b>
         <span>{t("party.kickAsk")}</span>
-        <div className="lb-roster-answer">
-          <button type="button" autoFocus aria-label={t("party.kick", { name: m.name })} onClick={answer(true)}>
+        <div className="lb-roster-answer" role="group" aria-label={t("party.kick", { name: m.name })}>
+          <button type="button" onClick={answer(true)}>
             {t("party.accept")}
           </button>
-          <button type="button" onClick={answer(false)}>
+          <button type="button" autoFocus onClick={answer(false)}>
             {t("party.refuse")}
           </button>
         </div>

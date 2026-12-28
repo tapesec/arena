@@ -1,6 +1,6 @@
 // Who may come in from the list of rooms, set by the host: everyone, or those who know the password. (The invitation link
 // always lets in.)
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { PASSWORD_MAX_LENGTH, cleanPassword } from "@arena/shared";
 import { audio } from "../../audio/AudioManager";
 import { UI_SOUNDS } from "../../game/commonSounds";
@@ -11,6 +11,8 @@ import { IS_TOUCH } from "../../touch";
 export function RoomAccess({ password }: { password: string }) {
   const actions = useHudStore((s) => s.actions);
   const [editing, setEditing] = useState(false);
+  // The password takes the focus back after the keyboard closed its field.
+  const typed = useRef(false);
   const set = (locked: boolean) => {
     audio.play(UI_SOUNDS.click);
     setEditing(false);
@@ -53,12 +55,13 @@ export function RoomAccess({ password }: { password: string }) {
               onFocus={(event) => event.target.select()}
               onBlur={(event) => save(event.target.value)}
               onKeyDown={(event) => {
+                typed.current = true;
                 if (event.key === "Enter") save(event.currentTarget.value);
                 if (event.key === "Escape") setEditing(false);
               }}
             />
           ) : (
-            <button type="button" className="lb-password" title={t("party.access.edit")} aria-label={`${t("party.access.edit")} (${password})`} onClick={() => setEditing(true)}>
+            <button type="button" className="lb-password" autoFocus={typed.current} title={t("party.access.edit")} aria-label={`${t("party.access.edit")} (${password})`} onClick={() => ((typed.current = false), setEditing(true))}>
               {password}
             </button>
           ))}

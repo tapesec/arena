@@ -61,6 +61,17 @@ export function RoomList({ rooms, onEnter, onCreate, onClose }: RoomListProps) {
   const [asking, setAsking] = useState<string | null>(null);
   const [refusal, setRefusal] = useState<{ id: string; why: EnterRefusal | "network" } | null>(null);
   const busy = useRef(false);
+  const gone = useRef(false);
+  // Its "Join" takes the focus back when its password is no longer asked for.
+  const asked = useRef<string | null>(null);
+  // Nothing moves under the pointer: the order of the opening stays, new rooms go to the end.
+  const order = useRef<string[]>([]);
+  for (const { id } of rooms) if (!order.current.includes(id)) order.current.push(id);
+  const shown = order.current.flatMap((id) => rooms.find((room) => room.id === id) ?? []);
+  useEffect(() => {
+    gone.current = false;
+    return () => void (gone.current = true);
+  }, []);
   const title = useRef<HTMLHeadingElement>(null);
   useEffect(() => title.current?.focus(), []);
   useEffect(() => {
@@ -82,6 +93,8 @@ export function RoomList({ rooms, onEnter, onCreate, onClose }: RoomListProps) {
     setRefusal(null);
     try {
       const { code, error } = await enterRoom(id, password);
+      // (The list was closed meanwhile: one no longer wants to go in.)
+      if (gone.current) return;
       if (code) return onEnter(code);
       setRefusal({ id, why: error ?? "network" });
     } catch {
@@ -100,7 +113,7 @@ export function RoomList({ rooms, onEnter, onCreate, onClose }: RoomListProps) {
           </h2>
           {rooms.length === 0 && <p>{t("rooms.none")}</p>}
           <ul>
-            {rooms.map((room) => {
+            {shown.map((room) => {
               const [dawn, dusk] = room.camps;
               const full = dawn + dusk >= SKIRMISH_TEAM_SIZE * 2;
               const error = refusal?.id === room.id && (
@@ -139,7 +152,7 @@ export function RoomList({ rooms, onEnter, onCreate, onClose }: RoomListProps) {
                       }}
                     >
                       <input name="password" autoFocus autoComplete="off" autoCapitalize="none" spellCheck={false} maxLength={PASSWORD_MAX_LENGTH * 2} placeholder={t("party.access.password")} aria-label={t("party.access.password")} />
-                      <button type="submit" className="lb-key" aria-pressed="true">
+                      <button type="submit" className="lb-key lb-key-lit">
                         {t("rooms.enter")}
                       </button>
                     </form>
@@ -155,11 +168,13 @@ export function RoomList({ rooms, onEnter, onCreate, onClose }: RoomListProps) {
                         <button
                           type="button"
                           className="lb-key"
+                          autoFocus={asked.current === room.id}
                           aria-label={t("rooms.joinName", { name: room.host })}
                           onClick={() => {
                             if (!room.locked) return void enter(room.id);
                             audio.play(UI_SOUNDS.click);
                             setRefusal(null);
+                            asked.current = room.id;
                             setAsking(room.id);
                           }}
                         >

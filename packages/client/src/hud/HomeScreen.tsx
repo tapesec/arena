@@ -95,7 +95,11 @@ export function HomeScreen() {
     }
     setListing(open);
   }, []);
-  const closeList = useCallback(() => openList(false), [openList]);
+  const listClosed = useRef(false);
+  const closeList = useCallback(() => {
+    listClosed.current = true;
+    openList(false);
+  }, [openList]);
   const backdrop = (
     <>
       <HomeFilm film={film} />
@@ -120,7 +124,7 @@ export function HomeScreen() {
   if (listing)
     return (
       <Stage camp={1} className="lb-home lb-own-sound" backdrop={backdrop}>
-        <RoomList rooms={rooms} onEnter={(code) => start("rooms", () => joinParty(code))} onCreate={() => start("create", () => play(true))} onClose={closeList} />
+        <RoomList rooms={rooms} onEnter={(code) => start("join", () => joinParty(code))} onCreate={() => start("create", () => play(true))} onClose={closeList} />
       </Stage>
     );
   if (settings)
@@ -180,7 +184,7 @@ export function HomeScreen() {
           <span>{t(invitation ? "party.public" : "party.withFriends")}</span>
         </Plate>
         {rooms.length > 0 && (
-          <Plate kind="bar" camp={1} box={IS_TOUCH ? ROOMS_TOUCH : ROOMS} className="lb-friends lb-title" button={{ disabled: !playerName, onClick: () => openList(true) }}>
+          <Plate kind="bar" camp={1} box={IS_TOUCH ? ROOMS_TOUCH : ROOMS} className="lb-friends lb-title" button={{ disabled: !playerName, autoFocus: listClosed.current, onClick: () => openList(true) }}>
             <span>{t("rooms.button", { count: rooms.length })}</span>
           </Plate>
         )}

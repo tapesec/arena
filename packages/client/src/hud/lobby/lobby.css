@@ -232,7 +232,7 @@ button.lb-announce:disabled { text-decoration: none; cursor: default; }
 .lb-touch .lb-level { left: 512px; top: 660px; height: 88px; display: flex; align-items: center; gap: 14px; font-size: 25px; }
 .lb-touch .lb-level b { color: #fff; font-weight: 600; }
 .lb-touch .lb-level svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; }
-.lb-touch .lb-level:has(~ .lb-access) { top: 640px; }
+.lb-touch .lb-level:has(~ .lb-access) { top: 624px; height: 76px; }
 .lb-touch .lb-access { top: 700px; height: 76px; }
 .lb-touch .lb-foot { left: auto; right: 562px; top: 660px; translate: none; grid-template-columns: auto auto auto; column-gap: 22px; }
 .lb-touch .lb-foot .ping { font-size: 24px; }
@@ -293,7 +293,7 @@ button.lb-announce:disabled { text-decoration: none; cursor: default; }
 .lb-settings li small { display: block; font-size: 18px; line-height: 1.2; color: var(--soft); }
 .lb-stage .lb-key { flex: none; min-width: 92px; height: 44px; padding: 0 16px; border-radius: 6px; text-align: center; font-size: 23px; font-weight: 600; color: #fff; background: linear-gradient(180deg, #3b374f, #24212f); box-shadow: 0 0 0 1px var(--mid), 0 3px 0 #0e0c15; }
 .lb-stage .lb-key:hover { background: linear-gradient(180deg, #4d4868, #2e2a3d); }
-.lb-stage .lb-key[aria-pressed="true"] { color: #14110c; background: linear-gradient(180deg, var(--lit), var(--mid)); }
+.lb-stage .lb-key-lit, .lb-stage .lb-key[aria-pressed="true"] { color: #14110c; background: linear-gradient(180deg, var(--lit), var(--mid)); }
 .lb-settings .lb-key-note { min-height: 28px; color: var(--title); }
 .lb-settings-reset { position: absolute !important; left: 52px; bottom: 48px; padding: 10px 0 !important; font-size: 21px; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 5px; }
 .lb-settings-close { font-size: 26px; }

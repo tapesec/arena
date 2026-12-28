@@ -152,6 +152,39 @@ test("a host who does nothing for a minute while someone is ready gives way", (t
   assert.equal(host(), "P2");
 });
 
+test("a new host has their own minute, even if someone was already waiting", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: morning() });
+  const { room, join, host, tick } = lobby(newPartyCode(), 1);
+  const wait = (seconds: number) => {
+    for (let i = 0; i < seconds; i++) (t.mock.timers.tick(1000), tick());
+  };
+  const first = join(1);
+  join(2);
+  room.messages.ready(join(3), { ready: true });
+  wait(55);
+  first.leave(4000);
+  wait(50);
+  assert.equal(host(), "P2");
+  wait(12);
+  assert.equal(host(), "P3");
+});
+
+test("a stand-in who does nothing gives way, and the host finds their role again", () => {
+  const now = morning();
+  const party = fill(newPartyCode(), [1], now);
+  const [host] = [...party.members.values()];
+  party.lobbyId = "lobby";
+  const enter = (n: number) => party.enter(token(n), `s${n}`, "lobby", `10.0.0.${n}`, now);
+  const second = enter(2);
+  const third = enter(3);
+  assert.equal(party.leader(), second);
+  party.handOver(third, now);
+  assert.equal(party.leader(), third);
+  assert.equal(party.host, host);
+  enter(1);
+  assert.equal(party.leader(), host);
+});
+
 test("a lobby nobody touches leaves the list, then closes", (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: morning() });
   const { room, join, tick } = lobby(newPartyCode(), 1);
