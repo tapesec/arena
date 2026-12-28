@@ -8,10 +8,11 @@ import { audio } from "../audio/AudioManager";
 import { UI_SOUNDS } from "../game/commonSounds";
 import { abilityDescription, abilityName, className, classLine, skirmishSummary, t, type TextKey } from "../i18n";
 import { lobbyPicture, preloadFightPictures } from "../pictures";
-import { useHudStore, type TeammateFrame } from "../store";
+import { useHudStore, type PartyFrame, type TeammateFrame } from "../store";
 import { IS_TOUCH } from "../touch";
 import { Bust } from "./lobby/Fighter";
 import { LobbyHeroes } from "./lobby/LobbyHeroes";
+import { PartyInvite, PartyTable } from "./lobby/PartyTable";
 import { Hexagon, Plate, type Box } from "./lobby/Plate";
 import { Stage, useStageScale } from "./lobby/Stage";
 
@@ -49,6 +50,26 @@ const PLACES = IS_TOUCH
       go: box(1180, 786, 380, 88),
     };
 
+// Private room: both camps at the top, in place of the choice of the camp and of the allies under the characters.
+const PARTY_PLACES: typeof PLACES & { invite: Box } = IS_TOUCH
+  ? {
+      ...PLACES,
+      feet: { sides: [640, 992], self: 816, y: [622, 640], height: [250, 330] },
+      heroes: box(420, 250, 780, 410),
+      say: box(100, 566, 396, 0),
+      row: (i, many) => (many ? box(112 + (i % 2) * 190, 14 + (i >> 1) * 106, 182, 99) : box(112, 14 + i * 135, 372, 127)),
+      sheet: box(1148, 14, 446, 520),
+      invite: box(1148, 544, 446, 88),
+    }
+  : {
+      ...PLACES,
+      feet: { sides: [590, 988], self: 789, y: [706, 726], height: [334, 416] },
+      heroes: box(390, 260, 800, 520),
+      say: box(430, 768, 718, 0),
+      row: (i, many) => (many ? box(40 + (i % 2) * 184, 74 + (i >> 1) * 106, 176, 98) : box(40, 74 + i * 132, 360, 122)),
+      invite: box(679, 262, 220, 54),
+    };
+
 const Check = () => (
   <svg className="lb-check" viewBox="0 0 24 24" aria-hidden="true">
     <path d="M4.5 12.5l5 5 10-11" />
@@ -69,11 +90,16 @@ export function SkirmishLobby() {
 
   const camp = match?.team ?? 0;
   const humans = match?.humans ?? [0, 0];
-  const timeLeft = match?.timeLeft ?? 0;
+  // (A private room has no countdown: its leader starts the match.)
+  const party = match?.party;
+  const places = party ? PARTY_PLACES : PLACES;
+  const timeLeft = party ? Infinity : (match?.timeLeft ?? 0);
+  const leading = !!party?.leading;
   const self = teammates.find((mate) => mate.isSelf);
   const mates = teammates.filter((mate) => !mate.isSelf);
   const classId = self?.classId || skirmishClasses(camp)[0];
-  const ready = !!self?.ready;
+  // (Who leads a private room starts the match instead of being ready.)
+  const ready = !!self?.ready && !leading;
   const step = ready ? 0 : picked ? 3 : 2;
   const classes = skirmishClasses(camp);
   const abilities = starterAbilities(classId, camp);
@@ -87,28 +113,31 @@ export function SkirmishLobby() {
     if (id !== classId) actions?.selectClass(id as ClassId);
   };
 
-  const [title, text] = saying({ timeLeft, ready, picked, name: className(classId), mates, opponents: (humans[1 - camp] ?? 0) > 0 });
+  const [title, text] = party ? partySaying(party, ready) : saying({ timeLeft, ready, picked, name: className(classId), mates, opponents: (humans[1 - camp] ?? 0) > 0 });
   const backdrop = <div key={camp} className="lb-backdrop" style={{ backgroundImage: `url("${lobbyPicture(camp === 0 ? "dawn" : "dusk")}")` }} />;
   return (
-    <Stage camp={camp} className="lb-lobby" backdrop={backdrop}>
+    <Stage camp={camp} className={`lb-lobby${party ? " lb-lobby-party" : ""}`} backdrop={backdrop}>
       <LobbyHeroes
         camp={camp}
-        box={PLACES.heroes}
+        box={places.heroes}
         scale={scale}
         salute={salute}
         places={[
-          ...mates.slice(0, 2).map((mate, i) => ({ id: mate.id, classId: mate.classId, x: PLACES.feet.sides[i], y: PLACES.feet.y[0], height: PLACES.feet.height[0], behind: true })),
-          { id: "self", classId, x: PLACES.feet.self, y: PLACES.feet.y[1], height: PLACES.feet.height[1], behind: false },
+          ...mates.slice(0, 2).map((mate, i) => ({ id: mate.id, classId: mate.classId, x: places.feet.sides[i], y: places.feet.y[0], height: places.feet.height[0], behind: true })),
+          { id: "self", classId, x: places.feet.self, y: places.feet.y[1], height: places.feet.height[1], behind: false },
         ]}
       />
 
-      <div className="lb-say" style={PLACES.say} role="status">
+      <div className="lb-say" style={places.say} role="status">
         <div className="lb-title">{title}</div>
         <div>{text}</div>
       </div>
 
-      <Step number={1} now={step} ready={ready} label={t("skirmish.yourCamp")} />
-      {CAMPS.map(({ team, name, kind }) => {
+      {party && <PartyTable party={party} camp={camp} teammates={teammates} onMove={() => setShown(0)} />}
+      {party && <PartyInvite party={party} camp={camp} box={PARTY_PLACES.invite} />}
+
+      {!party && <Step number={1} now={step} ready={ready} label={t("skirmish.yourCamp")} />}
+      {!party && CAMPS.map(({ team, name, kind }) => {
         const mine = team === camp;
         const free = SKIRMISH_TEAM_SIZE - (humans[team] ?? 0);
         return (
@@ -116,7 +145,7 @@ export function SkirmishLobby() {
             key={team}
             kind={kind}
             camp={camp}
-            box={PLACES.camps[team]}
+            box={places.camps[team]}
             hot={mine}
             className={ready ? "lb-locked" : ""}
             button={{
@@ -139,10 +168,11 @@ export function SkirmishLobby() {
         );
       })}
 
-      <Step number={2} now={step} ready={ready} label={t("skirmish.yourClass")} />
+      {!party && <Step number={2} now={step} ready={ready} label={t("skirmish.yourClass")} />}
+      {party && !IS_TOUCH && <h2 className="lb-title lb-party-class">{t("skirmish.yourClass")}</h2>}
       {classes.map((id, i) => {
         const many = classes.length > 4;
-        const place = PLACES.row(i, many);
+        const place = places.row(i, many);
         return (
           <Plate
             key={id}
@@ -162,10 +192,10 @@ export function SkirmishLobby() {
         );
       })}
 
-      <OpponentsLevel disabled={ready} />
-      {[mates[0], self, mates[1]].map((mate, i) => mate && <Mate key={mate.id} mate={mate} camp={camp} place={PLACES.mate(i)} />)}
+      {(!party || leading) && <OpponentsLevel disabled={ready} />}
+      {!party && [mates[0], self, mates[1]].map((mate, i) => mate && <Mate key={mate.id} mate={mate} camp={camp} place={places.mate(i)} />)}
 
-      <Plate kind="panel" camp={camp} box={PLACES.sheet} className="lb-sheet">
+      <Plate kind="panel" camp={camp} box={places.sheet} className="lb-sheet">
         <div className="lb-sheet-head">
           <div className="lb-title">{className(classId)}</div>
           <div>{IS_TOUCH ? classLine(classId) : skirmishSummary(classId)}</div>
@@ -195,30 +225,54 @@ export function SkirmishLobby() {
         </div>
       </Plate>
 
-      <Step number={3} now={step} ready={ready} label={t(ready ? "skirmish.stepWaiting" : "skirmish.stepFight")} />
-      <div className="lb-clock">
-        {t("skirmish.departure")} <b className={timeLeft <= LATE ? "lb-late" : ""}>{timeLeft} s</b>
-      </div>
+      {!party && <Step number={3} now={step} ready={ready} label={t(ready ? "skirmish.stepWaiting" : "skirmish.stepFight")} />}
+      {!party && (
+        <div className="lb-clock">
+          {t("skirmish.departure")} <b className={timeLeft <= LATE ? "lb-late" : ""}>{timeLeft} s</b>
+        </div>
+      )}
       <Plate
         kind="button"
         camp={camp}
-        box={PLACES.go}
-        className={`lb-go lb-title${ready ? " lb-go-off" : step === 3 ? " lb-go-now" : ""}`}
+        box={places.go}
+        className={`lb-go lb-title${ready || (leading && party?.running) ? " lb-go-off" : step === 3 ? " lb-go-now" : ""}`}
         button={{
+          disabled: leading && !!party?.running,
           onClick: () => {
             click();
             setPicked(true);
+            if (leading) return actions?.launch();
             actions?.setReady(!ready);
           },
         }}
       >
-        {t(ready ? "skirmish.change" : "skirmish.ready")}
+        {t(leading ? "party.launch" : ready ? "skirmish.change" : "skirmish.ready")}
       </Plate>
       <button type="button" className="lb-quit" onClick={leaveGame}>
         {t("skirmish.leave")}
       </button>
     </Stage>
   );
+}
+
+// Private room: who is awaited, and what for.
+function partySaying(party: PartyFrame, ready: boolean): [string, string] {
+  const self = party.members.find((m) => m.isSelf);
+  const others = party.members.filter((m) => !m.isSelf);
+  const asking = self && others.find((m) => m.asks === self.id);
+  if (asking) return [t("party.say.swap", { name: asking.name }), t("party.say.swapText")];
+  const leader = party.members.find((m) => m.leader)?.name ?? "";
+  if (party.running) {
+    const [dawn, dusk] = party.running.wins;
+    return [t("party.say.running", { round: party.running.round }), t("party.say.runningText", { dawn, dusk })];
+  }
+  if (others.length === 0) return [t("party.say.alone"), t("party.say.aloneText")];
+  if (party.leading) {
+    const waited = others.filter((m) => m.place !== "lobby" || !m.ready);
+    if (waited.length === 0) return [t("party.say.allReady"), t("party.say.allReadyText")];
+    return [t("party.say.leading"), t("party.say.leadingText", { names: waited.slice(0, 2).map((m) => m.name).join(", ") + (waited.length > 2 ? ` +${waited.length - 2}` : "") })];
+  }
+  return ready ? [t("skirmish.say.ready"), t("party.say.waitingLeader", { name: leader })] : [t("skirmish.pickClass"), t("party.say.pickText", { name: leader })];
 }
 
 const recharge = (abilityId: string) => {

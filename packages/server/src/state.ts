@@ -29,6 +29,24 @@ export const LoadingState = schema(
 );
 export type LoadingState = SchemaType<typeof LoadingState>;
 
+// A member of a private room (see party.ts), seen by all of them, whatever their camp. session: theirs in this room ("" if
+// they are not in it); place: a PartyPlace; asks: number of the member of the other camp they want to trade places with, or "";
+// refusedBy: the one who has just said no.
+export const PartyMemberState = schema(
+  {
+    name: t.string().default(""),
+    team: t.uint8().default(0),
+    session: t.string().default(""),
+    ready: t.boolean().default(false),
+    leader: t.boolean().default(false),
+    place: t.string().default("lobby"),
+    asks: t.string().default(""),
+    refusedBy: t.string().default(""),
+  },
+  "PartyMemberState",
+);
+export type PartyMemberState = SchemaType<typeof PartyMemberState>;
+
 // An ice wall standing (the Arcanist's Ice Wall, see shared/iceWalls.ts): its middle line on the ground, half its
 // thickness, and its life in seconds. Known to everyone: one's own character is held behind it.
 export const IceWallState = schema(
@@ -138,6 +156,15 @@ export const ArenaState = schema(
     loading: t.map(LoadingState),
     // Ice walls standing, by number (the Arcanist's Ice Wall).
     iceWalls: t.map(IceWallState),
+    // Private room: its code ("" in a public match), its members, the matches won by each camp since it opened, and the
+    // match still being played while this one is prepared (partyRound: 0 if there is none).
+    party: t.string().default(""),
+    partyMembers: t.map(PartyMemberState),
+    partyWins0: t.uint16().default(0),
+    partyWins1: t.uint16().default(0),
+    partyRound: t.uint8().default(0),
+    partyRoundWins0: t.uint8().default(0),
+    partyRoundWins1: t.uint8().default(0),
   },
   "ArenaState",
 );

@@ -85,7 +85,8 @@ totale à un autre joueur, rythme lent).
 
 Refaite le 2026-12-27 d'après des maquettes validées (retirées depuis).
 
-- **Accueil** : un vrai combat filmé dans l'arène, sans interface ni son, derrière le titre ; un pseudo et un seul bouton, « Jouer ».
+- **Accueil** : un vrai combat filmé dans l'arène, sans interface ni son, derrière le titre ; un pseudo, « Jouer » (partie
+  publique) et, à côté, « Jouer avec des amis » (salon privé, 2026-12-28).
 - **Salle d'attente** : trois étapes guidées (camp, classe, Prêt), une phrase qui dit quoi faire maintenant, son équipe au
   milieu, compétences en hexagone ; nacre pour l'Aube, obsidienne pour le Crépuscule. Les personnages y sont en 3D, au
   repos, et font **un geste quand on choisit leur classe** (un par classe et par camp : `hud/lobby/salutes.ts`) : le Gardien
@@ -120,6 +121,36 @@ Refaite le 2026-12-27 d'après des maquettes validées (retirées depuis).
 - Un nouveau venu rejoint le camp qui a le moins de joueurs. Une équipe peut avoir plusieurs fois la même classe, et ne voit pas les
   classes choisies en face. Un joueur qui part pendant le chargement est remplacé par un bot de la même classe.
 - Choix de la **difficulté des bots adverses** (voir Bots).
+- C'est la salle **publique**, ouverte à tous : premier arrivé, premier servi. Elle reste la base du jeu, à côté des salons privés.
+
+## Salons privés (décidés et construits le 2026-12-28)
+
+« Jouer avec des amis », à l'accueil, ouvre un salon et son lien unique (`/?party=CODE`), à copier ou à partager. Un salon garde ses joueurs
+d'une partie à l'autre. Code : `packages/server/src/party.ts` (membres, hôte, score) ; chaque partie reste une `SkirmishRoom`.
+
+- **Entrer** : le lien suffit. L'accueil propose alors « Rejoindre vos amis », et « Partie publique » à côté. Un vieux lien rouvre le salon.
+- **6 places** : un joueur garde la sienne jusqu'à ce qu'il parte, un bot cède toujours la sienne. Un septième est refusé.
+- **Départ** : quitter exprès (salle d'attente ou combat) libère la place aussitôt ; onglet fermé, connexion perdue ou écran de fin, elle est
+  gardée 60 s.
+- **L'hôte** (le premier arrivé) lance la partie quand il veut, sans compte à rebours, même si tous ne sont pas prêts. Il règle le niveau des
+  bots. Pas d'exclusion : sans compte, rien n'empêche de revenir par le même lien (décidé le 2026-12-28). S'il part, le plus ancien prend sa suite ; s'il
+  est seulement absent de la salle d'attente, le plus ancien présent décide en attendant.
+- **Tableau des équipes** (maquette B, choisie le 2026-12-28), en haut de la salle d'attente : les deux camps côte à côte, le score de la
+  soirée au milieu. Chez les alliés, pseudo, classe et état ; en face, pseudo et état seulement, jamais la classe. Code :
+  `hud/lobby/PartyTable.tsx`.
+- **Inviter** : un seul bouton pour tout le salon, visible tant qu'il reste une place, dans l'un ou l'autre camp.
+- **Changer de camp**, c'est cliquer en face : une place libre se prend aussitôt (« Rejoindre ») ; si le camp est complet, on propose à
+  un joueur d'échanger les places. Il répond Oui ou Non ; sans réponse, la demande tombe après 20 s ou au lancement. Après un Non, on ne redemande pas
+  au même joueur pendant 10 s. Une cloche l'annonce. Reçue sur un
+  autre onglet, ou dans un autre programme, elle change aussi le titre du jeu et fait clignoter son icône en rouge, et la cloche se répète, jusqu'au retour du joueur ou à la
+  fin de la demande. Une seule
+  demande à la fois. Chacun garde sa classe et doit se remettre prêt.
+- **Trois membres au plus par camp**, en comptant ceux qui sont encore au combat : chacun retrouve son camp à la partie suivante.
+- **Au lancement**, un cor de guerre sonne et, pour qui est sur un autre onglet, l'onglet l'appelle jusqu'à son retour : titre changé, icône rouge qui clignote.
+- **Rejouer** ramène au même salon, avec le même camp et la même classe.
+- **Partie en cours** : qui arrive attend dans la salle d'attente de la partie suivante, où le score des manches s'affiche. On ne la lance pas
+  avant la fin de la partie en cours.
+- **Score de la soirée** : parties gagnées par chaque camp, dans le tableau des équipes et à la fin de la partie. Oublié 30 min après le départ du dernier, ou au redémarrage du serveur.
 
 ## Manches et victoire
 
@@ -337,6 +368,16 @@ Décidée le 2026-12-20 (remplace la règle des 500 XP) : chaque joueur a un niv
 ---
 
 # 2. Décidé, pas encore construit
+
+## Jouer entre amis, la suite (2026-12-28)
+
+Dans l'ordre, après les salons par lien (section 1) :
+
+1. **Prendre la place d'un bot en cours de partie**, à la manche suivante ; puis l'**annonce des salons ouverts sur Discord**.
+2. **Liste des salons** avec mot de passe, nombre de joueurs et statut (en attente, plein, en combat avec le score) ; affichée seulement
+   s'il y a des salons ouverts. Un lien d'invitation évite le mot de passe.
+3. **Spectateurs dans les gradins**.
+4. **Chat du salon**, pendant le choix du camp et de la classe.
 
 ## Barre, catalogue et artefacts (2026-12-16)
 

@@ -1,28 +1,86 @@
-// Écrans d'état de la connexion et du chargement : erreur, remplacé par un bot.
-import { t } from "../i18n";
+// Screens between two others: connecting, refused, or gone from a match or a private room. A plate of obsidian over the
+// backdrop of the lobby, like the rest of the interface.
+import { useEffect } from "react";
+import { audio } from "../audio/AudioManager";
+import { UI_SOUNDS } from "../game/commonSounds";
+import { t, type TextKey } from "../i18n";
+import { lobbyPicture } from "../pictures";
 import { useHudStore } from "../store";
+import { IS_TOUCH } from "../touch";
+import { Plate, type Box } from "./lobby/Plate";
+import { STAGE, Stage } from "./lobby/Stage";
 
-export function ErrorScreen({ message }: { message: string | null }) {
-  const leaveGame = useHudStore((s) => s.leaveGame);
+const centred = (top: number, width: number, height: number): Box => ({ left: (STAGE.width - width) / 2, top, width, height });
+const PANEL = IS_TOUCH ? centred(150, 880, 460) : centred(230, 720, 400);
+const ACTION = IS_TOUCH ? centred(410, 460, 104) : centred(460, 380, 88);
+
+// Nothing to do but wait. (No backdrop: that of the lobby, of one's camp, comes in right after.)
+export function WaitingScreen({ text }: { text: string }) {
   return (
-    <div className="screen">
-      <p className="hud-error">{t("connect.error", { message: message ?? "" })}</p>
-      <button className="primary-button" onClick={leaveGame}>
-        {t("connect.back")}
-      </button>
-    </div>
+    <Stage camp={1} backdrop={null}>
+      <p className="lb-status-wait lb-title" role="status">
+        {text}
+      </p>
+    </Stage>
   );
 }
 
-// Chargement trop long : un bot a pris la place du joueur au début du combat.
-export function ReplacedScreen() {
+// The way home is the only one, or the second choice under the action.
+function Notice({ title, text, action, onAction }: { title: string; text: string; action?: string; onAction?: () => void }) {
   const leaveGame = useHudStore((s) => s.leaveGame);
+  const press = (then: () => void) => () => {
+    audio.play(UI_SOUNDS.click);
+    then();
+  };
   return (
-    <div className="screen">
-      <p className="hud-error">{t("loading.replaced")}</p>
-      <button className="primary-button" onClick={leaveGame}>
-        {t("connect.back")}
-      </button>
-    </div>
+    <Stage camp={1} backdrop={<div className="lb-backdrop" style={{ backgroundImage: `url("${lobbyPicture("dusk")}")` }} />}>
+      <Plate kind="panel" camp={1} box={PANEL}>
+        <div className="lb-status-text" role="alert">
+          <h1 className="lb-title">{title}</h1>
+          <p>{text}</p>
+        </div>
+      </Plate>
+      <Plate kind="button" camp={1} box={ACTION} className="lb-status-action lb-title" button={{ onClick: press(onAction ?? leaveGame) }}>
+        {action ?? t("connect.back")}
+      </Plate>
+      {onAction && (
+        <button type="button" className="lb-status-back" onClick={press(leaveGame)}>
+          {t("connect.back")}
+        </button>
+      )}
+    </Stage>
   );
+}
+
+// Refusals of a private room (see server/src/party.ts).
+const REFUSALS: Record<string, [title: TextKey, text: TextKey]> = {
+  full: ["party.refused.full", "party.refused.fullText"],
+  badLink: ["party.refused.badLink", "party.refused.badLinkText"],
+};
+
+export function ErrorScreen({ message }: { message: string | null }) {
+  const party = useHudStore((s) => s.party);
+  const joinParty = useHudStore((s) => s.joinParty);
+  const refusal = party && message ? REFUSALS[message] : undefined;
+  // (Technical, in English: for whoever looks into it.)
+  useEffect(() => {
+    if (!refusal) console.warn("Connection failed:", message);
+  }, [refusal, message]);
+  // (A place may be free by now.)
+  const again = party && (!refusal || message === "full") ? { action: t("party.retry"), onAction: () => joinParty(party) } : {};
+  return <Notice title={t(refusal ? refusal[0] : "connect.failed")} text={t(refusal ? refusal[1] : "connect.failedText")} {...again} />;
+}
+
+// Loading too long: a bot took the player's place at the start of the fight.
+export function ReplacedScreen() {
+  const party = useHudStore((s) => s.party);
+  const joinParty = useHudStore((s) => s.joinParty);
+  return <Notice title={t("loading.replaced")} text={t("loading.replacedText")} {...(party ? { action: t("party.rejoin"), onAction: () => joinParty(party) } : {})} />;
+}
+
+// Private room: place taken from another tab, or connection lost in the lobby.
+export function PartyLeftScreen({ why }: { why: "elsewhere" | "lost" }) {
+  const party = useHudStore((s) => s.party);
+  const joinParty = useHudStore((s) => s.joinParty);
+  return <Notice title={t(`party.left.${why}`)} text={t(`party.left.${why}Text`)} {...(party && why === "lost" ? { action: t("party.rejoin"), onAction: () => joinParty(party) } : {})} />;
 }

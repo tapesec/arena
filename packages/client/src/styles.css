@@ -17,10 +17,6 @@ body,
   outline: none;
 }
 
-.hud-error {
-  color: #ff7a7a;
-}
-
 .tag {
   padding: 0 6px;
   border-radius: 4px;
@@ -276,11 +272,6 @@ body,
   box-sizing: border-box;
   overflow-y: auto;
   background: #111418;
-}
-
-.screen h1 {
-  margin: 0;
-  font-size: 26px;
 }
 
 .screen-hint {

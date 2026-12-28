@@ -42,6 +42,21 @@ Quand un retour est en ligne dans le jeu : `retours.py done "<titre>" "<réponse
 | DA des personnages, planches dans `~/devProject/tripo-out/` | `direction-artistique.md` |
 | Mise en ligne, assets, mesure des performances | `deploy/README.md` |
 
+## Salons privés (2026-12-28, PR 116)
+
+- **Lot 1 construit** : « Jouer avec des amis », lien unique, hôte qui lance, « Rejouer » dans le même salon, score de la soirée. Règles dans
+  `gdd-3v3.md`, « Salons privés ». Le salon public n'a pas changé. Suite validée par le concepteur, dans l'ordre : « Jouer entre amis, la suite ».
+- **Tableau des équipes** (maquette B de https://claude.ai/artifact/7cUQfD9HUbD6GyEzcaSJWU) : remplace les boutons et la liste ; bouton « Inviter »
+  unique, échange de places entre camps complets, exclusion retirée. Une demande d'échange sonne (cloche) et
+  appelle un onglet caché : titre, icône rouge qui clignote, cloche répétée. Écrans d'état refaits dans la DA (`hud/StatusScreens.tsx`).
+- Essayé avec deux navigateurs et six clients réseau, revue par un agent et corrigé ; pas encore sur un vrai téléphone ni entre vrais joueurs.
+- **Onglet caché** au lancement (le joueur est sur Discord) : un cor de guerre et le titre de l'onglet qui clignote le rappellent
+  (`game/departure.ts`). S'il ne revient pas à temps, un bot le remplace et un bouton le ramène au salon. Sur téléphone, un onglet caché peut
+  être suspendu par le navigateur : pas de signal.
+- Une mise en ligne coupe les salons ouverts et oublie leur score ; le même lien les rouvre.
+- **Icône** : le « W » est remplacé par le soleil et la lune du serveur Discord, simplifiés pour l'onglet (`favicon.svg`), tels quels sur téléphone.
+- Retour Discord « Add private lobbies » : à marquer « Done » une fois en ligne, réponse à montrer au concepteur d'abord.
+
 ## 8v8 et tutoriel retirés (2026-12-28, branche `remove-8v8`)
 
 - **8v8 et tutoriel abandonnés** par le concepteur, retirés du code et des documents. Dernière version : commit 7f07412. `controlRules`
@@ -118,7 +133,6 @@ Quand un retour est en ligne dans le jeu : `retours.py done "<titre>" "<réponse
 
 ## Gros chantiers, pour plus tard
 
-- **Inviter ses amis en 3v3** (indispensable pour un tournoi).
 - **Progression** : XP en fin de partie, relique et compétences à débloquer ; il faut d'abord des comptes et une base de données.
 - **Barde en 3v3** : personnage à refaire dans les deux camps.
 - **Compétences propres à chaque camp** pour le Gardien, le Prêtre et l'Arcaniste, comme pour la Lame.

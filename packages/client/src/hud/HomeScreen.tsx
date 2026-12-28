@@ -3,7 +3,7 @@
 import { currentVisitor, measureRefused, refuseMeasure } from "../visitor";
 import { homeClicked, homeHidden, homeShown } from "../homeEvents";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { NAME_MAX_LENGTH, cleanName } from "@arena/shared";
+import { NAME_MAX_LENGTH, cleanName, newPartyCode } from "@arena/shared";
 import { audio } from "../audio/AudioManager";
 import { LanguageMenu } from "../LanguageMenu";
 import { UI_SOUNDS } from "../game/commonSounds";
@@ -22,6 +22,9 @@ const DISCORD_URL = "https://discord.gg/DmHTTNBtA9";
 const PLAY = { left: 0, top: 128, width: 500, height: 112 };
 const PLAY_TOUCH = { left: 0, top: 146, width: 560, height: 124 };
 // Plate of the Discord link, in the corner.
+// Private room, beside it.
+const FRIENDS = { left: 516, top: 128, width: 270, height: 112 };
+const FRIENDS_TOUCH = { left: 576, top: 146, width: 286, height: 124 };
 const DISCORD = { left: 0, top: 0, width: 372, height: 72 };
 const DISCORD_TOUCH = { left: 0, top: 0, width: 400, height: 92 };
 
@@ -30,7 +33,10 @@ export function HomeScreen() {
   const setPlayerName = useHudStore((s) => s.setPlayerName);
   const joinSkirmish = useHudStore((s) => s.joinSkirmish);
   const xp = useHudStore((s) => s.xp);
-  const play = () => {
+  // Opened by an invitation: the main button leads to the friends' room, the other one to a public match.
+  const invitation = useHudStore((s) => s.party);
+  const joinParty = useHudStore((s) => s.joinParty);
+  const start = (friends: boolean) => {
     if (!playerName) return;
     // Retenu par le navigateur, même s'il s'agit du pseudo proposé par défaut.
     setPlayerName(playerName);
@@ -38,8 +44,9 @@ export function HomeScreen() {
     audio.unlock();
     audio.play(UI_SOUNDS.click);
     // Le visiteur naît à ce clic (voir network.ts joinSkirmish) : l'événement le porte déjà.
-    homeClicked("play", currentVisitor());
-    joinSkirmish();
+    homeClicked(friends ? "friends" : "play", currentVisitor());
+    if (friends) joinParty(invitation ?? newPartyCode());
+    else joinSkirmish();
   };
   // Direct play link ("?jouer" or "?play", for shared links and game portals): skips the home screen with the suggested
   // nickname. The parameter is removed from the address so a reload or a copied link does not chain games.
@@ -102,7 +109,7 @@ export function HomeScreen() {
       <div className="lb-pitch">
         {t("home.tagline")}
         <br />
-        <span>{t("home.punchline")}</span>
+        <span>{t(invitation ? "party.invited" : "home.punchline")}</span>
       </div>
       <form
         className="lb-join"
@@ -110,7 +117,7 @@ export function HomeScreen() {
           event.preventDefault();
           // Téléphone, tablette : plein écran et paysage, demandés pendant l'appui sur Jouer (le navigateur l'exige).
           enterMobileFullscreen();
-          play();
+          start(!!invitation);
         }}
       >
         <div className="lb-join-head">
@@ -130,7 +137,22 @@ export function HomeScreen() {
           {t("home.nameHint", { max: NAME_MAX_LENGTH })}
         </span>
         <Plate kind="button" camp={1} box={IS_TOUCH ? PLAY_TOUCH : PLAY} className="lb-play lb-title" button={{ type: "submit", disabled: !playerName }}>
-          {t("home.play")}
+          {t(invitation ? "party.join" : "home.play")}
+        </Plate>
+        <Plate
+          kind="bar"
+          camp={1}
+          box={IS_TOUCH ? FRIENDS_TOUCH : FRIENDS}
+          className="lb-friends lb-title"
+          button={{
+            disabled: !playerName,
+            onClick: () => {
+              enterMobileFullscreen();
+              start(!invitation);
+            },
+          }}
+        >
+          <span>{t(invitation ? "party.public" : "party.withFriends")}</span>
         </Plate>
       </form>
       <div className="lb-corner">

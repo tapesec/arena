@@ -59,12 +59,13 @@ import {
   type XpEvent,
 } from "@arena/shared";
 import { ROUND_RUNNING } from "@arena/shared";
-import { playedClass, useHudStore } from "../store";
+import { playedClass, useHudStore, type ConnectionStatus } from "../store";
 import { CameraController } from "./CameraController";
 import { REDUCED_MOTION, WorldOverlay, type StatusIndicator, type TargetMark } from "./WorldOverlay";
 import { ScreenProjector } from "./screenProjection";
 import type { MatchStateView } from "./matchState";
 import {
+  askingUs,
   buildFoes,
   buildGroup,
   buildLoading,
@@ -89,7 +90,9 @@ import { HOLY_CASTS } from "./holyFx";
 import { FIREBALL_SPELLS } from "./fireballFx";
 import { SandDust } from "./sandDust";
 import { SpellLighting } from "./spellLighting";
-import { ARENA_SOUND_RECIPES, ArenaAudio } from "./arenaAudio";
+import { ARENA_SOUND_RECIPES, ArenaAudio, WAR_HORN } from "./arenaAudio";
+import { UI_SOUNDS } from "./commonSounds";
+import { callBack } from "./departure";
 import type { SpellLight } from "./spellLights";
 import { errorText } from "../abilityStatus";
 import { abilityName, className, effectLabel, keyLabel, t, type TextKey } from "../i18n";
@@ -167,6 +170,10 @@ const GATE_SHOT = { beta: 1.32, radius: 17, height: 2.2 };
 const GATE_SHOT_RETURN = 1.1;
 // 3v3 format: the classes one can play are the only characters the loading screen waits for.
 const SKIRMISH_FIRST_CLASSES: ReadonlySet<string> = new Set(SKIRMISH_CLASSES);
+// War horn at the start of a match in a private room.
+const LAUNCH_VOLUME = 0.75;
+// Private room: least time between two bells for requests of the same player.
+const SWAP_BELL_MS = 10_000;
 // How often the wait for the end of the lobby looks again (ms, see arenaTurn).
 const ARENA_CHECK_MS = 250;
 
@@ -307,6 +314,12 @@ export class Game {
   private releaseBackgroundDownloads: () => void;
   // The page was hidden at some point while loading (other app, locked screen): its loading time includes that pause.
   private hiddenWhileLoading = typeof document !== "undefined" && document.visibilityState === "hidden";
+  // Private room: stops the title of the tab from calling the player back.
+  private stopCalling = () => {};
+  // Names of the players who ask to trade places with us (private room).
+  private swapAskers: string[] = [];
+  // When the bell last rang for each of them (ms).
+  private swapRang = new Map<string, number>();
   private readonly onVisibility = () => {
     if (document.visibilityState === "hidden" && this.loading.progress < 1) this.hiddenWhileLoading = true;
   };
@@ -447,6 +460,9 @@ export class Game {
       selectClass: (classId) => this.room.send("selectClass", { classId }),
       selectTeam: (team) => this.room.send("selectTeam", { team }),
       setReady: (ready) => this.room.send("ready", { ready }),
+      launch: () => this.room.send("launch"),
+      askSwap: (id) => this.room.send("askSwap", { id: id ?? "" }),
+      answerSwap: (id, accept) => this.room.send("answerSwap", { id, accept }),
       setSkill: (skill) => this.room.send("skill", { skill }),
       forceStart: () => this.room.send("forceStart"),
       selectTarget: (playerId) => this.setTarget(playerId),
@@ -480,6 +496,7 @@ export class Game {
 
   dispose() {
     document.removeEventListener("visibilitychange", this.onVisibility);
+    this.stopCalling();
     this.disposed = true;
     this.releaseBackgroundDownloads();
     this.perfBench?.dispose();
@@ -1010,18 +1027,56 @@ export class Game {
     });
     this.room.onMessage("error", (event: GameErrorMessage) => hud.flash(errorText(event.code, event.abilityId)));
     // Chargement trop long : un bot a pris notre place, le serveur nous déconnecte. Le jeu s'arrête derrière l'écran.
-    this.room.onMessage("replacedByBot", () => {
-      this.disposed = true;
-      // The loading never ends: what waited for it (the menu music) goes on.
-      this.releaseBackgroundDownloads();
-      clearInterval(this.pingTimer);
-      this.renderScale.dispose();
-      hud.setPing(null);
-      this.engine.stopRenderLoop();
-      this.keyboard.dispose();
-      this.joystick?.dispose();
-      hud.setStatus("replaced");
+    this.room.onMessage("replacedByBot", () => this.stopBehind("replaced"));
+    // Private room: its host starts the match. Heard and seen from another tab too.
+    this.room.onMessage("launch", () => {
+      void audio.playTrack(WAR_HORN, { volume: LAUNCH_VOLUME, priority: true });
+      this.stopCalling();
+      this.swapAskers = [];
+      this.stopCalling = callBack(t("party.starting"));
     });
+    // Private room: someone asks to trade places with us. (Read here, as the display stops in a hidden tab.)
+    this.room.onStateChange(() => {
+      const names = this.disposed ? [] : askingUs(this.matchState, this.room.sessionId);
+      const before = this.swapAskers;
+      if (names.join() === before.join()) return;
+      this.swapAskers = names;
+      this.stopCalling();
+      // The one who has just asked, or one still waiting.
+      const name = names.find((n) => !before.includes(n)) ?? names[0];
+      if (!name) return;
+      const ring = () => audio.play(UI_SOUNDS.call, { priority: true });
+      // (Not for one still waiting, nor for one who asks again and again.)
+      const now = performance.now();
+      if (!before.includes(name) && now - (this.swapRang.get(name) ?? -Infinity) >= SWAP_BELL_MS) {
+        this.swapRang.set(name, now);
+        ring();
+      }
+      this.stopCalling = callBack(t("party.swapCall", { name }), ring);
+    });
+    // Private room: the same place taken from another tab.
+    this.room.onMessage("elsewhere", () => this.stopBehind("elsewhere"));
+    // Its lobby can stay open for long: a lost connection must show (the link opens it again).
+    this.room.onLeave(() => {
+      if (!this.disposed && this.matchState.party && this.matchState.phase === "classSelect") this.stopBehind("lost");
+    });
+  }
+
+  // The match goes on without us, or not at all: everything stops behind the screen that says why.
+  private stopBehind(status: ConnectionStatus) {
+    if (this.disposed) return;
+    this.stopCalling();
+    this.disposed = true;
+    // The loading never ends: what waited for it (the menu music) goes on.
+    this.releaseBackgroundDownloads();
+    clearInterval(this.pingTimer);
+    this.renderScale.dispose();
+    const hud = useHudStore.getState();
+    hud.setPing(null);
+    this.engine.stopRenderLoop();
+    this.keyboard.dispose();
+    this.joystick?.dispose();
+    hud.setStatus(status);
   }
 
   // Indicateur au-dessus de la tête. Le stun est montré en 3D (étoiles autour de la tête, voir StatusFx) ; le mez
@@ -1840,7 +1895,7 @@ export class Game {
     // Soi en premier (F1), puis les coéquipiers dans l'ordre de leurs touches (F2 à F8).
     const group = self ? buildGroup(self, this.groupMembers(), target, nameOf) : [];
     const foes = self ? buildFoes(self, this.players.values(), target, nameOf) : [];
-    const matchFrame = buildMatchFrame(this.matchState, self?.state.team ?? 0, (id) => this.players.get(id)?.state);
+    const matchFrame = buildMatchFrame(this.matchState, self?.state.team ?? 0, (id) => this.players.get(id)?.state, this.room.sessionId);
     const teammates = self ? buildTeammates(self, this.players.values()) : [];
     const loading = buildLoading(this.matchState.loading, this.room.sessionId, this.sentLoadPercent);
     const loaded = this.loading.progress >= 1;
