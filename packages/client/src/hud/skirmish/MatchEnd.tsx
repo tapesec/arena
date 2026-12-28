@@ -27,7 +27,7 @@ const rank = (player: MatchSummaryPlayer) => (SKIRMISH_CLASSES as readonly strin
 export function MatchEnd() {
   const match = useHudStore((s) => s.match);
   const summary = useHudStore((s) => s.summary);
-  const joinSkirmish = useHudStore((s) => s.joinSkirmish);
+  const play = useHudStore((s) => s.play);
   const party = useHudStore((s) => s.party);
   const joinParty = useHudStore((s) => s.joinParty);
   const leaveGame = useHudStore((s) => s.leaveGame);
@@ -114,7 +114,7 @@ export function MatchEnd() {
             audio.play(UI_SOUNDS.click);
             // Private room: back to its lobby, with the same players.
             if (party) joinParty(party);
-            else joinSkirmish();
+            else play();
           }}
         >
           {t(party ? "party.again" : "end.newMatch")}

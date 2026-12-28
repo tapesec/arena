@@ -174,6 +174,8 @@ const SKIRMISH_FIRST_CLASSES: ReadonlySet<string> = new Set(SKIRMISH_CLASSES);
 const LAUNCH_VOLUME = 0.75;
 // Private room: least time between two bells for requests of the same player.
 const SWAP_BELL_MS = 10_000;
+// Lobby: a sign of life at most this often.
+const ACTIVE_EVERY_MS = 10_000;
 // How often the wait for the end of the lobby looks again (ms, see arenaTurn).
 const ARENA_CHECK_MS = 250;
 
@@ -462,6 +464,8 @@ export class Game {
       setReady: (ready) => this.room.send("ready", { ready }),
       launch: () => this.room.send("launch"),
       announce: (on) => this.room.send("announce", { on }),
+      setAccess: (locked, password) => this.room.send("access", { locked, password }),
+      kick: (id) => this.room.send("kick", { id }),
       enterMatch: () => this.room.send("enterMatch"),
       askSwap: (id) => this.room.send("askSwap", { id: id ?? "" }),
       answerSwap: (id, accept) => this.room.send("answerSwap", { id, accept }),
@@ -497,6 +501,7 @@ export class Game {
   }
 
   dispose() {
+    this.listeners.abort();
     document.removeEventListener("visibilitychange", this.onVisibility);
     this.stopCalling();
     this.disposed = true;
@@ -524,6 +529,7 @@ export class Game {
     this.kit.dispose();
   }
 
+  private listeners = new AbortController();
   private renderScale: RenderScale;
   private handleResize = () => this.engine.resize();
   private handlePointerEnter = () => (this.pointerInside = true);
@@ -1084,6 +1090,18 @@ export class Game {
     });
     // Private room: the same place taken from another tab.
     this.room.onMessage("elsewhere", () => this.stopBehind("elsewhere"));
+    // Turned out by its host, or closed: nobody had touched anything for a while.
+    this.room.onMessage("kicked", () => this.stopBehind("kicked"));
+    this.room.onMessage("idle", () => this.stopBehind("idle"));
+    // In the lobby, the server is told that someone is there.
+    let told = 0;
+    const active = () => {
+      const now = performance.now();
+      if (this.disposed || this.matchState.phase !== "classSelect" || now - told < ACTIVE_EVERY_MS) return;
+      told = now;
+      this.room.send("active");
+    };
+    for (const type of ["pointermove", "pointerdown", "keydown"]) window.addEventListener(type, active, { capture: true, passive: true, signal: this.listeners.signal });
     // A lost connection must show: the link opens the lobby again, and leads back into the match.
     this.room.onLeave(() => {
       if (!this.disposed && this.matchState.party && this.matchState.phase !== "ended") this.stopBehind("lost");
@@ -1093,6 +1111,7 @@ export class Game {
   // The match goes on without us, or not at all: everything stops behind the screen that says why.
   private stopBehind(status: ConnectionStatus) {
     if (this.disposed) return;
+    this.listeners.abort();
     this.stopCalling();
     this.disposed = true;
     // The loading never ends: what waited for it (the menu music) goes on.

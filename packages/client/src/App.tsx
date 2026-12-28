@@ -4,7 +4,7 @@ import { MUSIC } from "./game/commonSounds";
 import { afterFilm, savesData } from "./game/homeWarmup";
 import { preloadFightPictures, preloadLobbyPictures } from "./pictures";
 import { t } from "./i18n";
-import { useHudStore } from "./store";
+import { isPartyLeft, useHudStore } from "./store";
 import { HomeScreen } from "./hud/HomeScreen";
 import { SoundControl } from "./hud/HudWidgets";
 import { ErrorScreen, PartyLeftScreen, ReplacedScreen, WaitingScreen } from "./hud/StatusScreens";
@@ -128,7 +128,7 @@ function Hud() {
   if (status === "connecting") return <WaitingScreen text={t("connect.server")} />;
   if (status === "error") return <ErrorScreen message={error} />;
   if (status === "replaced") return <ReplacedScreen />;
-  if (status === "elsewhere" || status === "lost") return <PartyLeftScreen why={status} />;
+  if (isPartyLeft(status)) return <PartyLeftScreen why={status} />;
   if (!phase) return <WaitingScreen text={t("connect.match")} />;
   if (phase === "classSelect") return <SkirmishLobby />;
   // Come during the match: the fight goes on behind, seen once the arena is loaded.

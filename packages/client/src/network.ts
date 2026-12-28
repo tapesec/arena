@@ -1,6 +1,6 @@
 import { Client, type Room } from "@colyseus/sdk";
 import type { MatchSeat } from "./store";
-import { PARTY_ROOM } from "@arena/shared";
+import { PARTY_ROOM, type EnterRefusal, type OpenRoom } from "@arena/shared";
 import { partyToken } from "./party";
 import { currentVisitor } from "./visitor";
 
@@ -14,15 +14,40 @@ const client = new Client(serverUrl);
 // Événements de l'accueil (voir homeEvents.ts), reçus par le serveur de jeu.
 export const EVENTS_URL = `${serverUrl}/events`;
 
-// The 3v3 format, in the gladiator arena (see server/src/SkirmishRoom.ts): the match waiting for players, or a new one.
-// skill: the level the opposing bots play at (see SKIRMISH_SKILL), from the difficulty the browser keeps. The visitor ID (see
-// visitor.ts) goes with the request, for player return measurement.
-export function joinSkirmish(name: string, skill: number): Promise<Room> {
-  const visitor = currentVisitor();
-  return client.joinOrCreate("arena3v3", visitor ? { name, skill, visitor } : { name, skill });
+// Rooms open now, for the list of the home screen (see server/src/rooms.ts).
+export async function fetchRooms(): Promise<OpenRoom[]> {
+  const response = await fetch(`${serverUrl}/rooms`);
+  if (!response.ok) throw new Error(`rooms: ${response.status}`);
+  return ((await response.json()) as { rooms: OpenRoom[] }).rooms;
 }
 
-// A private room (see server/src/party.ts): its lobby, opened if it is not.
+async function askRoom(path: "play" | "enter", request: Record<string, unknown>): Promise<{ code?: string; error?: EnterRefusal }> {
+  // (Plain text: no preliminary request when the server has another address than the page.)
+  const response = await fetch(`${serverUrl}/rooms/${path}`, { method: "POST", body: JSON.stringify({ token: partyToken(), ...request }) });
+  if (!response.ok) throw new Error(`rooms/${path}: ${response.status}`);
+  return (await response.json()) as { code?: string; error?: EnterRefusal };
+}
+
+// Code of a room of the list, which lets one in, or why not.
+export const enterRoom = (id: string, password: string) => askRoom("enter", { id, password });
+
+// "Play": the best room open to all, or a new one (create: always a new one). onRoom: told its code.
+export async function playRoom(create: boolean, name: string, skill: number, onRoom: (code: string) => void): Promise<Room> {
+  for (let tries = 3; ; tries--) {
+    const { code } = await askRoom("play", { create });
+    if (!code) throw new Error("rooms/play");
+    try {
+      const room = await joinParty(code, name, skill);
+      onRoom(code);
+      return room;
+    } catch (error) {
+      // Someone else took its last place meanwhile: the next one.
+      if (tries <= 1 || !(error instanceof Error) || error.message !== "full") throw error;
+    }
+  }
+}
+
+// A room (see server/src/party.ts): its lobby, opened if it is not.
 export async function joinParty(code: string, name: string, skill: number): Promise<Room> {
   const visitor = currentVisitor();
   const options = { code, token: partyToken(), name, skill, ...(visitor && { visitor }) };

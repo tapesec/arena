@@ -11,7 +11,11 @@ import { readItem, writeItem } from "./storage";
 // replaced : un bot a pris la place du joueur, qui n'avait pas fini de charger au début du combat.
 // elsewhere: another tab took this place in it. lost: connection lost in
 // a private room (lobby or match).
-export type ConnectionStatus = "connecting" | "connected" | "error" | "replaced" | "elsewhere" | "lost";
+export type ConnectionStatus = "connecting" | "connected" | "error" | "replaced" | PartyLeft;
+// Out of the room without having asked for it.
+export const PARTY_LEFT = ["elsewhere", "lost", "kicked", "idle"] as const;
+export type PartyLeft = (typeof PARTY_LEFT)[number];
+export const isPartyLeft = (status: string): status is PartyLeft => (PARTY_LEFT as readonly string[]).includes(status);
 
 export interface CastFrame {
   abilityName: string;
@@ -106,6 +110,8 @@ export interface PartyFrame {
   leading: boolean;
   // Its announcement on Discord.
   announce: PartyAnnounce;
+  // Asked of those who come from the list ("": open to all).
+  password: string;
   // One is its host (leading: or stands in for them), the only one who may ask for it.
   hosting: boolean;
   // Matches won by the Dawn and by the Dusk since the room opened.
@@ -181,6 +187,9 @@ export interface GameActions {
   launch: () => void;
   // Private room, for its host: announce it on Discord, or not any more.
   announce: (on: boolean) => void;
+  // Its host only: who may come in (password "": one drawn by the server), and a member turned out.
+  setAccess: (locked: boolean, password?: string) => void;
+  kick: (memberId: string) => void;
   // Private room: go into the match being played, in the place of a bot.
   enterMatch: () => void;
   // Private room: ask a player of the other camp to trade places (null: never mind), and answer such a request.
@@ -236,9 +245,11 @@ export interface KillFrame {
 interface HudState {
   // Le joueur a demandé à rejoindre une partie (sinon : écran d'accueil).
   inGame: boolean;
-  // Joins a 3v3 match, in the gladiator arena (see server/src/SkirmishRoom.ts).
-  joinSkirmish: () => void;
-  // Private room: its code, from the link that opened the page or once in it (null: public match), and joining one.
+  // "Play": into the best room open to all, or a new one (create: always a new one).
+  play: (create?: boolean) => void;
+  createsRoom: boolean;
+  enteredRoom: (code: string) => void;
+  // Code of the room, from the link that opened the page or once in it, and joining one.
   party: string | null;
   joinParty: (code: string) => void;
   // Private room: from its lobby into the match being played, with the seat held there (null: the lobby).
@@ -404,12 +415,17 @@ export const useHudStore = create<HudState>((set) => ({
     writeItem(DIFFICULTY_STORAGE_KEY, skirmishDifficulty);
     set({ skirmishDifficulty });
   },
-  joinSkirmish: () =>
+  play: (create = false) =>
     set((s) => {
       skirmishMatch = "open";
       if (s.party) showPartyInAddress(null);
-      return { ...freshGame, party: null, matchSeat: null, inGame: true, gameKey: s.gameKey + 1 };
+      return { ...freshGame, party: null, createsRoom: create, matchSeat: null, inGame: true, gameKey: s.gameKey + 1 };
     }),
+  createsRoom: false,
+  enteredRoom: (party) => {
+    showPartyInAddress(party);
+    set({ party });
+  },
   party: partyInAddress(),
   joinParty: (code) =>
     set((s) => {
@@ -442,7 +458,7 @@ export const useHudStore = create<HudState>((set) => ({
       return { ...freshGame, party: null, matchSeat: null, inGame: false, skirmishSkill: settledSkill(s.skirmishDifficulty) };
     }),
   // Remplacé par un bot : plus de partie (la musique revient à celle des menus).
-  setStatus: (status, error) => set(status === "replaced" || status === "elsewhere" || status === "lost" ? { status, error: null, match: null } : { status, error: error ?? null }),
+  setStatus: (status, error) => set(status === "replaced" || isPartyLeft(status) ? { status, error: null, match: null } : { status, error: error ?? null }),
   setMatch: (match, teammates) =>
     set((s) => {
       // A 3v3 match has begun (past the lobby): left before its end, it will count as a defeat.

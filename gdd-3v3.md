@@ -85,9 +85,9 @@ totale à un autre joueur, rythme lent).
 
 Refaite le 2026-12-27 d'après des maquettes validées (retirées depuis).
 
-- **Accueil** : un vrai combat filmé dans l'arène, sans interface ni son, derrière le titre ; un pseudo, « Jouer » (partie
-  publique) et, à côté, « Jouer avec des amis » (salon privé, 2026-12-28).
-- **Salle d'attente** : trois étapes guidées (camp, classe, Prêt), une phrase qui dit quoi faire maintenant, son équipe au
+- **Accueil** : un vrai combat filmé dans l'arène, sans interface ni son, derrière le titre ; un pseudo, « Jouer » et, à côté, « Jouer avec des
+  amis » et la liste des parties ouvertes (voir Salons). Son et langue en haut à droite.
+- **Salle d'attente** : les deux camps en haut, une phrase qui dit quoi faire maintenant, son équipe au
   milieu, compétences en hexagone ; nacre pour l'Aube, obsidienne pour le Crépuscule. Les personnages y sont en 3D, au
   repos, et font **un geste quand on choisit leur classe** (un par classe et par camp : `hud/lobby/salutes.ts`) : le Gardien
   de l'Aube se frappe la poitrine, celui du Crépuscule défie, bras ouverts ; le Prêtre de l'Aube bénit, celui du Crépuscule danse
@@ -114,29 +114,40 @@ Refaite le 2026-12-27 d'après des maquettes validées (retirées depuis).
 
 - Choix du camp (Aube ou Crépuscule, parmi les places encore tenues par des bots), de la classe (Gardien, Prêtre,
   Arcaniste ou Lame) et bouton « Prêt ». Une seule apparence par classe et par camp : Nuées pour l'Aube, Ombres pour le Crépuscule
-  (2026-12-24, le choix de skin est retiré). La partie part quand tous les joueurs sont prêts, ou au bout de 45 s.
+  (2026-12-24, le choix de skin est retiré). C'est l'hôte qui lance (voir Salons).
 - Les bots d'une équipe prennent d'abord le Prêtre et l'Arcaniste qu'aucun de ses joueurs ne joue, puis des Gardiens
   (2026-12-20 : chaque camp a son Arcaniste). Une équipe **entièrement de bots** joue trois des quatre classes, et celle qui manque
   change à chaque partie (2026-12-25) : la Lame est donc en face trois fois sur quatre, et une fois sur quatre il n'y a pas de Prêtre.
 - Un nouveau venu rejoint le camp qui a le moins de joueurs. Une équipe peut avoir plusieurs fois la même classe, et ne voit pas les
   classes choisies en face. Un joueur qui part pendant le chargement est remplacé par un bot de la même classe.
 - Choix de la **difficulté des bots adverses** (voir Bots).
-- C'est la salle **publique**, ouverte à tous : premier arrivé, premier servi. Elle reste la base du jeu, à côté des salons privés.
 
-## Salons privés (décidés et construits le 2026-12-28)
+## Salons (construits le 2026-12-28)
 
-« Jouer avec des amis », à l'accueil, ouvre un salon et son lien unique (`/?party=CODE`), à copier ou à partager. Un salon garde ses joueurs
-d'une partie à l'autre. Code : `packages/server/src/party.ts` (membres, hôte, score) ; chaque partie reste une `SkirmishRoom`.
+Toute partie se joue dans un salon, qui garde ses joueurs d'un match à l'autre. **Dans l'interface, un salon s'appelle une « partie »** (« game » en
+anglais). Code : `packages/server/src/party.ts` (membres, hôte, score, choix du salon), `rooms.ts` (liste et entrée) ; chaque match reste une `SkirmishRoom`.
+La salle `arena3v3`, à compte à rebours, n'est plus proposée par le jeu : elle sert aux scripts.
 
-- **Entrer** : le lien suffit. L'accueil propose alors « Rejoindre vos amis », et « Partie publique » à côté. Un vieux lien rouvre le salon.
+- **Jouer** entre dans le salon sans mot de passe, avec une place libre, qui a le plus de joueurs ; à égalité, le plus ancien. Un match en
+  cours compte aussi. Aucun : il en crée un, ouvert à tous, où sont aussi envoyés ceux qui appuient dans les 15 s.
+- **Jouer avec des amis** ouvre un salon avec un mot de passe tiré au hasard, et son lien (`/?party=CODE`). Le lien suffit pour entrer, sans mot de passe.
+  Un vieux lien rouvre le salon.
+- **Liste** (bouton « Parties (n) » à l'accueil, s'il y en a) : hôte, places par camp, état et score, cadenas. Les plus remplis d'abord, les complets en bas. Elle ne
+  donne jamais le code d'un salon. « Créer une partie » en ouvre une à tous. Code : `hud/RoomList.tsx`.
+- **Mot de passe** : l'hôte le met, l'enlève ou le change en salle d'attente (`hud/lobby/RoomAccess.tsx`). Lettres et chiffres, sans tenir compte des accents ni des majuscules.
+  Essais limités, en mémoire : 20 erreurs en 10 min sur un salon, refus 10 min ; 5 depuis une adresse, 1 min d'attente.
+- **Exclure** : l'hôte, depuis la salle d'attente, même un joueur encore au combat. Son onglet et son adresse internet sont refusés tant que le salon existe ; l'adresse
+  seulement si aucun joueur resté ne la partage.
+- **Pas de compte à rebours** : l'hôte attend du monde ou lance. S'il ne fait rien pendant 60 s alors qu'un autre joueur est prêt, celui-ci (le plus ancien) devient l'hôte.
+- **Onglet oublié** : 10 min sans une action en salle d'attente, le salon sort de la liste ; 30 min, il se ferme.
 - **6 places** : un joueur garde la sienne jusqu'à ce qu'il parte, un bot cède toujours la sienne. Un septième est refusé.
 - **Départ** : quitter exprès (salle d'attente ou combat) libère la place aussitôt ; onglet fermé, connexion perdue ou écran de fin, elle est
   gardée 60 s.
 - **L'hôte** (le premier arrivé) lance la partie quand il veut, sans compte à rebours, même si tous ne sont pas prêts. Il règle le niveau des
-  bots. Pas d'exclusion : sans compte, rien n'empêche de revenir par le même lien (décidé le 2026-12-28). S'il part, le plus ancien prend sa suite ; s'il
+  bots. S'il part, le plus ancien prend sa suite ; s'il
   est seulement absent de la salle d'attente, le plus ancien présent décide en attendant.
-- **Tableau des équipes** (maquette B, choisie le 2026-12-28), en haut de la salle d'attente : les deux camps côte à côte, le score de la
-  soirée au milieu. Chez les alliés, pseudo, classe et état ; en face, pseudo et état seulement, jamais la classe. Code :
+- **Tableau des équipes** (maquette B, choisie le 2026-12-28), en haut de la salle d'attente : les deux camps côte à côte, les victoires
+  de chacun au milieu. Chez les alliés, pseudo, classe et état ; en face, pseudo et état seulement, jamais la classe. Code :
   `hud/lobby/PartyTable.tsx`.
 - **Inviter** : un seul bouton pour tout le salon, visible tant qu'il reste une place, dans l'un ou l'autre camp.
 - **Changer de camp**, c'est cliquer en face : une place libre se prend aussitôt (« Rejoindre ») ; si le camp est complet, on propose à
@@ -157,7 +168,7 @@ d'une partie à l'autre. Code : `packages/server/src/party.ts` (membres, hôte, 
   de celui qui a annoncé, tant qu'il est là (aucun autre), les places prises par camp, l'état de la partie, un bouton pour entrer et une peinture tirée au hasard parmi quatre (un duel par classe). Il se met à jour, perd son lien quand le salon est plein, et disparaît
   quand le salon se vide, après 3 h, ou à l'arrêt du serveur. Un salon n'est jamais annoncé sans cette demande. Une minute entre deux annonces d'un
   même salon, cinq salons annoncés à la fois et dix annonces par 10 min pour tout le jeu. Code : `packages/server/src/announcements.ts`.
-- **Score de la soirée** : parties gagnées par chaque camp, dans le tableau des équipes et à la fin de la partie. Oublié 30 min après le départ du dernier, ou au redémarrage du serveur.
+- **Victoires** : parties gagnées par chaque camp, dans le tableau des équipes et à la fin de la partie. Oublié 30 min après le départ du dernier, ou au redémarrage du serveur.
 
 ## Manches et victoire
 
@@ -380,8 +391,7 @@ Décidée le 2026-12-20 (remplace la règle des 500 XP) : chaque joueur a un niv
 
 Dans l'ordre, après les salons par lien (section 1) :
 
-1. **Liste des salons** avec mot de passe, nombre de joueurs et statut (en attente, plein, en combat avec le score) ; affichée seulement
-   s'il y a des salons ouverts. Un lien d'invitation évite le mot de passe.
+1. **Tout devient un salon**, avec la liste et le mot de passe : construit, voir « Salons ».
 2. **Spectateurs dans les gradins**.
 3. **Chat du salon**, pendant le choix du camp et de la classe.
 
