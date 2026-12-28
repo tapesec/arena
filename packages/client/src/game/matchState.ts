@@ -1,4 +1,4 @@
-import type { MatchPhase, PartyPlace } from "@arena/shared";
+import type { MatchPhase, PartyAnnounce, PartyPlace } from "@arena/shared";
 
 // Ce que le client lit de l'état de la partie synchronisé par le serveur (voir server/src/state.ts). Avant le premier
 // état reçu, les champs sont encore absents (phase comprise) : ce type décrit l'état une fois reçu, d'où les tests
@@ -35,6 +35,8 @@ export interface MatchStateView {
   partyRound?: number;
   partyRoundWins0?: number;
   partyRoundWins1?: number;
+  partyAnnounce?: PartyAnnounce;
+  partyHost?: string;
   // Come during the match, by session: they take the place of a bot when a round begins.
   entrants?: Map<string, { name: string; team: number; classId: string }>;
 }

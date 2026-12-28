@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { defineRoom, defineServer, listen } from "colyseus";
 import { PARTY_ROOM, SERVER_PORT } from "@arena/shared";
+import { announcements } from "./announcements";
 import { homeEventsHandler } from "./homeEvents";
 import { PartyRoom, SkirmishRoom } from "./SkirmishRoom";
 import { CLIENT_DIST, createClientServer } from "./staticClient";
@@ -32,3 +33,5 @@ const server = defineServer({
 // PORT permet de lancer une autre instance à côté (tests, mise en ligne).
 await listen(server, Number(process.env.PORT ?? SERVER_PORT));
 startSnapshots();
+announcements.start();
+server.onBeforeShutdown(() => announcements.closeAll());

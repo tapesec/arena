@@ -176,6 +176,10 @@ export const ArenaState = schema(
     partyRound: t.uint8().default(0),
     partyRoundWins0: t.uint8().default(0),
     partyRoundWins1: t.uint8().default(0),
+    // Announcement of the room on Discord (see PartyAnnounce).
+    partyAnnounce: t.string().default(""),
+    // Number of its host, the only one who may ask for it (the leader stands in for them in the lobby).
+    partyHost: t.string().default(""),
     // During the match, by session: those who wait for a round to begin.
     entrants: t.map(EntrantState),
   },

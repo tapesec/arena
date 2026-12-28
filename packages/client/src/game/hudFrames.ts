@@ -116,6 +116,8 @@ function buildPartyFrame(state: MatchStateView, code: string, selfId: string): P
   return {
     code,
     members,
+    announce: state.partyAnnounce ?? "",
+    hosting: members.some((m) => m.isSelf && m.id === state.partyHost),
     leading: members.some((m) => m.isSelf && m.leader),
     wins: [state.partyWins0 ?? 0, state.partyWins1 ?? 0],
     running: state.partyRound ? { round: state.partyRound, wins: [state.partyRoundWins0 ?? 0, state.partyRoundWins1 ?? 0] } : null,

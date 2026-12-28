@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { SKIRMISH_TEAM_SIZE } from "@arena/shared";
 import { audio } from "../../audio/AudioManager";
 import { UI_SOUNDS } from "../../game/commonSounds";
-import { className, t } from "../../i18n";
+import { className, t, type TextKey } from "../../i18n";
 import { partyLink } from "../../party";
 import { useHudStore, type PartyFrame, type PartyMemberFrame, type TeammateFrame } from "../../store";
 import { IS_TOUCH } from "../../touch";
@@ -202,6 +202,41 @@ export function PartyInvite({ party, camp, box }: { party: PartyFrame; camp: num
   return (
     <Plate kind="bar" camp={camp} hot box={box} className="lb-invite" button={{ onClick: () => void invite() }}>
       <span role="status">{t(copied ? "party.copied" : "party.invite")}</span>
+    </Plate>
+  );
+}
+
+// Players of the Discord server can be called too, by the host of the room. The others see that it is announced.
+export function PartyAnnounce({ party, camp, box }: { party: PartyFrame; camp: number; box: Box }) {
+  const actions = useHudStore((s) => s.actions);
+  const { announce, hosting } = party;
+  const on = announce === "on";
+  const full = party.members.length >= SKIRMISH_TEAM_SIZE * 2;
+  if (!announce || (!on && (!hosting || full))) return null;
+  if (!hosting)
+    return IS_TOUCH ? null : (
+      <div className="lb-announce" style={box}>
+        {t("party.announce.onOthers")}
+      </div>
+    );
+  const label = t(`party.announce.${announce}${IS_TOUCH ? "Short" : ""}` as TextKey);
+  const button = {
+    disabled: announce === "wait",
+    title: on ? undefined : t("party.announce.hint"),
+    onClick: () => {
+      click();
+      actions?.announce(!on);
+    },
+  };
+  if (!IS_TOUCH)
+    return (
+      <button type="button" className="lb-announce" style={box} {...button}>
+        {label}
+      </button>
+    );
+  return (
+    <Plate kind="bar" camp={camp} hot={on} box={box} className="lb-invite" button={{ ...button, "aria-label": t(`party.announce.${announce}`) }}>
+      <span>{label}</span>
     </Plate>
   );
 }

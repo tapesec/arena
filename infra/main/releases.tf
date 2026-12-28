@@ -84,6 +84,13 @@ resource "aws_iam_role_policy" "server_deploy" {
         Action   = "ssm:GetParameter"
         Resource = "arn:aws:ssm:${var.region}:${data.aws_caller_identity.current.account_id}:parameter/arena/origin/*"
       },
+      # Address of the Discord webhook of the private rooms (packages/server/src/announcements.ts), created by hand too.
+      {
+        Sid      = "ReadDiscordWebhook"
+        Effect   = "Allow"
+        Action   = "ssm:GetParameter"
+        Resource = "arn:aws:ssm:${var.region}:${data.aws_caller_identity.current.account_id}:parameter/arena/discord/*"
+      },
       {
         Sid      = "DecryptOriginCertificate"
         Effect   = "Allow"

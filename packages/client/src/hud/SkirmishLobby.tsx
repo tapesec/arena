@@ -12,7 +12,7 @@ import { useHudStore, type PartyFrame, type TeammateFrame } from "../store";
 import { IS_TOUCH } from "../touch";
 import { Bust } from "./lobby/Fighter";
 import { LobbyHeroes } from "./lobby/LobbyHeroes";
-import { PartyInvite, PartyTable } from "./lobby/PartyTable";
+import { PartyAnnounce, PartyInvite, PartyTable } from "./lobby/PartyTable";
 import { Hexagon, Plate, type Box } from "./lobby/Plate";
 import { Stage, useStageScale } from "./lobby/Stage";
 
@@ -51,7 +51,7 @@ const PLACES = IS_TOUCH
     };
 
 // Private room: both camps at the top, in place of the choice of the camp and of the allies under the characters.
-const PARTY_PLACES: typeof PLACES & { invite: Box } = IS_TOUCH
+const PARTY_PLACES: typeof PLACES & { invite: Box; announce: Box } = IS_TOUCH
   ? {
       ...PLACES,
       feet: { sides: [640, 992], self: 816, y: [622, 640], height: [250, 330] },
@@ -60,6 +60,7 @@ const PARTY_PLACES: typeof PLACES & { invite: Box } = IS_TOUCH
       row: (i, many) => (many ? box(112 + (i % 2) * 190, 14 + (i >> 1) * 106, 182, 99) : box(112, 14 + i * 135, 372, 127)),
       sheet: box(1148, 14, 446, 520),
       invite: box(1148, 544, 446, 88),
+      announce: box(1376, 544, 218, 88),
     }
   : {
       ...PLACES,
@@ -68,6 +69,7 @@ const PARTY_PLACES: typeof PLACES & { invite: Box } = IS_TOUCH
       say: box(430, 768, 718, 0),
       row: (i, many) => (many ? box(40 + (i % 2) * 184, 74 + (i >> 1) * 106, 176, 98) : box(40, 74 + i * 132, 360, 122)),
       invite: box(679, 262, 220, 54),
+      announce: box(629, 322, 320, 34),
     };
 
 const Check = () => (
@@ -134,7 +136,9 @@ export function SkirmishLobby() {
       </div>
 
       {party && <PartyTable party={party} camp={camp} teammates={teammates} onMove={() => setShown(0)} />}
-      {party && <PartyInvite party={party} camp={camp} box={PARTY_PLACES.invite} />}
+      {/* (Phone: both share the same line.) */}
+      {party && <PartyInvite party={party} camp={camp} box={IS_TOUCH && party.hosting && party.announce ? { ...PARTY_PLACES.invite, width: 218 } : PARTY_PLACES.invite} />}
+      {party && <PartyAnnounce party={party} camp={camp} box={PARTY_PLACES.announce} />}
 
       {!party && <Step number={1} now={step} ready={ready} label={t("skirmish.yourCamp")} />}
       {!party && CAMPS.map(({ team, name, kind }) => {

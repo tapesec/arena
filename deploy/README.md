@@ -91,6 +91,13 @@ aws ssm put-parameter --profile lionnel-perso --region eu-west-3 --type SecureSt
 
 puis supprimer les deux fichiers du poste.
 
+### Webhook Discord des salons privés (facultatif)
+
+L'hôte d'un salon privé peut l'annoncer dans `pvp-meetups` (`packages/server/src/announcements.ts`). L'adresse du webhook de ce salon est un
+**secret** : qui l'a peut écrire dans le salon. Elle est dans le paramètre SSM chiffré `/arena/discord/rooms-webhook`, lu à chaque déploiement
+et remis au service par `/etc/arena/secrets.env`. Sans ce paramètre, le bouton n'apparaît pas. Pour changer d'adresse : supprimer le webhook dans
+Discord, en créer un autre, remplacer le paramètre, redéployer.
+
 ### Jetons d'API Cloudflare
 
 Dans Cloudflare : Manage account → Account API tokens → Create Token → Start from scratch, limités à la zone

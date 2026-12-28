@@ -41,6 +41,7 @@ import { isCaster } from "./bots/BotBrain";
 import { SKIRMISH_BOT_LEVELS, createSkirmishBrain, skirmishBotLevel, type SkirmishBot } from "./bots/skirmishBots";
 import { CombatMeter, readTeam, type Fighter } from "./bots/skirmishReading";
 import { Pathfinder } from "./bots/Pathfinder";
+import { announcements } from "./announcements";
 import { CombatSystem } from "./CombatSystem";
 import { Summons } from "./combat/Summons";
 import { syncWalls } from "./combat/walls";
@@ -64,6 +65,8 @@ const SWAP_ASKED_MS = 20_000;
 const SWAP_REFUSED_MS = 10_000;
 // A finished match closes its room after this delay if the players have not left by themselves.
 const ENDED_ROOM_LIFETIME_MS = 2 * 60 * 1000;
+// A seat held by Colyseus and not taken is lost after this delay (its default).
+const SEAT_SECONDS = 15;
 const TEAMS = [0, 1] as const;
 // Refusal while a room is being opened: answered over HTTP, so an HTTP status (Colyseus fails on any other).
 const REFUSED = 409;
@@ -234,6 +237,13 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
       else this.refusals.set(other.id, { by: self.id, until: this.elapsedMs + SWAP_REFUSED_MS });
       this.syncParty();
     },
+    // Private room: its host (not who stands in for them) has it announced on Discord, or takes the announcement away.
+    announce: (client: Client, message: unknown) => {
+      if (!this.party || this.phase !== "classSelect" || this.party.host !== this.memberOf(client)) return;
+      if ((message as { on?: unknown } | null)?.on === true) announcements.open(this.party);
+      else void announcements.close(this.party);
+      this.syncParty();
+    },
     // Private room: go into the match being played, in the place of a bot, with the camp and the class picked here.
     enterMatch: async (client: Client) => {
       const id = client.sessionId;
@@ -245,6 +255,8 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
       try {
         const seat = await match.reserve({ code: this.party!.code, token: member.token, name: member.name, skill: this.skills.get(id) });
         client.send("matchSeat", seat);
+        // (Still here after the seat has expired: they may ask again.)
+        this.clock.setTimeout(() => this.entering.delete(id), SEAT_SECONDS * 1000);
       } catch {
         // The match has just ended: the lobby says so.
         this.entering.delete(id);
@@ -380,6 +392,8 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
     }
     for (const id of [...state.partyMembers.keys()]) if (!shown.has(id)) state.partyMembers.delete(id);
     [state.partyWins0, state.partyWins1] = party.wins;
+    state.partyAnnounce = announcements.stateOf(party);
+    state.partyHost = party.host?.id ?? "";
     const running = party.match?.score();
     state.partyRound = running ? Math.max(1, running.round) : 0;
     state.partyRoundWins0 = running?.wins0 ?? 0;

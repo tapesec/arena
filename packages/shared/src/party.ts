@@ -26,3 +26,6 @@ export function cleanPartyCode(value: unknown): string | null {
 
 // Where a member of a private room is: in its lobby, in the match being played, or gone for a moment.
 export type PartyPlace = "lobby" | "match" | "away";
+
+// Announcement of a private room on Discord: "" not possible, "wait" not right now, "ready" its host may ask for it, "on".
+export type PartyAnnounce = "" | "wait" | "ready" | "on";

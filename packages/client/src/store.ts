@@ -2,7 +2,7 @@ import type { Client } from "@colyseus/sdk";
 import { create } from "zustand";
 import type { Wounds } from "./game/wounds";
 import { currentLanguage, setLanguage as applyLanguage, type Language } from "./i18n";
-import { clampSkill, cleanName, defaultPlayerName, getClass, isSkirmishClass, isSkirmishDifficulty, nextSkill, skirmishClass, type SkirmishDifficulty, type ClassDef, type ClassId, type EffectKind, type MatchPhase, type MatchSummary, type PartyPlace, type RelativePosition, type XpEvent } from "@arena/shared";
+import { clampSkill, cleanName, defaultPlayerName, getClass, isSkirmishClass, isSkirmishDifficulty, nextSkill, skirmishClass, type SkirmishDifficulty, type ClassDef, type ClassId, type EffectKind, type MatchPhase, type MatchSummary, type PartyAnnounce, type PartyPlace, type RelativePosition, type XpEvent } from "@arena/shared";
 import { partyInAddress, showPartyInAddress } from "./party";
 import { readItem, writeItem } from "./storage";
 
@@ -104,6 +104,10 @@ export interface PartyFrame {
   members: PartyMemberFrame[];
   // One decides here: starts the match, sets the level of the bots.
   leading: boolean;
+  // Its announcement on Discord.
+  announce: PartyAnnounce;
+  // One is its host (leading: or stands in for them), the only one who may ask for it.
+  hosting: boolean;
   // Matches won by the Dawn and by the Dusk since the room opened.
   wins: [number, number];
   // The match still being played while the next one is prepared.
@@ -175,6 +179,8 @@ export interface GameActions {
   setReady: (ready: boolean) => void;
   // Private room, for the one who leads it: start the match.
   launch: () => void;
+  // Private room, for its host: announce it on Discord, or not any more.
+  announce: (on: boolean) => void;
   // Private room: go into the match being played, in the place of a bot.
   enterMatch: () => void;
   // Private room: ask a player of the other camp to trade places (null: never mind), and answer such a request.

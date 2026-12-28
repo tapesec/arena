@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { PARTY_GRACE, cleanPartyCode, newPartyCode } from "@arena/shared";
+import { announcements } from "./announcements";
 import { openParty } from "./party";
 import { PartyRoom, SkirmishRoom } from "./SkirmishRoom";
 
@@ -450,4 +451,25 @@ test("page reloaded while the match loads, in a team of three players: their old
   assert.equal(state.players.size, 6);
   assert.equal([...state.players.values()].filter((p: any) => p.isBot).length, 1);
   assert.equal(state.loading.size, 6);
+});
+
+test("only the host may have the room announced, not who stands in for them", () => {
+  const { match, lobby, host, party } = runningMatch();
+  const guest = lobby.join(2);
+  assert.equal(party.leader()?.name, "P2");
+  assert.equal(lobby.state.partyHost, "m1");
+  const asked: string[] = [];
+  const { open, close } = announcements;
+  announcements.open = () => void asked.push("open");
+  announcements.close = async () => void asked.push("close");
+  try {
+    lobby.room.messages.announce(guest, { on: true });
+    lobby.room.messages.announce(guest, { on: false });
+    assert.deepEqual(asked, []);
+    match.leave(host);
+    lobby.room.messages.announce(guest, { on: true });
+    assert.deepEqual(asked, ["open"]);
+  } finally {
+    Object.assign(announcements, { open, close });
+  }
 });

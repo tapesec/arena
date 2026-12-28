@@ -461,6 +461,7 @@ export class Game {
       selectTeam: (team) => this.room.send("selectTeam", { team }),
       setReady: (ready) => this.room.send("ready", { ready }),
       launch: () => this.room.send("launch"),
+      announce: (on) => this.room.send("announce", { on }),
       enterMatch: () => this.room.send("enterMatch"),
       askSwap: (id) => this.room.send("askSwap", { id: id ?? "" }),
       answerSwap: (id, accept) => this.room.send("answerSwap", { id, accept }),
