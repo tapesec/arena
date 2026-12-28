@@ -214,7 +214,7 @@ export class RenderScale {
     const parts: string[] = [];
     if (this.frames > 0) {
       for (const [name, ms] of this.sections) {
-        // « brouillard·envoi » détaille « brouillard », déjà compté.
+        // « a·b » détaille « a », déjà compté.
         const parent = name.split("·")[0];
         if (parent === name || !this.sections.has(parent)) game += ms;
         parts.push(`${name} ${(ms / this.frames).toFixed(1)}`);
@@ -282,7 +282,7 @@ export class RenderScale {
   }
 }
 
-// Nom d'une partie de l'image (« rives·particules ») en clé de télémétrie (« ms_rives_particules »).
+// Nom d'une partie de l'image (« carte·particules ») en clé de télémétrie (« ms_carte_particules »).
 function sectionKey(name: string): string {
   return `ms_${name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "_")}`;
 }

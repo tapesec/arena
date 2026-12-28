@@ -3,7 +3,7 @@ import * as Sentry from "@sentry/node";
 
 // Remontée des erreurs du serveur de jeu vers Sentry (décidé le 2026-12-06), en production seulement : erreurs non
 // rattrapées du processus (le kit les envoie puis laisse le processus s'arrêter, comme avant ; systemd le relance) et
-// erreurs des salles (voir ArenaRoom.onUncaughtException). Pas de suivi des performances, aucune donnée personnelle.
+// erreurs des salles (voir SkirmishRoom.onUncaughtException). Pas de suivi des performances, aucune donnée personnelle.
 // Le code tourne tel quel avec tsx : les piles d'appels sont lisibles sans source maps.
 
 // Adresse d'envoi du projet « arena-server ».

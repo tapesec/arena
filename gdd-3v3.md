@@ -1,22 +1,22 @@
 # Game Design Document — Arène 3v3 (Twilight Rift)
 
-> Document de référence du mode 3v3, jouable depuis le 2026-12-19 (seul bouton de l'accueil depuis le 2026-12-24, « Jouer » depuis le 2026-12-27 ; le 8v8 et le tutoriel n'y sont plus proposés). Il complète
-> `gdd.md`, qui décrit le 8v8 (Evenmark) et tout ce qui est commun aux deux modes (ciblage, contrôles, classes, état des
+> Document de référence du mode 3v3, jouable depuis le 2026-12-19 et seul mode du jeu. Il complète
+> `gdd.md`, qui décrit le lore et les règles communes (ciblage, contrôles, classes, état des
 > personnages…). Il sépare ce qui est **construit**, ce qui est **décidé mais pas encore construit**, ce qui est
 > **proposé sans être tranché** et ce qui reste **ouvert**. Les valeurs chiffrées sont provisoires.
 >
 > Code : `SkirmishRoom` (serveur), règles dans `packages/shared/src/skirmish.ts`, carte `packages/shared/src/maps/arene3v3.json`, bots
 > dans `packages/server/src/bots/skirmishReading.ts` et `skirmishBots.ts`. Effets des sorts : `direction-artistique-sorts.md`.
-> Mesure des performances face au 8v8 : `deploy/README.md`.
+> Mesure des performances : `deploy/README.md`.
 >
 > Historique : réflexion des 2026-12-15 et 2026-12-16 (sous le nom `format-3v3.md`), prototype le 2026-12-19, document
 > renommé et réorganisé le 2026-12-21.
 
 ## Intention
 
-Un format plus accessible que le 8v8 (8 compétences par personnage, zones à prendre, Kraken au milieu) : du **3v3 sur
-une carte plus petite**, avec peu de boutons et un combat plus dynamique. Le joueur gagne de l'expérience en jouant,
-débloque des compétences et des artefacts, et arrive au 8v8.
+Un format accessible : du **3v3 sur
+une petite carte**, avec peu de boutons et un combat plus dynamique. Le joueur gagne de l'expérience en jouant,
+débloque des compétences et des artefacts.
 
 Le jeu vise un mélange : la **profondeur tactique du combat de groupe** (rôles, synergie de groupe, interruptions, contrôles), avec
 un **catalogue de compétences à la WoW ou à la Guild Wars**, dans lequel on choisit un nombre limité de compétences.
@@ -37,8 +37,7 @@ totale à un autre joueur, rythme lent).
   après la trompette est sorti d'office, à 3 m devant la grille. Grilles baissées, on ne rentre plus dans un enclos.
 - **Caméra de côté**, la même pour les deux camps (l'Aube à gauche, le Crépuscule à droite) : aucun ne voit plus loin
   devant lui que l'autre.
-- **Pas de brouillard de guerre** dans l'arène, ni minicarte, ni ordres aux bots, ni décompte des survivants (six
-  joueurs en tout : c'est évident, décidé le 2026-12-20).
+- **Pas de décompte des survivants** (six joueurs en tout : c'est évident, décidé le 2026-12-20).
 - **Lumière de l'arène selon le score et lumière des sorts** (décidées le 2026-12-20) : chaque moitié de l'arène a sa
   lumière. À **égalité** (et donc en début de partie), **coucher du soleil** partout : soleil bas et orangé côté Aube,
   longues ombres, ciel orange, rose puis violet. Le camp qui **mène** gagne sa moitié du ciel : **plein jour** côté Aube
@@ -84,7 +83,7 @@ totale à un autre joueur, rythme lent).
 
 ## Interface
 
-Refaite le 2026-12-27 d'après des maquettes validées (retirées depuis) ; le 8v8 et le tutoriel gardent l'ancienne.
+Refaite le 2026-12-27 d'après des maquettes validées (retirées depuis).
 
 - **Accueil** : un vrai combat filmé dans l'arène, sans interface ni son, derrière le titre ; un pseudo et un seul bouton, « Jouer ».
 - **Salle d'attente** : trois étapes guidées (camp, classe, Prêt), une phrase qui dit quoi faire maintenant, son équipe au
@@ -94,9 +93,10 @@ Refaite le 2026-12-27 d'après des maquettes validées (retirées depuis) ; le 8
   sous sa lune ; l'Arcaniste de l'Aube appelle ses planètes, celle du Crépuscule flotte ; la Lame de l'Aube ouvre ses deux
   ombrelles, celle du Crépuscule danse avec ses sabres. Sur téléphone, seul le sien est en 3D (mémoire), ses alliés sont des images.
 - **Chargement** : les deux camps face à face, chaque joueur avec sa barre ; le sien à gauche avec les portraits, les
-  adversaires par leur nom seulement (le serveur ne donne pas encore leur classe).
-- **Réglages** (accueil, ordinateur seulement) : touches des quatre compétences, de l'attaque automatique, du ciblage le plus
-  proche et de la roue des ordres (celle-ci ne sert qu'en 8v8). Gardées par le navigateur (`keyBindings.ts`).
+  adversaires par leur nom seulement (le serveur ne donne pas encore leur classe). Il dure 1 min au plus ; un joueur qui n'a toujours
+  pas fini au début du premier combat est remplacé par un bot et revient à l'accueil.
+- **Réglages** (accueil, ordinateur seulement) : touches des quatre compétences, de l'attaque automatique et du ciblage le plus
+  proche. Gardées par le navigateur (`keyBindings.ts`).
 - **Combat**, style Éclipse : portraits ronds, barre ronde, score des manches en haut. Ses alliés en haut à gauche, l'équipe adverse
   en miroir en haut à droite (2026-12-27) : vie, incantation, effets ; un clic ou un appui cible. Pas de journal des éliminations, pas
   d'annonce du dernier survivant.
@@ -117,6 +117,8 @@ Refaite le 2026-12-27 d'après des maquettes validées (retirées depuis) ; le 8
 - Les bots d'une équipe prennent d'abord le Prêtre et l'Arcaniste qu'aucun de ses joueurs ne joue, puis des Gardiens
   (2026-12-20 : chaque camp a son Arcaniste). Une équipe **entièrement de bots** joue trois des quatre classes, et celle qui manque
   change à chaque partie (2026-12-25) : la Lame est donc en face trois fois sur quatre, et une fois sur quatre il n'y a pas de Prêtre.
+- Un nouveau venu rejoint le camp qui a le moins de joueurs. Une équipe peut avoir plusieurs fois la même classe, et ne voit pas les
+  classes choisies en face. Un joueur qui part pendant le chargement est remplacé par un bot de la même classe.
 - Choix de la **difficulté des bots adverses** (voir Bots).
 
 ## Manches et victoire
@@ -126,9 +128,8 @@ Refaite le 2026-12-27 d'après des maquettes validées (retirées depuis) ; le 8
 - **Victoire à 2 manches d'avance** (demande du 2026-12-19, à la place des « 2 manches gagnantes » décidées le
   2026-12-16) : 2-0, 3-1, 4-2… Une manche où les derniers meurent ensemble ne compte pour personne : elle est en
   somme rejouée.
-- **2 minutes de combat libre au plus par manche** ; passé ce délai, la **zone se resserre** sur le centre en 30 s (le
-  resserrement du 8v8), pour qu'une manche ne dépasse pas 2 min 30 et une partie en trois manches 8 min. Il empêche de fuir ou de se cacher, et ses dégâts en pourcentage de la vie finissent par
-  dépasser les soins.
+- **2 minutes de combat libre au plus par manche** ; passé ce délai, la **zone se resserre** sur le centre en 30 s, pour qu'une manche ne dépasse pas 2 min 30 et une partie en trois manches 8 min. Ce
+  resserrement empêche de fuir ou de se cacher : hors de la zone, on perd 10 % de sa vie par seconde, ce qui finit par dépasser les soins.
 - **Remise à neuf entre les manches** (vie, recharges), 4 s de pause après la dernière élimination ; chacun revient
   dans son enclos, grilles baissées.
 - **Déroulé** : chargement, plan de caméra sur les grilles qui se lèvent (première manche seulement : la moitié du
@@ -162,7 +163,7 @@ barre de départ pour tous.
   un effet réduit quand il serait devenu presque permanent : Charge 20 → 15 s (stun 4 → 3 s), Garde 20 → 15 s (5 → 4 s), Onde de choc
   sacrée 20 → 15 s, Envol 16 → 12 s, Lune de sang 30 → 15 s (6 → 4 s), Nova de givre 30 → 15 s (root 12 → 8 s), Mur de glace 30 → 15 s
   (toujours 10 s : contourné, il ne gêne plus), Élémentaires 45 → 15 s (20 → 10 s).
-- **Vitesse de course** (2026-12-27, demande des joueurs) : 6 → 7,2 m/s (+20 %, `MOVE_SPEED`, tous les modes) ; Charge, Nuée, Lune de sang et
+- **Vitesse de course** (2026-12-27, demande des joueurs) : 6 → 7,2 m/s (+20 %, `MOVE_SPEED`) ; Charge, Nuée, Lune de sang et
   élémentaires, qui la multiplient, accélèrent d'autant.
 - **Contrôles répétés** (décision du 2026-12-27, à la place de l'immunité de 30 s) : pour chaque type (stun, root, mez), chaque contrôle reçu tient
   **moitié moins** que le précédent, qui que ce soit qui le lance ; après le **3e**, la cible est **immunisée 15 s**, puis le cycle recommence. Il
@@ -258,8 +259,8 @@ Les deux Lames ont des compétences différentes, choisies par le camp (`CAMP_AB
 
 ## Bots
 
-- **Décision** (2026-12-19, `bots/skirmishReading.ts` et `bots/skirmishBots.ts`) : la même décision par notes que le
-  8v8, avec une lecture commune à l'équipe. Deux chronomètres : le temps qu'il faudrait pour tuer chaque ennemi
+- **Décision** (2026-12-19, `bots/skirmishReading.ts` et `bots/skirmishBots.ts`) : une décision par notes
+  (`BotBrain`), avec une lecture commune à l'équipe. Deux chronomètres : le temps qu'il faudrait pour tuer chaque ennemi
   (dégâts possibles de l'équipe, d'après les barres et les derniers coups, moins les soins qu'il reçoit) et le temps
   avant la mort de chaque allié. Le plus court des deux décide entre attaquer et sauver. Une cible commune (la mort la
   plus rapide, le soigneur un peu avant, gardée tant qu'aucune autre n'est nettement plus rapide). Chaque note n'existe
@@ -280,6 +281,8 @@ Les deux Lames ont des compétences différentes, choisies par le camp (`CAMP_AB
   s'il ne fait rien, ou si elle a déjà 3 Éclats), ouvre l'Ombrelle face à ce qui arrive et avance derrière, dépense ses Éclats à 3, pour
   achever ou avant qu'ils ne s'éteignent. L'Envol la porte sur sa cible, sur qui tue un allié, ou, blessée, près d'un allié loin
   des ennemis.
+- **Prêtre et Arcaniste** fuient un ennemi de mêlée à 5 m ou moins, jamais pendant une incantation.
+- **Erreur humaine**, même au mieux : un bot remarque un ennemi après 0,3 à 0,8 s et saute 15 % de ses décisions.
 - **Les élémentaires ennemis** sont abattus par tous les bots (2026-12-20) : le Prêtre et l'Arcaniste à l'attaque
   automatique (un trait suffit), le Gardien d'un coup. Ils visent ceux qui sont proches ou qui poursuivent leur équipe,
   d'autant plus vite qu'ils frappent le bot ou l'allié en danger ; les soins urgents passent avant. Dans les matchs
@@ -364,14 +367,12 @@ Décidée le 2026-12-20 (remplace la règle des 500 XP) : chaque joueur a un niv
 
 **Le besoin** : pouvoir cibler l'ennemi **le plus proche même quand on a déjà une cible**. Aujourd'hui, une compétence
 lancée sans cible en choisit une d'office, mais elle garde la cible déjà choisie ; et Tab (ou l'icône de cible sur
-téléphone) parcourait les ennemis à partir de la cible en cours, sans revenir au plus proche (avant le 2026-12-21, et
-toujours en 8v8).
+téléphone) parcourait les ennemis à partir de la cible en cours, sans revenir au plus proche (avant le 2026-12-21).
 
-**Décidé, construit le 2026-12-21 : Tab et l'icône de cible ciblent le plus proche d'abord** (3v3 seulement :
-`tabTarget` dans `game/targeting.ts`, appelé par `Game.cycleTarget`). Un appui cible l'ennemi le plus proche (en
+**Décidé, construit le 2026-12-21 : Tab et l'icône de cible ciblent le plus proche d'abord**
+(`tabTarget` dans `game/targeting.ts`, appelé par `Game.cycleTarget`). Un appui cible l'ennemi le plus proche (en
 ligne de vue d'abord) ; s'il est déjà la cible, le suivant. Des appuis rapprochés (moins de 1,5 s d'écart environ) continuent le parcours vers les
-suivants. Une seule touche garde les deux usages, comme le Tab de WoW. **À ne pas faire tout de suite en 8v8** : on
-verra plus tard.
+suivants. Une seule touche garde les deux usages, comme le Tab de WoW.
 
 Écarté : **changer de cible automatiquement en lançant une compétence** alors qu'une cible ennemie est choisie. Le jeu
 frapperait un ennemi que le joueur n'a pas voulu, un ennemi sous Mez par exemple, dont il casserait le contrôle.
@@ -404,7 +405,7 @@ que le joueur puisse en choisir certaines. Toutes les valeurs sont provisoires.
 - **Écarté le 2026-12-17** : le Mur de bouclier (6 s de blocage de face).
 - **Règles écrites sur le serveur (2026-12-17)**, avec ces choix à confirmer :
   - *Déplacement forcé* (projeté, tiré, bond) : mené par le serveur, avec les collisions ; la cible ne peut rien faire
-    pendant le trajet ; les incantations sont interrompues ; le Kraken n'est ni déplacé ni désarmé. Pas d'immunité
+    pendant le trajet ; les incantations sont interrompues. Pas d'immunité
     propre pour l'instant.
   - *Bond protecteur* : le cône commence à l'atterrissage ; il ne protège que les alliés (pas le Gardien lui-même) et
     bloque entièrement le coup ; un Gardien étourdi ne protège plus. Un blocage du cône ouvre aussi la Riposte.
@@ -452,8 +453,8 @@ de lumière et Onde de choc sacrée sont sur la barre du 3v3** (section 1) ; les
   - *Colonne de lumière* : frappe les ennemis encore dans la zone à l'éclatement ; rien si le Prêtre est mort
     entre-temps. La projection en l'air empêche d'agir 0,8 s et interrompt.
   - *Aveuglement* : tous les coups de mêlée ratent (coups d'arme et techniques, effets compris) ; les sorts passent.
-  - *Aveuglement et Mot de repos* sont des contrôles magiques : le Cri de ralliement en protège, le Kraken y est
-    insensible ; pas d'immunité après coup pour l'instant.
+  - *Aveuglement et Mot de repos* sont des contrôles magiques : le Cri de ralliement en protège ;
+    pas d'immunité après coup pour l'instant.
   - *Appel de la foi* : l'allié ne peut rien faire pendant le vol (0,7 s) et son incantation est coupée.
   - *Pas de lumière* : refusé sous root ; un mur arrête la téléportation ; le halo soigne aussi le Prêtre.
 - **À faire** : décider quelles compétences actuelles elles remplacent dans le choix du joueur.
@@ -471,10 +472,6 @@ de lumière et Onde de choc sacrée sont sur la barre du 3v3** (section 1) ; les
   les manches.
 - **Changement d'artefact entre deux manches**, pour s'adapter à la composition adverse.
 - **Techniques réactives** (après une parade, une esquive, un blocage), pour qu'une défense réussie ouvre une attaque.
-- **Déblocage par paliers de concepts** : compétences, ordres aux bots, mode zones, 8v8 ; à la place d'une partie du
-  tutoriel.
-- **Verrou du 8v8** court (quelques parties jouées, pas gagnées) et contournable par un lien d'invitation ; ou le 8v8
-  en rendez-vous à heure fixe plutôt qu'en file permanente.
 - **Premières parties** : 1 humain et 2 bots contre 3 bots, puis des humains.
 
 **Écarté pour l'instant (2026-12-16), à reprendre peut-être comme second mode** : un **objectif au milieu** qui
@@ -489,8 +486,7 @@ garder sur soi. Piège relevé : une équipe en tête a intérêt à ne pas ache
 
 ## Questions ouvertes
 
-- **Compétences fixes** : la décision du 2026-11-09 prévoit 3 fixes sur 8 en 8v8. Combien en 3v3 (aucune, 1, 2) ?
-- **Barre du 8v8** : reste-t-elle à 8 compétences, avec la relique en plus ? Reporté (2026-12-16) : on verra plus tard.
+- **Compétences fixes** : combien, dans une barre de quatre (aucune, 1, 2) ?
 - **Incantation interrompue par le mouvement** : gardée telle quelle en 3v3, ou assouplie ?
 - **Expérience** : ce qui en rapporte (partie jouée, victoire), le rythme des déblocages, par compte ou par classe.
 - **Comptes** : aujourd'hui, seulement un pseudo retenu par le navigateur. Une progression demande une identité
@@ -507,17 +503,17 @@ garder sur soi. Piège relevé : une équipe en tête a intérêt à ne pas ache
   allié (Garde, Charge sur qui le frappe) et par ses contrôles (Coup de bouclier), sinon il sera délaissé.
 - **Le Prêtre** : une équipe qui en a un contre une équipe qui n'en a pas.
 - **Le premier mort** : à 3 contre 2, la manche est souvent pliée ; des manches courtes rendent cela supportable.
-- **Performances sur mobile** : le 3v3 est plus léger que le 8v8, mais les gros effets de sorts font des pics
+- **Performances sur mobile** : les gros effets de sorts font des pics
   (voir `deploy/README.md`).
 
 ## À vérifier
 
-- **Où les joueurs décrochent** (chargement, tutoriel, première partie, retour) : à lire dans la télémétrie. Si la
+- **Où les joueurs décrochent** (chargement, première partie, retour) : à lire dans la télémétrie, qui ne mesure pas encore le chargement. Si la
   perte est avant la première partie, le 3v3 ne la règle pas.
 - **Le 3v3 est-il amusant en tab-target** : critère, après une manche perdue, le joueur sait-il ce qu'il aurait pu
   faire autrement ?
 - **Artefacts dominants** : si un artefact est pris par une large majorité des joueurs d'une classe, le sacrifice n'en
-  est plus un. Le simulateur de parties (`scripts/simulate-matches.ts`) peut le repérer avec des bots.
+  est plus un.
 
 ## Références citées
 

@@ -5,7 +5,6 @@ import {
   AUTO_SHOT_RELEASE,
   getAbility,
   BACKWARD_SPEED_FACTOR,
-  lastStandBonus,
   facingTowards,
   SECOND_WIND_COOLDOWN_SPEED,
   CLASSES,
@@ -15,7 +14,7 @@ import {
   NO_INPUT,
   STICK_DISTANCE,
   COMBO_WINDOW,
-  pickHero,
+  bestPlayer,
   emptyStats,
   type ClassId,
   type EffectKind,
@@ -79,8 +78,6 @@ class World {
       },
       () => this.rolls.shift() ?? 0.99,
     );
-    // Les tests opposent souvent des équipes de tailles différentes : le dernier carré fausserait les dégâts attendus.
-    this.combat.lastStandRule = false;
     // Most tests chain abilities at once: the global cooldown is tested on its own (see "global cooldown").
     this.combat.globalCooldown = 0;
     this.summons = new Summons(this.combat, {
@@ -656,61 +653,10 @@ describe("End of the match", () => {
   });
 });
 
-describe("Dernier carré", () => {
-  it("donne +5 % de dégâts par joueur d'écart à une équipe de 4 survivants ou moins en infériorité, jusqu'à +15 %", () => {
-    assert.equal(lastStandBonus(4, 4), 0);
-    assert.equal(lastStandBonus(5, 8), 0);
-    assert.ok(Math.abs(lastStandBonus(4, 5) - 0.05) < 1e-9);
-    assert.ok(Math.abs(lastStandBonus(2, 4) - 0.1) < 1e-9);
-    assert.ok(Math.abs(lastStandBonus(1, 8) - 0.15) < 1e-9);
-    assert.equal(lastStandBonus(6, 2), 0);
-    assert.equal(lastStandBonus(0, 3), 0);
-  });
-
-  it("frappe plus fort quand son équipe est en infériorité, et suit les morts", () => {
-    world.combat.lastStandRule = true;
-    const lame = world.spawn("l", "lame", 1, 0, -2);
-    const target = world.spawn("t", "gardien", 0, 0, 0);
-    const lastStand = (team: number) => (world.combat as unknown as { lastStand(team: number): number }).lastStand(team);
-    assert.equal(lastStand(1), 0);
-    const others = [1, 2, 3].map((i) => world.spawn(`a${i}`, "pretre", 0, i * 3, 5));
-    assert.ok(Math.abs(lastStand(1) - 0.15) < 1e-9);
-    assert.equal(lastStand(0), 0);
-    others[0].state.hp = 0;
-    others[1].state.hp = 0;
-    assert.ok(Math.abs(lastStand(1) - 0.05) < 1e-9);
-
-    // Le bonus s'applique au coup : même Attaque dans le dos, sans écart puis avec 3 joueurs d'écart.
-    target.state.hp = target.state.maxHp;
-    others[2].state.hp = 0;
-    world.cast(lame, "backstab", target);
-    world.run(0.1);
-    const plain = world.events.find((e) => e.kind === "damage" && e.abilityId === "backstab")?.amount;
-    assert.ok(plain !== undefined, "la première Attaque dans le dos n'a pas porté");
-    assert.equal(lastStand(1), 0);
-    others[0].state.hp = others[0].state.maxHp;
-    others[1].state.hp = others[1].state.maxHp;
-    const second = world.spawn("t2", "gardien", 0, 6, 0);
-    assert.ok(Math.abs(lastStand(1) - 0.15) < 1e-9);
-    lame.state.x = second.state.x;
-    lame.state.z = -2;
-    // La technique de mêlée a posé le suivi de la première cible : couper l'attaque le lâche.
-    world.combat.toggleAttack(lame.id);
-    assert.equal(lame.state.lock, "");
-    world.events.length = 0;
-    world.run(20);
-    world.cast(lame, "backstab", second);
-    world.run(0.1);
-    const boosted = world.events.find((e) => e.kind === "damage" && e.abilityId === "backstab")?.amount;
-    assert.ok(boosted !== undefined && Math.abs(boosted - Math.round(plain * 1.15)) <= 1, `${plain} → ${boosted}`);
-  });
-});
-
 describe("Annonce des éliminations", () => {
-  it("annonce la victime, le tueur et la compétence, et le dernier survivant de l'équipe", () => {
+  it("annonce la victime, le tueur et la compétence", () => {
     const pretre = world.spawn("p", "pretre", 0, 0, 0);
     pretre.state.name = "Kerra";
-    world.spawn("g", "gardien", 0, 6, 0).state.name = "Hald";
     const lame = world.spawn("l", "lame", 1, 0, -2);
     lame.state.name = "Lorcan";
     pretre.state.hp = 1;
@@ -725,7 +671,6 @@ describe("Annonce des éliminations", () => {
         killerClass: "lame",
         killerTeam: 1,
         abilityId: "backstab",
-        lastStanding: "Hald",
       },
     ]);
   });
@@ -759,25 +704,24 @@ describe("Bilan de la partie", () => {
   });
 });
 
-describe("Héros de la partie", () => {
+describe("Meilleur joueur", () => {
   const player = (id: string, team: number, stats: Partial<ReturnType<typeof emptyStats>>) => ({
     id, name: id, team, classId: "lame", alive: true, ...emptyStats(), ...stats,
   });
 
-  it("le meilleur score de l'équipe gagnante, départagé par les éliminations", () => {
+  it("le meilleur score, départagé par les éliminations", () => {
     const players = [
       player("a", 0, { damage: 1000 }),
       player("b", 0, { kills: 1 }),
       player("c", 1, { kills: 5 }),
     ];
-    assert.equal(pickHero(players, 0), "b");
-    assert.equal(pickHero(players, 1), "c");
+    assert.equal(bestPlayer(players.slice(0, 2)), "b");
+    assert.equal(bestPlayer(players), "c");
   });
 
-  it("personne sans point, ni sans vainqueur", () => {
-    const players = [player("a", 0, {}), player("b", 1, { kills: 2 })];
-    assert.equal(pickHero(players, 0), null);
-    assert.equal(pickHero(players, -1), null);
+  it("personne sans point", () => {
+    assert.equal(bestPlayer([player("a", 0, {})]), null);
+    assert.equal(bestPlayer([]), null);
   });
 });
 
@@ -2643,73 +2587,7 @@ describe("Guardian: 3v3 catalogue", () => {
   });
 });
 
-describe("Zones de départ protégées (contrôle de zones)", () => {
-  // Zone de départ de l'équipe 0 autour de (0, 0) (positions de test décalées de OFFSET_X), rayon 10 m.
-  const home = () => ({ x: OFFSET_X, z: 0, radius: 10 });
-
-  it("un ennemi ne touche pas un joueur dans sa zone de départ", () => {
-    const inside = world.spawn("a", "gardien", 0, 0, 0, 0);
-    inside.homeZone = home();
-    const enemy = world.spawn("e", "lame", 1, 0, 2, Math.PI);
-    world.combat.setTarget(enemy.id, inside.id);
-    world.combat.toggleAttack(enemy.id);
-    world.run(3);
-    assert.equal(inside.state.hp, inside.state.maxHp);
-  });
-
-  it("depuis sa zone, on ne touche pas un ennemi resté dehors, mais bien un ennemi entré", () => {
-    const inside = world.spawn("a", "lame", 0, 0, 9, 0);
-    inside.homeZone = home();
-    const outside = world.spawn("e", "gardien", 1, 0, 11, Math.PI);
-    world.combat.setTarget(inside.id, outside.id);
-    world.combat.toggleAttack(inside.id);
-    world.run(3);
-    assert.equal(outside.state.hp, outside.state.maxHp);
-    // L'ennemi entre dans la zone : il est touché.
-    outside.state.z = 9.8;
-    inside.state.z = 8;
-    world.run(4);
-    assert.ok(outside.state.hp < outside.state.maxHp);
-  });
-
-  it("protection de retour (finale) : ni touché ni frappant tant qu'elle dure, puis le combat reprend", () => {
-    const back = world.spawn("a", "lame", 0, 0, 0, 0);
-    addEffect(back, "respawnShield", 2, back.id);
-    const enemy = world.spawn("e", "gardien", 1, 0, 2, Math.PI);
-    world.combat.setTarget(enemy.id, back.id);
-    world.combat.toggleAttack(enemy.id);
-    world.combat.setTarget(back.id, enemy.id);
-    world.combat.toggleAttack(back.id);
-    world.run(1.5);
-    assert.equal(back.state.hp, back.state.maxHp);
-    assert.equal(enemy.state.hp, enemy.state.maxHp);
-    // Elle a pris fin : les coups passent de nouveau.
-    world.run(4);
-    assert.ok(back.state.hp < back.state.maxHp && enemy.state.hp < enemy.state.maxHp);
-  });
-
-  it("protection de retour : un Gardien protégé n'intercepte pas, le coup touche sa cible", () => {
-    const ally = world.spawn("p", "pretre", 0, 0, 0, 0);
-    const gardien = world.spawn("g", "gardien", 0, 2, 0, 0);
-    addEffect(gardien, "respawnShield", 5, gardien.id);
-    addEffect(ally, "intercept", 10, gardien.id);
-    const enemy = world.spawn("e", "lame", 1, 0, 2, Math.PI);
-    world.combat.setTarget(enemy.id, ally.id);
-    world.combat.toggleAttack(enemy.id);
-    world.run(1.5);
-    assert.ok(ally.state.hp < ally.state.maxHp, "le coup s'est perdu");
-    assert.equal(gardien.state.hp, gardien.state.maxHp);
-    assert.ok(ally.has("intercept"), "l'Interception a été consommée");
-  });
-
-  it("la réapparition rend toute la vie à sa position", () => {
-    const player = world.spawn("a", "gardien", 0, 0, 0, 0);
-    player.state.hp = 0;
-    world.combat.respawn(player.id, { x: OFFSET_X + 5, z: 5 }, 1);
-    assert.equal(player.state.hp, player.state.maxHp);
-    assert.equal(player.state.x, OFFSET_X + 5);
-  });
-
+describe("Zone de jeu qui se resserre", () => {
   it("les dégâts de la zone de jeu tuent sans tueur", () => {
     const player = world.spawn("a", "gardien", 0, 0, 0, 0);
     world.combat.zoneDamage(player.id, player.state.maxHp + 10);

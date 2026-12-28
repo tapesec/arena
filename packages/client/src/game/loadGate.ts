@@ -1,5 +1,4 @@
-// Downloads that can wait for the loading screen to be gone (map music, the Kraken, the characters of later tutorial
-// steps): while the game loads what its first image needs, they would only share the connection of a phone with it
+// Downloads that can wait for the loading screen to be gone (music): while the game loads what its first image needs, they would only share the connection of a phone with it
 // (measured 2026-12-13: 11 MB of music downloaded next to the 60 MB of the arena). The game holds the gate while its
 // loading screen is up; with no game loading (home screen), nothing waits.
 

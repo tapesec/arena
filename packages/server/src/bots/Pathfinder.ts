@@ -1,16 +1,13 @@
-import { ARENA, ARENA_SIZE, PLAYER_RADIUS, WATER_SLOW, hasClearPath, isInsideObstacle, touchesWall, wallBlocks, type MapGeometry, type Position, type WallLine } from "@arena/shared";
+import { ARENA, ARENA_SIZE, PLAYER_RADIUS, hasClearPath, isInsideObstacle, touchesWall, wallBlocks, type MapGeometry, type Position, type WallLine } from "@arena/shared";
 
 // Grille de navigation de la carte (cases bloquées, passages entre cases voisines) : la même pour toutes les salles,
 // calculée une fois.
 interface NavGrid {
   blocked: Uint8Array;
   // Par case, un bit par direction voisine (voir DIRECTIONS) : on y passe en ligne droite (ni décor, ni marche trop
-  // haute comme un parapet de pont).
+  // haute comme un parapet).
   links: Uint8Array;
-  // Cases dans l'eau : plus chères à traverser (on y va moins vite), les bots préfèrent le pont et les gués.
-  water: Uint8Array;
 }
-const WATER_COST = 1 / (1 - WATER_SLOW);
 const DIRECTIONS: [number, number][] = [
   [-1, -1],
   [0, -1],
@@ -38,7 +35,6 @@ export class Pathfinder {
   private readonly size = Math.round(ARENA_SIZE / CELL_SIZE);
   private readonly blocked: Uint8Array;
   private readonly links: Uint8Array;
-  private readonly water: Uint8Array;
   // Tableaux de travail de l'A*, gardés d'une recherche à l'autre (un bot en relance plusieurs par seconde) : une case
   // n'est valable que si son tampon vaut la recherche en cours, ce qui évite de tout remettre à zéro.
   private readonly cost: Float32Array;
@@ -57,7 +53,6 @@ export class Pathfinder {
     if (!grid) navGrids.set(ARENA, (grid = this.buildGrid()));
     this.blocked = grid.blocked;
     this.links = grid.links;
-    this.water = grid.water;
     this.cost = new Float32Array(this.size * this.size);
     this.cameFrom = new Int32Array(this.size * this.size);
     this.stamp = new Uint32Array(this.size * this.size);
@@ -68,14 +63,12 @@ export class Pathfinder {
     const n = this.size;
     const blocked = new Uint8Array(n * n);
     const links = new Uint8Array(n * n);
-    const water = new Uint8Array(n * n);
     const limit = ARENA_SIZE / 2 - MARGIN;
     for (let row = 0; row < n; row++) {
       for (let col = 0; col < n; col++) {
         const center = this.cellCenter(col, row);
         const outside = Math.abs(center.x) > limit || Math.abs(center.z) > limit;
         if (outside || isInsideObstacle(center, MARGIN)) blocked[row * n + col] = 1;
-        if (ARENA.water(center.x, center.z)) water[row * n + col] = 1;
       }
     }
     for (let row = 0; row < n; row++)
@@ -90,7 +83,7 @@ export class Pathfinder {
           if (hasClearPath(from, this.cellCenter(x, z), MARGIN)) links[cell] |= 1 << bit;
         });
       }
-    return { blocked, links, water };
+    return { blocked, links };
   }
 
   // Liste de points de passage jusqu'à la destination (sans le point de départ), ou null si impossible.
@@ -100,15 +93,15 @@ export class Pathfinder {
       this.walls = walls;
       this.walledCells = this.cellsUnder(walls);
     }
-    // Tout droit si rien ne bloque et qu'on ne traverse pas d'eau (sinon l'A* cherche le pont ou un gué).
-    if (this.clear(from, to) && waterLength(from, to) === 0) return [to];
+    // Tout droit si rien ne bloque.
+    if (this.clear(from, to)) return [to];
 
     const start = this.nearestFreeCell(from);
     const goal = this.nearestFreeCell(to);
     if (start === null || goal === null) return null;
 
     const cells = this.aStar(start, goal);
-    if (!cells) return this.clear(from, to) ? [to] : null;
+    if (!cells) return null;
     const points = cells.map((cell) => this.cellCenter(cell % this.size, Math.floor(cell / this.size)));
     // On termine sur la destination exacte si elle est accessible depuis la dernière case.
     if (this.clear(points[points.length - 1], to)) points.push(to);
@@ -181,7 +174,7 @@ export class Pathfinder {
           // En diagonale, on ne coupe pas le coin d'un obstacle.
           if (dx !== 0 && dz !== 0 && (this.blocked[cz * n + x] || this.blocked[z * n + cx])) continue;
 
-          const newCost = cost[current] + (dx !== 0 && dz !== 0 ? SQRT2 : 1) * (this.water[next] ? WATER_COST : 1);
+          const newCost = cost[current] + (dx !== 0 && dz !== 0 ? SQRT2 : 1);
           if (stamp[next] === search && newCost >= cost[next]) continue;
           stamp[next] = search;
           cost[next] = newCost;
@@ -203,8 +196,7 @@ export class Pathfinder {
     return cells.reverse();
   }
 
-  // Lissage : depuis chaque point, on saute directement au point le plus lointain visible en ligne droite, sans traverser
-  // plus d'eau que le chemin trouvé (le raccourci ne doit pas défaire le détour par le pont).
+  // Lissage : depuis chaque point, on saute directement au point le plus lointain visible en ligne droite.
   private smooth(from: Position, points: Position[]): Position[] {
     const result: Position[] = [];
     let anchor = from;
@@ -212,9 +204,7 @@ export class Pathfinder {
     while (index < points.length) {
       let furthest = index;
       for (let j = points.length - 1; j > index; j--) {
-        let wet = waterLength(anchor, points[index]);
-        for (let k = index; k < j; k++) wet += waterLength(points[k], points[k + 1]);
-        if (this.clear(anchor, points[j]) && waterLength(anchor, points[j]) <= wet + 0.5) {
+        if (this.clear(anchor, points[j])) {
           furthest = j;
           break;
         }
@@ -226,14 +216,7 @@ export class Pathfinder {
     return result;
   }
 
-  // Vrai si un bot peut se rendre à ce point : case libre reliée à ses voisines, hors de l'eau (destinations au hasard).
-  reachable(pos: Position): boolean {
-    const [col, row] = this.cellOf(pos);
-    const cell = row * this.size + col;
-    return !this.blocked[cell] && this.links[cell] !== 0 && !this.water[cell];
-  }
-
-  // Vrai si un bot peut se tenir à ce point, eau comprise (dans la carte, hors d'un obstacle).
+  // Vrai si un bot peut se tenir à ce point (dans la carte, hors d'un obstacle).
   walkable(point: Position): boolean {
     const limit = ARENA_SIZE / 2 - 1;
     if (Math.abs(point.x) > limit || Math.abs(point.z) > limit) return false;
@@ -283,18 +266,6 @@ export class Pathfinder {
     }
     return behind;
   }
-}
-
-// Longueur (m) du segment a→b dans l'eau, mesurée tous les demi-mètres.
-function waterLength(a: Position, b: Position): number {
-  const length = Math.hypot(b.x - a.x, b.z - a.z);
-  const steps = Math.max(1, Math.ceil(length / 0.5));
-  let wet = 0;
-  for (let i = 1; i <= steps; i++) {
-    const t = (i - 0.5) / steps;
-    if (ARENA.water(a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t)) wet += length / steps;
-  }
-  return wet;
 }
 
 // File de priorité minimale (tas binaire) : donne toujours la case la plus prometteuse en premier.

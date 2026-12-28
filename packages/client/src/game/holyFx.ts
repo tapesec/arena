@@ -2,7 +2,7 @@ import { Effect } from "@babylonjs/core/Materials/effect";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
-import { BOSS_TEAM, getAbility, haloOf, strikesBack, strikesOf, terrainHeight, type CombatEvent } from "@arena/shared";
+import { getAbility, haloOf, strikesBack, strikesOf, terrainHeight, type CombatEvent } from "@arena/shared";
 import type { BoltFx } from "./boltFx";
 import type { FxMark, FxMarks } from "./fxMarks";
 import { BODY_CENTER } from "./codeVisuals";
@@ -42,7 +42,7 @@ export interface HolyActor {
   // castSeq: number of the cast (one more at each cast started), to tell this cast's circle from the last one's.
   // forced: the movement that carries it ("knockback" while thrown, "" otherwise).
   state: { castAbility: string; castElapsed: number; castDuration: number; castTarget: string; castSeq: number; team: number; forced: string };
-  hasEffect(kind: "quickened" | "respawnShield"): boolean;
+  hasEffect(kind: "quickened"): boolean;
   // A hand: the free one, or the one holding the staff (raised as a spell is cast).
   handPosition(out: Vector3, which?: "free" | "staff"): Vector3;
   // The top of the moon on its back, which its spells leave from instead of its hands (null: it has none).
@@ -214,8 +214,8 @@ interface Wave {
   hands: { flame: Mesh; halo: Mesh; which: "free" | "staff" }[];
 }
 
-// An enemy that a Shockwave may throw: drawn once the server shows it thrown (a wall, a boss or a spawn shield can keep
-// it in place), its ribbon and dust once it lands where it really stopped.
+// An enemy that a Shockwave may throw: drawn once the server shows it thrown (a wall can keep it in
+// place), its ribbon and dust once it lands where it really stopped.
 interface Throw {
   actor: HolyActor;
   from: Vector3;
@@ -774,11 +774,9 @@ export class HolyFx {
     this.waves.push(wave);
     this.updateWave(wave, 0);
     this.flashes.push({ at: at.add(new Vector3(0, 1.2, 0)), age: 0, ...WAVE_FLASH });
-    // Those the server may throw (the boss never moves); each is drawn once the server shows it thrown.
-    if (caster.hasEffect("respawnShield")) return;
+    // Those the server may throw : each is drawn once the server shows it thrown.
     for (const enemy of around) {
-      if (enemy === caster || !enemy.isAlive || enemy.state.team === caster.state.team || enemy.state.team === BOSS_TEAM) continue;
-      if (enemy.hasEffect("respawnShield")) continue;
+      if (enemy === caster || !enemy.isAlive || enemy.state.team === caster.state.team) continue;
       const e = enemy.root.getAbsolutePosition();
       if (Math.hypot(e.x - p.x, e.z - p.z) > radius + WAVE_SLACK) continue;
       this.throws.push({ actor: enemy, from: p.clone(), age: 0, casting: !!enemy.state.castAbility, start: null, landed: null });

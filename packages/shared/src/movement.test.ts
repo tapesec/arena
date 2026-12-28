@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { testArenaMap, useArena } from "./arenaMap";
 import { ARENA_SIZE, MOVE_SPEED, PLAYER_RADIUS } from "./constants";
 import { NO_INPUT, directionToInput, moveDirection, movesBody, normalizeAngle, stepMovement } from "./movement";
+
+useArena(testArenaMap());
 
 test("angle ramené dans ]-π, π]", () => {
   assert.ok(Math.abs(normalizeAngle(3 * Math.PI) - Math.PI) < 1e-9);

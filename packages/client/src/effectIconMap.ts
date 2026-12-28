@@ -18,8 +18,6 @@ export const EFFECT_ABILITIES: Partial<Record<EffectKind, string>> = {
   oblivion: "silence",
   ballad: "ballad",
   bubble: "bubble",
-  // Protection de retour en finale : la bulle de l'Arcaniste (rien ne la traverse).
-  respawnShield: "bubble",
   taunted: "taunt",
   halted: "taunt",
   magicImmune: "rallyCry",
@@ -55,6 +53,4 @@ export const OWN: Partial<Record<EffectKind, { icon: string; color: string }>> =
   root: { icon: "root", color: "#7fd0ff" },
   immuneRoot: { icon: "root", color: "#7fd0ff" },
   snare: { icon: "snare", color: "#9fd27a" },
-  // Aura du Kraken (faveur du camp qui l'a achevé) : sa pieuvre, au vert d'eau de l'anneau de marée.
-  krakenBlessing: { icon: "kraken", color: "#5ff0b0" },
 };

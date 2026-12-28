@@ -26,28 +26,9 @@ export function areEnemies(a: PlayerRuntime, b: PlayerRuntime): boolean {
   return a.state.team !== b.state.team;
 }
 
-// Dans une zone protégée (par défaut, celle de son équipe).
-function insideHome(player: PlayerRuntime, home = player.homeZone): boolean {
-  return !!home && Math.hypot(player.state.x - home.x, player.state.z - home.z) <= home.radius;
-}
-
-// Zones de départ protégées (contrôle de zones) : rien d'hostile ne passe leur limite, dans un sens comme dans l'autre.
-// Un ennemi ne touche pas un joueur dans sa zone ; un joueur dans sa zone ne touche pas un ennemi resté dehors (mais
-// bien un ennemi entré chez lui). De même pendant la protection de retour en finale (effet respawnShield) : ni touché,
-// ni frappant.
-export function spawnShielded(source: PlayerRuntime, target: PlayerRuntime): boolean {
-  if (!areEnemies(source, target)) return false;
-  // The Dusk Blade scattered into bats: nothing hostile reaches her (her bleeds go on).
-  if (target.has("batSwarm")) return true;
-  if (target.has("respawnShield") || source.has("respawnShield")) return true;
-  if (insideHome(target)) return true;
-  return insideHome(source) && !insideHome(target, source.homeZone);
-}
-
-// Message d'un coup bloqué par spawnShielded : la protection de retour de l'un ou de l'autre, sinon une zone de départ.
-export function shieldError(source: PlayerRuntime, target: PlayerRuntime): "respawnProtected" | "spawnProtected" | "scattered" {
-  if (target.has("batSwarm")) return "scattered";
-  return source.has("respawnShield") || target.has("respawnShield") ? "respawnProtected" : "spawnProtected";
+// The Dusk Blade scattered into bats: nothing hostile reaches her (her bleeds go on).
+export function untouchable(source: PlayerRuntime, target: PlayerRuntime): boolean {
+  return areEnemies(source, target) && target.has("batSwarm");
 }
 
 // Détermine la cible de la compétence selon son type.
@@ -74,7 +55,7 @@ export function validateTarget(players: ReadonlyMap<string, PlayerRuntime>, cast
   const enemy = areEnemies(caster, target);
   if (ability.target === "enemy" && !enemy) return "notHostile";
   if (ability.target !== "enemy" && ability.target !== "otherAnyone" && enemy) return "hostile";
-  if (enemy && spawnShielded(caster, target)) return shieldError(caster, target);
+  if (untouchable(caster, target)) return "scattered";
   if (ability.target === "otherAlly" && target === caster) return "needOtherAlly";
   if (ability.target === "otherAnyone" && target === caster) return "noTarget";
   if (ability.target === "deadAlly") {
@@ -121,7 +102,7 @@ export function affectedBy(players: ReadonlyMap<string, PlayerRuntime>, caster: 
     (p) =>
       p.alive !== revives &&
       areEnemies(caster, p) === offensive &&
-      !(offensive && spawnShielded(caster, p)) &&
+      !(offensive && untouchable(caster, p)) &&
       distance(center.state, p.state) <= ability.radius! &&
       (throughWalls || hasLineOfSight(center.state, p.state)),
   );

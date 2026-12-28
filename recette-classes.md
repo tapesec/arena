@@ -10,7 +10,7 @@ les effets et l'équilibrage. À tenir à jour à chaque classe.
 |---|---|---|
 | Gardien, Prêtre, Arcaniste | jouables, personnage refait | jouables, personnage refait ; **mêmes compétences dans les deux camps** |
 | Lame | jouable, compétences propres | jouable, compétences propres |
-| Barde | **à faire** : ancien personnage, compétences du 8v8 seulement | **à faire**, de même (lumière ambre prévue) |
+| Barde | **à faire** : ancien personnage, compétences jamais adaptées au 3v3 | **à faire**, de même (lumière ambre prévue) |
 
 Trois travaux possibles, du plus court au plus long :
 
@@ -56,7 +56,7 @@ intouchable). Leur code entier : `git show cf8fbec` et `git show 13141ed`.
 | Fichier | Ce qu'on y met |
 |---|---|
 | `shared/src/abilities.ts` | la compétence (`AbilityDef`) ; un nouveau type dans `AbilityEffect` si aucun ne convient |
-| `shared/src/classes.ts` | son identifiant dans `unlockable` de la classe (barre du 8v8 inchangée) |
+| `shared/src/classes.ts` | son identifiant dans `unlockable` de la classe (sa barre de huit, `abilities`, ne sert plus en jeu) |
 | `shared/src/skirmish.ts` | la barre : `STARTER_ABILITIES` (deux camps) ou `CAMP_ABILITIES[classe][camp]` (0 Aube, 1 Crépuscule) |
 | `shared/src/effects.ts`, `errors.ts` | état laissé (libellé, bienfait ou méfait) ; raison d'un refus |
 | `shared/src/combat.ts`, `locomotion.ts` | constantes, événement de combat nouveau ; vitesse |
@@ -67,7 +67,7 @@ intouchable). Leur code entier : `git show cf8fbec` et `git show 13141ed`.
 - `release` (moment où le coup part) doit suivre le geste réglé à 0,05 s près (`visualTuning.test.ts`).
 - **Un contrôle que les dégâts brisent** (mez, root) : aujourd'hui seule l'attaque de base des lanceurs évite une cible endormie. Les
   compétences et la mêlée des bots alliés la réveilleraient : en tenir compte dans les notes et dans la cible commune.
-- Dans les tests et les outils, prendre `skirmishClass(id, camp)` : `CLASSES[id]` a la barre du **8v8**.
+- Dans les tests et les outils, prendre `skirmishClass(id, camp)` : `CLASSES[id]` a l'ancienne barre de huit compétences.
 - Tester aussi : la Garde, l'Ombrelle, l'esquive, la mort du lanceur ou de la cible en cours de route, la fin de manche, la zone qui rétrécit.
 - Un effet de contrôle ou de dégâts nouveau dit ce qu'il fait **contre l'Ombrelle** (`parried`, `strikesBack`) et contre la Garde.
 - Le client applique les mêmes refus pour griser la case : `client/src/abilityStatus.ts` (et son test).
@@ -141,18 +141,17 @@ npx tsx scripts/balance-skirmish-teams.mts gardien,pretre,arcaniste lame,pretre,
 - Ce qu'il ne signale pas : `SKIRMISH_CLASSES` ; `CLASS_ANIMATIONS` et les tables de `characterAssets.ts` ; `commonSounds.ts` (coup de base,
   voix) ; `MELEE_CLASSES` dans `meleeFx.ts` et `BotBrain.ts` si elle se bat au contact, sinon `CASTER_CLASSES` (`BotBrain.ts`),
   `BOLT_COLORS` et `STYLES` (`boltFx.ts`) ; `variants` dans `appearances.json` ;
-  `icons/classes/` ; `CLASSES` dans `scripts/check-character.mjs` ; ordres (`shared/src/orders.ts`).
-- Le 8v8, sans bouton à l'accueil, choisit ses bots dans des listes à lui (`bots/composition.ts`, `classBots.ts`) : ne pas l'y ajouter.
+  `icons/classes/` ; `CLASSES` dans `scripts/check-character.mjs`.
 - Retrouver tous les endroits : `grep -rn '"lame"\|lame:' packages/*/src scripts`.
 
 ## 7 bis. Le Barde, à trancher d'abord avec le concepteur
 
-- **Son rôle à trois** : contrôle, soutien ou dégâts ? Ses chants (sans recharge) et son mez de 10 s, faits pour le 8v8, y ont-ils une place ?
+- **Son rôle à trois** : contrôle, soutien ou dégâts ? Ses chants (sans recharge) et son mez de 10 s, conçus pour de plus grandes équipes, y ont-ils une place ?
 - **Son personnage** : quel peuple et quelle couleur à l'Aube (ambre prévu au Crépuscule ; son trait est rose aujourd'hui, dans les deux
   camps) ? Quel instrument, et une arme en plus ?
 - **Bots** : prend-il la place d'un allié à côté d'un joueur ?
 - À savoir : seul l'objet `Weapon_Lute` est reconnu comme instrument (`isInstrument`) et n'est pris en main que pendant
-  `Mixamo_Guitar_Playing` ; un nouvel instrument demande les deux. Le guide du tutoriel a pour portrait `barde-0-buste.webp`. Cinq cartes
+  `Mixamo_Guitar_Playing` ; un nouvel instrument demande les deux. Cinq cartes
   dans le salon sur téléphone : jamais vu.
 
 ## 8. Avant de livrer

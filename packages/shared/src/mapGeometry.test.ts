@@ -1,16 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { encodeBase64, encodeHeights, MAP_ZONE, WALK_NONE, WALK_RESOLUTION, type GameMap, type MapBox } from "./gameMap";
+import { encodeBase64, encodeHeights, WALK_NONE, WALK_RESOLUTION, type GameMap, type MapBox } from "./gameMap";
 import { MapGeometry, STEP_UP } from "./mapGeometry";
 
-// Carte de 20 m, sol plat à 0 ; une rivière (x de -1 à 1) peinte en eau, un pont qui la franchit à z de -2 à 2 (tablier à
-// 0.5 m, parapets à 1.5 m sur ses bords z = ±2), un mur qui bloque tout en x = 6 (boîte de 4 m de long, 3 m de haut),
-// une haie qui ne bloque que le passage en x = -6, et un drapeau qui ne bloque que la vue en z = 6.
+// Carte de 20 m, sol plat à 0 ; un pont à z de -2 à 2 (tablier à 0.5 m, parapets à 1.5 m sur ses bords
+// z = ±2), un mur qui bloque tout en x = 6 (boîte de 4 m de long, 3 m de haut), une haie qui ne bloque que le passage en x = -6, et un drapeau qui ne bloque que la vue en z = 6.
 function testMap(): GameMap {
   const size = 20;
   const side = size + 1;
-  const zones = new Uint8Array(side * side);
-  for (let iz = 0; iz < side; iz++) for (let ix = 0; ix < side; ix++) if (Math.abs(ix - 10) <= 1) zones[iz * side + ix] = MAP_ZONE.water;
   // Pont : de x = -3 à 3, z = -2 à 2.
   const width = 6 * WALK_RESOLUTION;
   const depth = 4 * WALK_RESOLUTION;
@@ -37,10 +34,8 @@ function testMap(): GameMap {
     version: 2,
     name: "test",
     size,
-    waterLevel: -10,
     heights: encodeHeights(new Float32Array(side * side)),
     paint: { layers: ["flat-grass"], data: "" },
-    zones: encodeBase64(zones),
     starts: [
       { x: -8, z: -8, radius: 2, name: "A" },
       { x: 8, z: 8, radius: 2, name: "B" },
@@ -61,12 +56,6 @@ test("sol : le relief, ou le tablier du pont", () => {
   assert.equal(geo.walkTop(5, 5), null);
 });
 
-test("eau : dans la rivière, pas sur le pont", () => {
-  assert.equal(geo.water(0, 6), true);
-  assert.equal(geo.water(0, 0), false);
-  assert.equal(geo.water(5, 6), false);
-});
-
 test("un mur arrête le passage, une haie aussi, un drapeau non", () => {
   const stopped = geo.move({ x: 4, z: 0 }, { x: 8, z: 0 }, 0.5);
   assert.ok(stopped.x <= 6 - 0.3 - 0.5 + 1e-6, `devant le mur : ${stopped.x}`);
@@ -80,7 +69,7 @@ test("on monte sur le pont par son bout, pas par-dessus le parapet", () => {
   // Le long du pont (x), sur le tablier : on passe.
   const along = geo.move({ x: -5, z: 0 }, { x: 5, z: 0 }, 0.3);
   assert.ok(along.x > 4.9, `traversée : ${along.x}`);
-  // Depuis la rivière vers le pont (z) : le parapet (1.5 m) est trop haut.
+  // De côté vers le pont (z) : le parapet (1.5 m) est trop haut.
   const across = geo.move({ x: 0, z: 4 }, { x: 0, z: 0 }, 0.3);
   assert.ok(across.z > 2 - 0.01, `arrêté par le parapet : ${across.z}`);
   assert.ok(1.5 - 0 > STEP_UP);

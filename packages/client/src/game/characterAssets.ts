@@ -627,14 +627,12 @@ export class CharacterAssets {
 
   // Lance le téléchargement de tout ce qui est connu, pour qu'il soit prêt à l'apparition des joueurs.
   // track : suivi du chargement (écran de chargement). Poids : un modèle compte pour 10 sons environ dans la barre de chargement.
-  // firstClasses (tutorial): only the characters of these classes count in the loading screen; the others arrive
-  // later in the tutorial and are fetched in the background once the screen is gone (see preloadRest).
-  preload(track: <T>(task: Promise<T>, weight?: number) => Promise<T> = (task) => task, firstClasses?: ReadonlySet<string>) {
+  // classes: only the characters of these classes are fetched; the others load when one of them appears.
+  preload(track: <T>(task: Promise<T>, weight?: number) => Promise<T> = (task) => task, classes?: ReadonlySet<string>) {
     for (const url of this.libraries) void track(this.load(url), 10);
     void track(this.loadMixamo(), 20);
     for (const { file, classId } of gameCharacterFilesByClass()) {
-      if (firstClasses && !firstClasses.has(classId)) this.deferred.push(file);
-      else void track(this.load(file), file.includes("/items/") ? 2 : 10);
+      if (!classes || classes.has(classId)) void track(this.load(file), file.includes("/items/") ? 2 : 10);
     }
   }
 
@@ -650,19 +648,6 @@ export class CharacterAssets {
     if (!(await turn())) return false;
     await this.loadMixamo();
     return true;
-  }
-
-  // Characters left out of the loading screen: one file at a time, with a pause between two (parsing a model and
-  // sending it to the graphics card takes the main thread; all at once would make the game stutter). A character that
-  // appears before its turn loads at once (create waits for its own files).
-  private deferred: string[] = [];
-  async preloadRest(pauseMs = 300) {
-    const files = this.deferred.splice(0);
-    for (const file of files) {
-      if (this.scene.isDisposed) return;
-      await this.load(file).catch(() => null);
-      await new Promise((resolve) => setTimeout(resolve, pauseMs));
-    }
   }
 
   private load(url: string): Promise<AssetContainer> {

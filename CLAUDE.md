@@ -1,6 +1,6 @@
 # Instructions du projet
 
-Le jeu s'appelle **Twilight Rift** (« Win or Wipe » est l'ancien nom). Domaine : twilightrift.io, en cours de migration depuis winorwipe.com, qui garde les assets (assets.winorwipe.com) ; voir deploy/README.md. « arena » reste le nom du dépôt et des identifiants internes (`@arena/*`, salle `arena`, clés `arena.*` du navigateur) : ne pas les renommer.
+Le jeu s'appelle **Twilight Rift** (« Win or Wipe » est l'ancien nom). Domaine : twilightrift.io, en cours de migration depuis winorwipe.com, qui garde les assets (assets.winorwipe.com) ; voir deploy/README.md. « arena » reste le nom du dépôt et des identifiants internes (`@arena/*`, salle `arena3v3`, clés `arena.*` du navigateur) : ne pas les renommer.
 
 - En début de session, lire `handoff.md` (état du travail, fils ouverts) ; le mettre à jour en fin de session.
 - Infrastructure as code : **Terraform** (fournisseurs AWS et Cloudflare), pas AWS CDK ni CloudFormation. Cette
@@ -15,7 +15,7 @@ Le jeu s'appelle **Twilight Rift** (« Win or Wipe » est l'ancien nom). Domaine
 - Classe jouable ou compétences (règles, bots, effets, équilibrage, mise en ligne) : suivre `recette-classes.md`, et la tenir à
   jour.
 - Mode 3v3 : avant d'y toucher (règles, manches, barres, bots, catalogues), lire `gdd-3v3.md`, et le tenir à jour
-  (construit / décidé / proposé / ouvert). `gdd.md` décrit le 8v8 et ce qui est commun aux modes.
+  (construit / décidé / proposé / ouvert). `gdd.md` décrit le lore et les règles communes.
 - Illustrations (annonces, aperçu des liens, bannières) : suivre `illustrations.md` (style peint validé, méthode, prompt).
 - Textes publics (dev blog, itch.io, annonces, Discord) : avant d'écrire, lire `communication.md` (style, contenu, formats), et y ajouter
   chaque nouvelle consigne.

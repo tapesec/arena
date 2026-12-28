@@ -66,10 +66,7 @@ export function SettingsPage({ onClose }: { onClose: () => void }) {
           <ul>
             {KEY_ACTIONS.map((action) => (
               <li key={action}>
-                <span id={`key-${action}`}>
-                  {t(`settings.${action}`)}
-                  {action === "orderWheel" && <small>{t("settings.orderWheelNote")}</small>}
-                </span>
+                <span id={`key-${action}`}>{t(`settings.${action}`)}</span>
                 <button
                   type="button"
                   className="lb-key"

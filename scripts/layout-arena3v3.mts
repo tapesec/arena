@@ -5,7 +5,7 @@
 // has no game geometry (MapPlay) until it is saved from the editor.
 // Usage: npx tsx scripts/layout-arena3v3.mts
 import { readFileSync, writeFileSync } from "node:fs";
-import { encodeBase64, encodeHeights, encodePaintWeights, formatGameMap, GROUND_PAINT_LAYERS, GROUND_PAINT_RESOLUTION, NO_WATER, paintSide } from "../packages/shared/src/gameMap";
+import { encodeHeights, encodePaintWeights, formatGameMap, GROUND_PAINT_LAYERS, GROUND_PAINT_RESOLUTION, paintSide } from "../packages/shared/src/gameMap";
 import type { GameMap, MapCollision, MapObject } from "../packages/shared/src/gameMap";
 
 const FILE = "packages/shared/src/maps/arene3v3.json";
@@ -114,11 +114,8 @@ const map: GameMap = {
   version: 2,
   name: "Arène 3v3",
   size: SIZE,
-  skyArena: true,
-  waterLevel: NO_WATER,
   heights: encodeHeights(new Float32Array(side * side)),
   paint: { layers: LAYERS, data: await encodePaintWeights(planes) },
-  zones: encodeBase64(new Uint8Array(side * side)),
   starts: [
     { x: 0, z: start, radius: 1.8, name: "Enclos de l'Aube" },
     { x: 0, z: -start, radius: 1.8, name: "Enclos du Crépuscule" },

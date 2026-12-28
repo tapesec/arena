@@ -1,5 +1,3 @@
-import { CONTROL_RULES } from "./controlRules";
-import { BOSS_RANGE_MAX } from "./controlZones";
 import { MELEE_RANGE, NEAR_SIGHT_FACTOR, SNARE_SLOW, SPELL_RANGE, type AbilityNature } from "./combat";
 import { PLAYER_RADIUS } from "./constants";
 import type { WallReach } from "./iceWalls";
@@ -1107,20 +1105,6 @@ const list: AbilityDef[] = [
     target: "self",
     effects: [{ type: "status", status: "rage", duration: 10 }],
   },
-  // --- Kraken (boss neutre, voir server/src/bots/BossBrain.ts) : valeurs des règles (CONTROL_RULES, onglet Mode de jeu) ---
-  {
-    id: "krakenSlam",
-    name: "Fracas des abysses",
-    // Résolu par le Kraken lui-même (BossBrain : colonnes d'eau) ; l'incantation ne sert qu'à le montrer dressé.
-    description:
-      "Le Kraken se dresse : des ronds se forment dans l'eau au pied de chaque ennemi proche de lui (au corps à corps ou tout près), puis une colonne d'eau jaillit sous chacun, les projette en l'air (étourdis) et les blesse. Quittez les ronds.",
-    castTime: CONTROL_RULES.bossSlamWarning,
-    nature: "magic",
-    range: 0,
-    cooldown: 0,
-    target: "self",
-    effects: [],
-  },
   {
     id: "elementalBolt",
     name: "Boule de feu d'élémentaire",
@@ -1132,21 +1116,6 @@ const list: AbilityDef[] = [
     target: "enemy",
     school: "fire",
     effects: [{ type: "damage", amount: 30 }],
-  },
-  {
-    id: "krakenBolt",
-    name: "Jet des abysses",
-    description:
-      "Son attaque à distance : par salves de trois, une tentacule lance un bolt de poison sur sa cible, dans le cercle de sa portée d'aggro (réglée sur la carte) : dégâts à l'impact, puis poison sur la durée.",
-    castTime: 0,
-    nature: "magic",
-    range: BOSS_RANGE_MAX,
-    cooldown: 0,
-    target: "enemy",
-    effects: [
-      { type: "damage", amount: CONTROL_RULES.bossBoltDamage },
-      { type: "dot", amount: CONTROL_RULES.bossBoltDot, duration: CONTROL_RULES.bossBoltDotSeconds, effect: "poisoned" },
-    ],
   },
 ];
 

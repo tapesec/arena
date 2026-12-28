@@ -62,7 +62,7 @@ pour toute nouvelle illustration : méthode, références et prompt complet dans
 
 Un nouveau personnage du camp 1 doit pouvoir figurer dans l'illustration d'accueil ; un nouveau du camp 2 doit avoir l'air d'en être l'adversaire.
 
-Sur la carte, le camp 1 est l'**Aube** (soleil, ordre et lumière) et le camp 2 le **Crépuscule** (lune, ruine et obscurité), séparés par la rivière : voir « Le lore de la nouvelle arène » dans `gdd.md`. Les décors de chaque rive suivent ces identités (Aube : pavés, bâtiments bleus, fermes et chemins entretenus ; Crépuscule : chapelle en ruine, cimetière, dalles d'ardoise, arbres morts, bannières rouges).
+Dans le lore, le camp 1 est l'**Aube** (soleil, ordre et lumière) et le camp 2 le **Crépuscule** (lune, ruine et obscurité) : voir « Lore » dans `gdd.md`.
 
 ## Les spectateurs de l'arène 3v3
 

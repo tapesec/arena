@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { PERMANENT } from "@arena/shared";
-import { buildFoes, buildLoading, buildMatchFrame, buildTeammates, effectFrames, finalPhase, roundRemaining } from "./hudFrames";
+import { buildFoes, buildLoading, buildMatchFrame, buildTeammates, effectFrames, roundRemaining } from "./hudFrames";
 import type { MatchStateView } from "./matchState";
 import type { PlayerView, PlayerVisual } from "./PlayerVisual";
 
@@ -22,20 +22,20 @@ test("effets : permanent sans durée, source nommée", () => {
 });
 
 test("cadre de la partie vu depuis l'une ou l'autre équipe", () => {
-  const state = { phase: "fighting", phaseTimeLeft: 4.2, playerCount: 3, matchSize: 16, alive0: 5, alive1: 7, teamSize: 8, campSwap: false, winner: -1 } as MatchStateView;
+  const state = { phase: "fighting", phaseTimeLeft: 4.2, winner: -1, time: 0, round: 3, wins0: 2, wins1: 0, roundWinner: 0 } as MatchStateView;
   const blue = buildMatchFrame(state, 0);
   assert.equal(blue.timeLeft, 5);
-  assert.deepEqual([blue.alliesAlive, blue.enemiesAlive], [5, 7]);
+  assert.deepEqual([blue.round?.mine, blue.round?.theirs, blue.round?.result], [2, 0, "won"]);
   const red = buildMatchFrame(state, 1);
-  assert.deepEqual([red.alliesAlive, red.enemiesAlive], [7, 5]);
+  assert.deepEqual([red.round?.mine, red.round?.theirs, red.round?.result], [0, 2, "lost"]);
 });
 
 test("équipe : soi d'abord, puis les joueurs, puis les bots ; les adversaires n'y sont pas", () => {
-  const self = player("me", { team: 0, name: "Moi", isBot: false, leader: true, classId: "" });
+  const self = player("me", { team: 0, name: "Moi", isBot: false, classId: "" });
   const players = [
-    player("bot", { team: 0, name: "Bot", isBot: true, leader: false, classId: "lame" }),
-    player("foe", { team: 1, name: "Adversaire", isBot: false, leader: false, classId: "" }),
-    player("mate", { team: 0, name: "Ami", isBot: false, leader: false, classId: "pretre" }),
+    player("bot", { team: 0, name: "Bot", isBot: true, classId: "lame" }),
+    player("foe", { team: 1, name: "Adversaire", isBot: false, classId: "" }),
+    player("mate", { team: 0, name: "Ami", isBot: false, classId: "pretre" }),
     self,
   ];
   assert.deepEqual(buildTeammates(self, players).map((m) => m.id), ["me", "mate", "bot"]);
@@ -56,10 +56,4 @@ test("chargement : sa propre progression vient du suivi local", () => {
   ]);
   assert.deepEqual(buildLoading(loading, "me", 55).map((l) => [l.id, l.progress, l.isSelf]), [["me", 55, true], ["bot", 100, false]]);
   assert.deepEqual(buildLoading(undefined, "me", 55), []);
-});
-
-test("nom de la finale : le camp qui réapparaît encore est celui qui a atteint le seuil ; plus personne, Eclipse", () => {
-  assert.equal(finalPhase(0b01), "daybreak");
-  assert.equal(finalPhase(0b10), "nightfall");
-  assert.equal(finalPhase(0), "eclipse");
 });

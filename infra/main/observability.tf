@@ -96,38 +96,6 @@ locals {
       title = "Accueil : temps avant le clic ou le départ (secondes)"
       query = "filter (event = \"home_click\" or event = \"home_leave\") and src != \"dev\" | stats count(*) as fois, pct(seconds, 50) as mediane_s, pct(seconds, 90) as p90_s by event, button, mobile | sort fois desc"
     },
-    # Tutoriel (packages/server/src/TrainingRoom.ts) : index est le rang de l'étape dans le tutoriel (pour trier), origin
-    # « first » quand il s'ouvre d'office à la première visite, « button » par le bouton de l'accueil (retirés le 2026-12-24).
-    {
-      title = "Tutoriel : joueurs ayant atteint chaque étape (entonnoir ; mobile : 1 = téléphone ou tablette)"
-      query = "filter event = \"training_step\" | stats count_distinct(room) as joueurs by index, step, mobile | sort index asc"
-    },
-    {
-      title = "Tutorial: loading (training_loaded: finished, with its time in seconds; training_leave: left while loading, how far and after how long; mobile: 1 = phone or tablet; hidden: 1 = page hidden during loading, time includes the pause)"
-      query = "filter event = \"training_loaded\" or (event = \"training_leave\" and reason = \"loading\") | stats count(*) as players, pct(load_seconds, 50) as median_s, pct(load_seconds, 90) as p90_s, avg(load_percent) as left_at_percent, avg(seconds) as left_after_s by event, mobile, hidden"
-    },
-    # Match loading (packages/server/src/ArenaRoom.ts): arena_loaded when a player has everything (time since joining,
-    # lobby included; phase: where it ended), arena_leave when a player leaves before the match starts.
-    {
-      title = "Match: loading time (arena_loaded: seconds since joining, lobby included; phase: lobby or loading screen; hidden: 1 = page hidden at some point)"
-      query = "filter event = \"arena_loaded\" and (not ispresent(src) or src != \"dev\") | stats count(*) as players, pct(load_seconds, 50) as median_s, pct(load_seconds, 90) as p90_s by mobile, browser, phase, hidden"
-    },
-    {
-      title = "Match: players who left before it started (arena_leave: phase, how far their loading was, after how long)"
-      query = "filter event = \"arena_leave\" and (not ispresent(src) or src != \"dev\") | stats count(*) as players, avg(load_percent) as left_at_percent, pct(seconds, 50) as median_s by phase, mobile, browser"
-    },
-    {
-      title = "Tutoriel : sorties (skip : passé, done : terminé, quit : page fermée, loading : pendant le chargement)"
-      query = "filter event = \"training_leave\" | stats count(*) as joueurs, avg(seconds) as duree_moyenne_s by reason, origin, mobile | sort joueurs desc"
-    },
-    {
-      title = "Tutoriel : étape où les joueurs le passent ou l'abandonnent"
-      query = "filter event = \"training_leave\" and (reason = \"skip\" or reason = \"quit\") | stats count(*) as joueurs, avg(step_seconds) as temps_sur_l_etape_s by index, step, reason | sort index asc"
-    },
-    {
-      title = "Tutoriel : temps passé par étape (secondes)"
-      query = "filter event = \"training_step\" and prev != step | stats count(*) as passages, avg(step_seconds) as moyenne_s, pct(step_seconds, 50) as mediane_s, pct(step_seconds, 90) as p90_s by prev_index, prev | sort prev_index asc"
-    },
     {
       title = "Affichage : images/s selon la vitesse de calcul de l'appareil (calcul_ms par tranches de 2 ms : environ 2 sur un Mac récent, plus haut = plus lent)"
       query = "filter event = \"player_result\" and ispresent(cpu_ms) | fields floor(cpu_ms / 2) * 2 as calcul_ms | stats count(*) as joueurs, avg(fps) as ips_moyen, avg(fps_low) as ips_bas, avg(ms_babylon) as babylon_ms by calcul_ms, browser, mobile | sort calcul_ms asc"

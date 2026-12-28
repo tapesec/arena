@@ -3,15 +3,13 @@ import { trackCueRecipes } from "./codeSounds";
 import { CATALOG_SOUNDS } from "./commonSounds";
 import { TUNING } from "./tuning";
 
-// Sounds a match loads in advance, so that they play on time the first time (more: those of its format). Not those of
-// the Kraken, which come later.
+// Sounds a match loads in advance, so that they play on time the first time (more: those of the arena).
 export function gameSounds(more: readonly string[] = []): Set<string> {
   return new Set([
     ...soundRecipes(TUNING),
     ...Object.values(COMMON_SOUND_CHOICES).flatMap(choiceRecipes),
     ...trackCueRecipes(),
     ...CATALOG_SOUNDS.meleeKill,
-    ...CATALOG_SOUNDS.pickup,
     ...more,
   ]);
 }

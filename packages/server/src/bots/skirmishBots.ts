@@ -1,4 +1,4 @@
-// Bots of the 3v3 format (SkirmishRoom), decided 2026-12-19: the same decision by scores as the bots of the 8v8
+// Bots of the 3v3 format (SkirmishRoom), decided 2026-12-19: a decision by scores
 // (BotBrain.choose: each possible action gets a note, the best one that can be done is done), with other notes. The
 // strategy is simpler: wipe out the other team and keep one's own alive. Every bot reads the same team reading
 // (skirmishReading.ts): the enemy the team strikes together, the ally in danger, and how much the team should press on

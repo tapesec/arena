@@ -1,3 +1,4 @@
+import "@babylonjs/core/Meshes/thinInstanceMesh";
 import { Effect } from "@babylonjs/core/Materials/effect";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";

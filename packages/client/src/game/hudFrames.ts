@@ -12,9 +12,7 @@ import {
   type EffectKind,
 } from "@arena/shared";
 import { abilityName, className } from "../i18n";
-import type { CastFrame, ControlFrame, EffectFrame, FinalPhase, GroupMemberFrame, LoadingFrame, MatchFrame, RoundFrame, SelfFrame, TargetFrame, TeammateFrame } from "../store";
-import { CONTROL_RULES } from "@arena/shared";
-import { campOf } from "./gameAppearances";
+import type { CastFrame, EffectFrame, GroupMemberFrame, LoadingFrame, MatchFrame, RoundFrame, SelfFrame, TargetFrame, TeammateFrame } from "../store";
 import type { MatchStateView } from "./matchState";
 import type { PlayerView, PlayerVisual } from "./PlayerVisual";
 
@@ -78,21 +76,14 @@ function memberFrame(self: PlayerVisual, p: PlayerVisual, target: PlayerVisual |
   };
 }
 
-// respawnIn : secondes avant son retour, s'il est mort (contrôle de zones).
 // playerOf: the player of that id (best player of a 3v3 round).
-export function buildMatchFrame(state: MatchStateView, myTeam: number, respawnIn = 0, playerOf?: PlayerOf): MatchFrame {
+export function buildMatchFrame(state: MatchStateView, myTeam: number, playerOf?: PlayerOf): MatchFrame {
   return {
     phase: state.phase,
     timeLeft: Math.ceil(state.phaseTimeLeft),
-    playerCount: state.playerCount,
-    matchSize: state.matchSize,
     team: myTeam,
-    alliesAlive: myTeam === 0 ? state.alive0 : state.alive1,
-    enemiesAlive: myTeam === 0 ? state.alive1 : state.alive0,
-    teamSize: state.teamSize,
-    camp: campOf(myTeam, state.campSwap),
+    camp: myTeam,
     winner: state.winner,
-    ...(state.zones?.length && { control: buildControlFrame(state, campOf(myTeam, state.campSwap), respawnIn) }),
     humans: [state.humans0 ?? 0, state.humans1 ?? 0],
     ...(state.round ? { round: buildRoundFrame(state, myTeam, playerOf) } : {}),
   };
@@ -114,41 +105,6 @@ function buildRoundFrame(state: MatchStateView, myTeam: number, playerOf?: Playe
   };
 }
 
-// Nom de la finale d'après les camps qui réapparaissent encore (un bit par camp, 0 : l'Aube) : celui qui a atteint le
-// seuil continue de réapparaître (Daybreak pour l'Aube, Nightfall pour le Crépuscule) ; plus personne : Eclipse.
-export function finalPhase(respawning: number): FinalPhase {
-  if (respawning & 1) return "daybreak";
-  if (respawning & 2) return "nightfall";
-  return "eclipse";
-}
-
-// Zones et ressources vues par son camp. La progression est arrondie au vingtième : le HUD ne se redessine pas à chaque
-// mise à jour du serveur.
-export function buildControlFrame(state: MatchStateView, myCamp: number, respawnIn = 0): ControlFrame {
-  const side = (camp: number) => (camp === -1 ? null : camp === myCamp ? ("ally" as const) : ("enemy" as const));
-  const zones = Array.from(state.zones ?? [], (zone) => ({
-    owner: side(zone.owner),
-    capturer: side(zone.capturer),
-    progress: Math.round(zone.progress * 20) / 20,
-    contested: zone.contested,
-  }));
-  const resources = [state.resources0 ?? 0, state.resources1 ?? 0];
-  const respawning = state.respawning ?? 3;
-  return {
-    zones,
-    mine: resources[myCamp] ?? 0,
-    theirs: resources[1 - myCamp] ?? 0,
-    threshold: CONTROL_RULES.victoryThreshold,
-    myCamp,
-    final: !!state.final,
-    finalPhase: state.final ? finalPhase(respawning) : null,
-    timeLeft: Math.ceil(state.matchTimeLeft ?? 0),
-    respawnIn,
-    canRespawn: (respawning & (1 << myCamp)) !== 0,
-    shrinkRadius: Math.round(state.shrinkRadius ?? 0),
-  };
-}
-
 // Le serveur ne nous envoie que nos coéquipiers pendant le choix des classes.
 export function buildTeammates(self: PlayerVisual, players: Iterable<PlayerVisual>): TeammateFrame[] {
   return (
@@ -160,7 +116,6 @@ export function buildTeammates(self: PlayerVisual, players: Iterable<PlayerVisua
         classId: p.state.classId,
         isSelf: p === self,
         isBot: p.state.isBot,
-        leader: p.state.leader,
         ready: !!p.state.ready,
       }))
       // Soi-même, puis les autres joueurs, puis les bots.

@@ -87,8 +87,6 @@ export class GameAudio {
   private tracked = new Map<string, Tracked>();
   private heartbeatTimer = 0;
   private lastPhase: MatchPhase | null = null;
-  // The retro horn at the start of the fight (off in the 3v3 arena: its rounds have their own, see ArenaAudio).
-  fightStartSound = true;
   private lastCountdown = -1;
   private timers = new Set<ReturnType<typeof setTimeout>>();
 
@@ -182,16 +180,6 @@ export class GameAudio {
     }
   }
 
-  // The Kraken dies: its yell, heard by everyone wherever they are (like its announcement).
-  onBossSlain() {
-    void audio.playTrack(this.pick("krakenDeath"), { priority: true });
-  }
-
-  // The local player picks up a sun or a moon.
-  onPickup() {
-    void audio.playTrack(this.pick("pickup"), { priority: true });
-  }
-
   // One sound of a CATALOG_SOUNDS list, at random, never twice in a row.
   private pick(kind: keyof typeof CATALOG_SOUNDS): string {
     const list = CATALOG_SOUNDS[kind];
@@ -248,7 +236,7 @@ export class GameAudio {
   }
 
   // Sol sous les pieds (peinture de la carte, voir MapStage.groundKind), donné par le jeu une fois la carte chargée.
-  groundAt: (x: number, z: number) => "stone" | "dirt" | "water" | "grass" = () => "grass";
+  groundAt: (x: number, z: number) => "stone" | "dirt" | "grass" = () => "grass";
 
   // Un bruit de pas à chaque foulée parcourue, selon le sol : pavés, herbe, ou terre des chemins.
   private footsteps(player: PlayerVisual, isSelf: boolean, dt: number) {
@@ -265,9 +253,7 @@ export class GameAudio {
     if (tracked.stride < stride) return;
     tracked.stride = 0;
     if (!isSelf && this.distanceToListener(player.root.position) > STEP_RANGE) return;
-    // Dans l'eau : son propre pas est un clapotis joué par la carte (MapStage.updateWading) ; ceux des autres, la terre.
     const kind = this.groundAt(x, z);
-    if (kind === "water" && isSelf) return;
     const sound: SoundName = kind === "stone" ? STEP_SOUNDS.stone : kind === "grass" ? STEP_SOUNDS.grass : STEP_SOUNDS.dirt;
     this.playAt(sound, player.root.position, isSelf ? STEP_VOLUME_SELF : STEP_VOLUME_OTHERS);
   }
@@ -308,7 +294,7 @@ export class GameAudio {
     this.playAt(voice.healed, target.root.position, VOICE_VOLUME * HEALED_VOLUME);
   }
 
-  // Compte à rebours des 3 dernières secondes de préparation, début du combat, victoire ou défaite.
+  // Compte à rebours des 3 dernières secondes de préparation, victoire ou défaite.
   private updatePhase(self: PlayerVisual | undefined, phase: MatchPhase, timeLeft: number, winner: number) {
     if (phase === "preparation") {
       const second = Math.ceil(timeLeft);
@@ -316,7 +302,6 @@ export class GameAudio {
       this.lastCountdown = second;
     }
     if (phase !== this.lastPhase) {
-      if (phase === "fighting" && this.lastPhase === "preparation" && this.fightStartSound) audio.play(ALERTS.fightStart, { priority: true });
       // End of the match: the sounds of the fight stop, but not the blow that ends it (it lands a moment later, see
       // HIT_DELAY), then the jingle.
       if (phase === "ended") audio.stopSounds(END_KEEP);

@@ -20,20 +20,9 @@ const IS_WEBKIT =
 // y sont réduits.
 export const LOW_POWER = IS_TOUCH || IS_WEBKIT;
 
-const HUD_REFERENCE_HEIGHT = 720;
-const HUD_MIN_SCALE = 0.55;
-
 export function setupTouchDevice() {
   if (!IS_TOUCH) return;
   document.documentElement.classList.add("touch");
-  // Interface en partie réduite selon la hauteur de l'écran : pensée pour un PC (environ 720 px de haut et plus), elle
-  // déborderait d'un téléphone en paysage (330 à 430 px). En attendant une mise en page propre au téléphone.
-  const scaleHud = () => {
-    const scale = Math.max(HUD_MIN_SCALE, Math.min(1, window.innerHeight / HUD_REFERENCE_HEIGHT));
-    document.documentElement.style.setProperty("--hud-scale", scale.toFixed(3));
-  };
-  scaleHud();
-  window.addEventListener("resize", scaleHud);
   // Safari (iPhone, iPad) ignore user-scalable=no : on bloque le zoom à deux doigts nous-mêmes.
   const block = (event: Event) => event.preventDefault();
   document.addEventListener("gesturestart", block);

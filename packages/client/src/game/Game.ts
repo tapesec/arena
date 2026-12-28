@@ -1,4 +1,3 @@
-import { krakenPicture } from "../pictures";
 import { ZONE_DAMAGE_ID, strikeOf } from "../hud/killMove";
 import { addBlow, noWounds } from "./wounds";
 import "@babylonjs/core/Culling/ray"; // Effet de bord : active scene.pick() pour le ciblage au clic.
@@ -38,10 +37,8 @@ import {
   inputToDirection,
   rightOf,
   NO_INPUT,
-  campOfTeam, startZoneOf,
+  startZoneOf,
   confineToZone,
-  isIncapacitated,
-  type ClassId,
   type AbilityUsedEvent,
   type CombatEvent,
   type CooldownEvent,
@@ -52,12 +49,6 @@ import {
   type MatchSummary,
   type MatchPhase,
   type MoveInput,
-  ORDERS,
-  orderAvailable,
-  ordersFor,
-  type BotReplyMessage,
-  type OrderSituation,
-  type OrderId,
   SKIRMISH,
   SKIRMISH_CLASSES,
   keepOutOfPen,
@@ -67,8 +58,7 @@ import {
   type WallLine,
   type XpEvent,
 } from "@arena/shared";
-import { ARENA_BOSS, ARENA_MAP, BOSS_ID, CONTROL_RULES, moveWaypoints, normalizeControl, ROUND_RUNNING, startFacingOf, TRAINING_KEYS_DONE_MESSAGE, TRAINING_WAYPOINT_MESSAGE, type BossIntroEvent, type BossSlainEvent, type SpoutEvent } from "@arena/shared";
-import { ControlVisuals } from "./controlVisuals";
+import { ROUND_RUNNING } from "@arena/shared";
 import { playedClass, useHudStore } from "../store";
 import { CameraController } from "./CameraController";
 import { REDUCED_MOTION, WorldOverlay, type StatusIndicator, type TargetMark } from "./WorldOverlay";
@@ -78,39 +68,17 @@ import {
   buildFoes,
   buildGroup,
   buildLoading,
-  buildControlFrame,
   buildMatchFrame,
   buildSelfFrame,
   buildTargetFrame,
   buildTeammates,
-  finalPhase,
 } from "./hudFrames";
 import { PerfBench } from "./perfBench";
-import { BossIntro } from "./bossIntro";
-import { KrakenSpouts } from "./krakenSpout";
-import { CATALOG_SOUNDS, FINAL_STINGER_VOLUMES, FINAL_STINGERS, KRAKEN_SOUND_VOLUMES, KRAKEN_SOUNDS, MUSIC, PING_GAP, PING_REPEAT } from "./commonSounds";
 import { audio } from "../audio/AudioManager";
 import { Shadows } from "./shadows";
 import type { ArenaKit } from "./arenaKit";
 import { gameSounds } from "./gameSounds";
 import type { MapStage } from "../mapStage";
-import { BANK } from "../bankLighting";
-import { StartMarkers } from "./startMarkers";
-import { CampFlag } from "./campFlag";
-import {
-  TRAINING_CAPTURE_RADIUS,
-  TRAINING_END_MESSAGE,
-  TRAINING_NEXT_MESSAGE,
-  TRAINING_ORDERS,
-  TRAINING_STELE,
-  TRAINING_STEP_MESSAGE,
-  TRAINING_STEPS,
-  trainingAbilities,
-  trainingDusk,
-  trainingStele,
-  type TrainingStepId,
-} from "@arena/shared";
-import { FogOfWar, type FogWatcher } from "./FogOfWar";
 import { SpellEffects } from "./SpellEffects";
 import { IceWallFx } from "./iceWallFx";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
@@ -129,8 +97,6 @@ import { keyBindings } from "../keyBindings";
 import { KeyboardInput, type KeyAction } from "./KeyboardInput";
 import { TouchJoystick, type StickVector } from "./TouchJoystick";
 import { IS_TOUCH } from "../touch";
-import { flyToScore } from "../hud/resourceFlight";
-import { OrderWheel } from "./OrderWheel";
 import { DOT_STRENGTH, HitGlow, hitDirection, hitStrength } from "./HitGlow";
 import { TargetPointer, edgePoint } from "./TargetPointer";
 import {
@@ -147,15 +113,12 @@ import { CharacterAssets } from "./characterAssets";
 import { LoadingTracker } from "./loading";
 import { prefetchFromLobby, stopArenaPrefetch } from "./arenaPrefetch";
 import { lobbyReady, waitForLobby } from "./lobbyPriority";
-import { prefetchArenaDecor } from "./arenaPrefetch";
-import { TrainingWaypoints } from "./trainingWaypoints";
 import { MovementPredictor, VelocityTracker } from "./prediction";
 import { PlayerVisual, type PlayerView } from "./PlayerVisual";
-import { preloadKraken } from "./bossModel";
 import { holdBackgroundDownloads } from "./loadGate";
 import { RenderScale } from "./renderScale";
 
-// Tab presses closer than this (ms) go on down the list of enemies instead of starting again from the nearest (3v3).
+// Tab presses closer than this (ms) go on down the list of enemies instead of starting again from the nearest.
 const TAB_CHAIN_MS = 1500;
 
 // Distance au bord de l'écran de la flèche vers une cible hors champ, au doigt (48 px à la souris, voir TargetPointer).
@@ -195,8 +158,6 @@ const PING_INTERVAL_MS = 2000;
 const PERF_REPORT_MS = 30_000;
 // Attente maximale de l'écran de choix avant de lancer le préchargement du jeu (voir lobbyPriority).
 const LOBBY_PRIORITY_MAX_MS = 10_000;
-// Camera facing of a match: towards +z, the top of the minimap (see Minimap, z up).
-const NORTH_UP = 0;
 // 3v3 arena: the camera looks across the arena, from one long side to the other (the pens are at the two ends).
 const SIDE_VIEW = Math.PI / 2;
 // How far from the centre the camera follows a character towards a pen (meters, see keepArenaInView).
@@ -207,19 +168,7 @@ const GATE_SHOT = { beta: 1.32, radius: 17, height: 2.2 };
 const GATE_SHOT_RETURN = 1.1;
 // 3v3 format: the classes one can play are the only characters the loading screen waits for.
 const SKIRMISH_FIRST_CLASSES: ReadonlySet<string> = new Set(SKIRMISH_CLASSES);
-// Share of the reach gap (CameraController.reachGap) the north camp's view moves south: 1 would mirror the south camp.
-const NORTH_CAMP_SHIFT = 0.5;
-// Préchargement de l'arène pendant le choix de classe (décidé le 2026-11-25) : il faisait saccader les personnages du
-// lobby pendant 8 s. Il part ARENA_AFTER_CHOICE_MS après le choix (le geste du personnage a le temps de se jouer), au
-// plus tard quand il reste ARENA_LATEST_SECONDS au compte à rebours, et tout de suite si la partie démarre plus tôt.
-// Il lui faut une dizaine de secondes.
-// Since the 10 s solo lobby (2026-12-10), the countdown starts below ARENA_LATEST_SECONDS: preloading then starts right
-// after the lobby screen loads, unless the player picks a class first. The loading phase (up to 60 s) leaves it time.
-const ARENA_AFTER_CHOICE_MS = 2000;
-// Tutorial: classes of the characters on the ground at the first step (the player's Guardian and Brakk, the Blade he
-// fights). The others (class changes, wounded ally, bots) come minutes later: they load behind the game.
-const TRAINING_FIRST_CLASSES: ReadonlySet<string> = new Set([TRAINING_STEPS[0].classId, "lame"]);
-const ARENA_LATEST_SECONDS = 8;
+// How often the wait for the end of the lobby looks again (ms, see arenaTurn).
 const ARENA_CHECK_MS = 250;
 
 // Quand la caméra tourne pendant un déplacement, on renvoie la direction au plus 20 fois par seconde.
@@ -228,8 +177,6 @@ const YAW_RESEND_THRESHOLD = 0.02;
 
 // En développement, ?lag=150 dans l'adresse retarde l'envoi des déplacements (en ms) : simule un joueur éloigné pour
 // essayer la prédiction.
-// ?bots : intentions des bots au-dessus de leur tête (le serveur ne les envoie qu'en développement).
-const SHOW_BOT_INTENTS = new URLSearchParams(location.search).has("bots");
 const DEV_INPUT_LAG = import.meta.env.DEV ? Number(new URLSearchParams(location.search).get("lag")) || 0 : 0;
 
 // Contour des personnages survolés à la souris : rouge pour un ennemi, bleu pour un allié (comme leurs pseudos).
@@ -263,42 +210,28 @@ const FRAMING_FADE = 6;
 // Vitesse de la caméra libre en mode spectateur, en mètres par seconde.
 const SPECTATOR_SPEED = 18;
 // Development-only filming mode ("?tournage", for trailers): the camera is free from the start and follows the action
-// by itself (the densest fight, or the Kraken while someone fights it); the player's character stays idle at spawn.
+// by itself (the densest fight); the player's character stays idle at spawn.
 // Record the canvas only: the HUD and the name labels are HTML, so they stay out of the footage.
 const FILMING = import.meta.env.DEV && typeof location !== "undefined" && new URLSearchParams(location.search).has("tournage");
-// "?tournage=aube" or "?tournage=crepuscule": only the fights on that bank are filmed.
-const FILMING_BANK = FILMING ? ({ aube: BANK.aube, crepuscule: BANK.crepuscule } as Record<string, number>)[new URLSearchParams(location.search).get("tournage") ?? ""] : undefined;
 // Filming: how often the followed point is chosen again (s), radius of a fight (m), how fast the camera catches up.
 const FILMING_PICK_EVERY = 3;
 const FILMING_FIGHT_RADIUS = 15;
 const FILMING_EASE = 1.2;
-// Filming: camera distance (m; 37.4 in play), slow sweep around the action (radians, period in s), and at most this
-// long on the Kraken before going back to the players' fights for FILMING_BOSS_REST seconds.
+// Filming: camera distance (m; 37.4 in play), slow sweep around the action (radians, period in s).
 const FILMING_RADIUS = 21;
 const FILMING_SWEEP = 0.35;
 const FILMING_SWEEP_PERIOD = 24;
-const FILMING_BOSS_MAX = 15;
-const FILMING_BOSS_REST = 30;
 
 // Identifiant donné par le serveur aux coups d'auto-attaque dans les événements de combat.
 const AUTO_ATTACK_ID = "auto";
-// Musique du Kraken : il attaque à moins de sa portée d'aggro + BOSS_MUSIC_MARGIN m de nous.
-const BOSS_MUSIC_MARGIN = 10;
-// Portée d'aggro du Kraken sur la carte (m).
-const BOSS_RANGE = ARENA_BOSS.range;
-// Pied du drapeau de l'Aube de l'arène d'entraînement : au nord, entre les mannequins et la palissade.
-const TRAINING_FLAG = { x: 0, z: 17.6 };
-// Elle s'arrête quand on est mort, ou à plus de sa portée + BOSS_MUSIC_LEAVE m pendant BOSS_MUSIC_LEAVE_SECONDS s.
-const BOSS_MUSIC_LEAVE = 20;
-const BOSS_MUSIC_LEAVE_SECONDS = 3;
 // Issues possibles d'un coup d'auto-attaque (le coup est porté, qu'il touche ou non).
 const SWING_EVENTS = new Set<CombatEvent["kind"]>(["damage", "blocked", "parried", "evaded", "absorbed", "intercepted", "missed"]);
 // Point visé pour savoir si une maison cache le joueur : le milieu de son corps.
 // Au-delà de ces dégâts (ou sur un critique), la réaction est plus marquée.
 const HEAVY_HIT = 200;
 
-// Distance au point regardé (m) au-delà de laquelle le sillage des autres personnages n'est plus dessiné.
-const WADE_RANGE = 45;
+// Distance au point regardé (m) au-delà de laquelle le sable soulevé par les autres personnages n'est plus dessiné.
+const STEPS_RANGE = 45;
 // Light of a cast in progress (see updateSpellLight): height above the feet, reach (m), strength.
 const CAST_LIGHT = { height: 1.3, radius: 3.5, intensity: 0.7 };
 // Hauteur du point visé sur le personnage pour savoir si un bâtiment le cache.
@@ -324,32 +257,18 @@ export class Game {
   private spellLighting: SpellLighting;
   // Sand kicked up on the arena's sand: steps, the Charge, sudden stops (see SandDust).
   private sandDust: SandDust;
-  // Sounds of the 3v3 rounds (stinger of one's camp, war drums, horns); null elsewhere.
-  private arenaAudio: ArenaAudio | null = null;
+  // Sounds of the 3v3 rounds (stinger of one's camp, war drums, horns).
+  private arenaAudio = new ArenaAudio();
   private spellLights: SpellLight[] = [];
-  // La carte de l'éditeur (arene.json), affichée comme dans l'éditeur, en lecture seule.
+  // La carte de l'éditeur (arene3v3.json), affichée comme dans l'éditeur, en lecture seule.
   private mapStage: MapStage | null = null;
-  // Repères des zones de départ (anneau, bannières) jusqu'au début du combat.
-  private startMarkers: StartMarkers | null = null;
-  // Contrôle de zones : stèles, drapeaux, cercles de prise, soleils et lunes au sol ; camps des zones déjà appliqués à
-  // la végétation et à la lumière de la carte.
-  private controlVisuals: ControlVisuals | null = null;
-  // Tutoriel : le drapeau de l'Aube, planté derrière les mannequins de l'arène d'entraînement.
-  private trainingFlag: CampFlag | null = null;
-  // Tutorial, move step: the circles to walk into (see TrainingWaypoints) and where they are.
-  private trainingWaypoints: TrainingWaypoints | null = null;
-  private waypointSpots: { x: number; z: number }[] = [];
-  private zoneSceneryKey = ",,";
-  private minimapKey = "";
   private mapAudioStarted = false;
   private shadows: Shadows | null = null;
-  private fog: FogOfWar;
   private gameAudio: GameAudio;
   private keyboard: KeyboardInput;
   // Écrans tactiles : joystick flottant à gauche (voir TouchJoystick) ; sa direction, dans le repère de l'écran.
   private joystick: TouchJoystick | null = null;
   private stick: StickVector | null = null;
-  private orderWheel: OrderWheel;
   // Dernières touches de déplacement et orientation de caméra envoyées au serveur.
   private moveKeys: MoveInput = NO_INPUT;
   private sentYaw = 0;
@@ -381,8 +300,6 @@ export class Game {
   private framingOffset = new Vector3();
   private lastHudRefresh = 0;
   private lastHiddenRender = 0;
-  // Premier clic sur une classe de l'écran de choix (le serveur attribue d'office la première à l'arrivée).
-  private classChosenAt: number | null = null;
   private lastHudSnapshot = "";
   // Chargement du jeu, suivi pour l'écran de chargement ; dernier pourcentage envoyé au serveur.
   private loading: LoadingTracker;
@@ -402,25 +319,7 @@ export class Game {
   // Instant d'envoi de la mesure en cours (null si elle a répondu) ; jeu arrêté (réponses ignorées).
   private pingSentAt: number | null = null;
   private disposed = false;
-  // Arrivée du Kraken en cours (voir bossIntro.ts).
-  private bossIntro: BossIntro | null = null;
-  // Colonnes d'eau du Fracas des abysses (voir krakenSpout.ts).
-  private spouts = new KrakenSpouts({
-    surface: (x, z) => this.mapStage?.surfaceAt(x, z) ?? terrainHeight(x, z),
-    emit: (name, x, y, z, count, scale) => this.mapStage?.emitWater(name, x, y, z, count, scale),
-  });
   private perfBench: PerfBench | null = null;
-  // Finale dont la musique a été lancée (camps qui réapparaissent encore, -1 : pas de finale ; undefined : pas encore vu
-  // le combat), et musique de la finale déjà lancée.
-  private finalAudioKey: number | undefined;
-  private finalMusicStarted = false;
-  // Musique du combat contre le Kraken en cours (de l'engagement à sa mort ou son retour au fond).
-  private bossMusic = false;
-  private bossAwayTime = 0;
-  // Son d'annonce de la finale en cours : sa musique ne partira qu'après lui.
-  private finalStingerPending = false;
-  // Remous de son arrivée en train de jouer (coupés quand la caméra revient).
-  private stirSound: { stop(): void } | null = null;
   // Personnage survolé par la souris (contour), et souris au-dessus du canvas.
   private hoveredId: string | null = null;
   private hoveredColor: Color3 | null = null;
@@ -435,12 +334,6 @@ export class Game {
     private kit: ArenaKit,
     overlayElement: HTMLElement,
     private room: Room,
-    // Tutoriel, sur l'arène d'entraînement : ni contrôle de zones, ni Kraken, ni brouillard de guerre (le joueur et le PNJ
-    // sont seuls, le serveur montre tout).
-    private training = false,
-    // 3v3 format, in the gladiator arena (see server/src/SkirmishRoom.ts): rounds to the death, no zone control, no
-    // Kraken, no fog of war (everyone sees everyone), no orders to the bots.
-    private skirmish = false,
   ) {
     const canvas = (this.canvas = kit.canvas);
     this.engine = kit.engine;
@@ -453,8 +346,6 @@ export class Game {
     });
     this.scene = kit.scene;
     this.renderScale.attachScene(this.scene);
-    // Illustration de l'encadré d'arrivée du Kraken : chargée d'avance (l'encadré ne dure que quelques secondes).
-    new Image().src = krakenPicture();
     // Banc de mesure des performances (?bench) : résultats envoyés au serveur pour la télémétrie.
     if (new URLSearchParams(location.search).has("bench")) {
       this.perfBench = new PerfBench(this.engine, this.scene, canvas, (results) => this.room.send("bench", { results }));
@@ -468,7 +359,7 @@ export class Game {
     this.overlay = new WorldOverlay(overlayElement, this.projector);
     this.targetPointer = new TargetPointer(overlayElement);
     this.hitGlow = new HitGlow(overlayElement);
-    // Marques des sorts posées sur le sol, ou sur l'eau qui le recouvre.
+    // Marques des sorts posées sur le sol.
     this.spellEffects = new SpellEffects(this.scene, (x, z) => this.mapStage?.surfaceAt(x, z) ?? terrainHeight(x, z));
     this.iceWalls = new IceWallFx(this.scene, this.spellEffects.bolts, this.spellEffects.fxMarks);
     this.spellLighting = kit.spellLighting;
@@ -483,10 +374,10 @@ export class Game {
     // compte dans le chargement : la barre n'atteint pas 100 % avant que le reste soit lancé (le serveur croirait sinon
     // que le joueur a fini).
     const lobbyFirst = waitForLobby(LOBBY_PRIORITY_MAX_MS).then(async () => {
-      if (this.skirmish && !this.disposed && this.matchState.phase === "classSelect") void prefetchFromLobby();
+      if (!this.disposed && this.matchState.phase === "classSelect") void prefetchFromLobby();
       await this.arenaTurn();
       // (A game already left must not stop the download of the home screen, or of the next lobby.)
-      if (this.skirmish && !this.disposed) stopArenaPrefetch();
+      if (!this.disposed) stopArenaPrefetch();
     });
     this.characterAssets = kit.assets;
     this.characterAssets.gate = lobbyFirst;
@@ -497,23 +388,11 @@ export class Game {
         // Chaque lancement à part : une erreur dans l'un ne doit pas empêcher de déclarer les suivants (la barre
         // atteindrait sinon 100 % sans eux).
         const launches = [
-          // Tutorial: only the characters there from the first step are waited for (see TRAINING_FIRST_CLASSES).
-          () => this.characterAssets.preload(track, this.training ? TRAINING_FIRST_CLASSES : this.skirmish ? SKIRMISH_FIRST_CLASSES : undefined),
-          // With the replaced common sounds (elimination announcement…), so they play on time the first time. The
-          // tutorial has no Kraken: neither its sounds nor its music.
-          () =>
-            audio.preloadGame(
-              gameSounds(this.skirmish ? ARENA_SOUND_RECIPES : []),
-              [],
-              track,
-            ),
-          // La carte : sol peint, décors (même géométrie que celle du serveur), rivière, couronne.
+          () => this.characterAssets.preload(track, SKIRMISH_FIRST_CLASSES),
+          // With the replaced common sounds (elimination announcement…), so they play on time the first time.
+          () => audio.preloadGame(gameSounds(ARENA_SOUND_RECIPES), [], track),
+          // La carte : sol, décors (même géométrie que celle du serveur).
           () => void track(this.loadMap(), 30),
-          () => void track(this.controlVisuals?.load() ?? Promise.resolve(), 3),
-          // The Kraken's model is ready when it rises (taken over by BossModel). It stays in the loading screen: parsed
-          // behind the game, it froze the first seconds of the match for half a second (Safari, 2026-12-13), for
-          // 0.4 MB saved. Its sounds and its music wait (see loadLater).
-          () => void track(this.training || this.skirmish ? Promise.resolve() : preloadKraken(this.scene), 10),
         ];
         for (const launch of launches) {
           try {
@@ -524,14 +403,12 @@ export class Game {
         }
       }),
     );
-    this.fog = new FogOfWar(this.scene);
     this.gameAudio = new GameAudio(this.camera, this.room.sessionId);
-    this.gameAudio.fightStartSound = !this.skirmish;
-    this.arenaAudio = this.skirmish ? new ArenaAudio() : null;
     // Les pistes de sons des compétences réglées passent par l'audio du jeu (spatialisé).
     this.spellEffects.scenery.sounds = this.gameAudio.sink;
 
-    this.createEnvironment();
+    this.shadows = this.kit.shadows;
+    this.mapStage = this.kit.stage;
     this.createTargetMarker();
     this.bindState();
     this.bindMessages();
@@ -566,24 +443,16 @@ export class Game {
     this.scene.doNotHandleCursors = true;
     canvas.addEventListener("pointerenter", this.handlePointerEnter);
     canvas.addEventListener("pointerleave", this.handlePointerLeave);
-    this.orderWheel = new OrderWheel(canvas, () => this.orderWheelItems(), (order) => this.giveOrder(order));
 
     // Commandes accessibles depuis l'interface React (choix de classe, lancement anticipé).
     useHudStore.getState().setActions({
-      selectClass: (classId) => {
-        this.classChosenAt ??= performance.now();
-        this.room.send("selectClass", { classId });
-      },
+      selectClass: (classId) => this.room.send("selectClass", { classId }),
       selectTeam: (team) => this.room.send("selectTeam", { team }),
       setReady: (ready) => this.room.send("ready", { ready }),
       setSkill: (skill) => this.room.send("skill", { skill }),
       forceStart: () => this.room.send("forceStart"),
-      setBotClass: (botId, classId) => this.room.send("setBotClass", { botId, classId }),
       selectTarget: (playerId) => this.setTarget(playerId),
       selectSelf: () => this.setTarget(this.room.sessionId),
-      trainingNext: () => this.room.send(TRAINING_NEXT_MESSAGE),
-      trainingKeysDone: () => this.room.send(TRAINING_KEYS_DONE_MESSAGE),
-      trainingEnd: (reason) => this.room.send(TRAINING_END_MESSAGE, { reason }),
       castAbility: (abilityId) => this.castAbility(abilityId),
       aimStart: (abilityId) => this.startAim(abilityId, true),
       aimDrag: (dx, dy) => {
@@ -597,12 +466,11 @@ export class Game {
       toggleAttack: () => this.handleAction("toggleAttack"),
       nextTarget: () => this.handleAction("nextTarget"),
       clearTarget: () => this.handleAction("clearTarget"),
-      openOrderWheel: (pointerId, x, y) => this.orderWheel.openTouch(pointerId, x, y),
     });
 
     // En développement : scène et joueurs accessibles depuis la console du navigateur.
     if (import.meta.env.DEV) {
-      Object.assign(window, { scene: this.scene, players: this.players, characterAssets: this.characterAssets, mapStage: () => this.mapStage, controlVisuals: () => this.controlVisuals, audio, spellEffects: this.spellEffects });
+      Object.assign(window, { scene: this.scene, players: this.players, characterAssets: this.characterAssets, mapStage: () => this.mapStage, audio, spellEffects: this.spellEffects });
     }
 
     this.measurePing();
@@ -618,8 +486,6 @@ export class Game {
     document.removeEventListener("visibilitychange", this.onVisibility);
     this.disposed = true;
     this.releaseBackgroundDownloads();
-    this.stirSound?.stop();
-    document.documentElement.classList.remove("final-pause");
     this.perfBench?.dispose();
     this.targetPointer.dispose();
     this.hitGlow.dispose();
@@ -631,20 +497,14 @@ export class Game {
     this.canvas.removeEventListener("pointerleave", this.handlePointerLeave);
     this.keyboard.dispose();
     this.joystick?.dispose();
-    this.orderWheel.dispose();
     this.camera.dispose();
     this.overlay.dispose();
     this.projector.dispose();
     this.iceWalls.dispose();
     this.spellEffects.dispose();
     this.sandDust.dispose();
-    this.fog.dispose();
-    this.startMarkers?.dispose();
-    this.controlVisuals?.dispose();
-    this.trainingFlag?.dispose();
-    this.trainingWaypoints?.dispose();
     this.gameAudio.dispose();
-    this.arenaAudio?.dispose();
+    this.arenaAudio.dispose();
     this.sendPerf();
     this.room.leave();
     this.renderScale.dispose();
@@ -681,26 +541,13 @@ export class Game {
   }
 
   // Once the loading screen has all it waits for: what the game only needs later downloads in the background (it was
-  // kept out of the loading screen, see loadGate.ts). The Kraken rises minutes into the match: its sounds and its
-  // music (decoded off the main thread); the tutorial has no Kraken, but characters that join at later steps.
+  // kept out of the loading screen, see loadGate.ts).
   private loadedLater = false;
   private loadLater() {
     if (this.loadedLater || this.disposed) return;
     this.loadedLater = true;
     this.kit.releaseModels();
     this.releaseBackgroundDownloads();
-    // A failed download is not an error here: the sound or the music is asked for again when it plays.
-    const quiet = <T>(task: Promise<T>) => {
-      task.catch(() => undefined);
-      return task;
-    };
-    if (this.training) {
-      void this.characterAssets.preloadRest();
-      return;
-    }
-    // No Kraken in the 3v3 arena.
-    if (this.skirmish) return;
-    audio.preloadGame(new Set([...Object.values(KRAKEN_SOUNDS), ...CATALOG_SOUNDS.krakenDeath]), [MUSIC.kraken], quiet, false);
   }
 
   // Envoie l'avancement du chargement au serveur, à chaque point de pourcentage gagné.
@@ -717,8 +564,6 @@ export class Game {
     // Tant que le jeu charge (écran de chargement), le joueur ne voit pas son personnage : pas de commandes.
     if (this.loading.progress < 1) return;
     const input = this.moveInput();
-    // Tutorial, move step: the first move hides the key and thumb hints.
-    if (this.training && input.up && !useHudStore.getState().trainingMoved) useHudStore.getState().setTrainingMoved(true);
     this.sentInput = input;
     this.sentYaw = input.yaw ?? this.camera.yaw;
     this.lastMoveSent = performance.now();
@@ -751,7 +596,7 @@ export class Game {
   // 3v3 format, during the shot on the gates (and the glide back), the controls keep the game view's directions.
   private moveDirection(): { x: number; z: number } {
     const stick = this.stick;
-    const yaw = this.skirmish && this.gateShot > 0 ? SIDE_VIEW : this.camera.yaw;
+    const yaw = this.gateShot > 0 ? SIDE_VIEW : this.camera.yaw;
     if (!stick) return inputToDirection({ ...this.moveKeys, yaw });
     const f = forwardOf(yaw);
     const r = rightOf(yaw);
@@ -768,58 +613,6 @@ export class Game {
     const yaw = next.yaw ?? this.sentYaw;
     const turned = Math.abs(Math.atan2(Math.sin(yaw - this.sentYaw), Math.cos(yaw - this.sentYaw)));
     if (next.steer && turned > YAW_RESEND_THRESHOLD && performance.now() - this.lastMoveSent > YAW_RESEND_MS) this.sendMove();
-  }
-
-  // Tutoriel, étapes pickup et capture : la flèche de la bulle vise le soleil posé au sol, ou la stèle. Sa position à l'écran passe par deux
-  // variables CSS, posées à chaque image sans redessiner la bulle (comme WorldOverlay) ; le store ne sait que si elle
-  // est à montrer.
-  private aimTrainingArrow(step: TrainingStepId) {
-    const hud = useHudStore.getState();
-    // Le soleil à ramasser, ou la stèle à prendre (la flèche au-dessus de son sommet).
-    const point = step === "pickup" ? this.matchState.pickups?.values().next().value : step === "capture" ? TRAINING_STELE : undefined;
-    const lift = step === "capture" ? 3.5 : 1.5;
-    const screen = point ? this.projector.project(point.x, terrainHeight(point.x, point.z) + lift, point.z) : null;
-    const aim = !!screen?.visible;
-    if (screen && aim) {
-      const style = document.documentElement.style;
-      style.setProperty("--training-aim-x", `${Math.round(screen.x)}px`);
-      style.setProperty("--training-aim-y", `${Math.round(screen.y) - 8}px`);
-    }
-    if (hud.trainingAim !== aim) hud.setTrainingAim(aim);
-  }
-
-  // Tutoriel, partie « objectifs » : la stèle apparaît au centre de l'arène ; la nuit du Crépuscule tombe, et le jour
-  // revient tant que l'Aube tient la stèle.
-  private updateTrainingScene() {
-    const step = useHudStore.getState().trainingStep;
-    if (!step) return;
-    if (!this.controlVisuals && trainingStele(step)) {
-      this.controlVisuals = new ControlVisuals(
-        this.scene,
-        { cuts: [0.323, 0.61], steles: [TRAINING_STELE] },
-        this.spellEffects.particleFactory,
-        (x, z) => terrainHeight(x, z),
-        (meshes) => this.shadows?.cast(meshes),
-        TRAINING_CAPTURE_RADIUS,
-      );
-      void this.controlVisuals.load();
-    }
-    this.aimTrainingArrow(step);
-    const owner = this.matchState.zones?.[0]?.owner;
-    if (this.mapStage) this.mapStage.forcedNight = trainingDusk(step) && owner !== 0 ? 1 : null;
-  }
-
-  // Contrôle de zones : la végétation et la lumière de chaque zone suivent le camp qui la tient (voir
-  // MapStage.previewZones), mises à jour seulement quand une zone change de camp.
-  private updateZoneScenery() {
-    const zones = this.matchState.zones;
-    const stage = this.mapStage;
-    if (!zones || !stage) return;
-    const owners = Array.from(zones, (zone) => (zone.owner === 0 || zone.owner === 1 ? zone.owner : null));
-    const key = owners.join(",");
-    if (key === this.zoneSceneryKey) return;
-    this.zoneSceneryKey = key;
-    stage.previewZones(owners);
   }
 
   // 3v3 format: the gates of the pens follow the server, the cooldowns shown start afresh with each round, and the wall
@@ -857,17 +650,7 @@ export class Game {
     wall.scaling.set(radius, 1, radius);
   }
 
-  // Mort, son camp réapparaît encore (contrôle de zones) : il revient après respawnInterval secondes.
-  private get awaitingRespawn(): boolean {
-    const self = this.self;
-    const state = this.matchState;
-    if (!self || self.isAlive || !state.zones?.length) return false;
-    // Also the last wave of a camp wiped when the other reached the threshold.
-    if ((self.state.respawnIn ?? 0) > 0) return true;
-    return ((state.respawning ?? 0) & (1 << campOfTeam(self.state.team, state.campSwap))) !== 0;
-  }
-
-  // Mort pendant le combat : la caméra devient libre et le brouillard de guerre disparaît (côté serveur).
+  // Mort pendant le combat : la caméra devient libre.
   private get isSpectating(): boolean {
     const self = this.self;
     return !!self && (FILMING || (!self.isAlive && this.matchState.phase === "fighting"));
@@ -880,55 +663,35 @@ export class Game {
   private filmingStarted = false;
   // Camera heading when filming started: the sweep swings around it.
   private filmingAlpha = 0;
-  // Time spent on the Kraken in a row, and how long it stays off the menu.
-  private filmingOnBoss = 0;
-  private filmingBossRest = 0;
-
   private followAction(focus: Vector3, dt: number) {
     this.filmingTime += dt;
     if (!this.filmingStarted) {
       this.filmingStarted = true;
       // Hooks for the recording script run in the page: the game's sound effects, and the filming player's camp
-      // (0: Dawn, 1: Dusk) to know which bank's side the match put them on.
+      // (0: Dawn, 1: Dusk).
       (window as Window & { filming?: unknown }).filming = {
         sound: () => audio.filmingCapture(),
-        camp: () => (this.self ? campOfTeam(this.self.state.team, this.matchState.campSwap) : null),
+        camp: () => this.self?.state.team ?? null,
       };
       this.camera.camera.radius = FILMING_RADIUS;
       this.filmingAlpha = this.camera.camera.alpha;
     }
     this.camera.camera.alpha = this.filmingAlpha + Math.sin((this.filmingTime / FILMING_SWEEP_PERIOD) * Math.PI * 2) * FILMING_SWEEP;
-    this.filmingBossRest -= dt;
     this.filmingPickIn -= dt;
     if (!this.filmingGoal || this.filmingPickIn <= 0) {
       this.filmingPickIn = FILMING_PICK_EVERY;
-      const boss = this.players.get(BOSS_ID);
-      const alive = [...this.players.values()].filter((p) => p.isAlive && p !== boss && p !== this.self);
-      const busy = (p: PlayerVisual) => p.state.attacking || p.state.castAbility !== "";
-      const near = (a: Vector3, b: Vector3) => Math.hypot(a.x - b.x, a.z - b.z) <= FILMING_FIGHT_RADIUS * 2;
-      const onBoss = this.filmingBossRest <= 0 && boss?.isAlive && alive.some((p) => busy(p) && near(p.root.position, boss.root.position));
-      this.filmingOnBoss = onBoss ? this.filmingOnBoss + FILMING_PICK_EVERY : 0;
-      if (this.filmingOnBoss >= FILMING_BOSS_MAX) {
-        this.filmingOnBoss = 0;
-        this.filmingBossRest = FILMING_BOSS_REST;
+      const alive = [...this.players.values()].filter((p) => p.isAlive && p !== this.self);
+      const active = alive.filter((p) => p.state.attacking || p.state.castAbility !== "");
+      const pool = active.length ? active : alive;
+      let best: PlayerVisual[] = [];
+      for (const p of pool) {
+        const group = pool.filter((o) => Math.hypot(o.root.position.x - p.root.position.x, o.root.position.z - p.root.position.z) <= FILMING_FIGHT_RADIUS);
+        if (group.length > best.length) best = group;
       }
-      // Not on the pick that reaches the cap: the rest has just started.
-      if (onBoss && boss && this.filmingBossRest <= 0) {
-        this.filmingGoal = boss.root.position.clone();
-      } else {
-        const onBank = FILMING_BANK === undefined ? alive : alive.filter((p) => this.mapStage?.bankAtPosition(p.root.position.x, p.root.position.z) === FILMING_BANK);
-        const active = onBank.filter(busy);
-        const pool = active.length ? active : onBank.length ? onBank : alive;
-        let best: PlayerVisual[] = [];
-        for (const p of pool) {
-          const group = pool.filter((o) => Math.hypot(o.root.position.x - p.root.position.x, o.root.position.z - p.root.position.z) <= FILMING_FIGHT_RADIUS);
-          if (group.length > best.length) best = group;
-        }
-        if (best.length) {
-          const goal = new Vector3();
-          for (const p of best) goal.addInPlace(p.root.position);
-          this.filmingGoal = goal.scaleInPlace(1 / best.length);
-        }
+      if (best.length) {
+        const goal = new Vector3();
+        for (const p of best) goal.addInPlace(p.root.position);
+        this.filmingGoal = goal.scaleInPlace(1 / best.length);
       }
     }
     if (!this.filmingGoal) return;
@@ -937,102 +700,14 @@ export class Game {
     focus.z += (this.filmingGoal.z - focus.z) * ease;
   }
 
-  // Combat contre le Kraken (2026-12-08) : sa musique part quand on le frappe, ou qu'il attaque alors qu'on est à portée de
-  // ses tirs (nearby : vérifier la distance) ; elle remplace celle des rives (ou de la finale) jusqu'à sa mort, son
-  // retour au fond, notre mort, ou qu'on s'éloigne (voir updateBossMusic), puis la musique d'avant revient en fondu ;
-  // elle repart si on y retourne.
-  private engageBoss(nearby = false) {
-    if (this.bossMusic) return;
-    const self = this.self;
-    const boss = this.players.get(BOSS_ID);
-    if (!self?.isAlive || !boss?.isAlive) return;
-    // Il attaque : à moins de sa portée + BOSS_MUSIC_MARGIN ; on le frappe : à moins de la distance où elle s'arrête.
-    const distance = this.bossDistance(self, boss);
-    if (distance > BOSS_RANGE + (nearby ? BOSS_MUSIC_MARGIN : BOSS_MUSIC_LEAVE)) return;
-    this.bossMusic = true;
-    this.mapStage?.stopMusic();
-    void audio.playMusic(MUSIC.kraken, "normal");
-  }
-
-  // Distance au sol (m) entre nous et le Kraken.
-  private bossDistance(self: PlayerVisual, boss: PlayerVisual): number {
-    return Math.hypot(self.root.position.x - boss.root.position.x, self.root.position.z - boss.root.position.z);
-  }
-
-  private updateBossMusic(dt: number) {
-    if (!this.bossMusic) return;
-    const boss = this.players.get(BOSS_ID);
-    const self = this.self;
-    // Loin de lui (au-delà de sa portée + BOSS_MUSIC_LEAVE m) pendant BOSS_MUSIC_LEAVE_SECONDS : le combat est quitté (un
-    // aller-retour au bord ne coupe pas la musique).
-    const far =
-      !!boss && !!self && this.bossDistance(self, boss) > BOSS_RANGE + BOSS_MUSIC_LEAVE;
-    // (Une image très en retard, onglet en arrière-plan, ne compte pas plus qu'une image normale.)
-    this.bossAwayTime = far ? this.bossAwayTime + Math.min(dt, 0.1) : 0;
-    if (boss?.isAlive && self?.isAlive && this.bossAwayTime < BOSS_MUSIC_LEAVE_SECONDS && this.matchState.phase === "fighting") return;
-    this.bossMusic = false;
-    this.bossAwayTime = 0;
-    // Partie finie : la musique de l'écran de fin s'en occupe.
-    if (this.matchState.phase !== "fighting") return;
-    // Annonce de la finale en cours : sa musique partira à la fin du son (voir updateFinalAudio).
-    if (this.finalStingerPending) audio.stopMusic();
-    else if (this.finalMusicStarted) void audio.playMusic(MUSIC.final, "final");
-    else {
-      audio.stopMusic();
-      this.mapStage?.resumeMusic();
-    }
-  }
-
-  // Arrivée du Kraken : remous, colonne d'eau, il sort de l'eau (en temps réel : le combat est en pause) ; à la fin, la
-  // pause levée, un ping rouge sur la minicarte à sa place.
-  private updateBossIntro(dt: number) {
-    const intro = this.bossIntro;
-    if (!intro) return;
-    // Sons : les remous jusqu'au retour de la caméra (coupés en douceur), le jaillissement de la colonne d'eau.
-    // Une image très en retard (onglet en arrière-plan) peut franchir tous les moments d'un coup : rien ne joue.
-    const cues = intro.update(dt);
-    for (const cue of cues.includes("back") ? ["back"] : cues) {
-      if (cue === "stir") {
-        // Le son peut finir de charger après le retour de la caméra : il est alors coupé aussitôt.
-        void audio.playTrack(KRAKEN_SOUNDS.stir, { volume: KRAKEN_SOUND_VOLUMES.stir }).then((sound) => {
-          if (this.bossIntro === intro && !intro.past("back")) this.stirSound = sound;
-          else sound?.stop();
-        });
-      }
-      if (cue === "rise") void audio.playTrack(KRAKEN_SOUNDS.rise, { volume: KRAKEN_SOUND_VOLUMES.rise });
-      if (cue === "back") {
-        this.stirSound?.stop();
-        this.stirSound = null;
-      }
-    }
-    const boss = this.players.get(BOSS_ID);
-    boss?.setBossIntro(intro.emergence, intro.stain);
-    if (intro.banner !== useHudStore.getState().bossAnnounce) useHudStore.getState().setBossAnnounce(intro.banner);
-    // Fini de notre côté, mais la levée de la pause n'est pas encore arrivée du serveur : on attend (sinon l'image se
-    // décolorerait un instant, comme pour une finale).
-    if (!intro.done || this.paused) return;
-    boss?.setBossIntro(1, 1);
-    useHudStore.getState().setMinimapPing({ x: intro.x, z: intro.z });
-    // Le ping sonne à chaque cercle qui part sur la minicarte.
-    for (let i = 0; i < PING_REPEAT; i++) {
-      setTimeout(() => {
-        if (!this.disposed) void audio.playTrack(KRAKEN_SOUNDS.ping, { volume: KRAKEN_SOUND_VOLUMES.ping, priority: true });
-      }, i * PING_GAP * 1000);
-    }
-    this.bossIntro = null;
-  }
-
-  // Suit son personnage, ou en mode spectateur un point que l'on déplace avec ZQSD (pendant l'arrivée du Kraken, la
-  // caméra file vers l'étang et revient).
+  // Suit son personnage, ou en mode spectateur un point que l'on déplace avec ZQSD.
   private updateCamera(dt: number) {
     const self = this.self;
     if (!self) return;
-    // Fixed camera, alive or spectating, set every frame. Matches (decided 2026-12-13): north up for both camps, like
-    // the minimap, so the screen and the minimap always agree (Dawn sees itself top left, Dusk bottom right). The
-    // tutorial keeps it behind the spawn facing (towards the centre of its small arena, which is north there too).
-    // The 3v3 arena is seen from the side, the same for both camps: each has the other as far across the screen (Dawn
-    // on the left, Dusk on the right), so neither sees further ahead than the other.
-    this.camera.faceTowards(this.training ? startFacingOf(self.state.team, this.matchState.campSwap) : this.skirmish ? SIDE_VIEW : NORTH_UP);
+    // Fixed camera, alive or spectating, set every frame. The arena is seen from the side, the same for both camps: each
+    // has the other as far across the screen (Dawn on the left, Dusk on the right), so neither sees further ahead than
+    // the other.
+    this.camera.faceTowards(SIDE_VIEW);
     if (this.updateGateShot(self, dt)) return;
     if (!this.isSpectating) {
       // Retour à la vie (Résurrection) : la caméra revient sur le personnage et les touches lui sont rendues.
@@ -1044,12 +719,8 @@ export class Game {
       const followed = self.root.position.clone();
       followed.y = self.groundY;
       followed.addInPlace(this.updateFraming(self, dt));
-      if (this.skirmish) this.keepArenaInView(followed, self.state.team);
-      // North up (see above): the camp starting in the north has the enemy towards the bottom of the screen, where the
-      // tilted view reaches about half as far. The view moves south by part of the gap: further towards the enemy, the
-      // character a little higher on screen (the full gap put it too high, hiding the north; decided 2026-12-13).
-      const shift = !this.training && !this.skirmish && startZoneOf(self.state.team, this.matchState.campSwap).z > 0 ? this.camera.reachGap() * NORTH_CAMP_SHIFT : 0;
-      this.camera.follow(this.bossIntro ? this.bossIntro.camera(followed) : followed, shift, self.root.position);
+      this.keepArenaInView(followed, self.state.team);
+      this.camera.follow(followed, self.root.position);
       this.resendMoveIfChanged();
       return;
     }
@@ -1065,14 +736,14 @@ export class Game {
     this.spectatorFocus.x = Math.max(-limit, Math.min(limit, this.spectatorFocus.x + dir.x * SPECTATOR_SPEED * dt));
     this.spectatorFocus.z = Math.max(-limit, Math.min(limit, this.spectatorFocus.z + dir.z * SPECTATOR_SPEED * dt));
     this.spectatorFocus.y = terrainHeight(this.spectatorFocus.x, this.spectatorFocus.z);
-    this.camera.follow(this.bossIntro ? this.bossIntro.camera(this.spectatorFocus) : this.spectatorFocus);
+    this.camera.follow(this.spectatorFocus);
   }
 
   // 3v3 arena: near a pen, at an end of the arena, a camera centred on the character would show as much sky as sand. The
   // point followed stays within SIDE_VIEW_REACH of the centre along the line of the pens (the same for both camps); the
   // character then stands off the middle of the screen, towards its end.
   private keepArenaInView(followed: Vector3, team: number) {
-    const zone = startZoneOf(team, this.matchState.campSwap);
+    const zone = startZoneOf(team);
     const length = Math.hypot(zone.x, zone.z);
     if (!length) return;
     const axis = { x: zone.x / length, z: zone.z / length };
@@ -1089,7 +760,6 @@ export class Game {
   private gateShot = 0;
   private gateShotTeam = 0;
   private updateGateShot(self: PlayerVisual, dt: number): boolean {
-    if (!this.skirmish) return false;
     const shown = !!this.matchState.intro && this.matchState.phase === "preparation";
     // Straight into the shot (the loading screen was hiding the arena), then a glide back to the game view.
     this.gateShot = shown ? 1 : Math.max(0, this.gateShot - dt / GATE_SHOT_RETURN);
@@ -1098,7 +768,7 @@ export class Game {
       const elapsed = SKIRMISH.intro - (this.matchState.phaseTimeLeft - SKIRMISH.countdown);
       this.gateShotTeam = elapsed < SKIRMISH.intro / 2 ? self.state.team : 1 - self.state.team;
     }
-    const zone = startZoneOf(this.gateShotTeam, this.matchState.campSwap);
+    const zone = startZoneOf(this.gateShotTeam);
     this.camera.shot(blend, Math.atan2(zone.x, zone.z), GATE_SHOT.beta, GATE_SHOT.radius);
     if (blend <= 0) return false;
     const followed = self.root.position.clone();
@@ -1108,7 +778,7 @@ export class Game {
     const length = Math.hypot(zone.x, zone.z) || 1;
     const reach = length - zone.radius;
     const gate = new Vector3((zone.x / length) * reach, GATE_SHOT.height, (zone.z / length) * reach);
-    this.camera.follow(Vector3.Lerp(followed, gate, blend), 0, self.root.position);
+    this.camera.follow(Vector3.Lerp(followed, gate, blend), self.root.position);
     this.resendMoveIfChanged();
     return true;
   }
@@ -1132,39 +802,13 @@ export class Game {
     return this.framingOffset;
   }
 
-  private createEnvironment() {
-    this.shadows = this.kit.shadows;
-    this.mapStage = this.kit.stage;
-    if (this.training) {
-      this.trainingWaypoints = new TrainingWaypoints(this.scene, (x, z) => this.mapStage?.surfaceAt(x, z) ?? terrainHeight(x, z));
-      // Same circles as the room's (the tutorial map is the current one, see GameCanvas).
-      this.waypointSpots = moveWaypoints(startZoneOf(0, false), startFacingOf(0, false));
-      this.trainingFlag = new CampFlag(this.scene, 0, TRAINING_FLAG.x, terrainHeight(TRAINING_FLAG.x, TRAINING_FLAG.z), TRAINING_FLAG.z, Math.PI, (meshes) => this.shadows?.cast(meshes));
-      return;
-    }
-    // 3v3 format: neither start rings (the pens are walled) nor zones to take.
-    if (this.skirmish) return;
-    this.startMarkers = new StartMarkers(this.scene);
-    this.controlVisuals = new ControlVisuals(this.scene, normalizeControl(ARENA_MAP.control), this.spellEffects.particleFactory, (x, z) => terrainHeight(x, z), (meshes) => this.shadows?.cast(meshes));
-  }
-
-  // Décor de la carte : chargé avec le reste ; le voile du brouillard passe ensuite au-dessus de l'eau.
+  // Décor de la carte : chargé avec le reste.
   private async loadMap() {
     const stage = this.mapStage;
     if (!stage) return;
     await this.kit.loadMap();
     if (this.disposed) return;
     this.gameAudio.groundAt = (x, z) => stage.groundKind(x, z);
-    // La rivière (sa surface) se calcule aux images suivantes : le voile passera au-dessus de l'eau quand elle sera là,
-    // sans retenir le chargement (onglet en arrière-plan : plus d'images).
-    void (async () => {
-      while (!stage.riverReady) {
-        await new Promise((resolve) => setTimeout(resolve, 100));
-        if (this.disposed) return;
-      }
-      this.fog.setSurface((x, z) => stage.surfaceAt(x, z));
-    })();
-
   }
 
   // Anneau (rouge, vert ou gris) affiché sous la cible actuelle.
@@ -1215,14 +859,6 @@ export class Game {
       const key = sessionId as string;
       const visual = new PlayerVisual(this.scene, player as PlayerView, key, this.characterAssets);
       visual.bolts = this.spellEffects.bolts;
-      visual.surfaceAt = (x, z) => this.mapStage?.surfaceAt(x, z) ?? terrainHeight(x, z);
-      visual.water = {
-        surface: (x, z) => this.mapStage?.waterAt(x, z) ?? -Infinity,
-        emit: (name, x, y, z, count, scale) => this.mapStage?.emitWater(name, x, y, z, count, scale),
-        prop: (asset) => this.mapStage?.spawnProp(asset) ?? null,
-        propsLoaded: () => this.mapStage?.propsLoaded ?? false,
-        open: (x, z, radius) => this.mapStage?.openWater(x, z, radius) ?? false,
-      };
       this.players.set(key, visual);
     });
 
@@ -1267,36 +903,8 @@ export class Game {
 
   private bindMessages() {
     const hud = useHudStore.getState();
-    // Tutoriel : l'étape en cours (voir server/src/TrainingRoom.ts).
-    if (this.training)
-      this.room.onMessage(TRAINING_STEP_MESSAGE, ({ step }: { step: TrainingStepId }) => {
-        hud.setTrainingStep(step);
-        // Touch: a thumb already on the joystick through the intro moves the player, no ghost thumb then.
-        if (step === "move") {
-          hud.setTrainingMoved(!!this.sentInput.up);
-          hud.setTrainingCircles(false);
-        }
-        // The circles come out with the room's first waypoint message (after the movement keys).
-        this.trainingWaypoints?.show(null);
-        // The tutorial is playing: the arena decor goes into the cache in the background (see arenaPrefetch.ts).
-        prefetchArenaDecor();
-      });
-    // Move step: the circles come out (index 0), or one was reached (index: the next one, past the end once all are
-    // done).
-    if (this.training)
-      this.room.onMessage(TRAINING_WAYPOINT_MESSAGE, ({ index }: { index: number }) => {
-        if (index === 0) useHudStore.getState().setTrainingCircles(true);
-        const reached = this.waypointSpots[index - 1];
-        if (reached) this.trainingWaypoints?.burst(reached);
-        // Chime: a circle reached, or the four keys pressed (on touch the circles come out at once: no chime).
-        if (index > 0 || !IS_TOUCH) audio.play("abilityReady");
-        this.trainingWaypoints?.show(this.waypointSpots[index] ?? null);
-      });
     this.room.onMessage("combat", (event: CombatEvent) => {
-      // On frappe le Kraken : son combat commence (sa musique).
-      // (Pas les tics d'un effet sur la durée : posé de près, il continuerait de relancer la musique de loin.)
-      if (event.targetId === BOSS_ID && event.sourceId === this.room.sessionId && !event.dot) this.engageBoss();
-      if (this.skirmish && event.targetId === this.room.sessionId) this.noteWound(event);
+      if (event.targetId === this.room.sessionId) this.noteWound(event);
       this.showCombatText(event);
       this.gameAudio.onCombat(event, this.players.get(event.sourceId), this.players.get(event.targetId));
       // Auto-attaque : le personnage qui frappe joue son coup (a caster's bolt played its gesture when thrown).
@@ -1331,7 +939,7 @@ export class Game {
       }
     });
     this.room.onMessage("kill", (event: KillEvent) => {
-      this.mapStage?.crowdCheer(campOfTeam(1 - event.victimTeam, this.matchState.campSwap));
+      this.mapStage?.crowdCheer(1 - event.victimTeam);
       const myTeam = this.self?.state.team;
       if (myTeam === undefined) return;
       hud.addKill({
@@ -1341,52 +949,8 @@ export class Game {
         killerName: event.killerName,
         killerClass: event.killerClass ?? "",
         killerAlly: event.killerTeam === myTeam,
-        abilityId: this.skirmish ? strikeOf(event.abilityId) : event.abilityId,
-        ...(event.lastStanding && !this.skirmish && { lastStanding: { name: event.lastStanding, ally: event.victimTeam === myTeam } }),
+        abilityId: strikeOf(event.abilityId),
       });
-    });
-    // Le Kraken (boss neutre) : son arrivée (combat en pause, voir bossIntro.ts), son retour au fond quand la zone le
-    // rattrape, sa défaite (faveur du camp qui l'a achevé).
-    this.room.onMessage("bossIntro", (event: BossIntroEvent) => {
-      this.bossIntro = new BossIntro(event.x, event.z, {
-        surface: (x, z) => this.mapStage?.waterAt(x, z) ?? -Infinity,
-        emit: (name, x, y, z, count, scale) => this.mapStage?.emitWater(name, x, y, z, count, scale),
-      });
-      hud.setBossAnnounce(true);
-      // Le son de l'encadré, jusqu'au bout (il déborde un peu sur le départ de la caméra).
-      void audio.playToEnd(KRAKEN_SOUNDS.announce, KRAKEN_SOUND_VOLUMES.announce);
-    });
-    this.room.onMessage("bossRetreat", () => hud.setBossNotice({ text: t("boss.retreat"), tone: "boss" }));
-    // Fracas des abysses : ronds au pied des cibles, puis colonnes d'eau (et les joueurs touchés partent en l'air).
-    this.room.onMessage("krakenSpout", (event: SpoutEvent) => {
-      if (event.phase === "warn") this.spouts.warn(event.spots, event.seconds ?? CONTROL_RULES.bossSlamWarning);
-      else {
-        this.spouts.erupt(event.spots);
-        for (const id of event.hit ?? []) this.players.get(id)?.lift(CONTROL_RULES.bossSlamLift);
-      }
-    });
-    this.room.onMessage("bossSlain", (event: BossSlainEvent) => {
-      this.gameAudio.onBossSlain();
-      const ally = event.team === this.self?.state.team;
-      const values = { percent: CONTROL_RULES.bossBuffPercent, minutes: Math.round((CONTROL_RULES.bossBuffSeconds / 60) * 10) / 10 };
-      hud.setBossNotice({ text: t(ally ? "boss.slain.ally" : "boss.slain.enemy", values), tone: ally ? "ally" : "enemy" });
-    });
-    // Ressource ramassée par son camp : elle file vers son compteur (voir resourceFlight.ts).
-    this.room.onMessage("pickup", (event: { x: number; z: number; camp: number; by?: string }) => {
-      if (event.by === this.room.sessionId) this.gameAudio.onPickup();
-      const self = this.self;
-      if (!self || event.camp !== campOfTeam(self.state.team, this.matchState.campSwap)) return;
-      const screen = this.projector.project(event.x, terrainHeight(event.x, event.z) + 1, event.z);
-      if (!screen.visible) return;
-      const rect = this.canvas.getBoundingClientRect();
-      flyToScore(rect.left + screen.x, rect.top + screen.y, event.camp);
-    });
-    // Zone prise ou ramenée à neutre : annonce sous le bandeau des zones.
-    this.room.onMessage("zone", (event: { zone: number; owner: number; by: number }) => {
-      const self = this.self;
-      if (!self) return;
-      const myCamp = campOfTeam(self.state.team, this.matchState.campSwap);
-      hud.setZoneNotice({ zone: event.zone, taken: event.owner !== -1, ally: event.by === myCamp });
     });
     this.room.onMessage("summary", (summary: MatchSummary) => hud.setSummary({ ...summary, selfId: this.room.sessionId }));
     this.room.onMessage("xp", (event: XpEvent) => hud.gainXp(event));
@@ -1396,8 +960,6 @@ export class Game {
       caster?.interruptCast();
     });
     this.room.onMessage("ability", (event: AbilityUsedEvent) => {
-      // Le Kraken attaque près de nous : son combat commence (sa musique).
-      if (event.casterId === BOSS_ID) this.engageBoss(true);
       // A caster's basic attack: the bolt leaves its free hand (not an ability: no ability gesture, effect or mark).
       if (event.abilityId === AUTO_ATTACK_ID) {
         const shooter = this.players.get(event.casterId);
@@ -1429,12 +991,9 @@ export class Game {
         enemyZone: enemyCaster && !!ability && isOffensive(ability),
         enemyHit: enemyCaster && !!ability && isMagic(ability) && targetPlayer?.state.team === myTeam,
       };
-      // Un projectile part du point de tir du lanceur (la pointe de la tentacule du Kraken) ; une zone autour de lui reste
-      // centrée sur lui.
-      const from = isProjectile(event.abilityId) ? casterPlayer?.launchAnchor : casterPlayer?.root;
       this.spellEffects.play(
         event.abilityId,
-        from,
+        casterPlayer?.root,
         targetPlayer?.root,
         undefined,
         mark,
@@ -1460,11 +1019,6 @@ export class Game {
       if (!event.shared) this.gameAudio.onCooldown(event.abilityId, event.duration, event.resync);
     });
     this.room.onMessage("error", (event: GameErrorMessage) => hud.flash(errorText(event.code, event.abilityId)));
-    // Réponse d'un bot à un ordre : une bulle au-dessus de sa tête.
-    this.room.onMessage("botReply", (message: BotReplyMessage) => {
-      const bot = this.players.get(message.botId);
-      if (bot) this.overlay.say(bot.sessionId, bot.root, t(`reply.${message.reply}` satisfies TextKey));
-    });
     // Chargement trop long : un bot a pris notre place, le serveur nous déconnecte. Le jeu s'arrête derrière l'écran.
     this.room.onMessage("replacedByBot", () => {
       this.disposed = true;
@@ -1477,7 +1031,6 @@ export class Game {
       this.engine.stopRenderLoop();
       this.keyboard.dispose();
       this.joystick?.dispose();
-      this.orderWheel.dispose();
       hud.setStatus("replaced");
     });
   }
@@ -1546,120 +1099,6 @@ export class Game {
       }
       default:
         if (INFO_LABELS[event.kind]) this.overlay.addText(anchor, t(INFO_LABELS[event.kind]!), "info", false, delay);
-    }
-  }
-
-  // Ordres de la roue (molette) : pendant le combat, vivant (même sous contrôle). Un ordre impossible sur le moment
-  // est grisé (aucun bot pour l'exécuter, pas de cible, déjà à pleine vie…).
-  private orderWheelItems() {
-    const self = this.self;
-    const phase = this.matchState.phase;
-    if (!self || !self.isAlive || phase !== "fighting" || this.loading.progress < 1 || this.skirmish) return null;
-    // Tutoriel : la roue ne sert qu'aux étapes qui la font utiliser, et seul l'ordre demandé y est possible.
-    const step = this.training ? useHudStore.getState().trainingStep : null;
-    const trainingOrder = step ? TRAINING_ORDERS[step] : undefined;
-    if (this.training && !trainingOrder) return null;
-    const kinds = (p: PlayerVisual) => new Set([...p.state.effects].map((e) => e.kind));
-    const state = self.state;
-    const selfEffects = kinds(self);
-    const target = this.targetId ? this.players.get(this.targetId) : undefined;
-    const orderBot = (p: PlayerVisual) => ({
-      classId: p.state.classId as ClassId,
-      song: p.state.song,
-      incapacitated: isIncapacitated(p.state.effects),
-    });
-    const targetBot = this.targetBot();
-    const situation: OrderSituation = {
-      issuer: {
-        // En combat, chacun a sa classe (attribuée d'office au plus tard au chargement).
-        classId: state.classId as ClassId,
-        hurt: state.hp < state.maxHp,
-        mezzed: selfEffects.has("mez"),
-        cooling: this.cooling(),
-        effects: selfEffects,
-      },
-      hasEnemyTarget: !!target && target.isAlive && target.state.team !== state.team,
-      bots: [...this.players.values()].filter((p) => p.state.isBot && p.isAlive && p.state.team === state.team).map(orderBot),
-      targetBot: targetBot && orderBot(targetBot),
-      zones: this.matchState.zones?.length ? buildControlFrame(this.matchState, campOfTeam(state.team, this.matchState.campSwap)).zones.map((zone) => zone.owner) : undefined,
-      boss: !!this.players.get(BOSS_ID)?.isAlive && !this.matchState.final,
-    };
-    // Bot de son équipe en cible : seulement les ordres que sa classe sait exécuter, pour lui seul (son nom au centre).
-    const orders = targetBot ? ordersFor(targetBot.state.classId as ClassId) : ORDERS;
-    return orders.map((id) => ({
-      id,
-      label: this.orderLabel(id),
-      // « Prenez A » du tutoriel : à un bot allié en cible.
-      enabled: orderAvailable(id, situation) && (!trainingOrder || (id === trainingOrder && (id !== "takeA" || !!targetBot))),
-      ...(targetBot && { recipient: targetBot.state.name }),
-    }));
-  }
-
-  // Bot de son équipe, vivant, en cible : seul destinataire des ordres (voir ordersFor).
-  private targetBot(): PlayerVisual | undefined {
-    const self = this.self;
-    const target = this.targetId ? this.players.get(this.targetId) : undefined;
-    if (!self || !target || target === self || !target.state.isBot || !target.isAlive || target.state.team !== self.state.team) return undefined;
-    return target;
-  }
-
-  // One of its abilities is cooling down (shared cooldowns alone do not count: Second Wind does not hasten them).
-  private cooling(): boolean {
-    const { cooldownEnds, cooldownShared } = useHudStore.getState();
-    const now = performance.now();
-    return Object.entries(cooldownEnds).some(([id, end]) => end > now && !cooldownShared[id]);
-  }
-
-  private orderLabel(order: OrderId): string {
-    return t(`order.${order}`);
-  }
-
-  // Envoie l'ordre aux bots et l'affiche dans une bulle au-dessus de son personnage. La roue a pu rester ouverte
-  // pendant que la situation changeait (mort, fin du combat, bot tombé) : on revérifie.
-  private giveOrder(order: OrderId) {
-    if (!this.orderWheelItems()?.find((item) => item.id === order)?.enabled) return;
-    const bot = this.targetBot();
-    this.room.send("order", bot ? { order, botId: bot.sessionId } : { order });
-    const self = this.self;
-    if (self) this.overlay.say(self.sessionId, self.root, this.orderLabel(order));
-  }
-
-  // Combat en pause pour l'annonce de la finale (voir FINAL_PAUSE).
-  private get paused(): boolean {
-    return this.matchState.phase === "fighting" && (this.matchState.pauseLeft ?? 0) > 0;
-  }
-
-  // Annonce de la finale : la musique des rives s'arrête, le son de l'annonce (Lever du jour, Tombée de la nuit ou
-  // Éclipse) est joué jusqu'au bout, puis la musique de la finale, la même pour les deux camps, tourne jusqu'à la fin de
-  // la partie. Arrivé en pleine finale (reconnexion) : directement la musique. Une seconde annonce (Éclipse après un
-  // Lever du jour) joue son son par-dessus la musique de la finale.
-  private updateFinalAudio() {
-    const match = this.matchState;
-    if (match.phase !== "fighting") return;
-    const key = match.final ? (match.respawning ?? 0) : -1;
-    const first = this.finalAudioKey === undefined;
-    if (key === this.finalAudioKey) return;
-    this.finalAudioKey = key;
-    if (key === -1) return;
-    this.mapStage?.stopMusic();
-    const startMusic = () => {
-      // Combat contre le Kraken en cours : sa musique continue, celle de la finale viendra après lui.
-      if (this.disposed || this.matchState.phase !== "fighting" || this.bossMusic) return;
-      void audio.playMusic(MUSIC.final, "final");
-    };
-    const stinger = FINAL_STINGERS[finalPhase(key)];
-    if (first) {
-      this.finalMusicStarted = true;
-      startMusic();
-    } else if (this.finalMusicStarted) {
-      void audio.playToEnd(stinger, FINAL_STINGER_VOLUMES[stinger]);
-    } else {
-      this.finalMusicStarted = true;
-      this.finalStingerPending = true;
-      void audio.playToEnd(stinger, FINAL_STINGER_VOLUMES[stinger]).then(() => {
-        this.finalStingerPending = false;
-        startMusic();
-      });
     }
   }
 
@@ -1763,10 +1202,9 @@ export class Game {
     return bestCandidate(near);
   }
 
-  // Contour léger sur le personnage que la souris vise (celui qu'un clic ciblerait), et curseur en main. Pas pendant
-  // la roue des ordres.
+  // Contour léger sur le personnage que la souris vise (celui qu'un clic ciblerait), et curseur en main.
   private updateHover() {
-    const active = this.pointerInside && !useHudStore.getState().orderWheel;
+    const active = this.pointerInside;
     // Lancer de rayon et projection des joueurs : refaits à chaque mouvement de souris, sinon quelques fois par seconde.
     const now = performance.now();
     const check = this.hoverCheck;
@@ -1790,12 +1228,12 @@ export class Game {
   }
 
   // Tab : passe à l'ennemi vivant et visible suivant : ceux en ligne de vue d'abord, du plus proche au plus éloigné,
-  // puis ceux cachés par un obstacle. In the 3v3, nearest first: a press after a pause targets the nearest (the next if
+  // puis ceux cachés par un obstacle. Nearest first: a press after a pause targets the nearest (the next if
   // it is already the target), quick presses go on down the list (tabTarget).
   private lastTabAt = -Infinity;
   private cycleTarget() {
     const now = performance.now();
-    const chaining = !this.skirmish || now - this.lastTabAt < TAB_CHAIN_MS;
+    const chaining = now - this.lastTabAt < TAB_CHAIN_MS;
     this.lastTabAt = now;
     const target = tabTarget(rankEnemies(this.enemyCandidates()), this.targetId, chaining);
     if (target) this.setTarget(target);
@@ -1857,9 +1295,6 @@ export class Game {
     }
     // Another ability while aiming: the aim is given up.
     if (aim === null && this.aiming && !this.aiming.touch) this.cancelAim();
-    // Tutoriel : une compétence pas encore présentée (sa case est vide) ne part pas, ni aucune pendant le titre d'arrivée.
-    const step = this.training ? useHudStore.getState().trainingStep : null;
-    if (this.training && (!step || trainingAbilities(step)?.has(abilityId) === false)) return;
     PlayerVisual.nextFrame();
     this.autoTarget(abilityId);
     const ability = getAbility(abilityId);
@@ -1982,7 +1417,7 @@ export class Game {
     if (!this.isSpectating) this.sendMove();
   }
 
-  // Ennemis vivants que l'équipe voit (le serveur n'envoie pas les autres), à moins de TAB_TARGET_RANGE. range et
+  // Ennemis vivants à moins de TAB_TARGET_RANGE. range et
   // minRange : portées de la compétence à lancer (range 0 : sans objet).
   private enemyCandidates(range = 0, minRange = 0): EnemyCandidate[] {
     const self = this.self;
@@ -2104,22 +1539,13 @@ export class Game {
     return this.room.state as MatchStateView;
   }
 
-  // Moment de lancer le préchargement de l'arène (voir ARENA_AFTER_CHOICE_MS).
+  // Waits for the end of the lobby before building the arena: parsing it froze the lobby for 2 s on a fast computer, 8 s
+  // on a slow one, right after a pick. Its files are downloaded meanwhile (see arenaPrefetch).
   private arenaTurn(): Promise<void> {
     return new Promise((resolve) => {
       const check = () => {
-        const state = this.matchState;
-        const chosenAt = this.classChosenAt;
-        const now = performance.now();
-        const go =
-          this.disposed ||
-          (!!state.phase && state.phase !== "classSelect") ||
-          // (3v3: only then. Parsing the arena froze the lobby for 2 s on a fast computer, 8 s on a slow one, right after
-          // a pick; its files are downloaded meanwhile, see arenaPrefetch.)
-          (!this.skirmish && (
-          (state.phaseTimeLeft ?? Infinity) <= ARENA_LATEST_SECONDS ||
-          (chosenAt !== null && now - chosenAt >= ARENA_AFTER_CHOICE_MS)));
-        if (!go) return;
+        const { phase } = this.matchState;
+        if (!this.disposed && (!phase || phase === "classSelect")) return;
         clearInterval(timer);
         resolve();
       };
@@ -2137,30 +1563,19 @@ export class Game {
     // Exponential smoothing of the facing received from the server, which only sends 20 updates a second (the
     // positions have their own display, at constant speed: see ServerGlide).
     const smoothing = 1 - Math.exp(-SMOOTHING * dt);
-    // Annonce de la finale : le combat est en pause sur le serveur ; les animations s'arrêtent et l'image se décolore
-    // (styles.css, .final-pause).
-    const paused = this.paused;
-    this.scene.animationTimeScale = paused ? 0 : 1;
-    // L'arrivée du Kraken est aussi une pause, mais en couleurs : c'est un spectacle.
-    document.documentElement.classList.toggle("final-pause", paused && !this.bossIntro);
     this.predictSelf(dt);
     const currentTarget = this.targetId ? this.players.get(this.targetId) : undefined;
     const targetBlocked = this.targetBlocked(this.self, currentTarget);
-    const campSwap = this.matchState.campSwap;
     for (const player of this.players.values()) {
-      player.update(dt, smoothing, campSwap, this.self?.state.team ?? null);
+      player.update(dt, smoothing, this.self?.state.team ?? null);
       const enemy = !!this.self && player.state.team !== this.self.state.team;
       const classId = player.state.classId;
-      // Un allié se reconnaît à son pseudo, un ennemi à sa classe (au tutoriel, Brakk à son nom, celui des textes).
-      const name = enemy && !this.training ? (classId ? className(classId) : "") : player.state.name;
-      // Avec ?bots (serveur de développement) : l'objectif de chaque bot et l'action qu'il vient de choisir.
-      const label = SHOW_BOT_INTENTS && player.state.intent ? `${name} ‹ ${player.state.intent} ›` : name;
+      // Un allié se reconnaît à son pseudo, un ennemi à sa classe.
+      const name = enemy ? (classId ? className(classId) : "") : player.state.name;
       const side = enemy ? "enemy" : player === this.self ? "self" : "ally";
-      // Le Kraken encore sous l'eau pendant son arrivée : pas de nom au-dessus de l'étang vide.
-      if (player.sessionId === BOSS_ID && this.bossIntro && this.bossIntro.emergence < 0.6) continue;
       // A summoned elemental, of either side: no nameplate (three of them would hide the fight), unless it is our target.
       const quiet = !!player.state.owner && player.sessionId !== this.targetId;
-      this.overlay.setBadge(player.sessionId, player.root, quiet ? "" : classId, label, side, player.isAlive, player.sessionId === this.targetId ? this.targetMark(player, targetBlocked) : null);
+      this.overlay.setBadge(player.sessionId, player.root, quiet ? "" : classId, name, side, player.isAlive, player.sessionId === this.targetId ? this.targetMark(player, targetBlocked) : null);
       // Incantation d'un ennemi, sous son nom (la sienne et celle d'un allié se lisent dans les cadres).
       const casting = enemy && player.isAlive ? player.state.castAbility : "";
       this.overlay.setCast(player.sessionId, player.root, casting, player.state.castElapsed, player.state.castDuration, player.state.castSeq);
@@ -2168,7 +1583,6 @@ export class Game {
     this.updateTargetBar(currentTarget);
     this.retargetAfterDeath();
     t = perf.time("persos", t);
-    this.orderWheel.update();
     this.updateHover();
     this.updateAim();
     t = perf.time("étiquettes", t);
@@ -2195,20 +1609,20 @@ export class Game {
     this.shadows?.update(this.camera.camera.target);
     t = perf.time("ombres", t);
     if (this.mapStage) {
-      // Lumière des rives et particules d'ambiance autour du point regardé ; lampes proches sur son personnage.
+      // Lumière et particules de la carte autour du point regardé ; lampes proches sur son personnage.
       const target = this.camera.camera.target;
       this.mapStage.focus = { x: target.x, z: target.z };
-      // Son personnage vivant (mort : ni lampes ni ronds dans l'eau sur son corps).
+      // Son personnage vivant (mort : pas de lampes sur son corps).
       this.mapStage.litCharacter = this.self?.isAlive ? { position: this.self.root.position, meshes: this.self.meshes } : null;
-      // Les autres personnages vivants et visibles, à portée de la caméra : leur sillage dans l'eau.
-      const waders: { id: string; position: Vector3 }[] = [];
+      // Les autres personnages vivants et visibles, à portée de la caméra : le sable remué par leurs pas.
+      const walkers: { id: string; position: Vector3 }[] = [];
       for (const player of this.players.values()) {
         if (player === this.self || !player.isAlive || !player.root.isEnabled()) continue;
-        if (Math.hypot(player.root.position.x - target.x, player.root.position.z - target.z) > WADE_RANGE) continue;
-        waders.push({ id: player.sessionId, position: player.root.position });
+        if (Math.hypot(player.root.position.x - target.x, player.root.position.z - target.z) > STEPS_RANGE) continue;
+        walkers.push({ id: player.sessionId, position: player.root.position });
       }
-      this.mapStage.waders = waders;
-      // Détaillé par viewTick lui-même (rives·…, voir MapStage.profile).
+      this.mapStage.walkers = walkers;
+      // Détaillé par viewTick lui-même (carte·…, voir MapStage.profile).
       t = perf.time("carte·autres", t);
       this.mapStage.profile ??= (name, since) => perf.time(name, since);
       this.mapStage.viewTick(dt);
@@ -2218,35 +1632,20 @@ export class Game {
       this.mapStage.updateOccluders(this.camera.camera.globalPosition, chest, dt);
     }
     t = perf.time("bâtiments", t);
-    // Zone de son camp en bleu, l'autre en rouge ; plus rien une fois le combat commencé.
     const phase = this.matchState.phase;
-    // Sons de la carte (ambiance des rives, musique de la rive, pas dans l'eau) dès la préparation.
+    // Sons de la carte (foule, braseros) dès la préparation.
     if (this.mapStage && !this.mapAudioStarted && (phase === "preparation" || phase === "fighting")) {
       this.mapStage.listenerCamera = this.camera.camera;
       // Carte pas encore chargée (joueur lent) : on réessaie à l'image suivante.
       this.mapAudioStarted = this.mapStage.startAudio();
     }
-    this.mapStage?.setMusicCombat(phase === "fighting");
-    this.updateFinalAudio();
-    const myCamp = this.self ? campOfTeam(this.self.state.team, this.matchState.campSwap) : -1;
-    this.controlVisuals?.update(dt, this.matchState.zones, this.matchState.pickups, myCamp);
-    this.trainingFlag?.update(dt);
-    this.trainingWaypoints?.update(dt);
-    // Tutoriel : une seule stèle, sans le décor par zone d'une partie (la nuit vient de updateTrainingScene).
-    if (this.training) this.updateTrainingScene();
-    else if (this.skirmish) this.updateSkirmishScene();
-    else this.updateZoneScenery();
-    if (!this.training) this.controlVisuals?.updateArena(phase === "fighting", this.matchState.shrinkRadius ?? 0, myCamp);
-    this.startMarkers?.update(this.self ? campOfTeam(this.self.state.team, this.matchState.campSwap) : -1, phase !== "fighting" && phase !== "ended");
+    this.updateSkirmishScene();
     const match = this.matchState;
     // Arrivée après le choix de classe (pas d'écran de choix) : le préchargement n'a rien à attendre.
     if (match.phase && match.phase !== "classSelect") lobbyReady();
     this.gameAudio.update(dt, this.players.values(), this.self, match.phase, match.phaseTimeLeft, match.winner);
-    this.arenaAudio?.update(dt, match.phase, match.roundWinner ?? ROUND_RUNNING, this.self?.state.team ?? 0);
-    this.perfBench?.update(dt, match.phase === "fighting" && !this.paused);
-    this.updateBossIntro(dt);
-    this.updateBossMusic(dt);
-    this.spouts.update(this.paused ? 0 : dt);
+    this.arenaAudio.update(dt, match.phase, match.roundWinner ?? ROUND_RUNNING, this.self?.state.team ?? 0);
+    this.perfBench?.update(dt, match.phase === "fighting");
 
     t = perf.time("zones", t);
     const self = this.self;
@@ -2256,9 +1655,6 @@ export class Game {
     // trailed one image behind the characters (a name shook above a running character whenever its pace changed).
     this.overlay.update(dt);
     t = perf.time("étiquettes", t);
-    this.fog.profile ??= (name, since) => perf.time(name, since);
-    this.updateFog(dt, self, match.phase);
-    t = perf.time("brouillard", t);
 
     const target = this.targetId ? this.players.get(this.targetId) : undefined;
     this.selfMarker.setEnabled(!!self && self.isAlive);
@@ -2389,12 +1785,9 @@ export class Game {
       // Thrown, hauled or leaping: the server leads too.
       !self.state.forced &&
       !this.isSpectating &&
-      !this.paused &&
-      // Tutoriel, titre d'arrivée : la salle ne fait pas bouger le personnage avant la première étape.
-      !(this.training && !useHudStore.getState().trainingStep) &&
       this.loading.progress >= 1;
     const target = this.targetId && this.targetId !== this.room.sessionId ? this.players.get(this.targetId) : undefined;
-    const zone = startZoneOf(self.state.team, this.matchState.campSwap);
+    const zone = startZoneOf(self.state.team);
     const root = self.root;
     self.predicted = this.predictor.update(
       dt,
@@ -2420,24 +1813,9 @@ export class Game {
 
   // 3v3 format, gates down during the fight: nobody walks into a pen (same rule as the server, see SkirmishRoom).
   private penGuard(phase: MatchPhase): ((pos: Position) => Position) | null {
-    if (!this.skirmish || phase !== "fighting" || this.matchState.gatesOpen) return null;
-    const zones = [startZoneOf(0, this.matchState.campSwap), startZoneOf(1, this.matchState.campSwap)];
+    if (phase !== "fighting" || this.matchState.gatesOpen) return null;
+    const zones = [startZoneOf(0), startZoneOf(1)];
     return (pos) => zones.reduce((held, zone) => keepOutOfPen(held, zone), pos);
-  }
-
-  // Le brouillard s'affiche quand le serveur l'applique : en préparation et en combat, sauf en spectateur.
-  private updateFog(dt: number, self: PlayerVisual | undefined, phase: MatchPhase) {
-    // Mort en attendant son retour (contrôle de zones) : on garde la vue de son équipe.
-    const active = !this.training && !this.skirmish && !!self && (phase === "preparation" || phase === "fighting") && (!this.isSpectating || this.awaitingRespawn);
-    this.fog.setEnabled(active);
-    if (!active) return;
-    const watchers: FogWatcher[] = [];
-    for (const player of this.players.values()) {
-      if (player.isAlive && player.state.team === self.state.team) {
-        watchers.push({ id: player.sessionId, x: player.state.x, z: player.state.z });
-      }
-    }
-    this.fog.update(dt, watchers);
   }
 
   // 3v3 format: what one's character goes through in the round, told once it has fallen.
@@ -2466,15 +1844,14 @@ export class Game {
     const now = performance.now();
     if (now - this.lastHudRefresh < HUD_REFRESH_MS) return;
     this.lastHudRefresh = now;
-    this.refreshMinimap(self);
     const nameOf = (id: string) => this.players.get(id)?.state.name ?? "";
 
     const selfFrame = self ? buildSelfFrame(self, target, nameOf) : null;
     const targetFrame = self && target ? buildTargetFrame(self, target, nameOf) : null;
     // Soi en premier (F1), puis les coéquipiers dans l'ordre de leurs touches (F2 à F8).
     const group = self ? buildGroup(self, this.groupMembers(), target, nameOf) : [];
-    const foes = self && this.skirmish ? buildFoes(self, this.players.values(), target, nameOf) : [];
-    const matchFrame = buildMatchFrame(this.matchState, self?.state.team ?? 0, self?.state.respawnIn ?? 0, (id) => this.players.get(id)?.state);
+    const foes = self ? buildFoes(self, this.players.values(), target, nameOf) : [];
+    const matchFrame = buildMatchFrame(this.matchState, self?.state.team ?? 0, (id) => this.players.get(id)?.state);
     const teammates = self ? buildTeammates(self, this.players.values()) : [];
     const loading = buildLoading(this.matchState.loading, this.room.sessionId, this.sentLoadPercent);
     const loaded = this.loading.progress >= 1;
@@ -2492,23 +1869,5 @@ export class Game {
     }
     hud.setMatch(matchFrame, teammates);
     hud.setLoading(loading, loaded);
-  }
-
-  // Minicarte : positions arrondies au demi-mètre, l'orientation au degré près ; le store n'est prévenu que si elles
-  // ont changé.
-  private refreshMinimap(self: PlayerVisual | undefined) {
-    const round = (v: number) => Math.round(v * 2) / 2;
-    const team = self?.state.team;
-    // (Not the summoned units: three elementals would clutter it.)
-    const others = [...this.players.values()].filter((p) => p !== self && p.isAlive && p.root.isEnabled() && !p.state.owner);
-    const frame = {
-      self: self?.isAlive ? { x: round(self.root.position.x), z: round(self.root.position.z), facing: Math.round(self.root.rotation.y * 57.3) / 57.3 } : null,
-      allies: others.filter((p) => p.state.team === team).map((p) => ({ x: round(p.root.position.x), z: round(p.root.position.z) })),
-      enemies: others.filter((p) => p.state.team !== team).map((p) => ({ x: round(p.root.position.x), z: round(p.root.position.z) })),
-    };
-    const key = JSON.stringify(frame);
-    if (key === this.minimapKey) return;
-    this.minimapKey = key;
-    useHudStore.getState().setMinimap(frame);
   }
 }

@@ -23,29 +23,19 @@ export interface GroundPaintTexture {
   file: string;
   // Taille d'une répétition (m).
   tile: number;
-  // Nom dans l'éditeur.
-  label: string;
 }
 
 // Couches connues, par identifiant (celui de GroundPaint.layers).
 export const GROUND_PAINT_TEXTURES: Record<string, GroundPaintTexture> = {
-  grass: { file: "grass.webp", tile: 8, label: "Herbe" },
-  "grass-dark": { file: "grass-dark.webp", tile: 8, label: "Herbe sombre" },
-  dirt: { file: "dirt.webp", tile: 8, label: "Chemin" },
-  earth: { file: "earth.webp", tile: 8, label: "Terre battue" },
-  paving: { file: "paving.webp", tile: 4, label: "Pavés" },
-  flagstone: { file: "flagstone.webp", tile: 6, label: "Dalle de pierre" },
-  rock: { file: "rock.webp", tile: 6, label: "Rocaille" },
-  water: { file: "water.webp", tile: 8, label: "Eau" },
   // En aplats, couleurs de la palette KayKit (scripts/generate-flat-ground.mjs) : le style des décors KayKit et LowPoly.
-  "flat-grass": { file: "flat-grass.webp", tile: 12, label: "Herbe" },
-  "flat-grass-dark": { file: "flat-grass-dark.webp", tile: 12, label: "Herbe sombre" },
-  "flat-path": { file: "flat-path.webp", tile: 10, label: "Chemin" },
-  "flat-earth": { file: "flat-earth.webp", tile: 10, label: "Terre battue" },
-  "flat-paving": { file: "flat-paving.webp", tile: 5, label: "Pavés" },
-  "flat-stone": { file: "flat-stone.webp", tile: 10, label: "Pierre" },
-  "flat-sand": { file: "flat-sand.webp", tile: 6, label: "Sable (lit de rivière)" },
-  "flat-water": { file: "flat-water.webp", tile: 8, label: "Eau" },
+  "flat-grass": { file: "flat-grass.webp", tile: 12 },
+  "flat-grass-dark": { file: "flat-grass-dark.webp", tile: 12 },
+  "flat-path": { file: "flat-path.webp", tile: 10 },
+  "flat-earth": { file: "flat-earth.webp", tile: 10 },
+  "flat-paving": { file: "flat-paving.webp", tile: 5 },
+  "flat-stone": { file: "flat-stone.webp", tile: 10 },
+  "flat-sand": { file: "flat-sand.webp", tile: 6 },
+  "flat-water": { file: "flat-water.webp", tile: 8 },
 };
 
 // Noms des textures du shader (toujours 8 couches : le code ne dépend pas de l'instance, Babylon le demande dès la
@@ -75,11 +65,6 @@ if (groundHole.z > 0.0) {
   vec2 gpFromHole = vPositionW.xz - groundHole.xy;
   if (abs(dot(gpFromHole, groundHoleAxis.xy)) < groundHole.z && abs(dot(gpFromHole, vec2(-groundHoleAxis.y, groundHoleAxis.x))) < groundHole.w) discard;
 }
-// Zones de contrôle : teinte du camp qui tient chaque zone (fondue sur la largeur zoneCuts.z autour des limites).
-float gpS = dot(vPositionW.xz - zoneAxis.xy, zoneAxis.zw);
-float gpZ0 = 1.0 - smoothstep(zoneCuts.x - zoneCuts.z, zoneCuts.x + zoneCuts.z, gpS);
-float gpZ2 = smoothstep(zoneCuts.y - zoneCuts.z, zoneCuts.y + zoneCuts.z, gpS);
-baseColor.rgb *= zoneTint0.rgb * gpZ0 + zoneTint1.rgb * (1.0 - gpZ0 - gpZ2) + zoneTint2.rgb * gpZ2;
 if (groundBrush.z > 0.0) {
   float gpRing = 1.0 - smoothstep(0.0, groundBrush.w, abs(distance(vPositionW.xz, groundBrush.xy) - groundBrush.z));
   baseColor.rgb = mix(baseColor.rgb, vec3(1.0), gpRing * 0.85);
@@ -88,15 +73,6 @@ if (groundBrush.z > 0.0) {
 
 // Lampes dont le sol reçoit la lumière (les plus proches du point regardé, au-delà elles sont ignorées).
 export const GROUND_LAMPS = 16;
-
-// Trois zones de contrôle séparées par deux droites perpendiculaires à un axe (origine x, z et direction unitaire),
-// aux distances « cuts » le long de l'axe, fondues sur « blend » m ; teinte (r, g, b) multipliée au sol de chaque zone.
-export interface GroundZones {
-  axis: [number, number, number, number];
-  cuts: [number, number];
-  blend: number;
-  tints: [number, number, number][];
-}
 
 // Une lampe vue du sol : centre (x, z), rayon de son halo (m), force, couleur.
 export interface GroundLamp {
@@ -153,9 +129,6 @@ class GroundPaintPlugin extends MaterialPluginBase {
   // Lampes : (x, z, rayon, force) et couleurs, GROUND_LAMPS de chaque (rayon 0 : éteinte).
   lamps = new Float32Array(GROUND_LAMPS * 4);
   lampColors = new Float32Array(GROUND_LAMPS * 4);
-  // Zones de contrôle (voir GroundZones) ; par défaut, aucune teinte.
-  zones: GroundZones = { axis: [0, 0, 1, 0], cuts: [-1e6, 1e6], blend: 1, tints: [[1, 1, 1], [1, 1, 1], [1, 1, 1]] };
-
   // Outline beyond which the ground is not drawn (a stadium: unit axis x and z, radius, stretch); radius 0: none.
   clip: [number, number, number, number] = [0, 1, 0, 0];
   // Opening of a pit: center x and z, half length and half width (0: none), then the direction of its length.
@@ -196,18 +169,13 @@ class GroundPaintPlugin extends MaterialPluginBase {
         { name: "groundTiles1", size: 4, type: "vec4" },
         { name: "groundLamps", size: 4, type: "vec4", arraySize: GROUND_LAMPS },
         { name: "groundLampColors", size: 4, type: "vec4", arraySize: GROUND_LAMPS },
-        { name: "zoneAxis", size: 4, type: "vec4" },
         { name: "groundClip", size: 4, type: "vec4" },
         { name: "groundFloor", size: 2, type: "vec2" },
         { name: "groundHole", size: 4, type: "vec4" },
         { name: "groundHoleAxis", size: 4, type: "vec4" },
-        { name: "zoneCuts", size: 4, type: "vec4" },
-        { name: "zoneTint0", size: 4, type: "vec4" },
-        { name: "zoneTint1", size: 4, type: "vec4" },
-        { name: "zoneTint2", size: 4, type: "vec4" },
         ...HALF_GRADE_UNIFORMS,
       ],
-      fragment: `uniform vec4 groundPaintInfo;\nuniform vec4 groundBrush;\nuniform vec4 groundTiles0;\nuniform vec4 groundTiles1;\nuniform vec4 groundLamps[${GROUND_LAMPS}];\nuniform vec4 groundLampColors[${GROUND_LAMPS}];\nuniform vec4 zoneAxis;\nuniform vec4 groundClip;\nuniform vec2 groundFloor;\nuniform vec4 groundHole;\nuniform vec4 groundHoleAxis;\nuniform vec4 zoneCuts;\nuniform vec4 zoneTint0;\nuniform vec4 zoneTint1;\nuniform vec4 zoneTint2;\n${HALF_GRADE_UNIFORM_DECLARATIONS}`,
+      fragment: `uniform vec4 groundPaintInfo;\nuniform vec4 groundBrush;\nuniform vec4 groundTiles0;\nuniform vec4 groundTiles1;\nuniform vec4 groundLamps[${GROUND_LAMPS}];\nuniform vec4 groundLampColors[${GROUND_LAMPS}];\nuniform vec4 groundClip;\nuniform vec2 groundFloor;\nuniform vec4 groundHole;\nuniform vec4 groundHoleAxis;\n${HALF_GRADE_UNIFORM_DECLARATIONS}`,
     };
   }
 
@@ -227,13 +195,9 @@ class GroundPaintPlugin extends MaterialPluginBase {
     uniformBuffer.updateFloat4("groundTiles1", tile(4), tile(5), tile(6), tile(7));
     uniformBuffer.updateFloatArray("groundLamps", this.lamps);
     uniformBuffer.updateFloatArray("groundLampColors", this.lampColors);
-    const z = this.zones;
-    uniformBuffer.updateFloat4("zoneAxis", z.axis[0], z.axis[1], z.axis[2], z.axis[3]);
-    uniformBuffer.updateFloat4("zoneCuts", z.cuts[0], z.cuts[1], z.blend, 0);
     uniformBuffer.updateFloat4("groundClip", this.clip[0], this.clip[1], this.clip[2], this.clip[3]);
     uniformBuffer.updateFloat4("groundHole", this.hole[0], this.hole[1], this.hole[2], this.hole[3]);
     uniformBuffer.updateFloat4("groundHoleAxis", this.hole[4], this.hole[5], this.gateSlide, 0);
-    z.tints.forEach((t, i) => uniformBuffer.updateFloat4(`zoneTint${i}`, t[0], t[1], t[2], 1));
     bindHalfGrade(uniformBuffer, this.grade);
     const floor = this.floor;
     uniformBuffer.updateFloat2("groundFloor", floor?.texture.isReady() ? 1 : 0, floor?.light?.isReady() ? 1 : 0);
@@ -307,22 +271,12 @@ export class GroundPaintMaterial {
     this.plugin.grade = grade;
   }
 
-  // Poids modifiés : les textures de mélange sont renvoyées à la carte graphique.
-  updateMix(mix: [Uint8Array, Uint8Array]) {
-    this.plugin.mix.forEach((texture, i) => texture.update(mix[i]));
-  }
-
   // Cercle du pinceau (rayon 0 : caché) et épaisseur de son trait (m).
   setBrush(x: number, z: number, radius: number, width: number) {
     this.plugin.brush.x = x;
     this.plugin.brush.z = z;
     this.plugin.brush.radius = radius;
     this.plugin.brush.width = width;
-  }
-
-  // Zones de contrôle et teinte de chacune (camp qui la tient).
-  setZones(zones: GroundZones) {
-    this.plugin.zones = zones;
   }
 
   // Platform of a sky arena: the ground stops at this stadium (see the plugin's clip); null: the whole ground.

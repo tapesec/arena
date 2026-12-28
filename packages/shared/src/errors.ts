@@ -27,10 +27,6 @@ export type GameErrorCode =
   | "notFacing"
   | "needBack"
   | "needSide"
-  // Zone de départ protégée : on ne vise pas un ennemi dans la sienne, ni un ennemi resté dehors depuis la sienne.
-  | "spawnProtected"
-  // Protection de retour (finale) : ni touché, ni frappant, quelques secondes après être revenu au pied d'une zone.
-  | "respawnProtected"
   // The Dusk Blade: her target does not bleed (Bite); an enemy scattered into bats.
   | "needBleed"
   | "scattered"

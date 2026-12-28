@@ -256,7 +256,6 @@ html.touch:has(.lb-lobby) .sound-control { left: calc(50% + 24px); bottom: calc(
 .lb-play { position: absolute; font-size: 42px; }
 [data-camp] .lb-play.lb-plate-button.lb-plate::before { background: linear-gradient(90deg, #f0c56f, #f9e6ba 44%, #e2dcff 56%, #a597ea); }
 .lb-play:disabled { filter: brightness(0.6) saturate(0.4); }
-.lb-notice { position: absolute; left: 4px; right: 0; top: 258px; margin: 0; font-size: 21px; line-height: 1.3; color: #ffd9a0; text-shadow: 0 1px 3px #000; }
 .lb-corner { right: 36px; bottom: 28px; display: flex; align-items: center; gap: 14px; font-size: 21px; color: #f1ecf6; text-shadow: 0 1px 4px #000; }
 .lb-corner button { padding: 10px; }
 /* The one link of the corner that must be noticed: a lit plate of obsidian, like the ones of the lobby. */
@@ -278,7 +277,6 @@ html.touch:has(.lb-lobby) .sound-control { left: calc(50% + 24px); bottom: calc(
 .lb-touch .lb-join-head { font-size: 25px; margin-bottom: 8px; }
 .lb-touch .lb-join input { height: 88px; font-size: 32px; }
 .lb-touch .lb-play { font-size: 46px; }
-.lb-touch .lb-notice { left: 600px; right: auto; top: 160px; width: 500px; font-size: 25px; }
 .lb-touch .lb-corner { right: 40px; bottom: 30px; font-size: 26px; }
 .lb-touch .lb-corner button { min-height: 88px; padding: 0 22px; }
 .lb-touch .lb-discord .lb-plate { font-size: 24px; }

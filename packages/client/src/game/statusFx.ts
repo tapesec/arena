@@ -77,9 +77,6 @@ interface PlayerStatus {
   // Zone du Rempart au sol (en coordonnées du monde, pas rattachée à l'ancre) et temps écoulé depuis son apparition.
   rampartZone: Mesh | null;
   rampartAge: number;
-  tide: { ring: Mesh; ripple: Mesh; age: number } | null;
-  // Début de la protection de retour en cours (horloge des effets), pour l'apparition de sa bulle.
-  shieldSince: number | null;
   // Angle courant des créneaux (radians).
   rampartAngle: number;
 
@@ -136,17 +133,6 @@ const NOVA_RING_PERIOD = 1.2;
 // Zone du Rempart au sol : durée de l'apparition et du fondu final (secondes), vitesse de rotation des créneaux
 // (radians par seconde), hauteur au-dessus du sol (mètres).
 const RAMPART_APPEAR = 0.5;
-// Aura du Kraken (faveur du camp qui l'a achevé, décidée le 2026-12-09) : anneau de marée vert d'eau posé au sol sous
-// le joueur. Rayon (m), hauteur au-dessus du sol, respiration (période en s, amplitude), rotation (radians par s),
-// onde qui s'en échappe (durée d'un aller, en s ; rayon atteint en part du rayon de l'anneau), apparition (s).
-const TIDE_RADIUS = 0.85;
-const TIDE_LIFT = 0.06;
-const TIDE_BREATH = 2.2;
-const TIDE_BREATH_AMOUNT = 0.06;
-const TIDE_SPIN = 0.5;
-const TIDE_RIPPLE = 1.6;
-const TIDE_RIPPLE_REACH = 1.5;
-const TIDE_APPEAR = 0.6;
 const RAMPART_FADE = 0.8;
 const RAMPART_SPIN = 0.15;
 // À l'apparition, les créneaux tournent beaucoup plus vite (vitesse en plus, en radians par seconde) puis ralentissent
@@ -172,7 +158,6 @@ export class StatusFx {
   private divineMaterial: StandardMaterial | null = null;
   private divineRimMaterial: StandardMaterial | null = null;
   private novaMaterial: StandardMaterial;
-  private tideMaterial: StandardMaterial;
   private novaRadius = getAbility("frostNova")?.radius ?? 7;
   // Les effets de l'état (kind) du joueur sont réglés sur la page de réglage : ses visuels du code (particules,
   // cristaux du root, bulle, étoiles du stun, zone du Rempart) ne sont plus joués.
@@ -198,7 +183,6 @@ export class StatusFx {
     this.bubbleMaterial = bubbleMaterial(scene);
     this.rimMaterial = rimMaterial(scene);
     this.novaMaterial = novaMaterial(scene);
-    this.tideMaterial = tideMaterial(scene);
   }
 
   // localTeam : équipe du joueur local (zone du Rempart bleue pour son camp, rouge pour l'adversaire).
@@ -212,17 +196,14 @@ export class StatusFx {
       const stun = alive && player.hasEffect("stun");
       const root = alive ? remaining(player, "root") : 0;
       const bubble = alive && player.hasEffect("bubble");
-      // Protection de retour (finale) : la même bulle, tant qu'elle dure (temps restant).
-      const shield = alive ? remaining(player, "respawnShield") : 0;
       const aura = alive && AURA_LIST.some((a) => a.active(player, Infinity));
       const disarmed = alive && player.hasEffect("disarmed");
       const divine = alive && player.hasEffect("divineShield") && !this.tuned(player, "divineShield");
       const nova = alive && player.state.castAbility === "frostNova";
       const rampart = alive ? remaining(player, "rampart") : 0;
-      const blessed = alive && player.hasEffect("krakenBlessing");
       const playing = player.playingAbility();
       let status = this.statuses.get(player);
-      if (!status && !mez && !stun && !root && !bubble && !shield && !aura && !disarmed && !divine && !nova && !rampart && !blessed && !playing) continue;
+      if (!status && !mez && !stun && !root && !bubble && !aura && !disarmed && !divine && !nova && !rampart && !playing) continue;
       status ??= this.track(player);
       const speed = Math.hypot(player.root.position.x - status.lastX, player.root.position.z - status.lastZ) / Math.max(dt, 1e-3);
       status.lastX = player.root.position.x;
@@ -241,23 +222,9 @@ export class StatusFx {
       this.updateMez(status, mez && !this.tuned(player, "mez"));
       this.updateStars(status, stun && !this.tuned(player, "stun"));
       this.updateRoot(status, this.tuned(player, "root") ? 0 : root, player);
-      if (shield > 0) {
-        status.shieldSince ??= this.time;
-        this.updateBubble(status, true, this.time - status.shieldSince, shield);
-      } else {
-        // Fin de la protection : une Bulle d'Arcaniste lancée pendant ne réapparaît pas d'un coup, déjà effacée avec elle.
-        if (status.shieldSince !== null) {
-          const applied = this.bubbleApplied.get(player.sessionId);
-          if (applied !== undefined) this.bubbleApplied.set(player.sessionId, Math.min(applied, this.time - BUBBLE_SHOWN));
-        }
-        status.shieldSince = null;
-        this.updateBubble(status, bubble && !this.tuned(player, "bubble"), this.time - (this.bubbleApplied.get(player.sessionId) ?? -Infinity));
-      }
+      this.updateBubble(status, bubble && !this.tuned(player, "bubble"), this.time - (this.bubbleApplied.get(player.sessionId) ?? -Infinity));
       this.updateNova(status, nova);
       this.updateRampartZone(status, this.tuned(player, "rampart") ? 0 : rampart, dt, player.state.team === localTeam);
-      // (Le mannequin de l'éditeur n'a pas de sol propre : ses pieds.)
-      const ground = player.groundY - player.root.position.y;
-      this.updateTide(status, blessed, dt, Number.isFinite(ground) ? ground : 0);
     }
     // Disarm: the weapons fly away from whoever disarmed the character, and come back when the disarm ends (its
     // duration is over, or the character walked onto them).
@@ -343,8 +310,6 @@ export class StatusFx {
       nova: null,
       rampartZone: null,
       rampartAge: 0,
-      tide: null,
-      shieldSince: null,
       rampartAngle: 0,
 
       auras: new Map(),
@@ -519,41 +484,6 @@ export class StatusFx {
     status.rampartZone.visibility = Math.min(appear, left / RAMPART_FADE, 1) * (0.85 + Math.sin(this.time * 2.5) * 0.15);
   }
 
-  // Aura du Kraken : un anneau lumineux qui respire et tourne lentement sous les pieds, et une onde qui s'en échappe
-  // et s'efface, en boucle. Il suit le joueur (posé à la hauteur de ses pieds, comme le cercle de cible).
-  // ground : hauteur du sol sous le joueur par rapport à ses pieds (négative quand une colonne d'eau le soulève).
-  private updateTide(status: PlayerStatus, active: boolean, dt: number, ground: number) {
-    if (active && !status.tide) {
-      const disc = (name: string) => {
-        const mesh = CreateDisc(name, { radius: TIDE_RADIUS, tessellation: 48 }, this.scene);
-        mesh.material = this.tideMaterial;
-        mesh.isPickable = false;
-        mesh.parent = status.anchor;
-        mesh.rotation.x = Math.PI / 2;
-        mesh.position.y = TIDE_LIFT;
-        return mesh;
-      };
-      status.tide = { ring: disc("krakenTide"), ripple: disc("krakenTideRipple"), age: 0 };
-    }
-    if (!active && status.tide) {
-      status.tide.ring.dispose(false, false);
-      status.tide.ripple.dispose(false, false);
-      status.tide = null;
-    }
-    const tide = status.tide;
-    if (!tide) return;
-    tide.age += dt;
-    tide.ring.position.y = tide.ripple.position.y = ground + TIDE_LIFT;
-    const appear = Math.min(1, tide.age / TIDE_APPEAR);
-    tide.ring.scaling.setAll(appear * (1 + Math.sin((tide.age / TIDE_BREATH) * Math.PI * 2) * TIDE_BREATH_AMOUNT));
-    tide.ring.rotation.y += dt * TIDE_SPIN;
-    tide.ring.visibility = appear * 0.9;
-    // L'onde part de l'anneau et s'étend en s'effaçant.
-    const p = (tide.age % TIDE_RIPPLE) / TIDE_RIPPLE;
-    tide.ripple.scaling.setAll(appear * (1 + p * (TIDE_RIPPLE_REACH - 1)));
-    tide.ripple.visibility = appear * 0.55 * (1 - p) ** 1.5;
-  }
-
   // Divine Shield: the same bubble as the Arcanist's, golden, for as long as the shield holds.
   private updateDivine(status: PlayerStatus, active: boolean) {
     if (active && !status.divine) {
@@ -590,11 +520,8 @@ export class StatusFx {
   // Bulle irisée : un volume à peine teinté et un anneau lumineux sur son contour, toujours tourné vers la caméra.
   // Elle n'apparaît que 2 s après son lancement (voir bubbleWasApplied), pas quand un adversaire entre dans le
   // champ de vision avec sa bulle déjà posée. age : temps écoulé depuis le lancement.
-  // left : temps restant d'une bulle qui dure (protection de retour) ; sans lui, celle de l'Arcaniste, montrée
-  // BUBBLE_SHOWN secondes.
-  private updateBubble(status: PlayerStatus, active: boolean, age: number, left = Infinity) {
-    const lasting = left !== Infinity;
-    const shown = active && age >= 0 && (lasting ? left > 0 : age < BUBBLE_SHOWN);
+  private updateBubble(status: PlayerStatus, active: boolean, age: number) {
+    const shown = active && age >= 0 && age < BUBBLE_SHOWN;
     if (shown && !status.bubble) {
       status.bubble = CreateSphere("bubble", { diameter: BUBBLE_DIAMETER, segments: 24 }, this.scene);
       status.bubble.material = this.bubbleMaterial;
@@ -617,7 +544,7 @@ export class StatusFx {
     if (!status.bubble) return;
     // Apparition rapide, respiration légère, fondu final.
     const appear = Math.min(1, age / 0.2);
-    const fade = Math.min(1, (lasting ? left : BUBBLE_SHOWN - age) / BUBBLE_FADE);
+    const fade = Math.min(1, (BUBBLE_SHOWN - age) / BUBBLE_FADE);
     status.bubble.scaling.setAll((0.85 + 0.15 * appear) * (1 + Math.sin(this.time * 3) * 0.025));
     const visibility = Math.min(appear, fade);
     status.bubble.visibility = visibility;
@@ -709,50 +636,6 @@ function novaMaterial(scene: Scene): StandardMaterial {
   material.alphaMode = Constants.ALPHA_ADD;
   material.backFaceCulling = false;
   material.alpha = 0.6;
-  return material;
-}
-
-// Anneau de marée de l'aura du Kraken : texture transparente dessinée par le jeu, un anneau vert d'eau lumineux au
-// bord doux, ourlé de petites vagues, lueur qui s'efface vers le centre (lumineux : se lit sur l'herbe et la nuit).
-function tideMaterial(scene: Scene): StandardMaterial {
-  const size = 256;
-  const texture = new DynamicTexture("krakenTide", size, scene, true);
-  const ctx = texture.getContext() as CanvasRenderingContext2D;
-  const c = size / 2;
-  ctx.clearRect(0, 0, size, size);
-  // Lueur intérieure.
-  const glow = ctx.createRadialGradient(c, c, c * 0.45, c, c, c * 0.86);
-  glow.addColorStop(0, "rgba(40, 220, 150, 0)");
-  glow.addColorStop(1, "rgba(40, 220, 150, 0.35)");
-  ctx.fillStyle = glow;
-  ctx.beginPath();
-  ctx.arc(c, c, c * 0.86, 0, Math.PI * 2);
-  ctx.fill();
-  // L'anneau, ondulé : douze petites vagues sur son bord.
-  ctx.lineWidth = c * 0.08;
-  ctx.strokeStyle = "rgba(150, 255, 200, 0.95)";
-  ctx.shadowColor = "rgba(60, 240, 170, 1)";
-  ctx.shadowBlur = c * 0.08;
-  ctx.beginPath();
-  for (let i = 0; i <= 96; i++) {
-    const a = (i / 96) * Math.PI * 2;
-    const r = c * (0.84 + Math.sin(a * 12) * 0.025);
-    if (i === 0) ctx.moveTo(c + Math.cos(a) * r, c + Math.sin(a) * r);
-    else ctx.lineTo(c + Math.cos(a) * r, c + Math.sin(a) * r);
-  }
-  ctx.closePath();
-  ctx.stroke();
-  texture.update();
-  texture.hasAlpha = true;
-  const material = new StandardMaterial("krakenTide", scene);
-  material.diffuseTexture = texture;
-  material.opacityTexture = texture;
-  material.emissiveColor = new Color3(0.4, 1, 0.75);
-  material.disableLighting = true;
-  material.backFaceCulling = false;
-  material.disableDepthWrite = true;
-  material.alphaMode = Constants.ALPHA_ADD;
-  material.zOffset = -2;
   return material;
 }
 

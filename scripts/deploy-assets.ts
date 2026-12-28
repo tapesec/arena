@@ -78,7 +78,7 @@ function structure(document: Document): string {
 async function quantizeModel(asset: Asset): Promise<Buffer> {
   const document = await gltf.readBinary(asset.data);
   document.setLogger(new Logger(Logger.Verbosity.ERROR));
-  // Skinned models (characters, the Kraken) are left alone: quantize also reorders the bone influences of each vertex.
+  // Skinned models (characters) are left alone: quantize also reorders the bone influences of each vertex.
   if (document.getRoot().listSkins().length > 0) return asset.data;
   const before = structure(document);
   // Only the replaced accessors are pruned: quantize's own cleanup would also drop skins and materials that no node
@@ -156,7 +156,7 @@ function collect(): { assets: Asset[]; unusedSounds: string[]; unusedModels: str
 
   for (const id of productionMusic()) assets.push(readPublic(`music/${id}.m4a`));
   assets.push(readPublic("music/index.json"));
-  // Sons d'ambiance de la carte (fond des rives, rivière, fontaine, braseros, cris).
+  // Sons d'ambiance de la carte (foule, braseros).
   for (const file of productionAmbience()) assets.push(readPublic(file));
 
   // Variantes des groupes de sons utilisés, et leur index réduit à ces groupes (le jeu télécharge tout ce qu'il liste).

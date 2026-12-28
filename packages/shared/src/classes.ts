@@ -1,8 +1,6 @@
 import { getAbility } from "./abilities";
 
 export type ClassId = "gardien" | "arcaniste" | "pretre" | "barde" | "lame";
-// Boss neutres (troisième camp, voir BOSS_TEAM) : pas jouables, absents de l'écran de choix.
-export type BossId = "kraken";
 // Units summoned by a player (2026-12-20): on its team, for a while (see server/src/combat/Summons.ts).
 export type SummonId = "fireElemental";
 
@@ -29,7 +27,7 @@ export interface ClassDef {
 }
 
 // L'ordre compte : c'est celui de l'écran de choix (de gauche à droite), et la première classe est celle qu'un joueur
-// a d'office en arrivant (voir ArenaRoom.onJoin).
+// a d'office en arrivant (voir SkirmishRoom.onJoin).
 const list: ClassDef[] = [
   {
     id: "gardien",
@@ -108,25 +106,6 @@ export const CLASSES: Record<ClassId, ClassDef> = Object.fromEntries(list.map((c
 
 export const CLASS_LIST = list;
 
-// Le Kraken (décidé le 2026-12-06) : boss neutre qui surgit de l'étang au milieu de la partie (combat en pause le temps de son arrivée). Ses points de vie
-// sont ceux des règles (CONTROL_RULES.bossHp, appliqués à son apparition) ; ses attaques : son Jet des abysses (salves de
-// trois bolts de poison sur sa cible) et le Fracas des abysses (colonnes d'eau annoncées au pied des ennemis proches)
-// (voir server/src/bots/BossBrain.ts).
-export type BossDef = Omit<ClassDef, "id"> & { id: BossId };
-export const BOSSES: Record<BossId, BossDef> = {
-  kraken: {
-    id: "kraken",
-    name: "Kraken",
-    role: "Boss",
-    summary: "Monstre des profondeurs : le camp qui l'achève reçoit sa faveur et frappe plus fort pour un temps.",
-    maxHp: 15000,
-    // Pas d'attaque de mêlée : il ne bouge pas et tire son Jet des abysses (BossBrain).
-    autoAttack: { damage: 0, interval: 2.5 },
-    abilities: ["krakenSlam", "krakenBolt"],
-    passives: [],
-  },
-};
-
 export function getClass(id: string): ClassDef | undefined {
   return Object.prototype.hasOwnProperty.call(CLASSES, id) ? CLASSES[id as ClassId] : undefined;
 }
@@ -153,10 +132,6 @@ export const SUMMONS: Record<SummonId, SummonDef> = {
 
 export function isSummon(id: string): id is SummonId {
   return Object.prototype.hasOwnProperty.call(SUMMONS, id);
-}
-
-export function isBoss(id: string): id is BossId {
-  return Object.prototype.hasOwnProperty.call(BOSSES, id);
 }
 
 // Every ability of a class: its bar, then the ones to unlock (the catalogue the editor lists).

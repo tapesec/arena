@@ -1,4 +1,4 @@
-import { CLASSES, getClass, SKIRMISH_CLASSES, skirmishClasses, starterAbilities } from "@arena/shared";
+import { getClass, SKIRMISH_CLASSES, skirmishClasses, starterAbilities } from "@arena/shared";
 import { assetUrl } from "./assets";
 
 // The pictures of the game, made for it: public/pictures/, out of git like the models and the sounds, and published with
@@ -7,16 +7,13 @@ import { assetUrl } from "./assets";
 
 // Painted decor and audience of the 3v3 arena (scripts/pack-arena-light.mts, scripts/pack-spectators.mjs).
 const ARENA = ["arenaAwnings", "arenaCarvings", "arenaDrapes", "arenaFloor", "arenaLight", "arenaSlab", "arenaStone", "spectators", "spectatorsGlow"] as const;
-const SITE = ["home-art-blur.webp", "home/fight.webp"];
+const SITE = ["home/fight.webp"];
 // Home: a fight filmed in the 3v3 arena (scripts/film-fight.mts, scripts/edit-home-film.sh); its poster is its first image.
 const HOME_FILM = "pictures/home/fight.mp4";
 export const homeFilm = () => assetUrl(HOME_FILM);
 export const homePoster = () => assetUrl("pictures/home/fight.webp");
-const KRAKEN = "pictures/kraken-illu.webp";
 
 const arenaPath = (name: string) => `pictures/arena/${name}.webp`;
-// Full body, or head and shoulders (bust: phones).
-const cardPath = (classId: string, camp: number, bust: boolean) => `pictures/cards/${classId}-${camp}${bust ? "-buste" : ""}.webp`;
 
 // 3v3 interface (scripts/pack-interface.mjs): head of a character for the round portraits, whole character, painted icon of
 // an ability ("attack": the auto attack; "spellAttack": that of the casters, who throw bolts).
@@ -39,8 +36,6 @@ export const abilityPicture = (id: string) => (PAINTED_ABILITIES.has(id) ? asset
 export const attackPictureId = (classId: string) => (getClass(classId)?.autoAttack.range ? "spellAttack" : "attack");
 
 export const arenaPicture = (name: (typeof ARENA)[number]) => assetUrl(arenaPath(name));
-export const cardPicture = (classId: string, camp: number, bust: boolean) => assetUrl(cardPath(classId, camp, bust));
-export const krakenPicture = () => assetUrl(KRAKEN);
 
 // Faces and icons of the fight, from the lobby on: the portrait of an enemy is otherwise first asked for when they fall.
 const kept = new Map<string, HTMLImageElement>();
@@ -56,7 +51,6 @@ export function preloadLobbyPictures() {
 
 // All of them (paths in public/), for scripts/deploy-assets.ts.
 export function productionPictures(): string[] {
-  const cards = Object.keys(CLASSES).flatMap((id) => [0, 1].flatMap((camp) => [cardPath(id, camp, false), cardPath(id, camp, true)]));
   const people = SKIRMISH_CLASSES.flatMap((id) => [0, 1].flatMap((camp) => [facePath(id, camp), fighterPath(id, camp)]));
-  return [...people, ...LOBBY.map(lobbyPath), ...[...PAINTED_ABILITIES].map(abilityPath), ...ARENA.map(arenaPath), ...SITE.map((file) => `pictures/${file}`), HOME_FILM, KRAKEN, ...cards].sort();
+  return [...people, ...LOBBY.map(lobbyPath), ...[...PAINTED_ABILITIES].map(abilityPath), ...ARENA.map(arenaPath), ...SITE.map((file) => `pictures/${file}`), HOME_FILM].sort();
 }

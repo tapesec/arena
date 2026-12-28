@@ -1,6 +1,6 @@
 // Logique d'édition de la carte (onglet « Carte » de animation-lab.html), sans 3D : modifications annulables, ajout,
 // duplication, copier-coller, groupes. Testée par mapEditing.test.ts.
-import type { MapMusic, MapObject, MapSoundMix, MapStart, MapControl, ScatterRule } from "@arena/shared";
+import type { MapObject, MapSoundMix, MapStart } from "@arena/shared";
 
 // Une modification d'un objet : son état avant et après (null : absent).
 export interface Change {
@@ -9,9 +9,10 @@ export interface Change {
   after: MapObject | null;
 }
 
-// Entrée de l'historique : un lot de modifications d'objets, ou un coup de pinceau sur le sol (« paint », que le document
-// ne connaît pas : il le rend à onPaint, côté « before » pour l'annuler, « after » pour le rétablir).
-// Coups de pinceau gardés pour l'annulation.
+// Entrée de l'historique : un lot de modifications d'objets, ou un autre geste (« paint » : relief, zones de
+// préparation, volumes), que le document ne connaît pas : il le rend à onPaint, côté « before » pour l'annuler,
+// « after » pour le rétablir.
+// Gestes de cette sorte gardés pour l'annulation.
 const MAX_PAINT_UNDO = 100;
 
 interface HistoryEntry {
@@ -106,14 +107,14 @@ export class MapDocument {
     return real;
   }
 
-  // Coup de pinceau (peinture du sol ou relief), déjà appliqué : gardé pour l'annulation, avec les objets qu'il a
+  // Geste hors décors (relief, zones de préparation, volumes), déjà appliqué : gardé pour l'annulation, avec les objets qu'il a
   // déplacés (décors qui suivent le relief), appliqués ici. Renvoie ces modifications d'objets.
   commitPaint(paint: unknown, changes: Change[] = []): Change[] {
     const real = changes.filter((c) => JSON.stringify(c.before) !== JSON.stringify(c.after));
     this.apply(real, "after");
     this.undoStack.push({ serial: this.nextSerial++, changes: real, paint });
     this.redoStack = [];
-    // Les coups de pinceau pèsent lourd (copies des cases) : seuls les derniers restent annulables.
+    // Les coups de pinceau pèsent lourd (copies des hauteurs) : seuls les derniers restent annulables.
     let painted = this.undoStack.filter((entry) => entry.paint).length;
     while (painted > MAX_PAINT_UNDO) {
       const oldest = this.undoStack.findIndex((entry) => entry.paint);
@@ -217,25 +218,15 @@ export function centerOf(objects: MapObject[]): { x: number; z: number } {
 export interface MapDraft {
   base: string;
   objects: MapObject[];
-  // Peinture du sol (GroundPaint.data), si elle a changé.
-  paint?: string;
   // Relief (GameMap.heights), s'il a changé.
   heights?: string;
-  // Niveau de l'eau, s'il a changé.
-  waterLevel?: number;
-  // Végétation dispersée, si elle a changé.
-  scatter?: ScatterRule[];
   // Zones de préparation, si elles ont changé.
   starts?: MapStart[];
-  // Zones de contrôle, si elles ont changé.
-  control?: MapControl;
-  // Musiques des rives, si elles ont changé.
-  music?: MapMusic;
   // Volumes de l'ambiance sonore, s'ils ont changé.
   soundMix?: MapSoundMix;
 }
 
-// Empreinte courte de la carte enregistrée (objets et peinture du sol ; FNV-1a sur leur JSON).
+// Empreinte courte de la carte enregistrée (objets, sol et réglages ; FNV-1a sur leur JSON).
 export function fingerprint(objects: MapObject[], paint = ""): string {
   const text = JSON.stringify(objects) + paint;
   let hash = 0x811c9dc5;

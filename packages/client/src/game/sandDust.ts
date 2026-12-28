@@ -1,3 +1,4 @@
+import "@babylonjs/core/Meshes/thinInstanceMesh";
 import { Effect } from "@babylonjs/core/Materials/effect";
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";

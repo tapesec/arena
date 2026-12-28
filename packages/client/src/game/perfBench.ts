@@ -46,7 +46,6 @@ export class PerfBench {
       { name: "sans particules", apply: () => this.toggle("particlesEnabled") },
       { name: "sans squelettes", apply: () => this.toggle("skeletonsEnabled") },
       { name: "sans décor", apply: () => this.hideDecor() },
-      { name: "sans herbe", apply: () => this.hideMeshes(/^scatter-/) },
       { name: "résolution 1", apply: () => this.lowResolution() },
       { name: "résolution minuscule", apply: () => this.tinyResolution() },
       { name: "rendu arrêté", apply: () => this.stopRendering() },
@@ -122,11 +121,10 @@ export class PerfBench {
     };
   }
 
-  // Le décor de la carte masqué (pièces posées, décor fusionné, couronne hors-jeu) ; le sol, l'herbe et les personnages
-  // restent.
+  // Le décor de la carte masqué (pièces posées, décor fusionné) ; le sol et les personnages restent.
   private hideDecor(): () => void {
     const holder = this.scene.getTransformNodeByName("map-objects");
-    const restoreMeshes = this.hideMeshes(/^(decor-merged|map-outside)/);
+    const restoreMeshes = this.hideMeshes(/^decor-merged/);
     if (!holder?.isEnabled()) return restoreMeshes;
     holder.setEnabled(false);
     return () => {
@@ -135,7 +133,7 @@ export class PerfBench {
     };
   }
 
-  // Maillages racines dont le nom correspond, masqués (l'herbe et les fleurs semées : « scatter-… »).
+  // Maillages racines dont le nom correspond, masqués.
   private hideMeshes(pattern: RegExp): () => void {
     const meshes = this.scene.meshes.filter((mesh) => !mesh.parent && pattern.test(mesh.name) && mesh.isEnabled(false));
     for (const mesh of meshes) mesh.setEnabled(false);
