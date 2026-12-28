@@ -52,6 +52,7 @@ export const en = {
   "party.kickName": "Remove {name}",
   "party.launch": "Start",
   "party.again": "Play again",
+  "party.starting": "⚔️ The match is starting!",
   "party.retry": "Try again",
   "party.rejoin": "Back to the room",
   "party.say.alone": "Invite your friends",

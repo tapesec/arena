@@ -135,6 +135,7 @@ d'une partie à l'autre. Code : `packages/server/src/party.ts` (membres, hôte, 
 - **L'hôte** (le premier arrivé) lance la partie quand il veut, sans compte à rebours, même si tous ne sont pas prêts. Il règle le niveau des
   bots et peut exclure un joueur, qui ne peut plus revenir avec le même onglet. S'il part, le plus ancien prend sa suite ; s'il
   est seulement absent de la salle d'attente, le plus ancien présent décide en attendant.
+- **Au lancement**, un cor de guerre sonne et, pour qui est sur un autre onglet, le titre du jeu clignote jusqu'à son retour.
 - **Rejouer** ramène au même salon, avec le même camp et la même classe.
 - **Partie en cours** : qui arrive attend dans la salle d'attente de la partie suivante, où le score des manches s'affiche. On ne la lance pas
   avant la fin de la partie en cours.

@@ -89,7 +89,8 @@ import { HOLY_CASTS } from "./holyFx";
 import { FIREBALL_SPELLS } from "./fireballFx";
 import { SandDust } from "./sandDust";
 import { SpellLighting } from "./spellLighting";
-import { ARENA_SOUND_RECIPES, ArenaAudio } from "./arenaAudio";
+import { ARENA_SOUND_RECIPES, ArenaAudio, WAR_HORN } from "./arenaAudio";
+import { callBack } from "./departure";
 import type { SpellLight } from "./spellLights";
 import { errorText } from "../abilityStatus";
 import { abilityName, className, effectLabel, keyLabel, t, type TextKey } from "../i18n";
@@ -167,6 +168,8 @@ const GATE_SHOT = { beta: 1.32, radius: 17, height: 2.2 };
 const GATE_SHOT_RETURN = 1.1;
 // 3v3 format: the classes one can play are the only characters the loading screen waits for.
 const SKIRMISH_FIRST_CLASSES: ReadonlySet<string> = new Set(SKIRMISH_CLASSES);
+// War horn at the start of a match in a private room.
+const LAUNCH_VOLUME = 0.75;
 // How often the wait for the end of the lobby looks again (ms, see arenaTurn).
 const ARENA_CHECK_MS = 250;
 
@@ -307,6 +310,8 @@ export class Game {
   private releaseBackgroundDownloads: () => void;
   // The page was hidden at some point while loading (other app, locked screen): its loading time includes that pause.
   private hiddenWhileLoading = typeof document !== "undefined" && document.visibilityState === "hidden";
+  // Private room: stops the title of the tab from calling the player back.
+  private stopCalling = () => {};
   private readonly onVisibility = () => {
     if (document.visibilityState === "hidden" && this.loading.progress < 1) this.hiddenWhileLoading = true;
   };
@@ -482,6 +487,7 @@ export class Game {
 
   dispose() {
     document.removeEventListener("visibilitychange", this.onVisibility);
+    this.stopCalling();
     this.disposed = true;
     this.releaseBackgroundDownloads();
     this.perfBench?.dispose();
@@ -1013,6 +1019,11 @@ export class Game {
     this.room.onMessage("error", (event: GameErrorMessage) => hud.flash(errorText(event.code, event.abilityId)));
     // Chargement trop long : un bot a pris notre place, le serveur nous déconnecte. Le jeu s'arrête derrière l'écran.
     this.room.onMessage("replacedByBot", () => this.stopBehind("replaced"));
+    // Private room: its host starts the match. Heard and seen from another tab too.
+    this.room.onMessage("launch", () => {
+      void audio.playTrack(WAR_HORN, { volume: LAUNCH_VOLUME, priority: true });
+      this.stopCalling = callBack(t("party.starting"));
+    });
     // Private room: removed by its host, or the same place taken from another tab.
     this.room.onMessage("kicked", () => this.stopBehind("kicked"));
     this.room.onMessage("elsewhere", () => this.stopBehind("elsewhere"));
@@ -1025,6 +1036,7 @@ export class Game {
   // The match goes on without us, or not at all: everything stops behind the screen that says why.
   private stopBehind(status: ConnectionStatus) {
     if (this.disposed) return;
+    this.stopCalling();
     this.disposed = true;
     // The loading never ends: what waited for it (the menu music) goes on.
     this.releaseBackgroundDownloads();

@@ -498,6 +498,8 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
     void this.lock();
     if (this.party) {
       this.updatePartyLobby();
+      // Calls back those who wait on another tab.
+      this.broadcast("launch");
       const leader = this.clients.find((c) => this.leads(c));
       this.partySkill = (leader && this.skills.get(leader.sessionId)) ?? SKIRMISH_SKILL.start;
       this.party.lobbyId = null;

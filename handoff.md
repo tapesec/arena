@@ -47,8 +47,9 @@ Quand un retour est en ligne dans le jeu : `retours.py done "<titre>" "<réponse
 - **Lot 1 construit** : « Jouer avec des amis », lien unique, hôte qui lance, « Rejouer » dans le même salon, score de la soirée. Règles dans
   `gdd-3v3.md`, « Salons privés ». Le salon public n'a pas changé. Suite validée par le concepteur, dans l'ordre : « Jouer entre amis, la suite ».
 - Essayé avec deux navigateurs et six clients réseau, revue par un agent et corrigé ; pas encore sur un vrai téléphone ni entre vrais joueurs.
-- **Limite connue** : un onglet caché (le joueur est sur Discord) ne voit pas la partie se lancer et peut être remplacé par un bot après 60 s de
-  chargement ; il retrouve alors le salon par un bouton. Un signal (son, titre de l'onglet) reste à décider.
+- **Onglet caché** au lancement (le joueur est sur Discord) : un cor de guerre et le titre de l'onglet qui clignote le rappellent
+  (`game/departure.ts`). S'il ne revient pas à temps, un bot le remplace et un bouton le ramène au salon. Sur téléphone, un onglet caché peut
+  être suspendu par le navigateur : pas de signal.
 - Une mise en ligne coupe les salons ouverts et oublie leur score ; le même lien les rouvre.
 - Retour Discord « Add private lobbies » : à marquer « Done » une fois en ligne, réponse à montrer au concepteur d'abord.
 

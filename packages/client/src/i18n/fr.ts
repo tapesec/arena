@@ -52,6 +52,7 @@ export const fr: Record<TextKey, string> = {
   "party.kickName": "Exclure {name}",
   "party.launch": "Lancer",
   "party.again": "Rejouer",
+  "party.starting": "⚔️ La partie commence\u00a0!",
   "party.retry": "Réessayer",
   "party.rejoin": "Retour au salon",
   "party.say.alone": "Invitez vos amis",
