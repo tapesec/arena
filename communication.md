@@ -7,7 +7,7 @@ du concepteur. Pour les images : `illustrations.md`.
 
 - **Raconter, pas exposer.** Écrire comme dans un roman ou une autobiographie : des phrases qui s'enchaînent, les choix, les ratés et les
   raisons dans l'ordre où ils sont venus, avec des liens (« alors », « sauf que », « du coup »).
-- **Pas de « : » à répétition** (2026-12-28) : annoncer puis expliquer après un deux-points ne fait pas narration. Relire en les cherchant
+- **Pas de « : » à répétition** (2026-12-28) : annoncer puis expliquer après un deux-points casse la narration. Relire en les cherchant
   avant de livrer.
 - Ton de développeur indépendant, à la première personne, pas formel, assez technique mais pas trop.
 - **Anglais** : américain idiomatique, plus direct que le français. Réécrire, ne pas traduire mot à mot.
@@ -26,5 +26,5 @@ du concepteur. Pour les images : `illustrations.md`.
 - **Captures** : le jeu actuel, sans interface pour montrer l'arène, avec l'interface pour montrer une partie.
 - **Discord** : serveur en anglais ; montrer chaque message au concepteur avant de le publier.
 - **Page itch.io** : vignette 630 × 500, bannière 960 de large, fond du cadre de jeu 960 × 540 exactement (itch.io ne réduit pas cette
-  image), fond de page 1920 × 1080 dont seuls les bords se voient, GIF de moins de 3 Mo.
+  image), fond de page 1920 × 1080 dont seuls les bords se voient, GIF léger (moins de 3 Mo ; limite d'itch.io à vérifier).
 - Textes et images livrés vont dans `~/devProject/arena-community-manager/<AAAA-MM-JJ>/`, hors du dépôt.

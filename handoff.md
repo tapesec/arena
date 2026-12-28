@@ -1,4 +1,4 @@
-# Passation — état au 2026-12-27
+# Passation — état au 2026-12-28
 
 > À lire en début de session, puis à **mettre à jour en fin de session** (supprimer ce qui est fait, ajouter ce qui
 > reste). Ce fichier ne décrit pas le jeu : il dit où en est le travail et renvoie aux vrais documents.
