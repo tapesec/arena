@@ -254,6 +254,8 @@ test("watching: no password, a seat for each, nothing that lets one in, never fo
   assert.deepEqual(await ask(2, { id }, "10.9.9.9"), { id, error: "kicked" });
   assert.deepEqual(await ask(51, { id }, "10.0.0.2"), { id, error: "kicked" });
   assert.equal(held.length, 0);
+  // Nor with a seat given just before.
+  assert.throws(() => room.onJoin({ sessionId: "late", send: () => {} }, { token: token(2), name: "P2", watch: true }), /kicked/);
 
   // The state of the match no longer says how to come in, nor when it is over.
   assert.ok(state.party && state.party !== code);

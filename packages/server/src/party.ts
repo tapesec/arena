@@ -138,13 +138,13 @@ export class Party {
     this.touch(member, now);
   }
 
-  // Shown in the list, and offered by "Play".
   // Someone is there, or expected back in a moment.
   present(now: number): boolean {
     this.sweep(now);
     return this.members.size > 0;
   }
 
+  // Shown in the list, and offered by "Play".
   listed(now: number): boolean {
     return this.present(now) && (this.match !== null || now - this.activeAt < UNLISTED_AFTER_MS);
   }

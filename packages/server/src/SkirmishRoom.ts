@@ -523,6 +523,8 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
   private receiveWatcher(client: Client, options: { name?: unknown; token?: unknown }) {
     const token = cleanToken(options.token);
     if (!token || this.phase === "ended") throw new ServerError(4000, "ended");
+    // (Removed by the host since the seat was given.)
+    if (this.party!.isKicked(token, this.addresses.get(client.sessionId) ?? "")) throw new ServerError(4000, "kicked");
     // Already there (page reloaded, second tab): the last one in takes over.
     for (const other of this.clients.filter((c) => this.watcherTokens.get(c.sessionId) === token)) {
       this.dropWatcher(other.sessionId);
