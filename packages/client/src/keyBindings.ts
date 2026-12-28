@@ -2,7 +2,7 @@ import { useSyncExternalStore } from "react";
 
 // The keys the player may choose (home, Settings), kept by the browser. By event.code: the physical key, whatever the
 // layout of the keyboard.
-export const KEY_ACTIONS = ["slot1", "slot2", "slot3", "slot4", "toggleAttack", "nextTarget", "orderWheel"] as const;
+export const KEY_ACTIONS = ["slot1", "slot2", "slot3", "slot4", "toggleAttack", "nextTarget"] as const;
 export type BoundAction = (typeof KEY_ACTIONS)[number];
 export type KeyBindings = Record<BoundAction, string>;
 
@@ -13,7 +13,6 @@ export const DEFAULT_KEYS: KeyBindings = {
   slot4: "Digit4",
   toggleAttack: "KeyR",
   nextTarget: "Tab",
-  orderWheel: "KeyT",
 };
 
 // Keys the player may give: letters, digits, punctuation, numeric keypad, and a few big ones.

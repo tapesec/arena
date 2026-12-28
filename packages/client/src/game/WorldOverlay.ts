@@ -18,11 +18,7 @@ const INDICATOR_HEIGHT = 3.1;
 // half the indicator), whatever the zoom.
 const INDICATOR_OVER_NAME = 22;
 const TEXT_HEIGHT = 3.35;
-// Bulle de parole d'un bot (réponse à un ordre) : durée d'affichage, dont le fondu final, et hauteur de sa pointe.
-const BUBBLE_DURATION = 2.5;
-const BUBBLE_FADE = 0.4;
-const BUBBLE_HEIGHT = 3.5;
-// Au-delà, les textes les plus anciens disparaissent (évite d'encombrer l'écran en 8v8).
+// Au-delà, les textes les plus anciens disparaissent (évite d'encombrer l'écran).
 const MAX_TEXTS = 60;
 // Regroupement des textes d'une même tête (décidé le 2026-11-21) : un même texte (Root, Immunisé…) n'est pas répété
 // pendant DUPLICATE_WINDOW secondes ; les dégâts (ou soins) non critiques arrivés en MERGE_WINDOW secondes s'additionnent
@@ -129,12 +125,6 @@ interface CastPlate {
   served: number;
 }
 
-interface Bubble {
-  element: HTMLDivElement;
-  anchor: TransformNode;
-  age: number;
-}
-
 // Camp d'un joueur vu par le joueur local : son texte au-dessus de la tête est bleu ou rouge.
 // « self » : son propre personnage (pseudo doré, avec un chevron au-dessus pour le repérer dans la mêlée).
 export type Side = "ally" | "enemy" | "self";
@@ -152,7 +142,6 @@ export class WorldOverlay {
   private badges = new Map<string, Badge>();
   private orders = new Map<string, number>();
   private nextOrder = 0;
-  private bubbles = new Map<string, Bubble>();
   private casts = new Map<string, CastPlate>();
   private targetBar: TargetBar | null = null;
 
@@ -372,18 +361,6 @@ export class WorldOverlay {
     this.casts.set(playerId, { element, fill, anchor, abilityId, elapsed, duration, seq, served: elapsed });
   }
 
-  // Bulle de parole au-dessus d'un joueur (un bot qui répond à un ordre, ou l'ordre lui-même au-dessus du joueur) :
-  // elle remplace la précédente.
-  say(playerId: string, anchor: TransformNode, text: string) {
-    this.bubbles.get(playerId)?.element.remove();
-    const element = document.createElement("div");
-    element.className = "speech-bubble";
-    element.textContent = text;
-    element.style.opacity = "0";
-    this.container.appendChild(element);
-    this.bubbles.set(playerId, { element, anchor, age: 0 });
-  }
-
   // Les textes rattachés à un joueur disparu sont retirés à la prochaine mise à jour.
   removePlayer(playerId: string) {
     this.indicators.get(playerId)?.element.remove();
@@ -391,8 +368,6 @@ export class WorldOverlay {
     this.badges.get(playerId)?.element.remove();
     this.badges.delete(playerId);
     this.orders.delete(playerId);
-    this.bubbles.get(playerId)?.element.remove();
-    this.bubbles.delete(playerId);
     this.casts.get(playerId)?.element.remove();
     this.casts.delete(playerId);
     if (this.targetBar?.playerId === playerId) this.setTargetBar(null, 0, 0, "enemy");
@@ -453,20 +428,6 @@ export class WorldOverlay {
       cast.element.style.transform = `translate(${screen.x}px, ${screen.y - (this.badges.get(playerId)?.lift ?? 0)}px) translate(-50%, 0) translateY(${10 + below}px)`;
       cast.fill.style.width = `${(cast.elapsed / cast.duration) * 100}%`;
     }
-
-    for (const [playerId, bubble] of this.bubbles) {
-      bubble.age += dt;
-      if (bubble.age >= BUBBLE_DURATION || bubble.anchor.isDisposed()) {
-        bubble.element.remove();
-        this.bubbles.delete(playerId);
-        continue;
-      }
-      const screen = this.toScreen(bubble.anchor, BUBBLE_HEIGHT);
-      const fade = Math.min(1, (BUBBLE_DURATION - bubble.age) / BUBBLE_FADE);
-      bubble.element.style.opacity = screen ? String(fade) : "0";
-      // La pointe de la bulle est au-dessus de la tête.
-      if (screen) bubble.element.style.transform = `translate(${screen.x}px, ${screen.y}px) translate(-50%, -100%) translateY(-8px)`;
-    }
   }
 
   dispose() {
@@ -474,8 +435,6 @@ export class WorldOverlay {
     for (const text of this.texts) text.element.remove();
     for (const indicator of this.indicators.values()) indicator.element.remove();
     for (const badge of this.badges.values()) badge.element.remove();
-    for (const bubble of this.bubbles.values()) bubble.element.remove();
-    this.bubbles.clear();
     for (const cast of this.casts.values()) cast.element.remove();
     this.casts.clear();
     this.targetBar?.element.remove();

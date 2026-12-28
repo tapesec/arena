@@ -21,7 +21,7 @@ Quand un retour est en ligne dans le jeu : `retours.py done "<titre>" "<réponse
 - **Assets** : CDN de production à jour (2026-12-25, 299 fichiers ; images et vidéo de l'interface ajoutées le 2026-12-27) ; bucket de développement à jour (2026-12-28).
 - Serveurs de dev : `npm run dev:server` (2567) et `npm run dev:client` (5173). Labo des sorts :
   `http://localhost:5173/animation-lab.html`.
-- Tests : serveur 379, client 194, shared 42 (`npm test -w packages/<paquet>`).
+- Tests : serveur 251, client 189, shared 33 (`npm test -w packages/<paquet>`).
 - Calibrage des bots du 3v3 : `npx tsx scripts/calibrate-skirmish-bots.mts <niveau> [matchs] [niveau adverse]`
   (20 matchs au moins par mesure, sinon c'est surtout du hasard). Équilibre entre deux compositions :
   `npx tsx scripts/balance-skirmish-teams.mts <aube> <crépuscule> [matchs] [chiffres à essayer]`. Filmer une compétence dans un vrai
@@ -33,21 +33,40 @@ Quand un retour est en ligne dans le jeu : `retours.py done "<titre>" "<réponse
 |---|---|
 | Règles du projet (Terraform, revue, conventions) | `CLAUDE.md` |
 | Mode 3v3 : construit, décidé, proposé, ouvert | `gdd-3v3.md` |
-| 8v8 et ce qui est commun aux modes | `gdd.md` |
+| Lore et règles communes | `gdd.md` |
 | Fabriquer un personnage (image, modèle, arme, poses) | `recette-personnages.md` |
 | Fabriquer une classe jouable (compétences, bots, effets, équilibrage) | `recette-classes.md` |
 | Illustrations peintes (méthode, prompt) | `illustrations.md` |
 | Textes publics : dev blog, itch.io, Discord | `communication.md` |
 | DA des sorts (méthode, briques, vidéos Candellum et PoE2) | `direction-artistique-sorts.md` |
 | DA des personnages, planches dans `~/devProject/tripo-out/` | `direction-artistique.md` |
-| Mise en ligne, assets, mesure des performances 3v3 contre 8v8 | `deploy/README.md` |
+| Mise en ligne, assets, mesure des performances | `deploy/README.md` |
+
+## 8v8 et tutoriel retirés (2026-12-28, branche `remove-8v8`)
+
+- **8v8 et tutoriel abandonnés** par le concepteur, retirés du code et des documents. Dernière version : commit 7f07412. `controlRules`
+  s'appelle `combatRules`. Le lore est passé dans `gdd.md`, section « Lore ».
+- **Gardé exprès** : le Barde et les compétences hors des barres du 3v3 (matière pour les catalogues).
+- **Éditeur de carte réduit à l'arène** : plus de rivière, berges, végétation dispersée, couronne, chemins, gomme, pluie, musiques de rive,
+  ni de peinture du sol (le sol de l'arène est une image, `paint-arena-floor.py` ; la peinture gardée dans la carte ne sert qu'aux bruits de
+  pas et au sable, mais ses textures `flat-*.webp` restent chargées et publiées). `GameMap` n'a plus `zones`, `waterLevel`, `scatter` ni `music`, et l'eau ne ralentit plus (chemins des bots inchangés).
+- **À décider** : le 3v3 n'écrit pas `player_result` (joueurs actifs, classes jouées), donc plusieurs tableaux
+  CloudWatch et la part « a fini une partie » de `npm run retention` sont vides (`deploy/README.md`, Observabilité).
+- **Mesures de performance** : le client n'envoie plus ses images/s (le serveur les jetait) ; `?stats` et `?bench` les affichent à l'écran.
+  `SkirmishRoom` garde deux gestionnaires vides, `perf` et `bench`, pour les onglets ouverts sur une ancienne version (Colyseus
+  déconnecte un client dont le message n'a pas de gestionnaire) ; à retirer après quelques mises en ligne.
+- **Simplifications proposées, pas commencées** : couper `mapStage.ts` en deux (arène du jeu, éditeur) ; remplacer la peinture du sol par
+  une grille de matières ; fusionner `BotBrain` et `SkirmishBot`. À décider : retirer ou non le Barde.
+- **Assets** : modèles, images, décors et musiques du 8v8 sont encore dans le manifeste ; le prochain `npm run deploy-assets` les en
+  retire (les fichiers restent dans le bucket). Pour ses sons (Kraken, minicarte), lancer d'abord `node scripts/build-sounds.mjs --tuned`
+  sur le Mac : tout ce qui est dans `public/sounds/tuned` est publié.
 
 ## Retours de la communauté (2026-12-27, PR #107, #108 et #109)
 
 - **Bouton Discord à l'accueil** (plaque d'obsidienne, en bas à droite) : invitation permanente `DmHTTNBtA9`, qui arrive sur `game-feedbacks`
   (adresse dans `HomeScreen.tsx`). Clics comptés dans `home_click` (`discord`), une fois le serveur mis à jour.
 - **Description du Prêtre** corrigée dans le salon 3v3 (il promettait la résurrection et des renforcements, absents de sa barre).
-- **Bouton d'aide « i » retiré du 3v3** : il ouvrait l'aide du 8v8 (réapparitions, barre du 8v8, roue des ordres). Une aide propre au 3v3 reste
+- **Bouton d'aide « i » retiré du 3v3** : il ouvrait l'aide d'un ancien mode. Une aide propre au 3v3 reste
   à décider.
 - Idée proposée, pas décidée : le même bouton sur l'écran de fin de partie.
 
@@ -76,7 +95,6 @@ Quand un retour est en ligne dans le jeu : `retours.py done "<titre>" "<réponse
 
 ## Finitions du combat (2026-12-27, branche `fight-finishes`, fusionnée et en ligne)
 
-- **8v8 laissé de côté** (décision du 2026-12-27) : il n'est plus à niveau ; ne rien proposer dessus.
 - **Ombrelle des deux côtés** : un parapluie devant, un dans le dos (150° chacun), les flancs restent ouverts. Équilibre entre bots inchangé
   (46 % et 60 %). Validée en jeu par le concepteur le 2026-12-27.
 - **Portraits de l'équipe adverse** en haut à droite, en miroir de la sienne ; un clic ou un appui cible. Sur téléphone, portraits sous le son.
@@ -152,14 +170,13 @@ Quand un retour est en ligne dans le jeu : `retours.py done "<titre>" "<réponse
     à la course). Ni les poses rares (roulade, coups reçus, mort).
 - **Accueil** (remplacé le 2026-12-27) : seul le bouton « Arène 3v3 » ; nouvelle illustration (`home-art.webp`, `home-art-portrait.webp` pour un
   fenêtre plus haute que large ; un téléphone tenu droit affiche « Tourne ton téléphone »). Face-à-face validé par le concepteur ; les autres propositions restent dans `~/devProject/tripo-out/accueil-3v3/gen/`.
-- **8v8 et tutoriel** : code gardé, sans bouton. En développement, `?8v8` et `?tutorial` ; un lien d'invitation 8v8 marche.
 - **Personnages** : Nuées (Aube) et Ombres (Crépuscule) pour Gardien, Prêtre et Arcaniste, dans `variants` de
   `appearances.json`. Skins, choix du salon et effets des anciens veilleurs retirés. Les modèles sources restent sur le poste
   (`dev-models/appearance/custom/`, non versionnés) et dans `tripo-out/`. **Ne pas lancer `prepare-appearance-lab.mjs` sans
   sauvegarde** : il efface tout `dev-models/appearance/`.
 - **Performances** : un personnage ne reçoit que les animations de sa classe (`classClips`, 87 → 39 à 44). Création des six
   personnages : 3,1 s → 1,0 s la première fois, 264 → 72 ms ensuite ; mémoire 513 → 482 Mo. L'accueil précharge
-  l'arène 3v3 et ses trois classes (`arenaPrefetch.ts`), plus la carte 8v8. Coût par image inchangé.
+  l'arène 3v3 et ses trois classes (`arenaPrefetch.ts`). Coût par image inchangé.
 - **Ménage** : `noUnusedLocals` activé dans `tsconfig.base.json` ; ancien chemin des modèles par classe retiré de
   `characterAssets.ts` ; `bones.ts`, `labParts.tsx` et `inputSeq` réunissent des morceaux recopiés.
 - **Restes** : 5 armes FBX pas repeintes ; la Frappe puissante du Gardien d'Ombre amène la masse sur le bouclier dans
@@ -205,7 +222,7 @@ Quand un retour est en ligne dans le jeu : `retours.py done "<titre>" "<réponse
 
 - **Personnages lisibles la nuit (3v3)** : `CHARACTER_LIGHT` dans `game/halfLight.ts`. Les combattants des
   deux camps ne prennent qu'un tiers de l'assombrissement du décor, et un liseré bleu pâle dessine leur silhouette dès
-  le coucher du soleil ; rien en plein jour, rien pour les spectateurs. Coût dans le bruit sur Mac. Le 8v8 n'est pas concerné.
+  le coucher du soleil ; rien en plein jour, rien pour les spectateurs. Coût dans le bruit sur Mac.
 
 - **Image du 3v3 (DA), à l'essai** : gradins, public et tentures plus ternes et plus sombres que le sable (`STANDS`),
   contraste et teinte des ombres par ambiance (`LOOK`, tous deux dans `game/halfLight.ts` : calculés dans les
@@ -226,7 +243,7 @@ Quand un retour est en ligne dans le jeu : `retours.py done "<titre>" "<réponse
 - **Bords des sorts à la couleur du camp, à l'essai** (`campPalette`, `BoltLook` dans `game/boltFx.ts`) : traits de base,
   Boule de feu, élémentaires (corps moins blanc). Le concepteur ne veut pas l'étendre aux autres sorts (2026-12-23).
 - **Interface de combat dans le style de l'écran de fin, à l'essai** (tous les modes) : noms, chiffres, cadres, cases, barre
-  d'incantation, score et annonces de manche. Fenêtre de groupe comprise. Les élémentaires n'ont de nom que ciblés, dans les deux camps.
+  d'incantation, score et annonces de manche. Portraits des alliés compris. Les élémentaires n'ont de nom que ciblés, dans les deux camps.
 
 - **Lisibilité du combat, à l'essai** : ombres de l'arène 3v3 cadrées sur la plateforme (`Shadows.fitTo`, pixels plus fins,
   plus de scintillement en courant) et décor derrière les gradins sans ombre (`MapStage.casts`) ; lumière ajoutée au sol
@@ -244,14 +261,14 @@ Quand un retour est en ligne dans le jeu : `retours.py done "<titre>" "<réponse
   erreurs d'exécution selon le niveau (notes brouillées, Mur de travers, Nova et Onde de choc de trop loin, Charge
   mal jugée ou sur un autre ennemi, Pas de lumière vers la mêlée, Prêtre qui voit tard l'urgence), pas du mode auto réduits de moitié (demi-niveaux affichés sur 10), calibrage refait sur 20 à 30 matchs. **Difficulté validée en jeu par le concepteur le 2026-12-21.**
 - Tab du 3v3 : l'ennemi le plus proche d'abord, des appuis rapprochés descendent la liste.
-- `format-3v3.md` devenu `gdd-3v3.md` ; mesure des performances 3v3 contre 8v8.
+- `format-3v3.md` devenu `gdd-3v3.md` ; mesure des performances.
 
 ## Fils ouverts
 
 **À essayer en jeu par le concepteur (priorité)**
 - **Lame** : les deux sont en 3D (`Aube_Lame` en jupe plissée avec ses parapluies, `Ombre_Lame` avec ses sabres et ses cheveux au vent ; `game/pairedBlades.ts`, `heldUmbrellas.ts`, `hairSway.ts`). Leurs coups passent par `meleeFx.ts`, comme ceux du Gardien.
 - **Nova de givre de jour** : flash et sol gelé allégés le 2026-12-23 ; en plein jour (heure forcée en 3v3), le sol
-  reste très clair le temps du flash, combattants lisibles ; pas revu en 8v8.
+  reste très clair le temps du flash, combattants lisibles.
 
 **Jeu (3v3), à construire**
 - **Relique et catalogue à débloquer** : décidés, pas construits (`gdd-3v3.md`, section 2) ; avec eux, le choix de la
@@ -279,7 +296,4 @@ Quand un retour est en ligne dans le jeu : `retours.py done "<titre>" "<réponse
   et du public (os, nœuds, positions recalculées à chaque copie de maillage par Babylon).
 
 **Technique**
-- **Poids de l'accueil** (fait le 2026-12-24) : la carte du 8v8 n'est plus dans le premier paquet JavaScript (629 → 319 Ko
-  compressés). Le client part d'une version allégée (`lightMatchMap` dans `vite.config.ts`) et télécharge le reste
-  (`matchMap.ts`) pour un 8v8, la grande carte du tutoriel et les pages de réglage. Le serveur lit toujours le fichier entier.
 - Images du site (cartes, illustration d'accueil) à passer par le bucket S3 avec empreinte, plus tard.

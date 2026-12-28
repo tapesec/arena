@@ -8,23 +8,20 @@ import { gameCharacterFiles } from "./gameAppearances";
 import { afterLoadingScreen } from "./loadGate";
 import { MIXAMO_ANIMATIONS } from "./mixamo";
 
-// While the nickname is typed on the home screen (prefetchFromHome), or once the tutorial is playing, the files of the
-// first 3v3 match (its characters, the arena's decor, see scripts/build-map-decor.ts) are downloaded into the browser
-// cache, so the lobby and the loading screen find most of them there.
+// While the nickname is typed on the home screen (prefetchFromHome), the files of the first match (its characters, the
+// arena's decor, see scripts/build-map-decor.ts) are downloaded into the browser cache, so the lobby and the loading
+// screen find most of them there.
 //
 // Download only: nothing is parsed or sent to the GPU, and each body is streamed and dropped chunk by chunk (no large
-// buffer, no garbage collection pause), so the tutorial's frame rate is untouched. It starts a little after the
-// tutorial's first step, once its music and ambience loops have had time to arrive, then goes two files at a time at
-// low priority. Skipped when the device saves data or is on a very slow connection, outside the published game
-// (development loads the editor's decor), and when this version of the arena decor was already fetched.
+// buffer, no garbage collection pause). It goes two files at a time at low priority. Skipped when the device saves data
+// or is on a very slow connection, outside the published game (development loads the editor's decor), and when this
+// version of the files was already fetched.
 //
-// The download outlives the tutorial: leaving it for a match is exactly when the files are needed. A match only stops
-// it from starting new files (stopArenaPrefetch, as soon as the match is asked for); the lobby of the 3v3 takes it up
-// again once its characters are there (prefetchFromLobby), until the loading screen. The file in progress finishes;
-// if the match asks for it before then, Chrome and Firefox wait for that download, Safari may fetch it a second time.
+// A match stops it from starting new files (stopArenaPrefetch, as soon as the match is asked for); its lobby takes it up
+// again once its characters are there (prefetchFromLobby), until the loading screen. The file in progress finishes; if
+// the match asks for it before then, Chrome and Firefox wait for that download, Safari may fetch it a second time.
 
-const START_DELAY_MS = 10_000;
-// Arena decor files already in the cache (their hashed URLs, joined): a replayed tutorial does not read them again.
+// Files already in the cache (their hashed URLs, joined): not read again at the next visit.
 const DONE_KEY = "arena.arenaDecorPrefetched";
 
 let started = false;
@@ -63,7 +60,11 @@ export function prefetchFromLobby(): Promise<void> {
   return prefetchFirstMatch(0, true);
 }
 
-function prefetchFirstMatch(delayMs: number, atOnce: boolean): Promise<void> {
+// atOnce: even while a match loads.
+async function prefetchFirstMatch(delayMs: number, atOnce: boolean): Promise<void> {
+  if (started || shouldSkip()) return;
+  started = true;
+  const mine = run;
   const animations = new Set(SKIRMISH_CLASSES.flatMap((id) => [...classClips(id)]));
   const models = [
     ...ANIMATION_LIBRARIES,
@@ -71,23 +72,17 @@ function prefetchFirstMatch(delayMs: number, atOnce: boolean): Promise<void> {
     ...Object.entries(MIXAMO_ANIMATIONS).flatMap(([name, file]) => (animations.has(name) ? [file] : [])),
     ...gameCharacterFiles(SKIRMISH_CLASSES),
   ];
-  return prefetchArenaDecor(delayMs, models.map((file) => assetUrl(`models/${file}`)), atOnce);
-}
-
-// Starts the download (one at a time), a little after the tutorial's first step. first: files to fetch before
-// the decor. atOnce: even while a match loads.
-export async function prefetchArenaDecor(delayMs = START_DELAY_MS, first: string[] = [], atOnce = false): Promise<void> {
-  if (started || shouldSkip()) return;
-  started = true;
-  const mine = run;
-  const urls = [...first, ...mapDecorLibraries(SKIRMISH_MAP).map(({ file }) => assetUrl(mapDecorPath(SKIRMISH_MAP, file)))];
+  const urls = [
+    ...models.map((file) => assetUrl(`models/${file}`)),
+    ...mapDecorLibraries(SKIRMISH_MAP).map(({ file }) => assetUrl(mapDecorPath(file))),
+  ];
   const version = urls.join(" ");
   if (readItem(DONE_KEY) === version) return;
   await new Promise((resolve) => setTimeout(resolve, delayMs));
   let failed = false;
   const lane = async () => {
     for (let url = urls.shift(); url && !failed; url = urls.shift()) {
-      // A tutorial that started meanwhile loads first (see loadGate.ts); a match stops the prefetch.
+      // A match loading goes first (see loadGate.ts).
       if (!atOnce) await afterLoadingScreen();
       if (run !== mine) return;
       try {

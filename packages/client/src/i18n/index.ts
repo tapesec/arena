@@ -69,7 +69,7 @@ export function moveKeys(): Record<MoveKey, string> {
 const AZERTY: Record<string, string> = { KeyQ: "A", KeyA: "Q", KeyW: "Z", KeyZ: "W", Semicolon: "M", KeyM: ",", Comma: ";", Period: ":", Slash: "!", BracketLeft: "^", BracketRight: "$", Quote: "Ù", Backquote: "²", Backslash: "*", Minus: ")", Equal: "=", IntlBackslash: "<" };
 const QWERTY: Record<string, string> = { Semicolon: ";", Comma: ",", Period: ".", Slash: "/", BracketLeft: "[", BracketRight: "]", Quote: "'", Backquote: "`", Backslash: "\\", Minus: "-", Equal: "=", IntlBackslash: "<" };
 const KEYPAD: Record<string, string> = { Add: "+", Subtract: "-", Multiply: "*", Divide: "/", Decimal: ".", Comma: ",", Equal: "=", Enter: "↵" };
-const NAMED_KEYS: Record<string, TextKey> = { Space: "key.space", ShiftLeft: "key.shift", ShiftRight: "key.shiftRight", Escape: "tutorial.controls.escapeKey" };
+const NAMED_KEYS: Record<string, TextKey> = { Space: "key.space", ShiftLeft: "key.shift", ShiftRight: "key.shiftRight", Escape: "key.escape" };
 
 // A physical key (event.code) as written on the player's keyboard.
 export function keyLabel(code: string): string {

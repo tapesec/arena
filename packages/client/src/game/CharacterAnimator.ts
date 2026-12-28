@@ -475,7 +475,7 @@ export class CharacterAnimator {
     const fresh =
       casting !== this.lastCast.abilityId ||
       (input.castSeq !== undefined ? input.castSeq !== this.lastCast.seq : input.castElapsed + CAST_PUSHBACK + 0.05 < this.lastCast.elapsed);
-    // The cast clock stops when the server does (finale announcement, Kraken intro): the gesture then holds where the
+    // The cast clock stops when the server does (network cut): the gesture then holds where the
     // cast is instead of re-syncing back again and again (its sounds restarting).
     if (fresh || input.castElapsed !== this.lastCast.elapsed) this.castMovedAt = now;
     const frozen = !!casting && now - this.castMovedAt > CAST_FROZEN_AFTER;

@@ -37,7 +37,7 @@ export const COMMON_SOUND_CHOICES = commonSoundsFile as CommonSoundChoices;
 
 // Au-delà de ce nombre de sons en cours, les sons ordinaires sont ignorés (les alertes passent toujours).
 export const MAX_CONCURRENT_SOUNDS = 20;
-// Un même son n'est pas rejoué plus souvent que ça (en secondes) : évite l'effet "mitraillette" en 8v8.
+// Un même son n'est pas rejoué plus souvent que ça (en secondes) : évite l'effet "mitraillette".
 export const MIN_REPEAT_INTERVAL = 0.06;
 
 const VOLUME_KEY = "arena.volume";
@@ -56,10 +56,8 @@ const SILENCE = 0.002;
 // Musiques (voir scripts/build-sounds.mjs) : boucles jouées sur leur durée d'origine.
 const MUSIC_URL = "music/";
 // Volume de la musique : doux pendant la préparation, normal en combat et dans les menus (sous les bruitages).
-// final : la musique de la finale, au-dessus des coups et des sorts (trouvée trop basse à « normal », puis à 1, le
-// 2026-12-06) ; au-dessus de 1, le limiteur des musiques évite la saturation.
-export type MusicLevel = "soft" | "normal" | "final";
-export const MUSIC_LEVELS: Record<MusicLevel, number> = { soft: 0.18, normal: 0.5, final: 1.8 };
+export type MusicLevel = "soft" | "normal";
+export const MUSIC_LEVELS: Record<MusicLevel, number> = { soft: 0.18, normal: 0.5 };
 // Durée des fondus (changement de volume, ou d'un morceau à l'autre).
 const MUSIC_FADE = 2;
 
@@ -92,9 +90,9 @@ interface PlayOptions {
 class AudioManager {
   private context: AudioContext = ZZFX.audioContext;
   private master: GainNode;
-  // Limiteur des musiques : la musique de la finale passe au-dessus de 1 (MUSIC_LEVELS.final) sans saturer.
+  // Limiteur des musiques : évite la saturation.
   private musicLimiter: DynamicsCompressorNode;
-  // Every music (tracks and the banks' music) goes through here, under the master volume: silenced while filming.
+  // Every music goes through here, under the master volume: silenced while filming.
   private musicBus: GainNode;
   // Filming: the volume and mute apply to this node (master to speakers), so the recording gets full-level sound.
   private speakers: GainNode | null = null;
@@ -139,11 +137,6 @@ class AudioManager {
   // Sortie générale (sous le volume et la coupure du son) : pour les sons d'ambiance joués à part (voir ambienceAudio).
   get output(): { context: AudioContext; node: AudioNode } {
     return { context: this.context, node: this.master };
-  }
-
-  // Output for music played elsewhere (the banks' music, see ambienceAudio): under the music bus.
-  get musicOutput(): { context: AudioContext; node: AudioNode } {
-    return { context: this.context, node: this.musicBus };
   }
 
   // Filming mode (development): silences the music (until the page reloads) and returns the game's sound effects as a
@@ -362,32 +355,6 @@ class AudioManager {
     return buffer ? this.startBuffer(recipe, buffer, soundStart(buffer) + offset, volume, pan, rate, loop, options.priority) : null;
   }
 
-  // Son du catalogue joué en entier, toujours (comme une alerte) : la promesse se résout quand il est fini (tout de suite
-  // s'il n'a pas pu être chargé). Sert à enchaîner une musique après lui (annonce de la finale). volume peut dépasser 1 :
-  // un limiteur évite alors la saturation (ces sons atteignent déjà presque le maximum).
-  async playToEnd(recipe: string, volume = 1): Promise<void> {
-    const buffer = await this.loadCatalogSound(recipe);
-    if (!buffer) return;
-    const start = soundStart(buffer);
-    const source = this.context.createBufferSource();
-    source.buffer = buffer;
-    const gain = this.context.createGain();
-    gain.gain.value = volume;
-    const limiter = new DynamicsCompressorNode(this.context, { threshold: -3, knee: 0, ratio: 20, attack: 0.002, release: 0.15 });
-    source.connect(gain).connect(limiter).connect(this.master);
-    // Fin du son, ou au plus sa durée en temps réel : un contexte audio suspendu (onglet en arrière-plan, son pas encore
-    // débloqué) ne signale jamais la fin, et la musique qui suit doit partir quand même.
-    await new Promise<void>((resolve) => {
-      const timer = setTimeout(resolve, (buffer.duration - start) * 1000 + 250);
-      source.onended = () => {
-        clearTimeout(timer);
-        limiter.disconnect();
-        resolve();
-      };
-      source.start(this.context.currentTime, start);
-    });
-  }
-
   // A sound starts: counted while it plays, and (a one-shot, not a loop) kept until it ends so stopSounds can cut it.
   private started(source: AudioBufferSourceNode, gain: GainNode, loop = false) {
     this.activeSounds++;
@@ -563,7 +530,7 @@ class AudioManager {
     return variants;
   }
 
-  // Arrête la musique en cours, en fondu (en partie, la musique des rives de la carte prend le relais).
+  // Arrête la musique en cours, en fondu (en partie, les sons de l'arène prennent le relais).
   stopMusic() {
     if (this.music) this.fadeOut(this.music);
     this.music = null;

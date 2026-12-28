@@ -99,19 +99,6 @@ export const GANGRENE_HEAL_FACTOR = 0.5;
 // Brise armure : dégâts de mêlée reçus augmentés de ce bonus.
 export const ARMOR_BREAK_BONUS = 0.25;
 
-// Dernier carré (décidé le 2026-11-21) : une équipe réduite à LAST_STAND_MAX_ALIVE survivants ou moins, et en
-// infériorité numérique, inflige LAST_STAND_BONUS_PER_PLAYER de dégâts en plus par joueur d'écart (mêlée, sorts et
-// tics), plafonné à LAST_STAND_MAX_BONUS. Il aide à remonter sans renverser l'infériorité numérique.
-export const LAST_STAND_MAX_ALIVE = 4;
-export const LAST_STAND_BONUS_PER_PLAYER = 0.05;
-export const LAST_STAND_MAX_BONUS = 0.15;
-
-// Bonus de dégâts du dernier carré (0,05 = +5 %) d'une équipe qui a own survivants face à other.
-export function lastStandBonus(own: number, other: number): number {
-  if (own <= 0 || own > LAST_STAND_MAX_ALIVE || own >= other) return 0;
-  return Math.min(LAST_STAND_MAX_BONUS, (other - own) * LAST_STAND_BONUS_PER_PLAYER);
-}
-
 // Lame
 export const EVASION_CHANCE = 0.75;
 
@@ -195,7 +182,7 @@ export interface CombatEvent {
   detail?: string;
 }
 
-// Élimination, annoncée à tous les joueurs quel que soit le brouillard de guerre (annonce au centre de l'écran et
+// Élimination, annoncée à tous les joueurs (annonce au centre de l'écran et
 // fil des éliminations, décidés le 2026-11-21). abilityId : la compétence qui a achevé ("auto" pour l'attaque
 // automatique).
 export interface KillEvent {
@@ -208,8 +195,6 @@ export interface KillEvent {
   killerClass?: string;
   killerTeam: number;
   abilityId: string;
-  // Pseudo du seul survivant de l'équipe de la victime, s'il n'en reste qu'un (bandeau « Dernier survivant »).
-  lastStanding?: string;
 }
 
 // Bilan d'un joueur pendant la partie (récap de l'écran de fin) : éliminations (coup fatal), dégâts infligés aux
@@ -260,16 +245,8 @@ export interface MatchSummary {
   // Durée du combat, en secondes (sans la préparation) ; null si la partie a fini avant le combat.
   seconds: number | null;
   players: MatchSummaryPlayer[];
-  // Héros de la partie (voir pickHero), null s'il n'y en a pas.
-  heroId: string | null;
-  // Élimination qui a terminé la partie, null si elle a fini autrement (départs).
-  finalKill: KillEvent | null;
   // 3v3 format: the winner of each round, in order (a team, or ROUND_DRAW).
   rounds?: number[];
-}
-
-export function pickHero(players: MatchSummaryPlayer[], winner: number): string | null {
-  return bestPlayer(players.filter((p) => p.team === winner));
 }
 
 // The one with the most points, null if nobody has any.

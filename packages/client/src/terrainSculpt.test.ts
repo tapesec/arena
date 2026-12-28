@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { HeightGrid, MAX_HEIGHT, RAISE_SPEED } from "./terrainSculpt";
-import { unionRect } from "./groundPaint";
+import { HeightGrid, MAX_HEIGHT, RAISE_SPEED, unionRect } from "./terrainSculpt";
 
 const flat = (size: number) => new HeightGrid(size, new Float32Array((size + 1) * (size + 1)));
 // Hauteur au point de grille le plus proche de (x, z).

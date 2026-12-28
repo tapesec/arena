@@ -30,18 +30,6 @@ const TRIM_FADE = 0.2;
 const MUSIC = {
   // Menus.
   woodlandFantasy: { source: "music/Woodland Fantasy.mp3", trim: true },
-  // Rives de la carte (GameMap.music). Le Crépuscule : ElevenLabs Music Marketplace, licence à vérifier avant toute
-  // publication commerciale. L'Aube : MusicScreen.be (Hicham Chahidi), gratuit seulement pour étudiants, humanitaire et
-  // vidéos familiales, autre usage payant sur autorisation ; publié sur décision de l'utilisateur (2026-11-29).
-  hiddenPalace: { source: "music/The_Desert_Queens_Hidden_Palace_-_Arabian_Royal_Mystery_Background.mp3", trim: true },
-  shine: { source: "music/Shine.mp3", trim: true },
-  // Finale du contrôle de zones (MUSIC.final), boucle faite pour s'enchaîner : converti en WAV 44,1 kHz depuis
-  // Move-it-Out.ogg (96 kHz).
-  moveItOut: { source: "music/Move-it-Out.wav" },
-  // Combat contre le Kraken (MUSIC.kraken, 2026-12-08) : Pixabay, « Valhalla Awaits » (fronbondi_skegs), boucle.
-  valhallaAwaits: { source: "music/Valhalla_Awaits_Battle_Ambient.mp3" },
-  // Tutoriel, arène d'entraînement (2026-12-11) : Pixabay, « Medieval Music » (Kiravale).
-  medievalMusic: { source: "music/kiravale-medieval-music-593694.mp3", trim: true },
   // War drums under the fight of a 3v3 round (2026-12-20, in the place of the arena's music): ElevenLabs, a loop.
   warDrums: { source: "music/War_Drums_ElevenLabs.wav" },
 };
@@ -72,24 +60,14 @@ const commonSounds = JSON.parse(readFileSync(path.join(ROOT, "packages/client/sr
 for (const choice of Object.values(commonSounds)) {
   for (const recipe of [choice.recipe, ...(choice.variants ?? [])]) if (recipe && !recipe.startsWith("jeu:")) used.add(recipe);
 }
-// Et les sons de l'annonce de la finale (FINAL_STINGERS, game/commonSounds.ts).
-for (const name of ["Activate_Shrine_01", "Dark_Activation_Distorted"]) used.add(name);
-// Et ceux du Kraken (KRAKEN_SOUNDS, game/commonSounds.ts) : son encadré, remous et jaillissement de son arrivée, ping de
-// la minicarte.
-for (const name of ["Distortion_Arc_03", "Kraken_Stir_Water_Splashing", "Kraken_Rise_Water_Impact", "Minimap_Ping"]) used.add(name);
 // And the catalog sounds played by name (CATALOG_SOUNDS in game/commonSounds.ts, and the track cues of
-// game/codeSounds.ts): Kraken death, killing melee blow, sun or moon picked up, Shield bash.
+// game/codeSounds.ts): killing melee blow, Shield bash.
 for (const name of [
-  "CREAMnstr_Designed_Sea_Beast_Creature_Pain_Intense_Yell_Long_04",
   "WEAPSwrd_SwordStabCombowRing_HoveAud_SwordCombat_01",
   "WEAPSwrd_SwordStabCombowRing_HoveAud_SwordCombat_17",
   "WEAPSwrd_SwordStabCombo_HoveAud_SwordCombat_01",
-  "UI_Arcane_Popup_03",
-  "UI_Arcane_Popup_Dismiss",
   "SWSH_SWING_IMPACTS_Quick_Heavy_Weapon_Swing_To_Thud_Impact_Var_01_part1",
 ]) used.add(name);
-// Et les pas dans l'eau de la carte (MapStage.updateWading : Footstep_Water_00 à 07, tirés au hasard).
-for (let i = 0; i < 8; i++) used.add(`Footstep_Water_0${i}`);
 // And the chain of the great trapdoor of the 3v3 arena (MapStage.setTrapdoor).
 used.add("chaine_ancre_deroule");
 // Vérifiés avant de toucher à quoi que ce soit (un nom inconnu arrêterait sinon le script à mi-chemin).

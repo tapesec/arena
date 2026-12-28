@@ -29,33 +29,6 @@ export const LoadingState = schema(
 );
 export type LoadingState = SchemaType<typeof LoadingState>;
 
-// Zone de contrôle (mode « contrôle de zones », voir control/ControlSystem.ts) : camps 0 (l'Aube) et 1 (le
-// Crépuscule), -1 : personne. Connue de tous, malgré le brouillard de guerre.
-export const ControlZoneState = schema(
-  {
-    owner: t.int8().default(-1),
-    // Camp qui la prend (ou la ramène à neutre si elle est à l'autre camp), -1 si aucune prise n'est entamée.
-    capturer: t.int8().default(-1),
-    // Avancement de cette prise, de 0 à 1 (arrondi au demi-centième : moins de mises à jour).
-    progress: t.float32().default(0),
-    // Les deux camps sont dans le cercle : prise figée.
-    contested: t.boolean().default(false),
-  },
-  "ControlZoneState",
-);
-export type ControlZoneState = SchemaType<typeof ControlZoneState>;
-
-// Soleil ou lune posé au sol, à ramasser (zone : celle où il est posé).
-export const PickupState = schema(
-  {
-    x: t.float32().default(0),
-    z: t.float32().default(0),
-    zone: t.uint8().default(0),
-  },
-  "PickupState",
-);
-export type PickupState = SchemaType<typeof PickupState>;
-
 // An ice wall standing (the Arcanist's Ice Wall, see shared/iceWalls.ts): its middle line on the ground, half its
 // thickness, and its life in seconds. Known to everyone: one's own character is held behind it.
 export const IceWallState = schema(
@@ -79,8 +52,6 @@ export const PlayerState = schema(
     name: t.string().default(""),
     // Joueur contrôlé par le serveur.
     isBot: t.boolean().default(false),
-    // Chef d'équipe (premier joueur arrivé dans l'équipe) : il choisit la classe des bots de son équipe.
-    leader: t.boolean().default(false),
     // 3v3 lobby: ready to start (the match starts when every player there is).
     ready: t.boolean().default(false),
     classId: t.string().default(""),
@@ -100,11 +71,6 @@ export const PlayerState = schema(
     colorIndex: t.uint8().default(0),
     hp: t.uint16().default(0),
     maxHp: t.uint16().default(0),
-    // Bot, en développement seulement (vide en production) : son objectif et l'action qu'il vient de choisir, affichés
-    // au-dessus de sa tête avec ?bots.
-    intent: t.string().default(""),
-    // Mort en contrôle de zones : secondes (arrondies au-dessus) avant son retour dans sa zone de départ ; 0 sinon.
-    respawnIn: t.uint16().default(0),
     // Mode attaque activé : le personnage frappe sa cible dès qu'elle est à portée.
     attacking: t.boolean().default(false),
     // Technique de mêlée en attente du prochain coup d'arme ("" si aucune).
@@ -151,34 +117,8 @@ export const ArenaState = schema(
     time: t.uint32().default(0),
     // Équipe gagnante une fois la partie terminée (-1 tant qu'il n'y en a pas).
     winner: t.int8().default(-1),
-    // Personnages des équipes tirés au sort à chaque partie (décidé le 2026-11-21) : faux, la première équipe prend
-    // ceux du camp 1 et la seconde ceux du camp 2 ; vrai, l'inverse.
-    campSwap: t.boolean().default(false),
-    // Joueurs encore en vie dans chaque équipe pendant le combat : décompte en haut de l'écran (connu de tous, malgré
-    // le brouillard de guerre).
-    alive0: t.uint8().default(0),
-    alive1: t.uint8().default(0),
-    // Taille d'une équipe au début du combat (losanges du décompte).
-    teamSize: t.uint8().default(0),
-    // Nombre de joueurs humains dans la partie et nombre maximal (le reste est joué par des bots).
-    playerCount: t.uint8().default(0),
-    matchSize: t.uint8().default(0),
-    // Filtrée par client (StateView) : chacun ne reçoit que les joueurs que son équipe voit.
+    // Filtrée par client (StateView) : dans la salle d'attente, chacun ne reçoit que les joueurs de son équipe.
     players: t.map(PlayerState).view(),
-    // Contrôle de zones : les trois zones (A, B, C), les ressources de chaque camp (0 : soleils de l'Aube, 1 : lunes du
-    // Crépuscule) et les soleils et lunes posés au sol.
-    zones: t.array(ControlZoneState),
-    resources0: t.uint16().default(0),
-    resources1: t.uint16().default(0),
-    pickups: t.map(PickupState),
-    // Finale : un camp a atteint le seuil, ou le temps est écoulé (des morts sont de nouveau définitives).
-    final: t.boolean().default(false),
-    // Secondes avant la fin du temps de la partie.
-    matchTimeLeft: t.float32().default(0),
-    // Camps qui réapparaissent encore (bit 0 : l'Aube, bit 1 : le Crépuscule).
-    respawning: t.uint8().default(3),
-    // Annonce de la finale : secondes de pause qui restent (0 : le combat tourne). Voir FINAL_PAUSE.
-    pauseLeft: t.float32().default(0),
     // Rayon de la zone de jeu qui se resserre vers le centre de la carte (0 : pas de resserrement).
     shrinkRadius: t.float32().default(0),
     // 3v3 format (see shared/skirmish.ts, SkirmishRoom): round being played (1 for the first, 0 before), rounds won

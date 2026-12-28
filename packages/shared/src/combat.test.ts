@@ -1,17 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { LAST_STAND_MAX_BONUS, facingTowards, isFacing, lastStandBonus, positionRelativeTo } from "./combat";
-
-test("dernier carré : bonus par joueur d'écart, plafonné, seulement en infériorité à 4 survivants ou moins", () => {
-  assert.equal(lastStandBonus(3, 4), 0.05);
-  assert.equal(lastStandBonus(2, 4), 0.1);
-  assert.equal(lastStandBonus(1, 8), LAST_STAND_MAX_BONUS);
-  // Égalité, supériorité, trop de survivants, équipe éliminée : pas de bonus.
-  assert.equal(lastStandBonus(3, 3), 0);
-  assert.equal(lastStandBonus(4, 2), 0);
-  assert.equal(lastStandBonus(5, 8), 0);
-  assert.equal(lastStandBonus(0, 3), 0);
-});
+import { facingTowards, isFacing, positionRelativeTo } from "./combat";
 
 test("orientation vers une position : 0 vers +z, π/2 vers +x", () => {
   assert.equal(facingTowards({ x: 0, z: 0 }, { x: 0, z: 5 }), 0);

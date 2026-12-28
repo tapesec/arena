@@ -29,8 +29,8 @@ export function bestCandidate(candidates: readonly TargetCandidate[]): string | 
   return best?.id ?? null;
 }
 
-// Ciblage automatique des ennemis (Tab, compétence lancée sans cible, cible morte) : seuls les ennemis vivants que
-// l'équipe voit sont candidats (le brouillard de guerre retire les autres), classés selon les critères demandés.
+// Ciblage automatique des ennemis (Tab, compétence lancée sans cible, cible morte) : seuls les ennemis vivants
+// sont candidats, classés selon les critères demandés.
 export interface EnemyCandidate {
   id: string;
   distance: number;
@@ -75,8 +75,7 @@ export function rankEnemies(candidates: readonly EnemyCandidate[], ranking: Enem
 
 // Tab (and the target icon on phones): the enemy it targets, from the enemies ranked best first (rankEnemies). Nearest
 // first (3v3, decided 2026-12-16): a press targets the best enemy, or the next one if the best is already the target;
-// presses in quick succession (chaining) go on down the list, as WoW's Tab. In the 8v8 every press chains (it steps on
-// from the current target).
+// presses in quick succession (chaining) go on down the list, as WoW's Tab.
 export function tabTarget(ranked: readonly string[], current: string | null, chaining: boolean): string | undefined {
   if (ranked.length === 0) return undefined;
   const index = current ? ranked.indexOf(current) : -1;

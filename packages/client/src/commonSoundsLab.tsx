@@ -91,9 +91,7 @@ function sections(): Section[] {
         { when: "Sa propre mort", sounds: [{ sound: C.ALERTS.death }] },
         { when: "Élimination d'un adversaire (sceau brisé)", sounds: [{ sound: C.ALERTS.killEnemy }], detail: "quand le sceau se fend" },
         { when: "Élimination d'un allié (sceau brisé)", sounds: [{ sound: C.ALERTS.killAlly }], detail: "quand le sceau se fend" },
-        { when: "Dernier survivant d'une équipe", sounds: [{ sound: C.ALERTS.lastStanding }], detail: "avec son bandeau" },
         { when: "Compte à rebours (3 dernières secondes)", sounds: [{ sound: C.ALERTS.countdown }] },
-        { when: "Début du combat", sounds: [{ sound: C.ALERTS.fightStart }] },
         { when: "Victoire", sounds: [{ sound: C.ALERTS.win }] },
         { when: "Défaite", sounds: [{ sound: C.ALERTS.lose }] },
       ],
@@ -107,7 +105,6 @@ function sections(): Section[] {
       ],
       rules: [
         `Musique des menus : « ${C.MUSIC.menu} » (volume ${percent(MUSIC_LEVELS.normal)}).`,
-        `Musique de partie : celle de la rive où l'on se trouve, réglée dans l'éditeur de carte (avec les sons d'ambiance).`,
       ],
     },
     {

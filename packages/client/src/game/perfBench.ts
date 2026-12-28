@@ -3,13 +3,13 @@ import type { Scene } from "@babylonjs/core/scene";
 
 // Banc de mesure des performances (?bench, en développement comme en production ; décidé le 2026-12-06, les
 // téléphones et Safari tournant vers 15 images/s) : pendant le combat, coupe une partie du rendu à la fois et mesure
-// les images/s, pour savoir ce qui coûte. Résultats affichés à l'écran et envoyés au serveur (télémétrie « bench »).
+// les images/s, pour savoir ce qui coûte. Résultats affichés à l'écran.
 // Chaque étape dure STEP_SECONDS ; les SETTLE_SECONDS premières ne comptent pas (shaders, textures).
 
 const STEP_SECONDS = 7;
 const SETTLE_SECONDS = 2;
 
-export interface BenchResult {
+interface BenchResult {
   step: string;
   fps: number;
   // Durée moyenne d'une image (ms), et 90e centile (les images lentes).
@@ -37,7 +37,6 @@ export class PerfBench {
     private engine: Engine,
     private scene: Scene,
     private canvas: HTMLCanvasElement,
-    private report: (results: BenchResult[]) => void,
   ) {
     this.steps = [
       { name: "complet", apply: () => () => {} },
@@ -46,7 +45,6 @@ export class PerfBench {
       { name: "sans particules", apply: () => this.toggle("particlesEnabled") },
       { name: "sans squelettes", apply: () => this.toggle("skeletonsEnabled") },
       { name: "sans décor", apply: () => this.hideDecor() },
-      { name: "sans herbe", apply: () => this.hideMeshes(/^scatter-/) },
       { name: "résolution 1", apply: () => this.lowResolution() },
       { name: "résolution minuscule", apply: () => this.tinyResolution() },
       { name: "rendu arrêté", apply: () => this.stopRendering() },
@@ -87,7 +85,6 @@ export class PerfBench {
     if (this.index >= this.steps.length) {
       this.done = true;
       this.render(null);
-      this.report(this.results);
       return;
     }
     this.undo = this.steps[this.index].apply();
@@ -96,7 +93,7 @@ export class PerfBench {
 
   private render(current: string | null) {
     const lines = this.results.map((r) => `${r.step.padEnd(16)} ${String(r.fps).padStart(3)} i/s  ${String(r.ms).padStart(5)} ms  (lentes ${r.msHigh} ms)`);
-    const head = current ? `Banc de mesure : « ${current} » (${this.index + 1}/${this.steps.length})` : "Banc de mesure terminé (résultats envoyés)";
+    const head = current ? `Banc de mesure : « ${current} » (${this.index + 1}/${this.steps.length})` : "Banc de mesure terminé";
     this.box.textContent = [head, ...lines].join("\n");
   }
 
@@ -122,11 +119,10 @@ export class PerfBench {
     };
   }
 
-  // Le décor de la carte masqué (pièces posées, décor fusionné, couronne hors-jeu) ; le sol, l'herbe et les personnages
-  // restent.
+  // Le décor de la carte masqué (pièces posées, décor fusionné) ; le sol et les personnages restent.
   private hideDecor(): () => void {
     const holder = this.scene.getTransformNodeByName("map-objects");
-    const restoreMeshes = this.hideMeshes(/^(decor-merged|map-outside)/);
+    const restoreMeshes = this.hideMeshes(/^decor-merged/);
     if (!holder?.isEnabled()) return restoreMeshes;
     holder.setEnabled(false);
     return () => {
@@ -135,7 +131,7 @@ export class PerfBench {
     };
   }
 
-  // Maillages racines dont le nom correspond, masqués (l'herbe et les fleurs semées : « scatter-… »).
+  // Maillages racines dont le nom correspond, masqués.
   private hideMeshes(pattern: RegExp): () => void {
     const meshes = this.scene.meshes.filter((mesh) => !mesh.parent && pattern.test(mesh.name) && mesh.isEnabled(false));
     for (const mesh of meshes) mesh.setEnabled(false);

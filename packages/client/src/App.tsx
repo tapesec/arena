@@ -1,28 +1,17 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { audio } from "./audio/AudioManager";
-import { EndScreen } from "./EndScreen";
-import { KillBoard, KillFeed } from "./KillBoard";
-import { BossAnnouncement, ControlBar, FinalAnnouncement } from "./ControlBar";
-import { Minimap, TrainingMap } from "./hud/Minimap";
-import { TRAINING_ORDERS, trainingStele } from "@arena/shared";
 import { MUSIC } from "./game/commonSounds";
 import { afterFilm, savesData } from "./game/homeWarmup";
 import { preloadFightPictures, preloadLobbyPictures } from "./pictures";
 import { t } from "./i18n";
-import { loadMatchMap } from "./matchMap";
 import { useHudStore } from "./store";
 import { HomeScreen } from "./hud/HomeScreen";
-import { FlashMessage, HelpPanel, HintMessage, OrderWheelView, PhaseBanner, SoundControl, SpectatorBanner } from "./hud/HudWidgets";
-import { ErrorScreen, LoadingScreen, ReplacedScreen } from "./hud/StatusScreens";
+import { SoundControl } from "./hud/HudWidgets";
+import { ErrorScreen, ReplacedScreen } from "./hud/StatusScreens";
 import { MatchEnd } from "./hud/skirmish/MatchEnd";
 import { SkirmishHud } from "./hud/skirmish/SkirmishHud";
 import { SkirmishLobby } from "./hud/SkirmishLobby";
-import { ClassSelectScreen } from "./hud/ClassSelectScreen";
-import { CombatFrames, GroupPanel, TouchGroupStrip } from "./hud/UnitFrames";
-import { Hotbar } from "./hud/Hotbar";
-import { TouchActionPad, TouchOrderButton } from "./hud/TouchActionPad";
-import { IS_TOUCH } from "./touch";
-import { TrainingBar } from "./hud/TrainingBar";
+import { SkirmishLoading } from "./hud/SkirmishLoading";
 
 // The game itself (Babylon, the scene, the loaders) is a chunk of its own: the home screen shows without waiting for
 // it. The chunk is asked for as soon as the home screen is drawn (see preloadGame), so a click on Play finds it.
@@ -63,16 +52,12 @@ export function App() {
     loadGameCanvas().catch(() => undefined);
   }, []);
   // Home screen shown: the first match's files go into the cache (see arenaPrefetch.ts), unless a direct link already
-  // started a match (HomeScreen's effect runs before this one): inGame is read again once the module is there. An
-  // invited player goes to an 8v8 match: its map instead.
+  // started a match (HomeScreen's effect runs before this one): inGame is read again once the module is there.
   useEffect(() => {
     if (inGame) return;
     import("./game/arenaPrefetch")
       .then((module) => {
-        const { inGame: started, invite } = useHudStore.getState();
-        if (started) return;
-        if (invite) return loadMatchMap();
-        return warmUp(module.prefetchFromHome);
+        if (!useHudStore.getState().inGame) return warmUp(module.prefetchFromHome);
       })
       .catch(() => undefined);
   }, [inGame]);
@@ -100,8 +85,8 @@ export function App() {
 }
 
 // Musique selon le moment : Woodland Fantasy dans les menus (accueil, file d'attente, choix de classe),
-// à partir de la préparation, plus de musique de menu : la musique de la rive où l'on se trouve (réglée dans l'éditeur
-// de carte, voir MapStage.startAudio), avec les sons d'ambiance.
+// à partir de la préparation, plus de musique de menu : les sons de l'arène (voir MapStage.startAudio et
+// game/arenaAudio.ts).
 // Le navigateur interdit le son avant la première interaction : la musique attend que le son soit débloqué.
 // Toutes les interactions ne débloquent pas le son : sur écran tactile, le pointerdown ne compte pas (il faut le
 // relâcher du doigt), et un navigateur peut refuser sans erreur. On redemande donc à chaque interaction, jusqu'à ce
@@ -126,7 +111,7 @@ function useMusic(phase: string | undefined) {
   }, [unlocked]);
   useEffect(() => {
     if (!unlocked) return;
-    // En partie, la musique des rives de la carte (voir MapStage.startAudio) ; ailleurs, celle des menus.
+    // En partie, pas de musique de menu.
     if (phase === "preparation" || phase === "fighting" || phase === "ended") audio.stopMusic();
     else void audio.playMusic(MUSIC.menu, "normal");
   }, [phase, unlocked]);
@@ -151,73 +136,19 @@ function Hud() {
   const error = useHudStore((s) => s.error);
   const phase = useHudStore((s) => s.match?.phase);
   const loaded = useHudStore((s) => s.loaded);
-  // Tutoriel : un joueur et un PNJ, sans décompte, contrôle de zones, minicarte ni ordres aux bots.
-  const training = useHudStore((s) => s.training);
-  // 3v3 format: rounds, no zones to take, no minimap, no orders to the bots.
-  const skirmish = useHudStore((s) => s.skirmish);
-  const step = useHudStore((s) => s.trainingStep);
-  // Tutoriel, partie « objectifs » : le bandeau des zones dès que la stèle est là, la roue d'ordres à ses étapes.
-  const trainingControl = training && !!step && trainingStele(step);
-  const trainingOrders = training && !!step && !!TRAINING_ORDERS[step];
 
   if (status === "connecting") return <div className="screen">{t("connect.server")}</div>;
   if (status === "error") return <ErrorScreen message={error} />;
   if (status === "replaced") return <ReplacedScreen />;
   if (!phase) return <div className="screen">{t("connect.match")}</div>;
-  if (phase === "classSelect") return skirmish ? <SkirmishLobby /> : <ClassSelectScreen />;
+  if (phase === "classSelect") return <SkirmishLobby />;
   // Un joueur qui n'a pas fini de charger reste sur l'écran de chargement pendant la préparation.
-  if (phase === "loading" || (phase === "preparation" && !loaded)) return <LoadingScreen />;
+  if (phase === "loading" || (phase === "preparation" && !loaded)) return <SkirmishLoading />;
 
-  if (skirmish) {
-    return (
-      <>
-        <SkirmishHud />
-        {phase === "ended" && <MatchEnd />}
-      </>
-    );
-  }
   return (
     <>
-      {/* Calque de l'interface en partie : réduit à la taille de l'écran sur téléphone et tablette (--hud-scale, voir
-          touch.ts). La minicarte, la roue des ordres et l'écran de fin restent hors du calque. */}
-      <div className="hud-layer">
-        {!IS_TOUCH && (
-          <div className="hud-frames">
-            <GroupPanel />
-          </div>
-        )}
-        {!training && <PhaseBanner />}
-        {!training && <KillBoard />}
-        {(!training || trainingControl) && <ControlBar />}
-        <SpectatorBanner />
-        <FlashMessage />
-        <HintMessage />
-        <div className="hud-bottom">
-          <CombatFrames />
-          {!IS_TOUCH && <Hotbar />}
-        </div>
-        {/* En haut à droite : le fil des éliminations, puis l'aide dessous (l'un ne cache pas l'autre). */}
-        {training ? (
-          <TrainingBar />
-        ) : (
-          <div className="hud-right">
-            <KillFeed />
-            <HelpPanel />
-          </div>
-        )}
-      </div>
-      {/* Annonce de la finale, en plein écran (hors du calque réduit : elle se règle sur la taille de l'écran). */}
-      <FinalAnnouncement />
-      {/* Arrivée du Kraken, en plein écran (voir game/bossIntro.ts). */}
-      <BossAnnouncement />
-      {/* Tactile : le groupe en rangée de cases sous ses cadres, hors du calque réduit (cases à la taille du doigt). */}
-      {IS_TOUCH && <TouchGroupStrip />}
-      {IS_TOUCH && <TouchActionPad />}
-      {IS_TOUCH && (!training || trainingOrders) && <TouchOrderButton />}
-      {!training && <Minimap />}
-      {(!training || trainingOrders) && <OrderWheelView />}
-      {training && <TrainingMap />}
-      {phase === "ended" && <EndScreen />}
+      <SkirmishHud />
+      {phase === "ended" && <MatchEnd />}
     </>
   );
 }

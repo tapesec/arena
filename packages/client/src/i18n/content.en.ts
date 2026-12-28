@@ -59,8 +59,6 @@ export const EFFECTS_EN: Record<EffectKind, string> = {
   poisoned: "Poison",
   gangrene: "Gangrene",
   armorBroken: "Armor Broken",
-  krakenBlessing: "Kraken's Aura",
-  respawnShield: "Respawn protection",
 };
 
 // Une entrée par compétence de @arena/shared (un test vérifie qu'il n'en manque aucune).
@@ -286,15 +284,6 @@ export const ABILITIES_EN: Record<string, { name: string; description: string }>
     name: "Gangrene",
     description:
       "Combo, within 3 s of a Poisoned Blade that landed (same button): 350 damage, and the target receives 50% less healing for 10 s. Melee style: fires at once.",
-  },
-  krakenSlam: {
-    name: "Abyssal Crash",
-    description:
-      "The Kraken rears up: ripples form at the feet of every enemy close to it (in melee or nearby), then a water column bursts up under each one, throws them into the air (stunned) and hurts them. Step out of the ripples.",
-  },
-  krakenBolt: {
-    name: "Abyssal Jet",
-    description: "Its ranged attack: in volleys of three, a tentacle hurls a poison bolt at its target, within its aggro radius (set on the map): damage on impact, then poison over time.",
   },
   armorBreak: {
     name: "Armor Break",

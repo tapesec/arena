@@ -1,4 +1,3 @@
-import { campOfTeam } from "@arena/shared";
 import data from "./gameAppearances.json";
 import type { GameAppearance } from "./appearance";
 import type { CustomCharacter } from "./characterAssets";
@@ -6,13 +5,7 @@ import type { CustomCharacter } from "./characterAssets";
 // Personnages du jeu par classe et par camp, construits d'après l'éditeur d'apparence (npm run build-appearances).
 const GAME_APPEARANCES = data as unknown as Record<string, (GameAppearance | null)[]>;
 
-// Camp (jeu de personnages, 0 ou 1) d'une équipe : tiré au sort à chaque partie par le serveur (campSwap), le même
-// pour tous les joueurs. Les deux équipes ont toujours des camps différents.
-export function campOf(team: number, campSwap: boolean): number {
-  return campOfTeam(team, campSwap);
-}
-
-// Personnage d'un joueur : l'apparence de son camp (voir campOf) ; undefined sans apparence pour ce camp (le modèle de
+// Personnage d'un joueur : l'apparence de son camp (0 : l'Aube, 1 : le Crépuscule, celui de son équipe) ; undefined sans apparence pour ce camp (le modèle de
 // la classe sert alors).
 export function gameCharacter(classId: string, camp: number): CustomCharacter | undefined {
   const character = GAME_APPEARANCES[classId]?.[camp];

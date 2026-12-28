@@ -127,8 +127,8 @@ resource "aws_iam_user_policy" "dev_assets_push" {
   })
 }
 
-# Lecture de la télémétrie du jeu depuis les orbs Amp (décidé le 2026-12-12), pour lire l'entonnoir du tutoriel et les
-# autres tableaux : requêtes Logs Insights et lecture des événements du groupe /arena/events (voir observability.tf),
+# Lecture de la télémétrie du jeu depuis les orbs Amp (décidé le 2026-12-12), pour lire les
+# tableaux : requêtes Logs Insights et lecture des événements du groupe /arena/events (voir observability.tf),
 # tableau de bord et métriques. Rien en écriture. Les événements portent l'identifiant de visiteur tiré au hasard, ni IP
 # ni pseudo. GetQueryResults, StopQuery, DescribeLogGroups et GetMetricData ne se restreignent pas à une ressource.
 resource "aws_iam_user_policy" "orb_telemetry_read" {

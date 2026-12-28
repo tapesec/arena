@@ -4,7 +4,7 @@ import type { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Scene } from "@babylonjs/core/scene";
-import { ARENA_MAP, SKIRMISH_CLASSES, SKIRMISH_MAP, useMap } from "@arena/shared";
+import { SKIRMISH_CLASSES, SKIRMISH_MAP } from "@arena/shared";
 import { audio } from "../audio/AudioManager";
 import { MapStage } from "../mapStage";
 import { useHudStore } from "../store";
@@ -17,7 +17,6 @@ import { gameCharacter } from "./gameAppearances";
 import { decodeImagesOffThread } from "./imageDecoding";
 import { gameSounds } from "./gameSounds";
 import { checkMaterialTable } from "./materialTable";
-import { cpuSpeed } from "./renderScale";
 import { Shadows } from "./shadows";
 import { SpellLighting } from "./spellLighting";
 import { installStaticCulling } from "./staticCulling";
@@ -53,8 +52,7 @@ export class ArenaKit {
   private models: CharacterInstance[] = [];
   private disposed = false;
 
-  // (The map in force must be the match's: see useMap.)
-  constructor(skirmish: boolean) {
+  constructor() {
     this.engine = new Engine(this.canvas, true);
     this.engine.onContextLostObservable.add(() => (this.lost = true));
     decodeImagesOffThread(this.engine);
@@ -63,8 +61,8 @@ export class ArenaKit {
     this.removeStaticCulling = installStaticCulling(this.scene);
     if (toonStyleRequested()) enableToonStyle(this.scene);
     this.spellLighting = new SpellLighting(this.scene);
-    // (3v3: only the Mixamo clips of its classes are decoded.)
-    this.assets = new CharacterAssets(this.scene, undefined, skirmish ? new Set(SKIRMISH_CLASSES.flatMap((id) => [...classClips(id)])) : undefined);
+    // (Only the Mixamo clips of its classes are decoded.)
+    this.assets = new CharacterAssets(this.scene, undefined, new Set(SKIRMISH_CLASSES.flatMap((id) => [...classClips(id)])));
     const sun = createLights(this.scene);
     this.shadows = new Shadows(sun);
     this.assets.shadows = this.shadows;
@@ -92,12 +90,11 @@ export class ArenaKit {
   }
 
   loadMap(): Promise<void> {
-    return (this.map ??= this.stage.load(ARENA_MAP, null));
+    return (this.map ??= this.stage.load(SKIRMISH_MAP, null));
   }
 
   // Everything a 3v3 match needs, one piece at a time: turn is awaited before each and says whether to go on.
   async warm(turn: () => Promise<boolean>) {
-    cpuSpeed();
     if (!(await this.assets.warm(SKIRMISH_CLASSES, turn))) return;
     if (!(await turn())) return;
     await this.loadMap();
@@ -206,9 +203,8 @@ export async function warmArena() {
   };
   try {
     if (!(await turn())) return;
-    useMap(SKIRMISH_MAP);
     warmedOnce = true;
-    kit = new ArenaKit(true);
+    kit = new ArenaKit();
     await kit.warm(turn);
     // Then the sounds, small and many.
     if (await turn()) audio.preloadGame(gameSounds(ARENA_SOUND_RECIPES), [], (task) => (task.catch(() => undefined), task));
@@ -230,10 +226,10 @@ export function dropArena() {
 }
 
 // For a game that starts: the arena made ready (as far as it went), or a new one.
-export function takeArena(skirmish: boolean): ArenaKit {
+export function takeArena(): ArenaKit {
   round++;
-  if (!skirmish || kit?.lost) dropArena();
-  const mine = kit ?? new ArenaKit(skirmish);
+  if (kit?.lost) dropArena();
+  const mine = kit ?? new ArenaKit();
   kit = null;
   return mine.take();
 }

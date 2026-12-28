@@ -168,11 +168,6 @@ export const SOUNDS = {
     category: "Alertes",
     steps: bell(82, 1, 0.5),
   },
-  lastStanding: {
-    label: "Dernier survivant (cloche)",
-    category: "Alertes",
-    steps: bell(65, 1.7, 0.55),
-  },
   abilityReady: {
     label: "Compétence disponible",
     category: "Alertes",
@@ -193,11 +188,6 @@ export const SOUNDS = {
     label: "Compte à rebours",
     category: "Interface et partie",
     steps: one([0.7, 0, 880, 0, 0.02, 0.08]),
-  },
-  fightStart: {
-    label: "Début du combat",
-    category: "Interface et partie",
-    steps: one([1.2, 0, 220, 0.05, 0.3, 0.4, 2, 1, , , 110, 0.15, , , , , , 0.7, 0.1]),
   },
   victory: {
     label: "Victoire",

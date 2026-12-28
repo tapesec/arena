@@ -15,8 +15,7 @@ du concepteur. Pour les images : `illustrations.md`.
 
 ## Contenu
 
-- Présenter le **3v3**, seul mode proposé à l'accueil. Le jeu s'appelle Twilight Rift, à l'adresse twilightrift.io.
-- Le Kraken n'est jamais un argument : au plus un détail, jamais une accroche ni une première capture.
+- Présenter le **3v3**, seul mode du jeu. Le jeu s'appelle Twilight Rift, à l'adresse twilightrift.io.
 - L'usage de l'IA est déclaré dans la fiche du jeu sur itch.io ; ne pas le répéter dans chaque article, et ne jamais laisser croire que tout
   est dessiné à la main.
 

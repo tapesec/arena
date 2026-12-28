@@ -38,7 +38,7 @@ export const VOICES: Record<string, Voice> = {
   pretre: { pain: "female2Pain", death: { sound: "female2Pain", rate: 0.85, volume: 1.3 }, healed: "female2Healed" },
 };
 export const VOICE_VOLUME = 0.7;
-// En 8v8, un personnage touché ne crie pas à chaque coup : au plus une fois par intervalle, et pas toujours.
+// Un personnage touché ne crie pas à chaque coup : au plus une fois par intervalle, et pas toujours.
 export const PAIN_INTERVAL = 1.5;
 export const PAIN_CHANCE = 0.5;
 export const HEALED_INTERVAL = 4;
@@ -86,49 +86,26 @@ export const ALERTS = {
   abilityReady: "abilityReady",
   lowHealth: "lowHealth",
   countdown: "countdown",
-  fightStart: "fightStart",
   win: "jingleWin",
   lose: "jingleLose",
   killEnemy: "killEnemy",
   killAlly: "killAlly",
-  lastStanding: "lastStanding",
 } satisfies Record<string, SoundName>;
 
 // Interface (App) et musiques selon la phase.
 export const UI_SOUNDS = { click: "click", classSelect: "classSelect" } satisfies Record<string, SoundName>;
-// Musique des menus ; en partie, la musique des rives de la carte (voir MapStage.startAudio).
-// final : la finale du contrôle de zones, après l'annonce, en boucle jusqu'à la fin de la partie (décidé le 2026-12-06).
+// Musique des menus, et tambours du combat (voir arenaAudio.ts).
 // warDrums: under the fight of a 3v3 round (see ArenaAudio).
-export const MUSIC = { menu: "woodlandFantasy", final: "moveItOut", kraken: "valhallaAwaits", warDrums: "warDrums" };
+export const MUSIC = { menu: "woodlandFantasy", warDrums: "warDrums" };
 
-// Le Kraken (2026-12-08) : son encadré (joué jusqu'au bout), remous de son arrivée (coupés à la sortie), jaillissement
-// de la colonne d'eau, ping de la minicarte (joué PING_REPEAT fois, au rythme des cercles), et leurs volumes.
-export const KRAKEN_SOUNDS = {
-  announce: "Distortion_Arc_03",
-  stir: "Kraken_Stir_Water_Splashing",
-  rise: "Kraken_Rise_Water_Impact",
-  ping: "Minimap_Ping",
-} as const;
-export const KRAKEN_SOUND_VOLUMES = { announce: 1.2, stir: 0.9, rise: 1.2, ping: 0.8 } as const;
-export const PING_REPEAT = 3;
-export const PING_GAP = 0.45;
-
-// Sons de l'annonce de la finale (sons du catalogue) : la musique de la finale part quand ils sont finis.
-export const FINAL_STINGERS = { daybreak: "Activate_Shrine_01", nightfall: "Dark_Activation_Distorted", eclipse: "Dark_Activation_Distorted" } as const;
-// Volume de ces sons (trouvés trop bas à 1 le 2026-12-06) : Activate_Shrine_01 est plus doux que Dark_Activation_Distorted.
-export const FINAL_STINGER_VOLUMES: Record<string, number> = { Activate_Shrine_01: 2.8, Dark_Activation_Distorted: 1.8 };
-
-// Catalog sounds played by name (decided 2026-12-13), each drawn at random among its list (never twice in a row): the
-// Kraken's death yell, a melee blow (auto attack or technique) that kills its target, in place of the usual hit, and a
-// sun or moon picked up by the local player. Built for the game by scripts/build-sounds.mjs (same list there).
+// Catalog sounds played by name (decided 2026-12-13), each drawn at random among its list (never twice in a row):
+// a melee blow (auto attack or technique) that kills its target, in place of the usual hit. Built for the game by scripts/build-sounds.mjs (same list there).
 export const CATALOG_SOUNDS = {
-  krakenDeath: ["CREAMnstr_Designed_Sea_Beast_Creature_Pain_Intense_Yell_Long_04"],
   meleeKill: [
     "WEAPSwrd_SwordStabCombowRing_HoveAud_SwordCombat_01",
     "WEAPSwrd_SwordStabCombowRing_HoveAud_SwordCombat_17",
     "WEAPSwrd_SwordStabCombo_HoveAud_SwordCombat_01",
   ],
-  pickup: ["UI_Arcane_Popup_03", "UI_Arcane_Popup_Dismiss"],
 } as const;
 
 // A blow that lands in melee: auto attack, technique or Kick (not a poison tick). A caster's basic attack is a bolt

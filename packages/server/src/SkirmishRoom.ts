@@ -10,7 +10,6 @@ import {
   clampSkill,
   SKIRMISH_CLASSES,
   skirmishClasses,
-  SKIRMISH_MAP,
   SKIRMISH_TEAM_SIZE,
   TICK_RATE,
   cleanName,
@@ -21,7 +20,6 @@ import {
   penExit,
   isSkirmishClass,
   bestPlayer,
-  pickHero,
   skirmishClass,
   skirmishWinner,
   skirmishXp,
@@ -29,16 +27,15 @@ import {
   startFacingOf,
   startZoneOf,
   statsSince,
-  withMap,
   type ClassId,
   type MatchPhase,
+  type MoveInput,
   readAim,
   type MatchSummary,
   type PlayerStats,
   type XpEvent,
   type CombatEvent,
 } from "@arena/shared";
-import { inputSeq, sanitizeInput } from "./ArenaRoom";
 import { isCaster } from "./bots/BotBrain";
 import { SKIRMISH_BOT_LEVELS, createSkirmishBrain, skirmishBotLevel, type SkirmishBot } from "./bots/skirmishBots";
 import { CombatMeter, readTeam, type Fighter } from "./bots/skirmishReading";
@@ -70,9 +67,6 @@ let nextBenched = Math.floor(Math.random() * SKIRMISH_CLASSES.length);
 // arrives takes the place of a bot, picks a camp (team 0: Dawn, team 1: Dusk) and a class, and the match starts when
 // every player there is ready, or at the end of the lobby. Then rounds to the death, until a team is two rounds ahead.
 // No fog of war: it is an arena, everyone sees everyone.
-//
-// The server has one map in force, the one of the 8v8 matches: every call of this room (commands, tick) runs on the
-// gladiator arena for its duration (withMap), as the tutorial room does.
 export class SkirmishRoom extends Room<{ state: ArenaState }> {
   // The class that a team of bots goes without in this match.
   private readonly benched = SKIRMISH_CLASSES[nextBenched++ % SKIRMISH_CLASSES.length];
@@ -87,7 +81,6 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
       this.broadcast(type, message);
     },
     sendTo: (playerId, type, message) => this.clients.getById(playerId)?.send(type, message),
-    announce: (type, message) => this.broadcast(type, message),
     walls: (walls) => syncWalls(this.state, walls, (id) => this.state.players.get(id)?.team ?? 0),
     summon: (caster, target, effect) => this.summons.spawn(caster, target, effect),
   });
@@ -96,7 +89,7 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
     addState: (id, state) => this.state.players.set(id, state),
     removeState: (id) => this.state.players.delete(id),
   });
-  // Built on the arena at the start of the match (its grid is the one of the map in force when it is created).
+  // Built on the arena at the start of the match.
   private pathfinder: Pathfinder | null = null;
   private bots: SkirmishBot[] = [];
   // Target each team's bots strike together, kept from one reading to the next (see readTeam).
@@ -125,27 +118,24 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
   private shuttingDown = false;
 
   messages = {
-    input: (client: Client, message: unknown) =>
-      this.onMap(() => {
-        this.combat.setInput(client.sessionId, sanitizeInput(message), inputSeq(message));
-      }),
-    target: (client: Client, message: unknown) =>
-      this.onMap(() => {
-        const targetId = (message as { targetId?: unknown } | null)?.targetId;
-        this.combat.setTarget(client.sessionId, typeof targetId === "string" ? targetId : null);
-      }),
-    toggleAttack: (client: Client) => this.onMap(() => this.acting && this.combat.toggleAttack(client.sessionId)),
-    cast: (client: Client, message: unknown) =>
-      this.onMap(() => {
-        const { abilityId } = (message ?? {}) as { abilityId?: unknown };
-        if (typeof abilityId === "string" && this.acting) this.combat.useAbility(client.sessionId, abilityId, false, readAim(message));
-      }),
-    // Sent by clients of the 8v8 format (orders to bots, roll, performance): nothing to do with them here.
-    order: () => {},
-    roll: () => {},
+    input: (client: Client, message: unknown) => {
+      this.combat.setInput(client.sessionId, sanitizeInput(message), inputSeq(message));
+    },
+    target: (client: Client, message: unknown) => {
+      const targetId = (message as { targetId?: unknown } | null)?.targetId;
+      this.combat.setTarget(client.sessionId, typeof targetId === "string" ? targetId : null);
+    },
+    toggleAttack: (client: Client) => {
+      if (this.acting) this.combat.toggleAttack(client.sessionId);
+    },
+    cast: (client: Client, message: unknown) => {
+      const { abilityId } = (message ?? {}) as { abilityId?: unknown };
+      if (typeof abilityId === "string" && this.acting) this.combat.useAbility(client.sessionId, abilityId, false, readAim(message));
+    },
+    // No longer sent. A tab still open on an older version sends them, and Colyseus disconnects a client whose message
+    // has no handler.
     perf: () => {},
     bench: () => {},
-    setBotClass: () => {},
     loadProgress: (client: Client, message: unknown) => {
       const progress = (message as { progress?: unknown } | null)?.progress;
       if (typeof progress !== "number" || !Number.isFinite(progress)) return;
@@ -194,10 +184,6 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
     },
   };
 
-  private onMap<T>(fn: () => T): T {
-    return withMap(SKIRMISH_MAP, fn);
-  }
-
   private get phase(): MatchPhase {
     return this.state.phase as MatchPhase;
   }
@@ -221,14 +207,10 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
 
   onCreate() {
     trackRoom(this.roomId, () => ({ humans: this.humans(), inMatch: this.inMatch }));
-    this.state.matchSize = this.maxClients;
-    this.state.teamSize = SKIRMISH_TEAM_SIZE;
-    // No last stand in the 3v3 format (decided 2026-12-19): neither its damage bonus nor its announcements.
-    this.combat.lastStandRule = false;
     this.state.phaseTimeLeft = LOBBY_SECONDS;
     for (const team of TEAMS) for (let i = 0; i < SKIRMISH_TEAM_SIZE; i++) this.addBot(team);
     this.assignBotClasses();
-    this.setSimulationInterval((deltaMs) => this.onMap(() => this.update(deltaMs / 1000)), 1000 / TICK_RATE);
+    this.setSimulationInterval((deltaMs) => this.update(deltaMs / 1000), 1000 / TICK_RATE);
     this.setPatchRate(1000 / TICK_RATE);
   }
 
@@ -275,7 +257,7 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
     if (!player) return;
     if (this.inMatch) {
       // During the match, a bot takes over the character: a team does not play a round short of a fighter.
-      this.onMap(() => this.handToBot(id));
+      this.handToBot(id);
     } else if (this.phase !== "ended") {
       this.state.players.delete(id);
       this.state.loading.delete(id);
@@ -329,7 +311,6 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
   }
 
   private lobbyChanged() {
-    this.state.playerCount = this.humans();
     this.state.humans0 = this.humans(0);
     this.state.humans1 = this.humans(1);
     this.assignBotClasses();
@@ -406,7 +387,6 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
 
   private botBrain(runtime: PlayerRuntime): SkirmishBot {
     const brain = createSkirmishBrain(runtime, this.combat, this.pathfinder!);
-    brain.startZones = [startZoneOf(0, false), startZoneOf(1, false)];
     brain.setLevel(this.botLevel(runtime.state.team));
     return brain;
   }
@@ -452,15 +432,13 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
     const sizes = [0, 0];
     state.players.forEach((p) => sizes[p.team]++);
     state.players.forEach((player, id) => {
-      const zone = startZoneOf(player.team, false);
+      const zone = startZoneOf(player.team);
       const spawn = spawnPosition(zone, index[player.team]++, sizes[player.team]);
-      this.combat.resetForRound(id, spawn, startFacingOf(player.team, false));
+      this.combat.resetForRound(id, spawn, startFacingOf(player.team));
       this.combat.setInput(id, NO_INPUT);
     });
-    state.alive0 = sizes[0];
-    state.alive1 = sizes[1];
     // Until the fight, everyone stays in the pen of their camp, gate up or not.
-    this.combat.confine = (runtime, pos) => confineToZone(pos, startZoneOf(runtime.state.team, false));
+    this.combat.confine = (runtime, pos) => confineToZone(pos, startZoneOf(runtime.state.team));
   }
 
   private updatePreparation(dt: number) {
@@ -512,9 +490,8 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
   }
 
   private updateBots(dt: number) {
-    const visible = new Set(this.combat.players.keys());
     if (this.phase === "fighting") this.readTeams();
-    for (const bot of this.bots) bot.update(dt, { phase: this.phase, players: this.combat.players, visible });
+    for (const bot of this.bots) bot.update(dt, { phase: this.phase, players: this.combat.players });
   }
 
   // What each team reads of the fight (two clocks, its target, the ally in danger), given to its bots.
@@ -577,7 +554,7 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
 
   // The living characters still in a pen (their own or the other camp's).
   private inPens() {
-    const zones = [startZoneOf(0, false), startZoneOf(1, false)];
+    const zones = [startZoneOf(0), startZoneOf(1)];
     return [...this.combat.players.values()].flatMap((runtime) => {
       const pen = runtime.alive && !runtime.owner ? zones.find((zone) => insidePen(runtime.state, zone)) : undefined;
       return pen ? [{ runtime, pen }] : [];
@@ -586,7 +563,7 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
 
   // Gates down: nobody walks, leaps or is thrown into a pen any more.
   private closeGates() {
-    const zones = [startZoneOf(0, false), startZoneOf(1, false)];
+    const zones = [startZoneOf(0), startZoneOf(1)];
     this.state.gatesOpen = false;
     this.combat.confine = (_runtime, pos) => zones.reduce((held, zone) => keepOutOfPen(held, zone), pos);
   }
@@ -620,8 +597,6 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
     const state = this.state;
     const alive = [0, 0];
     state.players.forEach((p) => (alive[p.team] += p.hp > 0 && !p.owner ? 1 : 0));
-    state.alive0 = alive[0];
-    state.alive1 = alive[1];
     if (alive[0] > 0 && alive[1] > 0) return;
     // The round is over: summoned units leave, ice walls melt.
     this.summons.clear();
@@ -657,7 +632,7 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
     state.winner = winner;
     state.phaseTimeLeft = 0;
     this.clock.setTimeout(() => this.disconnect(), ENDED_ROOM_LIFETIME_MS);
-    this.broadcast("summary", this.summary(winner));
+    this.broadcast("summary", this.summary());
     // Experience: more for the winners. The total is kept by each player's browser for now (no account yet).
     for (const client of this.clients) {
       const player = state.players.get(client.sessionId);
@@ -677,7 +652,7 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
     });
   }
 
-  private summary(winner: number): MatchSummary {
+  private summary(): MatchSummary {
     const players = [...this.combat.players.values()].map((p) => ({
       id: p.id,
       name: p.state.name,
@@ -686,12 +661,9 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
       alive: p.alive,
       ...p.stats,
     }));
-    const lastKill = this.combat.lastKill;
     return {
       seconds: Math.round(this.fightSeconds),
       players,
-      heroId: pickHero(players, winner),
-      finalKill: lastKill && lastKill.time === this.combat.now ? lastKill.event : null,
       rounds: this.rounds,
     };
   }
@@ -735,4 +707,23 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
       });
     }
   }
+}
+
+// Number of a move input, for the client's prediction (undefined: missing or invalid).
+function inputSeq(message: unknown): number | undefined {
+  const seq = (message as { seq?: unknown } | null)?.seq;
+  return typeof seq === "number" && Number.isInteger(seq) && seq >= 0 && seq <= 0xffffffff ? seq : undefined;
+}
+
+// Ne jamais faire confiance au client : on reconstruit un input propre.
+function sanitizeInput(message: unknown): MoveInput {
+  const raw = (message ?? {}) as Partial<Record<keyof MoveInput, unknown>>;
+  return {
+    up: raw.up === true,
+    down: raw.down === true,
+    left: raw.left === true,
+    right: raw.right === true,
+    steer: raw.steer === true,
+    yaw: typeof raw.yaw === "number" && Number.isFinite(raw.yaw) ? raw.yaw : undefined,
+  };
 }

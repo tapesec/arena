@@ -2,10 +2,8 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { defineRoom, defineServer, listen } from "colyseus";
 import { SERVER_PORT } from "@arena/shared";
-import { ArenaRoom } from "./ArenaRoom";
 import { homeEventsHandler } from "./homeEvents";
 import { SkirmishRoom } from "./SkirmishRoom";
-import { TrainingRoom } from "./TrainingRoom";
 import { CLIENT_DIST, createClientServer } from "./staticClient";
 import { startSnapshots } from "./telemetry";
 
@@ -19,8 +17,6 @@ if (PRODUCTION && !existsSync(join(CLIENT_DIST, "index.html"))) {
 
 const server = defineServer({
   rooms: {
-    arena: defineRoom(ArenaRoom),
-    training: defineRoom(TrainingRoom),
     // The 3v3 format, in the gladiator arena.
     arena3v3: defineRoom(SkirmishRoom),
   },

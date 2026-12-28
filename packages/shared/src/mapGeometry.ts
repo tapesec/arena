@@ -1,13 +1,13 @@
 // Géométrie de jeu d'une carte de l'éditeur (GameMap) : relief, décors qui bloquent le passage ou la vue (MapPlay.boxes),
-// dessus des décors praticables (pont, pontons : MapPlay.walk), eau (zones) et zones de départ. Les mêmes calculs
-// servent au serveur (déplacements, lignes de vue, bots) et au client (prédiction, brouillard de guerre, hauteur des
+// dessus des décors praticables (MapPlay.walk) et zones de départ. Les mêmes calculs
+// servent au serveur (déplacements, lignes de vue, bots) et au client (prédiction, hauteur des
 // personnages et des marques au sol).
-import { decodeBase64, decodeGrids, mapHeight, MAP_ZONE, WALK_NONE, WALK_RESOLUTION, type GameMap, type MapBox, type MapGrids, type MapStart } from "./gameMap";
+import { decodeBase64, decodeGrids, mapHeight, WALK_NONE, WALK_RESOLUTION, type GameMap, type MapBox, type MapGrids, type MapStart } from "./gameMap";
 
 // Plus haute marche montée d'un pas (m) : au-delà, un dessus praticable (parapet, poteau) arrête comme un mur.
 export const STEP_UP = 0.6;
 // Hauteur des yeux au-dessus du sol (m), pour les lignes de vue.
-export const SIGHT_EYE = 1.6;
+const SIGHT_EYE = 1.6;
 // Pas d'échantillonnage du relief le long d'une ligne de vue (m).
 const SIGHT_STEP = 1;
 // Plus grand pas de déplacement d'un coup (m), sous le rayon d'un personnage : on ne traverse pas un mur fin.
@@ -101,16 +101,6 @@ export class MapGeometry {
     return top === null ? terrain : Math.max(terrain, top);
   }
 
-  // Les pieds dans l'eau (peinte « Eau » dans l'éditeur) : pas sur un pont ni un ponton.
-  water(x: number, z: number): boolean {
-    const ix = Math.round(x + this.half);
-    const iz = Math.round(z + this.half);
-    const { side, zones } = this.grids;
-    if (ix < 0 || iz < 0 || ix >= side || iz >= side || !(zones[iz * side + ix] & MAP_ZONE.water)) return false;
-    const top = this.walkTop(x, z);
-    return top === null || top < this.height(x, z) + 0.05;
-  }
-
   // Un déplacement de « from » vers « to » d'un personnage (disque de rayon « radius ») : par petits pas, repoussé hors des
   // décors qui arrêtent le passage, arrêté par une marche trop haute (en glissant le long si possible), gardé dans la
   // carte.
@@ -182,7 +172,7 @@ export class MapGeometry {
   }
 
   // Vrai si la position est dans une boîte « move » élargie de « margin », à hauteur d'un personnage posé à cet endroit
-  // (sur le tablier d'un pont, pas dans la rivière dessous). Les parapets, eux, arrêtent par clearPath (marches).
+  // (sur un décor praticable, pas dessous). Les parapets, eux, arrêtent par clearPath (marches).
   blocked(pos: Point, margin: number): boolean {
     const feet = this.ground(pos.x, pos.z);
     for (const o of this.near(this.moveBuckets, pos.x, pos.z, margin)) {
@@ -236,26 +226,10 @@ export class MapGeometry {
     const steps = Math.floor(length / SIGHT_STEP);
     for (let i = 1; i < steps; i++) {
       const t = i / steps;
-      // Le sol, dessus des décors praticables compris : le tablier d'un pont cache ce qui est de l'autre côté.
+      // Le sol, dessus des décors praticables compris : une estrade cache ce qui est de l'autre côté.
       if (this.ground(a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t) > fromEye + (toEye - fromEye) * t) return false;
     }
     return true;
-  }
-
-  // Haut de ce qui arrête le regard en (x, z) : le sol, ou le sommet d'un décor qui coupe la vue posé là (pour le
-  // brouillard de guerre du client, qui lance des rayons case par case avec la même règle que hasLineOfSight).
-  sightTop(x: number, z: number): number {
-    const ground = this.ground(x, z);
-    let top = ground;
-    for (const o of this.near(this.sightBuckets, x, z, 0)) {
-      if (o.top <= top || o.bottom >= ground + SIGHT_EYE + 0.2) continue;
-      const ox = x - o.x;
-      const oz = z - o.z;
-      const lx = ox * o.cos - oz * o.sin;
-      const lz = ox * o.sin + oz * o.cos;
-      if (lx >= o.minX && lx <= o.maxX && lz >= o.minZ && lz <= o.maxZ) top = o.top;
-    }
-    return top;
   }
 
   private addToBuckets(buckets: Map<number, Box[]>, box: Box) {

@@ -7,9 +7,6 @@ import { Scene } from "@babylonjs/core/scene";
 import { SkyMaterial } from "@babylonjs/materials/sky/skyMaterial";
 import { applyLighting, GAME_LIGHTING } from "./gameLighting";
 
-// Textures du sol (dans public/models/ground/).
-export const GROUND_TEXTURES = { grass: "grass.webp", dirt: "dirt.webp", paving: "paving.webp" };
-
 // Couleur de l'horizon : fond du ciel et brume au loin.
 const HORIZON = new Color3(0.72, 0.82, 0.9);
 

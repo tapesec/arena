@@ -22,6 +22,13 @@ export interface HeightRect {
   z1: number;
 }
 
+// Union de deux rectangles (null : vide).
+export function unionRect(a: HeightRect | null, b: HeightRect | null): HeightRect | null {
+  if (!a) return b;
+  if (!b) return a;
+  return { x0: Math.min(a.x0, b.x0), z0: Math.min(a.z0, b.z0), x1: Math.max(a.x1, b.x1), z1: Math.max(a.z1, b.z1) };
+}
+
 // Un geste annulable sur le relief : les hauteurs du rectangle avant et après.
 export interface HeightPatch {
   rect: HeightRect;

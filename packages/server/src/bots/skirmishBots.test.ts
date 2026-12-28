@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { PLAYER_RADIUS, getAbility, holdBehindWalls, iceWallLine, iceWallOf } from "@arena/shared";
-import { wallCut, wallSpot } from "./skirmishBots";
+import { PLAYER_RADIUS, getAbility, holdBehindWalls, iceWallLine, iceWallOf, skirmishClass, testArenaMap, useArena, type ClassId } from "@arena/shared";
+import { CombatSystem } from "../CombatSystem";
+import { PlayerRuntime, initVitals } from "../PlayerRuntime";
+import { PlayerState } from "../state";
+import { HUMAN_ERRORS } from "./BotBrain";
+import { Pathfinder } from "./Pathfinder";
+import { createSkirmishBrain, wallCut, wallSpot } from "./skirmishBots";
 
 const WALL = iceWallOf(getAbility("iceWall"))!;
 
@@ -65,5 +70,52 @@ describe("3v3 Arcanist bot: Ice Wall across the way of the melee", () => {
     holds(spot, cut.at, enemy, ally);
     // The enemy on its heels: no wall can rise ahead of it, so nowhere to go.
     assert.equal(wallSpot({ x: 0, z: 3.5 }, ally), undefined);
+  });
+});
+
+describe("3v3 bots: human errors", () => {
+  // A flat and empty arena; only the first fighter is a bot.
+  function fight(fighters: { classId: ClassId; team: number; x: number; z: number; life?: number }[]) {
+    useArena(testArenaMap());
+    const combat = new CombatSystem({ broadcast: () => {}, sendTo: () => {} });
+    const all = fighters.map(({ classId, team, x, z, life = 1 }, i) => {
+      const state = Object.assign(new PlayerState(), { team, classId, x, z });
+      const classDef = skirmishClass(classId, team);
+      initVitals(state, classDef);
+      state.hp = Math.round(state.maxHp * life);
+      const runtime = new PlayerRuntime(`p${i}`, state, classDef);
+      combat.add(runtime);
+      return runtime;
+    });
+    const bot = createSkirmishBrain(all[0], combat, new Pathfinder());
+    const run = (seconds: number) => {
+      for (let t = 0; t < seconds; t += 0.05) {
+        bot.update(0.05, { phase: "fighting", players: combat.players });
+        combat.tick(0.05);
+      }
+    };
+    return { bot, all, run };
+  }
+
+  it("takes a moment to notice an enemy that appears", () => {
+    const { all: [arcanist], run } = fight([{ classId: "arcaniste", team: 0, x: 0, z: 0 }, { classId: "gardien", team: 1, x: 0, z: 15 }]);
+    run(HUMAN_ERRORS.reactionMin - 0.1);
+    assert.equal(arcanist.targetId, null, "it reacted at once");
+    run(4);
+    assert.equal(arcanist.targetId, "p1", "it never reacted");
+  });
+
+  it("hesitating, a Priest still saves a dying ally, but lets an ordinary heal wait", (t) => {
+    // Every decision is a hesitation (Math.random under any chance).
+    t.mock.method(Math, "random", () => 0);
+    const healed = (danger: boolean) => {
+      const { bot, all, run } = fight([{ classId: "pretre", team: 0, x: 0, z: 0 }, { classId: "gardien", team: 0, x: 4, z: 0, life: 0.5 }]);
+      bot.reading = { killTime: new Map(), deathTime: new Map([["p1", danger ? 1 : Infinity]]), focus: null, danger: danger ? "p1" : null, dangerAttackers: [], offense: 0, healing: null };
+      const before = all[1].state.hp;
+      run(4);
+      return all[1].state.hp > before;
+    };
+    assert.ok(healed(true), "the vital heal waited");
+    assert.ok(!healed(false), "an ordinary heal went through");
   });
 });

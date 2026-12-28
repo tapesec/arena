@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { beforeEach, describe, it } from "node:test";
-import { CLASSES, GLINT_DURATION, SKIRMISH_CLASSES, isSkirmishClass, skirmishClass, skirmishClasses, type ClassId, type CombatEvent } from "@arena/shared";
+import { CLASSES, GLINT_DURATION, SKIRMISH_CLASSES, isSkirmishClass, skirmishClass, skirmishClasses, testArenaMap, useArena, type ClassId, type CombatEvent } from "@arena/shared";
 import { CombatSystem } from "./CombatSystem";
 import { PlayerRuntime, initVitals } from "./PlayerRuntime";
 import { addEffect } from "./combat/effectStore";
 import { PlayerState } from "./state";
 
 const DT = 1 / 20;
-// Clear of the decor of the map in force.
+useArena(testArenaMap());
 const X = 0;
 const Z = 20;
 
@@ -22,7 +22,6 @@ class World {
     () => 0.99,
   );
   constructor() {
-    this.combat.lastStandRule = false;
     this.combat.globalCooldown = 0;
   }
   spawn(id: string, classId: ClassId, team: number, x: number, z: number, facing = 0) {

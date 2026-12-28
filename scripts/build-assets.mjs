@@ -2,7 +2,6 @@
 // chargés par le jeu, dans packages/client/public/models/ (ceux-là sont versionnés).
 // Usage : node scripts/build-assets.mjs              (tout)
 //         node scripts/build-assets.mjs --characters (seulement les personnages et leurs armes)
-//         node scripts/build-assets.mjs --ground     (seulement les textures du sol)
 //         node scripts/build-assets.mjs --animations (seulement les bibliothèques d'animations, après un réglage
 //                                                     de animation-lab.html qui utilise une nouvelle animation)
 import { copyFile, mkdir, readFile } from "node:fs/promises";
@@ -381,34 +380,6 @@ function wrapScene(doc, scene, name) {
   scene.addChild(node);
 }
 
-// Textures du sol, répétées sur le terrain : herbe et terre peintes à l'aquarelle (pack « Watercolor Terrain Textures »
-// de Voxel Core Lab, CC0), pavés de la place. Herbe et terre en qualité 90 : la compression par défaut (80) délave les
-// nuances de l'aquarelle. Les pavés, plus contrastés, la supportent bien.
-const GROUND_TEXTURES = {
-  grass: "ground/Grass_01.png",
-  dirt: "ground/Dirt_03.png",
-  // Couches de la peinture du sol de l'éditeur de carte (herbe sombre, terre battue, dalle, rocaille, eau).
-  "grass-dark": "ground/Grass_03.png",
-  earth: "ground/Dirt_04.png",
-  flagstone: "ground/Stone_01.png",
-  rock: "ground/Stone_03.png",
-  water: "ground/Water_03.png",
-};
-
-async function buildGround() {
-  for (const [name, source] of Object.entries(GROUND_TEXTURES)) {
-    const target = `ground/${name}.webp`;
-    await sharp(path.join(SOURCE, source))
-      .resize(TEXTURE_SIZE, TEXTURE_SIZE)
-      .webp({ quality: 90 })
-      .toFile(path.join(OUT, target));
-    await report(target);
-  }
-  const target = "ground/paving.webp";
-  await sharp(path.join(SOURCE, "ground/T_UnevenBrick_BaseColor.png")).resize(TEXTURE_SIZE, TEXTURE_SIZE).webp().toFile(path.join(OUT, target));
-  await report(target);
-}
-
 // Bibliothèque d'animations : on retire le mannequin (seul le squelette sert) et les animations inutiles.
 async function buildAnimations(file, keep) {
   const doc = await io.read(path.join(SOURCE, "animations", file));
@@ -441,11 +412,6 @@ async function report(target) {
   console.log(`${target.padEnd(32)} ${(size / 1024 / 1024).toFixed(2)} Mo`);
 }
 
-if (process.argv.includes("--ground")) {
-  await mkdir(path.join(OUT, "ground"), { recursive: true });
-  await buildGround();
-  process.exit(0);
-}
 if (process.argv.includes("--characters")) {
   await mkdir(path.join(OUT, "characters"), { recursive: true });
   for (const [id, def] of Object.entries(CHARACTERS)) await buildCharacter(id, def);
@@ -458,8 +424,6 @@ const onlyAnimations = process.argv.includes("--animations");
 if (!onlyAnimations) {
   await mkdir(path.join(OUT, "characters"), { recursive: true });
   await mkdir(path.join(OUT, "weapons"), { recursive: true });
-  await mkdir(path.join(OUT, "ground"), { recursive: true });
-  await buildGround();
   await mkdir(path.join(OUT, "village"), { recursive: true });
   await buildPieceLibrary("village/village.glb", VILLAGE_PIECES);
   await buildPieceLibrary("village/nature.glb", NATURE_PIECES);

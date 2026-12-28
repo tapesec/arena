@@ -13,7 +13,6 @@
     "start": "npm run start -w @arena/server",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",
-    "dev:server:duo": "MATCH_SIZE=2 npm run dev -w @arena/server",
     "deploy-assets": "tsx scripts/deploy-assets.ts",
     "retention": "tsx scripts/retention.ts",
     "assets:push": "tsx scripts/sync-dev-assets.ts push",

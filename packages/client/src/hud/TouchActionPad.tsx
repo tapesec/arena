@@ -6,7 +6,7 @@
 // Remplace la barre d'action sur écran tactile. Hors du calque réduit de l'interface : des boutons à la taille du doigt
 // quelle que soit la taille de l'écran. Chaque bouton suit son propre doigt (événements pointer) : un pouce peut rester
 // sur le joystick pendant que l'autre lance.
-// Compétences : un toucher la lance (au relâché) ; hors du combat (préparation, tutoriel), un appui long
+// Compétences : un toucher la lance (au relâché) ; hors du combat (préparation), un appui long
 // (LONG_PRESS_MS) montre son infobulle sans la lancer.
 // A skill aimed by the player (the Ice Wall, 2026-12-20): the thumb held on its button and dragged shows where it
 // would rise, in the direction of the drag and further for a longer one; lifting it casts it there (a tap casts it
@@ -19,22 +19,20 @@ import { abilityStatus } from "../abilityStatus";
 import { t } from "../i18n";
 import { playedClass, useHudStore } from "../store";
 import { AbilityTooltip } from "./AbilityTooltip";
-import { AbilitySlot, AttackIcon, useAttackHidden, useCooldownClock, useShownAbilities } from "./Hotbar";
+import { AbilitySlot, AttackIcon, useCooldownClock } from "./Hotbar";
 
 // Durée d'appui au-delà de laquelle une compétence montre son infobulle au lieu de partir.
 const LONG_PRESS_MS = 400;
 
 // Distances au centre de l'attaque (px) et angles (degrés, 180 = à gauche, 270 = au-dessus).
 const INNER_RADIUS = 98;
-// (Times --pad, a pixel except on a tablet in the 3v3 format, see eclipse.css.)
+// (Times --pad, a pixel except on a tablet, see eclipse.css.)
 const INNER_ANGLES = [180, 210, 240, 270];
 const OUTER_RADIUS = 158;
 // Compétences 5 à 8.
 const OUTER_ANGLES = [196, 216, 236, 256];
-const UTILITY_RADIUS = 218;
-const UTILITY_ANGLES = { next: 240, clear: 258 };
-// 3v3 format: four abilities, so both fit left of them, near the thumb.
-const SKIRMISH_UTILITY = { next: at(160, 175), clear: at(153, 196) };
+// Left of the four abilities, near the thumb.
+const UTILITY = { next: at(160, 175), clear: at(153, 196) };
 
 function at(radius: number, degrees: number) {
   const a = (degrees * Math.PI) / 180;
@@ -159,13 +157,10 @@ export function TouchActionPad() {
   const self = useHudStore((s) => s.self);
   const target = useHudStore((s) => s.target);
   const hasTarget = !!target;
-  const skirmish = useHudStore((s) => s.skirmish);
   const actions = useHudStore((s) => s.actions);
   const now = useCooldownClock();
-  const explain = useHudStore((s) => s.training || s.match?.phase !== "fighting");
+  const explain = useHudStore((s) => s.match?.phase !== "fighting");
   const { tooltip, handlers } = useAbilityPress((abilityId) => actions?.castAbility(abilityId), actions, explain);
-  const shownAbilities = useShownAbilities();
-  const attackHidden = useAttackHidden();
   const classDef = self ? playedClass(self.classId) : undefined;
   // Classe posée sur <html> tant que les boutons sont affichés (styles.css : le son monte en haut à droite). Pas de
   // sélecteur :has, absent avant iOS 15.4.
@@ -192,7 +187,7 @@ export function TouchActionPad() {
         type="button"
         aria-label={t("touch.attack")}
         aria-pressed={self.attacking}
-        className={`touch-attack${self.attacking ? " touch-attack-on" : ""}${attackHidden ? " slot-hidden" : ""}`}
+        className={`touch-attack${self.attacking ? " touch-attack-on" : ""}`}
         onPointerDown={press(() => actions?.toggleAttack())}
       >
         <AttackIcon classId={self.classId} className="touch-attack-icon" />
@@ -206,7 +201,7 @@ export function TouchActionPad() {
             abilityId={abilityId}
             index={index}
             now={now}
-            className={`slot-touch${inner ? "" : " slot-touch-outer"}${shownAbilities && !shownAbilities.has(abilityId) ? " slot-hidden" : ""}`}
+            className={`slot-touch${inner ? "" : " slot-touch-outer"}`}
             style={position}
             {...handlers(abilityId)}
           />
@@ -216,7 +211,7 @@ export function TouchActionPad() {
         type="button"
         aria-label={t("touch.nextTarget")}
         className="touch-utility touch-next"
-        style={skirmish ? SKIRMISH_UTILITY.next : at(UTILITY_RADIUS, UTILITY_ANGLES.next)}
+        style={UTILITY.next}
         onPointerDown={press(() => actions?.nextTarget())}
       >
         <svg aria-hidden="true" viewBox="0 0 24 24">
@@ -229,7 +224,7 @@ export function TouchActionPad() {
           type="button"
           aria-label={t("touch.clearTarget")}
           className="touch-utility touch-small"
-          style={skirmish ? SKIRMISH_UTILITY.clear : at(UTILITY_RADIUS, UTILITY_ANGLES.clear)}
+          style={UTILITY.clear}
           onPointerDown={press(() => actions?.clearTarget())}
         >
           <svg aria-hidden="true" viewBox="0 0 14 14">
@@ -238,28 +233,5 @@ export function TouchActionPad() {
         </button>
       )}
     </div>
-  );
-}
-
-// Bouton des ordres aux bots (sous la minicarte), en combat et vivant : l'appui ouvre la roue des ordres (voir
-// OrderWheel.openTouch).
-export function TouchOrderButton() {
-  const fighting = useHudStore((s) => s.match?.phase === "fighting" && !!s.self && s.self.hp > 0);
-  const actions = useHudStore((s) => s.actions);
-  if (!fighting) return null;
-  return (
-    <button
-      type="button"
-      aria-label={t("touch.orders")}
-      className="touch-orders"
-      onPointerDown={(event) => {
-        event.preventDefault();
-        actions?.openOrderWheel(event.pointerId, event.clientX, event.clientY);
-      }}
-    >
-      <svg aria-hidden="true" viewBox="0 0 24 24">
-        <path d="M5 21 V4 M5 4 H17 L14.5 8 L17 12 H5" />
-      </svg>
-    </button>
   );
 }

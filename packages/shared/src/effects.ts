@@ -60,11 +60,7 @@ export type EffectKind =
   | "bloodMoon"
   // The Dawn Blade (3v3): her Glints (value: how many), her umbrellas open.
   | "glint"
-  | "parasol"
-  // Kraken : bonus de dégâts du camp qui l'a achevé.
-  | "krakenBlessing"
-  // Finale : protection de quelques secondes d'un joueur revenu au pied d'une zone (ni touché, ni frappant).
-  | "respawnShield";
+  | "parasol";
 
 export type EffectCategory = "control" | "debuff" | "immunity" | "buff";
 
@@ -115,8 +111,6 @@ export const EFFECTS: Record<EffectKind, { label: string; category: EffectCatego
   bloodMoon: { label: "Lune de sang", category: "buff" },
   glint: { label: "Éclat", category: "buff" },
   parasol: { label: "Ombrelle", category: "buff" },
-  krakenBlessing: { label: "Aura du Kraken", category: "buff" },
-  respawnShield: { label: "Protection de retour", category: "immunity" },
   armorBroken: { label: "Armure brisée", category: "debuff" },
 };
 

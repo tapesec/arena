@@ -1,41 +1,13 @@
-// Cadres du combat : le sien et celui de la cible, effets subis, barres d'incantation, grille du groupe.
+// Pièces des cadres du combat : effets subis et barre d'incantation.
 import { EFFECTS } from "@arena/shared";
 import { useEffect, useRef, useState } from "react";
-import { classIcon } from "../classIcons";
 import { effectIcon } from "../effectIcons";
-import { effectLabel, formatDecimal, t } from "../i18n";
+import { effectLabel, formatDecimal } from "../i18n";
 import {
   useHudStore,
   type CastFrame,
   type EffectFrame,
-  type GroupMemberFrame,
-  type SelfFrame,
-  type TargetFrame,
 } from "../store";
-
-// Son propre cadre : cliquable pour se cibler (F1 au clavier), par exemple pour se lancer un buff.
-// Cadres du combat (choisis le 2026-11-22, disposition « B · retenue ») : en bas, juste au-dessus de la barre d'action,
-// soi à gauche et sa cible à droite, en miroir. Chaque cadre porte un médaillon de classe, le nom, la vie (et
-// l'incantation de la cible), et ses buffs dedans ; ses contrôles et affaiblissements au-dessus, en grand. Sa propre incantation (et
-// la jauge d'arme) au milieu, entre les deux rangées d'effets ; celle de la cible dans son cadre.
-export function CombatFrames() {
-  const self = useHudStore((s) => s.self);
-  const target = useHudStore((s) => s.target);
-  if (!self) return null;
-  return (
-    <div className="combat-frames">
-      <div className="combat-top">
-        <Afflictions effects={self.effects} />
-        <div className="combat-center">
-          <SelfCastBar />
-        </div>
-        <Afflictions effects={target?.effects ?? []} mirror />
-      </div>
-      <SelfCard self={self} />
-      {target ? <TargetCard target={target} /> : <div className="unit-card unit-card-mirror unit-card-empty">{t("frame.noTarget")}</div>}
-    </div>
-  );
-}
 
 const effectCategory = (effect: EffectFrame) => EFFECTS[effect.kind]?.category ?? "buff";
 
@@ -72,177 +44,6 @@ export function Buffs({ effects, immunities }: { effects: EffectFrame[]; immunit
   );
 }
 
-// Couleur de la vie : verte, orange sous la moitié, rouge sous le quart.
-const hpTone = (ratio: number) => (ratio > 0.5 ? "" : ratio > 0.25 ? " hp-low" : " hp-critical");
-
-function FrameBar({ value, max, kind, label }: { value: number; max: number; kind: string; label?: string }) {
-  const ratio = max > 0 ? Math.max(0, Math.min(1, value / max)) : 0;
-  return (
-    <div className={`frame-bar bar-${kind}${kind === "hp" ? hpTone(ratio) : ""}`}>
-      <div className="bar-fill" style={{ width: `${ratio * 100}%` }} />
-      <span className="frame-bar-text">{label ?? `${value} / ${max}`}</span>
-    </div>
-  );
-}
-
-function Seal({ classId, side, badge }: { classId: string; side: "self" | "ally" | "enemy"; badge: string }) {
-  return (
-    <div className={`unit-seal unit-seal-${side}`}>
-      <span className="unit-seal-icon" aria-hidden="true" dangerouslySetInnerHTML={{ __html: classIcon(classId) }} />
-      <span className="unit-badge">{badge}</span>
-    </div>
-  );
-}
-
-function SelfCard({ self }: { self: SelfFrame }) {
-  const actions = useHudStore((s) => s.actions);
-  return (
-    <div className="unit-card unit-card-self" onClick={() => actions?.selectSelf()} title={`${self.name} (F1)`}>
-      <Seal classId={self.classId} side="self" badge="F1" />
-      <div className="unit-body">
-        <div className="unit-line">
-          <b className="unit-title">{self.name}</b>
-          <span className="unit-tags">
-            {self.attacking && <span className="tag tag-attack">{t("frame.attack")}</span>}
-            <span className="unit-class">{self.className}</span>
-          </span>
-        </div>
-        <FrameBar value={self.hp} max={self.maxHp} kind="hp" label={self.hp <= 0 ? t("frame.dead") : undefined} />
-        {/* Ses immunités ne sont pas montrées (comme avant) : seulement ses buffs. */}
-        <Buffs effects={self.effects} immunities={false} />
-      </div>
-    </div>
-  );
-}
-
-function TargetCard({ target }: { target: TargetFrame }) {
-  let tag = <span className="tag tag-out-range">{target.distance} m</span>;
-  if (target.isSelf) tag = <span className="tag tag-out-range">{t("frame.you")}</span>;
-  else if (!target.inLineOfSight) tag = <span className="tag tag-blocked">{t("frame.outOfSight")}</span>;
-  else if (target.inMeleeRange) tag = <span className="tag tag-in-range">{t("frame.inMelee")}</span>;
-  const side = target.isSelf ? "self" : target.isAlly ? "ally" : "enemy";
-  const badge = target.isSelf ? "F1" : t(target.isAlly ? "frame.ally" : "frame.enemy");
-  return (
-    <div className={`unit-card unit-card-mirror unit-card-${side}`}>
-      <Seal classId={target.classId} side={side} badge={badge} />
-      <div className="unit-body">
-        <div className="unit-line">
-          <span className="unit-tags">{tag}</span>
-          <b className="unit-title">{target.name}</b>
-        </div>
-        <FrameBar value={target.hp} max={target.maxHp} kind="hp" label={target.hp <= 0 ? t("frame.dead") : undefined} />
-        {/* Its cast, under its life. */}
-        {target.cast && <FrameBar value={target.cast.progress} max={1} kind="cast" label={target.cast.abilityName} />}
-        {/* Ses immunités comptent (inutile de la mezzer) : avec ses buffs. */}
-        <Buffs effects={target.effects} immunities />
-      </div>
-    </div>
-  );
-}
-
-// Fenêtre de groupe (choisie le 2026-11-22, « Grille ») : deux colonnes de tuiles, soi en premier (F1, liseré doré),
-// puis ses coéquipiers (F2 à F8), cliquables pour les cibler. La vie remplit la tuile ; buffs en petit au milieu,
-// contrôles et affaiblissements en grand en bas à droite.
-export function GroupPanel() {
-  const group = useHudStore((s) => s.group);
-  const actions = useHudStore((s) => s.actions);
-  if (group.length === 0) return null;
-  return (
-    <div className="group-grid">
-      {group.map((member, index) => (
-        <GroupTile
-          key={member.id}
-          member={member}
-          hotkey={`F${index + 1}`}
-          onSelect={() => (member.isSelf ? actions?.selectSelf() : actions?.selectTarget(member.id))}
-        />
-      ))}
-    </div>
-  );
-}
-
-// Groupe au doigt (téléphone et tablette, proposition « D » choisie le 2026-11-30) : une rangée de 8 petites cases sous
-// son cadre et celui de sa cible, en bas au centre. Chaque case : emblème de classe, vie qui la remplit par le bas
-// (verte, orange, rouge), bord doré pour soi, bleu pour sa cible, pastille si le coéquipier subit un contrôle ou un
-// affaiblissement, grisée hors de portée, croix si mort. Un toucher le cible (soi : se cibler).
-export function TouchGroupStrip() {
-  const group = useHudStore((s) => s.group);
-  const actions = useHudStore((s) => s.actions);
-  if (group.length === 0) return null;
-  return (
-    <div className="touch-group-strip">
-      {group.map((member) => {
-        const dead = member.hp <= 0;
-        const ratio = member.maxHp > 0 ? Math.max(0, Math.min(1, member.hp / member.maxHp)) : 0;
-        const afflicted = !dead && member.effects.some(isAffliction);
-        const classes = [
-          "strip-cell",
-          member.isSelf && "strip-self",
-          member.isTarget && "strip-target",
-          dead && "strip-dead",
-          !dead && !member.inRange && "strip-far",
-        ];
-        return (
-          <button
-            key={member.id}
-            type="button"
-            aria-label={member.isSelf ? t("frame.you") : member.name}
-            className={classes.filter(Boolean).join(" ")}
-            onPointerDown={(event) => {
-              event.preventDefault();
-              if (member.isSelf) actions?.selectSelf();
-              else actions?.selectTarget(member.id);
-            }}
-          >
-            <span className={`strip-fill${hpTone(ratio)}`} style={{ height: `${ratio * 100}%` }} />
-            <span className="strip-icon" aria-hidden="true" dangerouslySetInnerHTML={{ __html: classIcon(member.classId) }} />
-            {afflicted && <span className="strip-afflicted" aria-hidden="true" />}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
-function GroupTile({ member, hotkey, onSelect }: { member: GroupMemberFrame; hotkey: string; onSelect: () => void }) {
-  const dead = member.hp <= 0;
-  const ratio = member.maxHp > 0 ? Math.max(0, Math.min(1, member.hp / member.maxHp)) : 0;
-  const classes = [
-    "group-tile",
-    member.isSelf && "group-tile-self",
-    member.isTarget && "group-tile-target",
-    dead && "group-tile-dead",
-    !dead && !member.inRange && "group-tile-far",
-  ];
-  return (
-    <div className={classes.filter(Boolean).join(" ")} onClick={onSelect} title={`${member.name} (${hotkey})`}>
-      <div className={`group-tile-fill${hpTone(ratio)}`} style={{ width: `${ratio * 100}%` }} />
-      <div className="group-tile-top">
-        <span className="group-tile-class" aria-hidden="true" dangerouslySetInnerHTML={{ __html: classIcon(member.classId) }} />
-        <span className="group-tile-name">{member.isSelf ? t("frame.you") : member.name}</span>
-        <span className="group-tile-key">{hotkey}</span>
-      </div>
-      {dead ? (
-        <div className="group-tile-dead-label">{t("frame.dead")}</div>
-      ) : (
-        <>
-          <div className="group-tile-buffs">
-            {buffsOf(member.effects, true).map((effect) => (
-              <EffectIcon key={effectKey(effect)} effect={effect} size="tileBuff" />
-            ))}
-          </div>
-          {member.casting ? <span className="group-tile-cast">{member.casting}</span> : <span className="group-tile-hp">{member.hp}</span>}
-          <div className="group-tile-afflictions">
-            {member.effects.filter(isAffliction).map((effect) => (
-              <EffectIcon key={effectKey(effect)} effect={effect} size="tileAffliction" />
-            ))}
-          </div>
-        </>
-      )}
-    </div>
-  );
-}
-
 // Effet affiché en icône (celle de la compétence qui le pose), bordée selon sa nature (contrôle, affaiblissement,
 // buff, immunité), avec un cadran qui se vide (pas de compte à rebours, décidé le 2026-11-22). Il clignote à la fin :
 // un buff dans ses 10 dernières secondes, les autres dans leurs 3 dernières. Infobulle : nom, durée restante, qui
@@ -251,7 +52,7 @@ const ENDING_SOON = 3;
 
 const BUFF_ENDING_SOON = 10;
 
-type EffectSize = "affliction" | "frameBuff" | "tileBuff" | "tileAffliction";
+type EffectSize = "affliction" | "frameBuff";
 
 function EffectIcon({ effect, size }: { effect: EffectFrame; size: EffectSize }) {
   const icon = effectIcon(effect.kind);

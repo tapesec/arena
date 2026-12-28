@@ -3,7 +3,7 @@ import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { Scene } from "@babylonjs/core/scene";
 
 // Isometric view, tilted about 46° from the vertical (55° before 2026-11-19: steeper, walls hide the player less and
-// the view reaches further around them). Facing north by default, as in a match and the tutorial (see faceTowards).
+// the view reaches further around them). Facing north by default, as in a match (see faceTowards).
 const DEFAULT_ALPHA = -Math.PI / 2;
 const BETA = 0.8;
 // Distance de la caméra : assez près pour voir les personnages, la molette permet de reculer ou d'approcher.
@@ -46,24 +46,9 @@ export class CameraController {
     return Math.atan2(-Math.cos(this.camera.alpha), -Math.sin(this.camera.alpha));
   }
 
-  // How much further the view reaches on the ground towards the top of the screen than towards the bottom, from the
-  // followed point (metres, at the current zoom): the tilted camera sees about twice as far up (24 m against 12.6 m at
-  // the default zoom). Shifting the followed point by this much mirrors the two.
-  reachGap(): number {
-    const radius = this.camera.radius;
-    const height = radius * Math.cos(BETA);
-    const back = radius * Math.sin(BETA);
-    const down = Math.PI / 2 - BETA;
-    const up = height / Math.tan(down - FOV / 2) - back;
-    const near = back - height / Math.tan(down + FOV / 2);
-    return up - near;
-  }
-
-  // shiftZ: how far the view is moved south of the followed point (north camp, see Game.updateCamera). hearAt: where
-  // sounds are heard from (the player, not the view's centre moved by the shift or the combat framing).
-  follow(position: Vector3, shiftZ = 0, hearAt: { x: number; z: number } = position) {
+  // hearAt: where sounds are heard from (the player, not the view's centre moved by the combat framing).
+  follow(position: Vector3, hearAt: { x: number; z: number } = position) {
     this.camera.target.copyFrom(position);
-    this.camera.target.z -= shiftZ;
     this.listenerPoint.x = hearAt.x;
     this.listenerPoint.z = hearAt.z;
   }

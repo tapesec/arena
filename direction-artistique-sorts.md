@@ -137,7 +137,7 @@ profondeur (voir `holyFx.ts` : cercle de runes, anneau, halo).
   incantation est coupée) ; quand il retombe, un ruban file au ras du sol de son départ à l'endroit où il s'est
   vraiment arrêté (un mur peut couper le vol), et une couronne de poussière s'il est sur le sable. Le serveur n'envoie
   pas d'événement pour la poussée : les ennemis à portée au lancer sont suivis, et dessinés seulement si le serveur les
-  montre projetés (le Kraken et les personnages protégés à l'apparition ne bougent pas). Les
+  montre projetés. Les
   anciens effets réglés (soleil de l'Aube, phases de lune du Crépuscule, onde de particules) sont retirés ; leurs
   marques restent dans `groundMarks.ts`. Le sceau et l'anneau sont faits tous les deux pour choisir (le sceau pourra
   partir si c'est trop).

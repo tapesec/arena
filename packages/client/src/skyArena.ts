@@ -8,7 +8,7 @@ import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import type { Scene } from "@babylonjs/core/scene";
 
-// Setting of a sky arena (GameMap.skyArena, the small arena of the 3v3 format): the map is a platform that floats in
+// Setting of the arena (3v3): the map is a platform that floats in
 // a sky split in two, blue with a sun and a few clouds on the side of the first start (Dawn), dark with a moon and
 // stars on the side of the second (Dusk). Nothing surrounds the map: this sky is all there is to see around and below.
 

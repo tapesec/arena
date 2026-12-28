@@ -1,5 +1,4 @@
 import { openSync, writeSync } from "node:fs";
-import type { MoveInput } from "@arena/shared";
 
 // Événements de jeu pour l'observabilité : une ligne JSON par événement dans TELEMETRY_FILE (en production
 // /var/log/arena/events.log, envoyé à CloudWatch Logs par l'agent CloudWatch ; voir infra/main/observability.tf, qui en
@@ -8,10 +7,6 @@ import type { MoveInput } from "@arena/shared";
 // Personal data: no IP address, no nickname. Only the browser family, the class played, counters, and, for player
 // return measurement (decided 2026-12-10), an ID drawn at random in the browser (tied to no nickname or IP address),
 // with its first-visit day and source (see visitorOf, and client/src/visitor.ts).
-
-// Un joueur est « actif » à partir de ce nombre d'actions dans une partie (les autres : onglet ouvert puis abandonné,
-// robot).
-export const ACTIVE_PLAYER_ACTIONS = 5;
 
 // Fréquence des relevés (joueurs connectés, en partie).
 const SNAPSHOT_INTERVAL_MS = 60_000;
@@ -90,33 +85,6 @@ export function visitorOf(options: unknown, today: number): { visitor: string; s
   return { visitor: id, since, src: typeof src === "string" && SOURCE.test(src) ? src : "unknown" };
 }
 
-// Actions d'un joueur pendant une partie : commencer à se déplacer, lancer une compétence, choisir une cible, activer
-// l'attaque, donner un ordre aux bots. Les entrées de déplacement arrivent en continu : seul le début d'un mouvement
-// compte.
-export class ActionCounter {
-  private counts = new Map<string, number>();
-  private moving = new Map<string, boolean>();
-
-  move(id: string, input: MoveInput): void {
-    const moving = input.up || input.down || input.left || input.right;
-    if (moving && !this.moving.get(id)) this.add(id);
-    this.moving.set(id, moving);
-  }
-
-  add(id: string): void {
-    this.counts.set(id, (this.counts.get(id) ?? 0) + 1);
-  }
-
-  get(id: string): number {
-    return this.counts.get(id) ?? 0;
-  }
-
-  forget(id: string): void {
-    this.counts.delete(id);
-    this.moving.delete(id);
-  }
-}
-
 // Salles ouvertes, pour les relevés réguliers.
 export interface RoomSnapshot {
   humans: number;
@@ -154,103 +122,14 @@ export function startSnapshots(): void {
   setInterval(() => telemetry("snapshot", snapshot()), SNAPSHOT_INTERVAL_MS).unref();
 }
 
-// Performances d'affichage envoyées par le client (packages/client/src/game/renderScale.ts) : densité de l'écran,
-// densité du rendu, images/s moyennes et basses (10e centile), baisses de résolution tentées et annulation de la
-// dernière (1 : sans effet, le processeur freine). Valeurs bornées et arrondies ; null si le message est invalide.
-export interface RenderPerf {
-  dpr: number;
-  scale: number;
-  fps: number;
-  fps_low: number;
-  drops: number;
-  reverted: number;
-  // Vitesse de calcul de l'appareil (client renderScale.ts, cpuBenchmark), en ms : environ 2 sur un Mac récent.
-  cpu_ms?: number;
-  // 1 if the browser gives a WebGPU adapter, 0 otherwise (client renderScale.ts, detectWebGpu).
-  webgpu?: number;
-  // Détail moyen d'une image (voir client renderScale.ts, breakdown) : « ms_<partie> » en millisecondes, « draws ».
-  [part: `ms_${string}`]: number;
-  draws?: number;
-}
-
-// Détail d'une image : 40 clés au plus, « ms_ » suivi de lettres, chiffres et soulignés (30 caractères au plus).
-const BREAKDOWN_KEY = /^ms_[a-z0-9_]{1,30}$/;
-const MAX_BREAKDOWN_KEYS = 40;
-
-export function sanitizePerf(message: unknown): RenderPerf | null {
-  const m = (message ?? {}) as Record<string, unknown>;
-  const num = (value: unknown, min: number, max: number, digits = 0) =>
-    typeof value === "number" && Number.isFinite(value) && value >= min && value <= max ? Number(value.toFixed(digits)) : null;
-  const perf = {
-    dpr: num(m.dpr, 0.25, 8, 2),
-    scale: num(m.scale, 0.25, 8, 2),
-    fps: num(m.fps, 0, 1000),
-    fps_low: num(m.fpsLow, 0, 1000),
-    drops: num(m.drops, 0, 10),
-    reverted: num(m.reverted, 0, 1),
-  };
-  if (!Object.values(perf).every((v) => v !== null)) return null;
-  const result = perf as RenderPerf;
-  const cpu = num(m.cpuMs, 0, 1000, 1);
-  if (cpu !== null) result.cpu_ms = cpu;
-  if (m.webgpu === 0 || m.webgpu === 1) result.webgpu = m.webgpu;
-  const breakdown = m.breakdown;
-  if (breakdown && typeof breakdown === "object" && !Array.isArray(breakdown)) {
-    let kept = 0;
-    for (const [key, value] of Object.entries(breakdown as Record<string, unknown>)) {
-      if (kept >= MAX_BREAKDOWN_KEYS) break;
-      if (key === "draws") {
-        const draws = num(value, 0, 100000);
-        if (draws !== null) result.draws = draws;
-        continue;
-      }
-      const ms = num(value, 0, 10000, 1);
-      if (!BREAKDOWN_KEY.test(key) || ms === null) continue;
-      result[key as `ms_${string}`] = ms;
-      kept++;
-    }
-  }
-  return result;
-}
-
-// Banc de mesure des performances du client (?bench, voir client game/perfBench.ts) : images/s et durée des images à
-// chaque étape. Étapes connues seulement, valeurs bornées ; aplati en champs « <étape>_fps », « <étape>_ms »…
-const BENCH_STEPS: Record<string, string> = {
-  complet: "full",
-  "sans interface": "no_hud",
-  "sans ombres": "no_shadows",
-  "sans particules": "no_particles",
-  "sans squelettes": "no_skeletons",
-  "sans décor": "no_decor",
-  "sans herbe": "no_grass",
-  "résolution 1": "res1",
-  "résolution minuscule": "res_tiny",
-  "rendu arrêté": "no_render",
-  "complet (fin)": "full_end",
-};
-export function sanitizeBench(message: unknown): Record<string, number> | null {
-  const results = (message as { results?: unknown } | null)?.results;
-  if (!Array.isArray(results) || results.length > 20) return null;
-  const fields: Record<string, number> = {};
-  for (const result of results) {
-    const r = (result ?? {}) as Record<string, unknown>;
-    const key = typeof r.step === "string" ? BENCH_STEPS[r.step] : undefined;
-    if (!key) continue;
-    for (const [name, value] of [["fps", r.fps], ["ms", r.ms], ["ms_high", r.msHigh]] as const) {
-      if (typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 10000) fields[`${key}_${name}`] = Number(value.toFixed(1));
-    }
-  }
-  return Object.keys(fields).length ? fields : null;
-}
-
 // Accueil du jeu (entonnoir avant la partie, décidé le 2026-12-12) : événements envoyés par la page (client
 // homeEvents.ts) sur POST /events, avant toute connexion à une salle. Seuls ces événements et ces champs passent, bornés ;
 // le navigateur est tiré du User-Agent, comme en partie. Pas d'adresse IP ni de pseudo. « session » : un identifiant tiré
 // au hasard à chaque ouverture de la page, gardé en mémoire seulement ; le visiteur (visitorOf) n'existe qu'après la
-// première partie ou le premier tutoriel.
+// première partie.
 const HOME_EVENTS = new Set(["home_view", "home_click", "home_leave"]);
-const HOME_BUTTONS = new Set(["play", "training", "language", "credits", "discord"]);
-const HOME_AUTO = new Set(["training", "play", "none"]);
+const HOME_BUTTONS = new Set(["play", "language", "credits", "discord"]);
+const HOME_AUTO = new Set(["play", "none"]);
 const LANGUAGE = /^[a-z]{2}$/;
 export function sanitizeHomeEvent(message: unknown, userAgent: string | undefined, today: number): Fields | null {
   const m = (message ?? {}) as Record<string, unknown>;

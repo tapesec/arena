@@ -16,11 +16,6 @@ const MOVE_BINDINGS: Record<string, keyof MoveInput> = {
   ArrowRight: "right",
 };
 
-// Movement direction of a physical key (event.code), if it is one (tutorial: each key to press once).
-export function moveKeyOf(code: string): "up" | "down" | "left" | "right" | undefined {
-  return MOVE_BINDINGS[code] as "up" | "down" | "left" | "right" | undefined;
-}
-
 export type KeyAction =
   | "nextTarget"
   | "clearTarget"
@@ -30,7 +25,7 @@ export type KeyAction =
   | `group${number}`
   | `slot${number}`;
 
-// The other keys (abilities 1 to 4, auto attack, next target, order wheel) are the player's choice: see keyBindings.ts.
+// The other keys (abilities 1 to 4, auto attack, next target) are the player's choice: see keyBindings.ts.
 const ACTION_BINDINGS: Record<string, KeyAction> = {
   Escape: "clearTarget",
   KeyV: "resetCamera",
@@ -66,25 +61,17 @@ export class KeyboardInput {
   private handleKeyDown = (event: KeyboardEvent) => {
     // Partie finie, ou salle d'attente : le clavier sert aux boutons de l'écran (Tab, Entrée), plus au personnage.
     const phase = useHudStore.getState().match?.phase;
-    if (phase === "ended" || (phase === "classSelect" && !useHudStore.getState().tutorialOpen)) return;
+    if (phase === "ended" || phase === "classSelect") return;
     const bound = boundAction(event.code);
-    // (The wheel listens to its own key, see OrderWheel.)
-    const action = bound === "orderWheel" ? undefined : (bound ?? ACTION_BINDINGS[event.code]);
-    // Didacticiel ouvert : flèches, Échap et Entrée sont à lui, le personnage ne bouge plus. Les touches du jeu restent
-    // retenues pour le navigateur (Tab ne sort pas du didacticiel, F5 ne recharge pas la page…). Les relâchements de
-    // touche passent toujours (handleKeyUp) : rien ne reste enfoncé.
-    if (useHudStore.getState().tutorialOpen) {
-      if ((action || bound) && event.key !== "Escape") event.preventDefault();
-      return;
-    }
+    const action = bound ?? ACTION_BINDINGS[event.code];
     if (action) {
       // Sans ça, Tab déplacerait le focus du navigateur.
       event.preventDefault();
       if (!event.repeat) this.onAction(action);
       return;
     }
-    // Space and Tab do something in a page (Tab even when it is no key of the game any more).
-    if (bound || event.code === "Tab") event.preventDefault();
+    // Tab does something in a page, even when it is no key of the game any more.
+    if (event.code === "Tab") event.preventDefault();
     if (event.repeat) return;
     this.setMove(event.code, true);
   };

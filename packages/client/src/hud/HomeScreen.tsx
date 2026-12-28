@@ -1,7 +1,5 @@
 // Home screen (mockup validated on 2026-12-27): a real fight filmed in the 3v3 arena behind the title, the nickname and
 // the button that joins a 3v3 match; language, credits (and the links to the tools in development).
-// The 8v8 battle and its tutorial are no longer offered here (decided on 2026-12-24): an invite link still joins its 8v8
-// match, and in development ?8v8 and ?tutorial open them.
 import { currentVisitor, measureRefused, refuseMeasure } from "../visitor";
 import { homeClicked, homeHidden, homeShown } from "../homeEvents";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -28,15 +26,10 @@ const DISCORD = { left: 0, top: 0, width: 372, height: 72 };
 const DISCORD_TOUCH = { left: 0, top: 0, width: 400, height: 92 };
 
 export function HomeScreen() {
-  const joinGame = useHudStore((s) => s.joinGame);
   const playerName = useHudStore((s) => s.playerName);
   const setPlayerName = useHudStore((s) => s.setPlayerName);
-  const invited = useHudStore((s) => !!s.invite);
-  const notice = useHudStore((s) => s.homeNotice);
-  const startTraining = useHudStore((s) => s.startTraining);
   const joinSkirmish = useHudStore((s) => s.joinSkirmish);
   const xp = useHudStore((s) => s.xp);
-  const start = invited ? joinGame : joinSkirmish;
   const play = () => {
     if (!playerName) return;
     // Retenu par le navigateur, même s'il s'agit du pseudo proposé par défaut.
@@ -44,29 +37,28 @@ export function HomeScreen() {
     // Premier clic : le navigateur autorise alors le son.
     audio.unlock();
     audio.play(UI_SOUNDS.click);
-    // Le visiteur naît à ce clic (voir network.ts joinArena) : l'événement le porte déjà.
+    // Le visiteur naît à ce clic (voir network.ts joinSkirmish) : l'événement le porte déjà.
     homeClicked("play", currentVisitor());
-    start();
+    joinSkirmish();
   };
   // Direct play link ("?jouer" or "?play", for shared links and game portals): skips the home screen with the suggested
   // nickname. The parameter is removed from the address so a reload or a copied link does not chain games.
   useEffect(() => {
     const url = new URL(window.location.href);
     const has = (key: string) => url.searchParams.has(key);
-    const old = import.meta.env.DEV ? (has("8v8") ? joinGame : has("tutorial") ? () => startTraining("button") : null) : null;
-    const direct = !!playerName && (has("jouer") || has("play") || !!old);
+    const direct = !!playerName && (has("jouer") || has("play"));
     homeShown(direct ? "play" : "none");
     if (!direct) return;
-    for (const key of ["jouer", "play", "8v8", "tutorial"]) url.searchParams.delete(key);
+    for (const key of ["jouer", "play"]) url.searchParams.delete(key);
     window.history.replaceState(null, "", url.toString());
     setPlayerName(playerName);
-    (old ?? start)();
+    joinSkirmish();
     // Mobile fullscreen needs a user gesture: on the first tap in the game.
     window.addEventListener("pointerdown", () => enterMobileFullscreen(), { once: true });
     // Once, on the first render of the home screen.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  // L'accueil quitté (partie, tutoriel) : un départ de la page ne compte plus comme un départ depuis l'accueil.
+  // L'accueil quitté (partie) : un départ de la page ne compte plus comme un départ depuis l'accueil.
   useEffect(() => homeHidden, []);
   // Crédits repliés derrière un lien, pour laisser la place à l'illustration.
   const [credits, setCredits] = useState(false);
@@ -138,13 +130,8 @@ export function HomeScreen() {
           {t("home.nameHint", { max: NAME_MAX_LENGTH })}
         </span>
         <Plate kind="button" camp={1} box={IS_TOUCH ? PLAY_TOUCH : PLAY} className="lb-play lb-title" button={{ type: "submit", disabled: !playerName }}>
-          {t(invited ? "invite.join" : "home.play")}
+          {t("home.play")}
         </Plate>
-        {(notice || invited) && (
-          <p className="lb-notice" role="status">
-            {notice ?? t("invite.received")}
-          </p>
-        )}
       </form>
       <div className="lb-corner">
         <a className="lb-discord" href={DISCORD_URL} target="_blank" rel="noreferrer" onClick={() => homeClicked("discord")}>

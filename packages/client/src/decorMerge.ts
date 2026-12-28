@@ -11,17 +11,12 @@ import type { Scene } from "@babylonjs/core/scene";
 // Fusion du décor fixe en jeu (portage mobile, 2026-11-30) : chaque modèle de décor différent coûtait un dessin pour la
 // scène et un pour la carte d'ombres, même copié 13 fois (une centaine de modèles à l'écran : plus de 300 dessins par
 // image, trop pour un téléphone). Les pièces des décors qui ne bougent ni ne changent jamais sont recopiées, à leur
-// place, dans un maillage par matériau et par carré de CHUNK mètres : quelques dizaines de dessins, et le tri par
-// champ de la caméra garde son effet (un carré hors champ n'est pas dessiné).
+// place, dans un maillage par matériau (l'arène, petite, est presque toute en vue) : quelques dizaines de dessins.
 // Luminosité de chaque décor (« shade » de l'éditeur, une couleur par copie) : reportée dans les couleurs de sommets.
-
-const CHUNK = 24;
 
 export interface MergeItem {
   // Pièces du décor (copies légères des modèles chargés).
   meshes: AbstractMesh[];
-  x: number;
-  z: number;
   // Color multiplied to the piece: its brightness times its tint.
   color: [number, number, number];
   castsShadow: boolean;
@@ -104,24 +99,19 @@ export class HideablePieces {
 
 // Rend les maillages créés ; les pièces fusionnées sont détruites. Les pièces qui ne s'y prêtent pas restent telles
 // quelles (squelette, plusieurs matériaux, attributs particuliers).
-// chunk: side of the squares the decor is cut into (meters); a small map, all of it in view, needs only one.
 export function mergeStaticDecor(
   scene: Scene,
   items: MergeItem[],
-  chunk = CHUNK,
 ): { merged: Mesh[]; casters: Mesh[]; pieces: number; hideable: HideablePieces } {
   const groups = new Map<string, { material: Material; side: number; casts: boolean; pieces: Piece[] }>();
   const done: AbstractMesh[] = [];
   const boxes = new Map<Piece, { min: Vector3; max: Vector3 }>();
   for (const item of items) {
-    // Floored as 0 (not -0) when the chunk is endless: one key.
-    const cx = Math.floor(item.x / chunk) || 0;
-    const cz = Math.floor(item.z / chunk) || 0;
     for (const mesh of item.meshes) {
       const source = mesh instanceof InstancedMesh ? mesh.sourceMesh : null;
       if (!source || !mergeable(source)) continue;
       const material = source.material!;
-      const key = `${material.uniqueId}|${source.sideOrientation}|${source.isVerticesDataPresent(VertexBuffer.UVKind) ? 1 : 0}|${item.castsShadow ? 1 : 0}|${cx},${cz}`;
+      const key = `${material.uniqueId}|${source.sideOrientation}|${source.isVerticesDataPresent(VertexBuffer.UVKind) ? 1 : 0}|${item.castsShadow ? 1 : 0}`;
       let group = groups.get(key);
       if (!group) groups.set(key, (group = { material, side: source.sideOrientation, casts: item.castsShadow, pieces: [] }));
       const piece: Piece = { source, world: mesh.computeWorldMatrix(true).clone(), color: item.colorOf?.(material) ?? item.color, tag: item.tag, shift: item.shift?.(material) ?? 0 };

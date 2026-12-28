@@ -11,7 +11,6 @@ import {
 import { ARENA } from "./arenaMap";
 import { MOVE_SPEED, PLAYER_RADIUS } from "./constants";
 import { holdBehindWalls, touchesWall, type WallLine } from "./iceWalls";
-import { WATER_SLOW } from "./gameMap";
 import {
   forwardOf,
   inputSpeedFactor,
@@ -64,7 +63,7 @@ function findEffect(effects: Iterable<MovementEffect>, kind: string): MovementEf
 }
 
 // Mez, stun, ou Rempart (le Gardien se fige) : ne peut plus agir du tout. Seule définition de cette règle, pour le
-// serveur, la prédiction, la barre de compétences et la roue des ordres.
+// serveur, la prédiction et la barre de compétences.
 export function isIncapacitated(effects: Iterable<{ kind: string }>): boolean {
   for (const effect of effects) if (effect.kind === "mez" || effect.kind === "stun" || effect.kind === "rampart") return true;
   return false;
@@ -124,8 +123,7 @@ export function simulateMovement(body: MovementBody, input: MoveInput, dt: numbe
       findEffect(effects, "batSwarm") ? BAT_SWARM_SPEED : 1,
       findEffect(effects, "bloodMoon") ? BLOOD_MOON_SPEED : 1,
     ) *
-    // Eau (rivière, étang) : ralentit comme un snare, sans cumul avec lui, le plus fort compte ; pas sur le pont.
-    (1 - Math.max(snare ? snare.value : 0, ARENA.water(body.x, body.z) ? WATER_SLOW : 0)) *
+    (1 - (snare ? snare.value : 0)) *
     rootFactor *
     inputSpeedFactor(input);
   let next = stepMovement(body, direction, dt, Math.min(speed, stickLimit));

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ARENA_MAP, bestPlayer, MATCH_MAP, ROUND_RUNNING, SKIRMISH, SKIRMISH_MAP, SKIRMISH_CLASSES, skirmishClass, skirmishWinner, startZoneOf, withMap } from "@arena/shared";
+import { bestPlayer, ROUND_RUNNING, SKIRMISH, SKIRMISH_CLASSES, skirmishClass, skirmishWinner, startZoneOf } from "@arena/shared";
 import { SkirmishRoom } from "./SkirmishRoom";
 
 const DT = 1 / 20;
@@ -64,24 +64,20 @@ test("a room of bots: pens, gates, rounds, and a winner two rounds ahead", () =>
   assert.equal(state.intro, true);
   assert.equal(state.gatesOpen, false);
   // Everyone in the pen of their camp, with the starter bar only.
-  withMap(SKIRMISH_MAP, () => {
-    for (const runtime of room.combat.players.values()) {
-      const zone = startZoneOf(runtime.state.team, false);
-      assert.ok(Math.hypot(runtime.state.x - zone.x, runtime.state.z - zone.z) <= zone.radius + 0.01);
-      assert.deepEqual(runtime.classDef.abilities, skirmishClass(runtime.classDef.id, runtime.state.team).abilities);
-    }
-  });
+  for (const runtime of room.combat.players.values()) {
+    const zone = startZoneOf(runtime.state.team);
+    assert.ok(Math.hypot(runtime.state.x - zone.x, runtime.state.z - zone.z) <= zone.radius + 0.01);
+    assert.deepEqual(runtime.classDef.abilities, skirmishClass(runtime.classDef.id, runtime.state.team).abilities);
+  }
   step(SKIRMISH.gateDelay + 0.2);
   assert.equal(state.gatesOpen, true);
   assert.ok(step(SKIRMISH.intro, () => !state.intro));
   assert.equal(state.phase, "preparation");
   // Still confined during the countdown.
-  withMap(SKIRMISH_MAP, () => {
-    for (const runtime of room.combat.players.values()) {
-      const zone = startZoneOf(runtime.state.team, false);
-      assert.ok(Math.hypot(runtime.state.x - zone.x, runtime.state.z - zone.z) <= zone.radius + 0.01);
-    }
-  });
+  for (const runtime of room.combat.players.values()) {
+    const zone = startZoneOf(runtime.state.team);
+    assert.ok(Math.hypot(runtime.state.x - zone.x, runtime.state.z - zone.z) <= zone.radius + 0.01);
+  }
   assert.ok(step(SKIRMISH.countdown + 1, () => state.phase === "fighting"));
   // The bots fight: the round ends, by the shrinking zone at the latest.
   assert.ok(step(SKIRMISH.roundSeconds + SKIRMISH.shrinkSeconds + 30, () => state.roundWinner !== ROUND_RUNNING));
@@ -110,6 +106,4 @@ test("a room of bots: pens, gates, rounds, and a winner two rounds ahead", () =>
   assert.ok(total("damageTaken") >= total("damage"));
   assert.ok(total("damage") > 0);
   console.log(`rounds: ${state.round}, score ${state.wins0}-${state.wins1}`);
-  // The map in force for the other rooms was given back.
-  assert.equal(ARENA_MAP, MATCH_MAP);
 });

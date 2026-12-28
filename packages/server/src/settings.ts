@@ -1,12 +1,7 @@
-// Réglages du serveur modifiables par variables d'environnement, pour tester (parties à 4, salle d'attente courte…).
+// Réglages du serveur modifiables par variables d'environnement, pour tester (salle d'attente courte…).
 
 // Variables qui changent le déroulement des parties (et COLYSEUS_LATENCY, lue par Colyseus : latence artificielle).
 export const TEST_OVERRIDES = [
-  "MATCH_SIZE",
-  "LOBBY_DURATION",
-  "FULL_LOBBY_COUNTDOWN",
-  "SOLO_LOBBY_DURATION",
-  "PREPARATION_DURATION",
   "LOADING_DURATION",
   "SKIRMISH_LOBBY",
   "COLYSEUS_LATENCY",

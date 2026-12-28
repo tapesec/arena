@@ -3,11 +3,6 @@ import { ARENA } from "./arenaMap";
 
 // Règles de l'arène, sur la carte de l'éditeur (voir arenaMap.ts et mapGeometry.ts).
 
-// Repousse un cercle (un personnage) hors des décors qui arrêtent le passage.
-export function resolveObstacleCollisions(pos: Position, radius: number): Position {
-  return ARENA.pushOut(pos, ARENA.ground(pos.x, pos.z), radius);
-}
-
 // Ligne de vue : ni décor qui coupe la vue (plus haut que les yeux) ni relief entre les deux.
 export function hasLineOfSight(a: Position, b: Position): boolean {
   return ARENA.hasLineOfSight(a, b);
