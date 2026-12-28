@@ -227,9 +227,10 @@ export const fr: Record<TextKey, string> = {
   "rotate.title": "Tournez votre téléphone",
   "rotate.text": "Twilight Rift se joue en mode paysage.",
   "rotate.stuck": "Ça ne tourne pas\u00a0?",
-  "rotate.stuckText": "Vérifiez que la rotation n'est pas verrouillée. Certaines applications, comme Discord, la bloquent. Copiez le lien, puis collez-le dans Safari ou Chrome.",
+  "rotate.stuckText": "Vérifiez que la rotation n'est pas verrouillée. Certaines applications, comme Discord, la bloquent. Ouvrez alors le jeu dans votre navigateur.",
   "rotate.copy": "Copier le lien",
   "rotate.chrome": "Ouvrir dans Chrome",
+  "rotate.safari": "Ouvrir dans Safari",
 
   "touch.attack": "Attaque automatique",
   "touch.nextTarget": "Ennemi suivant",
