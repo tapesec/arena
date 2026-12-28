@@ -154,7 +154,7 @@ d'une partie à l'autre. Code : `packages/server/src/party.ts` (membres, hôte, 
   Arcaniste. Arène pas encore chargée : à la manche d'après. Partie finie avant : il voit le résultat, puis « Rejouer ». C'est aussi le chemin de retour
   après une connexion perdue ou une page rechargée. On ne lance pas la partie suivante avant la fin de celle en cours.
 - **Annonce sur Discord** (2026-12-28) : l'hôte, et lui seul, peut annoncer son salon dans `pvp-meetups`, et retirer l'annonce. Le message donne le pseudo
-  de l'hôte (aucun autre), les places prises par camp, l'état de la partie, un bouton pour entrer et une peinture tirée au hasard parmi quatre (un duel par classe). Il se met à jour, perd son lien quand le salon est plein, et disparaît
+  de celui qui a annoncé, tant qu'il est là (aucun autre), les places prises par camp, l'état de la partie, un bouton pour entrer et une peinture tirée au hasard parmi quatre (un duel par classe). Il se met à jour, perd son lien quand le salon est plein, et disparaît
   quand le salon se vide, après 3 h, ou à l'arrêt du serveur. Un salon n'est jamais annoncé sans cette demande. Une minute entre deux annonces d'un
   même salon, cinq salons annoncés à la fois et dix annonces par 10 min pour tout le jeu. Code : `packages/server/src/announcements.ts`.
 - **Score de la soirée** : parties gagnées par chaque camp, dans le tableau des équipes et à la fin de la partie. Oublié 30 min après le départ du dernier, ou au redémarrage du serveur.

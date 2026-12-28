@@ -1,8 +1,8 @@
 import { PARTY_PARAM, SKIRMISH_TEAM_SIZE, type PartyAnnounce } from "@arena/shared";
-import { PARTY_PLACES, type Party } from "./party";
+import { PARTY_PLACES, type Member, type Party } from "./party";
 
 // Private rooms open to the players of the Discord server, when their host asks for it: one message per room in the
-// channel of the webhook, kept up to date, taken away when the room empties. The only name shown is that of the host.
+// channel of the webhook, kept up to date, taken away when the room empties. The only name shown is that of the player who asked.
 
 const REFRESH_MS = 5_000;
 const TIMEOUT_MS = 10_000;
@@ -26,6 +26,8 @@ export const ANNOUNCEMENT_PICTURES = ["arcanist.02781163a4c1537c", "blade.c3a519
 
 interface Post {
   since: number;
+  // Who asked for it: named as long as they are in the room (the next host asked for nothing).
+  by: Member | null;
   picture: string;
   messageId: string | null;
   // Last text sent.
@@ -69,7 +71,7 @@ export class Announcements {
     if (this.stateOf(party, now) !== "ready") return;
     this.recent.push(now);
     this.last.set(party, now);
-    this.posts.set(party, { since: now, picture: this.draw(), messageId: null, sent: "", gone: false, work: null });
+    this.posts.set(party, { since: now, by: party.host, picture: this.draw(), messageId: null, sent: "", gone: false, work: null });
     void this.refresh(now);
   }
 
@@ -189,7 +191,8 @@ export class Announcements {
     const text = (content: string) => ({ type: 10, content });
     const camp = (team: 0 | 1, player: string) => player.repeat(party.count(team)) + "🤖".repeat(Math.max(0, SKIRMISH_TEAM_SIZE - party.count(team)));
     // (Names are letters, digits and @: only a mention to break.)
-    const host = party.host?.name.replaceAll("@", "@\u200b");
+    const by = post.by && [...party.members.values()].includes(post.by) ? post.by : null;
+    const host = by?.name.replaceAll("@", "@\u200b");
     const status = score
       ? `Round ${Math.max(1, score.round)} is on, **Dawn ${score.wins0} - ${score.wins1} Dusk**. ${free > 0 ? "Join now and you take a bot's place next round." : "The door opens again if someone leaves."}`
       : free > 0

@@ -214,3 +214,17 @@ test("the banners are published, and each room keeps its own, other than the las
   await settle();
   assert.notEqual(banner(3), banner(0));
 });
+
+test("the one who announced the room leaves: the next host is not named in their place", async () => {
+  const { announcements, calls, party, enter } = setup();
+  enter(1, "Vesna");
+  enter(2, "Orrin");
+  announcements.open(party, 0);
+  await settle();
+  party.leave("t1", "s1", false, 1000);
+  assert.equal(party.host?.name, "Orrin");
+  await announcements.refresh(2000);
+  assert.match(JSON.stringify(calls[0].body), /Vesna/);
+  assert.equal(calls.length, 2);
+  assert.doesNotMatch(JSON.stringify(calls[1].body), /Vesna|Orrin|invites you/);
+});
