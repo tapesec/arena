@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { hasClearPath, hasLineOfSight, isInsideObstacle, resolveObstacleCollisions } from "./arena";
-import { SKIRMISH_MAP, START_ZONES, testArenaMap, useArena } from "./arenaMap";
+import { hasClearPath, hasLineOfSight, isInsideObstacle } from "./arena";
+import { ARENA, SKIRMISH_MAP, START_ZONES, testArenaMap, useArena } from "./arenaMap";
 import { ARENA_SIZE } from "./constants";
 
 test("la carte du jeu est l'arène du 3v3, avec sa géométrie de jeu (enregistrée par l'éditeur)", () => {
@@ -20,7 +20,7 @@ test("un décor qui bloque coupe le passage et la ligne de vue, et repousse qui 
   assert.equal(isInsideObstacle({ x: 10, z: 5 }, 0), true);
   assert.equal(hasClearPath(west, east, 0.5), false);
   assert.equal(hasLineOfSight(west, east), false);
-  const pushed = resolveObstacleCollisions({ x: 11, z: 5 }, 0.5);
+  const pushed = ARENA.pushOut({ x: 11, z: 5 }, 0, 0.5);
   assert.ok(pushed.x >= 12.5 - 1e-6, `repoussé hors du décor : ${pushed.x}`);
   // À côté, rien ne gêne.
   assert.equal(hasLineOfSight({ x: 0, z: 15 }, { x: 20, z: 15 }), true);

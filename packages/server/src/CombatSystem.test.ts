@@ -65,13 +65,11 @@ class World {
           if (type === "combat") this.events.push(message as CombatEvent);
           if (type === "interrupt") this.interrupts.push(message as InterruptEvent);
           if (type === "ability") this.used.push(message as { casterId: string; abilityId: string });
+          if (type === "kill") this.kills.push(message as KillEvent);
         },
         sendTo: (id, type, message) => {
           if (type === "error") this.errors.push({ id, ...(message as { code: string; abilityId?: string }) });
           if (type === "cooldown") this.cooldowns.push({ id, ...(message as { abilityId: string; duration: number }) });
-        },
-        announce: (type, message) => {
-          if (type === "kill") this.kills.push(message as KillEvent);
         },
         walls: (walls) => (this.walls = [...walls]),
         summon: (caster, target, effect) => this.summons.spawn(caster, target, effect),

@@ -17,7 +17,6 @@ import { gameCharacter } from "./gameAppearances";
 import { decodeImagesOffThread } from "./imageDecoding";
 import { gameSounds } from "./gameSounds";
 import { checkMaterialTable } from "./materialTable";
-import { cpuSpeed } from "./renderScale";
 import { Shadows } from "./shadows";
 import { SpellLighting } from "./spellLighting";
 import { installStaticCulling } from "./staticCulling";
@@ -96,7 +95,6 @@ export class ArenaKit {
 
   // Everything a 3v3 match needs, one piece at a time: turn is awaited before each and says whether to go on.
   async warm(turn: () => Promise<boolean>) {
-    cpuSpeed();
     if (!(await this.assets.warm(SKIRMISH_CLASSES, turn))) return;
     if (!(await turn())) return;
     await this.loadMap();

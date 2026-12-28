@@ -91,11 +91,9 @@ import { comboError, dexterityFactor, hastenCooldowns, isSong, powerFactor, spli
 
 // Ce dont le système de combat a besoin pour communiquer avec les clients.
 export interface CombatOutput {
-  // involved : joueurs concernés, pour ne prévenir que ceux qui peuvent voir l'événement.
-  broadcast(type: string, message: unknown, involved: string[]): void;
+  // À tous les joueurs.
+  broadcast(type: string, message: unknown): void;
   sendTo(playerId: string, type: string, message: unknown): void;
-  // À tous les joueurs, sans tenir compte de ce qu'ils voient (annonce des éliminations).
-  announce?(type: string, message: unknown): void;
   // The ice walls standing changed (one raised or gone): the room shows them to the clients.
   walls?(walls: readonly IceWall[]): void;
   // A summon ability resolved (Fire Elementals): the room brings the units in (see combat/Summons.ts). Without it,
@@ -550,7 +548,7 @@ export class CombatSystem {
   // dodged nor blocked (not a melee hit); lost if the caster or the target died meanwhile.
   private shoot(attacker: PlayerRuntime, target: PlayerRuntime) {
     const shot: AbilityUsedEvent = { casterId: attacker.id, abilityId: "auto", targetId: target.id };
-    this.out.broadcast("ability", shot, [attacker.id, target.id]);
+    this.out.broadcast("ability", shot);
     const blinded = attacker.has("blinded");
     this.pending.push({
       at: this.time + AUTO_SHOT_RELEASE + autoShotFlight(distance(attacker.state, target.state)),
@@ -691,7 +689,7 @@ export class CombatSystem {
       return false;
     }
     const used: AbilityUsedEvent = { casterId: caster.id, abilityId: ability.id, targetId };
-    this.out.broadcast("ability", used, [caster.id, targetId]);
+    this.out.broadcast("ability", used);
     caster.lastStrikeAt = this.time;
     // Acting closes the umbrellas.
     const parasol = caster.getEffect("parasol");
@@ -701,7 +699,7 @@ export class CombatSystem {
     if (ability.reactive) caster.lastBlockAt = -Infinity;
     if (ability.release) {
       // Lost if, when the weapon leaves, the caster cannot throw it (controlled, disarmed) or the target cannot be
-      // hit (protected zone, out of sight). The range is not checked again: the throw was aimed at the start.
+      // hit (scattered into bats, out of sight). The range is not checked again: the throw was aimed at the start.
       this.pending.push({
         at: this.time + ability.release,
         casterId: caster.id,
@@ -1133,7 +1131,7 @@ export class CombatSystem {
       }
       case "pull": {
         // The haul starts when the hook bites, after its flight: up to stop meters from the caster, along the line
-        // between them at that moment. A target that reached a protected zone meanwhile is left alone.
+        // between them at that moment. A target scattered into bats meanwhile is left alone.
         this.pending.push({
           at: this.time + effect.flight,
           casterId: caster.id,
@@ -1400,7 +1398,7 @@ export class CombatSystem {
         killerTeam: source.state.team,
         abilityId,
       };
-      this.out.announce?.("kill", kill);
+      this.out.broadcast("kill", kill);
       return;
     }
     // A hit sets the cast back (except under Concentration, from a dot, or shared), and breaks mez and root.
@@ -1573,7 +1571,7 @@ export class CombatSystem {
     this.handleDeath(player);
     if (player.owner) return;
     const kill: KillEvent = { victimName: state.name, victimTeam: state.team, victimClass: state.classId, killerName: "", killerTeam: -1, abilityId: ZONE_DAMAGE_ID };
-    this.out.announce?.("kill", kill);
+    this.out.broadcast("kill", kill);
   }
 
   private handleDeath(player: PlayerRuntime) {
@@ -1883,7 +1881,7 @@ export class CombatSystem {
   private chargeImpact(player: PlayerRuntime, target: PlayerRuntime, charge: NonNullable<PlayerRuntime["charge"]>) {
     this.stopCharge(player);
     const impact: AbilityUsedEvent = { casterId: player.id, abilityId: "chargeImpact", targetId: target.id };
-    this.out.broadcast("ability", impact, [player.id, target.id]);
+    this.out.broadcast("ability", impact);
     player.state.attacking = true;
     this.noteAction(player);
     target.lastEngagedAt = this.time;
@@ -1956,7 +1954,7 @@ export class CombatSystem {
   private interrupt(caster: PlayerRuntime, reason: InterruptReason) {
     const event: InterruptEvent = { casterId: caster.id, abilityId: caster.state.castAbility, reason };
     this.endCast(caster);
-    this.out.broadcast("interrupt", event, [caster.id]);
+    this.out.broadcast("interrupt", event);
   }
 
   private endCast(caster: PlayerRuntime) {
@@ -1974,7 +1972,7 @@ export class CombatSystem {
   }
 
   private emit(event: CombatEvent) {
-    this.out.broadcast("combat", event, [event.sourceId, event.targetId]);
+    this.out.broadcast("combat", event);
   }
 
   // Le client affiche le texte dans la langue du joueur ; abilityId : compétence citée (ouverture d'un combo).

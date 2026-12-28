@@ -1163,15 +1163,11 @@ export function spellRange(ability: AbilityDef, nearSighted: boolean): number {
   return nearSighted && isMagic(ability) ? ability.range * NEAR_SIGHT_FACTOR : ability.range;
 }
 
-// Halo left on the ground by an ability (Step of Light), if it has one.
-export function batSwarmOf(ability: AbilityDef | undefined): Extract<AbilityEffect, { type: "batSwarm" }> | undefined {
-  return ability?.effects.find((e): e is Extract<AbilityEffect, { type: "batSwarm" }> => e.type === "batSwarm");
-}
-
 export function drinkBleedsOf(ability: AbilityDef | undefined): Extract<AbilityEffect, { type: "drinkBleeds" }> | undefined {
   return ability?.effects.find((e): e is Extract<AbilityEffect, { type: "drinkBleeds" }> => e.type === "drinkBleeds");
 }
 
+// Halo left on the ground by an ability (Step of Light), if it has one.
 export function haloOf(ability: AbilityDef | undefined): Extract<AbilityEffect, { type: "haloHeal" }> | undefined {
   return ability?.effects.find((effect): effect is Extract<AbilityEffect, { type: "haloHeal" }> => effect.type === "haloHeal");
 }

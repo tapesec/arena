@@ -1,5 +1,5 @@
 // Remontée des erreurs du jeu publié vers Sentry (décidé le 2026-12-06) : erreurs seulement, ni suivi des performances
-// (la télémétrie du serveur s'en charge, voir renderScale.ts) ni rejeu de session. Organisation Sentry hébergée aux
+// ni rejeu de session. Organisation Sentry hébergée aux
 // États-Unis (choix de l'utilisateur) : aucune donnée personnelle (ni pseudo, ni adresse IP : option « Prevent Storing
 // of IP Addresses » de l'organisation).
 //

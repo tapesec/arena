@@ -59,9 +59,9 @@ for (let g = 0; g < games; g++) {
   const out = room.combat.out;
   const send = out.broadcast.bind(out);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  out.broadcast = (type: string, message: any, involved: string[]) => {
+  out.broadcast = (type: string, message: any) => {
     if (type === "ability") bump(used, message.abilityId);
-    send(type, message, involved);
+    send(type, message);
   };
   const state = room.state;
   let last = ROUND_RUNNING;

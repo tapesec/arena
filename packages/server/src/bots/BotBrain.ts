@@ -24,11 +24,10 @@ import type { Pathfinder } from "./Pathfinder";
 import { onTheRun, pursuitPoint } from "./pursuit";
 import { untouchable } from "../combat/targeting";
 
-// Ce qu'un bot sait de la partie : uniquement ce que son équipe voit.
+// Ce qu'un bot sait de la partie.
 export interface BotWorld {
   phase: MatchPhase;
   players: Map<string, PlayerRuntime>;
-  visible: Set<string>;
 }
 
 export const CASTER_CLASSES: ClassId[] = ["arcaniste", "pretre", "barde"];
@@ -123,7 +122,7 @@ export abstract class BotBrain {
   private lastInput: MoveInput = NO_INPUT;
   private lastPosition: Position | null = null;
   private stuckTime = 0;
-  // Instant (temps de la partie) à partir duquel chaque ennemi visible est remarqué.
+  // Instant (temps de la partie) à partir duquel chaque ennemi est remarqué.
   private noticedAt = new Map<string, number>();
   // How error-prone this bot is, against the rules of the game (1): reaction delays, hesitations and wrong targets are
   // multiplied by it (the 3v3 format makes the opponents of a newcomer clumsier, see SkirmishRoom).
@@ -172,9 +171,9 @@ export abstract class BotBrain {
   // Temps de réaction : un ennemi qui apparaît n'est pris en compte qu'après un court délai.
   private updateNoticed() {
     for (const id of this.noticedAt.keys()) {
-      if (!this.world.visible.has(id)) this.noticedAt.delete(id);
+      if (!this.world.players.has(id)) this.noticedAt.delete(id);
     }
-    for (const id of this.world.visible) {
+    for (const id of this.world.players.keys()) {
       if (this.noticedAt.has(id)) continue;
       const delay = HUMAN_ERRORS.enabled
         ? (HUMAN_ERRORS.reactionMin + Math.random() * (HUMAN_ERRORS.reactionMax - HUMAN_ERRORS.reactionMin)) * this.errors
@@ -337,13 +336,13 @@ export abstract class BotBrain {
     if (!this.player.state.attacking) this.combat.toggleAttack(this.player.id);
   }
 
-  // Speeds of the players in sight, read from their positions from one decision to the next (as a player sees them
+  // Speeds of the players, read from their positions from one decision to the next (as a player sees them
   // move: not from their keys).
   private motion = new Map<string, { x: number; z: number; at: number; vx: number; vz: number; turn: number }>();
   private trackMotion() {
     const now = this.combat.now;
     for (const p of this.world.players.values()) {
-      if (!p.alive || !this.world.visible.has(p.id)) {
+      if (!p.alive) {
         this.motion.delete(p.id);
         continue;
       }

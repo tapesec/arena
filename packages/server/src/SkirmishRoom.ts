@@ -81,7 +81,6 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
       this.broadcast(type, message);
     },
     sendTo: (playerId, type, message) => this.clients.getById(playerId)?.send(type, message),
-    announce: (type, message) => this.broadcast(type, message),
     walls: (walls) => syncWalls(this.state, walls, (id) => this.state.players.get(id)?.team ?? 0),
     summon: (caster, target, effect) => this.summons.spawn(caster, target, effect),
   });
@@ -133,7 +132,8 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
       const { abilityId } = (message ?? {}) as { abilityId?: unknown };
       if (typeof abilityId === "string" && this.acting) this.combat.useAbility(client.sessionId, abilityId, false, readAim(message));
     },
-    // Performance figures sent by every client: not recorded.
+    // No longer sent. A tab still open on an older version sends them, and Colyseus disconnects a client whose message
+    // has no handler.
     perf: () => {},
     bench: () => {},
     loadProgress: (client: Client, message: unknown) => {
@@ -490,9 +490,8 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
   }
 
   private updateBots(dt: number) {
-    const visible = new Set(this.combat.players.keys());
     if (this.phase === "fighting") this.readTeams();
-    for (const bot of this.bots) bot.update(dt, { phase: this.phase, players: this.combat.players, visible });
+    for (const bot of this.bots) bot.update(dt, { phase: this.phase, players: this.combat.players });
   }
 
   // What each team reads of the fight (two clocks, its target, the ally in danger), given to its bots.

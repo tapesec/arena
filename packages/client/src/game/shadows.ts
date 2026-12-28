@@ -129,11 +129,6 @@ export class Shadows {
     for (const mesh of meshes) this.generator.addShadowCaster(mesh, false);
   }
 
-  // Ces maillages reçoivent les ombres.
-  receive(meshes: Iterable<AbstractMesh>) {
-    for (const mesh of meshes) mesh.receiveShadows = true;
-  }
-
   // La zone ombrée suit ce que regarde la caméra (à appeler à chaque image). Carte refaite une image sur GAME_EVERY : la
   // zone et la carte changent ensemble, à la même image.
   private frame = 0;

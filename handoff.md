@@ -50,8 +50,13 @@ Quand un retour est en ligne dans le jeu : `retours.py done "<titre>" "<réponse
 - **Éditeur de carte réduit à l'arène** : plus de rivière, berges, végétation dispersée, couronne, chemins, gomme, pluie, musiques de rive,
   ni de peinture du sol (le sol de l'arène est une image, `paint-arena-floor.py` ; la peinture gardée dans la carte ne sert qu'aux bruits de
   pas et au sable, mais ses textures `flat-*.webp` restent chargées et publiées). `GameMap` n'a plus `zones`, `waterLevel`, `scatter` ni `music`, et l'eau ne ralentit plus (chemins des bots inchangés).
-- **À décider** : le 3v3 n'écrit pas `player_result` (joueurs actifs, classes jouées, images par seconde), donc plusieurs tableaux
+- **À décider** : le 3v3 n'écrit pas `player_result` (joueurs actifs, classes jouées), donc plusieurs tableaux
   CloudWatch et la part « a fini une partie » de `npm run retention` sont vides (`deploy/README.md`, Observabilité).
+- **Mesures de performance** : le client n'envoie plus ses images/s (le serveur les jetait) ; `?stats` et `?bench` les affichent à l'écran.
+  `SkirmishRoom` garde deux gestionnaires vides, `perf` et `bench`, pour les onglets ouverts sur une ancienne version (Colyseus
+  déconnecte un client dont le message n'a pas de gestionnaire) ; à retirer après quelques mises en ligne.
+- **Simplifications proposées, pas commencées** : couper `mapStage.ts` en deux (arène du jeu, éditeur) ; remplacer la peinture du sol par
+  une grille de matières ; fusionner `BotBrain` et `SkirmishBot`. À décider : retirer ou non le Barde.
 - **Assets** : modèles, images, décors et musiques du 8v8 sont encore dans le manifeste ; le prochain `npm run deploy-assets` les en
   retire (les fichiers restent dans le bucket). Pour ses sons (Kraken, minicarte), lancer d'abord `node scripts/build-sounds.mjs --tuned`
   sur le Mac : tout ce qui est dans `public/sounds/tuned` est publié.

@@ -155,7 +155,6 @@ const HOVER_REFRESH_MS = 100;
 const HIDDEN_RENDER_MS = 250;
 // Mesure de l'aller-retour avec le serveur (affiché à côté du son).
 const PING_INTERVAL_MS = 2000;
-const PERF_REPORT_MS = 30_000;
 // Attente maximale de l'écran de choix avant de lancer le préchargement du jeu (voir lobbyPriority).
 const LOBBY_PRIORITY_MAX_MS = 10_000;
 // 3v3 arena: the camera looks across the arena, from one long side to the other (the pens are at the two ends).
@@ -312,7 +311,6 @@ export class Game {
     if (document.visibilityState === "hidden" && this.loading.progress < 1) this.hiddenWhileLoading = true;
   };
   private pingTimer: ReturnType<typeof setInterval>;
-  private perfTimer: ReturnType<typeof setInterval>;
   // Prédiction du déplacement de son propre personnage.
   private predictor = new MovementPredictor();
   private targetVelocity = new VelocityTracker();
@@ -346,9 +344,9 @@ export class Game {
     });
     this.scene = kit.scene;
     this.renderScale.attachScene(this.scene);
-    // Banc de mesure des performances (?bench) : résultats envoyés au serveur pour la télémétrie.
+    // Banc de mesure des performances (?bench) : résultats affichés à l'écran.
     if (new URLSearchParams(location.search).has("bench")) {
-      this.perfBench = new PerfBench(this.engine, this.scene, canvas, (results) => this.room.send("bench", { results }));
+      this.perfBench = new PerfBench(this.engine, this.scene, canvas);
     }
     // Le chargement commence dès la salle d'attente ; le serveur attend que chacun ait fini avant la préparation.
     this.loading = new LoadingTracker(() => this.sendLoadProgress());
@@ -475,8 +473,6 @@ export class Game {
 
     this.measurePing();
     this.pingTimer = setInterval(() => this.measurePing(), PING_INTERVAL_MS);
-    // Images/s et résolution, pour la télémétrie : le serveur garde le dernier envoi et le joint au résultat du joueur.
-    this.perfTimer = setInterval(() => this.sendPerf(), PERF_REPORT_MS);
 
     this.engine.runRenderLoop(() => this.renderFrame());
     window.addEventListener("resize", this.handleResize);
@@ -490,7 +486,6 @@ export class Game {
     this.targetPointer.dispose();
     this.hitGlow.dispose();
     clearInterval(this.pingTimer);
-    clearInterval(this.perfTimer);
     useHudStore.getState().setActions(null);
     window.removeEventListener("resize", this.handleResize);
     this.canvas.removeEventListener("pointerenter", this.handlePointerEnter);
@@ -505,17 +500,12 @@ export class Game {
     this.sandDust.dispose();
     this.gameAudio.dispose();
     this.arenaAudio.dispose();
-    this.sendPerf();
     this.room.leave();
     this.renderScale.dispose();
     this.kit.dispose();
   }
 
   private renderScale: RenderScale;
-  private sendPerf() {
-    const stats = this.renderScale.stats();
-    if (stats) this.room.send("perf", stats);
-  }
   private handleResize = () => this.engine.resize();
   private handlePointerEnter = () => (this.pointerInside = true);
   private handlePointerLeave = () => (this.pointerInside = false);
@@ -1025,7 +1015,6 @@ export class Game {
       // The loading never ends: what waited for it (the menu music) goes on.
       this.releaseBackgroundDownloads();
       clearInterval(this.pingTimer);
-      clearInterval(this.perfTimer);
       this.renderScale.dispose();
       hud.setPing(null);
       this.engine.stopRenderLoop();

@@ -10,9 +10,6 @@ import { IS_TOUCH } from "../touch";
 // pixels qui freine (processeur chargé, par exemple) : il revient au cran précédent et n'adapte plus. Pas de remontée
 // sinon pendant la partie (pas de va-et-vient).
 //
-// Les images/s mesurées pendant la partie (préparation et combat) sont envoyées au serveur pour la télémétrie
-// (stats()).
-//
 // Avec ?stats (ou ?fps, son ancien nom ; en développement comme en production, plus affiché d'office en local depuis
 // le 2026-12-08), ?dpr=1 | 1.5 | 2 fixe la densité (sans adaptation) et un encadré affiche la résolution et les i/s.
 
@@ -29,32 +26,12 @@ const CHECK_SECONDS = 3;
 // chargement des textures).
 const SETTLE_SECONDS = 5;
 
-export interface RenderStats {
-  dpr: number;
-  scale: number;
-  // Images/s moyennes et 10e centile des relevés d'une seconde (les passages difficiles).
-  fps: number;
-  fpsLow: number;
-  // Baisses de résolution tentées, et 1 si la dernière a été annulée faute d'effet (le processeur freine).
-  drops: number;
-  reverted: number;
-  // Vitesse de calcul de l'appareil (voir cpuBenchmark), en ms : plus c'est haut, plus l'appareil est lent.
-  cpuMs?: number;
-  // 1 if the browser gives a WebGPU adapter, 0 otherwise; absent while the answer is not known (see detectWebGpu).
-  webgpu?: number;
-  // Détail moyen d'une image pendant la partie (ms, et appels de dessin) : Babylon, notre code par partie, le reste
-  // (interface, navigateur, attente de la carte graphique). Clés « ms_<partie> » et « draws » ; voir breakdown.
-  breakdown?: Record<string, number>;
-}
-
 export class RenderScale {
   private dpr = currentDpr();
   private readonly forced: number | null;
   private levels: number[] = [];
   // Cran courant dans levels (0 : densité de l'écran).
   private level = 0;
-  private drops = 0;
-  private reverted = 0;
   private settle = SETTLE_SECONDS;
   private lowFps: number[] = [];
   // Après une baisse : images/s d'avant, et relevés d'après.
@@ -62,7 +39,6 @@ export class RenderScale {
   private adapting = true;
   // Mesure en cours : partie (préparation, combat) et onglet visible.
   private active = false;
-  private samples: number[] = [];
   private timer: ReturnType<typeof setInterval>;
   private densityQuery: MediaQueryList | null = null;
   private devBox: HTMLDivElement | null = null;
@@ -74,12 +50,6 @@ export class RenderScale {
   private frames = 0;
   // Vitesse de calcul de l'appareil (voir cpuBenchmark), mesurée une fois.
   private cpuMs: number | null = null;
-  // WebGPU available in this browser (decided 2026-12-14: know which share of players a WebGPU renderer could reach).
-  private webgpu: number | null = null;
-  // Détail des images pendant la partie (décidé le 2026-12-06 : savoir ce qui coûte sur iPhone sans capture d'écran),
-  // cumulé seconde par seconde pendant la mesure, envoyé avec les images/s (stats).
-  private breakdownSums = new Map<string, number>();
-  private breakdownSeconds = 0;
 
   // isMeasuring : préparation et combat (ailleurs, chargement ou fin de partie, rien n'est mesuré).
   constructor(
@@ -107,40 +77,16 @@ export class RenderScale {
     return this.levels[this.level];
   }
 
-  stats(): RenderStats | null {
-    if (this.samples.length === 0) return null;
-    const sorted = [...this.samples].sort((a, b) => a - b);
-    const breakdown: Record<string, number> = {};
-    if (this.breakdownSeconds > 0) {
-      for (const [key, sum] of this.breakdownSums) breakdown[key] = Math.round((sum / this.breakdownSeconds) * 10) / 10;
-    }
-    return {
-      dpr: this.dpr,
-      scale: this.scale,
-      fps: Math.round(average(this.samples)),
-      fpsLow: Math.round(sorted[Math.floor(sorted.length * 0.1)]),
-      drops: this.drops,
-      reverted: this.reverted,
-      ...(this.cpuMs !== null && { cpuMs: Math.round(this.cpuMs * 10) / 10 }),
-      ...(this.webgpu !== null && { webgpu: this.webgpu }),
-      ...(this.breakdownSeconds > 0 && { breakdown }),
-    };
-  }
-
   // Détail d'une image dans l'encadré de mesure : durée d'une image, part de Babylon (préparation du rendu, objets,
   // animations), part du jeu (voir time), reste (interface React, navigateur, attente de la carte graphique), appels de
   // dessin et objets dessinés.
-  // Toujours actif (détail envoyé en télémétrie), comme le test de vitesse de calcul (décidé le 2026-12-12 : repérer les
-  // appareils lents chez tous les joueurs) : il bloque 300 ms, à la création du jeu, derrière l'écran « Connexion au
-  // serveur » (rien n'y bouge).
+  // Seulement avec l'encadré : le test de vitesse de calcul bloque la page 300 ms.
   attachScene(scene: Scene) {
+    if (!this.devBox) return;
     this.scene = scene;
-    this.cpuMs = cpuSpeed();
-    void detectWebGpu().then((found) => (this.webgpu = found ? 1 : 0));
-    if (this.devBox) {
-      // Pour l'analyse depuis la console (?stats seulement) : window.arenaScene.
-      (window as unknown as { arenaScene?: Scene }).arenaScene = scene;
-    }
+    this.cpuMs = cpuBenchmark();
+    // Pour l'analyse depuis la console : window.arenaScene.
+    (window as unknown as { arenaScene?: Scene }).arenaScene = scene;
     this.instrumentation = new SceneInstrumentation(scene);
     this.instrumentation.captureFrameTime = true;
     this.instrumentation.captureRenderTime = true;
@@ -150,8 +96,9 @@ export class RenderScale {
   }
 
   // Mesure d'une partie du travail d'une image : ajoute le temps écoulé depuis since sous ce
-  // nom et retourne l'instant présent (point de départ de la partie suivante).
+  // nom et retourne l'instant présent (point de départ de la partie suivante). Sans l'encadré, ne mesure rien.
   time(name: string, since: number): number {
+    if (!this.devBox) return since;
     const now = performance.now();
     this.sections.set(name, (this.sections.get(name) ?? 0) + now - since);
     return now;
@@ -201,32 +148,21 @@ export class RenderScale {
 
   private tick() {
     const fps = this.engine.getFps();
-    // Détail de la dernière seconde : Babylon, notre code par partie, le reste.
-    const snapshot = new Map<string, number>();
-    const i = this.instrumentation;
-    if (i) {
-      snapshot.set("ms_babylon", i.frameTimeCounter.lastSecAverage);
-      snapshot.set("ms_render", i.renderTimeCounter.lastSecAverage);
-      snapshot.set("ms_meshes", i.activeMeshesEvaluationTimeCounter.lastSecAverage);
-      snapshot.set("ms_anims", i.animationsTimeCounter.lastSecAverage);
-    }
-    let game = 0;
-    const parts: string[] = [];
-    if (this.frames > 0) {
-      for (const [name, ms] of this.sections) {
-        // « a·b » détaille « a », déjà compté.
-        const parent = name.split("·")[0];
-        if (parent === name || !this.sections.has(parent)) game += ms;
-        parts.push(`${name} ${(ms / this.frames).toFixed(1)}`);
-        snapshot.set(sectionKey(name), ms / this.frames);
-      }
-      game /= this.frames;
-      snapshot.set("ms_game", game);
-    }
-    // Le reste du temps d'une image : interface (React), textes flottants, navigateur, attente de la carte graphique.
-    const rest = i ? i.interFrameTimeCounter.lastSecAverage - game : 0;
-    if (i) snapshot.set("ms_rest", rest);
     if (this.devBox) {
+      const i = this.instrumentation;
+      let game = 0;
+      const parts: string[] = [];
+      if (this.frames > 0) {
+        for (const [name, ms] of this.sections) {
+          // « a·b » détaille « a », déjà compté.
+          const parent = name.split("·")[0];
+          if (parent === name || !this.sections.has(parent)) game += ms;
+          parts.push(`${name} ${(ms / this.frames).toFixed(1)}`);
+        }
+        game /= this.frames;
+      }
+      // Le reste du temps d'une image : interface (React), textes flottants, navigateur, attente de la carte graphique.
+      const rest = i ? i.interFrameTimeCounter.lastSecAverage - game : 0;
       let text = (this.cpuMs !== null ? `calcul ${this.cpuMs.toFixed(1)} ms · ` : "") + `densité ${this.scale} (écran ${this.dpr}${this.forced ? ", fixée" : ""}) · rendu ${this.engine.getRenderWidth()}×${this.engine.getRenderHeight()} · ${fps.toFixed(0)} i/s`;
       if (i && this.scene) {
         const ms = (counter: { lastSecAverage: number }) => counter.lastSecAverage.toFixed(1);
@@ -255,18 +191,11 @@ export class RenderScale {
       this.settle--;
       return;
     }
-    this.samples.push(fps);
-    if (i) {
-      snapshot.set("draws", i.drawCallsCounter.current);
-      for (const [key, value] of snapshot) this.breakdownSums.set(key, (this.breakdownSums.get(key) ?? 0) + value);
-      this.breakdownSeconds++;
-    }
     if (this.forced !== null || !this.adapting) return;
     if (this.check) {
       this.check.after.push(fps);
       if (this.check.after.length < CHECK_SECONDS) return;
       if (average(this.check.after) < this.check.before * GAIN) {
-        this.reverted = 1;
         this.adapting = false;
         this.setLevel(this.level - 1);
       }
@@ -276,15 +205,9 @@ export class RenderScale {
     this.lowFps = fps < MIN_FPS ? [...this.lowFps, fps] : [];
     if (this.lowFps.length >= LOW_SECONDS && this.level + 1 < this.levels.length) {
       this.check = { before: average(this.lowFps), after: [] };
-      this.drops++;
       this.setLevel(this.level + 1);
     }
   }
-}
-
-// Nom d'une partie de l'image (« carte·particules ») en clé de télémétrie (« ms_carte_particules »).
-function sectionKey(name: string): string {
-  return `ms_${name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "_")}`;
 }
 
 function currentDpr(): number {
@@ -296,13 +219,9 @@ function average(values: number[]): number {
   return values.reduce((sum, v) => sum + v, 0) / values.length;
 }
 
-// Measured once per page (it holds it for 300 ms): on the home screen when the arena is made ready there.
-let measuredSpeed: number | null = null;
-export const cpuSpeed = () => (measuredSpeed ??= cpuBenchmark());
-
-// Petit calcul fixe (boucles, racines, tableaux : le genre du brouillard de guerre), chronométré : compare la vitesse de
-// calcul de deux appareils. Environ 2 ms sur un Mac récent ; beaucoup plus quand le navigateur n'a pas de compilateur
-// à la volée (JIT), par exemple en mode Isolement sur iPhone.
+// Petit calcul fixe (boucles, racines, tableaux), chronométré : compare la vitesse de calcul de deux appareils.
+// Environ 2 ms sur un Mac récent ; beaucoup plus quand le navigateur n'a pas de compilateur à la volée (JIT), par
+// exemple en mode Isolement sur iPhone.
 function cpuBenchmark(): number {
   const grid = new Float32Array(300 * 300);
   for (let i = 0; i < grid.length; i++) grid[i] = Math.sin(i * 0.01);
@@ -334,19 +253,4 @@ function benchmarkRun(grid: Float32Array): number {
   }
   const ms = performance.now() - start;
   return sum < 0 ? -1 : ms;
-}
-
-// WebGPU usable here: the browser exposes it and gives an adapter (navigator.gpu alone is not enough: it exists on
-// devices whose graphics card is refused). Nothing is created with the adapter.
-async function detectWebGpu(): Promise<boolean> {
-  type Adapter = { isFallbackAdapter?: boolean; info?: { isFallbackAdapter?: boolean } };
-  const gpu = (navigator as { gpu?: { requestAdapter(): Promise<Adapter | null> } }).gpu;
-  if (!gpu) return false;
-  try {
-    const adapter = await gpu.requestAdapter();
-    // A software adapter (no graphics card behind it) does not count: no renderer could run on it.
-    return adapter !== null && !adapter.isFallbackAdapter && !adapter.info?.isFallbackAdapter;
-  } catch {
-    return false;
-  }
 }

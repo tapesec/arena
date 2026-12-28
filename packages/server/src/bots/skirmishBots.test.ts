@@ -74,7 +74,7 @@ describe("3v3 Arcanist bot: Ice Wall across the way of the melee", () => {
 });
 
 describe("3v3 bots: human errors", () => {
-  // A flat and empty arena, everyone in sight of everyone; only the first fighter is a bot.
+  // A flat and empty arena; only the first fighter is a bot.
   function fight(fighters: { classId: ClassId; team: number; x: number; z: number; life?: number }[]) {
     useArena(testArenaMap());
     const combat = new CombatSystem({ broadcast: () => {}, sendTo: () => {} });
@@ -88,10 +88,9 @@ describe("3v3 bots: human errors", () => {
       return runtime;
     });
     const bot = createSkirmishBrain(all[0], combat, new Pathfinder());
-    const visible = new Set(all.map((p) => p.id));
     const run = (seconds: number) => {
       for (let t = 0; t < seconds; t += 0.05) {
-        bot.update(0.05, { phase: "fighting", players: combat.players, visible });
+        bot.update(0.05, { phase: "fighting", players: combat.players });
         combat.tick(0.05);
       }
     };
