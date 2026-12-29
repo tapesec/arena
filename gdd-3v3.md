@@ -347,8 +347,11 @@ classes) : section 2, « Le bon moment ». Règle dans la fiche de la compétenc
 | Lame de l'Aube | Estoc | La cible incante, ou vient de frapper ou de lancer un sort | Un Éclat (depuis le 2026-12-25) |
 
 - **On le sent** (refait le 2026-12-29 : une étoile sur le personnage passait inaperçue) : pour celui qui réussit seulement, la case de la compétence s'illumine
-  par-dessus le voile de sa recharge (éclat, anneau, reflet), un mot claque sur son portrait, dans l'esprit du « combo breaker » de Killer Instinct (« Spell Breaker! », « Charge Breaker! », « Untouchable! » ; « Brise-sort ! », « Brise-charge ! », « Intouchable ! »), et deux notes claires montent. Après une Onde
+  par-dessus le voile de sa recharge (éclat, anneau, reflet), un mot claque sur son portrait, dans l'esprit du « combo breaker » de Killer Instinct (« Spell Breaker! », « Charge Breaker! », « Untouchable! » ; « Brise-sort ! », « Brise-charge ! », « Intouchable ! »), et la commentatrice le dit. Après une Onde
   de choc réussie, les sorts devenus instantanés s'illuminent aussi. L'Estoc garde son propre signe : l'Éclat gagné. Un élémentaire évité saigne, sans signal.
+- **La commentatrice et la foule** (2026-12-29) : une voix d'annonceuse (Cora, ElevenLabs, ton admiratif et sûr, un peu de graves et l'écho de l'arène) dit
+  le mot, toujours en anglais, à la place des deux notes du début ; seul celui qui réussit l'entend. Toute l'arène entend un « whoa ! » bref du public (trois prises, au
+  plus un toutes les 4 s, jamais dans les 6 s qui suivent la clameur d'une mort, qui le coupe). La foule baisse de moitié pendant que la voix parle, sauf si quelqu'un meurt. Code : `game/announcer.ts`, `ambienceAudio.ts`.
 - **Charge** : 0,4 s de piétinement sur place (course sur place, sable projeté en arrière), 0,2 s d'accélération, puis 40 m/s : 0,75 s à 10 m, 1 s à 20 m,
   1,2 s à 30 m. Un Mur de glace l'arrête dès qu'elle le touche (elle glissait le long avant).
 - **Boule de feu et boules des élémentaires** : leur effet vient à l'arrivée, à 30 m/s comme le trait de base (`bolt` dans la fiche). Perdues si le lanceur meurt,
@@ -589,7 +592,7 @@ et Arcaniste gardent pour l'instant le même catalogue dans les deux camps ; la 
 > lignes des nouvelles classes et les autres projectiles.
 
 - **Une compétence de chaque classe est meilleure si elle part au bon moment**, sans bouton de plus. Ratée, elle garde son effet normal. Modèle : l'Estoc,
-  déjà en jeu. La réussite se sent aussitôt (un son net, un éclat sur la case de la compétence, un mot sur le portrait) ; les récompenses restent modestes, et les bots ratent souvent.
+  déjà en jeu. La réussite se sent aussitôt (une voix, un éclat sur la case de la compétence, un mot sur le portrait) ; les récompenses restent modestes, et les bots ratent souvent.
 
 | Classe | Compétence | Le bon moment | Récompense |
 |---|---|---|---|

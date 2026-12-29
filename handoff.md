@@ -10,8 +10,12 @@ compétences » (avec les 20 nouvelles) et « Quatre nouveaux personnages ». Pe
 chiffres sont provisoires ; ce qui est marqué « proposé » n'a pas été tranché. Lire aussi « Précisions tranchées avec le concepteur » (même section). Méthode : `recette-classes.md`.
 
 1. **Le bon moment** : construit sur la branche `good-timing` (partie de `classes-plan`), **à essayer par le concepteur**, pas en ligne. Règles, chiffres et mesures :
-   `gdd-3v3.md`, section 1, « Le bon moment ». À juger en jeu : le piétinement de la Charge (course sur place, sans geste à lui), l'éclat de la case, le mot sur le portrait et le son de la
-   réussite, le vol de la Boule de feu. À faire au lot 2 : `bolt` pour le Trait de givre.
+   `gdd-3v3.md`, section 1, « Le bon moment ». À juger en jeu : le piétinement de la Charge (course sur place, sans geste à lui), l'éclat de la case, le mot sur le portrait, la voix de la commentatrice et le « whoa ! » de la
+   foule, le vol de la Boule de feu. À faire au lot 2 : `bolt` pour le Trait de givre.
+   **Avant de fusionner** : publier les sons (`npm run deploy-assets`, avec l'accord du concepteur) et commiter le manifeste ; sinon la réussite est muette en ligne, et la CI ne le voit pas
+   (3 voix dans `public/sounds`, 3 « whoa » dans `public/ambience`). Essais et prises écartées : `~/devProject/voix-commentatrice/`.
+   **Ensuite** (proposé le 2026-12-29, pas tranché) : une jauge d'excitation de la foule (fond qui enfle, clameurs plus ou moins fortes, explosion à la fin d'une manche),
+   des noms de personnages à la place des noms de classes, et les morts annoncées par la commentatrice (« X has slain Y! »).
 2. **Nouvelles compétences des classes actuelles**, avec le choix de la barre en salle d'attente : quatre compétences libres (décidé). Liste des
    20 compétences validée, chiffres provisoires (`gdd-3v3.md`, section 2). Maquette avant le code. Demandé par les joueurs (« New abilities before new characters »).
 3. **Tireur** : Mirage (Aube) et Nightrunner (Crépuscule).

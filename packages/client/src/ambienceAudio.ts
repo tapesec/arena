@@ -4,7 +4,7 @@
 import type { MapSoundMix } from "@arena/shared";
 import { assetUrl } from "./assets";
 
-import { AMBIENCE_URL as URL, APPLAUSE_FILE, CHEER_FILE } from "./ambienceFiles";
+import { AMBIENCE_URL as URL, APPLAUSE_FILE, CHEER_FILE, GASP_FILES } from "./ambienceFiles";
 
 // Volumes (sous le volume général du jeu).
 const NEAR = 0.55;
@@ -17,6 +17,15 @@ const APPLAUSE = 0.7;
 const APPLAUSE_DELAY = 1.6;
 // Shortest time between two roars (s).
 const CHEER_GAP = 1.5;
+// The short "whoa!" for an ability used at the right moment: under the roar of a death, just after the announcer starts.
+const GASP = 0.6;
+const GASP_DELAY = 0.3;
+// Shortest time between two of them (s), and after a roar: the crowd is busy with the death (its applause included).
+const GASP_GAP = 4;
+const GASP_AFTER_CHEER = 6;
+// While the announcer speaks (s), the whole crowd lowers to this share of its volume.
+const DUCK = 0.5;
+const DUCK_TIME = 1.2;
 // Portée du brasero (m) : plein à côté, muet au-delà.
 const BRAZIER_RANGE = 12;
 // Fondu des volumes (s).
@@ -48,6 +57,11 @@ export class AmbienceAudio {
   private loops = new Map<Loop, { source: AudioBufferSourceNode; gain: GainNode; pan: StereoPannerNode }>();
   private stopped = false;
   private lastCheer = -Infinity;
+  private lastGasp = -Infinity;
+  private lastTake = -1;
+  private gasping: { source: AudioBufferSourceNode; gain: GainNode } | null = null;
+  // The crowd goes through here, lowered while the announcer speaks.
+  private readonly crowdDuck: GainNode;
   private applause: { source: AudioBufferSourceNode; gain: GainNode } | null = null;
 
   constructor(output: { context: AudioContext; node: AudioNode }) {
@@ -55,9 +69,11 @@ export class AmbienceAudio {
     this.out = this.context.createGain();
     this.out.gain.value = 0;
     this.out.connect(output.node);
+    this.crowdDuck = this.context.createGain();
+    this.crowdDuck.connect(this.out);
     for (const group of ["brazier", "crowd"] as const) {
       const gain = this.context.createGain();
-      gain.connect(this.out);
+      gain.connect(group === "crowd" ? this.crowdDuck : this.out);
       this.groups.set(group, gain);
     }
     // Entrée en fondu.
@@ -67,6 +83,7 @@ export class AmbienceAudio {
     // Loaded ahead: the first roar must not come late.
     void this.load(CHEER_FILE);
     void this.load(APPLAUSE_FILE);
+    for (const file of GASP_FILES) void this.load(file);
   }
 
   private load(name: string): Promise<AudioBuffer | null> {
@@ -123,11 +140,36 @@ export class AmbienceAudio {
     if (at - this.lastCheer < CHEER_GAP) return;
     this.lastCheer = at;
     this.hush();
+    // A death counts more than the announcer's word: the crowd is back at full volume at once.
+    this.crowdDuck.gain.cancelScheduledValues(at);
+    this.crowdDuck.gain.setTargetAtTime(1, at, 0.05);
     void this.load(CHEER_FILE).then((buffer) => this.shout(buffer, CHEER, at));
     // The applause comes in as the roar dies down; a new roar cuts the applause of the one before.
     const roar = this.lastCheer;
     void this.load(APPLAUSE_FILE).then((buffer) => {
       if (roar === this.lastCheer) this.applause = this.shout(buffer, APPLAUSE, at + APPLAUSE_DELAY);
+    });
+  }
+
+  // An ability used at the right moment: a short "whoa!", never the same take twice in a row. voiced: the announcer
+  // speaks at the same time.
+  gasp(voiced: boolean) {
+    if (this.stopped) return;
+    const now = this.context.currentTime;
+    if (voiced) {
+      const duck = this.crowdDuck.gain;
+      duck.cancelScheduledValues(now);
+      duck.setTargetAtTime(DUCK, now, 0.05);
+      duck.setTargetAtTime(1, now + DUCK_TIME, 0.25);
+    }
+    if (now - this.lastGasp < GASP_GAP || now - this.lastCheer < GASP_AFTER_CHEER) return;
+    this.lastGasp = now;
+    let take = Math.floor(Math.random() * GASP_FILES.length);
+    if (take === this.lastTake) take = (take + 1) % GASP_FILES.length;
+    this.lastTake = take;
+    void this.load(GASP_FILES[take]).then((buffer) => {
+      // (A death in the meantime: its roar covers everything.)
+      if (this.lastCheer < now) this.gasping = this.shout(buffer, GASP, now + GASP_DELAY);
     });
   }
 
@@ -144,14 +186,16 @@ export class AmbienceAudio {
     return { source, gain };
   }
 
-  // Ends the applause under way, if any, in a short fade (a hard cut would click).
+  // Ends the applause and the "whoa!" under way, if any, in a short fade (a hard cut would click).
   private hush() {
-    if (!this.applause) return;
-    const { source, gain } = this.applause;
-    this.applause = null;
     const now = this.context.currentTime;
-    gain.gain.setTargetAtTime(0, now, 0.05);
-    source.stop(now + 0.3);
+    for (const sound of [this.applause, this.gasping]) {
+      if (!sound) continue;
+      sound.gain.gain.setTargetAtTime(0, now, 0.05);
+      sound.source.stop(now + 0.3);
+    }
+    this.applause = null;
+    this.gasping = null;
   }
 
   // Volumes des réglettes de l'éditeur, appliqués tout de suite.
@@ -171,6 +215,8 @@ export class AmbienceAudio {
       for (const loop of this.loops.values()) loop.source.stop();
       this.applause?.source.stop();
       this.applause = null;
+      this.gasping?.source.stop();
+      this.gasping = null;
       this.out.disconnect();
     }, 1200);
   }

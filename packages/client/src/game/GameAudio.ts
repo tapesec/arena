@@ -169,10 +169,6 @@ export class GameAudio {
         // Paper and bamboo rather than a shield.
         this.playCues([{ sound: "hitWood", rate: 1.35 }], position, outcomeDelay(event.abilityId));
         break;
-      case "wellTimed":
-        // A clear note, only for whoever succeeded (like what the screen shows).
-        if (event.sourceId === this.selfId) audio.play(ALERTS.wellTimed, { priority: true });
-        break;
       case "evaded":
         this.playAt(EVADE_SOUND, position);
         break;

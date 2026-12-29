@@ -90,6 +90,7 @@ import { HOLY_CASTS } from "./holyFx";
 import { FIREBALL_SPELLS } from "./fireballFx";
 import { SandDust } from "./sandDust";
 import { SpellLighting } from "./spellLighting";
+import { announceWellTimed } from "./announcer";
 import { ARENA_SOUND_RECIPES, ArenaAudio, WAR_HORN } from "./arenaAudio";
 import { UI_SOUNDS } from "./commonSounds";
 import { callBack } from "./departure";
@@ -1005,8 +1006,13 @@ export class Game {
         if (target) this.spellEffects.magicHit(event.abilityId, target.root);
         if (target) this.flashHit(event, target);
       }
-      // An ability used at the right moment, by oneself: its slot lights up, with a word on the portrait.
-      if (event.kind === "wellTimed" && event.sourceId === this.room.sessionId) useHudStore.getState().showWellTimed(event.abilityId);
+      // An ability used at the right moment. By oneself: its slot lights up, with a word on the portrait that the announcer
+      // says. By anyone: the whole arena saw it, the crowd reacts.
+      if (event.kind === "wellTimed") {
+        const mine = event.sourceId === this.room.sessionId;
+        if (mine) useHudStore.getState().showWellTimed(event.abilityId);
+        this.mapStage?.crowdGasp(mine && announceWellTimed(event.abilityId));
+      }
       if (event.kind === "resurrect") {
         const target = this.players.get(event.targetId);
         if (target) this.spellEffects.revived(event.abilityId, target.root);

@@ -36,6 +36,7 @@ importées par `scripts/import-assets.sh`.
 - **Sons de mêlée** (épée, coups) — qubodup / Iwan Gabovitch, édités par remaxim, OpenGameArt, CC0.
 - **Autres sons** (impacts « hits », voix de femme RPG Voice Starter Pack de Cici Fyre, cris d'homme, sorts de glace,
   de soin et de feu, Fantasy Sound Library) — licences vérifiées par l'auteur du jeu, sans obligation de crédit.
+- **Voix de la commentatrice** (voix « Cora ») et **réactions du public** (« whoa ! ») — générées avec [ElevenLabs](https://elevenlabs.io).
 - **Sons des sorts de l'Arcaniste** (Trait de givre, Nova de givre, Brûlure) — Sonniss, GDC 2026 Game Audio Bundle
   (Epic Stock Media), libres de droits, sans obligation de crédit.
 - **Sons « Basic Spell Impacts », « Impacts » et « Sword Combat Sound Effects Pack » (version gratuite, Hove Audio)**
