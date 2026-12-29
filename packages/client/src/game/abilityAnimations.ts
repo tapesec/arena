@@ -333,9 +333,8 @@ export function statusKindsOf(abilityId: string): string[] {
     else if (effect.type === "absorb") kinds.push("divineShield");
     else if (effect.type === "blind") kinds.push("blinded");
     else if (effect.type === "pacify") kinds.push("pacified");
-    // Guardian drafts: the wall stun of the knockback, the shared damage, the disarm.
+    // Guardian drafts: the wall stun of the knockback, the disarm.
     else if (effect.type === "knockback" && effect.wallStun > 0) kinds.push("stun");
-    else if (effect.type === "sacrifice") kinds.push("sacrificeLink");
     else if (effect.type === "disarm") kinds.push("disarmed");
     else if (effect.type === "guardCone") kinds.push("guardCone");
     else if (effect.type === "parasol") kinds.push("parasol");

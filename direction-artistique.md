@@ -64,6 +64,21 @@ Un nouveau personnage du camp 1 doit pouvoir figurer dans l'illustration d'accue
 
 Dans le lore, le camp 1 est l'**Aube** (soleil, ordre et lumière) et le camp 2 le **Crépuscule** (lune, ruine et obscurité) : voir « Lore » dans `gdd.md`.
 
+## Quatre personnages à venir (2026-12-29)
+
+Choisis avec le concepteur, à dessiner ; le choix définitif se fait sur image. **Deux peuples seulement**, pour ne pas les multiplier : Mirages à l'Aube, Nightrunners
+au Crépuscule (les Carats sont écartés pour l'instant). Planches de départ dans `tripo-out/spectateurs/`.
+
+| Personnage | Décidé | Proposé, à valider sur image |
+|---|---|---|
+| **Tireuse de l'Aube** (Mirage) | Femme agile, fronde et billes de verre en fusion | Départ : `planches-7/3-mirages.jpg`, à gauche. Ses deux voiles sont ses deux miroirs : en poser un en retire une de son dos |
+| **Tireur du Crépuscule** (Nightrunner) | Tromblon à **un seul canon** ; à la ceinture, un pistolet ou un pistolet-arbalète, pris pour l'attaque de base. Foulard sur le nez, peau qui luit | Pistolet-arbalète, tenu de la main gauche ; le grappin part du tromblon. Col en croissant de lune, manteau prune au mollet (`planches-8/1-nightrunners-sombres.jpg`) |
+| **Bâtisseur** (Mirage, Aube seulement) | Homme fort, trapu, un peu gros mais pas trop ; casque de chantier, moustaches noires ; pioche à deux mains ; **les voiles déployées de son peuple**, comme la Tireuse | Lampe-miroir au casque ; ocre et turquoise |
+| **Nécromancienne** (Nightrunner, Crépuscule seulement) | La Sonneuse : une cloche de bronze sur la tête, la peau verte des Nightrunners ; un grimoire dans une main, une baguette dans l'autre | Départ : `planches-5/1-cathedrales-et-cloches.jpg`, femme à la cloche, sans ses chaînes. Magie et invocations blanc d'os. La cloche sonne à chaque invocation. Deux tailles à comparer : grande, ou vieille et petite |
+
+Contraintes : rien qui pende dans le dos ni entre les jambes ; les gestes des deux Mirages (la pioche surtout) ne traversent pas leurs voiles ; le Bâtisseur ne doit pas se confondre avec le
+Gardien de l'Aube, trapu lui aussi.
+
 ## Les spectateurs de l'arène 3v3
 
 **Remplacés le 2026-12-25** par les six peuples ci-dessous (Aube : Nuées, Réparés, Carats, Mirages ; Crépuscule : Ombres,
@@ -108,8 +123,8 @@ Recherche, planches dans `~/devProject/tripo-out/spectateurs/` :
   et jade, une **peau qui luit la nuit**. Trois planches dans `planches-8/`, dont quatre façons de luire, à choisir. Idée proposée : le
   manteau fermé cache leur lumière, ouvert il la montre.
 - **Choix de Lionnel (2026-12-25)** : lueur 1 (toute la peau luit doucement), avec parfois des taches noires sur le corps ; un foulard sur
-  la bouche et le nez, comme les braqueurs de banque des westerns. Pour l'instant ces peuples ne servent qu'au **public des gradins**, pas
-  à des classes.
+  la bouche et le nez, comme les braqueurs de banque des westerns. Réservés d'abord au public des gradins ; depuis le 2026-12-29,
+  Mirages et Nightrunners deviennent aussi des combattants (voir « Quatre personnages à venir »).
 
 Ce qui suit décrit les **anciens** spectateurs, retirés de l'arène ; leurs modèles sont gardés et pourront inspirer de futurs combattants.
 

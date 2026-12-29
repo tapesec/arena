@@ -39,7 +39,6 @@ export const EFFECTS_EN: Record<EffectKind, string> = {
   rampart: "Rampart",
   meleeImmune: "Protected (Rampart)",
   spellReflect: "Spell Reflect",
-  sacrificeLink: "Sacrifice Link",
   disarmed: "Disarmed",
   quickened: "Fervour",
   divineShield: "Divine Shield",
@@ -117,10 +116,6 @@ export const ABILITIES_EN: Record<string, { name: string; description: string }>
     name: "Spell Reflect",
     description: "For 5 s, every spell aimed at the Guardian goes back to its caster, damage and negative effects included.",
   },
-  sacrificeLink: {
-    name: "Sacrifice Link",
-    description: "For 8 s, the Guardian takes 30% of the damage dealt to an ally in their place.",
-  },
   riposte: {
     name: "Riposte",
     description:
@@ -184,11 +179,6 @@ export const ABILITIES_EN: Record<string, { name: string; description: string }>
   lightPillar: {
     name: "Pillar of Light",
     description: "Marks the ground under an enemy: after 1.2 s, a pillar of light bursts there over 4 m. 250 damage, and the enemies caught are thrown into the air.",
-  },
-  blind: { name: "Blind", description: "A blinding flash: the target misses its weapon hits and bolts for 3 s." },
-  wordOfRest: {
-    name: "Word of Rest",
-    description: "Pacifies an enemy for 4 s: they can move, but neither attack nor cast. Damage does not end it.",
   },
   holyShockwave: { name: "Holy Shockwave", description: "Pushes every enemy within 5 m of the Priest 12 m back and interrupts their casts." },
   faithCall: { name: "Call of Faith", description: "Hauls an ally to the Priest in an arc: they land 2 m from the Priest." },

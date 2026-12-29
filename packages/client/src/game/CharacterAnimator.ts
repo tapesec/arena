@@ -168,7 +168,7 @@ const STUN_LOOP = "Zombie_Idle_Loop";
 // Root : marche entravée tant que la vitesse n'est pas revenue (vitesse d'enregistrement mesurée comme la marche).
 const ROOT_WALK = "Zombie_Walk_Fwd_Loop";
 const ROOT_WALK_SPEED = 1.6;
-// Pacified (Word of Rest): staggering run whenever the character moves, whatever the direction (played backwards to
+// Pacified: staggering run whenever the character moves, whatever the direction (played backwards to
 // back away). Its pace is not slowed: recorded speed taken as the forward jog's.
 const PACIFIED_RUN = "Zombie_Run_Fwd_Loop";
 const PACIFIED_RUN_SPEED = 5.36;
@@ -194,7 +194,7 @@ export interface AnimationInput {
   castSeq?: number;
   stunned: boolean;
   rooted: boolean;
-  // Under Word of Rest: staggering run while moving.
+  // Pacified: staggering run while moving.
   pacified?: boolean;
   // Charge du Gardien : course rapide.
   charging: boolean;

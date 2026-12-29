@@ -13,7 +13,6 @@ import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { ParticleSystem } from "@babylonjs/core/Particles/particleSystem";
 import type { PlacedOverlay } from "./overlays2d";
-import { SacrificeLinkFx } from "./sacrificeLinkFx";
 import type { Scene } from "@babylonjs/core/scene";
 import { RAMPART_RADIUS, disarmOf, getAbility, terrainHeight } from "@arena/shared";
 import type { DisarmFx } from "./disarmFx";
@@ -162,8 +161,6 @@ export class StatusFx {
   // Les effets de l'état (kind) du joueur sont réglés sur la page de réglage : ses visuels du code (particules,
   // cristaux du root, bulle, étoiles du stun, zone du Rempart) ne sont plus joués.
   isTuned: ((playerId: string, kind: string) => boolean) | null = null;
-  // Sacrifice links: the arc of blood between a protected ally and its Guardian.
-  private links: SacrificeLinkFx;
   // Draws the weapons knocked out of a disarmed character's hands (given by SpellEffects).
   disarms: DisarmFx | null = null;
   // Where the source of an effect stands when it is not among the players given to update (the tuning page's caster).
@@ -175,7 +172,6 @@ export class StatusFx {
     private particles: ParticleFactory,
     private scenery: Scenery = { marks: null, objects: null },
   ) {
-    this.links = new SacrificeLinkFx(scene);
     this.starMaterial = starMaterial(scene);
     this.shackleMaterial = iceCrystalMaterial(scene, "root-shackles");
     // Fully out: the shackles grow by their scale, the glint runs on the shared time.
@@ -249,16 +245,6 @@ export class StatusFx {
         status.weaponsAway = false;
       }
     }
-    // Sacrifice links: from each protected ally to the Guardian who cast it, while both are in view.
-    for (const player of seen) {
-      if (!player.isAlive || this.tuned(player, "sacrificeLink")) continue;
-      for (const effect of player.state.effects) {
-        if (effect.kind !== "sacrificeLink") continue;
-        const guardian = this.rootOf(effect.source, seen);
-        if (guardian) this.links.show(guardian, player.root);
-      }
-    }
-    this.links.update(dt);
     // Joueurs disparus (déconnectés, sortis du champ de vision).
     for (const [player, status] of this.statuses) {
       if (seen.has(player) && !player.root.isDisposed()) continue;
@@ -281,7 +267,6 @@ export class StatusFx {
   }
 
   dispose() {
-    this.links.dispose();
     this.shackleMaterial.dispose();
     this.divineMaterial?.dispose();
     this.divineRimMaterial?.dispose();

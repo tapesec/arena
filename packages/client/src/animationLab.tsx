@@ -457,7 +457,7 @@ class Stage {
     this.projectileFx = new AbilityEffectPlayer(this.fx, this.codeFx.scenery);
     // Un état réglé dans le brouillon remplace les particules d'état du code.
     this.codeFx.statuses.isTuned = () => this.entry?.status !== undefined;
-    // The source of the target's states (sacrifice link, disarm) is the caster shown.
+    // The source of the target's states (disarm) is the caster shown.
     this.codeFx.statuses.linkSource = () => this.holder;
     // Sons des pistes : joués au centre, un peu à gauche ou à droite selon leur place devant la caméra.
     this.codeFx.scenery.sounds = {

@@ -31,9 +31,8 @@ export type EffectKind =
   // Rempart : le Gardien ne peut plus rien faire, son groupe proche est protégé de la mêlée.
   | "rampart"
   | "meleeImmune"
-  // Guardian drafts (2026-12-16): spells sent back, melee hits blocked in a cone, damage shared with an ally, no weapon hit.
+  // Guardian drafts (2026-12-16): spells sent back, melee hits blocked in a cone, no weapon hit.
   | "spellReflect"
-  | "sacrificeLink"
   | "disarmed"
   // Priest catalogue (2026-12-17): next heal instant, damage absorbed, weapon hits missed, neither attack nor cast.
   | "quickened"
@@ -92,7 +91,6 @@ export const EFFECTS: Record<EffectKind, { label: string; category: EffectCatego
   rampart: { label: "Rempart", category: "buff" },
   meleeImmune: { label: "Protégé (Rempart)", category: "buff" },
   spellReflect: { label: "Renvoi de sort", category: "buff" },
-  sacrificeLink: { label: "Lien de sacrifice", category: "buff" },
   quickened: { label: "Ferveur", category: "buff" },
   divineShield: { label: "Bouclier divin", category: "buff" },
   blinded: { label: "Aveuglé", category: "debuff" },

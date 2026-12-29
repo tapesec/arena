@@ -45,7 +45,6 @@ const list: ClassDef[] = [
       "chainPull",
       "protectiveLeap",
       "spellReflect",
-      "sacrificeLink",
       "riposte",
       "weaponThrow",
     ],
@@ -72,7 +71,7 @@ const list: ClassDef[] = [
     autoAttack: { damage: 40, interval: 2, range: 25 },
     abilities: ["heal", "renew", "instantHeal", "groupHeal", "buffHp", "buffStrength", "resurrect", "divineIntervention"],
     // The catalogue for the 3v3 format (2026-12-17): resolved by the server, but not on a bar yet (to unlock).
-    unlockable: ["smite", "divineShield", "lightPillar", "blind", "wordOfRest", "holyShockwave", "faithCall", "lightStep"],
+    unlockable: ["smite", "divineShield", "lightPillar", "holyShockwave", "faithCall", "lightStep"],
     passives: [],
   },
   {

@@ -426,7 +426,6 @@ export const CLASS_ANIMATIONS: Record<string, CharacterAnimationSet> = {
       chainPull: "Spell_Simple_Shoot",
       protectiveLeap: "Sword_Dash",
       spellReflect: "Sword_Block",
-      sacrificeLink: "Mixamo_Cast_1H",
       riposte: "Sword_UpperCut",
       weaponThrow: "OverhandThrow",
       default: "Yes",

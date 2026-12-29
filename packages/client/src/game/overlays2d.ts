@@ -38,7 +38,7 @@ export interface OverlayDef {
   count: number;
   radius: number;
   speed: number;
-  // Ronde, a drawing that flies (the dove of Word of Rest): mirrored so that it faces the way it travels on screen
+  // Ronde, a drawing that flies (the dove of the pacified): mirrored so that it faces the way it travels on screen
   // (faceTravel; facesLeft: the drawing looks left), and its height squeezed in time like a wing beat (flap: share of
   // the height, flapSpeed: beats per second).
   faceTravel: boolean;
@@ -198,12 +198,12 @@ export const BUILTIN_OVERLAYS: Record<string, OverlayDef> = {
     pulse: 0.12,
     pulseSpeed: 1.4,
   },
-  // Pacified (the Priest's Word of Rest): a white dove gliding in a circle above the head, that flies away when the
-  // effect ends (icons/wordOfRest.svg).
+  // Pacified: a white dove gliding in a circle above the head, that flies away when the
+  // effect ends (icons/effects/pacified.svg).
   peaceDove: {
     ...DEFAULT_OVERLAY,
     label: "Colombe qui plane",
-    text: "icon:wordOfRest",
+    text: "icon:pacified",
     color: "#ffffff",
     outline: "#b8892a",
     outlineWidth: 0.05,
@@ -502,7 +502,7 @@ export class Overlays2D {
 }
 
 // An overlay shows an icon of the game instead of a text when its text is "icon:<name>" (the name of a file of
-// src/icons, without .svg): same color, outline and size settings. The icons are handed over by the page (see
+// src/icons or src/icons/effects, without .svg): same color, outline and size settings. The icons are handed over by the page (see
 // overlayIcons.ts), since this module is also loaded by the tests, outside a browser.
 let iconLookup: (name: string) => string | null = () => null;
 export function setOverlayIcons(lookup: (name: string) => string | null) {

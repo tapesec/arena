@@ -38,7 +38,7 @@ export type GameErrorCode =
   | "disarmed"
   // Reactive technique (Riposte): only right after a block.
   | "needBlock"
-  // Pacified (Word of Rest): neither attack nor ability.
+  // Pacified: neither attack nor ability.
   | "pacified";
 
 // Contenu du message "error" envoyé au joueur.

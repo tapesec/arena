@@ -123,8 +123,6 @@ export type AbilityEffect =
   // Once landed, for duration seconds: a cone in front of the caster (angle degrees wide, length meters long, turning
   // with the caster). Every melee hit on an ally whose body is in the cone, even partly, is blocked (see inGuardCone).
   | { type: "guardCone"; angle: number; length: number; duration: number }
-  // The caster takes this share of the damage dealt to the target, in its place.
-  | { type: "sacrifice"; share: number; duration: number }
   // The target's hand-held weapons are knocked distance meters behind it (away from the attacker): no weapon hit nor
   // technique until it walks within pickupRadius meters of them, or they come back by themselves after duration
   // seconds (see disarmDrop, reachesWeapons).
@@ -368,17 +366,6 @@ const list: AbilityDef[] = [
     cooldown: 30,
     target: "self",
     effects: [{ type: "status", status: "spellReflect", duration: 5 }],
-  },
-  {
-    id: "sacrificeLink",
-    name: "Lien de sacrifice",
-    description: "Pendant 8 s, le Gardien subit à la place d'un allié 30 % des dégâts qu'il reçoit.",
-    castTime: 0,
-    nature: "physical",
-    range: 20,
-    cooldown: 30,
-    target: "otherAlly",
-    effects: [{ type: "sacrifice", share: 0.3, duration: 8 }],
   },
   {
     id: "riposte",
@@ -711,28 +698,6 @@ const list: AbilityDef[] = [
     target: "enemy",
     radius: 4,
     effects: [{ type: "eruption", delay: 1.2, damage: 250, height: 2.5, airTime: 0.8 }],
-  },
-  {
-    id: "blind",
-    name: "Aveuglement",
-    description: "Éclair aveuglant : la cible rate ses coups d'arme et ses traits pendant 3 s.",
-    castTime: 0,
-    nature: "magic",
-    range: 20,
-    cooldown: 20,
-    target: "enemy",
-    effects: [{ type: "blind", duration: 3 }],
-  },
-  {
-    id: "wordOfRest",
-    name: "Mot de repos",
-    description: "Pacifie un ennemi 4 s : il peut se déplacer, mais ni attaquer ni lancer de sort. Les dégâts ne le réveillent pas.",
-    castTime: 1,
-    nature: "magic",
-    range: 20,
-    cooldown: 25,
-    target: "enemy",
-    effects: [{ type: "pacify", duration: 4 }],
   },
   {
     id: "holyShockwave",
