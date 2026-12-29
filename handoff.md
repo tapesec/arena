@@ -15,7 +15,10 @@ chiffres sont provisoires ; ce qui est marqué « proposé » n'a pas été tran
    **Avant de fusionner** : publier les sons (`npm run deploy-assets`, avec l'accord du concepteur) et commiter le manifeste ; sinon la réussite est muette en ligne, et la CI ne le voit pas
    (3 voix dans `public/sounds`, 3 « whoa » dans `public/ambience`). Essais et prises écartées : `~/devProject/voix-commentatrice/`.
    **Ensuite** (proposé le 2026-12-29, pas tranché) : une jauge d'excitation de la foule (fond qui enfle, clameurs plus ou moins fortes, explosion à la fin d'une manche),
-   des noms de personnages à la place des noms de classes, et les morts annoncées par la commentatrice (« X has slain Y! »).
+   et les morts annoncées par la commentatrice (« X has slain Y! », chaque duel enregistré en entier).
+   **Noms de personnages** : décidé le 2026-12-29, la classe reste affichée comme rôle. Noms proposés, en attente du choix du concepteur :
+   Aube : Bront (Gardien), Cirra (Arcaniste), Kasa (Lame), Ambrose (Prêtre) ; Crépuscule : Tarrok (Gardien), Vesper (Arcaniste), Ruska (Lame), Ebbo (Prêtre).
+   Avant de les mettre en jeu : vérifier qu'ils ne sont pas pris par un personnage connu d'un jeu proche, et les faire dire par Cora.
 2. **Nouvelles compétences des classes actuelles**, avec le choix de la barre en salle d'attente : quatre compétences libres (décidé). Liste des
    20 compétences validée, chiffres provisoires (`gdd-3v3.md`, section 2). Maquette avant le code. Demandé par les joueurs (« New abilities before new characters »).
 3. **Tireur** : Mirage (Aube) et Nightrunner (Crépuscule).
