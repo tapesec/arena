@@ -51,8 +51,6 @@ export const ABILITY_SOUNDS: Record<string, { cast?: Cue[]; impact?: Cue[] }> = 
   smite: { impact: [{ sound: "spellFantasy1" }] },
   divineShield: { impact: [{ sound: "spellFantasy0" }] },
   lightPillar: { cast: [{ sound: "spellFantasy0" }], impact: [{ sound: "spellFantasy3" }] },
-  blind: { impact: [{ sound: "spellFantasy1", rate: 1.3 }] },
-  wordOfRest: { impact: [{ sound: "spellFantasy0", rate: 0.8 }] },
   holyShockwave: { cast: [{ sound: "spellFantasy3", rate: 1.2 }] },
   faithCall: { impact: [{ sound: "spellHeal", rate: 1.2 }] },
   lightStep: { cast: [{ sound: "spellFantasy1", rate: 1.4 }] },
@@ -78,7 +76,6 @@ export const ABILITY_SOUNDS: Record<string, { cast?: Cue[]; impact?: Cue[] }> = 
   chainPull: { cast: [{ sound: "swingHeavy", rate: 1.2 }], impact: [{ sound: "hitPlateHeavy", rate: 1.2, volume: 0.8 }] },
   protectiveLeap: { cast: [{ sound: "swingHeavy", rate: 0.8 }], impact: [{ sound: "hitWood" }] },
   spellReflect: { cast: [{ sound: "spellFantasy1", rate: 1.3 }] },
-  sacrificeLink: { impact: [{ sound: "spellFantasy0" }] },
   riposte: { impact: [{ sound: "hitPlateHeavy", rate: 1.2 }] },
   weaponThrow: { cast: [{ sound: "swingHeavy", rate: 1.2 }], impact: [{ sound: "hitPlateHeavy" }] },
 };

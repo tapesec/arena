@@ -2162,48 +2162,6 @@ describe("Priest: 3v3 catalogue", () => {
     assert.ok(Math.abs(stays.state.z - z) < 1e-6, "lands where it was");
   });
 
-  it("Blind: weapon hits miss for 3 s", () => {
-    const pretre = world.spawn("p", "pretre", 0, 0, 0, 0);
-    const foe = world.spawn("f", "lame", 1, 0, 2, Math.PI);
-    world.cast(pretre, "blind", foe);
-    assert.ok(foe.has("blinded"));
-    foe.swingTimer = 0;
-    world.combat.setTarget(foe.id, pretre.id);
-    world.combat.toggleAttack(foe.id);
-    world.run(2.5);
-    assert.ok(world.eventsOf("missed").length >= 1);
-    assert.equal(pretre.state.hp, pretre.state.maxHp);
-    world.run(3);
-    assert.ok(!foe.has("blinded"));
-    assert.ok(pretre.state.hp < pretre.state.maxHp, "hits land again afterwards");
-  });
-
-  it("Word of Rest: the target can move but neither attacks nor uses an ability, and damage does not end it", () => {
-    const pretre = world.spawn("p", "pretre", 0, 0, 0, 0);
-    const ally = world.spawn("a", "lame", 0, 1, 12, 0);
-    const foe = world.spawn("f", "arcaniste", 1, 0, 10, Math.PI);
-    world.cast(foe, "firebolt", pretre);
-    world.run(0.2);
-    world.cast(pretre, "wordOfRest", foe);
-    world.run(1.1);
-    assert.ok(foe.has("pacified"));
-    assert.equal(foe.state.castAbility, "", "its cast is cut");
-    world.combat.useAbility(foe.id, "firebolt");
-    assert.equal(world.errors.at(-1)?.code, "pacified");
-    ally.swingTimer = 0;
-    world.combat.setTarget(ally.id, foe.id);
-    world.combat.toggleAttack(ally.id);
-    world.run(0.2);
-    assert.ok(foe.state.hp < foe.state.maxHp);
-    assert.ok(foe.has("pacified"), "damage does not wake it");
-    const z = foe.state.z;
-    world.combat.setInput(foe.id, { ...NO_INPUT, up: true });
-    world.run(0.5);
-    assert.notEqual(foe.state.z, z, "it can walk");
-    world.run(4);
-    assert.ok(!foe.has("pacified"));
-  });
-
   it("Holy Shockwave pushes the enemies within 5 m 12 m back, without stun", () => {
     const pretre = world.spawn("p", "pretre", 0, 0, 0, 0);
     const close = world.spawn("c", "lame", 1, 0, 3, Math.PI);
@@ -2544,44 +2502,6 @@ describe("Guardian: 3v3 catalogue", () => {
     gardien.state.hp = 0;
     world.run(2);
     assert.equal(foe.state.hp, foe.state.maxHp);
-  });
-
-  it("Sacrifice Link: the Guardian takes 30 % of the damage dealt to the ally, for 8 s", () => {
-    const gardien = world.spawn("g", "gardien", 0, 0, 0, 0);
-    const ally = world.spawn("a", "pretre", 0, 0, 10, 0);
-    const foe = world.spawn("f", "arcaniste", 1, 0, 20, Math.PI);
-    world.cast(gardien, "sacrificeLink", ally);
-    assert.equal(ally.getEffect("sacrificeLink")?.sourceId, gardien.id);
-    world.cast(foe, "frostbolt", ally);
-    world.run(4);
-    const hits = world.eventsOf("damage").filter((e) => e.abilityId === "frostbolt");
-    const onAlly = hits.find((e) => e.targetId === ally.id)!;
-    const onGuardian = hits.find((e) => e.targetId === gardien.id)!;
-    assert.ok(onAlly && onGuardian);
-    const total = onAlly.amount! + onGuardian.amount!;
-    assert.equal(onGuardian.amount, Math.round(total * 0.3));
-    assert.equal(gardien.state.hp, gardien.state.maxHp - onGuardian.amount!);
-    world.run(4.5);
-    assert.ok(!ally.has("sacrificeLink"));
-  });
-
-  it("Sacrifice Link ends when the Guardian dies, and links one ally at a time", () => {
-    const gardien = world.spawn("g", "gardien", 0, 0, 0, 0);
-    const first = world.spawn("a", "pretre", 0, 0, 5, 0);
-    const second = world.spawn("b", "barde", 0, 2, 5, 0);
-    const foe = world.spawn("f", "lame", 1, 0, -2, 0);
-    world.cast(gardien, "sacrificeLink", first);
-    gardien.cooldowns.clear();
-    world.cast(gardien, "sacrificeLink", second);
-    assert.ok(!first.has("sacrificeLink"));
-    assert.ok(second.has("sacrificeLink"));
-    gardien.state.hp = 1;
-    foe.swingTimer = 0;
-    world.combat.setTarget(foe.id, gardien.id);
-    world.combat.toggleAttack(foe.id);
-    world.run(0.1);
-    assert.ok(!gardien.alive);
-    assert.ok(!second.has("sacrificeLink"));
   });
 });
 

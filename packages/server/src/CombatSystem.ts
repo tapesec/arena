@@ -114,7 +114,7 @@ export interface IceWall {
 const IMMUNITY_EFFECTS: Record<CrowdControl, EffectKind> = { mez: "immuneMez", stun: "immuneStun", root: "immuneRoot" };
 
 // Effets posés par un joueur sur d'autres, qui disparaissent à sa mort ou à son départ.
-const LINKED_EFFECTS: EffectKind[] = ["buffHp", "buffStrength", "buffDexterity", "intercept", "taunted", "sacrificeLink"];
+const LINKED_EFFECTS: EffectKind[] = ["buffHp", "buffStrength", "buffDexterity", "intercept", "taunted"];
 // A wall may be raised this much further than its reach (m): the player aims from where its own screen shows it, a
 // little ahead of the server.
 const AIM_SLACK = 1;
@@ -1271,15 +1271,6 @@ export class CombatSystem {
         this.leaveWalls(caster);
         break;
       }
-      case "sacrifice":
-        // One link per Guardian: linking another ally frees the first.
-        for (const p of this.players.values()) {
-          const link = p.getEffect("sacrificeLink");
-          if (link?.sourceId === caster.id && p !== target) removeEffect(p, link);
-        }
-        addEffect(target, "sacrificeLink", effect.duration, caster.id, { value: effect.share });
-        this.emit({ kind: "buff", sourceId: caster.id, targetId: target.id, abilityId: ability.id, detail: "sacrificeLink" });
-        break;
       case "disarm": {
         // value: how far the weapons fly, for the clients that draw them.
         addEffect(target, "disarmed", effect.duration, caster.id, { value: effect.distance });
@@ -1313,9 +1304,7 @@ export class CombatSystem {
     abilityId: string,
     // melee : coup de mêlée (critique, évitement, Brise armure) ; avoidanceDone : évitement et interception déjà
     // tranchés (attaque spéciale, Charge) ; dot : tic d'un effet sur la durée.
-    // shared: the part of a hit a Guardian takes through its Sacrifice Link: already computed, it is neither
-    // increased, avoided, intercepted nor shared again, and does not interrupt.
-    { melee = false, avoidanceDone = false, dot = false, shared = false }: { melee?: boolean; avoidanceDone?: boolean; dot?: boolean; shared?: boolean } = {},
+    { melee = false, avoidanceDone = false, dot = false }: { melee?: boolean; avoidanceDone?: boolean; dot?: boolean } = {},
   ) {
     if (!target.alive) return;
     // Lame en nuée : ni coup, ni trait, ni tic ne porte.
@@ -1324,13 +1313,12 @@ export class CombatSystem {
     target.lastEngagedAt = this.time;
 
     // Interception : le Gardien prend le coup s'il est assez proche (une attaque spéciale l'a déjà tranchée).
-    if (!dot && !avoidanceDone && !shared) target = this.redirectToInterceptor(source, target, abilityId);
+    if (!dot && !avoidanceDone) target = this.redirectToInterceptor(source, target, abilityId);
     // Le Gardien qui intercepte peut être, lui, hors d'atteinte.
     if (untouchable(source, target)) return;
 
     const plain = amount;
-    if (shared) melee = false;
-    else amount = this.increasedDamage(source, target, amount, melee);
+    amount = this.increasedDamage(source, target, amount, melee);
     let crit = false;
     if (melee) {
       target.lastMeleeHitAt = this.time;
@@ -1338,21 +1326,12 @@ export class CombatSystem {
       if (!avoidanceDone && this.avoidMelee(source, target, abilityId, plain)) return;
       crit = source.has("rage") || this.random() < CRIT_CHANCE;
       if (crit) amount *= CRIT_MULTIPLIER;
-    } else if (!shared && source.has("arcanePower")) {
+    } else if (source.has("arcanePower")) {
       // Puissance arcanique : tous les sorts de dégâts sont critiques, tics de la Brûlure compris.
       crit = true;
       amount *= CRIT_MULTIPLIER;
     }
     amount = Math.round(amount);
-
-    // Sacrifice Link: the Guardian who cast it takes its share of the hit in the target's place.
-    const link = shared ? undefined : target.getEffect("sacrificeLink");
-    const guardian = link ? this.players.get(link.sourceId) : undefined;
-    if (link && guardian?.alive && guardian !== target && !untouchable(source, guardian)) {
-      const share = Math.round(amount * link.value);
-      amount -= share;
-      if (share > 0) this.dealDamage(source, guardian, share, abilityId, { dot, shared: true });
-    }
 
     // Divine Shield: it takes the damage first, until it is used up. A hit it takes whole does nothing else.
     const shield = target.getEffect("divineShield");
@@ -1364,7 +1343,7 @@ export class CombatSystem {
       const broken = shield.value <= 0;
       if (broken) removeEffect(target, shield);
       // detail: the shield holds ("shield") or has just been used up ("shieldBroken").
-      this.emit({ kind: "absorbed", sourceId: source.id, targetId: target.id, abilityId, amount: absorbed, detail: broken ? "shieldBroken" : "shield", ...((dot || shared) && { dot: true }) });
+      this.emit({ kind: "absorbed", sourceId: source.id, targetId: target.id, abilityId, amount: absorbed, detail: broken ? "shieldBroken" : "shield", ...(dot && { dot: true }) });
       if (amount <= 0) return;
     }
 
@@ -1378,7 +1357,7 @@ export class CombatSystem {
     if (enemy) credited.stats.damage += hpBefore - state.hp;
     target.stats.damageTaken += hpBefore - state.hp;
     if (killed && enemy) credited.stats.kills++;
-    this.emit({ kind: "damage", sourceId: source.id, targetId: target.id, abilityId, amount, crit, killed, ...((dot || shared) && { dot: true }), ...(melee && { melee }) });
+    this.emit({ kind: "damage", sourceId: source.id, targetId: target.id, abilityId, amount, crit, killed, ...(dot && { dot: true }), ...(melee && { melee }) });
 
     // Blood Moon: half of what she really takes comes back to her.
     if (source !== target && source.alive && source.has("bloodMoon") && source.state.hp < source.state.maxHp && hpBefore > state.hp) {
@@ -1401,8 +1380,8 @@ export class CombatSystem {
       this.out.broadcast("kill", kill);
       return;
     }
-    // A hit sets the cast back (except under Concentration, from a dot, or shared), and breaks mez and root.
-    if (state.castAbility && !target.castProtected && !dot && !shared) this.pushBack(target);
+    // A hit sets the cast back (except under Concentration, or from a dot), and breaks mez and root.
+    if (state.castAbility && !target.castProtected && !dot) this.pushBack(target);
     for (const kind of ["mez", "root"] as const) {
       const control = target.getEffect(kind);
       if (control) removeEffect(target, control);

@@ -5,7 +5,7 @@
 
 ## Prochain chantier : bon moment, choix des compétences, nouvelles classes (plan du 2026-12-29)
 
-Conçu avec le concepteur, **rien n'est codé** ; documents sur la branche `classes-plan`. À lire dans `gdd-3v3.md`, section 2 : « Le bon moment », « Choisir ses
+Conçu avec le concepteur, **rien de nouveau n'est codé** ; branche `classes-plan` (documents, et le retrait de Lien de sacrifice, Aveuglement et Mot de repos). À lire dans `gdd-3v3.md`, section 2 : « Le bon moment », « Choisir ses
 compétences » (avec les 20 nouvelles) et « Quatre nouveaux personnages ». Peuples et armes : `direction-artistique.md`, « Quatre personnages à venir ». Tous les
 chiffres sont provisoires ; ce qui est marqué « proposé » n'a pas été tranché. Lire aussi « Précisions tranchées avec le concepteur » (même section). Méthode : `recette-classes.md`.
 
@@ -47,7 +47,7 @@ Quand un retour est en ligne dans le jeu : `retours.py done "<titre>" "<réponse
 - **Assets** : CDN de production à jour (2026-12-28, 293 fichiers) ; bucket de développement à jour (2026-12-28).
 - Serveurs de dev : `npm run dev:server` (2567) et `npm run dev:client` (5173). Labo des sorts :
   `http://localhost:5173/animation-lab.html`.
-- Tests : serveur 251, client 158, shared 31 (`npm test -w packages/<paquet>`).
+- Tests : serveur 297, client 164, shared 33 (`npm test -w packages/<paquet>`).
 - Calibrage des bots du 3v3 : `npx tsx scripts/calibrate-skirmish-bots.mts <niveau> [matchs] [niveau adverse]`
   (20 matchs au moins par mesure, sinon c'est surtout du hasard). Équilibre entre deux compositions :
   `npx tsx scripts/balance-skirmish-teams.mts <aube> <crépuscule> [matchs] [chiffres à essayer]`. Filmer une compétence dans un vrai

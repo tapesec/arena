@@ -104,8 +104,6 @@ export const STATUS_CODE: Record<
   // La provocation est marquée par « !!! » pendant ses premières secondes.
   taunted: { particles: [], overlays: [{ id: "tauntMarks", height: INDICATOR_HEIGHT }], extras: [] },
   nearSight: { particles: [], extras: ["deux yeux fermés au-dessus de la tête (affichage du code)"] },
-  // Sacrifice link: drawn between two characters (see sacrificeLinkFx.ts), so not an effect to place on one.
-  sacrificeLink: { particles: [], extras: ["arc de sang en pointillé jusqu'au Gardien, deux gouttes et une flèche à double sens au sommet, pendant 2 s"] },
   // Ice shackles round the ankles, drawn by the code (see updateRoot in statusFx.ts).
   root: { particles: [], extras: ["entraves de glace aux chevilles : se referment, se fissurent la dernière seconde et demie, éclatent en givre à la libération"] },
   burning: {

@@ -43,7 +43,6 @@ export const ABILITY_FX: Record<string, AbilityFx> = {
   chainPull: { color: PHYSICAL, shape: "projectile" },
   protectiveLeap: { color: HOLY, shape: "pulse" },
   spellReflect: { color: ARCANE, shape: "pulse" },
-  sacrificeLink: { color: RAGE, shape: "pulse" },
   riposte: { color: PHYSICAL, shape: "melee" },
   weaponThrow: { color: PHYSICAL, shape: "projectile" },
   // Arcaniste
@@ -69,8 +68,6 @@ export const ABILITY_FX: Record<string, AbilityFx> = {
   smite: { color: HOLY, shape: "pulse" },
   divineShield: { color: HOLY, shape: "pulse" },
   lightPillar: { color: HOLY, shape: "pulse", area: true },
-  blind: { color: HOLY, shape: "projectile" },
-  wordOfRest: { color: HOLY, shape: "projectile" },
   holyShockwave: { color: HOLY, shape: "pulse", area: true },
   faithCall: { color: HOLY, shape: "pulse" },
   lightStep: { color: HOLY, shape: "pulse" },

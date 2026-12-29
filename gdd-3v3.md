@@ -542,7 +542,8 @@ sur le serveur, à ajuster.
   les incantations sont coupées. Proposé : tout coup ennemi compte, même d'un joueur qui n'est pas pris.
 - *Faille* : reprendre l'ancien Mur de glace, qui partait des pieds droit devant (avant la PR #111). Proposé : elle ne blesse pas et arrête aussi les alliés.
 - *Crapaud* : saignements, Flétrissure et Élémentaires le libèrent ; les bots doivent éviter de le frapper.
-- *Contre-jour* : la cible peut bouger. Partir de `pacify` (Mot de repos : ni attaque ni sort, incantation coupée), pas de l'Aveuglement, dont Coup de soleil se sert aussi.
+- *Contre-jour* : la cible peut bouger. Partir de l'effet `pacify`, gardé dans le code pour cela (ni attaque ni sort, incantation
+  coupée), pas de `blind`, dont Coup de soleil se sert.
 - *Bulle* : remplace l'ancienne (`bubble` : prochain coup de mêlée seulement, 2 s d'incantation).
 - *Colonne de lumière* : garde son incantation d'1 s.
 - *Ombrelle plantée* : protège les alliés dedans, seulement de ce qui vient du dehors ; un ennemi qui entre peut y tirer. Proposé : ni les éclairs du Châtiment ni les zones ne sont arrêtés.
@@ -593,7 +594,7 @@ Elles priment sur ce qui est marqué « proposé » plus haut.
 - **Nuée** : compte comme évité un projectile en vol, une Charge en cours, ou une incantation qui la visait et qui **se termine** pendant la Nuée.
 - **Contrôles nouveaux** (Idole, Effroi, Contre-jour, désarmement) : un compteur de contrôles répétés chacun. Le Crapaud partage celui du mez.
 - **Bulle et Bouclier divin** ne se cumulent pas : le plus gros des deux reste.
-- **Lien de sacrifice, Aveuglement et Mot de repos** : abandonnés.
+- **Lien de sacrifice, Aveuglement et Mot de repos** : abandonnés, retirés du code le 2026-12-29.
 - **Bots** : plusieurs barres préparées par classe, et ils savent jouer chaque compétence selon la barre qu'ils ont.
 - **Passage** pendant une Charge : le chargeur finit au miroir, qui éclate sur lui.
 - **Contrat** posé avant la fin du précédent : le premier tombe aussitôt, avec les dégâts déjà comptés.
@@ -615,13 +616,13 @@ suivants. Une seule touche garde les deux usages, comme le Tab de WoW.
 Écarté : **changer de cible automatiquement en lançant une compétence** alors qu'une cible ennemie est choisie. Le jeu
 frapperait un ennemi que le joueur n'a pas voulu, un ennemi sous Mez par exemple, dont il casserait le contrôle.
 
-## Catalogue du Gardien : sept compétences à débloquer (2026-12-16, règles écrites le 2026-12-17)
+## Catalogue du Gardien : six compétences à débloquer (2026-12-16, règles écrites le 2026-12-17)
 
 > Règles telles qu'elles sont **codées**. Ce qui entre au catalogue, et avec quels chiffres, est décidé dans « Nouvelles compétences des classes
 > actuelles » (2026-12-29), qui prime.
 
 Le Gardien est un tank qui défend, mais qui peut aussi se projeter pour étourdir et faire des dégâts, et projeter les
-autres. Sa Charge le fait déjà ; sept compétences s'ajoutent à son catalogue. Leurs **règles sont écrites sur le
+autres. Sa Charge le fait déjà ; six compétences s'ajoutent à son catalogue. Leurs **règles sont écrites sur le
 serveur** (`packages/server/src/CombatSystem.ts`, tests dans `CombatSystem.test.ts`) et la page de réglage les liste,
 mais elles ne sont **pas encore sur la barre du Gardien** : elles restent « à débloquer » (`unlockable`), en attendant
 que le joueur puisse en choisir certaines. Toutes les valeurs sont provisoires.
@@ -632,7 +633,6 @@ que le joueur puisse en choisir certaines. Toutes les valeurs sont provisoires.
 | **Chaîne** (`chainPull`) | Lance un grappin au bout d'une chaîne sur un ennemi entre 6 et 20 m (0,3 s de vol) et le ramène en 3 à-coups (0,9 s) jusqu'à 2 m du Gardien. | 30 s | chaîne et crochet | `Spell_Simple_Shoot` (bras projeté en avant) |
 | **Bond protecteur** (`protectiveLeap`) | Saute vers un allié (20 m, en cloche : 2,5 m de haut, 0,7 s) et atterrit à 1,5 m de lui, face à lui. Pendant 5 s, un cône devant le Gardien (90°, 5 m, il tourne avec lui) : tout coup au corps à corps porté à un allié dont le corps est dans le cône, même en partie, est bloqué. | 15 s | saut | `Sword_Dash` (ruée en avant), accéléré |
 | **Renvoi de sort** (`spellReflect`) | 5 s : tout sort qui vise le Gardien repart sur son lanceur, dégâts et effets négatifs compris (stun, mez, ralentissement, poison…). | 30 s | bouclier et éclairs | `Sword_Block` (parade) |
-| **Lien de sacrifice** (`sacrificeLink`) | 8 s : le Gardien subit 30 % des dégâts d'un allié (20 m) à sa place. | 30 s | cœur enchaîné | `Mixamo_Cast_1H` (bras levé puis tendu) |
 | **Riposte** (`riposte`) | Après un blocage : 120 dégâts et désarme. Les armes de la cible sont éjectées de ses mains et retombent 3 m derrière elle : ni coup d'arme ni technique tant qu'elle n'a pas marché dessus (à 1 m), sinon elles lui reviennent seules au bout de 5 s. Technique de mêlée. | 5 s | épée brisée | `Sword_UpperCut` (coup de bas en haut) |
 | **Lancer d'arme** (`weaponThrow`) | 20 m, instantané : 200 dégâts et snare 4 s. L'arme du Gardien vole en tournoyant puis revient dans sa main. | 12 s | épée qui tournoie | `OverhandThrow` (lancer par-dessus l'épaule) |
 
@@ -654,20 +654,17 @@ que le joueur puisse en choisir certaines. Toutes les valeurs sont provisoires.
     technique de mêlée, ni Lancer d'arme ; les sorts restent possibles.
   - *Renvoi de sort* : tous les sorts magiques à cible unique pendant 5 s (pas les zones, pas les techniques
     physiques) ; le sort renvoyé frappe son lanceur avec le Gardien pour auteur.
-  - *Lien de sacrifice* : la part du Gardien (30 %) est prise sur les dégâts finaux, tics compris ; elle n'est ni
-    esquivée ni bloquée, ne l'interrompt pas, et peut le tuer. Un seul allié lié à la fois ; le lien tombe si le
-    Gardien meurt.
   - *Lancer d'arme* : coût et recharge pris tout de suite, dégâts et snare à la fin du geste (1,33 s, `release`) ; rien
     si le Gardien meurt entre-temps. Le Gardien peut bouger pendant le geste, et la portée n'est pas revérifiée.
 - **Avant qu'elles deviennent jouables** : reconstruire les bibliothèques d'animations
   (`node scripts/build-assets.mjs --animations`, quatre animations ajoutées à la liste) et publier les assets.
 
-## Catalogue du Prêtre : huit compétences (2026-12-17, règles écrites le 2026-12-18)
+## Catalogue du Prêtre : six compétences (2026-12-17, règles écrites le 2026-12-18)
 
 > Règles telles qu'elles sont **codées**. Ce qui entre au catalogue, et avec quels chiffres, est décidé dans « Nouvelles compétences des classes
 > actuelles » (2026-12-29), qui prime.
 
-Le Prêtre ne faisait que soigner, buffer et relever, presque toujours à l'arrêt. Huit compétences s'ajoutent à son
+Le Prêtre ne faisait que soigner, buffer et relever, presque toujours à l'arrêt. Six compétences s'ajoutent à son
 catalogue pour lui donner des dégâts, du contrôle et du mouvement. Leurs **règles sont écrites sur le serveur** (tests
 dans `CombatSystem.test.ts`) et la page de réglage les liste avec textes, geste et effets de départ. **Châtiment, Pas
 de lumière et Onde de choc sacrée sont sur la barre du 3v3** (section 1) ; les autres restent « à débloquer »
@@ -678,8 +675,6 @@ de lumière et Onde de choc sacrée sont sur la barre du 3v3** (section 1) ; les
 | **Châtiment** (`smite`) | 2 s d'incantation, 25 m : trois éclairs tombent du ciel sur la cible, 120 dégâts chacun (un toutes les 0,3 s). Le prochain sort à incantation lancé dans les 5 s est instantané. | 6 s | `Mixamo_Cast_1H` |
 | **Bouclier divin** (`divineShield`) | Instantané, sur un allié : absorbe 500 points de dégâts, 10 s au plus. | 20 s | `Mixamo_Cast_1H` |
 | **Colonne de lumière** (`lightPillar`) | Incantation de 1 s : marque le sol sous un ennemi (25 m) ; 1,2 s plus tard la colonne éclate sur 4 m : 250 dégâts, ennemis projetés en l'air 0,8 s. On peut en sortir. | 15 s | `Spell_Double_Enter` puis `Spell_Double_Exit` |
-| **Aveuglement** (`blind`) | Instantané, 20 m : la cible rate ses coups d'arme et ses traits pendant 3 s. | 20 s | `Spell_Simple_Shoot` |
-| **Mot de repos** (`wordOfRest`) | 1 s d'incantation, 20 m : pacifie 4 s (déplacement possible, ni attaque ni sort) ; les dégâts ne le réveillent pas. | 25 s | `Mixamo_Cast_1H` |
 | **Onde de choc sacrée** (`holyShockwave`) | Instantanée : repousse de 12 m (6 m avant le 2026-12-20) les ennemis à 5 m autour du Prêtre, interrompt. | 15 s | `Mixamo_2H_Cast_01` |
 | **Appel de la foi** (`faithCall`) | Incantation de 1,2 s : attire un allié (20 m) en cloche jusqu'à 2 m du Prêtre. | 30 s | `Mixamo_Cast_1H` |
 | **Pas de lumière** (`lightStep`) | Instantané : téléportation de 8 m dans la direction du déplacement ; un halo reste 3 s au départ et rend 50 points de vie par seconde aux alliés à 5 m (150 en tout). | 15 s | `Jump_Start` puis `Jump_Land` |
@@ -687,18 +682,15 @@ de lumière et Onde de choc sacrée sont sur la barre du 3v3** (section 1) ; les
 - **Écartée le 2026-12-17** : la Marque du jugement (les coups des alliés sur la cible marquée les soignent),
   remplacée par le Bouclier divin.
 - **Le jeu n'a pas de ciblage au sol** : la Colonne de lumière se pose là où se tient l'ennemi ciblé au lancer.
-- **Icônes** (game-icons.net, voir `icons/SOURCES.txt`) : symbole sacré, bouclier à échos, rayons de soleil, bandeau
-  sur les yeux, colombe, explosion de rayons, main qui tire, téléportation.
+- **Icônes** (game-icons.net, voir `icons/SOURCES.txt`) : symbole sacré, bouclier à échos, rayons de soleil,
+  explosion de rayons, main qui tire, téléportation.
 - **Règles écrites sur le serveur (2026-12-18)**, avec ces choix à confirmer :
   - *Châtiment* (revu le 2026-12-18) : la Ferveur rend instantané le prochain sort à incantation, quel qu'il soit
     (soins, buffs, résurrections, Intervention divine, un autre Châtiment), même en mouvement.
   - *Bouclier divin* : absorbe tous les dégâts (coups, sorts, tics) jusqu'à 500 ; un coup entièrement absorbé
-    n'interrompt pas et ne réveille pas. La part prise par un Lien de sacrifice passe avant le bouclier.
+    n'interrompt pas et ne réveille pas.
   - *Colonne de lumière* : frappe les ennemis encore dans la zone à l'éclatement ; elle éclate même si le Prêtre est mort
     entre-temps. La projection en l'air empêche d'agir 0,8 s et interrompt.
-  - *Aveuglement* : tous les coups de mêlée ratent (coups d'arme et techniques, effets compris) ; les sorts passent.
-  - *Aveuglement et Mot de repos* sont des contrôles magiques : le Cri de ralliement en protège ;
-    pas d'immunité après coup pour l'instant.
   - *Appel de la foi* : l'allié ne peut rien faire pendant le vol (0,7 s) et son incantation est coupée.
   - *Pas de lumière* : refusé sous root ; un mur arrête la téléportation ; le halo soigne aussi le Prêtre.
 
