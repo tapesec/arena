@@ -351,7 +351,7 @@ classes) : section 2, « Le bon moment ». Règle dans la fiche de la compétenc
   de choc réussie, les sorts devenus instantanés s'illuminent aussi. L'Estoc garde son propre signe : l'Éclat gagné. Un élémentaire évité saigne, sans signal.
 - **La commentatrice et la foule** (2026-12-29) : une voix d'annonceuse (Cora, ElevenLabs, ton admiratif et sûr, un peu de graves et l'écho de l'arène) dit
   le mot, toujours en anglais, à la place des deux notes du début ; seul celui qui réussit l'entend. Toute l'arène entend un « whoa ! » bref du public (trois prises, au
-  plus un toutes les 4 s, jamais dans les 6 s qui suivent la clameur d'une mort, qui le coupe). La foule baisse de moitié pendant que la voix parle, sauf si quelqu'un meurt. Code : `game/announcer.ts`, `ambienceAudio.ts`.
+  plus un toutes les 4 s, jamais dans les 6 s qui suivent la clameur d'une mort, qui le coupe). La foule ne baisse pas quand la voix parle (essayé, retiré). Code : `game/announcer.ts`, `ambienceAudio.ts`.
 - **Charge** : 0,4 s de piétinement sur place (course sur place, sable projeté en arrière), 0,2 s d'accélération, puis 40 m/s : 0,75 s à 10 m, 1 s à 20 m,
   1,2 s à 30 m. Un Mur de glace l'arrête dès qu'elle le touche (elle glissait le long avant).
 - **Boule de feu et boules des élémentaires** : leur effet vient à l'arrivée, à 30 m/s comme le trait de base (`bolt` dans la fiche). Perdues si le lanceur meurt,

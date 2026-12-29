@@ -23,9 +23,6 @@ const GASP_DELAY = 0.3;
 // Shortest time between two of them (s), and after a roar: the crowd is busy with the death (its applause included).
 const GASP_GAP = 4;
 const GASP_AFTER_CHEER = 6;
-// While the announcer speaks (s), the whole crowd lowers to this share of its volume.
-const DUCK = 0.5;
-const DUCK_TIME = 1.2;
 // Portée du brasero (m) : plein à côté, muet au-delà.
 const BRAZIER_RANGE = 12;
 // Fondu des volumes (s).
@@ -60,8 +57,6 @@ export class AmbienceAudio {
   private lastGasp = -Infinity;
   private lastTake = -1;
   private gasping: { source: AudioBufferSourceNode; gain: GainNode } | null = null;
-  // The crowd goes through here, lowered while the announcer speaks.
-  private readonly crowdDuck: GainNode;
   private applause: { source: AudioBufferSourceNode; gain: GainNode } | null = null;
 
   constructor(output: { context: AudioContext; node: AudioNode }) {
@@ -69,11 +64,9 @@ export class AmbienceAudio {
     this.out = this.context.createGain();
     this.out.gain.value = 0;
     this.out.connect(output.node);
-    this.crowdDuck = this.context.createGain();
-    this.crowdDuck.connect(this.out);
     for (const group of ["brazier", "crowd"] as const) {
       const gain = this.context.createGain();
-      gain.connect(group === "crowd" ? this.crowdDuck : this.out);
+      gain.connect(this.out);
       this.groups.set(group, gain);
     }
     // Entrée en fondu.
@@ -140,9 +133,6 @@ export class AmbienceAudio {
     if (at - this.lastCheer < CHEER_GAP) return;
     this.lastCheer = at;
     this.hush();
-    // A death counts more than the announcer's word: the crowd is back at full volume at once.
-    this.crowdDuck.gain.cancelScheduledValues(at);
-    this.crowdDuck.gain.setTargetAtTime(1, at, 0.05);
     void this.load(CHEER_FILE).then((buffer) => this.shout(buffer, CHEER, at));
     // The applause comes in as the roar dies down; a new roar cuts the applause of the one before.
     const roar = this.lastCheer;
@@ -151,17 +141,10 @@ export class AmbienceAudio {
     });
   }
 
-  // An ability used at the right moment: a short "whoa!", never the same take twice in a row. voiced: the announcer
-  // speaks at the same time.
-  gasp(voiced: boolean) {
+  // An ability used at the right moment: a short "whoa!", never the same take twice in a row.
+  gasp() {
     if (this.stopped) return;
     const now = this.context.currentTime;
-    if (voiced) {
-      const duck = this.crowdDuck.gain;
-      duck.cancelScheduledValues(now);
-      duck.setTargetAtTime(DUCK, now, 0.05);
-      duck.setTargetAtTime(1, now + DUCK_TIME, 0.25);
-    }
     if (now - this.lastGasp < GASP_GAP || now - this.lastCheer < GASP_AFTER_CHEER) return;
     this.lastGasp = now;
     let take = Math.floor(Math.random() * GASP_FILES.length);

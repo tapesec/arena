@@ -1009,9 +1009,11 @@ export class Game {
       // An ability used at the right moment. By oneself: its slot lights up, with a word on the portrait that the announcer
       // says. By anyone: the whole arena saw it, the crowd reacts.
       if (event.kind === "wellTimed") {
-        const mine = event.sourceId === this.room.sessionId;
-        if (mine) useHudStore.getState().showWellTimed(event.abilityId);
-        this.mapStage?.crowdGasp(mine && announceWellTimed(event.abilityId));
+        if (event.sourceId === this.room.sessionId) {
+          useHudStore.getState().showWellTimed(event.abilityId);
+          announceWellTimed(event.abilityId);
+        }
+        this.mapStage?.crowdGasp();
       }
       if (event.kind === "resurrect") {
         const target = this.players.get(event.targetId);

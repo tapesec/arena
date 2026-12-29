@@ -15,11 +15,9 @@ let lastWord = -Infinity;
 // The recipe of the word for an ability used at the right moment (no `timely` field: the dodge of the Bat Swarm).
 export const wordFor = (abilityId: string) => WORDS[getAbility(abilityId)?.timely?.against ?? "dodge"];
 
-// Returns whether she speaks.
-export function announceWellTimed(abilityId: string): boolean {
+export function announceWellTimed(abilityId: string) {
   const now = performance.now() / 1000;
-  if (now - lastWord < GAP) return false;
+  if (now - lastWord < GAP) return;
   lastWord = now;
   void audio.playTrack(wordFor(abilityId), { volume: VOLUME, priority: true });
-  return true;
 }

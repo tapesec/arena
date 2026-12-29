@@ -1867,9 +1867,9 @@ export class MapStage {
     this.spectators?.cheer(camp);
   }
 
-  // An ability used at the right moment: a short "whoa!". voiced: the announcer speaks to this player (the crowd lowers).
-  crowdGasp(voiced: boolean) {
-    this.ambienceAudio?.gasp(voiced);
+  // An ability used at the right moment: a short "whoa!".
+  crowdGasp() {
+    this.ambienceAudio?.gasp();
   }
 
   // Ce que le personnage entend : le brasero le plus proche et son côté vu de la caméra.
