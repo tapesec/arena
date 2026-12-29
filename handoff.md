@@ -14,8 +14,7 @@ chiffres sont provisoires ; ce qui est marqué « proposé » n'a pas été tran
    foule, le vol de la Boule de feu. À faire au lot 2 : `bolt` pour le Trait de givre.
    **Noms, deux commentateurs et ouverture du match** : construits le 2026-12-29 sur la même branche, **à essayer par le concepteur** (`gdd-3v3.md` : « Noms des personnages »,
    « Les deux commentateurs », « Déroulé »). À juger : la classe en petit (gardée ou retirée), le volume des voix contre la foule, la longueur de l'ouverture (17 s), la fréquence des grands moments.
-   **Avant de fusionner** : publier les sons (`npm run deploy-assets`, avec l'accord du concepteur) et commiter le manifeste ; sinon les voix sont muettes en ligne. D'ici là, **le test « Manifeste des assets » échoue exprès**
-   (203 voix dans `public/voices`, 3 « whoa » dans `public/ambience`). Sources des voix : `assets-source/voices/` (à envoyer avec `npm run assets:push`), converties par
+   Voix et réactions du public publiées sur le CDN le 2026-12-29. Sources des voix : `assets-source/voices/` (à envoyer avec `npm run assets:push`), converties par
    `scripts/build-voices.mjs`. Prises et essais : `~/devProject/voix-commentatrice/` (accueil de secours : `serie-complete-2026-12-29/accueil/Tyler-accueil-B.mp3`).
    **Pour enregistrer d'autres phrases** : ElevenLabs, modèle `eleven_v4`, voix Cora `u2wkVgwUc370otuP3Znh` et Tyler `GyIXYY876myKNtA1j8NI`, flow `J3qZ73R7VEAILX5ETtwm`. **Même traitement pour les deux**,
    demandé par le concepteur : gain à -16 dB, graves +3 dB à 180 Hz, `aecho=0.9:0.5:70|150|260:0.22|0.14|0.08`, +7 dB, limiteur 0,89. Tyler ne doit imiter ni une personne réelle ni sa phrase déposée.
@@ -41,9 +40,9 @@ chiffres sont provisoires ; ce qui est marqué « proposé » n'a pas été tran
      le début exact (le film est calé dessus), puis une suite de 130 s qui boucle seule (68 à 198 s) ; salon : 165 s, boucle de 28 à 165 s. Le point de reprise est
      `loopStart` dans `public/music/index.json`. Refaites par `node scripts/build-sounds.mjs --music` (sources dans `assets-source/music`, à envoyer par `npm run assets:push`).
    - Bruits des combats au premier passage du film seulement (`voices/home/fights.m4a`) ; ensuite, la musique seule.
-   **Validé par le concepteur le 2026-12-29** (« tout est parfait ») : film, bruits, musiques longues. **Reste avant la mise en ligne** : accord d'Anthropic pour le logo
-   Claude (ou version sans logos), logo Tripo à comparer à l'officiel, publication des fichiers sur le CDN avec son accord (`npm run deploy-assets`, puis commiter
-   le manifeste ; sans lui la compilation publiée n'a ni film, ni voix, ni musiques). Fait : crédits à jour, film en AV1 (`film-av1.mp4`, 9,8 Mo, même qualité mesurée) avec le H.264 en secours. Le combat garde son extrait de 44 s.
+   **Validé par le concepteur le 2026-12-29** (« tout est parfait ») : film, bruits, musiques longues. **Fichiers publiés sur le CDN et accord d'Anthropic pour le logo Claude
+   obtenu (dit par le concepteur) le 2026-12-29** ; logo Tripo accepté tel quel. Film en AV1 (`film-av1.mp4`, 9,8 Mo), H.264 en secours. **Reste** : le concepteur essaie sur son téléphone une fois
+   en ligne ; sources des musiques et des voix à sauvegarder (`npm run assets:push`). Le combat garde son extrait de 44 s.
    **Ensuite** (proposé, pas tranché) : une jauge d'excitation de la foule (fond qui enfle, clameurs plus ou moins fortes, explosion à la fin d'une manche).
 2. **Nouvelles compétences des classes actuelles**, avec le choix de la barre en salle d'attente : quatre compétences libres (décidé). Liste des
    20 compétences validée, chiffres provisoires (`gdd-3v3.md`, section 2). Maquette avant le code. Demandé par les joueurs (« New abilities before new characters »).
