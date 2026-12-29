@@ -7,7 +7,7 @@
 
 Conçu avec le concepteur, **rien n'est codé** ; documents sur la branche `classes-plan`. À lire dans `gdd-3v3.md`, section 2 : « Le bon moment », « Choisir ses
 compétences » (avec les 20 nouvelles) et « Quatre nouveaux personnages ». Peuples et armes : `direction-artistique.md`, « Quatre personnages à venir ». Tous les
-chiffres sont provisoires ; ce qui est marqué « proposé » n'a pas été tranché. **Commencer par les questions du lot** dans le tableau « À trancher avec le concepteur avant de coder » (même section). Méthode : `recette-classes.md`.
+chiffres sont provisoires ; ce qui est marqué « proposé » n'a pas été tranché. Lire aussi « Précisions tranchées avec le concepteur » (même section). Méthode : `recette-classes.md`.
 
 1. **Le bon moment** sur les classes actuelles, avec la Charge à élan et la Boule de feu qui fait effet à l'arrivée. Validé : commencer par là. Mesurer
    l'équilibre entre bots avant et après.

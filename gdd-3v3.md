@@ -461,7 +461,7 @@ l'équilibrage et les recharges. Tous les ralentissements sont de 40 %.
 | **Passage** | Échange sa place avec un miroir | Refusé sans miroir | 10 s |
 | **Plein midi** | Ses miroirs éclatent : 150 dégâts à 4 m de chacun, et ralentissement 3 s | Refusé sans miroir. Les dégâts des deux miroirs se cumulent, pas le ralentissement | 15 s |
 
-**Le Nightrunner** : « il choisit sa proie, puis l'abat à bout portant ». 1 150 PV ; coup de pistolet, 40 dégâts à 15 m toutes les 2 s.
+**Le Nightrunner** : « il choisit sa proie, puis l'abat à bout portant ». 1 150 PV ; pistolet-arbalète, 40 dégâts à 15 m toutes les 2 s.
 
 | Compétence | Effet | Règles | Recharge |
 |---|---|---|---|
@@ -483,7 +483,7 @@ l'équilibrage et les recharges. Tous les ralentissements sont de 40 %.
 
 | Compétence | Effet | Règles | Recharge |
 |---|---|---|---|
-| **Filet** | Deux squelettes avancent vers la cible, un filet tendu entre eux : il pousse les ennemis | 8 à 10 m de large, 4 s, 5 m/s. On ne peut pas frapper les squelettes : on contourne, on passe par-dessus (bond, téléportation), ou un Mur de glace ou un pilier l'arrête | 12 s |
+| **Filet** | Deux squelettes avancent vers la cible, un filet tendu entre eux : il pousse les ennemis | 8 m de large, 4 s, 5 m/s. On ne peut pas frapper les squelettes : on contourne, on passe par-dessus (bond, téléportation), ou un Mur de glace ou un pilier l'arrête | 12 s |
 | **Golem** | Fonce sur la cible, bloque le passage aux ennemis (pas aux alliés), 30 dégâts et ralentissement bref | 450 PV, un seul à la fois, jusqu'à sa mort ; peut être soigné. Cible morte : celle du Nécromancien, sinon l'ennemi le plus proche du Golem. Rappuyer l'envoie sur une autre cible, sans recharge | 15 s après sa mort |
 | **Flétrissure** | 240 dégâts magiques en 8 s | Instantanée, 25 m, une par cible ; relancée, elle repart de zéro | 2 s |
 | **Effroi** | La cible fuit 3 s sans contrôle | 1,5 s d'incantation, 20 m. Les dégâts ne le brisent pas. Suit la règle des contrôles répétés | 15 s |
@@ -586,20 +586,20 @@ sont aussi des compétences de réflexe, sans récompense en plus.
 - **Écarté** : des signes ajoutés à tous les gros coups ; l'effet d'un sort en préparation prévient déjà assez.
 - À mesurer entre bots avant et après : le Gardien et l'Arcaniste y perdent un peu.
 
-## À trancher avec le concepteur avant de coder (relecture du 2026-12-29)
+## Précisions tranchées avec le concepteur (2026-12-29)
 
-| Lot | Question | Proposition |
-|---|---|---|
-| 1 | Nuée : on ne peut déjà plus la viser, seul ce qui est parti avant peut l'atteindre. Que compte-t-on comme évité ? | **Accepté** : un projectile en vol, une Charge en cours, une incantation qui la visait. Doute du concepteur sur l'incantation (trop facile contre la Boule de feu, seul moyen contre le Crapaud) ; proposé : elle ne compte que si elle **se termine** pendant la Nuée |
-| 2 | Contrôles nouveaux (Idole, Effroi, Crapaud, Contre-jour, désarmement) : un compteur chacun ? | Oui, un par type ; le Crapaud partage celui du mez |
-| 2 | Bulle et Bouclier divin du Prêtre sur le même Arcaniste : cumul ? | Non, le plus gros reste |
-| 2 | Lien de sacrifice, Aveuglement, Mot de repos, codés : dans le choix ? | Non, en réserve |
-| 2 | Bots : les nouvelles compétences, ou les barres actuelles ? | Deux ou trois barres toutes faites par classe |
-| 3 | Passage : la Charge finit-elle au miroir ou suit-elle la Mirage ? | Au miroir, qui éclate sur le chargeur |
-| 3 | Contrat prolongé (9 s) plus long que sa recharge (8 s) : et si on en pose un autre ? | Le premier tombe aussitôt, avec ce qu'il a compté |
-| 3 | Attaque de base du Nightrunner : balle ou carreau ? | Carreau d'arbalète, qui vole comme un trait de base |
-| 4 | Dynamite : portée de pose, durée, début de la recharge ? | À ses pieds ou à 8 m au plus, 15 s puis perdue, recharge à l'explosion |
-| 4 | Filet : largeur, et contre un mur ou une Faille ? | 8 m ; il s'arrête et tombe |
+Elles priment sur ce qui est marqué « proposé » plus haut.
+
+- **Nuée** : compte comme évité un projectile en vol, une Charge en cours, ou une incantation qui la visait et qui **se termine** pendant la Nuée.
+- **Contrôles nouveaux** (Idole, Effroi, Contre-jour, désarmement) : un compteur de contrôles répétés chacun. Le Crapaud partage celui du mez.
+- **Bulle et Bouclier divin** ne se cumulent pas : le plus gros des deux reste.
+- **Lien de sacrifice, Aveuglement et Mot de repos** : abandonnés.
+- **Bots** : plusieurs barres préparées par classe, et ils savent jouer chaque compétence selon la barre qu'ils ont.
+- **Passage** pendant une Charge : le chargeur finit au miroir, qui éclate sur lui.
+- **Contrat** posé avant la fin du précédent : le premier tombe aussitôt, avec les dégâts déjà comptés.
+- **Attaque de base du Nightrunner** : un pistolet-arbalète ; le carreau vole comme un trait de base.
+- **Dynamite** : posée à 8 m au plus, perdue après 15 s sans explosion ; la recharge part à l'explosion.
+- **Filet** : 8 m de large ; contre un mur ou une Faille, il s'arrête et tombe.
 
 ## Ciblage (2026-12-16)
 
