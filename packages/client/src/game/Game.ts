@@ -1005,11 +1005,8 @@ export class Game {
         if (target) this.spellEffects.magicHit(event.abilityId, target.root);
         if (target) this.flashHit(event, target);
       }
-      // An ability used at the right moment: a star of light on whoever succeeded.
-      if (event.kind === "wellTimed") {
-        const source = this.players.get(event.sourceId);
-        if (source) this.spellEffects.wellTimed(source.root, source.camp);
-      }
+      // An ability used at the right moment, by oneself: its slot lights up, with a word on the portrait.
+      if (event.kind === "wellTimed" && event.sourceId === this.room.sessionId) useHudStore.getState().showWellTimed(event.abilityId);
       if (event.kind === "resurrect") {
         const target = this.players.get(event.targetId);
         if (target) this.spellEffects.revived(event.abilityId, target.root);

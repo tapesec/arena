@@ -232,7 +232,7 @@ const list: AbilityDef[] = [
   {
     id: "shieldBash",
     name: "Coup de bouclier",
-    description: "Stun 3 s. Si la cible incante quand le coup porte, la recharge est divisée par deux. Technique de mêlée : part aussitôt.",
+    description: "Stun 3 s. Si le coup interrompt une incantation, la recharge est divisée par deux. Technique de mêlée : part aussitôt.",
     castTime: 0,
     nature: "physical",
     range: MELEE_RANGE,

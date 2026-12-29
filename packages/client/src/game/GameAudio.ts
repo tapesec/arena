@@ -170,9 +170,8 @@ export class GameAudio {
         this.playCues([{ sound: "hitWood", rate: 1.35 }], position, outcomeDelay(event.abilityId));
         break;
       case "wellTimed":
-        // A clear note, for whoever succeeded; faint for the others.
+        // A clear note, only for whoever succeeded (like what the screen shows).
         if (event.sourceId === this.selfId) audio.play(ALERTS.wellTimed, { priority: true });
-        else if (source) this.playCues([{ sound: ALERTS.wellTimed, volume: 0.35 }], source.root.position);
         break;
       case "evaded":
         this.playAt(EVADE_SOUND, position);

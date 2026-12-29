@@ -352,11 +352,6 @@ export class SpellEffects {
     this.bolts.shoot(campPalette(classId, camp), hand, target);
   }
 
-  // An ability used at the right moment (gdd-3v3.md, "Le bon moment"): a star of its camp's light on whoever succeeded.
-  wellTimed(anchor: TransformNode, camp: number) {
-    this.bolts.burst(GUARD_PALETTES[camp] ?? GUARD_PALETTES[0], anchor.getAbsolutePosition().add(new Vector3(0, BODY_CENTER + 0.4, 0)), Vector3.Down(), 1.15, false);
-  }
-
   // Allié relevé par une résurrection de zone (Intervention divine) : la pluie d'étincelles et le rayon de lumière
   // tombent sur lui, pas sur le lanceur. Un impact réglé est joué par TargetVisuals.
   revived(abilityId: string, target: TransformNode, tunedImpact = tunedMoments(abilityId).impact) {

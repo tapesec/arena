@@ -1,6 +1,7 @@
 // Interface of the 3v3 fight, in the Éclipse style (mockup validated on 2026-12-27):
 // teammates at the top left, the opposing team at the top right, the score of the rounds in the middle, one's own portrait and the target's on both sides of
 // the bar. Everything is sized in --u (a pixel of the 1600 x 900 mockup, see eclipse.css), so it follows the screen.
+import { getAbility } from "@arena/shared";
 import { type ReactNode, useEffect } from "react";
 import { KillBoard } from "../../KillBoard";
 import { t } from "../../i18n";
@@ -131,6 +132,9 @@ function Fighters({ camp }: { camp: number }) {
 
 function Self({ self, camp }: { self: SelfFrame; camp: number }) {
   const actions = useHudStore((s) => s.actions);
+  const wellTimed = useHudStore((s) => s.wellTimed);
+  // What the ability broke (a cast, a Charge); the Bat Swarm dodges both.
+  const against = wellTimed && getAbility(wellTimed.abilityId)?.timely?.against;
   return (
     <Fighter
       className="ec-self"
@@ -138,7 +142,16 @@ function Self({ self, camp }: { self: SelfFrame; camp: number }) {
       life={self.hp <= 0 ? t("frame.dead") : formatNumber(self.hp)}
       title={`${self.name} (F1)`}
       onSelect={() => actions?.selectSelf()}
-      portrait={<Portrait classId={self.classId} camp={camp} hp={self.hp} maxHp={self.maxHp} tone="self" />}
+      portrait={
+        <span className="ec-self-portrait">
+          <Portrait classId={self.classId} camp={camp} hp={self.hp} maxHp={self.maxHp} tone="self" />
+          {wellTimed && (
+            <span key={wellTimed.seq} className={`ec-timely${against ? "" : " ec-timely-long"}`} role="status">
+              {t(`timely.${against ?? "dodge"}`)}
+            </span>
+          )}
+        </span>
+      }
       // One's own immunities are not shown.
       effects={<Effects effects={self.effects} immunities={false} />}
     />

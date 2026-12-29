@@ -149,6 +149,23 @@ describe("Shield Bash on an enemy that casts", () => {
     near(world.left(knight, "shieldBash"), 10, 1e-6);
     assert.equal(world.timed("shieldBash"), 0);
   });
+
+  it("gives nothing when the target is immune to stuns and goes on casting", () => {
+    const knight = world.spawn("g", "gardien", 0, 0, 0);
+    const mage = world.spawn("m", "arcaniste", 1, 0, 2, Math.PI);
+    // The third stun in a row leaves it immune.
+    for (let i = 0; i < 3; i++) {
+      world.use(knight, "shieldBash", mage);
+      knight.cooldowns.clear();
+      world.run(3.1);
+    }
+    world.use(mage, "firebolt", knight);
+    world.run(0.3);
+    world.use(knight, "shieldBash", mage);
+    assert.equal(mage.state.castAbility, "firebolt");
+    near(world.left(knight, "shieldBash"), 10, 1e-6);
+    assert.equal(world.timed("shieldBash"), 0);
+  });
 });
 
 describe("Holy Shockwave on an enemy that casts", () => {

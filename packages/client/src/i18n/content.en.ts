@@ -72,7 +72,7 @@ export const ABILITIES_EN: Record<string, { name: string; description: string }>
     name: "Intercept",
     description: "Takes the next hit aimed at an ally in their place (10 s, within 4 m).",
   },
-  shieldBash: { name: "Shield Bash", description: "Stun 3 s. If the target is casting when the blow lands, the cooldown is halved. Melee style: fires at once." },
+  shieldBash: { name: "Shield Bash", description: "Stun 3 s. If the blow interrupts a cast, the cooldown is halved. Melee style: fires at once." },
   charge: {
     name: "Charge",
     description:

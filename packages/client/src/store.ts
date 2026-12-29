@@ -314,6 +314,9 @@ interface HudState {
   cooldownDurations: Record<string, number>;
   // The dial shows the global cooldown, not the ability's own one.
   cooldownShared: Record<string, boolean>;
+  // The last ability used at the right moment (gdd-3v3.md, "Le bon moment"), for the time it shows. seq: replays it.
+  wellTimed: { abilityId: string; seq: number } | null;
+  showWellTimed: (abilityId: string) => void;
   // Message bref affiché au centre de l'écran ("Cible hors de portée"...).
   flashMessage: string | null;
   actions: GameActions | null;
@@ -373,6 +376,7 @@ const freshGame = {
   cooldownEnds: {},
   cooldownDurations: {},
   cooldownShared: {},
+  wellTimed: null,
   flashMessage: null,
   hint: null,
   kills: [],
@@ -425,6 +429,10 @@ function initialXp(): number {
 function initialPlayerName(): string {
   return cleanName(readItem(NAME_STORAGE_KEY) ?? "") || defaultPlayerName();
 }
+
+// How long the slot and the word show (see .slot-timely and .ec-timely in eclipse.css).
+const WELL_TIMED_MS = 1500;
+let wellTimedCount = 0;
 
 export const useHudStore = create<HudState>((set) => ({
   inGame: false,
@@ -530,6 +538,12 @@ export const useHudStore = create<HudState>((set) => ({
   setPing: (ping) => set({ ping }),
   setFrames: (self, target, group, foes) => set({ self, target, group, foes }),
   setActions: (actions) => set({ actions }),
+  showWellTimed: (abilityId) => {
+    const seq = ++wellTimedCount;
+    set({ wellTimed: { abilityId, seq } });
+    // (Unless another one shows meanwhile.)
+    setTimeout(() => set((s) => (s.wellTimed?.seq === seq ? { wellTimed: null } : {})), WELL_TIMED_MS);
+  },
   // Une recharge plus courte (commune) ne raccourcit pas une recharge propre déjà en cours.
   startCooldown: (abilityId, durationSeconds, resync, shared) =>
     set((s) => {

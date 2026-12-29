@@ -339,15 +339,16 @@ classes) : section 2, « Le bon moment ». Règle dans la fiche de la compétenc
 
 | Classe | Compétence | Le bon moment | Récompense |
 |---|---|---|---|
-| Gardien | Coup de bouclier | La cible incante quand le coup porte | Recharge 10 → 5 s |
+| Gardien | Coup de bouclier | Le coup interrompt une incantation (rien sur une cible immunisée au stun, qui continue d'incanter) | Recharge 10 → 5 s |
 | Prêtre | Onde de choc sacrée | Un ennemi touché incantait | Le prochain sort à incantation est instantané (5 s) |
 | Arcaniste | Mur de glace | Dressé pendant une Charge, il l'arrête (un mur déjà là aussi, sans récompense) | Chargeur ralenti de 40 % pendant 2 s |
 | Arcaniste | Nova de givre | Son root arrête une Charge, piétinement compris | Recharge 15 → 7,5 s |
 | Lame du Crépuscule | Nuée | Un projectile ou une Charge arrive sur elle, ou une incantation qui la vise se termine | L'auteur saigne une fois (une fois par auteur et par Nuée) |
 | Lame de l'Aube | Estoc | La cible incante, ou vient de frapper ou de lancer un sort | Un Éclat (depuis le 2026-12-25) |
 
-- **On le sent** : une étoile à la couleur du camp sur celui qui réussit, et deux notes claires, montantes (faibles pour les autres joueurs). À l'essai. L'Estoc
-  garde son propre signe : l'Éclat gagné. Un élémentaire évité saigne, sans étoile ni son.
+- **On le sent** (refait le 2026-12-29 : une étoile sur le personnage passait inaperçue) : pour celui qui réussit seulement, la case de la compétence s'illumine
+  par-dessus le voile de sa recharge (éclat, anneau, reflet), un mot claque sur son portrait, dans l'esprit du « combo breaker » de Killer Instinct (« Spell Breaker! », « Charge Breaker! », « Untouchable! » ; « Brise-sort ! », « Brise-charge ! », « Intouchable ! »), et deux notes claires montent. Après une Onde
+  de choc réussie, les sorts devenus instantanés s'illuminent aussi. L'Estoc garde son propre signe : l'Éclat gagné. Un élémentaire évité saigne, sans signal.
 - **Charge** : 0,4 s de piétinement sur place (course sur place, sable projeté en arrière), 0,2 s d'accélération, puis 40 m/s : 0,75 s à 10 m, 1 s à 20 m,
   1,2 s à 30 m. Un Mur de glace l'arrête dès qu'elle le touche (elle glissait le long avant).
 - **Boule de feu et boules des élémentaires** : leur effet vient à l'arrivée, à 30 m/s comme le trait de base (`bolt` dans la fiche). Perdues si le lanceur meurt,
@@ -592,7 +593,7 @@ et Arcaniste gardent pour l'instant le même catalogue dans les deux camps ; la 
 
 | Classe | Compétence | Le bon moment | Récompense |
 |---|---|---|---|
-| Gardien | Coup de bouclier | La cible incante quand le coup porte | Recharge divisée par deux (10 → 5 s) |
+| Gardien | Coup de bouclier | Le coup interrompt une incantation (rien sur une cible immunisée au stun, qui continue d'incanter) | Recharge divisée par deux (10 → 5 s) |
 | Prêtre | Onde de choc sacrée | Au moins un ennemi touché incantait | Son prochain sort à incantation, quel qu'il soit, est instantané dans les 5 s (la Ferveur du Châtiment) |
 | Arcaniste | Mur de glace | Dressé **pendant** une Charge, il l'arrête. Un mur déjà là l'arrête aussi, sans récompense | Le chargeur est ralenti de 40 % pendant 2 s |
 | Arcaniste | Nova de givre | Son root arrête une Charge en cours, piétinement compris | Recharge divisée par deux (15 → 7,5 s) |

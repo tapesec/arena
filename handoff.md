@@ -10,9 +10,8 @@ compétences » (avec les 20 nouvelles) et « Quatre nouveaux personnages ». Pe
 chiffres sont provisoires ; ce qui est marqué « proposé » n'a pas été tranché. Lire aussi « Précisions tranchées avec le concepteur » (même section). Méthode : `recette-classes.md`.
 
 1. **Le bon moment** : construit sur la branche `good-timing` (partie de `classes-plan`), **à essayer par le concepteur**, pas en ligne. Règles, chiffres et mesures :
-   `gdd-3v3.md`, section 1, « Le bon moment ». À juger en jeu : le piétinement de la Charge (course sur place, sans geste à lui), l'étoile et le son de la
-   réussite, le vol de la Boule de feu. À trancher : un Coup de bouclier sur un lanceur immunisé au stun est récompensé alors que
-   l'incantation continue (règle écrite suivie à la lettre). À faire au lot 2 : `bolt` pour le Trait de givre.
+   `gdd-3v3.md`, section 1, « Le bon moment ». À juger en jeu : le piétinement de la Charge (course sur place, sans geste à lui), l'éclat de la case, le mot sur le portrait et le son de la
+   réussite, le vol de la Boule de feu. À faire au lot 2 : `bolt` pour le Trait de givre.
 2. **Nouvelles compétences des classes actuelles**, avec le choix de la barre en salle d'attente : quatre compétences libres (décidé). Liste des
    20 compétences validée, chiffres provisoires (`gdd-3v3.md`, section 2). Maquette avant le code. Demandé par les joueurs (« New abilities before new characters »).
 3. **Tireur** : Mirage (Aube) et Nightrunner (Crépuscule).

@@ -857,8 +857,9 @@ export class CombatSystem {
         if (!target.alive && effect.type !== "resurrect") break;
         this.applyEffect(caster, ability, target, withFalloff(effect, ability, center, target), meleeAttack, shares);
       }
-      // (A Charge must really be stopped: not that of an enemy immune to roots.)
-      if (busy && ability.timely && offensive && (ability.timely.against === "cast" || !target.charge)) caught ??= target;
+      // (It must really be stopped: neither the Charge of an enemy immune to roots, nor the cast of one immune to stuns.)
+      const stopped = ability.timely?.against === "cast" ? !target.state.castAbility : !target.charge;
+      if (ability.timely && busy && offensive && stopped) caught ??= target;
     }
     if (caught) this.rewardTiming(caster, ability, caught);
     return landed;
