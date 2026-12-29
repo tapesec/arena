@@ -5,12 +5,6 @@ importées par `scripts/import-assets.sh`.
 
 ## Crédit obligatoire
 
-- **Musique « Woodland Fantasy »** (menus) — Matthew Pablo, [matthewpablo.com](https://www.matthewpablo.com).
-  Crédit affiché sur l'écran d'accueil du jeu.
-- **Musique « The Last Encounter »** (version originale, boucle longue ; préparation et combat) — Eric Matyas,
-  [soundimage.org](https://soundimage.org). Gratuite à condition de créditer l'auteur : crédit affiché sur l'écran
-  d'accueil du jeu.
-
 - **Icônes de la barre d'action et des classes** — [game-icons.net](https://game-icons.net), licence [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) : Lorc,
   Delapouite, Zeromancer, Sbed, Felbrigg, Skoll et DarkZaitzev. Fond retiré et couleur adaptée ; quelques-unes recomposées. Détail par compétence
   et par classe dans `packages/client/src/icons/SOURCES.txt`. Crédit affiché sur l'écran d'accueil du jeu.
@@ -18,13 +12,12 @@ importées par `scripts/import-assets.sh`.
 - **Sons « Elemental Magic: Fire Attacks »** — © 2024 Last Day Dreaming ([lastdaydreaming.uwu.ai](https://lastdaydreaming.uwu.ai)),
   licence [CC BY-ND 4.0](https://creativecommons.org/licenses/by-nd/4.0/) : utilisés **sans aucune modification**
   (ni découpe, ni mono, ni volume retouché ; seul le format de fichier change). Crédit affiché sur l'écran d'accueil.
-- **Voix « Combat Female Voice Pack » (version gratuite)** — Marti Topmade (topmademarti), libre pour un usage commercial,
-  montage autorisé, crédit demandé ; interdit de revendre ou redistribuer les sons seuls. Crédit affiché sur l'écran
-  d'accueil.
 
 ## Sans obligation de crédit
 
-- **Décors KayKit Medieval Hexagon Pack** (éditeur de carte) — Kay Lousberg ([kaylousberg.com](https://www.kaylousberg.com)), CC0.
+- **Musiques** (accueil, salon, combat) et **narrateur de la bande-annonce** (voix « Obsidian ») — générés avec [ElevenLabs](https://elevenlabs.io).
+- **Bruit de crayon** (film de l'accueil) — LaSonotheque, son 0221, libre de droits.
+- **Décors KayKit Medieval Hexagon Pack** (éditeur de carte, pas dans le jeu publié) — Kay Lousberg ([kaylousberg.com](https://www.kaylousberg.com)), CC0.
 - **Personnages des deux camps** (les 10 modèles des classes) — générés avec [Tripo AI](https://www.tripo3d.ai) (images de
   concept et modèles 3D), abonnement payant : usage commercial autorisé, propriété de l'auteur du jeu, y compris après la
   fin de l'abonnement. La mention « AI-generated with Tripo AI » est gardée dans les métadonnées des fichiers, comme
@@ -45,6 +38,12 @@ importées par `scripts/import-assets.sh`.
 - **Sons « Arcane Activations »** — Shapeforms Audio (itch.io), licence Shapeforms : usage commercial autorisé,
   modification autorisée, crédit non obligatoire. Restrictions : licence personnelle non transférable ; interdit de
   redistribuer les fichiers seuls (ni dans un dépôt public ni comme pack) ; le jeu doit empêcher raisonnablement
-  l'extraction des fichiers par les joueurs ; interdit pour entraîner une IA générative. Aucun de ces sons n'est utilisé
-  en jeu tant que leur protection n'est pas en place.
+  l'extraction des fichiers par les joueurs ; interdit pour entraîner une IA générative. Ceux du jeu sont réunis dans un seul
+  conteneur brouillé (`sounds/tuned/protected.bin`).
+- **Animations** — [Mixamo](https://www.mixamo.com) (Adobe) et Kevin Iglesias (sorts), en plus de Quaternius et de Tripo.
 - **Sons rétro** (alertes, interface) — générés par [ZzFX](https://github.com/KilledByAPixel/ZzFX).
+
+## Retirés du jeu (2026-12-29)
+
+Plus rien d'eux n'est joué ni montré, leur crédit n'est donc plus affiché ; à remettre si l'un d'eux revient : musiques « Woodland Fantasy » (Matthew Pablo) et
+« The Last Encounter » (Eric Matyas), voix « Combat Female Voice Pack » (Marti Topmade), icônes de Willdabeast.

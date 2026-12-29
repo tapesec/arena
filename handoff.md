@@ -19,7 +19,31 @@ chiffres sont provisoires ; ce qui est marqué « proposé » n'a pas été tran
    `scripts/build-voices.mjs`. Prises et essais : `~/devProject/voix-commentatrice/` (accueil de secours : `serie-complete-2026-12-29/accueil/Tyler-accueil-B.mp3`).
    **Pour enregistrer d'autres phrases** : ElevenLabs, modèle `eleven_v4`, voix Cora `u2wkVgwUc370otuP3Znh` et Tyler `GyIXYY876myKNtA1j8NI`, flow `J3qZ73R7VEAILX5ETtwm`. **Même traitement pour les deux**,
    demandé par le concepteur : gain à -16 dB, graves +3 dB à 180 Hz, `aecho=0.9:0.5:70|150|260:0.22|0.14|0.08`, +7 dB, limiteur 0,89. Tyler ne doit imiter ni une personne réelle ni sa phrase déposée.
-   **Musique du menu** : le concepteur ne trouve plus « Woodland Fantasy » adaptée (2026-12-29) ; analyse de style donnée, direction à choisir avant de générer.
+   **Musiques à l'essai** (2026-12-29, en local seulement) : extraits ElevenLabs choisis par le concepteur (`accueil-2`, `salon-1`, `salon-2` dans
+   `~/devProject/musique-generique/essais-2026-12-29`), convertis à la main dans `public/music` : `menuTheme` (accueil), `lobbyTheme` (choix de classe et
+   chargement), `fightTheme` (de l'ouverture à la fin du match sans coupure, à la place des tambours). Versions longues faites pour l'accueil et le salon
+   (voir plus bas) ; le combat garde son extrait de 44 s.
+   **Bande-annonce et film d'accueil** (2026-12-29, à l'essai, hors git dans `~/devProject/tripo-out/accueil-intro`). Un dessin naît sur le papier (Aube au crayon
+   et en couleurs, Crépuscule à l'encre à la Sin City), devient le vrai jeu à l'explosion de la musique (20,8 s), 20 s de combats, puis le carton de fin (éclipse,
+   titre gravé, « Available on twilightrift.io », « Made with »). Une mesure de la musique = 2,5 s : les coupes et les coups tombent dessus.
+   - **Montage choisi : C, crescendo** (`bande-annonce-finale.mp4` ; les autres dans `essais/`). Toujours l'angle isométrique du jeu, jamais une autre caméra (demandé).
+     Rushes : `tripo-out/accueil-combat/bande-annonce/`, faits par `scripts/film-fight.mts` (options `dawn`, `dusk`, `radius`, `aside`, `follow`, `deaths`) ; ne rien lancer
+     de lourd pendant un tournage, il en sort vide.
+   - **Logos demandés** : Babylon.js, Tripo, Claude (Nano Banana retiré). Babylon.js permis sans le modifier ; **Claude demande l'accord préalable d'Anthropic**
+     (anthropic.com/legal/trademark-guidelines) avant toute publication ; Tripo vient d'une banque d'icônes (@lobehub/icons), à comparer au kit officiel.
+   - **Voix** : Obsidian (`acrqYoDVmcpJemOxjC39`), texte validé : « Between the sun and the moon, the arenas are calling. They came to see you fight. The blades are
+     sharp. The Dawn is ready. The Dusk is hungry. Choose your side. Twilight Rift. » (jamais une seule arène : il y en aura d'autres). Crayon : LaSonotheque 0221.
+   - **Page d'accueil, en local** (`HomeFilm.tsx`) : muet à l'arrivée, repart du début avec la musique au premier clic, film entier jusqu'au carton et aux logos, puis le titre de la page et seuls les
+     combats tournent, en boucle. Fichiers hors git faits par `sources/bande-annonce/cut/home.sh` et `homesound.py` : `pictures/home/film.mp4` (13 Mo contre 4), `voices/home/{intro,title}.m4a`.
+     À publier avec son accord avant toute fusion. Le dessin est calé sur l'extrait `accueil-2` : une version longue doit garder son début à l'identique.
+   - Sources : `sources/bande-annonce/{sketch,card,cut}` (dessins, carton, montage et son), à lancer depuis `cut/`.
+   - **Musiques longues** (2026-12-29, à l'essai) : `~/devProject/musique-generique/longues-2026-12-29/`, montées par `loop.py lobby|menu` vers `public/music`. Accueil :
+     le début exact (le film est calé dessus), puis une suite de 130 s qui boucle seule (68 à 198 s) ; salon : 165 s, boucle de 28 à 165 s. Le point de reprise est
+     `loopStart` dans `public/music/index.json`. Refaites par `node scripts/build-sounds.mjs --music` (sources dans `assets-source/music`, à envoyer par `npm run assets:push`).
+   - Bruits des combats au premier passage du film seulement (`voices/home/fights.m4a`) ; ensuite, la musique seule.
+   **Validé par le concepteur le 2026-12-29** (« tout est parfait ») : film, bruits, musiques longues. **Reste avant la mise en ligne** : accord d'Anthropic pour le logo
+   Claude (ou version sans logos), logo Tripo à comparer à l'officiel, publication des fichiers sur le CDN avec son accord (`npm run deploy-assets`, puis commiter
+   le manifeste ; sans lui la compilation publiée n'a ni film, ni voix, ni musiques). Fait : crédits à jour, film en AV1 (`film-av1.mp4`, 9,8 Mo, même qualité mesurée) avec le H.264 en secours. Le combat garde son extrait de 44 s.
    **Ensuite** (proposé, pas tranché) : une jauge d'excitation de la foule (fond qui enfle, clameurs plus ou moins fortes, explosion à la fin d'une manche).
 2. **Nouvelles compétences des classes actuelles**, avec le choix de la barre en salle d'attente : quatre compétences libres (décidé). Liste des
    20 compétences validée, chiffres provisoires (`gdd-3v3.md`, section 2). Maquette avant le code. Demandé par les joueurs (« New abilities before new characters »).
@@ -199,8 +223,8 @@ Quand un retour est en ligne dans le jeu : `retours.py done "<titre>" "<réponse
   personnages, et seulement avant la première partie (mémoire). Rien n'a été essayé sur un vrai téléphone.
 - **Images de l'interface** : `node scripts/pack-interface.mjs` les fabrique à partir de
   `~/devProject/tripo-out/interface-3v3/` (hors git, dans `public/pictures/`), puis `npm run deploy-assets` les publie.
-- **Vidéo de l'accueil** : 18 s, 1280x720, 4,1 Mo, angle du jeu à 25 m ; filmée par `scripts/film-fight.mts`, montée par
-  `scripts/edit-home-film.sh`.
+- **Vidéo de l'accueil** : 18 s, 1280x720, 4,1 Mo, angle du jeu à 25 m ; filmée par `scripts/film-fight.mts`, montée par un script
+  retiré depuis (remplacée par la bande-annonce).
 - **Bug corrigé** : sur téléphone, l'infobulle d'une compétence pouvait s'ouvrir en combat et rester toute la partie.
 - Contraintes de Lionel : aucun motif propre à une arène, jeu de lumière et d'obscurité, moins cartoon, vrais personnages du jeu.
 - `gdd.md` et `gdd-3v3.md` : DAoC n'est plus qu'une inspiration parmi d'autres.

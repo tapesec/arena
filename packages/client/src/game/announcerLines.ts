@@ -11,6 +11,9 @@ export const voiceFile = (voice: Voice, line: string) => `voices/${voice}/${line
 // Before the gates of the first round rise, by the one announcer who does it.
 export const WELCOME = voiceFile("tyler", "Welcome");
 
+// The opening of the home (see HomeFilm): the drawing and its narrator, the sounds of the fights, then the name of the game.
+export const HOME_VOICES = { intro: "voices/home/intro.m4a", fights: "voices/home/fights.m4a", title: "voices/home/title.m4a" } as const;
+
 // At the end of the match, by camp (Dawn, Dusk).
 export const VICTORY_LINES = ["Dawn-wins-the-match", "Dusk-wins-the-match"] as const;
 

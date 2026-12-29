@@ -10,9 +10,14 @@ const ARENA = ["arenaAwnings", "arenaCarvings", "arenaDrapes", "arenaFloor", "ar
 const SITE = ["home/fight.webp"];
 // Banners of the private rooms announced on Discord: named by the server (ANNOUNCEMENT_PICTURES, announcements.ts).
 const ANNOUNCEMENTS = ["arcanist", "blade", "guardian", "priest"].map((name) => `pictures/announcements/${name}.webp`);
-// Home: a fight filmed in the 3v3 arena (scripts/film-fight.mts, scripts/edit-home-film.sh); its poster is its first image.
-const HOME_FILM = "pictures/home/fight.mp4";
-export const homeFilm = () => assetUrl(HOME_FILM);
+// Home: the arena drawn on paper, fights filmed in it (scripts/film-fight.mts), then the end card. Only the fights go on
+// in a loop, between these two times (the end leaves room for the browser, which gives the time every quarter of a second,
+// before the card at 40.77 s). The poster, a fight, stands for the film where it does not play.
+// In AV1, a quarter lighter for the same picture, wherever the device reads it (an older iPhone does not).
+const HOME_FILM = { av1: "pictures/home/film-av1.mp4", h264: "pictures/home/film.mp4" };
+export const HOME_FIGHTS_AT = 20.9;
+export const HOME_FIGHTS_END = 40.45;
+export const homeFilm = () => assetUrl(document.createElement("video").canPlayType('video/mp4; codecs="av01.0.05M.08"') === "probably" ? HOME_FILM.av1 : HOME_FILM.h264);
 export const homePoster = () => assetUrl("pictures/home/fight.webp");
 
 const arenaPath = (name: string) => `pictures/arena/${name}.webp`;
@@ -54,5 +59,5 @@ export function preloadLobbyPictures() {
 // All of them (paths in public/), for scripts/deploy-assets.ts.
 export function productionPictures(): string[] {
   const people = SKIRMISH_CLASSES.flatMap((id) => [0, 1].flatMap((camp) => [facePath(id, camp), fighterPath(id, camp)]));
-  return [...people, ...LOBBY.map(lobbyPath), ...[...PAINTED_ABILITIES].map(abilityPath), ...ARENA.map(arenaPath), ...SITE.map((file) => `pictures/${file}`), ...ANNOUNCEMENTS, HOME_FILM].sort();
+  return [...people, ...LOBBY.map(lobbyPath), ...[...PAINTED_ABILITIES].map(abilityPath), ...ARENA.map(arenaPath), ...SITE.map((file) => `pictures/${file}`), ...ANNOUNCEMENTS, ...Object.values(HOME_FILM)].sort();
 }

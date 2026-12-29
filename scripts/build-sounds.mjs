@@ -28,10 +28,12 @@ const TRIM_FADE = 0.2;
 // la durée d'origine pour une boucle faite pour s'enchaîner, ou la fin du son pour un morceau complet
 // (trim : le silence final est coupé, le morceau reprend aussitôt).
 const MUSIC = {
-  // Menus.
-  woodlandFantasy: { source: "music/Woodland Fantasy.mp3", trim: true },
-  // War drums under the fight of a 3v3 round (2026-12-20, in the place of the arena's music): ElevenLabs, a loop.
-  warDrums: { source: "music/War_Drums_ElevenLabs.wav" },
+  // Made with ElevenLabs (2026-12-29). loopStart: what comes before is an opening, played once (seconds).
+  // Home: its first 48 s are those the film of the home was made on.
+  menuTheme: { source: "music/Twilight_Rift_Menu.wav", duration: 197.981066, loopStart: 67.981066 },
+  lobbyTheme: { source: "music/Twilight_Rift_Lobby.wav", duration: 165.02, loopStart: 27.88 },
+  // Still an extract.
+  fightTheme: { source: "music/Twilight_Rift_Fight_extract.mp3", duration: 44 },
 };
 // Seuil sous lequel la fin d'un morceau est considérée comme du silence.
 const SILENCE = 0.002;
@@ -155,13 +157,13 @@ console.log(`${count} fichiers, ${(total / 1024 / 1024).toFixed(2)} Mo`);
 rmSync(MUSIC_OUT, { recursive: true, force: true });
 mkdirSync(MUSIC_OUT, { recursive: true });
 const musicIndex = {};
-for (const [id, { source, trim }] of Object.entries(MUSIC)) {
+for (const [id, { source, trim, duration: loopEnd, loopStart }] of Object.entries(MUSIC)) {
   const input = path.join(ROOT, "assets-source", source);
   const info = execFileSync("afinfo", [input]).toString();
-  const duration = trim ? soundEnd(input) : Number(/estimated duration: ([\d.]+)/.exec(info)[1]);
+  const duration = loopEnd ?? (trim ? soundEnd(input) : Number(/estimated duration: ([\d.]+)/.exec(info)[1]));
   const target = path.join(MUSIC_OUT, `${id}.m4a`);
   execFileSync("afconvert", ["-f", "m4af", "-d", "aac", "-b", String(MUSIC_BITRATE), input, target]);
-  musicIndex[id] = { duration };
+  musicIndex[id] = { duration, loopStart };
   console.log(`musique ${id} : ${duration.toFixed(2)} s, ${(statSync(target).size / 1024 / 1024).toFixed(2)} Mo`);
 }
 writeFileSync(path.join(MUSIC_OUT, "index.json"), JSON.stringify(musicIndex, null, 2) + "\n");

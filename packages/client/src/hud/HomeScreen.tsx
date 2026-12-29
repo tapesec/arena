@@ -111,7 +111,7 @@ export function HomeScreen() {
   const backdrop = (
     <>
       <HomeFilm film={film} />
-      <div className="lb-home-veil" />
+      <div className={`lb-home-veil${film.card ? " lb-waiting" : ""}`} />
       {/* (On a phone, the list of rooms takes the whole screen.) */}
       {!(IS_TOUCH && listing) && (
         <div className="lb-home-top">
@@ -164,11 +164,11 @@ export function HomeScreen() {
     );
   return (
     <Stage camp={1} className="lb-home lb-own-sound" backdrop={backdrop}>
-      <h1 className="lb-logo" aria-label="Twilight Rift">
+      <h1 className={`lb-logo${film.opening ? " lb-waiting" : ""}`} aria-label="Twilight Rift">
         <span>Twilight</span>
         <span>Rift</span>
       </h1>
-      <div className="lb-pitch">
+      <div className={`lb-pitch${film.opening && !invitation ? " lb-waiting" : ""}`}>
         {t("home.tagline")}
         <br />
         <span>{t(invitation ? "party.invited" : "home.punchline")}</span>
@@ -243,16 +243,7 @@ export function HomeScreen() {
       </div>
       {credits && (
         <p id="home-credits" className="lb-credits">
-          {t("home.creditsMusic")} {quote("Woodland Fantasy")}, Matthew Pablo,{" "}
-          <a href="https://www.matthewpablo.com" target="_blank" rel="noreferrer">
-            matthewpablo.com
-          </a>{" "}
-          · {quote("The Last Encounter")}, Eric Matyas,{" "}
-          <a href="https://soundimage.org" target="_blank" rel="noreferrer">
-            soundimage.org
-          </a>
-          <br />
-          {t("home.creditsIcons")} Lorc, Delapouite, Zeromancer, Sbed, Felbrigg, Skoll, Willdabeast {t("home.and")} DarkZaitzev,{" "}
+          {t("home.creditsIcons")} Lorc, Delapouite, Zeromancer, Sbed, Felbrigg, Skoll {t("home.and")} DarkZaitzev,{" "}
           <a href="https://game-icons.net" target="_blank" rel="noreferrer">
             game-icons.net
           </a>{" "}
@@ -266,7 +257,7 @@ export function HomeScreen() {
           <a href="https://creativecommons.org/licenses/by-nd/4.0/" target="_blank" rel="noreferrer">
             CC BY-ND 4.0
           </a>
-          ) · {t("home.creditsVoices")}, Marti Topmade
+          )
           <br />
           {t("home.audience")}{" "}
           <label className="home-audience-optout">

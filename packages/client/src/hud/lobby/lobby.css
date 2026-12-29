@@ -319,6 +319,9 @@ button.lb-announce:disabled { text-decoration: none; cursor: default; }
 .lb-home-top .language-menu { position: relative; top: auto; right: auto; }
 .lb-home-top .sound-volume { top: 100%; bottom: auto; padding: 10px 0 0; }
 .lb-logo { left: 84px; top: 180px; margin: 0; font: 600 138px/0.98 "Cinzel", serif; letter-spacing: normal; filter: drop-shadow(0 3px 2px rgba(0, 0, 0, 0.7)) drop-shadow(0 0 30px rgba(0, 0, 0, 0.5)); }
+/* Hidden while the film of the home is shown whole; its veil, on the end card only. */
+.lb-logo, .lb-pitch, .lb-home-veil { transition: opacity 0.9s ease-out; }
+.lb-waiting { opacity: 0; }
 .lb-logo span { display: block; color: transparent; background: linear-gradient(180deg, #fff6da, #f3c469 62%, #b9762a); -webkit-background-clip: text; background-clip: text; }
 .lb-logo span + span { background-image: linear-gradient(180deg, #fbfaff, #b9aef6 60%, #7466c8); }
 .lb-pitch { left: 90px; top: 484px; width: 600px; font-size: 26px; line-height: 1.35; color: #f4efe6; text-shadow: 0 1px 4px #000; }

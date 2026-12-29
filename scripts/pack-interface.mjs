@@ -38,5 +38,4 @@ for (const [classId, { face, size: sizes }] of Object.entries(FIGHTERS)) {
 }
 for (const [name, picture] of Object.entries(LOBBY)) copyFileSync(path.join(FROM, `${picture}.webp`), path.join(TO, "lobby", `${name}.webp`));
 copyFileSync(path.join(FROM, "accueil-affiche.webp"), path.join(TO, "home/fight.webp"));
-copyFileSync(path.join(FROM, "accueil-combat.mp4"), path.join(TO, "home/fight.mp4"));
 for (const id of ABILITIES) copyFileSync(path.join(FROM, `i-${id}.webp`), path.join(TO, "abilities", `${id}.webp`));

@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { audio } from "./audio/AudioManager";
 import { MUSIC } from "./game/commonSounds";
-import { afterFilm, savesData } from "./game/homeWarmup";
+import { afterFilm, homeOpening, savesData } from "./game/homeWarmup";
 import { preloadFightPictures, preloadLobbyPictures } from "./pictures";
 import { t } from "./i18n";
 import { isPartyLeft, useHudStore } from "./store";
@@ -48,7 +48,9 @@ export function App() {
   useEffect(() => {
     document.title = `Twilight Rift — ${t("home.tagline")}`;
   }, [language]);
-  useMusic(inGame ? phase : undefined);
+  // Between two matches, or on the way into one: the music stays as it is until the phase is known.
+  const joining = useHudStore((s) => s.inGame && !s.match && (s.status === "connecting" || s.status === "connected"));
+  useMusic(inGame ? phase : undefined, joining);
   // A failed warm-up is not an error: the click on Play asks for the chunk again.
   useEffect(() => {
     loadGameCanvas().catch(() => undefined);
@@ -86,16 +88,15 @@ export function App() {
   );
 }
 
-// Musique selon le moment : Woodland Fantasy dans les menus (accueil, file d'attente, choix de classe),
-// à partir de la préparation, plus de musique de menu : les sons de l'arène (voir MapStage.startAudio et
-// game/arenaAudio.ts).
+// Music of the moment: the menu's theme on the home screen, the lobby's from the choice of the class to the end of the
+// loading. From the preparation on, none here: the arena has its own (see MapStage.startAudio and game/arenaAudio.ts).
 // Le navigateur interdit le son avant la première interaction : la musique attend que le son soit débloqué.
 // Toutes les interactions ne débloquent pas le son : sur écran tactile, le pointerdown ne compte pas (il faut le
 // relâcher du doigt), et un navigateur peut refuser sans erreur. On redemande donc à chaque interaction, jusqu'à ce
 // que le son soit vraiment débloqué.
 const UNLOCK_EVENTS = ["pointerdown", "pointerup", "touchend", "click", "keydown"] as const;
 
-function useMusic(phase: string | undefined) {
+function useMusic(phase: string | undefined, joining: boolean) {
   const [unlocked, setUnlocked] = useState(audio.unlocked);
   useEffect(() => {
     if (unlocked) return;
@@ -112,11 +113,11 @@ function useMusic(phase: string | undefined) {
     if (unlocked) audio.preloadProtected();
   }, [unlocked]);
   useEffect(() => {
-    if (!unlocked) return;
+    if (!unlocked || joining) return;
     // En partie, pas de musique de menu.
     if (phase === "preparation" || phase === "fighting" || phase === "ended") audio.stopMusic();
-    else void audio.playMusic(MUSIC.menu, "normal");
-  }, [phase, unlocked]);
+    else void audio.playMusic(phase ? MUSIC.lobby : MUSIC.menu, "normal", () => !!phase || (homeOpening() && !audio.settings.muted));
+  }, [phase, unlocked, joining]);
 }
 
 function Hud() {

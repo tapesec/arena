@@ -1220,6 +1220,8 @@ export class Game {
     if (this.disposed) return;
     this.listeners.abort();
     this.stopCalling();
+    // (Its music would go on under the menu's.)
+    this.arenaAudio.dispose();
     this.disposed = true;
     // The loading never ends: what waited for it (the menu music) goes on.
     this.releaseBackgroundDownloads();
@@ -1849,7 +1851,7 @@ export class Game {
     if (match.phase && match.phase !== "classSelect") lobbyReady();
     this.gameAudio.update(dt, this.players.values(), this.self, match.phase, match.phaseTimeLeft);
     if (match.phase === "ended") this.endMatch();
-    this.arenaAudio.update(dt, this.visiting && this.loading.progress < 1 ? "loading" : match.phase, match.roundWinner ?? ROUND_RUNNING, this.team ?? 0);
+    this.arenaAudio.update(dt, this.arenaHidden(match.phase) ? "loading" : match.phase, match.roundWinner ?? ROUND_RUNNING, this.team ?? 0);
     this.perfBench?.update(dt, match.phase === "fighting");
 
     t = perf.time("zones", t);

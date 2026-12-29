@@ -85,7 +85,8 @@ totale à un autre joueur, rythme lent).
 
 Refaite le 2026-12-27 d'après des maquettes validées (retirées depuis).
 
-- **Accueil** : un vrai combat filmé dans l'arène, sans interface ni son, derrière le titre ; un pseudo, « Jouer » et, à côté, « Créer une
+- **Accueil** : un vrai combat filmé dans l'arène, sans interface ni son, derrière le titre (à l'essai en local, 2026-12-29 : à la première visite, l'arène se dessine
+  d'abord sur le papier avec la musique et un narrateur, les combats, le nom du jeu et les logos des outils, puis les combats seuls tournent en boucle) ; un pseudo, « Jouer » et, à côté, « Créer une
   partie » et la liste des parties ouvertes (voir Salons). Son et langue en haut à droite.
 - **Salle d'attente** : les deux camps en haut, une phrase qui dit quoi faire maintenant, son équipe au
   milieu, compétences en hexagone ; nacre pour l'Aube, obsidienne pour le Crépuscule. Les personnages y sont en 3D, au
@@ -214,11 +215,9 @@ La salle `arena3v3`, à compte à rebours, n'est plus proposée par le jeu : ell
   enclos puis celle d'en face (4,4 s) ; retour à la vue de jeu, décompte 3, 2, 1, trompette. Qui arrive en cours d'accueil ne l'entend pas. Durées :
   `SKIRMISH.gateDelay` (fin de l'accueil) et `intro`. Aux manches suivantes, seulement le titre de la manche et le décompte. Les joueurs sont retenus dans leur
   enclos jusqu'à la trompette.
-- **Sons des manches** (2026-12-20, à la place de la musique de l'arène, retirée ; pas d'autre musique : hors combat,
-  seule la foule s'entend) : au lieu de l'ancienne trompette, une annonce propre à son camp quand le combat part
-  (fanfare pour l'Aube, thème plus sombre pour le Crépuscule), puis des tambours de guerre en boucle sous le combat et,
-  de temps en temps, un cor de guerre (le premier entre 18 et 30 s, puis toutes les 25 à 50 s). Tout s'arrête dès que
-  la manche est jouée. Les sons viennent d'ElevenLabs.
+- **Sons des manches** : quand le combat part, une annonce propre à son camp (fanfare pour l'Aube, thème plus sombre pour le Crépuscule), puis de temps en temps un cor
+  de guerre (le premier entre 18 et 30 s, puis toutes les 25 à 50 s), jusqu'à la fin de la manche. Sous tout cela, une **musique de combat** joue sans coupure de
+  l'ouverture à la fin du match (demandé le 2026-12-29, à la place des tambours) ; elle baisse quand un commentateur parle. Sons et musique viennent d'ElevenLabs.
 - **Fin du match** (2026-12-29, demandé par le concepteur) : la dernière mort est annoncée, puis Cora ou Tyler nomme le camp vainqueur (« Dawn wins the match! »), et
   seulement alors viennent ensemble la musique de victoire ou de défaite et le tableau (5 à 6 s après la dernière mort ; 2 s sans son, 11 s au plus). Code : `Game.endMatch`, `Commentary.matchWon`.
 - **Haut de l'écran** : le score des manches ; l'annonce d'une mort, puis le résultat de la manche, dessous (voir Interface).
@@ -763,6 +762,11 @@ l'équipe entièrement morte. Pistes d'objectif évoquées : un astre à porter 
 garder sur soi. Piège relevé : une équipe en tête a intérêt à ne pas achever le dernier adversaire.
 
 ---
+
+## Des arènes dans le ciel (vision du concepteur, 2026-12-29)
+
+L'Aube et le Crépuscule comme mondes célestes volants (îles, cités et ruines au-dessus des nuages, comme les décors peints du lobby), et plus tard de
+nouvelles arènes dans le ciel, chacune avec son thème. Direction voulue ; thèmes, règles propres à chaque arène et calendrier restent à définir.
 
 # 4. Ouvert, à surveiller, à vérifier
 

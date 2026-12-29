@@ -3,6 +3,9 @@
 //
 //   npx tsx scripts/film-fight.mts [seconds=30] [class=lame] [out=~/devProject/tripo-out/accueil-combat/fight.mp4]
 //
+// For a trailer: dawn=gardien,lame,pretre dusk=... (the three of each camp), radius=20 (m), aside=0 (action centred),
+// follow=lame1 (keeps to that fighter and the nearest foe), deaths=1 (they can die). The angle never changes.
+//
 // The page joins as a player whose character is taken off the field at once (dead, hidden, replaced by a bot). Writes the
 // raw film and, beside it, a .json: the blows, casts and kills, in seconds of the film, to pick the
 // moments worth keeping. One film at a time: two at once starve the graphics card, and the video encoder gives up.
@@ -15,15 +18,17 @@ import { GAME_CAMERA } from "../packages/client/src/game/CameraController";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 // The view of the match (same tilt, same fixed heading), a little closer: 37.4 m in play, too far behind a title and a form.
-const RADIUS = 25;
+const DEFAULT_RADIUS = 25;
 // The action stands right of the middle (share of the width): the title and the form are on the left.
-const ASIDE = 0.2;
+const DEFAULT_ASIDE = 0.2;
 // The fighters are kept this close to the centre (m): the action stays in the picture, the camera out of the stands.
 const RING = 7;
 const options = Object.fromEntries(process.argv.slice(2).map((option) => option.split("=") as [string, string]));
 const SERVER_PORT = 2586;
 const WEB_PORT = 5186;
 const seconds = Number(options.seconds ?? 30);
+const RADIUS = Number(options.radius ?? DEFAULT_RADIUS);
+const ASIDE = Number(options.aside ?? DEFAULT_ASIDE);
 
 if (process.env.FILM_SERVER) await serve();
 else await film();
@@ -53,7 +58,8 @@ async function serve() {
     for (const team of [0, 1]) {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const bots = [...this.state.players.values()].filter((p: any) => p.isBot && p.team === team) as any[];
-      [options.class ?? "lame", "pretre", "arcaniste"].forEach((id, i) => bots[i] && (bots[i].classId = id));
+      const chosen = (team ? options.dusk : options.dawn)?.split(",") ?? [options.class ?? "lame", "pretre", "arcaniste"];
+      chosen.forEach((id, i) => bots[i] && (bots[i].classId = id));
     }
   };
   room.closeGates = function () {
@@ -68,7 +74,7 @@ async function serve() {
   };
   // Nobody dies while filming: a fight of six for the whole film, no bodies on the ground.
   room.updateFight = function (dt: number) {
-    for (const p of this.combat.players.values()) if (!p.owner && p.state.hp < p.state.maxHp * 0.5) p.state.hp = Math.round(p.state.maxHp * 0.7);
+    if (!options.deaths) for (const p of this.combat.players.values()) if (!p.owner && p.state.hp < p.state.maxHp * 0.5) p.state.hp = Math.round(p.state.maxHp * 0.7);
     updateFight.call(this, dt);
   };
   room.startMatch = function () {
@@ -165,6 +171,9 @@ async function film() {
       const V=scene.activeCamera.target.constructor,c=scene.activeCamera,focus=new V(0,0,0);
       window.frames=0;let last=performance.now(),placed=false,t0=last;
       const goal=()=>{const all=[...players.values()].filter(p=>p.state.isBot&&p.isAlive&&!p.state.owner);if(!all.length)return focus.clone();
+        const star=all.find(p=>p.state.classId+p.state.team===${JSON.stringify(options.follow ?? "")});
+        if(star){const at=star.root.position,foes=all.filter(p=>p.state.team!==star.state.team).sort((a,b)=>V.Distance(a.root.position,at)-V.Distance(b.root.position,at));
+          return foes[0]&&V.Distance(foes[0].root.position,at)<9?V.Lerp(at,foes[0].root.position,0.4):at.clone()}
         const v=new V(0,0,0);all.forEach(p=>v.addInPlace(p.root.position));v.scaleInPlace(1/all.length);return v};
       scene.onBeforeRenderObservable.add(()=>{const now=performance.now(),dt=(now-last)/1000;last=now;window.frames++;
         for(const p of players.values())if(!p.state.isBot)p.root.setEnabled(false);
