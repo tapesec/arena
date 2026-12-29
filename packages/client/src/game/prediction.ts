@@ -1,6 +1,5 @@
 import {
-  CHARGE_SPEED_MULTIPLIER,
-  MOVE_SPEED,
+  CHARGE_SPEED,
   PERMANENT,
   isIncapacitated,
   isTurning,
@@ -289,7 +288,7 @@ function copyServerBody(server: ServerBody): ServerBody {
 // Vitesse d'un autre joueur, d'après ses positions envoyées par le serveur et le temps de simulation qui les accompagne
 // (l'heure d'arrivée, elle, varie avec le réseau) : sert à prévoir où sera la cible pendant le rejeu. Plafonnée à la
 // vitesse d'une charge (au-delà, c'est un recalage, pas un déplacement).
-const MAX_TARGET_SPEED = MOVE_SPEED * CHARGE_SPEED_MULTIPLIER;
+const MAX_TARGET_SPEED = CHARGE_SPEED;
 
 export class VelocityTracker {
   private id: string | null = null;

@@ -51,7 +51,7 @@ import {
   type TargetReaction,
 } from "./game/abilityAnimations";
 import { CharacterAnimator, framesPerSecond, type AnimationInput } from "./game/CharacterAnimator";
-import { ABILITY_FX, PROJECTILE_TRAVEL_TIME, isProjectile, shootsBolts, launchDelay, projectileDelay, setGestureLengthLookup, setProjectileLookup } from "./game/spellFx";
+import { ABILITY_FX, PROJECTILE_TRAVEL_TIME, isProjectile, flightTime, shootsBolts, launchDelay, projectileDelay, setGestureLengthLookup, setProjectileLookup } from "./game/spellFx";
 import { SpellEffects } from "./game/SpellEffects";
 import { GUARD_SPELLS, type GuardActor } from "./game/guardFx";
 import { HOLY_SPELLS, type HolyActor } from "./game/holyFx";
@@ -1632,7 +1632,7 @@ class Stage {
       const hasSound = (effects: AnimationEffect[] | undefined) => !!effects?.some((effect) => effect.type === "sound");
       if (code?.cast && !hasSound(entry.effects)) for (const cue of code.cast) playCue(cue, 0);
       if (code?.impact && entry.impact === undefined) {
-        for (const cue of code.impact) playCue(cue, isProjectile(this.abilityId) ? projectileDelay(this.abilityId) : 0);
+        for (const cue of code.impact) playCue(cue, isProjectile(this.abilityId) ? projectileDelay(this.abilityId, this.targetHolder.position.z) : 0);
       }
     };
     if (cycle.phase === "idle" && cycle.time >= IDLE_PAUSE) {
@@ -1685,7 +1685,7 @@ class Stage {
     const sequence = this.sequence;
     if (!sequence) return null;
     sequence.time += dt;
-    const travel = isProjectile(this.abilityId) ? projectileDelay(this.abilityId) : 0;
+    const travel = isProjectile(this.abilityId) ? projectileDelay(this.abilityId, this.targetHolder.position.z) : 0;
     const time = sequence.time - travel;
     // Since the projectile left: a thrown weapon waits for the end of the gesture.
     const flown = sequence.time - launchDelay(this.abilityId);
@@ -1706,7 +1706,7 @@ class Stage {
   private sequenceDone(): boolean {
     const sequence = this.sequence;
     if (!sequence) return true;
-    const travel = isProjectile(this.abilityId) ? projectileDelay(this.abilityId) : 0;
+    const travel = isProjectile(this.abilityId) ? projectileDelay(this.abilityId, this.targetHolder.position.z) : 0;
     return sequence.time - travel > this.sequenceLength();
   }
 
@@ -1752,7 +1752,7 @@ class Stage {
       return;
     }
     const to = this.projectileEnd(new Vector3());
-    const t = Math.min(1, time / PROJECTILE_TRAVEL_TIME);
+    const t = Math.min(1, time / flightTime(this.abilityId, this.targetHolder.position.z));
     projectilePosition(p, from, to, t, seed, this.flightAt);
     projectileDirection(p, from, to, t, seed, this.flightAim);
     this.projectileFx.updateTracks(null, [

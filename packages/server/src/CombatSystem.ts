@@ -2,7 +2,10 @@ import {
   ARMOR_BREAK_BONUS,
   BLOOD_MOON_LEECH,
   CHARGE_MAX_DURATION,
-  CHARGE_SPEED_MULTIPLIER,
+  CHARGE_PAW,
+  chargeRun,
+  boltTime,
+  SNARE_SLOW,
   CRIT_CHANCE,
   CRIT_MULTIPLIER,
   DOT_INTERVAL,
@@ -128,7 +131,7 @@ const GUARD_ZONE = guardZoneOf(getAbility("guard")) ?? { radius: 8, duration: 5 
 const FORCED_BLOCKED_SHARE = 0.85;
 
 // Distance à laquelle la Charge s'arrête devant sa cible (bien à portée de mêlée).
-const CHARGE_STOP_DISTANCE = 1.5;
+export const CHARGE_STOP_DISTANCE = 1.5;
 
 // Contrôles que le Cri de ralliement retire quand ils viennent d'un sort.
 const MAGIC_CONTROLS: EffectKind[] = ["mez", "stun", "root", "snare", "oblivion", "blinded", "pacified"];
@@ -180,8 +183,8 @@ export class CombatSystem {
   }
 
   // Abilities used whose effects are still to come (AbilityDef.release: a thrown weapon in the air).
-  // targetId null: no target to wait for (a zone), run gets the caster twice.
-  private pending: { at: number; casterId: string; targetId: string | null; run: (caster: PlayerRuntime, target: PlayerRuntime) => void }[] = [];
+  // targetId null: no target to wait for (a zone), run gets the caster twice. bolt: a spell flying to its target.
+  private pending: { at: number; bolt?: boolean; casterId: string; targetId: string | null; run: (caster: PlayerRuntime, target: PlayerRuntime) => void }[] = [];
 
   constructor(
     private out: CombatOutput,
@@ -482,6 +485,16 @@ export class CombatSystem {
     if (lockReleased(player.input, !!target?.alive, player.effects)) state.lock = "";
   }
 
+  // The spells flying to this player (not the basic bolts), and in how long they arrive: what a player sees coming.
+  incoming(id: string): { from: PlayerRuntime; time: number }[] {
+    const coming: { from: PlayerRuntime; time: number }[] = [];
+    for (const { at, bolt, casterId, targetId } of this.pending) {
+      const from = bolt && targetId === id ? this.players.get(casterId) : undefined;
+      if (from) coming.push({ from, time: at - this.time });
+    }
+    return coming;
+  }
+
   private updateCast(caster: PlayerRuntime, dt: number) {
     const state = caster.state;
     if (!state.castAbility) return;
@@ -496,7 +509,10 @@ export class CombatSystem {
 
     // Les conditions sont revérifiées à la fin : la cible a pu s'éloigner ou se cacher.
     const error = validateTarget(this.players, caster, ability, targetId);
-    if (error) return this.sendError(caster, error);
+    if (error) {
+      if (error === "scattered") this.dodge(this.players.get(targetId)!, caster);
+      return this.sendError(caster, error);
+    }
     // Un sort commencé avant la Ballade rythmée la fait perdre en partant.
     this.noteAction(caster);
     this.resolveAbility(caster, ability, targetId);
@@ -557,7 +573,8 @@ export class CombatSystem {
       // Lost on a target gone behind cover during the flight. Blinded when it leaves: it misses, like a weapon hit.
       run: (caster, hit) => {
         if (!hasLineOfSight(caster.state, hit.state)) return;
-        if (blinded && !untouchable(caster, hit)) {
+        if (untouchable(caster, hit)) return this.dodge(hit, caster);
+        if (blinded) {
           // A miss still counts as a fight on the target (as a blinded weapon hit does: the Speed Song waits for calm).
           hit.lastEngagedAt = this.time;
           return this.emit({ kind: "missed", sourceId: caster.id, targetId: hit.id, abilityId: "auto" });
@@ -712,6 +729,23 @@ export class CombatSystem {
       });
       return false;
     }
+    // A spell that flies: it does what it does when it arrives.
+    const aimed = ability.bolt ? this.players.get(targetId) : undefined;
+    if (ability.bolt && aimed && aimed !== caster) {
+      this.pending.push({
+        at: this.time + boltTime(ability.bolt, distance(caster.state, aimed.state)),
+        bolt: true,
+        casterId: caster.id,
+        targetId,
+        run: (thrower, target) => {
+          // Lost on a target gone behind cover during the flight.
+          if (!hasLineOfSight(thrower.state, target.state)) return;
+          if (untouchable(thrower, target)) return this.dodge(target, thrower);
+          this.applyAbility(thrower, ability, targetId, quickened);
+        },
+      });
+      return false;
+    }
     return this.applyAbility(caster, ability, targetId, quickened);
   }
 
@@ -778,6 +812,8 @@ export class CombatSystem {
     // Technique de mêlée ou coup instantané (Coup de pied) : un coup d'arme, qui peut être évité.
     const meleeAttack = !!ability.melee || !!ability.meleeStrike;
     let landed = false;
+    // Whom it caught at the right moment (see AbilityDef.timely).
+    let caught: PlayerRuntime | undefined;
     const offensive = isOffensive(ability);
     // A Charge is stopped when it arrives (see its impact); summoned creatures are not thrown at her: only their blows are stopped.
     const parriable = offensive && !meleeAttack && !ability.effects.some((effect) => effect.type === "charge" || effect.type === "summon");
@@ -810,13 +846,41 @@ export class CombatSystem {
         // Un coup intercepté n'ouvre pas de combo : il n'a pas porté sur sa cible.
         if (!intercepted) landed = true;
       }
+      const busy = ability.timely?.against === "cast" ? !!target.state.castAbility : !!target.charge;
       for (const effect of ability.effects) {
         // Les effets suivants ne s'appliquent pas à une cible tuée par le premier.
         if (!target.alive && effect.type !== "resurrect") break;
         this.applyEffect(caster, ability, target, withFalloff(effect, ability, center, target), meleeAttack, shares);
       }
+      // (A Charge must really be stopped: not that of an enemy immune to roots.)
+      if (busy && ability.timely && offensive && (ability.timely.against === "cast" || !target.charge)) caught ??= target;
     }
+    if (caught) this.rewardTiming(caster, ability, caught);
     return landed;
+  }
+
+  // The ability came at the right moment: what it gives more (see AbilityDef.timely).
+  private rewardTiming(caster: PlayerRuntime, ability: AbilityDef, caught: PlayerRuntime) {
+    const { cooldown, quicken, snare } = ability.timely!;
+    if (cooldown !== undefined) {
+      const readyAt = (caster.cooldowns.get(ability.id) ?? 0) - ability.cooldown * (1 - cooldown);
+      caster.cooldowns.set(ability.id, readyAt);
+      const event: CooldownEvent = { abilityId: ability.id, duration: Math.max(0, readyAt - this.time), resync: true };
+      this.out.sendTo(caster.id, "cooldown", event);
+    }
+    if (quicken) addEffect(caster, "quickened", quicken, caster.id);
+    if (snare && !this.resistsMagic(caster, caught, ability.id)) this.applySnare(caster, caught, SNARE_SLOW, snare, ability.id, true);
+    this.emit({ kind: "wellTimed", sourceId: caster.id, targetId: caught.id, abilityId: ability.id });
+  }
+
+  // A bolt, a spell or a Charge went through the Dusk Blade scattered into bats: its author bleeds, once a swarm.
+  private dodge(blade: PlayerRuntime, author: PlayerRuntime) {
+    const swarm = blade.has("batSwarm") ? blade.swarm : null;
+    if (!swarm || !author.alive || swarm.dodged.has(author.id) || untouchable(blade, author)) return;
+    swarm.dodged.add(author.id);
+    author.lastEngagedAt = this.time;
+    this.bleed(blade, author, swarm.effect.bleed, swarm.abilityId);
+    this.emit({ kind: "wellTimed", sourceId: blade.id, targetId: author.id, abilityId: swarm.abilityId });
   }
 
   // Un Gardien intercepte le coup : il le prend à la place de sa cible, et l'interception est consommée. Renvoie celui
@@ -863,12 +927,12 @@ export class CombatSystem {
       for (let i = 0; i < count; i++) {
         this.pending.push({
           // Never within the blow itself: its author could die in the middle of it.
-          at: this.time + (strikes ? (i + 1) * strikes.interval : flight ? flight.wait + flight.flight : 0),
+          at: this.time + (strikes ? (i + 1) * strikes.interval : (flight ?? 0)),
           casterId: target.id,
           targetId: source.id,
           run: (blade, author) => {
             // Like any bolt, lost on a target gone behind cover.
-            if (flight && !hasLineOfSight(blade.state, author.state)) return;
+            if (flight !== null && !hasLineOfSight(blade.state, author.state)) return;
             this.dealDamage(blade, author, amount / count, "parasol");
           },
         });
@@ -955,7 +1019,7 @@ export class CombatSystem {
         // pressed at the end waits for it).
         for (const active of [...caster.effects]) if (MOBILITY_EFFECTS.includes(active.kind)) removeEffect(caster, active);
         addEffect(caster, "batSwarm", effect.duration, caster.id);
-        caster.swarm = { bled: new Set(), effect, abilityId: ability.id };
+        caster.swarm = { bled: new Set(), dodged: new Set(), effect, abilityId: ability.id };
         caster.globalReadyAt = Math.max(caster.globalReadyAt, this.time + effect.duration);
         caster.swingTimer = Math.max(caster.swingTimer, effect.duration);
         this.sendSharedCooldowns(caster);
@@ -1815,7 +1879,7 @@ export class CombatSystem {
   // --- Gardien : Charge et Provocation ---
 
   private startCharge(caster: PlayerRuntime, target: PlayerRuntime, damage: number, stun: number) {
-    caster.charge = { targetId: target.id, elapsed: 0, stuck: 0, damage, stun };
+    caster.charge = { targetId: target.id, startedAt: this.time, elapsed: 0, stuck: 0, damage, stun };
     caster.state.charging = true;
     caster.state.lock = "";
   }
@@ -1825,8 +1889,8 @@ export class CombatSystem {
     player.state.charging = false;
   }
 
-  // Le Gardien fonce droit sur sa cible. Il s'arrête s'il est contrôlé, si la cible meurt, ou s'il reste bloqué par
-  // un obstacle ; il frappe dès qu'il est à portée de mêlée.
+  // Le Gardien piétine sur place (CHARGE_PAW), puis fonce droit sur sa cible. Il s'arrête s'il est contrôlé, si la cible
+  // meurt, contre un mur de glace, ou s'il reste bloqué par un obstacle ; il frappe dès qu'il est à portée de mêlée.
   private updateCharge(player: PlayerRuntime, dt: number) {
     const charge = player.charge!;
     const state = player.state;
@@ -1838,17 +1902,28 @@ export class CombatSystem {
     const direction = { x: target.state.x - state.x, z: target.state.z - state.z };
     // Le dernier pas s'arrête au contact, sans traverser la cible (à cette vitesse, un pas fait près de 2 m).
     const room = Math.max(0, Math.hypot(direction.x, direction.z) - CHARGE_STOP_DISTANCE);
-    const speed = Math.min(CHARGE_SPEED_MULTIPLIER * (snare ? 1 - snare.value : 1), room / (MOVE_SPEED * dt));
-    let next = stepMovement(state, direction, dt, speed);
-    // An ice wall stops a charge like a pillar.
-    if (this.wallLines.length) next = holdBehindWalls(state, next, this.wallLines, PLAYER_RADIUS);
+    const stride = (chargeRun(charge.elapsed) - chargeRun(charge.elapsed - dt)) * (snare ? 1 - snare.value : 1);
+    let next = stepMovement(state, direction, dt, Math.min(stride, room) / (MOVE_SPEED * dt));
+    // An ice wall across its way stops the Charge there; one raised meanwhile, at the right moment.
+    let wall: IceWall | undefined;
+    for (const standing of this.iceWalls) {
+      const held = holdBehindWalls(state, next, [standing.line], PLAYER_RADIUS);
+      if (distance(held, next) > 1e-3) wall ??= standing;
+      next = held;
+    }
     if (this.confine) next = this.confine(player, next);
     const moved = Math.hypot(next.x - state.x, next.z - state.z);
     state.x = next.x;
     state.z = next.z;
 
     if (distance(state, target.state) <= CHARGE_STOP_DISTANCE + 0.05) return this.chargeImpact(player, target, charge);
-    charge.stuck = moved < 1e-3 ? charge.stuck + dt : 0;
+    if (wall) {
+      this.stopCharge(player);
+      const raiser = this.players.get(wall.casterId);
+      if (raiser && wall.raisedAt >= charge.startedAt && this.areEnemies(raiser, player)) this.rewardTiming(raiser, getAbility("iceWall")!, player);
+      return this.sendError(player, "chargeInterrupted");
+    }
+    charge.stuck = moved < 1e-3 && charge.elapsed > CHARGE_PAW + dt ? charge.stuck + dt : 0;
     if (charge.stuck > 0.25 || charge.elapsed > CHARGE_MAX_DURATION) {
       this.stopCharge(player);
       this.sendError(player, "chargeInterrupted");
@@ -1864,6 +1939,7 @@ export class CombatSystem {
     player.state.attacking = true;
     this.noteAction(player);
     target.lastEngagedAt = this.time;
+    if (untouchable(player, target)) return this.dodge(target, player);
     if (target.has("meleeImmune")) {
       this.emit({ kind: "immune", sourceId: player.id, targetId: target.id, abilityId: "charge", detail: "melee" });
       return;

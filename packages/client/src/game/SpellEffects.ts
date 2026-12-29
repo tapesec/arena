@@ -19,7 +19,7 @@ import "./overlayIcons";
 import * as P from "./particles";
 import { ParticleFactory, type Recipe } from "./particles";
 import { oneShot, recipeById } from "./particleDefs";
-import { ABILITY_FX, BOLT_COLORS, BOLT_LOOKS, PROJECTILE_TRAVEL_TIME, WEAPON_THROWS, isProjectile, launchDelay, projectileDelay, setGestureLengthLookup, setProjectileLookup, type AbilityFx } from "./spellFx";
+import { ABILITY_FX, BOLT_COLORS, BOLT_LOOKS, PROJECTILE_TRAVEL_TIME, WEAPON_THROWS, isProjectile, flightTime, launchDelay, outcomeDelay, setGestureLengthLookup, setProjectileLookup, type AbilityFx } from "./spellFx";
 import { BoltFx, campPalette, campPalettes } from "./boltFx";
 import { GUARD_PALETTES, GUARD_SPELLS, GuardFx } from "./guardFx";
 import { HOLY_SPELLS, HolyFx } from "./holyFx";
@@ -255,7 +255,8 @@ export class SpellEffects {
     if (isProjectile(abilityId) && caster && target && caster !== target) {
       // The Arcanist's Fireball is drawn by FireballFx, lights included: only the enemy mark here, as it lands.
       if (FIREBALL_SPELLS.has(abilityId)) {
-        if (mark.enemyHit) setTimeout(() => markHit(target), PROJECTILE_TRAVEL_TIME * 1000);
+        const gap = Vector3.Distance(caster.getAbsolutePosition(), target.getAbsolutePosition());
+        if (mark.enemyHit) setTimeout(() => markHit(target), flightTime(abilityId, gap) * 1000);
         return;
       }
       // Un projectile réglé est dessiné ailleurs : on n'attend ici que son arrivée.
@@ -351,6 +352,11 @@ export class SpellEffects {
     this.bolts.shoot(campPalette(classId, camp), hand, target);
   }
 
+  // An ability used at the right moment (gdd-3v3.md, "Le bon moment"): a star of its camp's light on whoever succeeded.
+  wellTimed(anchor: TransformNode, camp: number) {
+    this.bolts.burst(GUARD_PALETTES[camp] ?? GUARD_PALETTES[0], anchor.getAbsolutePosition().add(new Vector3(0, BODY_CENTER + 0.4, 0)), Vector3.Down(), 1.15, false);
+  }
+
   // Allié relevé par une résurrection de zone (Intervention divine) : la pluie d'étincelles et le rayon de lumière
   // tombent sur lui, pas sur le lanceur. Un impact réglé est joué par TargetVisuals.
   revived(abilityId: string, target: TransformNode, tunedImpact = tunedMoments(abilityId).impact) {
@@ -374,7 +380,8 @@ export class SpellEffects {
         if (system) this.attached.push({ system, at, anchor: target, left: affliction.duration });
       }
     };
-    if (isProjectile(abilityId)) setTimeout(start, projectileDelay(abilityId) * 1000);
+    const delay = outcomeDelay(abilityId);
+    if (delay) setTimeout(start, (launchDelay(abilityId) + delay) * 1000);
     else start();
   }
 

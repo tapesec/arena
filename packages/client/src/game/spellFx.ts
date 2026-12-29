@@ -1,5 +1,5 @@
 import { Color3 } from "@babylonjs/core/Maths/math.color";
-import { SPELL_FLIGHT, getClass } from "@arena/shared";
+import { SPELL_FLIGHT, autoShotFlight, getAbility, getClass } from "@arena/shared";
 import type { BoltLook } from "./boltFx";
 
 // Couleurs par "école" de magie.
@@ -123,7 +123,8 @@ export function shootsBolts(classId: string): boolean {
   return !!getClass(classId)?.autoAttack.range;
 }
 
-// Durée de vol d'un projectile, en secondes : les chiffres de dégâts attendent son arrivée.
+// Seconds of flight of a projectile that is only shown (the server resolved the spell as it left): what it does waits
+// for it, see outcomeDelay. The spells that really fly (AbilityDef.bolt) take the time of their way, see flightTime.
 export const PROJECTILE_TRAVEL_TIME = SPELL_FLIGHT;
 
 // Projectile réglé sur la page de réglage (true, false), sinon undefined : le jeu garde celui du code.
@@ -149,9 +150,20 @@ export function launchDelay(abilityId: string): number {
   return WEAPON_THROWS.has(abilityId) ? gestureLength(abilityId) : 0;
 }
 
-// Seconds between the cast and the arrival of the projectile: what happens on the target waits for it.
-export function projectileDelay(abilityId: string): number {
-  return launchDelay(abilityId) + PROJECTILE_TRAVEL_TIME;
+// Seconds of flight of an ability's projectile, thrown from this distance (m).
+export function flightTime(abilityId: string, gap: number): number {
+  return getAbility(abilityId)?.bolt ? autoShotFlight(gap) : PROJECTILE_TRAVEL_TIME;
+}
+
+// Seconds between the cast and the arrival of the projectile, thrown from this distance (m).
+export function projectileDelay(abilityId: string, gap: number): number {
+  return launchDelay(abilityId) + flightTime(abilityId, gap);
+}
+
+// Seconds to hold back what the server says an ability did (numbers, sounds, reactions): the flight of a projectile
+// that is only shown. None for a spell that really flies: the server says it as it lands.
+export function outcomeDelay(abilityId: string): number {
+  return isProjectile(abilityId) && !getAbility(abilityId)?.bolt ? PROJECTILE_TRAVEL_TIME : 0;
 }
 
 // La compétence envoie un projectile (son effet et ses dégâts attendent son arrivée).

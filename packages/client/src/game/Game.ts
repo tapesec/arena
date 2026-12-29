@@ -84,7 +84,7 @@ import { SpellEffects } from "./SpellEffects";
 import { IceWallFx } from "./iceWallFx";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { GameAudio } from "./GameAudio";
-import { ABILITY_FX, PROJECTILE_TRAVEL_TIME, isProjectile, shootsBolts } from "./spellFx";
+import { ABILITY_FX, outcomeDelay, shootsBolts } from "./spellFx";
 import { skyArenaHours } from "./skyHour";
 import { HOLY_CASTS } from "./holyFx";
 import { FIREBALL_SPELLS } from "./fireballFx";
@@ -948,13 +948,14 @@ export class Game {
   private flashHit(event: CombatEvent, target: PlayerVisual) {
     if (event.sourceId !== this.room.sessionId || event.targetId === event.sourceId || !event.amount || event.dot) return;
     const strong = !!event.crit || event.amount >= HEAVY_HIT;
-    if (!isProjectile(event.abilityId)) {
+    const delay = outcomeDelay(event.abilityId);
+    if (!delay) {
       target.flashHit(strong, !!event.killed);
       return;
     }
     setTimeout(() => {
       if (!this.disposed) target.flashHit(strong, !!event.killed);
-    }, PROJECTILE_TRAVEL_TIME * 1000);
+    }, delay * 1000);
   }
 
   // Coup reçu : lueur rouge au bord de l'écran, du côté de l'attaquant pour un coup de mêlée qu'on voit venir, tout
@@ -964,7 +965,7 @@ export class Game {
     if (!self || !event.amount) return;
     const source = event.melee ? this.players.get(event.sourceId) : undefined;
     const relative = source && source !== self ? hitDirection(source.root.position.subtract(self.root.position), this.camera.yaw) : null;
-    const delay = isProjectile(event.abilityId) && event.sourceId !== event.targetId ? PROJECTILE_TRAVEL_TIME : 0;
+    const delay = event.sourceId !== event.targetId ? outcomeDelay(event.abilityId) : 0;
     this.hitGlow.hit(relative, event.dot ? DOT_STRENGTH : hitStrength(event.amount, self.state.maxHp), delay * 1000);
   }
 
@@ -1002,6 +1003,11 @@ export class Game {
         if (target && event.crit) this.spellEffects.critHit(target.root);
         if (target) this.spellEffects.magicHit(event.abilityId, target.root);
         if (target) this.flashHit(event, target);
+      }
+      // An ability used at the right moment: a star of light on whoever succeeded.
+      if (event.kind === "wellTimed") {
+        const source = this.players.get(event.sourceId);
+        if (source) this.spellEffects.wellTimed(source.root, source.camp);
       }
       if (event.kind === "resurrect") {
         const target = this.players.get(event.targetId);
@@ -1213,7 +1219,7 @@ export class Game {
     if (!target) return;
     const anchor = target.root;
     // Le texte d'un sort à projectile attend que le projectile arrive.
-    const delay = isProjectile(event.abilityId) && event.sourceId !== event.targetId ? PROJECTILE_TRAVEL_TIME : 0;
+    const delay = event.sourceId !== event.targetId ? outcomeDelay(event.abilityId) : 0;
     // Dealt, healed or received by the local player: its number pops.
     const own = event.sourceId === this.room.sessionId || event.targetId === this.room.sessionId;
     switch (event.kind) {

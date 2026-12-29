@@ -3,7 +3,7 @@ import { getAbility, revivesInArea, type CombatEvent, type MatchPhase } from "@a
 import { audio, type SoundName } from "../audio/AudioManager";
 import type { CameraController } from "./CameraController";
 import type { PlayerVisual } from "./PlayerVisual";
-import { PROJECTILE_TRAVEL_TIME, isProjectile, shootsBolts } from "./spellFx";
+import { flightTime, isProjectile, outcomeDelay, shootsBolts } from "./spellFx";
 import { ABILITY_SOUNDS, type Cue } from "./codeSounds";
 import { tuningOf } from "./abilityAnimations";
 import { TUNING } from "./tuning";
@@ -113,7 +113,8 @@ export class GameAudio {
     const ability = getAbility(abilityId);
     if (sounds.impact && target && !tunedSounds(abilityId, "impact") && !(ability && revivesInArea(ability))) {
       // Un sort à projectile résonne à son arrivée.
-      const delay = isProjectile(abilityId) ? PROJECTILE_TRAVEL_TIME : 0;
+      const gap = caster ? Math.hypot(caster.root.position.x - target.root.position.x, caster.root.position.z - target.root.position.z) : 0;
+      const delay = isProjectile(abilityId) ? flightTime(abilityId, gap) : 0;
       this.playCues(sounds.impact, target.root.position, delay);
     }
   }
@@ -166,7 +167,12 @@ export class GameAudio {
         break;
       case "parried":
         // Paper and bamboo rather than a shield.
-        this.playCues([{ sound: "hitWood", rate: 1.35 }], position, isProjectile(event.abilityId) ? PROJECTILE_TRAVEL_TIME : 0);
+        this.playCues([{ sound: "hitWood", rate: 1.35 }], position, outcomeDelay(event.abilityId));
+        break;
+      case "wellTimed":
+        // A clear note, for whoever succeeded; faint for the others.
+        if (event.sourceId === this.selfId) audio.play(ALERTS.wellTimed, { priority: true });
+        else if (source) this.playCues([{ sound: ALERTS.wellTimed, volume: 0.35 }], source.root.position);
         break;
       case "evaded":
         this.playAt(EVADE_SOUND, position);

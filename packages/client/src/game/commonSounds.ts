@@ -84,6 +84,7 @@ export const STEP_SOUNDS = { stone: "stepStone", grass: "stepGrass", dirt: "step
 export const ALERTS = {
   death: "death",
   abilityReady: "abilityReady",
+  wellTimed: "wellTimed",
   lowHealth: "lowHealth",
   countdown: "countdown",
   win: "jingleWin",

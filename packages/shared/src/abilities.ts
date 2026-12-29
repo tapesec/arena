@@ -1,4 +1,4 @@
-import { MELEE_RANGE, NEAR_SIGHT_FACTOR, SNARE_SLOW, SPELL_RANGE, type AbilityNature } from "./combat";
+import { AUTO_SHOT_RELEASE, MELEE_RANGE, NEAR_SIGHT_FACTOR, SNARE_SLOW, SPELL_RANGE, autoShotFlight, type AbilityNature } from "./combat";
 import { PLAYER_RADIUS } from "./constants";
 import type { WallReach } from "./iceWalls";
 import { forwardOf, type Position } from "./movement";
@@ -170,6 +170,14 @@ export interface AbilityDef {
   // Seconds between the use of the ability and its effects (a thrown weapon leaves at the end of the gesture): the
   // cost and the cooldown are taken at once. Kept equal to the length of its gesture (see visualTuning.test.ts).
   release?: number;
+  // The spell flies to its target (at the pace of a basic bolt) and does what it does when it arrives: there is time to
+  // answer it. Lost if the caster died, the target is out of sight or cannot be touched by then. release: seconds
+  // between the use of the ability and its departure.
+  bolt?: { release: number };
+  // The right moment (gdd-3v3.md, "Le bon moment"): used while its target casts, or while it charges, the ability gives
+  // more. cooldown: its cooldown is multiplied by this; quicken: the caster's next spell with a cast is instant for that
+  // long (s); snare: the one stopped is slowed that long (s). (Thrust and Bat Swarm have rules of their own.)
+  timely?: { against: "cast" | "charge"; cooldown?: number; quicken?: number; snare?: number };
   // Aimed by the player (the Ice Wall): a point on the ground chosen before casting (held thumb on mobile, a click on
   // desktop), sent with the ability; without one, straight ahead at its usual distance.
   aimed?: boolean;
@@ -224,20 +232,21 @@ const list: AbilityDef[] = [
   {
     id: "shieldBash",
     name: "Coup de bouclier",
-    description: "Stun 3 s. Technique de mêlée : part aussitôt.",
+    description: "Stun 3 s. Si la cible incante quand le coup porte, la recharge est divisée par deux. Technique de mêlée : part aussitôt.",
     castTime: 0,
     nature: "physical",
     range: MELEE_RANGE,
     cooldown: 10,
     target: "enemy",
     melee: true,
+    timely: { against: "cast", cooldown: 0.5 },
     effects: [{ type: "cc", cc: "stun", duration: STUN_DURATION }],
   },
   {
     id: "charge",
     name: "Charge",
     description:
-      "Fonce sur un ennemi entre 10 et 30 m. À l'arrivée : 100 dégâts et stun 3 s, impossibles à esquiver ou bloquer.",
+      "Piétine un instant, puis fonce sur un ennemi entre 10 et 30 m. À l'arrivée : 100 dégâts et stun 3 s, impossibles à esquiver ou bloquer.",
     castTime: 0,
     nature: "physical",
     range: SPELL_RANGE,
@@ -405,8 +414,9 @@ const list: AbilityDef[] = [
     id: "firebolt",
     // "Fireball" since 2026-12-20 (the 3v3 bar of the Arcanist; redrawn in the style of the spells).
     name: "Boule de feu",
-    description: "Projectile de feu : 250 dégâts.",
+    description: "Projectile de feu : 250 dégâts à l'arrivée.",
     castTime: 1.5,
+    bolt: { release: 0 },
     nature: "magic",
     range: SPELL_RANGE,
     cooldown: 0,
@@ -480,7 +490,8 @@ const list: AbilityDef[] = [
   {
     id: "frostNova",
     name: "Nova de givre",
-    description: "Instantanée : enracine 8 s les ennemis à 7 m autour de soi ; ils repartent lentement, puis à pleine vitesse. Les dégâts les libèrent.",
+    description: "Instantanée : enracine 8 s les ennemis à 7 m autour de soi ; ils repartent lentement, puis à pleine vitesse. Les dégâts les libèrent. Si elle arrête une Charge, sa recharge est divisée par deux.",
+    timely: { against: "charge", cooldown: 0.5 },
     // Instant since 2026-12-20 (was 1.5 s of cast).
     castTime: 0,
     // The roots take hold when the hands strike (the end of the gesture, see animationTuning.json).
@@ -527,7 +538,8 @@ const list: AbilityDef[] = [
     id: "iceWall",
     name: "Mur de glace",
     description:
-      "Instantané : le bâton frappe le sol et un mur de glace de 10 m se dresse en travers, là où l’on vise (à 10 m au plus), pendant 10 s. Personne ne le traverse en marchant ni en chargeant ; on le franchit en sautant, projeté, téléporté ou dispersé en chauves-souris.",
+      "Instantané : le bâton frappe le sol et un mur de glace de 10 m se dresse en travers, là où l’on vise (à 10 m au plus), pendant 10 s. Personne ne le traverse en marchant ni en chargeant ; on le franchit en sautant, projeté, téléporté ou dispersé en chauves-souris. Dressé devant une Charge en cours, il ralentit aussi le chargeur 2 s.",
+    timely: { against: "charge", snare: 2 },
     castTime: 0,
     nature: "magic",
     range: 0,
@@ -702,7 +714,8 @@ const list: AbilityDef[] = [
   {
     id: "holyShockwave",
     name: "Onde de choc sacrée",
-    description: "Repousse de 12 m tous les ennemis à 5 m autour du Prêtre et interrompt leurs incantations.",
+    description: "Repousse de 12 m tous les ennemis à 5 m autour du Prêtre et interrompt leurs incantations. Si l'un d'eux incantait, le prochain sort à incantation lancé dans les 5 s est instantané.",
+    timely: { against: "cast", quicken: 5 },
     castTime: 0,
     nature: "magic",
     range: 0,
@@ -980,7 +993,7 @@ const list: AbilityDef[] = [
     id: "batSwarm",
     name: "Nuée de chauves-souris",
     description:
-      "Pendant 1,5 s, vous vous dispersez en chauves-souris : intouchable, plus rapide, libérée des ralentissements et des immobilisations. Vous passez au-dessus des murs de glace. Chaque ennemi traversé saigne.",
+      "Pendant 1,5 s, vous vous dispersez en chauves-souris : intouchable, plus rapide, libérée des ralentissements et des immobilisations. Vous passez au-dessus des murs de glace. Chaque ennemi traversé saigne, et chaque ennemi dont vous évitez ainsi le projectile, le sort ou la Charge.",
     castTime: 0,
     nature: "physical",
     range: 0,
@@ -1075,6 +1088,7 @@ const list: AbilityDef[] = [
     name: "Boule de feu d'élémentaire",
     description: "L'attaque d'un élémentaire de feu : une petite boule de feu, à 5 m au plus.",
     castTime: 0,
+    bolt: { release: AUTO_SHOT_RELEASE },
     nature: "magic",
     range: 5,
     cooldown: 1,
@@ -1291,6 +1305,19 @@ export const REACTIVE_WINDOW = 5;
 // Movements the server imposes on a character: thrown back, hauled in by a chain, leaping.
 // "escort": walked somewhere by the server, on the ground (3v3: out of its pen before the gates come down).
 export type ForcedMoveKind = "knockback" | "pull" | "leap" | "toss" | "rescue" | "escort";
+
+// Seconds between the use of a spell that flies (AbilityDef.bolt) and its arrival, thrown from this distance (m).
+export function boltTime(bolt: { release: number }, distance: number): number {
+  return bolt.release + autoShotFlight(distance);
+}
+
+// Seconds that what the Dawn Blade's umbrellas throw back flies to whoever sent it, from this distance (m). Null: not a
+// bolt, its damage comes back at once (strike by strike for a Smite, see strikesBack).
+// shooter: its author's basic attack is a bolt.
+export function flightBack(abilityId: string, shooter: boolean, distance: number): number | null {
+  const flies = abilityId === "auto" ? shooter : !!getAbility(abilityId)?.bolt;
+  return flies ? autoShotFlight(distance) : null;
+}
 
 // Spell with a cast time: the fervour of Smite makes the next one instant.
 export function quickenable(ability: AbilityDef): boolean {

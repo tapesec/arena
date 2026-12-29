@@ -64,6 +64,8 @@ intouchable). Leur code entier : `git show cf8fbec` et `git show 13141ed`.
 | `server/src/<kit>.test.ts` | un fichier de tests par jeu de compétences, sur le modèle de `dawnBlade.test.ts` |
 
 - **Mettre la classe dans `SKIRMISH_CLASSES` avant de mesurer ou de filmer** : sinon la salle la remplace par un Gardien, sans rien dire.
+- Un sort qui vole prend `bolt` dans sa fiche : son effet vient à l'arrivée, l'affichage suit seul. Le **bon moment** se déclare avec `timely` (contre une
+  incantation ou une Charge) ; le bot le saisit avec `this.seizes(...)`.
 - `release` (moment où le coup part) doit suivre le geste réglé à 0,05 s près (`visualTuning.test.ts`).
 - **Un contrôle que les dégâts brisent** (mez, root) : aujourd'hui seule l'attaque de base des lanceurs évite une cible endormie. Les
   compétences et la mêlée des bots alliés la réveilleraient : en tenir compte dans les notes et dans la cible commune.

@@ -5,21 +5,13 @@
 
 ## Prochain chantier : bon moment, choix des compétences, nouvelles classes (plan du 2026-12-29)
 
-Conçu avec le concepteur, **rien de nouveau n'est codé** ; branche `classes-plan` (documents, et le retrait de Lien de sacrifice, Aveuglement et Mot de repos). À lire dans `gdd-3v3.md`, section 2 : « Le bon moment », « Choisir ses
+Conçu avec le concepteur. À lire dans `gdd-3v3.md`, section 2 : « Le bon moment », « Choisir ses
 compétences » (avec les 20 nouvelles) et « Quatre nouveaux personnages ». Peuples et armes : `direction-artistique.md`, « Quatre personnages à venir ». Tous les
 chiffres sont provisoires ; ce qui est marqué « proposé » n'a pas été tranché. Lire aussi « Précisions tranchées avec le concepteur » (même section). Méthode : `recette-classes.md`.
 
-1. **Le bon moment** sur les classes actuelles, avec la Charge à élan et la Boule de feu qui fait effet à l'arrivée. Validé : commencer par là. Mesurer
-   l'équilibre entre bots avant et après.
-   - Seulement les classes en jeu : Gardien, Prêtre, Arcaniste, Lame du Crépuscule (l'Estoc de l'Aube est le modèle, déjà fait).
-   - Charge : `startCharge`, `updateCharge`, `chargeImpact` (`CombatSystem.ts`), `CHARGE_SPEED_MULTIPLIER` (`shared/src/combat.ts`). Elle fait déjà son effet à l'arrivée,
-     et un root ou un Mur de glace l'arrête déjà. Le concepteur voit le stun avant l'arrivée : sans doute l'affichage en retard sur le serveur, pas mesuré.
-     Il manque un geste de piétinement. Attention : `updateCharge` abandonne après 0,25 s sans avancer, donc 0,4 s de piétinement l'annulerait.
-   - Boule de feu : résolue au départ, son vol (`SPELL_FLIGHT`, 0,3 s) n'est qu'un dessin. Modèle à suivre : `shoot`, le trait de base (`pending`, `autoShotFlight`). Suivre aussi
-     `flightBack` (renvoi de l'Ombrelle) et l'effet client (`PROJECTILE_TRAVEL_TIME`, `spellFx.ts`).
-   - Boules des Élémentaires (`elementalBolt`) : résolues au départ elles aussi, à passer à l'arrivée. De même pour le Trait de givre au lot 2.
-   - Estoc, modèle du bon moment : `state.castAbility` et `lastStrikeAt` avec `PUNISH_WINDOW`.
-   - Les bots saisissent parfois le bon moment, et le ratent souvent, selon leur niveau.
+1. **Le bon moment** : construit sur la branche `good-timing` (partie de `classes-plan`), **à essayer par le concepteur**, pas en ligne. Règles, chiffres et mesures :
+   `gdd-3v3.md`, section 1, « Le bon moment ». À juger en jeu : le piétinement de la Charge (course sur place, sans geste à lui), l'étoile et le son de la
+   réussite, le vol de la Boule de feu. À faire au lot 2 : `bolt` pour le Trait de givre.
 2. **Nouvelles compétences des classes actuelles**, avec le choix de la barre en salle d'attente : quatre compétences libres (décidé). Liste des
    20 compétences validée, chiffres provisoires (`gdd-3v3.md`, section 2). Maquette avant le code. Demandé par les joueurs (« New abilities before new characters »).
 3. **Tireur** : Mirage (Aube) et Nightrunner (Crépuscule).
@@ -47,7 +39,7 @@ Quand un retour est en ligne dans le jeu : `retours.py done "<titre>" "<réponse
 - **Assets** : CDN de production à jour (2026-12-28, 293 fichiers) ; bucket de développement à jour (2026-12-28).
 - Serveurs de dev : `npm run dev:server` (2567) et `npm run dev:client` (5173). Labo des sorts :
   `http://localhost:5173/animation-lab.html`.
-- Tests : serveur 299, client 164, shared 33 (`npm test -w packages/<paquet>`).
+- Tests : serveur 318, client 164, shared 33 (`npm test -w packages/<paquet>`).
 - Calibrage des bots du 3v3 : `npx tsx scripts/calibrate-skirmish-bots.mts <niveau> [matchs] [niveau adverse]`
   (20 matchs au moins par mesure, sinon c'est surtout du hasard). Équilibre entre deux compositions :
   `npx tsx scripts/balance-skirmish-teams.mts <aube> <crépuscule> [matchs] [chiffres à essayer]`. Filmer une compétence dans un vrai
@@ -343,7 +335,7 @@ Quand un retour est en ligne dans le jeu : `retours.py done "<titre>" "<réponse
   d'élémentaires.
 
 **Sorts et animations**
-- Les **sons de la Boule de feu** ne sont pas recalés sur le nouveau geste.
+- **Boule de feu** : son de départ recalé sur le lancer, son d'impact à l'arrivée (2026-12-29), à écouter.
 - **Coup de bouclier et Coup de bélier** utilisent le même clip, `Shield_Dash` : à différencier si le Coup de bélier
   arrive sur une barre.
 - Prochains sorts à reprendre dans la DA : voir `direction-artistique-sorts.md`, section « Pour un nouveau sort ».

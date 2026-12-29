@@ -331,6 +331,31 @@ Les deux Lames ont des compétences différentes, choisies par le camp (`CAMP_AB
   200 à 170 pour compenser). Les bots frappent dans l'Ombrelle ouverte sans se retenir : un joueur attendra.
   Avec l'ombrelle dans le dos (2026-12-27, environ 200 à 250 manches par mesure) : 46 % et 60 %, soit pas de changement mesurable.
 
+## Le « bon moment » (construit le 2026-12-29)
+
+Une compétence de chaque classe donne plus si elle part au bon moment ; ratée, elle garde son effet normal. Principe et suite (nouvelles
+classes) : section 2, « Le bon moment ». Règle dans la fiche de la compétence (`timely`, `shared/src/abilities.ts`), récompense dans
+`CombatSystem.rewardTiming`, tests dans `goodTiming.test.ts`.
+
+| Classe | Compétence | Le bon moment | Récompense |
+|---|---|---|---|
+| Gardien | Coup de bouclier | La cible incante quand le coup porte | Recharge 10 → 5 s |
+| Prêtre | Onde de choc sacrée | Un ennemi touché incantait | Le prochain sort à incantation est instantané (5 s) |
+| Arcaniste | Mur de glace | Dressé pendant une Charge, il l'arrête (un mur déjà là aussi, sans récompense) | Chargeur ralenti de 40 % pendant 2 s |
+| Arcaniste | Nova de givre | Son root arrête une Charge, piétinement compris | Recharge 15 → 7,5 s |
+| Lame du Crépuscule | Nuée | Un projectile ou une Charge arrive sur elle, ou une incantation qui la vise se termine | L'auteur saigne une fois (une fois par auteur et par Nuée) |
+| Lame de l'Aube | Estoc | La cible incante, ou vient de frapper ou de lancer un sort | Un Éclat (depuis le 2026-12-25) |
+
+- **On le sent** : une étoile à la couleur du camp sur celui qui réussit, et deux notes claires, montantes (faibles pour les autres joueurs). À l'essai.
+- **Charge** : 0,4 s de piétinement sur place (course sur place, sable projeté en arrière), 0,2 s d'accélération, puis 40 m/s : 0,75 s à 10 m, 1 s à 20 m,
+  1,2 s à 30 m. Un Mur de glace l'arrête dès qu'elle le touche (elle glissait le long avant).
+- **Boule de feu et boules des élémentaires** : leur effet vient à l'arrivée, à 30 m/s comme le trait de base (`bolt` dans la fiche). Perdues si le lanceur meurt,
+  si la vue est coupée ou si la cible est intouchable à l'arrivée. Pas comptés comme évités par la Nuée : les éclairs du Châtiment déjà lancé et les zones.
+- **Bots** : devant un bon moment, six chances sur dix au mieux, presque nulle au plus bas niveau (`SEIZE`, tirée une fois par incantation ou par Charge). Ils le réussissent
+  aussi par hasard : par manche, 1,3 à 2,5 Coups de bouclier, 0,3 à 0,5 Mur, 0,6 Nuée ; presque jamais l'Onde ni la Nova.
+- **Équilibre entre bots** (part des manches du Crépuscule, environ 400 manches par mesure, avant → après) : équipes identiques avec Gardien 53 → 50 % ; Lame du Crépuscule contre Gardien
+  47 → 51 % ; Gardien contre Lame de l'Aube 49 → 48 %. Dans la marge de hasard (5 points). L'Arcaniste fait 15 à 30 % de dégâts en moins contre une équipe avec Gardien.
+
 ## Bots
 
 - **Décision** (2026-12-19, `bots/skirmishReading.ts` et `bots/skirmishBots.ts`) : une décision par notes
@@ -558,6 +583,9 @@ et Arcaniste gardent pour l'instant le même catalogue dans les deux camps ; la 
 
 ## Le « bon moment » : une part de réflexe (2026-12-29)
 
+> **Construit** pour les classes en jeu, avec la Charge, la Boule de feu et les boules des élémentaires (section 1, « Le bon moment »). Reste à faire : les
+> lignes des nouvelles classes et les autres projectiles.
+
 - **Une compétence de chaque classe est meilleure si elle part au bon moment**, sans bouton de plus. Ratée, elle garde son effet normal. Modèle : l'Estoc,
   déjà en jeu. La réussite se sent aussitôt (un son net, un éclat sur le personnage) ; les récompenses restent modestes, et les bots ratent souvent.
 
@@ -579,14 +607,13 @@ Décidés par le concepteur : le principe, les compétences et le type de récom
 sont aussi des compétences de réflexe, sans récompense en plus.
 
 - **Un projectile fait son effet à l'arrivée**, pour qu'on puisse réagir pendant son vol (Ombrelle, Nuée, obstacle qui coupe la vue). La Boule de feu
-  fait aujourd'hui le sien au départ : elle volera à 30 m/s, comme le trait de base. Les coups au contact, le Châtiment et la Décharge restent immédiats.
+  vole à 30 m/s, comme le trait de base. Les coups au contact, le Châtiment et la Décharge restent immédiats.
 - **Charge** : elle piétine d'abord sur place, comme un dérapage (0,4 s), puis accélère jusqu'à presque sa vitesse d'aujourd'hui (40 m/s au lieu
   de 43). Durée : environ 0,7 s à 10 m, 1 s à 20 m, 1,2 s à 30 m (0,2, 0,4 et 0,7 s aujourd'hui). Stun et dégâts à l'arrivée, comme déjà.
 - **Ce qui est un projectile** : traits de base, Boule de feu, boules des Élémentaires, Trait de givre, Bille de verre et rayons des miroirs, Pioche lancée, carreau
   du Nightrunner, Ombrelle lancée. En vol, il suit sa cible (sauf l'Ombrelle lancée, qui va tout droit) : courir ne suffit pas. Il se perd si la vue est coupée à l'arrivée ou si la
   cible est intouchable. Proposé : si le lanceur meurt, il se perd aussi, comme le trait de base aujourd'hui.
 - **Écarté** : des signes ajoutés à tous les gros coups ; l'effet d'un sort en préparation prévient déjà assez.
-- À mesurer entre bots avant et après : le Gardien et l'Arcaniste y perdent un peu.
 
 ## Précisions tranchées avec le concepteur (2026-12-29)
 

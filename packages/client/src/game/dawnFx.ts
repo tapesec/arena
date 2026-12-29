@@ -8,7 +8,7 @@ import { campPalette, type BoltFx } from "./boltFx";
 import type { CharacterInstance } from "./characterAssets";
 import { BODY_CENTER } from "./codeVisuals";
 import { FIREBALL_SPELLS } from "./fireballFx";
-import { PROJECTILE_TRAVEL_TIME, isProjectile, shootsBolts } from "./spellFx";
+import { outcomeDelay, shootsBolts } from "./spellFx";
 import type { SpellLight } from "./spellLights";
 import { SpriteLayer } from "./spriteLayer";
 
@@ -249,8 +249,8 @@ export class DawnFx {
   onCombat(event: CombatEvent, source: DawnActor | undefined, target: DawnActor | undefined) {
     if (!target) return;
     if (event.kind === "parried") {
-      // (A projectile is still on its way.)
-      const wait = isProjectile(event.abilityId) ? PROJECTILE_TRAVEL_TIME : 0;
+      // (A projectile that is only shown is still on its way.)
+      const wait = outcomeDelay(event.abilityId);
       this.delayed.push({ at: this.time + wait, run: () => !target.root.isDisposed() && this.stop(target, source) });
       if (event.amount && source) this.sendBack(event.abilityId, target, source);
     } else if (event.kind === "damage" && event.abilityId === "sunstroke" && source) this.sunstroke(source, target);
@@ -262,14 +262,14 @@ export class DawnFx {
     if (FIREBALL_SPELLS.has(abilityId) || strikesOf(getAbility(abilityId))) return;
     const flight = flightBack(abilityId, shootsBolts(author.state.classId), Vector3.Distance(blade.root.getAbsolutePosition(), author.root.getAbsolutePosition()));
     this.delayed.push({
-      at: this.time + (flight?.wait ?? 0),
+      at: this.time,
       run: () => {
         // (Dead before it turned round: the server sends nothing back.)
         if (blade.root.isDisposed() || !blade.isAlive || author.root.isDisposed()) return;
         const from = this.chest(blade);
         const to = this.chest(author);
         from.addInPlace(to.subtract(from).normalize().scaleInPlace(WHEEL_AT.front));
-        if (flight) this.bolts.shoot(campPalette(abilityId === "auto" ? author.state.classId : "flamme", blade.camp), () => from, author.root, undefined, true);
+        if (flight !== null) this.bolts.shoot(campPalette(abilityId === "auto" ? author.state.classId : "flamme", blade.camp), () => from, author.root, undefined, true);
         else this.bolts.streak(SUN_PALETTE, from, to, THRUST_STREAK.run, { width: THRUST_STREAK.width, tail: 0.9, fade: 0.14 });
       },
     });

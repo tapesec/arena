@@ -146,6 +146,9 @@ interface Walker {
   fastX: number;
   fastZ: number;
   chargedAt: number;
+  // Pawing the ground: time before the next kick, and with which foot (1, -1).
+  pawClock: number;
+  pawSide: number;
   // Since when it is slow after running (-1: not).
   slowSince: number;
   // No two crowns too close together; steps without bones (a step every so often).
@@ -178,6 +181,9 @@ const CROWN_GAP = 0.6;
 // Fast for at least this long (s) before a stop shows; a Charge ended less than this long ago (s) has its own crown.
 const FAST_FOR = 0.2;
 const CHARGE_END = 0.5;
+// The Guardian pawing the ground before a Charge: under this speed (m/s) it is on the spot; a kick every so often (s), so
+// many puffs, thrown back at this speed (m/s).
+const PAWING = { still: 1.5, every: 0.09, puffs: 3, speed: 4.2 };
 // Speed taken from one frame at most (m/s; running is 6), and the fastest a Charge covers ground (m/s; it runs at 36).
 const MAX_SAMPLE = 9;
 const CHARGE_TOP_SPEED = 54;
@@ -274,6 +280,8 @@ export class SandDust {
         fastX: 0,
         fastZ: 0,
         chargedAt: -1,
+        pawClock: 0,
+        pawSide: 1,
         slowSince: -1,
         crownAt: -1,
         stepClock: 0,
@@ -317,6 +325,12 @@ export class SandDust {
     const speed = Math.hypot(walker.vx, walker.vz);
     if (!sandAt(p.x, p.z)) return;
     if (actor.state.charging) {
+      // Pawing the ground before it runs: the sand flies behind it.
+      if (moved / dt < PAWING.still) {
+        this.paw(walker, p, actor.root.rotation.y, dt, actor.camp);
+        walker.chargedAt = this.time;
+        return;
+      }
       // A jump (a correction) during the Charge does not flood the ground with puffs.
       this.charge(walker, p, Math.min(moved, CHARGE_TOP_SPEED * dt), actor.camp);
       walker.chargedAt = this.time;
@@ -385,6 +399,21 @@ export class SandDust {
   }
 
   // The Charge: a bow wave (puffs pushed off to both sides) and a cloud left behind that settles slowly.
+  // The Guardian paws the ground on the spot: puffs kicked back from under each foot in turn.
+  private paw(walker: Walker, at: Vector3, facing: number, dt: number, camp: number) {
+    walker.pawClock -= dt;
+    if (walker.pawClock > 0) return;
+    walker.pawClock = PAWING.every;
+    walker.pawSide = -walker.pawSide;
+    const fx = Math.sin(facing);
+    const fz = Math.cos(facing);
+    for (let i = 0; i < PAWING.puffs; i++) {
+      const back = PAWING.speed * (0.6 + Math.random() * 0.7);
+      const aside = (Math.random() - 0.5) * 1.6;
+      this.add(at.x - fz * walker.pawSide * -0.2 - fx * 0.3, at.y + 0.12, at.z + fx * walker.pawSide * -0.2 - fz * 0.3, -fx * back + fz * aside, 0.9, -fz * back - fx * aside, 4, 0.3 * (0.7 + Math.random() * 0.6), 0.55, camp);
+    }
+  }
+
   private charge(walker: Walker, at: Vector3, moved: number, camp: number) {
     const speed = Math.hypot(walker.vx, walker.vz);
     if (speed < 1e-3) return;

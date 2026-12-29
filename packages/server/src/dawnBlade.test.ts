@@ -234,12 +234,16 @@ describe("Parasol", () => {
   it("sends a Fireball back once it has flown both ways, and a Smite strike by strike", () => {
     const mage = world.spawn("m", "arcaniste", 1, 0, 12, Math.PI);
     world.use(mage, "firebolt", blade);
-    world.run(1.4);
+    // 1.5 s of cast, then 0.4 s of flight each way: her umbrellas may open once it has left.
+    world.run(1.6);
+    assert.equal(mage.state.castAbility, "");
     world.use(blade, "parasol", foe);
-    world.run(0.3);
+    world.run(0.2);
+    assert.equal(glints(), 0);
+    world.run(0.2);
     assert.equal(glints(), 1);
     assert.equal(lost(mage), 0);
-    world.run(0.6);
+    world.run(0.5);
     assert.equal(lost(mage), 250);
     const priest = world.spawn("p", "pretre", 1, 0, 8, Math.PI);
     priest.classDef.abilities = skirmishClass("pretre", 1).abilities;

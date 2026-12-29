@@ -173,6 +173,12 @@ export const SOUNDS = {
     category: "Alertes",
     steps: one([0.5, 0, 1000, 0, 0.01, 0.05]),
   },
+  // An ability used at the right moment: a short, high chime that climbs, above the noise of the fight.
+  wellTimed: {
+    label: "Compétence lancée au bon moment",
+    category: "Alertes",
+    steps: [...bell(1320, 0.12, 0.5), ...bell(1976, 0.28, 0.55).map((step) => ({ ...step, at: step.at + 0.07 }))],
+  },
   // Two clear strikes, far from the low bells of the eliminations: heard from another tab.
   callBell: {
     label: "Demande d'échange de places (deux coups de cloche)",
