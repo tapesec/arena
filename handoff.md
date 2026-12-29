@@ -62,7 +62,7 @@ Quand un retour est en ligne dans le jeu : `retours.py done "<titre>" "<réponse
 ## Salons privés (2026-12-28, PR 116)
 
 - **Lot 1 construit** : « Jouer avec des amis », lien unique, hôte qui lance, « Rejouer » dans le même salon, score de la soirée. Règles dans
-  `gdd-3v3.md`, « Salons privés ». (Le salon public a disparu à l'étape 3.) Suite validée par le concepteur, dans l'ordre : « Jouer entre amis, la suite ».
+  `gdd-3v3.md`, « Salons privés ». (Le salon public a disparu à l'étape 3.) La suite validée par le concepteur (liste, spectateurs, chat) est construite.
 - **Tableau des équipes** (maquette B de https://claude.ai/artifact/7cUQfD9HUbD6GyEzcaSJWU) : remplace les boutons et la liste ; bouton « Inviter »
   unique, échange de places entre camps complets, exclusion retirée. Une demande d'échange sonne (cloche) et
   appelle un onglet caché : titre, icône rouge qui clignote, cloche répétée. Écrans d'état refaits dans la DA (`hud/StatusScreens.tsx`).
