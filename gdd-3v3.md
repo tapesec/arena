@@ -534,13 +534,17 @@ sur le serveur, à ajuster.
 
 **Précisions** (« proposé » : pas encore discuté avec le concepteur) :
 - *Riposte* : la cible désarmée ramasse ses armes 3 m derrière elle, ou les retrouve à la fin. Seul le blocage au bouclier l'ouvre (30 % des coups au contact),
-  pas la Garde. Avant réglage, elle désarmait presque sans arrêt : d'où l'effet dégressif et les 10 s.
-- *Coup de bélier* : le stun contre un obstacle suit la règle des contrôles répétés. Avec Charge et Coup de bouclier, trois stuns possibles : barre à mesurer en premier.
+  pas la Garde. Avant réglage, elle désarmait presque sans arrêt : d'où l'effet dégressif (à écrire :
+  `applyControl` ne connaît que stun, root et mez) et les 10 s.
+- *Coup de bélier* : codé contre un mur ou un pilier de l'arène ; contre un Mur de glace ou un pilier du Bâtisseur, **à ajouter** : une projection passe aujourd'hui par-dessus le Mur
+  de glace, le Coup de bélier fera exception. Le stun contre un obstacle suit la règle des contrôles répétés. Avec Charge et Coup de bouclier, trois stuns possibles : barre à mesurer en premier.
 - *Idole* : deux coups **par ennemi pris**, car avec un total fixe elle durerait moins quand elle attrape plus de monde. Les ennemis de mêlée vont à elle, les lanceurs tirent d'où ils sont ;
   les incantations sont coupées. Proposé : tout coup ennemi compte, même d'un joueur qui n'est pas pris.
 - *Faille* : reprendre l'ancien Mur de glace, qui partait des pieds droit devant (avant la PR #111). Proposé : elle ne blesse pas et arrête aussi les alliés.
 - *Crapaud* : saignements, Flétrissure et Élémentaires le libèrent ; les bots doivent éviter de le frapper.
-- *Contre-jour* : la cible peut bouger. Proposé : suit la règle des contrôles répétés. L'Aveuglement déjà codé ne fait rater que les coups d'arme : il faut y ajouter les sorts.
+- *Contre-jour* : la cible peut bouger. Partir de `pacify` (Mot de repos : ni attaque ni sort, incantation coupée), pas de l'Aveuglement, dont Coup de soleil se sert aussi.
+- *Bulle* : remplace l'ancienne (`bubble` : prochain coup de mêlée seulement, 2 s d'incantation).
+- *Colonne de lumière* : garde son incantation d'1 s.
 - *Ombrelle plantée* : protège les alliés dedans, seulement de ce qui vient du dehors ; un ennemi qui entre peut y tirer. Proposé : ni les éclairs du Châtiment ni les zones ne sont arrêtés.
 - *Ombrelle lancée* : boomerang en ligne droite, 240 dégâts si les deux passages touchent. « En pleine action » : même règle que l'Estoc.
 - *Appel du sang* et *Traque* sont complémentaires : l'un fait venir la cible, l'autre y va. Aucun des deux ne dépense les saignements (proposé).
@@ -581,6 +585,22 @@ sont aussi des compétences de réflexe, sans récompense en plus.
   cible est intouchable. Proposé : si le lanceur meurt, il se perd aussi, comme le trait de base aujourd'hui.
 - **Écarté** : des signes ajoutés à tous les gros coups ; l'effet d'un sort en préparation prévient déjà assez.
 - À mesurer entre bots avant et après : le Gardien et l'Arcaniste y perdent un peu.
+
+## À trancher avec le concepteur avant de coder (relecture du 2026-12-29)
+
+| Lot | Question | Proposition |
+|---|---|---|
+| 1 | Nuée : on ne peut déjà plus la viser, seul ce qui est parti avant peut l'atteindre. Que compte-t-on comme évité ? | Un projectile en vol, une Charge en cours, une incantation qui la visait |
+| 1 | Onde de choc : récompense pour le Soin seulement, ou tout sort à incantation, comme la Ferveur ? | Le Soin seulement |
+| 2 | Contrôles nouveaux (Idole, Effroi, Crapaud, Contre-jour, désarmement) : un compteur chacun ? | Oui, un par type ; le Crapaud partage celui du mez |
+| 2 | Bulle et Bouclier divin du Prêtre sur le même Arcaniste : cumul ? | Non, le plus gros reste |
+| 2 | Lien de sacrifice, Aveuglement, Mot de repos, codés : dans le choix ? | Non, en réserve |
+| 2 | Bots : les nouvelles compétences, ou les barres actuelles ? | Deux ou trois barres toutes faites par classe |
+| 3 | Passage : la Charge finit-elle au miroir ou suit-elle la Mirage ? | Au miroir, qui éclate sur le chargeur |
+| 3 | Contrat prolongé (9 s) plus long que sa recharge (8 s) : et si on en pose un autre ? | Le premier tombe aussitôt, avec ce qu'il a compté |
+| 3 | Attaque de base du Nightrunner : balle ou carreau ? | Carreau d'arbalète, qui vole comme un trait de base |
+| 4 | Dynamite : portée de pose, durée, début de la recharge ? | À ses pieds ou à 8 m au plus, 15 s puis perdue, recharge à l'explosion |
+| 4 | Filet : largeur, et contre un mur ou une Faille ? | 8 m ; il s'arrête et tombe |
 
 ## Ciblage (2026-12-16)
 
@@ -675,14 +695,13 @@ de lumière et Onde de choc sacrée sont sur la barre du 3v3** (section 1) ; les
     (soins, buffs, résurrections, Intervention divine, un autre Châtiment), même en mouvement.
   - *Bouclier divin* : absorbe tous les dégâts (coups, sorts, tics) jusqu'à 500 ; un coup entièrement absorbé
     n'interrompt pas et ne réveille pas. La part prise par un Lien de sacrifice passe avant le bouclier.
-  - *Colonne de lumière* : frappe les ennemis encore dans la zone à l'éclatement ; rien si le Prêtre est mort
+  - *Colonne de lumière* : frappe les ennemis encore dans la zone à l'éclatement ; elle éclate même si le Prêtre est mort
     entre-temps. La projection en l'air empêche d'agir 0,8 s et interrompt.
   - *Aveuglement* : tous les coups de mêlée ratent (coups d'arme et techniques, effets compris) ; les sorts passent.
   - *Aveuglement et Mot de repos* sont des contrôles magiques : le Cri de ralliement en protège ;
     pas d'immunité après coup pour l'instant.
   - *Appel de la foi* : l'allié ne peut rien faire pendant le vol (0,7 s) et son incantation est coupée.
   - *Pas de lumière* : refusé sous root ; un mur arrête la téléportation ; le halo soigne aussi le Prêtre.
-- **À faire** : décider quelles compétences actuelles elles remplacent dans le choix du joueur.
 
 ---
 

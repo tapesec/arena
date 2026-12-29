@@ -123,8 +123,8 @@ Recherche, planches dans `~/devProject/tripo-out/spectateurs/` :
   et jade, une **peau qui luit la nuit**. Trois planches dans `planches-8/`, dont quatre façons de luire, à choisir. Idée proposée : le
   manteau fermé cache leur lumière, ouvert il la montre.
 - **Choix de Lionnel (2026-12-25)** : lueur 1 (toute la peau luit doucement), avec parfois des taches noires sur le corps ; un foulard sur
-  la bouche et le nez, comme les braqueurs de banque des westerns. Pour l'instant ces peuples ne servent qu'au **public des gradins**, pas
-  à des classes.
+  la bouche et le nez, comme les braqueurs de banque des westerns. Réservés d'abord au public des gradins ; depuis le 2026-12-29,
+  Mirages et Nightrunners deviennent aussi des combattants (voir « Quatre personnages à venir »).
 
 Ce qui suit décrit les **anciens** spectateurs, retirés de l'arène ; leurs modèles sont gardés et pourront inspirer de futurs combattants.
 
