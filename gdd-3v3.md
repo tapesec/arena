@@ -431,11 +431,129 @@ Décidée le 2026-12-20 (remplace la règle des 500 XP) : chaque joueur a un niv
   des armes.
 - **Apparences** (skins) : **cosmétiques**, elles remplacent le **personnage entier** (un nouvel asset complet, comme
   dans League of Legends), pas une pièce d'armure isolée.
-- **Classes** : **on garde les mêmes 5 classes pour le moment** (le Barde n'est pas encore dans le 3v3 ; la Lame y est depuis le
-  2026-12-24).
-  Leur catalogue s'étoffe, en commençant par le Gardien.
+- **Classes** : trois nouvelles depuis le 2026-12-29, Tireur, Bâtisseur et Nécromancien (voir plus bas), à la place des « mêmes 5 classes pour
+  le moment ». Le Barde reste écarté. Le catalogue des classes en place s'étoffe aussi.
 - **Contrôles** : les **immunités** seront plutôt **raccourcies** qu'allongées, et les durées (le stun de la
   Charge, passé de 4 à 3 s le 2026-12-27, par exemple) s'ajusteront au fur et à mesure des essais.
+
+## Quatre nouveaux personnages (2026-12-29, réglages provisoires)
+
+Décidés avec le concepteur, à construire. **Tous les chiffres sont provisoires** : la règle du « bon moment » (ci-dessous) peut changer
+l'équilibrage et les recharges. Tous les ralentissements sont de 40 %.
+
+| Classe | Aube | Crépuscule |
+|---|---|---|
+| **Tireur** | la Mirage | le Nightrunner |
+| **Bâtisseur** | le chercheur d'or (un Carat, proposé) | — |
+| **Nécromancien** | — | jouable |
+
+- **Une classe exclusive par camp**, pour éviter les classes miroir : le Bâtisseur n'existe qu'à l'Aube (l'ordre bâtit), le Nécromancien qu'au
+  Crépuscule (la ruine relève les morts).
+- Les peuples des Mirages et des Nightrunners, réservés jusqu'ici aux gradins, deviennent aussi des combattants.
+- **Avant de valider une nouvelle classe**, savoir esquisser 12 compétences autour d'une mécanique centrale (miroirs, Contrat, piliers…). Elle sort avec 4.
+
+**La Mirage** : « elle place ses miroirs, puis tire dedans ». 1 000 PV ; fronde, 40 dégâts à 25 m toutes les 2 s.
+
+| Compétence | Effet | Règles | Recharge |
+|---|---|---|---|
+| **Bille de verre** | 120 dégâts, plus 60 par miroir qui tire aussi | Instantanée, 25 m, même en courant. Un miroir tire s'il est à 12 m de la cible et la voit | 2 s |
+| **Miroir** | Pose un miroir | Visé, à 12 m au plus. Dure 14 s, deux à la fois. Un coup le casse | 2 charges, 7 s chacune |
+| **Passage** | Échange sa place avec un miroir | Refusé sans miroir | 10 s |
+| **Plein midi** | Ses miroirs éclatent : 150 dégâts à 4 m de chacun, et ralentissement 3 s | Refusé sans miroir. Les dégâts des deux miroirs se cumulent, pas le ralentissement | 15 s |
+
+**Le Nightrunner** : « il choisit sa proie, puis l'abat à bout portant ». 1 150 PV ; coup de pistolet, 40 dégâts à 15 m toutes les 2 s.
+
+| Compétence | Effet | Règles | Recharge |
+|---|---|---|---|
+| **Décharge** | 160 dégâts à moins de 5 m, 70 à 15 m | Instantanée, baisse avec la distance. Un tir bien plus gros que l'attaque de base | 2 s |
+| **Contrat** (sa mécanique centrale) | Marque une proie 6 s ; à la fin, elle reçoit 20 % des dégâts que l'équipe lui a faits | 20 m, une proie à la fois, marque visible de tous | 8 s |
+| **Grappin** | Le tire jusqu'à un ennemi ou un allié | 15 m, en ligne de vue | 10 s, 5 s sur sa proie |
+| **Fumigène** | Nuage de 5 m pendant 4 s : on ne vise plus à travers | Vaut pour les deux camps, mais lui voit toujours sa proie | 15 s |
+
+**Le Bâtisseur** : « il construit, puis fait tout s'écrouler ». 1 350 PV ; pioche à deux mains, 100 dégâts au contact toutes les 2 s.
+
+| Compétence | Effet | Règles | Recharge |
+|---|---|---|---|
+| **Pilier** | Bloque le passage et la vue | Visé, à 10 m au plus, debout, 2 m de large. Dure 12 s, deux à la fois. Gêne aussi ses alliés | 6 s |
+| **Abattre** | Un pilier tombe sur 6 m : 100 dégâts et stun 3 s | Pilier à 3 m de lui, direction visée. 1 s d'ombre au sol avant la chute, puis le pilier reste 5 s couché : il bloque le passage, plus la vue | 12 s |
+| **Pioche lancée** | 120 dégâts et ralentissement 3 s | 15 m. Il ne frappe plus tant qu'elle n'est pas revenue. (Reprendre la base du Lancer d'arme, qui ne va donc plus au Gardien) | 8 s |
+| **Dynamite** | 250 dégâts à 4 m, et fait tomber les piliers proches | Un appui la pose, un second la déclenche. Visible des ennemis. Un pilier tombe à l'opposé de l'explosion (posée à son pied, à l'opposé du Bâtisseur), avec la même ombre et le même stun | 12 s |
+
+**Le Nécromancien** : « il ferme les issues, puis il laisse pourrir ». 950 PV ; trait magique, 40 dégâts à 25 m toutes les 2 s.
+
+| Compétence | Effet | Règles | Recharge |
+|---|---|---|---|
+| **Filet** | Deux squelettes avancent vers la cible, un filet tendu entre eux : il pousse les ennemis | 8 à 10 m de large, 4 s, 5 m/s. On ne peut pas frapper les squelettes : on contourne, on passe par-dessus (bond, téléportation), ou un Mur de glace ou un pilier l'arrête | 12 s |
+| **Golem** | Fonce sur la cible, bloque le passage aux ennemis (pas aux alliés), 30 dégâts et ralentissement bref | 450 PV, un seul à la fois, jusqu'à sa mort ; peut être soigné. Cible morte : celle du Nécromancien, sinon l'ennemi le plus proche du Golem. Rappuyer l'envoie sur une autre cible, sans recharge | 15 s après sa mort |
+| **Flétrissure** | 240 dégâts magiques en 8 s | Instantanée, 25 m, une par cible ; relancée, elle repart de zéro | 2 s |
+| **Effroi** | La cible fuit 3 s sans contrôle | 1,5 s d'incantation, 20 m. Les dégâts ne le brisent pas. Suit la règle des contrôles répétés | 15 s |
+
+- **Mort du lanceur ou fin de manche** : miroirs, piliers, dynamite et invocations disparaissent.
+- **À surveiller** : la seconde d'ombre d'Abattre (touche-t-on assez ?) ; le ralentissement du Golem, qui doit cesser avant son coup suivant ; le Golem
+  ne doit coincer personne dans un angle ; Flétrissure brise le root de la Nova de givre d'un allié ; Bâtisseur contre Nécromancien, à mesurer.
+- **Nouveau dans le code** : obstacles temporaires qui coupent la vue, charges d'une compétence, corps qui bloquent, obstacle mobile, soin d'une invocation, fuite forcée.
+
+## Choisir ses compétences (2026-12-29)
+
+- En salle d'attente, chaque joueur compose sa barre : **quatre compétences libres**, sans compétence imposée (l'attaque de base reste à tout le monde).
+- Tout est ouvert pour l'instant, sans déblocage. Proposé : choix gardé par classe et par camp, caché à l'adversaire, barre actuelle par défaut.
+- Certaines barres seront bancales (Morsure sans rien qui fasse saigner, Coup de soleil sans source d'Éclats) : proposé, le salon prévient, sans interdire.
+
+### Nouvelles compétences des classes actuelles (2026-12-29)
+
+Liste validée par le concepteur : **quatre de plus par classe**, soit huit pour quatre cases. Chiffres provisoires. « Codée » : les règles existent
+sur le serveur, à ajuster.
+
+| Classe | Compétence | Effet | Recharge |
+|---|---|---|---|
+| Gardien | Riposte (codée) | Après un blocage au bouclier : 120 dégâts et désarme 4 s au plus (4, 2, 1 s, puis immunité, comme les autres contrôles) | 10 s |
+| Gardien | Coup de bélier (codée) | 50 dégâts, projette 8 m en arrière ; contre un obstacle (mur, Mur de glace, pilier), stun 3 s | 15 s |
+| Gardien | Faille | Son arme fend le sol droit devant : une fissure de 12 m pendant 8 s, que personne ne traverse en marchant ni en chargeant (bonds et téléportations passent). Ne coupe pas la vue. Qui est dessus est poussé du côté le plus proche | 15 s |
+| Gardien | Idole scandaleuse | Un totem à ses pieds : les ennemis à 6 m perdent le contrôle et l'attaquent, à l'attaque de base, jusqu'à la détruire. Il faut 2 coups par ennemi pris, 4 s au plus ; suit la règle des contrôles répétés | 15 s |
+| Prêtre | Bouclier divin (codée) | Absorbe 350 dégâts sur un allié, 6 s au plus | 15 s |
+| Prêtre | Colonne de lumière (codée) | 1,2 s après la marque au sol : 250 dégâts et projeté en l'air | 15 s |
+| Prêtre | Appel de la foi (codée) | Tire un allié jusqu'à lui (20 m), instantané | 15 s |
+| Prêtre | Renouveau (codée) | 400 PV en 6 s, instantané | 8 s |
+| Arcaniste | Trait de givre (codée) | 1 s d'incantation : 150 dégâts et ralentissement 4 s | 3 s |
+| Arcaniste | Reflet | Laisse une image ; un second appui l'y ramène. Elle disparaît après 5 s, et un coup la détruit | 15 s |
+| Arcaniste | Bulle (reprendre le Bouclier divin) | Sur soi, instantanée : absorbe 350 dégâts, 5 s au plus ; un coup absorbé ne fait pas reculer l'incantation | 15 s |
+| Arcaniste | Crapaud (reprendre le Mez ciblé) | 1,5 s d'incantation, 25 m : la cible, changée en crapaud, erre 6 s sans pouvoir agir et regagne 5 % de sa vie par seconde ; le moindre dégât la libère. Une cible à la fois ; suit la règle des contrôles répétés (6, 3, 1,5 s) | 15 s |
+| Lame du Crépuscule | Traque | Surgit derrière un ennemi qui saigne, à 12 m au plus | 12 s |
+| Lame du Crépuscule | Pacte de sang | Perd 100 PV, ouvre deux saignements sur un ennemi à 15 m | 8 s |
+| Lame du Crépuscule | Plaie ouverte | 100 dégâts ; soins reçus réduits de moitié pendant 5 s | 12 s |
+| Lame du Crépuscule | Appel du sang | Attire sur elle une seule cible qui saigne, à 10 m au plus | 15 s |
+| Lame de l'Aube | Ombrelle lancée | Part tout droit sur 12 m et revient : 120 dégâts à chaque passage ; un Éclat par ennemi pris en pleine action | 8 s |
+| Lame de l'Aube | Contre-jour | Éclair à 10 m : 2 s sans pouvoir toucher ni lancer de sort ; coupe l'incantation | 12 s |
+| Lame de l'Aube | Ombrelle plantée | 4 s, zone de 4 m : arrête les projectiles, magiques ou physiques, qui viennent du dehors | 15 s |
+| Lame de l'Aube | Aurore | Dépense ses Éclats : 100 PV rendus pour chacun | 8 s |
+
+Refusés : Chaîne, Bond protecteur, Défi et Étendard (Gardien), Déflagration et Astre errant (Arcaniste). Écarté : Renvoi de sort (Gardien), trop proche de l'Ombrelle. Proposé aussi : Gardien, Prêtre
+et Arcaniste gardent pour l'instant le même catalogue dans les deux camps ; la barre se choisit en salle d'attente et se fige au lancement du match.
+
+## Le « bon moment » : une part de réflexe (2026-12-29)
+
+- **Une compétence de chaque classe est meilleure si elle part au bon moment**, sans bouton de plus. Ratée, elle garde son effet normal. Modèle : l'Estoc,
+  déjà en jeu. La réussite se sent aussitôt (un son net, un éclat sur le personnage) ; les récompenses restent modestes, et les bots ratent souvent.
+
+| Classe | Compétence | Le bon moment | Récompense (provisoire) |
+|---|---|---|---|
+| Gardien | Coup de bouclier | Coupe une incantation | Recharge divisée par deux |
+| Prêtre | Onde de choc sacrée | Coupe une incantation | Son prochain Soin est instantané |
+| Arcaniste | Mur de glace | Dressé pendant une Charge, il l'arrête | L'ennemi arrêté est ralenti |
+| Arcaniste | Nova de givre | Arrête une Charge | Recharge divisée par deux |
+| Lame de l'Aube | Estoc | L'ennemi incante ou vient d'agir | Un Éclat (déjà en jeu) |
+| Lame du Crépuscule | Nuée | Évite un coup ou un sort | Son auteur saigne |
+| Mirage | Passage | Évite un coup ou un sort | Le miroir échangé éclate sur l'attaquant |
+| Nightrunner | Décharge | Sa proie incante | Contrat prolongé de 1 s |
+| Bâtisseur | Pilier | Coupe la vue d'un sort en préparation | Abattre est rechargé |
+| Nécromancien | Effroi | La cible incante | Recharge réduite |
+
+- **Un projectile fait son effet à l'arrivée**, pour qu'on puisse réagir pendant son vol (Ombrelle, Nuée, obstacle qui coupe la vue). La Boule de feu
+  fait aujourd'hui le sien au départ : elle volera à 30 m/s, comme le trait de base. Les coups au contact, le Châtiment et la Décharge restent immédiats.
+- **Charge** : elle piétine d'abord sur place, comme un dérapage (0,4 s), puis accélère jusqu'à presque sa vitesse d'aujourd'hui (40 m/s au lieu
+  de 43). Durée : environ 0,7 s à 10 m, 1 s à 20 m, 1,2 s à 30 m (0,2, 0,4 et 0,7 s aujourd'hui). Stun et dégâts à l'arrivée, comme déjà.
+- **Écarté** : des signes ajoutés à tous les gros coups ; l'effet d'un sort en préparation prévient déjà assez.
+- À mesurer entre bots avant et après : le Gardien et l'Arcaniste y perdent un peu.
 
 ## Ciblage (2026-12-16)
 
@@ -537,6 +655,9 @@ de lumière et Onde de choc sacrée sont sur la barre du 3v3** (section 1) ; les
 
 # 3. Proposé, non tranché
 
+- **Écartée le 2026-12-29 : une esquive commune à toutes les classes** (saut, roulade ou téléportation). Elle effacerait les faiblesses des classes et
+  affaiblirait surtout les contrôles. L'ancienne Roulade avait été retirée le 2026-12-11 : personne ne s'en servait. Remplacée par le « bon moment ».
+
 - **Variante de l'Envol de la Lame de l'Aube, *Midi*** : 5 s d'une zone de lumière où chaque parade renvoie les dégâts.
 
 - **Plus tard, si le besoin se confirme : « cibler celui qui me frappe »**, comme le « dernier attaquant » de DAoC.
@@ -560,7 +681,6 @@ garder sur soi. Piège relevé : une équipe en tête a intérêt à ne pas ache
 
 ## Questions ouvertes
 
-- **Compétences fixes** : combien, dans une barre de quatre (aucune, 1, 2) ?
 - **Incantation interrompue par le mouvement** : gardée telle quelle en 3v3, ou assouplie ?
 - **Expérience** : ce qui en rapporte (partie jouée, victoire), le rythme des déblocages, par compte ou par classe.
 - **Comptes** : aujourd'hui, seulement un pseudo retenu par le navigateur. Une progression demande une identité

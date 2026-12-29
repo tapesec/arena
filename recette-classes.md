@@ -16,10 +16,10 @@ Trois travaux possibles, du plus court au plus long :
 
 1. **Un jeu de compétences par camp** pour une classe qui n'en a qu'un : `CAMP_ABILITIES`, le reste de la recette ne change pas.
 2. **Une classe qui existe hors du 3v3** (le Barde) : personnage, compétences, puis l'ajouter à `SKIRMISH_CLASSES`.
-3. **Une classe neuve** : en plus, un nouvel identifiant (§ 7). `gdd-3v3.md` (section 2) garde « les mêmes 5 classes pour le
-   moment » : en ajouter une sixième se décide avec le concepteur, et se note là-bas.
+3. **Une classe neuve** : en plus, un nouvel identifiant (§ 7). En ajouter une se décide avec le concepteur, et se note dans
+   `gdd-3v3.md` (section 2).
 
-Laquelle faire ensuite n'est pas décidé : le demander, avec une proposition.
+Les prochaines sont choisies (2026-12-29) : Tireur, Bâtisseur et Nécromancien, voir `gdd-3v3.md` (section 2) et l'ordre dans `handoff.md`.
 
 ## 1. L'idée, avant tout code
 

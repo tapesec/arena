@@ -1,7 +1,22 @@
-# Passation — état au 2026-12-28
+# Passation — état au 2026-12-29
 
 > À lire en début de session, puis à **mettre à jour en fin de session** (supprimer ce qui est fait, ajouter ce qui
 > reste). Ce fichier ne décrit pas le jeu : il dit où en est le travail et renvoie aux vrais documents.
+
+## Prochain chantier : bon moment, choix des compétences, nouvelles classes (plan du 2026-12-29)
+
+Conçu avec le concepteur, **rien n'est codé**. Règles et chiffres provisoires dans `gdd-3v3.md`, section 2 (« Quatre nouveaux personnages », « Le bon moment »).
+
+1. **Le bon moment** sur les classes actuelles, avec la Charge à élan et la Boule de feu qui fait effet à l'arrivée. Validé : commencer par là. Mesurer
+   l'équilibre entre bots avant et après.
+2. **Nouvelles compétences des classes actuelles**, avec le choix de la barre en salle d'attente : quatre compétences libres (décidé). Liste des
+   20 compétences validée, chiffres provisoires (`gdd-3v3.md`, section 2). Maquette avant le code. Demandé par les joueurs (« New abilities before new characters »).
+3. **Tireur** : Mirage (Aube) et Nightrunner (Crépuscule).
+4. **Bâtisseur** (Aube seulement) et **Nécromancien** (Crépuscule seulement), livrés ensemble.
+
+Ordre validé par le concepteur. À prévoir : tirage des bots à plus de quatre classes (`assignBotClasses`), changement de camp avec une
+classe exclusive, salon à cinq classes par camp sur téléphone (jamais vu), crédits Tripo pour quatre personnages. Tailleur de nuit (fils entre personnages) :
+idée gardée pour une future classe de soutien.
 
 ## Retours des joueurs
 
