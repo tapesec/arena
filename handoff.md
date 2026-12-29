@@ -18,6 +18,10 @@ chiffres sont provisoires ; ce qui est marqué « proposé » n'a pas été tran
    et les morts annoncées par la commentatrice (« X has slain Y! », chaque duel enregistré en entier).
    **Noms de personnages** : choisis le 2026-12-29 (`direction-artistique.md`, « Les noms »), pas encore dans le jeu. À faire : les afficher (salon, cadres, fil des morts), la classe
    restant visible comme rôle.
+   **Annonces de mort** : 96 phrases de Cora enregistrées et découpées, hors git, pas encore écoutées en entier par le concepteur ni mises en jeu
+   (`~/devProject/voix-commentatrice/serie-complete-2026-12-29/cora-phrases/`) : deux par paire tueur / victime, plus premier mort, double, équipe éliminée,
+   dernier survivant. **Présentateur** masculin, façon présentateur de ring (sans imiter une personne réelle ni sa phrase déposée) : quatre voix à départager,
+   même dossier ; proposé pour l'ouverture, les manches et la victoire, Cora gardant l'action.
 2. **Nouvelles compétences des classes actuelles**, avec le choix de la barre en salle d'attente : quatre compétences libres (décidé). Liste des
    20 compétences validée, chiffres provisoires (`gdd-3v3.md`, section 2). Maquette avant le code. Demandé par les joueurs (« New abilities before new characters »).
 3. **Tireur** : Mirage (Aube) et Nightrunner (Crépuscule).
