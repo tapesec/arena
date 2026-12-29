@@ -444,12 +444,12 @@ l'équilibrage et les recharges. Tous les ralentissements sont de 40 %.
 | Classe | Aube | Crépuscule |
 |---|---|---|
 | **Tireur** | la Mirage | le Nightrunner |
-| **Bâtisseur** | le chercheur d'or (un Carat, proposé) | — |
-| **Nécromancien** | — | jouable |
+| **Bâtisseur** | un Mirage | — |
+| **Nécromancien** | — | la Sonneuse, une Nightrunner |
 
 - **Une classe exclusive par camp**, pour éviter les classes miroir : le Bâtisseur n'existe qu'à l'Aube (l'ordre bâtit), le Nécromancien qu'au
   Crépuscule (la ruine relève les morts).
-- Les peuples des Mirages et des Nightrunners, réservés jusqu'ici aux gradins, deviennent aussi des combattants.
+- Les peuples des Mirages et des Nightrunners, réservés jusqu'ici aux gradins, deviennent aussi des combattants. Apparence et armes : `direction-artistique.md`, « Quatre personnages à venir ».
 - **Avant de valider une nouvelle classe**, savoir esquisser 12 compétences autour d'une mécanique centrale (miroirs, Contrat, piliers…). Elle sort avec 4.
 
 **La Mirage** : « elle place ses miroirs, puis tire dedans ». 1 000 PV ; fronde, 40 dégâts à 25 m toutes les 2 s.
