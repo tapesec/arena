@@ -26,7 +26,9 @@ export function RoundBanner() {
       setCalled(false);
     };
   }, [phase, number]);
-  if (!match || !round || (phase !== "preparation" && phase !== "fighting")) return null;
+  // (End of the match: the final score stays until the results.)
+  const ending = useHudStore((s) => s.match?.phase === "ended" && !s.matchTold);
+  if (!match || !round || (phase !== "preparation" && phase !== "fighting" && !ending)) return null;
 
   // The score changes with the announcement of the result.
   const before = (side: "won" | "lost") => (result === side && !told ? 1 : 0);
@@ -48,7 +50,7 @@ export function RoundBanner() {
         <span className="ec-theirs">{round.theirs - before("lost")}</span>
         {round.shrinking && !result && <span className="ec-shrink">{t("skirmish.shrink")}</span>}
       </div>
-      {result && told && <RoundResult round={round} result={result} />}
+      {result && told && !ending && <RoundResult round={round} result={result} />}
       {call && (
         // The key restarts the entrance at every change (each second of the countdown).
         <div key={call.text} className={`round-call round-call-${call.kind}`} role="status">

@@ -15,10 +15,11 @@ chiffres sont provisoires ; ce qui est marqué « proposé » n'a pas été tran
    **Noms, deux commentateurs et ouverture du match** : construits le 2026-12-29 sur la même branche, **à essayer par le concepteur** (`gdd-3v3.md` : « Noms des personnages »,
    « Les deux commentateurs », « Déroulé »). À juger : la classe en petit (gardée ou retirée), le volume des voix contre la foule, la longueur de l'ouverture (17 s), la fréquence des grands moments.
    **Avant de fusionner** : publier les sons (`npm run deploy-assets`, avec l'accord du concepteur) et commiter le manifeste ; sinon les voix sont muettes en ligne. D'ici là, **le test « Manifeste des assets » échoue exprès**
-   (199 voix dans `public/voices`, 3 « whoa » dans `public/ambience`). Sources des voix : `assets-source/voices/` (à envoyer avec `npm run assets:push`), converties par
+   (203 voix dans `public/voices`, 3 « whoa » dans `public/ambience`). Sources des voix : `assets-source/voices/` (à envoyer avec `npm run assets:push`), converties par
    `scripts/build-voices.mjs`. Prises et essais : `~/devProject/voix-commentatrice/` (accueil de secours : `serie-complete-2026-12-29/accueil/Tyler-accueil-B.mp3`).
    **Pour enregistrer d'autres phrases** : ElevenLabs, modèle `eleven_v4`, voix Cora `u2wkVgwUc370otuP3Znh` et Tyler `GyIXYY876myKNtA1j8NI`, flow `J3qZ73R7VEAILX5ETtwm`. **Même traitement pour les deux**,
    demandé par le concepteur : gain à -16 dB, graves +3 dB à 180 Hz, `aecho=0.9:0.5:70|150|260:0.22|0.14|0.08`, +7 dB, limiteur 0,89. Tyler ne doit imiter ni une personne réelle ni sa phrase déposée.
+   **Musique du menu** : le concepteur ne trouve plus « Woodland Fantasy » adaptée (2026-12-29) ; analyse de style donnée, direction à choisir avant de générer.
    **Ensuite** (proposé, pas tranché) : une jauge d'excitation de la foule (fond qui enfle, clameurs plus ou moins fortes, explosion à la fin d'une manche).
 2. **Nouvelles compétences des classes actuelles**, avec le choix de la barre en salle d'attente : quatre compétences libres (décidé). Liste des
    20 compétences validée, chiffres provisoires (`gdd-3v3.md`, section 2). Maquette avant le code. Demandé par les joueurs (« New abilities before new characters »).

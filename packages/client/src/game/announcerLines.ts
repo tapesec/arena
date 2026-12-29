@@ -11,6 +11,9 @@ export const voiceFile = (voice: Voice, line: string) => `voices/${voice}/${line
 // Before the gates of the first round rise, by the one announcer who does it.
 export const WELCOME = voiceFile("tyler", "Welcome");
 
+// At the end of the match, by camp (Dawn, Dusk).
+export const VICTORY_LINES = ["Dawn-wins-the-match", "Dusk-wins-the-match"] as const;
+
 // The words for an ability used at the right moment (see timely.* in i18n).
 export const WORDS = { cast: "Spell-Breaker", charge: "Charge-Breaker", dodge: "Untouchable" } as const;
 
@@ -44,7 +47,7 @@ export const featLine = (feat: KillFeat, name: string) => fill(FEAT_LINES[feat],
 
 // Every line that a match between these characters may need.
 export function linesOf(dawn: readonly string[], dusk: readonly string[]): string[] {
-  const lines = new Set<string>(Object.values(WORDS));
+  const lines = new Set<string>([...Object.values(WORDS), ...VICTORY_LINES]);
   for (const [team, others] of [[dawn, dusk], [dusk, dawn]]) {
     for (const name of team) {
       for (const victim of others) for (const take of [0, 1] as const) lines.add(killLine(name, victim, take) ?? "");

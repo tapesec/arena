@@ -2,12 +2,14 @@
 // together. No sound here (see announcer.ts), so that it can be tested.
 import type { KillEvent, KillFeat } from "@arena/shared";
 import { CHARACTER_NAMES } from "../characters";
-import { VOICES, WELCOME, WORDS, featLine, killLine, voiceFile } from "./announcerLines";
+import { VICTORY_LINES, VOICES, WELCOME, WORDS, featLine, killLine, voiceFile } from "./announcerLines";
 
 // A death is announced this long after it (s): what falls together is judged together, and the seal breaks first.
 const GATHER = 0.3;
 // A death still unsaid after this long (s), because another line was being said, is old news.
 const STALE = 3.5;
+// The breath between the last death of the match and the name of the winners (s).
+const BREATH = 0.25;
 // While a file starts, before its length is known (s).
 const STARTING = 3;
 
@@ -27,6 +29,8 @@ export class Commentary {
   private pending: Pending | null = null;
   private busyUntil = -Infinity;
   private said = 0;
+  // The end of the match, to be told once the last death has been: the winning camp, and what follows the words.
+  private finale: { winner: number; at: number; then: () => void; told: boolean } | null = null;
   // The take last said by each killer on each victim.
   private takes = new Map<string, 0 | 1>();
 
@@ -42,7 +46,7 @@ export class Commentary {
 
   // Heard at once or not at all: a word that comes late says nothing any more (it is on the portrait anyway).
   word(word: Word, now: number) {
-    if (now < this.busyUntil || this.pending) return;
+    if (now < this.busyUntil || this.pending || this.finale) return;
     this.start(this.voiced(WORDS[word]), now);
   }
 
@@ -54,8 +58,35 @@ export class Commentary {
     if (next && (!this.pending || next.rank >= this.pending.rank || now - this.pending.at > STALE)) this.pending = next;
   }
 
+  // The match is over: the camp that wins it is named after the line of the last death, then the rest follows (`then`,
+  // called once, at once if nothing can be heard).
+  matchWon(winner: number, now: number, then: () => void) {
+    this.finale = { winner, at: now, then, told: false };
+  }
+
+  // The results are shown without waiting any longer: nothing more is said.
+  hush() {
+    this.finale = null;
+    this.pending = null;
+  }
+
   // At every frame.
   update(now: number) {
+    this.sayPending(now);
+    const finale = this.finale;
+    // (The last death may still be on its way.)
+    if (!finale || this.pending || now < finale.at + GATHER || now < this.busyUntil + (finale.told ? 0 : BREATH)) return;
+    const line = VICTORY_LINES[finale.winner];
+    if (!finale.told && line) {
+      finale.told = true;
+      this.start(this.voiced(line), now);
+      return;
+    }
+    this.finale = null;
+    finale.then();
+  }
+
+  private sayPending(now: number) {
     const next = this.pending;
     if (!next || now < next.at + GATHER || now < this.busyUntil) return;
     this.pending = null;

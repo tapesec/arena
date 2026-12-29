@@ -65,6 +65,42 @@ describe("Announcers", () => {
     assert.deepEqual(said, [WELCOME.replace(".m4a", ""), "Untouchable"]);
   });
 
+  it("the winning camp is named after the last death, then the rest follows, once", async () => {
+    const { commentary, said, at } = open();
+    let done = 0;
+    commentary.kill(kill(), 0);
+    commentary.matchWon(1, 0, () => done++);
+    for (let now = 0; now < 2.5; now += 0.1) await at(now);
+    assert.deepEqual(said, ["Kasa-cuts-Gloam-down-to-size"]);
+    await at(2.7);
+    assert.deepEqual(said[1], "Dusk-wins-the-match");
+    await at(4.5);
+    assert.equal(done, 0);
+    await at(4.8);
+    await at(4.9);
+    assert.equal(done, 1);
+    assert.equal(said.length, 2);
+  });
+
+  it("nothing more is said once the results are up", async () => {
+    const { commentary, said, at } = open();
+    let done = false;
+    commentary.kill(kill(), 0);
+    commentary.matchWon(0, 0, () => (done = true));
+    commentary.hush();
+    await at(15);
+    assert.deepEqual([said, done], [[], false]);
+  });
+
+  it("without sound, the end of the match does not wait", async () => {
+    const { commentary, at } = open(null);
+    let done = false;
+    commentary.kill(kill(), 0);
+    commentary.matchWon(0, 0, () => (done = true));
+    for (let now = 0; now < 1; now += 0.1) await at(now);
+    assert.ok(done);
+  });
+
   it("nobody is the last one standing if they fall at the same moment; the zone kills without a word", async () => {
     const { commentary, said, at } = open();
     commentary.kill(kill({ feat: { kind: "lastStanding", classId: "lame", team: 0 } }), 0);
@@ -81,7 +117,7 @@ describe("Announcers", () => {
       }
     }
     const files = allVoiceFiles();
-    assert.equal(files.length, 1 + 2 * (3 + 64 + 32));
+    assert.equal(files.length, 1 + 2 * (3 + 2 + 64 + 32));
     // The recordings are out of git: checked where they are (not in the CI).
     const folder = fileURLToPath(new URL("../../public/", import.meta.url));
     if (existsSync(`${folder}voices`)) assert.deepEqual(files.filter((file) => !existsSync(folder + file)), []);

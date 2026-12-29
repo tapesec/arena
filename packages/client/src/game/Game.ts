@@ -169,6 +169,9 @@ const SIDE_VIEW_REACH = 13;
 // looked at (meters), and seconds to glide back to the game view.
 const GATE_SHOT = { beta: 1.32, radius: 17, height: 2.2 };
 const GATE_SHOT_RETURN = 1.1;
+// End of the match: the results show this long after the last death (ms), at the least, and at the most.
+const END_MIN_MS = 2000;
+const END_MAX_MS = 11_000;
 // Before it, during the welcome of the announcer: the whole arena and its stands, from `from` to `to` meters away, then a
 // glide down to the gate in the last `glide` seconds.
 const WELCOME_SHOT = { beta: 1.1, from: 46, to: 38, height: 2, glide: 1.8 };
@@ -502,6 +505,8 @@ export class Game {
       clearTarget: () => this.handleAction("clearTarget"),
     });
 
+    useHudStore.getState().setMatchTold(false);
+
     // En développement : scène et joueurs accessibles depuis la console du navigateur.
     if (import.meta.env.DEV) {
       Object.assign(window, { scene: this.scene, players: this.players, characterAssets: this.characterAssets, mapStage: () => this.mapStage, audio, announcer: this.announcer, spellEffects: this.spellEffects });
@@ -539,6 +544,7 @@ export class Game {
     this.gameAudio.dispose();
     this.arenaAudio.dispose();
     this.announcer.dispose();
+    this.endingTimers.forEach(clearTimeout);
     this.room.leave();
     this.renderScale.dispose();
     this.kit.dispose();
@@ -1841,7 +1847,8 @@ export class Game {
     const match = this.matchState;
     // Arrivée après le choix de classe (pas d'écran de choix) : le préchargement n'a rien à attendre.
     if (match.phase && match.phase !== "classSelect") lobbyReady();
-    this.gameAudio.update(dt, this.players.values(), this.self, match.phase, match.phaseTimeLeft, match.winner);
+    this.gameAudio.update(dt, this.players.values(), this.self, match.phase, match.phaseTimeLeft);
+    if (match.phase === "ended") this.endMatch();
     this.arenaAudio.update(dt, this.visiting && this.loading.progress < 1 ? "loading" : match.phase, match.roundWinner ?? ROUND_RUNNING, this.team ?? 0);
     this.perfBench?.update(dt, match.phase === "fighting");
 
@@ -2043,6 +2050,33 @@ export class Game {
   // The name of a player, "" for a bot: next to the name of its character, a bot's says nothing.
   private playedBy(name: string): string {
     return [...this.players.values()].some((p) => p.state.name === name && p.state.isBot) ? "" : name;
+  }
+
+  // The end of the match, in order: the last death, said by an announcer, the camp that wins, said too, then the jingle of
+  // victory or defeat with the table of the results.
+  private ending = false;
+  private endingTimers: ReturnType<typeof setTimeout>[] = [];
+  private endMatch() {
+    if (this.ending) return;
+    this.ending = true;
+    let told = false;
+    const tell = () => {
+      if (told || this.disposed) return;
+      told = true;
+      const { self } = this;
+      if (self) this.gameAudio.matchTold(this.matchState.winner === self.state.team);
+      useHudStore.getState().setMatchTold(true);
+    };
+    // (Still on the loading screen: nothing of the fight is heard there.)
+    if (this.visiting && this.loading.progress < 1) return tell();
+    const start = performance.now();
+    // (Without sound, the picture of the last death still takes its time.)
+    this.announcer.matchWon(this.matchState.winner, () => this.endingTimers.push(setTimeout(tell, Math.max(0, start + END_MIN_MS - performance.now()))));
+    // (In a hidden tab, nothing moves on by itself.)
+    this.endingTimers.push(setTimeout(() => {
+      if (!told) this.announcer.hush();
+      tell();
+    }, END_MAX_MS));
   }
 
   private refreshHud(self: PlayerVisual | undefined, target: PlayerVisual | undefined) {

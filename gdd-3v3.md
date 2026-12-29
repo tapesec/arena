@@ -219,6 +219,8 @@ La salle `arena3v3`, à compte à rebours, n'est plus proposée par le jeu : ell
   (fanfare pour l'Aube, thème plus sombre pour le Crépuscule), puis des tambours de guerre en boucle sous le combat et,
   de temps en temps, un cor de guerre (le premier entre 18 et 30 s, puis toutes les 25 à 50 s). Tout s'arrête dès que
   la manche est jouée. Les sons viennent d'ElevenLabs.
+- **Fin du match** (2026-12-29, demandé par le concepteur) : la dernière mort est annoncée, puis Cora ou Tyler nomme le camp vainqueur (« Dawn wins the match! »), et
+  seulement alors viennent ensemble la musique de victoire ou de défaite et le tableau (5 à 6 s après la dernière mort ; 2 s sans son, 11 s au plus). Code : `Game.endMatch`, `Commentary.matchWon`.
 - **Haut de l'écran** : le score des manches ; l'annonce d'une mort, puis le résultat de la manche, dessous (voir Interface).
 - **Expérience** : 100 XP à l'équipe gagnante, 40 à la perdante, pour qui est encore là à la fin. Le total est gardé
   par le navigateur en attendant les comptes : il ne débloque encore rien.

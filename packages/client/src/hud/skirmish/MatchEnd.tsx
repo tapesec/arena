@@ -1,6 +1,6 @@
 // End of a 3v3 match, over the arena: rounds won and lost, and what each player did. Everything is on the sides: the
 // middle of the arena stays in view (a scene is planned there).
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { SKIRMISH_CLASSES, type MatchSummaryPlayer } from "@arena/shared";
 import { audio } from "../../audio/AudioManager";
 import { UI_SOUNDS } from "../../game/commonSounds";
@@ -10,8 +10,6 @@ import { PlayedCharacter } from "../CharacterName";
 import { formatNumber } from "./format";
 import { Medallion } from "./Portrait";
 
-// The announcement of the last death plays first.
-const END_DELAY_MS = 2000;
 // Who watches goes on to the next match by themselves after this delay.
 const WATCH_ON_MS = 20_000;
 
@@ -36,17 +34,14 @@ export function MatchEnd() {
   const leaveGame = useHudStore((s) => s.leaveGame);
   const watching = useHudStore((s) => s.watching);
   const watch = useHudStore((s) => s.watch);
+  // (The last death is announced first, then the winners: see Game.endMatch.)
+  const shown = useHudStore((s) => s.matchTold);
   useEffect(() => {
-    if (!watching) return;
+    if (!watching || !shown) return;
     const timer = setTimeout(() => watch(watching), WATCH_ON_MS);
     return () => clearTimeout(timer);
-  }, [watching, watch]);
-  const [shown, setShown] = useState(false);
+  }, [watching, watch, shown]);
   const again = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    const timer = setTimeout(() => setShown(true), END_DELAY_MS);
-    return () => clearTimeout(timer);
-  }, []);
   // Enter starts another match.
   useEffect(() => {
     if (!shown) return;

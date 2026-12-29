@@ -48,6 +48,8 @@ export class Announcer {
   private prepared = "";
   private disposed = false;
   private welcomed = false;
+  // The results of the match are up: a line still loading is not said over them.
+  private hushed = false;
 
   constructor() {
     // Needed as soon as the arena shows, unlike the rest.
@@ -91,6 +93,18 @@ export class Announcer {
     this.commentary.kill(event, clock());
   }
 
+  // then: once the winning camp has been named (or could not be).
+  matchWon(winner: number, then: () => void) {
+    this.commentary.matchWon(winner, clock(), then);
+  }
+
+  hush() {
+    this.commentary.hush();
+    this.playing?.stop();
+    this.playing = null;
+    this.hushed = true;
+  }
+
   update() {
     this.commentary.update(clock());
   }
@@ -101,7 +115,7 @@ export class Announcer {
     if (!data) return null;
     // (A copy: decoding takes the bytes away.)
     const buffer = await audio.output.context.decodeAudioData(data.slice(0)).catch(() => null);
-    if (!buffer || this.disposed || clock() - asked > LATE) return null;
+    if (!buffer || this.disposed || this.hushed || clock() - asked > LATE) return null;
     this.playing = audio.playVoice(buffer, VOLUME);
     return this.playing && clock() - asked + buffer.duration - ECHO;
   }

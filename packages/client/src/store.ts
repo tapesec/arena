@@ -351,6 +351,9 @@ interface HudState {
   // Récap envoyé par le serveur à la fin de la partie (null avant).
   summary: SummaryFrame | null;
   setSummary: (summary: SummaryFrame) => void;
+  // End of the match: the announcers have named the winners, the results may show.
+  matchTold: boolean;
+  setMatchTold: (told: boolean) => void;
   // resync: a running cooldown moved (hastened by Second Wind): only its end changes.
   startCooldown: (abilityId: string, durationSeconds: number, resync?: boolean, shared?: boolean) => void;
   // 3v3 format, new round: every ability is ready again.
@@ -386,6 +389,7 @@ const freshGame = {
   hint: null,
   kills: [],
   summary: null,
+  matchTold: false,
   wounds: null,
   xpGain: null,
 };
@@ -537,6 +541,7 @@ export const useHudStore = create<HudState>((set) => ({
       return { match, teammates };
     }),
   setSummary: (summary) => set({ summary }),
+  setMatchTold: (matchTold) => set({ matchTold }),
   setWounds: (wounds) => set({ wounds }),
   addKill: (kill) => set((s) => ({ kills: [{ ...kill, id: (s.kills[0]?.id ?? 0) + 1, at: performance.now() }, ...s.kills].slice(0, KILLS_KEPT) })),
   setLoading: (loading, loaded) => set({ loading, loaded }),
