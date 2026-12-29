@@ -31,7 +31,7 @@ idée gardée pour une future classe de soutien.
 - **Bande-annonce et film d'accueil** : `~/devProject/tripo-out/accueil-intro` (`bande-annonce-finale.mp4`, sources dans `sources/bande-annonce/`), page `HomeFilm.tsx`. Une mesure = 2,5 s.
   Toujours l'angle isométrique du jeu ; jamais « une seule arène » dans les textes. Voix du narrateur : Obsidian `acrqYoDVmcpJemOxjC39`. Rushes : `scripts/film-fight.mts`, à lancer seul.
 - **Logos** : accord d'Anthropic pour celui de Claude obtenu (dit par le concepteur, 2026-12-29) ; Tripo accepté tel quel ; Babylon.js permis sans le modifier.
-- **Reste** : sauvegarder les sources des voix et des musiques (`npm run assets:push`, pas encore fait) ; essai du film sur le téléphone du concepteur, qui publie lui-même
+- Sources des voix et des musiques sauvegardées dans le bucket de développement (2026-12-29). **Reste** : essai du film sur le téléphone du concepteur, qui publie lui-même
   l'article itch.io et le message Discord (`~/devProject/arena-community-manager/2026-12-29/good-timing/`).
 - **Idées, pas tranchées** : jauge d'excitation de la foule ; version longue de la musique de combat (extrait de 44 s aujourd'hui).
 
@@ -50,7 +50,7 @@ Quand un retour est en ligne dans le jeu : `retours.py done "<titre>" "<réponse
 - Branche `class-recipe` (PR ouverte et fusionnée le 2026-12-25, documents et outils seulement) : `recette-classes.md`, `scripts/film-ability.mts`, essais de chiffres dans
   `balance-skirmish-teams.mts`. Les gradins du 3v3 (essai) sont à part, branche `stands-items`.
 - PR #104 (Ombrelle des deux côtés, portraits adverses) et PR #105 (nouvelle image des liens partagés) : fusionnées et en ligne le 2026-12-27.
-- **Assets** : CDN de production à jour (2026-12-29, 508 fichiers) ; bucket de développement à jour (2026-12-28).
+- **Assets** : CDN de production à jour (2026-12-29, 508 fichiers) ; bucket de développement à jour (2026-12-29).
 - Serveurs de dev : `npm run dev:server` (2567) et `npm run dev:client` (5173). Labo des sorts :
   `http://localhost:5173/animation-lab.html`.
 - Tests : serveur 326, client 173, shared 33 (`npm test -w packages/<paquet>`).
