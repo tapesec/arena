@@ -20,8 +20,11 @@ chiffres sont provisoires ; ce qui est marqué « proposé » n'a pas été tran
    restant visible comme rôle.
    **Annonces de mort** : 96 phrases de Cora enregistrées et découpées, hors git, pas encore écoutées en entier par le concepteur ni mises en jeu
    (`~/devProject/voix-commentatrice/serie-complete-2026-12-29/cora-phrases/`) : deux par paire tueur / victime, plus premier mort, double, équipe éliminée,
-   dernier survivant. **Présentateur** masculin, façon présentateur de ring (sans imiter une personne réelle ni sa phrase déposée) : quatre voix à départager,
-   même dossier ; proposé pour l'ouverture, les manches et la victoire, Cora gardant l'action.
+   dernier survivant. **Présentateur** masculin, façon présentateur de ring (sans imiter une personne réelle ni sa phrase déposée) : quatre voix à départager
+   (`~/devProject/voix-commentatrice/homme-choix/`). Décidé le 2026-12-29 : il annonce morts et coups d'éclat au même titre que Cora, tout en anglais. Son
+   ouverture se limite à une phrase d'accueil qui salue les créatures d'Evenmark (deux versions à départager). **Déroulé voulu** : l'accueil, puis la clameur de
+   la foule pendant que les grilles se lèvent, enfin le compte à rebours. À faire en jeu : `SKIRMISH.gateDelay` vaut 1 s, la phrase dure 9 à 10 s.
+   Reste à enregistrer sa série (les mêmes 96 phrases et les trois mots).
 2. **Nouvelles compétences des classes actuelles**, avec le choix de la barre en salle d'attente : quatre compétences libres (décidé). Liste des
    20 compétences validée, chiffres provisoires (`gdd-3v3.md`, section 2). Maquette avant le code. Demandé par les joueurs (« New abilities before new characters »).
 3. **Tireur** : Mirage (Aube) et Nightrunner (Crépuscule).
