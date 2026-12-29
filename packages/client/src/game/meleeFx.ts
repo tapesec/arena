@@ -523,6 +523,11 @@ export class MeleeFx {
       const p = swinger.actor.root.getAbsolutePosition();
       const at = new Vector3(p.x, terrainHeight(p.x, p.z) + RUN_LIFT, p.z);
       const last = run[run.length - 1];
+      // (Pawing the ground, not running yet: no trail.)
+      if (last && Vector3.DistanceSquared(last.tip, at) < 1e-4) {
+        last.time = this.time;
+        return;
+      }
       // Across the run, flat on the ground.
       const side = last ? at.subtract(last.tip) : new Vector3(0, 0, 1);
       side.y = 0;

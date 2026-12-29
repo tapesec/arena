@@ -64,6 +64,8 @@ intouchable). Leur code entier : `git show cf8fbec` et `git show 13141ed`.
 | `server/src/<kit>.test.ts` | un fichier de tests par jeu de compétences, sur le modèle de `dawnBlade.test.ts` |
 
 - **Mettre la classe dans `SKIRMISH_CLASSES` avant de mesurer ou de filmer** : sinon la salle la remplace par un Gardien, sans rien dire.
+- Un sort qui vole prend `bolt` dans sa fiche : son effet vient à l'arrivée, l'affichage suit seul. Le **bon moment** se déclare avec `timely` (contre une
+  incantation ou une Charge) ; le bot le saisit avec `this.seizes(...)`.
 - `release` (moment où le coup part) doit suivre le geste réglé à 0,05 s près (`visualTuning.test.ts`).
 - **Un contrôle que les dégâts brisent** (mez, root) : aujourd'hui seule l'attaque de base des lanceurs évite une cible endormie. Les
   compétences et la mêlée des bots alliés la réveilleraient : en tenir compte dans les notes et dans la cible commune.
@@ -142,6 +144,9 @@ npx tsx scripts/balance-skirmish-teams.mts gardien,pretre,arcaniste lame,pretre,
   voix) ; `MELEE_CLASSES` dans `meleeFx.ts` et `BotBrain.ts` si elle se bat au contact, sinon `CASTER_CLASSES` (`BotBrain.ts`),
   `BOLT_COLORS` et `STYLES` (`boltFx.ts`) ; `variants` dans `appearances.json` ;
   `icons/classes/` ; `CLASSES` dans `scripts/check-character.mjs`.
+- **Son nom** (`characters.ts`, un par camp ; `CLASS_TITLES_FR` dans `i18n/content.ts` pour « le Gardien ») et **ses phrases** (`game/announcerLines.ts`), dans les deux
+  voix : deux façons d'abattre chacun des adversaires, quatre grands moments, et **les phrases des autres quand ils l'abattent**. Mêmes voix, même traitement (`handoff.md`) ;
+  sources dans `assets-source/voices/<voix>/`, puis `node scripts/build-voices.mjs`. Le test `commentary.test.ts` dit ce qui manque.
 - Retrouver tous les endroits : `grep -rn '"lame"\|lame:' packages/*/src scripts`.
 
 ## 7 bis. Le Barde, à trancher d'abord avec le concepteur

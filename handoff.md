@@ -5,21 +5,45 @@
 
 ## Prochain chantier : bon moment, choix des compétences, nouvelles classes (plan du 2026-12-29)
 
-Conçu avec le concepteur, **rien de nouveau n'est codé** ; branche `classes-plan` (documents, et le retrait de Lien de sacrifice, Aveuglement et Mot de repos). À lire dans `gdd-3v3.md`, section 2 : « Le bon moment », « Choisir ses
+Conçu avec le concepteur. À lire dans `gdd-3v3.md`, section 2 : « Le bon moment », « Choisir ses
 compétences » (avec les 20 nouvelles) et « Quatre nouveaux personnages ». Peuples et armes : `direction-artistique.md`, « Quatre personnages à venir ». Tous les
 chiffres sont provisoires ; ce qui est marqué « proposé » n'a pas été tranché. Lire aussi « Précisions tranchées avec le concepteur » (même section). Méthode : `recette-classes.md`.
 
-1. **Le bon moment** sur les classes actuelles, avec la Charge à élan et la Boule de feu qui fait effet à l'arrivée. Validé : commencer par là. Mesurer
-   l'équilibre entre bots avant et après.
-   - Seulement les classes en jeu : Gardien, Prêtre, Arcaniste, Lame du Crépuscule (l'Estoc de l'Aube est le modèle, déjà fait).
-   - Charge : `startCharge`, `updateCharge`, `chargeImpact` (`CombatSystem.ts`), `CHARGE_SPEED_MULTIPLIER` (`shared/src/combat.ts`). Elle fait déjà son effet à l'arrivée,
-     et un root ou un Mur de glace l'arrête déjà. Le concepteur voit le stun avant l'arrivée : sans doute l'affichage en retard sur le serveur, pas mesuré.
-     Il manque un geste de piétinement. Attention : `updateCharge` abandonne après 0,25 s sans avancer, donc 0,4 s de piétinement l'annulerait.
-   - Boule de feu : résolue au départ, son vol (`SPELL_FLIGHT`, 0,3 s) n'est qu'un dessin. Modèle à suivre : `shoot`, le trait de base (`pending`, `autoShotFlight`). Suivre aussi
-     `flightBack` (renvoi de l'Ombrelle) et l'effet client (`PROJECTILE_TRAVEL_TIME`, `spellFx.ts`).
-   - Boules des Élémentaires (`elementalBolt`) : résolues au départ elles aussi, à passer à l'arrivée. De même pour le Trait de givre au lot 2.
-   - Estoc, modèle du bon moment : `state.castAbility` et `lastStrikeAt` avec `PUNISH_WINDOW`.
-   - Les bots saisissent parfois le bon moment, et le ratent souvent, selon leur niveau.
+1. **Le bon moment** : construit sur la branche `good-timing` (partie de `classes-plan`), **à essayer par le concepteur**, pas en ligne. Règles, chiffres et mesures :
+   `gdd-3v3.md`, section 1, « Le bon moment ». À juger en jeu : le piétinement de la Charge (course sur place, sans geste à lui), l'éclat de la case, le mot sur le portrait, les mots des commentateurs et le « whoa ! » de la
+   foule, le vol de la Boule de feu. À faire au lot 2 : `bolt` pour le Trait de givre.
+   **Noms, deux commentateurs et ouverture du match** : construits le 2026-12-29 sur la même branche, **à essayer par le concepteur** (`gdd-3v3.md` : « Noms des personnages »,
+   « Les deux commentateurs », « Déroulé »). À juger : la classe en petit (gardée ou retirée), le volume des voix contre la foule, la longueur de l'ouverture (17 s), la fréquence des grands moments.
+   Voix et réactions du public publiées sur le CDN le 2026-12-29. Sources des voix : `assets-source/voices/` (à envoyer avec `npm run assets:push`), converties par
+   `scripts/build-voices.mjs`. Prises et essais : `~/devProject/voix-commentatrice/` (accueil de secours : `serie-complete-2026-12-29/accueil/Tyler-accueil-B.mp3`).
+   **Pour enregistrer d'autres phrases** : ElevenLabs, modèle `eleven_v4`, voix Cora `u2wkVgwUc370otuP3Znh` et Tyler `GyIXYY876myKNtA1j8NI`, flow `J3qZ73R7VEAILX5ETtwm`. **Même traitement pour les deux**,
+   demandé par le concepteur : gain à -16 dB, graves +3 dB à 180 Hz, `aecho=0.9:0.5:70|150|260:0.22|0.14|0.08`, +7 dB, limiteur 0,89. Tyler ne doit imiter ni une personne réelle ni sa phrase déposée.
+   **Musiques à l'essai** (2026-12-29, en local seulement) : extraits ElevenLabs choisis par le concepteur (`accueil-2`, `salon-1`, `salon-2` dans
+   `~/devProject/musique-generique/essais-2026-12-29`), convertis à la main dans `public/music` : `menuTheme` (accueil), `lobbyTheme` (choix de classe et
+   chargement), `fightTheme` (de l'ouverture à la fin du match sans coupure, à la place des tambours). Versions longues faites pour l'accueil et le salon
+   (voir plus bas) ; le combat garde son extrait de 44 s.
+   **Bande-annonce et film d'accueil** (2026-12-29, à l'essai, hors git dans `~/devProject/tripo-out/accueil-intro`). Un dessin naît sur le papier (Aube au crayon
+   et en couleurs, Crépuscule à l'encre à la Sin City), devient le vrai jeu à l'explosion de la musique (20,8 s), 20 s de combats, puis le carton de fin (éclipse,
+   titre gravé, « Available on twilightrift.io », « Made with »). Une mesure de la musique = 2,5 s : les coupes et les coups tombent dessus.
+   - **Montage choisi : C, crescendo** (`bande-annonce-finale.mp4` ; les autres dans `essais/`). Toujours l'angle isométrique du jeu, jamais une autre caméra (demandé).
+     Rushes : `tripo-out/accueil-combat/bande-annonce/`, faits par `scripts/film-fight.mts` (options `dawn`, `dusk`, `radius`, `aside`, `follow`, `deaths`) ; ne rien lancer
+     de lourd pendant un tournage, il en sort vide.
+   - **Logos demandés** : Babylon.js, Tripo, Claude (Nano Banana retiré). Babylon.js permis sans le modifier ; **Claude demande l'accord préalable d'Anthropic**
+     (anthropic.com/legal/trademark-guidelines) avant toute publication ; Tripo vient d'une banque d'icônes (@lobehub/icons), à comparer au kit officiel.
+   - **Voix** : Obsidian (`acrqYoDVmcpJemOxjC39`), texte validé : « Between the sun and the moon, the arenas are calling. They came to see you fight. The blades are
+     sharp. The Dawn is ready. The Dusk is hungry. Choose your side. Twilight Rift. » (jamais une seule arène : il y en aura d'autres). Crayon : LaSonotheque 0221.
+   - **Page d'accueil, en local** (`HomeFilm.tsx`) : muet à l'arrivée, repart du début avec la musique au premier clic, film entier jusqu'au carton et aux logos, puis le titre de la page et seuls les
+     combats tournent, en boucle. Fichiers hors git faits par `sources/bande-annonce/cut/home.sh` et `homesound.py` : `pictures/home/film.mp4` (13 Mo contre 4), `voices/home/{intro,title}.m4a`.
+     À publier avec son accord avant toute fusion. Le dessin est calé sur l'extrait `accueil-2` : une version longue doit garder son début à l'identique.
+   - Sources : `sources/bande-annonce/{sketch,card,cut}` (dessins, carton, montage et son), à lancer depuis `cut/`.
+   - **Musiques longues** (2026-12-29, à l'essai) : `~/devProject/musique-generique/longues-2026-12-29/`, montées par `loop.py lobby|menu` vers `public/music`. Accueil :
+     le début exact (le film est calé dessus), puis une suite de 130 s qui boucle seule (68 à 198 s) ; salon : 165 s, boucle de 28 à 165 s. Le point de reprise est
+     `loopStart` dans `public/music/index.json`. Refaites par `node scripts/build-sounds.mjs --music` (sources dans `assets-source/music`, à envoyer par `npm run assets:push`).
+   - Bruits des combats au premier passage du film seulement (`voices/home/fights.m4a`) ; ensuite, la musique seule.
+   **Validé par le concepteur le 2026-12-29** (« tout est parfait ») : film, bruits, musiques longues. **Fichiers publiés sur le CDN et accord d'Anthropic pour le logo Claude
+   obtenu (dit par le concepteur) le 2026-12-29** ; logo Tripo accepté tel quel. Film en AV1 (`film-av1.mp4`, 9,8 Mo), H.264 en secours. **Reste** : le concepteur essaie sur son téléphone une fois
+   en ligne ; sources des musiques et des voix à sauvegarder (`npm run assets:push`). Le combat garde son extrait de 44 s.
+   **Ensuite** (proposé, pas tranché) : une jauge d'excitation de la foule (fond qui enfle, clameurs plus ou moins fortes, explosion à la fin d'une manche).
 2. **Nouvelles compétences des classes actuelles**, avec le choix de la barre en salle d'attente : quatre compétences libres (décidé). Liste des
    20 compétences validée, chiffres provisoires (`gdd-3v3.md`, section 2). Maquette avant le code. Demandé par les joueurs (« New abilities before new characters »).
 3. **Tireur** : Mirage (Aube) et Nightrunner (Crépuscule).
@@ -47,7 +71,7 @@ Quand un retour est en ligne dans le jeu : `retours.py done "<titre>" "<réponse
 - **Assets** : CDN de production à jour (2026-12-28, 293 fichiers) ; bucket de développement à jour (2026-12-28).
 - Serveurs de dev : `npm run dev:server` (2567) et `npm run dev:client` (5173). Labo des sorts :
   `http://localhost:5173/animation-lab.html`.
-- Tests : serveur 299, client 164, shared 33 (`npm test -w packages/<paquet>`).
+- Tests : serveur 322, client 164, shared 33 (`npm test -w packages/<paquet>`).
 - Calibrage des bots du 3v3 : `npx tsx scripts/calibrate-skirmish-bots.mts <niveau> [matchs] [niveau adverse]`
   (20 matchs au moins par mesure, sinon c'est surtout du hasard). Équilibre entre deux compositions :
   `npx tsx scripts/balance-skirmish-teams.mts <aube> <crépuscule> [matchs] [chiffres à essayer]`. Filmer une compétence dans un vrai
@@ -198,8 +222,8 @@ Quand un retour est en ligne dans le jeu : `retours.py done "<titre>" "<réponse
   personnages, et seulement avant la première partie (mémoire). Rien n'a été essayé sur un vrai téléphone.
 - **Images de l'interface** : `node scripts/pack-interface.mjs` les fabrique à partir de
   `~/devProject/tripo-out/interface-3v3/` (hors git, dans `public/pictures/`), puis `npm run deploy-assets` les publie.
-- **Vidéo de l'accueil** : 18 s, 1280x720, 4,1 Mo, angle du jeu à 25 m ; filmée par `scripts/film-fight.mts`, montée par
-  `scripts/edit-home-film.sh`.
+- **Vidéo de l'accueil** : 18 s, 1280x720, 4,1 Mo, angle du jeu à 25 m ; filmée par `scripts/film-fight.mts`, montée par un script
+  retiré depuis (remplacée par la bande-annonce).
 - **Bug corrigé** : sur téléphone, l'infobulle d'une compétence pouvait s'ouvrir en combat et rester toute la partie.
 - Contraintes de Lionel : aucun motif propre à une arène, jeu de lumière et d'obscurité, moins cartoon, vrais personnages du jeu.
 - `gdd.md` et `gdd-3v3.md` : DAoC n'est plus qu'une inspiration parmi d'autres.
@@ -343,7 +367,7 @@ Quand un retour est en ligne dans le jeu : `retours.py done "<titre>" "<réponse
   d'élémentaires.
 
 **Sorts et animations**
-- Les **sons de la Boule de feu** ne sont pas recalés sur le nouveau geste.
+- **Boule de feu** : son de départ recalé sur le lancer, son d'impact à l'arrivée (2026-12-29), à écouter.
 - **Coup de bouclier et Coup de bélier** utilisent le même clip, `Shield_Dash` : à différencier si le Coup de bélier
   arrive sur une barre.
 - Prochains sorts à reprendre dans la DA : voir `direction-artistique-sorts.md`, section « Pour un nouveau sort ».

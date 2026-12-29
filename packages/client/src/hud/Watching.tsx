@@ -96,7 +96,7 @@ function JoinWatched({ room, className }: { room: OpenRoom; className: string })
 export function WatchBand() {
   const room = useWatchedRoom();
   const leaveGame = useHudStore((s) => s.leaveGame);
-  const over = useHudStore((s) => s.match?.phase === "ended");
+  const over = useHudStore((s) => s.match?.phase === "ended" && s.matchTold);
   if (over) return null;
   return (
     <div className="ec-watch">

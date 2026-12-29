@@ -90,13 +90,5 @@ done
 # au jeu (scripts/sonniss-selection.json), rangés dans "Sonniss GDC 2026" (un sous-dossier par bibliothèque).
 node "$(dirname "$0")/import-sonniss.mjs" "$SRC" "$OUT"
 
-# Musiques : « The Last Encounter » (Eric Matyas, soundimage.org) et « Woodland Fantasy » (Matthew Pablo) —
-# crédits obligatoires, voir CREDITS.md.
-MUSIC="$SRC/The Last Encounter Collection"
-[[ -d "$MUSIC" ]] || { echo "Dossier introuvable : $MUSIC" >&2; exit 1; }
-mkdir -p "$OUT/music"
-rsync -a --exclude .DS_Store "$MUSIC/" "$OUT/music/"
-cp "$SRC/Woodland Fantasy.mp3" "$OUT/music/"
-
 echo "Assets extraits dans $OUT :"
 du -sh "$OUT"/*

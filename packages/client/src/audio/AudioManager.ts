@@ -60,6 +60,15 @@ export type MusicLevel = "soft" | "normal";
 export const MUSIC_LEVELS: Record<MusicLevel, number> = { soft: 0.18, normal: 0.5 };
 // Durée des fondus (changement de volume, ou d'un morceau à l'autre).
 const MUSIC_FADE = 2;
+// What is left of the music while an announcer speaks.
+const DUCKED_MUSIC = 0.55;
+
+// loopStart, loopEnd: what goes on in a loop (seconds); what comes before is an opening, played once.
+interface LoadedMusic {
+  buffer: AudioBuffer;
+  loopStart: number;
+  loopEnd: number;
+}
 
 interface MusicTrack {
   id: string;
@@ -94,6 +103,9 @@ class AudioManager {
   private musicLimiter: DynamicsCompressorNode;
   // Every music goes through here, under the master volume: silenced while filming.
   private musicBus: GainNode;
+  // Lowers the music while an announcer speaks (see playVoice).
+  private musicDuck: GainNode;
+  private voices = 0;
   // Filming: the volume and mute apply to this node (master to speakers), so the recording gets full-level sound.
   private speakers: GainNode | null = null;
   private filmingTap: MediaStreamAudioDestinationNode | null = null;
@@ -113,7 +125,7 @@ class AudioManager {
   // Morceau en cours : chacun a son propre volume, pour les fondus enchaînés. Sous le volume général.
   private music: MusicTrack | null = null;
   private musicLevel: MusicLevel = "normal";
-  private musicIndex: Promise<Record<string, { duration: number }>> | null = null;
+  private musicIndex: Promise<Record<string, { duration: number; loopStart?: number }>> | null = null;
   private commonSounds: CommonSoundChoices = COMMON_SOUND_CHOICES;
 
   constructor() {
@@ -127,7 +139,8 @@ class AudioManager {
     this.musicLimiter = new DynamicsCompressorNode(this.context, { threshold: -3, knee: 0, ratio: 20, attack: 0.002, release: 0.15 });
     this.musicBus = this.context.createGain();
     this.musicBus.connect(this.master);
-    this.musicLimiter.connect(this.musicBus);
+    this.musicDuck = this.context.createGain();
+    this.musicLimiter.connect(this.musicDuck).connect(this.musicBus);
 
     this.volume = readNumber(VOLUME_KEY, 0.8);
     this.muted = readNumber(MUTED_KEY, 0) === 1;
@@ -355,6 +368,32 @@ class AudioManager {
     return buffer ? this.startBuffer(recipe, buffer, soundStart(buffer) + offset, volume, pan, rate, loop, options.priority) : null;
   }
 
+  // A line of an announcer, already decoded: nothing cuts it but its own stop, not even the end of the match (stopSounds).
+  // delay: in seconds; overMusic: the music is not lowered (the sounds of a film).
+  playVoice(buffer: AudioBuffer, volume: number, { delay = 0, overMusic = false } = {}): { stop(): void } | null {
+    if (this.silenced || this.context.state !== "running") return null;
+    const source = this.context.createBufferSource();
+    source.buffer = buffer;
+    const gain = this.context.createGain();
+    gain.gain.value = volume;
+    source.connect(gain).connect(this.master);
+    if (!overMusic) {
+      this.voices++;
+      this.musicDuck.gain.setTargetAtTime(DUCKED_MUSIC, this.context.currentTime, 0.08);
+    }
+    source.onended = () => {
+      gain.disconnect();
+      if (!overMusic && --this.voices === 0) this.musicDuck.gain.setTargetAtTime(1, this.context.currentTime, 0.3);
+    };
+    source.start(this.context.currentTime + delay);
+    return {
+      stop: () => {
+        gain.gain.setTargetAtTime(0, this.context.currentTime, 0.05);
+        source.stop(this.context.currentTime + 0.3);
+      },
+    };
+  }
+
   // A sound starts: counted while it plays, and (a one-shot, not a loop) kept until it ends so stopSounds can cut it.
   private started(source: AudioBufferSourceNode, gain: GainNode, loop = false) {
     this.activeSounds++;
@@ -536,8 +575,17 @@ class AudioManager {
     this.music = null;
   }
 
+  private musicListeners = new Set<(id: string) => void>();
+  // Tells when a music is first heard (once downloaded). Returns what to unsubscribe with.
+  onMusicStarted(listener: (id: string) => void): () => void {
+    this.musicListeners.add(listener);
+    return () => this.musicListeners.delete(listener);
+  }
+
   // Joue un morceau en boucle, au niveau demandé, en fondu enchaîné avec le précédent (sans effet s'il joue déjà).
-  async playMusic(id: string, level: MusicLevel = this.musicLevel) {
+  // whole: from its very beginning, which some pieces only play once (see loopStart in public/music/index.json). Asked
+  // once the piece is downloaded, just before it starts.
+  async playMusic(id: string, level: MusicLevel = this.musicLevel, whole: () => boolean = () => true) {
     if (this.music?.id === id) {
       this.setMusicLevel(level);
       return;
@@ -549,9 +597,10 @@ class AudioManager {
     track.gain.connect(this.musicLimiter);
     this.music = track;
 
-    let loaded: { buffer: AudioBuffer; loopEnd: number };
+    let loaded: LoadedMusic;
     try {
-      loaded = await this.loadMusic(id);
+      // At once: a game loads behind the lobby from its first screen, so its music would only come once it is over.
+      loaded = await this.loadMusic(id, true);
     } catch {
       // Network failure or blocked download (Sentry ARENA-2): silence until the next track is asked for. The failed
       // track is dropped, so asking for it again downloads it again.
@@ -564,22 +613,23 @@ class AudioManager {
     const source = this.context.createBufferSource();
     source.buffer = loaded.buffer;
     source.loop = true;
-    source.loopStart = 0;
+    source.loopStart = loaded.loopStart;
     source.loopEnd = loaded.loopEnd;
     source.connect(track.gain);
-    source.start();
+    source.start(0, whole() ? 0 : loaded.loopStart);
     track.source = source;
     this.setMusicLevel(this.musicLevel);
+    this.musicListeners.forEach((listener) => listener(id));
   }
 
   // A music file (public/music) and where its loop ends: on its useful length, as the encoder may add a few
   // milliseconds of silence, and a whole piece ends with a silence nobody wants to hear.
-  private async loadMusic(id: string): Promise<{ buffer: AudioBuffer; loopEnd: number }> {
+  private async loadMusic(id: string, now = false): Promise<LoadedMusic> {
     // A failed index is forgotten, so the next track asks for it again.
     this.musicIndex ??= fetch(assetUrl(`${MUSIC_URL}index.json`))
       .then((r) => {
         if (!r.ok) throw new Error(`music index: HTTP ${r.status}`);
-        return r.json() as Promise<Record<string, { duration: number }>>;
+        return r.json() as Promise<Record<string, { duration: number; loopStart?: number }>>;
       })
       .catch((error: unknown) => {
         this.musicIndex = null;
@@ -587,8 +637,8 @@ class AudioManager {
       });
     const [index, buffer] = await Promise.all([
       this.musicIndex,
-      // Not while a game is loading: several megabytes that would slow its loading screen down (see loadGate.ts).
-      afterLoadingScreen()
+      // Music for later waits while a game is loading: it would slow its loading screen down (see loadGate.ts).
+      (now ? Promise.resolve() : afterLoadingScreen())
         .then(() => fetch(assetUrl(`${MUSIC_URL}${id}.m4a`)))
         .then((r) => {
           if (!r.ok) throw new Error(`music ${id}: HTTP ${r.status}`);
@@ -596,7 +646,7 @@ class AudioManager {
         })
         .then((data) => this.context.decodeAudioData(data)),
     ]);
-    return { buffer, loopEnd: Math.min(index[id]?.duration ?? buffer.duration, buffer.duration) };
+    return { buffer, loopStart: index[id]?.loopStart ?? 0, loopEnd: Math.min(index[id]?.duration ?? buffer.duration, buffer.duration) };
   }
 
   // A loop of playMusicLoop, loaded and decoded once (it comes back each round); a failed load is forgotten, to be

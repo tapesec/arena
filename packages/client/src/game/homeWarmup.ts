@@ -7,6 +7,11 @@ export function savesData(): boolean {
   return !!connection?.saveData || connection?.effectiveType === "slow-2g" || connection?.effectiveType === "2g";
 }
 
+// The film of the home is in its opening, made on the first bars of the menu's music: they are only played with it.
+let opening = false;
+export const setHomeOpening = (value: boolean) => void (opening = value);
+export const homeOpening = () => opening;
+
 // Longest wait for a film that does not come.
 const FILM_MAX_MS = 6000;
 

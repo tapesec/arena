@@ -51,7 +51,7 @@ import {
   type TargetReaction,
 } from "./game/abilityAnimations";
 import { CharacterAnimator, framesPerSecond, type AnimationInput } from "./game/CharacterAnimator";
-import { ABILITY_FX, PROJECTILE_TRAVEL_TIME, isProjectile, shootsBolts, launchDelay, projectileDelay, setGestureLengthLookup, setProjectileLookup } from "./game/spellFx";
+import { ABILITY_FX, isProjectile, flightTime, shootsBolts, launchDelay, projectileDelay, setGestureLengthLookup, setProjectileLookup } from "./game/spellFx";
 import { SpellEffects } from "./game/SpellEffects";
 import { GUARD_SPELLS, type GuardActor } from "./game/guardFx";
 import { HOLY_SPELLS, type HolyActor } from "./game/holyFx";
@@ -167,6 +167,8 @@ const COMMON_DRAFT_KEY = "arena.animationLab.commonSoundsDraft";
 const SOUNDS = soundCatalog as CatalogSound[];
 type Tab = "animations" | "effets" | "sol" | "objets" | "2d" | "sons" | "communs" | "apparence" | "placement" | "retouche" | "carte" | "mode";
 // Pause dans la pose normale entre deux lectures « comme en jeu ».
+// Meters between the caster and its target.
+const LAB_GAP = 6;
 const IDLE_PAUSE = 0.8;
 // Pas de la timeline : une image d'animation à 60 images/s.
 const SNAP = 1 / 60;
@@ -440,7 +442,7 @@ class Stage {
     // La cible regarde le lanceur.
     this.targetHolder = new TransformNode("targetHolder", this.scene);
     this.targetHolder.rotation.y = Math.PI;
-    this.targetHolder.position.z = 6;
+    this.targetHolder.position.z = LAB_GAP;
     // Point aimed at by the preview of a caster's bolt at a target behind it (no dummy there).
     this.behindPoint = new TransformNode("behindPoint", this.scene);
     this.behindPoint.position.set(1.5, 0, -8);
@@ -1632,7 +1634,7 @@ class Stage {
       const hasSound = (effects: AnimationEffect[] | undefined) => !!effects?.some((effect) => effect.type === "sound");
       if (code?.cast && !hasSound(entry.effects)) for (const cue of code.cast) playCue(cue, 0);
       if (code?.impact && entry.impact === undefined) {
-        for (const cue of code.impact) playCue(cue, isProjectile(this.abilityId) ? projectileDelay(this.abilityId) : 0);
+        for (const cue of code.impact) playCue(cue, isProjectile(this.abilityId) ? projectileDelay(this.abilityId, this.targetHolder.position.z) : 0);
       }
     };
     if (cycle.phase === "idle" && cycle.time >= IDLE_PAUSE) {
@@ -1685,7 +1687,7 @@ class Stage {
     const sequence = this.sequence;
     if (!sequence) return null;
     sequence.time += dt;
-    const travel = isProjectile(this.abilityId) ? projectileDelay(this.abilityId) : 0;
+    const travel = isProjectile(this.abilityId) ? projectileDelay(this.abilityId, this.targetHolder.position.z) : 0;
     const time = sequence.time - travel;
     // Since the projectile left: a thrown weapon waits for the end of the gesture.
     const flown = sequence.time - launchDelay(this.abilityId);
@@ -1706,7 +1708,7 @@ class Stage {
   private sequenceDone(): boolean {
     const sequence = this.sequence;
     if (!sequence) return true;
-    const travel = isProjectile(this.abilityId) ? projectileDelay(this.abilityId) : 0;
+    const travel = isProjectile(this.abilityId) ? projectileDelay(this.abilityId, this.targetHolder.position.z) : 0;
     return sequence.time - travel > this.sequenceLength();
   }
 
@@ -1724,7 +1726,7 @@ class Stage {
       leapOf(getAbility(this.abilityId))?.airTime ?? 0,
       pull ? pull.duration + KNOCKBACK_REST : 0,
       // L'état part du départ du sort, avant l'impact.
-      statusKindsOf(this.abilityId).length ? this.statusShown - (isProjectile(this.abilityId) ? PROJECTILE_TRAVEL_TIME : 0) : 0,
+      statusKindsOf(this.abilityId).length ? this.statusShown - (isProjectile(this.abilityId) ? flightTime(this.abilityId, this.targetHolder.position.z) : 0) : 0,
       radius ? AREA_DURATION : 0,
     );
   }
@@ -1752,7 +1754,7 @@ class Stage {
       return;
     }
     const to = this.projectileEnd(new Vector3());
-    const t = Math.min(1, time / PROJECTILE_TRAVEL_TIME);
+    const t = Math.min(1, time / flightTime(this.abilityId, this.targetHolder.position.z));
     projectilePosition(p, from, to, t, seed, this.flightAt);
     projectileDirection(p, from, to, t, seed, this.flightAim);
     this.projectileFx.updateTracks(null, [
@@ -2023,7 +2025,7 @@ function momentEffects(entry: AbilityAnimation): [Moment, AnimationEffect[]][] {
 // Nom d'un moment dans ses onglets.
 function momentLabel(moment: Moment, abilityId: string): string {
   if (moment === "caster") return "Lanceur";
-  if (moment === "projectile") return `Trajet (${seconds(PROJECTILE_TRAVEL_TIME)})`;
+  if (moment === "projectile") return `Trajet (${seconds(flightTime(abilityId, LAB_GAP))})`;
   if (moment === "impact") return targetsSelf(abilityId) ? "Impact (sur soi)" : "Impact sur la cible";
   if (moment === "zone") return `Zone (${zoneRadius(getAbility(abilityId))} m)`;
   const kinds = statusKindsOf(abilityId).map((kind) => EFFECTS[kind as EffectKind]?.label ?? kind);
@@ -2789,7 +2791,7 @@ function AnimationLab() {
   const impactLength = Math.max(3, momentLength(entry?.impact?.effects, entry?.impact?.reaction) + 1);
   const zoneLength = Math.max(3, momentLength(entry?.zone) + 1);
   const statusLength = Math.max(statusShown, momentLength(entry?.status?.filter((effect) => !effect.untilEnd)) + 0.5);
-  const momentAxis = shownMoment === "projectile" ? PROJECTILE_TRAVEL_TIME : shownMoment === "impact" ? impactLength : shownMoment === "status" ? statusLength : shownMoment === "zone" ? zoneLength : casterAxis;
+  const momentAxis = shownMoment === "projectile" ? flightTime(abilityId, LAB_GAP) : shownMoment === "impact" ? impactLength : shownMoment === "status" ? statusLength : shownMoment === "zone" ? zoneLength : casterAxis;
   const reaction = entry?.impact?.reaction;
   const reactionLength = reaction ? clipLength(reaction.animation) : 0;
   const reactionAnimations = useMemo(() => {
@@ -2976,7 +2978,7 @@ function AnimationLab() {
   const setMomentEffects = (effects: AnimationEffect[]) => {
     if (!entry) return;
     if (shownMoment === "projectile" && entry.projectile)
-      updateMoment({ projectile: { ...entry.projectile, effects: clampMomentEffects(effects, PROJECTILE_TRAVEL_TIME) } });
+      updateMoment({ projectile: { ...entry.projectile, effects: clampMomentEffects(effects, flightTime(abilityId, LAB_GAP)) } });
     else if (shownMoment === "impact") updateMoment({ impact: { ...entry.impact, effects: clampMomentEffects(effects, impactLength) } });
     else if (shownMoment === "status") updateMoment({ status: clampMomentEffects(effects, 600) });
     else if (shownMoment === "zone") updateMoment({ zone: clampMomentEffects(effects, zoneLength) });
@@ -3764,7 +3766,7 @@ function AnimationLab() {
                     codeSounds={shownMoment === "impact" ? codeSoundTracks(abilityId, "impact", 0) : undefined}
                     length={momentAxis}
                     bounds={[0, momentAxis]}
-                    addSpan={[0, shownMoment === "status" ? statusShown : shownMoment === "projectile" ? PROJECTILE_TRAVEL_TIME : 0.6]}
+                    addSpan={[0, shownMoment === "status" ? statusShown : shownMoment === "projectile" ? flightTime(abilityId, LAB_GAP) : 0.6]}
                     effects={(shownMoment === "impact" ? entry.impact?.effects : shownMoment === "projectile" ? entry.projectile?.effects : entry[shownMoment]) ?? []}
                     selected={selectedEffect}
                     onSelect={setSelectedEffect}

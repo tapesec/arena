@@ -147,11 +147,43 @@ html.touch .ec-shade {
 .ec-fighter .ec-portrait { --z: 132; pointer-events: auto; }
 .ec-fighter.ec-self { flex-direction: row-reverse; justify-self: end; text-align: right; }
 .ec-fighter.ec-self .ec-portrait { cursor: pointer; }
+/* The word that slams onto one's own portrait when an ability came at the right moment (in the spirit of an arcade announcer). */
+.ec-self-portrait { position: relative; display: inline-flex; flex: none; }
+.ec-timely {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 5;
+  width: min-content;
+  translate: -50% -50%;
+  rotate: -8deg;
+  color: #ffe27a;
+  font: 900 calc(var(--u) * 27) / 0.95 "Cinzel", serif;
+  text-transform: uppercase;
+  text-align: center;
+  white-space: normal;
+  text-shadow: 0 0 calc(var(--u) * 4) #000, 0 calc(var(--u) * 2) calc(var(--u) * 5) #000, 0 0 calc(var(--u) * 20) rgba(255, 190, 60, 0.95);
+  pointer-events: none;
+  animation: ec-timely-pop 1.4s ease-out forwards;
+}
+/* (One long word: it must not hide the life beside it.) */
+.ec-timely-long { font-size: calc(var(--u) * 18); }
+@keyframes ec-timely-pop {
+  0% { scale: 2.6; opacity: 0; color: #fff; }
+  10% { scale: 0.92; opacity: 1; color: #fff; }
+  17% { scale: 1.12; }
+  25%, 78% { scale: 1; opacity: 1; }
+  100% { scale: 1.05; opacity: 0; }
+}
 .ec-name { overflow: hidden; text-overflow: ellipsis; max-width: calc(var(--u) * 200); }
 .ec-self .ec-name { color: var(--lit); }
 .ec-target-foe .ec-name { color: #ffc2ba; }
 .ec-target-ally .ec-name { color: #c3dcf3; }
 .ec-target-self .ec-name { color: var(--lit); }
+/* The class (and the player) under the name of a character, and after it: much smaller. */
+.ec-who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: calc(var(--u) * 200); font-size: calc(var(--u) * 14); line-height: 1.15; color: var(--dim); }
+.eclipse .who-class,
+.eclipse .who-player { font-size: 0.58em; font-weight: 400; letter-spacing: 0; opacity: 0.8; }
 .ec-life { font-size: calc(var(--u) * 40); font-weight: 600; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .ec-where,
 .ec-cast { font-size: calc(var(--u) * 18); margin-top: calc(var(--u) * 3); }
@@ -253,6 +285,25 @@ html.touch .eclipse .hint-message { bottom: calc(env(safe-area-inset-bottom) + v
   font-size: calc(var(--u) * 28);
   text-shadow: 0 0 6px #000, 0 2px 4px #000;
 }
+/* Used at the right moment: a white flash, over the dark disc of the recharge, a ring that opens and a glint that crosses. */
+.slot-timely { position: absolute; inset: 0; z-index: 2; border-radius: 50%; overflow: visible; pointer-events: none; animation: ec-timely-glow 1.4s ease-out forwards; }
+.slot-timely::before { content: ""; position: absolute; inset: 0; border-radius: 50%; border: calc(var(--u) * 5) solid #fff3c4; animation: ec-timely-ring 0.7s ease-out forwards; }
+.slot-timely::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: linear-gradient(115deg, transparent 38%, rgba(255, 255, 255, 0.95) 50%, transparent 62%) no-repeat 180% 0 / 250% 100%;
+  animation: ec-timely-glint 0.55s 0.2s ease-in-out 2 both;
+}
+@keyframes ec-timely-glow {
+  0% { background: rgba(255, 250, 225, 0.95); box-shadow: 0 0 0 calc(var(--u) * 5) #ffe27a, 0 0 calc(var(--u) * 50) calc(var(--u) * 14) rgba(255, 214, 90, 1); }
+  30% { background: rgba(255, 226, 130, 0.4); }
+  70% { background: rgba(255, 226, 130, 0.12); box-shadow: 0 0 0 calc(var(--u) * 5) #ffe27a, 0 0 calc(var(--u) * 32) calc(var(--u) * 8) rgba(255, 214, 90, 0.85); }
+  100% { background: transparent; box-shadow: 0 0 0 calc(var(--u) * 5) transparent, 0 0 0 0 transparent; }
+}
+@keyframes ec-timely-ring { to { transform: scale(1.9); opacity: 0; } }
+@keyframes ec-timely-glint { from { background-position: 130% 0; } to { background-position: -30% 0; } }
 /* States: the rim carries them, the picture dims when the ability cannot leave. */
 .eclipse .slot-range::after { border-radius: 50%; }
 .eclipse .slot-position,
@@ -340,6 +391,9 @@ html.touch .ec-mate { gap: calc(var(--u) * 14); }
 html.touch .ec-team .ec-portrait { --z: 88; }
 html.touch .ec-foes .ec-portrait { --z: 80; }
 /* Clear of the target's frame: short names, and only what holds or weakens them (two at most). */
+html.touch .ec-who { font-size: calc(var(--u) * 19); }
+/* (No room beside three opponents: their class is over their heads.) */
+html.touch .ec-foes .ec-who { display: none; }
 html.touch .ec-foes .ec-words > * { max-width: calc(var(--u) * 130); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 html.touch .ec-foes .unit-buffs,
 html.touch .ec-foes .combat-afflictions > :nth-child(n + 3) { display: none; }
@@ -403,6 +457,11 @@ html.touch.skirmish { --pad: max(1px, var(--u) * 2); }
   .eclipse .touch-attack.touch-attack-on,
   .eclipse .slot-queued,
   .ec-low { animation: none !important; }
+  /* (They stay still for as long as they show.) */
+  .slot-timely { animation: none; box-shadow: 0 0 0 calc(var(--u) * 5) #ffe27a; }
+  .slot-timely::before,
+  .slot-timely::after { display: none; }
+  .ec-timely { animation: none; }
 }
 
 /* ---------- Announcement of a death: the steps and durations of the "broken seal" (KillBoard) ---------- */

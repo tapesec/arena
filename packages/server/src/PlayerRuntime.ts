@@ -100,10 +100,11 @@ export class PlayerRuntime {
   stickMoving = false;
   // When it last struck or used an ability, whatever it is (the Dawn Blade punishes it).
   lastStrikeAt = -Infinity;
-  // Scattered into bats (the Dusk Blade): the enemies already made to bleed on the way, and how it does.
-  swarm: { bled: Set<string>; effect: Extract<AbilityEffect, { type: "batSwarm" }>; abilityId: string } | null = null;
-  // Charge en cours : cible, temps écoulé, temps passé bloqué, dégâts et stun à l'arrivée.
-  charge: { targetId: string; elapsed: number; stuck: number; damage: number; stun: number } | null = null;
+  // Scattered into bats (the Dusk Blade): the enemies already made to bleed on the way, those who bled for a blow it let
+  // through (see CombatSystem.dodge), and how it does.
+  swarm: { bled: Set<string>; dodged: Set<string>; effect: Extract<AbilityEffect, { type: "batSwarm" }>; abilityId: string } | null = null;
+  // Charge en cours : cible, début (temps de la partie), temps écoulé, temps passé bloqué, dégâts et stun à l'arrivée.
+  charge: { targetId: string; startedAt: number; elapsed: number; stuck: number; damage: number; stun: number } | null = null;
   // Forced movement in progress (see ForcedMove), null: none.
   forced: ForcedMove | null = null;
   // Last time (game time) a hit was blocked by its shield or its guard cone: opens the reactive techniques (Riposte).

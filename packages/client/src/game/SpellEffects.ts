@@ -19,7 +19,7 @@ import "./overlayIcons";
 import * as P from "./particles";
 import { ParticleFactory, type Recipe } from "./particles";
 import { oneShot, recipeById } from "./particleDefs";
-import { ABILITY_FX, BOLT_COLORS, BOLT_LOOKS, PROJECTILE_TRAVEL_TIME, WEAPON_THROWS, isProjectile, launchDelay, projectileDelay, setGestureLengthLookup, setProjectileLookup, type AbilityFx } from "./spellFx";
+import { ABILITY_FX, BOLT_COLORS, BOLT_LOOKS, PROJECTILE_TRAVEL_TIME, WEAPON_THROWS, isProjectile, flightTime, launchDelay, outcomeDelay, setGestureLengthLookup, setProjectileLookup, type AbilityFx } from "./spellFx";
 import { BoltFx, campPalette, campPalettes } from "./boltFx";
 import { GUARD_PALETTES, GUARD_SPELLS, GuardFx } from "./guardFx";
 import { HOLY_SPELLS, HolyFx } from "./holyFx";
@@ -255,7 +255,7 @@ export class SpellEffects {
     if (isProjectile(abilityId) && caster && target && caster !== target) {
       // The Arcanist's Fireball is drawn by FireballFx, lights included: only the enemy mark here, as it lands.
       if (FIREBALL_SPELLS.has(abilityId)) {
-        if (mark.enemyHit) setTimeout(() => markHit(target), PROJECTILE_TRAVEL_TIME * 1000);
+        if (mark.enemyHit) this.fireball.whenNextLands(() => markHit(target));
         return;
       }
       // Un projectile réglé est dessiné ailleurs : on n'attend ici que son arrivée.
@@ -263,14 +263,15 @@ export class SpellEffects {
       const pull = pullOf(getAbility(abilityId));
       // A pull throws a real hook on its chain instead of a glowing ball, and keeps it planted during the haul.
       // A weapon throw sends the caster's real weapon spinning, when it holds one (a glowing ball otherwise).
+      const flown = flightTime(abilityId, Vector3.Distance(caster.getAbsolutePosition(), target.getAbsolutePosition()));
       const launch = (onArrive: () => void) => {
         if (pull) this.grapples.launch(caster, target, pull.flight, pull.duration + GRAPPLE_LINGER, onArrive);
         else if (WEAPON_THROWS.has(abilityId) && casterCharacter && this.thrownWeapons.launch(casterCharacter, target, launchDelay(abilityId), PROJECTILE_TRAVEL_TIME, onArrive)) return;
         else if (launchDelay(abilityId) > 0) {
           setTimeout(() => {
-            if (!caster.isDisposed() && !target.isDisposed()) this.launchProjectile(fx, flight, caster, target, onArrive);
+            if (!caster.isDisposed() && !target.isDisposed()) this.launchProjectile(fx, flight, caster, target, onArrive, undefined, flown);
           }, launchDelay(abilityId) * 1000);
-        } else this.launchProjectile(fx, flight, caster, target, onArrive);
+        } else this.launchProjectile(fx, flight, caster, target, onArrive, undefined, flown);
       };
       launch(() => {
         if (ownImpact) {
@@ -374,7 +375,8 @@ export class SpellEffects {
         if (system) this.attached.push({ system, at, anchor: target, left: affliction.duration });
       }
     };
-    if (isProjectile(abilityId)) setTimeout(start, projectileDelay(abilityId) * 1000);
+    const delay = outcomeDelay(abilityId);
+    if (delay) setTimeout(start, (launchDelay(abilityId) + delay) * 1000);
     else start();
   }
 

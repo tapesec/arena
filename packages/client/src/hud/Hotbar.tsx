@@ -102,6 +102,7 @@ export function AbilitySlot({
   const cooldownDurations = useHudStore((s) => s.cooldownDurations);
   const shared = useHudStore((s) => s.cooldownShared[abilityId]);
   const camp = useHudStore((s) => s.match?.camp ?? 0);
+  const wellTimed = useHudStore((s) => s.wellTimed);
   useKeyBindings();
   if (!self) return null;
   // Chaîne sur un bouton : la case montre l'étape suivante de l'enchaînement quand la précédente vient de porter sur
@@ -122,6 +123,9 @@ export function AbilitySlot({
   const elapsed = remaining > 0 && total > 0 ? (1 - remaining / total) * 360 : 0;
   // Combo possible : la case montre la suite de l'enchaînement.
   const comboReady = shownId !== abilityId && !queued;
+  // Used at the right moment: it lights up; so do the spells made instant, when that is what it gives.
+  const quickens = !!wellTimed && !!getAbility(wellTimed.abilityId)?.timely?.quicken;
+  const timely = !!wellTimed && (wellTimed.abilityId === abilityId || (quickens && ability.castTime > 0));
   const classes = ["slot", `slot-${status.state}`, active && "slot-active", queued && "slot-queued", comboReady && "slot-combo-ready", className];
   return (
     <div className={classes.filter(Boolean).join(" ")} data-ability={abilityId} style={{ color: abilityColor(shownId), ...style }} {...handlers}>
@@ -140,6 +144,7 @@ export function AbilitySlot({
           {!shared && <span className="ec-seconds">{Math.ceil(remaining)}</span>}
         </>
       )}
+      {timely && <span key={`timely-${wellTimed.seq}`} className="slot-timely" aria-hidden="true" />}
       {tooltip && <AbilityTooltip ability={ability} self={self} reason={status.reason} chain={chain} />}
     </div>
   );

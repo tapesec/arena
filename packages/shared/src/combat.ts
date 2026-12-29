@@ -8,7 +8,7 @@ export type AbilityNature = "magic" | "physical";
 export const MELEE_RANGE = 3;
 // Ranged basic attack of the casters (autoAttack.range, decided on 2026-12-20): a bolt leaves the free hand
 // AUTO_SHOT_RELEASE seconds into the gesture, and flies to its target at AUTO_SHOT_SPEED m/s (the damage waits): slow
-// enough to be seen, 0.4 s at 12 m, 0.8 s at 25 m.
+// enough to be seen, 0.4 s at 12 m, 0.8 s at 25 m. The bolts of the spells fly at the same pace (AbilityDef.bolt).
 export const AUTO_SHOT_RELEASE = 0.3;
 export const AUTO_SHOT_SPEED = 30;
 const AUTO_SHOT_MIN_FLIGHT = 0.1;
@@ -16,17 +16,9 @@ const AUTO_SHOT_MIN_FLIGHT = 0.1;
 export function autoShotFlight(distance: number): number {
   return Math.max(AUTO_SHOT_MIN_FLIGHT, distance / AUTO_SHOT_SPEED);
 }
-// Seconds of flight of a spell's projectile. Only shown: the server resolves the spell when it leaves.
+// Seconds of flight of a spell's projectile that is only shown: the server resolves the spell when it leaves (not the
+// spells with a bolt, see AbilityDef.bolt).
 export const SPELL_FLIGHT = 0.3;
-// What the Dawn Blade's umbrellas throw back flies to whoever sent it: seconds before it leaves her (the rest of its way
-// to her, once the server has resolved it), then seconds back. Null: not a projectile, its damage comes back at once (strike by strike for a Smite, see strikesBack).
-// bolt: a caster's basic attack, resolved when it arrives.
-export function flightBack(abilityId: string, bolt: boolean, distance: number): { wait: number; flight: number } | null {
-  if (abilityId === "auto") return bolt ? { wait: 0, flight: autoShotFlight(distance) } : null;
-  if (abilityId === "elementalBolt") return { wait: AUTO_SHOT_RELEASE + autoShotFlight(distance), flight: autoShotFlight(distance) };
-  if (abilityId === "firebolt") return { wait: SPELL_FLIGHT, flight: SPELL_FLIGHT };
-  return null;
-}
 // Combo : la technique suivante d'un enchaînement doit partir dans les COMBO_WINDOW secondes qui suivent la précédente.
 export const COMBO_WINDOW = 3;
 
@@ -50,9 +42,19 @@ export const CONTROL_RESPITE = 15;
 // Gardien
 export const SHIELD_BLOCK_CHANCE = 0.3;
 export const INTERCEPT_RANGE = 4;
-// Charge : vitesse de course (+500 %) et durée maximale avant d'abandonner (cible hors d'atteinte, obstacle).
-export const CHARGE_SPEED_MULTIPLIER = 6;
+// Charge (reworked on 2026-12-29, so that it can be answered): the Guardian first paws the ground on the spot
+// (CHARGE_PAW seconds), then speeds up to CHARGE_SPEED m/s in CHARGE_RAMP seconds. About 0.7 s in all from 10 m, 1 s from
+// 20 m, 1.2 s from 30 m. Given up after CHARGE_MAX_DURATION (target out of reach, obstacle).
+export const CHARGE_PAW = 0.4;
+export const CHARGE_RAMP = 0.2;
+export const CHARGE_SPEED = 40;
 export const CHARGE_MAX_DURATION = 3;
+// Meters run this long (s) after the start of a Charge, without a slow.
+export function chargeRun(elapsed: number): number {
+  const running = Math.max(0, elapsed - CHARGE_PAW);
+  const ramp = Math.min(running, CHARGE_RAMP);
+  return (CHARGE_SPEED * ramp * ramp) / (2 * CHARGE_RAMP) + CHARGE_SPEED * (running - ramp);
+}
 // Provocation : dégâts infligés par la cible à tout autre que le Gardien, et arrêt net au moment de la provocation.
 export const TAUNT_DAMAGE_FACTOR = 0.5;
 export const TAUNT_HALT_DURATION = 0.5;
@@ -161,6 +163,7 @@ export type CombatEventKind =
   | "reflected" // a spell sent back to its caster (source = the Guardian who reflects, target = the caster)
   | "cc" // contrôle appliqué (detail = type)
   | "immune" // cible immunisée (detail = type de contrôle, "magic" ou "melee")
+  | "wellTimed" // the source used its ability at the right moment, against the target (see AbilityDef.timely)
   | "taunt" // provocation d'un Gardien
   | "cleanse"
   | "resurrect"
@@ -185,6 +188,11 @@ export interface CombatEvent {
 // Élimination, annoncée à tous les joueurs (annonce au centre de l'écran et
 // fil des éliminations, décidés le 2026-11-21). abilityId : la compétence qui a achevé ("auto" pour l'attaque
 // automatique).
+// What makes a death a big moment, said by the announcers in the place of the usual line: the first death of the match;
+// two by the same fighter in a few seconds; the last of a team, by who has already felled another of them in the round; a
+// round won by the only fighter left in the arena.
+export type KillFeat = "firstBlood" | "double" | "wipe" | "lastStanding";
+
 export interface KillEvent {
   victimName: string;
   victimTeam: number;
@@ -195,6 +203,8 @@ export interface KillEvent {
   killerClass?: string;
   killerTeam: number;
   abilityId: string;
+  // Whose moment it is: the killer, except for the last one standing.
+  feat?: { kind: KillFeat; classId: string; team: number };
 }
 
 // Bilan d'un joueur pendant la partie (récap de l'écran de fin) : éliminations (coup fatal), dégâts infligés aux

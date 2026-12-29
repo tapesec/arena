@@ -351,8 +351,8 @@
         {
           "type": "sound",
           "recipe": "jeu:spellFire",
-          "start": 1.826,
-          "end": 2.572,
+          "start": 1.5,
+          "end": 2.246,
           "anchor": "feet",
           "offset": [
             0,

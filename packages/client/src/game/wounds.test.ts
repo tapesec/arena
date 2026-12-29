@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { addBlow, noWounds, type Blow } from "./wounds";
 
-const blow = (abilityId: string, amount: number, dot = false): Blow => ({ name: "Lyra", classId: "lame", ally: false, abilityId, amount, dot });
+const blow = (abilityId: string, amount: number, dot = false): Blow => ({ name: "Lyra", isBot: false, classId: "lame", ally: false, abilityId, amount, dot });
 
 test("wounds: only the last three blows are kept, oldest first", () => {
   const wounds = [blow("bite", 1), blow("auto", 2), blow("bite", 3), blow("auto", 4)].reduce(addBlow, noWounds(1));

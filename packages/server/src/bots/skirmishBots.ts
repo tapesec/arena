@@ -5,8 +5,8 @@
 // rather than save (offense). Each note exists only if the ability behind it is on the bot's bar: a Guardian without
 // Protective Leap cannot save an ally from afar and leans to the attack, a Priest without Light Step stands further
 // back. Levels (see SkirmishBotLevel): the opponents play at the skill of the players they face (skirmishBotLevel).
-import { GLINTS_MAX, MELEE_RANGE, PUNISH_WINDOW, drinkBleedsOf, getAbility, guardZoneOf, hasLineOfSight, iceWallOf, spendGlintsOf, spellRange, type Position } from "@arena/shared";
-import type { CombatSystem } from "../CombatSystem";
+import { GLINTS_MAX, MELEE_RANGE, PLAYER_RADIUS, PUNISH_WINDOW, boltTime, chargeRun, distance, drinkBleedsOf, getAbility, guardZoneOf, hasLineOfSight, iceWallLine, iceWallOf, spendGlintsOf, spellRange, wallBlocks, type Position } from "@arena/shared";
+import { CHARGE_STOP_DISTANCE, type CombatSystem } from "../CombatSystem";
 import type { PlayerRuntime } from "../PlayerRuntime";
 import { BotBrain, HUMAN_ERRORS, WRONG_TARGET_MAX, isMelee } from "./BotBrain";
 import { bleedOf } from "../combat/targeting";
@@ -106,7 +106,7 @@ const PREY = { caster: 30, bleed: 6, weak: 25, focus: 8, kept: 8, meter: 1.2 };
 const SWARM_REACH = { min: 6, max: 15 };
 const SWARM_FLEE_HP = 0.35;
 // Dawn Blade: what Sunstroke deals for each Glint, the reach of her Thrust, how far she soars to a target (meters: closer,
-// she walks) and to an ally in danger; her umbrellas open for a spell about to land on her (seconds left of its cast).
+// she walks) and to an ally in danger; her umbrellas open for a spell about to land on her (seconds left of its cast and its flight).
 const SUNSTROKE = spendGlintsOf(getAbility("sunstroke"))?.amount ?? 170;
 const THRUST_REACH = getAbility("thrust")?.range ?? 5;
 const SOAR_REACH = { min: 6, max: getAbility("soar")?.range ?? 12 };
@@ -130,6 +130,46 @@ const WALL_MIN_CUT = 3;
 // down (a caster's auto-attack reaches this far, a melee bot walks this far for one).
 const ELEMENTAL_SHOT = 22;
 const ELEMENTAL_WALK = 9;
+
+// The right moment (gdd-3v3.md, "Le bon moment"): chance that a bot at its best seizes one it could; a clumsy one hardly
+// ever does.
+const SEIZE = 0.6;
+// How soon (s) a spell or a Charge must fall on the Dusk Blade for her to scatter (the swarm lasts 1.5 s).
+const DODGE_WITHIN = 1.1;
+// Against a Charge: seconds before the Nova and the wall come, and how far ahead of its target the wall rises (m).
+const NOVA_DELAY = getAbility("frostNova")?.release ?? 0;
+const WALL_DELAY = getAbility("iceWall")?.release ?? 0;
+const WALL_AHEAD = 2.6;
+
+// Seconds before the spell this enemy casts falls on its target (its flight included).
+function castLands(caster: PlayerRuntime, target: PlayerRuntime): number {
+  const { castAbility, castDuration, castElapsed } = caster.state;
+  const bolt = getAbility(castAbility)?.bolt;
+  return castDuration - castElapsed + (bolt ? boltTime(bolt, distance(caster.state, target.state)) : 0);
+}
+
+// Where a charging enemy will be in this long (s), and whether it will have reached its target by then.
+export function chargeAhead(charger: PlayerRuntime, target: Position, delay: number): { at: Position; arrived: boolean } {
+  const elapsed = charger.charge?.elapsed ?? 0;
+  const { x, z } = charger.state;
+  const gap = distance(charger.state, target);
+  const run = (chargeRun(elapsed + delay) - chargeRun(elapsed)) * (1 - (charger.getEffect("snare")?.value ?? 0));
+  const share = gap > 1e-6 ? Math.min(1, run / gap) : 1;
+  return { at: { x: x + (target.x - x) * share, z: z + (target.z - z) * share }, arrived: run >= gap - CHARGE_STOP_DISTANCE };
+}
+
+// Where to raise the Ice Wall against a Charge: just ahead of its target, if it still comes in time and really cuts the
+// way; undefined otherwise.
+export function wallAgainstCharge(from: Position, charger: PlayerRuntime, target: Position): Position | undefined {
+  const { at: spot, arrived } = chargeAhead(charger, target, WALL_DELAY + 0.05);
+  const gap = distance(spot, target);
+  if (arrived || gap < WALL_AHEAD + 1.5) return undefined;
+  const at = { x: target.x + ((spot.x - target.x) / gap) * WALL_AHEAD, z: target.z + ((spot.z - target.z) / gap) * WALL_AHEAD };
+  const reach = distance(from, at);
+  if (reach < ICE_WALL.reach.min || reach > ICE_WALL.reach.max) return undefined;
+  const line = iceWallLine(at, Math.atan2(at.x - from.x, at.z - from.z), ICE_WALL);
+  return wallBlocks(spot, target, line, PLAYER_RADIUS) ? at : undefined;
+}
 
 // An Ice Wall raised by an Arcanist at `from` across the way from a melee enemy to the ally it runs at (the Arcanist
 // itself, maybe): the point to raise it at and how well it cuts the way (the sine of its angle with the path times the
@@ -214,8 +254,21 @@ export abstract class SkirmishBot extends BotBrain {
     this.strays = HUMAN_ERRORS.enabled && Math.random() < Math.min(WRONG_TARGET_MAX, HUMAN_ERRORS.wrongTarget * (this.level.errors - 1));
     this.strayId = null;
     this.distanceBias.clear();
+    this.seized.clear();
     // Each round, the enemies are noticed afresh when the gates rise (reaction delay of its level).
     this.forgetNoticed();
+  }
+
+  // Whether it seizes this right moment: drawn once for each (a cast, a Charge) and each ability that could answer it.
+  private seized = new Map<string, boolean>();
+  protected seizes(abilityId: string, enemy: PlayerRuntime, moment: number): boolean {
+    const key = `${abilityId} ${enemy.id} ${moment}`;
+    let drawn = this.seized.get(key);
+    if (drawn === undefined) {
+      drawn = !HUMAN_ERRORS.enabled || Math.random() < SEIZE * (1 - this.level.misjudge);
+      this.seized.set(key, drawn);
+    }
+    return drawn;
   }
 
   protected think() {
@@ -345,6 +398,8 @@ class SkirmishGardien extends SkirmishBot {
     // An enemy casting a heal within a few steps: Shield Bash cuts it.
     const healer = this.player_(this.reading?.healing);
     const cut = healer && this.canBash(healer) && this.distanceTo(healer) <= MELEE_RANGE + 2 ? healer : undefined;
+    // Any other cast at hand: the blow then comes back twice as soon.
+    const casting = cut ? undefined : this.nearest(this.foes().filter((e) => e.state.castAbility && this.canBash(e) && this.distanceTo(e) <= MELEE_RANGE + 1 && this.seizes("shieldBash", e, e.state.castSeq)));
     const care = saving ? saving.urgency : 0;
     const stray = this.strayed();
     // Guard (a zone around the Guardian): raised as soon as an ally within it is struck in the melee, the more allies
@@ -360,6 +415,7 @@ class SkirmishGardien extends SkirmishBot {
             return true;
           } },
         cut && { name: "coupe un soin", score: 82, urgent: true, act: () => this.bash(cut) },
+        casting && { name: "assomme qui incante", score: 78, urgent: true, act: () => this.bash(casting) },
         struck.length > 0 && { name: "garde les alliés frappés", score: 70 + 10 * struck.length + 15 * care, act: () => this.tryUse("guard") },
         // Saving an ally: the more pressing, the more it passes before the attack.
         attacker && this.canBash(attacker) && { name: "assomme qui tue un allié", score: 50 + 40 * care, act: () => this.bash(attacker) },
@@ -391,6 +447,8 @@ class SkirmishGardien extends SkirmishBot {
     if (!this.has("charge") || !this.isReady("charge") || enemy.has("meleeImmune")) return false;
     // Already stunned: its stun would be wasted, and the next one halved.
     if (enemy.has("stun")) return false;
+    // An ice wall across the way would stop it there.
+    if (this.combat.walls.some((wall) => wallBlocks(this.self.state, enemy.state, wall, PLAYER_RADIUS))) return false;
     const distance = this.misreadDistance(enemy, CHARGE_DISTANCE_ERROR);
     return distance >= CHARGE_REACH.min && distance <= CHARGE_REACH.max;
   }
@@ -594,11 +652,28 @@ class SkirmishArcaniste extends SkirmishBot {
     const canSummon = !!summoned && this.has("fireElementals") && this.isReady("fireElementals");
     // Ice Wall across the way of the melee.
     const wall = this.has("iceWall") && this.isReady("iceWall") ? this.wallAcross(enemies, danger) : undefined;
+    // A Charge under way: stopped by the Nova if it passes within its reach as the roots come, or by a wall ahead of
+    // its target.
+    const charging = enemies.flatMap((enemy) => {
+      const goal = this.player_(enemy.charge?.targetId);
+      return goal ? [{ enemy, goal, moment: enemy.charge!.startedAt }] : [];
+    });
+    const novaCharge = canNova && charging.some(({ enemy, goal, moment }) => {
+      const { at, arrived } = chargeAhead(enemy, goal.state, NOVA_DELAY + 0.05);
+      return !arrived && rootable(enemy) && this.distanceTo(at) <= NOVA_RADIUS && this.seizes("frostNova", enemy, moment);
+    });
+    const walls = this.has("iceWall") && this.isReady("iceWall") ? charging : [];
+    const wallCharge = walls
+      .filter(({ enemy, moment }) => this.seizes("iceWall", enemy, moment))
+      .map(({ enemy, goal }) => wallAgainstCharge(self.state, enemy, goal.state))
+      .find((at) => !!at);
     const closest = this.nearest(enemies);
     const stray = this.strayed();
     this.choose(
       [
         this.outsideZone() && { name: "rentre dans la zone", score: 95, urgent: true, act: () => this.backInside() },
+        novaCharge && { name: "arrête une Charge d'une nova", score: 92, urgent: true, act: () => this.tryUse("frostNova") },
+        wallCharge && { name: "arrête une Charge d'un Mur", score: 91, urgent: true, act: () => this.raiseWall(wallCharge) },
         canNova && coming && { name: "nova sur la mêlée qui arrive", score: 85, urgent: true, act: () => this.tryUse("frostNova") },
         canNova && striker && { name: "nova sur qui tue un allié", score: 55 + 35 * danger!.urgency, urgent: true, act: () => this.tryUse("frostNova") },
         threats.length > 0 && { name: "fuit la mêlée", score: 60 + 25 * (1 - this.hpRatio(self)), urgent: true, act: () => this.flee(threats) },
@@ -735,6 +810,7 @@ class SkirmishLame extends SkirmishBot {
     this.choose(
       [
         this.outsideZone() && { name: "rentre dans la zone", score: 95, urgent: true, act: () => this.backInside() },
+        swarm && this.seesBlowComing(enemies) && { name: "esquive en nuée", score: 80, urgent: true, act: () => this.tryUse("batSwarm") },
         swarm && losing && { name: "s'échappe en nuée", score: 88, urgent: true, act: () => this.tryUse("batSwarm") },
         bitten && { name: "mord", score: this.biteScore(bitten, life), act: () => this.tryUse("bite", bitten) },
         moon && { name: "appelle la Lune de sang", score: 50 + 25 * offense + 20 * (1 - life), act: () => this.tryUse("bloodMoon") },
@@ -751,6 +827,16 @@ class SkirmishLame extends SkirmishBot {
       ],
       urgentOnly,
     );
+  }
+
+  // A spell in flight, a cast about to end or a Charge will fall on her while she is scattered (a moment she seizes).
+  private seesBlowComing(enemies: PlayerRuntime[]): boolean {
+    const self = this.self;
+    if (this.combat.incoming(self.id).some(({ from, time }) => !from.owner && time <= DODGE_WITHIN && this.seizes("batSwarm", from, from.state.castSeq))) return true;
+    return enemies.some((e) => {
+      if (e.charge?.targetId === self.id) return chargeAhead(e, self.state, DODGE_WITHIN).arrived && this.seizes("batSwarm", e, e.charge.startedAt);
+      return !!e.state.castAbility && e.state.castTarget === self.id && castLands(e, self) <= DODGE_WITHIN && this.seizes("batSwarm", e, e.state.castSeq);
+    });
   }
 
   private mostBleeding(enemies: PlayerRuntime[]): PlayerRuntime | undefined {
@@ -849,10 +935,12 @@ class SkirmishDawnLame extends SkirmishLame {
     let from: PlayerRuntime | undefined;
     let heaviest = 0;
     let weight = 0;
+    const flying = this.combat.incoming(self.id).filter(({ from, time }) => !from.owner && time <= PARRY_CAST).map(({ from }) => from.id);
     for (const foe of [...enemies, ...this.enemies().filter((e) => e.owner)]) {
-      const { castAbility, castTarget, castDuration, castElapsed, attacking } = foe.state;
+      const { castAbility, castTarget, attacking } = foe.state;
       let note = 0;
-      if (castAbility && castTarget === self.id && castDuration - castElapsed <= PARRY_CAST) note = 2;
+      if (flying.includes(foe.id)) note = 2;
+      else if (castAbility && castTarget === self.id && castLands(foe, self) <= PARRY_CAST) note = 2;
       else if (foe.owner) note = foe.targetId === self.id && this.distanceTo(foe) < ELEMENTAL_SHOT ? 0.5 : 0;
       else if (isMelee(foe) && attacking && foe.targetId === self.id && this.distanceTo(foe) <= MELEE_RANGE + 1) note = 1;
       if (!note) continue;

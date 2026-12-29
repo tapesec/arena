@@ -94,9 +94,9 @@ export const ALERTS = {
 
 // Interface (App) et musiques selon la phase.
 export const UI_SOUNDS = { click: "click", classSelect: "classSelect", call: "callBell" } satisfies Record<string, SoundName>;
-// Musique des menus, et tambours du combat (voir arenaAudio.ts).
-// warDrums: under the fight of a 3v3 round (see ArenaAudio).
-export const MUSIC = { menu: "woodlandFantasy", warDrums: "warDrums" };
+// menu: home screen; lobby: from the choice of the class to the end of the loading; fight: under a round (see ArenaAudio).
+// Made by scripts/build-sounds.mjs; fight is still an extract.
+export const MUSIC = { menu: "menuTheme", lobby: "lobbyTheme", fight: "fightTheme" };
 
 // Catalog sounds played by name (decided 2026-12-13), each drawn at random among its list (never twice in a row):
 // a melee blow (auto attack or technique) that kills its target, in place of the usual hit. Built for the game by scripts/build-sounds.mjs (same list there).

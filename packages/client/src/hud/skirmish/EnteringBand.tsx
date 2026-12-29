@@ -1,8 +1,9 @@
 // Private room, come during the match: one watches the fight, and takes the place of a bot at the next round. A band in
 // place of the bar says so.
-import { className, t } from "../../i18n";
+import { t } from "../../i18n";
 import { useHudStore } from "../../store";
 import { IS_TOUCH } from "../../touch";
+import { CharacterName } from "../CharacterName";
 import { Medallion } from "./Portrait";
 
 export function EnteringBand({ classId, camp }: { classId: string; camp: number }) {
@@ -13,7 +14,7 @@ export function EnteringBand({ classId, camp }: { classId: string; camp: number 
       <div className="ec-killer">
         <Medallion classId={classId} camp={camp} ally />
         <span>
-          {className(classId)}
+          <CharacterName classId={classId} camp={camp} />
           <b className="ec-title">{t("party.entering.next")}</b>
           {t(IS_TOUCH ? "party.entering.lookTouch" : "party.entering.look")}
         </span>

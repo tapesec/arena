@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { t } from "../../i18n";
 import { useHudStore, type RoundFrame } from "../../store";
+import { PlayedCharacter } from "../CharacterName";
 import { Medallion } from "./Portrait";
 
 // The last seal breaks first.
@@ -40,7 +41,9 @@ export function RoundResult({ round, result }: { round: RoundFrame; result: NonN
           <Medallion classId={best.classId} camp={best.ally ? camp : 1 - camp} ally={best.ally} />
           <span>
             {t("skirmish.roundBest")}
-            <b className={`ec-title ${best.ally ? "ec-by-ally" : "ec-by-foe"}`}>{best.name}</b>
+            <b className={`ec-title ${best.ally ? "ec-by-ally" : "ec-by-foe"}`}>
+              <PlayedCharacter classId={best.classId} camp={best.ally ? camp : 1 - camp} player={best.name} />
+            </b>
           </span>
         </div>
       )}

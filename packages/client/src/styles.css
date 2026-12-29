@@ -258,42 +258,11 @@ body,
   pointer-events: none;
 }
 
-/* --- Écrans plein page (connexion, erreur) --- */
-.screen {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  /* safe : un contenu plus haut que l'écran (téléphone) défile au lieu d'être coupé en haut. */
-  justify-content: safe center;
-  gap: 12px;
-  padding: 16px;
-  box-sizing: border-box;
-  overflow-y: auto;
-  background: #111418;
-}
-
+/* Hint of the sound board (development). */
 .screen-hint {
   margin: 0;
   color: #8a93a3;
   font-size: 13px;
-}
-
-.primary-button {
-  padding: 10px 22px;
-  border-radius: 8px;
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
-  background: #ffd76a;
-  color: #1a1a1a;
-  border: none;
-}
-
-.primary-button:disabled {
-  opacity: 0.4;
-  cursor: default;
 }
 
 .tooltip-tag {
@@ -710,7 +679,7 @@ body,
   }
 }
 
-/* Au-dessus des têtes : pictogramme de la classe (couleur du rôle), puis pseudo d'un allié ou classe d'un ennemi. */
+/* Au-dessus des têtes : pictogramme de la classe (couleur du rôle), puis pseudo d'un allié ou personnage d'un ennemi. */
 .nameplate {
   position: absolute;
   left: 0;
@@ -727,6 +696,13 @@ body,
   font: 700 13px/1.2 "Cinzel", Georgia, serif;
   letter-spacing: 0.02em;
   text-shadow: var(--ink);
+}
+
+/* The class of an enemy, after the name of their character. */
+.nameplate-label small {
+  font-size: 9px;
+  font-weight: 400;
+  opacity: 0.85;
 }
 
 .nameplate-ally .nameplate-label {
@@ -1060,27 +1036,31 @@ html.touch .sound-round > button { width: 44px; height: 44px; }
 .sound-round:hover .sound-volume, .sound-round:has(:focus-visible) .sound-volume { visibility: visible; opacity: 1; }
 .sound-volume input { box-sizing: border-box; display: block; width: 40px; height: 140px; margin: 0; padding: 14px 0; writing-mode: vertical-lr; direction: rtl; accent-color: #a597ea; background: rgba(9, 7, 16, 0.88); border-radius: 20px; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.25); cursor: pointer; }
 
-/* Crash screen (CrashBoundary.tsx): the interface hit an error it cannot recover from. */
-.crash-card {
-  padding: 16px 22px 18px;
-  border: 1px solid rgba(255, 215, 106, 0.45);
-  border-radius: 14px;
-  background: rgba(12, 16, 26, 0.72);
-  max-width: 420px;
-  color: #fff;
-  text-align: center;
+/* Crash screen (CrashBoundary.tsx): the interface hit an error it cannot recover from. The look of the status screens
+   (obsidian, violet metal), drawn here alone: neither their components nor their pictures, which may be what failed. */
+.crash-screen {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  box-sizing: border-box;
+  pointer-events: auto;
+  color: #d3cec4;
+  background:
+    radial-gradient(60% 70% at 18% 50%, rgba(207, 159, 85, 0.2), transparent),
+    radial-gradient(60% 70% at 82% 50%, rgba(149, 141, 203, 0.26), transparent),
+    #0b0911;
 }
-
-.crash-card h2 {
-  margin: 0 0 8px;
-  font: 700 24px/1.2 "Cinzel", Georgia, serif;
-  color: #ffd76a;
-}
-
-.crash-card p {
-  margin: 0 0 16px;
-  line-height: 1.4;
-}
+.crash-card, .crash-card button { --cut: 14px; --shape: polygon(var(--cut) 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, var(--cut) 100%, 0 calc(100% - var(--cut)), 0 var(--cut)); position: relative; isolation: isolate; clip-path: var(--shape); background: linear-gradient(165deg, #dedaf6, #958dcb 30%, #37325c 62%, #958dcb); }
+.crash-card::before, .crash-card button::before { content: ""; position: absolute; z-index: -1; inset: 2px; clip-path: var(--shape); background: linear-gradient(180deg, #211d2e, #14121c 45%, #0e0c15); }
+.crash-card { --cut: 20px; box-sizing: border-box; width: min(560px, 100%); padding: clamp(22px, 5vh, 44px) clamp(22px, 5vw, 48px); text-align: center; }
+.crash-card h2 { margin: 0 0 14px; font: 600 clamp(24px, 4vw, 34px)/1.15 "Cinzel", Georgia, serif; color: #dedaf6; }
+.crash-card p { text-wrap: balance; margin: 0 0 clamp(18px, 4vh, 30px); font: 400 19px/1.4 "Barlow Semi Condensed", system-ui, sans-serif; }
+.crash-card button { min-width: 220px; min-height: 56px; padding: 0 30px; border: 0; font: 600 21px/1 "Cinzel", Georgia, serif; color: #f4f1ff; cursor: pointer; }
+.crash-card button:hover::before { background: linear-gradient(180deg, #3a3357, #221d36); }
+.crash-card button:focus-visible { outline: none; }
+.crash-card button:focus-visible::before { inset: 4px; background: #3a3357; }
 
 /* Liens vers les outils de réglage (développement seulement). */
 .home-dev-tools {

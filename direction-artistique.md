@@ -64,6 +64,20 @@ Un nouveau personnage du camp 1 doit pouvoir figurer dans l'illustration d'accue
 
 Dans le lore, le camp 1 est l'**Aube** (soleil, ordre et lumière) et le camp 2 le **Crépuscule** (lune, ruine et obscurité) : voir « Lore » dans `gdd.md`.
 
+## Les noms (choisis par le concepteur le 2026-12-29)
+
+Chaque personnage a un nom, le même dans toutes les langues ; sa classe reste affichée, bien plus petite. Dans le code : `packages/client/src/characters.ts`.
+
+| Classe | Aube | Crépuscule |
+|---|---|---|
+| Gardien | **Bront** (le tonnerre ; lourd à l'oreille) | **Gloam** (*the gloaming*, le crépuscule) |
+| Arcaniste | **Cirra** (le cirrus) | **Vesper** (le soir) |
+| Lame | **Kasa** (en japonais, le parapluie et le chapeau conique) | **Rue** (*you'll rue the day* : le regret) |
+| Prêtre | **Ambrose** (« immortel » ; un vieux sage) | **Lull** (l'accalmie, *lullaby* la berceuse : apaisant et un peu inquiétant) |
+
+Pour un nouveau nom : pensé d'abord pour l'oreille d'un anglophone, court, distinct des autres dans la mêlée, chaleureux à l'Aube, mot de nuit ou d'ombre au
+Crépuscule ; vérifier qu'aucun personnage connu d'un jeu proche ne le porte (Hush, d'abord retenu, a été écarté : c'est un agent de Valorant).
+
 ## Quatre personnages à venir (2026-12-29)
 
 Choisis avec le concepteur, à dessiner ; le choix définitif se fait sur image. **Deux peuples seulement**, pour ne pas les multiplier : Mirages à l'Aube, Nightrunners

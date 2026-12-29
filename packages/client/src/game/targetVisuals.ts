@@ -1,12 +1,12 @@
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
-import { CLASSES, classCatalogue, getAbility, haloOf, strikesOf, type CombatEvent, type EffectKind } from "@arena/shared";
+import { CLASSES, classCatalogue, getAbility, haloOf, strikesOf, type AbilityDef, type CombatEvent, type EffectKind } from "@arena/shared";
 import { momentLength, statusKindsOf, tuningOf, zoneCenterIsTarget, type AbilityAnimation, type AnimationTuning } from "./abilityAnimations";
 import { AbilityEffectPlayer, effectPosition, type Scenery } from "./abilityEffects";
 import { projectileDirection, projectilePosition } from "./projectilePaths";
 import type { ParticleFactory } from "./particles";
 import type { PlayerVisual } from "./PlayerVisual";
-import { PROJECTILE_TRAVEL_TIME, isProjectile, launchDelay, projectileDelay } from "./spellFx";
+import { flightTime, isProjectile, launchDelay, projectileDelay } from "./spellFx";
 import { isMeleeBlow } from "./commonSounds";
 
 // Ce que subissent les cibles d'une compétence, réglé sur animation-lab.html (voir AbilityAnimation) :
@@ -14,6 +14,8 @@ import { isMeleeBlow } from "./commonSounds";
 // - tant que dure l'état laissé par la compétence (mez, root, buff…), des effets sur la cible ;
 // - sur une zone d'effet, des effets posés une seule fois en son centre.
 
+// What it does on its target shows as each of its blows lands, not at the cast: several strikes, a spell that flies.
+const landsLater = (ability: AbilityDef | undefined) => !!strikesOf(ability) || !!ability?.bolt;
 // Événements qui montrent qu'une compétence de zone a atteint un joueur.
 const LANDED = new Set<CombatEvent["kind"]>(["damage", "heal", "cc", "buff", "debuff", "cleanse", "resurrect", "taunt", "absorbed", "blocked"]);
 // Événements qui montrent qu'une compétence à cible unique a manqué sa cible : l'impact annoncé n'a pas lieu (une
@@ -56,6 +58,7 @@ interface Flight {
   targetId: string;
   entry: AbilityAnimation;
   age: number;
+  duration: number;
   from: Vector3;
   yaw: number;
   seed: number;
@@ -139,8 +142,11 @@ export class TargetVisuals {
     const entry = tuningOf(this.tuning, abilityId);
     // Un sort lancé sur soi (soin) n'a pas de trajet.
     const projectile = isProjectile(abilityId) && !!targetId && targetId !== casterId;
-    const delay = projectile ? projectileDelay(abilityId) : 0;
-    if (projectile && entry?.projectile?.enabled && targetId) this.launch(casterId, targetId, entry, players, launchDelay(abilityId));
+    const from = players.get(casterId)?.root.position;
+    const to = players.get(targetId)?.root.position;
+    const gap = from && to ? Math.hypot(from.x - to.x, from.z - to.z) : 0;
+    const delay = projectile ? projectileDelay(abilityId, gap) : 0;
+    if (projectile && entry?.projectile?.enabled && targetId) this.launch(casterId, targetId, entry, players, launchDelay(abilityId), flightTime(abilityId, gap));
     // Compétence à cible unique (ou impact de la Charge, qui n'est pas une compétence de la barre).
     // A halo left where the caster stands (Step of Light): a zone of its own, placed now, before the caster moves.
     const halo = haloOf(ability);
@@ -162,8 +168,9 @@ export class TargetVisuals {
       });
     }
     if (!ability?.radius) {
-      // Several strikes: the impact is played by each strike that lands (onCombat), not at the cast.
-      const strikes = !!strikesOf(ability);
+      // Several strikes, or a spell that really flies (and may be lost): the impact is played by each strike that lands
+      // (onCombat), not at the cast.
+      const strikes = landsLater(ability);
       if (strikes) this.strikeCamps.set(`${casterId}:${abilityId}`, players.get(casterId)?.camp);
       this.reached(targetId || casterId, casterId, abilityId, strikes ? undefined : entry, delay, players.get(casterId)?.camp);
       return;
@@ -201,7 +208,7 @@ export class TargetVisuals {
     // One strike of several landed (damage, or taken by a Divine Shield): its own impact, on whoever takes it (the
     // caster, for a reflected strike).
     const shielded = event.kind === "absorbed" && !!event.detail?.startsWith("shield");
-    if ((event.kind === "damage" || shielded) && !event.dot && strikesOf(getAbility(event.abilityId))) {
+    if ((event.kind === "damage" || shielded) && !event.dot && landsLater(getAbility(event.abilityId))) {
       const camp = this.strikeCamps.get(`${event.sourceId}:${event.abilityId}`) ?? this.strikeCamps.get(`${event.targetId}:${event.abilityId}`);
       // A strike that breaks a shield sends two outcomes (absorbed, then the damage left): one impact only.
       const same = (impact: Impact) => impact.targetId === event.targetId && impact.abilityId === event.abilityId && impact.strike?.sourceId === event.sourceId;
@@ -279,8 +286,8 @@ export class TargetVisuals {
   }
 
   // Départ d'un projectile réglé, du point de départ du lanceur.
-  // wait: seconds before the projectile leaves (a thrown weapon waits for the end of the gesture).
-  private launch(casterId: string, targetId: string, entry: AbilityAnimation, players: Map<string, PlayerVisual>, wait = 0) {
+  // wait: seconds before the projectile leaves (a thrown weapon waits for the end of the gesture); duration: its flight.
+  private launch(casterId: string, targetId: string, entry: AbilityAnimation, players: Map<string, PlayerVisual>, wait: number, duration: number) {
     const caster = players.get(casterId);
     const projectile = entry.projectile!;
     const from = new Vector3();
@@ -295,6 +302,7 @@ export class TargetVisuals {
       targetId,
       entry,
       age: -wait,
+      duration,
       from,
       yaw: yawOf(caster.root),
       seed: Math.random() * 1000,
@@ -311,14 +319,14 @@ export class TargetVisuals {
     if (flight.age < 0) return true;
     const target = players.get(flight.targetId);
     const projectile = flight.entry.projectile!;
-    if (!target || flight.age >= PROJECTILE_TRAVEL_TIME) {
+    if (!target || flight.age >= flight.duration) {
       flight.player.stopAll();
       return false;
     }
     const to = new Vector3();
     if (target.character) effectPosition(target.character, { recipe: "", start: 0, end: 0, anchor: projectile.to, offset: [0, 0, 0] }, 0, to);
     else to.copyFrom(target.root.getAbsolutePosition()).y += BODY_HEIGHT;
-    const t = flight.age / PROJECTILE_TRAVEL_TIME;
+    const t = flight.age / flight.duration;
     projectilePosition(projectile, flight.from, to, t, flight.seed, flight.at);
     projectileDirection(projectile, flight.from, to, t, flight.seed, flight.aim);
     flight.player.updateTracks(null, [

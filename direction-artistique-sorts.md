@@ -260,7 +260,7 @@ boule dans les mains).
   L'ancienne lueur générique des mains en incantation n'est plus ajoutée pour ce sort.
 - **Lancer** : deux gerbes de langues de feu (orange et rouge) et une petite étoile jaillissent des mains ; la tête
   part étirée (×2,2), vite puis en gardant son élan.
-- **Vol** (0,3 s, le temps de vol des projectiles du jeu : l'impact tombe avec le chiffre de dégâts), redessiné le
+- **Vol** (30 m/s depuis le 2026-12-29, comme sur le serveur : l'impact tombe avec le chiffre de dégâts), redessiné le
   2026-12-20 d'après la boule de feu de la bande-annonce de Candellum : une **goutte de flamme**, pas une boule. La tête
   jaune pâle (0,6 m, 1,6 fois plus longue dans le sens du vol) s'étire en une flamme d'or, entourée d'une flamme orange
   plus longue, avec un halo modéré (2,4 m). Derrière elle, un **long ruban qui ondule comme un serpent** (1,25 m de

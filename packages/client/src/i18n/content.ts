@@ -1,5 +1,6 @@
 import { CLASSES, EFFECTS, getAbility, type ClassId, type EffectKind, SUMMONS, isSummon } from "@arena/shared";
 import { ABILITIES_EN, CLASSES_EN, EFFECTS_EN } from "./content.en";
+import { CHARACTER_NAMES } from "../characters";
 import { currentLanguage } from "./language";
 
 // Noms du contenu du jeu (compétences, effets, classes) dans la langue courante. Le français vient de @arena/shared ;
@@ -27,6 +28,19 @@ export function className(id: string): string {
   if (isSummon(id)) return currentLanguage() === "en" ? SUMMON_NAMES_EN[id] : SUMMONS[id].name;
   if (currentLanguage() === "en") return CLASSES_EN[id as ClassId]?.name ?? id;
   return CLASSES[id as ClassId]?.name ?? id;
+}
+
+// The name of a character: of its class, in its camp. A summoned unit has none: what it is.
+export function characterName(classId: string, camp: number): string {
+  return CHARACTER_NAMES[classId]?.[camp] ?? className(classId);
+}
+
+// The class after the name of a character (« Bront, le Gardien », "Bront, the Guardian").
+const CLASS_TITLES_FR: Partial<Record<string, string>> = { gardien: "le Gardien", arcaniste: "l’Arcaniste", lame: "la Lame", pretre: "le Prêtre" };
+
+export function classTitle(id: string): string {
+  if (currentLanguage() === "en") return `the ${className(id)}`;
+  return CLASS_TITLES_FR[id] ?? className(id);
 }
 
 export function classRole(id: string): string {

@@ -3,7 +3,7 @@ import { getAbility, revivesInArea, type CombatEvent, type MatchPhase } from "@a
 import { audio, type SoundName } from "../audio/AudioManager";
 import type { CameraController } from "./CameraController";
 import type { PlayerVisual } from "./PlayerVisual";
-import { PROJECTILE_TRAVEL_TIME, isProjectile, shootsBolts } from "./spellFx";
+import { flightTime, isProjectile, outcomeDelay, shootsBolts } from "./spellFx";
 import { ABILITY_SOUNDS, type Cue } from "./codeSounds";
 import { tuningOf } from "./abilityAnimations";
 import { TUNING } from "./tuning";
@@ -113,7 +113,8 @@ export class GameAudio {
     const ability = getAbility(abilityId);
     if (sounds.impact && target && !tunedSounds(abilityId, "impact") && !(ability && revivesInArea(ability))) {
       // Un sort à projectile résonne à son arrivée.
-      const delay = isProjectile(abilityId) ? PROJECTILE_TRAVEL_TIME : 0;
+      const gap = caster ? Math.hypot(caster.root.position.x - target.root.position.x, caster.root.position.z - target.root.position.z) : 0;
+      const delay = isProjectile(abilityId) ? flightTime(abilityId, gap) : 0;
       this.playCues(sounds.impact, target.root.position, delay);
     }
   }
@@ -166,7 +167,7 @@ export class GameAudio {
         break;
       case "parried":
         // Paper and bamboo rather than a shield.
-        this.playCues([{ sound: "hitWood", rate: 1.35 }], position, isProjectile(event.abilityId) ? PROJECTILE_TRAVEL_TIME : 0);
+        this.playCues([{ sound: "hitWood", rate: 1.35 }], position, outcomeDelay(event.abilityId));
         break;
       case "evaded":
         this.playAt(EVADE_SOUND, position);
@@ -218,7 +219,7 @@ export class GameAudio {
     this.readyTimers.clear();
   }
 
-  update(dt: number, players: Iterable<PlayerVisual>, self: PlayerVisual | undefined, phase: MatchPhase, timeLeft: number, winner: number) {
+  update(dt: number, players: Iterable<PlayerVisual>, self: PlayerVisual | undefined, phase: MatchPhase, timeLeft: number) {
     for (const player of players) {
       // (The summoned elementals fly: no steps.)
       if (!player.state.owner) this.footsteps(player, player === self, dt);
@@ -232,7 +233,7 @@ export class GameAudio {
       this.heartbeatTimer = HEARTBEAT_INTERVAL;
     }
 
-    this.updatePhase(self, phase, timeLeft, winner);
+    this.updatePhase(phase, timeLeft);
   }
 
   // Sol sous les pieds (peinture de la carte, voir MapStage.groundKind), donné par le jeu une fois la carte chargée.
@@ -294,8 +295,13 @@ export class GameAudio {
     this.playAt(voice.healed, target.root.position, VOICE_VOLUME * HEALED_VOLUME);
   }
 
-  // Compte à rebours des 3 dernières secondes de préparation, victoire ou défaite.
-  private updatePhase(self: PlayerVisual | undefined, phase: MatchPhase, timeLeft: number, winner: number) {
+  // The announcers have named the winners: the jingle of victory or defeat.
+  matchTold(won: boolean) {
+    audio.play(won ? ALERTS.win : ALERTS.lose, { priority: true });
+  }
+
+  // Compte à rebours des 3 dernières secondes de préparation, et fin de la partie.
+  private updatePhase(phase: MatchPhase, timeLeft: number) {
     if (phase === "preparation") {
       const second = Math.ceil(timeLeft);
       if (second <= 3 && second > 0 && second !== this.lastCountdown) audio.play(ALERTS.countdown, { priority: true });
@@ -303,9 +309,8 @@ export class GameAudio {
     }
     if (phase !== this.lastPhase) {
       // End of the match: the sounds of the fight stop, but not the blow that ends it (it lands a moment later, see
-      // HIT_DELAY), then the jingle.
+      // HIT_DELAY). The jingle waits for the announcers (see matchTold).
       if (phase === "ended") audio.stopSounds(END_KEEP);
-      if (phase === "ended" && self) audio.play(winner === self.state.team ? ALERTS.win : ALERTS.lose, { priority: true });
       this.lastPhase = phase;
     }
   }

@@ -1,9 +1,10 @@
 // Interface of the 3v3 fight, in the Éclipse style (mockup validated on 2026-12-27):
 // teammates at the top left, the opposing team at the top right, the score of the rounds in the middle, one's own portrait and the target's on both sides of
 // the bar. Everything is sized in --u (a pixel of the 1600 x 900 mockup, see eclipse.css), so it follows the screen.
+import { getAbility, isSummon } from "@arena/shared";
 import { type ReactNode, useEffect } from "react";
 import { KillBoard } from "../../KillBoard";
-import { t } from "../../i18n";
+import { characterName, classTitle, t } from "../../i18n";
 import { type EffectFrame, type GroupMemberFrame, type SelfFrame, type TargetFrame, useHudStore } from "../../store";
 import { IS_TOUCH } from "../../touch";
 import { Hotbar } from "../Hotbar";
@@ -77,12 +78,14 @@ function Foes({ camp }: { camp: number }) {
 
 function Mate({ member, camp, hotkey, tone = "ally", onSelect }: { member: GroupMemberFrame; camp: number; hotkey?: string; tone?: "ally" | "foe"; onSelect: () => void }) {
   const dead = member.hp <= 0;
+  const character = characterName(member.classId, camp);
+  const title = whoIs(member, camp);
   const classes = ["ec-mate", member.isTarget && "ec-targeted", !dead && !member.inRange && "ec-far"];
   return (
     <div
       role="button"
-      aria-label={member.name}
-      title={hotkey ? `${member.name} (${hotkey})` : member.name}
+      aria-label={title}
+      title={hotkey ? `${title} (${hotkey})` : title}
       className={classes.filter(Boolean).join(" ")}
       // The keyboard stays with the game; under a thumb, no wait for the click.
       onPointerDown={(event) => {
@@ -94,11 +97,28 @@ function Mate({ member, camp, hotkey, tone = "ally", onSelect }: { member: Group
       <Portrait classId={member.classId} camp={camp} hp={member.hp} maxHp={member.maxHp} tone={tone} />
       <div className="ec-words">
         <div>
-          {member.name} {hotkey && !IS_TOUCH && <kbd className="ec-hotkey">{hotkey}</kbd>}
+          {character} {hotkey && !IS_TOUCH && <kbd className="ec-hotkey">{hotkey}</kbd>}
         </div>
+        <Who unit={member} />
         <div className="ec-mate-life">{dead ? t("frame.dead") : member.casting || formatNumber(member.hp)}</div>
       </div>
       <Effects effects={member.effects} />
+    </div>
+  );
+}
+
+// All of it in one line, for the tooltip and the screen readers.
+const whoIs = (unit: { name: string; isBot: boolean; classId: string }, camp: number) =>
+  [characterName(unit.classId, camp), !unit.isBot && unit.name, unit.classId && classTitle(unit.classId)].filter(Boolean).join(", ");
+
+// Under the name of a character, much smaller: its class, after the name of who plays it (a bot's says nothing).
+function Who({ unit }: { unit: { name: string; isBot: boolean; classId: string } }) {
+  // (A summoned unit has no name: what it is stands above already.)
+  if (!unit.classId || isSummon(unit.classId)) return null;
+  return (
+    <div className="ec-who">
+      {!unit.isBot && <span>{unit.name}, </span>}
+      {classTitle(unit.classId)}
     </div>
   );
 }
@@ -131,14 +151,27 @@ function Fighters({ camp }: { camp: number }) {
 
 function Self({ self, camp }: { self: SelfFrame; camp: number }) {
   const actions = useHudStore((s) => s.actions);
+  const wellTimed = useHudStore((s) => s.wellTimed);
+  // What the ability broke (a cast, a Charge); the Bat Swarm dodges both.
+  const against = wellTimed && getAbility(wellTimed.abilityId)?.timely?.against;
   return (
     <Fighter
       className="ec-self"
-      name={self.name}
+      name={characterName(self.classId, camp)}
+      who={<Who unit={self} />}
       life={self.hp <= 0 ? t("frame.dead") : formatNumber(self.hp)}
-      title={`${self.name} (F1)`}
+      title={`${whoIs(self, camp)} (F1)`}
       onSelect={() => actions?.selectSelf()}
-      portrait={<Portrait classId={self.classId} camp={camp} hp={self.hp} maxHp={self.maxHp} tone="self" />}
+      portrait={
+        <span className="ec-self-portrait">
+          <Portrait classId={self.classId} camp={camp} hp={self.hp} maxHp={self.maxHp} tone="self" />
+          {wellTimed && (
+            <span key={wellTimed.seq} className={`ec-timely${against ? "" : " ec-timely-long"}`} role="status">
+              {t(`timely.${against ?? "dodge"}`)}
+            </span>
+          )}
+        </span>
+      }
       // One's own immunities are not shown.
       effects={<Effects effects={self.effects} immunities={false} />}
     />
@@ -152,7 +185,8 @@ function Target({ target, camp }: { target: TargetFrame; camp: number }) {
   return (
     <Fighter
       className={`ec-target ec-target-${tone}`}
-      name={target.name}
+      name={characterName(target.classId, target.isAlly ? camp : 1 - camp)}
+      who={<Who unit={target} />}
       life={target.hp <= 0 ? t("frame.dead") : formatNumber(target.hp)}
       portrait={<Portrait classId={target.classId} camp={target.isAlly ? camp : 1 - camp} hp={target.hp} maxHp={target.maxHp} tone={tone} />}
       effects={<Effects effects={target.effects} />}
@@ -171,12 +205,13 @@ function Target({ target, camp }: { target: TargetFrame; camp: number }) {
   );
 }
 
-function Fighter(props: { className: string; name: string; life: string; title?: string; onSelect?: () => void; portrait: ReactNode; effects: ReactNode; children?: ReactNode }) {
+function Fighter(props: { className: string; name: string; who: ReactNode; life: string; title?: string; onSelect?: () => void; portrait: ReactNode; effects: ReactNode; children?: ReactNode }) {
   return (
     <div className={`ec-fighter ${props.className}`} title={props.title} onClick={props.onSelect}>
       {props.portrait}
       <div className="ec-words">
         <div className="ec-name">{props.name}</div>
+        {props.who}
         <div className="ec-life">{props.life}</div>
         {props.children}
       </div>

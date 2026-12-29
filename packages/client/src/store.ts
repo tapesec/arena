@@ -39,7 +39,7 @@ export interface EffectFrame {
 
 interface UnitFrame {
   name: string;
-  className: string;
+  isBot: boolean;
   hp: number;
   maxHp: number;
   cast: CastFrame | null;
@@ -81,6 +81,7 @@ export interface RoundFrame {
   theirs: number;
   result: "won" | "lost" | "draw" | null;
   // Best player of the round just over, both teams together (null: nobody did anything).
+  // (name: "" for a bot.)
   best: { name: string; classId: string; ally: boolean } | null;
   intro: boolean;
   shrinking: boolean;
@@ -152,6 +153,7 @@ export interface GroupMemberFrame {
   id: string;
   isSelf: boolean;
   name: string;
+  isBot: boolean;
   classId: ClassId | "";
   hp: number;
   maxHp: number;
@@ -250,12 +252,15 @@ export interface KillFrame {
   id: number;
   // Heure d'arrivée (performance.now()) : l'annonce au centre dure un temps fixe à partir de là.
   at: number;
+  // Who played them ("": a bot).
   victimName: string;
   victimAlly: boolean;
   victimClass: string;
+  victimCamp: number;
   killerName: string;
   killerClass: string;
   killerAlly: boolean;
+  killerCamp: number;
   abilityId: string;
 }
 
@@ -314,6 +319,9 @@ interface HudState {
   cooldownDurations: Record<string, number>;
   // The dial shows the global cooldown, not the ability's own one.
   cooldownShared: Record<string, boolean>;
+  // The last ability used at the right moment (gdd-3v3.md, "Le bon moment"), for the time it shows. seq: replays it.
+  wellTimed: { abilityId: string; seq: number } | null;
+  showWellTimed: (abilityId: string) => void;
   // Message bref affiché au centre de l'écran ("Cible hors de portée"...).
   flashMessage: string | null;
   actions: GameActions | null;
@@ -343,6 +351,9 @@ interface HudState {
   // Récap envoyé par le serveur à la fin de la partie (null avant).
   summary: SummaryFrame | null;
   setSummary: (summary: SummaryFrame) => void;
+  // End of the match: the announcers have named the winners, the results may show.
+  matchTold: boolean;
+  setMatchTold: (told: boolean) => void;
   // resync: a running cooldown moved (hastened by Second Wind): only its end changes.
   startCooldown: (abilityId: string, durationSeconds: number, resync?: boolean, shared?: boolean) => void;
   // 3v3 format, new round: every ability is ready again.
@@ -373,10 +384,12 @@ const freshGame = {
   cooldownEnds: {},
   cooldownDurations: {},
   cooldownShared: {},
+  wellTimed: null,
   flashMessage: null,
   hint: null,
   kills: [],
   summary: null,
+  matchTold: false,
   wounds: null,
   xpGain: null,
 };
@@ -425,6 +438,10 @@ function initialXp(): number {
 function initialPlayerName(): string {
   return cleanName(readItem(NAME_STORAGE_KEY) ?? "") || defaultPlayerName();
 }
+
+// How long the slot and the word show (see .slot-timely and .ec-timely in eclipse.css).
+const WELL_TIMED_MS = 1500;
+let wellTimedCount = 0;
 
 export const useHudStore = create<HudState>((set) => ({
   inGame: false,
@@ -524,12 +541,19 @@ export const useHudStore = create<HudState>((set) => ({
       return { match, teammates };
     }),
   setSummary: (summary) => set({ summary }),
+  setMatchTold: (matchTold) => set({ matchTold }),
   setWounds: (wounds) => set({ wounds }),
   addKill: (kill) => set((s) => ({ kills: [{ ...kill, id: (s.kills[0]?.id ?? 0) + 1, at: performance.now() }, ...s.kills].slice(0, KILLS_KEPT) })),
   setLoading: (loading, loaded) => set({ loading, loaded }),
   setPing: (ping) => set({ ping }),
   setFrames: (self, target, group, foes) => set({ self, target, group, foes }),
   setActions: (actions) => set({ actions }),
+  showWellTimed: (abilityId) => {
+    const seq = ++wellTimedCount;
+    set({ wellTimed: { abilityId, seq } });
+    // (Unless another one shows meanwhile.)
+    setTimeout(() => set((s) => (s.wellTimed?.seq === seq ? { wellTimed: null } : {})), WELL_TIMED_MS);
+  },
   // Une recharge plus courte (commune) ne raccourcit pas une recharge propre déjà en cours.
   startCooldown: (abilityId, durationSeconds, resync, shared) =>
     set((s) => {

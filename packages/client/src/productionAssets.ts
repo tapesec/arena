@@ -6,6 +6,7 @@ import { saluteClips } from "./hud/lobby/salutes";
 import { SKIRMISH_MAP } from "@arena/shared";
 import { mapDecorLibraries, mapDecorPath, mapGroundTextures } from "./mapAssets";
 import { AMBIENCE_FILES } from "./ambienceFiles";
+import { allVoiceFiles, HOME_VOICES } from "./game/announcerLines";
 
 // Chargé sous Node par le script de déploiement, avec tout ce qu'il importe (Babylon compris) : aucun de ces modules ne
 // doit lire import.meta.env à son chargement sans « ?. » (import.meta.env n'existe que sous Vite).
@@ -32,6 +33,11 @@ export function productionModels(): string[] {
 // Sons d'ambiance de la carte (foule, braseros), servis depuis public/ambience.
 export function productionAmbience(): string[] {
   return [...AMBIENCE_FILES];
+}
+
+// Lines of the announcers of the arena, in both voices, and the opening of the home, served from public/voices.
+export function productionVoices(): string[] {
+  return [...allVoiceFiles(), ...Object.values(HOME_VOICES)];
 }
 
 // Musiques jouées par le jeu (public/music/<id>.m4a).

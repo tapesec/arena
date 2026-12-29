@@ -72,11 +72,11 @@ export const ABILITIES_EN: Record<string, { name: string; description: string }>
     name: "Intercept",
     description: "Takes the next hit aimed at an ally in their place (10 s, within 4 m).",
   },
-  shieldBash: { name: "Shield Bash", description: "Stun 3 s. Melee style: fires at once." },
+  shieldBash: { name: "Shield Bash", description: "Stun 3 s. If the blow interrupts a cast, the cooldown is halved. Melee style: fires at once." },
   charge: {
     name: "Charge",
     description:
-      "Rush an enemy between 10 and 30 m away. On arrival: 100 damage and a 3 s stun, neither of which can be evaded or blocked.",
+      "Paw the ground for a moment, then rush an enemy between 10 and 30 m away. On arrival: 100 damage and a 3 s stun, neither of which can be evaded or blocked.",
   },
   powerStrike: {
     name: "Power Strike",
@@ -127,7 +127,7 @@ export const ABILITIES_EN: Record<string, { name: string; description: string }>
   },
 
   // --- Arcaniste ---
-  firebolt: { name: "Fireball", description: "Fire projectile: 250 damage." },
+  firebolt: { name: "Fireball", description: "Fire projectile: 250 damage when it lands." },
   blast: {
     name: "Blast",
     description: "Explosion around you, no target needed: 450 damage at the center, down to 100 at the edge, to enemies within 7 m.",
@@ -141,13 +141,13 @@ export const ABILITIES_EN: Record<string, { name: string; description: string }>
   },
   frostNova: {
     name: "Frost Nova",
-    description: "Instant: roots enemies within 7 m of you for 8 s; they start moving again slowly, then at full speed. Damage frees them.",
+    description: "Instant: roots enemies within 7 m of you for 8 s; they start moving again slowly, then at full speed. Damage frees them. If it stops a Charge, its cooldown is halved.",
   },
   arcanePower: { name: "Arcane Power", description: "For 15 s, all of the Arcanist's damage spells are critical hits (× 1.5)." },
   freeze: { name: "Freeze", description: "Roots the target for 10 s: it starts moving again slowly, then at full speed. Damage frees it." },
   iceWall: {
     name: "Ice Wall",
-    description: "Instant: raises a wall of ice 10 m long across your aim, where you point (up to 10 m away), for 10 s. Nobody walks through it; a teleport, a leap, a swarm of bats or being thrown carries over it.",
+    description: "Instant: raises a wall of ice 10 m long across your aim, where you point (up to 10 m away), for 10 s. Nobody walks through it; a teleport, a leap, a swarm of bats or being thrown carries over it. Raised in front of a Charge under way, it also slows the charger for 2 s.",
   },
   fireElementals: {
     name: "Fire Elementals",
@@ -180,7 +180,7 @@ export const ABILITIES_EN: Record<string, { name: string; description: string }>
     name: "Pillar of Light",
     description: "Marks the ground under an enemy: after 1.2 s, a pillar of light bursts there over 4 m. 250 damage, and the enemies caught are thrown into the air.",
   },
-  holyShockwave: { name: "Holy Shockwave", description: "Pushes every enemy within 5 m of the Priest 12 m back and interrupts their casts." },
+  holyShockwave: { name: "Holy Shockwave", description: "Pushes every enemy within 5 m of the Priest 12 m back and interrupts their casts. If one of them was casting, your next spell with a cast time within 5 s is instant." },
   faithCall: { name: "Call of Faith", description: "Hauls an ally to the Priest in an arc: they land 2 m from the Priest." },
   lightStep: {
     name: "Step of Light",
@@ -243,7 +243,7 @@ export const ABILITIES_EN: Record<string, { name: string; description: string }>
   },
   batSwarm: {
     name: "Bat Swarm",
-    description: "For 1.5 s you scatter into bats: untouchable, faster, freed from slows and roots. You fly over ice walls. Each enemy you pass through bleeds.",
+    description: "For 1.5 s you scatter into bats: untouchable, faster, freed from slows and roots. You fly over ice walls. Each enemy you pass through bleeds, and so does each enemy whose projectile, spell or Charge you dodge this way.",
   },
   bloodMoon: { name: "Blood Moon", description: "For 4 s, all your damage heals you for half of it, bleeds included, and you run 20% faster." },
   thrust: {

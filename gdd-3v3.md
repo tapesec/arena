@@ -85,7 +85,8 @@ totale à un autre joueur, rythme lent).
 
 Refaite le 2026-12-27 d'après des maquettes validées (retirées depuis).
 
-- **Accueil** : un vrai combat filmé dans l'arène, sans interface ni son, derrière le titre ; un pseudo, « Jouer » et, à côté, « Créer une
+- **Accueil** : un vrai combat filmé dans l'arène, sans interface ni son, derrière le titre (à l'essai en local, 2026-12-29 : à la première visite, l'arène se dessine
+  d'abord sur le papier avec la musique et un narrateur, les combats, le nom du jeu et les logos des outils, puis les combats seuls tournent en boucle) ; un pseudo, « Jouer » et, à côté, « Créer une
   partie » et la liste des parties ouvertes (voir Salons). Son et langue en haut à droite.
 - **Salle d'attente** : les deux camps en haut, une phrase qui dit quoi faire maintenant, son équipe au
   milieu, compétences en hexagone ; nacre pour l'Aube, obsidienne pour le Crépuscule. Les personnages y sont en 3D, au
@@ -98,9 +99,12 @@ Refaite le 2026-12-27 d'après des maquettes validées (retirées depuis).
   pas fini au début du premier combat est remplacé par un bot et revient à l'accueil.
 - **Réglages** (accueil, ordinateur seulement) : touches des quatre compétences, de l'attaque automatique et du ciblage le plus
   proche. Gardées par le navigateur (`keyBindings.ts`).
+- **Noms des personnages** (2026-12-29, à essayer ; liste dans `direction-artistique.md`, code `characters.ts`) : le nom d'abord, la classe bien plus petite à côté ou dessous
+  (« Bront, le Gardien »). Le pseudo d'un joueur suit en petit ; celui d'un bot n'apparaît plus que sur l'écran de chargement et dans le tableau de fin. Au-dessus des têtes : le
+  pseudo d'un allié joueur, sinon le nom du personnage, avec la classe pour un ennemi.
 - **Combat**, style Éclipse : portraits ronds, barre ronde, score des manches en haut. Ses alliés en haut à gauche, l'équipe adverse
   en miroir en haut à droite (2026-12-27) : vie, incantation, effets ; un clic ou un appui cible. Pas de journal des éliminations, pas
-  d'annonce du dernier survivant.
+  d'annonce écrite du dernier survivant (la voix salue seulement celui qui gagne la manche seul debout).
 - **Élimination** : le portrait du vaincu se fend et s'éteint, avec qui l'a tué et avec quoi.
 - **Mort** : un bandeau dit qui, avec quoi, les trois derniers coups reçus et leur part des dégâts, et les PV soignés dans la manche.
 - **Entre deux manches** : gagnée ou perdue, le score, le meilleur joueur des deux équipes ; rien d'autre.
@@ -206,15 +210,16 @@ La salle `arena3v3`, à compte à rebours, n'est plus proposée par le jeu : ell
   resserrement empêche de fuir ou de se cacher : hors de la zone, on perd 10 % de sa vie par seconde, ce qui finit par dépasser les soins.
 - **Remise à neuf entre les manches** (vie, recharges), 4 s de pause après la dernière élimination ; chacun revient
   dans son enclos, grilles baissées.
-- **Déroulé** : chargement, plan de caméra sur les grilles qui se lèvent (première manche seulement : la moitié du
-  temps sur celle de son enclos, l'autre moitié sur celle du camp adverse), retour à la vue de jeu, décompte 3, 2, 1,
-  trompette. Aux manches suivantes, seulement le titre de la manche et le décompte. Les joueurs sont retenus dans leur
+- **Déroulé** : chargement, puis l'ouverture (première manche seulement, 17 s avec le décompte, décidée le 2026-12-29) : Tyler souhaite la
+  bienvenue aux créatures d'Evenmark pendant que la caméra s'approche de toute l'arène (10 s) ; la foule rugit et les grilles se lèvent, celle de son
+  enclos puis celle d'en face (4,4 s) ; retour à la vue de jeu, décompte 3, 2, 1, trompette. Qui arrive en cours d'accueil ne l'entend pas. Durées :
+  `SKIRMISH.gateDelay` (fin de l'accueil) et `intro`. Aux manches suivantes, seulement le titre de la manche et le décompte. Les joueurs sont retenus dans leur
   enclos jusqu'à la trompette.
-- **Sons des manches** (2026-12-20, à la place de la musique de l'arène, retirée ; pas d'autre musique : hors combat,
-  seule la foule s'entend) : au lieu de l'ancienne trompette, une annonce propre à son camp quand le combat part
-  (fanfare pour l'Aube, thème plus sombre pour le Crépuscule), puis des tambours de guerre en boucle sous le combat et,
-  de temps en temps, un cor de guerre (le premier entre 18 et 30 s, puis toutes les 25 à 50 s). Tout s'arrête dès que
-  la manche est jouée. Les sons viennent d'ElevenLabs.
+- **Sons des manches** : quand le combat part, une annonce propre à son camp (fanfare pour l'Aube, thème plus sombre pour le Crépuscule), puis de temps en temps un cor
+  de guerre (le premier entre 18 et 30 s, puis toutes les 25 à 50 s), jusqu'à la fin de la manche. Sous tout cela, une **musique de combat** joue sans coupure de
+  l'ouverture à la fin du match (demandé le 2026-12-29, à la place des tambours) ; elle baisse quand un commentateur parle. Sons et musique viennent d'ElevenLabs.
+- **Fin du match** (2026-12-29, demandé par le concepteur) : la dernière mort est annoncée, puis Cora ou Tyler nomme le camp vainqueur (« Dawn wins the match! »), et
+  seulement alors viennent ensemble la musique de victoire ou de défaite et le tableau (5 à 6 s après la dernière mort ; 2 s sans son, 11 s au plus). Code : `Game.endMatch`, `Commentary.matchWon`.
 - **Haut de l'écran** : le score des manches ; l'annonce d'une mort, puis le résultat de la manche, dessous (voir Interface).
 - **Expérience** : 100 XP à l'équipe gagnante, 40 à la perdante, pour qui est encore là à la fin. Le total est gardé
   par le navigateur en attendant les comptes : il ne débloque encore rien.
@@ -237,8 +242,8 @@ barre de départ pour tous.
   un effet réduit quand il serait devenu presque permanent : Charge 20 → 15 s (stun 4 → 3 s), Garde 20 → 15 s (5 → 4 s), Onde de choc
   sacrée 20 → 15 s, Envol 16 → 12 s, Lune de sang 30 → 15 s (6 → 4 s), Nova de givre 30 → 15 s (root 12 → 8 s), Mur de glace 30 → 15 s
   (toujours 10 s : contourné, il ne gêne plus), Élémentaires 45 → 15 s (20 → 10 s).
-- **Vitesse de course** (2026-12-27, demande des joueurs) : 6 → 7,2 m/s (+20 %, `MOVE_SPEED`) ; Charge, Nuée, Lune de sang et
-  élémentaires, qui la multiplient, accélèrent d'autant.
+- **Vitesse de course** (2026-12-27, demande des joueurs) : 6 → 7,2 m/s (+20 %, `MOVE_SPEED`) ; Nuée, Lune de sang et
+  élémentaires, qui la multiplient, accélèrent d'autant. La Charge a sa propre vitesse depuis le 2026-12-29 (40 m/s).
 - **Contrôles répétés** (décision du 2026-12-27, à la place de l'immunité de 30 s) : pour chaque type (stun, root, mez), chaque contrôle reçu tient
   **moitié moins** que le précédent, qui que ce soit qui le lance ; après le **3e**, la cible est **immunisée 15 s**, puis le cycle recommence. Il
   recommence aussi après 15 s sans contrôle de ce type (depuis la fin réelle du dernier, brisé ou non). Un contrôle plus court n'écourte
@@ -330,6 +335,41 @@ Les deux Lames ont des compétences différentes, choisies par le camp (`CAMP_AB
   manches contre l'équipe habituelle et 59 % contre celle de la Lame du Crépuscule (Morsure à 6 s ; avec Morsure à 10 s, 63 %, et 55 % avant le renvoi ; Coup de soleil baissé de
   200 à 170 pour compenser). Les bots frappent dans l'Ombrelle ouverte sans se retenir : un joueur attendra.
   Avec l'ombrelle dans le dos (2026-12-27, environ 200 à 250 manches par mesure) : 46 % et 60 %, soit pas de changement mesurable.
+
+## Le « bon moment » (construit le 2026-12-29)
+
+Une compétence de chaque classe donne plus si elle part au bon moment ; ratée, elle garde son effet normal. Principe et suite (nouvelles
+classes) : section 2, « Le bon moment ». Règle dans la fiche de la compétence (`timely`, `shared/src/abilities.ts`), récompense dans
+`CombatSystem.rewardTiming`, tests dans `goodTiming.test.ts`.
+
+| Classe | Compétence | Le bon moment | Récompense |
+|---|---|---|---|
+| Gardien | Coup de bouclier | Le coup interrompt une incantation (rien sur une cible immunisée au stun, qui continue d'incanter) | Recharge 10 → 5 s |
+| Prêtre | Onde de choc sacrée | Un ennemi touché incantait | Le prochain sort à incantation est instantané (5 s) |
+| Arcaniste | Mur de glace | Dressé pendant une Charge, il l'arrête (un mur déjà là aussi, sans récompense) | Chargeur ralenti de 40 % pendant 2 s |
+| Arcaniste | Nova de givre | Son root arrête une Charge, piétinement compris | Recharge 15 → 7,5 s |
+| Lame du Crépuscule | Nuée | Un projectile ou une Charge arrive sur elle, ou une incantation qui la vise se termine | L'auteur saigne une fois (une fois par auteur et par Nuée) |
+| Lame de l'Aube | Estoc | La cible incante, ou vient de frapper ou de lancer un sort | Un Éclat (depuis le 2026-12-25) |
+
+- **On le sent** (refait le 2026-12-29 : une étoile sur le personnage passait inaperçue) : pour celui qui réussit seulement, la case de la compétence s'illumine
+  par-dessus le voile de sa recharge (éclat, anneau, reflet), un mot claque sur son portrait, dans l'esprit du « combo breaker » de Killer Instinct (« Spell Breaker! », « Charge Breaker! », « Untouchable! » ; « Brise-sort ! », « Brise-charge ! », « Intouchable ! »), et la commentatrice le dit. Après une Onde
+  de choc réussie, les sorts devenus instantanés s'illuminent aussi. L'Estoc garde son propre signe : l'Éclat gagné. Un élémentaire évité saigne, sans signal.
+- **Les mots et la foule** (2026-12-29) : une voix d'annonceuse (Cora ou Tyler, au hasard, voir « Les deux commentateurs ») dit
+  le mot, toujours en anglais, à la place des deux notes du début ; seul celui qui réussit l'entend. Toute l'arène entend un « whoa ! » bref du public (trois prises, au
+  plus un toutes les 4 s, jamais dans les 6 s qui suivent la clameur d'une mort, qui le coupe). La foule ne baisse pas quand la voix parle (essayé, retiré). Code : `game/announcer.ts`, `ambienceAudio.ts`.
+- **Les deux commentateurs** (2026-12-29, à essayer) : Cora et Tyler, à égalité, toujours en anglais, jamais ensemble ; la voix est tirée au hasard. Tout le monde entend les morts :
+  chaque personnage a sa façon d'abattre, en deux phrases (« Bront flattens Gloam! »), jamais deux fois de suite la même pour une même paire. Si plusieurs morts arrivent ensemble,
+  seule la plus importante est dite ; pendant une phrase, la suivante attend 3,5 s au plus. Les grands moments remplacent la phrase, du plus fort au moins fort : dernier debout (la manche est gagnée par
+  le seul combattant encore en vie), équipe éliminée (la dernière mort, par qui en a déjà abattu un autre dans la manche), doublé (deux morts en 10 s), premier sang
+  (une fois par match). Une mort due à la zone n'a pas de phrase. Phrases : `game/announcerLines.ts` ; choix : `game/commentary.ts` ; grands moments : `CombatSystem.featOf`.
+- **Charge** : 0,4 s de piétinement sur place (course sur place, sable projeté en arrière), 0,2 s d'accélération, puis 40 m/s : 0,75 s à 10 m, 1 s à 20 m,
+  1,2 s à 30 m. Un Mur de glace l'arrête dès qu'elle le touche (elle glissait le long avant).
+- **Boule de feu et boules des élémentaires** : leur effet vient à l'arrivée, à 30 m/s comme le trait de base (`bolt` dans la fiche). Perdues si le lanceur meurt,
+  si la vue est coupée ou si la cible est intouchable à l'arrivée. Pas comptés comme évités par la Nuée : les éclairs du Châtiment déjà lancé et les zones.
+- **Bots** : devant un bon moment, six chances sur dix au mieux, presque nulle au plus bas niveau (`SEIZE`, tirée une fois par incantation ou par Charge). Ils le réussissent
+  aussi par hasard : par manche, 1,3 à 2,5 Coups de bouclier, 0,3 à 0,5 Mur, 0,6 Nuée ; presque jamais l'Onde ni la Nova.
+- **Équilibre entre bots** (part des manches du Crépuscule, environ 400 manches par mesure, avant → après) : équipes identiques avec Gardien 53 → 47 % ; Lame du Crépuscule contre Gardien
+  47 → 53 % ; Gardien contre Lame de l'Aube 49 → 50 %. Dans la marge de hasard (5 points). L'Arcaniste fait 15 à 30 % de dégâts en moins contre une équipe avec Gardien.
 
 ## Bots
 
@@ -558,12 +598,15 @@ et Arcaniste gardent pour l'instant le même catalogue dans les deux camps ; la 
 
 ## Le « bon moment » : une part de réflexe (2026-12-29)
 
+> **Construit** pour les classes en jeu, avec la Charge, la Boule de feu et les boules des élémentaires (section 1, « Le bon moment »). Reste à faire : les
+> lignes des nouvelles classes et les autres projectiles.
+
 - **Une compétence de chaque classe est meilleure si elle part au bon moment**, sans bouton de plus. Ratée, elle garde son effet normal. Modèle : l'Estoc,
-  déjà en jeu. La réussite se sent aussitôt (un son net, un éclat sur le personnage) ; les récompenses restent modestes, et les bots ratent souvent.
+  déjà en jeu. La réussite se sent aussitôt (une voix, un éclat sur la case de la compétence, un mot sur le portrait) ; les récompenses restent modestes, et les bots ratent souvent.
 
 | Classe | Compétence | Le bon moment | Récompense |
 |---|---|---|---|
-| Gardien | Coup de bouclier | La cible incante quand le coup porte | Recharge divisée par deux (10 → 5 s) |
+| Gardien | Coup de bouclier | Le coup interrompt une incantation (rien sur une cible immunisée au stun, qui continue d'incanter) | Recharge divisée par deux (10 → 5 s) |
 | Prêtre | Onde de choc sacrée | Au moins un ennemi touché incantait | Son prochain sort à incantation, quel qu'il soit, est instantané dans les 5 s (la Ferveur du Châtiment) |
 | Arcaniste | Mur de glace | Dressé **pendant** une Charge, il l'arrête. Un mur déjà là l'arrête aussi, sans récompense | Le chargeur est ralenti de 40 % pendant 2 s |
 | Arcaniste | Nova de givre | Son root arrête une Charge en cours, piétinement compris | Recharge divisée par deux (15 → 7,5 s) |
@@ -579,14 +622,13 @@ Décidés par le concepteur : le principe, les compétences et le type de récom
 sont aussi des compétences de réflexe, sans récompense en plus.
 
 - **Un projectile fait son effet à l'arrivée**, pour qu'on puisse réagir pendant son vol (Ombrelle, Nuée, obstacle qui coupe la vue). La Boule de feu
-  fait aujourd'hui le sien au départ : elle volera à 30 m/s, comme le trait de base. Les coups au contact, le Châtiment et la Décharge restent immédiats.
+  vole à 30 m/s, comme le trait de base. Les coups au contact, le Châtiment et la Décharge restent immédiats.
 - **Charge** : elle piétine d'abord sur place, comme un dérapage (0,4 s), puis accélère jusqu'à presque sa vitesse d'aujourd'hui (40 m/s au lieu
   de 43). Durée : environ 0,7 s à 10 m, 1 s à 20 m, 1,2 s à 30 m (0,2, 0,4 et 0,7 s aujourd'hui). Stun et dégâts à l'arrivée, comme déjà.
 - **Ce qui est un projectile** : traits de base, Boule de feu, boules des Élémentaires, Trait de givre, Bille de verre et rayons des miroirs, Pioche lancée, carreau
   du Nightrunner, Ombrelle lancée. En vol, il suit sa cible (sauf l'Ombrelle lancée, qui va tout droit) : courir ne suffit pas. Il se perd si la vue est coupée à l'arrivée ou si la
   cible est intouchable. Proposé : si le lanceur meurt, il se perd aussi, comme le trait de base aujourd'hui.
 - **Écarté** : des signes ajoutés à tous les gros coups ; l'effet d'un sort en préparation prévient déjà assez.
-- À mesurer entre bots avant et après : le Gardien et l'Arcaniste y perdent un peu.
 
 ## Précisions tranchées avec le concepteur (2026-12-29)
 
@@ -720,6 +762,11 @@ l'équipe entièrement morte. Pistes d'objectif évoquées : un astre à porter 
 garder sur soi. Piège relevé : une équipe en tête a intérêt à ne pas achever le dernier adversaire.
 
 ---
+
+## Des arènes dans le ciel (vision du concepteur, 2026-12-29)
+
+L'Aube et le Crépuscule comme mondes célestes volants (îles, cités et ruines au-dessus des nuages, comme les décors peints du lobby), et plus tard de
+nouvelles arènes dans le ciel, chacune avec son thème. Direction voulue ; thèmes, règles propres à chaque arène et calendrier restent à définir.
 
 # 4. Ouvert, à surveiller, à vérifier
 

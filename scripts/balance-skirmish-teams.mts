@@ -37,6 +37,8 @@ let seconds = 0;
 const alive = new Map<string, number>();
 const stats = new Map<string, { damage: number; healing: number }>();
 const used = new Map<string, number>();
+// Abilities used at the right moment (gdd-3v3.md, "Le bon moment").
+const timed = new Map<string, number>();
 const bump = (map: Map<string, number>, key: string, by = 1) => map.set(key, (map.get(key) ?? 0) + by);
 for (let g = 0; g < games; g++) {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -61,6 +63,7 @@ for (let g = 0; g < games; g++) {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   out.broadcast = (type: string, message: any) => {
     if (type === "ability") bump(used, message.abilityId);
+    if (type === "combat" && message.kind === "wellTimed") bump(timed, message.abilityId);
     send(type, message);
   };
   const state = room.state;
@@ -87,3 +90,4 @@ const total = rounds[0] + rounds[1] + rounds[2];
 console.log(`dawn ${teams[0]} ${rounds[0]} - ${rounds[1]} dusk ${teams[1]} (${rounds[2]} draws): dusk ${((100 * rounds[1]) / Math.max(1, rounds[0] + rounds[1])).toFixed(0)} %, ${(seconds / total).toFixed(0)} s a round`);
 for (const [key, s] of stats) console.log(`  ${key.padEnd(16)} ${(s.damage / total).toFixed(0)} damage, ${(s.healing / total).toFixed(0)} healing a round, alive at the end ${((100 * (alive.get(key) ?? 0)) / total).toFixed(0)} %`);
 console.log("  used a round: " + [...used].filter(([id]) => id !== "auto").map(([id, n]) => `${id} ${(n / total).toFixed(1)}`).join(", "));
+if (timed.size) console.log("  at the right moment, a round: " + [...timed].map(([id, n]) => `${id} ${(n / total).toFixed(2)}`).join(", "));

@@ -84,18 +84,19 @@ import { SpellEffects } from "./SpellEffects";
 import { IceWallFx } from "./iceWallFx";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { GameAudio } from "./GameAudio";
-import { ABILITY_FX, PROJECTILE_TRAVEL_TIME, isProjectile, shootsBolts } from "./spellFx";
+import { ABILITY_FX, outcomeDelay, shootsBolts } from "./spellFx";
 import { skyArenaHours } from "./skyHour";
 import { HOLY_CASTS } from "./holyFx";
 import { FIREBALL_SPELLS } from "./fireballFx";
 import { SandDust } from "./sandDust";
 import { SpellLighting } from "./spellLighting";
+import { Announcer } from "./announcer";
 import { ARENA_SOUND_RECIPES, ArenaAudio, WAR_HORN } from "./arenaAudio";
 import { UI_SOUNDS } from "./commonSounds";
 import { callBack } from "./departure";
 import type { SpellLight } from "./spellLights";
 import { errorText } from "../abilityStatus";
-import { abilityName, className, effectLabel, keyLabel, t, type TextKey } from "../i18n";
+import { abilityName, characterName, classTitle, effectLabel, keyLabel, t, type TextKey } from "../i18n";
 import { keyBindings } from "../keyBindings";
 import { KeyboardInput, type KeyAction } from "./KeyboardInput";
 import { TouchJoystick, type StickVector } from "./TouchJoystick";
@@ -168,6 +169,18 @@ const SIDE_VIEW_REACH = 13;
 // looked at (meters), and seconds to glide back to the game view.
 const GATE_SHOT = { beta: 1.32, radius: 17, height: 2.2 };
 const GATE_SHOT_RETURN = 1.1;
+// End of the match: the results show this long after the last death (ms), at the least, and at the most.
+const END_MIN_MS = 2000;
+const END_MAX_MS = 11_000;
+// Before it, during the welcome of the announcer: the whole arena and its stands, from `from` to `to` meters away, then a
+// glide down to the gate in the last `glide` seconds.
+const WELCOME_SHOT = { beta: 1.1, from: 46, to: 38, height: 2, glide: 1.8 };
+// Largest gap (s) between the opening seen here and the server's.
+const OPENING_DRIFT = 0.3;
+const smoothstep = (x: number) => {
+  const t = Math.max(0, Math.min(1, x));
+  return t * t * (3 - 2 * t);
+};
 // 3v3 format: the classes one can play are the only characters the loading screen waits for.
 const SKIRMISH_FIRST_CLASSES: ReadonlySet<string> = new Set(SKIRMISH_CLASSES);
 // War horn at the start of a match in a private room.
@@ -269,6 +282,7 @@ export class Game {
   private sandDust: SandDust;
   // Sounds of the 3v3 rounds (stinger of one's camp, war drums, horns).
   private arenaAudio = new ArenaAudio();
+  private announcer = new Announcer();
   private spellLights: SpellLight[] = [];
   // La carte de l'éditeur (arene3v3.json), affichée comme dans l'éditeur, en lecture seule.
   private mapStage: MapStage | null = null;
@@ -491,9 +505,11 @@ export class Game {
       clearTarget: () => this.handleAction("clearTarget"),
     });
 
+    useHudStore.getState().setMatchTold(false);
+
     // En développement : scène et joueurs accessibles depuis la console du navigateur.
     if (import.meta.env.DEV) {
-      Object.assign(window, { scene: this.scene, players: this.players, characterAssets: this.characterAssets, mapStage: () => this.mapStage, audio, spellEffects: this.spellEffects });
+      Object.assign(window, { scene: this.scene, players: this.players, characterAssets: this.characterAssets, mapStage: () => this.mapStage, audio, announcer: this.announcer, spellEffects: this.spellEffects });
     }
 
     this.measurePing();
@@ -527,6 +543,8 @@ export class Game {
     this.sandDust.dispose();
     this.gameAudio.dispose();
     this.arenaAudio.dispose();
+    this.announcer.dispose();
+    this.endingTimers.forEach(clearTimeout);
     this.room.leave();
     this.renderScale.dispose();
     this.kit.dispose();
@@ -636,9 +654,23 @@ export class Game {
   // 3v3 format: the gates of the pens follow the server, the cooldowns shown start afresh with each round, and the wall
   // of the zone that closes in at the end of a long round.
   private shownRound = 0;
+  private openingCheered = false;
+  // Seconds since the opening of the match began.
+  private openingElapsed(): number {
+    return SKIRMISH.intro - (this.matchState.phaseTimeLeft - SKIRMISH.countdown);
+  }
   private shrinkWall: Mesh | null = null;
   private updateSkirmishScene() {
     const state = this.matchState;
+    // The opening: the announcer's welcome, then the crowd roars as the gates rise.
+    const hidden = this.arenaHidden(state.phase);
+    if (state.intro && state.phase === "preparation" && !hidden) {
+      if (!state.gatesOpen) this.announcer.opening(this.openingElapsed());
+      else if (!this.openingCheered) {
+        this.openingCheered = true;
+        this.mapStage?.crowdCheer();
+      }
+    }
     this.mapStage?.setGates(!!state.gatesOpen);
     const round = state.round ?? 0;
     if (round !== this.shownRound) {
@@ -821,22 +853,35 @@ export class Game {
     followed.z -= axis.z * Math.sign(along) * excess;
   }
 
-  // 3v3 format, first round: the camera shows the gates rising, from the sand, that of one's pen for the first half of
-  // the opening, that of the other camp for the second half, then comes back above the character. True while the shot
-  // holds the camera.
+  // 3v3 format, first round: the camera comes slowly closer over the whole arena while the announcer welcomes everyone, then
+  // shows the gates rising, from the sand, that of one's pen and then that of the other camp, half of the time each, and
+  // comes back above the character. True while the shot holds the camera.
   private gateShot = 0;
   private gateShotTeam = 0;
+  private openingClock = 0;
+  private welcomeShot = 0;
+  private welcomeTravel = 0;
   private updateGateShot(self: PlayerVisual, dt: number): boolean {
     const shown = !!this.matchState.intro && this.matchState.phase === "preparation";
     // Straight into the shot (the loading screen was hiding the arena), then a glide back to the game view.
     this.gateShot = shown ? 1 : Math.max(0, this.gateShot - dt / GATE_SHOT_RETURN);
     const blend = this.gateShot * this.gateShot * (3 - 2 * this.gateShot);
     if (shown) {
-      const elapsed = SKIRMISH.intro - (this.matchState.phaseTimeLeft - SKIRMISH.countdown);
-      this.gateShotTeam = elapsed < SKIRMISH.intro / 2 ? self.state.team : 1 - self.state.team;
+      // (Our own clock between the updates of the server, for a smooth travel.)
+      const told = this.openingElapsed();
+      this.openingClock += dt;
+      if (Math.abs(told - this.openingClock) > OPENING_DRIFT) this.openingClock = told;
+      const elapsed = this.openingClock;
+      this.gateShotTeam = elapsed < (SKIRMISH.gateDelay + SKIRMISH.intro) / 2 ? self.state.team : 1 - self.state.team;
+      this.welcomeShot = smoothstep((SKIRMISH.gateDelay - elapsed) / WELCOME_SHOT.glide);
+      this.welcomeTravel = Math.max(0, Math.min(1, elapsed / SKIRMISH.gateDelay));
     }
     const zone = startZoneOf(this.gateShotTeam);
-    this.camera.shot(blend, Math.atan2(zone.x, zone.z), GATE_SHOT.beta, GATE_SHOT.radius);
+    // From the view of the whole arena (1) to the gate (0).
+    const wide = this.welcomeShot;
+    const mix = (gateValue: number, wideValue: number) => gateValue + (wideValue - gateValue) * wide;
+    const wideRadius = WELCOME_SHOT.from + (WELCOME_SHOT.to - WELCOME_SHOT.from) * this.welcomeTravel;
+    this.camera.shot(blend, Math.atan2(zone.x, zone.z), mix(GATE_SHOT.beta, WELCOME_SHOT.beta), mix(GATE_SHOT.radius, wideRadius));
     if (blend <= 0) return false;
     const followed = self.root.position.clone();
     followed.y = self.groundY;
@@ -844,7 +889,7 @@ export class Game {
     // The gate stands at the edge of the pen, towards the centre of the arena.
     const length = Math.hypot(zone.x, zone.z) || 1;
     const reach = length - zone.radius;
-    const gate = new Vector3((zone.x / length) * reach, GATE_SHOT.height, (zone.z / length) * reach);
+    const gate = Vector3.Lerp(new Vector3((zone.x / length) * reach, GATE_SHOT.height, (zone.z / length) * reach), new Vector3(0, WELCOME_SHOT.height, 0), wide);
     this.camera.follow(Vector3.Lerp(followed, gate, blend), self.root.position);
     this.resendMoveIfChanged();
     return true;
@@ -948,13 +993,14 @@ export class Game {
   private flashHit(event: CombatEvent, target: PlayerVisual) {
     if (event.sourceId !== this.room.sessionId || event.targetId === event.sourceId || !event.amount || event.dot) return;
     const strong = !!event.crit || event.amount >= HEAVY_HIT;
-    if (!isProjectile(event.abilityId)) {
+    const delay = outcomeDelay(event.abilityId);
+    if (!delay) {
       target.flashHit(strong, !!event.killed);
       return;
     }
     setTimeout(() => {
       if (!this.disposed) target.flashHit(strong, !!event.killed);
-    }, PROJECTILE_TRAVEL_TIME * 1000);
+    }, delay * 1000);
   }
 
   // Coup reçu : lueur rouge au bord de l'écran, du côté de l'attaquant pour un coup de mêlée qu'on voit venir, tout
@@ -964,7 +1010,7 @@ export class Game {
     if (!self || !event.amount) return;
     const source = event.melee ? this.players.get(event.sourceId) : undefined;
     const relative = source && source !== self ? hitDirection(source.root.position.subtract(self.root.position), this.camera.yaw) : null;
-    const delay = isProjectile(event.abilityId) && event.sourceId !== event.targetId ? PROJECTILE_TRAVEL_TIME : 0;
+    const delay = event.sourceId !== event.targetId ? outcomeDelay(event.abilityId) : 0;
     this.hitGlow.hit(relative, event.dot ? DOT_STRENGTH : hitStrength(event.amount, self.state.maxHp), delay * 1000);
   }
 
@@ -987,6 +1033,7 @@ export class Game {
       this.spellEffects.melee.onCombat(event, this.players.get(event.sourceId), this.players.get(event.targetId));
       this.spellEffects.guard.onCombat(event, this.players.get(event.sourceId), this.players.get(event.targetId), (id) => this.players.get(id));
       this.spellEffects.blood.onCombat(event, this.players.get(event.sourceId), this.players.get(event.targetId));
+      if (event.kind === "damage" || event.kind === "absorbed") this.spellEffects.fireball.onHit(event.abilityId, this.players.get(event.sourceId), this.players.get(event.targetId));
       if (event.kind === "parried") this.spellEffects.fireball.onParried(event.abilityId, this.players.get(event.sourceId), this.players.get(event.targetId));
       this.spellEffects.dawn.onCombat(event, this.players.get(event.sourceId), this.players.get(event.targetId));
       this.playReaction(event);
@@ -1003,6 +1050,15 @@ export class Game {
         if (target) this.spellEffects.magicHit(event.abilityId, target.root);
         if (target) this.flashHit(event, target);
       }
+      // An ability used at the right moment. By oneself: its slot lights up, with a word on the portrait that the announcer
+      // says. By anyone: the whole arena saw it, the crowd reacts.
+      if (event.kind === "wellTimed") {
+        if (event.sourceId === this.room.sessionId) {
+          useHudStore.getState().showWellTimed(event.abilityId);
+          this.announcer.wellTimed(event.abilityId);
+        }
+        this.mapStage?.crowdGasp();
+      }
       if (event.kind === "resurrect") {
         const target = this.players.get(event.targetId);
         if (target) this.spellEffects.revived(event.abilityId, target.root);
@@ -1011,15 +1067,18 @@ export class Game {
     this.room.onMessage("kill", (event: KillEvent) => {
       if (behindLoading()) return;
       this.mapStage?.crowdCheer(1 - event.victimTeam);
+      this.announcer.kill(event);
       const myTeam = this.team ?? (this.watcher ? 0 : undefined);
       if (myTeam === undefined) return;
       hud.addKill({
-        victimName: event.victimName,
+        victimName: this.playedBy(event.victimName),
         victimAlly: event.victimTeam === myTeam,
         victimClass: event.victimClass,
-        killerName: event.killerName,
+        victimCamp: event.victimTeam,
+        killerName: this.playedBy(event.killerName),
         killerClass: event.killerClass ?? "",
         killerAlly: event.killerTeam === myTeam,
+        killerCamp: event.killerTeam,
         abilityId: strikeOf(event.abilityId),
       });
     });
@@ -1161,6 +1220,8 @@ export class Game {
     if (this.disposed) return;
     this.listeners.abort();
     this.stopCalling();
+    // (Its music would go on under the menu's.)
+    this.arenaAudio.dispose();
     this.disposed = true;
     // The loading never ends: what waited for it (the menu music) goes on.
     this.releaseBackgroundDownloads();
@@ -1213,7 +1274,7 @@ export class Game {
     if (!target) return;
     const anchor = target.root;
     // Le texte d'un sort à projectile attend que le projectile arrive.
-    const delay = isProjectile(event.abilityId) && event.sourceId !== event.targetId ? PROJECTILE_TRAVEL_TIME : 0;
+    const delay = event.sourceId !== event.targetId ? outcomeDelay(event.abilityId) : 0;
     // Dealt, healed or received by the local player: its number pops.
     const own = event.sourceId === this.room.sessionId || event.targetId === this.room.sessionId;
     switch (event.kind) {
@@ -1712,13 +1773,14 @@ export class Game {
       player.update(dt, smoothing, this.team ?? null);
       const enemy = this.isEnemy(player);
       const classId = player.state.classId;
-      // Un allié se reconnaît à son pseudo, un ennemi à sa classe.
-      const name = enemy ? (classId ? className(classId) : "") : player.state.name;
+      // An ally is known by the name of their player, everyone else by their character; an enemy, with the class in small.
+      const name = !enemy && !player.state.isBot ? player.state.name : classId ? characterName(classId, player.state.team) : "";
+      const role = enemy && classId && !player.state.owner ? classTitle(classId) : "";
       // (From the stands: each camp in its colour, see html.watching in styles.css.)
       const side = enemy || (watching && player.state.team === 1) ? "enemy" : player === this.self ? "self" : "ally";
       // A summoned elemental, of either side: no nameplate (three of them would hide the fight), unless it is our target.
       const quiet = !!player.state.owner && player.sessionId !== this.targetId;
-      this.overlay.setBadge(player.sessionId, player.root, quiet ? "" : classId, name, side, player.isAlive, player.sessionId === this.targetId ? this.targetMark(player, targetBlocked) : null);
+      this.overlay.setBadge(player.sessionId, player.root, quiet ? "" : classId, name, role, side, player.isAlive, player.sessionId === this.targetId ? this.targetMark(player, targetBlocked) : null);
       // Incantation d'un ennemi, sous son nom (la sienne et celle d'un allié se lisent dans les cadres).
       const casting = (enemy || watching) && player.isAlive ? player.state.castAbility : "";
       this.overlay.setCast(player.sessionId, player.root, casting, player.state.castElapsed, player.state.castDuration, player.state.castSeq);
@@ -1783,11 +1845,13 @@ export class Game {
       this.mapAudioStarted = this.mapStage.startAudio();
     }
     this.updateSkirmishScene();
+    this.announcer.update();
     const match = this.matchState;
     // Arrivée après le choix de classe (pas d'écran de choix) : le préchargement n'a rien à attendre.
     if (match.phase && match.phase !== "classSelect") lobbyReady();
-    this.gameAudio.update(dt, this.players.values(), this.self, match.phase, match.phaseTimeLeft, match.winner);
-    this.arenaAudio.update(dt, this.visiting && this.loading.progress < 1 ? "loading" : match.phase, match.roundWinner ?? ROUND_RUNNING, this.team ?? 0);
+    this.gameAudio.update(dt, this.players.values(), this.self, match.phase, match.phaseTimeLeft);
+    if (match.phase === "ended") this.endMatch();
+    this.arenaAudio.update(dt, this.arenaHidden(match.phase) ? "loading" : match.phase, match.roundWinner ?? ROUND_RUNNING, this.team ?? 0);
     this.perfBench?.update(dt, match.phase === "fighting");
 
     t = perf.time("zones", t);
@@ -1975,6 +2039,7 @@ export class Game {
     hud.setWounds(
       addBlow(wounds, {
         name: striker?.name ?? "",
+        isBot: !!striker?.isBot,
         classId: striker?.classId ?? "",
         ally: !!striker && striker.team === this.self?.state.team,
         abilityId: strikeOf(event.abilityId),
@@ -1984,11 +2049,44 @@ export class Game {
     );
   }
 
+  // The name of a player, "" for a bot: next to the name of its character, a bot's says nothing.
+  private playedBy(name: string): string {
+    return [...this.players.values()].some((p) => p.state.name === name && p.state.isBot) ? "" : name;
+  }
+
+  // The end of the match, in order: the last death, said by an announcer, the camp that wins, said too, then the jingle of
+  // victory or defeat with the table of the results.
+  private ending = false;
+  private endingTimers: ReturnType<typeof setTimeout>[] = [];
+  private endMatch() {
+    if (this.ending) return;
+    this.ending = true;
+    let told = false;
+    const tell = () => {
+      if (told || this.disposed) return;
+      told = true;
+      const { self } = this;
+      if (self) this.gameAudio.matchTold(this.matchState.winner === self.state.team);
+      useHudStore.getState().setMatchTold(true);
+    };
+    // (Still on the loading screen: nothing of the fight is heard there.)
+    if (this.visiting && this.loading.progress < 1) return tell();
+    const start = performance.now();
+    // (Without sound, the picture of the last death still takes its time.)
+    this.announcer.matchWon(this.matchState.winner, () => this.endingTimers.push(setTimeout(tell, Math.max(0, start + END_MIN_MS - performance.now()))));
+    // (In a hidden tab, nothing moves on by itself.)
+    this.endingTimers.push(setTimeout(() => {
+      if (!told) this.announcer.hush();
+      tell();
+    }, END_MAX_MS));
+  }
+
   private refreshHud(self: PlayerVisual | undefined, target: PlayerVisual | undefined) {
     const now = performance.now();
     if (now - this.lastHudRefresh < HUD_REFRESH_MS) return;
     this.lastHudRefresh = now;
     const nameOf = (id: string) => this.players.get(id)?.state.name ?? "";
+    this.announcer.prepare([...this.players.values()].filter((p) => !p.state.owner).map((p) => p.state));
 
     const selfFrame = self ? buildSelfFrame(self, target, nameOf) : null;
     const targetFrame = self && target ? buildTargetFrame(self, target, nameOf) : null;

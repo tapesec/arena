@@ -1,8 +1,9 @@
 // One's character has fallen: a band in place of the bar until the next round. Who, with what, the last blows and the
 // share of each, the life given back during the round.
 import { useEffect } from "react";
-import { t } from "../../i18n";
+import { characterName, t } from "../../i18n";
 import { useHudStore } from "../../store";
+import { PlayedCharacter } from "../CharacterName";
 import { ZONE_DAMAGE_ID, killMove } from "../killMove";
 import { formatNumber } from "./format";
 import { Medallion, MoveIcon } from "./Portrait";
@@ -27,7 +28,7 @@ export function DeathBand({ camp }: { camp: number }) {
             {!zone && <Medallion classId={last.classId} camp={last.ally ? camp : 1 - camp} ally={last.ally} />}
             <span>
               {t(zone ? "death.fell" : "death.by")}
-              <b className="ec-title">{zone ? killMove(last.abilityId) : last.name}</b>
+              <b className="ec-title">{zone ? killMove(last.abilityId) : <PlayedCharacter classId={last.classId} camp={last.ally ? camp : 1 - camp} player={last.isBot ? "" : last.name} />}</b>
               {!zone && t("death.with", { move: killMove(last.abilityId) })}
             </span>
           </div>
@@ -50,7 +51,7 @@ export function DeathBand({ camp }: { camp: number }) {
                     <i style={{ width: `${total > 0 ? (blow.amount / total) * 100 : 0}%` }} />
                   </div>
                   <div className="ec-blow-move">{killMove(blow.abilityId)}</div>
-                  <div className="ec-blow-name">{blow.name}</div>
+                  <div className="ec-blow-name">{blow.classId ? characterName(blow.classId, blow.ally ? camp : 1 - camp) : blow.name}</div>
                 </div>
               ))}
             </div>
