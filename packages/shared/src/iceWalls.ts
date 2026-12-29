@@ -74,6 +74,23 @@ export function iceWallLine(center: Position, angle: number, wall: { length: num
   };
 }
 
+// The Guardian's rift starts this far ahead of its feet (m): never under them.
+const RIFT_START = 1;
+
+// The crack opened from "from" towards "angle". clear: a point can be reached in a straight line (it stops at the first
+// wall or pillar).
+export function riftLine(from: Position, angle: number, rift: { length: number; thickness: number }, clear: (at: Position) => boolean): WallLine {
+  const f = forwardOf(angle);
+  const at = (d: number) => ({ x: from.x + f.x * d, z: from.z + f.z * d });
+  // (Against a wall: from closer, so that it does not open behind it.)
+  let start = 0;
+  while (start < RIFT_START && clear(at(start + 0.25))) start += 0.25;
+  let end = start;
+  while (end < start + rift.length && clear(at(end + 0.5))) end += 0.5;
+  const [a, b] = [at(start), at(Math.max(start + 0.5, end))];
+  return { x1: a.x, z1: a.z, x2: b.x, z2: b.z, half: rift.thickness / 2 };
+}
+
 // A point in the frame of a wall: along it (0 at its start, length at its end) and across it (signed).
 interface Local {
   along: number;

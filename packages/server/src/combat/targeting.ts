@@ -14,7 +14,7 @@ import {
   type AbilityDef,
   type GameErrorCode,
 } from "@arena/shared";
-import type { ActiveEffect, PlayerRuntime } from "../PlayerRuntime";
+import { isIdol, type ActiveEffect, type PlayerRuntime } from "../PlayerRuntime";
 
 // The bleeds of this source on the target (one effect, its value: how many).
 export function bleedOf(source: PlayerRuntime, target: PlayerRuntime): ActiveEffect | undefined {
@@ -37,7 +37,7 @@ export function pickTarget(players: ReadonlyMap<string, PlayerRuntime>, caster: 
   const current = caster.targetId ? players.get(caster.targetId) : undefined;
   if (ability.target === "ally") {
     // Sans allié vivant ciblé, un soin ou un buff s'applique au lanceur.
-    return current?.alive && !areEnemies(caster, current) ? current.id : caster.id;
+    return current?.alive && !areEnemies(caster, current) && !isIdol(current) ? current.id : caster.id;
   }
   return current?.id ?? null;
 }
@@ -56,7 +56,7 @@ export function validateTarget(players: ReadonlyMap<string, PlayerRuntime>, cast
   if (ability.target === "enemy" && !enemy) return "notHostile";
   if (ability.target !== "enemy" && ability.target !== "otherAnyone" && enemy) return "hostile";
   if (untouchable(caster, target)) return "scattered";
-  if (ability.target === "otherAlly" && target === caster) return "needOtherAlly";
+  if (ability.target === "otherAlly" && (target === caster || isIdol(target))) return "needOtherAlly";
   if (ability.target === "otherAnyone" && target === caster) return "noTarget";
   if (ability.target === "deadAlly") {
     if (target.alive) return "targetNotDead";

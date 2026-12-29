@@ -2,7 +2,7 @@ import { getAbility } from "./abilities";
 
 export type ClassId = "gardien" | "arcaniste" | "pretre" | "barde" | "lame";
 // Units summoned by a player (2026-12-20): on its team, for a while (see server/src/combat/Summons.ts).
-export type SummonId = "fireElemental";
+export type SummonId = "fireElemental" | "idol";
 
 export type Passive = "shieldBlock";
 
@@ -42,6 +42,8 @@ const list: ClassDef[] = [
     unlockable: [
       "intercept",
       "batteringRam",
+      "rift",
+      "idol",
       "chainPull",
       "protectiveLeap",
       "spellReflect",
@@ -126,6 +128,20 @@ export const SUMMONS: Record<SummonId, SummonDef> = {
     attack: "elementalBolt",
     // How high it flies (m, its centre above the ground): the client draws it there.
     height: 1.6,
+  },
+  // The Guardian's idol: it neither moves nor strikes; its life is the number of hits it takes (set as it is planted).
+  idol: {
+    id: "idol",
+    name: "Idole",
+    role: "Invocation",
+    summary: "Totem planté par le Gardien : les ennemis fascinés le frappent jusqu'à le détruire.",
+    maxHp: 2,
+    autoAttack: { damage: 0, interval: 1 },
+    abilities: [],
+    passives: [],
+    speed: 0,
+    attack: "",
+    height: 0,
   },
 };
 

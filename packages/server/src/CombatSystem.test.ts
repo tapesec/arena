@@ -27,8 +27,8 @@ import { CombatSystem, type IceWall } from "./CombatSystem";
 import { Summons } from "./combat/Summons";
 import { PlayerRuntime, initVitals } from "./PlayerRuntime";
 import { PlayerState } from "./state";
-import { addEffect } from "./combat/effectStore";
-import { REACTIVE_WINDOW, testArenaMap, useArena } from "@arena/shared";
+import { addEffect, removeEffect } from "./combat/effectStore";
+import { MELEE_RANGE, PLAYER_RADIUS, REACTIVE_WINDOW, distance, testArenaMap, useArena } from "@arena/shared";
 
 // Règles de combat sur une carte plate et vide (pas de décor ni d'eau sur le chemin des personnages).
 useArena(testArenaMap());
@@ -73,6 +73,7 @@ class World {
         },
         walls: (walls) => (this.walls = [...walls]),
         summon: (caster, target, effect) => this.summons.spawn(caster, target, effect),
+        idol: (caster, effect, abilityId) => this.summons.plant(caster, effect, abilityId),
       },
       () => this.rolls.shift() ?? 0.99,
     );
@@ -2772,3 +2773,178 @@ describe("Arcanist 3v3 catalogue (2026-12-20)", () => {
   });
 });
 
+describe("Guardian 3v3 catalogue: Rift and Idol (2026-12-29)", () => {
+  const north = { up: true, down: false, left: false, right: false };
+  const rift = (angle = Math.PI / 2, x = 0, z = 0) => {
+    const gardien = world.spawn("g", "gardien", 0, x, z, 0);
+    world.combat.useAbility("g", "rift", false, { angle, at: null });
+    return gardien;
+  };
+  const plant = (gardien: PlayerRuntime) => {
+    world.cast(gardien, "idol");
+    return [...world.combat.players.values()].filter((p) => p.state.classId === "idol").at(-1)!;
+  };
+
+  it("Rift opens as the weapon comes down, 12 m straight along the aim, and holds walkers of both camps for 8 s", () => {
+    rift();
+    assert.equal(world.walls.length, 0);
+    world.run(0.45);
+    const { line, kind } = world.walls[0];
+    assert.equal(kind, "rift");
+    assert.ok(Math.abs(line.z1) < 1e-6 && Math.abs(line.z2) < 1e-6);
+    assert.ok(Math.abs(line.x1 - OFFSET_X - 1) < 1e-6 && Math.abs(line.x2 - line.x1 - 12) < 1e-6);
+    for (const [i, team] of [0, 1].entries()) {
+      const walker = world.spawn(`w${i}`, "lame", team, 5 + i * 3, -3, 0);
+      world.combat.setInput(walker.id, north);
+    }
+    world.run(1.5);
+    for (const id of ["w0", "w1"]) assert.ok(world.combat.players.get(id)!.state.z < 0, id);
+    world.run(6.6);
+    assert.equal(world.walls.length, 0);
+    world.run(0.5);
+    assert.ok(world.combat.players.get("w0")!.state.z > 0, "through once closed");
+  });
+
+  it("Rift stops a charge, not the Battering Ram's throw, and stuns nobody", () => {
+    rift();
+    world.run(0.45);
+    const charger = world.spawn("c", "gardien", 1, 5, -10, 0);
+    const beyond = world.spawn("b", "pretre", 0, 5, 5, 0);
+    world.cast(charger, "charge", beyond);
+    world.run(2);
+    assert.ok(charger.state.z < 0);
+    const rammer = world.spawn("r", "gardien", 0, 9, -5, 0);
+    const foe = world.spawn("f", "lame", 1, 9, -3, Math.PI);
+    world.cast(rammer, "batteringRam", foe);
+    world.run(1.2);
+    assert.ok(foe.state.z > 5, `thrown over it (${foe.state.z.toFixed(2)})`);
+    assert.ok(!foe.has("stun"));
+  });
+
+  it("whoever stands on the Rift is pushed to the nearest side; it needs the weapon, and stops at a wall", () => {
+    const on = world.spawn("o", "lame", 1, 5, 0.2, 0);
+    const gardien = rift();
+    world.run(0.5);
+    assert.ok(on.state.z >= 0.5 + PLAYER_RADIUS - 1e-6, `${on.state.z}`);
+    addEffect(gardien, "disarmed", 4, "o");
+    gardien.cooldowns.clear();
+    world.cast(gardien, "rift");
+    assert.equal(world.errors.at(-1)?.code, "disarmed");
+    gardien.effects = [];
+    const wall = { x: OFFSET_X, z: 5.5, ry: 0, minX: -4, maxX: 4, minZ: -0.3, maxZ: 0.3, bottom: 0, top: 3, move: true, sight: true };
+    useArena(testArenaMap({ boxes: [wall] }));
+    try {
+      world.combat.useAbility("g", "rift", false, { angle: 0, at: null });
+      world.run(0.5);
+      assert.ok(world.walls.at(-1)!.line.z2 < 5.5);
+    } finally {
+      useArena(testArenaMap());
+    }
+  });
+
+  it("Idol: the enemies near walk to it and strike it, casts are cut, two hits each break it and free them", () => {
+    const gardien = world.spawn("g", "gardien", 0, 0, 0, 0);
+    const lame = world.spawn("l", "lame", 1, 0, 6, Math.PI);
+    const mage = world.spawn("m", "arcaniste", 1, 4, 4, Math.PI);
+    const far = world.spawn("f", "pretre", 1, 0, 12, Math.PI);
+    world.cast(mage, "firebolt", gardien);
+    assert.notEqual(mage.state.castAbility, "");
+    const idol = plant(gardien);
+    assert.equal(idol.state.maxHp, 4);
+    assert.equal(mage.state.castAbility, "");
+    assert.ok(lame.has("entranced") && mage.has("entranced") && !far.has("entranced"));
+    // Neither walks nor uses anything of its own.
+    world.combat.setInput("l", north);
+    world.cast(lame, "lacerate", gardien);
+    const at = { x: mage.state.x, z: mage.state.z };
+    world.run(1);
+    assert.ok(distance(lame.state, idol.state) <= MELEE_RANGE + 1e-6);
+    assert.deepEqual({ x: mage.state.x, z: mage.state.z }, at, "a caster shoots from where it stands");
+    assert.equal(gardien.state.hp, gardien.state.maxHp);
+    world.run(2.5);
+    assert.ok(!idol.alive, `${idol.state.hp} left`);
+    assert.ok(!lame.has("entranced") && !mage.has("entranced"));
+    assert.equal(world.kills.length, 0);
+  });
+
+  it("Idol: lasts 4 s at most, falls with its Guardian, and any enemy's blow counts whatever its strength", () => {
+    const gardien = world.spawn("g", "gardien", 0, 0, 0, 0);
+    const lame = world.spawn("l", "lame", 1, 0, 4, Math.PI);
+    const friend = world.spawn("a", "arcaniste", 1, 0, 14, Math.PI);
+    let idol = plant(gardien);
+    addEffect(lame, "disarmed", 10, "g");
+    world.run(3.9);
+    assert.ok(idol.alive && lame.has("entranced"));
+    world.run(0.3);
+    assert.ok(!idol.alive && !lame.has("entranced"));
+    gardien.cooldowns.clear();
+    idol = plant(gardien);
+    world.cast(friend, "frostbolt", idol);
+    world.run(1.7);
+    assert.equal(idol.state.hp, 1);
+    gardien.state.hp = 0;
+    world.run(0.2);
+    assert.ok(!lame.has("entranced"));
+  });
+
+  it("Idol: half as long the second time, then a quarter, then immune, on its own count", () => {
+    const gardien = world.spawn("g", "gardien", 0, 0, 0, 0);
+    const lame = world.spawn("l", "lame", 1, 0, 4, Math.PI);
+    addEffect(lame, "disarmed", 100, "g");
+    for (const expected of [4, 2, 1]) {
+      gardien.cooldowns.clear();
+      plant(gardien);
+      assert.ok(Math.abs(lame.getEffect("entranced")!.duration - expected) < 1e-6);
+      world.run(expected + 0.3);
+      assert.ok(!lame.has("entranced"));
+    }
+    gardien.cooldowns.clear();
+    plant(gardien);
+    assert.ok(!lame.has("entranced") && lame.has("immuneEntranced"));
+    assert.ok(!lame.has("immuneStun"));
+  });
+
+  it("Idol: keeps no state and stays put when a rift opens on it; a blinded blow misses it; it leaves with those it held", () => {
+    const gardien = world.spawn("g", "gardien", 0, 0, 0, 0);
+    const lame = world.spawn("l", "lame", 1, 0, 4, Math.PI);
+    const other = world.spawn("o", "gardien", 1, 1, 3.5, Math.PI);
+    addEffect(lame, "blinded", 1, "g");
+    const idol = plant(gardien);
+    const at = { x: idol.state.x, z: idol.state.z };
+    world.combat.useAbility("g", "rift", false, { angle: 0.05, at: null });
+    world.run(0.5);
+    assert.deepEqual({ x: idol.state.x, z: idol.state.z }, at);
+    assert.equal(idol.state.hp, 3, "only the Guardian's blow");
+    removeEffect(other, other.getEffect("entranced")!);
+    world.cast(other, "taunt", idol);
+    assert.equal(idol.effects.length, 0);
+    world.run(4);
+    // The Blade's second time, 2 s: it does not stay longer than that (the other one is out of its reach).
+    other.state.z = 14;
+    gardien.cooldowns.clear();
+    lame.effects = [];
+    addEffect(lame, "disarmed", 10, "g");
+    lame.state.x = OFFSET_X;
+    lame.state.z = 4;
+    const again = plant(gardien);
+    assert.ok(lame.has("entranced"));
+    world.run(1.8);
+    assert.ok(again.alive);
+    world.run(0.4);
+    assert.ok(!again.alive);
+  });
+
+  it("Idol: neither healed, controlled nor thrown; bats escape it", () => {
+    const gardien = world.spawn("g", "gardien", 0, 0, 0, 0);
+    const lame = world.spawn("l", "lame", 1, 0, 4, Math.PI);
+    const other = world.spawn("o", "gardien", 1, 0, 9, Math.PI);
+    world.cast(lame, "batSwarm");
+    const idol = plant(gardien);
+    assert.ok(!lame.has("entranced"));
+    const at = idol.state.z;
+    world.cast(other, "charge", idol);
+    world.run(1);
+    assert.ok(!idol.has("stun"));
+    assert.equal(idol.state.z, at);
+  });
+});

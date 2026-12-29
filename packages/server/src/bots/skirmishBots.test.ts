@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { PLAYER_RADIUS, getAbility, holdBehindWalls, iceWallLine, iceWallOf, skirmishClass, testArenaMap, useArena, type ClassId } from "@arena/shared";
+import { PLAYER_RADIUS, getAbility, holdBehindWalls, iceWallLine, iceWallOf, skirmishClass, testArenaMap, useArena, wallBlocks, type ClassId } from "@arena/shared";
 import { CombatSystem } from "../CombatSystem";
+import { Summons } from "../combat/Summons";
 import { PlayerRuntime, initVitals } from "../PlayerRuntime";
 import { PlayerState } from "../state";
 import { HUMAN_ERRORS } from "./BotBrain";
@@ -77,7 +78,15 @@ describe("3v3 bots: human errors", () => {
   // A flat and empty arena; only the first fighter is a bot.
   function fight(fighters: { classId: ClassId; team: number; x: number; z: number; life?: number; bar?: string[] }[]) {
     useArena(testArenaMap());
-    const combat = new CombatSystem({ broadcast: () => {}, sendTo: () => {} }, () => 0.99); // (no block nor dodge)
+    // (No block nor dodge.)
+    const used: string[] = [];
+    const summons: { current?: Summons } = {};
+    const combat = new CombatSystem({
+      broadcast: (type, message) => type === "ability" && used.push((message as { abilityId: string }).abilityId),
+      sendTo: () => {},
+      idol: (caster, effect, abilityId) => summons.current!.plant(caster, effect, abilityId),
+    }, () => 0.99);
+    summons.current = new Summons(combat, { addState: () => {}, removeState: () => {} });
     const all = fighters.map(({ classId, team, x, z, life = 1, bar }, i) => {
       const state = Object.assign(new PlayerState(), { team, classId, x, z });
       const classDef = skirmishClass(classId, team, bar);
@@ -91,10 +100,11 @@ describe("3v3 bots: human errors", () => {
     const run = (seconds: number) => {
       for (let t = 0; t < seconds; t += 0.05) {
         bot.update(0.05, { phase: "fighting", players: combat.players });
+        summons.current!.update(0.05);
         combat.tick(0.05);
       }
     };
-    return { bot, all, run, combat };
+    return { bot, all, run, combat, used };
   }
 
   it("takes a moment to notice an enemy that appears", () => {
@@ -117,6 +127,51 @@ describe("3v3 bots: human errors", () => {
     };
     assert.ok(healed(true), "the vital heal waited");
     assert.ok(!healed(false), "an ordinary heal went through");
+  });
+
+  it("a Guardian parts a Blade from the ally it runs at with its Rift, and leaves it closed for a caster", () => {
+    const opened = (classId: ClassId) => {
+      const { all, run, combat, used } = fight([
+        { classId: "gardien", team: 0, x: -3, z: 0, bar: ["rift", "powerStrike", "riposte", "batteringRam"] },
+        { classId: "pretre", team: 0, x: 3, z: -5 },
+        { classId, team: 1, x: 3, z: 6 },
+      ]);
+      combat.setTarget(all[2].id, all[1].id);
+      run(2);
+      return { used: used.includes("rift"), walls: combat.walls, all };
+    };
+    const blade = opened("lame");
+    assert.ok(blade.used);
+    assert.ok(wallBlocks({ x: 3, z: 6 }, { x: 3, z: -5 }, blade.walls[0], PLAYER_RADIUS), "across the way");
+    assert.ok(!opened("arcaniste").used);
+  });
+
+  it("a Guardian plants its idol on two enemies, and an enemy caster shoots it to free the one it holds", (t) => {
+    // (Neither hesitation nor wrong target.)
+    t.mock.method(Math, "random", () => 0.5);
+    const { run, used } = fight([
+      { classId: "gardien", team: 0, x: 0, z: 0, bar: ["idol", "powerStrike", "riposte", "batteringRam"] },
+      { classId: "lame", team: 1, x: 2, z: 2 },
+      { classId: "lame", team: 1, x: -2, z: 2 },
+    ]);
+    run(2);
+    assert.ok(used.includes("idol"));
+    // (The Blade goes on with the Guardian at hand; a caster frees the captive from where it stands.)
+    const { bot, all, run: play, combat, used: cast } = fight([
+      { classId: "arcaniste", team: 1, x: 0, z: 12 },
+      { classId: "gardien", team: 0, x: 0, z: 0, bar: ["idol", "powerStrike", "riposte", "batteringRam"] },
+      { classId: "pretre", team: 1, x: 0, z: 5 },
+    ]);
+    // An even fight (its team ahead, the Arcanist would rather finish the enemy).
+    bot.reading = { killTime: new Map(), deathTime: new Map(), focus: null, danger: null, dangerAttackers: [], offense: 0.5, healing: null };
+    combat.useAbility(all[1].id, "idol");
+    assert.ok(cast.includes("idol") && all[2].has("entranced"));
+    let aimed = false;
+    for (let t = 0; t < 1.6; t += 0.1) {
+      play(0.1);
+      aimed ||= !!all[0].targetId?.includes("~idol");
+    }
+    assert.ok(aimed, "it shot at the idol");
   });
 
   const calm = { killTime: new Map(), deathTime: new Map(), focus: "p1", danger: null, dangerAttackers: [], offense: 1, healing: null };

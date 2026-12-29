@@ -425,3 +425,10 @@ tracés `<path>`, sans dégradé ni rotation.
 3. Toujours un **départ** lisible depuis la main et un **impact** placé devant la cible.
 4. Déclarer sa **lumière** (`SpellLight`) pour qu'il éclaire le sol et les personnages.
 5. Le régler et le vérifier dans la page de réglage des animations, de jour et de nuit.
+
+## Faille et Idole du Gardien (2026-12-29)
+
+- **Faille** (`riftFx.ts`) : un gouffre presque noir, bords pâles en dents de scie, une mince veine de feu au fond à la couleur du camp, dalles de terre cuite soulevées des deux côtés. Premier
+  essai trop doré : il se lisait comme un éclair. Un trou se dit par le noir, la couleur ne sert que de rappel. Les dalles restent sous la taille : la Faille ne coupe pas la vue.
+- **Idole** (`idolModel.ts`) : totem trapu en facettes, qui tire la langue et se balance comme s'il riait. Son visage se tourne vers la caméra de chacun, sinon la moitié des joueurs n'en voit que le dos.
+  Des anneaux se resserrent vers elle sur 6 m. Au-dessus de chaque ennemi pris, son masque dans le médaillon du désarmement.

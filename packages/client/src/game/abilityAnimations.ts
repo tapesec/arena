@@ -336,6 +336,7 @@ export function statusKindsOf(abilityId: string): string[] {
     // Guardian drafts: the wall stun of the knockback, the disarm.
     else if (effect.type === "knockback" && effect.wallStun > 0) kinds.push("stun");
     else if (effect.type === "disarm") kinds.push("disarmed");
+    else if (effect.type === "idol") kinds.push("entranced");
     else if (effect.type === "guardCone") kinds.push("guardCone");
     else if (effect.type === "parasol") kinds.push("parasol");
     else if (effect.type === "spendGlints") kinds.push("blinded");

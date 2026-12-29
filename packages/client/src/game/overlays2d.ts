@@ -201,6 +201,20 @@ export const BUILTIN_OVERLAYS: Record<string, OverlayDef> = {
     bob: 0.04,
     bobSpeed: 1,
   },
+  // Caught by a Guardian's idol: its grimacing face, on the same medallion (icons/entranced.svg).
+  entranced: {
+    ...DEFAULT_OVERLAY,
+    label: "Fasciné (idole)",
+    text: "icon:entranced",
+    color: "#ffb43a",
+    outline: "#1a0605",
+    outlineWidth: 0.07,
+    size: 34,
+    screen: true,
+    clear: 58,
+    bob: 0.08,
+    bobSpeed: 2.2,
+  },
   // Pacified: a white dove gliding in a circle above the head, that flies away when the
   // effect ends (icons/effects/pacified.svg).
   peaceDove: {

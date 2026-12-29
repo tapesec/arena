@@ -1808,6 +1808,75 @@
         "align": false,
         "effects": []
       }
+    },
+    "rift": {
+      "clips": [
+        {
+          "animation": "Sword_GroundPound",
+          "start": 0,
+          "end": 0.4,
+          "rate": 1
+        }
+      ],
+      "effects": [
+        {
+          "type": "sound",
+          "recipe": "jeu:hitPlateHeavy",
+          "start": 0.36,
+          "end": 1,
+          "anchor": "feet",
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "full": true
+        },
+        {
+          "type": "sound",
+          "recipe": "Raise_Stone_Pillar_Short_Thud",
+          "start": 0.38,
+          "end": 2,
+          "anchor": "feet",
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "full": true
+        }
+      ],
+      "impact": {
+        "effects": []
+      }
+    },
+    "idol": {
+      "clips": [
+        {
+          "animation": "Mixamo_Taunt_Chest_Thump",
+          "start": 0.3,
+          "end": 1.3,
+          "rate": 1.3
+        }
+      ],
+      "effects": [
+        {
+          "type": "sound",
+          "recipe": "Raise_Stone_Pillar_Short",
+          "start": 0,
+          "end": 1.2,
+          "anchor": "feet",
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "full": true
+        }
+      ],
+      "impact": {
+        "effects": []
+      }
     }
   },
   "lame": {

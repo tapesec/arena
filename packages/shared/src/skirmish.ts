@@ -32,7 +32,7 @@ export const STARTER_ABILITIES: Partial<Record<ClassId, string[]>> = {
 // The other abilities a player may put on this bar, on top of the starter ones (decided on 2026-12-29: four free picks,
 // everything open). By class, or by class and camp ("lame-0").
 const MORE_ABILITIES: Record<string, string[]> = {
-  gardien: ["riposte", "batteringRam"],
+  gardien: ["riposte", "batteringRam", "rift", "idol"],
   pretre: ["divineShield", "lightPillar", "faithCall", "renew"],
   arcaniste: ["frostbolt"],
 };

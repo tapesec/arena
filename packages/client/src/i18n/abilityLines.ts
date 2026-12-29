@@ -10,6 +10,8 @@ const LINES: Record<string, { fr: string; en: string }> = {
   guard: { fr: "4 s : bloque les coups portés à ses alliés proches.", en: "4 s: blocks the blows aimed at nearby allies." },
   riposte: { fr: "Après un blocage au bouclier : 120 dégâts et désarme 4 s.", en: "After a shield block: 120 damage and disarms for 4 s." },
   batteringRam: { fr: "Projette à 13 m. Contre un obstacle, étourdit 3 s.", en: "Throws 13 m back. Against an obstacle, stuns for 3 s." },
+  rift: { fr: "Ouvre une fissure de 12 m pendant 8 s : personne ne la traverse à pied.", en: "Opens a 12 m crack for 8 s: nobody crosses it on foot." },
+  idol: { fr: "Les ennemis à 6 m frappent l'idole au lieu de vous, 4 s au plus.", en: "Enemies within 6 m strike the idol instead of you, for 4 s at most." },
   heal: { fr: "Rend 300 points de vie à un allié.", en: "Restores 300 health to an ally." },
   smite: { fr: "Trois éclairs de 120 dégâts. Le sort suivant est instantané.", en: "Three bolts of 120 damage. The next spell is instant." },
   lightStep: { fr: "Se téléporte à 8 m et laisse un halo qui soigne.", en: "Teleports 8 m away and leaves a healing halo." },

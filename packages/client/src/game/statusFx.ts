@@ -83,8 +83,8 @@ interface PlayerStatus {
   body: Vector3;
   // Entre les mains (où se forme un trait en incantation) ; à défaut, au milieu du corps.
   hands: Vector3;
-  // Disarmed: the barred sword shown above the head, and where it stands.
-  disarm: PlacedOverlay | null;
+  // Disarmed, or caught by an idol: the sign shown above the head, and where it stands.
+  signs: { disarmed?: PlacedOverlay; entranced?: PlacedOverlay };
   // Its weapons were knocked out of its hands (see DisarmFx) and are not back yet.
   weaponsAway: boolean;
   // Where the server had them lie then: disarmed again meanwhile, they fly to another spot.
@@ -193,11 +193,12 @@ export class StatusFx {
       const bubble = alive && player.hasEffect("bubble");
       const aura = alive && AURA_LIST.some((a) => a.active(player, Infinity));
       const disarmed = alive && player.hasEffect("disarmed");
+      const entranced = alive && player.hasEffect("entranced");
       const nova = alive && player.state.castAbility === "frostNova";
       const rampart = alive ? remaining(player, "rampart") : 0;
       const playing = player.playingAbility();
       let status = this.statuses.get(player);
-      if (!status && !mez && !stun && !root && !bubble && !aura && !disarmed && !nova && !rampart && !playing) continue;
+      if (!status && !mez && !stun && !root && !bubble && !aura && !disarmed && !entranced && !nova && !rampart && !playing) continue;
       status ??= this.track(player);
       const speed = Math.hypot(player.root.position.x - status.lastX, player.root.position.z - status.lastZ) / Math.max(dt, 1e-3);
       status.lastX = player.root.position.x;
@@ -209,7 +210,8 @@ export class StatusFx {
       status.body.copyFrom(player.root.position).y += BODY;
       if (!player.handsPosition(status.hands)) status.hands.copyFrom(status.body);
       status.sign.copyFrom(player.root.position).y += DISARM_SIGN_HEIGHT;
-      this.updateDisarm(status, disarmed && !this.tuned(player, "disarmed"));
+      this.updateSign(status, "disarmed", disarmed && !this.tuned(player, "disarmed"));
+      this.updateSign(status, "entranced", entranced);
       this.updateAuras(status, alive, player, speed);
       status.abilityFx.update(player.character, playing, localTeam === null ? undefined : player.state.team === localTeam, false, player.camp);
       this.updateMez(status, mez && !this.tuned(player, "mez"));
@@ -253,7 +255,8 @@ export class StatusFx {
     for (const [player, status] of this.statuses) {
       if (seen.has(player) && !player.root.isDisposed()) continue;
       this.updateMez(status, false);
-      this.updateDisarm(status, false);
+      this.updateSign(status, "disarmed", false);
+    this.updateSign(status, "entranced", false);
       if (status.weaponsAway && player.character) this.disarms?.recover(player.character);
       this.updateAuras(status, false, player, 0);
       status.abilityFx.stopAll();
@@ -300,7 +303,7 @@ export class StatusFx {
       abilityFx: new AbilityEffectPlayer(this.particles, this.scenery),
       body: new Vector3(),
       hands: new Vector3(),
-      disarm: null,
+      signs: {},
       weaponsAway: false,
       weaponsX: undefined,
       weaponsZ: undefined,
@@ -338,13 +341,13 @@ export class StatusFx {
     return this.linkSource?.(sourceId);
   }
 
-  // Disarmed (the Guardian's Riposte): a barred sword above the head while it lasts, so the player sees at once that
-  // the weapons are gone (overlay "disarmed", tunable on the tuning page).
-  private updateDisarm(status: PlayerStatus, active: boolean) {
-    if (active && !status.disarm) status.disarm = this.scenery.overlays?.create("disarmed", status.sign) ?? null;
-    if (!active && status.disarm) {
-      status.disarm.stop();
-      status.disarm = null;
+  // Disarmed (the Guardian's Riposte), a barred sword; caught by its idol, a grimacing face: above the head while it
+  // lasts, so that the state is seen at once (overlays of the same names).
+  private updateSign(status: PlayerStatus, kind: "disarmed" | "entranced", active: boolean) {
+    if (active && !status.signs[kind]) status.signs[kind] = this.scenery.overlays?.create(kind, status.sign) ?? undefined;
+    if (!active && status.signs[kind]) {
+      status.signs[kind].stop();
+      delete status.signs[kind];
     }
   }
 

@@ -44,7 +44,10 @@ export interface ForcedMove {
 }
 
 // The controls that wear off as they are repeated.
-export type RepeatedControl = CrowdControl | "disarm";
+// The Guardian's idol, a unit that counts blows instead of life (see CombatSystem.entrance).
+export const isIdol = (unit: PlayerRuntime) => unit.state.classId === "idol";
+
+export type RepeatedControl = CrowdControl | "disarm" | "entranced";
 
 // Starting life of a player, from its class (abilities cost nothing: only cooldowns pace them).
 export function initVitals(state: PlayerState, classDef: ClassDef) {

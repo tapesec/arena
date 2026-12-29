@@ -5,9 +5,10 @@
 // rather than save (offense). Each note exists only if the ability behind it is on the bot's bar: a Guardian without
 // Protective Leap cannot save an ally from afar and leans to the attack, a Priest without Light Step stands further
 // back. Levels (see SkirmishBotLevel): the opponents play at the skill of the players they face (skirmishBotLevel).
-import { ARENA, GLINTS_MAX, MELEE_RANGE, PLAYER_RADIUS, PUNISH_WINDOW, REACTIVE_WINDOW, boltTime, chargeRun, distance, drinkBleedsOf, getAbility, guardZoneOf, hasLineOfSight, iceWallLine, iceWallOf, spendGlintsOf, spellRange, wallBlocks, type Position } from "@arena/shared";
+import { ARENA, GLINTS_MAX, MELEE_RANGE, PLAYER_RADIUS, PUNISH_WINDOW, REACTIVE_WINDOW, boltTime, chargeRun, distance, drinkBleedsOf, getAbility, guardZoneOf, hasLineOfSight, iceWallLine, riftLine, riftOf, idolOf, iceWallOf, spendGlintsOf, spellRange, wallBlocks, type Position } from "@arena/shared";
 import { CHARGE_STOP_DISTANCE, type CombatSystem } from "../CombatSystem";
 import type { PlayerRuntime } from "../PlayerRuntime";
+import { idolSpot } from "../combat/Summons";
 import { BotBrain, HUMAN_ERRORS, WRONG_TARGET_MAX, isMelee } from "./BotBrain";
 import { bleedOf } from "../combat/targeting";
 import type { Pathfinder } from "./Pathfinder";
@@ -122,6 +123,13 @@ const PARRY_CAST = 1.1;
 // Ice Wall: its shape, and the melee enemies it is raised against: between this many meters of the ally they run at
 // (closer, at blows, the wall raised between them parts them; further, there is time).
 const ICE_WALL = iceWallOf(getAbility("iceWall"))!;
+// The Guardian's rift: the ways it cuts (m), how far from its ends, and how many directions are tried. Its idol catches
+// from where it is planted, a little less far than it does: they move meanwhile.
+const RIFT = riftOf(getAbility("rift"))!;
+const RIFT_WAY = 14;
+const RIFT_ROUND = 2.5;
+const RIFT_ANGLES = 24;
+const IDOL_REACH = (idolOf(getAbility("idol"))?.radius ?? 6) - 0.5;
 const WALL_PATH = { min: 1.2, max: 16 };
 // Coming for the Arcanist itself: from closer only (further, its spells do more).
 const WALL_SELF_PATH = 11;
@@ -360,12 +368,14 @@ export abstract class SkirmishBot extends BotBrain {
     const danger = this.reading?.danger;
     const imps = this.enemies().filter((e) => {
       if (!e.owner || this.distanceTo(e) > reach) return false;
+      // (An idol: to free those it holds.)
+      if (e.state.classId === "idol") return this.allies().some((a) => a.getEffect("entranced")?.sourceId === e.id);
       const chased = this.player_(e.targetId);
       return this.distanceTo(e) <= ELEMENTAL_WALK || (!!chased && chased.state.team === this.self.state.team);
     });
     const imp = this.nearest(imps);
     if (!imp) return undefined;
-    const threat = imp.targetId === this.self.id || (danger && imp.targetId === danger) ? 1 : 0;
+    const threat = imp.state.classId === "idol" || imp.targetId === this.self.id || (danger && imp.targetId === danger) ? 1 : 0;
     return { imp, threat };
   }
 
@@ -449,9 +459,17 @@ class SkirmishGardien extends SkirmishBot {
     const riposte = armed ?? this.nearest(atHand);
     // Battering Ram: into an obstacle (it stuns), or away from the ally it is killing.
     const cornered = this.canRam() ? this.nearest(this.foes().filter((e) => this.distanceTo(e) <= MELEE_RANGE + 1 && !e.has("stun") && !e.has("immuneStun") && this.hitsObstacle(e))) : undefined;
+    // Rift: between the enemies who run at an ally with a weapon and that ally. Idol: on several enemies at once, or on
+    // whoever is killing an ally.
+    const rift = this.has("rift") && this.isReady("rift") && !this.self.has("disarmed") ? this.riftAcross() : undefined;
+    const held = this.has("idol") && this.isReady("idol") ? this.idolCatch() : [];
     this.choose(
       [
         this.outsideZone() && { name: "rentre dans la zone", score: 95, urgent: true, act: () => this.backInside() },
+        // (Above the plain attack at its highest when it holds two or parts an ally in danger from its attacker.)
+        held.length > 1 && { name: "plante son idole", score: 88 + held.length, urgent: true, act: () => this.tryUse("idol") },
+        held.length === 1 && attacker === held[0] && { name: "détourne qui tue un allié", score: 52 + 40 * care, act: () => this.tryUse("idol") },
+        rift && { name: "fend le sol", score: 74 + 14 * rift.cut + 10 * care, act: () => this.tryUse("rift", undefined, { angle: rift.angle, at: null }) },
         weapons && { name: "ramasse ses armes", score: 92, urgent: true, act: () => (this.moveTo(weapons, 0.3), true) },
         // (Above the plain attack at its highest, 85: both come with the same steps.)
         riposte && { name: "riposte", score: armed ? 90 : 87, urgent: true, act: () => this.tryUse("riposte", riposte) },
@@ -484,6 +502,35 @@ class SkirmishGardien extends SkirmishBot {
   // Guard is on the bar and ready, and not already up (from this Guardian).
   private canGuard(): boolean {
     return this.has("guard") && this.isReady("guard") && !this.self.has("guardZone");
+  }
+
+  // The way to open the Rift that cuts the most melee enemies off the ally they strike or run at (not the Guardian).
+  private riftAcross(): { angle: number; cut: number } | undefined {
+    const ways = this.foes().flatMap((e) => {
+      const ally = this.player_(e.targetId);
+      const chases = isMelee(e) && !e.incapacitated && !!ally && ally !== this.self && !ally.owner && ally.state.team === this.self.state.team;
+      return chases && distance(e.state, ally.state) <= RIFT_WAY ? [{ from: e.state, to: ally.state }] : [];
+    });
+    if (!ways.length) return undefined;
+    let best: { angle: number; cut: number } | undefined;
+    for (let i = 0; i < RIFT_ANGLES; i++) {
+      const angle = (i / RIFT_ANGLES) * Math.PI * 2;
+      const line = riftLine(this.self.state, angle, RIFT, (at) => hasLineOfSight(this.self.state, at));
+      const cut = ways.filter(({ from, to }) => {
+        if (!wallBlocks(from, to, line, PLAYER_RADIUS)) return false;
+        // (Cut near an end, it is walked round in two steps.)
+        const middle = { x: (from.x + to.x) / 2, z: (from.z + to.z) / 2 };
+        return Math.min(distance(middle, { x: line.x1, z: line.z1 }), distance(middle, { x: line.x2, z: line.z2 })) >= RIFT_ROUND;
+      }).length;
+      if (cut > (best?.cut ?? 0)) best = { angle, cut };
+    }
+    return best;
+  }
+
+  // The enemies its idol would catch now.
+  private idolCatch(): PlayerRuntime[] {
+    const spot = idolSpot(this.self.state);
+    return this.foes().filter((e) => distance(spot, e.state) <= IDOL_REACH && !e.incapacitated && !e.has("immuneEntranced") && hasLineOfSight(spot, e.state));
   }
 
   // Charge is on the bar and ready, the enemy within its reach (not too close), and not out of reach of melee
@@ -542,7 +589,7 @@ class SkirmishGardien extends SkirmishBot {
   private hitsObstacle(enemy: PlayerRuntime): boolean {
     const from = enemy.state;
     const to = this.thrownTo(enemy);
-    return distance(from, ARENA.move(from, to, PLAYER_RADIUS)) < RAM_THROW - RAM_SHORT || this.combat.walls.some((wall) => wallBlocks(from, to, wall, PLAYER_RADIUS));
+    return distance(from, ARENA.move(from, to, PLAYER_RADIUS)) < RAM_THROW - RAM_SHORT || this.combat.standingWalls.some((wall) => wallBlocks(from, to, wall, PLAYER_RADIUS));
   }
 
   // Into contact, then Battering Ram.

@@ -53,7 +53,7 @@ export const STEP_VOLUME_OTHERS = 0.22;
 export const STEP_RANGE = 18;
 
 // Contrôles subis par le joueur local : alerte prioritaire.
-export const CONTROL_ALERTS: Record<string, SoundName> = { mez: "mezzed", root: "rooted", stun: "hitSoftHeavy" };
+export const CONTROL_ALERTS: Record<string, SoundName> = { mez: "mezzed", root: "rooted", stun: "hitSoftHeavy", entranced: "mezzed" };
 
 // Atténuation avec la distance à la caméra : plein volume jusqu'à FULL_VOLUME_DISTANCE, puis décroissance.
 export const FULL_VOLUME_DISTANCE = 12;

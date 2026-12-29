@@ -20,6 +20,7 @@ export const EFFECTS_EN: Record<EffectKind, string> = {
   immuneStun: "Stun immunity",
   immuneRoot: "Root immunity",
   immuneDisarm: "Disarm immunity",
+  immuneEntranced: "Entrancement immunity",
   evasion: "Evasion",
   rage: "Rage",
   concentration: "Concentration",
@@ -41,6 +42,7 @@ export const EFFECTS_EN: Record<EffectKind, string> = {
   meleeImmune: "Protected (Rampart)",
   spellReflect: "Spell Reflect",
   disarmed: "Disarmed",
+  entranced: "Entranced",
   quickened: "Fervour",
   divineShield: "Divine Shield",
   blinded: "Blinded",
@@ -106,6 +108,16 @@ export const ABILITIES_EN: Record<string, { name: string; description: string }>
   batteringRam: {
     name: "Battering Ram",
     description: "50 damage, throws the target into the air 13 m back and interrupts its cast. Against a wall, a pillar or an Ice Wall: stun 3 s.",
+  },
+  rift: {
+    name: "Rift",
+    description:
+      "The Guardian's weapon splits the ground straight ahead, where you aim: a 12 m crack for 8 s. Nobody walks or charges over it, allies included; leaps, throws and teleports cross it. It does not block sight. Anyone standing on it is pushed aside.",
+  },
+  idol: {
+    name: "Outrageous Idol",
+    description:
+      "Plants an idol in front of you. Enemies within 6 m who see it lose control and strike it with their basic attack until it breaks: 2 hits per enemy caught, 4 s at most. Their cast is interrupted.",
   },
   chainPull: { name: "Chain", description: "Throws a grappling hook at an enemy between 6 and 20 m away and hauls them to the Guardian in jerks." },
   protectiveLeap: {

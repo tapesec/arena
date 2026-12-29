@@ -8,6 +8,7 @@ export type EffectKind =
   | "immuneStun"
   | "immuneRoot"
   | "immuneDisarm"
+  | "immuneEntranced"
   | "evasion"
   | "rage"
   | "concentration"
@@ -35,6 +36,8 @@ export type EffectKind =
   // Guardian drafts (2026-12-16): spells sent back, melee hits blocked in a cone, no weapon hit.
   | "spellReflect"
   | "disarmed"
+  // Caught by a Guardian's idol: walks to it and strikes it, whatever its player asks.
+  | "entranced"
   // Priest catalogue (2026-12-17): next heal instant, damage absorbed, weapon hits missed, neither attack nor cast.
   | "quickened"
   | "divineShield"
@@ -73,6 +76,7 @@ export const EFFECTS: Record<EffectKind, { label: string; category: EffectCatego
   immuneStun: { label: "Immunisé stun", category: "immunity" },
   immuneRoot: { label: "Immunisé root", category: "immunity" },
   immuneDisarm: { label: "Immunisé désarmement", category: "immunity" },
+  immuneEntranced: { label: "Immunisé fascination", category: "immunity" },
   evasion: { label: "Évasion", category: "buff" },
   rage: { label: "Rage", category: "buff" },
   concentration: { label: "Concentration", category: "buff" },
@@ -98,6 +102,7 @@ export const EFFECTS: Record<EffectKind, { label: string; category: EffectCatego
   blinded: { label: "Aveuglé", category: "debuff" },
   pacified: { label: "Pacifié", category: "debuff" },
   disarmed: { label: "Désarmé", category: "control" },
+  entranced: { label: "Fasciné", category: "control" },
   nearSight: { label: "Vision réduite", category: "debuff" },
   burning: { label: "Brûlure", category: "debuff" },
   arcanePower: { label: "Puissance arcanique", category: "buff" },

@@ -77,6 +77,13 @@ export type AbilityEffect =
   // Raises a wall of ice (length x thickness meters) across the caster's aim, its middle within reach of the caster,
   // for duration seconds: nobody walks or charges through it; leaps, throws and teleports go over it (see iceWalls.ts).
   | { type: "iceWall"; reach: WallReach; length: number; thickness: number; duration: number }
+  // Splits the ground straight ahead of the caster, where it aims: a crack this long and wide (meters), for duration
+  // seconds. Nobody walks or charges over it, allies included; leaps, throws and teleports do (see iceWalls.ts).
+  | { type: "rift"; length: number; thickness: number; duration: number }
+  // Sets an idol at the caster's feet (a unit, see combat/Summons.ts): the enemies within radius meters who see it lose
+  // control and strike it with their basic attack until it breaks, duration seconds at most. It takes this many hits
+  // for each enemy caught.
+  | { type: "idol"; radius: number; duration: number; hits: number }
   // Summons count units of a kind next to the caster for duration seconds: they rush to the caster's target, follow it
   // and attack it (see server/src/combat/Summons.ts). Any hit kills one.
   | { type: "summon"; unit: SummonId; count: number; duration: number }
@@ -338,6 +345,34 @@ const list: AbilityDef[] = [
       // 13 m since 2026-12-29 (8 m did not throw far enough), a longer flight to keep it readable.
       { type: "knockback", distance: 13, height: 3.5, airTime: 1, wallStun: STUN_DURATION },
     ],
+  },
+  // The Guardian's own wall (2026-12-29): as the first Ice Wall did, it runs straight ahead from its feet.
+  {
+    id: "rift",
+    name: "Faille",
+    description:
+      "Son arme fend le sol droit devant, là où l'on vise : une fissure de 12 m pendant 8 s. Personne ne la traverse en marchant ni en chargeant, alliés compris ; on la franchit en sautant, projeté ou téléporté. Elle ne coupe pas la vue. Qui se trouve dessus est poussé sur le côté.",
+    castTime: 0,
+    nature: "physical",
+    range: 0,
+    cooldown: 15,
+    target: "self",
+    weapon: true,
+    aimed: true,
+    release: 0.4,
+    effects: [{ type: "rift", length: 12, thickness: 1, duration: 8 }],
+  },
+  {
+    id: "idol",
+    name: "Idole scandaleuse",
+    description:
+      "Plante une idole devant soi. Les ennemis à 6 m qui la voient perdent le contrôle et la frappent de leur attaque de base jusqu'à la détruire : 2 coups par ennemi pris, 4 s au plus. Leur incantation est coupée.",
+    castTime: 0,
+    nature: "physical",
+    range: 0,
+    cooldown: 15,
+    target: "self",
+    effects: [{ type: "idol", radius: 6, duration: 4, hits: 2 }],
   },
   {
     id: "chainPull",
@@ -1237,6 +1272,17 @@ type IceWall = Extract<AbilityEffect, { type: "iceWall" }>;
 // Ice wall of an ability, if it has one.
 export function iceWallOf(ability: AbilityDef | undefined): IceWall | undefined {
   return ability?.effects.find((effect): effect is IceWall => effect.type === "iceWall");
+}
+
+type Rift = Extract<AbilityEffect, { type: "rift" }>;
+type Idol = Extract<AbilityEffect, { type: "idol" }>;
+
+export function riftOf(ability: AbilityDef | undefined): Rift | undefined {
+  return ability?.effects.find((effect): effect is Rift => effect.type === "rift");
+}
+
+export function idolOf(ability: AbilityDef | undefined): Idol | undefined {
+  return ability?.effects.find((effect): effect is Idol => effect.type === "idol");
 }
 
 // Guard zone of an ability, if it has one.

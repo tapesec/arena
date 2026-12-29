@@ -17,7 +17,10 @@ chiffres sont provisoires ; ce qui est marqué « proposé » n'a pas été tran
    - **Retours du concepteur après essai (2026-12-29), faits, à essayer** : Coup de bélier à 13 m (8 avant) et bras qui battent l'air en vol (`fallGesture.ts`) ; Riposte allumée ou grisée ;
      Bouclier divin et Colonne de lumière redessinés (`divineFx.ts`). Deuxièmes retours faits aussi : Appel de la foi en main céleste (`skyHandFx.ts`),
      armes à terre signalées (`disarmMark.ts`), nouveau signe de désarmement. **À essayer par lui.**
-   - **Ensuite** : les 13 autres, classe par classe (l'avertissement des barres bancales vient avec les Lames) ; barres préparées des bots ; décider si les deux traits de l'Arcaniste ensemble sont trop forts (69 % entre bots) ;
+   - **Gardien, écrit, à essayer par le concepteur** : Faille (`riftFx.ts`) et Idole scandaleuse (`idolModel.ts`, signe `icons/entranced.svg`). Idole forte entre bots (61 %). Trois nouveaux
+     sons à publier avec les assets (`sounds/tuned`). Sons et vrai téléphone jamais essayés.
+     Test « a caster with none of its starter spells » (`skirmishBots.test.ts`) : échoue parfois au hasard, déjà avant ce travail ; à stabiliser.
+   - **Ensuite** : les 11 autres, classe par classe : Arcaniste, Lame du Crépuscule, Lame de l'Aube (l'avertissement des barres bancales vient avec les Lames) ; barres préparées des bots ; décider si les deux traits de l'Arcaniste ensemble sont trop forts (69 % entre bots) ;
      icônes peintes et effets définitifs des 20 (repli actuel : dessin teinté) ; équilibrage, trio de stuns du Gardien en premier.
    - Maquette : `~/devProject/tripo-out/interface-3v3/choix-competences-2026-12-29/`.
 3. **Tireur** : Mirage (Aube) et Nightrunner (Crépuscule).

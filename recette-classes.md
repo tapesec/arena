@@ -110,7 +110,9 @@ Lire d'abord `direction-artistique-sorts.md`.
 **Quand on invente plus qu'une compétence**, d'autres listes sont à compléter :
 
 - un **événement de combat** (comme `parried`) : `INFO_LABELS` et `SWING_EVENTS` (`Game.ts`), `MISSED` ou `LANDED` (`targetVisuals.ts`),
-  `STRIKE_OUTCOMES` (`holyFx.ts`), `BLOW_OUTCOMES` (`meleeFx.ts`), `GameAudio.ts` ; un **contrôle** : `FLOATING_EFFECTS` (`Game.ts`) ;
+  `STRIKE_OUTCOMES` (`holyFx.ts`), `BLOW_OUTCOMES` (`meleeFx.ts`), `GameAudio.ts` ; un **contrôle** : `FLOATING_EFFECTS` (`Game.ts`) ; s'il se répète,
+  `RepeatedControl` et son état d'immunité ; si le serveur mène le personnage, l'exclure de la prédiction (`predictSelf`) ;
+- une **unité invoquée** : `SUMMONS` (`classes.ts`), `combat/Summons.ts`, `SUMMON_NAMES_EN`, son modèle dans `PlayerVisual.ts`, et la façon dont les bots adverses la visent (`elemental()`) ;
 - un **type de cible** (comme `otherAnyone`) : `targeting.ts`, `abilityStatus.ts`, le ciblage automatique de `Game.ts`,
   `canHaveProjectile` (`abilityAnimations.ts`) ;
 - une couleur de trait de base : `BOLT_COLORS` (`spellFx.ts`), une par **classe** et non par camp ; une voix aussi (`VOICES`, `commonSounds.ts`).

@@ -135,6 +135,12 @@ async function serve() {
         const at = p === me ? { x: 0, z: 6, facing: Math.PI } : p === foe ? { x: 0, z: 6 - gap, facing: 0 } : p === ally ? { x: Number(options.ally ?? 2), z: 6, facing: Math.PI } : { x: -14, z: -8 };
         Object.assign(p.state, at, { hp: Math.round(p.state.maxHp * 0.6), attacking: false, lock: "", queuedAbility: "" });
         p.cooldowns.clear();
+        if (turn % abilities.length === 0) {
+          // (What the last turn left on the ground.)
+          combat.clearWalls();
+          this.summons.clear();
+          p.controls = {};
+        }
         if (turn % abilities.length === 0) for (const effect of [...p.state.effects]) removeEffect(p, effect);
       }
       const ability = getAbility(abilities[turn++ % abilities.length])!;

@@ -47,7 +47,7 @@ export const PartyMemberState = schema(
 );
 export type PartyMemberState = SchemaType<typeof PartyMemberState>;
 
-// An ice wall standing (the Arcanist's Ice Wall, see shared/iceWalls.ts): its middle line on the ground, half its
+// An ice wall standing, or a Guardian's rift open (kind; see shared/iceWalls.ts): its middle line on the ground, half its
 // thickness, and its life in seconds. Known to everyone: one's own character is held behind it.
 export const IceWallState = schema(
   {
@@ -56,6 +56,7 @@ export const IceWallState = schema(
     x2: t.float32().default(0),
     z2: t.float32().default(0),
     half: t.float32().default(0),
+    kind: t.string().default("ice"),
     duration: t.float32().default(0),
     team: t.uint8().default(0),
   },

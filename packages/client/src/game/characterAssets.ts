@@ -423,6 +423,8 @@ export const CLASS_ANIMATIONS: Record<string, CharacterAnimationSet> = {
       // to tune on the animation page. No unpublished Mixamo file; four of them are not in the built libraries yet
       // (listed in scripts/build-assets.mjs: rebuild with --animations before these abilities go live).
       batteringRam: "Shield_Dash",
+      rift: "Sword_GroundPound",
+      idol: "Mixamo_Taunt_Chest_Thump",
       chainPull: "Spell_Simple_Shoot",
       protectiveLeap: "Sword_Dash",
       spellReflect: "Sword_Block",

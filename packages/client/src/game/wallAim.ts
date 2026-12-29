@@ -17,6 +17,8 @@ varying vec2 vUV;
 uniform vec2 size;
 uniform vec2 zone;
 uniform float time;
+// 1: the Guardian's Rift, warm, its light running from one end to the other.
+uniform float rift;
 void main() {
   // Meters from the edge of the zone (below 0: inside), the square being a little larger than it.
   vec2 at = (vUV - 0.5) * size;
@@ -27,8 +29,8 @@ void main() {
   float halo = (1.0 - smoothstep(0.0, 0.5, d)) * (1.0 - inside);
   float pulse = 0.5 + 0.5 * sin(time * 5.0);
   // Light running from the middle to both ends, as the wall will.
-  float run = smoothstep(0.75, 1.0, fract(abs(at.x) * 0.3 - time * 0.9));
-  vec3 rgb = mix(vec3(0.05, 0.2, 0.55), vec3(0.35, 0.78, 1.0), inside);
+  float run = smoothstep(0.75, 1.0, fract(mix(abs(at.x), at.x, rift) * 0.3 - time * 0.9));
+  vec3 rgb = mix(mix(vec3(0.05, 0.2, 0.55), vec3(0.4, 0.14, 0.02), rift), mix(vec3(0.35, 0.78, 1.0), vec3(1.0, 0.66, 0.24), rift), inside);
   rgb = mix(rgb, vec3(0.93, 0.99, 1.0), max(rim, run * inside * 0.6));
   float alpha = max(rim, max(inside * (0.5 + 0.15 * pulse), halo * 0.55));
   gl_FragColor = vec4(rgb, alpha);
@@ -88,6 +90,8 @@ export interface WallAim {
   angle: number;
   length: number;
   thickness: number;
+  // The Guardian's Rift: on the ground from its feet, no line curving over.
+  rift: boolean;
 }
 
 export class WallAimFx {
@@ -107,7 +111,7 @@ export class WallAimFx {
     const zone = (this.zone ??= this.buildZone());
     const arc = (this.arc ??= this.buildArc());
     zone.setEnabled(true);
-    arc.setEnabled(true);
+    arc.setEnabled(!aim.rift);
     const width = aim.length + 2 * MARGIN;
     const depth = aim.thickness + 2 * MARGIN;
     zone.position.set(aim.at.x, aim.at.y + 0.05, aim.at.z);
@@ -118,6 +122,7 @@ export class WallAimFx {
     ground.setVector2("size", { x: width, y: depth });
     ground.setVector2("zone", { x: aim.length, y: aim.thickness });
     ground.setFloat("time", time);
+    ground.setFloat("rift", aim.rift ? 1 : 0);
     const reach = Math.hypot(aim.at.x - aim.from.x, aim.at.z - aim.from.z);
     const line = arc.material as ShaderMaterial;
     line.setVector3("from", this.hands.set(aim.from.x, aim.from.y + HANDS, aim.from.z));
@@ -128,7 +133,7 @@ export class WallAimFx {
   }
 
   private buildZone(): Mesh {
-    const material = this.material("wall-aim-zone", { vertex: "fxMark", fragment: "wallAimZone" }, ["position", "uv"], ["worldViewProjection", "size", "zone", "time"]);
+    const material = this.material("wall-aim-zone", { vertex: "fxMark", fragment: "wallAimZone" }, ["position", "uv"], ["worldViewProjection", "size", "zone", "time", "rift"]);
     material.zOffset = -2;
     return this.dress(CreateGround("wall-aim-zone", { width: 1, height: 1 }, this.scene), material);
   }

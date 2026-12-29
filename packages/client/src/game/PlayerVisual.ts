@@ -14,6 +14,7 @@ import type { Scene } from "@babylonjs/core/scene";
 import { getAbility, guardConeOf, isSummon, terrainHeight, type ClassId, type EffectKind } from "@arena/shared";
 import type { BoltFx } from "./boltFx";
 import { ElementalModel } from "./elementalModel";
+import { IdolModel } from "./idolModel";
 import type { SpellLight } from "./spellLights";
 import type { PredictedBody } from "./prediction";
 import { REDUCED_MOTION } from "./WorldOverlay";
@@ -159,6 +160,8 @@ export class PlayerVisual {
   }
   // A summoned unit (the Arcanist's fire elementals): drawn in code with the spells' pieces (see elementalModel.ts).
   private elemental: ElementalModel | null = null;
+  // The Guardian's idol (see idolModel.ts).
+  private idol: IdolModel | null = null;
   // The spells' pieces, given by the game (the elementals are made of them).
   bolts: BoltFx | null = null;
   private animator: CharacterAnimator | null = null;
@@ -472,6 +475,7 @@ export class PlayerVisual {
   }
   elementalLights(out: SpellLight[]) {
     this.elemental?.lights(out);
+    this.idol?.lights(out);
   }
 
   // Personnage animé (null tant qu'il n'est pas chargé ou si la classe n'en a pas).
@@ -526,9 +530,12 @@ export class PlayerVisual {
     if (this.hovered) this.setHovered(this.hovered);
     this.elemental?.dispose();
     this.elemental = null;
+    this.idol?.dispose();
+    this.idol = null;
     if (isSummon(this.modelClass)) {
       if (!this.bolts) return;
-      this.elemental = new ElementalModel(this.scene, this.root, this.bolts, camp);
+      if (this.modelClass === "idol") this.idol = new IdolModel(this.scene, this.root, this.bolts, camp);
+      else this.elemental = new ElementalModel(this.scene, this.root, this.bolts, camp);
       this.root.rotation.y = this.state.facing;
       this.showCapsule(false);
       return;
@@ -586,11 +593,12 @@ export class PlayerVisual {
   }
 
   private updateAnimation() {
-    if (this.elemental) {
+    if (this.elemental || this.idol) {
       const now = performance.now();
       const dt = Math.max((now - this.lastTime) / 1000, 1e-3);
       this.lastTime = now;
-      this.elemental.update(dt, this.isAlive);
+      this.elemental?.update(dt, this.isAlive);
+      this.idol?.update(dt, this.isAlive, this.state.hp);
       return;
     }
     const now = performance.now();
@@ -668,6 +676,7 @@ export class PlayerVisual {
 
   dispose() {
     this.disposed = true;
+    this.idol?.dispose();
     this.elemental?.dispose();
     this.fall?.dispose();
     this.shot?.dispose();
@@ -678,7 +687,7 @@ export class PlayerVisual {
 
   // Un mort est couché au sol et grisé (le personnage animé joue sa propre animation de mort).
   private applyLifeState() {
-    if (this.model || this.elemental) return;
+    if (this.model || this.elemental || this.idol) return;
     const alive = this.isAlive;
     this.body.rotation.x = alive ? 0 : Math.PI / 2;
     this.body.position.y = alive ? BODY_HEIGHT / 2 : 0.5;

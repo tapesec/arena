@@ -54,6 +54,9 @@ import {
   keepOutOfPen,
   type Position,
   iceWallOf,
+  riftLine,
+  riftOf,
+  isIncapacitated,
   type GroundAim,
   type WallLine,
   type XpEvent,
@@ -82,6 +85,7 @@ import { gameSounds } from "./gameSounds";
 import type { MapStage } from "../mapStage";
 import { SpellEffects } from "./SpellEffects";
 import { IceWallFx } from "./iceWallFx";
+import { RiftFx } from "./riftFx";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { GameAudio } from "./GameAudio";
 import { ABILITY_FX, outcomeDelay, shootsBolts } from "./spellFx";
@@ -130,7 +134,7 @@ const TOUCH_EDGE_MARGIN = 80;
 
 // Textes flottants des événements de combat : contrôles et affaiblissements affichés (nom de l'effet), et
 // issues d'un coup. Pas de texte pour l'Oubli : la cible ne doit pas le voir venir.
-const FLOATING_EFFECTS = new Set(["mez", "stun", "root", "nearSight", "silenced", "poisoned", "gangrene", "armorBroken", "blinded", "pacified"]);
+const FLOATING_EFFECTS = new Set(["mez", "stun", "root", "nearSight", "silenced", "poisoned", "gangrene", "armorBroken", "blinded", "pacified", "entranced"]);
 const INFO_LABELS: Partial<Record<CombatEvent["kind"], TextKey>> = {
   blocked: "float.blocked",
   evaded: "float.evaded",
@@ -276,6 +280,8 @@ export class Game {
   private spellEffects: SpellEffects;
   // The Arcanist's ice walls (synced from the room's state, see iceWallFx.ts).
   private iceWalls: IceWallFx;
+  // The Guardians' rifts, in the same list (see riftFx.ts).
+  private rifts: RiftFx;
   // The light of the spells on the characters (see SpellLighting), and the list gathered each frame.
   private spellLighting: SpellLighting;
   // Sand kicked up on the arena's sand: steps, the Charge, sudden stops (see SandDust).
@@ -391,6 +397,7 @@ export class Game {
     // Marques des sorts posées sur le sol.
     this.spellEffects = new SpellEffects(this.scene, (x, z) => this.mapStage?.surfaceAt(x, z) ?? terrainHeight(x, z));
     this.iceWalls = new IceWallFx(this.scene, this.spellEffects.bolts, this.spellEffects.fxMarks);
+    this.rifts = new RiftFx(this.scene, this.spellEffects.bolts, this.spellEffects.fxMarks);
     this.spellLighting = kit.spellLighting;
     this.sandDust = new SandDust(this.scene);
     // An enemy thrown back by a Holy Shockwave lands: its crown of dust.
@@ -540,6 +547,7 @@ export class Game {
     this.overlay.dispose();
     this.projector.dispose();
     this.iceWalls.dispose();
+    this.rifts.dispose();
     this.spellEffects.dispose();
     this.sandDust.dispose();
     this.gameAudio.dispose();
@@ -1132,7 +1140,7 @@ export class Game {
         mark,
         casterPlayer?.character ?? null,
         casterPlayer
-          ? () => casterPlayer.isAlive && !(["mez", "stun", "rampart", "pacified"] as const).some((kind) => casterPlayer.hasEffect(kind))
+          ? () => casterPlayer.isAlive && !(["mez", "stun", "rampart", "pacified", "entranced"] as const).some((kind) => casterPlayer.hasEffect(kind))
           : undefined,
       );
       if (getAbility(event.abilityId)?.effects.some((e) => e.type === "blink")) this.players.get(event.casterId)?.expectBlink();
@@ -1457,6 +1465,7 @@ export class Game {
     lights.length = 0;
     this.spellEffects.lights(lights);
     this.iceWalls.lights(lights);
+    this.rifts.lights(lights);
     const characters: AbstractMesh[] = [];
     for (const player of this.players.values()) {
       // The dead too: taking a character out of the lights at its death would rebuild its shaders right then.
@@ -1515,7 +1524,7 @@ export class Game {
   // at: where its middle would be. dragged: the thumb has left the dead zone at least once (then lifting it casts at
   // the last direction, even back over the button). stage: the phase and round it began in (a new one gives it up).
   private aiming: { abilityId: string; angle: number; at: Position; touch: { dx: number; dy: number; dragged: boolean } | null; stage: string } | null = null;
-  private readonly aimTrace = { from: new Vector3(), at: new Vector3(), angle: 0, length: 10, thickness: 0.8 };
+  private readonly aimTrace = { from: new Vector3(), at: new Vector3(), angle: 0, length: 10, thickness: 0.8, rift: false };
   private readonly aimRay = new Ray(Vector3.Zero(), Vector3.Forward(), 1);
   private readonly identity = Matrix.Identity();
 
@@ -1539,7 +1548,8 @@ export class Game {
   // it will be ready; confirmed too soon, the server refuses it and nothing is spent.
   private aimRefusal(ability: AbilityDef): GameErrorCode | null {
     const self = this.self;
-    if (!self || self.hasEffect("mez") || self.hasEffect("stun") || self.hasEffect("rampart")) return "incapacitated";
+    if (!self || isIncapacitated(self.state.effects)) return "incapacitated";
+    if ((ability.weapon || ability.melee) && self.hasEffect("disarmed")) return "disarmed";
     if (isMagic(ability) && self.hasEffect("silenced")) return "silenced";
     const { cooldownEnds, cooldownShared } = useHudStore.getState();
     const left = cooldownShared[ability.id] ? 0 : (cooldownEnds[ability.id] ?? 0) - performance.now();
@@ -1570,18 +1580,21 @@ export class Game {
     // Dead, or the round (or the phase) has moved on since: given up.
     if (!self?.isAlive || aiming.stage !== this.aimStage()) return this.cancelAim();
     const wall = iceWallOf(getAbility(aiming.abilityId));
-    if (!wall) return this.cancelAim();
+    const rift = riftOf(getAbility(aiming.abilityId));
+    if (!wall && !rift) return this.cancelAim();
     const from = self.root.position;
-    let distance = wall.reach.usual;
+    // (A rift always runs from the feet: only its direction is aimed.)
+    const reach = wall?.reach ?? { min: 0, max: 1, usual: 1 };
+    let distance = reach.usual;
     if (!aiming.touch) {
       const point = this.groundUnder(this.scene.pointerX, this.scene.pointerY, from.y);
       // (Above the horizon: as far as it goes.)
-      distance = point ? Math.hypot(point.x - from.x, point.z - from.z) : wall.reach.max;
+      distance = point ? Math.hypot(point.x - from.x, point.z - from.z) : reach.max;
       if (point && distance > 0.3) aiming.angle = Math.atan2(point.x - from.x, point.z - from.z);
     } else if (aiming.touch.dragged) {
       const { dx, dy } = aiming.touch;
       const drag = Math.hypot(dx, dy);
-      distance = wall.reach.min + (wall.reach.max - wall.reach.min) * Math.max(0, (drag - AIM_DEAD_ZONE) / (AIM_FULL_DRAG - AIM_DEAD_ZONE));
+      distance = reach.min + (reach.max - reach.min) * Math.max(0, (drag - AIM_DEAD_ZONE) / (AIM_FULL_DRAG - AIM_DEAD_ZONE));
       if (drag >= AIM_DEAD_ZONE) {
         const center = this.projector.project(from.x, from.y, from.z);
         const point = this.groundUnder(center.x + (dx / drag) * 120, center.y + (dy / drag) * 120, from.y);
@@ -1590,14 +1603,26 @@ export class Game {
     } else {
       aiming.angle = self.root.rotation.y;
     }
-    const kept = Math.min(wall.reach.max, Math.max(wall.reach.min, distance));
+    const kept = Math.min(reach.max, Math.max(reach.min, distance));
     aiming.at = { x: from.x + Math.sin(aiming.angle) * kept, z: from.z + Math.cos(aiming.angle) * kept };
     const trace = this.aimTrace;
     trace.from.copyFrom(from);
-    trace.at.set(aiming.at.x, this.mapStage?.surfaceAt(aiming.at.x, aiming.at.z) ?? terrainHeight(aiming.at.x, aiming.at.z), aiming.at.z);
+    const heightAt = (x: number, z: number) => this.mapStage?.surfaceAt(x, z) ?? terrainHeight(x, z);
+    trace.at.set(aiming.at.x, heightAt(aiming.at.x, aiming.at.z), aiming.at.z);
     trace.angle = aiming.angle;
-    trace.length = wall.length;
-    trace.thickness = wall.thickness;
+    trace.rift = !!rift;
+    if (rift) {
+      const line = riftLine(from, aiming.angle, rift, (at) => hasLineOfSight(from, at));
+      const middle = { x: (line.x1 + line.x2) / 2, z: (line.z1 + line.z2) / 2 };
+      trace.at.set(middle.x, heightAt(middle.x, middle.z), middle.z);
+      // (The zone's length runs a quarter turn from its angle.)
+      trace.angle = aiming.angle - Math.PI / 2;
+      trace.length = Math.hypot(line.x2 - line.x1, line.z2 - line.z1);
+      trace.thickness = rift.thickness;
+    } else if (wall) {
+      trace.length = wall.length;
+      trace.thickness = wall.thickness;
+    }
     this.iceWalls.showAim(trace);
   }
 
@@ -1674,7 +1699,7 @@ export class Game {
   private canStart(ability: AbilityDef, ignoreCooldown = false): boolean {
     const self = this.self;
     if (!self?.isAlive || self.state.castAbility) return false;
-    if (self.hasEffect("mez") || self.hasEffect("stun") || self.hasEffect("rampart")) return false;
+    if (isIncapacitated(self.state.effects)) return false;
     if (isMagic(ability) && self.hasEffect("silenced")) return false;
     // A shared cooldown (the global cooldown) does not stop it: the press waits for it on the server.
     const { cooldownEnds, cooldownShared } = useHudStore.getState();
@@ -1794,8 +1819,11 @@ export class Game {
     this.updateAim();
     t = perf.time("étiquettes", t);
     this.spellEffects.update(dt);
-    this.iceWalls.sync(this.matchState.iceWalls, (x, z) => this.mapStage?.surfaceAt(x, z) ?? terrainHeight(x, z));
+    const heightAt = (x: number, z: number) => this.mapStage?.surfaceAt(x, z) ?? terrainHeight(x, z);
+    this.iceWalls.sync(this.matchState.iceWalls, heightAt);
     this.iceWalls.update(dt);
+    this.rifts.sync(this.matchState.iceWalls, heightAt);
+    this.rifts.update(dt, this.mapStage?.night ?? 0);
     this.spellEffects.holy.update(dt, this.players.values(), (id) => this.players.get(id));
     this.spellEffects.fireball.update(dt, this.players.values());
     this.spellEffects.melee.update(dt, this.players.values());
@@ -1994,6 +2022,8 @@ export class Game {
       !self.state.charging &&
       // Thrown, hauled or leaping: the server leads too.
       !self.state.forced &&
+      // Caught by an idol: walked to it.
+      !self.hasEffect("entranced") &&
       !this.isSpectating &&
       this.loading.progress >= 1;
     const target = this.targetId && this.targetId !== this.room.sessionId ? this.players.get(this.targetId) : undefined;

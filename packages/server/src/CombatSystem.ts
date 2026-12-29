@@ -64,6 +64,7 @@ import {
   lockReleased,
   holdBehindWalls,
   iceWallLine,
+  riftLine,
   iceWallOf,
   keepAhead,
   wallCenter,
@@ -89,7 +90,7 @@ import {
   COMBAT_RULES,
   castPushback,
 } from "@arena/shared";
-import { initVitals, type ActiveEffect, type ForcedMove, type PlayerRuntime, type RepeatedControl } from "./PlayerRuntime";
+import { initVitals, isIdol, type ActiveEffect, type ForcedMove, type PlayerRuntime, type RepeatedControl } from "./PlayerRuntime";
 import { addEffect, removeEffect } from "./combat/effectStore";
 import { affectedBy, areEnemies, areaCenter, bleedOf, pickTarget, untouchable, validateTarget } from "./combat/targeting";
 import { comboError, dexterityFactor, hastenCooldowns, isSong, powerFactor, splitHealShares, stopsSong, withFalloff } from "./combat/rules";
@@ -104,10 +105,14 @@ export interface CombatOutput {
   // A summon ability resolved (Fire Elementals): the room brings the units in (see combat/Summons.ts). Without it,
   // nothing comes.
   summon?(caster: PlayerRuntime, target: PlayerRuntime, effect: Extract<AbilityEffect, { type: "summon" }>): void;
+  // The Guardian plants its idol: a unit too.
+  idol?(caster: PlayerRuntime, effect: Extract<AbilityEffect, { type: "idol" }>, abilityId: string): void;
 }
 
-// An ice wall standing (the Arcanist's Ice Wall): its line on the ground, until when (game time), who raised it.
+// An ice wall standing, or a rift open (the Guardian's, crossed the same way: by nobody on foot): its line on the ground,
+// until when (game time), who raised it.
 export interface IceWall {
+  kind: "ice" | "rift";
   id: number;
   line: WallLine;
   raisedAt: number;
@@ -116,10 +121,11 @@ export interface IceWall {
 }
 
 // Immunité associée à chaque type de contrôle.
-const IMMUNITY_EFFECTS: Record<CrowdControl, EffectKind> = { mez: "immuneMez", stun: "immuneStun", root: "immuneRoot" };
+const IMMUNITY_EFFECTS: Record<RepeatedControl, EffectKind> = { mez: "immuneMez", stun: "immuneStun", root: "immuneRoot", disarm: "immuneDisarm", entranced: "immuneEntranced" };
 
 // Effets posés par un joueur sur d'autres, qui disparaissent à sa mort ou à son départ.
-const LINKED_EFFECTS: EffectKind[] = ["buffHp", "buffStrength", "buffDexterity", "intercept", "taunted"];
+const LINKED_EFFECTS: EffectKind[] = ["buffHp", "buffStrength", "buffDexterity", "intercept", "taunted", "entranced"];
+const IDOL_IGNORES = new Set<AbilityEffect["type"]>(["dot", "bleed", "silence", "debuff", "oblivion", "nearSight", "heal", "hot", "cc", "snare", "taunt", "cleanse", "buff", "status", "absorb", "blind", "pacify", "rescue", "disarm", "intercept"]);
 // A wall may be raised this much further than its reach (m): the player aims from where its own screen shows it, a
 // little ahead of the server.
 const AIM_SLACK = 1;
@@ -176,10 +182,16 @@ export class CombatSystem {
   // Ice walls standing, and their lines (what movement is held behind).
   private iceWalls: IceWall[] = [];
   private wallLines: WallLine[] = [];
+  // Those that rise above the ground: the Battering Ram throws into them; it throws over a rift, as elementals fly.
+  private iceLines: WallLine[] = [];
   private wallSeq = 0;
 
   get walls(): readonly WallLine[] {
     return this.wallLines;
+  }
+
+  get standingWalls(): readonly WallLine[] {
+    return this.iceLines;
   }
 
   get now(): number {
@@ -451,6 +463,8 @@ export class CombatSystem {
   }
 
   private updateMovement(player: PlayerRuntime, dt: number) {
+    // (Planted in the ground.)
+    if (isIdol(player)) return;
     const state = player.state;
     player.stickMoving = false;
     // Temps passé sous la dernière commande reçue : le client en déduit ce qu'il lui reste à rejouer (prédiction).
@@ -460,6 +474,7 @@ export class CombatSystem {
     if (player.forced) return this.updateForced(player, dt);
     if (player.charge) return this.updateCharge(player, dt);
     this.updateLock(player);
+    if (player.has("entranced")) return this.walkToIdol(player, dt);
     if (player.incapacitated) return;
 
     // Même calcul que la prédiction du client (voir simulateMovement). Pivoter n'interrompt pas l'incantation.
@@ -470,7 +485,8 @@ export class CombatSystem {
       lock: state.lock,
       target: target ? (this.tickStart.get(target.id) ?? target.state) : null,
       confine: confine ? (pos) => confine(player, pos) : null,
-      walls: this.wallLines,
+      // (An elemental flies over a rift.)
+      walls: player.owner ? this.iceLines : this.wallLines,
     });
     state.facing = next.facing;
     player.stickMoving = next.stickMoving;
@@ -480,6 +496,91 @@ export class CombatSystem {
     state.z = next.z;
     // Comme dans DAoC, bouger interrompt l'incantation.
     if (state.castAbility) this.interrupt(player, "move");
+  }
+
+  // --- The Guardian's idol ---
+
+  // An enemy falls under the idol's spell; false when it does not (immune, scattered into bats).
+  entrance(idol: PlayerRuntime, target: PlayerRuntime, duration: number, abilityId: string): boolean {
+    const caster = this.players.get(idol.owner ?? "") ?? idol;
+    if (untouchable(caster, target)) return false;
+    if (target.has("immuneEntranced")) {
+      this.emit({ kind: "immune", sourceId: caster.id, targetId: target.id, abilityId, detail: "entranced" });
+      return false;
+    }
+    target.lastEngagedAt = this.time;
+    addEffect(target, "entranced", this.wornDuration(target, "entranced", duration, target.getEffect("entranced")?.remaining, idol.id), idol.id);
+    caster.stats.controls++;
+    if (target.charge) this.stopCharge(target);
+    if (target.state.castAbility) this.interrupt(target, "cc");
+    for (const held of ["parasol", "rampart"] as const) {
+      const effect = target.getEffect(held);
+      if (effect) removeEffect(target, effect);
+    }
+    target.state.song = "";
+    target.state.queuedAbility = "";
+    target.queuedAfterGlobal = "";
+    target.state.lock = "";
+    this.emit({ kind: "cc", sourceId: caster.id, targetId: target.id, abilityId, detail: "entranced" });
+    return true;
+  }
+
+  // The idol that holds this player, if nothing else keeps it from going to it.
+  private idolOf(player: PlayerRuntime): PlayerRuntime | undefined {
+    if (player.has("mez") || player.has("stun")) return undefined;
+    const idol = this.players.get(player.getEffect("entranced")?.sourceId ?? "");
+    return idol?.alive ? idol : undefined;
+  }
+
+  // A fighter with a weapon walks up to it; a caster only as far as it takes to shoot it.
+  private walkToIdol(player: PlayerRuntime, dt: number) {
+    const idol = this.idolOf(player);
+    if (!idol) return;
+    const state = player.state;
+    const range = player.classDef.autoAttack.range;
+    const there = range ? distance(state, idol.state) <= range && hasLineOfSight(state, idol.state) : isInMeleeRange(state, idol.state) && hasLineOfSight(state, idol.state);
+    const confine = this.confine;
+    const next = simulateMovement(state, NO_INPUT, dt, {
+      effects: player.effects,
+      lock: there ? "look" : "stick",
+      target: idol.state,
+      confine: confine ? (pos) => confine(player, pos) : null,
+      walls: this.wallLines,
+    });
+    state.facing = next.facing;
+    state.x = next.x;
+    state.z = next.z;
+  }
+
+  private strikeIdol(player: PlayerRuntime) {
+    const idol = this.idolOf(player);
+    if (!idol || player.forced || player.swingTimer > 0 || player.has("disarmed") || player.has("pacified")) return;
+    const { range, interval, damage } = player.classDef.autoAttack;
+    if (range ? distance(player.state, idol.state) > range : !isInMeleeRange(player.state, idol.state)) return;
+    if (!hasLineOfSight(player.state, idol.state)) return;
+    player.swingTimer = interval * dexterityFactor(player);
+    this.noteAction(player);
+    if (range) this.shoot(player, idol);
+    else this.dealDamage(player, idol, damage, "auto", { melee: true });
+  }
+
+  // Any blow takes one hit off it, whatever its strength; a bleed does nothing to it.
+  private hitIdol(source: PlayerRuntime, idol: PlayerRuntime, abilityId: string, melee: boolean, avoidanceDone: boolean) {
+    if (!this.areEnemies(source, idol)) return;
+    // (Blinded, a weapon misses it too.)
+    if (melee && !avoidanceDone && this.avoidMelee(source, idol, abilityId, 0)) return;
+    idol.state.hp -= 1;
+    const killed = idol.state.hp <= 0;
+    this.emit({ kind: "damage", sourceId: source.id, targetId: idol.id, abilityId, amount: 1, crit: false, killed, ...(melee && { melee }) });
+    if (killed) this.handleDeath(idol);
+  }
+
+  // A unit whose time is up falls at once; those it held are free.
+  fell(id: string) {
+    const unit = this.players.get(id);
+    if (!unit?.alive) return;
+    unit.state.hp = 0;
+    this.handleDeath(unit);
   }
 
   // Lâche le suivi quand il n'a plus lieu d'être.
@@ -531,6 +632,7 @@ export class CombatSystem {
     // Le délai entre deux coups s'écoule même hors portée : le premier coup part dès le contact.
     attacker.swingTimer = Math.max(0, attacker.swingTimer - dt);
     if (attacker.state.comboAbility && this.time > attacker.comboExpiresAt) this.clearCombo(attacker);
+    if (attacker.has("entranced")) return this.strikeIdol(attacker);
     // Disarmed, or carried by a forced movement: no weapon hit meanwhile (the attack resumes afterwards).
     if (!attacker.state.attacking || attacker.incapacitated || attacker.forced || attacker.has("disarmed") || attacker.has("pacified")) return;
 
@@ -1016,6 +1118,8 @@ export class CombatSystem {
     // Parts du Soin de groupe, par joueur (voir splitHealShares).
     shares?: Map<string, number>,
   ) {
+    // Nothing holds on an idol: only the blows count.
+    if (isIdol(target) && IDOL_IGNORES.has(effect.type)) return;
     const magic = isMagic(ability);
     switch (effect.type) {
       case "damage":
@@ -1198,6 +1302,12 @@ export class CombatSystem {
         break;
       case "iceWall":
         this.raiseWall(caster, effect);
+        break;
+      case "rift":
+        this.openRift(caster, effect);
+        break;
+      case "idol":
+        this.out.idol?.(caster, effect, ability.id);
         break;
       case "summon":
         this.out.summon?.(caster, target, effect);
@@ -1404,6 +1514,7 @@ export class CombatSystem {
     if (!target.alive) return;
     // Lame en nuée : ni coup, ni trait, ni tic ne porte.
     if (untouchable(source, target)) return;
+    if (isIdol(target)) return dot ? undefined : this.hitIdol(source, target, abilityId, melee, avoidanceDone);
     // Touché (coup, tic, même évité) : le Chant de vitesse attend le calme.
     target.lastEngagedAt = this.time;
 
@@ -1507,6 +1618,8 @@ export class CombatSystem {
       this.emit({ kind: "missed", ...base });
       return "missed";
     }
+    // Nobody guards an idol.
+    if (isIdol(target)) return null;
     // Rempart : aucune attaque de mêlée ne porte, effets compris.
     if (target.has("meleeImmune")) {
       this.emit({ kind: "immune", ...base, detail: "melee" });
@@ -1560,6 +1673,8 @@ export class CombatSystem {
   // dit qui la zone a touché.
   // Gangrène : la cible reçoit moins de soins (toutes les sources, parts du Soin de groupe et tics compris).
   private restoreHp(source: PlayerRuntime, target: PlayerRuntime, amount: number, abilityId: string) {
+    // (Its life is a number of hits: nobody mends it.)
+    if (isIdol(target)) return;
     if (target.has("gangrene")) amount *= GANGRENE_HEAL_FACTOR;
     const healed = Math.min(Math.round(amount), target.state.maxHp - target.state.hp);
     target.state.hp += healed;
@@ -1579,7 +1694,7 @@ export class CombatSystem {
     if (count + 1 < CONTROL_STEPS) target.controls[control] = { count: count + 1, until: this.time + quiet };
     else {
       delete target.controls[control];
-      addEffect(target, control === "disarm" ? "immuneDisarm" : IMMUNITY_EFFECTS[control], quiet, sourceId);
+      addEffect(target, IMMUNITY_EFFECTS[control], quiet, sourceId);
     }
     return held;
   }
@@ -1594,6 +1709,7 @@ export class CombatSystem {
     abilityId: string,
     options: { magic?: boolean } = {},
   ) {
+    if (isIdol(target)) return;
     if (options.magic && this.resistsMagic(source, target, abilityId)) return;
     if (cc === "root" && this.resistsMobility(source, target, abilityId)) return;
     const immunity = IMMUNITY_EFFECTS[cc];
@@ -1724,7 +1840,7 @@ export class CombatSystem {
 
   // A control over before its time (a root broken by damage): what counts from its end counts from now.
   private shortenRespites(player: PlayerRuntime) {
-    for (const cc of ["mez", "stun", "root"] as const) {
+    for (const cc of ["mez", "stun", "root", "entranced"] as const) {
       if (player.has(cc)) continue;
       const past = player.controls[cc];
       if (past) past.until = Math.min(past.until, this.time + CONTROL_RESPITE);
@@ -1817,6 +1933,8 @@ export class CombatSystem {
 
   // The character is carried from now on: its cast, its charge and its follow stop.
   private startForced(player: PlayerRuntime, move: Omit<ForcedMove, "elapsed" | "travelled">) {
+    // (Planted in the ground.)
+    if (isIdol(player)) return;
     if (player.charge) this.stopCharge(player);
     if (player.state.castAbility) this.interrupt(player, "cc");
     // A leap cut short by another movement still counts as landed (its guard cone starts).
@@ -1874,17 +1992,33 @@ export class CombatSystem {
     const aim = caster.aim ?? { angle: caster.state.facing, at: null };
     const center = keepAhead(caster.state, aim.at ?? wallCenter(caster.state, aim, effect.reach), aim.angle, effect.reach.min);
     const line = iceWallLine(center, aim.angle, effect);
-    this.iceWalls.push({ id: ++this.wallSeq, line, raisedAt: this.time, until: this.time + effect.duration, casterId: caster.id });
-    this.wallLines = this.iceWalls.map((w) => w.line);
+    this.addWall("ice", line, effect.duration, caster);
+  }
+
+  // The Guardian's rift: straight ahead from where it stands as its weapon comes down.
+  private openRift(caster: PlayerRuntime, effect: Extract<AbilityEffect, { type: "rift" }>) {
+    const from = { x: caster.state.x, z: caster.state.z };
+    const line = riftLine(from, caster.aim?.angle ?? caster.state.facing, effect, (at) => hasLineOfSight(from, at));
+    this.addWall("rift", line, effect.duration, caster);
+  }
+
+  private addWall(kind: IceWall["kind"], line: WallLine, duration: number, caster: PlayerRuntime) {
+    this.iceWalls.push({ kind, id: ++this.wallSeq, line, raisedAt: this.time, until: this.time + duration, casterId: caster.id });
+    this.keepLines();
     // Who stood where it rises is let out (those in the air come down out of it when they land).
-    for (const p of this.players.values()) if (p.alive && !p.forced && !p.has("batSwarm") && touchesWall(p.state, line, PLAYER_RADIUS)) this.leaveWalls(p);
+    for (const p of this.players.values()) if (p.alive && !p.forced && !p.has("batSwarm") && !(kind === "rift" && p.owner) && touchesWall(p.state, line, PLAYER_RADIUS)) this.leaveWalls(p);
     this.out.walls?.(this.iceWalls);
+  }
+
+  private keepLines() {
+    this.wallLines = this.iceWalls.map((w) => w.line);
+    this.iceLines = this.iceWalls.filter((w) => w.kind === "ice").map((w) => w.line);
   }
 
   private expireWalls() {
     if (!this.iceWalls.length || this.iceWalls.every((w) => w.until > this.time)) return;
     this.iceWalls = this.iceWalls.filter((w) => w.until > this.time);
-    this.wallLines = this.iceWalls.map((w) => w.line);
+    this.keepLines();
     this.out.walls?.(this.iceWalls);
   }
 
@@ -1892,12 +2026,12 @@ export class CombatSystem {
   clearWalls() {
     if (!this.iceWalls.length) return;
     this.iceWalls = [];
-    this.wallLines = [];
+    this.keepLines();
     this.out.walls?.(this.iceWalls);
   }
 
   private leaveWalls(player: PlayerRuntime) {
-    if (!this.wallLines.length) return;
+    if (!this.wallLines.length || isIdol(player)) return;
     // Out through the decor (not into a pillar or off the map), and kept where the room allows (pens).
     let next = ARENA.move(player.state, pushOutOfWalls(player.state, this.wallLines, PLAYER_RADIUS), PLAYER_RADIUS);
     if (this.confine) next = this.confine(player, next);
@@ -1914,7 +2048,7 @@ export class CombatSystem {
     if (step > 1e-6) {
       let next = stepMovement(state, move.direction, dt, step / (MOVE_SPEED * dt));
       // (Every other flight goes over the ice walls; the Battering Ram throws into them.)
-      if (move.wallStun > 0 && this.wallLines.length) next = holdBehindWalls(state, next, this.wallLines, PLAYER_RADIUS);
+      if (move.wallStun > 0 && this.iceLines.length) next = holdBehindWalls(state, next, this.iceLines, PLAYER_RADIUS);
       if (this.confine) next = this.confine(player, next);
       // Progress along the line: sliding along a wall hit at an angle counts as stopped too.
       blocked = (next.x - state.x) * move.direction.x + (next.z - state.z) * move.direction.z < step * FORCED_BLOCKED_SHARE;
@@ -1986,7 +2120,7 @@ export class CombatSystem {
     if (wall) {
       this.stopCharge(player);
       const raiser = this.players.get(wall.casterId);
-      if (raiser && wall.raisedAt >= charge.startedAt && this.areEnemies(raiser, player)) this.rewardTiming(raiser, getAbility("iceWall")!, player);
+      if (raiser && wall.kind === "ice" && wall.raisedAt >= charge.startedAt && this.areEnemies(raiser, player)) this.rewardTiming(raiser, getAbility("iceWall")!, player);
       return this.sendError(player, "chargeInterrupted");
     }
     charge.stuck = moved < 1e-3 && charge.elapsed > CHARGE_PAW + dt ? charge.stuck + dt : 0;

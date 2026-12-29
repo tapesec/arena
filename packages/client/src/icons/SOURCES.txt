@@ -53,6 +53,9 @@ sunstroke ← lorc/sun
 soar ← lorc/umbrella + delapouite/sunrise (sa flèche, deux fois)
 armorBreak ← delapouite/armor-downgrade
 batteringRam ← delapouite/ram-profile
+rift ← lorc/earth-crack
+idol ← lorc/totem-head
+entranced (signe au-dessus de la tête, médaillon et masque) ← dessiné pour le jeu, en aplats
 chainPull ← lorc/meat-hook
 protectiveLeap ← delapouite/jump-across
 spellReflect ← lorc/bolt-shield

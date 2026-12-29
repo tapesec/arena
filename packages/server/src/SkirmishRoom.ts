@@ -111,6 +111,7 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
     sendTo: (playerId, type, message) => this.clients.getById(playerId)?.send(type, message),
     walls: (walls) => syncWalls(this.state, walls, (id) => this.state.players.get(id)?.team ?? 0),
     summon: (caster, target, effect) => this.summons.spawn(caster, target, effect),
+    idol: (caster, effect, abilityId) => this.summons.plant(caster, effect, abilityId),
   });
   // The Arcanist's fire elementals (see combat/Summons.ts).
   private summons = new Summons(this.combat, {

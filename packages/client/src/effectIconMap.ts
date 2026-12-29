@@ -26,6 +26,8 @@ export const EFFECT_ABILITIES: Partial<Record<EffectKind, string>> = {
   spellReflect: "spellReflect",
   disarmed: "riposte",
   immuneDisarm: "riposte",
+  entranced: "idol",
+  immuneEntranced: "idol",
   quickened: "smite",
   divineShield: "divineShield",
   nearSight: "nearSight",

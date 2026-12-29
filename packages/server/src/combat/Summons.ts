@@ -2,6 +2,7 @@
 // summoner's team, one hit point: any hit kills one), moved and made to attack here rather than by a player's input:
 // they fly to their target, hover around it a few meters away and throw their bolt (elementalBolt) at it. They leave
 // when their time is up, when their target or their summoner dies or leaves, and at the end of a round.
+// Also the Guardian's idol (2026-12-29), planted in the ground: see plant.
 import {
   MOVE_SPEED,
   PLAYER_RADIUS,
@@ -11,6 +12,7 @@ import {
   getAbility,
   hasLineOfSight,
   holdBehindWalls,
+  ARENA,
   stepMovement,
   type AbilityEffect,
   type ClassDef,
@@ -42,6 +44,14 @@ interface Summoned {
 const HOVER = 3;
 // They come out around the caster, this far from it.
 const SPAWN_RING = 1.2;
+// The idol stands this far ahead of its Guardian (m), and this long (s) when it caught nobody.
+const IDOL_AHEAD = 1.8;
+const IDOL_ALONE = 1.5;
+
+// Where it would be planted from there.
+export function idolSpot(at: Position & { facing: number }): Position {
+  return ARENA.move(at, { x: at.x + Math.sin(at.facing) * IDOL_AHEAD, z: at.z + Math.cos(at.facing) * IDOL_AHEAD }, PLAYER_RADIUS);
+}
 // A dead one is taken away after this long (s).
 const CORPSE = 0.6;
 // The ring turns slowly (radians per second): they do not stand still.
@@ -57,30 +67,52 @@ export class Summons {
   ) {}
 
   spawn(caster: PlayerRuntime, target: PlayerRuntime, effect: Extract<AbilityEffect, { type: "summon" }>) {
-    const def = SUMMONS[effect.unit];
     for (let i = 0; i < effect.count; i++) {
-      const id = `${caster.id}~${effect.unit}${++this.seq}`;
-      const state = new PlayerState();
-      state.name = def.name;
-      state.classId = def.id;
-      state.team = caster.state.team;
-      state.colorIndex = caster.state.colorIndex;
-      state.isBot = true;
-      state.owner = caster.id;
       // Out of the caster's sides and back, in a fan.
       const angle = caster.state.facing + Math.PI + ((i - (effect.count - 1) / 2) * Math.PI) / (effect.count + 1) * 1.6;
-      state.x = caster.state.x + Math.sin(angle) * SPAWN_RING;
-      state.z = caster.state.z + Math.cos(angle) * SPAWN_RING;
-      state.facing = facingTowards(state, target.state);
-      // A unit is not a playable class: its values have the shape of one for the combat system.
-      const classDef = def as unknown as ClassDef;
-      initVitals(state, classDef);
-      this.host.addState(id, state);
-      const runtime = new PlayerRuntime(id, state, classDef);
-      runtime.owner = caster.id;
-      this.combat.add(runtime);
-      this.units.set(id, { runtime, kind: def.id, until: this.combat.now + effect.duration, targetId: target.id, slot: (i / effect.count) * Math.PI * 2, goneAt: null });
+      const at = { x: caster.state.x + Math.sin(angle) * SPAWN_RING, z: caster.state.z + Math.cos(angle) * SPAWN_RING };
+      const { id, runtime } = this.bring(caster, effect.unit, at, facingTowards(at, target.state));
+      this.units.set(id, { runtime, kind: effect.unit, until: this.combat.now + effect.duration, targetId: target.id, slot: (i / effect.count) * Math.PI * 2, goneAt: null });
     }
+  }
+
+  // The Guardian's idol, a step ahead of it: the enemies around who see it are held by it (see CombatSystem.entrance).
+  plant(caster: PlayerRuntime, effect: Extract<AbilityEffect, { type: "idol" }>, abilityId: string) {
+    const { state: at } = caster;
+    let spot = idolSpot(at);
+    if (this.combat.confine) spot = this.combat.confine(caster, spot);
+    const { id, runtime } = this.bring(caster, "idol", spot, at.facing);
+    const caught = [...this.combat.players.values()].filter(
+      (p) => p.alive && !p.owner && p.state.team !== at.team && distance(p.state, spot) <= effect.radius && hasLineOfSight(p.state, spot) && this.combat.entrance(runtime, p, effect.duration, abilityId),
+    );
+    runtime.state.hp = runtime.state.maxHp = effect.hits * Math.max(1, caught.length);
+    // As long as it holds someone (shorter the second time, see CONTROL_STEPS); nobody caught: it does not stay.
+    const longest = Math.max(IDOL_ALONE, ...caught.map((p) => p.getEffect("entranced")!.remaining));
+    this.units.set(id, { runtime, kind: "idol", until: this.combat.now + longest, targetId: "", slot: 0, goneAt: null });
+  }
+
+  // A unit of this kind comes in, on the caster's team.
+  private bring(caster: PlayerRuntime, unit: SummonId, at: Position, facing: number) {
+    const def = SUMMONS[unit];
+    const id = `${caster.id}~${unit}${++this.seq}`;
+    const state = new PlayerState();
+    state.name = def.name;
+    state.classId = def.id;
+    state.team = caster.state.team;
+    state.colorIndex = caster.state.colorIndex;
+    state.isBot = true;
+    state.owner = caster.id;
+    state.x = at.x;
+    state.z = at.z;
+    state.facing = facing;
+    // A unit is not a playable class: its values have the shape of one for the combat system.
+    const classDef = def as unknown as ClassDef;
+    initVitals(state, classDef);
+    this.host.addState(id, state);
+    const runtime = new PlayerRuntime(id, state, classDef);
+    runtime.owner = caster.id;
+    this.combat.add(runtime);
+    return { id, runtime };
   }
 
   // Before the combat's tick: they move, choose their target and throw.
@@ -92,6 +124,11 @@ export class Summons {
       if (!runtime.alive) {
         unit.goneAt ??= now + CORPSE;
         if (now >= unit.goneAt) this.dismiss(id);
+        continue;
+      }
+      if (unit.kind === "idol") {
+        // It falls apart when its time is up, or when its Guardian dies.
+        if (now >= unit.until || !owner?.alive) this.combat.fell(id);
         continue;
       }
       const target = this.combat.players.get(unit.targetId);
@@ -138,7 +175,8 @@ export class Summons {
     if (gap < 0.1) return;
     const speed = Math.min(SUMMONS[unit.kind].speed, gap / (MOVE_SPEED * dt));
     let next = stepMovement(state, { x: dx, z: dz }, dt, speed);
-    if (this.combat.walls.length) next = holdBehindWalls(state, next, this.combat.walls, PLAYER_RADIUS);
+    const walls = this.combat.standingWalls;
+    if (walls.length) next = holdBehindWalls(state, next, walls, PLAYER_RADIUS);
     state.x = next.x;
     state.z = next.z;
   }

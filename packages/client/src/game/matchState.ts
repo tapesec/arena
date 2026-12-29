@@ -51,5 +51,6 @@ interface IceWallView {
   z2: number;
   half: number;
   duration: number;
+  kind: string;
   team: number;
 }
