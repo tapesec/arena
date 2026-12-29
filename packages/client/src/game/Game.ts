@@ -988,6 +988,7 @@ export class Game {
       this.spellEffects.melee.onCombat(event, this.players.get(event.sourceId), this.players.get(event.targetId));
       this.spellEffects.guard.onCombat(event, this.players.get(event.sourceId), this.players.get(event.targetId), (id) => this.players.get(id));
       this.spellEffects.blood.onCombat(event, this.players.get(event.sourceId), this.players.get(event.targetId));
+      if (event.kind === "damage" || event.kind === "absorbed") this.spellEffects.fireball.onHit(event.abilityId, this.players.get(event.sourceId), this.players.get(event.targetId));
       if (event.kind === "parried") this.spellEffects.fireball.onParried(event.abilityId, this.players.get(event.sourceId), this.players.get(event.targetId));
       this.spellEffects.dawn.onCombat(event, this.players.get(event.sourceId), this.players.get(event.targetId));
       this.playReaction(event);

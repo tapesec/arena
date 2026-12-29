@@ -153,7 +153,7 @@ export function chargeAhead(charger: PlayerRuntime, target: Position, delay: num
   const elapsed = charger.charge?.elapsed ?? 0;
   const { x, z } = charger.state;
   const gap = distance(charger.state, target);
-  const run = chargeRun(elapsed + delay) - chargeRun(elapsed);
+  const run = (chargeRun(elapsed + delay) - chargeRun(elapsed)) * (1 - (charger.getEffect("snare")?.value ?? 0));
   const share = gap > 1e-6 ? Math.min(1, run / gap) : 1;
   return { at: { x: x + (target.x - x) * share, z: z + (target.z - z) * share }, arrived: run >= gap - CHARGE_STOP_DISTANCE };
 }
@@ -447,6 +447,8 @@ class SkirmishGardien extends SkirmishBot {
     if (!this.has("charge") || !this.isReady("charge") || enemy.has("meleeImmune")) return false;
     // Already stunned: its stun would be wasted, and the next one halved.
     if (enemy.has("stun")) return false;
+    // An ice wall across the way would stop it there.
+    if (this.combat.walls.some((wall) => wallBlocks(this.self.state, enemy.state, wall, PLAYER_RADIUS))) return false;
     const distance = this.misreadDistance(enemy, CHARGE_DISTANCE_ERROR);
     return distance >= CHARGE_REACH.min && distance <= CHARGE_REACH.max;
   }

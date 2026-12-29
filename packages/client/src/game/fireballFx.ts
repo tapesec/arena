@@ -8,7 +8,7 @@ import { CreateSphere } from "@babylonjs/core/Meshes/Builders/sphereBuilder";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
-import { autoShotFlight, terrainHeight } from "@arena/shared";
+import { autoShotFlight, hasLineOfSight, terrainHeight } from "@arena/shared";
 import { TALL } from "../flames";
 import { campPalette, easedProgress, type BoltFx } from "./boltFx";
 import { CAMP_EDGES } from "./meleeFx";
@@ -53,7 +53,7 @@ export interface FireballActor {
   sessionId: string;
   root: TransformNode;
   isAlive: boolean;
-  hasEffect?(kind: "parasol"): boolean;
+  hasEffect?(kind: "parasol" | "batSwarm"): boolean;
   // 0: Dawn, 1: Dusk (the edges of its fire, see campPalette).
   camp: number;
   // castSeq: number of the cast (one more at each cast started).
@@ -152,6 +152,10 @@ interface Shot {
   outer: Mesh;
   mote: number;
   landed: boolean;
+  // The server says that it hit: nothing holds it any more.
+  through: boolean;
+  // Told as it bursts on its target (not when it is lost, or stopped by umbrellas).
+  onLand: (() => void) | null;
 }
 
 interface Ember {
@@ -253,8 +257,16 @@ export class FireballFx {
     }
   }
 
+  // What to do as the next ball thrown bursts on its target (see onAbility).
+  private nextLanding: (() => void) | null = null;
+  whenNextLands(run: () => void) {
+    this.nextLanding = run;
+  }
+
   // A spell went off (the server's "ability" event): the Fireball leaves the caster's hands for its target.
   onAbility(abilityId: string, caster: FireballActor | undefined, target: FireballActor | undefined) {
+    const onLand = this.nextLanding;
+    this.nextLanding = null;
     if (!FIREBALL_SPELLS.has(abilityId) || !caster || this.disposed) return;
     this.prepare();
     this.thrown.set(caster.sessionId, caster.state.castSeq);
@@ -270,6 +282,14 @@ export class FireballFx {
       return;
     }
     charge.thrown = this.throwBall(caster, target, charge.at.clone());
+    charge.thrown.onLand = onLand;
+  }
+
+  // The ball hit (its damage came): it bursts now, umbrellas or not (from the side, they stop nothing).
+  onHit(abilityId: string, caster: FireballActor | undefined, target: FireballActor | undefined) {
+    if (!FIREBALL_SPELLS.has(abilityId)) return;
+    const shot = this.shots.find((s) => s.caster === caster && s.target === target && !s.through);
+    if (shot) shot.through = true;
   }
 
   // The umbrellas of its target stop the last ball of this caster: it will fly back.
@@ -311,6 +331,8 @@ export class FireballFx {
       outer: this.bolts.takePiece("flame", BODY)!,
       mote: 0,
       landed: false,
+      through: false,
+      onLand: null,
     };
     this.shots.push(shot);
     // The push: tongues of fire and a star burst forward out of the hands; the ribbon leaves with the head.
@@ -499,10 +521,14 @@ export class FireballFx {
     else shot.direction.scaleInPlace(1 / distance);
     const share = shot.age / shot.flight;
     // Held on open umbrellas until the server says that it goes back (onParried), or that it went through.
-    const sheltered = target.isAlive && !!target.hasEffect?.("parasol") && shot.age < shot.flight + UMBRELLA_WAIT;
+    const sheltered = !shot.through && target.isAlive && !!target.hasEffect?.("parasol") && shot.age < shot.flight + UMBRELLA_WAIT;
     const ahead = Math.min(easedProgress(Math.min(1, share), EASE), sheltered ? Math.max(0, 1 - UMBRELLA_FRONT / Math.max(distance, 1e-3)) : 1);
     if (share >= 1 && !sheltered) {
-      this.land(shot, distance);
+      if (this.isLost(shot)) this.fizzle(shot);
+      else {
+        this.land(shot, distance);
+        shot.onLand?.();
+      }
       shot.landed = true;
       this.dropShot(shot);
       this.shots.splice(this.shots.indexOf(shot), 1);
@@ -536,6 +562,22 @@ export class FireballFx {
       this.other.set(Math.random() * 2 - 1, Math.random() * 2 - 1, Math.random() * 2 - 1).scaleInPlace(HEAD_SIZE * 0.7).addInPlace(head.position);
       const drift = new Vector3((Math.random() * 2 - 1) * 0.5, MOTE.rise * (0.4 + Math.random()), (Math.random() * 2 - 1) * 0.5);
       this.ember(this.other, drift, 1, MOTE_KIND);
+    }
+  }
+
+  // Lost as it arrives, like on the server: its caster is dead, its target is a flock of bats or behind cover.
+  private isLost(shot: Shot): boolean {
+    const { caster, target } = shot;
+    if (shot.through) return false;
+    if (caster.root.isDisposed() || !caster.isAlive || target.hasEffect?.("batSwarm")) return true;
+    return !hasLineOfSight(caster.root.getAbsolutePosition(), target.root.getAbsolutePosition());
+  }
+
+  // It goes out without a burst: a few embers carry on along its way.
+  private fizzle(shot: Shot) {
+    for (let i = 0; i < 9; i++) {
+      const drift = shot.direction.scale(3 + Math.random() * 5).addInPlaceFromFloats((Math.random() * 2 - 1) * 1.4, Math.random() * 1.6, (Math.random() * 2 - 1) * 1.4);
+      this.ember(shot.head.position, drift, 1);
     }
   }
 

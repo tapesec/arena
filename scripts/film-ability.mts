@@ -59,10 +59,13 @@ async function serve() {
   };
   room.onJoin = function (...args: unknown[]) {
     joining = true;
+    // (A private room counts the places of its party: the player goes to the camp asked for.)
+    if (this.party) this.party.count = (team: number) => (team === Number(camp) ? 0 : 9);
     try {
       return onJoin.apply(this, args);
     } finally {
       joining = false;
+      if (this.party) delete this.party.count;
     }
   };
   room.startLoading = function () {
@@ -196,7 +199,7 @@ async function film() {
     await send("Page.enable");
     await send("Page.navigate", { url: `http://localhost:${WEB_PORT}/` });
     await until(click("/^(play|jouer)$/i"), 15_000, "home page");
-    await until(click("/^(ready|pr[êe]t)/i"), 20_000, "lobby");
+    await until(click("/^(ready|pr[êe]t|start|lancer)/i"), 20_000, "lobby");
     const me = "[...players.values()].find(p=>!p.state.isBot&&!p.state.owner)";
     await until(`window.players&&!!${me}?.model`, 40_000, "match");
     for (let i = 0; i < 40 && !log.includes("USE"); i++) await wait(250);

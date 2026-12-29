@@ -287,6 +287,27 @@ describe("Bat Swarm: whoever strikes at the bats bleeds", () => {
     assert.equal(mage.state.castAbility, "");
   });
 
+  it("not for a cast that would have failed anyway, out of range", () => {
+    world.use(mage, "firebolt", blade);
+    world.run(1);
+    world.use(blade, "batSwarm");
+    blade.state.z = -40;
+    world.run(0.6);
+    assert.equal(mage.state.castAbility, "");
+    assert.equal(bleedOf(blade, mage), undefined);
+    assert.equal(world.timed("batSwarm"), 0);
+  });
+
+  it("without a signal for a summoned creature", () => {
+    mage.owner = "someone";
+    world.use(mage, "firebolt", blade);
+    world.run(1.6);
+    world.use(blade, "batSwarm");
+    world.run(0.6);
+    assert.equal(bleedOf(blade, mage)?.value, 1);
+    assert.equal(world.timed("batSwarm"), 0);
+  });
+
   it("for a basic bolt already thrown", () => {
     world.combat.setTarget("m", "b");
     world.combat.toggleAttack("m");

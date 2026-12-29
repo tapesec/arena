@@ -237,8 +237,8 @@ barre de départ pour tous.
   un effet réduit quand il serait devenu presque permanent : Charge 20 → 15 s (stun 4 → 3 s), Garde 20 → 15 s (5 → 4 s), Onde de choc
   sacrée 20 → 15 s, Envol 16 → 12 s, Lune de sang 30 → 15 s (6 → 4 s), Nova de givre 30 → 15 s (root 12 → 8 s), Mur de glace 30 → 15 s
   (toujours 10 s : contourné, il ne gêne plus), Élémentaires 45 → 15 s (20 → 10 s).
-- **Vitesse de course** (2026-12-27, demande des joueurs) : 6 → 7,2 m/s (+20 %, `MOVE_SPEED`) ; Charge, Nuée, Lune de sang et
-  élémentaires, qui la multiplient, accélèrent d'autant.
+- **Vitesse de course** (2026-12-27, demande des joueurs) : 6 → 7,2 m/s (+20 %, `MOVE_SPEED`) ; Nuée, Lune de sang et
+  élémentaires, qui la multiplient, accélèrent d'autant. La Charge a sa propre vitesse depuis le 2026-12-29 (40 m/s).
 - **Contrôles répétés** (décision du 2026-12-27, à la place de l'immunité de 30 s) : pour chaque type (stun, root, mez), chaque contrôle reçu tient
   **moitié moins** que le précédent, qui que ce soit qui le lance ; après le **3e**, la cible est **immunisée 15 s**, puis le cycle recommence. Il
   recommence aussi après 15 s sans contrôle de ce type (depuis la fin réelle du dernier, brisé ou non). Un contrôle plus court n'écourte
@@ -346,15 +346,16 @@ classes) : section 2, « Le bon moment ». Règle dans la fiche de la compétenc
 | Lame du Crépuscule | Nuée | Un projectile ou une Charge arrive sur elle, ou une incantation qui la vise se termine | L'auteur saigne une fois (une fois par auteur et par Nuée) |
 | Lame de l'Aube | Estoc | La cible incante, ou vient de frapper ou de lancer un sort | Un Éclat (depuis le 2026-12-25) |
 
-- **On le sent** : une étoile à la couleur du camp sur celui qui réussit, et deux notes claires, montantes (faibles pour les autres joueurs). À l'essai.
+- **On le sent** : une étoile à la couleur du camp sur celui qui réussit, et deux notes claires, montantes (faibles pour les autres joueurs). À l'essai. L'Estoc
+  garde son propre signe : l'Éclat gagné. Un élémentaire évité saigne, sans étoile ni son.
 - **Charge** : 0,4 s de piétinement sur place (course sur place, sable projeté en arrière), 0,2 s d'accélération, puis 40 m/s : 0,75 s à 10 m, 1 s à 20 m,
   1,2 s à 30 m. Un Mur de glace l'arrête dès qu'elle le touche (elle glissait le long avant).
 - **Boule de feu et boules des élémentaires** : leur effet vient à l'arrivée, à 30 m/s comme le trait de base (`bolt` dans la fiche). Perdues si le lanceur meurt,
   si la vue est coupée ou si la cible est intouchable à l'arrivée. Pas comptés comme évités par la Nuée : les éclairs du Châtiment déjà lancé et les zones.
 - **Bots** : devant un bon moment, six chances sur dix au mieux, presque nulle au plus bas niveau (`SEIZE`, tirée une fois par incantation ou par Charge). Ils le réussissent
   aussi par hasard : par manche, 1,3 à 2,5 Coups de bouclier, 0,3 à 0,5 Mur, 0,6 Nuée ; presque jamais l'Onde ni la Nova.
-- **Équilibre entre bots** (part des manches du Crépuscule, environ 400 manches par mesure, avant → après) : équipes identiques avec Gardien 53 → 50 % ; Lame du Crépuscule contre Gardien
-  47 → 51 % ; Gardien contre Lame de l'Aube 49 → 48 %. Dans la marge de hasard (5 points). L'Arcaniste fait 15 à 30 % de dégâts en moins contre une équipe avec Gardien.
+- **Équilibre entre bots** (part des manches du Crépuscule, environ 400 manches par mesure, avant → après) : équipes identiques avec Gardien 53 → 47 % ; Lame du Crépuscule contre Gardien
+  47 → 53 % ; Gardien contre Lame de l'Aube 49 → 50 %. Dans la marge de hasard (5 points). L'Arcaniste fait 15 à 30 % de dégâts en moins contre une équipe avec Gardien.
 
 ## Bots
 

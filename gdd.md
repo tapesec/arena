@@ -92,7 +92,7 @@ Protège les alliés vulnérables et tient la ligne de front.
 | Coup puissant | 65 dégâts, toutes positions. Technique de mêlée. | Prochain coup | 2 s |
 | Coup de bouclier | Stun de 3 s au contact. Technique de mêlée. | Prochain coup | 10 s |
 | Frappe handicapante | 100 dégâts et snare 8 s, dans le dos. Technique de mêlée. | Prochain coup | 5 s |
-| Charge | Fonce sur un ennemi entre 10 et 30 m (vitesse +500 %), s'arrête au contact : 100 dégâts et stun 3 s, impossibles à esquiver ou bloquer. Impossible rooté. | Instantané | 15 s |
+| Charge | Fonce sur un ennemi entre 10 et 30 m (0,4 s de piétinement sur place, puis 40 m/s), s'arrête au contact : 100 dégâts et stun 3 s, impossibles à esquiver ou bloquer. Impossible rooté. | Instantané | 15 s |
 | Garde | Pendant 4 s, bloque tous les coups au corps à corps portés aux alliés à 8 m du Gardien (lui excepté), même en mouvement (règle du 2026-12-20, zone portée de 4 à 8 m le même jour ; avant : 75 % sur un seul allié, les deux immobiles). | Instantané | 15 s |
 | Provocation | 6 s : la cible inflige 50 % de dégâts en moins (mêlée et sorts) à tout autre que le Gardien. Sur le coup : arrêt net 0,5 s, incantation interrompue, attaque automatique arrêtée, cible tournée vers le Gardien. Pas d'immunité. Portée 30 m. | Instantané | 20 s |
 | Cri de ralliement | Le Gardien et les alliés à 20 m sont immunisés aux contrôles magiques 6 s ; ceux déjà en place sont retirés. Contrôle magique = venu d'un sort (compétence magique, hors technique de mêlée). | Instantané | 1 min |

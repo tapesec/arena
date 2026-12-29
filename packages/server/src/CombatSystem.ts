@@ -51,6 +51,7 @@ import {
   facingTowards,
   getAbility,
   hasLineOfSight,
+  spellRange,
   isFacing,
   movesBody,
   moveDirection,
@@ -510,7 +511,11 @@ export class CombatSystem {
     // Les conditions sont revérifiées à la fin : la cible a pu s'éloigner ou se cacher.
     const error = validateTarget(this.players, caster, ability, targetId);
     if (error) {
-      if (error === "scattered") this.dodge(this.players.get(targetId)!, caster);
+      if (error === "scattered") {
+        // (Out of range or out of sight, it would have failed anyway: nothing dodged.)
+        const bats = this.players.get(targetId)!;
+        if (distance(caster.state, bats.state) <= spellRange(ability, caster.has("nearSight")) && hasLineOfSight(caster.state, bats.state)) this.dodge(bats, caster);
+      }
       return this.sendError(caster, error);
     }
     // Un sort commencé avant la Ballade rythmée la fait perdre en partant.
@@ -880,7 +885,8 @@ export class CombatSystem {
     swarm.dodged.add(author.id);
     author.lastEngagedAt = this.time;
     this.bleed(blade, author, swarm.effect.bleed, swarm.abilityId);
-    this.emit({ kind: "wellTimed", sourceId: blade.id, targetId: author.id, abilityId: swarm.abilityId });
+    // (Not for each elemental: three of them would ring three times at once.)
+    if (!author.owner) this.emit({ kind: "wellTimed", sourceId: blade.id, targetId: author.id, abilityId: swarm.abilityId });
   }
 
   // Un Gardien intercepte le coup : il le prend à la place de sa cible, et l'interception est consommée. Renvoie celui
