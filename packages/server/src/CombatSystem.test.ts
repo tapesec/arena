@@ -2162,6 +2162,48 @@ describe("Priest: 3v3 catalogue", () => {
     assert.ok(Math.abs(stays.state.z - z) < 1e-6, "lands where it was");
   });
 
+  it("blinded: weapon hits miss until it ends", () => {
+    const pretre = world.spawn("p", "pretre", 0, 0, 0, 0);
+    const foe = world.spawn("f", "lame", 1, 0, 2, Math.PI);
+    addEffect(foe, "blinded", 3, pretre.id);
+    foe.swingTimer = 0;
+    world.combat.setTarget(foe.id, pretre.id);
+    world.combat.toggleAttack(foe.id);
+    world.run(2.5);
+    assert.ok(world.eventsOf("missed").length >= 1);
+    assert.equal(pretre.state.hp, pretre.state.maxHp);
+    world.run(3);
+    assert.ok(!foe.has("blinded"));
+    assert.ok(pretre.state.hp < pretre.state.maxHp, "hits land again afterwards");
+  });
+
+  // (No ability pacifies yet: the effect is kept for the Dawn Blade's Contre-jour, see gdd-3v3.md.)
+  it("pacified: the cast is cut, no attack nor ability, but it can walk, and damage does not end it", () => {
+    const pretre = world.spawn("p", "pretre", 0, 0, 0, 0);
+    const ally = world.spawn("a", "lame", 0, 1, 12, 0);
+    const foe = world.spawn("f", "arcaniste", 1, 0, 10, Math.PI);
+    world.cast(foe, "firebolt", pretre);
+    world.run(0.2);
+    assert.equal(foe.state.castAbility, "firebolt");
+    world.combat["applyEffect"](pretre, getAbility("smite")!, foe, { type: "pacify", duration: 4 });
+    assert.ok(foe.has("pacified"));
+    assert.equal(foe.state.castAbility, "", "its cast is cut");
+    world.combat.useAbility(foe.id, "firebolt");
+    assert.equal(world.errors.at(-1)?.code, "pacified");
+    ally.swingTimer = 0;
+    world.combat.setTarget(ally.id, foe.id);
+    world.combat.toggleAttack(ally.id);
+    world.run(0.2);
+    assert.ok(foe.state.hp < foe.state.maxHp);
+    assert.ok(foe.has("pacified"), "damage does not wake it");
+    const z = foe.state.z;
+    world.combat.setInput(foe.id, { ...NO_INPUT, up: true });
+    world.run(0.5);
+    assert.notEqual(foe.state.z, z, "it can walk");
+    world.run(4);
+    assert.ok(!foe.has("pacified"));
+  });
+
   it("Holy Shockwave pushes the enemies within 5 m 12 m back, without stun", () => {
     const pretre = world.spawn("p", "pretre", 0, 0, 0, 0);
     const close = world.spawn("c", "lame", 1, 0, 3, Math.PI);

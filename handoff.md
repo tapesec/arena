@@ -47,7 +47,7 @@ Quand un retour est en ligne dans le jeu : `retours.py done "<titre>" "<réponse
 - **Assets** : CDN de production à jour (2026-12-28, 293 fichiers) ; bucket de développement à jour (2026-12-28).
 - Serveurs de dev : `npm run dev:server` (2567) et `npm run dev:client` (5173). Labo des sorts :
   `http://localhost:5173/animation-lab.html`.
-- Tests : serveur 297, client 164, shared 33 (`npm test -w packages/<paquet>`).
+- Tests : serveur 299, client 164, shared 33 (`npm test -w packages/<paquet>`).
 - Calibrage des bots du 3v3 : `npx tsx scripts/calibrate-skirmish-bots.mts <niveau> [matchs] [niveau adverse]`
   (20 matchs au moins par mesure, sinon c'est surtout du hasard). Équilibre entre deux compositions :
   `npx tsx scripts/balance-skirmish-teams.mts <aube> <crépuscule> [matchs] [chiffres à essayer]`. Filmer une compétence dans un vrai
