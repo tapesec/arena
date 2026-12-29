@@ -562,7 +562,7 @@ et Arcaniste gardent pour l'instant le même catalogue dans les deux camps ; la 
 | Classe | Compétence | Le bon moment | Récompense |
 |---|---|---|---|
 | Gardien | Coup de bouclier | La cible incante quand le coup porte | Recharge divisée par deux (10 → 5 s) |
-| Prêtre | Onde de choc sacrée | Au moins un ennemi touché incantait | Son prochain Soin est instantané, dans les 5 s (comme la Ferveur du Châtiment) |
+| Prêtre | Onde de choc sacrée | Au moins un ennemi touché incantait | Son prochain sort à incantation, quel qu'il soit, est instantané dans les 5 s (la Ferveur du Châtiment) |
 | Arcaniste | Mur de glace | Dressé **pendant** une Charge, il l'arrête. Un mur déjà là l'arrête aussi, sans récompense | Le chargeur est ralenti de 40 % pendant 2 s |
 | Arcaniste | Nova de givre | Son root arrête une Charge en cours, piétinement compris | Recharge divisée par deux (15 → 7,5 s) |
 | Lame de l'Aube | Estoc | L'ennemi incante, ou a frappé ou lancé depuis moins d'1 s | Un Éclat (déjà en jeu) |
@@ -590,8 +590,7 @@ sont aussi des compétences de réflexe, sans récompense en plus.
 
 | Lot | Question | Proposition |
 |---|---|---|
-| 1 | Nuée : on ne peut déjà plus la viser, seul ce qui est parti avant peut l'atteindre. Que compte-t-on comme évité ? | Un projectile en vol, une Charge en cours, une incantation qui la visait |
-| 1 | Onde de choc : récompense pour le Soin seulement, ou tout sort à incantation, comme la Ferveur ? | Le Soin seulement |
+| 1 | Nuée : on ne peut déjà plus la viser, seul ce qui est parti avant peut l'atteindre. Que compte-t-on comme évité ? | **Accepté** : un projectile en vol, une Charge en cours, une incantation qui la visait. Doute du concepteur sur l'incantation (trop facile contre la Boule de feu, seul moyen contre le Crapaud) ; proposé : elle ne compte que si elle **se termine** pendant la Nuée |
 | 2 | Contrôles nouveaux (Idole, Effroi, Crapaud, Contre-jour, désarmement) : un compteur chacun ? | Oui, un par type ; le Crapaud partage celui du mez |
 | 2 | Bulle et Bouclier divin du Prêtre sur le même Arcaniste : cumul ? | Non, le plus gros reste |
 | 2 | Lien de sacrifice, Aveuglement, Mot de repos, codés : dans le choix ? | Non, en réserve |
