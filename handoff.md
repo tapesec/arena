@@ -9,7 +9,7 @@ Conçu avec le concepteur. À lire dans `gdd-3v3.md`, section 2 : « Le bon mome
 compétences » (avec les 20 nouvelles) et « Quatre nouveaux personnages ». Peuples et armes : `direction-artistique.md`, « Quatre personnages à venir ». Tous les
 chiffres sont provisoires ; ce qui est marqué « proposé » n'a pas été tranché. Lire aussi « Précisions tranchées avec le concepteur » (même section). Méthode : `recette-classes.md`.
 
-1. **Le bon moment** : construit sur la branche `good-timing` (partie de `classes-plan`), **à essayer par le concepteur**, pas en ligne. Règles, chiffres et mesures :
+1. **Le bon moment** : **en ligne depuis le 2026-12-29** (PR 126 et 127), essai sur téléphone par le concepteur à venir. Article itch.io et message Discord prêts, à relire : `~/devProject/arena-community-manager/2026-12-29/good-timing/`. Règles, chiffres et mesures :
    `gdd-3v3.md`, section 1, « Le bon moment ». À juger en jeu : le piétinement de la Charge (course sur place, sans geste à lui), l'éclat de la case, le mot sur le portrait, les mots des commentateurs et le « whoa ! » de la
    foule, le vol de la Boule de feu. À faire au lot 2 : `bolt` pour le Trait de givre.
    **Noms, deux commentateurs et ouverture du match** : construits le 2026-12-29 sur la même branche, **à essayer par le concepteur** (`gdd-3v3.md` : « Noms des personnages »,
