@@ -412,14 +412,6 @@ Décidée le 2026-12-20 (remplace la règle des 500 XP) : chaque joueur a un niv
 
 # 2. Décidé, pas encore construit
 
-## Jouer entre amis, la suite (2026-12-28)
-
-Dans l'ordre, après les salons par lien (section 1) :
-
-1. **Tout devient un salon**, avec la liste et le mot de passe : construit, voir « Salons ».
-2. **Spectateurs dans les gradins** : construit, voir « Spectateurs ».
-3. **Chat du salon** : construit, voir « Chat du salon ».
-
 ## Barre, catalogue et artefacts (2026-12-16)
 
 - **Barre du 3v3 : 4 compétences + 1 relique**, soit 5 boutons. Les 4 compétences sont en place ; la relique non.
