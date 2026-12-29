@@ -73,10 +73,10 @@ Chaque personnage a un nom, le même dans toutes les langues ; sa classe reste a
 | Gardien | **Bront** (le tonnerre ; lourd à l'oreille) | **Gloam** (*the gloaming*, le crépuscule) |
 | Arcaniste | **Cirra** (le cirrus) | **Vesper** (le soir) |
 | Lame | **Kasa** (en japonais, le parapluie et le chapeau conique) | **Rue** (*you'll rue the day* : le regret) |
-| Prêtre | **Ambrose** (« immortel » ; un vieux sage) | **Moss** (la mousse, ronde et douce, qui pousse à l'ombre) |
+| Prêtre | **Ambrose** (« immortel » ; un vieux sage) | **Hush** (« chut » : apaisant et un peu inquiétant) |
 
 Pour un nouveau nom : pensé d'abord pour l'oreille d'un anglophone, court, distinct des autres dans la mêlée, chaleureux à l'Aube, mot de nuit ou d'ombre au
-Crépuscule ; vérifier qu'aucun personnage connu d'un jeu proche ne le porte (Hush, d'abord proposé, est un agent de Valorant).
+Crépuscule ; vérifier qu'aucun personnage connu d'un jeu proche ne le porte (exception choisie par le concepteur : Hush est aussi un agent de Valorant, sorti en octobre 2026).
 
 ## Quatre personnages à venir (2026-12-29)
 
