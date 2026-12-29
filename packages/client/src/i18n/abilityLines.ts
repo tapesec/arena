@@ -1,0 +1,30 @@
+import { currentLanguage } from "./language";
+import { abilityDescription } from "./content";
+
+// What an ability does in one short sentence, to compare those of a class side by side (catalogue of the lobby). The whole
+// rule is in its description. The figures are those of shared/src/abilities.ts.
+const LINES: Record<string, { fr: string; en: string }> = {
+  powerStrike: { fr: "65 dégâts au contact.", en: "65 damage up close." },
+  charge: { fr: "Fonce sur un ennemi et l'étourdit 3 s.", en: "Rushes an enemy and stuns them for 3 s." },
+  shieldBash: { fr: "Étourdit 3 s. Revient deux fois plus vite s'il coupe une incantation.", en: "Stuns for 3 s. Back twice as fast if it stops a cast." },
+  guard: { fr: "4 s : bloque les coups portés à ses alliés proches.", en: "4 s: blocks the blows aimed at nearby allies." },
+  riposte: { fr: "Après un blocage au bouclier : 120 dégâts et désarme 4 s.", en: "After a shield block: 120 damage and disarms for 4 s." },
+  batteringRam: { fr: "Projette à 13 m. Contre un obstacle, étourdit 3 s.", en: "Throws 13 m back. Against an obstacle, stuns for 3 s." },
+  heal: { fr: "Rend 300 points de vie à un allié.", en: "Restores 300 health to an ally." },
+  smite: { fr: "Trois éclairs de 120 dégâts. Le sort suivant est instantané.", en: "Three bolts of 120 damage. The next spell is instant." },
+  lightStep: { fr: "Se téléporte à 8 m et laisse un halo qui soigne.", en: "Teleports 8 m away and leaves a healing halo." },
+  holyShockwave: { fr: "Repousse les ennemis proches et coupe leurs sorts.", en: "Pushes nearby enemies back and stops their casts." },
+  divineShield: { fr: "Absorbe 350 dégâts sur un allié, 6 s au plus.", en: "Absorbs 350 damage on an ally, for 6 s at most." },
+  lightPillar: { fr: "Marque le sol, puis éclate : 250 dégâts et projette en l'air.", en: "Marks the ground, then bursts: 250 damage and throws into the air." },
+  faithCall: { fr: "Tire aussitôt un allié jusqu'à soi, à 20 m au plus.", en: "Hauls an ally to you at once, from up to 20 m." },
+  renew: { fr: "Rend 400 points de vie en 6 s. Instantané.", en: "Restores 400 health over 6 s. Instant." },
+  firebolt: { fr: "250 dégâts après 1,5 s d'incantation.", en: "250 damage after a 1.5 s cast." },
+  iceWall: { fr: "Dresse un mur de 10 m pendant 10 s, là où l'on vise.", en: "Raises a 10 m wall for 10 s, where you aim." },
+  fireElementals: { fr: "Trois élémentaires harcèlent la cible pendant 10 s.", en: "Three elementals harass the target for 10 s." },
+  frostNova: { fr: "Fige sur place les ennemis à 7 m, 8 s au plus.", en: "Roots enemies within 7 m, for 8 s at most." },
+  frostbolt: { fr: "150 dégâts et ralentit 4 s, après 1 s d'incantation.", en: "150 damage and a 4 s slow, after a 1 s cast." },
+};
+
+export function abilityLine(id: string): string {
+  return LINES[id]?.[currentLanguage()] ?? abilityDescription(id);
+}

@@ -1,8 +1,8 @@
 // Lobby of the 3v3 format (see server/src/SkirmishRoom.ts; mockup validated on 2026-12-27).
 // Both camps at the top, one's class on the left, its abilities on the right. One sentence says what to do now. There is no
 // countdown: the host starts the match.
-import { useEffect, useState } from "react";
-import { SKIRMISH_DIFFICULTIES, effectiveSkill, getAbility, skirmishClasses, starterAbilities, type ClassId } from "@arena/shared";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { SKIRMISH_DIFFICULTIES, effectiveSkill, getAbility, skirmishCatalogue, skirmishClass, skirmishClasses, starterAbilities, barKey, type ClassId } from "@arena/shared";
 import { audio } from "../audio/AudioManager";
 import { UI_SOUNDS } from "../game/commonSounds";
 import { abilityDescription, abilityName, classLine, skirmishSummary, t } from "../i18n";
@@ -11,12 +11,13 @@ import { useHudStore, type PartyFrame } from "../store";
 import { IS_TOUCH } from "../touch";
 import { CharacterName } from "./CharacterName";
 import { PingDisplay, SoundButton } from "./HudWidgets";
+import { AbilityBook, placed } from "./lobby/AbilityBook";
 import { LobbyChat } from "./lobby/LobbyChat";
 import { Bust } from "./lobby/Fighter";
 import { LobbyHeroes } from "./lobby/LobbyHeroes";
 import { PartyAnnounce, PartyInvite, PartyTable } from "./lobby/PartyTable";
 import { RoomAccess } from "./lobby/RoomAccess";
-import { Hexagon, Plate, type Box } from "./lobby/Plate";
+import { Hexagon, MiniBar, Plate, type Box } from "./lobby/Plate";
 import { Stage, useStageScale } from "./lobby/Stage";
 
 const box = (left: number, top: number, width: number, height: number): Box => ({ left, top, width, height });
@@ -32,6 +33,7 @@ const PLACES = IS_TOUCH
       invite: box(1148, 544, 446, 88),
       announce: box(1376, 544, 218, 88),
       go: box(1148, 642, 446, 104),
+      book: box(100, 14, 1032, 604),
     }
   : {
       feet: { sides: [590, 988], self: 789, y: [706, 726], height: [334, 416] },
@@ -42,6 +44,7 @@ const PLACES = IS_TOUCH
       invite: box(679, 262, 220, 54),
       announce: box(629, 322, 320, 34),
       go: box(1180, 786, 380, 88),
+      book: box(40, 30, 1122, 690),
     };
 
 export function SkirmishLobby() {
@@ -63,8 +66,25 @@ export function SkirmishLobby() {
   // (Who leads the room starts the match instead of being ready.)
   const ready = !!self?.ready && !leading;
   const classes = skirmishClasses(camp);
-  const abilities = starterAbilities(classId, camp);
-  const shownAbility = abilities[shown] ?? abilities[0];
+  const bars = useHudStore((s) => s.skirmishBars);
+  const setBar = useHudStore((s) => s.setSkirmishBar);
+  useEffect(() => actions?.setBars(bars), [actions, bars]);
+  const barOf = (id: ClassId) => skirmishClass(id, camp, bars[barKey(id, camp)]).abilities;
+  const abilities = barOf(classId);
+  const catalogue = skirmishCatalogue(classId, camp);
+  // The catalogue is open, and the ability picked, waiting for its place on the bar.
+  const [choosing, setChoosing] = useState(false);
+  const [picked, setPicked] = useState<string | null>(null);
+  const changeButton = useRef<HTMLButtonElement>(null);
+  const closeBook = useCallback(() => (setChoosing(false), setPicked(null)), []);
+  // (Left with the keyboard: back on the button that opened it.)
+  const leaveBook = useCallback(() => (closeBook(), changeButton.current?.focus()), [closeBook]);
+  // Something else is asked of the player, or the bar is settled.
+  const asked = !!party?.members.some((m) => m.asks && m.asks === party.members.find((one) => one.isSelf)?.id);
+  useEffect(() => {
+    if (asked || ready) closeBook();
+  }, [asked, ready, camp, classId, closeBook]);
+  const shownAbility = picked ?? abilities[shown] ?? abilities[0];
   const click = () => audio.play(UI_SOUNDS.click);
   const pickClass = (id: string) => {
     audio.play(UI_SOUNDS.classSelect);
@@ -73,11 +93,31 @@ export function SkirmishLobby() {
     if (id !== classId) actions?.selectClass(id as ClassId);
   };
 
+  // A place of the bar: shows its ability; in the catalogue, receives the one picked, or is picked itself.
+  const pickPlace = (i: number) => {
+    if (!choosing) return setShown(i);
+    click();
+    if (!picked || picked === abilities[i]) return setPicked(picked ? null : abilities[i]);
+    setBar(classId, camp, placed(abilities, picked, i));
+    setShown(i);
+    setPicked(null);
+  };
+
   if (!party) return null;
   const [title, text] = partySaying(party, ready);
+  const change = catalogue.length > abilities.length && !ready && (
+    <button ref={changeButton} type="button" className="lb-key lb-change" aria-expanded={choosing} onClick={() => (click(), choosing ? closeBook() : setChoosing(true))}>
+      {t(choosing ? "skirmish.closeBook" : "skirmish.changeBar")}
+    </button>
+  );
+  const ask = (
+    <span className={picked ? "lb-sheet-ask" : ""} role="status">
+      {t(!picked ? "skirmish.bar" : abilities.includes(picked) ? "skirmish.whereTo" : "skirmish.replaceWhich")}
+    </span>
+  );
   const backdrop = <div key={camp} className="lb-backdrop" style={{ backgroundImage: `url("${lobbyPicture(camp === 0 ? "dawn" : "dusk")}")` }} />;
   return (
-    <Stage camp={camp} className="lb-lobby lb-own-sound" backdrop={backdrop}>
+    <Stage camp={camp} className={`lb-lobby lb-own-sound${choosing ? " lb-choosing" : ""}`} backdrop={backdrop}>
       <LobbyHeroes
         camp={camp}
         box={PLACES.heroes}
@@ -118,7 +158,7 @@ export function SkirmishLobby() {
               <span className="lb-title">
                 <CharacterName classId={id} camp={camp} />
               </span>
-              {!many && <span className="lb-row-line">{classLine(id)}</span>}
+              {!many && <MiniBar bar={barOf(id)} label={barOf(id).map(abilityName).join(", ")} />}
             </span>
           </Plate>
         );
@@ -129,17 +169,25 @@ export function SkirmishLobby() {
 
       <Plate kind="panel" camp={camp} box={PLACES.sheet} className="lb-sheet">
         <div className="lb-sheet-head">
-          <div className="lb-title">
-            <CharacterName classId={classId} camp={camp} />
-          </div>
+          {/* (Phone: the question about the ability picked takes the place of the name.) */}
+          {IS_TOUCH && picked ? ask : (
+            <div className="lb-title">
+              <CharacterName classId={classId} camp={camp} />
+            </div>
+          )}
           {/* (Phone: no room, and the list says in a few words what the class does, unless it is too long for that.) */}
-          {(!IS_TOUCH || classes.length > 4) && <div>{IS_TOUCH ? classLine(classId) : skirmishSummary(classId)}</div>}
+          {(!IS_TOUCH || (classes.length > 4 && !picked)) && <div>{IS_TOUCH ? classLine(classId) : skirmishSummary(classId)}</div>}
         </div>
-        {!IS_TOUCH && <div className="lb-sheet-abilities">{t("skirmish.abilities")}</div>}
+        {!IS_TOUCH && (
+          <div className="lb-sheet-abilities">
+            {ask}
+            {change}
+          </div>
+        )}
         <div className="lb-abilities">
           {abilities.map((id, i) => (
-            <button key={id} type="button" className="lb-ability" aria-pressed={id === shownAbility} aria-label={abilityName(id)} onClick={() => setShown(i)}>
-              <Hexagon abilityId={id} camp={camp} hot={id === shownAbility} size={IS_TOUCH ? 100 : 78} />
+            <button key={id} type="button" className={`lb-ability${picked && picked !== id ? " lb-ability-target" : ""}`} aria-pressed={id === shownAbility} aria-label={picked && picked !== id ? t("skirmish.replace", { name: abilityName(id) }) : abilityName(id)} onClick={() => pickPlace(i)}>
+              <Hexagon abilityId={id} camp={camp} hot={id === shownAbility || !!picked} size={IS_TOUCH ? 100 : 78} />
               {!IS_TOUCH && (
                 <span>
                   {abilityName(id)}
@@ -152,6 +200,7 @@ export function SkirmishLobby() {
         <div className="lb-ability-text">
           {IS_TOUCH && (
             <>
+              {change}
               <div className="lb-ability-name">{abilityName(shownAbility)}</div>
               <small>{recharge(shownAbility)}</small>
             </>
@@ -159,6 +208,20 @@ export function SkirmishLobby() {
           {abilityDescription(shownAbility)}
         </div>
       </Plate>
+
+      {choosing && (
+        <AbilityBook
+          camp={camp}
+          box={PLACES.book}
+          catalogue={catalogue}
+          bar={abilities}
+          picked={picked}
+          recharge={recharge}
+          onPick={(id) => (click(), setPicked(id === picked ? null : id))}
+          onReset={bars[barKey(classId, camp)] && (() => (click(), setBar(classId, camp, starterAbilities(classId, camp)), setPicked(null), changeButton.current?.focus()))}
+          onClose={leaveBook}
+        />
+      )}
 
       <Plate
         kind="button"

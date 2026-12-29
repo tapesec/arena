@@ -28,6 +28,11 @@ import {
   isSkirmishClass,
   bestPlayer,
   skirmishClass,
+  barKey,
+  cleanBars,
+  readBar,
+  writeBar,
+  type SkirmishBars,
   skirmishWinner,
   skirmishXp,
   spawnPosition,
@@ -120,6 +125,8 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
   // The skill each player's opponents play at (0 to 1, see SKIRMISH_SKILL): sent on joining and from the lobby, kept by
   // the browser for now, so taken on trust (it only changes the bots they face).
   private skills = new Map<string, number>();
+  // The bars each player composed, for all classes: the one of the class they play is in the state (see updateBars).
+  private bars = new Map<string, SkirmishBars>();
   private botCount = 0;
   private loadProgress = new Map<string, number>();
   // Players replaced by a bot (loading too long, or gone during the match): their character stays, played by the server.
@@ -197,8 +204,16 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
       const player = this.state.players.get(client.sessionId);
       if (this.phase !== "classSelect" || !player || typeof classId !== "string" || !isSkirmishClass(classId, player.team)) return;
       player.classId = classId;
+      this.updateBars();
       this.touch(client);
       this.assignBotClasses();
+    },
+    // Lobby: the bars this player composed, each time one changes (what is not valid is left out).
+    bars: (client: Client, message: unknown) => {
+      if (this.phase !== "classSelect" || !this.state.players.has(client.sessionId)) return;
+      this.bars.set(client.sessionId, cleanBars((message as { bars?: unknown } | null)?.bars));
+      this.updateBars();
+      this.touch(client);
     },
     // Lobby: change camp, if a bot still holds a place in the other one (that bot leaves, another takes the place left).
     selectTeam: (client: Client, message: unknown) => {
@@ -540,7 +555,7 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
     const waiting = [...this.state.entrants.values()].filter((e) => e.team === member.team).length;
     if (this.botsOf(member.team).length <= waiting) throw new ServerError(4000, "started");
     const entrant = new EntrantState();
-    Object.assign(entrant, { name: member.name, team: member.team, classId: member.classId });
+    Object.assign(entrant, { name: member.name, team: member.team, classId: member.classId, bar: member.bar });
     this.state.entrants.set(client.sessionId, entrant);
     this.tokens.set(client.sessionId, token);
     this.party.enter(token, client.sessionId, this.roomId, this.addresses.get(client.sessionId));
@@ -607,7 +622,7 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
   // A round begins: those who wait, and have loaded the arena, each take the place of a bot of their camp.
   private seatEntrants() {
     let seated = false;
-    for (const [id, { name, team, classId }] of [...this.state.entrants]) {
+    for (const [id, { name, team, classId, bar }] of [...this.state.entrants]) {
       if ((this.loadProgress.get(id) ?? 0) < 100) continue;
       const bots = this.botsOf(team);
       // The bot of the same class; otherwise the team keeps its Priest and its Arcanist if it can.
@@ -620,8 +635,8 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
       this.state.loading.delete(botId);
       this.state.entrants.delete(id);
       const player = new PlayerState();
-      const classDef = skirmishClass(isSkirmishClass(classId, team) ? classId : SKIRMISH_CLASSES[0], team);
-      Object.assign(player, { name: claimName(name, [...this.state.players.values()]), colorIndex, team, classId: classDef.id });
+      const classDef = skirmishClass(isSkirmishClass(classId, team) ? classId : SKIRMISH_CLASSES[0], team, readBar(bar));
+      Object.assign(player, { name: claimName(name, [...this.state.players.values()]), colorIndex, team, classId: classDef.id, bar });
       initVitals(player, classDef);
       this.state.players.set(id, player);
       this.combat.add(new PlayerRuntime(id, player, classDef));
@@ -690,6 +705,7 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
     this.browsers.delete(id);
     this.addresses.delete(id);
     this.skills.delete(id);
+    this.bars.delete(id);
     // Already played by a bot: the character stays.
     if (this.replacedByBot.delete(id)) return;
     const player = this.state.players.get(id);
@@ -748,7 +764,14 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
     }
   }
 
+  // The bar of each player follows their class and their camp.
+  private updateBars() {
+    if (this.phase !== "classSelect") return;
+    this.state.players.forEach((player, id) => (player.bar = writeBar(this.bars.get(id)?.[barKey(player.classId, player.team)])));
+  }
+
   private lobbyChanged() {
+    this.updateBars();
     this.state.humans0 = this.humans(0);
     this.state.humans1 = this.humans(1);
     this.assignBotClasses();
@@ -827,7 +850,7 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
     for (const [id, token] of this.tokens) {
       const player = this.state.players.get(id);
       const member = this.party!.members.get(token);
-      if (player && member) Object.assign(member, { name: player.name, team: player.team, classId: player.classId });
+      if (player && member) Object.assign(member, { name: player.name, team: player.team, classId: player.classId, bar: player.bar });
     }
     this.syncParty();
   }
@@ -892,7 +915,7 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
     this.matchStartedAt = this.elapsedMs;
     this.pathfinder = new Pathfinder();
     this.state.players.forEach((player, id) => {
-      const classDef = skirmishClass(isSkirmishClass(player.classId, player.team) ? player.classId : SKIRMISH_CLASSES[0], player.team);
+      const classDef = skirmishClass(isSkirmishClass(player.classId, player.team) ? player.classId : SKIRMISH_CLASSES[0], player.team, readBar(player.bar));
       player.classId = classDef.id;
       initVitals(player, classDef);
       const runtime = new PlayerRuntime(id, player, classDef);

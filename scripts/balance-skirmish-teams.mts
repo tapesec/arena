@@ -10,7 +10,7 @@
 // (Set before the bots are loaded: they read some numbers once, as they start. A bleed is written twice, in lacerate
 // and in batSwarm: change both.) Several runs of 28 matches at the same
 // time make a reliable measure in well under a minute.
-import { ABILITIES, ROUND_RUNNING, isSkirmishClass } from "../packages/shared/src/index";
+import { ABILITIES, ROUND_RUNNING, barKey, cleanBars, isSkirmishClass, writeBar } from "../packages/shared/src/index";
 
 type Changes = { [key: string]: Changes | number };
 function change(target: Record<string, unknown>, changes: Changes, path = "") {
@@ -21,6 +21,10 @@ function change(target: Record<string, unknown>, changes: Changes, path = "") {
   }
 }
 change(ABILITIES as unknown as Record<string, unknown>, JSON.parse(process.argv[5] ?? "{}"));
+// Bars to try in place of the starter ones, by class and camp: BARS='{"gardien-0":["charge","shieldBash","batteringRam","guard"]}'
+const bars = cleanBars(JSON.parse(process.env.BARS ?? "{}"));
+const asked = Object.keys(JSON.parse(process.env.BARS ?? "{}")).filter((key) => !bars[key]);
+if (asked.length) throw new Error(`not a valid bar: ${asked}`);
 const { SkirmishRoom } = await import("../packages/server/src/SkirmishRoom");
 
 const DT = 1 / 20;
@@ -52,7 +56,7 @@ for (let g = 0; g < games; g++) {
   room.assignBotClasses = () => {
     for (const team of [0, 1]) {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      [...room.state.players.values()].filter((p: any) => p.team === team).forEach((p: any, i: number) => (p.classId = teams[team][i]));
+      [...room.state.players.values()].filter((p: any) => p.team === team).forEach((p: any, i: number) => ((p.classId = teams[team][i]), (p.bar = writeBar(bars[barKey(p.classId, team)]))));
     }
   };
   room.clock = { setTimeout: () => {} };

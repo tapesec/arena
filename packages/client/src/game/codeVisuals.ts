@@ -131,8 +131,8 @@ export const STATUS_CODE: Record<
       { id: "bubbleRim", at: "body" },
     ],
     extras: [],
-  },  // Divine Shield: a golden bubble drawn by statusFx while the shield holds.
-  divineShield: { particles: [], extras: ["bulle dorée autour du personnage, tant que le bouclier tient"] },
+  },  // Divine Shield: a shell of golden feathers drawn by divineFx.ts while the shield holds.
+  divineShield: { particles: [], extras: ["coquille de plumes dorées autour du personnage, tant que le bouclier tient"] },
 };
 
 // Durée donnée à un effet du code lancé une seule fois quand il devient un effet réglé : celle que le jeu lui laisse

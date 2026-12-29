@@ -788,7 +788,8 @@ class Stage {
         const cast = lab.holyCast && (HOLY_SPELLS.has(lab.abilityId) || lab.instance?.moon || lab.instance?.starHorn || FIREBALL_SPELLS.has(lab.abilityId)) ? lab.holyCast : null;
         return { castAbility: cast ? lab.abilityId : "", castElapsed: cast?.elapsed ?? 0, castDuration: cast?.duration ?? 0, castTarget: cast ? CODE_DUMMY : "", castSeq: lab.holySeq, team: 0, forced: "" };
       },
-      hasEffect: () => false,
+      // (Divine Shield is shown on its caster.)
+      hasEffect: (kind) => kind === "divineShield" && lab.abilityId === kind && lab.holyThrownAt !== null && lab.holyClock - lab.holyThrownAt < 6,
       handPosition: (out, which = "free") => {
         if (this.instance && which === "free") this.ensureShot(this.instance);
         const hand = which === "free" ? this.shot?.hand : this.instance?.bones.get(this.instance.throwsWith === "r" ? "hand_l" : "hand_r");
@@ -807,7 +808,10 @@ class Stage {
       get state() {
         const knockback = getAbility(lab.abilityId)?.effects.find((effect) => effect.type === "knockback");
         const flying = knockback?.type === "knockback" && lab.holyThrownAt !== null && lab.holyClock - lab.holyThrownAt < knockback.airTime;
-        return { castAbility: "", castElapsed: 0, castDuration: 0, castTarget: "", castSeq: 0, team: 1, forced: flying ? "knockback" : "" };
+        // (Called over: the hand takes it, but it stays where it stands.)
+        const rescue = getAbility(lab.abilityId)?.effects.find((effect) => effect.type === "rescue");
+        const held = rescue?.type === "rescue" && lab.holyThrownAt !== null && lab.holyClock - lab.holyThrownAt < rescue.airTime;
+        return { castAbility: "", castElapsed: 0, castDuration: 0, castTarget: "", castSeq: 0, team: 1, forced: flying ? "knockback" : held ? "rescue" : "" };
       },
       hasEffect: () => false,
       handPosition: (out) => out.copyFrom(this.targetHolder.getAbsolutePosition()).addInPlaceFromFloats(0, BODY_CENTER, 0),
@@ -1016,7 +1020,7 @@ class Stage {
     const { caster, target } = this.holy();
     const ability = getAbility(this.abilityId);
     // (The hermit throws its heals: to the dummy, to see them fly.)
-    const onTarget = this.abilityId === "smite" || (!!this.instance?.starHorn && !HOLY_SPELLS.has(this.abilityId));
+    const onTarget = this.abilityId === "smite" || this.abilityId === "lightPillar" || this.abilityId === "faithCall" || (!!this.instance?.starHorn && !HOLY_SPELLS.has(this.abilityId));
     this.holyThrownAt = this.holyClock;
     this.codeFx.holy.onAbility(this.abilityId, caster, onTarget ? target : caster, [target]);
     const strikes = strikesOf(ability);

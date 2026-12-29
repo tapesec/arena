@@ -383,6 +383,41 @@ Le Prêtre des Nuées, sur son âne, ne lance pas non plus ses sorts de la main.
 - Les autres sorts du Prêtre donnent leur couleur au soleil. Pour les soins et Châtiment, les lueurs réglées sur ses mains sont retirées, pas les sons.
 - Le petit soleil qui flottait entre les oreilles de l'âne est retiré : la corne prend sa place.
 
+## Le Bouclier divin et la Colonne de lumière (2026-12-29, `divineFx.ts`)
+
+Demandés « au niveau de la nouvelle DA » ; ils remplacent la bulle dorée et les particules du premier jet. Or sacré
+(palette `pretre`), un maillage chacun en plus des briques du trait.
+- **Bouclier divin, « l'armure de plumes »** : un ruban d'or file de la main du Prêtre (ou de sa lune, ou du soleil de sa crosse)
+  à l'allié, et une coquille de lumière se referme sur lui depuis le sol (0,34 s). Elle est faite de plumes posées comme des
+  écailles : contour vif, centre presque transparent. Chaque coup encaissé l'allume du côté d'où il vient, puis une onde
+  court sur les plumes. Brisée, elle éclate vers l'extérieur ; à la fin de sa durée, les plumes s'éteignent une à une.
+- **Colonne de lumière, « le ciel s'ouvre »** : la flamme du Châtiment pendant l'incantation, puis un rayon vers le ciel. Un
+  soleil à runes se dessine au sol, à la taille exacte de la zone ; un anneau part de son centre et touche le bord quand
+  la colonne tombe : on lit le temps qui reste pour sortir. De fins rayons tombent de plus en plus vite, puis un trait de
+  lumière s'ouvre d'un coup à toute la zone (bord vif, centre transparent, brins de lumière) et se referme en trait. Pour
+  l'équipe visée, l'anneau rouge des zones ennemies reste jusqu'à la chute.
+- La coquille et la colonne sont peintes par-dessus l'image (`ALPHA_COMBINE`), pas ajoutées : l'or ajouté se perd sur le sable.
+- **Lumières modérées** : au premier jet (2,6 pour la colonne) l'éclair noyait le sable et cachait le combattant.
+
+## Projeté en l'air (2026-12-29, `fallGesture.ts`)
+
+Un combattant projeté malgré lui (Coup de bélier, Onde de choc sacrée, Colonne de lumière) bat l'air de ses deux bras tant qu'il vole,
+par-dessus l'animation en cours. Pas pour un saut voulu ni pour l'Appel de la foi.
+
+## L'Appel de la foi : la main céleste (2026-12-29, `skyHandFx.ts`)
+Idée choisie par l'utilisateur parmi trois (ailes de lumière, main céleste, fil de foi). Un rai monte du Prêtre ; une grande main de lumière
+tombe sur l'allié, se referme sur lui, l'emporte, le pose près du Prêtre, s'ouvre et remonte. Le serveur déplace l'allié, la main le suit.
+- Un seul maillage fait en code (tubes), dans deux poses, ouverte et fermée, que le shader mélange.
+- **Leçon** : pas de nom `fx-…` pour une forme qui doit se lire. Sous la lueur des sorts, les doigts se fondaient en une tache blanche. Ici : trois tons
+  d'or éclairés depuis la gauche de l'écran, contour ambre, petite lumière.
+
+## Les armes à ramasser (2026-12-29, `disarmMark.ts`)
+**Montré à la victime seulement** (décision du 2026-12-29) : les autres joueurs voient les armes s'envoler et le signe au-dessus de sa tête, rien de plus.
+Sur les armes éjectées par la Riposte : un cercle de la taille exacte du ramassage, qui se vide avec le temps restant ; deux anneaux qui se resserrent ;
+une flèche qui rebondit au-dessus ; des éclats sur les armes. Ivoire et or à bord sombre (`SOLID_MARKS`) : lisible sur le sable clair comme côté nuit,
+et aux couleurs d'aucun camp. Le signe au-dessus de la tête (`icons/disarmed.svg`) est un médaillon à l'épée barrée ; ce dessin 2D ne lit que des
+tracés `<path>`, sans dégradé ni rotation.
+
 ## Pour un nouveau sort
 
 1. Partir des mêmes briques (flamme, tête Fresnel, halo, ruban, étoile, bouffées) plutôt que de nouvelles particules.

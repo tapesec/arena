@@ -89,7 +89,7 @@ import {
   COMBAT_RULES,
   castPushback,
 } from "@arena/shared";
-import { initVitals, type ActiveEffect, type ForcedMove, type PlayerRuntime } from "./PlayerRuntime";
+import { initVitals, type ActiveEffect, type ForcedMove, type PlayerRuntime, type RepeatedControl } from "./PlayerRuntime";
 import { addEffect, removeEffect } from "./combat/effectStore";
 import { affectedBy, areEnemies, areaCenter, bleedOf, pickTarget, untouchable, validateTarget } from "./combat/targeting";
 import { comboError, dexterityFactor, hastenCooldowns, isSong, powerFactor, splitHealShares, stopsSong, withFalloff } from "./combat/rules";
@@ -413,6 +413,7 @@ export class CombatSystem {
     for (const p of alive) this.updateEffectTimers(p, dt);
     for (const p of alive) this.updateDerivedEffects(p);
     for (const p of alive) this.updateDroppedWeapons(p);
+    for (const p of alive) if (p.state.blockOpen && !this.blockOpens(p)) p.state.blockOpen = 0;
     // Le suivi vise la cible là où elle était au début du tic, quel que soit l'ordre des déplacements : le client
     // prédit son propre déplacement de la même façon.
     this.tickStart = new Map(alive.map((p) => [p.id, { x: p.state.x, z: p.state.z }]));
@@ -667,7 +668,7 @@ export class CombatSystem {
     if (caster.incapacitated || caster.forced) return "incapacitated";
     if (caster.charge) return "charging";
     if ((ability.melee || ability.weapon) && caster.has("disarmed")) return "disarmed";
-    if (ability.reactive === "block" && this.time - caster.lastBlockAt > REACTIVE_WINDOW) return "needBlock";
+    if (ability.reactive === "block" && !this.blockOpens(caster)) return "needBlock";
     if (ability.effects.some((e) => e.type === "charge" || e.type === "blink") && caster.has("root")) return "rooted";
     if (caster.state.castAbility) return "alreadyCasting";
     if (ability.needsGlint && !caster.has("glint")) return "needGlint";
@@ -693,6 +694,22 @@ export class CombatSystem {
   private endBallad(player: PlayerRuntime) {
     const ballad = player.getEffect("ballad");
     if (ballad) removeEffect(player, ballad);
+  }
+
+  // A block opens the reactive techniques for REACTIVE_WINDOW seconds; the client lights their slot meanwhile (a new
+  // number at each block: its countdown starts again).
+  private noteBlock(player: PlayerRuntime) {
+    player.lastBlockAt = this.time;
+    player.state.blockOpen = (player.state.blockOpen % 255) + 1;
+  }
+
+  private blockOpens(player: PlayerRuntime): boolean {
+    return this.time - player.lastBlockAt <= REACTIVE_WINDOW;
+  }
+
+  private closeBlock(player: PlayerRuntime) {
+    player.lastBlockAt = -Infinity;
+    player.state.blockOpen = 0;
   }
 
   private clearCombo(player: PlayerRuntime) {
@@ -721,7 +738,7 @@ export class CombatSystem {
     if (parasol) removeEffect(caster, parasol);
     // The gesture starts now, its effects come at its end (a thrown weapon).
     // A reactive technique spends the block that opened it.
-    if (ability.reactive) caster.lastBlockAt = -Infinity;
+    if (ability.reactive) this.closeBlock(caster);
     if (ability.release) {
       // Lost if, when the weapon leaves, the caster cannot throw it (controlled, disarmed) or the target cannot be
       // hit (scattered into bats, out of sight). The range is not checked again: the throw was aimed at the start.
@@ -1346,8 +1363,12 @@ export class CombatSystem {
         break;
       }
       case "disarm": {
+        if (target.has("immuneDisarm")) {
+          this.emit({ kind: "immune", sourceId: caster.id, targetId: target.id, abilityId: ability.id, detail: "disarmed" });
+          break;
+        }
         // value: how far the weapons fly, for the clients that draw them.
-        addEffect(target, "disarmed", effect.duration, caster.id, { value: effect.distance });
+        addEffect(target, "disarmed", this.wornDuration(target, "disarm", effect.duration, target.getEffect("disarmed")?.remaining, caster.id), caster.id, { value: effect.distance });
         // Where the weapons can lie: an obstacle on their way stops them.
         const drop = ARENA.move(target.state, disarmDrop(caster.state, target.state, effect), PLAYER_RADIUS);
         target.droppedWeapons = { x: drop.x, z: drop.z, pickupRadius: effect.pickupRadius };
@@ -1505,7 +1526,7 @@ export class CombatSystem {
       return "absorbed";
     }
     if (free && target.classDef.passives.includes("shieldBlock") && this.random() < SHIELD_BLOCK_CHANCE) {
-      target.lastBlockAt = this.time;
+      this.noteBlock(target);
       this.emit({ kind: "blocked", ...base, detail: target.id });
       return "blocked";
     }
@@ -1513,7 +1534,7 @@ export class CombatSystem {
     for (const protector of this.players.values()) {
       if (protector === target || !protector.has("guardCone") || !protector.alive || protector.incapacitated || this.areEnemies(protector, target)) continue;
       if (!inGuardCone(protector.state, GUARD_CONE, target.state)) continue;
-      protector.lastBlockAt = this.time;
+      this.noteBlock(protector);
       this.emit({ kind: "blocked", ...base, detail: protector.id });
       return "blocked";
     }
@@ -1547,6 +1568,22 @@ export class CombatSystem {
     this.emit({ kind: "heal", sourceId: source.id, targetId: target.id, abilityId, amount: healed });
   }
 
+  // How long a control holds, after those of its kind the target has just had; counts it, and makes the target immune
+  // after the last step. A shorter one never cuts short the one in place (remaining), but its grip is fresh: a root that
+  // was fading stops again.
+  private wornDuration(target: PlayerRuntime, control: RepeatedControl, duration: number, remaining = 0, sourceId: string): number {
+    const past = target.controls[control];
+    const count = past && this.time < past.until ? past.count : 0;
+    const held = Math.max(duration / 2 ** count, remaining);
+    const quiet = held + CONTROL_RESPITE;
+    if (count + 1 < CONTROL_STEPS) target.controls[control] = { count: count + 1, until: this.time + quiet };
+    else {
+      delete target.controls[control];
+      addEffect(target, control === "disarm" ? "immuneDisarm" : IMMUNITY_EFFECTS[control], quiet, sourceId);
+    }
+    return held;
+  }
+
   // magic: a control that comes from a spell (Rally Cry protects from it). Each one of a kind holds half as long as the
   // one before, then the target is immune for a while (see CONTROL_STEPS).
   private applyControl(
@@ -1564,17 +1601,7 @@ export class CombatSystem {
       this.emit({ kind: "immune", sourceId: source.id, targetId: target.id, abilityId, detail: cc });
       return;
     }
-    const past = target.controls[cc];
-    const count = past && this.time < past.until ? past.count : 0;
-    // A shorter one never cuts short the one in place, but its grip is fresh: a root that was fading stops again.
-    const held = Math.max(duration / 2 ** count, target.getEffect(cc)?.remaining ?? 0);
-    addEffect(target, cc, held, source.id, { magic: options.magic });
-    const quiet = held + CONTROL_RESPITE;
-    if (count + 1 < CONTROL_STEPS) target.controls[cc] = { count: count + 1, until: this.time + quiet };
-    else {
-      delete target.controls[cc];
-      addEffect(target, immunity, quiet, source.id);
-    }
+    addEffect(target, cc, this.wornDuration(target, cc, duration, target.getEffect(cc)?.remaining, source.id), source.id, { magic: options.magic });
     source.stats.controls++;
     // Un Gardien mez ou stun perd son Rempart.
     const rampart = cc !== "root" ? target.getEffect("rampart") : undefined;
@@ -1607,7 +1634,7 @@ export class CombatSystem {
     player.lastEngagedAt = -Infinity;
     player.lastMeleeHitAt = -Infinity;
     player.lastMeleeAttackerId = null;
-    player.lastBlockAt = -Infinity;
+    this.closeBlock(player);
     this.felled.delete(id);
     this.tickStart.set(id, { x: pos.x, z: pos.z });
   }
@@ -1886,6 +1913,8 @@ export class CombatSystem {
     let blocked = false;
     if (step > 1e-6) {
       let next = stepMovement(state, move.direction, dt, step / (MOVE_SPEED * dt));
+      // (Every other flight goes over the ice walls; the Battering Ram throws into them.)
+      if (move.wallStun > 0 && this.wallLines.length) next = holdBehindWalls(state, next, this.wallLines, PLAYER_RADIUS);
       if (this.confine) next = this.confine(player, next);
       // Progress along the line: sliding along a wall hit at an angle counts as stopped too.
       blocked = (next.x - state.x) * move.direction.x + (next.z - state.z) * move.direction.z < step * FORCED_BLOCKED_SHARE;
@@ -2029,6 +2058,7 @@ export class CombatSystem {
       if (player.state.castAbility) this.endCast(player);
       if (player.charge) this.stopCharge(player);
       this.endForced(player);
+      this.closeBlock(player);
       player.state.song = "";
       // (Effects no longer run out during the pause: the Blade would stay a flock of bats.)
       for (const effect of [...player.effects]) if (effect.kind === "batSwarm" || effect.kind === "parasol") removeEffect(player, effect);

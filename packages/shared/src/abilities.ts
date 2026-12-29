@@ -326,7 +326,7 @@ const list: AbilityDef[] = [
     id: "batteringRam",
     name: "Coup de bélier",
     description:
-      "50 dégâts, projette la cible en l'air 8 m en arrière et interrompt son incantation. Contre un mur ou un pilier : stun 1,5 s.",
+      "50 dégâts, projette la cible en l'air 13 m en arrière et interrompt son incantation. Contre un mur, un pilier ou un Mur de glace : stun 3 s.",
     castTime: 0,
     nature: "physical",
     range: MELEE_RANGE,
@@ -335,7 +335,8 @@ const list: AbilityDef[] = [
     meleeStrike: true,
     effects: [
       { type: "damage", amount: 50 },
-      { type: "knockback", distance: 8, height: 3, airTime: 0.8, wallStun: 1.5 },
+      // 13 m since 2026-12-29 (8 m did not throw far enough), a longer flight to keep it readable.
+      { type: "knockback", distance: 13, height: 3.5, airTime: 1, wallStun: STUN_DURATION },
     ],
   },
   {
@@ -380,17 +381,17 @@ const list: AbilityDef[] = [
     id: "riposte",
     name: "Riposte",
     description:
-      "Après un blocage au bouclier : 120 dégâts et désarme la cible. Ses armes volent 3 m derrière elle : ni coup d'arme ni technique tant qu'elle n'a pas marché dessus, ou pendant 5 s. Technique de mêlée : part aussitôt.",
+      "Après un blocage au bouclier : 120 dégâts et désarme la cible. Ses armes volent 3 m derrière elle : ni coup d'arme ni technique tant qu'elle n'a pas marché dessus, ou pendant 4 s. Technique de mêlée : part aussitôt.",
     castTime: 0,
     nature: "physical",
     range: MELEE_RANGE,
-    cooldown: 5,
+    cooldown: 10,
     target: "enemy",
     melee: true,
     reactive: "block",
     effects: [
       { type: "damage", amount: 120 },
-      { type: "disarm", duration: 5, distance: 3, pickupRadius: 1 },
+      { type: "disarm", duration: 4, distance: 3, pickupRadius: 1 },
     ],
   },
   {
@@ -452,8 +453,9 @@ const list: AbilityDef[] = [
   {
     id: "frostbolt",
     name: "Trait de givre",
-    description: "Projectile de givre : 150 dégâts, et ralentit la cible de 40 % pendant 4 s.",
-    castTime: 2,
+    description: "Projectile de givre : 150 dégâts à l'arrivée, et ralentit la cible de 40 % pendant 4 s.",
+    castTime: 1,
+    bolt: { release: 0 },
     nature: "magic",
     range: SPELL_RANGE,
     cooldown: 3,
@@ -538,7 +540,7 @@ const list: AbilityDef[] = [
     id: "iceWall",
     name: "Mur de glace",
     description:
-      "Instantané : le bâton frappe le sol et un mur de glace de 10 m se dresse en travers, là où l’on vise (à 10 m au plus), pendant 10 s. Personne ne le traverse en marchant ni en chargeant ; on le franchit en sautant, projeté, téléporté ou dispersé en chauves-souris. Dressé devant une Charge en cours, il ralentit aussi le chargeur 2 s.",
+      "Instantané : le bâton frappe le sol et un mur de glace de 10 m se dresse en travers, là où l’on vise (à 10 m au plus), pendant 10 s. Personne ne le traverse en marchant ni en chargeant ; on le franchit en sautant, projeté (sauf d’un Coup de bélier), téléporté ou dispersé en chauves-souris. Dressé devant une Charge en cours, il ralentit aussi le chargeur 2 s.",
     timely: { against: "charge", snare: 2 },
     castTime: 0,
     nature: "magic",
@@ -650,13 +652,13 @@ const list: AbilityDef[] = [
     id: "renew",
     name: "Renouveau",
     description:
-      "Rend 500 points de vie en 10 s à un allié, un tic par seconde. Relancé, il repart de zéro ; ceux de plusieurs Prêtres se cumulent.",
-    castTime: 2,
+      "Instantané : rend 400 points de vie en 6 s à un allié. Relancé, il repart de zéro ; ceux de plusieurs Prêtres se cumulent.",
+    castTime: 0,
     nature: "magic",
     range: SPELL_RANGE,
-    cooldown: 4,
+    cooldown: 8,
     target: "ally",
-    effects: [{ type: "hot", amount: 500, duration: 10 }],
+    effects: [{ type: "hot", amount: 400, duration: 6 }],
   },
   {
     id: "divineIntervention",
@@ -690,13 +692,13 @@ const list: AbilityDef[] = [
   {
     id: "divineShield",
     name: "Bouclier divin",
-    description: "Pose sur un allié un bouclier qui absorbe 500 points de dégâts, pendant 10 s au plus.",
+    description: "Pose sur un allié un bouclier qui absorbe 350 points de dégâts, pendant 6 s au plus.",
     castTime: 0,
     nature: "magic",
     range: SPELL_RANGE,
-    cooldown: 20,
+    cooldown: 15,
     target: "ally",
-    effects: [{ type: "absorb", amount: 500, duration: 10 }],
+    effects: [{ type: "absorb", amount: 350, duration: 6 }],
   },
   {
     id: "lightPillar",
@@ -728,11 +730,11 @@ const list: AbilityDef[] = [
   {
     id: "faithCall",
     name: "Appel de la foi",
-    description: "Attire un allié jusqu'au Prêtre, en cloche : il atterrit à 2 m de lui.",
-    castTime: 1.2,
+    description: "Instantané : attire un allié jusqu'au Prêtre, en cloche : il atterrit à 2 m de lui.",
+    castTime: 0,
     nature: "magic",
     range: 20,
-    cooldown: 30,
+    cooldown: 15,
     target: "otherAlly",
     effects: [{ type: "rescue", stop: 2, height: 2.5, airTime: 0.7 }],
   },

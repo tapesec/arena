@@ -1165,7 +1165,8 @@ export class CharacterAssets {
       restRotations: rest,
       setStowed: (stowed) => {
         for (const item of stowable) {
-          if (item.node.isDisposed()) continue;
+          // (Without a parent, it was knocked out of the hand: DisarmFx has it until it is back.)
+          if (item.node.isDisposed() || !item.node.parent) continue;
           if (stowed) stowItem(item, stowSpine!, frame!);
           // Its matrices are only right a frame after it is back in the hand.
           else if (item.stowed) unstowItem(item);

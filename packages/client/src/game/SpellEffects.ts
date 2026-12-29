@@ -191,7 +191,7 @@ export class SpellEffects {
     const spells = campPalettes({ ...BOLT_COLORS, ...FIREBALL_PALETTES }, CAMP_EDGES, BOLT_LOOKS);
     this.bolts = new BoltFx(scene, { ...spells.colors, acier: STEEL, venin: VENOM, [BLOOD_PALETTE]: BLOOD, [SUN_PALETTE]: SUN, ...guardPalettes }, { ...spells.looks, [BLOOD_PALETTE]: { pale: 0.35 } });
     this.fxMarks = new FxMarks(scene);
-    this.holy = new HolyFx(this.bolts, this.fxMarks);
+    this.holy = new HolyFx(scene, this.bolts, this.fxMarks);
     this.fireball = new FireballFx(scene, this.bolts, this.fxMarks);
     this.frostNova = new FrostNovaFx(scene, this.bolts, this.fxMarks, heightAt);
     this.melee = new MeleeFx(scene, this.bolts, this.fxMarks);
@@ -204,7 +204,7 @@ export class SpellEffects {
     );
     this.blood = new BloodFx(scene, this.bolts, heightAt, CAMP_EDGES);
     this.dawn = new DawnFx(scene, this.bolts, heightAt);
-    this.disarms = new DisarmFx(heightAt);
+    this.disarms = new DisarmFx(scene, this.fxMarks, heightAt);
     this.particles.ground = heightAt;
     this.particles.prewarm(P.RECIPES);
     this.marks = new GroundMarks(scene, heightAt);
@@ -227,7 +227,8 @@ export class SpellEffects {
     caster: TransformNode | undefined,
     target: TransformNode | undefined,
     tuned = tunedMoments(abilityId),
-    mark: { enemyZone: boolean; enemyHit: boolean } = { enemyZone: false, enemyHit: false },
+    // zoneAt: where the server has the zone, when it stays there and bursts later.
+    mark: { enemyZone: boolean; enemyHit: boolean; zoneAt?: { x: number; z: number } } = { enemyZone: false, enemyHit: false },
     // The caster's character, for an ability that throws its own weapon.
     casterCharacter: CharacterInstance | null = null,
     // Whether the caster still stands (alive, not stunned): a nova whose caster fell before its release never goes off.
@@ -243,7 +244,11 @@ export class SpellEffects {
       if (mark.enemyHit && !anchor.isDisposed()) this.spawnEnemyRing(Vector3.Zero(), ENEMY_HIT_RADIUS, anchor);
     };
     const markZone = (center: Vector3) => {
-      if (mark.enemyZone && areaRadius) this.spawnEnemyRing(center, areaRadius);
+      if (!mark.enemyZone || !areaRadius) return;
+      // (A zone that bursts later stays marked until then: the Pillar of Light.)
+      const eruption = getAbility(abilityId)?.effects.find((e) => e.type === "eruption");
+      const at = eruption && mark.zoneAt ? new Vector3(mark.zoneAt.x, terrainHeight(mark.zoneAt.x, mark.zoneAt.z), mark.zoneAt.z) : center;
+      this.spawnEnemyRing(at, areaRadius, undefined, eruption?.type === "eruption" ? eruption.delay : undefined);
     };
     // Impact et zone réglés sur la page de réglage : ils remplacent ceux du code (voir TargetVisuals).
     const ownImpact = tuned.impact;
@@ -295,7 +300,7 @@ export class SpellEffects {
     if (areaRadius && !HOLY_SPELLS.has(abilityId) && !FROST_NOVA_SPELLS.has(abilityId)) this.zone(fx, zoneRecipes, tunedZoneFx, center.getAbsolutePosition(), areaRadius);
     markZone(center.getAbsolutePosition());
     if (target && target !== caster) markHit(target);
-    // The Priest's Smite, Light Step and Holy Shockwave are drawn by HolyFx, lights included.
+    // The Priest's Smite, Light Step, Holy Shockwave, Divine Shield and Pillar of Light are drawn by HolyFx, lights included.
     if (HOLY_SPELLS.has(abilityId)) return;
     // The blows of the Guardian and of the Blade are drawn by MeleeFx, the Guard by GuardFx, the Blades' own spells by BloodFx and DawnFx, lights included.
     if (MELEE_SPELLS.has(abilityId) || GUARD_SPELLS.has(abilityId) || BLOOD_SPELLS.has(abilityId) || DAWN_SPELLS.has(abilityId)) return;
@@ -541,9 +546,9 @@ export class SpellEffects {
     this.guard.dispose();
     this.blood.dispose();
     this.dawn.dispose();
+    this.disarms.clear();
     this.fxMarks.dispose();
     this.bolts.dispose();
-    this.disarms.clear();
     this.thrownWeapons.clear();
     this.statuses.dispose();
     this.targets.dispose();
@@ -654,7 +659,7 @@ export class SpellEffects {
 
   // Anneau rouge au sol (bord d'une zone ennemie, ou pieds d'un allié touché) qui s'estompe.
   // parent : l'ancre que l'anneau suit (center est alors relatif à elle).
-  private spawnEnemyRing(center: Vector3, radius: number, parent?: TransformNode) {
+  private spawnEnemyRing(center: Vector3, radius: number, parent?: TransformNode, duration = ENEMY_RING_DURATION) {
     const tessellation = radius > 3 ? 48 : 24;
     const mesh = CreateTorus("enemyRing", { diameter: radius * 2, thickness: ENEMY_RING_THICKNESS, tessellation }, this.scene);
     const material = this.glowMaterial(ENEMY_MARK_COLOR, 0.95);
@@ -665,7 +670,7 @@ export class SpellEffects {
     this.effects.push({
       mesh,
       age: 0,
-      duration: ENEMY_RING_DURATION,
+      duration,
       animate: (progress) => {
         material.alpha = 0.95 * (1 - progress * progress);
       },

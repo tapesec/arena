@@ -448,14 +448,14 @@
           "animation": "Mixamo_Casting_Spell",
           "start": 3.5,
           "end": 5.68,
-          "rate": 1.09
+          "rate": 2.18
         }
       ],
       "effects": [
         {
           "recipe": "frostCharge",
-          "start": 0.29,
-          "end": 1.911,
+          "start": 0.145,
+          "end": 0.955,
           "anchor": "hands",
           "offset": [
             0.28,
@@ -464,7 +464,7 @@
           ],
           "keys": [
             {
-              "time": 1.284,
+              "time": 0.642,
               "anchor": "hands",
               "offset": [
                 0.28,
@@ -473,7 +473,7 @@
               ]
             },
             {
-              "time": 1.911,
+              "time": 0.955,
               "anchor": "hands",
               "offset": [
                 0.28,
@@ -2803,17 +2803,6 @@
       ],
       "effects": [
         {
-          "recipe": "rallyHalo",
-          "start": 0,
-          "end": 0.8,
-          "anchor": "hands",
-          "offset": [
-            0,
-            0,
-            0
-          ]
-        },
-        {
           "type": "sound",
           "recipe": "Healing_Spell_impact_8",
           "start": 0,
@@ -2829,19 +2818,6 @@
       ],
       "impact": {
         "effects": [
-          {
-            "type": "object",
-            "recipe": "pulseSphere",
-            "start": 0,
-            "end": 0.8,
-            "anchor": "feet",
-            "offset": [
-              0,
-              1.1,
-              0
-            ],
-            "tint": "#FFE066"
-          },
           {
             "type": "sound",
             "recipe": "jeu:Healing_Full",
@@ -2863,12 +2839,6 @@
     "faithCall": {
       "clips": [
         {
-          "animation": "KI_MagicAttackCall1H01_L_Load",
-          "start": 0,
-          "end": 0.583,
-          "rate": 1
-        },
-        {
           "animation": "KI_MagicAttackCall1H01_L_Cast",
           "start": 0,
           "end": 0.65,
@@ -2889,23 +2859,7 @@
           ],
           "rate": 1.3
         }
-      ],
-      "impact": {
-        "effects": [
-          {
-            "type": "object",
-            "recipe": "lightBeam",
-            "start": 0,
-            "end": 1.4,
-            "anchor": "feet",
-            "offset": [
-              0,
-              0,
-              0
-            ]
-          }
-        ]
-      }
+      ]
     },
     "groupHeal": {
       "clips": [
@@ -3199,17 +3153,6 @@
       ],
       "effects": [
         {
-          "recipe": "holyTrail",
-          "start": 0,
-          "end": 1.2,
-          "anchor": "hands",
-          "offset": [
-            0,
-            0,
-            0.61
-          ]
-        },
-        {
           "type": "sound",
           "recipe": "Arcane_Wind_Chimes",
           "start": 0,
@@ -3221,63 +3164,6 @@
             0
           ],
           "rate": 1.4
-        }
-      ],
-      "projectile": {
-        "enabled": false,
-        "path": "straight",
-        "height": 1.5,
-        "turns": 2,
-        "speed": "constant",
-        "from": "feet",
-        "fromOffset": [
-          0,
-          1.1,
-          0
-        ],
-        "to": "chest",
-        "align": false,
-        "effects": []
-      },
-      "impact": {
-        "effects": []
-      },
-      "zone": [
-        {
-          "type": "object",
-          "recipe": "lightBeam",
-          "start": 1.2,
-          "end": 2.6,
-          "anchor": "feet",
-          "offset": [
-            0,
-            0,
-            0
-          ],
-          "scale": 1.5
-        },
-        {
-          "recipe": "rallyWave",
-          "start": 1.2,
-          "end": 2.2,
-          "anchor": "feet",
-          "offset": [
-            0,
-            0,
-            0
-          ],
-          "fitZone": true
-        },
-        {
-          "recipe": "critSparks",
-          "start": 1.2,
-          "end": 1.8,
-          "anchor": "feet",
-          "offset": [
-            0,
-            1.1,
-            0
-          ]
         }
       ]
     },
@@ -3319,14 +3205,14 @@
           "animation": "Mixamo_Cast_1H",
           "start": 0,
           "end": 1.093,
-          "rate": 0.51
+          "rate": 1.4
         }
       ],
       "effects": [
         {
           "recipe": "rallyHalo1",
-          "start": 0.585,
-          "end": 1.89,
+          "start": 0.1,
+          "end": 0.75,
           "anchor": "hands",
           "offset": [
             0.22,
@@ -3335,7 +3221,7 @@
           ],
           "keys": [
             {
-              "time": 0.585,
+              "time": 0.1,
               "anchor": "hands",
               "offset": [
                 0.22,
@@ -3344,7 +3230,7 @@
               ]
             },
             {
-              "time": 1.611,
+              "time": 0.6,
               "anchor": "hands",
               "offset": [
                 0.22,

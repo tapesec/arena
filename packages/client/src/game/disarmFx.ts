@@ -1,10 +1,14 @@
 import { Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import type { Scene } from "@babylonjs/core/scene";
 import type { CharacterInstance } from "./characterAssets";
+import { DisarmMark } from "./disarmMark";
+import type { FxMarks } from "./fxMarks";
 
 // Disarm (the Guardian's Riposte): what the target holds in its hands is knocked out of them, spins through the air
 // and lands a few meters behind it. The weapons lie there until they come back: flown back to the hands when the
-// disarm ends, or as soon as the target has walked onto them (recover).
+// disarm ends, or as soon as the target has walked onto them (recover). While they lie there, a mark tells their owner to
+// pick them up (disarmMark.ts); the others only see the sign above the head (statusFx.ts).
 
 // Bones whose items are knocked away: what is carried on the back or at the belt stays.
 const HAND_BONES = new Set(["hand_r", "hand_l"]);
@@ -42,17 +46,26 @@ interface Disarm {
   // Seconds on the ground before the weapons fly back; Infinity until recover is called.
   hold: number;
   returning: number | null;
+  // Where they lie, the share of the disarm still to go, and the mark over them once they have landed.
+  spot: Vector3;
+  left: (() => number) | null;
+  mark: DisarmMark | null;
 }
 
 export class DisarmFx {
   private disarms: Disarm[] = [];
 
   // heightAt: ground height (the arena's terrain in game, the flat floor of the tuning page).
-  constructor(private heightAt: (x: number, z: number) => number) {}
+  constructor(
+    private scene: Scene,
+    private marks: FxMarks,
+    private heightAt: (x: number, z: number) => number,
+  ) {}
 
   // Knocks the hand-held weapons of a character away, distance meters along direction (a flat unit vector, away from
   // the attacker). They come back by themselves after hold seconds (flight included), or earlier with recover.
-  knockAway(character: CharacterInstance, direction: { x: number; z: number }, distance: number, hold: number) {
+  // left: the share of the disarm still to go, for the mark over them (null: no mark, they are not the player's own).
+  knockAway(character: CharacterInstance, direction: { x: number; z: number }, distance: number, hold: number, left: (() => number) | null = null) {
     this.restore(character);
     const held = character.weapons.filter((node) => !node.isDisposed() && HAND_BONES.has((node.parent as TransformNode | null)?.name ?? ""));
     if (!held.length) return;
@@ -78,7 +91,9 @@ export class DisarmFx {
         back: null,
       };
     });
-    this.disarms.push({ character, weapons, age: 0, hold: Math.max(THROW_TIME, hold), returning: null });
+    const [x, z] = [center.x + direction.x * distance, center.z + direction.z * distance];
+    const spot = new Vector3(x, this.heightAt(x, z), z);
+    this.disarms.push({ character, weapons, age: 0, hold: Math.max(THROW_TIME, hold), returning: null, spot, left, mark: null });
   }
 
   // The character has its weapons back now (it walked onto them): they fly back to its hands.
@@ -92,6 +107,7 @@ export class DisarmFx {
       // The character left (disconnected, out of sight) while disarmed: nothing to give back.
       if (disarm.character.root.isDisposed()) {
         this.disarms = this.disarms.filter((d) => d !== disarm);
+        disarm.mark?.dispose();
         continue;
       }
       disarm.age += dt;
@@ -104,6 +120,13 @@ export class DisarmFx {
         }
       }
       for (const weapon of disarm.weapons) this.place(weapon, disarm);
+      if (disarm.returning !== null) {
+        disarm.mark?.dispose();
+        disarm.mark = null;
+      } else if (disarm.left && disarm.age >= THROW_TIME) {
+        disarm.mark ??= new DisarmMark(this.scene, this.marks, disarm.spot);
+        disarm.mark.update(dt, disarm.left(), disarm.weapons);
+      }
     }
   }
 
@@ -112,6 +135,7 @@ export class DisarmFx {
     const disarm = this.disarms.find((d) => d.character === character);
     if (!disarm) return;
     this.disarms = this.disarms.filter((d) => d !== disarm);
+    disarm.mark?.dispose();
     for (const weapon of disarm.weapons) {
       if (weapon.node.isDisposed() || weapon.hand.isDisposed()) continue;
       weapon.node.parent = weapon.hand;

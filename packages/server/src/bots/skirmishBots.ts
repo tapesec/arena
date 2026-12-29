@@ -5,7 +5,7 @@
 // rather than save (offense). Each note exists only if the ability behind it is on the bot's bar: a Guardian without
 // Protective Leap cannot save an ally from afar and leans to the attack, a Priest without Light Step stands further
 // back. Levels (see SkirmishBotLevel): the opponents play at the skill of the players they face (skirmishBotLevel).
-import { GLINTS_MAX, MELEE_RANGE, PLAYER_RADIUS, PUNISH_WINDOW, boltTime, chargeRun, distance, drinkBleedsOf, getAbility, guardZoneOf, hasLineOfSight, iceWallLine, iceWallOf, spendGlintsOf, spellRange, wallBlocks, type Position } from "@arena/shared";
+import { ARENA, GLINTS_MAX, MELEE_RANGE, PLAYER_RADIUS, PUNISH_WINDOW, REACTIVE_WINDOW, boltTime, chargeRun, distance, drinkBleedsOf, getAbility, guardZoneOf, hasLineOfSight, iceWallLine, iceWallOf, spendGlintsOf, spellRange, wallBlocks, type Position } from "@arena/shared";
 import { CHARGE_STOP_DISTANCE, type CombatSystem } from "../CombatSystem";
 import type { PlayerRuntime } from "../PlayerRuntime";
 import { BotBrain, HUMAN_ERRORS, WRONG_TARGET_MAX, isMelee } from "./BotBrain";
@@ -73,6 +73,14 @@ const SHOCKWAVE_RADIUS = getAbility("holyShockwave")?.radius ?? 5;
 // (seconds).
 const GUARD_RADIUS = guardZoneOf(getAbility("guard"))?.radius ?? 8;
 const STRUCK_FOR = 1.5;
+// Guardian: how far the Battering Ram throws (meters); stopped this much shorter, the target hits something.
+const RAM_THROW = getAbility("batteringRam")?.effects.find((e) => e.type === "knockback")?.distance ?? 8;
+const RAM_SHORT = 1;
+// Priest: Call of Faith is worth it on an ally at least this far (meters), struck by an enemy this close to them.
+const CALL_MIN = 7;
+const CALL_THREAT = 6;
+// ... and with this share of life left at most.
+const CALL_LIFE = 0.6;
 // Priest: an ally dying in less than this (seconds) is the one to heal first; one dying later can wait for Smite's
 // fervour (the next heal then needs no cast).
 const HEAL_URGENT = 5;
@@ -363,6 +371,7 @@ export abstract class SkirmishBot extends BotBrain {
 
   // A caster shoots it down with its auto-attack (a bolt kills it): the target changes, the bolt goes at the next
   // swing; closer when it is out of reach or out of sight.
+  // (A composed bar without its usual spell shoots at the team's target the same way.)
   protected shoot(imp: PlayerRuntime): boolean {
     const reach = (this.self.classDef.autoAttack.range ?? MELEE_RANGE) - 1;
     if (this.distanceTo(imp) > reach || !hasLineOfSight(this.self.state, imp.state)) {
@@ -373,6 +382,31 @@ export abstract class SkirmishBot extends BotBrain {
     this.combat.faceTarget(this.self.id);
     if (!this.self.state.attacking) this.combat.toggleAttack(this.self.id);
     return true;
+  }
+
+  // Disarmed: the weapons lie a few steps away, walking onto them ends it. A clumsy bot may not think of it.
+  protected weaponsToPick(): Position | undefined {
+    const drop = this.self.droppedWeapons;
+    if (!drop || !this.self.has("disarmed") || this.self.immobilized) return undefined;
+    // (Fallen out of the zone: it would step back and forth at its edge.)
+    if (this.shrinkRadius > 0 && Math.hypot(drop.x, drop.z) > this.shrinkRadius - SHRINK_MARGIN) return undefined;
+    return this.seizes("disarmed", this.self, drop.x) ? drop : undefined;
+  }
+
+  // A spell on an enemy, coming closer when it is out of reach or out of sight (stopping at reach would stand still
+  // behind the pillar).
+  protected cast(abilityId: string, enemy: PlayerRuntime): boolean {
+    if (!this.has(abilityId)) return false;
+    const reach = Math.min(spellRange(getAbility(abilityId)!, this.self.has("nearSight")), 28) - 1;
+    if (this.distanceTo(enemy) > reach) {
+      this.moveTo(enemy.state, reach - 2);
+      return true;
+    }
+    if (!hasLineOfSight(this.self.state, enemy.state)) {
+      this.moveTo(enemy.state, 1);
+      return true;
+    }
+    return this.tryUse(abilityId, enemy);
   }
 
   // No enemy to strike in sight: towards the team's target, else the nearest enemy, else the centre.
@@ -407,9 +441,22 @@ class SkirmishGardien extends SkirmishBot {
     const struck = this.canGuard() ? this.otherAllies().filter((a) => this.combat.now - a.lastMeleeHitAt < STRUCK_FOR && this.distanceTo(a) <= GUARD_RADIUS) : [];
     // An enemy elemental at hand: one blow and it is gone.
     const pest = this.elemental(ELEMENTAL_WALK);
+    const weapons = this.weaponsToPick();
+    // Riposte, open for a few seconds after a block: on whoever is at hand, rather one who fights with a weapon.
+    const open = this.has("riposte") && this.isReady("riposte") && this.combat.now - this.self.lastBlockAt <= REACTIVE_WINDOW;
+    const atHand = open ? this.foes().filter((e) => this.distanceTo(e) <= MELEE_RANGE && !e.has("meleeImmune")) : [];
+    const armed = this.nearest(atHand.filter((e) => isMelee(e) && !e.has("disarmed") && !e.has("immuneDisarm")));
+    const riposte = armed ?? this.nearest(atHand);
+    // Battering Ram: into an obstacle (it stuns), or away from the ally it is killing.
+    const cornered = this.canRam() ? this.nearest(this.foes().filter((e) => this.distanceTo(e) <= MELEE_RANGE + 1 && !e.has("stun") && !e.has("immuneStun") && this.hitsObstacle(e))) : undefined;
     this.choose(
       [
         this.outsideZone() && { name: "rentre dans la zone", score: 95, urgent: true, act: () => this.backInside() },
+        weapons && { name: "ramasse ses armes", score: 92, urgent: true, act: () => (this.moveTo(weapons, 0.3), true) },
+        // (Above the plain attack at its highest, 85: both come with the same steps.)
+        riposte && { name: "riposte", score: armed ? 90 : 87, urgent: true, act: () => this.tryUse("riposte", riposte) },
+        cornered && { name: "projette contre un obstacle", score: 88, act: () => this.ram(cornered) },
+        attacker && saving && this.canRam() && !attacker.has("stun") && this.throwsAway(attacker, saving.ally) && { name: "projette qui tue un allié", score: 46 + 42 * care, act: () => this.ram(attacker) },
         pest && { name: "écrase un élémentaire", score: 52 + 20 * pest.threat, act: () => {
             this.meleeAttack(pest.imp);
             return true;
@@ -476,6 +523,35 @@ class SkirmishGardien extends SkirmishBot {
     return this.has("shieldBash") && this.isReady("shieldBash") && !enemy.has("stun") && !enemy.has("immuneStun");
   }
 
+  private canRam(): boolean {
+    return this.has("batteringRam") && this.isReady("batteringRam");
+  }
+
+  // Where the Ram would throw the enemy from where the Guardian stands, with nothing in the way.
+  private thrownTo({ state: from }: PlayerRuntime): Position {
+    const share = RAM_THROW / (distance(this.self.state, from) || 1);
+    return { x: from.x + (from.x - this.self.state.x) * share, z: from.z + (from.z - this.self.state.z) * share };
+  }
+
+  // The throw takes the enemy clearly farther from this ally (not over them, nor onto them).
+  private throwsAway(enemy: PlayerRuntime, ally: PlayerRuntime): boolean {
+    return distance(this.thrownTo(enemy), ally.state) > distance(enemy.state, ally.state) + RAM_THROW * 0.7;
+  }
+
+  // Thrown from where the Guardian stands, the enemy would hit a wall, a pillar or an ice wall.
+  private hitsObstacle(enemy: PlayerRuntime): boolean {
+    const from = enemy.state;
+    const to = this.thrownTo(enemy);
+    return distance(from, ARENA.move(from, to, PLAYER_RADIUS)) < RAM_THROW - RAM_SHORT || this.combat.walls.some((wall) => wallBlocks(from, to, wall, PLAYER_RADIUS));
+  }
+
+  // Into contact, then Battering Ram.
+  private ram(enemy: PlayerRuntime): boolean {
+    this.meleeAttack(enemy);
+    if (this.distanceTo(enemy) <= MELEE_RANGE) this.tryUse("batteringRam", enemy);
+    return true;
+  }
+
   // Into contact, then Shield Bash.
   private bash(enemy: PlayerRuntime): boolean {
     this.meleeAttack(enemy);
@@ -521,9 +597,22 @@ class SkirmishPretre extends SkirmishBot {
     const caster = shockwave && enemies.some((e) => e.state.castAbility !== "" && this.distanceTo(e) <= waveReach);
     // An enemy elemental after the team: shot down with the auto-attack (heals pass first when they press).
     const pest = this.elemental(ELEMENTAL_SHOT);
+    // The instant ones of a composed bar: kept off an ally who already has it.
+    const renewable = (a: PlayerRuntime) => this.has("renew") && this.isReady("renew") && !a.effects.some((e) => e.kind === "renew" && e.sourceId === self.id);
+    const shield = danger && this.has("divineShield") && this.isReady("divineShield") && !danger.ally.has("divineShield");
+    // Hauled out of the fight: an ally close to death far from the Priest, who has no enemy at hand.
+    const called =
+      danger && danger.ally !== self && this.has("faithCall") && this.isReady("faithCall") && threats.length === 0 && this.hpRatio(danger.ally) <= CALL_LIFE && this.distanceTo(danger.ally) >= CALL_MIN && enemies.some((e) => distance(e.state, danger.ally.state) <= CALL_THREAT)
+        ? danger.ally
+        : undefined;
     this.choose(
       [
         this.outsideZone() && { name: "rentre dans la zone", score: 95, urgent: true, act: () => this.backInside() },
+        shield && { name: "protège l'allié en danger d'un Bouclier", score: 62 + 40 * danger.urgency, urgent: true, act: () => this.help("divineShield", danger.ally) },
+        called && { name: "appelle l'allié en danger", score: 48 + 45 * danger!.urgency, act: () => this.help("faithCall", called) },
+        danger && renewable(danger.ally) && { name: "renouveau sur l'allié en danger", score: 57 + 40 * danger.urgency, act: () => this.help("renew", danger.ally) },
+        hurt && renewable(hurt) && { name: "renouveau sur un blessé", score: 34 + 40 * (1 - this.hpRatio(hurt)), act: () => this.help("renew", hurt) },
+        target && this.has("lightPillar") && this.isReady("lightPillar") && { name: "colonne sur la cible commune", score: 26 + 40 * offense + (target.immobilized ? 15 : 0), act: () => this.cast("lightPillar", target) },
         // Pushed away rather than fled: the Priest keeps its place, Light Step kept for when the wave is spent.
         pressed && { name: "repousse la mêlée d'une Onde", score: 90, urgent: true, act: () => this.tryUse("holyShockwave") },
         caster && { name: "interrompt d'une Onde", score: 80, urgent: true, act: () => this.tryUse("holyShockwave") },
@@ -534,13 +623,15 @@ class SkirmishPretre extends SkirmishBot {
         // Priest steps away otherwise.
         threats.length > 0 && { name: "fuit la mêlée", score: 60 + 20 * (1 - this.hpRatio(self)), urgent: true, act: () => this.flee(threats) },
         // The ally who will die first, before anything else when it is close.
-        danger && { name: "soigne l'allié en danger", score: 55 + 40 * danger.urgency, urgent: deathTime < HEAL_URGENT * (1 - 0.7 * this.level.misjudge), act: () => this.heal(danger.ally) },
-        hurt && { name: "soigne un blessé", score: 30 + 40 * (1 - this.hpRatio(hurt)), act: () => this.heal(hurt) },
+        danger && { name: "soigne l'allié en danger", score: 55 + 40 * danger.urgency, urgent: deathTime < HEAL_URGENT * (1 - 0.7 * this.level.misjudge), act: () => this.help("heal", danger.ally) },
+        hurt && { name: "soigne un blessé", score: 30 + 40 * (1 - this.hpRatio(hurt)), act: () => this.help("heal", hurt) },
         pest && { name: "abat un élémentaire", score: 45 + 25 * pest.threat, act: () => this.shoot(pest.imp) },
         target && prepares && this.canSmite() && { name: "châtie pour soigner vite", score: 60, act: () => this.smite(target) },
         target && this.canSmite() && { name: "châtie la cible commune", score: 25 + 40 * offense, act: () => this.smite(target) },
         closest && this.distanceTo(closest) < PRIEST_MIN_DISTANCE && { name: "garde ses distances", score: 22, act: () => this.flee([closest]) },
         stray && { name: "rejoint son équipe", score: 20, act: () => this.moveTo(stray.state, 6) },
+        // (With Smite, it already keeps shooting at the enemy it smote.)
+        target && !this.has("smite") && { name: "tire sur la cible commune", score: 15, act: () => (this.combat.setTarget(self.id, target.id), this.keepBehind()) },
         { name: "suit son équipe", score: 10, act: () => this.keepBehind() },
       ],
       urgentOnly,
@@ -567,20 +658,22 @@ class SkirmishPretre extends SkirmishBot {
     return this.has("smite") && this.isReady("smite");
   }
 
-  // Heals an ally, coming closer when it is out of reach or out of sight.
-  private heal(ally: PlayerRuntime): boolean {
-    if (!this.has("heal")) return false;
+  // A spell on an ally, coming closer when it is out of reach or out of sight.
+  private help(abilityId: string, ally: PlayerRuntime): boolean {
+    const ability = getAbility(abilityId);
+    if (!ability || !this.has(abilityId)) return false;
     const self = this.self;
-    if (this.distanceTo(ally) > HEAL_REACH) {
-      this.moveTo(ally.state, HEAL_APPROACH);
+    const reach = Math.min(HEAL_REACH, spellRange(ability, false) - 1);
+    if (this.distanceTo(ally) > reach) {
+      this.moveTo(ally.state, Math.min(HEAL_APPROACH, reach - 2));
       return true;
     }
     if (ally !== self && !hasLineOfSight(self.state, ally.state)) {
       this.moveTo(ally.state, 1);
       return true;
     }
-    this.stop();
-    return this.tryUse("heal", ally);
+    if (ability.castTime > 0) this.stop();
+    return this.tryUse(abilityId, ally);
   }
 
   // Smites an enemy, coming closer when it is out of reach or out of sight.
@@ -681,9 +774,11 @@ class SkirmishArcaniste extends SkirmishBot {
         wall && "spot" in wall && { name: "se place pour couper la route d'un Mur", score: wall.score, act: () => this.moveTo(wall.spot, 0.3) },
         pest && { name: "abat un élémentaire", score: 48 + 25 * pest.threat, act: () => this.shoot(pest.imp) },
         canSummon && { name: "lâche ses élémentaires", score: (casters.includes(summoned!) ? 65 : 40) + 25 * offense, act: () => this.cast("fireElementals", summoned!) },
+        target && this.has("frostbolt") && this.isReady("frostbolt") && { name: "trait de givre sur la cible commune", score: (target.has("snare") ? 32 : 43) + 40 * offense, act: () => this.cast("frostbolt", target) },
         target && { name: "boule de feu sur la cible commune", score: 35 + 40 * offense, act: () => this.cast("firebolt", target) },
         closest && this.distanceTo(closest) < ARCANIST_MIN_DISTANCE && { name: "garde ses distances", score: 22, act: () => this.flee([closest]) },
         stray && { name: "rejoint son équipe", score: 20, act: () => this.moveTo(stray.state, 6) },
+        target && !this.has("firebolt") && { name: "tire sur la cible commune", score: 15, act: () => this.shoot(target) },
         { name: "avance", score: 10, act: () => this.advance() },
       ],
       urgentOnly,
@@ -727,21 +822,6 @@ class SkirmishArcaniste extends SkirmishBot {
     const d = Math.hypot(at.x - x, at.z - z);
     return this.tryUse("iceWall", undefined, { angle, at: { x: x + Math.sin(angle) * d, z: z + Math.cos(angle) * d } });
   }
-
-  // A spell on an enemy, coming closer when it is out of reach or out of sight.
-  private cast(abilityId: string, enemy: PlayerRuntime): boolean {
-    if (!this.has(abilityId)) return false;
-    const reach = Math.min(spellRange(getAbility(abilityId)!, this.self.has("nearSight")), 28) - 1;
-    if (this.distanceTo(enemy) > reach) {
-      this.moveTo(enemy.state, reach - 2);
-      return true;
-    }
-    if (!hasLineOfSight(this.self.state, enemy.state)) {
-      this.moveTo(enemy.state, 1);
-      return true;
-    }
-    return this.tryUse(abilityId, enemy);
-  }
 }
 
 // --- Blade (2026-12-24, the Dusk Blade's bar): makes the team's target bleed, then drinks. Lacerate whenever it is
@@ -777,6 +857,7 @@ class SkirmishLame extends SkirmishBot {
   }
 
   protected decide(urgentOnly: boolean) {
+    const weapons = this.weaponsToPick();
     const self = this.self;
     const offense = this.offense;
     const target = this.prey();
@@ -793,6 +874,7 @@ class SkirmishLame extends SkirmishBot {
       return this.choose(
         [
           this.outsideZone() && { name: "rentre dans la zone", score: 95, urgent: true, act: () => this.backInside() },
+          weapons && { name: "ramasse ses armes", score: 92, urgent: true, act: () => (this.moveTo(weapons, 0.3), true) },
           { name: "fuit en nuée", score: 80 * (1 - life / (2 * SWARM_FLEE_HP)), urgent: true, act: () => this.flee(enemies) },
           target && { name: "traverse sa cible en nuée", score: 40, urgent: true, act: () => this.moveTo(target.state, 0.5) },
         ],
@@ -810,6 +892,7 @@ class SkirmishLame extends SkirmishBot {
     this.choose(
       [
         this.outsideZone() && { name: "rentre dans la zone", score: 95, urgent: true, act: () => this.backInside() },
+        weapons && { name: "ramasse ses armes", score: 92, urgent: true, act: () => (this.moveTo(weapons, 0.3), true) },
         swarm && this.seesBlowComing(enemies) && { name: "esquive en nuée", score: 80, urgent: true, act: () => this.tryUse("batSwarm") },
         swarm && losing && { name: "s'échappe en nuée", score: 88, urgent: true, act: () => this.tryUse("batSwarm") },
         bitten && { name: "mord", score: this.biteScore(bitten, life), act: () => this.tryUse("bite", bitten) },
@@ -876,6 +959,7 @@ class SkirmishDawnLame extends SkirmishLame {
   }
 
   protected decide(urgentOnly: boolean) {
+    const weapons = this.weaponsToPick();
     const self = this.self;
     const now = this.combat.now;
     const offense = this.offense;
@@ -893,6 +977,7 @@ class SkirmishDawnLame extends SkirmishLame {
       return this.choose(
         [
           this.outsideZone() && { name: "rentre dans la zone", score: 95, urgent: true, act: () => this.backInside() },
+          weapons && { name: "ramasse ses armes", score: 92, urgent: true, act: () => (this.moveTo(weapons, 0.3), true) },
           { name: "tient ses ombrelles", score: 80, urgent: true, act: () => this.hold(threat?.from ?? target) },
         ],
         urgentOnly,
@@ -910,6 +995,7 @@ class SkirmishDawnLame extends SkirmishLame {
     this.choose(
       [
         this.outsideZone() && { name: "rentre dans la zone", score: 95, urgent: true, act: () => this.backInside() },
+        weapons && { name: "ramasse ses armes", score: 92, urgent: true, act: () => (this.moveTo(weapons, 0.3), true) },
         struck && { name: "frappe d'un coup de soleil", score: this.sunstrokeScore(struck, glints), act: () => this.tryUse("sunstroke", struck) },
         parasol && { name: "ouvre ses ombrelles", score: 58 + 10 * threat.weight + 4 * (GLINTS_MAX - glints) + 15 * (1 - life), urgent: true, act: () => this.open(threat.from) },
         refuge && { name: "s'envole vers un allié", score: 84, urgent: true, act: () => this.useAside("soar", refuge) },

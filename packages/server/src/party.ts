@@ -30,6 +30,8 @@ export interface Member {
   name: string;
   team: number;
   classId: string;
+  // Its composed bar for this class (see shared, writeBar).
+  bar: string;
   // Its connections: session, and the match (room) it belongs to.
   sessions: Map<string, string>;
   // Of its last connection, "" if unknown.
@@ -99,7 +101,7 @@ export class Party {
   enter(token: string, sessionId: string, roomId: string, address = "", now = Date.now()): Member {
     let member = this.members.get(token);
     if (!member) {
-      member = { id: `m${++this.memberCount}`, token, name: "", team: -1, classId: "", sessions: new Map(), address, activeAt: now, keptUntil: 0 };
+      member = { id: `m${++this.memberCount}`, token, name: "", team: -1, classId: "", bar: "", sessions: new Map(), address, activeAt: now, keptUntil: 0 };
       if (this.members.size === 0) this.openedAt = now;
       this.members.set(token, member);
     }

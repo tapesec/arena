@@ -16,7 +16,7 @@ import type { SpellLight } from "./spellLights";
 export const HEALING = "soin";
 const SMITE = "pretre";
 // What each spell sends to the sky (its palette).
-const RAYS: Record<string, string> = { smite: SMITE, heal: HEALING, renew: HEALING, instantHeal: HEALING, groupHeal: HEALING };
+const RAYS: Record<string, string> = { smite: SMITE, lightPillar: SMITE, faithCall: SMITE, heal: HEALING, renew: HEALING, instantHeal: HEALING, groupHeal: HEALING };
 // The heals that fall on the ally they were cast at; the Group Heal falls on each ally it heals.
 const AIMED = new Set(["heal", "renew", "instantHeal"]);
 

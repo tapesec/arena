@@ -19,8 +19,8 @@ const MIGHT = tintOf("#ff9d5a", "#d8451c", [1, 0.5, 0.22]);
 // The colors of each of the Priest's spells (one not listed: HOLY, the class's own light).
 const SPELL_TINTS: Record<string, SpellTint> = {
   heal: HEALING, renew: HEALING, instantHeal: HEALING, groupHeal: HEALING,
-  smite: HOLY, lightPillar: HOLY, holyShockwave: RADIANT, resurrect: RADIANT, divineIntervention: RADIANT,
-  lightStep: SKY, divineShield: SKY, faithCall: SKY,
+  smite: HOLY, lightPillar: HOLY, divineShield: HOLY, faithCall: HOLY, holyShockwave: RADIANT, resurrect: RADIANT, divineIntervention: RADIANT,
+  lightStep: SKY,
   buffHp: LIFE, buffStrength: MIGHT,
 };
 export const spellTint = (abilityId: string): SpellTint => SPELL_TINTS[abilityId] ?? HOLY;

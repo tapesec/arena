@@ -487,6 +487,7 @@ export class Game {
       askSwap: (id) => this.room.send("askSwap", { id: id ?? "" }),
       answerSwap: (id, accept) => this.room.send("answerSwap", { id, accept }),
       setSkill: (skill) => this.room.send("skill", { skill }),
+      setBars: (bars) => this.room.send("bars", { bars }),
       forceStart: () => this.room.send("forceStart"),
       selectTarget: (playerId) => this.setTarget(playerId),
       selectSelf: () => this.setTarget(this.room.sessionId),
@@ -1121,6 +1122,7 @@ export class Game {
         // Seules les zones offensives : un Soin de groupe ou un Cri de ralliement ennemi ne menace personne.
         enemyZone: enemyCaster && !!ability && isOffensive(ability),
         enemyHit: enemyCaster && !!ability && isMagic(ability) && targetPlayer?.state.team === myTeam,
+        zoneAt: targetPlayer && { x: targetPlayer.state.x, z: targetPlayer.state.z },
       };
       this.spellEffects.play(
         event.abilityId,
@@ -1802,7 +1804,7 @@ export class Game {
     this.spellEffects.dawn.update(dt, this.players.values());
     // Les effets d'état réglés d'abord : ils décident si les particules d'état du code sont jouées.
     this.spellEffects.targets.update(dt, this.players, this.team ?? null);
-    this.spellEffects.statuses.update(dt, this.players.values(), this.team ?? null);
+    this.spellEffects.statuses.update(dt, this.players.values(), this.team ?? null, this.room.sessionId);
     // Marques, objets et affichages 2D après les effets qui les déplacent (sinon ils suivent avec une image de retard).
     this.spellEffects.updateScenery(dt);
     // Indicateurs au-dessus des têtes, après les effets réglés (un état réglé a son propre affichage).

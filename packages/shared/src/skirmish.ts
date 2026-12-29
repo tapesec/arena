@@ -19,7 +19,7 @@ export const CAMP_ABILITIES: Partial<Record<ClassId, Partial<Record<number, stri
   lame: { 0: ["thrust", "parasol", "sunstroke", "soar"], 1: ["lacerate", "bite", "batSwarm", "bloodMoon"] },
 };
 
-// The bar of a player who has unlocked nothing yet (choices provisional; three per class since 2026-12-19; Charge back in
+// The bar of a player who has not composed theirs (choices provisional; three per class since 2026-12-19; Charge back in
 // the place of Protective Leap for the Guardian on 2026-12-20, Light Step for the Priest; a fourth on 2026-12-20: Guard
 // for the Guardian, Holy Shockwave for the Priest; the Arcanist on 2026-12-20: Fireball, Ice Wall, Fire Elementals,
 // and Frost Nova made instant).
@@ -28,6 +28,16 @@ export const STARTER_ABILITIES: Partial<Record<ClassId, string[]>> = {
   pretre: ["heal", "smite", "lightStep", "holyShockwave"],
   arcaniste: ["firebolt", "iceWall", "fireElementals", "frostNova"],
 };
+
+// The other abilities a player may put on this bar, on top of the starter ones (decided on 2026-12-29: four free picks,
+// everything open). By class, or by class and camp ("lame-0").
+const MORE_ABILITIES: Record<string, string[]> = {
+  gardien: ["riposte", "batteringRam"],
+  pretre: ["divineShield", "lightPillar", "faithCall", "renew"],
+  arcaniste: ["frostbolt"],
+};
+
+export const BAR_SIZE = 4;
 
 // The class can be played in this camp.
 export function isSkirmishClass(id: string, team: number): id is ClassId {
@@ -45,11 +55,45 @@ export function starterAbilities(classId: ClassId, team: number): string[] {
   return CAMP_ABILITIES[classId]?.[team] ?? STARTER_ABILITIES[classId] ?? CLASSES[classId].abilities;
 }
 
-// The class as it is played in the 3v3 format: its bar reduced to the abilities the player has (the starter ones, until
-// the catalogue to unlock exists). The server only lets a player use what is on this bar.
-export function skirmishClass(classId: ClassId, team: number): ClassDef {
-  return { ...CLASSES[classId], abilities: starterAbilities(classId, team), unlockable: [] };
+// Everything the player can choose from, the starter bar first.
+export function skirmishCatalogue(classId: ClassId, team: number): string[] {
+  return [...starterAbilities(classId, team), ...(MORE_ABILITIES[classId] ?? []), ...(MORE_ABILITIES[`${classId}-${team}`] ?? [])];
 }
+
+// A bar as asked by a player: four different abilities of the catalogue, or null.
+export function validBar(bar: unknown, classId: ClassId, team: number): string[] | null {
+  if (!Array.isArray(bar) || bar.length !== BAR_SIZE || new Set(bar).size !== BAR_SIZE) return null;
+  const catalogue = skirmishCatalogue(classId, team);
+  return bar.every((id) => catalogue.includes(id)) ? (bar as string[]) : null;
+}
+
+// The bars a player composed, one per class and camp (the starter bar where there is none).
+export type SkirmishBars = Record<string, string[]>;
+export const barKey = (classId: string, team: number) => `${classId}-${team}`;
+
+// Sent by a client, or read from its storage: only what is valid today is kept.
+export function cleanBars(raw: unknown): SkirmishBars {
+  const bars: SkirmishBars = {};
+  if (!raw || typeof raw !== "object") return bars;
+  for (const team of [0, 1]) {
+    for (const classId of skirmishClasses(team)) {
+      const key = barKey(classId, team);
+      const bar = validBar((raw as Record<string, unknown>)[key], classId, team);
+      if (bar) bars[key] = [...bar];
+    }
+  }
+  return bars;
+}
+
+// The class as it is played in the 3v3 format: its bar is the one the player composed, or the starter one. The server
+// only lets a player use what is on this bar.
+export function skirmishClass(classId: ClassId, team: number, bar?: readonly string[] | null): ClassDef {
+  return { ...CLASSES[classId], abilities: validBar(bar, classId, team) ?? starterAbilities(classId, team), unlockable: [] };
+}
+
+// The bar in the synchronised state: its abilities in one text ("": the starter bar).
+export const writeBar = (bar: readonly string[] | undefined) => bar?.join(",") ?? "";
+export const readBar = (text: string | undefined) => (text ? text.split(",") : null);
 
 export const SKIRMISH = {
   // Lobby: it lasts at most this long (seconds); a newcomer always gets at least lobbyJoin to choose; the match starts

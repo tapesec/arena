@@ -24,6 +24,7 @@ function self(overrides: Partial<SelfFrame> = {}, effects: EffectKind[] = []): S
     song: "",
     queuedAbility: "",
     comboAbility: "",
+    blockOpen: 0,
     charging: false,
     ...overrides,
   };
@@ -114,4 +115,13 @@ test("sous Near sight, un sort hors de la portée réduite est grisé, comme le 
   // Une technique de mêlée n'est pas concernée.
   const backstab = ability("backstab");
   assert.equal(state(backstab, near, enemy({ inMeleeRange: true, position: "back" })), "ready");
+});
+
+test("the Riposte is greyed until a block opens it, then only its reach holds it back", () => {
+  const foe = enemy({ distance: 2, distanceUp: 2, inMeleeRange: true });
+  const closed = abilityStatus(ability("riposte"), self({ classId: "gardien" }), foe);
+  assert.equal(closed.state, "combo");
+  assert.equal(closed.reason, errorText("needBlock"));
+  assert.equal(state(ability("riposte"), self({ classId: "gardien", blockOpen: 3 }), foe), "ready");
+  assert.equal(state(ability("riposte"), self({ classId: "gardien", blockOpen: 3 }), enemy()), "range");
 });

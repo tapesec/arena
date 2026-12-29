@@ -1,5 +1,6 @@
 // A plate of mother-of-pearl or obsidian in its cut frame, and the hexagon of an ability (see frames.ts).
 import { useId, useLayoutEffect, useMemo, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type ReactNode } from "react";
+import { abilityColor, abilityIcon } from "../../abilityBar";
 import { abilityPicture } from "../../pictures";
 import { IS_TOUCH } from "../../touch";
 import { hexagonFrame, plateFrame, type PlateKind } from "./frames";
@@ -70,12 +71,32 @@ export function Plate({ kind, camp, box, hot = false, className = "", picture, c
   );
 }
 
+// Painted, or a drawing in the colour of its school while it has no picture.
+function AbilityPicture({ id }: { id: string }) {
+  const picture = abilityPicture(id);
+  if (picture) return <span style={{ backgroundImage: `url("${picture}")` }} />;
+  return <span className="lb-hexagon-drawn" style={{ color: abilityColor(id) }} dangerouslySetInnerHTML={{ __html: abilityIcon(id) ?? "" }} />;
+}
+
+// The four abilities of a bar, tiny, under a name.
+export function MiniBar({ bar, label }: { bar: readonly string[]; label: string }) {
+  return (
+    <span className="lb-minibar" role="img" aria-label={label} title={label}>
+      {bar.map((id) => (
+        <span key={id} className="lb-minibar-one">
+          <AbilityPicture id={id} />
+        </span>
+      ))}
+    </span>
+  );
+}
+
 export function Hexagon({ abilityId, camp, hot, size }: { abilityId: string; camp: number; hot: boolean; size: number }) {
   const id = useSvgId();
   const svg = useMemo(() => hexagonFrame({ id, size, hot, camp, k: METAL }), [id, size, hot, camp]);
   return (
     <span className={`lb-hexagon${hot ? " lb-hexagon-hot" : ""}`} style={{ width: size, height: size }} aria-hidden="true">
-      <span style={{ backgroundImage: `url("${abilityPicture(abilityId)}")` }} />
+      <AbilityPicture id={abilityId} />
       <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} dangerouslySetInnerHTML={{ __html: svg }} />
     </span>
   );

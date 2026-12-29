@@ -153,7 +153,7 @@ La salle `arena3v3`, à compte à rebours, n'est plus proposée par le jeu : ell
   bots. S'il part, le plus ancien prend sa suite ; s'il
   est seulement absent de la salle d'attente, le plus ancien présent décide en attendant.
 - **Tableau des équipes** (maquette B, choisie le 2026-12-28), en haut de la salle d'attente : les deux camps côte à côte, les victoires
-  de chacun au milieu. Chez les alliés, pseudo, classe et état ; en face, pseudo et état seulement, jamais la classe. Code :
+  de chacun au milieu. Chez les alliés, pseudo, personnage et ses quatre compétences en petites icônes (couronne pour l'hôte, coche pour qui est prêt) ; en face, pseudo et état seulement, jamais la classe ni les compétences. Code :
   `hud/lobby/PartyTable.tsx`.
 - **Inviter** : un seul bouton pour tout le salon, visible tant qu'il reste une place, dans l'un ou l'autre camp.
 - **Changer de camp**, c'est cliquer en face : une place libre se prend aussitôt (« Rejoindre ») ; si le camp est complet, on propose à
@@ -231,8 +231,8 @@ La salle `arena3v3`, à compte à rebours, n'est plus proposée par le jeu : ell
 
 Quatre classes jouables dans les deux camps du 3v3 : **Gardien, Prêtre, Arcaniste** et **Lame** (au Crépuscule le
 2026-12-24, à l'Aube le 2026-12-25 ; ses compétences changent avec le camp, voir plus bas). Chacune a **quatre compétences**, plus son attaque de
-base (2026-12-19 à trois, deux au premier jet ; la quatrième le 2026-12-20). Pas encore de choix de barre : c'est la
-barre de départ pour tous.
+base (2026-12-19 à trois, deux au premier jet ; la quatrième le 2026-12-20). Ce sont les barres de départ : chacun
+compose la sienne en salle d'attente (2026-12-29, section 2, « Choisir ses compétences »).
 
 - **Gardien** : Coup puissant, Charge, Coup de bouclier (geste `Shield_Dash`), Garde (une zone autour de lui). La
   Charge a repris le 2026-12-20 la place du Bond protecteur, qui l'avait remplacée la veille.
@@ -250,8 +250,8 @@ barre de départ pour tous.
   jamais celui en place, mais il compte. `CONTROL_STEPS` et `CONTROL_RESPITE` dans `combat.ts`, `applyControl` dans `CombatSystem.ts`.
 - **Une seule durée par type de contrôle**, quels que soient la compétence et le personnage (même jour) : **stun 3 s** (3, 1,5, 0,75 s), **root 8 s**
   (8, 4, 2 s), `STUN_DURATION` et `ROOT_DURATION`. On équilibre par la recharge, la portée, l'incantation ou une condition ; une exception se
-  justifie. La Charge n'ignore plus l'immunité (elle garde ses dégâts et son déplacement). Hors des barres de départ, Coup de bélier (1,5 s) et
-  Gel (10 s) sont à aligner quand ils y entreront. Projections, ralentissements et aveuglements : sans limite.
+  justifie. La Charge n'ignore plus l'immunité (elle garde ses dégâts et son déplacement). Le Coup de bélier est à 3 s depuis le 2026-12-29 ;
+  le Gel (10 s), hors catalogue, est à aligner s'il y entre. Projections, ralentissements et aveuglements : sans limite.
 - **Équilibre entre bots** du 2026-12-27 (victoires de l'équipe du Crépuscule ; environ 300 manches par case ou plus, à 6 points près ; Prêtre et
   Arcaniste dans chaque équipe). « Après » : recharges, vitesse et contrôles.
 
@@ -541,18 +541,29 @@ l'équilibrage et les recharges. Tous les ralentissements sont de 40 %.
 ## Choisir ses compétences (2026-12-29)
 
 - En salle d'attente, chaque joueur compose sa barre : **quatre compétences libres**, sans compétence imposée (l'attaque de base reste à tout le monde).
-- Tout est ouvert pour l'instant, sans déblocage. Proposé : choix gardé par classe et par camp, caché à l'adversaire, barre actuelle par défaut.
-- Certaines barres seront bancales (Morsure sans rien qui fasse saigner, Coup de soleil sans source d'Éclats) : proposé, le salon prévient, sans interdire.
+- Tout est ouvert pour l'instant, sans déblocage. Choix gardé par classe et par camp dans le navigateur, barre de départ par défaut (décidé).
+- **Construit le 2026-12-29** (maquette B, le grand catalogue) : « Changer » ouvre toutes les compétences de la classe côte à côte ; on en choisit une, puis la case où
+  elle va. Deux compétences de la barre s'échangent. Prêt, on ne change plus rien. Code : `hud/lobby/AbilityBook.tsx`, `skirmishCatalogue` et `validBar` (`shared/src/skirmish.ts`).
+- Les coéquipiers voient les compétences choisies sous le nom du personnage ; l'adversaire ne voit rien au salon (décidé).
+- **À faire avec les compétences des Lames** : certaines barres seront bancales (Morsure sans rien qui fasse saigner, Coup de soleil sans source d'Éclats). Le salon prévient, sans interdire (décidé).
+  Avec le catalogue actuel, aucune barre ne l'est.
+- **Bots** : ils jouent encore les barres de départ (barres préparées à faire), mais savent se servir des sept compétences ajoutées quand ils reprennent la barre d'un joueur parti ;
+  désarmés, ceux de mêlée vont ramasser leurs armes.
+- **Mesuré entre bots le 2026-12-29** (Gardien, Prêtre, Arcaniste des deux côtés ; un seul personnage du Crépuscule change de barre ; environ 400 à 550 manches chacune ; barre de départ :
+  47 %). Victoires du Crépuscule : Gardien à trois stuns 38 % (44 % avec le bélier à 13 m, 450 manches, contre 35 % à 8 m le même jour), avec Riposte à la place du Coup puissant 35 % ; Prêtre Soin, Châtiment, Renouveau, Bouclier 57 %, sans Soin ni Châtiment 48 % (61 % sur 150 manches après
+  retouche de ses bots, à remesurer) ;
+  Arcaniste **avec les deux traits (sans Mur de glace) 69 %**, Trait de givre à la place de la Boule de feu 23 %. À lire avec prudence : les bots jouent mal certaines compétences, et un joueur se
+  sert mieux du Mur. À surveiller : les deux traits ensemble.
 
 ### Nouvelles compétences des classes actuelles (2026-12-29)
 
-Liste validée par le concepteur : **quatre de plus par classe**, soit huit pour quatre cases. Chiffres provisoires. « Codée » : les règles existent
-sur le serveur, à ajuster.
+Liste validée par le concepteur : **quatre de plus par classe**, soit huit pour quatre cases. Chiffres provisoires. « Codée » : au catalogue du jeu
+depuis le 2026-12-29, avec ces chiffres ; icônes peintes et effets définitifs à faire.
 
 | Classe | Compétence | Effet | Recharge |
 |---|---|---|---|
 | Gardien | Riposte (codée) | Après un blocage au bouclier : 120 dégâts et désarme 4 s au plus (4, 2, 1 s, puis immunité, comme les autres contrôles) | 10 s |
-| Gardien | Coup de bélier (codée) | 50 dégâts, projette 8 m en arrière ; contre un obstacle (mur, Mur de glace, pilier), stun 3 s | 15 s |
+| Gardien | Coup de bélier (codée) | 50 dégâts, projette 13 m en arrière ; contre un obstacle (mur, Mur de glace, pilier), stun 3 s | 15 s |
 | Gardien | Faille | Son arme fend le sol droit devant : une fissure de 12 m pendant 8 s, que personne ne traverse en marchant ni en chargeant (bonds et téléportations passent). Ne coupe pas la vue. Qui est dessus est poussé du côté le plus proche | 15 s |
 | Gardien | Idole scandaleuse | Un totem à ses pieds : les ennemis à 6 m perdent le contrôle et l'attaquent, à l'attaque de base, jusqu'à la détruire. Il faut 2 coups par ennemi pris, 4 s au plus ; suit la règle des contrôles répétés | 15 s |
 | Prêtre | Bouclier divin (codée) | Absorbe 350 dégâts sur un allié, 6 s au plus | 15 s |
@@ -572,25 +583,24 @@ sur le serveur, à ajuster.
 | Lame de l'Aube | Ombrelle plantée | 4 s, zone de 4 m : arrête les projectiles, magiques ou physiques, qui viennent du dehors | 15 s |
 | Lame de l'Aube | Aurore | Dépense ses Éclats : 100 PV rendus pour chacun | 8 s |
 
-**Précisions** (« proposé » : pas encore discuté avec le concepteur) :
+**Précisions** (validées par le concepteur le 2026-12-29) :
 - *Riposte* : la cible désarmée ramasse ses armes 3 m derrière elle, ou les retrouve à la fin. Seul le blocage au bouclier l'ouvre (30 % des coups au contact),
-  pas la Garde. Avant réglage, elle désarmait presque sans arrêt : d'où l'effet dégressif (à écrire :
-  `applyControl` ne connaît que stun, root et mez) et les 10 s.
-- *Coup de bélier* : codé contre un mur ou un pilier de l'arène ; contre un Mur de glace ou un pilier du Bâtisseur, **à ajouter** : une projection passe aujourd'hui par-dessus le Mur
-  de glace, le Coup de bélier fera exception. Le stun contre un obstacle suit la règle des contrôles répétés. Avec Charge et Coup de bouclier, trois stuns possibles : barre à mesurer en premier.
+  pas la Garde. Avant réglage, elle désarmait presque sans arrêt : d'où l'effet dégressif (`wornDuration`,
+  compteur à part) et les 10 s.
+- *Coup de bélier* : codé contre un mur, un pilier de l'arène ou un Mur de glace (les autres projections passent par-dessus) ; contre un pilier du Bâtisseur, à ajouter avec lui. Le stun contre un obstacle suit la règle des contrôles répétés. Avec Charge et Coup de bouclier, trois stuns possibles : barre à mesurer en premier.
 - *Idole* : deux coups **par ennemi pris**, car avec un total fixe elle durerait moins quand elle attrape plus de monde. Les ennemis de mêlée vont à elle, les lanceurs tirent d'où ils sont ;
-  les incantations sont coupées. Proposé : tout coup ennemi compte, même d'un joueur qui n'est pas pris.
-- *Faille* : reprendre l'ancien Mur de glace, qui partait des pieds droit devant (avant la PR #111). Proposé : elle ne blesse pas et arrête aussi les alliés.
+  les incantations sont coupées. Tout coup ennemi compte (décidé), même d'un joueur qui n'est pas pris.
+- *Faille* : reprendre l'ancien Mur de glace, qui partait des pieds droit devant (avant la PR #111). Elle ne blesse pas et arrête aussi les alliés (décidé).
 - *Crapaud* : saignements, Flétrissure et Élémentaires le libèrent ; les bots doivent éviter de le frapper.
 - *Contre-jour* : la cible peut bouger. Partir de l'effet `pacify`, gardé dans le code pour cela (ni attaque ni sort, incantation
   coupée), pas de `blind`, dont Coup de soleil se sert.
   Dessins prêts et plus branchés (`overlays2d.ts`) : `dazzle` (ébloui) et `peaceDove` (colombe) ; leurs anciens réglages : `git show c5e1ddc:packages/client/src/game/animationTuning.json`.
 - *Bulle* : remplace l'ancienne (`bubble` : prochain coup de mêlée seulement, 2 s d'incantation).
 - *Colonne de lumière* : garde son incantation d'1 s.
-- *Ombrelle plantée* : protège les alliés dedans, seulement de ce qui vient du dehors ; un ennemi qui entre peut y tirer. Proposé : ni les éclairs du Châtiment ni les zones ne sont arrêtés.
+- *Ombrelle plantée* : protège les alliés dedans, seulement de ce qui vient du dehors ; un ennemi qui entre peut y tirer. Ni les éclairs du Châtiment ni les zones ne sont arrêtés (décidé).
 - *Ombrelle lancée* : boomerang en ligne droite, 240 dégâts si les deux passages touchent. « En pleine action » : même règle que l'Estoc.
-- *Appel du sang* et *Traque* sont complémentaires : l'un fait venir la cible, l'autre y va. Aucun des deux ne dépense les saignements (proposé).
-- *Pacte de sang* : proposé, il ne peut pas la tuer.
+- *Appel du sang* et *Traque* sont complémentaires : l'un fait venir la cible, l'autre y va. Aucun des deux ne dépense les saignements (décidé).
+- *Pacte de sang* : il ne peut pas la tuer (décidé).
 - *Plaie ouverte* : risque d'être obligatoire contre un Prêtre, à surveiller. La Gangrène, déjà codée, réduit déjà les soins.
 
 Refusés : Chaîne, Bond protecteur, Défi et Étendard (Gardien), Déflagration et Astre errant (Arcaniste). Écarté : Renvoi de sort (Gardien), trop proche de l'Ombrelle. Proposé aussi : Gardien, Prêtre
@@ -672,11 +682,11 @@ que le joueur puisse en choisir certaines. Toutes les valeurs sont provisoires.
 
 | Compétence | Effet | Recharge | Icône | Geste de départ |
 |---|---|---|---|---|
-| **Coup de bélier** (`batteringRam`) | 50 dégâts, projette la cible 8 m en arrière, en cloche (3 m de haut au plus, 0,8 s de vol), interrompt. Contre un mur ou un pilier : stun 1,5 s. Au contact. | 15 s | tête de bélier | `Shield_Dash` (charge, bouclier en avant ; le même clip que le Coup de bouclier) |
+| **Coup de bélier** (`batteringRam`) | 50 dégâts, projette la cible 13 m en arrière (8 m au premier essai, trop court), en cloche (3,5 m de haut au plus, 1 s de vol, les bras qui battent l'air), interrompt. Contre un mur, un pilier ou un Mur de glace : stun 3 s. Au contact. | 15 s | tête de bélier | `Shield_Dash` (charge, bouclier en avant ; le même clip que le Coup de bouclier) |
 | **Chaîne** (`chainPull`) | Lance un grappin au bout d'une chaîne sur un ennemi entre 6 et 20 m (0,3 s de vol) et le ramène en 3 à-coups (0,9 s) jusqu'à 2 m du Gardien. | 30 s | chaîne et crochet | `Spell_Simple_Shoot` (bras projeté en avant) |
 | **Bond protecteur** (`protectiveLeap`) | Saute vers un allié (20 m, en cloche : 2,5 m de haut, 0,7 s) et atterrit à 1,5 m de lui, face à lui. Pendant 5 s, un cône devant le Gardien (90°, 5 m, il tourne avec lui) : tout coup au corps à corps porté à un allié dont le corps est dans le cône, même en partie, est bloqué. | 15 s | saut | `Sword_Dash` (ruée en avant), accéléré |
 | **Renvoi de sort** (`spellReflect`) | 5 s : tout sort qui vise le Gardien repart sur son lanceur, dégâts et effets négatifs compris (stun, mez, ralentissement, poison…). | 30 s | bouclier et éclairs | `Sword_Block` (parade) |
-| **Riposte** (`riposte`) | Après un blocage : 120 dégâts et désarme. Les armes de la cible sont éjectées de ses mains et retombent 3 m derrière elle : ni coup d'arme ni technique tant qu'elle n'a pas marché dessus (à 1 m), sinon elles lui reviennent seules au bout de 5 s. Technique de mêlée. | 5 s | épée brisée | `Sword_UpperCut` (coup de bas en haut) |
+| **Riposte** (`riposte`) | Après un blocage : 120 dégâts et désarme. Les armes de la cible sont éjectées de ses mains et retombent 3 m derrière elle : ni coup d'arme ni technique tant qu'elle n'a pas marché dessus (à 1 m), sinon elles lui reviennent seules au bout de 4 s (2 puis 1 si on recommence, puis immunité). Technique de mêlée. | 10 s | épée brisée | `Sword_UpperCut` (coup de bas en haut) |
 | **Lancer d'arme** (`weaponThrow`) | 20 m, instantané : 200 dégâts et snare 4 s. L'arme du Gardien vole en tournoyant puis revient dans sa main. | 12 s | épée qui tournoie | `OverhandThrow` (lancer par-dessus l'épaule) |
 
 - « Bond protecteur » est le nom retenu pour l'idée appelée « Intervention » dans la discussion : le Prêtre a déjà
@@ -693,7 +703,8 @@ que le joueur puisse en choisir certaines. Toutes les valeurs sont provisoires.
     propre pour l'instant.
   - *Bond protecteur* : le cône commence à l'atterrissage ; il ne protège que les alliés (pas le Gardien lui-même) et
     bloque entièrement le coup ; un Gardien étourdi ne protège plus. Un blocage du cône ouvre aussi la Riposte.
-  - *Riposte* : utilisable dans les 5 s qui suivent un blocage (bouclier ou cône). Désarmé : ni coup d'arme ni
+  - *Riposte* : utilisable dans les 5 s qui suivent un blocage (bouclier ou cône). Sa case est grisée le reste du temps ; un blocage l'allume en or, avec un
+    contour qui se vide en 5 s (2026-12-29). Désarmé : ni coup d'arme ni
     technique de mêlée, ni Lancer d'arme ; les sorts restent possibles.
   - *Renvoi de sort* : tous les sorts magiques à cible unique pendant 5 s (pas les zones, pas les techniques
     physiques) ; le sort renvoyé frappe son lanceur avec le Gardien pour auteur.
@@ -716,10 +727,10 @@ de lumière et Onde de choc sacrée sont sur la barre du 3v3** (section 1) ; les
 | Compétence | Effet | Recharge | Geste de départ |
 |---|---|---|---|
 | **Châtiment** (`smite`) | 2 s d'incantation, 25 m : trois éclairs tombent du ciel sur la cible, 120 dégâts chacun (un toutes les 0,3 s). Le prochain sort à incantation lancé dans les 5 s est instantané. | 6 s | `Mixamo_Cast_1H` |
-| **Bouclier divin** (`divineShield`) | Instantané, sur un allié : absorbe 500 points de dégâts, 10 s au plus. | 20 s | `Mixamo_Cast_1H` |
+| **Bouclier divin** (`divineShield`) | Instantané, sur un allié : absorbe 350 points de dégâts, 6 s au plus. | 15 s | `Mixamo_Cast_1H` |
 | **Colonne de lumière** (`lightPillar`) | Incantation de 1 s : marque le sol sous un ennemi (25 m) ; 1,2 s plus tard la colonne éclate sur 4 m : 250 dégâts, ennemis projetés en l'air 0,8 s. On peut en sortir. | 15 s | `Spell_Double_Enter` puis `Spell_Double_Exit` |
 | **Onde de choc sacrée** (`holyShockwave`) | Instantanée : repousse de 12 m (6 m avant le 2026-12-20) les ennemis à 5 m autour du Prêtre, interrompt. | 15 s | `Mixamo_2H_Cast_01` |
-| **Appel de la foi** (`faithCall`) | Incantation de 1,2 s : attire un allié (20 m) en cloche jusqu'à 2 m du Prêtre. | 30 s | `Mixamo_Cast_1H` |
+| **Appel de la foi** (`faithCall`) | Instantané : attire un allié (20 m) en cloche jusqu'à 2 m du Prêtre. Une main de lumière descend du ciel, le saisit et le dépose. | 15 s | `Mixamo_Cast_1H` |
 | **Pas de lumière** (`lightStep`) | Instantané : téléportation de 8 m dans la direction du déplacement ; un halo reste 3 s au départ et rend 50 points de vie par seconde aux alliés à 5 m (150 en tout). | 15 s | `Jump_Start` puis `Jump_Land` |
 
 - **Écartée le 2026-12-17** : la Marque du jugement (les coups des alliés sur la cible marquée les soignent),

@@ -107,3 +107,33 @@ test("a room of bots: pens, gates, rounds, and a winner two rounds ahead", () =>
   assert.ok(total("damage") > 0);
   console.log(`rounds: ${state.round}, score ${state.wins0}-${state.wins1}`);
 });
+
+test("a composed bar follows the class and the camp, and is the one played; what is not valid is left out", () => {
+  const { room, state, step } = openRoom();
+  const client: any = { sessionId: "me", send: () => {} };
+  room.onJoin(client, { name: "Me" });
+  room.clients.push(client);
+  const me = state.players.get("me");
+  const guardian = ["riposte", "charge", "batteringRam", "guard"];
+  room.messages.bars(client, { bars: { [`gardien-${me.team}`]: guardian, [`pretre-${me.team}`]: ["heal", "heal", "smite", "renew"], [`arcaniste-${me.team}`]: ["bite", "iceWall", "firebolt", "frostNova"] } });
+  assert.equal(me.classId, "gardien");
+  assert.equal(me.bar, guardian.join());
+  // Twice the same ability, or one of another class: the starter bar.
+  for (const classId of ["pretre", "arcaniste"]) {
+    room.messages.selectClass(client, { classId });
+    assert.equal(me.bar, "");
+  }
+  room.messages.selectClass(client, { classId: "gardien" });
+  assert.equal(me.bar, guardian.join());
+  const team = me.team;
+  room.messages.selectTeam(client, { team: 1 - team });
+  assert.equal(me.bar, "", "composed for the other camp");
+  room.messages.selectTeam(client, { team });
+  for (const wrong of [null, 3, { bars: 4 }, { bars: { "gardien-0": "riposte" } }]) room.messages.bars(client, wrong);
+  assert.equal(me.bar, "");
+  room.messages.bars(client, { bars: { [`gardien-${team}`]: guardian } });
+  room.messages.ready(client, { ready: true });
+  room.messages.loadProgress(client, { progress: 100 });
+  assert.ok(step(40, () => state.phase === "preparation"));
+  assert.deepEqual(room.combat.players.get("me").classDef.abilities, guardian);
+});

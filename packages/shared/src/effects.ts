@@ -7,6 +7,7 @@ export type EffectKind =
   | "immuneMez"
   | "immuneStun"
   | "immuneRoot"
+  | "immuneDisarm"
   | "evasion"
   | "rage"
   | "concentration"
@@ -71,6 +72,7 @@ export const EFFECTS: Record<EffectKind, { label: string; category: EffectCatego
   immuneMez: { label: "Immunisé mez", category: "immunity" },
   immuneStun: { label: "Immunisé stun", category: "immunity" },
   immuneRoot: { label: "Immunisé root", category: "immunity" },
+  immuneDisarm: { label: "Immunisé désarmement", category: "immunity" },
   evasion: { label: "Évasion", category: "buff" },
   rage: { label: "Rage", category: "buff" },
   concentration: { label: "Concentration", category: "buff" },

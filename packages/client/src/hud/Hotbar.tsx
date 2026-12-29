@@ -2,6 +2,7 @@
 import { type CSSProperties, type HTMLAttributes, useEffect, useState } from "react";
 import {
   COMBO_WINDOW,
+  REACTIVE_WINDOW,
   barAbilities,
   chainStep,
   chainSteps,
@@ -126,12 +127,20 @@ export function AbilitySlot({
   // Used at the right moment: it lights up; so do the spells made instant, when that is what it gives.
   const quickens = !!wellTimed && !!getAbility(wellTimed.abilityId)?.timely?.quicken;
   const timely = !!wellTimed && (wellTimed.abilityId === abilityId || (quickens && ability.castTime > 0));
-  const classes = ["slot", `slot-${status.state}`, active && "slot-active", queued && "slot-queued", comboReady && "slot-combo-ready", className];
+  // A block has just opened it (Riposte): lit until it is used or the time is up, with what is left of it.
+  const opened = ability.reactive === "block" && self.blockOpen > 0 && remaining <= 0 && !queued && status.state !== "disabled";
+  const classes = ["slot", `slot-${status.state}`, active && "slot-active", queued && "slot-queued", comboReady && "slot-combo-ready", opened && "slot-opened", className];
   return (
     <div className={classes.filter(Boolean).join(" ")} data-ability={abilityId} style={{ color: abilityColor(shownId), ...style }} {...handlers}>
       {/* Remontée à chaque étape de l'enchaînement pour rejouer son apparition. */}
       <AbilityIcon key={shownId} abilityId={shownId} svg={abilityIcon(shownId) ?? ""} className="slot-icon" />
       {comboReady && <span key={`timer-${shownId}`} className="slot-combo-timer" style={{ animationDuration: `${COMBO_WINDOW}s` }} />}
+      {/* (Hidden rather than taken away while it cannot be used, during a cooldown or a stun: its time goes on.) */}
+      {ability.reactive === "block" && self.blockOpen > 0 && (
+        <svg key={`opened-${self.blockOpen}`} className="slot-opened-timer" style={{ visibility: opened ? "visible" : "hidden" }} viewBox="0 0 100 100" aria-hidden="true">
+          <circle cx="50" cy="50" r="47" pathLength={1} style={{ animationDuration: `${REACTIVE_WINDOW}s` }} />
+        </svg>
+      )}
       <span className="slot-key">{slotLabel(index)}</span>
       {chain.length > 1 && <span className="slot-chain">{chain.indexOf(shownId) + 1}/{chain.length}</span>}
       {ability.position && <PositionBadge position={ability.position} wrong={status.state === "position"} />}

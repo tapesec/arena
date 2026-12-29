@@ -73,6 +73,8 @@ export const PlayerState = schema(
     // 3v3 lobby: ready to start (the match starts when every player there is).
     ready: t.boolean().default(false),
     classId: t.string().default(""),
+    // 3v3: the bar this player composed (see shared, writeBar; "": the starter one). In the lobby, only its team sees it.
+    bar: t.string().default(""),
     // A summoned unit (classId a SummonId, the Arcanist's fire elementals): who summoned it.
     owner: t.string().default(""),
     team: t.uint8().default(0),
@@ -97,6 +99,8 @@ export const PlayerState = schema(
     comboAbility: t.string().default(""),
     // Sa cible : le combo ne part que sur elle.
     comboTarget: t.string().default(""),
+    // A reactive technique (Riposte) can be used: number of the block that opened it, 0 when closed.
+    blockOpen: t.uint8().default(0),
     // Le Gardien fonce sur sa cible (Charge).
     charging: t.boolean().default(false),
     // Movement imposed by the server ("knockback", "pull", "leap"; "" none): the client stops predicting, and draws
@@ -131,6 +135,7 @@ export const EntrantState = schema(
     name: t.string().default(""),
     team: t.uint8().default(0),
     classId: t.string().default(""),
+    bar: t.string().default(""),
   },
   "EntrantState",
 );

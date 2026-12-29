@@ -28,7 +28,7 @@ import { Summons } from "./combat/Summons";
 import { PlayerRuntime, initVitals } from "./PlayerRuntime";
 import { PlayerState } from "./state";
 import { addEffect } from "./combat/effectStore";
-import { testArenaMap, useArena } from "@arena/shared";
+import { REACTIVE_WINDOW, testArenaMap, useArena } from "@arena/shared";
 
 // Règles de combat sur une carte plate et vide (pas de décor ni d'eau sur le chemin des personnages).
 useArena(testArenaMap());
@@ -560,7 +560,7 @@ describe("Arcaniste", () => {
     assert.equal(lame.state.hp, lame.state.maxHp - 150);
     const snare = lame.getEffect("snare");
     assert.ok(snare?.magic, "snare magique (le Cri de ralliement le retire)");
-    assert.ok(Math.abs(snare!.remaining - 4) < 0.1);
+    assert.equal(snare!.duration, 4);
   });
 
   it("Brûlure : 40 dégâts par seconde pendant 10 s, sans interrompre l'incantation", () => {
@@ -794,7 +794,7 @@ describe("Prêtre", () => {
     assert.equal(pretre.state.hp, pretre.state.maxHp);
   });
 
-  it("le Renouveau soigne 50 PV par seconde pendant 10 s, repart de zéro relancé et se cumule entre Prêtres", () => {
+  it("le Renouveau soigne 400 PV en 6 s, repart de zéro relancé et se cumule entre Prêtres", () => {
     const pretre = world.spawn("p", "pretre", 0, 0, 0);
     const autre = world.spawn("q", "pretre", 0, 0, 2);
     const ally = world.spawn("x", "gardien", 0, 3, 0);
@@ -802,13 +802,14 @@ describe("Prêtre", () => {
     world.cast(pretre, "renew", ally);
     world.run(2.05);
     assert.equal(ally.effects.filter((e) => e.kind === "renew").length, 1);
-    world.run(3);
-    assert.equal(ally.state.hp, 250);
+    world.run(1);
+    assert.equal(ally.state.hp, 100 + 3 * 67);
     // Relancé par le même Prêtre : toujours un seul Renouveau, qui repart de zéro.
+    pretre.cooldowns.clear();
     world.cast(pretre, "renew", ally);
     world.run(2.05);
     assert.equal(ally.effects.filter((e) => e.kind === "renew").length, 1);
-    assert.equal(ally.state.hp, 350);
+    assert.equal(ally.state.hp, 100 + 5 * 67);
     world.cast(autre, "renew", ally);
     world.run(2.05);
     assert.equal(ally.effects.filter((e) => e.kind === "renew").length, 2);
@@ -825,7 +826,7 @@ describe("Prêtre", () => {
     const ticks = world.eventsOf("heal").filter((e) => e.abilityId === "renew");
     assert.deepEqual(
       ticks.map((e) => e.amount),
-      [50, 25],
+      [67, 8],
     );
     assert.equal(ally.state.hp, ally.state.maxHp);
   });
@@ -1443,7 +1444,7 @@ describe("Lame", () => {
     world.cast(pretre, "renew", enemy);
     world.run(3.05);
     const ticks = world.eventsOf("heal").filter((e) => e.abilityId === "renew" && e.targetId === "e");
-    assert.ok(ticks.length >= 1 && ticks.every((e) => e.amount === 25), `tics ${ticks.map((e) => e.amount)}`);
+    assert.ok(ticks.length >= 1 && ticks.every((e) => e.amount === 33), `tics ${ticks.map((e) => e.amount)}`);
     world.run(10);
     enemy.state.hp = 300;
     world.cast(pretre, "groupHeal");
@@ -2102,12 +2103,12 @@ describe("Priest: 3v3 catalogue", () => {
     assert.ok(!pretre.has("quickened"));
   });
 
-  it("Divine Shield absorbs 500 damage, then lets the rest through and is gone", () => {
+  it("Divine Shield absorbs 350 damage, then lets the rest through and is gone", () => {
     const pretre = world.spawn("p", "pretre", 0, 0, 0, 0);
     const ally = world.spawn("a", "lame", 0, 2, 0, 0);
     const foe = world.spawn("f", "arcaniste", 1, 0, 10, Math.PI);
     world.cast(pretre, "divineShield", ally);
-    assert.equal(ally.getEffect("divineShield")?.value, 500);
+    assert.equal(ally.getEffect("divineShield")?.value, 350);
     world.combat.setTarget(foe.id, ally.id);
     let dealt = 0;
     for (let i = 0; i < 3 && ally.has("divineShield"); i++) {
@@ -2115,13 +2116,13 @@ describe("Priest: 3v3 catalogue", () => {
       world.run(4);
     }
     dealt = world.eventsOf("absorbed").reduce((sum, e) => sum + (e.amount ?? 0), 0);
-    assert.equal(dealt, 500);
+    assert.equal(dealt, 350);
     assert.ok(!ally.has("divineShield"));
     const through = world.eventsOf("damage").filter((e) => e.targetId === ally.id).reduce((sum, e) => sum + (e.amount ?? 0), 0);
     assert.equal(ally.state.hp, ally.state.maxHp - through);
   });
 
-  it("Divine Shield ends after 10 s, and a hit it takes whole does not interrupt a cast", () => {
+  it("Divine Shield ends after 6 s, and a hit it takes whole does not interrupt a cast", () => {
     const pretre = world.spawn("p", "pretre", 0, 0, 0, 0);
     const foe = world.spawn("f", "lame", 1, 0, 2, Math.PI);
     world.cast(pretre, "divineShield", pretre);
@@ -2134,7 +2135,7 @@ describe("Priest: 3v3 catalogue", () => {
     assert.equal(pretre.state.castAbility, "heal");
     assert.equal(pretre.state.hp, pretre.state.maxHp);
     world.combat.toggleAttack(foe.id);
-    world.run(10);
+    world.run(6);
     assert.ok(!pretre.has("divineShield"));
   });
 
@@ -2221,10 +2222,7 @@ describe("Priest: 3v3 catalogue", () => {
     const pretre = world.spawn("p", "pretre", 0, 0, 0, 0);
     const ally = world.spawn("a", "lame", 0, 0, 15, 0);
     world.cast(pretre, "faithCall", ally);
-    // Cast for 1.2 s: nothing moves until it ends.
-    world.run(1);
-    assert.equal(ally.state.forced, "");
-    world.run(0.25);
+    // Instant.
     assert.equal(ally.state.forced, "rescue");
     world.run(0.8);
     assert.equal(ally.state.forced, "");
@@ -2308,22 +2306,22 @@ describe("Priest: 3v3 catalogue", () => {
 describe("Guardian: 3v3 catalogue", () => {
   const gap = (a: PlayerRuntime, b: PlayerRuntime) => Math.hypot(a.state.x - b.state.x, a.state.z - b.state.z);
 
-  it("Battering Ram hits, then throws the target 8 m back in 0.8 s, unable to act meanwhile", () => {
+  it("Battering Ram hits, then throws the target 13 m back in 1 s, unable to act meanwhile", () => {
     const gardien = world.spawn("g", "gardien", 0, 0, 0, 0);
     const foe = world.spawn("f", "lame", 1, 0, 2, Math.PI);
     world.cast(gardien, "batteringRam", foe);
     assert.ok(world.eventsOf("damage").some((e) => e.abilityId === "batteringRam" && e.amount === 50));
     assert.equal(foe.state.forced, "knockback");
-    world.run(0.4);
-    assert.ok(Math.abs(gap(gardien, foe) - 6) < 0.5, `half way at mid-flight (${gap(gardien, foe).toFixed(2)} m)`);
-    assert.equal(world.combat.canUse(foe.id, "kick"), false);
     world.run(0.5);
+    assert.ok(Math.abs(gap(gardien, foe) - 8.5) < 0.7, `half way at mid-flight (${gap(gardien, foe).toFixed(2)} m)`);
+    assert.equal(world.combat.canUse(foe.id, "kick"), false);
+    world.run(0.6);
     assert.equal(foe.state.forced, "");
-    assert.ok(Math.abs(gap(gardien, foe) - 10) < 0.2, `8 m further (${gap(gardien, foe).toFixed(2)} m)`);
+    assert.ok(Math.abs(gap(gardien, foe) - 15) < 0.2, `13 m further (${gap(gardien, foe).toFixed(2)} m)`);
     assert.ok(!foe.has("stun"), "no stun in the open");
   });
 
-  it("Battering Ram against a wall stuns 1.5 s", () => {
+  it("Battering Ram against a wall stuns 3 s", () => {
     // A wall 3 m behind the target.
     const wall = { x: OFFSET_X, z: 5.5, ry: 0, minX: -4, maxX: 4, minZ: -0.3, maxZ: 0.3, bottom: 0, top: 3, move: true, sight: true };
     useArena(testArenaMap({ boxes: [wall] }));
@@ -2335,10 +2333,45 @@ describe("Guardian: 3v3 catalogue", () => {
       assert.equal(foe.state.forced, "");
       assert.ok(foe.state.z < 5.5, "stopped by the wall");
       assert.ok(foe.has("stun"));
-      assert.ok(Math.abs(foe.getEffect("stun")!.duration - 1.5) < 1e-6);
+      assert.ok(Math.abs(foe.getEffect("stun")!.duration - 3) < 1e-6);
     } finally {
       useArena(testArenaMap());
     }
+  });
+
+  it("Battering Ram against an ice wall stuns too, where any other throw goes over it", () => {
+    const gardien = world.spawn("g", "gardien", 0, 0, 0, 0);
+    const pretre = world.spawn("p", "pretre", 0, 0, 0, 0);
+    const mage = world.spawn("m", "arcaniste", 0, 0, 9, Math.PI);
+    const foe = world.spawn("f", "lame", 1, 0, 2, Math.PI);
+    world.combat.useAbility(mage.id, "iceWall", false, { angle: Math.PI, at: { x: OFFSET_X, z: 5 } });
+    world.run(0.5);
+    world.cast(gardien, "batteringRam", foe);
+    world.run(0.8);
+    assert.ok(foe.state.z < 5, `stopped by the ice wall (${foe.state.z.toFixed(2)})`);
+    assert.ok(foe.has("stun"));
+    foe.effects.length = 0;
+    world.cast(pretre, "holyShockwave");
+    world.run(1);
+    assert.ok(foe.state.z > 5, "over it");
+    assert.ok(!foe.has("stun"));
+  });
+
+  it("a disarm repeated holds half as long each time, then the target is immune", () => {
+    const gardien = world.spawn("g", "gardien", 0, 0, 0, 0);
+    const foe = world.spawn("f", "lame", 1, 0, 2, Math.PI);
+    const disarmed = [];
+    for (let i = 0; i < 4; i++) {
+      gardien.lastBlockAt = world.combat.now;
+      gardien.cooldowns.clear();
+      world.strike(gardien, "riposte", foe);
+      disarmed.push(foe.getEffect("disarmed")?.duration);
+      foe.effects = foe.effects.filter((e) => e.kind !== "disarmed");
+      foe.state.hp = foe.state.maxHp;
+      world.run(0.1);
+    }
+    assert.deepEqual(disarmed, [4, 2, 1, undefined]);
+    assert.ok(foe.has("immuneDisarm"));
   });
 
   it("Chain hauls the target in jerks, up to 2 m from the Guardian", () => {
@@ -2418,6 +2451,31 @@ describe("Guardian: 3v3 catalogue", () => {
     assert.ok(gardien.has("guardCone"));
   });
 
+  it("the client is told while a block opens the Riposte: until it is used, its time is up, or the round ends", () => {
+    const gardien = world.spawn("g", "gardien", 0, 0, 0, 0);
+    const foe = world.spawn("f", "gardien", 1, 0, 2, Math.PI);
+    const block = () => {
+      foe.cooldowns.clear();
+      foe.globalReadyAt = 0;
+      world.rolls = [0];
+      world.cast(foe, "shieldBash", gardien);
+      assert.ok(gardien.state.blockOpen > 0);
+    };
+    assert.equal(gardien.state.blockOpen, 0);
+    block();
+    world.strike(gardien, "riposte", foe);
+    assert.equal(gardien.state.blockOpen, 0);
+    foe.effects.length = 0;
+    block();
+    world.run(REACTIVE_WINDOW - 0.2);
+    assert.ok(gardien.state.blockOpen > 0);
+    world.run(0.4);
+    assert.equal(gardien.state.blockOpen, 0);
+    block();
+    world.combat.stopActions();
+    assert.equal(gardien.state.blockOpen, 0);
+  });
+
   it("Riposte needs a recent block, then hits and disarms: no weapon hit, no technique, until the weapons are picked up", () => {
     const gardien = world.spawn("g", "gardien", 0, 0, 0, 0);
     const foe = world.spawn("f", "lame", 1, 0, 2, Math.PI);
@@ -2448,13 +2506,13 @@ describe("Guardian: 3v3 catalogue", () => {
     assert.equal(foe.droppedWeapons, null);
   });
 
-  it("the disarm ends by itself after 5 s", () => {
+  it("the disarm ends by itself after 4 s", () => {
     const gardien = world.spawn("g", "gardien", 0, 0, 0, 0);
     const foe = world.spawn("f", "lame", 1, 0, 2, Math.PI);
     gardien.lastBlockAt = world.combat.now;
     world.strike(gardien, "riposte", foe);
     world.combat.toggleAttack(gardien.id);
-    world.run(4.9);
+    world.run(3.9);
     assert.ok(foe.has("disarmed"));
     world.run(0.2);
     assert.ok(!foe.has("disarmed"));

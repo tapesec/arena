@@ -11,9 +11,15 @@ chiffres sont provisoires ; ce qui est marqué « proposé » n'a pas été tran
 
 1. **Le bon moment : FAIT**, en ligne depuis le 2026-12-29 (PR 126 et 127), avec les noms des personnages, les deux commentateurs, l'ouverture et la fin du match, les musiques et
    le film d'accueil. Règles et chiffres : `gdd-3v3.md`, section 1. Références pour y revenir : « Voix, musiques et bande-annonce », plus bas.
-2. **PROCHAIN LOT : nouvelles compétences des classes actuelles**, avec le choix de la barre en salle d'attente : quatre compétences libres (décidé). Liste des
-   20 compétences validée, chiffres provisoires (`gdd-3v3.md`, section 2). **Commencer par la maquette de l'écran de choix**, validée par le concepteur avant de coder.
-   À y faire aussi : `bolt` (effet à l'arrivée) pour le Trait de givre. Demandé par les joueurs (« New abilities before new characters »).
+2. **EN COURS : nouvelles compétences des classes actuelles**, branche `ability-choice` (non poussée). Règles et chiffres : `gdd-3v3.md`, section 2.
+   - **Étape 1, écrite** : choix de la barre au salon (maquette B, validée) et sept compétences déjà codées au catalogue (Riposte, Coup de bélier, Bouclier divin,
+     Colonne de lumière, Appel de la foi, Renouveau, Trait de givre). Essayé dans Chrome sans fenêtre (ordinateur et format téléphone), jamais sur un vrai téléphone.
+   - **Retours du concepteur après essai (2026-12-29), faits, à essayer** : Coup de bélier à 13 m (8 avant) et bras qui battent l'air en vol (`fallGesture.ts`) ; Riposte allumée ou grisée ;
+     Bouclier divin et Colonne de lumière redessinés (`divineFx.ts`). Deuxièmes retours faits aussi : Appel de la foi en main céleste (`skyHandFx.ts`),
+     armes à terre signalées (`disarmMark.ts`), nouveau signe de désarmement. **À essayer par lui.**
+   - **Ensuite** : les 13 autres, classe par classe (l'avertissement des barres bancales vient avec les Lames) ; barres préparées des bots ; décider si les deux traits de l'Arcaniste ensemble sont trop forts (69 % entre bots) ;
+     icônes peintes et effets définitifs des 20 (repli actuel : dessin teinté) ; équilibrage, trio de stuns du Gardien en premier.
+   - Maquette : `~/devProject/tripo-out/interface-3v3/choix-competences-2026-12-29/`.
 3. **Tireur** : Mirage (Aube) et Nightrunner (Crépuscule).
 4. **Bâtisseur** (Aube seulement) et **Nécromancien** (Crépuscule seulement), livrés ensemble.
 
@@ -53,7 +59,7 @@ Quand un retour est en ligne dans le jeu : `retours.py done "<titre>" "<réponse
 - **Assets** : CDN de production à jour (2026-12-29, 508 fichiers) ; bucket de développement à jour (2026-12-29).
 - Serveurs de dev : `npm run dev:server` (2567) et `npm run dev:client` (5173). Labo des sorts :
   `http://localhost:5173/animation-lab.html`.
-- Tests : serveur 326, client 173, shared 33 (`npm test -w packages/<paquet>`).
+- Tests : serveur 335, client 174, shared 33 (`npm test -w packages/<paquet>`).
 - Calibrage des bots du 3v3 : `npx tsx scripts/calibrate-skirmish-bots.mts <niveau> [matchs] [niveau adverse]`
   (20 matchs au moins par mesure, sinon c'est surtout du hasard). Équilibre entre deux compositions :
   `npx tsx scripts/balance-skirmish-teams.mts <aube> <crépuscule> [matchs] [chiffres à essayer]`. Filmer une compétence dans un vrai

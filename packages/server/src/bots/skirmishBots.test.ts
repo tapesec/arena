@@ -75,12 +75,12 @@ describe("3v3 Arcanist bot: Ice Wall across the way of the melee", () => {
 
 describe("3v3 bots: human errors", () => {
   // A flat and empty arena; only the first fighter is a bot.
-  function fight(fighters: { classId: ClassId; team: number; x: number; z: number; life?: number }[]) {
+  function fight(fighters: { classId: ClassId; team: number; x: number; z: number; life?: number; bar?: string[] }[]) {
     useArena(testArenaMap());
-    const combat = new CombatSystem({ broadcast: () => {}, sendTo: () => {} });
-    const all = fighters.map(({ classId, team, x, z, life = 1 }, i) => {
+    const combat = new CombatSystem({ broadcast: () => {}, sendTo: () => {} }, () => 0.99); // (no block nor dodge)
+    const all = fighters.map(({ classId, team, x, z, life = 1, bar }, i) => {
       const state = Object.assign(new PlayerState(), { team, classId, x, z });
-      const classDef = skirmishClass(classId, team);
+      const classDef = skirmishClass(classId, team, bar);
       initVitals(state, classDef);
       state.hp = Math.round(state.maxHp * life);
       const runtime = new PlayerRuntime(`p${i}`, state, classDef);
@@ -94,7 +94,7 @@ describe("3v3 bots: human errors", () => {
         combat.tick(0.05);
       }
     };
-    return { bot, all, run };
+    return { bot, all, run, combat };
   }
 
   it("takes a moment to notice an enemy that appears", () => {
@@ -117,5 +117,84 @@ describe("3v3 bots: human errors", () => {
     };
     assert.ok(healed(true), "the vital heal waited");
     assert.ok(!healed(false), "an ordinary heal went through");
+  });
+
+  const calm = { killTime: new Map(), deathTime: new Map(), focus: "p1", danger: null, dangerAttackers: [], offense: 1, healing: null };
+
+  it("a caster with none of its starter spells still fights from afar", () => {
+    for (const [classId, bar] of [["pretre", ["divineShield", "lightPillar", "faithCall", "renew"]], ["arcaniste", ["frostbolt", "iceWall", "fireElementals", "frostNova"]]] as const) {
+      const { bot, all: [caster, foe], run } = fight([{ classId, team: 0, x: 0, z: 0, bar: [...bar] }, { classId: "arcaniste", team: 1, x: 0, z: 20 }]);
+      bot.reading = calm;
+      let nearest = Infinity;
+      for (let i = 0; i < 12; i++) {
+        run(1);
+        nearest = Math.min(nearest, Math.hypot(caster.state.x - foe.state.x, caster.state.z - foe.state.z));
+      }
+      assert.ok(foe.state.hp < foe.state.maxHp - 300, `${classId}: ${foe.state.maxHp - foe.state.hp} damage`);
+      assert.ok(nearest > 7, `${classId} came to ${nearest.toFixed(1)} m`);
+    }
+  });
+
+  it("a Priest without Heal saves with the shield and Renew", () => {
+    const { bot, all: [, ally], run } = fight([{ classId: "pretre", team: 0, x: 0, z: 0, bar: ["divineShield", "lightPillar", "faithCall", "renew"] }, { classId: "gardien", team: 0, x: 4, z: 0, life: 0.4 }]);
+    bot.reading = { ...calm, focus: null, deathTime: new Map([["p1", 2]]), danger: "p1", offense: 0 };
+    run(5);
+    assert.ok(ally.has("divineShield") && ally.has("renew"));
+  });
+
+  it("a Guardian ripostes after a block, and throws an enemy into the wall behind it", (t) => {
+    HUMAN_ERRORS.enabled = false;
+    t.after(() => (HUMAN_ERRORS.enabled = true));
+    const bar = ["powerStrike", "riposte", "batteringRam", "guard"];
+    const { bot, all: [guardian, foe], run, combat } = fight([{ classId: "gardien", team: 0, x: 0, z: 0, bar }, { classId: "gardien", team: 1, x: 0, z: 2 }]);
+    bot.reading = calm;
+    run(2);
+    assert.ok(!foe.has("disarmed"));
+    guardian.lastBlockAt = combat.now;
+    // (The global cooldown of its last blow first.)
+    run(1.6);
+    assert.ok(foe.has("disarmed"));
+    const wall = { x: 0, z: 6, ry: 0, minX: -6, maxX: 6, minZ: -0.3, maxZ: 0.3, bottom: 0, top: 3, move: true, sight: true };
+    const second = fight([{ classId: "gardien", team: 0, x: 0, z: 0, bar }, { classId: "gardien", team: 1, x: 0, z: 2 }]);
+    useArena(testArenaMap({ boxes: [wall] }));
+    try {
+      second.bot.reading = calm;
+      let stunned = false;
+      for (let i = 0; i < 40 && !stunned; i++) (second.run(0.1), (stunned = second.all[1].has("stun")));
+      assert.ok(stunned);
+    } finally {
+      useArena(testArenaMap());
+    }
+  });
+
+  it("a Guardian does not throw an attacker over the ally it protects", (t) => {
+    HUMAN_ERRORS.enabled = false;
+    t.after(() => (HUMAN_ERRORS.enabled = true));
+    const bar = ["powerStrike", "riposte", "batteringRam", "guard"];
+    const thrown = (ally: number) => {
+      const { bot, all, run } = fight([{ classId: "gardien", team: 0, x: 0, z: 0, bar }, { classId: "gardien", team: 1, x: 0, z: 2 }, { classId: "pretre", team: 0, x: 0, z: ally }]);
+      bot.reading = { ...calm, deathTime: new Map([["p2", 0.5]]), danger: "p2", dangerAttackers: ["p1"], offense: 0 };
+      run(2);
+      return all[1].state.z > 6;
+    };
+    assert.ok(!thrown(5), "over the Priest");
+    assert.ok(thrown(-1), "away from the Priest");
+  });
+
+  it("disarmed, it walks onto its weapons", (t) => {
+    HUMAN_ERRORS.enabled = false;
+    t.after(() => (HUMAN_ERRORS.enabled = true));
+    const { bot, all: [guardian, foe], run, combat } = fight([{ classId: "gardien", team: 0, x: 0, z: 0 }, { classId: "gardien", team: 1, x: 0, z: 2, bar: ["powerStrike", "riposte", "batteringRam", "guard"] }]);
+    bot.reading = calm;
+    run(1.5);
+    foe.lastBlockAt = combat.now;
+    foe.swingTimer = 1e9;
+    foe.state.facing = Math.PI;
+    combat.setTarget("p1", "p0");
+    combat.useAbility("p1", "riposte");
+    assert.ok(guardian.has("disarmed"));
+    // (Its decisions may wait on a hesitation; the disarm alone would last 4 s.)
+    run(2.5);
+    assert.ok(!guardian.has("disarmed"));
   });
 });

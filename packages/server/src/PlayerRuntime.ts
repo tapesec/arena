@@ -43,6 +43,9 @@ export interface ForcedMove {
   onEnd?: () => void;
 }
 
+// The controls that wear off as they are repeated.
+export type RepeatedControl = CrowdControl | "disarm";
+
 // Starting life of a player, from its class (abilities cost nothing: only cooldowns pace them).
 export function initVitals(state: PlayerState, classDef: ClassDef) {
   state.hp = state.maxHp = classDef.maxHp;
@@ -92,7 +95,7 @@ export class PlayerRuntime {
 
   effects: ActiveEffect[] = [];
   // Controls taken lately, by kind: how many, and until when (game time) they count (see CombatSystem.applyControl).
-  controls: Partial<Record<CrowdControl, { count: number; until: number }>> = {};
+  controls: Partial<Record<RepeatedControl, { count: number; until: number }>> = {};
   // Dernier coup de mêlée reçu (temps de la partie) et son auteur : sert aux bots pour fuir ou protéger.
   lastMeleeHitAt = -Infinity;
   lastMeleeAttackerId: string | null = null;

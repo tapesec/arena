@@ -50,7 +50,7 @@ export const ABILITY_SOUNDS: Record<string, { cast?: Cue[]; impact?: Cue[] }> = 
   divineIntervention: { cast: [{ sound: "spellHeal" }], impact: [{ sound: "spellFantasy3" }] },
   smite: { impact: [{ sound: "spellFantasy1" }] },
   divineShield: { impact: [{ sound: "spellFantasy0" }] },
-  lightPillar: { cast: [{ sound: "spellFantasy0" }], impact: [{ sound: "spellFantasy3" }] },
+  lightPillar: { cast: [{ sound: "spellFantasy0" }], impact: [{ sound: "spellFantasy3", delay: 1.2, rate: 0.8 }, { sound: "spellFire", delay: 1.2, rate: 0.6, volume: 0.6 }] },
   holyShockwave: { cast: [{ sound: "spellFantasy3", rate: 1.2 }] },
   faithCall: { impact: [{ sound: "spellHeal", rate: 1.2 }] },
   lightStep: { cast: [{ sound: "spellFantasy1", rate: 1.4 }] },

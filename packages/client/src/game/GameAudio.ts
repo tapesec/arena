@@ -115,7 +115,9 @@ export class GameAudio {
       // Un sort à projectile résonne à son arrivée.
       const gap = caster ? Math.hypot(caster.root.position.x - target.root.position.x, caster.root.position.z - target.root.position.z) : 0;
       const delay = isProjectile(abilityId) ? flightTime(abilityId, gap) : 0;
-      this.playCues(sounds.impact, target.root.position, delay);
+      // (A zone that bursts later is heard where it is, not where its target has gone.)
+      const stays = ability?.effects.some((effect) => effect.type === "eruption");
+      this.playCues(sounds.impact, stays ? target.root.position.clone() : target.root.position, delay);
     }
   }
 

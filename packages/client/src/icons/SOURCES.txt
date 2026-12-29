@@ -57,7 +57,7 @@ chainPull ← lorc/meat-hook
 protectiveLeap ← delapouite/jump-across
 spellReflect ← lorc/bolt-shield
 riposte ← lorc/sword-break
-disarmed (signe au-dessus de la tête, cercle barré ajouté) ← lorc/broadsword
+disarmed (signe au-dessus de la tête, médaillon et épée barrée) ← dessiné pour le jeu, en aplats
 weaponThrow ← lorc/spinning-sword
 smite ← lorc/holy-symbol
 divineShield ← lorc/shield-echoes

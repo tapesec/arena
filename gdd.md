@@ -108,7 +108,7 @@ Gros dégâts à distance, à condition d'être protégé.
 |---|---|---|---|
 | Trait de feu | 250 dégâts sur une cible. | 2 s | — |
 | Brûlure | Dot de feu : 400 dégâts en 10 s, un tic par seconde. Comme dans DAoC, chaque tic libère du mez et du root mais n'interrompt pas l'incantation (et n'est pas intercepté). Relancée, elle repart de zéro. | 2 s | 8 s |
-| Trait de givre | 150 dégâts de givre et snare 4 s (contrôle magique). | 2 s | 3 s |
+| Trait de givre | 150 dégâts de givre et snare 4 s (contrôle magique). | 1 s | 3 s |
 | Déflagration | Explosion autour du lanceur, sans cible ni ligne de vue : touche tous les ennemis à 7 m (pas les alliés), 450 dégâts au centre, décroissant jusqu'à 100 au bord. | 2 s | 5 s |
 | Nova de givre | Root 8 s sur les ennemis à 7 m autour du lanceur, sans cible. | Instantané | 15 s |
 | Near sight | 15 s : la portée des sorts de la cible est réduite de 75 % (30 m → 7,5 m) ; une incantation en cours échoue si la cible est trop loin à la fin. Pas un contrôle magique : le Cri de ralliement ne l'empêche ni ne le retire. | 1,5 s | 12 s |
@@ -130,7 +130,7 @@ Garde le groupe en vie, relève les morts et le renforce.
 | Compétence | Effet | Incantation | Recharge |
 |---|---|---|---|
 | Soin | Rend 300 points de vie à un allié. | 2 s | 2 s |
-| Renouveau | Soin sur la durée : 500 points de vie en 10 s, un tic de 50 par seconde. Relancé, il repart de zéro ; ceux de plusieurs Prêtres se cumulent. | 2 s | 4 s |
+| Renouveau | Soin sur la durée : 400 points de vie en 6 s, un tic par seconde. Relancé, il repart de zéro ; ceux de plusieurs Prêtres se cumulent. | Instantané | 8 s |
 | Soin instantané | Rend 200 points de vie à un allié. | Instantané | 3 min |
 | Soin de groupe | Rend 900 points de vie répartis entre les membres du groupe à 30 m (même derrière un obstacle), Prêtre compris, au prorata des points de vie qui manquent à chacun ; personne n'est soigné au-delà de son maximum, le surplus est perdu. | 3 s | 10 s |
 | Buff de vie | +200 points de vie maximum. Dure jusqu'à la mort du Prêtre ou de la cible. | 2 s | — |

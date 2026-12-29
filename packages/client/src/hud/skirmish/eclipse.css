@@ -311,6 +311,16 @@ html.touch .eclipse .hint-message { bottom: calc(env(safe-area-inset-bottom) + v
 .eclipse .slot-combo .slot-icon,
 .eclipse .slot-noTarget .slot-icon,
 .eclipse .slot-disabled .slot-icon { filter: grayscale(0.85) brightness(0.7); opacity: 0.6; }
+/* Opened by a block (Riposte): lit, its rim running out with the time left to use it. */
+.eclipse .slot-opened { --rim: #ffe27a; animation: ec-opened 0.7s ease-in-out infinite alternate; }
+.eclipse .slot-opened .slot-icon { color: #ffe9a8; filter: brightness(1.25) saturate(1.15); opacity: 1; }
+.slot-opened-timer { position: absolute; inset: calc(var(--u) * -5); z-index: 2; overflow: visible; transform: rotate(-90deg); pointer-events: none; }
+.slot-opened-timer circle { fill: none; stroke: #fff6d0; stroke-width: 7; stroke-dasharray: 1; animation: ec-opened-drain linear forwards; }
+@keyframes ec-opened {
+  from { box-shadow: 0 0 0 calc(var(--u) * 3) #ffcf4a, 0 0 calc(var(--u) * 16) calc(var(--u) * 2) rgba(255, 205, 80, 0.7); }
+  to { box-shadow: 0 0 0 calc(var(--u) * 4) #ffe27a, 0 0 calc(var(--u) * 34) calc(var(--u) * 9) rgba(255, 214, 90, 1); }
+}
+@keyframes ec-opened-drain { to { stroke-dashoffset: 1; } }
 .eclipse .slot-active { --rim: #ffd76a; }
 .eclipse .slot-attack-on,
 .eclipse .touch-attack.touch-attack-on { animation: ec-attack 1.25s ease-in-out infinite; }
@@ -456,7 +466,9 @@ html.touch.skirmish { --pad: max(1px, var(--u) * 2); }
   .eclipse .slot-attack-on,
   .eclipse .touch-attack.touch-attack-on,
   .eclipse .slot-queued,
+  .eclipse .slot-opened,
   .ec-low { animation: none !important; }
+  .eclipse .slot-opened { box-shadow: 0 0 0 calc(var(--u) * 5) #ffe27a, 0 0 calc(var(--u) * 24) rgba(255, 214, 90, 0.9); }
   /* (They stay still for as long as they show.) */
   .slot-timely { animation: none; box-shadow: 0 0 0 calc(var(--u) * 5) #ffe27a; }
   .slot-timely::before,

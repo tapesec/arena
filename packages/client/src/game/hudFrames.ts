@@ -1,4 +1,4 @@
-import {
+import { readBar,
   EFFECTS,
   PERMANENT,
   SPELL_RANGE,
@@ -31,6 +31,7 @@ export function buildSelfFrame(self: PlayerVisual, target: PlayerVisual | undefi
     queuedAbility: self.state.queuedAbility,
     // Le combo ne part que sur la cible de son ouverture.
     comboAbility: target && self.state.comboTarget === target.sessionId ? self.state.comboAbility : "",
+    blockOpen: self.state.blockOpen ?? 0,
     charging: self.state.charging,
   };
 }
@@ -160,6 +161,7 @@ export function buildTeammates(self: PlayerVisual, players: Iterable<PlayerVisua
         isSelf: p === self,
         isBot: p.state.isBot,
         ready: !!p.state.ready,
+        bar: readBar(p.state.bar),
       }))
       // Soi-même, puis les autres joueurs, puis les bots.
       .sort((a, b) => Number(b.isSelf) - Number(a.isSelf) || Number(a.isBot) - Number(b.isBot))

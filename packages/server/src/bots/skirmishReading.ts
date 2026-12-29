@@ -116,7 +116,7 @@ export function barOutput(fighter: Pick<Fighter, "classDef" | "abilities" | "ran
       // (About two Glints to spend each time.)
       else if (effect.type === "spendGlints") damage += effect.amount * 2;
       else if (effect.type === "strikes") damage += effect.amount * effect.count;
-      else if (effect.type === "charge") damage += effect.damage;
+      else if (effect.type === "charge" || effect.type === "eruption") damage += effect.damage;
     }
     // (A melee technique goes off as often as it is ready; spells are not chained that fast.)
     if (damage > 0) abilities += damage / Math.max(ability.melee ? 2 : 3, ability.cooldown, ability.castTime);
@@ -127,7 +127,7 @@ export function barOutput(fighter: Pick<Fighter, "classDef" | "abilities" | "ran
 // The ability heals an ally (worth interrupting while it is cast).
 function isHealing(abilityId: string): boolean {
   const ability = getAbility(abilityId);
-  return !!ability && isMagic(ability) && ability.effects.some((e) => e.type === "heal");
+  return !!ability && isMagic(ability) && ability.effects.some((e) => e.type === "heal" || e.type === "hot");
 }
 
 export function readTeam(team: number, fighters: readonly Fighter[], rates: MeterRates, previousFocus: string | null): TeamReading {

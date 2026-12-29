@@ -57,7 +57,8 @@ intouchable). Leur code entier : `git show cf8fbec` et `git show 13141ed`.
 |---|---|
 | `shared/src/abilities.ts` | la compétence (`AbilityDef`) ; un nouveau type dans `AbilityEffect` si aucun ne convient |
 | `shared/src/classes.ts` | son identifiant dans `unlockable` de la classe (sa barre de huit, `abilities`, ne sert plus en jeu) |
-| `shared/src/skirmish.ts` | la barre : `STARTER_ABILITIES` (deux camps) ou `CAMP_ABILITIES[classe][camp]` (0 Aube, 1 Crépuscule) |
+| `shared/src/skirmish.ts` | la barre : `STARTER_ABILITIES` (deux camps) ou `CAMP_ABILITIES[classe][camp]` (0 Aube, 1 Crépuscule) ; les compétences en plus au catalogue : `MORE_ABILITIES` |
+| `client/src/i18n/abilityLines.ts` | une phrase courte par langue, pour le catalogue du salon |
 | `shared/src/effects.ts`, `errors.ts` | état laissé (libellé, bienfait ou méfait) ; raison d'un refus |
 | `shared/src/combat.ts`, `locomotion.ts` | constantes, événement de combat nouveau ; vitesse |
 | `server/src/CombatSystem.ts` | la résolution ; `PlayerRuntime.ts` pour ce qu'un combattant retient, `combat/targeting.ts` pour les cibles permises |
@@ -80,7 +81,9 @@ intouchable). Leur code entier : `git show cf8fbec` et `git show 13141ed`.
   Sans elle, une classe inconnue joue comme un Gardien.
 - Toujours des **actions notées** (`this.choose([{ name, score, urgent, act }], urgentOnly)`), jamais de liste « si… sinon ». Une demande
   nouvelle devient une note, un bonus ou une condition d'un choix noté.
-- Chaque action n'existe que si la compétence est sur la barre (`this.has("…")`).
+- Chaque action n'existe que si la compétence est sur la barre (`this.has("…")`). Un bot reprend la barre d'un joueur parti : il doit se battre avec n'importe quelle barre du catalogue.
+- Une note sous 85 passe après l'attaque simple du Gardien quand son équipe domine : la compétence ne partirait jamais.
+- Mesurer une barre : `BARS='{"gardien-1":[…quatre compétences…]}'` devant `scripts/balance-skirmish-teams.mts`. Au moins 400 manches : à 140, on a lu 37 % pour un match miroir.
 - `skirmishReading.ts` : compter ses dégâts et ses soins, sinon l'équipe se trompe de cible.
 - `SkirmishRoom.assignBotClasses` : une équipe de bots joue toutes les classes de `SKIRMISH_CLASSES` sauf une, **trois places** seulement. À
   cinq classes il en restera quatre et la dernière de la liste ne jouerait jamais : revoir le tirage, et son test dans `SkirmishRoom.test.ts`.
@@ -117,6 +120,8 @@ Lire d'abord `direction-artistique-sorts.md`.
 ```sh
 npx tsx scripts/film-ability.mts lame 1 lacerate,bite
 npx tsx scripts/film-ability.mts lame 0 parasol foe=pretre answer=smite gap=6
+npx tsx scripts/film-ability.mts pretre 0 divineShield on=self answer=auto   # toute compétence du catalogue ; sur soi
+FILM_SHIFT=1 npx tsx scripts/film-ability.mts gardien 1 batteringRam watch=foe   # suit l'ennemi ; un second film en même temps
 ```
 
 Une planche d'images dans `~/devProject/tripo-out/controles/film.jpg`, une ligne par lancer, et la liste de ce que le serveur a compté.

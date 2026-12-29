@@ -19,6 +19,7 @@ export const EFFECTS_EN: Record<EffectKind, string> = {
   immuneMez: "Mez immunity",
   immuneStun: "Stun immunity",
   immuneRoot: "Root immunity",
+  immuneDisarm: "Disarm immunity",
   evasion: "Evasion",
   rage: "Rage",
   concentration: "Concentration",
@@ -104,7 +105,7 @@ export const ABILITIES_EN: Record<string, { name: string; description: string }>
   // Guardian catalogue drafted on 2026-12-16 (not playable yet).
   batteringRam: {
     name: "Battering Ram",
-    description: "50 damage, throws the target into the air 8 m back and interrupts its cast. Against a wall or a pillar: stun 1.5 s.",
+    description: "50 damage, throws the target into the air 13 m back and interrupts its cast. Against a wall, a pillar or an Ice Wall: stun 3 s.",
   },
   chainPull: { name: "Chain", description: "Throws a grappling hook at an enemy between 6 and 20 m away and hauls them to the Guardian in jerks." },
   protectiveLeap: {
@@ -119,7 +120,7 @@ export const ABILITIES_EN: Record<string, { name: string; description: string }>
   riposte: {
     name: "Riposte",
     description:
-      "After a shield block: 120 damage and disarms the target. Its weapons fly 3 m behind it: no weapon hit, no melee style until it walks onto them, or for 5 s. Melee style: fires at once.",
+      "After a shield block: 120 damage and disarms the target. Its weapons fly 3 m behind it: no weapon hit, no melee style until it walks onto them, or for 4 s. Melee style: fires at once.",
   },
   weaponThrow: {
     name: "Weapon Throw",
@@ -133,7 +134,7 @@ export const ABILITIES_EN: Record<string, { name: string; description: string }>
     description: "Explosion around you, no target needed: 450 damage at the center, down to 100 at the edge, to enemies within 7 m.",
   },
   concentration: { name: "Concentration", description: "Your next spell can't be interrupted." },
-  frostbolt: { name: "Frost Bolt", description: "Frost projectile: 150 damage, and slows the target by 40% for 4 s." },
+  frostbolt: { name: "Frost Bolt", description: "Frost projectile: 150 damage when it lands, and slows the target by 40% for 4 s." },
   nearSight: { name: "Nearsight", description: `For 15 s, the target's spell range is reduced by ${Math.round((1 - NEAR_SIGHT_FACTOR) * 100)}%.` },
   burn: {
     name: "Burn",
@@ -147,7 +148,7 @@ export const ABILITIES_EN: Record<string, { name: string; description: string }>
   freeze: { name: "Freeze", description: "Roots the target for 10 s: it starts moving again slowly, then at full speed. Damage frees it." },
   iceWall: {
     name: "Ice Wall",
-    description: "Instant: raises a wall of ice 10 m long across your aim, where you point (up to 10 m away), for 10 s. Nobody walks through it; a teleport, a leap, a swarm of bats or being thrown carries over it. Raised in front of a Charge under way, it also slows the charger for 2 s.",
+    description: "Instant: raises a wall of ice 10 m long across your aim, where you point (up to 10 m away), for 10 s. Nobody walks through it; a teleport, a leap, a swarm of bats or being thrown (except by a Battering Ram) carries over it. Raised in front of a Charge under way, it also slows the charger for 2 s.",
   },
   fireElementals: {
     name: "Fire Elementals",
@@ -172,16 +173,16 @@ export const ABILITIES_EN: Record<string, { name: string; description: string }>
   resurrect: { name: "Resurrection", description: "Raises a dead ally at 50% health, without any buffs." },
   renew: {
     name: "Renew",
-    description: "Restores 500 health to an ally over 10 s, one tick per second. Recasting restarts it; Renews from several Priests stack.",
+    description: "Instant: restores 400 health to an ally over 6 s. Recasting restarts it; Renews from several Priests stack.",
   },
   smite: { name: "Smite", description: "Three bolts of lightning strike the target: 120 damage each. The next spell cast within 5 s is instant." },
-  divineShield: { name: "Divine Shield", description: "Places a shield on an ally that absorbs 500 damage, for 10 s at most." },
+  divineShield: { name: "Divine Shield", description: "Places a shield on an ally that absorbs 350 damage, for 6 s at most." },
   lightPillar: {
     name: "Pillar of Light",
     description: "Marks the ground under an enemy: after 1.2 s, a pillar of light bursts there over 4 m. 250 damage, and the enemies caught are thrown into the air.",
   },
   holyShockwave: { name: "Holy Shockwave", description: "Pushes every enemy within 5 m of the Priest 12 m back and interrupts their casts. If one of them was casting, your next spell with a cast time within 5 s is instant." },
-  faithCall: { name: "Call of Faith", description: "Hauls an ally to the Priest in an arc: they land 2 m from the Priest." },
+  faithCall: { name: "Call of Faith", description: "Instant: hauls an ally to the Priest in an arc: they land 2 m from the Priest." },
   lightStep: {
     name: "Step of Light",
     description: "Teleports the Priest 8 m the way they are moving. A halo stays behind for 3 s: 50 health per second to allies within 5 m.",

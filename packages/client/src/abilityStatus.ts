@@ -6,7 +6,8 @@ import type { SelfFrame, TargetFrame } from "./store";
 // - range : cible hors de portée ou hors de vue
 // - position : pas face à la cible, ou pas dans le dos / sur le flanc qu'exige la technique
 // - noTarget : pas de cible qui convienne
-// - combo : technique qui ne part que juste après une autre (son ouverture n'a pas porté au dernier coup d'arme)
+// - combo : technique qui ne part que juste après une autre (son ouverture n'a pas porté au dernier coup d'arme),
+//   ou qu'après un blocage (Riposte)
 // - disabled : personnage neutralisé, réduit au silence (sorts) ou mort
 type AbilityState = "ready" | "range" | "position" | "noTarget" | "combo" | "disabled";
 
@@ -41,6 +42,8 @@ export function abilityStatus(ability: AbilityDef, self: SelfFrame, target: Targ
   if (ability.after && self.comboAbility !== ability.after) {
     return refused("combo", "combo", ability.after);
   }
+
+  if (ability.reactive === "block" && !self.blockOpen) return refused("combo", "needBlock");
 
   if (ability.needsGlint && !self.effects.some((e) => e.kind === "glint")) return refused("disabled", "needGlint");
 
