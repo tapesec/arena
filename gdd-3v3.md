@@ -488,6 +488,11 @@ l'équilibrage et les recharges. Tous les ralentissements sont de 40 %.
 | **Flétrissure** | 240 dégâts magiques en 8 s | Instantanée, 25 m, une par cible ; relancée, elle repart de zéro | 2 s |
 | **Effroi** | La cible fuit 3 s sans contrôle | 1,5 s d'incantation, 20 m. Les dégâts ne le brisent pas. Suit la règle des contrôles répétés | 15 s |
 
+- **Contrat** : compte les dégâts de toute l'équipe, les siens compris, et tombe d'un coup à la fin ; il s'arrête si la proie meurt.
+- **Bille de verre** et rayons des miroirs partent ensemble, chacun de son point de départ. Un miroir sans ligne de vue ne tire pas.
+- **Pilier couché ou debout** : qui se trouve là où il arrive est poussé dehors, comme avec le Mur de glace. Un pilier tombé ne compte plus dans la limite de deux (proposé).
+- **Golem** : proposé, 1,5 s de ralentissement par coup, un coup toutes les 2 s ; il court à 6 m/s.
+- **Filet** : pousse l'ennemi devant lui sans dégât ; les alliés le traversent (proposé).
 - **Mort du lanceur ou fin de manche** : miroirs, piliers, dynamite et invocations disparaissent.
 - **À surveiller** : la seconde d'ombre d'Abattre (touche-t-on assez ?) ; le ralentissement du Golem, qui doit cesser avant son coup suivant ; le Golem
   ne doit coincer personne dans un angle ; Flétrissure brise le root de la Nova de givre d'un allié ; Bâtisseur contre Nécromancien, à mesurer.
@@ -527,6 +532,21 @@ sur le serveur, à ajuster.
 | Lame de l'Aube | Ombrelle plantée | 4 s, zone de 4 m : arrête les projectiles, magiques ou physiques, qui viennent du dehors | 15 s |
 | Lame de l'Aube | Aurore | Dépense ses Éclats : 100 PV rendus pour chacun | 8 s |
 
+**Précisions** (« proposé » : pas encore discuté avec le concepteur) :
+- *Riposte* : la cible désarmée ramasse ses armes 3 m derrière elle, ou les retrouve à la fin. Seul le blocage au bouclier l'ouvre (30 % des coups au contact),
+  pas la Garde. Avant réglage, elle désarmait presque sans arrêt : d'où l'effet dégressif et les 10 s.
+- *Coup de bélier* : le stun contre un obstacle suit la règle des contrôles répétés. Avec Charge et Coup de bouclier, trois stuns possibles : barre à mesurer en premier.
+- *Idole* : deux coups **par ennemi pris**, car avec un total fixe elle durerait moins quand elle attrape plus de monde. Les ennemis de mêlée vont à elle, les lanceurs tirent d'où ils sont ;
+  les incantations sont coupées. Proposé : tout coup ennemi compte, même d'un joueur qui n'est pas pris.
+- *Faille* : reprendre l'ancien Mur de glace, qui partait des pieds droit devant (avant la PR #111). Proposé : elle ne blesse pas et arrête aussi les alliés.
+- *Crapaud* : saignements, Flétrissure et Élémentaires le libèrent ; les bots doivent éviter de le frapper.
+- *Contre-jour* : la cible peut bouger. Proposé : suit la règle des contrôles répétés. L'Aveuglement déjà codé ne fait rater que les coups d'arme : il faut y ajouter les sorts.
+- *Ombrelle plantée* : protège les alliés dedans, seulement de ce qui vient du dehors ; un ennemi qui entre peut y tirer. Proposé : ni les éclairs du Châtiment ni les zones ne sont arrêtés.
+- *Ombrelle lancée* : boomerang en ligne droite, 240 dégâts si les deux passages touchent. « En pleine action » : même règle que l'Estoc.
+- *Appel du sang* et *Traque* sont complémentaires : l'un fait venir la cible, l'autre y va. Aucun des deux ne dépense les saignements (proposé).
+- *Pacte de sang* : proposé, il ne peut pas la tuer.
+- *Plaie ouverte* : risque d'être obligatoire contre un Prêtre, à surveiller. La Gangrène, déjà codée, réduit déjà les soins.
+
 Refusés : Chaîne, Bond protecteur, Défi et Étendard (Gardien), Déflagration et Astre errant (Arcaniste). Écarté : Renvoi de sort (Gardien), trop proche de l'Ombrelle. Proposé aussi : Gardien, Prêtre
 et Arcaniste gardent pour l'instant le même catalogue dans les deux camps ; la barre se choisit en salle d'attente et se fige au lancement du match.
 
@@ -535,23 +555,30 @@ et Arcaniste gardent pour l'instant le même catalogue dans les deux camps ; la 
 - **Une compétence de chaque classe est meilleure si elle part au bon moment**, sans bouton de plus. Ratée, elle garde son effet normal. Modèle : l'Estoc,
   déjà en jeu. La réussite se sent aussitôt (un son net, un éclat sur le personnage) ; les récompenses restent modestes, et les bots ratent souvent.
 
-| Classe | Compétence | Le bon moment | Récompense (provisoire) |
+| Classe | Compétence | Le bon moment | Récompense |
 |---|---|---|---|
-| Gardien | Coup de bouclier | Coupe une incantation | Recharge divisée par deux |
-| Prêtre | Onde de choc sacrée | Coupe une incantation | Son prochain Soin est instantané |
-| Arcaniste | Mur de glace | Dressé pendant une Charge, il l'arrête | L'ennemi arrêté est ralenti |
-| Arcaniste | Nova de givre | Arrête une Charge | Recharge divisée par deux |
-| Lame de l'Aube | Estoc | L'ennemi incante ou vient d'agir | Un Éclat (déjà en jeu) |
-| Lame du Crépuscule | Nuée | Évite un coup ou un sort | Son auteur saigne |
-| Mirage | Passage | Évite un coup ou un sort | Le miroir échangé éclate sur l'attaquant |
-| Nightrunner | Décharge | Sa proie incante | Contrat prolongé de 1 s |
-| Bâtisseur | Pilier | Coupe la vue d'un sort en préparation | Abattre est rechargé |
-| Nécromancien | Effroi | La cible incante | Recharge réduite |
+| Gardien | Coup de bouclier | La cible incante quand le coup porte | Recharge divisée par deux (10 → 5 s) |
+| Prêtre | Onde de choc sacrée | Au moins un ennemi touché incantait | Son prochain Soin est instantané, dans les 5 s (comme la Ferveur du Châtiment) |
+| Arcaniste | Mur de glace | Dressé **pendant** une Charge, il l'arrête. Un mur déjà là l'arrête aussi, sans récompense | Le chargeur est ralenti de 40 % pendant 2 s |
+| Arcaniste | Nova de givre | Son root arrête une Charge en cours, piétinement compris | Recharge divisée par deux (15 → 7,5 s) |
+| Lame de l'Aube | Estoc | L'ennemi incante, ou a frappé ou lancé depuis moins d'1 s | Un Éclat (déjà en jeu) |
+| Lame du Crépuscule | Nuée | Un coup ou un sort tombe sur elle pendant la Nuée et ne la touche pas | Son auteur saigne une fois (une fois par auteur et par Nuée) |
+| Mirage | Passage | Un projectile vole vers elle, ou une Charge la vise | Le projectile se perd ; le miroir venu à sa place éclate (150 dégâts à 4 m), ou à l'arrivée de la Charge |
+| Nightrunner | Décharge | Sa proie sous Contrat incante | Contrat prolongé d'1 s (3 s en plus au total) |
+| Bâtisseur | Pilier | Il coupe la vue entre un ennemi qui incante et sa cible : le sort échoue | Abattre est rechargé |
+| Nécromancien | Effroi | La cible incante quand il part (l'Effroi coupe l'incantation) | Recharge 15 → 10 s |
+
+Décidés par le concepteur : le principe, les compétences et le type de récompense. **Les durées, les seuils et les cas précis de ce tableau sont proposés**, à régler
+à l'essai. La règle suit la compétence : qui ne la prend pas sur sa barre n'a pas ce bonus. Plus tard, Riposte, Bulle, Contre-jour et Appel de la foi
+sont aussi des compétences de réflexe, sans récompense en plus.
 
 - **Un projectile fait son effet à l'arrivée**, pour qu'on puisse réagir pendant son vol (Ombrelle, Nuée, obstacle qui coupe la vue). La Boule de feu
   fait aujourd'hui le sien au départ : elle volera à 30 m/s, comme le trait de base. Les coups au contact, le Châtiment et la Décharge restent immédiats.
 - **Charge** : elle piétine d'abord sur place, comme un dérapage (0,4 s), puis accélère jusqu'à presque sa vitesse d'aujourd'hui (40 m/s au lieu
   de 43). Durée : environ 0,7 s à 10 m, 1 s à 20 m, 1,2 s à 30 m (0,2, 0,4 et 0,7 s aujourd'hui). Stun et dégâts à l'arrivée, comme déjà.
+- **Ce qui est un projectile** : traits de base, Boule de feu, boules des Élémentaires, Trait de givre, Bille de verre et rayons des miroirs, Pioche lancée, carreau
+  du Nightrunner, Ombrelle lancée. En vol, il suit sa cible (sauf l'Ombrelle lancée, qui va tout droit) : courir ne suffit pas. Il se perd si la vue est coupée à l'arrivée ou si la
+  cible est intouchable. Proposé : si le lanceur meurt, il se perd aussi, comme le trait de base aujourd'hui.
 - **Écarté** : des signes ajoutés à tous les gros coups ; l'effet d'un sort en préparation prévient déjà assez.
 - À mesurer entre bots avant et après : le Gardien et l'Arcaniste y perdent un peu.
 
@@ -570,6 +597,9 @@ suivants. Une seule touche garde les deux usages, comme le Tab de WoW.
 frapperait un ennemi que le joueur n'a pas voulu, un ennemi sous Mez par exemple, dont il casserait le contrôle.
 
 ## Catalogue du Gardien : sept compétences à débloquer (2026-12-16, règles écrites le 2026-12-17)
+
+> Règles telles qu'elles sont **codées**. Ce qui entre au catalogue, et avec quels chiffres, est décidé dans « Nouvelles compétences des classes
+> actuelles » (2026-12-29), qui prime.
 
 Le Gardien est un tank qui défend, mais qui peut aussi se projeter pour étourdir et faire des dégâts, et projeter les
 autres. Sa Charge le fait déjà ; sept compétences s'ajoutent à son catalogue. Leurs **règles sont écrites sur le
@@ -614,6 +644,9 @@ que le joueur puisse en choisir certaines. Toutes les valeurs sont provisoires.
   (`node scripts/build-assets.mjs --animations`, quatre animations ajoutées à la liste) et publier les assets.
 
 ## Catalogue du Prêtre : huit compétences (2026-12-17, règles écrites le 2026-12-18)
+
+> Règles telles qu'elles sont **codées**. Ce qui entre au catalogue, et avec quels chiffres, est décidé dans « Nouvelles compétences des classes
+> actuelles » (2026-12-29), qui prime.
 
 Le Prêtre ne faisait que soigner, buffer et relever, presque toujours à l'arrêt. Huit compétences s'ajoutent à son
 catalogue pour lui donner des dégâts, du contrôle et du mouvement. Leurs **règles sont écrites sur le serveur** (tests

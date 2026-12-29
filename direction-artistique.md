@@ -73,10 +73,10 @@ au Crépuscule (les Carats sont écartés pour l'instant). Planches de départ d
 |---|---|---|
 | **Tireuse de l'Aube** (Mirage) | Femme agile, fronde et billes de verre en fusion | Départ : `planches-7/3-mirages.jpg`, à gauche. Ses deux voiles sont ses deux miroirs : en poser un en retire une de son dos |
 | **Tireur du Crépuscule** (Nightrunner) | Tromblon à **un seul canon** ; à la ceinture, un pistolet ou un pistolet-arbalète, pris pour l'attaque de base. Foulard sur le nez, peau qui luit | Pistolet-arbalète, tenu de la main gauche ; le grappin part du tromblon. Col en croissant de lune, manteau prune au mollet (`planches-8/1-nightrunners-sombres.jpg`) |
-| **Bâtisseur** (Mirage, Aube seulement) | Homme fort, trapu, un peu gros mais pas trop ; casque de chantier, moustaches noires ; pioche à deux mains | Voiles repliées en rouleau sur le dos, lampe-miroir au casque ; ocre et turquoise |
+| **Bâtisseur** (Mirage, Aube seulement) | Homme fort, trapu, un peu gros mais pas trop ; casque de chantier, moustaches noires ; pioche à deux mains ; **les voiles déployées de son peuple**, comme la Tireuse | Lampe-miroir au casque ; ocre et turquoise |
 | **Nécromancienne** (Nightrunner, Crépuscule seulement) | La Sonneuse : une cloche de bronze sur la tête, la peau verte des Nightrunners ; un grimoire dans une main, une baguette dans l'autre | Départ : `planches-5/1-cathedrales-et-cloches.jpg`, femme à la cloche, sans ses chaînes. Magie et invocations blanc d'os. La cloche sonne à chaque invocation. Deux tailles à comparer : grande, ou vieille et petite |
 
-Contraintes : rien qui pende dans le dos ni entre les jambes ; les gestes de la Mirage ne traversent pas ses voiles ; le Bâtisseur ne doit pas se confondre avec le
+Contraintes : rien qui pende dans le dos ni entre les jambes ; les gestes des deux Mirages (la pioche surtout) ne traversent pas leurs voiles ; le Bâtisseur ne doit pas se confondre avec le
 Gardien de l'Aube, trapu lui aussi.
 
 ## Les spectateurs de l'arène 3v3
