@@ -1,0 +1,92 @@
+// Who says what, and when, among the two announcers: never two lines at once, the most important when several come
+// together. No sound here (see announcer.ts), so that it can be tested.
+import type { KillEvent, KillFeat } from "@arena/shared";
+import { CHARACTER_NAMES } from "../characters";
+import { VOICES, WELCOME, WORDS, featLine, killLine, voiceFile } from "./announcerLines";
+
+// A death is announced this long after it (s): what falls together is judged together, and the seal breaks first.
+const GATHER = 0.3;
+// A death still unsaid after this long (s), because another line was being said, is old news.
+const STALE = 3.5;
+// While a file starts, before its length is known (s).
+const STARTING = 3;
+
+const RANK: Record<KillFeat | "kill", number> = { kill: 0, firstBlood: 1, double: 2, wipe: 3, lastStanding: 4 };
+
+export type Word = keyof typeof WORDS;
+
+interface Pending {
+  line: string;
+  rank: number;
+  at: number;
+  // Who the line says is the last one standing.
+  standing?: string;
+}
+
+export class Commentary {
+  private pending: Pending | null = null;
+  private busyUntil = -Infinity;
+  private said = 0;
+  // The take last said by each killer on each victim.
+  private takes = new Map<string, 0 | 1>();
+
+  // say: plays a file, and gives how long its words last (s), or null when it could not play.
+  constructor(
+    private readonly say: (file: string) => Promise<number | null>,
+    private readonly random: () => number = Math.random,
+  ) {}
+
+  welcome(now: number) {
+    this.start(WELCOME, now);
+  }
+
+  // Heard at once or not at all: a word that comes late says nothing any more (it is on the portrait anyway).
+  word(word: Word, now: number) {
+    if (now < this.busyUntil || this.pending) return;
+    this.start(this.voiced(WORDS[word]), now);
+  }
+
+  kill(event: KillEvent, now: number) {
+    const victim = nameOf(event.victimClass, event.victimTeam);
+    // The last one standing falls too, at the same moment: there is none.
+    if (victim && this.pending?.standing === victim) this.pending = null;
+    const next = this.lineOf(event, victim, now);
+    if (next && (!this.pending || next.rank >= this.pending.rank || now - this.pending.at > STALE)) this.pending = next;
+  }
+
+  // At every frame.
+  update(now: number) {
+    const next = this.pending;
+    if (!next || now < next.at + GATHER || now < this.busyUntil) return;
+    this.pending = null;
+    if (now - next.at <= STALE) this.start(this.voiced(next.line), now);
+  }
+
+  private lineOf(event: KillEvent, victim: string | undefined, now: number): Pending | null {
+    const feat = event.feat;
+    const hero = feat && nameOf(feat.classId, feat.team);
+    if (feat && hero) return { line: featLine(feat.kind, hero), rank: RANK[feat.kind], at: now, ...(feat.kind === "lastStanding" && { standing: hero }) };
+    // (Nobody's kill: the shrinking zone.)
+    const killer = nameOf(event.killerClass ?? "", event.killerTeam);
+    if (!killer || !victim || event.killerTeam === event.victimTeam) return null;
+    const pair = `${killer}>${victim}`;
+    const last = this.takes.get(pair);
+    const take = last === undefined ? (this.random() < 0.5 ? 0 : 1) : last === 0 ? 1 : 0;
+    const line = killLine(killer, victim, take);
+    if (!line) return null;
+    this.takes.set(pair, take);
+    return { line, rank: RANK.kill, at: now };
+  }
+
+  private voiced = (line: string) => voiceFile(VOICES[Math.min(VOICES.length - 1, Math.floor(this.random() * VOICES.length))], line);
+
+  private start(file: string, now: number) {
+    const turn = ++this.said;
+    this.busyUntil = now + STARTING;
+    void this.say(file).then((seconds) => {
+      if (turn === this.said) this.busyUntil = now + (seconds ?? 0);
+    });
+  }
+}
+
+const nameOf = (classId: string, team: number): string | undefined => CHARACTER_NAMES[classId]?.[team];

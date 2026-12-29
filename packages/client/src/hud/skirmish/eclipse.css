@@ -180,6 +180,10 @@ html.touch .ec-shade {
 .ec-target-foe .ec-name { color: #ffc2ba; }
 .ec-target-ally .ec-name { color: #c3dcf3; }
 .ec-target-self .ec-name { color: var(--lit); }
+/* The class (and the player) under the name of a character, and after it: much smaller. */
+.ec-who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: calc(var(--u) * 200); font-size: calc(var(--u) * 14); line-height: 1.15; color: var(--dim); }
+.eclipse .who-class,
+.eclipse .who-player { font-size: 0.58em; font-weight: 400; letter-spacing: 0; opacity: 0.8; }
 .ec-life { font-size: calc(var(--u) * 40); font-weight: 600; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .ec-where,
 .ec-cast { font-size: calc(var(--u) * 18); margin-top: calc(var(--u) * 3); }
@@ -387,6 +391,9 @@ html.touch .ec-mate { gap: calc(var(--u) * 14); }
 html.touch .ec-team .ec-portrait { --z: 88; }
 html.touch .ec-foes .ec-portrait { --z: 80; }
 /* Clear of the target's frame: short names, and only what holds or weakens them (two at most). */
+html.touch .ec-who { font-size: calc(var(--u) * 19); }
+/* (No room beside three opponents: their class is over their heads.) */
+html.touch .ec-foes .ec-who { display: none; }
 html.touch .ec-foes .ec-words > * { max-width: calc(var(--u) * 130); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 html.touch .ec-foes .unit-buffs,
 html.touch .ec-foes .combat-afflictions > :nth-child(n + 3) { display: none; }

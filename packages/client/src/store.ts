@@ -39,7 +39,7 @@ export interface EffectFrame {
 
 interface UnitFrame {
   name: string;
-  className: string;
+  isBot: boolean;
   hp: number;
   maxHp: number;
   cast: CastFrame | null;
@@ -81,6 +81,7 @@ export interface RoundFrame {
   theirs: number;
   result: "won" | "lost" | "draw" | null;
   // Best player of the round just over, both teams together (null: nobody did anything).
+  // (name: "" for a bot.)
   best: { name: string; classId: string; ally: boolean } | null;
   intro: boolean;
   shrinking: boolean;
@@ -152,6 +153,7 @@ export interface GroupMemberFrame {
   id: string;
   isSelf: boolean;
   name: string;
+  isBot: boolean;
   classId: ClassId | "";
   hp: number;
   maxHp: number;
@@ -250,12 +252,15 @@ export interface KillFrame {
   id: number;
   // Heure d'arrivée (performance.now()) : l'annonce au centre dure un temps fixe à partir de là.
   at: number;
+  // Who played them ("": a bot).
   victimName: string;
   victimAlly: boolean;
   victimClass: string;
+  victimCamp: number;
   killerName: string;
   killerClass: string;
   killerAlly: boolean;
+  killerCamp: number;
   abilityId: string;
 }
 

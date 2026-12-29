@@ -669,6 +669,7 @@ describe("Annonce des éliminations", () => {
         killerClass: "lame",
         killerTeam: 1,
         abilityId: "backstab",
+        feat: { kind: "lastStanding", classId: "lame", team: 1 },
       },
     ]);
   });

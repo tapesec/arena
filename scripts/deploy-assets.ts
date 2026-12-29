@@ -27,7 +27,7 @@ import { type Document, Logger, NodeIO, PropertyType } from "@gltf-transform/cor
 import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
 import { prune, quantize } from "@gltf-transform/functions";
 import { productionPictures } from "../packages/client/src/pictures";
-import { productionAmbience, productionModels, productionMusic } from "../packages/client/src/productionAssets";
+import { productionAmbience, productionModels, productionMusic, productionVoices } from "../packages/client/src/productionAssets";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const CLIENT = path.join(ROOT, "packages/client");
@@ -158,6 +158,8 @@ function collect(): { assets: Asset[]; unusedSounds: string[]; unusedModels: str
   assets.push(readPublic("music/index.json"));
   // Sons d'ambiance de la carte (foule, braseros).
   for (const file of productionAmbience()) assets.push(readPublic(file));
+  // Lines of the announcers.
+  for (const file of productionVoices()) assets.push(readPublic(file));
 
   // Variantes des groupes de sons utilisés, et leur index réduit à ces groupes (le jeu télécharge tout ce qu'il liste).
   const variantCounts = JSON.parse(readFileSync(path.join(PUBLIC, "sounds/index.json"), "utf8")) as Record<string, number>;

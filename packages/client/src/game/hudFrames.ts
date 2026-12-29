@@ -11,7 +11,7 @@ import {
   type EffectCategory,
   type EffectKind,
 } from "@arena/shared";
-import { abilityName, className } from "../i18n";
+import { abilityName } from "../i18n";
 import type { CastFrame, EffectFrame, GroupMemberFrame, LoadingFrame, MatchFrame, PartyFrame, RoundFrame, SelfFrame, TargetFrame, TeammateFrame } from "../store";
 import type { MatchStateView } from "./matchState";
 import type { PlayerView, PlayerVisual } from "./PlayerVisual";
@@ -49,7 +49,7 @@ export function buildTargetFrame(self: PlayerVisual, target: PlayerVisual, nameO
   };
 }
 
-type PlayerOf = (id: string) => { name: string; classId: string; team: number } | undefined;
+type PlayerOf = (id: string) => { name: string; isBot: boolean; classId: string; team: number } | undefined;
 
 // Soi en premier (F1), puis les coéquipiers dans l'ordre de leurs touches (F2 à F8).
 export function buildGroup(self: PlayerVisual, members: PlayerVisual[], target: PlayerVisual | undefined, nameOf: NameOf): GroupMemberFrame[] {
@@ -71,6 +71,7 @@ function memberFrame(self: PlayerVisual | undefined, p: PlayerVisual, target: Pl
     id: p.sessionId,
     isSelf: p === self,
     name: p.state.name,
+    isBot: p.state.isBot,
     classId: p.state.classId,
     hp: p.state.hp,
     maxHp: p.state.maxHp,
@@ -141,7 +142,7 @@ function buildRoundFrame(state: MatchStateView, myTeam: number, playerOf?: Playe
     mine: wins[myTeam] ?? 0,
     theirs: wins[1 - myTeam] ?? 0,
     result: winner === ROUND_RUNNING ? null : winner === ROUND_DRAW ? "draw" : winner === myTeam ? "won" : "lost",
-    best: best ? { name: best.name, classId: best.classId, ally: best.team === myTeam } : null,
+    best: best ? { name: best.isBot ? "" : best.name, classId: best.classId, ally: best.team === myTeam } : null,
     intro: !!state.intro,
     shrinking: (state.shrinkRadius ?? 0) > 0,
   };
@@ -183,7 +184,7 @@ export function buildLoading(loadingState: MatchStateView["loading"], selfId: st
 function unitFrame(state: PlayerView, nameOf: (id: string) => string) {
   return {
     name: state.name,
-    className: state.classId ? className(state.classId) : "",
+    isBot: state.isBot,
     hp: state.hp,
     maxHp: state.maxHp,
     cast: castFrame(state),

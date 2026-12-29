@@ -10,21 +10,16 @@ compétences » (avec les 20 nouvelles) et « Quatre nouveaux personnages ». Pe
 chiffres sont provisoires ; ce qui est marqué « proposé » n'a pas été tranché. Lire aussi « Précisions tranchées avec le concepteur » (même section). Méthode : `recette-classes.md`.
 
 1. **Le bon moment** : construit sur la branche `good-timing` (partie de `classes-plan`), **à essayer par le concepteur**, pas en ligne. Règles, chiffres et mesures :
-   `gdd-3v3.md`, section 1, « Le bon moment ». À juger en jeu : le piétinement de la Charge (course sur place, sans geste à lui), l'éclat de la case, le mot sur le portrait, la voix de la commentatrice et le « whoa ! » de la
+   `gdd-3v3.md`, section 1, « Le bon moment ». À juger en jeu : le piétinement de la Charge (course sur place, sans geste à lui), l'éclat de la case, le mot sur le portrait, les mots des commentateurs et le « whoa ! » de la
    foule, le vol de la Boule de feu. À faire au lot 2 : `bolt` pour le Trait de givre.
-   **Avant de fusionner** : publier les sons (`npm run deploy-assets`, avec l'accord du concepteur) et commiter le manifeste ; sinon la réussite est muette en ligne, et la CI ne le voit pas
-   (3 voix dans `public/sounds`, 3 « whoa » dans `public/ambience`). Essais et prises écartées : `~/devProject/voix-commentatrice/`.
-   **Ensuite** (proposé le 2026-12-29, pas tranché) : une jauge d'excitation de la foule (fond qui enfle, clameurs plus ou moins fortes, explosion à la fin d'une manche),
-   et les morts annoncées par la commentatrice (« X has slain Y! », chaque duel enregistré en entier).
-   **Noms de personnages** : choisis le 2026-12-29 (`direction-artistique.md`, « Les noms »), pas encore dans le jeu. À faire : les afficher (salon, cadres, fil des morts), la classe
-   restant visible comme rôle.
-   **Annonces de mort** : 96 phrases de Cora enregistrées et découpées, hors git, pas encore écoutées en entier par le concepteur ni mises en jeu
-   (`~/devProject/voix-commentatrice/serie-complete-2026-12-29/cora-phrases/`) : deux par paire tueur / victime, plus premier mort, double, équipe éliminée,
-   dernier survivant. **Tyler** (voix ElevenLabs `GyIXYY876myKNtA1j8NI`, choisi le 2026-12-29), façon présentateur de
-   ring sans imiter une personne réelle ni sa phrase déposée : il annonce morts et coups d'éclat au même titre que Cora, tout en anglais. Sa série est enregistrée
-   (`tyler-phrases/`, mêmes 96 noms de fichiers, plus les trois mots ; accueil dans `accueil/`, version A par défaut). **Même réverbération pour les deux voix**,
-   demandé par le concepteur : `aecho=0.9:0.5:70|150|260:0.22|0.14|0.08`, graves +3 dB à 180 Hz, même niveau. **Déroulé voulu** : l'accueil, puis la clameur
-   de la foule pendant que les grilles se lèvent, enfin le compte à rebours. À faire en jeu : `SKIRMISH.gateDelay` vaut 1 s, l'accueil dure 10 s.
+   **Noms, deux commentateurs et ouverture du match** : construits le 2026-12-29 sur la même branche, **à essayer par le concepteur** (`gdd-3v3.md` : « Noms des personnages »,
+   « Les deux commentateurs », « Déroulé »). À juger : la classe en petit (gardée ou retirée), le volume des voix contre la foule, la longueur de l'ouverture (17 s), la fréquence des grands moments.
+   **Avant de fusionner** : publier les sons (`npm run deploy-assets`, avec l'accord du concepteur) et commiter le manifeste ; sinon les voix sont muettes en ligne. D'ici là, **le test « Manifeste des assets » échoue exprès**
+   (199 voix dans `public/voices`, 3 « whoa » dans `public/ambience`). Sources des voix : `assets-source/voices/` (à envoyer avec `npm run assets:push`), converties par
+   `scripts/build-voices.mjs`. Prises et essais : `~/devProject/voix-commentatrice/` (accueil de secours : `serie-complete-2026-12-29/accueil/Tyler-accueil-B.mp3`).
+   **Pour enregistrer d'autres phrases** : ElevenLabs, modèle `eleven_v4`, voix Cora `u2wkVgwUc370otuP3Znh` et Tyler `GyIXYY876myKNtA1j8NI`, flow `J3qZ73R7VEAILX5ETtwm`. **Même traitement pour les deux**,
+   demandé par le concepteur : gain à -16 dB, graves +3 dB à 180 Hz, `aecho=0.9:0.5:70|150|260:0.22|0.14|0.08`, +7 dB, limiteur 0,89. Tyler ne doit imiter ni une personne réelle ni sa phrase déposée.
+   **Ensuite** (proposé, pas tranché) : une jauge d'excitation de la foule (fond qui enfle, clameurs plus ou moins fortes, explosion à la fin d'une manche).
 2. **Nouvelles compétences des classes actuelles**, avec le choix de la barre en salle d'attente : quatre compétences libres (décidé). Liste des
    20 compétences validée, chiffres provisoires (`gdd-3v3.md`, section 2). Maquette avant le code. Demandé par les joueurs (« New abilities before new characters »).
 3. **Tireur** : Mirage (Aube) et Nightrunner (Crépuscule).

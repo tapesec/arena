@@ -14,7 +14,7 @@ function self(overrides: Partial<SelfFrame> = {}, effects: EffectKind[] = []): S
   return {
     id: "me",
     name: "Moi",
-    className: "",
+    isBot: false,
     hp: 1000,
     maxHp: 1000,
     cast: null,
@@ -32,7 +32,7 @@ function self(overrides: Partial<SelfFrame> = {}, effects: EffectKind[] = []): S
 function enemy(overrides: Partial<TargetFrame> = {}): TargetFrame {
   return {
     name: "Cible",
-    className: "",
+    isBot: false,
     hp: 1000,
     maxHp: 1000,
     cast: null,

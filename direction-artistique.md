@@ -66,7 +66,7 @@ Dans le lore, le camp 1 est l'**Aube** (soleil, ordre et lumière) et le camp 2 
 
 ## Les noms (choisis par le concepteur le 2026-12-29)
 
-Chaque personnage a un nom, le même dans toutes les langues ; sa classe reste affichée comme rôle. Pas encore dans le jeu.
+Chaque personnage a un nom, le même dans toutes les langues ; sa classe reste affichée, bien plus petite. Dans le code : `packages/client/src/characters.ts`.
 
 | Classe | Aube | Crépuscule |
 |---|---|---|

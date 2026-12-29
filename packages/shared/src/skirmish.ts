@@ -56,9 +56,10 @@ export const SKIRMISH = {
   // as soon as every player there is ready.
   lobby: 45,
   lobbyJoin: 15,
-  // First round: the camera shows the gate of one's pen rising (seconds), the gates start to rise after gateDelay.
-  intro: 5.5,
-  gateDelay: 1,
+  // First round, the opening (seconds): the welcome of the announcer over the arena, until gateDelay (its last word ends
+  // then: see client/src/game/announcer.ts); then the gates rise, shown by the camera until the end of the intro.
+  intro: 14.4,
+  gateDelay: 10,
   // Other rounds: the number of the round, shown this long while the gates rise, before the countdown.
   roundTitle: 1,
   // Countdown before the fight: 3, 2, 1.

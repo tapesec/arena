@@ -967,7 +967,7 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
   private updatePreparation(dt: number) {
     const state = this.state;
     this.prepared += dt;
-    // First round: the gates start to rise a moment after the camera has reached them; then, with the round.
+    // First round: the gates start to rise once the announcer has welcomed everyone; then, with the round.
     if (!state.gatesOpen && this.prepared >= (state.round === 1 ? SKIRMISH.gateDelay : 0)) state.gatesOpen = true;
     if (state.intro && state.phaseTimeLeft <= SKIRMISH.countdown) state.intro = false;
     this.updateBots(dt);

@@ -237,8 +237,8 @@ export class WorldOverlay {
   }
 
   // Au-dessus de la tête : un texte coloré selon le camp (le pseudo d'un allié, la classe d'un ennemi).
-  setBadge(playerId: string, anchor: TransformNode, classId: ClassId | "", label: string, side: Side, alive: boolean, target: TargetMark | null = null) {
-    const key = `${classId}|${label}|${side}|${alive}|${target}`;
+  setBadge(playerId: string, anchor: TransformNode, classId: ClassId | "", label: string, role: string, side: Side, alive: boolean, target: TargetMark | null = null) {
+    const key = `${classId}|${label}|${role}|${side}|${alive}|${target}`;
     const current = this.badges.get(playerId);
     if (current?.key === key) return;
     // Rebuilt in the place it had (no jump when it becomes the target).
@@ -265,6 +265,11 @@ export class WorldOverlay {
     const text = document.createElement("span");
     text.className = "nameplate-label";
     text.textContent = label;
+    if (role) {
+      const small = document.createElement("small");
+      small.textContent = `, ${role}`;
+      text.append(small);
+    }
     element.append(text);
     this.container.appendChild(element);
     this.badges.set(playerId, {

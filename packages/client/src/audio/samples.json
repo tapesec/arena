@@ -723,27 +723,6 @@
         "ElevenLabs/fanfare_crepuscule.mp3"
       ]
     },
-    "voixBriseSort": {
-      "label": "Commentatrice : « Spell Breaker! » (Cora, ElevenLabs)",
-      "category": "Interface et partie",
-      "files": [
-        "ElevenLabs/voix_brise_sort.wav"
-      ]
-    },
-    "voixBriseCharge": {
-      "label": "Commentatrice : « Charge Breaker! » (Cora, ElevenLabs)",
-      "category": "Interface et partie",
-      "files": [
-        "ElevenLabs/voix_brise_charge.wav"
-      ]
-    },
-    "voixIntouchable": {
-      "label": "Commentatrice : « Untouchable! » (Cora, ElevenLabs)",
-      "category": "Interface et partie",
-      "files": [
-        "ElevenLabs/voix_intouchable.wav"
-      ]
-    },
     "corDeGuerre": {
       "label": "Cor de guerre, de temps en temps pendant une manche 3v3 (ElevenLabs)",
       "category": "Interface et partie",

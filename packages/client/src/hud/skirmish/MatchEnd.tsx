@@ -6,6 +6,7 @@ import { audio } from "../../audio/AudioManager";
 import { UI_SOUNDS } from "../../game/commonSounds";
 import { currentLanguage, t } from "../../i18n";
 import { useHudStore } from "../../store";
+import { PlayedCharacter } from "../CharacterName";
 import { formatNumber } from "./format";
 import { Medallion } from "./Portrait";
 
@@ -75,7 +76,9 @@ export function MatchEnd() {
           <div key={player.id} className="ec-end-player">
             <Medallion classId={player.classId} camp={ally ? match.camp : 1 - match.camp} ally={ally} />
             <div>
-              <div className={`ec-end-name${player.id === summary?.selfId ? " ec-end-self" : ""}`}>{player.name}</div>
+              <div className={`ec-end-name${player.id === summary?.selfId ? " ec-end-self" : ""}`}>
+                <PlayedCharacter classId={player.classId} camp={ally ? match.camp : 1 - match.camp} player={player.name} />
+              </div>
               <div className="ec-end-columns">
                 {COLUMNS.map(({ key, label, best }) => (
                   <b key={key} className={best && player[key] > 0 && player[key] === top[key] ? "ec-top" : ""}>

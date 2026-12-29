@@ -188,6 +188,11 @@ export interface CombatEvent {
 // Élimination, annoncée à tous les joueurs (annonce au centre de l'écran et
 // fil des éliminations, décidés le 2026-11-21). abilityId : la compétence qui a achevé ("auto" pour l'attaque
 // automatique).
+// What makes a death a big moment, said by the announcers in the place of the usual line: the first death of the match;
+// two by the same fighter in a few seconds; the last of a team, by who has already felled another of them in the round; a
+// round won by the only fighter left in the arena.
+export type KillFeat = "firstBlood" | "double" | "wipe" | "lastStanding";
+
 export interface KillEvent {
   victimName: string;
   victimTeam: number;
@@ -198,6 +203,8 @@ export interface KillEvent {
   killerClass?: string;
   killerTeam: number;
   abilityId: string;
+  // Whose moment it is: the killer, except for the last one standing.
+  feat?: { kind: KillFeat; classId: string; team: number };
 }
 
 // Bilan d'un joueur pendant la partie (récap de l'écran de fin) : éliminations (coup fatal), dégâts infligés aux

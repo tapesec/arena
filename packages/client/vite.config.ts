@@ -93,7 +93,7 @@ function devFilesEndpoint(): Plugin {
 const PUBLISHED = Object.keys(JSON.parse(readFileSync(new URL("./src/assets-manifest.json", import.meta.url), "utf8")) as object).length > 0;
 // Essai local de la version compilée (npm run preview:mobile) : les assets restent servis par Vite.
 const LOCAL_PREVIEW = process.env.VITE_LOCAL_PREVIEW === "1";
-const DEV_ONLY_PUBLIC = ["dev-models", "dev-sounds", ...(PUBLISHED && !LOCAL_PREVIEW ? ["models", "sounds", "music", "pictures"] : [])];
+const DEV_ONLY_PUBLIC = ["dev-models", "dev-sounds", ...(PUBLISHED && !LOCAL_PREVIEW ? ["models", "sounds", "music", "ambience", "voices", "pictures"] : [])];
 function excludeDevAssets(): Plugin {
   let outDir = "";
   return {

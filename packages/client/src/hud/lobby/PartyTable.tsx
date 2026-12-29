@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { SKIRMISH_TEAM_SIZE } from "@arena/shared";
 import { audio } from "../../audio/AudioManager";
 import { UI_SOUNDS } from "../../game/commonSounds";
-import { className, t, type TextKey } from "../../i18n";
+import { characterName, t, type TextKey } from "../../i18n";
 import { partyLink } from "../../party";
 import { useHudStore, type PartyFrame, type PartyMemberFrame, type TeammateFrame } from "../../store";
 import { IS_TOUCH } from "../../touch";
@@ -98,7 +98,7 @@ export function PartyTable({ party, camp, teammates, onMove }: { party: PartyFra
       <div key={m.id} className="lb-roster-row">
         <b className={m.isSelf ? "lb-roster-self" : ""}>{m.name}</b>
         <span>
-          {classId && (short ? className(classId) : `${className(classId)}, `)}
+          {classId && (short ? characterName(classId, camp) : `${characterName(classId, camp)}, `)}
           {!(classId && short) && <State member={m} />}
         </span>
       </div>,
@@ -180,7 +180,7 @@ export function PartyTable({ party, camp, teammates, onMove }: { party: PartyFra
                 return (
                   <div key={i} className="lb-roster-row lb-roster-free">
                     <b>{t("party.free")}</b>
-                    <span>{bot?.classId ? t("party.botClass", { name: className(bot.classId) }) : t("party.bot")}</span>
+                    <span>{bot?.classId ? t("party.botClass", { name: characterName(bot.classId, camp) }) : t("party.bot")}</span>
                   </div>
                 );
               return (

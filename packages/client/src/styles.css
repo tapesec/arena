@@ -710,7 +710,7 @@ body,
   }
 }
 
-/* Au-dessus des têtes : pictogramme de la classe (couleur du rôle), puis pseudo d'un allié ou classe d'un ennemi. */
+/* Au-dessus des têtes : pictogramme de la classe (couleur du rôle), puis pseudo d'un allié ou personnage d'un ennemi. */
 .nameplate {
   position: absolute;
   left: 0;
@@ -727,6 +727,13 @@ body,
   font: 700 13px/1.2 "Cinzel", Georgia, serif;
   letter-spacing: 0.02em;
   text-shadow: var(--ink);
+}
+
+/* The class of an enemy, after the name of their character. */
+.nameplate-label small {
+  font-size: 9px;
+  font-weight: 400;
+  opacity: 0.85;
 }
 
 .nameplate-ally .nameplate-label {

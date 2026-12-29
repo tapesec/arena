@@ -32,7 +32,7 @@ async function serve() {
   const { SKIRMISH } = await import("../packages/shared/src/index");
   const { SkirmishRoom } = await import("../packages/server/src/SkirmishRoom");
   const { SKIRMISH_BOT_LEVELS } = await import("../packages/server/src/bots/skirmishBots");
-  Object.assign(SKIRMISH, { intro: 1.5, countdown: 1, lead: 9 });
+  Object.assign(SKIRMISH, { intro: 1.5, gateDelay: 0, countdown: 1, lead: 9 });
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const room = SkirmishRoom.prototype as any;
   const { onJoin, startMatch, assignBotClasses, closeGates, updateFight } = room;

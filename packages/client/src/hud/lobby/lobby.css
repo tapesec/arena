@@ -51,6 +51,9 @@
 :where(.lb-stage) button { all: unset; box-sizing: border-box; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 :where(.lb-stage) button:disabled { cursor: default; }
 .lb-stage button:focus-visible, .lb-discord:focus-visible { outline: 3px solid #fff; outline-offset: 3px; box-shadow: 0 0 0 3px #2a1a08; }
+/* The class, after the name of a character. */
+.lb-title .who-class { font-size: 0.5em; font-weight: 400; color: var(--soft); white-space: nowrap; }
+.lb-sheet-head .lb-title .who-class { font-size: 0.4em; }
 .lb-title { font-family: "Cinzel", serif; font-weight: 600; }
 .lb-backdrop { position: absolute; inset: 0; background: center / cover no-repeat; animation: lb-in 0.6s ease-out; }
 .lb-backdrop::after {

@@ -1,6 +1,5 @@
 import { ROUND_RUNNING, type MatchPhase } from "@arena/shared";
 import { audio } from "../audio/AudioManager";
-import { ANNOUNCER_RECIPES } from "./announcer";
 import { MUSIC } from "./commonSounds";
 
 // Sounds of a 3v3 round (decided on 2026-12-20, in the place of the arena's music): when the fight starts, the
@@ -10,7 +9,7 @@ import { MUSIC } from "./commonSounds";
 const ARENA_STINGER: Record<number, string> = { 0: "jeu:fanfareAube", 1: "jeu:fanfareCrepuscule" };
 export const WAR_HORN = "jeu:corDeGuerre";
 // Sound groups to load with the game (the drums are music, see MUSIC.warDrums).
-export const ARENA_SOUND_RECIPES = [...Object.values(ARENA_STINGER), WAR_HORN, ...ANNOUNCER_RECIPES];
+export const ARENA_SOUND_RECIPES = [...Object.values(ARENA_STINGER), WAR_HORN];
 const STINGER_VOLUME = 1;
 const DRUMS_VOLUME = 0.7;
 // The drums come in under the stinger (seconds after the start of the fight), and fade in this long.

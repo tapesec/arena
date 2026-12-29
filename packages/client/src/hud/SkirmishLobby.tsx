@@ -5,10 +5,11 @@ import { useEffect, useState } from "react";
 import { SKIRMISH_DIFFICULTIES, effectiveSkill, getAbility, skirmishClasses, starterAbilities, type ClassId } from "@arena/shared";
 import { audio } from "../audio/AudioManager";
 import { UI_SOUNDS } from "../game/commonSounds";
-import { abilityDescription, abilityName, className, classLine, skirmishSummary, t } from "../i18n";
+import { abilityDescription, abilityName, classLine, skirmishSummary, t } from "../i18n";
 import { lobbyPicture, preloadFightPictures } from "../pictures";
 import { useHudStore, type PartyFrame } from "../store";
 import { IS_TOUCH } from "../touch";
+import { CharacterName } from "./CharacterName";
 import { PingDisplay, SoundButton } from "./HudWidgets";
 import { LobbyChat } from "./lobby/LobbyChat";
 import { Bust } from "./lobby/Fighter";
@@ -114,7 +115,9 @@ export function SkirmishLobby() {
             button={{ "aria-pressed": id === classId, disabled: ready, onClick: () => pickClass(id) }}
           >
             <span className="lb-row">
-              <span className="lb-title">{className(id)}</span>
+              <span className="lb-title">
+                <CharacterName classId={id} camp={camp} />
+              </span>
               {!many && <span className="lb-row-line">{classLine(id)}</span>}
             </span>
           </Plate>
@@ -126,8 +129,11 @@ export function SkirmishLobby() {
 
       <Plate kind="panel" camp={camp} box={PLACES.sheet} className="lb-sheet">
         <div className="lb-sheet-head">
-          <div className="lb-title">{className(classId)}</div>
-          <div>{IS_TOUCH ? classLine(classId) : skirmishSummary(classId)}</div>
+          <div className="lb-title">
+            <CharacterName classId={classId} camp={camp} />
+          </div>
+          {/* (Phone: no room, and the list says in a few words what the class does, unless it is too long for that.) */}
+          {(!IS_TOUCH || classes.length > 4) && <div>{IS_TOUCH ? classLine(classId) : skirmishSummary(classId)}</div>}
         </div>
         {!IS_TOUCH && <div className="lb-sheet-abilities">{t("skirmish.abilities")}</div>}
         <div className="lb-abilities">

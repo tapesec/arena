@@ -3,7 +3,7 @@ import { audio } from "./audio/AudioManager";
 import { ALERTS } from "./game/commonSounds";
 import { killMove } from "./hud/killMove";
 import { KillSeal } from "./hud/skirmish/KillSeal";
-import { t } from "./i18n";
+import { characterName, t } from "./i18n";
 import { useHudStore, type KillFrame } from "./store";
 
 // Annonces d'élimination : au centre, le sceau de la victime (KillSeal), avec le son du choc (une lame, réglée dans
@@ -46,10 +46,12 @@ function KillAnnouncements() {
   // Texte lu, et son du choc (compté depuis l'arrivée de l'élimination, pas depuis ce rendu).
   useEffect(() => {
     if (!latest) return;
+    const named = (classId: string, camp: number, player: string) => characterName(classId, camp) + (player && ` (${player})`);
+    const victim = named(latest.victimClass, latest.victimCamp, latest.victimName);
     setSpoken(
-      latest.killerName
-        ? t("kill.spoken", { killer: latest.killerName, victim: latest.victimName, move: killMove(latest.abilityId) })
-        : `${latest.victimName} ${t("kill.falls")} (${killMove(latest.abilityId)})`,
+      latest.killerClass
+        ? t("kill.spoken", { killer: named(latest.killerClass, latest.killerCamp, latest.killerName), victim, move: killMove(latest.abilityId) })
+        : `${victim} ${t("kill.falls")} (${killMove(latest.abilityId)})`,
     );
     const wait = latest.at + IMPACT_MS - performance.now();
     if (wait < -BELL_LATE_MS) return;

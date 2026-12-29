@@ -5,6 +5,7 @@ import type { ClassId } from "@arena/shared";
 export interface Blow {
   // Who struck ("" for the shrinking zone).
   name: string;
+  isBot: boolean;
   classId: ClassId | "";
   ally: boolean;
   abilityId: string;

@@ -355,6 +355,23 @@ class AudioManager {
     return buffer ? this.startBuffer(recipe, buffer, soundStart(buffer) + offset, volume, pan, rate, loop, options.priority) : null;
   }
 
+  // A line of an announcer, already decoded: nothing cuts it but its own stop, not even the end of the match (stopSounds).
+  playVoice(buffer: AudioBuffer, volume: number): { stop(): void } | null {
+    if (this.silenced || this.context.state !== "running") return null;
+    const source = this.context.createBufferSource();
+    source.buffer = buffer;
+    const gain = this.context.createGain();
+    gain.gain.value = volume;
+    source.connect(gain).connect(this.master);
+    source.start();
+    return {
+      stop: () => {
+        gain.gain.setTargetAtTime(0, this.context.currentTime, 0.05);
+        source.stop(this.context.currentTime + 0.3);
+      },
+    };
+  }
+
   // A sound starts: counted while it plays, and (a one-shot, not a loop) kept until it ends so stopSounds can cut it.
   private started(source: AudioBufferSourceNode, gain: GainNode, loop = false) {
     this.activeSounds++;

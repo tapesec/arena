@@ -83,6 +83,7 @@ import {
   type InterruptEvent,
   type InterruptReason,
   type KillEvent,
+  type KillFeat,
   type MoveInput,
   type Position,
   COMBAT_RULES,
@@ -142,6 +143,8 @@ const MOBILITY_EFFECTS: EffectKind[] = ["root", "snare"];
 
 // Identifiant des dégâts du resserrement (hors de la zone de jeu) dans les événements de combat et les éliminations.
 const ZONE_DAMAGE_ID = "zone";
+// Two kills by the same fighter within this long (s) make a double kill.
+const DOUBLE_KILL_SECONDS = 10;
 
 // Damage an ability deals at once to this target, before any bonus: not its bleeds and burns.
 function directDamage(caster: PlayerRuntime, target: PlayerRuntime, ability: AbilityDef, center: PlayerRuntime): number {
@@ -1448,7 +1451,7 @@ export class CombatSystem {
         killerTeam: source.state.team,
         abilityId,
       };
-      this.out.broadcast("kill", kill);
+      this.announceKill(kill, target, enemy ? credited : null);
       return;
     }
     // A hit sets the cast back (except under Concentration, or from a dot), and breaks mez and root.
@@ -1605,6 +1608,7 @@ export class CombatSystem {
     player.lastMeleeHitAt = -Infinity;
     player.lastMeleeAttackerId = null;
     player.lastBlockAt = -Infinity;
+    this.felled.delete(id);
     this.tickStart.set(id, { x: pos.x, z: pos.z });
   }
 
@@ -1621,7 +1625,33 @@ export class CombatSystem {
     this.handleDeath(player);
     if (player.owner) return;
     const kill: KillEvent = { victimName: state.name, victimTeam: state.team, victimClass: state.classId, killerName: "", killerTeam: -1, abilityId: ZONE_DAMAGE_ID };
-    this.out.broadcast("kill", kill);
+    this.announceKill(kill, player, null);
+  }
+
+  // When each fighter struck others down, in the round (seconds of the fight), and whether anyone fell in the match yet.
+  private felled = new Map<string, number[]>();
+  private bloodDrawn = false;
+
+  // killer: null when nobody of the other team did it (the shrinking zone).
+  private announceKill(kill: KillEvent, victim: PlayerRuntime, killer: PlayerRuntime | null) {
+    const feat = this.featOf(victim, killer);
+    this.out.broadcast("kill", feat ? { ...kill, feat } : kill);
+  }
+
+  private featOf(victim: PlayerRuntime, killer: PlayerRuntime | null): KillEvent["feat"] {
+    const first = !this.bloodDrawn;
+    this.bloodDrawn = true;
+    const times = killer ? [...(this.felled.get(killer.id) ?? []), this.now] : [];
+    if (killer) this.felled.set(killer.id, times);
+    const of = (kind: KillFeat, hero: PlayerRuntime) => ({ kind, classId: hero.state.classId, team: hero.state.team });
+    const standing = [...this.players.values()].filter((p) => p.alive && !p.owner);
+    const teamDown = !standing.some((p) => p.state.team === victim.state.team);
+    if (teamDown && standing.length === 1) return of("lastStanding", standing[0]);
+    // (Nobody left: a draw, which nobody won.)
+    if (!killer || !standing.length) return undefined;
+    if (teamDown && times.length > 1) return of("wipe", killer);
+    if (times.length > 1 && this.now - times[times.length - 2] <= DOUBLE_KILL_SECONDS) return of("double", killer);
+    return first ? of("firstBlood", killer) : undefined;
   }
 
   private handleDeath(player: PlayerRuntime) {
