@@ -9,49 +9,31 @@ Conçu avec le concepteur. À lire dans `gdd-3v3.md`, section 2 : « Le bon mome
 compétences » (avec les 20 nouvelles) et « Quatre nouveaux personnages ». Peuples et armes : `direction-artistique.md`, « Quatre personnages à venir ». Tous les
 chiffres sont provisoires ; ce qui est marqué « proposé » n'a pas été tranché. Lire aussi « Précisions tranchées avec le concepteur » (même section). Méthode : `recette-classes.md`.
 
-1. **Le bon moment** : **en ligne depuis le 2026-12-29** (PR 126 et 127), essai sur téléphone par le concepteur à venir. Article itch.io et message Discord prêts, à relire : `~/devProject/arena-community-manager/2026-12-29/good-timing/`. Règles, chiffres et mesures :
-   `gdd-3v3.md`, section 1, « Le bon moment ». À juger en jeu : le piétinement de la Charge (course sur place, sans geste à lui), l'éclat de la case, le mot sur le portrait, les mots des commentateurs et le « whoa ! » de la
-   foule, le vol de la Boule de feu. À faire au lot 2 : `bolt` pour le Trait de givre.
-   **Noms, deux commentateurs et ouverture du match** : construits le 2026-12-29 sur la même branche, **à essayer par le concepteur** (`gdd-3v3.md` : « Noms des personnages »,
-   « Les deux commentateurs », « Déroulé »). À juger : la classe en petit (gardée ou retirée), le volume des voix contre la foule, la longueur de l'ouverture (17 s), la fréquence des grands moments.
-   Voix et réactions du public publiées sur le CDN le 2026-12-29. Sources des voix : `assets-source/voices/` (à envoyer avec `npm run assets:push`), converties par
-   `scripts/build-voices.mjs`. Prises et essais : `~/devProject/voix-commentatrice/` (accueil de secours : `serie-complete-2026-12-29/accueil/Tyler-accueil-B.mp3`).
-   **Pour enregistrer d'autres phrases** : ElevenLabs, modèle `eleven_v4`, voix Cora `u2wkVgwUc370otuP3Znh` et Tyler `GyIXYY876myKNtA1j8NI`, flow `J3qZ73R7VEAILX5ETtwm`. **Même traitement pour les deux**,
-   demandé par le concepteur : gain à -16 dB, graves +3 dB à 180 Hz, `aecho=0.9:0.5:70|150|260:0.22|0.14|0.08`, +7 dB, limiteur 0,89. Tyler ne doit imiter ni une personne réelle ni sa phrase déposée.
-   **Musiques à l'essai** (2026-12-29, en local seulement) : extraits ElevenLabs choisis par le concepteur (`accueil-2`, `salon-1`, `salon-2` dans
-   `~/devProject/musique-generique/essais-2026-12-29`), convertis à la main dans `public/music` : `menuTheme` (accueil), `lobbyTheme` (choix de classe et
-   chargement), `fightTheme` (de l'ouverture à la fin du match sans coupure, à la place des tambours). Versions longues faites pour l'accueil et le salon
-   (voir plus bas) ; le combat garde son extrait de 44 s.
-   **Bande-annonce et film d'accueil** (2026-12-29, à l'essai, hors git dans `~/devProject/tripo-out/accueil-intro`). Un dessin naît sur le papier (Aube au crayon
-   et en couleurs, Crépuscule à l'encre à la Sin City), devient le vrai jeu à l'explosion de la musique (20,8 s), 20 s de combats, puis le carton de fin (éclipse,
-   titre gravé, « Available on twilightrift.io », « Made with »). Une mesure de la musique = 2,5 s : les coupes et les coups tombent dessus.
-   - **Montage choisi : C, crescendo** (`bande-annonce-finale.mp4` ; les autres dans `essais/`). Toujours l'angle isométrique du jeu, jamais une autre caméra (demandé).
-     Rushes : `tripo-out/accueil-combat/bande-annonce/`, faits par `scripts/film-fight.mts` (options `dawn`, `dusk`, `radius`, `aside`, `follow`, `deaths`) ; ne rien lancer
-     de lourd pendant un tournage, il en sort vide.
-   - **Logos demandés** : Babylon.js, Tripo, Claude (Nano Banana retiré). Babylon.js permis sans le modifier ; **Claude demande l'accord préalable d'Anthropic**
-     (anthropic.com/legal/trademark-guidelines) avant toute publication ; Tripo vient d'une banque d'icônes (@lobehub/icons), à comparer au kit officiel.
-   - **Voix** : Obsidian (`acrqYoDVmcpJemOxjC39`), texte validé : « Between the sun and the moon, the arenas are calling. They came to see you fight. The blades are
-     sharp. The Dawn is ready. The Dusk is hungry. Choose your side. Twilight Rift. » (jamais une seule arène : il y en aura d'autres). Crayon : LaSonotheque 0221.
-   - **Page d'accueil, en local** (`HomeFilm.tsx`) : muet à l'arrivée, repart du début avec la musique au premier clic, film entier jusqu'au carton et aux logos, puis le titre de la page et seuls les
-     combats tournent, en boucle. Fichiers hors git faits par `sources/bande-annonce/cut/home.sh` et `homesound.py` : `pictures/home/film.mp4` (13 Mo contre 4), `voices/home/{intro,title}.m4a`.
-     À publier avec son accord avant toute fusion. Le dessin est calé sur l'extrait `accueil-2` : une version longue doit garder son début à l'identique.
-   - Sources : `sources/bande-annonce/{sketch,card,cut}` (dessins, carton, montage et son), à lancer depuis `cut/`.
-   - **Musiques longues** (2026-12-29, à l'essai) : `~/devProject/musique-generique/longues-2026-12-29/`, montées par `loop.py lobby|menu` vers `public/music`. Accueil :
-     le début exact (le film est calé dessus), puis une suite de 130 s qui boucle seule (68 à 198 s) ; salon : 165 s, boucle de 28 à 165 s. Le point de reprise est
-     `loopStart` dans `public/music/index.json`. Refaites par `node scripts/build-sounds.mjs --music` (sources dans `assets-source/music`, à envoyer par `npm run assets:push`).
-   - Bruits des combats au premier passage du film seulement (`voices/home/fights.m4a`) ; ensuite, la musique seule.
-   **Validé par le concepteur le 2026-12-29** (« tout est parfait ») : film, bruits, musiques longues. **Fichiers publiés sur le CDN et accord d'Anthropic pour le logo Claude
-   obtenu (dit par le concepteur) le 2026-12-29** ; logo Tripo accepté tel quel. Film en AV1 (`film-av1.mp4`, 9,8 Mo), H.264 en secours. **Reste** : le concepteur essaie sur son téléphone une fois
-   en ligne ; sources des musiques et des voix à sauvegarder (`npm run assets:push`). Le combat garde son extrait de 44 s.
-   **Ensuite** (proposé, pas tranché) : une jauge d'excitation de la foule (fond qui enfle, clameurs plus ou moins fortes, explosion à la fin d'une manche).
-2. **Nouvelles compétences des classes actuelles**, avec le choix de la barre en salle d'attente : quatre compétences libres (décidé). Liste des
-   20 compétences validée, chiffres provisoires (`gdd-3v3.md`, section 2). Maquette avant le code. Demandé par les joueurs (« New abilities before new characters »).
+1. **Le bon moment : FAIT**, en ligne depuis le 2026-12-29 (PR 126 et 127), avec les noms des personnages, les deux commentateurs, l'ouverture et la fin du match, les musiques et
+   le film d'accueil. Règles et chiffres : `gdd-3v3.md`, section 1. Références pour y revenir : « Voix, musiques et bande-annonce », plus bas.
+2. **PROCHAIN LOT : nouvelles compétences des classes actuelles**, avec le choix de la barre en salle d'attente : quatre compétences libres (décidé). Liste des
+   20 compétences validée, chiffres provisoires (`gdd-3v3.md`, section 2). **Commencer par la maquette de l'écran de choix**, validée par le concepteur avant de coder.
+   À y faire aussi : `bolt` (effet à l'arrivée) pour le Trait de givre. Demandé par les joueurs (« New abilities before new characters »).
 3. **Tireur** : Mirage (Aube) et Nightrunner (Crépuscule).
 4. **Bâtisseur** (Aube seulement) et **Nécromancien** (Crépuscule seulement), livrés ensemble.
 
-Ordre validé par le concepteur. Images des quatre personnages : possibles pendant les lots 1 et 2, choix sur image par le concepteur. À prévoir : tirage des bots à plus de quatre classes (`assignBotClasses`), changement de camp avec une
+Ordre validé par le concepteur. Images des quatre personnages : possibles pendant le lot 2, choix sur image par le concepteur. À prévoir : tirage des bots à plus de quatre classes (`assignBotClasses`), changement de camp avec une
 classe exclusive, salon à cinq classes par camp sur téléphone (jamais vu), crédits Tripo pour quatre personnages. Tailleur de nuit (fils entre personnages) :
 idée gardée pour une future classe de soutien.
+
+## Voix, musiques et bande-annonce (références, lot 1)
+
+- **Enregistrer d'autres phrases** : ElevenLabs, modèle `eleven_v4`, voix Cora `u2wkVgwUc370otuP3Znh` et Tyler `GyIXYY876myKNtA1j8NI`, flow `J3qZ73R7VEAILX5ETtwm`. Même
+  traitement pour les deux : gain à -16 dB, graves +3 dB à 180 Hz, `aecho=0.9:0.5:70|150|260:0.22|0.14|0.08`, +7 dB, limiteur 0,89. Tyler n'imite ni une personne réelle ni sa phrase
+  déposée. Un nouveau personnage a besoin d'un nom (`characters.ts`) et de ses phrases (`announcerLines.ts`). Sources : `assets-source/voices/`, converties par `scripts/build-voices.mjs`.
+- **Musiques** : `node scripts/build-sounds.mjs --music`, sources dans `assets-source/music` ; reprise de la boucle : `loopStart` dans `public/music/index.json`. Le film d'accueil
+  est calé sur le début exact de celle de l'accueil.
+- **Bande-annonce et film d'accueil** : `~/devProject/tripo-out/accueil-intro` (`bande-annonce-finale.mp4`, sources dans `sources/bande-annonce/`), page `HomeFilm.tsx`. Une mesure = 2,5 s.
+  Toujours l'angle isométrique du jeu ; jamais « une seule arène » dans les textes. Voix du narrateur : Obsidian `acrqYoDVmcpJemOxjC39`. Rushes : `scripts/film-fight.mts`, à lancer seul.
+- **Logos** : accord d'Anthropic pour celui de Claude obtenu (dit par le concepteur, 2026-12-29) ; Tripo accepté tel quel ; Babylon.js permis sans le modifier.
+- **Reste** : sauvegarder les sources des voix et des musiques (`npm run assets:push`, pas encore fait) ; essai du film sur le téléphone du concepteur, qui publie lui-même
+  l'article itch.io et le message Discord (`~/devProject/arena-community-manager/2026-12-29/good-timing/`).
+- **Idées, pas tranchées** : jauge d'excitation de la foule ; version longue de la musique de combat (extrait de 44 s aujourd'hui).
 
 ## Retours des joueurs
 
@@ -68,10 +50,10 @@ Quand un retour est en ligne dans le jeu : `retours.py done "<titre>" "<réponse
 - Branche `class-recipe` (PR ouverte et fusionnée le 2026-12-25, documents et outils seulement) : `recette-classes.md`, `scripts/film-ability.mts`, essais de chiffres dans
   `balance-skirmish-teams.mts`. Les gradins du 3v3 (essai) sont à part, branche `stands-items`.
 - PR #104 (Ombrelle des deux côtés, portraits adverses) et PR #105 (nouvelle image des liens partagés) : fusionnées et en ligne le 2026-12-27.
-- **Assets** : CDN de production à jour (2026-12-28, 293 fichiers) ; bucket de développement à jour (2026-12-28).
+- **Assets** : CDN de production à jour (2026-12-29, 508 fichiers) ; bucket de développement à jour (2026-12-28).
 - Serveurs de dev : `npm run dev:server` (2567) et `npm run dev:client` (5173). Labo des sorts :
   `http://localhost:5173/animation-lab.html`.
-- Tests : serveur 322, client 164, shared 33 (`npm test -w packages/<paquet>`).
+- Tests : serveur 326, client 173, shared 33 (`npm test -w packages/<paquet>`).
 - Calibrage des bots du 3v3 : `npx tsx scripts/calibrate-skirmish-bots.mts <niveau> [matchs] [niveau adverse]`
   (20 matchs au moins par mesure, sinon c'est surtout du hasard). Équilibre entre deux compositions :
   `npx tsx scripts/balance-skirmish-teams.mts <aube> <crépuscule> [matchs] [chiffres à essayer]`. Filmer une compétence dans un vrai
