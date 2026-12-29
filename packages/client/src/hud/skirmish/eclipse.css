@@ -167,7 +167,7 @@ html.touch .ec-shade {
   animation: ec-timely-pop 1.4s ease-out forwards;
 }
 /* (One long word: it must not hide the life beside it.) */
-.ec-timely-long { font-size: calc(var(--u) * 21); }
+.ec-timely-long { font-size: calc(var(--u) * 18); }
 @keyframes ec-timely-pop {
   0% { scale: 2.6; opacity: 0; color: #fff; }
   10% { scale: 0.92; opacity: 1; color: #fff; }

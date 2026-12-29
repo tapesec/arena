@@ -512,9 +512,9 @@ export class CombatSystem {
     const error = validateTarget(this.players, caster, ability, targetId);
     if (error) {
       if (error === "scattered") {
-        // (Out of range or out of sight, it would have failed anyway: nothing dodged.)
+        // (Out of range, out of sight or turned away, it would have failed anyway: nothing dodged.)
         const bats = this.players.get(targetId)!;
-        if (distance(caster.state, bats.state) <= spellRange(ability, caster.has("nearSight")) && hasLineOfSight(caster.state, bats.state)) this.dodge(bats, caster);
+        if (distance(caster.state, bats.state) <= spellRange(ability, caster.has("nearSight")) && hasLineOfSight(caster.state, bats.state) && isFacing(caster.state, bats.state)) this.dodge(bats, caster);
       }
       return this.sendError(caster, error);
     }

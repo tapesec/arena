@@ -589,7 +589,7 @@ et Arcaniste gardent pour l'instant le même catalogue dans les deux camps ; la 
 > lignes des nouvelles classes et les autres projectiles.
 
 - **Une compétence de chaque classe est meilleure si elle part au bon moment**, sans bouton de plus. Ratée, elle garde son effet normal. Modèle : l'Estoc,
-  déjà en jeu. La réussite se sent aussitôt (un son net, un éclat sur le personnage) ; les récompenses restent modestes, et les bots ratent souvent.
+  déjà en jeu. La réussite se sent aussitôt (un son net, un éclat sur la case de la compétence, un mot sur le portrait) ; les récompenses restent modestes, et les bots ratent souvent.
 
 | Classe | Compétence | Le bon moment | Récompense |
 |---|---|---|---|

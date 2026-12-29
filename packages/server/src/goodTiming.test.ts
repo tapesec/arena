@@ -315,6 +315,18 @@ describe("Bat Swarm: whoever strikes at the bats bleeds", () => {
     assert.equal(world.timed("batSwarm"), 0);
   });
 
+  it("not for a cast whose author has turned away", () => {
+    world.use(mage, "firebolt", blade);
+    world.run(1);
+    world.use(blade, "batSwarm");
+    mage.state.facing = 0;
+    mage.input = { ...mage.input, yaw: 0 };
+    world.run(0.6);
+    assert.equal(mage.state.castAbility, "");
+    assert.equal(bleedOf(blade, mage), undefined);
+    assert.equal(world.timed("batSwarm"), 0);
+  });
+
   it("without a signal for a summoned creature", () => {
     mage.owner = "someone";
     world.use(mage, "firebolt", blade);

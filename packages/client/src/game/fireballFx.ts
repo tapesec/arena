@@ -102,6 +102,8 @@ const IMPACT_FRONT = 0.6;
 const UMBRELLA_FRONT = 0.95;
 // A ball that reaches her open umbrellas waits there this long at most (s) for the server to say that they stop it.
 const UMBRELLA_WAIT = 0.15;
+// One that looks lost as it arrives waits this long (s) before it goes out: the server may say just after that it hit.
+const LOST_WAIT = 0.1;
 const BURST = 1.3;
 // The shell: its diameter (m) when swollen, how long it takes to swell, then to fade while growing a little more.
 const SHELL = { size: 2.8, swell: 0.1, fade: 0.34, grow: 1.18 };
@@ -523,8 +525,9 @@ export class FireballFx {
     // Held on open umbrellas until the server says that it goes back (onParried), or that it went through.
     const sheltered = !shot.through && target.isAlive && !!target.hasEffect?.("parasol") && shot.age < shot.flight + UMBRELLA_WAIT;
     const ahead = Math.min(easedProgress(Math.min(1, share), EASE), sheltered ? Math.max(0, 1 - UMBRELLA_FRONT / Math.max(distance, 1e-3)) : 1);
-    if (share >= 1 && !sheltered) {
-      if (this.isLost(shot)) this.fizzle(shot);
+    const lost = share >= 1 && !sheltered && this.isLost(shot);
+    if (share >= 1 && !sheltered && !(lost && shot.age < shot.flight + LOST_WAIT)) {
+      if (lost) this.fizzle(shot);
       else {
         this.land(shot, distance);
         shot.onLand?.();
@@ -565,11 +568,11 @@ export class FireballFx {
     }
   }
 
-  // Lost as it arrives, like on the server: its caster is dead, its target is a flock of bats or behind cover.
+  // Lost as it arrives, like on the server: its caster or its target is dead, its target is a flock of bats or behind cover.
   private isLost(shot: Shot): boolean {
     const { caster, target } = shot;
     if (shot.through) return false;
-    if (caster.root.isDisposed() || !caster.isAlive || target.hasEffect?.("batSwarm")) return true;
+    if (caster.root.isDisposed() || !caster.isAlive || !target.isAlive || target.hasEffect?.("batSwarm")) return true;
     return !hasLineOfSight(caster.root.getAbsolutePosition(), target.root.getAbsolutePosition());
   }
 

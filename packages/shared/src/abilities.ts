@@ -174,8 +174,8 @@ export interface AbilityDef {
   // answer it. Lost if the caster died, the target is out of sight or cannot be touched by then. release: seconds
   // between the use of the ability and its departure.
   bolt?: { release: number };
-  // The right moment (gdd-3v3.md, "Le bon moment"): used while its target casts, or while it charges, the ability gives
-  // more. cooldown: its cooldown is multiplied by this; quicken: the caster's next spell with a cast is instant for that
+  // The right moment (gdd-3v3.md, "Le bon moment"): when it really stops its target's cast, or its Charge, the ability
+  // gives more. cooldown: its cooldown is multiplied by this; quicken: the caster's next spell with a cast is instant for that
   // long (s); snare: the one stopped is slowed that long (s). (Thrust and Bat Swarm have rules of their own.)
   timely?: { against: "cast" | "charge"; cooldown?: number; quicken?: number; snare?: number };
   // Aimed by the player (the Ice Wall): a point on the ground chosen before casting (held thumb on mobile, a click on
