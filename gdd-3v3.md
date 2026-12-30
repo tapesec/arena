@@ -598,7 +598,7 @@ depuis le 2026-12-29, avec ces chiffres ; icônes peintes et effets définitifs 
 - *Idole, construite le 2026-12-29* : plantée 1,8 m devant le Gardien (`Summons.plant`, `CombatSystem.entrance`, état `entranced`). Elle prend les ennemis à 6 m **qui la voient**.
   Tout coup adverse retire un coup, quelle que soit sa force ; un saignement ne compte pas. Rien ne la soigne, ne la contrôle ni ne la déplace. Elle tombe avec son Gardien. **Elle reste toujours ses 4 s**
   si on ne la brise pas, même sans personne à tenir (retour du concepteur, 2026-12-30 : à 1,5 s, elle semblait ne pas marcher) ; elle ne prend que ceux qui sont là quand elle se plante. Un désarmé pris ne peut pas la frapper : il attend la fin. Entre bots (environ 300 manches par barre, à la place de la Garde, même trio en face) :
-  départ 46 %, Faille 49 %, **Idole 61 %**, à surveiller. Un même ennemi repris est tenu 4 s, puis 2, puis 1. **Équilibrage remis à plus tard, sans allonger la recharge** (concepteur, 2026-12-30).
+  départ 46 %, Faille 49 %, **Idole 61 %**, à surveiller. Un même ennemi repris est tenu 4 s, puis 2, puis 1. **Équilibrage remis à plus tard** (concepteur, 2026-12-30).
   **Obstacle en travers (décidé le 2026-12-30)** : un ennemi pris contourne une Faille, un Mur de glace ou un pilier s'il existe un chemin (`combat/idolPaths.ts`, joueurs comme bots) ;
   sinon il reste contre l'obstacle, tenu les 4 s entières. L'enchaînement Faille puis Idole est voulu.
 - *Crapaud* : saignements, Flétrissure et Élémentaires le libèrent ; les bots doivent éviter de le frapper.
