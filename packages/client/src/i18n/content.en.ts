@@ -308,7 +308,7 @@ export const ABILITIES_EN: Record<string, { name: string; description: string }>
   thrownParasol: {
     name: "Thrown Parasol",
     description:
-      "Your umbrella flies straight ahead for 12 m, then comes back to you: 120 damage each way. You gain a Glint for each enemy caught casting, or just after it has struck or cast.",
+      "Your umbrella flies straight ahead for 12 m, then comes back to you: 100 damage each way. You gain a Glint for each enemy caught casting, or just after it has struck or cast.",
   },
   backlight: {
     name: "Backlight",
@@ -317,7 +317,7 @@ export const ABILITIES_EN: Record<string, { name: string; description: string }>
   plantedParasol: {
     name: "Planted Parasol",
     description:
-      "Plants an umbrella at your feet for 4 s: it stops the enemy projectiles that enter a circle of 4 m around it. An enemy who has come inside can shoot there, and spells that do not fly go through.",
+      "Plants an umbrella before you for 4 s: it stops the enemy projectiles that enter a circle of 4 m around it. An enemy who has come inside can shoot there, and spells that do not fly go through.",
   },
   daybreak: {
     name: "Daybreak",

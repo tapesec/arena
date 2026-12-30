@@ -30,7 +30,8 @@ chiffres sont provisoires ; ce qui est marqué « proposé » n'a pas été tran
      Comportements connus, laissés tels quels : après la Traque, une touche de déplacement tenue la fait repartir aussitôt dans ce sens ; l'Appel du sang sur une Image miroir est accepté sans rien tirer (le refuser démasquerait l'image).
    - **Lame de l'Aube : ÉCRITE le 2026-12-30, À ESSAYER par le concepteur** : Ombrelle lancée (`thrownParasol`), Contre-jour (`backlight`), Ombrelle plantée (`plantedParasol`), Aurore (`daybreak`). Règles communes `shared/src/umbrellas.ts`, effets
      `dawnFx.ts` et `umbrellasAway.ts`, tests `dawnCatalogue.test.ts`. Filmée, relue par un agent, corrigée. Choix faits en codant et mesures : `gdd-3v3.md`, section 2.
-     À trancher avec lui : un projectile qui ne fait que traverser la zone de l'Ombrelle plantée est arrêté aussi ; Contre-jour (66 %) et Ombrelle lancée (67 %) trop forts entre bots ; les deux coups presque ensemble contre un mur.
+     Premier retour du concepteur appliqué le même jour (ombrelle en scie sans manche, 100 dégâts, sillage et taillade ; plantée au milieu de sa zone, craquelures, aussi sous les idoles ; Aurore en vert) : **à réessayer**.
+     À trancher avec lui : Contre-jour (66 %) et Ombrelle lancée (67 %, même à 100 dégâts) trop forts entre bots ; les deux coups presque ensemble contre un mur.
      Pas vus à l'écran : la visée de l'ombrelle (souris et pouce), le Contre-jour sur une cible qui court, l'Aurore à 3 Éclats. Sons : ceux du jeu, réutilisés, jamais écoutés ; aucun asset nouveau à publier.
    - Mesurer avec 400 matchs par barre (`BARS='{"lame-0":[…]}' npx tsx scripts/balance-skirmish-teams.mts <Aube> <Crépuscule> 200`, deux moitiés en même temps, six processus au plus) : à 60 matchs, la même barre donne 46 ou 54 %.
    - **PROCHAINE ÉTAPE, après son essai** : les 20 nouvelles compétences sont toutes codées ; voir « Ensuite », plus bas.

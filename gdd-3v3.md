@@ -579,7 +579,7 @@ depuis le 2026-12-29, avec ces chiffres ; icônes peintes et effets définitifs 
 | Lame du Crépuscule | Pacte de sang (codée) | Perd 100 PV, ouvre un saignement sur un ennemi à 15 m | 8 s |
 | Lame du Crépuscule | Plaie ouverte (codée) | 100 dégâts ; soins reçus réduits de moitié pendant 5 s | 12 s |
 | Lame du Crépuscule | Appel du sang (codée) | Attire sur elle une seule cible qui saigne, à 15 m au plus | 15 s |
-| Lame de l'Aube | Ombrelle lancée (codée) | Part tout droit sur 12 m et revient : 120 dégâts à chaque passage ; un Éclat par ennemi pris en pleine action | 8 s |
+| Lame de l'Aube | Ombrelle lancée (codée) | Part tout droit sur 12 m et revient : 100 dégâts à chaque passage ; un Éclat par ennemi pris en pleine action | 8 s |
 | Lame de l'Aube | Contre-jour (codée) | Éclair à 10 m : 2 s sans pouvoir toucher ni lancer de sort ; coupe l'incantation | 12 s |
 | Lame de l'Aube | Ombrelle plantée (codée) | 4 s, zone de 4 m : arrête les projectiles, magiques ou physiques, qui viennent du dehors | 15 s |
 | Lame de l'Aube | Aurore (codée) | Dépense ses Éclats : 100 PV rendus pour chacun | 8 s |
@@ -619,7 +619,7 @@ depuis le 2026-12-29, avec ces chiffres ; icônes peintes et effets définitifs 
   Boule de feu et les trois nouvelles : 62 et 62 %. Bulle et Métamorphose ensemble : à surveiller. Les bots reviennent peu à leur reflet : un joueur en tirera plus.
 - *Colonne de lumière* : garde son incantation d'1 s.
 - *Ombrelle plantée* : protège les alliés dedans, seulement de ce qui vient du dehors ; un ennemi qui entre peut y tirer. Ni les éclairs du Châtiment ni les zones ne sont arrêtés (décidé).
-- *Ombrelle lancée* : boomerang en ligne droite, 240 dégâts si les deux passages touchent. « En pleine action » : même règle que l'Estoc.
+- *Ombrelle lancée* : boomerang en ligne droite, 200 dégâts si les deux passages touchent. « En pleine action » : même règle que l'Estoc.
 - *Appel du sang* et *Traque* sont complémentaires : l'un fait venir la cible, l'autre y va. Aucun des deux ne dépense les saignements (décidé).
 - *Pacte de sang* : il ne peut pas la tuer (décidé).
 - *Lame du Crépuscule, construit le 2026-12-30* (`stalk`, `bloodPact`, `openWound`, `bloodCall`), validé par le concepteur après essai, avec ces choix faits en codant :
@@ -638,12 +638,13 @@ depuis le 2026-12-29, avec ces chiffres ; icônes peintes et effets définitifs 
   *Ombrelle lancée* : visée au sol comme la Faille ; elle quitte la main à 0,25 s, vole à 18 m/s et touche à 1,2 m de sa ligne. Elle fait demi-tour au premier mur ou pilier, passe par-dessus un Mur de glace et une Faille, et revient
   vers l'endroit où la Lame se trouve. Ni esquivée ni bloquée ; perdue si la Lame meurt ; refusée désarmée. Un Éclat par ennemi et par lancer, jamais pour une créature invoquée.
   *Contre-jour* : un compteur de contrôles répétés à lui (2 s, 1 s, 0,5 s, puis immunisé 15 s). Il coupe aussi une Charge. Les armes restent en main. L'Ombrelle et le Cri de ralliement l'arrêtent comme un sort ; refusé sur une idole.
-  *Ombrelle plantée* : elle reste où elle est plantée, même si la Lame s'éloigne ou meurt, et tombe à la fin de la manche. Elle arrête les traits de base, Boule de feu, Trait de givre et boules des Élémentaires, y compris ceux qui ne font
-  que **traverser** la zone vers un allié placé derrière. La Métamorphose, le Pacte et l'Appel du sang ne sont pas des projectiles : ils passent.
+  *Ombrelle plantée* : plantée 1,2 m devant la Lame (moins si un mur est là), au milieu de sa zone ; elle reste où elle est plantée, même si la Lame s'éloigne ou meurt, et tombe à la fin de la manche. Elle arrête les traits de base, Boule de feu, Trait de givre et boules des Élémentaires, y compris ceux qui ne font
+  que **traverser** la zone vers un allié placé derrière (confirmé par le concepteur le 2026-12-30). La Métamorphose, le Pacte et l'Appel du sang ne sont pas des projectiles : ils passent.
 - *Lame de l'Aube, mesurée entre bots le 2026-12-30* (mêmes conditions que celle du Crépuscule, 400 matchs par barre ; part des manches gagnées par la Lame). Barre de départ 49 %. À la place de l'Envol : Ombrelle plantée 53 %, Aurore 57 %,
   **Contre-jour 66 %, Ombrelle lancée 67 %**. Les deux ensemble, sans l'Ombrelle ni l'Envol : 68 %. Ombrelle lancée à la place de l'Ombrelle : 50 %.
   **Sans l'Estoc, elle s'effondre** (Ombrelle lancée à sa place 20 %, les quatre nouvelles 20 %) ; Aurore à la place du Coup de soleil : 30 %. L'Ombrelle lancée et le Contre-jour sont à revoir à l'équilibrage, après essai.
-  À savoir : lancée contre un mur tout proche, l'ombrelle revient aussitôt et ses deux coups tombent presque ensemble (240).
+  Le même jour, après le premier retour du concepteur, l'Ombrelle lancée passe de 120 à **100 dégâts par passage** : elle reste à **67 à 68 %** (400 matchs) ; Ombrelle plantée 51 %.
+  À savoir : lancée contre un mur tout proche, l'ombrelle revient aussitôt et ses deux coups tombent presque ensemble (200).
 - *Plaie ouverte* : risque d'être obligatoire contre un Prêtre, à surveiller. La Gangrène, déjà codée, réduit déjà les soins.
 
 Refusés : Chaîne, Bond protecteur, Défi et Étendard (Gardien), Déflagration et Astre errant (Arcaniste). Écarté : Renvoi de sort (Gardien), trop proche de l'Ombrelle. Proposé aussi : Gardien, Prêtre

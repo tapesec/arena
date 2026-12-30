@@ -97,6 +97,7 @@ import {
   distanceToStretch,
   flyUmbrella,
   shelterEntry,
+  forwardOf,
   umbrellaReach,
   type ShelterZone,
   type UmbrellaFlight,
@@ -1497,9 +1498,14 @@ export class CombatSystem {
       case "boomerang":
         this.throwUmbrella(caster, effect, ability.id);
         break;
-      case "shelter":
-        this.keepShelters([...this.shelters, { id: ++this.shelterSeq, x: caster.state.x, z: caster.state.z, radius: effect.radius, team: caster.state.team, plantedAt: this.time, until: this.time + effect.duration }]);
+      case "shelter": {
+        // (A step before her, so that she does not hide it; closer if a wall is in the way.)
+        const from = { x: caster.state.x, z: caster.state.z };
+        const way = forwardOf(caster.state.facing);
+        const ahead = umbrellaReach(from, caster.state.facing, effect.ahead, (at) => hasLineOfSight(from, at));
+        this.keepShelters([...this.shelters, { id: ++this.shelterSeq, x: from.x + way.x * ahead, z: from.z + way.z * ahead, radius: effect.radius, team: caster.state.team, plantedAt: this.time, until: this.time + effect.duration }]);
         break;
+      }
       case "healGlints": {
         const glints = caster.getEffect("glint");
         if (!glints) break;

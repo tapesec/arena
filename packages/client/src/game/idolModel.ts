@@ -7,9 +7,10 @@ import { CreateGround } from "@babylonjs/core/Meshes/Builders/groundBuilder";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
-import { getAbility, idolOf } from "@arena/shared";
+import { getAbility, idolOf, terrainHeight } from "@arena/shared";
 import type { BoltFx } from "./boltFx";
 import type { CharacterAssets, PlacedProp } from "./characterAssets";
+import { GroundCracks } from "./groundCracks";
 import type { SpellLight } from "./spellLights";
 
 // The Guardian's idol: an effigy that mocks the other camp (chosen on 2026-12-30, ~/devProject/tripo-out/idoles/): the
@@ -31,6 +32,8 @@ const LEANS = [-0.24, -0.5];
 const CALL = 1.2;
 const APPEAR = 0.32;
 const JOLT = 0.28;
+// How far the ground cracks around it (m).
+const CRACKS = 1.5;
 
 // Loaded ahead of the first idol of a camp (its Guardian is there).
 export function preloadIdol(assets: CharacterAssets, camp: number) {
@@ -58,6 +61,7 @@ export class IdolModel {
   private body: TransformNode;
   private model: PlacedProp | null = null;
   private call: Mesh;
+  private cracks: GroundCracks | null = null;
   private time = 0;
   private hits = -1;
   private joltAt = -Infinity;
@@ -99,7 +103,16 @@ export class IdolModel {
     if (this.disposed) return;
     if (this.alive && !alive) this.burst();
     this.alive = alive;
+    if (!alive) this.cracks?.leave();
+    if (this.cracks?.update(dt) === false) {
+      this.cracks.dispose();
+      this.cracks = null;
+    }
     if (!alive) return;
+    if (this.time === 0) {
+      const { x, z } = this.root.getAbsolutePosition();
+      this.cracks = new GroundCracks(this.scene, x, z, CRACKS, terrainHeight);
+    }
     if (this.time === 0) this.bolts.burst(PALETTES[this.camp] ?? PALETTES[0], this.at(0.3), Vector3.Up(), 0.9);
     this.time += dt;
     if (this.hits >= 0 && hits < this.hits) {
@@ -150,6 +163,7 @@ export class IdolModel {
     this.disposed = true;
     this.model?.dispose();
     this.call.dispose(false, true);
+    this.cracks?.dispose();
     this.body.dispose();
   }
 }

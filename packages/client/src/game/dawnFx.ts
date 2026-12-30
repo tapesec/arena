@@ -9,6 +9,7 @@ import type { CharacterInstance } from "./characterAssets";
 import { BODY_CENTER } from "./codeVisuals";
 import { FIREBALL_SPELLS } from "./fireballFx";
 import { outcomeDelay, shootsBolts } from "./spellFx";
+import { HEALING } from "./moonFx";
 import type { SpellLight } from "./spellLights";
 import { SpriteLayer } from "./spriteLayer";
 import { UmbrellasAway, type ShelterShown } from "./umbrellasAway";
@@ -26,7 +27,9 @@ import { UmbrellasAway, type ShelterShown } from "./umbrellasAway";
 // - Soar: paper petals trail from her umbrella, a ring opens where she lands, as wide as what it slows;
 // - Thrown and Planted Parasol: see umbrellasAway.ts; a star on whoever the first strikes;
 // - Backlight: a sun flares before her umbrella, its rays shoot to the eyes of the target, where a great star bursts;
-// - Daybreak: her splinters come back into her, a sun rises behind her, bigger the more of them, and petals fall.
+// - Daybreak: her splinters come back into her, then she is healed, in the green of every heal of the game (not a sun: that
+//   is the Sunstroke's): a curtain of dawn ripples up behind her, green crosses rise around her, and rings close in on
+//   her feet, one for each splinter.
 //
 // All but the streaks is one mesh (see SpriteLayer): one draw call.
 
@@ -53,6 +56,9 @@ const STAR = 3;
 const SUNBURST = 4;
 const RING = 5;
 const PETAL_SHAPE = 6;
+const CROSS = 7;
+const CURTAIN = 8;
+const HEAL_RING = 9;
 
 // look: shape, alpha, heat (0 to 1: how bright it flares; the age of a burst), seed.
 Effect.ShadersStore.dawnSpriteFragmentShader = `
@@ -61,6 +67,8 @@ varying vec2 vUV;
 varying vec4 vLook;
 uniform vec3 color;
 uniform float time;
+// (The green of the heals: "soin" in spellFx.ts.)
+const vec3 HEAL = vec3(0.25, 0.95, 0.45);
 void main() {
   vec2 p = vUV;
   float shape = vLook.x;
@@ -134,6 +142,30 @@ void main() {
     float d = r - radius;
     float width = 0.12 * (1.0 - 0.6 * heat);
     if (d < wave && d > -width) { alpha = d > wave - 0.035 ? 1.0 : 0.45 * (1.0 + d / width); tone = d > wave - 0.035 ? pale : color; }
+  } else if (shape > 8.5) {
+    // A ring of healing on the ground, closing in (heat: how far it still is).
+    float radius = 0.12 + 0.8 * heat;
+    float d = abs(r - radius);
+    if (d < 0.06) { alpha = d < 0.025 ? 1.0 : 0.45; tone = d < 0.025 ? mix(HEAL, vec3(1.0), 0.6) : HEAL; }
+  } else if (shape > 7.5) {
+    // A curtain of dawn: folds that ripple, gold at its foot, green above, fading into the sky.
+    float up = p.y * 0.5 + 0.5;
+    float fold = p.x + 0.09 * sin(up * 5.0 - time * 5.0 + seed) + 0.05 * sin(up * 11.0 + time * 3.0);
+    float side = 1.0 - smoothstep(0.55, 0.82, abs(fold));
+    float pleat = abs(fract(fold * 3.5 + seed) - 0.5) * 2.0;
+    float top = 0.62 + 0.3 * pleat;
+    tone = mix(color, HEAL, smoothstep(0.05, 0.4, up));
+    tone = pleat > 0.72 ? mix(tone, vec3(1.0), 0.55) : tone;
+    alpha = side * (1.0 - smoothstep(top - 0.45, top, up)) * smoothstep(0.0, 0.06, up) * (pleat > 0.72 ? 0.85 : 0.3 + 0.25 * pleat);
+  } else if (shape > 6.5) {
+    // A cross of healing: pale heart, green rim, a halo.
+    vec2 q = abs(p);
+    float d = min(max(q.x / 0.24, q.y / 0.7), max(q.x / 0.7, q.y / 0.24));
+    alpha = d < 1.0 ? 1.0 : 0.0;
+    vec2 k = q + 0.09;
+    float heart = min(max(k.x / 0.24, k.y / 0.7), max(k.x / 0.7, k.y / 0.24));
+    tone = heart < 1.0 ? mix(HEAL, vec3(1.0), 0.8) : HEAL;
+    if (alpha < 0.5) { float glow = max(0.0, 1.0 - r); alpha = glow * glow * 0.6; tone = HEAL; }
   } else {
     // A paper petal: a drop, half in the light.
     float w = 0.62 * sqrt(max(0.0, 1.0 - p.y * p.y)) * (0.55 + 0.45 * p.y);
@@ -178,8 +210,9 @@ const LANDING_SIZE = ((landing?.type === "landingSnare" ? landing.radius : 4) * 
 
 // Backlight: the sun before her, the rays (their width, how far apart at the eyes, m), the star in the eyes.
 const FLASH = { sun: 1.9, front: 0.8, rays: 3, width: 0.34, apart: 0.35, run: 0.07, eyes: 1.6, star: 3, life: 0.42 };
-// Daybreak: the sun behind her, for one Glint and for each more (m); the petals for each; the ring at her feet.
-const DAWN = { one: 2.6, more: 0.8, behind: 0.7, life: 0.75, petals: 6, ring: 3.6 };
+// Daybreak: the curtain behind her, its width for one Glint and for each more, its height (m), its life (s); the crosses for each Glint, how far around
+// her, how high they rise (m) and for how long (s); a ring for each Glint, one after the other (s), its size (m).
+const DAWN = { one: 3, more: 0.6, height: 4, behind: 0.5, life: 1.2, crosses: 5, around: 1.1, rise: 2.1, crossLife: 0.85, cross: 0.72, ring: 3.8, ringEvery: 0.2, ringLife: 0.45, star: 0.9 };
 
 const GLINT_LIGHT = { radius: 2, intensity: 0.1 };
 const WHEEL_LIGHT = { radius: 3, intensity: 0.22 };
@@ -212,6 +245,14 @@ interface Burst {
   light: number;
 }
 
+// She heals herself with her Glints.
+interface Dawn {
+  actor: DawnActor;
+  count: number;
+  age: number;
+  seed: number;
+}
+
 interface Petal {
   x: number;
   y: number;
@@ -229,6 +270,7 @@ export class DawnFx {
   private follows = new Map<string, Follow>();
   private bursts: Burst[] = [];
   private petals: Petal[] = [];
+  private dawns: Dawn[] = [];
   private delayed: { at: number; run: () => unknown }[] = [];
   private sprites: SpriteLayer;
   private time = 0;
@@ -245,11 +287,7 @@ export class DawnFx {
     this.away = new UmbrellasAway(scene, heightAt, {
       // (Its rim is at 0.93 of the sprite.)
       wheel: (x, z, size, alpha, heat, turn) => sprites.flat(WHEEL, x, heightAt(x, z) + 0.05, z, size / 0.93, 0, alpha, heat, turn),
-      petal: (x, y, z) => this.petal(x, y, z, 0.7),
       star: (at) => this.burst(STAR, at.x, at.y, at.z, STAR_SIZE, STAR_LIFE, 0.5),
-      get back() {
-        return sprites.back;
-      },
     });
   }
 
@@ -353,7 +391,7 @@ export class DawnFx {
     });
   }
 
-  // Her splinters come back into her, then the sun rises.
+  // Her splinters come back into her, then the day breaks.
   private daybreak(caster: DawnActor) {
     const count = this.spentBy(caster);
     const at = caster.root.getAbsolutePosition();
@@ -366,11 +404,9 @@ export class DawnFx {
       at: this.time + THROW.run,
       run: () => {
         if (caster.root.isDisposed()) return;
-        const p = this.chest(caster);
-        const { back } = this.sprites;
-        this.burst(SUNBURST, p.x - back.x * DAWN.behind, p.y + 0.3 - back.y * DAWN.behind, p.z - back.z * DAWN.behind, DAWN.one + DAWN.more * (count - 1), DAWN.life, count / GLINTS_MAX);
-        this.burst(RING, p.x, this.heightAt(p.x, p.z) + 0.06, p.z, DAWN.ring, DAWN.life, 0);
-        for (let i = 0; i < count * DAWN.petals; i++) this.petal(p.x, p.y + 0.6 + Math.random() * 0.8, p.z, 2);
+        this.dawns.push({ actor: caster, count, age: 0, seed: Math.random() * 6.28 });
+        // (The star of the Priest's heals.)
+        this.bolts.burst(HEALING, this.chest(caster), Vector3.Up(), DAWN.star, false);
       },
     });
   }
@@ -448,6 +484,7 @@ export class DawnFx {
     for (const id of this.follows.keys()) if (!this.seen.has(id)) this.follows.delete(id);
     this.away.update(dt);
     this.updateBursts(dt);
+    this.updateDawns(dt);
     this.updatePetals(dt);
     this.sprites.flush(this.time);
   }
@@ -462,6 +499,11 @@ export class DawnFx {
         out.push({ x: p.x, y: p.y + WHEEL_AT.height, z: p.z, radius: WHEEL_LIGHT.radius, intensity: WHEEL_LIGHT.intensity * follow.open * (1 + flare), color: SUN });
       } else out.push({ x: p.x, y: p.y + ORBIT.height, z: p.z, radius: GLINT_LIGHT.radius, intensity: GLINT_LIGHT.intensity * follow.glints, color: SUN });
     }
+    for (const { actor, count, age } of this.dawns) {
+      const p = actor.root.getAbsolutePosition();
+      const fade = Math.max(0, 1 - age / DAWN.life);
+      out.push({ x: p.x, y: p.y + 1.4, z: p.z, radius: SUN_LIGHT.radius, intensity: (0.7 + 0.25 * count) * fade, color: this.bolts.colorOf(HEALING) ?? SUN });
+    }
     for (const burst of this.bursts) {
       if (!burst.light) continue;
       const fade = 1 - burst.age / burst.life;
@@ -474,6 +516,7 @@ export class DawnFx {
     this.follows.clear();
     this.bursts = [];
     this.petals = [];
+    this.dawns = [];
     this.delayed = [];
     this.away.clear();
     this.sprites.clear();
@@ -573,6 +616,36 @@ export class DawnFx {
       if (burst.shape === RING) this.sprites.flat(RING, burst.x, burst.y, burst.z, burst.size, 0, alpha, share, burst.seed);
       else this.sprites.facing(burst.shape, burst.x, burst.y, burst.z, burst.size, burst.size, 0, alpha, share, burst.shape === STAR ? 0 : burst.seed);
     }
+  }
+
+  // Around her wherever she goes meanwhile.
+  private updateDawns(dt: number) {
+    this.dawns = this.dawns.filter((dawn) => {
+      dawn.age += dt;
+      const { actor, count, age, seed } = dawn;
+      if (age >= DAWN.life + (DAWN.crosses * count * 0.05) || actor.root.isDisposed() || !actor.isAlive) return false;
+      const p = actor.root.getAbsolutePosition();
+      const { back } = this.sprites;
+      const ground = this.heightAt(p.x, p.z);
+      const share = Math.min(1, age / DAWN.life);
+      const height = DAWN.height * smooth(age / 0.25);
+      const width = DAWN.one + DAWN.more * (count - 1);
+      this.sprites.facing(CURTAIN, p.x - back.x * DAWN.behind, ground + height * 0.42, p.z - back.z * DAWN.behind, width, height, 0, 1 - smooth((share - 0.55) / 0.45), 0, seed);
+      for (let i = 0; i < count; i++) {
+        const closing = (age - i * DAWN.ringEvery) / DAWN.ringLife;
+        if (closing > 0 && closing < 1) this.sprites.flat(HEAL_RING, p.x, ground + 0.06, p.z, DAWN.ring, 0, smooth(closing / 0.25), (1 - closing) ** 1.5, 0);
+      }
+      const crosses = DAWN.crosses * count;
+      for (let i = 0; i < crosses; i++) {
+        const risen = (age - i * 0.05) / DAWN.crossLife;
+        if (risen <= 0 || risen >= 1) continue;
+        // (The golden angle: never two in a row on the same side.)
+        const angle = seed + i * 2.4;
+        const size = DAWN.cross * (0.75 + 0.25 * Math.sin(i * 1.7)) * smooth(risen / 0.2);
+        this.sprites.facing(CROSS, p.x + Math.cos(angle) * DAWN.around, p.y + 0.25 + risen * DAWN.rise, p.z + Math.sin(angle) * DAWN.around, size, size, 0, 1 - smooth((risen - 0.6) / 0.4), 0, 0);
+      }
+      return true;
+    });
   }
 
   private updatePetals(dt: number) {

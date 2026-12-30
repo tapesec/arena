@@ -84,11 +84,11 @@ describe("Thrown Parasol", () => {
   it("strikes going, then coming back", () => {
     world.use(blade, "thrownParasol", undefined, 0);
     world.run(0.25 + 8 / 18 + 0.1);
-    assert.equal(lost(foe), 120);
+    assert.equal(lost(foe), 100);
     world.run(1.5);
-    assert.equal(lost(foe), 240);
+    assert.equal(lost(foe), 200);
     world.run(2);
-    assert.equal(lost(foe), 240);
+    assert.equal(lost(foe), 200);
   });
 
   it("goes where it is aimed, not at her target", () => {
@@ -96,7 +96,7 @@ describe("Thrown Parasol", () => {
     world.use(blade, "thrownParasol", foe, Math.PI / 2);
     world.run(2);
     assert.equal(lost(foe), 0);
-    assert.equal(lost(aside), 240);
+    assert.equal(lost(aside), 200);
     assert.equal(world.thrown.length, 1);
     assert.ok(Math.abs(world.thrown[0].angle - Math.PI / 2) < 1e-6);
   });
@@ -107,7 +107,7 @@ describe("Thrown Parasol", () => {
     const ally = world.spawn("y", "pretre", 0, 0, 4, 0);
     world.use(blade, "thrownParasol", undefined, 0);
     world.run(2);
-    assert.deepEqual([foe, second, far, ally].map(lost), [240, 240, 0, 0]);
+    assert.deepEqual([foe, second, far, ally].map(lost), [200, 200, 0, 0]);
   });
 
   it("comes back to where she is by then", () => {
@@ -119,7 +119,7 @@ describe("Thrown Parasol", () => {
     blade.state.x = X + 12;
     blade.state.z = Z;
     world.run(2);
-    assert.equal(lost(foe), 120);
+    assert.equal(lost(foe), 100);
   });
 
   it("gives one Glint for each enemy caught in the act, whatever it strikes", () => {
@@ -128,7 +128,7 @@ describe("Thrown Parasol", () => {
     foe.state.castDuration = 60;
     world.use(blade, "thrownParasol", undefined, 0);
     world.run(2);
-    assert.equal(lost(calm), 240);
+    assert.equal(lost(calm), 200);
     assert.equal(glints(), 1);
   });
 
@@ -171,11 +171,11 @@ describe("Thrown Parasol", () => {
     foe.lastStrikeAt = world.combat.now;
     world.use(blade, "thrownParasol", undefined, 0);
     world.run(0.9);
-    assert.equal(lost(foe), 120);
+    assert.equal(lost(foe), 100);
     assert.equal(glints(), 0);
     world.combat.clearWalls();
     world.run(1);
-    assert.equal(lost(foe), 120);
+    assert.equal(lost(foe), 100);
   });
 
   it("leaves a swarm of bats alone, that makes her bleed for it", () => {
@@ -309,11 +309,27 @@ describe("Planted Parasol", () => {
     blade.state.z = Z - 9;
     shoot(blade);
     world.run(1);
-    assert.equal(world.shelters[0].z, Z);
+    // (A step before her.)
+    assert.ok(Math.abs(world.shelters[0].z - Z - 1.2) < 1e-6);
     // (Behind it from there: the bolt had to cross the zone.)
     assert.equal(lost(blade), 0);
     world.combat.clearWalls();
     assert.equal(world.shelters.length, 0);
+  });
+
+  it("stands a step before her, whichever way she faces, or closer if a wall is there", () => {
+    blade.state.facing = Math.PI / 2;
+    world.use(blade, "plantedParasol");
+    assert.ok(Math.abs(world.shelters[0].x - X - 1.2) < 1e-6 && Math.abs(world.shelters[0].z - Z) < 1e-6);
+    world.combat.clearWalls();
+    blade.cooldowns.clear();
+    useArena(testArenaMap({ boxes: [{ x: X + 1.2, z: Z, ry: 0, minX: -0.5, maxX: 0.5, minZ: -4, maxZ: 4, bottom: 0, top: 5, move: true, sight: true }] }));
+    try {
+      world.use(blade, "plantedParasol");
+      assert.ok(world.shelters[0].x - X < 0.7, `${world.shelters[0].x - X}`);
+    } finally {
+      useArena(testArenaMap());
+    }
   });
 
   it("is only run into from outside", () => {

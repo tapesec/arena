@@ -19,6 +19,13 @@ test("the blade and the tip of every rib are there, whole, at any opening", () =
   }
 });
 
+test("thrown, it keeps its paper and its teeth, but neither pole nor blade", () => {
+  const { frame, paper } = umbrellaShape(1.08, true);
+  assert.deepEqual(paper, umbrellaShape(1.08).paper);
+  const heights = frame.positions.filter((_, i) => i % 3 === 1);
+  assert.ok(Math.min(...heights) > UMBRELLA.hinge * 0.75 && Math.max(...heights) < UMBRELLA.hinge + 0.1);
+});
+
 test("the tips stay past the edge of the paper, and never reach the hand", () => {
   for (const open of STEPS) {
     const { paper } = umbrellaShape(open);

@@ -1,6 +1,6 @@
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
-import { CLASSES, classCatalogue, getAbility, haloOf, strikesOf, type AbilityDef, type CombatEvent, type EffectKind } from "@arena/shared";
+import { boomerangOf, CLASSES, classCatalogue, getAbility, haloOf, strikesOf, type AbilityDef, type CombatEvent, type EffectKind } from "@arena/shared";
 import { momentLength, statusKindsOf, tuningOf, zoneCenterIsTarget, type AbilityAnimation, type AnimationTuning } from "./abilityAnimations";
 import { AbilityEffectPlayer, effectPosition, type Scenery } from "./abilityEffects";
 import { projectileDirection, projectilePosition } from "./projectilePaths";
@@ -16,7 +16,7 @@ import { isMeleeBlow } from "./commonSounds";
 
 // What it does on its target shows as each of its blows lands, not at the cast: several strikes, a spell that flies.
 // (Or a blow with a run-up, that may be lost too.)
-const landsLater = (ability: AbilityDef | undefined) => !!strikesOf(ability) || !!ability?.bolt || (!!ability?.release && !!ability.meleeStrike);
+const landsLater = (ability: AbilityDef | undefined) => !!strikesOf(ability) || !!ability?.bolt || !!boomerangOf(ability) || (!!ability?.release && !!ability.meleeStrike);
 // Événements qui montrent qu'une compétence de zone a atteint un joueur.
 const LANDED = new Set<CombatEvent["kind"]>(["damage", "heal", "cc", "buff", "debuff", "cleanse", "resurrect", "taunt", "absorbed", "blocked"]);
 // Événements qui montrent qu'une compétence à cible unique a manqué sa cible : l'impact annoncé n'a pas lieu (une

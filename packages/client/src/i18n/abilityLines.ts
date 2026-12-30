@@ -36,7 +36,7 @@ const LINES: Record<string, { fr: string; en: string }> = {
   bloodPact: { fr: "Coûte 100 points de vie, ouvre un saignement à 15 m.", en: "Costs 100 health, opens a bleed from 15 m." },
   openWound: { fr: "100 dégâts ; la cible reçoit moitié moins de soins pendant 5 s.", en: "100 damage; the target receives half as much healing for 5 s." },
   bloodCall: { fr: "Tire jusqu'à soi un ennemi qui saigne, à 15 m au plus.", en: "Hauls a bleeding enemy to you, from up to 15 m." },
-  thrownParasol: { fr: "Va à 12 m et revient : 120 dégâts à chaque passage, un Éclat par ennemi qui agit.", en: "Goes 12 m and comes back: 120 damage each way, a Glint for each enemy acting." },
+  thrownParasol: { fr: "Va à 12 m et revient : 100 dégâts à chaque passage, un Éclat par ennemi qui agit.", en: "Goes 12 m and comes back: 100 damage each way, a Glint for each enemy acting." },
   backlight: { fr: "Éblouit à 10 m : ni coup ni sort pendant 2 s, et coupe l'incantation.", en: "Dazzles from 10 m: no blow nor spell for 2 s, and stops the cast." },
   plantedParasol: { fr: "4 s : arrête les projectiles qui entrent à moins de 4 m de l'ombrelle.", en: "4 s: stops the projectiles that come within 4 m of the umbrella." },
   daybreak: { fr: "Dépense vos Éclats : 100 points de vie pour chacun.", en: "Spends your Glints: 100 health for each." },

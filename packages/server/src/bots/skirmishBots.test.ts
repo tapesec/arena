@@ -350,7 +350,7 @@ describe("3v3 bots: human errors", () => {
     bot.reading = { ...calm, focus: "p1" };
     run(1.2);
     const lost = all.map((p) => p.state.maxHp - p.state.hp);
-    assert.ok(lost[2] >= 120 && lost[3] >= 120, lost.join(" "));
+    assert.ok(lost[2] >= 100 && lost[3] >= 100, lost.join(" "));
 
     const other = dawnBlade(t, bar, { classId: "gardien", team: 1, x: 0, z: 9 }, { classId: "pretre", team: 1, x: 0, z: 6 });
     other.bot.reading = { ...calm, focus: "p1" };

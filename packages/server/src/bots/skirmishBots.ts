@@ -131,8 +131,8 @@ const PARRY_CAST = 1.1;
 const THROW = boomerangOf(getAbility("thrownParasol"))!;
 const THROW_REACH = THROW.length - 1.5;
 const BACKLIGHT_REACH = getAbility("backlight")?.range ?? 10;
-const SHELTER = shelterOf(getAbility("plantedParasol"))!.radius;
-const SHELTERED = SHELTER - 1;
+const { radius: SHELTER, ahead: SHELTER_AHEAD } = shelterOf(getAbility("plantedParasol"))!;
+const SHELTERED = SHELTER - SHELTER_AHEAD;
 const DAYBREAK = healGlintsOf(getAbility("daybreak"))?.amount ?? 100;
 const DAYBREAK_LIFE = 0.4;
 // Ice Wall: its shape, and the melee enemies it is raised against: between this many meters of the ally they run at
@@ -1229,7 +1229,7 @@ class SkirmishDawnLame extends SkirmishLame {
     if (this.combat.planted.some((s) => s.team === this.self.state.team && distance(s, this.self.state) < s.radius)) return 0;
     let fire = 0;
     for (const shooter of enemies) {
-      if (isMelee(shooter) || this.distanceTo(shooter) <= SHELTER + 1) continue;
+      if (isMelee(shooter) || this.distanceTo(shooter) <= SHELTER + SHELTER_AHEAD + 1) continue;
       const { castAbility, castTarget, attacking } = shooter.state;
       const aimed = castAbility ? (getAbility(castAbility)?.bolt ? castTarget : "") : attacking ? shooter.targetId : "";
       const ally = around.find((a) => a.id === aimed);

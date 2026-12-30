@@ -51,9 +51,9 @@ export type AbilityEffect =
   // back to her: amount damage to each enemy within radius meters of its way, once going and once coming back, and one
   // Glint for each caught in the act (as by "punish"). See umbrellas.ts.
   | { type: "boomerang"; amount: number; length: number; radius: number; speed: number }
-  // An umbrella planted where she stands, for duration seconds: the enemy projectiles that come into the zone (radius
+  // An umbrella planted ahead meters before her (closer if a wall is there), in the middle of its zone, for duration seconds: the enemy projectiles that come into the zone (radius
   // meters) from outside are lost at its edge.
-  | { type: "shelter"; radius: number; duration: number }
+  | { type: "shelter"; radius: number; duration: number; ahead: number }
   // Spends all the caster's Glints: amount life back for each.
   | { type: "healGlints"; amount: number }
   | { type: "heal"; amount: number }
@@ -1209,7 +1209,7 @@ const list: AbilityDef[] = [
     id: "thrownParasol",
     name: "Ombrelle lancée",
     description:
-      "Votre ombrelle part tout droit sur 12 m, puis revient vers vous : 120 dégâts à chaque passage. Vous gagnez un Éclat par ennemi pris pendant qu'il incante, ou juste après avoir frappé ou lancé un sort.",
+      "Votre ombrelle part tout droit sur 12 m, puis revient vers vous : 100 dégâts à chaque passage. Vous gagnez un Éclat par ennemi pris pendant qu'il incante, ou juste après avoir frappé ou lancé un sort.",
     castTime: 0,
     nature: "physical",
     range: 0,
@@ -1218,7 +1218,7 @@ const list: AbilityDef[] = [
     weapon: true,
     aimed: true,
     release: 0.25,
-    effects: [{ type: "boomerang", amount: 120, length: 12, radius: 1.2, speed: 18 }],
+    effects: [{ type: "boomerang", amount: 100, length: 12, radius: 1.2, speed: 18 }],
   },
   {
     id: "backlight",
@@ -1235,14 +1235,14 @@ const list: AbilityDef[] = [
     id: "plantedParasol",
     name: "Ombrelle plantée",
     description:
-      "Plante une ombrelle à vos pieds pendant 4 s : elle arrête les projectiles ennemis qui entrent dans un cercle de 4 m autour d'elle. Un ennemi entré dans le cercle peut y tirer, et les sorts qui ne volent pas passent.",
+      "Plante une ombrelle devant vous pendant 4 s : elle arrête les projectiles ennemis qui entrent dans un cercle de 4 m autour d'elle. Un ennemi entré dans le cercle peut y tirer, et les sorts qui ne volent pas passent.",
     castTime: 0,
     nature: "physical",
     range: 0,
     cooldown: 15,
     target: "self",
     weapon: true,
-    effects: [{ type: "shelter", radius: 4, duration: 4 }],
+    effects: [{ type: "shelter", radius: 4, duration: 4, ahead: 1.2 }],
   },
   {
     id: "daybreak",
