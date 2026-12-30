@@ -1,4 +1,4 @@
-# Passation — état au 2026-12-29
+# Passation — état au 2026-12-30
 
 > À lire en début de session, puis à **mettre à jour en fin de session** (supprimer ce qui est fait, ajouter ce qui
 > reste). Ce fichier ne décrit pas le jeu : il dit où en est le travail et renvoie aux vrais documents.
@@ -16,18 +16,19 @@ chiffres sont provisoires ; ce qui est marqué « proposé » n'a pas été tran
      Colonne de lumière, Appel de la foi, Renouveau, Trait de givre). Essayé dans Chrome sans fenêtre (ordinateur et format téléphone), jamais sur un vrai téléphone.
    - **Retours du concepteur après essai (2026-12-29), faits, à essayer** : Coup de bélier à 13 m (8 avant) et bras qui battent l'air en vol (`fallGesture.ts`) ; Riposte allumée ou grisée ;
      Bouclier divin et Colonne de lumière redessinés (`divineFx.ts`). Deuxièmes retours faits aussi : Appel de la foi en main céleste (`skyHandFx.ts`),
-     armes à terre signalées (`disarmMark.ts`), nouveau signe de désarmement. **À essayer par lui.**
-   - **Gardien, écrit, à essayer par le concepteur** : Faille (`riftFx.ts`) et Idole scandaleuse (`idolModel.ts`, signes `icons/entrancedDawn.svg` et `entrancedDusk.svg`). Retours du 2026-12-30 : pierres de la Faille refaites (plaques et éclats) ; l'Idole devient la caricature de l'autre camp (épouvantail,
-     mouton ; deux modèles Tripo), **à essayer**. Faille : son refait le 2026-12-30 (`faille_dechirure`, craquement sec
-     monté à partir de deux prises ElevenLabs, à la place du grondement sourd), à publier. Ricanements ajoutés (`ricanementAube`, `ricanementCrepuscule` ; un groupe de sons se
-     fabrique seul avec `build-sounds.mjs --only=…`), à publier aussi. L'idole reste toujours 4 s. **À publier avec les assets : `models/summons/idol-dawn.glb` et `idol-dusk.glb`** ;
-     d'ici là, le test « Manifeste des assets » échoue exprès. Idole forte entre bots (61 %). Deux nouveaux
-     sons à publier avec les assets (`sounds/tuned`). Sons et vrai téléphone jamais essayés.
-     Test « a caster with none of its starter spells » (`skirmishBots.test.ts`) : échoue parfois au hasard, déjà avant ce travail ; à stabiliser.
-   - **Retours du 2026-12-30 (soir), faits, à essayer** : l'ennemi pris par l'Idole contourne l'obstacle (`combat/idolPaths.ts`) ; Coup de bélier en swing de golf
-     (`golfSwing.ts`, coup à 0,4 s, il faut l'arme). Son de frappe du bélier : `belier_frappe` (à publier).
-     Ricanements et son de la Faille validés à l'oreille par le concepteur.
-   - **Ensuite** : les 11 autres, classe par classe : Arcaniste, Lame du Crépuscule, Lame de l'Aube (l'avertissement des barres bancales vient avec les Lames) ; barres préparées des bots ; décider si les deux traits de l'Arcaniste ensemble sont trop forts (69 % entre bots) ;
+     armes à terre signalées (`disarmMark.ts`), nouveau signe de désarmement.
+   - **Gardien : TERMINÉ, validé en jeu par le concepteur le 2026-12-30** : Faille (`riftFx.ts`), Idole scandaleuse (`idolModel.ts`, caricature de l'autre camp, ricanement à la pose,
+     toujours 4 s, `combat/idolPaths.ts` pour contourner un obstacle), Coup de bélier en swing de golf (`golfSwing.ts`, coup à 0,4 s, il faut l'arme). Faille puis Idole : enchaînement voulu.
+     Équilibrage reporté par le concepteur (Idole 61 % entre bots) : ne pas allonger les recharges.
+   - **PROCHAINE ÉTAPE : Arcaniste** (Reflet, Bulle, Crapaud). Règles : `gdd-3v3.md`, section 2 (tableau des 20 et précisions qui suivent). Marche suivie pour le Gardien, à reprendre : règles et tests,
+     bots, effets, film (`scripts/film-ability.mts`), relecture par un agent, commit local, puis **essai par le concepteur avant la classe suivante**.
+   - **Rien n'est poussé** : commits locaux sur `ability-choice` ; ni push, ni PR, ni publication d'assets sans son accord.
+   - **À publier à la mise en ligne** (`npm run deploy-assets`, puis commiter `assets-manifest.json`) : `models/summons/idol-dawn.glb` et `idol-dusk.glb` ; sons `faille_dechirure`, `belier_frappe`,
+     `Raise_Stone_Pillar_Short`, groupes `ricanementAube` et `ricanementCrepuscule`. D'ici là, le test « Manifeste des assets » échoue exprès (il ne vérifie pas les sons : un son oublié est muet, sans erreur).
+     Ces fichiers et leurs sources (`assets-source/`) sont hors git, sur ce Mac seulement ; `npm run assets:push` n'a pas été lancé.
+   - Sons : `build-sounds.mjs --only=<groupe>` fabrique un groupe seul, `--tuned` les sons des compétences. Un son qui n'est ni dans un groupe ni réglé s'ajoute à `soundCatalog.json`, avec sa copie dans `public/dev-sounds` pour le jeu en développement.
+   - Reste ouvert : vrai téléphone jamais essayé ; la page de réglage des animations ne montre pas le swing ; test « a caster with none of its starter spells » (`skirmishBots.test.ts`), qui échoue parfois au hasard, déjà avant ce travail.
+   - **Ensuite** : classe par classe : Lame du Crépuscule (Traque, Pacte de sang, Plaie ouverte, Appel du sang), Lame de l'Aube (Ombrelle lancée, Contre-jour, Ombrelle plantée, Aurore) (l'avertissement des barres bancales vient avec les Lames) ; barres préparées des bots ; décider si les deux traits de l'Arcaniste ensemble sont trop forts (69 % entre bots) ;
      icônes peintes et effets définitifs des 20 (repli actuel : dessin teinté) ; équilibrage, trio de stuns du Gardien en premier.
    - Maquette : `~/devProject/tripo-out/interface-3v3/choix-competences-2026-12-29/`.
 3. **Tireur** : Mirage (Aube) et Nightrunner (Crépuscule).
