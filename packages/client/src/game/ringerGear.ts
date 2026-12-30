@@ -1,9 +1,11 @@
 import type { AnimationGroup } from "@babylonjs/core/Animations/animationGroup";
+import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import { refreshWorld } from "./bones";
 import { CARRIES, between, layArm, levelled } from "./marksmanGear";
+import { mountItemGlow, type WornLight } from "./wornLights";
 import { FistAim, playingClip, type Aim, type FollowsClips } from "./pairedBlades";
 
 // What Tolla the Necromancer holds, moved in code (the designer, 2026-12-30): her grimoire lies open on her left hand, palm up,
@@ -135,5 +137,35 @@ export function mountWand(scene: Scene, holder: TransformNode, body: TransformNo
     },
     setLit: () => {},
     dispose: () => observer.remove(),
+  };
+}
+
+// ---- Her eyes.
+
+// By model: in the space of the bone of the head (m; found on the model, where its painted eyes shine the most).
+export const LIT_EYES: Record<string, { at: [number, number, number][]; color: string }> = {
+  Ombre_Necromancien: { at: [[-0.061, 0.063, 0.193], [0.058, 0.063, 0.193]], color: "#ffe98a" },
+};
+
+// (depth: in front of her glasses.)
+// They glow (the designer, 2026-12-30: the light painted on them hardly showed from the camera), more as she casts.
+export function mountLitEyes(scene: Scene, def: { at: [number, number, number][]; color: string }, head: TransformNode): WornLight {
+  const color = Color3.FromHexString(def.color);
+  const holder = new TransformNode("lit-eyes", scene);
+  holder.parent = head;
+  const glows = def.at.map((at) => mountItemGlow(scene, { at, radius: 0.003, size: 0.34, depth: 0.09, color }, holder));
+  const shine = (casting: boolean) => glows.forEach((glow) => {
+    glow.strength(casting ? 2 : 1.6);
+    glow.tint(color, casting ? 0.7 : 0);
+  });
+  shine(false);
+  return {
+    setNight: (night) => glows.forEach((glow) => glow.setNight!(night)),
+    setLit: (lit) => glows.forEach((glow) => glow.setLit(lit)),
+    setCasting: shine,
+    dispose: () => {
+      glows.forEach((glow) => glow.dispose());
+      holder.dispose();
+    },
   };
 }

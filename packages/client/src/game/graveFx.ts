@@ -11,6 +11,7 @@ import type { CharacterInstance } from "./characterAssets";
 import { BILLOWS, BILLOW_GLSL } from "./billows";
 import { BODY_CENTER } from "./codeVisuals";
 import { GroundCracks } from "./groundCracks";
+import { FLAME, GLOW, SPARK } from "./soulSprites";
 import { Spectre, SpectreLayer } from "./spectreFx";
 import { BONE } from "./spellFx";
 import type { SpellLight } from "./spellLights";
@@ -26,7 +27,7 @@ import { SpriteLayer } from "./spriteLayer";
 // - Golem: the ground splits, bones fly, and it climbs out; dead, it falls to pieces;
 // - Net: her bell tolls (the rest: see netFx.ts).
 //
-// One mesh (thin instances of a square, the shape chosen per instance), one for the stench, two for the spectres; plus the cracks
+// One mesh (thin instances of a square, the shape chosen per instance), one for the stench, two for the spectres, one for the tip of her wand; plus the cracks
 // of a golem.
 
 // (Of her basic bolts too.)
@@ -162,6 +163,8 @@ const GATHER_SOUND = "jeu:rassembleMouches";
 const SWARM_SOUND = "jeu:nueeMouches";
 // How often the buzzing is taken up (its takes last 3.4 s, and fade in and out).
 const BUZZ_EVERY = 2.5;
+// How long the tip of her wand flares as they leave it (s).
+const LOOSE = 0.4;
 const DREAD = "dread";
 const DREAD_CAST = 1.5;
 const TOLL_EVERY = 0.5;
@@ -267,6 +270,9 @@ const hush = ({ buzz, fading }: Swarm) => {
 
 export class GraveFx {
   private readonly sprites: SpriteLayer;
+  private readonly embers: SpriteLayer;
+  // The wands that Blight has just left.
+  private flares: { caster: GraveActor; age: number }[] = [];
   private readonly stench: SpriteLayer;
   private readonly spectres: SpectreLayer;
   private tolls: Toll[] = [];
@@ -294,6 +300,8 @@ export class GraveFx {
   ) {
     this.stench = new SpriteLayer(scene, "stench", "stench", new Color3(0.5, 0.52, 0.13), REEKS_MAX, { name: "billows", texture: billows, round: true });
     this.spectres = new SpectreLayer(scene, PALE);
+    // ("fx-": it takes the glow of the spells, see spellGlow.ts.)
+    this.embers = new SpriteLayer(scene, "fx-wand-tip", "soulSprite", EMBER, 24);
     this.sprites = new SpriteLayer(scene, "grave", "graveSprite", BONE, SPRITES_MAX);
   }
 
@@ -305,6 +313,7 @@ export class GraveFx {
       this.gatherings.delete(caster.sessionId);
       this.loosed.set(caster.sessionId, caster.state.castSeq);
       this.bolts.tonguesAt(BONE_PALETTE, wand, this.towards(wand, target));
+      this.flares.push({ caster, age: 0 });
       const old = this.swarms.get(target.sessionId);
       // (Those that were leaving are gone, and silent.)
       const swarm = old && old.gone < 0 ? old : undefined;
@@ -339,6 +348,7 @@ export class GraveFx {
     this.time += dt;
     const { sprites } = this;
     sprites.begin();
+    this.embers.begin();
     this.spectres.begin(dt);
     for (const grave of this.graves.values()) grave.dead = true;
     for (const actor of actors) {
@@ -375,7 +385,13 @@ export class GraveFx {
       else sprites.facing(TOLL, toll.at.x, toll.at.y, toll.at.z, size, size, 0, 0.85 * (1 - t * t), 0, 0);
     }
     this.tolls = this.tolls.filter((toll) => toll.age < TOLL_TIME);
+    for (const flare of this.flares) {
+      flare.age += dt;
+      if (!flare.caster.root.isDisposed()) this.ember(flare.caster.handPosition(new Vector3(), "staff"), 1.5 * (1 - flare.age / LOOSE));
+    }
+    this.flares = this.flares.filter((flare) => flare.age < LOOSE);
     this.updateBits(dt);
+    this.embers.flush(this.time);
     sprites.flush(this.time);
   }
 
@@ -404,7 +420,20 @@ export class GraveFx {
       const lift = Math.sin(Math.PI * t) * 0.5;
       this.sprites.facing(FLY, book.x + (at.x - book.x) * t, book.y + 0.15 * (1 - t) + (at.y - book.y) * t + lift, book.z + (at.z - book.z) * t, size, size, this.time * 5 + i, 1 - gone, 0.25, i + 1);
     }
+    this.ember(wand, (0.35 + 0.65 * Math.min(1, gathering.age / BLIGHT_CAST)) * Math.min(1, gathering.age * 8) * (1 - gone));
     if (gathering.gone < 0 && Math.random() < dt * 9) this.reek(wand, 0.4, 0.4);
+  }
+
+  // The tip of her wand burns. power: 0 to 1 as she casts, more as they leave.
+  private ember(at: Vector3, power: number) {
+    if (power <= 0) return;
+    const { embers, time } = this;
+    const flick = 1 + 0.12 * Math.sin(time * 23);
+    // (In front of her clothes: towards the camera.)
+    const [x, y, z] = [at.x + embers.back.x * 0.3, at.y + embers.back.y * 0.3, at.z + embers.back.z * 0.3];
+    embers.facing(GLOW, x, y, z, 1.1 * power * flick, 1.1 * power * flick, 0, 0.8 * Math.min(1, power), 0.1, 0);
+    embers.facing(FLAME, x, y + 0.16 * power, z, 0.3 * power, 0.55 * power * flick, 0, Math.min(1, power), 0.2, 1);
+    embers.facing(SPARK, x, y, z, 0.5 * power * flick, 0.5 * power * flick, time * 1.8, Math.min(1, power * 1.3), 0.9, 0);
   }
 
   private roundWand(i: number, wand: Vector3, far: number): Vector3 {
@@ -463,7 +492,7 @@ export class GraveFx {
     if (swarm.buzzIn <= 0) {
       swarm.buzzIn = BUZZ_EVERY;
       swarm.fading = swarm.buzz;
-      swarm.buzz = this.sounds?.({ track: SWARM_SOUND, volume: 0.6, rate: 0.95 + 0.1 * Math.random() }, middle(target)) ?? null;
+      swarm.buzz = this.sounds?.({ track: SWARM_SOUND, volume: 1.1 / Math.sqrt(this.swarms.size), rate: 0.95 + 0.1 * Math.random() }, middle(target)) ?? null;
     }
     swarm.reekIn -= dt;
     if (swarm.reekIn <= 0) {
@@ -709,6 +738,11 @@ export class GraveFx {
       const at = Vector3.Center(spectres[0].at, spectres[1].at);
       out.push({ x: at.x, y: at.y, z: at.z, radius: 4, intensity: 0.75 * (1 - Math.max(0, gone) / VANISH), color: SPECTRAL });
     }
+    for (const { caster, age, gone } of this.gatherings.values()) {
+      if (caster.root.isDisposed()) continue;
+      const { x, y, z } = caster.handPosition(new Vector3(), "staff");
+      out.push({ x, y, z, radius: 3, intensity: 0.8 * Math.min(1, age / BLIGHT_CAST) * (1 - Math.max(0, gone) / SCATTER), color: EMBER });
+    }
     for (const { target, bitten } of this.swarms.values()) {
       if (target.root.isDisposed()) continue;
       const at = target.root.getAbsolutePosition();
@@ -734,6 +768,8 @@ export class GraveFx {
     this.haunts = [];
     this.reeks = [];
     this.sprites.clear();
+    this.embers.clear();
+    this.flares = [];
     this.stench.clear();
     this.spectres.clear();
   }
@@ -741,6 +777,7 @@ export class GraveFx {
   dispose() {
     this.clear();
     this.sprites.dispose();
+    this.embers.dispose();
     this.stench.dispose();
     this.spectres.dispose();
   }
@@ -748,6 +785,8 @@ export class GraveFx {
 
 const SPECTRAL = new Color3(0.6, 0.36, 1);
 const PALE = new Color3(0.72, 0.66, 0.98);
+// The tip of her wand as she casts Blight.
+const EMBER = new Color3(0.5, 1, 0.16);
 const ROT = new Color3(0.6, 0.66, 0.18);
 const middle = (actor: GraveActor) => actor.root.getAbsolutePosition().add(new Vector3(0, BODY_CENTER, 0));
 const feet = (actor: GraveActor) => actor.root.getAbsolutePosition().clone();

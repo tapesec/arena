@@ -143,13 +143,16 @@ Dans cet ordre, toujours depuis l'original **non peint** (gardé dans `tripo-out
    Ce qui est sous un bord de chapeau ou dans une capuche ne se voit pas : `brim=`, `band=`, `tip=` la mettent dessus.
 2. Contraste : `node scripts/paint-light.mjs out.glb final.glb` (armes : `size=512 feet=0.85 head=1.15`). Creux sombres
    et froids, arêtes claires, tête plus claire que les pieds. Ne coûte rien à l'affichage.
+3. Peau fluo (Tolla et Knave, demande du concepteur du 2026-12-30) : `node scripts/paint-fluo-skin.mjs peint.glb fluo.glb <teinte min> <teinte max>`, en dernier. La peau est reconnue à sa teinte, recolorée
+   du vert profond au vert-jaune selon sa lumière, et éclaire par elle-même : la lumière orange de l'arène ne la ternit plus. `gain=` règle l'éclat (0,5 : au-dessus, « un poil trop fluo »), `curve=` garde le relief,
+   `eye=x:y:z:rayon` peint un œil jaune pâle dans une orbite sombre (un œil vert s'y perd). Tolla : `75 160 eye=-0.057:1.225:0.177:0.02 eye=0.061:1.2245:0.177:0.02`, depuis `sonneuse-peint-2.glb` ; Knave : `85 175`, depuis `nightrunner-peint.glb`.
 
 **Ne pas repeindre un fichier déjà peint** : le contraste s'ajoute à lui-même. Garder une copie à chaque étape. Ordre complet :
 
 1. `decode-meshopt.mjs` ;
 2. au besoin `gauntlet-fists.mjs` (mains, § 6 ter) ou `seat-rider.mjs` (cavalier, § 6 bis) ;
 3. `align-tripo-skeleton.mjs`, avec `clean-arms` et `level-hands` s'il le faut ;
-4. lumière propre, puis contraste ;
+4. lumière propre, puis contraste, puis peau fluo s'il y a lieu ;
 5. `cloud-hair-bones.mjs` en dernier.
 
 `level-hand.mjs` ne sert qu'à rattraper un modèle déjà fini.
