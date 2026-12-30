@@ -1855,6 +1855,51 @@
             0
           ],
           "full": true
+        },
+        {
+          "type": "sound",
+          "recipe": "jeu:hitWoodHeavy",
+          "start": 0.02,
+          "end": 0.57,
+          "anchor": "feet",
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "rate": 0.6,
+          "volume": 1.1,
+          "full": true
+        },
+        {
+          "type": "sound",
+          "recipe": "jeu:hitPunchHeavy",
+          "start": 0,
+          "end": 1.1,
+          "anchor": "feet",
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "rate": 0.55,
+          "volume": 1.2,
+          "full": true
+        },
+        {
+          "type": "sound",
+          "recipe": "jeu:stepStone",
+          "start": 0.1,
+          "end": 0.9,
+          "anchor": "feet",
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "rate": 0.55,
+          "volume": 1,
+          "full": true
         }
       ],
       "impact": {
@@ -2915,6 +2960,51 @@
             0
           ],
           "rate": 0.8,
+          "full": true
+        },
+        {
+          "type": "sound",
+          "recipe": "jeu:hitWoodHeavy",
+          "start": 0.13,
+          "end": 0.58,
+          "anchor": "feet",
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "rate": 0.8,
+          "volume": 1,
+          "full": true
+        },
+        {
+          "type": "sound",
+          "recipe": "jeu:hitPunchHeavy",
+          "start": 0.12,
+          "end": 1.02,
+          "anchor": "feet",
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "rate": 0.75,
+          "volume": 0.9,
+          "full": true
+        },
+        {
+          "type": "sound",
+          "recipe": "jeu:stepStone",
+          "start": 0.2,
+          "end": 0.8,
+          "anchor": "feet",
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "rate": 0.7,
+          "volume": 0.8,
           "full": true
         }
       ],

@@ -32,7 +32,7 @@ chiffres sont provisoires ; ce qui est marqué « proposé » n'a pas été tran
      `dawnFx.ts` et `umbrellasAway.ts`, tests `dawnCatalogue.test.ts`. Filmée, relue par un agent, corrigée. Choix faits en codant et mesures : `gdd-3v3.md`, section 2.
      Premier retour du concepteur appliqué le même jour (ombrelle en scie sans manche, 100 dégâts, sillage et taillade ; plantée au milieu de sa zone, craquelures, aussi sous les idoles ; Aurore en vert) : **à réessayer**.
      À trancher avec lui : Contre-jour (66 %) et Ombrelle lancée (67 %, même à 100 dégâts) trop forts entre bots ; les deux coups presque ensemble contre un mur.
-     Pas vus à l'écran : la visée de l'ombrelle (souris et pouce), le Contre-jour sur une cible qui court, l'Aurore à 3 Éclats. Sons : ceux du jeu, réutilisés, jamais écoutés ; aucun asset nouveau à publier.
+     Pas vus à l'écran : la visée de l'ombrelle (souris et pouce), le Contre-jour sur une cible qui court, l'Aurore à 3 Éclats. Sons : ceux du jeu, réutilisés, jamais écoutés. **À publier avant la mise en ligne** (`npm run deploy-assets`, avec les autres assets en attente) : les groupes `hitWoodHeavy` et `hitPunchHeavy` (le bâton de l'ombrelle et des idoles qui se plante), sinon muets en ligne, sans erreur.
    - Mesurer avec 400 matchs par barre (`BARS='{"lame-0":[…]}' npx tsx scripts/balance-skirmish-teams.mts <Aube> <Crépuscule> 200`, deux moitiés en même temps, six processus au plus) : à 60 matchs, la même barre donne 46 ou 54 %.
    - **PROCHAINE ÉTAPE, après son essai** : les 20 nouvelles compétences sont toutes codées ; voir « Ensuite », plus bas.
    - **Rien n'est poussé** : commits locaux sur `ability-choice` ; ni push, ni PR, ni publication d'assets sans son accord.
