@@ -18,6 +18,12 @@ export const SKIRMISH_CLASSES: ClassId[] = ["gardien", "pretre", "arcaniste", "l
 // in the camps that have a bar.
 export const CAMP_ABILITIES: Partial<Record<ClassId, Partial<Record<number, string[]>>>> = {
   lame: { 0: ["thrust", "parasol", "sunstroke", "soar"], 1: ["lacerate", "bite", "batSwarm", "bloodMoon"] },
+  tireur: { 0: ["glassBead", "standingMirror", "passage", "highNoon"], 1: ["buckshot", "contract", "grapple", "smokeBomb"] },
+};
+
+// What a character has of its own next to its class: the Nightrunner, sturdier than the Mirage, shoots less far.
+const CAMP_STATS: Partial<Record<ClassId, Partial<Record<number, Partial<Pick<ClassDef, "maxHp" | "autoAttack">>>>>> = {
+  tireur: { 1: { maxHp: 1150, autoAttack: { damage: 40, interval: 2, range: 15 } } },
 };
 
 // The bar of a player who has not composed theirs (choices provisional; three per class since 2026-12-19; Charge back in
@@ -149,7 +155,7 @@ export function drawBotBars(random: () => number = Math.random): SkirmishBars {
 // The class as it is played in the 3v3 format: its bar is the one the player composed, or the starter one. The server
 // only lets a player use what is on this bar.
 export function skirmishClass(classId: ClassId, team: number, bar?: readonly string[] | null): ClassDef {
-  return { ...CLASSES[classId], abilities: validBar(bar, classId, team) ?? starterAbilities(classId, team), unlockable: [] };
+  return { ...CLASSES[classId], ...CAMP_STATS[classId]?.[team], abilities: validBar(bar, classId, team) ?? starterAbilities(classId, team), unlockable: [] };
 }
 
 // The bar in the synchronised state: its abilities in one text ("": the starter bar).

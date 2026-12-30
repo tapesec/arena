@@ -47,8 +47,10 @@ export interface ForcedMove {
 export const isIdol = (unit: PlayerRuntime) => unit.state.classId === "idol";
 // The image an Arcanist left (Mirror Image).
 export const isImage = (unit: PlayerRuntime) => unit.state.classId === "mirrorImage";
-// Both stay where they are: nothing moves, heals, controls or guards them.
-export const isPlanted = (unit: PlayerRuntime) => isIdol(unit) || isImage(unit);
+// A mirror stood by the Mirage.
+export const isMirror = (unit: PlayerRuntime) => unit.state.classId === "mirror";
+// They stay where they are: nothing moves, heals, controls or guards them.
+export const isPlanted = (unit: PlayerRuntime) => isIdol(unit) || isImage(unit) || isMirror(unit);
 
 // The controls that wear off as they are repeated.
 export type RepeatedControl = Exclude<CrowdControl, "toad"> | "disarm" | "entranced" | "pacified";
@@ -113,8 +115,9 @@ export class PlayerRuntime {
   // Scattered into bats (the Dusk Blade): the enemies already made to bleed on the way, those who bled for a blow it let
   // through (see CombatSystem.dodge), and how it does.
   swarm: { bled: Set<string>; dodged: Set<string>; effect: Extract<AbilityEffect, { type: "batSwarm" }>; abilityId: string } | null = null;
-  // Charge en cours : cible, début (temps de la partie), temps écoulé, temps passé bloqué, dégâts et stun à l'arrivée.
-  charge: { targetId: string; startedAt: number; elapsed: number; stuck: number; damage: number; stun: number } | null = null;
+  // Charge en cours : cible, début (temps de la partie), temps écoulé, temps passé bloqué, dégâts et stun à l'arrivée ;
+  // lured: its target traded places with a mirror (Passage), it now runs at the mirror.
+  charge: { targetId: string; startedAt: number; elapsed: number; stuck: number; damage: number; stun: number; lured?: boolean } | null = null;
   // Forced movement in progress (see ForcedMove), null: none.
   forced: ForcedMove | null = null;
   // Last time (game time) a hit was blocked by its shield or its guard cone: opens the reactive techniques (Riposte).

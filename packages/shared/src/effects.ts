@@ -69,7 +69,9 @@ export type EffectKind =
   | "bloodMoon"
   // The Dawn Blade (3v3): her Glints (value: how many), her umbrellas open.
   | "glint"
-  | "parasol";
+  | "parasol"
+  // Prey of a Nightrunner (value: what it will have to pay at the end).
+  | "contract";
 
 export type EffectCategory = "control" | "debuff" | "immunity" | "buff";
 
@@ -125,6 +127,7 @@ export const EFFECTS: Record<EffectKind, { label: string; category: EffectCatego
   bloodMoon: { label: "Lune de sang", category: "buff" },
   glint: { label: "Éclat", category: "buff" },
   parasol: { label: "Ombrelle", category: "buff" },
+  contract: { label: "Contrat", category: "debuff" },
   armorBroken: { label: "Armure brisée", category: "debuff" },
 };
 

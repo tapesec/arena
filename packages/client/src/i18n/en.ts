@@ -332,6 +332,8 @@ export const en = {
   "error.noLineOfSight": "Target not in line of sight",
   "error.summoned": "That doesn't work on a summoned creature",
   "error.needBleed": "Your target isn't bleeding from your blows",
+  "error.needMirror": "None of your mirrors is standing",
+  "error.smoke": "The smoke hides the target",
   "error.needGlint": "No Glint to spend: punish a target that attacks, or stop a blow",
   "error.scattered": "Your target has scattered into bats",
   "error.notFacing": "You must face your target",

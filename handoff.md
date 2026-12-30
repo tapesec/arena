@@ -61,6 +61,10 @@ chiffres sont provisoires ; ce qui est marqué « proposé » n'a pas été tran
    À l'entrée de la Mirage dans le jeu : ses semelles sont environ 3 cm sous le sol au repos (mesuré hors du jeu), à remonter par `lift` dans `FOOT_TURNS` (roulis 0).
    Nightrunner, dans l'ordre : `-aligne`, `tilt-nightrunner-hat.mjs` (chapeau basculé de 14°, yeux dégagés ; `-chapeau`), `paint-shadow-glow.mjs … 110 175 from=0.35 full=0.75 gain=0.55` (peau et yeux qui luisent), `paint-light.mjs` (`-peint`).
    Mirage : aligner avec `toes-up=6`, puis `paint-light.mjs`. Noms choisis : **Zahra** (Mirage) et **Knave** (Nightrunner). À faire : manteau du Nightrunner à regarder à la course. Flow ElevenLabs `YuHILiG6VNnBkOpbayrW` ; environ 4 100 crédits restants, recharge le 2027-01-23.
+   **Règles sur le serveur : faites le 2026-12-30** (classe `tireur`, `marksman.test.ts`), volontairement hors de `SKIRMISH_CLASSES` tant que les personnages ne sont pas en jeu. Vie et portée par camp : `CAMP_STATS` (`skirmish.ts`).
+   Miroir : une unité (`mirror`, `Summons.placeMirror`). Fumée : `shared/smoke.ts`, `state.smokes`, `CombatSystem.hidden`. Charges : `AbilityDef.charges`, `chargesLeft`, `CooldownEvent.charges`.
+   Reste côté client : visée de Miroir et Passage, compteur de charges, cases grisées (`needMirror`, fumée), miroirs et nuage à dessiner, événements `mirrorRay` et `mirrorBurst` (lanceur : le miroir), icônes peintes, phrases du salon ;
+   Passage déplace le miroir d'un coup (ne pas le faire glisser). Puis bots, voix, équilibrage. Points proposés à confirmer : `gdd-3v3.md`, « Précisions tranchées ».
 4. **Bâtisseur** (Aube seulement) et **Nécromancien** (Crépuscule seulement), livrés ensemble.
 
 Ordre validé par le concepteur. Images des quatre personnages : possibles pendant le lot 2, choix sur image par le concepteur. À prévoir : tirage des bots à plus de quatre classes (`assignBotClasses`), changement de camp avec une

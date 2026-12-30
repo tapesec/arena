@@ -1,5 +1,5 @@
-import type { IceWall, Shelter } from "../CombatSystem";
-import { IceWallState, ShelterState, type ArenaState } from "../state";
+import type { IceWall, Shelter, Smoke } from "../CombatSystem";
+import { IceWallState, ShelterState, SmokeState, type ArenaState } from "../state";
 
 // The ice walls standing and the rifts open, copied into the room state (the clients draw them, and hold one's own character behind
 // them): added when raised, removed when gone.
@@ -31,5 +31,17 @@ export function syncShelters(state: ArenaState, shelters: readonly Shelter[]) {
     const view = new ShelterState();
     Object.assign(view, { x, z, radius, team, duration: until - plantedAt });
     state.shelters.set(String(id), view);
+  }
+}
+
+// The same for the clouds of smoke.
+export function syncSmokes(state: ArenaState, smokes: readonly Smoke[]) {
+  const keep = new Set(smokes.map((s) => String(s.id)));
+  for (const key of [...state.smokes.keys()]) if (!keep.has(key)) state.smokes.delete(key);
+  for (const { id, x, z, radius, team, raisedAt, until } of smokes) {
+    if (state.smokes.has(String(id))) continue;
+    const view = new SmokeState();
+    Object.assign(view, { x, z, radius, team, duration: until - raisedAt });
+    state.smokes.set(String(id), view);
   }
 }

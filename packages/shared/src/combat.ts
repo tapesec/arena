@@ -310,6 +310,8 @@ export interface CooldownEvent {
   duration: number;
   // A running cooldown moved (hastened by Second Wind): its end changes, not its full length.
   resync?: boolean;
+  // An ability with charges (AbilityDef.charges): how many are left, and the seconds until the next comes back.
+  charges?: { left: number; next: number };
   // A shared cooldown (the global cooldown), not the ability's own one.
   shared?: boolean;
 }

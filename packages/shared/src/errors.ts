@@ -34,6 +34,10 @@ export type GameErrorCode =
   | "scattered"
   // The Dawn Blade: no Glint to spend (Sunstroke).
   | "needGlint"
+  // The Mirage: no mirror standing (Passage, High Noon).
+  | "needMirror"
+  // A cloud of smoke hides the target.
+  | "smoke"
   // Combo : ne part que juste après une autre technique (son identifiant est envoyé avec le code).
   | "combo"
   // Disarmed: no melee technique, no ability that needs the weapon.

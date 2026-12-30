@@ -19,7 +19,8 @@ export type CrowdControl = "mez" | "stun" | "root" | "toad";
 
 export type AbilityEffect =
   // edgeAmount : dégâts en bordure d'une zone d'effet, qui décroissent depuis amount au centre.
-  | { type: "damage"; amount: number; edgeAmount?: number }
+  // fade: whole up to "from" meters from the caster, then less and less, down to "amount" at the end of the range.
+  | { type: "damage"; amount: number; edgeAmount?: number; fade?: { from: number; amount: number } }
   // Dégâts sur la durée (dot) : amount au total, en tics d'une seconde pendant duration. effect : l'état posé
   // (Brûlure par défaut, Poison de la Lame empoisonnée). Relancé, il repart de zéro.
   | { type: "dot"; amount: number; duration: number; effect?: "burning" | "poisoned" }
@@ -56,6 +57,22 @@ export type AbilityEffect =
   | { type: "shelter"; radius: number; duration: number; ahead: number }
   // Spends all the caster's Glints: amount life back for each.
   | { type: "healGlints"; amount: number }
+  // --- The Mirage's kit (Marksman of the Dawn, 2026-12-30): she places her mirrors, then shoots into them ---
+  // Stands a mirror where she aims (a unit, see combat/Summons.ts) for duration seconds, count at once at most (one more
+  // takes the place of the oldest). Any blow breaks it.
+  | { type: "placeMirror"; reach: WallReach; duration: number; count: number }
+  // Each of her mirrors within reach meters of the target, and that sees it, shoots at it too: amount damage.
+  | { type: "mirrorShot"; amount: number; reach: number }
+  // Trades places with one of her mirrors: the one she aims at, else the one farthest from her.
+  | { type: "swapMirror" }
+  // Her mirrors burst: amount damage to the enemies within radius meters of each one (it adds up), and a slow (it does not).
+  | { type: "burstMirrors"; amount: number; radius: number; slow: number; duration: number }
+  // --- The Nightrunner's kit (Marksman of the Dusk, 2026-12-30): he picks his prey, then shoots it point-blank ---
+  // Marks one prey at a time for duration seconds; then it takes this share of the damage the caster's team dealt to it
+  // meanwhile, all at once. A new prey makes the one before pay at once.
+  | { type: "contract"; duration: number; share: number }
+  // A cloud of smoke where the caster stands: nobody aims through it, of either team (see smoke.ts).
+  | { type: "smoke"; radius: number; duration: number }
   | { type: "heal"; amount: number }
   // Soin réparti entre les personnes touchées au prorata des points de vie qui leur manquent (le surplus est perdu).
   | { type: "splitHeal"; amount: number }
@@ -208,6 +225,12 @@ export interface AbilityDef {
   aimed?: boolean;
   // Only on a target bleeding from the caster (Bite).
   needsBleed?: boolean;
+  // Uses in store: each comes back in "cooldown" seconds, one after the other (the Mirage's mirrors). None: just one.
+  charges?: number;
+  // Its cooldown when used on the caster's own prey (the Nightrunner's Contract).
+  preyCooldown?: number;
+  // Only with a mirror standing at least (the Mirage).
+  needsMirror?: boolean;
   // Only with a Glint at least (Sunstroke, Daybreak).
   needsGlint?: boolean;
   // Needs the weapon in hand: refused while disarmed (melee techniques are too).
@@ -1268,6 +1291,107 @@ const list: AbilityDef[] = [
     target: "self",
     effects: [{ type: "status", status: "rage", duration: 10 }],
   },
+  // --- The Marksman (2026-12-30, provisional values): the Mirage (Dawn), then the Nightrunner (Dusk) ---
+  {
+    id: "glassBead",
+    name: "Bille de verre",
+    description: "120 dégâts, à 25 m, même en courant. Chacun de vos miroirs à 12 m au plus de la cible, et qui la voit, tire aussi : 60 dégâts de plus.",
+    castTime: 0,
+    bolt: { release: AUTO_SHOT_RELEASE },
+    nature: "physical",
+    range: 25,
+    cooldown: 2,
+    target: "enemy",
+    weapon: true,
+    effects: [{ type: "damage", amount: 120 }, { type: "mirrorShot", amount: 60, reach: 12 }],
+  },
+  {
+    id: "standingMirror",
+    name: "Miroir",
+    description: "Pose un miroir où vous visez, à 12 m au plus, pendant 14 s. Deux à la fois ; un coup suffit à le casser. Deux charges, qui reviennent en 7 s chacune.",
+    castTime: 0,
+    nature: "physical",
+    range: 0,
+    cooldown: 7,
+    charges: 2,
+    target: "self",
+    aimed: true,
+    effects: [{ type: "placeMirror", reach: { min: 1, max: 12, usual: 6 }, duration: 14, count: 2 }],
+  },
+  {
+    id: "passage",
+    name: "Passage",
+    description: "Vous échangez votre place avec un de vos miroirs : celui que vous visez, ou le plus éloigné. Impossible enraciné, ou sans miroir.",
+    castTime: 0,
+    nature: "magic",
+    range: 0,
+    cooldown: 10,
+    target: "self",
+    aimed: true,
+    needsMirror: true,
+    effects: [{ type: "swapMirror" }],
+  },
+  {
+    id: "highNoon",
+    ultimate: true,
+    name: "Plein midi",
+    description: "Vos miroirs éclatent : 150 dégâts aux ennemis à 4 m de chacun, et ralentissement de 40 % pendant 3 s. Les dégâts de deux miroirs s'ajoutent, pas le ralentissement.",
+    castTime: 0,
+    nature: "magic",
+    range: 0,
+    cooldown: 15,
+    target: "self",
+    needsMirror: true,
+    effects: [{ type: "burstMirrors", amount: 150, radius: 4, slow: SNARE_SLOW, duration: 3 }],
+  },
+  {
+    id: "buckshot",
+    name: "Décharge",
+    description: "160 dégâts à moins de 5 m, puis de moins en moins : 70 à 15 m. Instantanée, même en courant.",
+    castTime: 0,
+    nature: "physical",
+    range: 15,
+    cooldown: 2,
+    target: "enemy",
+    weapon: true,
+    effects: [{ type: "damage", amount: 160, fade: { from: 5, amount: 70 } }],
+  },
+  {
+    id: "contract",
+    ultimate: true,
+    name: "Contrat",
+    description: "Marque une proie pendant 6 s, à 20 m au plus. À la fin, elle reçoit d'un coup 20 % des dégâts que votre équipe lui a faits. Une seule proie à la fois : en marquer une autre fait payer la première aussitôt.",
+    castTime: 0,
+    nature: "physical",
+    range: 20,
+    cooldown: 8,
+    target: "enemy",
+    effects: [{ type: "contract", duration: 6, share: 0.2 }],
+  },
+  {
+    id: "grapple",
+    name: "Grappin",
+    description: "Vous tire jusqu'à un ennemi ou un allié, à 15 m au plus. Recharge réduite à 5 s si c'est la proie de votre Contrat.",
+    castTime: 0,
+    nature: "physical",
+    range: 15,
+    cooldown: 10,
+    preyCooldown: 5,
+    target: "otherAnyone",
+    weapon: true,
+    effects: [{ type: "leap", landing: 1.5, height: 0.8, airTime: 0.45 }],
+  },
+  {
+    id: "smokeBomb",
+    name: "Fumigène",
+    description: "Un nuage de 5 m autour de vous, pendant 4 s : personne ne vise à travers, ni vos ennemis ni vos alliés, sauf au contact. Vous voyez toujours la proie de votre Contrat.",
+    castTime: 0,
+    nature: "physical",
+    range: 0,
+    cooldown: 15,
+    target: "self",
+    effects: [{ type: "smoke", radius: 5, duration: 4 }],
+  },
   {
     id: "elementalBolt",
     name: "Boule de feu d'élémentaire",
@@ -1527,7 +1651,7 @@ export function leavesImage(ability: AbilityDef | undefined): boolean {
 
 // The caster moves with it, and cannot while rooted.
 export function needsFreeFeet(ability: AbilityDef): boolean {
-  return ability.effects.some((effect) => effect.type === "charge" || effect.type === "blink" || effect.type === "ambush");
+  return ability.effects.some((effect) => effect.type === "charge" || effect.type === "blink" || effect.type === "ambush" || effect.type === "swapMirror");
 }
 
 // Makes its target bleed from the Dusk Blade, or asks that it does (AbilityDef.needsBleed): a bar with the second and
@@ -1550,6 +1674,20 @@ export function boomerangOf(ability: AbilityDef | undefined): Boomerang | undefi
 
 export function shelterOf(ability: AbilityDef | undefined): Shelter | undefined {
   return ability?.effects.find((effect): effect is Shelter => effect.type === "shelter");
+}
+
+type PlaceMirror = Extract<AbilityEffect, { type: "placeMirror" }>;
+
+export function placeMirrorOf(ability: AbilityDef | undefined): PlaceMirror | undefined {
+  return ability?.effects.find((effect): effect is PlaceMirror => effect.type === "placeMirror");
+}
+
+// Uses of an ability with charges at this moment. readyAt: when one is there to use, which may be past while the others
+// still come back (the last of them "charges - 1" cooldowns later).
+export function chargesLeft(ability: AbilityDef, readyAt: number, now: number): number {
+  const most = ability.charges ?? 1;
+  const whole = readyAt + (most - 1) * ability.cooldown;
+  return Math.max(0, most - Math.ceil(Math.max(0, whole - now) / ability.cooldown - 1e-9));
 }
 
 // Spell with a cast time: the fervour of Smite makes the next one instant.

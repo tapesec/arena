@@ -81,6 +81,7 @@ fireElementals ← lorc/imp
 mirrorImage ← lorc/two-shadows
 toad ← lorc/frog
 elementalBolt ← (copie de firebolt)
+contract ← delapouite/crosshair
 Effets sans compétence propre (icons/effects/) :
 stun ← delapouite/knocked-out-stars
 root ← delapouite/tree-roots
@@ -93,3 +94,4 @@ arcaniste ← lorc/pointy-hat
 pretre ← delapouite/sun-priest
 barde ← lorc/lyre
 lame ← darkzaitzev/hooded-assassin
+tireur ← lorc/archery-target

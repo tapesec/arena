@@ -56,7 +56,7 @@ import { Pathfinder } from "./bots/Pathfinder";
 import { announcements } from "./announcements";
 import { CombatSystem } from "./CombatSystem";
 import { Summons } from "./combat/Summons";
-import { syncShelters, syncWalls } from "./combat/walls";
+import { syncShelters, syncSmokes, syncWalls } from "./combat/walls";
 import { reportError } from "./errorReporting";
 import { claimName, nameKey, randomName } from "./names";
 import { addressOf } from "./address";
@@ -112,9 +112,11 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
     sendTo: (playerId, type, message) => this.clients.getById(playerId)?.send(type, message),
     walls: (walls) => syncWalls(this.state, walls, (id) => this.state.players.get(id)?.team ?? 0),
     shelters: (shelters) => syncShelters(this.state, shelters),
+    smokes: (smokes) => syncSmokes(this.state, smokes),
     summon: (caster, target, effect) => this.summons.spawn(caster, target, effect),
     idol: (caster, effect, abilityId) => this.summons.plant(caster, effect, abilityId),
     mirror: (caster, effect) => this.summons.mirror(caster, effect),
+    placeMirror: (caster, at, effect) => this.summons.placeMirror(caster, at, effect),
   });
   // The Arcanist's fire elementals (see combat/Summons.ts).
   private summons = new Summons(this.combat, {

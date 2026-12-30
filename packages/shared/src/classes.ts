@@ -1,8 +1,8 @@
 import { getAbility, type AbilityDef } from "./abilities";
 
-export type ClassId = "gardien" | "arcaniste" | "pretre" | "barde" | "lame";
+export type ClassId = "gardien" | "arcaniste" | "pretre" | "barde" | "lame" | "tireur";
 // Units summoned by a player (2026-12-20): on its team, for a while (see server/src/combat/Summons.ts).
-export type SummonId = "fireElemental" | "idol" | "mirrorImage";
+export type SummonId = "fireElemental" | "idol" | "mirrorImage" | "mirror";
 
 export type Passive = "shieldBlock";
 
@@ -98,6 +98,19 @@ const list: ClassDef[] = [
     unlockable: ["armorBreak", "lacerate", "bite", "batSwarm", "bloodMoon", "stalk", "bloodPact", "openWound", "bloodCall", "thrust", "parasol", "sunstroke", "soar", "thrownParasol", "backlight", "plantedParasol", "daybreak"],
     passives: [],
   },
+  // The Marksman (2026-12-30): two characters with nothing in common but their distance. The values are the Mirage's; those
+  // of the Nightrunner: CAMP_STATS. Not in SKIRMISH_CLASSES until both are in the game.
+  {
+    id: "tireur",
+    name: "Tireur",
+    role: "Dégâts à distance",
+    summary: "Tire sans s'arrêter de courir, et choisit d'où partent ses coups.",
+    maxHp: 1000,
+    autoAttack: { damage: 40, interval: 2, range: 25 },
+    abilities: ["glassBead", "standingMirror", "passage", "highNoon"],
+    unlockable: ["buckshot", "contract", "grapple", "smokeBomb"],
+    passives: [],
+  },
 ];
 
 export const CLASSES: Record<ClassId, ClassDef> = Object.fromEntries(list.map((c) => [c.id, c])) as Record<
@@ -157,15 +170,29 @@ export const SUMMONS: Record<SummonId, SummonDef> = {
     attack: "",
     height: 0,
   },
+  // The Mirage's mirror: it shoots with her (see CombatSystem.fireMirrors), and any hit breaks it.
+  mirror: {
+    id: "mirror",
+    name: "Miroir",
+    role: "Invocation",
+    summary: "Miroir posé par la Mirage : il tire avec elle, et n'importe quel coup le casse.",
+    maxHp: 1,
+    autoAttack: { damage: 0, interval: 1 },
+    abilities: [],
+    passives: [],
+    speed: 0,
+    attack: "",
+    height: 0,
+  },
 };
 
 export function isSummon(id: string): id is SummonId {
   return Object.prototype.hasOwnProperty.call(SUMMONS, id);
 }
 
-// The Metamorphosis does not take on a summoned creature (decided on 2026-12-30).
+// Neither the Metamorphosis (decided on 2026-12-30) nor the Contract takes on a summoned creature.
 export function resistsChange(ability: AbilityDef, targetClass: string): boolean {
-  if (isSummon(targetClass) && ability.effects.some((effect) => effect.type === "cc" && effect.cc === "toad")) return true;
+  if (isSummon(targetClass) && ability.effects.some((effect) => (effect.type === "cc" && effect.cc === "toad") || effect.type === "contract")) return true;
   // An idol does not bleed: the Blood Pact would cost her life for nothing. Nor does it see: no Backlight.
   return targetClass === "idol" && ability.effects.some((effect) => effect.type === "lifeCost" || effect.type === "pacify");
 }

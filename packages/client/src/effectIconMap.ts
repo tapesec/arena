@@ -42,6 +42,7 @@ export const EFFECT_ABILITIES: Partial<Record<EffectKind, string>> = {
   bloodMoon: "bloodMoon",
   glint: "sunstroke",
   parasol: "parasol",
+  contract: "contract",
   pacified: "backlight",
   immunePacified: "backlight",
   poisoned: "poisonBlade",

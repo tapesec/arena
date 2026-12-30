@@ -714,6 +714,13 @@ Elles priment sur ce qui est marqué « proposé » plus haut.
 - **Passage** pendant une Charge : le chargeur finit au miroir, qui éclate sur lui.
 - **Contrat** posé avant la fin du précédent : le premier tombe aussitôt, avec les dégâts déjà comptés.
 - **Attaque de base du Nightrunner** : un pistolet-arbalète ; le carreau vole comme un trait de base.
+- **Tireur, règles construites le 2026-12-30** (serveur et tests, `marksman.test.ts` ; ni bots, ni effets, ni personnages en jeu). Points que la fiche ne disait pas, **proposés**, à confirmer par le concepteur :
+  - Passage choisit le miroir visé ; sans viser, le plus éloigné. Impossible enraciné, comme Pas de lumière.
+  - Le miroir laissé à un chargeur éclate comme à Plein midi (150 dégâts à 4 m, ralentissement 3 s).
+  - Un troisième miroir casse le plus ancien. Un miroir cassé avant l'arrivée de son rayon perd ce rayon.
+  - Fumigène : 5 m de rayon, autour de lui. On vise toujours au contact (3 m), et les soins aux alliés sont bloqués aussi. Un sort déjà en vol arrive ; une incantation qui finit à travers la fumée est perdue. Fasciné par une Idole, on la frappe même à travers.
+  - Contrat : ne compte que la vie vraiment perdue (pas ce qu'un bouclier absorbe) ; s'efface si le Nightrunner meurt ; ne se pose pas sur une invocation.
+  - Contre l'Ombrelle : la bille donne un Éclat et ses rayons aucun, Plein midi un seul en tout ; un rayon renvoyé casse son miroir.
 - **Dynamite** : posée à 8 m au plus, perdue après 15 s sans explosion ; la recharge part à l'explosion.
 - **Filet** : 8 m de large ; contre un mur ou une Faille, il s'arrête et tombe.
 

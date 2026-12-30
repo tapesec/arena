@@ -64,7 +64,13 @@ export function isSong(ability: AbilityDef): boolean {
 }
 
 // Dégâts décroissants du centre vers le bord d'une zone d'effet (edgeAmount au bord du rayon).
-export function withFalloff(effect: AbilityEffect, ability: AbilityDef, center: PlayerRuntime, target: PlayerRuntime): AbilityEffect {
+export function withFalloff(effect: AbilityEffect, ability: AbilityDef, center: PlayerRuntime, target: PlayerRuntime, caster = center): AbilityEffect {
+  // Less from afar (Buckshot).
+  if (effect.type === "damage" && effect.fade) {
+    const { from, amount } = effect.fade;
+    const share = Math.min(1, Math.max(0, (distance(caster.state, target.state) - from) / (ability.range - from)));
+    return { ...effect, amount: Math.round(effect.amount + (amount - effect.amount) * share) };
+  }
   if (effect.type !== "damage" || effect.edgeAmount === undefined || !ability.radius) return effect;
   const ratio = Math.min(1, distance(center.state, target.state) / ability.radius);
   return { ...effect, amount: Math.round(effect.amount + (effect.edgeAmount - effect.amount) * ratio) };

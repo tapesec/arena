@@ -9,6 +9,7 @@ export const CLASSES_EN: Record<ClassId, { name: string; role: string; summary: 
   pretre: { name: "Priest", role: "Healer", summary: "Keeps the group alive, brings the dead back and strengthens allies." },
   barde: { name: "Bard", role: "Crowd control", summary: "Neutralizes the enemy group and controls the pace of the fight." },
   lame: { name: "Blade", role: "Melee damage", summary: "Hunts down and kills fragile targets, casters first." },
+  tireur: { name: "Marksman", role: "Ranged damage", summary: "Shoots without ever stopping, and chooses where the shots come from." },
 };
 
 export const EFFECTS_EN: Record<EffectKind, string> = {
@@ -58,6 +59,7 @@ export const EFFECTS_EN: Record<EffectKind, string> = {
   batSwarm: "Bat Swarm",
   bloodMoon: "Blood Moon",
   glint: "Glint",
+  contract: "Contract",
   parasol: "Parasol",
   sprint: "Sprint",
   poisoned: "Poison",
@@ -169,6 +171,14 @@ export const ABILITIES_EN: Record<string, { name: string; description: string }>
     name: "Fire Elementals",
     description: "Summons 3 fire elementals that rush the target and follow it, throwing small fireballs from up to 5 m (30 damage each). They last 10 s, and vanish if the target dies; any blow kills one.",
   },
+  glassBead: { name: "Glass Bead", description: "120 damage from up to 25 m, even on the run. Each of your mirrors within 12 m of the target, and that sees it, shoots too: 60 more damage." },
+  standingMirror: { name: "Mirror", description: "Stands a mirror where you aim, up to 12 m away, for 14 s. Two at once; one hit is enough to break it. Two charges, each back in 7 s." },
+  passage: { name: "Passage", description: "You trade places with one of your mirrors: the one you aim at, or the farthest. Not while rooted, nor without a mirror." },
+  highNoon: { name: "High Noon", description: "Your mirrors burst: 150 damage to enemies within 4 m of each one, and a 40% slow for 3 s. The damage of two mirrors adds up, not the slow." },
+  buckshot: { name: "Buckshot", description: "160 damage within 5 m, then less and less: 70 at 15 m. Instant, even on the run." },
+  contract: { name: "Contract", description: "Marks a prey for 6 s, up to 20 m away. At the end, it takes 20% of the damage your team dealt to it, all at once. One prey at a time: marking another makes the first one pay right away." },
+  grapple: { name: "Grapple", description: "Pulls you to an enemy or an ally, up to 15 m away. Cooldown down to 5 s on the prey of your Contract." },
+  smokeBomb: { name: "Smoke Bomb", description: "A 5 m cloud around you for 4 s: nobody aims through it, neither your enemies nor your allies, except at arm's length. You always see the prey of your Contract." },
   elementalBolt: { name: "Elemental Fireball", description: "Small fireball of a fire elemental: 30 damage." },
   bubble: {
     name: "Bubble",

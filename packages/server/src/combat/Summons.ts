@@ -2,7 +2,8 @@
 // summoner's team, one hit point: any hit kills one), moved and made to attack here rather than by a player's input:
 // they fly to their target, hover around it a few meters away and throw their bolt (elementalBolt) at it. They leave
 // when their time is up, when their target or their summoner dies or leaves, and at the end of a round.
-// Also the Guardian's idol (2026-12-29), planted in the ground: see plant; and the image an Arcanist leaves: see mirror.
+// Also the Guardian's idol (2026-12-29), planted in the ground: see plant; the image an Arcanist leaves: see mirror; and
+// the mirrors of the Mirage: see placeMirror.
 import {
   MOVE_SPEED,
   PLAYER_RADIUS,
@@ -96,6 +97,14 @@ export class Summons {
     this.units.set(id, { runtime, kind: "mirrorImage", until: this.combat.now + effect.duration, targetId: "", slot: 0, goneAt: null });
   }
 
+  // A mirror of the Mirage, facing as she does. One too many: the oldest breaks.
+  placeMirror(caster: PlayerRuntime, at: Position, effect: Extract<AbilityEffect, { type: "placeMirror" }>) {
+    const standing = [...this.units].filter(([, unit]) => unit.kind === "mirror" && unit.runtime.owner === caster.id && unit.runtime.alive && !this.combat.lures(unit.runtime));
+    for (const [id] of standing.slice(0, Math.max(0, standing.length - effect.count + 1))) this.combat.fell(id);
+    const { id, runtime } = this.bring(caster, "mirror", at, caster.state.facing);
+    this.units.set(id, { runtime, kind: "mirror", until: this.combat.now + effect.duration, targetId: "", slot: 0, goneAt: null });
+  }
+
   // A unit of this kind comes in, on the caster's team.
   private bring(caster: PlayerRuntime, unit: SummonId, at: Position, facing: number) {
     const def = SUMMONS[unit];
@@ -131,9 +140,9 @@ export class Summons {
         if (now >= unit.goneAt) this.dismiss(id);
         continue;
       }
-      if (unit.kind === "idol" || unit.kind === "mirrorImage") {
+      if (unit.kind === "idol" || unit.kind === "mirrorImage" || unit.kind === "mirror") {
         // It falls apart when its time is up, or when its summoner dies.
-        if (now >= unit.until || !owner?.alive) this.combat.fell(id);
+        if ((now >= unit.until && !this.combat.lures(runtime)) || !owner?.alive) this.combat.fell(id);
         continue;
       }
       const target = this.combat.players.get(unit.targetId);

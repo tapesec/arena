@@ -77,6 +77,19 @@ export const ShelterState = schema(
 );
 export type ShelterState = SchemaType<typeof ShelterState>;
 
+// A cloud of smoke of a Nightrunner: its place, its radius (m), its life (s), his team.
+export const SmokeState = schema(
+  {
+    x: t.float32().default(0),
+    z: t.float32().default(0),
+    radius: t.float32().default(0),
+    duration: t.float32().default(0),
+    team: t.uint8().default(0),
+  },
+  "SmokeState",
+);
+export type SmokeState = SchemaType<typeof SmokeState>;
+
 // L'état synchronisé automatiquement vers tous les clients.
 // Colyseus n'envoie que les champs modifiés à chaque patch.
 export const PlayerState = schema(
@@ -212,6 +225,8 @@ export const ArenaState = schema(
     watchers: t.map(WatcherState),
     // Umbrellas planted, by number (the Dawn Blade's Planted Parasol).
     shelters: t.map(ShelterState),
+    // Clouds of smoke, by number (the Nightrunner's Smoke Bomb).
+    smokes: t.map(SmokeState),
   },
   "ArenaState",
 );

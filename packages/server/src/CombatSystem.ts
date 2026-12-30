@@ -102,11 +102,15 @@ import {
   type ShelterZone,
   type UmbrellaFlight,
   type UmbrellaThrown,
+  chargesLeft,
+  placeMirrorOf,
+  smokeBetween,
+  type SmokeCloud,
 } from "@arena/shared";
-import { initVitals, isIdol, isImage, isPlanted, type ActiveEffect, type ForcedMove, type PlayerRuntime, type RepeatedControl } from "./PlayerRuntime";
+import { initVitals, isIdol, isImage, isMirror, isPlanted, type ActiveEffect, type ForcedMove, type PlayerRuntime, type RepeatedControl } from "./PlayerRuntime";
 import { addEffect, removeEffect } from "./combat/effectStore";
 import { IdolPaths } from "./combat/idolPaths";
-import { affectedBy, areEnemies, areaCenter, bleedOf, pickTarget, untouchable, validateTarget } from "./combat/targeting";
+import { affectedBy, areEnemies, areaCenter, bleedOf, contractOf, pickTarget, untouchable, validateTarget } from "./combat/targeting";
 import { comboError, dexterityFactor, hastenCooldowns, isSong, powerFactor, splitHealShares, stopsSong, withFalloff } from "./combat/rules";
 
 // The umbrella a Dawn Blade planted: what it shelters, for which team, until when (game time).
@@ -114,6 +118,14 @@ export interface Shelter extends ShelterZone {
   id: number;
   team: number;
   plantedAt: number;
+  until: number;
+}
+
+// A cloud of smoke of a Nightrunner: whose team, from when to when (game time).
+export interface Smoke extends SmokeCloud {
+  id: number;
+  team: number;
+  raisedAt: number;
   until: number;
 }
 
@@ -145,6 +157,8 @@ export interface CombatOutput {
   walls?(walls: readonly IceWall[]): void;
   // The umbrellas planted changed.
   shelters?(shelters: readonly Shelter[]): void;
+  // The clouds of smoke changed.
+  smokes?(smokes: readonly Smoke[]): void;
   // A summon ability resolved (Fire Elementals): the room brings the units in (see combat/Summons.ts). Without it,
   // nothing comes.
   summon?(caster: PlayerRuntime, target: PlayerRuntime, effect: Extract<AbilityEffect, { type: "summon" }>): void;
@@ -152,6 +166,8 @@ export interface CombatOutput {
   idol?(caster: PlayerRuntime, effect: Extract<AbilityEffect, { type: "idol" }>, abilityId: string): void;
   // The Arcanist leaves its image: another.
   mirror?(caster: PlayerRuntime, effect: Extract<AbilityEffect, { type: "mirror" }>): void;
+  // The Mirage stands a mirror there.
+  placeMirror?(caster: PlayerRuntime, at: Position, effect: Extract<AbilityEffect, { type: "placeMirror" }>): void;
 }
 
 // An ice wall standing, or a rift open (the Guardian's, crossed the same way: by nobody on foot): its line on the ground,
@@ -171,7 +187,7 @@ const IMMUNITY_EFFECTS: Record<RepeatedControl, EffectKind> = { mez: "immuneMez"
 const repeated = (cc: CrowdControl): RepeatedControl => (cc === "toad" ? "mez" : cc);
 
 // Effets posés par un joueur sur d'autres, qui disparaissent à sa mort ou à son départ.
-const LINKED_EFFECTS: EffectKind[] = ["buffHp", "buffStrength", "buffDexterity", "intercept", "taunted", "entranced"];
+const LINKED_EFFECTS: EffectKind[] = ["buffHp", "buffStrength", "buffDexterity", "intercept", "taunted", "entranced", "contract"];
 // What does nothing to an idol, nor to an image (a bleed or a burn destroys this one at its first tick).
 const IDOL_IGNORES = new Set<AbilityEffect["type"]>(["dot", "bleed", "silence", "debuff", "oblivion", "nearSight", "heal", "hot", "cc", "snare", "taunt", "cleanse", "buff", "status", "absorb", "blind", "pacify", "rescue", "disarm", "intercept"]);
 // A wall may be raised this much further than its reach (m): the player aims from where its own screen shows it, a
@@ -204,7 +220,7 @@ const DOUBLE_KILL_SECONDS = 10;
 function directDamage(caster: PlayerRuntime, target: PlayerRuntime, ability: AbilityDef, center: PlayerRuntime): number {
   let total = 0;
   for (const given of ability.effects) {
-    const effect = withFalloff(given, ability, center, target);
+    const effect = withFalloff(given, ability, center, target, caster);
     if (effect.type === "damage") total += effect.amount;
     else if (effect.type === "strikes") total += effect.amount * effect.count;
     else if (effect.type === "drinkBleeds") total += effect.amount * (bleedOf(caster, target)?.value ?? 0);
@@ -264,6 +280,9 @@ export class CombatSystem {
   private shelters: Shelter[] = [];
   private shelterSeq = 0;
   private thrown: ThrownUmbrella[] = [];
+
+  private smokes: Smoke[] = [];
+  private smokeSeq = 0;
 
   // The way of those the Guardian's idol holds.
   private idolPaths = new IdolPaths();
@@ -391,7 +410,7 @@ export class CombatSystem {
     if (used.melee && this.time < caster.globalReadyAt) return false;
     if (this.checkCanUse(caster, used, ignoreMovement)) return false;
     const targetId = pickTarget(this.players, caster, used);
-    return !!targetId && !validateTarget(this.players, caster, used, targetId) && !comboError(used, caster.state.comboAbility, caster.state.comboTarget, targetId);
+    return !!targetId && !this.refusal(caster, used, targetId) && !comboError(used, caster.state.comboAbility, caster.state.comboTarget, targetId);
   }
 
   // fromQueue: pressed during the global cooldown, going off at its end.
@@ -450,7 +469,7 @@ export class CombatSystem {
       return;
     }
 
-    const targetError = validateTarget(this.players, caster, ability, targetId);
+    const targetError = this.refusal(caster, ability, targetId);
     if (targetError) return this.sendError(caster, targetError);
     // Ballade rythmée : agir (autre chose que se déplacer) la fait perdre ; couper son chant ne compte pas.
     // Chant de vitesse : lancer ou couper un chant ne compte pas comme une action.
@@ -492,6 +511,7 @@ export class CombatSystem {
   tick(dt: number) {
     this.time += dt;
     this.expireWalls();
+    if (this.smokes.some((s) => s.until <= this.time)) this.keepSmokes(this.smokes.filter((s) => s.until > this.time));
     if (this.shelters.some((s) => s.until <= this.time)) this.keepShelters(this.shelters.filter((s) => s.until > this.time));
     const alive = [...this.players.values()].filter((p) => p.alive);
     for (const p of alive) this.updateEffectTimers(p, dt);
@@ -704,6 +724,7 @@ export class CombatSystem {
     if (!idol || player.forced || player.swingTimer > 0 || player.has("disarmed") || player.has("pacified")) return;
     const { range, interval, damage } = player.classDef.autoAttack;
     if (range ? distance(player.state, idol.state) > range : !isInMeleeRange(player.state, idol.state)) return;
+    // (Through smoke too: it is drawn to the idol, it does not aim.)
     if (!hasLineOfSight(player.state, idol.state)) return;
     player.swingTimer = interval * dexterityFactor(player);
     this.noteAction(player);
@@ -761,12 +782,12 @@ export class CombatSystem {
     caster.lastEngagedAt = this.time;
 
     // Les conditions sont revérifiées à la fin : la cible a pu s'éloigner ou se cacher.
-    const error = validateTarget(this.players, caster, ability, targetId);
+    const error = this.refusal(caster, ability, targetId);
     if (error) {
       if (error === "scattered") {
         // (Out of range, out of sight or turned away, it would have failed anyway: nothing dodged.)
         const bats = this.players.get(targetId)!;
-        if (distance(caster.state, bats.state) <= spellRange(ability, caster.has("nearSight")) && hasLineOfSight(caster.state, bats.state) && isFacing(caster.state, bats.state)) this.dodge(bats, caster);
+        if (distance(caster.state, bats.state) <= spellRange(ability, caster.has("nearSight")) && hasLineOfSight(caster.state, bats.state) && isFacing(caster.state, bats.state) && !this.hidden(caster, bats)) this.dodge(bats, caster);
       }
       return this.sendError(caster, error);
     }
@@ -796,7 +817,7 @@ export class CombatSystem {
     if (range) {
       // A bolt, thrown in any direction, also on the run (the body turns towards the target, see the client). Like a
       // weapon hit, it wakes a mezzed target and frees a rooted one.
-      if (distance(attacker.state, target.state) > range || !hasLineOfSight(attacker.state, target.state)) return;
+      if (distance(attacker.state, target.state) > range || !hasLineOfSight(attacker.state, target.state) || this.hidden(attacker, target)) return;
     } else {
       if (!isInMeleeRange(attacker.state, target.state) || !hasLineOfSight(attacker.state, target.state)) return;
       if (!isFacing(attacker.state, target.state)) return;
@@ -866,7 +887,7 @@ export class CombatSystem {
     }
     if (this.time < caster.globalReadyAt || caster.incapacitated || caster.charge || caster.forced) return;
     const queued = this.chainedAbility(caster, pressed);
-    if (distance(caster.state, target.state) > queued.range || !hasLineOfSight(caster.state, target.state) || !isFacing(caster.state, target.state)) return;
+    if (distance(caster.state, target.state) > queued.range || !hasLineOfSight(caster.state, target.state) || !isFacing(caster.state, target.state) || this.hidden(caster, target)) return;
     // Still recharging: it waits, stuck to the enemy.
     if (!caster.isReady(queued.id, this.time)) return;
     caster.state.queuedAbility = "";
@@ -874,7 +895,7 @@ export class CombatSystem {
     if (untouchable(caster, target)) return this.sendError(caster, "scattered");
     const error =
       this.checkCanUse(caster, queued, true) ??
-      validateTarget(this.players, caster, queued, target.id) ??
+      this.refusal(caster, queued, target.id) ??
       comboError(queued, caster.state.comboAbility, caster.state.comboTarget, target.id);
     if (error) return this.sendError(caster, error, error === "combo" ? queued.after : undefined);
     this.noteAction(caster);
@@ -923,6 +944,7 @@ export class CombatSystem {
     if (needsFreeFeet(ability) && caster.has("root")) return "rooted";
     if (caster.state.castAbility) return "alreadyCasting";
     if (ability.needsGlint && !caster.has("glint")) return "needGlint";
+    if (ability.needsMirror && !this.mirrorsOf(caster).length) return "needMirror";
     if (caster.has("silenced") && isMagic(ability)) return "silenced";
     // Before the cooldown: a melee technique still recharging is kept (see useAbility), never while pacified.
     if (caster.has("pacified")) return "pacified";
@@ -972,7 +994,8 @@ export class CombatSystem {
   // quickened: cast at once thanks to the fervour of Smite (it then gives none back).
   private resolveAbility(caster: PlayerRuntime, ability: AbilityDef, targetId: string, quickened = false): boolean {
     if (ability.cooldown > 0) {
-      this.startCooldown(caster, ability.id, ability.cooldown);
+      const target = ability.preyCooldown !== undefined ? this.players.get(targetId) : undefined;
+      this.startCooldown(caster, ability.id, target && contractOf(caster, target) ? ability.preyCooldown! : ability.cooldown);
     }
     // Oubli : le premier sort fini pendant l'effet n'a aucun effet (recharge lancée) et le consomme.
     // Couper son chant n'est pas un sort lancé.
@@ -1012,6 +1035,7 @@ export class CombatSystem {
     // A spell that flies: it does what it does when it arrives.
     const aimed = ability.bolt ? this.players.get(targetId) : undefined;
     if (ability.bolt && aimed && aimed !== caster) {
+      this.fireMirrors(caster, ability, aimed);
       this.pending.push({
         at: this.time + boltTime(ability.bolt, distance(caster.state, aimed.state)),
         bolt: true,
@@ -1133,7 +1157,7 @@ export class CombatSystem {
       for (const effect of ability.effects) {
         // Les effets suivants ne s'appliquent pas à une cible tuée par le premier.
         if (!target.alive && effect.type !== "resurrect") break;
-        this.applyEffect(caster, ability, target, withFalloff(effect, ability, center, target), meleeAttack, shares);
+        this.applyEffect(caster, ability, target, withFalloff(effect, ability, center, target, caster), meleeAttack, shares);
       }
       // (It must really be stopped: neither the Charge of an enemy immune to roots, nor the cast of one immune to stuns.)
       const stopped = ability.timely?.against === "cast" ? !target.state.castAbility : !target.charge;
@@ -1199,12 +1223,13 @@ export class CombatSystem {
 
   // Stopped by the open umbrellas of the target, if the source stands in front of it or behind it, not on a side: it gains a Glint, and the damage
   // (amount, before any bonus) goes back to the source, at the end of its flight for a projectile, one after the other for strikes.
-  private parried(source: PlayerRuntime, target: PlayerRuntime, abilityId: string, amount: number): boolean {
+  // from: where the blow comes from, when it is not from its author (the Mirage's mirrors); glint: false when it gives none.
+  private parried(source: PlayerRuntime, target: PlayerRuntime, abilityId: string, amount: number, { from = source.state as Position, glint = true } = {}): boolean {
     if (!target.has("parasol") || target.incapacitated || !this.areEnemies(source, target) || untouchable(source, target)) return false;
-    if (!umbrellaFacing(angleToTarget(target.state, source.state), PARASOL_ANGLE)) return false;
+    if (!umbrellaFacing(angleToTarget(target.state, from), PARASOL_ANGLE)) return false;
     target.lastEngagedAt = this.time;
     this.emit({ kind: "parried", sourceId: source.id, targetId: target.id, abilityId, ...(amount > 0 && { amount }) });
-    this.gainGlint(target);
+    if (glint) this.gainGlint(target);
     if (amount > 0) {
       const flight = flightBack(abilityId, !!source.classDef.autoAttack.range, distance(source.state, target.state));
       const strikes = strikesBack(getAbility(abilityId), amount);
@@ -1327,6 +1352,150 @@ export class CombatSystem {
       // (Lost anyway, had either of them died.)
       if (caster.alive && target.alive) this.emit({ kind: "sheltered", sourceId: casterId, targetId, abilityId: way.abilityId });
     }
+  }
+
+  // --- The Mirage's mirrors (Marksman of the Dawn): units planted by the room (see combat/Summons.ts) ---
+
+  mirrorsOf(caster: PlayerRuntime): PlayerRuntime[] {
+    return [...this.players.values()].filter((unit) => unit.alive && unit.owner === caster.id && isMirror(unit));
+  }
+
+  // Someone charges at this mirror, thinking of her (Passage): it stands until they get there.
+  lures(mirror: PlayerRuntime): boolean {
+    return [...this.players.values()].some((p) => p.charge?.lured && p.charge.targetId === mirror.id);
+  }
+
+  // Where she aims, or against the first wall on the way: she must be able to stand there (Passage).
+  private standMirror(caster: PlayerRuntime, effect: Extract<AbilityEffect, { type: "placeMirror" }>) {
+    const from = { x: caster.state.x, z: caster.state.z };
+    const to = caster.aim?.at ?? wallCenter(from, { angle: caster.state.facing, at: null }, effect.reach);
+    const angle = facingTowards(from, to);
+    const reach = umbrellaReach(from, angle, distance(from, to), (at) => hasLineOfSight(from, at));
+    const way = forwardOf(angle);
+    let spot = ARENA.move(from, { x: from.x + way.x * reach, z: from.z + way.z * reach }, PLAYER_RADIUS);
+    if (this.wallLines.length) spot = ARENA.move(spot, pushOutOfWalls(spot, this.wallLines, PLAYER_RADIUS), PLAYER_RADIUS);
+    if (this.confine) spot = this.confine(caster, spot);
+    this.out.placeMirror?.(caster, spot, effect);
+  }
+
+  // As her bead leaves, those near enough to its target and that see it shoot too, each from where it stands.
+  private fireMirrors(caster: PlayerRuntime, ability: AbilityDef, target: PlayerRuntime) {
+    const shot = ability.effects.find((e): e is Extract<AbilityEffect, { type: "mirrorShot" }> => e.type === "mirrorShot");
+    if (!shot || !ability.bolt) return;
+    for (const mirror of this.mirrorsOf(caster)) {
+      if (distance(mirror.state, target.state) > shot.reach || !hasLineOfSight(mirror.state, target.state)) continue;
+      if (smokeBetween(mirror.state, target.state, this.smokes) && !contractOf(caster, target)) continue;
+      const ray: AbilityUsedEvent = { casterId: mirror.id, abilityId: "mirrorRay", targetId: target.id };
+      this.out.broadcast("ability", ray);
+      this.pending.push({
+        at: this.time + boltTime(ability.bolt, distance(mirror.state, target.state)),
+        way: { leaves: this.time + ability.bolt.release, abilityId: ability.id, from: { x: mirror.state.x, z: mirror.state.z }, at: null },
+        // (Lost if the mirror is broken meanwhile. Its damage counts for her, like that of any unit.)
+        casterId: mirror.id,
+        targetId: target.id,
+        run: (source, hit) => {
+          if (!hasLineOfSight(source.state, hit.state) || untouchable(source, hit)) return;
+          // The light sent back breaks the mirror; no Glint for each: the bead gives hers already.
+          if (this.parried(source, hit, ability.id, shot.amount, { glint: false })) return;
+          this.dealDamage(source, hit, shot.amount, ability.id);
+        },
+      });
+    }
+  }
+
+  private swapMirror(caster: PlayerRuntime) {
+    const { aim, state } = caster;
+    // With a point, the nearest to it; with only a direction, the farthest from her.
+    const point = aim?.at;
+    const [mirror] = this.mirrorsOf(caster).sort((a, b) => (point ? distance(a.state, point) - distance(b.state, point) : distance(b.state, state) - distance(a.state, state)));
+    if (!mirror) return;
+    const from = { x: state.x, z: state.z };
+    // (Stood in the start pen, whose gate has come down since: she comes out before it.)
+    const to = this.confine ? this.confine(caster, { x: mirror.state.x, z: mirror.state.z }) : { x: mirror.state.x, z: mirror.state.z };
+    Object.assign(state, { ...to, lock: "" });
+    Object.assign(mirror.state, from);
+    this.leaveWalls(caster);
+    // Who was charging at her ends on the mirror, which bursts in its face.
+    for (const enemy of this.players.values()) if (enemy.charge?.targetId === caster.id) Object.assign(enemy.charge, { targetId: mirror.id, lured: true });
+  }
+
+  private burstMirrors(caster: PlayerRuntime, effect: Extract<AbilityEffect, { type: "burstMirrors" }>, abilityId: string) {
+    const glinted = new Set<string>();
+    for (const mirror of this.mirrorsOf(caster)) this.burstMirror(caster, mirror, effect, abilityId, glinted);
+  }
+
+  private burstMirror(caster: PlayerRuntime, mirror: PlayerRuntime, effect: Extract<AbilityEffect, { type: "burstMirrors" }>, abilityId: string, glinted = new Set<string>()) {
+    const at = { x: mirror.state.x, z: mirror.state.z };
+    const burst: AbilityUsedEvent = { casterId: mirror.id, abilityId: "mirrorBurst", targetId: mirror.id };
+    this.out.broadcast("ability", burst);
+    this.fell(mirror.id);
+    for (const enemy of [...this.players.values()]) {
+      if (!enemy.alive || !this.areEnemies(caster, enemy) || untouchable(caster, enemy)) continue;
+      if (distance(at, enemy.state) > effect.radius || !hasLineOfSight(at, enemy.state)) continue;
+      enemy.lastEngagedAt = this.time;
+      // Stopped by the umbrellas turned towards the mirror; one Glint at most for the lot.
+      if (this.parried(caster, enemy, abilityId, effect.amount, { from: at, glint: !glinted.has(enemy.id) })) {
+        glinted.add(enemy.id);
+        continue;
+      }
+      this.dealDamage(caster, enemy, effect.amount, abilityId);
+      if (enemy.alive && !isPlanted(enemy) && !this.resistsMagic(caster, enemy, abilityId)) this.applySnare(caster, enemy, effect.slow, effect.duration, abilityId, true);
+    }
+  }
+
+  // --- The Nightrunner's Contract and smoke (Marksman of the Dusk) ---
+
+  private signContract(caster: PlayerRuntime, prey: PlayerRuntime, duration: number, abilityId: string) {
+    // One prey at a time: the one before pays now (it may be the same).
+    for (const player of [...this.players.values()]) {
+      const running = contractOf(caster, player);
+      if (running) this.payContract(player, running);
+    }
+    if (!prey.alive) return;
+    addEffect(prey, "contract", duration, caster.id, { perSource: true });
+    this.emit({ kind: "debuff", sourceId: caster.id, targetId: prey.id, abilityId, detail: "contract" });
+  }
+
+  // What the team of a Nightrunner takes from his prey, its summoned units included, adds up.
+  private addToContracts(source: PlayerRuntime, prey: PlayerRuntime, lost: number, abilityId: string) {
+    const share = getAbility("contract")?.effects.find((e) => e.type === "contract")?.share ?? 0;
+    // (What a Contract costs does not feed another.)
+    if (lost <= 0 || abilityId === "contract") return;
+    for (const effect of prey.effects) {
+      const hunter = effect.kind === "contract" ? this.players.get(effect.sourceId) : undefined;
+      if (!hunter || this.areEnemies(hunter, source)) continue;
+      effect.value += lost * share;
+      effect.view.value = effect.value;
+    }
+  }
+
+  private payContract(prey: PlayerRuntime, contract: ActiveEffect) {
+    removeEffect(prey, contract);
+    const hunter = this.players.get(contract.sourceId);
+    const due = Math.round(contract.value);
+    // Not a blow: nobody takes it in the place of the prey, and it sets no cast back.
+    if (hunter && due > 0) this.dealDamage(hunter, prey, due, "contract", { dot: true });
+  }
+
+  private keepSmokes(smokes: Smoke[]) {
+    this.smokes = smokes;
+    this.out.smokes?.(smokes);
+  }
+
+  get clouds(): readonly Smoke[] {
+    return this.smokes;
+  }
+
+  // The smoke keeps one from aiming at the other. A Nightrunner always sees his prey.
+  hidden(from: PlayerRuntime, to: PlayerRuntime): boolean {
+    return from !== to && this.smokes.length > 0 && smokeBetween(from.state, to.state, this.smokes) && !contractOf(from, to);
+  }
+
+  // Why the ability cannot go off on this target, if it cannot.
+  private refusal(caster: PlayerRuntime, ability: AbilityDef, targetId: string): GameErrorCode | null {
+    const refused = validateTarget(this.players, caster, ability, targetId);
+    const target = this.players.get(targetId);
+    return refused ?? (target && this.hidden(caster, target) ? "smoke" : null);
   }
 
   // One more Glint, up to GLINTS_MAX: they all last their whole time again.
@@ -1506,6 +1675,24 @@ export class CombatSystem {
         this.keepShelters([...this.shelters, { id: ++this.shelterSeq, x: from.x + way.x * ahead, z: from.z + way.z * ahead, radius: effect.radius, team: caster.state.team, plantedAt: this.time, until: this.time + effect.duration }]);
         break;
       }
+      case "placeMirror":
+        this.standMirror(caster, effect);
+        break;
+      case "mirrorShot":
+        // They shot as the bead left (see fireMirrors).
+        break;
+      case "swapMirror":
+        this.swapMirror(caster);
+        break;
+      case "burstMirrors":
+        this.burstMirrors(caster, effect, ability.id);
+        break;
+      case "contract":
+        this.signContract(caster, target, effect.duration, ability.id);
+        break;
+      case "smoke":
+        this.keepSmokes([...this.smokes, { id: ++this.smokeSeq, x: caster.state.x, z: caster.state.z, radius: effect.radius, team: caster.state.team, raisedAt: this.time, until: this.time + effect.duration }]);
+        break;
       case "healGlints": {
         const glints = caster.getEffect("glint");
         if (!glints) break;
@@ -1901,6 +2088,7 @@ export class CombatSystem {
     if (enemy) credited.stats.damage += hpBefore - state.hp;
     target.stats.damageTaken += hpBefore - state.hp;
     if (killed && enemy) credited.stats.kills++;
+    if (enemy) this.addToContracts(source, target, hpBefore - state.hp, abilityId);
     this.emit({ kind: "damage", sourceId: source.id, targetId: target.id, abilityId, amount, crit, killed, ...(dot && { dot: true }), ...(melee && { melee }) });
 
     // Blood Moon: half of what she really takes comes back to her.
@@ -2178,7 +2366,10 @@ export class CombatSystem {
       // (Freed, or killed, by a bleed at this very tick: nothing grows back.)
       if (!player.effects.includes(effect)) continue;
       if (effect.kind === "toad" && Math.floor(effect.duration - effect.remaining + 1e-6) > second) this.regrow(player);
-      if (effect.remaining <= 0 || (effect.ticks && effect.ticks.done >= effect.ticks.total)) removeEffect(player, effect);
+      if (effect.remaining <= 0 || (effect.ticks && effect.ticks.done >= effect.ticks.total)) {
+        if (effect.kind === "contract") this.payContract(player, effect);
+        else removeEffect(player, effect);
+      }
       else effect.view.remaining = effect.remaining;
     }
     this.shortenRespites(player);
@@ -2331,7 +2522,8 @@ export class CombatSystem {
   private settleAim(caster: PlayerRuntime, ability: AbilityDef, aim: GroundAim | null): GroundAim {
     const settled = aim ?? { angle: caster.state.facing, at: null };
     const wall = iceWallOf(ability);
-    return wall ? { angle: settled.angle, at: wallCenter(caster.state, settled, wall.reach, AIM_SLACK) } : settled;
+    const reach = wall?.reach ?? placeMirrorOf(ability)?.reach;
+    return reach ? { angle: settled.angle, at: wallCenter(caster.state, settled, reach, AIM_SLACK) } : settled;
   }
 
   private raiseWall(caster: PlayerRuntime, effect: Extract<AbilityEffect, { type: "iceWall" }>) {
@@ -2368,8 +2560,9 @@ export class CombatSystem {
     this.out.walls?.(this.iceWalls);
   }
 
-  // Every wall comes down (end of a round), and every umbrella away from its Blade.
+  // Every wall comes down (end of a round), and every umbrella away from its Blade; the smoke clears.
   clearWalls() {
+    if (this.smokes.length) this.keepSmokes([]);
     this.thrown = [];
     if (this.shelters.length) this.keepShelters([]);
     if (!this.iceWalls.length) return;
@@ -2488,6 +2681,12 @@ export class CombatSystem {
     this.noteAction(player);
     target.lastEngagedAt = this.time;
     if (untouchable(player, target)) return this.dodge(target, player);
+    const mirage = charge.lured ? this.players.get(target.owner ?? "") : undefined;
+    const burst = getAbility("highNoon")?.effects.find((e): e is Extract<AbilityEffect, { type: "burstMirrors" }> => e.type === "burstMirrors");
+    if (mirage && burst) {
+      this.emit({ kind: "wellTimed", sourceId: mirage.id, targetId: player.id, abilityId: "passage" });
+      return this.burstMirror(mirage, target, burst, "passage");
+    }
     if (target.has("meleeImmune")) {
       this.emit({ kind: "immune", sourceId: player.id, targetId: target.id, abilityId: "charge", detail: "melee" });
       return;
@@ -2514,6 +2713,17 @@ export class CombatSystem {
 
   // Recharge d'une compétence, annoncée au joueur pour sa barre.
   private startCooldown(player: PlayerRuntime, abilityId: string, duration: number) {
+    const ability = getAbility(abilityId);
+    if (ability?.charges) {
+      // One use less: the last to come back does so a cooldown later (see chargesLeft).
+      const waiting = (ability.charges - 1) * duration;
+      const whole = Math.max(this.time, (player.cooldowns.get(abilityId) ?? -Infinity) + waiting) + duration;
+      const readyAt = whole - waiting;
+      player.cooldowns.set(abilityId, readyAt);
+      const left = chargesLeft(ability, readyAt, this.time);
+      const charged: CooldownEvent = { abilityId, duration: Math.max(0, readyAt - this.time), charges: { left, next: whole - this.time - (ability.charges - left - 1) * duration } };
+      return this.out.sendTo(player.id, "cooldown", charged);
+    }
     player.cooldowns.set(abilityId, this.time + duration);
     const event: CooldownEvent = { abilityId, duration };
     this.out.sendTo(player.id, "cooldown", event);

@@ -22,6 +22,11 @@ export function bleedOf(source: PlayerRuntime, target: PlayerRuntime): ActiveEff
   return target.effects.find((e) => e.kind === "bleeding" && e.sourceId === source.id);
 }
 
+// The mark of this Nightrunner on the target.
+export function contractOf(source: PlayerRuntime, target: PlayerRuntime): ActiveEffect | undefined {
+  return target.effects.find((e) => e.kind === "contract" && e.sourceId === source.id);
+}
+
 // Équipes opposées.
 export function areEnemies(a: PlayerRuntime, b: PlayerRuntime): boolean {
   return a.state.team !== b.state.team;
