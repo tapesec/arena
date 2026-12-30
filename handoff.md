@@ -21,14 +21,14 @@ chiffres sont provisoires ; ce qui est marqué « proposé » n'a pas été tran
      toujours 4 s, `combat/idolPaths.ts` pour contourner un obstacle), Coup de bélier en swing de golf (`golfSwing.ts`, coup à 0,4 s, il faut l'arme). Faille puis Idole : enchaînement voulu.
      Équilibrage de l'Idole (61 % entre bots) : à voir plus tard.
    - **Arcaniste : CODÉ le 2026-12-30, À ESSAYER par le concepteur** : Reflet (`mirrorImage`), Bulle (`bubble`), Métamorphose (`toad`) ; effets dans `arcaneFx.ts` et `toadModel.ts`. Filmé et relu par un agent.
-     À lui demander : retour au reflet refusé quand on est enraciné ? Bulle et Métamorphose ensemble trop forts (67 à 80 % entre bots, `gdd-3v3.md`) ?
+     Décidé le 2026-12-30 : retour au reflet refusé quand on est enraciné, étourdi ou réduit au silence ; Bulle et Métamorphose ensemble (67 à 80 % entre bots) : attendre de vraies parties.
      **Premiers retours, faits le 2026-12-30, à essayer** : Trait de givre redessiné en lance de glace qui éclate (`iceShards.ts`) ; Bulle qui rentre dans l'Arcaniste et revient à chaque coup ; coassement.
      **Transformations modélisées le 2026-12-30, à essayer** : crapaud (Cirra) et boule d'ombre (Vesper), animés en code, un cri chacun, et un signe distinctif par personnage transformé
      (`keepsakes.ts`, `tripo-out/crapaud/4-huit-transformations.png`). Traînée du Trait de givre ondulée. Bulle validée. La compétence s'appelle maintenant **Métamorphose** (Metamorphosis en anglais ; identifiant `toad` inchangé).
      Cris choisis par le concepteur : une seule variante chacun (`crapaud_coassement_4`, `ombre_ronchonnement_3`).
      À publier avec son accord : `models/summons/toad.glb` et `shadow-ball.glb`, sons `coassement` et `ronchonnement`.
      L'Ombrelle de Kasa renvoie la Métamorphose sur son lanceur (décidé et codé le 2026-12-30, seul contrôle renvoyé).
-     Ouvert (mineur) : une Métamorphose lancée sur un élémentaire de feu n'a pas de visuel ; la refuser sur les invocations ?
+     Métamorphose refusée sur les invocations (décidé le 2026-12-30), reflet compris.
      Filmer le retour au reflet : `film-ability.mts arcaniste 1 mirrorImage again=1100`.
    - **PROCHAINE ÉTAPE, après son essai : Lame du Crépuscule.** Même marche : règles et tests, bots, effets, film (`scripts/film-ability.mts`), relecture par un agent, commit local, puis
      **essai par le concepteur avant la classe suivante**.

@@ -29,6 +29,8 @@ export type GameErrorCode =
   | "needSide"
   // The Dusk Blade: her target does not bleed (Bite); an enemy scattered into bats.
   | "needBleed"
+  // Metamorphosis: a summoned creature cannot be changed.
+  | "summoned"
   | "scattered"
   // The Dawn Blade: no Glint to spend (Sunstroke).
   | "needGlint"

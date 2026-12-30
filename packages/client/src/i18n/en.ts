@@ -328,6 +328,7 @@ export const en = {
   "error.outOfRangeNearSight": "Target out of range (nearsighted)",
   "error.tooClose": "Target too close",
   "error.noLineOfSight": "Target not in line of sight",
+  "error.summoned": "Summoned creatures can't be changed",
   "error.needBleed": "Your target isn't bleeding: land a Lacerate first",
   "error.needGlint": "No Glint to spend: punish a target that attacks, or stop a blow",
   "error.scattered": "Your target has scattered into bats",

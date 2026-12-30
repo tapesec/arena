@@ -1,4 +1,4 @@
-import { getAbility } from "./abilities";
+import { getAbility, type AbilityDef } from "./abilities";
 
 export type ClassId = "gardien" | "arcaniste" | "pretre" | "barde" | "lame";
 // Units summoned by a player (2026-12-20): on its team, for a while (see server/src/combat/Summons.ts).
@@ -161,6 +161,11 @@ export const SUMMONS: Record<SummonId, SummonDef> = {
 
 export function isSummon(id: string): id is SummonId {
   return Object.prototype.hasOwnProperty.call(SUMMONS, id);
+}
+
+// The Metamorphosis does not take on a summoned creature (decided on 2026-12-30).
+export function resistsChange(ability: AbilityDef, targetClass: string): boolean {
+  return isSummon(targetClass) && ability.effects.some((effect) => effect.type === "cc" && effect.cc === "toad");
 }
 
 // Every ability of a class: its bar, then the ones to unlock (the catalogue the editor lists).

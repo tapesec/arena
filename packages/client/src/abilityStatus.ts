@@ -1,4 +1,4 @@
-import { MELEE_RANGE, isIncapacitated, isMagic, leavesImage, spellRange, type AbilityDef, type GameErrorCode } from "@arena/shared";
+import { MELEE_RANGE, isIncapacitated, isMagic, leavesImage, resistsChange, spellRange, type AbilityDef, type GameErrorCode } from "@arena/shared";
 import { abilityName, quote, t, type TextKey } from "./i18n";
 import type { SelfFrame, TargetFrame } from "./store";
 
@@ -66,6 +66,7 @@ export function abilityStatus(ability: AbilityDef, self: SelfFrame, target: Targ
       return reach(ability, self, target);
     case "enemy": {
       if (!target || target.isAlly || target.hp <= 0) return refused("noTarget", "needEnemy");
+      if (resistsChange(ability, target.classId)) return refused("noTarget", "summoned");
       const status = reach(ability, self, target);
       if (status !== READY) return status;
       // Pas face à la cible : le personnage se tourne tout seul vers elle en lançant la compétence (voir le serveur).

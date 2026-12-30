@@ -601,6 +601,7 @@ depuis le 2026-12-29, avec ces chiffres ; icônes peintes et effets définitifs 
   départ 46 %, Faille 49 %, **Idole 61 %**, à surveiller. Un même ennemi repris est tenu 4 s, puis 2, puis 1. **Équilibrage remis à plus tard** (concepteur, 2026-12-30).
   **Obstacle en travers (décidé le 2026-12-30)** : un ennemi pris contourne une Faille, un Mur de glace ou un pilier s'il existe un chemin (`combat/idolPaths.ts`, joueurs comme bots) ;
   sinon il reste contre l'obstacle, tenu les 4 s entières. L'enchaînement Faille puis Idole est voulu.
+- *Métamorphose* : refusée sur les créatures invoquées (décidé le 2026-12-30) : élémentaires, idole, reflet. Bulle et Métamorphose ensemble : pas de changement avant de vraies parties (décidé).
 - *Métamorphose* : saignements, Flétrissure et Élémentaires le libèrent ; les bots doivent éviter de le frapper.
   *Construit le 2026-12-30* (`toad`) : le serveur le mène (`CombatSystem.hopAbout`), à 40 % de la vitesse, à 3 m au plus de l'endroit où il a été changé ; il ne passe ni mur ni Faille. La zone
   qui se referme le libère aussi. Un coup absorbé en entier par un bouclier ne le libère pas. Il survit à la mort de son lanceur. Il partage le compteur de contrôles répétés du mez.

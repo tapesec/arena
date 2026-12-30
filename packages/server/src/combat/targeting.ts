@@ -2,6 +2,7 @@
 // que la liste des joueurs.
 
 import {
+  resistsChange,
   distance,
   hasLineOfSight,
   ignoresLineOfSight,
@@ -63,6 +64,7 @@ export function validateTarget(players: ReadonlyMap<string, PlayerRuntime>, cast
   } else if (!target.alive) {
     return "targetDead";
   }
+  if (resistsChange(ability, target.state.classId)) return "summoned";
 
   if (target !== caster) {
     // Near sight : la portée des sorts du lanceur est réduite (une incantation finit donc hors de portée).

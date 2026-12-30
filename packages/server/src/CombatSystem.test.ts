@@ -3142,6 +3142,20 @@ describe("Arcanist 3v3 catalogue: Mirror Image and Toad (2026-12-30)", () => {
     assert.ok(!foe.has("toad"));
   });
 
+  it("Toad: refused on summoned creatures: fire elementals, idol, Mirror Image", () => {
+    const mage = world.spawn("a", "arcaniste", 0, 0, 0, 0);
+    for (const kind of ["fireElemental", "idol", "mirrorImage"]) {
+      const unit = world.spawn(kind, "gardien", 1, 0, 15, Math.PI);
+      unit.owner = "someone";
+      unit.state.classId = kind as ClassId;
+      world.errors.length = 0;
+      world.cast(mage, "toad", unit);
+      assert.deepEqual(world.errors.map((e) => e.code), ["summoned"]);
+      assert.equal(mage.state.castAbility, "");
+      world.combat.remove(kind);
+    }
+  });
+
   it("Toad: killed by a bleed as it would grow back, it stays dead", () => {
     const { mage, foe } = toaded();
     removeEffect(foe, foe.getEffect("toad")!);

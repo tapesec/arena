@@ -126,3 +126,12 @@ test("the Riposte is greyed until a block opens it, then only its reach holds it
   assert.equal(state(ability("riposte"), self({ classId: "gardien", blockOpen: 3 }), foe), "ready");
   assert.equal(state(ability("riposte"), self({ classId: "gardien", blockOpen: 3 }), enemy()), "range");
 });
+
+test("the Metamorphosis is refused on a summoned creature, not the other spells", () => {
+  for (const summon of ["fireElemental", "idol", "mirrorImage"]) {
+    // (The state of a summoned unit carries its kind as its class.)
+    const classId = summon as TargetFrame["classId"];
+    assert.equal(abilityStatus(ability("toad"), self(), enemy({ classId })).reason, errorText("summoned"));
+    assert.equal(state(ability("firebolt"), self(), enemy({ classId })), "ready");
+  }
+});

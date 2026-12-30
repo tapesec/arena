@@ -317,6 +317,7 @@ export const fr: Record<TextKey, string> = {
   "error.outOfRangeNearSight": "Cible hors de portée (vision réduite)",
   "error.tooClose": "Cible trop proche",
   "error.noLineOfSight": "Cible hors de vue",
+  "error.summoned": "Une créature invoquée ne se métamorphose pas",
   "error.needBleed": "La cible ne saigne pas : ouvrez d'abord une Entaille",
   "error.needGlint": "Aucun Éclat à dépenser : punissez une cible qui attaque, ou arrêtez un coup",
   "error.scattered": "La cible s'est dispersée en chauves-souris",

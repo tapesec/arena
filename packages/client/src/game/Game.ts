@@ -61,7 +61,7 @@ import {
   type WallLine,
   type XpEvent,
 } from "@arena/shared";
-import { ROUND_RUNNING, type ChatMessage } from "@arena/shared";
+import { resistsChange, ROUND_RUNNING, type ChatMessage } from "@arena/shared";
 import { type MatchSeat, playedClass, useHudStore, type ConnectionStatus } from "../store";
 import { CameraController } from "./CameraController";
 import { REDUCED_MOTION, WorldOverlay, type StatusIndicator, type TargetMark } from "./WorldOverlay";
@@ -1667,8 +1667,12 @@ export class Game {
   }
 
   // Meilleur ennemi selon ranking, ou null. (Never an idol nor an image: it is struck on purpose, chosen by a click or Tab.)
-  private bestEnemy(ranking: EnemyRanking, range = 0, minRange = 0): string | null {
-    const candidates = this.enemyCandidates(range, minRange).filter((c) => !["idol", "mirrorImage"].includes(this.players.get(c.id)?.state.classId ?? ""));
+  // ability: for whom it can take on.
+  private bestEnemy(ranking: EnemyRanking, range = 0, minRange = 0, ability?: AbilityDef): string | null {
+    const candidates = this.enemyCandidates(range, minRange).filter((c) => {
+      const classId = this.players.get(c.id)?.state.classId ?? "";
+      return !["idol", "mirrorImage"].includes(classId) && !(ability && resistsChange(ability, classId));
+    });
     return rankEnemies(candidates, ranking)[0] ?? null;
   }
 
@@ -1688,7 +1692,7 @@ export class Game {
     if (current && current.isAlive && current.state.team !== self.state.team) return;
     // Near sight : la portée des sorts est réduite (comme sur le serveur).
     const range = spellRange(ability, self.hasEffect("nearSight"));
-    const best = this.bestEnemy({ preferFree: true, preferInRange: true, preferFront: true }, range, ability.minRange ?? 0);
+    const best = this.bestEnemy({ preferFree: true, preferInRange: true, preferFront: true }, range, ability.minRange ?? 0, ability);
     if (!best) return;
     this.setTarget(best);
     // La première fois, en combat : comment choisir soi-même sa cible.
