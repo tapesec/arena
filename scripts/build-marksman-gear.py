@@ -182,15 +182,18 @@ def sling():
     s.turned(975, [(590, 28), (596, 33), (664, 33), (668, 39), (697, 39), (701, 35), (760, 39), (810, 47), (816, 52), (843, 52), (851, 45)], sides=12)
     # The cords and the cup are a part of their own, "swing", hung from the top of the handle: the game whirls it.
     s.swing(975, 594)
-    s.tube([(959, 600), (950, 530), (932, 400), (915, 285)], 13, sides=6)
-    s.tube([(991, 600), (1000, 530), (1020, 400), (1036, 285)], 13, sides=6)
+    # Its cords are longer than drawn (the designer, 2026-12-30), the cup carried that much further.
+    longer = Vector((0, -330, 0))
+    stretch = lambda v: v + longer * min(1, max(0, (600 - v.y) / 315))
+    s.tube([(959, 600), (950, 530), (932, 400), (915, 285)], 13, sides=6, move=stretch)
+    s.tube([(991, 600), (1000, 530), (1020, 400), (1036, 285)], 13, sides=6, move=stretch)
 
     # The cup is cut low in front and behind, high on its two sides, where the cords hold it.
     def cut(along, radius, w):
         top = 236 - 72 * abs(math.cos(w)) ** 1.5
         return top + (along - 164) * (314 - top) / 150
-    s.turned(976, [(314, 8), (308, 38), (285, 68), (240, 86), (195, 93), (164, 92), (166, 80), (215, 76, (960, 265)), (262, 60, (960, 265)), (290, 5, (960, 265))], place=cut)
-    s.ball(977, 194, 72, material="glow")
+    s.turned(976, [(314, 8), (308, 38), (285, 68), (240, 86), (195, 93), (164, 92), (166, 80), (215, 76, (960, 265)), (262, 60, (960, 265)), (290, 5, (960, 265))], place=cut, move=lambda v: v + longer)
+    s.ball(977, 194, 72, material="glow", move=lambda v: v + longer)
     return s, (975, 740), 0.6 / 715, False
 
 

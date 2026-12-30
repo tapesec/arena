@@ -1,4 +1,5 @@
 import { getAbility, type AbilityDef } from "./abilities";
+import { MARKSMAN_SHOT_SPEED } from "./combat";
 
 export type ClassId = "gardien" | "arcaniste" | "pretre" | "barde" | "lame" | "tireur";
 // Units summoned by a player (2026-12-20): on its team, for a while (see server/src/combat/Summons.ts).
@@ -16,7 +17,8 @@ export interface ClassDef {
   // Attaque automatique de mêlée (valeurs provisoires, non fixées par le GDD).
   // Basic attack, repeated while the attack is on: a weapon hit in melee, or, with a range (m), a bolt thrown by the free
   // hand, also on the run (the casters, decided on 2026-12-20). Every ability pushes the next one back (global cooldown).
-  autoAttack: { damage: number; interval: number; range?: number };
+  // speed: of its bolt (m/s), when it is not the common one.
+  autoAttack: { damage: number; interval: number; range?: number; speed?: number };
   // Compétences dans l'ordre de la barre (touches 1, 2, 3…), sur deux rangées de 4 (décidé le 2026-11-19) : 1 à 4, ce
   // qu'on enchaîne pour attaquer ou soigner, dans l'ordre d'usage (combos côte à côte) ; 5 à 7, contrôle, défense et
   // soutien ; 8, l'ultime.
@@ -106,7 +108,7 @@ const list: ClassDef[] = [
     role: "Dégâts à distance",
     summary: "Tire sans s'arrêter de courir, et choisit d'où partent ses coups.",
     maxHp: 1000,
-    autoAttack: { damage: 40, interval: 2, range: 25 },
+    autoAttack: { damage: 40, interval: 2, range: 25, speed: MARKSMAN_SHOT_SPEED },
     abilities: ["glassBead", "standingMirror", "passage", "highNoon"],
     unlockable: ["buckshot", "contract", "grapple", "smokeBomb"],
     passives: [],

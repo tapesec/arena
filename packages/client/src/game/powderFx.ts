@@ -274,6 +274,7 @@ interface Quarrel {
   // When it leaves, and how long it flies (0 until it has left; fixed beforehand for the Contract).
   release: number;
   flight: number;
+  speed?: number;
   nose: () => Vector3 | null;
   target: TransformNode;
   from: Vector3;
@@ -298,8 +299,8 @@ export class QuarrelFx {
   constructor(private scene: Scene, private powder: PowderFx) {}
 
   // The crossbow shoots at target: nose gives where from, as the bolt leaves.
-  shoot(nose: () => Vector3 | null, target: TransformNode, by = "", release = AUTO_SHOT_RELEASE, flight = 0) {
-    this.quarrels.push({ by, age: 0, release, flight, nose, target, from: new Vector3(), mesh: null, planted: null, hold: { at: new Vector3(), way: new Vector3(), inTarget: false } });
+  shoot(nose: () => Vector3 | null, target: TransformNode, by = "", release = AUTO_SHOT_RELEASE, flight = 0, speed?: number) {
+    this.quarrels.push({ by, age: 0, release, flight, speed, nose, target, from: new Vector3(), mesh: null, planted: null, hold: { at: new Vector3(), way: new Vector3(), inTarget: false } });
   }
 
   // The first one in the air from this shooter to this target is stopped here, and stays planted there.
@@ -355,7 +356,7 @@ export class QuarrelFx {
     if (!one.stopAt) this.to.y += BODY_CENTER;
     if (!one.mesh) {
       one.from.copyFrom(one.nose() ?? this.to);
-      one.flight ||= autoShotFlight(Vector3.Distance(one.from, this.to));
+      one.flight ||= autoShotFlight(Vector3.Distance(one.from, this.to), one.speed);
       one.mesh = this.make();
     }
     this.to.subtractToRef(one.from, this.way);

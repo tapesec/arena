@@ -70,16 +70,18 @@ const BREATH = 0.08;
 // The glass lies on the ground rather than goes through it (m above it).
 const LIES = 0.04;
 // How far the turning glass leans outwards (share of its length).
-const CONE = 0.18;
+const CONE = 0.36;
 
 export type SlingState = "whirls" | "slows" | "hangs" | "throws";
 // Led by the throw: how fast it gets there (a second), and how many times faster her fist turns.
 const LED = 40;
+const LED_WHIRL = 120;
 const FIST = 5;
 
 export interface Sling extends FollowsClips {
-  // She throws, for this long (s). whip: where the sling points meanwhile (world), when the gesture leads it.
-  throws(seconds: number, whip?: () => Vector3 | null): void;
+  // She throws, for this long (s). whip: where the sling points meanwhile (world), when the gesture leads it;
+  // whirls: round and round, very fast.
+  throws(seconds: number, whip?: () => Vector3 | null, whirls?: boolean): void;
   readonly state: SlingState;
 }
 
@@ -98,6 +100,7 @@ export function mountSling(scene: Scene, holder: TransformNode, body: TransformN
   let alive = true;
   let throwing = 0;
   let whip: (() => Vector3 | null) | undefined;
+  let whirls = false;
   // Around the handle, from the top; its pace (radians a second), and which way takes the top forwards.
   let angle = Math.PI;
   let pace = 0;
@@ -150,7 +153,7 @@ export function mountSling(scene: Scene, holder: TransformNode, body: TransformN
 
     if (led) {
       const before = way.scale(length);
-      Vector3.LerpToRef(way, led, 1 - Math.exp(-LED * dt), way);
+      Vector3.LerpToRef(way, led, 1 - Math.exp(-(whirls ? LED_WHIRL : LED) * dt), way);
       way.normalize();
       way.scaleToRef(length, speed).subtractInPlace(before).scaleInPlace(1 / dt);
       if (speed.length() > LET_GO) speed.normalize().scaleInPlace(LET_GO);
@@ -185,7 +188,8 @@ export function mountSling(scene: Scene, holder: TransformNode, body: TransformN
     get state() {
       return state;
     },
-    throws: (seconds, leads) => {
+    throws: (seconds, leads, round = false) => {
+      whirls = round;
       throwing = Math.max(throwing, seconds);
       whip = leads;
     },

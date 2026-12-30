@@ -8,13 +8,15 @@ export type AbilityNature = "magic" | "physical";
 export const MELEE_RANGE = 3;
 // Ranged basic attack of the casters (autoAttack.range, decided on 2026-12-20): a bolt leaves the free hand
 // AUTO_SHOT_RELEASE seconds into the gesture, and flies to its target at AUTO_SHOT_SPEED m/s (the damage waits): slow
-// enough to be seen, 0.4 s at 12 m, 0.8 s at 25 m. The bolts of the spells fly at the same pace (AbilityDef.bolt).
+// enough to be seen, 0.4 s at 12 m, 0.8 s at 25 m. The bolts of the spells fly at the same pace, unless they have their own (AbilityDef.bolt).
 export const AUTO_SHOT_RELEASE = 0.3;
 export const AUTO_SHOT_SPEED = 30;
+// What the Marksmen shoot is faster (the designer, 2026-12-30): beads, bolts and the rays of the mirrors.
+export const MARKSMAN_SHOT_SPEED = 50;
 const AUTO_SHOT_MIN_FLIGHT = 0.1;
 // Seconds of flight of a bolt thrown from this distance (m).
-export function autoShotFlight(distance: number): number {
-  return Math.max(AUTO_SHOT_MIN_FLIGHT, distance / AUTO_SHOT_SPEED);
+export function autoShotFlight(distance: number, speed = AUTO_SHOT_SPEED): number {
+  return Math.max(AUTO_SHOT_MIN_FLIGHT, distance / speed);
 }
 // Seconds of flight of a spell's projectile that is only shown: the server resolves the spell when it leaves (not the
 // spells with a bolt, see AbilityDef.bolt).

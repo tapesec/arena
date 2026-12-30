@@ -1,4 +1,4 @@
-import { AUTO_SHOT_RELEASE, MELEE_RANGE, NEAR_SIGHT_FACTOR, SNARE_SLOW, SPELL_RANGE, TOAD, autoShotFlight, type AbilityNature } from "./combat";
+import { AUTO_SHOT_RELEASE, MARKSMAN_SHOT_SPEED, MELEE_RANGE, NEAR_SIGHT_FACTOR, SNARE_SLOW, SPELL_RANGE, TOAD, autoShotFlight, type AbilityNature } from "./combat";
 import { PLAYER_RADIUS } from "./constants";
 import type { WallReach } from "./iceWalls";
 import { forwardOf, type Position } from "./movement";
@@ -212,10 +212,10 @@ export interface AbilityDef {
   // Seconds between the use of the ability and its effects (a thrown weapon leaves at the end of the gesture): the
   // cost and the cooldown are taken at once. Kept equal to the length of its gesture (see visualTuning.test.ts).
   release?: number;
-  // The spell flies to its target (at the pace of a basic bolt) and does what it does when it arrives: there is time to
+  // The spell flies to its target (at the pace of a basic bolt, unless it has its own) and does what it does when it arrives: there is time to
   // answer it. Lost if the caster died, the target is out of sight or cannot be touched by then. release: seconds
-  // between the use of the ability and its departure.
-  bolt?: { release: number };
+  // between the use of the ability and its departure; speed: its own (m/s).
+  bolt?: { release: number; speed?: number };
   // The right moment (gdd-3v3.md, "Le bon moment"): when it really stops its target's cast, or its Charge, the ability
   // gives more. cooldown: its cooldown is multiplied by this; quicken: the caster's next spell with a cast is instant for that
   // long (s); snare: the one stopped is slowed that long (s). (Thrust and Bat Swarm have rules of their own.)
@@ -1295,9 +1295,10 @@ const list: AbilityDef[] = [
   {
     id: "glassBead",
     name: "Bille de verre",
-    description: "120 dégâts, à 25 m, même en courant. Chacun de vos miroirs à 12 m au plus de la cible, et qui la voit, tire aussi : 60 dégâts de plus.",
+    description: "Une rafale de billes : 120 dégâts en tout, à 25 m, même en courant. Chacun de vos miroirs à 12 m au plus de la cible, et qui la voit, tire aussi : 60 dégâts de plus.",
     castTime: 0,
-    bolt: { release: AUTO_SHOT_RELEASE },
+    // (A volley shown bead by bead, its damage with the first: she whirls her sling before it, see slingThrow.ts.)
+    bolt: { release: 0.4, speed: MARKSMAN_SHOT_SPEED },
     nature: "physical",
     range: 25,
     cooldown: 2,
@@ -1632,8 +1633,8 @@ export const REACTIVE_WINDOW = 5;
 export type ForcedMoveKind = "knockback" | "pull" | "leap" | "toss" | "rescue" | "escort";
 
 // Seconds between the use of a spell that flies (AbilityDef.bolt) and its arrival, thrown from this distance (m).
-export function boltTime(bolt: { release: number }, distance: number): number {
-  return bolt.release + autoShotFlight(distance);
+export function boltTime(bolt: { release: number; speed?: number }, distance: number): number {
+  return bolt.release + autoShotFlight(distance, bolt.speed);
 }
 
 // Seconds that what the Dawn Blade's umbrellas throw back flies to whoever sent it, from this distance (m). Null: not a

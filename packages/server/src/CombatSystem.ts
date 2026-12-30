@@ -846,7 +846,7 @@ export class CombatSystem {
     this.out.broadcast("ability", shot);
     const blinded = attacker.has("blinded");
     this.pending.push({
-      at: this.time + AUTO_SHOT_RELEASE + autoShotFlight(distance(attacker.state, target.state)),
+      at: this.time + AUTO_SHOT_RELEASE + autoShotFlight(distance(attacker.state, target.state), attacker.classDef.autoAttack.speed),
       shot: true,
       way: { leaves: this.time + AUTO_SHOT_RELEASE, abilityId: "auto", at: null },
       casterId: attacker.id,

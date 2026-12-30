@@ -10,7 +10,7 @@ import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { CreateSphere } from "@babylonjs/core/Meshes/Builders/sphereBuilder";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
-import { getAbility, pullOf, revivesInArea, terrainHeight } from "@arena/shared";
+import { MARKSMAN_SHOT_SPEED, getAbility, pullOf, revivesInArea, terrainHeight } from "@arena/shared";
 import { GrappleFx } from "./grappleFx";
 import { DisarmFx } from "./disarmFx";
 import { ThrownWeaponFx } from "./thrownWeaponFx";
@@ -365,8 +365,10 @@ export class SpellEffects {
   // without one), flies to the target as a comet, and flares there; its edges of the shooter's camp.
   basicBolt(classId: string, hand: () => Vector3 | null, target: TransformNode, camp: number, by: string) {
     // (The Marksmen shoot real things: a bolt of wood and steel, a bead of glass.)
-    if (classId === "tireur") (camp === 1 ? this.marksman.quarrels : this.marksman.beads).shoot(hand, target, by);
-    else this.bolts.shoot(campPalette(classId, camp), hand, target, false, by);
+    if (classId === "tireur") {
+      if (camp === 1) this.marksman.quarrels.shoot(hand, target, by, undefined, 0, MARKSMAN_SHOT_SPEED);
+      else this.marksman.beads.shoot(hand, target, by);
+    } else this.bolts.shoot(campPalette(classId, camp), hand, target, false, by);
   }
 
   // A bolt or a fireball lost on a planted umbrella: it bursts at the edge of the shelter.

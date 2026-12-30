@@ -176,7 +176,8 @@ export function launchDelay(abilityId: string): number {
 
 // Seconds of flight of an ability's projectile, thrown from this distance (m).
 export function flightTime(abilityId: string, gap: number): number {
-  return getAbility(abilityId)?.bolt ? autoShotFlight(gap) : PROJECTILE_TRAVEL_TIME;
+  const bolt = getAbility(abilityId)?.bolt;
+  return bolt ? autoShotFlight(gap, bolt.speed) : PROJECTILE_TRAVEL_TIME;
 }
 
 // Seconds between the cast and the arrival of the projectile, thrown from this distance (m).

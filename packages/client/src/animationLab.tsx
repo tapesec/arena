@@ -759,7 +759,7 @@ class Stage {
     this.shot?.play(at);
     if (this.shot) {
       this.instance?.guns?.point(this.shot.side, at, this.shot.length, this.shot);
-      if (this.shot.side === "r") this.instance?.sling?.throws(this.shot.length, this.shot.whip);
+      if (this.shot.side === "r") this.instance?.sling?.throws(this.shot.length, this.shot.whip, this.shot.whirls);
     }
     const hand = this.shot?.hand;
     // Without a hand bone, from the caster's chest (as in the game).

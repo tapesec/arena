@@ -87,6 +87,7 @@ const BOLT_CAST_OF: Record<string, Cue[]> = {
 // The Marksman's two weapons, by camp: what is thrown (its snap, 0.04 s into the sound, as it leaves), and how it lands.
 const MARKSMAN_SHOT: Cue[][] = [[{ sound: "fronde", volume: 1.2, delay: AUTO_SHOT_RELEASE - 0.04 }], [{ sound: "arbalete", delay: AUTO_SHOT_RELEASE - 0.04 }]];
 const MARKSMAN_HIT: Cue[][] = [[{ sound: "bille", volume: 0.85 }], [{ sound: "carreau", volume: 0.9 }]];
+const VOLLEY_HIT: Cue[] = [0, 1, 2].map((i) => ({ sound: "bille", volume: i ? 0.65 : 0.85, rate: 1 + 0.08 * i, delay: 0.1 * i }));
 const BOLT_HIT: Cue[] = [{ sound: "spellFantasy1", volume: 0.45, rate: 1.5 }];
 
 export class GameAudio {
@@ -147,7 +148,7 @@ export class GameAudio {
       case "damage": {
         // (What the umbrellas send back lands like a bolt.)
 // (The Marksman's own are heard even when they kill; the beads of the Mirage's mirrors are glass too.)
-        const shot = event.abilityId === "glassBead" ? MARKSMAN_HIT[0] : bolt && source?.state.classId === "tireur" ? MARKSMAN_HIT[source.state.team] : undefined;
+        const shot = event.abilityId === "glassBead" && !source?.state.owner ? VOLLEY_HIT : event.abilityId === "glassBead" ? MARKSMAN_HIT[0] : bolt && source?.state.classId === "tireur" ? MARKSMAN_HIT[source.state.team] : undefined;
         if (shot) this.playCues(shot, position);
         else if ((bolt || event.abilityId === "parasol") && !event.killed) this.playCues(BOLT_HIT, position);
         // A killing melee blow has its own sound, in place of the usual hit (a tuned impact track included, silenced by

@@ -5,6 +5,7 @@
 // everyone back in the pen of their camp behind its gate, the gates rise, a countdown, the fight; the team that
 // eliminates the other wins the round. The match goes to the first team two rounds ahead.
 import { getAbility, givesGlints, opensBleeds } from "./abilities";
+import { MARKSMAN_SHOT_SPEED } from "./combat";
 import { CLASSES, type ClassDef, type ClassId } from "./classes";
 import type { StartZone } from "./match";
 import type { Position } from "./movement";
@@ -23,7 +24,7 @@ export const CAMP_ABILITIES: Partial<Record<ClassId, Partial<Record<number, stri
 
 // What a character has of its own next to its class: the Nightrunner, sturdier than the Mirage, shoots less far.
 const CAMP_STATS: Partial<Record<ClassId, Partial<Record<number, Partial<Pick<ClassDef, "maxHp" | "autoAttack">>>>>> = {
-  tireur: { 1: { maxHp: 1150, autoAttack: { damage: 40, interval: 2, range: 15 } } },
+  tireur: { 1: { maxHp: 1150, autoAttack: { damage: 40, interval: 2, range: 15, speed: MARKSMAN_SHOT_SPEED } } },
 };
 
 // The bar of a player who has not composed theirs (choices provisional; three per class since 2026-12-19; Charge back in

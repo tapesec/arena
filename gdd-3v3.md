@@ -497,7 +497,7 @@ l'équilibrage et les recharges. Tous les ralentissements sont de 40 %.
 
 | Compétence | Effet | Règles | Recharge |
 |---|---|---|---|
-| **Bille de verre** | 120 dégâts, plus 60 par miroir qui tire aussi | Instantanée, 25 m, même en courant. Un miroir tire s'il est à 12 m de la cible et la voit | 2 s |
+| **Bille de verre** | Une rafale de trois billes : 120 dégâts en tout, plus 60 par miroir qui tire aussi | Moulinet de fronde de 0,4 s, puis une bille tous les 0,1 s ; les dégâts tombent d'un coup, avec la première. Instantanée, 25 m, même en courant. Un miroir tire s'il est à 12 m de la cible et la voit | 2 s |
 | **Miroir** | Pose un miroir | Visé, à 12 m au plus. Dure 14 s, deux à la fois. Un coup le casse | 2 charges, 7 s chacune |
 | **Passage** | Échange sa place avec un miroir | Refusé sans miroir | 10 s |
 | **Plein midi** | Ses miroirs éclatent : 150 dégâts à 4 m de chacun, et ralentissement 3 s | Refusé sans miroir. Les dégâts des deux miroirs se cumulent, pas le ralentissement | 15 s |
@@ -694,7 +694,7 @@ Décidés par le concepteur : le principe, les compétences et le type de récom
 sont aussi des compétences de réflexe, sans récompense en plus.
 
 - **Un projectile fait son effet à l'arrivée**, pour qu'on puisse réagir pendant son vol (Ombrelle, Nuée, obstacle qui coupe la vue). La Boule de feu
-  vole à 30 m/s, comme le trait de base. Les coups au contact, le Châtiment et la Décharge restent immédiats.
+  vole à 30 m/s, comme le trait de base. Billes, carreaux et rayons des miroirs des Tireurs volent à 50 m/s (concepteur, 2026-12-30) ; ce qu'une Ombrelle renvoie reste à 30 m/s. Les coups au contact, le Châtiment et la Décharge restent immédiats.
 - **Charge** : elle piétine d'abord sur place, comme un dérapage (0,4 s), puis accélère jusqu'à presque sa vitesse d'aujourd'hui (40 m/s au lieu
   de 43). Durée : environ 0,7 s à 10 m, 1 s à 20 m, 1,2 s à 30 m (0,2, 0,4 et 0,7 s aujourd'hui). Stun et dégâts à l'arrivée, comme déjà.
 - **Ce qui est un projectile** : traits de base, Boule de feu, boules des Élémentaires, Trait de givre, Bille de verre et rayons des miroirs, Pioche lancée, carreau

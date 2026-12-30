@@ -339,6 +339,9 @@ interface Bolt {
   // Stopped there before it has left the hand on this screen (its messages came together).
   stopAt?: Vector3;
   age: number;
+  // When it leaves (s), and how fast it goes (m/s; undefined: as a basic bolt).
+  release: number;
+  speed?: number;
   hand: () => Vector3 | null;
   // Thrown back: it leaves a point at once, no flame there.
   bare: boolean;
@@ -416,12 +419,14 @@ export class BoltFx {
   // A caster of classId throws a bolt at target: hand gives where its throwing hand is (null: the target's chest,
   // which callers avoid by falling back to the caster's).
   // bare: it leaves at once, without the flame that grows in the hand (a bolt thrown back). by: who throws it, for stop.
-  shoot(classId: string, hand: () => Vector3 | null, target: TransformNode, bare = false, by = "") {
+  shoot(classId: string, hand: () => Vector3 | null, target: TransformNode, bare = false, by = "", release = AUTO_SHOT_RELEASE, speed?: number) {
     if (!this.colors[classId]) return;
     this.bolts.push({
       classId,
       by,
-      age: bare ? AUTO_SHOT_RELEASE : 0,
+      release,
+      speed,
+      age: bare ? release : 0,
       hand,
       bare,
       target,
@@ -614,14 +619,14 @@ export class BoltFx {
 
     // The flame in the hand, tip upwards, and its halo.
     let size: number;
-    if (bolt.age < AUTO_SHOT_RELEASE) {
-      const share = bolt.age / AUTO_SHOT_RELEASE;
+    if (bolt.age < bolt.release) {
+      const share = bolt.age / bolt.release;
       const grow = Math.min(1, share / CHARGE_PEAK);
       // Grows, then draws in for the throw.
       size = share < CHARGE_PEAK ? grow * grow * (3 - 2 * grow) : 1 - (1 - HAND_KEPT) * ((share - CHARGE_PEAK) / (1 - CHARGE_PEAK));
     } else {
       // Throbs, from the size it was drawn to (no pop at the release).
-      size = HAND_KEPT * (1 + 0.18 * Math.sin((bolt.age - AUTO_SHOT_RELEASE) * 26));
+      size = HAND_KEPT * (1 + 0.18 * Math.sin((bolt.age - bolt.release) * 26));
       if (bolt.arrivedAt !== null) size *= Math.max(0, 1 - (bolt.age - bolt.arrivedAt) / FADE);
     }
     const shown = !!hand && size > 0 && !bolt.bare;
@@ -635,12 +640,12 @@ export class BoltFx {
       bolt.handHalo.position.copyFrom(hand);
       bolt.handHalo.scaling.setAll(HAND_HALO * size * this.glow);
     }
-    if (bolt.age < AUTO_SHOT_RELEASE) return;
+    if (bolt.age < bolt.release) return;
 
     if (!bolt.ribbon) {
       // Release (once): tongues out of the hand, and the head leaves with its ribbon.
       bolt.from.copyFrom(hand ?? bolt.to);
-      bolt.flight = autoShotFlight(Vector3.Distance(bolt.from, bolt.to));
+      bolt.flight = autoShotFlight(Vector3.Distance(bolt.from, bolt.to), bolt.speed);
       this.measure(bolt);
       if (bolt.distance > 0.01) this.launch(bolt.classId, bolt.from, bolt.direction);
       bolt.head = this.take("head", bolt.classId);
@@ -655,7 +660,7 @@ export class BoltFx {
 
     // How far along the head is, and the end of the ribbon: back to the hand at most TRAIL_MAX behind; after the
     // impact it draws into the target.
-    const flying = bolt.age - AUTO_SHOT_RELEASE;
+    const flying = bolt.age - bolt.release;
     const ahead = bolt.arrivedAt === null ? flightProgress(flying / bolt.flight) : 1;
     let behind = Math.max(0, ahead - TRAIL_MAX / Math.max(bolt.distance, 0.01));
     if (bolt.arrivedAt !== null) behind += (1 - behind) * Math.min(1, (bolt.age - bolt.arrivedAt) / FADE);

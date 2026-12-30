@@ -40,7 +40,7 @@ export const ABILITY_SOUNDS: Record<string, { cast?: Cue[]; impact?: Cue[] }> = 
   arcanePower: { cast: [{ sound: "spellGeneric", rate: 0.7 }, { sound: "spellFantasy3", volume: 0.7 }] },
   bubble: { cast: [{ sound: "spellFantasy1", rate: 1.3 }] },
   // The Mirage: her sling is hers (ElevenLabs, 2026-12-30), the others to be replaced by sounds of her own.
-  glassBead: { cast: [{ sound: "fronde", rate: 0.9, volume: 1.2, delay: 0.26 }] },
+  glassBead: { cast: [0, 1, 2].map((i) => ({ sound: "fronde", rate: 1 + 0.07 * i, volume: i ? 0.9 : 1.2, delay: 0.36 + 0.1 * i })) },
   standingMirror: { cast: [{ sound: "spellIceSnap", rate: 1.3, volume: 0.6 }] },
   passage: { cast: [{ sound: "spellFantasy1", rate: 1.4 }] },
   highNoon: { cast: [{ sound: "spellFantasy3", rate: 1.1 }] },

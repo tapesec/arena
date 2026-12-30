@@ -31,6 +31,7 @@ import { ServerGlide } from "./glide";
 import { createGolfSwing, type GolfSwing } from "./golfSwing";
 import { createFallGesture, type FallGesture } from "./fallGesture";
 import { createShots, liveBonePosition, type ShotGesture, type Shots } from "./shotGesture";
+import { VOLLEY_ENDS } from "./slingThrow";
 import { BODY_CENTER } from "./codeVisuals";
 import { shootsBolts } from "./spellFx";
 import type { SoundName } from "../audio/AudioManager";
@@ -447,7 +448,8 @@ export class PlayerVisual {
   // it (not during an ability's gesture, which takes the whole body). Gives where the bolt leaves from, at its release.
   playShot(target: PlayerVisual): () => Vector3 | null {
     const aim = new Vector3();
-    if (this.isAlive && !this.animator?.performingAbility && !this.hasEffect("stun")) {
+    // (The whirl of a volley goes on: the bead leaves all the same.)
+    if (this.isAlive && !this.animator?.performingAbility && !this.hasEffect("stun") && !this.whirls) {
       this.shoot(this.shots?.basic, () => (target.root.isDisposed() ? null : aim.copyFrom(target.root.getAbsolutePosition())));
     }
     return () => {
@@ -459,12 +461,19 @@ export class PlayerVisual {
     };
   }
 
+  // Her sling whirls above her, until the last bead of the volley has left.
+  get whirls() {
+    return this.isAlive && performance.now() < this.whirlsUntil;
+  }
+  private whirlsUntil = 0;
+
   // A gesture over the run, and the weapon that goes with it.
   private shoot(gesture: ShotGesture | null | undefined, aim: () => Vector3 | null) {
     if (!gesture) return;
     gesture.play(aim);
+    this.whirlsUntil = gesture.whirls ? performance.now() + VOLLEY_ENDS * 1000 : 0;
     this.model?.guns?.point(gesture.side, aim, gesture.length, gesture);
-    if (gesture.side === "r") this.model?.sling?.throws(gesture.length, gesture.whip);
+    if (gesture.side === "r") this.model?.sling?.throws(gesture.length, gesture.whip, gesture.whirls);
   }
 
   // A heavy blow lands (MeleeFx): its animations stop for a moment, then go on where they were.
@@ -772,6 +781,7 @@ export class PlayerVisual {
     if (!this.isAlive || this.state.forced || SWING_STOPPERS.some((kind) => this.hasEffect(kind))) this.swing?.stop();
     if (!this.isAlive || SHOT_STOPPERS.some((kind) => this.hasEffect(kind))) {
       this.shots?.leave();
+      this.whirlsUntil = 0;
       this.model?.guns?.rest();
     }
     // Held by a heavy blow (hitStop): the animator would start walking or idling again.

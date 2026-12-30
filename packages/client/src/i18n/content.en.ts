@@ -171,7 +171,7 @@ export const ABILITIES_EN: Record<string, { name: string; description: string }>
     name: "Fire Elementals",
     description: "Summons 3 fire elementals that rush the target and follow it, throwing small fireballs from up to 5 m (30 damage each). They last 10 s, and vanish if the target dies; any blow kills one.",
   },
-  glassBead: { name: "Glass Bead", description: "120 damage from up to 25 m, even on the run. Each of your mirrors within 12 m of the target, and that sees it, shoots too: 60 more damage." },
+  glassBead: { name: "Glass Bead", description: "A volley of beads: 120 damage in all, from up to 25 m, even on the run. Each of your mirrors within 12 m of the target, and that sees it, shoots too: 60 more damage." },
   standingMirror: { name: "Mirror", description: "Stands a mirror where you aim, up to 12 m away, for 14 s. Two at once; one hit is enough to break it. Two charges, each back in 7 s." },
   passage: { name: "Passage", description: "You trade places with one of your mirrors: the one you aim at, or the farthest. Not while rooted, nor without a mirror." },
   highNoon: { name: "High Noon", description: "Your mirrors burst: 150 damage to enemies within 4 m of each one, and a 40% slow for 3 s. The damage of two mirrors adds up, not the slow." },

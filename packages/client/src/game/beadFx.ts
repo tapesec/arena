@@ -3,9 +3,10 @@ import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
-import { AUTO_SHOT_RELEASE, autoShotFlight } from "@arena/shared";
+import { AUTO_SHOT_RELEASE, MARKSMAN_SHOT_SPEED, autoShotFlight } from "@arena/shared";
 import { BODY_CENTER } from "./codeVisuals";
 import type { SpellLight } from "./spellLights";
+import { RAISED, VOLLEY, VOLLEY_ENDS, toWorld, whirlWay } from "./slingThrow";
 import { SpriteLayer } from "./spriteLayer";
 
 // What the Mirage's sling throws (the designer, 2026-12-30): a real bead of amber glass, like the vials at her belt. It breaks
@@ -14,7 +15,7 @@ import { SpriteLayer } from "./spriteLayer";
 export const AMBER = new Color3(1, 0.55, 0.14);
 
 // Shape 0: the bead (vLook.z: how far its swirl has turned); 1: a shard; 2: the light behind the bead, its head at the far
-// end; 3: a halo; 4: the flash of a shock. vLook: shape, alpha, heat, seed.
+// end; 3: a halo; 4: the flash of a shock; 5: a piece of the wake of the whirling sling. vLook: shape, alpha, heat, seed.
 Effect.ShadersStore.glassBeadFragmentShader = `
 precision highp float;
 varying vec2 vUV;
@@ -58,6 +59,10 @@ void main() {
     float a = max(0.0, 1.0 - r);
     tone = mix(color, PALE, 0.5);
     alpha = a * a * 0.9;
+  } else if (vLook.x > 4.5) {
+    float across = abs(vUV.y);
+    tone = mix(color, PALE, step(across, 0.35));
+    alpha = across < 0.35 ? 0.9 : 0.5;
   } else {
     float turn = atan(vUV.y, vUV.x) + vLook.w;
     float spikes = 0.25 + 0.7 * pow(abs(sin(turn * 3.5)), 6.0);
@@ -77,11 +82,18 @@ const SHARDS = { count: 6, speed: 4.6, gravity: 15, bounce: 0.35, life: 0.6, siz
 const FLASH = { time: 0.13, size: 1.25, radius: 4.5, intensity: 1.1 };
 const LIGHT = { radius: 3.5, intensity: 0.7 };
 const MAX = 220;
+// The wake of the sling as it whirls above her: how far from her hand (m), how much of a turn it covers, in how many pieces.
+const WAKE = { reach: 0.95, turn: 0.85, pieces: 18, width: 0.3 };
 
 interface Bead {
   by: string;
   age: number;
-  // 1: a basic attack; more: a stronger bead (its shock and its shards).
+  release: number;
+  // The beads of a same throw; the first one is the one that counts.
+  throwId: number;
+  first: boolean;
+  aside: readonly [number, number];
+  // Of its shock and its shards (1: a basic attack).
   scale: number;
   hand: () => Vector3 | null;
   target: TransformNode;
@@ -108,6 +120,8 @@ interface Shard {
 export class BeadFx {
   private readonly layer: SpriteLayer;
   private beads: Bead[] = [];
+  private throws = 0;
+  private whirls: { age: number; hand: () => Vector3 | null; target: TransformNode }[] = [];
   private shards: Shard[] = [];
   private flashes: { at: Vector3; age: number; scale: number; seed: number }[] = [];
   private time = 0;
@@ -124,22 +138,39 @@ export class BeadFx {
   }
 
   // The sling lets go at the release of the gesture: hand gives where from.
-  shoot(hand: () => Vector3 | null, target: TransformNode, by = "", scale = 1) {
-    this.beads.push({ by, age: 0, scale, hand, target, from: null, flight: 0, at: new Vector3() });
+  shoot(hand: () => Vector3 | null, target: TransformNode, by = "") {
+    this.throwing(hand, target, by, [{ release: AUTO_SHOT_RELEASE, aside: [0, 0] }], 1);
   }
 
-  // The first one in the air from this thrower to this target breaks here: something stopped it on its way.
+  // whirling: her hand, for as long as the sling turns.
+  volley(hand: () => Vector3 | null, target: TransformNode, by = "", whirling = hand) {
+    this.whirls.push({ age: 0, hand: whirling, target });
+    this.throwing(hand, target, by, VOLLEY.aside.map((aside, i) => ({ release: VOLLEY.release + i * VOLLEY.every, aside })), VOLLEY.scale);
+  }
+
+  private throwing(hand: () => Vector3 | null, target: TransformNode, by: string, beads: { release: number; aside: readonly [number, number] }[], scale: number) {
+    this.throws++;
+    beads.forEach((bead, i) => this.beads.push({ ...bead, by, age: 0, throwId: this.throws, first: !i, scale, hand, target, from: null, flight: 0, at: new Vector3() }));
+  }
+
+  // The first throw in the air from this thrower to this target breaks here, bead after bead: something stopped it.
   stop(by: string, target: TransformNode, at: Vector3) {
-    const bead = this.beads.find((b) => b.by === by && b.target === target && !b.stopAt);
-    if (!bead) return;
-    bead.stopAt = at.clone();
-    bead.cut = !!bead.from;
+    const first = this.beads.find((b) => b.first && b.by === by && b.target === target && !b.stopAt) ?? this.beads.find((b) => b.by === by && b.target === target && !b.stopAt);
+    if (!first) return;
+    for (const bead of this.beads) {
+      if (bead.throwId !== first.throwId) continue;
+      bead.stopAt = at.clone();
+      bead.cut = bead === first && !!bead.from;
+      // (Its way is shorter, not its pace.)
+      if (bead.from) bead.flight = Math.max(0.01, Vector3.Distance(bead.from, at) / MARKSMAN_SHOT_SPEED);
+    }
   }
 
   update(dt: number) {
-    if (!this.beads.length && !this.shards.length && !this.flashes.length) return;
+    if (!this.beads.length && !this.whirls.length && !this.shards.length && !this.flashes.length) return;
     this.time += dt;
     this.layer.begin();
+    this.whirls = this.whirls.filter((whirl) => this.wake(whirl, dt));
     this.beads = this.beads.filter((bead) => this.fly(bead, dt));
     this.shards = this.shards.filter((shard) => this.tumble(shard, dt));
     this.flashes = this.flashes.filter((flash) => {
@@ -157,18 +188,27 @@ export class BeadFx {
   private fly(bead: Bead, dt: number): boolean {
     bead.age += dt;
     if (bead.target.isDisposed()) return false;
-    if (bead.age < AUTO_SHOT_RELEASE) return true;
+    if (bead.age < bead.release) return true;
     this.to.copyFrom(bead.stopAt ?? bead.target.getAbsolutePosition());
     if (!bead.stopAt) this.to.y += BODY_CENTER;
+    if (bead.from) {
+      // (Aside of the way it goes.)
+      this.to.subtractToRef(bead.from, this.way);
+      const flat = Math.hypot(this.way.x, this.way.z) || 1;
+      this.to.addInPlaceFromFloats((this.way.z / flat) * bead.aside[0], bead.aside[1], (-this.way.x / flat) * bead.aside[0]);
+    }
     if (!bead.from) {
-      bead.from = (bead.hand() ?? this.to).clone();
-      bead.flight = Math.max(0.01, autoShotFlight(Vector3.Distance(bead.from, this.to)));
+      // (She fell before it left.)
+      const hand = bead.hand();
+      if (!hand) return false;
+      bead.from = hand.clone();
+      bead.flight = Math.max(0.01, autoShotFlight(Vector3.Distance(bead.from, this.to), MARKSMAN_SHOT_SPEED));
     }
     this.to.subtractToRef(bead.from, this.way);
     const distance = this.way.length();
     if (distance < 1e-3) this.way.set(0, 0, 1);
     else this.way.scaleInPlace(1 / distance);
-    const share = bead.cut ? 1 : Math.min(1, (bead.age - AUTO_SHOT_RELEASE) / bead.flight);
+    const share = bead.cut ? 1 : Math.min(1, (bead.age - bead.release) / bead.flight);
     const ahead = share * Math.max(0, distance - (bead.stopAt ? 0 : IMPACT_FRONT));
     bead.at.copyFrom(bead.from).addInPlace(this.way.scaleToRef(ahead, this.tail));
     if (share < 1) {
@@ -186,6 +226,26 @@ export class BeadFx {
     this.layer.facing(3, at.x, at.y, at.z, HALO, HALO, 0, 1, 0, 0);
     if (Vector3.DistanceSquared(at, tail) > 0.01) this.layer.along(2, tail, at, TAIL.width, 1, 0, 0);
     this.layer.facing(0, at.x, at.y, at.z, SIZE, SIZE, 0, 1, this.time * SPIN, 0);
+  }
+
+  // The circle the sling draws: it turns too fast for its own picture to tell.
+  private wake(whirl: { age: number; hand: () => Vector3 | null; target: TransformNode }, dt: number): boolean {
+    whirl.age += dt;
+    const hand = whirl.target.isDisposed() || whirl.age > VOLLEY_ENDS ? null : whirl.hand();
+    if (!hand) return false;
+    if (whirl.age < RAISED) return true;
+    const to = whirl.target.getAbsolutePosition();
+    const bearing = Math.atan2(to.x - hand.x, to.z - hand.z);
+    const shown = Math.min(1, (whirl.age - RAISED) / 0.08);
+    const at = (back: number, out: Vector3) => toWorld(whirlWay(whirl.age - back * VOLLEY.every, out), bearing, 1).scaleInPlace(WAKE.reach).addInPlace(hand);
+    at(WAKE.turn, this.tail);
+    for (let i = 1; i <= WAKE.pieces; i++) {
+      at(WAKE.turn * (1 - i / WAKE.pieces), this.way);
+      const share = i / WAKE.pieces;
+      this.layer.along(5, this.tail, this.way, WAKE.width * share, share * shown, 0, 0);
+      this.tail.copyFrom(this.way);
+    }
+    return true;
   }
 
   // Shards of glass flung about a way.
@@ -235,6 +295,7 @@ export class BeadFx {
 
   clear() {
     this.beads = [];
+    this.whirls = [];
     this.shards = [];
     this.flashes = [];
     this.layer.clear();

@@ -1,5 +1,6 @@
 import { Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { Matrix } from "@babylonjs/core/Maths/math.vector";
+import { getAbility } from "@arena/shared";
 
 // The throw of the Mirage's sling, posed phase by phase (2026-12-30) after a slow-motion film of a Balearic slinger (the
 // designer's reference: https://www.youtube.com/watch?v=ZU7R_pw-4tY): the arm goes back at full length, chest turned away and the
@@ -9,7 +10,7 @@ import type { Matrix } from "@babylonjs/core/Maths/math.vector";
 // To the side of the throwing hand, up, towards the target.
 type Way = readonly [number, number, number];
 export interface SweepKey {
-  // Since the order (s): the glass leaves at AUTO_SHOT_RELEASE (0.3).
+  // Since the order (s): the glass leaves at AUTO_SHOT_RELEASE (0.3), at VOLLEY.release for a volley.
   at: number;
   upper: Way;
   fore: Way;
@@ -32,6 +33,40 @@ export const SLING_THROW: Sweep = [
   { at: 0.48, upper: [-0.3, -0.55, 0.78], fore: [-0.62, -0.56, 0.55], sling: [-0.36, -0.56, 0.75], turn: -42, lean: 14 },
   { at: 0.64, upper: [0, -0.85, 0.5], fore: [-0.4, -0.55, 0.73], sling: [0.12, -0.74, 0.66], turn: -20, lean: 5 },
 ];
+
+// The volley of the Glass Bead: when its first bead leaves (its damage comes with it), then one at each turn of the sling (s);
+// how big their shock is, and how far apart they hit (m: aside, up).
+export const VOLLEY = { release: getAbility("glassBead")!.bolt!.release, every: 0.1, scale: 0.6, aside: [[0, 0], [0.22, 0.18], [-0.2, -0.16]] } as const;
+// When its last bead leaves (s since the order).
+export const VOLLEY_ENDS = VOLLEY.release + (VOLLEY.aside.length - 1) * VOLLEY.every;
+const TURN_KEYS = 8;
+// Her arm is up (s since the order).
+export const RAISED = 0.1;
+// Where the sling points at this moment of the volley.
+export function whirlWay(time: number, out: Vector3): Vector3 {
+  const turn = ((time - VOLLEY.release) / VOLLEY.every) * Math.PI * 2;
+  return out.set(Math.sin(turn), 0.14, Math.cos(turn)).normalize();
+}
+// Its gesture (the designer, 2026-12-30): her arm goes up and her wrist whirls the sling flat above her head, very fast; a bead
+// leaves at each turn, as the sling points at the target.
+export function slingWhirl(): Sweep {
+  const { release: after, every } = VOLLEY;
+  const keys: SweepKey[] = [SLING_THROW[0]];
+  const last = VOLLEY_ENDS;
+  const step = every / TURN_KEYS;
+  for (let i = -Math.floor((after - RAISED) / step + 1e-6); after + i * step <= last + 1e-6; i++) {
+    const turn = (i / TURN_KEYS) * Math.PI * 2;
+    // Her hand draws a small circle, a quarter turn ahead of the sling.
+    const [x, z] = [Math.cos(turn) * 0.24, -Math.sin(turn) * 0.24];
+    keys.push({ at: after + i * step, upper: [0.52, 0.74, 0.12], fore: [-0.1 + x, 0.95, 0.1 + z], sling: whirlWay(after + i * step, new Vector3()).asArray() as [number, number, number], turn: 12 + 5 * Math.cos(turn), lean: -2 });
+  }
+  return [
+    ...keys,
+    { at: last + 0.08, upper: [0.12, 0.2, 0.97], fore: [0, 0.12, 0.99], sling: [0, 0.15, 0.99], turn: -24, lean: 11 },
+    { at: last + 0.2, upper: [-0.22, -0.45, 0.86], fore: [-0.5, -0.5, 0.7], sling: [-0.3, -0.5, 0.8], turn: -34, lean: 10 },
+    { at: last + 0.36, upper: [0, -0.85, 0.5], fore: [-0.4, -0.55, 0.73], sling: [0.12, -0.74, 0.66], turn: -16, lean: 4 },
+  ];
+}
 
 // The pistol crossbow of the Nightrunner, drawn from his belt, shot at arm's length and hung back (2026-12-30). after: when
 // the bolt leaves (s since the order). Its "sling" is the way the crossbow points.

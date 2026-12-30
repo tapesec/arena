@@ -4,9 +4,10 @@ import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { RawTexture } from "@babylonjs/core/Materials/Textures/rawTexture";
 import type { Scene } from "@babylonjs/core/scene";
-import { AUTO_SHOT_RELEASE, getAbility, terrainHeight } from "@arena/shared";
+import { MARKSMAN_SHOT_SPEED, getAbility, terrainHeight } from "@arena/shared";
 import { campPalette, type BoltFx } from "./boltFx";
 import { BeadFx } from "./beadFx";
+import { VOLLEY } from "./slingThrow";
 import { billowTexture } from "./billows";
 import { BODY_CENTER } from "./codeVisuals";
 import type { FxMark, FxMarks } from "./fxMarks";
@@ -71,6 +72,8 @@ export interface MarksmanActor {
   sessionId: string;
   root: TransformNode;
   isAlive: boolean;
+  // The gesture of the volley goes on.
+  whirls: boolean;
   camp: number;
   state: { classId: string; owner?: string; effects: Iterable<{ kind: string; remaining: number; duration: number }> };
   handPosition(out: Vector3, which?: "free" | "staff"): Vector3;
@@ -119,12 +122,12 @@ export class MarksmanFx {
     const free = () => caster.handPosition(new Vector3(), "staff");
     switch (abilityId) {
       case "glassBead":
-        if (target) this.beads.shoot(hand, target.root, caster.sessionId, 1.5);
+        if (target) this.beads.volley(() => (caster.isAlive ? hand() : null), target.root, caster.sessionId, () => (caster.whirls ? hand() : null));
         break;
       case "mirrorRay":
         caster.flashMirror();
-        this.wait(AUTO_SHOT_RELEASE, () => caster.flashMirror());
-        if (target) this.bolts.shoot(campPalette(RAY, caster.camp), () => caster.mirrorGlass()?.clone() ?? null, target.root, false, caster.sessionId);
+        this.wait(VOLLEY.release, () => caster.flashMirror());
+        if (target) this.bolts.shoot(campPalette(RAY, caster.camp), () => caster.mirrorGlass()?.clone() ?? null, target.root, false, caster.sessionId, VOLLEY.release, MARKSMAN_SHOT_SPEED);
         break;
       case "standingMirror":
         this.bolts.tonguesAt(palette, free(), Vector3.Up());

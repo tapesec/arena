@@ -3,7 +3,7 @@ import type { AnimationGroup } from "@babylonjs/core/Animations/animationGroup";
 import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { refreshWorld } from "./bones";
-import { SLING_THROW, braced, drawnFrom, quickDraw, readSweep, sweepPose, toWorld, turnInWorld, type Sweep } from "./slingThrow";
+import { SLING_THROW, VOLLEY, braced, drawnFrom, quickDraw, readSweep, slingWhirl, sweepPose, toWorld, turnInWorld, type Sweep } from "./slingThrow";
 import type { Scene } from "@babylonjs/core/scene";
 import { AUTO_SHOT_RELEASE, normalizeAngle } from "@arena/shared";
 
@@ -72,10 +72,15 @@ export interface ShotDef {
   drawn?: readonly [number, number];
   // The other hand holds the barrel (see mountGuns).
   bothHands?: boolean;
+  // The sling follows its way at once: it turns too fast to trail behind.
+  whirls?: boolean;
 }
 const flies = (side: "l" | "r", clip = SHOT_CLIP, release = CLIP_RELEASE): ShotDef => ({ clip, side, release, after: AUTO_SHOT_RELEASE });
 
 const SLINGS: ShotDef = { ...flies("r", "OverhandThrow", 0.33), sweep: SLING_THROW };
+
+// A bead at each turn (beadFx.ts).
+const VOLLEYS: ShotDef = { ...SLINGS, after: VOLLEY.release, sweep: slingWhirl(), whirls: true };
 
 const draws = (after: number): ShotDef => ({ ...flies("l"), after, sweep: quickDraw(after), drawn: drawnFrom(after) });
 
@@ -84,7 +89,7 @@ const draws = (after: number): ShotDef => ({ ...flies("l"), after, sweep: quickD
 export const MODEL_SHOTS: Record<string, { basic: ShotDef; abilities: Record<string, ShotDef> }> = {
   Aube_Tireur: {
     basic: SLINGS,
-    abilities: { glassBead: SLINGS, standingMirror: { ...flies("l"), after: 0.12 }, highNoon: { ...flies("l", "Mixamo_Cast_1H", 0.6), after: 0.15 } },
+    abilities: { glassBead: VOLLEYS, standingMirror: { ...flies("l"), after: 0.12 }, highNoon: { ...flies("l", "Mixamo_Cast_1H", 0.6), after: 0.15 } },
   },
   Ombre_Tireur: {
     basic: draws(AUTO_SHOT_RELEASE),
@@ -137,6 +142,7 @@ export interface ShotGesture {
   whip?(): Vector3 | null;
   readonly drawn?: readonly [number, number];
   readonly bothHands?: boolean;
+  readonly whirls?: boolean;
   // Another one of hers starts: this one makes way.
   leave(): void;
   dispose(): void;
@@ -146,7 +152,7 @@ export interface ShotGesture {
 // is turned round, see mirrorClips.ts). chestAside: how far its chest is turned from its facing already
 // (radians, to its right: a rider sits aside). others: the gestures of the same body, that make way for it (their turns of the
 // torso would add up). Null without the clip or the bones it needs.
-export function createShotGesture(scene: Scene, root: TransformNode, bones: Map<string, TransformNode>, clip: AnimationGroup | undefined, side: "l" | "r" = "l", chestAside = 0, { release, after, sweep, drawn, bothHands }: Pick<ShotDef, "release" | "after" | "sweep" | "drawn" | "bothHands"> = flies(side), others?: Set<ShotGesture>): ShotGesture | null {
+export function createShotGesture(scene: Scene, root: TransformNode, bones: Map<string, TransformNode>, clip: AnimationGroup | undefined, side: "l" | "r" = "l", chestAside = 0, { release, after, sweep, drawn, bothHands, whirls }: Pick<ShotDef, "release" | "after" | "sweep" | "drawn" | "bothHands" | "whirls"> = flies(side), others?: Set<ShotGesture>): ShotGesture | null {
   const length = sweep ? sweep[sweep.length - 1].at + SWEEP_OUT / 2 : after + FOLLOW_THROUGH;
   const fadeIn = sweep ? SWEEP_IN : Math.min(FADE_IN, after);
   const fadeOut = sweep ? SWEEP_OUT : FADE_OUT;
@@ -302,6 +308,7 @@ export function createShotGesture(scene: Scene, root: TransformNode, bones: Map<
     ...(sweep && { whip: () => (whips ? whip : null) }),
     ...(drawn && { drawn }),
     ...(bothHands && { bothHands }),
+    ...(whirls && { whirls }),
     leave() {
       leftAt = Math.min(leftAt, performance.now() / 1000);
     },
