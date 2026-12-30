@@ -156,13 +156,13 @@ export function mountLitEyes(scene: Scene, def: { at: [number, number, number][]
   const glows = def.at.map((at) => mountItemGlow(scene, { at, radius: 0.003, size: 0.34, depth: 0.09, color }, holder));
   let casting = false;
   // Seen face to face (the lobby, the portraits), where nothing hides them, the halos would burn her forehead: weaker the lower
-  // the camera looks from (sine of its height: 0.3 and below, 0.6 and above, the arena's).
+  // the camera looks from (sine of its height: 0.2 and below, 0.4 and above: all over the screen in the arena, where it is 0.4 in its top corners).
   const observer = scene.onBeforeRenderObservable.add(() => {
     const camera = scene.activeCamera;
     if (!camera) return;
     const [eye, from] = [holder.getAbsolutePosition(), camera.globalPosition];
     const height = (from.y - eye.y) / (Vector3.Distance(from, eye) || 1);
-    const above = Math.min(1, Math.max(0, (height - 0.3) / 0.3));
+    const above = Math.min(1, Math.max(0, (height - 0.2) / 0.2));
     for (const glow of glows) glow.strength((casting ? 2 : 1.6) * (0.22 + 0.78 * above));
   });
   return {
