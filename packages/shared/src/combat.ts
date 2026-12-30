@@ -45,7 +45,10 @@ export const CONTROL_RESPITE = 15;
 // from where it was changed, and gets back this share of its life each second. back: seconds it takes to go back to its
 // caster, sent back by the Dawn Blade's umbrellas (decided on 2026-12-30).
 export const TOAD = { speed: 0.4, stray: 3, regen: 0.05, back: 0.25 };
-// Mirror Image: a second press this soon (s) after the first is a double tap, not a wish to go back.
+// The Necromancer's golem: no enemy walks closer to its middle than its radius and their own (m); it stops this far from its
+// target (m), so that whoever it corners always has a way out along the walls.
+export const GOLEM = { radius: 0.8, stop: 2 };
+// Mirror Image, Dynamite, Golem: a second press this soon (s) after the first is a double tap, not a wish to use it again.
 export const MIRROR_DOUBLE_TAP = 0.4;
 
 // Gardien

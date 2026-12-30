@@ -19,6 +19,7 @@ import { IdolModel, preloadIdol } from "./idolModel";
 import { SailsOut } from "./marksmanGear";
 import { MirrorModel, preloadMirror } from "./mirrorModel";
 import { HOOK_FILE, type HookModel } from "./moonHook";
+import { preloadWorks } from "./worksFx";
 import type { SpellLight } from "./spellLights";
 import type { PredictedBody } from "./prediction";
 import { REDUCED_MOTION } from "./WorldOverlay";
@@ -105,7 +106,7 @@ const HOVER_OUTLINE_WIDTH = 0.03;
 const THROWN: ReadonlySet<string> = new Set(["knockback", "toss"]);
 
 // What cuts its golf swing short.
-const SWING_STOPPERS = ["stun", "mez", "pacified", "disarmed", "entranced", "toad"] as const;
+const SWING_STOPPERS = ["stun", "mez", "pacified", "disarmed", "entranced", "toad", "feared"] as const;
 // What cuts a shot short, over the run.
 const SHOT_STOPPERS = ["stun", "mez", "toad"] as const;
 
@@ -644,7 +645,7 @@ export class PlayerVisual {
     this.mirror = null;
     // An image wears the character of the Arcanist who left it.
     const image = this.isImage;
-    if (isSummon(this.modelClass) && !image) {
+    if (isSummon(this.modelClass) && !image && this.modelClass !== "golem") {
       if (!this.bolts) return;
       if (this.modelClass === "idol") this.idol = new IdolModel(this.scene, this.root, this.bolts, this.assets, camp);
       else if (this.modelClass === "mirror") this.mirror = new MirrorModel(this.scene, this.root, this.bolts, this.assets);
@@ -663,6 +664,7 @@ export class PlayerVisual {
     if (this.modelClass === "tireur" && camp === 0) preloadMirror(this.assets);
     if (this.modelClass === "tireur" && camp === 1) void this.assets.prop(HOOK_FILE).then((hook) => (this.hook = hook));
     if (this.modelClass === "arcaniste") preloadCreature(this.assets, camp);
+    preloadWorks(this.assets, this.modelClass);
     const token = ++this.loadToken;
     void this.assets.create(shown, this.root, classClips(shown), gameCharacter(shown, camp)).then((model) => {
       if (!model) return;

@@ -12,14 +12,22 @@ import type { Position } from "./movement";
 
 export const SKIRMISH_TEAM_SIZE = 3;
 
+// Classes whose rules are written but that nobody can pick yet, for want of a model, pictures and voices: neither the lobby
+// nor the bots propose them. Take a class out of this list to release it. On the development servers (UNRELEASED=1: see the
+// server's package.json and the client's vite.config.ts), they can be picked to try them.
+declare const process: { env: Record<string, string | undefined> };
+export const UNRELEASED_CLASSES: readonly ClassId[] = process.env.UNRELEASED === "1" ? [] : ["batisseur", "necromancien"];
+
 // Classes one can play for now, in the order of the lobby.
-export const SKIRMISH_CLASSES: ClassId[] = ["gardien", "pretre", "arcaniste", "lame", "tireur"];
+export const SKIRMISH_CLASSES: ClassId[] = (["gardien", "pretre", "arcaniste", "lame", "tireur", "batisseur", "necromancien"] as ClassId[]).filter((id) => !UNRELEASED_CLASSES.includes(id));
 
 // Abilities of a class that differ from one camp to the other (0: Dawn, 1: Dusk). A class listed here is only played
 // in the camps that have a bar.
 export const CAMP_ABILITIES: Partial<Record<ClassId, Partial<Record<number, string[]>>>> = {
   lame: { 0: ["thrust", "parasol", "sunstroke", "soar"], 1: ["lacerate", "bite", "batSwarm", "bloodMoon"] },
   tireur: { 0: ["glassBead", "standingMirror", "passage", "highNoon"], 1: ["buckshot", "contract", "grapple", "smokeBomb"] },
+  batisseur: { 0: ["pillar", "topple", "thrownPickaxe", "dynamite"] },
+  necromancien: { 1: ["net", "golem", "blight", "dread"] },
 };
 
 // What a character has of its own next to its class: the Nightrunner, sturdier than the Mirage, shoots less far.

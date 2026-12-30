@@ -49,6 +49,11 @@ export const EFFECT_ABILITIES: Partial<Record<EffectKind, string>> = {
   gangrene: "gangrene",
   openWound: "openWound",
   armorBroken: "armorBreak",
+  // (Until the Builder and the Necromancer have icons of their own.)
+  weaponAway: "riposte",
+  blighted: "gangrene",
+  feared: "backlight",
+  immuneFeared: "backlight",
 };
 
 // Effets à icône propre (et couleur), sans compétence unique.

@@ -41,7 +41,7 @@ import { levelFeet } from "./levelFeet";
 import { LOOK_UPS, lookUp } from "./lookUp";
 import { getClass } from "@arena/shared";
 import { CAST_LOOP, playedAnimations, relaxedAnimations } from "./CharacterAnimator";
-import { GUNS, SLING, SWAYING, mountGuns, mountSling, mountSway, type Guns, type Sails, type Sling } from "./marksmanGear";
+import { GUNS, PICKAXE, SLING, SWAYING, mountGuns, mountPickaxe, mountSling, mountSway, type Guns, type Sails, type Sling } from "./marksmanGear";
 import { MODEL_SHOTS, SHOT_CLIP, shotClips } from "./shotGesture";
 import { shootsBolts } from "./spellFx";
 import { gameCharacter, gameCharacterFilesByClass } from "./gameAppearances";
@@ -508,6 +508,22 @@ export const CLASS_ANIMATIONS: Record<string, CharacterAnimationSet> = {
     attacks: CASTER_ATTACKS,
     abilities: { glassBead: "", standingMirror: "", passage: "", highNoon: "", buckshot: "", contract: "", grapple: "", smokeBomb: "", default: CAST_RELEASE },
   },
+  // (His pickaxe in both hands but for his gestures: see mountPickaxe.)
+  batisseur: {
+    idle: "Idle_Loop",
+    attacks: ["Sword_Regular_B"],
+    abilities: { pillar: "Sword_GroundPound", topple: "Sword_Heavy_C", thrownPickaxe: "OverhandThrow", dynamite: "OverhandThrow", default: "Yes" },
+  },
+  necromancien: {
+    idle: "Idle_Loop",
+    attacks: CASTER_ATTACKS,
+    abilities: { net: "Mixamo_Cast_1H", golem: "Mixamo_Cast_1H", blight: "Mixamo_Cast_1H", default: CAST_RELEASE },
+    castGestures: { dread: { animation: "Mixamo_2H_Magic_Attack_04", release: 1.3 } },
+  },
+  // The dead she raises.
+  golem: { idle: "Idle_Loop", attacks: ["Sword_Heavy_C"], abilities: { golemBlow: "Sword_Heavy_C", default: "Sword_Heavy_C" } },
+  retiaire: { idle: "Idle_Loop", attacks: ["Sword_Regular_B"], abilities: { default: "Sword_Regular_B" } },
+  mirmillon: { idle: "Idle_Shield_Loop", attacks: ["Sword_Regular_B"], abilities: { default: "Sword_Regular_B" } },
 };
 
 // Noms de toutes les animations attribuées aux classes (attente, coups, compétences, incantations), et de celles
@@ -1048,7 +1064,9 @@ export class CharacterAssets {
     const sling = slingNode ? mountSling(this.scene, slingNode, parent) : null;
     const [gunLeft, gunRight] = [itemAt(`${GUNS.l}@left`), itemAt(`${GUNS.r}@right`)];
     const guns = gunLeft || gunRight ? mountGuns(this.scene, { l: gunLeft, r: gunRight }, parent, nodes.get("pelvis") ?? null, bones) : null;
-    for (const gear of [sling, guns]) if (gear) lights.push(gear);
+    const pickNode = itemAt(`${PICKAXE}@right`);
+    const pickaxe = pickNode ? mountPickaxe(this.scene, pickNode, parent, bones) : null;
+    for (const gear of [sling, guns, pickaxe]) if (gear) lights.push(gear);
     let sails: Sails | null = null;
     for (const { key, node } of attachments) {
       if (!SWAYING.has(key.replace(/@[^@]*$/, ""))) continue;
@@ -1192,7 +1210,7 @@ export class CharacterAssets {
     const removeTwist = twistWrists(this.scene, bones, validWristTwist(appearance.wristRight) ?? 0, validWristTwist(appearance.wristLeft) ?? 0);
     if (removeTwist) cleanup.push(removeTwist);
 
-    for (const gear of [paired, sling, guns]) gear?.follow(animations, editSources);
+    for (const gear of [paired, sling, guns, pickaxe]) gear?.follow(animations, editSources);
     this.shadows?.cast(meshes.filter((mesh) => !NO_SHADOW_PIECES.test(mesh.name)));
     outline(meshes);
     // They stand out in the dark.

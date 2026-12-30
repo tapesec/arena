@@ -23,7 +23,7 @@ export type AbilityEffect =
   | { type: "damage"; amount: number; edgeAmount?: number; fade?: { from: number; amount: number } }
   // Dégâts sur la durée (dot) : amount au total, en tics d'une seconde pendant duration. effect : l'état posé
   // (Brûlure par défaut, Poison de la Lame empoisonnée). Relancé, il repart de zéro.
-  | { type: "dot"; amount: number; duration: number; effect?: "burning" | "poisoned" }
+  | { type: "dot"; amount: number; duration: number; effect?: "burning" | "poisoned" | "blighted" }
   // --- The Dusk Blade's kit for the 3v3 format (2026-12-24): she makes her prey bleed, then drinks ---
   // One bleed of the caster on the target: amount damage over duration seconds, one tick a second. They stack up to
   // stacks times, and each new one starts the duration of all of them again. Not a melee hit: no guard stops its ticks.
@@ -73,6 +73,26 @@ export type AbilityEffect =
   | { type: "contract"; duration: number; share: number }
   // A cloud of smoke where the caster stands: nobody aims at an enemy through it, of either team (see smoke.ts).
   | { type: "smoke"; radius: number; duration: number }
+  // --- The Builder's kit (Dawn, 2026-12-30): he builds, then he brings it all down ---
+  // Raises a square stone pillar, width meters wide, where he aims, for duration seconds, count standing at once at most
+  // (one more brings the oldest down): nobody walks through it nor sees through it.
+  | { type: "pillar"; reach: WallReach; width: number; duration: number; count: number }
+  // One of his pillars within reach meters falls the way he aims, over length meters, delay seconds later (its shadow
+  // shows where meanwhile): damage and a stun to the enemies under it. It then lies there for lies seconds: nobody walks
+  // through it, everyone sees over it.
+  | { type: "topple"; reach: number; length: number; delay: number; damage: number; stun: number; lies: number }
+  // Lays a stick of dynamite where he aims, for duration seconds; used again, the ability sets it off: amount damage within
+  // radius meters, and the pillars this close fall away from it (see topple).
+  | { type: "dynamite"; reach: WallReach; radius: number; amount: number; duration: number }
+  // --- The Necromancer's kit (Dusk, 2026-12-30): she closes the ways out, then she lets it rot ---
+  // Two skeletons walk straight on, towards where the target stands, a net width meters wide stretched between them, at speed m/s for
+  // duration seconds: it pushes the enemies ahead of it. It falls against a wall, a rift or a pillar.
+  | { type: "net"; width: number; speed: number; duration: number }
+  // The Necromancer's golem (a unit, see combat/Summons.ts), one at a time, until it dies: used again, the ability sends it after another
+  // target.
+  | { type: "golem" }
+  // The target runs away from the caster, out of its player's hands; damage does not end it.
+  | { type: "fear"; duration: number }
   | { type: "heal"; amount: number }
   // Soin réparti entre les personnes touchées au prorata des points de vie qui leur manquent (le surplus est perdu).
   | { type: "splitHeal"; amount: number }
@@ -209,6 +229,9 @@ export interface AbilityDef {
   // Reactive technique: only usable within REACTIVE_WINDOW seconds of a block by the caster (its own shield, or its
   // guard cone).
   reactive?: "block";
+  // Its cooldown only starts when what it brought is over (the Golem dead, the Dynamite blown): used again until then, it
+  // commands it, at once, without the global cooldown.
+  lasting?: boolean;
   // Seconds between the use of the ability and its effects (a thrown weapon leaves at the end of the gesture): the
   // cost and the cooldown are taken at once. Kept equal to the length of its gesture (see visualTuning.test.ts).
   release?: number;
@@ -232,6 +255,10 @@ export interface AbilityDef {
   preyCooldown?: number;
   // Only with a mirror standing at least (the Mirage).
   needsMirror?: boolean;
+  // Only with one of his own pillars standing beside him (the Builder's Topple).
+  needsPillar?: boolean;
+  // The weapon itself is thrown: out of its owner's hands until it is back.
+  throwsWeapon?: boolean;
   // Only with a Glint at least (Sunstroke, Daybreak).
   needsGlint?: boolean;
   // Needs the weapon in hand: refused while disarmed (melee techniques are too).
@@ -1394,6 +1421,133 @@ const list: AbilityDef[] = [
     target: "self",
     effects: [{ type: "smoke", radius: 5, duration: 4 }],
   },
+  // --- The Builder (Dawn, 2026-12-30, provisional values) ---
+  {
+    id: "pillar",
+    name: "Pilier",
+    description:
+      "Dresse un pilier de 2 m de large où vous visez, à 10 m au plus, pendant 12 s. Il arrête le passage et la vue, pour tout le monde. Deux à la fois. S'il cache sa cible à un ennemi qui incante, le sort échoue et Abattre est rechargé.",
+    castTime: 0,
+    nature: "physical",
+    range: 0,
+    cooldown: 6,
+    target: "self",
+    aimed: true,
+    effects: [{ type: "pillar", reach: { min: 2, max: 10, usual: 4 }, width: 2, duration: 12, count: 2 }],
+  },
+  {
+    id: "topple",
+    name: "Abattre",
+    description:
+      "Un de vos piliers, à 3 m au plus, tombe sur 6 m du côté où vous visez : 1 s d'ombre au sol, puis 100 dégâts et stun 3 s. Il reste couché 5 s : il arrête le passage, plus la vue.",
+    castTime: 0,
+    nature: "physical",
+    range: 0,
+    cooldown: 12,
+    target: "self",
+    weapon: true,
+    aimed: true,
+    needsPillar: true,
+    effects: [{ type: "topple", reach: 3, length: 6, delay: 1, damage: 100, stun: STUN_DURATION, lies: 5 }],
+  },
+  {
+    id: "thrownPickaxe",
+    name: "Pioche lancée",
+    description: "120 dégâts et ralentissement de 40 % pendant 3 s, à 15 m. Vous ne frappez plus tant que la pioche n'est pas revenue.",
+    castTime: 0,
+    bolt: { release: AUTO_SHOT_RELEASE },
+    nature: "physical",
+    range: 15,
+    cooldown: 8,
+    target: "enemy",
+    weapon: true,
+    throwsWeapon: true,
+    effects: [
+      { type: "damage", amount: 120 },
+      { type: "snare", slow: SNARE_SLOW, duration: 3 },
+    ],
+  },
+  {
+    id: "dynamite",
+    ultimate: true,
+    name: "Dynamite",
+    description:
+      "Pose une dynamite où vous visez, à 8 m au plus ; elle tient 15 s. Rappuyer la fait exploser : 250 dégâts à 4 m, et les piliers proches tombent à l'opposé. La recharge part à l'explosion.",
+    castTime: 0,
+    nature: "physical",
+    range: 0,
+    cooldown: 12,
+    lasting: true,
+    target: "self",
+    aimed: true,
+    effects: [{ type: "dynamite", reach: { min: 0, max: 8, usual: 4 }, radius: 4, amount: 250, duration: 15 }],
+  },
+  // --- The Necromancer (Dusk, 2026-12-30, provisional values) ---
+  {
+    id: "net",
+    name: "Filet",
+    description:
+      "Deux squelettes marchent vers la cible, un filet de 8 m tendu entre eux, pendant 4 s : il pousse les ennemis devant lui. Un mur, une Faille, un Mur de glace ou un pilier l'arrête ; on le contourne, ou on passe par-dessus.",
+    castTime: 0,
+    nature: "magic",
+    range: 25,
+    cooldown: 12,
+    target: "enemy",
+    effects: [{ type: "net", width: 8, speed: 5, duration: 4 }],
+  },
+  {
+    id: "golem",
+    ultimate: true,
+    name: "Golem",
+    description:
+      "Relève un golem de 450 points de vie qui fonce sur la cible, barre la route aux ennemis et frappe : 30 dégâts et ralentissement bref. Un seul à la fois, jusqu'à sa mort. Rappuyer l'envoie sur une autre cible. La recharge part à sa mort.",
+    castTime: 0,
+    nature: "magic",
+    range: 25,
+    cooldown: 15,
+    lasting: true,
+    target: "enemy",
+    effects: [{ type: "golem" }],
+  },
+  {
+    id: "blight",
+    name: "Flétrissure",
+    description: "240 dégâts en 8 s, à 25 m. Relancée sur la même cible, elle repart de zéro.",
+    castTime: 0,
+    nature: "magic",
+    range: 25,
+    cooldown: 2,
+    target: "enemy",
+    effects: [{ type: "dot", amount: 240, duration: 8, effect: "blighted" }],
+  },
+  {
+    id: "dread",
+    name: "Effroi",
+    description: "La cible fuit pendant 3 s sans pouvoir agir ; les dégâts ne l'arrêtent pas. Si l'Effroi coupe une incantation, sa recharge tombe à 10 s.",
+    castTime: 1.5,
+    nature: "magic",
+    range: 20,
+    cooldown: 15,
+    target: "enemy",
+    timely: { against: "cast", cooldown: 10 / 15 },
+    effects: [{ type: "fear", duration: 3 }],
+  },
+  // What the golem strikes with: a blow, that a guard or an umbrella stops with its slow.
+  {
+    id: "golemBlow",
+    name: "Coup du golem",
+    description: "L'attaque du golem : 30 dégâts et ralentissement de 40 % pendant 1,5 s, au contact.",
+    castTime: 0,
+    nature: "physical",
+    range: MELEE_RANGE,
+    cooldown: 2,
+    target: "enemy",
+    meleeStrike: true,
+    effects: [
+      { type: "damage", amount: 30 },
+      { type: "snare", slow: SNARE_SLOW, duration: 1.5 },
+    ],
+  },
   {
     id: "elementalBolt",
     name: "Boule de feu d'élémentaire",
@@ -1682,6 +1836,32 @@ type PlaceMirror = Extract<AbilityEffect, { type: "placeMirror" }>;
 
 export function placeMirrorOf(ability: AbilityDef | undefined): PlaceMirror | undefined {
   return ability?.effects.find((effect): effect is PlaceMirror => effect.type === "placeMirror");
+}
+
+type Pillar = Extract<AbilityEffect, { type: "pillar" }>;
+type Topple = Extract<AbilityEffect, { type: "topple" }>;
+type Dynamite = Extract<AbilityEffect, { type: "dynamite" }>;
+type Net = Extract<AbilityEffect, { type: "net" }>;
+
+export function pillarOf(ability: AbilityDef | undefined): Pillar | undefined {
+  return ability?.effects.find((effect): effect is Pillar => effect.type === "pillar");
+}
+
+export function toppleOf(ability: AbilityDef | undefined): Topple | undefined {
+  return ability?.effects.find((effect): effect is Topple => effect.type === "topple");
+}
+
+export function dynamiteOf(ability: AbilityDef | undefined): Dynamite | undefined {
+  return ability?.effects.find((effect): effect is Dynamite => effect.type === "dynamite");
+}
+
+export function netOf(ability: AbilityDef | undefined): Net | undefined {
+  return ability?.effects.find((effect): effect is Net => effect.type === "net");
+}
+
+// How far an aimed ability sets down what it brings, if it is aimed at a point (a wall, a mirror, a pillar, a dynamite).
+export function aimReachOf(ability: AbilityDef | undefined): WallReach | undefined {
+  return (iceWallOf(ability) ?? placeMirrorOf(ability) ?? pillarOf(ability) ?? dynamiteOf(ability))?.reach;
 }
 
 // Uses of an ability with charges at this moment. readyAt: when one is there to use, which may be past while the others

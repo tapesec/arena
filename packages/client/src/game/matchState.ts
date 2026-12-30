@@ -27,12 +27,14 @@ export interface MatchStateView {
   humans1?: number;
   // Écran de chargement : progression de chaque joueur de la partie.
   loading?: Map<string, { name: string; team: number; isBot: boolean; progress: number }>;
-  // Ice walls standing (the Arcanist's Ice Wall), by number.
+  // Ice walls, rifts, pillars and nets (see WallKind), by number.
   iceWalls?: Map<string, IceWallView>;
   // Umbrellas planted (the Dawn Blade's), by number.
   shelters?: Map<string, ShelterShown>;
   // The Nightrunners' smoke.
   smokes?: Map<string, SmokeShown>;
+  // The Builders' sticks of dynamite.
+  dynamites?: Map<string, { x: number; z: number; duration: number; team: number; owner: string }>;
   // Private room (party "": public match), see server/src/state.ts.
   party?: string;
   partyMembers?: Map<string, { name: string; team: number; session: string; ready: boolean; leader: boolean; place: PartyPlace; asks: string; refusedBy: string }>;
@@ -50,7 +52,7 @@ export interface MatchStateView {
   watchers?: Map<string, { name: string; place: number }>;
 }
 
-interface IceWallView {
+export interface IceWallView {
   x1: number;
   z1: number;
   x2: number;
@@ -59,4 +61,7 @@ interface IceWallView {
   duration: number;
   kind: string;
   team: number;
+  owner?: string;
+  falling?: boolean;
+  pillar?: number;
 }

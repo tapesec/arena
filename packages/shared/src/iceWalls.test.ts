@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { holdBehindWalls, readAim, wallBlocks, type WallLine } from "./iceWalls";
+import { GOLEM } from "./combat";
+import { PLAYER_RADIUS } from "./constants";
+import { holdBehindWalls, readAim, stopAtBodies, wallBlocks, type WallLine } from "./iceWalls";
 
 // A wall along x from 0 to 10, 0.8 m thick, at z = 0.
 const WALL: WallLine = { x1: 0, z1: 0, x2: 10, z2: 0, half: 0.4 };
@@ -37,5 +39,20 @@ describe("readAim", () => {
     assert.equal(readAim({ aim: Infinity, at: { x: 0, z: 0 } }), null);
     assert.deepEqual(readAim({ aim: 1, at: { x: NaN, z: 0 } }), { angle: 1, at: null });
     assert.deepEqual(readAim({ aim: 1, at: { x: 2, z: 3, y: 9 } }), { angle: 1, at: { x: 2, z: 3 } });
+  });
+});
+
+describe("a Charge and the golems", () => {
+  it("stops before the one in its way, even when a step would jump over it", () => {
+    const golem = { x: 0, z: 1.5 };
+    for (const x of [0, 0.5, 1]) {
+      const end = stopAtBodies({ x, z: -0.2 }, { x, z: 3 }, [golem]);
+      assert.ok(end.z < golem.z && Math.hypot(end.x - golem.x, end.z - golem.z) > GOLEM.radius + PLAYER_RADIUS - 1e-6, `from ${x}: ${end.z}`);
+    }
+  });
+
+  it("goes past those beside it or behind it", () => {
+    const to = { x: 0, z: 2 };
+    assert.equal(stopAtBodies({ x: 0, z: 0 }, to, [{ x: 3, z: 1 }, { x: 0, z: -1 }]), to);
   });
 });

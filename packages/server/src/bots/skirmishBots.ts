@@ -5,9 +5,9 @@
 // rather than save (offense). Each note exists only if the ability behind it is on the bot's bar: a Guardian without
 // Protective Leap cannot save an ally from afar and leans to the attack, a Priest without Light Step stands further
 // back. Levels (see SkirmishBotLevel): the opponents play at the skill of the players they face (skirmishBotLevel).
-import { ARENA, GLINTS_MAX, MELEE_RANGE, PLAYER_RADIUS, PUNISH_WINDOW, REACTIVE_WINDOW, boltTime, boomerangOf, chargeRun, distance, distanceToStretch, drinkBleedsOf, getAbility, guardZoneOf, hasLineOfSight, healGlintsOf, iceWallLine, riftLine, riftOf, idolOf, iceWallOf, placeMirrorOf, spendGlintsOf, shelterOf, skirmishCatalogue, spellRange, wallBlocks, type Position } from "@arena/shared";
+import { ARENA, GLINTS_MAX, MELEE_RANGE, PLAYER_RADIUS, PUNISH_WINDOW, REACTIVE_WINDOW, boltTime, boomerangOf, chargeRun, dynamiteOf, facingTowards, distance, distanceToStretch, drinkBleedsOf, getAbility, guardZoneOf, healGlintsOf, iceWallLine, pillarOf, riftLine, riftOf, idolOf, iceWallOf, placeMirrorOf, spendGlintsOf, shelterOf, skirmishCatalogue, spellRange, toppleOf, wallBlocks, type Position } from "@arena/shared";
 import { CHARGE_STOP_DISTANCE, type CombatSystem } from "../CombatSystem";
-import { isImage, isMirror, type PlayerRuntime } from "../PlayerRuntime";
+import { isGolem, isImage, isMirror, type PlayerRuntime } from "../PlayerRuntime";
 import { idolSpot } from "../combat/Summons";
 import { BotBrain, HUMAN_ERRORS, WRONG_TARGET_MAX, isMelee } from "./BotBrain";
 import { bleedOf, contractOf } from "../combat/targeting";
@@ -179,6 +179,8 @@ const IMAGE_CLEAR = 5;
 // An enemy image is only worth a blow to whoever has it this close (m).
 const IMAGE_WORTH = MELEE_RANGE + 1;
 const MIRROR_WORTH = 5;
+// A golem takes many blows: only worth them once it has this little life left (points).
+const GOLEM_WORTH = 160;
 const TOAD_REACH = (getAbility("toad")?.range ?? 25) - 1;
 
 // Seconds before the spell this enemy casts falls on its target (its flight included).
@@ -253,6 +255,8 @@ export function createSkirmishBrain(player: PlayerRuntime, combat: CombatSystem,
   if (player.classDef.id === "lame" && player.classDef.abilities.some((id) => dawn.includes(id))) return new SkirmishDawnLame(player, combat, pathfinder);
   if (player.classDef.id === "lame") return new SkirmishLame(player, combat, pathfinder);
   if (player.classDef.id === "tireur") return player.classDef.abilities.includes("glassBead") ? new SkirmishMirage(player, combat, pathfinder) : new SkirmishNightrunner(player, combat, pathfinder);
+  if (player.classDef.id === "batisseur") return new SkirmishBatisseur(player, combat, pathfinder);
+  if (player.classDef.id === "necromancien") return new SkirmishNecromancien(player, combat, pathfinder);
   return new SkirmishGardien(player, combat, pathfinder);
 }
 
@@ -414,6 +418,7 @@ export abstract class SkirmishBot extends BotBrain {
       if (isImage(e)) return this.distanceTo(e) <= IMAGE_WORTH;
       // (A mirror breaks at one blow, but takes one: only worth it for who is right there.)
       if (isMirror(e)) return this.distanceTo(e) <= MIRROR_WORTH;
+      if (isGolem(e) && e.state.hp > GOLEM_WORTH) return false;
       const chased = this.player_(e.targetId);
       return this.distanceTo(e) <= ELEMENTAL_WALK || (!!chased && chased.state.team === this.self.state.team);
     });
@@ -425,7 +430,7 @@ export abstract class SkirmishBot extends BotBrain {
 
   // Nothing between them, neither obstacle nor smoke.
   protected sees(enemy: PlayerRuntime): boolean {
-    return hasLineOfSight(this.self.state, enemy.state) && !this.combat.hidden(this.self, enemy);
+    return this.combat.sees(this.self.state, enemy.state) && !this.combat.hidden(this.self, enemy);
   }
 
   // A caster shoots it down with its auto-attack (a bolt kills it): the target changes, the bolt goes at the next
@@ -565,7 +570,7 @@ class SkirmishGardien extends SkirmishBot {
     let best: { angle: number; cut: number } | undefined;
     for (let i = 0; i < RIFT_ANGLES; i++) {
       const angle = (i / RIFT_ANGLES) * Math.PI * 2;
-      const line = riftLine(this.self.state, angle, RIFT, (at) => hasLineOfSight(this.self.state, at));
+      const line = riftLine(this.self.state, angle, RIFT, (at) => this.combat.sees(this.self.state, at));
       const cut = ways.filter(({ from, to }) => {
         if (!wallBlocks(from, to, line, PLAYER_RADIUS)) return false;
         // (Cut near an end, it is walked round in two steps.)
@@ -580,7 +585,7 @@ class SkirmishGardien extends SkirmishBot {
   // The enemies its idol would catch now.
   private idolCatch(): PlayerRuntime[] {
     const spot = idolSpot(this.self.state);
-    return this.foes().filter((e) => distance(spot, e.state) <= IDOL_REACH && !e.incapacitated && !e.has("immuneEntranced") && hasLineOfSight(spot, e.state));
+    return this.foes().filter((e) => distance(spot, e.state) <= IDOL_REACH && !e.incapacitated && !e.has("immuneEntranced") && this.combat.sees(spot, e.state));
   }
 
   // Charge is on the bar and ready, the enemy within its reach (not too close), and not out of reach of melee
@@ -765,7 +770,7 @@ class SkirmishPretre extends SkirmishBot {
       this.moveTo(ally.state, Math.min(HEAL_APPROACH, reach - 2));
       return true;
     }
-    if (ally !== self && !hasLineOfSight(self.state, ally.state)) {
+    if (ally !== self && !this.combat.sees(self.state, ally.state)) {
       this.moveTo(ally.state, 1);
       return true;
     }
@@ -904,7 +909,7 @@ class SkirmishArcaniste extends SkirmishBot {
     for (const enemy of enemies) {
       if (enemy === target || enemy.owner || harried.has(enemy.id) || enemy.incapacitated) continue;
       if (["immuneMez", "magicImmune", "bleeding", "burning", "poisoned", "bubble", "divineShield"].some((kind) => enemy.effects.some((e) => e.kind === kind))) continue;
-      if (this.distanceTo(enemy) > TOAD_REACH || !hasLineOfSight(this.self.state, enemy.state)) continue;
+      if (this.distanceTo(enemy) > TOAD_REACH || !this.combat.sees(this.self.state, enemy.state)) continue;
       const worn = enemy.controls.mez && enemy.controls.mez.until > this.combat.now ? 10 * enemy.controls.mez.count : 0;
       const heals = enemy.classDef.abilities.some((id) => getAbility(id)?.effects.some((e) => e.type === "heal"));
       const score = 80 + (heals ? 6 : 0) + (attackers.includes(enemy) ? 10 : 0) - worn;
@@ -1020,7 +1025,7 @@ class SkirmishLame extends SkirmishBot {
     const stray = this.strayed();
     const gap = target ? this.distanceTo(target) : Infinity;
     const bleeds = target ? (bleedOf(self, target)?.value ?? 0) : 0;
-    const seen = !!target && hasLineOfSight(self.state, target.state);
+    const seen = !!target && this.combat.sees(self.state, target.state);
     const pact = this.has("bloodPact") && this.isReady("bloodPact") && seen && gap <= PACT.reach && bleeds < PACT.bleeds && self.state.hp > PACT.life;
     const stalk = this.has("stalk") && this.isReady("stalk") && seen && bleeds > 0 && gap >= STALK_REACH.min && gap <= STALK_REACH.max && !self.has("root");
     const calls = this.has("bloodCall") && this.isReady("bloodCall");
@@ -1072,7 +1077,7 @@ class SkirmishLame extends SkirmishBot {
       const { castAbility, castDuration, castElapsed, castSeq } = e.state;
       const away = this.distanceTo(e);
       // (The blood takes a moment to reach it; right at hand, it would not move.)
-      return !!castAbility && castDuration - castElapsed > 0.35 && away > MELEE_RANGE && away <= CALL_REACH.max && !!bleedOf(this.self, e) && hasLineOfSight(this.self.state, e.state) && this.seizes("bloodCall", e, castSeq);
+      return !!castAbility && castDuration - castElapsed > 0.35 && away > MELEE_RANGE && away <= CALL_REACH.max && !!bleedOf(this.self, e) && this.combat.sees(this.self.state, e.state) && this.seizes("bloodCall", e, castSeq);
     });
   }
 
@@ -1142,7 +1147,7 @@ class SkirmishDawnLame extends SkirmishLame {
     const parasol = this.has("parasol") && this.isReady("parasol");
     const struck = this.has("sunstroke") && this.isReady("sunstroke") && glints > 0 ? this.sunstruck(enemies, target) : undefined;
     const soar = this.has("soar") && this.isReady("soar");
-    const reach = (p: PlayerRuntime) => this.distanceTo(p) >= SOAR_REACH.min && this.distanceTo(p) <= SOAR_REACH.max && hasLineOfSight(self.state, p.state);
+    const reach = (p: PlayerRuntime) => this.distanceTo(p) >= SOAR_REACH.min && this.distanceTo(p) <= SOAR_REACH.max && this.combat.sees(self.state, p.state);
     const losing = life < SWARM_FLEE_HP && now - self.lastMeleeHitAt < STRUCK_FOR;
     // Whoever is furthest from the enemies, to land beside.
     const refuge = soar && losing ? this.otherAllies().filter(reach).sort((a, b) => this.clear(b, enemies) - this.clear(a, enemies))[0] : undefined;
@@ -1151,7 +1156,7 @@ class SkirmishDawnLame extends SkirmishLame {
     const armed = !self.has("disarmed");
     const line = armed && this.has("thrownParasol") && this.isReady("thrownParasol") ? this.throwLine(enemies) : undefined;
     const flash = this.has("backlight") && this.isReady("backlight");
-    const dazzles = (e: PlayerRuntime) => this.distanceTo(e) <= BACKLIGHT_REACH && !e.has("pacified") && !e.has("immunePacified") && hasLineOfSight(self.state, e.state);
+    const dazzles = (e: PlayerRuntime) => this.distanceTo(e) <= BACKLIGHT_REACH && !e.has("pacified") && !e.has("immunePacified") && this.combat.sees(self.state, e.state);
     const casters = flash ? enemies.filter((e) => this.stoppable(e) && dazzles(e)) : [];
     // (A spell meant for her: her umbrellas, if ready, send it back and win a Glint.)
     const parries = (e: PlayerRuntime) => parasol && e.state.castTarget === self.id;
@@ -1222,7 +1227,7 @@ class SkirmishDawnLame extends SkirmishLame {
   // through a toad (any blow would free it) nor a swarm of bats (it would make her bleed).
   private throwLine(enemies: PlayerRuntime[]): { angle: number; worth: number } | undefined {
     const from = this.self.state;
-    const near = enemies.filter((e) => this.distanceTo(e) <= THROW_REACH && hasLineOfSight(from, e.state));
+    const near = enemies.filter((e) => this.distanceTo(e) <= THROW_REACH && this.combat.sees(from, e.state));
     const spared = [...this.world.players.values()].filter((p) => p.alive && p.state.team !== from.team && (p.has("toad") || p.has("batSwarm")));
     let best: { angle: number; worth: number } | undefined;
     for (const aimed of near) {
@@ -1349,7 +1354,7 @@ class SkirmishMirage extends SkirmishBot {
     const escapes = threats.length > 0 && !!refuge && !self.immobilized && this.has("passage") && this.isReady("passage");
     const canNoon = this.has("highNoon") && this.isReady("highNoon");
     // How many mirrors would burst on each enemy.
-    const bursts = canNoon ? enemies.map((e) => ({ e, count: mirrors.filter((m) => distance(m.state, e.state) <= NOON.radius && hasLineOfSight(m.state, e.state)).length })) : [];
+    const bursts = canNoon ? enemies.map((e) => ({ e, count: mirrors.filter((m) => distance(m.state, e.state) <= NOON.radius && this.combat.sees(m.state, e.state)).length })) : [];
     const struck = bursts.reduce((sum, { count }) => sum + count, 0);
     const kills = bursts.some(({ e, count }) => count > 0 && e.state.hp <= NOON.amount * count);
     // (Never before a kill, an escape or the way back inside: it would start the global cooldown.)
@@ -1392,8 +1397,8 @@ class SkirmishMirage extends SkirmishBot {
     if (gap > PLACE.reach.max + MIRROR_SHOT) return undefined;
     let best: { at: Position; score: number } | undefined;
     const consider = (at: Position, noon: number) => {
-      if (!this.inZone(at) || !hasLineOfSight(this.self.state, at)) return;
-      const shoots = distance(at, target.state) <= MIRROR_SHOT - 1 && hasLineOfSight(at, target.state);
+      if (!this.inZone(at) || !this.combat.sees(this.self.state, at)) return;
+      const shoots = distance(at, target.state) <= MIRROR_SHOT - 1 && this.combat.sees(at, target.state);
       const clear = Math.min(14, ...melee.map((e) => distance(e.state, at)));
       const score = 40 + (shoots ? 24 : 0) + noon + (clear >= MIRROR_CLEAR ? clear : 0);
       if (score > 60 && (!best || score > best.score)) best = { at, score };
@@ -1479,7 +1484,148 @@ class SkirmishNightrunner extends SkirmishBot {
   private close(target: PlayerRuntime): boolean {
     if (this.self.immobilized) return false;
     this.combat.setTarget(this.self.id, target.id);
-    this.moveTo(target.state, hasLineOfSight(this.self.state, target.state) ? POINT_BLANK - 0.4 : 1);
+    this.moveTo(target.state, this.combat.sees(this.self.state, target.state) ? POINT_BLANK - 0.4 : 1);
     return true;
+  }
+}
+
+// --- Builder (Dawn, 2026-12-30): a melee fighter who raises a pillar beside his target and brings it down on it; the pickaxe for
+// who runs, the dynamite for who stays. A pillar also hides an ally from a spell about to go off. First notes, to be
+// tuned once he is played. ---
+
+const PILLAR = pillarOf(getAbility("pillar"))!;
+const FALL = toppleOf(getAbility("topple"))!;
+const DYNAMITE = dynamiteOf(getAbility("dynamite"))!;
+const PICKAXE_REACH = getAbility("thrownPickaxe")?.range ?? 15;
+// The pillar he means to topple rises this far from him, towards the target, or behind him when they are toe to toe (m); it
+// reaches who stands between these distances.
+const PILLAR_STEP = 3;
+const PILLAR_BEHIND = -2;
+const FALL_REACH = { min: PILLAR_STEP + 1.5, max: PILLAR_STEP + FALL.length - 0.5 };
+// A pillar hides someone from a spell from this far ahead of them (m), if the cast still lasts this long (s).
+const COVER_AHEAD = 2.2;
+const COVER_CAST = 0.3;
+
+const aimFrom = ({ x, z }: Position, at: Position) => ({ angle: facingTowards({ x, z }, at), at: { x: at.x, z: at.z } });
+
+class SkirmishBatisseur extends SkirmishBot {
+  protected decide(urgentOnly: boolean) {
+    const self = this.self;
+    const enemies = this.foes();
+    const target = this.target();
+    const offense = this.offense;
+    const gap = target ? this.distanceTo(target) : Infinity;
+    const pest = this.elemental(ELEMENTAL_WALK);
+    const weapons = this.weaponsToPick();
+    const stray = this.strayed();
+    const canRaise = this.has("pillar") && this.isReady("pillar");
+    const canTopple = this.has("topple") && this.isReady("topple") && !self.has("weaponAway") && !self.has("disarmed");
+    const cover = canRaise ? this.coverFrom(enemies) : undefined;
+    // Whom the pillar beside him would reach.
+    const pillar = canTopple ? this.combat.pillarBeside(self) : undefined;
+    const foot = pillar && { x: (pillar.line.x1 + pillar.line.x2) / 2, z: (pillar.line.z1 + pillar.line.z2) / 2 };
+    const under = foot && [...(target ? [target] : []), ...enemies].find((e) => distance(foot, e.state) <= FALL.length - 0.5 && !e.has("immuneStun"));
+    const builds = canRaise && canTopple && !pillar && !!target && gap <= FALL_REACH.max && (gap >= FALL_REACH.min || gap <= FALL.length - 0.5 + PILLAR_BEHIND);
+    const laid = this.combat.dynamiteOf(self);
+    const blown = laid ? enemies.filter((e) => distance(laid, e.state) <= DYNAMITE.radius - 0.3 && this.combat.sees(laid, e.state)) : [];
+    // (Above the plain attack at its highest, 85: they come on top of it.)
+    this.choose(
+      [
+        this.outsideZone() && { name: "rentre dans la zone", score: 95, urgent: true, act: () => this.backInside() },
+        cover && { name: "cache un allié derrière un pilier", score: 93, urgent: true, act: () => this.tryUse("pillar", undefined, aimFrom(self.state, cover)) },
+        weapons && { name: "ramasse ses armes", score: 92, urgent: true, act: () => (this.moveTo(weapons, 0.3), true) },
+        blown.length > 0 && { name: "fait sauter sa dynamite", score: 90 + blown.length, act: () => this.tryUse("dynamite") },
+        under && foot && { name: "abat un pilier", score: 89, act: () => this.tryUse("topple", undefined, { angle: facingTowards(foot, under.state), at: null }) },
+        target && gap <= DYNAMITE.reach.max && !laid && this.has("dynamite") && this.isReady("dynamite") && { name: "pose sa dynamite", score: 88, act: () => this.tryUse("dynamite", undefined, aimFrom(self.state, target.state)) },
+        builds && { name: "dresse un pilier à abattre", score: 87, act: () => this.tryUse("pillar", undefined, this.towards(target, gap >= FALL_REACH.min ? PILLAR_STEP : PILLAR_BEHIND)) },
+        target && gap <= PICKAXE_REACH - 0.5 && gap > MELEE_RANGE && this.has("thrownPickaxe") && this.isReady("thrownPickaxe") && { name: "lance sa pioche", score: 86, act: () => this.tryUse("thrownPickaxe", target) },
+        pest && { name: "écrase une unité", score: 52 + 20 * pest.threat, act: () => (this.meleeAttack(pest.imp), true) },
+        target && { name: "attaque la cible commune", score: 45 + 40 * offense, act: () => (this.meleeAttack(target), true) },
+        stray && { name: "rejoint son équipe", score: 20, act: () => this.moveTo(stray.state, 4) },
+        { name: "avance", score: 10, act: () => this.advance() },
+      ],
+      urgentOnly,
+    );
+  }
+
+  private towards(target: PlayerRuntime, reach: number) {
+    const { x, z } = this.self.state;
+    const angle = facingTowards(this.self.state, target.state);
+    return aimFrom(this.self.state, { x: x + Math.sin(angle) * reach, z: z + Math.cos(angle) * reach });
+  }
+
+  // Where to raise a pillar between an enemy about to end its cast and its target, him or an ally.
+  private coverFrom(enemies: PlayerRuntime[]): Position | undefined {
+    for (const enemy of enemies) {
+      const { castAbility, castDuration, castElapsed, castSeq } = enemy.state;
+      const victim = this.player_(enemy.castTargetId);
+      if (!castAbility || castDuration - castElapsed < COVER_CAST || !victim || victim.state.team !== this.self.state.team) continue;
+      const gap = distance(enemy.state, victim.state);
+      if (gap < COVER_AHEAD * 2 || !this.combat.sees(enemy.state, victim.state)) continue;
+      const share = COVER_AHEAD / gap;
+      const at = { x: victim.state.x + (enemy.state.x - victim.state.x) * share, z: victim.state.z + (enemy.state.z - victim.state.z) * share };
+      const reach = this.distanceTo(at);
+      if (reach < PILLAR.reach.min || reach > PILLAR.reach.max || !this.seizes("pillar", enemy, castSeq)) continue;
+      return at;
+    }
+    return undefined;
+  }
+}
+
+// --- Necromancer (Dusk, 2026-12-30): she rots everyone in reach, keeps her golem on the team's target, frightens who
+// casts or who comes at her, and sweeps the melee away with her net. First notes, to be tuned once she is played. ---
+
+const BLIGHT_REACH = (getAbility("blight")?.range ?? 25) - 1;
+const DREAD = getAbility("dread")!;
+const NET_REACH = { min: 2, max: 12 };
+const NECROMANCER_DANGER = 5;
+const NECROMANCER_DISTANCE = 12;
+
+class SkirmishNecromancien extends SkirmishBot {
+  protected decide(urgentOnly: boolean) {
+    const self = this.self;
+    const enemies = this.foes();
+    const melee = enemies.filter(isMelee);
+    const target = this.target();
+    const offense = this.offense;
+    const danger = this.danger();
+    const golem = this.combat.golemOf(self);
+    // A spell under way goes to its end (moving would cut it).
+    if (this.isCasting) return;
+    const recentlyHit = this.combat.now - self.lastMeleeHitAt < 1.5;
+    const threats = melee.filter((e) => this.distanceTo(e) <= NECROMANCER_DANGER || (recentlyHit && e.id === self.lastMeleeAttackerId));
+    const pest = this.elemental(ELEMENTAL_SHOT);
+    const closest = this.nearest(enemies);
+    const stray = this.strayed();
+    // Dread: on who is still casting when it lands, else on who is killing an ally or comes at her.
+    const frightens = this.has("dread") && this.isReady("dread");
+    const scared = (e: PlayerRuntime) => this.distanceTo(e) <= DREAD.range - 1 && this.sees(e) && !e.incapacitated && !e.has("immuneFeared") && !e.has("magicImmune") && !e.has("parasol");
+    const caster = frightens ? enemies.find((e) => e.state.castAbility && e.state.castDuration - e.state.castElapsed > DREAD.castTime + 0.1 && scared(e) && this.seizes("dread", e, e.state.castSeq)) : undefined;
+    const attackers = (this.reading?.dangerAttackers ?? []).map((id) => this.player_(id)).filter((p): p is PlayerRuntime => !!p && enemies.includes(p));
+    const attacker = frightens && danger ? this.nearest(attackers.filter(scared)) : undefined;
+    const comer = frightens ? this.nearest(melee.filter((e) => scared(e) && e.targetId === self.id && this.distanceTo(e) > NECROMANCER_DANGER)) : undefined;
+    const swept = this.has("net") && this.isReady("net") ? this.nearest(melee.filter((e) => this.distanceTo(e) >= NET_REACH.min && this.distanceTo(e) <= NET_REACH.max && this.sees(e))) : undefined;
+    // Who does not rot yet, the team's target first.
+    const fresh = (e: PlayerRuntime) => !e.has("blighted") && this.distanceTo(e) <= BLIGHT_REACH && this.sees(e);
+    const rots = this.has("blight") && this.isReady("blight") ? (target && fresh(target) ? target : this.nearest(enemies.filter(fresh))) : undefined;
+    this.choose(
+      [
+        this.outsideZone() && { name: "rentre dans la zone", score: 95, urgent: true, act: () => this.backInside() },
+        caster && { name: "effraie qui incante", score: 84, urgent: true, act: () => this.cast("dread", caster) },
+        swept && { name: "repousse la mêlée d'un filet", score: 62 + 8 * threats.length + 15 * (1 - this.hpRatio(self)), urgent: threats.length > 0, act: () => this.cast("net", swept) },
+        attacker && danger && { name: "effraie qui tue un allié", score: 52 + 34 * danger.urgency, act: () => this.cast("dread", attacker) },
+        comer && { name: "effraie qui vient sur elle", score: 64, act: () => this.cast("dread", comer) },
+        threats.length > 0 && { name: "fuit la mêlée", score: 58 + 25 * (1 - this.hpRatio(self)), urgent: true, act: () => this.flee(threats) },
+        target && !golem && this.has("golem") && this.isReady("golem") && { name: "relève son golem", score: 60 + 25 * offense, act: () => this.cast("golem", target) },
+        target && golem && golem.targetId !== target.id && this.has("golem") && this.distanceTo(target) <= BLIGHT_REACH && { name: "envoie son golem", score: 57, act: () => this.tryUse("golem", target) },
+        rots && { name: "fait pourrir un ennemi", score: (rots === target ? 50 : 44) + 35 * offense, act: () => this.tryUse("blight", rots) },
+        pest && { name: "abat une unité", score: 48 + 25 * pest.threat, act: () => this.shoot(pest.imp) },
+        closest && this.distanceTo(closest) < NECROMANCER_DISTANCE && { name: "garde ses distances", score: 30, act: () => this.flee([closest]) },
+        stray && { name: "rejoint son équipe", score: 20, act: () => this.moveTo(stray.state, 6) },
+        target && { name: "tire sur la cible commune", score: 15, act: () => this.shoot(target) },
+        { name: "avance", score: 10, act: () => this.advance() },
+      ],
+      urgentOnly,
+    );
   }
 }

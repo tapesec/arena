@@ -257,6 +257,11 @@ export class MarksmanFx {
     this.updateShots(dt);
   }
 
+  // Dust thrown from a point that way (what the Builder raises and brings down: see worksFx.ts).
+  dust(at: Vector3, towards: Vector3, puffs: number, scale: number) {
+    this.powder.strike(at, towards.negate(), 0, puffs, scale);
+  }
+
   // The beads, the bolts and the powder alone (the tuning page, that has no match).
   updateShots(dt: number) {
     this.beads.update(dt);

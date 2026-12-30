@@ -225,6 +225,12 @@ export const CUSTOM_MODELS: Record<string, string> = {
   // The two Marksmen (2026-12-30): a sling and mirror sails, a blunderbuss and a pistol crossbow.
   Aube_Tireur: "Tireuse de l’Aube (fronde)",
   Ombre_Tireur: "Tireur du Crépuscule (tromblon)",
+  // The Builder (Dawn) and the Necromancer (Dusk), with the dead she raises (2026-12-30).
+  Aube_Batisseur: "Bâtisseur de l’Aube (pioche)",
+  Ombre_Necromancien: "Nécromancienne du Crépuscule (grimoire)",
+  Ombre_Golem: "Golem d’os",
+  Ombre_Retiaire: "Squelette rétiaire",
+  Ombre_Mirmillon: "Squelette mirmillon",
   Lame_DA: "Lame",
   Barde_DA: "Barde",
   Gobelin_DA: "Lame gobelin",

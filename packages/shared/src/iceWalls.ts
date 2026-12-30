@@ -2,6 +2,8 @@
 // seconds where the caster aims, a few meters away, always across the line from the caster to it. Nobody
 // walks or charges through it (the server and one's own predicted character use the same calculation); leaps, throws
 // and teleports go over it, and whoever ends one inside it is pushed out. It does not block the line of sight.
+import { GOLEM } from "./combat";
+import { PLAYER_RADIUS } from "./constants";
 import { forwardOf, normalizeAngle, type Position } from "./movement";
 
 // A wall on the ground: from (x1, z1) to (x2, z2), along its middle line, half meters thick on each side.
@@ -153,6 +155,20 @@ export function holdBehindWalls(from: Position, to: Position, walls: Iterable<Wa
   return next;
 }
 
+// Every way out of the walls it stands in (their two sides, their two ends), the nearest first.
+export function waysOut(pos: Position, walls: Iterable<WallLine>, radius: number): Position[] {
+  const ways: Position[] = [];
+  for (const wall of walls) {
+    if (!touchesWall(pos, wall, radius)) continue;
+    const p = local(pos, wall);
+    const reach = wall.half + radius + EDGE;
+    for (const side of [-1, 1]) ways.push(toWorld(wall, p, p.along, side * reach));
+    ways.push(toWorld(wall, p, -radius - EDGE, p.across), toWorld(wall, p, p.length + radius + EDGE, p.across));
+  }
+  const far = (way: Position) => Math.hypot(way.x - pos.x, way.z - pos.z);
+  return ways.sort((a, b) => far(a) - far(b));
+}
+
 // Out of every wall, by the nearest way out (a leap, a throw or a teleport that ends inside one; a wall raised on
 // someone).
 export function pushOutOfWalls(pos: Position, walls: Iterable<WallLine>, radius: number): Position {
@@ -193,4 +209,89 @@ function pushOut(pos: Position, wall: WallLine, radius: number, side?: number): 
   const ahead = p.length + radius - p.along;
   if (sideways <= back && sideways <= ahead) return toWorld(wall, p, p.along, out * reach);
   return toWorld(wall, p, back < ahead ? -radius : p.length + radius, p.across);
+}
+
+// --- What the Builder and the Necromancer put in the way (2026-12-30) ---
+
+// ice: the Arcanist's wall. rift: the Guardian's. pillar: the Builder's, standing; fallen: the same, lying. shadow: where a
+// pillar is about to fall, nothing in the way yet. net: the Necromancer's, on the move, in the way of the other camp only.
+export type WallKind = "ice" | "rift" | "pillar" | "fallen" | "shadow" | "net";
+
+// Nobody of this team walks through it.
+export function wallHolds(wall: { kind: string; team: number }, team: number): boolean {
+  return wall.kind !== "shadow" && (wall.kind !== "net" || wall.team !== team);
+}
+
+// A fallen pillar: from where it stood, over length meters towards "angle", or as far as the first wall.
+// clear: a point can be reached in a straight line.
+export function fallenLine(from: Position, angle: number, pillar: { width: number; length: number }, clear: (at: Position) => boolean): WallLine {
+  const f = forwardOf(angle);
+  const at = (d: number) => ({ x: from.x + f.x * d, z: from.z + f.z * d });
+  let end = pillar.width / 2;
+  while (end < pillar.length && clear(at(end + 0.5))) end += 0.5;
+  const tip = at(end);
+  return { x1: from.x, z1: from.z, x2: tip.x, z2: tip.z, half: pillar.width / 2 };
+}
+
+// How thick a net counts (m), on each side of the line between its skeletons.
+export const NET_HALF = 0.25;
+
+// The net as it is stretched, its middle there, across the way it walks. clear: a point can be reached in a straight line
+// from the middle: near a wall, the skeletons stand closer to each other.
+export function netLine(center: Position, angle: number, width: number, clear: (at: Position) => boolean): WallLine {
+  const f = forwardOf(angle);
+  const side = (way: number) => {
+    let d = 0;
+    while (d < width / 2 && clear({ x: center.x - f.z * way * (d + 0.5), z: center.z + f.x * way * (d + 0.5) })) d += 0.5;
+    return { x: center.x - f.z * way * d, z: center.z + f.x * way * d };
+  };
+  const [a, b] = [side(1), side(-1)];
+  return { x1: a.x, z1: a.z, x2: b.x, z2: b.z, half: NET_HALF };
+}
+
+// Where a net that has just walked towards "angle" pushes someone it touches: right ahead of it. Null: not touched, or
+// already behind it. step: what the net has just walked (m).
+export function pushedByNet(pos: Position, net: WallLine, angle: number, step: number, radius = PLAYER_RADIUS): Position | null {
+  if (!touchesWall(pos, net, radius)) return null;
+  const f = forwardOf(angle);
+  const ahead = (pos.x - net.x1) * f.x + (pos.z - net.z1) * f.z;
+  if (ahead < -step - EDGE) return null;
+  const push = net.half + radius - ahead;
+  return push > 0 ? { x: pos.x + f.x * push, z: pos.z + f.z * push } : null;
+}
+
+// A long step (a Charge covers 2 m at once) stopped at the first golem it meets, instead of jumping over it.
+export function stopAtBodies(from: Position, to: Position, bodies: Iterable<Position>): Position {
+  const [dx, dz] = [to.x - from.x, to.z - from.z];
+  const length = Math.hypot(dx, dz);
+  if (length < 1e-6) return to;
+  const [ux, uz] = [dx / length, dz / length];
+  const reach = GOLEM.radius + PLAYER_RADIUS;
+  let run = length;
+  for (const body of bodies) {
+    const [bx, bz] = [body.x - from.x, body.z - from.z];
+    const ahead = bx * ux + bz * uz;
+    const across = Math.abs(bx * -uz + bz * ux);
+    // (Behind, or passed by.)
+    if (ahead <= 0 || across >= reach) continue;
+    run = Math.min(run, Math.max(0, ahead - Math.sqrt(reach * reach - across * across)));
+  }
+  return run === length ? to : { x: from.x + ux * run, z: from.z + uz * run };
+}
+
+// A step kept off the enemy golems: it never comes closer to one than their two radii, and slides round it. Whoever is
+// already closer is not pushed: it may only walk away.
+export function holdOffBodies(from: Position, to: Position, bodies: Iterable<Position>): Position {
+  let next = to;
+  for (const body of bodies) {
+    const before = Math.hypot(from.x - body.x, from.z - body.z);
+    const reach = Math.min(GOLEM.radius + PLAYER_RADIUS, before);
+    const dx = next.x - body.x;
+    const dz = next.z - body.z;
+    const after = Math.hypot(dx, dz);
+    if (after >= reach) continue;
+    // (Right through its middle: held where it was.)
+    next = after > 1e-6 ? { x: body.x + (dx / after) * reach, z: body.z + (dz / after) * reach } : from;
+  }
+  return next;
 }

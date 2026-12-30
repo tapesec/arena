@@ -6607,6 +6607,66 @@
           "color": "#ffffff"
         }
       ]
+    },
+    {
+      "id": "TwilightRift/Pioche",
+      "pack": "Twilight Rift",
+      "name": "Pioche",
+      "file": "weapons/TwilightRift/Pioche.glb",
+      "colors": [
+        {
+          "id": "m:paint",
+          "color": "#ffffff"
+        }
+      ]
+    },
+    {
+      "id": "TwilightRift/Grimoire",
+      "pack": "Twilight Rift",
+      "name": "Grimoire",
+      "file": "weapons/TwilightRift/Grimoire.glb",
+      "colors": [
+        {
+          "id": "m:paint",
+          "color": "#ffffff"
+        }
+      ]
+    },
+    {
+      "id": "TwilightRift/Baguette_Os",
+      "pack": "Twilight Rift",
+      "name": "Baguette_Os",
+      "file": "weapons/TwilightRift/Baguette_Os.glb",
+      "colors": [
+        {
+          "id": "m:paint",
+          "color": "#ffffff"
+        }
+      ]
+    },
+    {
+      "id": "TwilightRift/Trident",
+      "pack": "Twilight Rift",
+      "name": "Trident",
+      "file": "weapons/TwilightRift/Trident.glb",
+      "colors": [
+        {
+          "id": "m:paint",
+          "color": "#ffffff"
+        }
+      ]
+    },
+    {
+      "id": "TwilightRift/Scutum",
+      "pack": "Twilight Rift",
+      "name": "Scutum",
+      "file": "weapons/TwilightRift/Scutum.glb",
+      "colors": [
+        {
+          "id": "m:paint",
+          "color": "#ffffff"
+        }
+      ]
     }
   ],
   "accessories": [
@@ -9051,6 +9111,36 @@
         },
         {
           "id": "m:paint",
+          "color": "#ffffff"
+        }
+      ]
+    },
+    {
+      "id": "TwilightRift/Voiles_Mineur",
+      "socket": "back",
+      "file": "weapons/TwilightRift/Voiles_Mineur.glb",
+      "colors": [
+        {
+          "id": "m:mirror",
+          "color": "#ffffff"
+        },
+        {
+          "id": "m:paint",
+          "color": "#ffffff"
+        }
+      ]
+    },
+    {
+      "id": "TwilightRift/Cigare",
+      "socket": "head",
+      "file": "weapons/TwilightRift/Cigare.glb",
+      "colors": [
+        {
+          "id": "m:paint",
+          "color": "#ffffff"
+        },
+        {
+          "id": "m:glow",
           "color": "#ffffff"
         }
       ]

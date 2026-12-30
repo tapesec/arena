@@ -59,6 +59,11 @@ export const IceWallState = schema(
     kind: t.string().default("ice"),
     duration: t.float32().default(0),
     team: t.uint8().default(0),
+    owner: t.string().default(""),
+    // A pillar on its way down: it cannot be toppled again.
+    falling: t.boolean().default(false),
+    // The pillar whose shadow this is, or which lies here: its number when it stood (0: none).
+    pillar: t.uint32().default(0),
   },
   "IceWallState",
 );
@@ -89,6 +94,19 @@ export const SmokeState = schema(
   "SmokeState",
 );
 export type SmokeState = SchemaType<typeof SmokeState>;
+
+// A stick of dynamite laid by a Builder: its place, its life (s), his team, who he is. Everyone sees it.
+export const DynamiteState = schema(
+  {
+    x: t.float32().default(0),
+    z: t.float32().default(0),
+    duration: t.float32().default(0),
+    team: t.uint8().default(0),
+    owner: t.string().default(""),
+  },
+  "DynamiteState",
+);
+export type DynamiteState = SchemaType<typeof DynamiteState>;
 
 // L'état synchronisé automatiquement vers tous les clients.
 // Colyseus n'envoie que les champs modifiés à chaque patch.
@@ -227,6 +245,8 @@ export const ArenaState = schema(
     shelters: t.map(ShelterState),
     // Clouds of smoke, by number (the Nightrunner's Smoke Bomb).
     smokes: t.map(SmokeState),
+    // Sticks of dynamite, by number (the Builder).
+    dynamites: t.map(DynamiteState),
   },
   "ArenaState",
 );

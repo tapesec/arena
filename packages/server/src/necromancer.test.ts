@@ -1,0 +1,328 @@
+import assert from "node:assert/strict";
+import { beforeEach, describe, it } from "node:test";
+import { CLASSES, NO_INPUT, getAbility, isSkirmishClass, skirmishClass, testArenaMap, useArena, type AbilityUsedEvent, type ClassId, type CombatEvent, type CooldownEvent, type GroundAim } from "@arena/shared";
+import { CombatSystem } from "./CombatSystem";
+import { PlayerRuntime, initVitals } from "./PlayerRuntime";
+import { Pathfinder } from "./bots/Pathfinder";
+import { createSkirmishBrain } from "./bots/skirmishBots";
+import { Summons } from "./combat/Summons";
+import { addEffect } from "./combat/effectStore";
+import { PlayerState } from "./state";
+
+// The Necromancer of Dusk (2026-12-30, gdd-3v3.md): her net, her golem, her Blight, her Dread.
+const DT = 1 / 20;
+useArena(testArenaMap());
+// Away from the middle of the arena.
+const X = 0;
+const Z = 20;
+const LIFE = 10_000;
+
+class World {
+  events: CombatEvent[] = [];
+  used: AbilityUsedEvent[] = [];
+  errors: string[] = [];
+  cooldowns: CooldownEvent[] = [];
+  combat: CombatSystem = new CombatSystem(
+    {
+      broadcast: (type, message) => {
+        if (type === "combat") this.events.push(message as CombatEvent);
+        if (type === "ability") this.used.push(message as AbilityUsedEvent);
+      },
+      sendTo: (_id, type, message) => {
+        if (type === "error") this.errors.push((message as { code: string }).code);
+        if (type === "cooldown") this.cooldowns.push(message as CooldownEvent);
+      },
+      golem: (caster, target) => this.summons.raiseGolem(caster, target),
+    },
+    // (No block, dodge nor critical hit.)
+    () => 0.99,
+  );
+  summons = new Summons(this.combat, { addState: () => {}, removeState: () => {} });
+  constructor() {
+    this.combat.globalCooldown = 0;
+  }
+  spawn(id: string, classId: ClassId, team: number, x: number, z: number, facing = 0, abilities?: string[]) {
+    const base = classId === "necromancien" || classId === "lame" ? skirmishClass(classId, team) : { ...CLASSES[classId], passives: [], abilities: ["firebolt", "guard", "charge"] };
+    const classDef = { ...base, abilities: abilities ?? base.abilities };
+    const state = new PlayerState();
+    Object.assign(state, { team, classId, x: X + x, z: Z + z, facing });
+    initVitals(state, classDef);
+    state.maxHp = state.hp = LIFE;
+    const player = new PlayerRuntime(id, state, classDef);
+    this.combat.add(player);
+    return player;
+  }
+  run(seconds: number) {
+    for (let t = 0; t < seconds - 1e-9; t += DT) {
+      this.summons.update(DT);
+      this.combat.tick(DT);
+    }
+  }
+  use(caster: PlayerRuntime, abilityId: string, target?: PlayerRuntime, aim: GroundAim | null = null) {
+    this.errors = [];
+    caster.swingTimer = 1e9;
+    if (target) this.combat.setTarget(caster.id, target.id);
+    this.combat.useAbility(caster.id, abilityId, false, aim);
+  }
+  told(abilityId: string) {
+    return this.cooldowns.filter((c) => c.abilityId === abilityId);
+  }
+}
+
+let world: World;
+const lost = (player: PlayerRuntime) => LIFE - player.state.hp;
+const near = (value: number, expected: number, message?: string, by = 0.06) => assert.ok(Math.abs(value - expected) <= by, `${message ?? "value"}: ${value}, expected ${expected}`);
+const gap = (a: PlayerRuntime, b: PlayerRuntime) => Math.hypot(a.state.x - b.state.x, a.state.z - b.state.z);
+const place = (player: PlayerRuntime, x: number, z: number) => Object.assign(player.state, { x: X + x, z: Z + z });
+
+describe("the Necromancer", () => {
+  let necromancer: PlayerRuntime;
+  let foe: PlayerRuntime;
+  beforeEach(() => {
+    world = new World();
+    necromancer = world.spawn("n", "necromancien", 1, 0, 0);
+    foe = world.spawn("f", "arcaniste", 0, 0, 10, Math.PI);
+  });
+  const golem = () => world.combat.golemOf(necromancer)!;
+  const raise = (target = foe) => {
+    world.use(necromancer, "golem", target);
+    return golem();
+  };
+
+  it("belongs to Dusk alone, and nobody can pick her yet", () => {
+    const def = skirmishClass("necromancien", 1);
+    assert.deepEqual([def.maxHp, def.abilities], [950, ["net", "golem", "blight", "dread"]]);
+    assert.ok(!isSkirmishClass("necromancien", 0) && !isSkirmishClass("necromancien", 1));
+  });
+
+  it("rots the target for 240 over 8 s, starting over when cast again, not adding up", () => {
+    world.use(necromancer, "blight", foe);
+    world.run(4);
+    near(lost(foe), 120, "halfway", 30);
+    necromancer.cooldowns.clear();
+    world.use(necromancer, "blight", foe);
+    const before = lost(foe);
+    world.run(8.2);
+    near(lost(foe) - before, 240, "the second one", 1);
+    assert.ok(!foe.has("blighted"));
+  });
+
+  it("goes on rotting them once she is dead", () => {
+    world.use(necromancer, "blight", foe);
+    world.combat.fell("n");
+    world.run(8.2);
+    near(lost(foe), 240, "damage", 1);
+  });
+
+  it("pushes the enemies ahead of the net without hurting them, and lets her allies through", () => {
+    const ally = world.spawn("a", "gardien", 1, 2, 4);
+    place(foe, 0, 4);
+    world.use(necromancer, "net", foe);
+    world.run(3.8);
+    assert.ok(foe.state.z > Z + 18, `pushed to ${foe.state.z - Z}`);
+    assert.equal(lost(foe), 0);
+    near(ally.state.z, Z + 4, "the ally");
+    world.run(0.4);
+    assert.equal(world.combat.wallsFor(foe).length, 0);
+  });
+
+  it("takes an enemy who is right against her", () => {
+    for (const gap of [0.4, 0.8, 1.2]) {
+      necromancer.cooldowns.clear();
+      place(foe, 0, gap);
+      world.use(necromancer, "net", foe);
+      world.run(3.8);
+      assert.ok(foe.state.z > Z + 18, `from ${gap} m: pushed to ${foe.state.z - Z}`);
+      world.run(0.4);
+    }
+  });
+
+  it("stops running in fear when the round is over", () => {
+    world.use(necromancer, "dread", foe);
+    world.run(getAbility("dread")!.castTime + 0.3);
+    assert.ok(foe.has("feared"));
+    world.combat.stopActions();
+    assert.ok(!foe.has("feared"));
+  });
+
+  it("cuts the cast of whom it pushes, and leaves alone who walks round it", () => {
+    const aside = world.spawn("s", "pretre", 0, 7, 4);
+    place(foe, 0, 4);
+    world.use(foe, "firebolt", necromancer);
+    assert.ok(foe.state.castAbility);
+    world.use(necromancer, "net", foe);
+    world.run(1);
+    assert.equal(foe.state.castAbility, "");
+    near(aside.state.z, Z + 4, "beside it");
+  });
+
+  it("has its net stopped by a pillar", () => {
+    const builder = world.spawn("b", "batisseur", 0, 8, 6, 0, ["pillar"]);
+    world.use(builder, "pillar", undefined, { angle: 0, at: { x: X + 2, z: Z + 6 } });
+    place(foe, -2, 10);
+    world.use(necromancer, "net", foe);
+    world.run(3);
+    assert.deepEqual(world.combat.walls.map((wall) => wall.half), [1]);
+    near(foe.state.z, Z + 10, "the foe");
+  });
+
+  it("raises a golem that catches up with its target, strikes it and slows it", () => {
+    const unit = raise();
+    assert.equal(unit.state.maxHp, 450);
+    world.run(4);
+    assert.ok(gap(unit, foe) < 2.5, `${gap(unit, foe)} m away`);
+    assert.ok(lost(foe) >= 30 && lost(foe) <= 90, `${lost(foe)}`);
+    assert.ok(foe.has("snare"));
+  });
+
+  it("has it stand in the way of the enemies, not of her allies", () => {
+    const unit = raise();
+    const crossing = (player: PlayerRuntime) => {
+      addEffect(unit, "stun", 10, "x");
+      place(player, unit.state.x - X, unit.state.z - Z - 3);
+      player.state.facing = 0;
+      world.combat.setInput(player.id, { ...NO_INPUT, up: true });
+      world.run(1);
+      world.combat.setInput(player.id, NO_INPUT);
+      return player.state.z - unit.state.z;
+    };
+    assert.ok(crossing(foe) < -1.2);
+    assert.ok(crossing(world.spawn("a", "gardien", 1, 5, 5)) > 1);
+  });
+
+  it("sends it after another target with a second press, without a cooldown", () => {
+    const other = world.spawn("o", "pretre", 0, 8, 8);
+    const unit = raise();
+    world.run(1);
+    assert.equal(world.told("golem").length, 0);
+    world.use(necromancer, "golem", other);
+    assert.deepEqual(world.errors, []);
+    assert.equal(unit.targetId, "o");
+    assert.equal(golem(), unit);
+    world.run(4);
+    assert.ok(gap(unit, other) < 2.5);
+  });
+
+  it("goes on to her target when its own dies", () => {
+    const other = world.spawn("o", "pretre", 0, 8, 8);
+    const unit = raise();
+    world.combat.setTarget("n", "o");
+    world.combat.fell("f");
+    world.run(0.2);
+    assert.equal(unit.targetId, "o");
+    assert.ok(other.alive);
+  });
+
+  it("recharges it for 15 s from its death", () => {
+    const unit = raise();
+    world.run(5);
+    world.combat.fell(unit.id);
+    assert.equal(world.told("golem").at(-1)!.duration, 15);
+    world.use(necromancer, "golem", foe);
+    assert.deepEqual(world.errors, ["cooldown"]);
+    world.run(15.1);
+    assert.ok(raise());
+  });
+
+  it("can have it healed", () => {
+    const priest = world.spawn("p", "pretre", 1, 3, 3, 0, ["heal"]);
+    const unit = raise();
+    unit.state.hp = 100;
+    world.use(priest, "heal", unit);
+    world.run(getAbility("heal")!.castTime + 0.1);
+    assert.ok(unit.state.hp > 100);
+  });
+
+  it("loses the golem and the net when she dies", () => {
+    raise();
+    world.use(necromancer, "net", foe);
+    world.combat.fell("n");
+    world.run(0.1);
+    assert.equal(golem(), undefined);
+    assert.equal(world.combat.wallsFor(foe).length, 0);
+  });
+
+  it("has the blow of the golem stopped by a Guard, and by an umbrella that sends it back", () => {
+    const guardian = world.spawn("g", "gardien", 0, 1, 11);
+    const unit = raise();
+    world.run(1.2);
+    world.use(guardian, "guard");
+    const before = lost(foe);
+    world.run(2.5);
+    assert.equal(lost(foe), before);
+    world.run(2);
+    addEffect(foe, "parasol", 10, "f");
+    foe.state.facing = Math.atan2(unit.state.x - foe.state.x, unit.state.z - foe.state.z);
+    const [mine, its] = [lost(foe), unit.state.hp];
+    world.run(2.2);
+    assert.equal(lost(foe), mine);
+    assert.equal(its - unit.state.hp, 30);
+    assert.ok(foe.has("glint"));
+  });
+
+  it("frightens: the target runs from her for 3 s and cannot act, whatever it takes", () => {
+    world.use(necromancer, "dread", foe);
+    world.run(1.6);
+    assert.ok(foe.has("feared"));
+    const from = gap(necromancer, foe);
+    world.use(foe, "firebolt", necromancer);
+    assert.deepEqual(world.errors, ["incapacitated"]);
+    world.use(necromancer, "blight", foe);
+    world.run(2.7);
+    assert.ok(foe.has("feared"));
+    assert.ok(gap(necromancer, foe) > from + 10, `${gap(necromancer, foe) - from}`);
+    world.run(0.4);
+    assert.ok(!foe.has("feared"));
+  });
+
+  it("counts on its own: shorter each time, and a stun does not shorten it", () => {
+    addEffect(foe, "immuneStun", 10, "x");
+    const lasted: number[] = [];
+    for (let i = 0; i < 2; i++) {
+      place(foe, 0, 10);
+      necromancer.cooldowns.clear();
+      world.use(necromancer, "dread", foe);
+      world.run(1.55);
+      lasted.push(foe.getEffect("feared")!.duration);
+      world.run(3.2);
+    }
+    assert.equal(lasted[0], 3);
+    assert.ok(lasted[1] < 3, `${lasted}`);
+  });
+
+  it("is ready sooner when it cuts a cast: 10 s, not 15", () => {
+    world.use(necromancer, "dread", foe);
+    world.run(1.6);
+    near(necromancer.cooldowns.get("dread")! - world.combat.now, 15, "alone", 0.2);
+    world.run(3.5);
+    necromancer.cooldowns.clear();
+    place(foe, 0, 10);
+    world.use(necromancer, "dread", foe);
+    world.run(0.3);
+    world.use(foe, "firebolt", necromancer);
+    assert.ok(foe.state.castAbility);
+    world.run(1.3);
+    assert.equal(foe.state.castAbility, "");
+    near(necromancer.cooldowns.get("dread")! - world.combat.now, 10, "cutting a cast", 0.2);
+  });
+
+  it("does not frighten who is protected from magic", () => {
+    addEffect(foe, "magicImmune", 10, "f");
+    world.use(necromancer, "dread", foe);
+    world.run(1.7);
+    assert.ok(!foe.has("feared"));
+  });
+
+  it("fights on her own as a bot, with all four of her abilities", () => {
+    const blade = world.spawn("l", "lame", 0, 3, 12, Math.PI);
+    const brain = createSkirmishBrain(necromancer, world.combat, new Pathfinder());
+    const hunter = createSkirmishBrain(blade, world.combat, new Pathfinder());
+    for (let t = 0; t < 40; t += DT) {
+      for (const bot of [brain, hunter]) bot.update(DT, { phase: "fighting", players: world.combat.players });
+      world.run(DT);
+    }
+    const used = new Set(world.used.filter((u) => u.casterId === "n").map((u) => u.abilityId));
+    for (const id of ["net", "golem", "blight", "dread"]) assert.ok(used.has(id), `${id} never used: ${[...used]}`);
+    assert.ok(lost(foe) + lost(blade) > 1000);
+  });
+});

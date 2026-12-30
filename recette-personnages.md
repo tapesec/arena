@@ -111,11 +111,16 @@ node scripts/prepare-tripo-weapon.mjs tripo.glb sortie.glb <hammer|shield|staff>
 
 ### Une arme faite dans Blender, sans Tripo (les Tireurs, 2026-12-30)
 
-Pour un objet aux formes simples : `scripts/build-marksman-gear.py` (Blender sans fenêtre, 10 s, usage en tête du fichier). Chaque forme est tracée **en pixels sur le dessin**, qui est ensuite projeté
+Pour un objet aux formes simples : `scripts/build-marksman-gear.py` et `build-digger-gear.py`, tous deux sur `gear_shapes.py` (Blender sans fenêtre, 10 s, usage en tête du fichier). Chaque forme est tracée **en pixels sur le dessin**, qui est ensuite projeté
 sur elle, devant et derrière : elle garde la peinture. 600 à 1 500 triangles, 40 à 90 Ko, manche et prise justes du premier coup. Demander un dessin bien de face, objets séparés, fond gris uni.
 Les trous de l'objet, où le gris se voit, se notent dans `HOLES`, sinon du gris bave sur les bords.
 Ce qui se porte sur le corps (voiles, fioles) : `scripts/assemble-marksman-gear.mjs` réunit les pièces dans le repère de l'os (placement à zéro dans `mounts`), chacune un nœud qui bouge seul.
 Dans le catalogue, une arme va dans `weapons`, le reste dans `accessories`.
+
+### Une arme à deux mains, bras de Tripo trop gros (Jabal, 2026-12-30)
+
+Tenue d'une seule main, la pioche traversait la tête et les cuisses. `mountPickaxe` (`marksmanGear.ts`) tient l'arme devant le buste, l'autre main posée sur le manche, au repos et à la course ; pendant les coups, l'animation reprend la main.
+Régler `PICK_CARRY` (place du poignet depuis le milieu des épaules, en mètres, et direction de l'arme) puis relancer `check-character.mjs` : 10 cm plus haut et 6 cm plus en avant, et les défauts sont passés de 12 à 6.
 
 ### Un tireur : il tire par-dessus sa course (2026-12-30)
 

@@ -3,7 +3,9 @@ import { readBar,
   PERMANENT,
   SPELL_RANGE,
   distance,
-  hasLineOfSight,
+  canSee,
+  toppleOf,
+  getAbility,
   isInMeleeRange,
   positionRelativeTo,
   smokeBetween,
@@ -12,18 +14,30 @@ import { readBar,
   type EffectCategory,
   type EffectKind,
   type SmokeCloud,
+  type WallLine,
 } from "@arena/shared";
 import { abilityName } from "../i18n";
 import type { CastFrame, EffectFrame, GroupMemberFrame, LoadingFrame, MatchFrame, PartyFrame, RoundFrame, SelfFrame, TargetFrame, TeammateFrame } from "../store";
-import type { MatchStateView } from "./matchState";
+import type { IceWallView, MatchStateView } from "./matchState";
 import type { PlayerView, PlayerVisual } from "./PlayerVisual";
 
 // Cadres du HUD (soi, cible, groupe, partie, équipe, chargement) construits à partir de l'état synchronisé : le jeu les
 // compare au dernier envoi et ne prévient React que s'ils ont changé (voir Game.refreshHud).
 
+const TOPPLE_REACH = toppleOf(getAbility("topple"))?.reach ?? 3;
+
+// One of this Builder's own pillars, standing, is near enough to be toppled: measured like the server (pillarBeside).
+export function canTopple(self: PlayerVisual, walls: Iterable<IceWallView> | undefined): boolean {
+  for (const w of walls ?? []) {
+    if (w.kind !== "pillar" || w.owner !== self.sessionId || w.falling) continue;
+    if (distance(self.state, { x: (w.x1 + w.x2) / 2, z: (w.z1 + w.z2) / 2 }) - w.half <= TOPPLE_REACH) return true;
+  }
+  return false;
+}
+
 type NameOf = (id: string) => string;
 
-export function buildSelfFrame(self: PlayerVisual, target: PlayerVisual | undefined, nameOf: NameOf, players: Iterable<PlayerVisual> = []): SelfFrame {
+export function buildSelfFrame(self: PlayerVisual, target: PlayerVisual | undefined, nameOf: NameOf, players: Iterable<PlayerVisual> = [], pillar = false): SelfFrame {
   const units = [...players];
   const image = units.find((p) => p.isAlive && p.state.owner === self.sessionId && (p.state.classId as string) === "mirrorImage");
   return {
@@ -39,6 +53,7 @@ export function buildSelfFrame(self: PlayerVisual, target: PlayerVisual | undefi
     image: image ? image.bornAt : 0,
     charging: self.state.charging,
     mirror: units.some((p) => p.isAlive && p.state.owner === self.sessionId && (p.state.classId as string) === "mirror"),
+    pillar,
   };
 }
 
@@ -48,7 +63,7 @@ export function hiddenBySmoke(self: PlayerVisual, target: PlayerVisual, clouds: 
   return ![...target.state.effects].some((e) => e.kind === "contract" && e.source === self.sessionId);
 }
 
-export function buildTargetFrame(self: PlayerVisual, target: PlayerVisual, nameOf: NameOf, clouds?: Iterable<SmokeCloud>): TargetFrame {
+export function buildTargetFrame(self: PlayerVisual, target: PlayerVisual, nameOf: NameOf, clouds?: Iterable<SmokeCloud>, pillars: readonly WallLine[] = []): TargetFrame {
   return {
     ...unitFrame(target.state, nameOf),
     classId: target.state.classId,
@@ -57,7 +72,7 @@ export function buildTargetFrame(self: PlayerVisual, target: PlayerVisual, nameO
     distance: Math.round(distance(self.state, target.state)),
     distanceUp: Math.ceil(distance(self.state, target.state)),
     inMeleeRange: isInMeleeRange(self.state, target.state),
-    inLineOfSight: hasLineOfSight(self.state, target.state),
+    inLineOfSight: canSee(self.state, target.state, pillars),
     smoked: hiddenBySmoke(self, target, clouds),
     position: positionRelativeTo(target.state, self.state),
   };
@@ -66,13 +81,13 @@ export function buildTargetFrame(self: PlayerVisual, target: PlayerVisual, nameO
 type PlayerOf = (id: string) => { name: string; isBot: boolean; classId: string; team: number } | undefined;
 
 // Soi en premier (F1), puis les coéquipiers dans l'ordre de leurs touches (F2 à F8).
-export function buildGroup(self: PlayerVisual, members: PlayerVisual[], target: PlayerVisual | undefined, nameOf: NameOf): GroupMemberFrame[] {
-  return [self, ...members].map((p) => memberFrame(self, p, target, nameOf));
+export function buildGroup(self: PlayerVisual, members: PlayerVisual[], target: PlayerVisual | undefined, nameOf: NameOf, pillars: readonly WallLine[] = []): GroupMemberFrame[] {
+  return [self, ...members].map((p) => memberFrame(self, p, target, nameOf, pillars));
 }
 
 // 3v3 format: the opposing team, in an order that does not move during the match.
-export function buildFoes(self: PlayerVisual, players: Iterable<PlayerVisual>, target: PlayerVisual | undefined, nameOf: NameOf): GroupMemberFrame[] {
-  return [...players].filter((p) => p.state.team !== self.state.team && !p.state.owner).map((p) => memberFrame(self, p, target, nameOf));
+export function buildFoes(self: PlayerVisual, players: Iterable<PlayerVisual>, target: PlayerVisual | undefined, nameOf: NameOf, pillars: readonly WallLine[] = []): GroupMemberFrame[] {
+  return [...players].filter((p) => p.state.team !== self.state.team && !p.state.owner).map((p) => memberFrame(self, p, target, nameOf, pillars));
 }
 
 // From the stands: one camp, everyone alike.
@@ -80,7 +95,7 @@ export function buildWatched(players: Iterable<PlayerVisual>, team: number, name
   return [...players].filter((p) => p.state.team === team && !p.state.owner).map((p) => memberFrame(undefined, p, undefined, nameOf));
 }
 
-function memberFrame(self: PlayerVisual | undefined, p: PlayerVisual, target: PlayerVisual | undefined, nameOf: NameOf): GroupMemberFrame {
+function memberFrame(self: PlayerVisual | undefined, p: PlayerVisual, target: PlayerVisual | undefined, nameOf: NameOf, pillars: readonly WallLine[] = []): GroupMemberFrame {
   return {
     id: p.sessionId,
     isSelf: p === self,
@@ -91,7 +106,7 @@ function memberFrame(self: PlayerVisual | undefined, p: PlayerVisual, target: Pl
     maxHp: p.state.maxHp,
     casting: castFrame(p.state)?.abilityName ?? null,
     effects: sortAfflictionsFirst(effectFrames(p.state, nameOf, true)),
-    inRange: !self || p === self || (distance(self.state, p.state) <= SPELL_RANGE && hasLineOfSight(self.state, p.state)),
+    inRange: !self || p === self || (distance(self.state, p.state) <= SPELL_RANGE && canSee(self.state, p.state, pillars)),
     isTarget: p === target,
   };
 }

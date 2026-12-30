@@ -31,6 +31,13 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { BAR_SIZE, getAbility, isSkirmishClass, skirmishCatalogue, skirmishClass, writeBar } from "../packages/shared/src/index";
 
+// (Classes not released yet are filmed too: see UNRELEASED_CLASSES. Read as the shared package loads, hence the new start.)
+if (process.env.UNRELEASED !== "1") {
+  const again = spawn(process.execPath, [...process.execArgv, ...process.argv.slice(1)], { stdio: "inherit", env: { ...process.env, UNRELEASED: "1" } });
+  for (const signal of ["SIGINT", "SIGTERM"] as const) process.once(signal, () => again.kill(signal));
+  process.exit(await new Promise<number>((resolve) => again.once("exit", (code) => resolve(code ?? 1))));
+}
+
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 // (FILM_SHIFT=1, 2…: other ports, to film two abilities at the same time.)
 const SHIFT = Number(process.env.FILM_SHIFT ?? 0);

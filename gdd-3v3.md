@@ -534,12 +534,19 @@ pendue au bout du manche.
 
 - **Contrat** : compte les dégâts de toute l'équipe, les siens compris, et tombe d'un coup à la fin ; il s'arrête si la proie meurt.
 - **Bille de verre** et rayons des miroirs partent ensemble, chacun de son point de départ. Un miroir sans ligne de vue ne tire pas.
-- **Pilier couché ou debout** : qui se trouve là où il arrive est poussé dehors, comme avec le Mur de glace. Un pilier tombé ne compte plus dans la limite de deux (proposé).
+- **Pilier couché ou debout** : qui se trouve là où il arrive est poussé dehors, comme avec le Mur de glace. Jamais coincé : si la sortie la plus proche donne contre le décor ou dans un recoin fermé, il sort ailleurs. La dynamite prise dessous roule à côté. Un pilier tombé ne compte plus dans la limite de deux (proposé).
 - **Golem** : proposé, 1,5 s de ralentissement par coup, un coup toutes les 2 s ; il court à 6 m/s.
 - **Filet** : pousse l'ennemi devant lui sans dégât ; les alliés le traversent (proposé).
 - **Mort du lanceur ou fin de manche** : miroirs, piliers, dynamite et invocations disparaissent.
 - **À surveiller** : la seconde d'ombre d'Abattre (touche-t-on assez ?) ; le ralentissement du Golem, qui doit cesser avant son coup suivant ; le Golem
   ne doit coincer personne dans un angle ; Flétrissure brise le root de la Nova de givre d'un allié ; Bâtisseur contre Nécromancien, à mesurer.
+- **Construit le 2026-12-30, pas encore sorti** : les règles du Bâtisseur et du Nécromancien sont sur le serveur, avec des bots simples et des tests, mais personne ne peut
+  les choisir (`UNRELEASED_CLASSES` dans `skirmish.ts`) tant qu'il manque leurs effets, sons et icônes, sauf en développement. Une Charge s'arrête au premier golem ennemi sur sa route. Un ennemi collé à la Nécromancienne est pris par le Filet.
+- **Choix faits en codant (proposés)** : la chute d'un pilier ne s'esquive, ne se bloque et ne se pare pas, on sort de l'ombre. L'explosion de la dynamite est arrêtée
+  par une ombrelle tournée vers elle (250 renvoyés) et par un pilier debout, pas par la Garde ; perdue après 15 s, elle se recharge aussi. Pioche lancée : l'ombrelle la
+  pare, la Garde non ; pas d'Abattre avant son retour. Coup du Golem : un coup de mêlée, arrêté par la Garde et l'ombrelle. Le Golem empêche d'avancer mais ne pousse
+  personne, et arrête une Charge dont il n'est pas la cible. Filet et Golem se lancent à 25 m, sans incantation ; le filet va tout droit, coupe l'incantation de qui il pousse, et tombe
+  si quelqu'un est coincé contre un mur. Effroi : magique, le Cri de ralliement en protège ; il fait tomber ombrelle et Rempart.
 - **Nouveau dans le code** : obstacles temporaires qui coupent la vue, charges d'une compétence, corps qui bloquent, obstacle mobile, soin d'une invocation, fuite forcée.
 
 ## Choisir ses compétences (2026-12-29)
@@ -606,7 +613,7 @@ depuis le 2026-12-29, avec ces chiffres ; icônes peintes le 2026-12-30.
 - *Riposte* : la cible désarmée ramasse ses armes 3 m derrière elle, ou les retrouve à la fin. Seul le blocage au bouclier l'ouvre (30 % des coups au contact),
   pas la Garde. Avant réglage, elle désarmait presque sans arrêt : d'où l'effet dégressif (`wornDuration`,
   compteur à part) et les 10 s.
-- *Coup de bélier* : codé contre un mur, un pilier de l'arène ou un Mur de glace (les autres projections passent par-dessus) ; contre un pilier du Bâtisseur, à ajouter avec lui. Le stun contre un obstacle suit la règle des contrôles répétés. Avec Charge et Coup de bouclier, trois stuns possibles : barre à mesurer en premier.
+- *Coup de bélier* : codé contre un mur, un pilier de l'arène ou un Mur de glace (les autres projections passent par-dessus) ; contre un pilier du Bâtisseur aussi, debout ou couché. Le stun contre un obstacle suit la règle des contrôles répétés. Avec Charge et Coup de bouclier, trois stuns possibles : barre à mesurer en premier.
   **Swing de golf depuis le 2026-12-30** (retour du concepteur, à la place du coup de bouclier) : le coup porte 0,4 s après l'appui (`release`), à l'arme : impossible désarmé.
   Perdu si le Gardien est contrôlé pendant l'élan, ou si la cible s'est éloignée à plus de 5,5 m.
 - *Idole* : deux coups **par ennemi pris**, car avec un total fixe elle durerait moins quand elle attrape plus de monde. Les ennemis de mêlée vont à elle, les lanceurs tirent d'où ils sont ;

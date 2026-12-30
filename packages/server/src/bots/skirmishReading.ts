@@ -101,6 +101,9 @@ const FOCUS_KEEP = 0.25;
 // Healers are struck first when they are not much harder to kill: their healing lengthens every other kill.
 const HEALER_PULL = 0.8;
 
+// The blows of a Necromancer's golem (30 every 2 s), when it has caught up with someone.
+const GOLEM_OUTPUT = 10;
+
 // Damage per second a fighter can be expected to deal from its bar alone (weapon of the melee, then each damaging
 // ability over its cooldown or cast, at least a few seconds apart since they share the fighter's time).
 export function barOutput(fighter: Pick<Fighter, "classDef" | "abilities" | "ranged">): number {
@@ -121,9 +124,14 @@ export function barOutput(fighter: Pick<Fighter, "classDef" | "abilities" | "ran
       else if (effect.type === "spendGlints") damage += effect.amount * 2;
       // (One of its two ways lands, or both.)
       else if (effect.type === "boomerang") damage += effect.amount * 1.5;
+      else if (effect.type === "dot" || effect.type === "dynamite") damage += effect.amount;
+      // (One pillar in two lands on someone.)
+      else if (effect.type === "topple") damage += effect.damage / 2;
       else if (effect.type === "strikes") damage += effect.amount * effect.count;
       else if (effect.type === "charge" || effect.type === "eruption") damage += effect.damage;
     }
+    // (The golem strikes on its own, for as long as it stands.)
+    if (ability.effects.some((effect) => effect.type === "golem")) abilities += GOLEM_OUTPUT;
     // (A melee technique goes off as often as it is ready; spells are not chained that fast.)
     if (damage > 0) abilities += damage / Math.max(ability.melee ? 2 : 3, ability.cooldown, ability.castTime);
   }

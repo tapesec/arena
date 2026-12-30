@@ -12,6 +12,7 @@ export type EffectKind =
   | "immuneDisarm"
   | "immuneEntranced"
   | "immunePacified"
+  | "immuneFeared"
   | "evasion"
   | "rage"
   | "concentration"
@@ -71,7 +72,12 @@ export type EffectKind =
   | "glint"
   | "parasol"
   // Prey of a Nightrunner (value: what it will have to pay at the end).
-  | "contract";
+  | "contract"
+  // The Builder: his pickaxe is on its way, he does not strike.
+  | "weaponAway"
+  // The Necromancer (3v3): rotting (dot), fleeing whatever its player asks.
+  | "blighted"
+  | "feared";
 
 export type EffectCategory = "control" | "debuff" | "immunity" | "buff";
 
@@ -87,6 +93,7 @@ export const EFFECTS: Record<EffectKind, { label: string; category: EffectCatego
   immuneDisarm: { label: "Immunisé désarmement", category: "immunity" },
   immuneEntranced: { label: "Immunisé fascination", category: "immunity" },
   immunePacified: { label: "Immunisé éblouissement", category: "immunity" },
+  immuneFeared: { label: "Immunisé effroi", category: "immunity" },
   evasion: { label: "Évasion", category: "buff" },
   rage: { label: "Rage", category: "buff" },
   concentration: { label: "Concentration", category: "buff" },
@@ -128,6 +135,9 @@ export const EFFECTS: Record<EffectKind, { label: string; category: EffectCatego
   glint: { label: "Éclat", category: "buff" },
   parasol: { label: "Ombrelle", category: "buff" },
   contract: { label: "Contrat", category: "debuff" },
+  weaponAway: { label: "Pioche lancée", category: "debuff" },
+  blighted: { label: "Flétrissure", category: "debuff" },
+  feared: { label: "Effrayé", category: "control" },
   armorBroken: { label: "Armure brisée", category: "debuff" },
 };
 

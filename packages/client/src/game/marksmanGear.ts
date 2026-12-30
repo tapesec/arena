@@ -13,8 +13,8 @@ import { turnInWorld } from "./slingThrow";
 
 export const SLING = "TwilightRift/Fronde_Verre";
 export const GUNS: Partial<Record<Side, string>> = { r: "TwilightRift/Tromblon_Lune", l: "TwilightRift/Arbalete_Lune" };
-// Things worn whose parts sway, by the names of their nodes (see scripts/assemble-marksman-gear.mjs).
-export const SWAYING = new Set(["TwilightRift/Voiles_Dos", "TwilightRift/Fioles_Ambre"]);
+// Things worn whose parts sway, by the names of their nodes (see scripts/assemble-marksman-gear.mjs and assemble-digger-gear.mjs).
+export const SWAYING = new Set(["TwilightRift/Voiles_Dos", "TwilightRift/Fioles_Ambre", "TwilightRift/Voiles_Mineur"]);
 
 // Faster than a charge: a teleport (Passage), a new round.
 const LEAP = 60;
@@ -537,7 +537,7 @@ function layArm(scene: Scene, bones: ReadonlyMap<string, TransformNode>, side: S
 const eased = (weight: number) => weight * weight * (3 - 2 * weight);
 
 // The arm that holds up the blunderbuss: the fist closes round the barrel.
-function supportArm(scene: Scene, bones: ReadonlyMap<string, TransformNode>, side: Side, body: TransformNode) {
+function supportArm(scene: Scene, bones: ReadonlyMap<string, TransformNode>, side: Side, body: TransformNode, foreEnd: Vector3 = FORE_END) {
   const arm = layArm(scene, bones, side, body);
   if (!arm) return null;
   const { upper, hand, index, pinky, middle, placed } = arm;
@@ -554,7 +554,7 @@ function supportArm(scene: Scene, bones: ReadonlyMap<string, TransformNode>, sid
       const own = refreshWorld(body);
       if (next) {
         const [frame, back] = [refreshWorld(next), Matrix.Invert(own)];
-        Vector3.TransformCoordinatesToRef(Vector3.TransformCoordinates(FORE_END, frame), back, lastGrip);
+        Vector3.TransformCoordinatesToRef(Vector3.TransformCoordinates(foreEnd, frame), back, lastGrip);
         Vector3.TransformNormalToRef(Vector3.TransformNormal(Vector3.UpReadOnly, frame), back, lastBarrel);
       }
       const grip = Vector3.TransformCoordinates(lastGrip, own);
@@ -577,13 +577,19 @@ function supportArm(scene: Scene, bones: ReadonlyMap<string, TransformNode>, sid
 // Across his chest (the designer, 2026-12-30): where the wrist of the hand at the grip is, from the middle of his shoulders
 // (m: outwards, up, ahead), and where the barrel points. Both turn with his shoulders (aside when he steps aside), but only
 // so much at each stride, or the barrel would sweep from side to side; settles: how fast their mean is known (a second).
-const CARRY = { at: [0.3, -0.4, 0.4], points: [-0.85, 0.3, 0.45], follows: 0.5, settles: 2.5 } as const;
+interface Carry {
+  at: Aim;
+  points: Aim;
+  follows: number;
+  settles: number;
+}
+const CARRY: Carry = { at: [0.3, -0.4, 0.4], points: [-0.85, 0.3, 0.45], follows: 0.5, settles: 2.5 };
 const CARRY_IN = 0.2;
 const CARRY_OUT = 0.1;
 // Standing as well as running, slowed, stunned or hit; not in the gestures of the whole body, nor in an emote.
 const CARRIES = /^(Idle_Loop$|Idle_No_Loop$|Jog|Walk|Sprint|Zombie_(Idle|Walk|Run)|Hit_(Chest|Head)$|Sword_Block$)/;
 
-function carryArm(scene: Scene, bones: ReadonlyMap<string, TransformNode>, side: Side, body: TransformNode) {
+function carryArm(scene: Scene, bones: ReadonlyMap<string, TransformNode>, side: Side, body: TransformNode, how = CARRY) {
   const arm = layArm(scene, bones, side, body);
   const other = bones.get(`upperarm_${side === "r" ? "l" : "r"}`);
   if (!arm || !other) return null;
@@ -608,23 +614,64 @@ function carryArm(scene: Scene, bones: ReadonlyMap<string, TransformNode>, side:
       shoulders.y = 0;
       const now = Vector3.TransformNormal(shoulders.normalize(), back).normalize();
       if (weight <= dt / CARRY_IN) mean.copyFrom(now);
-      else Vector3.LerpToRef(mean, now, 1 - Math.exp(-CARRY.settles * dt), mean);
-      const outwards = Vector3.TransformNormal(Vector3.Lerp(mean, now, CARRY.follows), own).normalize();
+      else Vector3.LerpToRef(mean, now, 1 - Math.exp(-how.settles * dt), mean);
+      const outwards = Vector3.TransformNormal(Vector3.Lerp(mean, now, how.follows), own).normalize();
       const front = Vector3.Cross(outwards, Vector3.UpReadOnly).scaleInPlace(out);
       const aim = (x: number, y: number, z: number) => outwards.scale(x).addInPlaceFromFloats(0, y, 0).addInPlace(front.scale(z));
       // (Smaller in the back row of the lobby.)
       const size = Vector3.TransformNormal(Vector3.UpReadOnly, own).length();
-      arm.reach(middle.add(aim(...CARRY.at).scaleInPlace(size)), w, 0.8);
+      arm.reach(middle.add(aim(...how.at).scaleInPlace(size)), w, 0.8);
       // The wrist turns with the gun, held as it is at rest (its x goes from the barrel to the grip: down).
       if (on) held.copyFrom((gun.metadata as { unaimed(): Quaternion }).unaimed());
       const hand = refreshWorld(arm.hand);
       const wayOf = (own: Vector3) => Vector3.TransformNormal(own.applyRotationQuaternion(held), hand).normalize();
-      const points = aim(...CARRY.points).normalize();
+      const points = aim(...how.points).normalize();
       arm.turnHand(between(wayOf(Vector3.Up()), wayOf(Vector3.Right()), points, Vector3.Down()), w);
       const local = Vector3.TransformNormal(points, back).normalize();
       return [local.x * out, local.y, local.z];
     },
     dispose: arm.dispose,
+  };
+}
+
+// ---- The pickaxe of the Builder: carried the same way, let go of by the other hand for his gestures, which swing it.
+
+export const PICKAXE = "TwilightRift/Pioche";
+const PICK_CARRY: Carry = { at: [0.36, -0.52, 0.52], points: [-0.8, 0.4, 0.42], follows: 0.5, settles: 2.5 };
+const PICK_FORE_END = new Vector3(0, 0.62, 0);
+
+export function mountPickaxe(scene: Scene, holder: TransformNode, body: TransformNode, bones: ReadonlyMap<string, TransformNode>): FollowsClips | null {
+  const carrier = carryArm(scene, bones, "r", body, PICK_CARRY);
+  const support = supportArm(scene, bones, "l", body, PICK_FORE_END);
+  if (!carrier || !support) {
+    carrier?.dispose();
+    support?.dispose();
+    return null;
+  }
+  const fist = new FistAim(holder, body);
+  let clips: ReadonlyMap<string, AnimationGroup>[] = [];
+  let alive = true;
+  const observer = scene.onBeforeRenderObservable.add(() => {
+    if (holder.isDisposed()) return;
+    const dt = frameTime(scene);
+    const clip = playingClip(clips);
+    const carried = alive && fist.inHand && !!clip && CARRIES.test(clip.name);
+    const across = carrier.carry(carried, holder, dt);
+    fist.turn(carried ? across : null, dt, 3);
+    support.hold(carried ? holder : null, dt, CARRY_IN);
+  });
+  return {
+    follow: (animations, originals) => {
+      clips = originals ? [animations, originals] : [animations];
+    },
+    setLit: (lit) => {
+      alive = lit;
+    },
+    dispose: () => {
+      observer.remove();
+      support.dispose();
+      carrier.dispose();
+    },
   };
 }
 

@@ -21,7 +21,7 @@ export function effectLabel(kind: string): string {
   return EFFECTS[kind as EffectKind]?.label ?? kind;
 }
 
-const SUMMON_NAMES_EN = { fireElemental: "Fire elemental", idol: "Idol", mirrorImage: "Mirror image", mirror: "Mirror" };
+const SUMMON_NAMES_EN = { fireElemental: "Fire elemental", idol: "Idol", mirrorImage: "Mirror image", mirror: "Mirror", golem: "Golem" };
 
 export function className(id: string): string {
   // Summoned units (the Arcanist's fire elementals).
@@ -36,7 +36,7 @@ export function characterName(classId: string, camp: number): string {
 }
 
 // The class after the name of a character (« Bront, le Gardien », "Bront, the Guardian").
-const CLASS_TITLES_FR: Partial<Record<string, string>> = { gardien: "le Gardien", arcaniste: "l’Arcaniste", lame: "la Lame", pretre: "le Prêtre", tireur: "le Tireur" };
+const CLASS_TITLES_FR: Partial<Record<string, string>> = { gardien: "le Gardien", arcaniste: "l’Arcaniste", lame: "la Lame", pretre: "le Prêtre", tireur: "le Tireur", batisseur: "le Bâtisseur", necromancien: "la Nécromancienne" };
 
 export function classTitle(id: string): string {
   if (currentLanguage() === "en") return `the ${className(id)}`;

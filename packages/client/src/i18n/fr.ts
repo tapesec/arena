@@ -322,6 +322,8 @@ export const fr: Record<TextKey, string> = {
   "error.summoned": "Sans effet sur une créature invoquée",
   "error.needBleed": "La cible ne saigne pas de vos coups",
   "error.needMirror": "Aucun de vos miroirs n'est debout",
+  "error.needPillar": "Aucun de vos piliers n'est à côté de vous",
+  "error.weaponAway": "Votre pioche n'est pas revenue",
   "error.smoke": "La fumée cache la cible",
   "error.needGlint": "Aucun Éclat à dépenser : punissez une cible qui attaque, ou arrêtez un coup",
   "error.scattered": "La cible s'est dispersée en chauves-souris",

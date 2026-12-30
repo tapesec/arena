@@ -136,9 +136,11 @@ export interface IceWallShown {
   z2: number;
   half: number;
   duration: number;
-  // "ice", or "rift" (the Guardian's, drawn by riftFx.ts), and the team that made it.
+  // "ice", or "rift" (the Guardian's, drawn by riftFx.ts), or what worksFx.ts draws; and the team that made it.
   kind: string;
   team: number;
+  // A shadow or a fallen pillar: which one (its number when it stood).
+  pillar?: number;
 }
 
 interface Wall {
@@ -176,7 +178,7 @@ export class IceWallFx {
   // The walls standing, as the server has them (by id): new ones rise, those gone sink.
   sync(walls: Map<string, IceWallShown> | undefined, heightAt: (x: number, z: number) => number) {
     if (walls) {
-      for (const [id, shown] of walls) if (shown.kind !== "rift" && !this.walls.has(id) && !this.sunk.has(id)) this.raise(id, shown, heightAt);
+      for (const [id, shown] of walls) if (shown.kind === "ice" && !this.walls.has(id) && !this.sunk.has(id)) this.raise(id, shown, heightAt);
     }
     for (const [id, wall] of this.walls) {
       if (!walls?.has(id) && wall.leftAt < 0) wall.leftAt = wall.age;

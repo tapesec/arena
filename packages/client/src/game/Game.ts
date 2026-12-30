@@ -26,7 +26,11 @@ import {
   barAbilities,
   chainRoot,
   COMBO_WINDOW,
-  hasLineOfSight,
+  canSee,
+  dynamiteOf,
+  pillarOf,
+  toppleOf,
+  wallHolds,
   isFacing,
   facingTowards,
   isMagic,
@@ -71,14 +75,14 @@ import { CameraController } from "./CameraController";
 import type { Wanted } from "./wantedPoster";
 import { REDUCED_MOTION, WorldOverlay, type StatusIndicator, type TargetMark } from "./WorldOverlay";
 import { ScreenProjector } from "./screenProjection";
-import type { MatchStateView } from "./matchState";
+import type { IceWallView, MatchStateView } from "./matchState";
 import {
   askingUs,
   buildFoes,
   buildGroup,
   buildLoading,
   buildMatchFrame,
-  buildSelfFrame,
+  buildSelfFrame, canTopple,
   buildTargetFrame, hiddenBySmoke,
   buildTeammates, buildWatched,
 } from "./hudFrames";
@@ -90,6 +94,7 @@ import { gameSounds } from "./gameSounds";
 import type { MapStage } from "../mapStage";
 import { SpellEffects } from "./SpellEffects";
 import { IceWallFx } from "./iceWallFx";
+import { WorksFx } from "./worksFx";
 import { RiftFx } from "./riftFx";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { GameAudio } from "./GameAudio";
@@ -139,7 +144,7 @@ const TOUCH_EDGE_MARGIN = 80;
 
 // Textes flottants des événements de combat : contrôles et affaiblissements affichés (nom de l'effet), et
 // issues d'un coup. Pas de texte pour l'Oubli : la cible ne doit pas le voir venir.
-const FLOATING_EFFECTS = new Set(["mez", "stun", "root", "nearSight", "silenced", "poisoned", "gangrene", "openWound", "armorBroken", "blinded", "pacified", "entranced", "toad"]);
+const FLOATING_EFFECTS = new Set(["mez", "stun", "root", "nearSight", "silenced", "poisoned", "gangrene", "openWound", "armorBroken", "blinded", "pacified", "entranced", "toad", "feared", "blighted"]);
 const INFO_LABELS: Partial<Record<CombatEvent["kind"], TextKey>> = {
   blocked: "float.blocked",
   evaded: "float.evaded",
@@ -291,6 +296,8 @@ export class Game {
   private iceWalls: IceWallFx;
   // The Guardians' rifts, in the same list (see riftFx.ts).
   private rifts: RiftFx;
+  // Pillars and nets, in the same list, and the dynamite (see worksFx.ts).
+  private works: WorksFx;
   // The light of the spells on the characters (see SpellLighting), and the list gathered each frame.
   private spellLighting: SpellLighting;
   // Sand kicked up on the arena's sand: steps, the Charge, sudden stops (see SandDust).
@@ -405,6 +412,7 @@ export class Game {
     this.hitGlow = new HitGlow(overlayElement);
     // Marques des sorts posées sur le sol.
     this.spellEffects = new SpellEffects(this.scene, (x, z) => this.mapStage?.surfaceAt(x, z) ?? terrainHeight(x, z));
+    this.spellEffects.fireball.pillars = () => this.pillars();
     this.iceWalls = new IceWallFx(this.scene, this.spellEffects.bolts, this.spellEffects.fxMarks);
     this.rifts = new RiftFx(this.scene, this.spellEffects.bolts, this.spellEffects.fxMarks);
     this.spellLighting = kit.spellLighting;
@@ -426,6 +434,7 @@ export class Game {
     });
     this.characterAssets = kit.assets;
     this.characterAssets.gate = lobbyFirst;
+    this.works = new WorksFx(this.scene, this.spellEffects.bolts, this.characterAssets, (at, towards, puffs, scale) => this.spellEffects.marksman.dust(at, towards, puffs, scale));
     void this.loading.track(
       lobbyFirst.then(() => {
         if (this.disposed) return;
@@ -557,6 +566,7 @@ export class Game {
     this.projector.dispose();
     this.iceWalls.dispose();
     this.rifts.dispose();
+    this.works.dispose();
     this.spellEffects.dispose();
     this.sandDust.dispose();
     this.gameAudio.dispose();
@@ -1139,6 +1149,7 @@ export class Game {
         return;
       }
       this.players.get(event.casterId)?.playAbility(event.abilityId, this.players.get(event.targetId));
+      if (event.abilityId === "dynamiteBlast") this.works.blast(event.casterId);
       const casterPlayer = this.players.get(event.casterId);
       const targetPlayer = this.players.get(event.targetId);
       const myTeam = this.team;
@@ -1159,7 +1170,7 @@ export class Game {
         mark,
         casterPlayer?.character ?? null,
         casterPlayer
-          ? () => casterPlayer.isAlive && !(["mez", "stun", "rampart", "pacified", "entranced", "toad"] as const).some((kind) => casterPlayer.hasEffect(kind))
+          ? () => casterPlayer.isAlive && !(["mez", "stun", "rampart", "pacified", "entranced", "toad", "feared"] as const).some((kind) => casterPlayer.hasEffect(kind))
           : undefined,
       );
       if (event.abilityId === "mirrorReturn" || getAbility(event.abilityId)?.effects.some((e) => e.type === "blink" || e.type === "ambush" || e.type === "swapMirror")) this.players.get(event.casterId)?.expectBlink();
@@ -1492,6 +1503,7 @@ export class Game {
     this.spellEffects.lights(lights);
     this.iceWalls.lights(lights);
     this.rifts.lights(lights);
+    this.works.lights(lights);
     const characters: AbstractMesh[] = [];
     for (const player of this.players.values()) {
       // The dead too: taking a character out of the lights at its death would rebuild its shaders right then.
@@ -1525,7 +1537,7 @@ export class Game {
   private castAbility(abilityId: string, aim: GroundAim | null = null) {
     // An aimed ability (the Ice Wall) pressed on the keyboard or the bar: where it would rise is shown first, a click (or the
     // key again) casts it there (see startAim). On a touch screen the button is dragged instead (aimStart…).
-    if (aim === null && getAbility(abilityId)?.aimed && !this.aiming?.touch) {
+    if (aim === null && getAbility(abilityId)?.aimed && !this.aiming?.touch && !this.commands(abilityId)) {
       if (this.aiming?.abilityId === abilityId) this.confirmAim();
       else this.startAim(abilityId, false);
       return;
@@ -1562,12 +1574,20 @@ export class Game {
     const self = this.self;
     const ability = getAbility(abilityId);
     if (!self?.isAlive || !ability) return;
+    if (this.commands(abilityId)) return this.castAbility(abilityId);
     // Not ready (its cooldown, a stun…): said here, never sent. The server may already have it ready, and would raise the
     // wall straight ahead before the player has aimed it.
     const refusal = this.aimRefusal(ability);
     if (refusal) return useHudStore.getState().flash(errorText(refusal));
     this.aiming = { abilityId, angle: self.root.rotation.y, at: { x: self.root.position.x, z: self.root.position.z }, touch: touch ? { dx: 0, dy: 0, dragged: false } : null, stage: this.aimStage() };
     this.updateAim();
+  }
+
+  // The second press of a dynamite already laid sets it off: nothing to aim.
+  private commands(abilityId: string): boolean {
+    if (!dynamiteOf(getAbility(abilityId))) return false;
+    for (const laid of this.matchState.dynamites?.values() ?? []) if (laid.owner === this.room.sessionId) return true;
+    return false;
   }
 
   // Why an ability cannot be aimed yet (null: it can). It can a little early, and during a cast: the time to place it,
@@ -1577,7 +1597,9 @@ export class Game {
     if (!self || isIncapacitated(self.state.effects)) return "incapacitated";
     if ((ability.weapon || ability.melee) && self.hasEffect("disarmed")) return "disarmed";
     if (isMagic(ability) && self.hasEffect("silenced")) return "silenced";
+    if ((ability.weapon || ability.melee) && self.hasEffect("weaponAway")) return "weaponAway";
     if (ability.needsMirror && !this.mirrorsOf(self.sessionId).length) return "needMirror";
+    if (ability.needsPillar && !canTopple(self, this.matchState.iceWalls?.values())) return "needPillar";
     const { cooldownEnds, cooldownShared } = useHudStore.getState();
     const left = cooldownShared[ability.id] ? 0 : (cooldownEnds[ability.id] ?? 0) - performance.now();
     return left > AIM_EARLY_MS ? "cooldown" : null;
@@ -1607,9 +1629,11 @@ export class Game {
     // Dead, or the round (or the phase) has moved on since: given up.
     if (!self?.isAlive || aiming.stage !== this.aimStage()) return this.cancelAim();
     const wall = iceWallOf(getAbility(aiming.abilityId));
-    const rift = riftOf(getAbility(aiming.abilityId));
+    // (A pillar about to fall: only its direction is aimed, like a rift.)
+    const fall = toppleOf(getAbility(aiming.abilityId));
+    const rift = riftOf(getAbility(aiming.abilityId)) ?? (fall && { length: fall.length, thickness: 2 });
     const thrown = boomerangOf(getAbility(aiming.abilityId));
-    const mirror = placeMirrorOf(getAbility(aiming.abilityId));
+    const mirror = placeMirrorOf(getAbility(aiming.abilityId)) ?? pillarOf(getAbility(aiming.abilityId)) ?? dynamiteOf(getAbility(aiming.abilityId));
     const swaps = !!getAbility(aiming.abilityId)?.effects.some((e) => e.type === "swapMirror");
     if (!wall && !rift && !thrown && !mirror && !swaps) return this.cancelAim();
     const from = self.root.position;
@@ -1643,7 +1667,7 @@ export class Game {
     trace.rift = !!rift || !!thrown;
     trace.disc = !!mirror || swaps;
     if (rift || thrown) {
-      const clear = (at: { x: number; z: number }) => hasLineOfSight(from, at);
+      const clear = (at: { x: number; z: number }) => canSee(from, at, this.pillars());
       const reach = thrown ? umbrellaReach(from, aiming.angle, thrown.length, clear) : 0;
       const line = rift ? riftLine(from, aiming.angle, rift, clear) : { x1: from.x, z1: from.z, x2: from.x + Math.sin(aiming.angle) * reach, z2: from.z + Math.cos(aiming.angle) * reach };
       const middle = { x: (line.x1 + line.x2) / 2, z: (line.z1 + line.z2) / 2 };
@@ -1657,7 +1681,7 @@ export class Game {
       trace.thickness = wall.thickness;
     } else if (mirror) {
       // (Against the first wall on the way, as the server has it.)
-      const reached = umbrellaReach(from, aiming.angle, kept, (at) => hasLineOfSight(from, at));
+      const reached = umbrellaReach(from, aiming.angle, kept, (at) => canSee(from, at, placeMirrorOf(getAbility(aiming.abilityId)) ? this.pillars() : []));
       const [x, z] = [from.x + Math.sin(aiming.angle) * reached, from.z + Math.cos(aiming.angle) * reached];
       trace.at.set(x, heightAt(x, z), z);
       trace.length = trace.thickness = MIRROR_MARK;
@@ -1805,24 +1829,41 @@ export class Game {
     for (const player of this.players.values()) if (!player.state.owner) yield player;
   }
 
-  // The ice walls standing, as lines on the ground (what the predicted movement is held behind). Rebuilt only when the
-  // walls change.
+  // The enemy golems: they stand in our way.
+  private golems(): PlayerVisual["state"][] {
+    return [...this.players.values()].filter((p) => p.isAlive && (p.state.classId as string) === "golem" && this.isEnemy(p)).map((p) => p.state);
+  }
+
+  // The pillars standing: they cut the sight.
+  private pillars(): readonly WallLine[] {
+    this.wallLines();
+    return this.pillarCache;
+  }
+
+  // What the fighters raised, as lines on the ground (what the predicted movement is held behind): the ice walls, the rifts, the
+  // pillars, and the nets of the other camp. Rebuilt only when they change, or while a net walks.
   private wallLines(): readonly WallLine[] {
     const walls = this.matchState.iceWalls;
     // Same ids as last time (compared without allocating): the lines are kept.
-    let same = (walls?.size ?? 0) === this.wallIds.length;
+    let same = (walls?.size ?? 0) === this.wallIds.length && !this.netWalks;
     if (same && walls) {
       let i = 0;
       for (const id of walls.keys()) if (id !== this.wallIds[i++]) same = false;
     }
     if (!same) {
       this.wallIds = walls ? [...walls.keys()] : [];
-      this.wallCache = walls ? [...walls.values()].map(({ x1, z1, x2, z2, half }) => ({ x1, z1, x2, z2, half })) : [];
+      const standing = walls ? [...walls.values()] : [];
+      const line = ({ x1, z1, x2, z2, half }: IceWallView) => ({ x1, z1, x2, z2, half });
+      this.netWalks = standing.some((wall) => wall.kind === "net");
+      this.wallCache = standing.filter((wall) => wallHolds(wall, this.team ?? 0)).map(line);
+      this.pillarCache = standing.filter((wall) => wall.kind === "pillar").map(line);
     }
     return this.wallCache;
   }
   private wallIds: string[] = [];
   private wallCache: WallLine[] = [];
+  private pillarCache: WallLine[] = [];
+  private netWalks = false;
 
   // État de la partie synchronisé par le serveur, typé (voir MatchStateView).
   private get matchState(): MatchStateView {
@@ -1886,6 +1927,8 @@ export class Game {
     this.iceWalls.update(dt);
     this.rifts.sync(this.matchState.iceWalls, heightAt);
     this.rifts.update(dt, this.mapStage?.night ?? 0);
+    this.works.sync(this.matchState.iceWalls, this.matchState.dynamites, this.team ?? 0, heightAt);
+    this.works.update(dt);
     this.spellEffects.holy.update(dt, this.players.values(), (id) => this.players.get(id));
     this.spellEffects.fireball.update(dt, this.players.values());
     this.spellEffects.melee.update(dt, this.players.values());
@@ -2012,7 +2055,7 @@ export class Game {
 
   // Neither obstacle nor smoke between them, as the server judges it.
   private canAimAt(self: PlayerVisual, target: PlayerVisual): boolean {
-    return hasLineOfSight(self.state, target.state) && !hiddenBySmoke(self, target, this.matchState.smokes?.values());
+    return canSee(self.state, target.state, this.pillars()) && !hiddenBySmoke(self, target, this.matchState.smokes?.values());
   }
 
   // Ligne de vue coupée entre le joueur (vivant) et sa cible (vivante) : calculée une fois par image.
@@ -2097,6 +2140,7 @@ export class Game {
       !self.state.forced &&
       // Caught by an idol: walked to it.
       !self.hasEffect("entranced") &&
+      !self.hasEffect("feared") &&
       // Changed into a toad: it wanders.
       !self.hasEffect("toad") &&
       !this.isSpectating &&
@@ -2118,6 +2162,7 @@ export class Game {
         confine: phase === "preparation" && zone ? (pos) => confineToZone(pos, zone) : this.penGuard(phase),
         serverTime: this.matchState.time,
         walls: this.wallLines(),
+        bodies: this.golems(),
       },
       active,
       { x: root.position.x, z: root.position.z, facing: root.rotation.y },
@@ -2197,12 +2242,12 @@ export class Game {
     const nameOf = (id: string) => this.players.get(id)?.state.name ?? "";
     this.announcer.prepare([...this.players.values()].filter((p) => !p.state.owner).map((p) => p.state));
 
-    const selfFrame = self ? buildSelfFrame(self, target, nameOf, this.players.values()) : null;
-    const targetFrame = self && target ? buildTargetFrame(self, target, nameOf, this.matchState.smokes?.values()) : null;
+    const selfFrame = self ? buildSelfFrame(self, target, nameOf, this.players.values(), canTopple(self, this.matchState.iceWalls?.values())) : null;
+    const targetFrame = self && target ? buildTargetFrame(self, target, nameOf, this.matchState.smokes?.values(), this.pillars()) : null;
     // Soi en premier (F1), puis les coéquipiers dans l'ordre de leurs touches (F2 à F8).
     const watched = (team: number) => (this.watcher ? buildWatched(this.players.values(), team, nameOf) : []);
-    const group = self ? buildGroup(self, this.groupMembers(), target, nameOf) : watched(0);
-    const foes = self ? buildFoes(self, this.players.values(), target, nameOf) : watched(1);
+    const group = self ? buildGroup(self, this.groupMembers(), target, nameOf, this.pillars()) : watched(0);
+    const foes = self ? buildFoes(self, this.players.values(), target, nameOf, this.pillars()) : watched(1);
     const matchFrame = buildMatchFrame(this.matchState, this.team ?? 0, (id) => this.players.get(id)?.state, this.room.sessionId);
     const teammates = self ? buildTeammates(self, this.players.values()) : [];
     const loading = buildLoading(this.matchState.loading, this.room.sessionId, this.sentLoadPercent);

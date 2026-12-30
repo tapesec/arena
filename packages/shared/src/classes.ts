@@ -1,9 +1,10 @@
 import { getAbility, type AbilityDef } from "./abilities";
 import { MARKSMAN_SHOT_SPEED } from "./combat";
+import { MOVE_SPEED } from "./constants";
 
-export type ClassId = "gardien" | "arcaniste" | "pretre" | "barde" | "lame" | "tireur";
+export type ClassId = "gardien" | "arcaniste" | "pretre" | "barde" | "lame" | "tireur" | "batisseur" | "necromancien";
 // Units summoned by a player (2026-12-20): on its team, for a while (see server/src/combat/Summons.ts).
-export type SummonId = "fireElemental" | "idol" | "mirrorImage" | "mirror";
+export type SummonId = "fireElemental" | "idol" | "mirrorImage" | "mirror" | "golem";
 
 export type Passive = "shieldBlock";
 
@@ -113,6 +114,27 @@ const list: ClassDef[] = [
     unlockable: ["buckshot", "contract", "grapple", "smokeBomb"],
     passives: [],
   },
+  // Two classes of one camp each (2026-12-30, see CAMP_ABILITIES): the Builder in Dawn, the Necromancer in Dusk.
+  {
+    id: "batisseur",
+    name: "Bâtisseur",
+    role: "Contrôle du terrain",
+    summary: "Dresse des piliers pour couper la route et la vue, puis les fait tomber sur l'ennemi.",
+    maxHp: 1350,
+    autoAttack: { damage: 100, interval: 2 },
+    abilities: ["pillar", "topple", "thrownPickaxe", "dynamite"],
+    passives: [],
+  },
+  {
+    id: "necromancien",
+    name: "Nécromancien",
+    role: "Dégâts sur la durée",
+    summary: "Ferme les issues avec ses morts, puis laisse pourrir ce qui reste.",
+    maxHp: 950,
+    autoAttack: { damage: 40, interval: 2, range: 25 },
+    abilities: ["net", "golem", "blight", "dread"],
+    passives: [],
+  },
 ];
 
 export const CLASSES: Record<ClassId, ClassDef> = Object.fromEntries(list.map((c) => [c.id, c])) as Record<
@@ -184,6 +206,22 @@ export const SUMMONS: Record<SummonId, SummonDef> = {
     passives: [],
     speed: 0,
     attack: "",
+    height: 0,
+  },
+  // The Necromancer's golem: it walks to its target, stands in the way of the enemies (see GOLEM) and strikes. It lives
+  // like a fighter: it takes damage, is healed and controlled.
+  golem: {
+    id: "golem",
+    name: "Golem",
+    role: "Invocation",
+    summary: "Colosse relevé par la Nécromancienne : il poursuit sa cible et barre la route aux ennemis.",
+    maxHp: 450,
+    autoAttack: { damage: 0, interval: 2 },
+    abilities: ["golemBlow"],
+    passives: [],
+    // 6 m/s.
+    speed: 6 / MOVE_SPEED,
+    attack: "golemBlow",
     height: 0,
   },
 };

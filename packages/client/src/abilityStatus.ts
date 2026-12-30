@@ -48,6 +48,8 @@ export function abilityStatus(ability: AbilityDef, self: SelfFrame, target: Targ
   if (ability.needsGlint && !self.effects.some((e) => e.kind === "glint")) return refused("disabled", "needGlint");
 
   if (ability.needsMirror && !self.mirror) return refused("disabled", "needMirror");
+  if (ability.needsPillar && !self.pillar) return refused("disabled", "needPillar");
+  if ((ability.weapon || ability.melee) && self.effects.some((e) => e.kind === "weaponAway")) return refused("disabled", "weaponAway");
 
   switch (ability.target) {
     case "self":

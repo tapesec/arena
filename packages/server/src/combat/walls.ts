@@ -1,14 +1,19 @@
-import type { IceWall, Shelter, Smoke } from "../CombatSystem";
-import { IceWallState, ShelterState, SmokeState, type ArenaState } from "../state";
+import type { Dynamite, IceWall, Shelter, Smoke } from "../CombatSystem";
+import { DynamiteState, IceWallState, ShelterState, SmokeState, type ArenaState } from "../state";
 
 // The ice walls standing and the rifts open, copied into the room state (the clients draw them, and hold one's own character behind
-// them): added when raised, removed when gone.
-export function syncWalls(state: ArenaState, walls: readonly IceWall[], team: (casterId: string) => number = () => 0) {
+// them): added when raised, removed when gone; a net walks on.
+export function syncWalls(state: ArenaState, walls: readonly IceWall[]) {
   const keep = new Set(walls.map((w) => String(w.id)));
   for (const key of [...state.iceWalls.keys()]) if (!keep.has(key)) state.iceWalls.delete(key);
   for (const wall of walls) {
     const key = String(wall.id);
-    if (state.iceWalls.has(key)) continue;
+    const known = state.iceWalls.get(key);
+    if (known) {
+      if (wall.kind === "net") Object.assign(known, wall.line);
+      if (known.falling !== !!wall.falling) known.falling = !!wall.falling;
+      continue;
+    }
     const view = new IceWallState();
     view.x1 = wall.line.x1;
     view.z1 = wall.line.z1;
@@ -17,7 +22,10 @@ export function syncWalls(state: ArenaState, walls: readonly IceWall[], team: (c
     view.half = wall.line.half;
     view.kind = wall.kind;
     view.duration = wall.until - wall.raisedAt;
-    view.team = team(wall.casterId);
+    view.team = wall.team;
+    view.owner = wall.casterId;
+    view.falling = !!wall.falling;
+    view.pillar = wall.pillarId ?? 0;
     state.iceWalls.set(key, view);
   }
 }
@@ -43,5 +51,22 @@ export function syncSmokes(state: ArenaState, smokes: readonly Smoke[]) {
     const view = new SmokeState();
     Object.assign(view, { x, z, radius, team, duration: until - raisedAt });
     state.smokes.set(String(id), view);
+  }
+}
+
+// The same for the sticks of dynamite.
+export function syncDynamites(state: ArenaState, dynamites: readonly Dynamite[]) {
+  const keep = new Set(dynamites.map((d) => String(d.id)));
+  for (const key of [...state.dynamites.keys()]) if (!keep.has(key)) state.dynamites.delete(key);
+  for (const { id, x, z, team, casterId, laidAt, until } of dynamites) {
+    const known = state.dynamites.get(String(id));
+    if (known) {
+      // (Pushed by a pillar.)
+      if (known.x !== Math.fround(x) || known.z !== Math.fround(z)) Object.assign(known, { x, z });
+      continue;
+    }
+    const view = new DynamiteState();
+    Object.assign(view, { x, z, team, owner: casterId, duration: until - laidAt });
+    state.dynamites.set(String(id), view);
   }
 }

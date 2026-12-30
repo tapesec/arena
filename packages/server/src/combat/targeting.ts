@@ -4,7 +4,6 @@
 import {
   resistsChange,
   distance,
-  hasLineOfSight,
   ignoresLineOfSight,
   isFacing,
   isMagic,
@@ -14,8 +13,12 @@ import {
   spellRange,
   type AbilityDef,
   type GameErrorCode,
+  type Position,
 } from "@arena/shared";
 import { isPlanted, type ActiveEffect, type PlayerRuntime } from "../PlayerRuntime";
+
+// Nothing cuts the sight from one to the other (see CombatSystem.sees).
+export type Sight = (from: Position, to: Position) => boolean;
 
 // The bleeds of this source on the target (one effect, its value: how many).
 export function bleedOf(source: PlayerRuntime, target: PlayerRuntime): ActiveEffect | undefined {
@@ -49,11 +52,11 @@ export function pickTarget(players: ReadonlyMap<string, PlayerRuntime>, caster: 
 }
 
 // Retourne la raison du refus à envoyer au joueur, ou null si la cible convient.
-export function validateTarget(players: ReadonlyMap<string, PlayerRuntime>, caster: PlayerRuntime, ability: AbilityDef, targetId: string): GameErrorCode | null {
+export function validateTarget(players: ReadonlyMap<string, PlayerRuntime>, caster: PlayerRuntime, ability: AbilityDef, targetId: string, sees: Sight): GameErrorCode | null {
   const target = players.get(targetId);
   if (!target) return "targetNotFound";
   // Intervention divine : il faut au moins un allié mort dans la zone.
-  if (revivesInArea(ability) && affectedBy(players, caster, ability, targetId).length === 0) {
+  if (revivesInArea(ability) && affectedBy(players, caster, ability, targetId, sees).length === 0) {
     return "noDeadAllyInRange";
   }
   if (ability.target === "self" || ability.target === "enemiesAround") return null;
@@ -77,7 +80,7 @@ export function validateTarget(players: ReadonlyMap<string, PlayerRuntime>, cast
     const range = spellRange(ability, caster.has("nearSight"));
     if (distance(caster.state, target.state) > range) return reduced ? "outOfRangeNearSight" : "outOfRange";
     if (ability.minRange && distance(caster.state, target.state) < ability.minRange) return "tooClose";
-    if (!hasLineOfSight(caster.state, target.state)) return "noLineOfSight";
+    if (!sees(caster.state, target.state)) return "noLineOfSight";
   }
   if (ability.needsBleed && !bleedOf(caster, target)) return "needBleed";
   if (isOffensive(ability) && !isFacing(caster.state, target.state)) return "notFacing";
@@ -93,7 +96,7 @@ export function areaCenter(players: ReadonlyMap<string, PlayerRuntime>, caster: 
 }
 
 // Cible unique, ou tous les personnages concernés dans la zone d'effet.
-export function affectedBy(players: ReadonlyMap<string, PlayerRuntime>, caster: PlayerRuntime, ability: AbilityDef, targetId: string): PlayerRuntime[] {
+export function affectedBy(players: ReadonlyMap<string, PlayerRuntime>, caster: PlayerRuntime, ability: AbilityDef, targetId: string, sees: Sight): PlayerRuntime[] {
   const target = players.get(targetId);
   if (!target) return [];
   if (!ability.radius) return [target];
@@ -111,6 +114,6 @@ export function affectedBy(players: ReadonlyMap<string, PlayerRuntime>, caster: 
       areEnemies(caster, p) === offensive &&
       !(offensive && untouchable(caster, p)) &&
       distance(center.state, p.state) <= ability.radius! &&
-      (throughWalls || hasLineOfSight(center.state, p.state)),
+      (throughWalls || sees(center.state, p.state)),
   );
 }

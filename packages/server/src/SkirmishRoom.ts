@@ -56,7 +56,7 @@ import { Pathfinder } from "./bots/Pathfinder";
 import { announcements } from "./announcements";
 import { CombatSystem } from "./CombatSystem";
 import { Summons } from "./combat/Summons";
-import { syncShelters, syncSmokes, syncWalls } from "./combat/walls";
+import { syncDynamites, syncShelters, syncSmokes, syncWalls } from "./combat/walls";
 import { reportError } from "./errorReporting";
 import { claimName, nameKey, randomName } from "./names";
 import { addressOf } from "./address";
@@ -89,10 +89,13 @@ const TEAMS = [0, 1] as const;
 // Refusal while a room is being opened: answered over HTTP, so an HTTP status (Colyseus fails on any other).
 const REFUSED = 409;
 
-// The classes a team of bots can go without (it has three places): every pair of them. Each new room moves on to the next,
-// from one drawn when the server starts.
-const BENCHES = SKIRMISH_CLASSES.flatMap((a, i) => SKIRMISH_CLASSES.slice(i + 1).map((b) => [a, b]));
-let nextBenched = Math.floor(Math.random() * BENCHES.length);
+// The classes a team of bots can go without (it has three places): every way to leave out as many as it takes. Each camp has
+// its own, for the classes it is alone to have. Each new room moves on to the next, from one drawn when the server starts.
+export function benches(classes: readonly ClassId[], out = Math.max(0, classes.length - SKIRMISH_TEAM_SIZE)): ClassId[][] {
+  if (out === 0) return [[]];
+  return classes.flatMap((first, i) => benches(classes.slice(i + 1), out - 1).map((rest) => [first, ...rest]));
+}
+let nextBenched = Math.floor(Math.random() * 1000);
 
 // The 3v3 format (see shared/skirmish.ts): one room, one match. It opens with two teams of bots; each player who
 // arrives takes the place of a bot, picks a camp (team 0: Dawn, team 1: Dusk) and a class, and the match starts when
@@ -100,7 +103,7 @@ let nextBenched = Math.floor(Math.random() * BENCHES.length);
 // No fog of war: it is an arena, everyone sees everyone.
 export class SkirmishRoom extends Room<{ state: ArenaState }> {
   // The classes that a team of bots goes without in this match.
-  private readonly benched = BENCHES[nextBenched++ % BENCHES.length];
+  private readonly bench = nextBenched++;
   maxClients = SKIRMISH_TEAM_SIZE * 2;
   state = new ArenaState();
 
@@ -112,9 +115,11 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
       this.broadcast(type, message);
     },
     sendTo: (playerId, type, message) => this.clients.getById(playerId)?.send(type, message),
-    walls: (walls) => syncWalls(this.state, walls, (id) => this.state.players.get(id)?.team ?? 0),
+    walls: (walls) => syncWalls(this.state, walls),
     shelters: (shelters) => syncShelters(this.state, shelters),
     smokes: (smokes) => syncSmokes(this.state, smokes),
+    dynamites: (dynamites) => syncDynamites(this.state, dynamites),
+    golem: (caster, target) => this.summons.raiseGolem(caster, target),
     summon: (caster, target, effect) => this.summons.spawn(caster, target, effect),
     idol: (caster, effect, abilityId) => this.summons.plant(caster, effect, abilityId),
     mirror: (caster, effect) => this.summons.mirror(caster, effect),
@@ -770,13 +775,18 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
     for (const team of TEAMS) {
       const members = [...this.state.players.values()].filter((p) => p.team === team);
       const missing: ClassId[] = members.every((p) => p.isBot)
-        ? skirmishClasses(team).filter((c) => !this.benched.includes(c))
+        ? skirmishClasses(team).filter((c) => !this.benchedOf(team).includes(c))
         : (["pretre", "arcaniste"] as ClassId[]).filter((c) => !members.some((p) => !p.isBot && p.classId === c));
       for (const bot of members.filter((p) => p.isBot)) {
         bot.classId = missing.shift() ?? "gardien";
         this.giveBotBar(bot);
       }
     }
+  }
+
+  private benchedOf(team: number): ClassId[] {
+    const all = benches(skirmishClasses(team));
+    return all[this.bench % all.length];
   }
 
   private giveBotBar(bot: PlayerState) {

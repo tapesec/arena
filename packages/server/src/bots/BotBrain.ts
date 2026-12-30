@@ -1,6 +1,7 @@
 import {
   ARENA_SIZE,
   COMBAT_RULES,
+  GOLEM,
   MELEE_RANGE,
   NO_INPUT,
   MOVE_SPEED,
@@ -30,8 +31,8 @@ export interface BotWorld {
   players: Map<string, PlayerRuntime>;
 }
 
-export const CASTER_CLASSES: ClassId[] = ["arcaniste", "pretre", "barde"];
-const MELEE_CLASSES: ClassId[] = ["lame", "gardien"];
+export const CASTER_CLASSES: ClassId[] = ["arcaniste", "pretre", "barde", "necromancien"];
+const MELEE_CLASSES: ClassId[] = ["lame", "gardien", "batisseur"];
 // Combattant au contact, ou lanceur de sorts.
 export const isMelee = (p: PlayerRuntime): boolean => MELEE_CLASSES.includes(p.classDef.id);
 export const isCaster = (p: PlayerRuntime): boolean => CASTER_CLASSES.includes(p.classDef.id);
@@ -522,8 +523,21 @@ export abstract class BotBrain {
     const dx = next.x - pos.x;
     const dz = next.z - pos.z;
     const length = Math.hypot(dx, dz);
-    this.setInput(length > 1e-3 ? directionToInput({ x: dx / length, z: dz / length }) : NO_INPUT);
+    this.setInput(length > 1e-3 ? directionToInput(this.roundGolems({ x: dx / length, z: dz / length })) : NO_INPUT);
     this.detectStuck(dt);
+  }
+
+  // An enemy golem right ahead: along its side rather than against it.
+  private roundGolems(way: { x: number; z: number }): { x: number; z: number } {
+    const pos = this.player.state;
+    for (const golem of this.combat.golemsAgainst(this.player)) {
+      const [x, z] = [golem.x - pos.x, golem.z - pos.z];
+      const gap = Math.hypot(x, z);
+      if (gap > GOLEM.radius + PLAYER_RADIUS + 0.4 || gap < 1e-6 || (x * way.x + z * way.z) / gap < 0.2) continue;
+      const side = z * way.x - x * way.z >= 0 ? 1 : -1;
+      return { x: (side * z) / gap, z: (-side * x) / gap };
+    }
+    return way;
   }
 
   // Un bot qui n'avance plus alors qu'il essaie de bouger recalcule son chemin.

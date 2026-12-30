@@ -12,7 +12,9 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 
-const CLASSES = ["gardien", "pretre", "arcaniste", "lame", "barde", "tireur"];
+// (The last ones exist in one camp only.)
+const ONE_CAMP = { batisseur: "1", necromancien: "2", golem: "2", retiaire: "2", mirmillon: "2" };
+const CLASSES = ["gardien", "pretre", "arcaniste", "lame", "barde", "tireur", ...Object.keys(ONE_CAMP)];
 const set = { look: "3", fix: "6", out: path.join(homedir(), "devProject/tripo-out/controles"), url: "http://localhost:5173", film: "" };
 const names = [];
 for (const arg of process.argv.slice(2)) {
@@ -21,7 +23,7 @@ for (const arg of process.argv.slice(2)) {
   else if (arg.slice(0, at) in set && arg.length > at + 1) set[arg.slice(0, at)] = arg.slice(at + 1);
   else throw new Error(`Unknown option: ${arg}`);
 }
-const jobs = names[0] === "all" ? CLASSES.flatMap((id) => [[id, "1"], [id, "2"]]) : names.flatMap((id, i) => (i % 2 ? [] : [[id, names[i + 1]]]));
+const jobs = names[0] === "all" ? CLASSES.flatMap((id) => (ONE_CAMP[id] ? [[id, ONE_CAMP[id]]] : [[id, "1"], [id, "2"]])) : names.flatMap((id, i) => (i % 2 ? [] : [[id, names[i + 1]]]));
 const [look, fix] = [Number(set.look), Number(set.fix)];
 if (!jobs.length || !jobs.every(([id, camp]) => CLASSES.includes(id) && /^[12]$/.test(camp ?? "")) || !(look >= 0 && fix >= look))
   throw new Error("Usage: node scripts/check-character.mjs <class> <1|2> [more pairs...] | all [look=3] [fix=6] [out=<folder>] [url=<dev server>]");

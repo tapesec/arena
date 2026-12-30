@@ -48,6 +48,14 @@ const LINES: Record<string, { fr: string; en: string }> = {
   contract: { fr: "Marque une proie 6 s, puis lui inflige 20 % des dégâts reçus de votre équipe.", en: "Marks a prey for 6 s, then deals it 20% of the damage your team did to it." },
   grapple: { fr: "Vous tire jusqu'à un allié ou un ennemi, à 15 m au plus.", en: "Pulls you to an ally or an enemy, up to 15 m away." },
   smokeBomb: { fr: "Nuage de 5 m, 4 s : cache les ennemis à qui vise de loin, pas les alliés.", en: "A 5 m cloud for 4 s: hides enemies from anyone aiming from afar, not allies." },
+  pillar: { fr: "Dresse un pilier, 12 s : il coupe la route et la vue. Deux à la fois.", en: "Raises a pillar for 12 s: it cuts the way and the sight. Two at once." },
+  topple: { fr: "Un pilier voisin tombe sur 6 m : 100 dégâts et stun 3 s, après 1 s d'ombre.", en: "A pillar beside you falls over 6 m: 100 damage and a 3 s stun, after 1 s of shadow." },
+  thrownPickaxe: { fr: "120 dégâts à 15 m et ralentit 3 s. Pas de coup avant son retour.", en: "120 damage from 15 m and a 3 s slow. No strike until it is back." },
+  dynamite: { fr: "Un appui la pose, un second l'allume : 250 dégâts à 4 m, et les piliers tombent.", en: "Press to lay it, again to blow it: 250 damage within 4 m, and pillars fall." },
+  net: { fr: "Deux squelettes poussent les ennemis avec un filet de 8 m, pendant 4 s.", en: "Two skeletons push enemies back with an 8 m net, for 4 s." },
+  golem: { fr: "Un golem poursuit la cible, lui barre la route et la ralentit. Rappuyer l'envoie ailleurs.", en: "A golem hunts the target, blocks its way and slows it. Press again to send it elsewhere." },
+  blight: { fr: "240 dégâts en 8 s, à 25 m.", en: "240 damage over 8 s, from 25 m." },
+  dread: { fr: "La cible fuit 3 s, sans pouvoir agir. Couper une incantation le recharge plus vite.", en: "The target flees for 3 s, unable to act. Cutting a cast makes it ready sooner." },
 };
 
 export function abilityLine(id: string): string {

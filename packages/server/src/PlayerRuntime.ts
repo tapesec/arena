@@ -49,11 +49,13 @@ export const isIdol = (unit: PlayerRuntime) => unit.state.classId === "idol";
 export const isImage = (unit: PlayerRuntime) => unit.state.classId === "mirrorImage";
 // A mirror stood by the Mirage.
 export const isMirror = (unit: PlayerRuntime) => unit.state.classId === "mirror";
+// The golem of a Necromancer: unlike the others, it lives and is fought like a character.
+export const isGolem = (unit: PlayerRuntime) => unit.state.classId === "golem";
 // They stay where they are: nothing moves, heals, controls or guards them.
 export const isPlanted = (unit: PlayerRuntime) => isIdol(unit) || isImage(unit) || isMirror(unit);
 
 // The controls that wear off as they are repeated.
-export type RepeatedControl = Exclude<CrowdControl, "toad"> | "disarm" | "entranced" | "pacified";
+export type RepeatedControl = Exclude<CrowdControl, "toad"> | "disarm" | "entranced" | "pacified" | "feared";
 
 // Starting life of a player, from its class (abilities cost nothing: only cooldowns pace them).
 export function initVitals(state: PlayerState, classDef: ClassDef) {
@@ -71,6 +73,8 @@ export class PlayerRuntime {
   swingTimer = 0;
   // Cible verrouillée au début de l'incantation.
   castTargetId: string | null = null;
+  // When the current cast began (game time).
+  castStartedAt = -Infinity;
   // Incantation protégée par Concentration : ni les dégâts ni le Silence ne l'interrompent.
   castProtected = false;
   // Hits taken during the current cast, each setting it back a little less (see castPushback).
@@ -128,6 +132,10 @@ export class PlayerRuntime {
   lastImageAt = -Infinity;
   // Changed into a toad: where it was, and where it hops to until when (game time).
   toad: { home: Position; to: Position; until: number } | null = null;
+  // When it last raised its golem or laid its dynamite (game time, see CombatSystem.command).
+  lastLaidAt = -Infinity;
+  // Frightened: the way it runs (radians, like facing), kept until when (game time).
+  flight: { angle: number; until: number } | null = null;
   // Bilan de la partie (récap de l'écran de fin).
   stats = emptyStats();
 

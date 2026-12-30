@@ -8,7 +8,7 @@ import { CreateSphere } from "@babylonjs/core/Meshes/Builders/sphereBuilder";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
-import { autoShotFlight, hasLineOfSight, terrainHeight } from "@arena/shared";
+import { autoShotFlight, canSee, terrainHeight, type WallLine } from "@arena/shared";
 import { TALL } from "../flames";
 import { campPalette, easedProgress, type BoltFx } from "./boltFx";
 import { CAMP_EDGES } from "./meleeFx";
@@ -243,6 +243,11 @@ export class FireballFx {
 
   constructor(scene: Scene, bolts: BoltFx, marks: FxMarks, heightAt: (x: number, z: number) => number = terrainHeight) {
     this.spells = HURLED.map((look) => new HurledFx(scene, bolts, marks, look, heightAt));
+  }
+
+  // The Builder's pillars standing: they cut the sight.
+  set pillars(read: () => readonly WallLine[]) {
+    for (const spell of this.spells) spell.pillars = read;
   }
 
   // Slow motion (the animation lab's ×4).
@@ -706,12 +711,14 @@ class HurledFx {
     }
   }
 
+  pillars: () => readonly WallLine[] = () => [];
+
   // Lost as it arrives, like on the server: its caster or its target is dead, its target is a flock of bats or behind cover.
   private isLost(shot: Shot): boolean {
     const { caster, target } = shot;
     if (shot.through) return false;
     if (caster.root.isDisposed() || !caster.isAlive || !target.isAlive || target.hasEffect?.("batSwarm")) return true;
-    return !hasLineOfSight(caster.root.getAbsolutePosition(), target.root.getAbsolutePosition());
+    return !canSee(caster.root.getAbsolutePosition(), target.root.getAbsolutePosition(), this.pillars());
   }
 
   // It goes out without a burst: a few embers carry on along its way.

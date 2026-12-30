@@ -10,6 +10,8 @@ export const CLASSES_EN: Record<ClassId, { name: string; role: string; summary: 
   barde: { name: "Bard", role: "Crowd control", summary: "Neutralizes the enemy group and controls the pace of the fight." },
   lame: { name: "Blade", role: "Melee damage", summary: "Hunts down and kills fragile targets, casters first." },
   tireur: { name: "Marksman", role: "Ranged damage", summary: "Shoots without ever stopping, and chooses where the shots come from." },
+  batisseur: { name: "Builder", role: "Ground control", summary: "Raises pillars to cut the way and the sight, then brings them down on the enemy." },
+  necromancien: { name: "Necromancer", role: "Damage over time", summary: "Closes the ways out with the dead, then lets what is left rot." },
 };
 
 export const EFFECTS_EN: Record<EffectKind, string> = {
@@ -24,6 +26,7 @@ export const EFFECTS_EN: Record<EffectKind, string> = {
   immuneDisarm: "Disarm immunity",
   immuneEntranced: "Entrancement immunity",
   immunePacified: "Dazzle immunity",
+  immuneFeared: "Dread immunity",
   evasion: "Evasion",
   rage: "Rage",
   concentration: "Concentration",
@@ -65,6 +68,9 @@ export const EFFECTS_EN: Record<EffectKind, string> = {
   poisoned: "Poison",
   gangrene: "Gangrene",
   openWound: "Open Wound",
+  weaponAway: "Pickaxe thrown",
+  blighted: "Blight",
+  feared: "Frightened",
   armorBroken: "Armor Broken",
 };
 
@@ -179,6 +185,15 @@ export const ABILITIES_EN: Record<string, { name: string; description: string }>
   contract: { name: "Contract", description: "Marks a prey for 6 s, up to 20 m away. At the end, it takes 20% of the damage your team dealt to it, all at once. One prey at a time: marking another makes the first one pay right away." },
   grapple: { name: "Grapple", description: "Pulls you to an enemy or an ally, up to 15 m away. Cooldown down to 5 s on the prey of your Contract." },
   smokeBomb: { name: "Smoke Bomb", description: "A 5 m cloud around you for 4 s: nobody aims at an enemy through it, on either team, except at arm's length. Whatever targets an ally goes through. You always see the prey of your Contract." },
+  pillar: { name: "Pillar", description: "Raises a pillar 2 m wide where you aim, up to 10 m away, for 12 s. It cuts the way and the sight, for everyone. Two at once. If it hides the target of an enemy who is casting, the spell fails and Topple is ready again." },
+  topple: { name: "Topple", description: "One of your pillars, within 3 m, falls over 6 m the way you aim: 1 s of shadow on the ground, then 100 damage and a 3 s stun. It lies there for 5 s: it cuts the way, no longer the sight." },
+  thrownPickaxe: { name: "Thrown Pickaxe", description: "120 damage and a 40% slow for 3 s, from up to 15 m. You no longer strike until the pickaxe is back." },
+  dynamite: { name: "Dynamite", description: "Lays a stick of dynamite where you aim, up to 8 m away; it holds for 15 s. Press again to blow it: 250 damage within 4 m, and the pillars nearby fall away from it. The cooldown starts with the blast." },
+  net: { name: "Net", description: "Two skeletons walk towards the target for 4 s, an 8 m net stretched between them: it pushes the enemies ahead of it. A wall, a Rift, an Ice Wall or a pillar stops it; walk round it, or go over it." },
+  golem: { name: "Golem", description: "Raises a golem with 450 health that rushes at the target, stands in the way of enemies and strikes: 30 damage and a brief slow. One at a time, until it dies. Press again to send it after another target. The cooldown starts when it dies." },
+  blight: { name: "Blight", description: "240 damage over 8 s, from up to 25 m. Cast again on the same target, it starts over." },
+  dread: { name: "Dread", description: "The target flees for 3 s and cannot act; damage does not stop it. If Dread cuts a cast, its cooldown drops to 10 s." },
+  golemBlow: { name: "Golem's Blow", description: "The golem's attack: 30 damage and a 40% slow for 1.5 s, at arm's length." },
   elementalBolt: { name: "Elemental Fireball", description: "Small fireball of a fire elemental: 30 damage." },
   bubble: {
     name: "Bubble",

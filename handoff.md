@@ -3,7 +3,7 @@
 > À lire en début de session, puis à **mettre à jour en fin de session** (supprimer ce qui est fait, ajouter ce qui
 > reste). Ce fichier ne décrit pas le jeu : il dit où en est le travail et renvoie aux vrais documents.
 
-> **Où on en est : le Tireur est terminé pour le moment** (point 3 ci-dessous), sur la branche `ability-choice`, poussée ; ses fichiers sont publiés, la classe pas encore en ligne (PR 128 en brouillon). **Ensuite : le Bâtisseur et le Nécromancien** (point 4).
+> **Où on en est : le Tireur est terminé pour le moment** (point 3 ci-dessous), sur la branche `ability-choice`, poussée ; ses fichiers sont publiés, la classe pas encore en ligne (PR 128 en brouillon). **En cours : le Bâtisseur et le Nécromancien** (point 4), jouables en développement.
 
 ## Prochain chantier : bon moment, choix des compétences, nouvelles classes (plan du 2026-12-29)
 
@@ -71,6 +71,12 @@ chiffres sont provisoires ; ce qui est marqué « proposé » n'a pas été tran
    - Lame de l'Aube, deux défauts d'affichage rares lus dans le code, jamais reproduits : par à-coup du réseau, un trait arrêté par l'Ombrelle plantée semble toucher ; ouvrir l'Ombrelle pendant que l'autre vole fait disparaître un instant celle de devant.
    - Pieds : semelles à plat corrigées dans `align-tripo-skeleton.mjs` (nouveaux modèles) et `levelFeet.ts` (`FOOT_TURNS`, pointes relevées de Cirra, Vesper, Kasa, Rue, Gloam) ; à regarder en jeu par le concepteur, surtout à la course.
 4. **Bâtisseur** (Aube seulement) et **Nécromancien** (Crépuscule seulement), livrés ensemble.
+   - **Jouables en développement depuis le 2026-12-30, pas sortis** (`UNRELEASED_CLASSES`, `skirmish.ts` ; `npm run dev` les propose, la production jamais). Personnages validés sur image par le concepteur : **Jabal** (Bâtisseur ; mineur noir bodybuildé,
+     moustache, cigare, voiles de miroirs) et la vieille **Nécromancienne** ronde à la cloche fêlée, gros nez à verrue ; **son nom reste à choisir** (Dirge et Knell écartés ; proposé : Curfew, Tolla). Golem à la cloche, filet porté par un squelette rétiaire et un **mirmillon** (« myrmidon » compris ainsi, à confirmer).
+   - **Code** : règles, bots et tests (`builder.test.ts`, `necromancer.test.ts`), `shared/src/sight.ts` et `iceWalls.ts` ; dessin des piliers, de la dynamite et du filet dans `worksFx.ts` ; tenue de la pioche à deux mains, `PICK_CARRY` dans `marksmanGear.ts`. Filmés en vrai match, relus par deux agents, corrigés.
+   - **Fabrication** : `scripts/build-digger-gear.py` (objets, sur `gear_shapes.py`), `scripts/assemble-digger-gear.mjs`. Sources dans `~/devProject/tripo-out/batisseur/` et `necromancien/` (`concepts/`, `corps/`, `objets/`). Flow ElevenLabs : `Q602wcY3kNPAotnEAO5v`.
+   - **Reste** : effets et sons des sorts (pioche lancée, Flétrissure, Effroi, réveil du golem), icônes des huit compétences et des deux classes, cartes et portraits du salon, voix des commentateurs, barres des bots, équilibrage (rien de mesuré ; les bots de l'Aube ne contournent pas le Filet), téléphone.
+     Modèles **pas publiés** (`deploy-assets`) : le test « Manifeste des assets » échoue jusque-là.
 
 Ordre validé par le concepteur. Images des quatre personnages : possibles pendant le lot 2, choix sur image par le concepteur. À prévoir : changement de camp avec une
 classe exclusive, salon à six classes par camp, crédits Tripo pour quatre personnages. Tailleur de nuit (fils entre personnages) :

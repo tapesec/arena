@@ -36,6 +36,9 @@ export type GameErrorCode =
   | "needGlint"
   // The Mirage: no mirror standing (Passage, High Noon).
   | "needMirror"
+  // The Builder: none of his pillars beside him (Topple); his pickaxe is not back.
+  | "needPillar"
+  | "weaponAway"
   // A cloud of smoke hides the target.
   | "smoke"
   // Combo : ne part que juste après une autre technique (son identifiant est envoyé avec le code).

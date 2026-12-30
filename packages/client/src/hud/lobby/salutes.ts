@@ -54,6 +54,17 @@ export const SALUTES: Record<string, readonly [Salute, Salute]> = {
     // Arms wide, a gun at the end of each: his bow.
     { clip: "MonsterTransformation", idle: "Idle_Loop", hold: [0.5, 0.5], turn: -14 },
   ],
+  // One camp each: the same for both, the table goes by pairs.
+  // A blow on the chest, the pickaxe in the other hand.
+  batisseur: [
+    { clip: "Mixamo_Taunt_Chest_Thump", idle: "Idle_Loop", turn: 14 },
+    { clip: "Mixamo_Taunt_Chest_Thump", idle: "Idle_Loop", turn: 14 },
+  ],
+  // Her wand up, book open: rise.
+  necromancien: [
+    { clip: "Mixamo_Cast_1H", idle: "Idle_Loop", turn: -10 },
+    { clip: "Mixamo_Cast_1H", idle: "Idle_Loop", turn: -10 },
+  ],
 };
 
 export const saluteClips = () => Object.values(SALUTES).flatMap((pair) => pair.map(({ clip }) => clip));

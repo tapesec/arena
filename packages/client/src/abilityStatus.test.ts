@@ -28,6 +28,7 @@ function self(overrides: Partial<SelfFrame> = {}, effects: EffectKind[] = []): S
     image: 0,
     charging: false,
     mirror: false,
+    pillar: false,
     ...overrides,
   };
 }
