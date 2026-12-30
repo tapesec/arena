@@ -90,7 +90,7 @@ idée gardée pour une future classe de soutien.
 
 - **Enregistrer d'autres phrases** : ElevenLabs, modèle `eleven_v4`, voix Cora `u2wkVgwUc370otuP3Znh` et Tyler `GyIXYY876myKNtA1j8NI`, flow `J3qZ73R7VEAILX5ETtwm`. Même
   traitement pour les deux : gain à -16 dB, graves +3 dB à 180 Hz, `aecho=0.9:0.5:70|150|260:0.22|0.14|0.08`, +7 dB, limiteur 0,89. Tyler n'imite ni une personne réelle ni sa phrase
-  déposée. Une prise par groupe de phrases séparées par `[long pause]` (consignes de ton dans le flow), découpée par `tripo-out/tireur/voix-2026-12-30/cut.py`, environ 0,5 crédit par caractère. Un nouveau personnage a besoin d'un nom (`characters.ts`) et de ses phrases (`announcerLines.ts`). Sources : `assets-source/voices/`, converties par `scripts/build-voices.mjs`.
+  déposée. Une prise par groupe de phrases séparées par `[long pause]` (consignes de ton dans le flow), découpée par `tripo-out/tireur/voix-2026-12-30/cut.py`, environ 0,5 crédit par caractère. Garder environ 1,1 s de fin après le dernier mot (`pad_dur=0.7`) : `announcer.ts` compte dessus (`ECHO`). Un nouveau personnage a besoin d'un nom (`characters.ts`) et de ses phrases (`announcerLines.ts`). Sources : `assets-source/voices/`, converties par `scripts/build-voices.mjs`.
 - **Musiques** : `node scripts/build-sounds.mjs --music`, sources dans `assets-source/music` ; reprise de la boucle : `loopStart` dans `public/music/index.json`. Le film d'accueil
   est calé sur le début exact de celle de l'accueil.
 - **Bande-annonce et film d'accueil** : `~/devProject/tripo-out/accueil-intro` (`bande-annonce-finale.mp4`, sources dans `sources/bande-annonce/`), page `HomeFilm.tsx`. Une mesure = 2,5 s.

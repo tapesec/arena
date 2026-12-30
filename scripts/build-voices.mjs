@@ -6,7 +6,7 @@
 //
 // Usage: node scripts/build-voices.mjs (needs afconvert, part of macOS, and ffmpeg)
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, existsSync, mkdtempSync, readdirSync, rmSync, statSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -31,8 +31,14 @@ try {
       const wav = path.join(work, "line.wav");
       const out = path.join(OUT, voice, file.replace(/\.\w+$/, ".m4a"));
       execFileSync("ffmpeg", ["-v", "error", "-y", "-i", path.join(SOURCE, voice, file), "-ac", "1", "-ar", "44100", "-c:a", "pcm_s16le", wav]);
-      // (A line already made is left alone: made again, it would count as a new file to publish.)
-      if (!existsSync(out) || statSync(out).mtimeMs < statSync(path.join(SOURCE, voice, file)).mtimeMs) made++, execFileSync("afconvert", ["-f", "m4af", "-d", "aac", "-b", String(BITRATE), "-c", "1", wav, out]);
+      // (A line already made is left alone: made again, it would count as a new file to publish. Delete it to have it made.)
+      if (!existsSync(out) || statSync(out).mtimeMs < statSync(path.join(SOURCE, voice, file)).mtimeMs) {
+        // (Aside first: a conversion cut short leaves nothing behind.)
+        const done = path.join(work, "line.m4a");
+        execFileSync("afconvert", ["-f", "m4af", "-d", "aac", "-b", String(BITRATE), "-c", "1", wav, done]);
+        copyFileSync(done, out);
+        made++;
+      }
       const measured = spawnSync("ffmpeg", ["-hide_banner", "-i", wav, "-af", "ebur128", "-f", "null", "-"], { encoding: "utf8" }).stderr;
       levels.push({ line: `${voice}/${file}`, level: Number(measured.match(/I:\s+(-?[\d.]+) LUFS\s+Threshold/)?.[1]) });
       count++;
