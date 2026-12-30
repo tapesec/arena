@@ -12,6 +12,7 @@ const PHYSICAL = new Color3(1, 1, 1);
 const RAGE = new Color3(1, 0.2, 0.15);
 const BLOOD = new Color3(1, 0.09, 0.13);
 const SUN = new Color3(1, 0.7, 0.2);
+const AMBER = new Color3(1, 0.55, 0.14);
 const GLASS = new Color3(0.16, 0.92, 0.7);
 
 // Forme de l'effet visuel :
@@ -110,7 +111,7 @@ export const ABILITY_FX: Record<string, AbilityFx> = {
   plantedParasol: { color: SUN, shape: "pulse" },
   daybreak: { color: SUN, shape: "pulse" },
   // Marksman (drawn by MarksmanFx)
-  glassBead: { color: GLASS, shape: "pulse" },
+  glassBead: { color: AMBER, shape: "pulse" },
   standingMirror: { color: GLASS, shape: "pulse" },
   passage: { color: GLASS, shape: "pulse" },
   highNoon: { color: SUN, shape: "pulse" },
@@ -126,8 +127,9 @@ export const BOLT_COLORS: Record<string, Color3> = {
   pretre: new Color3(1, 0.85, 0.25),
   arcaniste: new Color3(0.68, 0.32, 1),
   barde: new Color3(1, 0.42, 0.75),
-  // Sea glass: the beads of the Mirage, the lanterns of the Nightrunner.
+  // Sea glass: the lights of the Mirage, the lanterns of the Nightrunner; amber: her glass (beadFx.ts).
   tireur: new Color3(0.16, 0.92, 0.7),
+  ambre: AMBER,
   // Spells' own palettes: the frost of the Arcanist's Ice Wall (iceWallFx.ts), the fire of its elementals
   // (elementalFx.ts).
   glace: new Color3(0.45, 0.82, 1),

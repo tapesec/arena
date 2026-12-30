@@ -54,6 +54,15 @@ describe("The bolt of the crossbow", () => {
     assert.equal(shown().length, 0);
   });
 
+  it("stopped in the air, is planted there at once", () => {
+    const { quarrels, target, shown, run } = stage();
+    quarrels.shoot(nose, target, "knave");
+    run(AUTO_SHOT_RELEASE + autoShotFlight(12) / 2);
+    quarrels.stop("knave", target, new Vector3(0, 1, 6));
+    run(0.02);
+    assert.ok(Vector3.Distance(shown()[0].position, new Vector3(0, 1, 6)) < 0.05);
+  });
+
   it("keeps its material when a character that carries one leaves, and drops from who falls", () => {
     const { quarrels, target, shown, run } = stage();
     const next = target.clone("next", null)!;

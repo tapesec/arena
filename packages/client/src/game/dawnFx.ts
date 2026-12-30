@@ -373,7 +373,7 @@ export class DawnFx {
         const from = this.chest(blade);
         const to = this.chest(author);
         from.addInPlace(to.subtract(from).normalize().scaleInPlace(WHEEL_AT.front));
-        if (flight !== null) this.bolts.shoot(campPalette(abilityId === "auto" ? author.state.classId : "flamme", blade.camp), () => from, author.root, undefined, true);
+        if (flight !== null) this.bolts.shoot(campPalette(backPalette(abilityId, author), blade.camp), () => from, author.root, true);
         else this.bolts.streak(SUN_PALETTE, from, to, THRUST_STREAK.run, { width: THRUST_STREAK.width, tail: 0.9, fade: 0.14 });
       },
     });
@@ -743,3 +743,7 @@ export class DawnFx {
     return follow;
   }
 }
+
+// What a bolt thrown back is made of: the glass of the Mirage, the bolt of its class, the fire of an elemental.
+const backPalette = (abilityId: string, { state, camp }: DawnActor) =>
+  abilityId === "glassBead" || (abilityId === "auto" && state.classId === "tireur" && camp === 0) ? "ambre" : abilityId === "auto" ? state.classId : "flamme";

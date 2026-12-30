@@ -6,6 +6,7 @@ import type { RawTexture } from "@babylonjs/core/Materials/Textures/rawTexture";
 import type { Scene } from "@babylonjs/core/scene";
 import { AUTO_SHOT_RELEASE, getAbility, terrainHeight } from "@arena/shared";
 import { campPalette, type BoltFx } from "./boltFx";
+import { BeadFx } from "./beadFx";
 import { billowTexture } from "./billows";
 import { BODY_CENTER } from "./codeVisuals";
 import type { FxMark, FxMarks } from "./fxMarks";
@@ -16,7 +17,7 @@ import type { SpellLight } from "./spellLights";
 
 // The Marksman's spells (2026-12-30), out of the bricks of the casters' bolt (direction-artistique-sorts.md).
 //
-// The Mirage: her bead is a ball of glass that flies dead straight and bursts; her mirrors flash and send theirs with it;
+// The Mirage: her bead is a real ball of amber glass (BeadFx); her mirrors flash and send theirs with it;
 // Passage is two ribbons of light crossing between her and her mirror; High Noon bursts each mirror in a ring of sun as wide
 // as what it strikes.
 //
@@ -25,6 +26,8 @@ import type { SpellLight } from "./spellLights";
 // the smoke is SmokeFx.
 
 const GLASS = "tireur";
+// The rays of her mirrors, of the amber of her bead.
+const RAY = "ambre";
 const JADE = new Color3(0.2, 0.95, 0.62);
 const NOON = new Color3(1, 0.74, 0.26);
 const PALETTES = [GLASS, GLASS];
@@ -84,6 +87,8 @@ interface Later {
 export class MarksmanFx {
   // The bolts of the crossbow (its basic attack too, see SpellEffects.basicBolt).
   readonly quarrels: QuarrelFx;
+  // The beads of the sling (its basic attack too).
+  readonly beads: BeadFx;
   private readonly powder: PowderFx;
   private readonly billows: RawTexture;
   private readonly smoke: SmokeFx;
@@ -104,6 +109,7 @@ export class MarksmanFx {
     this.smoke = new SmokeFx(scene, this.billows);
     this.powder = new PowderFx(scene, this.billows);
     this.quarrels = new QuarrelFx(scene, this.powder);
+    this.beads = new BeadFx(scene, heightAt);
   }
 
   onAbility(abilityId: string, caster: MarksmanActor | undefined, target: MarksmanActor | undefined) {
@@ -113,15 +119,12 @@ export class MarksmanFx {
     const free = () => caster.handPosition(new Vector3(), "staff");
     switch (abilityId) {
       case "glassBead":
-        if (target) this.bolts.shoot(palette, hand, target.root, () => {
-          this.bolts.burst(palette, chest(target), Vector3.Up(), 1.3);
-          this.glance(palette, hand(), target.root);
-        }, false, caster.sessionId);
+        if (target) this.beads.shoot(hand, target.root, caster.sessionId, 1.5);
         break;
       case "mirrorRay":
         caster.flashMirror();
         this.wait(AUTO_SHOT_RELEASE, () => caster.flashMirror());
-        if (target) this.bolts.shoot(palette, () => caster.mirrorGlass()?.clone() ?? null, target.root, undefined, false, caster.sessionId);
+        if (target) this.bolts.shoot(campPalette(RAY, caster.camp), () => caster.mirrorGlass()?.clone() ?? null, target.root, false, caster.sessionId);
         break;
       case "standingMirror":
         this.bolts.tonguesAt(palette, free(), Vector3.Up());
@@ -155,15 +158,6 @@ export class MarksmanFx {
         this.powder.strike(caster.root.getAbsolutePosition().add(new Vector3(0, 0.3, 0)), Vector3.Zero(), 16, 0, 1.4);
         break;
     }
-  }
-
-  // Her glass is a stone: it glances off what it strikes. from: where she stands (null: gone).
-  glance(palette: string, from: Vector3 | null, target: TransformNode) {
-    const at = target.getAbsolutePosition().add(CHEST);
-    const incoming = from ? at.subtract(from) : Vector3.Forward();
-    incoming.y = 0;
-    if (incoming.lengthSquared() > 1e-6) incoming.normalize();
-    this.bolts.ricochet(palette, at.subtract(incoming.scale(0.45)), incoming, this.heightAt(at.x, at.z));
   }
 
   // The Contract is paid: the seal breaks on the prey. (Its mark alone going says nothing: the prey or the hunter may have died.)
@@ -254,13 +248,15 @@ export class MarksmanFx {
     this.updateShots(dt);
   }
 
-  // The bolts and the powder alone (the tuning page, that has no match).
+  // The beads, the bolts and the powder alone (the tuning page, that has no match).
   updateShots(dt: number) {
+    this.beads.update(dt);
     this.quarrels.update(dt);
     this.powder.update(dt);
   }
 
   lights(out: SpellLight[]) {
+    this.beads.lights(out);
     this.powder.lights(out);
     for (const { at, age } of this.noons) out.push({ x: at.x, y: at.y + 1, z: at.z, radius: NOON_RADIUS + 1.5, intensity: 0.9 * (1 - age / NOON_TIME), color: NOON });
     for (const { at } of this.seals.values()) out.push({ x: at.x, y: at.y + 0.5, z: at.z, radius: 2.5, intensity: 0.3, color: JADE });
@@ -274,6 +270,7 @@ export class MarksmanFx {
     for (const { mark } of this.seals.values()) this.marks.give(mark);
     this.seals.clear();
     this.smoke.clear();
+    this.beads.clear();
     this.quarrels.clear();
     this.powder.clear();
   }
@@ -281,6 +278,7 @@ export class MarksmanFx {
   dispose() {
     this.clear();
     this.smoke.dispose();
+    this.beads.dispose();
     this.quarrels.dispose();
     this.powder.dispose();
     this.billows.dispose();

@@ -282,6 +282,8 @@ interface Quarrel {
   // Where it is planted and which way it points, from its target (null: from the world).
   hold: { at: Vector3; way: Vector3; inTarget: boolean };
   stopAt?: Vector3;
+  // It was already in the air then: it is planted there at once.
+  cut?: boolean;
 }
 
 export class QuarrelFx {
@@ -303,7 +305,9 @@ export class QuarrelFx {
   // The first one in the air from this shooter to this target is stopped here, and stays planted there.
   stop(by: string, target: TransformNode, at: Vector3) {
     const one = this.quarrels.find((q) => q.by === by && q.target === target && q.planted === null && !q.stopAt);
-    if (one) one.stopAt = at.clone();
+    if (!one) return;
+    one.stopAt = at.clone();
+    one.cut = !!one.mesh;
   }
 
   // This target has fallen or changed shape: what is planted in it would hang in the air.
@@ -359,7 +363,7 @@ export class QuarrelFx {
     if (distance < 1e-3) this.way.set(0, 0, 1);
     else this.way.scaleInPlace(1 / distance);
     const mesh = one.mesh;
-    const share = Math.min(1, (one.age - one.release) / Math.max(0.01, one.flight));
+    const share = one.cut ? 1 : Math.min(1, (one.age - one.release) / Math.max(0.01, one.flight));
     const ahead = share * Math.max(0, distance - (one.stopAt ? 0 : IN_BODY));
     mesh.position.copyFrom(one.from).addInPlace(this.way.scaleToRef(ahead, this.tail));
     Quaternion.FromUnitVectorsToRef(Vector3.UpReadOnly, this.way, mesh.rotationQuaternion!);

@@ -364,12 +364,9 @@ export class SpellEffects {
   // Bolt of a caster's basic attack (see BoltFx): the flame grows in the throwing hand (hand(), the caster's body
   // without one), flies to the target as a comet, and flares there; its edges of the shooter's camp.
   basicBolt(classId: string, hand: () => Vector3 | null, target: TransformNode, camp: number, by: string) {
-    // (The Nightrunner's crossbow shoots a real bolt, of wood and steel.)
-    if (classId === "tireur" && camp === 1) this.marksman.quarrels.shoot(hand, target, by);
-    else {
-      const palette = campPalette(classId, camp);
-      this.bolts.shoot(palette, hand, target, classId === "tireur" ? () => this.marksman.glance(palette, hand(), target) : undefined, false, by);
-    }
+    // (The Marksmen shoot real things: a bolt of wood and steel, a bead of glass.)
+    if (classId === "tireur") (camp === 1 ? this.marksman.quarrels : this.marksman.beads).shoot(hand, target, by);
+    else this.bolts.shoot(campPalette(classId, camp), hand, target, false, by);
   }
 
   // A bolt or a fireball lost on a planted umbrella: it bursts at the edge of the shelter.
@@ -379,6 +376,7 @@ export class SpellEffects {
     else {
       this.bolts.stop(shooter.sessionId, target.root, at);
       this.marksman.quarrels.stop(shooter.sessionId, target.root, at);
+      this.marksman.beads.stop(shooter.sessionId, target.root, at);
     }
   }
 

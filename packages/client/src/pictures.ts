@@ -28,7 +28,7 @@ const facePath = (classId: string, camp: number) => `pictures/faces/${classId}-$
 const fighterPath = (classId: string, camp: number) => `pictures/fighters/${classId}-${camp}.webp`;
 const abilityPath = (id: string) => `pictures/abilities/${id}.webp`;
 const PAINTED_CLASSES = new Set<string>(SKIRMISH_CLASSES);
-const PAINTED_ABILITIES = new Set(["attack", "spellAttack", "crossbowAttack", ...[0, 1].flatMap((camp) => skirmishClasses(camp).flatMap((id) => skirmishCatalogue(id, camp)))]);
+const PAINTED_ABILITIES = new Set(["attack", "spellAttack", "slingAttack", "crossbowAttack", ...[0, 1].flatMap((camp) => skirmishClasses(camp).flatMap((id) => skirmishCatalogue(id, camp)))]);
 
 // Lobby: the painted backdrop of each camp, and the material of its plates.
 const LOBBY = ["dawn", "dusk", "nacre", "obsidian"] as const;
@@ -40,8 +40,8 @@ export const fighterPicture = (classId: string, camp: number) => assetUrl(fighte
 export const abilityPicture = (id: string) => (PAINTED_ABILITIES.has(id) ? assetUrl(abilityPath(id)) : undefined);
 
 // The picture of a class's auto attack: crossed swords, or a hand channelling a spell for those who throw bolts; the
-// Nightrunner's crossbow.
-export const attackPictureId = (classId: string, camp: number) => (classId === "tireur" && camp === 1 ? "crossbowAttack" : getClass(classId)?.autoAttack.range ? "spellAttack" : "attack");
+// sling and the crossbow of the Marksmen.
+export const attackPictureId = (classId: string, camp: number) => (classId === "tireur" ? (camp === 1 ? "crossbowAttack" : "slingAttack") : getClass(classId)?.autoAttack.range ? "spellAttack" : "attack");
 
 export const arenaPicture = (name: (typeof ARENA)[number]) => assetUrl(arenaPath(name));
 
