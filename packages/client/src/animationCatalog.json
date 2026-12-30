@@ -2306,11 +2306,11 @@
  {
   "name": "Mixamo_Casting_Spell",
   "pack": "Mixamo",
-  "inGame": true,
+  "inGame": false,
   "loop": false,
   "category": "Sort / action",
   "description": "Lance un sort (Mixamo : Casting Spell).",
-  "usedFor": "Trait de feu, Trait de givre (Arcaniste)"
+  "usedFor": ""
  },
  {
   "name": "Mixamo_2H_Area_Attack_02",
@@ -2873,20 +2873,20 @@
  {
   "name": "KI_MagicAttackDirect1H01_R_Cast",
   "pack": "Kevin Iglesias",
-  "inGame": false,
+  "inGame": true,
   "loop": false,
   "category": "Sort / action",
   "description": "Sort direct de la main droite : le lancement seul.",
-  "usedFor": ""
+  "usedFor": "Boule de feu, Trait de givre (Arcaniste)"
  },
  {
   "name": "KI_MagicAttackDirect1H01_R_Load",
   "pack": "Kevin Iglesias",
-  "inGame": false,
+  "inGame": true,
   "loop": false,
   "category": "Sort / action",
   "description": "Sort direct de la main droite : la charge seule.",
-  "usedFor": ""
+  "usedFor": "Boule de feu, Trait de givre (Arcaniste)"
  },
  {
   "name": "KI_MagicAttackDirect2H01",

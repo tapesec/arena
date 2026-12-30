@@ -1,6 +1,6 @@
 import { facePicture } from "../pictures";
 
-// "Wanted", over the prey of the Nightrunner's Contract (the designer, 2026-12-31): its own face on a worn sheet, nailed there
+// "Wanted", over the prey of the Nightrunner's Contract (the designer, 2026-12-30): its own face on a worn sheet, nailed there
 // by a knife; the line under it runs out with the time left. Its look and its movements are in styles.css (.wanted).
 
 // (No gradient: its id would be shared by all the posters.) The knife, its point in the paper, its handle up to the right.

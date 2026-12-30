@@ -285,7 +285,7 @@ export function campPalettes(colors: Record<string, Color3>, edges: Color3[], lo
   return out;
 }
 
-// A stone that glances off what it struck (the designer, 2026-12-31): its speed back and up (m/s), its fall, how long it is seen and
+// A stone that glances off what it struck (the designer, 2026-12-30): its speed back and up (m/s), its fall, how long it is seen and
 // takes to fade, how long its tail is (s), its size (1: the head of a bolt), what a hop on the ground leaves of its climb.
 const GLANCE = { speed: 6.5, up: 3.6, gravity: 24, time: 0.72, fade: 0.18, tail: 0.1, size: 0.8, hop: 0.45 };
 interface Glance {

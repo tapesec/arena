@@ -487,8 +487,6 @@ export const CLASS_ANIMATIONS: Record<string, CharacterAnimationSet> = {
     // Sorts incantés : un seul geste, de l'incantation au lancement (le bâton est rangé dans le dos pendant le sort,
     // voir PlayerVisual). release : moment où les mains partent en avant ou frappent, mesuré dans chaque animation.
     castGestures: {
-      firebolt: { animation: "Mixamo_Casting_Spell", release: 1.0 },
-      frostbolt: { animation: "Mixamo_Casting_Spell", release: 1.0 },
       blast: { animation: "Mixamo_2H_Area_Attack_02", release: 1.8 },
       frostNova: { animation: "Mixamo_2H_Area_Attack_02", release: 1.8 },
       nearSight: { animation: "Mixamo_2H_Magic_Attack_05", release: 2.0 },

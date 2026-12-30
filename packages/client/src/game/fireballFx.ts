@@ -32,9 +32,9 @@ import type { SpellLight } from "./spellLights";
 //   light.
 // The ball flies as long as on the server (AbilityDef.bolt, 30 m/s): it lands as the damage comes.
 //
-// The Frost Bolt (2026-12-30) flies the same way (HURLED.frostbolt): a lance of ice forms between the hands, spins as it
-// flies on a thin winding ribbon of frost, and breaks on its target: spikes, splinters that bounce on the ground, a cloud
-// of frost (iceShards.ts).
+// The Frost Bolt (2026-12-30) flies the same way (HURLED.frostbolt): a lance of ice forms in the same hand, with the
+// same gesture (the designer, 2026-12-30), spins as it flies on a thin winding ribbon of frost, and breaks on its
+// target: spikes, splinters that bounce on the ground, a cloud of frost (iceShards.ts).
 
 // The spells this module draws whole (SpellEffects.play leaves them out), and the casts whose hand glow is its own.
 export const FIREBALL_SPELLS = new Set(["firebolt", "frostbolt"]);
@@ -154,8 +154,8 @@ const HURLED: Hurled[] = [
   { spell: "frostbolt", ice: true, body: "givre", deep: "givreProfond", core: "givreCoeur", white: "givreCoeur", charge: 0.85, halo: 0.85, flame: 0.6, held: 0, ribbon: { width: 0.8, length: 9, hold: 0.1, fade: 0.35 }, wave: FROST_WAVE, light: 0.3, ring: 4 },
 ];
 // The lance of ice: its length (m) and thickness against its length, how fast it spins (rad/s).
-// ahead, up: where it forms from the hands (m), clear of the hat seen from above.
-const LANCE = { length: 1.7, thick: 1.15, spin: 14, ahead: 0.75, up: 0.45 };
+// ahead, up: where it forms from the hand (m), clear of the hat seen from above.
+const LANCE = { length: 1.7, thick: 1.15, spin: 14, ahead: 0.75, up: 0.15 };
 
 const UP = Vector3.UpReadOnly;
 const FORWARD = new Vector3(0, 0, 1);
@@ -618,8 +618,6 @@ class HurledFx {
     // The right hand (the staff's, free: the staff is on the back during the cast), where the ball is made and thrown
     // from (decided 2026-12-20, gesture KI_MagicAttackDirect1H01_R Load then Cast).
     actor.handPosition(charge.at, "staff");
-    // (The ice forms between the two hands.)
-    if (this.ice) Vector3.CenterToRef(charge.at, actor.handPosition(this.other), charge.at);
     actor.root.getDirectionToRef(FORWARD, this.aim);
     this.aim.y = 0;
     if (this.aim.lengthSquared() > 1e-6) charge.at.addInPlace(this.aim.normalize().scaleInPlace((this.ice ? LANCE.ahead : CHARGE_FORWARD) * Math.min(1, charge.size)));

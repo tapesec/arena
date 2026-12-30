@@ -49,7 +49,7 @@ export const quickDraw = (after: number): Sweep => [
 // When it leaves the belt, and when it is back there.
 export const drawnFrom = (after: number): readonly [number, number] => [after * 0.33, after + 0.32];
 
-// The blunderbuss of the Nightrunner, in both hands (the designer, 2026-12-31): braced at his hip, elbow back, the other
+// The blunderbuss of the Nightrunner, in both hands (the designer, 2026-12-30): braced at his hip, elbow back, the other
 // shoulder ahead for the hand that holds the barrel; the kick throws it up and back. It must be up at once: the shot
 // leaves this long after the order (after, s). Its "sling" is the way it points.
 export const braced = (after: number): Sweep => [
