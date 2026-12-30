@@ -178,7 +178,7 @@ export const ABILITIES_EN: Record<string, { name: string; description: string }>
   buckshot: { name: "Buckshot", description: "200 damage within 5 m, then less and less: 90 at 15 m. Instant, even on the run." },
   contract: { name: "Contract", description: "Marks a prey for 6 s, up to 20 m away. At the end, it takes 20% of the damage your team dealt to it, all at once. One prey at a time: marking another makes the first one pay right away." },
   grapple: { name: "Grapple", description: "Pulls you to an enemy or an ally, up to 15 m away. Cooldown down to 5 s on the prey of your Contract." },
-  smokeBomb: { name: "Smoke Bomb", description: "A 5 m cloud around you for 4 s: nobody aims through it, neither your enemies nor your allies, except at arm's length. You always see the prey of your Contract." },
+  smokeBomb: { name: "Smoke Bomb", description: "A 5 m cloud around you for 4 s: nobody aims at an enemy through it, on either team, except at arm's length. Whatever targets an ally goes through. You always see the prey of your Contract." },
   elementalBolt: { name: "Elemental Fireball", description: "Small fireball of a fire elemental: 30 damage." },
   bubble: {
     name: "Bubble",

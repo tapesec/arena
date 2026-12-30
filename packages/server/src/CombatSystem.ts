@@ -1499,9 +1499,10 @@ export class CombatSystem {
     return this.smokes;
   }
 
-  // The smoke keeps one from aiming at the other. A Nightrunner always sees his prey.
+  // The smoke keeps one from aiming at the other. A Nightrunner always sees his prey, and anyone their allies (the
+  // designer, 2026-12-30: heals go through).
   hidden(from: PlayerRuntime, to: PlayerRuntime): boolean {
-    return from !== to && this.smokes.length > 0 && smokeBetween(from.state, to.state, this.smokes) && !contractOf(from, to);
+    return from.state.team !== to.state.team && this.smokes.length > 0 && smokeBetween(from.state, to.state, this.smokes) && !contractOf(from, to);
   }
 
   // Why the ability cannot go off on this target, if it cannot.

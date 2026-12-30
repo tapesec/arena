@@ -68,8 +68,8 @@ test("trading places: only the player asked is called, and only in the lobby", (
   assert.deepEqual(askingUs({ ...state, party: "" }, "s1"), []);
 });
 
-test("smoke hides whoever is behind it or in it, but not at arm's length, nor one's own prey", () => {
-  const at = (id: string, z: number, effects: object[] = []) => player(id, { x: 0, z, effects: effects as unknown as PlayerView["effects"] });
+test("smoke hides whoever is behind it or in it, but not at arm's length, nor one's own prey, nor an ally", () => {
+  const at = (id: string, z: number, effects: object[] = [], team = id === "foe" ? 1 : 0) => player(id, { x: 0, z, team, effects: effects as unknown as PlayerView["effects"] });
   const clouds = [{ x: 0, z: 10, radius: 5 }];
   const me = at("me", 0);
   assert.ok(hiddenBySmoke(me, at("foe", 10), clouds) && hiddenBySmoke(me, at("foe", 20), clouds));
@@ -77,4 +77,5 @@ test("smoke hides whoever is behind it or in it, but not at arm's length, nor on
   assert.ok(!hiddenBySmoke(at("me", 9), at("foe", 11), clouds));
   assert.ok(!hiddenBySmoke(me, at("foe", 10, [{ kind: "contract", source: "me" }]), clouds));
   assert.ok(hiddenBySmoke(me, at("foe", 10, [{ kind: "contract", source: "other" }]), clouds));
+  assert.ok(!hiddenBySmoke(me, at("friend", 10), clouds) && !hiddenBySmoke(me, at("friend", 20), clouds));
 });

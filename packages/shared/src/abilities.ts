@@ -71,7 +71,7 @@ export type AbilityEffect =
   // Marks one prey at a time for duration seconds; then it takes this share of the damage the caster's team dealt to it
   // meanwhile, all at once. A new prey makes the one before pay at once.
   | { type: "contract"; duration: number; share: number }
-  // A cloud of smoke where the caster stands: nobody aims through it, of either team (see smoke.ts).
+  // A cloud of smoke where the caster stands: nobody aims at an enemy through it, of either team (see smoke.ts).
   | { type: "smoke"; radius: number; duration: number }
   | { type: "heal"; amount: number }
   // Soin réparti entre les personnes touchées au prorata des points de vie qui leur manquent (le surplus est perdu).
@@ -1386,7 +1386,7 @@ const list: AbilityDef[] = [
   {
     id: "smokeBomb",
     name: "Fumigène",
-    description: "Un nuage de 5 m autour de vous, pendant 4 s : personne ne vise à travers, ni vos ennemis ni vos alliés, sauf au contact. Vous voyez toujours la proie de votre Contrat.",
+    description: "Un nuage de 5 m autour de vous, pendant 4 s : personne ne vise un ennemi à travers, ni vos adversaires ni votre équipe, sauf au contact. Ce qui vise un allié passe. Vous voyez toujours la proie de votre Contrat.",
     castTime: 0,
     nature: "physical",
     range: 0,

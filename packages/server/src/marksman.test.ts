@@ -427,7 +427,7 @@ describe("the Nightrunner", () => {
     at(knave, 0, 8.5);
   });
 
-  it("hides everyone in his smoke, for both teams, but not his prey from him", () => {
+  it("hides enemies from each other in his smoke, for both teams, but neither allies nor his prey from him", () => {
     const ally = world.spawn("a", "arcaniste", 1, 0, -10);
     world.use(knave, "smokeBomb");
     assert.equal(world.smokes.length, 1);
@@ -443,6 +443,16 @@ describe("the Nightrunner", () => {
     assert.deepEqual(world.errors, []);
     // Healing oneself, and at arm's length.
     assert.ok(world.combat.canUse("a", "heal"));
+    // An ally on the other side, or in the cloud: heals go through.
+    const [priest, hurt] = [world.spawn("p", "pretre", 1, 0, -9), world.spawn("h", "lame", 1, 0, 8)];
+    for (const target of [hurt, knave]) {
+      priest.cooldowns.clear();
+      target.state.hp = 300;
+      world.use(priest, "heal", target);
+      world.run(getAbility("heal")!.castTime + 0.1);
+      assert.deepEqual(world.errors, []);
+      assert.ok(target.state.hp > 300);
+    }
     move(foe, 0, 2.5);
     foe.cooldowns.clear();
     world.use(foe, "firebolt", knave);

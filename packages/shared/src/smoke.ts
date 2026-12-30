@@ -1,5 +1,6 @@
-// The Nightrunner's Smoke Bomb (2026-12-30): nobody aims through the cloud, from either team, inside it included. What
-// touches at arm's length still does. The server decides with it; the clients grey out what it would refuse.
+// The Nightrunner's Smoke Bomb (2026-12-30): nobody aims at an enemy through the cloud, from either team, inside it
+// included. What touches at arm's length still does, and whatever targets an ally. The server decides with it; the
+// clients grey out what it would refuse.
 import { MELEE_RANGE, distance } from "./combat";
 import type { Position } from "./movement";
 import { distanceToStretch } from "./umbrellas";

@@ -512,7 +512,7 @@ pendue au bout du manche.
 | **Décharge** | 200 dégâts à moins de 5 m, 90 à 15 m (160 et 70 jusqu'au 2026-12-30, trop faible en jouant) | Instantanée, baisse avec la distance. Un tir bien plus gros que l'attaque de base | 2 s |
 | **Contrat** (sa mécanique centrale) | Marque une proie 6 s ; à la fin, elle reçoit 20 % des dégâts que l'équipe lui a faits | 20 m, une proie à la fois, marque visible de tous (affiche « Wanted » au-dessus de la tête, sceau aux pieds) | 8 s |
 | **Grappin** | Le tire jusqu'à un ennemi ou un allié | 15 m, en ligne de vue | 10 s, 5 s sur sa proie |
-| **Fumigène** | Nuage de 5 m pendant 4 s : on ne vise plus à travers | Vaut pour les deux camps, mais lui voit toujours sa proie | 15 s |
+| **Fumigène** | Nuage de 5 m pendant 4 s : on ne vise plus un ennemi à travers | Vaut pour les deux camps, mais les soins aux alliés passent et lui voit toujours sa proie | 15 s |
 
 **Le Bâtisseur** : « il construit, puis fait tout s'écrouler ». 1 350 PV ; pioche à deux mains, 100 dégâts au contact toutes les 2 s.
 
@@ -715,11 +715,11 @@ Elles priment sur ce qui est marqué « proposé » plus haut.
 - **Contrat** posé avant la fin du précédent : le premier tombe aussitôt, avec les dégâts déjà comptés.
 - **Attaque de base du Nightrunner** : un pistolet-arbalète ; le carreau vole comme un trait de base. L'arme pend à sa ceinture et n'est en main que pour tirer (demande du concepteur, 2026-12-30).
 - **Voiles de la Mirage** : chaque miroir au sol en retire une de son dos, la gauche d'abord ; elle y revient quand ce miroir disparaît.
-- **Tireur, règles construites le 2026-12-30** (serveur, bots, effets, salon : jouable, essayé et validé par le concepteur ; les points proposés ci-dessous restent à confirmer). Une équipe de bots joue trois des cinq classes, d'autres à chaque match. Points que la fiche ne disait pas, **proposés**, à confirmer par le concepteur :
+- **Tireur, règles construites le 2026-12-30** (serveur, bots, effets, salon : jouable, essayé et validé par le concepteur). Une équipe de bots joue trois des cinq classes, d'autres à chaque match. Points que la fiche ne disait pas, **décidés avec le concepteur le 2026-12-30** :
   - Passage choisit le miroir visé ; sans viser, le plus éloigné. Impossible enraciné, comme Pas de lumière.
   - Le miroir laissé à un chargeur éclate comme à Plein midi (150 dégâts à 4 m, ralentissement 3 s).
   - Un troisième miroir casse le plus ancien. Un miroir cassé avant l'arrivée de son rayon perd ce rayon.
-  - Fumigène : 5 m de rayon, autour de lui. On vise toujours au contact (3 m), et les soins aux alliés sont bloqués aussi. Un sort déjà en vol arrive ; une incantation qui finit à travers la fumée est perdue. Fasciné par une Idole, on la frappe même à travers.
+  - Fumigène : 5 m de rayon, autour de lui. On vise toujours au contact (3 m), et tout ce qui vise un allié passe : soins, protections, grappin (d'abord bloqué, changé par le concepteur). Un sort déjà en vol arrive ; une incantation qui finit à travers la fumée est perdue. Fasciné par une Idole, on la frappe même à travers.
   - Contrat : ne compte que la vie vraiment perdue (pas ce qu'un bouclier absorbe) ; s'efface si le Nightrunner meurt ; ne se pose pas sur une invocation.
   - Contre l'Ombrelle : la rafale de billes donne un seul Éclat et ses rayons aucun, chaque bille parée repart avec ses 40 dégâts, Plein midi un seul en tout ; un rayon renvoyé casse son miroir.
 - **Dynamite** : posée à 8 m au plus, perdue après 15 s sans explosion ; la recharge part à l'explosion.

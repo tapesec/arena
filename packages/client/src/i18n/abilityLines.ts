@@ -47,7 +47,7 @@ const LINES: Record<string, { fr: string; en: string }> = {
   buckshot: { fr: "200 dégâts de près, 90 à 15 m. Même en courant.", en: "200 damage up close, 90 at 15 m. Even on the run." },
   contract: { fr: "Marque une proie 6 s, puis lui inflige 20 % des dégâts reçus de votre équipe.", en: "Marks a prey for 6 s, then deals it 20% of the damage your team did to it." },
   grapple: { fr: "Vous tire jusqu'à un allié ou un ennemi, à 15 m au plus.", en: "Pulls you to an ally or an enemy, up to 15 m away." },
-  smokeBomb: { fr: "Nuage de 5 m pendant 4 s : personne ne vise à travers, sauf au contact.", en: "A 5 m cloud for 4 s: nobody aims through it, except up close." },
+  smokeBomb: { fr: "Nuage de 5 m, 4 s : cache les ennemis à qui vise de loin, pas les alliés.", en: "A 5 m cloud for 4 s: hides enemies from anyone aiming from afar, not allies." },
 };
 
 export function abilityLine(id: string): string {

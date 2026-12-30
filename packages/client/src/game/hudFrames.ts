@@ -42,9 +42,9 @@ export function buildSelfFrame(self: PlayerVisual, target: PlayerVisual | undefi
   };
 }
 
-// Smoke hides the target from us. (His prey, the Nightrunner always sees.)
+// Smoke hides the target from us. (Not our allies; and his prey, the Nightrunner always sees.)
 export function hiddenBySmoke(self: PlayerVisual, target: PlayerVisual, clouds: Iterable<SmokeCloud> | undefined): boolean {
-  if (!clouds || target === self || !smokeBetween(self.state, target.state, clouds)) return false;
+  if (!clouds || target.state.team === self.state.team || !smokeBetween(self.state, target.state, clouds)) return false;
   return ![...target.state.effects].some((e) => e.kind === "contract" && e.source === self.sessionId);
 }
 
