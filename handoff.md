@@ -45,8 +45,8 @@ chiffres sont provisoires ; ce qui est marqué « proposé » n'a pas été tran
      Ces fichiers et leurs sources (`assets-source/`) sont hors git, sur ce Mac seulement ; `npm run assets:push` n'a pas été lancé.
    - Sons : `build-sounds.mjs --only=<groupe>` fabrique un groupe seul, `--tuned` les sons des compétences. Un son qui n'est ni dans un groupe ni réglé s'ajoute à `soundCatalog.json`, avec sa copie dans `public/dev-sounds` pour le jeu en développement.
    - Reste ouvert : vrai téléphone jamais essayé ; la page de réglage des animations ne montre pas le swing.
-   - **Icônes peintes des 20 : FAITES le 2026-12-30, à valider par le concepteur** (vues dans le salon pour le Gardien, à 48 px pour toutes). Recette et prompt : `illustrations.md`, « Icônes des compétences ». Sources :
-     `~/devProject/tripo-out/interface-3v3/icones-2026-12-30/`. **À publier à la mise en ligne** avec les autres assets : 20 fichiers `pictures/abilities/`, sinon icônes vides en ligne.
+   - **Icônes peintes des 20 : FAITES le 2026-12-30.** Le concepteur en a validé 18 ; Riposte et Reflet refaites à sa demande, avec celle de la Charge (un taureau, à la place du bouclier) : ces trois-là, à valider. Recette et prompt : `illustrations.md`, « Icônes des compétences ». Sources :
+     `~/devProject/tripo-out/interface-3v3/icones-2026-12-30/`. **À publier à la mise en ligne** avec les autres assets : les 20 nouveaux fichiers `pictures/abilities/` (sinon icônes vides en ligne) et `charge.webp`, qui a changé.
    - Décidé par le concepteur le 2026-12-30 : les deux traits de l'Arcaniste ensemble ne sont pas trop forts, on n'y touche pas.
    - Effets : 18 des 20 ont le leur. La Riposte (coup de mêlée commun, armes éjectées) et le Renouveau (traînée verte commune aux soins) n'ont pas d'effet propre : à demander au concepteur s'il en veut un.
    - **Ensuite** : équilibrage, trio de stuns du Gardien en premier.

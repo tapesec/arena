@@ -50,13 +50,15 @@ tiers du milieu, car l'image est recadrée en bandeau (1200 × 450, WebP). Réus
 ## Icônes des compétences (2026-12-30)
 
 Peintes par planches de quatre (2 × 2, une classe par planche), découpées par `node scripts/pack-interface.mjs` (`ON_SHEETS`) en 168 px. Environ 580 crédits par planche, 820 avec une seconde
-référence, au lieu de 580 par icône. Les cinq premières planches ont réussi du premier coup. ElevenLabs, `creative_edit_image`, `gpt-image-2.5-sunburst`, `aspect_ratio` 1:1.
+référence, au lieu de 580 par icône. Sur vingt icônes, dix-huit gardées du premier coup. ElevenLabs, `creative_edit_image`, `gpt-image-2.5-sunburst`, `aspect_ratio` 1:1.
 
 - **Référence** : `icones-2026-12-30/sources/ref-style.png` (huit icônes du jeu, sans texte). En ajouter une seconde si l'icône montre un objet précis (ombrelles, crapaud).
 - **Style** : fond presque noir, un seul sujet qui remplit le cadre, lueur forte, silhouette lisible à 48 px. Couleur de l'école : or (Gardien, Prêtre, Aube), vert (soins), violet vif (arcane ; une version sombre a été refusée),
   bleu glace, rouge sang (Crépuscule). Quatre silhouettes bien différentes par planche.
 - **Une compétence partagée par les deux camps ne montre aucun personnage reconnaissable.** Rien d'important dans les coins : le salon découpe en hexagone.
-- **Contrôle** : regarder toutes les icônes ensemble à 48 px, puis dans le salon.
+- **Montrer ce que la compétence fait**, pas un coup ou un objet de la classe (retours du concepteur, 2026-12-30) : Riposte, une main vide et l'épée qui s'envole (pas un choc de marteau) ; Charge, un taureau lancé (pas un
+  bouclier) ; Reflet, deux mages entiers côte à côte, bien éclairés (deux capuches sombres de dos ne se lisaient pas). Un animal est permis.
+- **Contrôle** : regarder toutes les icônes ensemble à 48 px, puis **découpées en hexagone** comme dans le salon : une première Riposte y perdait son épée. `ROOM` (marge ajoutée) et `BRIGHTER` (éclaircir), dans `pack-interface.mjs`, règlent un petit écart sans repeindre.
 
 ```text
 The attached image is the style reference: eight existing ability icons of a fantasy arena game. Paint FOUR NEW icons in exactly the same style: dark fantasy digital painting, near-black background, one single bold subject filling the frame, dramatic glow, crisp silhouette readable at 48 pixels.

@@ -17,19 +17,25 @@ const FACE_SIZE = 256;
 // Where the face is in each picture, for each camp (0: Dawn, 1: Dusk).
 const FIGHTERS = JSON.parse(readFileSync(path.join(ROOT, "packages/client/src/hud/lobby/fighters.json"), "utf8"));
 const ABILITIES = [
-  "attack", "batSwarm", "bite", "bloodMoon", "charge", "fireElementals", "firebolt", "frostNova", "guard", "heal", "holyShockwave",
+  "attack", "batSwarm", "bite", "bloodMoon", "fireElementals", "firebolt", "frostNova", "guard", "heal", "holyShockwave",
   "iceWall", "lacerate", "lightStep", "parasol", "powerStrike", "shieldBash", "smite", "soar", "spellAttack", "sunstroke", "thrust",
 ];
-// Painted four to a picture (two by two, a white line between them), cut here.
+// Painted four to a picture (two by two, a white line between them), cut here (null: a painting not kept).
 const SHEETS = "icones-2026-12-30";
 const ON_SHEETS = {
-  "planche-gardien": ["riposte", "batteringRam", "rift", "idol"],
+  "planche-gardien": [null, "batteringRam", "rift", "idol"],
   "planche-pretre": ["divineShield", "lightPillar", "faithCall", "renew"],
-  "planche-arcaniste": ["frostbolt", "mirrorImage", "bubble", "toad"],
+  "planche-arcaniste": ["frostbolt", null, "bubble", "toad"],
   "planche-lame-crepuscule": ["stalk", "bloodPact", "openWound", "bloodCall"],
   "planche-lame-aube": ["thrownParasol", "backlight", "plantedParasol", "daybreak"],
+  "planche-riposte": [null, "riposte", null, null],
+  "planche-retouches": [null, "charge", "mirrorImage", null],
 };
 const ICON_SIZE = 168;
+// Too dark once small.
+const BRIGHTER = { mirrorImage: 1.5, riposte: 1.3 };
+// Room added above and on both sides (pixels of the sheet), for the hexagon of the lobby.
+const ROOM = { riposte: 60 };
 
 const LOBBY = { dawn: "fond-aube", dusk: "fond-crepuscule", nacre: "nacre", obsidian: "obsidian" };
 
@@ -56,9 +62,15 @@ for (const [sheet, ids] of Object.entries(ON_SHEETS)) {
   const margin = Math.round(width / 85);
   const size = width / 2 - 2 * margin;
   for (const [i, id] of ids.entries()) {
-    await sharp(picture)
+    if (!id) continue;
+    const room = ROOM[id] ?? 0;
+    const framed = await sharp(picture)
       .extract({ left: (i % 2) * (width / 2) + margin, top: Math.floor(i / 2) * (width / 2) + margin, width: size, height: size })
+      .extend({ top: room, left: room / 2, right: room / 2, extendWith: "copy" })
+      .toBuffer();
+    await sharp(framed)
       .resize(ICON_SIZE)
+      .modulate({ brightness: BRIGHTER[id] ?? 1 })
       .webp({ quality: 86 })
       .toFile(path.join(TO, "abilities", `${id}.webp`));
   }
