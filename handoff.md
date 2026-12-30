@@ -19,7 +19,7 @@ chiffres sont provisoires ; ce qui est marqué « proposé » n'a pas été tran
      armes à terre signalées (`disarmMark.ts`), nouveau signe de désarmement.
    - **Gardien : TERMINÉ, validé en jeu par le concepteur le 2026-12-30** : Faille (`riftFx.ts`), Idole scandaleuse (`idolModel.ts`, caricature de l'autre camp, ricanement à la pose,
      toujours 4 s, `combat/idolPaths.ts` pour contourner un obstacle), Coup de bélier en swing de golf (`golfSwing.ts`, coup à 0,4 s, il faut l'arme). Faille puis Idole : enchaînement voulu.
-     Équilibrage reporté par le concepteur (Idole 61 % entre bots) : ne pas allonger les recharges.
+     Équilibrage de l'Idole (61 % entre bots) : à voir plus tard.
    - **PROCHAINE ÉTAPE : Arcaniste** (Reflet, Bulle, Crapaud). Règles : `gdd-3v3.md`, section 2 (tableau des 20 et précisions qui suivent). Marche suivie pour le Gardien, à reprendre : règles et tests,
      bots, effets, film (`scripts/film-ability.mts`), relecture par un agent, commit local, puis **essai par le concepteur avant la classe suivante**.
    - **Rien n'est poussé** : commits locaux sur `ability-choice` ; ni push, ni PR, ni publication d'assets sans son accord.
