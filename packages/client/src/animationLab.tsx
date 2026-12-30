@@ -58,7 +58,7 @@ import { HOLY_SPELLS, type HolyActor } from "./game/holyFx";
 import { FIREBALL_SPELLS, type FireballActor } from "./game/fireballFx";
 import { ARCANE_SPELLS, type ArcaneActor } from "./game/arcaneFx";
 import { MELEE_SPELLS, type MeleeActor } from "./game/meleeFx";
-import { createShots, liveBonePosition, setShotTimeScale, type ShotGesture } from "./game/shotGesture";
+import { createShots, liveBonePosition, setShotTimeScale, type ShotGesture, type Shots } from "./game/shotGesture";
 import { BODY_CENTER, codeImpact, codeProjectile, codeSoundTracks, codeStatus, codeZone } from "./game/codeVisuals";
 import { ABILITY_SOUNDS, type Cue } from "./game/codeSounds";
 import { COMMON_SOUND_CHOICES, audio, type CommonSoundChoice } from "./audio/AudioManager";
@@ -550,8 +550,8 @@ class Stage {
     const build = ++this.build;
     this.closeRetouch();
     this.classId = classId;
-    this.shot?.dispose();
-    this.shot = null;
+    this.shots?.dispose();
+    this.shots = null;
     this.shotOf = null;
     this.effects.stopAll();
     this.targetFx.stopAll();
@@ -575,6 +575,8 @@ class Stage {
     }
     if (!instance) return null;
     this.instance = instance;
+    // (Its gestures before the arms laid on the blunderbuss, as in the game: each gives back what it found.)
+    if (instance.guns) this.ensureShot(instance);
     this.refreshBench();
     this.restart();
     if (this.retouchPick) this.openRetouch(instance);
@@ -733,7 +735,10 @@ class Stage {
   // target dummy in front or at a point behind (the torso turns towards it).
   private classId = "";
   private behindPoint: TransformNode;
-  private shot: ShotGesture | null = null;
+  private shots: Shots | null = null;
+  private get shot(): ShotGesture | null {
+    return this.shots?.basic ?? null;
+  }
   private shotOf: CharacterInstance | null = null;
   // The caster runs in place meanwhile.
   boltRunning = false;
@@ -764,8 +769,8 @@ class Stage {
 
   private ensureShot(instance: CharacterInstance) {
     if (this.shotOf === instance) return;
-    this.shot?.dispose();
-    this.shot = createShots(this.scene, this.holder, instance.bones, instance.animations, instance.model, instance.throwsWith, instance.chestAside).basic;
+    this.shots?.dispose();
+    this.shots = createShots(this.scene, this.holder, instance.bones, instance.animations, instance.model, instance.throwsWith, instance.chestAside);
     this.shotOf = instance;
   }
 
@@ -1573,6 +1578,7 @@ class Stage {
     const entry = this.entry;
     if (!this.targetFrozen) this.targetAnimator?.update(this.idleInput());
     // « Retouche » tab: the clip is played by hand, nothing else moves the character.
+    if (this.instance?.guns) this.instance.guns.oneHanded = !!this.retouch;
     if (this.retouch) {
       this.retouch.update(dt);
       this.onFrame?.({ playhead: null, cast: null });

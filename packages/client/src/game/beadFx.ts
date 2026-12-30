@@ -8,8 +8,8 @@ import { BODY_CENTER } from "./codeVisuals";
 import type { SpellLight } from "./spellLights";
 import { SpriteLayer } from "./spriteLayer";
 
-// What the Mirage's sling throws (the designer, 2026-12-30): a real bead of amber glass, like the vials at her belt. It chips
-// on its target, glances off, hops once on the ground, and breaks into shards as it comes down again. One draw call.
+// What the Mirage's sling throws (the designer, 2026-12-30): a real bead of amber glass, like the vials at her belt. It breaks
+// on its target: its shards glance off, bounce on the ground and are gone. One draw call.
 
 export const AMBER = new Color3(1, 0.55, 0.14);
 
@@ -68,14 +68,12 @@ void main() {
 }`;
 
 // Larger than life, to be seen from the game's camera (m).
-const SIZE = 0.58;
-const HALO = 1.7;
-const TAIL = { length: 3, width: 0.5 };
+const SIZE = 0.44;
+const HALO = 1.35;
+const TAIL = { length: 3, width: 0.4 };
 const IMPACT_FRONT = 0.45;
 const SPIN = 17;
-// A bead that glances off: its speed back and up (m/s), its fall (m/s²), its size, what a hop on the ground leaves of its climb.
-const GLANCE = { speed: 6.5, up: 3.6, gravity: 24, size: 0.85, hop: 0.45, tail: 0.1 };
-const SHARDS = { chips: 7, broken: 11, speed: 4.6, gravity: 15, bounce: 0.35, life: 0.7, size: 0.36 };
+const SHARDS = { count: 13, speed: 5.4, gravity: 15, bounce: 0.35, life: 0.7, size: 0.36 };
 const FLASH = { time: 0.13, size: 1.25, radius: 4.5, intensity: 1.1 };
 const LIGHT = { radius: 3.5, intensity: 0.7 };
 const MAX = 220;
@@ -95,15 +93,6 @@ interface Bead {
   cut?: boolean;
 }
 
-export interface Glance {
-  at: Vector3;
-  speed: Vector3;
-  floor: number;
-  // When it first touches the ground, and when it comes down again (s).
-  lands: number;
-  breaks: number;
-}
-
 interface Shard {
   at: Vector3;
   speed: Vector3;
@@ -116,26 +105,9 @@ interface Shard {
   life: number;
 }
 
-export function glanceOff(at: Vector3, speed: Vector3, floor: number): Glance {
-  const g = GLANCE.gravity;
-  const lands = (speed.y + Math.sqrt(speed.y * speed.y + 2 * g * Math.max(0, at.y - floor))) / g;
-  return { at, speed, floor, lands, breaks: lands + (2 * GLANCE.hop * (g * lands - speed.y)) / g };
-}
-
-export function glancePoint({ at, speed, floor, lands }: Glance, t: number, out: Vector3): Vector3 {
-  const g = GLANCE.gravity;
-  out.set(at.x + speed.x * t, at.y + speed.y * t - (g * t * t) / 2, at.z + speed.z * t);
-  if (t > lands) {
-    const since = t - lands;
-    out.y = floor + Math.max(0, GLANCE.hop * (g * lands - speed.y) * since - (g * since * since) / 2);
-  }
-  return out;
-}
-
 export class BeadFx {
   private readonly layer: SpriteLayer;
   private beads: Bead[] = [];
-  private glances: (Glance & { age: number; scale: number })[] = [];
   private shards: Shard[] = [];
   private flashes: { at: Vector3; age: number; scale: number; seed: number }[] = [];
   private time = 0;
@@ -165,11 +137,10 @@ export class BeadFx {
   }
 
   update(dt: number) {
-    if (!this.beads.length && !this.glances.length && !this.shards.length && !this.flashes.length) return;
+    if (!this.beads.length && !this.shards.length && !this.flashes.length) return;
     this.time += dt;
     this.layer.begin();
     this.beads = this.beads.filter((bead) => this.fly(bead, dt));
-    this.glances = this.glances.filter((glance) => this.fall(glance, dt));
     this.shards = this.shards.filter((shard) => this.tumble(shard, dt));
     this.flashes = this.flashes.filter((flash) => {
       flash.age += dt;
@@ -202,50 +173,19 @@ export class BeadFx {
     bead.at.copyFrom(bead.from).addInPlace(this.way.scaleToRef(ahead, this.tail));
     if (share < 1) {
       this.tail.copyFrom(this.way).scaleInPlace(-Math.min(ahead, TAIL.length)).addInPlace(bead.at);
-      this.draw(bead.at, this.tail, 1);
+      this.draw(bead.at, this.tail);
       return true;
     }
-    const scale = bead.scale;
-    this.flash(bead.at, scale);
-    // (Stopped by an umbrella, it breaks there.)
-    this.scatter(bead.at, this.way.scale(-1), bead.stopAt ? SHARDS.broken : Math.round(SHARDS.chips * scale), scale);
-    if (!bead.stopAt) this.glance(bead.at.clone(), this.way, scale);
+    // Broken: back from the way it came.
+    this.flashes.push({ at: bead.at.clone(), age: 0, scale: bead.scale, seed: Math.random() * 6 });
+    this.scatter(bead.at, this.way.scale(-1), Math.round(SHARDS.count * bead.scale), Math.sqrt(bead.scale));
     return false;
   }
 
-  // Up and back from the way it came, to one side or the other, never the same way.
-  private glance(at: Vector3, incoming: Vector3, scale: number) {
-    const back = new Vector3(-incoming.x, 0, -incoming.z);
-    if (back.lengthSquared() < 1e-6) back.set(0, 0, 1);
-    back.normalize();
-    const side = (Math.random() < 0.5 ? -1 : 1) * (0.7 + 0.5 * Math.random());
-    const speed = new Vector3(back.x + back.z * side, 0, back.z - back.x * side).normalize().scaleInPlace(GLANCE.speed * (0.85 + 0.3 * Math.random()));
-    speed.y = GLANCE.up * (0.85 + 0.3 * Math.random());
-    const floor = Math.min(this.heightAt(at.x, at.z) + SIZE * GLANCE.size * 0.5, at.y);
-    this.glances.push({ ...glanceOff(at, speed, floor), age: 0, scale });
-  }
-
-  private fall(glance: Glance & { age: number; scale: number }, dt: number): boolean {
-    glance.age += dt;
-    glancePoint(glance, Math.min(glance.age, glance.breaks), this.to);
-    if (glance.age >= glance.breaks) {
-      this.flash(this.to, 0.6);
-      this.scatter(this.to, new Vector3(glance.speed.x, 0, glance.speed.z).normalize(), SHARDS.broken, 0.8);
-      return false;
-    }
-    glancePoint(glance, Math.max(0, glance.age - GLANCE.tail), this.tail);
-    this.draw(this.to, this.tail, GLANCE.size);
-    return true;
-  }
-
-  private draw(at: Vector3, tail: Vector3, scale: number) {
-    this.layer.facing(3, at.x, at.y, at.z, HALO * scale, HALO * scale, 0, 1, 0, 0);
-    if (Vector3.DistanceSquared(at, tail) > 0.01) this.layer.along(2, tail, at, TAIL.width * scale, 1, 0, 0);
-    this.layer.facing(0, at.x, at.y, at.z, SIZE * scale, SIZE * scale, 0, 1, this.time * SPIN, 0);
-  }
-
-  private flash(at: Vector3, scale: number) {
-    this.flashes.push({ at: at.clone(), age: 0, scale, seed: Math.random() * 6 });
+  private draw(at: Vector3, tail: Vector3) {
+    this.layer.facing(3, at.x, at.y, at.z, HALO, HALO, 0, 1, 0, 0);
+    if (Vector3.DistanceSquared(at, tail) > 0.01) this.layer.along(2, tail, at, TAIL.width, 1, 0, 0);
+    this.layer.facing(0, at.x, at.y, at.z, SIZE, SIZE, 0, 1, this.time * SPIN, 0);
   }
 
   // Shards of glass flung about a way.
@@ -295,7 +235,6 @@ export class BeadFx {
 
   clear() {
     this.beads = [];
-    this.glances = [];
     this.shards = [];
     this.flashes = [];
     this.layer.clear();

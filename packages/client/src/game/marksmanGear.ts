@@ -268,6 +268,8 @@ export interface Guns extends FollowsClips {
   point(side: Side, at: () => Vector3 | null, seconds: number, gesture?: { drawn?: readonly [number, number]; whip?(): Vector3 | null; bothHands?: boolean }): void;
   // The shot is cut short.
   rest(): void;
+  // His arms are left to something else: thrown through the air they beat (fallGesture.ts), the lab retouches them.
+  oneHanded: boolean;
   // Where this hand's gun shoots from now (world); null: it has none.
   muzzle(side: Side, out: Vector3): Vector3 | null;
 }
@@ -355,12 +357,18 @@ export function mountGuns(scene: Scene, holders: Partial<Record<Side, TransformN
   const holster = holders.l && pelvis ? new Holster(holders.l, pelvis, body, out.l) : null;
   if (holster) holders.l!.metadata = { ...holders.l!.metadata, keepInHand: () => { holster.wear(false, true); holster.kept = true; } };
   const support = bones ? supportArm(scene, bones, "l", body) : null;
+  const carrier = bones && support ? carryArm(scene, bones, "r", body) : null;
   let clips: ReadonlyMap<string, AnimationGroup>[] = [];
   let alive = true;
+  let oneHanded = false;
   const observer = scene.onBeforeRenderObservable.add(() => {
     const dt = frameTime(scene);
     const clip = playingClip(clips);
     const back = Matrix.Invert(refreshWorld(body));
+    const blunderbuss = held.find((one) => one.side === "r");
+    // On his feet, no shot under way (or the end of the blunderbuss's own: it goes back to his chest).
+    const carried = !!carrier && !!blunderbuss && alive && !oneHanded && blunderbuss.fist.inHand && !!clip && CARRIES.test(clip.name) && held.every((one) => one.left - dt <= (one.gesture?.bothHands ? CARRY_IN : 0));
+    const across = blunderbuss && !blunderbuss.holder.isDisposed() ? carrier?.carry(carried, blunderbuss.holder, dt) : null;
     for (const gun of held) {
       gun.left = Math.max(0, gun.left - dt);
       gun.age += dt;
@@ -381,6 +389,10 @@ export function mountGuns(scene: Scene, holders: Partial<Record<Side, TransformN
         gun.fist.turn(null, dt);
         continue;
       }
+      if (carried && across && gun === blunderbuss) {
+        gun.fist.turn(across, dt, 3);
+        continue;
+      }
       if (gun.left <= 0) {
         gun.fist.turn(GUN_REST, dt);
         continue;
@@ -398,10 +410,17 @@ export function mountGuns(scene: Scene, holders: Partial<Record<Side, TransformN
       // (FistAim counts outwards, from the body.)
       gun.fist.turn([own.x * out[gun.side], 0.04, own.z], dt, TURNS);
     }
-    const gun = held.find((one) => one.side === "r");
-    if (support && gun) support.hold(alive && !!gun.gesture?.bothHands && gun.left > FREED && gun.fist.inHand && !(clip && AS_POSED.test(clip.name)) ? gun.holder : null, dt);
+    if (!support || !blunderbuss) return;
+    const fires = alive && !!blunderbuss.gesture?.bothHands && blunderbuss.left > FREED && blunderbuss.fist.inHand && !(clip && AS_POSED.test(clip.name));
+    support.hold(carried || fires ? blunderbuss.holder : null, dt, fires ? TAKES_HOLD : CARRY_IN);
   });
   return {
+    get oneHanded() {
+      return oneHanded;
+    },
+    set oneHanded(on) {
+      oneHanded = on;
+    },
     point: (side, at, seconds, gesture) => {
       const gun = held.find((one) => one.side === side);
       // (The other arm makes way too.)
@@ -425,6 +444,7 @@ export function mountGuns(scene: Scene, holders: Partial<Record<Side, TransformN
     dispose: () => {
       observer.remove();
       support?.dispose();
+      carrier?.dispose();
     },
   };
 }
@@ -436,17 +456,15 @@ const TAKES_HOLD = 0.06;
 const LETS_GO = 0.16;
 const FREED = 0.1;
 
-// The arm that holds up the blunderbuss, laid over whatever the clip does with it: the elbow bends as it must, the fist
-// closes round the barrel.
-function supportArm(scene: Scene, bones: ReadonlyMap<string, TransformNode>, side: Side, body: TransformNode) {
+// An arm laid over whatever the clip does with it: the elbow bends as it must to bring the hand somewhere.
+function layArm(scene: Scene, bones: ReadonlyMap<string, TransformNode>, side: Side, body: TransformNode) {
   const [upper, fore, hand, index, pinky, middle] = ["upperarm", "lowerarm", "hand", "index_01", "pinky_01", "middle_01"].map((name) => bones.get(`${name}_${side}`));
   if (!upper || !fore || !hand || !index || !pinky || !middle) return null;
-  // The barrel as it was last held, from the body: what he lets go of may have been knocked away.
-  const [lastGrip, lastBarrel] = [new Vector3(), new Vector3()];
   const chain = [upper, fore, hand];
+  // Which side of the body it is on: known at rest (his chest may turn past a quarter as he steps aside).
+  const out = Math.sign(Vector3.TransformCoordinates(refreshWorld(upper).getTranslation(), Matrix.Invert(refreshWorld(body))).x) || 1;
   const kept = chain.map(() => new Quaternion());
   let written = false;
-  let weight = 0;
   // Put back before the clips play (a bone that the next clip leaves alone would keep it).
   let before: Observer<Scene> | null = null;
   const restore = () => {
@@ -464,17 +482,61 @@ function supportArm(scene: Scene, bones: ReadonlyMap<string, TransformNode>, sid
   };
   const swing = (bone: TransformNode, from: Vector3, to: Vector3) => turnBone(bone, Quaternion.FromUnitVectorsToRef(from.normalizeToNew(), to.normalizeToNew(), new Quaternion()));
   return {
-    // Null: it lets go.
-    hold(next: TransformNode | null, dt: number) {
-      weight = Math.max(0, Math.min(1, weight + (next ? dt / TAKES_HOLD : -dt / LETS_GO)));
-      if (!(weight > 0)) return;
+    upper, hand, index, pinky, middle, placed, out,
+    // What was laid at the last image is taken off, and this one's pose kept.
+    begin() {
       // (Added last, it is the first to put back: the other gestures then find what the clip and they had left.)
       before ??= scene.onBeforeAnimationsObservable.add(restore, undefined, true);
       // (No clip has played since the last image.)
       restore();
       chain.forEach((bone, i) => kept[i].copyFrom((bone.rotationQuaternion ??= Quaternion.FromEulerVector(bone.rotation))));
       written = true;
-      const w = weight * weight * (3 - 2 * weight);
+    },
+    // The wrist goes to goal, w of the way; the elbow down, and that much outwards.
+    reach(goal: Vector3, w: number, outwards: number) {
+      const [shoulder, elbow, wrist] = chain.map(placed);
+      const [a, b] = [Vector3.Distance(shoulder, elbow), Vector3.Distance(elbow, wrist)];
+      const way = Vector3.Lerp(wrist, goal, w).subtractInPlace(shoulder);
+      const reach = Math.max(Math.abs(a - b) + 1e-3, Math.min((a + b) * 0.995, way.length()));
+      way.normalize();
+      const low = Vector3.TransformNormal(new Vector3(out * outwards, -1, 0), refreshWorld(body)).normalize();
+      const bend = Vector3.Lerp(elbow.subtract(shoulder).normalize(), low, w);
+      bend.subtractInPlace(way.scale(Vector3.Dot(bend, way)));
+      if (bend.lengthSquared() < 1e-6) bend.copyFrom(low);
+      bend.normalize();
+      const along = (a * a - b * b + reach * reach) / (2 * reach);
+      const joint = shoulder.add(way.scale(along)).addInPlace(bend.scale(Math.sqrt(Math.max(0, a * a - along * along))));
+      const end = shoulder.add(way.scale(reach));
+      swing(upper, elbow.subtract(shoulder), joint.subtract(shoulder));
+      swing(fore, placed(hand).subtract(placed(fore)), end.subtract(placed(fore)));
+    },
+    turnHand(turn: Quaternion, w: number) {
+      turnBone(hand, Quaternion.Slerp(Quaternion.Identity(), turn, w));
+      refreshWorld(hand);
+    },
+    dispose() {
+      before?.remove();
+      restore();
+    },
+  };
+}
+const eased = (weight: number) => weight * weight * (3 - 2 * weight);
+
+// The arm that holds up the blunderbuss: the fist closes round the barrel.
+function supportArm(scene: Scene, bones: ReadonlyMap<string, TransformNode>, side: Side, body: TransformNode) {
+  const arm = layArm(scene, bones, side, body);
+  if (!arm) return null;
+  const { upper, hand, index, pinky, middle, placed } = arm;
+  // The barrel as it was last held, from the body: what he lets go of may have been knocked away.
+  const [lastGrip, lastBarrel] = [new Vector3(), new Vector3()];
+  let weight = 0;
+  return {
+    // Null: it lets go. takes: how long it takes to get there (s).
+    hold(next: TransformNode | null, dt: number, takes = TAKES_HOLD) {
+      weight = Math.max(0, Math.min(1, weight + (next ? dt / takes : -dt / LETS_GO)));
+      if (!(weight > 0)) return;
+      arm.begin();
+      const w = eased(weight);
       const own = refreshWorld(body);
       if (next) {
         const [frame, back] = [refreshWorld(next), Matrix.Invert(own)];
@@ -483,38 +545,72 @@ function supportArm(scene: Scene, bones: ReadonlyMap<string, TransformNode>, sid
       }
       const grip = Vector3.TransformCoordinates(lastGrip, own);
       const barrel = Vector3.TransformNormal(lastBarrel, own).normalize();
-      const [shoulder, elbow, wrist, knuckles] = [upper, fore, hand, middle].map(placed);
-      const palm = Vector3.Distance(wrist, knuckles);
+      const palm = Vector3.Distance(placed(hand), placed(middle));
       // The hand comes from the shoulder's side and from under the barrel, square to it.
-      const across = grip.subtract(shoulder).normalize();
+      const across = grip.subtract(placed(upper)).normalize();
       across.y = Math.max(across.y, 0) + 0.5;
       across.subtractInPlace(barrel.scale(Vector3.Dot(across, barrel))).normalize();
-      const goal = Vector3.Lerp(wrist, grip.subtract(across.scale(palm * 0.85)), w);
-      const [a, b] = [Vector3.Distance(shoulder, elbow), Vector3.Distance(elbow, wrist)];
-      const way = goal.subtract(shoulder);
-      const reach = Math.max(Math.abs(a - b) + 1e-3, Math.min((a + b) * 0.995, way.length()));
-      way.normalize();
-      // The elbow, down and outwards.
-      const out = Vector3.TransformNormal(new Vector3(Math.sign(Vector3.TransformCoordinates(shoulder, Matrix.Invert(refreshWorld(body))).x) * 0.55, -1, 0), refreshWorld(body)).normalize();
-      const bend = Vector3.Lerp(elbow.subtract(shoulder).normalize(), out, w);
-      bend.subtractInPlace(way.scale(Vector3.Dot(bend, way)));
-      if (bend.lengthSquared() < 1e-6) bend.copyFrom(out);
-      bend.normalize();
-      const along = (a * a - b * b + reach * reach) / (2 * reach);
-      const joint = shoulder.add(way.scale(along)).addInPlace(bend.scale(Math.sqrt(Math.max(0, a * a - along * along))));
-      const end = shoulder.add(way.scale(reach));
-      swing(upper, elbow.subtract(shoulder), joint.subtract(shoulder));
-      swing(fore, placed(hand).subtract(placed(fore)), end.subtract(placed(fore)));
+      arm.reach(grip.subtract(across.scale(palm * 0.85)), w, 0.55);
       // The fist: its knuckles across, the barrel through it from the little finger to the index.
-      const at = placed(hand).clone();
-      const turned = Quaternion.Slerp(Quaternion.Identity(), between(placed(middle).subtract(at), placed(index).subtract(placed(pinky)), across, barrel), w);
-      turnBone(hand, turned);
-      refreshWorld(hand);
+      arm.turnHand(between(placed(middle).subtract(placed(hand)), placed(index).subtract(placed(pinky)), across, barrel), w);
     },
-    dispose() {
-      before?.remove();
-      restore();
+    dispose: arm.dispose,
+  };
+}
+
+// ---- The blunderbuss carried in both hands.
+
+// Across his chest (the designer, 2026-12-30): where the wrist of the hand at the grip is, from the middle of his shoulders
+// (m: outwards, up, ahead), and where the barrel points. Both turn with his shoulders (aside when he steps aside), but only
+// so much at each stride, or the barrel would sweep from side to side; settles: how fast their mean is known (a second).
+const CARRY = { at: [0.3, -0.4, 0.4], points: [-0.85, 0.3, 0.45], follows: 0.5, settles: 2.5 } as const;
+const CARRY_IN = 0.2;
+const CARRY_OUT = 0.1;
+// Standing as well as running, slowed, stunned or hit; not in the gestures of the whole body, nor in an emote.
+const CARRIES = /^(Idle_Loop$|Idle_No_Loop$|Jog|Walk|Sprint|Zombie_(Idle|Walk|Run)|Hit_(Chest|Head)$|Sword_Block$)/;
+
+function carryArm(scene: Scene, bones: ReadonlyMap<string, TransformNode>, side: Side, body: TransformNode) {
+  const arm = layArm(scene, bones, side, body);
+  const other = bones.get(`upperarm_${side === "r" ? "l" : "r"}`);
+  if (!arm || !other) return null;
+  const { out } = arm;
+  let weight = 0;
+  // Which way his shoulders go, on average (from the body).
+  const mean = new Vector3();
+  // How the gun sits in the fist: once knocked out of it, it spins on its own.
+  const held = new Quaternion();
+  return {
+    // Before the gun is turned in the fist: gives where it points then (as FistAim counts).
+    carry(on: boolean, gun: TransformNode, dt: number): Aim | null {
+      weight = Math.max(0, Math.min(1, weight + (on ? dt / CARRY_IN : -dt / CARRY_OUT)));
+      if (!(weight > 0)) return null;
+      arm.begin();
+      const w = eased(weight);
+      const own = refreshWorld(body);
+      const shoulder = arm.placed(arm.upper);
+      const middle = Vector3.Lerp(shoulder, arm.placed(other), 0.5);
+      const back = Matrix.Invert(own);
+      const shoulders = shoulder.subtract(middle);
+      shoulders.y = 0;
+      const now = Vector3.TransformNormal(shoulders.normalize(), back).normalize();
+      if (weight <= dt / CARRY_IN) mean.copyFrom(now);
+      else Vector3.LerpToRef(mean, now, 1 - Math.exp(-CARRY.settles * dt), mean);
+      const outwards = Vector3.TransformNormal(Vector3.Lerp(mean, now, CARRY.follows), own).normalize();
+      const front = Vector3.Cross(outwards, Vector3.UpReadOnly).scaleInPlace(out);
+      const aim = (x: number, y: number, z: number) => outwards.scale(x).addInPlaceFromFloats(0, y, 0).addInPlace(front.scale(z));
+      // (Smaller in the back row of the lobby.)
+      const size = Vector3.TransformNormal(Vector3.UpReadOnly, own).length();
+      arm.reach(middle.add(aim(...CARRY.at).scaleInPlace(size)), w, 0.8);
+      // The wrist turns with the gun, held as it is at rest (its x goes from the barrel to the grip: down).
+      if (on) held.copyFrom((gun.metadata as { unaimed(): Quaternion }).unaimed());
+      const hand = refreshWorld(arm.hand);
+      const wayOf = (own: Vector3) => Vector3.TransformNormal(own.applyRotationQuaternion(held), hand).normalize();
+      const points = aim(...CARRY.points).normalize();
+      arm.turnHand(between(wayOf(Vector3.Up()), wayOf(Vector3.Right()), points, Vector3.Down()), w);
+      const local = Vector3.TransformNormal(points, back).normalize();
+      return [local.x * out, local.y, local.z];
     },
+    dispose: arm.dispose,
   };
 }
 

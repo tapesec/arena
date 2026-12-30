@@ -348,7 +348,9 @@ export class PlayerVisual {
         this.liftForced = false;
       }
     }
-    if (this.fall) this.fall.falling = this.isAlive && this.liftForced && THROWN.has(forced);
+    const falling = this.isAlive && this.liftForced && THROWN.has(forced);
+    if (this.fall) this.fall.falling = falling;
+    if (this.model?.guns) this.model.guns.oneHanded = falling;
     // Projeté en l'air : une parabole de liftTop mètres sur la durée du vol.
     this.liftHeight = 0;
     if (this.liftLeft > 0) {

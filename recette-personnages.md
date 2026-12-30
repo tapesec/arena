@@ -120,7 +120,7 @@ Dans le catalogue, une arme va dans `weapons`, le reste dans `accessories`.
 ### Un tireur : il tire par-dessus sa course (2026-12-30)
 
 - `MODEL_SHOTS` (`shotGesture.ts`) : pour l'attaque de base et chaque compétence, l'animation, le bras qui tire et l'instant du tir. Seuls le bras et le buste jouent, les jambes courent toujours. Dans `CLASS_ANIMATIONS`, ces compétences valent `""`.
-- `marksmanGear.ts` : les armes à feu pointent vers la cible (`mountGuns`) ; la fronde tourne en course puis se balance à l'arrêt (`mountSling`, réglages `WHIRL`, `LET_GO`, `DAMPING`) ; voiles et fioles suivent la course (`mountSway`).
+- `marksmanGear.ts` : les armes à feu pointent vers la cible (`mountGuns`) ; la fronde tourne en course puis se balance à l'arrêt (`mountSling`, réglages `WHIRL`, `LET_GO`, `DAMPING`) ; voiles et fioles suivent la course (`mountSway`). Le Nightrunner porte son tromblon à deux mains, en travers du torse, à l'arrêt comme en course (`CARRY`, `CARRIES`) ; il ne le lâche de la main gauche que pour l'arbalète, le grappin et le fumigène, projeté en l'air, en roulade ou mort. Une pose posée par code sur une allure se juge dans **toutes** les directions (`poses.jpg`) : le buste y tourne de plus d'un quart de tour.
 - **Voir le mouvement** : `node scripts/check-character.mjs <classe> <1|2> film=1` filme course, tirs et arrêts (`film.mp4`, `film.jpg`). Les planches ne montrent que le pire instant de chaque pose.
 
 ## 4 bis. Un objet posé au sol (les idoles du Gardien, 2026-12-30)

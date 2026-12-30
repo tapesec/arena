@@ -6,20 +6,8 @@ import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
 import { AUTO_SHOT_RELEASE, autoShotFlight } from "@arena/shared";
-import { BeadFx, glanceOff, glancePoint } from "./beadFx";
+import { BeadFx } from "./beadFx";
 import type { SpellLight } from "./spellLights";
-
-it("a bead that glances off falls, touches the ground once its fall is over, hops without a break and breaks as it lands again", () => {
-  const floor = 0.12;
-  const glance = glanceOff(new Vector3(0, 1.2, 0), new Vector3(3, 3.6, 1), floor);
-  const { lands, breaks } = glance;
-  const y = (t: number) => glancePoint(glance, t, new Vector3()).y;
-  assert.equal(y(0), 1.2);
-  assert.ok(Math.abs(y(lands - 1e-4) - floor) < 0.01 && Math.abs(y(lands + 1e-4) - floor) < 0.01);
-  for (let t = 0; t < breaks; t += 0.01) assert.ok(y(t) >= floor - 1e-9);
-  assert.ok(y((lands + breaks) / 2) > floor + 0.1);
-  assert.ok(Math.abs(y(breaks) - floor) < 1e-6 && breaks < 1);
-});
 
 it("a bead leaves at the release, breaks at once where it is stopped, and leaves nothing on screen", () => {
   const scene = new Scene(new NullEngine());

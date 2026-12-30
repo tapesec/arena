@@ -77,6 +77,7 @@ chiffres sont provisoires ; ce qui est marqué « proposé » n'a pas été tran
    `film-ability.mts … probe=<fichier.js>` exécute une mesure dans la page pendant le film.
    Ricochet, tromblon à deux mains et affiche **validés** par le concepteur. Arcaniste : le Trait de givre reprend le geste d'incantation de la Boule de feu.
    **Bille de Zahra en vrai verre ambre** (`beadFx.ts`) et ses icônes (`slingAttack`, `glassBead` repeinte) : faits le 2026-12-30, à publier avec le reste (`deploy-assets`). La petite bille de la poche de la fronde reste visible après le lancer (même pièce que les cordons). Relu ; un projectile arrêté en vol par une ombrelle plantée ne recule plus (carreau de Knave compris).
+   **Quatrième lot (2026-12-30)** : bille plus petite, brisée sur sa cible ; tromblon tenu à deux mains à l'arrêt comme en course (`carryArm`, `marksmanGear.ts`). Icône de fronde validée.
    Sons : ElevenLabs, quatre prises chacun dans `~/devProject/tripo-out/interface-3v3/sons-tireur-2026-12-30/`, flow `YLRp3FctY1nLQz0ai437` ; choisis sur leur forme d'onde, **jamais écoutés : au concepteur de juger**. Environ 2 300 crédits restants. Deux relectures faites (voiles, contour, arbalète de travers dès le 2e tir : corrigés) ; les dernières corrections ne sont pas relues.
 4. **Bâtisseur** (Aube seulement) et **Nécromancien** (Crépuscule seulement), livrés ensemble.
 

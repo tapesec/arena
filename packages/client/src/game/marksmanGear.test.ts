@@ -42,6 +42,9 @@ function bearer() {
   return { scene, body, holders, run };
 }
 
+// Between two poses (radians).
+const angle = (a: Quaternion, b: Quaternion) => 2 * Math.acos(Math.min(1, Math.abs(Quaternion.Dot(a, b))));
+
 // Which way a node's +y goes, in the world.
 const wayOf = (node: TransformNode) => Vector3.TransformNormal(Vector3.UpReadOnly, refreshWorld(node)).normalize();
 
@@ -186,6 +189,29 @@ describe("the sails of the Mirage", () => {
   });
 });
 
+// The bones of his two arms. (The model is mirrored: ahead is -z in it.) His right hand close to him, the left arm hanging.
+function armsOf(scene: Scene, holders: { l: TransformNode; r: TransformNode }) {
+  const parent = holders.l.parent!.parent as TransformNode;
+  const bones = new Map<string, TransformNode>();
+  const bone = (name: string, on: TransformNode, x: number, y: number, z = 0) => {
+    const node = new TransformNode(name, scene);
+    node.parent = on;
+    node.position.set(x, y, z);
+    bones.set(name, node);
+    return node;
+  };
+  const arm = (side: "l" | "r", x: number, z: number) => {
+    const upper = bone(`upperarm_${side}`, parent, x, 1.4, z);
+    const hand = bone(`hand_${side}`, bone(`lowerarm_${side}`, upper, 0, -0.32), 0, -0.3);
+    bone(`middle_01_${side}`, hand, 0, -0.1);
+    bone(`index_01_${side}`, hand, 0, -0.1, -0.03);
+    bone(`pinky_01_${side}`, hand, 0, -0.1, 0.03);
+    return { upper, hand };
+  };
+  (holders.r.parent as TransformNode).position.set(0.15, 1.1, -0.1);
+  return { bones, right: arm("r", 0.22, -0.1).hand, ...arm("l", -0.22, -0.15) };
+}
+
 describe("the guns of the Nightrunner", () => {
   it("point where he shoots, then ahead again", () => {
     const { scene, body, holders, run } = bearer();
@@ -206,22 +232,7 @@ describe("the guns of the Nightrunner", () => {
 
   it("the other hand holds the barrel for the blunderbuss, then the arm is given back", () => {
     const { scene, body, holders, run } = bearer();
-    const parent = holders.l.parent!.parent as TransformNode;
-    const bones = new Map<string, TransformNode>();
-    const bone = (name: string, on: TransformNode, x: number, y: number, z = 0) => {
-      const node = new TransformNode(name, scene);
-      node.parent = on;
-      node.position.set(x, y, z);
-      bones.set(name, node);
-      return node;
-    };
-    // (The model is mirrored: ahead is -z in it.) His right hand close to him, the left arm hanging.
-    (holders.r.parent as TransformNode).position.set(0.15, 1.1, -0.1);
-    const upper = bone("upperarm_l", parent, -0.22, 1.4, -0.15);
-    const hand = bone("hand_l", bone("lowerarm_l", upper, 0, -0.32), 0, -0.3);
-    bone("middle_01_l", hand, 0, -0.1);
-    bone("index_01_l", hand, 0, -0.1, -0.03);
-    bone("pinky_01_l", hand, 0, -0.1, 0.03);
+    const { bones, upper, hand } = armsOf(scene, holders);
     const guns = mountGuns(scene, holders, body, null, bones);
     run(0.5, 0, () => 0);
     const rest = upper.rotationQuaternion?.clone() ?? Quaternion.Identity();
@@ -243,6 +254,76 @@ describe("the guns of the Nightrunner", () => {
     guns.point("r", target, 0.6);
     run(0.4, 0, () => 0);
     assert.ok(off() > 0.2);
+  });
+
+  it("is carried in both hands, standing or running, but for a shot of the other hand or a gesture of the whole body", () => {
+    const { scene, body, holders, run } = bearer();
+    const { bones, hand, right } = armsOf(scene, holders);
+    // (The gun is in the hand of that arm.)
+    (holders.r.parent as TransformNode).parent = right;
+    (holders.r.parent as TransformNode).position.set(0, -0.08, 0);
+    const guns = mountGuns(scene, holders, body, null, bones);
+    let clip = "Idle_Loop";
+    guns.follow(new Map([["clip", { get name() { return clip; }, isStarted: true } as never]]));
+    const off = () => {
+      const palm = Vector3.Lerp(refreshWorld(hand).getTranslation(), refreshWorld(bones.get("middle_01_l")!).getTranslation(), 0.85);
+      return Vector3.Distance(palm, Vector3.TransformCoordinates(new Vector3(-0.03, 0.43, 0), refreshWorld(holders.r)));
+    };
+    const ahead = () => Vector3.TransformNormal(wayOf(holders.r), Matrix.Invert(refreshWorld(body)));
+    run(1, 0, () => 0);
+    assert.ok(off() < 0.03 && ahead().x < -0.6);
+    clip = "Jog_Fwd_Loop";
+    run(0.6, 5.5, () => 0);
+    assert.ok(Math.max(...run(0.5, 5.5, off)) < 0.03, `${off()} m from the barrel`);
+    // Across his chest, its muzzle up.
+    assert.ok(ahead().x < -0.6 && ahead().y > 0.2, `${ahead()}`);
+    // The crossbow frees the other hand, then he takes hold again.
+    guns.point("l", () => null, 0.6);
+    run(0.4, 5.5, () => 0);
+    assert.ok(off() > 0.2);
+    run(1, 5.5, () => 0);
+    assert.ok(off() < 0.03);
+    // The blunderbuss fires, then goes back across his chest.
+    guns.point("r", () => Vector3.TransformCoordinates(new Vector3(0, 1.1, 9), refreshWorld(body)), 0.6, { bothHands: true });
+    run(1.2, 5.5, () => 0);
+    assert.ok(off() < 0.03 && ahead().x < -0.6);
+    for (const [name, both] of [["Idle_Loop", true], ["Roll", false], ["Hit_Chest", true], ["Death01", false], ["Zombie_Walk_Fwd_Loop", true]] as const) {
+      clip = name;
+      run(1, 0, () => 0);
+      assert.equal(off() < 0.03, both, name);
+    }
+  });
+
+  it("frees both arms when he is thrown, and his hand stays quiet when the gun is knocked out of it", () => {
+    const { scene, body, holders, run } = bearer();
+    const { bones, hand, right } = armsOf(scene, holders);
+    (holders.r.parent as TransformNode).parent = right;
+    (holders.r.parent as TransformNode).position.set(0, -0.08, 0);
+    const guns = mountGuns(scene, holders, body, null, bones);
+    guns.follow(new Map([["clip", { name: "Idle_Loop", isStarted: true } as never]]));
+    const wrists = () => [hand, right].map((node) => node.rotationQuaternion?.clone() ?? Quaternion.Identity());
+    const rest = wrists();
+    run(1, 0, () => 0);
+    assert.ok(!wrists()[1].equalsWithEpsilon(rest[1], 0.05));
+    guns.oneHanded = true;
+    run(0.5, 0, () => 0);
+    wrists().forEach((turn, i) => assert.ok(turn.equalsWithEpsilon(rest[i], 1e-4)));
+    guns.oneHanded = false;
+    run(1, 0, () => 0);
+    // Knocked away, spinning: the wrist only goes back to where the clip has it.
+    const from = right.rotationQuaternion!.clone();
+    const whole = angle(from, rest[1]);
+    holders.r.setParent(null);
+    let last = from;
+    let spin = 0;
+    const steps = run(0.2, 0, () => {
+      holders.r.rotationQuaternion = Quaternion.RotationAxis(Vector3.Right(), (spin += 2));
+      const now = right.rotationQuaternion!.clone();
+      const step = angle(last, now);
+      last = now;
+      return step;
+    });
+    assert.ok(steps.reduce((sum, step) => sum + step, 0) < whole * 1.6 + 0.1, `${steps} / ${whole}`);
   });
 
   it("the crossbow hangs at his belt, comes to his hand for the shot, and goes back", () => {
