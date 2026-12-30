@@ -2965,9 +2965,9 @@
         },
         {
           "type": "sound",
-          "recipe": "jeu:hitWoodHeavy",
+          "recipe": "UI_Tongue_Drum_Palm_Hit_Dampened",
           "start": 0.13,
-          "end": 0.58,
+          "end": 0.53,
           "anchor": "feet",
           "offset": [
             0,
@@ -2975,37 +2975,22 @@
             0
           ],
           "rate": 0.8,
-          "volume": 1,
+          "volume": 1.1,
           "full": true
         },
         {
           "type": "sound",
-          "recipe": "jeu:hitPunchHeavy",
-          "start": 0.12,
-          "end": 1.02,
+          "recipe": "UI_Wooden_Tap",
+          "start": 0.13,
+          "end": 0.43,
           "anchor": "feet",
           "offset": [
             0,
             0,
             0
           ],
-          "rate": 0.75,
+          "rate": 0.9,
           "volume": 0.9,
-          "full": true
-        },
-        {
-          "type": "sound",
-          "recipe": "jeu:stepStone",
-          "start": 0.2,
-          "end": 0.8,
-          "anchor": "feet",
-          "offset": [
-            0,
-            0,
-            0
-          ],
-          "rate": 0.7,
-          "volume": 0.8,
           "full": true
         }
       ],
