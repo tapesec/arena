@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
-import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
 import { refreshWorld } from "./bones";
@@ -202,6 +202,47 @@ describe("the guns of the Nightrunner", () => {
       run(1.5, 0, () => 0);
       assert.ok(ahead().z > 0.9);
     }
+  });
+
+  it("the other hand holds the barrel for the blunderbuss, then the arm is given back", () => {
+    const { scene, body, holders, run } = bearer();
+    const parent = holders.l.parent!.parent as TransformNode;
+    const bones = new Map<string, TransformNode>();
+    const bone = (name: string, on: TransformNode, x: number, y: number, z = 0) => {
+      const node = new TransformNode(name, scene);
+      node.parent = on;
+      node.position.set(x, y, z);
+      bones.set(name, node);
+      return node;
+    };
+    // (The model is mirrored: ahead is -z in it.) His right hand close to him, the left arm hanging.
+    (holders.r.parent as TransformNode).position.set(0.15, 1.1, -0.1);
+    const upper = bone("upperarm_l", parent, -0.22, 1.4, -0.15);
+    const hand = bone("hand_l", bone("lowerarm_l", upper, 0, -0.32), 0, -0.3);
+    bone("middle_01_l", hand, 0, -0.1);
+    bone("index_01_l", hand, 0, -0.1, -0.03);
+    bone("pinky_01_l", hand, 0, -0.1, 0.03);
+    const guns = mountGuns(scene, holders, body, null, bones);
+    run(0.5, 0, () => 0);
+    const rest = upper.rotationQuaternion?.clone() ?? Quaternion.Identity();
+    const target = () => Vector3.TransformCoordinates(new Vector3(0, 1.1, 9), refreshWorld(body));
+    // From the palm to the barrel, along which the hand sits.
+    const off = () => {
+      const palm = Vector3.Lerp(refreshWorld(hand).getTranslation(), refreshWorld(bones.get("middle_01_l")!).getTranslation(), 0.85);
+      return Vector3.Distance(palm, Vector3.TransformCoordinates(new Vector3(-0.03, 0.43, 0), refreshWorld(holders.r)));
+    };
+    const held = () => {
+      guns.point("r", target, 0.6, { bothHands: true });
+      return Math.max(...run(0.45, 0, off).slice(-5));
+    };
+    assert.ok(held() < 0.02, `${held()} m from the barrel`);
+    run(1, 0, () => 0);
+    assert.ok(off() > 0.2);
+    assert.ok(upper.rotationQuaternion!.equalsWithEpsilon(rest, 1e-4));
+    // Not for a shot of one hand.
+    guns.point("r", target, 0.6);
+    run(0.4, 0, () => 0);
+    assert.ok(off() > 0.2);
   });
 
   it("the crossbow hangs at his belt, comes to his hand for the shot, and goes back", () => {

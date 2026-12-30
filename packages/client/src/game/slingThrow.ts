@@ -49,6 +49,17 @@ export const quickDraw = (after: number): Sweep => [
 // When it leaves the belt, and when it is back there.
 export const drawnFrom = (after: number): readonly [number, number] => [after * 0.33, after + 0.32];
 
+// The blunderbuss of the Nightrunner, in both hands (the designer, 2026-12-31): braced at his hip, elbow back, the other
+// shoulder ahead for the hand that holds the barrel; the kick throws it up and back. It must be up at once: the shot
+// leaves this long after the order (after, s). Its "sling" is the way it points.
+export const braced = (after: number): Sweep => [
+  { at: 0, upper: [0.68, -0.68, -0.28], fore: [-0.16, -0.06, 0.98], sling: [-0.03, 0.03, 1], turn: 30, lean: 4 },
+  { at: after, upper: [0.68, -0.68, -0.28], fore: [-0.16, -0.04, 0.98], sling: [-0.03, 0.03, 1], turn: 30, lean: 5 },
+  { at: after + 0.05, upper: [0.72, -0.58, -0.42], fore: [-0.12, 0.12, 0.98], sling: [-0.02, 0.24, 0.97], turn: 37, lean: -5 },
+  { at: after + 0.2, upper: [0.68, -0.67, -0.32], fore: [-0.16, -0.02, 0.98], sling: [-0.03, 0.06, 1], turn: 31, lean: 1 },
+  { at: after + 0.5, upper: [0.68, -0.7, -0.26], fore: [-0.16, -0.08, 0.98], sling: [-0.03, 0, 1], turn: 28, lean: 1 },
+];
+
 const PARTS = ["upper", "fore", "sling"] as const;
 export interface SweepPose {
   upper: Vector3;

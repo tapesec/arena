@@ -366,7 +366,10 @@ export class SpellEffects {
   basicBolt(classId: string, hand: () => Vector3 | null, target: TransformNode, camp: number, by: string) {
     // (The Nightrunner's crossbow shoots a real bolt, of wood and steel.)
     if (classId === "tireur" && camp === 1) this.marksman.quarrels.shoot(hand, target, by);
-    else this.bolts.shoot(campPalette(classId, camp), hand, target, undefined, false, by);
+    else {
+      const palette = campPalette(classId, camp);
+      this.bolts.shoot(palette, hand, target, classId === "tireur" ? () => this.marksman.glance(palette, hand(), target) : undefined, false, by);
+    }
   }
 
   // A bolt or a fireball lost on a planted umbrella: it bursts at the edge of the shelter.

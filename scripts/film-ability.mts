@@ -16,6 +16,7 @@
 //   again=<ms>        the player runs aside meanwhile, then uses it again after that time (Mirror Image)
 //   zoom=<times>      closer than usual, to look at the hands (1)
 //   sound=<file>      also records what the game plays (webm), and prints each sound with its volume
+//   probe=<file.js>   an expression run in the page as the filming starts (a promise is waited for); its value is printed
 //   out=<file>        the image (~/devProject/tripo-out/controles/film.jpg)
 //
 // The ability is used as a player would: cast time, range and refusals included; an ability for an ally goes to one
@@ -241,6 +242,7 @@ async function film() {
     await run(`(()=>{const c=scene.activeCamera;Object.defineProperty(c,"fov",{get:()=>${0.42 / Number(options.zoom ?? 1)},set(){}});c.getProjectionMatrix(true)})()`);
 
     if (options.sound) await run("tape?.start();window.tapeFrom=Date.now()");
+    const probed = options.probe ? run(readFileSync(options.probe, "utf8")) : null;
     // Pictures one after the other, each with its time and where the middle of the scene is on it.
     await send("Page.captureScreenshot", { format: "jpeg" }); // (the first one is slow)
     const shots: { t: number; x: number; y: number; data: string }[] = [];
@@ -249,6 +251,7 @@ async function film() {
       const at = await run(`(()=>{const f=${options.watch === "foe"}&&[...players.values()].find(p=>p.state.team!==${me}.state.team&&p.state.classId===${JSON.stringify(foeClass)})?.root.position,v=f||{x:0,y:${me}.root.position.y,z:${6 - gap / 2}},m=scene.getTransformMatrix().m,w=v.x*m[3]+(v.y+1)*m[7]+v.z*m[11]+m[15];return{t:Date.now(),x:((v.x*m[0]+(v.y+1)*m[4]+v.z*m[8]+m[12])/w+1)/2*innerWidth,y:(1-(v.x*m[1]+(v.y+1)*m[5]+v.z*m[9]+m[13])/w)/2*innerHeight}})()`);
       shots.push({ ...at, data: (await send("Page.captureScreenshot", { format: "jpeg", quality: 85 })).data });
     }
+    if (probed) console.log("PROBE", JSON.stringify(await probed));
     if (options.sound) {
       const tape: string = await run(`new Promise(done=>{tape.onstop=async()=>{const b=new Uint8Array(await new Blob(tapes).arrayBuffer());let s="";for(let i=0;i<b.length;i+=30000)s+=String.fromCharCode(...b.subarray(i,i+30000));done(btoa(s))};tape.stop()})`);
       writeFileSync(options.sound, Buffer.from(tape, "base64"));

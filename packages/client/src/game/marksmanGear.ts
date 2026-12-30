@@ -2,9 +2,11 @@ import type { AnimationGroup } from "@babylonjs/core/Animations/animationGroup";
 import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
+import type { Observer } from "@babylonjs/core/Misc/observable";
 import { refreshWorld } from "./bones";
 import type { Side } from "./heldItems";
 import { FistAim, playingClip, type Aim, type FollowsClips } from "./pairedBlades";
+import { turnInWorld } from "./slingThrow";
 
 // What the two Marksmen carry, moved in code (2026-12-30): the sling the Mirage whirls for as long as she moves, which
 // swings a little before it hangs still; her sails and her vials; the Nightrunner's guns, which point where he shoots.
@@ -253,15 +255,17 @@ export function hang(way: Vector3, speed: Vector3, length: number, pivot: Vector
 
 // Lowered, ahead of him.
 // How far along its barrel each gun shoots from (its own units: its model's y).
-const MUZZLE: Record<Side, number> = { r: 0.83, l: 0.36 };
+const MUZZLE: Record<Side, number> = { r: 1.05, l: 0.36 };
+// Where the other hand holds the blunderbuss, by its wooden fore-end (its model's frame: x up from the barrel to the grip).
+const FORE_END = new Vector3(-0.03, 0.43, 0);
 const GUN_REST: Aim = [0.16, -0.22, 0.96];
 const TURNS = 4;
 
 export interface Guns extends FollowsClips {
   // This hand's gun points there (world; null: straight ahead) for this long (s).
   // drawn: for the gun that hangs at the belt, when it is in the hand (s); whip: where it points meanwhile, when the
-  // gesture leads it.
-  point(side: Side, at: () => Vector3 | null, seconds: number, gesture?: { drawn?: readonly [number, number]; whip?(): Vector3 | null }): void;
+  // gesture leads it; bothHands: the other hand holds its barrel.
+  point(side: Side, at: () => Vector3 | null, seconds: number, gesture?: { drawn?: readonly [number, number]; whip?(): Vector3 | null; bothHands?: boolean }): void;
   // The shot is cut short.
   rest(): void;
   // Where this hand's gun shoots from now (world); null: it has none.
@@ -341,7 +345,7 @@ class Holster {
   }
 }
 
-export function mountGuns(scene: Scene, holders: Partial<Record<Side, TransformNode>>, body: TransformNode, pelvis: TransformNode | null = null): Guns {
+export function mountGuns(scene: Scene, holders: Partial<Record<Side, TransformNode>>, body: TransformNode, pelvis: TransformNode | null = null, bones?: ReadonlyMap<string, TransformNode>): Guns {
   const held = (["l", "r"] as const).flatMap((side) => {
     const holder = holders[side];
     return holder ? [{ side, holder, fist: new FistAim(holder, body), at: null as (() => Vector3 | null) | null, left: 0, age: 0, gesture: undefined as Parameters<Guns["point"]>[3] }] : [];
@@ -350,6 +354,7 @@ export function mountGuns(scene: Scene, holders: Partial<Record<Side, TransformN
   for (const { side, holder } of held) out[side] = Math.sign(Vector3.TransformCoordinates(refreshWorld(holder).getTranslation(), Matrix.Invert(refreshWorld(body))).x) || 1;
   const holster = holders.l && pelvis ? new Holster(holders.l, pelvis, body, out.l) : null;
   if (holster) holders.l!.metadata = { ...holders.l!.metadata, keepInHand: () => { holster.wear(false, true); holster.kept = true; } };
+  const support = bones ? supportArm(scene, bones, "l", body) : null;
   let clips: ReadonlyMap<string, AnimationGroup>[] = [];
   let alive = true;
   const observer = scene.onBeforeRenderObservable.add(() => {
@@ -393,6 +398,8 @@ export function mountGuns(scene: Scene, holders: Partial<Record<Side, TransformN
       // (FistAim counts outwards, from the body.)
       gun.fist.turn([own.x * out[gun.side], 0.04, own.z], dt, TURNS);
     }
+    const gun = held.find((one) => one.side === "r");
+    if (support && gun) support.hold(alive && !!gun.gesture?.bothHands && gun.left > FREED && gun.fist.inHand && !(clip && AS_POSED.test(clip.name)) ? gun.holder : null, dt);
   });
   return {
     point: (side, at, seconds, gesture) => {
@@ -415,8 +422,111 @@ export function mountGuns(scene: Scene, holders: Partial<Record<Side, TransformN
     setLit: (lit) => {
       alive = lit;
     },
-    dispose: () => observer.remove(),
+    dispose: () => {
+      observer.remove();
+      support?.dispose();
+    },
   };
+}
+
+// ---- The other hand on the barrel.
+
+// How fast it takes hold and lets go (s); it lets go this long before the gesture is over.
+const TAKES_HOLD = 0.06;
+const LETS_GO = 0.16;
+const FREED = 0.1;
+
+// The arm that holds up the blunderbuss, laid over whatever the clip does with it: the elbow bends as it must, the fist
+// closes round the barrel.
+function supportArm(scene: Scene, bones: ReadonlyMap<string, TransformNode>, side: Side, body: TransformNode) {
+  const [upper, fore, hand, index, pinky, middle] = ["upperarm", "lowerarm", "hand", "index_01", "pinky_01", "middle_01"].map((name) => bones.get(`${name}_${side}`));
+  if (!upper || !fore || !hand || !index || !pinky || !middle) return null;
+  // The barrel as it was last held, from the body: what he lets go of may have been knocked away.
+  const [lastGrip, lastBarrel] = [new Vector3(), new Vector3()];
+  const chain = [upper, fore, hand];
+  const kept = chain.map(() => new Quaternion());
+  let written = false;
+  let weight = 0;
+  // Put back before the clips play (a bone that the next clip leaves alone would keep it).
+  let before: Observer<Scene> | null = null;
+  const restore = () => {
+    if (written) chain.forEach((bone, i) => bone.rotationQuaternion!.copyFrom(kept[i]));
+    written = false;
+  };
+  const placed = (bone: TransformNode) => refreshWorld(bone).getTranslation();
+  const turnBone = (bone: TransformNode, turn: Quaternion) => {
+    const axis = new Vector3(turn.x, turn.y, turn.z);
+    const sine = axis.length();
+    if (sine < 1e-6) return;
+    const parent = refreshWorld(bone.parent as TransformNode);
+    const own = turnInWorld(axis.scaleInPlace(1 / sine), 2 * Math.atan2(sine, turn.w), parent, Matrix.Invert(parent), new Quaternion());
+    own.multiplyToRef(bone.rotationQuaternion!, bone.rotationQuaternion!);
+  };
+  const swing = (bone: TransformNode, from: Vector3, to: Vector3) => turnBone(bone, Quaternion.FromUnitVectorsToRef(from.normalizeToNew(), to.normalizeToNew(), new Quaternion()));
+  return {
+    // Null: it lets go.
+    hold(next: TransformNode | null, dt: number) {
+      weight = Math.max(0, Math.min(1, weight + (next ? dt / TAKES_HOLD : -dt / LETS_GO)));
+      if (!(weight > 0)) return;
+      // (Added last, it is the first to put back: the other gestures then find what the clip and they had left.)
+      before ??= scene.onBeforeAnimationsObservable.add(restore, undefined, true);
+      // (No clip has played since the last image.)
+      restore();
+      chain.forEach((bone, i) => kept[i].copyFrom((bone.rotationQuaternion ??= Quaternion.FromEulerVector(bone.rotation))));
+      written = true;
+      const w = weight * weight * (3 - 2 * weight);
+      const own = refreshWorld(body);
+      if (next) {
+        const [frame, back] = [refreshWorld(next), Matrix.Invert(own)];
+        Vector3.TransformCoordinatesToRef(Vector3.TransformCoordinates(FORE_END, frame), back, lastGrip);
+        Vector3.TransformNormalToRef(Vector3.TransformNormal(Vector3.UpReadOnly, frame), back, lastBarrel);
+      }
+      const grip = Vector3.TransformCoordinates(lastGrip, own);
+      const barrel = Vector3.TransformNormal(lastBarrel, own).normalize();
+      const [shoulder, elbow, wrist, knuckles] = [upper, fore, hand, middle].map(placed);
+      const palm = Vector3.Distance(wrist, knuckles);
+      // The hand comes from the shoulder's side and from under the barrel, square to it.
+      const across = grip.subtract(shoulder).normalize();
+      across.y = Math.max(across.y, 0) + 0.5;
+      across.subtractInPlace(barrel.scale(Vector3.Dot(across, barrel))).normalize();
+      const goal = Vector3.Lerp(wrist, grip.subtract(across.scale(palm * 0.85)), w);
+      const [a, b] = [Vector3.Distance(shoulder, elbow), Vector3.Distance(elbow, wrist)];
+      const way = goal.subtract(shoulder);
+      const reach = Math.max(Math.abs(a - b) + 1e-3, Math.min((a + b) * 0.995, way.length()));
+      way.normalize();
+      // The elbow, down and outwards.
+      const out = Vector3.TransformNormal(new Vector3(Math.sign(Vector3.TransformCoordinates(shoulder, Matrix.Invert(refreshWorld(body))).x) * 0.55, -1, 0), refreshWorld(body)).normalize();
+      const bend = Vector3.Lerp(elbow.subtract(shoulder).normalize(), out, w);
+      bend.subtractInPlace(way.scale(Vector3.Dot(bend, way)));
+      if (bend.lengthSquared() < 1e-6) bend.copyFrom(out);
+      bend.normalize();
+      const along = (a * a - b * b + reach * reach) / (2 * reach);
+      const joint = shoulder.add(way.scale(along)).addInPlace(bend.scale(Math.sqrt(Math.max(0, a * a - along * along))));
+      const end = shoulder.add(way.scale(reach));
+      swing(upper, elbow.subtract(shoulder), joint.subtract(shoulder));
+      swing(fore, placed(hand).subtract(placed(fore)), end.subtract(placed(fore)));
+      // The fist: its knuckles across, the barrel through it from the little finger to the index.
+      const at = placed(hand).clone();
+      const turned = Quaternion.Slerp(Quaternion.Identity(), between(placed(middle).subtract(at), placed(index).subtract(placed(pinky)), across, barrel), w);
+      turnBone(hand, turned);
+      refreshWorld(hand);
+    },
+    dispose() {
+      before?.remove();
+      restore();
+    },
+  };
+}
+
+// The turn (of the world) that takes a first way to another, and a second one, square to it, as near as it goes.
+function between(first: Vector3, second: Vector3, toFirst: Vector3, toSecond: Vector3): Quaternion {
+  const frameOf = (a: Vector3, b: Vector3) => {
+    const x = a.normalizeToNew();
+    const y = b.subtract(x.scale(Vector3.Dot(b, x))).normalize();
+    const z = Vector3.Cross(x, y);
+    return Matrix.FromValues(x.x, x.y, x.z, 0, y.x, y.y, y.z, 0, z.x, z.y, z.z, 0, 0, 0, 0, 1);
+  };
+  return Quaternion.FromRotationMatrix(Matrix.Transpose(frameOf(first, second)).multiply(frameOf(toFirst, toSecond)));
 }
 
 // ---- The sails and the vials.

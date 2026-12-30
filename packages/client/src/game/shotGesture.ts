@@ -3,7 +3,7 @@ import type { AnimationGroup } from "@babylonjs/core/Animations/animationGroup";
 import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { refreshWorld } from "./bones";
-import { SLING_THROW, drawnFrom, quickDraw, readSweep, sweepPose, toWorld, turnInWorld, type Sweep } from "./slingThrow";
+import { SLING_THROW, braced, drawnFrom, quickDraw, readSweep, sweepPose, toWorld, turnInWorld, type Sweep } from "./slingThrow";
 import type { Scene } from "@babylonjs/core/scene";
 import { AUTO_SHOT_RELEASE, normalizeAngle } from "@arena/shared";
 
@@ -70,6 +70,8 @@ export interface ShotDef {
   sweep?: Sweep;
   // The gun of that hand hangs at the belt but between these two moments (s).
   drawn?: readonly [number, number];
+  // The other hand holds the barrel (see mountGuns).
+  bothHands?: boolean;
 }
 const flies = (side: "l" | "r", clip = SHOT_CLIP, release = CLIP_RELEASE): ShotDef => ({ clip, side, release, after: AUTO_SHOT_RELEASE });
 
@@ -87,7 +89,7 @@ export const MODEL_SHOTS: Record<string, { basic: ShotDef; abilities: Record<str
   Ombre_Tireur: {
     basic: draws(AUTO_SHOT_RELEASE),
     abilities: {
-      buckshot: { clip: "Punch_Cross", side: "r", release: 0.35, after: 0.08 },
+      buckshot: { clip: "Punch_Cross", side: "r", release: 0.35, after: 0.08, sweep: braced(0.08), bothHands: true },
       contract: draws(0.12),
       grapple: { clip: "Punch_Cross", side: "r", release: 0.35, after: 0.08 },
       smokeBomb: { clip: "OverhandThrow", side: "r", release: 0.33, after: 0.2 },
@@ -134,6 +136,7 @@ export interface ShotGesture {
   // Where what it throws with points now (world), for a gesture that says so; null once it is over.
   whip?(): Vector3 | null;
   readonly drawn?: readonly [number, number];
+  readonly bothHands?: boolean;
   // Another one of hers starts: this one makes way.
   leave(): void;
   dispose(): void;
@@ -143,7 +146,7 @@ export interface ShotGesture {
 // is turned round, see mirrorClips.ts). chestAside: how far its chest is turned from its facing already
 // (radians, to its right: a rider sits aside). others: the gestures of the same body, that make way for it (their turns of the
 // torso would add up). Null without the clip or the bones it needs.
-export function createShotGesture(scene: Scene, root: TransformNode, bones: Map<string, TransformNode>, clip: AnimationGroup | undefined, side: "l" | "r" = "l", chestAside = 0, { release, after, sweep, drawn }: Pick<ShotDef, "release" | "after" | "sweep" | "drawn"> = flies(side), others?: Set<ShotGesture>): ShotGesture | null {
+export function createShotGesture(scene: Scene, root: TransformNode, bones: Map<string, TransformNode>, clip: AnimationGroup | undefined, side: "l" | "r" = "l", chestAside = 0, { release, after, sweep, drawn, bothHands }: Pick<ShotDef, "release" | "after" | "sweep" | "drawn" | "bothHands"> = flies(side), others?: Set<ShotGesture>): ShotGesture | null {
   const length = sweep ? sweep[sweep.length - 1].at + SWEEP_OUT / 2 : after + FOLLOW_THROUGH;
   const fadeIn = sweep ? SWEEP_IN : Math.min(FADE_IN, after);
   const fadeOut = sweep ? SWEEP_OUT : FADE_OUT;
@@ -298,6 +301,7 @@ export function createShotGesture(scene: Scene, root: TransformNode, bones: Map<
     },
     ...(sweep && { whip: () => (whips ? whip : null) }),
     ...(drawn && { drawn }),
+    ...(bothHands && { bothHands }),
     leave() {
       leftAt = Math.min(leftAt, performance.now() / 1000);
     },

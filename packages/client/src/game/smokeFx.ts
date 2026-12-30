@@ -101,7 +101,7 @@ export class SmokeFx {
   private time = 0;
 
   constructor(scene: Scene, billows: RawTexture) {
-    this.layer = new SpriteLayer(scene, "smoke-puffs", "smokePuff", COLOR, (TOTAL + 1) * 6, { name: "billows", texture: billows });
+    this.layer = new SpriteLayer(scene, "smoke-puffs", "smokePuff", COLOR, (TOTAL + 1) * 6, { name: "billows", texture: billows, round: true });
   }
 
   // The clouds of the match, as the server has them.

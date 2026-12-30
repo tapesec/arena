@@ -113,7 +113,10 @@ export class MarksmanFx {
     const free = () => caster.handPosition(new Vector3(), "staff");
     switch (abilityId) {
       case "glassBead":
-        if (target) this.bolts.shoot(palette, hand, target.root, () => this.bolts.burst(palette, chest(target), Vector3.Up(), 1.3), false, caster.sessionId);
+        if (target) this.bolts.shoot(palette, hand, target.root, () => {
+          this.bolts.burst(palette, chest(target), Vector3.Up(), 1.3);
+          this.glance(palette, hand(), target.root);
+        }, false, caster.sessionId);
         break;
       case "mirrorRay":
         caster.flashMirror();
@@ -152,6 +155,15 @@ export class MarksmanFx {
         this.powder.strike(caster.root.getAbsolutePosition().add(new Vector3(0, 0.3, 0)), Vector3.Zero(), 16, 0, 1.4);
         break;
     }
+  }
+
+  // Her glass is a stone: it glances off what it strikes. from: where she stands (null: gone).
+  glance(palette: string, from: Vector3 | null, target: TransformNode) {
+    const at = target.getAbsolutePosition().add(CHEST);
+    const incoming = from ? at.subtract(from) : Vector3.Forward();
+    incoming.y = 0;
+    if (incoming.lengthSquared() > 1e-6) incoming.normalize();
+    this.bolts.ricochet(palette, at.subtract(incoming.scale(0.45)), incoming, this.heightAt(at.x, at.z));
   }
 
   // The Contract is paid: the seal breaks on the prey. (Its mark alone going says nothing: the prey or the hunter may have died.)

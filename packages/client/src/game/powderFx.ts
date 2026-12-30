@@ -117,7 +117,7 @@ export class PowderFx {
   constructor(scene: Scene, billows: RawTexture) {
     // ("fx-": it takes the glow of the spells, see spellGlow.ts; the smoke must not.)
     this.fire = new SpriteLayer(scene, "fx-powder-fire", "powderFire", Color3.White(), 160);
-    this.smoke = new SpriteLayer(scene, "powder-smoke", "powderSmoke", new Color3(0.8, 0.76, 0.72), 160, { name: "billows", texture: billows });
+    this.smoke = new SpriteLayer(scene, "powder-smoke", "powderSmoke", new Color3(0.8, 0.76, 0.72), 160, { name: "billows", texture: billows, round: true });
   }
 
   // The blunderbuss goes off: from its muzzle towards aim (a unit); the target is `gap` m away. near: how hard it strikes (0 to 1).

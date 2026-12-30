@@ -202,6 +202,9 @@ def vial():
     return s, (1360, 466), 0.17 / 455, False
 
 
+LONGER = 260
+
+
 def blunderbuss():
     s = Shape()
     dark = (850, 235)
@@ -212,6 +215,9 @@ def blunderbuss():
         + [(1226, 190), (1248, 192), (1254, 186), (1250, 170, (1262, 120)), (1200, 142, dark), (1100, 96, dark), (980, 60, dark), (960, 0, dark)],
         upright=False, sides=20, bow=bow,
     )
+    # Longer than drawn, for his other hand: the plain barrel between its two bands, over a wooden fore-end.
+    s.verts = [Vector((v.x + LONGER, v.y, v.z)) if v.x >= 704 else v for v in s.verts]
+    s.tube([(640, 232), (700, 234), (860, 234), (950, 228), (962, 222)], [40, 45, 45, 38, 20], sides=10, flat=1.25, color=[(300, 262), (320, 240), (350, 215), (385, 195), (410, 185)])
     wood = [(598, 132), (437, 132), (418, 153), (350, 170), (287, 206), (240, 255), (222, 290), (320, 345), (345, 310), (372, 280), (410, 258), (455, 252), (598, 256)]
     s.plate(wood, 40, 14)
     s.plate([(224, 258), (192, 298), (216, 343), (260, 376), (302, 379), (326, 352), (268, 318)], 50, 9)

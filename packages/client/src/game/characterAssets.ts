@@ -1049,7 +1049,7 @@ export class CharacterAssets {
     const slingNode = itemAt(`${SLING}@right`);
     const sling = slingNode ? mountSling(this.scene, slingNode, parent) : null;
     const [gunLeft, gunRight] = [itemAt(`${GUNS.l}@left`), itemAt(`${GUNS.r}@right`)];
-    const guns = gunLeft || gunRight ? mountGuns(this.scene, { l: gunLeft, r: gunRight }, parent, nodes.get("pelvis") ?? null) : null;
+    const guns = gunLeft || gunRight ? mountGuns(this.scene, { l: gunLeft, r: gunRight }, parent, nodes.get("pelvis") ?? null, bones) : null;
     for (const gear of [sling, guns]) if (gear) lights.push(gear);
     let sails: Sails | null = null;
     for (const { key, node } of attachments) {

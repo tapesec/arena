@@ -6,6 +6,7 @@ import type { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { CreatePlane } from "@babylonjs/core/Meshes/Builders/planeBuilder";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import type { Scene } from "@babylonjs/core/scene";
 import "@babylonjs/core/Meshes/thinInstanceMesh";
 
@@ -42,8 +43,9 @@ export class SpriteLayer {
   private count = 0;
 
   // fragment: name of its fragment shader (varyings vUV, -1 to 1, and vLook: shape, alpha, heat, seed; uniforms color
-  // and time). picture: a texture of its own, by the name of its sampler.
-  constructor(private scene: Scene, private name: string, private fragment: string, private color: Color3, private max: number, private picture?: { name: string; texture: BaseTexture }) {
+  // and time). picture: a texture of its own, by the name of its sampler; round: its shapes all
+  // stay within a circle, so the empty corners are not drawn (a sixth of what big sprites cost).
+  constructor(private scene: Scene, private name: string, private fragment: string, private color: Color3, private max: number, private picture?: { name: string; texture: BaseTexture; round?: boolean }) {
     this.matrices = new Float32Array(max * 16);
     this.looks = new Float32Array(max * 4);
   }
@@ -146,6 +148,7 @@ export class SpriteLayer {
 
   private make() {
     const mesh = CreatePlane(this.name, { size: 1 }, this.scene);
+    if (this.picture?.round) octagon().applyToMesh(mesh);
     const material = new ShaderMaterial(this.name, this.scene, { vertex: "spriteLayer", fragment: this.fragment }, {
       attributes: ["position", "uv", "look"],
       uniforms: ["viewProjection", "color", "time"],
@@ -167,4 +170,15 @@ export class SpriteLayer {
     this.mesh = mesh;
     this.material = material;
   }
+}
+
+// The octagon round the circle a square of 1 m holds.
+function octagon(): VertexData {
+  const data = new VertexData();
+  const corners = Array.from({ length: 8 }, (_, i) => ((i + 0.5) * Math.PI) / 4).map((a) => [Math.cos(a), Math.sin(a)].map((v) => (v * 0.5) / Math.cos(Math.PI / 8)));
+  data.positions = corners.flatMap(([x, y]) => [x, y, 0]);
+  data.normals = corners.flatMap(() => [0, 0, -1]);
+  data.uvs = corners.flatMap(([x, y]) => [x + 0.5, y + 0.5]);
+  data.indices = [1, 2, 3, 4, 5, 6].flatMap((i) => [0, i, i + 1]);
+  return data;
 }

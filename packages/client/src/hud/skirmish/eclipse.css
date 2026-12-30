@@ -605,7 +605,8 @@ html.touch .ec-best { --z: calc(var(--u) * 104); }
 /* The names of the fighters fade under the result. */
 .nameplate-label,
 .nameplate { transition: opacity 0.25s; }
-html.skirmish:has(.ec-result) .nameplate { opacity: 0; }
+html.skirmish:has(.ec-result) .nameplate,
+html.skirmish:has(.ec-result) .wanted { opacity: 0; }
 
 /* ---------- One's character has fallen: the arena loses its colours, a band takes the place of the bar ---------- */
 html.fallen canvas { filter: grayscale(0.85) brightness(0.72); }
@@ -677,6 +678,7 @@ html.touch .ec-watch-button, html.touch .watch-join input { height: calc(var(--u
 /* ---------- End of the match ---------- */
 html.match-over .eclipse > *,
 html.match-over .nameplate,
+html.match-over .wanted,
 html.match-over .sound-control,
 html.match-over .joystick-zone { display: none; }
 html.match-over canvas { filter: none; }

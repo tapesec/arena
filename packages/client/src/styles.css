@@ -889,6 +889,41 @@ html.match-over .watcher-name { display: none; }
 html.watching .nameplate-ally .nameplate-label { color: #ffd98a; }
 html.watching .nameplate-enemy .nameplate-label { color: #c3b9ff; }
 .nameplate { z-index: 2; }
+/* The poster over the prey of a Contract (wantedPoster.ts): the sheet drops, the knife nails it, it sways from there. */
+.wanted { position: absolute; left: 0; top: 0; z-index: 1; width: 4.8em; font-size: clamp(10px, 1.6vh, 16px); pointer-events: none; will-change: transform; }
+.wanted-drop { filter: drop-shadow(0 0 1px #1a0f06) drop-shadow(0 2px 2px rgba(0, 0, 0, 0.6)); animation: wanted-drop 0.22s cubic-bezier(0.3, 0, 0.9, 0.6) both; }
+.wanted-sheet {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 0.9em 0.4em 0.5em;
+  background: radial-gradient(circle at 22% 80%, rgba(96, 58, 22, 0.45), transparent 34%), radial-gradient(circle at 85% 30%, rgba(96, 58, 22, 0.35), transparent 30%), linear-gradient(160deg, #f3dfae, #d9b878 60%, #b98f52);
+  clip-path: polygon(3% 2%, 22% 0, 40% 3%, 63% 0, 82% 2%, 100% 1%, 97% 20%, 100% 41%, 97% 63%, 100% 84%, 95% 100%, 80% 96%, 66% 100%, 45% 97%, 28% 100%, 12% 96%, 0 99%, 3% 77%, 0 55%, 3% 36%, 0 17%);
+  transform-origin: 50% 4px;
+  animation: wanted-sway 1.9s 0.22s ease-in-out infinite;
+}
+.wanted-sheet b { font: 900 0.95em/1 "Cinzel", Georgia, serif; color: #3a1a0c; }
+.wanted-sheet i { display: block; width: 3.2em; height: 3em; margin: 0.2em 0 0.3em; overflow: hidden; border: 1px solid #6b4220; background: #c9a263; }
+.wanted-sheet img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 20%; filter: sepia(0.85) contrast(1.15) brightness(1.05); }
+.wanted-sheet u { display: block; width: 3.2em; height: 0.32em; background: #a3231a; transform-origin: left center; }
+.wanted-knife { position: absolute; left: 50%; top: -3.1em; width: 3.4em; margin-left: -0.7em; animation: wanted-knife 0.16s 0.16s cubic-bezier(0.5, 0, 1, 0.8) both; }
+.wanted-knife svg { display: block; width: 100%; overflow: visible; }
+/* (The shadow would be drawn again at each step of the sway.) */
+html.touch .wanted-drop { filter: none; }
+/* Paid, or over: the knife goes, the sheet falls. */
+.wanted-over .wanted-knife { opacity: 0; animation: none; }
+.wanted-over .wanted-drop { animation: wanted-over 0.4s ease-in both; }
+@keyframes wanted-drop { from { transform: translateY(-22px) scale(1.5); opacity: 0; } }
+@keyframes wanted-knife { from { transform: translate(26px, -38px); opacity: 0; } }
+@keyframes wanted-sway {
+  0%, 100% { transform: rotate(-3.5deg); }
+  50% { transform: rotate(3.5deg) skewX(2deg); }
+}
+@keyframes wanted-over { to { transform: translateY(34px) rotate(24deg) scale(0.8); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .wanted-drop, .wanted-sheet, .wanted-knife, .wanted-over .wanted-drop { animation: none; }
+  .wanted-over { opacity: 0; }
+}
 .float-text { z-index: 3; }
 /* Its own layer: these z-indexes stay inside the overlay, under the HUD drawn after it. */
 .world-overlay {

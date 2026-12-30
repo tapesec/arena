@@ -285,6 +285,30 @@ export function campPalettes(colors: Record<string, Color3>, edges: Color3[], lo
   return out;
 }
 
+// A stone that glances off what it struck (the designer, 2026-12-31): its speed back and up (m/s), its fall, how long it is seen and
+// takes to fade, how long its tail is (s), its size (1: the head of a bolt), what a hop on the ground leaves of its climb.
+const GLANCE = { speed: 6.5, up: 3.6, gravity: 24, time: 0.72, fade: 0.18, tail: 0.1, size: 0.8, hop: 0.45 };
+interface Glance {
+  age: number;
+  at: Vector3;
+  speed: Vector3;
+  floor: number;
+  lands: number;
+  head: Mesh;
+  halo: Mesh;
+  ribbon: Mesh;
+}
+export function glancePoint({ at, speed, floor, lands }: Pick<Glance, "at" | "speed" | "floor" | "lands">, t: number, out: Vector3): Vector3 {
+  const g = GLANCE.gravity;
+  out.set(at.x + speed.x * t, at.y + speed.y * t - (g * t * t) / 2, at.z + speed.z * t);
+  if (t > lands) {
+    const since = t - lands;
+    const up = GLANCE.hop * (g * lands - speed.y);
+    out.y = floor + Math.max(0, up * since - (g * since * since) / 2);
+  }
+  return out;
+}
+
 type Kind = "flame" | "head" | "halo" | "star" | "puff" | "ribbon";
 // Pieces another effect may hold (see takePiece): the flame, its halo, the head of a bolt.
 export type HeldPiece = "flame" | "halo" | "head";
@@ -400,6 +424,7 @@ export class BoltFx {
   private tongues: Tongues[] = [];
   private impacts: Impact[] = [];
   private streaks: Streak[] = [];
+  private glances: Glance[] = [];
   // Pieces held by other effects (takePiece): the shaders keep their time while there are some.
   private held = 0;
   private readonly point = new Vector3();
@@ -463,7 +488,7 @@ export class BoltFx {
   }
 
   update(dt: number) {
-    if (!this.bolts.length && !this.tongues.length && !this.impacts.length && !this.streaks.length && !this.held) return;
+    if (!this.bolts.length && !this.tongues.length && !this.impacts.length && !this.streaks.length && !this.glances.length && !this.held) return;
     dt *= this.timeScale;
     this.time += dt;
     for (const material of this.materials.values()) material.setFloat("time", this.time);
@@ -472,6 +497,7 @@ export class BoltFx {
     for (let i = this.tongues.length - 1; i >= 0; i--) this.updateTongues(this.tongues[i], dt);
     for (let i = this.impacts.length - 1; i >= 0; i--) this.updateImpact(this.impacts[i], dt);
     for (let i = this.streaks.length - 1; i >= 0; i--) this.updateStreak(this.streaks[i], dt);
+    for (let i = this.glances.length - 1; i >= 0; i--) this.updateGlance(this.glances[i], dt);
   }
 
   // The bricks of the bolt, for the other spells drawn in the same style (see direction-artistique-sorts.md). A
@@ -481,6 +507,26 @@ export class BoltFx {
   // withPuffs false: the star alone (the Guard's blocks, decided 2026-12-20: its sparks are enough).
   burst(palette: string, center: Vector3, incoming: Vector3, scale = 1, withPuffs = true) {
     if (this.colors[palette]) this.impact(palette, center, incoming, scale, withPuffs);
+  }
+
+  // What struck there glances off: up and back from the way it came (incoming), a hop on the ground, gone.
+  ricochet(palette: string, at: Vector3, incoming: Vector3, ground: number) {
+    if (!this.colors[palette]) return;
+    const back = new Vector3(-incoming.x, 0, -incoming.z);
+    if (back.lengthSquared() < 1e-6) back.set(0, 0, 1);
+    back.normalize();
+    // To one side or the other, never the same way.
+    const side = (Math.random() < 0.5 ? -1 : 1) * (0.7 + 0.5 * Math.random());
+    const speed = new Vector3(back.x + back.z * side, 0, back.z - back.x * side).normalize().scaleInPlace(GLANCE.speed * (0.85 + 0.3 * Math.random()));
+    speed.y = GLANCE.up * (0.85 + 0.3 * Math.random());
+    const [head, halo, ribbon] = (["head", "halo", "ribbon"] as const).map((kind) => this.take(kind, palette));
+    for (const mesh of [head, halo, ribbon]) mesh.setEnabled(true);
+    const floor = Math.min(ground + 0.12, at.y);
+    // When it touches the ground.
+    const lands = (speed.y + Math.sqrt(speed.y * speed.y + 2 * GLANCE.gravity * (at.y - floor))) / GLANCE.gravity;
+    const glance: Glance = { age: 0, at: at.clone(), speed, floor, lands, head, halo, ribbon };
+    this.glances.push(glance);
+    this.updateGlance(glance, 0);
   }
 
   // Tongues of fire bursting out of a point, leaning towards forward.
@@ -592,6 +638,8 @@ export class BoltFx {
       for (const { mesh } of impact.puffs) this.give(mesh);
     }
     for (const streak of this.streaks) this.give(streak.ribbon);
+    for (const { head, halo, ribbon } of this.glances) for (const mesh of [head, halo, ribbon]) this.give(mesh);
+    this.glances = [];
     this.bolts = [];
     this.tongues = [];
     this.impacts = [];
@@ -758,6 +806,25 @@ export class BoltFx {
     }
     // Its bounds follow it: blended meshes are sorted by them.
     ribbon.updateVerticesData("position", positions, true);
+  }
+
+  private updateGlance(glance: Glance, dt: number) {
+    glance.age += dt;
+    const { head, halo, ribbon, age } = glance;
+    if (age >= GLANCE.time) {
+      this.glances.splice(this.glances.indexOf(glance), 1);
+      for (const mesh of [head, halo, ribbon]) this.give(mesh);
+      return;
+    }
+    const left = Math.min(1, (GLANCE.time - age) / GLANCE.fade);
+    for (let i = 0; i < RIBBON_POINTS; i++) glancePoint(glance, Math.max(0, age - (GLANCE.tail * i) / (RIBBON_POINTS - 1)), this.samples[i]);
+    head.position.copyFrom(this.samples[0]);
+    head.rotationQuaternion ??= new Quaternion();
+    head.rotationQuaternion.copyFromFloats(0, 0, 0, 1);
+    head.scaling.setAll(HEAD_SIZE * GLANCE.size * left);
+    halo.position.copyFrom(head.position);
+    halo.scaling.setAll(HEAD_HALO * GLANCE.size * left * this.glow);
+    this.layRibbon(ribbon, glance.speed, UP, RIBBON_WIDTH * 0.6 * left);
   }
 
   // The frame of a streak's line, from its two ends.

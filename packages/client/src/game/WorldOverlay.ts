@@ -5,6 +5,7 @@ import type { ClassId } from "@arena/shared";
 import RAMPART_ICON from "../icons/rampart.svg?raw";
 import { abilityColor, abilityIcon } from "../abilityBar";
 import { ATTACK_SWORDS_SVG } from "../attackIcon";
+import { createPoster, type Poster, type Wanted } from "./wantedPoster";
 
 // Durée de vie d'un texte flottant et distance parcourue vers le haut, en pixels.
 const TEXT_DURATION = 1.2;
@@ -43,6 +44,10 @@ const TARGET_BAR_HEIGHT = 9;
 const NAME_HALF_HEIGHT = 8;
 const CHEVRON_HEIGHT = 22;
 const CONTROL_HEIGHT = 30;
+// The poster of a prey: over all that (px), and how long it takes to fall (s, see .wanted-over).
+const POSTER_GAP = 6;
+const TEXT_ASIDE = 28;
+const POSTER_FALL = 0.4;
 const NAME_SLIDE = 12;
 // The cast of an enemy under its name (its icon).
 const CAST_HEIGHT = 20;
@@ -140,6 +145,8 @@ export class WorldOverlay {
   private pool: HTMLDivElement[] = [];
   private indicators = new Map<string, Indicator>();
   private badges = new Map<string, Badge>();
+  // Of the prey of a Contract; kept a moment once it is over, while it falls (seconds left; Infinity until then).
+  private posters = new Map<string, Poster & { anchor: TransformNode; falls: number; half: number }>();
   private orders = new Map<string, number>();
   private nextOrder = 0;
   private casts = new Map<string, CastPlate>();
@@ -196,7 +203,10 @@ export class WorldOverlay {
     this.container.appendChild(element);
     element.style.opacity = "0";
     const popAt = pop && !REDUCED_MOTION ? Math.max(0, age) : null;
-    this.texts.push({ element, anchor, age, offsetX: (Math.random() - 0.5) * 24, line, text, style, big, amount, popAt });
+    // Beside the poster of a prey, not over it.
+    let aside = 0;
+    for (const poster of this.posters.values()) if (poster.anchor === anchor) aside = (poster.half ||= poster.element.offsetWidth / 2) + TEXT_ASIDE;
+    this.texts.push({ element, anchor, age, offsetX: (Math.random() - 0.5) * 24 + aside, line, text, style, big, amount, popAt });
   }
 
   // Affiche (ou retire, avec null) l'indicateur de contrôle d'un joueur.
@@ -234,6 +244,48 @@ export class WorldOverlay {
     }
     this.container.appendChild(element);
     this.indicators.set(playerId, { element, anchor, kind });
+  }
+
+  // The poster of a prey (null: it is one no more), on top of its name and of what is above it.
+  setWanted(playerId: string, anchor: TransformNode, wanted: Wanted | null) {
+    let poster = this.posters.get(playerId);
+    if (!wanted) {
+      if (poster && poster.falls === Infinity) {
+        poster.falls = POSTER_FALL;
+        poster.element.classList.add("wanted-over");
+      }
+      return;
+    }
+    if (poster && poster.falls !== Infinity) {
+      poster.element.remove();
+      poster = undefined;
+    }
+    if (!poster) {
+      poster = { ...createPoster(wanted), anchor, falls: Infinity, half: 0 };
+      this.posters.set(playerId, poster);
+      this.container.appendChild(poster.element);
+    }
+    const left = Math.round(Math.max(0, Math.min(1, wanted.left)) * 100) / 100;
+    if (left === poster.left) return;
+    poster.left = left;
+    poster.line.style.transform = `scaleX(${left})`;
+  }
+
+  private placePosters(dt: number) {
+    for (const [playerId, poster] of this.posters) {
+      poster.falls -= dt;
+      if (poster.falls <= 0 || poster.anchor.isDisposed()) {
+        poster.element.remove();
+        this.posters.delete(playerId);
+        continue;
+      }
+      const badge = this.badges.get(playerId);
+      const screen = this.toScreen(poster.anchor, BADGE_HEIGHT);
+      poster.element.style.display = screen ? "" : "none";
+      if (!screen) continue;
+      const above = badge ? badge.lift + (badge.alive ? badge.box.above : NAME_HALF_HEIGHT) : 0;
+      poster.element.style.transform = `translate(${screen.x}px, ${screen.y - above - POSTER_GAP}px) translate(-50%, -100%)`;
+    }
   }
 
   // Au-dessus de la tête : un texte coloré selon le camp (le pseudo d'un allié, la classe d'un ennemi).
@@ -397,6 +449,8 @@ export class WorldOverlay {
     this.indicators.delete(playerId);
     this.badges.get(playerId)?.element.remove();
     this.badges.delete(playerId);
+    this.posters.get(playerId)?.element.remove();
+    this.posters.delete(playerId);
     this.orders.delete(playerId);
     this.casts.get(playerId)?.element.remove();
     this.casts.delete(playerId);
@@ -429,6 +483,7 @@ export class WorldOverlay {
     }
 
     this.placeNames(dt);
+    this.placePosters(dt);
 
     for (const [playerId, indicator] of this.indicators) {
       // Under the crossed swords of an auto attacked target, right above the name: placed from the name, in pixels.
@@ -472,6 +527,8 @@ export class WorldOverlay {
     this.texts = [];
     this.indicators.clear();
     this.badges.clear();
+    for (const poster of this.posters.values()) poster.element.remove();
+    this.posters.clear();
   }
 
   // The names over the heads, those that would write over one another spread upwards (see nameLayout.ts).

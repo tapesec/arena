@@ -510,7 +510,7 @@ pendue au bout du manche.
 | Compétence | Effet | Règles | Recharge |
 |---|---|---|---|
 | **Décharge** | 160 dégâts à moins de 5 m, 70 à 15 m | Instantanée, baisse avec la distance. Un tir bien plus gros que l'attaque de base | 2 s |
-| **Contrat** (sa mécanique centrale) | Marque une proie 6 s ; à la fin, elle reçoit 20 % des dégâts que l'équipe lui a faits | 20 m, une proie à la fois, marque visible de tous | 8 s |
+| **Contrat** (sa mécanique centrale) | Marque une proie 6 s ; à la fin, elle reçoit 20 % des dégâts que l'équipe lui a faits | 20 m, une proie à la fois, marque visible de tous (affiche « Wanted » au-dessus de la tête, sceau aux pieds) | 8 s |
 | **Grappin** | Le tire jusqu'à un ennemi ou un allié | 15 m, en ligne de vue | 10 s, 5 s sur sa proie |
 | **Fumigène** | Nuage de 5 m pendant 4 s : on ne vise plus à travers | Vaut pour les deux camps, mais lui voit toujours sa proie | 15 s |
 

@@ -68,6 +68,7 @@ import {
 import { resistsChange, ROUND_RUNNING, type ChatMessage } from "@arena/shared";
 import { type MatchSeat, playedClass, useHudStore, type ConnectionStatus } from "../store";
 import { CameraController } from "./CameraController";
+import type { Wanted } from "./wantedPoster";
 import { REDUCED_MOTION, WorldOverlay, type StatusIndicator, type TargetMark } from "./WorldOverlay";
 import { ScreenProjector } from "./screenProjection";
 import type { MatchStateView } from "./matchState";
@@ -1898,7 +1899,10 @@ export class Game {
     // Marques, objets et affichages 2D après les effets qui les déplacent (sinon ils suivent avec une image de retard).
     this.spellEffects.updateScenery(dt);
     // Indicateurs au-dessus des têtes, après les effets réglés (un état réglé a son propre affichage).
-    for (const player of this.players.values()) this.overlay.setIndicator(player.sessionId, player.root, this.indicatorOf(player));
+    for (const player of this.players.values()) {
+      this.overlay.setIndicator(player.sessionId, player.root, this.indicatorOf(player));
+      this.overlay.setWanted(player.sessionId, player.root, wantedOf(player));
+    }
     this.updateSpellLight();
     // (Not the flying elementals: they stir no sand.)
     this.sandDust.update(dt, this.walkers(), this.sandAt(), this.spellLighting.active);
@@ -2216,4 +2220,13 @@ export class Game {
     hud.setMatch(matchFrame, teammates);
     hud.setLoading(loading, loaded);
   }
+}
+
+// The prey of a Contract, seen by all.
+function wantedOf(player: PlayerVisual): Wanted | null {
+  if (!player.isAlive) return null;
+  for (const effect of player.state.effects) {
+    if (effect.kind === "contract") return { classId: player.state.classId, camp: player.state.team, left: effect.duration > 0 ? effect.remaining / effect.duration : 0 };
+  }
+  return null;
 }
