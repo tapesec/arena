@@ -404,6 +404,10 @@ Demandés « au niveau de la nouvelle DA » ; ils remplacent la bulle dorée et 
 Un combattant projeté malgré lui (Coup de bélier, Onde de choc sacrée, Colonne de lumière) bat l'air de ses deux bras tant qu'il vole,
 par-dessus l'animation en cours. Pas pour un saut voulu ni pour l'Appel de la foi.
 
+**Coup de bélier, swing de golf** (demande du concepteur, 2026-12-30 ; `golfSwing.ts`) : le bouclier file dans le dos, l'arme s'allonge jusqu'à 2 m, les deux mains la mènent loin en
+arrière, puis elle rase le sol et remonte en emportant la cible. Geste codé, posé par-dessus l'animation, réglé par quelques poses clés (`KEYS`) : il vaut pour les deux Gardiens malgré leurs
+proportions. Seule la frappe laisse une traînée (`blow` dans `meleeFx.ts`), pas l'élan ni le retour.
+
 ## L'Appel de la foi : la main céleste (2026-12-29, `skyHandFx.ts`)
 Idée choisie par l'utilisateur parmi trois (ailes de lumière, main céleste, fil de foi). Un rai monte du Prêtre ; une grande main de lumière
 tombe sur l'allié, se referme sur lui, l'emporte, le pose près du Prêtre, s'ouvre et remonte. Le serveur déplace l'allié, la main le suit.

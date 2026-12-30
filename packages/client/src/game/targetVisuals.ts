@@ -15,7 +15,8 @@ import { isMeleeBlow } from "./commonSounds";
 // - sur une zone d'effet, des effets posés une seule fois en son centre.
 
 // What it does on its target shows as each of its blows lands, not at the cast: several strikes, a spell that flies.
-const landsLater = (ability: AbilityDef | undefined) => !!strikesOf(ability) || !!ability?.bolt;
+// (Or a blow with a run-up, that may be lost too.)
+const landsLater = (ability: AbilityDef | undefined) => !!strikesOf(ability) || !!ability?.bolt || (!!ability?.release && !!ability.meleeStrike);
 // Événements qui montrent qu'une compétence de zone a atteint un joueur.
 const LANDED = new Set<CombatEvent["kind"]>(["damage", "heal", "cc", "buff", "debuff", "cleanse", "resurrect", "taunt", "absorbed", "blocked"]);
 // Événements qui montrent qu'une compétence à cible unique a manqué sa cible : l'impact annoncé n'a pas lieu (une

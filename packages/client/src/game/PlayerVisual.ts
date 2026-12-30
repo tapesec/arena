@@ -25,6 +25,7 @@ import { CharacterAnimator, type Reaction } from "./CharacterAnimator";
 import { INSTRUMENT_ANIMATIONS, classClips, hasCharacterModel, outline, type CharacterAssets, type CharacterInstance } from "./characterAssets";
 import { gameCharacter } from "./gameAppearances";
 import { ServerGlide } from "./glide";
+import { createGolfSwing, type GolfSwing } from "./golfSwing";
 import { createFallGesture, type FallGesture } from "./fallGesture";
 import { SHOT_CLIP, createShotGesture, liveBonePosition, type ShotGesture } from "./shotGesture";
 import { BODY_CENTER } from "./codeVisuals";
@@ -96,6 +97,9 @@ const HITBOX_HEIGHT = 2.4;
 const HOVER_OUTLINE_WIDTH = 0.03;
 // Forced movements it does not choose: its arms beat the air meanwhile (not a leap, nor the flight of the Call of faith).
 const THROWN: ReadonlySet<string> = new Set(["knockback", "toss"]);
+
+// What cuts its golf swing short.
+const SWING_STOPPERS = ["stun", "mez", "pacified", "disarmed", "entranced"] as const;
 
 // Hit flash when the local player's attack or ability lands: a bright overlay that fades out over HIT_FLASH_MS,
 // with a small squash of the body (HIT_SQUASH of its height at the impact, recovering over the same time).
@@ -169,6 +173,8 @@ export class PlayerVisual {
   private shot: ShotGesture | null = null;
   // Its arms beating the air while it is thrown.
   private fall: FallGesture | null = null;
+  // The Guardian's Battering Ram, over its animations.
+  private swing: GolfSwing | null = null;
   private modelClass = "";
   // Camp du personnage chargé (celui de son équipe).
   private modelCamp = -1;
@@ -429,6 +435,7 @@ export class PlayerVisual {
   hitStop(seconds: number) {
     const model = this.model;
     if (!model) return;
+    this.swing?.hold(seconds);
     if (!this.frozen.length) {
       for (const group of model.animations.values()) {
         if (!group.isPlaying || group.speedRatio === 0) continue;
@@ -465,6 +472,8 @@ export class PlayerVisual {
 
   playAbility(abilityId: string) {
     this.animator?.ability(abilityId);
+    if (abilityId !== "batteringRam") this.swing?.finish();
+    else if (this.isAlive) this.swing?.play();
     if (this.isAlive) this.character?.moon?.release(abilityId);
     if (this.isAlive) this.character?.starHorn?.release(abilityId);
   }
@@ -517,6 +526,8 @@ export class PlayerVisual {
     this.modelClass = this.state.classId;
     this.modelCamp = camp;
     // (The last one made goes first: each gives the bones back as it found them.)
+    this.swing?.dispose();
+    this.swing = null;
     this.fall?.dispose();
     this.fall = null;
     this.shot?.dispose();
@@ -557,6 +568,10 @@ export class PlayerVisual {
       // Calage des animations de compétence réglé sur la page animation-lab.html.
       this.animator = new CharacterAnimator(model.animations, model.set, TUNING[this.modelClass]);
       if (shootsBolts(this.modelClass)) this.shot = createShotGesture(this.scene, this.root, model.bones, model.animations.get(SHOT_CLIP), model.throwsWith, model.chestAside);
+      if (this.modelClass === "gardien") {
+        const swing = (this.swing = createGolfSwing(this.scene, this.root, model.bones, model.weapons));
+        if (swing) model.letGo = () => swing.stop();
+      }
       this.fall = createFallGesture(this.scene, model.bones);
       this.showCapsule(false);
     }).catch((error: unknown) => {
@@ -626,6 +641,7 @@ export class PlayerVisual {
       this.isAlive && this.hasEffect("quickened") ? "smite" : "",
     );
     this.updateGuardCone();
+    if (!this.isAlive || this.state.forced || SWING_STOPPERS.some((kind) => this.hasEffect(kind))) this.swing?.stop();
     // Held by a heavy blow (hitStop): the animator would start walking or idling again.
     if (performance.now() < this.frozenUntil) return;
     this.animator?.update({
@@ -679,6 +695,7 @@ export class PlayerVisual {
     this.disposed = true;
     this.idol?.dispose();
     this.elemental?.dispose();
+    this.swing?.dispose();
     this.fall?.dispose();
     this.shot?.dispose();
     this.animator?.dispose();

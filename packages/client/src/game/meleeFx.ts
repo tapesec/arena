@@ -33,7 +33,7 @@ import type { SpellLight } from "./spellLights";
 // Each gives off its light.
 
 // The abilities it draws whole (SpellEffects.play leaves them out).
-export const MELEE_SPELLS = new Set(["powerStrike", "shieldBash", "charge", "chargeImpact", "backstab", "flankStrike", "poisonBlade", "gangrene", "armorBreak", "kick", "lacerate", "bite", "thrust", "sunstroke"]);
+export const MELEE_SPELLS = new Set(["powerStrike", "shieldBash", "charge", "chargeImpact", "backstab", "flankStrike", "poisonBlade", "gangrene", "armorBreak", "kick", "lacerate", "bite", "thrust", "sunstroke", "batteringRam"]);
 // The classes whose weapon leaves a trail.
 const MELEE_CLASSES = new Set(["gardien", "lame"]);
 // The basic attack's id in the combat events.
@@ -107,7 +107,7 @@ void main() {
   gl_FragColor = vec4(tone, alpha);
 }`;
 
-type HitKind = "auto" | "heavy" | "bash" | "charge" | "stab" | "poison" | "gangrene" | "kick" | "lacerate" | "bite" | "thrust" | "sunstroke";
+type HitKind = "auto" | "heavy" | "ram" | "bash" | "charge" | "stab" | "poison" | "gangrene" | "kick" | "lacerate" | "bite" | "thrust" | "sunstroke";
 
 interface HitLook {
   burst: number;
@@ -128,6 +128,8 @@ interface HitLook {
 const LOOKS: Record<HitKind, HitLook> = {
   auto: { burst: 0.75, ring: 0, light: { radius: 3.5, intensity: 0.9 }, stop: 0 },
   heavy: { burst: 1.4, ring: 3.2, light: { radius: 5, intensity: 1.8 }, stop: 0.06 },
+  // The Guardian's golf swing: said as it lands (AbilityDef.release), the target flies off at once.
+  ram: { burst: 1.9, ring: 3.6, light: { radius: 4.5, intensity: 0.8 }, stop: 0.08, upright: true, wait: 0.05 },
   bash: { burst: 1.1, ring: 0, light: { radius: 4.5, intensity: 1.6 }, stop: 0.07, upright: true },
   charge: { burst: 1.8, ring: 5, light: { radius: 6, intensity: 2.2 }, stop: 0.07 },
   stab: { burst: 1.2, ring: 0, light: { radius: 4, intensity: 1.1 }, stop: 0.05, from: 0.44, wait: 0.75 },
@@ -142,8 +144,10 @@ const LOOKS: Record<HitKind, HitLook> = {
   kick: { burst: 1, ring: 0, light: { radius: 4, intensity: 1 }, stop: 0.05, upright: true },
 };
 // The techniques struck with the weapon (or the foot), and how long their trail stays longer and fuller (s).
-const TECHNIQUES: Record<string, { kind: HitKind; swing: number }> = {
+// blow: the part of the gesture that strikes (s), the only one with a trail: the run-up and the way back are fast too.
+const TECHNIQUES: Record<string, { kind: HitKind; swing: number; blow?: { from: number; to: number; end: number } }> = {
   powerStrike: { kind: "heavy", swing: 0.9 },
+  batteringRam: { kind: "ram", swing: 1, blow: { from: 0.27, to: 0.8, end: 1.25 } },
   backstab: { kind: "stab", swing: 0.9 },
   flankStrike: { kind: "stab", swing: 1.3 },
   poisonBlade: { kind: "poison", swing: 1.3 },
@@ -268,6 +272,8 @@ interface Swinger {
   tone: Tone;
   // It strikes until then: a pair of long blades swings fast in a run too, without a trail.
   strikesUntil: number;
+  // The part of its gesture that strikes, and the end of that gesture (see TECHNIQUES).
+  blow: { from: number; to: number; end: number } | null;
   // Where the body was last frame: the speed of the tip is taken against it (running is not swinging).
   lastRoot: Vector3 | null;
   camp: number;
@@ -345,6 +351,7 @@ export class MeleeFx {
           heavyUntil: 0,
           tone: "steel",
           strikesUntil: 0,
+          blow: null,
           lastRoot: null,
           camp: actor.camp,
         };
@@ -425,7 +432,8 @@ export class MeleeFx {
       // The heavy blow's trail is longer and fuller (its outcome comes with the damage).
       const swinger = this.swingers.get(caster.sessionId);
       if (!swinger) return;
-      const { kind, swing } = TECHNIQUES[abilityId];
+      const { kind, swing, blow } = TECHNIQUES[abilityId];
+      swinger.blow = blow ? { from: this.time + blow.from, to: this.time + blow.to, end: this.time + blow.end } : null;
       swinger.heavyUntil = this.time + swing;
       swinger.strikesUntil = swinger.heavyUntil;
       swinger.tone = LOOKS[kind].tone ?? "steel";
@@ -506,7 +514,9 @@ export class MeleeFx {
       // Smoothed a little: a frame slower than the others does not cut the trail.
       trail.tipSpeed += (speed - trail.tipSpeed) * 0.6;
       const heavy = this.time < swinger.heavyUntil ? 1.3 : 1;
-      const shown = swinger.trails.length < 2 || this.time < swinger.strikesUntil;
+      const { blow } = swinger;
+      const drawnBack = !!blow && this.time < blow.end && (this.time < blow.from || this.time > blow.to);
+      const shown = !drawnBack && (swinger.trails.length < 2 || this.time < swinger.strikesUntil);
       const strength = !shown ? 0 : Math.min(1, smooth(SPEED_MIN, SPEED_FULL, trail.tipSpeed) * heavy);
       samples.push({ base, tip, time: this.time, strength });
       if (samples.length > TRAIL_SAMPLES) samples.shift();
@@ -730,6 +740,8 @@ export class MeleeFx {
     const own = this.swingers.get(striker.sessionId);
     if (own && kind !== "kick") own.strikesUntil = Math.max(own.strikesUntil, this.time + AUTO_SWING);
     this.pending.push({ kind, striker, target, age: 0, hurt, closest: Infinity, point: null, armed: false, start: NaN });
+    // (Its own blows, after the gesture's: with their trail.)
+    if (own?.blow && kind === "auto" && this.time > own.blow.to) own.blow = null;
     if (kind !== "auto" && kind !== "bash" && kind !== "charge" && kind !== "kick") {
       const swinger = this.swingers.get(striker.sessionId);
       if (swinger) swinger.heavyUntil = Math.max(swinger.heavyUntil, this.time + 0.6);

@@ -24,6 +24,8 @@ chiffres sont provisoires ; ce qui est marqué « proposé » n'a pas été tran
      d'ici là, le test « Manifeste des assets » échoue exprès. Idole forte entre bots (61 %). Deux nouveaux
      sons à publier avec les assets (`sounds/tuned`). Sons et vrai téléphone jamais essayés.
      Test « a caster with none of its starter spells » (`skirmishBots.test.ts`) : échoue parfois au hasard, déjà avant ce travail ; à stabiliser.
+   - **Retours du 2026-12-30 (soir), faits, à essayer** : l'ennemi pris par l'Idole contourne l'obstacle (`combat/idolPaths.ts`) ; Coup de bélier en swing de golf
+     (`golfSwing.ts`, coup à 0,4 s, il faut l'arme). Ricanements et son de la Faille validés à l'oreille par le concepteur.
    - **Ensuite** : les 11 autres, classe par classe : Arcaniste, Lame du Crépuscule, Lame de l'Aube (l'avertissement des barres bancales vient avec les Lames) ; barres préparées des bots ; décider si les deux traits de l'Arcaniste ensemble sont trop forts (69 % entre bots) ;
      icônes peintes et effets définitifs des 20 (repli actuel : dessin teinté) ; équilibrage, trio de stuns du Gardien en premier.
    - Maquette : `~/devProject/tripo-out/interface-3v3/choix-competences-2026-12-29/`.
@@ -363,8 +365,6 @@ Quand un retour est en ligne dans le jeu : `retours.py done "<titre>" "<réponse
 
 **Sorts et animations**
 - **Boule de feu** : son de départ recalé sur le lancer, son d'impact à l'arrivée (2026-12-29), à écouter.
-- **Coup de bouclier et Coup de bélier** utilisent le même clip, `Shield_Dash` : à différencier si le Coup de bélier
-  arrive sur une barre.
 - Prochains sorts à reprendre dans la DA : voir `direction-artistique-sorts.md`, section « Pour un nouveau sort ».
 
 **Performances (avant le mobile)**

@@ -428,7 +428,7 @@ export const CLASS_ANIMATIONS: Record<string, CharacterAnimationSet> = {
       // Catalogue drafted on 2026-12-16 (not playable yet): starting gestures picked in the animation catalogue,
       // to tune on the animation page. No unpublished Mixamo file; four of them are not in the built libraries yet
       // (listed in scripts/build-assets.mjs: rebuild with --animations before these abilities go live).
-      batteringRam: "Shield_Dash",
+      batteringRam: "Sword_Idle",
       rift: "Sword_GroundPound",
       idol: "Mixamo_Taunt_Chest_Thump",
       chainPull: "Spell_Simple_Shoot",
@@ -559,6 +559,8 @@ export interface CharacterInstance {
   // Personnage assemblé dans l'éditeur d'apparence : armes et accessoires par clé de placement (voir appearance.ts),
   // pour les régler à la souris.
   attachments?: { key: string; node: TransformNode }[];
+  // Puts its weapons back as its hands hold them: a gesture moves them (see golfSwing.ts), and they are about to be taken.
+  letGo?: () => void;
   // Range les armes qui le prévoient (le bâton dans le dos) ou les remet en main.
   setStowed(stowed: boolean): void;
   // Clips as they were before their touch-ups (see animationEdits.ts), by name: kept for the editor only (see

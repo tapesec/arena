@@ -340,6 +340,10 @@ const list: AbilityDef[] = [
     cooldown: 15,
     target: "enemy",
     meleeStrike: true,
+    // Swung with the hammer like a golf club since 2026-12-30 (with the shield, at once, before): the target flies as
+    // the blow lands.
+    weapon: true,
+    release: 0.4,
     effects: [
       { type: "damage", amount: 50 },
       // 13 m since 2026-12-29 (8 m did not throw far enough), a longer flight to keep it readable.

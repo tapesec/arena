@@ -42,6 +42,7 @@ import {
   PUNISH_WINDOW,
   angleToTarget,
   inGuardCone,
+  directionToInput,
   knockbackArc,
   leapArc,
   pullProgress,
@@ -92,6 +93,7 @@ import {
 } from "@arena/shared";
 import { initVitals, isIdol, type ActiveEffect, type ForcedMove, type PlayerRuntime, type RepeatedControl } from "./PlayerRuntime";
 import { addEffect, removeEffect } from "./combat/effectStore";
+import { IdolPaths } from "./combat/idolPaths";
 import { affectedBy, areEnemies, areaCenter, bleedOf, pickTarget, untouchable, validateTarget } from "./combat/targeting";
 import { comboError, dexterityFactor, hastenCooldowns, isSong, powerFactor, splitHealShares, stopsSong, withFalloff } from "./combat/rules";
 
@@ -169,6 +171,9 @@ function directDamage(caster: PlayerRuntime, target: PlayerRuntime, ability: Abi
 // Comment une attaque de mêlée a été évitée (null : elle porte).
 type Avoidance = "evaded" | "parried" | "absorbed" | "blocked" | "immune" | "missed" | null;
 
+// How much further than its range a blow with a run-up (Battering Ram) still lands (m): its target walked away meanwhile.
+const SWING_REACH = 2.5;
+
 export class CombatSystem {
   readonly players = new Map<string, PlayerRuntime>();
   // Global cooldown (s) started by every ability (see CombatRules.globalCooldown); tests may set it.
@@ -202,6 +207,9 @@ export class CombatSystem {
   // targetId null: no target to wait for (a zone), run gets the caster twice. bolt: a spell flying to its target.
   private pending: { at: number; bolt?: boolean; casterId: string; targetId: string | null; run: (caster: PlayerRuntime, target: PlayerRuntime) => void }[] = [];
 
+  // The way of those the Guardian's idol holds.
+  private idolPaths = new IdolPaths();
+
   constructor(
     private out: CombatOutput,
     private random: () => number = Math.random,
@@ -215,6 +223,7 @@ export class CombatSystem {
     const player = this.players.get(id);
     if (!player) return;
     this.removeLinkedEffects(player);
+    this.idolPaths.forget(id);
     this.players.delete(id);
   }
 
@@ -540,9 +549,11 @@ export class CombatSystem {
     const range = player.classDef.autoAttack.range;
     const there = range ? distance(state, idol.state) <= range && hasLineOfSight(state, idol.state) : isInMeleeRange(state, idol.state) && hasLineOfSight(state, idol.state);
     const confine = this.confine;
-    const next = simulateMovement(state, NO_INPUT, dt, {
+    // Round what stands in the way, if there is a way.
+    const way = there ? null : this.idolPaths.next(player, idol, this.wallLines, this.time);
+    const next = simulateMovement(state, way ? directionToInput({ x: way.x - state.x, z: way.z - state.z }) : NO_INPUT, dt, {
       effects: player.effects,
-      lock: there ? "look" : "stick",
+      lock: way ? "" : there ? "look" : "stick",
       target: idol.state,
       confine: confine ? (pos) => confine(player, pos) : null,
       walls: this.wallLines,
@@ -851,6 +862,10 @@ export class CombatSystem {
         run: (thrower, target) => {
           if (thrower.incapacitated || thrower.has("pacified") || (ability.weapon && thrower.has("disarmed"))) return;
           if (target !== thrower && (untouchable(thrower, target) || !hasLineOfSight(thrower.state, target.state))) return;
+          // (Thrown or hauled itself during its run-up.)
+          if (ability.meleeStrike && thrower.forced) return;
+          // A blow with a run-up reaches a little further than it started from, not someone who blinked away.
+          if (ability.meleeStrike && distance(thrower.state, target.state) > ability.range + SWING_REACH) return;
           this.applyAbility(thrower, ability, targetId);
         },
       });

@@ -588,6 +588,8 @@ depuis le 2026-12-29, avec ces chiffres ; icônes peintes et effets définitifs 
   pas la Garde. Avant réglage, elle désarmait presque sans arrêt : d'où l'effet dégressif (`wornDuration`,
   compteur à part) et les 10 s.
 - *Coup de bélier* : codé contre un mur, un pilier de l'arène ou un Mur de glace (les autres projections passent par-dessus) ; contre un pilier du Bâtisseur, à ajouter avec lui. Le stun contre un obstacle suit la règle des contrôles répétés. Avec Charge et Coup de bouclier, trois stuns possibles : barre à mesurer en premier.
+  **Swing de golf depuis le 2026-12-30** (retour du concepteur, à la place du coup de bouclier) : le coup porte 0,4 s après l'appui (`release`), à l'arme : impossible désarmé.
+  Perdu si le Gardien est contrôlé pendant l'élan, ou si la cible s'est éloignée à plus de 5,5 m.
 - *Idole* : deux coups **par ennemi pris**, car avec un total fixe elle durerait moins quand elle attrape plus de monde. Les ennemis de mêlée vont à elle, les lanceurs tirent d'où ils sont ;
   les incantations sont coupées. Tout coup ennemi compte (décidé), même d'un joueur qui n'est pas pris.
 - *Faille* : reprendre l'ancien Mur de glace, qui partait des pieds droit devant (avant la PR #111). Elle ne blesse pas et arrête aussi les alliés (décidé).
@@ -597,7 +599,8 @@ depuis le 2026-12-29, avec ces chiffres ; icônes peintes et effets définitifs 
   Tout coup adverse retire un coup, quelle que soit sa force ; un saignement ne compte pas. Rien ne la soigne, ne la contrôle ni ne la déplace. Elle tombe avec son Gardien. **Elle reste toujours ses 4 s**
   si on ne la brise pas, même sans personne à tenir (retour du concepteur, 2026-12-30 : à 1,5 s, elle semblait ne pas marcher) ; elle ne prend que ceux qui sont là quand elle se plante. Un désarmé pris ne peut pas la frapper : il attend la fin. Entre bots (environ 300 manches par barre, à la place de la Garde, même trio en face) :
   départ 46 %, Faille 49 %, **Idole 61 %**, à surveiller. Un même ennemi repris est tenu 4 s, puis 2, puis 1. **Équilibrage remis à plus tard, sans allonger la recharge** (concepteur, 2026-12-30).
-  **À trancher** : un ennemi de mêlée pris de l'autre côté d'une Faille ou d'un Mur de glace ne peut pas l'atteindre ; il est alors tenu les 4 s entières au lieu d'environ 2.
+  **Obstacle en travers (décidé le 2026-12-30)** : un ennemi pris contourne une Faille, un Mur de glace ou un pilier s'il existe un chemin (`combat/idolPaths.ts`, joueurs comme bots) ;
+  sinon il reste contre l'obstacle, tenu les 4 s entières. L'enchaînement Faille puis Idole est voulu.
 - *Crapaud* : saignements, Flétrissure et Élémentaires le libèrent ; les bots doivent éviter de le frapper.
 - *Contre-jour* : la cible peut bouger. Partir de l'effet `pacify`, gardé dans le code pour cela (ni attaque ni sort, incantation
   coupée), pas de `blind`, dont Coup de soleil se sert.
@@ -689,7 +692,7 @@ que le joueur puisse en choisir certaines. Toutes les valeurs sont provisoires.
 
 | Compétence | Effet | Recharge | Icône | Geste de départ |
 |---|---|---|---|---|
-| **Coup de bélier** (`batteringRam`) | 50 dégâts, projette la cible 13 m en arrière (8 m au premier essai, trop court), en cloche (3,5 m de haut au plus, 1 s de vol, les bras qui battent l'air), interrompt. Contre un mur, un pilier ou un Mur de glace : stun 3 s. Au contact. | 15 s | tête de bélier | `Shield_Dash` (charge, bouclier en avant ; le même clip que le Coup de bouclier) |
+| **Coup de bélier** (`batteringRam`) | 50 dégâts, projette la cible 13 m en arrière (8 m au premier essai, trop court), en cloche (3,5 m de haut au plus, 1 s de vol, les bras qui battent l'air), interrompt. Contre un mur, un pilier ou un Mur de glace : stun 3 s. Au contact. | 15 s | tête de bélier | swing de golf codé (`golfSwing.ts`), avant : `Shield_Dash` (charge, bouclier en avant ; le même clip que le Coup de bouclier) |
 | **Chaîne** (`chainPull`) | Lance un grappin au bout d'une chaîne sur un ennemi entre 6 et 20 m (0,3 s de vol) et le ramène en 3 à-coups (0,9 s) jusqu'à 2 m du Gardien. | 30 s | chaîne et crochet | `Spell_Simple_Shoot` (bras projeté en avant) |
 | **Bond protecteur** (`protectiveLeap`) | Saute vers un allié (20 m, en cloche : 2,5 m de haut, 0,7 s) et atterrit à 1,5 m de lui, face à lui. Pendant 5 s, un cône devant le Gardien (90°, 5 m, il tourne avec lui) : tout coup au corps à corps porté à un allié dont le corps est dans le cône, même en partie, est bloqué. | 15 s | saut | `Sword_Dash` (ruée en avant), accéléré |
 | **Renvoi de sort** (`spellReflect`) | 5 s : tout sort qui vise le Gardien repart sur son lanceur, dégâts et effets négatifs compris (stun, mez, ralentissement, poison…). | 30 s | bouclier et éclairs | `Sword_Block` (parade) |

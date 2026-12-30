@@ -67,6 +67,7 @@ export class DisarmFx {
   // left: the share of the disarm still to go, for the mark over them (null: no mark, they are not the player's own).
   knockAway(character: CharacterInstance, direction: { x: number; z: number }, distance: number, hold: number, left: (() => number) | null = null) {
     this.restore(character);
+    character.letGo?.();
     const held = character.weapons.filter((node) => !node.isDisposed() && HAND_BONES.has((node.parent as TransformNode | null)?.name ?? ""));
     if (!held.length) return;
     const center = character.root.getAbsolutePosition();

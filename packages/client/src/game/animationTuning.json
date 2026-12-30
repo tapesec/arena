@@ -1464,28 +1464,29 @@
     "batteringRam": {
       "clips": [
         {
-          "animation": "Shield_Dash",
+          "animation": "Sword_Idle",
           "start": 0,
-          "end": 1.1,
+          "end": 0.4,
           "rate": 1
         }
       ],
-      "effects": [],
+      "effects": [
+        {
+          "type": "sound",
+          "recipe": "jeu:swingHeavy",
+          "start": 0.24,
+          "end": 1.2,
+          "anchor": "feet",
+          "offset": [
+            0,
+            1.1,
+            0
+          ],
+          "full": true
+        }
+      ],
       "impact": {
         "effects": [
-          {
-            "type": "object",
-            "recipe": "meleeFlash",
-            "start": 0,
-            "end": 1,
-            "anchor": "feet",
-            "offset": [
-              0,
-              1.1,
-              0
-            ],
-            "tint": "#FFFFFF"
-          },
           {
             "type": "sound",
             "recipe": "jeu:hitPlateHeavy",

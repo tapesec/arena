@@ -2311,6 +2311,8 @@ describe("Guardian: 3v3 catalogue", () => {
     const gardien = world.spawn("g", "gardien", 0, 0, 0, 0);
     const foe = world.spawn("f", "lame", 1, 0, 2, Math.PI);
     world.cast(gardien, "batteringRam", foe);
+    assert.equal(foe.state.forced, "", "the run-up first");
+    world.run(0.41);
     assert.ok(world.eventsOf("damage").some((e) => e.abilityId === "batteringRam" && e.amount === 50));
     assert.equal(foe.state.forced, "knockback");
     world.run(0.5);
@@ -2322,6 +2324,32 @@ describe("Guardian: 3v3 catalogue", () => {
     assert.ok(!foe.has("stun"), "no stun in the open");
   });
 
+  it("Battering Ram is lost when its Guardian is stunned in the run-up, or the target far away; it needs the weapon", () => {
+    const gardien = world.spawn("g", "gardien", 0, 0, 0, 0);
+    const foe = world.spawn("f", "lame", 1, 0, 2, Math.PI);
+    const swing = (during: () => void) => {
+      gardien.effects = [];
+      gardien.cooldowns.clear();
+      world.cast(gardien, "batteringRam", foe);
+      world.run(0.2);
+      during();
+      world.run(0.4);
+    };
+    swing(() => addEffect(gardien, "stun", 1, "f"));
+    swing(() => (foe.state.z = 9));
+    foe.state.z = 2;
+    swing(() => (gardien.forced = { elapsed: 0, duration: 1, travelled: 0, direction: { x: 0, z: -1 }, progress: () => 0 } as unknown as NonNullable<typeof gardien.forced>));
+    gardien.forced = null;
+    assert.equal(foe.state.hp, foe.state.maxHp);
+    assert.equal(foe.state.forced, "");
+    foe.state.z = 2;
+    gardien.effects = [];
+    gardien.cooldowns.clear();
+    addEffect(gardien, "disarmed", 4, "f");
+    world.cast(gardien, "batteringRam", foe);
+    assert.equal(world.errors.at(-1)?.code, "disarmed");
+  });
+
   it("Battering Ram against a wall stuns 3 s", () => {
     // A wall 3 m behind the target.
     const wall = { x: OFFSET_X, z: 5.5, ry: 0, minX: -4, maxX: 4, minZ: -0.3, maxZ: 0.3, bottom: 0, top: 3, move: true, sight: true };
@@ -2330,7 +2358,7 @@ describe("Guardian: 3v3 catalogue", () => {
       const gardien = world.spawn("g", "gardien", 0, 0, 0, 0);
       const foe = world.spawn("f", "lame", 1, 0, 2, Math.PI);
       world.cast(gardien, "batteringRam", foe);
-      world.run(0.8);
+      world.run(1.2);
       assert.equal(foe.state.forced, "");
       assert.ok(foe.state.z < 5.5, "stopped by the wall");
       assert.ok(foe.has("stun"));
@@ -2348,7 +2376,7 @@ describe("Guardian: 3v3 catalogue", () => {
     world.combat.useAbility(mage.id, "iceWall", false, { angle: Math.PI, at: { x: OFFSET_X, z: 5 } });
     world.run(0.5);
     world.cast(gardien, "batteringRam", foe);
-    world.run(0.8);
+    world.run(1.2);
     assert.ok(foe.state.z < 5, `stopped by the ice wall (${foe.state.z.toFixed(2)})`);
     assert.ok(foe.has("stun"));
     foe.effects.length = 0;
@@ -2446,8 +2474,11 @@ describe("Guardian: 3v3 catalogue", () => {
     const gardien = world.spawn("g", "gardien", 0, 0, 0, 0);
     const ally = world.spawn("a", "pretre", 0, 0, 15, 0);
     const foe = world.spawn("f", "gardien", 1, 0, -2, 0);
+    world.cast(foe, "batteringRam", gardien);
+    world.run(0.3);
     world.cast(gardien, "protectiveLeap", ally);
-    world.strike(foe, "batteringRam", gardien);
+    assert.equal(gardien.state.forced, "leap");
+    world.run(0.11);
     assert.equal(gardien.state.forced, "knockback");
     assert.ok(gardien.has("guardCone"));
   });
@@ -2885,6 +2916,20 @@ describe("Guardian 3v3 catalogue: Rift and Idol (2026-12-29)", () => {
     gardien.state.hp = 0;
     world.run(0.2);
     assert.ok(!lame.has("entranced"));
+  });
+
+  it("Idol: those it holds go round a rift to it when there is time, and only push against what has no way round", () => {
+    const gardien = world.spawn("g", "gardien", 0, 0, 0, 0);
+    const lame = world.spawn("l", "lame", 1, 0, 6.8, Math.PI);
+    // Across their way, its near end 2 m to the side.
+    const digger = world.spawn("d", "gardien", 0, -2, 4.4, 0);
+    world.combat.useAbility(digger.id, "rift", false, { angle: Math.PI / 2, at: null });
+    world.run(0.45);
+    assert.equal(world.walls.length, 1);
+    const idol = plant(gardien);
+    assert.ok(lame.has("entranced"));
+    world.run(2.8);
+    assert.ok(idol.state.hp < idol.state.maxHp || !idol.alive, `it reached it (${lame.state.x.toFixed(1)}, ${lame.state.z.toFixed(1)})`);
   });
 
   it("Idol: half as long the second time, then a quarter, then immune, on its own count", () => {

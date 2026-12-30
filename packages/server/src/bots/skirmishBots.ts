@@ -575,7 +575,7 @@ class SkirmishGardien extends SkirmishBot {
   }
 
   private canRam(): boolean {
-    return this.has("batteringRam") && this.isReady("batteringRam");
+    return this.has("batteringRam") && this.isReady("batteringRam") && !this.self.has("disarmed");
   }
 
   // Where the Ram would throw the enemy from where the Guardian stands, with nothing in the way.

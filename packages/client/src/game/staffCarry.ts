@@ -120,7 +120,7 @@ const ARM = ["upperarm", "lowerarm", "hand"] as const;
 const placeOf = (node: TransformNode) => refreshWorld(node).getTranslation();
 
 // Turns a bone by the shortest way so that a direction of its own frame points towards one of the world.
-function point(bone: TransformNode, own: Vector3, towards: Vector3) {
+export function pointBone(bone: TransformNode, own: Vector3, towards: Vector3) {
   const wanted = Vector3.TransformNormal(towards, Matrix.Invert(refreshWorld(bone))).normalize();
   const turn = Quaternion.FromUnitVectorsToRef(own.normalizeToNew(), wanted, new Quaternion());
   bone.rotationQuaternion = bone.rotationQuaternion!.multiply(turn).normalize();
@@ -239,9 +239,9 @@ export function carryStaff(
       const along = (a * a - b * b + reach * reach) / (2 * reach);
       const out = pole.subtract(way.scale(Vector3.Dot(pole, way))).normalize();
       const bend = shoulder.add(way.scale(along)).addInPlace(out.scaleInPlace(Math.sqrt(Math.max(0, a * a - along * along))));
-      point(upper, lower.position, bend.subtract(shoulder));
-      point(lower, hand.position, shoulder.add(way.scale(reach)).subtractInPlace(placeOf(lower)));
-      point(hand, axis, inWorld(staff));
+      pointBone(upper, lower.position, bend.subtract(shoulder));
+      pointBone(lower, hand.position, shoulder.add(way.scale(reach)).subtractInPlace(placeOf(lower)));
+      pointBone(hand, axis, inWorld(staff));
       arm.forEach((bone, k) => {
         const value = bone.rotationQuaternion!.clone();
         const before = keys[k].at(-1)?.value as Quaternion | undefined;
