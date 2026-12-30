@@ -117,8 +117,8 @@ const SWARM_FLEE_HP = 0.35;
 // Her other abilities: the Blood Pact is worth its price under this many bleeds, with this much life left (points); the
 // Stalk and the Call of Blood on a prey she would have to run to (meters).
 const PACT = { reach: (getAbility("bloodPact")?.range ?? 15) - 1, bleeds: 2, life: 350 };
-const STALK_REACH = { min: 4.5, max: getAbility("stalk")?.range ?? 12 };
-const CALL_REACH = { min: 4, max: getAbility("bloodCall")?.range ?? 10 };
+const STALK_REACH = { min: 4.5, max: getAbility("stalk")?.range ?? 15 };
+const CALL_REACH = { min: 4, max: getAbility("bloodCall")?.range ?? 15 };
 // Dawn Blade: what Sunstroke deals for each Glint, the reach of her Thrust, how far she soars to a target (meters: closer,
 // she walks) and to an ally in danger; her umbrellas open for a spell about to land on her (seconds left of its cast and its flight).
 const SUNSTROKE = spendGlintsOf(getAbility("sunstroke"))?.amount ?? 170;

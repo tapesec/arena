@@ -574,10 +574,10 @@ depuis le 2026-12-29, avec ces chiffres ; icônes peintes et effets définitifs 
 | Arcaniste | Reflet (codée) | Laisse une image ; un second appui l'y ramène. Elle disparaît après 5 s, et un coup la détruit | 15 s |
 | Arcaniste | Bulle (codée) | Sur soi, instantanée : absorbe 350 dégâts, 5 s au plus ; un coup absorbé ne fait pas reculer l'incantation | 15 s |
 | Arcaniste | Métamorphose (`toad`, « Crapaud » jusqu'au 2026-12-30, codée) | 1,5 s d'incantation, 25 m : la cible, changée en crapaud (Cirra) ou en boule d'ombre (Vesper), erre 6 s sans pouvoir agir et regagne 5 % de sa vie par seconde ; le moindre dégât la libère. Une cible à la fois ; suit la règle des contrôles répétés (6, 3, 1,5 s) | 15 s |
-| Lame du Crépuscule | Traque (codée) | Surgit derrière un ennemi qui saigne, à 12 m au plus | 12 s |
+| Lame du Crépuscule | Traque (codée) | Surgit derrière un ennemi qui saigne, à 15 m au plus | 12 s |
 | Lame du Crépuscule | Pacte de sang (codée) | Perd 100 PV, ouvre deux saignements sur un ennemi à 15 m | 8 s |
 | Lame du Crépuscule | Plaie ouverte (codée) | 100 dégâts ; soins reçus réduits de moitié pendant 5 s | 12 s |
-| Lame du Crépuscule | Appel du sang (codée) | Attire sur elle une seule cible qui saigne, à 10 m au plus | 15 s |
+| Lame du Crépuscule | Appel du sang (codée) | Attire sur elle une seule cible qui saigne, à 15 m au plus | 15 s |
 | Lame de l'Aube | Ombrelle lancée | Part tout droit sur 12 m et revient : 120 dégâts à chaque passage ; un Éclat par ennemi pris en pleine action | 8 s |
 | Lame de l'Aube | Contre-jour | Éclair à 10 m : 2 s sans pouvoir toucher ni lancer de sort ; coupe l'incantation | 12 s |
 | Lame de l'Aube | Ombrelle plantée | 4 s, zone de 4 m : arrête les projectiles, magiques ou physiques, qui viennent du dehors | 15 s |
@@ -628,9 +628,10 @@ depuis le 2026-12-29, avec ces chiffres ; icônes peintes et effets définitifs 
   *Plaie ouverte* ne se cumule pas avec la Gangrène ; bloquée, elle n'ouvre rien.
   *Appel du sang* : 0,2 s le temps que le sang arrive, puis la cible est tirée en 0,4 s jusqu'à 1,5 m, incantation coupée, même si elle est déjà au contact ; ce n'est pas un contrôle répété ; l'Ombrelle l'arrête. Il passe par-dessus
   un Mur de glace et une Faille, comme toute projection.
-- *Lame du Crépuscule, mesurée entre bots le 2026-12-30* (à la place du Gardien, contre Gardien, Prêtre, Arcaniste ; 200 à 290 manches par barre ; barre de départ 46 %). À la place de la Lune de sang :
-  Plaie ouverte 49 %, Traque 52 %, Appel du sang 52 %, Pacte de sang 57 %. **Sans la Nuée, elle s'effondre** : Traque à sa place 12 %, Pacte et Traque 27 %, les quatre nouvelles 9 % (140 manches). C'est sa seule défense :
-  pour des bots, elle est presque obligatoire. Sans l'Entaille, remplacée par le Pacte : 24 %.
+- *Lame du Crépuscule, mesurée entre bots le 2026-12-30* (à la place du Gardien, contre Gardien, Prêtre, Arcaniste ; Traque et Appel du sang à 15 m ; 400 matchs par barre, soit 1 000 à 1 700 manches, à 3 points près :
+  les 60 matchs d'avant donnaient 46 ou 54 % pour la même barre). Barre de départ 50 %. À la place de la Lune de sang : Traque 50 %, Plaie ouverte 53 %, Appel du sang 57 %, Pacte de sang 62 %, **trop fort**.
+  Pour le Pacte, ni 10 ou 12 s de recharge ni 150 ou 200 PV ne descendent sous 58 %. **Sans la Nuée, elle s'effondre** : Traque à sa place 18 %, Pacte et Plaie ouverte 33 %, Pacte et Traque 35 %, Traque et Appel 20 %,
+  les quatre nouvelles 11 %. Sans l'Entaille, remplacée par le Pacte : 23 %. Repère : Gardien contre Gardien, le Crépuscule gagne 45 % des manches.
 - *Plaie ouverte* : risque d'être obligatoire contre un Prêtre, à surveiller. La Gangrène, déjà codée, réduit déjà les soins.
 
 Refusés : Chaîne, Bond protecteur, Défi et Étendard (Gardien), Déflagration et Astre errant (Arcaniste). Écarté : Renvoi de sort (Gardien), trop proche de l'Ombrelle. Proposé aussi : Gardien, Prêtre

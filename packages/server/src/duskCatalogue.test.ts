@@ -135,7 +135,7 @@ describe("Stalk", () => {
     world.use(blade, "stalk", prey);
     assert.equal(world.errors.at(-1), "rooted");
     blade.effects.length = 0;
-    prey.state.z += 5;
+    prey.state.z += 8;
     world.use(blade, "stalk", prey);
     assert.equal(world.errors.at(-1), "outOfRange");
     assert.equal(blade.state.z, Z);

@@ -271,7 +271,7 @@ export const ABILITIES_EN: Record<string, { name: string; description: string }>
   bloodMoon: { name: "Blood Moon", description: "For 4 s, all your damage heals you for half of it, bleeds included, and you run 20% faster." },
   stalk: {
     name: "Stalk",
-    description: "You come out at once behind an enemy bleeding from your blows, up to 12 m away. Its bleeds stay. Not while rooted.",
+    description: "You come out at once behind an enemy bleeding from your blows, up to 15 m away. Its bleeds stay. Not while rooted.",
   },
   bloodPact: {
     name: "Blood Pact",
@@ -283,7 +283,7 @@ export const ABILITIES_EN: Record<string, { name: string; description: string }>
   },
   bloodCall: {
     name: "Call of Blood",
-    description: "Hauls to you an enemy bleeding from your blows, up to 10 m away, and interrupts its cast. Its bleeds stay.",
+    description: "Hauls to you an enemy bleeding from your blows, up to 15 m away, and interrupts its cast. Its bleeds stay.",
   },
   thrust: {
     name: "Thrust",

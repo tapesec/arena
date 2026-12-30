@@ -32,10 +32,10 @@ const LINES: Record<string, { fr: string; en: string }> = {
   bite: { fr: "Boit vos saignements : 120 dégâts et 120 points de vie pour chacun.", en: "Drinks your bleeds: 120 damage and 120 health for each." },
   batSwarm: { fr: "Intouchable 1,5 s ; fait saigner ceux qu'elle traverse.", en: "Untouchable for 1.5 s; makes those you pass through bleed." },
   bloodMoon: { fr: "4 s : vos dégâts vous soignent de moitié, et vous courez plus vite.", en: "4 s: your damage heals you for half of it, and you run faster." },
-  stalk: { fr: "Surgit dans le dos d'un ennemi qui saigne, à 12 m au plus.", en: "Comes out behind a bleeding enemy, up to 12 m away." },
+  stalk: { fr: "Surgit dans le dos d'un ennemi qui saigne, à 15 m au plus.", en: "Comes out behind a bleeding enemy, up to 15 m away." },
   bloodPact: { fr: "Coûte 100 points de vie, ouvre deux saignements à 15 m.", en: "Costs 100 health, opens two bleeds from 15 m." },
   openWound: { fr: "100 dégâts ; la cible reçoit moitié moins de soins pendant 5 s.", en: "100 damage; the target receives half as much healing for 5 s." },
-  bloodCall: { fr: "Tire jusqu'à soi un ennemi qui saigne, à 10 m au plus.", en: "Hauls a bleeding enemy to you, from up to 10 m." },
+  bloodCall: { fr: "Tire jusqu'à soi un ennemi qui saigne, à 15 m au plus.", en: "Hauls a bleeding enemy to you, from up to 15 m." },
 };
 
 export function abilityLine(id: string): string {
