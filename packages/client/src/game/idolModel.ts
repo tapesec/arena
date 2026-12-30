@@ -34,6 +34,7 @@ const APPEAR = 0.32;
 const JOLT = 0.28;
 // How far the ground cracks around it (m).
 const CRACKS = 1.5;
+const CRACK_ARMS = 7;
 
 // Loaded ahead of the first idol of a camp (its Guardian is there).
 export function preloadIdol(assets: CharacterAssets, camp: number) {
@@ -111,7 +112,7 @@ export class IdolModel {
     if (!alive) return;
     if (this.time === 0) {
       const { x, z } = this.root.getAbsolutePosition();
-      this.cracks = new GroundCracks(this.scene, x, z, CRACKS, terrainHeight);
+      this.cracks = new GroundCracks(this.scene, x, z, CRACKS, CRACK_ARMS, terrainHeight);
     }
     if (this.time === 0) this.bolts.burst(PALETTES[this.camp] ?? PALETTES[0], this.at(0.3), Vector3.Up(), 0.9);
     this.time += dt;

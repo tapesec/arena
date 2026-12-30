@@ -21,7 +21,7 @@ test("the wake of the thrown umbrella is as long on a slow machine as on a fast 
 
 test("the cracks of the ground fade once what made them is gone, and only then", () => {
   const scene = new Scene(new NullEngine());
-  const cracks = new GroundCracks(scene, 3, 4, 1.2, () => 0);
+  const cracks = new GroundCracks(scene, 3, 4, 1.2, 6, () => 0);
   assert.equal(cracks.update(30), true);
   cracks.leave();
   assert.equal(cracks.update(0.3), true);

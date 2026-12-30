@@ -27,8 +27,9 @@ import { UmbrellasAway, type ShelterShown } from "./umbrellasAway";
 // - Soar: paper petals trail from her umbrella, a ring opens where she lands, as wide as what it slows;
 // - Thrown and Planted Parasol: see umbrellasAway.ts; a star on whoever the first strikes;
 // - Backlight: a sun flares before her umbrella, its rays shoot to the eyes of the target, where a great star bursts;
-// - Daybreak: her splinters come back into her, then she is healed, in the green of every heal of the game (not a sun: that
-//   is the Sunstroke's): a curtain of dawn ripples up behind her, green crosses rise around her, and rings close in on
+// - Daybreak: her splinters come back into her, a setting sun, a plain round ball (the one with flames is the
+//   Sunstroke's), rises out of her to above her head and bursts into streaks that turn from orange to green as they fall
+//   around her; then she is healed, in the green of every heal of the game: a curtain of dawn ripples up behind her, green crosses rise around her, and rings close in on
 //   her feet, one for each splinter.
 //
 // All but the streaks is one mesh (see SpriteLayer): one draw call.
@@ -59,6 +60,8 @@ const PETAL_SHAPE = 6;
 const CROSS = 7;
 const CURTAIN = 8;
 const HEAL_RING = 9;
+const BALL = 10;
+const SPARK = 11;
 
 // look: shape, alpha, heat (0 to 1: how bright it flares; the age of a burst), seed.
 Effect.ShadersStore.dawnSpriteFragmentShader = `
@@ -142,6 +145,24 @@ void main() {
     float d = r - radius;
     float width = 0.12 * (1.0 - 0.6 * heat);
     if (d < wave && d > -width) { alpha = d > wave - 0.035 ? 1.0 : 0.45 * (1.0 + d / width); tone = d > wave - 0.035 ? pale : color; }
+  } else if (shape > 10.5) {
+    // A streak of the sun that burst: pointed at its tail, from orange to green with its age (heat).
+    float w = 0.75 * smoothstep(-1.0, 0.75, p.y) * sqrt(max(0.0, 1.0 - max(0.0, p.y - 0.75) * 4.0));
+    vec3 hue = mix(vec3(1.0, 0.45, 0.1), HEAL, smoothstep(0.15, 0.6, heat));
+    alpha = abs(p.x) < w ? 1.0 : 0.0;
+    tone = abs(p.x) < w * 0.45 ? mix(hue, vec3(1.0), 0.6) : hue;
+  } else if (shape > 9.5) {
+    // The setting sun: a ball without rays, gold at its top, red at its foot, in flat bands; a wide glow.
+    if (r < 0.6) {
+      float up = p.y / 0.6 + 0.06 * sin(p.x * 9.0 + time * 3.0);
+      alpha = 1.0;
+      tone = up > 0.4 ? vec3(1.0, 0.58, 0.16) : up > -0.05 ? vec3(1.0, 0.42, 0.09) : up > -0.5 ? vec3(0.95, 0.28, 0.08) : vec3(0.8, 0.16, 0.12);
+      if (r > 0.55) tone = mix(tone, vec3(1.0, 0.8, 0.45), 0.7);
+    } else {
+      float glow = max(0.0, 1.0 - (r - 0.6) / 0.4);
+      alpha = glow * glow * 0.55;
+      tone = vec3(1.0, 0.45, 0.12);
+    }
   } else if (shape > 8.5) {
     // A ring of healing on the ground, closing in (heat: how far it still is).
     float radius = 0.12 + 0.8 * heat;
@@ -210,7 +231,12 @@ const LANDING_SIZE = ((landing?.type === "landingSnare" ? landing.radius : 4) * 
 
 // Backlight: the sun before her, the rays (their width, how far apart at the eyes, m), the star in the eyes.
 const FLASH = { sun: 1.9, front: 0.8, rays: 3, width: 0.34, apart: 0.35, run: 0.07, eyes: 1.6, star: 3, life: 0.42 };
-// Daybreak: the curtain behind her, its width for one Glint and for each more, its height (m), its life (s); the crosses for each Glint, how far around
+// Daybreak, first the sun: how long it rises (s), from and to what height (m), its size for one Glint and for each more
+// (m); then its streaks: how many, for one Glint and for each more, how far they fly and fall (m), for how long (s), their
+// width and length (m); the heal starts healAfter seconds after the burst, while they turn green.
+const DUSK = { rise: 0.45, from: 0.9, to: 3.1, one: 1.5, more: 0.25, sparks: 12, moreSparks: 4, fly: 1.7, fall: 2.6, life: 0.6, width: 0.26, length: 1.05, healAfter: 0.22 };
+const SUNSET = new Color3(1, 0.45, 0.12);
+// Then the heal: the curtain behind her, its width for one Glint and for each more, its height (m), its life (s); the crosses for each Glint, how far around
 // her, how high they rise (m) and for how long (s); a ring for each Glint, one after the other (s), its size (m).
 const DAWN = { one: 3, more: 0.6, height: 4, behind: 0.5, life: 1.2, crosses: 5, around: 1.1, rise: 2.1, crossLife: 0.85, cross: 0.72, ring: 3.8, ringEvery: 0.2, ringLife: 0.45, star: 0.9 };
 
@@ -405,8 +431,13 @@ export class DawnFx {
       run: () => {
         if (caster.root.isDisposed()) return;
         this.dawns.push({ actor: caster, count, age: 0, seed: Math.random() * 6.28 });
+      },
+    });
+    this.delayed.push({
+      at: this.time + THROW.run + DUSK.rise + DUSK.healAfter,
+      run: () => {
         // (The star of the Priest's heals.)
-        this.bolts.burst(HEALING, this.chest(caster), Vector3.Up(), DAWN.star, false);
+        if (!caster.root.isDisposed() && caster.isAlive) this.bolts.burst(HEALING, this.chest(caster), Vector3.Up(), DAWN.star, false);
       },
     });
   }
@@ -501,7 +532,12 @@ export class DawnFx {
     }
     for (const { actor, count, age } of this.dawns) {
       const p = actor.root.getAbsolutePosition();
-      const fade = Math.max(0, 1 - age / DAWN.life);
+      // (The sunset goes out as the green comes in.)
+      const sunset = 0.5 * smooth(age / DUSK.rise) * (1 - smooth((age - DUSK.rise) / (DUSK.healAfter + 0.15)));
+      if (sunset > 0) out.push({ x: p.x, y: p.y + this.sunHeight(age), z: p.z, radius: SUN_LIGHT.radius, intensity: sunset, color: SUNSET });
+      const healed = age - DUSK.rise - DUSK.healAfter;
+      if (healed < 0) continue;
+      const fade = smooth(healed / 0.15) * Math.max(0, 1 - healed / DAWN.life);
       out.push({ x: p.x, y: p.y + 1.4, z: p.z, radius: SUN_LIGHT.radius, intensity: (0.7 + 0.25 * count) * fade, color: this.bolts.colorOf(HEALING) ?? SUN });
     }
     for (const burst of this.bursts) {
@@ -618,14 +654,48 @@ export class DawnFx {
     }
   }
 
+  // Of the sun over her feet, slowing as it gets there.
+  private sunHeight(age: number): number {
+    return DUSK.from + (DUSK.to - DUSK.from) * (1 - (1 - Math.min(1, age / DUSK.rise)) ** 2);
+  }
+
+  // The sun as it rises, then the streaks it bursts into, in the plane of the screen.
+  private drawSun({ count, age, seed }: Dawn, p: Vector3) {
+    const { right, up } = this.sprites;
+    const y = p.y + this.sunHeight(age);
+    if (age < DUSK.rise) {
+      const size = (DUSK.one + DUSK.more * (count - 1)) * (0.35 + 0.65 * smooth(age / (DUSK.rise * 0.7)));
+      this.sprites.facing(BALL, p.x, y, p.z, size, size, 0, smooth(age / 0.08), 0, 0);
+      return;
+    }
+    const share = (age - DUSK.rise) / DUSK.life;
+    if (share >= 1) return;
+    const sparks = DUSK.sparks + DUSK.moreSparks * (count - 1);
+    const flown = 1 - (1 - share) ** 2;
+    for (let i = 0; i < sparks; i++) {
+      const angle = seed + (i / sparks) * Math.PI * 2;
+      const far = DUSK.fly * (0.75 + 0.25 * Math.sin(i * 2.4));
+      const across = Math.cos(angle) * far * flown;
+      const above = Math.sin(angle) * far * flown - DUSK.fall * share * share;
+      // (Pointing the way it goes.)
+      const speed = 2 * (1 - share) * far;
+      const tilt = Math.atan2(-Math.cos(angle) * speed, Math.sin(angle) * speed - 2 * DUSK.fall * share);
+      const length = DUSK.length * (1 - 0.4 * share);
+      this.sprites.facing(SPARK, p.x + right.x * across + up.x * above, y + right.y * across + up.y * above, p.z + right.z * across + up.z * above, DUSK.width, length, tilt, 1 - smooth((share - 0.65) / 0.35), share, 0);
+    }
+  }
+
   // Around her wherever she goes meanwhile.
   private updateDawns(dt: number) {
     this.dawns = this.dawns.filter((dawn) => {
       dawn.age += dt;
-      const { actor, count, age, seed } = dawn;
+      const { actor, count, seed } = dawn;
+      const age = dawn.age - DUSK.rise - DUSK.healAfter;
       if (age >= DAWN.life + (DAWN.crosses * count * 0.05) || actor.root.isDisposed() || !actor.isAlive) return false;
       const p = actor.root.getAbsolutePosition();
       const { back } = this.sprites;
+      this.drawSun(dawn, p);
+      if (age <= 0) return true;
       const ground = this.heightAt(p.x, p.z);
       const share = Math.min(1, age / DAWN.life);
       const height = DAWN.height * smooth(age / 0.25);

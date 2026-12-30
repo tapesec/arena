@@ -219,8 +219,8 @@ unique (`spriteLayer.ts` : on lui donne un shader de formes et une couleur).
 - **Ombrelle plantée** : une grande ombrelle tombe, se fiche dans le sol, le craquelle et claque ; la roue de lumière à baleines couvre exactement la zone abritée et flambe à chaque projectile arrêté, qui éclate à son bord. L'ombrelle est **au
   milieu de sa zone**, et la zone un pas devant la Lame (1,2 m), sinon son nom et son corps la cachaient.
 - **Craquelures** (`groundCracks.ts`) : tout ce qui se plante craquelle un peu le sol (ombrelle, idoles) : un petit creux, des fentes sombres qui s'affinent et fourchent, une lèvre claire ; et un bruit de bois enfoncé dans la terre (plus grave pour l'idole, plus lourde) ; elles s'effacent après.
-- **Aurore** : un soin doit se lire comme un soin, en vert (`soin`), comme ceux du Prêtre. Les Éclats rentrent en elle, un rideau d'aurore ondule dans son dos (or au pied, vert au-dessus), des croix vertes montent autour d'elle, un anneau par Éclat se
-  referme à ses pieds. Pas de soleil : c'est celui du Coup de soleil (retiré le 2026-12-30, on ne comprenait pas qu'elle se soignait).
+- **Aurore** (reprise le 2026-12-30 à la demande du concepteur), en trois temps : les Éclats rentrent en elle et un **soleil couchant**, boule ronde orange **sans rayons** (le soleil à flammes est celui du Coup de soleil), monte au-dessus de sa tête (0,45 s) ;
+  il éclate en traits qui retombent autour d'elle en **virant de l'orange au vert** ; puis le soin, en vert (`soin`) comme ceux du Prêtre : un rideau d'aurore ondule dans son dos, des croix montent autour d'elle, un anneau par Éclat se referme à ses pieds.
 - **Lumières** : très faibles. L'or sature le sable orangé encore plus vite que le rouge.
 
 ## La Garde (2026-12-20, `guardFx.ts`)

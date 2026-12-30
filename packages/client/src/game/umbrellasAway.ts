@@ -34,8 +34,8 @@ const THROW = boomerangOf(getAbility("thrownParasol"))!;
 // far it weaves to each side (m) and over what length (m), how far it rolls (radians), and over what length it settles
 // as it leaves the hand and comes back (m).
 const FLYING = { scale: 1.75, height: 1.05, lean: 0.08, turns: 4.5, weave: 0.4, wave: 6.5, roll: 0.42, settle: 1.5, trail: 1.7 };
-// Planted: size, how far its cracks run (m), the drop and the opening (s), turns a second.
-const PLANTED = { scale: 1.9, cracks: 1.25, fall: 0.14, from: 2.4, close: 0.3, turns: 0.12 };
+// Planted: size, how far its cracks run (m) and how many, the drop and the opening (s), turns a second.
+const PLANTED = { scale: 1.9, cracks: 1.25, arms: 6, fall: 0.14, from: 2.4, close: 0.3, turns: 0.12 };
 // A little more than open.
 const FLAT = 1.08;
 const FLARE = 0.35;
@@ -147,7 +147,7 @@ export class UmbrellasAway {
         continue;
       }
       const down = Math.min(1, one.age / PLANTED.fall);
-      if (down >= 1) one.cracks ??= new GroundCracks(this.scene, one.shown.x, one.shown.z, PLANTED.cracks, this.heightAt);
+      if (down >= 1) one.cracks ??= new GroundCracks(this.scene, one.shown.x, one.shown.z, PLANTED.cracks, PLANTED.arms, this.heightAt);
       if (closing > 0) one.cracks?.leave();
       one.cracks?.update(dt);
       const { root } = one.umbrella;
