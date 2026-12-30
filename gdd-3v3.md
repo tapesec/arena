@@ -573,7 +573,7 @@ depuis le 2026-12-29, avec ces chiffres ; icônes peintes et effets définitifs 
 | Arcaniste | Trait de givre (codée) | 1 s d'incantation : 150 dégâts et ralentissement 4 s | 3 s |
 | Arcaniste | Reflet (codée) | Laisse une image ; un second appui l'y ramène. Elle disparaît après 5 s, et un coup la détruit | 15 s |
 | Arcaniste | Bulle (codée) | Sur soi, instantanée : absorbe 350 dégâts, 5 s au plus ; un coup absorbé ne fait pas reculer l'incantation | 15 s |
-| Arcaniste | Crapaud (codée) | 1,5 s d'incantation, 25 m : la cible, changée en crapaud, erre 6 s sans pouvoir agir et regagne 5 % de sa vie par seconde ; le moindre dégât la libère. Une cible à la fois ; suit la règle des contrôles répétés (6, 3, 1,5 s) | 15 s |
+| Arcaniste | Métamorphose (`toad`, « Crapaud » jusqu'au 2026-12-30, codée) | 1,5 s d'incantation, 25 m : la cible, changée en crapaud (Cirra) ou en boule d'ombre (Vesper), erre 6 s sans pouvoir agir et regagne 5 % de sa vie par seconde ; le moindre dégât la libère. Une cible à la fois ; suit la règle des contrôles répétés (6, 3, 1,5 s) | 15 s |
 | Lame du Crépuscule | Traque | Surgit derrière un ennemi qui saigne, à 12 m au plus | 12 s |
 | Lame du Crépuscule | Pacte de sang | Perd 100 PV, ouvre deux saignements sur un ennemi à 15 m | 8 s |
 | Lame du Crépuscule | Plaie ouverte | 100 dégâts ; soins reçus réduits de moitié pendant 5 s | 12 s |
@@ -601,7 +601,7 @@ depuis le 2026-12-29, avec ces chiffres ; icônes peintes et effets définitifs 
   départ 46 %, Faille 49 %, **Idole 61 %**, à surveiller. Un même ennemi repris est tenu 4 s, puis 2, puis 1. **Équilibrage remis à plus tard** (concepteur, 2026-12-30).
   **Obstacle en travers (décidé le 2026-12-30)** : un ennemi pris contourne une Faille, un Mur de glace ou un pilier s'il existe un chemin (`combat/idolPaths.ts`, joueurs comme bots) ;
   sinon il reste contre l'obstacle, tenu les 4 s entières. L'enchaînement Faille puis Idole est voulu.
-- *Crapaud* : saignements, Flétrissure et Élémentaires le libèrent ; les bots doivent éviter de le frapper.
+- *Métamorphose* : saignements, Flétrissure et Élémentaires le libèrent ; les bots doivent éviter de le frapper.
   *Construit le 2026-12-30* (`toad`) : le serveur le mène (`CombatSystem.hopAbout`), à 40 % de la vitesse, à 3 m au plus de l'endroit où il a été changé ; il ne passe ni mur ni Faille. La zone
   qui se referme le libère aussi. Un coup absorbé en entier par un bouclier ne le libère pas. Il survit à la mort de son lanceur. Il partage le compteur de contrôles répétés du mez.
   Les bots le laissent tranquille, sauf s'il ne reste que lui en vie (une Lame en nuée compte : elle va revenir).
@@ -613,8 +613,8 @@ depuis le 2026-12-29, avec ces chiffres ; icônes peintes et effets définitifs 
   Dessins prêts et plus branchés (`overlays2d.ts`) : `dazzle` (ébloui) et `peaceDove` (colombe) ; leurs anciens réglages : `git show c5e1ddc:packages/client/src/game/animationTuning.json`.
 - *Bulle* : remplace l'ancienne (`bubble` : prochain coup de mêlée seulement, 2 s d'incantation). Construite le 2026-12-30 ; elle arrête coups, sorts et saignements. Avec un Bouclier divin, seul le plus gros des deux reste.
 - *Arcaniste, mesuré entre bots le 2026-12-30* (Gardien, Prêtre, Arcaniste des deux côtés, 400 à 640 manches par essai ; barre de départ : 56 % pour l'Aube, 44 % pour le Crépuscule). À la place de la Nova de givre,
-  à l'Aube puis au Crépuscule : Bulle 57 et 45 %, Reflet 49 et 39 %, Crapaud 58 et 53 %. Boule de feu, Élémentaires, **Bulle et Crapaud : 67 et 80 %** ;
-  Boule de feu et les trois nouvelles : 62 et 62 %. Bulle et Crapaud ensemble : à surveiller. Les bots reviennent peu à leur reflet : un joueur en tirera plus.
+  à l'Aube puis au Crépuscule : Bulle 57 et 45 %, Reflet 49 et 39 %, Métamorphose 58 et 53 %. Boule de feu, Élémentaires, **Bulle et Métamorphose : 67 et 80 %** ;
+  Boule de feu et les trois nouvelles : 62 et 62 %. Bulle et Métamorphose ensemble : à surveiller. Les bots reviennent peu à leur reflet : un joueur en tirera plus.
 - *Colonne de lumière* : garde son incantation d'1 s.
 - *Ombrelle plantée* : protège les alliés dedans, seulement de ce qui vient du dehors ; un ennemi qui entre peut y tirer. Ni les éclairs du Châtiment ni les zones ne sont arrêtés (décidé).
 - *Ombrelle lancée* : boomerang en ligne droite, 240 dégâts si les deux passages touchent. « En pleine action » : même règle que l'Estoc.
@@ -664,7 +664,7 @@ sont aussi des compétences de réflexe, sans récompense en plus.
 Elles priment sur ce qui est marqué « proposé » plus haut.
 
 - **Nuée** : compte comme évité un projectile en vol, une Charge en cours, ou une incantation qui la visait et qui **se termine** pendant la Nuée.
-- **Contrôles nouveaux** (Idole, Effroi, Contre-jour, désarmement) : un compteur de contrôles répétés chacun. Le Crapaud partage celui du mez.
+- **Contrôles nouveaux** (Idole, Effroi, Contre-jour, désarmement) : un compteur de contrôles répétés chacun. La Métamorphose partage celui du mez.
 - **Bulle et Bouclier divin** ne se cumulent pas : le plus gros des deux reste.
 - **Lien de sacrifice, Aveuglement et Mot de repos** : abandonnés, retirés du code le 2026-12-29.
 - **Bots** : plusieurs barres préparées par classe, et ils savent jouer chaque compétence selon la barre qu'ils ont.

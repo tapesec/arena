@@ -452,11 +452,13 @@ tracés `<path>`, sans dégradé ni rotation.
   bouffées quand elle se pose ; au retour, un ruban de lumière relie les deux endroits, bouffées au départ et à l'arrivée.
 - **Crapaud** (`toadModel.ts`) : construit en code, trapu, yeux globuleux, lèvre boudeuse ; vert et orange pour un personnage de l'Aube, violet et rose pour le Crépuscule. Il avance par bonds, s'écrase à
   chaque réception, et sa gorge gonfle à l'arrêt. Une bouffée à la transformation et au retour. Pas de modèle Tripo : à proposer si le concepteur le trouve trop simple.
-  Il coasse à la transformation puis toutes les 2 s environ, gorge gonflée en même temps (son `coassement`). **À remplacer** par un modèle Tripo animé en code, et par une boule d'ombre
-  furieuse quand c'est Vesper qui lance (choisie le 2026-12-30, image `tripo-out/crapaud/2-paire.png`).
+  **Deux créatures, selon le lanceur** (choisies et modélisées avec Tripo le 2026-12-30, `toadModel.ts`) : le **crapaud** grognon de Cirra bondit et gonfle sa gorge en coassant (`coassement`) ;
+  la **boule d'ombre** furieuse de Vesper marche à petits pas rageurs et se hérisse en ronchonnant (`ronchonnement`). Un cri à la transformation, puis toutes les 2 s environ.
+  **Un signe de qui est transformé** reste sur la tête, modélisé en code (`keepsakes.ts`), un par classe et par camp : crinière d'or, chignon et planète, chapeau conique, halo et barbe pour l'Aube ;
+  crête blanche, chapeau à éclipse, queue-de-cheval rouge, lune sarcelle pour le Crépuscule. **Une nouvelle classe a besoin du sien.** Planche : `tripo-out/crapaud/4-huit-transformations.png`.
 
 ## Le Trait de givre (2026-12-30, `fireballFx.ts` et `iceShards.ts`)
 
-Même vol que la Boule de feu (`HURLED`, un réglage par sort), en glace : une **lance de cristal** se forme devant les mains (décalée en avant, sinon le chapeau la cache), file en tournant sur un ruban droit,
+Même vol que la Boule de feu (`HURLED`, un réglage par sort), en glace : une **lance de cristal** se forme devant les mains (décalée en avant, sinon le chapeau la cache), file en tournant sur un ruban qui ondule (`FROST_WAVE` ; droit, il paraissait trop rigide),
 puis **éclate** sur la cible : neuf pointes qui jaillissent et se retirent, vingt-quatre éclats qui volent, rebondissent et restent un instant au sol, un nuage de givre.
 Leçon : une lumière bleue forte brûle le sable en blanc ; garder l'éclair d'impact d'un sort de glace très faible.

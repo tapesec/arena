@@ -127,7 +127,7 @@ export const STATUS_CODE: Record<
   rampart: { particles: [{ recipe: "rampartFlames", at: "feet" }], marks: [{ id: "rampartWall", radius: RAMPART_RADIUS }], extras: [] },
   // The Arcanist's Bubble and Toad: see arcaneFx.ts and toadModel.ts.
   bubble: { particles: [], extras: ["bulle de verre arcanique autour du personnage, tant qu'elle tient"] },
-  toad: { particles: [], extras: ["le personnage est remplacé par un crapaud"] },
+  toad: { particles: [], extras: ["le personnage est remplacé par un crapaud (Aube) ou une boule d'ombre (Crépuscule)"] },
   // Divine Shield: a shell of golden feathers drawn by divineFx.ts while the shield holds.
   divineShield: { particles: [], extras: ["coquille de plumes dorées autour du personnage, tant que le bouclier tient"] },
 };

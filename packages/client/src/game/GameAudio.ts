@@ -246,7 +246,7 @@ export class GameAudio {
   // Sol sous les pieds (peinture de la carte, voir MapStage.groundKind), donné par le jeu une fois la carte chargée.
   groundAt: (x: number, z: number) => "stone" | "dirt" | "grass" = () => "grass";
 
-  // Changed into a toad: heard each time its throat swells (see ToadModel).
+  // Changed into a toad or a ball of shadow: heard each time it swells (see ToadModel).
   private croak(player: PlayerVisual) {
     if (!player.croaks) {
       const known = this.tracked.get(player.sessionId);
@@ -256,7 +256,7 @@ export class GameAudio {
     const tracked = this.track(player);
     if (player.croaks === tracked.croaks) return;
     tracked.croaks = player.croaks;
-    this.playAt("coassement", player.root.position, CROAK_VOLUME);
+    if (player.cry) this.playAt(player.cry, player.root.position, CROAK_VOLUME);
   }
 
   // Un bruit de pas à chaque foulée parcourue, selon le sol : pavés, herbe, ou terre des chemins.

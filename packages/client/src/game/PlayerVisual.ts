@@ -14,7 +14,7 @@ import type { Scene } from "@babylonjs/core/scene";
 import { getAbility, guardConeOf, isSummon, terrainHeight, type ClassId, type EffectKind } from "@arena/shared";
 import type { BoltFx } from "./boltFx";
 import { ElementalModel } from "./elementalModel";
-import { ToadModel } from "./toadModel";
+import { preloadCreature, ToadModel } from "./toadModel";
 import { IdolModel, preloadIdol } from "./idolModel";
 import type { SpellLight } from "./spellLights";
 import type { PredictedBody } from "./prediction";
@@ -31,6 +31,7 @@ import { createFallGesture, type FallGesture } from "./fallGesture";
 import { SHOT_CLIP, createShotGesture, liveBonePosition, type ShotGesture } from "./shotGesture";
 import { BODY_CENTER } from "./codeVisuals";
 import { shootsBolts } from "./spellFx";
+import type { SoundName } from "../audio/AudioManager";
 
 interface EffectView {
   kind: string;
@@ -474,6 +475,10 @@ export class PlayerVisual {
     return this.toad?.croaks ?? 0;
   }
 
+  get cry(): SoundName | undefined {
+    return this.toad?.cry;
+  }
+
   // The top of the moon it carries on its back, where its spells leave from (null: it has none).
   moonTop(out: Vector3): Vector3 | null {
     return this.model?.moon?.top(out) ?? null;
@@ -574,6 +579,7 @@ export class PlayerVisual {
     }
     if (!hasCharacterModel(shown)) return;
     if (this.modelClass === "gardien") preloadIdol(this.assets, camp);
+    if (this.modelClass === "arcaniste") preloadCreature(this.assets, camp);
     const token = ++this.loadToken;
     void this.assets.create(shown, this.root, classClips(shown), gameCharacter(shown, camp)).then((model) => {
       if (!model) return;
@@ -641,20 +647,22 @@ export class PlayerVisual {
   // The character is hidden while it is a toad; an image is gone as soon as it is struck.
   private updateGuise(dt: number) {
     const toad = this.isAlive && this.hasEffect("toad");
-    if (toad && !this.toad) this.toad = new ToadModel(this.scene, this.root, this.camp);
+    // (Only an enemy does it: the Arcanist is of the other camp.)
+    if (toad && !this.toad) this.toad = new ToadModel(this.scene, this.root, this.assets, 1 - this.camp, { classId: this.modelClass, camp: this.camp });
     if (!toad && this.toad) {
       this.toad.dispose();
       this.toad = null;
     }
     this.toad?.update(dt);
     // (Only when it changes: the Blade's bats hide her too.)
-    const hidden = toad || (this.isImage && !this.isAlive) ? this.model : null;
+    const changed = !!this.toad?.ready;
+    const hidden = changed || (this.isImage && !this.isAlive) ? this.model : null;
     if (hidden !== this.hiddenModel) {
       if (this.hiddenModel && this.hiddenModel === this.model) this.hiddenModel.setShown(true);
       hidden?.setShown(false);
       this.hiddenModel = hidden;
     }
-    if (!this.model && !this.elemental && !this.idol) this.body.setEnabled(!toad);
+    if (!this.model && !this.elemental && !this.idol) this.body.setEnabled(!changed);
   }
 
   private updateAnimation() {
@@ -682,7 +690,7 @@ export class PlayerVisual {
     this.forwardSpeed += (forward - this.forwardSpeed) * k;
     this.rightSpeed += (right - this.rightSpeed) * k;
     // What it wears goes out when it dies (and lights up again when it comes back).
-    this.character?.setLit(this.isAlive && !this.toad);
+    this.character?.setLit(this.isAlive && !this.toad?.ready);
     const casting = this.state.castAbility !== "";
     this.character?.setCasting(this.isAlive && casting);
     for (const light of [this.character?.moon, this.character?.starHorn]) light?.update(

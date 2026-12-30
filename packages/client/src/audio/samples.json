@@ -751,6 +751,14 @@
       "files": [
         "ElevenLabs/crapaud_coassement_*.mp3"
       ]
+    },
+    "ronchonnement": {
+      "label": "Ronchonnement d'un personnage changé en boule d'ombre par l'Arcaniste du Crépuscule (ElevenLabs)",
+      "category": "Compétences",
+      "maxDuration": 1.5,
+      "files": [
+        "ElevenLabs/ombre_ronchonnement_*.mp3"
+      ]
     }
   }
 }

@@ -74,7 +74,7 @@ export const EFFECTS: Record<EffectKind, { label: string; category: EffectCatego
   mez: { label: "Mez", category: "control" },
   stun: { label: "Stun", category: "control" },
   root: { label: "Root", category: "control" },
-  toad: { label: "Crapaud", category: "control" },
+  toad: { label: "Métamorphose", category: "control" },
   snare: { label: "Ralenti", category: "debuff" },
   immuneMez: { label: "Immunisé mez", category: "immunity" },
   immuneStun: { label: "Immunisé stun", category: "immunity" },

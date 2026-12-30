@@ -33,7 +33,7 @@ import type { SpellLight } from "./spellLights";
 // The ball flies as long as on the server (AbilityDef.bolt, 30 m/s): it lands as the damage comes.
 //
 // The Frost Bolt (2026-12-30) flies the same way (HURLED.frostbolt): a lance of ice forms between the hands, spins as it
-// flies on a thin straight ribbon of frost, and breaks on its target: spikes, splinters that bounce on the ground, a cloud
+// flies on a thin winding ribbon of frost, and breaks on its target: spikes, splinters that bounce on the ground, a cloud
 // of frost (iceShards.ts).
 
 // The spells this module draws whole (SpellEffects.play leaves them out), and the casts whose hand glow is its own.
@@ -68,7 +68,7 @@ interface Hurled {
   // The small ball kept in the hand until it lands (0: none).
   held: number;
   ribbon: { width: number; length: number; hold: number; fade: number };
-  wave: { width: number; step: number; speed: number } | null;
+  wave: { width: number; step: number; speed: number };
   // Times the Fireball's light.
   light: number;
   ring: number;
@@ -117,6 +117,8 @@ const OUTER = { width: 0.85, length: 2.7 };
 // The snaking ribbon: width at the head, how far back it reaches, how long it lingers then fades, its sway.
 const RIBBON = { width: 1.25, length: 14, hold: 0.12, fade: 0.38 };
 const RIBBON_WAVE = { width: 0.5, step: 3.4, speed: 10 };
+// (Frost: shorter, livelier curls than the fire's.)
+const FROST_WAVE = { width: 0.42, step: 2.6, speed: 13 };
 // Motes left along the way: one every MOTE_EVERY seconds, drifting up, glowing, then going out.
 const MOTE_EVERY = 0.022;
 const MOTE = { size: 0.17, life: 0.75, rise: 0.6 };
@@ -149,7 +151,7 @@ const IMPACT_LIGHT = { radius: 8.5, intensity: 3, time: 0.45 };
 
 const HURLED: Hurled[] = [
   { spell: "firebolt", ice: false, body: "feu", deep: "feuRouge", core: "feuCoeur", white: "feuBlanc", charge: 1, halo: 1, flame: 1, held: HELD, ribbon: RIBBON, wave: RIBBON_WAVE, light: 1, ring: RING.size },
-  { spell: "frostbolt", ice: true, body: "givre", deep: "givreProfond", core: "givreCoeur", white: "givreCoeur", charge: 0.85, halo: 0.85, flame: 0.6, held: 0, ribbon: { width: 0.8, length: 9, hold: 0.1, fade: 0.35 }, wave: null, light: 0.3, ring: 4 },
+  { spell: "frostbolt", ice: true, body: "givre", deep: "givreProfond", core: "givreCoeur", white: "givreCoeur", charge: 0.85, halo: 0.85, flame: 0.6, held: 0, ribbon: { width: 0.8, length: 9, hold: 0.1, fade: 0.35 }, wave: FROST_WAVE, light: 0.3, ring: 4 },
 ];
 // The lance of ice: its length (m) and thickness against its length, how fast it spins (rad/s).
 // ahead, up: where it forms from the hands (m), clear of the hat seen from above.

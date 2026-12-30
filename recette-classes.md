@@ -177,3 +177,5 @@ npx tsx scripts/balance-skirmish-teams.mts gardien,pretre,arcaniste lame,pretre,
 - [ ] `gdd-3v3.md` (règles, chiffres, bot, équilibrage), `direction-artistique-sorts.md`, `recette-personnages.md`, cette page, `handoff.md`.
 - [ ] Avec l'accord du concepteur : `npm run deploy-assets` et le commit de `assets-manifest.json` si des sons ou des modèles
       sont nouveaux, **puis** la fusion, qui met en ligne.
+
+**Crapaud et boule d'ombre** : une nouvelle classe jouable a besoin de son signe distinctif dans `keepsakes.ts` (un par camp), sinon rien ne dit qui est transformé.

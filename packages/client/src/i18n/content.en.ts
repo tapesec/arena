@@ -15,7 +15,7 @@ export const EFFECTS_EN: Record<EffectKind, string> = {
   mez: "Mez",
   stun: "Stun",
   root: "Root",
-  toad: "Toad",
+  toad: "Metamorphosis",
   snare: "Snare",
   immuneMez: "Mez immunity",
   immuneStun: "Stun immunity",
@@ -177,8 +177,8 @@ export const ABILITIES_EN: Record<string, { name: string; description: string }>
     description: "Leaves an image of yourself where you stand for 5 s. Press again to go back to it at once, unless rooted, disabled or silenced; it cuts your cast in progress. Any enemy hit destroys the image.",
   },
   toad: {
-    name: "Toad",
-    description: `Turns an enemy into a toad for 6 s: it wanders about, unable to act, and regains ${Math.round(TOAD.regen * 100)}% of its health per second. Any damage frees it. Used again on the same target, it lasts less.`,
+    name: "Metamorphosis",
+    description: `Turns an enemy into a grumpy critter for 6 s (a toad for Cirra, a ball of shadow for Vesper): it wanders about, unable to act, and regains ${Math.round(TOAD.regen * 100)}% of its health per second. Any damage frees it. Used again on the same target, it lasts less.`,
   },
 
   // --- Prêtre ---

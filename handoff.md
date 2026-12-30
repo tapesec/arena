@@ -20,18 +20,19 @@ chiffres sont provisoires ; ce qui est marqué « proposé » n'a pas été tran
    - **Gardien : TERMINÉ, validé en jeu par le concepteur le 2026-12-30** : Faille (`riftFx.ts`), Idole scandaleuse (`idolModel.ts`, caricature de l'autre camp, ricanement à la pose,
      toujours 4 s, `combat/idolPaths.ts` pour contourner un obstacle), Coup de bélier en swing de golf (`golfSwing.ts`, coup à 0,4 s, il faut l'arme). Faille puis Idole : enchaînement voulu.
      Équilibrage de l'Idole (61 % entre bots) : à voir plus tard.
-   - **Arcaniste : CODÉ le 2026-12-30, À ESSAYER par le concepteur** : Reflet (`mirrorImage`), Bulle (`bubble`), Crapaud (`toad`) ; effets dans `arcaneFx.ts` et `toadModel.ts`. Filmé et relu par un agent.
-     À lui demander : retour au reflet refusé quand on est enraciné ? Bulle et Crapaud ensemble trop forts (67 à 80 % entre bots, `gdd-3v3.md`) ?
+   - **Arcaniste : CODÉ le 2026-12-30, À ESSAYER par le concepteur** : Reflet (`mirrorImage`), Bulle (`bubble`), Métamorphose (`toad`) ; effets dans `arcaneFx.ts` et `toadModel.ts`. Filmé et relu par un agent.
+     À lui demander : retour au reflet refusé quand on est enraciné ? Bulle et Métamorphose ensemble trop forts (67 à 80 % entre bots, `gdd-3v3.md`) ?
      **Premiers retours, faits le 2026-12-30, à essayer** : Trait de givre redessiné en lance de glace qui éclate (`iceShards.ts`) ; Bulle qui rentre dans l'Arcaniste et revient à chaque coup ; coassement.
-     **Créature de Vesper choisie le 2026-12-30 : la boule d'ombre** à grands yeux furieux et bonnet de nuit. Images propres des deux : `tripo-out/crapaud/2-paire.png`. Reste, une fois
-     l'image validée : les deux modèles Tripo (`recette-personnages.md`, 4 bis), leur animation en code (`toadModel.ts`), le cri de la boule d'ombre.
-     La forme dépendra alors du lanceur (Cirra : crapaud ; Vesper : boule d'ombre), pas du camp de la cible.
+     **Transformations modélisées le 2026-12-30, à essayer** : crapaud (Cirra) et boule d'ombre (Vesper), animés en code, un cri chacun, et un signe distinctif par personnage transformé
+     (`keepsakes.ts`, `tripo-out/crapaud/4-huit-transformations.png`). Traînée du Trait de givre ondulée. Bulle validée. La compétence s'appelle maintenant **Métamorphose** (Metamorphosis en anglais ; identifiant `toad` inchangé).
+     À publier avec son accord : `models/summons/toad.glb` et `shadow-ball.glb`, sons `coassement` et `ronchonnement`.
+     Ouvert (mineur) : une Métamorphose lancée sur un élémentaire de feu n'a pas de visuel ; la refuser sur les invocations ?
      Filmer le retour au reflet : `film-ability.mts arcaniste 1 mirrorImage again=1100`.
    - **PROCHAINE ÉTAPE, après son essai : Lame du Crépuscule.** Même marche : règles et tests, bots, effets, film (`scripts/film-ability.mts`), relecture par un agent, commit local, puis
      **essai par le concepteur avant la classe suivante**.
    - **Rien n'est poussé** : commits locaux sur `ability-choice` ; ni push, ni PR, ni publication d'assets sans son accord.
    - **À publier à la mise en ligne** (`npm run deploy-assets`, puis commiter `assets-manifest.json`) : `models/summons/idol-dawn.glb` et `idol-dusk.glb` ; sons `faille_dechirure`, `belier_frappe`,
-     `Raise_Stone_Pillar_Short`, groupes `ricanementAube`, `ricanementCrepuscule` et `coassement`. D'ici là, le test « Manifeste des assets » échoue exprès (il ne vérifie pas les sons : un son oublié est muet, sans erreur).
+     `Raise_Stone_Pillar_Short`, groupes `ricanementAube`, `ricanementCrepuscule`, `coassement` et `ronchonnement`. D'ici là, le test « Manifeste des assets » échoue exprès (il ne vérifie pas les sons : un son oublié est muet, sans erreur).
      Ces fichiers et leurs sources (`assets-source/`) sont hors git, sur ce Mac seulement ; `npm run assets:push` n'a pas été lancé.
    - Sons : `build-sounds.mjs --only=<groupe>` fabrique un groupe seul, `--tuned` les sons des compétences. Un son qui n'est ni dans un groupe ni réglé s'ajoute à `soundCatalog.json`, avec sa copie dans `public/dev-sounds` pour le jeu en développement.
    - Reste ouvert : vrai téléphone jamais essayé ; la page de réglage des animations ne montre pas le swing ; test « a caster with none of its starter spells » (`skirmishBots.test.ts`), qui échoue parfois au hasard, déjà avant ce travail.

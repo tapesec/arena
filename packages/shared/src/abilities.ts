@@ -637,8 +637,8 @@ const list: AbilityDef[] = [
   },
   {
     id: "toad",
-    name: "Crapaud",
-    description: `Change un ennemi en crapaud pendant 6 s : il erre sans pouvoir agir et regagne ${Math.round(TOAD.regen * 100)} % de sa vie par seconde. Le moindre dégât le libère. Répété sur la même cible, il dure moins longtemps.`,
+    name: "Métamorphose",
+    description: `Change un ennemi en bête grognonne pendant 6 s (crapaud pour Cirra, boule d'ombre pour Vesper) : il erre sans pouvoir agir et regagne ${Math.round(TOAD.regen * 100)} % de sa vie par seconde. Le moindre dégât le libère. Répété sur la même cible, il dure moins longtemps.`,
     castTime: 1.5,
     nature: "magic",
     range: 25,
