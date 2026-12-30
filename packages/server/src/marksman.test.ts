@@ -109,6 +109,28 @@ describe("the Mirage", () => {
     assert.equal(lost(foe), 120);
   });
 
+  it("throws three beads, one after the other", () => {
+    world.use(mirage, "glassBead", foe);
+    // (10 m at 50 m/s, after 0.4 s.)
+    world.run(0.55);
+    assert.equal(lost(foe), 0);
+    for (const total of [40, 80, 120]) {
+      world.run(0.1);
+      assert.equal(lost(foe), total);
+    }
+  });
+
+  it("is stopped bead by bead by umbrellas that open in the middle of the volley, for one Glint", () => {
+    world.use(mirage, "glassBead", foe);
+    world.run(0.65);
+    assert.equal(lost(foe), 40);
+    addEffect(foe, "parasol", 10, foe.id);
+    world.run(1.5);
+    assert.equal(lost(foe), 40);
+    assert.equal(lost(mirage), 80);
+    assert.equal(foe.getEffect("glint")?.value, 1);
+  });
+
   it("has each mirror near enough shoot with her, and counts it as hers", () => {
     world.mirror(mirage, 5, 5);
     world.mirror(mirage, -5, 5);
@@ -266,7 +288,7 @@ describe("the Mirage", () => {
     assert.equal(world.combat.mirrorsOf(mirage).length, 0);
   });
 
-  it("gives the Dawn Blade one Glint a bead and one a burst, whatever the mirrors, and breaks those whose light is sent back", () => {
+  it("gives the Dawn Blade one Glint a volley and one a burst, whatever the mirrors, and breaks those whose light is sent back", () => {
     // (No Blade faces a Mirage of her own camp in the game: the umbrellas are put in the hands of the other camp here.)
     addEffect(foe, "parasol", 10, foe.id);
     const [a, b] = [world.mirror(mirage, 2, 4), world.mirror(mirage, -2, 4)];

@@ -13,3 +13,8 @@ test("wounds: the ticks of a bleed add up into one blow, the latest", () => {
   const wounds = [blow("lacerate", 10, true), blow("auto", 60), blow("lacerate", 10, true), blow("lacerate", 200)].reduce(addBlow, noWounds(1));
   assert.deepEqual(wounds.blows.map((b) => [b.abilityId, b.amount]), [["auto", 60], ["lacerate", 20], ["lacerate", 200]]);
 });
+
+test("wounds: the beads of a volley are one blow", () => {
+  const wounds = [blow("auto", 60), blow("glassBead", 40), blow("glassBead", 40), blow("glassBead", 40), blow("auto", 50)].reduce(addBlow, noWounds(1));
+  assert.deepEqual(wounds.blows.map((b) => b.amount), [60, 120, 50]);
+});

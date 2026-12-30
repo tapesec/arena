@@ -9,13 +9,13 @@ import type { SpellLight } from "./spellLights";
 import { RAISED, VOLLEY, VOLLEY_ENDS, toWorld, whirlWay } from "./slingThrow";
 import { SpriteLayer } from "./spriteLayer";
 
-// What the Mirage's sling throws (the designer, 2026-12-30): a real bead of amber glass, like the vials at her belt. It breaks
-// on its target: its shards glance off, bounce on the ground and are gone. One draw call.
+// What the Mirage's sling throws (the designer, 2026-12-30): a real bead of amber glass, like the vials at her belt. It
+// bounces off its target, falls to the ground, hops once more and is gone. One draw call.
 
 export const AMBER = new Color3(1, 0.55, 0.14);
 
-// Shape 0: the bead (vLook.z: how far its swirl has turned); 1: a shard; 2: the light behind the bead, its head at the far
-// end; 3: a halo; 4: the flash of a shock; 5: a piece of the wake of the whirling sling. vLook: shape, alpha, heat, seed.
+// Shape 0: the bead (vLook.z: how far its swirl has turned); 2: the light behind the bead, its head at the far end; 3: a
+// halo; 4: the flash of a shock; 5: a piece of the wake of the whirling sling. vLook: shape, alpha, heat, seed.
 Effect.ShadersStore.glassBeadFragmentShader = `
 precision highp float;
 varying vec2 vUV;
@@ -41,14 +41,6 @@ void main() {
     if (length(vUV - vec2(-0.3, 0.36)) > 1.0) tone = PALE;
     if (length((vUV - vec2(-0.34, 0.4)) * vec2(1.0, 1.35)) < 0.26) tone = vec3(1.0);
     if (r > 0.86) tone = DARK;
-  } else if (vLook.x < 1.5) {
-    // A long uneven splinter of two facets.
-    float top = 0.15 + 0.4 * fract(vLook.w * 3.7);
-    float wide = vUV.y < top ? (vUV.y + 1.0) / (top + 1.0) : (1.0 - vUV.y) / (1.0 - top);
-    float x = vUV.x - 0.18 * sin(vLook.w * 9.0) * wide;
-    if (abs(x) > wide * 0.8) discard;
-    tone = x > 0.12 * vUV.y ? mix(color, PALE, 0.8) : mix(DEEP, color, 0.4);
-    if (abs(x) > wide * 0.8 - 0.14) tone = DARK;
   } else if (vLook.x < 2.5) {
     float along = vUV.x * 0.5 + 0.5;
     float across = abs(vUV.y);
@@ -73,12 +65,14 @@ void main() {
 }`;
 
 // Larger than life, to be seen from the game's camera (m).
-const SIZE = 0.44;
-const HALO = 1.35;
-const TAIL = { length: 3, width: 0.4 };
+const SIZE = 0.32;
+const HALO = 1;
+const TAIL = { length: 3, width: 0.3 };
 const IMPACT_FRONT = 0.45;
 const SPIN = 17;
-const SHARDS = { count: 6, speed: 4.6, gravity: 15, bounce: 0.35, life: 0.6, size: 0.2 };
+// Off its target: how fast it goes back and up (m/s), what is left of its speed after the ground (up, along), and how long it
+// takes to go once it lands again (s).
+const BOUNCE = { back: 4.2, up: 3, gravity: 20, hop: 0.38, slows: 0.5, gone: 0.16 };
 const FLASH = { time: 0.13, size: 1.25, radius: 4.5, intensity: 1.1 };
 const LIGHT = { radius: 3.5, intensity: 0.7 };
 const MAX = 220;
@@ -87,13 +81,11 @@ const WAKE = { reach: 0.95, turn: 0.85, pieces: 18, width: 0.3 };
 
 interface Bead {
   by: string;
+  volley: boolean;
   age: number;
   release: number;
-  // The beads of a same throw; the first one is the one that counts.
-  throwId: number;
-  first: boolean;
   aside: readonly [number, number];
-  // Of its shock and its shards (1: a basic attack).
+  // Of its shock (1: a basic attack).
   scale: number;
   hand: () => Vector3 | null;
   target: TransformNode;
@@ -105,24 +97,19 @@ interface Bead {
   cut?: boolean;
 }
 
-interface Shard {
+// Fallen off its target. landed: how many times it has touched the ground; gone: for how long it has been going (s).
+interface Fallen {
   at: Vector3;
   speed: Vector3;
-  floor: number;
-  size: number;
-  angle: number;
-  spin: number;
-  seed: number;
-  age: number;
-  life: number;
+  landed: number;
+  gone: number;
 }
 
 export class BeadFx {
   private readonly layer: SpriteLayer;
   private beads: Bead[] = [];
-  private throws = 0;
   private whirls: { age: number; hand: () => Vector3 | null; target: TransformNode }[] = [];
-  private shards: Shard[] = [];
+  private fallen: Fallen[] = [];
   private flashes: { at: Vector3; age: number; scale: number; seed: number }[] = [];
   private time = 0;
   private readonly to = new Vector3();
@@ -139,40 +126,35 @@ export class BeadFx {
 
   // The sling lets go at the release of the gesture: hand gives where from.
   shoot(hand: () => Vector3 | null, target: TransformNode, by = "") {
-    this.throwing(hand, target, by, [{ release: AUTO_SHOT_RELEASE, aside: [0, 0] }], 1);
+    this.throwing(hand, target, by, [{ release: AUTO_SHOT_RELEASE, aside: [0, 0] }], 1, false);
   }
 
   // whirling: her hand, for as long as the sling turns.
   volley(hand: () => Vector3 | null, target: TransformNode, by = "", whirling = hand) {
     this.whirls.push({ age: 0, hand: whirling, target });
-    this.throwing(hand, target, by, VOLLEY.aside.map((aside, i) => ({ release: VOLLEY.release + i * VOLLEY.every, aside })), VOLLEY.scale);
+    this.throwing(hand, target, by, VOLLEY.aside.map((aside, i) => ({ release: VOLLEY.release + i * VOLLEY.every, aside })), VOLLEY.scale, true);
   }
 
-  private throwing(hand: () => Vector3 | null, target: TransformNode, by: string, beads: { release: number; aside: readonly [number, number] }[], scale: number) {
-    this.throws++;
-    beads.forEach((bead, i) => this.beads.push({ ...bead, by, age: 0, throwId: this.throws, first: !i, scale, hand, target, from: null, flight: 0, at: new Vector3() }));
+  private throwing(hand: () => Vector3 | null, target: TransformNode, by: string, beads: { release: number; aside: readonly [number, number] }[], scale: number, volley: boolean) {
+    for (const bead of beads) this.beads.push({ ...bead, by, volley, age: 0, scale, hand, target, from: null, flight: 0, at: new Vector3() });
   }
 
-  // The first throw in the air from this thrower to this target breaks here, bead after bead: something stopped it.
-  stop(by: string, target: TransformNode, at: Vector3) {
-    const first = this.beads.find((b) => b.first && b.by === by && b.target === target && !b.stopAt) ?? this.beads.find((b) => b.by === by && b.target === target && !b.stopAt);
-    if (!first) return;
-    for (const bead of this.beads) {
-      if (bead.throwId !== first.throwId) continue;
-      bead.stopAt = at.clone();
-      bead.cut = bead === first && !!bead.from;
-      // (Its way is shorter, not its pace.)
-      if (bead.from) bead.flight = Math.max(0.01, Vector3.Distance(bead.from, at) / MARKSMAN_SHOT_SPEED);
-    }
+  // Of the beads of this thrower (of a volley, or of the basic attack), the nearest to this target is stopped here on its way.
+  stop(by: string, target: TransformNode, at: Vector3, volley: boolean) {
+    const left = (bead: Bead) => (bead.from ? bead.release + bead.flight : bead.release + 10) - bead.age;
+    const [bead] = this.beads.filter((b) => b.by === by && b.target === target && b.volley === volley && !b.stopAt).sort((a, b) => left(a) - left(b));
+    if (!bead) return;
+    bead.stopAt = at.clone();
+    bead.cut = !!bead.from;
   }
 
   update(dt: number) {
-    if (!this.beads.length && !this.whirls.length && !this.shards.length && !this.flashes.length) return;
+    if (!this.beads.length && !this.whirls.length && !this.fallen.length && !this.flashes.length) return;
     this.time += dt;
     this.layer.begin();
     this.whirls = this.whirls.filter((whirl) => this.wake(whirl, dt));
     this.beads = this.beads.filter((bead) => this.fly(bead, dt));
-    this.shards = this.shards.filter((shard) => this.tumble(shard, dt));
+    this.fallen = this.fallen.filter((bead) => this.fall(bead, dt));
     this.flashes = this.flashes.filter((flash) => {
       flash.age += dt;
       const t = flash.age / FLASH.time;
@@ -216,9 +198,12 @@ export class BeadFx {
       this.draw(bead.at, this.tail);
       return true;
     }
-    // Broken: back from the way it came.
+    // Back from the way it came, a little aside.
     this.flashes.push({ at: bead.at.clone(), age: 0, scale: bead.scale, seed: Math.random() * 6 });
-    this.scatter(bead.at, this.way.scale(-1), Math.round(SHARDS.count * bead.scale), Math.sqrt(bead.scale));
+    const side = (Math.random() - 0.5) * 1.2;
+    const speed = new Vector3(-this.way.x + this.way.z * side, 0, -this.way.z - this.way.x * side).normalize().scaleInPlace(BOUNCE.back * (0.8 + 0.4 * Math.random()));
+    speed.y = BOUNCE.up * (0.8 + 0.4 * Math.random());
+    this.fallen.push({ at: bead.at.clone(), speed, landed: 0, gone: 0 });
     return false;
   }
 
@@ -248,43 +233,23 @@ export class BeadFx {
     return true;
   }
 
-  // Shards of glass flung about a way.
-  private scatter(at: Vector3, way: Vector3, count: number, scale: number) {
-    const r = Math.random;
-    for (let i = 0; i < count; i++) {
-      const speed = new Vector3(way.x * 0.7 + (r() - 0.5) * 1.8, 0.3 + r() * 0.8, way.z * 0.7 + (r() - 0.5) * 1.8).normalize().scaleInPlace(SHARDS.speed * scale * (0.5 + 0.8 * r()));
-      this.shards.push({
-        at: at.clone(),
-        speed,
-        floor: Math.min(this.heightAt(at.x, at.z) + 0.05, at.y),
-        size: SHARDS.size * (0.55 + 0.8 * r()),
-        angle: r() * 6.28,
-        spin: (r() < 0.5 ? -1 : 1) * (6 + 12 * r()),
-        seed: r() * 6,
-        age: 0,
-        life: SHARDS.life * (0.7 + 0.6 * r()),
-      });
-    }
-  }
-
-  private tumble(shard: Shard, dt: number): boolean {
-    shard.age += dt;
-    if (shard.age >= shard.life) return false;
-    const { at, speed } = shard;
-    speed.y -= SHARDS.gravity * dt;
+  // It falls, hops once, and goes as it lands again.
+  private fall(bead: Fallen, dt: number): boolean {
+    const { at, speed } = bead;
+    speed.y -= BOUNCE.gravity * dt;
     at.addInPlaceFromFloats(speed.x * dt, speed.y * dt, speed.z * dt);
-    shard.angle += shard.spin * dt;
-    if (at.y < shard.floor) {
-      at.y = shard.floor;
-      speed.y = Math.abs(speed.y) * SHARDS.bounce;
-      speed.x *= 0.6;
-      speed.z *= 0.6;
-      shard.spin *= 0.5;
+    const floor = this.heightAt(at.x, at.z) + SIZE / 2;
+    if (at.y < floor) {
+      at.y = floor;
+      speed.y = bead.landed ? 0 : Math.abs(speed.y) * BOUNCE.hop;
+      speed.x *= BOUNCE.slows;
+      speed.z *= BOUNCE.slows;
+      bead.landed++;
     }
-    const size = shard.size * Math.min(1, (shard.life - shard.age) / 0.18);
-    // (It turns over as it spins: seen from the side it is thin.)
-    const face = 0.25 + 0.75 * Math.abs(Math.cos(shard.angle * 0.8 + shard.seed));
-    this.layer.facing(1, at.x, at.y, at.z, size * 0.75 * face, size * 1.3, shard.angle, 1, 0, shard.seed);
+    if (bead.landed > 1) bead.gone += dt;
+    const left = 1 - bead.gone / BOUNCE.gone;
+    if (left <= 0) return false;
+    this.layer.facing(0, at.x, at.y, at.z, SIZE * left, SIZE * left, 0, 1, this.time * SPIN * 0.6, 0);
     return true;
   }
 
@@ -296,7 +261,7 @@ export class BeadFx {
   clear() {
     this.beads = [];
     this.whirls = [];
-    this.shards = [];
+    this.fallen = [];
     this.flashes = [];
     this.layer.clear();
   }

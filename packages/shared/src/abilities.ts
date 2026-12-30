@@ -214,8 +214,9 @@ export interface AbilityDef {
   release?: number;
   // The spell flies to its target (at the pace of a basic bolt, unless it has its own) and does what it does when it arrives: there is time to
   // answer it. Lost if the caster died, the target is out of sight or cannot be touched by then. release: seconds
-  // between the use of the ability and its departure; speed: its own (m/s).
-  bolt?: { release: number; speed?: number };
+  // between the use of the ability and its departure; speed: its own (m/s). volley: that many, one
+  // after the other (every, s); each does what the ability does.
+  bolt?: { release: number; speed?: number; volley?: { count: number; every: number } };
   // The right moment (gdd-3v3.md, "Le bon moment"): when it really stops its target's cast, or its Charge, the ability
   // gives more. cooldown: its cooldown is multiplied by this; quicken: the caster's next spell with a cast is instant for that
   // long (s); snare: the one stopped is slowed that long (s). (Thrust and Bat Swarm have rules of their own.)
@@ -1295,16 +1296,16 @@ const list: AbilityDef[] = [
   {
     id: "glassBead",
     name: "Bille de verre",
-    description: "Une rafale de billes : 120 dégâts en tout, à 25 m, même en courant. Chacun de vos miroirs à 12 m au plus de la cible, et qui la voit, tire aussi : 60 dégâts de plus.",
+    description: "Une rafale de trois billes : 40 dégâts chacune, à 25 m, même en courant. Chacun de vos miroirs à 12 m au plus de la cible, et qui la voit, tire aussi : 60 dégâts de plus.",
     castTime: 0,
-    // (A volley shown bead by bead, its damage with the first: she whirls her sling before it, see slingThrow.ts.)
-    bolt: { release: 0.4, speed: MARKSMAN_SHOT_SPEED },
+    // (She whirls her sling before it, see slingThrow.ts.)
+    bolt: { release: 0.4, speed: MARKSMAN_SHOT_SPEED, volley: { count: 3, every: 0.1 } },
     nature: "physical",
     range: 25,
     cooldown: 2,
     target: "enemy",
     weapon: true,
-    effects: [{ type: "damage", amount: 120 }, { type: "mirrorShot", amount: 60, reach: 12 }],
+    effects: [{ type: "damage", amount: 40 }, { type: "mirrorShot", amount: 60, reach: 12 }],
   },
   {
     id: "standingMirror",

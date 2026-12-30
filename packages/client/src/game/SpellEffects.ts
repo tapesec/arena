@@ -378,7 +378,7 @@ export class SpellEffects {
     else {
       this.bolts.stop(shooter.sessionId, target.root, at);
       this.marksman.quarrels.stop(shooter.sessionId, target.root, at);
-      this.marksman.beads.stop(shooter.sessionId, target.root, at);
+      this.marksman.beads.stop(shooter.sessionId, target.root, at, abilityId === "glassBead");
     }
   }
 

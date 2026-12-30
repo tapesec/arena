@@ -1036,19 +1036,23 @@ export class CombatSystem {
     const aimed = ability.bolt ? this.players.get(targetId) : undefined;
     if (ability.bolt && aimed && aimed !== caster) {
       this.fireMirrors(caster, ability, aimed);
-      this.pending.push({
-        at: this.time + boltTime(ability.bolt, distance(caster.state, aimed.state)),
-        bolt: true,
-        way: { leaves: this.time + ability.bolt.release, abilityId: ability.id, at: null },
-        casterId: caster.id,
-        targetId,
-        run: (thrower, target) => {
-          // Lost on a target gone behind cover during the flight.
-          if (!hasLineOfSight(thrower.state, target.state)) return;
-          if (untouchable(thrower, target)) return this.dodge(target, thrower);
-          this.applyAbility(thrower, ability, targetId, quickened);
-        },
-      });
+      const { count, every } = ability.bolt.volley ?? { count: 1, every: 0 };
+      const volley = { glinted: false };
+      for (let i = 0; i < count; i++) {
+        this.pending.push({
+          at: this.time + i * every + boltTime(ability.bolt, distance(caster.state, aimed.state)),
+          bolt: true,
+          way: { leaves: this.time + i * every + ability.bolt.release, abilityId: ability.id, at: null },
+          casterId: caster.id,
+          targetId,
+          run: (thrower, target) => {
+            // Lost on a target gone behind cover during the flight.
+            if (!hasLineOfSight(thrower.state, target.state)) return;
+            if (untouchable(thrower, target)) return this.dodge(target, thrower);
+            this.applyAbility(thrower, ability, targetId, quickened, volley);
+          },
+        });
+      }
       return false;
     }
     return this.applyAbility(caster, ability, targetId, quickened);
@@ -1072,7 +1076,8 @@ export class CombatSystem {
   }
 
   // Applies the effects of an ability to everyone it reaches. True if a melee attack landed on its target.
-  private applyAbility(caster: PlayerRuntime, ability: AbilityDef, targetId: string, quickened = false): boolean {
+  // volley: shared by its projectiles, whose parries give one Glint in all.
+  private applyAbility(caster: PlayerRuntime, ability: AbilityDef, targetId: string, quickened = false, volley = { glinted: false }): boolean {
     // Pillar of Light: nobody is touched yet; the zone, where the target stands now, bursts after a delay on the
     // enemies still in it.
     const eruption = ability.effects.find((e): e is Extract<AbilityEffect, { type: "eruption" }> => e.type === "eruption");
@@ -1129,7 +1134,10 @@ export class CombatSystem {
       // Pris pour cible par une attaque ou un effet hostile, même évité : le Chant de vitesse attend le calme.
       if (offensive) target.lastEngagedAt = this.time;
       // The Dawn Blade's umbrellas stop whatever comes from the front or the back, zones included (blows: see avoidMelee).
-      if (parriable && this.parried(caster, target, ability.id, directDamage(caster, target, ability, center))) continue;
+      if (parriable && this.parried(caster, target, ability.id, directDamage(caster, target, ability, center), { glint: !volley.glinted })) {
+        if (ability.bolt?.volley) volley.glinted = true;
+        continue;
+      }
       // Spell Reflect: a spell aimed at the Guardian (not a zone) goes back to its caster, damage and negative
       // effects included; the Guardian is then its source.
       if (offensive && isMagic(ability) && !ability.radius && target !== caster && target.has("spellReflect") && this.areEnemies(caster, target)) {

@@ -40,7 +40,7 @@ const LINES: Record<string, { fr: string; en: string }> = {
   backlight: { fr: "Éblouit à 10 m : ni coup ni sort pendant 2 s, et coupe l'incantation.", en: "Dazzles from 10 m: no blow nor spell for 2 s, and stops the cast." },
   plantedParasol: { fr: "4 s : arrête les projectiles qui entrent à moins de 4 m de l'ombrelle.", en: "4 s: stops the projectiles that come within 4 m of the umbrella." },
   daybreak: { fr: "Dépense vos Éclats : 100 points de vie pour chacun.", en: "Spends your Glints: 100 health for each." },
-  glassBead: { fr: "Rafale de billes : 120 dégâts à 25 m, même en courant. Chaque miroir qui voit la cible ajoute 60.", en: "A volley of beads: 120 damage from 25 m, even on the run. Each mirror that sees the target adds 60." },
+  glassBead: { fr: "Trois billes de 40 dégâts à 25 m, même en courant. Chaque miroir qui voit la cible ajoute 60.", en: "Three beads of 40 damage from 25 m, even on the run. Each mirror that sees the target adds 60." },
   standingMirror: { fr: "Pose un miroir où l'on vise, 14 s. Deux à la fois ; un coup le casse.", en: "Stands a mirror where you aim, for 14 s. Two at once; one hit breaks it." },
   passage: { fr: "Échange votre place avec un de vos miroirs.", en: "Trades places with one of your mirrors." },
   highNoon: { fr: "Vos miroirs éclatent : 150 dégâts à 4 m autour, et ralentit 3 s.", en: "Your mirrors burst: 150 damage within 4 m, and a 3 s slow." },

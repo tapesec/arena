@@ -34,11 +34,12 @@ export const SLING_THROW: Sweep = [
   { at: 0.64, upper: [0, -0.85, 0.5], fore: [-0.4, -0.55, 0.73], sling: [0.12, -0.74, 0.66], turn: -20, lean: 5 },
 ];
 
-// The volley of the Glass Bead: when its first bead leaves (its damage comes with it), then one at each turn of the sling (s);
-// how big their shock is, and how far apart they hit (m: aside, up).
-export const VOLLEY = { release: getAbility("glassBead")!.bolt!.release, every: 0.1, scale: 0.6, aside: [[0, 0], [0.22, 0.18], [-0.2, -0.16]] } as const;
+// The volley of the Glass Bead: when its first bead leaves, then one at each turn of the sling (s); how big their shock is, and
+// how far apart they hit (m: aside, up).
+const { release, volley } = getAbility("glassBead")!.bolt!;
+export const VOLLEY = { release, ...volley!, scale: 0.6, aside: [[0, 0], [0.22, 0.18], [-0.2, -0.16]] } as const;
 // When its last bead leaves (s since the order).
-export const VOLLEY_ENDS = VOLLEY.release + (VOLLEY.aside.length - 1) * VOLLEY.every;
+export const VOLLEY_ENDS = VOLLEY.release + (VOLLEY.count - 1) * VOLLEY.every;
 const TURN_KEYS = 8;
 // Her arm is up (s since the order).
 export const RAISED = 0.1;

@@ -111,7 +111,7 @@ export function barOutput(fighter: Pick<Fighter, "classDef" | "abilities" | "ran
     if (!ability) continue;
     let damage = 0;
     for (const effect of ability.effects) {
-      if (effect.type === "damage") damage += effect.amount;
+      if (effect.type === "damage") damage += effect.amount * (ability.bolt?.volley?.count ?? 1);
       // (One of her mirrors shoots with her most of the time.)
       else if (effect.type === "mirrorShot" || effect.type === "burstMirrors") damage += effect.amount;
       else if (effect.type === "bleed") damage += effect.amount;
