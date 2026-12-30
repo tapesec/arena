@@ -234,6 +234,12 @@
   "duration": 0.65
  },
  {
+  "name": "belier_frappe",
+  "pack": "ElevenLabs",
+  "file": "ElevenLabs/belier_frappe.wav",
+  "duration": 0.75
+ },
+ {
   "name": "bouclier_blocage_sourd",
   "pack": "ElevenLabs",
   "file": "ElevenLabs/bouclier_blocage_sourd.mp3",

@@ -1489,7 +1489,7 @@
         "effects": [
           {
             "type": "sound",
-            "recipe": "jeu:hitPlateHeavy",
+            "recipe": "belier_frappe",
             "start": 0,
             "end": 1,
             "anchor": "feet",
