@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { bestPlayer, ROUND_RUNNING, SKIRMISH, SKIRMISH_CLASSES, skirmishClass, skirmishWinner, startZoneOf } from "@arena/shared";
+import { barKey, bestPlayer, botBars, ROUND_RUNNING, SKIRMISH, SKIRMISH_CLASSES, skirmishClasses, skirmishWinner, startZoneOf } from "@arena/shared";
 import { SkirmishRoom } from "./SkirmishRoom";
 
 const DT = 1 / 20;
@@ -63,11 +63,12 @@ test("a room of bots: pens, gates, rounds, and a winner two rounds ahead", () =>
   assert.equal(state.round, 1);
   assert.equal(state.intro, true);
   assert.equal(state.gatesOpen, false);
-  // Everyone in the pen of their camp, with the starter bar only.
+  // Everyone in the pen of their camp, with one of the bars prepared for the bots only.
   for (const runtime of room.combat.players.values()) {
     const zone = startZoneOf(runtime.state.team);
     assert.ok(Math.hypot(runtime.state.x - zone.x, runtime.state.z - zone.z) <= zone.radius + 0.01);
-    assert.deepEqual(runtime.classDef.abilities, skirmishClass(runtime.classDef.id, runtime.state.team).abilities);
+    assert.deepEqual(runtime.classDef.abilities, room.botBars[barKey(runtime.classDef.id, runtime.state.team)]);
+    assert.ok(botBars(runtime.classDef.id, runtime.state.team).some((bar) => bar.join() === runtime.classDef.abilities.join()));
   }
   step(SKIRMISH.gateDelay + 0.2);
   assert.equal(state.gatesOpen, true);
@@ -106,6 +107,35 @@ test("a room of bots: pens, gates, rounds, and a winner two rounds ahead", () =>
   assert.ok(total("damageTaken") >= total("damage"));
   assert.ok(total("damage") > 0);
   console.log(`rounds: ${state.round}, score ${state.wins0}-${state.wins1}`);
+});
+
+test("the bots keep the bars drawn for their match, whoever comes, changes class or leaves", () => {
+  const { room, state, step } = openRoom();
+  // (None of them the starter one.)
+  for (const team of [0, 1]) for (const classId of skirmishClasses(team)) room.botBars[barKey(classId, team)] = botBars(classId, team)[1];
+  const client: any = { sessionId: "me", send: () => {} };
+  room.onJoin(client, { name: "Me" });
+  room.clients.push(client);
+  const me = state.players.get("me");
+  const check = () => {
+    for (const p of state.players.values()) if (p.isBot) assert.equal(p.bar, botBars(p.classId, p.team)[1].join(), `${p.classId} ${p.team}`);
+  };
+  check();
+  for (const classId of ["pretre", "arcaniste", "gardien"]) {
+    room.messages.selectClass(client, { classId });
+    check();
+    assert.equal(me.bar, "", "a player keeps the starter bar until they compose one");
+  }
+  room.messages.selectTeam(client, { team: 1 - me.team });
+  check();
+  room.messages.ready(client, { ready: true });
+  assert.equal(state.phase, "loading");
+  // The bot that takes the place of a player gone while loading.
+  room.onLeave(client);
+  assert.equal(state.players.size, 6);
+  check();
+  assert.ok(step(60, () => state.phase === "preparation"));
+  for (const { state: p, classDef } of room.combat.players.values()) assert.deepEqual(classDef.abilities, botBars(p.classId, p.team)[1]);
 });
 
 test("a composed bar follows the class and the camp, and is the one played; what is not valid is left out", () => {

@@ -98,6 +98,54 @@ export function cleanBars(raw: unknown): SkirmishBars {
   return bars;
 }
 
+// The bars prepared for the bots, by class and camp, on top of the starter one: between them, they bring out every
+// ability of the catalogue. Each was measured between bots (gdd-3v3.md, "Choisir ses compétences"): none too weak nor too
+// strong next to the starter bar. Measure again before changing one.
+const PREPARED_BARS: Record<string, string[][]> = {
+  gardien: [
+    ["powerStrike", "charge", "shieldBash", "rift"],
+    ["powerStrike", "charge", "shieldBash", "batteringRam"],
+    ["charge", "riposte", "idol", "guard"],
+  ],
+  pretre: [
+    ["heal", "smite", "renew", "faithCall"],
+    ["heal", "lightPillar", "divineShield", "lightStep"],
+    ["heal", "smite", "faithCall", "divineShield"],
+  ],
+  arcaniste: [
+    ["firebolt", "iceWall", "frostNova", "toad"],
+    ["firebolt", "frostbolt", "iceWall", "mirrorImage"],
+    ["firebolt", "iceWall", "fireElementals", "bubble"],
+  ],
+  "lame-0": [
+    ["thrust", "parasol", "sunstroke", "plantedParasol"],
+    ["thrust", "thrownParasol", "sunstroke", "soar"],
+    ["thrust", "backlight", "sunstroke", "daybreak"],
+  ],
+  "lame-1": [
+    ["lacerate", "bite", "batSwarm", "stalk"],
+    ["lacerate", "bite", "batSwarm", "bloodPact"],
+    ["lacerate", "openWound", "batSwarm", "bloodCall"],
+  ],
+};
+
+// Every bar a bot may play, the starter one first.
+export function botBars(classId: ClassId, team: number): string[][] {
+  return [starterAbilities(classId, team), ...(PREPARED_BARS[classId] ?? []), ...(PREPARED_BARS[barKey(classId, team)] ?? [])];
+}
+
+// The bars of the bots for one match: one drawn for each class and camp.
+export function drawBotBars(random: () => number = Math.random): SkirmishBars {
+  const drawn: SkirmishBars = {};
+  for (const team of [0, 1]) {
+    for (const classId of skirmishClasses(team)) {
+      const bars = botBars(classId, team);
+      drawn[barKey(classId, team)] = bars[Math.floor(random() * bars.length)];
+    }
+  }
+  return drawn;
+}
+
 // The class as it is played in the 3v3 format: its bar is the one the player composed, or the starter one. The server
 // only lets a player use what is on this bar.
 export function skirmishClass(classId: ClassId, team: number, bar?: readonly string[] | null): ClassDef {

@@ -90,6 +90,9 @@ async function serve() {
   // (The room deals the classes of the bots again as it starts loading.)
   room.assignBotClasses = function () {
     assignBotClasses.call(this);
+    // (The starter bars: the same scene from one take to the next.)
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    for (const p of this.state.players.values() as Iterable<any>) if (p.isBot) p.bar = "";
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const foes = ([...this.state.players.values()] as any[]).filter((p) => p.isBot && p.team !== Number(camp));
     if (foes.length && !foes.some((p) => p.classId === foeClass)) foes[0].classId = foeClass;

@@ -82,6 +82,8 @@ intouchable). Leur code entier : `git show cf8fbec` et `git show 13141ed`.
 - Toujours des **actions notées** (`this.choose([{ name, score, urgent, act }], urgentOnly)`), jamais de liste « si… sinon ». Une demande
   nouvelle devient une note, un bonus ou une condition d'un choix noté.
 - Chaque action n'existe que si la compétence est sur la barre (`this.has("…")`). Un bot reprend la barre d'un joueur parti : il doit se battre avec n'importe quelle barre du catalogue.
+- Barres préparées des bots : `PREPARED_BARS` (`shared/src/skirmish.ts`), trois par classe en plus de celle de départ, une tirée au sort par match. Une compétence ajoutée au catalogue doit être sur l'une d'elles
+  (`botBars.test.ts` le vérifie). Mesurer chaque barre **dans les deux camps** : la même donne 57 % au Crépuscule et 73 % à l'Aube.
 - Une note sous 85 passe après l'attaque simple du Gardien quand son équipe domine : la compétence ne partirait jamais.
 - Mesurer une barre : `BARS='{"gardien-1":[…quatre compétences…]}'` devant `scripts/balance-skirmish-teams.mts`. Au moins 400 manches : à 140, on a lu 37 % pour un match miroir.
 - `skirmishReading.ts` : compter ses dégâts et ses soins, sinon l'équipe se trompe de cible.

@@ -30,6 +30,7 @@ import {
   skirmishClass,
   barKey,
   cleanBars,
+  drawBotBars,
   readBar,
   writeBar,
   type SkirmishBars,
@@ -130,6 +131,8 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
   private skills = new Map<string, number>();
   // The bars each player composed, for all classes: the one of the class they play is in the state (see updateBars).
   private bars = new Map<string, SkirmishBars>();
+  // The bars its bots play in this match, by class and camp: drawn once, so that the lobby never changes them.
+  private readonly botBars = drawBotBars();
   private botCount = 0;
   private loadProgress = new Map<string, number>();
   // Players replaced by a bot (loading too long, or gone during the match): their character stays, played by the server.
@@ -688,7 +691,9 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
     if (!player) return;
     this.state.players.delete(id);
     this.state.loading.delete(id);
-    this.addLoadingEntry(this.addBot(player.team, player.classId as ClassId));
+    const botId = this.addBot(player.team, player.classId as ClassId);
+    this.giveBotBar(this.state.players.get(botId)!);
+    this.addLoadingEntry(botId);
   }
 
   onLeave(client: Client, code?: number) {
@@ -763,14 +768,23 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
       const missing: ClassId[] = members.every((p) => p.isBot)
         ? skirmishClasses(team).filter((c) => c !== this.benched)
         : (["pretre", "arcaniste"] as ClassId[]).filter((c) => !members.some((p) => !p.isBot && p.classId === c));
-      for (const bot of members.filter((p) => p.isBot)) bot.classId = missing.shift() ?? "gardien";
+      for (const bot of members.filter((p) => p.isBot)) {
+        bot.classId = missing.shift() ?? "gardien";
+        this.giveBotBar(bot);
+      }
     }
   }
 
-  // The bar of each player follows their class and their camp.
+  private giveBotBar(bot: PlayerState) {
+    bot.bar = writeBar(this.botBars[barKey(bot.classId, bot.team)]);
+  }
+
+  // The bar of each player follows their class and their camp (those of the bots: see assignBotClasses).
   private updateBars() {
     if (this.phase !== "classSelect") return;
-    this.state.players.forEach((player, id) => (player.bar = writeBar(this.bars.get(id)?.[barKey(player.classId, player.team)])));
+    this.state.players.forEach((player, id) => {
+      if (!player.isBot) player.bar = writeBar(this.bars.get(id)?.[barKey(player.classId, player.team)]);
+    });
   }
 
   private lobbyChanged() {

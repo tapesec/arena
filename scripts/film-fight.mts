@@ -59,7 +59,11 @@ async function serve() {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const bots = [...this.state.players.values()].filter((p: any) => p.isBot && p.team === team) as any[];
       const chosen = (team ? options.dusk : options.dawn)?.split(",") ?? [options.class ?? "lame", "pretre", "arcaniste"];
-      chosen.forEach((id, i) => bots[i] && (bots[i].classId = id));
+      chosen.forEach((id, i) => {
+        if (!bots[i]) return;
+        bots[i].classId = id;
+        this.giveBotBar(bots[i]);
+      });
     }
   };
   room.closeGates = function () {

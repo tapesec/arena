@@ -35,7 +35,8 @@ chiffres sont provisoires ; ce qui est marqué « proposé » n'a pas été tran
      Décidé par lui le 2026-12-30 : on laisse le Contre-jour (66 %) et l'Ombrelle lancée (67 %) tels quels, et ses deux coups presque ensemble contre un mur.
      Pas vus à l'écran : la visée de l'ombrelle (souris et pouce), le Contre-jour sur une cible qui court, l'Aurore à 3 Éclats. Taillade et sons de l'Aurore : jamais écoutés à part. **À publier avant la mise en ligne** (`npm run deploy-assets`, avec les autres assets en attente) : les sons réglés récents (dont `Arcane_Bright_Light_02`, l'Aurore) et ceux de l'ombrelle et des idoles qui se plantent, sinon muets en ligne, sans erreur.
    - Mesurer avec 400 matchs par barre (`BARS='{"lame-0":[…]}' npx tsx scripts/balance-skirmish-teams.mts <Aube> <Crépuscule> 200`, deux moitiés en même temps, six processus au plus) : à 60 matchs, la même barre donne 46 ou 54 %.
-   - **PROCHAINE ÉTAPE (proposée, à confirmer avec lui)** : les barres préparées des bots, pour qu'on croise les 20 nouvelles compétences (toutes codées) en jouant ; puis le reste de « Ensuite », plus bas.
+   - **Barres préparées des bots : FAITES le 2026-12-30, à essayer par le concepteur** : une barre tirée par classe et par camp à chaque match, parmi quatre. Liste, mesures et barres écartées : `gdd-3v3.md`, section 2. Changer une barre : `PREPARED_BARS` (`shared/src/skirmish.ts`).
+     Pas encore vu à l'écran. À voir avec lui : les bots se servent peu de l'Appel de la foi et de l'Ombrelle plantée. Prochaine étape : le reste de « Ensuite », plus bas.
    - Faire écouter un son au concepteur : mélange `ffmpeg` des fichiers de `public/dev-sounds` avec les vitesses et volumes du réglage, joué par `afplay`, chaque variante annoncée par `say` ; il choisit, puis on règle `animationTuning.json`.
      Ne pas lancer `build-sounds.mjs --tuned` en même temps que les tests du client (faux échec). Films (`film-ability.mts`) : deux à la fois au plus.
    - **Rien n'est poussé** : commits locaux sur `ability-choice` ; ni push, ni PR, ni publication d'assets sans son accord.
@@ -44,7 +45,7 @@ chiffres sont provisoires ; ce qui est marqué « proposé » n'a pas été tran
      Ces fichiers et leurs sources (`assets-source/`) sont hors git, sur ce Mac seulement ; `npm run assets:push` n'a pas été lancé.
    - Sons : `build-sounds.mjs --only=<groupe>` fabrique un groupe seul, `--tuned` les sons des compétences. Un son qui n'est ni dans un groupe ni réglé s'ajoute à `soundCatalog.json`, avec sa copie dans `public/dev-sounds` pour le jeu en développement.
    - Reste ouvert : vrai téléphone jamais essayé ; la page de réglage des animations ne montre pas le swing.
-   - **Ensuite** : barres préparées des bots ; décider si les deux traits de l'Arcaniste ensemble sont trop forts (69 % entre bots) ;
+   - **Ensuite** : décider si les deux traits de l'Arcaniste ensemble sont trop forts (69 % entre bots) ;
      icônes peintes et effets définitifs des 20 (repli actuel : dessin teinté) ; équilibrage, trio de stuns du Gardien en premier.
    - Maquette : `~/devProject/tripo-out/interface-3v3/choix-competences-2026-12-29/`.
 3. **Tireur** : Mirage (Aube) et Nightrunner (Crépuscule).
@@ -86,7 +87,7 @@ Quand un retour est en ligne dans le jeu : `retours.py done "<titre>" "<réponse
 - **Assets** : CDN de production à jour (2026-12-29, 508 fichiers) ; bucket de développement à jour (2026-12-29).
 - Serveurs de dev : `npm run dev:server` (2567) et `npm run dev:client` (5173). Labo des sorts :
   `http://localhost:5173/animation-lab.html`.
-- Tests : serveur 335, client 174, shared 33 (`npm test -w packages/<paquet>`).
+- Tests : serveur 412, client 178, shared 35 (`npm test -w packages/<paquet>`).
 - Calibrage des bots du 3v3 : `npx tsx scripts/calibrate-skirmish-bots.mts <niveau> [matchs] [niveau adverse]`
   (20 matchs au moins par mesure, sinon c'est surtout du hasard). Équilibre entre deux compositions :
   `npx tsx scripts/balance-skirmish-teams.mts <aube> <crépuscule> [matchs] [chiffres à essayer]`. Filmer une compétence dans un vrai

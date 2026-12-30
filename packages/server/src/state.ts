@@ -87,7 +87,7 @@ export const PlayerState = schema(
     // 3v3 lobby: ready to start (the match starts when every player there is).
     ready: t.boolean().default(false),
     classId: t.string().default(""),
-    // 3v3: the bar this player composed (see shared, writeBar; "": the starter one). In the lobby, only its team sees it.
+    // 3v3: the bar this player composed (see shared, writeBar; "": the starter one), or the one drawn for a bot. In the lobby, only its team sees it.
     bar: t.string().default(""),
     // A summoned unit (classId a SummonId, the Arcanist's fire elementals): who summoned it.
     owner: t.string().default(""),

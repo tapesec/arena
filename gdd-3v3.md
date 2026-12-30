@@ -548,8 +548,23 @@ l'équilibrage et les recharges. Tous les ralentissements sont de 40 %.
 - Les coéquipiers voient les compétences choisies sous le nom du personnage ; l'adversaire ne voit rien au salon (décidé).
 - **Barres bancales** (décidé : prévenir, sans interdire) : le catalogue du salon dit quelles compétences ne partiraient jamais, faute de saignement (Morsure, Traque, Appel du sang) ou
   d'Éclat (Coup de soleil, Aurore, sans Estoc, ni Ombrelle, ni Ombrelle lancée) sur la barre (`idleAbilities`).
-- **Bots** : ils jouent encore les barres de départ (barres préparées à faire), mais savent se servir des compétences ajoutées quand ils reprennent la barre d'un joueur parti ;
-  désarmés, ceux de mêlée vont ramasser leurs armes.
+- **Bots** : ils savent se servir de toutes les compétences du catalogue, y compris quand ils reprennent la barre d'un joueur parti ; désarmés, ceux de mêlée vont ramasser leurs armes.
+- **Barres préparées des bots** (construit le 2026-12-30, choix provisoires, à essayer par le concepteur) : à chaque match, une barre tirée au sort par classe et par camp, la barre de départ ou
+  l'une des trois préparées (`botBars`, `drawBotBars`, `shared/src/skirmish.ts`). Même chance pour chacune, alliés comme adversaires, à tous les niveaux ; elle ne change pas pendant le match.
+  Part des manches gagnées entre bots, à l'Aube puis au Crépuscule (environ 750 à 1 700 manches par essai) :
+
+| Personnage | Barre de départ | Barres préparées |
+|---|---|---|
+| Gardien | 54, 47 % | Coup puissant, Charge, Coup de bouclier, Faille : 52, 45 %. Coup puissant, Charge, Coup de bouclier, Coup de bélier : 58, 50 %. Charge, Riposte, Idole, Garde : 65, 43 % |
+| Prêtre | 54, 47 % | Soin, Châtiment, Renouveau, Appel de la foi : 65, 48 %. Soin, Colonne de lumière, Bouclier divin, Pas de lumière : 63, 53 %. Soin, Châtiment, Appel de la foi, Bouclier divin : 58, 49 % |
+| Arcaniste | 54, 47 % | Boule de feu, Mur de glace, Nova de givre, Métamorphose : 60, 58 %. Boule de feu, Trait de givre, Mur de glace, Reflet : 47, 44 %. Boule de feu, Mur de glace, Élémentaires, Bulle : 57, 44 % |
+| Lame de l'Aube | 49 % | Estoc, Ombrelle, Coup de soleil, Ombrelle plantée : 55 %. Estoc, Ombrelle lancée, Coup de soleil, Envol : 50 %. Estoc, Contre-jour, Coup de soleil, Aurore : 53 % |
+| Lame du Crépuscule | 51 % | Entaille, Morsure, Nuée, Traque : 53 %. Entaille, Morsure, Nuée, Pacte de sang : 54 %. Entaille, Plaie ouverte, Nuée, Appel du sang : 47 % |
+
+  En vrais matchs de bots (360 matchs, environ 1 340 manches), l'équilibre des camps ne bouge pas : le Crépuscule gagne 46 % des manches avec les barres tirées, 46 % avec celles de départ, et une manche dure autant (30 à 31 s).
+  Écartées, trop fortes : Boule de feu, Élémentaires, Reflet, Métamorphose (81 % au Crépuscule) ; Soin, Châtiment, Renouveau, Bouclier divin (73 % à l'Aube) ; Coup puissant, Charge, Riposte, Idole (72 % à l'Aube) ;
+  Coup puissant, Charge, Faille, Idole (71 % à l'Aube). Trop faibles : Coup puissant, Charge, Riposte, Garde (29 %) ; Entaille, Nuée, Traque, Pacte de sang (33 %).
+  Rares chez les bots même quand elles sont sur la barre : Appel de la foi (0,2 par manche) et Ombrelle plantée (0,4).
 - **Mesuré entre bots le 2026-12-29** (Gardien, Prêtre, Arcaniste des deux côtés ; un seul personnage du Crépuscule change de barre ; environ 400 à 550 manches chacune ; barre de départ :
   47 %). Victoires du Crépuscule : Gardien à trois stuns 38 % (44 % avec le bélier à 13 m, 450 manches, contre 35 % à 8 m le même jour), avec Riposte à la place du Coup puissant 35 % ; Prêtre Soin, Châtiment, Renouveau, Bouclier 57 %, sans Soin ni Châtiment 48 % (61 % sur 150 manches après
   retouche de ses bots, à remesurer) ;
