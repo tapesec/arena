@@ -19,7 +19,7 @@ const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
 
 const BODIES = [[builder, "jabal", "Aube_Batisseur"], [ringer, "sonneuse", "Ombre_Necromancien"], [ringer, "golem", "Ombre_Golem"], [ringer, "retiaire", "Ombre_Retiaire"], [ringer, "mirmillon", "Ombre_Mirmillon"]];
 // (Painted a second time, for those who were.)
-const finished = (folder, name) => ["peint-2", "peint"].map((step) => path.join(folder, "corps", `${name}-${step}.glb`)).find((file) => existsSync(file)) ?? path.join(folder, "corps", `${name}-peint.glb`);
+const finished = (folder, name) => ["peint-3", "peint-2", "peint"].map((step) => path.join(folder, "corps", `${name}-${step}.glb`)).find((file) => existsSync(file)) ?? path.join(folder, "corps", `${name}-peint.glb`);
 for (const [folder, from, to] of BODIES) copyFileSync(finished(folder, from), path.join(TARGET, "custom", `${to}.glb`));
 for (const [folder, name] of [[builder, "Pioche"], [ringer, "Grimoire"], [ringer, "Baguette_Os"], [ringer, "Trident"], [ringer, "Scutum"]]) copyFileSync(path.join(folder, "objets", `${name}.glb`), path.join(WEAPONS, `${name}.glb`));
 copyFileSync(path.join(builder, "objets", "Pilier.glb"), path.join(SUMMONS, "pillar.glb"));

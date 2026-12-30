@@ -19,7 +19,7 @@ const objects = (name) => path.join(source, "objets", `${name}.glb`);
 
 const BODIES = { mirage: "Aube_Tireur", nightrunner: "Ombre_Tireur" };
 // (Painted a second time, for those who were.)
-const finished = (folder, name) => ["peint-2", "peint"].map((step) => path.join(folder, "corps", `${name}-${step}.glb`)).find((file) => existsSync(file)) ?? path.join(folder, "corps", `${name}-peint.glb`);
+const finished = (folder, name) => ["peint-3", "peint-2", "peint"].map((step) => path.join(folder, "corps", `${name}-${step}.glb`)).find((file) => existsSync(file)) ?? path.join(folder, "corps", `${name}-peint.glb`);
 for (const [from, to] of Object.entries(BODIES)) copyFileSync(finished(source, from), path.join(TARGET, "custom", `${to}.glb`));
 for (const name of ["Fronde_Verre", "Tromblon_Lune", "Arbalete_Lune", "Grappin_Lune", "Voile_Miroir"]) copyFileSync(objects(name), path.join(WEAPONS, `${name}.glb`));
 // (The mirror stood on the ground is a unit of its own, see mirrorModel.ts.)

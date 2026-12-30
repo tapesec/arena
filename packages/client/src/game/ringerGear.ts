@@ -154,16 +154,26 @@ export function mountLitEyes(scene: Scene, def: { at: [number, number, number][]
   const holder = new TransformNode("lit-eyes", scene);
   holder.parent = head;
   const glows = def.at.map((at) => mountItemGlow(scene, { at, radius: 0.003, size: 0.34, depth: 0.09, color }, holder));
-  const shine = (casting: boolean) => glows.forEach((glow) => {
-    glow.strength(casting ? 2 : 1.6);
-    glow.tint(color, casting ? 0.7 : 0);
+  let casting = false;
+  // Seen face to face (the lobby, the portraits), where nothing hides them, the halos would burn her forehead: weaker the lower
+  // the camera looks from (sine of its height: 0.3 and below, 0.6 and above, the arena's).
+  const observer = scene.onBeforeRenderObservable.add(() => {
+    const camera = scene.activeCamera;
+    if (!camera) return;
+    const [eye, from] = [holder.getAbsolutePosition(), camera.globalPosition];
+    const height = (from.y - eye.y) / (Vector3.Distance(from, eye) || 1);
+    const above = Math.min(1, Math.max(0, (height - 0.3) / 0.3));
+    for (const glow of glows) glow.strength((casting ? 2 : 1.6) * (0.22 + 0.78 * above));
   });
-  shine(false);
   return {
     setNight: (night) => glows.forEach((glow) => glow.setNight!(night)),
     setLit: (lit) => glows.forEach((glow) => glow.setLit(lit)),
-    setCasting: shine,
+    setCasting: (value) => {
+      casting = value;
+      glows.forEach((glow) => glow.tint(color, value ? 0.7 : 0));
+    },
     dispose: () => {
+      observer.remove();
       glows.forEach((glow) => glow.dispose());
       holder.dispose();
     },
