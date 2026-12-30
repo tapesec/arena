@@ -91,6 +91,11 @@ const MARKSMAN_HIT: Cue[][] = [[{ sound: "bille", volume: 0.85 }], [{ sound: "ca
 const VOLLEY_HIT: Cue[] = [{ sound: "bille", volume: 0.7, rate: 1.05 }];
 const BOLT_HIT: Cue[] = [{ sound: "spellFantasy1", volume: 0.45, rate: 1.5 }];
 
+// Between the sounds of two mirrors that burst together (s).
+const BURST_APART = 0.08;
+
+const isMirror = (player: PlayerVisual) => (player.state.classId as string) === "mirror";
+
 export class GameAudio {
   private tracked = new Map<string, Tracked>();
   private heartbeatTimer = 0;
@@ -116,7 +121,15 @@ export class GameAudio {
     if (abilityId === "idol" && caster) this.playCues([IDOL_LAUGHS[caster.state.team] ?? IDOL_LAUGHS[0]], caster.root.position);
     const sounds = ABILITY_SOUNDS[abilityId];
     if (!sounds) return;
-    if (sounds.cast && caster && !tunedSounds(abilityId, "caster")) this.playCues(sounds.cast, caster.root.position);
+    let delay = 0;
+    if (abilityId === "mirrorBurst" && caster) {
+      this.burst.add(caster.sessionId);
+      // (Two mirrors at once: a moment apart, or the second one would not be heard.)
+      const now = performance.now();
+      if (now - this.lastBurst < BURST_APART * 1000) delay = BURST_APART;
+      this.lastBurst = now;
+    }
+    if (sounds.cast && caster && !tunedSounds(abilityId, "caster")) this.playCues(sounds.cast, caster.root.position, delay);
     // Une résurrection de zone (Intervention divine) résonne sur chaque allié relevé (voir onCombat), pas sur son
     // lanceur.
     const ability = getAbility(abilityId);
@@ -148,12 +161,14 @@ export class GameAudio {
     switch (event.kind) {
       case "damage": {
         // (What the umbrellas send back lands like a bolt.)
-// (The Marksman's own are heard even when they kill; the beads of the Mirage's mirrors are glass too.)
+        // (The Marksman's own are heard even when they kill; the beads of the Mirage's mirrors are glass too.)
         const shot = event.abilityId === "glassBead" ? VOLLEY_HIT : bolt && source?.state.classId === "tireur" ? MARKSMAN_HIT[source.state.team] : undefined;
         if (shot) this.playCues(shot, position);
         else if ((bolt || event.abilityId === "parasol") && !event.killed) this.playCues(BOLT_HIT, position);
         // A killing melee blow has its own sound, in place of the usual hit (a tuned impact track included, silenced by
         // TargetVisuals).
+        // (Glass is not flesh: a mirror is only heard as it breaks, see mirror.)
+        if (melee && isMirror(target)) break;
         if (melee && event.killed) this.playCues([{ track: this.pick("meleeKill") }], position, HIT_DELAY);
         else if (melee && (event.abilityId === "auto" || !hasSoundTrack(event.abilityId, "impact"))) {
           const heavy = event.crit || event.abilityId === "backstab";
@@ -242,6 +257,7 @@ export class GameAudio {
       // (The summoned elementals fly: no steps.)
       if (!player.state.owner) this.footsteps(player, player === self, dt);
       this.croak(player);
+      if (isMirror(player)) this.mirror(player);
     }
 
     // Battement de cœur quand la vie est basse.
@@ -257,6 +273,16 @@ export class GameAudio {
 
   // Sol sous les pieds (peinture de la carte, voir MapStage.groundKind), donné par le jeu une fois la carte chargée.
   groundAt: (x: number, z: number) => "stone" | "dirt" | "grass" = () => "grass";
+
+  // One of the Mirage's mirrors breaks: struck, one too many, its time up, or fallen with her.
+  private mirror(unit: PlayerVisual) {
+    if (unit.isAlive) this.mirrors.add(unit.sessionId);
+    else if (this.mirrors.delete(unit.sessionId) && !this.burst.delete(unit.sessionId)) this.playCues([{ sound: "miroirCasse", volume: 0.8 }], unit.root.position);
+  }
+  // Those that stand, and those that burst (told a moment before they fall): these have a louder sound of their own.
+  private mirrors = new Set<string>();
+  private burst = new Set<string>();
+  private lastBurst = -Infinity;
 
   // Changed into a toad or a ball of shadow: heard each time it swells (see ToadModel).
   private croak(player: PlayerVisual) {

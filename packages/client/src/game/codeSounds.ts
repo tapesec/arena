@@ -39,12 +39,12 @@ export const ABILITY_SOUNDS: Record<string, { cast?: Cue[]; impact?: Cue[] }> = 
   // Pas encore de son choisi dans le tableur : un son de sort générique, plus grave.
   arcanePower: { cast: [{ sound: "spellGeneric", rate: 0.7 }, { sound: "spellFantasy3", volume: 0.7 }] },
   bubble: { cast: [{ sound: "spellFantasy1", rate: 1.3 }] },
-  // The Mirage: her sling is hers (ElevenLabs, 2026-12-30), the others to be replaced by sounds of her own.
+  // The Mirage's own (ElevenLabs, 2026-12-30). (A mirror that breaks is heard in GameAudio.)
   glassBead: { cast: [0, 1, 2].map((i) => ({ sound: "fronde", rate: 1 + 0.07 * i, volume: i ? 0.9 : 1.2, delay: 0.36 + 0.1 * i })) },
-  standingMirror: { cast: [{ sound: "spellIceSnap", rate: 1.3, volume: 0.6 }] },
-  passage: { cast: [{ sound: "spellFantasy1", rate: 1.4 }] },
-  highNoon: { cast: [{ sound: "spellFantasy3", rate: 1.1 }] },
-  mirrorBurst: { cast: [{ sound: "ICEBrk_Skill_Freeze_Whoosh_Break_Impact_Layered_Movement_Shatter_03", rate: 1.2 }] },
+  standingMirror: { cast: [{ sound: "miroirPose", volume: 0.8 }] },
+  passage: { cast: [{ sound: "passage", volume: 0.8 }] },
+  highNoon: { cast: [{ sound: "pleinMidi", volume: 0.65 }] },
+  mirrorBurst: { cast: [{ sound: "miroirEclate" }, { sound: "miroirCasse", delay: 0.03, volume: 0.8 }] },
   // The Nightrunner's own (ElevenLabs, 2026-12-30), on the moments of marksmanFx.ts: the blast, the hook that bites.
   buckshot: { cast: [{ sound: "tromblon", delay: 0.07, volume: 1.25 }] },
   contract: { cast: [{ sound: "arbalete", delay: 0.08 }], impact: [{ sound: "carreau", delay: 0.22, volume: 0.9 }, { sound: "spellFantasy2", rate: 0.8 }] },

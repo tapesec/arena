@@ -817,10 +817,45 @@
       ]
     },
     "bille": {
-      "label": "Bille de verre de la Mirage qui éclate sur sa cible (ElevenLabs)",
+      "label": "Bille de verre de la Mirage qui frappe sa cible (ElevenLabs)",
       "category": "Compétences",
       "files": [
         "ElevenLabs/bille_*.wav"
+      ]
+    },
+    "miroirPose": {
+      "label": "Miroir de la Mirage planté au sol (ElevenLabs)",
+      "category": "Compétences",
+      "files": [
+        "ElevenLabs/miroir_pose_*.wav"
+      ]
+    },
+    "miroirCasse": {
+      "label": "Miroir de la Mirage qui se brise (ElevenLabs)",
+      "category": "Compétences",
+      "files": [
+        "ElevenLabs/miroir_casse_*.wav"
+      ]
+    },
+    "miroirEclate": {
+      "label": "Plein midi : un miroir éclate (ElevenLabs)",
+      "category": "Compétences",
+      "files": [
+        "ElevenLabs/miroir_eclate_*.wav"
+      ]
+    },
+    "passage": {
+      "label": "Passage : la Mirage et son miroir échangent leurs places (ElevenLabs)",
+      "category": "Compétences",
+      "files": [
+        "ElevenLabs/passage_*.wav"
+      ]
+    },
+    "pleinMidi": {
+      "label": "Plein midi : l'appel du soleil (ElevenLabs)",
+      "category": "Compétences",
+      "files": [
+        "ElevenLabs/plein_midi_*.wav"
       ]
     }
   }
