@@ -26,10 +26,12 @@ export const KILL_LINES: Readonly<Record<string, readonly [string, string]>> = {
   Cirra: ["K-blows-X-away", "K-takes-X-by-storm"],
   Kasa: ["K-cuts-X-down-to-size", "K-slices-right-through-X"],
   Ambrose: ["K-lays-X-to-rest", "K-sends-X-to-a-better-place"],
+  Zahra: ["K-shatters-X", "K-makes-X-vanish"],
   Gloam: ["K-buries-X", "K-swallows-X-whole"],
   Vesper: ["K-turns-out-the-lights-on-X", "K-says-goodnight-to-X"],
   Rue: ["K-makes-X-regret-it", "X-will-rue-this-day"],
   Lull: ["K-puts-X-to-sleep-for-good", "K-sings-X-a-last-lullaby"],
+  Knave: ["K-collects-the-bounty-on-X", "K-blasts-X-into-the-night"],
 };
 
 // The big moments, said in the place of the line of the kill.

@@ -67,7 +67,7 @@ chiffres sont provisoires ; ce qui est marqué « proposé » n'a pas été tran
    Équilibrage entre bots (48 matchs au plus par duel, petit échantillon) : à la place du Gardien, 35 à 40 % de victoires ; à la place de la Lame, 55 à 77 %. Rien réglé : attendre les parties du concepteur.
    Relu le 2026-12-30 et corrigé (bots devant la fumée, Plein midi à travers un mur, ciblage automatique dans la fumée).
    Une relecture tardive de la Lame de l'Aube signale deux défauts d'affichage rares, lus dans le code et jamais reproduits : par à-coup du réseau, un trait arrêté par l'Ombrelle plantée semble toucher ; ouvrir l'Ombrelle pendant que l'autre vole fait disparaître un instant celle de devant. Ses autres points étaient déjà corrigés.
-   **Reste** : répliques des annonceurs avec Zahra et Knave (44 répliques, deux voix ; textes à faire valider avant d'enregistrer ; `commentary.test.ts` échoue d'ici là, les répliques manquantes sont muettes en jeu) ; sons propres aux quatre compétences de la Mirage (pour l'instant des sons du jeu,
+   **Répliques des annonceurs faites le 2026-12-30** : 88 fichiers (44 par voix), à écouter par le concepteur (`~/devProject/tripo-out/tireur/voix-2026-12-30/ecoute-cora.mp3` et `ecoute-tyler.mp3`), pas publiés ; prises, découpe et traitement : `cut.py` au même endroit. **Reste** : sons propres aux quatre compétences de la Mirage (pour l'instant des sons du jeu,
    `codeSounds.ts`) ; grappin de lune (`Grappin_Lune`) à la place du crochet de fer du Gardien ; publication (`deploy-assets`, `assets:push`). Points de règle proposés à confirmer : `gdd-3v3.md`, « Précisions tranchées ».
    **Retours du concepteur en jouant (2026-12-30), faits** : lancer de fronde ample d'après sa vidéo d'un frondeur des Baléares (`slingThrow.ts`, posé phase par phase, à la place d'un clip) ; chaque miroir posé retire une voile du dos de Zahra, qui se redéploie quand il disparaît (`SailsOut`) ;
    arbalète de Knave à la ceinture, en main le temps du tir (`Holster` dans `marksmanGear.ts`, `quickDraw`) ; ses sons (arbalète, tromblon, grappin, fumigène) et son icône d'attaque de base (`crossbowAttack`).
@@ -90,7 +90,7 @@ idée gardée pour une future classe de soutien.
 
 - **Enregistrer d'autres phrases** : ElevenLabs, modèle `eleven_v4`, voix Cora `u2wkVgwUc370otuP3Znh` et Tyler `GyIXYY876myKNtA1j8NI`, flow `J3qZ73R7VEAILX5ETtwm`. Même
   traitement pour les deux : gain à -16 dB, graves +3 dB à 180 Hz, `aecho=0.9:0.5:70|150|260:0.22|0.14|0.08`, +7 dB, limiteur 0,89. Tyler n'imite ni une personne réelle ni sa phrase
-  déposée. Un nouveau personnage a besoin d'un nom (`characters.ts`) et de ses phrases (`announcerLines.ts`). Sources : `assets-source/voices/`, converties par `scripts/build-voices.mjs`.
+  déposée. Une prise par groupe de phrases séparées par `[long pause]` (consignes de ton dans le flow), découpée par `tripo-out/tireur/voix-2026-12-30/cut.py`, environ 0,5 crédit par caractère. Un nouveau personnage a besoin d'un nom (`characters.ts`) et de ses phrases (`announcerLines.ts`). Sources : `assets-source/voices/`, converties par `scripts/build-voices.mjs`.
 - **Musiques** : `node scripts/build-sounds.mjs --music`, sources dans `assets-source/music` ; reprise de la boucle : `loopStart` dans `public/music/index.json`. Le film d'accueil
   est calé sur le début exact de celle de l'accueil.
 - **Bande-annonce et film d'accueil** : `~/devProject/tripo-out/accueil-intro` (`bande-annonce-finale.mp4`, sources dans `sources/bande-annonce/`), page `HomeFilm.tsx`. Une mesure = 2,5 s.
