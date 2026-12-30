@@ -33,23 +33,21 @@ chiffres sont provisoires ; ce qui est marqué « proposé » n'a pas été tran
      Retours du concepteur appliqués le même jour : ombrelle lancée en scie sans manche, 100 dégâts, sillage et taillade ; ombrelle plantée au milieu de sa zone, 1,2 m devant elle, craquelures (`groundCracks.ts`, aussi sous les idoles) ;
      Aurore en trois temps (soleil couchant sans rayons, éclats qui virent au vert, soin vert) ; bruits de plantage choisis à l'écoute (ombrelle : tambour ; idoles : pierre). Aurore et nouveaux sons validés en jeu par lui.
      Décidé par lui le 2026-12-30 : on laisse le Contre-jour (66 %) et l'Ombrelle lancée (67 %) tels quels, et ses deux coups presque ensemble contre un mur.
-     Pas vus à l'écran : la visée de l'ombrelle (souris et pouce), le Contre-jour sur une cible qui court, l'Aurore à 3 Éclats. Taillade et sons de l'Aurore : jamais écoutés à part. **À publier avant la mise en ligne** (`npm run deploy-assets`, avec les autres assets en attente) : les sons réglés récents (dont `Arcane_Bright_Light_02`, l'Aurore) et ceux de l'ombrelle et des idoles qui se plantent, sinon muets en ligne, sans erreur.
+     Pas vus à l'écran : la visée de l'ombrelle (souris et pouce), le Contre-jour sur une cible qui court, l'Aurore à 3 Éclats. Taillade et sons de l'Aurore : jamais écoutés à part.
    - Mesurer avec 400 matchs par barre (`BARS='{"lame-0":[…]}' npx tsx scripts/balance-skirmish-teams.mts <Aube> <Crépuscule> 200`, deux moitiés en même temps, six processus au plus) : à 60 matchs, la même barre donne 46 ou 54 %.
    - **Barres préparées des bots : FAITES le 2026-12-30, à essayer par le concepteur** : une barre tirée par classe et par camp à chaque match, parmi quatre. Liste, mesures et barres écartées : `gdd-3v3.md`, section 2. Changer une barre : `PREPARED_BARS` (`shared/src/skirmish.ts`).
      Pas encore vu à l'écran. À voir avec lui : les bots se servent peu de l'Appel de la foi et de l'Ombrelle plantée. Prochaine étape : le reste de « Ensuite », plus bas.
    - Faire écouter un son au concepteur : mélange `ffmpeg` des fichiers de `public/dev-sounds` avec les vitesses et volumes du réglage, joué par `afplay`, chaque variante annoncée par `say` ; il choisit, puis on règle `animationTuning.json`.
      Ne pas lancer `build-sounds.mjs --tuned` en même temps que les tests du client (faux échec). Films (`film-ability.mts`) : deux à la fois au plus.
-   - **Rien n'est poussé** : commits locaux sur `ability-choice` ; ni push, ni PR, ni publication d'assets sans son accord.
-   - **À publier à la mise en ligne** (`npm run deploy-assets`, puis commiter `assets-manifest.json`) : `models/summons/` (`idol-dawn.glb`, `idol-dusk.glb`, `toad.glb`, `shadow-ball.glb`) ; sons `faille_dechirure`, `belier_frappe`,
-     `Raise_Stone_Pillar_Short`, groupes `ricanementAube`, `ricanementCrepuscule`, `coassement` et `ronchonnement`. D'ici là, le test « Manifeste des assets » échoue exprès (il ne vérifie pas les sons : un son oublié est muet, sans erreur).
-     Ces fichiers et leurs sources (`assets-source/`) sont hors git, sur ce Mac seulement ; `npm run assets:push` n'a pas été lancé.
+   - **Branche poussée, PR ouverte, à NE PAS fusionner maintenant** (concepteur, 2026-12-30) : la fusion met en ligne ; il veut d'abord les trois nouveaux personnages (Tireur, Bâtisseur, Nécromancien) et d'autres améliorations.
+   - **Assets publiés le 2026-12-30** (CDN de production, 541 fichiers, manifeste commité) et sauvegardés avec leurs sources dans le bucket de développement (`assets:push`). À refaire après tout nouveau modèle, son ou icône.
    - Sons : `build-sounds.mjs --only=<groupe>` fabrique un groupe seul, `--tuned` les sons des compétences. Un son qui n'est ni dans un groupe ni réglé s'ajoute à `soundCatalog.json`, avec sa copie dans `public/dev-sounds` pour le jeu en développement.
    - Reste ouvert : vrai téléphone jamais essayé ; la page de réglage des animations ne montre pas le swing.
    - **Icônes peintes des 20 : TERMINÉES, validées par le concepteur le 2026-12-30** (avec une nouvelle Charge, le taureau). Recette et prompt : `illustrations.md`, « Icônes des compétences ». Sources :
-     `~/devProject/tripo-out/interface-3v3/icones-2026-12-30/`. **À publier à la mise en ligne** avec les autres assets : les 20 nouveaux fichiers `pictures/abilities/` (sinon icônes vides en ligne) et `charge.webp`, qui a changé.
+     `~/devProject/tripo-out/interface-3v3/icones-2026-12-30/`.
    - Décidé par le concepteur le 2026-12-30 : les deux traits de l'Arcaniste ensemble ne sont pas trop forts, on n'y touche pas.
-   - Effets : 18 des 20 ont le leur. La Riposte (coup de mêlée commun, armes éjectées) et le Renouveau (traînée verte commune aux soins) n'ont pas d'effet propre : à demander au concepteur s'il en veut un.
-   - **Ensuite** : équilibrage, trio de stuns du Gardien en premier.
+   - Effets : 18 des 20 ont le leur. La Riposte (coup de mêlée commun, armes éjectées) et le Renouveau (traînée verte commune aux soins) n'ont pas d'effet propre : pas la peine pour le moment (concepteur, 2026-12-30).
+   - **Ensuite** : équilibrage (trio de stuns du Gardien en premier), seulement quand le concepteur aura joué des parties avec des humains (décidé le 2026-12-30).
    - Maquette : `~/devProject/tripo-out/interface-3v3/choix-competences-2026-12-29/`.
 3. **Tireur** : Mirage (Aube) et Nightrunner (Crépuscule).
 4. **Bâtisseur** (Aube seulement) et **Nécromancien** (Crépuscule seulement), livrés ensemble.
@@ -87,7 +85,7 @@ Quand un retour est en ligne dans le jeu : `retours.py done "<titre>" "<réponse
 - Branche `class-recipe` (PR ouverte et fusionnée le 2026-12-25, documents et outils seulement) : `recette-classes.md`, `scripts/film-ability.mts`, essais de chiffres dans
   `balance-skirmish-teams.mts`. Les gradins du 3v3 (essai) sont à part, branche `stands-items`.
 - PR #104 (Ombrelle des deux côtés, portraits adverses) et PR #105 (nouvelle image des liens partagés) : fusionnées et en ligne le 2026-12-27.
-- **Assets** : CDN de production à jour (2026-12-29, 508 fichiers) ; bucket de développement à jour (2026-12-29).
+- **Assets** : CDN de production et bucket de développement à jour (2026-12-30, 541 fichiers).
 - Serveurs de dev : `npm run dev:server` (2567) et `npm run dev:client` (5173). Labo des sorts :
   `http://localhost:5173/animation-lab.html`.
 - Tests : serveur 412, client 178, shared 35 (`npm test -w packages/<paquet>`).
