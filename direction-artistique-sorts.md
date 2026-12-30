@@ -452,8 +452,8 @@ tracés `<path>`, sans dégradé ni rotation.
   bouffées quand elle se pose ; au retour, un ruban de lumière relie les deux endroits, bouffées au départ et à l'arrivée.
 - **Crapaud** (`toadModel.ts`) : construit en code, trapu, yeux globuleux, lèvre boudeuse ; vert et orange pour un personnage de l'Aube, violet et rose pour le Crépuscule. Il avance par bonds, s'écrase à
   chaque réception, et sa gorge gonfle à l'arrêt. Une bouffée à la transformation et au retour. Pas de modèle Tripo : à proposer si le concepteur le trouve trop simple.
-  Il coasse à la transformation puis toutes les 2 s environ, gorge gonflée en même temps (son `coassement`). **À remplacer** par un modèle Tripo animé en code, et une autre créature quand c'est
-  Vesper qui lance (choix du concepteur attendu, planche `tripo-out/crapaud/1-planche.png`).
+  Il coasse à la transformation puis toutes les 2 s environ, gorge gonflée en même temps (son `coassement`). **À remplacer** par un modèle Tripo animé en code, et par une boule d'ombre
+  furieuse quand c'est Vesper qui lance (choisie le 2026-12-30, image `tripo-out/crapaud/2-paire.png`).
 
 ## Le Trait de givre (2026-12-30, `fireballFx.ts` et `iceShards.ts`)
 

@@ -23,8 +23,9 @@ chiffres sont provisoires ; ce qui est marqué « proposé » n'a pas été tran
    - **Arcaniste : CODÉ le 2026-12-30, À ESSAYER par le concepteur** : Reflet (`mirrorImage`), Bulle (`bubble`), Crapaud (`toad`) ; effets dans `arcaneFx.ts` et `toadModel.ts`. Filmé et relu par un agent.
      À lui demander : retour au reflet refusé quand on est enraciné ? Bulle et Crapaud ensemble trop forts (67 à 80 % entre bots, `gdd-3v3.md`) ?
      **Premiers retours, faits le 2026-12-30, à essayer** : Trait de givre redessiné en lance de glace qui éclate (`iceShards.ts`) ; Bulle qui rentre dans l'Arcaniste et revient à chaque coup ; coassement.
-     **En attente de son choix** : la créature de Vesper (planche `tripo-out/crapaud/1-planche.png` : chouette, escargot-lune, champignon, boule d'ombre), puis les deux modèles Tripo, animés en code.
-     La forme dépendra alors du lanceur (Cirra : crapaud ; Vesper : l'autre), pas du camp de la cible.
+     **Créature de Vesper choisie le 2026-12-30 : la boule d'ombre** à grands yeux furieux et bonnet de nuit. Images propres des deux : `tripo-out/crapaud/2-paire.png`. Reste, une fois
+     l'image validée : les deux modèles Tripo (`recette-personnages.md`, 4 bis), leur animation en code (`toadModel.ts`), le cri de la boule d'ombre.
+     La forme dépendra alors du lanceur (Cirra : crapaud ; Vesper : boule d'ombre), pas du camp de la cible.
      Filmer le retour au reflet : `film-ability.mts arcaniste 1 mirrorImage again=1100`.
    - **PROCHAINE ÉTAPE, après son essai : Lame du Crépuscule.** Même marche : règles et tests, bots, effets, film (`scripts/film-ability.mts`), relecture par un agent, commit local, puis
      **essai par le concepteur avant la classe suivante**.
