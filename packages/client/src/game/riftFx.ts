@@ -2,26 +2,31 @@ import { Effect } from "@babylonjs/core/Materials/effect";
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
-import type { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import type { Scene } from "@babylonjs/core/scene";
 import type { BoltFx } from "./boltFx";
 import { SOLID_MARKS, type FxMark, type FxMarks } from "./fxMarks";
-import { buildCrystals, seeded, type IceWallShown } from "./iceWallFx";
+import { seeded, type IceWallShown } from "./iceWallFx";
 import type { SpellLight } from "./spellLights";
 
 // The Guardian's Rift (2026-12-29): the ground split straight ahead of it. A jagged black gash with flat edges, its depth
-// burning in the camp's color, runs away from the weapon; slabs of the broken ground stand up along both lips, one after
-// the other, low enough to see over (the rift does not cut the sight). At its end the lips close and the slabs go down.
+// burning in the camp's color, runs away from the weapon; the floor breaks into plates that tip up along both lips, one after
+// the other, low enough to see over (the rift does not cut the sight), and splinters of rock burst out of it. At its end the
+// lips close and the plates fall back.
 
 const GLOWS = [new Color3(1, 0.62, 0.16), new Color3(0.66, 0.32, 1)];
 const PALETTES = ["flamme", "arcaniste"];
-// Timing (s): the crack runs from end to end over RUN, a slab takes RISE to come out; all closes over the last CLOSE.
+// Timing (s): the crack runs from end to end over RUN, a plate takes RISE to tip up; all closes over the last CLOSE.
 const RUN = 0.28;
-const RISE = 0.5;
+const RISE = 0.34;
 const CLOSE = 0.6;
 // The mark is this wide (m), for lips and hairline cracks beyond what blocks the way.
 const WIDTH = 2.6;
-const SPACING = 0.62;
+// The splinters: how many a meter, how they fall (m/s²) and what a bounce keeps of their speed.
+const SPLINTERS = 10;
+const GRAVITY = 14;
+const BOUNCE = 0.35;
 
 Effect.ShadersStore.riftGashFragmentShader = `
 precision highp float;
@@ -61,28 +66,85 @@ void main() {
 }`;
 SOLID_MARKS.add("riftGash");
 
-// The slabs: the pointed prisms of the Ice Wall and its vertex shader (they come out in the order of their uv.x), in stone.
+// The broken ground, one mesh per rift (buildRubble): plates of the floor tipped up along both lips, and splinters thrown out of
+// the gash, that fall, bounce once and stay there. All of it moves in the shader, from the age of the rift.
+Effect.ShadersStore.riftStoneVertexShader = `
+precision highp float;
+// Around the pivot, which is in the frame of the rift (x across, y up, z along).
+attribute vec3 position;
+attribute vec3 normal;
+attribute vec3 pivot;
+attribute vec3 axis;
+// A splinter's speed at the start (m/s); a plate has none.
+attribute vec3 launch;
+// Its start (s), its angle (a plate's tilt, a splinter's spin in rad/s), its shade.
+attribute vec3 motion;
+uniform mat4 world;
+uniform mat4 viewProjection;
+uniform float age;
+uniform float sink;
+varying vec3 vNormal;
+varying float vInner;
+varying float vShade;
+varying float vHot;
+vec3 turn(vec3 v, vec3 k, float a) {
+  return v * cos(a) + cross(k, v) * sin(a) + k * dot(k, v) * (1.0 - cos(a));
+}
+void main() {
+  float t = age - motion.x;
+  vec3 at = pivot;
+  float angle;
+  float size = step(0.0, t);
+  t = max(t, 0.0);
+  if (launch.y > 0.0) {
+    float air = 2.0 * launch.y / ${GRAVITY.toFixed(1)};
+    float first = min(t, air);
+    float second = clamp(t - air, 0.0, air * ${BOUNCE.toFixed(2)});
+    at.xz += launch.xz * (first + second * ${BOUNCE.toFixed(2)});
+    at.y += launch.y * first - ${(GRAVITY / 2).toFixed(1)} * first * first;
+    at.y += launch.y * ${BOUNCE.toFixed(2)} * second - ${(GRAVITY / 2).toFixed(1)} * second * second;
+    angle = motion.y * (first + second);
+    size *= 1.0 - sink;
+    vHot = 1.0 - smoothstep(0.0, air * 0.8, t);
+  } else {
+    // Thrown up past its place, then settled; it falls back flat, under the floor, at the end.
+    float s = min(t / ${RISE.toFixed(2)}, 1.0) - 1.0;
+    float up = (1.0 + 3.2 * s * s * s + 2.2 * s * s) * (1.0 - sink * sink);
+    angle = motion.y * up;
+    at.y -= 0.12 * (1.0 - clamp(up, 0.0, 1.0));
+    vHot = 0.0;
+  }
+  vec4 p = world * vec4(at + turn(position, axis, angle) * size, 1.0);
+  vec3 n = turn(normal, axis, angle);
+  // How much it looks into the gash.
+  vInner = -sign(pivot.x) * n.x;
+  vNormal = normalize(mat3(world) * n);
+  vShade = motion.z;
+  gl_Position = viewProjection * p;
+}`;
+
 Effect.ShadersStore.riftStoneFragmentShader = `
 precision highp float;
-varying float vFacing;
-varying float vHeight;
-varying float vAlong;
-varying float vPop;
+varying vec3 vNormal;
+varying float vInner;
+varying float vShade;
+varying float vHot;
 uniform vec3 color;
 uniform float day;
 void main() {
-  vec3 tone = vec3(0.27, 0.13, 0.12);
-  if (vFacing > 0.4) tone = vec3(0.44, 0.23, 0.18);
-  if (vFacing > 0.75) tone = vec3(0.62, 0.36, 0.27);
-  tone *= day;
-  // Lit from the gash at its foot.
-  if (vHeight < 0.2) tone = mix(tone, color, 0.35);
-  tone = mix(tone, color, vPop * 0.6);
+  // Flat tones: the face of the floor, its broken edges, what is turned away.
+  vec3 tone = vec3(0.25, 0.12, 0.11);
+  if (vNormal.y > -0.2) tone = vec3(0.5, 0.27, 0.2);
+  if (vNormal.y > 0.55) tone = vec3(0.86, 0.54, 0.39);
+  tone *= vShade * day;
+  // Lit by the fire on the side of the gash.
+  if (vInner > 0.5) tone = mix(tone, color, 0.3);
+  tone = mix(tone, color, vHot * 0.65);
   gl_FragColor = vec4(tone, 1.0);
 }`;
 
 interface Rift {
-  slabs: Mesh;
+  stones: Mesh;
   gash: FxMark;
   from: Vector3;
   to: Vector3;
@@ -107,11 +169,11 @@ export class RiftFx {
     private bolts: BoltFx,
     private marks: FxMarks,
   ) {
-    this.base = new ShaderMaterial("rift-stone", scene, { vertex: "iceWall", fragment: "riftStone" }, {
-      attributes: ["position", "normal", "uv"],
-      uniforms: ["world", "viewProjection", "cameraPosition", "rise", "sink", "color", "day"],
+    this.base = new ShaderMaterial("rift-stone", scene, { vertex: "riftStone", fragment: "riftStone" }, {
+      attributes: ["position", "normal", "pivot", "axis", "launch", "motion"],
+      uniforms: ["world", "viewProjection", "age", "sink", "color", "day"],
     });
-    this.base.backFaceCulling = true;
+    this.base.backFaceCulling = false;
   }
 
   sync(walls: Map<string, IceWallShown> | undefined, heightAt: (x: number, z: number) => number) {
@@ -127,25 +189,15 @@ export class RiftFx {
     const angle = Math.atan2(shown.x2 - shown.x1, shown.z2 - shown.z1);
     const y = heightAt((shown.x1 + shown.x2) / 2, (shown.z1 + shown.z2) / 2);
     const camp = shown.team === 1 ? 1 : 0;
-    const random = seeded(id);
-    const slabs = buildCrystals(this.scene, `rift-${id}`, random, (slab) => {
-      for (const side of [-1, 1]) {
-        for (let along = SPACING * (0.4 + random() * 0.5); along < Math.max(0.6, length - 0.3); along += SPACING * (0.7 + random() * 0.8)) {
-          const ends = Math.min(1, Math.min(along, length - along) / 1.5);
-          const height = (0.4 + random() * 0.55) * (0.5 + 0.5 * ends);
-          // Pushed up and outwards, away from the gash.
-          slab(along, side * (shown.half + 0.1 + random() * 0.14), 0.22 + random() * 0.17, height, side * (0.35 + random() * 0.45), (random() - 0.5) * 0.5, along / length);
-        }
-      }
-    });
+    const stones = buildRubble(this.scene, `rift-${id}`, seeded(id), length, shown.half);
     const stone = this.base.clone(`rift-stone-${id}`) as ShaderMaterial;
     stone.setColor3("color", GLOWS[camp]);
     stone.setFloat("day", 1);
-    stone.setFloat("rise", 0);
+    stone.setFloat("age", 0);
     stone.setFloat("sink", 0);
-    slabs.material = stone;
-    slabs.position.set(shown.x1, y, shown.z1);
-    slabs.rotation.y = angle;
+    stones.material = stone;
+    stones.position.set(shown.x1, y, shown.z1);
+    stones.rotation.y = angle;
     const gash = this.marks.take("riftGash", GLOWS[camp]);
     gash.mesh.position.set((shown.x1 + shown.x2) / 2, y + 0.04, (shown.z1 + shown.z2) / 2);
     // (Its uv.x runs along the line, from the Guardian.)
@@ -154,7 +206,7 @@ export class RiftFx {
     gash.material.setFloat("reach", length);
     const from = new Vector3(shown.x1, y, shown.z1);
     const to = new Vector3(shown.x2, y, shown.z2);
-    this.rifts.set(id, { slabs, gash, from, to, length, camp, age: 0, duration: shown.duration, leftAt: -1, ended: false });
+    this.rifts.set(id, { stones, gash, from, to, length, camp, age: 0, duration: shown.duration, leftAt: -1, ended: false });
     this.bolts.burst(PALETTES[camp], from.add(new Vector3(0, 0.25, 0)), Vector3.Up(), 0.8);
   }
 
@@ -164,8 +216,8 @@ export class RiftFx {
     for (const [id, rift] of this.rifts) {
       rift.age += dt;
       const close = Math.min(1, Math.max(0, (rift.age - this.closesAt(rift)) / CLOSE));
-      const stone = rift.slabs.material as ShaderMaterial;
-      stone.setFloat("rise", Math.min(2, rift.age / (RUN + RISE)));
+      const stone = rift.stones.material as ShaderMaterial;
+      stone.setFloat("age", rift.age);
       stone.setFloat("sink", close);
       stone.setFloat("day", 1 - 0.45 * night);
       rift.gash.material.setFloat("progress", Math.min(1, rift.age / RUN));
@@ -199,8 +251,8 @@ export class RiftFx {
     if (!rift) return;
     this.rifts.delete(id);
     this.marks.give(rift.gash);
-    rift.slabs.material?.dispose();
-    rift.slabs.dispose();
+    rift.stones.material?.dispose();
+    rift.stones.dispose();
   }
 
   clear() {
@@ -212,4 +264,80 @@ export class RiftFx {
     this.clear();
     this.base.dispose();
   }
+}
+
+// Every player sees the same stones (random: seeded with the rift's id).
+function buildRubble(scene: Scene, name: string, random: () => number, length: number, half: number): Mesh {
+  const positions: number[] = [];
+  const normals: number[] = [];
+  const pivots: number[] = [];
+  const axes: number[] = [];
+  const launches: number[] = [];
+  const motions: number[] = [];
+  const indices: number[] = [];
+  const between = (min: number, max: number) => min + random() * (max - min);
+  // A convex stone, from its faces (points around its pivot).
+  const stone = (faces: Vector3[][], pivot: Vector3, axis: Vector3, launch: Vector3, motion: [number, number, number]) => {
+    const points = faces.flat();
+    const center = points.reduce((sum, p) => sum.addInPlace(p), Vector3.Zero()).scale(1 / points.length);
+    for (const face of faces) {
+      const n = Vector3.Cross(face[1].subtract(face[0]), face[2].subtract(face[0])).normalize();
+      if (Vector3.Dot(n, face[0].subtract(center)) < 0) n.scaleInPlace(-1);
+      for (let i = 1; i < face.length - 1; i++) {
+        for (const p of [face[0], face[i], face[i + 1]]) {
+          indices.push(positions.length / 3);
+          positions.push(p.x, p.y, p.z);
+          normals.push(n.x, n.y, n.z);
+          pivots.push(pivot.x, pivot.y, pivot.z);
+          axes.push(axis.x, axis.y, axis.z);
+          launches.push(launch.x, launch.y, launch.z);
+          motions.push(...motion);
+        }
+      }
+    }
+  };
+  // The plates: hinged on their outer edge, their broken edge up over the gash.
+  for (const side of [-1, 1]) {
+    let along = between(0.1, 0.5);
+    while (along < Math.max(0.55, length - 0.4)) {
+      const ends = Math.min(1, Math.min(along + 0.3, length - along) / 1.6);
+      const long = between(0.35, 1.25) * (0.5 + 0.5 * ends);
+      const wide = between(0.3, 0.72) * (0.5 + 0.5 * ends);
+      const thick = between(0.09, 0.17);
+      const at = (x: number, z: number) => new Vector3(-side * x * wide, 0, z * long);
+      const outline = [at(0, between(0.05, 0.3)), at(between(0, 0.2), between(0.7, 0.95)), at(between(0.55, 0.8), 1), at(1, between(0.55, 0.8)), at(between(0.8, 0.95), between(0.1, 0.35)), at(between(0.35, 0.6), 0)];
+      const under = outline.map((p) => new Vector3(p.x * 0.9, -thick, p.z));
+      const faces = [outline, under, ...outline.map((p, i) => [p, outline[(i + 1) % outline.length], under[(i + 1) % outline.length], under[i]])];
+      const axis = new Vector3(between(-0.25, 0.25), 0, 1).normalize();
+      stone(faces, new Vector3(side * (half + 0.02 + wide), 0.03, along), axis, Vector3.Zero(), [((along + long / 2) / length) * RUN, -side * between(0.22, 0.75), between(0.86, 1.1)]);
+      along += long + (random() < 0.3 ? between(0.25, 0.7) : between(0.02, 0.1));
+    }
+  }
+  // The splinters: a few chunks among small shards.
+  for (let i = 0; i < Math.round(length * SPLINTERS); i++) {
+    const along = between(0.1, length - 0.1);
+    const side = random() < 0.5 ? -1 : 1;
+    const size = random() < 0.25 ? between(0.11, 0.18) : between(0.045, 0.1);
+    const tip = (x: number, y: number, z: number) => new Vector3(x, y, z).scaleInPlace(size * between(0.65, 1.35));
+    const [top, bottom] = [tip(0, 0.8, 0), tip(0, -0.8, 0)];
+    const ring = [tip(1, 0, 0), tip(0, 0, 1), tip(-1, 0, 0), tip(0, 0, -1)];
+    const faces = ring.flatMap((p, k) => [[p, ring[(k + 1) % 4], top], [p, ring[(k + 1) % 4], bottom]]);
+    const axis = new Vector3(between(-1, 1), between(-1, 1), between(-1, 1)).add(new Vector3(0.01, 0, 0)).normalize();
+    // (Heavy ones fly lower.)
+    const launch = new Vector3(side * between(0.9, 2.6), between(2.4, size > 0.105 ? 4 : 6), between(-0.5, 1.4));
+    stone(faces, new Vector3(side * between(0.05, half * 0.8), 0.05, along), axis, launch, [(along / length) * RUN + between(0, 0.1), between(6, 16) * side, between(0.8, 1.15)]);
+  }
+  const mesh = new Mesh(name, scene);
+  const data = new VertexData();
+  data.positions = positions;
+  data.normals = normals;
+  data.indices = indices;
+  data.applyToMesh(mesh);
+  mesh.setVerticesData("pivot", pivots, false, 3);
+  mesh.setVerticesData("axis", axes, false, 3);
+  mesh.setVerticesData("launch", launches, false, 3);
+  mesh.setVerticesData("motion", motions, false, 3);
+  mesh.isPickable = false;
+  mesh.alwaysSelectAsActiveMesh = true;
+  return mesh;
 }

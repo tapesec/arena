@@ -428,7 +428,9 @@ tracés `<path>`, sans dégradé ni rotation.
 
 ## Faille et Idole du Gardien (2026-12-29)
 
-- **Faille** (`riftFx.ts`) : un gouffre presque noir, bords pâles en dents de scie, une mince veine de feu au fond à la couleur du camp, dalles de terre cuite soulevées des deux côtés. Premier
-  essai trop doré : il se lisait comme un éclair. Un trou se dit par le noir, la couleur ne sert que de rappel. Les dalles restent sous la taille : la Faille ne coupe pas la vue.
+- **Faille** (`riftFx.ts`) : un gouffre presque noir, bords pâles en dents de scie, une mince veine de feu au fond à la couleur du camp, plaques du sol cassé qui basculent le long des lèvres, et éclats de roche qui giclent, rebondissent et restent au sol. Premier
+  essai trop doré : il se lisait comme un éclair. Un trou se dit par le noir, la couleur ne sert que de rappel. Les plaques restent basses : la Faille ne coupe pas la vue.
+  Des prismes debout en rang (premières dalles) faisaient grossier, comme une palissade (retour du 2026-12-30) : un sol qui casse, ce sont des plaques couchées, irrégulières, de la
+  couleur du sol, avec des vides entre elles.
 - **Idole** (`idolModel.ts`) : totem trapu en facettes, qui tire la langue et se balance comme s'il riait. Son visage se tourne vers la caméra de chacun, sinon la moitié des joueurs n'en voit que le dos.
   Des anneaux se resserrent vers elle sur 6 m. Au-dessus de chaque ennemi pris, son masque dans le médaillon du désarmement.

@@ -17,7 +17,8 @@ chiffres sont provisoires ; ce qui est marqué « proposé » n'a pas été tran
    - **Retours du concepteur après essai (2026-12-29), faits, à essayer** : Coup de bélier à 13 m (8 avant) et bras qui battent l'air en vol (`fallGesture.ts`) ; Riposte allumée ou grisée ;
      Bouclier divin et Colonne de lumière redessinés (`divineFx.ts`). Deuxièmes retours faits aussi : Appel de la foi en main céleste (`skyHandFx.ts`),
      armes à terre signalées (`disarmMark.ts`), nouveau signe de désarmement. **À essayer par lui.**
-   - **Gardien, écrit, à essayer par le concepteur** : Faille (`riftFx.ts`) et Idole scandaleuse (`idolModel.ts`, signe `icons/entranced.svg`). Idole forte entre bots (61 %). Trois nouveaux
+   - **Gardien, écrit, à essayer par le concepteur** : Faille (`riftFx.ts`) et Idole scandaleuse (`idolModel.ts`, signe `icons/entranced.svg`). Retours du 2026-12-30 : pierres de la Faille refaites (plaques et éclats) ; l'Idole est trop simpliste, trois paires
+     à thème (chaque camp plante ce que l'autre ne supporte pas) proposées dans `~/devProject/tripo-out/idoles/`, **choix du concepteur attendu**. Idole forte entre bots (61 %). Deux nouveaux
      sons à publier avec les assets (`sounds/tuned`). Sons et vrai téléphone jamais essayés.
      Test « a caster with none of its starter spells » (`skirmishBots.test.ts`) : échoue parfois au hasard, déjà avant ce travail ; à stabiliser.
    - **Ensuite** : les 11 autres, classe par classe : Arcaniste, Lame du Crépuscule, Lame de l'Aube (l'avertissement des barres bancales vient avec les Lames) ; barres préparées des bots ; décider si les deux traits de l'Arcaniste ensemble sont trop forts (69 % entre bots) ;
