@@ -25,6 +25,7 @@ chiffres sont provisoires ; ce qui est marqué « proposé » n'a pas été tran
      **Premiers retours, faits le 2026-12-30, à essayer** : Trait de givre redessiné en lance de glace qui éclate (`iceShards.ts`) ; Bulle qui rentre dans l'Arcaniste et revient à chaque coup ; coassement.
      **Transformations modélisées le 2026-12-30, à essayer** : crapaud (Cirra) et boule d'ombre (Vesper), animés en code, un cri chacun, et un signe distinctif par personnage transformé
      (`keepsakes.ts`, `tripo-out/crapaud/4-huit-transformations.png`). Traînée du Trait de givre ondulée. Bulle validée. La compétence s'appelle maintenant **Métamorphose** (Metamorphosis en anglais ; identifiant `toad` inchangé).
+     Cris choisis par le concepteur : une seule variante chacun (`crapaud_coassement_4`, `ombre_ronchonnement_3`).
      À publier avec son accord : `models/summons/toad.glb` et `shadow-ball.glb`, sons `coassement` et `ronchonnement`.
      Ouvert (mineur) : une Métamorphose lancée sur un élémentaire de feu n'a pas de visuel ; la refuser sur les invocations ?
      Filmer le retour au reflet : `film-ability.mts arcaniste 1 mirrorImage again=1100`.
