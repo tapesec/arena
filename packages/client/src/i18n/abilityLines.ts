@@ -44,7 +44,7 @@ const LINES: Record<string, { fr: string; en: string }> = {
   standingMirror: { fr: "Pose un miroir où l'on vise, 14 s. Deux à la fois ; un coup le casse.", en: "Stands a mirror where you aim, for 14 s. Two at once; one hit breaks it." },
   passage: { fr: "Échange votre place avec un de vos miroirs.", en: "Trades places with one of your mirrors." },
   highNoon: { fr: "Vos miroirs éclatent : 150 dégâts à 4 m autour, et ralentit 3 s.", en: "Your mirrors burst: 150 damage within 4 m, and a 3 s slow." },
-  buckshot: { fr: "160 dégâts de près, 70 à 15 m. Même en courant.", en: "160 damage up close, 70 at 15 m. Even on the run." },
+  buckshot: { fr: "200 dégâts de près, 90 à 15 m. Même en courant.", en: "200 damage up close, 90 at 15 m. Even on the run." },
   contract: { fr: "Marque une proie 6 s, puis lui inflige 20 % des dégâts reçus de votre équipe.", en: "Marks a prey for 6 s, then deals it 20% of the damage your team did to it." },
   grapple: { fr: "Vous tire jusqu'à un allié ou un ennemi, à 15 m au plus.", en: "Pulls you to an ally or an enemy, up to 15 m away." },
   smokeBomb: { fr: "Nuage de 5 m pendant 4 s : personne ne vise à travers, sauf au contact.", en: "A 5 m cloud for 4 s: nobody aims through it, except up close." },

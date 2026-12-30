@@ -337,7 +337,7 @@ describe("the Nightrunner", () => {
   const reload = () => knave.cooldowns.clear();
 
   it("fires harder from close by", () => {
-    for (const [away, damage] of [[2, 160], [5, 160], [10, 115], [15, 70]]) {
+    for (const [away, damage] of [[2, 200], [5, 200], [10, 145], [15, 90]]) {
       reload();
       foe.state.hp = LIFE;
       move(foe, 0, away);
@@ -360,12 +360,12 @@ describe("the Nightrunner", () => {
     world.combat.toggleAttack("a");
     world.run(1);
     world.combat.toggleAttack("a");
-    assert.equal(lost(foe), 200);
-    near(contractOf(knave, foe)!.value, 40);
-    world.run(4.9);
-    assert.equal(lost(foe), 200);
-    world.run(0.2);
     assert.equal(lost(foe), 240);
+    near(contractOf(knave, foe)!.value, 48);
+    world.run(4.9);
+    assert.equal(lost(foe), 240);
+    world.run(0.2);
+    assert.equal(lost(foe), 288);
     assert.equal(contractOf(knave, foe), undefined);
     assert.equal(world.events.filter((e) => e.abilityId === "contract" && e.kind === "damage").length, 1);
   });
@@ -375,7 +375,7 @@ describe("the Nightrunner", () => {
     addEffect(foe, "divineShield", 5, "f", { value: 100 });
     move(foe, 0, 5);
     world.use(knave, "buckshot", foe);
-    near(contractOf(knave, foe)!.value, 12);
+    near(contractOf(knave, foe)!.value, 20);
   });
 
   it("holds one prey at a time: the one before pays at once", () => {
@@ -385,7 +385,7 @@ describe("the Nightrunner", () => {
     world.use(knave, "buckshot", foe);
     reload();
     world.use(knave, "contract", other);
-    assert.equal(lost(foe), 192);
+    assert.equal(lost(foe), 240);
     assert.equal(contractOf(knave, foe), undefined);
     assert.ok(contractOf(knave, other));
   });
@@ -495,7 +495,7 @@ describe("the Nightrunner", () => {
     world.use(knave, "buckshot", blade);
     world.run(0.2);
     assert.equal(lost(blade), 0);
-    assert.equal(lost(knave), 160);
+    assert.equal(lost(knave), 200);
     assert.equal(blade.getEffect("glint")?.value, 2);
   });
 });

@@ -1349,14 +1349,14 @@ const list: AbilityDef[] = [
   {
     id: "buckshot",
     name: "Décharge",
-    description: "160 dégâts à moins de 5 m, puis de moins en moins : 70 à 15 m. Instantanée, même en courant.",
+    description: "200 dégâts à moins de 5 m, puis de moins en moins : 90 à 15 m. Instantanée, même en courant.",
     castTime: 0,
     nature: "physical",
     range: 15,
     cooldown: 2,
     target: "enemy",
     weapon: true,
-    effects: [{ type: "damage", amount: 160, fade: { from: 5, amount: 70 } }],
+    effects: [{ type: "damage", amount: 200, fade: { from: 5, amount: 90 } }],
   },
   {
     id: "contract",

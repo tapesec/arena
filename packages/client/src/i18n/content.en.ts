@@ -175,7 +175,7 @@ export const ABILITIES_EN: Record<string, { name: string; description: string }>
   standingMirror: { name: "Mirror", description: "Stands a mirror where you aim, up to 12 m away, for 14 s. Two at once; one hit is enough to break it. Two charges, each back in 7 s." },
   passage: { name: "Passage", description: "You trade places with one of your mirrors: the one you aim at, or the farthest. Not while rooted, nor without a mirror." },
   highNoon: { name: "High Noon", description: "Your mirrors burst: 150 damage to enemies within 4 m of each one, and a 40% slow for 3 s. The damage of two mirrors adds up, not the slow." },
-  buckshot: { name: "Buckshot", description: "160 damage within 5 m, then less and less: 70 at 15 m. Instant, even on the run." },
+  buckshot: { name: "Buckshot", description: "200 damage within 5 m, then less and less: 90 at 15 m. Instant, even on the run." },
   contract: { name: "Contract", description: "Marks a prey for 6 s, up to 20 m away. At the end, it takes 20% of the damage your team dealt to it, all at once. One prey at a time: marking another makes the first one pay right away." },
   grapple: { name: "Grapple", description: "Pulls you to an enemy or an ally, up to 15 m away. Cooldown down to 5 s on the prey of your Contract." },
   smokeBomb: { name: "Smoke Bomb", description: "A 5 m cloud around you for 4 s: nobody aims through it, neither your enemies nor your allies, except at arm's length. You always see the prey of your Contract." },
