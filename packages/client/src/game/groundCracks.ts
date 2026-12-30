@@ -21,8 +21,9 @@ export class GroundCracks {
   private age = 0;
   private leftFor = -1;
 
-  // radius: how far the longest cracks run (m); arms: how many leave the middle.
-  constructor(scene: Scene, x: number, z: number, radius: number, arms: number, heightAt: (x: number, z: number) => number) {
+  // radius: how far the longest cracks run (m); arms: how many leave the middle; lit: the colour of
+  // their lips.
+  constructor(scene: Scene, x: number, z: number, radius: number, arms: number, heightAt: (x: number, z: number) => number, lit: readonly [number, number, number] = LIP) {
     const random = seededRandom(Math.round((x * 73 + z * 151) * 10));
     const ground = heightAt(x, z);
     const positions: number[] = [];
@@ -65,7 +66,7 @@ export class GroundCracks {
       lines.push(line);
     };
     for (let i = 0; i < arms; i++) run(0, 0, ((i + random() * 0.6) / arms) * Math.PI * 2, radius * (0.55 + random() * 0.45), radius * 0.032, true);
-    for (const line of lines) strip(line, LIP, ALPHA.lip, 0.018);
+    for (const line of lines) strip(line, lit, lit === LIP ? ALPHA.lip : 0.95, lit === LIP ? 0.018 : 0.03);
     for (const line of lines) strip(line, DARK, ALPHA.dark, 0);
     const middle = vertex(0, 0, DARK, ALPHA.dark);
     const rim = Array.from({ length: 9 }, (_, i) => {

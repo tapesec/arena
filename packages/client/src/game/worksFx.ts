@@ -2,33 +2,29 @@ import type { Cue } from "./codeSounds";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
-import { Material } from "@babylonjs/core/Materials/material";
-import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { CreateGround } from "@babylonjs/core/Meshes/Builders/groundBuilder";
-import { CreateRibbon } from "@babylonjs/core/Meshes/Builders/ribbonBuilder";
 import { CreateTorus } from "@babylonjs/core/Meshes/Builders/torusBuilder";
 import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
-import { assetUrl } from "../assets";
 import type { BoltFx } from "./boltFx";
-import { classClips, type CharacterAssets, type CharacterInstance, type PlacedProp } from "./characterAssets";
+import { type CharacterAssets, type PlacedProp } from "./characterAssets";
 import { gameCharacter } from "./gameAppearances";
 import { GroundCracks } from "./groundCracks";
 import type { IceWallShown } from "./iceWallFx";
+import { NetFx, type NetActor } from "./netFx";
 import type { SpellLight } from "./spellLights";
 
 // What the Builder and the Necromancer put in the way (2026-12-30), as the server has it:
 // - a pillar bursts out of the sand; brought down, its shadow marks the ground for a second, it leans, then crashes along
 //   it and lies there;
 // - a stick of dynamite on the ground, its fuse burning, a ring as wide as its blast;
-// - the net, stretched between two skeletons who walk: a retiarius and a murmillo.
+// - the net and its two skeletons: see netFx.ts.
 
 // In public/models/ (the first two made by scripts/build-digger-gear.py; all copied there by scripts/assemble-digger-gear.mjs).
 export const PILLAR_FILE = "summons/pillar.glb";
 export const DYNAMITE_FILE = "summons/dynamite.glb";
-export const NET_FILE = "summons/net.webp";
 
 // What a class brings into the match, loaded with it, before its first use.
 export function preloadWorks(assets: CharacterAssets, classId: string) {
@@ -89,65 +85,36 @@ interface Dynamite {
 }
 
 const FUSE_SOUND = "jeu:dynamiteMeche";
-const NET_COLUMNS = 16;
-const NET_ROWS = 5;
-// Between its top and the ground, and one cell of its picture (two meshes wide), in meters.
-const NET_TOP = 1.55;
-const NET_CELL = 1.1;
-const WALK = "Jog_Fwd_Loop";
-const DROP = 0.5;
-
-interface Net {
-  root: TransformNode;
-  mesh: Mesh;
-  // The ends as shown: they follow the server's.
-  ends: [Vector3, Vector3];
-  goal: [Vector3, Vector3];
-  bearers: { node: TransformNode; body: CharacterInstance | null }[];
-  facing: number;
-  age: number;
-  leftFor: number;
-}
+type Cues = ((cue: Cue, at: Vector3) => { stop(): void } | null) | null;
 
 export class WorksFx {
   private readonly pillars = new Map<string, Pillar>();
   private readonly dynamites = new Map<string, Dynamite>();
-  private readonly nets = new Map<string, Net>();
+  private readonly nets: NetFx;
   private readonly shade: StandardMaterial;
-  private readonly rope: StandardMaterial;
   private readonly rings: StandardMaterial[];
   private time = 0;
   private disposed = false;
 
   // Where its sounds go (the game's audio), a cue and its place. A cue by track can be stopped.
-  sounds: ((cue: Cue, at: Vector3) => { stop(): void } | null) | null = null;
+  get sounds() {
+    return this.cues;
+  }
+  set sounds(cues: Cues) {
+    this.cues = this.nets.sounds = cues;
+  }
+  private cues: Cues = null;
 
   constructor(private scene: Scene, private bolts: BoltFx, private assets: CharacterAssets, private puffs: Puffs) {
     this.shade = flat(scene, "pillar-shadow", new Color3(0.05, 0.02, 0.06), 0.62);
     this.rings = [flat(scene, "dynamite-ring-ours", new Color3(1, 0.72, 0.25), 0.5), flat(scene, "dynamite-ring-theirs", new Color3(1, 0.22, 0.12), 0.7)];
-    this.rope = new StandardMaterial("net", scene);
-    this.rope.useAlphaFromDiffuseTexture = false;
-    this.rope.transparencyMode = Material.MATERIAL_ALPHATEST;
-    this.rope.alphaCutOff = 0.45;
-    this.rope.backFaceCulling = false;
-    this.rope.specularColor = Color3.Black();
-    // (Read at night too.)
-    this.rope.emissiveColor = new Color3(0.32, 0.29, 0.26);
-  }
-
-  // (Asked for with the first net: most matches have none.)
-  private weave() {
-    if (this.rope.diffuseTexture) return;
-    const picture = new Texture(assetUrl(`models/${NET_FILE}`), this.scene);
-    picture.hasAlpha = true;
-    this.rope.diffuseTexture = picture;
+    this.nets = new NetFx(scene, bolts, assets, puffs);
   }
 
   sync(walls: Shown, dynamites: Map<string, DynamiteShown> | undefined, team: number, heightAt: HeightAt) {
     const seen = new Set<string>();
     const brought = new Set<string>();
     walls?.forEach((wall, id) => {
-      if (wall.kind === "net") this.syncNet(id, wall, heightAt);
       // The same pillar all along, by its number: standing, about to fall (its shadow starts at its foot), lying.
       const upright = wall.kind === "pillar";
       if (!upright && wall.kind !== "shadow" && wall.kind !== "fallen") return;
@@ -191,7 +158,7 @@ export class WorksFx {
       this.dynamites.delete(id);
       this.lift(dynamite);
     }
-    for (const [id, net] of this.nets) if (net.leftFor < 0 && !walls?.has(id)) this.dropNet(net);
+    this.nets.sync(walls, heightAt);
   }
 
   // ---- The pillars.
@@ -340,105 +307,9 @@ export class WorksFx {
   private readonly lastSeen = new Map<string, Vector3>();
   private flash: { at: Vector3; age: number } | null = null;
 
-  // ---- The net.
-
-  private syncNet(id: string, wall: IceWallShown, heightAt: HeightAt) {
-    const ends = [new Vector3(wall.x1, heightAt(wall.x1, wall.z1), wall.z1), new Vector3(wall.x2, heightAt(wall.x2, wall.z2), wall.z2)] as [Vector3, Vector3];
-    let net = this.nets.get(id);
-    if (!net) {
-      this.nets.set(id, (net = this.stretch(ends)));
-      this.sounds?.({ sound: "filetTendu" }, Vector3.Center(ends[0], ends[1]));
-    }
-    net.goal = ends;
-  }
-
-  private stretch(ends: [Vector3, Vector3]): Net {
-    const root = new TransformNode("net", this.scene);
-    const along = ends[0].subtract(ends[1]);
-    const length = Math.max(0.1, Math.hypot(along.x, along.z));
-    // (The line runs across the way it walks: see netLine.)
-    const facing = Math.atan2(along.z, -along.x);
-    const rows = Array.from({ length: NET_ROWS + 1 }, () => Array.from({ length: NET_COLUMNS + 1 }, () => new Vector3()));
-    const mesh = CreateRibbon("net-mesh", { pathArray: rows, updatable: true }, this.scene);
-    const uvs: number[] = [];
-    for (let r = 0; r <= NET_ROWS; r++) for (let c = 0; c <= NET_COLUMNS; c++) uvs.push(((c / NET_COLUMNS) * length) / NET_CELL, ((r / NET_ROWS) * NET_TOP) / NET_CELL);
-    mesh.setVerticesData(VertexBuffer.UVKind, uvs);
-    // Lit like the ground, whatever its waves do. (Computed on the flat start, they would all be zero: a black net.)
-    mesh.setVerticesData(VertexBuffer.NormalKind, rows.flat().flatMap(() => [0, 1, 0]));
-    this.weave();
-    mesh.material = this.rope;
-    mesh.isPickable = false;
-    mesh.alwaysSelectAsActiveMesh = true;
-    const net: Net = { root, mesh, ends: [ends[0].clone(), ends[1].clone()], goal: ends, bearers: [], facing, age: 0, leftFor: -1 };
-    for (const [i, name] of ["retiaire", "mirmillon"].entries()) {
-      const node = new TransformNode(`net-${name}`, this.scene);
-      node.parent = root;
-      node.position.copyFrom(ends[i]);
-      node.rotation.y = facing;
-      const bearer: Net["bearers"][number] = { node, body: null };
-      net.bearers.push(bearer);
-      this.bolts.burst("glace", ends[i].add(new Vector3(0, 0.4, 0)), Vector3.Up(), 0.6, false);
-      this.puffs(ends[i].add(new Vector3(0, 0.2, 0)), Vector3.Up(), 4, 1);
-      void this.assets.create(name, node, classClips(name), gameCharacter(name, 1)).then((body) => {
-        if (!body) return;
-        if (root.isDisposed()) return body.dispose();
-        bearer.body = body;
-        for (const one of body.meshes) one.isPickable = false;
-        body.animations.get(WALK)?.start(true, 1);
-      }, (error: unknown) => console.error("Net bearer not loaded", error));
-    }
-    return net;
-  }
-
-  private updateNet(id: string, net: Net, dt: number) {
-    net.age += dt;
-    if (net.leftFor >= 0) net.leftFor += dt;
-    if (net.leftFor > DROP) {
-      this.removeNet(net);
-      this.nets.delete(id);
-      return;
-    }
-    const follow = 1 - Math.exp(-14 * dt);
-    const fallen = net.leftFor < 0 ? 0 : Math.min(1, net.leftFor / DROP);
-    // Out of the ground, then back into it.
-    const buried = Math.max(1 - net.age / 0.3, fallen, 0);
-    for (const [i, end] of net.ends.entries()) {
-      Vector3.LerpToRef(end, net.goal[i], follow, end);
-      net.bearers[i].node.position.set(end.x, end.y - 2 * buried * buried, end.z);
-    }
-    const [a, b] = net.ends;
-    const [ahead, positions] = [new Vector3(Math.sin(net.facing), 0, Math.cos(net.facing)), net.mesh.getVerticesData(VertexBuffer.PositionKind)!];
-    let v = 0;
-    for (let r = 0; r <= NET_ROWS; r++) {
-      const up = r / NET_ROWS;
-      for (let c = 0; c <= NET_COLUMNS; c++) {
-        const u = c / NET_COLUMNS;
-        const middle = Math.sin(Math.PI * u);
-        // The air of the walk swells it backwards, more at its foot; waves run along it; its top sags.
-        const back = middle * (0.55 - 0.3 * up) + middle * (1 - 0.5 * up) * 0.16 * Math.sin(this.time * 7 - u * 9 + up * 2);
-        const height = (0.08 + up * (NET_TOP - 0.35 * middle)) * (1 - buried) + middle * 0.05 * Math.sin(this.time * 5 + u * 14);
-        positions[v++] = a.x + (b.x - a.x) * u - ahead.x * back;
-        positions[v++] = a.y + (b.y - a.y) * u + Math.max(0.05, height);
-        positions[v++] = a.z + (b.z - a.z) * u - ahead.z * back;
-      }
-    }
-    net.mesh.updateVerticesData(VertexBuffer.PositionKind, positions);
-  }
-
-  private dropNet(net: Net) {
-    net.leftFor = 0;
-    for (const end of net.ends) this.puffs(end.add(new Vector3(0, 0.5, 0)), Vector3.Up(), 5, 1.1);
-  }
-
-  private removeNet(net: Net) {
-    for (const { body } of net.bearers) body?.dispose();
-    net.mesh.dispose();
-    net.root.dispose();
-  }
-
   // ----
 
-  update(dt: number) {
+  update(dt: number, actors: Iterable<NetActor>) {
     this.time += dt;
     for (const [key, pillar] of this.pillars) this.updatePillar(key, pillar, dt);
     for (const dynamite of this.dynamites.values()) {
@@ -454,11 +325,12 @@ export class WorksFx {
       dynamite.root.rotation.z = 0.04 * late * Math.sin(this.time * 40);
       dynamite.ring.visibility = 0.7 + 0.3 * Math.sin(this.time * (3 + 9 * late));
     }
-    for (const [id, net] of this.nets) this.updateNet(id, net, dt);
+    this.nets.update(dt, actors);
     if (this.flash && (this.flash.age += dt) > 0.6) this.flash = null;
   }
 
   lights(out: SpellLight[]) {
+    this.nets.lights(out);
     for (const { at, age } of this.dynamites.values()) out.push({ x: at.x, y: at.y + 1, z: at.z, radius: 2.5, intensity: 0.45 + 0.2 * Math.sin(age * 23) * Math.sin(age * 17), color: FUSE });
     if (this.flash) out.push({ x: this.flash.at.x, y: this.flash.at.y + 1, z: this.flash.at.z, radius: 9, intensity: 2.2 * (1 - this.flash.age / 0.6), color: FUSE });
   }
@@ -466,7 +338,6 @@ export class WorksFx {
   clear() {
     for (const pillar of this.pillars.values()) this.removePillar(pillar);
     for (const dynamite of this.dynamites.values()) this.lift(dynamite);
-    for (const net of this.nets.values()) this.removeNet(net);
     this.pillars.clear();
     this.dynamites.clear();
     this.nets.clear();
@@ -477,9 +348,9 @@ export class WorksFx {
   dispose() {
     this.disposed = true;
     this.clear();
+    this.nets.dispose();
     this.shade.dispose();
     for (const ring of this.rings) ring.dispose();
-    this.rope.dispose(false, true);
   }
 }
 

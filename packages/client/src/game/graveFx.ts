@@ -19,12 +19,12 @@ import { SpriteLayer } from "./spriteLayer";
 // The magic of Tolla, the Necromancer (2026-12-30), in the style of the spells (direction-artistique-sorts.md): bone white,
 // dark plum outlines, and the bell on her head that tolls at each of her spells.
 //
-// - Blight: a cloud of flies swoops out of her wand and swarms over the target as long as it rots, closing in at each bite; a
-//   stench rises from it, and the ground withers where it walks;
+// - Blight: flies come out of her book and gather round her wand as she casts, then swoop out of it and swarm over the target as
+//   long as it rots, closing in at each bite; a stench rises from it, and the ground withers where it walks;
 // - Dread: two spectres come out of her book as her bell tolls, then rush at the target and whirl round it, shrieking, for as long
 //   as it flees (spectreFx.ts);
 // - Golem: the ground splits, bones fly, and it climbs out; dead, it falls to pieces;
-// - Net: her bell tolls (the bearers: see worksFx.ts).
+// - Net: her bell tolls (the rest: see netFx.ts).
 //
 // One mesh (thin instances of a square, the shape chosen per instance), one for the stench, two for the spectres; plus the cracks
 // of a golem.
@@ -42,12 +42,12 @@ export interface GraveActor {
   character: CharacterInstance | null;
   handPosition(out: Vector3, which?: "free" | "staff"): Vector3;
   // castSeq: number of the cast (one more at each cast started).
-  state: { classId: string; castAbility: string; castSeq: number; effects: Iterable<{ kind: string }> };
+  state: { classId: string; castAbility: string; castSeq: number; castElapsed: number; effects: Iterable<{ kind: string }> };
 }
 
 const FLY = 0;
-const BLOT = 1;
-const SHARD = 3;
+export const BLOT = 1;
+export const SHARD = 3;
 const TOLL = 4;
 const ASH = 5;
 
@@ -154,6 +154,14 @@ const REEKS_MAX = 120;
 const FLARE = 0.35;
 const BLOT_EVERY = 0.7;
 const BLOT_LIFE = 2.4;
+const BLIGHT = "blight";
+// Its cast, in which they come (s), and how long they take to scatter when it is cut short.
+const BLIGHT_CAST = 1;
+const SCATTER = 0.45;
+const GATHER_SOUND = "jeu:rassembleMouches";
+const SWARM_SOUND = "jeu:nueeMouches";
+// How often the buzzing is taken up (its takes last 3.4 s, and fade in and out).
+const BUZZ_EVERY = 2.5;
 const DREAD = "dread";
 const DREAD_CAST = 1.5;
 const TOLL_EVERY = 0.5;
@@ -185,6 +193,17 @@ interface Bit {
   seed: number;
 }
 
+// The flies called by a cast of Blight, round her wand.
+interface Gathering {
+  caster: GraveActor;
+  // Which cast (castSeq): cut and cast again at once, they start over.
+  cast: number;
+  age: number;
+  // Since it was cut short (below 0: it was not).
+  gone: number;
+  buzz: { stop(): void } | null;
+}
+
 // The flies of one target.
 interface Swarm {
   target: GraveActor;
@@ -195,6 +214,11 @@ interface Swarm {
   bitten: number;
   blotIn: number;
   reekIn: number;
+  // The buzzing of the swarm: taken up again before it dies away.
+  buzzIn: number;
+  buzz: { stop(): void } | null;
+  // The take before, that ends under the new one.
+  fading: { stop(): void } | null;
 }
 
 // A puff of the stench.
@@ -236,6 +260,11 @@ interface Grave {
   dead: boolean;
 }
 
+const hush = ({ buzz, fading }: Swarm) => {
+  buzz?.stop();
+  fading?.stop();
+};
+
 export class GraveFx {
   private readonly sprites: SpriteLayer;
   private readonly stench: SpriteLayer;
@@ -244,17 +273,18 @@ export class GraveFx {
   private bits: Bit[] = [];
   private blots: { x: number; z: number; age: number; seed: number; size: number }[] = [];
   private readonly swarms = new Map<string, Swarm>();
+  private readonly gatherings = new Map<string, Gathering>();
   // Those still round their caster, by its id, and those loosed.
   private readonly omens = new Map<string, Haunt>();
   private haunts: Haunt[] = [];
   private reeks: Reek[] = [];
-  // Last cast of Dread loosed by each caster: the spell is known a moment before the end of its cast.
+  // Last cast of Dread or Blight loosed by each caster: the spell is known a moment before the end of its cast.
   private readonly loosed = new Map<string, number>();
   private readonly graves = new Map<string, Grave>();
   private time = 0;
 
   // Where its sounds go (the game's audio), a cue and its place.
-  sounds: ((cue: Cue, at: Vector3) => void) | null = null;
+  sounds: ((cue: Cue, at: Vector3) => { stop(): void } | null) | null = null;
 
   constructor(
     private scene: Scene,
@@ -271,11 +301,15 @@ export class GraveFx {
     if (!caster || !GRAVE_SPELLS.has(abilityId)) return;
     if (abilityId !== DREAD) this.toll(caster);
     const wand = caster.handPosition(new Vector3(), "staff");
-    if (abilityId === "blight" && target) {
+    if (abilityId === BLIGHT && target) {
+      this.gatherings.delete(caster.sessionId);
+      this.loosed.set(caster.sessionId, caster.state.castSeq);
       this.bolts.tonguesAt(BONE_PALETTE, wand, this.towards(wand, target));
-      const swarm = this.swarms.get(target.sessionId);
+      const old = this.swarms.get(target.sessionId);
+      // (Those that were leaving are gone, and silent.)
+      const swarm = old && old.gone < 0 ? old : undefined;
       // (Cast again on a target that rots: new flies come, the others make room.)
-      this.swarms.set(target.sessionId, { target, from: wand, age: 0, gone: -1, bitten: FLARE, blotIn: swarm?.blotIn ?? SWOOP, reekIn: swarm?.reekIn ?? SWOOP });
+      this.swarms.set(target.sessionId, { target, from: wand, age: 0, gone: -1, bitten: FLARE, blotIn: swarm?.blotIn ?? SWOOP, reekIn: swarm?.reekIn ?? SWOOP, buzzIn: swarm?.buzzIn ?? SWOOP * 0.6, buzz: swarm?.buzz ?? null, fading: swarm?.fading ?? null });
     }
     if (abilityId === DREAD && target) {
       const haunt = this.omens.get(caster.sessionId) ?? this.haunt(caster);
@@ -292,7 +326,7 @@ export class GraveFx {
 
   // A bite of the rot: the flies close in, the stench puffs out of the body.
   onCombat(event: CombatEvent, target: GraveActor | undefined) {
-    if (event.kind !== "damage" || !event.dot || event.abilityId !== "blight" || !target) return;
+    if (event.kind !== "damage" || !event.dot || event.abilityId !== BLIGHT || !target) return;
     const swarm = this.swarms.get(target.sessionId);
     if (swarm) swarm.bitten = 0;
     const at = middle(target);
@@ -309,8 +343,14 @@ export class GraveFx {
     for (const grave of this.graves.values()) grave.dead = true;
     for (const actor of actors) {
       if (actor.state.classId === "golem") this.follow(actor);
-      else if (actor.isAlive && actor.state.castAbility === DREAD && this.loosed.get(actor.sessionId) !== actor.state.castSeq) {
-        if (!this.omens.has(actor.sessionId)) this.omens.set(actor.sessionId, this.haunt(actor));
+      else if (actor.isAlive && this.loosed.get(actor.sessionId) !== actor.state.castSeq) {
+        const { castAbility } = actor.state;
+        if (castAbility === DREAD && !this.omens.has(actor.sessionId)) this.omens.set(actor.sessionId, this.haunt(actor));
+        const gathering = this.gatherings.get(actor.sessionId);
+        if (castAbility === BLIGHT && gathering?.cast !== actor.state.castSeq) {
+          gathering?.buzz?.stop();
+          this.gatherings.set(actor.sessionId, { caster: actor, cast: actor.state.castSeq, age: actor.state.castElapsed, gone: -1, buzz: this.sounds?.({ track: GATHER_SOUND, volume: 0.9 }, middle(actor)) ?? null });
+        }
       }
     }
     for (const blot of this.blots) {
@@ -320,6 +360,7 @@ export class GraveFx {
     }
     this.blots = this.blots.filter((blot) => blot.age < BLOT_LIFE);
     for (const [id, grave] of this.graves) this.updateGrave(id, grave, dt);
+    for (const [id, gathering] of this.gatherings) this.updateGathering(id, gathering, dt);
     for (const [id, swarm] of this.swarms) this.updateSwarm(id, swarm, dt);
     this.updateReeks(dt);
     for (const [id, omen] of this.omens) this.updateOmen(id, omen, dt);
@@ -338,13 +379,53 @@ export class GraveFx {
     sprites.flush(this.time);
   }
 
+  // As she casts: they come out of the pages one by one and close in on the tip of her wand, faster and faster.
+  private updateGathering(id: string, gathering: Gathering, dt: number) {
+    const { caster } = gathering;
+    gathering.age += dt;
+    if (caster.root.isDisposed()) {
+      gathering.buzz?.stop();
+      return void this.gatherings.delete(id);
+    }
+    if (gathering.gone < 0 && (!caster.isAlive || caster.state.castAbility !== BLIGHT)) {
+      gathering.gone = 0;
+      gathering.buzz?.stop();
+    }
+    if (gathering.gone >= 0) gathering.gone += dt;
+    if (gathering.gone >= SCATTER) return void this.gatherings.delete(id);
+    const wand = caster.handPosition(new Vector3(), "staff");
+    const book = caster.character?.bones.get("hand_l")?.getAbsolutePosition() ?? wand;
+    const gone = Math.max(0, gathering.gone) / SCATTER;
+    for (let i = 0; i < FLIES; i++) {
+      const t = Math.min(1, (gathering.age - (i / FLIES) * BLIGHT_CAST * 0.7) / (BLIGHT_CAST * 0.3));
+      if (t <= 0) continue;
+      const at = this.roundWand(i, wand, 0.55 - 0.25 * Math.min(1, gathering.age / BLIGHT_CAST) + 1.6 * gone * gone);
+      const size = FLY_SIZE * (0.75 + 0.4 * ((i * 0.29) % 1)) * (0.4 + 0.6 * t);
+      const lift = Math.sin(Math.PI * t) * 0.5;
+      this.sprites.facing(FLY, book.x + (at.x - book.x) * t, book.y + 0.15 * (1 - t) + (at.y - book.y) * t + lift, book.z + (at.z - book.z) * t, size, size, this.time * 5 + i, 1 - gone, 0.25, i + 1);
+    }
+    if (gathering.gone < 0 && Math.random() < dt * 9) this.reek(wand, 0.4, 0.4);
+  }
+
+  private roundWand(i: number, wand: Vector3, far: number): Vector3 {
+    const angle = (i % 2 ? 1 : -1) * this.time * (8 + 4 * ((i * 0.618) % 1)) + i * 2.399963;
+    const tilt = i * 1.7;
+    return new Vector3(wand.x + Math.sin(angle) * far, wand.y + Math.sin(angle + tilt) * far * 0.8, wand.z + Math.cos(angle) * far);
+  }
+
   private updateSwarm(id: string, swarm: Swarm, dt: number) {
     const { target } = swarm;
     swarm.age += dt;
     swarm.bitten += dt;
-    if (target.root.isDisposed()) return void this.swarms.delete(id);
+    if (target.root.isDisposed()) {
+      hush(swarm);
+      return void this.swarms.delete(id);
+    }
     const rots = target.isAlive && has(target, "blighted");
-    if (swarm.gone < 0 && !rots && swarm.age > SWOOP + 0.5) swarm.gone = 0;
+    if (swarm.gone < 0 && !rots && swarm.age > SWOOP + 0.5) {
+      swarm.gone = 0;
+      hush(swarm);
+    }
     if (swarm.gone >= 0) {
       swarm.gone += dt;
       if (swarm.gone > FLIES_LEAVE) return void this.swarms.delete(id);
@@ -369,14 +450,21 @@ export class GraveFx {
       if (t <= 0) continue;
       if (t < 1) {
         const wide = Math.sin(Math.PI * t) * 0.45;
-        x = swarm.from.x + (x - swarm.from.x) * t + Math.sin(time * 21 + a) * wide;
-        y = swarm.from.y + (y - swarm.from.y) * t + Math.sin(Math.PI * t) * 0.4 + Math.sin(time * 25 + a * 2) * wide;
-        z = swarm.from.z + (z - swarm.from.z) * t + Math.cos(time * 23 + a * 3) * wide;
+        const start = this.roundWand(i, swarm.from, 0.3);
+        x = start.x + (x - start.x) * t + Math.sin(time * 21 + a) * wide;
+        y = start.y + (y - start.y) * t + Math.sin(Math.PI * t) * 0.4 + Math.sin(time * 25 + a * 2) * wide;
+        z = start.z + (z - start.z) * t + Math.cos(time * 23 + a * 3) * wide;
       }
       const size = FLY_SIZE * (0.8 + 0.5 * ((i * 0.29) % 1)) * (1 + 0.25 * flare);
       this.sprites.facing(FLY, x, y, z, size, size, -angle + 0.6 * dart, 1 - leaves, flare, i + 1);
     }
     if (swarm.gone >= 0) return;
+    swarm.buzzIn -= dt;
+    if (swarm.buzzIn <= 0) {
+      swarm.buzzIn = BUZZ_EVERY;
+      swarm.fading = swarm.buzz;
+      swarm.buzz = this.sounds?.({ track: SWARM_SOUND, volume: 0.6, rate: 0.95 + 0.1 * Math.random() }, middle(target)) ?? null;
+    }
     swarm.reekIn -= dt;
     if (swarm.reekIn <= 0) {
       swarm.reekIn = REEKS_EVERY;
@@ -634,7 +722,10 @@ export class GraveFx {
       if (golem.character && !golem.character.root.isDisposed()) golem.character.root.position.y = 0;
     }
     this.graves.clear();
+    for (const swarm of this.swarms.values()) hush(swarm);
+    for (const { buzz } of this.gatherings.values()) buzz?.stop();
     this.swarms.clear();
+    this.gatherings.clear();
     this.omens.clear();
     this.loosed.clear();
     this.tolls = [];

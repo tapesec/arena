@@ -191,7 +191,7 @@ export const ABILITIES_EN: Record<string, { name: string; description: string }>
   dynamite: { name: "Dynamite", description: "Lays a stick of dynamite where you aim, up to 8 m away; it holds for 15 s. Press again to blow it: 250 damage within 4 m, and the pillars nearby fall away from it. The cooldown starts with the blast." },
   net: { name: "Net", description: "Two skeletons rise where you aim, up to 10 m away, an 8 m net stretched between them, then walk straight on for 4 s: it pushes the enemies ahead of it. It narrows to get past an obstacle, and falls if more than half of it is stopped. The skeletons cannot be hit; walk round the net, or go over it." },
   golem: { name: "Golem", description: "Raises a golem with 450 health that rushes at the target, stands in the way of enemies and strikes: 30 damage and a brief slow. One at a time, until it dies. Press again to send it after another target. The cooldown starts when it dies." },
-  blight: { name: "Blight", description: "240 damage over 8 s, from up to 25 m. Cast again on the same target, it starts over." },
+  blight: { name: "Blight", description: "320 damage over 8 s, from up to 25 m. Cast again on the same target, it starts over." },
   dread: { name: "Dread", description: "The target flees for 3 s and cannot act; damage does not stop it. If Dread cuts a cast, its cooldown drops to 10 s." },
   golemBlow: { name: "Golem's Blow", description: "The golem's attack: 30 damage and a 40% slow for 1.5 s, at arm's length." },
   elementalBolt: { name: "Elemental Fireball", description: "Small fireball of a fire elemental: 30 damage." },

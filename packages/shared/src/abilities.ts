@@ -1514,13 +1514,13 @@ const list: AbilityDef[] = [
   {
     id: "blight",
     name: "Flétrissure",
-    description: "240 dégâts en 8 s, à 25 m. Relancée sur la même cible, elle repart de zéro.",
-    castTime: 0,
+    description: "320 dégâts en 8 s, à 25 m. Relancée sur la même cible, elle repart de zéro.",
+    castTime: 1,
     nature: "magic",
     range: 25,
     cooldown: 2,
     target: "enemy",
-    effects: [{ type: "dot", amount: 240, duration: 8, effect: "blighted" }],
+    effects: [{ type: "dot", amount: 320, duration: 8, effect: "blighted" }],
   },
   {
     id: "dread",

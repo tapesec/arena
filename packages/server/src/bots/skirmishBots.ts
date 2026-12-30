@@ -1618,7 +1618,7 @@ class SkirmishNecromancien extends SkirmishBot {
     const attacker = frightens && danger ? this.nearest(attackers.filter(scared)) : undefined;
     const comer = frightens ? this.nearest(melee.filter((e) => scared(e) && e.targetId === self.id && this.distanceTo(e) > NECROMANCER_DANGER)) : undefined;
     const swept = this.has("net") && this.isReady("net") ? this.nearest(melee.filter((e) => this.distanceTo(e) >= NET_REACH.min && this.distanceTo(e) <= NET_REACH.max && this.sees(e) && this.combat.netFits(self, getAbility("net")!, this.netAim(e)))) : undefined;
-    // Who does not rot yet, the team's target first.
+    // Who does not rot yet, the team's target first. (She stands still to cast it: much less worth it with a blade on her.)
     const fresh = (e: PlayerRuntime) => !e.has("blighted") && this.distanceTo(e) <= BLIGHT_REACH && this.sees(e);
     const rots = this.has("blight") && this.isReady("blight") ? (target && fresh(target) ? target : this.nearest(enemies.filter(fresh))) : undefined;
     this.choose(
@@ -1631,7 +1631,7 @@ class SkirmishNecromancien extends SkirmishBot {
         threats.length > 0 && { name: "fuit la mêlée", score: 58 + 25 * (1 - this.hpRatio(self)), urgent: true, act: () => this.flee(threats) },
         target && !golem && this.has("golem") && this.isReady("golem") && { name: "relève son golem", score: 60 + 25 * offense, act: () => this.cast("golem", target) },
         target && golem && golem.targetId !== target.id && this.has("golem") && this.distanceTo(target) <= BLIGHT_REACH && { name: "envoie son golem", score: 57, act: () => this.tryUse("golem", target) },
-        rots && { name: "fait pourrir un ennemi", score: (rots === target ? 50 : 44) + 35 * offense, act: () => this.tryUse("blight", rots) },
+        rots && { name: "fait pourrir un ennemi", score: (rots === target ? 50 : 44) + 35 * offense - (threats.length > 0 ? 30 : 0), act: () => this.tryUse("blight", rots) },
         pest && { name: "abat une unité", score: 48 + 25 * pest.threat, act: () => this.shoot(pest.imp) },
         closest && this.distanceTo(closest) < NECROMANCER_DISTANCE && { name: "garde ses distances", score: 30, act: () => this.flee([closest]) },
         stray && { name: "rejoint son équipe", score: 20, act: () => this.moveTo(stray.state, 6) },

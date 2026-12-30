@@ -886,6 +886,27 @@
         "ElevenLabs/mouches_*.wav"
       ]
     },
+    "rassembleMouches": {
+      "label": "Flétrissure : les mouches se rassemblent pendant l'incantation (ElevenLabs)",
+      "category": "Compétences",
+      "files": [
+        "ElevenLabs/rassemble_mouches_*.wav"
+      ]
+    },
+    "nueeMouches": {
+      "label": "Flétrissure : la nuée autour de la cible, reprise tant qu'elle pourrit (ElevenLabs)",
+      "category": "Compétences",
+      "files": [
+        "ElevenLabs/nuee_mouches_*.wav"
+      ]
+    },
+    "filetTisse": {
+      "label": "Filet : les mailles se tissent (ElevenLabs)",
+      "category": "Compétences",
+      "files": [
+        "ElevenLabs/filet_tisse_*.wav"
+      ]
+    },
     "effroiSpectres": {
       "label": "Effroi : les cris des deux spectres (ElevenLabs)",
       "category": "Compétences",

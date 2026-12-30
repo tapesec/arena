@@ -16,6 +16,7 @@ useArena(testArenaMap());
 const X = 0;
 const Z = 20;
 const LIFE = 10_000;
+const BLIGHT_CAST = getAbility("blight")!.castTime + DT;
 // Right in front of her, towards the enemy.
 const NET_AIM: GroundAim = { angle: 0, at: { x: X, z: Z + 1.5 } };
 
@@ -97,23 +98,28 @@ describe("the Necromancer", () => {
     assert.ok(!isSkirmishClass("necromancien", 0) && !isSkirmishClass("necromancien", 1));
   });
 
-  it("rots the target for 240 over 8 s, starting over when cast again, not adding up", () => {
+  it("rots the target for 320 over 8 s, starting over when cast again, not adding up", () => {
     world.use(necromancer, "blight", foe);
+    assert.equal(necromancer.state.castAbility, "blight");
+    world.run(BLIGHT_CAST);
+    assert.ok(foe.has("blighted"));
     world.run(4);
-    near(lost(foe), 120, "halfway", 30);
+    near(lost(foe), 160, "halfway", 40);
     necromancer.cooldowns.clear();
     world.use(necromancer, "blight", foe);
+    world.run(BLIGHT_CAST);
     const before = lost(foe);
     world.run(8.2);
-    near(lost(foe) - before, 240, "the second one", 1);
+    near(lost(foe) - before, 320, "the second one", 1);
     assert.ok(!foe.has("blighted"));
   });
 
   it("goes on rotting them once she is dead", () => {
     world.use(necromancer, "blight", foe);
+    world.run(BLIGHT_CAST);
     world.combat.fell("n");
     world.run(8.2);
-    near(lost(foe), 240, "damage", 1);
+    near(lost(foe), 320, "damage", 1);
   });
 
   it("pushes the enemies ahead of the net without hurting them, and lets her allies through", () => {

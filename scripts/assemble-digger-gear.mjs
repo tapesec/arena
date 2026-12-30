@@ -4,7 +4,6 @@
 // stands on its own (pillar, dynamite) to public/models/summons/.
 // Usage: node scripts/assemble-digger-gear.mjs <builder's folder> <necromancer's folder> <marksman's folder> (each with corps/ and objets/); then npm run build-appearances.
 import { copyFileSync } from "node:fs";
-import sharp from "sharp";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { NodeIO } from "@gltf-transform/core";
@@ -50,6 +49,4 @@ const [chest, head] = ["spine_03", "Head"].map((name) => bone(name).getTranslati
 await assemble(path.join(marksman, "objets", "Voile_Dos.glb"), "spine_03", "Voiles_Mineur", [1, -1].map((side) => [side > 0 ? "sail_l" : "sail_r", [side * 0.17, chest.y + 0.24, chest.z - 0.32], turn([0, 0, 1], -62 * side).multiply(turn([0, 1, 0], 180)), 1.3]));
 // Out of the left corner of his mouth, a little up.
 await assemble(path.join(builder, "objets", "Cigare.glb"), "Head", "Cigare", [["cigar", [0.05, head.y - 0.035, head.z + 0.165], turn([0, 1, 0], 122).multiply(turn([0, 0, 1], -10)), 1.15]]);
-// The net of her two bearers: one tile, without its edges.
-await sharp(path.join(ringer, "objets", "filet.png")).resize(128).webp({ quality: 85 }).toFile(path.join(TARGET, "../../models/summons/net.webp"));
 console.log("Five bodies and their gear in", TARGET);

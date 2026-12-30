@@ -489,15 +489,22 @@ Leçon : une lumière bleue forte brûle le sable en blanc ; garder l'éclair d'
 - **Coût du fumigène**, mesuré en Full HD sur un Mac M4 : environ 0,8 ms de carte graphique par nuage (sur 7 à 8 ms par image), rien de mesurable côté processeur ; environ 2 ms quand deux nuages se recouvrent. Les grandes images rondes se dessinent en octogone (`round` de `SpriteLayer`). Pas mesuré sur téléphone.
 - **Fumigène** : nuages violets à plat, denses au bord et clairs au centre, pour voir où s'arrête la fumée et qui est dedans. Le premier essai, en petites boules espacées, ressemblait à des buissons : des bouffées larges, sur deux hauteurs, qui se recouvrent.
 
-## Le Bâtisseur et la Nécromancienne (2026-12-30, `worksFx.ts`, `graveFx.ts`, `thrownWeaponFx.ts`)
+## Le Bâtisseur et la Nécromancienne (2026-12-30, `worksFx.ts`, `netFx.ts`, `graveFx.ts`, `thrownWeaponFx.ts`)
 
 **Tolla : blanc d'os, contours prune, lueur violette, et la cloche.** Sa signature : la cloche de sa tête sonne (deux anneaux pâles) à chacun de ses sorts.
 
-- **Flétrissure** (refaite le 2026-12-30, le concepteur voulait « un nuage de mouches » et « une fumée de puanteur » à la place des papillons) : trente mouches sortent en flot de la baguette et grouillent autour de la cible tant qu'elle pourrit ; elles se resserrent à chaque morsure. Une puanteur vert-jaune monte d'elle (nuées de `billows.ts`), surtout au-dessus de la tête pour laisser voir le combattant. Le sol se fane sous ses pas.
+- **Flétrissure** (refaite le 2026-12-30, le concepteur voulait « un nuage de mouches » et « une fumée de puanteur » à la place des papillons) : pendant la seconde d'incantation, trente mouches sortent du livre une à une et se resserrent autour du bout de la baguette (elles se dispersent si on la coupe) ; au lâcher elles partent en flot et grouillent autour de la cible tant qu'elle pourrit ; elles se resserrent à chaque morsure. Une puanteur vert-jaune monte d'elle (nuées de `billows.ts`), surtout au-dessus de la tête pour laisser voir le combattant. Le sol se fane sous ses pas. Sons : `rassembleMouches` (incantation, arrêté si on la coupe), `mouches` (envol), `nueeMouches` (bourdonnement repris toutes les 2,5 s là où est la cible, arrêté avec l'effet).
 - **Effroi** (refait le 2026-12-30, idée du concepteur ; `spectreFx.ts`) : pendant l'incantation, deux spectres sortent du livre et s'enroulent autour d'elle, un coup de cloche toutes les 0,5 s ; au lâcher ils fondent sur la cible, puis tournoient en sens contraires devant et derrière elle tant qu'elle fuit, bouche grande ouverte, en criant (`effroiSpectres`, relancé toutes les 1,1 s). Un visage face caméra, et un linceul en ruban qui suit sa vraie trajectoire (2,3 m au plus), déchiré au bout. Incantation coupée : ils s'effacent.
+- **Filet** (rendu magique le 2026-12-30, `netFx.ts` ; c'était une corde éclairée comme le sol, « pas assez magique » pour le concepteur) : un **filet d'âmes** tendu entre deux squelettes possédés.
+  - Apparition : le sol se fend en violet, deux colonnes de lumière, ils en sortent en 0,3 s ; le filet se tisse des deux bords vers le milieu.
+  - Mailles dessinées par un shader : cœur pâle, bord prune (lisible sur le sable), lumière qui court d'un squelette à l'autre, nœuds plus vifs, voile léger, pied effiloché. On voit les combattants à travers.
+  - Squelettes : flammes aux yeux et au crâne, lueur dans les côtes, chaînes de lumière des mains au filet, fumée derrière eux.
+  - Au contact d'un ennemi, il s'enfonce, s'illumine et crépite. À la fin, il se défait en éclats et les squelettes tombent en os et en poussière.
+  - **Inclinaison** : la caméra regarde de haut ; un filet vertical vu de côté est une ligne. Son pied traîne donc loin derrière, sauf quand il vient vers la caméra, où il pend droit.
+  - Lumière au sol faible : trop forte, elle noyait les mailles.
 - **Golem** : le sol se fend, des os volent, il en sort en 0,55 s ; mort, il s'écroule en morceaux.
 - **Trait de base** : palette `necromancien`, trajectoire en vague. Il part du **bout de la baguette** (`mountWand`), comme tous ses sorts.
-- Un maillage de sprites (`SpriteLayer`) pour presque tout, un pour la puanteur, deux pour les spectres, et les craquelures du golem.
+- Un maillage de sprites (`SpriteLayer`) pour presque tout, un pour la puanteur, deux pour les spectres, et les craquelures du golem. Le Filet : deux maillages de sprites pour tous les filets, plus un par filet.
 
 **Jabal : la pierre, la poussière, l'ambre.** Pas de magie : ce sont des objets.
 

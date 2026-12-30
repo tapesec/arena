@@ -54,7 +54,7 @@ const LINES: Record<string, { fr: string; en: string }> = {
   dynamite: { fr: "Un appui la pose, un second l'allume : 250 dégâts à 4 m, et les piliers tombent.", en: "Press to lay it, again to blow it: 250 damage within 4 m, and pillars fall." },
   net: { fr: "Deux squelettes poussent les ennemis avec un filet de 8 m, pendant 4 s.", en: "Two skeletons push enemies back with an 8 m net, for 4 s." },
   golem: { fr: "Un golem poursuit la cible, lui barre la route et la ralentit. Rappuyer l'envoie ailleurs.", en: "A golem hunts the target, blocks its way and slows it. Press again to send it elsewhere." },
-  blight: { fr: "240 dégâts en 8 s, à 25 m.", en: "240 damage over 8 s, from 25 m." },
+  blight: { fr: "320 dégâts en 8 s, à 25 m.", en: "320 damage over 8 s, from 25 m." },
   dread: { fr: "La cible fuit 3 s, sans pouvoir agir. Couper une incantation le recharge plus vite.", en: "The target flees for 3 s, unable to act. Cutting a cast makes it ready sooner." },
 };
 

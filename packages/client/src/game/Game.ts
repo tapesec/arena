@@ -1965,7 +1965,7 @@ export class Game {
     this.rifts.sync(this.matchState.iceWalls, heightAt);
     this.rifts.update(dt, this.mapStage?.night ?? 0);
     this.works.sync(this.matchState.iceWalls, this.matchState.dynamites, this.team ?? 0, heightAt);
-    this.works.update(dt);
+    this.works.update(dt, this.players.values());
     this.spellEffects.holy.update(dt, this.players.values(), (id) => this.players.get(id));
     this.spellEffects.fireball.update(dt, this.players.values());
     this.spellEffects.melee.update(dt, this.players.values());
