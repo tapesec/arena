@@ -93,7 +93,8 @@ Refaite le 2026-12-27 d'après des maquettes validées (retirées depuis).
   repos, et font **un geste quand on choisit leur classe** (un par classe et par camp : `hud/lobby/salutes.ts`) : le Gardien
   de l'Aube se frappe la poitrine, celui du Crépuscule défie, bras ouverts ; le Prêtre de l'Aube bénit, celui du Crépuscule danse
   sous sa lune ; l'Arcaniste de l'Aube appelle ses planètes, celle du Crépuscule flotte ; la Lame de l'Aube ouvre ses deux
-  ombrelles, celle du Crépuscule danse avec ses sabres. Sur téléphone, seul le sien est en 3D (mémoire), ses alliés sont des images.
+  ombrelles, celle du Crépuscule danse avec ses sabres. Chaque geste a **ses sons**, calés sur le mouvement (`sounds` dans `salutes.ts`) ;
+  choisir une autre classe coupe ceux du geste en cours. Sur téléphone, seul le sien est en 3D (mémoire), ses alliés sont des images.
 - **Chargement** : les deux camps face à face, chaque joueur avec sa barre ; le sien à gauche avec les portraits, les
   adversaires par leur nom seulement (le serveur ne donne pas encore leur classe). Il dure 1 min au plus ; un joueur qui n'a toujours
   pas fini au début du premier combat est remplacé par un bot et revient à l'accueil.
