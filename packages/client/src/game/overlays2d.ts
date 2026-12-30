@@ -201,12 +201,25 @@ export const BUILTIN_OVERLAYS: Record<string, OverlayDef> = {
     bob: 0.04,
     bobSpeed: 1,
   },
-  // Caught by a Guardian's idol: its grimacing face, on the same medallion (icons/entranced.svg).
-  entranced: {
+  // Caught by a Guardian's idol: the face of that idol (the Dawn's, the Dusk's), on the same medallion.
+  entrancedDawn: {
     ...DEFAULT_OVERLAY,
-    label: "Fasciné (idole)",
-    text: "icon:entranced",
+    label: "Fasciné (idole de l'Aube)",
+    text: "icon:entrancedDawn",
     color: "#ffb43a",
+    outline: "#1a0605",
+    outlineWidth: 0.07,
+    size: 34,
+    screen: true,
+    clear: 58,
+    bob: 0.08,
+    bobSpeed: 2.2,
+  },
+  entrancedDusk: {
+    ...DEFAULT_OVERLAY,
+    label: "Fasciné (idole du Crépuscule)",
+    text: "icon:entrancedDusk",
+    color: "#b98cf5",
     outline: "#1a0605",
     outlineWidth: 0.07,
     size: 34,

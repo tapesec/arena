@@ -92,6 +92,12 @@ export function outline(meshes: AbstractMesh[], color: Color3 = OUTLINE_COLOR, w
   }
 }
 
+// An object placed in the scene (see CharacterAssets.prop).
+export interface PlacedProp {
+  meshes: AbstractMesh[];
+  dispose(): void;
+}
+
 // Part de métal gardée sur les matériaux des modèles (voir load).
 const METALLIC = 0.25;
 
@@ -668,6 +674,39 @@ export class CharacterAssets {
       this.containers.set(url, container);
     }
     return container;
+  }
+
+  // A lone object of public/models/ (the Guardian's idols): place() puts a copy under a node, its foot at 0 and `height` tall,
+  // outlined and with its shadow, like a character. Null if it could not be loaded.
+  async prop(file: string): Promise<{ place(parent: TransformNode, height: number): PlacedProp } | null> {
+    const container = await this.load(file).catch((error: unknown) => {
+      console.error(`Object ${file}: not loaded`, error);
+      // (Tried again next time.)
+      this.containers.delete(file);
+      return null;
+    });
+    if (!container) return null;
+    return {
+      place: (parent, height) => {
+        const entries = container.instantiateModelsToScene((name) => name, false, { doNotInstantiate: true });
+        const root = entries.rootNodes[0] as TransformNode;
+        const { min, max } = root.getHierarchyBoundingVectors();
+        const scale = height / Math.max(1e-3, max.y - min.y);
+        root.parent = parent;
+        root.scaling.scaleInPlace(scale);
+        root.position.set(0, -min.y * scale, 0);
+        const meshes = root.getChildMeshes();
+        for (const mesh of meshes) mesh.isPickable = false;
+        // (Its line in the size it has once grown: the parent may start tiny.)
+        for (const mesh of meshes) {
+          mesh.renderOutline = true;
+          mesh.outlineColor = OUTLINE_COLOR;
+          mesh.outlineWidth = OUTLINE_WIDTH / scale;
+        }
+        this.shadows?.cast(meshes);
+        return { meshes, dispose: () => entries.dispose() };
+      },
+    };
   }
 
   // only : si fourni, seules ces animations sont rebranchées sur le personnage (la page de visualisation en

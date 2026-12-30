@@ -432,5 +432,8 @@ tracés `<path>`, sans dégradé ni rotation.
   essai trop doré : il se lisait comme un éclair. Un trou se dit par le noir, la couleur ne sert que de rappel. Les plaques restent basses : la Faille ne coupe pas la vue.
   Des prismes debout en rang (premières dalles) faisaient grossier, comme une palissade (retour du 2026-12-30) : un sol qui casse, ce sont des plaques couchées, irrégulières, de la
   couleur du sol, avec des vides entre elles.
-- **Idole** (`idolModel.ts`) : totem trapu en facettes, qui tire la langue et se balance comme s'il riait. Son visage se tourne vers la caméra de chacun, sinon la moitié des joueurs n'en voit que le dos.
-  Des anneaux se resserrent vers elle sur 6 m. Au-dessus de chaque ennemi pris, son masque dans le médaillon du désarmement.
+- **Idole** (`idolModel.ts`) : **chaque camp plante la caricature de l'autre** (choisi par le concepteur le 2026-12-30, « juste parfait », à la place d'un totem en facettes jugé trop simpliste).
+  L'Aube : un épouvantail de Gloam (yeux en boutons, mèche molle, couvercle de casserole en bouclier) ; le Crépuscule : une Nuée en mouton idiot (laine dorée, clochette, soleil boudeur).
+  Deux modèles Tripo (`models/summons/idol-dawn.glb`, `idol-dusk.glb`), bougés en code : ils jaillissent, se dandinent, sursautent aux coups, éclatent. Le visage se tourne vers la caméra de
+  chacun et se penche en arrière (davantage pour le mouton, caché par sa laine vu d'en haut). Des anneaux se resserrent vers elle sur 6 m. Au-dessus de chaque ennemi pris, la tête de l'idole
+  dans le médaillon du désarmement (`entrancedDawn.svg`, `entrancedDusk.svg`). Dessins et sources : `~/devProject/tripo-out/idoles/`.

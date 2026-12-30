@@ -14,7 +14,7 @@ import type { Scene } from "@babylonjs/core/scene";
 import { getAbility, guardConeOf, isSummon, terrainHeight, type ClassId, type EffectKind } from "@arena/shared";
 import type { BoltFx } from "./boltFx";
 import { ElementalModel } from "./elementalModel";
-import { IdolModel } from "./idolModel";
+import { IdolModel, preloadIdol } from "./idolModel";
 import type { SpellLight } from "./spellLights";
 import type { PredictedBody } from "./prediction";
 import { REDUCED_MOTION } from "./WorldOverlay";
@@ -534,13 +534,14 @@ export class PlayerVisual {
     this.idol = null;
     if (isSummon(this.modelClass)) {
       if (!this.bolts) return;
-      if (this.modelClass === "idol") this.idol = new IdolModel(this.scene, this.root, this.bolts, camp);
+      if (this.modelClass === "idol") this.idol = new IdolModel(this.scene, this.root, this.bolts, this.assets, camp);
       else this.elemental = new ElementalModel(this.scene, this.root, this.bolts, camp);
       this.root.rotation.y = this.state.facing;
       this.showCapsule(false);
       return;
     }
     if (!hasCharacterModel(this.modelClass)) return;
+    if (this.modelClass === "gardien") preloadIdol(this.assets, camp);
     const token = ++this.loadToken;
     void this.assets.create(this.modelClass, this.root, classClips(this.modelClass), gameCharacter(this.modelClass, camp)).then((model) => {
       if (!model) return;

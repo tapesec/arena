@@ -1,6 +1,7 @@
 import { ANIMATION_LIBRARIES, MIXAMO_TEMPLATE, usedAnimations } from "./game/characterAssets";
 import { MUSIC } from "./game/commonSounds";
 import { gameCharacterFiles } from "./game/gameAppearances";
+import { IDOL_FILES } from "./game/idolModel";
 import { MIXAMO_ANIMATIONS } from "./game/mixamo";
 import { saluteClips } from "./hud/lobby/salutes";
 import { SKIRMISH_MAP } from "@arena/shared";
@@ -27,6 +28,7 @@ export function productionModels(): string[] {
   // Mixamo.
   for (const file of gameCharacterFiles()) paths.add(`models/${file}`);
   paths.add(`models/${MIXAMO_TEMPLATE}`);
+  for (const file of IDOL_FILES) paths.add(`models/${file}`);
   return [...paths].sort();
 }
 

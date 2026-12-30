@@ -211,7 +211,8 @@ export class StatusFx {
       if (!player.handsPosition(status.hands)) status.hands.copyFrom(status.body);
       status.sign.copyFrom(player.root.position).y += DISARM_SIGN_HEIGHT;
       this.updateSign(status, "disarmed", disarmed && !this.tuned(player, "disarmed"));
-      this.updateSign(status, "entranced", entranced);
+      // (The idol is of the other camp.)
+      this.updateSign(status, "entranced", entranced, player.state.team === 1 ? "entrancedDawn" : "entrancedDusk");
       this.updateAuras(status, alive, player, speed);
       status.abilityFx.update(player.character, playing, localTeam === null ? undefined : player.state.team === localTeam, false, player.camp);
       this.updateMez(status, mez && !this.tuned(player, "mez"));
@@ -341,10 +342,10 @@ export class StatusFx {
     return this.linkSource?.(sourceId);
   }
 
-  // Disarmed (the Guardian's Riposte), a barred sword; caught by its idol, a grimacing face: above the head while it
-  // lasts, so that the state is seen at once (overlays of the same names).
-  private updateSign(status: PlayerStatus, kind: "disarmed" | "entranced", active: boolean) {
-    if (active && !status.signs[kind]) status.signs[kind] = this.scenery.overlays?.create(kind, status.sign) ?? undefined;
+  // Disarmed (the Guardian's Riposte), a barred sword; caught by its idol, the face of that idol: above the head while
+  // it lasts, so that the state is seen at once (overlay: its name in overlays2d.ts).
+  private updateSign(status: PlayerStatus, kind: "disarmed" | "entranced", active: boolean, overlay: string = kind) {
+    if (active && !status.signs[kind]) status.signs[kind] = this.scenery.overlays?.create(overlay, status.sign) ?? undefined;
     if (!active && status.signs[kind]) {
       status.signs[kind].stop();
       delete status.signs[kind];

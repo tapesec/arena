@@ -55,7 +55,7 @@ armorBreak ← delapouite/armor-downgrade
 batteringRam ← delapouite/ram-profile
 rift ← lorc/earth-crack
 idol ← lorc/totem-head
-entranced (signe au-dessus de la tête, médaillon et masque) ← dessiné pour le jeu, en aplats
+entrancedDawn, entrancedDusk (signes au-dessus de la tête, médaillon et tête de l'idole de chaque camp) ← dessiné pour le jeu, en aplats
 chainPull ← lorc/meat-hook
 protectiveLeap ← delapouite/jump-across
 spellReflect ← lorc/bolt-shield

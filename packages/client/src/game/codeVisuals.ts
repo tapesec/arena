@@ -99,7 +99,7 @@ export const STATUS_CODE: Record<
 > = {
   // Disarmed (the Guardian's Riposte): a barred sword above the head (see updateSign in statusFx.ts).
   disarmed: { particles: [], overlays: [{ id: "disarmed", height: INDICATOR_HEIGHT }], extras: [] },
-  entranced: { particles: [], overlays: [{ id: "entranced", height: INDICATOR_HEIGHT }], extras: [] },
+  entranced: { particles: [], overlays: [{ id: "entrancedDawn", height: INDICATOR_HEIGHT }], extras: [] },
   mez: { particles: [{ recipe: "mezHalo", at: "head" }], overlays: [{ id: "zzz", height: INDICATOR_HEIGHT }], extras: [] },
   stun: { particles: [], overlays: [{ id: "stunStars", height: HEAD_HEIGHT + 0.1 }], extras: [] },
   // La provocation est marquée par « !!! » pendant ses premières secondes.

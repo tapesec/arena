@@ -106,6 +106,12 @@ node scripts/prepare-tripo-weapon.mjs tripo.glb sortie.glb <hammer|shield|staff>
 - **Épée** : `staff <taille> grip=0.13 haft noglow`, puis `scripts/flatten-blade.mjs` (Tripo fait la lame aussi épaisse que large).
 - `turning=H` : ce qui est au-dessus de cette part de la hauteur devient une pièce qui **tourne** (`TURNING_HEADS`).
 
+## 4 bis. Un objet posé au sol (les idoles du Gardien, 2026-12-30)
+
+Une image de concept de trois quarts, un objet par image, suffit : `image_to_model` directement (HD v3.1, 8 000 faces, `delight`), export GLB en texture 1024. Puis
+`decode-meshopt.mjs`, `paint-light.mjs`, et `node scripts/prepare-prop.mjs <peint>.glb <sortie>.glb glow=0.3` : tourne la face vers +z (Tripo la met vers +x) et donne un peu de lumière propre pour la
+nuit. En jeu : `CharacterAssets.prop` (contour et ombre comme un personnage), **et ajouter le fichier à `productionModels()`** (`productionAssets.ts`), sinon il n'est jamais publié et l'objet est invisible en ligne. Environ 400 Ko. Penser à la vue de dessus : un visage sous une coiffure doit se pencher en arrière.
+
 ## 5. La lumière peinte dans la texture
 
 Dans cet ordre, toujours depuis l'original **non peint** (gardé dans `tripo-out/avant-peinture/`, armes dans `armes/`) :
