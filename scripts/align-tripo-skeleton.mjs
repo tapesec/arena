@@ -7,6 +7,7 @@
 //   hauteur du nôtre.
 //   cape-epaules : la cape est rattachée aux épaules au lieu des bras (voir plus bas).
 //   level-hands : the hands are turned about the forearm so that their palms face down, as ours (see below).
+//   toes-up=N : a model whose heels are off the ground: its toes raised by N degrees (see the feet, below).
 //   clean-arms : removes the hand and forearm weights Tripo leaves on the garment next to the hands (see below).
 import { NodeIO } from "@gltf-transform/core";
 import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
@@ -18,7 +19,9 @@ const [tripoPath, refPath, outPath, ...options] = process.argv.slice(2);
 // Options dans n'importe quel ordre : un nombre (hauteur totale), des drapeaux connus.
 const FLAGS = new Set(["cape-epaules", "clean-arms", "level-hands"]);
 const heightArg = options.find((o) => o !== "" && !Number.isNaN(Number(o)));
-const flags = options.filter((o) => o !== heightArg);
+const toesArg = options.find((o) => /^toes-up=-?[\d.]+$/.test(o));
+const toesUp = toesArg ? Number(toesArg.slice(8)) : 0;
+const flags = options.filter((o) => o !== heightArg && o !== toesArg);
 for (const flag of flags) if (!FLAGS.has(flag)) throw new Error(`Option inconnue : ${flag} (connues : ${[...FLAGS].join(", ")})`);
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
 const tripo = await io.read(tripoPath);
@@ -340,6 +343,19 @@ console.log("après : repère Tripo", frame(byName(tripo)));
         w = w.multiply(Matrix.Translation(-p.x, -p.y, -p.z)).multiply(rotation).multiply(Matrix.Translation(p.x, p.y, p.z));
         turned++;
       }
+    }
+    // The feet: Tripo models them flat on the ground, or nearly (toes-up sets right a heel left in the air). The leg being brought under the body would tip them over (up to 30
+    // degrees, toes up and rolled outwards): each keeps its sole as modelled, and only turns to face as ours.
+    if (child && refFrom && refTo && /^foot_[lr]$/.test(node.getName().toLowerCase())) {
+      const { s, r } = parts(world(node));
+      const heading = (from, to) => {
+        const d = position(world(to)).subtract(position(world(from)));
+        return Math.atan2(d.x, d.z);
+      };
+      const turn = Quaternion.RotationAxis(Vector3.Up(), heading(refFrom, refTo) - heading(node, child));
+      // (About its left, +x: it faces +z.)
+      const level = Quaternion.RotationAxis(Vector3.Right(), (-toesUp * Math.PI) / 180);
+      w = Matrix.Compose(s, level.multiply(turn).multiply(r), position(w));
     }
     // level-hands: a hand modelled palm forward (open arms) has its knuckles upright where ours lie flat: the fingers of
     // our clips then close sideways, and the thumb is wrung. Turned about the arm until its knuckles are as ours.

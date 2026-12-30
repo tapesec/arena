@@ -91,6 +91,9 @@ Hauteurs, coiffe comprise : Arcaniste d'Ombre 2,05 à 2,1 m ; Arcaniste des Nué
 Gardiens 2,25 à 2,3 m ; Prêtre à la lune 1,72 m. `clean-arms` : sans lui, les pans du manteau suivent les mains.
 Regarder ensuite le modèle sous toutes ses faces, de dessus aussi.
 
+**Les pieds** : Tripo les pose à plat, ou presque (talon de la Mirage en l'air : `toes-up=6`, à juger de côté, talon et pointe à la même hauteur) ; c'était notre alignement qui relevait les pointes (jusqu'à 30°) et roulait les pieds. Corrigé dans `align-tripo-skeleton.mjs` le 2026-12-30 : un modèle aligné depuis
+n'a pas besoin de `FOOT_TURNS` (`levelFeet.ts`), qui redresse ceux d'avant en jeu. En réaligner un : retirer son entrée.
+
 ## 4. L'arme
 
 ```sh
@@ -105,6 +108,12 @@ node scripts/prepare-tripo-weapon.mjs tripo.glb sortie.glb <hammer|shield|staff>
 - `noglow` : l'or et le bois ne sont pas des braises, rien ne brille.
 - **Épée** : `staff <taille> grip=0.13 haft noglow`, puis `scripts/flatten-blade.mjs` (Tripo fait la lame aussi épaisse que large).
 - `turning=H` : ce qui est au-dessus de cette part de la hauteur devient une pièce qui **tourne** (`TURNING_HEADS`).
+
+### Une arme faite dans Blender, sans Tripo (les Tireurs, 2026-12-30)
+
+Pour un objet aux formes simples : `scripts/build-marksman-gear.py` (Blender sans fenêtre, 10 s, usage en tête du fichier). Chaque forme est tracée **en pixels sur le dessin**, qui est ensuite projeté
+sur elle, devant et derrière : elle garde la peinture. 600 à 1 500 triangles, 40 à 90 Ko, manche et prise justes du premier coup. Demander un dessin bien de face, objets séparés, fond gris uni.
+Les trous de l'objet, où le gris se voit, se notent dans `HOLES`, sinon du gris bave sur les bords.
 
 ## 4 bis. Un objet posé au sol (les idoles du Gardien, 2026-12-30)
 
@@ -258,8 +267,7 @@ les met en défaut. On **adapte la pose au modèle**, dans cet ordre :
 - [ ] Repos, course, pas de côté, recul, chaque sort, attaque de base, garde, mort : rien ne traverse, rien ne s'étire.
 - [ ] Les deux mains en gros plan, arme en main, de deux côtés.
 - [ ] Le visage visible d'en haut.
-- [ ] **Les semelles à plat** : les modèles sortent avec les pieds qui versent vers l'extérieur (7 à 22° sur les sept debout, 2026-12-27).
-      Mesurer l'inclinaison des faces du dessous au repos et l'inscrire dans `FOOT_ROLLS` (`game/levelFeet.ts`).
+- [ ] **Les semelles à plat**, de face et de côté (voir § 3, « Les pieds »).
 - [ ] La salle d'attente du 3v3 : son geste (`hud/lobby/salutes.ts`), puis ses images : `node scripts/shoot-fighters.mjs`, vérifier
       le cadre du visage dans `fighters.json`, `node scripts/pack-interface.mjs`.
 - [ ] De jour et de nuit, sur le sable et dans l'ombre des murs.

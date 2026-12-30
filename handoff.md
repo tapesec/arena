@@ -3,8 +3,7 @@
 > À lire en début de session, puis à **mettre à jour en fin de session** (supprimer ce qui est fait, ajouter ce qui
 > reste). Ce fichier ne décrit pas le jeu : il dit où en est le travail et renvoie aux vrais documents.
 
-> **PROCHAINE ÉTAPE : le Tireur** (point 3 ci-dessous), en commençant par proposer au concepteur des images des deux personnages, Mirage et Nightrunner,
-> à choisir avant toute modélisation. Continuer sur la branche `ability-choice` (PR 128 en brouillon, à ne pas fusionner). Sons des gestes du salon : plus tard, s'il en reparle.
+> **EN COURS : le Tireur** (point 3 ci-dessous). Personnages et objets modélisés le 2026-12-30, à valider par le concepteur ; ensuite règles sur le serveur et entrée dans le jeu. Continuer sur la branche `ability-choice` (PR 128 en brouillon, à ne pas fusionner). Sons des gestes du salon : plus tard, s'il en reparle.
 
 ## Prochain chantier : bon moment, choix des compétences, nouvelles classes (plan du 2026-12-29)
 
@@ -54,7 +53,14 @@ chiffres sont provisoires ; ce qui est marqué « proposé » n'a pas été tran
    - Effets : 18 des 20 ont le leur. La Riposte (coup de mêlée commun, armes éjectées) et le Renouveau (traînée verte commune aux soins) n'ont pas d'effet propre : pas la peine pour le moment (concepteur, 2026-12-30).
    - **Ensuite** : équilibrage (trio de stuns du Gardien en premier), seulement quand le concepteur aura joué des parties avec des humains (décidé le 2026-12-30).
    - Maquette : `~/devProject/tripo-out/interface-3v3/choix-competences-2026-12-29/`.
-3. **Tireur** : Mirage (Aube) et Nightrunner (Crépuscule).
+3. **Tireur** : Mirage (Aube) et Nightrunner (Crépuscule). Images dans `~/devProject/tripo-out/tireur/concepts/` : `1` et `2` propositions, `3` et `4` corps sans armes en pose A, `5` et `6` équipement
+   (voile, fronde, fiole ; tromblon, pistolet-arbalète, grappin). Corps (Tripo Studio) dans `tireur/corps/` : `-rig`, `-decode`, `-aligne` (2,15 m, non peint), `-peint`.
+   Objets faits dans Blender par `scripts/build-marksman-gear.py`, dans `tireur/objets/` (`Voile_Miroir` ouverte pour le sol, `Voile_Dos` à demi repliée). Assemblage : `tireur/ensemble.png` (`ensemble.py`). Rien n'est encore dans le jeu.
+   Fronde : cordons, poche et bille sont une pièce à part, `swing`, dont l'origine est en haut du manche. À animer en code comme demandé (`gdd-3v3.md` : elle tourne en déplacement, se balance à l'arrêt).
+   Pieds : semelles à plat corrigées dans `align-tripo-skeleton.mjs` (nouveaux modèles) et `levelFeet.ts` (`FOOT_TURNS`, pointes relevées de Cirra, Vesper, Kasa, Rue, Gloam) ; à regarder en jeu par le concepteur, surtout à la course.
+   À l'entrée de la Mirage dans le jeu : ses semelles sont environ 3 cm sous le sol au repos (mesuré hors du jeu), à remonter par `lift` dans `FOOT_TURNS` (roulis 0).
+   Nightrunner, dans l'ordre : `-aligne`, `tilt-nightrunner-hat.mjs` (chapeau basculé de 14°, yeux dégagés ; `-chapeau`), `paint-shadow-glow.mjs … 110 175 from=0.35 full=0.75 gain=0.55` (peau et yeux qui luisent), `paint-light.mjs` (`-peint`).
+   Mirage : aligner avec `toes-up=6`, puis `paint-light.mjs`. Noms choisis : **Zahra** (Mirage) et **Knave** (Nightrunner). À faire : manteau du Nightrunner à regarder à la course. Flow ElevenLabs `YuHILiG6VNnBkOpbayrW` ; environ 4 100 crédits restants, recharge le 2027-01-23.
 4. **Bâtisseur** (Aube seulement) et **Nécromancien** (Crépuscule seulement), livrés ensemble.
 
 Ordre validé par le concepteur. Images des quatre personnages : possibles pendant le lot 2, choix sur image par le concepteur. À prévoir : tirage des bots à plus de quatre classes (`assignBotClasses`), changement de camp avec une

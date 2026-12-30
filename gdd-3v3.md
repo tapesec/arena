@@ -502,6 +502,9 @@ l'équilibrage et les recharges. Tous les ralentissements sont de 40 %.
 | **Passage** | Échange sa place avec un miroir | Refusé sans miroir | 10 s |
 | **Plein midi** | Ses miroirs éclatent : 150 dégâts à 4 m de chacun, et ralentissement 3 s | Refusé sans miroir. Les dégâts des deux miroirs se cumulent, pas le ralentissement | 15 s |
 
+**Sa fronde vit** (concepteur, 2026-12-30) : elle tourne sans arrêt tant que la Mirage se déplace ; quand elle s'arrête, la poche finit par un léger balancement, de plus en plus petit, avant de s'immobiliser,
+pendue au bout du manche.
+
 **Le Nightrunner** : « il choisit sa proie, puis l'abat à bout portant ». 1 150 PV ; pistolet-arbalète, 40 dégâts à 15 m toutes les 2 s.
 
 | Compétence | Effet | Règles | Recharge |

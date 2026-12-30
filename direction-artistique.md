@@ -74,6 +74,7 @@ Chaque personnage a un nom, le même dans toutes les langues ; sa classe reste a
 | Arcaniste | **Cirra** (le cirrus) | **Vesper** (le soir) |
 | Lame | **Kasa** (en japonais, le parapluie et le chapeau conique) | **Rue** (*you'll rue the day* : le regret) |
 | Prêtre | **Ambrose** (« immortel » ; un vieux sage) | **Lull** (l'accalmie, *lullaby* la berceuse : apaisant et un peu inquiétant) |
+| Tireur (2026-12-30) | **Zahra** (prénom arabe lié à l'éclat, à la lumière) | **Knave** (vieux mot anglais pour « fripouille » ; le K ne se prononce pas) |
 
 Pour un nouveau nom : pensé d'abord pour l'oreille d'un anglophone, court, distinct des autres dans la mêlée, chaleureux à l'Aube, mot de nuit ou d'ombre au
 Crépuscule ; vérifier qu'aucun personnage connu d'un jeu proche ne le porte (Hush, d'abord retenu, a été écarté : c'est un agent de Valorant).
@@ -81,12 +82,12 @@ Crépuscule ; vérifier qu'aucun personnage connu d'un jeu proche ne le porte (H
 ## Quatre personnages à venir (2026-12-29)
 
 Choisis avec le concepteur, à dessiner ; le choix définitif se fait sur image. **Deux peuples seulement**, pour ne pas les multiplier : Mirages à l'Aube, Nightrunners
-au Crépuscule (les Carats sont écartés pour l'instant). Planches de départ dans `tripo-out/spectateurs/`.
+au Crépuscule (les Carats sont écartés pour l'instant). Planches de départ dans `tripo-out/spectateurs/` ; Tireurs : `tripo-out/tireur/concepts/`.
 
 | Personnage | Décidé | Proposé, à valider sur image |
 |---|---|---|
-| **Tireuse de l'Aube** (Mirage) | Femme agile, fronde et billes de verre en fusion | Départ : `planches-7/3-mirages.jpg`, à gauche. Ses deux voiles sont ses deux miroirs : en poser un en retire une de son dos |
-| **Tireur du Crépuscule** (Nightrunner) | Tromblon à **un seul canon** ; à la ceinture, un pistolet ou un pistolet-arbalète, pris pour l'attaque de base. Foulard sur le nez, peau qui luit | Pistolet-arbalète, tenu de la main gauche ; le grappin part du tromblon. Col en croissant de lune, manteau prune au mollet (`planches-8/1-nightrunners-sombres.jpg`) |
+| **Tireuse de l'Aube** (Mirage) | Femme agile, fronde et billes de verre en fusion. **Choisie sur image le 2026-12-30** : énorme turban turquoise et sable, grosses lunettes d'ambre, plutôt grande et mince ; dans le dos, deux voiles en éventail de verre-miroir, bien séparées ; fioles d'ambre à la ceinture. Voiles et fioles modélisées à part | Ses deux voiles sont ses deux miroirs : en poser un en retire une de son dos |
+| **Tireur du Crépuscule** (Nightrunner) | Tromblon à **un seul canon** ; pistolet-arbalète pour l'attaque de base. Foulard sur le nez, peau qui luit. **Choisi sur image le 2026-12-30** : grand chapeau noir dont le bord remonte en croissant de lune, manteau noir et prune, cartouchière. Armes modélisées à part | Pistolet-arbalète tenu de la main gauche ; le grappin part du tromblon |
 | **Bâtisseur** (Mirage, Aube seulement) | Homme fort, trapu, un peu gros mais pas trop ; casque de chantier, moustaches noires ; pioche à deux mains ; **les voiles déployées de son peuple**, comme la Tireuse | Lampe-miroir au casque ; ocre et turquoise |
 | **Nécromancienne** (Nightrunner, Crépuscule seulement) | La Sonneuse : une cloche de bronze sur la tête, la peau verte des Nightrunners ; un grimoire dans une main, une baguette dans l'autre | Départ : `planches-5/1-cathedrales-et-cloches.jpg`, femme à la cloche, sans ses chaînes. Magie et invocations blanc d'os. La cloche sonne à chaque invocation. Deux tailles à comparer : grande, ou vieille et petite |
 
