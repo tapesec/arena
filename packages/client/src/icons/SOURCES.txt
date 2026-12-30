@@ -47,6 +47,10 @@ lacerate ← lorc/ragged-wound
 bite ← lorc/bestial-fangs
 batSwarm ← delapouite/moon-bats (ses deux chauves-souris, sans la lune, trois fois)
 bloodMoon ← delapouite/moon-bats (son croissant) + lorc/drop
+stalk ← lorc/shadow-follower
+bloodPact ← lorc/cut-palm
+openWound ← lorc/bleeding-wound
+bloodCall ← lorc/evil-hand
 thrust ← delapouite/umbrella-bayonet
 parasol ← lorc/umbrella (modifiée : inclinée, avec une flèche qui rebondit dessus)
 sunstroke ← lorc/sun

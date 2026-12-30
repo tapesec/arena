@@ -28,6 +28,14 @@ const LINES: Record<string, { fr: string; en: string }> = {
   bubble: { fr: "Absorbe 350 dégâts sur soi, 5 s au plus. Instantanée.", en: "Absorbs 350 damage on yourself, for 5 s at most. Instant." },
   toad: { fr: "Change un ennemi en crapaud, 6 s ou jusqu'au moindre dégât.", en: "Turns an enemy into a toad, for 6 s or until any damage." },
   frostbolt: { fr: "150 dégâts et ralentit 4 s, après 1 s d'incantation.", en: "150 damage and a 4 s slow, after a 1 s cast." },
+  lacerate: { fr: "70 dégâts et un saignement : 150 dégâts en 6 s, cumulable 3 fois.", en: "70 damage and a bleed: 150 damage over 6 s, stacks 3 times." },
+  bite: { fr: "Boit vos saignements : 120 dégâts et 120 points de vie pour chacun.", en: "Drinks your bleeds: 120 damage and 120 health for each." },
+  batSwarm: { fr: "Intouchable 1,5 s ; fait saigner ceux qu'elle traverse.", en: "Untouchable for 1.5 s; makes those you pass through bleed." },
+  bloodMoon: { fr: "4 s : vos dégâts vous soignent de moitié, et vous courez plus vite.", en: "4 s: your damage heals you for half of it, and you run faster." },
+  stalk: { fr: "Surgit dans le dos d'un ennemi qui saigne, à 12 m au plus.", en: "Comes out behind a bleeding enemy, up to 12 m away." },
+  bloodPact: { fr: "Coûte 100 points de vie, ouvre deux saignements à 15 m.", en: "Costs 100 health, opens two bleeds from 15 m." },
+  openWound: { fr: "100 dégâts ; la cible reçoit moitié moins de soins pendant 5 s.", en: "100 damage; the target receives half as much healing for 5 s." },
+  bloodCall: { fr: "Tire jusqu'à soi un ennemi qui saigne, à 10 m au plus.", en: "Hauls a bleeding enemy to you, from up to 10 m." },
 };
 
 export function abilityLine(id: string): string {

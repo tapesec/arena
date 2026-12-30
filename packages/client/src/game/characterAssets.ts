@@ -464,6 +464,7 @@ export const CLASS_ANIMATIONS: Record<string, CharacterAnimationSet> = {
       lacerate: "Sword_Regular_B",
       bite: "Sword_Regular_C",
       bloodMoon: "MonsterTransformation",
+      openWound: "Sword_Heavy_C",
       thrust: "Sword_Dash",
       parasol: "Sword_Block",
       sunstroke: "Sword_GroundPound",

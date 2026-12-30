@@ -95,7 +95,7 @@ const list: ClassDef[] = [
     autoAttack: { damage: 70, interval: 2 },
     abilities: ["backstab", "poisonBlade", "gangrene", "flankStrike", "kick", "evasion", "sprint", "rage"],
     // Then the bars of the two Blades in the 3v3 format (see CAMP_ABILITIES).
-    unlockable: ["armorBreak", "lacerate", "bite", "batSwarm", "bloodMoon", "thrust", "parasol", "sunstroke", "soar"],
+    unlockable: ["armorBreak", "lacerate", "bite", "batSwarm", "bloodMoon", "stalk", "bloodPact", "openWound", "bloodCall", "thrust", "parasol", "sunstroke", "soar"],
     passives: [],
   },
 ];
@@ -165,7 +165,9 @@ export function isSummon(id: string): id is SummonId {
 
 // The Metamorphosis does not take on a summoned creature (decided on 2026-12-30).
 export function resistsChange(ability: AbilityDef, targetClass: string): boolean {
-  return isSummon(targetClass) && ability.effects.some((effect) => effect.type === "cc" && effect.cc === "toad");
+  if (isSummon(targetClass) && ability.effects.some((effect) => effect.type === "cc" && effect.cc === "toad")) return true;
+  // An idol does not bleed: the Blood Pact would cost her life for nothing.
+  return targetClass === "idol" && ability.effects.some((effect) => effect.type === "lifeCost");
 }
 
 // Every ability of a class: its bar, then the ones to unlock (the catalogue the editor lists).

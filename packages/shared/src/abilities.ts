@@ -26,7 +26,12 @@ export type AbilityEffect =
   // --- The Dusk Blade's kit for the 3v3 format (2026-12-24): she makes her prey bleed, then drinks ---
   // One bleed of the caster on the target: amount damage over duration seconds, one tick a second. They stack up to
   // stacks times, and each new one starts the duration of all of them again. Not a melee hit: no guard stops its ticks.
-  | { type: "bleed"; amount: number; duration: number; stacks: number }
+  // count: how many it opens at once (1).
+  | { type: "bleed"; amount: number; duration: number; stacks: number; count?: number }
+  // What the ability costs its caster in life, whatever becomes of it: it never kills it (it is left 1 point).
+  | { type: "lifeCost"; amount: number }
+  // The caster comes out right behind the target, behind meters from it, facing its back; beside it when there is no room.
+  | { type: "ambush"; behind: number }
   // Uses up all the caster's bleeds on the target: for each, amount damage at once and heal for the caster.
   | { type: "drinkBleeds"; amount: number; heal: number }
   // The caster scatters into bats for duration seconds: no enemy can touch it and it does nothing else, it runs faster
@@ -64,7 +69,7 @@ export type AbilityEffect =
   // Concentration). Ni cassé par les dégâts, ni retiré par le Réveil, pas d'immunité ensuite.
   | { type: "silence"; duration: number }
   // Affaiblissement de la cible : soins reçus réduits (Gangrène), dégâts de mêlée reçus augmentés (Brise armure).
-  | { type: "debuff"; debuff: "gangrene" | "armorBroken"; duration: number }
+  | { type: "debuff"; debuff: "gangrene" | "openWound" | "armorBroken"; duration: number }
   // Vision réduite : portée des sorts de la cible réduite (voir NEAR_SIGHT_FACTOR).
   | { type: "nearSight"; duration: number }
   // Oubli : le prochain sort de la cible (fini pendant l'effet) n'a aucun effet ; recharge lancée.
@@ -1082,6 +1087,57 @@ const list: AbilityDef[] = [
     target: "self",
     effects: [{ type: "status", status: "bloodMoon", duration: 4 }],
   },
+  // The four more of her catalogue (2026-12-30, gdd-3v3.md).
+  {
+    id: "stalk",
+    name: "Traque",
+    description: "Vous surgissez aussitôt dans le dos d'un ennemi qui saigne de vos coups, à 12 m au plus. Ses saignements restent. Impossible immobilisée.",
+    castTime: 0,
+    nature: "physical",
+    range: 12,
+    cooldown: 12,
+    target: "enemy",
+    needsBleed: true,
+    effects: [{ type: "ambush", behind: 1.5 }],
+  },
+  {
+    id: "bloodPact",
+    name: "Pacte de sang",
+    description: "Vous perdez 100 points de vie (sans jamais en mourir) et ouvrez deux saignements sur un ennemi, à 15 m au plus : 150 dégâts en 6 s chacun.",
+    castTime: 0,
+    nature: "physical",
+    range: 15,
+    cooldown: 8,
+    target: "enemy",
+    effects: [{ type: "lifeCost", amount: 100 }, { type: "bleed", ...BLEED, count: 2 }],
+  },
+  {
+    id: "openWound",
+    name: "Plaie ouverte",
+    description: "100 dégâts, et la cible reçoit 50 % de soins en moins pendant 5 s. Technique de mêlée : part aussitôt.",
+    castTime: 0,
+    nature: "physical",
+    range: MELEE_RANGE,
+    cooldown: 12,
+    target: "enemy",
+    melee: true,
+    effects: [
+      { type: "damage", amount: 100 },
+      { type: "debuff", debuff: "openWound", duration: 5 },
+    ],
+  },
+  {
+    id: "bloodCall",
+    name: "Appel du sang",
+    description: "Tire jusqu'à vous un ennemi qui saigne de vos coups, à 10 m au plus, et coupe son incantation. Ses saignements restent.",
+    castTime: 0,
+    nature: "physical",
+    range: 10,
+    cooldown: 15,
+    target: "enemy",
+    needsBleed: true,
+    effects: [{ type: "pull", flight: 0.2, stop: 1.5, tugs: 1, duration: 0.4 }],
+  },
   // The Dawn Blade's bar in the 3v3 format (2026-12-25).
   {
     id: "thrust",
@@ -1402,6 +1458,17 @@ export function flightBack(abilityId: string, shooter: boolean, distance: number
 // The ability leaves an image to come back to (Mirror Image).
 export function leavesImage(ability: AbilityDef | undefined): boolean {
   return !!ability?.effects.some((effect) => effect.type === "mirror");
+}
+
+// The caster moves with it, and cannot while rooted.
+export function needsFreeFeet(ability: AbilityDef): boolean {
+  return ability.effects.some((effect) => effect.type === "charge" || effect.type === "blink" || effect.type === "ambush");
+}
+
+// Makes its target bleed from the Dusk Blade, or asks that it does (AbilityDef.needsBleed): a bar with the second and
+// none of the first has an ability that never goes off.
+export function opensBleeds(ability: AbilityDef | undefined): boolean {
+  return !!ability?.effects.some((effect) => effect.type === "bleed" || effect.type === "batSwarm");
 }
 
 // Spell with a cast time: the fervour of Smite makes the next one instant.

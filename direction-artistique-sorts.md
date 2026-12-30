@@ -192,7 +192,12 @@ dans **un seul maillage** (un carré répété, sa forme choisie par exemplaire 
   (battement d'ailes dans le shader).
 - **Lune de sang** : une lune rouge se lève derrière elle un instant, puis un anneau reste à ses pieds, centre transparent. Un ruban
   fin revient vers elle quand elle blesse.
-- **Lumières** : faibles. Le rouge sature vite le sable orangé ; les premiers réglages, deux fois plus forts, le noyaient.
+- **Traque** (2026-12-30) : une flaque s'ouvre sous elle, un trait de sang court au ras du sol, une seconde flaque la rend dans le dos de la proie.
+- **Pacte de sang** : elle s'entaille le buste, deux rubans de son sang vont ouvrir la proie.
+- **Plaie ouverte** : une grande plaie noire aux lèvres claires, en travers et **sous** les entailles (on doit encore les compter), qui goutte tant que les soins sont réduits ;
+  elle s'ouvre quand la lame arrive (0,32 s), pas à l'annonce du serveur.
+- **Appel du sang** : le sang de la proie jaillit jusqu'à la main de la Lame, lien épais et noueux qui la tire.
+- **Lumières** : faibles (les rubans du Pacte et de la Traque n'en ont pas). Le rouge sature vite le sable orangé ; les premiers réglages, deux fois plus forts, le noyaient.
 
 ## La lumière de la Lame de l'Aube (2026-12-25, `dawnFx.ts`)
 

@@ -33,7 +33,7 @@ import type { SpellLight } from "./spellLights";
 // Each gives off its light.
 
 // The abilities it draws whole (SpellEffects.play leaves them out).
-export const MELEE_SPELLS = new Set(["powerStrike", "shieldBash", "charge", "chargeImpact", "backstab", "flankStrike", "poisonBlade", "gangrene", "armorBreak", "kick", "lacerate", "bite", "thrust", "sunstroke", "batteringRam"]);
+export const MELEE_SPELLS = new Set(["powerStrike", "shieldBash", "charge", "chargeImpact", "backstab", "flankStrike", "poisonBlade", "gangrene", "armorBreak", "kick", "lacerate", "bite", "openWound", "thrust", "sunstroke", "batteringRam"]);
 // The classes whose weapon leaves a trail.
 const MELEE_CLASSES = new Set(["gardien", "lame"]);
 // The basic attack's id in the combat events.
@@ -107,7 +107,7 @@ void main() {
   gl_FragColor = vec4(tone, alpha);
 }`;
 
-type HitKind = "auto" | "heavy" | "ram" | "bash" | "charge" | "stab" | "poison" | "gangrene" | "kick" | "lacerate" | "bite" | "thrust" | "sunstroke";
+type HitKind = "auto" | "heavy" | "ram" | "bash" | "charge" | "stab" | "poison" | "gangrene" | "kick" | "lacerate" | "bite" | "wound" | "thrust" | "sunstroke";
 
 interface HitLook {
   burst: number;
@@ -138,6 +138,7 @@ const LOOKS: Record<HitKind, HitLook> = {
   // The Dusk Blade's: in blood. (The bite's fangs and ribbons are BloodFx's.)
   lacerate: { burst: 1.2, ring: 0, light: { radius: 3.5, intensity: 0.45 }, stop: 0.05, tone: "blood", from: 0.3, wait: 0.6 },
   bite: { burst: 0.8, ring: 3.2, light: { radius: 4, intensity: 0.5 }, stop: 0.07, tone: "blood" },
+  wound: { burst: 1.6, ring: 3.2, light: { radius: 4, intensity: 0.5 }, stop: 0.07, tone: "blood", from: 0.2, wait: 0.6 },
   // The Dawn Blade's: in sunlight. (The streak of the thrust and the sun that bursts are DawnFx's.)
   thrust: { burst: 1, ring: 0, light: { radius: 3.5, intensity: 0.35 }, stop: 0.05, tone: "sun", upright: true, from: 0.2, wait: 0.3 },
   sunstroke: { burst: 1.3, ring: 3.6, light: { radius: 4, intensity: 0.35 }, stop: 0.07, tone: "sun", from: 0.15, wait: 0.5 },
@@ -157,6 +158,7 @@ const TECHNIQUES: Record<string, { kind: HitKind; swing: number; blow?: { from: 
   kick: { kind: "kick", swing: 0 },
   lacerate: { kind: "lacerate", swing: 1 },
   bite: { kind: "bite", swing: 0.9 },
+  openWound: { kind: "wound", swing: 1.1 },
   thrust: { kind: "thrust", swing: 0.7 },
   sunstroke: { kind: "sunstroke", swing: 0.9 },
 };

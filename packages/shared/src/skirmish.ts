@@ -4,6 +4,7 @@
 // A match: lobby (each player picks a camp and a class, bots hold the other places), loading, then rounds. A round:
 // everyone back in the pen of their camp behind its gate, the gates rise, a countdown, the fight; the team that
 // eliminates the other wins the round. The match goes to the first team two rounds ahead.
+import { getAbility, opensBleeds } from "./abilities";
 import { CLASSES, type ClassDef, type ClassId } from "./classes";
 import type { StartZone } from "./match";
 import type { Position } from "./movement";
@@ -35,6 +36,7 @@ const MORE_ABILITIES: Record<string, string[]> = {
   gardien: ["riposte", "batteringRam", "rift", "idol"],
   pretre: ["divineShield", "lightPillar", "faithCall", "renew"],
   arcaniste: ["frostbolt", "mirrorImage", "bubble", "toad"],
+  "lame-1": ["stalk", "bloodPact", "openWound", "bloodCall"],
 };
 
 export const BAR_SIZE = 4;
@@ -65,6 +67,13 @@ export function validBar(bar: unknown, classId: ClassId, team: number): string[]
   if (!Array.isArray(bar) || bar.length !== BAR_SIZE || new Set(bar).size !== BAR_SIZE) return null;
   const catalogue = skirmishCatalogue(classId, team);
   return bar.every((id) => catalogue.includes(id)) ? (bar as string[]) : null;
+}
+
+// The abilities of this bar that would never go off: they ask for a bleed, and nothing on it opens one. The lobby says
+// so, without forbidding it (decided on 2026-12-29).
+export function idleAbilities(bar: readonly string[]): string[] {
+  if (bar.some((id) => opensBleeds(getAbility(id)))) return [];
+  return bar.filter((id) => getAbility(id)?.needsBleed);
 }
 
 // The bars a player composed, one per class and camp (the starter bar where there is none).

@@ -306,4 +306,34 @@ describe("3v3 bots: human errors", () => {
     run(4);
     assert.ok(all[1].has("toad"));
   });
+
+  it("a Dusk Blade opens the bleeds from afar, comes out behind her prey, and wounds it at the blows", (t) => {
+    HUMAN_ERRORS.enabled = false;
+    t.after(() => (HUMAN_ERRORS.enabled = true));
+    const { bot, all: [blade], run, used } = fight([
+      { classId: "lame", team: 1, x: 0, z: 0, bar: ["bloodPact", "stalk", "openWound", "bite"] },
+      { classId: "pretre", team: 0, x: 0, z: 12 },
+    ]);
+    bot.reading = { ...calm, focus: "p1" };
+    run(5);
+    assert.deepEqual([...new Set(used)].slice(0, 2), ["bloodPact", "stalk"], used.join(" "));
+    assert.ok(used.includes("openWound"), used.join(" "));
+    assert.ok(blade.state.z > 5);
+  });
+
+  it("a Dusk Blade calls her bleeding prey to her, all the more to stop its spell", (t) => {
+    HUMAN_ERRORS.enabled = false;
+    t.after(() => (HUMAN_ERRORS.enabled = true));
+    const { bot, all: [, priest], run, combat, used } = fight([
+      { classId: "lame", team: 1, x: 0, z: 0, bar: ["bloodCall", "lacerate", "bite", "bloodMoon"] },
+      { classId: "pretre", team: 0, x: 0, z: 9, life: 0.5 },
+    ]);
+    bot.reading = { ...calm, focus: "p1" };
+    addEffect(priest, "bleeding", 6, "p0", { value: 1, perSource: true });
+    combat.useAbility("p1", "heal");
+    assert.equal(priest.state.castAbility, "heal");
+    run(1.4);
+    assert.ok(used.includes("bloodCall"), used.join(" "));
+    assert.equal(priest.state.castAbility, "");
+  });
 });

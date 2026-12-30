@@ -58,6 +58,8 @@ export type EffectKind =
   | "sprint"
   | "poisoned"
   | "gangrene"
+  // The Dusk Blade's Open Wound: heals less, like Gangrene.
+  | "openWound"
   | "armorBroken"
   // The Dusk Blade (3v3): bleeding (value: how many bleeds, one effect per Blade), scattered into bats (nobody touches
   // her), her damage heals her.
@@ -115,6 +117,7 @@ export const EFFECTS: Record<EffectKind, { label: string; category: EffectCatego
   sprint: { label: "Sprint", category: "buff" },
   poisoned: { label: "Poison", category: "debuff" },
   gangrene: { label: "Gangrène", category: "debuff" },
+  openWound: { label: "Plaie ouverte", category: "debuff" },
   bleeding: { label: "Saignement", category: "debuff" },
   batSwarm: { label: "Nuée", category: "buff" },
   bloodMoon: { label: "Lune de sang", category: "buff" },

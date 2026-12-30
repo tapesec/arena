@@ -545,9 +545,9 @@ l'équilibrage et les recharges. Tous les ralentissements sont de 40 %.
 - **Construit le 2026-12-29** (maquette B, le grand catalogue) : « Changer » ouvre toutes les compétences de la classe côte à côte ; on en choisit une, puis la case où
   elle va. Deux compétences de la barre s'échangent. Prêt, on ne change plus rien. Code : `hud/lobby/AbilityBook.tsx`, `skirmishCatalogue` et `validBar` (`shared/src/skirmish.ts`).
 - Les coéquipiers voient les compétences choisies sous le nom du personnage ; l'adversaire ne voit rien au salon (décidé).
-- **À faire avec les compétences des Lames** : certaines barres seront bancales (Morsure sans rien qui fasse saigner, Coup de soleil sans source d'Éclats). Le salon prévient, sans interdire (décidé).
-  Avec le catalogue actuel, aucune barre ne l'est.
-- **Bots** : ils jouent encore les barres de départ (barres préparées à faire), mais savent se servir des sept compétences ajoutées quand ils reprennent la barre d'un joueur parti ;
+- **Barres bancales** (décidé : prévenir, sans interdire) : le catalogue du salon dit quelles compétences ne partiraient jamais, faute de saignement sur la barre (Morsure, Traque, Appel du sang ; `idleAbilities`).
+  À étendre à Coup de soleil et à Aurore avec la Lame de l'Aube.
+- **Bots** : ils jouent encore les barres de départ (barres préparées à faire), mais savent se servir des compétences ajoutées quand ils reprennent la barre d'un joueur parti ;
   désarmés, ceux de mêlée vont ramasser leurs armes.
 - **Mesuré entre bots le 2026-12-29** (Gardien, Prêtre, Arcaniste des deux côtés ; un seul personnage du Crépuscule change de barre ; environ 400 à 550 manches chacune ; barre de départ :
   47 %). Victoires du Crépuscule : Gardien à trois stuns 38 % (44 % avec le bélier à 13 m, 450 manches, contre 35 % à 8 m le même jour), avec Riposte à la place du Coup puissant 35 % ; Prêtre Soin, Châtiment, Renouveau, Bouclier 57 %, sans Soin ni Châtiment 48 % (61 % sur 150 manches après
@@ -574,10 +574,10 @@ depuis le 2026-12-29, avec ces chiffres ; icônes peintes et effets définitifs 
 | Arcaniste | Reflet (codée) | Laisse une image ; un second appui l'y ramène. Elle disparaît après 5 s, et un coup la détruit | 15 s |
 | Arcaniste | Bulle (codée) | Sur soi, instantanée : absorbe 350 dégâts, 5 s au plus ; un coup absorbé ne fait pas reculer l'incantation | 15 s |
 | Arcaniste | Métamorphose (`toad`, « Crapaud » jusqu'au 2026-12-30, codée) | 1,5 s d'incantation, 25 m : la cible, changée en crapaud (Cirra) ou en boule d'ombre (Vesper), erre 6 s sans pouvoir agir et regagne 5 % de sa vie par seconde ; le moindre dégât la libère. Une cible à la fois ; suit la règle des contrôles répétés (6, 3, 1,5 s) | 15 s |
-| Lame du Crépuscule | Traque | Surgit derrière un ennemi qui saigne, à 12 m au plus | 12 s |
-| Lame du Crépuscule | Pacte de sang | Perd 100 PV, ouvre deux saignements sur un ennemi à 15 m | 8 s |
-| Lame du Crépuscule | Plaie ouverte | 100 dégâts ; soins reçus réduits de moitié pendant 5 s | 12 s |
-| Lame du Crépuscule | Appel du sang | Attire sur elle une seule cible qui saigne, à 10 m au plus | 15 s |
+| Lame du Crépuscule | Traque (codée) | Surgit derrière un ennemi qui saigne, à 12 m au plus | 12 s |
+| Lame du Crépuscule | Pacte de sang (codée) | Perd 100 PV, ouvre deux saignements sur un ennemi à 15 m | 8 s |
+| Lame du Crépuscule | Plaie ouverte (codée) | 100 dégâts ; soins reçus réduits de moitié pendant 5 s | 12 s |
+| Lame du Crépuscule | Appel du sang (codée) | Attire sur elle une seule cible qui saigne, à 10 m au plus | 15 s |
 | Lame de l'Aube | Ombrelle lancée | Part tout droit sur 12 m et revient : 120 dégâts à chaque passage ; un Éclat par ennemi pris en pleine action | 8 s |
 | Lame de l'Aube | Contre-jour | Éclair à 10 m : 2 s sans pouvoir toucher ni lancer de sort ; coupe l'incantation | 12 s |
 | Lame de l'Aube | Ombrelle plantée | 4 s, zone de 4 m : arrête les projectiles, magiques ou physiques, qui viennent du dehors | 15 s |
@@ -621,6 +621,16 @@ depuis le 2026-12-29, avec ces chiffres ; icônes peintes et effets définitifs 
 - *Ombrelle lancée* : boomerang en ligne droite, 240 dégâts si les deux passages touchent. « En pleine action » : même règle que l'Estoc.
 - *Appel du sang* et *Traque* sont complémentaires : l'un fait venir la cible, l'autre y va. Aucun des deux ne dépense les saignements (décidé).
 - *Pacte de sang* : il ne peut pas la tuer (décidé).
+- *Lame du Crépuscule, construit le 2026-12-30* (`stalk`, `bloodPact`, `openWound`, `bloodCall`), choix faits en codant, **à confirmer** :
+  *Traque* la pose à 1,5 m dans le dos de la cible (sur un côté si un mur, un Mur de glace ou une Faille prend la place), tournée vers elle, attaque lancée ; refusée enracinée ;
+  l'Ombrelle ne l'arrête pas, car elle ne fait rien à la cible.
+  *Pacte* : les 100 PV sont dus même si l'Ombrelle arrête les saignements ; aucun bouclier ne les paie ; il lui laisse toujours 1 PV ; refusé sur une idole, qui ne saigne pas.
+  *Plaie ouverte* ne se cumule pas avec la Gangrène ; bloquée, elle n'ouvre rien.
+  *Appel du sang* : 0,2 s le temps que le sang arrive, puis la cible est tirée en 0,4 s jusqu'à 1,5 m, incantation coupée, même si elle est déjà au contact ; ce n'est pas un contrôle répété ; l'Ombrelle l'arrête. Il passe par-dessus
+  un Mur de glace et une Faille, comme toute projection.
+- *Lame du Crépuscule, mesurée entre bots le 2026-12-30* (à la place du Gardien, contre Gardien, Prêtre, Arcaniste ; 200 à 290 manches par barre ; barre de départ 46 %). À la place de la Lune de sang :
+  Plaie ouverte 49 %, Traque 52 %, Appel du sang 52 %, Pacte de sang 57 %. **Sans la Nuée, elle s'effondre** : Traque à sa place 12 %, Pacte et Traque 27 %, les quatre nouvelles 9 % (140 manches). C'est sa seule défense :
+  pour des bots, elle est presque obligatoire. Sans l'Entaille, remplacée par le Pacte : 24 %.
 - *Plaie ouverte* : risque d'être obligatoire contre un Prêtre, à surveiller. La Gangrène, déjà codée, réduit déjà les soins.
 
 Refusés : Chaîne, Bond protecteur, Défi et Étendard (Gardien), Déflagration et Astre errant (Arcaniste). Écarté : Renvoi de sort (Gardien), trop proche de l'Ombrelle. Proposé aussi : Gardien, Prêtre

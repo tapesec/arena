@@ -91,6 +91,7 @@ import {
   COMBAT_RULES,
   castPushback,
   leavesImage,
+  needsFreeFeet,
   MIRROR_DOUBLE_TAP,
   TOAD,
 } from "@arena/shared";
@@ -174,6 +175,11 @@ function directDamage(caster: PlayerRuntime, target: PlayerRuntime, ability: Abi
   }
   return total;
 }
+
+// Share of a heal it really takes (Gangrene, Open Wound: they do not add up).
+const healingTaken = (player: PlayerRuntime) => (player.has("gangrene") || player.has("openWound") ? GANGRENE_HEAL_FACTOR : 1);
+// Round a target, where the Stalk may come out (radians from its back), the best first.
+const AMBUSH_SIDES = [0, 0.6, -0.6, 1.2, -1.2, 1.8, -1.8, 2.5, -2.5, Math.PI];
 
 // Toutes les règles de combat. La salle Colyseus ne fait que lui transmettre les commandes.
 // Comment une attaque de mêlée a été évitée (null : elle porte).
@@ -583,7 +589,7 @@ export class CombatSystem {
   // What a second as a toad gives it back.
   private regrow(player: PlayerRuntime) {
     const { state } = player;
-    const share = TOAD.regen * (player.has("gangrene") ? GANGRENE_HEAL_FACTOR : 1);
+    const share = TOAD.regen * healingTaken(player);
     const amount = Math.min(Math.round(state.maxHp * share), state.maxHp - state.hp);
     if (amount <= 0) return;
     state.hp += amount;
@@ -867,7 +873,7 @@ export class CombatSystem {
     if (caster.charge) return "charging";
     if ((ability.melee || ability.weapon) && caster.has("disarmed")) return "disarmed";
     if (ability.reactive === "block" && !this.blockOpens(caster)) return "needBlock";
-    if (ability.effects.some((e) => e.type === "charge" || e.type === "blink") && caster.has("root")) return "rooted";
+    if (needsFreeFeet(ability) && caster.has("root")) return "rooted";
     if (caster.state.castAbility) return "alreadyCasting";
     if (ability.needsGlint && !caster.has("glint")) return "needGlint";
     if (caster.has("silenced") && isMagic(ability)) return "silenced";
@@ -1031,6 +1037,7 @@ export class CombatSystem {
     for (const effect of ability.effects) {
       // A Smite cast at once by its own fervour gives none back: no endless instant Smites.
       if (effect.type === "quicken" && !quickened) addEffect(caster, "quickened", effect.duration, caster.id);
+      if (effect.type === "lifeCost") this.payLife(caster, effect.amount, ability.id);
     }
     const center = areaCenter(this.players, caster, ability, targetId);
     const affected = affectedBy(this.players, caster, ability, targetId);
@@ -1042,8 +1049,9 @@ export class CombatSystem {
     // Whom it caught at the right moment (see AbilityDef.timely).
     let caught: PlayerRuntime | undefined;
     const offensive = isOffensive(ability);
-    // A Charge is stopped when it arrives (see its impact); summoned creatures are not thrown at her: only their blows are stopped.
-    const parriable = offensive && !meleeAttack && !ability.effects.some((effect) => effect.type === "charge" || effect.type === "summon");
+    // A Charge is stopped when it arrives (see its impact); summoned creatures are not thrown at her: only their blows are
+    // stopped. The Stalk does nothing to its target.
+    const parriable = offensive && !meleeAttack && !ability.effects.some((effect) => effect.type === "charge" || effect.type === "summon" || effect.type === "ambush");
     for (const reached of affected) {
       let target = reached;
       // Pris pour cible par une attaque ou un effet hostile, même évité : le Chant de vitesse attend le calme.
@@ -1199,16 +1207,50 @@ export class CombatSystem {
 
   // One more bleed of the source on the target: the duration of all of them starts again, without losing the part of a
   // second already run towards the next tick.
-  private bleed(source: PlayerRuntime, target: PlayerRuntime, bleed: { amount: number; duration: number; stacks: number }, abilityId: string) {
+  private bleed(source: PlayerRuntime, target: PlayerRuntime, bleed: { amount: number; duration: number; stacks: number; count?: number }, abilityId: string) {
     if (!target.alive) return;
     const running = bleedOf(source, target);
-    const count = Math.min(bleed.stacks, (running?.value ?? 0) + 1);
+    const count = Math.min(bleed.stacks, (running?.value ?? 0) + (bleed.count ?? 1));
     const begun = running?.ticks ? Math.max(0, Math.min(DOT_INTERVAL - 1e-3, running.duration - running.remaining - running.ticks.done * DOT_INTERVAL)) : 0;
     const total = Math.round(bleed.duration / DOT_INTERVAL);
     const effect = addEffect(target, "bleeding", bleed.duration, source.id, { value: count, perSource: true });
     effect.remaining -= begun;
     effect.ticks = { abilityId, done: 0, total, kind: "damage", amount: (bleed.amount / total) * count };
     this.emit({ kind: "debuff", sourceId: source.id, targetId: target.id, abilityId, detail: "bleeding" });
+  }
+
+  // What an ability costs in life: not a blow (no shield takes it, nothing is broken by it), and never the last point.
+  private payLife(caster: PlayerRuntime, amount: number, abilityId: string) {
+    const paid = Math.min(amount, caster.state.hp - 1);
+    if (paid <= 0) return;
+    caster.state.hp -= paid;
+    this.emit({ kind: "damage", sourceId: caster.id, targetId: caster.id, abilityId, amount: paid, crit: false, killed: false, dot: true });
+  }
+
+  // The Stalk: right behind its prey, or as near to its back as the place allows (a wall, an ice wall, a rift).
+  private comeOutBehind(caster: PlayerRuntime, target: PlayerRuntime, behind: number) {
+    const { state } = caster;
+    let best: Position | undefined;
+    for (const side of AMBUSH_SIDES) {
+      const angle = target.state.facing + Math.PI + side;
+      const spot = { x: target.state.x + Math.sin(angle) * behind, z: target.state.z + Math.cos(angle) * behind };
+      let next: Position = ARENA.move(target.state, spot, PLAYER_RADIUS);
+      if (this.wallLines.length) next = holdBehindWalls(target.state, next, this.wallLines, PLAYER_RADIUS);
+      if (this.confine) next = this.confine(caster, next);
+      if (!best || distance(next, target.state) > distance(best, target.state) + 0.1) best = next;
+      // (Room enough there.)
+      if (distance(best, target.state) >= behind * 0.8) break;
+    }
+    state.x = best!.x;
+    state.z = best!.z;
+    state.lock = "";
+    this.leaveWalls(caster);
+    if (distance(state, target.state) > 1e-6) state.facing = facingTowards(state, target.state);
+    // Held right click imposes the mouse's orientation every tick: it follows (see turnTowardsEnemy).
+    if (caster.input.steer) caster.input = { ...caster.input, yaw: state.facing };
+    // There to strike.
+    state.attacking = true;
+    this.stickToEnemy(caster);
   }
 
   // Scattered into bats: each enemy on the way bleeds, once. Not a blow: neither dodged nor blocked.
@@ -1256,6 +1298,12 @@ export class CombatSystem {
       }
       case "bleed":
         this.bleed(caster, target, effect, ability.id);
+        break;
+      case "lifeCost":
+        // Paid once, in applyAbility.
+        break;
+      case "ambush":
+        this.comeOutBehind(caster, target, effect.behind);
         break;
       case "drinkBleeds": {
         const bleed = bleedOf(caster, target);
@@ -1464,7 +1512,12 @@ export class CombatSystem {
           targetId: target.id,
           run: (puller, caught) => {
             const length = Math.max(0, distance(puller.state, caught.state) - effect.stop);
-            if (length <= 0 || untouchable(puller, caught)) return;
+            if (untouchable(puller, caught) || isPlanted(caught)) return;
+            // (Already against the caster: nothing to haul, but its cast stops all the same.)
+            if (length <= 0) {
+              if (caught.state.castAbility) this.interrupt(caught, "cc");
+              return;
+            }
             this.startForced(caught, {
               kind: "pull",
               height: 0,
@@ -1800,7 +1853,7 @@ export class CombatSystem {
   private restoreHp(source: PlayerRuntime, target: PlayerRuntime, amount: number, abilityId: string) {
     // (Its life is a number of hits: nobody mends it.)
     if (isPlanted(target)) return;
-    if (target.has("gangrene")) amount *= GANGRENE_HEAL_FACTOR;
+    amount *= healingTaken(target);
     const healed = Math.min(Math.round(amount), target.state.maxHp - target.state.hp);
     target.state.hp += healed;
     source.stats.healing += healed;

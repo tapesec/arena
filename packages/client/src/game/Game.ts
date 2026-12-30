@@ -134,7 +134,7 @@ const TOUCH_EDGE_MARGIN = 80;
 
 // Textes flottants des événements de combat : contrôles et affaiblissements affichés (nom de l'effet), et
 // issues d'un coup. Pas de texte pour l'Oubli : la cible ne doit pas le voir venir.
-const FLOATING_EFFECTS = new Set(["mez", "stun", "root", "nearSight", "silenced", "poisoned", "gangrene", "armorBroken", "blinded", "pacified", "entranced", "toad"]);
+const FLOATING_EFFECTS = new Set(["mez", "stun", "root", "nearSight", "silenced", "poisoned", "gangrene", "openWound", "armorBroken", "blinded", "pacified", "entranced", "toad"]);
 const INFO_LABELS: Partial<Record<CombatEvent["kind"], TextKey>> = {
   blocked: "float.blocked",
   evaded: "float.evaded",
@@ -1142,13 +1142,13 @@ export class Game {
           ? () => casterPlayer.isAlive && !(["mez", "stun", "rampart", "pacified", "entranced", "toad"] as const).some((kind) => casterPlayer.hasEffect(kind))
           : undefined,
       );
-      if (event.abilityId === "mirrorReturn" || getAbility(event.abilityId)?.effects.some((e) => e.type === "blink")) this.players.get(event.casterId)?.expectBlink();
+      if (event.abilityId === "mirrorReturn" || getAbility(event.abilityId)?.effects.some((e) => e.type === "blink" || e.type === "ambush")) this.players.get(event.casterId)?.expectBlink();
       this.spellEffects.targets.onAbility(event.casterId, event.abilityId, event.targetId, this.players);
       this.spellEffects.holy.onAbility(event.abilityId, casterPlayer, targetPlayer, this.players.values());
       this.spellEffects.fireball.onAbility(event.abilityId, casterPlayer, targetPlayer);
       this.spellEffects.melee.onAbility(event.abilityId, casterPlayer, targetPlayer);
       this.spellEffects.guard.onAbility(event.abilityId, casterPlayer);
-      this.spellEffects.blood.onAbility(event.abilityId, casterPlayer);
+      this.spellEffects.blood.onAbility(event.abilityId, casterPlayer, targetPlayer);
       this.spellEffects.dawn.onAbility(event.abilityId, casterPlayer, targetPlayer);
       this.spellEffects.arcane.onAbility(event.abilityId, casterPlayer, targetPlayer);
       if (event.abilityId === "chargeImpact" && casterPlayer) this.sandDust.chargeEnd(casterPlayer, this.sandAt());
@@ -1673,7 +1673,11 @@ export class Game {
       const classId = this.players.get(c.id)?.state.classId ?? "";
       return !["idol", "mirrorImage"].includes(classId) && !(ability && resistsChange(ability, classId));
     });
-    return rankEnemies(candidates, ranking)[0] ?? null;
+    // Bite, Stalk, Call of Blood: one that bleeds from the player, if any.
+    const bleeding = ability?.needsBleed
+      ? candidates.filter((c) => [...(this.players.get(c.id)?.state.effects ?? [])].some((e) => e.kind === "bleeding" && e.source === this.room.sessionId))
+      : [];
+    return rankEnemies(bleeding.length ? bleeding : candidates, ranking)[0] ?? null;
   }
 
   // Compétence dirigée contre un ennemi lancée sans ennemi vivant en cible : le jeu en choisit un (en ligne de vue,
@@ -2073,6 +2077,8 @@ export class Game {
     const round = this.matchState.round ?? 0;
     const wounds = hud.wounds?.round === round ? hud.wounds : noWounds(round);
     if (event.kind === "heal") return hud.setWounds({ ...wounds, healed: wounds.healed + Math.round(event.amount) });
+    // (The price of the Blood Pact is no blow received.)
+    if (event.abilityId === "bloodPact" && event.sourceId === event.targetId) return;
     const source = event.abilityId === ZONE_DAMAGE_ID ? undefined : this.players.get(event.sourceId)?.state;
     // The blows of the elementals are their Arcanist's.
     const striker = source?.owner ? this.players.get(source.owner)?.state : source;

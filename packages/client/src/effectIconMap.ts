@@ -44,6 +44,7 @@ export const EFFECT_ABILITIES: Partial<Record<EffectKind, string>> = {
   parasol: "parasol",
   poisoned: "poisonBlade",
   gangrene: "gangrene",
+  openWound: "openWound",
   armorBroken: "armorBreak",
 };
 

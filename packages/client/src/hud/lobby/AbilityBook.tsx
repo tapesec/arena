@@ -2,6 +2,7 @@
 // left of the screen, while the bar stays in the sheet on the right. One picks an ability, then the place where it goes:
 // the bar never has a hole, and it is the same with a mouse and with a finger.
 import { useEffect } from "react";
+import { idleAbilities } from "@arena/shared";
 import { abilityLine } from "../../i18n/abilityLines";
 import { abilityName, t } from "../../i18n";
 import { IS_TOUCH } from "../../touch";
@@ -35,10 +36,17 @@ export function AbilityBook({ camp, box, catalogue, bar, picked, recharge, onPic
     window.addEventListener("keydown", close);
     return () => window.removeEventListener("keydown", close);
   }, [onClose]);
+  // (Said, not forbidden.)
+  const idle = idleAbilities(bar);
   return (
     <Plate kind="panel" camp={camp} box={box} className="lb-book">
       <div className="lb-book-head">
         <h2 className="lb-title">{t("skirmish.book")}</h2>
+        {idle.length > 0 && (
+          <p className="lb-book-idle" role="status">
+            {t("skirmish.idle", { abilities: idle.map(abilityName).join(", ") })}
+          </p>
+        )}
         {onReset && (
           <button type="button" onClick={onReset}>
             {t("skirmish.starterBar")}

@@ -24,15 +24,17 @@ chiffres sont provisoires ; ce qui est marqué « proposé » n'a pas été tran
      boule d'ombre pour Vesper, un signe de qui est transformé), effets dans `arcaneFx.ts` ; Trait de givre redessiné (`iceShards.ts`). Règles et décisions : `gdd-3v3.md`, section 2 ;
      dessin : `direction-artistique-sorts.md`. L'Ombrelle de Kasa renvoie la Métamorphose ; refusée sur les invocations. Bulle et Métamorphose ensemble (67 à 80 % entre bots) : attendre de vraies parties.
      Idée proposée, non retenue pour l'instant : un Reflet qui trompe vraiment (couleur, nom et vie du vrai).
-   - **PROCHAINE ÉTAPE : Lame du Crépuscule** (Traque, Pacte de sang, Plaie ouverte, Appel du sang ; `gdd-3v3.md`, section 2, tableau et « Précisions tranchées »). Même marche : règles et
-     tests, bots, effets, film (`scripts/film-ability.mts`), relecture par un agent, commit local, puis **essai par le concepteur avant la Lame de l'Aube**.
+   - **Lame du Crépuscule : écrite le 2026-12-30, À ESSAYER par le concepteur** : Traque (`stalk`), Pacte de sang (`bloodPact`), Plaie ouverte (`openWound`), Appel du sang (`bloodCall`), effets dans `bloodFx.ts`,
+     tests dans `duskCatalogue.test.ts`, avertissement des barres bancales au salon. Règles, choix à confirmer et mesures : `gdd-3v3.md`, section 2. Sons repris de ceux du jeu, à juger à l'oreille : rien de nouveau à publier.
+     À regarder pendant l'essai : la Traque avec une touche de déplacement tenue (elle repart aussitôt dans ce sens, donc parfois loin de sa proie) ; l'Appel du sang sur une Image miroir est accepté sans rien tirer (le refuser démasquerait l'image).
+   - **ENSUITE, après son essai : Lame de l'Aube** (Ombrelle lancée, Contre-jour, Ombrelle plantée, Aurore). Même marche : règles et tests, bots, effets, film (`scripts/film-ability.mts`), relecture par un agent, commit local, essai.
    - **Rien n'est poussé** : commits locaux sur `ability-choice` ; ni push, ni PR, ni publication d'assets sans son accord.
    - **À publier à la mise en ligne** (`npm run deploy-assets`, puis commiter `assets-manifest.json`) : `models/summons/` (`idol-dawn.glb`, `idol-dusk.glb`, `toad.glb`, `shadow-ball.glb`) ; sons `faille_dechirure`, `belier_frappe`,
      `Raise_Stone_Pillar_Short`, groupes `ricanementAube`, `ricanementCrepuscule`, `coassement` et `ronchonnement`. D'ici là, le test « Manifeste des assets » échoue exprès (il ne vérifie pas les sons : un son oublié est muet, sans erreur).
      Ces fichiers et leurs sources (`assets-source/`) sont hors git, sur ce Mac seulement ; `npm run assets:push` n'a pas été lancé.
    - Sons : `build-sounds.mjs --only=<groupe>` fabrique un groupe seul, `--tuned` les sons des compétences. Un son qui n'est ni dans un groupe ni réglé s'ajoute à `soundCatalog.json`, avec sa copie dans `public/dev-sounds` pour le jeu en développement.
    - Reste ouvert : vrai téléphone jamais essayé ; la page de réglage des animations ne montre pas le swing.
-   - **Ensuite** : classe par classe : Lame du Crépuscule (Traque, Pacte de sang, Plaie ouverte, Appel du sang), Lame de l'Aube (Ombrelle lancée, Contre-jour, Ombrelle plantée, Aurore) (l'avertissement des barres bancales vient avec les Lames) ; barres préparées des bots ; décider si les deux traits de l'Arcaniste ensemble sont trop forts (69 % entre bots) ;
+   - **Ensuite** : barres préparées des bots ; décider si les deux traits de l'Arcaniste ensemble sont trop forts (69 % entre bots) ;
      icônes peintes et effets définitifs des 20 (repli actuel : dessin teinté) ; équilibrage, trio de stuns du Gardien en premier.
    - Maquette : `~/devProject/tripo-out/interface-3v3/choix-competences-2026-12-29/`.
 3. **Tireur** : Mirage (Aube) et Nightrunner (Crépuscule).

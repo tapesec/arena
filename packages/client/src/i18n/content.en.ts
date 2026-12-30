@@ -61,6 +61,7 @@ export const EFFECTS_EN: Record<EffectKind, string> = {
   sprint: "Sprint",
   poisoned: "Poison",
   gangrene: "Gangrene",
+  openWound: "Open Wound",
   armorBroken: "Armor Broken",
 };
 
@@ -268,6 +269,22 @@ export const ABILITIES_EN: Record<string, { name: string; description: string }>
     description: "For 1.5 s you scatter into bats: untouchable, faster, freed from slows and roots. You fly over ice walls. Each enemy you pass through bleeds, and so does each enemy whose projectile, spell or Charge you dodge this way.",
   },
   bloodMoon: { name: "Blood Moon", description: "For 4 s, all your damage heals you for half of it, bleeds included, and you run 20% faster." },
+  stalk: {
+    name: "Stalk",
+    description: "You come out at once behind an enemy bleeding from your blows, up to 12 m away. Its bleeds stay. Not while rooted.",
+  },
+  bloodPact: {
+    name: "Blood Pact",
+    description: "You lose 100 health (it never kills you) and open two bleeds on an enemy up to 15 m away: 150 damage over 6 s each.",
+  },
+  openWound: {
+    name: "Open Wound",
+    description: "100 damage, and the target receives 50% less healing for 5 s. Melee technique: strikes at once.",
+  },
+  bloodCall: {
+    name: "Call of Blood",
+    description: "Hauls to you an enemy bleeding from your blows, up to 10 m away, and interrupts its cast. Its bleeds stay.",
+  },
   thrust: {
     name: "Thrust",
     description:

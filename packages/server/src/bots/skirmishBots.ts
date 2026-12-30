@@ -114,6 +114,11 @@ const BITE = drinkBleedsOf(getAbility("bite")) ?? { amount: 120, heal: 120 };
 const PREY = { caster: 30, bleed: 6, weak: 25, focus: 8, kept: 8, meter: 1.2 };
 const SWARM_REACH = { min: 6, max: 15 };
 const SWARM_FLEE_HP = 0.35;
+// Her other abilities: the Blood Pact is worth its price under this many bleeds, with this much life left (points); the
+// Stalk and the Call of Blood on a prey she would have to run to (meters).
+const PACT = { reach: (getAbility("bloodPact")?.range ?? 15) - 1, bleeds: 2, life: 350 };
+const STALK_REACH = { min: 4.5, max: getAbility("stalk")?.range ?? 12 };
+const CALL_REACH = { min: 4, max: getAbility("bloodCall")?.range ?? 10 };
 // Dawn Blade: what Sunstroke deals for each Glint, the reach of her Thrust, how far she soars to a target (meters: closer,
 // she walks) and to an ally in danger; her umbrellas open for a spell about to land on her (seconds left of its cast and its flight).
 const SUNSTROKE = spendGlintsOf(getAbility("sunstroke"))?.amount ?? 170;
@@ -925,7 +930,9 @@ class SkirmishArcaniste extends SkirmishBot {
 
 // --- Blade (2026-12-24, the Dusk Blade's bar): makes the team's target bleed, then drinks. Lacerate whenever it is
 // ready; Bite at three bleeds, or sooner to kill, to live, or before the bleeds run dry; the swarm to reach a target
-// or to get out of a fight she is losing; the Blood Moon once at the blows, all the more as she is hurt. ---
+// or to get out of a fight she is losing; the Blood Moon once at the blows, all the more as she is hurt. Of the four more
+// of her catalogue: the Pact opens the bleeds from afar, the Stalk and the Call bring her and her prey together (the Call
+// also stops a cast), the Open Wound goes with the blows, first of all when a healer stands. ---
 
 class SkirmishLame extends SkirmishBot {
   // Her prey, noted like her actions: a caster before the front line (at her blows it runs instead of casting), whom
@@ -988,10 +995,24 @@ class SkirmishLame extends SkirmishBot {
     const pest = this.elemental(ELEMENTAL_WALK);
     const stray = this.strayed();
     const gap = target ? this.distanceTo(target) : Infinity;
+    const bleeds = target ? (bleedOf(self, target)?.value ?? 0) : 0;
+    const seen = !!target && hasLineOfSight(self.state, target.state);
+    const pact = this.has("bloodPact") && this.isReady("bloodPact") && seen && gap <= PACT.reach && bleeds < PACT.bleeds && self.state.hp > PACT.life;
+    const stalk = this.has("stalk") && this.isReady("stalk") && seen && bleeds > 0 && gap >= STALK_REACH.min && gap <= STALK_REACH.max && !self.has("root");
+    const calls = this.has("bloodCall") && this.isReady("bloodCall");
+    const call = calls && seen && bleeds > 0 && gap >= CALL_REACH.min && gap <= CALL_REACH.max;
+    const silenced = calls ? this.castToStop(enemies) : undefined;
+    const wound = this.has("openWound") && this.isReady("openWound") && contact && !self.has("disarmed") && !target!.has("openWound");
+    const healer = enemies.some((e) => e.state.classId === "pretre");
     this.choose(
       [
         this.outsideZone() && { name: "rentre dans la zone", score: 95, urgent: true, act: () => this.backInside() },
         weapons && { name: "ramasse ses armes", score: 92, urgent: true, act: () => (this.moveTo(weapons, 0.3), true) },
+        silenced && { name: "coupe un sort par l'Appel du sang", score: 86, urgent: true, act: () => this.tryUse("bloodCall", silenced) },
+        pact && { name: "ouvre deux saignements", score: 52 + 40 * offense - 20 * (1 - life), act: () => this.tryUse("bloodPact", target) },
+        stalk && { name: "surgit dans le dos de sa proie", score: 51 + 40 * offense, act: () => this.tryUse("stalk", target) },
+        call && { name: "attire sa proie", score: 49 + 40 * offense, act: () => this.tryUse("bloodCall", target) },
+        wound && { name: "ouvre une plaie", score: (healer ? 50 : 48) + 40 * offense, act: () => this.tryUse("openWound", target) },
         swarm && this.seesBlowComing(enemies) && { name: "esquive en nuée", score: 80, urgent: true, act: () => this.tryUse("batSwarm") },
         swarm && losing && { name: "s'échappe en nuée", score: 88, urgent: true, act: () => this.tryUse("batSwarm") },
         bitten && { name: "mord", score: this.biteScore(bitten, life), act: () => this.tryUse("bite", bitten) },
@@ -1018,6 +1039,16 @@ class SkirmishLame extends SkirmishBot {
     return enemies.some((e) => {
       if (e.charge?.targetId === self.id) return chargeAhead(e, self.state, DODGE_WITHIN).arrived && this.seizes("batSwarm", e, e.charge.startedAt);
       return !!e.state.castAbility && e.state.castTarget === self.id && castLands(e, self) <= DODGE_WITHIN && this.seizes("batSwarm", e, e.state.castSeq);
+    });
+  }
+
+  // A bleeding enemy within reach of the Call whose cast would be stopped before it ends (a moment she seizes).
+  private castToStop(enemies: PlayerRuntime[]): PlayerRuntime | undefined {
+    return enemies.find((e) => {
+      const { castAbility, castDuration, castElapsed, castSeq } = e.state;
+      const away = this.distanceTo(e);
+      // (The blood takes a moment to reach it; right at hand, it would not move.)
+      return !!castAbility && castDuration - castElapsed > 0.35 && away > MELEE_RANGE && away <= CALL_REACH.max && !!bleedOf(this.self, e) && hasLineOfSight(this.self.state, e.state) && this.seizes("bloodCall", e, castSeq);
     });
   }
 
