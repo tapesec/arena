@@ -80,6 +80,13 @@ export class FistAim {
     this.out = Math.sign(Vector3.TransformCoordinates(refreshWorld(holder).getTranslation(), Matrix.Invert(refreshWorld(body))).x) || 1;
   }
 
+  // Put back in the hand as it is held at rest: the next turn starts from there.
+  reset() {
+    this.aim.copyFromFloats(0, 0, 0, 1);
+    this.set.copyFrom(this.home);
+    this.holder.rotationQuaternion!.copyFrom(this.home);
+  }
+
   // Knocked out of the hand, it is moved by DisarmFx.
   get inHand() {
     return this.holder.parent === this.hand;

@@ -6,7 +6,8 @@ import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
 import { refreshWorld } from "./bones";
-import { mountGuns, mountSling } from "./marksmanGear";
+import { SailsOut, mountGuns, mountSling, mountSway } from "./marksmanGear";
+import { SLING_THROW, readSweep, sweepPose } from "./slingThrow";
 
 const FRAME = 1 / 60;
 
@@ -128,6 +129,63 @@ describe("the sling of the Mirage", () => {
   });
 });
 
+describe("the throw of the sling", () => {
+  it("goes from the arm stretched behind her to the arm stretched ahead as the glass leaves, over her head", () => {
+    const at = (time: number) => readSweep(SLING_THROW, time, sweepPose());
+    // Where the hand is from the shoulder, for an arm of two equal halves of 1.
+    const hand = (time: number) => at(time).upper.add(at(time).fore);
+    assert.ok(hand(0.1).z < -1.5);
+    assert.ok(hand(0.3).z > 1.6);
+    assert.ok(Math.max(...Array.from({ length: 30 }, (_, i) => hand(i / 100).y)) > 1.5);
+    // The sling trails behind the hand until then.
+    assert.ok(at(0.2).sling.z < -0.8 && at(0.3).sling.z > 0);
+  });
+
+  it("leads the sling, which then hangs or whirls again", () => {
+    const { sling, off, run } = slinger();
+    run(1, 0, off);
+    sling.throws(0.5, () => new Vector3(0, 1, 0));
+    run(0.3, 0, off);
+    assert.equal(sling.state, "throws");
+    assert.ok(off() > 170);
+    run(5, 0, off);
+    assert.equal(sling.state, "hangs");
+    assert.ok(off() < 4);
+  });
+});
+
+describe("the sails of the Mirage", () => {
+  it("leave her back one by one with her mirrors, and come back", () => {
+    const { scene, body, run } = bearer();
+    const holder = new TransformNode("sails", scene);
+    holder.parent = body;
+    // (As Babylon loads them: a mesh for each material under its node.)
+    const meshes = ["l", "r"].map((side) => {
+      const sail = new TransformNode(`sail_${side}`, scene);
+      sail.parent = holder;
+      const mesh = new TransformNode(`sail_${side}_primitive0`, scene);
+      mesh.parent = sail;
+      return mesh;
+    });
+    const { sails } = mountSway(scene, holder, body);
+    assert.ok(sails);
+    const out = new SailsOut();
+    const shown = (...mirrors: string[]) => {
+      out.update(mirrors, sails);
+      run(0.5, 0, () => 0);
+      return [sails.size("l"), sails.size("r")];
+    };
+    assert.deepEqual(shown(), [1, 1]);
+    assert.deepEqual(shown("a"), [0, 1]);
+    assert.deepEqual(shown("a", "b"), [0, 0]);
+    // The first is broken: its own sail comes back, the other stays on the ground.
+    assert.deepEqual(shown("b"), [1, 0]);
+    assert.deepEqual(meshes.map((mesh) => mesh.isEnabled()), [true, false]);
+    assert.deepEqual(shown("b", "c"), [0, 0]);
+    assert.deepEqual(shown(), [1, 1]);
+  });
+});
+
 describe("the guns of the Nightrunner", () => {
   it("point where he shoots, then ahead again", () => {
     const { scene, body, holders, run } = bearer();
@@ -144,5 +202,64 @@ describe("the guns of the Nightrunner", () => {
       run(1.5, 0, () => 0);
       assert.ok(ahead().z > 0.9);
     }
+  });
+
+  it("the crossbow hangs at his belt, comes to his hand for the shot, and goes back", () => {
+    const { scene, body, holders, run } = bearer();
+    const pelvis = new TransformNode("pelvis", scene);
+    pelvis.parent = holders.l.parent!.parent;
+    pelvis.position.y = 1;
+    const hand = holders.l.parent;
+    const guns = mountGuns(scene, holders, body, pelvis);
+    const held = () => holders.l.parent === hand;
+    assert.equal(held(), false);
+    // On the side of his left hand, pointing down.
+    const hip = Vector3.TransformCoordinates(refreshWorld(holders.l).getTranslation(), Matrix.Invert(refreshWorld(body)));
+    assert.ok(hip.x < -0.2 && hip.y > 0.8 && hip.y < 1, `${hip}`);
+    assert.ok(wayOf(holders.l).y < -0.9);
+    const target = () => new Vector3(0, 1, 9);
+    // The blunderbuss leaves it there.
+    guns.point("r", target, 0.6);
+    run(0.5, 0, () => 0);
+    assert.equal(held(), false);
+    const shoot = () => guns.point("l", target, 0.8, { drawn: [0.1, 0.62] });
+    shoot();
+    assert.ok(run(0.05, 0, held).every((yes) => !yes));
+    run(0.1, 0, held);
+    assert.ok(run(0.4, 0, held).every(Boolean));
+    assert.ok(holders.l.position.length() < 1e-6);
+    run(0.15, 0, held);
+    assert.equal(held(), false);
+    // Held the same way at each shot.
+    const atRelease = [1, 2, 3].map(() => {
+      guns.point("l", target, 0.8, { drawn: [0.1, 0.62], whip: () => new Vector3(0, 0.3, 1).normalize() });
+      run(0.3, 0, held);
+      const pose = refreshWorld(holders.l).asArray().slice(0, 11);
+      run(0.6, 0, held);
+      return pose;
+    });
+    for (const pose of atRelease.slice(1)) pose.forEach((v, i) => assert.ok(Math.abs(v - atRelease[0][i]) < 1e-3, `${pose} / ${atRelease[0]}`));
+    // An ability of the other hand: back at once.
+    shoot();
+    run(0.3, 0, held);
+    guns.point("r", target, 0.6);
+    run(0.05, 0, held);
+    assert.equal(held(), false);
+    // Cut short.
+    shoot();
+    run(0.3, 0, held);
+    assert.equal(held(), true);
+    guns.rest();
+    run(0.1, 0, held);
+    assert.equal(held(), false);
+    // Knocked out of his hand: it is not taken back from where it lies.
+    shoot();
+    run(0.3, 0, held);
+    holders.l.setParent(null);
+    run(0.6, 0, held);
+    assert.equal(holders.l.parent, null);
+    holders.l.parent = hand;
+    run(0.1, 0, held);
+    assert.equal(held(), false);
   });
 });

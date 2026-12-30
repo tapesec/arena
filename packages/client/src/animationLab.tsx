@@ -750,7 +750,12 @@ class Stage {
     this.ensureShot(instance);
     const target = behind ? this.behindPoint : this.targetHolder;
     const aim = new Vector3();
-    this.shot?.play(() => aim.copyFrom(target.getAbsolutePosition()));
+    const at = () => aim.copyFrom(target.getAbsolutePosition());
+    this.shot?.play(at);
+    if (this.shot) {
+      this.instance?.guns?.point(this.shot.side, at, this.shot.length, this.shot);
+      if (this.shot.side === "r") this.instance?.sling?.throws(this.shot.length, this.shot.whip);
+    }
     const hand = this.shot?.hand;
     // Without a hand bone, from the caster's chest (as in the game).
     const chest = () => this.holder.getAbsolutePosition().add(new Vector3(0, BODY_CENTER, 0));
@@ -2891,6 +2896,8 @@ function AnimationLab() {
   const playPose = tab === "placement" && placement.kind === "weapon" && placement.slot === PLAY_SLOT;
   useEffect(() => stageRef.current?.setPlayPose(playPose), [playPose, stage]);
   const placementNode = tab === "placement" ? (instance?.attachments?.find((a) => a.key === placementKey(placement))?.node ?? null) : null;
+  // (A gun worn at the belt is placed in the hand, see Holster in marksmanGear.ts.)
+  useEffect(() => (placementNode?.metadata as { keepInHand?: () => void } | null)?.keepInHand?.(), [placementNode]);
 
   const animations = useMemo(() => {
     if (!instance) return [];

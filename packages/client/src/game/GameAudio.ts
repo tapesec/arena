@@ -1,5 +1,5 @@
 import type { Vector3 } from "@babylonjs/core/Maths/math.vector";
-import { getAbility, revivesInArea, type CombatEvent, type MatchPhase } from "@arena/shared";
+import { AUTO_SHOT_RELEASE, getAbility, revivesInArea, type CombatEvent, type MatchPhase } from "@arena/shared";
 import { audio, type SoundName } from "../audio/AudioManager";
 import type { CameraController } from "./CameraController";
 import type { PlayerVisual } from "./PlayerVisual";
@@ -84,6 +84,8 @@ const BOLT_CAST_OF: Record<string, Cue[]> = {
   arcaniste: [{ sound: "traitLanceur", volume: 0.55 }],
   pretre: [{ sound: "traitLanceur", volume: 0.55 }],
 };
+// The Nightrunner's pistol crossbow: the string snaps as the bolt leaves.
+const CROSSBOW: Cue[] = [{ sound: "arbalete", volume: 0.7, delay: AUTO_SHOT_RELEASE }];
 const BOLT_HIT: Cue[] = [{ sound: "spellFantasy1", volume: 0.45, rate: 1.5 }];
 
 export class GameAudio {
@@ -127,7 +129,8 @@ export class GameAudio {
 
   // A caster throws the bolt of its basic attack: a short whisper of magic from its hand.
   onShot(caster: PlayerVisual) {
-    this.playCues(BOLT_CAST_OF[caster.state.classId] ?? BOLT_CAST, caster.root.position);
+    const { classId, team } = caster.state;
+    this.playCues(classId === "tireur" && team === 1 ? CROSSBOW : (BOLT_CAST_OF[classId] ?? BOLT_CAST), caster.root.position);
   }
 
   onCombat(event: CombatEvent, source: PlayerVisual | undefined, target: PlayerVisual | undefined) {

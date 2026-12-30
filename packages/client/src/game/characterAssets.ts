@@ -41,7 +41,7 @@ import { levelFeet } from "./levelFeet";
 import { LOOK_UPS, lookUp } from "./lookUp";
 import { getClass } from "@arena/shared";
 import { CAST_LOOP, playedAnimations, relaxedAnimations } from "./CharacterAnimator";
-import { GUNS, SLING, SWAYING, mountGuns, mountSling, mountSway, type Guns, type Sling } from "./marksmanGear";
+import { GUNS, SLING, SWAYING, mountGuns, mountSling, mountSway, type Guns, type Sails, type Sling } from "./marksmanGear";
 import { MODEL_SHOTS, SHOT_CLIP, shotClips } from "./shotGesture";
 import { shootsBolts } from "./spellFx";
 import { gameCharacter, gameCharacterFilesByClass } from "./gameAppearances";
@@ -82,6 +82,8 @@ const OUTLINE_WIDTH = 0.014;
 // Thin ribs side by side: a full line would blacken them (share of the width of the others, under the pointer too).
 const UMBRELLA_OUTLINE = 0.3;
 const outlineShares = new WeakMap<AbstractMesh, number>();
+// The scale of what folds away (the sails), as worn: lit under the pointer while it is folded, its line would come back huge.
+const outlineScales = new WeakMap<AbstractMesh, number>();
 export function outline(meshes: AbstractMesh[], color: Color3 = OUTLINE_COLOR, width = OUTLINE_WIDTH) {
   const scale = new Vector3();
   for (const mesh of meshes) {
@@ -89,7 +91,7 @@ export function outline(meshes: AbstractMesh[], color: Color3 = OUTLINE_COLOR, w
     mesh.computeWorldMatrix(true).decompose(scale);
     mesh.renderOutline = true;
     mesh.outlineColor = color;
-    mesh.outlineWidth = (width * (outlineShares.get(mesh) ?? 1)) / Math.max(1e-4, Math.abs(scale.x));
+    mesh.outlineWidth = (width * (outlineShares.get(mesh) ?? 1)) / Math.max(1e-4, outlineScales.get(mesh) ?? Math.abs(scale.x));
   }
 }
 
@@ -600,6 +602,7 @@ export interface CharacterInstance {
   // The Marksmen's (see marksmanGear.ts).
   sling?: Sling | null;
   guns?: Guns | null;
+  sails?: Sails | null;
   // Key of CUSTOM_MODELS ("" for the others).
   model: string;
   // The hand that throws the bolts of its basic attack (the left one unless told).
@@ -1046,9 +1049,21 @@ export class CharacterAssets {
     const slingNode = itemAt(`${SLING}@right`);
     const sling = slingNode ? mountSling(this.scene, slingNode, parent) : null;
     const [gunLeft, gunRight] = [itemAt(`${GUNS.l}@left`), itemAt(`${GUNS.r}@right`)];
-    const guns = gunLeft || gunRight ? mountGuns(this.scene, { l: gunLeft, r: gunRight }, parent) : null;
+    const guns = gunLeft || gunRight ? mountGuns(this.scene, { l: gunLeft, r: gunRight }, parent, nodes.get("pelvis") ?? null) : null;
     for (const gear of [sling, guns]) if (gear) lights.push(gear);
-    for (const { key, node } of attachments) if (SWAYING.has(key.replace(/@[^@]*$/, ""))) lights.push(mountSway(this.scene, node, parent));
+    let sails: Sails | null = null;
+    for (const { key, node } of attachments) {
+      if (!SWAYING.has(key.replace(/@[^@]*$/, ""))) continue;
+      const worn = mountSway(this.scene, node, parent);
+      lights.push(worn);
+      if (worn.sails)
+        for (const mesh of node.getChildMeshes(false)) {
+          const scale = new Vector3();
+          mesh.computeWorldMatrix(true).decompose(scale);
+          outlineScales.set(mesh, Math.abs(scale.x));
+        }
+      sails ??= worn.sails;
+    }
 
     // The living cloud of its hair or beard.
     const swayDef = CLOUD_SWAYS[model];
@@ -1210,6 +1225,7 @@ export class CharacterAssets {
       starHorn,
       umbrellas,
       sling,
+      sails,
       guns,
       model,
       throwsWith: MODEL_SHOTS[model]?.basic.side ?? (leftHanded ? "r" : "l"),

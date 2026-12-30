@@ -759,6 +759,48 @@
       "files": [
         "ElevenLabs/ombre_ronchonnement_3.mp3"
       ]
+    },
+    "arbalete": {
+      "label": "Tir de l'arbalète de poing du Nightrunner, attaque de base (ElevenLabs)",
+      "category": "Compétences",
+      "files": [
+        "ElevenLabs/arbalete_*.wav"
+      ]
+    },
+    "tromblon": {
+      "label": "Tir du tromblon du Nightrunner, Chevrotine (ElevenLabs)",
+      "category": "Compétences",
+      "files": [
+        "ElevenLabs/tromblon_*.wav"
+      ]
+    },
+    "grappinLance": {
+      "label": "Grappin du Nightrunner : départ (ElevenLabs)",
+      "category": "Compétences",
+      "files": [
+        "ElevenLabs/grappin_lance_*.wav"
+      ]
+    },
+    "grappinAccroche": {
+      "label": "Grappin du Nightrunner : il mord sa cible (ElevenLabs)",
+      "category": "Compétences",
+      "files": [
+        "ElevenLabs/grappin_accroche_*.wav"
+      ]
+    },
+    "fumigeneExplose": {
+      "label": "Fumigène du Nightrunner : la grenade éclate (ElevenLabs)",
+      "category": "Compétences",
+      "files": [
+        "ElevenLabs/fumigene_explose_*.wav"
+      ]
+    },
+    "fumigenePropage": {
+      "label": "Fumigène du Nightrunner : la fumée se répand (ElevenLabs)",
+      "category": "Compétences",
+      "files": [
+        "ElevenLabs/fumigene_propage_*.wav"
+      ]
     }
   }
 }

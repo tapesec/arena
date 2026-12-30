@@ -16,6 +16,7 @@ import type { BoltFx } from "./boltFx";
 import { ElementalModel } from "./elementalModel";
 import { preloadCreature, ToadModel } from "./toadModel";
 import { IdolModel, preloadIdol } from "./idolModel";
+import { SailsOut } from "./marksmanGear";
 import { MirrorModel, preloadMirror } from "./mirrorModel";
 import type { SpellLight } from "./spellLights";
 import type { PredictedBody } from "./prediction";
@@ -103,6 +104,8 @@ const THROWN: ReadonlySet<string> = new Set(["knockback", "toss"]);
 
 // What cuts its golf swing short.
 const SWING_STOPPERS = ["stun", "mez", "pacified", "disarmed", "entranced", "toad"] as const;
+// What cuts a shot short, over the run.
+const SHOT_STOPPERS = ["stun", "mez", "toad"] as const;
 
 // The image an Arcanist leaves (Mirror Image): its own shape, all of arcane light.
 const IMAGE_COLOR = new Color3(0.62, 0.36, 1);
@@ -175,6 +178,8 @@ export class PlayerVisual {
   private idol: IdolModel | null = null;
   // One of the Mirage's mirrors.
   private mirror: MirrorModel | null = null;
+  private readonly sailsOut = new SailsOut();
+  private readonly standing: string[] = [];
   // What it is changed into (see toadModel.ts), its character hidden meanwhile.
   private toad: ToadModel | null = null;
   private hiddenModel: CharacterInstance | null = null;
@@ -454,8 +459,8 @@ export class PlayerVisual {
   private shoot(gesture: ShotGesture | null | undefined, aim: () => Vector3 | null) {
     if (!gesture) return;
     gesture.play(aim);
-    this.model?.guns?.point(gesture.side, aim, gesture.length);
-    if (gesture.side === "r") this.model?.sling?.throws(gesture.length);
+    this.model?.guns?.point(gesture.side, aim, gesture.length, gesture);
+    if (gesture.side === "r") this.model?.sling?.throws(gesture.length, gesture.whip);
   }
 
   // A heavy blow lands (MeleeFx): its animations stop for a moment, then go on where they were.
@@ -527,6 +532,15 @@ export class PlayerVisual {
     this.elemental?.lights(out);
     this.idol?.lights(out);
     this.mirror?.lights(out);
+  }
+
+  // The sails of the Mirage: those that stand on the ground as her mirrors are no longer on her back.
+  showSails(players: Iterable<PlayerVisual>) {
+    const sails = this.model?.sails;
+    if (!sails) return;
+    this.standing.length = 0;
+    for (const unit of players) if (unit.isAlive && unit.state.owner === this.sessionId && (unit.state.classId as string) === "mirror") this.standing.push(unit.sessionId);
+    this.sailsOut.update(this.standing, sails);
   }
 
   // A mirror: the middle of its glass (null for the others), and its flash as it shoots.
@@ -736,6 +750,10 @@ export class PlayerVisual {
     );
     this.updateGuardCone();
     if (!this.isAlive || this.state.forced || SWING_STOPPERS.some((kind) => this.hasEffect(kind))) this.swing?.stop();
+    if (!this.isAlive || SHOT_STOPPERS.some((kind) => this.hasEffect(kind))) {
+      this.shots?.leave();
+      this.model?.guns?.rest();
+    }
     // Held by a heavy blow (hitStop): the animator would start walking or idling again.
     if (performance.now() < this.frozenUntil) return;
     this.animator?.update({

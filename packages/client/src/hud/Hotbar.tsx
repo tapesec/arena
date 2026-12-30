@@ -78,7 +78,8 @@ function AbilityIcon({ abilityId, svg, className }: { abilityId: string; svg: st
 }
 
 export function AttackIcon({ classId, className }: { classId: string; className: string }) {
-  return <AbilityIcon abilityId={attackPictureId(classId)} svg={ATTACK_SWORDS_SVG} className={className} />;
+  const camp = useHudStore((s) => s.match?.camp ?? 0);
+  return <AbilityIcon abilityId={attackPictureId(classId, camp)} svg={ATTACK_SWORDS_SVG} className={className} />;
 }
 
 // Case d'une compétence : icône (couleur de son école), touche, recharge en cadran, état. Reprise par les boutons

@@ -33,6 +33,8 @@ const ON_SHEETS = {
   "planche-riposte": [null, "riposte", null, null],
   "planche-retouches": [null, "charge", "mirrorImage", null],
 };
+// Painted alone, with room added all round (share of its size).
+const ALONE = { crossbowAttack: ["arbalete", 0.05] };
 const ICON_SIZE = 168;
 // Too dark once small.
 const BRIGHTER = { mirrorImage: 1.5, riposte: 1.3 };
@@ -57,6 +59,12 @@ for (const [classId, { face, size: sizes }] of Object.entries(FIGHTERS)) {
 for (const [name, picture] of Object.entries(LOBBY)) copyFileSync(path.join(FROM, `${picture}.webp`), path.join(TO, "lobby", `${name}.webp`));
 copyFileSync(path.join(FROM, "accueil-affiche.webp"), path.join(TO, "home/fight.webp"));
 for (const id of ABILITIES) copyFileSync(path.join(FROM, `i-${id}.webp`), path.join(TO, "abilities", `${id}.webp`));
+for (const [id, [name, share]] of Object.entries(ALONE)) {
+  const picture = path.join(FROM, SHEETS, `${name}.png`);
+  const room = Math.round((await sharp(picture).metadata()).width * share);
+  const framed = await sharp(picture).extend({ top: room, bottom: room, left: room, right: room, extendWith: "copy" }).toBuffer();
+  await sharp(framed).resize(ICON_SIZE).webp({ quality: 86 }).toFile(path.join(TO, "abilities", `${id}.webp`));
+}
 for (const [sheet, ids] of Object.entries(ON_SHEETS)) {
   const picture = path.join(FROM, SHEETS, `${sheet}.png`);
   const { width } = await sharp(picture).metadata();

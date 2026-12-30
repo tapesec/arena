@@ -3,6 +3,7 @@ import type { AnimationGroup } from "@babylonjs/core/Animations/animationGroup";
 import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { refreshWorld } from "./bones";
+import { SLING_THROW, drawnFrom, quickDraw, readSweep, sweepPose, toWorld, turnInWorld, type Sweep } from "./slingThrow";
 import type { Scene } from "@babylonjs/core/scene";
 import { AUTO_SHOT_RELEASE, normalizeAngle } from "@arena/shared";
 
@@ -18,6 +19,13 @@ const CLIP_RELEASE = 0.3;
 const FOLLOW_THROUGH = 0.35;
 const FADE_IN = 0.12;
 const FADE_OUT = 0.2;
+// A sweep: it goes on for as long as its last key, and its fades.
+const SWEEP_IN = 0.07;
+const SWEEP_OUT = 0.24;
+// How far the arm of a sweep goes round towards the target, which the chest cannot face (radians from the facing).
+const SWEEP_REACH = (5 * Math.PI) / 6;
+// How far the chest may turn in all, towards the target and by the sweep (radians).
+const CHEST_REACH = (100 * Math.PI) / 180;
 // Turn of the torso towards the target, at most a quarter turn, shared along the spine; the arm aims the rest, up to
 // MAX_AIM.
 const MAX_TWIST = Math.PI / 2;
@@ -58,21 +66,29 @@ export interface ShotDef {
   side: "l" | "r";
   release: number;
   after: number;
+  // The arm and the chest follow this instead of the clip, which keeps the fingers.
+  sweep?: Sweep;
+  // The gun of that hand hangs at the belt but between these two moments (s).
+  drawn?: readonly [number, number];
 }
 const flies = (side: "l" | "r", clip = SHOT_CLIP, release = CLIP_RELEASE): ShotDef => ({ clip, side, release, after: AUTO_SHOT_RELEASE });
+
+const SLINGS: ShotDef = { ...flies("r", "OverhandThrow", 0.33), sweep: SLING_THROW };
+
+const draws = (after: number): ShotDef => ({ ...flies("l"), after, sweep: quickDraw(after), drawn: drawnFrom(after) });
 
 // The models that shoot in their own way: they do it over their run, their abilities too (the Marksmen, 2026-12-30: all of
 // theirs are instant and used on the move). By full model (key of CUSTOM_MODELS).
 export const MODEL_SHOTS: Record<string, { basic: ShotDef; abilities: Record<string, ShotDef> }> = {
   Aube_Tireur: {
-    basic: flies("r", "OverhandThrow", 0.33),
-    abilities: { glassBead: flies("r", "OverhandThrow", 0.33), standingMirror: { ...flies("l"), after: 0.12 }, highNoon: { ...flies("l", "Mixamo_Cast_1H", 0.6), after: 0.15 } },
+    basic: SLINGS,
+    abilities: { glassBead: SLINGS, standingMirror: { ...flies("l"), after: 0.12 }, highNoon: { ...flies("l", "Mixamo_Cast_1H", 0.6), after: 0.15 } },
   },
   Ombre_Tireur: {
-    basic: flies("l"),
+    basic: draws(AUTO_SHOT_RELEASE),
     abilities: {
       buckshot: { clip: "Punch_Cross", side: "r", release: 0.35, after: 0.08 },
-      contract: { ...flies("l"), after: 0.12 },
+      contract: draws(0.12),
       grapple: { clip: "Punch_Cross", side: "r", release: 0.35, after: 0.08 },
       smokeBomb: { clip: "OverhandThrow", side: "r", release: 0.33, after: 0.2 },
     },
@@ -85,6 +101,8 @@ export const shotClips = (models: readonly string[]) => [...new Set(models.flatM
 export interface Shots {
   basic: ShotGesture | null;
   abilities: ReadonlyMap<string, ShotGesture>;
+  // Cut short: the body falls, or is stunned.
+  leave(): void;
   dispose(): void;
 }
 export function createShots(scene: Scene, root: TransformNode, bones: Map<string, TransformNode>, clips: ReadonlyMap<string, AnimationGroup>, model: string, side: "l" | "r" = "l", chestAside = 0): Shots {
@@ -99,6 +117,7 @@ export function createShots(scene: Scene, root: TransformNode, bones: Map<string
   return {
     basic,
     abilities,
+    leave: () => all.forEach((gesture) => gesture.leave()),
     // (The last one made first: each gives back the pose it found.)
     dispose: () => [basic, ...abilities.values()].reverse().forEach((gesture) => gesture?.dispose()),
   };
@@ -112,6 +131,9 @@ export interface ShotGesture {
   readonly side: "l" | "r";
   // Its length (s).
   readonly length: number;
+  // Where what it throws with points now (world), for a gesture that says so; null once it is over.
+  whip?(): Vector3 | null;
+  readonly drawn?: readonly [number, number];
   // Another one of hers starts: this one makes way.
   leave(): void;
   dispose(): void;
@@ -121,9 +143,10 @@ export interface ShotGesture {
 // is turned round, see mirrorClips.ts). chestAside: how far its chest is turned from its facing already
 // (radians, to its right: a rider sits aside). others: the gestures of the same body, that make way for it (their turns of the
 // torso would add up). Null without the clip or the bones it needs.
-export function createShotGesture(scene: Scene, root: TransformNode, bones: Map<string, TransformNode>, clip: AnimationGroup | undefined, side: "l" | "r" = "l", chestAside = 0, { release, after }: Pick<ShotDef, "release" | "after"> = flies(side), others?: Set<ShotGesture>): ShotGesture | null {
-  const length = after + FOLLOW_THROUGH;
-  const fadeIn = Math.min(FADE_IN, after);
+export function createShotGesture(scene: Scene, root: TransformNode, bones: Map<string, TransformNode>, clip: AnimationGroup | undefined, side: "l" | "r" = "l", chestAside = 0, { release, after, sweep, drawn }: Pick<ShotDef, "release" | "after" | "sweep" | "drawn"> = flies(side), others?: Set<ShotGesture>): ShotGesture | null {
+  const length = sweep ? sweep[sweep.length - 1].at + SWEEP_OUT / 2 : after + FOLLOW_THROUGH;
+  const fadeIn = sweep ? SWEEP_IN : Math.min(FADE_IN, after);
+  const fadeOut = sweep ? SWEEP_OUT : FADE_OUT;
   const armRoot = bones.get(`${ARM_ROOT}_${side}`);
   if (!clip || !armRoot) return null;
   const arm = new Set<TransformNode>([armRoot, ...armRoot.getDescendants(false).filter((node): node is TransformNode => [...bones.values()].includes(node as TransformNode))]);
@@ -132,12 +155,14 @@ export function createShotGesture(scene: Scene, root: TransformNode, bones: Map<
   for (const { animation, target } of clip.targetedAnimations) {
     if (animation.targetProperty !== "rotationQuaternion") continue;
     const bone = target as TransformNode;
-    const share = arm.has(bone) ? 1 : torso.has(bone) ? TORSO_SHARE : 0;
+    const share = arm.has(bone) ? 1 : torso.has(bone) && !sweep ? TORSO_SHARE : 0;
     if (share > 0) tracks.push({ bone, animation, share });
   }
   const twist = TWIST.map(([name, share]) => ({ bone: bones.get(name), share })).filter((t): t is { bone: TransformNode; share: number } => !!t.bone);
   const aimBone = bones.get(`${AIM_BONE}_${side}`) ?? null;
-  const touched = [...new Set([...tracks.map((t) => t.bone), ...twist.map((t) => t.bone), ...(aimBone ? [aimBone] : [])])];
+  const foreBone = bones.get(`lowerarm_${side}`) ?? null;
+  const neck = bones.get("neck_01") ?? null;
+  const touched = [...new Set([...(sweep && neck ? [neck] : []), ...(sweep && foreBone ? [foreBone] : []), ...tracks.map((t) => t.bone), ...twist.map((t) => t.bone), ...(aimBone ? [aimBone] : [])])];
   for (const bone of touched) bone.rotationQuaternion ??= Quaternion.FromEulerVector(bone.rotation);
   // Rotation of each touched bone as the animation left it, put back before the next animation step (a bone without
   // a track in the next clip would keep the gesture otherwise).
@@ -150,6 +175,7 @@ export function createShotGesture(scene: Scene, root: TransformNode, bones: Map<
   let startedAt = -Infinity;
   let leftAt = Infinity;
   let aim: (() => Vector3 | null) | null = null;
+  let lastBearing: number | null = null;
 
   const sampled = new Quaternion();
   const axis = new Vector3();
@@ -173,6 +199,44 @@ export function createShotGesture(scene: Scene, root: TransformNode, bones: Map<
     delta.multiplyToRef(bone.rotationQuaternion!, bone.rotationQuaternion!);
   };
 
+  // The sweep: the chest, then the arm straight where it says.
+  const pose = sweepPose();
+  const whip = new Vector3();
+  const now = new Vector3();
+  const about = (bone: TransformNode, by: Vector3, angle: number) => {
+    const parent = bone.parent as TransformNode;
+    refreshWorld(parent);
+    const world = parent.getWorldMatrix();
+    world.invertToRef(inverse);
+    turnInWorld(by, angle, world, inverse, delta).multiplyToRef(bone.rotationQuaternion!, bone.rotationQuaternion!);
+  };
+  const point = (bone: TransformNode, next: TransformNode, wanted: Vector3, weight: number) => {
+    refreshWorld(next);
+    next.getAbsolutePosition().subtractToRef(bone.getAbsolutePosition(), now);
+    now.normalize();
+    const angle = Math.acos(Math.max(-1, Math.min(1, Vector3.Dot(now, wanted))));
+    if (angle > 1e-3) about(bone, Vector3.Cross(now, wanted), angle * weight);
+  };
+  // chest: its turn towards the target already made.
+  const lay = (bearing: number, chest: number, weight: number) => {
+    const hand = bones.get(`hand_${side}`);
+    if (!aimBone || !foreBone || !hand) return;
+    const out = side === "r" ? 1 : -1;
+    const sideways = new Vector3(Math.cos(bearing), 0, -Math.sin(bearing));
+    const wound = Math.max(-CHEST_REACH, Math.min(CHEST_REACH, chest + out * pose.turn)) - chest;
+    for (const { bone, share } of twist) {
+      turn(bone, wound * share * weight);
+      about(bone, sideways, pose.lean * share * weight);
+    }
+    // Her eyes stay on the target.
+    if (neck) turn(neck, -0.8 * wound * weight);
+    point(aimBone, foreBone, toWorld(pose.upper, bearing, out), weight);
+    point(foreBone, hand, toWorld(pose.fore, bearing, out), weight);
+    toWorld(pose.sling, bearing, out);
+    whip.copyFrom(pose.sling);
+  };
+  let whips = false;
+
   // Put back first (before armSpread's own restore, which runs after: the arm then gets the animation's pose, without
   // the spread counted twice in a crossfade).
   const before = scene.onBeforeAnimationsObservable.add(
@@ -185,9 +249,10 @@ export function createShotGesture(scene: Scene, root: TransformNode, bones: Map<
     true,
   );
   const laid = scene.onAfterAnimationsObservable.add(() => {
+    whips = false;
     const time = (performance.now() / 1000 - startedAt) * timeScale;
     if (time < 0 || time >= length) return;
-    const weight = Math.min(1, time / fadeIn, (length - time) / FADE_OUT, 1 - ((performance.now() / 1000 - leftAt) * timeScale) / FADE_IN);
+    const weight = Math.min(1, time / fadeIn, (length - time) / fadeOut, 1 - ((performance.now() / 1000 - leftAt) * timeScale) / FADE_IN);
     if (weight <= 0) return;
     for (const bone of touched) base.get(bone)!.copyFrom(bone.rotationQuaternion!);
     written = true;
@@ -201,13 +266,21 @@ export function createShotGesture(scene: Scene, root: TransformNode, bones: Map<
     }
 
     // Towards the target: angle between the facing and the target, about the vertical (0 ahead, positive to the right).
-    const point = aim?.();
-    if (!point) return;
+    const target = aim?.();
+    if (!target && !sweep) return;
     const from = root.getAbsolutePosition();
-    const bearing = Math.atan2(point.x - from.x, point.z - from.z);
+    // (A sweep goes on the same way once its target is gone.)
+    if (target) lastBearing = Math.atan2(target.x - from.x, target.z - from.z);
+    const bearing = lastBearing ?? root.rotation.y + chestAside;
     const angle = normalizeAngle(bearing - root.rotation.y - chestAside);
-    const torsoTurn = Math.max(-MAX_TWIST, Math.min(MAX_TWIST, angle));
+    const away = sweep ? 1 - readSweep(sweep, time, pose).home : 1;
+    const torsoTurn = Math.max(-MAX_TWIST, Math.min(MAX_TWIST, angle)) * away;
     for (const { bone, share } of twist) turn(bone, torsoTurn * share * weight);
+    if (sweep) {
+      lay(root.rotation.y + chestAside + Math.max(-SWEEP_REACH, Math.min(SWEEP_REACH, angle)) * away, torsoTurn, weight);
+      whips = weight > 0.5 || time < after;
+      return;
+    }
     const rest = Math.max(-MAX_AIM, Math.min(MAX_AIM, angle - torsoTurn));
     if (aimBone && rest !== 0) turn(aimBone, rest * weight);
   });
@@ -219,9 +292,12 @@ export function createShotGesture(scene: Scene, root: TransformNode, bones: Map<
     play(next) {
       others?.forEach((other) => other !== gesture && other.leave());
       aim = next;
+      lastBearing = null;
       startedAt = performance.now() / 1000;
       leftAt = Infinity;
     },
+    ...(sweep && { whip: () => (whips ? whip : null) }),
+    ...(drawn && { drawn }),
     leave() {
       leftAt = Math.min(leftAt, performance.now() / 1000);
     },

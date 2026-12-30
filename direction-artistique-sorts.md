@@ -480,5 +480,6 @@ Leçon : une lumière bleue forte brûle le sable en blanc ; garder l'éclair d'
 
 - **Mirage** : verre de mer et or. Bille et rayons des miroirs droits, sans arc ; le miroir s'ouvre comme un éventail, brille quand il tire, éclate en morceaux. Sa glace se tourne vers la caméra : vu par la tranche, il ne serait qu'un bâton.
   Passage : deux rubans croisés entre elle et le miroir. Plein midi : un anneau doré à la taille exacte de la zone.
+- **Lancer de la Mirage** : bras tendu en arrière, par-dessus la tête, fouetté tendu vers la cible, retombée en travers du corps (vidéo de référence dans `slingThrow.ts`). Un geste ample se pose ainsi par clés quand aucun clip ne convient.
 - **Nightrunner** : jade. Décharge en éventail qui s'ouvre avec la distance ; Contrat : un sceau aux pieds de la proie, dont le bord s'épuise avec le temps.
 - **Fumigène** : nuages violets à plat, denses au bord et clairs au centre, pour voir où s'arrête la fumée et qui est dedans. Le premier essai, en petites boules espacées, ressemblait à des buissons : des bouffées larges, sur deux hauteurs, qui se recouvrent.

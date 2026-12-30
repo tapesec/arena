@@ -721,10 +721,10 @@ async function check(classId: string, camp: number, { look, fix }: Options) {
       for (const phase of [0, 0.33, 0.66]) {
         const ahead = () => parent.position.add(new Vector3(0, 0, 8));
         gesture.play(ahead);
-        instance.guns?.point(gesture.side, ahead, gesture.length);
-        if (gesture.side === "r") instance.sling?.throws(gesture.length);
+        instance.guns?.point(gesture.side, ahead, gesture.length, gesture);
+        if (gesture.side === "r") instance.sling?.throws(gesture.length, gesture.whip);
         const started = performance.now();
-        for (let t = 0; t < 700; t = performance.now() - started) {
+        for (let t = 0; t < Math.max(700, gesture.length * 1000); t = performance.now() - started) {
           frame = group.from + ((phase * (group.to - group.from) + (t / 1000) * fps) % (group.to - group.from));
           step(false, clip);
           kept.add(measure(body, weapons));
@@ -787,8 +787,8 @@ async function film(classId: string, camp: number) {
       if (gesture) {
         const ahead = () => parent.position.add(new Vector3(0, 0, 8));
         gesture.play(ahead);
-        instance.guns?.point(gesture.side, ahead, gesture.length);
-        if (gesture.side === "r") instance.sling?.throws(gesture.length);
+        instance.guns?.point(gesture.side, ahead, gesture.length, gesture);
+        if (gesture.side === "r") instance.sling?.throws(gesture.length, gesture.whip);
       }
       for (let i = 0; i < seconds * FILM_RATE; i++) {
         clock += 1000 / FILM_RATE;

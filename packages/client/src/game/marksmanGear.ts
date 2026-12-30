@@ -70,11 +70,14 @@ const LIES = 0.04;
 // How far the turning glass leans outwards (share of its length).
 const CONE = 0.18;
 
-export type SlingState = "whirls" | "slows" | "hangs";
+export type SlingState = "whirls" | "slows" | "hangs" | "throws";
+// Led by the throw: how fast it gets there (a second), and how many times faster her fist turns.
+const LED = 40;
+const FIST = 5;
 
 export interface Sling extends FollowsClips {
-  // She throws, for this long (s).
-  throws(seconds: number): void;
+  // She throws, for this long (s). whip: where the sling points meanwhile (world), when the gesture leads it.
+  throws(seconds: number, whip?: () => Vector3 | null): void;
   readonly state: SlingState;
 }
 
@@ -85,11 +88,14 @@ export function mountSling(scene: Scene, holder: TransformNode, body: TransformN
   const fist = new FistAim(holder, body);
   const motion = new Motion(body);
   const reach = lengthOf(swing);
+  // (FistAim counts outwards, from the body.)
+  const outwards = Math.sign(Vector3.TransformCoordinates(refreshWorld(holder).getTranslation(), Matrix.Invert(refreshWorld(body))).x) || 1;
   swing.rotationQuaternion = Quaternion.Identity();
   let clips: ReadonlyMap<string, AnimationGroup>[] = [];
   let state: SlingState = "hangs";
   let alive = true;
   let throwing = 0;
+  let whip: (() => Vector3 | null) | undefined;
   // Around the handle, from the top; its pace (radians a second), and which way takes the top forwards.
   let angle = Math.PI;
   let pace = 0;
@@ -117,22 +123,36 @@ export function mountSling(scene: Scene, holder: TransformNode, body: TransformN
     const clip = playingClip(clips);
     const going = motion.velocity.length();
     const held = alive && fist.inHand;
-    const moves = held && (throwing > 0 || going > (state === "whirls" ? STOPS : MOVES));
+    const led = held && throwing > 0 ? whip?.() : null;
+    if (led) state = "throws";
+    // (From where the throw leaves it, with the speed it has.)
+    else if (state === "throws") state = "hangs";
+    const moves = !led && held && ((throwing > 0 && !whip) || going > (state === "whirls" ? STOPS : MOVES));
     if (moves && state !== "whirls") {
       const { up, across } = plane();
       // From where it hangs.
       if (state === "hangs") angle = Math.atan2(Vector3.Dot(way, across), Vector3.Dot(way, up));
       sense = Vector3.Dot(across, Vector3.TransformNormal(Vector3.Forward(), body.getWorldMatrix())) >= 0 ? 1 : -1;
       state = "whirls";
-    } else if (!moves && state === "whirls") state = held ? "slows" : "hangs";
+    } else if (!led && !moves && state === "whirls") state = held ? "slows" : "hangs";
 
-    fist.turn(clip && AS_POSED.test(clip.name) ? null : state === "hangs" ? SLING_REST : SLING_WHIRL, dt);
+    if (led) {
+      // Its handle goes with the bands.
+      const own = Vector3.TransformNormal(led, Matrix.Invert(refreshWorld(body))).normalize();
+      fist.turn([own.x * outwards, own.y, own.z], dt, FIST);
+    } else fist.turn(clip && AS_POSED.test(clip.name) ? null : state === "hangs" ? SLING_REST : SLING_WHIRL, dt);
     const frame = refreshWorld(swing.parent as TransformNode);
     Vector3.TransformCoordinatesToRef(swing.position, frame, pivot);
     const length = reach * Vector3.TransformNormal(Vector3.UpReadOnly, frame).length();
     if (motion.carried) lastPivot.copyFrom(pivot);
 
-    if (state !== "hangs") {
+    if (led) {
+      const before = way.scale(length);
+      Vector3.LerpToRef(way, led, 1 - Math.exp(-LED * dt), way);
+      way.normalize();
+      way.scaleToRef(length, speed).subtractInPlace(before).scaleInPlace(1 / dt);
+      if (speed.length() > LET_GO) speed.normalize().scaleInPlace(LET_GO);
+    } else if (state !== "hangs") {
       const wanted = state === "slows" ? LET_GO / length : (throwing > 0 ? WHIRL_THROW : WHIRL) * Math.PI * 2;
       pace += (wanted - pace) * (1 - Math.exp(-(state === "slows" ? 9 : 5) * dt));
       const before = fromBottom(angle, sense);
@@ -163,8 +183,9 @@ export function mountSling(scene: Scene, holder: TransformNode, body: TransformN
     get state() {
       return state;
     },
-    throws: (seconds) => {
+    throws: (seconds, leads) => {
       throwing = Math.max(throwing, seconds);
+      whip = leads;
     },
     follow: (animations, originals) => {
       clips = originals ? [animations, originals] : [animations];
@@ -236,16 +257,95 @@ const TURNS = 4;
 
 export interface Guns extends FollowsClips {
   // This hand's gun points there (world; null: straight ahead) for this long (s).
-  point(side: Side, at: () => Vector3 | null, seconds: number): void;
+  // drawn: for the gun that hangs at the belt, when it is in the hand (s); whip: where it points meanwhile, when the
+  // gesture leads it.
+  point(side: Side, at: () => Vector3 | null, seconds: number, gesture?: { drawn?: readonly [number, number]; whip?(): Vector3 | null }): void;
+  // The shot is cut short.
+  rest(): void;
 }
 
-export function mountGuns(scene: Scene, holders: Partial<Record<Side, TransformNode>>, body: TransformNode): Guns {
+// The pistol crossbow hangs at his belt, and is in his hand for the shot only (the designer, 2026-12-30). Where, from the
+// pelvis (m: outwards, up, ahead), and which way it points; its bow lies flat along the hip, its grip outwards.
+const BELT = { at: [0.325, -0.05, -0.03], points: [0.16, -0.92, -0.36] } as const;
+// From the belt to the hand and back (s).
+const SLIDE = 0.07;
+
+interface Place {
+  parent: TransformNode;
+  position: Vector3;
+  rotation: Quaternion;
+  scaling: Vector3;
+}
+const placeOf = (node: TransformNode): Place => ({ parent: node.parent as TransformNode, position: node.position.clone(), rotation: node.rotationQuaternion!.clone(), scaling: node.scaling.clone() });
+
+class Holster {
+  private readonly hand: Place;
+  private readonly belt: Place;
+  private readonly from = new Vector3();
+  private sliding = 0;
+  private place: Place;
+  // The Placement tab moves it in the hand.
+  kept = false;
+
+  // out: which side of the body its hand is on. (Made at rest, the gun in the hand.)
+  constructor(private readonly node: TransformNode, pelvis: TransformNode, body: TransformNode, out: number) {
+    this.hand = this.place = placeOf(node);
+    const held = refreshWorld(node);
+    const [size, spin, here] = [new Vector3(), new Quaternion(), new Vector3()];
+    held.decompose(size, spin, here);
+    const frame = refreshWorld(body);
+    const hips = Vector3.TransformCoordinates(refreshWorld(pelvis).getTranslation(), Matrix.Invert(frame));
+    const toWorld = (x: number, y: number, z: number) => Vector3.TransformNormal(new Vector3(x * out, y, z), frame).normalize();
+    const along = toWorld(...BELT.points);
+    const outwards = toWorld(1, 0, 0);
+    const across = Vector3.Cross(along, outwards).normalize();
+    const face = Vector3.Cross(across, along).normalize();
+    // (Mirrored as it is in the hand: its two sides are alike.)
+    if (held.determinant() < 0) across.scaleInPlace(-1);
+    const [x, y, z] = [across.scale(Math.abs(size.x)), along.scale(Math.abs(size.y)), face.scale(Math.abs(size.z))];
+    const at = Vector3.TransformCoordinates(hips.add(new Vector3(BELT.at[0] * out, BELT.at[1], BELT.at[2])), frame);
+    const worn = Matrix.FromValues(x.x, x.y, x.z, 0, y.x, y.y, y.z, 0, z.x, z.y, z.z, 0, at.x, at.y, at.z, 1).multiply(Matrix.Invert(refreshWorld(pelvis)));
+    this.belt = { parent: pelvis, position: new Vector3(), rotation: new Quaternion(), scaling: new Vector3() };
+    worn.decompose(this.belt.scaling, this.belt.rotation, this.belt.position);
+    this.wear(true, true);
+  }
+
+  get worn() {
+    return this.place === this.belt;
+  }
+
+  wear(worn: boolean, atOnce = false) {
+    const next = worn ? this.belt : this.hand;
+    // (Knocked out of the hand, it is moved by DisarmFx until it is back there.)
+    if (next === this.place || this.node.parent !== this.place.parent) return;
+    const here = refreshWorld(this.node).getTranslation().clone();
+    this.place = next;
+    this.node.parent = next.parent;
+    this.node.rotationQuaternion!.copyFrom(next.rotation);
+    this.node.scaling.copyFrom(next.scaling);
+    this.node.position.copyFrom(next.position);
+    // (Told to the character check.)
+    this.node.metadata = { ...this.node.metadata, stowed: worn };
+    Vector3.TransformCoordinatesToRef(here, Matrix.Invert(refreshWorld(next.parent)), this.from);
+    this.sliding = atOnce ? 0 : SLIDE;
+  }
+
+  update(dt: number) {
+    if (this.sliding <= 0 || this.node.parent !== this.place.parent) return;
+    this.sliding = Math.max(0, this.sliding - dt);
+    Vector3.LerpToRef(this.place.position, this.from, this.sliding / SLIDE, this.node.position);
+  }
+}
+
+export function mountGuns(scene: Scene, holders: Partial<Record<Side, TransformNode>>, body: TransformNode, pelvis: TransformNode | null = null): Guns {
   const held = (["l", "r"] as const).flatMap((side) => {
     const holder = holders[side];
-    return holder ? [{ side, holder, fist: new FistAim(holder, body), at: null as (() => Vector3 | null) | null, left: 0 }] : [];
+    return holder ? [{ side, holder, fist: new FistAim(holder, body), at: null as (() => Vector3 | null) | null, left: 0, age: 0, gesture: undefined as Parameters<Guns["point"]>[3] }] : [];
   });
   const out = { l: 0, r: 0 };
   for (const { side, holder } of held) out[side] = Math.sign(Vector3.TransformCoordinates(refreshWorld(holder).getTranslation(), Matrix.Invert(refreshWorld(body))).x) || 1;
+  const holster = holders.l && pelvis ? new Holster(holders.l, pelvis, body, out.l) : null;
+  if (holster) holders.l!.metadata = { ...holders.l!.metadata, keepInHand: () => { holster.wear(false, true); holster.kept = true; } };
   let clips: ReadonlyMap<string, AnimationGroup>[] = [];
   let alive = true;
   const observer = scene.onBeforeRenderObservable.add(() => {
@@ -254,12 +354,32 @@ export function mountGuns(scene: Scene, holders: Partial<Record<Side, TransformN
     const back = Matrix.Invert(refreshWorld(body));
     for (const gun of held) {
       gun.left = Math.max(0, gun.left - dt);
+      gun.age += dt;
+      if (gun.side === "l" && holster && !holster.kept) {
+        const [from, to] = gun.gesture?.drawn ?? [0, Infinity];
+        // (Shot again before it is hung back: it stays in the hand.)
+        const shooting = alive && gun.left > 0 && gun.age < to;
+        if (!shooting) holster.wear(true);
+        else if (gun.age >= from && holster.worn) {
+          holster.wear(false);
+          // (Or it would take the end of the last shot for its place in the fist.)
+          if (!holster.worn) gun.fist.reset();
+        }
+        holster.update(dt);
+        if (holster.worn) continue;
+      }
       if (!alive || (clip && AS_POSED.test(clip.name))) {
         gun.fist.turn(null, dt);
         continue;
       }
       if (gun.left <= 0) {
         gun.fist.turn(GUN_REST, dt);
+        continue;
+      }
+      const led = gun.gesture?.whip?.();
+      if (led) {
+        const own = Vector3.TransformNormal(led, back).normalize();
+        gun.fist.turn([own.x * out[gun.side], own.y, own.z], dt, FIST);
         continue;
       }
       const target = gun.at?.();
@@ -271,9 +391,14 @@ export function mountGuns(scene: Scene, holders: Partial<Record<Side, TransformN
     }
   });
   return {
-    point: (side, at, seconds) => {
+    point: (side, at, seconds, gesture) => {
       const gun = held.find((one) => one.side === side);
-      if (gun) Object.assign(gun, { at, left: seconds });
+      // (The other arm makes way too.)
+      for (const other of held) if (other !== gun) other.left = 0;
+      if (gun) Object.assign(gun, { at, left: seconds, age: 0, gesture });
+    },
+    rest: () => {
+      for (const gun of held) gun.left = 0;
     },
     follow: (animations, originals) => {
       clips = originals ? [animations, originals] : [animations];
@@ -291,17 +416,45 @@ export function mountGuns(scene: Scene, holders: Partial<Record<Side, TransformN
 const FOLD = 0.42;
 const BEAT = 0.05;
 
+// Stood on the ground as a mirror, a sail leaves her back; it unfolds there again once the mirror is gone (s).
+const TAKEN = 0.12;
+const BACK = 0.35;
+
+export interface Sails {
+  // Which of them stand on the ground.
+  away(l: boolean, r: boolean): void;
+  // How much of it shows (0 to 1).
+  size(side: Side): number;
+}
+
+// Which sail each of her mirrors is: hers for as long as it stands. The left one goes first.
+export class SailsOut {
+  private readonly held: Record<Side, string> = { l: "", r: "" };
+
+  update(mirrors: readonly string[], sails: Sails) {
+    for (const side of ["l", "r"] as const) if (!mirrors.includes(this.held[side])) this.held[side] = "";
+    for (const id of mirrors) {
+      if (this.held.l === id || this.held.r === id) continue;
+      const free = !this.held.l ? "l" : !this.held.r ? "r" : null;
+      if (free) this.held[free] = id;
+    }
+    sails.away(!!this.held.l, !!this.held.r);
+  }
+}
+
 // A spring for each part: pushed by the changes of speed, shaken by the strides.
 export function mountSway(scene: Scene, holder: TransformNode, body: TransformNode) {
   const motion = new Motion(body);
   const parts = holder.getDescendants(false).flatMap((node) => {
-    const kind = /^(sail|vial)_(\w+)$/.exec(node.name);
+    // (Not the meshes under them, "sail_l_primitive0".)
+    const kind = /^(?:(sail)_(l|r)|vial_\d+)$/.exec(node.name);
     if (!kind) return [];
     const part = node as TransformNode;
     const rest = part.rotationQuaternion?.clone() ?? Quaternion.FromEulerVector(part.rotation);
     part.rotationQuaternion = rest.clone();
-    return [{ part, rest, sail: kind[1] === "sail", side: kind[2] === "l" ? 1 : -1, x: 0, z: 0, vx: 0, vz: 0, phase: Math.random() * 6 }];
+    return [{ part, rest, sail: kind[1] === "sail", side: kind[2] === "l" ? 1 : -1, x: 0, z: 0, vx: 0, vz: 0, phase: Math.random() * 6, size: 1, full: part.scaling.clone() }];
   });
+  const gone = { l: false, r: false };
   let phase = Math.random() * 6;
   const observer = scene.onBeforeRenderObservable.add(() => {
     const dt = frameTime(scene);
@@ -314,6 +467,15 @@ export function mountSway(scene: Scene, holder: TransformNode, body: TransformNo
     phase += dt * (1.6 + 16 * pace);
     for (const one of parts) {
       if (one.sail) {
+        const away = one.side > 0 ? gone.l : gone.r;
+        const size = away ? Math.max(0, one.size - dt / TAKEN) : Math.min(1, one.size + dt / BACK);
+        if (size !== one.size) {
+          one.size = size;
+          one.part.setEnabled(size > 0);
+          // (Opens like a fan: past its width, then settles.)
+          const s = size - 1;
+          one.part.scaling.copyFrom(one.full).scaleInPlace(Math.max(0.02, away ? size : 1 + 2.7 * s * s * s + 1.7 * s * s));
+        }
         // Pushed back by the wind of the run, a little open when she backs away.
         const wanted = FOLD * Math.max(-0.4, Math.min(1.3, speed.z / RUN)) + BEAT * (0.5 + pace) * Math.sin(phase + (one.side > 0 ? 0 : 0.6));
         one.vx += ((wanted - one.x) * 90 - one.vx * 9) * dt;
@@ -330,6 +492,7 @@ export function mountSway(scene: Scene, holder: TransformNode, body: TransformNo
       turn.multiplyToRef(one.rest, one.part.rotationQuaternion!);
     }
   });
-  return { setLit: () => {}, dispose: () => observer.remove() };
+  const sails: Sails = { away: (l, r) => Object.assign(gone, { l, r }), size: (side) => parts.find((one) => one.sail && one.side === (side === "l" ? 1 : -1))?.size ?? 0 };
+  return { sails: parts.some((one) => one.sail) ? sails : null, setLit: () => {}, dispose: () => observer.remove() };
 }
 const turn = new Quaternion();

@@ -1856,6 +1856,7 @@ export class Game {
     const watching = !!this.watcher;
     for (const player of this.players.values()) {
       player.update(dt, smoothing, this.team ?? null);
+      player.showSails(this.players.values());
       const enemy = this.isEnemy(player);
       const classId = player.state.classId;
       // An ally is known by the name of their player, everyone else by their character; an enemy, with the class in small.
