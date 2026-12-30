@@ -1317,7 +1317,9 @@ export class Game {
         const ally = target.state.team === this.team;
         // The local player's own hits stand out: bigger, with a pop (see WorldOverlay).
         const mine = event.sourceId === this.room.sessionId;
-        this.overlay.addText(anchor, `-${event.amount}`, ally ? "damageTaken" : mine ? "damageMine" : "damageDealt", event.crit, delay, own);
+        // Each bead of a volley has its own number; the rays of the mirrors add up as usual.
+        const bead = !!getAbility(event.abilityId)?.bolt?.volley && !this.players.get(event.sourceId)?.state.owner;
+        this.overlay.addText(anchor, `-${event.amount}`, ally ? "damageTaken" : mine ? "damageMine" : "damageDealt", event.crit, delay, own, bead);
         break;
       }
       case "heal":

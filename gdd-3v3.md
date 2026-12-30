@@ -497,7 +497,7 @@ l'équilibrage et les recharges. Tous les ralentissements sont de 40 %.
 
 | Compétence | Effet | Règles | Recharge |
 |---|---|---|---|
-| **Bille de verre** | Une rafale de trois billes de 40 dégâts, plus 60 par miroir qui tire aussi | Moulinet de fronde de 0,4 s, puis une bille tous les 0,1 s, chacune avec ses dégâts (concepteur, 2026-12-30) : on peut n'en arrêter qu'une partie. Instantanée, 25 m, même en courant. Un miroir tire s'il est à 12 m de la cible et la voit | 2 s |
+| **Bille de verre** | Une rafale de trois billes de 40 dégâts, plus 60 par miroir qui tire aussi | Moulinet de fronde de 0,4 s, puis une bille tous les 0,1 s, chacune avec ses dégâts (concepteur, 2026-12-30) : on peut n'en arrêter qu'une partie. Une rafale ne recule une incantation qu'une fois, et chaque bille affiche son propre « 40 » (concepteur, 2026-12-30). Instantanée, 25 m, même en courant. Un miroir tire s'il est à 12 m de la cible et la voit | 2 s |
 | **Miroir** | Pose un miroir | Visé, à 12 m au plus. Dure 14 s, deux à la fois. Un coup le casse | 2 charges, 7 s chacune |
 | **Passage** | Échange sa place avec un miroir | Refusé sans miroir | 10 s |
 | **Plein midi** | Ses miroirs éclatent : 150 dégâts à 4 m de chacun, et ralentissement 3 s | Refusé sans miroir. Les dégâts des deux miroirs se cumulent, pas le ralentissement | 15 s |
@@ -610,7 +610,7 @@ depuis le 2026-12-29, avec ces chiffres ; icônes peintes le 2026-12-30.
   **Swing de golf depuis le 2026-12-30** (retour du concepteur, à la place du coup de bouclier) : le coup porte 0,4 s après l'appui (`release`), à l'arme : impossible désarmé.
   Perdu si le Gardien est contrôlé pendant l'élan, ou si la cible s'est éloignée à plus de 5,5 m.
 - *Idole* : deux coups **par ennemi pris**, car avec un total fixe elle durerait moins quand elle attrape plus de monde. Les ennemis de mêlée vont à elle, les lanceurs tirent d'où ils sont ;
-  les incantations sont coupées. Tout coup ennemi compte (décidé), même d'un joueur qui n'est pas pris : une rafale de billes en compte trois, comme le Châtiment (à confirmer, ainsi que ses trois reculs d'incantation, environ 1,1 s en tout au lieu de 0,5 s).
+  les incantations sont coupées. Tout coup ennemi compte (décidé), même d'un joueur qui n'est pas pris : une rafale de billes en compte trois, comme le Châtiment (confirmé le 2026-12-30).
 - *Faille* : reprendre l'ancien Mur de glace, qui partait des pieds droit devant (avant la PR #111). Elle ne blesse pas et arrête aussi les alliés (décidé).
   **Construit le 2026-12-29** : `riftLine` (`iceWalls.ts`), rangée avec les Murs de glace (`kind: "rift"`). On vise sa direction ; elle part 1 m devant les pieds, 0,4 s après
   l'appui, et s'arrête au premier mur ou pilier. Il faut l'arme en main. Le Coup de bélier projette par-dessus (pas de stun) ; les Élémentaires la survolent.

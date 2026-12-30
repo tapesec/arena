@@ -167,14 +167,15 @@ export class WorldOverlay {
 
   // delay : secondes avant l'apparition (par exemple le temps de vol d'un projectile).
   // pop: a number of the local player (dealt, taken or healed); not those of the others, too many at once.
-  addText(anchor: TransformNode, text: string, style: FloatingTextStyle, big = false, delay = 0, pop = false) {
+  // apart: never added to another number (the beads of a volley, decided on 2026-12-30).
+  addText(anchor: TransformNode, text: string, style: FloatingTextStyle, big = false, delay = 0, pop = false, apart = false) {
     const age = -delay;
     // Même tête, même moment (un texte qui attend un projectile ne se mêle pas à un texte immédiat).
     const near = (other: FloatingText, window: number) =>
       other.anchor === anchor && other.age < 0 === age < 0 && Math.abs(other.age - age) < window;
     const match = AMOUNT.exec(text);
     if (match && Number(match[2]) === 0) return;
-    const amount = match && !big ? Number(match[2]) : null;
+    const amount = match && !big && !apart ? Number(match[2]) : null;
     if (amount !== null) {
       // Un chiffre du même genre vient d'apparaître sur cette tête : on l'additionne.
       const merged = this.texts.find((other) => other.amount !== null && other.style === style && near(other, MERGE_WINDOW));
@@ -195,8 +196,10 @@ export class WorldOverlay {
     const rise = (other: FloatingText) => (Math.max(0, other.age) / TEXT_DURATION) * TEXT_RISE + other.line * LINE_HEIGHT;
     const neighbours = this.texts.filter((other) => other.anchor === anchor).map(rise);
     const start = (Math.max(0, age) / TEXT_DURATION) * TEXT_RISE;
+    // (The beads of a volley come so close together that the one before has barely risen: a little less room, or each would skip a line.)
+    const room = apart ? LINE_HEIGHT * 0.8 : LINE_HEIGHT;
     let line = 0;
-    while (line < MAX_LINES && neighbours.some((y) => Math.abs(y - (start + line * LINE_HEIGHT)) < LINE_HEIGHT)) line++;
+    while (line < MAX_LINES && neighbours.some((y) => Math.abs(y - (start + line * LINE_HEIGHT)) < room)) line++;
     const element = this.pool.pop() ?? document.createElement("div");
     element.className = `float-text float-${style}${big ? " float-big" : ""}`;
     element.textContent = text;

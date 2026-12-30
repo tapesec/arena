@@ -216,6 +216,12 @@ const ZONE_DAMAGE_ID = "zone";
 // Two kills by the same fighter within this long (s) make a double kill.
 const DOUBLE_KILL_SECONDS = 10;
 
+// What the projectiles of a volley share: they give one Glint in all to who parries them, and set a cast back only once.
+interface Volley {
+  glinted: boolean;
+  pushed: boolean;
+}
+
 // Damage an ability deals at once to this target, before any bonus: not its bleeds and burns.
 function directDamage(caster: PlayerRuntime, target: PlayerRuntime, ability: AbilityDef, center: PlayerRuntime): number {
   let total = 0;
@@ -1037,7 +1043,7 @@ export class CombatSystem {
     if (ability.bolt && aimed && aimed !== caster) {
       this.fireMirrors(caster, ability, aimed);
       const { count, every } = ability.bolt.volley ?? { count: 1, every: 0 };
-      const volley = { glinted: false };
+      const volley: Volley = { glinted: false, pushed: false };
       for (let i = 0; i < count; i++) {
         this.pending.push({
           at: this.time + i * every + boltTime(ability.bolt, distance(caster.state, aimed.state)),
@@ -1076,8 +1082,7 @@ export class CombatSystem {
   }
 
   // Applies the effects of an ability to everyone it reaches. True if a melee attack landed on its target.
-  // volley: shared by its projectiles, whose parries give one Glint in all.
-  private applyAbility(caster: PlayerRuntime, ability: AbilityDef, targetId: string, quickened = false, volley = { glinted: false }): boolean {
+  private applyAbility(caster: PlayerRuntime, ability: AbilityDef, targetId: string, quickened = false, volley?: Volley): boolean {
     // Pillar of Light: nobody is touched yet; the zone, where the target stands now, bursts after a delay on the
     // enemies still in it.
     const eruption = ability.effects.find((e): e is Extract<AbilityEffect, { type: "eruption" }> => e.type === "eruption");
@@ -1134,8 +1139,8 @@ export class CombatSystem {
       // Pris pour cible par une attaque ou un effet hostile, même évité : le Chant de vitesse attend le calme.
       if (offensive) target.lastEngagedAt = this.time;
       // The Dawn Blade's umbrellas stop whatever comes from the front or the back, zones included (blows: see avoidMelee).
-      if (parriable && this.parried(caster, target, ability.id, directDamage(caster, target, ability, center), { glint: !volley.glinted })) {
-        if (ability.bolt?.volley) volley.glinted = true;
+      if (parriable && this.parried(caster, target, ability.id, directDamage(caster, target, ability, center), { glint: !volley?.glinted })) {
+        if (volley) volley.glinted = true;
         continue;
       }
       // Spell Reflect: a spell aimed at the Guardian (not a zone) goes back to its caster, damage and negative
@@ -1165,7 +1170,7 @@ export class CombatSystem {
       for (const effect of ability.effects) {
         // Les effets suivants ne s'appliquent pas à une cible tuée par le premier.
         if (!target.alive && effect.type !== "resurrect") break;
-        this.applyEffect(caster, ability, target, withFalloff(effect, ability, center, target, caster), meleeAttack, shares);
+        this.applyEffect(caster, ability, target, withFalloff(effect, ability, center, target, caster), meleeAttack, shares, volley);
       }
       // (It must really be stopped: neither the Charge of an enemy immune to roots, nor the cast of one immune to stuns.)
       const stopped = ability.timely?.against === "cast" ? !target.state.castAbility : !target.charge;
@@ -1587,13 +1592,14 @@ export class CombatSystem {
     avoidanceDone = false,
     // Parts du Soin de groupe, par joueur (voir splitHealShares).
     shares?: Map<string, number>,
+    volley?: Volley,
   ) {
     // Nothing holds on an idol: only the blows count.
     if (isPlanted(target) && IDOL_IGNORES.has(effect.type) && (isIdol(target) || (effect.type !== "dot" && effect.type !== "bleed"))) return;
     const magic = isMagic(ability);
     switch (effect.type) {
       case "damage":
-        this.dealDamage(caster, target, effect.amount, ability.id, { melee: !!ability.melee || !!ability.meleeStrike, avoidanceDone });
+        this.dealDamage(caster, target, effect.amount, ability.id, { melee: !!ability.melee || !!ability.meleeStrike, avoidanceDone, volley });
         break;
       case "dot": {
         // Relancer la Brûlure (ou le Poison) la fait repartir de zéro.
@@ -2041,7 +2047,7 @@ export class CombatSystem {
     abilityId: string,
     // melee : coup de mêlée (critique, évitement, Brise armure) ; avoidanceDone : évitement et interception déjà
     // tranchés (attaque spéciale, Charge) ; dot : tic d'un effet sur la durée.
-    { melee = false, avoidanceDone = false, dot = false }: { melee?: boolean; avoidanceDone?: boolean; dot?: boolean } = {},
+    { melee = false, avoidanceDone = false, dot = false, volley }: { melee?: boolean; avoidanceDone?: boolean; dot?: boolean; volley?: Volley } = {},
   ) {
     if (!target.alive) return;
     // Lame en nuée : ni coup, ni trait, ni tic ne porte.
@@ -2121,7 +2127,10 @@ export class CombatSystem {
       return;
     }
     // A hit sets the cast back (except under Concentration, or from a dot), and breaks mez, root and toad.
-    if (state.castAbility && !target.castProtected && !dot) this.pushBack(target);
+    if (state.castAbility && !target.castProtected && !dot && !volley?.pushed) {
+      this.pushBack(target);
+      if (volley) volley.pushed = true;
+    }
     for (const kind of ["mez", "root", "toad"] as const) {
       const control = target.getEffect(kind);
       if (control) removeEffect(target, control);

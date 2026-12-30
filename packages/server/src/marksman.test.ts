@@ -120,6 +120,16 @@ describe("the Mirage", () => {
     }
   });
 
+  it("sets a cast back only once a volley", () => {
+    foe.state.castAbility = "firebolt";
+    foe.state.castElapsed = 5;
+    foe.state.castDuration = 100;
+    world.use(mirage, "glassBead", foe);
+    world.run(1);
+    assert.equal(lost(foe), 120);
+    assert.equal(foe.castPushbacks, 1);
+  });
+
   it("is stopped bead by bead by umbrellas that open in the middle of the volley, for one Glint", () => {
     world.use(mirage, "glassBead", foe);
     world.run(0.65);
