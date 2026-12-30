@@ -43,6 +43,8 @@ export const IDOL_LAUGHS: Cue[] = [
   { sound: "ricanementCrepuscule", volume: 1.4, delay: 0.25 },
 ];
 export const VOICE_VOLUME = 0.7;
+// A character changed into a toad.
+export const CROAK_VOLUME = 0.9;
 // Un personnage touché ne crie pas à chaque coup : au plus une fois par intervalle, et pas toujours.
 export const PAIN_INTERVAL = 1.5;
 export const PAIN_CHANCE = 0.5;

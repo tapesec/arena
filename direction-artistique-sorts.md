@@ -445,9 +445,18 @@ tracés `<path>`, sans dégradé ni rotation.
 
 ## Bulle, Reflet et Crapaud de l'Arcaniste (2026-12-30)
 
-- **Bulle** (`arcaneFx.ts`) : une boule de verre arcanique, claire sur son contour, transparente au centre, parcourue de rubans de lumière, avec l'éclat blanc d'une bulle de savon. Elle gonfle d'un
-  coup, tremble et s'illumine du côté du coup, éclate quand elle cède, se troue quand son temps est fini. Contour teinté par le camp. À ne pas confondre avec les plumes dorées du Bouclier divin.
+- **Bulle** (`arcaneFx.ts`, revue par le concepteur le 2026-12-30) : une boule de verre arcanique, claire sur son contour, transparente au centre, parcourue de rubans de lumière. Elle gonfle au
+  lancement, reste 0,6 s, puis **rentre dans l'Arcaniste**. Tant qu'elle est active, deux perles de lumière tournent autour de lui avec leur traînée. **À chaque coup reçu elle réapparaît**,
+  s'illumine du côté du coup, puis rentre à nouveau ; elle éclate quand elle cède. À ne pas confondre avec les plumes dorées du Bouclier divin.
 - **Reflet** : l'image est le personnage du camp (chapeau, cheveux, bâton), tout en lumière violette (voile de couleur, pas de transparence : elle montrerait l'intérieur du modèle). Un anneau et des
   bouffées quand elle se pose ; au retour, un ruban de lumière relie les deux endroits, bouffées au départ et à l'arrivée.
 - **Crapaud** (`toadModel.ts`) : construit en code, trapu, yeux globuleux, lèvre boudeuse ; vert et orange pour un personnage de l'Aube, violet et rose pour le Crépuscule. Il avance par bonds, s'écrase à
   chaque réception, et sa gorge gonfle à l'arrêt. Une bouffée à la transformation et au retour. Pas de modèle Tripo : à proposer si le concepteur le trouve trop simple.
+  Il coasse à la transformation puis toutes les 2 s environ, gorge gonflée en même temps (son `coassement`). **À remplacer** par un modèle Tripo animé en code, et une autre créature quand c'est
+  Vesper qui lance (choix du concepteur attendu, planche `tripo-out/crapaud/1-planche.png`).
+
+## Le Trait de givre (2026-12-30, `fireballFx.ts` et `iceShards.ts`)
+
+Même vol que la Boule de feu (`HURLED`, un réglage par sort), en glace : une **lance de cristal** se forme devant les mains (décalée en avant, sinon le chapeau la cache), file en tournant sur un ruban droit,
+puis **éclate** sur la cible : neuf pointes qui jaillissent et se retirent, vingt-quatre éclats qui volent, rebondissent et restent un instant au sol, un nuage de givre.
+Leçon : une lumière bleue forte brûle le sable en blanc ; garder l'éclair d'impact d'un sort de glace très faible.

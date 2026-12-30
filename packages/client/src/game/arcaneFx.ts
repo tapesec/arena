@@ -2,6 +2,7 @@ import { Constants } from "@babylonjs/core/Engines/constants";
 import { Effect } from "@babylonjs/core/Materials/effect";
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
 import { Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { CreatePlane } from "@babylonjs/core/Meshes/Builders/planeBuilder";
 import { CreateSphere } from "@babylonjs/core/Meshes/Builders/sphereBuilder";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { Scene } from "@babylonjs/core/scene";
@@ -15,9 +16,9 @@ import type { SpellLight } from "./spellLights";
 // The Arcanist's Bubble, Mirror Image and Toad (2026-12-30), out of the bricks of the casters' bolt
 // (direction-artistique-sorts.md) and a shell of its own for the Bubble.
 //
-// Bubble: a ball of arcane glass swells round the Arcanist: bright on its outline, ribbons of light flowing over it, clear
-// in its middle. Each blow it takes flares where it lands and wrinkles it; it bursts when it breaks, thins out when its time
-// is up.
+// Bubble: a ball of arcane glass swells round the Arcanist (bright on its outline, ribbons of light flowing over it, clear
+// in its middle), then draws into them: while it lasts, only two beads of light circle them, trailing light. It is back at
+// each blow, flaring where it lands, and draws in again; it bursts when it breaks. Its time up, the beads go out.
 //
 // Mirror Image: a ring and a puff as the image is left; the way back is a ribbon of light, a burst at both ends. The image
 // itself (PlayerVisual) goes up in a puff.
@@ -75,7 +76,39 @@ void main() {
   gl_FragColor = vec4(rgb, clamp(alpha, 0.0, 0.93));
 }`;
 
+// The beads that circle the Arcanist, on a card: two heads, a tail of light behind each; turn: where they are.
+Effect.ShadersStore.arcaneOrbitFragmentShader = `
+precision highp float;
+varying vec2 vUV;
+uniform vec3 color;
+uniform vec3 edge;
+uniform float turn;
+uniform float alpha;
+void main() {
+  vec2 p = vUV * 2.0 - 1.0;
+  float r = length(p);
+  const float ON = 0.82;
+  // Behind the nearest head, from 0 to 1 half a turn away.
+  float behind = fract((turn - atan(p.y, p.x)) / 3.14159265);
+  float tail = 1.0 - smoothstep(0.0, 0.8, behind);
+  float off = abs(r - ON);
+  float core = (1.0 - smoothstep(0.03, 0.055, off / max(tail, 0.05))) * tail;
+  float glow = (1.0 - smoothstep(0.0, 0.17, off)) * tail;
+  vec2 head = ON * vec2(cos(turn), sin(turn));
+  float d = min(length(p - head), length(p + head));
+  float bead = 1.0 - smoothstep(0.085, 0.1, d);
+  float halo = 1.0 - smoothstep(0.0, 0.2, d);
+  float a = clamp(core * 0.95 + glow * 0.65 + bead + halo * halo * 0.6, 0.0, 1.0);
+  if (a < 0.01) discard;
+  vec3 rgb = mix(mix(edge, color, clamp(core + bead + halo, 0.0, 1.0)), vec3(1.0, 0.97, 1.0), clamp(bead * 0.9 + core * tail * 0.45, 0.0, 0.95));
+  gl_FragColor = vec4(rgb, a * alpha);
+}`;
+
 const SHELL = { width: 2.5, height: 2.75, grow: 0.22, blow: 0.4, burst: 0.22, out: 0.45 };
+// It stays whole this long after the cast, after a blow, then draws in over `enter`; a blow brings it back over `back` (s).
+const SHOWN = { cast: 0.6, blow: 0.4, enter: 0.3, back: 0.06 };
+// The beads: the card their trails are drawn on (m), how high and how tilted it is, turns (rad/s).
+const ORBIT = { size: 2.5, height: 1.05, tilt: 0.3, speed: 4.2, light: 0.35 };
 const SHELL_LIGHT = { radius: 3.2, intensity: 0.45, blow: 0.6 };
 const FLASH = { radius: 4.5, intensity: 0.9, time: 0.35 };
 const RING = { size: 3.2, life: 0.5, lift: 0.04 };
@@ -83,10 +116,15 @@ const RETURN = { run: 0.12, width: 0.8, tail: 1, hold: 0.08, fade: 0.35 };
 const DART = { run: 0.12, width: 0.5, tail: 0.7, hold: 0.04, fade: 0.25, arc: 0.8 };
 const HAND = { size: 0.3, halo: 1.1, light: 0.7, radius: 3 };
 const UP = new Vector3(0, 1, 0);
+// Seconds since the last blow, before any (finite: it goes through a sine).
+const NO_BLOW = 100;
 
 interface Shell {
   actor: ArcaneActor;
   mesh: Mesh;
+  orbit: Mesh;
+  // How much of the ball is out (0: drawn into the Arcanist).
+  shown: number;
   age: number;
   hit: Vector3;
   blow: number;
@@ -98,6 +136,7 @@ interface Shell {
 export class ArcaneFx {
   private shells = new Map<string, Shell>();
   private free: Mesh[] = [];
+  private freeOrbits: Mesh[] = [];
   private made: Mesh[] = [];
   private charges = new Map<string, { flame: Mesh; halo: Mesh | null; at: Vector3; size: number; camp: number }>();
   // The image of each Arcanist, where it stands or last stood (over: its Arcanist came back to it); and who is a toad.
@@ -133,8 +172,8 @@ export class ArcaneFx {
       const shell = this.shells.get(actor.sessionId);
       if (actor.isAlive && actor.root.isEnabled() && actor.hasEffect("bubble") && shell?.left !== null) {
         // (Cast again while the last one goes.)
-        if (shell) this.give(shell.mesh);
-        this.shells.set(actor.sessionId, { actor, mesh: this.take(actor.camp), age: 0, hit: UP.clone(), blow: Infinity, left: null, broken: false });
+        if (shell) this.drop(shell);
+        this.shells.set(actor.sessionId, { actor, mesh: this.take(actor.camp), orbit: this.takeOrbit(actor.camp), shown: 1, age: 0, hit: UP.clone(), blow: NO_BLOW, left: null, broken: false });
       }
       const toad = actor.isAlive && actor.hasEffect("toad");
       if (toad !== this.toads.has(actor.sessionId)) {
@@ -170,8 +209,12 @@ export class ArcaneFx {
   onAbility(abilityId: string, caster: ArcaneActor | undefined, target: ArcaneActor | undefined) {
     if (!caster) return;
     const feet = caster.root.getAbsolutePosition();
-    if (abilityId === "bubble") this.ring(feet, caster.camp);
-    else if (abilityId === "mirrorImage") {
+    if (abilityId === "bubble") {
+      this.ring(feet, caster.camp);
+      // (Cast again while the last one holds: the ball is seen again.)
+      const shell = this.shells.get(caster.sessionId);
+      if (shell?.left === null) shell.age = 0;
+    } else if (abilityId === "mirrorImage") {
       this.puff(feet, caster.camp, 0.7);
     } else if (abilityId === "mirrorReturn") {
       const image = this.images.get(caster.sessionId);
@@ -216,14 +259,14 @@ export class ArcaneFx {
     for (const shell of this.shells.values()) {
       const p = shell.mesh.position;
       const fade = shell.left === null ? Math.min(1, shell.age / SHELL.grow) : 1 - shell.left / leaving(shell);
-      if (fade > 0.01) out.push({ x: p.x, y: p.y, z: p.z, radius: SHELL_LIGHT.radius, intensity: (SHELL_LIGHT.intensity + SHELL_LIGHT.blow * Math.max(0, 1 - shell.blow / SHELL.blow)) * fade, color });
+      if (fade > 0.01) out.push({ x: p.x, y: p.y, z: p.z, radius: SHELL_LIGHT.radius, intensity: (ORBIT.light + (SHELL_LIGHT.intensity - ORBIT.light) * shell.shown + SHELL_LIGHT.blow * Math.max(0, 1 - shell.blow / SHELL.blow)) * fade, color });
     }
     for (const { at, size } of this.charges.values()) out.push({ x: at.x, y: at.y, z: at.z, radius: HAND.radius, intensity: HAND.light * size, color });
     for (const { at, age } of this.flashes) out.push({ x: at.x, y: at.y, z: at.z, radius: FLASH.radius, intensity: FLASH.intensity * (1 - age / FLASH.time) ** 2, color });
   }
 
   clear() {
-    for (const shell of this.shells.values()) this.give(shell.mesh);
+    for (const shell of this.shells.values()) this.drop(shell);
     this.shells.clear();
     for (const { flame, halo } of this.charges.values()) {
       this.bolts.givePiece(flame);
@@ -245,6 +288,7 @@ export class ArcaneFx {
     }
     this.made = [];
     this.free = [];
+    this.freeOrbits = [];
   }
 
   private chest(feet: Vector3): Vector3 {
@@ -299,25 +343,78 @@ export class ArcaneFx {
     }
     const share = shell.left === null ? 0 : shell.left / leaving(shell);
     if (share >= 1) {
-      this.give(mesh);
+      this.drop(shell);
       return false;
     }
     if (!gone) mesh.position.copyFrom(actor.root.getAbsolutePosition()).addInPlaceFromFloats(0, SHELL.height * 0.44, 0);
-    mesh.setEnabled(gone || actor.root.isEnabled());
+    const visible = gone || actor.root.isEnabled();
+    this.updateOrbit(shell, share, visible);
+    // Out for the cast and for each blow, then into the Arcanist; as it goes, it stays as it was.
+    if (shell.left === null) {
+      const out = shell.age < SHOWN.cast || shell.blow < SHOWN.blow;
+      shell.shown = Math.min(1, Math.max(0, shell.shown + (out ? dt / SHOWN.back : -dt / SHOWN.enter)));
+    } else if (shell.broken) shell.shown = 1;
+    mesh.setEnabled(visible && shell.shown > 0);
+    // (It gathers speed as it draws in.)
+    const drawn = 1 - (1 - shell.shown) ** 2;
     // It swells past its size and settles, wobbles as it floats and at each blow; broken, it is blown outwards.
     const s = Math.min(1, shell.age / SHELL.grow) - 1;
     const swell = Math.max(0.05, 1 + 2.7 * s * s * s + 1.7 * s * s);
     const wobble = 0.018 * Math.sin(this.time * 3.2) + 0.07 * Math.max(0, 1 - shell.blow / SHELL.blow) * Math.sin(shell.blow * 40);
-    const size = swell * (shell.broken ? 1 + 0.4 * (1 - (1 - share) ** 2) : 1);
+    const size = swell * (0.12 + 0.88 * drawn) * (shell.broken ? 1 + 0.4 * (1 - (1 - share) ** 2) : 1);
     mesh.scaling.set(SHELL.width * size * (1 + wobble), SHELL.height * size * (1 - wobble), SHELL.width * size * (1 + wobble));
     const material = mesh.material as ShaderMaterial;
     material.setFloat("time", this.time);
-    material.setFloat("grow", 1 + s);
+    // (Brighter as it draws in.)
+    material.setFloat("grow", (1 + s) * drawn);
     material.setVector3("hit", shell.hit);
     material.setFloat("ripple", Math.min(1, shell.blow / SHELL.blow));
     material.setFloat("flare", shell.broken && shell.left !== null ? 1 : Math.max(0, 1 - shell.blow / SHELL.blow));
     material.setFloat("gone", share);
     return true;
+  }
+
+  // The beads turn round the Arcanist, in and out with the ball: they come out as it draws in.
+  private updateOrbit(shell: Shell, share: number, visible: boolean) {
+    const { orbit } = shell;
+    const out = Math.min(1, Math.max(0, (shell.age - SHOWN.cast) / SHOWN.enter));
+    orbit.setEnabled(visible && out > 0 && share < 1 && !(shell.broken && shell.left !== null));
+    if (!shell.actor.root.isDisposed()) orbit.position.copyFrom(shell.actor.root.getAbsolutePosition()).addInPlaceFromFloats(0, ORBIT.height + 0.12 * Math.sin(this.time * 2.1), 0);
+    // The tilt itself turns slowly: seen from above, the ring breathes.
+    orbit.rotation.set(Math.PI / 2 + ORBIT.tilt * Math.sin(this.time * 0.9), 0, ORBIT.tilt * Math.cos(this.time * 0.9));
+    orbit.scaling.setAll(ORBIT.size * (0.35 + 0.65 * out) * (1 + 0.5 * share));
+    const material = orbit.material as ShaderMaterial;
+    material.setFloat("turn", (this.time * ORBIT.speed) % (Math.PI * 2));
+    material.setFloat("alpha", out * (1 - share));
+  }
+
+  private takeOrbit(camp: number): Mesh {
+    let mesh = this.freeOrbits.pop();
+    if (!mesh) {
+      mesh = CreatePlane("arcane-orbit", { size: 1 }, this.scene);
+      const material = new ShaderMaterial("arcane-orbit", this.scene, { vertex: "boltCard", fragment: "arcaneOrbit" }, {
+        attributes: ["position", "uv"],
+        uniforms: ["world", "viewProjection", "color", "edge", "turn", "alpha"],
+        needAlphaBlending: true,
+      });
+      material.alphaMode = Constants.ALPHA_COMBINE;
+      material.disableDepthWrite = true;
+      material.backFaceCulling = false;
+      material.setColor3("color", this.bolts.colorOf(PALETTE)!);
+      mesh.material = material;
+      mesh.isPickable = false;
+      mesh.alwaysSelectAsActiveMesh = true;
+      this.made.push(mesh);
+    }
+    (mesh.material as ShaderMaterial).setColor3("edge", CAMP_EDGES[camp] ?? CAMP_EDGES[0]);
+    mesh.setEnabled(false);
+    return mesh;
+  }
+
+  private drop(shell: Shell) {
+    this.give(shell.mesh);
+    shell.orbit.setEnabled(false);
+    if (!this.freeOrbits.includes(shell.orbit)) this.freeOrbits.push(shell.orbit);
   }
 
   private take(camp: number): Mesh {

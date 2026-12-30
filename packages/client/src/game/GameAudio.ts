@@ -41,6 +41,7 @@ import {
   SWING_VOLUME,
   IDOL_LAUGHS,
   VOICES,
+  CROAK_VOLUME,
   VOICE_VOLUME,
   WALK_STRIDE,
 } from "./commonSounds";
@@ -72,6 +73,7 @@ interface Tracked {
   stride: number;
   lastPain: number;
   lastHealed: number;
+  croaks: number;
 }
 
 // Traduit les événements de la partie en sons, spatialisés par rapport à la caméra.
@@ -227,6 +229,7 @@ export class GameAudio {
     for (const player of players) {
       // (The summoned elementals fly: no steps.)
       if (!player.state.owner) this.footsteps(player, player === self, dt);
+      this.croak(player);
     }
 
     // Battement de cœur quand la vie est basse.
@@ -242,6 +245,19 @@ export class GameAudio {
 
   // Sol sous les pieds (peinture de la carte, voir MapStage.groundKind), donné par le jeu une fois la carte chargée.
   groundAt: (x: number, z: number) => "stone" | "dirt" | "grass" = () => "grass";
+
+  // Changed into a toad: heard each time its throat swells (see ToadModel).
+  private croak(player: PlayerVisual) {
+    if (!player.croaks) {
+      const known = this.tracked.get(player.sessionId);
+      if (known) known.croaks = 0;
+      return;
+    }
+    const tracked = this.track(player);
+    if (player.croaks === tracked.croaks) return;
+    tracked.croaks = player.croaks;
+    this.playAt("coassement", player.root.position, CROAK_VOLUME);
+  }
 
   // Un bruit de pas à chaque foulée parcourue, selon le sol : pavés, herbe, ou terre des chemins.
   private footsteps(player: PlayerVisual, isSelf: boolean, dt: number) {
@@ -267,7 +283,7 @@ export class GameAudio {
     let tracked = this.tracked.get(player.sessionId);
     if (!tracked) {
       const { x, z } = player.root.position;
-      tracked = { x, z, stride: 0, lastPain: -Infinity, lastHealed: -Infinity };
+      tracked = { x, z, stride: 0, lastPain: -Infinity, lastHealed: -Infinity, croaks: 0 };
       this.tracked.set(player.sessionId, tracked);
     }
     return tracked;

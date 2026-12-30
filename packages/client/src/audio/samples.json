@@ -743,6 +743,14 @@
       "files": [
         "ElevenLabs/gardien_ricanement_crepuscule_*.mp3"
       ]
+    },
+    "coassement": {
+      "label": "Coassement d'un personnage changé en crapaud par l'Arcaniste (ElevenLabs)",
+      "category": "Compétences",
+      "maxDuration": 1.3,
+      "files": [
+        "ElevenLabs/crapaud_coassement_*.mp3"
+      ]
     }
   }
 }

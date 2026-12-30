@@ -20,7 +20,7 @@ const STRENGTH = 0.8;
 
 // What spells are made of (and the star at the tip of the Dusk Blade's sabres), by the names of their materials; the flat shapes of SpellEffects share theirs ("fx") with the
 // rings under the characters, so they go by the name of the mesh.
-const MATERIALS = /^(bolt-(flame|halo|head|star|ribbon)|fireball|frost-nova|fx-|melee-trail|blood|dawn|blade-moon-star)/;
+const MATERIALS = /^(bolt-(flame|halo|head|star|ribbon)|fireball|frost-nova|frost-bolt|fx-|melee-trail|blood|dawn|blade-moon-star)/;
 const SHAPES = new Set(["projectile", "melee", "pulse", "slash", "beam", "bubblePop"]);
 // The fire elementals, the frost of the Ice Wall, the Rift and the Guardian's shields stay for a long time: they would glow without
 // end. So would the mark over dropped weapons, whose dark edges would be washed out.

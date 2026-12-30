@@ -195,7 +195,7 @@ export class SpellEffects {
     this.bolts = new BoltFx(scene, { ...spells.colors, acier: STEEL, venin: VENOM, [BLOOD_PALETTE]: BLOOD, [SUN_PALETTE]: SUN, ...guardPalettes }, { ...spells.looks, [BLOOD_PALETTE]: { pale: 0.35 } });
     this.fxMarks = new FxMarks(scene);
     this.holy = new HolyFx(scene, this.bolts, this.fxMarks);
-    this.fireball = new FireballFx(scene, this.bolts, this.fxMarks);
+    this.fireball = new FireballFx(scene, this.bolts, this.fxMarks, heightAt);
     this.frostNova = new FrostNovaFx(scene, this.bolts, this.fxMarks, heightAt);
     this.melee = new MeleeFx(scene, this.bolts, this.fxMarks);
     this.guard = new GuardFx(
@@ -262,9 +262,9 @@ export class SpellEffects {
 
     // Un sort lancé sur soi (soin) n'a pas de trajet.
     if (isProjectile(abilityId) && caster && target && caster !== target) {
-      // The Arcanist's Fireball is drawn by FireballFx, lights included: only the enemy mark here, as it lands.
+      // The Arcanist's Fireball and Frost Bolt are drawn by FireballFx, lights included: only the enemy mark here, as it lands.
       if (FIREBALL_SPELLS.has(abilityId)) {
-        if (mark.enemyHit) this.fireball.whenNextLands(() => markHit(target));
+        if (mark.enemyHit) this.fireball.whenNextLands(abilityId, () => markHit(target));
         return;
       }
       // Un projectile réglé est dessiné ailleurs : on n'attend ici que son arrivée.
@@ -374,7 +374,7 @@ export class SpellEffects {
   // Un projectile n'a d'effet qu'à son arrivée.
   magicHit(abilityId: string, target: TransformNode, tunedImpact = tunedMoments(abilityId).impact) {
     const school = getAbility(abilityId)?.school;
-    // The Fireball has no burning look (no damage over time): FireballFx draws its impact.
+    // The Fireball and the Frost Bolt have no such look: FireballFx draws their impact.
     if (!school || OWN_AFFLICTION.has(abilityId) || tunedImpact || FIREBALL_SPELLS.has(abilityId)) return;
     const affliction = AFFLICTIONS[school];
     const start = () => {

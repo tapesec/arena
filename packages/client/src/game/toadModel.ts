@@ -8,11 +8,13 @@ import type { Scene } from "@babylonjs/core/scene";
 
 // The toad an Arcanist changes an enemy into (2026-12-30): squat, bulging eyes, a sulky mouth, in the colors of its camp.
 // Built in code out of rounded pieces. It hops as it goes, squashed at each landing; still, it breathes and its throat
-// swells.
+// swells as it croaks (croaks: how many times so far, for GameAudio).
 
 const SIZE = 1.15;
 const HOP = { length: 0.95, height: 0.5 };
 const APPEAR = 0.22;
+// Croaks (s): the first, then one every so often; how long its throat stays swollen.
+const CROAK = { first: 0.35, every: 1.5, more: 1.1, swollen: 0.55 };
 // By camp: skin, belly, warts and crest.
 const LOOKS = [
   { skin: "#8fae3a", belly: "#ffe9a8", mark: "#f08a2c", dark: "#4c5f1c" },
@@ -27,6 +29,9 @@ export class ToadModel {
   private time = Math.random() * 3;
   private age = 0;
   private hop = 0;
+  croaks = 0;
+  private nextCroak = CROAK.first;
+  private croakAge = Infinity;
   private lastX: number;
   private lastZ: number;
   private speed = 0;
@@ -87,7 +92,13 @@ export class ToadModel {
     this.body.scaling.set(grow * (2 - tall), grow * tall, grow * (2 - tall));
     this.body.position.y = HOP.height * air;
     this.body.rotation.x = this.hop > 0 ? -0.35 * Math.cos(Math.PI * this.hop) : 0;
-    const swell = 1 + 0.35 * Math.max(0, Math.sin(this.time * 5));
+    this.croakAge += dt;
+    if (this.age >= this.nextCroak) {
+      this.nextCroak = this.age + CROAK.every + Math.random() * CROAK.more;
+      this.croakAge = 0;
+      this.croaks++;
+    }
+    const swell = 1 + 0.06 * Math.sin(this.time * 5) + 0.6 * Math.sin(Math.PI * Math.min(1, this.croakAge / CROAK.swollen));
     this.throat.scaling.set(swell, swell, swell);
   }
 

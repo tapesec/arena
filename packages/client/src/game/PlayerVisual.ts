@@ -469,6 +469,11 @@ export class PlayerVisual {
     return out.copyFrom(this.root.getAbsolutePosition()).addInPlaceFromFloats(0, BODY_CENTER, 0);
   }
 
+  // How many times the toad it is changed into has croaked (0: none, or no toad).
+  get croaks(): number {
+    return this.toad?.croaks ?? 0;
+  }
+
   // The top of the moon it carries on its back, where its spells leave from (null: it has none).
   moonTop(out: Vector3): Vector3 | null {
     return this.model?.moon?.top(out) ?? null;
