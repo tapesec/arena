@@ -24,6 +24,9 @@ const LINES: Record<string, { fr: string; en: string }> = {
   iceWall: { fr: "Dresse un mur de 10 m pendant 10 s, là où l'on vise.", en: "Raises a 10 m wall for 10 s, where you aim." },
   fireElementals: { fr: "Trois élémentaires harcèlent la cible pendant 10 s.", en: "Three elementals harass the target for 10 s." },
   frostNova: { fr: "Fige sur place les ennemis à 7 m, 8 s au plus.", en: "Roots enemies within 7 m, for 8 s at most." },
+  mirrorImage: { fr: "Laisse une image 5 s : un second appui y ramène.", en: "Leaves an image for 5 s: press again to go back to it." },
+  bubble: { fr: "Absorbe 350 dégâts sur soi, 5 s au plus. Instantanée.", en: "Absorbs 350 damage on yourself, for 5 s at most. Instant." },
+  toad: { fr: "Change un ennemi en crapaud, 6 s ou jusqu'au moindre dégât.", en: "Turns an enemy into a toad, for 6 s or until any damage." },
   frostbolt: { fr: "150 dégâts et ralentit 4 s, après 1 s d'incantation.", en: "150 damage and a 4 s slow, after a 1 s cast." },
 };
 

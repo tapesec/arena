@@ -58,6 +58,8 @@ export interface SelfFrame extends UnitFrame {
   comboAbility: string;
   // Number of the block that opened its reactive technique (Riposte), 0 when there is none.
   blockOpen: number;
+  // When the image it can go back to (Mirror Image) appeared (performance.now()), 0 when there is none.
+  image: number;
   // Le Gardien fonce sur sa cible (Charge).
   charging: boolean;
 }

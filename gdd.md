@@ -120,7 +120,7 @@ Gros dégâts à distance, à condition d'être protégé.
 | Compétence | Effet | Incantation | Recharge |
 |---|---|---|---|
 | Gel | Root de 10 s. | 1,5 s | 12 s |
-| Bulle | Sur l'Arcaniste seulement (comme le bladeturn de DAoC) : absorbe entièrement le prochain coup de mêlée, puis disparaît. Seul un coup au corps à corps la casse : elle ne protège pas des sorts. Elle arrête l'attaque entière, effets compris (le Coup de bouclier ne stun pas, l'attaque de flanc ne ralentit pas) ; si un Gardien intercepte le coup, c'est lui qui le prend et la bulle reste. Cassée, elle n'interrompt pas l'incantation en cours. À relancer. | 2 s | 10 s |
+| Bulle | Refaite pour le 3v3 le 2026-12-30 : sur soi, absorbe 350 dégâts (coups et sorts), 5 s au plus. Voir `gdd-3v3.md`, section 2. | Instantané | 15 s |
 | Transfert | Téléportation de 10 m vers l'avant ; possible rooté, sans retirer le root. Pas encore programmé. | Instantané | 30 s |
 
 ### 3. Prêtre — healer

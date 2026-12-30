@@ -112,9 +112,9 @@ describe("Thrust", () => {
     assert.equal(glints(), 1);
   });
 
-  it("gives none when it is evaded", () => {
+  it("gives none when it does not land", () => {
     foe.state.castAbility = "heal";
-    addEffect(foe, "bubble", 5, foe.id);
+    addEffect(foe, "meleeImmune", 5, foe.id);
     world.use(blade, "thrust", foe);
     assert.equal(lost(foe), 0);
     assert.equal(glints(), 0);
@@ -373,9 +373,9 @@ describe("Sunstroke", () => {
     assert.ok(!foe.has("blinded"));
   });
 
-  it("keeps them when the blow is absorbed", () => {
+  it("keeps them when the blow does not land", () => {
     give(3);
-    addEffect(foe, "bubble", 5, foe.id);
+    addEffect(foe, "meleeImmune", 5, foe.id);
     world.use(blade, "sunstroke", foe);
     assert.equal(lost(foe), 0);
     assert.equal(glints(), 3);

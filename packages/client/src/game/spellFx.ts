@@ -51,6 +51,8 @@ export const ABILITY_FX: Record<string, AbilityFx> = {
   freeze: { color: FROST, shape: "projectile" },
   concentration: { color: ARCANE, shape: "pulse" },
   bubble: { color: ARCANE, shape: "pulse" },
+  mirrorImage: { color: ARCANE, shape: "pulse" },
+  toad: { color: ARCANE, shape: "pulse" },
   frostbolt: { color: FROST, shape: "projectile" },
   nearSight: { color: ARCANE, shape: "projectile" },
   burn: { color: FIRE, shape: "pulse" },

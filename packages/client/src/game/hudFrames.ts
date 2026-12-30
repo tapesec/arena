@@ -21,7 +21,8 @@ import type { PlayerView, PlayerVisual } from "./PlayerVisual";
 
 type NameOf = (id: string) => string;
 
-export function buildSelfFrame(self: PlayerVisual, target: PlayerVisual | undefined, nameOf: NameOf): SelfFrame {
+export function buildSelfFrame(self: PlayerVisual, target: PlayerVisual | undefined, nameOf: NameOf, players: Iterable<PlayerVisual> = []): SelfFrame {
+  const image = [...players].find((p) => p.isAlive && p.state.owner === self.sessionId && (p.state.classId as string) === "mirrorImage");
   return {
     ...unitFrame(self.state, nameOf),
     classId: self.state.classId,
@@ -32,6 +33,7 @@ export function buildSelfFrame(self: PlayerVisual, target: PlayerVisual | undefi
     // Le combo ne part que sur la cible de son ouverture.
     comboAbility: target && self.state.comboTarget === target.sessionId ? self.state.comboAbility : "",
     blockOpen: self.state.blockOpen ?? 0,
+    image: image ? image.bornAt : 0,
     charging: self.state.charging,
   };
 }

@@ -13,6 +13,7 @@
 //   ally=<m>          how far aside the ally stands (2)
 //   watch=foe         follows the enemy (thrown away…) instead of the middle of the scene
 //   on=self           an ability for an ally goes to the player itself
+//   again=<ms>        the player runs aside meanwhile, then uses it again after that time (Mirror Image)
 //   zoom=<times>      closer than usual, to look at the hands (1)
 //   out=<file>        the image (~/devProject/tripo-out/controles/film.jpg)
 //
@@ -35,7 +36,7 @@ const SERVER_PORT = 2584 + SHIFT;
 const WEB_PORT = 5184 + SHIFT;
 
 const [classId, camp, list, ...rest] = process.argv.slice(2);
-if (!classId || !/^[01]$/.test(camp ?? "") || !list) throw new Error("usage: film-ability.mts <class> <0|1> <ability,ability…> [foe=] [answer=] [gap=] [at=] [zoom=] [watch=foe] [on=self] [out=]");
+if (!classId || !/^[01]$/.test(camp ?? "") || !list) throw new Error("usage: film-ability.mts <class> <0|1> <ability,ability…> [foe=] [answer=] [gap=] [at=] [zoom=] [watch=foe] [on=self] [again=] [out=]");
 const options = Object.fromEntries(rest.map((option) => option.split("=") as [string, string]));
 const abilities = list.split(",");
 const foeClass = options.foe ?? "gardien";
@@ -98,6 +99,7 @@ async function serve() {
   let next = 2;
   let turn = 0;
   let answerAt = Infinity;
+  let againAt = Infinity;
   room.updateFight = function (dt: number) {
     const { combat } = this;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -128,6 +130,11 @@ async function serve() {
       if (options.answer === "auto") combat.shoot(foe, me);
       else combat.resolveAbility(foe, getAbility(options.answer!), me.id);
     }
+    if (options.again) me.input = clock < againAt && againAt < Infinity ? { up: true, down: false, left: false, right: false, steer: true, yaw: Math.PI / 2 } : { up: false, down: false, left: false, right: false };
+    if (clock >= againAt) {
+      againAt = Infinity;
+      combat.useAbility(me.id, abilities[(turn - 1) % abilities.length]);
+    }
     if (clock >= next) {
       next = clock + every;
       const ally = all.find((p) => p !== me && p.state.team === me.state.team && !p.owner);
@@ -146,6 +153,7 @@ async function serve() {
       const ability = getAbility(abilities[turn++ % abilities.length])!;
       me.targetId = (/ally/i.test(ability.target) ? (options.on === "self" ? me : ally) : foe).id;
       if (options.answer) answerAt = clock + 0.3;
+      if (options.again) againAt = clock + Number(options.again) / 1000;
       if (ability.reactive === "block") combat.noteBlock(me);
       console.log("USE", ability.id, Date.now());
       combat.useAbility(me.id, ability.id, false, { angle: Math.PI, at: null });

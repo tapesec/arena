@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import { PLAYER_RADIUS, getAbility, holdBehindWalls, iceWallLine, iceWallOf, skirmishClass, testArenaMap, useArena, wallBlocks, type ClassId } from "@arena/shared";
 import { CombatSystem } from "../CombatSystem";
 import { Summons } from "../combat/Summons";
+import { addEffect } from "../combat/effectStore";
 import { PlayerRuntime, initVitals } from "../PlayerRuntime";
 import { PlayerState } from "../state";
 import { HUMAN_ERRORS } from "./BotBrain";
@@ -85,6 +86,7 @@ describe("3v3 bots: human errors", () => {
       broadcast: (type, message) => type === "ability" && used.push((message as { abilityId: string }).abilityId),
       sendTo: () => {},
       idol: (caster, effect, abilityId) => summons.current!.plant(caster, effect, abilityId),
+      mirror: (caster, effect) => summons.current!.mirror(caster, effect),
     }, () => 0.99);
     summons.current = new Summons(combat, { addState: () => {}, removeState: () => {} });
     const all = fighters.map(({ classId, team, x, z, life = 1, bar }, i) => {
@@ -251,5 +253,54 @@ describe("3v3 bots: human errors", () => {
     // (Its decisions may wait on a hesitation; the disarm alone would last 4 s.)
     run(2.5);
     assert.ok(!guardian.has("disarmed"));
+  });
+
+  it("an Arcanist changes into a toad the enemy its team does not strike, and leaves it alone", (t) => {
+    HUMAN_ERRORS.enabled = false;
+    t.after(() => (HUMAN_ERRORS.enabled = true));
+    const { bot, all, run } = fight([
+      { classId: "arcaniste", team: 0, x: 0, z: 0, bar: ["firebolt", "frostbolt", "toad", "iceWall"] },
+      { classId: "gardien", team: 1, x: 0, z: 15 },
+      { classId: "pretre", team: 1, x: 4, z: 16 },
+    ]);
+    bot.reading = { ...calm, focus: "p1" };
+    run(2.2);
+    assert.ok(all[2].has("toad") && !all[1].has("toad"));
+    run(4);
+    assert.ok(all[2].has("toad"), "freed by its own team");
+    assert.ok(all[1].state.hp < all[1].state.maxHp);
+    // The Guardian down, only the toad is left: struck at once.
+    all[1].state.hp = 0;
+    run(1.6);
+    assert.ok(!all[2].has("toad"));
+  });
+
+  it("an Arcanist leaves an image before a Blade, runs, and goes back to it; its Bubble when struck", (t) => {
+    HUMAN_ERRORS.enabled = false;
+    t.after(() => (HUMAN_ERRORS.enabled = true));
+    const { bot, all: [mage, blade], run, combat, used } = fight([
+      { classId: "arcaniste", team: 0, x: 0, z: 4, bar: ["firebolt", "mirrorImage", "bubble", "frostbolt"] },
+      { classId: "lame", team: 1, x: 0, z: 12 },
+    ]);
+    bot.reading = { ...calm, focus: "p1" };
+    combat.setTarget(blade.id, mage.id);
+    combat.toggleAttack(blade.id);
+    run(6.5);
+    assert.ok(used.includes("mirrorImage") && used.includes("mirrorReturn") && used.includes("bubble"), used.join(" "));
+  });
+
+  it("a toad is left alone while the only other enemy is a swarm of bats", (t) => {
+    HUMAN_ERRORS.enabled = false;
+    t.after(() => (HUMAN_ERRORS.enabled = true));
+    const { bot, all, run } = fight([
+      { classId: "arcaniste", team: 0, x: 0, z: 0, bar: ["firebolt", "frostbolt", "bubble", "iceWall"] },
+      { classId: "gardien", team: 1, x: 0, z: 15 },
+      { classId: "lame", team: 1, x: 4, z: 16 },
+    ]);
+    bot.reading = { ...calm, focus: "p1" };
+    addEffect(all[1], "toad", 6, "p0");
+    addEffect(all[2], "batSwarm", 6, "p2");
+    run(4);
+    assert.ok(all[1].has("toad"));
   });
 });

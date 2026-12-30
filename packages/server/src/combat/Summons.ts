@@ -2,7 +2,7 @@
 // summoner's team, one hit point: any hit kills one), moved and made to attack here rather than by a player's input:
 // they fly to their target, hover around it a few meters away and throw their bolt (elementalBolt) at it. They leave
 // when their time is up, when their target or their summoner dies or leaves, and at the end of a round.
-// Also the Guardian's idol (2026-12-29), planted in the ground: see plant.
+// Also the Guardian's idol (2026-12-29), planted in the ground: see plant; and the image an Arcanist leaves: see mirror.
 import {
   MOVE_SPEED,
   PLAYER_RADIUS,
@@ -90,6 +90,12 @@ export class Summons {
     this.units.set(id, { runtime, kind: "idol", until: this.combat.now + effect.duration, targetId: "", slot: 0, goneAt: null });
   }
 
+  // The Arcanist's image, where it stands and as it stands.
+  mirror(caster: PlayerRuntime, effect: Extract<AbilityEffect, { type: "mirror" }>) {
+    const { id, runtime } = this.bring(caster, "mirrorImage", caster.state, caster.state.facing);
+    this.units.set(id, { runtime, kind: "mirrorImage", until: this.combat.now + effect.duration, targetId: "", slot: 0, goneAt: null });
+  }
+
   // A unit of this kind comes in, on the caster's team.
   private bring(caster: PlayerRuntime, unit: SummonId, at: Position, facing: number) {
     const def = SUMMONS[unit];
@@ -125,8 +131,8 @@ export class Summons {
         if (now >= unit.goneAt) this.dismiss(id);
         continue;
       }
-      if (unit.kind === "idol") {
-        // It falls apart when its time is up, or when its Guardian dies.
+      if (unit.kind === "idol" || unit.kind === "mirrorImage") {
+        // It falls apart when its time is up, or when its summoner dies.
         if (now >= unit.until || !owner?.alive) this.combat.fell(id);
         continue;
       }

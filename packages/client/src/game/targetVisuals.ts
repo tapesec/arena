@@ -206,9 +206,9 @@ export class TargetVisuals {
         if (impact.targetId === event.targetId && sameAbility(impact.abilityId, event.abilityId) && !impact.reacted) impact.silent = true;
       }
     }
-    // One strike of several landed (damage, or taken by a Divine Shield): its own impact, on whoever takes it (the
+    // One strike of several landed (damage, or taken by a Divine Shield or a Bubble): its own impact, on whoever takes it (the
     // caster, for a reflected strike).
-    const shielded = event.kind === "absorbed" && !!event.detail?.startsWith("shield");
+    const shielded = event.kind === "absorbed" && !!event.detail;
     if ((event.kind === "damage" || shielded) && !event.dot && landsLater(getAbility(event.abilityId))) {
       const camp = this.strikeCamps.get(`${event.sourceId}:${event.abilityId}`) ?? this.strikeCamps.get(`${event.targetId}:${event.abilityId}`);
       // A strike that breaks a shield sends two outcomes (absorbed, then the damage left): one impact only.
@@ -221,11 +221,11 @@ export class TargetVisuals {
       const before = this.impacts.length;
       this.reached(event.targetId, event.sourceId, event.abilityId, tuningOf(this.tuning, event.abilityId), 0, camp);
       // The impact just started, if the ability has one.
-      if (this.impacts.length > before) this.impacts[before].strike = { sourceId: event.sourceId, brokeShield: event.detail === "shieldBroken" };
+      if (this.impacts.length > before) this.impacts[before].strike = { sourceId: event.sourceId, brokeShield: !!event.detail?.endsWith("Broken") };
       return;
     }
-    // A Divine Shield taking damage is not a miss: the ability's other effects still land.
-    if (event.kind === "absorbed" && event.detail?.startsWith("shield")) return;
+    // A shield taking damage is not a miss: the ability's other effects still land.
+    if (event.kind === "absorbed" && event.detail) return;
     if (MISSED.has(event.kind)) {
       this.missed(event.targetId, event.sourceId, event.abilityId);
       return;

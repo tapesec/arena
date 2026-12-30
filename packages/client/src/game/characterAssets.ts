@@ -475,7 +475,7 @@ export const CLASS_ANIMATIONS: Record<string, CharacterAnimationSet> = {
     idle: "Idle_Loop",
     attacks: CASTER_ATTACKS,
     // Sorts instantanés (Concentration, Puissance arcanique) : geste commun au lancement.
-    abilities: { default: CAST_RELEASE },
+    abilities: { bubble: "Mixamo_Cast_1H", mirrorImage: "Mixamo_Cast_1H", default: CAST_RELEASE },
     // Sorts incantés : un seul geste, de l'incantation au lancement (le bâton est rangé dans le dos pendant le sort,
     // voir PlayerVisual). release : moment où les mains partent en avant ou frappent, mesuré dans chaque animation.
     castGestures: {
@@ -485,7 +485,7 @@ export const CLASS_ANIMATIONS: Record<string, CharacterAnimationSet> = {
       frostNova: { animation: "Mixamo_2H_Area_Attack_02", release: 1.8 },
       nearSight: { animation: "Mixamo_2H_Magic_Attack_05", release: 2.0 },
       burn: { animation: "Mixamo_2H_Magic_Attack_04", release: 1.0 },
-      bubble: { animation: "Mixamo_2H_Cast_01", release: 1.3 },
+      toad: { animation: "Mixamo_2H_Magic_Attack_04", release: 1.3 },
     },
   },
   pretre: {
@@ -586,6 +586,8 @@ export interface CharacterInstance {
   throwsWith?: "l" | "r";
   // How far its chest is turned from its facing (radians, to its right): a rider sits aside.
   chestAside?: number;
+  // Shows the whole character, its mount too, or hides it (changed into a toad).
+  setShown(shown: boolean): void;
   // What stands on the ground, when the model's root hangs from something else (a rider: see mount.ts).
   ground?: TransformNode;
   // Shows the weapons (true) or makes them vanish (false: pacified). Call it before setPlaying, which hides some.
@@ -1192,6 +1194,10 @@ export class CharacterAssets {
       umbrellas,
       throwsWith: leftHanded ? "r" : "l",
       chestAside: (mountDef?.turn ?? 0) + ((LOOK_UPS[model]?.chestTurn ?? 0) * Math.PI) / 180,
+      setShown: (shown) => {
+        root.setEnabled(shown);
+        if (mountAsset) for (const node of parent.getChildTransformNodes(true)) if (node.name === "mount" || node.name === "mount-seat") node.setEnabled(shown);
+      },
       ground: mountAsset ? parent : undefined,
       setCasting: (casting) => lights.forEach((light) => light.setCasting?.(casting)),
       setLit: (lit) => lights.forEach((light) => light.setLit(lit)),

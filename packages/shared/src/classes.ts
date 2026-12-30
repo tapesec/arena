@@ -2,7 +2,7 @@ import { getAbility } from "./abilities";
 
 export type ClassId = "gardien" | "arcaniste" | "pretre" | "barde" | "lame";
 // Units summoned by a player (2026-12-20): on its team, for a while (see server/src/combat/Summons.ts).
-export type SummonId = "fireElemental" | "idol";
+export type SummonId = "fireElemental" | "idol" | "mirrorImage";
 
 export type Passive = "shieldBlock";
 
@@ -61,7 +61,7 @@ const list: ClassDef[] = [
     autoAttack: { damage: 40, interval: 2, range: 25 },
     abilities: ["firebolt", "burn", "frostbolt", "blast", "frostNova", "nearSight", "concentration", "arcanePower"],
     // The 3v3 catalogue (2026-12-20): Ice Wall and Fire Elementals.
-    unlockable: ["freeze", "bubble", "iceWall", "fireElementals"],
+    unlockable: ["freeze", "bubble", "iceWall", "fireElementals", "mirrorImage", "toad"],
     passives: [],
   },
   {
@@ -136,6 +136,20 @@ export const SUMMONS: Record<SummonId, SummonDef> = {
     role: "Invocation",
     summary: "Totem planté par le Gardien : les ennemis fascinés le frappent jusqu'à le détruire.",
     maxHp: 2,
+    autoAttack: { damage: 0, interval: 1 },
+    abilities: [],
+    passives: [],
+    speed: 0,
+    attack: "",
+    height: 0,
+  },
+  // The Arcanist's image, left where it stood (Mirror Image): it does nothing, and any hit destroys it.
+  mirrorImage: {
+    id: "mirrorImage",
+    name: "Reflet",
+    role: "Invocation",
+    summary: "Image laissée par l'Arcaniste, qui peut y revenir : n'importe quel coup la détruit.",
+    maxHp: 1,
     autoAttack: { damage: 0, interval: 1 },
     abilities: [],
     passives: [],

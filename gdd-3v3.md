@@ -571,9 +571,9 @@ depuis le 2026-12-29, avec ces chiffres ; icônes peintes et effets définitifs 
 | Prêtre | Appel de la foi (codée) | Tire un allié jusqu'à lui (20 m), instantané | 15 s |
 | Prêtre | Renouveau (codée) | 400 PV en 6 s, instantané | 8 s |
 | Arcaniste | Trait de givre (codée) | 1 s d'incantation : 150 dégâts et ralentissement 4 s | 3 s |
-| Arcaniste | Reflet | Laisse une image ; un second appui l'y ramène. Elle disparaît après 5 s, et un coup la détruit | 15 s |
-| Arcaniste | Bulle (reprendre le Bouclier divin) | Sur soi, instantanée : absorbe 350 dégâts, 5 s au plus ; un coup absorbé ne fait pas reculer l'incantation | 15 s |
-| Arcaniste | Crapaud (reprendre le Mez ciblé) | 1,5 s d'incantation, 25 m : la cible, changée en crapaud, erre 6 s sans pouvoir agir et regagne 5 % de sa vie par seconde ; le moindre dégât la libère. Une cible à la fois ; suit la règle des contrôles répétés (6, 3, 1,5 s) | 15 s |
+| Arcaniste | Reflet (codée) | Laisse une image ; un second appui l'y ramène. Elle disparaît après 5 s, et un coup la détruit | 15 s |
+| Arcaniste | Bulle (codée) | Sur soi, instantanée : absorbe 350 dégâts, 5 s au plus ; un coup absorbé ne fait pas reculer l'incantation | 15 s |
+| Arcaniste | Crapaud (codée) | 1,5 s d'incantation, 25 m : la cible, changée en crapaud, erre 6 s sans pouvoir agir et regagne 5 % de sa vie par seconde ; le moindre dégât la libère. Une cible à la fois ; suit la règle des contrôles répétés (6, 3, 1,5 s) | 15 s |
 | Lame du Crépuscule | Traque | Surgit derrière un ennemi qui saigne, à 12 m au plus | 12 s |
 | Lame du Crépuscule | Pacte de sang | Perd 100 PV, ouvre deux saignements sur un ennemi à 15 m | 8 s |
 | Lame du Crépuscule | Plaie ouverte | 100 dégâts ; soins reçus réduits de moitié pendant 5 s | 12 s |
@@ -602,10 +602,19 @@ depuis le 2026-12-29, avec ces chiffres ; icônes peintes et effets définitifs 
   **Obstacle en travers (décidé le 2026-12-30)** : un ennemi pris contourne une Faille, un Mur de glace ou un pilier s'il existe un chemin (`combat/idolPaths.ts`, joueurs comme bots) ;
   sinon il reste contre l'obstacle, tenu les 4 s entières. L'enchaînement Faille puis Idole est voulu.
 - *Crapaud* : saignements, Flétrissure et Élémentaires le libèrent ; les bots doivent éviter de le frapper.
+  *Construit le 2026-12-30* (`toad`) : le serveur le mène (`CombatSystem.hopAbout`), à 40 % de la vitesse, à 3 m au plus de l'endroit où il a été changé ; il ne passe ni mur ni Faille. La zone
+  qui se referme le libère aussi. Un coup absorbé en entier par un bouclier ne le libère pas. Il survit à la mort de son lanceur. Il partage le compteur de contrôles répétés du mez.
+  Les bots le laissent tranquille, sauf s'il ne reste que lui en vie (une Lame en nuée compte : elle va revenir).
+- *Reflet, construit le 2026-12-30* (`mirrorImage`, `Summons.mirror`, `CombatSystem.returnToImage`) : le retour ignore la recharge et le temps de recharge global, sans distance maximale, et coupe
+  l'incantation en cours. **À confirmer** : refusé enraciné (comme le Pas de lumière), réduit au silence ou neutralisé. Un second appui avant 0,4 s ne compte pas (double appui).
+  L'image a 1 point de vie, ne se soigne pas, ne se protège pas, et tombe avec son Arcaniste. La recharge part du premier appui. Laissée dans l'enclos de départ, elle ramène devant la grille refermée. La case reste allumée tant que l'image tient.
 - *Contre-jour* : la cible peut bouger. Partir de l'effet `pacify`, gardé dans le code pour cela (ni attaque ni sort, incantation
   coupée), pas de `blind`, dont Coup de soleil se sert.
   Dessins prêts et plus branchés (`overlays2d.ts`) : `dazzle` (ébloui) et `peaceDove` (colombe) ; leurs anciens réglages : `git show c5e1ddc:packages/client/src/game/animationTuning.json`.
-- *Bulle* : remplace l'ancienne (`bubble` : prochain coup de mêlée seulement, 2 s d'incantation).
+- *Bulle* : remplace l'ancienne (`bubble` : prochain coup de mêlée seulement, 2 s d'incantation). Construite le 2026-12-30 ; elle arrête coups, sorts et saignements. Avec un Bouclier divin, seul le plus gros des deux reste.
+- *Arcaniste, mesuré entre bots le 2026-12-30* (Gardien, Prêtre, Arcaniste des deux côtés, 400 à 640 manches par essai ; barre de départ : 56 % pour l'Aube, 44 % pour le Crépuscule). À la place de la Nova de givre,
+  à l'Aube puis au Crépuscule : Bulle 57 et 45 %, Reflet 49 et 39 %, Crapaud 58 et 53 %. Boule de feu, Élémentaires, **Bulle et Crapaud : 67 et 80 %** ;
+  Boule de feu et les trois nouvelles : 62 et 62 %. Bulle et Crapaud ensemble : à surveiller. Les bots reviennent peu à leur reflet : un joueur en tirera plus.
 - *Colonne de lumière* : garde son incantation d'1 s.
 - *Ombrelle plantée* : protège les alliés dedans, seulement de ce qui vient du dehors ; un ennemi qui entre peut y tirer. Ni les éclairs du Châtiment ni les zones ne sont arrêtés (décidé).
 - *Ombrelle lancée* : boomerang en ligne droite, 240 dégâts si les deux passages touchent. « En pleine action » : même règle que l'Estoc.

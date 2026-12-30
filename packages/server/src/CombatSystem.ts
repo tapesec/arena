@@ -90,8 +90,11 @@ import {
   type Position,
   COMBAT_RULES,
   castPushback,
+  leavesImage,
+  MIRROR_DOUBLE_TAP,
+  TOAD,
 } from "@arena/shared";
-import { initVitals, isIdol, type ActiveEffect, type ForcedMove, type PlayerRuntime, type RepeatedControl } from "./PlayerRuntime";
+import { initVitals, isIdol, isImage, isPlanted, type ActiveEffect, type ForcedMove, type PlayerRuntime, type RepeatedControl } from "./PlayerRuntime";
 import { addEffect, removeEffect } from "./combat/effectStore";
 import { IdolPaths } from "./combat/idolPaths";
 import { affectedBy, areEnemies, areaCenter, bleedOf, pickTarget, untouchable, validateTarget } from "./combat/targeting";
@@ -109,6 +112,8 @@ export interface CombatOutput {
   summon?(caster: PlayerRuntime, target: PlayerRuntime, effect: Extract<AbilityEffect, { type: "summon" }>): void;
   // The Guardian plants its idol: a unit too.
   idol?(caster: PlayerRuntime, effect: Extract<AbilityEffect, { type: "idol" }>, abilityId: string): void;
+  // The Arcanist leaves its image: another.
+  mirror?(caster: PlayerRuntime, effect: Extract<AbilityEffect, { type: "mirror" }>): void;
 }
 
 // An ice wall standing, or a rift open (the Guardian's, crossed the same way: by nobody on foot): its line on the ground,
@@ -124,9 +129,12 @@ export interface IceWall {
 
 // Immunité associée à chaque type de contrôle.
 const IMMUNITY_EFFECTS: Record<RepeatedControl, EffectKind> = { mez: "immuneMez", stun: "immuneStun", root: "immuneRoot", disarm: "immuneDisarm", entranced: "immuneEntranced" };
+// The Toad and the mez wear off together (decided on 2026-12-29).
+const repeated = (cc: CrowdControl): RepeatedControl => (cc === "toad" ? "mez" : cc);
 
 // Effets posés par un joueur sur d'autres, qui disparaissent à sa mort ou à son départ.
 const LINKED_EFFECTS: EffectKind[] = ["buffHp", "buffStrength", "buffDexterity", "intercept", "taunted", "entranced"];
+// What does nothing to an idol, nor to an image (a bleed or a burn destroys this one at its first tick).
 const IDOL_IGNORES = new Set<AbilityEffect["type"]>(["dot", "bleed", "silence", "debuff", "oblivion", "nearSight", "heal", "hot", "cc", "snare", "taunt", "cleanse", "buff", "status", "absorb", "blind", "pacify", "rescue", "disarm", "intercept"]);
 // A wall may be raised this much further than its reach (m): the player aims from where its own screen shows it, a
 // little ahead of the server.
@@ -144,7 +152,7 @@ const FORCED_BLOCKED_SHARE = 0.85;
 export const CHARGE_STOP_DISTANCE = 1.5;
 
 // Contrôles que le Cri de ralliement retire quand ils viennent d'un sort.
-const MAGIC_CONTROLS: EffectKind[] = ["mez", "stun", "root", "snare", "oblivion", "blinded", "pacified"];
+const MAGIC_CONTROLS: EffectKind[] = ["mez", "stun", "root", "toad", "snare", "oblivion", "blinded", "pacified"];
 
 // Effets de mobilité dont la Ballade rythmée protège (et qu'elle retire).
 const MOBILITY_EFFECTS: EffectKind[] = ["root", "snare"];
@@ -169,7 +177,7 @@ function directDamage(caster: PlayerRuntime, target: PlayerRuntime, ability: Abi
 
 // Toutes les règles de combat. La salle Colyseus ne fait que lui transmettre les commandes.
 // Comment une attaque de mêlée a été évitée (null : elle porte).
-type Avoidance = "evaded" | "parried" | "absorbed" | "blocked" | "immune" | "missed" | null;
+type Avoidance = "evaded" | "parried" | "blocked" | "immune" | "missed" | null;
 
 // How much further than its range a blow with a run-up (Battering Ram) still lands (m): its target walked away meanwhile.
 const SWING_REACH = 2.5;
@@ -326,6 +334,8 @@ export class CombatSystem {
     const caster = this.players.get(casterId);
     const ability = getAbility(abilityId);
     if (!caster?.alive || !ability || ability.draft || !caster.classDef.abilities.includes(abilityId)) return false;
+    const image = this.imageOf(caster, ability);
+    if (image) return !this.returnRefusal(caster);
     // Ce que l'appui lancerait vraiment (étape suivante d'un enchaînement, voir chainedAbility).
     const used = this.chainedAbility(caster, ability);
     if (used.melee && this.time < caster.globalReadyAt) return false;
@@ -341,6 +351,8 @@ export class CombatSystem {
     const pressed = getAbility(abilityId);
     // A draft has no rules yet (see AbilityDef.draft): refused even if a class lists it.
     if (!caster?.alive || !pressed || pressed.draft || !caster.classDef.abilities.includes(abilityId)) return;
+    const image = this.imageOf(caster, pressed);
+    if (image) return this.returnToImage(caster, image);
     const ability = this.chainedAbility(caster, pressed);
 
     // Suivre sa cible (voir stickToEnemy), c'est bouger : pas d'incantation tant que le suivi fait avancer. Mais lancer
@@ -473,7 +485,8 @@ export class CombatSystem {
 
   private updateMovement(player: PlayerRuntime, dt: number) {
     // (Planted in the ground.)
-    if (isIdol(player)) return;
+    if (isPlanted(player)) return;
+    if (player.toad && (player.forced || !player.has("toad"))) player.toad = null;
     const state = player.state;
     player.stickMoving = false;
     // Temps passé sous la dernière commande reçue : le client en déduit ce qu'il lui reste à rejouer (prédiction).
@@ -483,6 +496,7 @@ export class CombatSystem {
     if (player.forced) return this.updateForced(player, dt);
     if (player.charge) return this.updateCharge(player, dt);
     this.updateLock(player);
+    if (player.has("toad") && !player.has("stun")) return this.hopAbout(player, dt);
     if (player.has("entranced")) return this.walkToIdol(player, dt);
     if (player.incapacitated) return;
 
@@ -505,6 +519,75 @@ export class CombatSystem {
     state.z = next.z;
     // Comme dans DAoC, bouger interrompt l'incantation.
     if (state.castAbility) this.interrupt(player, "move");
+  }
+
+  // --- The Arcanist's Mirror Image and Toad ---
+
+  // The image to go back to, if this ability leaves one and it still stands.
+  private imageOf(caster: PlayerRuntime, ability: AbilityDef): PlayerRuntime | undefined {
+    if (!leavesImage(ability)) return undefined;
+    for (const unit of this.players.values()) if (unit.alive && unit.owner === caster.id && isImage(unit)) return unit;
+    return undefined;
+  }
+
+  private returnRefusal(caster: PlayerRuntime): GameErrorCode | null {
+    if (caster.incapacitated || caster.forced) return "incapacitated";
+    // Like Light Step.
+    if (caster.has("root")) return "rooted";
+    if (caster.has("silenced")) return "silenced";
+    return caster.has("pacified") ? "pacified" : null;
+  }
+
+  // The second press: at once, whatever recharges, and without starting the global cooldown (an escape cannot wait).
+  private returnToImage(caster: PlayerRuntime, image: PlayerRuntime) {
+    if (this.time - caster.lastImageAt < MIRROR_DOUBLE_TAP) return;
+    const refusal = this.returnRefusal(caster);
+    if (refusal) return this.sendError(caster, refusal);
+    if (caster.state.castAbility) this.interrupt(caster, "move");
+    this.noteAction(caster);
+    // (Left in the start pen, whose gate has come down since: it comes back before it.)
+    const { x, z } = this.confine ? this.confine(caster, { x: image.state.x, z: image.state.z }) : image.state;
+    const { facing } = image.state;
+    Object.assign(caster.state, { x, z, facing, lock: "" });
+    // (Held right click imposes the mouse's orientation every tick.)
+    if (caster.input.steer) caster.state.facing = caster.input.yaw ?? facing;
+    this.leaveWalls(caster);
+    const back: AbilityUsedEvent = { casterId: caster.id, abilityId: "mirrorReturn", targetId: caster.id };
+    this.out.broadcast("ability", back);
+    this.fell(image.id);
+  }
+
+  // Changed into a toad: it hops here and there around where it was, slowly (a snare changes nothing to it, a root does).
+  private hopAbout(player: PlayerRuntime, dt: number) {
+    const { state } = player;
+    const toad = (player.toad ??= { home: { x: state.x, z: state.z }, to: { x: state.x, z: state.z }, until: -Infinity });
+    if (this.time >= toad.until || distance(state, toad.to) < 0.2) {
+      const angle = this.random() * Math.PI * 2;
+      const reach = Math.sqrt(this.random()) * TOAD.stray;
+      toad.to = { x: toad.home.x + Math.sin(angle) * reach, z: toad.home.z + Math.cos(angle) * reach };
+      toad.until = this.time + 1.4;
+    }
+    const pace = { kind: "snare", value: 1 - TOAD.speed, remaining: 1, duration: 1 };
+    const confine = this.confine;
+    const next = simulateMovement(state, directionToInput({ x: toad.to.x - state.x, z: toad.to.z - state.z }), dt, {
+      effects: [pace, ...player.effects.filter((e) => e.kind === "root" || e.kind === "halted")],
+      lock: "",
+      target: null,
+      confine: confine ? (pos) => confine(player, pos) : null,
+      walls: this.wallLines,
+    });
+    Object.assign(state, { x: next.x, z: next.z, facing: next.facing });
+  }
+
+  // What a second as a toad gives it back.
+  private regrow(player: PlayerRuntime) {
+    const { state } = player;
+    const share = TOAD.regen * (player.has("gangrene") ? GANGRENE_HEAL_FACTOR : 1);
+    const amount = Math.min(Math.round(state.maxHp * share), state.maxHp - state.hp);
+    if (amount <= 0) return;
+    state.hp += amount;
+    player.stats.healingReceived += amount;
+    this.emit({ kind: "heal", sourceId: player.id, targetId: player.id, abilityId: "toad", amount });
   }
 
   // --- The Guardian's idol ---
@@ -536,7 +619,7 @@ export class CombatSystem {
 
   // The idol that holds this player, if nothing else keeps it from going to it.
   private idolOf(player: PlayerRuntime): PlayerRuntime | undefined {
-    if (player.has("mez") || player.has("stun")) return undefined;
+    if (player.has("mez") || player.has("stun") || player.has("toad")) return undefined;
     const idol = this.players.get(player.getEffect("entranced")?.sourceId ?? "");
     return idol?.alive ? idol : undefined;
   }
@@ -1134,7 +1217,7 @@ export class CombatSystem {
     shares?: Map<string, number>,
   ) {
     // Nothing holds on an idol: only the blows count.
-    if (isIdol(target) && IDOL_IGNORES.has(effect.type)) return;
+    if (isPlanted(target) && IDOL_IGNORES.has(effect.type) && (isIdol(target) || (effect.type !== "dot" && effect.type !== "bleed"))) return;
     const magic = isMagic(ability);
     switch (effect.type) {
       case "damage":
@@ -1266,7 +1349,7 @@ export class CombatSystem {
         this.applyControl(caster, target, effect.cc, effect.duration, ability.id, { magic });
         // Mezzing one's own target cuts one's attack: the next weapon hit or bolt would wake it up at once. Not a mez sent
         // back by Spell Reflect: the Guardian did not cast it.
-        if (effect.cc === "mez" && caster.classDef.abilities.includes(ability.id) && caster.targetId === target.id && target.has("mez")) {
+        if ((effect.cc === "mez" || effect.cc === "toad") && caster.classDef.abilities.includes(ability.id) && caster.targetId === target.id && target.has(effect.cc)) {
           caster.state.attacking = false;
         }
         break;
@@ -1323,6 +1406,10 @@ export class CombatSystem {
         break;
       case "idol":
         this.out.idol?.(caster, effect, ability.id);
+        break;
+      case "mirror":
+        caster.lastImageAt = this.time;
+        this.out.mirror?.(caster, effect);
         break;
       case "summon":
         this.out.summon?.(caster, target, effect);
@@ -1417,11 +1504,17 @@ export class CombatSystem {
       case "quicken":
         // Given to the caster once, in applyAbility.
         break;
-      case "absorb":
+      case "absorb": {
         // value: what the shield can still absorb.
-        addEffect(target, "divineShield", effect.duration, caster.id, { value: effect.amount });
-        this.emit({ kind: "buff", sourceId: caster.id, targetId: target.id, abilityId: ability.id, detail: "divineShield" });
+        const shield = effect.shield ?? "divineShield";
+        // Two shields do not add up: the bigger one stays (decided on 2026-12-29).
+        const other = target.effects.find((e) => (e.kind === "divineShield" || e.kind === "bubble") && e.kind !== shield);
+        if (other && other.value > effect.amount) break;
+        if (other) removeEffect(target, other);
+        addEffect(target, shield, effect.duration, caster.id, { value: effect.amount });
+        this.emit({ kind: "buff", sourceId: caster.id, targetId: target.id, abilityId: ability.id, detail: shield });
         break;
+      }
       case "blind":
       case "pacify": {
         const kind = effect.type === "blind" ? "blinded" : "pacified";
@@ -1554,8 +1647,8 @@ export class CombatSystem {
     }
     amount = Math.round(amount);
 
-    // Divine Shield: it takes the damage first, until it is used up. A hit it takes whole does nothing else.
-    const shield = target.getEffect("divineShield");
+    // Divine Shield, Bubble: it takes the damage first, until it is used up. A hit it takes whole does nothing else.
+    const shield = target.getEffect("divineShield") ?? target.getEffect("bubble");
     if (shield && amount > 0) {
       const absorbed = Math.min(amount, shield.value);
       amount -= absorbed;
@@ -1563,8 +1656,9 @@ export class CombatSystem {
       shield.view.value = shield.value;
       const broken = shield.value <= 0;
       if (broken) removeEffect(target, shield);
-      // detail: the shield holds ("shield") or has just been used up ("shieldBroken").
-      this.emit({ kind: "absorbed", sourceId: source.id, targetId: target.id, abilityId, amount: absorbed, detail: broken ? "shieldBroken" : "shield", ...(dot && { dot: true }) });
+      // detail: the shield holds ("shield", "bubble") or has just been used up ("shieldBroken", "bubbleBroken").
+      const name = shield.kind === "bubble" ? "bubble" : "shield";
+      this.emit({ kind: "absorbed", sourceId: source.id, targetId: target.id, abilityId, amount: absorbed, detail: broken ? `${name}Broken` : name, ...(dot && { dot: true }) });
       if (amount <= 0) return;
     }
 
@@ -1601,9 +1695,9 @@ export class CombatSystem {
       this.announceKill(kill, target, enemy ? credited : null);
       return;
     }
-    // A hit sets the cast back (except under Concentration, or from a dot), and breaks mez and root.
+    // A hit sets the cast back (except under Concentration, or from a dot), and breaks mez, root and toad.
     if (state.castAbility && !target.castProtected && !dot) this.pushBack(target);
-    for (const kind of ["mez", "root"] as const) {
+    for (const kind of ["mez", "root", "toad"] as const) {
       const control = target.getEffect(kind);
       if (control) removeEffect(target, control);
     }
@@ -1622,9 +1716,9 @@ export class CombatSystem {
     return amount;
   }
 
-  // Esquive, bulle, bouclier puis garde. Retourne vrai si le coup est évité.
-  // Un personnage neutralisé (mez, stun) n'esquive pas et ne bloque pas ; la bulle et la Garde d'un autre
-  // Gardien le protègent toujours.
+  // Esquive, bouclier puis garde. Retourne vrai si le coup est évité.
+  // Un personnage neutralisé (mez, stun) n'esquive pas et ne bloque pas ; la Garde d'un autre
+  // Gardien le protège toujours.
   // amount: its damage before any bonus, for what sends it back.
   private avoidMelee(source: PlayerRuntime, target: PlayerRuntime, abilityId: string, amount: number): Avoidance {
     const base = { sourceId: source.id, targetId: target.id, abilityId };
@@ -1633,8 +1727,8 @@ export class CombatSystem {
       this.emit({ kind: "missed", ...base });
       return "missed";
     }
-    // Nobody guards an idol.
-    if (isIdol(target)) return null;
+    // Nobody guards an idol, nor an image.
+    if (isPlanted(target)) return null;
     // Rempart : aucune attaque de mêlée ne porte, effets compris.
     if (target.has("meleeImmune")) {
       this.emit({ kind: "immune", ...base, detail: "melee" });
@@ -1645,13 +1739,6 @@ export class CombatSystem {
     if (free && target.has("evasion") && this.random() < EVASION_CHANCE) {
       this.emit({ kind: "evaded", ...base });
       return "evaded";
-    }
-    // Bulle de l'Arcaniste : elle absorbe le coup et disparaît.
-    const bubble = target.getEffect("bubble");
-    if (bubble) {
-      removeEffect(target, bubble);
-      this.emit({ kind: "absorbed", ...base });
-      return "absorbed";
     }
     if (free && target.classDef.passives.includes("shieldBlock") && this.random() < SHIELD_BLOCK_CHANCE) {
       this.noteBlock(target);
@@ -1689,7 +1776,7 @@ export class CombatSystem {
   // Gangrène : la cible reçoit moins de soins (toutes les sources, parts du Soin de groupe et tics compris).
   private restoreHp(source: PlayerRuntime, target: PlayerRuntime, amount: number, abilityId: string) {
     // (Its life is a number of hits: nobody mends it.)
-    if (isIdol(target)) return;
+    if (isPlanted(target)) return;
     if (target.has("gangrene")) amount *= GANGRENE_HEAL_FACTOR;
     const healed = Math.min(Math.round(amount), target.state.maxHp - target.state.hp);
     target.state.hp += healed;
@@ -1724,20 +1811,27 @@ export class CombatSystem {
     abilityId: string,
     options: { magic?: boolean } = {},
   ) {
-    if (isIdol(target)) return;
+    if (isPlanted(target)) return;
     if (options.magic && this.resistsMagic(source, target, abilityId)) return;
     if (cc === "root" && this.resistsMobility(source, target, abilityId)) return;
-    const immunity = IMMUNITY_EFFECTS[cc];
+    const immunity = IMMUNITY_EFFECTS[repeated(cc)];
     if (target.has(immunity)) {
       this.emit({ kind: "immune", sourceId: source.id, targetId: target.id, abilityId, detail: cc });
       return;
     }
-    addEffect(target, cc, this.wornDuration(target, cc, duration, target.getEffect(cc)?.remaining, source.id), source.id, { magic: options.magic });
+    addEffect(target, cc, this.wornDuration(target, repeated(cc), duration, target.getEffect(cc)?.remaining, source.id), source.id, { magic: options.magic });
     source.stats.controls++;
     // Un Gardien mez ou stun perd son Rempart.
     const rampart = cc !== "root" ? target.getEffect("rampart") : undefined;
     if (rampart) removeEffect(target, rampart);
     if (target.charge) this.stopCharge(target);
+    if (cc === "toad") {
+      // What it was about to do is forgotten; the umbrellas fall from a toad's hands.
+      target.state.queuedAbility = "";
+      target.queuedAfterGlobal = "";
+      const parasol = target.getEffect("parasol");
+      if (parasol) removeEffect(target, parasol);
+    }
     // Mez et stun interrompent toujours ; un root aussi (décidé le 2026-11-21), sauf sous Concentration.
     if (target.state.castAbility && (cc !== "root" || !target.castProtected)) this.interrupt(target, "cc");
     this.emit({ kind: "cc", sourceId: source.id, targetId: target.id, abilityId, detail: cc });
@@ -1779,6 +1873,9 @@ export class CombatSystem {
     state.hp = Math.max(0, state.hp - Math.round(amount));
     player.stats.damageTaken += hpBefore - state.hp;
     this.emit({ kind: "damage", sourceId: id, targetId: id, abilityId: ZONE_DAMAGE_ID, amount: Math.round(amount), crit: false, killed: state.hp === 0, dot: true });
+    // (Any damage frees a toad: it could not walk back inside.)
+    const toad = player.getEffect("toad");
+    if (toad) removeEffect(player, toad);
     if (state.hp > 0) return;
     this.handleDeath(player);
     if (player.owner) return;
@@ -1844,9 +1941,12 @@ export class CombatSystem {
   private updateEffectTimers(player: PlayerRuntime, dt: number) {
     for (const effect of [...player.effects]) {
       if (!Number.isFinite(effect.remaining)) continue;
+      const second = Math.floor(effect.duration - effect.remaining + 1e-6);
       effect.remaining -= dt;
       if (effect.ticks) this.updateTicks(player, effect);
+      // (Freed, or killed, by a bleed at this very tick: nothing grows back.)
       if (!player.effects.includes(effect)) continue;
+      if (effect.kind === "toad" && Math.floor(effect.duration - effect.remaining + 1e-6) > second) this.regrow(player);
       if (effect.remaining <= 0 || (effect.ticks && effect.ticks.done >= effect.ticks.total)) removeEffect(player, effect);
       else effect.view.remaining = effect.remaining;
     }
@@ -1856,7 +1956,7 @@ export class CombatSystem {
   // A control over before its time (a root broken by damage): what counts from its end counts from now.
   private shortenRespites(player: PlayerRuntime) {
     for (const cc of ["mez", "stun", "root", "entranced"] as const) {
-      if (player.has(cc)) continue;
+      if (player.has(cc) || (cc === "mez" && player.has("toad"))) continue;
       const past = player.controls[cc];
       if (past) past.until = Math.min(past.until, this.time + CONTROL_RESPITE);
       const immunity = player.getEffect(IMMUNITY_EFFECTS[cc]);
@@ -1949,7 +2049,7 @@ export class CombatSystem {
   // The character is carried from now on: its cast, its charge and its follow stop.
   private startForced(player: PlayerRuntime, move: Omit<ForcedMove, "elapsed" | "travelled">) {
     // (Planted in the ground.)
-    if (isIdol(player)) return;
+    if (isPlanted(player)) return;
     if (player.charge) this.stopCharge(player);
     if (player.state.castAbility) this.interrupt(player, "cc");
     // A leap cut short by another movement still counts as landed (its guard cone starts).
@@ -2046,7 +2146,7 @@ export class CombatSystem {
   }
 
   private leaveWalls(player: PlayerRuntime) {
-    if (!this.wallLines.length || isIdol(player)) return;
+    if (!this.wallLines.length || isPlanted(player)) return;
     // Out through the decor (not into a pillar or off the map), and kept where the room allows (pens).
     let next = ARENA.move(player.state, pushOutOfWalls(player.state, this.wallLines, PLAYER_RADIUS), PLAYER_RADIUS);
     if (this.confine) next = this.confine(player, next);

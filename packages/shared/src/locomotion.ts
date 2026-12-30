@@ -62,10 +62,10 @@ function findEffect(effects: Iterable<MovementEffect>, kind: string): MovementEf
   return undefined;
 }
 
-// Mez, stun, Rempart (le Gardien se fige) ou fasciné par une idole (le serveur le mène) : ne peut plus agir du tout. Seule définition de cette règle, pour le
+// Mez, stun, Rempart (le Gardien se fige) ou fasciné par une idole (le serveur le mène), changé en crapaud (de même) : ne peut plus agir du tout. Seule définition de cette règle, pour le
 // serveur, la prédiction et la barre de compétences.
 export function isIncapacitated(effects: Iterable<{ kind: string }>): boolean {
-  for (const effect of effects) if (effect.kind === "mez" || effect.kind === "stun" || effect.kind === "rampart" || effect.kind === "entranced") return true;
+  for (const effect of effects) if (effect.kind === "mez" || effect.kind === "stun" || effect.kind === "rampart" || effect.kind === "entranced" || effect.kind === "toad") return true;
   return false;
 }
 

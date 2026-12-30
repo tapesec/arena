@@ -56,6 +56,7 @@ import { SpellEffects } from "./game/SpellEffects";
 import { GUARD_SPELLS, type GuardActor } from "./game/guardFx";
 import { HOLY_SPELLS, type HolyActor } from "./game/holyFx";
 import { FIREBALL_SPELLS, type FireballActor } from "./game/fireballFx";
+import { ARCANE_SPELLS, type ArcaneActor } from "./game/arcaneFx";
 import { MELEE_SPELLS, type MeleeActor } from "./game/meleeFx";
 import { SHOT_CLIP, createShotGesture, liveBonePosition, setShotTimeScale, type ShotGesture } from "./game/shotGesture";
 import { BODY_CENTER, codeImpact, codeProjectile, codeSoundTracks, codeStatus, codeZone } from "./game/codeVisuals";
@@ -998,6 +999,8 @@ class Stage {
     this.codeFx.melee.onCombat({ kind: "damage", sourceId: caster.sessionId, targetId: target.sessionId, abilityId: this.abilityId, amount: 1, melee: true }, caster, target);
   }
 
+  private arcane: { caster?: ArcaneActor; target?: ArcaneActor } = {};
+
   private tickHoly(dt: number) {
     const melee = this.meleeActors();
     this.codeFx.melee.update(dt, [melee.caster]);
@@ -1012,6 +1015,22 @@ class Stage {
     }
     this.codeFx.holy.update(dt, [caster, target], byId);
     this.codeFx.fireball.update(dt, [caster, target]);
+    // The Arcanist's Bubble, Mirror Image (its puff only) and Toad (the dummy keeps its shape). The same
+    // objects from one image to the next: the Bubble follows its caster.
+    const spell = this.abilityId;
+    const casting = this.holyCast && ARCANE_SPELLS.has(spell) ? this.holyCast : null;
+    const shown = this.holyThrownAt === null ? Infinity : this.holyClock - this.holyThrownAt;
+    this.arcane.caster = Object.assign(this.arcane.caster ?? {}, {
+      ...{ sessionId: caster.sessionId, root: caster.root, isAlive: true, camp: caster.camp, handPosition: caster.handPosition },
+      state: { classId: this.classId, castAbility: casting ? spell : "", castElapsed: casting?.elapsed ?? 0, castDuration: casting?.duration ?? 0 },
+      hasEffect: (kind) => kind === "bubble" && spell === kind && shown < 5,
+    } satisfies ArcaneActor);
+    this.arcane.target = Object.assign(this.arcane.target ?? {}, {
+      ...{ sessionId: target.sessionId, root: target.root, isAlive: true, camp: target.camp, handPosition: target.handPosition },
+      state: { classId: "", castAbility: "", castElapsed: 0, castDuration: 0 },
+      hasEffect: (kind) => kind === "toad" && spell === kind && shown < 6,
+    } satisfies ArcaneActor);
+    this.codeFx.arcane.update(dt, [this.arcane.caster, this.arcane.target]);
     this.tickGuard(dt);
   }
 
@@ -1627,12 +1646,15 @@ class Stage {
         const actors = this.holy();
         this.codeFx.fireball.onAbility(this.abilityId, actors.caster, actors.target);
       }
+      if (ARCANE_SPELLS.has(this.abilityId)) {
+        this.holyThrownAt = this.holyClock;
+        this.codeFx.arcane.onAbility(this.abilityId, this.arcane.caster, this.arcane.target);
+      }
       if (MELEE_SPELLS.has(this.abilityId)) this.releaseMelee();
       if (GUARD_SPELLS.has(this.abilityId)) this.releaseGuard();
       // Résurrection de zone : le mannequin fait l'allié relevé (en jeu, à la réception de son événement de combat).
       this.codeFx.revived(this.abilityId, target, tuned.impact);
       if (getAbility(this.abilityId)?.effects.some((effect) => effect.type === "damage")) this.codeFx.magicHit(this.abilityId, target, tuned.impact);
-      if (this.abilityId === "bubble") this.codeFx.statuses.bubbleWasApplied(CODE_DUMMY);
       // Sons du code (comme GameAudio) pour les moments dont les sons ne sont pas réglés.
       const code = ABILITY_SOUNDS[this.abilityId];
       const hasSound = (effects: AnimationEffect[] | undefined) => !!effects?.some((effect) => effect.type === "sound");

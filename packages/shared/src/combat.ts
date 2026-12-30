@@ -39,6 +39,12 @@ export const TAB_TARGET_RANGE = 40;
 export const CONTROL_STEPS = 3;
 export const CONTROL_RESPITE = 15;
 
+// Changed into a toad (the Arcanist's spell): it wanders at this share of the run speed, never further than stray meters
+// from where it was changed, and gets back this share of its life each second.
+export const TOAD = { speed: 0.4, stray: 3, regen: 0.05 };
+// Mirror Image: a second press this soon (s) after the first is a double tap, not a wish to go back.
+export const MIRROR_DOUBLE_TAP = 0.4;
+
 // Gardien
 export const SHIELD_BLOCK_CHANCE = 0.3;
 export const INTERCEPT_RANGE = 4;

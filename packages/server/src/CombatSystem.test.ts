@@ -74,6 +74,7 @@ class World {
         walls: (walls) => (this.walls = [...walls]),
         summon: (caster, target, effect) => this.summons.spawn(caster, target, effect),
         idol: (caster, effect, abilityId) => this.summons.plant(caster, effect, abilityId),
+        mirror: (caster, effect) => this.summons.mirror(caster, effect),
       },
       () => this.rolls.shift() ?? 0.99,
     );
@@ -443,30 +444,48 @@ describe("Arcaniste", () => {
     assert.equal(lost(ally), 0);
   });
 
-  it("la Bulle se lance sur soi, absorbe un coup de mêlée puis disparaît sans se reformer", () => {
+  it("Bubble: at once, 350 damage of blows and spells, then the rest goes through", () => {
     const arcaniste = world.spawn("a", "arcaniste", 0, 0, 0, 0);
     const lame = world.spawn("l", "lame", 1, 0, -2, 0);
-    world.run(1);
-    assert.ok(!arcaniste.has("bubble"), "pas de bulle d'office");
-    world.cast(arcaniste, "bubble");
-    world.run(2.1);
-    assert.ok(arcaniste.has("bubble"));
-    world.strike(lame, "backstab", arcaniste);
-    assert.equal(world.eventsOf("absorbed").length, 1);
-    assert.equal(arcaniste.state.hp, arcaniste.state.maxHp);
-    world.run(12);
-    assert.ok(!arcaniste.has("bubble"), "pas de reformation automatique");
-  });
-
-  it("la Bulle ne protège pas des sorts et n'est pas consommée par eux", () => {
-    const arcaniste = world.spawn("a", "arcaniste", 0, 0, 0, 0);
     const enemy = world.spawn("e", "arcaniste", 1, 0, 15, Math.PI);
-    world.cast(arcaniste, "bubble");
-    world.run(2.1);
+    world.cast(arcaniste, "bubble", enemy);
+    assert.equal(arcaniste.getEffect("bubble")?.value, 350);
+    assert.ok(!enemy.has("bubble"));
+    world.strike(lame, "backstab", arcaniste);
+    world.combat.toggleAttack(lame.id);
+    const left = arcaniste.getEffect("bubble")!.value;
+    assert.ok(left > 0 && left < 350);
+    assert.equal(arcaniste.state.hp, arcaniste.state.maxHp);
+    enemy.swingTimer = 1e9;
     world.cast(enemy, "firebolt", arcaniste);
     world.run(2.6);
-    assert.ok(arcaniste.state.hp < arcaniste.state.maxHp, "le Trait de feu touche");
-    assert.ok(arcaniste.has("bubble"), "la bulle reste");
+    const taken = 250 - left;
+    assert.equal(arcaniste.state.maxHp - arcaniste.state.hp, Math.max(0, taken));
+    assert.deepEqual(world.eventsOf("absorbed").map((e) => e.detail), ["bubble", taken >= 0 ? "bubbleBroken" : "bubble"]);
+  });
+
+  it("Bubble: gone after 5 s", () => {
+    const arcaniste = world.spawn("a", "arcaniste", 0, 0, 0, 0);
+    world.cast(arcaniste, "bubble");
+    world.run(4.9);
+    assert.ok(arcaniste.has("bubble"));
+    world.run(0.2);
+    assert.ok(!arcaniste.has("bubble"));
+  });
+
+  it("Bubble and Divine Shield do not add up: the bigger one stays", () => {
+    const arcaniste = world.spawn("a", "arcaniste", 0, 0, 0, 0);
+    const pretre = world.spawn("p", "pretre", 0, 2, 0, 0);
+    world.cast(arcaniste, "bubble");
+    arcaniste.getEffect("bubble")!.value = 100;
+    world.cast(pretre, "divineShield", arcaniste);
+    assert.equal(arcaniste.getEffect("divineShield")?.value, 350);
+    assert.ok(!arcaniste.has("bubble"));
+    arcaniste.getEffect("divineShield")!.value = 400;
+    arcaniste.cooldowns.clear();
+    world.cast(arcaniste, "bubble");
+    assert.equal(arcaniste.getEffect("divineShield")?.value, 400);
+    assert.ok(!arcaniste.has("bubble"));
   });
 
   it("a hit sets a cast back instead of interrupting it, a little less at each hit, with no limit", () => {
@@ -503,54 +522,20 @@ describe("Arcaniste", () => {
     assert.ok(Math.abs(again - pretre.state.castElapsed - 0.5) < 1e-6);
   });
 
-  it("une bulle cassée au corps à corps n'interrompt pas l'incantation", () => {
+  it("a hit the Bubble takes whole does not set the cast back", () => {
     const arcaniste = world.spawn("a", "arcaniste", 0, 0, 0, 0);
     const lame = world.spawn("l", "lame", 1, 0, -2, 0);
     const enemy = world.spawn("e", "pretre", 1, 0, 15, Math.PI);
     world.cast(arcaniste, "bubble");
-    world.run(2.1);
     world.cast(arcaniste, "firebolt", enemy);
     world.run(0.5);
+    const before = arcaniste.state.castElapsed;
     world.strike(lame, "backstab", arcaniste);
-    // La technique a activé l'attaque de la Lame : on la coupe, ses coups suivants interrompraient le sort.
     world.combat.toggleAttack(lame.id);
     assert.equal(world.eventsOf("absorbed").length, 1);
-    assert.equal(arcaniste.state.castAbility, "firebolt");
-    assert.equal(world.interrupts.length, 0);
+    assert.equal(arcaniste.state.castElapsed, before);
     world.run(2.1);
     assert.ok(world.eventsOf("damage").some((e) => e.targetId === "e" && e.abilityId === "firebolt"));
-  });
-
-  it("la Bulle arrête le Coup de bouclier : pas de stun, la bulle casse", () => {
-    const arcaniste = world.spawn("a", "arcaniste", 0, 0, 0, 0);
-    const gardien = world.spawn("g", "gardien", 1, 0, 2, Math.PI);
-    world.cast(arcaniste, "bubble");
-    world.run(2.1);
-    world.cast(gardien, "shieldBash", arcaniste);
-    assert.equal(world.eventsOf("absorbed").length, 1);
-    assert.ok(!arcaniste.has("stun"));
-    assert.ok(!arcaniste.has("bubble"));
-  });
-
-  it("la Bulle arrête l'attaque de flanc en entier : ni dégâts ni ralentissement", () => {
-    const arcaniste = world.spawn("a", "arcaniste", 0, 0, 0, 0);
-    // Sur le côté de l'Arcaniste, tournée vers elle.
-    const lame = world.spawn("l", "lame", 1, 1.5, 0, -Math.PI / 2);
-    world.cast(arcaniste, "bubble");
-    world.run(2.1);
-    world.strike(lame, "flankStrike", arcaniste);
-    assert.equal(world.eventsOf("absorbed").length, 1);
-    assert.equal(arcaniste.state.hp, arcaniste.state.maxHp);
-    assert.ok(!arcaniste.has("snare"));
-  });
-
-  it("la Bulle ne se lance que sur l'Arcaniste", () => {
-    const arcaniste = world.spawn("a", "arcaniste", 0, 0, 0, 0);
-    const ally = world.spawn("x", "pretre", 0, 3, 0);
-    world.cast(arcaniste, "bubble", ally);
-    world.run(2.1);
-    assert.ok(arcaniste.has("bubble"));
-    assert.ok(!ally.has("bubble"));
   });
 
   it("Trait de givre : 150 dégâts et snare magique de 4 s", () => {
@@ -3001,5 +2986,206 @@ describe("Guardian 3v3 catalogue: Rift and Idol (2026-12-29)", () => {
     world.run(1);
     assert.ok(!idol.has("stun"));
     assert.equal(idol.state.z, at);
+  });
+});
+
+describe("Arcanist 3v3 catalogue: Mirror Image and Toad (2026-12-30)", () => {
+  const imageOf = (caster: PlayerRuntime) => [...world.combat.players.values()].find((p) => p.alive && p.owner === caster.id && p.state.classId === "mirrorImage");
+  const east = { up: true, down: false, left: false, right: false, steer: true, yaw: Math.PI / 2 };
+  const mirrored = (x = 0) => {
+    const mage = world.spawn("a", "arcaniste", 0, x, 0, 0);
+    world.cast(mage, "mirrorImage");
+    return mage;
+  };
+  const walk = (mage: PlayerRuntime, seconds: number) => {
+    world.combat.setInput(mage.id, east);
+    world.run(seconds);
+    world.combat.setInput(mage.id, NO_INPUT);
+  };
+
+  it("Mirror Image: a second press takes the Arcanist back to it, once, whatever recharges", () => {
+    world.combat.globalCooldown = GCD;
+    const mage = mirrored();
+    const image = imageOf(mage)!;
+    assert.equal(image.state.x, OFFSET_X);
+    walk(mage, 0.5);
+    assert.ok(mage.state.x > OFFSET_X + 3);
+    assert.ok(world.combat.canUse(mage.id, "mirrorImage"), "during the global cooldown");
+    world.cast(mage, "mirrorImage");
+    assert.equal(mage.state.x, OFFSET_X);
+    assert.ok(!imageOf(mage));
+    assert.deepEqual(world.used.map((u) => u.abilityId), ["mirrorImage", "mirrorReturn"]);
+    world.run(1);
+    assert.equal(world.units.size, 0);
+    // Its cooldown runs from the first press.
+    world.cast(mage, "mirrorImage");
+    assert.ok(!imageOf(mage));
+    world.run(13.6);
+    world.cast(mage, "mirrorImage");
+    assert.ok(imageOf(mage));
+  });
+
+  it("Mirror Image: a double tap does not waste it, and coming back cuts a cast", () => {
+    const mage = mirrored();
+    const foe = world.spawn("e", "gardien", 1, 4, 15, Math.PI);
+    world.cast(mage, "mirrorImage");
+    assert.ok(imageOf(mage));
+    walk(mage, 0.5);
+    world.cast(mage, "firebolt", foe);
+    world.run(0.2);
+    world.cast(mage, "mirrorImage");
+    assert.equal(mage.state.x, OFFSET_X);
+    assert.equal(mage.state.castAbility, "");
+    assert.equal(world.interrupts.length, 1);
+  });
+
+  it("Mirror Image: refused while rooted, stunned or silenced; the image stays", () => {
+    const mage = mirrored();
+    walk(mage, 0.5);
+    for (const [kind, code] of [["root", "rooted"], ["stun", "incapacitated"], ["toad", "incapacitated"], ["silenced", "silenced"], ["pacified", "pacified"]] as const) {
+      const effect = addEffect(mage, kind, 3, "e");
+      world.cast(mage, "mirrorImage");
+      assert.equal(world.errors.at(-1)?.code, code);
+      assert.ok(!world.combat.canUse(mage.id, "mirrorImage"));
+      removeEffect(mage, effect);
+    }
+    assert.ok(imageOf(mage) && mage.state.x > OFFSET_X + 3);
+  });
+
+  it("Mirror Image: gone after 5 s, at any enemy hit, and with its Arcanist", () => {
+    const mage = mirrored();
+    world.run(4.9);
+    assert.ok(imageOf(mage));
+    world.run(0.2);
+    assert.ok(!imageOf(mage));
+    mage.cooldowns.clear();
+    world.cast(mage, "mirrorImage");
+    const guard = world.spawn("g", "gardien", 0, 1, 0, 0);
+    world.cast(guard, "guard");
+    const blade = world.spawn("l", "lame", 1, 0, -2, 0);
+    world.strike(blade, "backstab", imageOf(mage));
+    assert.ok(!imageOf(mage), "no guard over it");
+    assert.equal(world.kills.length, 0);
+    mage.cooldowns.clear();
+    world.cast(mage, "mirrorImage");
+    mage.state.hp = 0;
+    world.run(0.05);
+    assert.ok(!imageOf(mage));
+  });
+
+  it("Mirror Image: neither thrown, held, healed nor shielded", () => {
+    const mage = mirrored();
+    const image = imageOf(mage)!;
+    const priest = world.spawn("p", "pretre", 0, 0, -5, 0);
+    const foe = world.spawn("e", "arcaniste", 1, 0, 5, Math.PI);
+    world.cast(priest, "divineShield", image);
+    assert.ok(priest.has("divineShield") && !image.has("divineShield"));
+    world.cast(foe, "frostNova", image);
+    world.run(0.5);
+    assert.ok(mage.has("root") && !image.has("root") && image.alive);
+  });
+
+  const toaded = (classId: ClassId = "gardien") => {
+    const mage = world.spawn("a", "arcaniste", 0, 0, 0, 0);
+    const foe = world.spawn("e", classId, 1, 0, 15, Math.PI);
+    mage.swingTimer = 1e9;
+    foe.state.hp = 500;
+    world.cast(mage, "toad", foe);
+    world.run(1.5);
+    assert.ok(foe.has("toad"));
+    return { mage, foe };
+  };
+
+  it("Toad: 6 s of wandering near where it was, unable to act, growing back 5 % of its life a second", () => {
+    const { mage, foe } = toaded();
+    const start = { x: foe.state.x, z: foe.state.z };
+    world.rolls = Array.from({ length: 40 }, (_, i) => (i * 0.37) % 1);
+    let furthest = 0;
+    let travelled = 0;
+    let last = { ...start };
+    world.combat.setInput(foe.id, east);
+    for (let i = 0; i < 118; i++) {
+      world.run(DT);
+      furthest = Math.max(furthest, distance(foe.state, start));
+      travelled += distance(foe.state, last);
+      last = { x: foe.state.x, z: foe.state.z };
+    }
+    assert.ok(travelled > 5 && furthest <= 3.2, `${travelled.toFixed(1)} m, ${furthest.toFixed(1)} m away`);
+    world.cast(foe, "shieldBash", mage);
+    assert.equal(world.errors.at(-1)?.code, "incapacitated");
+    assert.ok(foe.has("toad"));
+    world.run(0.15);
+    assert.ok(!foe.has("toad"));
+    assert.equal(foe.state.hp, 500 + 6 * Math.round(foe.state.maxHp * 0.05));
+    assert.equal(foe.stats.healing, 0);
+    assert.equal(mage.stats.healing, 0);
+  });
+
+  it("Toad: the least damage frees it, a bleed and the shrinking zone too, not a hit its shield takes whole", () => {
+    const { mage, foe } = toaded("pretre");
+    const shield = addEffect(foe, "divineShield", 6, foe.id, { value: 350 });
+    mage.swingTimer = 0;
+    mage.state.attacking = true;
+    world.run(1);
+    assert.ok(world.eventsOf("absorbed").length > 0 && foe.has("toad"));
+    removeEffect(foe, shield);
+    world.run(2);
+    assert.ok(!foe.has("toad"));
+    addEffect(foe, "toad", 6, mage.id);
+    world.combat.zoneDamage(foe.id, 10);
+    assert.ok(!foe.has("toad"));
+    mage.state.attacking = false;
+    world.run(1);
+    addEffect(foe, "toad", 6, mage.id);
+    addEffect(foe, "burning", 3, mage.id, { value: 5 }).ticks = { abilityId: "burn", done: 0, total: 3, kind: "damage" };
+    world.run(1.1);
+    assert.ok(!foe.has("toad"));
+  });
+
+  it("Toad: killed by a bleed as it would grow back, it stays dead", () => {
+    const { mage, foe } = toaded();
+    removeEffect(foe, foe.getEffect("toad")!);
+    foe.state.hp = 5;
+    addEffect(foe, "burning", 3, mage.id, { value: 10 }).ticks = { abilityId: "burn", done: 0, total: 3, kind: "damage" };
+    addEffect(foe, "toad", 6, mage.id);
+    world.run(1.2);
+    assert.equal(world.kills.length, 1);
+    assert.equal(foe.state.hp, 0);
+  });
+
+  it("Mirror Image: left in a pen closed since, it takes the Arcanist back outside", () => {
+    const mage = mirrored();
+    walk(mage, 1);
+    world.combat.confine = (_, pos) => ({ x: Math.max(pos.x, OFFSET_X + 3), z: pos.z });
+    world.cast(mage, "mirrorImage");
+    assert.equal(mage.state.x, OFFSET_X + 3);
+  });
+
+  it("Toad: cuts a cast, stops its caster's attack, and wears off: 6, 3, 1.5 s, then immune", () => {
+    const mage = world.spawn("a", "arcaniste", 0, 0, 0, 0);
+    const foe = world.spawn("e", "pretre", 1, 0, 15, Math.PI);
+    world.combat.setTarget(mage.id, foe.id);
+    mage.swingTimer = 1e9;
+    mage.state.attacking = true;
+    for (const length of [6, 3, 1.5]) {
+      mage.cooldowns.clear();
+      foe.cooldowns.clear();
+      world.cast(mage, "toad", foe);
+      world.run(1);
+      world.cast(foe, "heal", foe);
+      world.run(0.5);
+      assert.equal(foe.getEffect("toad")?.duration, length);
+      assert.equal(foe.state.castAbility, "");
+      assert.ok(!mage.state.attacking);
+      world.run(length + 0.1);
+      assert.ok(!foe.has("toad"));
+    }
+    mage.cooldowns.clear();
+    world.cast(mage, "toad", foe);
+    world.run(1.6);
+    assert.ok(!foe.has("toad"));
+    assert.equal(world.eventsOf("immune").at(-1)?.detail, "toad");
+    // (The mez shares its count.)
+    assert.ok(foe.has("immuneMez"));
   });
 });

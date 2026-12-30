@@ -5,7 +5,6 @@ import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { CreatePlane } from "@babylonjs/core/Meshes/Builders/planeBuilder";
 import { CreateGround } from "@babylonjs/core/Meshes/Builders/groundBuilder";
-import { CreateSphere } from "@babylonjs/core/Meshes/Builders/sphereBuilder";
 import { CreateDisc } from "@babylonjs/core/Meshes/Builders/discBuilder";
 import { CreateTorus } from "@babylonjs/core/Meshes/Builders/torusBuilder";
 import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
@@ -50,10 +49,6 @@ const SHACKLE_COUNT = 11;
 const SHACKLE_CLOSE = 0.22;
 const SHACKLE_CRACK = 1.5;
 const SHATTER_LIFT = new Vector3(0, 0.35, 0);
-const BUBBLE_DIAMETER = 2.4;
-// La bulle (un buff, comme le bladeturn de DAoC) ne se montre que lorsqu'elle se forme : 2 s, dont un fondu final.
-const BUBBLE_SHOWN = 2;
-const BUBBLE_FADE = 0.5;
 
 // Affichage d'un personnage contrôlé ou protégé ; chaque élément n'est créé qu'au premier besoin.
 interface PlayerStatus {
@@ -67,7 +62,6 @@ interface PlayerStatus {
   crystals: TransformNode | null;
   // When the ice shackles closed (StatusFx time).
   rootSince: number;
-  bubble: Mesh | null;
   // Cercles de la Nova de givre en cours d'incantation.
   nova: TransformNode | null;
   // Zone du Rempart au sol (en coordonnées du monde, pas rattachée à l'ancre) et temps écoulé depuis son apparition.
@@ -143,17 +137,13 @@ const RAMPART_LIFT = 0.12;
 const RAMPART_ALLY = hexToRgb(TEAM_COLORS.ally);
 const RAMPART_ENEMY = hexToRgb(TEAM_COLORS.enemy);
 
-// États qui durent : volutes du mez, étoiles du stun, cristaux de glace du root, bulle irisée.
+// États qui durent : volutes du mez, étoiles du stun, cristaux de glace du root.
 export class StatusFx {
   private statuses = new Map<PlayerVisual, PlayerStatus>();
-  // Instant (en secondes, horloge de StatusFx) où la bulle de chaque joueur a été appliquée, par identifiant.
-  private bubbleApplied = new Map<string, number>();
   private starMaterial: StandardMaterial;
   private shackleMaterial: ShaderMaterial;
   // Where a rooted character's shackles shatter (SpellEffects bursts frost there).
   onShatter: ((at: Vector3) => void) | null = null;
-  private bubbleMaterial: StandardMaterial;
-  private rimMaterial: StandardMaterial;
   private novaMaterial: StandardMaterial;
   private novaRadius = getAbility("frostNova")?.radius ?? 7;
   // Les effets de l'état (kind) du joueur sont réglés sur la page de réglage : ses visuels du code (particules,
@@ -174,8 +164,6 @@ export class StatusFx {
     this.shackleMaterial = iceCrystalMaterial(scene, "root-shackles");
     // Fully out: the shackles grow by their scale, the glint runs on the shared time.
     this.shackleMaterial.setFloat("rise", 2);
-    this.bubbleMaterial = bubbleMaterial(scene);
-    this.rimMaterial = rimMaterial(scene);
     this.novaMaterial = novaMaterial(scene);
   }
 
@@ -190,7 +178,6 @@ export class StatusFx {
       const mez = alive && player.hasEffect("mez");
       const stun = alive && player.hasEffect("stun");
       const root = alive ? remaining(player, "root") : 0;
-      const bubble = alive && player.hasEffect("bubble");
       const aura = alive && AURA_LIST.some((a) => a.active(player, Infinity));
       const disarmed = alive && player.hasEffect("disarmed");
       const entranced = alive && player.hasEffect("entranced");
@@ -198,7 +185,7 @@ export class StatusFx {
       const rampart = alive ? remaining(player, "rampart") : 0;
       const playing = player.playingAbility();
       let status = this.statuses.get(player);
-      if (!status && !mez && !stun && !root && !bubble && !aura && !disarmed && !entranced && !nova && !rampart && !playing) continue;
+      if (!status && !mez && !stun && !root && !aura && !disarmed && !entranced && !nova && !rampart && !playing) continue;
       status ??= this.track(player);
       const speed = Math.hypot(player.root.position.x - status.lastX, player.root.position.z - status.lastZ) / Math.max(dt, 1e-3);
       status.lastX = player.root.position.x;
@@ -218,7 +205,6 @@ export class StatusFx {
       this.updateMez(status, mez && !this.tuned(player, "mez"));
       this.updateStars(status, stun && !this.tuned(player, "stun"));
       this.updateRoot(status, this.tuned(player, "root") ? 0 : root, player);
-      this.updateBubble(status, bubble && !this.tuned(player, "bubble"), this.time - (this.bubbleApplied.get(player.sessionId) ?? -Infinity));
       this.updateNova(status, nova);
       this.updateRampartZone(status, this.tuned(player, "rampart") ? 0 : rampart, dt, player.state.team === localTeam);
     }
@@ -268,11 +254,6 @@ export class StatusFx {
     }
   }
 
-  // L'Arcaniste vient de lancer sa bulle : elle se montre pendant 2 s.
-  bubbleWasApplied(playerId: string) {
-    this.bubbleApplied.set(playerId, this.time);
-  }
-
   dispose() {
     this.shackleMaterial.dispose();
     for (const status of this.statuses.values()) {
@@ -294,7 +275,6 @@ export class StatusFx {
       stars: null,
       crystals: null,
       rootSince: 0,
-      bubble: null,
       nova: null,
       rampartZone: null,
       rampartAge: 0,
@@ -474,43 +454,6 @@ export class StatusFx {
     status.rampartZone.visibility = Math.min(appear, left / RAMPART_FADE, 1) * (0.85 + Math.sin(this.time * 2.5) * 0.15);
   }
 
-  // Bulle irisée : un volume à peine teinté et un anneau lumineux sur son contour, toujours tourné vers la caméra.
-  // Elle n'apparaît que 2 s après son lancement (voir bubbleWasApplied), pas quand un adversaire entre dans le
-  // champ de vision avec sa bulle déjà posée. age : temps écoulé depuis le lancement.
-  private updateBubble(status: PlayerStatus, active: boolean, age: number) {
-    const shown = active && age >= 0 && age < BUBBLE_SHOWN;
-    if (shown && !status.bubble) {
-      status.bubble = CreateSphere("bubble", { diameter: BUBBLE_DIAMETER, segments: 24 }, this.scene);
-      status.bubble.material = this.bubbleMaterial;
-      status.bubble.isPickable = false;
-      status.bubble.parent = status.anchor;
-      status.bubble.position.y = BODY;
-      const rim = CreateTorus("bubbleRim", { diameter: BUBBLE_DIAMETER - 0.05, thickness: 0.07, tessellation: 64 }, this.scene);
-      rim.material = this.rimMaterial;
-      rim.isPickable = false;
-      // L'anneau est couché dans le plan de l'écran : tourné vers la caméra, il dessine le contour de la sphère.
-      rim.rotation.x = Math.PI / 2;
-      rim.bakeCurrentTransformIntoVertices();
-      rim.billboardMode = Mesh.BILLBOARDMODE_ALL;
-      rim.parent = status.bubble;
-    }
-    if (!shown && status.bubble) {
-      status.bubble.dispose();
-      status.bubble = null;
-    }
-    if (!status.bubble) return;
-    // Apparition rapide, respiration légère, fondu final.
-    const appear = Math.min(1, age / 0.2);
-    const fade = Math.min(1, (BUBBLE_SHOWN - age) / BUBBLE_FADE);
-    status.bubble.scaling.setAll((0.85 + 0.15 * appear) * (1 + Math.sin(this.time * 3) * 0.025));
-    const visibility = Math.min(appear, fade);
-    status.bubble.visibility = visibility;
-    for (const child of status.bubble.getChildMeshes()) child.visibility = visibility;
-    // Teinte qui tourne lentement entre le bleu, le violet et le rose (matériaux partagés : toutes les bulles ensemble).
-    const hue = 265 + Math.sin(this.time * 0.8) * 45;
-    Color3.HSVtoRGBToRef(hue, 0.55, 1, this.rimMaterial.emissiveColor);
-    Color3.HSVtoRGBToRef(hue, 0.5, 0.8, this.bubbleMaterial.emissiveColor);
-  }
 }
 
 // Temps restant d'un effet sur le personnage (0 s'il ne l'a pas).
@@ -654,28 +597,5 @@ function rampartZoneMaterial(scene: Scene, rgb: string): StandardMaterial {
   material.specularColor = Color3.Black();
   material.disableLighting = true;
   material.disableDepthWrite = true;
-  return material;
-}
-
-// Volume de la bulle : à peine teinté, très transparent, sans éclairage (ses reflets sont ceux de rimMaterial).
-function bubbleMaterial(scene: Scene): StandardMaterial {
-  const material = new StandardMaterial("bubble", scene);
-  material.diffuseColor = Color3.Black();
-  material.specularColor = Color3.Black();
-  material.emissiveColor = new Color3(0.5, 0.4, 0.8);
-  material.disableLighting = true;
-  material.alpha = 0.12;
-  return material;
-}
-
-// Contour lumineux de la bulle, en mode additif.
-function rimMaterial(scene: Scene): StandardMaterial {
-  const material = new StandardMaterial("bubbleRim", scene);
-  material.diffuseColor = Color3.Black();
-  material.specularColor = Color3.Black();
-  material.emissiveColor = new Color3(0.6, 0.5, 1);
-  material.disableLighting = true;
-  material.alphaMode = Constants.ALPHA_ADD;
-  material.alpha = 0.8;
   return material;
 }

@@ -134,7 +134,7 @@ const TOUCH_EDGE_MARGIN = 80;
 
 // Textes flottants des événements de combat : contrôles et affaiblissements affichés (nom de l'effet), et
 // issues d'un coup. Pas de texte pour l'Oubli : la cible ne doit pas le voir venir.
-const FLOATING_EFFECTS = new Set(["mez", "stun", "root", "nearSight", "silenced", "poisoned", "gangrene", "armorBroken", "blinded", "pacified", "entranced"]);
+const FLOATING_EFFECTS = new Set(["mez", "stun", "root", "nearSight", "silenced", "poisoned", "gangrene", "armorBroken", "blinded", "pacified", "entranced", "toad"]);
 const INFO_LABELS: Partial<Record<CombatEvent["kind"], TextKey>> = {
   blocked: "float.blocked",
   evaded: "float.evaded",
@@ -1046,8 +1046,9 @@ export class Game {
       if (event.kind === "parried") this.spellEffects.fireball.onParried(event.abilityId, this.players.get(event.sourceId), this.players.get(event.targetId));
       this.spellEffects.dawn.onCombat(event, this.players.get(event.sourceId), this.players.get(event.targetId));
       this.playReaction(event);
-      // La bulle de l'Arcaniste absorbe un coup : elle éclate. A Divine Shield only bursts once used up.
-      if (event.kind === "absorbed" && event.detail !== "shield") {
+      this.spellEffects.arcane.onCombat(event, this.players.get(event.sourceId), this.players.get(event.targetId));
+      // A Divine Shield bursts once used up.
+      if (event.kind === "absorbed" && event.detail === "shieldBroken") {
         const target = this.players.get(event.targetId);
         if (target) this.spellEffects.bubblePop(target.root);
       }
@@ -1118,8 +1119,6 @@ export class Game {
         return;
       }
       this.players.get(event.casterId)?.playAbility(event.abilityId);
-      // L'Arcaniste lance sa bulle : elle se montre un instant.
-      if (event.abilityId === "bubble") this.spellEffects.statuses.bubbleWasApplied(event.casterId);
       const casterPlayer = this.players.get(event.casterId);
       const targetPlayer = this.players.get(event.targetId);
       const myTeam = this.team;
@@ -1140,10 +1139,10 @@ export class Game {
         mark,
         casterPlayer?.character ?? null,
         casterPlayer
-          ? () => casterPlayer.isAlive && !(["mez", "stun", "rampart", "pacified", "entranced"] as const).some((kind) => casterPlayer.hasEffect(kind))
+          ? () => casterPlayer.isAlive && !(["mez", "stun", "rampart", "pacified", "entranced", "toad"] as const).some((kind) => casterPlayer.hasEffect(kind))
           : undefined,
       );
-      if (getAbility(event.abilityId)?.effects.some((e) => e.type === "blink")) this.players.get(event.casterId)?.expectBlink();
+      if (event.abilityId === "mirrorReturn" || getAbility(event.abilityId)?.effects.some((e) => e.type === "blink")) this.players.get(event.casterId)?.expectBlink();
       this.spellEffects.targets.onAbility(event.casterId, event.abilityId, event.targetId, this.players);
       this.spellEffects.holy.onAbility(event.abilityId, casterPlayer, targetPlayer, this.players.values());
       this.spellEffects.fireball.onAbility(event.abilityId, casterPlayer, targetPlayer);
@@ -1151,6 +1150,7 @@ export class Game {
       this.spellEffects.guard.onAbility(event.abilityId, casterPlayer);
       this.spellEffects.blood.onAbility(event.abilityId, casterPlayer);
       this.spellEffects.dawn.onAbility(event.abilityId, casterPlayer, targetPlayer);
+      this.spellEffects.arcane.onAbility(event.abilityId, casterPlayer, targetPlayer);
       if (event.abilityId === "chargeImpact" && casterPlayer) this.sandDust.chargeEnd(casterPlayer, this.sandAt());
       this.gameAudio.onAbility(event.abilityId, this.players.get(event.casterId), this.players.get(event.targetId));
     });
@@ -1660,15 +1660,15 @@ export class Game {
         lineOfSight: hasLineOfSight(self.state, p.state),
         inRange: (range <= 0 || d <= range) && d >= minRange,
         inFront: isFacing(self.state, p.state),
-        controlled: p.hasEffect("mez") || p.hasEffect("root"),
+        controlled: p.hasEffect("mez") || p.hasEffect("root") || p.hasEffect("toad"),
       });
     }
     return candidates;
   }
 
-  // Meilleur ennemi selon ranking, ou null. (Never an idol: it is struck on purpose, chosen by a click or Tab.)
+  // Meilleur ennemi selon ranking, ou null. (Never an idol nor an image: it is struck on purpose, chosen by a click or Tab.)
   private bestEnemy(ranking: EnemyRanking, range = 0, minRange = 0): string | null {
-    const candidates = this.enemyCandidates(range, minRange).filter((c) => (this.players.get(c.id)?.state.classId as string) !== "idol");
+    const candidates = this.enemyCandidates(range, minRange).filter((c) => !["idol", "mirrorImage"].includes(this.players.get(c.id)?.state.classId ?? ""));
     return rankEnemies(candidates, ranking)[0] ?? null;
   }
 
@@ -1831,6 +1831,7 @@ export class Game {
     this.spellEffects.guard.update(dt, this.players.values());
     this.spellEffects.blood.update(dt, this.players.values());
     this.spellEffects.dawn.update(dt, this.players.values());
+    this.spellEffects.arcane.update(dt, this.players.values());
     // Les effets d'état réglés d'abord : ils décident si les particules d'état du code sont jouées.
     this.spellEffects.targets.update(dt, this.players, this.team ?? null);
     this.spellEffects.statuses.update(dt, this.players.values(), this.team ?? null, this.room.sessionId);
@@ -2025,6 +2026,8 @@ export class Game {
       !self.state.forced &&
       // Caught by an idol: walked to it.
       !self.hasEffect("entranced") &&
+      // Changed into a toad: it wanders.
+      !self.hasEffect("toad") &&
       !this.isSpectating &&
       this.loading.progress >= 1;
     const target = this.targetId && this.targetId !== this.room.sessionId ? this.players.get(this.targetId) : undefined;
@@ -2121,7 +2124,7 @@ export class Game {
     const nameOf = (id: string) => this.players.get(id)?.state.name ?? "";
     this.announcer.prepare([...this.players.values()].filter((p) => !p.state.owner).map((p) => p.state));
 
-    const selfFrame = self ? buildSelfFrame(self, target, nameOf) : null;
+    const selfFrame = self ? buildSelfFrame(self, target, nameOf, this.players.values()) : null;
     const targetFrame = self && target ? buildTargetFrame(self, target, nameOf) : null;
     // Soi en premier (F1), puis les coéquipiers dans l'ordre de leurs touches (F2 à F8).
     const watched = (team: number) => (this.watcher ? buildWatched(this.players.values(), team, nameOf) : []);

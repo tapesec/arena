@@ -20,8 +20,11 @@ chiffres sont provisoires ; ce qui est marqué « proposé » n'a pas été tran
    - **Gardien : TERMINÉ, validé en jeu par le concepteur le 2026-12-30** : Faille (`riftFx.ts`), Idole scandaleuse (`idolModel.ts`, caricature de l'autre camp, ricanement à la pose,
      toujours 4 s, `combat/idolPaths.ts` pour contourner un obstacle), Coup de bélier en swing de golf (`golfSwing.ts`, coup à 0,4 s, il faut l'arme). Faille puis Idole : enchaînement voulu.
      Équilibrage de l'Idole (61 % entre bots) : à voir plus tard.
-   - **PROCHAINE ÉTAPE : Arcaniste** (Reflet, Bulle, Crapaud). Règles : `gdd-3v3.md`, section 2 (tableau des 20 et précisions qui suivent). Marche suivie pour le Gardien, à reprendre : règles et tests,
-     bots, effets, film (`scripts/film-ability.mts`), relecture par un agent, commit local, puis **essai par le concepteur avant la classe suivante**.
+   - **Arcaniste : CODÉ le 2026-12-30, À ESSAYER par le concepteur** : Reflet (`mirrorImage`), Bulle (`bubble`), Crapaud (`toad`) ; effets dans `arcaneFx.ts` et `toadModel.ts`. Filmé et relu par un agent.
+     À lui demander : retour au reflet refusé quand on est enraciné ? Bulle et Crapaud ensemble trop forts (67 à 80 % entre bots, `gdd-3v3.md`) ? Un coassement (son à faire) ? Un vrai modèle de crapaud ?
+     Filmer le retour au reflet : `film-ability.mts arcaniste 1 mirrorImage again=1100`.
+   - **PROCHAINE ÉTAPE, après son essai : Lame du Crépuscule.** Même marche : règles et tests, bots, effets, film (`scripts/film-ability.mts`), relecture par un agent, commit local, puis
+     **essai par le concepteur avant la classe suivante**.
    - **Rien n'est poussé** : commits locaux sur `ability-choice` ; ni push, ni PR, ni publication d'assets sans son accord.
    - **À publier à la mise en ligne** (`npm run deploy-assets`, puis commiter `assets-manifest.json`) : `models/summons/idol-dawn.glb` et `idol-dusk.glb` ; sons `faille_dechirure`, `belier_frappe`,
      `Raise_Stone_Pillar_Short`, groupes `ricanementAube` et `ricanementCrepuscule`. D'ici là, le test « Manifeste des assets » échoue exprès (il ne vérifie pas les sons : un son oublié est muet, sans erreur).

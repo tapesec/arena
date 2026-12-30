@@ -43,11 +43,15 @@ export interface ForcedMove {
   onEnd?: () => void;
 }
 
-// The controls that wear off as they are repeated.
 // The Guardian's idol, a unit that counts blows instead of life (see CombatSystem.entrance).
 export const isIdol = (unit: PlayerRuntime) => unit.state.classId === "idol";
+// The image an Arcanist left (Mirror Image).
+export const isImage = (unit: PlayerRuntime) => unit.state.classId === "mirrorImage";
+// Both stay where they are: nothing moves, heals, controls or guards them.
+export const isPlanted = (unit: PlayerRuntime) => isIdol(unit) || isImage(unit);
 
-export type RepeatedControl = CrowdControl | "disarm" | "entranced";
+// The controls that wear off as they are repeated.
+export type RepeatedControl = Exclude<CrowdControl, "toad"> | "disarm" | "entranced";
 
 // Starting life of a player, from its class (abilities cost nothing: only cooldowns pace them).
 export function initVitals(state: PlayerState, classDef: ClassDef) {
@@ -117,6 +121,10 @@ export class PlayerRuntime {
   lastBlockAt = -Infinity;
   // Disarmed: where its weapons lie, and how close it has to come to take them back.
   droppedWeapons: (Position & { pickupRadius: number }) | null = null;
+  // When it last left its image (game time, see CombatSystem.returnToImage).
+  lastImageAt = -Infinity;
+  // Changed into a toad: where it was, and where it hops to until when (game time).
+  toad: { home: Position; to: Position; until: number } | null = null;
   // Bilan de la partie (récap de l'écran de fin).
   stats = emptyStats();
 

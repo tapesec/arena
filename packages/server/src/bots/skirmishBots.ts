@@ -7,7 +7,7 @@
 // back. Levels (see SkirmishBotLevel): the opponents play at the skill of the players they face (skirmishBotLevel).
 import { ARENA, GLINTS_MAX, MELEE_RANGE, PLAYER_RADIUS, PUNISH_WINDOW, REACTIVE_WINDOW, boltTime, chargeRun, distance, drinkBleedsOf, getAbility, guardZoneOf, hasLineOfSight, iceWallLine, riftLine, riftOf, idolOf, iceWallOf, spendGlintsOf, spellRange, wallBlocks, type Position } from "@arena/shared";
 import { CHARGE_STOP_DISTANCE, type CombatSystem } from "../CombatSystem";
-import type { PlayerRuntime } from "../PlayerRuntime";
+import { isImage, type PlayerRuntime } from "../PlayerRuntime";
 import { idolSpot } from "../combat/Summons";
 import { BotBrain, HUMAN_ERRORS, WRONG_TARGET_MAX, isMelee } from "./BotBrain";
 import { bleedOf } from "../combat/targeting";
@@ -156,6 +156,14 @@ const DODGE_WITHIN = 1.1;
 const NOVA_DELAY = getAbility("frostNova")?.release ?? 0;
 const WALL_DELAY = getAbility("iceWall")?.release ?? 0;
 const WALL_AHEAD = 2.6;
+// Mirror Image: left when a melee enemy after the Arcanist is this close (m); it goes back once one is at hand (m) and
+// the image is this far from all of them (m).
+const IMAGE_CHASED = 9;
+const IMAGE_AT_HAND = 4;
+const IMAGE_CLEAR = 5;
+// An enemy image is only worth a blow to whoever has it this close (m).
+const IMAGE_WORTH = MELEE_RANGE + 1;
+const TOAD_REACH = (getAbility("toad")?.range ?? 25) - 1;
 
 // Seconds before the spell this enemy casts falls on its target (its flight included).
 function castLands(caster: PlayerRuntime, target: PlayerRuntime): number {
@@ -311,6 +319,14 @@ export abstract class SkirmishBot extends BotBrain {
     return p?.alive ? p : undefined;
   }
 
+  // (A toad is left alone, any blow would free it, unless nobody else is left: it grows back meanwhile.)
+  protected enemies(): PlayerRuntime[] {
+    const all = super.enemies();
+    // (Counting those it cannot touch for now, a swarm of bats: they are coming back.)
+    const others = [...this.world.players.values()].some((p) => p.alive && !p.owner && p.state.team !== this.self.state.team && !p.has("toad"));
+    return others ? all.filter((e) => !e.has("toad")) : all;
+  }
+
   // The enemy players (not their elementals, which are only shot down: see elemental()).
   protected foes(): PlayerRuntime[] {
     return this.enemies().filter((e) => !e.owner);
@@ -330,7 +346,7 @@ export abstract class SkirmishBot extends BotBrain {
     }
     const focus = this.player_(this.reading?.focus);
     if (focus && this.followsFocus && this.foes().includes(focus)) return focus;
-    return this.nearest(this.foes()) ?? focus;
+    return this.nearest(this.foes()) ?? (focus?.has("toad") ? undefined : focus);
   }
 
   // The ally in danger (not oneself), and how pressing it is (0 to 1).
@@ -374,6 +390,7 @@ export abstract class SkirmishBot extends BotBrain {
       if (!e.owner || this.distanceTo(e) > reach) return false;
       // (An idol: to free those it holds.)
       if (e.state.classId === "idol") return this.holdsAlly(e);
+      if (isImage(e)) return this.distanceTo(e) <= IMAGE_WORTH;
       const chased = this.player_(e.targetId);
       return this.distanceTo(e) <= ELEMENTAL_WALK || (!!chased && chased.state.team === this.self.state.team);
     });
@@ -772,9 +789,15 @@ class SkirmishPretre extends SkirmishBot {
 class SkirmishArcaniste extends SkirmishBot {
   protected decide(urgentOnly: boolean) {
     const self = this.self;
+    const enemies = this.foes();
+    // Back to its image, even in the middle of a spell: it leaves the melee behind.
+    const melee = enemies.filter(isMelee);
+    const image = [...this.world.players.values()].find((p) => p.alive && p.owner === self.id && isImage(p));
+    const back = image && melee.some((e) => this.distanceTo(e) <= IMAGE_AT_HAND) && melee.every((e) => distance(e.state, image.state) >= IMAGE_CLEAR);
+    const safe = image && (this.shrinkRadius <= 0 || Math.hypot(image.state.x, image.state.z) <= this.shrinkRadius - SHRINK_MARGIN);
+    if (back && safe && this.tryUse("mirrorImage")) return;
     // A spell under way goes to its end (moving would cut it).
     if (this.isCasting) return;
-    const enemies = this.foes();
     const recentlyHit = this.combat.now - self.lastMeleeHitAt < 1.5;
     const threats = enemies.filter((e) => isMelee(e) && (this.distanceTo(e) <= ARCANIST_DANGER_RADIUS || (recentlyHit && e.id === self.lastMeleeAttackerId)));
     const target = this.target();
@@ -813,9 +836,17 @@ class SkirmishArcaniste extends SkirmishBot {
       .find((at) => !!at);
     const closest = this.nearest(enemies);
     const stray = this.strayed();
+    const chasers = melee.filter((e) => e.targetId === self.id && !e.immobilized);
+    const leaves = !image && this.has("mirrorImage") && this.isReady("mirrorImage") && !self.immobilized && chasers.some((e) => this.distanceTo(e) <= IMAGE_CHASED);
+    // Its Bubble: struck, or a spell on its way.
+    const bubble = this.has("bubble") && this.isReady("bubble") && (threats.length > 0 || this.combat.incoming(self.id).some(({ from }) => !from.owner) || enemies.some((e) => e.state.castAbility && e.state.castTarget === self.id));
+    const toad = this.has("toad") && this.isReady("toad") ? this.toadTarget(enemies, target, attackers) : undefined;
     this.choose(
       [
         this.outsideZone() && { name: "rentre dans la zone", score: 95, urgent: true, act: () => this.backInside() },
+        bubble && { name: "s'entoure de sa bulle", score: 84, urgent: true, act: () => this.tryUse("bubble") },
+        leaves && { name: "laisse un reflet", score: 82, urgent: true, act: () => this.tryUse("mirrorImage") },
+        toad && { name: "change un ennemi en crapaud", score: toad.score, act: () => this.cast("toad", toad.enemy) },
         novaCharge && { name: "arrête une Charge d'une nova", score: 92, urgent: true, act: () => this.tryUse("frostNova") },
         wallCharge && { name: "arrête une Charge d'un Mur", score: 91, urgent: true, act: () => this.raiseWall(wallCharge) },
         canNova && coming && { name: "nova sur la mêlée qui arrive", score: 85, urgent: true, act: () => this.tryUse("frostNova") },
@@ -834,6 +865,23 @@ class SkirmishArcaniste extends SkirmishBot {
       ],
       urgentOnly,
     );
+  }
+
+  // Whom to change into a toad: not the one the team strikes, nor one that bleeds, burns or has elementals after it (it
+  // would be freed at once). Rather a healer, or whoever is killing an ally.
+  private toadTarget(enemies: PlayerRuntime[], target: PlayerRuntime | undefined, attackers: PlayerRuntime[]): { enemy: PlayerRuntime; score: number } | undefined {
+    const harried = new Set([...this.world.players.values()].filter((p) => p.alive && p.owner && p.state.team === this.self.state.team).map((p) => p.targetId));
+    let best: { enemy: PlayerRuntime; score: number } | undefined;
+    for (const enemy of enemies) {
+      if (enemy === target || enemy.owner || harried.has(enemy.id) || enemy.incapacitated) continue;
+      if (["immuneMez", "magicImmune", "bleeding", "burning", "poisoned", "bubble", "divineShield"].some((kind) => enemy.effects.some((e) => e.kind === kind))) continue;
+      if (this.distanceTo(enemy) > TOAD_REACH || !hasLineOfSight(this.self.state, enemy.state)) continue;
+      const worn = enemy.controls.mez && enemy.controls.mez.until > this.combat.now ? 10 * enemy.controls.mez.count : 0;
+      const heals = enemy.classDef.abilities.some((id) => getAbility(id)?.effects.some((e) => e.type === "heal"));
+      const score = 80 + (heals ? 6 : 0) + (attackers.includes(enemy) ? 10 : 0) - worn;
+      if (!best || score > best.score) best = { enemy, score };
+    }
+    return best;
   }
 
   // Where to raise the Ice Wall: across the way of a melee enemy running at the Arcanist itself, at an ally in danger,

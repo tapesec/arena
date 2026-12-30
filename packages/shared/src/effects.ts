@@ -3,6 +3,8 @@ export type EffectKind =
   | "mez"
   | "stun"
   | "root"
+  // Changed into a toad by an Arcanist: wanders, unable to act, until the first damage.
+  | "toad"
   | "snare"
   | "immuneMez"
   | "immuneStun"
@@ -23,6 +25,7 @@ export type EffectKind =
   | "buffDexterity"
   | "oblivion"
   | "ballad"
+  // The Arcanist's Bubble (value: the damage it can still absorb).
   | "bubble"
   // Provoqué par un Gardien : moins de dégâts sur tout autre que lui.
   | "taunted"
@@ -71,6 +74,7 @@ export const EFFECTS: Record<EffectKind, { label: string; category: EffectCatego
   mez: { label: "Mez", category: "control" },
   stun: { label: "Stun", category: "control" },
   root: { label: "Root", category: "control" },
+  toad: { label: "Crapaud", category: "control" },
   snare: { label: "Ralenti", category: "debuff" },
   immuneMez: { label: "Immunisé mez", category: "immunity" },
   immuneStun: { label: "Immunisé stun", category: "immunity" },

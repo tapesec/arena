@@ -150,41 +150,18 @@
     "bubble": {
       "clips": [
         {
-          "animation": "Mixamo_2H_Cast_01",
+          "animation": "Mixamo_Cast_1H",
           "start": 0,
-          "end": 1.8,
-          "rate": 0.65
+          "end": 1.093,
+          "rate": 1.6
         }
       ],
       "effects": [
         {
-          "recipe": "mezHalo",
-          "start": 0,
-          "end": 2,
-          "anchor": "hands",
-          "offset": [
-            0,
-            0,
-            0
-          ]
-        },
-        {
-          "type": "sound",
-          "recipe": "Arcane_Energy_Aura_01",
-          "start": 0,
-          "end": 3.508,
-          "anchor": "chest",
-          "offset": [
-            0,
-            0,
-            0
-          ]
-        },
-        {
           "type": "sound",
           "recipe": "Activate_Stasis_Field",
-          "start": 1.769,
-          "end": 4.892,
+          "start": 0,
+          "end": 3.1,
           "anchor": "chest",
           "offset": [
             0,
@@ -192,7 +169,10 @@
             0
           ]
         }
-      ]
+      ],
+      "impact": {
+        "effects": []
+      }
     },
     "burn": {
       "clips": [
@@ -797,6 +777,75 @@
       ],
       "impact": {
         "effects": []
+      }
+    },
+    "mirrorImage": {
+      "clips": [
+        {
+          "animation": "Mixamo_Cast_1H",
+          "start": 0,
+          "end": 1.093,
+          "rate": 1.9
+        }
+      ],
+      "effects": [
+        {
+          "type": "sound",
+          "recipe": "Arcane_Energy_Aura_01",
+          "start": 0,
+          "end": 2,
+          "anchor": "chest",
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "rate": 1.4
+        }
+      ],
+      "impact": {
+        "effects": []
+      }
+    },
+    "toad": {
+      "clips": [
+        {
+          "animation": "Mixamo_2H_Magic_Attack_04",
+          "start": 0,
+          "end": 1.337,
+          "rate": 0.85
+        }
+      ],
+      "effects": [
+        {
+          "type": "sound",
+          "recipe": "jeu:Wind_effects_5",
+          "start": 0,
+          "end": 1.5,
+          "anchor": "chest",
+          "offset": [
+            0,
+            0,
+            0
+          ]
+        }
+      ],
+      "impact": {
+        "effects": [
+          {
+            "type": "sound",
+            "recipe": "Arcane_Light_Energy_01",
+            "start": 0,
+            "end": 1.54,
+            "anchor": "chest",
+            "offset": [
+              0,
+              0,
+              0
+            ],
+            "rate": 1.2
+          }
+        ]
       }
     }
   },

@@ -14,6 +14,7 @@ import type { Scene } from "@babylonjs/core/scene";
 import { getAbility, guardConeOf, isSummon, terrainHeight, type ClassId, type EffectKind } from "@arena/shared";
 import type { BoltFx } from "./boltFx";
 import { ElementalModel } from "./elementalModel";
+import { ToadModel } from "./toadModel";
 import { IdolModel, preloadIdol } from "./idolModel";
 import type { SpellLight } from "./spellLights";
 import type { PredictedBody } from "./prediction";
@@ -99,7 +100,11 @@ const HOVER_OUTLINE_WIDTH = 0.03;
 const THROWN: ReadonlySet<string> = new Set(["knockback", "toss"]);
 
 // What cuts its golf swing short.
-const SWING_STOPPERS = ["stun", "mez", "pacified", "disarmed", "entranced"] as const;
+const SWING_STOPPERS = ["stun", "mez", "pacified", "disarmed", "entranced", "toad"] as const;
+
+// The image an Arcanist leaves (Mirror Image): its own shape, all of arcane light.
+const IMAGE_COLOR = new Color3(0.62, 0.36, 1);
+const IMAGE_ALPHA = 0.62;
 
 // Hit flash when the local player's attack or ability lands: a bright overlay that fades out over HIT_FLASH_MS,
 // with a small squash of the body (HIT_SQUASH of its height at the impact, recovering over the same time).
@@ -166,6 +171,10 @@ export class PlayerVisual {
   private elemental: ElementalModel | null = null;
   // The Guardian's idol (see idolModel.ts).
   private idol: IdolModel | null = null;
+  // What it is changed into (see toadModel.ts), its character hidden meanwhile.
+  private toad: ToadModel | null = null;
+  private hiddenModel: CharacterInstance | null = null;
+  readonly bornAt = performance.now();
   // The spells' pieces, given by the game (the elementals are made of them).
   bolts: BoltFx | null = null;
   private animator: CharacterAnimator | null = null;
@@ -362,7 +371,7 @@ export class PlayerVisual {
   // The local player's attack or ability landed on this character: a short bright flash and a small squash.
   // killing: the blow that kills (it flashes even if the death already arrived, e.g. at a projectile's impact).
   flashHit(strong: boolean, killing = false) {
-    if (this.disposed || (!this.isAlive && !killing)) return;
+    if (this.disposed || (!this.isAlive && !killing) || this.toad || this.isImage) return;
     // A previous flash still running on other meshes (the model replaced the capsule): cleared first.
     if (this.flashAt >= 0) this.endHitFlash();
     this.flashMeshes = this.model ? this.model.meshes.filter((mesh) => !NO_FLASH_PIECES.test(mesh.name)) : [this.body, this.nose];
@@ -543,7 +552,9 @@ export class PlayerVisual {
     this.elemental = null;
     this.idol?.dispose();
     this.idol = null;
-    if (isSummon(this.modelClass)) {
+    // An image wears the character of the Arcanist who left it.
+    const image = this.isImage;
+    if (isSummon(this.modelClass) && !image) {
       if (!this.bolts) return;
       if (this.modelClass === "idol") this.idol = new IdolModel(this.scene, this.root, this.bolts, this.assets, camp);
       else this.elemental = new ElementalModel(this.scene, this.root, this.bolts, camp);
@@ -551,10 +562,15 @@ export class PlayerVisual {
       this.showCapsule(false);
       return;
     }
-    if (!hasCharacterModel(this.modelClass)) return;
+    const shown = image ? "arcaniste" : this.modelClass;
+    if (image) {
+      this.root.rotation.y = this.state.facing;
+      this.showCapsule(false);
+    }
+    if (!hasCharacterModel(shown)) return;
     if (this.modelClass === "gardien") preloadIdol(this.assets, camp);
     const token = ++this.loadToken;
-    void this.assets.create(this.modelClass, this.root, classClips(this.modelClass), gameCharacter(this.modelClass, camp)).then((model) => {
+    void this.assets.create(shown, this.root, classClips(shown), gameCharacter(shown, camp)).then((model) => {
       if (!model) return;
       // Le joueur a changé de classe ou a disparu pendant le chargement.
       if (token !== this.loadToken || this.disposed) {
@@ -566,7 +582,12 @@ export class PlayerVisual {
       for (const mesh of model.meshes) mesh.isPickable = false;
       if (this.hovered) this.setHovered(this.hovered);
       // Calage des animations de compétence réglé sur la page animation-lab.html.
-      this.animator = new CharacterAnimator(model.animations, model.set, TUNING[this.modelClass]);
+      this.animator = new CharacterAnimator(model.animations, model.set, TUNING[shown]);
+      if (image) {
+        for (const mesh of model.meshes) Object.assign(mesh, { renderOverlay: true, overlayColor: IMAGE_COLOR, overlayAlpha: IMAGE_ALPHA });
+        this.showCapsule(false);
+        return;
+      }
       if (shootsBolts(this.modelClass)) this.shot = createShotGesture(this.scene, this.root, model.bones, model.animations.get(SHOT_CLIP), model.throwsWith, model.chestAside);
       if (this.modelClass === "gardien") {
         const swing = (this.swing = createGolfSwing(this.scene, this.root, model.bones, model.weapons));
@@ -608,6 +629,29 @@ export class PlayerVisual {
     this.applyLifeState();
   }
 
+  private get isImage(): boolean {
+    return (this.modelClass as string) === "mirrorImage";
+  }
+
+  // The character is hidden while it is a toad; an image is gone as soon as it is struck.
+  private updateGuise(dt: number) {
+    const toad = this.isAlive && this.hasEffect("toad");
+    if (toad && !this.toad) this.toad = new ToadModel(this.scene, this.root, this.camp);
+    if (!toad && this.toad) {
+      this.toad.dispose();
+      this.toad = null;
+    }
+    this.toad?.update(dt);
+    // (Only when it changes: the Blade's bats hide her too.)
+    const hidden = toad || (this.isImage && !this.isAlive) ? this.model : null;
+    if (hidden !== this.hiddenModel) {
+      if (this.hiddenModel && this.hiddenModel === this.model) this.hiddenModel.setShown(true);
+      hidden?.setShown(false);
+      this.hiddenModel = hidden;
+    }
+    if (!this.model && !this.elemental && !this.idol) this.body.setEnabled(!toad);
+  }
+
   private updateAnimation() {
     if (this.elemental || this.idol) {
       const now = performance.now();
@@ -620,6 +664,7 @@ export class PlayerVisual {
     const now = performance.now();
     const dt = Math.max((now - this.lastTime) / 1000, 1e-3);
     this.lastTime = now;
+    this.updateGuise(dt);
     const vx = (this.root.position.x - this.lastX) / dt;
     const vz = (this.root.position.z - this.lastZ) / dt;
     this.lastX = this.root.position.x;
@@ -632,7 +677,7 @@ export class PlayerVisual {
     this.forwardSpeed += (forward - this.forwardSpeed) * k;
     this.rightSpeed += (right - this.rightSpeed) * k;
     // What it wears goes out when it dies (and lights up again when it comes back).
-    this.character?.setLit(this.isAlive);
+    this.character?.setLit(this.isAlive && !this.toad);
     const casting = this.state.castAbility !== "";
     this.character?.setCasting(this.isAlive && casting);
     for (const light of [this.character?.moon, this.character?.starHorn]) light?.update(
@@ -693,6 +738,7 @@ export class PlayerVisual {
 
   dispose() {
     this.disposed = true;
+    this.toad?.dispose();
     this.idol?.dispose();
     this.elemental?.dispose();
     this.swing?.dispose();

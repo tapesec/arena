@@ -25,6 +25,7 @@ function self(overrides: Partial<SelfFrame> = {}, effects: EffectKind[] = []): S
     queuedAbility: "",
     comboAbility: "",
     blockOpen: 0,
+    image: 0,
     charging: false,
     ...overrides,
   };

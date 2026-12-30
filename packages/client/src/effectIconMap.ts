@@ -18,6 +18,7 @@ export const EFFECT_ABILITIES: Partial<Record<EffectKind, string>> = {
   oblivion: "silence",
   ballad: "ballad",
   bubble: "bubble",
+  toad: "toad",
   taunted: "taunt",
   halted: "taunt",
   magicImmune: "rallyCry",

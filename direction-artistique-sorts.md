@@ -442,3 +442,12 @@ tracés `<path>`, sans dégradé ni rotation.
   chacun et se penche en arrière (davantage pour le mouton, caché par sa laine vu d'en haut). Des anneaux se resserrent vers elle sur 6 m pendant 1,2 s, le moment où elle prend.
   En la plantant, le Gardien ricane (`IDOL_LAUGHS`, une voix par camp, trois prises tirées au hasard, ElevenLabs). Au-dessus de chaque ennemi pris, la tête de l'idole
   dans le médaillon du désarmement (`entrancedDawn.svg`, `entrancedDusk.svg`). Dessins et sources : `~/devProject/tripo-out/idoles/`.
+
+## Bulle, Reflet et Crapaud de l'Arcaniste (2026-12-30)
+
+- **Bulle** (`arcaneFx.ts`) : une boule de verre arcanique, claire sur son contour, transparente au centre, parcourue de rubans de lumière, avec l'éclat blanc d'une bulle de savon. Elle gonfle d'un
+  coup, tremble et s'illumine du côté du coup, éclate quand elle cède, se troue quand son temps est fini. Contour teinté par le camp. À ne pas confondre avec les plumes dorées du Bouclier divin.
+- **Reflet** : l'image est le personnage du camp (chapeau, cheveux, bâton), tout en lumière violette (voile de couleur, pas de transparence : elle montrerait l'intérieur du modèle). Un anneau et des
+  bouffées quand elle se pose ; au retour, un ruban de lumière relie les deux endroits, bouffées au départ et à l'arrivée.
+- **Crapaud** (`toadModel.ts`) : construit en code, trapu, yeux globuleux, lèvre boudeuse ; vert et orange pour un personnage de l'Aube, violet et rose pour le Crépuscule. Il avance par bonds, s'écrase à
+  chaque réception, et sa gorge gonfle à l'arrêt. Une bouffée à la transformation et au retour. Pas de modèle Tripo : à proposer si le concepteur le trouve trop simple.

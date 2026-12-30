@@ -7,6 +7,7 @@ import {
   chainStep,
   chainSteps,
   getAbility,
+  leavesImage,
 } from "@arena/shared";
 import { abilityColor, abilityIcon } from "../abilityBar";
 import { abilityStatus } from "../abilityStatus";
@@ -128,7 +129,11 @@ export function AbilitySlot({
   const quickens = !!wellTimed && !!getAbility(wellTimed.abilityId)?.timely?.quicken;
   const timely = !!wellTimed && (wellTimed.abilityId === abilityId || (quickens && ability.castTime > 0));
   // A block has just opened it (Riposte): lit until it is used or the time is up, with what is left of it.
-  const opened = ability.reactive === "block" && self.blockOpen > 0 && remaining <= 0 && !queued && status.state !== "disabled";
+  // Its image stands (Mirror Image): the slot, though it recharges, is lit for as long as one can go back to it.
+  const image = self.image > 0 && leavesImage(ability);
+  const window = image ? ability.effects.reduce((time, e) => (e.type === "mirror" ? e.duration : time), 0) : REACTIVE_WINDOW;
+  const openedBy = image ? self.image : ability.reactive === "block" ? self.blockOpen : 0;
+  const opened = image ? status.state !== "disabled" : ability.reactive === "block" && self.blockOpen > 0 && remaining <= 0 && !queued && status.state !== "disabled";
   const classes = ["slot", `slot-${status.state}`, active && "slot-active", queued && "slot-queued", comboReady && "slot-combo-ready", opened && "slot-opened", className];
   return (
     <div className={classes.filter(Boolean).join(" ")} data-ability={abilityId} style={{ color: abilityColor(shownId), ...style }} {...handlers}>
@@ -136,15 +141,15 @@ export function AbilitySlot({
       <AbilityIcon key={shownId} abilityId={shownId} svg={abilityIcon(shownId) ?? ""} className="slot-icon" />
       {comboReady && <span key={`timer-${shownId}`} className="slot-combo-timer" style={{ animationDuration: `${COMBO_WINDOW}s` }} />}
       {/* (Hidden rather than taken away while it cannot be used, during a cooldown or a stun: its time goes on.) */}
-      {ability.reactive === "block" && self.blockOpen > 0 && (
-        <svg key={`opened-${self.blockOpen}`} className="slot-opened-timer" style={{ visibility: opened ? "visible" : "hidden" }} viewBox="0 0 100 100" aria-hidden="true">
-          <circle cx="50" cy="50" r="47" pathLength={1} style={{ animationDuration: `${REACTIVE_WINDOW}s` }} />
+      {openedBy > 0 && (
+        <svg key={`opened-${openedBy}`} className="slot-opened-timer" style={{ visibility: opened ? "visible" : "hidden" }} viewBox="0 0 100 100" aria-hidden="true">
+          <circle cx="50" cy="50" r="47" pathLength={1} style={{ animationDuration: `${window}s` }} />
         </svg>
       )}
       <span className="slot-key">{slotLabel(index)}</span>
       {chain.length > 1 && <span className="slot-chain">{chain.indexOf(shownId) + 1}/{chain.length}</span>}
       {ability.position && <PositionBadge position={ability.position} wrong={status.state === "position"} />}
-      {remaining > 0 && (
+      {remaining > 0 && !image && (
         <>
           <span className="ec-eclipse">
             <span className="ec-moon" style={{ transform: `translateX(${(camp === 0 ? 1 : -1) * (elapsed / 360) * 100}%)` }} />

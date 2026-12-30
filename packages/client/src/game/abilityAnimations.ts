@@ -330,7 +330,7 @@ export function statusKindsOf(abilityId: string): string[] {
     else if (effect.type === "rampart") kinds.push("rampart");
     else if (effect.type === "charge") kinds.push("stun");
     else if (effect.type === "guardZone") kinds.push("guardZone");
-    else if (effect.type === "absorb") kinds.push("divineShield");
+    else if (effect.type === "absorb") kinds.push(effect.shield ?? "divineShield");
     else if (effect.type === "blind") kinds.push("blinded");
     else if (effect.type === "pacify") kinds.push("pacified");
     // Guardian drafts: the wall stun of the knockback, the disarm.

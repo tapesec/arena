@@ -39,6 +39,9 @@ export const ABILITY_SOUNDS: Record<string, { cast?: Cue[]; impact?: Cue[] }> = 
   // Pas encore de son choisi dans le tableur : un son de sort générique, plus grave.
   arcanePower: { cast: [{ sound: "spellGeneric", rate: 0.7 }, { sound: "spellFantasy3", volume: 0.7 }] },
   bubble: { cast: [{ sound: "spellFantasy1", rate: 1.3 }] },
+  mirrorImage: { cast: [{ sound: "spellFantasy1", rate: 1.2 }] },
+  mirrorReturn: { cast: [{ sound: "spellFantasy1", rate: 1.5 }] },
+  toad: { impact: [{ sound: "spellFantasy2", rate: 1.3 }] },
   silence: { impact: [{ sound: "spellFantasy1" }] },
   heal: { impact: [{ sound: "Healing_Full" }] },
   groupHeal: { cast: [{ sound: "spellHeal" }] },

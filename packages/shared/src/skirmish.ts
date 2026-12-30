@@ -34,7 +34,7 @@ export const STARTER_ABILITIES: Partial<Record<ClassId, string[]>> = {
 const MORE_ABILITIES: Record<string, string[]> = {
   gardien: ["riposte", "batteringRam", "rift", "idol"],
   pretre: ["divineShield", "lightPillar", "faithCall", "renew"],
-  arcaniste: ["frostbolt"],
+  arcaniste: ["frostbolt", "mirrorImage", "bubble", "toad"],
 };
 
 export const BAR_SIZE = 4;

@@ -1,4 +1,4 @@
-import { AUTO_SHOT_RELEASE, MELEE_RANGE, NEAR_SIGHT_FACTOR, SNARE_SLOW, SPELL_RANGE, autoShotFlight, type AbilityNature } from "./combat";
+import { AUTO_SHOT_RELEASE, MELEE_RANGE, NEAR_SIGHT_FACTOR, SNARE_SLOW, SPELL_RANGE, TOAD, autoShotFlight, type AbilityNature } from "./combat";
 import { PLAYER_RADIUS } from "./constants";
 import type { WallReach } from "./iceWalls";
 import { forwardOf, type Position } from "./movement";
@@ -14,7 +14,8 @@ import type { SummonId } from "./classes";
 // - enemiesAround : les ennemis autour du lanceur, sans cible ni ligne de vue (zone d'effet centrée sur soi)
 export type AbilityTarget = "enemy" | "ally" | "otherAlly" | "deadAlly" | "otherAnyone" | "self" | "enemiesAround";
 
-export type CrowdControl = "mez" | "stun" | "root";
+// toad: changed into a toad (see TOAD in combat.ts).
+export type CrowdControl = "mez" | "stun" | "root" | "toad";
 
 export type AbilityEffect =
   // edgeAmount : dégâts en bordure d'une zone d'effet, qui décroissent depuis amount au centre.
@@ -56,7 +57,7 @@ export type AbilityEffect =
   | { type: "buff"; buff: "buffHp" | "buffStrength" | "buffDexterity" }
   | {
       type: "status";
-      status: "evasion" | "rage" | "concentration" | "bubble" | "arcanePower" | "sprint" | "spellReflect" | "bloodMoon";
+      status: "evasion" | "rage" | "concentration" | "arcanePower" | "sprint" | "spellReflect" | "bloodMoon";
       duration: number;
     }
   // Silence : la cible ne peut plus lancer de sort (compétences magiques) ; son incantation est interrompue (sauf
@@ -101,8 +102,12 @@ export type AbilityEffect =
   | { type: "quicken"; duration: number }
   // count hits of amount damage each, interval seconds apart (the first at once).
   | { type: "strikes"; count: number; amount: number; interval: number }
-  // Shield on an ally: absorbs amount damage, for duration seconds at most.
-  | { type: "absorb"; amount: number; duration: number }
+  // Shield on an ally: absorbs amount damage, for duration seconds at most. shield: the state it leaves (Divine Shield by
+  // default, the Arcanist's Bubble).
+  | { type: "absorb"; amount: number; duration: number; shield?: "divineShield" | "bubble" }
+  // Leaves an image of the caster where it stands (a unit, see combat/Summons.ts) for duration seconds: used again
+  // meanwhile, the ability takes the caster back to it. Any hit destroys it.
+  | { type: "mirror"; duration: number }
   // The zone bursts delay seconds after the cast, where the target stood (it can be walked out of): damage, and the
   // enemies caught are thrown height meters up for airTime seconds.
   | { type: "eruption"; delay: number; damage: number; height: number; airTime: number }
@@ -606,17 +611,40 @@ const list: AbilityDef[] = [
     school: "fire",
     effects: [{ type: "summon", unit: "fireElemental", count: 3, duration: 10 }],
   },
-  // Bulle (comme le bladeturn de DAoC) : absorbe entièrement le prochain coup de mêlée, puis disparaît.
+  // Bubble (2026-12-30; it used to stop the next melee hit only, after a 2 s cast).
   {
     id: "bubble",
     name: "Bulle",
-    description: "Sur soi : absorbe entièrement le prochain coup de mêlée, effets compris, puis disparaît. Ne protège pas des sorts.",
-    castTime: 2,
+    description: "Instantanée, sur soi : absorbe 350 points de dégâts, coups et sorts, pendant 5 s au plus. Un coup absorbé en entier ne fait pas reculer l'incantation.",
+    castTime: 0,
     nature: "magic",
     range: 0,
-    cooldown: 10,
+    cooldown: 15,
     target: "self",
-    effects: [{ type: "status", status: "bubble", duration: INFINITE }],
+    effects: [{ type: "absorb", amount: 350, duration: 5, shield: "bubble" }],
+  },
+  {
+    id: "mirrorImage",
+    name: "Reflet",
+    description:
+      "Laisse une image de soi sur place pendant 5 s. Un second appui y ramène aussitôt, sauf enraciné, neutralisé ou réduit au silence, et coupe l'incantation en cours. N'importe quel coup ennemi détruit l'image.",
+    castTime: 0,
+    nature: "magic",
+    range: 0,
+    cooldown: 15,
+    target: "self",
+    effects: [{ type: "mirror", duration: 5 }],
+  },
+  {
+    id: "toad",
+    name: "Crapaud",
+    description: `Change un ennemi en crapaud pendant 6 s : il erre sans pouvoir agir et regagne ${Math.round(TOAD.regen * 100)} % de sa vie par seconde. Le moindre dégât le libère. Répété sur la même cible, il dure moins longtemps.`,
+    castTime: 1.5,
+    nature: "magic",
+    range: 25,
+    cooldown: 15,
+    target: "enemy",
+    effects: [{ type: "cc", cc: "toad", duration: 6 }],
   },
   // --- Prêtre ---
   {
@@ -1369,6 +1397,11 @@ export function boltTime(bolt: { release: number }, distance: number): number {
 export function flightBack(abilityId: string, shooter: boolean, distance: number): number | null {
   const flies = abilityId === "auto" ? shooter : !!getAbility(abilityId)?.bolt;
   return flies ? autoShotFlight(distance) : null;
+}
+
+// The ability leaves an image to come back to (Mirror Image).
+export function leavesImage(ability: AbilityDef | undefined): boolean {
+  return !!ability?.effects.some((effect) => effect.type === "mirror");
 }
 
 // Spell with a cast time: the fervour of Smite makes the next one instant.
