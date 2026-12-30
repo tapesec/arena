@@ -143,7 +143,7 @@ Dans cet ordre, toujours depuis l'original **non peint** (gardé dans `tripo-out
    Ce qui est sous un bord de chapeau ou dans une capuche ne se voit pas : `brim=`, `band=`, `tip=` la mettent dessus.
 2. Contraste : `node scripts/paint-light.mjs out.glb final.glb` (armes : `size=512 feet=0.85 head=1.15`). Creux sombres
    et froids, arêtes claires, tête plus claire que les pieds. Ne coûte rien à l'affichage.
-3. Peau fluo (Tolla et Knave, demande du concepteur du 2026-12-30) : `node scripts/paint-fluo-skin.mjs peint.glb fluo.glb <teinte min> <teinte max>`, en dernier. La peau est reconnue à sa teinte, recolorée
+3. Peau fluo (essayée sur Tolla et Knave le 2026-12-30, puis **retirée** : « encore trop fluo » pour le concepteur ; à ne reprendre qu'à sa demande) : `node scripts/paint-fluo-skin.mjs peint.glb fluo.glb <teinte min> <teinte max>`, en dernier. La peau est reconnue à sa teinte, recolorée
    du vert profond au vert-jaune selon sa lumière, et éclaire par elle-même : la lumière orange de l'arène ne la ternit plus. `gain=` règle l'éclat (0,5 : au-dessus, « un poil trop fluo »), `curve=` garde le relief,
    `eye=x:y:z:rayon` peint un œil jaune pâle dans une orbite sombre (un œil vert s'y perd). Tolla : `75 160 eye=-0.057:1.225:0.177:0.02 eye=0.061:1.2245:0.177:0.02`, depuis `sonneuse-peint-2.glb` ; Knave : `85 175`, depuis `nightrunner-peint.glb`.
 
