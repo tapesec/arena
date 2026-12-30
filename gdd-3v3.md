@@ -621,7 +621,7 @@ depuis le 2026-12-29, avec ces chiffres ; icônes peintes et effets définitifs 
 - *Ombrelle lancée* : boomerang en ligne droite, 240 dégâts si les deux passages touchent. « En pleine action » : même règle que l'Estoc.
 - *Appel du sang* et *Traque* sont complémentaires : l'un fait venir la cible, l'autre y va. Aucun des deux ne dépense les saignements (décidé).
 - *Pacte de sang* : il ne peut pas la tuer (décidé).
-- *Lame du Crépuscule, construit le 2026-12-30* (`stalk`, `bloodPact`, `openWound`, `bloodCall`), choix faits en codant, **à confirmer** :
+- *Lame du Crépuscule, construit le 2026-12-30* (`stalk`, `bloodPact`, `openWound`, `bloodCall`), validé par le concepteur après essai, avec ces choix faits en codant :
   *Traque* la pose à 1,5 m dans le dos de la cible (sur un côté si un mur, un Mur de glace ou une Faille prend la place), tournée vers elle, attaque lancée ; refusée enracinée ;
   l'Ombrelle ne l'arrête pas, car elle ne fait rien à la cible.
   *Pacte* : les 100 PV sont dus même si l'Ombrelle arrête le saignement ; aucun bouclier ne les paie ; il lui laisse toujours 1 PV ; refusé sur une idole, qui ne saigne pas.
